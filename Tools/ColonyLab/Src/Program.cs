@@ -239,7 +239,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             long snapTicks = Math.Max(20, (long)Math.Round(o.Snap * 3600 / SimWorld.TickSeconds));
             var frames = new List<(Snapshot s, Metrics m, string dir)>();
             var csv = new StringBuilder();
-            csv.AppendLine(string.Join(",", Report.CsvColumns));
+            var csvRows = new List<(string row, List<(string k, double v)> extra)>(); // CSV erst am Ende: Spalten = alle Kennzahlen
             W($"Seed {seed}: {soilSettings.sizeX}x{soilSettings.sizeY}x{soilSettings.sizeZ} Zellen, bis zu {antSettings.antCount} Ameisen, {Report.Time(o.Hours)} simulieren …");
 
             long done = 0;
@@ -248,12 +248,14 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 double ta = sw.Elapsed.TotalMilliseconds;
                 cpp?.CopyInto(sim);
                 var snap = Snapshot.From(sim);
+                if (cpp != null) snap.Extra = ColonyView.Parse(cpp.MetricsText());
                 var m = Analyzer.Analyze(snap, frames.Count > 0 ? frames[^1].s : null);
+                m.Extra = snap.Extra;
                 analyzeMs += sw.Elapsed.TotalMilliseconds - ta;
                 double ti = sw.Elapsed.TotalMilliseconds;
                 string sub = "t_" + Report.Time(m.Hours);
                 frames.Add((snap, m, sub));
-                csv.AppendLine(Report.CsvRow(m));
+                csvRows.Add((Report.CsvRow(m), snap.Extra));
                 bool lastSnap = done >= totalTicks;
                 if (o.Images && (!o.ImagesAtEnd || lastSnap))
                 {
@@ -269,6 +271,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                     Renderer.Cast(snap, 145, 28, 900, 720).Save(Path.Combine(d, "ausguss_3d_hinten_rechts.png"));
                     Renderer.Cast(snap, 0, 80, 900, 720).Save(Path.Combine(d, "ausguss_3d_oben.png"));
                     Renderer.Cast(snap, -35, 28, 900, 720, zoomToNest: true).Save(Path.Combine(d, "ausguss_3d_nah.png"));
+                    ColonyView.TopView(snap).Save(Path.Combine(d, "umgebung_oben.png"));
                 }
                 imageMs += sw.Elapsed.TotalMilliseconds - ti;
                 if (!o.Quiet)
@@ -283,6 +286,10 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 }
                 done += step;
             }
+            var extraCols = csvRows.SelectMany(r => r.extra.Select(e => e.k)).Where(ColonyView.Column).Distinct().ToList();
+            csv.AppendLine(string.Join(",", Report.CsvColumns.Concat(extraCols)));
+            foreach (var (row, ex) in csvRows)
+                csv.AppendLine(string.Join(",", new[] { row }.Concat(extraCols.Select(k => { double v = ColonyView.Get(ex, k); return double.IsNaN(v) ? "" : v.ToString("G6", C); }))));
             File.WriteAllText(Path.Combine(dir, "metrics.csv"), csv.ToString());
             if (o.Profile)
             {
@@ -294,6 +301,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 W($"    {"Bilder",-24} {imageMs / 1000,7:F2} s  {imageMs / total,4:P0}");
             }
             if (o.Images && !o.ImagesAtEnd) Report.Timeline(frames.Select(f => (f.s, f.m)).ToList()).Save(Path.Combine(dir, "timeline.png"));
+            if (o.Images) ColonyView.Chart(frames).Save(Path.Combine(dir, "verlauf.png"));
             var last = frames[^1];
             // Brut bleibt immer am selben Fleck? (über ≥ 2 h nie mehr als 5 mm vom ersten Brut-Schwerpunkt entfernt)
             var withBrood = frames.Where(f => !double.IsNaN(f.m.BroodX)).ToList();
@@ -305,6 +313,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                     last.m.Flags.Add($"[BRUT_FEST] Die Brut liegt seit {withBrood[^1].m.Hours - withBrood[0].m.Hours:F1} h als ein Haufen am selben Fleck (höchstens {maxShift:F0} mm verschoben).");
             }
             var extra = new StringBuilder();
+            extra.Append(ColonyView.Table(frames));
             extra.AppendLine("## Einstellungen (geändert gegenüber Standard)");
             foreach (var line in Changed(soilSettings, new SoilSettings())) extra.AppendLine(line);
             foreach (var line in Changed(antSettings, new AntSettings())) extra.AppendLine(line);
