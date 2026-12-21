@@ -77,11 +77,22 @@ namespace ColonyLab
             yield return $"AMEISEN AKTIV {m.ActiveAnts}   IM NEST {m.AntsInNest:P0}   TRAGEN {m.AntsCarrying:P0}   NEST FERTIG {m.NestProgress:P0}";
             yield return $"NESTVOLUMEN {m.NestVolume:F0} MM3   TIEFE MAX {m.MaxDepth:F0} MM / MITTEL {m.MeanDepth:F0} MM";
             yield return $"LICHTE WEITE MEDIAN {m.MedianWidth:F1} MM  P90 {m.P90Width:F1} MM   WEITE RAEUME {m.WideFraction:P0}";
+            yield return $"KAMMERN ERKANNT {m.ChamberCount} ({m.ChamberFraction:P0} DES VOLUMENS)";
+            if (m.Colony.Count > 0)
+                yield return "BRUT/ZUSTAND: " + string.Join("  ", m.Colony.Select(kv => $"{Label(kv.Key)} {kv.Value}"));
             yield return $"EINGAENGE {m.Entrances}   GANG-ENDEN {m.Tips}   MAX AESTE {m.MaxBranches}   LAENGSTER WEG {m.LongestPath:F0} MM";
             yield return $"OFFEN NACH OBEN {m.OpenArea:F1} CM2 ({m.OpenToSky:P0})   KRATER {m.CraterArea:F1} CM2   VERSCHUETTET {m.Unreachable:P0}";
             yield return $"AN SCHEIBE {m.GlassFraction:P0}   SICHTBAR CM2 V/L/H/R {m.GlassArea[0]:F1}/{m.GlassArea[1]:F1}/{m.GlassArea[2]:F1}/{m.GlassArea[3]:F1}";
             yield return $"GEGRABEN {m.Dug}  ABGELEGT {m.Dropped}  EINSTUERZE {m.Collapses}  HUEGEL {m.MoundVolume:F0} MM3  KAMMERN GEPLANT {m.ChambersPlanned}";
         }
+
+        static string Label(string k) => k switch
+        {
+            "eggs" => "EIER", "larvae" => "LARVEN", "pupae" => "PUPPEN", "resting" => "RUHEN", "digging" => "GRABEN",
+            "carrying" => "TRAGEN", "nurses" => "AMMEN", "homeless" => "HEIMATLOS", "trapped" => "EINGESPERRT", _ => k.ToUpperInvariant(),
+        };
+
+        static readonly string[] ColonyKeys = { "eggs", "larvae", "pupae", "resting", "digging", "carrying", "nurses", "homeless", "trapped" };
 
         public static readonly string[] CsvColumns =
         {
@@ -89,21 +100,23 @@ namespace ColonyLab
             "nestvolumen_mm3", "tiefe_max_mm", "tiefe_mittel_mm", "krater_cm2", "offen_flaeche_cm2", "offen_anteil", "weite_median_mm",
             "weite_p90_mm", "weite_raeume", "eingaenge", "gang_enden", "max_aeste", "laengster_weg_mm", "windung",
             "verschuettet", "an_scheibe", "sichtbar_vorne_cm2", "sichtbar_links_cm2", "sichtbar_hinten_cm2", "sichtbar_rechts_cm2",
-            "huegel_mm3", "ameisen_im_nest", "ameisen_tragen", "befunde",
+            "huegel_mm3", "ameisen_im_nest", "ameisen_tragen", "kammern_erkannt", "kammer_anteil",
+            "eier", "larven", "puppen", "ruhend", "grabend", "tragend", "ammen", "heimatlos", "eingesperrt", "befunde",
         };
 
         public static string CsvRow(Metrics m)
         {
             string F(double v) => v.ToString("0.###", C);
-            var cells = new[]
+            var cells = new List<string>
             {
                 F(m.Hours), m.ActiveAnts.ToString(C), F(m.NestProgress), m.Dug.ToString(C), m.Dropped.ToString(C), m.Collapses.ToString(C), m.ChambersPlanned.ToString(C),
                 F(m.NestVolume), F(m.MaxDepth), F(m.MeanDepth), F(m.CraterArea), F(m.OpenArea), F(m.OpenToSky), F(m.MedianWidth),
                 F(m.P90Width), F(m.WideFraction), m.Entrances.ToString(C), m.Tips.ToString(C), m.MaxBranches.ToString(C), F(m.LongestPath), F(m.Tortuosity),
                 F(m.Unreachable), F(m.GlassFraction), F(m.GlassArea[0]), F(m.GlassArea[1]), F(m.GlassArea[2]), F(m.GlassArea[3]),
-                F(m.MoundVolume), F(m.AntsInNest), F(m.AntsCarrying),
-                "\"" + string.Join(" ", m.Flags.Select(f => f.Split(']')[0].TrimStart('[') )) + "\"",
+                F(m.MoundVolume), F(m.AntsInNest), F(m.AntsCarrying), m.ChamberCount.ToString(C), F(m.ChamberFraction),
             };
+            cells.AddRange(ColonyKeys.Select(k => m.Colony.TryGetValue(k, out long v) ? v.ToString(C) : ""));
+            cells.Add("\"" + string.Join(" ", m.Flags.Select(f => f.Split(']')[0].TrimStart('['))) + "\"");
             return string.Join(",", cells);
         }
 
@@ -140,11 +153,18 @@ namespace ColonyLab
             sb.AppendLine();
             sb.AppendLine("## Verlauf");
             sb.AppendLine();
-            sb.AppendLine("| Zeit | Ameisen | Nest mm³ | Tiefe max | lichte Weite (Median) | weite Räume | Enden | Äste | offen nach oben | an Scheibe | Befunde |");
-            sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+            sb.AppendLine("| Zeit | Ameisen | Nest mm³ | Tiefe max | lichte Weite (Median) | weite Räume | Kammern | Enden | Äste | offen nach oben | an Scheibe | Befunde |");
+            sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|");
             foreach (var (s, m, _) in frames)
-                sb.AppendLine($"| {Time(m.Hours)} | {m.ActiveAnts} | {m.NestVolume:F0} | {m.MaxDepth:F0} mm | {m.MedianWidth:F1} mm | {m.WideFraction:P0} | {m.Tips} | {m.MaxBranches} | {m.OpenArea:F1} cm² | {m.GlassFraction:P0} | {string.Join(" ", m.Flags.Select(f => f.Split(']')[0] + "]"))} |");
+                sb.AppendLine($"| {Time(m.Hours)} | {m.ActiveAnts} | {m.NestVolume:F0} | {m.MaxDepth:F0} mm | {m.MedianWidth:F1} mm | {m.WideFraction:P0} | {m.ChamberCount} | {m.Tips} | {m.MaxBranches} | {m.OpenArea:F1} cm² | {m.GlassFraction:P0} | {string.Join(" ", m.Flags.Select(f => f.Split(']')[0] + "]"))} |");
             sb.AppendLine();
+            if (last.m.Colony.Count > 0)
+            {
+                sb.AppendLine("## Kolonie am Ende");
+                sb.AppendLine();
+                sb.AppendLine(string.Join(", ", last.m.Colony.Select(kv => $"{Label(kv.Key)} {kv.Value}")));
+                sb.AppendLine();
+            }
             sb.AppendLine("## Tiefenverteilung am Ende (Anteil Nestvolumen / Anteil Ameisen je cm)");
             sb.AppendLine();
             for (int i = 0; i < last.m.DepthBands.Length; i++)

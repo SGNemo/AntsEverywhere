@@ -33,8 +33,10 @@ namespace ColonyLab
                 f.Add($"[UNSICHTBAR] Nur {m.GlassFraction:P0} des Nests liegt an einer Scheibe – von außen kaum zu sehen.");
             if (m.Unreachable > 0.2)
                 f.Add($"[VERSCHUETTET] {m.Unreachable:P0} des Hohlraums ist vom Eingang abgeschnitten.");
-            if (m.NestVolume > 5000 && m.WideFraction < 0.03)
-                f.Add("[KEINE_KAMMERN] Kaum breitere Räume – nur Gänge, keine Kammern.");
+            if (m.NestVolume > 5000 && m.ChamberCount == 0)
+                f.Add("[KEINE_KAMMERN] Keine Kammer erkannt (waagrecht ≥ 8 mm weit, ≥ 4 mm hoch, ≥ 80 mm³) – nur Gänge.");
+            if (m.Colony.TryGetValue("trapped", out long trapped) && m.ActiveAnts > 0 && trapped > 0.05 * m.ActiveAnts)
+                f.Add($"[EINGESPERRT] {trapped} Ameisen ({(double)trapped / m.ActiveAnts:P0}) sitzen im Nest ohne Weg nach draußen.");
             if (m.MedianWidth >= 2 && m.MedianWidth <= 5 && m.Tips >= 3 && m.OpenArea <= 1.5)
                 f.Add($"[GAENGE_OK] Gänge ~{m.MedianWidth:F1} mm breit, {m.Tips} Gang-Enden, bis zu {m.MaxBranches} Äste nebeneinander.");
         }

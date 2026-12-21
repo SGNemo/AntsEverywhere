@@ -171,10 +171,10 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 sb.AppendLine();
                 sb.AppendLine($"Aufruf: `{cmd}`");
                 sb.AppendLine();
-                sb.AppendLine("| Seed | Nest mm³ | Tiefe max | lichte Weite | weite Räume | Enden | Äste | offen | an Scheibe | Befunde |");
-                sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|");
+                sb.AppendLine("| Seed | Nest mm³ | Tiefe max | lichte Weite | weite Räume | Kammern | Enden | Äste | offen | an Scheibe | Befunde |");
+                sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
                 foreach (var (seed, m, _) in summary)
-                    sb.AppendLine($"| {seed} | {m.NestVolume:F0} | {m.MaxDepth:F0} mm | {m.MedianWidth:F1} mm | {m.WideFraction:P0} | {m.Tips} | {m.MaxBranches} | {m.OpenArea:F1} cm² | {m.GlassFraction:P0} | {string.Join(" ", m.Flags.Select(f => f.Split(']')[0] + "]"))} |");
+                    sb.AppendLine($"| {seed} | {m.NestVolume:F0} | {m.MaxDepth:F0} mm | {m.MedianWidth:F1} mm | {m.WideFraction:P0} | {m.ChamberCount} | {m.Tips} | {m.MaxBranches} | {m.OpenArea:F1} cm² | {m.GlassFraction:P0} | {string.Join(" ", m.Flags.Select(f => f.Split(']')[0] + "]"))} |");
                 File.WriteAllText(Path.Combine(root, "vergleich.md"), sb.ToString());
                 Console.WriteLine();
                 Console.WriteLine(sb.ToString());
@@ -221,7 +221,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                     Renderer.Cast(snap, -35, 28, 900, 720, zoomToNest: true).Save(Path.Combine(d, "ausguss_3d_nah.png"));
                 }
                 if (!o.Quiet)
-                    Console.WriteLine($"  {Report.Time(m.Hours),7}  Ameisen {m.ActiveAnts,5}  Nest {m.NestVolume,7:F0} mm³  Tiefe {m.MaxDepth,3:F0} mm  Weite {m.MedianWidth,4:F1} mm  Enden {m.Tips,3}  Äste {m.MaxBranches,2}  offen {m.OpenArea,4:F1} cm²  Scheibe {m.GlassFraction,4:P0}  {string.Join(" ", m.Flags.Select(f => f.Split(']')[0] + "]"))}   ({sw.Elapsed.TotalSeconds:F0} s)");
+                    Console.WriteLine($"  {Report.Time(m.Hours),7}  Ameisen {m.ActiveAnts,5}  Nest {m.NestVolume,7:F0} mm³  Tiefe {m.MaxDepth,3:F0} mm  Weite {m.MedianWidth,4:F1} mm  Kammern {m.ChamberCount,2}  Enden {m.Tips,3}  Äste {m.MaxBranches,2}  offen {m.OpenArea,4:F1} cm²  Scheibe {m.GlassFraction,4:P0}  {string.Join(" ", m.Flags.Select(f => f.Split(']')[0] + "]"))}   ({sw.Elapsed.TotalSeconds:F0} s)");
                 if (done >= totalTicks) break;
                 long step = Math.Min(snapTicks, totalTicks - done);
                 // in 1-Sekunden-Häppchen wie Unity-Frames: Grab-Stopp wird dazwischen nachgeführt

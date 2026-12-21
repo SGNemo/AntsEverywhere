@@ -21,6 +21,9 @@ namespace ColonyLab
         public double OpenToSky;         // Anteil des Nestvolumens mit freiem Himmel darüber (Krater/Trichter)
         public double OpenArea;          // Grundfläche, auf der das Nest nach oben offen ist (Eingänge + Trichter), cm²
         public double MedianWidth, P90Width; // lichte Weite (kleinster Durchmesser) je Nestzelle: Median / 90-%-Wert
+        public double ChamberFraction;   // Anteil des Volumens in Kammern (waagrecht ≥ 8 mm weit, ≥ 4 mm hoch)
+        public int ChamberCount;         // erkannte Kammern (zusammenhängend, ≥ 80 mm³)
+        public Dictionary<string, long> Colony = new(); // Brut und Zustände aus AntStat (Eier, Larven, Ruhende, Eingeschlossene …)
         public double WideFraction;      // Anteil des Volumens mit lichter Weite ≥ 6 mm (Kammern/Höhlen)
         public int Entrances;
         public int Tips;                 // Gang-Enden
@@ -48,6 +51,8 @@ namespace ColonyLab
                 Dug = s.Counters.GetValueOrDefault("dug"), Dropped = s.Counters.GetValueOrDefault("dropped"),
                 Collapses = s.Counters.GetValueOrDefault("collapses"), ChambersPlanned = s.Counters.GetValueOrDefault("chambers"),
             };
+            foreach (var k in new[] { "eggs", "larvae", "pupae", "resting", "digging", "carrying", "nurses", "homeless", "trapped" })
+                if (s.Counters.TryGetValue(k, out long v)) m.Colony[k] = v;
             int SX = s.SX, SY = s.SY, SZ = s.SZ, N = SX * SY * SZ;
             double mm = s.CellMm, mm3 = mm * mm * mm, cm2 = mm * mm / 100.0;
             int maxH0 = s.H0.Max();
@@ -99,6 +104,7 @@ namespace ColonyLab
             //      Das ist die lichte Weite an dieser Stelle: im Gang die Gangbreite/-höhe, in der Kammer deren Höhe.
             var widths = new List<double>((int)vol);
             long wide = 0;
+            var chamberCells = new List<int>();
             for (int z = 0; z < SZ; z++)
             for (int y = 0; y < SY; y++)
             for (int x = 0; x < SX; x++)
@@ -115,11 +121,31 @@ namespace ColonyLab
                 w *= mm;
                 widths.Add(w);
                 if (w >= 6.0) wide++;
+                // Kammer: flacher, breiter Raum. Höhe ≥ 4 mm, waagrecht in die engere Richtung ≥ 4 mm
+                // (Scheibe zählt als Wand, also passt auch ein halbes Oval am Glas), in die weitere ≥ 8 mm.
+                double hgt = (1 + Run(s, x, y, z, 0, 1, 0, 40) + Run(s, x, y, z, 0, -1, 0, 40)) * mm;
+                if (hgt >= 4.0)
+                {
+                    double hmin = double.MaxValue, hmax = 0;
+                    for (int k = 0; k < HX.Length; k++)
+                    {
+                        double len = (1 + Run(s, x, y, z, HX[k], 0, HZ[k], 40) + Run(s, x, y, z, -HX[k], 0, -HZ[k], 40)) * (k < 2 ? 1.0 : 1.4142) * mm;
+                        hmin = Math.Min(hmin, len);
+                        hmax = Math.Max(hmax, len);
+                    }
+                    if (hmin >= 4.0 && hmax >= 8.0) chamberCells.Add(i);
+                }
             }
             widths.Sort();
             m.MedianWidth = widths.Count > 0 ? widths[widths.Count / 2] : 0;
             m.P90Width = widths.Count > 0 ? widths[(int)(widths.Count * 0.9)] : 0;
             m.WideFraction = vol > 0 ? (double)wide / vol : 0;
+            m.ChamberFraction = vol > 0 ? (double)chamberCells.Count / vol : 0;
+            {
+                var set = new HashSet<int>(chamberCells);
+                int minCells = (int)Math.Ceiling(80 / mm3);
+                m.ChamberCount = Components(s, chamberCells, set.Contains).Count(c => c.Count >= minCells);
+            }
 
             // ---- Wege: Breitensuche vom Eingang durchs Nest, dann Schalen gleicher Weglänge ----
             Topology(s, nest, vol, m);
@@ -147,6 +173,8 @@ namespace ColonyLab
         }
 
         static readonly int[] RX = { 1, 0, 0, 1, 1, 0, 1, 1, 0 }, RY = { 0, 1, 0, 1, -1, 1, 0, 0, 1 }, RZ = { 0, 0, 1, 0, 0, 1, 1, -1, -1 };
+
+        static readonly int[] HX = { 1, 0, 1, 1 }, HZ = { 0, 1, 1, -1 };
 
         static int Run(Snapshot s, int x, int y, int z, int dx, int dy, int dz, int max)
         {
