@@ -50,7 +50,7 @@ namespace AntSim
         bool outside = AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
         float t = world != nullptr ? world->Habitat.TemperatureAt(*world, a.cell) : 25.0f;
         bool moving = gait[i].speed > 0.05f;
-        float power = p.restPower * body * (moving ? p.walkFactor : 1.0f) * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
+        float power = p.restPower * body * (moving ? 1.0f + (p.walkFactor - 1.0f) * p.walkDuty : 1.0f) * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
         // Innendienst und Königin mit leerem Kropf werden still und sparen (Studien-Dokument: Verbrauch auf ein Drittel)
         if (!forager && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
         float need = power * dayStep;
