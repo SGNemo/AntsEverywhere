@@ -7,6 +7,12 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
+#include <immintrin.h>
+#define ANTSIM_PAUSE() _mm_pause()
+#else
+#define ANTSIM_PAUSE() std::this_thread::yield()
+#endif
 
 namespace AntSim
 {
@@ -14,6 +20,26 @@ namespace Jobs
 {
     bool Parallel = true;
     bool Profile = false;
+    int SpinMicros = 50;
+
+    namespace
+    {
+        /// Kurz aktiv warten (höchstens SpinMicros), bis ready() wahr wird. Ein Sim-Tick startet viele kleine
+        /// Parallel-Jobs direkt nacheinander; schlafende Worker aufzuwecken kostet je Job 10–50 µs, oft mehr als
+        /// der Job selbst. Wahr = ready() wurde beim Warten wahr.
+        template <typename F>
+        bool Spin(F ready)
+        {
+            if (SpinMicros <= 0) return ready();
+            auto end = std::chrono::steady_clock::now() + std::chrono::microseconds(SpinMicros);
+            for (int k = 0;; k++)
+            {
+                if (ready()) return true;
+                ANTSIM_PAUSE();
+                if ((k & 63) == 63 && std::chrono::steady_clock::now() >= end) return ready();
+            }
+        }
+    }
 
     static std::mutex timeLock;
     static std::map<std::string, std::pair<double, long long>> times;
@@ -45,8 +71,8 @@ namespace Jobs
             const std::function<void(int, int)>* body = nullptr;
             int n = 0, batch = 0, batches = 0;
             std::atomic<int> next{0};
-            int busy = 0;
-            long long generation = 0;
+            std::atomic<int> busy{0};
+            std::atomic<long long> generation{0};
             bool quit = false;
 
             void Start()
@@ -73,6 +99,7 @@ namespace Jobs
                 long long seen = 0;
                 for (;;)
                 {
+                    Spin([&] { return generation.load() != seen; }); // nächster Job kommt meist gleich
                     {
                         std::unique_lock<std::mutex> lk(m);
                         cv.wait(lk, [&] { return quit || generation != seen; });
@@ -99,8 +126,9 @@ namespace Jobs
                 }
                 cv.notify_all();
                 Work();
+                Spin([&] { return busy.load() == 0 && next.load() >= batches; });
                 std::unique_lock<std::mutex> lk(m);
-                done.wait(lk, [&] { return busy == 0 && next.load() >= batches; });
+                done.wait(lk, [&] { return busy.load() == 0 && next.load() >= batches; });
                 body = nullptr;
             }
 
