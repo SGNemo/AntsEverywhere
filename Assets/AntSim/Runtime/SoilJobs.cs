@@ -44,22 +44,14 @@ namespace AntSim
 
         /// <summary>
         /// Ist eine Zelle draußen an der Oberfläche? Nicht draußen ist, wer Erde über sich hat (Gang)
-        /// oder deutlich tiefer steht als das Gelände ringsum (Schacht, Graben). Verglichen wird mit der
-        /// mittleren Geländehöhe in etwa 1,2 cm Umkreis (12 Zellen à 1 mm), so stören schmale Gänge und Hügel kaum.
+        /// oder tiefer steht als das ursprüngliche Gelände (Schacht). Erdhügel aus abgelegten Körnern
+        /// zählen zur Oberfläche, so verwechseln die Ameisen den Fuß eines Hügels nicht mit dem Nest.
         /// </summary>
-        public static bool AtSurface(in GridInfo grid, NativeArray<int> heightMap, int3 c)
+        public static bool AtSurface(in GridInfo grid, NativeArray<int> heightMap, NativeArray<int> initialHeight, int3 c)
         {
-            if (c.y < heightMap[grid.Column(c)]) return false; // Erde über dem Kopf
-            float sum = 0f;
-            for (int dz = -12; dz <= 12; dz += 12)
-            for (int dx = -12; dx <= 12; dx += 12)
-            {
-                if (dx == 0 && dz == 0) continue;
-                int x = math.clamp(c.x + dx, 0, grid.size.x - 1);
-                int z = math.clamp(c.z + dz, 0, grid.size.z - 1);
-                sum += heightMap[x + grid.size.x * z];
-            }
-            return c.y >= sum / 8f - 1.5f;
+            int col = grid.Column(c);
+            if (c.y < heightMap[col]) return false; // Erde über dem Kopf
+            return c.y >= initialHeight[col] - 2;
         }
 
         public static float Cohesion(float m)
@@ -161,8 +153,10 @@ namespace AntSim
                 int lateral = LateralSupport(q);
                 if (t == CellType.Loose)
                 {
-                    bool sticks = m > p.looseStickMoisture && lateral >= 3;
-                    if (!sticks || rng.NextFloat() < 0.01f)
+                    // Feuchte Krümel kleben an der Wand fest, wenn sie seitlich genug Halt haben.
+                    // Trockene Körner fallen immer.
+                    bool sticks = m > p.looseStickMoisture && lateral >= 2;
+                    if (!sticks || rng.NextFloat() < 0.001f)
                     {
                         Move(q, below, CellType.Loose);
                     }
@@ -264,7 +258,7 @@ namespace AntSim
                 {
                     float mu = moistureIn[ui];
                     flux += p.diffusion * (mu - m);
-                    flux += p.gravityFlow * mu * (1f - m);       // von oben nachsickern
+                    flux += p.gravityFlow * math.max(0f, mu - p.fieldCapacity) * (1f - m); // von oben nachsickern
                 }
                 else
                 {
@@ -277,7 +271,7 @@ namespace AntSim
             {
                 int di = grid.Index(down);
                 if (cells[di] != CellType.Air)
-                    flux -= p.gravityFlow * m * (1f - moistureIn[di]); // nach unten abgeben
+                    flux -= p.gravityFlow * math.max(0f, m - p.fieldCapacity) * (1f - moistureIn[di]); // nach unten abgeben
             }
 
             float nm = math.saturate(m + flux * seconds);

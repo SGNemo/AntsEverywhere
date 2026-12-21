@@ -16,6 +16,10 @@ namespace AntSim
     {
         public SimSettings settings = new SimSettings();
 
+        // Wenn sich die Standardwerte im Code ändern, werden alte, in der Szene gespeicherte Werte ersetzt.
+        const int CurrentSettingsVersion = 3;
+        [SerializeField, HideInInspector] int settingsVersion;
+
         [Header("Zeit")]
         [Tooltip("1 = Echtzeit")] public float timeScale = 1f;
         public bool paused;
@@ -33,7 +37,9 @@ namespace AntSim
         NativeArray<float> moisture, moistureTmp;
         NativeArray<float> digPher, trailPher;
         NativeArray<byte> chunkDirty, chunkActive;
-        NativeArray<int> heightMap;
+        NativeArray<int> heightMap, initialHeight, crowd;
+        CrowdGrid crowdGrid;
+        float digDemand = 1f;
         NativeArray<Ant> ants;
         NativeArray<AntIntent> intents;
         NativeArray<int> stats;
@@ -66,6 +72,8 @@ namespace AntSim
         public int Dug => initialized ? stats[Stat.Dug] : 0;
         public int Dropped => initialized ? stats[Stat.Dropped] : 0;
         public int Collapses => initialized ? stats[Stat.Collapses] : 0;
+        /// <summary>0..1: Wie weit ist das Nest für die jetzige Koloniegröße fertig gegraben?</summary>
+        public float NestProgress => 1f - digDemand;
         public int CarryingAnts { get; private set; }
         public double SimulatedSeconds { get; private set; }
         /// <summary>Tatsächlich erreichter Zeitraffer (kann bei schwachem PC unter dem gewählten liegen).</summary>
@@ -78,6 +86,7 @@ namespace AntSim
             public NativeArray<float3> vertices, normals;
             public NativeArray<float2> uvs;
             public NativeArray<int> indices, counts, vertexMap;
+            public NativeArray<float> density;
 
             public static MeshBuffers Create()
             {
@@ -89,6 +98,7 @@ namespace AntSim
                     indices = new NativeArray<int>(SurfaceNetsJob.MaxIndices, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
                     vertexMap = new NativeArray<int>(SurfaceNetsJob.MaxVertices, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
                     counts = new NativeArray<int>(1 + 2 * SurfaceNetsJob.Submeshes, Allocator.Persistent),
+                    density = new NativeArray<float>(SurfaceNetsJob.MaxDensity, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
                 };
             }
 
@@ -100,6 +110,7 @@ namespace AntSim
                 if (indices.IsCreated) indices.Dispose();
                 if (counts.IsCreated) counts.Dispose();
                 if (vertexMap.IsCreated) vertexMap.Dispose();
+                if (density.IsCreated) density.Dispose();
             }
         }
 
@@ -116,8 +127,19 @@ namespace AntSim
                 new GameObject("AntSimulation").AddComponent<AntSimulation>();
         }
 
+        void OnValidate() => UpgradeSettings();
+
+        void UpgradeSettings()
+        {
+            if (settingsVersion >= CurrentSettingsVersion) return;
+            if (settingsVersion > 0) Debug.Log("[AntSim] Neue Standardwerte der Simulation übernommen.");
+            settings = new SimSettings();
+            settingsVersion = CurrentSettingsVersion;
+        }
+
         void Start()
         {
+            UpgradeSettings();
             Application.targetFrameRate = -1;
             BuildStaticScene();
             Init();
@@ -148,6 +170,10 @@ namespace AntSim
             chunkDirty = new NativeArray<byte>(g.ChunkCount, Allocator.Persistent);
             chunkActive = new NativeArray<byte>(g.ChunkCount, Allocator.Persistent);
             heightMap = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
+            initialHeight = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
+            crowdGrid = CrowdGrid.Create(g);
+            crowd = new NativeArray<int>(crowdGrid.Count, Allocator.Persistent);
+            digDemand = 1f;
             stats = new NativeArray<int>(Stat.Count, Allocator.Persistent);
 
             GenerateSoil();
@@ -182,21 +208,21 @@ namespace AntSim
                 {
                     int i = g.Index(x, y, z);
                     cells[i] = CellType.Soil;
-                    // unten etwas feuchter als oben
-                    float m = s.startMoisture + 0.12f * (0.5f - (float)y / h);
-                    moisture[i] = Mathf.Clamp01(m);
+                    moisture[i] = Mathf.Clamp01(s.startMoisture); // überall gleich feucht (Nass/Trocken kommt später)
                 }
+                initialHeight[x + g.size.x * z] = h;
             }
         }
 
         /// <summary>
         /// Gründungskammer: Wie bei einer echten Lasius-Kolonie hat die Königin einen kurzen Schacht mit Kammer
         /// gegraben. Dort riecht es nach Grabduft – hier setzen die Arbeiterinnen an.
+        /// Der Schacht liegt direkt an der vorderen Scheibe, damit man das Nest von Anfang an sieht.
         /// </summary>
         void DigFoundingChamber()
         {
             var g = Grid;
-            int cx = g.size.x / 2, cz = g.size.z / 2;
+            int cx = g.size.x / 2, cz = 2;
             int top = g.size.y - 1;
             while (top > 0 && cells[g.Index(cx, top, cz)] == CellType.Air) top--;
             int depth = Mathf.Min(25, top - 2);           // ca. 2,5 cm tief
@@ -212,7 +238,7 @@ namespace AntSim
                 cells[i] = CellType.Air;
                 moisture[i] = 0f;
             }
-            for (int z = cz - 3; z <= cz + 3; z++)
+            for (int z = cz - 2; z <= cz + 3; z++)
             for (int x = cx - 3; x <= cx + 3; x++)
                 digPher[g.Index(x, top - depth, z)] = 3f;
             nestEntrance = new int3(cx, top + 1, cz);
@@ -416,7 +442,11 @@ namespace AntSim
             }
 
             var sw = Stopwatch.StartNew();
-            if (ticks > 0) ScheduleTicks(ticks).Complete();
+            if (ticks > 0)
+            {
+                ScheduleTicks(ticks).Complete();
+                UpdateDigDemand();
+            }
             SimulatedSeconds += ticks * TickSeconds;
             if (Time.unscaledDeltaTime > 0f)
                 EffectiveSpeed = Mathf.Lerp(EffectiveSpeed, ticks * TickSeconds / Time.unscaledDeltaTime, 0.05f);
@@ -451,12 +481,17 @@ namespace AntSim
 
                 if (tickCounter % 10 == 0) // Geländehöhe ändert sich langsam
                     h = new HeightMapJob { grid = g, cells = cells, heightMap = heightMap }.Schedule(g.ColumnCount, 64, h);
+                if (tickCounter % 200 == 0) // Nestgröße messen (für den Grab-Stopp)
+                    h = new NestVolumeJob { grid = g, cells = cells, initialHeight = initialHeight, stats = stats }.Schedule(h);
+
+                h = new CrowdCountJob { crowdGrid = crowdGrid, ants = ants, crowd = crowd }.Schedule(h);
 
                 h = new AntDecideJob
                 {
                     grid = g, p = simParams, dt = TickSeconds, nestEntrance = nestEntrance,
+                    digDemand = digDemand, crowdGrid = crowdGrid, crowd = crowd,
                     cells = cells, moisture = moisture, digPher = digPher, trailPher = trailPher, heightMap = heightMap,
-                    ants = ants, intents = intents,
+                    initialHeight = initialHeight, ants = ants, intents = intents,
                 }.Schedule(ants.Length, 64, h);
 
                 h = new AntApplyJob
@@ -465,6 +500,7 @@ namespace AntSim
                     ants = ants, intents = intents, cells = cells, moisture = moisture,
                     digPher = digPher, trailPher = trailPher,
                     chunkDirty = chunkDirty, chunkActive = chunkActive, stats = stats, heightMap = heightMap,
+                    initialHeight = initialHeight,
                 }.Schedule(h);
 
                 h = new GrainPhysicsJob
@@ -523,7 +559,7 @@ namespace AntSim
                     grid = g, cut = cut, chunk = c, textureTile = 1.5f,
                     cells = cells, moisture = moisture,
                     vertices = b.vertices, normals = b.normals, uvs = b.uvs, indices = b.indices,
-                    vertexMap = b.vertexMap, counts = b.counts,
+                    vertexMap = b.vertexMap, density = b.density, counts = b.counts,
                 }.Schedule();
             }
             JobHandle.CompleteAll(handles);
@@ -598,6 +634,18 @@ namespace AntSim
             const int batch = 1023;
             for (int start = 0; start < count; start += batch)
                 Graphics.RenderMeshInstanced(rp, mesh, 0, matrices, math.min(batch, count - start), start);
+        }
+
+        /// <summary>
+        /// Grab-Stopp (Toffin et al. 2009): Die Kolonie gräbt, bis das Nest etwa nestVolumePerAnt mm³ pro Ameise
+        /// groß ist. Kurz davor wird das Graben langsamer, wie die S-Kurve im echten Experiment.
+        /// </summary>
+        void UpdateDigDemand()
+        {
+            int volume = stats[Stat.NestVolume];
+            if (volume <= 0) return; // noch nicht gemessen
+            float target = math.max(1f, settings.nestVolumePerAnt * ants.Length * math.pow(Grid.cell * 10f, -3f));
+            digDemand = math.saturate((1f - volume / target) * 4f);
         }
 
         void UpdateStats()
@@ -694,6 +742,8 @@ namespace AntSim
             if (chunkDirty.IsCreated) chunkDirty.Dispose();
             if (chunkActive.IsCreated) chunkActive.Dispose();
             if (heightMap.IsCreated) heightMap.Dispose();
+            if (initialHeight.IsCreated) initialHeight.Dispose();
+            if (crowd.IsCreated) crowd.Dispose();
             if (ants.IsCreated) ants.Dispose();
             if (intents.IsCreated) intents.Dispose();
             if (stats.IsCreated) stats.Dispose();

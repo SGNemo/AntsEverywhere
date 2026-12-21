@@ -37,10 +37,13 @@ namespace AntSim
         public int antCount = 400;
         public float antSpeed = 0.8f;            // cm/s, Lasius niger läuft ca. 0,5–2 cm/s
         public float digDuration = 3f;           // so viele Schritt-Längen dauert das Lösen eines Korns
-        public float digChance = 0.0001f;        // Grundwahrscheinlichkeit pro Schritt, ein Korn zu lösen
-        public float digPheromoneBoost = 100f;   // wie stark Grab-Duft das Graben anregt
-        public float digDownBias = 3f;           // Ameisen graben lieber nach unten
-        public float wallBoost = 1.2f;           // ... und gern an der Scheibe entlang
+        public float digChance = 0.00005f;       // Grundwahrscheinlichkeit pro Schritt, ein Korn zu lösen
+        public float digPheromoneBoost = 5f;     // wie stark Grab-Duft das Graben anregt
+        public float tipSharpness = 25f;         // wie stark enge Gang-Enden bevorzugt werden (macht Gänge statt Höhlen)
+        public float glassOpenness = 0.35f;       // 0 = Scheibe wirkt beim Graben wie Erde, 1 = wie offener Raum
+        public float forwardDig = 3f;            // wie stark vor dem Kopf statt seitlich gegraben wird
+        public float digDownBias = 1.5f;          // Ameisen graben lieber nach unten
+        public float wallBoost = 1.5f;           // ... und gern an der Scheibe entlang (wie im echten Ameisenfarm-Glas)
         public float dropChance = 0.06f;         // Ablegen an der Oberfläche pro Schritt
         public float moundBoost = 2f;            // lieber dort ablegen, wo schon Körner liegen
         public float entranceAvoid = 3f;         // nicht direkt auf dem Eingang ablegen
@@ -48,12 +51,14 @@ namespace AntSim
         public int minSurfaceSteps = 20;         // Körner mindestens so viele Schritte vom Eingang weg tragen
         public float persistence = 1.4f;         // Neigung geradeaus zu laufen
         public float upBias = 1.3f;              // Trägerinnen laufen nach oben
-        public float homeBias = 1.0f;            // draußen zurück zum Nesteingang
-        public float downBias = 0.9f;            // auf der Spur laufen Leere nach unten
+        public float homeBias = 0.7f;            // draußen zurück zum Nesteingang
+        public float downBias = 0.5f;            // auf der Spur laufen Leere nach unten
         public float trailFollow = 5f;
         public float digFollow = 8f;
         public int minClearance = 12;            // so viel Platz (freie Nachbarzellen von 26) braucht eine Ameise
         public float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
+        public float nestVolumePerAnt = 50f;     // Grab-Stopp: so viele mm³ Nest pro Ameise (Toffin 2009: ca. 0,3 cm² × 2 mm)
+        public float crowding = 0.6f;            // Gedränge bremst das Graben je Ameise (lässt Gänge verzweigen)
 
         [Header("Duftstoffe (Pheromone)")]
         public float trailDeposit = 0.35f;
@@ -64,12 +69,13 @@ namespace AntSim
         [Header("Boden-Physik")]
         public float collapseRate = 0.004f;      // Grundrate pro Tick für schlecht gestützte Zellen
         public float supportNeeded = 2.5f;
-        public float looseStickMoisture = 0.6f;  // ab hier kleben lose Körner zusammen
+        public float looseStickMoisture = 0.25f; // ab hier kleben lose Körner zusammen (feuchte Krümel)
         public float crumbleMoisture = 0.15f;    // darunter bröckelt gewachsene Erde an Kanten ab
-        public float slideMoisture = 0.3f;       // darunter rutschen lose Körner seitlich ab (Schüttwinkel)
+        public float slideMoisture = 0.2f;       // darunter rutschen lose Körner seitlich ab (Schüttwinkel)
         public float diffusion = 0.02f;          // Feuchte-Ausgleich pro Sekunde
-        public float gravityFlow = 0.015f;       // Wasser sickert nach unten
-        public float evaporation = 0.0004f;      // Verdunstung an der Oberfläche pro Sekunde
+        public float gravityFlow = 0.015f;       // Wasser sickert nach unten ...
+        public float fieldCapacity = 0.5f;       // ... aber nur, was über diese Feuchte hinausgeht (Erde hält Wasser fest)
+        public float evaporation = 0f;           // Verdunstung an der Oberfläche pro Sekunde (vorerst aus, Nass/Trocken kommt später)
     }
 
     /// <summary>Blittable Kopie der Einstellungen für Burst-Jobs.</summary>
@@ -79,10 +85,11 @@ namespace AntSim
         public float dropChance, moundBoost, entranceAvoid, maxCarryTime;
         public int minSurfaceSteps;
         public float persistence, upBias, homeBias, downBias, trailFollow, digFollow, glassWalk, crumbleMoisture;
+        public float crowding, tipSharpness, forwardDig, glassOpenness;
         public int minClearance;
         public float trailDeposit, digDeposit;
         public float collapseRate, supportNeeded, looseStickMoisture, slideMoisture;
-        public float diffusion, gravityFlow, evaporation;
+        public float diffusion, gravityFlow, fieldCapacity, evaporation;
 
         public static SimParams From(SimSettings s)
         {
@@ -96,7 +103,8 @@ namespace AntSim
                 glassWalk = s.glassWalk, minClearance = s.minClearance, crumbleMoisture = s.crumbleMoisture, trailDeposit = s.trailDeposit, digDeposit = s.digDeposit,
                 collapseRate = s.collapseRate, supportNeeded = s.supportNeeded,
                 looseStickMoisture = s.looseStickMoisture, slideMoisture = s.slideMoisture,
-                diffusion = s.diffusion, gravityFlow = s.gravityFlow, evaporation = s.evaporation,
+                diffusion = s.diffusion, gravityFlow = s.gravityFlow, fieldCapacity = s.fieldCapacity, evaporation = s.evaporation,
+                crowding = s.crowding, tipSharpness = s.tipSharpness, forwardDig = s.forwardDig, glassOpenness = s.glassOpenness,
             };
         }
     }
@@ -174,6 +182,21 @@ namespace AntSim
         }
     }
 
+    /// <summary>Grobes Zählgitter (4 mm) für Gedränge: wie viele Ameisen stehen in der Nähe?</summary>
+    public struct CrowdGrid
+    {
+        public const int Cell = 4;
+        public int3 size;
+
+        public static CrowdGrid Create(in GridInfo g) => new CrowdGrid { size = (g.size + Cell - 1) / Cell };
+        public int Count => size.x * size.y * size.z;
+        public int Index(int3 cell)
+        {
+            int3 q = cell / Cell;
+            return q.x + size.x * (q.y + size.y * q.z);
+        }
+    }
+
     public struct Ant
     {
         public int3 cell;        // Zelle, in die die Ameise gerade läuft (bzw. in der sie steht)
@@ -199,6 +222,6 @@ namespace AntSim
 
     public static class Stat
     {
-        public const int Dug = 0, Dropped = 1, Collapses = 2, Falls = 3, Count = 4;
+        public const int Dug = 0, Dropped = 1, Collapses = 2, Falls = 3, NestVolume = 4, Count = 5;
     }
 }

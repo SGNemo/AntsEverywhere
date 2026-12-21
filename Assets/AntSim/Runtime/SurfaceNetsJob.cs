@@ -9,6 +9,9 @@ namespace AntSim
     /// Baut die sichtbare Sandoberfläche eines Chunks als glattes Mesh ("Surface Nets"):
     /// statt Würfelflächen entsteht eine zusammenhängende, abgerundete Oberfläche mit weichen Normalen.
     /// 6 Teil-Meshes (Submeshes) für Feuchte-Stufen und lose Körner, jeweils mit eigener Farbe.
+    /// Damit die 1-mm-Zellen nicht als Treppenstufen sichtbar sind, wird die Lage jedes Punkts aus einer
+    /// leicht weichgezeichneten Dichte berechnet (Mittel über die 3×3×3 Nachbarn). Welche Zellen fest
+    /// sind, ändert sich dadurch nicht – nur die Oberfläche wird runder, wie eine echte Sandwand.
     /// </summary>
     [BurstCompile]
     public struct SurfaceNetsJob : IJob
@@ -28,11 +31,13 @@ namespace AntSim
         public NativeArray<float2> uvs;
         public NativeArray<int> indices;
         public NativeArray<int> vertexMap; // Hilfsspeicher, (ChunkSize + 2)^3
+        public NativeArray<float> density; // Hilfsspeicher, (ChunkSize + 3)^3
         // [0] = Anzahl Vertices, [1..6] = Start je Submesh, [7..12] = Anzahl Indizes je Submesh
         public NativeArray<int> counts;
 
         int3 pLo, pHi, cubeLo, mapSize;
 
+        public static int MaxDensity => (GridInfo.ChunkSize + 3) * (GridInfo.ChunkSize + 3) * (GridInfo.ChunkSize + 3);
         public static int MaxVertices => (GridInfo.ChunkSize + 2) * (GridInfo.ChunkSize + 2) * (GridInfo.ChunkSize + 2);
         public static int MaxIndices => 3 * (GridInfo.ChunkSize + 1) * (GridInfo.ChunkSize + 1) * (GridInfo.ChunkSize + 1) * 6;
 
@@ -41,6 +46,42 @@ namespace AntSim
             if (!grid.InBounds(p)) return false;
             if (cells[grid.Index(p)] == CellType.Air) return false;
             return !cut.IsCut(p, grid.size);
+        }
+
+        /// <summary>Fest oder nicht, ohne Schnitt; außerhalb: Glas wie die nächste Zelle, oben Luft.</summary>
+        float Raw(int3 p)
+        {
+            if (p.y >= grid.size.y) return 0f;
+            p = math.clamp(p, int3.zero, grid.size - 1);
+            return cells[grid.Index(p)] == CellType.Air ? 0f : 1f;
+        }
+
+        /// <summary>
+        /// Dichte an einem Gitterpunkt: fest = 0,5..1, leer = 0..0,5 (Oberfläche liegt bei 0,5).
+        /// Der weiche Anteil kommt aus den Nachbarn (Mitte 1, Seiten 1/2, Kanten 1/4, Ecken 1/8).
+        /// </summary>
+        float Density(int3 p)
+        {
+            bool outside = !grid.InBounds(p) && p.y < grid.size.y;
+            if (outside || (grid.InBounds(p) && cut.IsCut(p, grid.size))) return 0f; // Glas und Schnitt bleiben eben
+            float sum = 0f;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int k = math.abs(dx) + math.abs(dy) + math.abs(dz);
+                float w = k == 0 ? 1f : k == 1 ? 0.5f : k == 2 ? 0.25f : 0.125f;
+                sum += w * Raw(p + new int3(dx, dy, dz));
+            }
+            float blur = sum / 8f;
+            return Solid(p) ? 0.5f + 0.5f * blur : 0.5f * blur;
+        }
+
+        int DensityIndex(int3 p)
+        {
+            int3 l = p - cubeLo;
+            int3 ds = mapSize + 1;
+            return l.x + ds.x * (l.y + ds.y * l.z);
         }
 
         int MapIndex(int3 cube)
@@ -59,6 +100,15 @@ namespace AntSim
             cubeLo = pLo - 1;
             mapSize = pHi - cubeLo; // Würfel cubeLo .. pHi-1
 
+            // ---- Pass 0: weiche Dichte an allen Eckpunkten ----
+            for (int z = cubeLo.z; z <= pHi.z; z++)
+            for (int y = cubeLo.y; y <= pHi.y; y++)
+            for (int x = cubeLo.x; x <= pHi.x; x++)
+            {
+                int3 q = new int3(x, y, z);
+                density[DensityIndex(q)] = Density(q);
+            }
+
             // ---- Pass 1: Vertex je Würfel mit Vorzeichenwechsel ----
             int vcount = 0;
             for (int z = cubeLo.z; z < pHi.z; z++)
@@ -70,22 +120,24 @@ namespace AntSim
                 vertexMap[mi] = -1;
 
                 int mask = 0;
+                var f = new float4x2();
                 for (int k = 0; k < 8; k++)
                 {
                     int3 o = new int3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
-                    if (Solid(q + o)) mask |= 1 << k;
+                    float d = density[DensityIndex(q + o)];
+                    if (k < 4) f.c0[k] = d; else f.c1[k - 4] = d;
+                    if (d > 0.5f) mask |= 1 << k;
                 }
                 if (mask == 0 || mask == 255) continue;
 
-                // Mittelpunkt der Kanten mit Wechsel mitteln
+                // Schnittpunkte der Dichte 0,5 auf den Kanten mit Wechsel mitteln
                 float3 sum = float3.zero;
                 int n = 0;
                 float3 grad = float3.zero;
                 for (int k = 0; k < 8; k++)
                 {
                     float3 o = new float3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
-                    float v = ((mask >> k) & 1) != 0 ? 1f : 0f;
-                    grad += v * (o * 2f - 1f);
+                    grad += F(f, k) * (o * 2f - 1f);
                 }
                 for (int e = 0; e < 12; e++)
                 {
@@ -97,7 +149,9 @@ namespace AntSim
                     int k0 = c0.x | (c0.y << 1) | (c0.z << 2);
                     int k1 = c1.x | (c1.y << 1) | (c1.z << 2);
                     if (((mask >> k0) & 1) == ((mask >> k1) & 1)) continue;
-                    sum += ((float3)c0 + (float3)c1) * 0.5f;
+                    float f0 = F(f, k0), f1 = F(f, k1);
+                    float tEdge = math.clamp((0.5f - f0) / (f1 - f0), 0.02f, 0.98f);
+                    sum += math.lerp((float3)c0, (float3)c1, tEdge);
                     n++;
                 }
 
@@ -168,16 +222,29 @@ namespace AntSim
 
                     int sm = Bucket(sp ? p : q);
                     int idx = Get(cursor, sm);
-                    if (sp)
+                    if (!sp)
                     {
-                        // Außenseite zeigt in +axis
+                        // Außenseite zeigt in -axis: Reihenfolge umdrehen
+                        int tmp = i10; i10 = i01; i01 = tmp;
+                    }
+                    // Das Viereck entlang der Diagonale teilen, bei der beide Dreiecke nach außen zeigen
+                    // (durch die weiche Oberfläche ist das Viereck oft leicht geknickt).
+                    float3 outward = float3.zero;
+                    outward[axis] = sp ? 1f : -1f;
+                    float3 v00 = vertices[i00], v10 = vertices[i10], v11 = vertices[i11], v01 = vertices[i01];
+                    float splitA = math.min(math.dot(math.cross(v10 - v00, v11 - v00), outward),
+                                            math.dot(math.cross(v11 - v00, v01 - v00), outward));
+                    float splitB = math.min(math.dot(math.cross(v10 - v00, v01 - v00), outward),
+                                            math.dot(math.cross(v11 - v10, v01 - v10), outward));
+                    if (splitA >= splitB)
+                    {
                         indices[idx] = i00; indices[idx + 1] = i10; indices[idx + 2] = i11;
                         indices[idx + 3] = i00; indices[idx + 4] = i11; indices[idx + 5] = i01;
                     }
                     else
                     {
-                        indices[idx] = i00; indices[idx + 1] = i11; indices[idx + 2] = i10;
-                        indices[idx + 3] = i00; indices[idx + 4] = i01; indices[idx + 5] = i11;
+                        indices[idx] = i00; indices[idx + 1] = i10; indices[idx + 2] = i01;
+                        indices[idx + 3] = i10; indices[idx + 4] = i11; indices[idx + 5] = i01;
                     }
                     Add(ref cursor, sm, 6);
                 }
@@ -199,6 +266,8 @@ namespace AntSim
             int i = grid.Index(p);
             return SoilUtil.MoistureBucket(cells[i], moisture[i]);
         }
+
+        static float F(float4x2 f, int k) => k < 4 ? f.c0[k] : f.c1[k - 4];
 
         static int Get(int4x2 m, int s) => s < 4 ? m.c0[s] : m.c1[s - 4];
 

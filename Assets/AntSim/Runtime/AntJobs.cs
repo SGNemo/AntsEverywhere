@@ -17,12 +17,17 @@ namespace AntSim
         public SimParams p;
         public float dt;
         public int3 nestEntrance;
+        /// <summary>0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf zu graben (Grab-Stopp).</summary>
+        public float digDemand;
+        public CrowdGrid crowdGrid;
 
         [ReadOnly] public NativeArray<byte> cells;
+        [ReadOnly] public NativeArray<int> crowd;
         [ReadOnly] public NativeArray<float> moisture;
         [ReadOnly] public NativeArray<float> digPher;
         [ReadOnly] public NativeArray<float> trailPher;
         [ReadOnly] public NativeArray<int> heightMap;
+        [ReadOnly] public NativeArray<int> initialHeight;
 
         public NativeArray<Ant> ants;
         public NativeArray<AntIntent> intents;
@@ -96,7 +101,7 @@ namespace AntSim
 
                 Contacts(n, out int soilFaces, out int glassFaces);
                 if (soilFaces + glassFaces == 0) continue; // Ameisen fliegen nicht
-                if (Openness(n, 1, false) < p.minClearance) continue; // zu eng für den Ameisenkörper
+                if (Openness(n, 1, 1f) < p.minClearance) continue; // zu eng für den Ameisenkörper (an der Scheibe darf sie anliegen)
 
                 float3 dir = math.normalize((float3)d);
                 float w = soilFaces > 0 ? 1f : p.glassWalk;
@@ -152,13 +157,12 @@ namespace AntSim
             intents[i] = intent;
         }
 
-        bool AtSurface(int3 c) => SoilUtil.AtSurface(grid, heightMap, c);
+        bool AtSurface(int3 c) => SoilUtil.AtSurface(grid, heightMap, initialHeight, c);
 
-        // Für die Grabfront zählt die Scheibe als offen – sonst würden Ameisen entlang des Glases Gräben ziehen.
-        /// <summary>Zählt freie Zellen im Würfel mit Radius r um c (ohne c selbst).</summary>
-        int Openness(int3 c, int r, bool glassIsOpen)
+        /// <summary>Zählt freie Zellen im Würfel mit Radius r um c (ohne c selbst). Glas zählt mit glassWeight.</summary>
+        float Openness(int3 c, int r, float glassWeight)
         {
-            int n = 0;
+            float n = 0;
             for (int dz = -r; dz <= r; dz++)
             for (int dy = -r; dy <= r; dy++)
             for (int dx = -r; dx <= r; dx++)
@@ -169,9 +173,13 @@ namespace AntSim
                 {
                     if (cells[grid.Index(q)] == CellType.Air) n++;
                 }
-                else if (q.y >= grid.size.y || (glassIsOpen && q.y >= 0))
+                else if (q.y >= grid.size.y)
                 {
                     n++;
+                }
+                else if (q.y >= 0)
+                {
+                    n += glassWeight;
                 }
             }
             return n;
@@ -231,49 +239,70 @@ namespace AntSim
 
         int ChooseDigTarget(ref Ant a, int3 c, int ci)
         {
+            if (digDemand <= 0f) return -1; // Nest ist groß genug für die Kolonie
             bool outside = AtSurface(c);
 
             // Grabfront erkennen: Ist es rundherum eng (Gang-Ende), wird viel gegraben, auf freier Fläche kaum.
-            // So entstehen Gänge statt breiter Mulden. Die Scheibe zählt hier als offen,
-            // sonst würden Ameisen entlang des Glases Gräben ziehen.
-            float open = Openness(c, 2, true) / 124f;
-            float tip = open < 0.25f ? 3f : open < 0.35f ? 2f : open < 0.45f ? 0.8f : open < 0.55f ? 0.2f : 0.02f;
+            // So entstehen Gänge statt breiter Mulden. Die Scheibe zählt halb als Wand: Wie in einer echten
+            // Ameisenfarm graben die Ameisen auch an ihr entlang, aber die Glaskante einer Höhle ist kein
+            // "Gang-Ende" (sonst wächst an der Scheibe eine flache Riesenhöhle).
+            // (Berechnet wird das unten erst, wenn überhaupt ein Korn in Frage kommt – spart Rechenzeit.)
+
+            // Gedränge (Toffin et al. 2009): Wo viele Ameisen stehen, gräbt jede einzelne weniger.
+            // Dadurch wachsen einzelne Ausbuchtungen davon – aus dem Hohlraum werden verzweigte Gänge.
+            int crowdCount = crowd[crowdGrid.Index(c)];
+            float crowdFactor = 1f / (1f + p.crowding * math.max(0, crowdCount - 1));
             float total = 0f;
             int chosen = -1;
 
-            // Körner im Umkreis von ca. 2 mm vor dem Kopf lösen – so werden Gänge etwa ameisenbreit.
-            for (int dz = -2; dz <= 2; dz++)
-            for (int dy = -2; dy <= 1; dy++)
-            for (int dx = -2; dx <= 2; dx++)
+            // Körner direkt vor dem Kopf lösen (mit den Mandibeln, Nachbarzellen). Weil die Ameise
+            // rundherum Platz braucht, werden die Gänge dabei etwa 3 mm breit – wie bei echten Lasius niger.
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
             {
-                int d2 = dx * dx + dy * dy + dz * dz;
-                if (d2 == 0 || d2 > 5) continue;
+                if (dx == 0 && dy == 0 && dz == 0) continue;
 
                 int3 n = c + new int3(dx, dy, dz);
                 if (!grid.InBounds(n)) continue;
                 int ni = grid.Index(n);
                 byte t = cells[ni];
                 if (t == CellType.Air) continue;
-                // eigene Erdhügel draußen nicht wieder abtragen – außer ein Eingang ist zugerutscht (dort riecht es nach Grabduft)
-                if (outside && t == CellType.Loose && digPher[ni] + digPher[ci] < 0.1f) continue;
+                // Draußen wird nicht gegraben (sonst entsteht ein Krater). Ausnahme: ein zugerutschter Eingang,
+                // dort liegen lose Körner und es riecht nach Grabduft.
+                if (outside && (t == CellType.Soil || digPher[ni] + digPher[ci] < 0.1f)) continue;
                 // nur Körner, die frei liegen (mindestens eine offene Seite) – man gräbt von der Wand aus
                 if (!HasAirFace(n)) continue;
 
                 float3 dir = math.normalize(new float3(dx, dy, dz));
+                float facing = math.dot(dir, a.heading);
+                if (facing < 0.4f) continue; // nur was vor dem Kopf liegt, nicht seitlich oder hinten
                 float localPher = 1f + p.digPheromoneBoost * math.max(digPher[ci], digPher[ni]);
-                float prob = p.digChance * tip * localPher * DigMoistureFactor(moisture[ni]);
-                prob *= math.exp(1.2f * math.dot(dir, a.heading)); // eher nach vorne
+                float prob = p.digChance * localPher * DigMoistureFactor(moisture[ni]) * crowdFactor * digDemand;
+                prob *= math.exp(p.forwardDig * facing); // genau vor dem Kopf am liebsten
                 prob *= dy < 0 ? p.digDownBias : dy > 0 ? 0.3f : 1f;
                 if (t == CellType.Loose) prob *= 1.5f;
-                bool atGlass = n.x == 0 || n.z == 0 || n.x == grid.size.x - 1 || n.z == grid.size.z - 1;
-                if (atGlass) prob *= p.wallBoost;
+                // Ameisen halten sich gern an Wänden (Thigmotaxis): nahe der Scheibe wird lieber gegraben,
+                // deshalb laufen viele Gänge direkt am Glas entlang und sind von außen zu sehen.
+                int glassDist = math.min(math.min(n.x, grid.size.x - 1 - n.x), math.min(n.z, grid.size.z - 1 - n.z));
+                prob *= 1f + p.wallBoost * math.exp(-glassDist / 3f);
 
                 total += prob;
                 if (a.rng.NextFloat() * total < prob) chosen = ni;
             }
 
             if (chosen < 0) return -1;
-            return a.rng.NextFloat() < math.min(total, 0.9f) ? chosen : -1;
+
+            const float MaxTip = 60f;
+            float roll = a.rng.NextFloat();
+            if (roll >= math.min(total * MaxTip, 0.9f)) return -1; // klappt auch am engsten Gang-Ende nicht
+
+            // Würfel 7 × 7 × 7 mm um die Ameise: Gang-Ende (eng) ~ 0,13, gerader Gang ~ 0,18,
+            // breiter Schacht oder Kammer ~ 0,5 und mehr. Steile Kurve: vorne am Gang-Ende wird ein
+            // Vielfaches gegraben, in weiten Räumen kaum – so bleiben Gänge etwa ameisenbreit.
+            float open = Openness(c, 3, p.glassOpenness) / 342f;
+            float tip = math.min(MaxTip, math.exp(p.tipSharpness * (0.3f - open)));
+            return roll < math.min(total * tip, 0.9f) ? chosen : -1;
         }
 
         bool ShouldDrop(ref Ant a, int3 c, int ci)
@@ -283,13 +312,16 @@ namespace AntSim
             if (c.y >= grid.size.y - 1) return false;
 
             float prob;
-            if (a.carryTime > p.maxCarryTime)
+            bool atSurface = AtSurface(c);
+            // Notlösung, wenn eine Trägerin ewig nicht hinausfindet. Im Nest erst sehr spät,
+            // damit Gänge und Schacht nicht mit losem Sand zulaufen.
+            if (atSurface ? a.carryTime > p.maxCarryTime : a.carryTime > 3f * p.maxCarryTime)
             {
                 prob = 0.2f;
             }
             else
             {
-                if (!AtSurface(c))
+                if (!atSurface)
                 {
                     a.surfaceSteps = 0;
                     return false;
@@ -297,13 +329,15 @@ namespace AntSim
                 a.surfaceSteps++;
                 if (a.surfaceSteps < p.minSurfaceSteps) return false; // erst ein Stück vom Eingang weg tragen
 
-                // Nur auf festem, ebenem Grund ablegen – nicht an einer Lochkante, sonst rieselt das Korn zurück.
+                // Nur auf festem, fast ebenem Grund ablegen – nicht an einer Lochkante, sonst rieselt das Korn zurück.
+                int holes = 0;
                 for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
                     int3 q = c + new int3(dx, -1, dz);
-                    if (grid.InBounds(q) && cells[grid.Index(q)] == CellType.Air) return false;
+                    if (grid.InBounds(q) && cells[grid.Index(q)] == CellType.Air) holes++;
                 }
+                if (holes > 2) return false;
 
                 int looseNear = 0;
                 for (int dz = -1; dz <= 1; dz++)
@@ -340,6 +374,29 @@ namespace AntSim
         public NativeArray<byte> chunkActive;
         public NativeArray<int> stats;
         [ReadOnly] public NativeArray<int> heightMap;
+        [ReadOnly] public NativeArray<int> initialHeight;
+
+        /// <summary>
+        /// Nach dem Graben: Bleibt daneben ein einzelner Erdkrümel stehen (fast rundherum Luft),
+        /// bricht er ab und wird zu losem Sand – so entstehen keine löchrigen "Schwamm"-Wände.
+        /// </summary>
+        void LoosenCrumbs(int3 dug)
+        {
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int3 q = dug + new int3(dx, dy, dz);
+                if (!grid.InBounds(q)) continue;
+                int qi = grid.Index(q);
+                if (cells[qi] != CellType.Soil) continue;
+                if (CrumbUtil.AirFaces(grid, cells, q) >= 5)
+                {
+                    cells[qi] = CellType.Loose;
+                    SoilUtil.MarkChanged(grid, q, chunkDirty, chunkActive, activeTicks);
+                }
+            }
+        }
 
         public void Execute()
         {
@@ -363,7 +420,9 @@ namespace AntSim
                         int ci = grid.Index(a.cell);
                         digPher[it.target] = math.min(digPher[it.target] + p.digDeposit, 5f);
                         digPher[ci] = math.min(digPher[ci] + 0.5f * p.digDeposit, 5f);
-                        SoilUtil.MarkChanged(grid, grid.Coord(it.target), chunkDirty, chunkActive, activeTicks);
+                        int3 dug = grid.Coord(it.target);
+                        SoilUtil.MarkChanged(grid, dug, chunkDirty, chunkActive, activeTicks);
+                        LoosenCrumbs(dug);
                     }
                 }
                 else if (it.action == AntIntent.Drop)
@@ -388,7 +447,7 @@ namespace AntSim
                 if (it.moved == 1 && a.state == AntState.Carry)
                 {
                     int pi = grid.Index(a.prev);
-                    float amount = SoilUtil.AtSurface(grid, heightMap, a.prev) ? 0.5f * p.trailDeposit : p.trailDeposit;
+                    float amount = SoilUtil.AtSurface(grid, heightMap, initialHeight, a.prev) ? 0.5f * p.trailDeposit : p.trailDeposit;
                     trailPher[pi] = math.min(trailPher[pi] + amount, 5f);
                 }
 
@@ -404,6 +463,69 @@ namespace AntSim
 
                 ants[i] = a;
             }
+        }
+    }
+
+    /// <summary>Hilfsfunktionen für AntApplyJob.</summary>
+    public static class CrumbUtil
+    {
+        /// <summary>Anzahl offener Seiten einer Zelle (Glas zählt als geschlossen).</summary>
+        public static int AirFaces(in GridInfo grid, NativeArray<byte> cells, int3 q)
+        {
+            int n = 0;
+            for (int k = 0; k < 6; k++)
+            {
+                int3 d = k == 0 ? new int3(1, 0, 0) : k == 1 ? new int3(-1, 0, 0) : k == 2 ? new int3(0, 1, 0)
+                       : k == 3 ? new int3(0, -1, 0) : k == 4 ? new int3(0, 0, 1) : new int3(0, 0, -1);
+                int3 r = q + d;
+                if (grid.InBounds(r) ? cells[grid.Index(r)] == CellType.Air : r.y >= grid.size.y) n++;
+            }
+            return n;
+        }
+    }
+
+    /// <summary>Zählt, wie viele Ameisen in jeder 4-mm-Zelle stehen (für das Gedränge beim Graben).</summary>
+    [BurstCompile]
+    public struct CrowdCountJob : IJob
+    {
+        public CrowdGrid crowdGrid;
+        [ReadOnly] public NativeArray<Ant> ants;
+        public NativeArray<int> crowd;
+
+        public void Execute()
+        {
+            for (int i = 0; i < crowd.Length; i++) crowd[i] = 0;
+            for (int i = 0; i < ants.Length; i++)
+            {
+                int k = crowdGrid.Index(ants[i].cell);
+                crowd[k] = crowd[k] + 1;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Misst das gegrabene Nestvolumen: leere Zellen unterhalb der ursprünglichen Geländehöhe.
+    /// Daraus ergibt sich, ob die Kolonie noch Platz braucht (Grab-Stopp).
+    /// </summary>
+    [BurstCompile]
+    public struct NestVolumeJob : IJob
+    {
+        public GridInfo grid;
+        [ReadOnly] public NativeArray<byte> cells;
+        [ReadOnly] public NativeArray<int> initialHeight;
+        public NativeArray<int> stats;
+
+        public void Execute()
+        {
+            int volume = 0;
+            for (int z = 0; z < grid.size.z; z++)
+            for (int y = 0; y < grid.size.y; y++)
+            for (int x = 0; x < grid.size.x; x++)
+            {
+                // die obersten 2 mm zählen nicht (Unebenheiten der Oberfläche)
+                if (y < initialHeight[x + grid.size.x * z] - 2 && cells[grid.Index(x, y, z)] == CellType.Air) volume++;
+            }
+            stats[Stat.NestVolume] = volume;
         }
     }
 

@@ -62,6 +62,7 @@ namespace AntSim
             GUILayout.Label($"Ameisen: {sim.AntCount}   (tragen gerade: {sim.CarryingAnts})", small);
             GUILayout.Label($"Körner gegraben: {sim.Dug}   abgelegt: {sim.Dropped}", small);
             GUILayout.Label($"Einstürze: {sim.Collapses}   Boden-Feuchte Ø: {sim.AverageMoisture * 100f:0}%", small);
+            GUILayout.Label($"Nest fertig: {sim.NestProgress * 100f:0}% (Platz für {sim.AntCount} Ameisen)", small);
             GUILayout.Label($"Simulierte Zeit: {FormatTime(sim.SimulatedSeconds)}", small);
             GUILayout.Label($"FPS: {fps:0}   Rechenzeit: {sim.SimMilliseconds:0.0} ms   Tempo: {sim.EffectiveSpeed:0}×", small);
 
