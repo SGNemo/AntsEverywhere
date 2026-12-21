@@ -61,29 +61,24 @@ namespace AntSim
             return m;
         }
 
-        /// <summary>Körnige Bodentextur, per Code erzeugt (keine Bilddateien nötig).</summary>
-        public static Texture2D GrainTexture(int size = 128, int seed = 7)
+        /// <summary>
+        /// Körnige Bodentextur, per Code erzeugt (keine Bilddateien nötig): einzelne Sandkörner von
+        /// 0,1–0,3 mm (bei 1,5 cm pro Kachel), Quarz/Feldspat/dunkle Minerale, Poren dazwischen.
+        /// Graustufen-nah, die Bodenfarbe kommt vom Material.
+        /// </summary>
+        public static Texture2D GrainTexture(int size = 512, int seed = 7)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
             {
-                name = "AntSim Grain",
+                name = "AntSim Sand",
                 wrapMode = TextureWrapMode.Repeat,
-                filterMode = FilterMode.Bilinear,
-                anisoLevel = 4,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 8,
             };
-            var rnd = new System.Random(seed);
+            byte[] rgba = SandVisuals.Texture(size, seed);
             var px = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                // Mischung aus feinem Rauschen und gröberen "Körnern"
-                float fine = (float)rnd.NextDouble();
-                float coarse = Mathf.PerlinNoise(x * 0.18f + seed, y * 0.18f) ;
-                float speck = rnd.NextDouble() < 0.04 ? 0.35f : 0f;
-                float v = Mathf.Clamp01(0.62f + 0.22f * (coarse - 0.5f) + 0.18f * (fine - 0.5f) + speck);
-                byte b = (byte)(v * 255f);
-                px[x + y * size] = new Color32(b, b, b, 255);
-            }
+            for (int p = 0; p < px.Length; p++)
+                px[p] = new Color32(rgba[p * 4], rgba[p * 4 + 1], rgba[p * 4 + 2], rgba[p * 4 + 3]);
             tex.SetPixels32(px);
             tex.Apply(true);
             return tex;
