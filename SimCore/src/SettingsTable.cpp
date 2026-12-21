@@ -231,6 +231,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.sugarEnergy") { motion.food.sugarEnergy = (float)std::atof(v.c_str()); return true; }
     if (k == "food.restPower") { motion.food.restPower = (float)std::atof(v.c_str()); return true; }
     if (k == "food.walkFactor") { motion.food.walkFactor = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.walkDuty") { motion.food.walkDuty = (float)std::atof(v.c_str()); return true; }
     if (k == "food.metabQ10") { motion.food.metabQ10 = (float)std::atof(v.c_str()); return true; }
     if (k == "food.emptyThrottle") { motion.food.emptyThrottle = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatInside") { motion.food.fatInside = (float)std::atof(v.c_str()); return true; }
@@ -647,6 +648,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "sugarEnergy") { motion.food.sugarEnergy = (float)std::atof(v.c_str()); return true; }
     if (k == "restPower") { motion.food.restPower = (float)std::atof(v.c_str()); return true; }
     if (k == "walkFactor") { motion.food.walkFactor = (float)std::atof(v.c_str()); return true; }
+    if (k == "walkDuty") { motion.food.walkDuty = (float)std::atof(v.c_str()); return true; }
     if (k == "metabQ10") { motion.food.metabQ10 = (float)std::atof(v.c_str()); return true; }
     if (k == "emptyThrottle") { motion.food.emptyThrottle = (float)std::atof(v.c_str()); return true; }
     if (k == "fatInside") { motion.food.fatInside = (float)std::atof(v.c_str()); return true; }
@@ -1070,6 +1072,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.sugarEnergy") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sugarEnergy); out = b; return true; }
     if (k == "food.restPower") { std::snprintf(b, sizeof b, "%g", (double)motion.food.restPower); out = b; return true; }
     if (k == "food.walkFactor") { std::snprintf(b, sizeof b, "%g", (double)motion.food.walkFactor); out = b; return true; }
+    if (k == "food.walkDuty") { std::snprintf(b, sizeof b, "%g", (double)motion.food.walkDuty); out = b; return true; }
     if (k == "food.metabQ10") { std::snprintf(b, sizeof b, "%g", (double)motion.food.metabQ10); out = b; return true; }
     if (k == "food.emptyThrottle") { std::snprintf(b, sizeof b, "%g", (double)motion.food.emptyThrottle); out = b; return true; }
     if (k == "food.fatInside") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatInside); out = b; return true; }
@@ -1486,6 +1489,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "sugarEnergy") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sugarEnergy); out = b; return true; }
     if (k == "restPower") { std::snprintf(b, sizeof b, "%g", (double)motion.food.restPower); out = b; return true; }
     if (k == "walkFactor") { std::snprintf(b, sizeof b, "%g", (double)motion.food.walkFactor); out = b; return true; }
+    if (k == "walkDuty") { std::snprintf(b, sizeof b, "%g", (double)motion.food.walkDuty); out = b; return true; }
     if (k == "metabQ10") { std::snprintf(b, sizeof b, "%g", (double)motion.food.metabQ10); out = b; return true; }
     if (k == "emptyThrottle") { std::snprintf(b, sizeof b, "%g", (double)motion.food.emptyThrottle); out = b; return true; }
     if (k == "fatInside") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatInside); out = b; return true; }
@@ -1909,6 +1913,7 @@ std::vector<std::string> SettingNames()
         "food.sugarEnergy",
         "food.restPower",
         "food.walkFactor",
+        "food.walkDuty",
         "food.metabQ10",
         "food.emptyThrottle",
         "food.fatInside",
@@ -2335,6 +2340,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "sugarEnergy = " "%g" "\n", (double)motion.food.sugarEnergy); r += b;
     std::snprintf(b, sizeof b, "restPower = " "%g" "\n", (double)motion.food.restPower); r += b;
     std::snprintf(b, sizeof b, "walkFactor = " "%g" "\n", (double)motion.food.walkFactor); r += b;
+    std::snprintf(b, sizeof b, "walkDuty = " "%g" "\n", (double)motion.food.walkDuty); r += b;
     std::snprintf(b, sizeof b, "metabQ10 = " "%g" "\n", (double)motion.food.metabQ10); r += b;
     std::snprintf(b, sizeof b, "emptyThrottle = " "%g" "\n", (double)motion.food.emptyThrottle); r += b;
     std::snprintf(b, sizeof b, "fatInside = " "%g" "\n", (double)motion.food.fatInside); r += b;

@@ -44,6 +44,8 @@ namespace AntSim
         float sugarEnergy = 5.6f;       // J je µl einer 1-molaren Zuckerlösung
         float restPower = 0.26f;        // Ruhestoffwechsel in J je Kolonietag bei 25 °C (3 µW)
         float walkFactor = 7.0f;        // Laufen kostet so viel mehr als Ruhe
+        float walkDuty = 0.25f;         // Sim-Ameisen laufen fast ununterbrochen, echte nur einen Teil der Zeit: so viel der
+                                        // Laufkosten wird gebucht (ergibt die Tagesbedarfe 0,4 J innen / 0,65 J Sammlerin)
         float metabQ10 = 2.07f;         // Verbrauch je +10 °C
         float emptyThrottle = 0.333f;   // Innendienst mit leerem Kropf spart: Verbrauch auf diesen Anteil
         float fatInside = 8.0f;         // Fettreserve (J), bis zu der Innendienst-Tiere aufbauen
