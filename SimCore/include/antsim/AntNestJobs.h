@@ -25,6 +25,7 @@ namespace AntSim
         int64_t ticksPerEgg = 0;
         int startWorkers = 0;
         bool grows = false;
+        bool yearOn = false;          // Lebenslauf in ColonyYear: hier kein Alterstod, keine Eier, keine Entwicklung
         uint seed = 0;
         NativeArray<byte> cells;      // [ReadOnly]
         NativeArray<float4> chambers; // [ReadOnly]
@@ -38,6 +39,8 @@ namespace AntSim
         NativeArray<int> initialHeight;  // [ReadOnly]
 
         void Execute();
+        /// Brut liegt in der Brutkammer auf dem Boden, nahe der Königin.
+        int3 BroodCell(int3 near, Random& rng, float rMin = 0.0f, float rMax = 99.0f);
 
     private:
         /// Tote Arbeiterin als Leiche liegen lassen (wenn Platz in der Leichen-Liste ist).
@@ -46,8 +49,6 @@ namespace AntSim
         void UpdateCorpses();
         /// Ruhende Amme (kein Jungtier) in der Nähe einer Puppe, 0 = keine.
         int FindNurse(int3 at);
-        /// Brut liegt in der Brutkammer auf dem Boden, nahe der Königin.
-        int3 BroodCell(int3 near, Random& rng, float rMin = 0.0f, float rMax = 99.0f);
     };
 
     /// Alle 5 simulierten Sekunden: Kammern bewerten (wie voll, wie weit gegraben, wachsen, neue Ausgänge)

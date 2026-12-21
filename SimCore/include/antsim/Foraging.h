@@ -1,21 +1,194 @@
 // Futtersuche: Duftspuren, Heimbereichs-Marke, Gedächtnis, Rekrutierung (Paket I).
 // Gehört zu SimWorld: Init einmal, ScheduleTick jeden Tick (Reihenfolge siehe SimWorld::ScheduleTicks).
+//
+// - Zwei Duftfelder auf der Oberfläche: Futterspur (90 % mit 47 min, 10 % mit 8 h Lebensdauer) und Heimbereichs-Marke
+//   (jeder Schritt draußen, verfliegt nicht). Kundschafterinnen legen keine Futterspur.
+// - Eine Sammlerin läuft nach Gedächtnis, nach Spur oder sie sucht. Das entscheidet sie am Ausgang und an Gabelungen.
+// - Ob sie eine Spur legt, ist ein Ja oder Nein je Weg: nur mit erreichtem Wunschvolumen, seltener bei schwachem
+//   Zucker, vorhandener Spur, Gedränge und nach vielen Gängen.
+// - Ob jemand antwortet, entscheiden die Wartenden: nur wer im hungrigen Umfeld sitzt, geht mit.
+//
+// Aufteilung: ForageView rechnet je Ameise in AntDecideJob (parallel, schreibt nur Mind[i], Bio[i]);
+// Foraging::ScheduleTick legt Düfte und zählt Begegnungen (nacheinander).
 #pragma once
 #include "antsim/Api.h"
 #include "antsim/umath.h"
 #include "antsim/Native.h"
 #include "antsim/SimTypes.h"
+#include "antsim/AntSettings.h"
 #include "antsim/ForagingSettings.h"
 
 namespace AntSim
 {
     class SimWorld;
+    struct AntFood;
+    struct AntBio;
+
+    /// Eine Futterquelle, wie die Sammlerinnen sie sehen (aus Habitat::Items, sonst aus Nutrition::Sources).
+    struct ForageSource
+    {
+        float3 pos;             // Zelle
+        float radius = 2.5f;    // Zellen
+        float amount = 0.0f;    // 0 = leer
+        float molar = 1.0f;     // Zuckergehalt (1 = 1-molar)
+        int item = 0;           // Nummer in Habitat::Items
+        byte kind = 0;          // Sugar, Protein oder Water
+        int drinkers = 0;       // trinken gerade hier
+
+        static constexpr byte Sugar = 0;
+        static constexpr byte Protein = 1;
+        static constexpr byte Water = 2;
+    };
+
+    struct ForageGuide
+    {
+        static constexpr byte None = 0;    // noch nicht entschieden (im Nest oder gerade am Ausgang)
+        static constexpr byte Search = 1;  // sucht
+        static constexpr byte Trail = 2;   // folgt der Spur
+        static constexpr byte Memory = 3;  // läuft zur gemerkten Stelle
+    };
+
+    /// Gedächtnis und Vorhaben einer Sammlerin (gleiche Nummern wie Ants.Ants).
+    struct ForagerMind
+    {
+        byte guide = 0;         // ForageGuide
+        byte lay = 0;           // legt auf diesem Weg eine Futterspur
+        byte drank = 0;         // hat auf diesem Gang getrunken
+        byte satisfied = 0;     // hat auf dem letzten Gang ihr Wunschvolumen bekommen
+        byte recruited = 0;     // fand die Stelle über eine Spur
+        byte out = 0;           // ist auf einem Sammelgang
+        byte first = 0;         // womit sie diesen Gang begann (ForageGuide), für die Auswertung
+        byte ev = 0;            // Ereignisse seit dem letzten Tick (Ev*), zählt Foraging::ScheduleTick
+        byte want = 0;          // was sie sucht (ForageSource::Sugar ...)
+        byte lost = 0;          // so oft hintereinander keine Spur gerochen
+        int source = -1;        // Quelle, an der sie trank
+        int commit = 0;         // so viele Schritte noch in dieser Richtung
+        int forkCool = 0;       // so viele Schritte keine neue Gabelungs-Wahl
+        float3 dir;             // gewünschte Richtung (waagerecht)
+        float pull = 0.0f;      // wie stark
+        float desire = 0.0f;    // persönliches Wunschvolumen (Normalwert, bleibt über alle Gänge gleich)
+        float bout = 0.0f;      // Gänge zur selben Stelle in Folge
+        float encounters = 0.0f;// Begegnungen auf den letzten etwa 20 cm
+        float hungerSeen = 0.0f;// Hunger der Nestgenossinnen, denen sie begegnet (0..1)
+        float excite = 0.0f;    // Anregung durch Heimkehrerinnen (0..1)
+        int3 last;              // Zelle beim letzten Tick
+        int block = -1;         // 4-mm-Block (Begegnungen)
+
+        static constexpr byte EvStart = 1;
+        static constexpr byte EvVisit = 2;
+        static constexpr byte EvLayHome = 4;
+        static constexpr byte EvNoLay = 8;
+        static constexpr byte EvLayOut = 16;
+        static constexpr byte EvUTurn = 32;
+        static constexpr byte EvFork = 64;
+    };
+
+    /// Zähler (Foraging::Stats).
+    struct ForageStat
+    {
+        static constexpr int Trips = 0;       // begonnene Gänge
+        static constexpr int Visits = 1;      // Besuche an einer Quelle
+        static constexpr int LayHome = 2;     // Heimwege mit Spur
+        static constexpr int NoLayHome = 3;   // Heimwege mit Futter ohne Spur
+        static constexpr int LayOut = 4;      // Hinwege mit Spur
+        static constexpr int ByMemory = 5;    // Besuche, begonnen nach Gedächtnis
+        static constexpr int ByTrail = 6;     // ... nach Spur
+        static constexpr int BySearch = 7;    // ... durch Suchen
+        static constexpr int Failed = 8;      // Gänge ohne Fund
+        static constexpr int StartTrail = 9;  // Gänge, die der Spur folgen
+        static constexpr int StartMemory = 10;
+        static constexpr int StartSearch = 11;
+        static constexpr int UTurns = 12;     // auf der Spur umgekehrt
+        static constexpr int Forks = 13;      // Gabelungen
+        static constexpr int Outside = 14;    // gerade unterwegs
+        static constexpr int Count = 15;
+    };
+
+    /// Alles, was eine Ameise für ihre Entscheidung braucht. Wird je Tick an AntDecideJob übergeben.
+    struct ANTSIM_API ForageView
+    {
+        byte on = 0;
+        ForagingSettings s;
+        GridInfo grid{};
+        int3 entrance;
+        float dt = 0.0f;
+        float light = 1.0f;         // 0 = dunkel, 1 = hell (Wegelernen)
+        float weather = 1.0f;       // 0..1 aus der Temperatur draußen
+        float exitTrail = 0.0f;     // Spur am Ausgang (Passagen)
+        float cropCapacity = 0.6f;
+        NativeArray<int> heightMap;       // [ReadOnly]
+        NativeArray<int> initialHeight;   // [ReadOnly]
+        NativeArray<float> smell;         // [ReadOnly] Futterspur, über 5 mm Breite gemittelt (Passagen je Spalte)
+        NativeArray<float> home;          // [ReadOnly] Heimbereichs-Marke 0..1
+        NativeArray<ForageSource> sources;// [ReadOnly]
+        NativeArray<AntFood> food;        // [ReadOnly]
+        NativeArray<ForagerMind> minds;
+        NativeArray<AntBio> bio;
+
+        /// Reize für die Aufgabenwahl (0..1), nur aus dem, was die Ameise an ihrem Ort erlebt.
+        float ScoutStimulus(int i, const Ant& a) const;
+        float CollectStimulus(int i, const Ant& a) const;
+        /// Geht eine ruhende Arbeiterin jetzt hinaus?
+        bool Start(Ant& a, int i, bool nurse);
+        /// Beginnt einen Gang (auch für die Aufgabenwahl, wenn sie Kundschaften oder Sammeln startet).
+        void Begin(Ant& a, int i);
+        /// Hungrige Ruhende rücken aus der Tiefe zum Eingang vor und warten dort. Liefert den Abstand (Schritte), 0 = nein.
+        int WaitDistance(int i, const Ant& a) const;
+        /// Vor jedem Schritt draußen: getrunken? satt? Stelle leer?
+        void Update(Ant& a, int i);
+        bool Returning(const Ant& a) const { return a.foodTrip == 1 || a.carryTime >= s.scoutTime * (a.foodKnown != 0 ? 2.0f : 1.0f); }
+        /// Wohin im nächsten Schritt? Ergebnis in minds[i].dir / pull. nearFood = am Tropfen bleiben.
+        void Steer(Ant& a, int i, int3 c, bool returning, bool& nearFood, float3& foodPos);
+        /// Tempo-Zuschlag (Gedächtnis plus Spur).
+        float Speed(int i, const Ant& a) const;
+
+        float SmellAt(float3 p) const;
+        /// Anteil, mit dem der erste Ast gewählt wird: (k + L)² / ((k + L)² + (k + R)²), gekappt für Unerfahrene.
+        static float ForkChance(const ForagingSettings& s, float left, float right);
+        /// Chance, nach so vielen Besuchen dem Gedächtnis zu folgen.
+        static float MemoryChance(const ForagingSettings& s, int visits);
+        /// Wunschvolumen in µl: lognormal, fest je Tier (desire), steigt mit dem Hunger (0..1 = 1..8 Tage).
+        static float DesiredVolume(float desire, float hunger);
+        float Hunger(int i) const;
+        static float HungerOf(const AntFood& f, float cropCapacity);
+
+    private:
+        int SourceNear(float3 p, float reach, byte want) const;
+        void ChooseGuide(Ant& a, int i, int3 c);
+        bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit);
+        void Search(Ant& a, ForagerMind& m, int3 c);
+        bool DecideLaying(Ant& a, const ForagerMind& m, const ForageSource& src, float3 at) const;
+    };
 
     class ANTSIM_API Foraging
     {
     public:
+        NativeArray<ForagerMind> Minds;
+        /// Futterspur je Spalte (x + Breite · z) in Passagen, geglättet = so riecht es die Ameise.
+        NativeArray<float> Smell;
+        /// Heimbereichs-Marke je Spalte 0..1.
+        NativeArray<float> Home;
+        NativeArray<ForageSource> Sources;
+        NativeArray<int> Stats;
+        float ExitTrail = 0.0f;
+
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
         void Dispose();
+        /// Sicht für AntDecideJob (on = 0, wenn ausgeschaltet).
+        ForageView View(SimWorld& w, float tickSeconds) const;
+        /// Eine Passage Futterduft an dieser Spalte (Werkzeuge und Tests).
+        void Deposit(const GridInfo& g, int x, int z, float amount, float longShare);
+
+    private:
+        NativeArray<float> smellFast, smellSlow, rawFast, rawSlow;
+        NativeArray<float> cellHunger;
+        NativeArray<int> cellCount, blockCount;
+        int blocksX = 0;
+        void UpdateSources(SimWorld& w);
+        void Decay(SimWorld& w, float seconds);
+        void Social(SimWorld& w, float seconds);
+        void Track(SimWorld& w);
+        bool NearSource(int3 c) const;
     };
 }

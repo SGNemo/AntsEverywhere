@@ -28,6 +28,7 @@
 
 using namespace AntSim;
 
+void YearStatus(AntSim::SimWorld& w); // cli/year.cpp
 int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, uint seed); // habitat.cpp
 
 
@@ -180,6 +181,7 @@ namespace
             if (done >= next)
             {
                 std::fprintf(stderr, "  %6.2f h  (%.1f s)\n", w.SimulatedSeconds() / 3600.0, (Jobs::NowMs() - t0) / 1000.0);
+                YearStatus(w);
                 next += (long long)(600.0 / SimWorld::TickSeconds);
             }
         }
@@ -398,18 +400,20 @@ namespace
     }
 }
 
+int ForageMain(int argc, char** argv, int start); // cli/forage.cpp
 int YearCommand(const AntSim::YearSettings& s, int seeds, int years); // cli/year.cpp
 
 int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "antsim trace|run|bodies|habitat|jahr|params [Optionen]  (siehe SimCore/README.md)\n");
+        std::fprintf(stderr, "antsim trace|run|bodies|forage|habitat|jahr|abnahme|params [Optionen]  (siehe SimCore/README.md)\n");
         return 2;
     }
     std::string cmd = argv[1];
     Options o;
     if (cmd == "params") { Settings s; ListSettings(s.soil, s.ants, s.motion); return 0; }
+    if (cmd == "forage") return ForageMain(argc, argv, 2);
     if (cmd == "abnahme") { int r = Abnahme(argc, argv); Jobs::Shutdown(); return r; }
     if (!Parse(argc, argv, 2, o)) return 2;
     Jobs::Parallel = !o.serial;

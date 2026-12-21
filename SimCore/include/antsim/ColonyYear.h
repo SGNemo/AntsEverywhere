@@ -93,8 +93,8 @@ namespace AntSim
     class ANTSIM_API ColonyBalance
     {
     public:
-        struct Worker { float age = 0.0f; float size = 1.0f; bool forager = false; int id = 0; };
-        struct Item { byte stage = 0; BroodBio bio; };
+        struct Worker { float age = 0.0f; float size = 1.0f; bool forager = false; int id = 0; }; // id: Nummer in der laufenden Welt, 0 = neu
+        struct Item { byte stage = 0; BroodBio bio; int id = 0; }; // id: Nummer in der laufenden Welt + 1, 0 = neu
 
         YearSettings S;
         SeasonClock Clock;
@@ -105,6 +105,7 @@ namespace AntSim
         int MaxWorkers = 40000;
         int Gynes = 0, Males = 0, FlownGynes = 0, FlownMales = 0;
         int Born = 0, Died = 0, EggsLaid = 0, EggsEaten = 0;
+        int SmallLeft = 20;        // so viele der nächsten Arbeiterinnen bleiben klein (Gründung)
         float LifeSum = 0.0f;      // Summe der erreichten Lebensalter (Died Tiere)
         float Sugar = 1.0f, Protein = 1.0f; // Versorgung 0..1
         float DietFactor = 1.0f;   // Sterblichkeit durch falsches Futter (1 = gut, bis 10 bei Eiweiß:Zucker 5:1)
@@ -126,15 +127,70 @@ namespace AntSim
 
     private:
         void Step(float dt);
-        int nextId = 1;
     };
 
-    /// Lebenslauf in der laufenden Welt. Gehört zu SimWorld.
+    /// Geflügeltes Geschlechtstier in der laufenden Welt (zum Zeichnen; bewegt sich nur zum Schwarmflug).
+    struct Sexual
+    {
+        static constexpr byte None = 0;
+        static constexpr byte Nest = 1;    // sitzt in der Kammer
+        static constexpr byte Leaving = 2; // läuft zum Ausgang
+        static constexpr byte Gather = 3;  // sammelt sich am Eingang, fliegt gleich ab
+        int3 cell;
+        int3 prev;
+        byte state = 0;
+        byte caste = 0;          // Caste::Gyne oder Caste::Male
+        float ageDays = 0.0f;
+        float timer = 0.0f;      // Sekunden bis zum Abflug (Gather)
+    };
+
+    /// Lebenslauf in der laufenden Welt. Gehört zu SimWorld. Rechnet alle Every Ticks.
     class ANTSIM_API ColonyYear
     {
     public:
+        static constexpr int Every = 20;
+        static constexpr int MaxSexuals = 256;
+
+        bool On = false;
+        SeasonClock Clock;
+        NativeArray<BroodBio> Brood;     // Zusatzwerte je Brutstück, gleiche Nummern wie Ants.BroodItems
+        NativeArray<Sexual> Sexuals;
+        double YearDay0 = 0.0;           // absoluter Tag beim Start (Tag 0 = 1. Januar im Jahr des Hochzeitsflugs)
+        float TempOffset = 0.0f;         // so viel kälter als im Sommer ist es gerade (°C, <= 0): Kalender des Halters
+        bool Hibernating = false;        // Winterruhe: kein Sammeln, kein Graben
+        float Fertility = 1.0f;
+        float Wind = 0.0f;               // im Zimmer windstill
+        int EggsLaid = 0, EggsEaten = 0, FlownGynes = 0, FlownMales = 0, Skipped = 0;
+        int DeadAge = 0, DeadHunger = 0, DeadThirst = 0, DeadClimate = 0;
+
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
         void Dispose();
+
+        /// Arbeiterin i stirbt: Leiche bleibt liegen, Platz wird frei. false = trägt gerade etwas, später noch einmal.
+        bool Kill(SimWorld& w, int i, bool corpse = true);
+        /// Vorspulen: days Kolonietage nur als Bilanz rechnen, dann alle Tiere wieder an plausible Orte setzen.
+        void FastForward(SimWorld& w, float days);
+        /// Halter gibt jetzt Winterruhe: der Kalender springt auf den Beginn der Abkühlung (mit year.skipWinter wird der Rest vorgespult).
+        void StartWinter(SimWorld& w);
+        double AbsoluteDay(const SimWorld& w) const;
+        float DayOfYear(const SimWorld& w) const { double d = AbsoluteDay(w); return (float)(d - 365.0 * math::floor(d / 365.0)); }
+        /// 0 = Winterruhe, 1 = Frühling, 2 = Sommer, 3 = Herbst (für die Anzeige).
+        int Season(const SimWorld& w) const;
+        bool QueenAlive() const { return !On || Clock.queenDead == 0; }
+
+    private:
+        void Step(SimWorld& w, float tickSeconds);
+        ColonyBalance ToBalance(SimWorld& w);
+        void FromBalance(SimWorld& w, const ColonyBalance& c, bool start);
+        bool Hatch(SimWorld& w, int3 cell, float ageDays);
+        int NewBrood(SimWorld& w, byte stage, const BroodBio& bio, uint salt);
+        void SetClimate(SimWorld& w);
+        void StepSexuals(SimWorld& w, float days, float seconds);
+        void Recount(SimWorld& w);
+        void ClearBrood(SimWorld& w, int b);
+        int hatchedSmall = 0;
+        Random rng;
+        NativeArray<float> ripeWait;     // so lange (s) wartet eine reife Puppe schon auf Schlupfhilfe
     };
 }
