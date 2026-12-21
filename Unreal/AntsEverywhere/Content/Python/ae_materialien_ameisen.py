@@ -49,7 +49,7 @@ return c;
 BROOD_HLSL = r"""
 float3 egg = float3(0.72, 0.70, 0.60);
 float3 larva = lerp(float3(0.66, 0.63, 0.54), float3(0.42, 0.33, 0.18), VR * D0 * 0.8); // Darm schimmert durch
-larva = lerp(larva, float3(0.45, 0.33, 0.18), VA);                                     // Kopfkapsel
+larva = lerp(larva, float3(0.62, 0.55, 0.42), VA);                                     // Kopfkapsel
 float3 cocoon = lerp(float3(0.55, 0.42, 0.26), float3(0.62, 0.50, 0.33), D2);
 cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                                 // Kotfleck (Mekonium)
 Rough = D3 < 1.5 ? 0.3 : (D3 < 2.5 ? 0.45 : 0.85);
