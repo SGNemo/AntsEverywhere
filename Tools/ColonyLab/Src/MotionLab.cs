@@ -62,6 +62,7 @@ namespace ColonyLab
             var antS = new AntSettings();
             var motS = new MotionSettings();
             if (o.Small) { soilS.sizeX = 100; soilS.sizeY = 120; soilS.sizeZ = 60; soilS.soilHeight = 80; }
+            var explicitSets = new List<(string, string)>();
             foreach (var kv0 in o.Sets)
             {
                 var kv = kv0.Split('=', 2);
@@ -72,13 +73,15 @@ namespace ColonyLab
                     f = t.GetType().GetField(kv[0].Trim());
                     if (f != null) { target = t; break; }
                 }
+                explicitSets.Add((kv[0].Trim(), kv[1].Trim()));
+                if (f == null && o.Engine == "cpp") continue; // nur der C++-Kern kennt den Wert
                 if (f == null) throw new ArgumentException($"Unbekannter Wert '{kv[0]}'");
                 string v = kv[1].Trim();
                 f.SetValue(target, f.FieldType == typeof(bool) ? (object)(v is "1" or "true" or "ja") : Convert.ChangeType(v, f.FieldType, C));
             }
 
             var sw = Stopwatch.StartNew();
-            using var engineRun = new EngineRunner(o.Engine, soilS, antS, motS, Math.Max(1u, o.Seed));
+            using var engineRun = new EngineRunner(o.Engine, soilS, antS, motS, Math.Max(1u, o.Seed), explicitSets);
             var sim = engineRun.Sim;
             long warm = (long)Math.Round(o.Warmup * 60 / SimWorld.TickSeconds);
             Console.WriteLine($"Seed {o.Seed}: {o.Warmup:F0} min Kolonie vorlaufen lassen …");
