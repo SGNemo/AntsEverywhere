@@ -12,6 +12,31 @@ import unreal
 import ae_aufbau
 
 
+def is_game():
+    """True im Spielstart ohne Editor (-game, gepackte .exe): dann kein Aufbau, kein Menü, keine Dialoge."""
+    try:
+        if not unreal.SystemLibrary.is_editor():
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        args = unreal.SystemLibrary.get_command_line().lower().split()
+    except Exception:  # noqa: BLE001
+        return False
+    return "-game" in args or "-server" in args
+
+
+def dialog(title, text):
+    """Meldung im Editor; ohne Editor (oder falls nicht verfügbar) nur ins Log."""
+    unreal.log("[AntsEverywhere] " + title + ": " + text.replace("\n", " "))
+    if is_game():
+        return
+    try:
+        unreal.EditorDialog.show_message(title, text, unreal.AppMsgType.OK)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 _job = None
 _job_handle = None
 _wait = 0
@@ -20,11 +45,10 @@ _wait = 0
 def _fail():
     msg = traceback.format_exc()
     unreal.log_error("[AntsEverywhere] Aufbau fehlgeschlagen:\n" + msg)
-    unreal.EditorDialog.show_message(
+    dialog(
         "AntsEverywhere",
         "Beim Aufbau ist etwas schiefgegangen.\n\nBitte unten 'Output Log' öffnen, "
-        "nach Zeilen mit [AntsEverywhere] suchen und einen Screenshot an Claude schicken.\n\n" + msg[-900:],
-        unreal.AppMsgType.OK)
+        "nach Zeilen mit [AntsEverywhere] suchen und einen Screenshot an Claude schicken.\n\n" + msg[-900:])
 
 
 def _job_tick(_dt):
@@ -77,14 +101,13 @@ def mcp_setup():
     console("ModelContextProtocol.GenerateClientConfig ClaudeCode")
     path = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), ".mcp.json")
     ok = os.path.isfile(path)
-    unreal.EditorDialog.show_message(
+    dialog(
         "AntsEverywhere: Claude-Verbindung",
         ("Fertig. Die Datei .mcp.json liegt im Projektordner:\n" + path +
          "\n\nClaude kann den Editor jetzt über http://127.0.0.1:8000/mcp steuern, solange Unreal offen ist.")
         if ok else
         ("Die Datei .mcp.json wurde nicht gefunden.\n\nBitte prüfen: Edit > Plugins > 'Unreal MCP' und 'All Toolsets' "
-         "angehakt? Danach Unreal neu starten und diesen Menüpunkt noch einmal wählen."),
-        unreal.AppMsgType.OK)
+         "angehakt? Danach Unreal neu starten und diesen Menüpunkt noch einmal wählen."))
 
 
 def slow_camera():
@@ -145,4 +168,8 @@ def _on_tick(_dt):
         run_build()
 
 
-_handle = unreal.register_slate_post_tick_callback(_on_tick)
+if is_game():
+    unreal.log("[AntsEverywhere] Spielstart ohne Editor: kein Szenen-Aufbau")
+    _handle = None
+else:
+    _handle = unreal.register_slate_post_tick_callback(_on_tick)
