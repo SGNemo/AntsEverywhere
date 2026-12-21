@@ -48,6 +48,11 @@ namespace AntSim
         return math::saturate(math::log(math::max(1e-4f, q.molar) / 0.1f) / math::log(10.0f));
     }
 
+    /// Belastung je Stunde bei dieser Temperatur: 1 h bei 40 °C = 1, bei 35 °C rund 80-mal weniger (da Silva 2026).
+    float ForageView::HeatRate(float t) { return t < 30.0f ? 0.0f : math::exp(0.88f * (math::min(t, 45.0f) - 40.0f)); }
+    /// So viel der Sammelbereitschaft bleibt: 10 min bei 40 °C ändern nichts, 1 h kostet 70 % der Besuche.
+    float ForageView::HeatWill(float load) { return 1.0f - 0.7f * math::saturate((load - 0.2f) / 0.8f); }
+
     float ForageView::Desired(const Ant& a, float volume) const
     {
         float sz = a.size > 0.0f ? a.size : 1.0f;
@@ -88,6 +93,7 @@ namespace AntSim
         if (thirsty) st = math::max(st, (1.0f - bio[i].water) * weather);
         if (st <= 0.0f) return false;
         float rate = a.foodKnown != 0 || thirsty ? s.knownRate : s.startRate * (1.0f + 4.0f * minds[i].excite * minds[i].hungerSeen);
+        rate *= HeatWill(minds[i].heat);
         if (a.rng.NextFloat() >= rate * dt * st * st / (st * st + th * th)) return false;
         Begin(a, i);
         return true;
@@ -130,12 +136,14 @@ namespace AntSim
     int ForageView::SourceNear(float3 p, float reach, byte want) const
     {
         int best = -1;
-        float bd = reach;
+        float bd = 1e9f;
         for (int k = 0; k < sources.Length(); k++)
         {
             const ForageSource& q = sources[k];
             if (q.radius <= 0.0f || q.amount <= 0.01f || q.kind != want) continue;
             float d = math::length((q.pos - p).xz()) - q.radius;
+            if (d >= reach) continue;
+            d += s.avoidBusy * q.drinkers; // freie Stellen lieber als besetzte (Wendt 2020)
             if (d < bd) { bd = d; best = k; }
         }
         return best;
@@ -397,7 +405,7 @@ namespace AntSim
         }
         else
         {
-            if (m.want == ForageSource::Sugar && exitTrail > 0.15f && a.rng.NextFloat() < s.trailFollow * TrailResponse(s, exitTrail) && FollowTrail(a, m, c, true)) m.guide = ForageGuide::Trail;
+            if (m.want == ForageSource::Sugar && exitTrail > 0.15f && a.rng.NextFloat() < s.trailFollow * math::lerp(s.followDark, 1.0f, light) * TrailResponse(s, exitTrail) && FollowTrail(a, m, c, true)) m.guide = ForageGuide::Trail;
             if (m.guide == ForageGuide::Search) { m.dir = float3::zero(); m.commit = 0; }
         }
         m.first = m.guide;
@@ -623,6 +631,7 @@ namespace AntSim
             cellCount[k]++;
         }
         float ex = math::exp(-seconds / math::max(1.0f, s.exciteTime));
+        float hours = 24.0f * (float)w.Clock.dayStep * seconds / SimWorld::TickSeconds, cool = math::exp(-hours / 168.0f);
         for (int i = 1; i < n; i++)
         {
             ForagerMind& m = Minds[i];
@@ -635,6 +644,8 @@ namespace AntSim
                 m.hungerSeen += (seen - m.hungerSeen) * rate;
             }
             m.excite *= ex;
+            // Hitze wirkt nach (auf der Kolonieuhr), klingt über rund eine Woche ab (Dauer ist Annahme)
+            m.heat = m.heat * cool + hours * ForageView::HeatRate(w.Habitat.TemperatureAt(w, ants[i].cell));
         }
         for (int i = 1; i < n; i++)
         {
@@ -748,7 +759,7 @@ namespace AntSim
                     // mehr Duft für ferne Quellen und nahe am Futter (Insectes Sociaux 2024; Zahlen sind Annahmen)
                     float far = math::length(float2((a.foodMem - w.Ants.NestEntrance).xz())) * g.cell * 10.0f;
                     float near = math::length(float2((a.foodMem - a.cell).xz()));
-                    amount = (1.0f + 0.3f * math::saturate((far - 200.0f) / 800.0f)) * (near < 30.0f ? 1.3f : 1.0f);
+                    amount = math::max(0.5f, math::pow(s.layWeaker, math::max(0.0f, m.bout - 1.0f))) * (1.0f + 0.3f * math::saturate((far - 200.0f) / 800.0f)) * (near < 30.0f ? 1.3f : 1.0f);
                 }
                 for (int k = 1; k <= steps; k++)
                 {

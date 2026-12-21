@@ -123,6 +123,13 @@ namespace
             w.Step((int)(2820.0f / SimWorld::TickSeconds));
             Row("Spur nach 47 min (Rest)", 0.40, 0.44, w.Foraging.Smell[x + g.size.x * z] / v0);
         }
+        Row("Sammelbereitschaft nach 10 min bei 40 °C", 0.95, 1.0, ForageView::HeatWill(ForageView::HeatRate(40) / 6));
+        Row("Sammelbereitschaft nach 1 h bei 40 °C", 0.25, 0.35, ForageView::HeatWill(ForageView::HeatRate(40)));
+        {
+            float load = 0; // zwei Wochen 35 °C am Tag, 30 °C in der Nacht, mit demselben Abklingen wie in Social
+            for (int h = 0; h < 14 * 24; h++) load = load * math::exp(-1.0f / 168.0f) + ForageView::HeatRate(h % 24 < 12 ? 35.0f : 30.0f);
+            Row("Sammelbereitschaft nach 2 Wochen 35/30 °C", 0.39, 0.49, ForageView::HeatWill(load));
+        }
         double a = 0, b = 0, m = 0; const int runs = 10;
         for (uint sd = 1; sd <= runs; sd++) { a += Find(base, sd, 500, 40, 0); b += Find(base, sd, 0, 40, 0); m += Find(base, sd, 0, 40, 3); }
         Row("starke Spur (500 Passagen): richtige Richtung", 0.70, 0.84, a / runs);

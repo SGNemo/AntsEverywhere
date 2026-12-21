@@ -76,6 +76,7 @@ namespace AntSim
         float encounters = 0.0f;// Begegnungen auf den letzten etwa 20 cm
         float hungerSeen = 0.0f;// Hunger der Nestgenossinnen, denen sie begegnet (0..1)
         float excite = 0.0f;    // Anregung durch Heimkehrerinnen (0..1)
+        float heat = 0.0f;      // Hitzebelastung (1 = eine Stunde bei 40 °C)
         int3 last;              // Zelle beim letzten Tick
         int block = -1;         // 4-mm-Block (Begegnungen)
 
@@ -165,6 +166,8 @@ namespace AntSim
         /// Wunschvolumen in µl: lognormal, fest je Tier (desire), steigt mit dem Hunger (0..1 = 1..8 Tage).
         static float DesiredVolume(float desire, float hunger);
         float Hunger(int i) const;
+        static float HeatRate(float t);
+        static float HeatWill(float load);
 
     private:
         float Desired(const Ant& a, float volume) const; // Wunschvolumen für ihre Körpergröße, wie in NutritionJob
