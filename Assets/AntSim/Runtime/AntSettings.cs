@@ -72,12 +72,12 @@ namespace AntSim
         public float slope = -0.45f;             // Lieblings-Neigung der Gänge (-1 = senkrecht runter, 0 = waagrecht)
         public float slopeWidth = 0.5f;          // wie streng die Neigung eingehalten wird (kleiner = strenger)
         public float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
-        public float glassStick = 4f;            // Gänge an der Scheibe bleiben an der Scheibe (wie in einer Ameisenfarm)
+        public float glassStick = 1.5f;          // Gänge an der Scheibe bleiben eher an der Scheibe (Wandvorliebe, echt nur schwach: 66 %)
         public float bottomMargin = 12f;         // so viele mm über dem Glasboden wird nicht mehr nach unten gegraben
 
         [Header("Kammern (Brut, Ruhe, Vorräte)")]
-        public float chamberRadiusMin = 7f;      // halbe Länge einer Kammer in mm: von ...
-        public float chamberRadiusMax = 12f;     // ... bis
+        public float chamberRadiusMin = 5f;      // halbe Länge einer Kammer in mm: von ...
+        public float chamberRadiusMax = 13f;     // ... bis (selten auch 40 % größer)
         public float chamberHeight = 3.5f;       // halbe Höhe in mm → ca. 7 mm hoch (flach wie bei echten Lasius-Nestern)
         public float chamberSpacing = 28f;       // Mindestabstand zwischen Kammermitten (mm)
         public float chamberMinDepth = 12f;      // erst ab 1,2 cm Tiefe
@@ -92,7 +92,7 @@ namespace AntSim
         [Header("Grab-Feinheiten")]
         public float glassOpenness = 0.35f;       // 0 = Scheibe wirkt beim Graben wie Erde, 1 = wie offener Raum
         public float forwardDig = 3f;            // wie stark vor dem Kopf statt seitlich gegraben wird
-        public float wallBoost = 1.5f;           // nahe der Scheibe wird lieber gegraben
+        public float wallBoost = 0.5f;           // nahe der Scheibe wird etwas lieber gegraben
         public float dropChance = 0.06f;         // Ablegen an der Oberfläche pro Schritt
         public float moundBoost = 2f;            // lieber dort ablegen, wo schon Körner liegen
         public float entranceAvoid = 3f;         // nicht direkt auf dem Eingang ablegen
@@ -102,6 +102,7 @@ namespace AntSim
         public float trappedDrop = 20f;          // eingeschlossene Trägerin legt ihr Korn nach so vielen s ab und gräbt sich frei
         public int minSurfaceSteps = 20;         // Körner mindestens so viele Schritte vom Eingang weg tragen
         public float persistence = 1.4f;         // Neigung geradeaus zu laufen
+        public float surfacePersistence = 2.5f;  // draußen laufen Ameisen gerader (freie Weglänge ca. 1–1,5 cm)
         public float upBias = 1.3f;              // Trägerinnen laufen nach oben (wenn sie den Weg noch nicht kennen)
         public float homeBias = 0.7f;            // draußen zurück zum Nesteingang
         public float downBias = 0.2f;            // Gräberinnen laufen im Nest leicht nach unten
@@ -132,7 +133,7 @@ namespace AntSim
         public float antSpeed, digDuration, digChance, digPheromoneBoost, branchChance, wallBoost;
         public float dropChance, moundBoost, entranceAvoid, entranceClear, clearDig, maxCarryTime, trappedDrop;
         public int minSurfaceSteps;
-        public float persistence, upBias, homeBias, downBias, trailFollow, digFollow, glassWalk;
+        public float persistence, surfacePersistence, upBias, homeBias, downBias, trailFollow, digFollow, glassWalk;
         public float crowding, crowdAvoid, tipSharpness, forwardDig, glassOpenness;
         public float buildDeposit, buildBoost, buildFollow;
         public float chamberRadiusMin, chamberRadiusMax, chamberHeight, chamberSpacing, chamberMinDepth, chamberChance, chamberDig;
@@ -153,7 +154,7 @@ namespace AntSim
                 antSpeed = s.antSpeed, digDuration = s.digDuration, digChance = s.digChance,
                 digPheromoneBoost = s.digPheromoneBoost, branchChance = s.branchChance, wallBoost = s.wallBoost,
                 dropChance = s.dropChance, moundBoost = s.moundBoost, entranceAvoid = s.entranceAvoid, entranceClear = s.entranceClear, clearDig = s.clearDig,
-                maxCarryTime = s.maxCarryTime, trappedDrop = s.trappedDrop, minSurfaceSteps = s.minSurfaceSteps, persistence = s.persistence, upBias = s.upBias, homeBias = s.homeBias,
+                maxCarryTime = s.maxCarryTime, trappedDrop = s.trappedDrop, minSurfaceSteps = s.minSurfaceSteps, persistence = s.persistence, surfacePersistence = s.surfacePersistence, upBias = s.upBias, homeBias = s.homeBias,
                 downBias = s.downBias, trailFollow = s.trailFollow, digFollow = s.digFollow,
                 glassWalk = s.glassWalk, minClearance = s.minClearance, trailDeposit = s.trailDeposit, digDeposit = s.digDeposit,
                 crowding = s.crowding, crowdAvoid = s.crowdAvoid,
@@ -240,26 +241,56 @@ namespace AntSim
             Count = 22;
     }
 
-    /// <summary>Kammer-Daten. Kammern sind flache Ellipsoide; an der Scheibe liegen sie als halbes Oval direkt am Glas.</summary>
+    /// <summary>
+    /// Kammer-Daten. Kammern sind flache, gedrehte Ellipsoide mit Lappen; an der Scheibe liegen sie als halbes Oval direkt am Glas.
+    /// Kammer-Mitte w = 1 + geplante Ausgänge, + 0,5 wenn sie an einer Scheibe liegt.
+    /// </summary>
     public static class ChamberUtil
     {
-        /// <summary>Liegt q in Kammer (center, shape)? shape = Halbachsen x, y, z und w = wie weit sie schon ausgebaut ist (0..1).</summary>
+        /// <summary>
+        /// Liegt q in Kammer (center, shape)? shape = Halbachsen x, y, z und w = wie weit sie schon ausgebaut ist (0..1).
+        /// Echte Kammern sind keine perfekten Ovale: Sie liegen schräg im Boden und haben Ausbuchtungen (Lappen),
+        /// die beim Ausbau mitwachsen (Tschinkel 2004). Drehung und Lappen ergeben sich fest aus der Lage der Kammer,
+        /// so bleibt jede Kammer bei gleicher Nest-Nummer gleich – und jede sieht anders aus.
+        /// </summary>
         public static bool Inside(int3 q, float4 center, float4 shape)
         {
             if (center.w <= 0f) return false;
             float s = shape.w;
             float sh = 0.6f + 0.4f * s;           // Höhe wächst weniger mit als die Breite
             float3 d = (float3)q - center.xyz;
-            float3 r = new float3(shape.x * s, shape.y * sh, shape.z * s);
-            r = math.max(r, 1.2f);
-            float3 t = d / r;
-            return math.dot(t, t) <= 1f;
+            float3 r = math.max(new float3(shape.x * s, shape.y * sh, shape.z * s), 1.2f);
+            uint h = Hash(center);
+            // Drehung um die Hochachse. Kammern an einer Scheibe (w endet auf ,5) bleiben fast parallel zum Glas.
+            bool atGlass = math.frac(center.w) > 0.25f;
+            float ang = atGlass ? ((h & 1023u) / 1023f - 0.5f) * 0.5f : (h & 1023u) / 1023f * math.PI;
+            math.sincos(ang, out float sa, out float ca);
+            float3 e = new float3(ca * d.x + sa * d.z, d.y, -sa * d.x + ca * d.z) / r;
+            if (math.dot(e, e) <= 1f) return true;
+            // Lappen: 0–2 kleinere Ausbuchtungen am Rand
+            int lobes = (int)((h >> 10) % 3u);
+            for (int l = 0; l < lobes; l++)
+            {
+                uint hl = math.hash(new uint2(h, (uint)l + 1u));
+                float la = (hl & 1023u) / 1023f * 2f * math.PI;
+                float dist = 0.65f + 0.3f * ((hl >> 10) & 255u) / 255f;
+                float scale = 0.45f + 0.25f * ((hl >> 18) & 255u) / 255f;
+                math.sincos(la, out float sl, out float cl);
+                float3 off = new float3(cl * r.x * dist, -0.15f * r.y, sl * r.z * dist);
+                float3 lr = new float3(r.x * scale, r.y * 0.85f, r.z * scale);
+                float3 f = (new float3(ca * d.x + sa * d.z, d.y, -sa * d.x + ca * d.z) - off) / math.max(lr, 1.2f);
+                if (math.dot(f, f) <= 1f) return true;
+            }
+            return false;
         }
 
-        /// <summary>Würfel um die Kammer (für schnelle Schleifen).</summary>
+        static uint Hash(float4 center) => math.hash((int3)math.round(center.xyz)) | 1u;
+
+        /// <summary>Würfel um die Kammer (für schnelle Schleifen, mit Platz für Drehung und Lappen).</summary>
         public static void Bounds(in GridInfo g, float4 center, float4 shape, out int3 lo, out int3 hi)
         {
-            float3 r = shape.xyz + 1f;
+            float rh = 1.75f * math.max(shape.x, shape.z) + 1f;
+            float3 r = new float3(rh, shape.y + 1f, rh);
             lo = math.max((int3)math.floor(center.xyz - r), 0);
             hi = math.min((int3)math.ceil(center.xyz + r), g.size - 1);
         }

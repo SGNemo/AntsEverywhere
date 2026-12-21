@@ -93,15 +93,24 @@ namespace AntSim
             }
 
             a.progress += p.antSpeed * a.pace * gait[i] * dt / (math.max(a.stepLength, 0.1f) * grid.cell);
-            if (a.progress < 1f)
+            // Schnelle Ameisen schaffen mehrere Zellen pro Takt (draußen laufen Lasius bis ca. 4 cm/s).
+            for (int step = 0; step < 3 && a.progress >= 1f; step++)
             {
-                ants[i] = a;
-                intents[i] = intent;
-                return;
+                float prevLen = math.max(a.stepLength, 0.1f);
+                float left = a.progress - 1f;
+                Arrive(ref a, ref intent, nurse, callow);
+                if (intent.action != AntIntent.None) { a.progress = 0f; break; }
+                a.progress = left * prevLen / math.max(a.stepLength, 0.1f);
             }
+            if (a.progress >= 1f) a.progress = 0.99f;
+            ants[i] = a;
+            intents[i] = intent;
+        }
 
+        /// <summary>Angekommen in a.cell: graben, ablegen oder die nächste Zelle wählen.</summary>
+        void Arrive(ref Ant a, ref AntIntent intent, bool nurse, bool callow)
+        {
             // Angekommen in a.cell.
-            a.progress = 0f;
             intent.moved = 1;
             a.prev = a.cell;
             a.stepLength = 1f;
@@ -118,8 +127,6 @@ namespace AntSim
                     intent.target = digTarget;
                     // Graben kostet Zeit. Kleine Ameisen (wenig Tragkraft) brauchen für dieselbe Erde länger, große geht es schneller.
                     a.stepLength = p.digDuration * math.sqrt(8f / math.max(1, a.capacity));
-                    ants[i] = a;
-                    intents[i] = intent;
                     return;
                 }
             }
@@ -132,8 +139,6 @@ namespace AntSim
                     intent.action = AntIntent.DropBrood;
                     intent.target = ci;
                     a.stepLength = 2f;
-                    ants[i] = a;
-                    intents[i] = intent;
                     return;
                 }
             }
@@ -143,8 +148,6 @@ namespace AntSim
                 intent.action = AntIntent.Drop;
                 intent.target = ci;
                 a.stepLength = 1.5f;
-                ants[i] = a;
-                intents[i] = intent;
                 return;
             }
 
@@ -181,7 +184,7 @@ namespace AntSim
 
                 float3 dir = math.normalize((float3)d);
                 float w = soilFaces > 0 ? 1f : p.glassWalk;
-                w *= math.exp((home ? 0.3f : p.persistence) * math.dot(dir, a.heading));
+                w *= math.exp((home ? 0.3f : atSurface ? p.surfacePersistence : p.persistence) * math.dot(dir, a.heading));
 
                 // Bekannter Weg (raus, zur Kammer, zur Brut): Ameisen kennen ihr Nest und nehmen meist den kürzesten Weg.
                 int dn = field[ni];
@@ -265,8 +268,6 @@ namespace AntSim
                 if (home) a.stepLength = p.restPause;
             }
 
-            ants[i] = a;
-            intents[i] = intent;
         }
 
         bool AtSurface(int3 c) => AntUtil.AtSurface(grid, heightMap, initialHeight, c);
@@ -586,33 +587,41 @@ namespace AntSim
             }
             if (free < 0) return;
 
-            float r = a.rng.NextFloat(p.chamberRadiusMin, p.chamberRadiusMax);
+            // Jede Kammer anders: meist mittelgroß, manchmal groß, tiefer etwas kleiner; verschieden hoch (4–8 mm)
+            // und meist länglich (echte Kammern: bauchig bis langgezogen, García Ibarra 2023, Lasius neoniger).
+            float u = a.rng.NextFloat();
+            float r = math.lerp(p.chamberRadiusMin, p.chamberRadiusMax, u * u);
+            if (a.rng.NextFloat() < 0.2f) r *= 1.4f;
+            float soil = math.max(1f, initialHeight[grid.Column(dug)]);
+            r *= 1.15f - 0.3f * math.saturate(depth / (0.8f * soil));
+            float halfH = p.chamberHeight * a.rng.NextFloat(0.7f, 1.1f);
             float3 center = dug;
             float4 shape;
-            // Nahe einer Scheibe wird die Kammer direkt ans Glas gelegt (wie in einer Ameisenfarm sichtbar).
+            bool glass = false;
+            // Liegt die Grabstelle schon fast am Glas, wird die Kammer direkt ans Glas gelegt (dann sieht man sie).
             int gx = math.min(dug.x, grid.size.x - 1 - dug.x), gz = math.min(dug.z, grid.size.z - 1 - dug.z);
-            if (math.min(gx, gz) <= 6)
+            if (math.min(gx, gz) <= 3)
             {
+                glass = true;
                 if (gz <= gx)
                 {
                     center.z = dug.z < grid.size.z / 2 ? 1f : grid.size.z - 2f;
-                    shape = new float4(r, p.chamberHeight, r * 0.7f, 0.5f);
+                    shape = new float4(r * a.rng.NextFloat(1f, 1.4f), halfH, r * 0.7f, 0.5f);
                 }
                 else
                 {
                     center.x = dug.x < grid.size.x / 2 ? 1f : grid.size.x - 2f;
-                    shape = new float4(r * 0.7f, p.chamberHeight, r, 0.5f);
+                    shape = new float4(r * 0.7f, halfH, r * a.rng.NextFloat(1f, 1.4f), 0.5f);
                 }
             }
             else
             {
-                if (a.rng.NextFloat() > 0.4f) return; // tief im Block seltener
-                shape = new float4(r * a.rng.NextFloat(0.8f, 1.1f), p.chamberHeight, r * a.rng.NextFloat(0.8f, 1.1f), 0.5f);
+                shape = new float4(r * a.rng.NextFloat(1f, 1.5f), halfH, r * a.rng.NextFloat(0.6f, 0.9f), 0.5f);
             }
             center.x = math.clamp(center.x, 1f, grid.size.x - 2f);
             center.z = math.clamp(center.z, 1f, grid.size.z - 2f);
-            int exits = 1 + (a.rng.NextFloat() < 0.5f ? 1 : 0);
-            chambers[free] = new float4(center, 1f + exits);
+            int exits = 1 + (a.rng.NextFloat() < 0.5f ? 1 : 0) + (a.rng.NextFloat() < 0.2f ? 1 : 0);
+            chambers[free] = new float4(center, 1f + exits + (glass ? 0.5f : 0f));
             shapes[free] = shape;
             stats[AntStat.Chambers] = stats[AntStat.Chambers] + 1;
         }
@@ -1219,8 +1228,12 @@ namespace AntSim
                 int sx = rng.NextFloat() < 0.5f ? -1 : 1;
                 int dy = upExit && tries < 4 ? 1 : rng.NextFloat() < 0.6f ? -1 : 0;
                 int3 d;
-                if (frontBack) d = new int3(sx, dy, 0);
-                else if (leftRight) d = new int3(0, dy, sx);
+                // An der Scheibe gehen Ausgänge meist am Glas entlang, aber oft auch weg vom Glas in den Erdblock
+                // (echte Nester liegen nur zum kleinen Teil an einer Scheibe).
+                bool inward = rng.NextFloat() < 0.4f;
+                int inZ = ch.z <= 2f ? 1 : -1, inX = ch.x <= 2f ? 1 : -1;
+                if (frontBack) d = new int3(inward && rng.NextFloat() < 0.5f ? 0 : sx, dy, inward ? inZ : 0);
+                else if (leftRight) d = new int3(inward ? inX : 0, dy, inward && rng.NextFloat() < 0.5f ? 0 : sx);
                 else d = new int3(rng.NextInt(-1, 2), dy, rng.NextInt(-1, 2));
                 if (d.x == 0 && d.z == 0) d.x = sx;
                 // Unterhalb der Kammer nicht zu nah an den Boden

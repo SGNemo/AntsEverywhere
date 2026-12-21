@@ -20,6 +20,8 @@ namespace AntSim
         public NativeArray<byte> chunkDirty;
         public NativeArray<byte> chunkActive;
         public NativeArray<uint> chunkLayers;
+        public NativeArray<byte> chunkWet;
+        public NativeArray<byte> columnDirty;
 
         public bool IsAir(int3 q) => grid.InBounds(q) && cells[grid.Index(q)] == CellType.Air;
 
@@ -38,7 +40,7 @@ namespace AntSim
             cells[index] = CellType.Air;
             moisture[index] = 0f;
             int3 q = grid.Coord(index);
-            SoilUtil.MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, activeTicks);
+            SoilUtil.MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
             LoosenCrumbs(q);
             return true;
         }
@@ -49,7 +51,7 @@ namespace AntSim
             if (cells[index] != CellType.Air) return false;
             cells[index] = CellType.Loose;
             moisture[index] = m;
-            SoilUtil.MarkChanged(grid, grid.Coord(index), chunkDirty, chunkActive, chunkLayers, activeTicks);
+            SoilUtil.MarkChanged(grid, grid.Coord(index), chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
             return true;
         }
 
@@ -70,7 +72,7 @@ namespace AntSim
                 if (CrumbUtil.AirFaces(grid, cells, q) >= 5)
                 {
                     cells[qi] = CellType.Loose;
-                    SoilUtil.MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, activeTicks);
+                    SoilUtil.MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
                 }
             }
         }
@@ -110,6 +112,9 @@ namespace AntSim
         public int SoilTop { get; private set; }
 
         NativeArray<float> moistureTmp;
+        NativeArray<byte> chunkWet;      // je Brick (8³ Zellen, SoilUtil.WetBrick): 1 = Feuchte beim nächsten Mal neu rechnen
+        NativeArray<byte> chunkResult;   // Ergebnis des letzten Feuchte-Schritts je Brick
+        NativeArray<byte> columnDirty;   // 1 = Höhenkarte dieser Spalte neu bestimmen
         NativeArray<double> statSum;
         SoilParams p;
         uint seed;
@@ -119,6 +124,7 @@ namespace AntSim
         {
             grid = Grid, activeTicks = ActiveTicks,
             cells = Cells, moisture = Moisture, chunkDirty = ChunkDirty, chunkActive = ChunkActive, chunkLayers = ChunkLayers,
+            chunkWet = chunkWet, columnDirty = columnDirty,
         };
 
         public void Init(SoilSettings s, uint seed)
@@ -135,6 +141,9 @@ namespace AntSim
             ChunkDirty = new NativeArray<byte>(g.ChunkCount, Allocator.Persistent);
             ChunkActive = new NativeArray<byte>(g.ChunkCount, Allocator.Persistent);
             ChunkLayers = new NativeArray<uint>(g.ChunkCount, Allocator.Persistent);
+            chunkWet = new NativeArray<byte>(SoilUtil.WetBrickCount(g), Allocator.Persistent);
+            chunkResult = new NativeArray<byte>(SoilUtil.WetBrickCount(g), Allocator.Persistent);
+            columnDirty = new NativeArray<byte>(g.ColumnCount, Allocator.Persistent);
             HeightMap = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
             InitialHeight = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
             Stats = new NativeArray<int>(SoilStat.Count, Allocator.Persistent);
@@ -168,12 +177,13 @@ namespace AntSim
         }
 
         /// <summary>Höhenkarte sofort neu berechnen (z. B. nach dem Aufbau).</summary>
-        public void UpdateHeightMapNow() => ScheduleHeightMap(default).Complete();
+        public void UpdateHeightMapNow() => ScheduleHeightMap(default, true).Complete();
 
-        public JobHandle ScheduleHeightMap(JobHandle dependsOn)
+        /// <summary>Höhenkarte erneuern – nur die Spalten, in denen sich seit dem letzten Mal etwas geändert hat (all = alle).</summary>
+        public JobHandle ScheduleHeightMap(JobHandle dependsOn, bool all = false)
         {
             var g = Grid;
-            return new HeightMapJob { grid = g, cells = Cells, heightMap = HeightMap }.Schedule(g.ColumnCount, 64, dependsOn);
+            return new HeightMapJob { grid = g, all = all, cells = Cells, columnDirty = columnDirty, heightMap = HeightMap }.Schedule(g.ColumnCount, 256, dependsOn);
         }
 
         /// <summary>
@@ -188,16 +198,20 @@ namespace AntSim
                 grid = g, p = p, rng = new Unity.Mathematics.Random((seed ^ (uint)(tick * 2654435761L)) | 1u),
                 fullSweep = tick % 200 == 0, activeTicks = ActiveTicks,
                 cells = Cells, moisture = Moisture, chunkDirty = ChunkDirty, chunkActive = ChunkActive, chunkLayers = ChunkLayers, stats = Stats,
+                chunkWet = chunkWet, columnDirty = columnDirty,
             }.Schedule(h);
 
             if (tick % 100 == 0) // Feuchte alle 5 simulierten Sekunden
             {
+                // Nur Bricks, in denen sich die Feuchte bewegt oder etwas gegraben/abgelegt wurde.
                 h = new MoistureJob
                 {
                     grid = g, p = p, seconds = 100 * tickSeconds,
-                    cells = Cells, moistureIn = Moisture, initialHeight = InitialHeight, moistureOut = moistureTmp, chunkDirty = ChunkDirty,
-                }.Schedule(g.CellCount, 1024, h);
-                h = new CopyFloatJob { src = moistureTmp, dst = Moisture }.Schedule(g.CellCount, 4096, h);
+                    cells = Cells, moistureIn = Moisture, initialHeight = InitialHeight, chunkWet = chunkWet,
+                    moistureOut = moistureTmp, chunkResult = chunkResult, chunkDirty = ChunkDirty,
+                }.Schedule(chunkResult.Length, 16, h);
+                h = new CopyChunksJob { grid = g, chunkResult = chunkResult, src = moistureTmp, dst = Moisture }.Schedule(chunkResult.Length, 16, h);
+                h = new MoistureWetJob { grid = g, chunkResult = chunkResult, chunkWet = chunkWet }.Schedule(h);
             }
             return h;
         }
@@ -210,7 +224,7 @@ namespace AntSim
             int i = g.Index(c);
             Cells[i] = CellType.Air;
             Moisture[i] = 0f;
-            SoilUtil.MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, ActiveTicks);
+            SoilUtil.MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
         }
 
         public bool IsAir(int3 c) => Grid.InBounds(c) && Cells[Grid.Index(c)] == CellType.Air;
@@ -223,6 +237,14 @@ namespace AntSim
                 ChunkDirty[i] = 1;
                 ChunkLayers[i] = ~0u;
             }
+            for (int i = 0; i < chunkWet.Length; i++) chunkWet[i] = 1;
+            for (int i = 0; i < columnDirty.Length; i++) columnDirty[i] = 1;
+        }
+
+        /// <summary>Wie viele Bricks (8³ Zellen) der nächste Feuchte-Schritt rechnen muss (Rest ruht) – für Messungen.</summary>
+        public int MoistureBricksToCompute
+        {
+            get { int n = 0; for (int i = 0; i < chunkWet.Length; i++) n += chunkWet[i] != 0 ? 1 : 0; return n; }
         }
 
         /// <summary>Durchschnittliche Feuchte aller Bodenzellen.</summary>
@@ -250,7 +272,7 @@ namespace AntSim
                     int i = g.Index(x, y - k, z);
                     if (Cells[i] == CellType.Air) continue;
                     Moisture[i] = math.saturate(Moisture[i] + add * (1f - k * 0.1f));
-                    SoilUtil.MarkChanged(g, new int3(x, y - k, z), ChunkDirty, ChunkActive, ChunkLayers, ActiveTicks);
+                    SoilUtil.MarkChanged(g, new int3(x, y - k, z), ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
                 }
             }
         }
@@ -265,6 +287,7 @@ namespace AntSim
                 ChunkActive[i] = 60;
                 ChunkLayers[i] = ~0u;
             }
+            for (int i = 0; i < chunkWet.Length; i++) chunkWet[i] = 1;
         }
 
         public void Dispose()
@@ -272,6 +295,9 @@ namespace AntSim
             if (Cells.IsCreated) Cells.Dispose();
             if (Moisture.IsCreated) Moisture.Dispose();
             if (moistureTmp.IsCreated) moistureTmp.Dispose();
+            if (chunkWet.IsCreated) chunkWet.Dispose();
+            if (chunkResult.IsCreated) chunkResult.Dispose();
+            if (columnDirty.IsCreated) columnDirty.Dispose();
             if (ChunkDirty.IsCreated) ChunkDirty.Dispose();
             if (ChunkActive.IsCreated) ChunkActive.Dispose();
             if (ChunkLayers.IsCreated) ChunkLayers.Dispose();

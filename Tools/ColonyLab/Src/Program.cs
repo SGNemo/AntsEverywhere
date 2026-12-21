@@ -191,10 +191,10 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 sb.AppendLine();
                 sb.AppendLine($"Aufruf: `{cmd}`");
                 sb.AppendLine();
-                sb.AppendLine("| Seed | Nest mm³ | Tiefe max | lichte Weite | weite Räume | Kammern | Enden | Äste | offen | an Scheibe | Befunde |");
-                sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+                sb.AppendLine("| Seed | Nest mm³ | Tiefe max | lichte Weite | weite Räume | Kammern | Enden | Äste | offen | an Scheibe | abseits Scheibe | Grabstellen | Befunde |");
+                sb.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
                 foreach (var (seed, m, _) in summary)
-                    sb.AppendLine($"| {seed} | {m.NestVolume:F0} | {m.MaxDepth:F0} mm | {m.MedianWidth:F1} mm | {m.WideFraction:P0} | {m.ChamberCount} | {m.Tips} | {m.MaxBranches} | {m.OpenArea:F1} cm² | {m.GlassFraction:P0} | {string.Join(" ", m.Flags.Select(f => f.Split(']')[0] + "]"))} |");
+                    sb.AppendLine($"| {seed} | {m.NestVolume:F0} | {m.MaxDepth:F0} mm | {m.MedianWidth:F1} mm | {m.WideFraction:P0} | {m.ChamberCount} | {m.Tips} | {m.MaxBranches} | {m.OpenArea:F1} cm² | {m.GlassFraction:P0} | {m.OffGlass:P0} | {m.DigSites} ({m.LargestSiteShare:P0}) | {string.Join(" ", m.Flags.Select(f => f.Split(']')[0] + "]"))} |");
                 File.WriteAllText(Path.Combine(root, "vergleich.md"), sb.ToString());
                 Console.WriteLine();
                 Console.WriteLine(sb.ToString());
@@ -202,6 +202,8 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             Console.WriteLine($"Ergebnisse: {Path.GetFullPath(root)}");
             return worst;
         }
+
+        static double snap0Mm(Snapshot s) => s.CellMm;
 
         static (Metrics, ulong) RunOne(Options o, uint seed, string dir, string cmd)
         {
@@ -226,7 +228,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             {
                 double ta = sw.Elapsed.TotalMilliseconds;
                 var snap = Snapshot.From(sim);
-                var m = Analyzer.Analyze(snap);
+                var m = Analyzer.Analyze(snap, frames.Count > 0 ? frames[^1].s : null);
                 analyzeMs += sw.Elapsed.TotalMilliseconds - ta;
                 double ti = sw.Elapsed.TotalMilliseconds;
                 string sub = "t_" + Report.Time(m.Hours);
@@ -269,6 +271,15 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             }
             if (o.Images && !o.ImagesAtEnd) Report.Timeline(frames.Select(f => (f.s, f.m)).ToList()).Save(Path.Combine(dir, "timeline.png"));
             var last = frames[^1];
+            // Brut bleibt immer am selben Fleck? (über ≥ 2 h nie mehr als 5 mm vom ersten Brut-Schwerpunkt entfernt)
+            var withBrood = frames.Where(f => !double.IsNaN(f.m.BroodX)).ToList();
+            if (withBrood.Count >= 2 && withBrood[^1].m.Hours - withBrood[0].m.Hours >= 2)
+            {
+                var b0 = withBrood[0].m;
+                double maxShift = withBrood.Max(f => Math.Sqrt(Math.Pow(f.m.BroodX - b0.BroodX, 2) + Math.Pow(f.m.BroodY - b0.BroodY, 2) + Math.Pow(f.m.BroodZ - b0.BroodZ, 2))) * snap0Mm(last.s);
+                if (maxShift < 5 && last.m.BroodPiles <= 1)
+                    last.m.Flags.Add($"[BRUT_FEST] Die Brut liegt seit {withBrood[^1].m.Hours - withBrood[0].m.Hours:F1} h als ein Haufen am selben Fleck (höchstens {maxShift:F0} mm verschoben).");
+            }
             var extra = new StringBuilder();
             extra.AppendLine("## Einstellungen (geändert gegenüber Standard)");
             foreach (var line in Changed(soilSettings, new SoilSettings())) extra.AppendLine(line);

@@ -9,6 +9,19 @@ namespace ColonyLab
     /// Momentaufnahme der Welt, unabhängig von der Simulationsklasse. Alles, was ColonyLab auswertet oder zeichnet,
     /// liest nur hieraus. Für eine neue Simulationsklasse genügt ein weiterer From(...)-Adapter.
     /// </summary>
+    public struct AntInfo
+    {
+        public int x, y, z;
+        public byte state;
+        public float age, size;
+    }
+
+    public struct BroodInfo
+    {
+        public int x, y, z;
+        public byte stage; // 1 Ei, 2 Larve, 3 Puppe
+    }
+
     public sealed class Snapshot
     {
         public int SX, SY, SZ;
@@ -17,7 +30,12 @@ namespace ColonyLab
         public int[] H0;            // ursprüngliche Geländehöhe je Spalte (x + SX*z)
         public int[] HeightMap;     // aktuelle oberste feste Zelle je Spalte
         public float[] DigPher, TrailPher, BuildPher;
-        public List<(int x, int y, int z, byte state)> Ants = new();
+        public List<AntInfo> Ants = new();
+        public List<BroodInfo> Brood = new();
+        /// <summary>Altersgrenzen (s) aus AntSettings, falls vorhanden: Jungtier / Amme / Innendienst, darüber Außendienst.</summary>
+        public float CallowAge = 120, NurseAge = 600, ForagerAge = 1800;
+        /// <summary>Namen der Ameisen-Zustände aus AntState (Zahl → Name), automatisch auch für neue Zustände.</summary>
+        public Dictionary<byte, string> StateNames = new();
         public List<float3> Chambers = new();
         public double Seconds;
         public uint Seed;
@@ -51,8 +69,25 @@ namespace ColonyLab
             {
                 var a = ants.Ants[i];
                 if (a.state == AntState.Unborn) continue;
-                snap.Ants.Add((a.cell.x, a.cell.y, a.cell.z, a.state));
+                snap.Ants.Add(new AntInfo { x = a.cell.x, y = a.cell.y, z = a.cell.z, state = a.state, age = a.age, size = a.size <= 0 ? 1f : a.size });
             }
+            if (ants.BroodItems.IsCreated)
+                for (int i = 0; i < ants.BroodItems.Length; i++)
+                {
+                    var b = ants.BroodItems[i];
+                    if (b.stage == AntSim.Brood.None) continue;
+                    snap.Brood.Add(new BroodInfo { x = b.cell.x, y = b.cell.y, z = b.cell.z, stage = b.stage });
+                }
+            foreach (var f in typeof(AntState).GetFields())
+                if (f.FieldType == typeof(byte)) snap.StateNames[(byte)f.GetValue(null)] = f.Name;
+            float Setting(string name, float def)
+            {
+                var f = typeof(AntSettings).GetField(name);
+                return f != null && f.FieldType == typeof(float) ? (float)f.GetValue(ants.Settings) : def;
+            }
+            snap.CallowAge = Setting("callowAge", 120f);
+            snap.NurseAge = Setting("nurseAge", 600f);
+            snap.ForagerAge = Setting("foragerAge", 1800f);
             int nch = math.min(ants.Stats[AntStat.Chambers], ants.Chambers.Length);
             for (int i = 0; i < nch; i++) snap.Chambers.Add(ants.Chambers[i].xyz);
             // alle AntStat-Zähler übernehmen (neue Zähler erscheinen automatisch), Name in Kleinbuchstaben

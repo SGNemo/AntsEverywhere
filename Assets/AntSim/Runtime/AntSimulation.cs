@@ -22,7 +22,7 @@ namespace AntSim
         [Tooltip("Laufen, Körper, Beine und Fühler")] public MotionSettings motionSettings = new MotionSettings();
 
         // Wenn sich die Standardwerte im Code ändern, werden alte, in der Szene gespeicherte Werte ersetzt.
-        const int CurrentSettingsVersion = 8;
+        const int CurrentSettingsVersion = 9;
         [SerializeField, HideInInspector] int settingsVersion;
 
         [Header("Zeit")]
