@@ -315,6 +315,7 @@ namespace AntSim
             j.traffic = Traffic; j.trafficGrid = TrafficGrid; j.tp = TrafficP;
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
+            if (foodOn && World != nullptr) j.forage = World->Foraging.View(*World, tickSeconds);
             j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];
             ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
         }
@@ -326,6 +327,7 @@ namespace AntSim
             j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.exitMark = ExitMark;
             j.stats = Stats; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.chambers = Chambers; j.shapes = ChamberShape; j.brood = BroodItems;
+            j.forageOn = (byte)(foodOn && World != nullptr && World->Ants.Settings->foraging.foragingOn ? 1 : 0);
             j.dt = tickSeconds; j.tick = tick; j.foodOn = (byte)(foodOn ? 1 : 0); j.food = foodOn ? Food : noFood; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.tipRequest = tipRequest;
             j.corpses = Corpses;
