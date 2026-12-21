@@ -135,16 +135,30 @@ namespace AntVis
         }
         // Ecken an derselben Stelle (Naht, Pole) teilen sich die Normale, außer sie gehören zu Haaren/Augen
         // (andere Maske) – dann bleibt die Kante sichtbar.
-        struct KeyHash { size_t operator()(const uint64_t& k) const { return (size_t)(k ^ (k >> 29)); } };
-        std::unordered_map<uint64_t, float3, KeyHash> weld;
+        // Schlüssel = exakte (gerundete) Lage + Maske; ein reiner Hash als Schlüssel ließ verschiedene Stellen
+        // zusammenfallen (falsche Normalen = dunkle Flecken).
+        struct WeldKey
+        {
+            int64_t x, y, z; int mask;
+            bool operator==(const WeldKey& o) const { return x == o.x && y == o.y && z == o.z && mask == o.mask; }
+        };
+        struct KeyHash
+        {
+            size_t operator()(const WeldKey& k) const
+            {
+                uint64_t h = (uint64_t)k.x * 0x9E3779B97F4A7C15ull;
+                h ^= (uint64_t)k.y * 0xC2B2AE3D27D4EB4Full + (h << 6) + (h >> 2);
+                h ^= (uint64_t)k.z * 0x165667B19E3779F9ull + (h << 6) + (h >> 2);
+                return (size_t)(h ^ (uint64_t)k.mask);
+            }
+        };
+        std::unordered_map<WeldKey, float3, KeyHash> weld;
         weld.reserve(n * 2);
-        auto key = [&](int i) -> uint64_t
+        auto key = [&](int i) -> WeldKey
         {
             const float q = 200000.0f; // 0,05 µm
-            int64_t x = (int64_t)std::llround(pos[i].x * q), y = (int64_t)std::llround(pos[i].y * q), z = (int64_t)std::llround(pos[i].z * q);
-            uint64_t h = (uint64_t)(x * 73856093LL) ^ (uint64_t)(y * 19349663LL) ^ (uint64_t)(z * 83492791LL);
-            int maskId = (col[i].y > 0.5f ? 1 : 0) | (col[i].z > 0.5f ? 2 : 0);
-            return h * 4u + (uint64_t)maskId;
+            return WeldKey{ (int64_t)std::llround(pos[i].x * q), (int64_t)std::llround(pos[i].y * q), (int64_t)std::llround(pos[i].z * q),
+                            (col[i].y > 0.5f ? 1 : 0) | (col[i].z > 0.5f ? 2 : 0) };
         };
         for (int i = 0; i < n; i++) weld[key(i)] += nsum[i];
         for (int i = 0; i < n; i++)
@@ -884,7 +898,7 @@ namespace AntVis
             [&](float t)
             {
                 float c = MK_Cap(t, 0.06f);
-                float ring = 1.0f - 0.045f * std::pow(std::fabs(std::cos(13.0f * MK_Pi * t)), 8.0f);
+                float ring = 1.0f - 0.07f * std::pow(std::fabs(std::cos(13.0f * MK_Pi * t)), 5.0f); // Segmentfurchen
                 float v = MK_Profile(r, t, 0) * c * ring;
                 return float2(v, v * 0.95f);
             },
@@ -920,7 +934,7 @@ namespace AntVis
                 float z = -0.5f + t;
                 float prof = std::sqrt(m::max(0.0f, 1.0f - std::pow(std::fabs(2.0f * z), 2.4f)));
                 float r = 0.19f * prof * (1.0f + 0.04f * (t - 0.5f));
-                float bump = 1.0f + 0.025f * std::sin(a * 5.0f + t * 17.0f) * std::sin(t * 23.0f + a * 3.0f);
+                float bump = 1.0f + 0.010f * std::sin(a * 5.0f + t * 17.0f) * std::sin(t * 23.0f + a * 3.0f); // Seide: nur leicht uneben
                 return float3(r * bump * std::cos(a), r * bump * std::sin(a) * 0.96f, z);
             },
             [&](float t, float a, float3) { float spot = MK_Smooth(0.1f, 0.03f, t) * (0.6f + 0.4f * std::cos(a * 2.0f + 1.0f)); return MK_Mask(spot, 0, 0, 0); });
