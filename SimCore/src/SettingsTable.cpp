@@ -184,6 +184,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "motion.bodyPush") { motion.bodyPush = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.detailDistance") { motion.detailDistance = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.maxDetailed") { motion.maxDetailed = std::atoi(v.c_str()); return true; }
+    if (k == "motion.collideIterations") { motion.collideIterations = std::atoi(v.c_str()); return true; }
+    if (k == "motion.collideSoft") { motion.collideSoft = (float)std::atof(v.c_str()); return true; }
     if (k == "food.enabled") { motion.food.enabled = B(v); return true; }
     if (k == "food.cropCapacity") { motion.food.cropCapacity = (float)std::atof(v.c_str()); return true; }
     if (k == "food.drinkRate") { motion.food.drinkRate = (float)std::atof(v.c_str()); return true; }
@@ -382,6 +384,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "bodyPush") { motion.bodyPush = (float)std::atof(v.c_str()); return true; }
     if (k == "detailDistance") { motion.detailDistance = (float)std::atof(v.c_str()); return true; }
     if (k == "maxDetailed") { motion.maxDetailed = std::atoi(v.c_str()); return true; }
+    if (k == "collideIterations") { motion.collideIterations = std::atoi(v.c_str()); return true; }
+    if (k == "collideSoft") { motion.collideSoft = (float)std::atof(v.c_str()); return true; }
     if (k == "cropCapacity") { motion.food.cropCapacity = (float)std::atof(v.c_str()); return true; }
     if (k == "drinkRate") { motion.food.drinkRate = (float)std::atof(v.c_str()); return true; }
     if (k == "shareRate") { motion.food.shareRate = (float)std::atof(v.c_str()); return true; }
@@ -587,6 +591,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "motion.bodyPush") { std::snprintf(b, sizeof b, "%g", (double)motion.bodyPush); out = b; return true; }
     if (k == "motion.detailDistance") { std::snprintf(b, sizeof b, "%g", (double)motion.detailDistance); out = b; return true; }
     if (k == "motion.maxDetailed") { std::snprintf(b, sizeof b, "%d", motion.maxDetailed); out = b; return true; }
+    if (k == "motion.collideIterations") { std::snprintf(b, sizeof b, "%d", motion.collideIterations); out = b; return true; }
+    if (k == "motion.collideSoft") { std::snprintf(b, sizeof b, "%g", (double)motion.collideSoft); out = b; return true; }
     if (k == "food.enabled") { std::snprintf(b, sizeof b, "%s", motion.food.enabled ? "true" : "false"); out = b; return true; }
     if (k == "food.cropCapacity") { std::snprintf(b, sizeof b, "%g", (double)motion.food.cropCapacity); out = b; return true; }
     if (k == "food.drinkRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.drinkRate); out = b; return true; }
@@ -785,6 +791,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "bodyPush") { std::snprintf(b, sizeof b, "%g", (double)motion.bodyPush); out = b; return true; }
     if (k == "detailDistance") { std::snprintf(b, sizeof b, "%g", (double)motion.detailDistance); out = b; return true; }
     if (k == "maxDetailed") { std::snprintf(b, sizeof b, "%d", motion.maxDetailed); out = b; return true; }
+    if (k == "collideIterations") { std::snprintf(b, sizeof b, "%d", motion.collideIterations); out = b; return true; }
+    if (k == "collideSoft") { std::snprintf(b, sizeof b, "%g", (double)motion.collideSoft); out = b; return true; }
     if (k == "cropCapacity") { std::snprintf(b, sizeof b, "%g", (double)motion.food.cropCapacity); out = b; return true; }
     if (k == "drinkRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.drinkRate); out = b; return true; }
     if (k == "shareRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.shareRate); out = b; return true; }
@@ -990,6 +998,8 @@ std::vector<std::string> SettingNames()
         "motion.bodyPush",
         "motion.detailDistance",
         "motion.maxDetailed",
+        "motion.collideIterations",
+        "motion.collideSoft",
         "food.enabled",
         "food.cropCapacity",
         "food.drinkRate",
@@ -1197,6 +1207,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "bodyPush = " "%g" "\n", (double)motion.bodyPush); r += b;
     std::snprintf(b, sizeof b, "detailDistance = " "%g" "\n", (double)motion.detailDistance); r += b;
     std::snprintf(b, sizeof b, "maxDetailed = " "%d" "\n", motion.maxDetailed); r += b;
+    std::snprintf(b, sizeof b, "collideIterations = " "%d" "\n", motion.collideIterations); r += b;
+    std::snprintf(b, sizeof b, "collideSoft = " "%g" "\n", (double)motion.collideSoft); r += b;
     r += "# FoodSettings\n";
     std::snprintf(b, sizeof b, "cropCapacity = " "%g" "\n", (double)motion.food.cropCapacity); r += b;
     std::snprintf(b, sizeof b, "drinkRate = " "%g" "\n", (double)motion.food.drinkRate); r += b;

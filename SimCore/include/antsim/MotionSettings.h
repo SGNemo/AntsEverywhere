@@ -72,6 +72,8 @@ namespace AntSim
         float bodyPush = 0.6f;          // Ameisen schieben sich gegenseitig weg (0 = durchdringen)
         float detailDistance = 14.0f;   // Details (Beine, Fühler) nur bis zu dieser Kamera-Entfernung in cm
         int maxDetailed = 1500;         // höchstens so viele Ameisen mit Beinen und Fühlern
+        int collideIterations = 3;      // Körper-Kollision: Durchläufe je Bild (Ameise–Ameise, Sand, Glas, Brut); 0 = aus
+        float collideSoft = 0.8f;       // Anteil der Überlappung zweier Ameisen, den jede je Durchlauf auflöst (0,5 = je zur Hälfte)
 
         // ---- Futter, Teilen, Putzen (wirkt auf die Simulation)
         FoodSettings food;              // C#: new FoodSettings() (Referenz) – hier als Wert; Zeiger: &settings.food
