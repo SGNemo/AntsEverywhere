@@ -78,6 +78,7 @@ namespace AntVis
     void AddHoney(PoseFrame& out, float3 floorPos, float volumeMm3);
 
     /// Ruhelage der 24 Gelenkpunkte (Beine stehend/laufend, Fühler nach vorne) für eine Ameise mit Brust im
-    /// Ursprung, Blick +z, Größe s. pose 0/1 Dreifuß, 2 stehend. Für Testbilder.
+    /// Ursprung, Blick +z, Größe s. pose 0/1 Dreifuß, 2 stehend (Testbilder); 10..17 = Laufbild 0..7 eines
+    /// Dreifuß-Schritts (Schwingphase 45 %, Fuß hebt im Bogen, Fühler pendeln gegengleich) für die mittlere Form.
     void RestJoints(int pose, float s, float3* joints24);
 }
