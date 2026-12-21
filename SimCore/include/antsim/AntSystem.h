@@ -78,6 +78,12 @@ namespace AntSim
         int3 NestEntrance;
         /// 0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf, Gänge zu graben (Grab-Stopp).
         float DigDemand = 1.0f;
+        /// Simulationszeit (s) des letzten Ticks, für Tag/Nacht und Wärme.
+        float SimTime = 0.0f;
+        /// Tageszeit 0..1 (0 = Lampe an, 0,25 = Mittag, 0,5 = Lampe aus, 0,75 = Mitternacht) – fürs Licht der Lampe.
+        float DayPhase() const { return AntUtil::DayPhase(p, SimTime); }
+        /// Erdtemperatur (°C) in so vielen mm unter der ursprünglichen Oberfläche (für eine Wärme-Ansicht).
+        float TemperatureAt(float depthMm) const { return AntUtil::Temperature(p, depthMm, SimTime); }
         /// 0..1: Wie viel Tiefe fehlt dem Nest noch? (erst tief, dann breit)
         float Deepen = 1.0f;
 

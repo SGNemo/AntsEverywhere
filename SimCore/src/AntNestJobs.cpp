@@ -10,9 +10,10 @@ namespace AntSim
 
     void BroodJob::Execute()
     {
-        // Brut-Platz b gehört zur Arbeiterin b + 1: aus dieser Brut schlüpft genau sie.
+        // Brut ist ein eigener Vorrat (nicht mehr an Arbeiterinnen-Plätze gebunden). Eine Puppe schlüpft in den
+        // nächsten freien Arbeiterinnen-Platz; ist die Kolonie voll, wartet sie.
         int workers = ants.Length() - 1;
-        int maxBrood = math::min(workers, brood.Length());
+        int maxBrood = brood.Length();
         int died = stats[AntStat::Died], born = stats[AntStat::Born];
 
         if (grows)
@@ -33,22 +34,30 @@ namespace AntSim
                 died++;
             }
 
-            // Die Königin legt alle hatchSeconds ein Ei, solange es freie Plätze gibt.
+            // Die Königin legt höchstens alle hatchSeconds ein Ei, solange die Brut unter broodRatio × Arbeiterinnen liegt
+            // (im Sommer hat eine Lasius-Kolonie etwa so viel Brut wie Arbeiterinnen).
             int64_t per = math::max((int64_t)1, ticksPerEgg);
             int64_t due = tick / per - math::max((int64_t)0, tick - 20) / per;
             if (tick == 0) due = 0;
+            int broodNow = stats[AntStat::Eggs] + stats[AntStat::Larvae] + stats[AntStat::Pupae];
+            int cap = math::max(p.broodMin, (int)(p.broodRatio * (float)stats[AntStat::Hatched]));
+            // Volle Kolonie (Spiel-Grenze antCount): nur noch so viel Brut, wie Plätze frei sind plus Ersatz für die,
+            // die in der Entwicklungszeit sterben werden. Sonst stauen sich hunderte fertige Puppen.
+            int freeSlots = workers - stats[AntStat::Hatched];
+            cap = math::min(cap, freeSlots + p.broodMin + workers / 6);
             Ant queen = ants[0];
-            for (int b = 0; b < maxBrood && due > 0; b++)
+            for (int b = 0; b < maxBrood && due > 0 && broodNow < cap; b++)
             {
-                if (brood[b].stage != Brood::None || ants[b + 1].state != AntState::Unborn) continue;
+                if (brood[b].stage != Brood::None) continue;
                 Random rng((seed * 747796405u + (uint)b * 2891336453u + (uint)tick * 97u) | 1u);
                 Brood nb{};
-                nb.cell = BroodCell(queen.cell, rng);
+                nb.cell = BroodCell(queen.cell, rng, 0.0f, 2.5f); // Eier: dichtes Paket bei der Königin
                 nb.stage = Brood::Egg;
                 nb.age = 0.0f;
-                nb.worker = b + 1;
+                nb.worker = 0;
                 brood[b] = nb;
                 due--;
+                broodNow++;
             }
         }
 
@@ -86,10 +95,25 @@ namespace AntSim
             }
             br.age += dt;
             float dur = br.stage == Brood::Egg ? p.eggSeconds : br.stage == Brood::Larva ? p.larvaSeconds : p.pupaSeconds;
-            if (br.age >= dur)
+            int slot = 0;
+            if (br.age >= dur && br.stage == Brood::Pupa)
+            {
+                // freier Arbeiterinnen-Platz? sonst wartet die Puppe (Kolonie voll)
+                for (int i = 1; i <= workers && slot == 0; i++)
+                    if (ants[i].state == AntState::Unborn) slot = i;
+                if (slot == 0) br.age = dur;
+            }
+            if (br.age >= dur && (br.stage != Brood::Pupa || slot > 0))
             {
                 br.age = 0.0f;
                 br.stage++;
+                br.worker = slot;
+                // Larven liegen locker im Ring um das Eipaket (Brut nach Stadium sortiert, Franks & Sendova-Franks 1992)
+                if (br.stage == Brood::Larva && br.carrier == 0)
+                {
+                    Random lrng((seed * 2246822519u + (uint)b * 3266489917u + (uint)tick * 668265263u) | 1u);
+                    br.cell = BroodCell(ants[0].cell, lrng, 2.5f, 6.5f);
+                }
                 if (br.stage > Brood::Pupa)
                 {
                     // Eine neue Arbeiterin schlüpft aus der Puppe (wird sie gerade getragen, ist die Amme frei)
@@ -198,7 +222,7 @@ namespace AntSim
         return 0;
     }
 
-    int3 BroodJob::BroodCell(int3 near, Random& rng)
+    int3 BroodJob::BroodCell(int3 near, Random& rng, float rMin, float rMax)
     {
         float4 ch = chambers[0];
         float4 sh = shapes[0];
@@ -207,6 +231,10 @@ namespace AntSim
             int rx = rng.NextInt(-6, 7);
             int ry = rng.NextInt(-1, 2);
             int rz = rng.NextInt(-3, 4);
+            float r = math::length(float2((float)rx, (float)rz));
+            // nach und nach lockerer, falls der Ring keinen Platz hat
+            float grow = (float)tries * 0.15f;
+            if (r < rMin - grow || r > rMax + grow) continue;
             int3 c = near + int3(rx, ry, rz);
             if (!grid.InBounds(c) || cells[grid.Index(c)] != CellType::Air) continue;
             if (!ChamberUtil::Inside(c, ch, sh)) continue;
@@ -276,7 +304,7 @@ namespace AntSim
             info[k] = float4((float)mask, (float)dug, 0.0f, inf.w);
         }
         int resting = 0, homeless = 0, digging = 0, carrying = 0, nurses = 0;
-        int callows = 0, nestWorkers = 0, foragers = 0, outside = 0;
+        int callows = 0, nestWorkers = 0, foragers = 0, outside = 0, awake = 0;
         for (int i = 0; i < ants.Length(); i++)
         {
             Ant a = ants[i];
@@ -293,9 +321,17 @@ namespace AntSim
             if (a.state == AntState::Explore) { digging++; continue; }
             if (a.state == AntState::Carry) { carrying++; continue; }
             if (a.state != AntState::Rest && a.state != AntState::Queen) continue;
-            if (a.state == AntState::Rest) resting++;
+            bool up = false;
+            if (a.state == AntState::Rest)
+            {
+                resting++;
+                up = a.age >= p.callowAge &&
+                     AntUtil::Awake(a.threshold, time, p.sleepBout, a.age < p.nurseAge ? p.nurseAwake : p.awakeShare);
+                if (up) awake++;
+            }
             int k = ChamberOf(a.cell);
-            if (k < 0) { if (a.state == AntState::Rest) homeless++; continue; }
+            // wach auf Rundgang im Gang zählt nicht als heimatlos (sie schläft später wieder in einer Kammer)
+            if (k < 0) { if (a.state == AntState::Rest && !up) homeless++; continue; }
             float4 inf = info[k];
             inf.z += a.state == AntState::Queen ? p.queenVolume : a.age < p.nurseAge ? p.nurseVolume : p.restVolume;
             info[k] = inf;
@@ -310,6 +346,7 @@ namespace AntSim
             info[k] = inf;
         }
         stats[AntStat::Resting] = resting;
+        stats[AntStat::Awake] = awake;
         stats[AntStat::Homeless] = homeless;
         stats[AntStat::Digging] = digging;
         stats[AntStat::Carrying] = carrying;
@@ -347,12 +384,14 @@ namespace AntSim
             }
         }
 
-        // Puppenkammer: tiefste fertige Kammer mit Platz (nicht die Brutkammer der Königin). Gewechselt wird nur,
-        // wenn eine deutlich tiefere da ist, sonst tragen die Ammen hin und her.
+        // Puppenkammer: fertige Kammer mit Platz (nicht die Brutkammer der Königin), deren Wärme den Puppen am besten
+        // passt. Tagsüber wärmt die Lampe die oberen Kammern, nachts ist es unten wärmer: die Ammen tragen die Puppen
+        // hin und her (wie echte Lasius, die Puppen in der Sonne unter Steine legen). Gewechselt wird nur, wenn eine
+        // Kammer deutlich besser passt.
         int pk = stats[AntStat::PupaChamber];
         if (pk < 0 || pk >= chambers.Length() || chambers[pk].w <= 0.0f) pk = 0;
         int bestK = -1;
-        float bestDepth = math::FLOAT_MAX;
+        float bestMiss = math::FLOAT_MAX, curMiss = math::FLOAT_MAX;
         for (int k = 1; k < chambers.Length(); k++)
         {
             float4 ch = chambers[k];
@@ -362,13 +401,12 @@ namespace AntSim
             bool room = inf.z + 4.0f * p.broodVolume <= inf.y || k == pk;
             float depth = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y;
             if (!done || !room || depth < p.chamberMinDepth) continue;
-            if (-depth < bestDepth) { bestDepth = -depth; bestK = k; }
+            // gleich warm: lieber die tiefere (sicherer, feuchter)
+            float miss = math::abs(AntUtil::Temperature(p, depth, time) - p.pupaTemp) - 0.002f * depth;
+            if (k == pk) curMiss = miss;
+            if (miss < bestMiss) { bestMiss = miss; bestK = k; }
         }
-        if (bestK > 0 && bestK != pk)
-        {
-            float cur = pk > 0 ? (float)initialHeight[grid.Column(int3(chambers[pk].xyz()))] - chambers[pk].y : 0.0f;
-            if (pk == 0 || -bestDepth > cur + p.pupaChamberSwitch) pk = bestK;
-        }
+        if (bestK > 0 && bestK != pk && (pk == 0 || bestMiss < curMiss - p.tempSwitch)) pk = bestK;
         // Umzug der Brutkammer: Wächst die Kolonie, zieht die Königin in eine deutlich tiefere, fertige Kammer mit
         // genug Platz. Die Kammer-Daten werden getauscht (Brutkammer ist immer Kammer 0).
         if (stats[AntStat::Hatched] >= p.queenMoveWorkers)

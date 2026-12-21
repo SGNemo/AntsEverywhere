@@ -40,12 +40,15 @@ namespace AntSim
         int startWorkers = 20;            // so viele Arbeiterinnen gibt es am Anfang
         NestStart nestStart = NestStart::Vorne; // Nestlage: vorne (gut sichtbar) oder zufällig (realistischer)
         float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (sonst knapp dahinter bzw. im Erdblock)
-        float hatchSeconds = 12.0f;         // so oft legt die Königin ein Ei (= so oft schlüpft später eine Arbeiterin)
+        float hatchSeconds = 3.0f;          // so oft legt die Königin höchstens ein Ei (solange die Brut unter broodRatio liegt)
+        float broodRatio = 0.8f;            // so viel Brut (Eier + Larven + Puppen) je Arbeiterin hält die Kolonie (Sommer: etwa so viel Brut wie Arbeiterinnen)
+        int broodMin = 25;                  // ... mindestens so viel (Gründung: die Königin legt erst einmal ein Eipaket)
+        int startBrood = 15;                // Gründungskolonie startet mit so viel Brut (Eier, Larven, Puppen gemischt)
         float antSpeed = 0.8f;            // cm/s, Lasius niger läuft ca. 0,5–2 cm/s
         // --- Königin und Brut (Zeitraffer: echte Dauer ca. 8–10 Wochen)
-        float eggSeconds = 60.0f;           // Ei → Larve
-        float larvaSeconds = 60.0f;         // Larve → Puppe
-        float pupaSeconds = 60.0f;          // Puppe → Arbeiterin
+        float eggSeconds = 300.0f;          // Ei → Larve (echt ca. 3 Wochen; Verhältnis Ei : Larve : Puppe ≈ 1 : 1,2 : 1)
+        float larvaSeconds = 360.0f;        // Larve → Puppe
+        float pupaSeconds = 300.0f;         // Puppe → Arbeiterin (schlüpft erst, wenn in der Kolonie Platz ist)
         float broodVolume = 6.0f;           // so viel Platz (mm³) braucht ein Stück Brut in der Kammer
         float queenVolume = 60.0f;          // so viel Platz braucht die Königin (mit Hofstaat)
         float nurseVolume = 12.0f;          // Ammen sitzen dicht gedrängt auf der Brut (mm³ je Amme)
@@ -58,7 +61,10 @@ namespace AntSim
         float nurseThreshold = 3.0f;        // Ammen graben nur, wenn ihre eigene Kammer zu eng wird
         float callowAge = 120.0f;           // so lange ist eine frisch geschlüpfte Arbeiterin noch hell und weich (Jungtier)
         float foragerAge = 4800.0f;         // ab diesem Alter (s) gehen Arbeiterinnen auch nach draußen (Außendienst, die Ältesten)
-        float forageRate = 0.002f;        // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 8 min)
+        float forageRate = 0.006f;        // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 3 min)
+        float sleepBout = 60.0f;            // Länge eines Schlaf-/Wachabschnitts (s); Arbeiterinnen schlafen in vielen kurzen Nickerchen (Cassill 2009)
+        float awakeShare = 0.45f;           // so oft ist eine "ruhende" Innen-/Außendienst-Ameise wach und läuft Rundgänge durchs Nest
+        float nurseAwake = 0.65f;           // Ammen sind öfter wach (pflegen und belecken die Brut, laufen dabei im Brutnest umher)
         float forageTime = 180.0f;          // so lange sucht sie draußen ohne Fund, dann kommt sie zurück
         float workerLifespan = 7200.0f;     // so lange (s) lebt eine Arbeiterin im Zeitraffer (echt ca. 1 Jahr), danach rückt Brut nach
         float lifeSpread = 0.3f; // ± so viel (Anteil) Lebensdauer je Ameise
@@ -81,7 +87,15 @@ namespace AntSim
         float broodMoveRate = 0.1f;       // pro s und Puppe: wie oft eine Amme in der Nähe sie in die Puppenkammer trägt
         int queenMoveWorkers = 60;        // ab so vielen Arbeiterinnen zieht die Königin in eine tiefere Kammer um
         float queenMoveDepth = 20.0f;       // ... wenn diese mindestens so viele mm tiefer liegt
-        float pupaChamberSwitch = 8.0f;     // neue Puppenkammer erst, wenn sie so viele mm tiefer liegt (verhindert Hin und Her)
+        float pupaChamberSwitch = 8.0f;     // (alt, nicht mehr benutzt – Puppenkammer folgt jetzt der Wärme, siehe tempSwitch)
+        // --- Wärme: Lampe über dem Terrarium, Tag und Nacht. Die Erde wird von oben gewärmt, tiefer schwankt es weniger
+        //     und später. Ammen tragen die Puppen in die Kammer, deren Wärme am besten passt (tagsüber eher oben).
+        float dayLength = 1800.0f;          // ein Tag (Lampe an + aus) in Sekunden Zeitraffer
+        float tempMean = 22.0f;             // mittlere Erdtemperatur (°C)
+        float tempSwing = 5.0f;             // so viel wärmer (Tag) / kälter (Nacht) ist es direkt unter der Oberfläche
+        float tempDepth = 30.0f;            // nach so vielen mm Tiefe ist die Schwankung auf ein Drittel gedämpft
+        float pupaTemp = 27.0f;             // Wunsch-Wärme der Puppen (Lasius: warm, 25–30 °C)
+        float tempSwitch = 1.0f;            // Puppen ziehen erst um, wenn eine Kammer um so viel °C besser passt
         // --- Graben
         float digDuration = 3.0f;           // so viele Schritt-Längen dauert das Lösen eines Korns
         float digChance = 0.00005f;       // Grundwahrscheinlichkeit pro Schritt, ein Korn zu lösen
@@ -177,9 +191,13 @@ namespace AntSim
         float trailDeposit = 0.0f, digDeposit = 0.0f;
         float slope = 0.0f, slopeWidth = 0.0f, deepSlope = 0.0f, queenMoveDepth = 0.0f, mergeAvoid = 0.0f, glassStick = 0.0f, bottomMargin = 0.0f, navigate = 0.0f, restPause = 0.0f;
         float nurseAge = 0.0f, workRate = 0.0f, stopRate = 0.0f, nurseThreshold = 0.0f, callowAge = 0.0f, foragerAge = 0.0f, forageRate = 0.0f, forageTime = 0.0f;
+        float sleepBout = 0.0f, awakeShare = 0.0f, nurseAwake = 0.0f;
         float hungerForage = 0.0f, recruitRate = 0.0f, recruitTime = 0.0f, fidelityRate = 0.0f, memoryFollow = 0.0f, foodSmell = 0.0f, foodTrailDeposit = 0.0f, foodTrailFollow = 0.0f, foodTrailHalfLife = 0.0f;
+        float dayLength = 0.0f, tempMean = 0.0f, tempSwing = 0.0f, tempDepth = 0.0f, pupaTemp = 0.0f, tempSwitch = 0.0f;
         float broodMoveRate = 0.0f, pupaChamberSwitch = 0.0f, workerLifespan = 0.0f, lifeSpread = 0.0f, naniticSize = 0.0f, sizeSpread = 0.0f;
         int naniticWorkers = 0, baseCapacity = 0, queenMoveWorkers = 0;
+        float broodRatio = 0.0f;
+        int broodMin = 0;
         float eggSeconds = 0.0f, larvaSeconds = 0.0f, pupaSeconds = 0.0f, broodVolume = 0.0f, queenVolume = 0.0f, nurseVolume = 0.0f;
 
         static AntParams From(const AntSettings* s)
@@ -209,12 +227,16 @@ namespace AntSim
             r.bottomMargin = s->bottomMargin; r.navigate = s->navigate; r.restPause = s->restPause; r.nurseAge = s->nurseAge;
             r.workRate = s->workRate; r.stopRate = s->stopRate; r.nurseThreshold = s->nurseThreshold; r.callowAge = s->callowAge;
             r.foragerAge = s->foragerAge; r.forageRate = s->forageRate; r.forageTime = s->forageTime;
+            r.sleepBout = s->sleepBout; r.awakeShare = s->awakeShare; r.nurseAwake = s->nurseAwake;
             r.hungerForage = s->hungerForage; r.recruitRate = s->recruitRate; r.recruitTime = s->recruitTime;
             r.fidelityRate = s->fidelityRate; r.memoryFollow = s->memoryFollow; r.foodSmell = s->foodSmell;
             r.foodTrailDeposit = s->foodTrailDeposit; r.foodTrailFollow = s->foodTrailFollow;
             r.foodTrailHalfLife = s->foodTrailHalfLife; r.broodMoveRate = s->broodMoveRate;
-            r.pupaChamberSwitch = s->pupaChamberSwitch; r.workerLifespan = s->workerLifespan; r.lifeSpread = s->lifeSpread;
+            r.pupaChamberSwitch = s->pupaChamberSwitch;
+            r.dayLength = s->dayLength; r.tempMean = s->tempMean; r.tempSwing = s->tempSwing; r.tempDepth = s->tempDepth; r.pupaTemp = s->pupaTemp; r.tempSwitch = s->tempSwitch;
+            r.workerLifespan = s->workerLifespan; r.lifeSpread = s->lifeSpread;
             r.naniticSize = s->naniticSize; r.sizeSpread = s->sizeSpread; r.naniticWorkers = s->naniticWorkers;
+            r.broodRatio = s->broodRatio; r.broodMin = s->broodMin;
             r.baseCapacity = s->baseCapacity; r.eggSeconds = s->eggSeconds; r.larvaSeconds = s->larvaSeconds;
             r.pupaSeconds = s->pupaSeconds; r.broodVolume = s->broodVolume; r.queenVolume = s->queenVolume;
             r.nurseVolume = s->nurseVolume;
@@ -290,7 +312,7 @@ namespace AntSim
         int3 cell;
         byte stage = 0;
         float age = 0.0f;   // Sekunden im jetzigen Stadium
-        int worker = 0;     // welche (noch ungeschlüpfte) Ameise daraus wird
+        int worker = 0;     // (alt, nicht mehr benutzt) – beim Schlüpfen bekommt die Puppe einen freien Arbeiterinnen-Platz
         int carrier = 0;    // Ameise, die es gerade trägt (0 = liegt)
     };
 
@@ -343,7 +365,8 @@ namespace AntSim
         static constexpr int Corpses = 30;       // Leichen, die noch nicht auf dem Abfallhaufen liegen
         static constexpr int MiddenCorpses = 31; // Leichen auf dem Abfallhaufen
         static constexpr int CorpsesOut = 32;    // so viele wurden schon hinausgetragen
-        static constexpr int Count = 33;
+        static constexpr int Awake = 33;         // ruhende Ameisen, die gerade wach sind (Rundgang, Brutpflege)
+        static constexpr int Count = 34;
     };
 
     /// Kammer-Daten. Kammern sind flache, gedrehte Ellipsoide mit Lappen; an der Scheibe liegen sie als halbes Oval direkt am Glas.
