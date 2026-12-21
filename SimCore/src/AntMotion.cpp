@@ -1112,6 +1112,7 @@ namespace AntSim
         t.laneAir = math::max(0.5f, Settings->laneAir);
         t.avoid = math::max(0.0f, Settings->trafficAvoid);
         t.wait = math::saturate(Settings->trafficWait);
+        t.wall = math::max(1.0f, Settings->trafficWall);
         return t;
     }
 

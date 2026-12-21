@@ -32,6 +32,19 @@ namespace AntSim
         float laneAir = 5.0f;
         float avoid = 1.2f;
         float wait = 0.6f;
+        float wall = 2.0f;
+
+        /// Steht eine Wand (Erde, Stein oder Scheibe) seitlich neben Zelle n?
+        static bool AtWall(const GridInfo& g, const NativeArray<byte>& cells, int3 n)
+        {
+            const int3 side[4] = {int3(1, 0, 0), int3(-1, 0, 0), int3(0, 0, 1), int3(0, 0, -1)};
+            for (int k = 0; k < 4; k++)
+            {
+                int3 q = n + side[k];
+                if (!g.InBounds(q) || cells[g.Index(q)] != CellType::Air) return true;
+            }
+            return false;
+        }
 
         /// Wie gern eine Ameise in eine Zelle mit `open` freien Nachbarn (0..26) tritt, wenn dort schon `others` andere
         /// Ameisen sind: 1 = Platz frei, darunter exp(−avoid · Überfüllung).
