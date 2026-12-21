@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>ColonyLab</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>$(NoWarn);CS0169;CS0414;CS0649;CS1998;CS8981;CS0162;CS0618</NoWarn>
+    <TieredPGO>true</TieredPGO>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Simulationscode direkt aus dem Unity-Projekt: die Unity-freie SimWorld mit Boden und Ameisen (kein Rendering) -->
+    <Compile Include="../../Assets/AntSim/Runtime/SimTypes.cs" Link="Sim/SimTypes.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/SoilSettings.cs" Link="Sim/SoilSettings.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/AntSettings.cs" Link="Sim/AntSettings.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/SoilSystem.cs" Link="Sim/SoilSystem.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/AntSystem.cs" Link="Sim/AntSystem.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/SimWorld.cs" Link="Sim/SimWorld.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/SoilJobs.cs" Link="Sim/SoilJobs.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/AntJobs.cs" Link="Sim/AntJobs.cs" />
+    <Compile Include="Stubs/**/*.cs" />
+    <Compile Include="Src/**/*.cs" />
+    <Compile Include=".deps/Unity.Mathematics/src/Unity.Mathematics/**/*.cs" Exclude=".deps/Unity.Mathematics/src/Unity.Mathematics/math_unity_conversion.cs;.deps/Unity.Mathematics/src/Unity.Mathematics/PropertyAttributes.cs" Link="Deps/Math/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
