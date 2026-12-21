@@ -60,14 +60,14 @@ namespace AntSim
         float thresholdMax = 0.9f;        // ... bis (jede Ameise anders)
         float nurseThreshold = 3.0f;        // Ammen graben nur, wenn ihre eigene Kammer zu eng wird
         float callowAge = 120.0f;           // so lange ist eine frisch geschlüpfte Arbeiterin noch hell und weich (Jungtier)
-        float foragerAge = 4800.0f;         // ab diesem Alter (s) gehen Arbeiterinnen auch nach draußen (Außendienst, die Ältesten)
-        float forageRate = 0.006f;        // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 3 min)
+        float foragerAge = 3600.0f;         // ab diesem Alter (s) gehen Arbeiterinnen auch nach draußen (Außendienst, die Ältesten)
+        float forageRate = 0.01f;         // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 2 min)
         float sleepBout = 60.0f;            // Länge eines Schlaf-/Wachabschnitts (s); Arbeiterinnen schlafen in vielen kurzen Nickerchen (Cassill 2009)
         float awakeShare = 0.45f;           // so oft ist eine "ruhende" Innen-/Außendienst-Ameise wach und läuft Rundgänge durchs Nest
         float nurseAwake = 0.65f;           // Ammen sind öfter wach (pflegen und belecken die Brut, laufen dabei im Brutnest umher)
         float forageTime = 180.0f;          // so lange sucht sie draußen ohne Fund, dann kommt sie zurück
-        float workerLifespan = 7200.0f;     // so lange (s) lebt eine Arbeiterin im Zeitraffer (echt ca. 1 Jahr), danach rückt Brut nach
-        float lifeSpread = 0.3f; // ± so viel (Anteil) Lebensdauer je Ameise
+        float workerLifespan = 21600.0f;    // so lange (s) lebt eine Arbeiterin im Mittel im Zeitraffer (echt ca. 1 Jahr), danach rückt Brut nach
+        float lifeSpread = 0.8f; // Anteil der Lebensdauer, der zufällig ist (Exponential-Verteilung; 0 = alle gleich alt)
         // --- Futtersuche (Lasius niger: Massenrekrutierung über eine Duftspur)
         float hungerForage = 4.0f;          // hungrige Kolonie: so viel mehr Außendienst-Ameisen gehen suchen (× Hunger 0..1)
         float recruitRate = 0.004f;       // pro s und heimgekehrter Sammlerin: Chance, dass eine Ruhende mit hinausgeht (Rekrutierung)
@@ -84,7 +84,7 @@ namespace AntSim
         float sizeSpread = 0.12f;         // Streuung der Größe bei normalen Arbeiterinnen (±2× davon, Mitte häufiger)
         int baseCapacity = 8;             // so viele Achtel-Körner trägt eine normal große Arbeiterin (wächst mit dem Körpergewicht)
         // --- Brut umlagern (Puppen kommen in eine tiefe Kammer, Brut liegt unten)
-        float broodMoveRate = 0.1f;       // pro s und Puppe: wie oft eine Amme in der Nähe sie in die Puppenkammer trägt
+        float broodMoveRate = 0.3f;       // pro s und Puppe: wie oft eine Amme in der Nähe sie in die Puppenkammer trägt
         int queenMoveWorkers = 60;        // ab so vielen Arbeiterinnen zieht die Königin in eine tiefere Kammer um
         float queenMoveDepth = 20.0f;       // ... wenn diese mindestens so viele mm tiefer liegt
         float pupaChamberSwitch = 8.0f;     // (alt, nicht mehr benutzt – Puppenkammer folgt jetzt der Wärme, siehe tempSwitch)

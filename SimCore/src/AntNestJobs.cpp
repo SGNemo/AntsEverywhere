@@ -25,7 +25,10 @@ namespace AntSim
                 Ant a = ants[i];
                 if (a.state != AntState::Rest && a.state != AntState::Explore && a.state != AntState::Forage) continue;
                 uint h = math::hash(uint2((uint)i, math::asuint(a.threshold))); // fest je Ameise
-                float life = p.workerLifespan * (1.0f + p.lifeSpread * ((float)(h % 2001u) / 1000.0f - 1.0f));
+                // Lebensdauer breit gestreut (Sterberisiko fast altersunabhängig, wie bei echten Arbeiterinnen):
+                // sonst stirbt eine ganze Kohorte, die gemeinsam geschlüpft ist, auf einmal.
+                float u = ((float)(h % 100000u) + 0.5f) / 100000.0f;
+                float life = p.workerLifespan * (1.0f - p.lifeSpread + p.lifeSpread * -math::log(u));
                 if (a.age < life) continue;
                 AddCorpse(a); // sie bleibt als Leiche liegen, ihr Brutplatz ist trotzdem frei
                 a.state = AntState::Unborn;
@@ -41,10 +44,7 @@ namespace AntSim
             if (tick == 0) due = 0;
             int broodNow = stats[AntStat::Eggs] + stats[AntStat::Larvae] + stats[AntStat::Pupae];
             int cap = math::max(p.broodMin, (int)(p.broodRatio * (float)stats[AntStat::Hatched]));
-            // Volle Kolonie (Spiel-Grenze antCount): nur noch so viel Brut, wie Plätze frei sind plus Ersatz für die,
-            // die in der Entwicklungszeit sterben werden. Sonst stauen sich hunderte fertige Puppen.
-            int freeSlots = workers - stats[AntStat::Hatched];
-            cap = math::min(cap, freeSlots + p.broodMin + workers / 6);
+
             Ant queen = ants[0];
             for (int b = 0; b < maxBrood && due > 0 && broodNow < cap; b++)
             {
@@ -61,6 +61,13 @@ namespace AntSim
             }
         }
 
+        // Volle Kolonie (Spiel-Grenze antCount): Eier und Larven entwickeln sich langsamer (echte Kolonien regeln
+        // das über das Füttern), so bleibt gemischte Brut da, statt dass sich hunderte fertige Puppen stauen.
+        int freeNow = workers - stats[AntStat::Hatched];
+        float devFull = math::saturate(((float)freeNow + 0.05f * (float)workers) / math::max(1.0f, 0.2f * (float)workers));
+        // Larven verpuppen sich nur, solange nicht schon mehr Puppen warten, als bald Plätze frei werden
+        // (sonst liegt bei voller Kolonie fast nur noch ein Puppenberg da; echte Larven warten auch, z. B. über den Winter).
+        int pupaBudget = freeNow + p.broodMin - stats[AntStat::Pupae]; // so viele dürfen sich jetzt noch verpuppen
         int eggs = 0, larvae = 0, pupae = 0;
         int pk = math::clamp(stats[AntStat::PupaChamber], 0, chambers.Length() - 1);
         float4 pupaCh = chambers[pk], pupaSh = shapes[pk];
@@ -93,8 +100,10 @@ namespace AntSim
                     br.cell = c.cell;
                 }
             }
-            br.age += dt;
+            br.age += br.stage == Brood::Pupa ? dt : dt * devFull;
             float dur = br.stage == Brood::Egg ? p.eggSeconds : br.stage == Brood::Larva ? p.larvaSeconds : p.pupaSeconds;
+            bool pupate = pupaBudget > 0;
+            if (br.stage == Brood::Larva && !pupate && br.age >= dur) br.age = dur;
             int slot = 0;
             if (br.age >= dur && br.stage == Brood::Pupa)
             {
@@ -103,8 +112,9 @@ namespace AntSim
                     if (ants[i].state == AntState::Unborn) slot = i;
                 if (slot == 0) br.age = dur;
             }
-            if (br.age >= dur && (br.stage != Brood::Pupa || slot > 0))
+            if (br.age >= dur && (br.stage != Brood::Pupa || slot > 0) && (br.stage != Brood::Larva || pupate))
             {
+                if (br.stage == Brood::Larva) pupaBudget--;
                 br.age = 0.0f;
                 br.stage++;
                 br.worker = slot;
@@ -215,7 +225,8 @@ namespace AntSim
         for (int i = 1; i < ants.Length(); i++)
         {
             Ant a = ants[i];
-            if (a.state != AntState::Rest || a.age < p.callowAge || a.age >= p.nurseAge || a.broodItem >= 0) continue;
+            // Ammen tragen die Brut; Innendienst hilft mit (aber keine Sammlerinnen)
+            if (a.state != AntState::Rest || a.age < p.callowAge || a.age >= p.foragerAge || a.broodItem >= 0) continue;
             int3 d = math::abs(a.cell - at);
             if (math::cmax(d) <= 6) return i;
         }
