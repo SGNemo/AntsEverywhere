@@ -242,13 +242,55 @@ namespace AntSim
         int3 lo = SoilUtil::WetCoord(grid, chunk) * SoilUtil::WetBrick;
         int3 hi = math::min(lo + SoilUtil::WetBrick, grid.size);
         bool changed = false, crossed = false;
+        // Schneller Weg (bitgleich zu Cell): Nachbarn über feste Abstände im Array statt int3/InBounds je Zugriff,
+        // gleiche Reihenfolge der Summanden. Am Rand des Terrariums und für Luft/Fest bleibt es bei Cell().
+        const int sx = grid.size.x, sy = grid.size.y, sz = grid.size.z;
+        const int dzs = sx * sy;
+        const byte* cl = &cells[0];
+        const float* mi = &moistureIn[0];
+        const float diff = p.diffusion;
         for (int z = lo.z; z < hi.z; z++)
         for (int y = lo.y; y < hi.y; y++)
-        for (int x = lo.x; x < hi.x; x++)
         {
-            int i = grid.Index(x, y, z);
-            float before = moistureIn[i];
-            float nm = Cell(i, int3(x, y, z));
+            const int col0 = sx * z;
+            for (int x = lo.x; x < hi.x; x++)
+            {
+            int i = x + sx * (y + sy * z);
+            float before = mi[i];
+            float nm;
+            const byte t = cl[i];
+            if (t == CellType::Air || t == CellType::Solid) nm = 0.0f;
+            else if (x == 0 || x == sx - 1 || z == 0 || z == sz - 1 || y == 0 || y == sy - 1) nm = Cell(i, int3(x, y, z));
+            else
+            {
+                const float m = before;
+                float flux = 0.0f;
+                byte tn;
+                tn = cl[i + 1];   if (tn != CellType::Air && tn != CellType::Solid) flux += Contact(t, tn) * diff * (mi[i + 1] - m);
+                tn = cl[i - 1];   if (tn != CellType::Air && tn != CellType::Solid) flux += Contact(t, tn) * diff * (mi[i - 1] - m);
+                tn = cl[i + dzs]; if (tn != CellType::Air && tn != CellType::Solid) flux += Contact(t, tn) * diff * (mi[i + dzs] - m);
+                tn = cl[i - dzs]; if (tn != CellType::Air && tn != CellType::Solid) flux += Contact(t, tn) * diff * (mi[i - dzs] - m);
+                const int di = i - sx, ui = i + sx;
+                tn = cl[di];      if (tn != CellType::Air && tn != CellType::Solid) flux += Contact(t, tn) * diff * (mi[di] - m);
+                const byte tu = cl[ui];
+                if (tu == CellType::Solid) { }
+                else if (tu != CellType::Air)
+                {
+                    float mu = mi[ui];
+                    flux += Contact(t, tu) * p.diffusion * (mu - m);
+                    flux += p.gravityFlow * math::max(0.0f, mu - p.fieldCapacity) * (1.0f - m);
+                }
+                else if (y >= initialHeight[x + col0] - 2)
+                {
+                    flux -= p.evaporation * m;
+                    if (t == CellType::Loose) flux -= p.looseDrying * m;
+                }
+                if (tn != CellType::Air && tn != CellType::Solid)
+                    flux -= p.gravityFlow * math::max(0.0f, m - p.fieldCapacity) * (1.0f - mi[di]);
+                nm = math::saturate(m + flux * seconds);
+                if (SoilUtil::MoistureBucket(t, nm) != SoilUtil::MoistureBucket(t, m))
+                    chunkDirty[grid.ChunkOf(int3(x, y, z))] = 1;
+            }
             moistureOut[i] = nm;
             // Winzige Reste (eingeschwungenes Gefälle) zählen nicht als Änderung: der Brick ruht dann, statt alle
             // 5 s neu gerechnet zu werden.
@@ -256,7 +298,8 @@ namespace AntSim
             {
                 changed = true;
                 // Erde wird so trocken, dass sie abbröckeln kann (oder wieder fester): Physik muss hinsehen.
-                if (cells[i] == CellType::Soil && (before < p.crumbleMoisture) != (nm < p.crumbleMoisture)) crossed = true;
+                if (t == CellType::Soil && (before < p.crumbleMoisture) != (nm < p.crumbleMoisture)) crossed = true;
+            }
             }
         }
         chunkResult[chunk] = (byte)(crossed ? 3 : changed ? 2 : 1);

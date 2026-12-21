@@ -35,6 +35,12 @@ namespace AntSim
 
         BuildDish(soil, HabitatItem::SugarWater, 3.0f, 2);
         BuildDish(soil, HabitatItem::Water, 7.0f, 3);
+        if (s->sugar2On)
+        {
+            Place(soil, HabitatItem::SugarWater2, s->sugar2X, s->sugar2Z);
+            BuildDish(soil, HabitatItem::SugarWater2, 3.0f, 2);
+            HabitatItem& b = Item(HabitatItem::SugarWater2); b.capacity = b.amount = s->sugarVolume; b.molar = s->sugar2Molar;
+        }
         BuildPlate(soil);
         BuildPlant(soil);
         {
@@ -389,9 +395,17 @@ namespace AntSim
         return dx * dx + dz * dz <= it.reach * it.reach && c.y >= it.pos.y - 2.0f && c.y <= it.pos.y + up;
     }
 
+    int Habitat::SugarAt(int3 c) const
+    {
+        if (!On) return 0;
+        for (int kind : { HabitatItem::SugarWater, HabitatItem::SugarWater2 })
+            if (InReach(kind, c) && Item(kind).amount > 0.01f) return kind;
+        return 0;
+    }
+
     float Habitat::Drink(int kind, float volume)
     {
-        if (!On || (kind != HabitatItem::SugarWater && kind != HabitatItem::Water)) return 0.0f;
+        if (!On || (kind != HabitatItem::SugarWater && kind != HabitatItem::SugarWater2 && kind != HabitatItem::Water)) return 0.0f;
         HabitatItem& it = Item(kind);
         float got = math::clamp(volume, 0.0f, it.amount);
         it.amount -= got;
@@ -487,6 +501,12 @@ namespace AntSim
             if (sugar.amount < 0.6f * sugar.capacity) { sugar.amount = sugar.capacity; Stats[HabitatStat::Refills]++; }
             if (water.amount < 0.6f * water.capacity) { water.amount = water.capacity; Stats[HabitatStat::Refills]++; }
         }
+        HabitatItem& second = Item(HabitatItem::SugarWater2);
+        if (second.kind != HabitatItem::None)
+        {
+            second.endless = endless; second.molar = Settings->sugar2Molar;
+            if (endless && second.amount < 0.6f * second.capacity) { second.amount = second.capacity; Stats[HabitatStat::Refills]++; }
+        }
         int have = 0;
         float sum = 0.0f;
         for (int i = 0; i < PreyItems.Length(); i++) if (PreyItems[i].mg > 0.0f) have++;
@@ -564,8 +584,9 @@ namespace AntSim
     /// Schalen und Teller bleiben frei: Körner, die Ameisen dorthin legen oder die hineinrutschen, wischt der Halter weg.
     void Habitat::Wipe(SoilSystem* soil)
     {
-        for (int kind = HabitatItem::SugarWater; kind <= HabitatItem::Water; kind++)
+        for (int kind : { HabitatItem::SugarWater, HabitatItem::Protein, HabitatItem::Water, HabitatItem::SugarWater2 })
         {
+            if (Item(kind).kind == HabitatItem::None) continue;
             const HabitatItem& it = Item(kind);
             int r = (int)it.half.x + 1;
             for (int z = (int)it.pos.z - r; z <= (int)it.pos.z + r; z++)

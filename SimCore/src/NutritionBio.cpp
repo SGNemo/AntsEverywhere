@@ -50,7 +50,7 @@ namespace AntSim
         bool outside = AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
         float t = world != nullptr ? world->Habitat.TemperatureAt(*world, a.cell) : 25.0f;
         bool moving = gait[i].speed > 0.05f;
-        float power = p.restPower * body * (moving ? p.walkFactor : 1.0f) * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
+        float power = p.restPower * body * (moving ? 1.0f + (p.walkFactor - 1.0f) * p.walkDuty : 1.0f) * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
         // Innendienst und Königin mit leerem Kropf werden still und sparen (Studien-Dokument: Verbrauch auf ein Drittel)
         if (!forager && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
         float need = power * dayStep;
@@ -134,9 +134,10 @@ namespace AntSim
         }
         if (kind == 0 && f.crop < 0.5f * desired)
         {
-            if (habitat->InReach(HabitatItem::SugarWater, a.cell) && habitat->Item(HabitatItem::SugarWater).amount > 0.01f)
+            if (int dish = habitat->SugarAt(a.cell); dish != 0)
             {
-                kind = HabitatItem::SugarWater; partner = HabitatItem::SugarWater;
+                kind = dish; partner = dish;
+                habitat->Stats[dish == HabitatItem::SugarWater ? HabitatStat::SugarVisits : HabitatStat::Sugar2Visits]++;
                 timer = (desired - f.crop) / p.drinkRate * jitter; // großer Tropfen: 70–94 s für 0,75 µl
             }
             else
@@ -177,11 +178,11 @@ namespace AntSim
         float desired = math::min(p.cropMax * body, math::max(0.1f, b.desiredVolume) * body);
         bool end = f.timer <= 0.0f || habitat == nullptr;
         if (habitat == nullptr) return true;
-        if (f.partner == HabitatItem::SugarWater)
+        if (f.partner == HabitatItem::SugarWater || f.partner == HabitatItem::SugarWater2)
         {
             float want = math::min(p.drinkRate * dt, math::max(0.0f, desired - f.crop));
-            float got = habitat->Drink(HabitatItem::SugarWater, want);
-            float m = habitat->Item(HabitatItem::SugarWater).molar;
+            float got = habitat->Drink(f.partner, want);
+            float m = habitat->Item(f.partner).molar;
             if (got > 0.0f) cropMolar[i] = (f.crop * cropMolar[i] + got * m) / (f.crop + got);
             f.crop += got;
             if (got < 0.5f * want || f.crop >= desired - 1e-4f) end = true;
