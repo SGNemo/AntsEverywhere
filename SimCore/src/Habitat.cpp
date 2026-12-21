@@ -199,7 +199,7 @@ namespace AntSim
         GrowAphids(0.0, 0.0, 1.0);
     }
 
-    void Habitat::Init(SimWorld& w) {}
+    void Habitat::Init(SimWorld& w) { world = &w; }
 
     void Habitat::Dispose()
     {
@@ -226,6 +226,7 @@ namespace AntSim
         Vibration *= math::exp(-dt / 12.0f); // nach etwa 30 s kaum noch zu spüren
         if (Vibration < 0.01f) Vibration = 0.0f;
         Stress *= math::exp(-(float)days);
+        if (YearLeads() && WinterLeft > 0.0f) { WinterLeft = 0.0f; w.Year.StartWinter(w); } // Halter-Knopf "Winter"
         Season(days);
         AdvanceDayClock(days * 86400.0);
         DayClock = 6.0f + 24.0f * w.Clock.DayPhase(); // eine Tageszeit für alle
@@ -304,9 +305,10 @@ namespace AntSim
         int ty = HeatSize.y - 1;
         int lx = math::clamp((int)lamp.pos.x / HeatCell, 0, HeatSize.x - 1), lz = math::clamp((int)lamp.pos.z / HeatCell, 0, HeatSize.z - 1);
         float spot = Heat[HeatIndex(lx, ty, lz)];
-        bool heating = heatTarget > 0.0f && SeasonDrop <= 0.0f && LightMode != HabitatLight::Off;
-        LampPower = heating ? math::saturate((heatTarget + 0.3f - spot) * 0.8f) * LampOn() : 0.0f;
-        if (LightMode == HabitatLight::Red && heating) LampPower = math::saturate((heatTarget + 0.3f - spot) * 0.8f); // Rotlicht wärmt
+        float target = heatTarget - math::max(0.0f, SeasonDrop); // im Herbst und Frühjahr entsprechend schwächer
+        bool heating = heatTarget > 0.0f && SeasonDrop < 10.0f && LightMode != HabitatLight::Off;
+        LampPower = heating ? math::saturate((target + 0.3f - spot) * 0.8f) * LampOn() : 0.0f;
+        if (LightMode == HabitatLight::Red && heating) LampPower = math::saturate((target + 0.3f - spot) * 0.8f); // Rotlicht wärmt
         float r2 = math::max(1.0f, lamp.half.x * lamp.half.x * 0.5f);
         // Rot-Schwarz-Verfahren im selben Feld: erst "weiße", dann "schwarze" Zellen (stabil, ohne zweites Feld)
         for (int color = 0; color < 2; color++)
@@ -362,8 +364,11 @@ namespace AntSim
     }
 
     /// Winter: Der Raum kühlt um 1 °C je Kolonietag ab (da Silva 2026), bleibt WinterLeft Tage kalt und wird mit 2 °C je Tag wieder warm.
+    bool Habitat::YearLeads() const { return world != nullptr && world->Ants.Settings != nullptr && world->Ants.Settings->year.yearOn; }
+
     void Habitat::Season(double days)
     {
+        if (YearLeads()) { SeasonDrop = -world->Year.TempOffset; return; } // der Kalender des Jahreslaufs führt
         float full = math::max(0.0f, roomDay - Settings->winterTemp);
         if (WinterLeft > 0.0f)
         {

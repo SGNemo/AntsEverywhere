@@ -1,5 +1,6 @@
 // Futtersuche: Duftspuren, Heimbereichs-Marke, Gedächtnis, Rekrutierung (Paket I).
 // Teil von AntSettings (siehe dort). Nach neuen Feldern: python3 SimCore/tools/gen_settings.py
+// Zahlen aus dem Studien-Dokument, Abschnitte "Duftspuren und Futtersuche" und "Futtersuche im Detail".
 #pragma once
 #include "antsim/umath.h"
 
@@ -7,6 +8,48 @@ namespace AntSim
 {
     struct ForagingSettings
     {
-        bool foragingOn = false;    // neue Futtersuche an (Paket I schaltet sie ein, wenn sie fertig ist)
+        bool foragingOn = true;     // neue Futtersuche an
+        // --- Duftspur (Einheit: Passagen einer legenden Ameise)
+        float trailLife = 2820.0f;      // mittlere Lebensdauer in s Verhaltenszeit (47 min, Beckers 1993)
+        float trailLongLife = 28800.0f; // lang haltender Anteil (8 h)
+        float trailLongShare = 0.1f;    // so groß ist der lang haltende Anteil
+        float trailHeat = 0.04f;        // je Grad über 25 °C verfliegt der Duft um diesen Anteil schneller (Annahme)
+        float forkK = 6.0f;             // k der Wahlformel (k + L)² / ((k + L)² + (k + R)²)
+        float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
+        float trailFollow = 0.71f;      // so oft folgt sie am Ausgang einer starken Spur; mit Zufallstreffern (31 %) ergibt das 80 % richtig
+        float uTurn = 0.02f;            // auf schwacher Spur: Chance je Entscheidung, umzukehren (Beckers 1992)
+        float trailPull = 4.0f;         // wie straff sie der Spur folgt
+        // --- Gedächtnis (Grüter 2011)
+        float memory1 = 0.75f;          // folgt ihrem Gedächtnis nach 1 Besuch
+        float memory3 = 0.95f;          // ... nach 3 Besuchen
+        float learnDark = 0.2f;         // Chance, im Dunkeln etwas zu lernen (Jones 2019)
+        float memorySpeed = 1.3f;       // Tempo mit Gedächtnis plus Spur (Czaczkes 2011)
+        // --- Spurlegen: ja oder nein
+        float layChance = 0.9f;         // hat ihr Wunschvolumen bekommen (87–93 %, Mailleux 2006)
+        float layPoor = 0.7f;           // Faktor bei 0,1-molarem gegen 1-molaren Zucker (+43 %, Beckers 1993)
+        float layProtein = 0.5f;        // Faktor bei Eiweiß (Kolonie verteilt sich, Portha 2002; Annahme)
+        float layOnTrail = 0.59f;       // so viel weniger, wenn schon eine starke Spur da ist (Czaczkes 2011)
+        float layRepeat = 0.85f;        // Faktor je weiterem Gang (Beckers 1992, Zahl ist Annahme)
+        float layRecruited = 0.75f;     // Rekrutierte legen seltener als Selbstfinderinnen (Zahl ist Annahme)
+        float layDark = 1.2f;           // im Dunkeln mehr Duft (Zahl ist Annahme)
+        float crowdHalf = 0.0598f;      // je Begegnung auf 20 cm: exp(-x); 10 Begegnungen = 45 % weniger (Czaczkes 2013)
+        // --- Heimbereichs-Marke
+        float homeSaturation = 50.0f;   // nach so vielen Passagen je Zelle gesättigt, verfliegt nicht
+        // --- Was sie holt (aus, solange die Ernährung es nicht aufnimmt)
+        bool seekWater = false;
+        bool seekProtein = false;
+        bool seekAphids = false;        // Honigtau an der Blattlauspflanze
+        float thirst = 0.4f;            // unter diesem Wasserstand (0..1) geht sie Wasser holen (Annahme)
+        float proteinShare = 0.5f;      // so oft sucht eine Sammlerin Eiweiß, wenn alle Larven hungern (Annahme)
+        // --- Hinausgehen
+        float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
+        float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
+        float exciteTime = 90.0f;       // so lange (s) wirkt eine Heimkehrerin nach
+        float exciteRange = 20.0f;      // ... auf Wartende in diesem Umkreis (Zellen)
+        float waitHunger = 0.35f;       // ab diesem Hunger im Umfeld rücken Ruhende zum Eingang vor (Mailleux 2011)
+        float scoutTime = 420.0f;       // so lange (s) sucht sie ohne Fund
+        float smellFood = 18.0f;        // aus so vielen Zellen riecht sie Futter
+        float coldStop = 10.0f;         // darunter kaum Außenaktivität (°C)
+        float hotStop = 40.0f;          // darüber keine Außenaktivität (°C)
     };
 }
