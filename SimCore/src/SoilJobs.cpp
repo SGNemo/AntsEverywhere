@@ -250,7 +250,9 @@ namespace AntSim
             float before = moistureIn[i];
             float nm = Cell(i, int3(x, y, z));
             moistureOut[i] = nm;
-            if (nm != before)
+            // Winzige Reste (eingeschwungenes Gefälle) zählen nicht als Änderung: der Brick ruht dann, statt alle
+            // 5 s neu gerechnet zu werden.
+            if (math::abs(nm - before) > MoistureJob::Quiet)
             {
                 changed = true;
                 // Erde wird so trocken, dass sie abbröckeln kann (oder wieder fester): Physik muss hinsehen.
@@ -290,10 +292,14 @@ namespace AntSim
             }
             else
             {
-                flux -= p.evaporation * m;                     // freie Oberfläche verdunstet
-                // Ausgeworfene Krümel draußen trocknen an der Luft (Hügel werden krümelig und flacher).
-                if (t == CellType::Loose && q.y >= initialHeight[grid.Column(q)] - 2)
-                    flux -= p.looseDrying * m;
+                // Nur die äußere Oberfläche gibt Wasser an die Raumluft ab; in Gängen und Kammern steht die Luft
+                // fast gesättigt, dort verdunstet (beinahe) nichts.
+                if (q.y >= initialHeight[grid.Column(q)] - 2)
+                {
+                    flux -= p.evaporation * m;
+                    // Ausgeworfene Krümel draußen trocknen an der Luft (Hügel werden krümelig und flacher).
+                    if (t == CellType::Loose) flux -= p.looseDrying * m;
+                }
             }
         }
 

@@ -49,6 +49,7 @@ namespace AntSim
         {
             const HabitatItem& w = Item(HabitatItem::WetSide);
             soil->SetWaterSource(int3((int)(w.pos.x - w.half.x), 5, (int)(w.pos.z - w.half.z)), int3((int)(w.pos.x + w.half.x), 25, (int)(w.pos.z + w.half.z)), s->wetLevel);
+            soil->SettleMoisture(); // Feuchte-Gefälle von Anfang an wie nach Wochen: rechts nass, links trockener
         }
         Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, 1);
 
