@@ -479,6 +479,24 @@ namespace
         return rows;
     }
 
+    // Hungerstart wie antsim forage --hungry (Paket I): Kröpfe leer, halbes Fett (Schätzung für 4–5 Tage ohne Futter).
+    void MakeHungry(SimWorld& w)
+    {
+        for (int i = 1; i < w.Motion.Food.Food.Length(); i++)
+        {
+            w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f;
+            if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].hungerSeen = 0.8f;
+            if (i < w.Bio.Length()) w.Bio[i].fat *= 0.5f;
+        }
+    }
+
+    // Besuche an Zuckerquellen: Stats[Visits] zählt auch Wasser und Eiweiß.
+    int SugarVisits(const SimWorld& w)
+    {
+        const auto& S = w.Foraging.Stats;
+        return S[ForageStat::Visits] - S[ForageStat::VisitWater] - S[ForageStat::VisitProtein];
+    }
+
     // ---------------------------------------------------------------- Versuch "klein" (Test 7)
     // 13 hungrige Arbeiterinnen (Kröpfe leer, wie antsim forage --hungry), Echtzeit (Z = 1), 4 h: Besuche an Quellen.
     std::vector<Row> RunKlein(const Opt& o, const std::vector<int>&)
@@ -486,15 +504,11 @@ namespace
         Lab L(o, "klein", {{"antCount", "13"}, {"startWorkers", "13"}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
         SimWorld& w = L.w;
         w.Step(1);
-        for (int i = 1; i < w.Motion.Food.Food.Length(); i++)
-        {
-            w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f;
-            if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].hungerSeen = 0.8f;
-        }
+        MakeHungry(w);
         L.RunTo(4.0, 1.0, []() {});
-        int visits = w.Foraging.Stats[ForageStat::Visits];
+        int visits = SugarVisits(w);
         Row r; r.nr = 7;
-        r.ist = Fmt("%d Besuche in 4 h (13 Arbeiterinnen, Z = 1)", visits);
+        r.ist = Fmt("%d Besuche an der Zuckerschale in 4 h (13 Arbeiterinnen, Z = 1)", visits);
         r.note = "Soll 22–42 Besuche";
         r.st = visits >= 22 && visits <= 42 ? St::Pass : St::Fail;
         return {r};
@@ -516,15 +530,11 @@ namespace
         SimWorld& w = L.w;
         w.Step(1);
         if (hungry)
-            for (int i = 1; i < w.Motion.Food.Food.Length(); i++)
-            {
-                w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f;
-                if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].hungerSeen = 0.8f;
-            }
+            MakeHungry(w);
         L.RunTo(hours, 1.0, []() {});
         const auto& S = w.Foraging.Stats;
         RecruitResult r;
-        r.trips = S[ForageStat::Trips];
+        r.trips = SugarVisits(w); // satte Nester holen Eiweiß für Larven, deshalb nur Zucker
         r.byTrail = S[ForageStat::ByTrail];
         r.found = S[ForageStat::ByTrail] + S[ForageStat::BySearch];
         r.trailShare = r.found > 0 ? (double)r.byTrail / r.found : 0.0;
@@ -539,7 +549,7 @@ namespace
         double ratio = small.trailShare > 0 ? big.trailShare / small.trailShare : (big.trailShare > 0 ? 99.0 : 0.0);
         double sattRel = big.tripsPerAntHour > 0 ? full.tripsPerAntHour / big.tripsPerAntHour : 1.0;
         Row r; r.nr = 6;
-        r.ist = Fmt("Funde über Spur: 30 hungrige %.0f %% (%d/%d), 150 hungrige %.0f %% (%d/%d) = %.2f×; Gänge je Tier und h: hungrig %.2f, satt %.2f (= %.0f %%)",
+        r.ist = Fmt("Funde über Spur: 30 hungrige %.0f %% (%d/%d), 150 hungrige %.0f %% (%d/%d) = %.2f×; Zuckerbesuche je Tier und h: hungrig %.2f, satt %.2f (= %.0f %%)",
                     100 * small.trailShare, small.byTrail, small.found, 100 * big.trailShare, big.byTrail, big.found, ratio,
                     big.tripsPerAntHour, full.tripsPerAntHour, 100 * sattRel);
         r.note = "Grenzen sind Annahmen (nur gegen Rückschritte, kein Beleg): groß ≥ 1,3 × klein, satt ≤ 1/3 von hungrig; Doc: Schwelle bei ~75 Arbeiterinnen, bei uns fließend";
@@ -563,11 +573,7 @@ namespace
                               {"sugar2On", "true"}, {"sugarMolar", richFirst ? "1" : "0.1"}, {"sugar2Molar", richFirst ? "0.1" : "1"}});
         SimWorld& w = L.w;
         w.Step(1);
-        for (int i = 1; i < w.Motion.Food.Food.Length(); i++)
-        {
-            w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f;
-            if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].hungerSeen = 0.8f;
-        }
+        MakeHungry(w);
         L.RunTo(hours, 1.0, []() {});
         return {w.Habitat.Stats[HabitatStat::SugarVisits], w.Habitat.Stats[HabitatStat::Sugar2Visits]};
     }
@@ -676,11 +682,7 @@ namespace
             if (a.state == AntState::Unborn) continue;
             if (g.InBounds(a.cell) && w.Soil.Cells[g.Index(a.cell)] == CellType::Solid) { a.cell = e; a.prev = e; a.progress = 0.0f; }
         }
-        for (int i = 1; i < w.Motion.Food.Food.Length(); i++)
-        {
-            w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f;
-            if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].hungerSeen = 0.8f;
-        }
+        MakeHungry(w);
         r.built = true;
         auto inGate = [&](const std::vector<int3>& gate, int3 c) { for (const int3& q : gate) if (math::all(q == c)) return true; return false; };
         // Ein Durchgang zählt einmal je Gang durch die Wand: erst wieder, wenn die Ameise die Wand verlassen hat.
