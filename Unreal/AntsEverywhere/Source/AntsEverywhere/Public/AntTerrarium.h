@@ -3,7 +3,6 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include <memory>
 #include "AntTerrarium.generated.h"
 
 class UProceduralMeshComponent;
@@ -28,6 +27,7 @@ class ANTSEVERYWHERE_API AAntTerrarium : public AActor
 
 public:
 	AAntTerrarium();
+	virtual ~AAntTerrarium();
 
 	// ---------------------------------------------------------------- Einstellungen (Bedienfeld / Details)
 	/// Nest-Nummer: gleiche Nummer = gleiches Nest. 0 = zufällig beim Start.
@@ -109,7 +109,9 @@ private:
 	UInstancedStaticMeshComponent* MakeISM(const TCHAR* Name, UStaticMesh* Mesh, bool bShadows);
 	UMaterialInterface* Colored(UMaterialInterface* Preferred, const FLinearColor& Color, bool bEmissive = false);
 
-	std::unique_ptr<FAntSimState> Sim;
+	/// Simulation (reines C++). Roher Zeiger statt unique_ptr: der von Unreal erzeugte Code kennt FAntSimState nicht.
+	FAntSimState* Sim = nullptr;
+	void FreeSim();
 	double TickAccumulator = 0.0;
 	int32 LastCutSide = -1, LastCutDepth = -1;
 	bool bXRayShown = false;

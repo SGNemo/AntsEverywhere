@@ -133,7 +133,8 @@ public:
 							+ SScrollBox::Slot()[Title(TEXT("Neustart"))]
 							+ SScrollBox::Slot()[Label([this] {
 								if (!T()) return FString();
-								return FString::Printf(T()->bColonyGrows ? TEXT("Koloniegröße (Ziel): %d") : TEXT("Anzahl Ameisen: %d"), PC->AntCountSetting);
+								return T()->bColonyGrows ? FString::Printf(TEXT("Koloniegröße (Ziel): %d"), PC->AntCountSetting)
+								                         : FString::Printf(TEXT("Anzahl Ameisen: %d"), PC->AntCountSetting);
 							})]
 							+ SScrollBox::Slot()
 							[

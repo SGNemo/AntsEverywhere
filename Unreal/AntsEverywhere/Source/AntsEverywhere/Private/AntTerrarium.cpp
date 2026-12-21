@@ -143,6 +143,14 @@ UMaterialInterface* AAntTerrarium::Colored(UMaterialInterface* Preferred, const 
 	return M;
 }
 
+AAntTerrarium::~AAntTerrarium() { FreeSim(); }
+
+void AAntTerrarium::FreeSim()
+{
+	delete Sim;
+	Sim = nullptr;
+}
+
 void AAntTerrarium::BeginPlay()
 {
 	Super::BeginPlay();
@@ -151,14 +159,14 @@ void AAntTerrarium::BeginPlay()
 
 void AAntTerrarium::EndPlay(const EEndPlayReason::Type Reason)
 {
-	Sim.reset();
+	FreeSim();
 	Super::EndPlay(Reason);
 }
 
 void AAntTerrarium::InitSimulation()
 {
-	Sim.reset();
-	Sim = std::make_unique<FAntSimState>();
+	FreeSim();
+	Sim = new FAntSimState();
 	FAntSimState& S = *Sim;
 	if (AntCount > 0) S.Ants.antCount = AntCount;
 	else AntCount = S.Ants.antCount;
@@ -690,8 +698,9 @@ float AAntTerrarium::SoilTopWorldZ() const
 FString AAntTerrarium::StatusText() const
 {
 	if (!Sim) return FString();
-	const AntSim::AntSystem& C = Sim->World.Ants;
-	const AntSim::SoilSystem& Soil = Sim->World.Soil;
+	// Sim zeigt auf nicht-konstante Daten; die Kern-Methoden (AverageMoisture, ActiveAnts …) sind nicht const
+	AntSim::AntSystem& C = Sim->World.Ants;
+	AntSim::SoilSystem& Soil = Sim->World.Soil;
 	const int32 Total = C.Ants.Length() - 1;
 	const int32 Active = C.ActiveAnts();
 	FString Line1 = Active < Total ? FString::Printf(TEXT("Ameisen: %d von %d geschlüpft"), Active, Total)
