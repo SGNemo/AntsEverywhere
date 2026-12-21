@@ -56,7 +56,8 @@ namespace AntSim
         Mesh rodMesh;
         // Bewegungsschicht: Beine und Fühler nah an der Kamera
         readonly AntRigSystem rig = new AntRigSystem();
-        NativeArray<Matrix4x4> rigSimple, rigParts, rigRods, rigGrains;
+        NativeArray<Matrix4x4> rigSimple, rigParts, rigRods, rigGrains, rigSimpleC, rigPartsC, rigRodsC;
+        Material callowMaterial;
         NativeArray<int> rigCounts;
         float bodyDt;
         NativeArray<Matrix4x4> antMatrices, grainMatrices, broodMatrices, trailMatrices, digMatrices;
@@ -190,7 +191,10 @@ namespace AntSim
             rigParts = new NativeArray<Matrix4x4>(maxDetail * 4, Allocator.Persistent);
             rigRods = new NativeArray<Matrix4x4>(maxDetail * 18, Allocator.Persistent);
             rigGrains = new NativeArray<Matrix4x4>(n, Allocator.Persistent);
-            rigCounts = new NativeArray<int>(4, Allocator.Persistent);
+            rigCounts = new NativeArray<int>(8, Allocator.Persistent);
+            rigSimpleC = new NativeArray<Matrix4x4>(n, Allocator.Persistent);
+            rigPartsC = new NativeArray<Matrix4x4>(maxDetail * 4, Allocator.Persistent);
+            rigRodsC = new NativeArray<Matrix4x4>(maxDetail * 18, Allocator.Persistent);
 
             CreateChunkObjects();
             Soil.MarkAllDirty();
@@ -258,6 +262,7 @@ namespace AntSim
 
             antMesh = MeshFactory.Ant();
             rodMesh = RigMeshes.Rod();
+            callowMaterial = SimMaterials.Lit(new Color(0.42f, 0.33f, 0.26f), null, 0.45f);
             blobMesh = MeshFactory.Blob();
             cubeMesh = MeshFactory.Cube();
             crumbMesh = MeshFactory.Crumb();
@@ -483,15 +488,20 @@ namespace AntSim
                 grid = Grid, cut = cut, time = motion.BodyTime,
                 ants = Colony.Ants, bodies = motion.Bodies, gait = motion.Gait, joints = rig.Joints, detail = rig.Detail,
                 simple = rigSimple, parts = rigParts, rods = rigRods, grains = rigGrains, counts = rigCounts,
+                callowAge = antSettings.callowAge, simpleC = rigSimpleC, partsC = rigPartsC, rodsC = rigRodsC,
             }.Schedule(h);
             h.Complete();
 
             CarryingAnts = rigCounts[3];
-            DetailedAnts = rigCounts[1] / 4;
+            DetailedAnts = (rigCounts[1] + rigCounts[5]) / 4;
             DrawInstanced(antMesh, antMaterial, rigSimple, rigCounts[0], bounds, true);
             DrawInstanced(blobMesh, antMaterial, rigParts, rigCounts[1], bounds, true);
             DrawInstanced(rodMesh, antMaterial, rigRods, rigCounts[2], bounds, true);
             DrawInstanced(crumbMesh, grainMaterial, rigGrains, rigCounts[3], bounds, true);
+            // Jungtiere (frisch geschlüpft): noch hell graubraun, werden in den ersten Tagen dunkel
+            DrawInstanced(antMesh, callowMaterial, rigSimpleC, rigCounts[4], bounds, true);
+            DrawInstanced(blobMesh, callowMaterial, rigPartsC, rigCounts[5], bounds, true);
+            DrawInstanced(rodMesh, callowMaterial, rigRodsC, rigCounts[6], bounds, true);
         }
 
         void DrawPheromones()
@@ -594,6 +604,9 @@ namespace AntSim
             if (rigRods.IsCreated) rigRods.Dispose();
             if (rigGrains.IsCreated) rigGrains.Dispose();
             if (rigCounts.IsCreated) rigCounts.Dispose();
+            if (rigSimpleC.IsCreated) rigSimpleC.Dispose();
+            if (rigPartsC.IsCreated) rigPartsC.Dispose();
+            if (rigRodsC.IsCreated) rigRodsC.Dispose();
             rig.Dispose();
             if (grainMatrices.IsCreated) grainMatrices.Dispose();
             if (broodMatrices.IsCreated) broodMatrices.Dispose();

@@ -70,11 +70,14 @@ namespace AntSim
         public NativeArray<Matrix4x4> parts;    // Ovale (Blob-Mesh)
         public NativeArray<Matrix4x4> rods;     // Stäbe (Rod-Mesh)
         public NativeArray<Matrix4x4> grains;   // Krümel
-        public NativeArray<int> counts;         // [0] simple, [1] parts, [2] rods, [3] grains
+        public NativeArray<int> counts;         // [0] simple, [1] parts, [2] rods, [3] grains, [4..6] wie 0..2 für Jungtiere
+        public float callowAge;                 // so jung = noch hell (frisch geschlüpft)
+        public NativeArray<Matrix4x4> simpleC, partsC, rodsC; // Jungtiere (heller gezeichnet)
 
         public void Execute()
         {
-            int ns = 0, np = 0, nr = 0, ng = 0;
+            int ng = 0;
+            int ns0 = 0, np0 = 0, nr0 = 0, ns1 = 0, np1 = 0, nr1 = 0;
             for (int i = 0; i < ants.Length; i++)
             {
                 Ant a = ants[i];
@@ -83,6 +86,11 @@ namespace AntSim
                 int3 c = grid.WorldToCell(b.thorax);
                 if (cut.IsCut(c, grid.size)) continue;
                 float s = b.scale > 0f ? b.scale : 1f;
+                bool callow = a.state != AntState.Queen && a.age < callowAge;
+                var simpleA = callow ? simpleC : simple;
+                var partsA = callow ? partsC : parts;
+                var rodsA = callow ? rodsC : rods;
+                int ns = callow ? ns1 : ns0, np = callow ? np1 : np0, nr = callow ? nr1 : nr0;
 
                 float3 up = b.up;
                 float3 axis = math.normalizesafe(b.head - b.gaster, new float3(0, 0, 1));
@@ -93,25 +101,25 @@ namespace AntSim
                 quaternion rotThorax = quaternion.LookRotationSafe(math.normalizesafe(fwdT + fwdG, axis), up);
                 quaternion rotGaster = quaternion.LookRotationSafe(fwdG, up);
 
-                if (detail[i] != 0 && np + 4 <= parts.Length && nr + 18 <= rods.Length)
+                if (detail[i] != 0 && np + 4 <= partsA.Length && nr + 18 <= rodsA.Length)
                 {
-                    parts[np++] = float4x4.TRS(b.gaster, rotGaster, new float3(0.12f, 0.105f, 0.19f) * s);
-                    parts[np++] = float4x4.TRS(math.lerp(b.thorax, b.gaster, 0.42f) + up * 0.008f * s, rotGaster, new float3(0.03f, 0.05f, 0.03f) * s);
-                    parts[np++] = float4x4.TRS(b.thorax + up * 0.006f * s, rotThorax, new float3(0.06f, 0.065f, 0.15f) * s);
-                    parts[np++] = float4x4.TRS(b.head, rotHead, new float3(0.09f, 0.075f, 0.095f) * s);
+                    partsA[np++] = float4x4.TRS(b.gaster, rotGaster, new float3(0.12f, 0.105f, 0.19f) * s);
+                    partsA[np++] = float4x4.TRS(math.lerp(b.thorax, b.gaster, 0.42f) + up * 0.008f * s, rotGaster, new float3(0.03f, 0.05f, 0.03f) * s);
+                    partsA[np++] = float4x4.TRS(b.thorax + up * 0.006f * s, rotThorax, new float3(0.06f, 0.065f, 0.15f) * s);
+                    partsA[np++] = float4x4.TRS(b.head, rotHead, new float3(0.09f, 0.075f, 0.095f) * s);
 
                     int jb = i * RigLayout.JointsPerAnt;
                     for (int k = 0; k < RigLayout.Legs; k++)
                     {
                         float3 hip = joints[jb + k * 3], knee = joints[jb + k * 3 + 1], foot = joints[jb + k * 3 + 2];
-                        rods[nr++] = Rod(hip, knee, 0.016f * s, up);
-                        rods[nr++] = Rod(knee, foot, 0.011f * s, up);
+                        rodsA[nr++] = Rod(hip, knee, 0.016f * s, up);
+                        rodsA[nr++] = Rod(knee, foot, 0.011f * s, up);
                     }
                     for (int sd = 0; sd < 2; sd++)
                     {
                         int ab = jb + RigLayout.Legs * 3 + sd * 3;
-                        rods[nr++] = Rod(joints[ab], joints[ab + 1], 0.010f * s, up);
-                        rods[nr++] = Rod(joints[ab + 1], joints[ab + 2], 0.011f * s, up); // Geißel zur Spitze leicht keulig
+                        rodsA[nr++] = Rod(joints[ab], joints[ab + 1], 0.010f * s, up);
+                        rodsA[nr++] = Rod(joints[ab + 1], joints[ab + 2], 0.011f * s, up); // Geißel zur Spitze leicht keulig
                     }
                     // Mandibeln: zwei kurze Zangen vorne am Kopf, öffnen sich leicht beim Tasten/Begegnen
                     float3 side = math.normalizesafe(math.cross(up, fwdT), new float3(1, 0, 0));
@@ -120,17 +128,19 @@ namespace AntSim
                     {
                         float3 root = b.head + fwdT * 0.04f * s + side * sd * 0.022f * s - up * 0.012f * s;
                         float3 dir = math.normalizesafe(fwdT - side * sd * open, fwdT);
-                        rods[nr++] = Rod(root, root + dir * 0.04f * s, 0.012f * s, up);
+                        rodsA[nr++] = Rod(root, root + dir * 0.04f * s, 0.012f * s, up);
                     }
                 }
-                else if (ns < simple.Length)
+                else if (ns < simpleA.Length)
                 {
                     // Einfaches Mesh: Ursprung zwischen Brust und Hinterleib, Füße auf y = 0
                     float3 origin = b.thorax - fwdG * 0.04f * s - up * AntShape.Ride * s;
-                    simple[ns++] = float4x4.TRS(origin, quaternion.LookRotationSafe(axis, up), new float3(s));
+                    simpleA[ns++] = float4x4.TRS(origin, quaternion.LookRotationSafe(axis, up), new float3(s));
                 }
 
-                if (a.state == AntState.Carry && ng < grains.Length)
+                if (callow) { ns1 = ns; np1 = np; nr1 = nr; } else { ns0 = ns; np0 = np; nr0 = nr; }
+
+                if ((a.state == AntState.Carry) && ng < grains.Length)
                 {
                     // Krümel zwischen den Mandibeln (Größe wie im Sandphysik-Teil: Zelle × 0,9 × Körpergröße)
                     float3 gp = b.head + fwdT * 0.075f * s - up * 0.005f * s;
@@ -139,7 +149,8 @@ namespace AntSim
                     grains[ng++] = float4x4.TRS(gp, math.mul(rotHead, quaternion.EulerXYZ(euler)), new float3(grid.cell * 0.9f * s));
                 }
             }
-            counts[0] = ns; counts[1] = np; counts[2] = nr; counts[3] = ng;
+            counts[0] = ns0; counts[1] = np0; counts[2] = nr0; counts[3] = ng;
+            counts[4] = ns1; counts[5] = np1; counts[6] = nr1;
         }
 
         /// <summary>Stab von a nach b (Rod-Mesh: Länge 1 entlang +Z ab 0, Dicke 1).</summary>
