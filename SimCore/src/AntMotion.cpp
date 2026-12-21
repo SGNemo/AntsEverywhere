@@ -3,6 +3,7 @@
 #include "antsim/AntSystem.h"
 #include "antsim/SoilSystem.h"
 #include "antsim/AntJobs.h"
+#include <algorithm>
 #include <utility>
 
 namespace AntSim
@@ -198,6 +199,7 @@ namespace AntSim
 
     float SoilField::Distance(float3 p, float3& normal) const
     {
+        if (sdf != nullptr && sdf->IsCreated()) return sdf->Distance(p, normal);
         float c = grid.cell;
         float3 local = (p - grid.origin) / c;
         int3 b = int3(math::floor(local));
@@ -473,9 +475,12 @@ namespace AntSim
                     if (math::any(int3(math::floor(o.thorax / BodyHash::CellSize)) != c0 + off)) continue;
                     if (math::distancesq(o.thorax, b.thorax) > 0.36f) continue; // weiter als 6 mm: egal
                     float so = o.scale > 0.0f ? o.scale : 1.0f;
-                    if (!partner) Push(b.head, 0.04f * s, o, so, pushH);
-                    Push(b.thorax, 0.035f * s, o, so, pushT);
-                    Push(b.gaster, 0.055f * s, o, so, pushG);
+                    if (contactOnly == 0)
+                    {
+                        if (!partner) Push(b.head, 0.04f * s, o, so, pushH);
+                        Push(b.thorax, 0.035f * s, o, so, pushT);
+                        Push(b.gaster, 0.055f * s, o, so, pushG);
+                    }
                     float dh = math::distance(b.head, o.head);
                     if (dh < b.contactDist) { b.contactDist = dh; b.contact = o.head; b.contactFacing = math::dot(b.heading, o.heading); }
                 }
@@ -581,6 +586,367 @@ namespace AntSim
     }
 
     // =====================================================================
+    // Körper-Kollision (Positions-Physik wie im Video: Punkte, Abstandsregeln, Abstandsfeld, Nachbarraster)
+    // =====================================================================
+
+    void BodyParts::Of(const AntBody& b, bool queen, BodyPart out[3])
+    {
+        // Maße aus den Meshes der Darstellung (Breite/Höhe gemittelt), siehe AntPose.cpp
+        float s = b.scale > 0.0f ? b.scale : 1.0f;
+        float3 fwdG = math::normalizesafe(b.thorax - b.gaster, math::normalizesafe(b.head - b.thorax, float3(0, 0, 1)));
+        float fill = math::saturate(b.fill);
+        float sw = 1.0f + 0.3f * fill, sl = 1.0f + 0.12f * fill;
+        out[0].a = b.head; out[0].b = b.head; out[0].r = (queen ? 0.044f : 0.041f) * s;
+        float tr = (queen ? 0.048f : 0.033f) * s, th = (queen ? 0.040f : 0.032f) * s;
+        out[1].a = b.thorax + fwdG * th; out[1].b = b.thorax - fwdG * th; out[1].r = tr;
+        float gr = (queen ? 0.065f : 0.052f) * s * sw;
+        float gh = math::max(0.0f, (queen ? 0.123f : 0.086f) * s * sl - gr);
+        float3 gc = queen ? b.thorax - fwdG * (0.262f * s + 0.168f * 1.45f * s * (sl - 1.0f) * 0.5f)
+                          : b.gaster - fwdG * (0.168f * s * (sl - 1.0f) * 0.5f);
+        out[2].a = gc + fwdG * gh; out[2].b = gc - fwdG * gh; out[2].r = gr;
+    }
+
+    float BodyParts::SegmentDistance(float3 a0, float3 a1, float3 b0, float3 b1, float3& pa, float3& pb)
+    {
+        // nächste Punkte zweier Strecken (Ericson, Real-Time Collision Detection 5.1.9)
+        float3 d1 = a1 - a0, d2 = b1 - b0, r = a0 - b0;
+        float aa = math::dot(d1, d1), ee = math::dot(d2, d2), ff = math::dot(d2, r);
+        float sP = 0.0f, tP = 0.0f;
+        const float eps = 1e-10f;
+        if (aa <= eps && ee <= eps) { sP = 0.0f; tP = 0.0f; }
+        else if (aa <= eps) { sP = 0.0f; tP = math::saturate(ff / ee); }
+        else
+        {
+            float cc = math::dot(d1, r);
+            if (ee <= eps) { tP = 0.0f; sP = math::saturate(-cc / aa); }
+            else
+            {
+                float bb = math::dot(d1, d2);
+                float den = aa * ee - bb * bb;
+                sP = den > eps ? math::saturate((bb * ff - cc * ee) / den) : 0.0f;
+                tP = (bb * sP + ff) / ee;
+                if (tP < 0.0f) { tP = 0.0f; sP = math::saturate(-cc / aa); }
+                else if (tP > 1.0f) { tP = 1.0f; sP = math::saturate((bb - cc) / aa); }
+            }
+        }
+        pa = a0 + d1 * sP;
+        pb = b0 + d2 * tP;
+        return math::distance(pa, pb);
+    }
+
+    float3 PartHashJob::BroodPos(const GridInfo& g, int3 cell, int k)
+    {
+        // wie AntPose.cpp (AddBrood-Schleife): Spirale je Zelle, alle 7 Stücke eine Lage höher
+        uint key = (uint)g.Index(cell);
+        uint h = key * 0x27D4EB2Du ^ (3u * 0x165667B1u + 0x9E3779B9u);
+        h ^= h >> 15; h *= 0x85EBCA6Bu; h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;
+        float ang = k * 2.39996f + (h & 0xFFFFFFu) / 16777216.0f * 6.283f;
+        float rad = g.cell * 0.22f * math::sqrt((float)k);
+        float layer = (float)(k / 7) * g.cell * 0.25f;
+        return g.Center(cell) + float3(math::cos(ang) * rad, -g.cell * 0.5f + layer, math::sin(ang) * rad);
+    }
+
+    float PartHashJob::BroodRadius(const Brood& br, float larvaSeconds)
+    {
+        if (br.stage == Brood::Egg) return 0.022f;
+        if (br.stage == Brood::Larva) return (0.06f + 0.24f * math::saturate(br.age / math::max(larvaSeconds, 1.0f))) * 0.3f;
+        if (br.stage == Brood::Pupa) return 0.075f;
+        return 0.0f;
+    }
+
+    void PartHashJob::Execute()
+    {
+        int n = bodies.Length();
+        int nb = brood.Length();
+        if (partsOnly != 0)
+        {
+            // nur die Formen nachführen (Raster und Nachbarlisten bleiben vom ersten Durchlauf)
+            for (int i = 0; i < n; i++)
+            {
+                if (partA[i * 3].w <= 0.0f) continue;
+                BodyPart p[3];
+                BodyParts::Of(bodies[i], ants[i].state == AntState::Queen, p);
+                for (int k = 0; k < 3; k++)
+                {
+                    partA[i * 3 + k] = float4(p[k].a, p[k].r);
+                    partB[i * 3 + k] = float4(p[k].b, partB[i * 3 + k].w);
+                }
+            }
+            return;
+        }
+        // Brut: liegende Stücke je Zelle in Index-Reihenfolge durchzählen (wie die Darstellung)
+        std::vector<int2> own;
+        std::vector<int2>& ord = order != nullptr ? *order : own;
+        ord.clear();
+        for (int bi = 0; bi < nb; bi++)
+        {
+            broodSphere[bi] = float4::zero();
+            const Brood& br = brood[bi];
+            if (br.stage == Brood::None) continue;
+            if (br.carrier > 0 && br.carrier < ants.Length() && ants[br.carrier].state == AntState::BroodCarry && ants[br.carrier].broodItem == bi)
+                continue;
+            if (!grid.InBounds(br.cell)) continue;
+            ord.push_back(int2(grid.Index(br.cell), bi));
+        }
+        std::sort(ord.begin(), ord.end(), [](const int2& x, const int2& y) { return x.x != y.x ? x.x < y.x : x.y < y.y; });
+        for (size_t q = 0, k = 0; q < ord.size(); q++)
+        {
+            k = q > 0 && ord[q].x == ord[q - 1].x ? k + 1 : 0;
+            const Brood& br = brood[ord[q].y];
+            float r = BroodRadius(br, larvaSeconds);
+            float3 c = BroodPos(grid, br.cell, (int)k) + float3(0.0f, r * 0.9f, 0.0f);
+            broodSphere[ord[q].y] = float4(c, r);
+        }
+
+        for (int k = 0; k < start.Length(); k++) start[k] = 0;
+        big[0] = 0;
+        for (int i = 0; i < n; i++)
+        {
+            bool valid = ants[i].state != AntState::Unborn && bodies[i].init != 0;
+            BodyPart p[3];
+            if (valid) BodyParts::Of(bodies[i], ants[i].state == AntState::Queen, p);
+            for (int k = 0; k < 3; k++)
+            {
+                partA[i * 3 + k] = valid ? float4(p[k].a, p[k].r) : float4::zero();
+                partB[i * 3 + k] = valid ? float4(p[k].b, 1.0f) : float4::zero();
+                if (!valid) continue;
+                if (p[k].r + 0.5f * math::distance(p[k].a, p[k].b) > BigReach) { partB[i * 3 + k].w = 2.0f; big[1 + big[0]++] = i * 3 + k; }
+                else start[Key(p[k].Mid(), mask) + 1]++;
+            }
+        }
+        for (int bi = 0; bi < nb; bi++)
+            if (broodSphere[bi].w > 0.0f) start[Key(broodSphere[bi].xyz(), mask) + 1]++;
+        // Zellen markieren, in denen sich ein Teil seit seiner letzten Nachbarsuche weit bewegt hat (oder neu ist):
+        // dort suchen alle Teile in Reichweite neu, sonst nehmen sie ihre gemerkte Liste
+        if (cellMoved.IsCreated() && candAt.IsCreated())
+        {
+            cellMoved.Clear();
+            float lim = 0.25f * BodyCollideJob::CandMargin * BodyCollideJob::CandMargin;
+            for (int id = 0; id < n * 3; id++)
+            {
+                if (partA[id].w <= 0.0f) continue;
+                float3 mid = (partA[id].xyz() + partB[id].xyz()) * 0.5f;
+                float4 at = candAt[id];
+                if (at.w <= 0.0f || math::distancesq(at.xyz(), mid) >= lim)
+                {
+                    cellMoved[Key(mid, mask)] = 1;
+                    if (at.w > 0.0f) cellMoved[Key(at.xyz(), mask)] = 1; // auch dort, wo es weggegangen ist
+                }
+            }
+        }
+        for (int k = 1; k < start.Length(); k++) start[k] += start[k - 1];
+        for (int id = 0; id < n * 3; id++)
+        {
+            if (partA[id].w <= 0.0f || partB[id].w > 1.5f) continue;
+            float3 mid = (partA[id].xyz() + partB[id].xyz()) * 0.5f;
+            items[start[Key(mid, mask)]++] = id;
+        }
+        for (int bi = 0; bi < nb; bi++)
+            if (broodSphere[bi].w > 0.0f) items[start[Key(broodSphere[bi].xyz(), mask)]++] = n * 3 + bi;
+        for (int k = start.Length() - 1; k > 0; k--) start[k] = start[k - 1];
+        start[0] = 0;
+        // Hüllkugeln in Raster-Reihenfolge ablegen: die Nachbarsuche liest dann zusammenhängenden Speicher
+        int total = start[start.Length() - 1];
+        for (int it = 0; it < total; it++)
+        {
+            int id = items[it];
+            if (id < n * 3)
+            {
+                float3 a = partA[id].xyz(), b = partB[id].xyz();
+                sortedMid[it] = float4((a + b) * 0.5f, partA[id].w + 0.5f * math::distance(a, b));
+            }
+            else sortedMid[it] = broodSphere[id - n * 3];
+        }
+    }
+
+    float3 BodyCollideJob::SoilPush(const BodyPart& p, float3& n) const
+    {
+        float3 best = float3::zero();
+        float worst = 0.0f;
+        int samples = math::distancesq(p.a, p.b) > 1e-8f ? 3 : 1;
+        n = float3(0, 1, 0);
+        for (int k = 0; k < samples; k++)
+        {
+            float3 q = k == 0 ? p.Mid() : k == 1 ? p.a : p.b;
+            float3 nq;
+            float d = field.Distance(q, nq);
+            if (k == 0) n = nq;
+            float pen = p.r - d;
+            if (pen > worst) { worst = pen; best = nq * pen; }
+        }
+        return best;
+    }
+
+    void BodyCollideJob::Execute(int i)
+    {
+        AntBody b = src[i];
+        const Ant& a = ants[i];
+        if (a.state == AntState::Unborn || b.init == 0) for (int k = 0; k < 3; k++) candAt[i * 3 + k] = float4::zero();
+        bool outside = focus.w > 0.0f && math::distancesq(b.thorax, focus.xyz()) > focus.w * focus.w;
+        if (a.state == AntState::Unborn || b.init == 0 || outside || (activeIn.IsCreated() && activeIn[i] == 0))
+        {
+            // ab dem 2. Durchlauf nur noch, wer im letzten etwas berührt hat (die anderen stehen schon frei)
+            dst[i] = b;
+            activeOut[i] = 0;
+            return;
+        }
+        bool queen = a.state == AntState::Queen;
+        float s = b.scale > 0.0f ? b.scale : 1.0f;
+        float dHT = AntShape::HeadToThorax * s, dTG = AntShape::ThoraxToGaster * s;
+        // Königin: der gezeichnete Hinterleib sitzt weiter hinten als der Körperpunkt (Hebel)
+        float gLever = queen ? dTG / (0.262f * s) : 1.0f;
+        int nAnts = src.Length();
+        int myPartner = food.Length() > i ? food[i].partner : -1;
+        bool touching = food.Length() > i && b.act != FoodRole::None && b.act != FoodRole::FeedLarva && b.act != FoodRole::Drink;
+
+        BodyPart P[3];
+        BodyParts::Of(b, queen, P);
+        float3 push[3] = { float3::zero(), float3::zero(), float3::zero() };
+        float myReach[3];
+        for (int k = 0; k < 3; k++) myReach[k] = P[k].r + 0.5f * math::distance(P[k].a, P[k].b);
+        // Teil k gegen Form id (Anfang qa, Ende qb, Radius qr); Mitten-Abstand ist schon grob geprüft
+        auto test = [&](int k, int id, float3 qa, float3 qb, float qr)
+        {
+            float w = 1.0f; // Brut gibt nicht nach: die Ameise steigt darüber
+            if (id < nAnts * 3)
+            {
+                int j = id / 3, pk = id - j * 3;
+                if (j == i) return;
+                // Füttern/Putzen: Kopf an Kopf bzw. Kopf an Körper ist gewollt
+                if ((k == 0 || pk == 0) && touching && (myPartner == j || (food.Length() > j && food[j].partner == i))) return;
+                w = soft;
+            }
+            float3 pa, pb;
+            float d = BodyParts::SegmentDistance(P[k].a, P[k].b, qa, qb, pa, pb);
+            float ov = P[k].r + qr - d;
+            if (ov <= 0.0f) return;
+            // genau übereinander: deterministisch zur Seite (nach Index)
+            float3 dir = d > 1e-6f ? (pa - pb) / d : math::normalizesafe(math::cross(b.up, b.heading), float3(1, 0, 0)) * (id > i * 3 ? 1.0f : -1.0f);
+            push[k] += dir * ov * w;
+        };
+        const float C = PartHashJob::CellSize;
+        auto shape = [&](int id, float3& qa, float3& qb, float& qr)
+        {
+            if (id < nAnts * 3) { qa = partA[id].xyz(); qb = partB[id].xyz(); qr = partA[id].w; }
+            else { float4 bs = broodSphere[id - nAnts * 3]; qa = bs.xyz(); qb = qa; qr = bs.w; }
+        };
+        for (int k = 0; k < 3; k++)
+        {
+            float3 mid = P[k].Mid();
+            int slot = (i * 3 + k) * CandMax;
+            float3 qa, qb;
+            float qr;
+            // Liste vom letzten Bild weiter nutzen, solange sich das Teil kaum bewegt hat (ruhende Ameisen im Gedränge)
+            bool reuse = collect == 0;
+            float range = myReach[k] + PartHashJob::BigReach + CandMargin;
+            int3 lo = int3(math::floor((mid - range) / C)), hi = int3(math::floor((mid + range) / C));
+            if (!reuse && cellMoved.IsCreated())
+            {
+                // nur, wenn weder das Teil noch irgendetwas in seiner Nähe sich seit der Suche weit bewegt hat
+                float4 at = candAt[i * 3 + k];
+                reuse = at.w > 0.0f && math::distancesq(at.xyz(), mid) < 0.25f * CandMargin * CandMargin;
+                for (int cz = lo.z; cz <= hi.z && reuse; cz++)
+                for (int cy = lo.y; cy <= hi.y && reuse; cy++)
+                for (int cx = lo.x; cx <= hi.x && reuse; cx++)
+                    if (cellMoved[BodyHash::Key(int3(cx, cy, cz), mask)] != 0) reuse = false;
+            }
+            if (reuse)
+            {
+                // spätere Durchläufe: nur die im ersten Durchlauf gefundenen Nachbarn
+                int cnt = candCount[i * 3 + k];
+                for (int q = 0; q < cnt; q++)
+                {
+                    int id = cand[slot + q];
+                    shape(id, qa, qb, qr);
+                    float reach = myReach[k] + qr + 0.5f * math::distance(qa, qb);
+                    if (math::distancesq((qa + qb) * 0.5f, mid) >= reach * reach) continue;
+                    test(k, id, qa, qb, qr);
+                }
+            }
+            else
+            {
+                int cnt = 0;
+                bool full = false;
+                for (int cz = lo.z; cz <= hi.z; cz++)
+                for (int cy = lo.y; cy <= hi.y; cy++)
+                for (int cx = lo.x; cx <= hi.x; cx++)
+                {
+                    int3 cc = int3(cx, cy, cz);
+                    int key = BodyHash::Key(cc, mask);
+                    for (int it = start[key], end = start[key + 1]; it < end; it++)
+                    {
+                        // schneller Ausschluss über Hüllkugeln (mit Rand für die späteren Durchläufe)
+                        float4 H = sortedMid[it];
+                        float reach = myReach[k] + H.w;
+                        float dq = math::distancesq(H.xyz(), mid);
+                        if (dq >= (reach + CandMargin) * (reach + CandMargin)) continue;
+                        // nur in der echten Rasterzelle zählen (Hash-Kollision sonst doppelt)
+                        if (math::any(int3(math::floor(H.xyz() / C)) != cc)) continue;
+                        int id = items[it];
+                        if (id >= nAnts * 3 || id / 3 != i)
+                        {
+                            if (cnt < CandMax) cand[slot + cnt++] = id;
+                            else full = true;
+                        }
+                        if (dq >= reach * reach) continue;
+                        shape(id, qa, qb, qr);
+                        test(k, id, qa, qb, qr);
+                    }
+                }
+                candCount[i * 3 + k] = cnt;
+                candAt[i * 3 + k] = float4(mid, full ? 0.0f : 1.0f); // übervolle Liste: nächstes Bild neu suchen
+            }
+            // große Teile (Königin) stehen nicht im Raster, sondern in einer kurzen Liste
+            for (int q = 0; q < big[0]; q++)
+            {
+                int id = big[1 + q];
+                shape(id, qa, qb, qr);
+                test(k, id, qa, qb, qr);
+            }
+        }
+
+        // Nicht in den Boden schieben lassen, dann ganz aus Sand und Glas
+        float3 oldHeadDir = math::normalizesafe(b.head - b.thorax, b.heading);
+        for (int k = 0; k < 3; k++)
+        {
+            BodyPart q = P[k];
+            float3 n;
+            float dn = field.Distance(q.Mid(), n);
+            float into = math::dot(push[k], n);
+            if (into < 0.0f && dn < q.r + field.grid.cell) push[k] -= n * into;
+            q.a += push[k]; q.b += push[k];
+            push[k] += SoilPush(q, n);
+        }
+        b.head += push[0];
+        b.thorax += push[1];
+        b.gaster += push[2] * gLever;
+
+        // Abstandsregeln wie bei der Kette: Brust ist der Anker
+        b.head = b.thorax + math::normalizesafe(b.head - b.thorax, b.heading) * dHT;
+        b.gaster = b.thorax + math::normalizesafe(b.gaster - b.thorax, -b.heading) * dTG;
+
+        if (last != 0)
+        {
+            // Zum Schluss: was jetzt noch im Sand steckt, wird ganz herausgeholt (Kette darf minimal nachgeben)
+            BodyParts::Of(b, queen, P);
+            float3 n;
+            b.thorax += SoilPush(P[1], n);
+            BodyParts::Of(b, queen, P);
+            b.head += SoilPush(P[0], n);
+            b.gaster += SoilPush(P[2], n) * gLever;
+        }
+
+        activeOut[i] = (byte)(math::lengthsq(push[0]) + math::lengthsq(push[1]) + math::lengthsq(push[2]) > 1e-10f ? 1 : 0);
+
+        // Laufrichtung folgt halb der Drehung, die die Kollision dem Kopf gegeben hat (weicht aus statt hineinzudrücken)
+        float3 newHeadDir = math::normalizesafe(b.head - b.thorax, oldHeadDir);
+        float3 hd = b.heading + (newHeadDir - oldHeadDir) * 0.5f;
+        hd -= b.up * math::dot(hd, b.up);
+        b.heading = math::normalizesafe(hd, b.heading);
+        dst[i] = b;
+    }
+
+    // =====================================================================
     // AntMotion
     // =====================================================================
 
@@ -649,6 +1015,13 @@ namespace AntSim
         dt = math::clamp(dt, 0.0f, 0.1f);
         bodyTime += dt;
         LastDt = dt;
+        // Abstandsfeld der sichtbaren Oberfläche nachführen (nur geänderte Chunks)
+        if (UseSdf)
+        {
+            double t0 = Jobs::Profile ? Jobs::NowMs() : 0.0;
+            Sdf.Update(*soil);
+            if (Jobs::Profile) Jobs::AddTime("BodySdfUpdate", Jobs::NowMs() - t0);
+        }
         // Körper des letzten Frames sichern (Jacobi-Schritt: alle lesen den alten Stand)
         std::swap(bodiesPrev, Bodies);
 
@@ -667,6 +1040,7 @@ namespace AntSim
         job.mask = hashMask;
         job.field.grid = soil->Grid;
         job.field.cells = soil->Cells;
+        job.field.sdf = UseSdf ? &Sdf : nullptr;
         job.ants = colony->Ants;
         job.gait = Gait;
         job.prev = bodiesPrev;
@@ -678,7 +1052,109 @@ namespace AntSim
         job.cropCapacity = Food.Settings != nullptr ? Food.Settings->cropCapacity : 0.6f;
         job.begThreshold = Food.Settings != nullptr && Food.Settings->enabled ? Food.Settings->begThreshold : -1.0f;
         job.bodies = Bodies;
+        job.contactOnly = Settings->collideIterations > 0 ? 1 : 0; // Wegschieben macht dann die Kollision
         ScheduleParallel(job, n, 32, "BodyStepJob");
+
+        // ---- Körper-Kollision: Kapseln gegen Kapseln, Brut und Sand/Glas, mehrere Durchläufe -------------
+        int iters = Settings->collideIterations;
+        if (iters <= 0) return;
+        int nb = colony->BroodItems.Length();
+        int parts = n * 3 + nb;
+        if (!bodiesTmp.IsCreated() || bodiesTmp.Length() != n)
+        {
+            if (bodiesTmp.IsCreated()) bodiesTmp.Dispose();
+            if (partActiveA.IsCreated()) partActiveA.Dispose();
+            if (partActiveB.IsCreated()) partActiveB.Dispose();
+            bodiesTmp = NativeArray<AntBody>(n);
+            partActiveA = NativeArray<byte>(n);
+            partActiveB = NativeArray<byte>(n);
+        }
+        if (!partA.IsCreated() || partA.Length() != n * 3)
+        {
+            if (partA.IsCreated()) partA.Dispose();
+            if (partB.IsCreated()) partB.Dispose();
+            if (partBig.IsCreated()) partBig.Dispose();
+            partA = NativeArray<float4>(n * 3);
+            partB = NativeArray<float4>(n * 3);
+            partBig = NativeArray<int>(n * 3 + 1);
+            if (partCand.IsCreated()) partCand.Dispose();
+            if (partCandCount.IsCreated()) partCandCount.Dispose();
+            partCand = NativeArray<int>(n * 3 * BodyCollideJob::CandMax);
+            partCandCount = NativeArray<int>(n * 3);
+            if (partCandAt.IsCreated()) partCandAt.Dispose();
+            partCandAt = NativeArray<float4>(n * 3);
+        }
+        if (!broodSphere.IsCreated() || broodSphere.Length() != math::max(nb, 1))
+        {
+            if (broodSphere.IsCreated()) broodSphere.Dispose();
+            broodSphere = NativeArray<float4>(math::max(nb, 1));
+            for (int q = 0; q < partCandAt.Length(); q++) partCandAt[q] = float4::zero(); // gemerkte Nachbarn zeigen auf alte Brut-Nummern
+        }
+        if (!partItems.IsCreated() || partItems.Length() < parts)
+        {
+            if (partItems.IsCreated()) partItems.Dispose();
+            if (partStart.IsCreated()) partStart.Dispose();
+            int size = 1;
+            while (size < parts * 2) size <<= 1;
+            partMask = size - 1;
+            partStart = NativeArray<int>(size + 2);
+            partItems = NativeArray<int>(math::max(parts, 1));
+            if (partCellMoved.IsCreated()) partCellMoved.Dispose();
+            partCellMoved = NativeArray<byte>(size);
+            for (int q = 0; q < partCandAt.Length(); q++) partCandAt[q] = float4::zero(); // neue Tabelle: alle neu suchen
+            if (partSorted.IsCreated()) partSorted.Dispose();
+            partSorted = NativeArray<float4>(math::max(parts, 1));
+        }
+        float soft = math::saturate(Settings->collideSoft);
+        for (int it = 0; it < iters; it++)
+        {
+            PartHashJob ph;
+            ph.mask = partMask;
+            ph.grid = soil->Grid;
+            ph.larvaSeconds = colony->Settings != nullptr ? colony->Settings->larvaSeconds : 60.0f;
+            ph.bodies = Bodies;
+            ph.ants = colony->Ants;
+            ph.brood = colony->BroodItems;
+            ph.broodSphere = broodSphere;
+            ph.partA = partA;
+            ph.partB = partB;
+            ph.start = partStart;
+            ph.items = partItems;
+            ph.big = partBig;
+            ph.sortedMid = partSorted;
+            ph.order = &broodOrder;
+            ph.partsOnly = it > 0 ? 1 : 0;
+            ph.candAt = partCandAt;
+            ph.cellMoved = partCellMoved;
+            Schedule(ph, "PartHashJob");
+
+            BodyCollideJob cj;
+            cj.mask = partMask;
+            cj.last = it == iters - 1 ? 1 : 0;
+            cj.soft = soft;
+            cj.field = job.field;
+            cj.ants = colony->Ants;
+            cj.food = Food.Food;
+            cj.src = Bodies;
+            cj.broodSphere = broodSphere;
+            cj.partA = partA;
+            cj.partB = partB;
+            cj.start = partStart;
+            cj.items = partItems;
+            cj.big = partBig;
+            cj.sortedMid = partSorted;
+            cj.collect = it == 0 ? 1 : 0;
+            cj.cand = partCand;
+            cj.candCount = partCandCount;
+            cj.candAt = partCandAt;
+            cj.cellMoved = partCellMoved;
+            cj.focus = float4(CollideFocus, math::max(0.0f, CollideRadius));
+            cj.dst = bodiesTmp;
+            if (it > 0) cj.activeIn = it % 2 == 1 ? partActiveA : partActiveB;
+            cj.activeOut = it % 2 == 0 ? partActiveA : partActiveB;
+            ScheduleParallel(cj, n, 32, it == 0 ? "BodyCollideJob (suchen)" : "BodyCollideJob");
+            std::swap(Bodies, bodiesTmp);
+        }
     }
 
     void AntMotion::Dispose()
@@ -689,6 +1165,21 @@ namespace AntSim
         if (bodiesPrev.IsCreated()) bodiesPrev.Dispose();
         if (hashStart.IsCreated()) hashStart.Dispose();
         if (hashItems.IsCreated()) hashItems.Dispose();
+        if (bodiesTmp.IsCreated()) bodiesTmp.Dispose();
+        if (partActiveA.IsCreated()) partActiveA.Dispose();
+        if (partActiveB.IsCreated()) partActiveB.Dispose();
+        if (broodSphere.IsCreated()) broodSphere.Dispose();
+        if (partA.IsCreated()) partA.Dispose();
+        if (partB.IsCreated()) partB.Dispose();
+        if (partBig.IsCreated()) partBig.Dispose();
+        if (partCand.IsCreated()) partCand.Dispose();
+        if (partCandCount.IsCreated()) partCandCount.Dispose();
+        if (partCandAt.IsCreated()) partCandAt.Dispose();
+        if (partCellMoved.IsCreated()) partCellMoved.Dispose();
+        if (partStart.IsCreated()) partStart.Dispose();
+        if (partItems.IsCreated()) partItems.Dispose();
+        if (partSorted.IsCreated()) partSorted.Dispose();
+        Sdf.Dispose();
         Food.Dispose();
         bodyTime = 0.0f;
     }
