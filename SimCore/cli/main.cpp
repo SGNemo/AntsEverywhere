@@ -28,6 +28,7 @@
 
 using namespace AntSim;
 
+void YearStatus(AntSim::SimWorld& w); // cli/year.cpp
 int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, uint seed); // habitat.cpp
 
 
@@ -180,6 +181,7 @@ namespace
             if (done >= next)
             {
                 std::fprintf(stderr, "  %6.2f h  (%.1f s)\n", w.SimulatedSeconds() / 3600.0, (Jobs::NowMs() - t0) / 1000.0);
+                YearStatus(w);
                 next += (long long)(600.0 / SimWorld::TickSeconds);
             }
         }
