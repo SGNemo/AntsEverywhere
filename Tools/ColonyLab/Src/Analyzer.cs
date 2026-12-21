@@ -6,7 +6,7 @@ using AntSim;
 namespace ColonyLab
 {
     /// <summary>Kennzahlen eines Zeitpunkts. Längen in mm, Flächen in cm², Volumen in mm³ (1 Zelle = 1 mm³ bei 1-mm-Zellen).</summary>
-    public sealed class Metrics
+    public sealed partial class Metrics
     {
         public double Hours;
         public int ActiveAnts;
@@ -41,9 +41,9 @@ namespace ColonyLab
         public static readonly string[] Sides = { "vorne", "links", "hinten", "rechts" };
     }
 
-    public static class Analyzer
+    public static partial class Analyzer
     {
-        public static Metrics Analyze(Snapshot s)
+        public static Metrics Analyze(Snapshot s, Snapshot prev = null)
         {
             var m = new Metrics
             {
@@ -51,8 +51,10 @@ namespace ColonyLab
                 Dug = s.Counters.GetValueOrDefault("dug"), Dropped = s.Counters.GetValueOrDefault("dropped"),
                 Collapses = s.Counters.GetValueOrDefault("collapses"), ChambersPlanned = s.Counters.GetValueOrDefault("chambers"),
             };
-            foreach (var k in new[] { "eggs", "larvae", "pupae", "resting", "digging", "carrying", "nurses", "homeless", "trapped" })
-                if (s.Counters.TryGetValue(k, out long v)) m.Colony[k] = v;
+            // alle Zähler außer den allgemeinen Grab-Zählern gelten als Kolonie-Zähler (auch künftige)
+            var general = new HashSet<string> { "dug", "dropped", "nestvolume", "chambers", "hatched", "collapses", "falls", "count" };
+            foreach (var kv in s.Counters)
+                if (!general.Contains(kv.Key)) m.Colony[kv.Key] = kv.Value;
             int SX = s.SX, SY = s.SY, SZ = s.SZ, N = SX * SY * SZ;
             double mm = s.CellMm, mm3 = mm * mm * mm, cm2 = mm * mm / 100.0;
             int maxH0 = s.H0.Max();
@@ -144,7 +146,9 @@ namespace ColonyLab
             {
                 var set = new HashSet<int>(chamberCells);
                 int minCells = (int)Math.Ceiling(80 / mm3);
-                m.ChamberCount = Components(s, chamberCells, set.Contains).Count(c => c.Count >= minCells);
+                var comps = Components(s, chamberCells, set.Contains).Where(c => c.Count >= minCells).ToList();
+                m.ChamberCount = comps.Count;
+                ChamberShapes(s, comps, m);
             }
 
             // ---- Wege: Breitensuche vom Eingang durchs Nest, dann Schalen gleicher Weglänge ----
@@ -168,6 +172,7 @@ namespace ColonyLab
             m.AntsCarrying = (double)carry / na;
             m.AntDepthBands = antBands.Select(v => v / na).ToArray();
 
+            Extra(s, prev, m);
             Patterns.Judge(m);
             return m;
         }

@@ -59,6 +59,13 @@ namespace ColonyLab
                     img.Set(u, row, col);
                 }
             });
+            foreach (var b in s.Brood)
+            {
+                int k = side switch { 0 => b.z, 1 => b.x, 2 => s.SZ - 1 - b.z, _ => s.SX - 1 - b.x };
+                if (k > 2) continue;
+                int u = side switch { 0 => b.x, 1 => s.SZ - 1 - b.z, 2 => s.SX - 1 - b.x, _ => b.z };
+                img.Set(u, s.SY - 1 - b.y, BroodColor(b.stage));
+            }
             foreach (var a in s.Ants)
             {
                 int k = side switch { 0 => a.z, 1 => a.x, 2 => s.SZ - 1 - a.z, _ => s.SX - 1 - a.x };
@@ -68,6 +75,19 @@ namespace ColonyLab
                 if (a.state == 4) { Dot(img, u - 1, s.SY - a.y, 0xFFFFFF); Dot(img, u + 1, s.SY - 2 - a.y, 0xFFFFFF); }
             }
             return img;
+        }
+
+        public static uint BroodColor(byte stage) => stage switch { 1 => 0xFFFFFF, 2 => 0xF3E2B0, _ => 0xC9A46A };
+
+        /// <summary>Brut als kleine Punkte einzeichnen (alle, egal wie tief): axis wie XRay.</summary>
+        public static void DrawBrood(Img img, Snapshot s, int axis, int scale)
+        {
+            foreach (var b in s.Brood)
+            {
+                int u = axis == 1 ? b.z : b.x;
+                int v = axis == 2 ? s.SZ - 1 - b.z : s.SY - 1 - b.y;
+                img.Fill(u * scale, v * scale, scale, scale, BroodColor(b.stage));
+            }
         }
 
         static (int x, int z) Map(Snapshot s, int side, int u, int k) => side switch
