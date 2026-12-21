@@ -19,6 +19,7 @@ namespace AntSim
         public int randomSeed = 0;
         [Tooltip("Erdblock und Sandphysik")] public SoilSettings soilSettings = new SoilSettings();
         [Tooltip("Verhalten der Ameisen")] public AntSettings antSettings = new AntSettings();
+        [Tooltip("Laufen, Körper, Beine und Fühler")] public MotionSettings motionSettings = new MotionSettings();
 
         // Wenn sich die Standardwerte im Code ändern, werden alte, in der Szene gespeicherte Werte ersetzt.
         const int CurrentSettingsVersion = 7;
@@ -52,6 +53,12 @@ namespace AntSim
         Material[] soilMaterials;
         Material antMaterial, grainMaterial, broodMaterial, trailMaterial, digMaterial, frameMaterial, tableMaterial;
         Mesh antMesh, cubeMesh, blobMesh, crumbMesh;
+        Mesh rodMesh;
+        // Bewegungsschicht: Beine und Fühler nah an der Kamera
+        readonly AntRigSystem rig = new AntRigSystem();
+        NativeArray<Matrix4x4> rigSimple, rigParts, rigRods, rigGrains;
+        NativeArray<int> rigCounts;
+        float bodyDt;
         NativeArray<Matrix4x4> antMatrices, grainMatrices, broodMatrices, trailMatrices, digMatrices;
         int trailCount, digCount, pheromoneFrame;
         NativeArray<int> renderCounts;
@@ -71,6 +78,8 @@ namespace AntSim
         /// <summary>Höchste ursprüngliche Erdoberfläche (Zelle), Bezug für den Schnitt von oben.</summary>
         public int SoilTop => initialized ? Soil.SoilTop : 0;
         public int CarryingAnts { get; private set; }
+        /// <summary>So viele Ameisen werden gerade mit Beinen und Fühlern gezeichnet (nah an der Kamera).</summary>
+        public int DetailedAnts { get; private set; }
         /// <summary>Schon geschlüpfte Arbeiterinnen (bei wachsender Kolonie weniger als AntCount).</summary>
         public int ActiveAnts => initialized ? Colony.ActiveAnts : 0;
         /// <summary>Zufallszahl dieses Nests. Im Inspector unter randomSeed eintragen, um es genau so wieder zu bekommen.</summary>
@@ -139,6 +148,7 @@ namespace AntSim
             if (settingsVersion > 0) Debug.Log("[AntSim] Neue Standardwerte der Simulation übernommen.");
             soilSettings = new SoilSettings();
             antSettings = new AntSettings();
+            motionSettings = new MotionSettings();
             settingsVersion = CurrentSettingsVersion;
         }
 
@@ -164,13 +174,20 @@ namespace AntSim
         {
             // Zufall, der sich wiederholen lässt: gleiche Zahl = gleiches Nest.
             uint seed = randomSeed != 0 ? (uint)randomSeed : (uint)UnityEngine.Random.Range(1, 1000000);
-            world.Init(soilSettings, antSettings, seed);
+            world.Init(soilSettings, antSettings, seed, motionSettings);
 
             int n = Colony.Ants.Length;
             antMatrices = new NativeArray<Matrix4x4>(n, Allocator.Persistent);
             grainMatrices = new NativeArray<Matrix4x4>(n, Allocator.Persistent);
             broodMatrices = new NativeArray<Matrix4x4>(math.max(1, Colony.BroodItems.Length), Allocator.Persistent);
             renderCounts = new NativeArray<int>(4, Allocator.Persistent);
+            rig.Ensure(n);
+            int maxDetail = math.min(n, math.max(1, motionSettings.maxDetailed));
+            rigSimple = new NativeArray<Matrix4x4>(n, Allocator.Persistent);
+            rigParts = new NativeArray<Matrix4x4>(maxDetail * 4, Allocator.Persistent);
+            rigRods = new NativeArray<Matrix4x4>(maxDetail * 18, Allocator.Persistent);
+            rigGrains = new NativeArray<Matrix4x4>(n, Allocator.Persistent);
+            rigCounts = new NativeArray<int>(4, Allocator.Persistent);
 
             CreateChunkObjects();
             Soil.MarkAllDirty();
@@ -237,6 +254,7 @@ namespace AntSim
             tableMaterial = SimMaterials.Lit(new Color(0.33f, 0.24f, 0.17f), null, 0.3f);
 
             antMesh = MeshFactory.Ant();
+            rodMesh = RigMeshes.Rod();
             blobMesh = MeshFactory.Blob();
             cubeMesh = MeshFactory.Cube();
             crumbMesh = MeshFactory.Crumb();
@@ -355,6 +373,8 @@ namespace AntSim
 
             var sw = Stopwatch.StartNew();
             world.Step(ticks);
+            // Körper/Beine laufen in simulierter Zeit weiter (pausiert = still)
+            bodyDt = paused ? 0f : Mathf.Min(Time.unscaledDeltaTime * timeScale, ticks * TickSeconds + TickSeconds);
             if (Time.unscaledDeltaTime > 0f)
                 EffectiveSpeed = Mathf.Lerp(EffectiveSpeed, ticks * TickSeconds / Time.unscaledDeltaTime, 0.05f);
 
@@ -434,19 +454,41 @@ namespace AntSim
 
         void DrawAnts()
         {
+            // Brut (und die alte, einfache Ameisen-Lage) aus dem bisherigen Job
             new AntMatrixJob
             {
                 grid = Grid, cut = cut, antScale = 1f,
                 ants = Colony.Ants, brood = Colony.BroodItems, cells = Soil.Cells,
                 antMatrices = antMatrices, grainMatrices = grainMatrices, broodMatrices = broodMatrices, counts = renderCounts,
             }.Schedule().Complete();
-
-            int na = renderCounts[0], ng = renderCounts[1];
-            CarryingAnts = ng;
             var bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
-            DrawInstanced(antMesh, antMaterial, antMatrices, na, bounds, true);
-            DrawInstanced(crumbMesh, grainMaterial, grainMatrices, ng, bounds, true);
             DrawInstanced(blobMesh, broodMaterial, broodMatrices, renderCounts[2], bounds, true);
+
+            // Ameisen: weicher Körper, nah an der Kamera mit Beinen und Fühlern (Bewegungsschicht)
+            var motion = world.Motion;
+            var cam = Camera.main;
+            float3 camPos = cam != null ? (float3)cam.transform.position : new float3(0, 10, -30);
+            JobHandle h = motion.ScheduleBodies(bodyDt, Colony, Soil);
+            h = new RigDetailJob
+            {
+                camera = camPos, maxDistance = motionSettings.detailDistance, maxDetailed = rigParts.Length / 4,
+                ants = Colony.Ants, bodies = motion.Bodies, detail = rig.Detail,
+            }.Schedule(h);
+            h = rig.Schedule(motion, Colony, Soil, h);
+            h = new RigMatrixJob
+            {
+                grid = Grid, cut = cut, time = motion.BodyTime,
+                ants = Colony.Ants, bodies = motion.Bodies, gait = motion.Gait, joints = rig.Joints, detail = rig.Detail,
+                simple = rigSimple, parts = rigParts, rods = rigRods, grains = rigGrains, counts = rigCounts,
+            }.Schedule(h);
+            h.Complete();
+
+            CarryingAnts = rigCounts[3];
+            DetailedAnts = rigCounts[1] / 4;
+            DrawInstanced(antMesh, antMaterial, rigSimple, rigCounts[0], bounds, true);
+            DrawInstanced(blobMesh, antMaterial, rigParts, rigCounts[1], bounds, true);
+            DrawInstanced(rodMesh, antMaterial, rigRods, rigCounts[2], bounds, true);
+            DrawInstanced(crumbMesh, grainMaterial, rigGrains, rigCounts[3], bounds, true);
         }
 
         void DrawPheromones()
@@ -544,6 +586,12 @@ namespace AntSim
             initialized = false;
             world.Dispose();
             if (antMatrices.IsCreated) antMatrices.Dispose();
+            if (rigSimple.IsCreated) rigSimple.Dispose();
+            if (rigParts.IsCreated) rigParts.Dispose();
+            if (rigRods.IsCreated) rigRods.Dispose();
+            if (rigGrains.IsCreated) rigGrains.Dispose();
+            if (rigCounts.IsCreated) rigCounts.Dispose();
+            rig.Dispose();
             if (grainMatrices.IsCreated) grainMatrices.Dispose();
             if (broodMatrices.IsCreated) broodMatrices.Dispose();
             if (renderCounts.IsCreated) renderCounts.Dispose();
