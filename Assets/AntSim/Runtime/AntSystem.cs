@@ -38,6 +38,8 @@ namespace AntSim
         public NativeArray<float4> ChamberInfo;
         /// <summary>Weg-Wissen der Ameisen (Schritte bis): nach draußen, zur nächsten Kammer mit Platz, zur Brutkammer.</summary>
         public NativeArray<ushort> DistOut, DistRest, DistBrood;
+        /// <summary>Weg zur Puppenkammer (Ammen tragen Puppen dorthin).</summary>
+        public NativeArray<ushort> DistPupa;
         /// <summary>Vorgezeichnete Ausgänge aus Kammern (Richtung + Restlänge je Erdzelle, 0 = keiner).</summary>
         public NativeArray<byte> ExitMark;
         /// <summary>Arbeitende Ameisen je 4-mm-Zelle (Gedränge).</summary>
@@ -51,7 +53,7 @@ namespace AntSim
         public float DigDemand { get; private set; } = 1f;
 
         NativeArray<AntIntent> intents;
-        NativeArray<int> queueOut, queueRest, queueBrood, queueLen;
+        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueLen;
         AntParams p;
         GridInfo grid;
         uint seed;
@@ -79,12 +81,14 @@ namespace AntSim
             DistOut = NewDist(g.CellCount);
             DistRest = NewDist(g.CellCount);
             DistBrood = NewDist(g.CellCount);
+            DistPupa = NewDist(g.CellCount);
             ExitMark = new NativeArray<byte>(g.CellCount, Allocator.Persistent);
             int qn = math.max(1024, g.size.x * g.size.z * math.min(g.size.y, 160));
             queueOut = new NativeArray<int>(qn, Allocator.Persistent);
             queueRest = new NativeArray<int>(qn, Allocator.Persistent);
             queueBrood = new NativeArray<int>(qn, Allocator.Persistent);
-            queueLen = new NativeArray<int>(3, Allocator.Persistent);
+            queuePupa = new NativeArray<int>(qn, Allocator.Persistent);
+            queueLen = new NativeArray<int>(4, Allocator.Persistent);
             CrowdGrid = CrowdGrid.Create(g);
             Crowd = new NativeArray<int>(CrowdGrid.Count, Allocator.Persistent);
             Chambers = new NativeArray<float4>(MaxChambers, Allocator.Persistent);
@@ -107,12 +111,14 @@ namespace AntSim
         /// <summary>
         /// Gründungskammer: Wie bei einer echten Lasius-Kolonie hat die Königin einen kurzen Schacht mit einer
         /// kleinen Kammer gegraben. Sie liegt direkt an der vorderen Scheibe, damit man das Nest von Anfang an sieht.
+        /// Wo genau (links, Mitte, rechts) hängt von der Nest-Nummer ab: jedes Nest beginnt woanders.
         /// Die Kammer ist noch klein (Ausbaustufe 0,6) und wächst, sobald die Kolonie mehr Platz braucht.
         /// </summary>
         void DigFoundingChamber(SoilSystem soil)
         {
             var g = grid;
-            int cx = g.size.x / 2;
+            var placeRng = new Unity.Mathematics.Random((seed * 1664525u + 1013904223u) | 1u);
+            int cx = (int)(g.size.x * placeRng.NextFloat(0.3f, 0.7f));
             int top = g.size.y - 1;
             while (top > 0 && soil.IsAir(new int3(cx, top, 2))) top--;
             int depth = math.min(22, top - 4);
@@ -164,6 +170,9 @@ namespace AntSim
             bool grows = s.colonyGrows;
             int startActive = grows ? math.clamp(s.startWorkers, 1, count) : count;
             Stats[AntStat.Hatched] = startActive;
+            Stats[AntStat.Born] = startActive;
+
+            Stats[AntStat.PupaChamber] = 0; // Puppen liegen anfangs bei der Königin
 
             // Die Königin
             var qc = FloorCell(soil, ref rng);
@@ -171,7 +180,7 @@ namespace AntSim
             {
                 cell = qc, prev = qc, stepLength = 1f, heading = new float3(1, 0, 0), state = AntState.Queen,
                 rng = new Unity.Mathematics.Random((seed * 2654435761u) | 1u), eagerness = 0f, pace = 0.5f, size = 1.8f,
-                threshold = 100f,
+                threshold = 100f, capacity = 0, broodItem = -1,
             };
 
             for (int i = 1; i <= count; i++)
@@ -183,6 +192,13 @@ namespace AntSim
                 var c = grows ? FloorCell(soil, ref rng) : new int3(x, y, z);
                 float ang = rng.NextFloat(0f, math.PI * 2f);
                 bool active = i <= startActive;
+                // Körpergröße: Die ersten Arbeiterinnen (Nanitics) zieht die Königin allein und ohne Futter von außen auf,
+                // sie sind deutlich kleiner. Danach streut die Größe (Lasius niger: ca. 3,5–5 mm).
+                float size = i <= s.naniticWorkers
+                    ? s.naniticSize * (1f + 0.05f * rng.NextFloat(-1f, 1f))
+                    : 1f + s.sizeSpread * (rng.NextFloat(-1f, 1f) + rng.NextFloat(-1f, 1f));
+                // Tragkraft wächst mit dem Körpergewicht (∝ Größe³): große Arbeiterinnen tragen mehr Erde.
+                int capacity = math.clamp((int)math.round(s.baseCapacity * size * size * size), 1, 4 * s.baseCapacity);
                 Ants[i] = new Ant
                 {
                     cell = c,
@@ -193,11 +209,14 @@ namespace AntSim
                     state = active ? (grows ? AntState.Rest : AntState.Explore) : AntState.Unborn,
                     rng = new Unity.Mathematics.Random(((uint)(i * 7919 + 17) ^ (seed * 2654435761u)) | 1u),
                     eagerness = 1f + s.traitSpread * rng.NextFloat(-1f, 1f),
-                    pace = 1f + 0.5f * s.traitSpread * rng.NextFloat(-1f, 1f),
+                    // längere Beine, etwas schneller
+                    pace = (1f + 0.5f * s.traitSpread * rng.NextFloat(-1f, 1f)) * (0.6f + 0.4f * size),
                     threshold = rng.NextFloat(s.thresholdMin, s.thresholdMax),
                     // Die ersten Arbeiterinnen (Nanitics) machen von Anfang an alles, auch graben.
                     age = active ? s.nurseAge * rng.NextFloat(1f, 2f) : 0f,
-                    size = 1f,
+                    size = size,
+                    capacity = capacity,
+                    broodItem = -1,
                 };
             }
         }
@@ -230,8 +249,8 @@ namespace AntSim
                     grid = g, p = p, tick = tick, seed = seed, digDemand = DigDemand,
                     cells = soil.Cells, heightMap = soil.HeightMap, initialHeight = soil.InitialHeight,
                     ants = Ants, brood = BroodItems, chambers = Chambers, shapes = ChamberShape, info = ChamberInfo,
-                    distOut = DistOut, distRest = DistRest, distBrood = DistBrood, exitMark = ExitMark, digPher = DigPher,
-                    queueOut = queueOut, queueRest = queueRest, queueBrood = queueBrood, queueLen = queueLen, stats = Stats,
+                    distOut = DistOut, distRest = DistRest, distBrood = DistBrood, distPupa = DistPupa, exitMark = ExitMark, digPher = DigPher,
+                    queueOut = queueOut, queueRest = queueRest, queueBrood = queueBrood, queuePupa = queuePupa, queueLen = queueLen, stats = Stats,
                 }.Schedule(h);
 
             h = new CrowdCountJob { crowdGrid = CrowdGrid, ants = Ants, crowd = Crowd }.Schedule(h);
@@ -241,7 +260,7 @@ namespace AntSim
                 grid = g, p = p, dt = tickSeconds, nestEntrance = NestEntrance,
                 digDemand = DigDemand, crowdGrid = CrowdGrid, crowd = Crowd, chambers = Chambers, shapes = ChamberShape,
                 cells = soil.Cells, moisture = soil.Moisture, digPher = DigPher, trailPher = TrailPher, buildPher = BuildPher,
-                distOut = DistOut, distRest = DistRest, distBrood = DistBrood, exitMark = ExitMark,
+                distOut = DistOut, distRest = DistRest, distBrood = DistBrood, distPupa = DistPupa, exitMark = ExitMark,
                 heightMap = soil.HeightMap, initialHeight = soil.InitialHeight, ants = Ants, intents = intents,
             }.Schedule(Ants.Length, 64, h);
 
@@ -251,7 +270,7 @@ namespace AntSim
                 ants = Ants, intents = intents,
                 digPher = DigPher, trailPher = TrailPher, buildPher = BuildPher, exitMark = ExitMark,
                 stats = Stats, heightMap = soil.HeightMap, initialHeight = soil.InitialHeight,
-                chambers = Chambers, shapes = ChamberShape,
+                chambers = Chambers, shapes = ChamberShape, brood = BroodItems,
             }.Schedule(h);
 
             if (tick % 100 == 0) // Duftstoffe verfliegen (alle 5 simulierten Sekunden)
@@ -290,10 +309,12 @@ namespace AntSim
             if (DistOut.IsCreated) DistOut.Dispose();
             if (DistRest.IsCreated) DistRest.Dispose();
             if (DistBrood.IsCreated) DistBrood.Dispose();
+            if (DistPupa.IsCreated) DistPupa.Dispose();
             if (ExitMark.IsCreated) ExitMark.Dispose();
             if (queueOut.IsCreated) queueOut.Dispose();
             if (queueRest.IsCreated) queueRest.Dispose();
             if (queueBrood.IsCreated) queueBrood.Dispose();
+            if (queuePupa.IsCreated) queuePupa.Dispose();
             if (queueLen.IsCreated) queueLen.Dispose();
             if (Chambers.IsCreated) Chambers.Dispose();
             if (ChamberShape.IsCreated) ChamberShape.Dispose();
