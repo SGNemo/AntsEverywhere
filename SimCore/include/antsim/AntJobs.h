@@ -9,6 +9,7 @@
 #include "antsim/SimTypes.h"
 #include "antsim/AntSettings.h"
 #include "antsim/SoilSystem.h"
+#include "antsim/AntOrders.h"
 
 namespace AntSim
 {
@@ -108,6 +109,11 @@ namespace AntSim
         NativeArray<Corpse> corpses;       // [ReadOnly]
         NativeArray<float4> midden;        // [ReadOnly]
         int corpseCount = 0;               // liegende Leichen (Stats), 0 = nicht suchen
+
+        /// Aufträge aus Hygiene und Alarm: haben Vorrang vor allem anderen.
+        NativeArray<AntOrder> orders;
+        OrderWalker walker;
+        const HygieneSettings* hygiene = nullptr;
 
         NativeArray<Ant> ants;
         NativeArray<AntIntent> intents;

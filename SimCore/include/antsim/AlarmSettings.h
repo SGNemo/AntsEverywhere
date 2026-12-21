@@ -1,5 +1,5 @@
-// Alarmduft, Flucht, Fremde (Paket K).
-// Teil von AntSettings (siehe dort). Nach neuen Feldern: python3 SimCore/tools/gen_settings.py
+// Einstellungen für Alarm, Flucht und Fremde (Paket K). Teil von AntSettings (ants.alarm, Schlüssel alarm.name).
+// Nach neuen Feldern: python3 SimCore/tools/gen_settings.py
 #pragma once
 #include "antsim/umath.h"
 
@@ -7,6 +7,29 @@ namespace AntSim
 {
     struct AlarmSettings
     {
-        bool alarmOn = false;       // Alarm an (Paket K schaltet ihn ein, wenn er fertig ist)
+        bool alarmOn = true;
+        // Duftwolke (Regnier und Wilson 1968: 2–10 cm, höchstens ~20 cm, erlischt in wenigen Minuten)
+        float scentLife = 120.0f;       // mittlere Lebensdauer in s
+        float scentSpread = 0.0375f;    // Ausbreitung in cm²/s (wenige mm: Sekunden, wenige cm: etwa eine Minute)
+        float scentHalf = 0.02f;        // Konzentration, bei der eine Ameise halb erregt wird (legt die Reichweite fest, ~5 cm)
+        float emit = 1.0f;              // Duftabgabe je s einer erregten Ameise, solange der Auslöser da ist
+        // Erregung
+        float exciteRise = 3.0f;        // Anstieg in s
+        float exciteFade = 40.0f;       // Abklingen in s
+        float exciteAct = 0.3f;         // ab hier bricht sie ihre Aufgabe ab
+        float alarmPaceMin = 4.0f;      // Tempo im Gang in Körperlängen je s bei schwacher Erregung ...
+        float alarmPaceMax = 7.0f;      // ... und bei voller (Solenopsis invicta: 4–7 statt 2)
+        float alarmPaceOut = 10.0f;     // draußen höchstens
+        // Fremde
+        float recognize = 0.95f;        // Chance, eine Fremde beim Betasten zu erkennen
+        float boldColony = 100.0f;      // Kolonie dieser Größe greift in der Hälfte der Fälle an, kleinere fliehen eher
+        float biteIntruder = 0.02f;     // Schaden je s, den eine Angreiferin der Fremden zufügt (1 = tot)
+        float biteBack = 0.01f;         // Schaden je s, den die Fremde einer Angreiferin zufügt
+        float acidEmit = 0.5f;          // Ameisensäure je s im Kampf (vertreibt)
+        float guardTime = 600.0f;       // so lange (s) bleibt der Eingang nach einem Vorfall bewacht
+        float intrudersPerDay = 0.0f;   // Fremde kommen von selbst (0 = nie; feste, sichere Umgebung)
+        // Störung und Flucht
+        float disturbTime = 45.0f;      // so lange (s) hält eine Störung den Alarm wach
+        float evacTime = 600.0f;        // so lange (s) bleiben Brut und Königin danach in der tiefen Kammer
     };
 }

@@ -34,6 +34,7 @@ namespace AntSim
         NativeArray<float4> midden;
         NativeArray<int> heightMap;      // [ReadOnly]
         NativeArray<int> initialHeight;  // [ReadOnly]
+        bool hold = false;               // Flucht: Brut nicht zurücktragen, solange der Alarm läuft
 
         void Execute();
 

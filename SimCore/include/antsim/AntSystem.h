@@ -17,6 +17,7 @@
 #include "antsim/AntSettings.h"
 #include "antsim/AntJobs.h"
 #include "antsim/SoilSystem.h"
+#include "antsim/AntOrders.h"
 
 namespace AntSim
 {
@@ -66,6 +67,10 @@ namespace AntSim
         /// [0]: xyz = Mitte des Abfallhaufens (Zelle), w = Leichen darauf (0 = noch keiner).
         NativeArray<float4> Midden;
         static constexpr int MaxCorpses = 256;
+        /// Aufträge aus Hygiene und Alarm (OrderWalk::None = keiner, dann gilt die normale Aufgabenwahl).
+        NativeArray<AntOrder> Orders;
+        /// Laufschritt nach Auftrag mit dem jetzigen Boden und Weg-Wissen.
+        OrderWalker Walker(float dt) const;
         /// Ernährung aus der Bewegungsschicht (Nutrition); SimWorld setzt sie vor jedem Tick. Leer = ohne Hunger.
         NativeArray<AntFood> Food;
         NativeArray<float4> FoodSources;

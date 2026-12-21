@@ -84,7 +84,7 @@ namespace AntSim
             }
             // Brut umlagern: Puppen in die Puppenkammer, Eier und Larven zur Königin in die Brutkammer
             // (zieht die Brutkammer um, wandert die Brut mit).
-            else if (moveRng.NextFloat() < p.broodMoveRate * dt &&
+            else if (!hold && moveRng.NextFloat() < p.broodMoveRate * dt &&
                      (br.stage == Brood::Pupa ? pupaCh.w > 0.0f && !ChamberUtil::Inside(br.cell, pupaCh, pupaSh)
                                               : !ChamberUtil::Inside(br.cell, chambers[0], shapes[0])))
             {

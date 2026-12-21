@@ -7,6 +7,8 @@
 //        Rechnet M Minuten vor, dann F Körper-Frames (R Bilder/s, X-fach Zeitraffer) und misst, wie weit die
 //        gezeichneten Körper in Sand/Glas, in Brut und ineinander stecken, und die Rechenzeit je Frame.
 //        --old = Vergleich mit dem alten Stand (Kasten-Abstand, keine Kapsel-Kollision).
+//   antsim hygiene|alarm [--hours H] [--seed N] [--set name=wert]...
+//        Messläufe zu Hygiene (Toiletten, Tote, Abfall, Sporen) und Alarm (Störung, Fremde).
 //   antsim params   alle einstellbaren Werte mit Standard
 #include "antsim/SimWorld.h"
 #include "antsim/SettingsTable.h"
@@ -330,6 +332,9 @@ namespace
     }
 }
 
+int HygieneMain(int argc, char** argv); // cli/HygieneLab.cpp
+int AlarmMain(int argc, char** argv);
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -340,6 +345,7 @@ int main(int argc, char** argv)
     std::string cmd = argv[1];
     Options o;
     if (cmd == "params") { Settings s; ListSettings(s.soil, s.ants, s.motion); return 0; }
+    if (cmd == "hygiene" || cmd == "alarm") { int r = cmd == "alarm" ? AlarmMain(argc, argv) : HygieneMain(argc, argv); Jobs::Shutdown(); return r; }
     if (!Parse(argc, argv, 2, o)) return 2;
     Jobs::Parallel = !o.serial;
     int rc = 2;
