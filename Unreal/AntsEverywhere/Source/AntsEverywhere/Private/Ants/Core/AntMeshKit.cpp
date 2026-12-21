@@ -618,6 +618,14 @@ namespace AntVis
         const float segStart[5] = { 0.54f, 0.765f, 0.85f, 0.905f, 0.95f };
         const float segEnd[5] = { 0.76f, 0.845f, 0.90f, 0.945f, 0.995f };
         const float segR[5] = { 0.27f, 0.24f, 0.22f, 0.21f, 0.19f };
+        if (detail != 0)
+        {
+            // grob: Fuß als eine durchgehende, schlanker werdende Röhre (einzelne Glieder zerfallen sonst in Perlen)
+            MK_Tube(md, 4, 4,
+                [](float t) { return float3(0.0f, -0.05f * (0.45f * t), 0.53f + 0.465f * t); },
+                [](float t) { float c = MK_Cap(t, 0.08f); float v = (0.27f - 0.08f * t) * c; return float2(v, v); }, mk);
+            return;
+        }
         for (int k = 0; k < 5; k++)
         {
             float a = segStart[k], b = segEnd[k], rr = segR[k];
@@ -665,6 +673,14 @@ namespace AntVis
     {
         // 11 Glieder: Pedicellus etwas länger, dann zur Spitze allmählich dicker, Endglied länger und spitz
         float len[11] = { 1.5f, 0.95f, 0.9f, 0.9f, 0.9f, 0.92f, 0.95f, 0.98f, 1.0f, 1.05f, 1.6f };
+        if (detail != 0)
+        {
+            // grob: eine durchgehende Röhre, zur Spitze dicker, Spitze abgerundet
+            MK_Tube(md, 6, 5, [](float t) { return float3(0.0f, 0.0f, t); },
+                [](float t) { float v = (0.38f + 0.18f * t) * MK_Cap(t, 0.06f) * (t > 0.85f ? std::sqrt(m::max(0.0f, 1.0f - std::pow((t - 0.85f) / 0.15f, 2.0f))) : 1.0f); return float2(v, v); },
+                MK_Mask(0, 0, 0, 1));
+            return;
+        }
         float total = 0.0f;
         for (float l : len) total += l;
         float z = 0.0f;
@@ -999,8 +1015,14 @@ namespace AntVis
             case Part::QueenHead: return "KoeniginKopf";
             case Part::QueenMesosoma: return "KoeniginBrust";
             case Part::QueenGaster: return "KoeniginHinterleib";
-            case Part::FarWalkA: return "FernLaufenA";
-            case Part::FarWalkB: return "FernLaufenB";
+            case Part::FarWalk0: return "FernLaufen0";
+            case Part::FarWalk1: return "FernLaufen1";
+            case Part::FarWalk2: return "FernLaufen2";
+            case Part::FarWalk3: return "FernLaufen3";
+            case Part::FarWalk4: return "FernLaufen4";
+            case Part::FarWalk5: return "FernLaufen5";
+            case Part::FarWalk6: return "FernLaufen6";
+            case Part::FarWalk7: return "FernLaufen7";
             case Part::FarStand: return "FernStehen";
             case Part::Tiny: return "Winzig";
             case Part::Egg: return "Ei";
@@ -1042,8 +1064,9 @@ namespace AntVis
             case Part::QueenMesosoma: MK_QueenMesosomaShape(md, detail); break;
             // Königin-Hinterleib: länger (0,24) und breiter, Borsten etwas kürzer im Verhältnis
             case Part::QueenGaster: MK_GasterShape(md, detail, 1.45f, 1.12f, 0.8f); break;
-            case Part::FarWalkA: md = MK_WholeAnt(0, 1); break;
-            case Part::FarWalkB: md = MK_WholeAnt(1, 1); break;
+            case Part::FarWalk0: case Part::FarWalk1: case Part::FarWalk2: case Part::FarWalk3:
+            case Part::FarWalk4: case Part::FarWalk5: case Part::FarWalk6: case Part::FarWalk7:
+                md = MK_WholeAnt(10 + ((int)p - (int)Part::FarWalk0), 1); break;
             case Part::FarStand: md = MK_WholeAnt(2, 1); break;
             case Part::Tiny: md = MK_WholeAnt(2, 2); break;
             case Part::Egg: MK_Ellipsoid(md, float3(0.0f), float3(0.36f, 0.34f, 0.5f), detail == 0 ? 16 : 8, detail == 0 ? 20 : 10, MK_Mask(0, 0, 0, 0)); break;

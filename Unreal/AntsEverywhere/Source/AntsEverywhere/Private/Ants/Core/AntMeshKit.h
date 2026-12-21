@@ -58,8 +58,9 @@ namespace AntVis
         QueenHead,      // Königin: Kopf mit 3 Punktaugen
         QueenMesosoma,  // Königin: große Brust mit Flügelmuskeln und Flügelstummeln
         QueenGaster,    // Königin: großer Hinterleib
-        FarWalkA,       // ganze Ameise in einem Stück, Dreifuß A vorne (für mittlere Entfernung, Ursprung = Brust)
-        FarWalkB,       // dito, Dreifuß B vorne
+        FarWalk0,       // ganze Ameise in einem Stück, laufend: 8 Bilder eines Dreifuß-Schritts (mittlere Entfernung,
+        FarWalk1,       // Ursprung = Brust). Bild k = Schrittphase k/8 (siehe RestJoints, pose 10+k).
+        FarWalk2, FarWalk3, FarWalk4, FarWalk5, FarWalk6, FarWalk7,
         FarStand,       // dito, stehend
         Tiny,           // ganz einfache Ameise für große Entfernung
         Egg,            // Ei: 1 lang (z), 0,72 breit

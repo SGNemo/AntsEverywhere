@@ -64,7 +64,7 @@ namespace AntVis
         for (int i = 0; i < n; i++)
         {
             if (ants[i].state == AntSim::AntState::Unborn || bodies[i].init == 0) continue;
-            float d2 = m::distancesq(bodies[i].thorax, cam);
+            float d2 = m::distancesq(bodies[i].thorax, cam) * (rig.Detail[i] ? 0.81f : 1.0f); // wer schon Beine hat, behält sie etwas länger
             if (d2 > d2max) continue;
             ring[m::min(15, (int)(std::sqrt(d2 / d2max) * 16.0f))]++;
         }
@@ -77,7 +77,8 @@ namespace AntVis
         const float limit = maxDistance * limitRing / 16.0f, l2 = limit * limit;
         for (int i = 0; i < n; i++)
         {
-            bool on = ants[i].state != AntSim::AntState::Unborn && bodies[i].init != 0 && m::distancesq(bodies[i].thorax, cam) <= l2;
+            bool on = ants[i].state != AntSim::AntState::Unborn && bodies[i].init != 0
+                && m::distancesq(bodies[i].thorax, cam) * (rig.Detail[i] ? 0.81f : 1.0f) <= l2;
             rig.Detail[i] = (AntSim::byte)(on ? 1 : 0);
         }
     }
@@ -94,7 +95,20 @@ namespace AntVis
             float2 seg = RigLayout::Segments(k) * s;
             float3 rest = RigLayout::Foot(k) * s;
             float shift = 0.0f, lift = 0.0f;
-            if (pose < 2)
+            if (pose >= 10)
+            {
+                // Laufbild: Phase dieses Beins (Gruppe B eine halbe Periode versetzt), Schwingen 45 %, Stemmen 55 %
+                const float A = 0.035f * s, swingShare = 0.45f;
+                float lp = m::frac((float)(pose - 10) / 8.0f + (RigLayout::Tripod(k) == 0 ? 0.0f : 0.5f));
+                if (lp < swingShare)
+                {
+                    float t = lp / swingShare;
+                    shift = -A + 2.0f * A * (t * t * (3.0f - 2.0f * t));
+                    lift = 0.014f * s * std::sin(t * 3.14159265f);
+                }
+                else shift = A - 2.0f * A * ((lp - swingShare) / (1.0f - swingShare));
+            }
+            else if (pose < 2)
             {
                 bool ahead = (RigLayout::Tripod(k) == 0) == (pose == 0);
                 shift = (ahead ? 0.035f : -0.035f) * s;
@@ -128,8 +142,16 @@ namespace AntVis
                 float3 hh = fwd * std::cos(yaw) + out * std::sin(yaw);
                 return m::normalizesafe(hh * std::cos(pitch) + up * std::sin(pitch), fwd);
             };
-            float3 elbow = baseP + dirf(0.55f, 0.45f - (pose == 2 ? 0.15f : 0.0f)) * RigLayout::Scape * s;
-            float3 tip = elbow + dirf(0.15f, -0.8f - (pose == 2 ? 0.35f : 0.1f)) * RigLayout::Funiculus * s;
+            float sweep = 0.0f, dip = 0.0f;
+            if (pose >= 10)
+            {
+                // Fühler pendeln beim Laufen gegengleich vor dem Kopf (Tasten nach links und rechts)
+                float w = 6.2831853f * (float)(pose - 10) / 8.0f + (sd == 0 ? 0.0f : 3.14159265f);
+                sweep = 0.14f * std::sin(w);
+                dip = 0.10f * std::cos(w);
+            }
+            float3 elbow = baseP + dirf(0.55f + sweep, 0.45f - (pose == 2 ? 0.15f : 0.0f)) * RigLayout::Scape * s;
+            float3 tip = elbow + dirf(0.15f + 0.5f * sweep, -0.8f - dip - (pose == 2 ? 0.35f : 0.1f)) * RigLayout::Funiculus * s;
             int ab = RigLayout::Legs * 3 + sd * 3;
             j[ab + 0] = baseP;
             j[ab + 1] = elbow;
@@ -162,7 +184,8 @@ namespace AntVis
             else
             {
                 Part p = Part::FarStand;
-                if (b.speed > 0.03f * s && a.gaitMode == AntSim::GaitMode::Walk) p = m::frac(b.gaitPhase) < 0.5f ? Part::FarWalkA : Part::FarWalkB;
+                if (b.speed > 0.03f * s && a.gaitMode == AntSim::GaitMode::Walk)
+                    p = (Part)((int)Part::FarWalk0 + m::min(7, (int)(m::frac(b.gaitPhase) * 8.0f)));
                 AP_Push(f, p, b.thorax, axis, up, float3(s), data);
                 f.antsMid++;
             }

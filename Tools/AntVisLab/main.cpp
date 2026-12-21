@@ -180,7 +180,7 @@ namespace
         return 0;
     }
 
-    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; };
+    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 400; };
 
     Opt Parse(int argc, char** argv, int start)
     {
@@ -193,6 +193,8 @@ namespace
             else if (a == "--hours") o.minutes = std::stof(next()) * 60.0f;
             else if (a == "--seed") o.seed = (unsigned)std::stoul(next());
             else if (a == "--ants") o.ants = std::stoi(next());
+            else if (a == "--detail-dist") o.detailDist = std::stof(next());
+            else if (a == "--max-detailed") o.maxDetailed = std::stoi(next());
             else if (o.out.empty() && a[0] != '-') o.out = a;
             else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); std::exit(2); }
         }
@@ -315,7 +317,7 @@ namespace
             auto a = std::chrono::steady_clock::now();
             w.Motion.ScheduleBodies(1.0f / 60.0f, &w.Ants, &w.Soil);
             auto b = std::chrono::steady_clock::now();
-            SelectDetail(w, rig, cam, mot.detailDistance, 400);
+            SelectDetail(w, rig, cam, o.detailDist > 0.0f ? o.detailDist : mot.detailDistance, o.maxDetailed);
             auto c = std::chrono::steady_clock::now();
             rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
             auto d = std::chrono::steady_clock::now();
