@@ -134,7 +134,7 @@ namespace AntSim
             {
                 float prevLen = math.max(a.stepLength, 0.1f);
                 float left = a.progress - 1f;
-                Arrive(ref a, ref intent, nurse, callow);
+                Arrive(ref a, ref intent, nurse, callow, CropFill(i, a) >= 0.7f);
                 if (intent.action != AntIntent.None) { a.progress = 0f; break; }
                 a.progress = left * prevLen / math.max(a.stepLength, 0.1f);
             }
@@ -189,7 +189,7 @@ namespace AntSim
             a.foodTrip == 1 || a.carryTime >= p.forageTime * (a.foodKnown != 0 ? 2f : 1f);
 
         /// <summary>Angekommen in a.cell: graben, ablegen oder die nächste Zelle wählen.</summary>
-        void Arrive(ref Ant a, ref AntIntent intent, bool nurse, bool callow)
+        void Arrive(ref Ant a, ref AntIntent intent, bool nurse, bool callow, bool feeder = false)
         {
             // Angekommen in a.cell.
             intent.moved = 1;
@@ -237,7 +237,9 @@ namespace AntSim
             bool returning = mode == ModeForage && Returning(a);
             // Ammen verteilen sich auf Brutkammer (Königin, Eier, Larven) und Puppenkammer
             NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage ? distOut : mode == ModeBrood ? BroodField(a) :
-                                        nurse ? ((math.asuint(a.threshold) & 1u) == 0 || a.state == AntState.Queen ? distBrood : distPupa) : distRest;
+                                        nurse ? ((math.asuint(a.threshold) & 1u) == 0 || a.state == AntState.Queen ? distBrood : distPupa) :
+                                        // Innendienst mit vollem Kropf bringt das Futter zu Ammen, Larven und Königin (Bewegungs-Thread)
+                                        mode == ModeRest && feeder ? distBrood : distRest;
             int dHere = field[ci];
             bool home = mode == ModeRest && dHere == 0; // ruht schon in ihrer Kammer
 
