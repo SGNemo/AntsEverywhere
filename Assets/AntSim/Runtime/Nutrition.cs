@@ -169,7 +169,8 @@ namespace AntSim
                 AntFood f = food[i];
                 Ant a = ants[i];
                 if (!Free(i, f, a)) continue;
-                if (a.state == AntState.Queen) { if (f.reserve < 0.85f) TryBeg(i, interval * 2f); continue; }
+                // Königin: ihr Hofstaat füttert sie bevorzugt (sie bettelt nicht nur die direkt Benachbarten an)
+                if (a.state == AntState.Queen) { if (f.reserve < 0.9f) FeedQueen(i, interval); continue; }
                 float cap = Capacity(a);
                 if (TryDrink(i, a, f, cap)) continue;
                 // Betteln: wer hungrig ist oder einen fast leeren Kropf hat (Kropf = Vorrat für die ganze Kolonie)
@@ -418,11 +419,13 @@ namespace AntSim
         /// <summary>
         /// Können sich zwei Ameisen erreichen? Nah genug (contactCells) und Luft dazwischen (nicht durch eine Erdwand).
         /// </summary>
-        bool Reach(int3 a, int3 b)
+        bool Reach(int3 a, int3 b) => Reach(a, b, p.contactCells);
+
+        bool Reach(int3 a, int3 b, float range)
         {
             int3 d = b - a;
             int steps = math.cmax(math.abs(d));
-            if (steps > p.contactCells) return false;
+            if (steps > range) return false;
             for (int k = 1; k < steps; k++)
             {
                 int3 q = a + (int3)math.round((float3)d * (k / (float)steps));
@@ -430,6 +433,55 @@ namespace AntSim
                 if (cells[grid.Index(q)] != CellType.Air) return false;
             }
             return true;
+        }
+
+        /// <summary>
+        /// Königin q wird gefüttert: die vollste freie Arbeiterin in ihrer Kammer-Nähe (bis 2 × Kontaktweite, Weg durch
+        /// Luft) kommt zu ihr und gibt einen großen Teil ihres Kropfs ab (Hofstaat).
+        /// </summary>
+        void FeedQueen(int q, float interval)
+        {
+            Ant a = ants[q];
+            AntFood f = food[q];
+            float hunger = 1f - f.reserve;
+            if (f.rng.NextFloat() >= math.saturate((0.5f + 2f * hunger) * interval * 4f)) { food[q] = f; return; }
+            float capQ = Capacity(a);
+            float range = 2f * p.contactCells;
+            int best = -1;
+            float bestCrop = 0f;
+            ForNeighbours(a.cell, out int3 q0);
+            stamp++;
+            for (int nb = 0; nb < 27; nb++)
+            {
+                int3 qc = q0 + new int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
+                if (math.any(qc < 0) || math.any(qc >= crowdGrid.size)) continue;
+                int key = Key(qc);
+                if (visit[key] == stamp) continue;
+                visit[key] = stamp;
+                for (int k = cellStart[key]; k < cellStart[key + 1]; k++)
+                {
+                    int j = cellItems[k];
+                    if (j == q) continue;
+                    Ant o = ants[j];
+                    AntFood g = food[j];
+                    if (!Free(j, g, o)) continue;
+                    float capJ = Capacity(o);
+                    if (g.crop < 0.15f * capJ || g.crop <= bestCrop) continue;
+                    if (!Reach(a.cell, o.cell, range)) continue;
+                    best = j; bestCrop = g.crop;
+                }
+            }
+            if (best < 0) { food[q] = f; return; }
+            AntFood d = food[best];
+            float give = math.min(capQ - f.crop, d.crop * math.lerp(0.5f, p.giveStarved, hunger) * math.saturate(0.3f + d.reserve));
+            if (give <= 1e-4f) { food[q] = f; return; }
+            float dur = math.max(p.minShareTime, give / p.shareRate) * math.exp(0.4f * (f.rng.NextFloat() * 2f - 1f));
+            d.role = FoodRole.Donor; d.partner = q; d.timer = dur; d.rate = give / dur;
+            f.role = FoodRole.Receiver; f.partner = best; f.timer = dur;
+            food[best] = d;
+            food[q] = f;
+            stats[FoodStat.Shares]++;
+            stats[FoodStat.QueenFeeds]++;
         }
 
         /// <summary>Volle i bietet der leersten Nachbarin Futter an (Sammlerinnen geben im Nest weiter).</summary>

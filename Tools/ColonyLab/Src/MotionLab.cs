@@ -80,7 +80,7 @@ namespace ColonyLab
             sim.Init(soilS, antS, Math.Max(1u, o.Seed), motS);
             long warm = (long)Math.Round(o.Warmup * 60 / SimWorld.TickSeconds);
             Console.WriteLine($"Seed {o.Seed}: {o.Warmup:F0} min Kolonie vorlaufen lassen …");
-            var foodRows = new StringBuilder("min,arbeiterinnen,kropf_fuell_pct,hungrig_pct,vorrat_mittel,larven,larven_satt_mittel,koenigin_vorrat,futterstelle_ul,teilen,trinken,larven_gefuettert,putzen\n");
+            var foodRows = new StringBuilder("min,arbeiterinnen,kropf_fuell_pct,hungrig_pct,vorrat_mittel,larven,larven_satt_mittel,koenigin_vorrat,futterstelle_ul,teilen,trinken,larven_gefuettert,putzen,koenigin_gefuettert\n");
             long perMin = (long)Math.Round(60 / SimWorld.TickSeconds);
             for (long k = 0; k < warm; k += 20)
             {
@@ -389,7 +389,7 @@ namespace ColonyLab
             var st = nu.Stats;
             return string.Join(",", minute, workers, (100 * fill / Math.Max(1, workers)).ToString("F1", C), (100.0 * hungry / Math.Max(1, workers)).ToString("F1", C),
                 (reserve / Math.Max(1, workers)).ToString("F2", C), larvae, (lf / Math.Max(1, larvae)).ToString("F2", C), nu.Food[0].reserve.ToString("F2", C),
-                src.ToString("F2", C), st[FoodStat.Shares], st[FoodStat.Drinks], st[FoodStat.LarvaFeeds], st[FoodStat.Grooms]);
+                src.ToString("F2", C), st[FoodStat.Shares], st[FoodStat.Drinks], st[FoodStat.LarvaFeeds], st[FoodStat.Grooms], st[FoodStat.QueenFeeds]);
         }
 
         static void FoodSection(StringBuilder rep, SimWorld sim, double seconds)
@@ -430,7 +430,17 @@ namespace ColonyLab
             rep.AppendLine($"| Kropf-Füllung: alle / Außendienst / Innendienst | {F(100 * fill / Math.Max(1, workers), "F0")} % / {F(100 * fillOut / Math.Max(1, outsideN), "F0")} % / {F(100 * fillIn / Math.Max(1, insideN), "F0")} % | Sammlerinnen voll, Kette nach innen abnehmend |");
             rep.AppendLine($"| Hungrige Arbeiterinnen (bettelnd) | {F(100.0 * hungry / Math.Max(1, workers), "F0")} % | |");
             rep.AppendLine($"| Larven: Futterstand Mittel / hungrig | {F(lf / Math.Max(1, larvae), "F2")} / {hungryLarvae} von {larvae} | |");
-            rep.AppendLine($"| Königin: Vorrat | {F(nu.Food[0].reserve, "F2")} | |");
+            int qNear = 0, qNearFood = 0, qNearFree = 0;
+            for (int i = 1; i < a.Length; i++)
+            {
+                if (a[i].state == AntState.Unborn) continue;
+                int dq = Math.Max(Math.Abs(a[i].cell.x - a[0].cell.x), Math.Max(Math.Abs(a[i].cell.y - a[0].cell.y), Math.Abs(a[i].cell.z - a[0].cell.z)));
+                if (dq > 2 * nu.Settings.contactCells) continue;
+                qNear++;
+                if (nu.Food[i].crop >= 0.15f * nu.Capacity(a[i].size)) { qNearFood++; if (nu.Food[i].role == FoodRole.None && nu.Food[i].cooldown <= 0f) qNearFree++; }
+            }
+            rep.AppendLine($"| Königin: Vorrat / gefüttert | {F(nu.Food[0].reserve, "F2")} / {st[FoodStat.QueenFeeds]} (je h {F(st[FoodStat.QueenFeeds] / Math.Max(1e-6, hours))}) | wird ständig vom Hofstaat gefüttert |");
+            rep.AppendLine($"| Königin: Nachbarinnen in {2 * nu.Settings.contactCells:F0} mm / davon mit Futter / frei | {qNear} / {qNearFood} / {qNearFree} (Zustand {a[0].state}, Rolle {nu.Food[0].role}, Gang {sim.Motion.Gait[0].mode}) | |");
             rep.AppendLine($"| Futterstelle: Rest | {F(nu.Sources.Length > 0 ? nu.Sources[0].w : 0, "F1")} µl von {F(nu.Settings.sourceVolume, "F0")} | |");
         }
 
