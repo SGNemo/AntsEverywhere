@@ -37,6 +37,12 @@ namespace ColonyLab
                 f.Add("[KEINE_KAMMERN] Keine Kammer erkannt (waagrecht ≥ 8 mm weit, ≥ 4 mm hoch, ≥ 80 mm³) – nur Gänge.");
             if (m.Colony.TryGetValue("trapped", out long trapped) && m.ActiveAnts > 0 && trapped > 0.05 * m.ActiveAnts)
                 f.Add($"[EINGESPERRT] {trapped} Ameisen ({(double)trapped / m.ActiveAnts:P0}) sitzen im Nest ohne Weg nach draußen.");
+            if (m.NestVolume > 3000 && m.OffGlass < 0.2)
+                f.Add($"[ALLES_AM_GLAS] Nur {m.OffGlass:P0} des Nests liegt weiter als 5 mm hinter einer Scheibe – im echten Nest liegt das meiste innen.");
+            if (m.ChamberCount >= 4 && ((m.ChamberVolCV < 0.3 && m.ChamberAspectCV < 0.2) || (m.ChamberHeightSpread < 1.0 && m.ChamberThickSpread < 1.5)))
+                f.Add($"[KAMMERN_GLEICH] {m.ChamberCount} Kammern fast gleich geformt (Höhe ±{m.ChamberHeightSpread:F1} mm, Dicke ±{m.ChamberThickSpread:F1} mm, Volumen-Streuung {m.ChamberVolCV:P0}, am Glas {m.ChambersAtGlass:P0}).");
+            if (m.ActiveAnts >= 50 && m.DigSites > 0 && m.LargestSiteShare > 0.7 && m.DigSites <= 2)
+                f.Add($"[EINE_GRABSTELLE] {m.LargestSiteShare:P0} des frischen Grabdufts an einer Stelle ({m.DigSites} aktive Grabstelle(n)) – es wird fast nur an einem Ort gegraben.");
             if (m.MedianWidth >= 2 && m.MedianWidth <= 5 && m.Tips >= 3 && m.OpenArea <= 1.5)
                 f.Add($"[GAENGE_OK] Gänge ~{m.MedianWidth:F1} mm breit, {m.Tips} Gang-Enden, bis zu {m.MaxBranches} Äste nebeneinander.");
         }
