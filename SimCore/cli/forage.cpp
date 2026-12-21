@@ -12,6 +12,10 @@
 
 using namespace AntSim;
 
+// antsim abnahme liest die Messwerte mit (Name, Soll-Bereich, Ist), statt sie neu zu messen.
+#include "ForageValues.h"
+std::vector<ForageValue>* ForageSink = nullptr;
+
 namespace
 {
     struct Sets { SoilSettings soil; AntSettings ants; MotionSettings motion; };
@@ -30,6 +34,7 @@ namespace
 
     void Row(const char* name, double soll1, double soll2, double ist)
     {
+        if (ForageSink) ForageSink->push_back({name, ist, soll1, soll2});
         std::printf("| %s | %g bis %g | %.3g | %s |\n", name, soll1, soll2, ist, ist >= soll1 && ist <= soll2 ? "ok" : "ABWEICHUNG");
     }
 
@@ -167,4 +172,12 @@ int ForageMain(int argc, char** argv, int start)
             w.Foraging.ExitTrail, w.Ants.Stats[AntStat::Satiety], n ? hs / n : 0.0);
     }
     return 0;
+}
+
+/// Für antsim abnahme: die Messungen von "antsim forage --test" mit diesen Einstellungen (Werte landen in ForageSink).
+int ForageTestWith(const std::vector<std::pair<std::string, std::string>>& sets)
+{
+    Sets s;
+    for (auto& kv : sets) if (!Set(s, kv.first + "=" + kv.second)) return 2;
+    return Test(s);
 }
