@@ -349,55 +349,70 @@ namespace AntSim
         stats[AntStat::PupaChamber] = pk;
 
         // 3. Weg-Wissen erneuern (Breitensuche durch die Gänge)
-        //    raus: von allen Ausgängen nach innen
-        Reset(distOut, queueOut, 0);
-        int n = 0;
-        for (int z = 0; z < grid.size.z; z++)
-        for (int x = 0; x < grid.size.x; x++)
+        //    Die vier Suchen schreiben in getrennte Felder und lesen nur: parallel, Ergebnis identisch.
+        auto field = [&](int which)
         {
-            int col = x + grid.size.x * z;
-            int ih = initialHeight[col];
-            int top = math::max(ih, heightMap[col]) + 1; // auch durch einen Erdhügel hindurch
-            for (int y = math::max(0, ih - 3); y <= math::min(grid.size.y - 1, top); y++)
+            if (which == 0)
             {
-                int3 q(x, y, z);
-                if (!Air(q) || !AntUtil::AtSurface(grid, heightMap, initialHeight, q)) continue;
-                if (Inside(q + int3(0, -1, 0)) || Inside(q + int3(1, 0, 0)) || Inside(q + int3(-1, 0, 0)) ||
-                    Inside(q + int3(0, 0, 1)) || Inside(q + int3(0, 0, -1)))
+                //    raus: von allen Ausgängen nach innen
+                Reset(distOut, queueOut, 0);
+                int n = 0;
+                for (int z = 0; z < grid.size.z; z++)
+                for (int x = 0; x < grid.size.x; x++)
                 {
-                    int qi = grid.Index(q);
-                    if (distOut[qi] != 0 && n < queueOut.Length()) { distOut[qi] = 0; queueOut[n++] = qi; }
+                    int col = x + grid.size.x * z;
+                    int ih = initialHeight[col];
+                    int top = math::max(ih, heightMap[col]) + 1; // auch durch einen Erdhügel hindurch
+                    for (int y = math::max(0, ih - 3); y <= math::min(grid.size.y - 1, top); y++)
+                    {
+                        int3 q(x, y, z);
+                        if (!Air(q) || !AntUtil::AtSurface(grid, heightMap, initialHeight, q)) continue;
+                        if (Inside(q + int3(0, -1, 0)) || Inside(q + int3(1, 0, 0)) || Inside(q + int3(-1, 0, 0)) ||
+                            Inside(q + int3(0, 0, 1)) || Inside(q + int3(0, 0, -1)))
+                        {
+                            int qi = grid.Index(q);
+                            if (distOut[qi] != 0 && n < queueOut.Length()) { distOut[qi] = 0; queueOut[n++] = qi; }
+                        }
+                    }
                 }
+                queueLen[0] = Bfs(distOut, queueOut, n);
+                FindAbandonedTip(queueLen[0]);
             }
-        }
-        queueLen[0] = Bfs(distOut, queueOut, n);
-        FindAbandonedTip(queueLen[0]);
-
-        //    zur Kammer: Quellen sind Kammern mit freiem Platz (ohne Brutkammer). Gibt es keine,
-        //    gehen Ruhende in Kammern, die noch wachsen können, und zuletzt in irgendeine.
-        Reset(distRest, queueRest, 1);
-        n = 0;
-        for (int k = 1; k < chambers.Length(); k++)
-        {
-            float4 ch = chambers[k];
-            if (ch.w <= 0.0f) continue;
-            float4 inf = info[k];
-            bool free = inf.y > 0.0f && inf.z + p.restVolume <= inf.y;
-            bool use = anyFree ? free : anyGrowable ? shapes[k].w < 1.0f || inf.y < 0.85f * inf.x : true;
-            if (use) n = Seed(k, distRest, queueRest, n);
-        }
-        if (n == 0) n = Seed(0, distRest, queueRest, n);
-        queueLen[1] = Bfs(distRest, queueRest, n);
-
-        //    zur Brutkammer (Königin, Eier, Larven; die Hälfte der Ammen)
-        Reset(distBrood, queueBrood, 2);
-        n = Seed(0, distBrood, queueBrood, 0);
-        queueLen[2] = Bfs(distBrood, queueBrood, n);
-
-        //    zur Puppenkammer (Ammen, die eine Puppe tragen)
-        Reset(distPupa, queuePupa, 3);
-        n = Seed(pk, distPupa, queuePupa, 0);
-        queueLen[3] = Bfs(distPupa, queuePupa, n);
+            else if (which == 1)
+            {
+                //    zur Kammer: Quellen sind Kammern mit freiem Platz (ohne Brutkammer). Gibt es keine,
+                //    gehen Ruhende in Kammern, die noch wachsen können, und zuletzt in irgendeine.
+                Reset(distRest, queueRest, 1);
+                int n = 0;
+                for (int k = 1; k < chambers.Length(); k++)
+                {
+                    float4 ch = chambers[k];
+                    if (ch.w <= 0.0f) continue;
+                    float4 inf = info[k];
+                    bool free = inf.y > 0.0f && inf.z + p.restVolume <= inf.y;
+                    bool use = anyFree ? free : anyGrowable ? shapes[k].w < 1.0f || inf.y < 0.85f * inf.x : true;
+                    if (use) n = Seed(k, distRest, queueRest, n);
+                }
+                if (n == 0) n = Seed(0, distRest, queueRest, n);
+                queueLen[1] = Bfs(distRest, queueRest, n);
+            }
+            else if (which == 2)
+            {
+                //    zur Brutkammer (Königin, Eier, Larven; die Hälfte der Ammen)
+                Reset(distBrood, queueBrood, 2);
+                int n = Seed(0, distBrood, queueBrood, 0);
+                queueLen[2] = Bfs(distBrood, queueBrood, n);
+            }
+            else
+            {
+                //    zur Puppenkammer (Ammen, die eine Puppe tragen)
+                Reset(distPupa, queuePupa, 3);
+                int n = Seed(pk, distPupa, queuePupa, 0);
+                queueLen[3] = Bfs(distPupa, queuePupa, n);
+            }
+        };
+        if (Jobs::Parallel) Jobs::ParallelFor(4, 1, [&](int b, int e) { for (int w = b; w < e; w++) field(w); });
+        else for (int w = 0; w < 4; w++) field(w);
 
         // Eingeschlossene Ameisen zählen (im Nest, aber kein Weg nach draußen)
         int trappedAnts = 0;

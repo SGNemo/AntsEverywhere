@@ -29,7 +29,7 @@ namespace ColonyLab
 
         public static int Run(string[] args)
         {
-            double hours = 4; uint seed = 1; bool small = false; string outDir = null;
+            double hours = 4; uint seed = 1; bool small = false; string outDir = null; string engine = "cpp";
             var sets = new List<string>();
             for (int i = 0; i < args.Length; i++)
             {
@@ -40,6 +40,7 @@ namespace ColonyLab
                     case "--minutes": hours = double.Parse(Next(), C) / 60.0; break;
                     case "--seed": seed = uint.Parse(Next(), C); break;
                     case "--small": small = true; break;
+                    case "--engine": engine = Next().ToLowerInvariant(); if (engine is not ("cs" or "cpp")) throw new ArgumentException("--engine cs|cpp"); break;
                     case "--out": outDir = Next(); break;
                     case "--set": sets.Add(Next()); break;
                     case "--ants": sets.Add("antCount=" + Next()); break;
@@ -69,14 +70,14 @@ namespace ColonyLab
             }
 
             var sw = Stopwatch.StartNew();
-            using var sim = new SimWorld();
-            sim.Init(soilS, antS, Math.Max(1u, seed), motS);
+            using var engineRun = new EngineRunner(engine, soilS, antS, motS, Math.Max(1u, seed));
+            var sim = engineRun.Sim;
             long ticks = (long)Math.Round(hours * 3600 / SimWorld.TickSeconds);
             Console.WriteLine($"Seed {seed}: {hours:0.##} h Kolonie simulieren ({soilS.sizeX}x{soilS.sizeY}x{soilS.sizeZ} Zellen) …");
             long nextReport = 0;
             for (long k = 0; k < ticks; k += 20)
             {
-                sim.Step((int)Math.Min(20, ticks - k));
+                engineRun.Step((int)Math.Min(20, ticks - k), copy: false);
                 if (k >= nextReport)
                 {
                     Console.WriteLine($"  {k * SimWorld.TickSeconds / 3600.0:0.0} h  ({sw.Elapsed.TotalSeconds:F0} s)");
@@ -84,6 +85,7 @@ namespace ColonyLab
                 }
             }
 
+            engineRun.Sync();
             // Körper und Beine einschwingen lassen (2 s simulierte Zeit, 30 Bilder/s), damit die Pose natürlich ist
             var rig = new AntRigSystem();
             rig.Ensure(sim.Ants.Ants.Length);
@@ -92,9 +94,9 @@ namespace ColonyLab
             float fdt = SimWorld.TickSeconds / 2f;
             for (int f = 0; f < 4 * fps; f++)
             {
-                if (f % 2 == 0) sim.Step(1);
-                sim.Motion.ScheduleBodies(fdt, sim.Ants, sim.Soil).Complete();
-                rig.Schedule(sim.Motion, sim.Ants, sim.Soil).Complete();
+                if (f % 2 == 0) engineRun.Step(1);
+                engineRun.Bodies(fdt);
+                engineRun.Rig(rig);
             }
 
             var g = sim.Soil.Grid;
