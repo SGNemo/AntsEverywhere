@@ -307,6 +307,9 @@ namespace AntSim
             if (ctrl == null) ctrl = cam.gameObject.AddComponent<TerrariumCamera>();
             ctrl.target = new Vector3(0f, s.sizeY * s.cellSize * 0.45f, 0f);
             ctrl.distance = Mathf.Max(s.sizeX, s.sizeY) * s.cellSize * 2.2f;
+            var look = cam.GetComponent<SimLook>();
+            if (look == null) look = cam.gameObject.AddComponent<SimLook>();
+            look.sim = this;
 
             if (GetComponent<AntHud>() == null) gameObject.AddComponent<AntHud>();
 
@@ -323,8 +326,12 @@ namespace AntSim
             }
             sun.shadows = shadows ? LightShadows.Soft : LightShadows.None;
 
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.42f, 0.42f, 0.46f);
+            // Umgebungslicht von oben heller und kühler, von unten dunkel: Überhänge und Gang-Decken wirken plastisch.
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.50f, 0.52f, 0.58f);
+            RenderSettings.ambientEquatorColor = new Color(0.40f, 0.38f, 0.35f);
+            RenderSettings.ambientGroundColor = new Color(0.16f, 0.14f, 0.12f);
+            DynamicGI.UpdateEnvironment();
         }
 
         public void SetShadows(bool on)

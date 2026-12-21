@@ -103,6 +103,8 @@ namespace AntSim
             sim.showPheromones = GUILayout.Toggle(sim.showPheromones, " Duftspuren zeigen (P)   blau = Weg, orange = Grabstelle");
             bool sh = GUILayout.Toggle(sim.shadows, " Schatten");
             if (sh != sim.shadows) sim.SetShadows(sh);
+            var look = cam != null ? cam.GetComponent<SimLook>() : null;
+            if (look != null) look.depthOfField = GUILayout.Toggle(look.depthOfField, " Makro-Unschärfe (scharf ist die Bildmitte)");
 
             bool fromTop = cam != null && cam.Side == 4;
             int maxCut = fromTop ? sim.SoilTop - 1 : Mathf.Max(sim.Grid.size.x, sim.Grid.size.z) - 2;
