@@ -163,8 +163,8 @@ namespace AntSim
         float GroundTemperature(int3 c) const;
         /// Luft über dem Boden, ohne Lampe.
         float RoomTemperature() const;
-        /// Relative Luftfeuchte 0..1: draußen trocken, im Nest je nach Feuchte des Bodens (Annahme).
-        float HumidityAt(bool outside, float soilMoisture) const;
+        /// Relative Luftfeuchte 0..1: draußen Raumluft, im Nest aus der Bodenfeuchte ringsum (SoilWater::Humidity).
+        float HumidityAt(const SimWorld& w, int3 cell, bool outside) const;
         /// Licht 0..1 (mit Dämmerung). Rotlicht zählt als 0: Wege lernen geht darin nicht.
         float LampOn() const;
         bool IsNight() const { return LampOn() < 0.5f; }

@@ -33,6 +33,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "soil.evaporation") { soil.evaporation = (float)std::atof(v.c_str()); return true; }
     if (k == "soil.looseDrying") { soil.looseDrying = (float)std::atof(v.c_str()); return true; }
     if (k == "soil.looseContact") { soil.looseContact = (float)std::atof(v.c_str()); return true; }
+    if (k == "soil.saturatedMoisture") { soil.saturatedMoisture = (float)std::atof(v.c_str()); return true; }
+    if (k == "soil.noDigDistance") { soil.noDigDistance = std::atoi(v.c_str()); return true; }
+    if (k == "soil.saturationWater") { soil.saturationWater = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.antCount") { ants.antCount = std::atoi(v.c_str()); return true; }
     if (k == "ants.traitSpread") { ants.traitSpread = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.colonyGrows") { ants.colonyGrows = B(v); return true; }
@@ -173,6 +176,15 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "motion.nestSpeed") { motion.nestSpeed = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.maxBoost") { motion.maxBoost = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.keepThroughput") { motion.keepThroughput = B(v); return true; }
+    if (k == "motion.tempSpeed") { motion.tempSpeed = B(v); return true; }
+    if (k == "motion.tempQ10") { motion.tempQ10 = (float)std::atof(v.c_str()); return true; }
+    if (k == "motion.tempRef") { motion.tempRef = (float)std::atof(v.c_str()); return true; }
+    if (k == "motion.tempMin") { motion.tempMin = (float)std::atof(v.c_str()); return true; }
+    if (k == "motion.tempMax") { motion.tempMax = (float)std::atof(v.c_str()); return true; }
+    if (k == "motion.traffic") { motion.traffic = B(v); return true; }
+    if (k == "motion.laneAir") { motion.laneAir = (float)std::atof(v.c_str()); return true; }
+    if (k == "motion.trafficAvoid") { motion.trafficAvoid = (float)std::atof(v.c_str()); return true; }
+    if (k == "motion.trafficWait") { motion.trafficWait = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.meander") { motion.meander = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.meanderWave") { motion.meanderWave = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.wander") { motion.wander = (float)std::atof(v.c_str()); return true; }
@@ -233,6 +245,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.lampZ") { ants.habitat.lampZ = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.wetX") { ants.habitat.wetX = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.wetZ") { ants.habitat.wetZ = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.wetLevel") { ants.habitat.wetLevel = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.middenX") { ants.habitat.middenX = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.middenZ") { ants.habitat.middenZ = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.sugarMolar") { ants.habitat.sugarMolar = (float)std::atof(v.c_str()); return true; }
@@ -324,6 +337,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "evaporation") { soil.evaporation = (float)std::atof(v.c_str()); return true; }
     if (k == "looseDrying") { soil.looseDrying = (float)std::atof(v.c_str()); return true; }
     if (k == "looseContact") { soil.looseContact = (float)std::atof(v.c_str()); return true; }
+    if (k == "saturatedMoisture") { soil.saturatedMoisture = (float)std::atof(v.c_str()); return true; }
+    if (k == "noDigDistance") { soil.noDigDistance = std::atoi(v.c_str()); return true; }
+    if (k == "saturationWater") { soil.saturationWater = (float)std::atof(v.c_str()); return true; }
     if (k == "antCount") { ants.antCount = std::atoi(v.c_str()); return true; }
     if (k == "traitSpread") { ants.traitSpread = (float)std::atof(v.c_str()); return true; }
     if (k == "colonyGrows") { ants.colonyGrows = B(v); return true; }
@@ -463,6 +479,15 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "nestSpeed") { motion.nestSpeed = (float)std::atof(v.c_str()); return true; }
     if (k == "maxBoost") { motion.maxBoost = (float)std::atof(v.c_str()); return true; }
     if (k == "keepThroughput") { motion.keepThroughput = B(v); return true; }
+    if (k == "tempSpeed") { motion.tempSpeed = B(v); return true; }
+    if (k == "tempQ10") { motion.tempQ10 = (float)std::atof(v.c_str()); return true; }
+    if (k == "tempRef") { motion.tempRef = (float)std::atof(v.c_str()); return true; }
+    if (k == "tempMin") { motion.tempMin = (float)std::atof(v.c_str()); return true; }
+    if (k == "tempMax") { motion.tempMax = (float)std::atof(v.c_str()); return true; }
+    if (k == "traffic") { motion.traffic = B(v); return true; }
+    if (k == "laneAir") { motion.laneAir = (float)std::atof(v.c_str()); return true; }
+    if (k == "trafficAvoid") { motion.trafficAvoid = (float)std::atof(v.c_str()); return true; }
+    if (k == "trafficWait") { motion.trafficWait = (float)std::atof(v.c_str()); return true; }
     if (k == "meander") { motion.meander = (float)std::atof(v.c_str()); return true; }
     if (k == "meanderWave") { motion.meanderWave = (float)std::atof(v.c_str()); return true; }
     if (k == "wander") { motion.wander = (float)std::atof(v.c_str()); return true; }
@@ -522,6 +547,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "lampZ") { ants.habitat.lampZ = (float)std::atof(v.c_str()); return true; }
     if (k == "wetX") { ants.habitat.wetX = (float)std::atof(v.c_str()); return true; }
     if (k == "wetZ") { ants.habitat.wetZ = (float)std::atof(v.c_str()); return true; }
+    if (k == "wetLevel") { ants.habitat.wetLevel = (float)std::atof(v.c_str()); return true; }
     if (k == "middenX") { ants.habitat.middenX = (float)std::atof(v.c_str()); return true; }
     if (k == "middenZ") { ants.habitat.middenZ = (float)std::atof(v.c_str()); return true; }
     if (k == "sugarMolar") { ants.habitat.sugarMolar = (float)std::atof(v.c_str()); return true; }
@@ -619,6 +645,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "soil.evaporation") { std::snprintf(b, sizeof b, "%g", (double)soil.evaporation); out = b; return true; }
     if (k == "soil.looseDrying") { std::snprintf(b, sizeof b, "%g", (double)soil.looseDrying); out = b; return true; }
     if (k == "soil.looseContact") { std::snprintf(b, sizeof b, "%g", (double)soil.looseContact); out = b; return true; }
+    if (k == "soil.saturatedMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.saturatedMoisture); out = b; return true; }
+    if (k == "soil.noDigDistance") { std::snprintf(b, sizeof b, "%d", soil.noDigDistance); out = b; return true; }
+    if (k == "soil.saturationWater") { std::snprintf(b, sizeof b, "%g", (double)soil.saturationWater); out = b; return true; }
     if (k == "ants.antCount") { std::snprintf(b, sizeof b, "%d", ants.antCount); out = b; return true; }
     if (k == "ants.traitSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.traitSpread); out = b; return true; }
     if (k == "ants.colonyGrows") { std::snprintf(b, sizeof b, "%s", ants.colonyGrows ? "true" : "false"); out = b; return true; }
@@ -759,6 +788,15 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "motion.nestSpeed") { std::snprintf(b, sizeof b, "%g", (double)motion.nestSpeed); out = b; return true; }
     if (k == "motion.maxBoost") { std::snprintf(b, sizeof b, "%g", (double)motion.maxBoost); out = b; return true; }
     if (k == "motion.keepThroughput") { std::snprintf(b, sizeof b, "%s", motion.keepThroughput ? "true" : "false"); out = b; return true; }
+    if (k == "motion.tempSpeed") { std::snprintf(b, sizeof b, "%s", motion.tempSpeed ? "true" : "false"); out = b; return true; }
+    if (k == "motion.tempQ10") { std::snprintf(b, sizeof b, "%g", (double)motion.tempQ10); out = b; return true; }
+    if (k == "motion.tempRef") { std::snprintf(b, sizeof b, "%g", (double)motion.tempRef); out = b; return true; }
+    if (k == "motion.tempMin") { std::snprintf(b, sizeof b, "%g", (double)motion.tempMin); out = b; return true; }
+    if (k == "motion.tempMax") { std::snprintf(b, sizeof b, "%g", (double)motion.tempMax); out = b; return true; }
+    if (k == "motion.traffic") { std::snprintf(b, sizeof b, "%s", motion.traffic ? "true" : "false"); out = b; return true; }
+    if (k == "motion.laneAir") { std::snprintf(b, sizeof b, "%g", (double)motion.laneAir); out = b; return true; }
+    if (k == "motion.trafficAvoid") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficAvoid); out = b; return true; }
+    if (k == "motion.trafficWait") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficWait); out = b; return true; }
     if (k == "motion.meander") { std::snprintf(b, sizeof b, "%g", (double)motion.meander); out = b; return true; }
     if (k == "motion.meanderWave") { std::snprintf(b, sizeof b, "%g", (double)motion.meanderWave); out = b; return true; }
     if (k == "motion.wander") { std::snprintf(b, sizeof b, "%g", (double)motion.wander); out = b; return true; }
@@ -819,6 +857,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.lampZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lampZ); out = b; return true; }
     if (k == "habitat.wetX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetX); out = b; return true; }
     if (k == "habitat.wetZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetZ); out = b; return true; }
+    if (k == "habitat.wetLevel") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetLevel); out = b; return true; }
     if (k == "habitat.middenX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenX); out = b; return true; }
     if (k == "habitat.middenZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenZ); out = b; return true; }
     if (k == "habitat.sugarMolar") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarMolar); out = b; return true; }
@@ -910,6 +949,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "evaporation") { std::snprintf(b, sizeof b, "%g", (double)soil.evaporation); out = b; return true; }
     if (k == "looseDrying") { std::snprintf(b, sizeof b, "%g", (double)soil.looseDrying); out = b; return true; }
     if (k == "looseContact") { std::snprintf(b, sizeof b, "%g", (double)soil.looseContact); out = b; return true; }
+    if (k == "saturatedMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.saturatedMoisture); out = b; return true; }
+    if (k == "noDigDistance") { std::snprintf(b, sizeof b, "%d", soil.noDigDistance); out = b; return true; }
+    if (k == "saturationWater") { std::snprintf(b, sizeof b, "%g", (double)soil.saturationWater); out = b; return true; }
     if (k == "antCount") { std::snprintf(b, sizeof b, "%d", ants.antCount); out = b; return true; }
     if (k == "traitSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.traitSpread); out = b; return true; }
     if (k == "colonyGrows") { std::snprintf(b, sizeof b, "%s", ants.colonyGrows ? "true" : "false"); out = b; return true; }
@@ -1049,6 +1091,15 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "nestSpeed") { std::snprintf(b, sizeof b, "%g", (double)motion.nestSpeed); out = b; return true; }
     if (k == "maxBoost") { std::snprintf(b, sizeof b, "%g", (double)motion.maxBoost); out = b; return true; }
     if (k == "keepThroughput") { std::snprintf(b, sizeof b, "%s", motion.keepThroughput ? "true" : "false"); out = b; return true; }
+    if (k == "tempSpeed") { std::snprintf(b, sizeof b, "%s", motion.tempSpeed ? "true" : "false"); out = b; return true; }
+    if (k == "tempQ10") { std::snprintf(b, sizeof b, "%g", (double)motion.tempQ10); out = b; return true; }
+    if (k == "tempRef") { std::snprintf(b, sizeof b, "%g", (double)motion.tempRef); out = b; return true; }
+    if (k == "tempMin") { std::snprintf(b, sizeof b, "%g", (double)motion.tempMin); out = b; return true; }
+    if (k == "tempMax") { std::snprintf(b, sizeof b, "%g", (double)motion.tempMax); out = b; return true; }
+    if (k == "traffic") { std::snprintf(b, sizeof b, "%s", motion.traffic ? "true" : "false"); out = b; return true; }
+    if (k == "laneAir") { std::snprintf(b, sizeof b, "%g", (double)motion.laneAir); out = b; return true; }
+    if (k == "trafficAvoid") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficAvoid); out = b; return true; }
+    if (k == "trafficWait") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficWait); out = b; return true; }
     if (k == "meander") { std::snprintf(b, sizeof b, "%g", (double)motion.meander); out = b; return true; }
     if (k == "meanderWave") { std::snprintf(b, sizeof b, "%g", (double)motion.meanderWave); out = b; return true; }
     if (k == "wander") { std::snprintf(b, sizeof b, "%g", (double)motion.wander); out = b; return true; }
@@ -1108,6 +1159,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "lampZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lampZ); out = b; return true; }
     if (k == "wetX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetX); out = b; return true; }
     if (k == "wetZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetZ); out = b; return true; }
+    if (k == "wetLevel") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetLevel); out = b; return true; }
     if (k == "middenX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenX); out = b; return true; }
     if (k == "middenZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenZ); out = b; return true; }
     if (k == "sugarMolar") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarMolar); out = b; return true; }
@@ -1205,6 +1257,9 @@ std::vector<std::string> SettingNames()
         "soil.evaporation",
         "soil.looseDrying",
         "soil.looseContact",
+        "soil.saturatedMoisture",
+        "soil.noDigDistance",
+        "soil.saturationWater",
         "ants.antCount",
         "ants.traitSpread",
         "ants.colonyGrows",
@@ -1345,6 +1400,15 @@ std::vector<std::string> SettingNames()
         "motion.nestSpeed",
         "motion.maxBoost",
         "motion.keepThroughput",
+        "motion.tempSpeed",
+        "motion.tempQ10",
+        "motion.tempRef",
+        "motion.tempMin",
+        "motion.tempMax",
+        "motion.traffic",
+        "motion.laneAir",
+        "motion.trafficAvoid",
+        "motion.trafficWait",
         "motion.meander",
         "motion.meanderWave",
         "motion.wander",
@@ -1405,6 +1469,7 @@ std::vector<std::string> SettingNames()
         "habitat.lampZ",
         "habitat.wetX",
         "habitat.wetZ",
+        "habitat.wetLevel",
         "habitat.middenX",
         "habitat.middenZ",
         "habitat.sugarMolar",
@@ -1503,6 +1568,9 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "evaporation = " "%g" "\n", (double)soil.evaporation); r += b;
     std::snprintf(b, sizeof b, "looseDrying = " "%g" "\n", (double)soil.looseDrying); r += b;
     std::snprintf(b, sizeof b, "looseContact = " "%g" "\n", (double)soil.looseContact); r += b;
+    std::snprintf(b, sizeof b, "saturatedMoisture = " "%g" "\n", (double)soil.saturatedMoisture); r += b;
+    std::snprintf(b, sizeof b, "noDigDistance = " "%d" "\n", soil.noDigDistance); r += b;
+    std::snprintf(b, sizeof b, "saturationWater = " "%g" "\n", (double)soil.saturationWater); r += b;
     r += "# AntSettings\n";
     std::snprintf(b, sizeof b, "antCount = " "%d" "\n", ants.antCount); r += b;
     std::snprintf(b, sizeof b, "traitSpread = " "%g" "\n", (double)ants.traitSpread); r += b;
@@ -1644,6 +1712,15 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "nestSpeed = " "%g" "\n", (double)motion.nestSpeed); r += b;
     std::snprintf(b, sizeof b, "maxBoost = " "%g" "\n", (double)motion.maxBoost); r += b;
     std::snprintf(b, sizeof b, "keepThroughput = " "%s" "\n", motion.keepThroughput ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "tempSpeed = " "%s" "\n", motion.tempSpeed ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "tempQ10 = " "%g" "\n", (double)motion.tempQ10); r += b;
+    std::snprintf(b, sizeof b, "tempRef = " "%g" "\n", (double)motion.tempRef); r += b;
+    std::snprintf(b, sizeof b, "tempMin = " "%g" "\n", (double)motion.tempMin); r += b;
+    std::snprintf(b, sizeof b, "tempMax = " "%g" "\n", (double)motion.tempMax); r += b;
+    std::snprintf(b, sizeof b, "traffic = " "%s" "\n", motion.traffic ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "laneAir = " "%g" "\n", (double)motion.laneAir); r += b;
+    std::snprintf(b, sizeof b, "trafficAvoid = " "%g" "\n", (double)motion.trafficAvoid); r += b;
+    std::snprintf(b, sizeof b, "trafficWait = " "%g" "\n", (double)motion.trafficWait); r += b;
     std::snprintf(b, sizeof b, "meander = " "%g" "\n", (double)motion.meander); r += b;
     std::snprintf(b, sizeof b, "meanderWave = " "%g" "\n", (double)motion.meanderWave); r += b;
     std::snprintf(b, sizeof b, "wander = " "%g" "\n", (double)motion.wander); r += b;
@@ -1706,6 +1783,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "lampZ = " "%g" "\n", (double)ants.habitat.lampZ); r += b;
     std::snprintf(b, sizeof b, "wetX = " "%g" "\n", (double)ants.habitat.wetX); r += b;
     std::snprintf(b, sizeof b, "wetZ = " "%g" "\n", (double)ants.habitat.wetZ); r += b;
+    std::snprintf(b, sizeof b, "wetLevel = " "%g" "\n", (double)ants.habitat.wetLevel); r += b;
     std::snprintf(b, sizeof b, "middenX = " "%g" "\n", (double)ants.habitat.middenX); r += b;
     std::snprintf(b, sizeof b, "middenZ = " "%g" "\n", (double)ants.habitat.middenZ); r += b;
     std::snprintf(b, sizeof b, "sugarMolar = " "%g" "\n", (double)ants.habitat.sugarMolar); r += b;

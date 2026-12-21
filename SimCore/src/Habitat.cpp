@@ -45,6 +45,11 @@ namespace AntSim
             HabitatItem& m = Item(HabitatItem::Midden); m.half = float3(8, 0, 8);
         }
 
+        if (s->wetLevel > 0.0f) // Quelle unten rechts: von dort zieht das Wasser zur warmen, trockeneren Seite
+        {
+            const HabitatItem& w = Item(HabitatItem::WetSide);
+            soil->SetWaterSource(int3((int)(w.pos.x - w.half.x), 5, (int)(w.pos.z - w.half.z)), int3((int)(w.pos.x + w.half.x), 25, (int)(w.pos.z + w.half.z)), s->wetLevel);
+        }
         Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, 1);
 
         // Wärmegitter nur für den Boden; Start = eingeschwungener Zustand
@@ -350,11 +355,9 @@ namespace AntSim
         return w.Ants.TemperatureAt(depth);
     }
 
-    float Habitat::HumidityAt(bool outside, float soilMoisture) const
+    float Habitat::HumidityAt(const SimWorld& w, int3 cell, bool outside) const
     {
-        float air = On ? Settings->airHumidity : 0.5f;
-        // Porenluft in feuchtem Boden ist fast gesättigt; erst sehr trockener Boden macht auch die Nestluft trocken (Annahme)
-        return outside ? air : math::lerp(air, 0.99f, math::saturate(soilMoisture / 0.25f));
+        return outside ? w.Ants.Settings->habitat.airHumidity : w.Soil.Humidity(cell);
     }
 
     /// Winter: Der Raum kühlt um 1 °C je Kolonietag ab (da Silva 2026), bleibt WinterLeft Tage kalt und wird mit 2 °C je Tag wieder warm.

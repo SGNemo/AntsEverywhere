@@ -32,6 +32,11 @@ namespace AntSim
         float evaporation = 0.0f;         // Verdunstung an der Oberfläche pro Sekunde (vorerst aus)
         float looseDrying = 0.004f;       // nur ausgeworfene lose Krümel draußen trocknen an der Luft
         float looseContact = 0.1f;        // Wasser wandert zwischen losen Krümeln so viel langsamer als in fester Erde
+
+        // Wasser (Studien-Doc): gesättigter Boden, Nasszonen, Umrechnung in Gewichtsprozent
+        float saturatedMoisture = 0.9f;   // ab hier gilt der Boden als wassergesättigt (Nasszone)
+        int noDigDistance = 12;           // so viele Zellen (mm) vor gesättigtem Boden hören Ameisen auf zu graben (Pielström & Roces 2014)
+        float saturationWater = 25.0f;    // Gewichtsprozent Wasser bei Feuchte 1 (Annahme, Sand ≈ 20–25 %)
     };
 
     /// Blittable Kopie der Boden-Einstellungen für die Jobs.

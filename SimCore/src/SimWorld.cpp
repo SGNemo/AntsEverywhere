@@ -53,6 +53,7 @@ namespace AntSim
             if (Tick % 10 == 0) // Geländehöhe ändert sich langsam
                 Soil.ScheduleHeightMap();
             Motion.ScheduleTick(TickSeconds, &Ants, &Soil);
+            Ants.Traffic = Motion.Traffic; Ants.TrafficGrid = Motion.TrafficGrid; Ants.TrafficP = Motion.TrafficP();
             // Hunger und Futter aus der Bewegungsschicht an das Verhalten (Futtersuche, Rekrutierung)
             Ants.Food = Motion.Food.Food;
             Ants.FoodSources = Motion.Food.Sources;

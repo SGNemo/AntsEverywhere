@@ -19,6 +19,7 @@ namespace AntSim
         float plantX = 0.40f, plantZ = 0.78f;
         float lampX = 0.37f, lampZ = 0.30f;     // Wärmeseite links, feuchte Seite rechts
         float wetX = 0.88f, wetZ = 0.50f;
+        float wetLevel = 0.75f;         // feuchte Seite: Boden (5–25 mm über dem Grund) wird auf dieser Feuchte gehalten (≈ 19 % Wasser; ab 0,9 graben sie nicht)
         float middenX = 0.07f, middenZ = 0.90f;
         // ---- Vorräte
         float sugarMolar = 1.0f;        // 1 mol/l = 5,6 J je µl
