@@ -270,8 +270,9 @@ namespace AntSim
 
         void Execute();
         static int Key(float3 p, int mask) { return BodyHash::Key(int3(math::floor(p / CellSize)), mask); }
-        /// Lage eines liegenden Brutstücks wie in der Darstellung (Häufchen-Spirale je Zelle, k = Nummer in der Zelle).
-        static float3 BroodPos(const GridInfo& g, int3 cell, int k);
+        /// Lage eines liegenden Brutstücks (Boden der Zelle; Häufchen-Spirale je Zelle, k = Nummer in der Zelle in
+        /// Index-Reihenfolge, Abstand nach Stadium, höchstens 3 Lagen). Die Darstellung ruft dieselbe Funktion.
+        static float3 BroodPos(const GridInfo& g, int3 cell, int k, byte stage);
         /// Halbe Breite eines Brutstücks (cm).
         static float BroodRadius(const Brood& br, float larvaSeconds);
     };
@@ -329,7 +330,7 @@ namespace AntSim
         /// Abstandsfeld der sichtbaren Sand-Oberfläche (für Körper, Füße, Fühler).
         SoilSdf Sdf;
         /// Kollision nur nahe der Kamera rechnen (weit weg sieht man 0,3 mm Überlappung nicht): Mitte (Sim-Koordinaten,
-        /// cm) und Radius; Radius 0 = alle Ameisen. Der Aufrufer setzt beides vor ScheduleBodies, z. B. jedes Bild.
+        /// cm) und Radius; Radius 0 = alle Ameisen. Weiter weg wird nur noch aus Sand/Glas geholt. Der Aufrufer setzt beides vor ScheduleBodies, z. B. jedes Bild.
         float3 CollideFocus;
         float CollideRadius = 0;
         /// false = alter Kasten-Abstand zu den Zellkanten statt der sichtbaren Oberfläche (nur zum Vergleich).
