@@ -101,6 +101,8 @@ namespace AntSim
                 GUILayout.EndHorizontal();
             }
             sim.showPheromones = GUILayout.Toggle(sim.showPheromones, " Duftspuren zeigen (P)   blau = Weg, orange = Grabstelle");
+            sim.xray = GUILayout.Toggle(sim.xray, " Röntgen (X): nur Gänge und Kammern, Erde ausgeblendet");
+            if (sim.xray) GUILayout.Label("   Farbe = Tiefe: orange flach, grün mittel, blau tief.  Ameisen weiß, Brut rosa", small);
             bool sh = GUILayout.Toggle(sim.shadows, " Schatten");
             if (sh != sim.shadows) sim.SetShadows(sh);
 
@@ -144,7 +146,7 @@ namespace AntSim
                 GUILayout.Label(
                     "Maus: rechte Taste ziehen = drehen, linke Taste ziehen (neben dem Feld) = drehen, " +
                     "Mausrad = zoomen, mittlere Taste ziehen = verschieben.\n" +
-                    "Tasten: 1-4 = Seite wählen, 5 = von oben (Schnitt-Regler = waagerechter Schnitt), Pfeil links/rechts = nächste Seite, Pfeil hoch/runter = kippen, P = Duftspuren, " +
+                    "Tasten: 1-4 = Seite wählen, 5 = von oben (Schnitt-Regler = waagerechter Schnitt), Pfeil links/rechts = nächste Seite, Pfeil hoch/runter = kippen, P = Duftspuren, X = Röntgen, " +
                     "Leertaste = Pause, +/- = schneller/langsamer, R = Ansicht zurücksetzen.", small);
             }
 
@@ -208,6 +210,7 @@ namespace AntSim
                         case KeyCode.UpArrow: cam.Rotate(0f, 10f); break;
                         case KeyCode.DownArrow: cam.Rotate(0f, -10f); break;
                         case KeyCode.P: sim.showPheromones = !sim.showPheromones; break;
+                        case KeyCode.X: sim.xray = !sim.xray; break;
                         case KeyCode.H: showHelp = !showHelp; break;
                         case KeyCode.Space: sim.paused = !sim.paused; break;
                         case KeyCode.Plus: case KeyCode.KeypadPlus: case KeyCode.Equals: ChangeSpeed(+1); break;
