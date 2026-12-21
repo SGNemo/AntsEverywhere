@@ -63,6 +63,8 @@ namespace Bildtest.EditorTools
             {
                 string daten = DatenOrdner();
                 Debug.Log("[Bildtest] Daten: " + daten);
+                // große Meshes (fast 1 Mio. Punkte) binär speichern, sonst werden die Dateien riesig
+                EditorSettings.serializationMode = SerializationMode.ForceBinary;
                 Ordner(Gen);
                 Ordner(TexDir);
                 var urp = UrpEinrichten();
@@ -156,7 +158,7 @@ namespace Bildtest.EditorTools
         static void ProjektEinstellungFuerSurfaceCache()
         {
             bool raw = false;
-            foreach (var t in new[] { typeof(PlayerSettings), typeof(GraphicsSettings), typeof(EditorGraphicsSettings) })
+            foreach (var t in new[] { typeof(PlayerSettings), typeof(GraphicsSettings), Type.GetType("UnityEditor.Rendering.EditorGraphicsSettings, UnityEditor") }.Where(x => x != null))
             foreach (var p in t.GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
             {
                 if (!p.Name.ToLowerInvariant().Contains("meshbuffertarget") || !p.CanWrite || !p.PropertyType.IsEnum) continue;
@@ -183,7 +185,7 @@ namespace Bildtest.EditorTools
             switch (wert)
             {
                 case bool b: p.boolValue = b; break;
-                case int i: if (p.propertyType == SerializedPropertyType.Enum) p.enumValueIndex = i; else p.intValue = i; break;
+                case int i: p.intValue = i; break; // bei Aufzählungen der Zahlenwert (z. B. MSAA 4, Auflösung 4096)
                 case float f: p.floatValue = f; break;
             }
             so.ApplyModifiedPropertiesWithoutUndo();

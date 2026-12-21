@@ -21,6 +21,18 @@ Dauer (4 Kerne, Stand 21.12.): Standard-Terrarium (200×180×120 mm, bis 400 Ame
 Mehrere Seeds laufen gleichzeitig (`--jobs`, Standard = Kernzahl), 4 Seeds kosten so etwa so viel wie 2 nacheinander.
 Gebaut wird nur, wenn sich Quellen geändert haben. `--profile` zeigt, welcher Job wie viel Zeit kostet.
 
+## Export für den Bildtest (Unreal vs. Unity)
+
+```bash
+Tools/ColonyLab/colonylab.sh export --hours 4 --seed 1          # schreibt nach Bildtest/Daten/
+```
+
+Simuliert wie `run` und schreibt dann `sand.glb` (dieselbe Surface-Nets-Oberfläche wie im Unity-Prototyp, UV 0 = Feuchte
+und lose Krümel), `ameisen.glb` (Ameisen in ihrer Pose mit Beinen/Fühlern, Jungtiere, Königin, Brut, getragene Körner),
+vier `marker_*.glb` (Lage-Punkte für Unreal) und `szene.json` (Kastenmaße, Lampe, 4 Kameras; die Nahaufnahme sucht die
+Scheibe und Stelle mit den meisten Gängen und Ameisen). Optionen: `--hours/--minutes`, `--seed`, `--small`, `--set`,
+`--ants`, `--out`. Das komplette Download-Paket baut `Bildtest/paket_bauen.sh` (siehe `Bildtest/ANLEITUNG.md`).
+
 ## Optionen
 
 | Option | Bedeutung |
