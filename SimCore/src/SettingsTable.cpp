@@ -254,6 +254,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.larvaFeedBio") { motion.food.larvaFeedBio = (float)std::atof(v.c_str()); return true; }
     if (k == "food.queenProteinFull") { motion.food.queenProteinFull = (float)std::atof(v.c_str()); return true; }
     if (k == "food.queenProteinUse") { motion.food.queenProteinUse = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.pupaFluidFrom") { motion.food.pupaFluidFrom = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.pupaFluid") { motion.food.pupaFluid = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.pupaFluidProtein") { motion.food.pupaFluidProtein = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.pupaFluidRate") { motion.food.pupaFluidRate = (float)std::atof(v.c_str()); return true; }
     if (k == "colony.timeLapse") { ants.colony.timeLapse = (float)std::atof(v.c_str()); return true; }
     if (k == "colony.bookFrom") { ants.colony.bookFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "colony.startWorkerAgeMin") { ants.colony.startWorkerAgeMin = (float)std::atof(v.c_str()); return true; }
@@ -671,6 +675,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "larvaFeedBio") { motion.food.larvaFeedBio = (float)std::atof(v.c_str()); return true; }
     if (k == "queenProteinFull") { motion.food.queenProteinFull = (float)std::atof(v.c_str()); return true; }
     if (k == "queenProteinUse") { motion.food.queenProteinUse = (float)std::atof(v.c_str()); return true; }
+    if (k == "pupaFluidFrom") { motion.food.pupaFluidFrom = (float)std::atof(v.c_str()); return true; }
+    if (k == "pupaFluid") { motion.food.pupaFluid = (float)std::atof(v.c_str()); return true; }
+    if (k == "pupaFluidProtein") { motion.food.pupaFluidProtein = (float)std::atof(v.c_str()); return true; }
+    if (k == "pupaFluidRate") { motion.food.pupaFluidRate = (float)std::atof(v.c_str()); return true; }
     if (k == "timeLapse") { ants.colony.timeLapse = (float)std::atof(v.c_str()); return true; }
     if (k == "bookFrom") { ants.colony.bookFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "startWorkerAgeMin") { ants.colony.startWorkerAgeMin = (float)std::atof(v.c_str()); return true; }
@@ -1095,6 +1103,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.larvaFeedBio") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaFeedBio); out = b; return true; }
     if (k == "food.queenProteinFull") { std::snprintf(b, sizeof b, "%g", (double)motion.food.queenProteinFull); out = b; return true; }
     if (k == "food.queenProteinUse") { std::snprintf(b, sizeof b, "%g", (double)motion.food.queenProteinUse); out = b; return true; }
+    if (k == "food.pupaFluidFrom") { std::snprintf(b, sizeof b, "%g", (double)motion.food.pupaFluidFrom); out = b; return true; }
+    if (k == "food.pupaFluid") { std::snprintf(b, sizeof b, "%g", (double)motion.food.pupaFluid); out = b; return true; }
+    if (k == "food.pupaFluidProtein") { std::snprintf(b, sizeof b, "%g", (double)motion.food.pupaFluidProtein); out = b; return true; }
+    if (k == "food.pupaFluidRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.pupaFluidRate); out = b; return true; }
     if (k == "colony.timeLapse") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.timeLapse); out = b; return true; }
     if (k == "colony.bookFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.bookFrom); out = b; return true; }
     if (k == "colony.startWorkerAgeMin") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.startWorkerAgeMin); out = b; return true; }
@@ -1512,6 +1524,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "larvaFeedBio") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaFeedBio); out = b; return true; }
     if (k == "queenProteinFull") { std::snprintf(b, sizeof b, "%g", (double)motion.food.queenProteinFull); out = b; return true; }
     if (k == "queenProteinUse") { std::snprintf(b, sizeof b, "%g", (double)motion.food.queenProteinUse); out = b; return true; }
+    if (k == "pupaFluidFrom") { std::snprintf(b, sizeof b, "%g", (double)motion.food.pupaFluidFrom); out = b; return true; }
+    if (k == "pupaFluid") { std::snprintf(b, sizeof b, "%g", (double)motion.food.pupaFluid); out = b; return true; }
+    if (k == "pupaFluidProtein") { std::snprintf(b, sizeof b, "%g", (double)motion.food.pupaFluidProtein); out = b; return true; }
+    if (k == "pupaFluidRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.pupaFluidRate); out = b; return true; }
     if (k == "timeLapse") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.timeLapse); out = b; return true; }
     if (k == "bookFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.bookFrom); out = b; return true; }
     if (k == "startWorkerAgeMin") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.startWorkerAgeMin); out = b; return true; }
@@ -1936,6 +1952,10 @@ std::vector<std::string> SettingNames()
         "food.larvaFeedBio",
         "food.queenProteinFull",
         "food.queenProteinUse",
+        "food.pupaFluidFrom",
+        "food.pupaFluid",
+        "food.pupaFluidProtein",
+        "food.pupaFluidRate",
         "colony.timeLapse",
         "colony.bookFrom",
         "colony.startWorkerAgeMin",
@@ -2363,6 +2383,10 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "larvaFeedBio = " "%g" "\n", (double)motion.food.larvaFeedBio); r += b;
     std::snprintf(b, sizeof b, "queenProteinFull = " "%g" "\n", (double)motion.food.queenProteinFull); r += b;
     std::snprintf(b, sizeof b, "queenProteinUse = " "%g" "\n", (double)motion.food.queenProteinUse); r += b;
+    std::snprintf(b, sizeof b, "pupaFluidFrom = " "%g" "\n", (double)motion.food.pupaFluidFrom); r += b;
+    std::snprintf(b, sizeof b, "pupaFluid = " "%g" "\n", (double)motion.food.pupaFluid); r += b;
+    std::snprintf(b, sizeof b, "pupaFluidProtein = " "%g" "\n", (double)motion.food.pupaFluidProtein); r += b;
+    std::snprintf(b, sizeof b, "pupaFluidRate = " "%g" "\n", (double)motion.food.pupaFluidRate); r += b;
     r += "# ColonySettings\n";
     std::snprintf(b, sizeof b, "timeLapse = " "%g" "\n", (double)ants.colony.timeLapse); r += b;
     std::snprintf(b, sizeof b, "bookFrom = " "%g" "\n", (double)ants.colony.bookFrom); r += b;

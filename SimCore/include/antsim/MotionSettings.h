@@ -68,6 +68,10 @@ namespace AntSim
         float larvaFeedBio = 11.0f;     // Larve füttern dauert so viele s (11 ± 2)
         float queenProteinFull = 0.5f;  // mg Eiweiß: Königin gilt als voll versorgt
         float queenProteinUse = 0.2f;   // mg Eiweiß je Kolonietag für Eier (Annahme)
+        float pupaFluidFrom = 0.6f;     // Puppen geben im letzten Teil ihrer Zeit Flüssigkeit ab (ab diesem Anteil; ~6 Tage, Snir 2022)
+        float pupaFluid = 0.002f;       // µl je Aufnahme (Annahme), Zucker 0,1 mol/l
+        float pupaFluidProtein = 0.01f; // mg Eiweiß darin (Aminosäuren; Ammen geben es an junge Larven weiter)
+        float pupaFluidRate = 0.05f;    // Amme neben einer späten Puppe: Chance je s, die Flüssigkeit aufzunehmen
     };
 
     /// Einstellungen der Bewegungsschicht: wie Ameisen laufen, anhalten, tasten, sich putzen und begegnen (Gang),
