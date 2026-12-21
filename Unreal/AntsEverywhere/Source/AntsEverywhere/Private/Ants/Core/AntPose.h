@@ -37,6 +37,7 @@ namespace AntVis
     {
         float callowAge = 600.0f;     // so lange (s) ist eine frisch geschlüpfte Arbeiterin noch hell
         float farDistance = 60.0f;    // ab hier (cm) die ganz einfache Ameise
+        float sexualDetail = 6.0f;    // Geflügelte (ohne eigene Bewegungsschicht) bis hier (cm) mit Beinen in Ruhehaltung
         float larvaSeconds = 60.0f;   // Dauer des Larvenstadiums (Wachstum)
         float eggSeconds = 60.0f, pupaSeconds = 60.0f;
         bool queenParts = true;       // Königin mit eigenen Formen (größere Brust, großer Hinterleib)
@@ -85,7 +86,7 @@ namespace AntVis
     void AddAnt(PoseFrame& out, const AntLook& a, const PoseSettings& ps);
 
     /// Ein Stück Brut, liegend an pos (Boden darunter), mit Drehung um die Hochachse yaw.
-    void AddBrood(PoseFrame& out, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll);
+    void AddBrood(PoseFrame& out, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll, float sizeMul = 1.0f);
     /// Tote Ameise (eingekrümmte Beine) mit Mitte center, Achse fwd, Rückenrichtung up.
     void AddCorpse(PoseFrame& out, float3 center, float3 fwd, float3 up, float size, unsigned id);
     /// Honigtropfen aus Volumen (µl = mm³) an floorPos (water = klarer Wassertropfen).
