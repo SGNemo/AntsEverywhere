@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-AntsEverywhere Bildtest (Unreal 5.8): baut die Terrarium-Szene aus den ColonyLab-Daten auf.
+AntsEverywhere Bildtest (Unreal 5.9): baut die Terrarium-Szene aus den ColonyLab-Daten auf.
 
 Liest aus dem Ordner "Daten" (neben den Ordnern "Unreal" und "Unity"):
   sand.glb, ameisen.glb, marker_*.glb (4 Punkte für die Lage), szene.json, Texturen/*.jpg|*.hdr
