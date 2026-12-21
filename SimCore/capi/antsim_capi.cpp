@@ -1,0 +1,75 @@
+// C-Schnittstelle des Kerns als gemeinsame Bibliothek (libantsimc), damit ColonyLab (C#) den C++-Kern
+// rechnen lassen und seine Auswertung/Bilder unverändert nutzen kann (colonylab ... --engine cpp).
+#include "antsim/SimWorld.h"
+#include "antsim/SettingsTable.h"
+#include <cstring>
+#include <string>
+
+using namespace AntSim;
+
+#if defined(_WIN32)
+#define ANTSIM_API extern "C" __declspec(dllexport)
+#else
+#define ANTSIM_API extern "C" __attribute__((visibility("default")))
+#endif
+
+namespace
+{
+    struct Handle
+    {
+        SoilSettings soil;
+        AntSettings ants;
+        MotionSettings motion;
+        SimWorld world;
+    };
+
+    template <typename T>
+    int Out(const NativeArray<T>& a, void** ptr, int* length, int* elemSize)
+    {
+        *ptr = a.data;
+        *length = a.length;
+        *elemSize = (int)sizeof(T);
+        return 1;
+    }
+}
+
+ANTSIM_API void* antsim_create() { return new Handle(); }
+ANTSIM_API void antsim_destroy(void* h) { delete (Handle*)h; }
+ANTSIM_API void antsim_parallel(int on) { Jobs::Parallel = on != 0; }
+
+/// Einstellung setzen (vor antsim_init). Rückgabe 0 = unbekannter Name.
+ANTSIM_API int antsim_set(void* hp, const char* key, const char* value)
+{
+    auto* h = (Handle*)hp;
+    std::string err;
+    return ApplySetting(h->soil, h->ants, h->motion, key, value, err) ? 1 : 0;
+}
+
+ANTSIM_API void antsim_init(void* hp, unsigned int seed)
+{
+    auto* h = (Handle*)hp;
+    h->world.Init(&h->soil, &h->ants, seed, &h->motion);
+}
+
+ANTSIM_API void antsim_step(void* hp, int ticks) { ((Handle*)hp)->world.Step(ticks); }
+ANTSIM_API long long antsim_tick(void* hp) { return ((Handle*)hp)->world.Tick; }
+ANTSIM_API int antsim_soil_top(void* hp) { return ((Handle*)hp)->world.Soil.SoilTop; }
+
+/// Zeiger auf ein Zustands-Array, Namen wie in "colonylab trace" (z. B. "Soil.Cells"). 0 = unbekannt.
+ANTSIM_API int antsim_array(void* hp, const char* name, void** ptr, int* length, int* elemSize)
+{
+    SimWorld& w = ((Handle*)hp)->world;
+    std::string n = name;
+#define A(part, obj, field) if (n == part "." #field) return Out(obj.field, ptr, length, elemSize);
+    A("Soil", w.Soil, Cells) A("Soil", w.Soil, Moisture) A("Soil", w.Soil, HeightMap) A("Soil", w.Soil, InitialHeight)
+    A("Soil", w.Soil, ChunkDirty) A("Soil", w.Soil, ChunkActive) A("Soil", w.Soil, ChunkLayers) A("Soil", w.Soil, Stats)
+    A("Ants", w.Ants, Ants) A("Ants", w.Ants, BroodItems) A("Ants", w.Ants, DigPher) A("Ants", w.Ants, TrailPher)
+    A("Ants", w.Ants, BuildPher) A("Ants", w.Ants, Chambers) A("Ants", w.Ants, ChamberShape) A("Ants", w.Ants, ChamberInfo)
+    A("Ants", w.Ants, DistOut) A("Ants", w.Ants, DistRest) A("Ants", w.Ants, DistBrood) A("Ants", w.Ants, DistPupa)
+    A("Ants", w.Ants, ExitMark) A("Ants", w.Ants, Crowd) A("Ants", w.Ants, Stats) A("Ants", w.Ants, GaitSpeed)
+    A("Ants", w.Ants, FoodTrail) A("Ants", w.Ants, Recruit) A("Ants", w.Ants, Food) A("Ants", w.Ants, FoodSources)
+    A("Motion", w.Motion, Gait) A("Motion", w.Motion, Speed) A("Motion", w.Motion, Bodies)
+    A("Food", w.Motion.Food, Food) A("Food", w.Motion.Food, LarvaFood) A("Food", w.Motion.Food, Sources) A("Food", w.Motion.Food, Stats)
+#undef A
+    return 0;
+}

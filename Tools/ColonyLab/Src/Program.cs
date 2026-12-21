@@ -48,6 +48,7 @@ namespace ColonyLab
     --snap H           alle H Stunden Bilder + Kennzahlen (Standard: 6 Zeitpunkte)
     --seed N           Zufallszahl (Standard 1). Gleicher Seed + gleiche Werte = gleiches Nest.
     --seeds 1,2,3      mehrere Läufe, je eigener Unterordner + Vergleichstabelle (laufen gleichzeitig)
+    --engine cpp       mit dem C++-Kern rechnen (SimCore, wie im Unreal-Spiel; Auswertung gleich)
     --jobs N           so viele Seeds gleichzeitig (Standard: so viele wie Kerne; 1 = nacheinander)
     --ants N           Koloniegröße (Ziel). Kurz für --set antCount=N
     --set name=wert    beliebigen Wert aus SoilSettings/AntSettings ändern (mehrfach möglich), z. B. --set digChance=0.0001
@@ -89,6 +90,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             public string Out, Name;
             public bool Images = true, Quiet, Small, Profile, ImagesAtEnd;
             public int Jobs;
+            public string Engine = "cs";
         }
 
         internal static Options Parse(string[] a)
@@ -120,6 +122,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                     case "--images-at-end": o.ImagesAtEnd = true; break;
                     case "--profile": o.Profile = true; break;
                     case "--jobs": o.Jobs = int.Parse(Next(), C); break;
+                    case "--engine": o.Engine = Next().ToLowerInvariant(); if (o.Engine != "cs" && o.Engine != "cpp") throw new ArgumentException("--engine cs|cpp"); break;
                     default: throw new ArgumentException($"Unbekannte Option {a[i]}");
                 }
             }
@@ -223,6 +226,13 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             double analyzeMs = 0, imageMs = 0;
             using var sim = new SimWorld();
             sim.Init(soilSettings, antSettings, Math.Max(1u, seed), motionSettings);
+            CppEngine cpp = null;
+            if (o.Engine == "cpp")
+            {
+                CppEngine.SetupLibrary(ToolDir());
+                cpp = new CppEngine(soilSettings, antSettings, motionSettings, Math.Max(1u, seed));
+            }
+            using var cppDispose = cpp;
             long totalTicks = (long)Math.Round(o.Hours * 3600 / SimWorld.TickSeconds);
             long snapTicks = Math.Max(20, (long)Math.Round(o.Snap * 3600 / SimWorld.TickSeconds));
             var frames = new List<(Snapshot s, Metrics m, string dir)>();
@@ -234,6 +244,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             while (true)
             {
                 double ta = sw.Elapsed.TotalMilliseconds;
+                cpp?.CopyInto(sim);
                 var snap = Snapshot.From(sim);
                 var m = Analyzer.Analyze(snap, frames.Count > 0 ? frames[^1].s : null);
                 analyzeMs += sw.Elapsed.TotalMilliseconds - ta;
@@ -263,7 +274,11 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 if (done >= totalTicks) break;
                 long step = Math.Min(snapTicks, totalTicks - done);
                 // in 1-Sekunden-Häppchen wie Unity-Frames: Grab-Stopp wird dazwischen nachgeführt
-                for (long k = 0; k < step; k += 20) sim.Step((int)Math.Min(20, step - k));
+                for (long k = 0; k < step; k += 20)
+                {
+                    if (cpp != null) cpp.Step((int)Math.Min(20, step - k));
+                    else sim.Step((int)Math.Min(20, step - k));
+                }
                 done += step;
             }
             File.WriteAllText(Path.Combine(dir, "metrics.csv"), csv.ToString());
