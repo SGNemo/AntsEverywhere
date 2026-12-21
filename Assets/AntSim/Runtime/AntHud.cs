@@ -10,7 +10,7 @@ namespace AntSim
     {
         AntSimulation sim;
         TerrariumCamera cam;
-        Rect panel = new Rect(10, 10, 330, 10);
+        Rect panel = new Rect(10, 10, 360, 10);
         bool showHelp = true;
         bool collapsed;
         float fps;
@@ -33,7 +33,7 @@ namespace AntSim
             if (Time.unscaledDeltaTime > 0f)
                 fps = Mathf.Lerp(fps, 1f / Time.unscaledDeltaTime, 0.05f);
             if (cam == null && Camera.main != null) cam = Camera.main.GetComponent<TerrariumCamera>();
-            if (cam != null && sim != null) sim.cut = new CutInfo { side = cam.Side, depth = cutDepth };
+            if (cam != null && sim != null) sim.cut = new CutInfo { side = cam.Side, depth = cutDepth, topY = sim.SoilTop };
         }
 
         void OnGUI()
@@ -45,7 +45,7 @@ namespace AntSim
                 title = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Bold };
             }
 
-            panel = GUILayout.Window(4711, panel, DrawPanel, "AntsEverywhere – Physik-Prototyp", GUILayout.Width(330));
+            panel = GUILayout.Window(4711, panel, DrawPanel, "AntsEverywhere – Physik-Prototyp", GUILayout.Width(360));
             HandleInput(Event.current);
         }
 
@@ -59,11 +59,13 @@ namespace AntSim
             }
 
             // --- Zahlen ---
-            GUILayout.Label($"Ameisen: {sim.AntCount}   (tragen gerade: {sim.CarryingAnts})", small);
+            GUILayout.Label(sim.ActiveAnts < sim.AntCount
+                ? $"Ameisen: {sim.ActiveAnts} von {sim.AntCount} geschlüpft   (tragen gerade: {sim.CarryingAnts})"
+                : $"Ameisen: {sim.AntCount}   (tragen gerade: {sim.CarryingAnts})", small);
             GUILayout.Label($"Körner gegraben: {sim.Dug}   abgelegt: {sim.Dropped}", small);
             GUILayout.Label($"Einstürze: {sim.Collapses}   Boden-Feuchte Ø: {sim.AverageMoisture * 100f:0}%", small);
-            GUILayout.Label($"Nest fertig: {sim.NestProgress * 100f:0}% (Platz für {sim.AntCount} Ameisen)", small);
-            GUILayout.Label($"Simulierte Zeit: {FormatTime(sim.SimulatedSeconds)}", small);
+            GUILayout.Label($"Nest fertig: {sim.NestProgress * 100f:0}% (Platz für {sim.ActiveAnts} Ameisen)   Kammern: {sim.Chambers}", small);
+            GUILayout.Label($"Simulierte Zeit: {FormatTime(sim.SimulatedSeconds)}   Nest-Nummer: {sim.RandomSeedUsed}", small);
             GUILayout.Label($"FPS: {fps:0}   Rechenzeit: {sim.SimMilliseconds:0.0} ms   Tempo: {sim.EffectiveSpeed:0}×", small);
 
             // --- Zeit ---
@@ -88,10 +90,12 @@ namespace AntSim
             if (cam != null)
             {
                 GUILayout.BeginHorizontal();
-                for (int s = 0; s < 4; s++)
+                for (int s = 0; s < 5; s++)
                 {
                     if (GUILayout.Toggle(cam.Side == s, $"{s + 1} {TerrariumCamera.SideNames[s]}", "Button") && cam.Side != s)
-                        cam.SnapToSide(s);
+                    {
+                        if (s == 4) cam.SnapToTop(); else cam.SnapToSide(s);
+                    }
                 }
                 GUILayout.EndHorizontal();
             }
@@ -99,8 +103,12 @@ namespace AntSim
             bool sh = GUILayout.Toggle(sim.shadows, " Schatten");
             if (sh != sim.shadows) sim.SetShadows(sh);
 
-            int maxCut = Mathf.Max(sim.Grid.size.x, sim.Grid.size.z) - 2;
-            GUILayout.Label($"Schnitt (Blick ins Innere): {cutDepth * sim.Grid.cell:0.0} cm von der Scheibe", small);
+            bool fromTop = cam != null && cam.Side == 4;
+            int maxCut = fromTop ? sim.SoilTop - 1 : Mathf.Max(sim.Grid.size.x, sim.Grid.size.z) - 2;
+            cutDepth = Mathf.Min(cutDepth, maxCut);
+            GUILayout.Label(fromTop
+                ? $"Schnitt von oben: {cutDepth * sim.Grid.cell:0.0} cm unter der Erdoberfläche"
+                : $"Schnitt (Blick ins Innere): {cutDepth * sim.Grid.cell:0.0} cm von der Scheibe", small);
             cutDepth = Mathf.RoundToInt(GUILayout.HorizontalSlider(cutDepth, 0, maxCut));
 
             // --- Boden ---
@@ -115,8 +123,10 @@ namespace AntSim
             // --- Kolonie ---
             GUILayout.Space(6);
             GUILayout.Label("Neustart", title);
-            GUILayout.Label($"Anzahl Ameisen: {antCountSetting}", small);
+            GUILayout.Label(sim.settings.colonyGrows ? $"Koloniegröße (Ziel): {antCountSetting}" : $"Anzahl Ameisen: {antCountSetting}", small);
             antCountSetting = Mathf.RoundToInt(GUILayout.HorizontalSlider(antCountSetting, 10, 10000) / 10f) * 10;
+            sim.settings.colonyGrows = GUILayout.Toggle(sim.settings.colonyGrows,
+                $" Kolonie wächst (Start mit {sim.settings.startWorkers}, Bau in Stufen)");
             if (GUILayout.Button("Terrarium neu starten"))
             {
                 sim.settings.antCount = antCountSetting;
@@ -133,7 +143,7 @@ namespace AntSim
                 GUILayout.Label(
                     "Maus: rechte Taste ziehen = drehen, linke Taste ziehen (neben dem Feld) = drehen, " +
                     "Mausrad = zoomen, mittlere Taste ziehen = verschieben.\n" +
-                    "Tasten: 1-4 = Seite wählen, Pfeil links/rechts = nächste Seite, Pfeil hoch/runter = kippen, P = Duftspuren, " +
+                    "Tasten: 1-4 = Seite wählen, 5 = von oben (Schnitt-Regler = waagerechter Schnitt), Pfeil links/rechts = nächste Seite, Pfeil hoch/runter = kippen, P = Duftspuren, " +
                     "Leertaste = Pause, +/- = schneller/langsamer, R = Ansicht zurücksetzen.", small);
             }
 
@@ -191,8 +201,9 @@ namespace AntSim
                         case KeyCode.Alpha2: case KeyCode.Keypad2: cam.SnapToSide(1); break;
                         case KeyCode.Alpha3: case KeyCode.Keypad3: cam.SnapToSide(2); break;
                         case KeyCode.Alpha4: case KeyCode.Keypad4: cam.SnapToSide(3); break;
-                        case KeyCode.LeftArrow: cam.SnapToSide((cam.Side + 3) % 4); break;
-                        case KeyCode.RightArrow: cam.SnapToSide((cam.Side + 1) % 4); break;
+                        case KeyCode.Alpha5: case KeyCode.Keypad5: cam.SnapToTop(); break;
+                        case KeyCode.LeftArrow: cam.SnapToSide((cam.HorizontalSide + 3) % 4); break;
+                        case KeyCode.RightArrow: cam.SnapToSide((cam.HorizontalSide + 1) % 4); break;
                         case KeyCode.UpArrow: cam.Rotate(0f, 10f); break;
                         case KeyCode.DownArrow: cam.Rotate(0f, -10f); break;
                         case KeyCode.P: sim.showPheromones = !sim.showPheromones; break;

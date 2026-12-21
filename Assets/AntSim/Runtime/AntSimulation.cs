@@ -17,7 +17,7 @@ namespace AntSim
         public SimSettings settings = new SimSettings();
 
         // Wenn sich die Standardwerte im Code ändern, werden alte, in der Szene gespeicherte Werte ersetzt.
-        const int CurrentSettingsVersion = 3;
+        const int CurrentSettingsVersion = 5;
         [SerializeField, HideInInspector] int settingsVersion;
 
         [Header("Zeit")]
@@ -35,9 +35,11 @@ namespace AntSim
         public GridInfo Grid { get; private set; }
         NativeArray<byte> cells;
         NativeArray<float> moisture, moistureTmp;
-        NativeArray<float> digPher, trailPher;
+        NativeArray<float> digPher, trailPher, buildPher;
         NativeArray<byte> chunkDirty, chunkActive;
         NativeArray<int> heightMap, initialHeight, crowd;
+        NativeArray<float4> chambers;
+        const int MaxChambers = 64;
         CrowdGrid crowdGrid;
         float digDemand = 1f;
         NativeArray<Ant> ants;
@@ -73,8 +75,16 @@ namespace AntSim
         public int Dropped => initialized ? stats[Stat.Dropped] : 0;
         public int Collapses => initialized ? stats[Stat.Collapses] : 0;
         /// <summary>0..1: Wie weit ist das Nest für die jetzige Koloniegröße fertig gegraben?</summary>
-        public float NestProgress => 1f - digDemand;
+        public float NestProgress => initialized ? math.saturate(stats[Stat.NestVolume] / NestTarget) : 0f;
+        public int Chambers => initialized ? stats[Stat.Chambers] : 0;
+        float NestTarget => math.max(1f, settings.nestVolumePerAnt * ActiveAnts * math.pow(Grid.cell * 10f, -3f));
+        /// <summary>Höchste ursprüngliche Erdoberfläche (Zelle), Bezug für den Schnitt von oben.</summary>
+        public int SoilTop { get; private set; }
         public int CarryingAnts { get; private set; }
+        /// <summary>Schon geschlüpfte Arbeiterinnen (bei wachsender Kolonie weniger als AntCount).</summary>
+        public int ActiveAnts => initialized ? stats[Stat.Hatched] : 0;
+        /// <summary>Zufallszahl dieses Nests. Im Inspector unter randomSeed eintragen, um es genau so wieder zu bekommen.</summary>
+        public uint RandomSeedUsed { get; private set; }
         public double SimulatedSeconds { get; private set; }
         /// <summary>Tatsächlich erreichter Zeitraffer (kann bei schwachem PC unter dem gewählten liegen).</summary>
         public float EffectiveSpeed { get; private set; }
@@ -158,6 +168,9 @@ namespace AntSim
         void Init()
         {
             var s = settings;
+            // Zufall, der sich wiederholen lässt: gleiche Zahl = gleiches Nest.
+            RandomSeedUsed = s.randomSeed != 0 ? (uint)s.randomSeed : (uint)UnityEngine.Random.Range(1, 1000000);
+            seed = RandomSeedUsed;
             Grid = GridInfo.Create(s.sizeX, s.sizeY, s.sizeZ, s.cellSize);
             var g = Grid;
             simParams = SimParams.From(s);
@@ -167,12 +180,14 @@ namespace AntSim
             moistureTmp = new NativeArray<float>(g.CellCount, Allocator.Persistent);
             digPher = new NativeArray<float>(g.CellCount, Allocator.Persistent);
             trailPher = new NativeArray<float>(g.CellCount, Allocator.Persistent);
+            buildPher = new NativeArray<float>(g.CellCount, Allocator.Persistent);
             chunkDirty = new NativeArray<byte>(g.ChunkCount, Allocator.Persistent);
             chunkActive = new NativeArray<byte>(g.ChunkCount, Allocator.Persistent);
             heightMap = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
             initialHeight = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
             crowdGrid = CrowdGrid.Create(g);
             crowd = new NativeArray<int>(crowdGrid.Count, Allocator.Persistent);
+            chambers = new NativeArray<float4>(MaxChambers, Allocator.Persistent);
             digDemand = 1f;
             stats = new NativeArray<int>(Stat.Count, Allocator.Persistent);
 
@@ -191,6 +206,7 @@ namespace AntSim
             while (RemeshDirtyChunks(MeshPool) > 0) { }
 
             tickAccumulator = 0;
+            tickCounter = 0;
             SimulatedSeconds = 0;
             initialized = true;
         }
@@ -199,6 +215,7 @@ namespace AntSim
         {
             var g = Grid;
             var s = settings;
+            SoilTop = 0;
             for (int z = 0; z < g.size.z; z++)
             for (int x = 0; x < g.size.x; x++)
             {
@@ -211,6 +228,7 @@ namespace AntSim
                     moisture[i] = Mathf.Clamp01(s.startMoisture); // überall gleich feucht (Nass/Trocken kommt später)
                 }
                 initialHeight[x + g.size.x * z] = h;
+                SoilTop = math.max(SoilTop, h);
             }
         }
 
@@ -242,6 +260,24 @@ namespace AntSim
             for (int x = cx - 3; x <= cx + 3; x++)
                 digPher[g.Index(x, top - depth, z)] = 3f;
             nestEntrance = new int3(cx, top + 1, cz);
+            // Die Gründungskammer ist die erste Kammer des Nests.
+            chambers[0] = new float4(cx, top - depth + 2, cz, 1f);
+            stats[Stat.Chambers] = 1;
+        }
+
+        /// <summary>Freie Zelle in der Gründungskammer (dort schlüpfen neue Arbeiterinnen).</summary>
+        int3 HatchCell(ref Unity.Mathematics.Random rng)
+        {
+            var g = Grid;
+            float4 ch = chambers[0];
+            for (int tries = 0; tries < 40; tries++)
+            {
+                var c = new int3((int)ch.x + rng.NextInt(-4, 5), (int)ch.y + rng.NextInt(-2, 3), (int)ch.z + rng.NextInt(-2, 5));
+                if (g.InBounds(c) && cells[g.Index(c)] == CellType.Air) return c;
+            }
+            var e = nestEntrance;
+            while (e.y < g.size.y - 1 && cells[g.Index(e)] != CellType.Air) e.y++;
+            return e;
         }
 
         void SpawnAnts(int count)
@@ -250,13 +286,16 @@ namespace AntSim
             ants = new NativeArray<Ant>(count, Allocator.Persistent);
             intents = new NativeArray<AntIntent>(count, Allocator.Persistent);
             var rng = new Unity.Mathematics.Random(seed++ | 1u);
+            bool grows = settings.colonyGrows;
+            int startActive = grows ? math.clamp(settings.startWorkers, 1, count) : count;
+            stats[Stat.Hatched] = startActive;
             for (int i = 0; i < count; i++)
             {
                 int x = rng.NextInt(2, g.size.x - 2);
                 int z = rng.NextInt(2, g.size.z - 2);
                 int y = 0;
                 while (y < g.size.y - 1 && cells[g.Index(x, y, z)] != CellType.Air) y++;
-                var c = new int3(x, y, z);
+                var c = grows ? HatchCell(ref rng) : new int3(x, y, z);
                 float ang = rng.NextFloat(0f, math.PI * 2f);
                 ants[i] = new Ant
                 {
@@ -265,8 +304,10 @@ namespace AntSim
                     progress = rng.NextFloat(),
                     stepLength = 1f,
                     heading = new float3(math.cos(ang), 0f, math.sin(ang)),
-                    state = AntState.Explore,
-                    rng = new Unity.Mathematics.Random((uint)(i * 7919 + 17) | 1u),
+                    state = i < startActive ? AntState.Explore : AntState.Unborn,
+                    rng = new Unity.Mathematics.Random(((uint)(i * 7919 + 17) ^ (RandomSeedUsed * 2654435761u)) | 1u),
+                    eagerness = 1f + settings.traitSpread * rng.NextFloat(-1f, 1f),
+                    pace = 1f + 0.5f * settings.traitSpread * rng.NextFloat(-1f, 1f),
                 };
             }
         }
@@ -484,13 +525,21 @@ namespace AntSim
                 if (tickCounter % 200 == 0) // Nestgröße messen (für den Grab-Stopp)
                     h = new NestVolumeJob { grid = g, cells = cells, initialHeight = initialHeight, stats = stats }.Schedule(h);
 
+                if (settings.colonyGrows && tickCounter % 20 == 0)
+                    h = new HatchJob
+                    {
+                        grid = g, tick = tickCounter, startWorkers = settings.startWorkers, seed = RandomSeedUsed,
+                        ticksPerHatch = (long)math.max(1f, settings.hatchSeconds / TickSeconds),
+                        fallback = nestEntrance, cells = cells, chambers = chambers, ants = ants, stats = stats,
+                    }.Schedule(h);
+
                 h = new CrowdCountJob { crowdGrid = crowdGrid, ants = ants, crowd = crowd }.Schedule(h);
 
                 h = new AntDecideJob
                 {
                     grid = g, p = simParams, dt = TickSeconds, nestEntrance = nestEntrance,
-                    digDemand = digDemand, crowdGrid = crowdGrid, crowd = crowd,
-                    cells = cells, moisture = moisture, digPher = digPher, trailPher = trailPher, heightMap = heightMap,
+                    digDemand = digDemand, crowdGrid = crowdGrid, crowd = crowd, chambers = chambers,
+                    cells = cells, moisture = moisture, digPher = digPher, trailPher = trailPher, buildPher = buildPher, heightMap = heightMap,
                     initialHeight = initialHeight, ants = ants, intents = intents,
                 }.Schedule(ants.Length, 64, h);
 
@@ -498,14 +547,14 @@ namespace AntSim
                 {
                     grid = g, p = simParams, activeTicks = 40,
                     ants = ants, intents = intents, cells = cells, moisture = moisture,
-                    digPher = digPher, trailPher = trailPher,
+                    digPher = digPher, trailPher = trailPher, buildPher = buildPher,
                     chunkDirty = chunkDirty, chunkActive = chunkActive, stats = stats, heightMap = heightMap,
-                    initialHeight = initialHeight,
+                    initialHeight = initialHeight, chambers = chambers,
                 }.Schedule(h);
 
                 h = new GrainPhysicsJob
                 {
-                    grid = g, p = simParams, rng = new Unity.Mathematics.Random(seed++ | 1u),
+                    grid = g, p = simParams, rng = new Unity.Mathematics.Random((RandomSeedUsed ^ (uint)(tickCounter * 2654435761L)) | 1u),
                     fullSweep = tickCounter % 200 == 0, activeTicks = 40,
                     cells = cells, moisture = moisture, chunkDirty = chunkDirty, chunkActive = chunkActive, stats = stats,
                 }.Schedule(h);
@@ -527,7 +576,8 @@ namespace AntSim
                     {
                         digFactor = math.pow(0.5f, sec / math.max(1f, settings.digHalfLife)),
                         trailFactor = math.pow(0.5f, sec / math.max(1f, settings.trailHalfLife)),
-                        digPher = digPher, trailPher = trailPher,
+                        buildFactor = math.exp(-sec / math.max(1f, settings.buildLifetime)),
+                        digPher = digPher, trailPher = trailPher, buildPher = buildPher,
                     }.Schedule(g.CellCount, 4096, h);
                 }
             }
@@ -644,8 +694,7 @@ namespace AntSim
         {
             int volume = stats[Stat.NestVolume];
             if (volume <= 0) return; // noch nicht gemessen
-            float target = math.max(1f, settings.nestVolumePerAnt * ants.Length * math.pow(Grid.cell * 10f, -3f));
-            digDemand = math.saturate((1f - volume / target) * 4f);
+            digDemand = math.saturate((1f - volume / NestTarget) * 4f);
         }
 
         void UpdateStats()
@@ -739,11 +788,13 @@ namespace AntSim
             if (moistureTmp.IsCreated) moistureTmp.Dispose();
             if (digPher.IsCreated) digPher.Dispose();
             if (trailPher.IsCreated) trailPher.Dispose();
+            if (buildPher.IsCreated) buildPher.Dispose();
             if (chunkDirty.IsCreated) chunkDirty.Dispose();
             if (chunkActive.IsCreated) chunkActive.Dispose();
             if (heightMap.IsCreated) heightMap.Dispose();
             if (initialHeight.IsCreated) initialHeight.Dispose();
             if (crowd.IsCreated) crowd.Dispose();
+            if (chambers.IsCreated) chambers.Dispose();
             if (ants.IsCreated) ants.Dispose();
             if (intents.IsCreated) intents.Dispose();
             if (stats.IsCreated) stats.Dispose();

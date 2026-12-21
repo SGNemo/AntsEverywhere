@@ -23,9 +23,12 @@ namespace AntSim
 
         [ReadOnly] public NativeArray<byte> cells;
         [ReadOnly] public NativeArray<int> crowd;
+        /// <summary>Geplante Kammern: xyz = Mitte (Zelle), w = 1 wenn belegt.</summary>
+        [ReadOnly] public NativeArray<float4> chambers;
         [ReadOnly] public NativeArray<float> moisture;
         [ReadOnly] public NativeArray<float> digPher;
         [ReadOnly] public NativeArray<float> trailPher;
+        [ReadOnly] public NativeArray<float> buildPher;
         [ReadOnly] public NativeArray<int> heightMap;
         [ReadOnly] public NativeArray<int> initialHeight;
 
@@ -37,9 +40,14 @@ namespace AntSim
             Ant a = ants[i];
             var intent = new AntIntent { action = AntIntent.None, target = -1, moved = 0 };
 
+            if (a.state == AntState.Unborn)
+            {
+                intents[i] = intent; // noch nicht geschlüpft
+                return;
+            }
             if (a.state == AntState.Carry) a.carryTime += dt;
 
-            a.progress += p.antSpeed * dt / (math.max(a.stepLength, 0.1f) * grid.cell);
+            a.progress += p.antSpeed * a.pace * dt / (math.max(a.stepLength, 0.1f) * grid.cell);
             if (a.progress < 1f)
             {
                 ants[i] = a;
@@ -119,6 +127,8 @@ namespace AntSim
                         // draußen: auf dem Boden bleiben, nicht die Scheibe hochklettern
                         if (dy > 0) w *= 0.25f;
                         if (soilFaces == 0) w *= 0.2f;
+                        // Bauduft: zu Stellen, wo frisch abgelegt wurde (so entstehen Hügel statt verstreuter Körner)
+                        w *= 1f + p.buildFollow * buildPher[ni];
                     }
                 }
                 else
@@ -128,7 +138,13 @@ namespace AntSim
                     float digSmell = digPher[ni] + 0.5f * SmellAhead(n, d, digPher);
                     w *= 1f + p.trailFollow * trailSmell + p.digFollow * digSmell;
                     if (atSurface) w *= math.exp(p.homeBias * math.dot(dir, toNest)); // zurück zum Eingang
-                    else w *= math.exp(-p.downBias * dy);                             // im Nest: zur Grabfront nach unten
+                    else
+                    {
+                        w *= math.exp(-p.downBias * dy); // im Nest: leicht nach unten
+                        // Gedränge meiden: Wo schon viele stehen, gehen Neue lieber woanders hin
+                        // (sonst sammeln sich bei vielen Ameisen alle am tiefsten Punkt).
+                        w /= 1f + p.crowdAvoid * crowd[crowdGrid.Index(n)];
+                    }
                     if (onTrail) w *= math.exp(-0.5f * p.downBias * dy);
                 }
 
@@ -255,6 +271,21 @@ namespace AntSim
             float total = 0f;
             int chosen = -1;
 
+            // Kammern (Lagerräume, Brutkammern): Liegt die Ameise an einer geplanten Kammer, darf sie dort
+            // auch in die Breite graben – bis die flache, runde Kammer fertig ist.
+            var nearChambers = new int4(-1, -1, -1, -1);
+            int nearCount = 0;
+            for (int k = 0; k < chambers.Length && nearCount < 4; k++)
+            {
+                float4 ch = chambers[k];
+                if (ch.w <= 0f) continue;
+                float3 d = (float3)c - ch.xyz;
+                if (math.abs(d.y) <= p.chamberHeight + 2f && math.lengthsq(d.xz) <= (p.chamberRadius + 2f) * (p.chamberRadius + 2f))
+                    nearChambers[nearCount++] = k;
+            }
+            float chamberTotal = 0f;
+            int chamberChosen = -1;
+
             // Körner direkt vor dem Kopf lösen (mit den Mandibeln, Nachbarzellen). Weil die Ameise
             // rundherum Platz braucht, werden die Gänge dabei etwa 3 mm breit – wie bei echten Lasius niger.
             for (int dz = -1; dz <= 1; dz++)
@@ -276,33 +307,61 @@ namespace AntSim
 
                 float3 dir = math.normalize(new float3(dx, dy, dz));
                 float facing = math.dot(dir, a.heading);
-                if (facing < 0.4f) continue; // nur was vor dem Kopf liegt, nicht seitlich oder hinten
+                bool chamberCell = nearCount > 0 && InChamber(n, nearChambers, nearCount);
+                if (facing < (chamberCell ? -0.2f : 0.4f)) continue; // nur was vor dem Kopf liegt, nicht seitlich oder hinten
                 float localPher = 1f + p.digPheromoneBoost * math.max(digPher[ci], digPher[ni]);
-                float prob = p.digChance * localPher * DigMoistureFactor(moisture[ni]) * crowdFactor * digDemand;
+                float prob = p.digChance * a.eagerness * localPher * DigMoistureFactor(moisture[ni]) * crowdFactor * digDemand;
                 prob *= math.exp(p.forwardDig * facing); // genau vor dem Kopf am liebsten
-                prob *= dy < 0 ? p.digDownBias : dy > 0 ? 0.3f : 1f;
+                prob *= dy < 0 ? p.digDownBias : dy > 0 ? 0.5f : 1f;
                 if (t == CellType.Loose) prob *= 1.5f;
                 // Ameisen halten sich gern an Wänden (Thigmotaxis): nahe der Scheibe wird lieber gegraben,
                 // deshalb laufen viele Gänge direkt am Glas entlang und sind von außen zu sehen.
                 int glassDist = math.min(math.min(n.x, grid.size.x - 1 - n.x), math.min(n.z, grid.size.z - 1 - n.z));
                 prob *= 1f + p.wallBoost * math.exp(-glassDist / 3f);
 
-                total += prob;
-                if (a.rng.NextFloat() * total < prob) chosen = ni;
+                if (chamberCell)
+                {
+                    chamberTotal += prob;
+                    if (a.rng.NextFloat() * chamberTotal < prob) chamberChosen = ni;
+                }
+                else
+                {
+                    total += prob;
+                    if (a.rng.NextFloat() * total < prob) chosen = ni;
+                }
             }
 
-            if (chosen < 0) return -1;
+            if (chosen < 0 && chamberChosen < 0) return -1;
 
             const float MaxTip = 60f;
+            float chamberWeight = chamberTotal * p.chamberTip;
             float roll = a.rng.NextFloat();
-            if (roll >= math.min(total * MaxTip, 0.9f)) return -1; // klappt auch am engsten Gang-Ende nicht
+            if (roll >= math.min(total * MaxTip + chamberWeight, 0.9f)) return -1; // klappt auch am engsten Gang-Ende nicht
+            if (chosen < 0)
+                return roll < math.min(chamberWeight, 0.9f) ? chamberChosen : -1;
 
             // Würfel 7 × 7 × 7 mm um die Ameise: Gang-Ende (eng) ~ 0,13, gerader Gang ~ 0,18,
             // breiter Schacht oder Kammer ~ 0,5 und mehr. Steile Kurve: vorne am Gang-Ende wird ein
             // Vielfaches gegraben, in weiten Räumen kaum – so bleiben Gänge etwa ameisenbreit.
             float open = Openness(c, 3, p.glassOpenness) / 342f;
             float tip = math.min(MaxTip, math.exp(p.tipSharpness * (0.3f - open)));
-            return roll < math.min(total * tip, 0.9f) ? chosen : -1;
+            float tunnelWeight = total * tip;
+            if (roll >= math.min(tunnelWeight + chamberWeight, 0.9f)) return -1;
+            if (chamberChosen < 0) return chosen;
+            return a.rng.NextFloat() * (tunnelWeight + chamberWeight) < tunnelWeight ? chosen : chamberChosen;
+        }
+
+        /// <summary>Liegt q in einer der Kammern? Kammern sind flach: breit, aber nur wenige mm hoch.</summary>
+        bool InChamber(int3 q, int4 near, int count)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                float4 ch = chambers[near[k]];
+                float3 d = (float3)q - ch.xyz;
+                float r = p.chamberRadius, h = p.chamberHeight;
+                if ((d.x * d.x + d.z * d.z) / (r * r) + d.y * d.y / (h * h) <= 1f) return true;
+            }
+            return false;
         }
 
         bool ShouldDrop(ref Ant a, int3 c, int ci)
@@ -347,7 +406,9 @@ namespace AntSim
                     if (grid.InBounds(q) && cells[grid.Index(q)] == CellType.Loose) looseNear++;
                 }
 
-                prob = p.dropChance * (1f + p.moundBoost * looseNear / 9f) / (1f + p.entranceAvoid * digPher[ci]);
+                // Khuong 2016: Ablegen wird wahrscheinlicher, je mehr Körner daliegen und je frischer der Bauduft ist.
+                prob = p.dropChance * (1f + p.moundBoost * looseNear / 9f) * (1f + p.buildBoost * buildPher[ci])
+                       / (1f + p.entranceAvoid * digPher[ci]);
             }
 
             return a.rng.NextFloat() < prob;
@@ -370,11 +431,47 @@ namespace AntSim
         public NativeArray<float> moisture;
         public NativeArray<float> digPher;
         public NativeArray<float> trailPher;
+        public NativeArray<float> buildPher;
         public NativeArray<byte> chunkDirty;
         public NativeArray<byte> chunkActive;
         public NativeArray<int> stats;
         [ReadOnly] public NativeArray<int> heightMap;
         [ReadOnly] public NativeArray<int> initialHeight;
+        public NativeArray<float4> chambers;
+
+        /// <summary>
+        /// Neue Kammer planen: Echte Lasius-niger-Nester haben entlang der Gänge alle paar Zentimeter flache
+        /// Kammern (für Brut und Vorräte). Ab und zu wird an einer frischen Grabstelle eine Kammer angelegt,
+        /// wenn sie tief genug liegt und keine andere Kammer in der Nähe ist.
+        /// </summary>
+        void MaybePlanChamber(int3 dug, ref Ant a)
+        {
+            if (a.rng.NextFloat() >= p.chamberChance) return;
+            int depth = initialHeight[grid.Column(dug)] - dug.y;
+            if (depth < p.chamberMinDepth) return;
+            if (dug.y < p.chamberHeight + 2) return;
+            int free = -1;
+            for (int k = 0; k < chambers.Length; k++)
+            {
+                float4 ch = chambers[k];
+                if (ch.w <= 0f) { if (free < 0) free = k; continue; }
+                if (math.distance((float3)dug, ch.xyz) < p.chamberSpacing) return;
+            }
+            if (free < 0) return;
+            float3 center = dug;
+            // Nahe einer Scheibe wird die Kammer direkt ans Glas gelegt (wie in einer Ameisenfarm sichtbar).
+            int gx = math.min(dug.x, grid.size.x - 1 - dug.x), gz = math.min(dug.z, grid.size.z - 1 - dug.z);
+            if (math.min(gx, gz) <= 6)
+            {
+                if (gz <= gx) center.z = dug.z < grid.size.z / 2 ? 1f : grid.size.z - 2f;
+                else center.x = dug.x < grid.size.x / 2 ? 1f : grid.size.x - 2f;
+            }
+            else if (a.rng.NextFloat() > 0.3f) return; // tief im Block seltener
+            center.x = math.clamp(center.x, 1f, grid.size.x - 2f);
+            center.z = math.clamp(center.z, 1f, grid.size.z - 2f);
+            chambers[free] = new float4(center, 1f);
+            stats[Stat.Chambers] = stats[Stat.Chambers] + 1;
+        }
 
         /// <summary>
         /// Nach dem Graben: Bleibt daneben ein einzelner Erdkrümel stehen (fast rundherum Luft),
@@ -403,6 +500,7 @@ namespace AntSim
             for (int i = 0; i < ants.Length; i++)
             {
                 Ant a = ants[i];
+                if (a.state == AntState.Unborn) continue;
                 AntIntent it = intents[i];
 
                 if (it.action == AntIntent.Dig)
@@ -423,6 +521,7 @@ namespace AntSim
                         int3 dug = grid.Coord(it.target);
                         SoilUtil.MarkChanged(grid, dug, chunkDirty, chunkActive, activeTicks);
                         LoosenCrumbs(dug);
+                        MaybePlanChamber(dug, ref a);
                     }
                 }
                 else if (it.action == AntIntent.Drop)
@@ -440,6 +539,14 @@ namespace AntSim
                         a.prev = up;
                         a.cell = up;
                         a.progress = 0f;
+                        // Bauduft an der Ablagestelle (Luftzellen rund um das neue Korn)
+                        for (int k = 0; k < 5; k++)
+                        {
+                            int3 q = up + (k == 0 ? int3.zero : k == 1 ? new int3(1, 0, 0) : k == 2 ? new int3(-1, 0, 0) : k == 3 ? new int3(0, 0, 1) : new int3(0, 0, -1));
+                            if (!grid.InBounds(q)) continue;
+                            int qi = grid.Index(q);
+                            buildPher[qi] = math.min(buildPher[qi] + p.buildDeposit, 5f);
+                        }
                     }
                 }
 
@@ -484,6 +591,53 @@ namespace AntSim
         }
     }
 
+    /// <summary>
+    /// Bau in Stufen: Neue Arbeiterinnen schlüpfen nach und nach in der Gründungskammer.
+    /// Läuft als Teil jedes Simulationsschritts, damit ein Nest mit derselben Nest-Nummer genau gleich wächst.
+    /// </summary>
+    [BurstCompile]
+    public struct HatchJob : IJob
+    {
+        public GridInfo grid;
+        public long tick;
+        public long ticksPerHatch;
+        public int startWorkers;
+        public uint seed;
+        public int3 fallback;
+        [ReadOnly] public NativeArray<byte> cells;
+        [ReadOnly] public NativeArray<float4> chambers;
+        public NativeArray<Ant> ants;
+        public NativeArray<int> stats;
+
+        public void Execute()
+        {
+            int hatched = stats[Stat.Hatched];
+            long target = math.min((long)ants.Length, startWorkers + tick / math.max(1L, ticksPerHatch));
+            while (hatched < target)
+            {
+                var rng = new Random((seed * 747796405u + (uint)hatched * 2891336453u) | 1u);
+                Ant a = ants[hatched];
+                a.cell = a.prev = HatchCell(ref rng);
+                a.state = AntState.Explore;
+                a.progress = 0f;
+                ants[hatched] = a;
+                hatched++;
+            }
+            stats[Stat.Hatched] = hatched;
+        }
+
+        int3 HatchCell(ref Random rng)
+        {
+            float4 ch = chambers[0];
+            for (int tries = 0; tries < 40; tries++)
+            {
+                var c = new int3((int)ch.x + rng.NextInt(-4, 5), (int)ch.y + rng.NextInt(-2, 3), (int)ch.z + rng.NextInt(-2, 5));
+                if (grid.InBounds(c) && cells[grid.Index(c)] == CellType.Air) return c;
+            }
+            return fallback;
+        }
+    }
+
     /// <summary>Zählt, wie viele Ameisen in jeder 4-mm-Zelle stehen (für das Gedränge beim Graben).</summary>
     [BurstCompile]
     public struct CrowdCountJob : IJob
@@ -497,6 +651,7 @@ namespace AntSim
             for (int i = 0; i < crowd.Length; i++) crowd[i] = 0;
             for (int i = 0; i < ants.Length; i++)
             {
+                if (ants[i].state == AntState.Unborn) continue;
                 int k = crowdGrid.Index(ants[i].cell);
                 crowd[k] = crowd[k] + 1;
             }
@@ -560,15 +715,19 @@ namespace AntSim
     {
         public float digFactor;
         public float trailFactor;
+        public float buildFactor;
         public NativeArray<float> digPher;
         public NativeArray<float> trailPher;
+        public NativeArray<float> buildPher;
 
         public void Execute(int i)
         {
             float d = digPher[i] * digFactor;
             float t = trailPher[i] * trailFactor;
+            float b = buildPher[i] * buildFactor;
             digPher[i] = d < 0.001f ? 0f : d;
             trailPher[i] = t < 0.001f ? 0f : t;
+            buildPher[i] = b < 0.001f ? 0f : b;
         }
     }
 }

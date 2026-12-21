@@ -19,17 +19,27 @@ namespace AntSim
         Vector3 curTarget;
         bool first = true;
 
-        /// <summary>Seite, von der die Kamera schaut: 0 vorne, 1 links, 2 hinten, 3 rechts.</summary>
+        /// <summary>Seite, von der die Kamera schaut: 0 vorne, 1 links, 2 hinten, 3 rechts, 4 von oben.</summary>
         public int Side
         {
             get
             {
-                int s = Mathf.RoundToInt(Mathf.Repeat(yaw, 360f) / 90f) % 4;
-                return s;
+                if (pitch > 55f) return 4;
+                return Mathf.RoundToInt(Mathf.Repeat(yaw, 360f) / 90f) % 4;
             }
         }
 
-        public static readonly string[] SideNames = { "Vorne", "Links", "Hinten", "Rechts" };
+        /// <summary>Seitenrichtung ohne "oben" (für die Pfeiltasten).</summary>
+        public int HorizontalSide => Mathf.RoundToInt(Mathf.Repeat(yaw, 360f) / 90f) % 4;
+
+        public static readonly string[] SideNames = { "Vorne", "Links", "Hinten", "Rechts", "Oben" };
+
+        /// <summary>Von oben auf das Terrarium schauen (für den waagerechten Schnitt).</summary>
+        public void SnapToTop()
+        {
+            yaw = Mathf.Round(yaw / 90f) * 90f;
+            pitch = 85f;
+        }
 
         public void Rotate(float dYaw, float dPitch)
         {

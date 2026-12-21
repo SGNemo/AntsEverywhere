@@ -45,6 +45,7 @@ namespace AntSim
             for (int i = 0; i < ants.Length; i++)
             {
                 Ant a = ants[i];
+                if (a.state == AntState.Unborn) continue;
                 if (cut.IsCut(a.cell, grid.size) || cut.IsCut(a.prev, grid.size)) continue;
 
                 float t = math.saturate(a.progress);

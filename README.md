@@ -43,14 +43,15 @@ Oben in der Mitte des Unity-Fensters auf **▶ (Play)** klicken. Nochmal klicken
 | Zoomen | Mausrad |
 | Verschieben | mittlere Maustaste ziehen |
 | Vor eine Scheibe springen | Tasten **1–4** oder Pfeil links/rechts (Vorne, Links, Hinten, Rechts) |
-| Ins Innere schauen | Schieberegler **Schnitt** im Bedienfeld: blendet von der Kameraseite her Erde aus |
+| Von oben schauen | Taste **5** oder Knopf **5 Oben** |
+| Ins Innere schauen | Schieberegler **Schnitt** im Bedienfeld: blendet von der Kameraseite her Erde aus. In der Ansicht von oben ist das ein waagerechter Schnitt in der gewählten Tiefe |
 | Duftspuren zeigen | Taste **P** (blau = Weg nach draußen, orange = Grabstelle) |
 | Zeitraffer | Knöpfe 1× / 10× / 50× / 100×, **Leertaste** = Pause |
 | Gießen | Knopf **Gießen (Mitte)** oder **Shift + Linksklick** auf die Erde |
 | Austrocknen | Knopf **Austrocknen** – dann siehst du, wie Gänge einstürzen |
-| Mehr Ameisen | Regler **Anzahl Ameisen** (bis 10.000) und **Terrarium neu starten** |
+| Koloniegröße | Regler **Koloniegröße** (bis 10.000) und **Terrarium neu starten**. Mit **Kolonie wächst** startet sie mit 20 Arbeiterinnen und wächst nach und nach – das Nest wird in Stufen größer |
 
-Tipp: Stell auf **50×** und schau nach ein paar Minuten mit dem **Schnitt**-Regler ins Innere. Mit **P** siehst du, wo die Ameisen gerade graben.
+Tipp: Stell auf **100×** und schau nach ein paar Minuten mit dem **Schnitt**-Regler ins Innere. Mit **P** siehst du, wo die Ameisen gerade graben.
 
 ---
 
@@ -76,7 +77,7 @@ Tipp: Stell auf **50×** und schau nach ein paar Minuten mit dem **Schnitt**-Reg
 - **Engine:** Unity 6.7 LTS mit **URP** (Universal Render Pipeline). Unity hat HDRP 2026 auf reine Wartung gesetzt und empfiehlt URP für neue Projekte; URP bekommt die neuen Grafik-Features (Echtzeit-GI, Reflexionen, physikalischer Himmel).
 - **Boden:** 200 × 180 × 120 Zellen à 1 mm (20 × 18 × 12 cm Innenmaß, davon 12 cm Erde). Jede Zelle ist Luft, gewachsene Erde oder loses Korn und hat einen Feuchtewert. Gezeichnet wird eine glatte Oberfläche (Surface Nets) statt einzelner Würfel.
 - **Physik (zellulärer Automat):** lose Körner fallen und rutschen ab (Schüttwinkel), feuchte Krümel kleben an Wänden, unterhöhlte Erde bricht abhängig von Feuchte und Stütze ein, sehr trockene Erde bröckelt an Kanten ab und rieselt nach. Wasser verteilt sich und sickert nur nach unten, wenn die Erde mehr hält, als sie festhalten kann. Verdunstung ist vorerst aus.
-- **Ameisen:** jede Ameise einzeln, Regeln nach Studien zu *Lasius niger* (Khuong 2016, Toffin 2009): gegraben wird nur unter der Erde und fast nur direkt vor dem Kopf an engen Gang-Enden, Gedränge bremst das Graben (so verzweigen sich Gänge), Grab-Duft verstärkt das Graben an derselben Stelle, nahe der Scheibe wird lieber gegraben (deshalb sieht man die Gänge von außen), und das Graben stoppt bei etwa 50 mm³ Nest pro Ameise. Körner werden nach oben getragen und abseits des Eingangs abgelegt, Duftspuren riechen die Ameisen mit den Fühlern auch etwas voraus, draußen finden sie den Heimweg zum Nesteingang.
+- **Ameisen:** jede Ameise einzeln, Regeln nach Studien zu *Lasius niger* (Khuong 2016, Toffin 2009): gegraben wird nur unter der Erde und fast nur direkt vor dem Kopf an engen Gang-Enden, Gedränge bremst das Graben (so verzweigen sich Gänge), Grab-Duft verstärkt das Graben an derselben Stelle, nahe der Scheibe wird lieber gegraben (deshalb sieht man die Gänge von außen), und das Graben stoppt bei etwa 50 mm³ Nest pro Ameise. Entlang der Gänge werden flache Kammern (Lagerräume, Brutkammern) angelegt, mindestens 2 cm voneinander entfernt. Die Kolonie wächst: neue Arbeiterinnen schlüpfen in der Gründungskammer, und das Nest wird mit ihnen größer. Abgelegte Körner bekommen Bauduft (Lebensdauer ca. 1.000 s), dort wird lieber weiter abgelegt – so entstehen Erdhügel. Jede Ameise hat etwas anderen Grabeifer und ein etwas anderes Tempo (±15 %). Jedes Nest hat eine **Nest-Nummer** (im Bedienfeld): Trägt man sie im Inspector unter *randomSeed* ein, wächst genau dasselbe Nest wieder; 0 bedeutet jedes Mal ein neues. Körner werden nach oben getragen und abseits des Eingangs abgelegt, Duftspuren riechen die Ameisen mit den Fühlern auch etwas voraus, draußen finden sie den Heimweg zum Nesteingang.
 - **Darstellung:** die Sandoberfläche wird aus einer leicht weichgezeichneten Dichte berechnet, so sind die 1-mm-Zellen nicht als Stufen zu sehen.
 - **Leistung:** Simulation in **Burst-Jobs** auf allen CPU-Kernen, Ameisen per **GPU-Instancing**, der Erdblock in 32³-Chunks, von denen nur geänderte neu gebaut werden. Feuchte und Duftstoffe werden alle 5 simulierten Sekunden aktualisiert.
 - **Code:** `Assets/AntSim/Runtime` (Simulation, Darstellung, Bedienfeld), `Assets/AntSim/Editor` (automatische Einrichtung). Alle Regel-Werte stehen in `SimTypes.cs` (`SimSettings`) und lassen sich auch im Inspector am Objekt *AntSimulation* ändern.
