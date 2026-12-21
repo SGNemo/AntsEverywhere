@@ -588,7 +588,7 @@ namespace
         r.ist = Fmt("an der reichen Schale %.0f %% der Besuche (Lauf 1: 1 M %d / 0,1 M %d; Lauf 2 getauscht: 1 M %d / 0,1 M %d)",
                     100 * share, a.s1, a.s2, b.s2, b.s1);
         r.note = "Grenze ist Annahme: reich ≥ 60 %, je Lauf ≥ 20 Besuche; zwei Läufe mit getauschten Schalen gegen Lagevorteil";
-        if (share < 0.60) r.note += "; keine Vorliebe: Spurlegen und Rekrutierung richten sich noch nicht nach der Konzentration (Futtersuche, Paket I)";
+        if (share < 0.60) r.note += "; zu schwache Vorliebe für die reiche Schale (Futtersuche, Paket I)";
         if (o.quick) r.note += "; --quick: 1 statt 2 h";
         bool ok = share >= 0.60 && a.s1 + a.s2 >= 20 && b.s1 + b.s2 >= 20;
         r.st = ok ? St::Pass : St::Fail;
@@ -717,6 +717,7 @@ namespace
                     n.a, n.b, 100 * share(n), wd.a, wd.b, 100 * share(wd));
         r.note = "Tunnel-Gabel in einer Wand zwischen Nest und Zuckerschale; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Durchgänge";
         if (share(wd) < 0.80) r.note += "; breit teilt sich zu gleich auf: die Duftspur verstärkt einen Ast nicht genug (Futtersuche, Paket I)";
+        if (share(n) > 0.70) r.note += "; schmal zu einseitig: Ausweichen bei Gedränge fehlt";
         if (o.quick) r.note += "; --quick: 1 statt 2 h";
         bool ok = n.a + n.b >= 20 && wd.a + wd.b >= 20 && share(n) <= 0.70 && share(wd) >= 0.80;
         r.st = ok ? St::Pass : St::Fail;
