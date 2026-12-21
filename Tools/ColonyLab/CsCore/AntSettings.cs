@@ -56,11 +56,11 @@ namespace AntSim
         public float thresholdMax = 0.9f;        // ... bis (jede Ameise anders)
         public float nurseThreshold = 3f;        // Ammen graben nur, wenn ihre eigene Kammer zu eng wird
         public float callowAge = 120f;           // so lange ist eine frisch geschlüpfte Arbeiterin noch hell und weich (Jungtier)
-        public float foragerAge = 4800f;         // ab diesem Alter (s) gehen Arbeiterinnen auch nach draußen (Außendienst, die Ältesten)
-        public float forageRate = 0.006f;        // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 3 min)
+        public float foragerAge = 3600f;         // ab diesem Alter (s) gehen Arbeiterinnen auch nach draußen (Außendienst, die Ältesten)
+        public float forageRate = 0.01f;         // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 3 min)
         public float forageTime = 180f;          // so lange sucht sie draußen ohne Fund, dann kommt sie zurück
-        public float workerLifespan = 7200f;     // so lange (s) lebt eine Arbeiterin im Zeitraffer (echt ca. 1 Jahr), danach rückt Brut nach
-        [Range(0f, 0.9f)] public float lifeSpread = 0.3f; // ± so viel (Anteil) Lebensdauer je Ameise
+        public float workerLifespan = 21600f;    // so lange (s) lebt eine Arbeiterin im Zeitraffer (echt ca. 1 Jahr), danach rückt Brut nach
+        [Range(0f, 0.9f)] public float lifeSpread = 0.8f; // ± so viel (Anteil) Lebensdauer je Ameise
 
         [Header("Futtersuche (Lasius niger: Massenrekrutierung über eine Duftspur)")]
         public float hungerForage = 4f;          // hungrige Kolonie: so viel mehr Außendienst-Ameisen gehen suchen (× Hunger 0..1)
@@ -80,7 +80,7 @@ namespace AntSim
         public int baseCapacity = 8;             // so viele Achtel-Körner trägt eine normal große Arbeiterin (wächst mit dem Körpergewicht)
 
         [Header("Brut umlagern (Puppen kommen in eine tiefe Kammer, Brut liegt unten)")]
-        public float broodMoveRate = 0.1f;       // pro s und Puppe: wie oft eine Amme in der Nähe sie in die Puppenkammer trägt
+        public float broodMoveRate = 0.3f;       // pro s und Puppe: wie oft eine Amme in der Nähe sie in die Puppenkammer trägt
         public int queenMoveWorkers = 60;        // ab so vielen Arbeiterinnen zieht die Königin in eine tiefere Kammer um
         public float queenMoveDepth = 20f;       // ... wenn diese mindestens so viele mm tiefer liegt
         public float pupaChamberSwitch = 8f;     // neue Puppenkammer erst, wenn sie so viele mm tiefer liegt (verhindert Hin und Her)
