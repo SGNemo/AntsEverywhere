@@ -55,7 +55,15 @@ namespace AntSim
     /// Zähler für Auswertungen (ColonyLab).
     struct FoodStat
     {
-        static constexpr int Shares = 0, ShareTicks = 1, Drinks = 2, DrinkTicks = 3, LarvaFeeds = 4, QueenFeeds = 5, Grooms = 6, GroomTicks = 7, Count = 8;
+        static constexpr int Shares = 0;
+        static constexpr int ShareTicks = 1;
+        static constexpr int Drinks = 2;
+        static constexpr int DrinkTicks = 3;
+        static constexpr int LarvaFeeds = 4;
+        static constexpr int QueenFeeds = 5;
+        static constexpr int Grooms = 6;
+        static constexpr int GroomTicks = 7;
+        static constexpr int Count = 8;
     };
 
     /// Werte für den Job (aus FoodSettings).

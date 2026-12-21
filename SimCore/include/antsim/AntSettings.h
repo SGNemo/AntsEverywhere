@@ -257,7 +257,10 @@ namespace AntSim
 
     struct AntIntent
     {
-        static constexpr int None = 0, Dig = 1, Drop = 2, DropBrood = 3;
+        static constexpr int None = 0;
+        static constexpr int Dig = 1;
+        static constexpr int Drop = 2;
+        static constexpr int DropBrood = 3;
         int action = 0;
         int target = 0;  // Zellindex
         byte moved = 0;  // 1 = ist diesen Tick in eine neue Zelle angekommen
@@ -266,7 +269,10 @@ namespace AntSim
     /// Ein Stück Brut (Ei, Larve oder Puppe). Liegt in der Brutkammer, aus Puppen schlüpfen Arbeiterinnen.
     struct Brood
     {
-        static constexpr byte None = 0, Egg = 1, Larva = 2, Pupa = 3;
+        static constexpr byte None = 0;
+        static constexpr byte Egg = 1;
+        static constexpr byte Larva = 2;
+        static constexpr byte Pupa = 3;
         int3 cell;
         byte stage = 0;
         float age = 0.0f;   // Sekunden im jetzigen Stadium
@@ -277,12 +283,37 @@ namespace AntSim
     /// Zähler des Ameisenverhaltens (Index in AntSystem.Stats).
     struct AntStat
     {
-        static constexpr int Dug = 0, Dropped = 1, NestVolume = 2, Chambers = 3, Hatched = 4,
-            Eggs = 5, Larvae = 6, Pupae = 7, Resting = 8, Digging = 9, Carrying = 10, Nurses = 11, Homeless = 12, Trapped = 13,
-            Callows = 14, Foragers = 15, Outside = 16, NestWorkers = 17, PupaChamber = 18, BroodMoved = 19,
-            Born = 20, Died = 21, QueenMoves = 22, MaxDepth = 23,
-            FoodTrips = 24, Hungry = 25, Satiety = 26, Recruits = 27, KnowFood = 28, TipChambers = 29,
-            Count = 30;
+        static constexpr int Dug = 0;
+        static constexpr int Dropped = 1;
+        static constexpr int NestVolume = 2;
+        static constexpr int Chambers = 3;
+        static constexpr int Hatched = 4;
+        static constexpr int Eggs = 5;
+        static constexpr int Larvae = 6;
+        static constexpr int Pupae = 7;
+        static constexpr int Resting = 8;
+        static constexpr int Digging = 9;
+        static constexpr int Carrying = 10;
+        static constexpr int Nurses = 11;
+        static constexpr int Homeless = 12;
+        static constexpr int Trapped = 13;
+        static constexpr int Callows = 14;
+        static constexpr int Foragers = 15;
+        static constexpr int Outside = 16;
+        static constexpr int NestWorkers = 17;
+        static constexpr int PupaChamber = 18;
+        static constexpr int BroodMoved = 19;
+        static constexpr int Born = 20;
+        static constexpr int Died = 21;
+        static constexpr int QueenMoves = 22;
+        static constexpr int MaxDepth = 23;
+        static constexpr int FoodTrips = 24;
+        static constexpr int Hungry = 25;
+        static constexpr int Satiety = 26;
+        static constexpr int Recruits = 27;
+        static constexpr int KnowFood = 28;
+        static constexpr int TipChambers = 29;
+        static constexpr int Count = 30;
     };
 
     /// Kammer-Daten. Kammern sind flache, gedrehte Ellipsoide mit Lappen; an der Scheibe liegen sie als halbes Oval direkt am Glas.

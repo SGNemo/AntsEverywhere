@@ -58,6 +58,8 @@ namespace AntSim
     /// Zähler der Sandphysik (Index in SoilSystem.Stats).
     struct SoilStat
     {
-        static constexpr int Collapses = 0, Falls = 1, Count = 2;
+        static constexpr int Collapses = 0;
+        static constexpr int Falls = 1;
+        static constexpr int Count = 2;
     };
 }

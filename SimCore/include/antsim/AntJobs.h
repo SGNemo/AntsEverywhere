@@ -80,7 +80,11 @@ namespace AntSim
         NativeArray<Ant> ants;
         NativeArray<AntIntent> intents;
 
-        static constexpr int ModeWork = 0, ModeCarry = 1, ModeRest = 2, ModeForage = 3, ModeBrood = 4;
+        static constexpr int ModeWork = 0;
+        static constexpr int ModeCarry = 1;
+        static constexpr int ModeRest = 2;
+        static constexpr int ModeForage = 3;
+        static constexpr int ModeBrood = 4;
         /// So lange (s) sucht eine Amme mit Puppe die Puppenkammer, dann legt sie sie im Nest ab.
         static constexpr float BroodCarryMax = 90.0f;
         static constexpr ushort Far = 0xFFFF; // = AntSystem::Far (ushort.MaxValue)
