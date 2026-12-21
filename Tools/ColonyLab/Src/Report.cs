@@ -137,7 +137,7 @@ namespace ColonyLab
             return img;
         }
 
-        public static string Markdown(string title, string command, List<(Snapshot s, Metrics m, string dir)> frames, string extra)
+        public static string Markdown(string title, string command, List<(Snapshot s, Metrics m, string dir)> frames, string extra, string outDir = null)
         {
             var sb = new StringBuilder();
             sb.AppendLine($"# {title}");
@@ -175,7 +175,9 @@ namespace ColonyLab
             sb.AppendLine();
             sb.AppendLine("## Bilder");
             sb.AppendLine("- `timeline.png`: Röntgen von vorne über die Zeit");
-            foreach (var (_, m, dir) in frames) sb.AppendLine($"- `{dir}/overview.png` ({Time(m.Hours)}), Einzelbilder im selben Ordner");
+            foreach (var (_, m, dir) in frames)
+                if (System.IO.Directory.Exists(System.IO.Path.Combine(outDir ?? "", dir)) || outDir == null)
+                    sb.AppendLine($"- `{dir}/overview.png` ({Time(m.Hours)}), Einzelbilder im selben Ordner");
             sb.AppendLine();
             sb.Append(extra);
             return sb.ToString();

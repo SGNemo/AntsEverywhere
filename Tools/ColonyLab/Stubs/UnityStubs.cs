@@ -74,6 +74,16 @@ namespace Unity.Jobs
         public static JobHandle CombineDependencies(JobHandle a, JobHandle b) => default;
     }
 
+    /// <summary>Optionale Zeitmessung je Job-Typ (ColonyLab --profile).</summary>
+    public static class JobProfiler
+    {
+        public static bool Enabled;
+        public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (double ms, long calls)> Times = new();
+        static readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+        public static double Now => clock.Elapsed.TotalMilliseconds;
+        public static void Add(string name, double ms) => Times.AddOrUpdate(name, (ms, 1), (_, v) => (v.ms + ms, v.calls + 1));
+    }
+
     public interface IJob { void Execute(); }
     public interface IJobParallelFor { void Execute(int index); }
 
@@ -81,7 +91,10 @@ namespace Unity.Jobs
     {
         public static JobHandle Schedule<T>(this T job, JobHandle dependsOn = default) where T : struct, IJob
         {
+            if (!JobProfiler.Enabled) { job.Execute(); return default; }
+            double t0 = JobProfiler.Now;
             job.Execute();
+            JobProfiler.Add(typeof(T).Name, JobProfiler.Now - t0);
             return default;
         }
         public static void Run<T>(this T job) where T : struct, IJob => job.Execute();
@@ -98,7 +111,10 @@ namespace Unity.Jobs
         public static JobHandle Schedule<T>(this T job, int arrayLength, int innerloopBatchCount, JobHandle dependsOn = default)
             where T : struct, IJobParallelFor
         {
+            if (!JobProfiler.Enabled) { Run(job, arrayLength, innerloopBatchCount); return default; }
+            double t0 = JobProfiler.Now;
             Run(job, arrayLength, innerloopBatchCount);
+            JobProfiler.Add(typeof(T).Name, JobProfiler.Now - t0);
             return default;
         }
 
