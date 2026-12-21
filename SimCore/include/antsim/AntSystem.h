@@ -57,6 +57,9 @@ namespace AntSim
         NativeArray<byte> ExitMark;
         /// Arbeitende Ameisen je 4-mm-Zelle (Gedränge).
         NativeArray<int> Crowd;
+        /// Je Ameise der zuletzt gezählte Crowd-Index (für schnelles Nullen, siehe CrowdCountJob).
+        NativeArray<int> CrowdTouched;
+        const void* CrowdTouchedFor = nullptr; // Crowd-Speicher, zu dem CrowdTouched gehört
         /// Zähler, Index siehe AntStat.
         NativeArray<int> Stats;
         /// Tempo-Faktor je Ameise aus der Bewegungsschicht (AntMotion): 0 = steht gerade (Stopp, Putzen, Begegnung).
