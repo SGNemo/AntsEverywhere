@@ -588,7 +588,7 @@ namespace
         r.ist = Fmt("an der reichen Schale %.0f %% der Besuche (Lauf 1: 1 M %d / 0,1 M %d; Lauf 2 getauscht: 1 M %d / 0,1 M %d)",
                     100 * share, a.s1, a.s2, b.s2, b.s1);
         r.note = "Grenze ist Annahme: reich ≥ 60 %, je Lauf ≥ 20 Besuche; zwei Läufe mit getauschten Schalen gegen Lagevorteil";
-        if (share < 0.60) r.note += "; keine Vorliebe: Spurlegen und Rekrutierung richten sich noch nicht nach der Konzentration (Futtersuche, Paket I)";
+        if (share < 0.60) r.note += "; zu schwache Vorliebe für die reiche Schale (Futtersuche, Paket I)";
         if (o.quick) r.note += "; --quick: 1 statt 2 h";
         bool ok = share >= 0.60 && a.s1 + a.s2 >= 20 && b.s1 + b.s2 >= 20;
         r.st = ok ? St::Pass : St::Fail;
@@ -596,10 +596,10 @@ namespace
     }
 
     // ---------------------------------------------------------------- Versuch "verkehr" (Test 17)
-    // Nachbau von Dussutour 2004 als Tunnel: Zwischen Nesteingang und Zuckerschale steht eine Wand aus festen Zellen
+    // Nachbau von Dussutour 2004 als oben offener Gang: Zwischen Nesteingang und Zuckerschale steht eine Wand aus festen Zellen
     // (Solid) über die ganze Breite und Höhe des Terrariums. Durch sie führt ein Gang, der sich in zwei gleich lange Äste
     // teilt und wieder vereint. 150 hungrige Arbeiterinnen, Z = 1. Gezählt wird, wie oft eine Ameise die Mitte jedes
-    // Asts betritt. Schmal = 2 Zellen (2 mm) breit, 3 hoch (1 Zelle ist für die Ameisen nicht begehbar); breit = 5 Zellen breit, 3 hoch.
+    // Asts betritt. Schmal = 2 Zellen (2 mm) breit, (1 Zelle ist für die Ameisen nicht begehbar); breit = 5 Zellen breit.
     // Bestanden (Annahme nach Dussutour: schmal ~ gleich verteilt, breit > 80 % auf einem Ast): schmal größter Ast
     // ≤ 70 %, breit ≥ 80 %, je mindestens 20 Durchgänge.
     struct ForkResult { int a = 0, b = 0; bool built = false; std::string why; };
@@ -664,7 +664,7 @@ namespace
                         int l = math::clamp(lc + lo2 + dl, 1, across - 2);
                         int3 col = cell(a, l, 0);
                         int floorY = w.Soil.InitialHeight[g.Column(col)];
-                        for (int y = floorY + 1; y <= std::min(g.size.y - 1, floorY + H); y++)
+                        for (int y = floorY + 1; y < g.size.y; y++) // oben offen: nur unter freiem Himmel legen Ameisen eine Futterspur
                         {
                             int3 p = cell(a, l, y);
                             w.Soil.Cells[g.Index(p)] = CellType::Air;
@@ -697,7 +697,8 @@ namespace
                 int3 c = w.Ants.Ants[i].cell;
                 int ac = alongX ? c.x : c.z;
                 if (ac < lo || ac > hi) { counted[i] = 0; continue; }
-                if (counted[i]) continue;
+                // nur Sammlerinnen, wie bei Dussutour; Gräberinnen, die draußen ihre Krümel ablegen, folgen keiner Futterspur
+                if (counted[i] || w.Ants.Ants[i].state != AntState::Forage) continue;
                 byte now = inGate(gateA, c) ? 1 : inGate(gateB, c) ? 2 : 0;
                 if (now) { (now == 1 ? r.a : r.b)++; counted[i] = 1; }
             }
@@ -716,6 +717,7 @@ namespace
                     n.a, n.b, 100 * share(n), wd.a, wd.b, 100 * share(wd));
         r.note = "Tunnel-Gabel in einer Wand zwischen Nest und Zuckerschale; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Durchgänge";
         if (share(wd) < 0.80) r.note += "; breit teilt sich zu gleich auf: die Duftspur verstärkt einen Ast nicht genug (Futtersuche, Paket I)";
+        if (share(n) > 0.70) r.note += "; schmal zu einseitig: Ausweichen bei Gedränge fehlt";
         if (o.quick) r.note += "; --quick: 1 statt 2 h";
         bool ok = n.a + n.b >= 20 && wd.a + wd.b >= 20 && share(n) <= 0.70 && share(wd) >= 0.80;
         r.st = ok ? St::Pass : St::Fail;

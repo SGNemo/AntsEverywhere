@@ -168,6 +168,7 @@ namespace AntSim
 
     private:
         float Desired(const Ant& a, float volume) const; // Wunschvolumen für ihre Körpergröße, wie in NutritionJob
+        float Taste(const ForageSource& q) const;        // 0 = 0,1-molar, 1 = 1-molar oder süßer
         bool CarriesProtein(int i) const;
         float ProteinStimulus(int i) const;
         /// Genaues Ziel an einer Quelle: Laus mit Tropfen, Beutestück oder Mitte der Schale.
@@ -175,7 +176,7 @@ namespace AntSim
         int SourceAt(int goal) const;
         int SourceNear(float3 p, float reach, byte want) const;
         void ChooseGuide(Ant& a, int i, int3 c);
-        bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit);
+        bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit, float3 goal = float3(0.0f, 0.0f, 0.0f));
         void Search(Ant& a, ForagerMind& m, int3 c);
         bool DecideLaying(Ant& a, const ForagerMind& m, const ForageSource& src, float3 at) const;
     };

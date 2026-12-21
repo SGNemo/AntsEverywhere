@@ -116,6 +116,7 @@ namespace AntSim
         NativeArray<int> larvaStart;   // mask + 2
         NativeArray<int> larvaItems;   // brood.Length
         NativeArray<int> visit;        // mask + 1: zuletzt durchsucht bei Suche Nr. stamp
+        NativeArray<int> begHint;      // je Ameise: vorab (parallel) gefundene Geberin beim Betteln, -1 keine, -2 nicht gesucht
         NativeArray<int> stampRef;     // [0] = laufende Suchnummer (bleibt zwischen Ticks)
         NativeArray<int> tender;       // je Brutplatz: Amme, die gerade füttert (-1 = keine)
         NativeArray<byte> cells;       // Bodenzellen: Kontakt nur durch Luft, nicht durch Erdwände
@@ -148,6 +149,10 @@ namespace AntSim
         void BuildCells();
         bool TryDrink(int i, const Ant& a, AntFood f, float cap);
         bool TryBeg(int i, float interval);
+        /// Beste Geberin für Bettlerin i (nächste, bei Gleichstand die zuerst gefundene). Ändert nichts (läuft parallel).
+        int ScanBeg(int i, const Ant& a, float fillI);
+        /// Kommt j gerade als Geberin für Bettlerin i in Frage?
+        bool BegCandidate(int i, const Ant& a, int j, float fillI);
         float GiveShare(float receiverReserve, float donorReserve);
         bool Reach(int3 a, int3 b);
         bool Reach(int3 a, int3 b, float range);
@@ -212,6 +217,6 @@ namespace AntSim
         Habitat* habitat = nullptr;
         long long tick = 0;
         int mask = 0;
-        NativeArray<int> visit, stampRef, tender;
+        NativeArray<int> visit, stampRef, tender, begHint;
     };
 }
