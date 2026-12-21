@@ -28,6 +28,8 @@ namespace AntSim
         static constexpr byte EvacReturn = 11; // holt das nächste Stück Brut
         static constexpr byte BroodClean = 13; // putzt belastete Brut und desinfiziert sie mit Säure (item = Brut)
         static constexpr byte EvacQueen = 12; // die Königin zieht in die tiefe Kammer
+        // kein Alarm, nur weitergezählt
+        static constexpr byte Tend = 13;      // bewacht die Blattläuse am Stängel (Habitat)
     };
 
     /// Wie sie dabei läuft.

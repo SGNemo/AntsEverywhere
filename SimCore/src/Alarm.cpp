@@ -321,7 +321,7 @@ namespace AntSim
                 if (!mine)
                 {
                     // Kontakt mit den Fühlern: betasten. Wer trägt, flieht oder schon kämpft, nicht.
-                    if (o.kind == OrderKind::Flee || (o.kind >= OrderKind::Inspect && o.kind != OrderKind::Guard) || a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry) continue;
+                    if (o.kind == OrderKind::Flee || (o.kind >= OrderKind::Inspect && o.kind != OrderKind::Guard && o.kind != OrderKind::Tend) || a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry) continue;
                     if (o.kind == OrderKind::WasteCarry || !walk.Reach(a.cell, c, 2) || rng.NextFloat() > 0.8f * dt) continue;
                     o = AntOrder();
                     o.kind = OrderKind::Inspect; o.walk = OrderWalk::Stay; o.item = k; o.target = c;

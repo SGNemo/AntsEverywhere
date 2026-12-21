@@ -14,6 +14,7 @@ namespace AntSim
         float trailLongLife = 28800.0f; // lang haltender Anteil (8 h)
         float trailLongShare = 0.1f;    // so groß ist der lang haltende Anteil
         float trailHeat = 0.04f;        // je Grad über 25 °C verfliegt der Duft um diesen Anteil schneller (Annahme)
+        float trailDry = 1.0f;          // in trockener Luft verfliegt er schneller: bei 0 % Feuchte um die Hälfte gegenüber 50 % (Zahl ist Annahme)
         float forkK = 6.0f;             // k der Wahlformel (k + L)² / ((k + L)² + (k + R)²)
         float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
         float trailFollow = 0.5f;       // so oft folgt sie schon am Ausgang einer starken Spur; andere finden sie unterwegs, zusammen rund 80 % richtig (Evison 2008: 77 %)

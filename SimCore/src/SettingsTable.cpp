@@ -311,6 +311,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.lampRadius") { ants.habitat.lampRadius = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.winterTemp") { ants.habitat.winterTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.airHumidity") { ants.habitat.airHumidity = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.broodDry") { ants.habitat.broodDry = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.lightShock") { ants.habitat.lightShock = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.aphidStart") { ants.habitat.aphidStart = std::atoi(v.c_str()); return true; }
     if (k == "habitat.aphidMax") { ants.habitat.aphidMax = std::atoi(v.c_str()); return true; }
     if (k == "habitat.aphidMin") { ants.habitat.aphidMin = std::atoi(v.c_str()); return true; }
@@ -321,12 +323,17 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.aphidLoss") { ants.habitat.aphidLoss = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.aphidCareTime") { ants.habitat.aphidCareTime = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.aphidEat") { ants.habitat.aphidEat = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.aphidEatSugar") { ants.habitat.aphidEatSugar = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.aphidLarvaBrake") { ants.habitat.aphidLarvaBrake = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.aphidGuards") { ants.habitat.aphidGuards = std::atoi(v.c_str()); return true; }
+    if (k == "habitat.aphidGuardTime") { ants.habitat.aphidGuardTime = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.aphidProtein") { ants.habitat.aphidProtein = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.foragingOn") { ants.foraging.foragingOn = B(v); return true; }
     if (k == "foraging.trailLife") { ants.foraging.trailLife = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.trailLongLife") { ants.foraging.trailLongLife = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.trailLongShare") { ants.foraging.trailLongShare = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.trailHeat") { ants.foraging.trailHeat = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.trailDry") { ants.foraging.trailDry = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.forkK") { ants.foraging.forkK = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.naiveCap") { ants.foraging.naiveCap = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.trailFollow") { ants.foraging.trailFollow = (float)std::atof(v.c_str()); return true; }
@@ -791,6 +798,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "lampRadius") { ants.habitat.lampRadius = (float)std::atof(v.c_str()); return true; }
     if (k == "winterTemp") { ants.habitat.winterTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "airHumidity") { ants.habitat.airHumidity = (float)std::atof(v.c_str()); return true; }
+    if (k == "broodDry") { ants.habitat.broodDry = (float)std::atof(v.c_str()); return true; }
+    if (k == "lightShock") { ants.habitat.lightShock = (float)std::atof(v.c_str()); return true; }
     if (k == "aphidStart") { ants.habitat.aphidStart = std::atoi(v.c_str()); return true; }
     if (k == "aphidMax") { ants.habitat.aphidMax = std::atoi(v.c_str()); return true; }
     if (k == "aphidMin") { ants.habitat.aphidMin = std::atoi(v.c_str()); return true; }
@@ -801,12 +810,17 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "aphidLoss") { ants.habitat.aphidLoss = (float)std::atof(v.c_str()); return true; }
     if (k == "aphidCareTime") { ants.habitat.aphidCareTime = (float)std::atof(v.c_str()); return true; }
     if (k == "aphidEat") { ants.habitat.aphidEat = (float)std::atof(v.c_str()); return true; }
+    if (k == "aphidEatSugar") { ants.habitat.aphidEatSugar = (float)std::atof(v.c_str()); return true; }
+    if (k == "aphidLarvaBrake") { ants.habitat.aphidLarvaBrake = (float)std::atof(v.c_str()); return true; }
+    if (k == "aphidGuards") { ants.habitat.aphidGuards = std::atoi(v.c_str()); return true; }
+    if (k == "aphidGuardTime") { ants.habitat.aphidGuardTime = (float)std::atof(v.c_str()); return true; }
     if (k == "aphidProtein") { ants.habitat.aphidProtein = (float)std::atof(v.c_str()); return true; }
     if (k == "foragingOn") { ants.foraging.foragingOn = B(v); return true; }
     if (k == "trailLife") { ants.foraging.trailLife = (float)std::atof(v.c_str()); return true; }
     if (k == "trailLongLife") { ants.foraging.trailLongLife = (float)std::atof(v.c_str()); return true; }
     if (k == "trailLongShare") { ants.foraging.trailLongShare = (float)std::atof(v.c_str()); return true; }
     if (k == "trailHeat") { ants.foraging.trailHeat = (float)std::atof(v.c_str()); return true; }
+    if (k == "trailDry") { ants.foraging.trailDry = (float)std::atof(v.c_str()); return true; }
     if (k == "forkK") { ants.foraging.forkK = (float)std::atof(v.c_str()); return true; }
     if (k == "naiveCap") { ants.foraging.naiveCap = (float)std::atof(v.c_str()); return true; }
     if (k == "uTurn") { ants.foraging.uTurn = (float)std::atof(v.c_str()); return true; }
@@ -1276,6 +1290,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.lampRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lampRadius); out = b; return true; }
     if (k == "habitat.winterTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.winterTemp); out = b; return true; }
     if (k == "habitat.airHumidity") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.airHumidity); out = b; return true; }
+    if (k == "habitat.broodDry") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.broodDry); out = b; return true; }
+    if (k == "habitat.lightShock") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lightShock); out = b; return true; }
     if (k == "habitat.aphidStart") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidStart); out = b; return true; }
     if (k == "habitat.aphidMax") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidMax); out = b; return true; }
     if (k == "habitat.aphidMin") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidMin); out = b; return true; }
@@ -1286,12 +1302,17 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.aphidLoss") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidLoss); out = b; return true; }
     if (k == "habitat.aphidCareTime") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidCareTime); out = b; return true; }
     if (k == "habitat.aphidEat") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidEat); out = b; return true; }
+    if (k == "habitat.aphidEatSugar") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidEatSugar); out = b; return true; }
+    if (k == "habitat.aphidLarvaBrake") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidLarvaBrake); out = b; return true; }
+    if (k == "habitat.aphidGuards") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidGuards); out = b; return true; }
+    if (k == "habitat.aphidGuardTime") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidGuardTime); out = b; return true; }
     if (k == "habitat.aphidProtein") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidProtein); out = b; return true; }
     if (k == "foraging.foragingOn") { std::snprintf(b, sizeof b, "%s", ants.foraging.foragingOn ? "true" : "false"); out = b; return true; }
     if (k == "foraging.trailLife") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailLife); out = b; return true; }
     if (k == "foraging.trailLongLife") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailLongLife); out = b; return true; }
     if (k == "foraging.trailLongShare") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailLongShare); out = b; return true; }
     if (k == "foraging.trailHeat") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailHeat); out = b; return true; }
+    if (k == "foraging.trailDry") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailDry); out = b; return true; }
     if (k == "foraging.forkK") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.forkK); out = b; return true; }
     if (k == "foraging.naiveCap") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.naiveCap); out = b; return true; }
     if (k == "foraging.trailFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailFollow); out = b; return true; }
@@ -1756,6 +1777,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "lampRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lampRadius); out = b; return true; }
     if (k == "winterTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.winterTemp); out = b; return true; }
     if (k == "airHumidity") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.airHumidity); out = b; return true; }
+    if (k == "broodDry") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.broodDry); out = b; return true; }
+    if (k == "lightShock") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lightShock); out = b; return true; }
     if (k == "aphidStart") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidStart); out = b; return true; }
     if (k == "aphidMax") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidMax); out = b; return true; }
     if (k == "aphidMin") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidMin); out = b; return true; }
@@ -1766,12 +1789,17 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "aphidLoss") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidLoss); out = b; return true; }
     if (k == "aphidCareTime") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidCareTime); out = b; return true; }
     if (k == "aphidEat") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidEat); out = b; return true; }
+    if (k == "aphidEatSugar") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidEatSugar); out = b; return true; }
+    if (k == "aphidLarvaBrake") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidLarvaBrake); out = b; return true; }
+    if (k == "aphidGuards") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidGuards); out = b; return true; }
+    if (k == "aphidGuardTime") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidGuardTime); out = b; return true; }
     if (k == "aphidProtein") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidProtein); out = b; return true; }
     if (k == "foragingOn") { std::snprintf(b, sizeof b, "%s", ants.foraging.foragingOn ? "true" : "false"); out = b; return true; }
     if (k == "trailLife") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailLife); out = b; return true; }
     if (k == "trailLongLife") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailLongLife); out = b; return true; }
     if (k == "trailLongShare") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailLongShare); out = b; return true; }
     if (k == "trailHeat") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailHeat); out = b; return true; }
+    if (k == "trailDry") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.trailDry); out = b; return true; }
     if (k == "forkK") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.forkK); out = b; return true; }
     if (k == "naiveCap") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.naiveCap); out = b; return true; }
     if (k == "uTurn") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.uTurn); out = b; return true; }
@@ -2241,6 +2269,8 @@ std::vector<std::string> SettingNames()
         "habitat.lampRadius",
         "habitat.winterTemp",
         "habitat.airHumidity",
+        "habitat.broodDry",
+        "habitat.lightShock",
         "habitat.aphidStart",
         "habitat.aphidMax",
         "habitat.aphidMin",
@@ -2251,12 +2281,17 @@ std::vector<std::string> SettingNames()
         "habitat.aphidLoss",
         "habitat.aphidCareTime",
         "habitat.aphidEat",
+        "habitat.aphidEatSugar",
+        "habitat.aphidLarvaBrake",
+        "habitat.aphidGuards",
+        "habitat.aphidGuardTime",
         "habitat.aphidProtein",
         "foraging.foragingOn",
         "foraging.trailLife",
         "foraging.trailLongLife",
         "foraging.trailLongShare",
         "foraging.trailHeat",
+        "foraging.trailDry",
         "foraging.forkK",
         "foraging.naiveCap",
         "foraging.trailFollow",
@@ -2733,6 +2768,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "lampRadius = " "%g" "\n", (double)ants.habitat.lampRadius); r += b;
     std::snprintf(b, sizeof b, "winterTemp = " "%g" "\n", (double)ants.habitat.winterTemp); r += b;
     std::snprintf(b, sizeof b, "airHumidity = " "%g" "\n", (double)ants.habitat.airHumidity); r += b;
+    std::snprintf(b, sizeof b, "broodDry = " "%g" "\n", (double)ants.habitat.broodDry); r += b;
+    std::snprintf(b, sizeof b, "lightShock = " "%g" "\n", (double)ants.habitat.lightShock); r += b;
     std::snprintf(b, sizeof b, "aphidStart = " "%d" "\n", ants.habitat.aphidStart); r += b;
     std::snprintf(b, sizeof b, "aphidMax = " "%d" "\n", ants.habitat.aphidMax); r += b;
     std::snprintf(b, sizeof b, "aphidMin = " "%d" "\n", ants.habitat.aphidMin); r += b;
@@ -2743,6 +2780,10 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "aphidLoss = " "%g" "\n", (double)ants.habitat.aphidLoss); r += b;
     std::snprintf(b, sizeof b, "aphidCareTime = " "%g" "\n", (double)ants.habitat.aphidCareTime); r += b;
     std::snprintf(b, sizeof b, "aphidEat = " "%g" "\n", (double)ants.habitat.aphidEat); r += b;
+    std::snprintf(b, sizeof b, "aphidEatSugar = " "%g" "\n", (double)ants.habitat.aphidEatSugar); r += b;
+    std::snprintf(b, sizeof b, "aphidLarvaBrake = " "%g" "\n", (double)ants.habitat.aphidLarvaBrake); r += b;
+    std::snprintf(b, sizeof b, "aphidGuards = " "%d" "\n", ants.habitat.aphidGuards); r += b;
+    std::snprintf(b, sizeof b, "aphidGuardTime = " "%g" "\n", (double)ants.habitat.aphidGuardTime); r += b;
     std::snprintf(b, sizeof b, "aphidProtein = " "%g" "\n", (double)ants.habitat.aphidProtein); r += b;
     r += "# ForagingSettings\n";
     std::snprintf(b, sizeof b, "foragingOn = " "%s" "\n", ants.foraging.foragingOn ? "true" : "false"); r += b;
@@ -2750,6 +2791,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "trailLongLife = " "%g" "\n", (double)ants.foraging.trailLongLife); r += b;
     std::snprintf(b, sizeof b, "trailLongShare = " "%g" "\n", (double)ants.foraging.trailLongShare); r += b;
     std::snprintf(b, sizeof b, "trailHeat = " "%g" "\n", (double)ants.foraging.trailHeat); r += b;
+    std::snprintf(b, sizeof b, "trailDry = " "%g" "\n", (double)ants.foraging.trailDry); r += b;
     std::snprintf(b, sizeof b, "forkK = " "%g" "\n", (double)ants.foraging.forkK); r += b;
     std::snprintf(b, sizeof b, "naiveCap = " "%g" "\n", (double)ants.foraging.naiveCap); r += b;
     std::snprintf(b, sizeof b, "uTurn = " "%g" "\n", (double)ants.foraging.uTurn); r += b;
