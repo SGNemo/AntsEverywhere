@@ -6,11 +6,13 @@ namespace AntSim
 {
     struct YearSettings
     {
-        bool yearOn = false;           // neuer Lebenslauf an (ersetzt alte Eiablage, Brutdauer in Sekunden und Lebensdauer)
+        bool yearOn = true;            // neuer Lebenslauf an (ersetzt alte Eiablage, Brutdauer in Sekunden und Lebensdauer)
         // --- Start der Kolonie
         int startStage = 0;            // 0 = Frühling nach dem 1. Winter, 1 = Gründung (Königin allein), 2 = nach dem 2. Winter (vorgespult)
         float startSkipDays = 0.0f;    // so viele Kolonietage beim Start sofort vorspulen (z. B. 180 = kurz vor dem Winter)
         int startLarvae = 38;          // so viele überwinterte Larven hat die Startkolonie (Keller & Passera 1990: 23,5 Arbeiterinnen, 38 Larven)
+        int founders = 1;              // so viele Königinnen gründen gemeinsam (1 bis 3), nach den ersten Arbeiterinnen bleibt eine
+        bool nestGrows = true;         // beim Vorspulen wächst das Nest passend zur Kolonie mit
         bool colonyCanDie = true;      // aus: Königin und die letzten 5 Arbeiterinnen sterben nicht
         // --- Brut nach Wärmesumme: Entwicklung je Tag = (T − devZero) / Gradtage
         float devZero = 15.0f;         // darunter keine Entwicklung
@@ -30,6 +32,10 @@ namespace AntSim
         float firstEggDays = 4.0f;     // Tage vom Eingraben bis zum ersten Ei
         float queenReserve = 12.5f;    // mg Reserve in der Gründung (27,6 -> 15,1 mg)
         float naniticCost = 0.6f;      // mg Reserve je Gründungs-Arbeiterin
+        float rivalWin = 0.75f;        // Kampf der Gründerinnen: so oft siegt die fruchtbarere (Teggers 2021)
+        float rivalDays = 3.0f;        // so viele Tage nach der ersten Arbeiterin beginnt im Mittel der Kampf (Annahme)
+        float orphanDays = 14.0f;      // so lange nach dem Tod der Königin legen Arbeiterinnen eigene Eier (Annahme)
+        float orphanLay = 1.0f;        // unbefruchtete Eier je 100 Arbeiterinnen und Tag; daraus werden Männchen (Annahme)
         // --- Jahresuhr
         float waveDays = 140.0f;       // Abstand von Legeschub zu Legeschub
         float layDays = 115.0f;        // so lange legt sie je Schub (danach Pause bis zum nächsten)

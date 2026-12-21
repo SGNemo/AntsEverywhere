@@ -28,13 +28,15 @@ namespace AntSim
         r.cropMax = math::max(0.05f, s->cropMax); r.refVolume = math::clamp(s->refVolume, 0.05f, r.cropMax);
         r.sugarEnergy = math::max(0.01f, s->sugarEnergy); r.restPower = math::max(0.0f, s->restPower); r.walkFactor = math::max(1.0f, s->walkFactor); r.walkDuty = math::saturate(s->walkDuty);
         r.metabQ10 = math::max(1.0f, s->metabQ10); r.emptyThrottle = math::saturate(s->emptyThrottle);
-        r.fatInside = math::max(0.01f, s->fatInside); r.fatForager = math::max(0.01f, s->fatForager); r.fatGain = math::max(0.0f, s->fatGain);
+        r.fatInside = math::max(0.01f, s->fatInside); r.fatForager = math::max(0.01f, s->fatForager); r.fatGain = math::max(0.0f, s->fatGain); r.fatShed = math::max(0.0f, s->fatShed);
         r.dryDays = math::max(0.01f, s->dryDays); r.nestDays = math::max(r.dryDays, s->nestDays);
         r.airDry = math::saturate(s->airDry); r.airHumid = math::max(r.airDry + 0.01f, s->airHumid); r.waterPerUl = math::max(0.01f, s->waterPerUl); r.cropDrink = math::max(0.0f, s->cropDrink);
         r.preyLoad = math::max(0.001f, s->preyLoad); r.preyTime = math::max(0.5f, s->preyTime); r.tapTime = math::max(0.5f, s->tapTime);
         r.larvaDays = math::max(0.01f, s->larvaDays); r.larvaProtein = math::max(1e-4f, s->larvaProtein); r.larvaBite = math::max(1e-5f, s->larvaBite);
         r.larvaSip = math::max(1e-5f, s->larvaSip); r.larvaFeedBio = math::max(0.5f, s->larvaFeedBio); r.larvaSugarShare = math::saturate(s->larvaSugarShare);
         r.queenProteinFull = math::max(0.01f, s->queenProteinFull); r.queenProteinUse = math::max(0.0f, s->queenProteinUse);
+        r.pupaFluidFrom = math::saturate(s->pupaFluidFrom); r.pupaFluid = math::max(0.0f, s->pupaFluid);
+        r.pupaFluidProtein = math::max(0.0f, s->pupaFluidProtein); r.pupaFluidRate = math::max(0.0f, s->pupaFluidRate);
         return r;
     }
 
@@ -72,7 +74,7 @@ namespace AntSim
             AntFood f = food[i];
             if (a.state == AntState::Unborn)
             {
-                if (f.role == FoodRole::FeedLarva && f.partner >= 0 && f.partner < tender.Length() && tender[f.partner] == i) tender[f.partner] = -1;
+                if ((f.role == FoodRole::FeedLarva || f.role == FoodRole::PupaFluid) && f.partner >= 0 && f.partner < tender.Length() && tender[f.partner] == i) tender[f.partner] = -1;
                 if (f.alive != 0 || f.role != FoodRole::None) { f = Fresh(f); }
                 food[i] = f;
                 continue;
@@ -126,7 +128,9 @@ namespace AntSim
             if (BioOn() ? TryHabitat(i, a, f) : TryDrink(i, a, f, cap)) continue;
             // Betteln: wer hungrig ist oder einen fast leeren Kropf hat (Kropf = Vorrat für die ganze Kolonie)
             bool beg = (f.reserve < p.begThreshold && f.crop < 0.5f * cap) || f.crop < 0.12f * cap;
-            if (beg && TryBeg(i, interval * (f.reserve < p.begThreshold ? 1.0f : 0.4f))) continue;
+            // Ammen ohne Eiweiß fragen Nestgenossinnen mit Beute an (das Eiweiß soll zu den Larven, nicht im Nest herumliegen)
+            bool begProtein = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite;
+            if ((beg || begProtein) && TryBeg(i, interval * (f.reserve < p.begThreshold || begProtein ? 1.0f : 0.4f))) continue;
             // Anbieten: wer mit vollem Kropf im Nest ist (heimkehrende Sammlerin), füttert eine leerere Nachbarin
             bool inside = !AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
             bool prey = BioOn() && protein[i] > 0.5f * p.larvaBite;
@@ -134,6 +138,7 @@ namespace AntSim
             bool canFeed = BioOn() ? (a.state == AntState::Rest || (prey && inside)) && (f.crop >= p.larvaSip || prey)
                                    : a.state == AntState::Rest && f.crop >= 0.5f * p.larvaMeal;
             if (canFeed && TryFeedLarva(i, a, interval)) continue;
+            if (BioOn() && a.state == AntState::Rest && f.crop < cap && TryPupaFluid(i, a, interval)) continue;
             if (a.state == AntState::Rest || gait[i].mode == GaitMode::Stop) TryGroom(i, a, interval);
         }
         stampRef[0] = stamp;
@@ -231,6 +236,20 @@ namespace AntSim
                 if (f.timer <= 0.0f || f.crop <= 1e-5f) end = true;
                 break;
             }
+            case FoodRole::PupaFluid:
+            {
+                int b = f.partner;
+                if (b < 0 || b >= brood.Length() || brood[b].stage != Brood::Pupa || brood[b].carrier != 0) { end = true; break; }
+                if (f.timer <= 0.0f)
+                {
+                    float got = p.pupaFluid * book;
+                    if (got > 0.0f) cropMolar[i] = (f.crop * cropMolar[i] + got * 0.1f) / (f.crop + got);
+                    f.crop += got;
+                    protein[i] += p.pupaFluidProtein;
+                    end = true;
+                }
+                break;
+            }
             case FoodRole::Groomer:
             {
                 int j = f.partner;
@@ -243,7 +262,7 @@ namespace AntSim
         }
         if (end)
         {
-            if (f.role == FoodRole::FeedLarva && f.partner >= 0 && f.partner < tender.Length() && tender[f.partner] == i) tender[f.partner] = -1;
+            if ((f.role == FoodRole::FeedLarva || f.role == FoodRole::PupaFluid) && f.partner >= 0 && f.partner < tender.Length() && tender[f.partner] == i) tender[f.partner] = -1;
             f = EndOf(f);
         }
         food[i] = f;
@@ -279,12 +298,12 @@ namespace AntSim
         for (int i = 0; i < ants.Length(); i++)
             if (ants[i].state != AntState::Unborn) cellStart[Key(ants[i].cell / CrowdGrid::Cell) + 1]++;
         for (int b = 0; b < brood.Length(); b++)
-            if (brood[b].stage == Brood::Larva && brood[b].carrier == 0) larvaStart[Key(brood[b].cell / CrowdGrid::Cell) + 1]++;
+            if ((brood[b].stage == Brood::Larva || LatePupa(b)) && brood[b].carrier == 0) larvaStart[Key(brood[b].cell / CrowdGrid::Cell) + 1]++;
         for (int k = 1; k <= cells; k++) { cellStart[k] += cellStart[k - 1]; larvaStart[k] += larvaStart[k - 1]; }
         for (int i = 0; i < ants.Length(); i++)
             if (ants[i].state != AntState::Unborn) cellItems[cellStart[Key(ants[i].cell / CrowdGrid::Cell)]++] = i;
         for (int b = 0; b < brood.Length(); b++)
-            if (brood[b].stage == Brood::Larva && brood[b].carrier == 0) larvaItems[larvaStart[Key(brood[b].cell / CrowdGrid::Cell)]++] = b;
+            if ((brood[b].stage == Brood::Larva || LatePupa(b)) && brood[b].carrier == 0) larvaItems[larvaStart[Key(brood[b].cell / CrowdGrid::Cell)]++] = b;
         for (int k = cells; k > 0; k--) { cellStart[k] = cellStart[k - 1]; larvaStart[k] = larvaStart[k - 1]; }
         cellStart[0] = 0; larvaStart[0] = 0;
     }
@@ -337,7 +356,8 @@ namespace AntSim
                 int dist = math::cmax(math::abs(o.cell - a.cell));
                 if (dist >= bestD || !Reach(a.cell, o.cell)) continue;
                 float capJ = Capacity(o);
-                if (g.crop < 0.15f * capJ || g.crop / capJ < fillI + 0.2f) continue;
+                bool preyJ = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[j] > p.larvaBite && o.state != AntState::Rest;
+                if (!preyJ && (g.crop < 0.15f * capJ || g.crop / capJ < fillI + 0.2f)) continue;
                 best = j; bestD = dist;
             }
         }
@@ -350,15 +370,17 @@ namespace AntSim
         }
         AntFood dnr = food[best];
         float give = dnr.crop * GiveShare(f.reserve, dnr.reserve);
-        give = math::min(give, capI - f.crop);
-        if (give <= 1e-4f) { food[i] = f; return false; }
+        give = math::max(0.0f, math::min(give, capI - f.crop));
+        bool preyBeg = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[best] > p.larvaBite;
+        if (preyBeg) give = math::max(give, math::min(dnr.crop, 1e-3f)); // nur Beute: kurzer Kontakt
+        if (give <= 1e-4f && !preyBeg) { food[i] = f; return false; }
         // Dauer: Menge / Fluss, mindestens minShareTime, mit Streuung (log-normal-artig)
         float dur = math::max(p.minShareTime, give / p.shareRate) * math::exp(0.4f * (f.rng.NextFloat() * 2.0f - 1.0f));
         dnr.role = FoodRole::Donor; dnr.partner = i; dnr.timer = dur; dnr.rate = give / dur;
         f.role = FoodRole::Receiver; f.partner = best; f.timer = dur;
         food[best] = dnr;
         food[i] = f;
-        if (BioOn()) ShareExtras(best, i, give);
+        if (BioOn()) ShareExtras(best, i, preyBeg ? dnr.crop + 1.0f : give);
         stats[FoodStat::Shares]++;
         if (a.state == AntState::Queen) stats[FoodStat::QueenFeeds]++;
         return true;
@@ -512,6 +534,7 @@ namespace AntSim
             for (int k = larvaStart[key]; k < larvaStart[key + 1]; k++)
             {
                 int b = larvaItems[k];
+                if (brood[b].stage != Brood::Larva) continue; // späte Puppen stehen auch in der Liste (Puppen-Flüssigkeit)
                 if (larvaFood[b] < bestFood && tender[b] < 0 && Reach(a.cell, brood[b].cell)) { best = b; bestFood = larvaFood[b]; }
             }
         }
@@ -636,6 +659,7 @@ namespace AntSim
         if (World != nullptr && Bio.Length() == colony->Ants.Length())
         {
             job.bio = Bio; job.world = World; job.larvaRest = LarvaRest;
+            job.p.pupaSeconds = colony->Settings != nullptr ? math::max(1.0f, colony->Settings->pupaSeconds) : 300.0f;
             job.dayStep = World->Clock.dayStep; job.book = World->Clock.book;
             job.habitat = habitat != nullptr && habitat->On ? habitat : nullptr;
         }

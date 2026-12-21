@@ -50,7 +50,8 @@ namespace AntSim
         float emptyThrottle = 0.333f;   // Innendienst mit leerem Kropf spart: Verbrauch auf diesen Anteil
         float fatInside = 8.0f;         // Fettreserve (J), bis zu der Innendienst-Tiere aufbauen
         float fatForager = 2.5f;        // dasselbe für Sammlerinnen
-        float fatGain = 0.3f;           // so viele J je Kolonietag baut ein Tier mit gut gefülltem Kropf als Fett auf (Annahme)
+        float fatShed = 0.8f;           // Sammlerin mit mehr Fett als fatForager baut so viele J je Kolonietag ab (Annahme)
+        float fatGain = 1.0f;           // so viele J je Kolonietag baut ein Tier mit gut gefülltem Kropf als Fett auf (Annahme)
         float dryDays = 0.5f;           // Wasserhaushalt 1 → 0 in so vielen Kolonietagen in trockener Luft
         float nestDays = 20.0f;         // dasselbe in feuchter Nestluft
         float airDry = 0.5f;            // bis zu dieser rel. Luftfeuchte gilt die Luft als trocken (dryDays)
@@ -62,12 +63,16 @@ namespace AntSim
         float tapTime = 8.0f;           // so viele s dauert das Betasten einer Blattlaus
         float larvaDays = 1.5f;         // so viele Kolonietage bleibt eine satte Larve ohne Futter satt (gestoppte: 10×)
         float larvaProtein = 0.16f;     // mg Eiweiß machen eine Larve von hungrig zu satt (1 mg je Arbeiterin über 9,5 Tage)
-        float larvaBite = 0.04f;        // mg Eiweiß je Fütterung (wird mit book gebucht; so groß, dass Ammen im Zeitraffer nachkommen)
+        float larvaBite = 0.1f;        // mg Eiweiß je Fütterung (wird mit book gebucht; so groß, dass Ammen im Zeitraffer nachkommen)
         float larvaSugarShare = 0.3f;   // Fütterung ohne Eiweiß (nur Kropfinhalt) zählt so viel wie ein Eiweißbissen (Annahme)
         float larvaSip = 0.0015f;       // µl Kropfinhalt je Fütterung (1,5 nl)
         float larvaFeedBio = 11.0f;     // Larve füttern dauert so viele s (11 ± 2)
         float queenProteinFull = 0.5f;  // mg Eiweiß: Königin gilt als voll versorgt
         float queenProteinUse = 0.2f;   // mg Eiweiß je Kolonietag für Eier (Annahme)
+        float pupaFluidFrom = 0.6f;     // Puppen geben im letzten Teil ihrer Zeit Flüssigkeit ab (ab diesem Anteil; ~6 Tage, Snir 2022)
+        float pupaFluid = 0.002f;       // µl je Aufnahme (Annahme), Zucker 0,1 mol/l
+        float pupaFluidProtein = 0.01f; // mg Eiweiß darin (Aminosäuren; Ammen geben es an junge Larven weiter)
+        float pupaFluidRate = 0.05f;    // Amme neben einer späten Puppe: Chance je s, die Flüssigkeit aufzunehmen
     };
 
     /// Einstellungen der Bewegungsschicht: wie Ameisen laufen, anhalten, tasten, sich putzen und begegnen (Gang),
@@ -100,6 +105,7 @@ namespace AntSim
         bool traffic = true;            // Aus = Ameisen drängen sich ohne Rücksicht durch enge Gänge
         float laneAir = 5.0f;           // so viele freie Nachbarzellen (von 26) braucht eine Ameise als Spur
         float trafficAvoid = 1.2f;      // je Ameise über der Kapazität wird ein Schritt dorthin so viel unwahrscheinlicher (exp)
+        float trafficWall = 2.0f;       // draußen: Schritt an einer Wand entlang so viel wahrscheinlicher (66 % an der Wand)
         float trafficWait = 0.6f;       // Chance, vor einem vollen Gangstück zu warten statt sich hineinzudrängen
 
         // ---- Körper (nur Darstellung)

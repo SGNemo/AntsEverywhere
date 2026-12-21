@@ -3,6 +3,7 @@
 #include "antsim/SimWorld.h"
 #include "antsim/AntJobs.h"
 #include "antsim/AntNestJobs.h"
+#include "antsim/NestGrowth.h"
 #include <algorithm>
 
 namespace AntSim
@@ -179,6 +180,74 @@ namespace AntSim
         return 0.5f * math::PI_F * age / (life * life) + Table(founding ? alone : cared, 4, t);
     }
 
+    float YearRules::OrphanEggsPerDay(const YearSettings& s, const SeasonClock& c, int workers, float protein)
+    {
+        if (!c.queenDead || c.orphan < s.orphanDays || c.waveDay < 0.0f || c.waveDay >= s.layDays || c.meanTemp < s.layMinTemp) return 0.0f;
+        return 0.01f * s.orphanLay * (float)workers * protein;
+    }
+
+    // ======================================================================== Mitgründerinnen
+
+    void Rivals::Found(const YearSettings& s, uint seed)
+    {
+        for (int k = 0; k < Max; k++)
+        {
+            Q[k] = Queen();
+            if (k + 2 > s.founders) continue;
+            Q[k].alive = 1; Q[k].reserve = s.queenReserve;
+            Q[k].fertility = YearRules::Fertility(seed + 7919u * (uint)(k + 1));
+        }
+    }
+
+    float Rivals::Share(float fertility) const
+    {
+        float sum = fertility;
+        for (const Queen& q : Q) if (q.alive) sum += q.fertility;
+        return sum / math::max(0.01f, fertility);
+    }
+
+    int Rivals::Eggs(const YearSettings& s, const SeasonClock& c, int brood, float fertility, float days)
+    {
+        if (!c.founding || Count() == 0) return 0;
+        int n = 0;
+        float sum = Share(fertility) * fertility;
+        for (Queen& q : Q)
+        {
+            if (!q.alive) continue;
+            SeasonClock own = c;
+            own.reserve = q.reserve; own.queenDead = 0;
+            q.eggDebt += days * YearRules::EggsPerDay(s, own, 0, (int)((float)brood * q.fertility / sum), 1.0f, q.fertility);
+            while (q.eggDebt >= 1.0f) { q.eggDebt -= 1.0f; n++; }
+        }
+        return n;
+    }
+
+    void Rivals::Pay(SeasonClock& c, float mg)
+    {
+        float* r = &c.reserve;
+        for (Queen& q : Q) if (q.alive && q.reserve > *r) r = &q.reserve;
+        *r -= mg;
+    }
+
+    void Rivals::Mortality(const YearSettings& s, SeasonClock& c, float& fertility, float days, Random& rng)
+    {
+        if (Count() == 0) return;
+        float risk = YearRules::Chance(YearRules::QueenDeathPerDay(s, c.meanTemp, c.founding != 0, c.queenAge), days);
+        for (Queen& q : Q) if (q.alive && rng.NextFloat() < risk) q.alive = 0;
+        for (Queen& q : Q)
+            if (c.queenDead && q.alive) { c.queenDead = 0; fertility = q.fertility; c.reserve = q.reserve; c.eggDebt = q.eggDebt; q.alive = 0; }
+    }
+
+    bool Rivals::Fight(const YearSettings& s, int k, SeasonClock& c, float& fertility, Random& rng)
+    {
+        Queen& q = Q[k];
+        bool better = fertility >= q.fertility;
+        bool win = (rng.NextFloat() < s.rivalWin) == better;
+        if (!win) { fertility = q.fertility; c.reserve = q.reserve; }
+        q.alive = 0;
+        return win;
+    }
+
     // ======================================================================== Bilanz
 
     void ColonyBalance::Found(const YearSettings& s, uint seed, float flightDay)
@@ -190,6 +259,7 @@ namespace AntSim
         Clock.meanTemp = s.summerTemp;
         Day = flightDay;
         Fertility = YearRules::Fertility(seed);
+        Others.Found(s, seed);
         Workers.clear(); Brood.clear();
         Gynes = Males = FlownGynes = FlownMales = Born = Died = EggsLaid = EggsEaten = 0;
         LifeSum = 0.0f; StarveDays = 0.0f;
@@ -222,6 +292,11 @@ namespace AntSim
 
         // --- Königin
         if (!Clock.queenDead && Rng.NextFloat() < YearRules::Chance(YearRules::QueenDeathPerDay(S, mean, Clock.founding != 0, Clock.queenAge), dt)) Clock.queenDead = 1;
+        Others.Mortality(S, Clock, Fertility, dt, Rng);
+        if (Clock.queenDead) Clock.orphan += dt;
+        if (!Clock.founding)
+            for (int k = 0; k < Rivals::Max; k++)
+                if (Others.Q[k].alive && Rng.NextFloat() < YearRules::Chance(1.0f / math::max(0.1f, S.rivalDays), dt)) Others.Fight(S, k, Clock, Fertility, Rng);
 
         // --- Neuer Schub: ruhende Larven wachen auf; in großen, alten, satten Kolonien werden einige Geschlechtstiere
         if (newWave)
@@ -237,20 +312,29 @@ namespace AntSim
         }
 
         // --- Eiablage
-        float rate = YearRules::EggsPerDay(S, Clock, workers, (int)Brood.size(), Protein, Fertility);
+        float share = Clock.founding ? Others.Share(Fertility) : 1.0f;
+        for (int k = Others.Eggs(S, Clock, (int)Brood.size(), Fertility, dt); k > 0; k--)
+        {
+            Item e; e.stage = Brood::Egg;
+            Brood.push_back(e);
+            EggsLaid++;
+        }
+        float rate = YearRules::EggsPerDay(S, Clock, workers, (int)((float)Brood.size() / share), Protein, Fertility)
+                   + YearRules::OrphanEggsPerDay(S, Clock, workers, Protein);
         float room = math::saturate(((float)MaxWorkers * 1.15f - (float)(workers + (int)Brood.size())) / (0.15f * (float)MaxWorkers));
         Clock.eggDebt += rate * room * dt;
         while (Clock.eggDebt >= 1.0f)
         {
             Clock.eggDebt -= 1.0f;
             Item e; e.stage = Brood::Egg;
+            if (Clock.queenDead) e.bio.caste = Caste::Male; // unbefruchtet
             Brood.push_back(e);
             EggsLaid++;
         }
 
         // --- Brut
         int larvae = Count(Brood::Larva);
-        float care = Clock.founding ? (Clock.reserve > 0.0f ? 1.0f : 0.0f) : YearRules::LarvaCare(S, workers, larvae) * Protein;
+        float care = Clock.founding ? (Others.Fed(Clock) ? 1.0f : 0.0f) : YearRules::LarvaCare(S, workers, larvae) * Protein;
         bool pupate = YearRules::MayPupate(S, Clock);
         bool winter = YearRules::Hibernating(Clock);
         for (size_t k = 0; k < Brood.size();)
@@ -277,7 +361,7 @@ namespace AntSim
             {
                 b.bio.progress -= 1.0f;
                 b.stage++;
-                if (b.stage == Brood::Pupa && Clock.founding) Clock.reserve -= S.naniticCost;
+                if (b.stage == Brood::Pupa && Clock.founding) Others.Pay(Clock, S.naniticCost);
                 if (b.stage > Brood::Pupa)
                 {
                     if (b.bio.caste == Caste::Gyne) Gynes++;
@@ -346,8 +430,9 @@ namespace AntSim
         const YearSettings& s = w.Ants.Settings->year;
         On = s.yearOn;
         Clock = SeasonClock{};
+        Others = Rivals{};
         DietRatio = 0.2f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false; hatchedSmall = 0;
-        EggsLaid = EggsEaten = FlownGynes = FlownMales = Skipped = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
+        EggsLaid = EggsEaten = FlownGynes = FlownMales = Skipped = NestDug = NestPlaced = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
         int n = w.Ants.BroodItems.Length();
         Brood = NativeArray<BroodBio>(math::max(1, n));
         ripeWait = NativeArray<float>(math::max(1, n));
@@ -543,6 +628,8 @@ namespace AntSim
         // --- Königin
         if (!Clock.queenDead && s.colonyCanDie && rng.NextFloat() < YearRules::Chance(YearRules::QueenDeathPerDay(s, mean, Clock.founding != 0, Clock.queenAge), days))
             Clock.queenDead = 1;
+        StepRivals(w, days, seconds);
+        if (Clock.queenDead) { Clock.orphan += days; if (ants[0].state == AntState::Queen) RemoveQueen(w, true); }
 
         // --- Arbeiterinnen: Alter, Klima, Hunger, Durst
         int alive = 0;
@@ -593,14 +680,20 @@ namespace AntSim
             if (items[b].stage != AntSim::Brood::None) broodNow++;
             if (items[b].stage == AntSim::Brood::Larva) larvae++;
         }
-        float rate = YearRules::EggsPerDay(s, Clock, alive, broodNow, Clock.founding ? 1.0f : queenFed, Fertility);
+        for (int k = Others.Eggs(s, Clock, broodNow, Fertility, days); k > 0; k--)
+            if (NewBrood(w, AntSim::Brood::Egg, BroodBio(), 100u + (uint)k) >= 0) EggsLaid++;
+        float share = Clock.founding ? Others.Share(Fertility) : 1.0f;
+        float rate = YearRules::EggsPerDay(s, Clock, alive, (int)((float)broodNow / share), Clock.founding ? 1.0f : queenFed, Fertility)
+                   + YearRules::OrphanEggsPerDay(s, Clock, alive, 1.0f);
         // Spiel-Grenze antCount: wird es eng, legt sie weniger (sonst stauen sich Puppen ohne Platz)
         float room = math::saturate(((float)slots * 1.15f - (float)(alive + broodNow)) / (0.15f * (float)slots));
         Clock.eggDebt += rate * room * days;
         for (int k = 0; k < 8 && Clock.eggDebt >= 1.0f; k++)
         {
             Clock.eggDebt -= 1.0f;
-            if (NewBrood(w, AntSim::Brood::Egg, BroodBio(), (uint)k) < 0) { Clock.eggDebt = 0.0f; break; }
+            BroodBio egg;
+            if (Clock.queenDead) egg.caste = Caste::Male; // unbefruchtete Eier der Arbeiterinnen
+            if (NewBrood(w, AntSim::Brood::Egg, egg, (uint)k) < 0) { Clock.eggDebt = 0.0f; break; }
             EggsLaid++;
         }
 
@@ -610,7 +703,7 @@ namespace AntSim
         if (!w.Motion.Food.LarvaRest.IsCreated()) w.Motion.Food.LarvaRest = NativeArray<byte>(math::max(1, items.Length()));
         NativeArray<byte> rest = w.Motion.Food.LarvaRest;
         bool pupate = YearRules::MayPupate(s, Clock);
-        float care = Clock.founding ? (Clock.reserve > 0.0f ? 1.0f : 0.0f) : YearRules::LarvaCare(s, alive, larvae);
+        float care = Clock.founding ? (Others.Fed(Clock) ? 1.0f : 0.0f) : YearRules::LarvaCare(s, alive, larvae);
         for (int b = 0; b < items.Length(); b++)
         {
             AntSim::Brood br = items[b];
@@ -662,7 +755,7 @@ namespace AntSim
                 {
                     bio.progress -= 1.0f;
                     br.stage++;
-                    if (br.stage == AntSim::Brood::Pupa && Clock.founding) Clock.reserve -= s.naniticCost;
+                    if (br.stage == AntSim::Brood::Pupa && Clock.founding) Others.Pay(Clock, s.naniticCost);
                     if (br.stage == AntSim::Brood::Larva && br.carrier == 0)
                     {
                         Random lr((w.Seed * 2246822519u + (uint)b * 3266489917u + (uint)w.Tick * 668265263u) | 1u);
@@ -687,6 +780,87 @@ namespace AntSim
             float to = s.warmDay + (s.summerTemp - s.winterTemp) * 0.5f;
             float d = doy > to ? 365.0f - doy + to : to - doy;
             if (d > 2.0f) FastForward(w, d);
+        }
+    }
+
+    void ColonyYear::RemoveQueen(SimWorld& w, bool corpse)
+    {
+        Ant q = w.Ants.Ants[0];
+        if (corpse)
+            for (int k = 0; k < w.Ants.Corpses.Length(); k++)
+            {
+                if (w.Ants.Corpses[k].state != Corpse::None) continue;
+                Corpse c{};
+                c.cell = q.cell; c.state = Corpse::Lying; c.size = q.size;
+                w.Ants.Corpses[k] = c;
+                break;
+            }
+        q.state = AntState::Unborn;
+        w.Ants.Ants[0] = q;
+        if (w.Motion.Food.Protein.Length() > 0) w.Motion.Food.Protein[0] = 1e3f; // niemand holt mehr Beute für sie
+    }
+
+    void ColonyYear::PlaceRivals(SimWorld& w)
+    {
+        for (int k = 0; k < MaxSexuals; k++) if (Sexuals[k].state >= Sexual::Founder) Sexuals[k] = Sexual();
+        for (int i = 0; i < Rivals::Max; i++)
+        {
+            if (!Others.Q[i].alive) continue;
+            for (int k = 0; k < MaxSexuals; k++)
+            {
+                if (Sexuals[k].state != Sexual::None) continue;
+                Sexual x;
+                x.caste = Caste::Gyne; x.state = Sexual::Founder; x.ageDays = Clock.queenAge;
+                Random r(rng.NextUInt() | 1u);
+                x.cell = x.prev = Placer(w).BroodCell(w.Ants.Ants[0].cell, r, 3.0f, 7.0f);
+                x.rival = (byte)i;
+                Sexuals[k] = x;
+                break;
+            }
+        }
+    }
+
+    void ColonyYear::StepRivals(SimWorld& w, float days, float seconds)
+    {
+        const YearSettings& s = w.Ants.Settings->year;
+        if (Others.Count() == 0) return;
+        int before = Others.Count();
+        bool dead = Clock.queenDead != 0;
+        Others.Mortality(s, Clock, Fertility, days, rng);
+        if (Others.Count() != before || (dead && !Clock.queenDead)) PlaceRivals(w);
+        if (Clock.founding) return;
+        bool busy = false;
+        for (int k = 0; k < MaxSexuals; k++) if (Sexuals[k].state == Sexual::Fight) busy = true;
+        // Sobald Arbeiterinnen da sind: eine nach der anderen kämpft mit der Königin (Bisse, einige Minuten)
+        for (int k = 0; k < MaxSexuals; k++)
+        {
+            Sexual x = Sexuals[k];
+            if (x.state < Sexual::Founder) continue;
+            x.prev = x.cell;
+            if (x.state == Sexual::Founder)
+            {
+                if (busy || rng.NextFloat() >= YearRules::Chance(1.0f / math::max(0.1f, s.rivalDays), days)) { Sexuals[k] = x; continue; }
+                x.state = Sexual::Fight; x.timer = 300.0f + 300.0f * rng.NextFloat();
+            }
+            busy = true;
+            Random r(rng.NextUInt() | 1u);
+            x.cell = Placer(w).BroodCell(w.Ants.Ants[0].cell, r, 0.8f, 2.0f);
+            x.timer -= seconds;
+            if (x.timer > 0.0f) { Sexuals[k] = x; continue; }
+            // Entschieden: die Verliererin liegt tot da, die Siegerin ist (weiter) Königin
+            bool win = Others.Fight(s, x.rival, Clock, Fertility, rng);
+            Ant q = w.Ants.Ants[0];
+            if (!win) { int3 c = q.cell; q.cell = q.prev = x.cell; w.Ants.Ants[0] = q; x.cell = c; }
+            for (int n = 0; n < w.Ants.Corpses.Length(); n++)
+            {
+                if (w.Ants.Corpses[n].state != Corpse::None) continue;
+                Corpse c{};
+                c.cell = x.cell; c.state = Corpse::Lying; c.size = q.size;
+                w.Ants.Corpses[n] = c;
+                break;
+            }
+            Sexuals[k] = Sexual();
+            busy = false;
         }
     }
 
@@ -719,7 +893,7 @@ namespace AntSim
         for (int k = 0; k < MaxSexuals; k++)
         {
             Sexual x = Sexuals[k];
-            if (x.state == Sexual::None) continue;
+            if (x.state == Sexual::None || x.state >= Sexual::Founder) continue;
             x.ageDays += days;
             x.prev = x.cell;
             if (x.state == Sexual::Nest && fly && rng.NextFloat() < 0.02f * seconds) x.state = Sexual::Leaving;
@@ -759,6 +933,7 @@ namespace AntSim
         c.Clock = Clock;
         c.Day = (float)AbsoluteDay(w);
         c.Fertility = Fertility;
+        c.Others = Others;
         c.MaxWorkers = w.Ants.Ants.Length() - 1;
         c.Rng = Random(rng.NextUInt() | 1u);
         c.SmallLeft = math::max(0, w.Ants.Settings->naniticWorkers - hatchedSmall);
@@ -778,7 +953,7 @@ namespace AntSim
         }
         for (int k = 0; k < MaxSexuals; k++)
         {
-            if (Sexuals[k].state == Sexual::None) continue;
+            if (Sexuals[k].state == Sexual::None || Sexuals[k].state >= Sexual::Founder) continue;
             if (Sexuals[k].caste == Caste::Gyne) c.Gynes++; else c.Males++;
         }
         return c;
@@ -788,6 +963,9 @@ namespace AntSim
     {
         Clock = c.Clock;
         Fertility = c.Fertility;
+        Others = c.Others;
+        if (Clock.queenDead && w.Ants.Ants[0].state == AntState::Queen) RemoveQueen(w, false);
+        if (w.Ants.Settings->year.nestGrows) { NestGrowth g; g.Grow(w, (int)c.Workers.size(), rng); NestDug += g.Dug; NestPlaced += g.Placed; }
         EggsLaid += c.EggsLaid; EggsEaten += c.EggsEaten; FlownGynes += c.FlownGynes; FlownMales += c.FlownMales;
         int born = (start ? 0 : w.Ants.Stats[AntStat::Born]) + c.Born, died = (start ? 0 : w.Ants.Stats[AntStat::Died]) + c.Died;
         DeadAge += c.Died;
@@ -821,12 +999,17 @@ namespace AntSim
             w.Ants.BroodItems[b] = br;
             Brood[b] = x.bio;
         }
-        // Neue Arbeiterinnen sitzen zuerst in der Brutkammer
+        // Neue Arbeiterinnen: Ammen in der Brutkammer, ältere über die Kammern verteilt
+        std::vector<int> rooms;
+        for (int k = 1; k < w.Ants.Chambers.Length(); k++) if (w.Ants.Chambers[k].w > 0.0f) rooms.push_back(k);
         for (const ColonyBalance::Worker& x : c.Workers)
         {
             if (x.id > 0 && !start) continue;
             Random r(rng.NextUInt() | 1u);
-            Hatch(w, Placer(w).BroodCell(w.Ants.Ants[0].cell, r, 0.0f, 7.5f), x.age);
+            bool elsewhere = !rooms.empty() && x.age > 20.0f && r.NextFloat() < 0.85f;
+            int3 at = elsewhere ? NestGrowth::FloorIn(w, rooms[(size_t)r.NextInt(0, (int)rooms.size())], r)
+                                : Placer(w).BroodCell(w.Ants.Ants[0].cell, r, 0.0f, 7.5f);
+            Hatch(w, at, x.age);
         }
         // Geschlechtstiere
         int g = c.Gynes, m = c.Males;
@@ -851,6 +1034,7 @@ namespace AntSim
             x.state = Sexual::Nest;
             Sexuals[k] = x;
         }
+        PlaceRivals(w);
         w.Ants.Stats[AntStat::Born] = born;
         w.Ants.Stats[AntStat::Died] = died;
         Recount(w);

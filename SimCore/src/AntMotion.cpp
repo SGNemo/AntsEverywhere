@@ -81,7 +81,7 @@ namespace AntSim
         byte role = food.Length() > i ? food[i].role : FoodRole::None;
         if (role != FoodRole::None)
         {
-            g.mode = role == FoodRole::Drink ? GaitMode::Drink : role == FoodRole::FeedLarva ? GaitMode::Tend
+            g.mode = role == FoodRole::Drink ? GaitMode::Drink : role == FoodRole::FeedLarva || role == FoodRole::PupaFluid ? GaitMode::Tend
                    : role == FoodRole::Groomer || role == FoodRole::Groomed ? GaitMode::Allogroom : GaitMode::Share;
             g.timer = 0.0f; // danach neu entscheiden (Laufphase)
             g.ramp = 0.0f;
@@ -1112,6 +1112,7 @@ namespace AntSim
         t.laneAir = math::max(0.5f, Settings->laneAir);
         t.avoid = math::max(0.0f, Settings->trafficAvoid);
         t.wait = math::saturate(Settings->trafficWait);
+        t.wall = math::max(1.0f, Settings->trafficWall);
         return t;
     }
 
