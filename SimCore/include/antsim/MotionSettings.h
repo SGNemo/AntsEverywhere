@@ -59,6 +59,16 @@ namespace AntSim
         float nestSpeed = 2.0f;         // im Nest so viel schneller als die Grund-Geschwindigkeit
         float maxBoost = 1.25f;         // höchstens so viel schneller nach Pausen (Ausgleich für den Durchsatz)
         bool keepThroughput = true;     // Pausen werden durch schnelleres Laufen ausgeglichen
+        bool tempSpeed = true;          // Tempo folgt der Temperatur (Studien-Dokument: ×1,33 von 20 auf 25 °C, L. flavus)
+        float tempQ10 = 1.77f;          // Tempo-Faktor je +10 °C
+        float tempRef = 22.0f;          // bei dieser Temperatur gilt das eingestellte Tempo (°C; so wurde es abgeglichen)
+        float tempMin = 5.0f;           // darunter wird nicht langsamer gerechnet (°C, Kältestarre nicht nachgebildet)
+        float tempMax = 35.0f;          // darüber nicht schneller (°C)
+        // ---- Verkehr im Gang (wirkt auf die Simulation): Platz je Gangstelle = Gangbreite / Körperbreite
+        bool traffic = true;            // Aus = Ameisen drängen sich ohne Rücksicht durch enge Gänge
+        float laneAir = 5.0f;           // so viele freie Nachbarzellen (von 26) braucht eine Ameise als Spur
+        float trafficAvoid = 1.2f;      // je Ameise über der Kapazität wird ein Schritt dorthin so viel unwahrscheinlicher (exp)
+        float trafficWait = 0.6f;       // Chance, vor einem vollen Gangstück zu warten statt sich hineinzudrängen
 
         // ---- Körper (nur Darstellung)
         float meander = 0.03f;          // Schlängeln beim Laufen: seitlicher Ausschlag in cm

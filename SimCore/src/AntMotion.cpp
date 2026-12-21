@@ -3,6 +3,7 @@
 #include "antsim/AntSystem.h"
 #include "antsim/SoilSystem.h"
 #include "antsim/AntJobs.h"
+#include "antsim/SimWorld.h"
 #include <algorithm>
 #include <utility>
 
@@ -17,6 +18,11 @@ namespace AntSim
         MotionParams p;
         p.enabled = (byte)(s->enabled ? 1 : 0);
         p.keepThroughput = (byte)(s->keepThroughput ? 1 : 0);
+        p.tempSpeed = (byte)(s->tempSpeed ? 1 : 0);
+        p.tempQ10 = math::max(1.0f, s->tempQ10);
+        p.tempRef = s->tempRef;
+        p.tempMin = s->tempMin;
+        p.tempMax = math::max(s->tempMin, s->tempMax);
         p.walkBout = math::max(0.05f, s->walkBout);
         p.stopTime = math::max(0.0f, s->stopTime);
         p.groomShare = math::saturate(s->groomShare);
@@ -41,6 +47,12 @@ namespace AntSim
         p.bodyPush = s->bodyPush;
         p.maxStepHz = math::max(2.0f, s->maxStepHz);
         return p;
+    }
+
+    float MotionParams::TempFactor(const MotionParams& m, float t)
+    {
+        t = math::clamp(t, m.tempMin, m.tempMax);
+        return math::pow(m.tempQ10, (t - m.tempRef) / 10.0f);
     }
 
     float MotionParams::Stride(const MotionParams& m, float speed, float scale)
@@ -174,6 +186,9 @@ namespace AntSim
         // Hunger: unter 20 % Vorrat werden Ameisen träger
         float starve = food.Length() > i ? 1.0f - starveSlow * math::saturate((0.2f - food[i].reserve) / 0.2f) : 1.0f;
         v *= boost * place * starve;
+        // Wärme: Ameisen sind wechselwarm, das Tempo steigt um tempQ10 je +10 °C (Studien-Dokument)
+        if (m.tempSpeed != 0 && world != nullptr && v > 0.0f)
+            v *= MotionParams::TempFactor(m, world->Habitat.TemperatureAt(*world, a.cell));
 
         g.speed = v;
         gait[i] = g;
@@ -1064,9 +1079,40 @@ namespace AntSim
         job.trailPher = colony->TrailPher;
         job.food = Food.Food;
         job.starveSlow = Food.Settings != nullptr && Food.Settings->enabled ? math::saturate(Food.Settings->starveSlow) : 0.0f;
+        job.world = colony->World;
         job.gait = Gait;
         job.speed = Speed;
         ScheduleParallel(job, Gait.Length(), 64, "GaitTickJob");
+
+        // Verkehr: Belegung der Gänge für die Wegwahl in AntDecideJob
+        if (Settings->traffic)
+        {
+            if (!Traffic.IsCreated())
+            {
+                TrafficGrid.Init(soil->Grid);
+                Traffic = NativeArray<byte>(TrafficGrid.Count());
+                for (int k = 0; k < Traffic.Length(); k++) Traffic[k] = 0;
+                trafficAt = NativeArray<int>(colony->Ants.Length());
+                for (int k = 0; k < trafficAt.Length(); k++) trafficAt[k] = -1;
+            }
+            TrafficCountJob tj;
+            tj.tg = TrafficGrid;
+            tj.ants = colony->Ants;
+            tj.count = Traffic;
+            tj.at = trafficAt;
+            Schedule(tj, "TrafficCountJob");
+        }
+    }
+
+    TrafficParams AntMotion::TrafficP() const
+    {
+        TrafficParams t;
+        t.on = (byte)(Settings != nullptr && Settings->traffic && Traffic.IsCreated() ? 1 : 0);
+        if (Settings == nullptr) return t;
+        t.laneAir = math::max(0.5f, Settings->laneAir);
+        t.avoid = math::max(0.0f, Settings->trafficAvoid);
+        t.wait = math::saturate(Settings->trafficWait);
+        return t;
     }
 
     void AntMotion::ScheduleBodies(float dt, AntSystem* colony, SoilSystem* soil)
@@ -1233,6 +1279,8 @@ namespace AntSim
     {
         if (Gait.IsCreated()) Gait.Dispose();
         if (Speed.IsCreated()) Speed.Dispose();
+        if (Traffic.IsCreated()) Traffic.Dispose();
+        if (trafficAt.IsCreated()) trafficAt.Dispose();
         if (Bodies.IsCreated()) Bodies.Dispose();
         if (bodiesPrev.IsCreated()) bodiesPrev.Dispose();
         if (hashStart.IsCreated()) hashStart.Dispose();

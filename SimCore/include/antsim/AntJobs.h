@@ -9,6 +9,7 @@
 #include "antsim/SimTypes.h"
 #include "antsim/AntSettings.h"
 #include "antsim/SoilSystem.h"
+#include "antsim/Traffic.h"
 
 namespace AntSim
 {
@@ -94,6 +95,11 @@ namespace AntSim
 
         /// Tempo-Faktor aus der Bewegungsschicht (AntMotion): Laufphasen, Stopps, Putzen, Begegnungen.
         NativeArray<float> gait;           // [ReadOnly]
+
+        /// Verkehr im Gang (Traffic.h): Ameisen je 2-mm-Feld. tp.on = 0: ohne Rücksicht auf volle Gänge.
+        NativeArray<byte> traffic;         // [ReadOnly]
+        TrafficGrid trafficGrid{};
+        TrafficParams tp{};
 
         /// Ernährung (Nutrition): Kropf und Vorrat je Ameise, Futterstellen. foodOn = 0: ohne Hunger.
         NativeArray<AntFood> food;         // [ReadOnly]
