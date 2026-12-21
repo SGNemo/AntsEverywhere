@@ -8,8 +8,11 @@
 //          des Gangs (sieht aus der Entfernung wie Laufen aus), steht sie, die Stand-Pose
 //   fern   : sehr einfache Ameise
 // Instanz-Daten (4 Zahlen fürs Material, Unreal: PerInstanceCustomData 0..3):
-//   Ameisen: [0] Jungtier-Helligkeit 0..1 (frisch geschlüpft hell), [1] Kropf-Füllung 0..1, [2] Zufall 0..1, [3] Königin 0/1
-//   Brut:    [0] Füllung der Larve 0..1 (Darm), [1] Alter im Stadium 0..1, [2] Zufall, [3] Stadium (1 Ei, 2 Larve, 3 Puppe)
+//   Ameisen: [0] Jungtier-Helligkeit 0..1 (frisch geschlüpft hell), [1] Kropf-Füllung 0..1, [2] Zufall 0..1,
+//            [3] Art: 0 Arbeiterin, 1 Königin/Jungkönigin, 2 Männchen, 3 fremde Ameise
+//   Brut:    [0] Füllung der Larve 0..1 (Darm) bzw. Zerfall, [1] Alter 0..1, [2] Zufall,
+//            [3] Art: 1 Ei, 2 Larve, 3 Puppe, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel
+//   Honig:   [0] 0 = Honig/Zuckerwasser, 1 = Wasser
 #pragma once
 
 #include "AntMeshKit.h"
@@ -42,7 +45,7 @@ namespace AntVis
     struct PoseFrame
     {
         std::vector<Inst> list[(int)Part::Count];
-        int antsNear = 0, antsMid = 0, antsFar = 0, brood = 0, carrying = 0, corpses = 0; // carrying = Ameisen mit Last (Krümel/Brut)
+        int antsNear = 0, antsMid = 0, antsFar = 0, brood = 0, carrying = 0, corpses = 0, things = 0; // carrying = Ameisen mit Last (Krümel/Brut)
         void Clear();
         int Total() const;
     };
@@ -70,6 +73,14 @@ namespace AntVis
         int carryBroodStage = 0;    // 1..3: trägt dieses Stück Brut zwischen den Mandibeln
         float carryBroodAge = 0.0f; // 0..1
         float carryCorpseSize = 0.0f; // > 0: trägt eine tote Nestgenossin (deren Größe)
+        float carryPreySize = 0.0f; // > 0: trägt ein Beutestück (Länge in cm, Fruchtfliege ~0,25)
+        float carryPreyDecay = 0.0f; // 0 frisch .. 1 zerkaut (Abfall zum Haufen)
+        bool carryWaste = false;    // trägt einen Abfall-/Kotkrümel aus dem Nest
+        bool drinkWater = false;    // trinkt Wasser: Tropfen an den Mundteilen
+        unsigned char sex = 0;      // 0 Arbeiterin, 1 Jungkönigin (geflügelt, Königinnen-Formen), 2 Männchen (geflügelt)
+        bool winged = false;        // Flügel noch dran (Geschlechtstiere vor dem Hochzeitsflug)
+        bool foreign = false;       // Ameise einer fremden Kolonie (leicht anders getönt)
+        float alarm = 0.0f;         // 0..1 Erregung: Mandibeln auf, Hinterleib nach vorne unten gekrümmt
     };
     void AddAnt(PoseFrame& out, const AntLook& a, const PoseSettings& ps);
 
@@ -77,8 +88,18 @@ namespace AntVis
     void AddBrood(PoseFrame& out, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll);
     /// Tote Ameise (eingekrümmte Beine) mit Mitte center, Achse fwd, Rückenrichtung up.
     void AddCorpse(PoseFrame& out, float3 center, float3 fwd, float3 up, float size, unsigned id);
-    /// Honigtropfen aus Volumen (µl = mm³) an floorPos.
-    void AddHoney(PoseFrame& out, float3 floorPos, float volumeMm3);
+    /// Honigtropfen aus Volumen (µl = mm³) an floorPos (water = klarer Wassertropfen).
+    void AddHoney(PoseFrame& out, float3 floorPos, float volumeMm3, bool water = false);
+    /// Blattlaus (Aphis fabae, Länge size ~0,2 cm) auf dem Boden/Blatt bei floorPos; honeydew 0..1 = Tropfen an der Cauda.
+    void AddAphid(PoseFrame& out, float3 floorPos, float3 fwd, float3 up, float size, unsigned id, float honeydew);
+    /// Beutestück (Fruchtfliege ohne Flügel) mit Mitte center; decay 0 frisch .. 1 zerkaut/alt.
+    void AddPrey(PoseFrame& out, float3 center, float3 fwd, float3 up, float size, unsigned id, float decay);
+    /// Kotfleck (Toilettenecke) auf dem Boden, Radius radius (cm), age 0 frisch .. 1 alt/trocken.
+    void AddFeces(PoseFrame& out, float3 floorPos, float3 up, float radius, unsigned id, float age);
+    /// Schimmelrasen auf dem Boden (Abfallhaufen), Radius radius (cm), amount 0..1 Höhe der Hyphen, age 0..1 grünlich.
+    void AddMold(PoseFrame& out, float3 floorPos, float3 up, float radius, float amount, unsigned id, float age);
+    /// Flügelpaar der Geschlechtstiere auf dem Rücken: Gelenk hinge, Körperachse fwd (zum Kopf), length = Vorderflügel.
+    void AddWings(PoseFrame& out, float3 hinge, float3 fwd, float3 up, float length, float spread);
 
     /// Ruhelage der 24 Gelenkpunkte (Beine stehend/laufend, Fühler nach vorne) für eine Ameise mit Brust im
     /// Ursprung, Blick +z, Größe s. pose 0/1 Dreifuß, 2 stehend, 3 tot (Beine eingekrümmt) (Testbilder); 10..17 = Laufbild 0..7 eines
