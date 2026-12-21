@@ -45,9 +45,9 @@ Tipp: Den Ordner nicht zu tief verschachteln (Windows mag keine sehr langen Pfad
 
 | Was | Wie |
 |---|---|
-| Andere Kamera | Rechts im Fenster **Outliner** auf `Kamera_Total`, `Kamera_Seite` oder `Kamera_Oben` **rechtsklicken** → **Pilot 'Kamera_…'** |
-| Kamera verlassen (frei fliegen) | Oben links im Bild auf das kleine Kamera-Symbol mit dem Auge ⏏ klicken („Eject"), dann **rechte Maustaste halten + W A S D** |
-| Langsamer fliegen | beim Fliegen Mausrad nach unten (die Szene ist nur 20 cm groß) |
+| Andere Kamera (wie Taste 1–4 in Unity) | Menü oben **AntsEverywhere → Ansicht 1–4** |
+| Um das Terrarium drehen | Links im **Outliner** auf `Sand` klicken, mit der Maus ins Bild und **F** drücken (Ansicht springt zum Sand). Dann **Alt + linke Maustaste ziehen** = drehen, **Mausrad** = näher/weiter, **Alt + rechte Maustaste ziehen** = fein zoomen |
+| Frei fliegen | **rechte Maustaste halten + W A S D**. Zu schnell? Oben rechts im Bild auf das Kamera-Symbol mit der Zahl klicken und den Regler nach links ziehen |
 | Wie im fertigen Spiel ansehen | oben **▶ Play** (grüner Pfeil): zeigt die Nahaufnahme. **Esc** beendet |
 | Bildschirmfoto in hoher Auflösung | unten links in die Zeile **Cmd** `HighResShot 2` eingeben + Enter. Das Bild liegt danach in `Unreal\AntsBildtest\Saved\Screenshots` |
 | Szene noch mal neu aufbauen | Menü oben **AntsEverywhere** → **Bildtest neu aufbauen** |
