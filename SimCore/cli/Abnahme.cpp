@@ -1,0 +1,622 @@
+// antsim abnahme: die 17 Abnahmetests aus dem Studien-Dokument (Abschnitt "Abnahme: Tests und letzte Stellwerte").
+//
+//   antsim abnahme [--test graben,ruhe,...] [--quick|--full] [--seed N] [--jobs N] [--set name=wert]... [--out DATEI]
+//   antsim abnahme --list
+//
+// Jeder Test baut seinen Versuch selbst auf (eigene Welt, eigene Einstellungen), rechnet und vergleicht mit dem Soll.
+// Ergebnis: Tabelle Soll / Ist / bestanden / nicht bestanden / fehlt. "fehlt" heißt: noch nicht messbar, weil der
+// Schalter des Moduls aus ist (z. B. foragingOn) oder die Messung noch nicht gebaut ist. "fehlt" ist nie bestanden.
+// --set gilt für alle Versuche (z. B. --set foragingOn=1, um ein neues Modul zu prüfen); die Versuchswerte des Tests
+// (Ameisenzahl, Terrarium) gehen vor. Versuche laufen als eigene Prozesse parallel (--jobs, Standard: Kerne).
+// Exit 0 = nichts nicht bestanden, 3 = mindestens ein Test nicht bestanden.
+//
+// Neuer Test oder Messung für ein Modul: Eintrag in Tests() (Nummer = Zeile im Doc), Versuch in Runs().
+#include "Abnahme.h"
+#include "antsim/SimWorld.h"
+#include "antsim/SettingsTable.h"
+#include "YearValues.h"
+#include <fcntl.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cstdarg>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+#include <sys/wait.h>
+#include <unistd.h>
+
+using namespace AntSim;
+
+namespace
+{
+    enum class St : int { Pass = 0, Fail = 1, Missing = 2 };
+
+    struct Row
+    {
+        int nr = 0;
+        std::string ist, note;
+        St st = St::Missing;
+    };
+
+    struct Test
+    {
+        int nr;
+        const char* id;
+        const char* name;
+        const char* soll;
+        std::vector<const char*> switches; // Schalter der Module, ohne die der Test nicht messbar ist
+        const char* run;                   // Versuch, der ihn misst ("" = noch keiner gebaut)
+        bool measureOff = false;           // auch bei ausgeschaltetem Modul messen (Ergebnis bleibt "fehlt", Wert zur Info)
+    };
+
+    const std::vector<Test>& Tests()
+    {
+        static const std::vector<Test> t = {
+            {1, "graben", "Graben, Fläche", "50 Ameisen ~20 cm², 300 ~75 cm² (2-mm-Schicht); halbe Fläche nach 9–12 h", {}, "graben"},
+            {2, "form", "Graben, Form", "ab ~60 % der Endfläche wachsen Gänge und Äste statt eines Kraters", {}, "graben"},
+            {3, "duftspur", "Duftspur", "Lebensdauer 47 min; auf starker Spur ~77 % richtig, ohne Spur 31 %", {"foragingOn"}, ""},
+            {4, "quellen", "Zwei Quellen", "1 M gegen 0,1 M Zucker: Kolonie wählt die reichere Quelle", {"habitatOn", "foragingOn"}, ""},
+            {5, "gedaechtnis", "Gedächtnis", "75 % richtig nach 1 Besuch, 95 % nach 3", {"foragingOn"}, ""},
+            {6, "rekrutierung", "Rekrutierung", "sattes Nest rekrutiert nicht; Massenrekrutierung erst ab ~75 Arbeiterinnen", {"foragingOn"}, ""},
+            {7, "klein", "Kleine, hungrige Kolonie", "13 Arbeiterinnen: 22–42 Besuche an der Zuckerquelle in 4 h", {"habitatOn", "foragingOn"}, ""},
+            {8, "brut", "Brutdauer", "Ei bis Arbeiterin 37 d bei 25 °C, 74 d bei 20 °C; kein Schlupf bei 15 °C", {"yearOn"}, "jahr", true},
+            {9, "wachstum", "Wachstum", "18 ± 8 Arbeiterinnen nach dem 1. Winter, 250 ± 79 nach dem 2.", {"yearOn"}, "jahr", true},
+            {10, "hunger", "Hunger", "ohne Futter: Sammlerin stirbt nach ~1,5 Wochen, Innendienst nach > 100 d", {"yearOn"}, "jahr", true},
+            {11, "futter", "Falsches Futter", "Eiweiß : Zucker 5 : 1 senkt die Lebensdauer auf bis zu 1/10", {"habitatOn", "yearOn"}, ""},
+            {12, "lebensdauer", "Lebensdauer", "Arbeiterinnen leben bei gutem Futter im Mittel 309–434 d", {"yearOn"}, "jahr", true},
+            {13, "hitze", "Hitze", "1 h bei 40 °C tötet ~19 %; 2 Wochen 35/30 °C kosten ~30 %", {"yearOn"}, "jahr", true},
+            {14, "jahresuhr", "Jahresuhr", "Eiablage endet von selbst; nach ~3 Monaten Kälte beginnt sie binnen 1–2 Wochen neu", {"yearOn"}, "jahr", true},
+            {15, "ruhe", "Ruhe", "Innendienst: ein dichter, stabiler Haufen; Sammlerinnen: mehrere kleine", {}, "ruhe"},
+            {16, "hygiene", "Hygiene", "1–4 Toiletten in Kammerecken; Tote nach 1–6 d zu 80 % hinausgetragen", {"hygieneOn"}, ""},
+            {17, "verkehr", "Verkehr", "Gabelung bis 1,5 mm: beide Äste genutzt; breite Gabelung: fast alle einen Ast", {}, ""},
+        };
+        return t;
+    }
+
+    struct Opt
+    {
+        uint seed = 1;
+        bool quick = false, full = false, list = false;
+        int jobs = 0;
+        std::vector<std::pair<std::string, std::string>> sets;
+        std::vector<std::string> only;
+        std::string out;
+    };
+
+    std::string Fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
+    std::string Fmt(const char* f, ...)
+    {
+        char b[512];
+        va_list ap;
+        va_start(ap, f);
+        std::vsnprintf(b, sizeof b, f, ap);
+        va_end(ap);
+        return b;
+    }
+
+    /// Eine Versuchswelt: Einstellungen (erst die von --set, dann die des Versuchs) und die Simulation.
+    struct Lab
+    {
+        SoilSettings soil;
+        AntSettings ants;
+        MotionSettings motion;
+        SimWorld w;
+        std::string name;
+
+        Lab(const Opt& o, const char* n, std::vector<std::pair<std::string, std::string>> own) : name(n)
+        {
+            for (auto& kv : o.sets) Set(kv.first, kv.second);
+            for (auto& kv : own) Set(kv.first, kv.second);
+            w.Init(&soil, &ants, std::max(1u, o.seed), &motion);
+        }
+
+        void Set(const std::string& k, const std::string& v)
+        {
+            std::string err;
+            if (!ApplySetting(soil, ants, motion, k, v, err)) { std::fprintf(stderr, "[%s] %s\n", name.c_str(), err.c_str()); std::exit(2); }
+        }
+
+        float CellMm() const { return soil.cellSize * 10.0f; }
+        double Hours() const { return w.SimulatedSeconds() / 3600.0; }
+        /// Nestvolumen (gegrabene Luft unter der Original-Oberfläche) in mm³.
+        double NestMm3() const { return w.Ants.Stats[AntStat::NestVolume] * (double)CellMm() * CellMm() * CellMm(); }
+
+        /// Bis zur Stunde h rechnen; alle everyH Stunden sample() aufrufen.
+        void RunTo(double h, double everyH, const std::function<void()>& sample)
+        {
+            long long end = (long long)(h * 3600.0 / SimWorld::TickSeconds + 0.5);
+            long long every = std::max(20LL, (long long)(everyH * 3600.0 / SimWorld::TickSeconds + 0.5));
+            long long next = (w.Tick / every + 1) * every, nextLog = w.Tick + (long long)(3600.0 / SimWorld::TickSeconds);
+            while (w.Tick < end)
+            {
+                int n = (int)std::min<long long>(20, end - w.Tick);
+                w.Step(n);
+                if (w.Tick >= next) { sample(); next += every; }
+                if (w.Tick >= nextLog)
+                {
+                    std::fprintf(stderr, "  [%s] %5.1f h\n", name.c_str(), Hours());
+                    nextLog += (long long)(3600.0 / SimWorld::TickSeconds);
+                }
+            }
+        }
+    };
+
+    bool Nest(const SimWorld& w, int3 p)
+    {
+        const GridInfo& g = w.Soil.Grid;
+        return w.Soil.Cells[g.Index(p)] == CellType::Air && p.y < w.Soil.InitialHeight[g.Column(p)] - 2;
+    }
+
+    /// Lichte Weite in Zellen: kürzeste Luftstrecke durch p entlang x, y, z.
+    int Width(const SimWorld& w, int3 p)
+    {
+        const GridInfo& g = w.Soil.Grid;
+        int best = 1 << 30;
+        const int3 dirs[3] = {int3(1, 0, 0), int3(0, 1, 0), int3(0, 0, 1)};
+        for (const int3& d : dirs)
+        {
+            int run = 1;
+            for (int s = -1; s <= 1; s += 2)
+            {
+                int3 q = p + d * s;
+                while (g.InBounds(q) && w.Soil.Cells[g.Index(q)] == CellType::Air && run < 64) { run++; q = q + d * s; }
+            }
+            best = std::min(best, run);
+        }
+        return best;
+    }
+
+    /// Fläche (cm²) der Spalten, die mindestens 3 mm unter die Original-Oberfläche eingesunken sind (Krater).
+    double CraterCm2(const Lab& L)
+    {
+        const SimWorld& w = L.w;
+        int n = 0, cells3 = std::max(1, (int)std::lround(3.0f / L.CellMm()));
+        for (int c = 0; c < w.Soil.Grid.ColumnCount(); c++)
+            if (w.Soil.HeightMap[c] <= w.Soil.InitialHeight[c] - cells3) n++;
+        return n * (double)L.CellMm() * L.CellMm() / 100.0;
+    }
+
+    // ---------------------------------------------------------------- Versuch "graben" (Tests 1 und 2)
+    // Toffin et al. 2009: feste Gruppe ohne Königin gräbt in frischen Boden. Kleines Terrarium, alle Ameisen von Anfang an.
+    struct DigResult { double areaCm2 = 0, halfH = -1, narrowShare = 0, craterCm2 = 0, newMm3 = 0; bool ok = true; };
+
+    DigResult DigRun(const Opt& o, int n, double hours)
+    {
+        std::string nm = Fmt("graben%d", n);
+        Lab L(o, nm.c_str(), {{"sizeX", "100"}, {"sizeY", "120"}, {"sizeZ", "60"}, {"soilHeight", "80"},
+                              {"colonyGrows", "false"}, {"antCount", std::to_string(n)}, {"startWorkers", std::to_string(n)}});
+        std::vector<std::pair<double, double>> series; // (h, mm³)
+        std::vector<std::vector<byte>> cellsAt;         // Zellen je Probe (für "ab 60 %")
+        L.RunTo(hours, 0.25, [&]() {
+            series.push_back({L.Hours(), L.NestMm3()});
+            cellsAt.emplace_back(L.w.Soil.Cells.data, L.w.Soil.Cells.data + L.w.Soil.Cells.Length());
+        });
+        DigResult r;
+        double end = series.empty() ? 0 : series.back().second;
+        r.areaCm2 = end / 2.0 / 100.0; // 2-mm-Schicht (Toffin): Fläche = Volumen / 2 mm
+        size_t i60 = series.size();
+        for (size_t i = 0; i < series.size(); i++)
+        {
+            if (r.halfH < 0 && series[i].second >= 0.5 * end && end > 0) r.halfH = series[i].first;
+            if (i60 == series.size() && series[i].second >= 0.6 * end && end > 0) i60 = i;
+        }
+        // Form: was nach 60 % der Endfläche dazukam, liegt das in Gängen (lichte Weite ≤ 5 mm)?
+        if (i60 < series.size())
+        {
+            const auto& before = cellsAt[i60];
+            const GridInfo& g = L.w.Soil.Grid;
+            int maxW = std::max(1, (int)std::lround(5.0f / L.CellMm()));
+            long long added = 0, narrow = 0;
+            for (int idx = 0; idx < g.CellCount(); idx++)
+            {
+                int3 p = g.Coord(idx);
+                if (before[idx] == CellType::Air || !Nest(L.w, p)) continue;
+                added++;
+                if (Width(L.w, p) <= maxW) narrow++;
+            }
+            r.newMm3 = added * (double)L.CellMm() * L.CellMm() * L.CellMm();
+            r.narrowShare = added > 0 ? (double)narrow / added : 0.0;
+        }
+        r.craterCm2 = CraterCm2(L);
+        return r;
+    }
+
+    std::vector<Row> RunGraben(const Opt& o, const std::vector<int>& want)
+    {
+        double hours = o.quick ? 12.0 : 24.0;
+        DigResult a = DigRun(o, 50, hours);
+        std::vector<Row> rows;
+        bool w1 = std::find(want.begin(), want.end(), 1) != want.end();
+        bool w2 = std::find(want.begin(), want.end(), 2) != want.end();
+        if (w1)
+        {
+            Row r; r.nr = 1;
+            bool areaOk = a.areaCm2 >= 12.0 && a.areaCm2 <= 28.0;     // 20 cm² ± 40 %
+            bool halfOk = a.halfH >= 7.0 && a.halfH <= 14.0;          // 9–12 h ± 2 h
+            r.ist = Fmt("50 Ameisen: %.1f cm² nach %.0f h, halbe Fläche nach %.1f h", a.areaCm2, hours, a.halfH);
+            r.note = "Toleranz 12–28 cm², halbe Fläche 7–14 h";
+            if (o.full)
+            {
+                DigResult b = DigRun(o, 300, hours);
+                bool bOk = b.areaCm2 >= 45.0 && b.areaCm2 <= 105.0;
+                r.ist += Fmt("; 300 Ameisen: %.1f cm², halbe nach %.1f h", b.areaCm2, b.halfH);
+                r.note += "; 300: 45–105 cm²";
+                areaOk = areaOk && bOk;
+            }
+            else r.note += "; 300 Ameisen nur mit --full";
+            if (o.quick) r.note += "; --quick: nur 12 h, halbe Fläche bezogen auf 12 h";
+            r.st = areaOk && halfOk ? St::Pass : St::Fail;
+            rows.push_back(r);
+        }
+        if (w2)
+        {
+            Row r; r.nr = 2;
+            bool ok = a.narrowShare >= 0.5 && a.craterCm2 <= 1.5;
+            r.ist = Fmt("nach 60 %%: %.0f mm³ neu, davon %.0f %% in Gängen ≤ 5 mm; Krater %.1f cm²", a.newMm3, 100.0 * a.narrowShare, a.craterCm2);
+            r.note = "bestanden: ≥ 50 % in Gängen und Krater ≤ 1,5 cm²";
+            r.st = ok ? St::Pass : St::Fail;
+            rows.push_back(r);
+        }
+        return rows;
+    }
+
+    // ---------------------------------------------------------------- Versuch "ruhe" (Test 15)
+    // Rolle aus dem Verhalten, nicht aus Einstellungen: Sammlerin = war in der letzten Stunde beim Futtersuchen (Forage).
+    struct Groups { int members = 0, clusters = 0, clusters2 = 0, largest = 0; float3 centroid; };
+
+    Groups Cluster(const Lab& L, const std::vector<int>& idx)
+    {
+        Groups gr;
+        gr.members = (int)idx.size();
+        if (idx.empty()) return gr;
+        float link = 3.0f / L.CellMm(); // Fühlerreichweite ~ 3 mm
+        std::vector<int> lab(idx.size(), -1);
+        std::vector<std::vector<int>> comps;
+        for (size_t a = 0; a < idx.size(); a++)
+        {
+            if (lab[a] >= 0) continue;
+            comps.push_back({});
+            std::vector<size_t> st = {a};
+            lab[a] = (int)comps.size() - 1;
+            while (!st.empty())
+            {
+                size_t u = st.back(); st.pop_back();
+                comps.back().push_back(idx[u]);
+                float3 pu = float3(L.w.Ants.Ants[idx[u]].cell);
+                for (size_t v = 0; v < idx.size(); v++)
+                    if (lab[v] < 0 && math::distance(pu, float3(L.w.Ants.Ants[idx[v]].cell)) <= link) { lab[v] = lab[a]; st.push_back(v); }
+            }
+        }
+        gr.clusters = (int)comps.size();
+        size_t big = 0;
+        for (size_t c = 0; c < comps.size(); c++)
+        {
+            if (comps[c].size() >= 2) gr.clusters2++;
+            if (comps[c].size() > comps[big].size()) big = c;
+        }
+        gr.largest = (int)comps[big].size();
+        float3 s = float3::zero();
+        for (int i : comps[big]) s = s + float3(L.w.Ants.Ants[i].cell);
+        gr.centroid = s / (float)comps[big].size();
+        return gr;
+    }
+
+    std::vector<Row> RunRuhe(const Opt& o, const std::vector<int>&)
+    {
+        Lab L(o, "ruhe", {{"sizeX", "100"}, {"sizeY", "120"}, {"sizeZ", "60"}, {"soilHeight", "80"},
+                          {"colonyGrows", "false"}, {"antCount", "80"}, {"startWorkers", "80"}});
+        int n = L.w.Ants.Ants.Length();
+        std::vector<double> lastOut(n, -1e9);
+        auto mark = [&]() {
+            for (int i = 1; i < n; i++)
+            {
+                const Ant& a = L.w.Ants.Ants[i];
+                if (a.state == AntState::Unborn) continue;
+                if (a.state == AntState::Forage) lastOut[i] = L.Hours(); // Kornträgerinnen draußen zählen nicht
+            }
+        };
+        double warm = o.quick ? 2.0 : 3.0;
+        L.RunTo(warm, 1.0 / 60.0, mark);
+        auto measure = [&](Groups& in, Groups& fo) {
+            std::vector<int> nestRest, forRest;
+            for (int i = 1; i < n; i++)
+            {
+                const Ant& a = L.w.Ants.Ants[i];
+                if (a.state != AntState::Rest) continue;
+                (L.Hours() - lastOut[i] <= 1.0 ? forRest : nestRest).push_back(i);
+            }
+            in = Cluster(L, nestRest);
+            fo = Cluster(L, forRest);
+        };
+        Groups in1, fo1, in2, fo2;
+        measure(in1, fo1);
+        L.RunTo(warm + 0.5, 1.0 / 60.0, mark);
+        measure(in2, fo2);
+        Row r; r.nr = 15;
+        double inShare = in2.members > 0 ? (double)in2.largest / in2.members : 0.0;
+        double drift = math::distance(in1.centroid, in2.centroid) * L.CellMm();
+        double foShare = fo2.members > 0 ? (double)fo2.largest / fo2.members : 1.0;
+        r.ist = Fmt("Innendienst: %d ruhen, größter Haufen %.0f %%, wandert %.1f mm in 30 min; Sammlerinnen: %d ruhen in %d Gruppen (≥ 2), größte %.0f %%",
+                    in2.members, 100.0 * inShare, drift, fo2.members, fo2.clusters2, 100.0 * foShare);
+        r.note = "bestanden: Innendienst ≥ 60 % in einem Haufen, ≤ 5 mm Wanderung; Sammlerinnen ≥ 2 Gruppen, größte < 70 %";
+        if (fo2.members < 4) r.note += "; zu wenige ruhende Sammlerinnen";
+        bool ok = in2.members >= 5 && inShare >= 0.6 && drift <= 5.0 && fo2.members >= 4 && fo2.clusters2 >= 2 && foShare < 0.7;
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
+
+    // ---------------------------------------------------------------- Versuch "jahr" (Tests 8–10, 12–14)
+    // Misst über die Kolonie-Bilanz von Paket J (antsim jahr, ColonyBalance): 40 Nester, 8 Jahre, ohne Bewegung.
+    std::vector<Row> RunJahr(const Opt& o, const std::vector<int>& want)
+    {
+        SoilSettings soil; AntSettings ants; MotionSettings motion;
+        std::string err;
+        for (auto& kv : o.sets) ApplySetting(soil, ants, motion, kv.first, kv.second, err);
+        std::vector<YearValue> vals;
+        YearSink = &vals;
+        std::fflush(stdout);
+        int saved = dup(1), nul = open("/dev/null", O_WRONLY);
+        if (nul >= 0) dup2(nul, 1);
+        YearCommand(ants.year, o.quick ? 20 : 40, 8);
+        std::fflush(stdout);
+        if (saved >= 0) { dup2(saved, 1); close(saved); }
+        if (nul >= 0) close(nul);
+        YearSink = nullptr;
+        static const std::map<int, std::vector<const char*>> keys = {
+            {8, {"Ei bis Arbeiterin bei 25", "Ei bis Arbeiterin bei 20", "Ei bis Arbeiterin bei 15"}},
+            {9, {"Arbeiterinnen nach dem 1. Winter", "Arbeiterinnen nach dem 2. Winter"}},
+            {10, {"Hungertod Sammlerin", "Hungertod Innendienst"}},
+            {12, {"Lebensdauer im Mittel"}},
+            {13, {"Tote nach 1 h bei 40", "Tote nach 2 Wochen 35/30"}},
+            {14, {"letztes Ei des Schubs", "neue Eier nach 3 Monaten"}},
+        };
+        std::vector<Row> rows;
+        for (int nr : want)
+        {
+            Row r; r.nr = nr; r.st = St::Pass;
+            r.note = "gemessen in der Kolonie-Bilanz (antsim jahr)";
+            for (const char* k : keys.at(nr))
+            {
+                const YearValue* v = nullptr;
+                for (auto& x : vals) if (x.name.rfind(k, 0) == 0) { v = &x; break; }
+                if (!r.ist.empty()) r.ist += "; ";
+                if (!v) { r.ist += std::string(k) + ": fehlt"; r.st = St::Missing; continue; }
+                bool ok = v->value >= v->lo && v->value <= v->hi;
+                r.ist += Fmt("%s %.1f (Soll %.0f–%.0f)", v->name.c_str(), v->value, v->lo, v->hi);
+                if (!ok && r.st == St::Pass) r.st = St::Fail;
+            }
+            rows.push_back(r);
+        }
+        return rows;
+    }
+
+    using RunFn = std::vector<Row> (*)(const Opt&, const std::vector<int>&);
+    const std::map<std::string, RunFn>& Runs()
+    {
+        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"jahr", RunJahr}};
+        return r;
+    }
+
+    // ---------------------------------------------------------------- Ablauf
+
+    bool SwitchOn(const Opt& o, const char* key)
+    {
+        SoilSettings s; AntSettings a; MotionSettings m;
+        std::string err, v;
+        for (auto& kv : o.sets) ApplySetting(s, a, m, kv.first, kv.second, err);
+        if (!GetSetting(s, a, m, key, v, err)) return false;
+        return v == "true" || v == "1";
+    }
+
+    std::string Escape(std::string s)
+    {
+        for (char& c : s) if (c == '\x1f' || c == '\n') c = ' ';
+        return s;
+    }
+
+    bool ParseOpt(int argc, char** argv, Opt& o)
+    {
+        for (int i = 2; i < argc; i++)
+        {
+            std::string a = argv[i];
+            auto next = [&]() -> std::string {
+                if (i + 1 >= argc) { std::fprintf(stderr, "%s braucht einen Wert\n", a.c_str()); std::exit(2); }
+                return argv[++i];
+            };
+            if (a == "--quick") o.quick = true;
+            else if (a == "--full") o.full = true;
+            else if (a == "--list") o.list = true;
+            else if (a == "--seed") o.seed = (uint)std::strtoul(next().c_str(), nullptr, 10);
+            else if (a == "--jobs") o.jobs = std::atoi(next().c_str());
+            else if (a == "--out") o.out = next();
+            else if (a == "--test" || a == "--tests")
+            {
+                std::string v = next();
+                size_t p = 0;
+                while (p <= v.size())
+                {
+                    size_t q = v.find(',', p);
+                    if (q == std::string::npos) q = v.size();
+                    if (q > p) o.only.push_back(v.substr(p, q - p));
+                    p = q + 1;
+                }
+            }
+            else if (a == "--set")
+            {
+                std::string kv = next();
+                size_t eq = kv.find('=');
+                if (eq == std::string::npos) { std::fprintf(stderr, "--set erwartet name=wert\n"); return false; }
+                o.sets.push_back({kv.substr(0, eq), kv.substr(eq + 1)});
+            }
+            else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); return false; }
+        }
+        return true;
+    }
+
+    bool Wanted(const Opt& o, const Test& t)
+    {
+        if (o.only.empty()) return true;
+        for (auto& s : o.only)
+            if (s == t.id || s == std::to_string(t.nr)) return true;
+        return false;
+    }
+}
+
+int Abnahme(int argc, char** argv)
+{
+    Opt o;
+    if (!ParseOpt(argc, argv, o)) return 2;
+    if (o.list)
+    {
+        for (auto& t : Tests()) std::printf("%2d  %-13s %s: %s\n", t.nr, t.id, t.name, t.soll);
+        return 0;
+    }
+    for (auto& s : o.only)
+    {
+        bool known = false;
+        for (auto& t : Tests()) known |= s == t.id || s == std::to_string(t.nr);
+        if (!known) { std::fprintf(stderr, "Unbekannter Test '%s' (antsim abnahme --list)\n", s.c_str()); return 2; }
+    }
+
+    std::map<int, Row> rows;
+    std::map<std::string, std::vector<int>> need; // Versuch → Tests
+    std::map<int, std::string> offNote;           // gemessen, obwohl das Modul aus ist: bleibt "fehlt"
+    for (auto& t : Tests())
+    {
+        if (!Wanted(o, t)) continue;
+        std::string off;
+        for (const char* sw : t.switches)
+            if (!SwitchOn(o, sw)) off += (off.empty() ? "" : ", ") + std::string(sw);
+        Row r; r.nr = t.nr; r.st = St::Missing; r.ist = "–";
+        if (!off.empty()) offNote[t.nr] = "Schalter aus: " + off;
+        if (!off.empty() && !(t.measureOff && *t.run)) { r.note = offNote[t.nr]; rows[t.nr] = r; continue; }
+        if (!*t.run)
+        {
+            r.note = t.nr == 17 ? "Messaufbau (Gabelung) noch nicht gebaut" : "Modul an, Messung noch nicht gebaut";
+            rows[t.nr] = r;
+            continue;
+        }
+        need[t.run].push_back(t.nr);
+    }
+
+    // Versuche als eigene Prozesse (parallel, jeder rechnet seriell); bei einem einzigen Versuch im Prozess selbst, parallel.
+    int jobs = o.jobs > 0 ? o.jobs : std::max(1, (int)sysconf(_SC_NPROCESSORS_ONLN));
+    std::vector<std::pair<std::string, std::vector<int>>> todo(need.begin(), need.end());
+    double t0 = Jobs::NowMs();
+    if (todo.size() == 1 || jobs == 1)
+    {
+        Jobs::Parallel = true;
+        for (auto& [name, tests] : todo)
+            for (auto& r : Runs().at(name)(o, tests)) rows[r.nr] = r;
+    }
+    else
+    {
+        struct Child { pid_t pid; int fd; std::string name; std::vector<int> tests; };
+        std::vector<Child> running;
+        size_t nextJob = 0;
+        // Ergebnis eines fertigen Kindes einlesen; fehlt eine Zeile, gilt der Test als nicht bestanden (abgebrochen).
+        auto collect = [&](const Child& c, int status) {
+            std::string buf;
+            char b[4096];
+            ssize_t k;
+            while ((k = read(c.fd, b, sizeof b)) > 0) buf.append(b, (size_t)k);
+            close(c.fd);
+            size_t p = 0;
+            while (p < buf.size())
+            {
+                size_t e = buf.find('\n', p);
+                if (e == std::string::npos) break;
+                std::string line = buf.substr(p, e - p);
+                p = e + 1;
+                std::vector<std::string> f;
+                size_t s = 0;
+                for (size_t q; (q = line.find('\x1f', s)) != std::string::npos; s = q + 1) f.push_back(line.substr(s, q - s));
+                f.push_back(line.substr(s));
+                if (f.size() != 4) continue;
+                Row r; r.nr = std::atoi(f[0].c_str()); r.st = (St)std::atoi(f[1].c_str()); r.ist = f[2]; r.note = f[3];
+                rows[r.nr] = r;
+            }
+            for (int nr : c.tests)
+                if (!rows.count(nr)) { Row r; r.nr = nr; r.st = St::Fail; r.ist = "Versuch abgebrochen"; r.note = Fmt("Prozess-Status %d", status); rows[nr] = r; }
+        };
+        while (nextJob < todo.size() || !running.empty())
+        {
+            while (nextJob < todo.size() && (int)running.size() < jobs)
+            {
+                int fds[2];
+                if (pipe(fds) != 0) { std::perror("pipe"); return 2; }
+                std::fflush(stdout); std::fflush(stderr);
+                pid_t pid = fork();
+                if (pid == 0)
+                {
+                    close(fds[0]);
+                    Jobs::Parallel = false;
+                    std::string outText;
+                    for (auto& r : Runs().at(todo[nextJob].first)(o, todo[nextJob].second))
+                        outText += Fmt("%d\x1f%d\x1f", r.nr, (int)r.st) + Escape(r.ist) + "\x1f" + Escape(r.note) + "\n";
+                    ssize_t off = 0;
+                    while (off < (ssize_t)outText.size()) { ssize_t k = write(fds[1], outText.data() + off, outText.size() - off); if (k <= 0) break; off += k; }
+                    close(fds[1]);
+                    std::fflush(stderr);
+                    _exit(0);
+                }
+                close(fds[1]);
+                running.push_back({pid, fds[0], todo[nextJob].first, todo[nextJob].second});
+                nextJob++;
+            }
+            // auf ein fertiges Kind warten (Ergebnisse passen in den Pipe-Puffer)
+            int status = 0;
+            pid_t done = waitpid(-1, &status, WNOHANG);
+            if (done == 0) { usleep(200000); continue; }
+            for (size_t i = 0; i < running.size(); i++)
+                if (running[i].pid == done)
+                {
+                    Child c = running[i];
+                    running.erase(running.begin() + (long)i);
+                    collect(c, status);
+                    break;
+                }
+        }
+    }
+    double secs = (Jobs::NowMs() - t0) / 1000.0;
+    for (auto& [nr, note] : offNote)
+        if (rows.count(nr) && rows[nr].st != St::Missing)
+        {
+            Row& r = rows[nr];
+            r.note = note + "; Wert zur Info (" + (r.st == St::Pass ? "wäre bestanden" : "wäre nicht bestanden") + "), " + r.note;
+            r.st = St::Missing;
+        }
+
+    // Tabelle
+    int pass = 0, fail = 0, miss = 0;
+    std::string md = Fmt("# Abnahme (Seed %u%s%s, %.0f s)\n\n", o.seed, o.quick ? ", --quick" : "", o.full ? ", --full" : "", secs);
+    if (!o.sets.empty())
+    {
+        md += "Einstellungen:";
+        for (auto& kv : o.sets) md += " " + kv.first + "=" + kv.second;
+        md += "\n\n";
+    }
+    md += "| Nr | Test | Soll | Ist | Ergebnis | Hinweis |\n|---|---|---|---|---|---|\n";
+    for (auto& t : Tests())
+    {
+        if (!rows.count(t.nr)) continue;
+        const Row& r = rows[t.nr];
+        const char* st = r.st == St::Pass ? "bestanden" : r.st == St::Fail ? "**nicht bestanden**" : "fehlt";
+        (r.st == St::Pass ? pass : r.st == St::Fail ? fail : miss)++;
+        md += Fmt("| %d | %s | %s | ", t.nr, t.name, t.soll) + r.ist + " | " + st + " | " + r.note + " |\n";
+    }
+    md += Fmt("\n%d bestanden, %d nicht bestanden, %d fehlt\n", pass, fail, miss);
+    std::fputs(md.c_str(), stdout);
+    if (!o.out.empty())
+    {
+        FILE* f = std::fopen(o.out.c_str(), "w");
+        if (f) { std::fputs(md.c_str(), f); std::fclose(f); }
+        else std::fprintf(stderr, "Kann %s nicht schreiben\n", o.out.c_str());
+    }
+    return fail > 0 ? 3 : 0;
+}

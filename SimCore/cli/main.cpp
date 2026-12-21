@@ -15,6 +15,7 @@
 #include "antsim/SettingsTable.h"
 #include "antsim/AntRig.h"
 #include "antsim/SoilSdf.h"
+#include "Abnahme.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -400,6 +401,7 @@ int main(int argc, char** argv)
     std::string cmd = argv[1];
     Options o;
     if (cmd == "params") { Settings s; ListSettings(s.soil, s.ants, s.motion); return 0; }
+    if (cmd == "abnahme") { int r = Abnahme(argc, argv); Jobs::Shutdown(); return r; }
     if (!Parse(argc, argv, 2, o)) return 2;
     Jobs::Parallel = !o.serial;
     int rc = 2;
