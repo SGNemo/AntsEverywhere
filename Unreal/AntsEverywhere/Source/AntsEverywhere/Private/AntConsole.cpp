@@ -30,7 +30,7 @@ namespace
 		return W ? Cast<AAntPlayerController>(W->GetFirstPlayerController()) : nullptr;
 	}
 
-	FAutoConsoleCommandWithWorldAndArgs CmdSet(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdSet(
 		TEXT("ant.set"), TEXT("ant.set <name> <wert>: Simulationswert setzen (bleibt bei Neustarts erhalten)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 			if (Args.Num() < 2) { UE_LOG(LogAnt, Warning, TEXT("ant.set <name> <wert>")); return; }
@@ -41,7 +41,7 @@ namespace
 			else { UE_LOG(LogAnt, Warning, TEXT("ant.set: %s"), *Err); }
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdGet(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdGet(
 		TEXT("ant.get"), TEXT("ant.get <name>: aktuellen Simulationswert zeigen"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 			AAntTerrarium* T = FindTerrarium(W);
@@ -51,13 +51,13 @@ namespace
 			else { UE_LOG(LogAnt, Warning, TEXT("ant.get: %s"), *V); }
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdList(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdList(
 		TEXT("ant.list"), TEXT("Alle Simulationswerte ins Log schreiben"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			if (AAntTerrarium* T = FindTerrarium(W)) { UE_LOG(LogAnt, Display, TEXT("\n%s"), *T->ListSimSettings()); }
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdOverrides(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdOverrides(
 		TEXT("ant.overrides"), TEXT("Zeigt alle mit ant.set gesetzten Werte"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			AAntTerrarium* T = FindTerrarium(W);
@@ -66,13 +66,13 @@ namespace
 			for (const TPair<FString, FString>& KV : T->SimSettingOverrides()) { UE_LOG(LogAnt, Display, TEXT("%s = %s"), *KV.Key, *KV.Value); }
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdReset(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdReset(
 		TEXT("ant.reset"), TEXT("Alle mit ant.set gesetzten Werte verwerfen und neu starten"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			if (AAntTerrarium* T = FindTerrarium(W)) { T->ClearSimSettingOverrides(); T->Restart(); UE_LOG(LogAnt, Display, TEXT("Standardwerte, neu gestartet")); }
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdRestart(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdRestart(
 		TEXT("ant.restart"), TEXT("ant.restart [nest-nummer]: Terrarium neu starten (gleiche Nummer = gleiches Nest)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 			AAntTerrarium* T = FindTerrarium(W);
@@ -82,7 +82,7 @@ namespace
 			UE_LOG(LogAnt, Display, TEXT("neu gestartet, Nest-Nummer %u"), T->SeedUsed());
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdSpeed(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdSpeed(
 		TEXT("ant.speed"), TEXT("ant.speed <faktor>: Zeitraffer (1 = Echtzeit)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 			AAntTerrarium* T = FindTerrarium(W);
@@ -92,31 +92,31 @@ namespace
 			UE_LOG(LogAnt, Display, TEXT("Tempo %g×"), T->TimeScale);
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdPause(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdPause(
 		TEXT("ant.pause"), TEXT("Pause an/aus"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			if (AAntTerrarium* T = FindTerrarium(W)) T->bPaused = !T->bPaused;
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdXRay(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdXRay(
 		TEXT("ant.xray"), TEXT("Röntgen an/aus"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			if (AAntTerrarium* T = FindTerrarium(W)) T->bXRay = !T->bXRay;
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdPher(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdPher(
 		TEXT("ant.pher"), TEXT("Duftspuren an/aus"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			if (AAntTerrarium* T = FindTerrarium(W)) T->bShowPheromones = !T->bShowPheromones;
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdView(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdView(
 		TEXT("ant.view"), TEXT("ant.view <0-4>: 0 vorne, 1 links, 2 hinten, 3 rechts, 4 oben"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 			if (AAntPlayerController* PC = FindPC(W)) PC->ViewSide(Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 4) : 0);
 		}));
 
-	FAutoConsoleCommandWithWorldAndArgs CmdStatus(
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdStatus(
 		TEXT("ant.status"), TEXT("Kennzahlen der Kolonie ins Log schreiben"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			AAntTerrarium* T = FindTerrarium(W);
