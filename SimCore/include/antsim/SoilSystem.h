@@ -1,5 +1,6 @@
 // Portiert aus Assets/AntSim/Runtime/SoilSystem.cs (bitgleich, siehe SimCore/PORTING.md).
 #pragma once
+#include "antsim/Api.h"
 #include <cstdint>
 #include "antsim/umath.h"
 #include "antsim/Native.h"
@@ -13,7 +14,7 @@ namespace AntSim
     /// Ameisen nehmen ein Korn heraus (TakeGrain) oder legen eins ab (PlaceGrain). Alles, was danach mit
     /// dem Sand passiert (abbröckeln, rutschen, Feuchte, neu zeichnen), regelt die Sandphysik selbst.
     /// Lesen dürfen Ameisen Cells, Moisture, HeightMap und InitialHeight direkt (nur lesend).
-    struct SoilEdit
+    struct ANTSIM_API SoilEdit
     {
         GridInfo grid;
         int activeTicks = 0;
@@ -46,7 +47,7 @@ namespace AntSim
     /// muss sie am Leben halten, solange das SoilSystem benutzt wird. Speicher wird mit Dispose() freigegeben
     /// (kein Destruktor, NativeArray-Kopien teilen sich den Speicher wie in C#).
     /// Die in C# privaten Felder (moistureTmp, chunkWet, ..., p, seed) sind hier öffentlich (für Trace/Tests).
-    class SoilSystem
+    class ANTSIM_API SoilSystem
     {
     public:
         /// So viele Ticks schaut die Physik nach einer Änderung in einem Chunk genauer hin.

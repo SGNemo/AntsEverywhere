@@ -10,6 +10,7 @@
 // tasten sie weiter und schneller, bei einer Begegnung zeigen sie zur anderen Ameise, beim Putzen wird ein Fühler
 // mit dem Vorderbein heruntergezogen.
 #pragma once
+#include "antsim/Api.h"
 #include "antsim/umath.h"
 #include "antsim/Native.h"
 #include "antsim/AntMotion.h"
@@ -74,7 +75,7 @@ namespace AntSim
         float t = 0;     // Fortschritt des Nachsetz-Schritts 0..1
     };
 
-    struct RigJob
+    struct ANTSIM_API RigJob
     {
         MotionParams m;
         float time = 0;
@@ -101,7 +102,7 @@ namespace AntSim
     };
 
     /// Hält die Zustände der Beine und die Gelenkpunkte aller Ameisen.
-    class AntRigSystem
+    class ANTSIM_API AntRigSystem
     {
     public:
         NativeArray<LegState> Legs;

@@ -7,13 +7,14 @@
 //   3. Sandphysik: Körner fallen/rutschen, Erde bricht ein, Feuchte
 // Gleiche Nest-Nummer (seed) und gleiche Einstellungen ergeben immer genau dasselbe Nest.
 #pragma once
+#include "antsim/Api.h"
 #include "antsim/SoilSystem.h"
 #include "antsim/AntSystem.h"
 #include "antsim/AntMotion.h"
 
 namespace AntSim
 {
-    class SimWorld
+    class ANTSIM_API SimWorld
     {
     public:
         static constexpr float TickSeconds = 0.05f; // feste Simulations-Schrittweite (20 Ticks pro Sekunde)

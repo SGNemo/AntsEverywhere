@@ -16,7 +16,6 @@
 
 using namespace AntSim;
 
-namespace AntSim { namespace Jobs { const std::map<std::string, std::pair<double, long long>>& Times(); } }
 
 namespace
 {

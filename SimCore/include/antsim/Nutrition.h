@@ -13,6 +13,7 @@
 //
 // Zeitmaßstab: Fressen, Teilen und Putzen laufen in echter Zeit, der Hunger aber im Zeitraffer der Kolonie.
 #pragma once
+#include "antsim/Api.h"
 #include <memory>
 #include "antsim/umath.h"
 #include "antsim/Native.h"
@@ -58,7 +59,7 @@ namespace AntSim
     };
 
     /// Werte für den Job (aus FoodSettings).
-    struct FoodParams
+    struct ANTSIM_API FoodParams
     {
         byte enabled = 0;
         float cropCapacity = 0, drinkRate = 0, shareRate = 0, minShareTime = 0, hungerTime = 0, queenHungerTime = 0, digestRate = 0, ownNeed = 0;
@@ -71,7 +72,7 @@ namespace AntSim
 
     /// Ein Tick Ernährung für alle Ameisen (ein Thread, feste Reihenfolge = wiederholbar).
     /// Paare werden nur alle pairEvery Ticks gesucht (Nachbarsuche über das Gedränge-Raster, Zählsortierung).
-    struct NutritionJob
+    struct ANTSIM_API NutritionJob
     {
         FoodParams p;
         float dt = 0;
@@ -126,7 +127,7 @@ namespace AntSim
     };
 
     /// Ernährung aller Ameisen (Daten + Einplanen). Gehört zu AntMotion.
-    class Nutrition
+    class ANTSIM_API Nutrition
     {
     public:
         /// Einstellungen (gehören dem Aufrufer; bei nullptr in Init eigene Standardwerte). nullptr vor Init.
