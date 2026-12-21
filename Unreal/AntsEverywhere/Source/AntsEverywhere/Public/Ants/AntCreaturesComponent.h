@@ -33,6 +33,9 @@ public:
 	/// Ab dieser Entfernung (cm) nur noch die ganz einfache Ameise.
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") float FarDistance = 60.f;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bCastShadows = true;
+	/// Körper-Kollision (Ameise/Brut/Sand) nur bis zu diesem Abstand von der Kamera voll rechnen (Sim-cm);
+	/// weiter weg nur billig aus dem Sand holen. 0 = alle Ameisen voll.
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung", meta = (ClampMin = "0")) float CollideRadius = 12.f;
 	/// Falls Ameisen "von innen" (durchsichtig, Rückseiten) erscheinen: umschalten, dann werden die Formen neu gebaut.
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bFlipWinding = false;
 	/// Königin mit eigenen Formen (große Brust mit Flügelansätzen, großer Hinterleib).
@@ -47,7 +50,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> HoneyMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> GrainMaterial;
 
-	/// Ein Bild: Körper bewegen (BodyDt Sekunden Sim-Zeit), Beine auswählen und stellen, Instanzen setzen.
+	/// Ein Bild: Körper bewegen (BodyDt Sekunden Sim-Zeit; BodyDt < 0 = Körper schon bewegt, ScheduleBodies
+	/// überspringen), Beine auswählen und stellen, Instanzen setzen.
 	/// CameraSim = Kamera in Simulations-Koordinaten (cm), CallowAge = AntSettings.callowAge.
 	void UpdateCreatures(AntSim::SimWorld& World, AntSim::AntRigSystem& Rig, const AntSim::CutInfo& Cut, float BodyDt,
 	                     const AntSim::float3& CameraSim, float CallowAge, float EggSeconds, float LarvaSeconds, float PupaSeconds);

@@ -1024,6 +1024,7 @@ namespace AntVis
             case Part::FarWalk6: return "FernLaufen6";
             case Part::FarWalk7: return "FernLaufen7";
             case Part::FarStand: return "FernStehen";
+            case Part::Corpse: return "Leiche";
             case Part::Tiny: return "Winzig";
             case Part::Egg: return "Ei";
             case Part::Larva: return "Larve";
@@ -1068,6 +1069,7 @@ namespace AntVis
             case Part::FarWalk4: case Part::FarWalk5: case Part::FarWalk6: case Part::FarWalk7:
                 md = MK_WholeAnt(10 + ((int)p - (int)Part::FarWalk0), 1); break;
             case Part::FarStand: md = MK_WholeAnt(2, 1); break;
+            case Part::Corpse: md = MK_WholeAnt(3, 1); break;
             case Part::Tiny: md = MK_WholeAnt(2, 2); break;
             case Part::Egg: MK_Ellipsoid(md, float3(0.0f), float3(0.36f, 0.34f, 0.5f), detail == 0 ? 16 : 8, detail == 0 ? 20 : 10, MK_Mask(0, 0, 0, 0)); break;
             case Part::Larva: MK_LarvaShape(md, detail); break;
