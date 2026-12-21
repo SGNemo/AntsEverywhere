@@ -51,7 +51,7 @@ namespace AntSim
         float fatInside = 8.0f;         // Fettreserve (J), bis zu der Innendienst-Tiere aufbauen
         float fatForager = 2.5f;        // dasselbe für Sammlerinnen
         float fatShed = 0.8f;           // Sammlerin mit mehr Fett als fatForager baut so viele J je Kolonietag ab (Annahme)
-        float fatGain = 0.3f;           // so viele J je Kolonietag baut ein Tier mit gut gefülltem Kropf als Fett auf (Annahme)
+        float fatGain = 1.0f;           // so viele J je Kolonietag baut ein Tier mit gut gefülltem Kropf als Fett auf (Annahme)
         float dryDays = 0.5f;           // Wasserhaushalt 1 → 0 in so vielen Kolonietagen in trockener Luft
         float nestDays = 20.0f;         // dasselbe in feuchter Nestluft
         float airDry = 0.5f;            // bis zu dieser rel. Luftfeuchte gilt die Luft als trocken (dryDays)
@@ -105,6 +105,7 @@ namespace AntSim
         bool traffic = true;            // Aus = Ameisen drängen sich ohne Rücksicht durch enge Gänge
         float laneAir = 5.0f;           // so viele freie Nachbarzellen (von 26) braucht eine Ameise als Spur
         float trafficAvoid = 1.2f;      // je Ameise über der Kapazität wird ein Schritt dorthin so viel unwahrscheinlicher (exp)
+        float trafficWall = 2.0f;       // draußen: Schritt an einer Wand entlang so viel wahrscheinlicher (66 % an der Wand)
         float trafficWait = 0.6f;       // Chance, vor einem vollen Gangstück zu warten statt sich hineinzudrängen
 
         // ---- Körper (nur Darstellung)

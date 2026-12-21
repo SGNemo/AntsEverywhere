@@ -1,0 +1,167 @@
+// Arbeitsteilung (Paket B): 16 Aufgaben mit örtlichen Reizen, Schwelle × Altersfaktor, Effizienz je Ameise,
+// Aufhören mit fester Rate; dazu Ruhe in Gruppen (schlafen, aufwachen, zusammenrücken).
+//
+// Studien-Dokument: Ulrich et al. 2021 (Schwelle + Effizienz + Bedarf der Larven), Mersch 2013 (Raumtreue),
+// Depickère 2004 (Ruhegruppen), Cassill 2009 (Nickerchen).
+// - Reize gelten je Zone (8-mm-Würfel), Sammeln/Kundschaften/Wasser/Blattläuse je Kolonie (bis Paket I/H liefern).
+// - Reiz je s: + stimGrow · Bedarf − stimWork · Summe der Effizienzen aller, die gerade daran arbeiten.
+// - Eine freie Ameise prüft etwa 1× je s alle Aufgaben in zufälliger Reihenfolge: Start mit S^n / (S^n + θ^n).
+// - Rolle (Amme, Innendienst, Sammlerin) wird nicht gespeichert; sie ergibt sich aus Alter, Größe, Ort und Reiz.
+// Hygiene, Abfall, Wache und Putzen macht Paket K (eigene Aufträge), Futter teilen/füttern Paket C,
+// Futtersuche im Detail Paket I. Hier wird nur entschieden, WER WAS tut und WO er ruht.
+#pragma once
+#include "antsim/Api.h"
+#include "antsim/umath.h"
+#include "antsim/Native.h"
+#include "antsim/SimTypes.h"
+#include "antsim/AntSettings.h"
+#include "antsim/TaskSettings.h"
+
+namespace AntSim
+{
+    struct AntBio;
+    struct AntFood;
+
+    struct Task
+    {
+        static constexpr byte Rest = 0;        // nichts über der Schwelle: ruhen (schlafen oder dösen)
+        static constexpr byte QueenCare = 1;   // Königin pflegen und füttern
+        static constexpr byte BroodCare = 2;   // Eier und Larven lecken und sortieren
+        static constexpr byte FeedLarvae = 3;  // Larven füttern (Fütterung selbst: Paket C)
+        static constexpr byte BroodMove = 4;   // Brut umtragen (Wärme, Feuchte)
+        static constexpr byte HatchHelp = 5;   // Schlupfhilfe an reifen Puppen
+        static constexpr byte FoodRelay = 6;   // Futter abnehmen und weiterreichen (nahe am Eingang)
+        static constexpr byte Groom = 7;       // Putzen (Paket K)
+        static constexpr byte Dig = 8;         // Graben
+        static constexpr byte Haul = 9;        // Aushub und Tote tragen
+        static constexpr byte Build = 10;      // Bauen draußen (lose Krümel, Bauduft)
+        static constexpr byte Guard = 11;      // Eingang bewachen (Paket K)
+        static constexpr byte Scout = 12;      // Kundschaften
+        static constexpr byte Forage = 13;     // Sammeln an bekannter Quelle
+        static constexpr byte Aphids = 14;     // Blattläuse melken und schützen
+        static constexpr byte Water = 15;      // Wasser holen
+        static constexpr int Count = 16;
+        static constexpr int Asleep = 16;      // Zähler-Index: schlafende Ameisen (in TaskCount)
+        static constexpr int CountWithSleep = 17;
+    };
+
+    /// Zustand der Aufgabenwahl je Ameise (gleiche Nummern wie Ants).
+    struct AntTask
+    {
+        byte task = Task::Rest;
+        byte asleep = 0;       // 1 = schläft in der Ruhegruppe (Fühler angelegt, nicht ansprechbar)
+        ushort zone = 0;       // (frei)
+        float since = 0.0f;    // Sekunden in der jetzigen Aufgabe
+    };
+
+    /// Zonen-Raster für die Reize (8 mm).
+    struct TaskZones
+    {
+        static constexpr int Cell = 8;
+        int3 size;
+        static TaskZones Create(const GridInfo& g)
+        {
+            TaskZones z;
+            z.size = (g.size + Cell - 1) / Cell;
+            return z;
+        }
+        int Count() const { return size.x * size.y * size.z; }
+        int Index(int3 cell) const
+        {
+            int3 q = math::clamp(cell / Cell, int3(0, 0, 0), size - 1);
+            return q.x + size.x * (q.y + size.y * q.z);
+        }
+    };
+
+    namespace TaskRules
+    {
+        /// Welche Aufgaben sucht diese Ameise in der Nähe der Brut, welche draußen? (für Altersfaktor und Größe)
+        inline bool BroodTask(int t) { return t >= Task::QueenCare && t <= Task::HatchHelp; }
+        inline bool OutsideTask(int t) { return t == Task::Build || t == Task::Scout || t == Task::Forage || t == Task::Aphids || t == Task::Water || t == Task::Guard; }
+        inline bool ColonyTask(int t) { return t == Task::Scout || t == Task::Forage || t == Task::Aphids || t == Task::Water; }
+        /// Aufgaben, die diese Datei vergibt (die anderen gehören Paket K).
+        inline bool Mine(int t) { return t != Task::Groom && t != Task::Guard && t != Task::Rest; }
+
+        /// Altersfaktor der Schwelle (Doc: Brutpflege 0,5 beim Schlupf → 2 mit 80 Tagen, Außenarbeit umgekehrt;
+        /// Graben: Junge selten (19 %), Alte oft (82 %)).
+        inline float AgeFactor(const TaskSettings& s, int t, float ageDays)
+        {
+            float f = math::saturate(ageDays / math::max(1.0f, s.ageFull));
+            if (BroodTask(t)) return 0.5f + 1.5f * f;
+            if (OutsideTask(t)) return 2.0f - 1.5f * f;
+            if (t == Task::Dig || t == Task::Haul) return 1.8f - 1.1f * f;
+            return 1.0f;
+        }
+
+        /// Fester Zufallswert −1..1 je Ameise und Aufgabe (Schwelle bzw. Effizienz, gleiche Nest-Nummer = gleiche Tiere).
+        inline float Noise(uint seed, int i, int t, uint salt)
+        {
+            uint h = math::hash(uint3(seed ^ salt, (uint)i * 2654435761u, (uint)t + 1u));
+            return (float)(h % 2001u) / 1000.0f - 1.0f;
+        }
+
+        inline float Threshold(const TaskSettings& s, uint seed, int i, int t, float ageDays, float size)
+        {
+            float th = s.thresholdBase * (1.0f + s.spread * Noise(seed, i, t, 0x7A5Bu)) * AgeFactor(s, t, ageDays);
+            // Draußen-Arbeit: eine feste Neigung je Ameise (gleich für alle Außenaufgaben), breit gestreut
+            if (ColonyTask(t)) th *= math::exp(s.colonySpread * Noise(seed, i, 0, 0x0D7Fu));
+            float sz = size > 0.0f ? size : 1.0f;
+            // Größere bleiben eher im Nest (Ulrich 2021), kleinere gehen eher hinaus
+            if (OutsideTask(t)) th *= 1.0f + s.sizeEffect * (sz - 1.0f);
+            else th *= math::max(0.3f, 1.0f - s.sizeEffect * (sz - 1.0f));
+            return math::max(0.02f, th);
+        }
+
+        inline float Efficiency(const TaskSettings& s, uint seed, int i, int t)
+        {
+            return math::max(0.3f, 1.0f + s.spread * Noise(seed, i, t, 0xEFF1u));
+        }
+
+        /// Startwahrscheinlichkeit je Prüfung: S^n / (S^n + θ^n).
+        inline float StartChance(float stim, float th, float n)
+        {
+            if (stim <= 0.0f) return 0.0f;
+            float sn = math::pow(stim, n), tn = math::pow(th, n);
+            return sn / (sn + tn);
+        }
+    }
+
+    /// Jede Sekunde: Bedarf je Zone zählen (Brut, Königin, Larven, reife und falsch liegende Puppen, volle Kröpfe,
+    /// Gedränge für das Graben, Aushub für das Bauen), Arbeitende je Zone zählen und die Reize nachführen.
+    /// Zählt außerdem die Schlafenden je 4-mm-Zelle (Ruhegruppen) und die Ameisen je Aufgabe.
+    struct ANTSIM_API TaskZoneJob
+    {
+        GridInfo grid{};
+        AntParams p{};
+        TaskSettings s{};
+        TaskZones zones{};
+        CrowdGrid crowdGrid{};
+        uint seed = 0;
+        float dt = 1.0f;                 // Sekunden seit dem letzten Lauf
+        float digDemand = 0.0f;
+        float hunger = 0.0f, excite = 0.0f;
+        int pupaChamber = 0;
+        byte foodOn = 0;
+        float cropCapacity = 0.6f;
+        NativeArray<Ant> ants;           // [ReadOnly]
+        NativeArray<AntTask> tasks;      // [ReadOnly]
+        NativeArray<AntBio> bio;         // [ReadOnly] (leer = ohne Alter in Tagen)
+        NativeArray<Brood> brood;        // [ReadOnly]
+        NativeArray<Corpse> corpses;     // [ReadOnly]
+        NativeArray<AntFood> food;       // [ReadOnly]
+        NativeArray<float4> chambers;    // [ReadOnly]
+        NativeArray<float4> shapes;      // [ReadOnly]
+        NativeArray<int> heightMap;      // [ReadOnly]
+        NativeArray<int> initialHeight;  // [ReadOnly]
+        NativeArray<float> zoneDig;      // frisch gegrabene Ladungen je Zone (AntApplyJob zählt, hier klingt es ab)
+        NativeArray<float> zoneBuild;    // frisch abgelegte Krümel draußen je Zone (AntApplyJob zählt, hier klingt es ab)
+        NativeArray<float> colonyNeed;   // [ReadOnly] Zusatz-Bedarf je Aufgabe von anderen Paketen (Habitat, Futtersuche), 0..1
+        NativeArray<float> stim;         // Reiz je Zone × Aufgabe (Kolonie-Aufgaben in Zone 0)
+        NativeArray<int> huddle;         // Schlafende je 4-mm-Zelle
+        NativeArray<int> taskCount;      // Ameisen je Aufgabe, [Task::Asleep] = schlafend
+        NativeArray<int> stats;          // AntStat::Awake = wache Ruhende
+        float digFade = 1.0f, buildFade = 1.0f; // Abklingen von zoneDig/zoneBuild je Lauf
+
+        void Execute();
+    };
+}

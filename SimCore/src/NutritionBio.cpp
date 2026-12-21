@@ -87,7 +87,9 @@ namespace AntSim
         float s = a.size > 0.0f ? a.size : 1.0f;
         float body = s * s * s;
         float ref = p.refVolume * body;
-        float fatMax = queen ? 4.0f * p.fatInside * body : forager ? p.fatForager : p.fatInside;
+        // Obergrenze des Fetts: Innendienst 8 J, erfahrene Sammlerinnen 2,5 J (Fett nimmt mit den Sammelgängen ab;
+        // nach 10 Gängen ganz, Bio.trips zählt die Futtersuche)
+        float fatMax = queen ? 4.0f * p.fatInside * body : math::lerp(p.fatInside, p.fatForager, math::saturate(b.trips / 10.0f));
         if (f.alive == 0 && queen) b.fat = math::max(b.fat, fatMax); // Königin: große Gründungsreserve
         f.alive = 1;
 
@@ -101,12 +103,12 @@ namespace AntSim
 
         // Sammlerin mit mehr Fett als ihre Rolle hält: zuerst dieses Fett verbrauchen (Fett nimmt beim Wechsel
         // nach draußen allmählich auf ~2,5 J ab; Studien-Dokument), dann wie alle aus dem Kropf
-        if (forager && b.fat > fatMax)
+        if (b.fat > fatMax)
         {
             float use = math::min(need, b.fat - fatMax);
             b.fat -= use;
             need -= use;
-            b.fat = math::max(fatMax, b.fat - math::max(0.0f, p.fatShed * dayStep - use)); // mindestens fatShed je Tag
+            if (f.crop > 0.1f * ref) b.fat = math::max(fatMax, b.fat - math::max(0.0f, p.fatShed * dayStep - use)); // satt: mindestens fatShed je Tag
         }
         // Erst aus dem Kropf (Zucker, mit book gebucht), Rest aus dem Fett
         float jPerUl = p.sugarEnergy * math::max(0.0f, cropMolar[i]) * book;
@@ -119,10 +121,10 @@ namespace AntSim
         }
         b.fat = math::max(0.0f, b.fat - need);
         // Mit gut gefülltem Kropf Fett aufbauen (bis zur Obergrenze der Rolle)
-        if (f.crop > 0.25f * ref && b.fat < fatMax && jPerUl > 0.0f)
+        if (f.crop > 0.1f * ref && b.fat < fatMax && jPerUl > 0.0f)
         {
             float gain = math::min(p.fatGain * body * dayStep, fatMax - b.fat);
-            float ul = math::min(f.crop - 0.25f * ref, gain / jPerUl);
+            float ul = math::min(f.crop - 0.1f * ref, gain / jPerUl);
             f.crop -= ul;
             b.fat += ul * jPerUl;
         }

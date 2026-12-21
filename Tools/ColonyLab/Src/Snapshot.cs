@@ -101,6 +101,10 @@ namespace ColonyLab
                 int idx = (int)f.GetValue(null);
                 if (idx >= 0 && idx < ants.Stats.Length) snap.Counters[f.Name.ToLowerInvariant()] = ants.Stats[idx];
             }
+            string[] taskNames = { "ruhe", "koenigin", "brut", "fuettern", "brut_tragen", "schluepfen", "futter_weiter", "putzen",
+                                   "graben", "schutt", "bauen", "wache", "spaeher", "sammler", "laeuse", "wasser", "schlafend" };
+            if (ants.TaskCount.IsCreated)
+                for (int t = 0; t < taskNames.Length && t < ants.TaskCount.Length; t++) snap.Counters["t_" + taskNames[t]] = ants.TaskCount[t];
             snap.Counters["collapses"] = soil.Stats[SoilStat.Collapses];
             snap.Counters["falls"] = soil.Stats[SoilStat.Falls];
             if (ants.FoodTrail.IsCreated) snap.FoodTrail = (float[])ants.FoodTrail.Raw.Clone();
