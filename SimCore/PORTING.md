@@ -1,6 +1,6 @@
 # SimCore – Regeln für den C++-Kern
 
-> **Ab 21.12.2026: SimCore (C++) ist die Quelle der Simulation.** Der C#-Kern in `Assets/AntSim/Runtime` ist
+> **Ab 21.12.2026: SimCore (C++) ist die Quelle der Simulation.** Der C#-Kern (jetzt `Tools/ColonyLab/CsCore`, Unity-Projekt gelöscht) ist
 > eingefroren (Stand bitgleich zu SimCore, Prüfsumme `475171CA1009D2E3` bei `run --hours 1 --seed 1`).
 > Neue Regeln für Sand, Verhalten, Laufen usw. nur noch hier in C++ einbauen.
 > - Testen: `Tools/ColonyLab/colonylab.sh run ...` rechnet jetzt standardmäßig mit SimCore (`--engine cpp`),
@@ -14,7 +14,7 @@
 
 SimCore ist die Simulation (Boden, Ameisen, Laufen, Futter) in C++ **ohne Unreal- und ohne Unity-Abhängigkeit**.
 Sie wird in der Cloud mit CMake gebaut und getestet und im Unreal-Projekt als Modul `AntSimCore` eingebunden.
-Bis zum Gleichstand ist der C#-Kern in `Assets/AntSim/Runtime` die Vorlage: der C++-Kern muss mit gleichem Seed
+Bis zum Gleichstand war der C#-Kern (früher `Assets/AntSim/Runtime`, jetzt `Tools/ColonyLab/CsCore`) die Vorlage: der C++-Kern muss mit gleichem Seed
 und gleichen Einstellungen **Bit für Bit** dasselbe rechnen (Prüfung: `SimCore/compare.sh`).
 
 ## Übersetzungsregeln C# → C++

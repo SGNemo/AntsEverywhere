@@ -1,13 +1,13 @@
 # ColonyLab – Kolonie ohne Unity simulieren und anschauen
 
-ColonyLab lässt die Simulation aus `Assets/AntSim/Runtime` **ohne Unity** laufen (normales .NET 8, Linux/Windows/macOS),
+ColonyLab lässt die Simulation **ohne Spiel-Engine** laufen (normales .NET 8, Linux/Windows/macOS),
 über simulierte Stunden oder Tage, mit **festem Seed** (gleicher Aufruf = bit-genau gleiches Nest, per Prüfsumme belegt).
 Es schreibt Bilder, Kennzahlen und automatische Befunde, damit man Änderungen an Grab-Regeln oder Sandphysik
 bewerten kann, ohne jedes Mal den Unity-Editor zu öffnen. Gedacht für Claude-Threads in der Cloud, funktioniert aber
 auch lokal.
 
 > **Seit 21.12.2026 rechnet `run` standardmäßig mit dem C++-Kern `SimCore/`** (Quelle der Simulation, siehe
-> `SimCore/PORTING.md`). Der C#-Kern unter `Assets/AntSim/Runtime` ist eingefroren; `--engine cs` nutzt ihn noch zum
+> `SimCore/PORTING.md`). Der C#-Kern unter `Tools/ColonyLab/CsCore` (früher im Unity-Projekt, das gelöscht ist) ist eingefroren; `--engine cs` nutzt ihn noch zum
 > Vergleich. `SimCore/compare.sh` vergleicht beide Tick für Tick.
 
 ## Schnellstart
@@ -25,17 +25,16 @@ Dauer (4 Kerne, Stand 21.12.): Standard-Terrarium (200×180×120 mm, bis 400 Ame
 Mehrere Seeds laufen gleichzeitig (`--jobs`, Standard = Kernzahl), 4 Seeds kosten so etwa so viel wie 2 nacheinander.
 Gebaut wird nur, wenn sich Quellen geändert haben. `--profile` zeigt, welcher Job wie viel Zeit kostet.
 
-## Export für den Bildtest (Unreal vs. Unity)
+## Export als 3D-Modell
 
 ```bash
-Tools/ColonyLab/colonylab.sh export --hours 4 --seed 1          # schreibt nach Bildtest/Daten/
+Tools/ColonyLab/colonylab.sh export --hours 4 --seed 1          # schreibt nach Tools/ColonyLab/out/export/
 ```
 
-Simuliert wie `run` und schreibt dann `sand.glb` (dieselbe Surface-Nets-Oberfläche wie im Unity-Prototyp, UV 0 = Feuchte
-und lose Krümel), `ameisen.glb` (Ameisen in ihrer Pose mit Beinen/Fühlern, Jungtiere, Königin, Brut, getragene Körner),
-vier `marker_*.glb` (Lage-Punkte für Unreal) und `szene.json` (Kastenmaße, Lampe, 4 Kameras; die Nahaufnahme sucht die
-Scheibe und Stelle mit den meisten Gängen und Ameisen). Optionen: `--hours/--minutes`, `--seed`, `--small`, `--set`,
-`--ants`, `--out`. Das komplette Download-Paket baut `Bildtest/paket_bauen.sh` (siehe `Bildtest/ANLEITUNG.md`).
+Simuliert wie `run` und schreibt dann `sand.glb` (Surface-Nets-Oberfläche wie im Spiel, UV 0 = Feuchte und lose
+Krümel), `ameisen.glb` (Ameisen in ihrer Pose mit Beinen/Fühlern, Jungtiere, Königin, Brut, getragene Körner),
+vier `marker_*.glb` und `szene.json` (Kastenmaße, Lampe, 4 Kameras). Optionen: `--hours/--minutes`, `--seed`,
+`--small`, `--set`, `--ants`, `--out`, `--engine cs|cpp`.
 
 ## Optionen
 
@@ -114,10 +113,9 @@ benoten.
 
 ## Wie es funktioniert / Pflege
 
-- `ColonyLab.csproj` bindet die Unity-freie Simulation direkt aus `Assets/AntSim/Runtime` ein (keine Kopie):
+- `ColonyLab.csproj` bindet den eingefrorenen C#-Kern aus `CsCore/` ein:
   `SimWorld`, `SoilSystem` + `SoilSettings` + `SoilJobs` (Sandphysik), `AntSystem` + `AntSettings` + `AntJobs`
-  (Ameisenverhalten), `SimTypes`. Unity und ColonyLab rufen damit genau denselben Code auf.
-  Neue Simulationsdateien, die ohne UnityEngine auskommen, hier im `.csproj` ergänzen.
+  (Ameisenverhalten), `SimTypes`. Er wird nicht mehr weiterentwickelt; neue Regeln kommen nach `SimCore/`.
 - `Stubs/UnityStubs.cs` ersetzt `NativeArray`, `IJob`, `IJobParallelFor`, `JobHandle`, Burst- und Inspector-Attribute.
   Jobs laufen sofort; `IJobParallelFor` verteilt auf alle Kerne (Ergebnis trotzdem identisch, weil Unity-Jobs pro
   Index nur ihren eigenen Eintrag schreiben).

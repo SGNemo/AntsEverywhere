@@ -64,7 +64,7 @@ namespace ColonyLab
   colonylab motion [--warmup MIN] [--seconds S] [--fps N] [--focus I] [--seed N] [--small] [--set name=wert]
                        Laufen, Beine und Fühler Bild für Bild beobachten, mit echten Ameisen vergleichen
   colonylab export [--hours H] [--seed N] [--small] [--set name=wert] [--out ORDNER]
-                       Kolonie simulieren und Sand + Ameisen als .glb für den Bildtest (Bildtest/) schreiben
+                       Kolonie simulieren und Sand + Ameisen als .glb schreiben (Tools/ColonyLab/out/export/)
 
 Ausgabe: report.md (Befunde, Verlauf, Tiefen), metrics.csv, timeline.png, t_<zeit>/overview.png + Einzelbilder.
 Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [EIN_LOCH]).");

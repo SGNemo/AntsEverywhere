@@ -1,24 +1,10 @@
-# Unity – automatisch erzeugte Ordner (nicht ins Repo)
-/[Ll]ibrary/
-/[Tt]emp/
-/[Oo]bj/
-/[Bb]uild/
-/[Bb]uilds/
-/[Ll]ogs/
-/[Uu]ser[Ss]ettings/
-/[Mm]emoryCaptures/
-/[Rr]ecordings/
-*.csproj
-*.sln
-*.slnx
-*.suo
-*.user
-*.pidb
-*.booproj
-*.pdb
-*.mdb
+# Editor/OS
 .vs/
 .vscode/
 .idea/
 .DS_Store
-crashlytics-build.properties
+*.suo
+*.user
+# .NET-Bauordner (ColonyLab)
+bin/
+obj/
