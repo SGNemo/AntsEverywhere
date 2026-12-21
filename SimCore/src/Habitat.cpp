@@ -97,8 +97,8 @@ namespace AntSim
             int old = soil->InitialHeight[col];
             float t = math::saturate((r - radius) / (outer - radius));
             int want = (int)math::round(math::lerp((float)h, (float)old, t));
-            for (int y = old; y < want; y++) { int i = Grid.Index(x, y, z); soil->Cells[i] = CellType::Soil; soil->Moisture[i] = m; }
-            for (int y = want; y < old; y++) { int i = Grid.Index(x, y, z); soil->Cells[i] = CellType::Air; soil->Moisture[i] = 0.0f; }
+            for (int y = old; y < want; y++) { int i = Grid.Index(x, y, z); soil->Cells[i] = CellType::Soil; soil->Moisture[i] = m; soil->Fill[i] = CellFill::Full; }
+            for (int y = want; y < old; y++) { int i = Grid.Index(x, y, z); soil->Cells[i] = CellType::Air; soil->Moisture[i] = 0.0f; soil->Fill[i] = 0; }
             soil->InitialHeight[col] = want;
         }
         return h;

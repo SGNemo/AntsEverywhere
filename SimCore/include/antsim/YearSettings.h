@@ -9,7 +9,9 @@ namespace AntSim
         bool yearOn = false;           // neuer Lebenslauf an (ersetzt alte Eiablage, Brutdauer in Sekunden und Lebensdauer)
         // --- Start der Kolonie
         int startStage = 0;            // 0 = Frühling nach dem 1. Winter, 1 = Gründung (Königin allein), 2 = nach dem 2. Winter (vorgespult)
+        float startSkipDays = 0.0f;    // so viele Kolonietage beim Start sofort vorspulen (z. B. 180 = kurz vor dem Winter)
         int startLarvae = 38;          // so viele überwinterte Larven hat die Startkolonie (Keller & Passera 1990: 23,5 Arbeiterinnen, 38 Larven)
+        bool colonyCanDie = true;      // aus: Königin und die letzten 5 Arbeiterinnen sterben nicht
         // --- Brut nach Wärmesumme: Entwicklung je Tag = (T − devZero) / Gradtage
         float devZero = 15.0f;         // darunter keine Entwicklung
         float devMax = 28.0f;          // darüber nicht schneller
@@ -51,9 +53,9 @@ namespace AntSim
         float oldDouble = 100.0f;      // ... alle so viele Tage
         float queenLife = 9000.0f;     // mittlere Lebensdauer der Königin (rund 25 Jahre)
         // --- Geschlechtstiere und Schwarmflug
-        int sexualWorkers = 4000;      // ab so vielen Arbeiterinnen (in kleineren Terrarien: ab 95 % der Höchstzahl)
+        int sexualWorkers = 4000;      // ab so vielen Arbeiterinnen (in kleineren Terrarien: ab 75 % der Höchstzahl, Annahme)
         float sexualYears = 3.0f;      // und frühestens in diesem Alter der Kolonie
-        float sexualShare = 0.15f;     // Anteil der überwinterten Larven, die Geschlechtstiere werden (Annahme)
+        float sexualShare = 0.4f;      // Anteil der überwinterten Larven, die Geschlechtstiere werden (Annahme)
         float flightTemp = 13.0f;      // Schwarmflug nur über dieser Temperatur
         float flightWind = 6.3f;       // und unter diesem Wind (m/s)
     };

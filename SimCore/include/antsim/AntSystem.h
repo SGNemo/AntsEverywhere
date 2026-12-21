@@ -17,6 +17,7 @@
 #include "antsim/AntSettings.h"
 #include "antsim/AntJobs.h"
 #include "antsim/SoilSystem.h"
+#include "antsim/AntOrders.h"
 
 namespace AntSim
 {
@@ -83,6 +84,10 @@ namespace AntSim
         NativeArray<float> ZoneDig, ZoneBuild;
         NativeArray<float> TaskNeed;
         TaskZones Zones{};
+        /// Aufträge aus Hygiene und Alarm (OrderWalk::None = keiner, dann gilt die normale Aufgabenwahl).
+        NativeArray<AntOrder> Orders;
+        /// Laufschritt nach Auftrag mit dem jetzigen Boden und Weg-Wissen.
+        OrderWalker Walker(float dt) const;
         /// Ernährung aus der Bewegungsschicht (Nutrition); SimWorld setzt sie vor jedem Tick. Leer = ohne Hunger.
         NativeArray<AntFood> Food;
         NativeArray<float4> FoodSources;

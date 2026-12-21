@@ -10,6 +10,8 @@
 #include "antsim/AntSettings.h"
 #include "antsim/TaskAlloc.h"
 #include "antsim/SoilSystem.h"
+#include "antsim/AntOrders.h"
+#include "antsim/Foraging.h"
 #include "antsim/Traffic.h"
 
 namespace AntSim
@@ -112,6 +114,8 @@ namespace AntSim
         NativeArray<float> foodTrail;      // [ReadOnly]
         /// [0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.
         NativeArray<float> recruit;        // [ReadOnly]
+        /// Futtersuche (Duftspur, Gedächtnis, Rekrutierung); on = 0: alte Regeln.
+        ForageView forage;
         byte foodOn = 0;
         float cropCapacity = 0.0f;
 
@@ -129,6 +133,10 @@ namespace AntSim
         NativeArray<float> taskStim;       // [ReadOnly]
         NativeArray<int> huddle;           // [ReadOnly] Schlafende je 4-mm-Zelle
         NativeArray<AntBio> bio;           // [ReadOnly]
+        /// Aufträge aus Hygiene und Alarm: haben Vorrang vor allem anderen.
+        NativeArray<AntOrder> orders;
+        OrderWalker walker;
+        const HygieneSettings* hygiene = nullptr;
 
         NativeArray<Ant> ants;
         NativeArray<AntIntent> intents;
@@ -153,7 +161,7 @@ namespace AntSim
         /// Sammlerin auf dem Heimweg (voller Kropf oder zu lange erfolglos gesucht)?
         bool Returning(const Ant& a);
         /// Angekommen in a.cell: graben, ablegen oder die nächste Zelle wählen.
-        void Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder = false, int i = -1);
+        void Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder = false, int self = -1);
         /// Arbeitsteilung (TaskAlloc.cpp): Aufgabe beenden/wählen, schlafen/aufwachen. Etwa 1× je s je Ameise.
         void ChooseTask(Ant& a, int i, bool callow);
         /// Wohin läuft eine ruhende Ameise mit dieser Aufgabe (TaskAlloc.cpp)? home = dort angekommen (bleibt).
@@ -213,6 +221,7 @@ namespace AntSim
         float dt = 0.0f;
         int64_t tick = 0;
         byte foodOn = 0;
+        byte forageOn = 0; // 1 = Spur legt und verwaltet Foraging
         NativeArray<AntFood> food;         // [ReadOnly]
         /// Futterspur je Spalte; wird hier gelegt und verfliegt hier.
         NativeArray<float> foodTrail;

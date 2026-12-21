@@ -239,7 +239,7 @@ namespace
         return 0;
     }
 
-    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 400; };
+    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 400; bool year = false; };
 
     Opt Parse(int argc, char** argv, int start)
     {
@@ -254,6 +254,7 @@ namespace
             else if (a == "--ants") o.ants = std::stoi(next());
             else if (a == "--detail-dist") o.detailDist = std::stof(next());
             else if (a == "--max-detailed") o.maxDetailed = std::stoi(next());
+            else if (a == "--year") o.year = true; // Lebenslauf (Paket J) an: Geflügelte, Brut nach Wärmesumme
             else if (o.out.empty() && a[0] != '-') o.out = a;
             else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); std::exit(2); }
         }
@@ -266,6 +267,7 @@ namespace
         AntSim::AntSettings antS;
         AntSim::MotionSettings mot;
         if (o.ants > 0) antS.antCount = o.ants;
+        antS.year.yearOn = antS.year.yearOn || o.year;
         AntSim::SimWorld w;
         w.Init(&soil, &antS, o.seed, &mot);
         long long ticks = (long long)std::llround(o.minutes * 60.0 / AntSim::SimWorld::TickSeconds);
@@ -308,6 +310,29 @@ namespace
         ps.eggSeconds = antS.eggSeconds; ps.larvaSeconds = antS.larvaSeconds; ps.pupaSeconds = antS.pupaSeconds;
         AntSim::CutInfo cut;
         cut.topY = w.Soil.SoilTop;
+        // Vorschau der Geflügelten (Paket J): gibt es zu dieser Jahreszeit keine, zwei Probe-Tiere an die Scheibe setzen
+        int sexualsShown = 0;
+        float3 sexualAt(0, 0, 0);
+        if (w.Year.On && w.Year.Sexuals.Length() >= 2)
+        {
+            for (int k = 0; k < w.Year.Sexuals.Length(); k++) sexualsShown += w.Year.Sexuals[k].state != AntSim::Sexual::None;
+            if (sexualsShown == 0)
+            {
+                int3 c0 = g.WorldToCell(target + float3(0.35f, 0.0f, 0.0f));
+                for (int k = 0; k < 2; k++)
+                {
+                    AntSim::Sexual& x = w.Year.Sexuals[k];
+                    x.cell = x.prev = c0 + int3(k * 6, 0, 1);
+                    for (int y = 0; y < 30 && w.Soil.Grid.InBounds(x.cell) && w.Soil.Cells[g.Index(x.cell)] != 0; y++) x.cell.y++, x.prev.y++;
+                    x.state = AntSim::Sexual::Nest;
+                    x.caste = k == 0 ? AntSim::Caste::Gyne : AntSim::Caste::Male;
+                }
+                std::printf("Geflügelte: keine im Nest, 2 Probe-Tiere gesetzt\n");
+            }
+            else std::printf("Geflügelte: %d\n", sexualsShown);
+            for (int k = 0; k < w.Year.Sexuals.Length(); k++)
+                if (w.Year.Sexuals[k].state != AntSim::Sexual::None) { sexualAt = g.Center(w.Year.Sexuals[k].cell); break; }
+        }
         BuildFrame(f, w, rig, cut, cam, ps);
         std::printf("Bild: %d nah, %d mittel, %d fern, %d Brut, %d Instanzen; Ziel %d Ameisen in 8 mm\n", f.antsNear, f.antsMid, f.antsFar, f.brood, f.Total(), bestN);
 
@@ -346,6 +371,24 @@ namespace
             { "scheibe_nah", target + float3(0.05f, 0.12f, -1.1f), target, 35.0f, 1600, 1000 },
             { "terrarium", float3(0.0f, g.size.y * g.cell * 0.55f, g.origin.z - 26.0f), float3(0.0f, g.size.y * g.cell * 0.4f, 0.0f), 40.0f, 1600, 1100 },
         };
+        if (w.Year.On) v.push_back({ "gefluegelte", sexualAt + float3(0.3f, 0.35f, -1.1f), sexualAt + float3(0.3f, 0.0f, 0.0f), 38.0f, 1400, 1000 });
+        // Umgebung (Paket H): Blattläuse an der Pflanze, Beute auf dem Teller
+        {
+            float3 sum(0, 0, 0); int na = 0;
+            for (int k = 0; k < w.Habitat.Aphids.Length(); k++)
+                if (w.Habitat.Aphids[k].alive) { sum = sum + g.Center(w.Habitat.Aphids[k].cell); na++; }
+            int np = 0; float3 pp(0, 0, 0);
+            for (int k = 0; k < w.Habitat.PreyItems.Length(); k++)
+                if (w.Habitat.PreyItems[k].mg > 0.0f) { if (np == 0) pp = g.Center(w.Habitat.PreyItems[k].cell); np++; }
+            std::printf("Umgebung: %d Blattläuse, %d Beutestücke, %d Dinge gezeichnet\n", na, np, f.things);
+            if (na > 0)
+            {
+                float3 c = sum / (float)na;
+                v.push_back({ "pflanze", c + float3(0.6f, 0.5f, -2.2f), c, 38.0f, 1400, 1000 });
+                v.push_back({ "pflanze_nah", c + float3(0.2f, 0.15f, -0.8f), c, 35.0f, 1400, 1000 });
+            }
+            if (np > 0) v.push_back({ "teller", pp + float3(0.3f, 0.9f, -1.0f), pp, 38.0f, 1400, 1000 });
+        }
         Save(o.out, f, v, &sp, &sn, &si, &sw);
         w.Dispose();
         return 0;

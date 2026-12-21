@@ -3,6 +3,7 @@
 #include "antsim/SimWorld.h"
 #include "antsim/AntRig.h"
 #include "antsim/SettingsTable.h"
+#include "antsim/ColonyMetrics.h"
 #include <cstring>
 #include <string>
 
@@ -56,6 +57,14 @@ ANTSIM_API int antsim_get(void* hp, const char* key, char* buf, int len)
     if (!GetSetting(h->soil, h->ants, h->motion, key, out, err)) return 0;
     if (len > 0) { std::strncpy(buf, out.c_str(), (size_t)len - 1); buf[len - 1] = 0; }
     return 1;
+}
+
+/// Kennzahlen (ColonyMetrics) als Text "name=wert" je Zeile. Rückgabe: nötige Länge mit Nullbyte (Puffer zu klein = größer).
+ANTSIM_API int antsim_metrics(void* hp, char* buf, int len)
+{
+    std::string s = ColonyMetricsText(((Handle*)hp)->world);
+    if (len > 0) { std::strncpy(buf, s.c_str(), (size_t)len - 1); buf[len - 1] = 0; }
+    return (int)s.size() + 1;
 }
 
 ANTSIM_API void antsim_init(void* hp, unsigned int seed)

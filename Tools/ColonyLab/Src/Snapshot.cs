@@ -44,6 +44,10 @@ namespace ColonyLab
         public int ActiveAnts, TotalAnts;
         public Dictionary<string, long> Counters = new();
         public ulong Hash;
+        /// <summary>Futterspur je Oberflächen-Spalte (x + SX*z), null = keine.</summary>
+        public float[] FoodTrail;
+        /// <summary>Kennzahlen aus SimCore (ColonyMetrics): Vorräte, Duft, Brut, Kolonie-Uhr. Leer bei --engine cs.</summary>
+        public List<(string k, double v)> Extra = new();
 
         public int Index(int x, int y, int z) => x + SX * (y + SY * z);
         public bool In(int x, int y, int z) => (uint)x < (uint)SX && (uint)y < (uint)SY && (uint)z < (uint)SZ;
@@ -103,6 +107,7 @@ namespace ColonyLab
                 for (int t = 0; t < taskNames.Length && t < ants.TaskCount.Length; t++) snap.Counters["t_" + taskNames[t]] = ants.TaskCount[t];
             snap.Counters["collapses"] = soil.Stats[SoilStat.Collapses];
             snap.Counters["falls"] = soil.Stats[SoilStat.Falls];
+            if (ants.FoodTrail.IsCreated) snap.FoodTrail = (float[])ants.FoodTrail.Raw.Clone();
             return snap;
         }
 
