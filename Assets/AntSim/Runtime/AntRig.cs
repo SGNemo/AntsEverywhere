@@ -252,6 +252,24 @@ namespace AntSim
                     pitch += 0.15f * n2;
                     fPitch += -0.35f * (0.5f + 0.5f * n2);
                 }
+                else if (b.act == FoodRole.Donor)
+                {
+                    // Geberin: Mandibeln weit offen, Fühler nach hinten-oben angelegt (Hölldobler & Wilson 1990)
+                    yaw = 1.15f + 0.05f * nYaw; pitch = 0.95f; fYaw = 0.5f; fPitch = -0.15f + 0.05f * math.sin(ph2 * 0.5f + sd);
+                }
+                else if (b.act == FoodRole.Receiver || b.act == FoodRole.Groomer || b.act == FoodRole.Drink || b.act == FoodRole.FeedLarva)
+                {
+                    // Bettlerin trommelt schnell mit den Fühlern auf Kopf und Mundwerkzeuge der Geberin; beim Trinken,
+                    // Larvenfüttern und Putzen tasten die Fühler langsamer am Ziel
+                    float3 toC = b.contact - baseP;
+                    float cy = math.atan2(math.dot(toC, hSide), math.dot(toC, headFwd));
+                    float cp = math.atan2(math.dot(toC, hUp), math.length(toC - hUp * math.dot(toC, hUp)));
+                    float hz = b.act == FoodRole.Receiver ? 4f : 1.2f;
+                    yaw = sideSign * cy + 0.35f + 0.12f * math.sin(ph2 * hz + sd * 2.2f);
+                    pitch = 0.25f + 0.5f * cp;
+                    fYaw = -0.25f;
+                    fPitch = -0.7f + 0.35f * math.sin(ph2 * hz * 1.3f + sd * 1.7f);
+                }
                 else if ((g.mode == GaitMode.Meet || b.meetT > 0f) && b.contactDist < 0.6f)
                 {
                     // zur anderen Ameise zeigen und schnell betrillern
