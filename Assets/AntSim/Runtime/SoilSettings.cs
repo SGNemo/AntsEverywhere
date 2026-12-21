@@ -24,7 +24,11 @@ namespace AntSim
         public float supportNeeded = 2.5f;
         public float looseStickMoisture = 0.25f; // ab hier kleben lose Körner zusammen (feuchte Krümel)
         public float crumbleMoisture = 0.15f;    // darunter bröckelt gewachsene Erde an Kanten ab
-        public float slideMoisture = 0.2f;       // darunter rutschen lose Körner seitlich ab (Schüttwinkel)
+        public float slideMoisture = 0.2f;       // darunter: trockener Sand, Schüttwinkel ~34° (darüber ~45°, Krümel haften)
+        public float mudMoisture = 0.8f;         // ab hier Matsch: fließt wieder flach (~34°)
+        [Range(0f, 1f)] public float slideRate = 0.5f; // Anteil der Körner, die je Tick abrutschen dürfen (wirkt natürlicher)
+        public float archStrength = 2.8f;        // Gewölbe: schmale Öffnungen tragen besser als breite ...
+        public float archExponent = 0.57f;       // ... Faktor = archStrength × Weite^-archExponent (3 mm: 1,5; 30 mm: 0,4)
         public float diffusion = 0.02f;          // Feuchte-Ausgleich pro Sekunde
         public float gravityFlow = 0.015f;       // Wasser sickert nach unten ...
         public float fieldCapacity = 0.5f;       // ... aber nur, was über diese Feuchte hinausgeht (Erde hält Wasser fest)
@@ -35,6 +39,7 @@ namespace AntSim
     public struct SoilParams
     {
         public float collapseRate, supportNeeded, looseStickMoisture, crumbleMoisture, slideMoisture;
+        public float mudMoisture, slideRate, archStrength, archExponent;
         public float diffusion, gravityFlow, fieldCapacity, evaporation;
 
         public static SoilParams From(SoilSettings s)
@@ -43,6 +48,7 @@ namespace AntSim
             {
                 collapseRate = s.collapseRate, supportNeeded = s.supportNeeded,
                 looseStickMoisture = s.looseStickMoisture, crumbleMoisture = s.crumbleMoisture, slideMoisture = s.slideMoisture,
+                mudMoisture = s.mudMoisture, slideRate = s.slideRate, archStrength = s.archStrength, archExponent = s.archExponent,
                 diffusion = s.diffusion, gravityFlow = s.gravityFlow, fieldCapacity = s.fieldCapacity, evaporation = s.evaporation,
             };
         }

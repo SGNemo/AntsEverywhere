@@ -49,6 +49,71 @@ namespace AntSim
             return c * (1f - 0.6f * math.smoothstep(0.8f, 1f, m));
         }
 
+        /// <summary>
+        /// Gewölbe-Effekt: Über einer schmalen Öffnung stützt sich die Erde gegenseitig ab (wie ein Bogen),
+        /// über einer breiten nicht. span = lichte Weite der Öffnung unter der Decke in Zellen (mm).
+        /// </summary>
+        public static float Arch(in SoilParams p, int span) => p.archStrength * math.pow(math.max(1, span), -p.archExponent);
+
+        /// <summary>
+        /// Lichte Weite der Luft direkt unter einer Decken-Zelle q: die schmalere Richtung (x oder z) zählt,
+        /// denn ein langer, schmaler Gang trägt sich über seine Breite. Scheibe und Erde begrenzen die Öffnung.
+        /// </summary>
+        public static int SpanBelow(in GridInfo grid, NativeArray<byte> cells, int3 q, int maxSpan)
+        {
+            int3 b = q + new int3(0, -1, 0);
+            int sx = 1 + Run(grid, cells, b, new int3(1, 0, 0), maxSpan) + Run(grid, cells, b, new int3(-1, 0, 0), maxSpan);
+            if (sx <= 2) return sx;
+            int sz = 1 + Run(grid, cells, b, new int3(0, 0, 1), maxSpan) + Run(grid, cells, b, new int3(0, 0, -1), maxSpan);
+            return math.min(sx, sz);
+        }
+
+        static int Run(in GridInfo grid, NativeArray<byte> cells, int3 from, int3 d, int max)
+        {
+            int n = 0;
+            int3 c = from + d;
+            while (n < max && grid.InBounds(c) && cells[grid.Index(c)] == CellType.Air)
+            {
+                n++;
+                c += d;
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// Standfestigkeit einer Erdzelle (≥ 1 = hält sicher, darunter bricht sie mit der Zeit ab):
+        /// Zusammenhalt (Feuchte) × Stütze durch Nachbarn × Gewölbe über der Öffnung darunter.
+        /// support = feste Nachbarn seitlich + darüber (0..5).
+        /// </summary>
+        public static float Strength(in SoilParams p, float m, int support, int span) =>
+            Cohesion(m) * (support + 0.5f) / p.supportNeeded * Arch(p, span);
+
+        /// <summary>
+        /// Lesefunktion für das Ameisenverhalten: Wie standfest ist die Erde in Zelle q? 0 = bröckelt sofort, 1 = hält.
+        /// Für eine Zelle mit Luft darunter zählt die Weite der Öffnung (Decke), sonst nur Feuchte und Nachbarn.
+        /// Luft und lose Körner ergeben 0.
+        /// </summary>
+        public static float Stability(in GridInfo grid, in SoilParams p, NativeArray<byte> cells, NativeArray<float> moisture, int3 q)
+        {
+            if (!grid.InBounds(q)) return 1f;
+            int i = grid.Index(q);
+            if (cells[i] != CellType.Soil) return 0f;
+            int support = 0;
+            if (IsSolid(grid, cells, q + new int3(1, 0, 0))) support++;
+            if (IsSolid(grid, cells, q + new int3(-1, 0, 0))) support++;
+            if (IsSolid(grid, cells, q + new int3(0, 0, 1))) support++;
+            if (IsSolid(grid, cells, q + new int3(0, 0, -1))) support++;
+            if (IsSolid(grid, cells, q + new int3(0, 1, 0))) support++;
+            int3 below = q + new int3(0, -1, 0);
+            int span = grid.InBounds(below) && cells[grid.Index(below)] == CellType.Air ? SpanBelow(grid, cells, q, MaxSpan) : 1;
+            return math.saturate(Strength(p, moisture[i], support, span));
+        }
+
+        public const int MaxSpan = 48;
+
+        static bool IsSolid(in GridInfo grid, NativeArray<byte> cells, int3 q) =>
+            grid.InBounds(q) ? cells[grid.Index(q)] != CellType.Air : grid.IsGlass(q);
+
         public static int MoistureBucket(byte type, float m)
         {
             if (type == CellType.Loose) return m < 0.35f ? 4 : 5;
@@ -195,8 +260,12 @@ namespace AntSim
                 else
                 {
                     int support = lateral + (Solid(q + new int3(0, 1, 0)) ? 1 : 0);
-                    // Stabilität = Zusammenhalt (Feuchte) × Stütze durch Nachbarn
+                    // Stabilität = Zusammenhalt (Feuchte) × Stütze durch Nachbarn × Gewölbe (schmale Öffnung trägt besser)
                     float st = SoilUtil.Cohesion(m) * (support + 0.5f) / p.supportNeeded;
+                    if (support > 0 && st * SoilUtil.Arch(p, SoilUtil.MaxSpan) < 1f) // sonst hält sie auch über der breitesten Öffnung
+                        st *= SoilUtil.Arch(p, SoilUtil.SpanBelow(grid, cells, q, SoilUtil.MaxSpan));
+                    else
+                        st *= SoilUtil.Arch(p, SoilUtil.MaxSpan);
                     float weak = math.saturate(1f - st);
                     float failChance = p.collapseRate * weak * weak * 4f;
                     if (support == 0) failChance = 0.3f; // hängt frei in der Luft
@@ -210,17 +279,22 @@ namespace AntSim
                 return;
             }
 
-            // Liegt auf: lose, trockene Körner rutschen diagonal nach unten ab (Schüttwinkel ~45°).
+            // Liegt auf: lose Körner rutschen ab, wenn der Hang steiler ist als ihr Schüttwinkel.
+            if (t == CellType.Loose)
+            {
+                Slide(q, m);
+                return;
+            }
+
             // Sehr trockene Erde bröckelt an steilen Kanten ab und rieselt nach – wie echter Sand.
             bool crumbles = t == CellType.Soil && m < p.crumbleMoisture &&
                             rng.NextFloat() < p.collapseRate * 2f * (1f - m / p.crumbleMoisture);
-            if ((t == CellType.Loose && m < p.slideMoisture) || crumbles)
+            if (crumbles)
             {
                 int start = rng.NextInt(4);
                 for (int k = 0; k < 4; k++)
                 {
-                    int dir = (start + k) & 3;
-                    int3 d = dir == 0 ? new int3(1, 0, 0) : dir == 1 ? new int3(-1, 0, 0) : dir == 2 ? new int3(0, 0, 1) : new int3(0, 0, -1);
+                    int3 d = Dir((start + k) & 3);
                     int3 side = q + d;
                     int3 sideBelow = side + new int3(0, -1, 0);
                     if (Air(side) && Air(sideBelow))
@@ -228,6 +302,54 @@ namespace AntSim
                         Move(q, sideBelow, CellType.Loose);
                         return;
                     }
+                }
+            }
+        }
+
+        static int3 Dir(int k) => k == 0 ? new int3(1, 0, 0) : k == 1 ? new int3(-1, 0, 0) : k == 2 ? new int3(0, 0, 1) : new int3(0, 0, -1);
+
+        /// <summary>Wie viele Luftzellen liegen ab c senkrecht untereinander (höchstens max)? Glas/außen = 0.</summary>
+        int Drop(int3 c, int max)
+        {
+            int n = 0;
+            while (n < max && Air(c))
+            {
+                n++;
+                c.y--;
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// Schüttwinkel loser Körner, abhängig von der Feuchte:
+        /// trocken (unter slideMoisture) ~34° wie echter Sand, erdfeucht ~45° (Krümel haften aneinander),
+        /// sehr nass (ab mudMoisture) wieder ~34° (Matsch fließt).
+        /// Weil Zellen nur ganze Stufen kennen, wird der flache Winkel über 3 Zellen gemessen:
+        /// 2 Stufen auf 3 Zellen = 33,7°. Rutscht ein Korn, rückt es eine Zelle zur Seite (und fällt danach).
+        /// </summary>
+        void Slide(int3 q, float m)
+        {
+            bool flat = m < p.slideMoisture || m >= p.mudMoisture;
+            // Nicht jedes Korn rutscht sofort: so wirkt der Hang natürlicher statt treppenförmig.
+            if (rng.NextFloat() > p.slideRate) return;
+            int start = rng.NextInt(4);
+            for (int k = 0; k < 4; k++)
+            {
+                int3 d = Dir((start + k) & 3);
+                int3 side = q + d;
+                int a1 = Drop(side, 2);
+                if (a1 == 0) continue;
+                if (a1 >= 2) // mehr als 45°: rutscht diagonal ab
+                {
+                    Move(q, side + new int3(0, -1, 0), CellType.Loose);
+                    return;
+                }
+                if (!flat) continue;
+                // flacher Hang: Fällt das Gelände auf 3 Zellen um 3 oder mehr ab, ist es steiler als ~34°.
+                if (Drop(q + 2 * d, 3) >= 1 && Drop(q + 3 * d, 3) >= 3)
+                {
+                    Move(q, side, CellType.Loose);
+                    return;
                 }
             }
         }
