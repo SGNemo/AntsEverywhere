@@ -634,15 +634,16 @@ namespace AntSim
         return math::distance(pa, pb);
     }
 
-    float3 PartHashJob::BroodPos(const GridInfo& g, int3 cell, int k)
+    float3 PartHashJob::BroodPos(const GridInfo& g, int3 cell, int k, byte stage)
     {
-        // wie AntPose.cpp (AddBrood-Schleife): Spirale je Zelle, alle 7 Stücke eine Lage höher
+        // Häufchen-Spirale je Zelle (AntPose ruft genau diese Funktion): Abstand nach Stadium, höchstens 3 Lagen
         uint key = (uint)g.Index(cell);
         uint h = key * 0x27D4EB2Du ^ (3u * 0x165667B1u + 0x9E3779B9u);
         h ^= h >> 15; h *= 0x85EBCA6Bu; h ^= h >> 13; h *= 0xC2B2AE35u; h ^= h >> 16;
         float ang = k * 2.39996f + (h & 0xFFFFFFu) / 16777216.0f * 6.283f;
-        float rad = g.cell * 0.22f * math::sqrt((float)k);
-        float layer = (float)(k / 7) * g.cell * 0.25f;
+        float spread = stage == Brood::Egg ? 0.13f : stage == Brood::Larva ? 0.22f : 0.30f;
+        float rad = g.cell * spread * math::sqrt((float)k);
+        float layer = (float)math::min(2, k / 19) * g.cell * (stage == Brood::Egg ? 0.08f : 0.2f);
         return g.Center(cell) + float3(math::cos(ang) * rad, -g.cell * 0.5f + layer, math::sin(ang) * rad);
     }
 
@@ -694,7 +695,7 @@ namespace AntSim
             k = q > 0 && ord[q].x == ord[q - 1].x ? k + 1 : 0;
             const Brood& br = brood[ord[q].y];
             float r = BroodRadius(br, larvaSeconds);
-            float3 c = BroodPos(grid, br.cell, (int)k) + float3(0.0f, r * 0.9f, 0.0f);
+            float3 c = BroodPos(grid, br.cell, (int)k, br.stage) + float3(0.0f, r * 0.9f, 0.0f);
             broodSphere[ord[q].y] = float4(c, r);
         }
 
@@ -783,6 +784,23 @@ namespace AntSim
         const Ant& a = ants[i];
         if (a.state == AntState::Unborn || b.init == 0) for (int k = 0; k < 3; k++) candAt[i * 3 + k] = float4::zero();
         bool outside = focus.w > 0.0f && math::distancesq(b.thorax, focus.xyz()) > focus.w * focus.w;
+        if (outside && collect != 0 && a.state != AntState::Unborn && b.init != 0)
+        {
+            // weit von der Kamera: nur aus Sand/Glas holen (billig), keine Nachbarn
+            bool q = a.state == AntState::Queen;
+            BodyPart P0[3];
+            float3 n0;
+            BodyParts::Of(b, q, P0);
+            b.thorax += SoilPush(P0[1], n0);
+            BodyParts::Of(b, q, P0);
+            b.head += SoilPush(P0[0], n0);
+            float lever = q ? AntShape::ThoraxToGaster / 0.262f : 1.0f;
+            b.gaster += SoilPush(P0[2], n0) * lever;
+            for (int k = 0; k < 3; k++) candAt[i * 3 + k] = float4::zero();
+            dst[i] = b;
+            activeOut[i] = 0;
+            return;
+        }
         if (a.state == AntState::Unborn || b.init == 0 || outside || (activeIn.IsCreated() && activeIn[i] == 0))
         {
             // ab dem 2. Durchlauf nur noch, wer im letzten etwas berührt hat (die anderen stehen schon frei)
