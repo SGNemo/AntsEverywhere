@@ -15,6 +15,13 @@ namespace AntSim
         public const byte BroodCarry = 6; // Amme trägt ein Stück Brut in eine andere Kammer
     }
 
+    /// <summary>Wo die Königin ihr Nest beginnt.</summary>
+    public enum NestStart
+    {
+        Vorne = 0,    // nah an der vorderen Scheibe (0–20 mm dahinter): man sieht das Nest von vorne
+        Zufaellig = 1 // irgendwo im Erdblock oder an einer beliebigen Scheibe (realistischer, vorne oft wenig zu sehen)
+    }
+
     /// <summary>
     /// Einstellungen für das Verhalten der Ameisen (graben, tragen, ablegen, Duftstoffe, Kammern, Königin, Brut, Rollen).
     /// Einheit für Längen: Zentimeter, Zeit: Sekunden. Kann im Unity-Inspector unter "Ameisen" verändert werden.
@@ -28,7 +35,8 @@ namespace AntSim
         [Range(0f, 0.5f)] public float traitSpread = 0.15f; // jede Ameise ist etwas anders (Grabeifer, Tempo), ±15 %
         public bool colonyGrows = true;          // Bau in Stufen: Kolonie startet klein, neue Arbeiterinnen schlüpfen nach und nach
         public int startWorkers = 20;            // so viele Arbeiterinnen gibt es am Anfang
-        [Range(0f, 1f)] public float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (meist vorne, sonst im Erdblock)
+        public NestStart nestStart = NestStart.Vorne; // Nestlage: vorne (gut sichtbar) oder zufällig (realistischer)
+        [Range(0f, 1f)] public float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (sonst knapp dahinter bzw. im Erdblock)
         public float hatchSeconds = 12f;         // so oft legt die Königin ein Ei (= so oft schlüpft später eine Arbeiterin)
         public float antSpeed = 0.8f;            // cm/s, Lasius niger läuft ca. 0,5–2 cm/s
 

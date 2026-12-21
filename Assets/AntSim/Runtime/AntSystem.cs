@@ -115,6 +115,7 @@ namespace AntSim
         /// kleinen Kammer gegraben, einige Zentimeter tief. Wo genau, hängt von der Nest-Nummer ab: irgendwo im Erdblock
         /// (meist im vorderen oder hinteren Drittel), bei etwa jedem dritten Nest direkt an einer Scheibe – meist vorne,
         /// manchmal hinten, links oder rechts. Dann sieht man die Königin von Anfang an.
+        /// Mit Nestlage "Vorne" (Standard) beginnt es immer an oder bis 2 cm hinter der vorderen Scheibe.
         /// Die Kammer ist noch klein (Ausbaustufe 0,5) und wächst, sobald die Kolonie mehr Platz braucht.
         /// </summary>
         void DigFoundingChamber(SoilSystem soil)
@@ -131,6 +132,13 @@ namespace AntSim
             }
             float inner = placeRng.NextFloat(6f, math.max(7f, math.min(45f, g.size.z * 0.4f)));
             bool fromBack = placeRng.NextFloat() < 0.3f;
+            if (Settings.nestStart == NestStart.Vorne)
+            {
+                // Nestlage "vorne": direkt an der Frontscheibe oder höchstens 2 cm dahinter, so sieht man das Nest von vorne
+                wall = wall >= 0 ? 0 : -1;
+                inner = placeRng.NextFloat(5f, math.max(6f, math.min(20f, g.size.z * 0.3f)));
+                fromBack = false;
+            }
             cz = wall == 0 ? 1 : wall == 1 ? g.size.z - 2 :
                  wall >= 2 ? (int)placeRng.NextFloat(g.size.z * 0.2f, g.size.z * 0.8f) :
                  fromBack ? g.size.z - 1 - (int)inner : (int)inner;
