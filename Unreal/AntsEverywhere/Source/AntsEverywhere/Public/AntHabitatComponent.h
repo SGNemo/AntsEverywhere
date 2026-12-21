@@ -36,7 +36,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Umgebung") float DawnShare = 0.015f;
 	/// Uhrzeit (h), zu der die Lampe angeht (Tagesphase 0). Nur für die Anzeige.
 	UPROPERTY(EditAnywhere, Category = "Umgebung") float LampOnHour = 7.f;
-	/// Heizmatte an der rechten Seitenscheibe (Wärmeseite).
+	/// Heizmatte außen an der Seitenscheibe der Wärmeseite (aus Habitat: Lampe; sonst links).
 	UPROPERTY(EditAnywhere, Category = "Umgebung") bool bHeatMat = true;
 
 	/// Standard-Layout (Anteile 0..1 von Breite x und Tiefe z; z = 0 vorne an der Scheibe), solange Habitat
@@ -56,12 +56,15 @@ public:
 	/// Nach einem Neustart der Simulation: Lage neu bestimmen (Sand kann anders liegen).
 	void ResetLayout() { bLayoutDone = false; }
 
-	/// Eingriff des Halters. Action: zucker, insekt, wasser, befeuchten, heizen (Value = °C), stoeren, winter,
-	/// abfall. Rückgabe: Text für Bedienfeld/Konsole. bOk = false: (noch) nicht möglich. World muss beschreibbar
+	/// Eingriff des Halters. Action: zucker, insekt (Value 0 Fliege, 1 Mehlwurm, 2 Grille), wasser, befeuchten,
+	/// heizen (Value = °C, 0 = aus), raum (°C), stoeren, winter (Tage, 0 = beenden), abfall, laeuse, licht
+	/// (0 auto, 1 an, 2 aus, 3 rot), endlos (1/0); Negativwert bei zucker/insekt/wasser nimmt weg. Rückgabe: Text für Bedienfeld/Konsole. bOk = false: (noch) nicht möglich. World muss beschreibbar
 	/// sein (vorher AAntTerrarium::WaitForSim).
 	FString Keeper(AntSim::SimWorld& World, const FString& Action, float Value, bool& bOk);
 	/// Alle Eingriffe mit kurzer Erklärung (für ant.keeper und die Hilfe).
 	static FString KeeperHelp();
+	/** Wert, wenn bei einem Eingriff keiner angegeben ist (Konsole ohne Zahl) */
+	static float KeeperDefault(const FString& Action);
 
 	/// Anzeige fürs Bedienfeld (wird in UpdateHabitat zwischengespeichert).
 	FString HabitatText() const { return CachedText; }
@@ -69,30 +72,51 @@ public:
 	float LampLevel() const { return Day; }
 
 private:
+	/// Eine Schale (Flaschendeckel): Boden, Flüssigkeit, Rand aus Segmenten. Rohe Zeiger: AllParts hält die Teile.
+	struct FDish
+	{
+		UStaticMeshComponent* Bottom = nullptr;
+		UStaticMeshComponent* Liquid = nullptr;
+		TArray<UStaticMeshComponent*> Rim;
+		FVector Ue = FVector::ZeroVector; // Mitte auf Höhe des Sandes (Unreal, relativ)
+		float OuterR = 0.9f, InnerR = 0.8f, RimUp = 0.1f, Depth = 0.3f, Fill = 1.f;
+		float LiquidTop = 0.f;            // > 0: Höhe der Flüssigkeit (relativ) aus der Simulation
+	};
 	UStaticMeshComponent* AddPart(const TCHAR* Name, UStaticMesh* Mesh, UMaterialInterface* Mat, bool bShadow = true);
-	UMaterialInterface* LoadMat(const TCHAR* Name, const FLinearColor& Fallback, float Opacity = 1.f);
+	UMaterialInterface* LoadMat(const TCHAR* Name, const FLinearColor& Fallback);
 	void BuildParts();
+	void MakeDish(FDish& D, const TCHAR* Name, UMaterialInterface* DishMat, UMaterialInterface* LiquidMat);
+	void PlaceDish(FDish& D);
 	void PlaceParts(const AntSim::SimWorld& World);
 	void UpdateFill(const AntSim::SimWorld& World);
-	void UpdateLights(bool bXRay, float XRayLightScale);
+	void UpdatePrey(const AntSim::SimWorld& World);
+	void UpdateLights(const AntSim::SimWorld& World, bool bXRay, float XRayLightScale);
 	void BuildText(const AntSim::SimWorld& World);
-	/// Sim-Punkt (cm, Sim-Achsen) auf der ursprünglichen Oberfläche bei Anteil (fx, fz).
+	/// Unreal-Punkt (relativ) auf der ursprünglichen Sandoberfläche bei Anteil (fx, fz) bzw. bei Zelle (x, z).
 	FVector SurfacePoint(const AntSim::SimWorld& World, float fx, float fz) const;
-	void PlaceDish(TArray<TObjectPtr<UStaticMeshComponent>>& Rim, UStaticMeshComponent* Bottom, const FVector& Ue);
+	FVector SurfaceAtCell(const AntSim::SimWorld& World, float cx, float cz) const;
+	/// Zelle (Sim-Gitter, auch Bruchteile) -> Unreal relativ; y = Unterkante der Zelle.
+	FVector CellToUe(const AntSim::SimWorld& World, float cx, float cy, float cz) const;
 
 	bool bBuilt = false;
 	bool bLayoutDone = false;
 	int32 LayoutFrames = 0;
 	bool bShown = true;
 	float Day = 1.f;
+	bool bRed = false;
 	float TextTimer = 0.f;
 	FString CachedText;
 	FString LastKeeper;
-	FVector SugarUe = FVector::ZeroVector, WaterUe = FVector::ZeroVector, ProteinUe = FVector::ZeroVector, PlantUe = FVector::ZeroVector;
-	float SugarFill = 1.f, WaterFill = 1.f, ProteinFill = 1.f;
-	/// Ausgangs-Helligkeit je Licht (beim ersten Fund gemerkt), damit Tag/Nacht und Röntgen nur skalieren.
+	FDish Sugar, Water;
+	FVector ProteinUe = FVector::ZeroVector, PlantUe = FVector::ZeroVector;
+	float PlateR = 0.6f, StemR = 0.15f;
+	float ProteinFill = 1.f;
+	float HeatSideSign = -1.f;  // -1 = Wärmeseite links (Sim -x), +1 rechts
+	float HeatPower = 0.3f;     // 0..1 Glimmen der Heizmatte
+	/// Ausgangs-Helligkeit/-Farbe je Licht (beim ersten Fund gemerkt), damit Tag/Nacht und Röntgen nur skalieren.
 	TMap<TWeakObjectPtr<UObject>, float> BaseLight;
 	TMap<TWeakObjectPtr<UObject>, float> LastLight;
+	TMap<TWeakObjectPtr<UObject>, FLinearColor> BaseColor;
 
 	UPROPERTY() TObjectPtr<UStaticMesh> CylMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> SphMesh;
@@ -100,13 +124,9 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInterface> BasicMat;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Mids;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> AllParts;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> SugarBottom;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> SugarLiquid;
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> SugarRim;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> WaterBottom;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> WaterLiquid;
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> WaterRim;
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Protein;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Plate;
+	/// Beutestücke auf dem Teller (je Platz in Habitat::PreyItems eins; ohne Habitat nur das erste als Insektenstück).
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Prey;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> PlantStem;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> PlantLeaves;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> HeatMat;

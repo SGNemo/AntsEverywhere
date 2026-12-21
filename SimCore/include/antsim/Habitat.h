@@ -143,7 +143,7 @@ namespace AntSim
         float Stress = 0;                     // Dauerstörung 0..1, klingt über etwa einen Kolonietag ab (Annahme)
         float Care = 1;                       // Pflege der Läuse 0..1 (1 = werden regelmäßig besucht)
         float SeasonDrop = 0;                 // so viele °C ist es wegen Winter gerade kühler
-        float WinterLeft = 0;                 // Kolonietage Winter, die noch kommen (0 = kein Winter)
+        float WinterLeft = 0;                 // ohne Jahreslauf: Kolonietage Winter, die noch kommen (0 = kein Winter)
         float LampPower = 0;                  // 0..1, was die Lampe gerade heizt (Thermostat)
         int LightMode = 0;                    // HabitatLight
         int WasteRequests = 0;                // zählt hoch, wenn der Halter Abfall entfernt
@@ -204,6 +204,8 @@ namespace AntSim
 
     private:
         SoilSystem* soilRef = nullptr;
+        SimWorld* world = nullptr;
+        bool YearLeads() const;               // year.yearOn: Winter kommt aus ColonyYear::TempOffset
         Random rng;
         double heatDebt = 0;                  // s Tagesuhr, die das Wärmegitter noch aufholen muss
         double births = 0, losses = 0;

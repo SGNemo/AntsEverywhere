@@ -17,7 +17,7 @@ namespace AntSim
         int maxBrood = brood.Length();
         int died = stats[AntStat::Died], born = stats[AntStat::Born];
 
-        if (grows)
+        if (grows && !yearOn)
         {
             // Arbeiterinnen leben nicht ewig (Zeitraffer). Stirbt eine, wird ihr Platz für neue Brut frei:
             // so gibt es in einer großen Kolonie immer Brut, Jungtiere und Ammen.
@@ -85,7 +85,7 @@ namespace AntSim
             }
             // Brut umlagern: Puppen in die Puppenkammer, Eier und Larven zur Königin in die Brutkammer
             // (zieht die Brutkammer um, wandert die Brut mit).
-            else if (moveRng.NextFloat() < p.broodMoveRate * dt &&
+            else if (!hold && moveRng.NextFloat() < p.broodMoveRate * dt &&
                      (br.stage == Brood::Pupa ? pupaCh.w > 0.0f && !ChamberUtil::Inside(br.cell, pupaCh, pupaSh)
                                               : !ChamberUtil::Inside(br.cell, chambers[0], shapes[0])))
             {
@@ -100,6 +100,14 @@ namespace AntSim
                     br.carrier = carrier;
                     br.cell = c.cell;
                 }
+            }
+            if (yearOn) // Entwicklung und Schlupf rechnet ColonyYear
+            {
+                if (br.stage == Brood::Egg) eggs++;
+                else if (br.stage == Brood::Larva) larvae++;
+                else pupae++;
+                brood[b] = br;
+                continue;
             }
             br.age += br.stage == Brood::Pupa ? dt : dt * devFull;
             float dur = br.stage == Brood::Egg ? p.eggSeconds : br.stage == Brood::Larva ? p.larvaSeconds : p.pupaSeconds;
@@ -215,7 +223,7 @@ namespace AntSim
         }
         float4 m = midden[0];
         if (onMidden > 0) m = float4(sum / (float)onMidden, (float)onMidden);
-        else m.w = 0.0f;
+        else m = pile;
         midden[0] = m;
         stats[AntStat::Corpses] = lying;
         stats[AntStat::MiddenCorpses] = onMidden;

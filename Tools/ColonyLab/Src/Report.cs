@@ -59,7 +59,7 @@ namespace ColonyLab
             Put(xt, "ROENTGEN VON OBEN (UNTEN=VORNE, FARBE=TIEFE)", row3Y);
 
             int ty = row3Y;
-            foreach (var line in MetricLines(m))
+            foreach (var line in MetricLines(m).Concat(ColonyView.Lines(m.Extra)))
             {
                 img.Text(x, ty, line, 0xDDE3EA, 1);
                 ty += 12;

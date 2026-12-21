@@ -1,6 +1,7 @@
 // Port von Assets/AntSim/Runtime/AntJobs.cs Zeile 1–989 (AntDecideJob, AntApplyJob). Zeile für Zeile wie in C#.
 #include "antsim/AntJobs.h"
 #include "antsim/Nutrition.h"
+#include "antsim/Hygiene.h"
 #include "antsim/Habitat.h"
 
 namespace AntSim
@@ -18,6 +19,14 @@ namespace AntSim
         if (a.state == AntState::Unborn)
         {
             intents[i] = intent; // noch nicht geschlüpft
+            return;
+        }
+        if (orders.IsCreated() && orders[i].walk != OrderWalk::None)
+        {
+            a.age += dt;
+            walker.Step(a, orders[i], a.state == AntState::Queen ? 1.0f : gait[i]);
+            ants[i] = a;
+            intents[i] = intent;
             return;
         }
         if (a.state == AntState::Queen)
@@ -77,13 +86,13 @@ namespace AntSim
             if (a.rng.NextFloat() < stop * dt) a.state = AntState::Rest;
         }
 
-        a.progress += p.antSpeed * a.pace * gait[i] * dt / (math::max(a.stepLength, 0.1f) * grid.cell);
+        a.progress += p.antSpeed * a.pace * gait[i] * (forage.on != 0 ? forage.Speed(i, a) : 1.0f) * dt / (math::max(a.stepLength, 0.1f) * grid.cell);
         // Schnelle Ameisen schaffen mehrere Zellen pro Takt (draußen laufen Lasius bis ca. 4 cm/s).
         for (int step = 0; step < 3 && a.progress >= 1.0f; step++)
         {
             float prevLen = math::max(a.stepLength, 0.1f);
             float left = a.progress - 1.0f;
-            Arrive(a, intent, nurse, callow, CropFill(i, a) >= 0.7f);
+            Arrive(a, intent, nurse, callow, CropFill(i, a) >= 0.7f, i);
             if (intent.action != AntIntent::None) { a.progress = 0.0f; break; }
             a.progress = left * prevLen / math::max(a.stepLength, 0.1f);
         }
@@ -101,6 +110,7 @@ namespace AntSim
 
     bool AntDecideJob::StartForaging(Ant& a, int i, bool nurse)
     {
+        if (forage.on != 0) return forage.Start(a, i, nurse);
         if (nurse) return false;
         if (foodOn == 0) return a.age >= p.foragerAge && a.rng.NextFloat() < p.forageRate * dt;
         if (CropFill(i, a) > 0.4f) return false; // hat noch Futter zum Verteilen
@@ -115,6 +125,7 @@ namespace AntSim
 
     void AntDecideJob::Forage(Ant& a, int i)
     {
+        if (forage.on != 0) { forage.Update(a, i); return; }
         if (foodOn == 0) return;
         if (!AtSurface(a.cell)) return;
         if (a.foodTrip == 0 && CropFill(i, a) >= 0.6f) a.foodTrip = 1;
@@ -133,10 +144,11 @@ namespace AntSim
 
     bool AntDecideJob::Returning(const Ant& a)
     {
+        if (forage.on != 0) return forage.Returning(a);
         return a.foodTrip == 1 || a.carryTime >= p.forageTime * (a.foodKnown != 0 ? 2.0f : 1.0f);
     }
 
-    void AntDecideJob::Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder)
+    void AntDecideJob::Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder, int self)
     {
         // Angekommen in a.cell.
         intent.moved = 1;
@@ -221,6 +233,17 @@ namespace AntSim
             uint k = (uint)((time + (float)(math::asuint(a.threshold) % 977u)) / (2.0f * math::max(1.0f, p.sleepBout)));
             field = k % 3u == 0u ? distBrood : k % 3u == 1u ? distPupa : distRest;
         }
+        // Hungriges Nest: Ruhende rücken aus der Tiefe zum Eingang vor und warten dort (Mailleux 2011)
+        if (forage.on != 0 && self >= 0 && mode == ModeRest && a.state == AntState::Rest && !nurse && !feeder)
+        {
+            int wait = forage.WaitDistance(self, a);
+            if (wait > 0 && distOut[ci] != Far)
+            {
+                if (distOut[ci] <= wait && !AtSurface(c)) { a.stepLength = p.restPause; return; }
+                field = distOut;
+                awake = true;
+            }
+        }
         int dHere = field[ci];
         bool home = mode == ModeRest && dHere == 0 && !awake; // ruht (schläft) schon in ihrer Kammer
 
@@ -242,7 +265,15 @@ namespace AntSim
         float foodPull = 0.0f;
         bool nearFood = false;
         float trailHere = 0.0f;
-        if (mode == ModeForage && atSurface && foodOn != 0)
+        float3 foodPos = float3::zero();
+        if (mode == ModeForage && atSurface && forage.on != 0 && self >= 0)
+        {
+            forage.Steer(a, self, c, returning, nearFood, foodPos);
+            returning = Returning(a);
+            toFood = forage.minds[self].dir;
+            foodPull = forage.minds[self].pull;
+        }
+        else if (mode == ModeForage && atSurface && foodOn != 0)
         {
             trailHere = foodTrail[grid.Column(c)];
             bool hasSource = foodSources.Length() > 0 && foodSources[0].w > 0.01f;
@@ -333,10 +364,15 @@ namespace AntSim
                 if (atSurface)
                 {
                     // draußen umherlaufen, auf dem Boden bleiben; satt oder nach forageTime zurück zum Eingang
-                    if (dy > 0) w *= 0.3f;
+                    if (dy > 0 && !(forage.on != 0 && foodPull > 0.0f && toFood.y > 0.3f)) w *= 0.3f; // außer am Stängel zu den Läusen
                     if (soilFaces == 0) w *= 0.15f;
                     if (returning) w *= math::exp(3.0f * p.homeBias * math::dot(dir, toNest));
-                    if (foodOn != 0)
+                    if (forage.on != 0)
+                    {
+                        if (foodPull > 0.0f) w *= math::exp(foodPull * math::dot(dir, toFood));
+                        if (nearFood && math::length((float3(n) - foodPos).xz()) > math::length((float3(c) - foodPos).xz()) + 0.5f) w *= 0.05f; // am Tropfen bleiben, bis sie trinkt
+                    }
+                    else if (foodOn != 0)
                     {
                         float ft = foodTrail[grid.Column(n)];
                         if (returning) w *= 1.0f + 0.5f * p.foodTrailFollow * ft; // heim meist auf der eigenen Spur
@@ -418,8 +454,13 @@ namespace AntSim
             if (co.state != Corpse::Lying || co.carrier != 0) continue;
             int3 d = math::abs(co.cell - c);
             if (math::cmax(d) > 2) continue;
-            float ripe = math::saturate(co.age / math::max(1.0f, p.corpseRipe));
-            return a.rng.NextFloat() < p.corpsePick * ripe ? k : -1;
+            float days = co.age / math::max(1.0f, p.corpseRipe); // mit Hygiene: corpseRipe = 1 Kolonietag
+            if (hygiene != nullptr && hygiene->hygieneOn)
+            {
+                if (!Hygiene::CorpseNoticed(*hygiene, co, k, days)) continue;
+                return a.rng.NextFloat() < p.corpsePick ? k : -1;
+            }
+            return a.rng.NextFloat() < p.corpsePick * math::saturate(days) ? k : -1;
         }
         return -1;
     }
@@ -814,7 +855,7 @@ namespace AntSim
             MaybePlanChamber(grid.Coord(tipRequest[0]), trng, true);
             tipRequest[0] = -1;
         }
-        if (tick % 100 == 0) // Futterspur verfliegt
+        if (tick % 100 == 0 && forageOn == 0) // Futterspur verfliegt
         {
             float f = math::pow(0.5f, 100.0f * dt / math::max(1.0f, p.foodTrailHalfLife));
             for (int k = 0; k < foodTrail.Length(); k++)
@@ -845,7 +886,7 @@ namespace AntSim
                 stats[AntStat::FoodTrips] = stats[AntStat::FoodTrips] + 1;
             }
             // Auf dem Heimweg mit vollem Kropf legt sie eine Duftspur (mehr, wenn die Kolonie hungert)
-            if (it.moved == 1 && a.state == AntState::Forage && a.foodTrip == 1 &&
+            if (forageOn == 0 && it.moved == 1 && a.state == AntState::Forage && a.foodTrip == 1 &&
                 AntUtil::AtSurface(grid, heightMap, initialHeight, a.prev))
             {
                 int col = grid.Column(a.prev);

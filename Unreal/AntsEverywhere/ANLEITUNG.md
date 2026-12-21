@@ -68,7 +68,7 @@ Menü oben **AntsEverywhere → Szene neu aufbauen**: legt Materialien und Szene
 ---
 
 ### Umgebung im Terrarium
-Im Terrarium stehen eine Schale mit Zuckerwasser, eine Wasserschale, ein Stück Insekt (Eiweiß) und hinten eine Pflanze für Blattläuse. Rechts außen an der Scheibe sitzt eine Heizmatte (Wärmeseite). Die Lampe geht nach der Tageszeit der Simulation an und aus, nachts bleibt nur wenig Zimmerlicht. Im Bedienfeld unter **Umgebung** siehst du Kolonietag, Uhrzeit, Temperatur und Vorräte. Dort gibt es auch Knöpfe für die Eingriffe des Halters: Zucker auffüllen, Insekt geben, Wasser, Heizen, Befeuchten, Stören, Winterruhe und Abfall entfernen. Futter und Wasser gehen in der festen Umgebung nie aus.
+Im Terrarium stehen eine Schale mit Zuckerwasser, eine Wasserschale, ein flacher Teller mit Insektenstücken (Eiweiß) und hinten eine Pflanze für Blattläuse. Links sitzt die Lampe mit der Wärmeseite, rechts ist die feuchte Seite. Die Lampe geht nach der Tageszeit der Simulation an und aus, nachts bleibt nur wenig Zimmerlicht. Im Bedienfeld unter **Umgebung** siehst du Kolonietag, Uhrzeit, Licht, Raum- und Bodentemperatur, Vorräte und Blattläuse. Dort gibt es auch Knöpfe für die Eingriffe des Halters: Zucker und Wasser auffüllen, befeuchten, Fruchtfliege, Mehlwurm-Stück oder kleine Grille geben, Blattläuse setzen, Wärme und Raumtemperatur einstellen, Licht (Auto, an, aus, rot), stören, Winterruhe geben oder beenden, Abfall entfernen und Vorräte endlos schalten. In der festen Umgebung gehen Futter und Wasser nie aus, solange „Vorräte endlos“ an ist.
 
 ## 4. Claude den Editor steuern lassen (Unreal MCP)
 
@@ -116,7 +116,14 @@ Antworten stehen im **Output Log** (Zeilen mit `LogAnt`).
 | `ant.speed 100`, `ant.pause` | Zeitraffer, Pause |
 | `ant.view 0`…`4`, `ant.xray`, `ant.pher` | Seite/oben, Röntgen, Duftspuren |
 | `ant.status` | Kennzahlen der Kolonie ins Log |
-| `ant.keeper zucker` / `insekt` / `wasser` / `befeuchten` / `heizen 25` / `stoeren` / `winter` / `abfall` | Eingriffe des Halters (wie die Knöpfe unter „Umgebung“) |
+| `ant.keeper` | Liste aller Eingriffe des Halters (wie die Knöpfe unter „Umgebung“) |
+| `ant.keeper zucker` / `wasser` / `befeuchten` / `stoeren` / `abfall` | Auffüllen, gießen, klopfen, Abfall weg (Zahl −1 nimmt Futter/Wasser weg) |
+| `ant.keeper insekt 0` / `1` / `2` | Fruchtfliege, Mehlwurm-Stück, kleine Grille |
+| `ant.keeper heizen 28` / `raum 24.5` | Wärmeseite unter der Lampe (0 = aus), Raum am Tag in °C |
+| `ant.keeper licht 0` … `3` | Licht Auto, an, aus, rot |
+| `ant.keeper winter 90` / `winter 0` | Winterruhe für so viele Tage, 0 beendet sie |
+| `ant.keeper laeuse 1` / `endlos 1` | Blattläuse setzen (0 = weg), Vorräte gehen nie aus (0 = können ausgehen) |
+| `ant.keeper vorspulen 30` | Mit Jahreslauf: so viele Kolonietage als Bilanz vorspulen |
 | `ant.habitat` | Kolonietag, Uhrzeit, Temperatur und Vorräte ins Log |
 | `ant.daynight 0` oder `1` | Lampe bleibt an (0) oder folgt der Tageszeit (1) |
 

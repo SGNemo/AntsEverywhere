@@ -70,7 +70,7 @@ aphid = lerp(aphid, float3(0.09, 0.02, 0.01), VG);
 float3 prey = lerp(float3(0.35, 0.20, 0.08), float3(0.04, 0.025, 0.015), VR);
 prey = lerp(prey, float3(0.40, 0.03, 0.02), VG);
 prey = lerp(prey, float3(0.30, 0.26, 0.20), VA * 0.5);
-prey = lerp(prey, prey * float3(0.45, 0.42, 0.40), D0);
+prey = lerp(prey, float3(0.07, 0.055, 0.04) + prey * 0.2, D0); // zerkaut/alt: graubraun
 // Kotfleck (Toilettenecke): dunkelbraun, frisch feucht glänzend, alt (D1) trocken und matt
 float3 feces = lerp(float3(0.018, 0.012, 0.008), float3(0.035, 0.026, 0.018), D1);
 feces = lerp(feces, feces * 0.7, VR);

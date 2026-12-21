@@ -35,6 +35,9 @@ int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, 
     Habitat& h = w.Habitat;
     if (!h.On) { std::printf("habitatOn ist aus\n"); return 1; }
     GridInfo g = w.Soil.Grid;
+    int badFill = 0;
+    for (int i = 0; i < g.CellCount(); i++) badFill += (w.Soil.Cells[i] == CellType::Air) != (w.Soil.Fill[i] == 0);
+    Check(badFill == 0, "Füllstand passt zu den Zellen, Fehler", badFill);
     static const char* names[] = { "", "Zuckerwasser", "Eiweiß", "Wasser", "Läusepflanze", "Lampe", "feuchte Seite", "Abfallecke" };
     std::printf("Terrarium %d x %d x %d Zellen, Nest x=%d z=%d Tiefe %d\n", g.size.x, g.size.y, g.size.z, h.Nest.x, h.Nest.z, h.Nest.y);
     for (int k = 1; k <= 7; k++)
@@ -128,10 +131,23 @@ int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, 
     double hot = 0; for (int i = 0; i < 24; i++) { Run(w, 36, 100); hot = std::fmax(hot, T(lamp, 0)); }
     Check(hot > 38, "Heizen auf 40 °C, Oberfläche höchstens", hot);
     h.Keeper(KeeperAction::Heat, ants.habitat.heatTemp);
-    h.Keeper(KeeperAction::Winter, 90); h.Skip(40);
-    Check(T(nest, 70) <= 9 && T(nest, 70) >= 5, "Winterruhe: 70 mm tief °C", T(nest, 70));
-    h.Skip(100);
-    Check(!h.IsWinter() && T(nest, 35) > 20, "danach wieder warm °C", T(nest, 35));
+    h.Keeper(KeeperAction::Winter, 90);
+    if (ants.year.yearOn) // der Kalender des Jahreslaufs führt: Knopf stellt ihn auf Oktober, dann vorspulen
+    {
+        Run(w, 1, 100);
+        Check(h.WinterLeft == 0, "Winter-Knopf an den Jahreslauf abgegeben, Resttage", h.WinterLeft);
+        w.Year.FastForward(w, 40);
+        Check(T(nest, 70) <= 9 && T(nest, 70) >= 5, "Winterruhe nach Kalender: 70 mm tief °C", T(nest, 70));
+        w.Year.FastForward(w, 170);
+        Check(!h.IsWinter() && T(nest, 35) > 20, "im Frühjahr wieder warm °C", T(nest, 35));
+    }
+    else
+    {
+        h.Skip(40);
+        Check(T(nest, 70) <= 9 && T(nest, 70) >= 5, "Winterruhe: 70 mm tief °C", T(nest, 70));
+        h.Skip(100);
+        Check(!h.IsWinter() && T(nest, 35) > 20, "danach wieder warm °C", T(nest, 35));
+    }
 
     Jobs::Profile = false;
     double t0 = Jobs::NowMs(); Run(w, 600, 100); double t1 = Jobs::NowMs();
