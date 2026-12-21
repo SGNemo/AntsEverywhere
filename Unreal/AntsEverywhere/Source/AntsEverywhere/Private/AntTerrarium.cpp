@@ -10,8 +10,14 @@
 #include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/IConsoleManager.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ProfilingDebugging/CsvProfiler.h"
+#include "EngineUtils.h"
+#include "Engine/Light.h"
+#include "Engine/SkyLight.h"
+#include "Components/LightComponent.h"
+#include "Components/SkyLightComponent.h"
 
 #include "antsim/SimWorld.h"
 #include "antsim/SettingsTable.h"
@@ -254,6 +260,46 @@ void AAntTerrarium::LoadDefaultMaterials()
 	Load(PheromoneMaterial, TEXT("M_Duft"));
 }
 
+void AAntTerrarium::ApplyXRayLighting(bool bOn)
+{
+	UWorld* W = GetWorld();
+	if (!W) return;
+	if (!bOn)
+	{
+		for (const TPair<TWeakObjectPtr<UObject>, float>& KV : SavedLight)
+		{
+			UObject* O = KV.Key.Get();
+			if (ULightComponent* L = Cast<ULightComponent>(O)) { L->SetIntensity(KV.Value); }
+			else if (USkyLightComponent* Sky = Cast<USkyLightComponent>(O)) { Sky->SetIntensity(KV.Value); }
+		}
+		SavedLight.Reset();
+	}
+	else
+	{
+		for (TActorIterator<ALight> It(W); It; ++It)
+		{
+			if (ULightComponent* L = It->GetLightComponent())
+			{
+				if (!SavedLight.Contains(L)) { SavedLight.Add(L, L->Intensity); }
+				L->SetIntensity(SavedLight[L] * XRayLightScale);
+			}
+		}
+		for (TActorIterator<ASkyLight> It(W); It; ++It)
+		{
+			if (USkyLightComponent* Sky = It->GetLightComponent())
+			{
+				if (!SavedLight.Contains(Sky)) { SavedLight.Add(Sky, Sky->Intensity); }
+				Sky->SetIntensity(SavedLight[Sky] * XRayLightScale);
+			}
+		}
+	}
+	// Zimmer-Hintergrund (Tag AE_Zimmer, gesetzt von ae_aufbau.py) im Röntgen-Modus ausblenden
+	for (TActorIterator<AActor> It(W); It; ++It)
+	{
+		if (It->ActorHasTag(TEXT("AE_Zimmer"))) { It->SetActorHiddenInGame(bOn); }
+	}
+}
+
 void AAntTerrarium::ApplyMaterials()
 {
 	XRayInstance = nullptr;
@@ -261,6 +307,7 @@ void AAntTerrarium::ApplyMaterials()
 	{
 		XRayInstance = UMaterialInstanceDynamic::Create(XRayMaterial, this);
 		XRayInstance->SetScalarParameterValue(TEXT("SoilTop"), Sim ? Sim->World.Soil.SoilTop * Sim->Soil.cellSize : 12.f);
+		XRayInstance->SetScalarParameterValue(TEXT("Strength"), XRayStrength);
 	}
 
 	// Farben wie im Unity-Prototyp/Bildtest (linear)
@@ -326,6 +373,10 @@ void AAntTerrarium::BuildStaticParts()
 
 CSV_DEFINE_CATEGORY(AntsEverywhere, true);
 
+/// 0 = Simulation wie früher im Spiel-Thread abwarten (zum Vergleichen mit ant.bench), 1 = im Hintergrund.
+static TAutoConsoleVariable<int32> CVarAntSimAsync(TEXT("ant.simasync"), 1,
+	TEXT("1 = Simulation rechnet im Hintergrund parallel zum Bild, 0 = wie früher im Spiel-Thread (Vergleich)"));
+
 void AAntTerrarium::Tick(float DeltaSeconds)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Tick);
@@ -357,6 +408,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		XRayMesh->SetVisibility(bXRay);
 		if (Table) Table->SetVisibility(!bXRay);
 		for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetVisibility(!bXRay);
+		ApplyXRayLighting(bXRay);
 		S.World.Soil.MarkAllDirty();
 	}
 	if (bRealisticSand != bRealisticShown)
@@ -408,6 +460,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 
 	// Nächsten Durchlauf starten: rechnet, während der Rest des Bildes läuft
 	LaunchSim(DeltaSeconds);
+	if (CVarAntSimAsync.GetValueOnGameThread() == 0) WaitForSim();
 }
 
 void AAntTerrarium::LaunchSim(float DeltaSeconds)

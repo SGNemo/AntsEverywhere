@@ -35,14 +35,14 @@ c = lerp(c, float3(0.22, 0.17, 0.11), VB);                // Borsten
 // feine anliegende Behaarung (Pubeszenz): seidiger, heller Schimmer bei streifendem Blick
 c += float3(0.05, 0.042, 0.032) * Fr * (1.0 - VG) * (1.0 - VB) * (1.0 - 0.6 * VA);
 Rough = lerp(lerp(lerp(0.5, 0.2, VG), 0.32, VR * D1), 0.65, VB);
-// Röntgen-Ansicht (Erde ausgeblendet): hell weiß, Jungtiere gelblich, leicht selbstleuchtend (gut zu sehen)
+// Röntgen-Ansicht (Erde ausgeblendet): hellgrau, Jungtiere gelblich, kaum selbstleuchtend
 if (X > 0.5)
 {
-    c = lerp(float3(0.83, 0.83, 0.89), float3(0.52, 0.48, 0.26), smoothstep(0.0, 1.0, D0));
-    c = lerp(c, float3(0.25, 0.25, 0.28), VG);
+    c = lerp(float3(0.30, 0.30, 0.33), float3(0.22, 0.19, 0.10), smoothstep(0.0, 1.0, D0)); // gedämpft (Nutzer: zu hell)
+    c = lerp(c, float3(0.08, 0.08, 0.09), VG);
     Rough = 0.4;
 }
-Glow = c * 0.25 * X;
+Glow = c * 0.05 * X;
 return c;
 """
 
@@ -56,8 +56,8 @@ Rough = D3 < 1.5 ? 0.3 : (D3 < 2.5 ? 0.45 : 0.85);
 Sss = D3 < 2.5 ? 0.7 : 0.25;
 float3 col = D3 < 1.5 ? egg : (D3 < 2.5 ? larva : cocoon);
 // Röntgen-Ansicht: Brut rosa, leicht selbstleuchtend
-if (X > 0.5) { col = float3(1.0, 0.17, 0.34); Rough = 0.4; Sss = 0.1; }
-Glow = col * 0.25 * X;
+if (X > 0.5) { col = float3(0.45, 0.06, 0.14); Rough = 0.4; Sss = 0.1; }
+Glow = col * 0.05 * X;
 return col;
 """
 
