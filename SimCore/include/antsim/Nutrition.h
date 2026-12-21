@@ -1,0 +1,156 @@
+// Ernährung und soziale Kontakte (Teil der Bewegungsschicht, deterministisch im Simulations-Tick).
+// Gegenstück zu Assets/AntSim/Runtime/Nutrition.cs (Namen 1:1, bitgleich).
+//
+// - Jede Ameise hat einen Kropf ("sozialer Magen", µl) und einen eigenen Vorrat (0..1, wie satt sie ist).
+//   Der Vorrat sinkt mit der Zeit, aus dem Kropf füllt sie ihn nach. Larven haben einen eigenen Futterstand.
+// - Draußen liegt eine Futterstelle (Honigtropfen). Wer vorbeikommt und Platz im Kropf hat, trinkt (L. niger ~50 s,
+//   ~0,5 µl, Mailleux et al. 2009). Später füttert hier der Spieler.
+// - Mund-zu-Mund-Füttern (Trophallaxis): Hungrige betteln Nestgenossinnen mit vollerem Kropf an. Die Geberin würgt
+//   einen Teil hoch (satte Kolonie: weniger als ein Drittel, hungrige: fast alles), die Futter-Kette läuft so von
+//   den Sammlerinnen bis zu den Ammen. Beide stehen dabei still, Kopf an Kopf (Ereignis > 5 s, Planckaert et al. 2019).
+// - Ammen füttern Larven und die Königin aus ihrem Kropf.
+// - Gegenseitiges Putzen: Ruhende putzen ab und zu eine Nachbarin.
+//
+// Zeitmaßstab: Fressen, Teilen und Putzen laufen in echter Zeit, der Hunger aber im Zeitraffer der Kolonie.
+#pragma once
+#include <memory>
+#include "antsim/umath.h"
+#include "antsim/Native.h"
+#include "antsim/SimTypes.h"
+#include "antsim/AntSettings.h"
+#include "antsim/MotionSettings.h"
+
+namespace AntSim
+{
+    struct AntGait;     // antsim/AntMotion.h (AntMotion.h bindet diesen Header ein)
+    class AntSystem;    // antsim/AntSystem.h
+    class SoilSystem;   // antsim/SoilSystem.h
+
+    struct FoodRole
+    {
+        static constexpr byte None = 0;
+        static constexpr byte Donor = 1;     // gibt Futter (Mund-zu-Mund) an partner
+        static constexpr byte Receiver = 2;  // bekommt Futter von partner
+        static constexpr byte Drink = 3;     // trinkt an der Futterstelle
+        static constexpr byte FeedLarva = 4; // Amme füttert Larve (partner = Brut-Index)
+        static constexpr byte Groomer = 5;   // putzt die Nestgenossin partner
+        static constexpr byte Groomed = 6;   // wird von partner geputzt
+    };
+
+    /// Ernährungs-Zustand einer Ameise.
+    struct AntFood
+    {
+        float crop = 0;      // Kropf-Inhalt in µl
+        float reserve = 0;   // eigener Vorrat 0..1 (1 = satt)
+        int partner = 0;     // Partnerin (Ameise) bzw. Brut-Index, -1 = keine
+        byte role = 0;       // FoodRole
+        float timer = 0;     // Restdauer der Handlung in s
+        float rate = 0;      // µl/s beim Teilen und Trinken
+        float cooldown = 0;  // so lange keine neue Handlung (s)
+        byte alive = 0;      // 0 = war beim letzten Tick noch nicht geschlüpft
+        Random rng;
+    };
+
+    /// Zähler für Auswertungen (ColonyLab).
+    struct FoodStat
+    {
+        static constexpr int Shares = 0, ShareTicks = 1, Drinks = 2, DrinkTicks = 3, LarvaFeeds = 4, QueenFeeds = 5, Grooms = 6, GroomTicks = 7, Count = 8;
+    };
+
+    /// Werte für den Job (aus FoodSettings).
+    struct FoodParams
+    {
+        byte enabled = 0;
+        float cropCapacity = 0, drinkRate = 0, shareRate = 0, minShareTime = 0, hungerTime = 0, queenHungerTime = 0, digestRate = 0, ownNeed = 0;
+        float begThreshold = 0, solicitRate = 0, giveFed = 0, giveStarved = 0, larvaHungerTime = 0, larvaMeal = 0, larvaNeed = 0, larvaFeedTime = 0, larvaFeedRate = 0, starveSlow = 0;
+        float sourceVolume = 0, refillTime = 0, sourceRadius = 0, groomRate = 0, groomTime = 0, contactCells = 0;
+        float2 sourcePos;
+
+        static FoodParams From(const FoodSettings* s);
+    };
+
+    /// Ein Tick Ernährung für alle Ameisen (ein Thread, feste Reihenfolge = wiederholbar).
+    /// Paare werden nur alle pairEvery Ticks gesucht (Nachbarsuche über das Gedränge-Raster, Zählsortierung).
+    struct NutritionJob
+    {
+        FoodParams p;
+        float dt = 0;
+        long long tick = 0;
+        int pairEvery = 0;
+        GridInfo grid;
+        CrowdGrid crowdGrid;
+        NativeArray<Ant> ants;
+        NativeArray<Brood> brood;
+        NativeArray<AntGait> gait;
+        NativeArray<int> heightMap;
+        NativeArray<int> initialHeight;
+        NativeArray<AntFood> food;
+        NativeArray<float> larvaFood;
+        NativeArray<float4> sources;   // xyz = Zelle der Futterstelle (Mitte), w = Rest in µl
+        NativeArray<float> sourceTimer;
+        NativeArray<int> stats;
+        int mask = 0;                  // Hash-Tabelle der 4-mm-Zellen: Größe mask + 1 (2er-Potenz ≥ 2 × Ameisen)
+        NativeArray<int> cellStart;    // mask + 2
+        NativeArray<int> cellItems;    // ants.Length
+        NativeArray<int> larvaStart;   // mask + 2
+        NativeArray<int> larvaItems;   // brood.Length
+        NativeArray<int> visit;        // mask + 1: zuletzt durchsucht bei Suche Nr. stamp
+        NativeArray<int> stampRef;     // [0] = laufende Suchnummer (bleibt zwischen Ticks)
+        NativeArray<int> tender;       // je Brutplatz: Amme, die gerade füttert (-1 = keine)
+        NativeArray<byte> cells;       // Bodenzellen: Kontakt nur durch Luft, nicht durch Erdwände
+        int stamp = 0;
+        float colonyHunger = 0;
+
+        void Execute();
+
+    private:
+        float Capacity(const Ant& a);
+        AntFood Fresh(AntFood f);
+        bool Free(int i, const AntFood& f, const Ant& a);
+        void UpdateSource();
+        void Continue(int i);
+        AntFood EndOf(AntFood f);
+        static bool Far(int3 a, int3 b, float cells);
+        int Key(int3 q);
+        void BuildCells();
+        bool TryDrink(int i, const Ant& a, AntFood f, float cap);
+        bool TryBeg(int i, float interval);
+        float GiveShare(float receiverReserve, float donorReserve);
+        bool Reach(int3 a, int3 b);
+        bool Reach(int3 a, int3 b, float range);
+        void FeedQueen(int q, float interval);
+        bool TryOffer(int i, float interval);
+        bool TryFeedLarva(int i, const Ant& a, float interval);
+        void TryGroom(int i, const Ant& a, float interval);
+        void ForNeighbours(int3 cell, int3& q0);
+    };
+
+    /// Ernährung aller Ameisen (Daten + Einplanen). Gehört zu AntMotion.
+    class Nutrition
+    {
+    public:
+        /// Einstellungen (gehören dem Aufrufer; bei nullptr in Init eigene Standardwerte). nullptr vor Init.
+        FoodSettings* Settings = nullptr;
+        NativeArray<AntFood> Food;
+        /// Futterstand je Brutplatz (nur Larven: 0 = hungrig, 1 = satt).
+        NativeArray<float> LarvaFood;
+        /// Futterstellen: xyz = Zelle, w = Rest in µl.
+        NativeArray<float4> Sources;
+        NativeArray<int> Stats;
+
+        void Init(FoodSettings* s, int antCount, int broodCount, CrowdGrid crowdGrid, uint seed);
+        void ScheduleTick(float dt, NativeArray<AntGait> gait, AntSystem* colony, SoilSystem* soil);
+        /// Kropf-Größe einer Ameise in µl (wächst mit dem Körpervolumen).
+        float Capacity(float size);
+        void Dispose();
+
+    private:
+        std::shared_ptr<FoodSettings> ownSettings; // C#: new FoodSettings(), wenn s == null
+        NativeArray<float> sourceTimer;
+        NativeArray<int> cellStart, cellItems, larvaStart, larvaItems;
+        FoodParams fp;
+        long long tick = 0;
+        int mask = 0;
+        NativeArray<int> visit, stampRef, tender;
+    };
+}

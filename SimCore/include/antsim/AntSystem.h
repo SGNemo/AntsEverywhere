@@ -1,0 +1,121 @@
+// Port von Assets/AntSim/Runtime/AntSystem.cs.
+// Bereich Ameisenverhalten: Königin, Brut, alle Arbeiterinnen, ihre Duftstoffe, Kammern und das Wachsen der Kolonie.
+// Liest den Boden (SoilSystem) und verändert ihn nur über SoilEdit (Korn nehmen / Korn ablegen).
+//
+// Wie ein echtes Lasius-niger-Nest entsteht (vereinfacht):
+// - Die Königin sitzt mit der Brut in der Brutkammer (Gründungskammer). Aus Puppen schlüpfen neue Arbeiterinnen.
+// - Junge Arbeiterinnen sind Ammen und bleiben bei der Brut. Die anderen ruhen in Kammern.
+// - Ob eine Arbeiterin gräbt, hängt vom Platzbedarf der Kolonie ab und von ihrer persönlichen Reizschwelle.
+// - Wird eine Kammer zu eng, wird sie größer gegraben. Ist sie fertig, bekommt sie neue Ausgänge.
+//   Gänge, die weit genug von anderen Kammern weg sind, bekommen eine neue Kammer. So wächst das Nest in Stufen.
+#pragma once
+#include <cstdint>
+#include "antsim/umath.h"
+#include "antsim/Native.h"
+#include "antsim/SimTypes.h"
+#include "antsim/AntSettings.h"
+#include "antsim/AntJobs.h"
+#include "antsim/SoilSystem.h"
+
+namespace AntSim
+{
+    struct AntFood; // antsim/Nutrition.h
+
+    class AntSystem
+    {
+    public:
+        static constexpr int MaxChambers = 64;
+        static constexpr ushort Far = 0xFFFF; // ushort.MaxValue
+
+        AntSettings* Settings = nullptr;
+
+        /// Alle Ameisen. [0] ist die Königin, danach die Arbeiterinnen (noch nicht geschlüpfte = Unborn).
+        NativeArray<Ant> Ants;
+        /// Brut: Eier, Larven, Puppen (Stadium None = leer / schon geschlüpft).
+        NativeArray<Brood> BroodItems;
+        /// Duftstoffe je Zelle (gleiches Raster wie der Boden).
+        NativeArray<float> DigPher, TrailPher, BuildPher;
+        /// Kammern: xyz = Mitte (Zelle), w = 0 unbenutzt, sonst 1 + geplante Ausgänge. [0] = Brutkammer der Königin.
+        NativeArray<float4> Chambers;
+        /// Kammer-Form: Halbachsen x, y, z (mm) und w = Ausbaustufe 0..1.
+        NativeArray<float4> ChamberShape;
+        /// Kammer-Zustand: x = Platz, wenn fertig ausgebaut (mm³), y = schon gegraben, z = gebraucht, w = gemachte Ausgänge.
+        NativeArray<float4> ChamberInfo;
+        /// Weg-Wissen der Ameisen (Schritte bis): nach draußen, zur nächsten Kammer mit Platz, zur Brutkammer.
+        NativeArray<ushort> DistOut, DistRest, DistBrood;
+        /// Weg zur Puppenkammer (Ammen tragen Puppen dorthin).
+        NativeArray<ushort> DistPupa;
+        /// Vorgezeichnete Ausgänge aus Kammern (Richtung + Restlänge je Erdzelle, 0 = keiner).
+        NativeArray<byte> ExitMark;
+        /// Arbeitende Ameisen je 4-mm-Zelle (Gedränge).
+        NativeArray<int> Crowd;
+        /// Zähler, Index siehe AntStat.
+        NativeArray<int> Stats;
+        /// Tempo-Faktor je Ameise aus der Bewegungsschicht (AntMotion): 0 = steht gerade (Stopp, Putzen, Begegnung).
+        NativeArray<float> GaitSpeed;
+        /// Futterspur auf der Oberfläche, je Spalte (x + Breite · z).
+        NativeArray<float> FoodTrail;
+        /// [0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.
+        NativeArray<float> Recruit;
+        /// Ernährung aus der Bewegungsschicht (Nutrition); SimWorld setzt sie vor jedem Tick. Leer = ohne Hunger.
+        NativeArray<AntFood> Food;
+        NativeArray<float4> FoodSources;
+        bool FoodOn = false;
+        float CropCapacity = 0.6f;
+
+        // (in C# privat)
+        NativeArray<int> tipRequest;
+        NativeArray<AntFood> noFood;
+        NativeArray<float4> noSources;
+
+        AntSim::CrowdGrid CrowdGrid{};
+        int3 NestEntrance;
+        /// 0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf, Gänge zu graben (Grab-Stopp).
+        float DigDemand = 1.0f;
+        /// 0..1: Wie viel Tiefe fehlt dem Nest noch? (erst tief, dann breit)
+        float Deepen = 1.0f;
+
+        // (in C# privat)
+        int soilTop = 0;
+        NativeArray<AntIntent> intents;
+        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueLen;
+        AntParams p{};
+        GridInfo grid{};
+        uint seed = 0;
+
+        /// Schon geschlüpfte Arbeiterinnen (ohne Königin).
+        int ActiveAnts() const { return Stats.IsCreated() ? Stats[AntStat::Hatched] : 0; }
+
+        /// Ziel-Nestvolumen in Zellen für die jetzige Koloniegröße.
+        float NestTarget() const
+        {
+            return math::max(1.0f, Settings->nestVolumePerAnt * ActiveAnts() * math::pow(grid.cell * 10.0f, -3.0f));
+        }
+
+        /// 0..1: Wie weit ist das Nest für die jetzige Koloniegröße fertig gegraben?
+        float NestProgress() const
+        {
+            return Stats.IsCreated() ? math::saturate(Stats[AntStat::NestVolume] / NestTarget()) : 0.0f;
+        }
+
+        void Init(AntSettings* s, SoilSystem* soil, uint seed);
+
+        /// Ein Simulationsschritt der Ameisen (läuft vor der Sandphysik): Brut entwickeln, Wege und Kammern
+        /// aktualisieren, Gedränge zählen, entscheiden (parallel), Graben/Ablegen ausführen, Duftstoffe verfliegen lassen.
+        void ScheduleTick(int64_t tick, float tickSeconds, SoilSystem* soil);
+
+        /// Nach den Ticks: Grab-Stopp nachführen (Toffin et al. 2009).
+        void AfterTicks();
+
+        void Dispose();
+        ~AntSystem() { Dispose(); }
+
+        // (in C# privat)
+        static NativeArray<ushort> NewDist(int n);
+        /// Gründungskammer der Königin (kurzer Schacht + kleine Kammer, Lage aus der Nest-Nummer).
+        void DigFoundingChamber(SoilSystem* soil);
+        /// Freie Zelle auf dem Boden der Brutkammer (dort liegen Königin und Brut).
+        int3 FloorCell(SoilSystem* soil, Random& rng);
+        void SpawnAnts(SoilSystem* soil, int count);
+    };
+}

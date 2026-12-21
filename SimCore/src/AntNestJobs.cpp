@@ -1,0 +1,614 @@
+// Port von Assets/AntSim/Runtime/AntJobs.cs ab Zeile 990 (BroodJob, NestFieldJob, CrowdCountJob, NestVolumeJob,
+// PheromoneDecayJob). Bitgleich zu C#: gleiche Reihenfolge, gleiche Literale, Zufallszahlen einzeln gezogen.
+#include "antsim/AntNestJobs.h"
+#include "antsim/AntJobs.h"
+#include "antsim/AntSystem.h"
+
+namespace AntSim
+{
+    // ======================================================================== BroodJob
+
+    void BroodJob::Execute()
+    {
+        // Brut-Platz b gehört zur Arbeiterin b + 1: aus dieser Brut schlüpft genau sie.
+        int workers = ants.Length() - 1;
+        int maxBrood = math::min(workers, brood.Length());
+        int died = stats[AntStat::Died], born = stats[AntStat::Born];
+
+        if (grows)
+        {
+            // Arbeiterinnen leben nicht ewig (Zeitraffer). Stirbt eine, wird ihr Platz für neue Brut frei:
+            // so gibt es in einer großen Kolonie immer Brut, Jungtiere und Ammen.
+            for (int i = 1; i <= workers; i++)
+            {
+                Ant a = ants[i];
+                if (a.state != AntState::Rest && a.state != AntState::Explore && a.state != AntState::Forage) continue;
+                uint h = math::hash(uint2((uint)i, math::asuint(a.threshold))); // fest je Ameise
+                float life = p.workerLifespan * (1.0f + p.lifeSpread * ((float)(h % 2001u) / 1000.0f - 1.0f));
+                if (a.age < life) continue;
+                a.state = AntState::Unborn;
+                a.broodItem = -1;
+                ants[i] = a;
+                died++;
+            }
+
+            // Die Königin legt alle hatchSeconds ein Ei, solange es freie Plätze gibt.
+            int64_t per = math::max((int64_t)1, ticksPerEgg);
+            int64_t due = tick / per - math::max((int64_t)0, tick - 20) / per;
+            if (tick == 0) due = 0;
+            Ant queen = ants[0];
+            for (int b = 0; b < maxBrood && due > 0; b++)
+            {
+                if (brood[b].stage != Brood::None || ants[b + 1].state != AntState::Unborn) continue;
+                Random rng((seed * 747796405u + (uint)b * 2891336453u + (uint)tick * 97u) | 1u);
+                Brood nb{};
+                nb.cell = BroodCell(queen.cell, rng);
+                nb.stage = Brood::Egg;
+                nb.age = 0.0f;
+                nb.worker = b + 1;
+                brood[b] = nb;
+                due--;
+            }
+        }
+
+        int eggs = 0, larvae = 0, pupae = 0;
+        int pk = math::clamp(stats[AntStat::PupaChamber], 0, chambers.Length() - 1);
+        float4 pupaCh = chambers[pk], pupaSh = shapes[pk];
+        Random moveRng((seed ^ (uint)(tick * (int64_t)0x9E3779B1LL)) | 1u);
+        for (int b = 0; b < maxBrood; b++)
+        {
+            Brood br = brood[b];
+            if (br.stage == Brood::None) continue;
+            // Getragen? Trägt die Amme sie noch (oder hat sie sie schon abgelegt)?
+            if (br.carrier > 0)
+            {
+                Ant c = ants[br.carrier];
+                if (c.state != AntState::BroodCarry || c.broodItem != b) br.carrier = 0;
+            }
+            // Brut umlagern: Puppen in die Puppenkammer, Eier und Larven zur Königin in die Brutkammer
+            // (zieht die Brutkammer um, wandert die Brut mit).
+            else if (moveRng.NextFloat() < p.broodMoveRate * dt &&
+                     (br.stage == Brood::Pupa ? pupaCh.w > 0.0f && !ChamberUtil::Inside(br.cell, pupaCh, pupaSh)
+                                              : !ChamberUtil::Inside(br.cell, chambers[0], shapes[0])))
+            {
+                int carrier = FindNurse(br.cell);
+                if (carrier > 0)
+                {
+                    Ant c = ants[carrier];
+                    c.state = AntState::BroodCarry;
+                    c.broodItem = b;
+                    c.carryTime = 0.0f;
+                    ants[carrier] = c;
+                    br.carrier = carrier;
+                    br.cell = c.cell;
+                }
+            }
+            br.age += dt;
+            float dur = br.stage == Brood::Egg ? p.eggSeconds : br.stage == Brood::Larva ? p.larvaSeconds : p.pupaSeconds;
+            if (br.age >= dur)
+            {
+                br.age = 0.0f;
+                br.stage++;
+                if (br.stage > Brood::Pupa)
+                {
+                    // Eine neue Arbeiterin schlüpft aus der Puppe (wird sie gerade getragen, ist die Amme frei)
+                    if (br.carrier > 0)
+                    {
+                        Ant c = ants[br.carrier];
+                        c.state = AntState::Rest;
+                        c.broodItem = -1;
+                        ants[br.carrier] = c;
+                        br.carrier = 0;
+                    }
+                    Ant a = ants[br.worker];
+                    a.cell = a.prev = br.cell;
+                    a.state = AntState::Rest;
+                    a.progress = 0.0f;
+                    a.age = 0.0f;
+                    a.carryTime = 0.0f;
+                    a.broodItem = -1;
+                    a.foodKnown = 0;
+                    a.foodTrip = 0;
+                    born++;
+                    // Nanitics nur ganz am Anfang; spätere Arbeiterinnen sind normal groß (mit Streuung)
+                    if (born > p.naniticWorkers && a.size < 0.9f)
+                    {
+                        Random srng(((uint)br.worker * 2246822519u ^ (uint)born) | 1u);
+                        float r1 = srng.NextFloat(-1.0f, 1.0f);
+                        float r2 = srng.NextFloat(-1.0f, 1.0f);
+                        a.size = 1.0f + p.sizeSpread * (r1 + r2);
+                        a.capacity = math::clamp((int)math::round((float)p.baseCapacity * a.size * a.size * a.size), 1, 4 * p.baseCapacity);
+                    }
+                    ants[br.worker] = a;
+                    br.stage = Brood::None;
+                }
+            }
+            if (br.stage == Brood::Egg) eggs++;
+            else if (br.stage == Brood::Larva) larvae++;
+            else if (br.stage == Brood::Pupa) pupae++;
+            brood[b] = br;
+        }
+        int alive = 0;
+        for (int i = 1; i <= workers; i++) if (ants[i].state != AntState::Unborn) alive++;
+        stats[AntStat::Hatched] = alive;
+        stats[AntStat::Born] = born;
+        stats[AntStat::Died] = died;
+        stats[AntStat::Eggs] = eggs;
+        stats[AntStat::Larvae] = larvae;
+        stats[AntStat::Pupae] = pupae;
+    }
+
+    int BroodJob::FindNurse(int3 at)
+    {
+        for (int i = 1; i < ants.Length(); i++)
+        {
+            Ant a = ants[i];
+            if (a.state != AntState::Rest || a.age < p.callowAge || a.age >= p.nurseAge || a.broodItem >= 0) continue;
+            int3 d = math::abs(a.cell - at);
+            if (math::cmax(d) <= 6) return i;
+        }
+        return 0;
+    }
+
+    int3 BroodJob::BroodCell(int3 near, Random& rng)
+    {
+        float4 ch = chambers[0];
+        float4 sh = shapes[0];
+        for (int tries = 0; tries < 40; tries++)
+        {
+            int rx = rng.NextInt(-6, 7);
+            int ry = rng.NextInt(-1, 2);
+            int rz = rng.NextInt(-3, 4);
+            int3 c = near + int3(rx, ry, rz);
+            if (!grid.InBounds(c) || cells[grid.Index(c)] != CellType::Air) continue;
+            if (!ChamberUtil::Inside(c, ch, sh)) continue;
+            while (c.y > 0 && cells[grid.Index(c + int3(0, -1, 0))] == CellType::Air) c.y--;
+            return c;
+        }
+        return near;
+    }
+
+    // ======================================================================== NestFieldJob
+
+    bool NestFieldJob::Air(int3 q) { return grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air; }
+    bool NestFieldJob::Inside(int3 q) { return Air(q) && !AntUtil::AtSurface(grid, heightMap, initialHeight, q); }
+
+    int NestFieldJob::ChamberOf(int3 q)
+    {
+        for (int k = 0; k < chambers.Length(); k++)
+            if (ChamberUtil::Inside(q, chambers[k], shapes[k])) return k;
+        return -1;
+    }
+
+    bool NestFieldJob::Passable(int3 c)
+    {
+        // Festhalten: irgendeine feste Nachbarzelle (auch schräg), weil die Breitensuche nur in 6 Richtungen geht,
+        // Ameisen aber auch schräg laufen (an gewölbten Wänden gibt es sonst Lücken im Weg).
+        bool contact = false;
+        float open = 0.0f;
+        for (int dz = -1; dz <= 1; dz++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            if (dx == 0 && dy == 0 && dz == 0) continue;
+            int3 q = c + int3(dx, dy, dz);
+            if (grid.InBounds(q))
+            {
+                if (cells[grid.Index(q)] == CellType::Air) open++;
+                else contact = true;
+            }
+            else if (q.y >= grid.size.y) open++;
+            else { if (q.y >= 0) open++; contact = true; } // Glas: man kann daran laufen
+        }
+        return contact && open >= (float)p.minClearance;
+    }
+
+    void NestFieldJob::Execute()
+    {
+        Random rng((seed ^ (uint)(tick * (int64_t)2654435761LL)) | 1u);
+
+        // 1. Kammern vermessen: Platz, gegraben, gebraucht (ruhende Ameisen, Königin, Brut)
+        for (int k = 0; k < chambers.Length(); k++)
+        {
+            float4 ch = chambers[k];
+            float4 inf = info[k];
+            if (ch.w <= 0.0f) { info[k] = float4::zero(); continue; }
+            int3 lo, hi;
+            ChamberUtil::Bounds(grid, ch, shapes[k], lo, hi);
+            int mask = 0, dug = 0;
+            for (int z = lo.z; z <= hi.z; z++)
+            for (int y = lo.y; y <= hi.y; y++)
+            for (int x = lo.x; x <= hi.x; x++)
+            {
+                int3 q(x, y, z);
+                if (!ChamberUtil::Inside(q, ch, shapes[k])) continue;
+                mask++;
+                if (cells[grid.Index(q)] == CellType::Air) dug++;
+            }
+            info[k] = float4((float)mask, (float)dug, 0.0f, inf.w);
+        }
+        int resting = 0, homeless = 0, digging = 0, carrying = 0, nurses = 0;
+        int callows = 0, nestWorkers = 0, foragers = 0, outside = 0;
+        for (int i = 0; i < ants.Length(); i++)
+        {
+            Ant a = ants[i];
+            if (a.state == AntState::Unborn) continue;
+            if (i > 0)
+            {
+                // Altersstufen: Jungtier → Amme → Innendienst → Außendienst
+                if (a.age < p.callowAge) callows++;
+                else if (a.age < p.nurseAge) nurses++;
+                else if (a.age < p.foragerAge) nestWorkers++;
+                else foragers++;
+                if (grid.InBounds(a.cell) && AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) outside++;
+            }
+            if (a.state == AntState::Explore) { digging++; continue; }
+            if (a.state == AntState::Carry) { carrying++; continue; }
+            if (a.state != AntState::Rest && a.state != AntState::Queen) continue;
+            if (a.state == AntState::Rest) resting++;
+            int k = ChamberOf(a.cell);
+            if (k < 0) { if (a.state == AntState::Rest) homeless++; continue; }
+            float4 inf = info[k];
+            inf.z += a.state == AntState::Queen ? p.queenVolume : a.age < p.nurseAge ? p.nurseVolume : p.restVolume;
+            info[k] = inf;
+        }
+        for (int b = 0; b < brood.Length(); b++)
+        {
+            if (brood[b].stage == Brood::None) continue;
+            int k = ChamberOf(brood[b].cell);
+            if (k < 0) continue;
+            float4 inf = info[k];
+            inf.z += p.broodVolume;
+            info[k] = inf;
+        }
+        stats[AntStat::Resting] = resting;
+        stats[AntStat::Homeless] = homeless;
+        stats[AntStat::Digging] = digging;
+        stats[AntStat::Carrying] = carrying;
+        stats[AntStat::Nurses] = nurses;
+        stats[AntStat::Callows] = callows;
+        stats[AntStat::NestWorkers] = nestWorkers;
+        stats[AntStat::Foragers] = foragers;
+        stats[AntStat::Outside] = outside;
+
+        // 2. Wachsen und Ausgänge: Ist eine Kammer fast fertig gegraben und trotzdem eng, wird sie größer geplant.
+        //    Ist sie fertig ausgebaut, bekommt sie ihre Ausgänge (dort geht das Nest weiter).
+        bool anyFree = false, anyGrowable = false;
+        for (int k = 0; k < chambers.Length(); k++)
+        {
+            float4 ch = chambers[k];
+            if (ch.w <= 0.0f) continue;
+            float4 sh = shapes[k];
+            float4 inf = info[k];
+            bool done = inf.y >= 0.85f * inf.x;
+            if (done && inf.z > 0.8f * inf.y && sh.w < 1.0f)
+            {
+                sh.w = math::min(1.0f, sh.w + 0.1f);
+                shapes[k] = sh;
+            }
+            if (sh.w < 1.0f) anyGrowable = true;
+            if (k > 0 && inf.y > 0.0f && inf.z + p.restVolume <= inf.y) anyFree = true;
+            int planned = (int)ch.w - 1;
+            // Neue Ausgänge nur, solange das Nest noch deutlich wachsen soll: kurz vor dem Grab-Stopp begonnene
+            // Gänge würden sonst als blinde Stummel enden.
+            if (done && sh.w >= 0.75f && inf.w < (float)planned && digDemand > p.exitDemand)
+            {
+                if (MakeExit(k, ch, sh, rng)) inf.w += 1.0f;
+                else inf.w += 0.25f; // kein Platz für einen Ausgang: später nochmal, irgendwann aufgeben
+                info[k] = inf;
+            }
+        }
+
+        // Puppenkammer: tiefste fertige Kammer mit Platz (nicht die Brutkammer der Königin). Gewechselt wird nur,
+        // wenn eine deutlich tiefere da ist, sonst tragen die Ammen hin und her.
+        int pk = stats[AntStat::PupaChamber];
+        if (pk < 0 || pk >= chambers.Length() || chambers[pk].w <= 0.0f) pk = 0;
+        int bestK = -1;
+        float bestDepth = math::FLOAT_MAX;
+        for (int k = 1; k < chambers.Length(); k++)
+        {
+            float4 ch = chambers[k];
+            if (ch.w <= 0.0f) continue;
+            float4 inf = info[k];
+            bool done = inf.y >= 0.85f * inf.x && shapes[k].w >= 0.6f;
+            bool room = inf.z + 4.0f * p.broodVolume <= inf.y || k == pk;
+            float depth = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y;
+            if (!done || !room || depth < p.chamberMinDepth) continue;
+            if (-depth < bestDepth) { bestDepth = -depth; bestK = k; }
+        }
+        if (bestK > 0 && bestK != pk)
+        {
+            float cur = pk > 0 ? (float)initialHeight[grid.Column(int3(chambers[pk].xyz()))] - chambers[pk].y : 0.0f;
+            if (pk == 0 || -bestDepth > cur + p.pupaChamberSwitch) pk = bestK;
+        }
+        // Umzug der Brutkammer: Wächst die Kolonie, zieht die Königin in eine deutlich tiefere, fertige Kammer mit
+        // genug Platz. Die Kammer-Daten werden getauscht (Brutkammer ist immer Kammer 0).
+        if (stats[AntStat::Hatched] >= p.queenMoveWorkers)
+        {
+            float d0 = (float)initialHeight[grid.Column(int3(chambers[0].xyz()))] - chambers[0].y;
+            int best = -1;
+            float bestD = d0 + p.queenMoveDepth;
+            for (int k = 1; k < chambers.Length(); k++)
+            {
+                float4 ch = chambers[k];
+                if (ch.w <= 0.0f || k == pk) continue;
+                float4 inf = info[k];
+                bool done = inf.y >= 0.85f * inf.x && shapes[k].w >= 0.6f;
+                float depth = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y;
+                if (!done || inf.z + p.queenVolume + 20.0f * p.broodVolume > inf.y || depth < bestD) continue;
+                bestD = depth; best = k;
+            }
+            if (best > 0)
+            {
+                float4 t = chambers[0]; chambers[0] = chambers[best]; chambers[best] = t;
+                t = shapes[0]; shapes[0] = shapes[best]; shapes[best] = t;
+                t = info[0]; info[0] = info[best]; info[best] = t;
+                stats[AntStat::QueenMoves] = stats[AntStat::QueenMoves] + 1;
+            }
+        }
+        stats[AntStat::PupaChamber] = pk;
+
+        // 3. Weg-Wissen erneuern (Breitensuche durch die Gänge)
+        //    raus: von allen Ausgängen nach innen
+        Reset(distOut, queueOut, 0);
+        int n = 0;
+        for (int z = 0; z < grid.size.z; z++)
+        for (int x = 0; x < grid.size.x; x++)
+        {
+            int col = x + grid.size.x * z;
+            int ih = initialHeight[col];
+            int top = math::max(ih, heightMap[col]) + 1; // auch durch einen Erdhügel hindurch
+            for (int y = math::max(0, ih - 3); y <= math::min(grid.size.y - 1, top); y++)
+            {
+                int3 q(x, y, z);
+                if (!Air(q) || !AntUtil::AtSurface(grid, heightMap, initialHeight, q)) continue;
+                if (Inside(q + int3(0, -1, 0)) || Inside(q + int3(1, 0, 0)) || Inside(q + int3(-1, 0, 0)) ||
+                    Inside(q + int3(0, 0, 1)) || Inside(q + int3(0, 0, -1)))
+                {
+                    int qi = grid.Index(q);
+                    if (distOut[qi] != 0 && n < queueOut.Length()) { distOut[qi] = 0; queueOut[n++] = qi; }
+                }
+            }
+        }
+        queueLen[0] = Bfs(distOut, queueOut, n);
+        FindAbandonedTip(queueLen[0]);
+
+        //    zur Kammer: Quellen sind Kammern mit freiem Platz (ohne Brutkammer). Gibt es keine,
+        //    gehen Ruhende in Kammern, die noch wachsen können, und zuletzt in irgendeine.
+        Reset(distRest, queueRest, 1);
+        n = 0;
+        for (int k = 1; k < chambers.Length(); k++)
+        {
+            float4 ch = chambers[k];
+            if (ch.w <= 0.0f) continue;
+            float4 inf = info[k];
+            bool free = inf.y > 0.0f && inf.z + p.restVolume <= inf.y;
+            bool use = anyFree ? free : anyGrowable ? shapes[k].w < 1.0f || inf.y < 0.85f * inf.x : true;
+            if (use) n = Seed(k, distRest, queueRest, n);
+        }
+        if (n == 0) n = Seed(0, distRest, queueRest, n);
+        queueLen[1] = Bfs(distRest, queueRest, n);
+
+        //    zur Brutkammer (Königin, Eier, Larven; die Hälfte der Ammen)
+        Reset(distBrood, queueBrood, 2);
+        n = Seed(0, distBrood, queueBrood, 0);
+        queueLen[2] = Bfs(distBrood, queueBrood, n);
+
+        //    zur Puppenkammer (Ammen, die eine Puppe tragen)
+        Reset(distPupa, queuePupa, 3);
+        n = Seed(pk, distPupa, queuePupa, 0);
+        queueLen[3] = Bfs(distPupa, queuePupa, n);
+
+        // Eingeschlossene Ameisen zählen (im Nest, aber kein Weg nach draußen)
+        int trappedAnts = 0;
+        for (int i = 1; i < ants.Length(); i++)
+        {
+            Ant a = ants[i];
+            if (a.state == AntState::Unborn) continue;
+            if (!grid.InBounds(a.cell) || AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) continue;
+            if (distOut[grid.Index(a.cell)] == AntSystem::Far) trappedAnts++;
+        }
+        stats[AntStat::Trapped] = trappedAnts;
+    }
+
+    void NestFieldJob::FindAbandonedTip(int count)
+    {
+        if (tipRequest[0] >= 0 || p.tipChamberChance <= 0.0f) return;
+        Random rng(math::hash(uint2((uint)tick, seed)) | 1u);
+        if (rng.NextFloat() >= p.tipChamberChance) return;
+        int best = -1, bestD = 0;
+        for (int k = 0; k < count; k++)
+        {
+            int qi = queueOut[k];
+            int d = distOut[qi];
+            if (d < 8 || d <= bestD || digPher[qi] > 0.25f) continue; // ca. 40 min niemand mehr gegraben
+            int3 q = grid.Coord(qi);
+            // Gang-Ende: kein Nachbar liegt weiter vom Ausgang weg
+            bool tip = true;
+            for (int f = 0; f < 6 && tip; f++)
+            {
+                int3 r = q + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 1, 0) :
+                              f == 3 ? int3(0, -1, 0) : f == 4 ? int3(0, 0, 1) : int3(0, 0, -1));
+                if (!grid.InBounds(r)) continue;
+                ushort dr = distOut[grid.Index(r)];
+                if (dr != AntSystem::Far && dr > d) tip = false;
+            }
+            if (!tip) continue;
+            int depth = initialHeight[grid.Column(q)] - q.y;
+            if ((float)depth < p.chamberMinDepth || (float)q.y < p.bottomMargin * 0.5f + p.chamberHeight + 1.0f) continue;
+            bool farFromChambers = true;
+            for (int c = 0; c < chambers.Length() && farFromChambers; c++)
+            {
+                float4 ch = chambers[c];
+                if (ch.w <= 0.0f) continue;
+                float3 dd = (float3)q - ch.xyz();
+                dd.y *= 2.0f;
+                if (math::length(dd) < p.chamberSpacing) farFromChambers = false;
+            }
+            if (!farFromChambers) continue;
+            best = qi; bestD = d;
+        }
+        tipRequest[0] = best;
+    }
+
+    void NestFieldJob::Reset(NativeArray<ushort> dist, NativeArray<int> queue, int slot)
+    {
+        int len = queueLen[slot];
+        for (int i = 0; i < len; i++) dist[queue[i]] = AntSystem::Far;
+        queueLen[slot] = 0;
+    }
+
+    int NestFieldJob::Seed(int k, NativeArray<ushort> dist, NativeArray<int> queue, int n)
+    {
+        float4 ch = chambers[k];
+        float4 sh = shapes[k];
+        int3 lo, hi;
+        ChamberUtil::Bounds(grid, ch, sh, lo, hi);
+        for (int z = lo.z; z <= hi.z; z++)
+        for (int y = lo.y; y <= hi.y; y++)
+        for (int x = lo.x; x <= hi.x; x++)
+        {
+            int3 q(x, y, z);
+            if (!Air(q) || !ChamberUtil::Inside(q, ch, sh)) continue;
+            int qi = grid.Index(q);
+            if (dist[qi] == 0 || n >= queue.Length()) continue;
+            dist[qi] = 0;
+            queue[n++] = qi;
+        }
+        return n;
+    }
+
+    int NestFieldJob::Bfs(NativeArray<ushort> dist, NativeArray<int> queue, int n)
+    {
+        int head = 0;
+        while (head < n)
+        {
+            int qi = queue[head++];
+            int3 q = grid.Coord(qi);
+            int d = dist[qi] + 1;
+            if (d >= AntSystem::Far) continue;
+            // Zu enge Stellen bekommen eine Entfernung, aber kein Weg führt durch sie hindurch.
+            if (d > 1 && !Passable(q)) continue;
+            for (int f = 0; f < 6; f++)
+            {
+                int3 r = q + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 1, 0) :
+                              f == 3 ? int3(0, -1, 0) : f == 4 ? int3(0, 0, 1) : int3(0, 0, -1));
+                if (!Inside(r)) continue;
+                int ri = grid.Index(r);
+                if (dist[ri] <= d || n >= queue.Length()) continue;
+                dist[ri] = (ushort)d;
+                queue[n++] = ri;
+            }
+        }
+        return n;
+    }
+
+    bool NestFieldJob::MakeExit(int k, float4 ch, float4 sh, Random& rng)
+    {
+        bool frontBack = ch.z <= 2.0f || ch.z >= (float)(grid.size.z - 3);
+        bool leftRight = ch.x <= 2.0f || ch.x >= (float)(grid.size.x - 3);
+        // Flache Kammern bekommen manchmal einen Ausgang nach oben: ein weiterer Nesteingang
+        // (echte Lasius-Nester haben mehrere Eingänge, das entlastet den Hauptschacht).
+        int depth = initialHeight[grid.Column(int3(ch.xyz()))] - (int)ch.y;
+        bool upExit = k > 0 && (float)depth <= p.entranceDepth && rng.NextFloat() < p.entranceChance;
+        for (int tries = 0; tries < 8; tries++)
+        {
+            int sx = rng.NextFloat() < 0.5f ? -1 : 1;
+            int dy = upExit && tries < 4 ? 1 : rng.NextFloat() < 0.6f ? -1 : 0;
+            int3 d;
+            // An der Scheibe gehen Ausgänge meist am Glas entlang, aber oft auch weg vom Glas in den Erdblock
+            // (echte Nester liegen nur zum kleinen Teil an einer Scheibe).
+            bool inward = rng.NextFloat() < 0.4f;
+            int inZ = ch.z <= 2.0f ? 1 : -1, inX = ch.x <= 2.0f ? 1 : -1;
+            if (frontBack)
+            {
+                int dx0 = inward && rng.NextFloat() < 0.5f ? 0 : sx;
+                d = int3(dx0, dy, inward ? inZ : 0);
+            }
+            else if (leftRight)
+            {
+                int dz0 = inward && rng.NextFloat() < 0.5f ? 0 : sx;
+                d = int3(inward ? inX : 0, dy, dz0);
+            }
+            else
+            {
+                int rx = rng.NextInt(-1, 2);
+                int rz = rng.NextInt(-1, 2);
+                d = int3(rx, dy, rz);
+            }
+            if (d.x == 0 && d.z == 0) d.x = sx;
+            // Unterhalb der Kammer nicht zu nah an den Boden
+            if (d.y < 0 && ch.y - sh.y < p.bottomMargin + 4.0f) d.y = 0;
+
+            // Vom Rand der Kammer aus: erste Erdzelle in Richtung d (auf Bodenhöhe der Kammer)
+            float3 pos = ch.xyz() + float3(0.0f, -sh.y * 0.4f, 0.0f);
+            if (frontBack) pos.z = ch.z <= 2.0f ? 1.0f : (float)grid.size.z - 2.0f;
+            if (leftRight) pos.x = ch.x <= 2.0f ? 1.0f : (float)grid.size.x - 2.0f;
+            int3 q = int3(math::round(pos));
+            int3 last = q;
+            bool found = false;
+            for (int s = 0; s < 40; s++)
+            {
+                q += d;
+                if (!grid.InBounds(q)) break;
+                if (cells[grid.Index(q)] != CellType::Air && !ChamberUtil::Inside(q, ch, sh)) { found = true; break; }
+                last = q;
+            }
+            if (!found) continue;
+            int qi = grid.Index(q);
+            if (exitMark[qi] != 0) continue;
+            int len = math::clamp(p.exitLength, 1, 7);
+            exitMark[qi] = (byte)((AntUtil::DirIndex(d) + 1) | ((len - 1) << 5));
+            if (grid.InBounds(last)) digPher[grid.Index(last)] = math::max(digPher[grid.Index(last)], 3.0f);
+            return true;
+        }
+        return false;
+    }
+
+    // ======================================================================== CrowdCountJob
+
+    void CrowdCountJob::Execute()
+    {
+        for (int i = 0; i < crowd.Length(); i++) crowd[i] = 0;
+        for (int i = 0; i < ants.Length(); i++)
+        {
+            byte s = ants[i].state;
+            if (s != AntState::Explore && s != AntState::Carry) continue;
+            int k = crowdGrid.Index(ants[i].cell);
+            crowd[k] = crowd[k] + 1;
+        }
+    }
+
+    // ======================================================================== NestVolumeJob
+
+    void NestVolumeJob::Execute()
+    {
+        int volume = 0, maxDepth = 0;
+        for (int z = 0; z < grid.size.z; z++)
+        for (int y = 0; y < grid.size.y; y++)
+        for (int x = 0; x < grid.size.x; x++)
+        {
+            // die obersten 2 mm zählen nicht (Unebenheiten der Oberfläche)
+            int ih = initialHeight[x + grid.size.x * z];
+            if (y < ih - 2 && cells[grid.Index(x, y, z)] == CellType::Air)
+            {
+                volume++;
+                maxDepth = math::max(maxDepth, ih - y);
+            }
+        }
+        stats[AntStat::NestVolume] = volume;
+        stats[AntStat::MaxDepth] = maxDepth;
+    }
+
+    // ======================================================================== PheromoneDecayJob
+
+    void PheromoneDecayJob::Execute(int i)
+    {
+        float d = digPher[i] * digFactor;
+        float t = trailPher[i] * trailFactor;
+        float b = buildPher[i] * buildFactor;
+        digPher[i] = d < 0.001f ? 0.0f : d;
+        trailPher[i] = t < 0.001f ? 0.0f : t;
+        buildPher[i] = b < 0.001f ? 0.0f : b;
+    }
+}

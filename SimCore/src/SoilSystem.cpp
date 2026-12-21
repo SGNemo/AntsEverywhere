@@ -1,0 +1,223 @@
+// Portiert aus Assets/AntSim/Runtime/SoilSystem.cs (bitgleich, siehe SimCore/PORTING.md).
+#include "antsim/SoilSystem.h"
+
+namespace AntSim
+{
+    // ------------------------------------------------------------------ SoilEdit
+    bool SoilEdit::TakeGrain(int index, float& grainMoisture)
+    {
+        if (cells[index] == CellType::Air)
+        {
+            grainMoisture = 0.0f;
+            return false;
+        }
+        grainMoisture = moisture[index];
+        cells[index] = CellType::Air;
+        moisture[index] = 0.0f;
+        int3 q = grid.Coord(index);
+        SoilUtil::MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+        LoosenCrumbs(q);
+        return true;
+    }
+
+    bool SoilEdit::PlaceGrain(int index, float m)
+    {
+        if (cells[index] != CellType::Air) return false;
+        cells[index] = CellType::Loose;
+        moisture[index] = m;
+        SoilUtil::MarkChanged(grid, grid.Coord(index), chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+        return true;
+    }
+
+    void SoilEdit::LoosenCrumbs(int3 dug)
+    {
+        for (int dz = -1; dz <= 1; dz++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            int3 q = dug + int3(dx, dy, dz);
+            if (!grid.InBounds(q)) continue;
+            int qi = grid.Index(q);
+            if (cells[qi] != CellType::Soil) continue;
+            if (CrumbUtil::AirFaces(grid, cells, q) >= 5)
+            {
+                cells[qi] = CellType::Loose;
+                SoilUtil::MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ SoilSystem
+    void SoilSystem::Init(SoilSettings* s, uint seed)
+    {
+        Dispose();
+        Settings = s;
+        this->seed = seed;
+        p = SoilParams::From(*s);
+        Grid = GridInfo::Create(s->sizeX, s->sizeY, s->sizeZ, s->cellSize);
+        GridInfo g = Grid;
+        Cells = NativeArray<byte>(g.CellCount());
+        Moisture = NativeArray<float>(g.CellCount());
+        moistureTmp = NativeArray<float>(g.CellCount());
+        ChunkDirty = NativeArray<byte>(g.ChunkCount());
+        ChunkActive = NativeArray<byte>(g.ChunkCount());
+        ChunkLayers = NativeArray<uint>(g.ChunkCount());
+        chunkWet = NativeArray<byte>(SoilUtil::WetBrickCount(g));
+        chunkResult = NativeArray<byte>(SoilUtil::WetBrickCount(g));
+        columnDirty = NativeArray<byte>(g.ColumnCount());
+        chunkAirLayers = NativeArray<uint>(g.ChunkCount());
+        HeightMap = NativeArray<int>(g.ColumnCount());
+        InitialHeight = NativeArray<int>(g.ColumnCount());
+        Stats = NativeArray<int>(SoilStat::Count);
+        statSum = NativeArray<double>(2);
+        Generate();
+        UpdateHeightMapNow();
+        MarkAllDirty();
+    }
+
+    void SoilSystem::Generate()
+    {
+        GridInfo g = Grid;
+        SoilSettings* s = Settings;
+        SoilTop = 0;
+        for (int z = 0; z < g.size.z; z++)
+        for (int x = 0; x < g.size.x; x++)
+        {
+            // sanft gewelltes Gelände (±5 mm)
+            float n = 0.5f * noise::cnoise(float2(x * 0.025f + 3.1f, z * 0.025f + 7.3f));
+            int h = math::clamp(s->soilHeight + (int)math::round(n * 10.0f), 1, g.size.y - 20);
+            float m = math::saturate(s->startMoisture); // überall gleich feucht
+            for (int y = 0; y < h; y++)
+            {
+                int i = g.Index(x, y, z);
+                Cells[i] = CellType::Soil;
+                Moisture[i] = m;
+            }
+            InitialHeight[x + g.size.x * z] = h;
+            SoilTop = math::max(SoilTop, h);
+        }
+    }
+
+    void SoilSystem::ScheduleHeightMap(bool all)
+    {
+        GridInfo g = Grid;
+        HeightMapJob job;
+        job.grid = g; job.all = all; job.cells = Cells; job.columnDirty = columnDirty; job.heightMap = HeightMap;
+        ScheduleParallel(job, g.ColumnCount(), 256, "HeightMapJob");
+    }
+
+    void SoilSystem::ScheduleTick(int64_t tick, float tickSeconds)
+    {
+        GridInfo g = Grid;
+        {
+            GrainPhysicsJob job;
+            job.grid = g; job.p = p;
+            // C#: new Random((seed ^ (uint)(tick * 2654435761L)) | 1u) – long-Multiplikation, untere 32 Bit
+            job.rng = Random((seed ^ (uint)(int64_t)((uint64_t)tick * (uint64_t)2654435761LL)) | 1u);
+            job.fullSweep = tick % 200 == 0; job.activeTicks = ActiveTicks;
+            job.cells = Cells; job.moisture = Moisture; job.chunkDirty = ChunkDirty; job.chunkActive = ChunkActive;
+            job.chunkLayers = ChunkLayers; job.stats = Stats;
+            job.chunkWet = chunkWet; job.columnDirty = columnDirty; job.chunkAirLayers = chunkAirLayers;
+            Schedule(job, "GrainPhysicsJob");
+        }
+
+        if (tick % 100 == 0) // Feuchte alle 5 simulierten Sekunden
+        {
+            // Nur Bricks, in denen sich die Feuchte bewegt oder etwas gegraben/abgelegt wurde.
+            MoistureJob mj;
+            mj.grid = g; mj.p = p; mj.seconds = 100 * tickSeconds;
+            mj.cells = Cells; mj.moistureIn = Moisture; mj.initialHeight = InitialHeight; mj.chunkWet = chunkWet;
+            mj.moistureOut = moistureTmp; mj.chunkResult = chunkResult; mj.chunkDirty = ChunkDirty;
+            ScheduleParallel(mj, chunkResult.Length(), 16, "MoistureJob");
+
+            CopyChunksJob cj;
+            cj.grid = g; cj.chunkResult = chunkResult; cj.src = moistureTmp; cj.dst = Moisture;
+            ScheduleParallel(cj, chunkResult.Length(), 16, "CopyChunksJob");
+
+            MoistureWetJob wj;
+            wj.grid = g; wj.chunkResult = chunkResult; wj.chunkWet = chunkWet; wj.chunkAirLayers = chunkAirLayers;
+            Schedule(wj, "MoistureWetJob");
+        }
+    }
+
+    void SoilSystem::Carve(int3 c)
+    {
+        GridInfo g = Grid;
+        if (!g.InBounds(c)) return;
+        int i = g.Index(c);
+        Cells[i] = CellType::Air;
+        Moisture[i] = 0.0f;
+        SoilUtil::MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
+    }
+
+    void SoilSystem::MarkAllDirty()
+    {
+        for (int i = 0; i < ChunkDirty.Length(); i++)
+        {
+            ChunkDirty[i] = 1;
+            ChunkLayers[i] = ~0u;
+        }
+        for (int i = 0; i < chunkWet.Length(); i++) chunkWet[i] = 1;
+        for (int i = 0; i < columnDirty.Length(); i++) columnDirty[i] = 1;
+    }
+
+    float SoilSystem::AverageMoisture()
+    {
+        MoistureStatsJob job;
+        job.cells = Cells; job.moisture = Moisture; job.result = statSum;
+        Schedule(job, "MoistureStatsJob");
+        return statSum[1] > 0 ? (float)(statSum[0] / statSum[1]) : 0.0f;
+    }
+
+    void SoilSystem::WaterAt(int cx, int cz, int radius, float amount)
+    {
+        GridInfo g = Grid;
+        for (int z = cz - radius; z <= cz + radius; z++)
+        for (int x = cx - radius; x <= cx + radius; x++)
+        {
+            if (x < 0 || z < 0 || x >= g.size.x || z >= g.size.z) continue;
+            float r = math::length(float2((float)(x - cx), (float)(z - cz))) / radius;
+            if (r > 1.0f) continue;
+            float add = amount * (1.0f - r * r);
+            int y = g.size.y - 1;
+            while (y >= 0 && Cells[g.Index(x, y, z)] == CellType::Air) y--;
+            for (int k = 0; k < 8 && y - k >= 0; k++)
+            {
+                int i = g.Index(x, y - k, z);
+                if (Cells[i] == CellType::Air) continue;
+                Moisture[i] = math::saturate(Moisture[i] + add * (1.0f - k * 0.1f));
+                SoilUtil::MarkChanged(g, int3(x, y - k, z), ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
+            }
+        }
+    }
+
+    void SoilSystem::DryOut()
+    {
+        for (int i = 0; i < Moisture.Length(); i++) Moisture[i] *= 0.25f;
+        for (int i = 0; i < ChunkDirty.Length(); i++)
+        {
+            ChunkDirty[i] = 1;
+            ChunkActive[i] = 60;
+            ChunkLayers[i] = ~0u;
+        }
+        for (int i = 0; i < chunkWet.Length(); i++) chunkWet[i] = 1;
+    }
+
+    void SoilSystem::Dispose()
+    {
+        if (Cells.IsCreated()) Cells.Dispose();
+        if (Moisture.IsCreated()) Moisture.Dispose();
+        if (moistureTmp.IsCreated()) moistureTmp.Dispose();
+        if (chunkWet.IsCreated()) chunkWet.Dispose();
+        if (chunkResult.IsCreated()) chunkResult.Dispose();
+        if (columnDirty.IsCreated()) columnDirty.Dispose();
+        if (chunkAirLayers.IsCreated()) chunkAirLayers.Dispose();
+        if (ChunkDirty.IsCreated()) ChunkDirty.Dispose();
+        if (ChunkActive.IsCreated()) ChunkActive.Dispose();
+        if (ChunkLayers.IsCreated()) ChunkLayers.Dispose();
+        if (HeightMap.IsCreated()) HeightMap.Dispose();
+        if (InitialHeight.IsCreated()) InitialHeight.Dispose();
+        if (Stats.IsCreated()) Stats.Dispose();
+        if (statSum.IsCreated()) statSum.Dispose();
+    }
+}

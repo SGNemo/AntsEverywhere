@@ -1,0 +1,338 @@
+// Port von Assets/AntSim/Runtime/AntSettings.cs: Einstellungen und Daten des Ameisenverhaltens
+// (AntState, NestStart, AntSettings, AntParams, CrowdGrid, Ant, AntIntent, Brood, AntStat, ChamberUtil).
+// Namen und Rechenschritte 1:1 wie in C# (siehe SimCore/PORTING.md).
+#pragma once
+#include <cstdint>
+#include "antsim/umath.h"
+#include "antsim/SimTypes.h"
+
+namespace AntSim
+{
+    typedef uint16_t ushort;
+
+    struct AntState
+    {
+        static constexpr byte Explore = 0; // Gräberin: sucht eine Grabstelle oder gräbt
+        static constexpr byte Carry = 1;   // trägt ein Korn nach draußen
+        static constexpr byte Unborn = 2;  // noch nicht geschlüpft (liegt noch als Brut in der Brutkammer)
+        static constexpr byte Rest = 3;    // ruht in einer Kammer (Amme: bei der Brut)
+        static constexpr byte Queen = 4;   // die Königin (bleibt in der Brutkammer)
+        static constexpr byte Forage = 5;  // Sammlerin: sucht draußen Futter, trinkt und bringt es im Kropf heim
+        static constexpr byte BroodCarry = 6; // Amme trägt ein Stück Brut in eine andere Kammer
+    };
+
+    /// Wo die Königin ihr Nest beginnt.
+    enum class NestStart : int
+    {
+        Vorne = 0,    // nah an der vorderen Scheibe (0–20 mm dahinter): man sieht das Nest von vorne
+        Zufaellig = 1 // irgendwo im Erdblock oder an einer beliebigen Scheibe (realistischer, vorne oft wenig zu sehen)
+    };
+
+    /// Einstellungen für das Verhalten der Ameisen (graben, tragen, ablegen, Duftstoffe, Kammern, Königin, Brut, Rollen).
+    /// Einheit für Längen: Zentimeter, Zeit: Sekunden. (Sandphysik steht in SoilSettings.)
+    struct AntSettings
+    {
+        // --- Ameisen
+        int antCount = 400;               // Koloniegröße (Ziel, wenn die Kolonie wächst)
+        float traitSpread = 0.15f; // jede Ameise ist etwas anders (Grabeifer, Tempo), ±15 %
+        bool colonyGrows = true;          // Bau in Stufen: Kolonie startet klein, neue Arbeiterinnen schlüpfen nach und nach
+        int startWorkers = 20;            // so viele Arbeiterinnen gibt es am Anfang
+        NestStart nestStart = NestStart::Vorne; // Nestlage: vorne (gut sichtbar) oder zufällig (realistischer)
+        float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (sonst knapp dahinter bzw. im Erdblock)
+        float hatchSeconds = 12.0f;         // so oft legt die Königin ein Ei (= so oft schlüpft später eine Arbeiterin)
+        float antSpeed = 0.8f;            // cm/s, Lasius niger läuft ca. 0,5–2 cm/s
+        // --- Königin und Brut (Zeitraffer: echte Dauer ca. 8–10 Wochen)
+        float eggSeconds = 60.0f;           // Ei → Larve
+        float larvaSeconds = 60.0f;         // Larve → Puppe
+        float pupaSeconds = 60.0f;          // Puppe → Arbeiterin
+        float broodVolume = 6.0f;           // so viel Platz (mm³) braucht ein Stück Brut in der Kammer
+        float queenVolume = 60.0f;          // so viel Platz braucht die Königin (mit Hofstaat)
+        float nurseVolume = 12.0f;          // Ammen sitzen dicht gedrängt auf der Brut (mm³ je Amme)
+        // --- Rollen (Reizschwelle, Ulrich et al. 2021)
+        float nurseAge = 1200.0f;           // so lange (s) bleibt eine junge Arbeiterin Amme bei der Brut (junge graben selten)
+        float workRate = 0.01f;           // pro s: wie schnell eine Ruhende bei vollem Reiz zu arbeiten beginnt
+        float stopRate = 0.01f;           // pro s: wie oft eine Gräberin wieder aufhört (Recherche: ca. 0,5–1 %/s)
+        float thresholdMin = 0.15f;       // persönliche Reizschwelle zum Graben: von ...
+        float thresholdMax = 0.9f;        // ... bis (jede Ameise anders)
+        float nurseThreshold = 3.0f;        // Ammen graben nur, wenn ihre eigene Kammer zu eng wird
+        float callowAge = 120.0f;           // so lange ist eine frisch geschlüpfte Arbeiterin noch hell und weich (Jungtier)
+        float foragerAge = 4800.0f;         // ab diesem Alter (s) gehen Arbeiterinnen auch nach draußen (Außendienst, die Ältesten)
+        float forageRate = 0.002f;        // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 8 min)
+        float forageTime = 180.0f;          // so lange sucht sie draußen ohne Fund, dann kommt sie zurück
+        float workerLifespan = 7200.0f;     // so lange (s) lebt eine Arbeiterin im Zeitraffer (echt ca. 1 Jahr), danach rückt Brut nach
+        float lifeSpread = 0.3f; // ± so viel (Anteil) Lebensdauer je Ameise
+        // --- Futtersuche (Lasius niger: Massenrekrutierung über eine Duftspur)
+        float hungerForage = 4.0f;          // hungrige Kolonie: so viel mehr Außendienst-Ameisen gehen suchen (× Hunger 0..1)
+        float recruitRate = 0.004f;       // pro s und heimgekehrter Sammlerin: Chance, dass eine Ruhende mit hinausgeht (Rekrutierung)
+        float recruitTime = 90.0f;          // so lange (s) wirkt eine heimgekehrte Sammlerin im Nest anregend
+        float fidelityRate = 0.01f;       // pro s: Sammlerin, die eine Futterstelle kennt, geht mit leerem Kropf wieder hin (Ortstreue)
+        float memoryFollow = 2.5f;        // wie zielstrebig sie zur gemerkten Futterstelle läuft (Grüter 2011: Gedächtnis schlägt Duftspur)
+        float foodSmell = 18.0f;            // aus so vielen mm riecht eine Ameise das Futter
+        float foodTrailDeposit = 1.0f;      // Duftspur je Schritt auf dem Heimweg mit vollem Kropf (mehr, wenn die Kolonie hungert)
+        float foodTrailFollow = 4.0f;       // wie stark Suchende der Futterspur folgen
+        float foodTrailHalfLife = 240.0f;   // Halbwertszeit der Futterspur in s (Zeitraffer)
+        // --- Körpergröße (Lasius niger: 3–5 mm, die ersten Arbeiterinnen kleiner)
+        int naniticWorkers = 25;          // so viele erste Arbeiterinnen sind Nanitics (klein)
+        float naniticSize = 0.75f;        // deren Größe relativ zu einer normalen Arbeiterin
+        float sizeSpread = 0.12f;         // Streuung der Größe bei normalen Arbeiterinnen (±2× davon, Mitte häufiger)
+        int baseCapacity = 8;             // so viele Achtel-Körner trägt eine normal große Arbeiterin (wächst mit dem Körpergewicht)
+        // --- Brut umlagern (Puppen kommen in eine tiefe Kammer, Brut liegt unten)
+        float broodMoveRate = 0.1f;       // pro s und Puppe: wie oft eine Amme in der Nähe sie in die Puppenkammer trägt
+        int queenMoveWorkers = 60;        // ab so vielen Arbeiterinnen zieht die Königin in eine tiefere Kammer um
+        float queenMoveDepth = 20.0f;       // ... wenn diese mindestens so viele mm tiefer liegt
+        float pupaChamberSwitch = 8.0f;     // neue Puppenkammer erst, wenn sie so viele mm tiefer liegt (verhindert Hin und Her)
+        // --- Graben
+        float digDuration = 3.0f;           // so viele Schritt-Längen dauert das Lösen eines Korns
+        float digChance = 0.00005f;       // Grundwahrscheinlichkeit pro Schritt, ein Korn zu lösen
+        float digPheromoneBoost = 5.0f;     // wie stark Grab-Duft das Graben anregt
+        float branchChance = 0.006f;      // Graben ohne Grabduft (neuer Seitengang aus einer alten Gangwand), relativ – selten, sonst Wurzelwerk
+        float tipSharpness = 25.0f;         // wie stark enge Gang-Enden bevorzugt werden (macht Gänge statt Höhlen)
+        float tunnelWidth = 0.3f;         // Gangweite (Offenheit am Gang-Ende, ab der kaum noch gegraben wird): 0,3 ≈ 2,8 mm
+        float tunnelSizeWidth = 0.25f;    // große Arbeiterinnen graben breitere Gänge (je Größen-Unterschied)
+        float tunnelWidthSpread = 0.04f;  // ± so viel Gangweite je Gangabschnitt (ca. 1 cm), fest je Ort
+        float slope = -0.45f;             // Lieblings-Neigung der Gänge (-1 = senkrecht runter, 0 = waagrecht)
+        float slopeWidth = 0.5f;          // wie streng die Neigung eingehalten wird (kleiner = strenger)
+        float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
+        float glassStick = 1.5f;          // Gänge an der Scheibe bleiben eher an der Scheibe (Wandvorliebe, echt nur schwach: 66 %)
+        float bottomMargin = 12.0f;         // so viele mm über dem Glasboden wird nicht mehr nach unten gegraben
+        float targetDepth = 0.75f; // erst tief: bis das Nest so tief ist (Anteil der Erdhöhe), gehen Gänge steiler runter
+        float deepSlope = -0.8f;          // Neigung der Gänge, solange das Nest noch nicht tief genug ist
+        // --- Kammern (Brut, Ruhe, Vorräte)
+        float chamberRadiusMin = 5.0f;      // halbe Länge einer Kammer in mm: von ...
+        float chamberRadiusMax = 10.0f;     // ... bis (selten auch 40 % größer)
+        float chamberHeight = 3.5f;       // halbe Höhe in mm → ca. 7 mm hoch (flach wie bei echten Lasius-Nestern)
+        float chamberSpacing = 22.0f;       // Mindestabstand zwischen Kammermitten (mm)
+        float chamberMinDepth = 12.0f;      // erst ab 1,2 cm Tiefe
+        float chamberChance = 0.025f;     // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
+        float tipChamberChance = 0.3f; // so oft (je 5 s) wird ein verlassenes Gang-Ende zur Kammer (weniger blinde Gänge)
+        float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
+        float restVolume = 50.0f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
+        float exitDig = 0.15f;
+        float exitDemand = 0.35f; // neue Kammer-Ausgänge nur, solange so viel Nest noch fehlt (Grab-Reiz 0..1)            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben
+        float entranceDepth = 35.0f;        // Kammern bis so tief (mm) können einen weiteren Eingang nach oben bekommen
+        float entranceChance = 0.35f;     // ... mit dieser Wahrscheinlichkeit
+        int exitLength = 6;               // die ersten so vielen mm eines neuen Ausgangs sind vorgezeichnet
+        // --- Grab-Feinheiten
+        float glassOpenness = 0.35f;       // 0 = Scheibe wirkt beim Graben wie Erde, 1 = wie offener Raum
+        float forwardDig = 3.0f;            // wie stark vor dem Kopf statt seitlich gegraben wird
+        float wallBoost = 0.5f;           // nahe der Scheibe wird etwas lieber gegraben
+        float dropChance = 0.06f;         // Ablegen an der Oberfläche pro Schritt
+        float moundBoost = 2.0f;            // lieber dort ablegen, wo schon Körner liegen
+        float dumpSide = 0.8f;            // Aushub liegt eher auf einer Seite des Eingangs (0 = rundherum gleich)
+        float entranceAvoid = 3.0f;         // nicht direkt auf dem Eingang ablegen
+        float entranceClear = 30.0f;        // im Umkreis von so vielen mm um den Eingang wird nichts abgelegt, bis zum Doppelten seltener
+        float clearDig = 0.1f;            // wie eifrig lose Körner im Nest weggeräumt werden (pro Schritt)
+        float maxCarryTime = 300.0f;        // danach wird das Korn irgendwo abgelegt
+        float trappedDrop = 20.0f;          // eingeschlossene Trägerin legt ihr Korn nach so vielen s ab und gräbt sich frei
+        int minSurfaceSteps = 20;         // Körner mindestens so viele Schritte vom Eingang weg tragen
+        float persistence = 1.4f;         // Neigung geradeaus zu laufen
+        float surfacePersistence = 2.5f;  // draußen laufen Ameisen gerader (freie Weglänge ca. 1–1,5 cm)
+        float upBias = 1.3f;              // Trägerinnen laufen nach oben (wenn sie den Weg noch nicht kennen)
+        float homeBias = 0.7f;            // draußen zurück zum Nesteingang
+        float downBias = 0.2f;            // Gräberinnen laufen im Nest leicht nach unten
+        float navigate = 2.0f;              // wie zielstrebig Ameisen den bekannten Weg (raus / zur Kammer) nehmen
+        float restPause = 8.0f;             // Ruhende bewegen sich so viel langsamer
+        float trailFollow = 5.0f;
+        float digFollow = 8.0f;
+        int minClearance = 12;            // so viel Platz (freie Nachbarzellen von 26) braucht eine Ameise
+        float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
+        float nestVolumePerAnt = 60.0f;     // Grab-Stopp: so viele mm³ Nest pro Ameise (Toffin 2010: ca. 0,33 cm² × 2 mm; CT-Scans bis ca. 100)
+        float crowdAvoid = 0.4f;          // Gräberinnen gehen Gedränge aus dem Weg
+        float crowding = 0.6f;            // Gedränge bremst das Graben je Ameise (lässt Gänge verzweigen)
+        // --- Duftstoffe (Pheromone)
+        float trailDeposit = 0.35f;
+        float digDeposit = 1.0f;
+        float trailHalfLife = 600.0f;       // Sekunden
+        float digHalfLife = 900.0f;
+        float buildDeposit = 1.0f;          // Bauduft je abgelegtem Korn
+        float buildLifetime = 1000.0f;      // mittlere Lebensdauer des Bauduftes in s (Khuong 2016: 800–1200 s)
+        float buildBoost = 3.0f;            // frischer Bauduft macht Ablegen wahrscheinlicher
+        float buildFollow = 3.0f;           // Trägerinnen laufen draußen zum Bauduft
+    };
+
+    /// Blittable Kopie der Ameisen-Einstellungen für die Jobs.
+    struct AntParams
+    {
+        float antSpeed = 0.0f, digDuration = 0.0f, digChance = 0.0f, digPheromoneBoost = 0.0f, branchChance = 0.0f, wallBoost = 0.0f;
+        float dropChance = 0.0f, moundBoost = 0.0f, dumpSide = 0.0f, entranceAvoid = 0.0f, entranceClear = 0.0f, clearDig = 0.0f, maxCarryTime = 0.0f, trappedDrop = 0.0f;
+        int minSurfaceSteps = 0;
+        float tunnelWidth = 0.0f, tunnelSizeWidth = 0.0f, tunnelWidthSpread = 0.0f;
+        float persistence = 0.0f, surfacePersistence = 0.0f, upBias = 0.0f, homeBias = 0.0f, downBias = 0.0f, trailFollow = 0.0f, digFollow = 0.0f, glassWalk = 0.0f;
+        float crowding = 0.0f, crowdAvoid = 0.0f, tipSharpness = 0.0f, forwardDig = 0.0f, glassOpenness = 0.0f;
+        float buildDeposit = 0.0f, buildBoost = 0.0f, buildFollow = 0.0f;
+        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
+        float restVolume = 0.0f, exitDig = 0.0f, exitDemand = 0.0f, entranceDepth = 0.0f, entranceChance = 0.0f, tipChamberChance = 0.0f;
+        int exitLength = 0;
+        int minClearance = 0;
+        float trailDeposit = 0.0f, digDeposit = 0.0f;
+        float slope = 0.0f, slopeWidth = 0.0f, deepSlope = 0.0f, queenMoveDepth = 0.0f, mergeAvoid = 0.0f, glassStick = 0.0f, bottomMargin = 0.0f, navigate = 0.0f, restPause = 0.0f;
+        float nurseAge = 0.0f, workRate = 0.0f, stopRate = 0.0f, nurseThreshold = 0.0f, callowAge = 0.0f, foragerAge = 0.0f, forageRate = 0.0f, forageTime = 0.0f;
+        float hungerForage = 0.0f, recruitRate = 0.0f, recruitTime = 0.0f, fidelityRate = 0.0f, memoryFollow = 0.0f, foodSmell = 0.0f, foodTrailDeposit = 0.0f, foodTrailFollow = 0.0f, foodTrailHalfLife = 0.0f;
+        float broodMoveRate = 0.0f, pupaChamberSwitch = 0.0f, workerLifespan = 0.0f, lifeSpread = 0.0f, naniticSize = 0.0f, sizeSpread = 0.0f;
+        int naniticWorkers = 0, baseCapacity = 0, queenMoveWorkers = 0;
+        float eggSeconds = 0.0f, larvaSeconds = 0.0f, pupaSeconds = 0.0f, broodVolume = 0.0f, queenVolume = 0.0f, nurseVolume = 0.0f;
+
+        static AntParams From(const AntSettings* s)
+        {
+            AntParams r;
+            r.antSpeed = s->antSpeed; r.digDuration = s->digDuration; r.digChance = s->digChance;
+            r.digPheromoneBoost = s->digPheromoneBoost; r.branchChance = s->branchChance; r.wallBoost = s->wallBoost;
+            r.dropChance = s->dropChance; r.moundBoost = s->moundBoost; r.dumpSide = s->dumpSide;
+            r.entranceAvoid = s->entranceAvoid; r.entranceClear = s->entranceClear; r.clearDig = s->clearDig;
+            r.maxCarryTime = s->maxCarryTime; r.trappedDrop = s->trappedDrop; r.minSurfaceSteps = s->minSurfaceSteps;
+            r.persistence = s->persistence; r.surfacePersistence = s->surfacePersistence; r.upBias = s->upBias;
+            r.homeBias = s->homeBias; r.downBias = s->downBias; r.trailFollow = s->trailFollow; r.digFollow = s->digFollow;
+            r.glassWalk = s->glassWalk; r.minClearance = s->minClearance; r.trailDeposit = s->trailDeposit;
+            r.digDeposit = s->digDeposit; r.crowding = s->crowding; r.crowdAvoid = s->crowdAvoid;
+            r.buildDeposit = s->buildDeposit; r.buildBoost = s->buildBoost; r.buildFollow = s->buildFollow;
+            r.tipSharpness = s->tipSharpness; r.tunnelWidth = s->tunnelWidth; r.tunnelSizeWidth = s->tunnelSizeWidth;
+            r.tunnelWidthSpread = s->tunnelWidthSpread; r.forwardDig = s->forwardDig; r.glassOpenness = s->glassOpenness;
+            r.chamberRadiusMin = s->chamberRadiusMin; r.chamberRadiusMax = s->chamberRadiusMax;
+            r.chamberHeight = s->chamberHeight; r.chamberSpacing = s->chamberSpacing; r.chamberMinDepth = s->chamberMinDepth;
+            r.chamberChance = s->chamberChance; r.chamberDig = s->chamberDig; r.restVolume = s->restVolume;
+            r.tipChamberChance = s->tipChamberChance; r.exitDig = s->exitDig; r.exitDemand = s->exitDemand;
+            r.entranceDepth = s->entranceDepth; r.entranceChance = s->entranceChance; r.exitLength = s->exitLength;
+            r.slope = s->slope; r.slopeWidth = s->slopeWidth; r.deepSlope = s->deepSlope; r.queenMoveDepth = s->queenMoveDepth;
+            r.queenMoveWorkers = s->queenMoveWorkers; r.mergeAvoid = s->mergeAvoid; r.glassStick = s->glassStick;
+            r.bottomMargin = s->bottomMargin; r.navigate = s->navigate; r.restPause = s->restPause; r.nurseAge = s->nurseAge;
+            r.workRate = s->workRate; r.stopRate = s->stopRate; r.nurseThreshold = s->nurseThreshold; r.callowAge = s->callowAge;
+            r.foragerAge = s->foragerAge; r.forageRate = s->forageRate; r.forageTime = s->forageTime;
+            r.hungerForage = s->hungerForage; r.recruitRate = s->recruitRate; r.recruitTime = s->recruitTime;
+            r.fidelityRate = s->fidelityRate; r.memoryFollow = s->memoryFollow; r.foodSmell = s->foodSmell;
+            r.foodTrailDeposit = s->foodTrailDeposit; r.foodTrailFollow = s->foodTrailFollow;
+            r.foodTrailHalfLife = s->foodTrailHalfLife; r.broodMoveRate = s->broodMoveRate;
+            r.pupaChamberSwitch = s->pupaChamberSwitch; r.workerLifespan = s->workerLifespan; r.lifeSpread = s->lifeSpread;
+            r.naniticSize = s->naniticSize; r.sizeSpread = s->sizeSpread; r.naniticWorkers = s->naniticWorkers;
+            r.baseCapacity = s->baseCapacity; r.eggSeconds = s->eggSeconds; r.larvaSeconds = s->larvaSeconds;
+            r.pupaSeconds = s->pupaSeconds; r.broodVolume = s->broodVolume; r.queenVolume = s->queenVolume;
+            r.nurseVolume = s->nurseVolume;
+            return r;
+        }
+    };
+
+    /// Grobes Zählgitter (4 mm) für Gedränge: wie viele arbeitende Ameisen stehen in der Nähe?
+    struct CrowdGrid
+    {
+        static constexpr int Cell = 4;
+        int3 size;
+
+        static CrowdGrid Create(const GridInfo& g)
+        {
+            CrowdGrid c;
+            c.size = (g.size + Cell - 1) / Cell;
+            return c;
+        }
+        int Count() const { return size.x * size.y * size.z; }
+        int Index(int3 cell) const
+        {
+            int3 q = cell / Cell;
+            return q.x + size.x * (q.y + size.y * q.z);
+        }
+    };
+
+    struct Ant
+    {
+        int3 cell;                 // Zelle, in die die Ameise gerade läuft (bzw. in der sie steht)
+        int3 prev;                 // Zelle, aus der sie kommt
+        float progress = 0.0f;     // 0..1 auf dem Weg von prev nach cell
+        float stepLength = 0.0f;   // Länge des aktuellen Schritts in Zellen (Pausen = länger)
+        float3 heading;            // bevorzugte Laufrichtung
+        byte state = 0;
+        float carryTime = 0.0f;
+        float carriedMoisture = 0.0f; // Feuchte des getragenen Korns
+        int surfaceSteps = 0;      // Schritte seit dem Verlassen des Nests (mit Korn)
+        int grains = 0;            // wie viele Körner diese Ameise schon getragen hat
+        float eagerness = 0.0f;    // persönlicher Grabeifer (um 1)
+        float pace = 0.0f;         // persönliches Lauftempo (um 1)
+        float threshold = 0.0f;    // persönliche Reizschwelle fürs Graben (Ulrich et al. 2021)
+        float age = 0.0f;          // Sekunden seit dem Schlüpfen (junge Arbeiterinnen sind Ammen)
+        float size = 0.0f;         // Körpergröße relativ zur Arbeiterin (Königin ≈ 1,8; 0 = 1)
+        int capacity = 0;          // Tragkraft in Achtel-Zellen (8 = normale Arbeiterin)
+        int broodItem = 0;         // welches Stück Brut sie gerade trägt (nur bei BroodCarry)
+        int3 foodMem;              // gemerkte Futterstelle (Wegintegration + Landmarken)
+        byte foodKnown = 0;        // 1 = kennt eine Futterstelle
+        byte foodTrip = 0;         // 1 = kehrt mit vollem Kropf heim (legt Duftspur), 2 = gerade im Nest angekommen
+        Random rng;
+    };
+
+    struct AntIntent
+    {
+        static constexpr int None = 0, Dig = 1, Drop = 2, DropBrood = 3;
+        int action = 0;
+        int target = 0;  // Zellindex
+        byte moved = 0;  // 1 = ist diesen Tick in eine neue Zelle angekommen
+    };
+
+    /// Ein Stück Brut (Ei, Larve oder Puppe). Liegt in der Brutkammer, aus Puppen schlüpfen Arbeiterinnen.
+    struct Brood
+    {
+        static constexpr byte None = 0, Egg = 1, Larva = 2, Pupa = 3;
+        int3 cell;
+        byte stage = 0;
+        float age = 0.0f;   // Sekunden im jetzigen Stadium
+        int worker = 0;     // welche (noch ungeschlüpfte) Ameise daraus wird
+        int carrier = 0;    // Ameise, die es gerade trägt (0 = liegt)
+    };
+
+    /// Zähler des Ameisenverhaltens (Index in AntSystem.Stats).
+    struct AntStat
+    {
+        static constexpr int Dug = 0, Dropped = 1, NestVolume = 2, Chambers = 3, Hatched = 4,
+            Eggs = 5, Larvae = 6, Pupae = 7, Resting = 8, Digging = 9, Carrying = 10, Nurses = 11, Homeless = 12, Trapped = 13,
+            Callows = 14, Foragers = 15, Outside = 16, NestWorkers = 17, PupaChamber = 18, BroodMoved = 19,
+            Born = 20, Died = 21, QueenMoves = 22, MaxDepth = 23,
+            FoodTrips = 24, Hungry = 25, Satiety = 26, Recruits = 27, KnowFood = 28, TipChambers = 29,
+            Count = 30;
+    };
+
+    /// Kammer-Daten. Kammern sind flache, gedrehte Ellipsoide mit Lappen; an der Scheibe liegen sie als halbes Oval direkt am Glas.
+    /// Kammer-Mitte w = 1 + geplante Ausgänge, + 0,5 wenn sie an einer Scheibe liegt.
+    struct ChamberUtil
+    {
+        /// Liegt q in Kammer (center, shape)? shape = Halbachsen x, y, z und w = Ausbaustufe (0..1).
+        /// Drehung und Lappen ergeben sich fest aus der Lage der Kammer (Tschinkel 2004).
+        static bool Inside(int3 q, float4 center, float4 shape)
+        {
+            if (center.w <= 0.0f) return false;
+            float s = shape.w;
+            float sh = 0.8f + 0.2f * s;           // Höhe wächst weniger mit als die Breite (bauchig schon früh)
+            float3 d = float3(q) - center.xyz();
+            float3 r = math::max(float3(shape.x * s, shape.y * sh, shape.z * s), float3(1.2f));
+            uint h = Hash(center);
+            // Drehung um die Hochachse. Kammern an einer Scheibe (w endet auf ,5) bleiben fast parallel zum Glas.
+            bool atGlass = math::frac(center.w) > 0.25f;
+            float ang = atGlass ? ((float)(h & 1023u) / 1023.0f - 0.5f) * 0.5f : (float)(h & 1023u) / 1023.0f * math::PI_F;
+            float sa, ca;
+            math::sincos(ang, sa, ca);
+            float3 e = float3(ca * d.x + sa * d.z, d.y, -sa * d.x + ca * d.z) / r;
+            if (math::dot(e, e) <= 1.0f) return true;
+            // Lappen: 1–3 kleinere Ausbuchtungen am Rand
+            int lobes = 1 + (int)((h >> 10) % 3u);
+            for (int l = 0; l < lobes; l++)
+            {
+                uint hl = math::hash(uint2(h, (uint)l + 1u));
+                float la = (float)(hl & 1023u) / 1023.0f * 2.0f * math::PI_F;
+                float dist = 0.65f + 0.3f * (float)((hl >> 10) & 255u) / 255.0f;
+                float scale = 0.5f + 0.3f * (float)((hl >> 18) & 255u) / 255.0f;
+                float sl, cl;
+                math::sincos(la, sl, cl);
+                float3 off = float3(cl * r.x * dist, -0.15f * r.y, sl * r.z * dist);
+                float3 lr = float3(r.x * scale, r.y * 0.85f, r.z * scale);
+                float3 f = (float3(ca * d.x + sa * d.z, d.y, -sa * d.x + ca * d.z) - off) / math::max(lr, float3(1.2f));
+                if (math::dot(f, f) <= 1.0f) return true;
+            }
+            return false;
+        }
+
+        static uint Hash(float4 center) { return math::hash(int3(math::round(center.xyz()))) | 1u; }
+
+        /// Würfel um die Kammer (für schnelle Schleifen, mit Platz für Drehung und Lappen).
+        static void Bounds(const GridInfo& g, float4 center, float4 shape, int3& lo, int3& hi)
+        {
+            float rh = 1.75f * math::max(shape.x, shape.z) + 1.0f;
+            float3 r = float3(rh, shape.y + 1.0f, rh);
+            lo = math::max(int3(math::floor(center.xyz() - r)), int3(0));
+            hi = math::min(int3(math::ceil(center.xyz() + r)), g.size - 1);
+        }
+    };
+}

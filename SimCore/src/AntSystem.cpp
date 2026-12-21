@@ -1,0 +1,327 @@
+// Port von Assets/AntSim/Runtime/AntSystem.cs. Zeile für Zeile wie in C# (siehe SimCore/PORTING.md).
+#include "antsim/AntSystem.h"
+#include "antsim/AntJobs.h"
+#include "antsim/AntNestJobs.h"
+#include "antsim/Nutrition.h"
+
+namespace AntSim
+{
+    void AntSystem::Init(AntSettings* s, SoilSystem* soil, uint seed)
+    {
+        Dispose();
+        Settings = s;
+        this->seed = seed;
+        p = AntParams::From(s);
+        grid = soil->Grid;
+        soilTop = math::max(1, soil->SoilTop);
+        Deepen = 1.0f;
+        GridInfo g = grid;
+        DigPher = NativeArray<float>(g.CellCount());
+        TrailPher = NativeArray<float>(g.CellCount());
+        BuildPher = NativeArray<float>(g.CellCount());
+        DistOut = NewDist(g.CellCount());
+        DistRest = NewDist(g.CellCount());
+        DistBrood = NewDist(g.CellCount());
+        DistPupa = NewDist(g.CellCount());
+        ExitMark = NativeArray<byte>(g.CellCount());
+        int qn = math::max(1024, g.size.x * g.size.z * math::min(g.size.y, 160));
+        queueOut = NativeArray<int>(qn);
+        queueRest = NativeArray<int>(qn);
+        queueBrood = NativeArray<int>(qn);
+        queuePupa = NativeArray<int>(qn);
+        queueLen = NativeArray<int>(4);
+        CrowdGrid = AntSim::CrowdGrid::Create(g);
+        Crowd = NativeArray<int>(CrowdGrid.Count());
+        Chambers = NativeArray<float4>(MaxChambers);
+        ChamberShape = NativeArray<float4>(MaxChambers);
+        ChamberInfo = NativeArray<float4>(MaxChambers);
+        Stats = NativeArray<int>(AntStat::Count);
+        FoodTrail = NativeArray<float>(g.ColumnCount());
+        Recruit = NativeArray<float>(2);
+        tipRequest = NativeArray<int>(1);
+        tipRequest[0] = -1;
+        noFood = NativeArray<AntFood>(1);
+        noSources = NativeArray<float4>(0);
+        DigDemand = 1.0f;
+
+        DigFoundingChamber(soil);
+        SpawnAnts(soil, math::max(1, s->antCount));
+    }
+
+    NativeArray<ushort> AntSystem::NewDist(int n)
+    {
+        NativeArray<ushort> a(n);
+        for (int i = 0; i < n; i++) a[i] = Far;
+        return a;
+    }
+
+    /// Gründungskammer: Wie bei einer echten Lasius-Kolonie hat die Königin einen kurzen Schacht mit einer
+    /// kleinen Kammer gegraben, einige Zentimeter tief. Wo genau, hängt von der Nest-Nummer ab: irgendwo im Erdblock
+    /// (meist im vorderen oder hinteren Drittel), bei etwa jedem dritten Nest direkt an einer Scheibe – meist vorne,
+    /// manchmal hinten, links oder rechts. Mit Nestlage "Vorne" (Standard) beginnt es immer an oder bis 2 cm hinter
+    /// der vorderen Scheibe. Die Kammer ist noch klein (Ausbaustufe 0,5) und wächst, sobald die Kolonie mehr Platz braucht.
+    void AntSystem::DigFoundingChamber(SoilSystem* soil)
+    {
+        GridInfo g = grid;
+        Random placeRng = Random((seed * 1664525u + 1013904223u) | 1u);
+        int cx = (int)(g.size.x * placeRng.NextFloat(0.15f, 0.85f));
+        int cz;
+        int wall = -1; // -1 = im Block, 0 vorne, 1 hinten, 2 links, 3 rechts
+        if (placeRng.NextFloat() < Settings->foundAtGlass)
+        {
+            float w = placeRng.NextFloat();
+            wall = w < 0.5f ? 0 : w < 0.7f ? 1 : w < 0.85f ? 2 : 3;
+        }
+        float inner = placeRng.NextFloat(6.0f, math::max(7.0f, math::min(45.0f, g.size.z * 0.4f)));
+        bool fromBack = placeRng.NextFloat() < 0.3f;
+        if (Settings->nestStart == NestStart::Vorne)
+        {
+            // Nestlage "vorne": direkt an der Frontscheibe oder höchstens 2 cm dahinter, so sieht man das Nest von vorne
+            wall = wall >= 0 ? 0 : -1;
+            inner = placeRng.NextFloat(5.0f, math::max(6.0f, math::min(20.0f, g.size.z * 0.3f)));
+            fromBack = false;
+        }
+        cz = wall == 0 ? 1 : wall == 1 ? g.size.z - 2 :
+             wall >= 2 ? (int)placeRng.NextFloat(g.size.z * 0.2f, g.size.z * 0.8f) :
+             fromBack ? g.size.z - 1 - (int)inner : (int)inner;
+        if (wall == 2) cx = 1;
+        if (wall == 3) cx = g.size.x - 2;
+        bool atGlass = wall >= 0;
+        int top = g.size.y - 1;
+        while (top > 0 && soil->IsAir(int3(cx, top, cz))) top--;
+        int depth = math::min((int)placeRng.NextFloat(25.0f, 40.0f), top - 6);
+        // 3 geplante Ausgänge (Lasius: 2–4 Gänge ab der Gründungskammer)
+        float4 center = float4((float)cx, (float)(top - depth), (float)cz, 1.0f + 3.0f + (atGlass ? 0.5f : 0.0f));
+        float rLong = p.chamberRadiusMax + 2.0f;
+        float4 shape = wall == 0 || wall == 1 ? float4(rLong, p.chamberHeight + 0.5f, 7.0f, 0.5f)
+                     : wall >= 2 ? float4(7.0f, p.chamberHeight + 0.5f, rLong, 0.5f)
+                     : float4(p.chamberRadiusMax, p.chamberHeight + 0.5f, p.chamberRadiusMax * 0.8f, 0.5f);
+        Chambers[0] = center;
+        ChamberShape[0] = shape;
+        Stats[AntStat::Chambers] = 1;
+
+        int3 lo, hi;
+        ChamberUtil::Bounds(g, center, shape, lo, hi);
+        for (int z = lo.z; z <= hi.z; z++)
+        for (int y = lo.y; y <= hi.y; y++)
+        for (int x = lo.x; x <= hi.x; x++)
+            if (ChamberUtil::Inside(int3(x, y, z), center, shape)) soil->Carve(int3(x, y, z));
+        // Schacht (3 × 3 mm) von der Kammer bis nach oben (an einer Scheibe direkt am Glas)
+        int x0 = math::max(0, cx - 1), x1 = math::min(g.size.x - 1, x0 + 2);
+        int z0 = math::max(0, cz - 1), z1 = math::min(g.size.z - 1, z0 + 2);
+        x0 = x1 - 2; z0 = z1 - 2;
+        for (int y = (int)center.y; y <= top; y++)
+        for (int z = z0; z <= z1; z++)
+        for (int x = x0; x <= x1; x++)
+            soil->Carve(int3(x, y, z));
+        for (int z = math::max(0, z0 - 2); z <= math::min(g.size.z - 1, z1 + 2); z++)
+        for (int x = math::max(0, x0 - 2); x <= math::min(g.size.x - 1, x1 + 2); x++)
+            DigPher[g.Index(x, (int)center.y, z)] = 2.0f;
+        NestEntrance = int3(cx, top + 1, cz);
+    }
+
+    int3 AntSystem::FloorCell(SoilSystem* soil, Random& rng)
+    {
+        float4 ch = Chambers[0];
+        float4 sh = ChamberShape[0];
+        for (int tries = 0; tries < 60; tries++)
+        {
+            // C# wertet die Argumente von links nach rechts aus: erst x, dann z
+            int rx = rng.NextInt(-(int)(sh.x * sh.w), (int)(sh.x * sh.w) + 1);
+            int rz = rng.NextInt(0, 4);
+            int3 c = int3((int)ch.x + rx, (int)ch.y, (int)ch.z + rz);
+            if (!soil->IsAir(c)) continue;
+            while (c.y > 0 && soil->IsAir(c + int3(0, -1, 0))) c.y--;
+            return c;
+        }
+        return int3((int)ch.x, (int)ch.y, (int)ch.z + 1);
+    }
+
+    void AntSystem::SpawnAnts(SoilSystem* soil, int count)
+    {
+        GridInfo g = grid;
+        AntSettings* s = Settings;
+        Ants = NativeArray<Ant>(count + 1);
+        intents = NativeArray<AntIntent>(count + 1);
+        BroodItems = NativeArray<Brood>(count);
+        Random rng = Random(seed | 1u);
+        bool grows = s->colonyGrows;
+        int startActive = grows ? math::clamp(s->startWorkers, 1, count) : count;
+        Stats[AntStat::Hatched] = startActive;
+        Stats[AntStat::Born] = startActive;
+
+        Stats[AntStat::PupaChamber] = 0; // Puppen liegen anfangs bei der Königin
+
+        // Die Königin
+        int3 qc = FloorCell(soil, rng);
+        {
+            Ant q;
+            q.cell = qc; q.prev = qc; q.stepLength = 1.0f; q.heading = float3(1.0f, 0.0f, 0.0f); q.state = AntState::Queen;
+            q.rng = Random((seed * 2654435761u) | 1u); q.eagerness = 0.0f; q.pace = 0.5f; q.size = 1.8f;
+            q.threshold = 100.0f; q.capacity = 0; q.broodItem = -1;
+            Ants[0] = q;
+        }
+
+        for (int i = 1; i <= count; i++)
+        {
+            int x = rng.NextInt(2, g.size.x - 2);
+            int z = rng.NextInt(2, g.size.z - 2);
+            int y = 0;
+            while (y < g.size.y - 1 && !soil->IsAir(int3(x, y, z))) y++;
+            int3 c = grows ? FloorCell(soil, rng) : int3(x, y, z);
+            float ang = rng.NextFloat(0.0f, math::PI_F * 2.0f);
+            bool active = i <= startActive;
+            // Körpergröße: Die ersten Arbeiterinnen (Nanitics) zieht die Königin allein und ohne Futter von außen auf,
+            // sie sind deutlich kleiner. Danach streut die Größe (Lasius niger: ca. 3,5–5 mm).
+            float size;
+            if (i <= s->naniticWorkers)
+                size = s->naniticSize * (1.0f + 0.05f * rng.NextFloat(-1.0f, 1.0f));
+            else
+            {
+                float r1 = rng.NextFloat(-1.0f, 1.0f); // C#: links zuerst
+                float r2 = rng.NextFloat(-1.0f, 1.0f);
+                size = 1.0f + s->sizeSpread * (r1 + r2);
+            }
+            // Tragkraft wächst mit dem Körpergewicht (∝ Größe³): große Arbeiterinnen tragen mehr Erde.
+            int capacity = math::clamp((int)math::round(s->baseCapacity * size * size * size), 1, 4 * s->baseCapacity);
+            // Felder in der Reihenfolge des C#-Objekt-Initialisierers (wegen der Zufallszahlen)
+            Ant a;
+            a.cell = c;
+            a.prev = c;
+            a.progress = rng.NextFloat();
+            a.stepLength = 1.0f;
+            a.heading = float3(math::cos(ang), 0.0f, math::sin(ang));
+            a.state = active ? (grows ? AntState::Rest : AntState::Explore) : AntState::Unborn;
+            a.rng = Random(((uint)(i * 7919 + 17) ^ (seed * 2654435761u)) | 1u);
+            a.eagerness = 1.0f + s->traitSpread * rng.NextFloat(-1.0f, 1.0f);
+            // längere Beine, etwas schneller
+            a.pace = (1.0f + 0.5f * s->traitSpread * rng.NextFloat(-1.0f, 1.0f)) * (0.6f + 0.4f * size);
+            a.threshold = rng.NextFloat(s->thresholdMin, s->thresholdMax);
+            // Die ersten Arbeiterinnen (Nanitics) machen von Anfang an alles, auch graben.
+            a.age = active ? s->nurseAge * rng.NextFloat(1.0f, 2.0f) : 0.0f;
+            a.size = size;
+            a.capacity = capacity;
+            a.broodItem = -1;
+            Ants[i] = a;
+        }
+    }
+
+    void AntSystem::ScheduleTick(int64_t tick, float tickSeconds, SoilSystem* soil)
+    {
+        GridInfo g = grid;
+        AntSettings* s = Settings;
+        bool foodOn = FoodOn && Food.IsCreated() && Food.Length() == Ants.Length();
+
+        if (tick % 200 == 0) // Nestgröße messen (für den Grab-Stopp)
+        {
+            NestVolumeJob j;
+            j.grid = g; j.cells = soil->Cells; j.initialHeight = soil->InitialHeight; j.stats = Stats;
+            Schedule(j, "NestVolumeJob");
+        }
+
+        if (tick % 20 == 0)
+        {
+            BroodJob j;
+            j.grid = g; j.p = p; j.tick = tick; j.dt = 20 * tickSeconds; j.seed = seed; j.grows = s->colonyGrows;
+            j.startWorkers = s->startWorkers;
+            j.ticksPerEgg = (int64_t)math::max(1.0f, s->hatchSeconds / tickSeconds);
+            j.cells = soil->Cells; j.chambers = Chambers; j.shapes = ChamberShape;
+            j.ants = Ants; j.brood = BroodItems; j.stats = Stats;
+            Schedule(j, "BroodJob");
+        }
+
+        if (tick % 100 == 1) // Wege und Kammern alle 5 simulierten Sekunden neu bewerten
+        {
+            NestFieldJob j;
+            j.grid = g; j.p = p; j.tick = tick; j.seed = seed; j.digDemand = DigDemand;
+            j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
+            j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
+            j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark; j.digPher = DigPher;
+            j.queueOut = queueOut; j.queueRest = queueRest; j.queueBrood = queueBrood; j.queuePupa = queuePupa; j.queueLen = queueLen; j.stats = Stats;
+            j.tipRequest = tipRequest;
+            Schedule(j, "NestFieldJob");
+        }
+
+        {
+            CrowdCountJob j;
+            j.crowdGrid = CrowdGrid; j.ants = Ants; j.crowd = Crowd;
+            Schedule(j, "CrowdCountJob");
+        }
+
+        {
+            AntDecideJob j;
+            j.grid = g; j.p = p; j.dt = tickSeconds; j.nestEntrance = NestEntrance;
+            j.digDemand = DigDemand; j.deepen = Deepen; j.brood = BroodItems; j.crowdGrid = CrowdGrid; j.crowd = Crowd; j.chambers = Chambers; j.shapes = ChamberShape;
+            j.cells = soil->Cells; j.moisture = soil->Moisture; j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher;
+            j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark;
+            j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight; j.ants = Ants; j.intents = intents;
+            j.gait = GaitSpeed;
+            j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
+            j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
+            ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
+        }
+
+        {
+            AntApplyJob j;
+            j.grid = g; j.p = p; j.soil = soil->Edit();
+            j.ants = Ants; j.intents = intents;
+            j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.exitMark = ExitMark;
+            j.stats = Stats; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
+            j.chambers = Chambers; j.shapes = ChamberShape; j.brood = BroodItems;
+            j.dt = tickSeconds; j.tick = tick; j.foodOn = (byte)(foodOn ? 1 : 0); j.food = foodOn ? Food : noFood; j.foodTrail = FoodTrail; j.recruit = Recruit;
+            j.tipRequest = tipRequest;
+            Schedule(j, "AntApplyJob");
+        }
+
+        if (tick % 100 == 0) // Duftstoffe verfliegen (alle 5 simulierten Sekunden)
+        {
+            float sec = 100 * tickSeconds;
+            PheromoneDecayJob j;
+            j.digFactor = math::pow(0.5f, sec / math::max(1.0f, s->digHalfLife));
+            j.trailFactor = math::pow(0.5f, sec / math::max(1.0f, s->trailHalfLife));
+            j.buildFactor = math::exp(-sec / math::max(1.0f, s->buildLifetime));
+            j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher;
+            ScheduleParallel(j, g.CellCount(), 4096, "PheromoneDecayJob");
+        }
+    }
+
+    /// Nach den Ticks (Jobs fertig): Grab-Stopp nachführen (Toffin et al. 2009). Die Kolonie gräbt Gänge, bis das
+    /// Nest etwa nestVolumePerAnt mm³ pro Ameise groß ist. Kurz davor wird das Graben langsamer (S-Kurve).
+    void AntSystem::AfterTicks()
+    {
+        int volume = Stats[AntStat::NestVolume];
+        if (volume <= 0) return; // noch nicht gemessen
+        DigDemand = math::saturate((1.0f - volume / NestTarget()) * 4.0f);
+        Deepen = math::saturate(1.0f - Stats[AntStat::MaxDepth] / (Settings->targetDepth * soilTop));
+    }
+
+    void AntSystem::Dispose()
+    {
+        if (Ants.IsCreated()) Ants.Dispose();
+        if (BroodItems.IsCreated()) BroodItems.Dispose();
+        if (intents.IsCreated()) intents.Dispose();
+        if (DigPher.IsCreated()) DigPher.Dispose();
+        if (TrailPher.IsCreated()) TrailPher.Dispose();
+        if (BuildPher.IsCreated()) BuildPher.Dispose();
+        if (DistOut.IsCreated()) DistOut.Dispose();
+        if (DistRest.IsCreated()) DistRest.Dispose();
+        if (DistBrood.IsCreated()) DistBrood.Dispose();
+        if (DistPupa.IsCreated()) DistPupa.Dispose();
+        if (ExitMark.IsCreated()) ExitMark.Dispose();
+        if (queueOut.IsCreated()) queueOut.Dispose();
+        if (queueRest.IsCreated()) queueRest.Dispose();
+        if (queueBrood.IsCreated()) queueBrood.Dispose();
+        if (queuePupa.IsCreated()) queuePupa.Dispose();
+        if (queueLen.IsCreated()) queueLen.Dispose();
+        if (Chambers.IsCreated()) Chambers.Dispose();
+        if (ChamberShape.IsCreated()) ChamberShape.Dispose();
+        if (ChamberInfo.IsCreated()) ChamberInfo.Dispose();
+        if (Crowd.IsCreated()) Crowd.Dispose();
+        if (Stats.IsCreated()) Stats.Dispose();
+        if (FoodTrail.IsCreated()) FoodTrail.Dispose();
+        if (Recruit.IsCreated()) Recruit.Dispose();
+        if (tipRequest.IsCreated()) tipRequest.Dispose();
+        if (noFood.IsCreated()) noFood.Dispose();
+        if (noSources.IsCreated()) noSources.Dispose();
+    }
+}

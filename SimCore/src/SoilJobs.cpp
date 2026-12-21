@@ -1,0 +1,350 @@
+// Portiert aus Assets/AntSim/Runtime/SoilJobs.cs (bitgleich, siehe SimCore/PORTING.md).
+#include "antsim/SoilJobs.h"
+
+namespace AntSim
+{
+    // ------------------------------------------------------------------ HeightMapJob
+    void HeightMapJob::Execute(int col)
+    {
+        if (!all && columnDirty[col] == 0) return;
+        columnDirty[col] = 0;
+        int x = col % grid.size.x;
+        int z = col / grid.size.x;
+        int h = -1;
+        for (int y = grid.size.y - 1; y >= 0; y--)
+        {
+            if (cells[grid.Index(x, y, z)] != CellType::Air)
+            {
+                h = y;
+                break;
+            }
+        }
+        heightMap[col] = h;
+    }
+
+    // ------------------------------------------------------------------ GrainPhysicsJob
+    void GrainPhysicsJob::Execute()
+    {
+        const int S = GridInfo::ChunkSize;
+        for (int cy = 0; cy < grid.chunks.y; cy++)
+        for (int cz = 0; cz < grid.chunks.z; cz++)
+        for (int cx = 0; cx < grid.chunks.x; cx++)
+        {
+            int chunk = grid.ChunkIndex(int3(cx, cy, cz));
+            if (!fullSweep && chunkActive[chunk] == 0) continue;
+
+            int y0 = cy * S, y1 = math::min(y0 + S, grid.size.y);
+            int z0 = cz * S, z1 = math::min(z0 + S, grid.size.z);
+            int x0 = cx * S, x1 = math::min(x0 + S, grid.size.x);
+
+            for (int y = math::max(y0, 1); y < y1; y++)
+            {
+                // Nur Schichten, in denen sich etwas geändert hat oder noch etwas wackelt.
+                // Alle 200 Ticks (fullSweep) wird alles angesehen, z. B. nach Feuchte-Änderungen.
+                uint bit = 1u << (y - y0);
+                if (!fullSweep && (chunkLayers[chunk] & bit) == 0) continue;
+                bool reverse = rng.NextBool();
+                // Ruhige Schicht, in der sich seitdem nichts geändert hat: da passiert nichts.
+                if ((chunkLayers[chunk] & bit) == 0 && (chunkAirLayers[chunk] & bit) != 0) continue;
+                bool busy = false, anyStep = false;
+                int below = grid.size.x; // Index-Abstand zur Zelle darunter
+                for (int z = z0; z < z1; z++)
+                {
+                    int row = grid.Index(x0, y, z);
+                    for (int k = x0; k < x1; k++)
+                    {
+                        int x = reverse ? (x1 - 1 - (k - x0)) : k;
+                        int i = row + (x - x0);
+                        byte t = cells[i];
+                        // Schnellwege (ergeben genau dasselbe wie Step, nur ohne Umweg):
+                        // Luft tut nichts; gewachsene, nicht zu trockene Erde, die aufliegt, bleibt liegen.
+                        if (t == CellType::Air) continue;
+                        if (t == CellType::Soil && cells[i - below] != CellType::Air && moisture[i] >= p.crumbleMoisture) continue;
+                        anyStep = true;
+                        bool stepped = Step(int3(x, y, z)); // C#: busy |= Step(...) (Step wird immer aufgerufen)
+                        busy |= stepped;
+                    }
+                }
+                if (busy) chunkLayers[chunk] = chunkLayers[chunk] | bit;
+                else chunkLayers[chunk] = chunkLayers[chunk] & ~bit;
+                if (anyStep) chunkAirLayers[chunk] = chunkAirLayers[chunk] & ~bit;
+                else chunkAirLayers[chunk] = chunkAirLayers[chunk] | bit;
+            }
+        }
+
+        for (int c = 0; c < chunkActive.Length(); c++)
+            if (chunkActive[c] > 0) chunkActive[c] = (byte)(chunkActive[c] - 1);
+    }
+
+    bool GrainPhysicsJob::Solid(int3 q) const
+    {
+        if (!grid.InBounds(q)) return grid.IsGlass(q);
+        return cells[grid.Index(q)] != CellType::Air;
+    }
+
+    bool GrainPhysicsJob::Air(int3 q) const { return grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air; }
+
+    int GrainPhysicsJob::LateralSupport(int3 q) const
+    {
+        int s = 0;
+        if (Solid(q + int3(1, 0, 0))) s++;
+        if (Solid(q + int3(-1, 0, 0))) s++;
+        if (Solid(q + int3(0, 0, 1))) s++;
+        if (Solid(q + int3(0, 0, -1))) s++;
+        return s;
+    }
+
+    bool GrainPhysicsJob::Step(int3 q)
+    {
+        int i = grid.Index(q);
+        byte t = cells[i];
+        if (t == CellType::Air) return false;
+
+        int3 below = q + int3(0, -1, 0);
+        float m = moisture[i];
+
+        if (Air(below))
+        {
+            int lateral = LateralSupport(q);
+            if (t == CellType::Loose)
+            {
+                // Feuchte Krümel kleben an der Wand fest, wenn sie seitlich genug Halt haben.
+                // Trockene Körner fallen immer.
+                bool sticks = m > p.looseStickMoisture && lateral >= 2;
+                if (!sticks || rng.NextFloat() < 0.001f)
+                {
+                    Move(q, below, CellType::Loose);
+                    return true;
+                }
+                return false; // klebt fest
+            }
+
+            int support = lateral + (Solid(q + int3(0, 1, 0)) ? 1 : 0);
+            // Stabilität = Zusammenhalt (Feuchte) × Stütze durch Nachbarn × Gewölbe (schmale Öffnung trägt besser)
+            float st = SoilUtil::Cohesion(m) * (support + 0.5f) / p.supportNeeded;
+            if (support > 0 && st * SoilUtil::Arch(p, SoilUtil::MaxSpan) < 1.0f) // sonst hält sie auch über der breitesten Öffnung
+                st *= SoilUtil::Arch(p, SoilUtil::SpanBelow(grid, cells, q, SoilUtil::MaxSpan));
+            else
+                st *= SoilUtil::Arch(p, SoilUtil::MaxSpan);
+            float weak = math::saturate(1.0f - st);
+            float failChance = p.collapseRate * weak * weak * 4.0f;
+            if (support == 0) failChance = 0.3f; // hängt frei in der Luft
+            if (failChance <= 0.0f) return false; // hält sicher
+
+            if (rng.NextFloat() < failChance)
+            {
+                stats[SoilStat::Collapses] = stats[SoilStat::Collapses] + 1;
+                Move(q, below, CellType::Loose);
+            }
+            return true; // wackelt: weiter beobachten
+        }
+
+        // Liegt auf: lose Körner rutschen ab, wenn der Hang steiler ist als ihr Schüttwinkel.
+        if (t == CellType::Loose) return Slide(q, m);
+
+        // Sehr trockene Erde bröckelt an steilen Kanten ab und rieselt nach – wie echter Sand.
+        if (t != CellType::Soil || m >= p.crumbleMoisture) return false;
+        int start = rng.NextInt(4);
+        for (int k = 0; k < 4; k++)
+        {
+            int3 d = Dir((start + k) & 3);
+            int3 side = q + d;
+            int3 sideBelow = side + int3(0, -1, 0);
+            if (Air(side) && Air(sideBelow))
+            {
+                float r = rng.NextFloat();
+                if (r < p.collapseRate * 2.0f * (1.0f - m / p.crumbleMoisture))
+                    Move(q, sideBelow, CellType::Loose);
+                return true; // steile Kante: weiter beobachten
+            }
+        }
+        return false;
+    }
+
+    int GrainPhysicsJob::Drop(int3 c, int max) const
+    {
+        int n = 0;
+        while (n < max && Air(c))
+        {
+            n++;
+            c.y--;
+        }
+        return n;
+    }
+
+    bool GrainPhysicsJob::Slide(int3 q, float m)
+    {
+        bool flat = m < p.slideMoisture || m >= p.mudMoisture;
+        int start = rng.NextInt(4);
+        for (int k = 0; k < 4; k++)
+        {
+            int3 d = Dir((start + k) & 3);
+            int3 side = q + d;
+            int a1 = Drop(side, 2);
+            if (a1 == 0) continue;
+            int3 target;
+            if (a1 >= 2) target = side + int3(0, -1, 0); // mehr als 45°: rutscht diagonal ab
+            // flacher Hang: Fällt das Gelände auf 3 Zellen um 3 oder mehr ab, ist es steiler als ~34°.
+            else if (flat && Drop(q + 2 * d, 3) >= 1 && Drop(q + 3 * d, 3) >= 3) target = side;
+            else continue;
+            // Nicht jedes Korn rutscht sofort: so wirkt der Hang natürlicher statt treppenförmig.
+            if (rng.NextFloat() < p.slideRate) Move(q, target, CellType::Loose);
+            return true;
+        }
+        return false;
+    }
+
+    void GrainPhysicsJob::Move(int3 from, int3 to, byte newType)
+    {
+        int a = grid.Index(from);
+        int b = grid.Index(to);
+        cells[b] = newType;
+        moisture[b] = moisture[a];
+        cells[a] = CellType::Air;
+        moisture[a] = 0.0f;
+        stats[SoilStat::Falls] = stats[SoilStat::Falls] + 1;
+        SoilUtil::MarkChanged(grid, from, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+        SoilUtil::MarkChanged(grid, to, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+    }
+
+    // ------------------------------------------------------------------ MoistureJob
+    void MoistureJob::Execute(int chunk)
+    {
+        if (chunkWet[chunk] == 0) { chunkResult[chunk] = 0; return; }
+        int3 lo = SoilUtil::WetCoord(grid, chunk) * SoilUtil::WetBrick;
+        int3 hi = math::min(lo + SoilUtil::WetBrick, grid.size);
+        bool changed = false, crossed = false;
+        for (int z = lo.z; z < hi.z; z++)
+        for (int y = lo.y; y < hi.y; y++)
+        for (int x = lo.x; x < hi.x; x++)
+        {
+            int i = grid.Index(x, y, z);
+            float before = moistureIn[i];
+            float nm = Cell(i, int3(x, y, z));
+            moistureOut[i] = nm;
+            if (nm != before)
+            {
+                changed = true;
+                // Erde wird so trocken, dass sie abbröckeln kann (oder wieder fester): Physik muss hinsehen.
+                if (cells[i] == CellType::Soil && (before < p.crumbleMoisture) != (nm < p.crumbleMoisture)) crossed = true;
+            }
+        }
+        chunkResult[chunk] = (byte)(crossed ? 3 : changed ? 2 : 1);
+    }
+
+    float MoistureJob::Cell(int i, int3 q) const
+    {
+        byte t = cells[i];
+        if (t == CellType::Air) return 0.0f;
+
+        float m = moistureIn[i];
+        float flux = 0.0f;
+
+        flux += Exchange(t, q + int3(1, 0, 0), m);
+        flux += Exchange(t, q + int3(-1, 0, 0), m);
+        flux += Exchange(t, q + int3(0, 0, 1), m);
+        flux += Exchange(t, q + int3(0, 0, -1), m);
+        flux += Exchange(t, q + int3(0, -1, 0), m);
+
+        int3 up = q + int3(0, 1, 0);
+        if (grid.InBounds(up))
+        {
+            int ui = grid.Index(up);
+            if (cells[ui] != CellType::Air)
+            {
+                float mu = moistureIn[ui];
+                flux += Contact(t, cells[ui]) * p.diffusion * (mu - m);
+                flux += p.gravityFlow * math::max(0.0f, mu - p.fieldCapacity) * (1.0f - m); // von oben nachsickern
+            }
+            else
+            {
+                flux -= p.evaporation * m;                     // freie Oberfläche verdunstet
+                // Ausgeworfene Krümel draußen trocknen an der Luft (Hügel werden krümelig und flacher).
+                if (t == CellType::Loose && q.y >= initialHeight[grid.Column(q)] - 2)
+                    flux -= p.looseDrying * m;
+            }
+        }
+
+        int3 down = q + int3(0, -1, 0);
+        if (grid.InBounds(down))
+        {
+            int di = grid.Index(down);
+            if (cells[di] != CellType::Air)
+                flux -= p.gravityFlow * math::max(0.0f, m - p.fieldCapacity) * (1.0f - moistureIn[di]); // nach unten abgeben
+        }
+
+        float nm = math::saturate(m + flux * seconds);
+
+        if (SoilUtil::MoistureBucket(t, nm) != SoilUtil::MoistureBucket(t, m))
+            chunkDirty[grid.ChunkOf(q)] = 1;
+        return nm;
+    }
+
+    float MoistureJob::Exchange(byte t, int3 n, float m) const
+    {
+        if (!grid.InBounds(n)) return 0.0f;
+        int ni = grid.Index(n);
+        byte tn = cells[ni];
+        if (tn == CellType::Air) return 0.0f;
+        return Contact(t, tn) * p.diffusion * (moistureIn[ni] - m);
+    }
+
+    // ------------------------------------------------------------------ CopyChunksJob
+    void CopyChunksJob::Execute(int chunk)
+    {
+        if (chunkResult[chunk] < 2) return; // ohne Änderung ist die neue Feuchte gleich der alten
+        int3 lo = SoilUtil::WetCoord(grid, chunk) * SoilUtil::WetBrick;
+        int3 hi = math::min(lo + SoilUtil::WetBrick, grid.size);
+        for (int z = lo.z; z < hi.z; z++)
+        for (int y = lo.y; y < hi.y; y++)
+        {
+            int start = grid.Index(lo.x, y, z), end = start + (hi.x - lo.x);
+            for (int i = start; i < end; i++) dst[i] = src[i];
+        }
+    }
+
+    // ------------------------------------------------------------------ MoistureWetJob
+    void MoistureWetJob::Execute()
+    {
+        for (int i = 0; i < chunkWet.Length(); i++) chunkWet[i] = 0;
+        int3 n = SoilUtil::WetBricks(grid);
+        for (int i = 0; i < chunkResult.Length(); i++)
+        {
+            if (chunkResult[i] < 2) continue;
+            int3 c = SoilUtil::WetCoord(grid, i);
+            if (chunkResult[i] == 3)
+            {
+                int3 lo = c * SoilUtil::WetBrick;
+                int h = math::min(SoilUtil::WetBrick, grid.size.y - lo.y);
+                uint bits = ((1u << h) - 1u) << (lo.y % GridInfo::ChunkSize);
+                int ch = grid.ChunkOf(lo);
+                chunkAirLayers[ch] = chunkAirLayers[ch] & ~bits;
+            }
+            Wet(c, n);
+            Wet(c + int3(1, 0, 0), n); Wet(c + int3(-1, 0, 0), n);
+            Wet(c + int3(0, 1, 0), n); Wet(c + int3(0, -1, 0), n);
+            Wet(c + int3(0, 0, 1), n); Wet(c + int3(0, 0, -1), n);
+        }
+    }
+
+    void MoistureWetJob::Wet(int3 c, int3 n)
+    {
+        if (math::any(c < 0) || math::any(c >= n)) return;
+        chunkWet[SoilUtil::WetIndex(grid, c)] = 1;
+    }
+
+    // ------------------------------------------------------------------ MoistureStatsJob
+    void MoistureStatsJob::Execute()
+    {
+        double sum = 0;
+        double n = 0;
+        for (int i = 0; i < cells.Length(); i++)
+        {
+            if (cells[i] == CellType::Air) continue;
+            sum += moisture[i];
+            n += 1;
+        }
+        result[0] = sum;
+        result[1] = n;
+    }
+}

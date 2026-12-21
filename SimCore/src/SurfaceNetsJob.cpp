@@ -1,0 +1,270 @@
+// Portiert aus Assets/AntSim/Runtime/SurfaceNetsJob.cs (bitgleich, siehe SimCore/PORTING.md).
+#include "antsim/SurfaceNetsJob.h"
+
+namespace AntSim
+{
+    bool SurfaceNetsJob::Solid(int3 p) const
+    {
+        if (!grid.InBounds(p)) return false;
+        if (cells[grid.Index(p)] == CellType::Air) return false;
+        return !cut.IsCut(p, grid.size);
+    }
+
+    float SurfaceNetsJob::Raw(int3 p) const
+    {
+        if (p.y >= grid.size.y) return 0.0f;
+        p = math::clamp(p, int3::zero(), grid.size - 1);
+        return cells[grid.Index(p)] == CellType::Air ? 0.0f : 1.0f;
+    }
+
+    float SurfaceNetsJob::Density(int3 p) const
+    {
+        bool outside = !grid.InBounds(p) && p.y < grid.size.y;
+        if (outside || (grid.InBounds(p) && cut.IsCut(p, grid.size))) return 0.0f; // Glas und Schnitt bleiben eben
+        float sum = 0.0f;
+        for (int dz = -1; dz <= 1; dz++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            int k = math::abs(dx) + math::abs(dy) + math::abs(dz);
+            float w = k == 0 ? 1.0f : k == 1 ? 0.5f : k == 2 ? 0.25f : 0.125f;
+            sum += w * Raw(p + int3(dx, dy, dz));
+        }
+        float blur = sum / 8.0f;
+        return Solid(p) ? 0.5f + 0.5f * blur : 0.5f * blur;
+    }
+
+    int SurfaceNetsJob::DensityIndex(int3 p) const
+    {
+        int3 l = p - cubeLo;
+        int3 ds = mapSize + 1;
+        return l.x + ds.x * (l.y + ds.y * l.z);
+    }
+
+    int SurfaceNetsJob::MapIndex(int3 cube) const
+    {
+        int3 l = cube - cubeLo;
+        return l.x + mapSize.x * (l.y + mapSize.y * l.z);
+    }
+
+    void SurfaceNetsJob::Execute()
+    {
+        const int S = GridInfo::ChunkSize;
+        int3 lo = chunk * S;
+        pHi = math::min(lo + S, grid.size);
+        // Der erste Chunk jeder Achse besitzt auch die Kante zur Glasscheibe (Sample -1).
+        pLo = int3(lo.x == 0 ? -1 : lo.x, lo.y == 0 ? -1 : lo.y, lo.z == 0 ? -1 : lo.z);
+        cubeLo = pLo - 1;
+        mapSize = pHi - cubeLo; // Würfel cubeLo .. pHi-1
+
+        // ---- Pass 0: weiche Dichte an allen Eckpunkten ----
+        for (int z = cubeLo.z; z <= pHi.z; z++)
+        for (int y = cubeLo.y; y <= pHi.y; y++)
+        for (int x = cubeLo.x; x <= pHi.x; x++)
+        {
+            int3 q = int3(x, y, z);
+            density[DensityIndex(q)] = Density(q);
+        }
+
+        // ---- Pass 1: Vertex je Würfel mit Vorzeichenwechsel ----
+        int vcount = 0;
+        for (int z = cubeLo.z; z < pHi.z; z++)
+        for (int y = cubeLo.y; y < pHi.y; y++)
+        for (int x = cubeLo.x; x < pHi.x; x++)
+        {
+            int3 q = int3(x, y, z);
+            int mi = MapIndex(q);
+            vertexMap[mi] = -1;
+
+            int mask = 0;
+            float4x2 f{};
+            for (int k = 0; k < 8; k++)
+            {
+                int3 o = int3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+                float d = density[DensityIndex(q + o)];
+                if (k < 4) f.c0[k] = d; else f.c1[k - 4] = d;
+                if (d > 0.5f) mask |= 1 << k;
+            }
+            if (mask == 0 || mask == 255) continue;
+
+            // Schnittpunkte der Dichte 0,5 auf den Kanten mit Wechsel mitteln
+            float3 sum = float3::zero();
+            int n = 0;
+            float3 grad = float3::zero();
+            for (int k = 0; k < 8; k++)
+            {
+                float3 o = float3((float)(k & 1), (float)((k >> 1) & 1), (float)((k >> 2) & 1));
+                grad += F(f, k) * (o * 2.0f - 1.0f);
+            }
+            for (int e = 0; e < 12; e++)
+            {
+                int axis = e >> 2;
+                int a = e & 3;
+                int3 c0 = axis == 0 ? int3(0, a & 1, a >> 1) : axis == 1 ? int3(a & 1, 0, a >> 1) : int3(a & 1, a >> 1, 0);
+                int3 c1 = c0;
+                c1[axis] = 1;
+                int k0 = c0.x | (c0.y << 1) | (c0.z << 2);
+                int k1 = c1.x | (c1.y << 1) | (c1.z << 2);
+                if (((mask >> k0) & 1) == ((mask >> k1) & 1)) continue;
+                float f0 = F(f, k0), f1 = F(f, k1);
+                float tEdge = math::clamp((0.5f - f0) / (f1 - f0), 0.02f, 0.98f);
+                sum += math::lerp(float3(c0), float3(c1), tEdge);
+                n++;
+            }
+
+            float3 local = sum / (float)n;                // 0..1 innerhalb des Würfels
+
+            // An Glas und Schnittfläche liegt der Sand platt an: Punkte genau in die Ebene legen und die
+            // Normale nur aus fest/leer bestimmen.
+            int wallAxes = WallAxes(q);
+            if (wallAxes != 0)
+            {
+                grad = float3::zero();
+                for (int k = 0; k < 8; k++)
+                {
+                    float3 o = float3((float)(k & 1), (float)((k >> 1) & 1), (float)((k >> 2) & 1));
+                    grad += (float)((mask >> k) & 1) * (o * 2.0f - 1.0f);
+                }
+                for (int a = 0; a < 3; a++)
+                    if ((wallAxes & (1 << a)) != 0) local[a] = 0.5f;
+            }
+            float3 pos = grid.origin + (float3(q) + local + 0.5f) * grid.cell;
+            float3 nrm = math::normalizesafe(-grad, float3(0.0f, 1.0f, 0.0f));
+
+            vertices[vcount] = pos;
+            normals[vcount] = nrm;
+            float3 an = math::abs(nrm);
+            float2 uv = an.y >= an.x && an.y >= an.z ? pos.xz() : an.x >= an.z ? pos.zy() : pos.xy();
+            uvs[vcount] = uv / textureTile;
+            wetness[vcount] = Wetness(q);
+            vertexMap[mi] = vcount;
+            vcount++;
+        }
+
+        // ---- Pass 2: Vierecke je Kante zwischen fest und leer zählen ----
+        int4x2 quadCount{};
+        for (int z = pLo.z; z < pHi.z; z++)
+        for (int y = pLo.y; y < pHi.y; y++)
+        for (int x = pLo.x; x < pHi.x; x++)
+        {
+            int3 p = int3(x, y, z);
+            bool sp = Solid(p);
+            for (int axis = 0; axis < 3; axis++)
+            {
+                int3 q = p;
+                q[axis] += 1;
+                if (!InQuadRange(p, axis)) continue;
+                bool sq = Solid(q);
+                if (sp == sq) continue;
+                Add(quadCount, Bucket(sp ? p : q), 1);
+            }
+        }
+
+        int start = 0;
+        int4x2 cursor{};
+        for (int s = 0; s < Submeshes; s++)
+        {
+            counts[1 + s] = start;
+            counts[7 + s] = Get(quadCount, s) * 6;
+            Add(cursor, s, start);
+            start += Get(quadCount, s) * 6;
+        }
+
+        // ---- Pass 3: Indizes schreiben ----
+        for (int z = pLo.z; z < pHi.z; z++)
+        for (int y = pLo.y; y < pHi.y; y++)
+        for (int x = pLo.x; x < pHi.x; x++)
+        {
+            int3 p = int3(x, y, z);
+            bool sp = Solid(p);
+            for (int axis = 0; axis < 3; axis++)
+            {
+                int3 q = p;
+                q[axis] += 1;
+                if (!InQuadRange(p, axis)) continue;
+                bool sq = Solid(q);
+                if (sp == sq) continue;
+
+                int3 u = int3::zero(), v = int3::zero();
+                u[(axis + 1) % 3] = 1;
+                v[(axis + 2) % 3] = 1;
+                int i00 = vertexMap[MapIndex(p - u - v)];
+                int i10 = vertexMap[MapIndex(p - v)];
+                int i11 = vertexMap[MapIndex(p)];
+                int i01 = vertexMap[MapIndex(p - u)];
+
+                int sm = Bucket(sp ? p : q);
+                int idx = Get(cursor, sm);
+                if (!sp)
+                {
+                    // Außenseite zeigt in -axis: Reihenfolge umdrehen
+                    int tmp = i10; i10 = i01; i01 = tmp;
+                }
+                // Das Viereck entlang der Diagonale teilen, bei der beide Dreiecke nach außen zeigen.
+                float3 outward = float3::zero();
+                outward[axis] = sp ? 1.0f : -1.0f;
+                float3 v00 = vertices[i00], v10 = vertices[i10], v11 = vertices[i11], v01 = vertices[i01];
+                float splitA = math::min(math::dot(math::cross(v10 - v00, v11 - v00), outward),
+                                         math::dot(math::cross(v11 - v00, v01 - v00), outward));
+                float splitB = math::min(math::dot(math::cross(v10 - v00, v01 - v00), outward),
+                                         math::dot(math::cross(v11 - v10, v01 - v10), outward));
+                if (splitA >= splitB)
+                {
+                    indices[idx] = i00; indices[idx + 1] = i10; indices[idx + 2] = i11;
+                    indices[idx + 3] = i00; indices[idx + 4] = i11; indices[idx + 5] = i01;
+                }
+                else
+                {
+                    indices[idx] = i00; indices[idx + 1] = i10; indices[idx + 2] = i01;
+                    indices[idx + 3] = i10; indices[idx + 4] = i11; indices[idx + 5] = i01;
+                }
+                Add(cursor, sm, 6);
+            }
+        }
+
+        counts[0] = vcount;
+    }
+
+    bool SurfaceNetsJob::Wall(int3 p) const { return grid.IsGlass(p) || (grid.InBounds(p) && cut.IsCut(p, grid.size)); }
+
+    int SurfaceNetsJob::WallAxes(int3 q) const
+    {
+        int wm = 0;
+        for (int k = 0; k < 8; k++)
+            if (Wall(q + int3(k & 1, (k >> 1) & 1, (k >> 2) & 1))) wm |= 1 << k;
+        if (wm == 0) return 0;
+        int result = 0;
+        // Ecken mit o[a] = 0 bzw. 1: x 0x55/0xAA, y 0x33/0xCC, z 0x0F/0xF0
+        if (IsSide(wm, 0x55, 0xAA)) result |= 1;
+        if (IsSide(wm, 0x33, 0xCC)) result |= 2;
+        if (IsSide(wm, 0x0F, 0xF0)) result |= 4;
+        return result;
+    }
+
+    float2 SurfaceNetsJob::Wetness(int3 q) const
+    {
+        float wSum = 0.0f, mSum = 0.0f, lSum = 0.0f;
+        for (int dz = -1; dz <= 2; dz++)
+        for (int dy = -1; dy <= 2; dy++)
+        for (int dx = -1; dx <= 2; dx++)
+        {
+            int3 c = q + int3(dx, dy, dz);
+            if (!grid.InBounds(c)) continue;
+            int i = grid.Index(c);
+            byte t = cells[i];
+            if (t == CellType::Air) continue;
+            bool inner = dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1 && dz >= 0 && dz <= 1;
+            float w = inner ? 2.0f : 1.0f;
+            wSum += w;
+            mSum += w * moisture[i];
+            if (t == CellType::Loose) lSum += w;
+        }
+        return wSum > 0.0f ? float2(mSum / wSum, lSum / wSum) : float2(0.45f, 0.0f);
+    }
+
+    int SurfaceNetsJob::Bucket(int3 p) const
+    {
+        int i = grid.Index(p);
+        return SoilUtil::MoistureBucket(cells[i], moisture[i]);
+    }
+}

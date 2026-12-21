@@ -1,0 +1,158 @@
+// Port von Assets/AntSim/Runtime/AntJobs.cs Zeile 1–989: AntDecideJob, AntApplyJob, AntUtil.
+// (Der Rest von AntJobs.cs – BroodJob, NestFieldJob, CrowdCountJob, NestVolumeJob, PheromoneDecayJob – steht in AntNestJobs.h.)
+// Namen und Rechenschritte 1:1 wie in C# (siehe SimCore/PORTING.md).
+#pragma once
+#include <cstdint>
+#include "antsim/umath.h"
+#include "antsim/Native.h"
+#include "antsim/SimTypes.h"
+#include "antsim/AntSettings.h"
+#include "antsim/SoilSystem.h"
+
+namespace AntSim
+{
+    struct AntFood; // antsim/Nutrition.h
+
+    /// Hilfsfunktionen des Ameisenverhaltens.
+    struct AntUtil
+    {
+        /// Ist eine Zelle draußen an der Oberfläche? Nicht draußen ist, wer Erde über sich hat (Gang)
+        /// oder tiefer steht als das ursprüngliche Gelände (Schacht). Erdhügel aus abgelegten Körnern
+        /// zählen zur Oberfläche, so verwechseln die Ameisen den Fuß eines Hügels nicht mit dem Nest.
+        static bool AtSurface(const GridInfo& grid, const NativeArray<int>& heightMap, const NativeArray<int>& initialHeight, int3 c)
+        {
+            int col = grid.Column(c);
+            if (c.y < heightMap[col]) return false; // Erde über dem Kopf
+            return c.y >= initialHeight[col] - 2;
+        }
+
+        /// Richtung (eine der 26 Nachbarzellen) aus Index 0..26 (13 = keine).
+        static int3 DirFromIndex(int k) { return int3(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1); }
+        static int DirIndex(int3 d) { return (d.x + 1) + 3 * (d.y + 1) + 9 * (d.z + 1); }
+    };
+
+    /// Entscheidet für jede Ameise parallel (alle CPU-Kerne), wohin sie läuft und ob sie gräbt oder ablegt.
+    /// Der Boden wird hier nur gelesen. Änderungen am Boden macht danach AntApplyJob nacheinander,
+    /// damit sich zwei Ameisen nie um dasselbe Korn streiten.
+    struct AntDecideJob
+    {
+        GridInfo grid{};
+        AntParams p{};
+        float dt = 0.0f;
+        int3 nestEntrance;
+        /// 0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf, Gänge zu graben (Grab-Stopp).
+        float digDemand = 0.0f;
+        /// 0..1: Wie viel Tiefe fehlt dem Nest noch?
+        float deepen = 0.0f;
+        CrowdGrid crowdGrid{};
+        NativeArray<Brood> brood;          // [ReadOnly]
+
+        NativeArray<byte> cells;           // [ReadOnly]
+        NativeArray<int> crowd;            // [ReadOnly]
+        NativeArray<float4> chambers;      // [ReadOnly]
+        NativeArray<float4> shapes;        // [ReadOnly]
+        NativeArray<float> moisture;       // [ReadOnly]
+        NativeArray<float> digPher;        // [ReadOnly]
+        NativeArray<float> trailPher;      // [ReadOnly]
+        NativeArray<float> buildPher;      // [ReadOnly]
+        NativeArray<ushort> distOut;       // [ReadOnly]
+        NativeArray<ushort> distRest;      // [ReadOnly]
+        NativeArray<ushort> distBrood;     // [ReadOnly]
+        NativeArray<ushort> distPupa;      // [ReadOnly]
+        NativeArray<byte> exitMark;        // [ReadOnly]
+        NativeArray<int> heightMap;        // [ReadOnly]
+        NativeArray<int> initialHeight;    // [ReadOnly]
+
+        /// Tempo-Faktor aus der Bewegungsschicht (AntMotion): Laufphasen, Stopps, Putzen, Begegnungen.
+        NativeArray<float> gait;           // [ReadOnly]
+
+        /// Ernährung (Nutrition): Kropf und Vorrat je Ameise, Futterstellen. foodOn = 0: ohne Hunger.
+        NativeArray<AntFood> food;         // [ReadOnly]
+        NativeArray<float4> foodSources;   // [ReadOnly]
+        /// Futterspur auf der Oberfläche (je Spalte x/z).
+        NativeArray<float> foodTrail;      // [ReadOnly]
+        /// [0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.
+        NativeArray<float> recruit;        // [ReadOnly]
+        byte foodOn = 0;
+        float cropCapacity = 0.0f;
+
+        NativeArray<Ant> ants;
+        NativeArray<AntIntent> intents;
+
+        static constexpr int ModeWork = 0, ModeCarry = 1, ModeRest = 2, ModeForage = 3, ModeBrood = 4;
+        /// So lange (s) sucht eine Amme mit Puppe die Puppenkammer, dann legt sie sie im Nest ab.
+        static constexpr float BroodCarryMax = 90.0f;
+        static constexpr ushort Far = 0xFFFF; // = AntSystem::Far (ushort.MaxValue)
+
+        void Execute(int i);
+
+        float CropFill(int i, const Ant& a);
+        /// Geht eine ruhende Arbeiterin jetzt hinaus, Futter suchen?
+        bool StartForaging(Ant& a, int i, bool nurse);
+        /// Sammlerin: Kropf voll → heim; Futterstelle merken; leere Futterstelle vergessen.
+        void Forage(Ant& a, int i);
+        /// Sammlerin auf dem Heimweg (voller Kropf oder zu lange erfolglos gesucht)?
+        bool Returning(const Ant& a);
+        /// Angekommen in a.cell: graben, ablegen oder die nächste Zelle wählen.
+        void Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder = false);
+        bool AtSurface(int3 c);
+        /// Wohin trägt eine Amme ihr Stück Brut? Puppen in die Puppenkammer, Eier und Larven zur Königin.
+        NativeArray<ushort> BroodField(const Ant& a);
+        /// Zählt freie Zellen im Würfel mit Radius r um c (ohne c selbst). Glas zählt mit glassWeight.
+        float Openness(int3 c, int r, float glassWeight);
+        float SmellAhead(int3 n, int3 d, const NativeArray<float>& field);
+        bool HasAirFace(int3 q);
+        bool IsAirIn(int3 q);
+        bool IsAirCell(int3 q);
+        void Contacts(int3 n, int& soilFaces, int& glassFaces);
+        void Count(int3 q, int& soil, int& glass);
+        static float DigMoistureFactor(float m);
+        int GlassDist(int3 q);
+        /// Wo wird gegraben? 1. vorgezeichnete Ausgänge, 2. Kammern, die wachsen sollen, 3. Gang-Enden.
+        int ChooseDigTarget(Ant& a, int3 c, int ci, bool worker);
+        /// Wie weit ein Gang hier werden darf (Offenheit, ab der kaum noch weitergegraben wird).
+        float TunnelWidthTarget(const Ant& a, int3 c);
+        bool InChamber(int3 q, int4 nearK, int count);
+        bool ShouldDrop(Ant& a, int3 c, int ci);
+    };
+
+    /// Führt die Grab- und Ablege-Wünsche nacheinander aus, legt Duftspuren, plant neue Kammern
+    /// und befreit verschüttete Ameisen.
+    struct AntApplyJob
+    {
+        GridInfo grid{};
+        AntParams p{};
+
+        /// Einziger Schreibzugriff auf den Boden: Korn nehmen / Korn ablegen.
+        SoilEdit soil{};
+        NativeArray<Ant> ants;
+        NativeArray<AntIntent> intents;    // [ReadOnly]
+        NativeArray<float> digPher;
+        NativeArray<float> trailPher;
+        NativeArray<float> buildPher;
+        NativeArray<byte> exitMark;
+        NativeArray<int> stats;
+        NativeArray<int> heightMap;        // [ReadOnly]
+        NativeArray<int> initialHeight;    // [ReadOnly]
+        NativeArray<float4> chambers;
+        NativeArray<float4> shapes;
+        /// Brut: getragene Puppen wandern mit ihrer Amme, abgelegte bleiben liegen.
+        NativeArray<Brood> brood;
+
+        float dt = 0.0f;
+        int64_t tick = 0;
+        byte foodOn = 0;
+        NativeArray<AntFood> food;         // [ReadOnly]
+        /// Futterspur je Spalte; wird hier gelegt und verfliegt hier.
+        NativeArray<float> foodTrail;
+        /// [0] = Anregung durch Heimkehrerinnen, [1] = Hunger der Kolonie (für den nächsten Tick).
+        NativeArray<float> recruit;
+        /// [0] = verlassenes Gang-Ende (Zellindex), an dem eine Kammer entstehen soll (NestFieldJob), -1 = keins.
+        NativeArray<int> tipRequest;
+
+        bool InAnyChamber(int3 q);
+        /// Neue Kammer planen (entlang der Gänge alle paar Zentimeter, erst klein mit Stufe 0,5).
+        void MaybePlanChamber(int3 dug, Random& rng, bool atTip);
+        void Execute();
+    };
+}

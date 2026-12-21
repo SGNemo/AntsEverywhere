@@ -27,6 +27,7 @@ namespace ColonyLab
                 if (args[0] == "run") return Run(args.Skip(1).ToArray());
                 if (args[0] == "motion") return MotionLab.Run(args.Skip(1).ToArray());
                 if (args[0] == "export") return Export.Run(args.Skip(1).ToArray());
+                if (args[0] == "trace") return Trace.Run(args.Skip(1).ToArray());
                 Console.Error.WriteLine($"Unbekannter Befehl '{args[0]}'.");
                 Help();
                 return 2;
@@ -80,7 +81,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 Console.WriteLine($"{f.Name} = {Convert.ToString(f.GetValue(a), C)}");
         }
 
-        sealed class Options
+        internal sealed class Options
         {
             public double Hours = 2, Snap = -1;
             public List<uint> Seeds = new() { 1 };
@@ -90,7 +91,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             public int Jobs;
         }
 
-        static Options Parse(string[] a)
+        internal static Options Parse(string[] a)
         {
             var o = new Options();
             for (int i = 0; i < a.Length; i++)
@@ -126,7 +127,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             return o;
         }
 
-        static (SoilSettings, AntSettings, MotionSettings) MakeSettings(Options o)
+        internal static (SoilSettings, AntSettings, MotionSettings) MakeSettings(Options o)
         {
             var soil = new SoilSettings();
             var ants = new AntSettings();

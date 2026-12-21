@@ -1,0 +1,139 @@
+// Portiert aus Assets/AntSim/Runtime/SoilSystem.cs (bitgleich, siehe SimCore/PORTING.md).
+#pragma once
+#include <cstdint>
+#include "antsim/umath.h"
+#include "antsim/Native.h"
+#include "antsim/SimTypes.h"
+#include "antsim/SoilSettings.h"
+#include "antsim/SoilJobs.h"
+
+namespace AntSim
+{
+    /// Schnittstelle Ameisen → Boden: Das ist der EINZIGE Weg, wie Ameisen den Boden verändern.
+    /// Ameisen nehmen ein Korn heraus (TakeGrain) oder legen eins ab (PlaceGrain). Alles, was danach mit
+    /// dem Sand passiert (abbröckeln, rutschen, Feuchte, neu zeichnen), regelt die Sandphysik selbst.
+    /// Lesen dürfen Ameisen Cells, Moisture, HeightMap und InitialHeight direkt (nur lesend).
+    struct SoilEdit
+    {
+        GridInfo grid;
+        int activeTicks = 0;
+        NativeArray<byte> cells;
+        NativeArray<float> moisture;
+        NativeArray<byte> chunkDirty;
+        NativeArray<byte> chunkActive;
+        NativeArray<uint> chunkLayers;
+        NativeArray<byte> chunkWet;
+        NativeArray<byte> columnDirty;
+
+        bool IsAir(int3 q) const { return grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air; }
+
+        /// Löst das Korn in Zelle index (Erde oder loser Sand). Gibt false zurück, wenn dort nichts liegt.
+        /// grainMoisture ist die Feuchte des Korns (die Ameise trägt sie mit). (C#: out float)
+        bool TakeGrain(int index, float& grainMoisture);
+
+        /// Legt ein loses Korn mit der Feuchte m in die leere Zelle index. False, wenn sie belegt ist.
+        bool PlaceGrain(int index, float m);
+
+        /// Nach dem Graben: Bleibt daneben ein einzelner Erdkrümel stehen (fast rundherum Luft),
+        /// bricht er ab und wird zu losem Sand. (In C# private.)
+        void LoosenCrumbs(int3 dug);
+    };
+
+    /// Bereich Sandphysik: der Erdblock (Körner-Raster mit Feuchte) und alles, was der Sand von selbst tut.
+    /// Liest nichts von den Ameisen.
+    ///
+    /// Besitz: Settings ist ein Zeiger auf die Einstellungen des Aufrufers (wie die C#-Referenz); der Aufrufer
+    /// muss sie am Leben halten, solange das SoilSystem benutzt wird. Speicher wird mit Dispose() freigegeben
+    /// (kein Destruktor, NativeArray-Kopien teilen sich den Speicher wie in C#).
+    /// Die in C# privaten Felder (moistureTmp, chunkWet, ..., p, seed) sind hier öffentlich (für Trace/Tests).
+    class SoilSystem
+    {
+    public:
+        /// So viele Ticks schaut die Physik nach einer Änderung in einem Chunk genauer hin.
+        static constexpr int ActiveTicks = 40;
+
+        SoilSettings* Settings = nullptr;
+        GridInfo Grid;
+
+        /// CellType je Zelle (Index über Grid.Index).
+        NativeArray<byte> Cells;
+        /// Feuchte 0..1 je Zelle (Luft = 0).
+        NativeArray<float> Moisture;
+        /// Höchste feste Zelle je Spalte (x + sizeX·z), wird alle 10 Ticks erneuert.
+        NativeArray<int> HeightMap;
+        /// Ursprüngliche Geländehöhe je Spalte (ändert sich nie).
+        NativeArray<int> InitialHeight;
+        /// 1 = Chunk muss neu gezeichnet werden (setzt die Darstellung wieder auf 0).
+        NativeArray<byte> ChunkDirty;
+        /// > 0 = in diesem Chunk ist gerade etwas in Bewegung.
+        NativeArray<byte> ChunkActive;
+        /// Je Chunk ein Bit pro Schicht (y): 1 = dort kann gerade etwas rutschen oder einbrechen.
+        NativeArray<uint> ChunkLayers;
+        /// Zähler, Index siehe SoilStat.
+        NativeArray<int> Stats;
+
+        /// Höchste ursprüngliche Erdoberfläche (Zelle).
+        int SoilTop = 0;
+
+        // ---- in C# private ----
+        NativeArray<float> moistureTmp;
+        NativeArray<byte> chunkWet;      // je Brick (8³ Zellen, SoilUtil.WetBrick): 1 = Feuchte beim nächsten Mal neu rechnen
+        NativeArray<byte> chunkResult;   // Ergebnis des letzten Feuchte-Schritts je Brick
+        NativeArray<byte> columnDirty;   // 1 = Höhenkarte dieser Spalte neu bestimmen
+        NativeArray<uint> chunkAirLayers; // je Chunk: Schichten, in denen beim letzten Ansehen nichts zu tun war
+        NativeArray<double> statSum;
+        SoilParams p;
+        uint seed = 0;
+
+        /// Schreibzugriff für die Ameisen (siehe SoilEdit). C#: Eigenschaft Edit.
+        SoilEdit Edit() const
+        {
+            SoilEdit e;
+            e.grid = Grid; e.activeTicks = ActiveTicks;
+            e.cells = Cells; e.moisture = Moisture; e.chunkDirty = ChunkDirty; e.chunkActive = ChunkActive; e.chunkLayers = ChunkLayers;
+            e.chunkWet = chunkWet; e.columnDirty = columnDirty;
+            return e;
+        }
+
+        /// s muss leben, solange das System benutzt wird (es wird nur der Zeiger gemerkt).
+        void Init(SoilSettings* s, uint seed);
+
+        /// Höhenkarte sofort neu berechnen (z. B. nach dem Aufbau).
+        void UpdateHeightMapNow() { ScheduleHeightMap(true); }
+
+        /// Höhenkarte erneuern – nur die Spalten, in denen sich seit dem letzten Mal etwas geändert hat (all = alle).
+        /// (C#: JobHandle ScheduleHeightMap(JobHandle dependsOn, bool all = false))
+        void ScheduleHeightMap(bool all = false);
+
+        /// Ein Simulationsschritt der Sandphysik (läuft nach den Ameisen): Körner fallen und rutschen,
+        /// Erde bricht ein, alle 100 Ticks gleicht sich die Feuchte aus. (C#: long tick, gibt JobHandle zurück)
+        void ScheduleTick(int64_t tick, float tickSeconds);
+
+        /// Leert eine Zelle beim Aufbau (z. B. Gründungskammer der Königin).
+        void Carve(int3 c);
+
+        bool IsAir(int3 c) const { return Grid.InBounds(c) && Cells[Grid.Index(c)] == CellType::Air; }
+
+        /// Alles neu zeichnen und die Physik überall genau hinsehen lassen.
+        void MarkAllDirty();
+
+        /// Wie viele Bricks (8³ Zellen) der nächste Feuchte-Schritt rechnen muss (Rest ruht) – für Messungen.
+        int MoistureBricksToCompute() const
+        {
+            int n = 0; for (int i = 0; i < chunkWet.Length(); i++) n += chunkWet[i] != 0 ? 1 : 0; return n;
+        }
+
+        /// Durchschnittliche Feuchte aller Bodenzellen.
+        float AverageMoisture();
+
+        /// Gießt Wasser auf die Erde um eine Spalte (x, z) herum.
+        void WaterAt(int cx, int cz, int radius = 14, float amount = 0.6f);
+
+        /// Trocknet den ganzen Boden stark aus – gut, um Einstürze zu beobachten.
+        void DryOut();
+
+        void Dispose();
+
+        void Generate(); // in C# private
+    };
+}
