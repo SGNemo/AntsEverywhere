@@ -7,6 +7,7 @@
 //        Rechnet M Minuten vor, dann F Körper-Frames (R Bilder/s, X-fach Zeitraffer) und misst, wie weit die
 //        gezeichneten Körper in Sand/Glas, in Brut und ineinander stecken, und die Rechenzeit je Frame.
 //        --old = Vergleich mit dem alten Stand (Kasten-Abstand, keine Kapsel-Kollision).
+//   antsim habitat [--small] [--set ...]   prüft die feste Umgebung: Karte, Tagesgang, Läuse, Vorräte, Eingriffe
 //   antsim verkehr [--seed N] [--hours H] [--set ...]
 //        Verkehr im Gang und Tempo nach Wärme: Anteil der Ameisen im Nest, die in einem überfüllten Gangstück stehen,
 //        mittlere Belegung je Kapazität, Tempo-Faktor nach Temperatur (Vergleich: --set motion.traffic=0).
@@ -15,6 +16,7 @@
 #include "antsim/SettingsTable.h"
 #include "antsim/AntRig.h"
 #include "antsim/SoilSdf.h"
+#include "Abnahme.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -27,6 +29,7 @@
 using namespace AntSim;
 
 void YearStatus(AntSim::SimWorld& w); // cli/year.cpp
+int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, uint seed); // habitat.cpp
 
 
 namespace
@@ -184,6 +187,12 @@ namespace
         }
         double secs = (Jobs::NowMs() - t0) / 1000.0;
         std::printf("Simuliert %.2f h in %.1f s (Seed %u)\n", w.SimulatedSeconds() / 3600.0, secs, o.seed);
+        if (w.Habitat.On)
+        {
+            const auto& hs = w.Habitat.Stats;
+            std::printf("Umgebung: %d Entnahmen, %d Trinkvorgänge, %d Läuse, %d betastet, %d Beutestücke, %d Körner weggewischt\n", hs[HabitatStat::Drinks],
+                        w.Motion.Food.Stats[FoodStat::Drinks], w.Habitat.AphidCount(), hs[HabitatStat::Taps], hs[HabitatStat::PreyCuts], hs[HabitatStat::GrainsWiped]);
+        }
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         if (o.profile)
         {
@@ -397,18 +406,20 @@ int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "antsim trace|run|bodies|jahr|params [Optionen]  (siehe SimCore/README.md)\n");
+        std::fprintf(stderr, "antsim trace|run|bodies|habitat|jahr|params [Optionen]  (siehe SimCore/README.md)\n");
         return 2;
     }
     std::string cmd = argv[1];
     Options o;
     if (cmd == "params") { Settings s; ListSettings(s.soil, s.ants, s.motion); return 0; }
+    if (cmd == "abnahme") { int r = Abnahme(argc, argv); Jobs::Shutdown(); return r; }
     if (!Parse(argc, argv, 2, o)) return 2;
     Jobs::Parallel = !o.serial;
     int rc = 2;
     if (cmd == "trace") rc = Trace(o);
     else if (cmd == "run") rc = Run(o);
     else if (cmd == "bodies") rc = Bodies(o);
+    else if (cmd == "habitat") { Settings s; if (MakeSettings(o, s)) rc = HabitatCheck(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "verkehr") rc = Verkehr(o);
     else if (cmd == "jahr") { Settings s; rc = MakeSettings(o, s) ? YearCommand(s.ants.year, 40, 8) : 2; }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());

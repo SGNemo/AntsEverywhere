@@ -26,6 +26,7 @@ namespace AntSim
     struct AntGait;     // antsim/AntMotion.h (AntMotion.h bindet diesen Header ein)
     class AntSystem;    // antsim/AntSystem.h
     class SoilSystem;   // antsim/SoilSystem.h
+    class Habitat;      // antsim/Habitat.h
 
     struct FoodRole
     {
@@ -147,6 +148,8 @@ namespace AntSim
         NativeArray<float4> Sources;
         NativeArray<int> Stats;
 
+        /// Zuckerwasser kommt aus der festen Umgebung (Lage, Reichweite, Vorrat) statt aus sourceX/sourceZ. nullptr = wie früher.
+        void UseHabitat(Habitat* h) { habitat = h; }
         void Init(FoodSettings* s, int antCount, int broodCount, CrowdGrid crowdGrid, uint seed);
         void ScheduleTick(float dt, NativeArray<AntGait> gait, AntSystem* colony, SoilSystem* soil);
         /// Kropf-Größe einer Ameise in µl (wächst mit dem Körpervolumen).
@@ -160,6 +163,7 @@ namespace AntSim
         NativeArray<float> sourceTimer;
         NativeArray<int> cellStart, cellItems, larvaStart, larvaItems;
         FoodParams fp;
+        Habitat* habitat = nullptr;
         long long tick = 0;
         int mask = 0;
         NativeArray<int> visit, stampRef, tender;

@@ -8,13 +8,16 @@ Materialien der Lebewesen (Thread "Ameisen in Unreal darstellen"). Wird von ae_a
                   Gelenkhäute zwischen den Hinterleibsplatten.
   M_AmeiseBrut    Eier (glänzend weißlich), Larven (weiß, Darm schimmert durch, wenn sie gefüttert sind),
                   Kokons (beige-braun, matt, schwarzer Kotfleck an einem Ende) – durchscheinend (Subsurface).
-  M_AmeiseHonig   Honigtropfen: bernsteinfarben, glasklar glänzend, durchscheinend.
+                  Dieselbe Rechnung zeigt (Stadium 4..7) Blattläuse, Beutestücke, Kotflecken und Schimmel.
+  M_AmeiseHonig   Honigtropfen: bernsteinfarben, glasklar glänzend, durchscheinend; mit Instanz-Daten 0 = 1 Wasser.
+  M_AmeiseFluegel Flügel der Jungköniginnen und Männchen: durchsichtig grau, braune Adern.
 
 Eingänge aus C++ (UAntCreaturesComponent, Formen aus AntMeshKit):
   Ecken-Farbe   R = Gelenkhaut / Darm / Kotfleck, G = Auge, B = Borste, A = Beine/Fühler/Mandibeln (Brut: Kopfkapsel)
   Instanz-Daten (PerInstanceCustomData)
-     Ameisen  0 = Jungtier 0..1, 1 = Kropf 0..1, 2 = Zufall 0..1, 3 = Königin
-     Brut     0 = Futter der Larve 0..1, 1 = Alter im Stadium, 2 = Zufall, 3 = Stadium (1 Ei, 2 Larve, 3 Puppe)
+     Ameisen  0 = Jungtier 0..1, 1 = Kropf 0..1, 2 = Zufall 0..1, 3 = Art (0 Arbeiterin, 1 Königin, 2 Männchen, 3 fremd)
+     Brut     0 = Futter der Larve / Zerfall 0..1, 1 = Alter, 2 = Zufall,
+              3 = Art (1 Ei, 2 Larve, 3 Puppe, 4 Blattlaus, 5 Beute, 6 Kot, 7 Schimmel)
 Die gleiche Rechnung steht als Nachbau in Tools/AntVisLab/web/page.html (Vorschaubilder ohne Unreal).
 """
 import unreal
@@ -32,14 +35,20 @@ c = lerp(c, callow, smoothstep(0.0, 1.0, D0));            // frisch geschlüpft:
 c = lerp(c, float3(0.16, 0.14, 0.11), VR * smoothstep(0.45, 1.0, D1)); // gedehnte Gelenkhaut bei vollem Kropf
 c = lerp(c, float3(0.006, 0.006, 0.006), VG);             // Facettenaugen
 c = lerp(c, float3(0.22, 0.17, 0.11), VB);                // Borsten
+// Art des Tieres (D3): 1 Königin, 2 Männchen (noch dunkler, matter), 3 fremde Ameise (leicht rötlich-grau)
+float male = saturate(1.0 - abs(D3 - 2.0) * 4.0), foreign = saturate(1.0 - abs(D3 - 3.0) * 4.0);
+c = lerp(c, c * float3(0.75, 0.75, 0.8), male);
+c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - VG));
 // feine anliegende Behaarung (Pubeszenz): seidiger, heller Schimmer bei streifendem Blick
 c += float3(0.05, 0.042, 0.032) * Fr * (1.0 - VG) * (1.0 - VB) * (1.0 - 0.6 * VA);
 Rough = lerp(lerp(lerp(0.5, 0.2, VG), 0.32, VR * D1), 0.65, VB);
+Rough = lerp(Rough, 0.62, male * (1.0 - VG));
 // Röntgen-Ansicht (Erde ausgeblendet): hellgrau, Jungtiere gelblich, kaum selbstleuchtend
 if (X > 0.5)
 {
     c = lerp(float3(0.30, 0.30, 0.33), float3(0.22, 0.19, 0.10), smoothstep(0.0, 1.0, D0)); // gedämpft (Nutzer: zu hell)
     c = lerp(c, float3(0.08, 0.08, 0.09), VG);
+    c = lerp(c, float3(0.36, 0.16, 0.12), foreign);       // Fremde im Röntgenbild rötlich
     Rough = 0.4;
 }
 Glow = c * 0.05 * X;
@@ -47,16 +56,36 @@ return c;
 """
 
 BROOD_HLSL = r"""
+// D3 = Art: 1 Ei, 2 Larve, 3 Kokon, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel
 float3 egg = float3(0.72, 0.70, 0.60);
 float3 larva = lerp(float3(0.66, 0.63, 0.54), float3(0.42, 0.33, 0.18), VR * D0 * 0.8); // Darm schimmert durch
 larva = lerp(larva, float3(0.62, 0.55, 0.42), VA);                                     // Kopfkapsel
 float3 cocoon = lerp(float3(0.55, 0.42, 0.26), float3(0.62, 0.50, 0.33), D2);
 cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                                 // Kotfleck (Mekonium)
-Rough = D3 < 1.5 ? 0.3 : (D3 < 2.5 ? 0.45 : 0.85);
-Sss = D3 < 2.5 ? 0.7 : 0.25;
-float3 col = D3 < 1.5 ? egg : (D3 < 2.5 ? larva : cocoon);
-// Röntgen-Ansicht: Brut rosa, leicht selbstleuchtend
-if (X > 0.5) { col = float3(0.45, 0.06, 0.14); Rough = 0.4; Sss = 0.1; }
+// Schwarze Bohnenlaus (Aphis fabae): matt olivschwarz, Beine und Fühler hell, Augen rotbraun
+float3 aphid = lerp(float3(0.020, 0.022, 0.014), float3(0.030, 0.034, 0.020), D2);
+aphid = lerp(aphid, float3(0.30, 0.28, 0.20), VA);
+aphid = lerp(aphid, float3(0.09, 0.02, 0.01), VG);
+// Beutestück (Fruchtfliege): gelbbraune Brust, dunkle Binden, rote Augen; zerkaut/alt (D0) dunkler, grauer
+float3 prey = lerp(float3(0.35, 0.20, 0.08), float3(0.04, 0.025, 0.015), VR);
+prey = lerp(prey, float3(0.40, 0.03, 0.02), VG);
+prey = lerp(prey, float3(0.30, 0.26, 0.20), VA * 0.5);
+prey = lerp(prey, prey * float3(0.45, 0.42, 0.40), D0);
+// Kotfleck (Toilettenecke): dunkelbraun, frisch feucht glänzend, alt (D1) trocken und matt
+float3 feces = lerp(float3(0.018, 0.012, 0.008), float3(0.035, 0.026, 0.018), D1);
+feces = lerp(feces, feces * 0.7, VR);
+// Schimmel: weißgrauer Rasen, mit dem Alter (D1) grünlich, Sporenköpfchen (VB) dunkel
+float3 mold = lerp(float3(0.62, 0.62, 0.58), float3(0.30, 0.36, 0.22), D1);
+mold = lerp(mold, lerp(float3(0.25, 0.25, 0.22), float3(0.05, 0.07, 0.04), D1), VB);
+float3 col = D3 < 1.5 ? egg : (D3 < 2.5 ? larva : (D3 < 3.5 ? cocoon : (D3 < 4.5 ? aphid : (D3 < 5.5 ? prey : (D3 < 6.5 ? feces : mold)))));
+Rough = D3 < 1.5 ? 0.3 : (D3 < 2.5 ? 0.45 : (D3 < 3.5 ? 0.85 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? 0.5 : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
+Sss = D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.25 : (D3 < 4.5 ? 0.15 : (D3 < 5.5 ? 0.2 : (D3 < 6.5 ? 0.0 : 0.4))));
+// Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
+if (X > 0.5)
+{
+    col = D3 < 3.5 ? float3(0.45, 0.06, 0.14) : (D3 < 4.5 ? float3(0.10, 0.30, 0.08) : (D3 < 5.5 ? float3(0.40, 0.18, 0.04) : float3(0.08, 0.08, 0.07)));
+    Rough = 0.4; Sss = 0.1;
+}
 Glow = col * 0.05 * X;
 return col;
 """
@@ -150,25 +179,73 @@ def brood_material(h):
 
 
 def honey_material(h):
+    """Honig/Zuckerwasser (Instanz-Daten 0 = 0) oder klares Wasser (Instanz-Daten 0 = 1, Trinktropfen, Wasserschale)."""
     m = h["new_material"]("M_AmeiseHonig")
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     h["setp"](m, "translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
-    MEL.connect_material_property(h["const3"](m, (0.55, 0.24, 0.02), -350, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    d = h["expr"](m, unreal.MaterialExpressionPerInstanceCustomData, -800, 0)
+    h["setp"](d, "data_index", 0)
+    h["setp"](d, "default_value", 0.0)
+
+    def mix(a, b, y):
+        lp = h["expr"](m, unreal.MaterialExpressionLinearInterpolate, -350, y)
+        MEL.connect_material_expressions(a, "", lp, "A")
+        MEL.connect_material_expressions(b, "", lp, "B")
+        MEL.connect_material_expressions(d, "", lp, "Alpha")
+        return lp
+
+    col = mix(h["const3"](m, (0.55, 0.24, 0.02), -600, 0), h["const3"](m, (0.80, 0.86, 0.90), -600, 60), 0)
+    opa = mix(h["const1"](m, 0.7, -600, 240), h["const1"](m, 0.25, -600, 300), 240)
+    ior = mix(h["const1"](m, 1.49, -600, 340), h["const1"](m, 1.33, -600, 400), 340)
+    MEL.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(h["const1"](m, 0.04, -350, 100), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(h["const1"](m, 0.6, -350, 180), "", unreal.MaterialProperty.MP_SPECULAR)
-    MEL.connect_material_property(h["const1"](m, 0.7, -350, 260), "", unreal.MaterialProperty.MP_OPACITY)
+    MEL.connect_material_property(opa, "", unreal.MaterialProperty.MP_OPACITY)
     try:
-        MEL.connect_material_property(h["const1"](m, 1.49, -350, 340), "", unreal.MaterialProperty.MP_REFRACTION)
+        MEL.connect_material_property(ior, "", unreal.MaterialProperty.MP_REFRACTION)
     except Exception as e:  # noqa: BLE001
         h["warn"]("Honig: Brechung nicht gesetzt: %s" % e)
     return h["finish"](m)
 
 
+WING_HLSL = r"""
+// Flügel der Geschlechtstiere: glasklar mit leichtem Graustich, Adern (VR) braun und deckend
+float3 c = lerp(float3(0.10, 0.10, 0.105), float3(0.05, 0.035, 0.02), VR);
+Opac = lerp(0.14, 0.8, VR);
+if (X > 0.5) { c = float3(0.20, 0.20, 0.24); Opac = 0.25; }
+Glow = c * 0.05 * X;
+return c;
+"""
+
+
+def wing_material(h):
+    m = h["new_material"]("M_AmeiseFluegel")
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    h["setp"](m, "translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    h["setp"](m, "two_sided", True)  # Flügel-Form hat nur eine Lage
+    cu = h["expr"](m, unreal.MaterialExpressionCustom, -350, 0)
+    cu.set_editor_property("code", WING_HLSL)
+    cu.set_editor_property("description", "Flügel: durchsichtig mit Adern")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X"]])
+    F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
+    cu.set_editor_property("additional_outputs", [_custom_output("Opac", F1),
+                                                  _custom_output("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
+    _inputs(h, m, cu, -800, False)
+    _xray(h, m, cu)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "Opac", unreal.MaterialProperty.MP_OPACITY)
+    MEL.connect_material_property(h["const1"](m, 0.2, -350, 250), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.6, -350, 330), "", unreal.MaterialProperty.MP_SPECULAR)
+    return h["finish"](m)
+
+
 def build(h):
-    for f in (cuticle_material, brood_material, honey_material):
+    for f in (cuticle_material, brood_material, honey_material, wing_material):
         try:
             f(h)
         except Exception as e:  # noqa: BLE001  (ein fehlendes Material soll die anderen nicht verhindern)
             h["warn"]("%s fehlgeschlagen: %s" % (f.__name__, e))
-    h["log"]("Ameisen-Materialien: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig")
+    h["log"]("Ameisen-Materialien: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig, M_AmeiseFluegel")

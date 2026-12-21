@@ -6,6 +6,10 @@
 #include "antsim/ColonyYear.h"
 using namespace AntSim;
 
+// antsim abnahme liest die Werte mit (Name, Wert, Soll-Bereich), statt sie neu zu messen.
+#include "YearValues.h"
+std::vector<YearValue>* YearSink = nullptr;
+
 namespace
 {
     int fails = 0;
@@ -13,6 +17,7 @@ namespace
     {
         bool ok = v >= lo && v <= hi;
         if (!ok) fails++;
+        if (YearSink) YearSink->push_back({name, v, lo, hi});
         std::printf("%-46s %9.1f   Soll %.0f..%.0f   %s\n", name, v, lo, hi, ok ? "ok" : "DANEBEN");
     }
     float BroodDays(const YearSettings& s, float T)

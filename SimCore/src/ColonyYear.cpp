@@ -397,6 +397,7 @@ namespace AntSim
         float t = YearRules::CalendarTemp(s, DayOfYear(w));
         TempOffset = t - s.summerTemp;
         w.Ants.p.tempMean = t;
+        w.Habitat.SeasonDrop = -TempOffset; // das Wärmefeld kühlt über die Raumluft mit
         Hibernating = YearRules::Hibernating(Clock) && !Clock.founding;
         // In der Winterruhe geht niemand sammeln oder graben.
         float work = Hibernating ? 0.0f : 1.0f;
@@ -842,6 +843,7 @@ namespace AntSim
         w.Clock.day += (double)days;
         FromBalance(w, c, false);
         SetClimate(w);
+        w.Habitat.Skip((double)days); // Boden und Läuse neu einschwingen
         Skipped++;
     }
 

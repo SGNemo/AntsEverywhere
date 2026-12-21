@@ -1,5 +1,15 @@
-// Feste Umgebung: Futterstellen, Wasser, Blattlauspflanze, Wärme (Paket H).
-// Gehört zu SimWorld: Init einmal, ScheduleTick jeden Tick (Reihenfolge siehe SimWorld::ScheduleTicks).
+// Feste Umgebung des Terrariums (Paket H): EIN gesetztes, "perfektes" Terrarium – nichts davon hängt vom Seed ab.
+// Zuckerwasser, Eiweißfutter, Wasserschale, Blattlauspflanze mit Läusen, Lampe/Wärmeseite, feuchte Seite, Abfallecke,
+// Temperaturfeld, Tag/Nacht und die Eingriffe des Halters. Quelle: Studien-Doc, Abschnitte "Temperatur, Feuchte,
+// Winterruhe", "Blattläuse im Detail", "Eingriffe des Halters". Annahmen sind als solche markiert.
+//
+// Aufteilung: Habitat kennt nur Dinge, Mengen und Klima. WANN eine Ameise trinkt, melkt oder Beute holt, entscheiden
+// Futtersuche (Foraging) und Ernährung (Nutrition); sie rufen dafür Drink/TapAphid/EatAphid/TakePrey auf.
+// Abfragen (TemperatureAt, ItemInReach, ...) sind aus Parallel-Jobs erlaubt, alles was Mengen ändert nur aus einem
+// Job mit einem Thread (feste Reihenfolge = wiederholbar).
+//
+// Zwei Uhren (ColonyClock): Vorräte je Handlung in Verhaltenszeit, Läuse und Winter in Kolonietagen. Entnommene
+// Mengen sind "je Handlung" (Verhaltenszeit); wer sie der Kolonie gutschreibt, multipliziert selbst mit book.
 #pragma once
 #include "antsim/Api.h"
 #include "antsim/umath.h"
@@ -9,34 +19,210 @@
 
 namespace AntSim
 {
+    class SoilSystem;
     class SimWorld;
 
+    /// Eingriffe des Halters für Habitat::Keeper(action, value).
+    struct KeeperAction
+    {
+        static constexpr int Sugar = 0;      // Zuckerwasser: >= 0 auffüllen, < 0 wegnehmen
+        static constexpr int Insect = 1;     // Insekt geben: value = PreyKind, < 0 alles Eiweiß wegnehmen
+        static constexpr int Water = 2;      // >= 0 Schale füllen und feuchte Seite gießen, < 0 Schale leeren
+        static constexpr int Heat = 3;       // Lampe: Zieltemperatur der Wärmeseite in °C, <= 0 = Wärme aus
+        static constexpr int Room = 4;       // Raumtemperatur am Tag in °C (nachts um roomSwing kühler)
+        static constexpr int Disturb = 5;    // Klopfen/Deckel öffnen: Stärke 0..1
+        static constexpr int Winter = 6;     // Winterruhe: so viele Kolonietage bei Kälte, <= 0 = Winter beenden
+        static constexpr int CleanWaste = 7; // Abfall entfernen (Hygiene liest WasteRequests)
+        static constexpr int Aphids = 8;     // Blattlauspflanze: > 0 besetzen, <= 0 alle Läuse entfernen
+        static constexpr int Light = 9;      // HabitatLight
+        static constexpr int Endless = 10;   // Vorräte gehen nie aus: 1 an, 0 aus
+        static constexpr int Count = 11;
+    };
+
+    struct HabitatLight
+    {
+        static constexpr int Auto = 0; // Tag/Nacht
+        static constexpr int On = 1;   // immer hell
+        static constexpr int Off = 2;  // immer dunkel
+        static constexpr int Red = 3;  // Rotlicht: die Ameisen nehmen es wahr (Depickère 2004), lernen dabei aber keine Wege
+    };
+
+    struct PreyKind
+    {
+        static constexpr int FruitFly = 0; // 0,28 mg Trockenmasse (3–4 Fliegen je neue Arbeiterin, Annahme im Doc)
+        static constexpr int Mealworm = 1; // Stück Mehlwurm, 8 mg: wird zerlegt
+        static constexpr int Cricket = 2;  // kleine Grille, 15 mg: wird zerlegt
+    };
+
     /// Ein fester Gegenstand im Terrarium. Lage und Größe in Zellen (Sim-Achsen), wie Ant::cell.
+    /// Art kind liegt immer auf Platz kind - 1 in Habitat::Items (also AntBio::goal == kind).
     struct HabitatItem
     {
         static constexpr int None = 0;
-        static constexpr int SugarWater = 1; // Zuckerwasser-Schale
-        static constexpr int Protein = 2;    // Eiweiß (Fruchtfliegen)
-        static constexpr int Water = 3;      // Wasserschale
-        static constexpr int Plant = 4;      // Pflanze mit Blattläusen
-        static constexpr int Lamp = 5;       // Wärmelampe
+        static constexpr int SugarWater = 1; // Zuckerwasser-Schale (µl)
+        static constexpr int Protein = 2;    // Teller mit Insekten (mg Trockenmasse), Stücke in Habitat::PreyItems
+        static constexpr int Water = 3;      // Wasserschale (µl)
+        static constexpr int Plant = 4;      // Stängel mit Blattläusen (µl Honigtau, der gerade bereitsteht)
+        static constexpr int Lamp = 5;       // Wärmelampe: Mitte der Wärmeseite, half = Radius des Lichtkegels
+        static constexpr int WetSide = 6;    // feuchte Seite des Bodens
+        static constexpr int Midden = 7;     // Vorschlag für die Abfallecke (weit weg von Nest und Futter)
 
         int kind = None;
-        float3 pos;            // Mitte am Boden (Zelle)
-        float3 half;           // halbe Ausdehnung (Zellen)
-        float amount = 0.0f;   // Vorrat (µl oder mg); endless = geht nie aus
-        bool endless = true;
+        float3 pos;            // Mitte, y = erste freie Zelle über Boden/Flüssigkeit an dieser Stelle
+        float3 half;           // halbe Ausdehnung (Zellen); y = halbe Höhe über dem Boden
+        float amount = 0.0f;   // Vorrat (µl oder mg); 0 = leer
+        bool endless = true;   // geht nie aus
+        float capacity = 0.0f;
+        float molar = 0.0f;    // Zucker in mol/l (0 = keiner)
+        float reach = 0.0f;    // waagerechter Abstand (Zellen) von der Mitte, ab dem eine Ameise herankommt
+        float inner = 0.0f;    // Schalen: Radius der Flüssigkeit (Zellen), dort kann niemand laufen
+    };
+
+    /// Eine Blattlaus am Stängel. cell = Luftzelle, in der sie sitzt, normal zeigt vom Stängel weg.
+    struct Aphid
+    {
+        int3 cell;
+        float3 normal;
+        float drop = 0;       // Honigtau, der gerade abgegeben werden kann (µl)
+        float ageDays = 0;    // Kolonietage
+        float tapped = 1e6f;  // s seit dem letzten Betasten (für die Darstellung)
+        byte alive = 0;
+    };
+
+    /// Ein Beutestück auf dem Teller (mg = 0: Platz frei).
+    struct Prey
+    {
+        int3 cell;
+        int kind = 0;
+        float mg = 0;         // noch da (Trockenmasse)
+        float full = 0;       // am Anfang
+        float ageDays = 0;    // liegt so viele Kolonietage (Schimmel)
+        float refill = 0;     // Platz frei: s bis zum Nachlegen
+    };
+
+    struct HabitatStat
+    {
+        static constexpr int Drinks = 0;       // Entnahmen aus Schalen
+        static constexpr int Taps = 1;         // Läuse betastet
+        static constexpr int AphidsEaten = 2;
+        static constexpr int AphidsBorn = 3;
+        static constexpr int AphidsLost = 4;   // ohne Pflege verschwunden
+        static constexpr int PreyCuts = 5;     // Beutestücke abgeholt
+        static constexpr int GrainsWiped = 6;  // Sandkörner aus Schalen gewischt
+        static constexpr int Refills = 7;
+        static constexpr int Count = 8;
     };
 
     class ANTSIM_API Habitat
     {
     public:
         static constexpr int MaxItems = 16;
-        NativeArray<HabitatItem> Items; // kind None = Platz frei
-        /// Wärme an dieser Zelle in °C. Bis Paket H fertig ist: Temperatur nach Tiefe wie bisher.
-        float TemperatureAt(const SimWorld& w, int3 cell) const;
+        static constexpr int HeatCell = 10;   // Wärmegitter: 10 Sandzellen (1 cm)
+        static constexpr int MaxPrey = 8;
+        static constexpr float AphidAdultDays = 7.0f; // davor halbe Menge Honigtau
+
+        const HabitatSettings* Settings = nullptr;
+        bool On = false;                      // eingebaut (habitatOn bei Build); aus = Verhalten wie früher
+        GridInfo Grid;
+        NativeArray<HabitatItem> Items;       // Platz kind - 1, kind None = frei
+        NativeArray<Aphid> Aphids;
+        NativeArray<Prey> PreyItems;
+        /// Je Spalte (x + sizeX·z): 0 = begehbar, sonst Höhe der Flüssigkeit (erste freie Zelle darüber).
+        NativeArray<int> Liquid;
+        /// Bodentemperatur je Wärmezelle (hx + hs.x · (hy + hs.y · hz)).
+        NativeArray<float> Heat;
+        int3 HeatSize;
+        float HeatGround = 0;                 // Bodenhöhe des Wärmegitters (Zellen)
+        NativeArray<int> Stats;               // HabitatStat
+
+        /// Feste Nestlage: Schacht-Spalte x/z, y = Tiefe der Gründungskammer in Zellen.
+        int3 Nest;
+
+        float DayClock = 6;                   // Tageszeit 0..24 h (6 = Licht an), folgt ColonyClock::DayPhase
+        float Vibration = 0;                  // Klopfen/Deckel: 0..1, klingt in etwa 30 s ab (Alarm liest das)
+        float Stress = 0;                     // Dauerstörung 0..1, klingt über etwa einen Kolonietag ab (Annahme)
+        float Care = 1;                       // Pflege der Läuse 0..1 (1 = werden regelmäßig besucht)
+        float SeasonDrop = 0;                 // so viele °C ist es wegen Winter gerade kühler
+        float WinterLeft = 0;                 // Kolonietage Winter, die noch kommen (0 = kein Winter)
+        float LampPower = 0;                  // 0..1, was die Lampe gerade heizt (Thermostat)
+        int LightMode = 0;                    // HabitatLight
+        int WasteRequests = 0;                // zählt hoch, wenn der Halter Abfall entfernt
+
+        /// Baut Schalen und Stängel in den frischen Boden und legt die Nestlage fest (nach SoilSystem::Init, vor AntSystem::Init).
+        void Build(const HabitatSettings* s, SoilSystem* soil);
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
+        /// Vorspulen: Klima, Läuse und Vorräte so, als wären days Kolonietage vergangen.
+        void Skip(double days);
         void Dispose();
+
+        // ---- Klima ----
+        /// Temperatur in °C am Ort; über dem Boden die der Bodenoberfläche (dort laufen die Ameisen).
+        float TemperatureAt(const SimWorld& w, int3 cell) const;
+        /// Dasselbe ohne SimWorld (nur wenn On), für Jobs.
+        float GroundTemperature(int3 c) const;
+        /// Luft über dem Boden, ohne Lampe.
+        float RoomTemperature() const;
+        /// Relative Luftfeuchte 0..1: draußen Raumluft, im Nest aus der Bodenfeuchte ringsum (SoilWater::Humidity).
+        float HumidityAt(const SimWorld& w, int3 cell, bool outside) const;
+        /// Licht 0..1 (mit Dämmerung). Rotlicht zählt als 0: Wege lernen geht darin nicht.
+        float LampOn() const;
+        bool IsNight() const { return LampOn() < 0.5f; }
+        /// x-Zelle der Wärmeseite.
+        float HeatSide() const { return On ? Item(HabitatItem::Lamp).pos.x : 0.0f; }
+        bool IsWinter() const { return SeasonDrop > 0.0f || WinterLeft > 0.0f; }
+
+        // ---- Futter und Wasser ----
+        HabitatItem& Item(int kind) const { return Items[kind - 1]; }
+        /// Kann eine Ameise in Zelle c an den Gegenstand kommen (Rand der Schale, Teller, Stängelfuß)?
+        bool InReach(int kind, int3 c) const;
+        /// Entnimmt bis zu volume µl aus SugarWater oder Water, gibt die wirkliche Menge zurück.
+        float Drink(int kind, float volume);
+        /// Nächste Laus in Fühlerreichweite (maxDist Zellen) mit mindestens minDrop µl, -1 = keine.
+        int FindAphid(int3 c, float maxDist = 1.8f, float minDrop = 0.02f) const;
+        /// Laus betasten: gibt ihren Honigtau ab (höchstens volume µl).
+        float TapAphid(int i, float volume);
+        /// Frisst die Ameise die Laus statt sie zu melken? Mit anderem Zucker achtmal so oft (Offenberg 2001).
+        bool WantsToEat(Random& rng, bool otherSugar) const;
+        /// Laus fressen: gibt mg Trockenmasse Eiweiß zurück.
+        float EatAphid(int i);
+        /// Nächstes Beutestück in Reichweite, -1 = keines.
+        int FindPrey(int3 c, float maxDist = 2.5f) const;
+        /// Schneidet bis zu mg vom Beutestück ab, gibt die wirkliche Menge zurück.
+        float TakePrey(int i, float mg);
+        int AphidCount() const { int n = 0; for (int i = 0; i < Aphids.Length(); i++) n += Aphids[i].alive; return n; }
+
+        /// Eingriff des Halters (KeeperAction). false = unbekannt oder gerade nicht möglich.
+        bool Keeper(int action, float value);
+
+        /// Darf eine Ameise in diese Zelle treten? (nicht auf die Flüssigkeit)
+        static bool Blocked(const NativeArray<int>& liquid, int column, int y)
+        {
+            int l = liquid.Length() > column ? liquid[column] : 0;
+            return l != 0 && y >= l && y < l + 4;
+        }
+
+    private:
+        SoilSystem* soilRef = nullptr;
+        Random rng;
+        double heatDebt = 0;                  // s Tagesuhr, die das Wärmegitter noch aufholen muss
+        double births = 0, losses = 0;
+        bool endless = true;
+        float heatTarget = 0, roomDay = 0;
+
+        void Place(SoilSystem* soil, int kind, float fx, float fz);
+        void BuildDish(SoilSystem* soil, int kind, float inner, int depth);
+        void BuildPlate(SoilSystem* soil);
+        void BuildPlant(SoilSystem* soil);
+        int Level(SoilSystem* soil, float3 pos, float radius);
+        void AdvanceDayClock(double seconds);
+        void HeatStep(float seconds);
+        void HeatRun(double seconds);
+        void Season(double days);
+        void GrowAphids(double days, double seconds, double book);
+        void AddAphid();
+        void Restock(float dt, double days);
+        void Wipe(SoilSystem* soil);
+        int HeatIndex(int x, int y, int z) const { return x + HeatSize.x * (y + HeatSize.y * z); }
     };
 }

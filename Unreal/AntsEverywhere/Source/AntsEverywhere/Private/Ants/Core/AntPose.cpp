@@ -40,7 +40,7 @@ namespace AntVis
     void PoseFrame::Clear()
     {
         for (auto& l : list) l.clear();
-        antsNear = antsMid = antsFar = brood = carrying = corpses = 0;
+        antsNear = antsMid = antsFar = brood = carrying = corpses = things = 0;
     }
 
     int PoseFrame::Total() const
@@ -169,10 +169,13 @@ namespace AntVis
         using AntSim::RigLayout;
         const AntSim::AntBody& b = *a.body;
         const float s = b.scale > 0.0f ? b.scale : 1.0f;
-        const bool queen = a.state == AntSim::AntState::Queen;
-        const float callow = queen ? 0.0f : m::saturate(1.0f - a.age / m::max(ps.callowAge, 1.0f));
+        const bool queen = a.state == AntSim::AntState::Queen || a.sex == 1;
+        const bool male = a.sex == 2;
+        const float callow = queen || male ? 0.0f : m::saturate(1.0f - a.age / m::max(ps.callowAge, 1.0f));
         const float rnd = AP_Hash01(a.id, 77);
-        const float4 data(callow, m::saturate(b.fill), rnd, queen ? 1.0f : 0.0f);
+        const float kind = queen ? 1.0f : male ? 2.0f : a.foreign ? 3.0f : 0.0f;
+        const float4 data(callow, m::saturate(b.fill), rnd, kind);
+        const float alarm = m::saturate(a.alarm);
 
         const float3 up = m::normalizesafe(b.up, float3(0, 1, 0));
         const float3 axis = m::normalizesafe(b.head - b.gaster, float3(0, 0, 1));
@@ -192,24 +195,34 @@ namespace AntVis
                 AP_Push(f, p, b.thorax, axis, up, float3(s), data);
                 f.antsMid++;
             }
+            if (a.winged && a.dist < ps.farDistance)
+                AddWings(f, b.thorax + up * (queen ? 0.060f : 0.045f) * s - axis * 0.03f * s, axis, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
         }
         else
         {
             f.antsNear++;
             const float sw = 1.0f + 0.3f * b.fill, sl = 1.0f + 0.12f * b.fill; // voller Kropf dehnt den Hinterleib
+            // Alarm (Formicinae): Hinterleib am Stielchen nach vorne unten gekrümmt (Säure-Spritzhaltung), bis 35°
+            const float curl = -0.61f * alarm; // negativ: Spitze nach unten (um side gedreht)
+            const float cc = std::cos(curl), cs = std::sin(curl);
+            auto bend = [&](float3 v) { return v * cc + m::cross(side, v) * cs + side * m::dot(side, v) * (1.0f - cc); }; // Drehung um side
+            const float3 pivot = b.thorax - fwdG * (queen ? 0.13f : 0.08f) * s;
+            const float3 fwdGa = m::normalizesafe(bend(fwdG), fwdG), upGa = m::normalizesafe(bend(up), up);
             if (queen && ps.queenParts)
             {
                 AP_Push(f, Part::QueenHead, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::QueenMesosoma, b.thorax, fwdG, up, float3(s), data);
                 AP_Push(f, Part::Petiole, b.thorax - fwdG * 0.115f * s + up * 0.006f * s, fwdG, up, float3(s * 1.15f), data);
-                AP_Push(f, Part::QueenGaster, b.thorax - fwdG * (0.262f * s + 0.168f * 1.45f * s * (sl - 1.0f) * 0.5f) + up * 0.004f * s, fwdG, up, float3(s * sw, s * sw, s * sl), data);
+                float3 gq = b.thorax - fwdG * (0.262f * s + 0.168f * 1.45f * s * (sl - 1.0f) * 0.5f) + up * 0.004f * s;
+                AP_Push(f, Part::QueenGaster, pivot + bend(gq - pivot), fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
             }
             else
             {
                 AP_Push(f, Part::Head, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::Mesosoma, b.thorax, fwdG, up, float3(s), data);
                 AP_Push(f, Part::Petiole, b.thorax - fwdG * 0.068f * s + up * 0.004f * s, fwdG, up, float3(s), data);
-                AP_Push(f, Part::Gaster, b.gaster - fwdG * 0.168f * s * (sl - 1.0f) * 0.5f, fwdG, up, float3(s * sw, s * sw, s * sl), data);
+                float3 gw = b.gaster - fwdG * 0.168f * s * (sl - 1.0f) * 0.5f;
+                AP_Push(f, Part::Gaster, pivot + bend(gw - pivot), fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
             }
             const float3* j = a.joints;
             for (int k = 0; k < RigLayout::Legs; k++)
@@ -230,13 +243,17 @@ namespace AntVis
             float open = mode == AntSim::GaitMode::Meet || b.meetT > 0.0f ? 0.6f
                 : (a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry) ? 0.45f : 0.25f;
             if (b.act == AntSim::FoodRole::Donor) open = 0.85f;
-            else if (b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva) open = 0.55f;
+            else if (b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva || a.drinkWater) open = 0.55f;
+            if (a.carryPreySize > 0.0f || a.carryWaste) open = m::max(open, 0.5f);
+            open = m::max(open, 0.25f + 0.75f * alarm); // drohen: Mandibeln weit auf
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 float3 root = b.head + fwdT * 0.036f * s + side * ((float)sd * 0.020f * s) - up * 0.012f * s;
                 float3 dir = m::normalizesafe(fwdT + side * ((float)sd * (open - 0.25f) * 1.3f) - up * 0.15f, fwdT);
                 AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(0.038f * s), data);
             }
+            if (a.winged)
+                AddWings(f, b.thorax + up * (queen ? 0.060f : 0.045f) * s - fwdG * 0.03f * s, fwdG, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
         }
 
         // Last zwischen den Mandibeln
@@ -255,6 +272,30 @@ namespace AntVis
             float3 dp = b.head + fwdT * 0.072f * s - up * 0.010f * s;
             float r = 0.018f * s;
             AP_Push(f, Part::Honey, dp, fwdT, up, float3(r, 0.8f * r, r), float4(0, 0, 0, 0));
+        }
+        if (a.drinkWater && a.joints != nullptr)
+        {
+            // Wasser trinken: klarer Tropfen an den Mundteilen
+            float3 dp = b.head + fwdT * 0.070f * s - up * 0.016f * s;
+            float r = 0.022f * s;
+            AP_Push(f, Part::Honey, dp, fwdT, up, float3(r, 0.75f * r, r), float4(1, 0, 0, 0));
+        }
+        if (a.carryPreySize > 0.0f)
+        {
+            // Beutestück quer zwischen den Mandibeln, Bauchseite zur Ameise, etwas angehoben
+            float ps2 = a.carryPreySize;
+            float3 c = b.head + fwdT * (0.07f * s + 0.30f * ps2) + up * 0.01f * s;
+            float3 pf = m::normalizesafe(side + fwdT * 0.25f, side);
+            AddPrey(f, c, pf, m::normalizesafe(up + fwdT * 0.4f, up), ps2, a.id ^ 0xBEEFu, a.carryPreyDecay);
+            f.carrying++;
+        }
+        if (a.carryWaste)
+        {
+            // Abfall (Futterreste, Kotkrümel) als kleiner dunkler Klumpen zwischen den Mandibeln
+            float3 c = b.head + fwdT * 0.072f * s - up * 0.004f * s;
+            float r = 0.022f * s * (0.8f + 0.4f * AP_Hash01(a.id, 0x3A5));
+            AP_Push(f, Part::Feces, c, fwdT, up, float3(r, 10.0f * r, r), float4(0, 0.6f, AP_Hash01(a.id, 0x3A6), 6.0f));
+            f.carrying++;
         }
         if (a.carryBroodStage > 0)
         {
@@ -300,7 +341,15 @@ namespace AntVis
         else if (stage == AntSim::Brood::Pupa)
         {
             float len = 0.32f * (0.94f + 0.12f * rnd);
-            AP_Push(f, Part::Cocoon, floorPos + float3(0, len * 0.18f, 0), fwd, up, float3(len), data);
+            float3 c = floorPos + float3(0, len * 0.18f, 0);
+            AP_Push(f, Part::Cocoon, c, fwd, up, float3(len), data);
+            if (ageFrac > 0.97f)
+            {
+                // Schlupf: Helferinnen öffnen den Kokon vorne, der helle Kopf der Jungameise schaut heraus
+                float t = m::saturate((ageFrac - 0.97f) / 0.03f);
+                float3 hp = c + fwd * len * (0.36f + 0.16f * t) + up * len * 0.04f;
+                AP_Push(f, Part::Head, hp, m::normalizesafe(fwd + up * 0.25f, fwd), up, float3(0.92f), float4(1.0f, 0.0f, rnd, 0.0f));
+            }
         }
         f.brood++;
     }
@@ -312,11 +361,68 @@ namespace AntVis
         f.corpses++;
     }
 
-    void AddHoney(PoseFrame& f, float3 floorPos, float vol)
+    void AddHoney(PoseFrame& f, float3 floorPos, float vol, bool water)
     {
         // Kugelkappe mit Randwinkel ~60°: Höhe h = 0,55 a, Volumen π h (3a² + h²) / 6 ≈ 0,951 a³
         float a = std::cbrt(m::max(vol, 0.0f) / 0.951f) * 0.1f; // mm → cm
-        AP_Push(f, Part::Honey, floorPos, float3(0, 0, 1), float3(0, 1, 0), float3(a, 0.55f * a, a), float4(0, 0, 0, 0));
+        AP_Push(f, Part::Honey, floorPos, float3(0, 0, 1), float3(0, 1, 0), float3(a, 0.55f * a, a), float4(water ? 1.0f : 0.0f, 0, 0, 0));
+    }
+
+    void AddAphid(PoseFrame& f, float3 floorPos, float3 fwd, float3 up, float size, unsigned id, float honeydew)
+    {
+        // Form: Länge ~1 entlang z, Füße bei y = −0,26 → um 0,26·size anheben
+        float rnd = AP_Hash01(id, 0xA1);
+        float sz = size * (0.85f + 0.3f * rnd);
+        float3 u = m::normalizesafe(up, float3(0, 1, 0));
+        float3 c = floorPos + u * 0.26f * sz;
+        AP_Push(f, Part::Aphid, c, fwd, u, float3(sz), float4(0, 0, rnd, 4.0f));
+        if (honeydew > 0.02f)
+        {
+            // Honigtau-Tropfen an der Cauda (wird von Ameisen abgenommen)
+            float r = 0.16f * sz * std::cbrt(m::saturate(honeydew));
+            AP_Push(f, Part::Honey, c - fwd * 0.60f * sz + u * 0.06f * sz, fwd, u, float3(r, 0.9f * r, r), float4(0, 0, 0, 0));
+        }
+        f.things++;
+    }
+
+    void AddPrey(PoseFrame& f, float3 center, float3 fwd, float3 up, float size, unsigned id, float decay)
+    {
+        AP_Push(f, Part::Prey, center, fwd, up, float3(size), float4(m::saturate(decay), 0, AP_Hash01(id, 0xB1), 5.0f));
+        f.things++;
+    }
+
+    void AddFeces(PoseFrame& f, float3 floorPos, float3 up, float radius, unsigned id, float age)
+    {
+        float yaw = AP_Hash01(id, 0xC1) * 6.283f;
+        float3 u = m::normalizesafe(up, float3(0, 1, 0));
+        float3 fw = m::normalizesafe(m::cross(u, float3(std::cos(yaw), 0.0f, std::sin(yaw))), float3(0, 0, 1));
+        float r = radius * (0.8f + 0.4f * AP_Hash01(id, 0xC2));
+        AP_Push(f, Part::Feces, floorPos + u * 0.002f, fw, u, float3(r, r, r * (0.7f + 0.5f * AP_Hash01(id, 0xC3))), float4(0, m::saturate(age), AP_Hash01(id, 0xC4), 6.0f));
+        f.things++;
+    }
+
+    void AddMold(PoseFrame& f, float3 floorPos, float3 up, float radius, float amount, unsigned id, float age)
+    {
+        float yaw = AP_Hash01(id, 0xD1) * 6.283f;
+        float3 u = m::normalizesafe(up, float3(0, 1, 0));
+        float3 fw = m::normalizesafe(m::cross(u, float3(std::cos(yaw), 0.0f, std::sin(yaw))), float3(0, 0, 1));
+        float h = radius * (0.15f + 0.85f * m::saturate(amount));
+        AP_Push(f, Part::Mold, floorPos, fw, u, float3(radius, h, radius), float4(0, m::saturate(age), AP_Hash01(id, 0xD2), 7.0f));
+        f.things++;
+    }
+
+    void AddWings(PoseFrame& f, float3 hinge, float3 fwd, float3 up, float length, float spread)
+    {
+        // Flügel liegen flach über dem Hinterleib, leicht gespreizt; Form: Seite +x, nach −z gelegt.
+        // Linker Flügel = gespiegelt (Maßstab x negativ), die Form ist beidseitig.
+        float3 u = m::normalizesafe(up, float3(0, 1, 0));
+        float3 side = m::normalizesafe(m::cross(u, fwd), float3(1, 0, 0));
+        for (int sd = -1; sd <= 1; sd += 2)
+        {
+            float3 fw = m::normalizesafe(fwd - side * ((float)sd * spread), fwd);
+            float3 uw = m::normalizesafe(u + side * ((float)sd * 0.08f), u); // Flügel fallen seitlich etwas ab
+            AP_Push(f, Part::Wings, hinge + side * ((float)sd * 0.012f * length), fw, uw, float3((float)sd * length, length, length), float4(0, 0, 0, 0));
+        }
     }
 
     // ------------------------------------------------------------------ ganzes Bild
@@ -366,6 +472,8 @@ namespace AntVis
                 const AntSim::Corpse& co = w.Ants.Corpses[a.broodItem];
                 if (co.state != AntSim::Corpse::None && co.carrier == i) look.carryCorpseSize = co.size > 0.0f ? co.size : 1.0f;
             }
+            // Erregung (AntBio::excite, Alarm/Rekrutierung): erst ab 0,3 sichtbar, voll ab 0,8
+            if (w.Bio.Length() > i) look.alarm = m::saturate((w.Bio[i].excite - 0.3f) * 2.0f);
             AddAnt(out, look, ps);
         }
 
