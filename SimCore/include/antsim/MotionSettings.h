@@ -50,6 +50,7 @@ namespace AntSim
         float emptyThrottle = 0.333f;   // Innendienst mit leerem Kropf spart: Verbrauch auf diesen Anteil
         float fatInside = 8.0f;         // Fettreserve (J), bis zu der Innendienst-Tiere aufbauen
         float fatForager = 2.5f;        // dasselbe für Sammlerinnen
+        float fatShed = 0.8f;           // Sammlerin mit mehr Fett als fatForager baut so viele J je Kolonietag ab (Annahme)
         float fatGain = 0.3f;           // so viele J je Kolonietag baut ein Tier mit gut gefülltem Kropf als Fett auf (Annahme)
         float dryDays = 0.5f;           // Wasserhaushalt 1 → 0 in so vielen Kolonietagen in trockener Luft
         float nestDays = 20.0f;         // dasselbe in feuchter Nestluft
@@ -62,7 +63,7 @@ namespace AntSim
         float tapTime = 8.0f;           // so viele s dauert das Betasten einer Blattlaus
         float larvaDays = 1.5f;         // so viele Kolonietage bleibt eine satte Larve ohne Futter satt (gestoppte: 10×)
         float larvaProtein = 0.16f;     // mg Eiweiß machen eine Larve von hungrig zu satt (1 mg je Arbeiterin über 9,5 Tage)
-        float larvaBite = 0.04f;        // mg Eiweiß je Fütterung (wird mit book gebucht; so groß, dass Ammen im Zeitraffer nachkommen)
+        float larvaBite = 0.1f;        // mg Eiweiß je Fütterung (wird mit book gebucht; so groß, dass Ammen im Zeitraffer nachkommen)
         float larvaSugarShare = 0.3f;   // Fütterung ohne Eiweiß (nur Kropfinhalt) zählt so viel wie ein Eiweißbissen (Annahme)
         float larvaSip = 0.0015f;       // µl Kropfinhalt je Fütterung (1,5 nl)
         float larvaFeedBio = 11.0f;     // Larve füttern dauert so viele s (11 ± 2)

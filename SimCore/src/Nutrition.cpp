@@ -28,7 +28,7 @@ namespace AntSim
         r.cropMax = math::max(0.05f, s->cropMax); r.refVolume = math::clamp(s->refVolume, 0.05f, r.cropMax);
         r.sugarEnergy = math::max(0.01f, s->sugarEnergy); r.restPower = math::max(0.0f, s->restPower); r.walkFactor = math::max(1.0f, s->walkFactor); r.walkDuty = math::saturate(s->walkDuty);
         r.metabQ10 = math::max(1.0f, s->metabQ10); r.emptyThrottle = math::saturate(s->emptyThrottle);
-        r.fatInside = math::max(0.01f, s->fatInside); r.fatForager = math::max(0.01f, s->fatForager); r.fatGain = math::max(0.0f, s->fatGain);
+        r.fatInside = math::max(0.01f, s->fatInside); r.fatForager = math::max(0.01f, s->fatForager); r.fatGain = math::max(0.0f, s->fatGain); r.fatShed = math::max(0.0f, s->fatShed);
         r.dryDays = math::max(0.01f, s->dryDays); r.nestDays = math::max(r.dryDays, s->nestDays);
         r.airDry = math::saturate(s->airDry); r.airHumid = math::max(r.airDry + 0.01f, s->airHumid); r.waterPerUl = math::max(0.01f, s->waterPerUl); r.cropDrink = math::max(0.0f, s->cropDrink);
         r.preyLoad = math::max(0.001f, s->preyLoad); r.preyTime = math::max(0.5f, s->preyTime); r.tapTime = math::max(0.5f, s->tapTime);
@@ -128,7 +128,9 @@ namespace AntSim
             if (BioOn() ? TryHabitat(i, a, f) : TryDrink(i, a, f, cap)) continue;
             // Betteln: wer hungrig ist oder einen fast leeren Kropf hat (Kropf = Vorrat für die ganze Kolonie)
             bool beg = (f.reserve < p.begThreshold && f.crop < 0.5f * cap) || f.crop < 0.12f * cap;
-            if (beg && TryBeg(i, interval * (f.reserve < p.begThreshold ? 1.0f : 0.4f))) continue;
+            // Ammen ohne Eiweiß fragen Nestgenossinnen mit Beute an (das Eiweiß soll zu den Larven, nicht im Nest herumliegen)
+            bool begProtein = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite;
+            if ((beg || begProtein) && TryBeg(i, interval * (f.reserve < p.begThreshold || begProtein ? 1.0f : 0.4f))) continue;
             // Anbieten: wer mit vollem Kropf im Nest ist (heimkehrende Sammlerin), füttert eine leerere Nachbarin
             bool inside = !AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
             bool prey = BioOn() && protein[i] > 0.5f * p.larvaBite;
@@ -354,7 +356,8 @@ namespace AntSim
                 int dist = math::cmax(math::abs(o.cell - a.cell));
                 if (dist >= bestD || !Reach(a.cell, o.cell)) continue;
                 float capJ = Capacity(o);
-                if (g.crop < 0.15f * capJ || g.crop / capJ < fillI + 0.2f) continue;
+                bool preyJ = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[j] > p.larvaBite && o.state != AntState::Rest;
+                if (!preyJ && (g.crop < 0.15f * capJ || g.crop / capJ < fillI + 0.2f)) continue;
                 best = j; bestD = dist;
             }
         }
@@ -367,15 +370,17 @@ namespace AntSim
         }
         AntFood dnr = food[best];
         float give = dnr.crop * GiveShare(f.reserve, dnr.reserve);
-        give = math::min(give, capI - f.crop);
-        if (give <= 1e-4f) { food[i] = f; return false; }
+        give = math::max(0.0f, math::min(give, capI - f.crop));
+        bool preyBeg = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[best] > p.larvaBite;
+        if (preyBeg) give = math::max(give, math::min(dnr.crop, 1e-3f)); // nur Beute: kurzer Kontakt
+        if (give <= 1e-4f && !preyBeg) { food[i] = f; return false; }
         // Dauer: Menge / Fluss, mindestens minShareTime, mit Streuung (log-normal-artig)
         float dur = math::max(p.minShareTime, give / p.shareRate) * math::exp(0.4f * (f.rng.NextFloat() * 2.0f - 1.0f));
         dnr.role = FoodRole::Donor; dnr.partner = i; dnr.timer = dur; dnr.rate = give / dur;
         f.role = FoodRole::Receiver; f.partner = best; f.timer = dur;
         food[best] = dnr;
         food[i] = f;
-        if (BioOn()) ShareExtras(best, i, give);
+        if (BioOn()) ShareExtras(best, i, preyBeg ? dnr.crop + 1.0f : give);
         stats[FoodStat::Shares]++;
         if (a.state == AntState::Queen) stats[FoodStat::QueenFeeds]++;
         return true;

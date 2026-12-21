@@ -106,6 +106,7 @@ namespace AntSim
             float use = math::min(need, b.fat - fatMax);
             b.fat -= use;
             need -= use;
+            b.fat = math::max(fatMax, b.fat - math::max(0.0f, p.fatShed * dayStep - use)); // mindestens fatShed je Tag
         }
         // Erst aus dem Kropf (Zucker, mit book gebucht), Rest aus dem Fett
         float jPerUl = p.sugarEnergy * math::max(0.0f, cropMolar[i]) * book;
@@ -118,10 +119,10 @@ namespace AntSim
         }
         b.fat = math::max(0.0f, b.fat - need);
         // Mit gut gefülltem Kropf Fett aufbauen (bis zur Obergrenze der Rolle)
-        if (f.crop > 0.5f * ref && b.fat < fatMax && jPerUl > 0.0f)
+        if (f.crop > 0.25f * ref && b.fat < fatMax && jPerUl > 0.0f)
         {
             float gain = math::min(p.fatGain * body * dayStep, fatMax - b.fat);
-            float ul = math::min(f.crop - 0.5f * ref, gain / jPerUl);
+            float ul = math::min(f.crop - 0.25f * ref, gain / jPerUl);
             f.crop -= ul;
             b.fat += ul * jPerUl;
         }
