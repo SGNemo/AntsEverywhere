@@ -36,6 +36,9 @@ namespace AntSim
         [ReadOnly] public NativeArray<int> heightMap;
         [ReadOnly] public NativeArray<int> initialHeight;
 
+        /// <summary>Tempo-Faktor aus der Bewegungsschicht (AntMotion): Laufphasen, Stopps, Putzen, Begegnungen.</summary>
+        [ReadOnly] public NativeArray<float> gait;
+
         public NativeArray<Ant> ants;
         public NativeArray<AntIntent> intents;
 
@@ -76,7 +79,7 @@ namespace AntSim
                 if (a.rng.NextFloat() < stop * dt) a.state = AntState.Rest;
             }
 
-            a.progress += p.antSpeed * a.pace * dt / (math.max(a.stepLength, 0.1f) * grid.cell);
+            a.progress += p.antSpeed * a.pace * gait[i] * dt / (math.max(a.stepLength, 0.1f) * grid.cell);
             if (a.progress < 1f)
             {
                 ants[i] = a;
