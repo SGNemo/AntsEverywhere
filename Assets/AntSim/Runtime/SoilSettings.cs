@@ -33,6 +33,8 @@ namespace AntSim
         public float gravityFlow = 0.015f;       // Wasser sickert nach unten ...
         public float fieldCapacity = 0.5f;       // ... aber nur, was über diese Feuchte hinausgeht (Erde hält Wasser fest)
         public float evaporation = 0f;           // Verdunstung an der Oberfläche pro Sekunde (vorerst aus, Nass/Trocken kommt später)
+        public float looseDrying = 0.004f;       // nur ausgeworfene lose Krümel draußen trocknen an der Luft (0,45 → 0,2 in ca. 3–4 min)
+        [Range(0f, 1f)] public float looseContact = 0.1f; // Wasser wandert zwischen losen Krümeln so viel langsamer als in fester Erde
     }
 
     /// <summary>Blittable Kopie der Boden-Einstellungen für Burst-Jobs.</summary>
@@ -40,7 +42,7 @@ namespace AntSim
     {
         public float collapseRate, supportNeeded, looseStickMoisture, crumbleMoisture, slideMoisture;
         public float mudMoisture, slideRate, archStrength, archExponent;
-        public float diffusion, gravityFlow, fieldCapacity, evaporation;
+        public float diffusion, gravityFlow, fieldCapacity, evaporation, looseDrying, looseContact;
 
         public static SoilParams From(SoilSettings s)
         {
@@ -50,6 +52,7 @@ namespace AntSim
                 looseStickMoisture = s.looseStickMoisture, crumbleMoisture = s.crumbleMoisture, slideMoisture = s.slideMoisture,
                 mudMoisture = s.mudMoisture, slideRate = s.slideRate, archStrength = s.archStrength, archExponent = s.archExponent,
                 diffusion = s.diffusion, gravityFlow = s.gravityFlow, fieldCapacity = s.fieldCapacity, evaporation = s.evaporation,
+                looseDrying = s.looseDrying, looseContact = s.looseContact,
             };
         }
     }

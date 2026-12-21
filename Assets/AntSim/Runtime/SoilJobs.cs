@@ -404,6 +404,7 @@ namespace AntSim
 
         [ReadOnly] public NativeArray<byte> cells;
         [ReadOnly] public NativeArray<float> moistureIn;
+        [ReadOnly] public NativeArray<int> initialHeight;
         [WriteOnly] public NativeArray<float> moistureOut;
         [NativeDisableParallelForRestriction] public NativeArray<byte> chunkDirty;
 
@@ -420,11 +421,11 @@ namespace AntSim
             float m = moistureIn[i];
             float flux = 0f;
 
-            flux += Exchange(q + new int3(1, 0, 0), m);
-            flux += Exchange(q + new int3(-1, 0, 0), m);
-            flux += Exchange(q + new int3(0, 0, 1), m);
-            flux += Exchange(q + new int3(0, 0, -1), m);
-            flux += Exchange(q + new int3(0, -1, 0), m);
+            flux += Exchange(t, q + new int3(1, 0, 0), m);
+            flux += Exchange(t, q + new int3(-1, 0, 0), m);
+            flux += Exchange(t, q + new int3(0, 0, 1), m);
+            flux += Exchange(t, q + new int3(0, 0, -1), m);
+            flux += Exchange(t, q + new int3(0, -1, 0), m);
 
             int3 up = q + new int3(0, 1, 0);
             if (grid.InBounds(up))
@@ -433,12 +434,15 @@ namespace AntSim
                 if (cells[ui] != CellType.Air)
                 {
                     float mu = moistureIn[ui];
-                    flux += p.diffusion * (mu - m);
+                    flux += Contact(t, cells[ui]) * p.diffusion * (mu - m);
                     flux += p.gravityFlow * math.max(0f, mu - p.fieldCapacity) * (1f - m); // von oben nachsickern
                 }
                 else
                 {
                     flux -= p.evaporation * m;                     // freie Oberfläche verdunstet
+                    // Ausgeworfene Krümel draußen trocknen an der Luft (Hügel werden krümelig und flacher).
+                    if (t == CellType.Loose && q.y >= initialHeight[grid.Column(q)] - 2)
+                        flux -= p.looseDrying * m;
                 }
             }
 
@@ -457,13 +461,17 @@ namespace AntSim
                 chunkDirty[grid.ChunkOf(q)] = 1;
         }
 
-        float Exchange(int3 n, float m)
+        float Exchange(byte t, int3 n, float m)
         {
             if (!grid.InBounds(n)) return 0f;
             int ni = grid.Index(n);
-            if (cells[ni] == CellType.Air) return 0f;
-            return p.diffusion * (moistureIn[ni] - m);
+            byte tn = cells[ni];
+            if (tn == CellType.Air) return 0f;
+            return Contact(t, tn) * p.diffusion * (moistureIn[ni] - m);
         }
+
+        /// <summary>Lose Krümel berühren sich nur punktweise: Wasser wandert zwischen ihnen viel langsamer (beidseitig gleich, nichts geht verloren).</summary>
+        float Contact(byte a, byte b) => a == CellType.Loose || b == CellType.Loose ? p.looseContact : 1f;
     }
 
     [BurstCompile]

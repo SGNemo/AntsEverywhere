@@ -195,7 +195,7 @@ namespace AntSim
                 h = new MoistureJob
                 {
                     grid = g, p = p, seconds = 100 * tickSeconds,
-                    cells = Cells, moistureIn = Moisture, moistureOut = moistureTmp, chunkDirty = ChunkDirty,
+                    cells = Cells, moistureIn = Moisture, initialHeight = InitialHeight, moistureOut = moistureTmp, chunkDirty = ChunkDirty,
                 }.Schedule(g.CellCount, 1024, h);
                 h = new CopyFloatJob { src = moistureTmp, dst = Moisture }.Schedule(g.CellCount, 4096, h);
             }
