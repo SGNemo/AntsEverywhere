@@ -30,6 +30,33 @@ namespace AntSim
         /// Richtung (eine der 26 Nachbarzellen) aus Index 0..26 (13 = keine).
         static int3 DirFromIndex(int k) { return int3(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1); }
         static int DirIndex(int3 d) { return (d.x + 1) + 3 * (d.y + 1) + 9 * (d.z + 1); }
+
+        /// Tageszeit 0..1 (0 = Lampe geht an, 0,25 = Mittag, 0,5 = Lampe aus, 0,75 = Mitternacht).
+        static float DayPhase(const AntParams& p, float time)
+        {
+            float d = math::max(1.0f, p.dayLength);
+            return math::frac(time / d);
+        }
+        /// Erdtemperatur (°C) in depthMm Tiefe unter der ursprünglichen Oberfläche: Tageswelle von oben,
+        /// nach unten gedämpft und verspätet (wie echter Boden).
+        static float Temperature(const AntParams& p, float depthMm, float time)
+        {
+            float D = math::max(1.0f, p.tempDepth);
+            float z = math::max(0.0f, depthMm) / D;
+            return p.tempMean + p.tempSwing * math::exp(-z) * math::sin(2.0f * math::PI_F * DayPhase(p, time) - z);
+        }
+
+        /// Schlaf/Wach-Rhythmus einer ruhenden Ameise: viele kurze Abschnitte (bout Sekunden), jeder mit Chance
+        /// share wach. Fest je Ameise und Zeit (kein Zustand nötig), jede Ameise mit eigenem Takt.
+        static bool Awake(float threshold, float time, float bout, float share)
+        {
+            if (bout <= 0.0f || share <= 0.0f) return false;
+            uint h = math::hash(uint2(math::asuint(threshold), 0x5bd1e995u)); // Schwelle ist je Ameise zufällig
+            float phase = (float)(h % 1000u) / 1000.0f * bout;
+            uint k = (uint)((time + phase) / bout);
+            uint h2 = math::hash(uint2(h, k));
+            return (float)(h2 % 1000u) / 1000.0f < share;
+        }
     };
 
     /// Entscheidet für jede Ameise parallel (alle CPU-Kerne), wohin sie läuft und ob sie gräbt oder ablegt.
@@ -40,6 +67,7 @@ namespace AntSim
         GridInfo grid{};
         AntParams p{};
         float dt = 0.0f;
+        float time = 0.0f;                 // Simulationszeit (s), für den Schlaf/Wach-Rhythmus
         int3 nestEntrance;
         /// 0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf, Gänge zu graben (Grab-Stopp).
         float digDemand = 0.0f;

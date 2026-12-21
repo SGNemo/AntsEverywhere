@@ -206,6 +206,35 @@ namespace AntSim
             a.broodItem = -1;
             Ants[i] = a;
         }
+
+        // Gründungskolonie hat schon Brut: Eipaket bei der Königin, Larven im Ring darum, Puppen etwas weiter weg
+        // (nach Stadium sortiert), Alter gestaffelt, damit nicht alles gleichzeitig schlüpft.
+        if (grows)
+        {
+            Random brng((seed * 1103515245u + 12345u) | 1u);
+            int nStart = math::min(s->startBrood, BroodItems.Length());
+            for (int b = 0; b < nStart; b++)
+            {
+                byte stage = b % 3 == 0 ? Brood::Egg : b % 3 == 1 ? Brood::Larva : Brood::Pupa;
+                float rMax = stage == Brood::Egg ? 2.0f : stage == Brood::Larva ? 5.0f : 7.0f;
+                int3 c = qc;
+                for (int t = 0; t < 30; t++)
+                {
+                    int3 q = qc + int3(brng.NextInt(-(int)rMax, (int)rMax + 1), 0, brng.NextInt(-(int)rMax, (int)rMax + 1));
+                    if (!g.InBounds(q) || !soil->IsAir(q)) continue;
+                    if (!ChamberUtil::Inside(q, Chambers[0], ChamberShape[0])) continue;
+                    while (q.y > 0 && soil->IsAir(q + int3(0, -1, 0))) q.y--;
+                    c = q;
+                    break;
+                }
+                float dur = stage == Brood::Egg ? s->eggSeconds : stage == Brood::Larva ? s->larvaSeconds : s->pupaSeconds;
+                Brood br{};
+                br.cell = c;
+                br.stage = stage;
+                br.age = dur * brng.NextFloat(0.0f, 0.9f);
+                BroodItems[b] = br;
+            }
+        }
     }
 
     void AntSystem::ScheduleTick(int64_t tick, float tickSeconds, SoilSystem* soil)
@@ -213,6 +242,7 @@ namespace AntSim
         GridInfo g = grid;
         AntSettings* s = Settings;
         bool foodOn = FoodOn && Food.IsCreated() && Food.Length() == Ants.Length();
+        SimTime = (float)((double)tick * tickSeconds);
 
         if (tick % 200 == 0) // Nestgröße messen (für den Grab-Stopp)
         {
@@ -236,7 +266,7 @@ namespace AntSim
         if (tick % 100 == 1) // Wege und Kammern alle 5 simulierten Sekunden neu bewerten
         {
             NestFieldJob j;
-            j.grid = g; j.p = p; j.tick = tick; j.seed = seed; j.digDemand = DigDemand;
+            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand;
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark; j.digPher = DigPher;
@@ -253,7 +283,7 @@ namespace AntSim
 
         {
             AntDecideJob j;
-            j.grid = g; j.p = p; j.dt = tickSeconds; j.nestEntrance = NestEntrance;
+            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.nestEntrance = NestEntrance;
             j.digDemand = DigDemand; j.deepen = Deepen; j.brood = BroodItems; j.crowdGrid = CrowdGrid; j.crowd = Crowd; j.chambers = Chambers; j.shapes = ChamberShape;
             j.cells = soil->Cells; j.moisture = soil->Moisture; j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher;
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark;

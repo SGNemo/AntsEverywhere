@@ -211,8 +211,17 @@ namespace AntSim
                                     nurse ? ((math::asuint(a.threshold) & 1u) == 0 || a.state == AntState::Queen ? distBrood : distPupa) :
                                     // Innendienst mit vollem Kropf bringt das Futter zu Ammen, Larven und Königin (Bewegungs-Thread)
                                     mode == ModeRest && feeder ? distBrood : distRest;
+        // Schlaf/Wach-Rhythmus: Ruhende sind nur einen Teil der Zeit wirklich inaktiv (echte Kolonien: 30–50 %).
+        // Wache laufen Rundgänge zwischen Brut- und Ruhekammern (Innendienst) oder umsorgen die Brut (Ammen).
+        bool awake = mode == ModeRest && a.state == AntState::Rest && !callow && !feeder &&
+                     AntUtil::Awake(a.threshold, time, p.sleepBout, nurse ? p.nurseAwake : p.awakeShare);
+        if (awake && !nurse)
+        {
+            uint k = (uint)((time + (float)(math::asuint(a.threshold) % 977u)) / (2.0f * math::max(1.0f, p.sleepBout)));
+            field = k % 3u == 0u ? distBrood : k % 3u == 1u ? distPupa : distRest;
+        }
         int dHere = field[ci];
-        bool home = mode == ModeRest && dHere == 0; // ruht schon in ihrer Kammer
+        bool home = mode == ModeRest && dHere == 0 && !awake; // ruht (schläft) schon in ihrer Kammer
 
         // Nächste Zelle wählen (gewichtete Zufallswahl unter den 26 Nachbarn).
         float total = 0.0f;
