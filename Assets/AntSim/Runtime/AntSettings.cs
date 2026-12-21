@@ -15,6 +15,13 @@ namespace AntSim
         public const byte BroodCarry = 6; // Amme trägt ein Stück Brut in eine andere Kammer
     }
 
+    /// <summary>Wo die Königin ihr Nest beginnt.</summary>
+    public enum NestStart
+    {
+        Vorne = 0,    // nah an der vorderen Scheibe (0–20 mm dahinter): man sieht das Nest von vorne
+        Zufaellig = 1 // irgendwo im Erdblock oder an einer beliebigen Scheibe (realistischer, vorne oft wenig zu sehen)
+    }
+
     /// <summary>
     /// Einstellungen für das Verhalten der Ameisen (graben, tragen, ablegen, Duftstoffe, Kammern, Königin, Brut, Rollen).
     /// Einheit für Längen: Zentimeter, Zeit: Sekunden. Kann im Unity-Inspector unter "Ameisen" verändert werden.
@@ -28,7 +35,8 @@ namespace AntSim
         [Range(0f, 0.5f)] public float traitSpread = 0.15f; // jede Ameise ist etwas anders (Grabeifer, Tempo), ±15 %
         public bool colonyGrows = true;          // Bau in Stufen: Kolonie startet klein, neue Arbeiterinnen schlüpfen nach und nach
         public int startWorkers = 20;            // so viele Arbeiterinnen gibt es am Anfang
-        [Range(0f, 1f)] public float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an der vorderen Scheibe (sonst im Erdblock)
+        public NestStart nestStart = NestStart.Vorne; // Nestlage: vorne (gut sichtbar) oder zufällig (realistischer)
+        [Range(0f, 1f)] public float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (sonst knapp dahinter bzw. im Erdblock)
         public float hatchSeconds = 12f;         // so oft legt die Königin ein Ei (= so oft schlüpft später eine Arbeiterin)
         public float antSpeed = 0.8f;            // cm/s, Lasius niger läuft ca. 0,5–2 cm/s
 
@@ -80,11 +88,11 @@ namespace AntSim
         public float chamberRadiusMin = 5f;      // halbe Länge einer Kammer in mm: von ...
         public float chamberRadiusMax = 10f;     // ... bis (selten auch 40 % größer)
         public float chamberHeight = 3.5f;       // halbe Höhe in mm → ca. 7 mm hoch (flach wie bei echten Lasius-Nestern)
-        public float chamberSpacing = 28f;       // Mindestabstand zwischen Kammermitten (mm)
+        public float chamberSpacing = 22f;       // Mindestabstand zwischen Kammermitten (mm)
         public float chamberMinDepth = 12f;      // erst ab 1,2 cm Tiefe
-        public float chamberChance = 0.01f;      // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
+        public float chamberChance = 0.025f;     // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
         public float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
-        public float restVolume = 55f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
+        public float restVolume = 50f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
         public float exitDig = 0.15f;            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben
         public float entranceDepth = 35f;        // Kammern bis so tief (mm) können einen weiteren Eingang nach oben bekommen
         public float entranceChance = 0.35f;     // ... mit dieser Wahrscheinlichkeit
@@ -114,7 +122,7 @@ namespace AntSim
         public float digFollow = 8f;
         public int minClearance = 12;            // so viel Platz (freie Nachbarzellen von 26) braucht eine Ameise
         public float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
-        public float nestVolumePerAnt = 50f;     // Grab-Stopp: so viele mm³ Nest pro Ameise (Toffin 2009: ca. 0,3 cm² × 2 mm)
+        public float nestVolumePerAnt = 60f;     // Grab-Stopp: so viele mm³ Nest pro Ameise (Toffin 2010: ca. 0,33 cm² × 2 mm; CT-Scans bis ca. 100)
         public float crowdAvoid = 0.4f;          // Gräberinnen gehen Gedränge aus dem Weg
         public float crowding = 0.6f;            // Gedränge bremst das Graben je Ameise (lässt Gänge verzweigen)
 
@@ -269,14 +277,14 @@ namespace AntSim
             math.sincos(ang, out float sa, out float ca);
             float3 e = new float3(ca * d.x + sa * d.z, d.y, -sa * d.x + ca * d.z) / r;
             if (math.dot(e, e) <= 1f) return true;
-            // Lappen: 0–2 kleinere Ausbuchtungen am Rand
-            int lobes = (int)((h >> 10) % 3u);
+            // Lappen: 1–3 kleinere Ausbuchtungen am Rand
+            int lobes = 1 + (int)((h >> 10) % 3u);
             for (int l = 0; l < lobes; l++)
             {
                 uint hl = math.hash(new uint2(h, (uint)l + 1u));
                 float la = (hl & 1023u) / 1023f * 2f * math.PI;
                 float dist = 0.65f + 0.3f * ((hl >> 10) & 255u) / 255f;
-                float scale = 0.45f + 0.25f * ((hl >> 18) & 255u) / 255f;
+                float scale = 0.5f + 0.3f * ((hl >> 18) & 255u) / 255f;
                 math.sincos(la, out float sl, out float cl);
                 float3 off = new float3(cl * r.x * dist, -0.15f * r.y, sl * r.z * dist);
                 float3 lr = new float3(r.x * scale, r.y * 0.85f, r.z * scale);
