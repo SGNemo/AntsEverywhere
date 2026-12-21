@@ -298,8 +298,19 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 		const FVector Right = FRotationMatrix(R).GetUnitAxis(EAxis::Y), Up = FRotationMatrix(R).GetUnitAxis(EAxis::Z);
 		C->Pan((-Right * DX - Up * DY) * C->Distance * 0.03f);
 	}
-	if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) C->Zoom(0.88f);
-	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) C->Zoom(1.f / 0.88f);
+	if (WasInputKeyJustPressed(EKeys::MouseScrollUp))
+	{
+		// Heranzoomen zielt auf die Stelle unter dem Mauszeiger: so kommt man bis an die Scheibe eines Gangs
+		FVector Origin, Dir, Hit;
+		if (T && DeprojectMousePositionToWorld(Origin, Dir) && T->RaycastSoil(Origin, Dir, Hit))
+		{
+			const float Along = FVector::DotProduct(Hit - C->Target, Dir);
+			C->Target = FMath::Lerp(C->Target, Hit - Dir * Along, 0.25f); // seitlich zum Punkt, Abstand regelt der Zoom
+			C->Target = FMath::Lerp(C->Target, Hit, 0.12f);
+		}
+		C->Zoom(0.85f);
+	}
+	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) C->Zoom(1.f / 0.85f);
 	if (bLeft && !bLeftWasDown) DragTravel = 0.f;
 	if (!bLeft && bLeftWasDown && bShift && T)
 	{

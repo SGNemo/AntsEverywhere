@@ -1,0 +1,666 @@
+# -*- coding: utf-8 -*-
+"""
+AntsEverywhere (Unreal 5.9): legt Materialien und die Terrarium-Szene an.
+
+Die Simulation selbst (Sand, Ameisen) rechnet der C++-Actor AAntTerrarium live; dieses Skript baut nur, was
+Unreal als Datei (Asset) braucht und was sich in C++ schlecht beschreiben lässt:
+  /Game/AntsEverywhere/Texturen/     Sand-Fotos, Holz, Zimmer-Foto (aus Rohdaten/Texturen)
+  /Game/AntsEverywhere/Materialien/  M_Sand (Fotos, triplanar, Feuchte aus UV 0), M_Roentgen, M_Glas, M_Holz,
+                                     M_Rahmen, M_Ameise, M_Jungtier, M_Brut, M_Korn, M_Honig, M_Duft, M_Zimmer
+  /Game/AntsEverywhere/Terrarium     die Szene: Terrarium-Actor, Licht (Fenster, Zimmer, Schreibtischlampe),
+                                     Zimmer-Hintergrund, Nachbearbeitung
+Der C++-Actor lädt die Materialien selbst aus dem Ordner (Namen siehe AAntTerrarium::LoadDefaultMaterials).
+
+Läuft automatisch beim Öffnen (init_unreal.py), wenn die Szene fehlt oder VERSION neuer ist als beim letzten
+Aufbau, und jederzeit über das Menü "AntsEverywhere > Szene neu aufbauen".
+Alle Schritte schreiben ins Output Log (Zeilen beginnen mit "[AntsEverywhere]").
+
+Erweiterung durch andere Teile des Projekts: Liegt neben dieser Datei ae_materialien_ameisen.py mit einer
+Funktion build(h), wird sie nach den eigenen Materialien aufgerufen; h enthält die Hilfsfunktionen unten
+(new_material, expr, const1, const3, finish, simple_material, import_texture, log, warn, MATS, TEX).
+
+Unreal-Fallen (aus dem Bildtest gelernt): nie während einer Python-Schleife speichern (Editor hängt), darum
+ist build() ein Generator, der zwischen den Schritten Frames abgibt; DirectionalLight heißt light_source_angle;
+Nahgrenze 2 mm (DefaultEngine.ini NearClipPlane=0.2).
+"""
+import math
+import os
+
+import unreal
+
+VERSION = 1  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+
+ROOT = "/Game/AntsEverywhere"
+LEVEL = ROOT + "/Terrarium"
+MATS = ROOT + "/Materialien"
+TEX = ROOT + "/Texturen"
+
+MEL = unreal.MaterialEditingLibrary
+EAL = unreal.EditorAssetLibrary
+
+# Maße wie SoilSettings (Standard): 20 cm breit (Unreal Y), 12 cm tief (Unreal X), 18 cm hoch (Z), 12 cm Erde.
+# Der Terrarium-Actor steht im Ursprung; Innenraum X -6..6, Y -10..10, Z 0..18 (siehe SimSpace.h).
+WIDTH, DEPTH, HEIGHT, SOIL = 20.0, 12.0, 18.0, 12.0
+
+
+def done_marker():
+    return os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "AntsEverywhere_aufgebaut.txt")
+
+
+def built_version():
+    try:
+        with open(done_marker(), "r", encoding="utf-8") as f:
+            return int(f.read().split()[0])
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def log(msg):
+    unreal.log("[AntsEverywhere] " + msg)
+
+
+def warn(msg):
+    unreal.log_warning("[AntsEverywhere] " + msg)
+
+
+def raw_dir():
+    """Rohdaten/Texturen im Projektordner."""
+    d = os.path.normpath(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
+    p = os.path.join(d, "Rohdaten", "Texturen")
+    if not os.path.isdir(p):
+        raise RuntimeError("Ordner fehlt: " + p)
+    return p
+
+
+# ---------------------------------------------------------------------------------------------- Import
+
+def import_file(path, dest, name=None):
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", path)
+    task.set_editor_property("destination_path", dest)
+    if name:
+        task.set_editor_property("destination_name", name)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("save", False)  # gespeichert wird am Ende in Ruhe (sonst hängt der Editor)
+    task.set_editor_property("replace_existing", True)
+    try:
+        task.set_editor_property("async_", False)
+    except Exception:  # noqa: BLE001
+        pass
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    objs = []
+    for p in list(task.get_editor_property("imported_object_paths") or []):
+        o = unreal.load_asset(p)
+        if o is not None:
+            objs.append(o)
+    log("importiert %s -> %d Objekte" % (os.path.basename(path), len(objs)))
+    return objs
+
+
+def import_texture(path, name, kind):
+    """kind: color (sRGB), linear (Masken), vector (Normal-Map als Rohwerte), normal (echte Normal-Map, OpenGL)"""
+    asset_path = TEX + "/" + name
+    if EAL.does_asset_exist(asset_path):
+        EAL.delete_asset(asset_path)
+    objs = import_file(path, TEX, name)
+    tex = next((o for o in objs if isinstance(o, unreal.Texture)), None) or unreal.load_asset(asset_path)
+    if tex is None:
+        raise RuntimeError("Textur nicht importiert: " + path)
+    if kind == "linear":
+        tex.set_editor_property("srgb", False)
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    elif kind == "vector":
+        tex.set_editor_property("srgb", False)
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_VECTOR_DISPLACEMENTMAP)
+    elif kind == "normal":
+        tex.set_editor_property("srgb", False)
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        tex.set_editor_property("flip_green_channel", True)
+    return tex
+
+
+# ---------------------------------------------------------------------------------------------- Materialien
+
+def new_material(name):
+    path = MATS + "/" + name
+    if EAL.does_asset_exist(path):
+        EAL.delete_asset(path)
+    return unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, MATS, unreal.Material, unreal.MaterialFactoryNew())
+
+
+def expr(mat, cls, x, y):
+    return MEL.create_material_expression(mat, cls, x, y)
+
+
+def const3(mat, v, x, y):
+    e = expr(mat, unreal.MaterialExpressionConstant3Vector, x, y)
+    e.set_editor_property("constant", unreal.LinearColor(v[0], v[1], v[2], 1.0))
+    return e
+
+
+def const1(mat, v, x, y):
+    e = expr(mat, unreal.MaterialExpressionConstant, x, y)
+    e.set_editor_property("r", v)
+    return e
+
+
+def scalar_param(mat, name, v, x, y):
+    e = expr(mat, unreal.MaterialExpressionScalarParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", v)
+    return e
+
+
+def vector_param(mat, name, v, x, y):
+    e = expr(mat, unreal.MaterialExpressionVectorParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", unreal.LinearColor(v[0], v[1], v[2], 1.0))
+    return e
+
+
+def finish(mat):
+    MEL.layout_material_expressions(mat)
+    MEL.recompile_material(mat)
+    return mat
+
+
+def setp(obj, prop, val):
+    """Setzt eine Eigenschaft; heißt sie in dieser Unreal-Version anders, nur Warnung statt Abbruch."""
+    try:
+        obj.set_editor_property(prop, val)
+    except Exception as e:  # noqa: BLE001
+        warn("%s.%s nicht gesetzt: %s" % (type(obj).__name__, prop, e))
+
+
+def use_with_instancing(m):
+    """Für Ameisen, Brut, Körner und Duftpunkte (Instanced Static Mesh)."""
+    setp(m, "used_with_instanced_static_meshes", True)
+
+
+def simple_material(name, color, rough, specular=0.5, metallic=0.0, subsurface=None, instanced=True):
+    m = new_material(name)
+    if instanced:
+        use_with_instancing(m)
+    MEL.connect_material_property(const3(m, color, -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(const1(m, rough, -400, 150), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(const1(m, specular, -400, 250), "", unreal.MaterialProperty.MP_SPECULAR)
+    if metallic:
+        MEL.connect_material_property(const1(m, metallic, -400, 350), "", unreal.MaterialProperty.MP_METALLIC)
+    if subsurface is not None:
+        try:
+            m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE)
+            MEL.connect_material_property(const3(m, subsurface, -400, 450), "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+            MEL.connect_material_property(const1(m, 0.35, -400, 550), "", unreal.MaterialProperty.MP_OPACITY)
+        except Exception as e:  # noqa: BLE001
+            warn("Subsurface nicht gesetzt: %s" % e)
+    return finish(m)
+
+
+# Gleiche Rechnung wie Assets/AntSim/Shaders/AntSimSand.shader (Unity) und der Bildtest.
+SAND_HLSL = r"""
+#if RAYHITGROUPSHADER || COMPUTESHADER
+#define BTS(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, 0)
+#else
+#define BTS(T, uv) Texture2DSample(T, T##Sampler, uv)
+#endif
+const float DetailTile = 3.5, MicroScale = 7.3, MicroStrength = 0.45, MacroTile = 23.0;
+const float3 DetailMean = float3(0.3156, 0.2556, 0.165);
+const float Brightness = 0.8, GrainColor = 0.75, NormalStrength = 1.0, AOStrength = 1.0;
+const float WetDarken = 0.42, WetSmooth = 0.55, Sharp = 6.0;
+
+float3 n = normalize(N);
+float3 w = pow(abs(n), Sharp); w /= max(w.x + w.y + w.z, 1e-5);
+float3 pd = P / DetailTile;
+float2 uvX = pd.yz;
+float2 uvY = pd.xz + float2(0.37, 0.71);
+float2 uvZ = pd.xy + float2(0.53, 0.19);
+
+float3 detail = BTS(DetA, uvX).rgb * w.x + BTS(DetA, uvY).rgb * w.y + BTS(DetA, uvZ).rgb * w.z;
+float3 arm = BTS(DetARM, uvX).rgb * w.x + BTS(DetARM, uvY).rgb * w.y + BTS(DetARM, uvZ).rgb * w.z;
+
+float micro = 0.0;
+#if PIXELSHADER && !RAYHITGROUPSHADER
+float tpp = length(fwidth(pd)) * 2048.0;
+micro = saturate(1.5 - tpp) * MicroStrength;
+#endif
+float2 mo = float2(0.31, 0.83);
+float3 microAlb = BTS(DetA, uvX * MicroScale + mo).rgb * w.x + BTS(DetA, uvY * MicroScale + mo).rgb * w.y + BTS(DetA, uvZ * MicroScale + mo).rgb * w.z;
+float microLum = dot(microAlb, float3(0.3, 0.5, 0.2)) / max(dot(DetailMean, float3(0.3, 0.5, 0.2)), 1e-3);
+detail *= lerp(1.0, microLum, micro);
+
+// Relief: Normal-Map (OpenGL, Grün = Bild oben) je Projektion, "Whiteout"-Mischung
+float2 bX = (BTS(DetN, uvX).xy * 2.0 - 1.0) * NormalStrength; float zX = sqrt(1.0 - saturate(dot(bX, bX)));
+float2 bY = (BTS(DetN, uvY).xy * 2.0 - 1.0) * NormalStrength; float zY = sqrt(1.0 - saturate(dot(bY, bY)));
+float2 bZ = (BTS(DetN, uvZ).xy * 2.0 - 1.0) * NormalStrength; float zZ = sqrt(1.0 - saturate(dot(bZ, bZ)));
+bX += (BTS(DetN, uvX * MicroScale + mo).xy * 2.0 - 1.0) * micro;
+bY += (BTS(DetN, uvY * MicroScale + mo).xy * 2.0 - 1.0) * micro;
+bZ += (BTS(DetN, uvZ * MicroScale + mo).xy * 2.0 - 1.0) * micro;
+// Bild-rechts = +u-Achse, Bild-oben = -v-Achse (Unreal-UVs laufen nach unten)
+float3 tX = float3(bX.x + n.y, bX.y - n.z, abs(zX) * n.x);
+float3 tY = float3(bY.x + n.x, bY.y - n.z, abs(zY) * n.y);
+float3 tZ = float3(bZ.x + n.x, bZ.y - n.y, abs(zZ) * n.z);
+float3 nb = normalize(float3(tX.z, tX.x, -tX.y) * w.x + float3(tY.x, tY.z, -tY.y) * w.y + float3(tZ.x, -tZ.y, tZ.z) * w.z);
+
+// Farbe: großflächiger brauner Sand, Körner liefern Struktur und Farbunterschiede
+float3 pm = P / MacroTile;
+float3 macro = BTS(Mac, pm.yz).rgb * w.x + BTS(Mac, pm.xz).rgb * w.y + BTS(Mac, pm.xy).rgb * w.z;
+float3 grainRel = detail / max(DetailMean, 1e-3);
+float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
+grainRel = lerp(grainLum.xxx, grainRel, GrainColor);
+float3 albedo = macro * grainRel * Brightness;
+
+// Feuchte und lose Krümel aus UV 0 (aus der Simulation)
+float moist = saturate(W.x);
+float loose = saturate(W.y);
+float wet = smoothstep(0.1, 0.9, moist);
+albedo *= lerp(1.0, WetDarken, wet);
+albedo = lerp(albedo, albedo * albedo / max(dot(albedo, float3(0.33, 0.33, 0.34)), 1e-3) * 0.9, wet * 0.25);
+albedo *= lerp(1.0, 1.08, loose * (1.0 - wet));
+
+float occlusion = lerp(1.0, arm.r, AOStrength) * lerp(1.0, 0.85, loose);
+float smoothness = saturate((1.0 - arm.g) + WetSmooth * wet * wet);
+
+NormalWS = nb;
+Rough = saturate(1.0 - smoothness);
+AO = occlusion;
+#undef BTS
+return albedo;
+"""
+
+
+def custom_input(name):
+    ci = unreal.CustomInput()
+    ci.set_editor_property("input_name", name)
+    return ci
+
+
+def custom_output(name, typ):
+    co = unreal.CustomOutput()
+    co.set_editor_property("output_name", name)
+    co.set_editor_property("output_type", typ)
+    return co
+
+
+def tex_object(mat, tex, sampler, x, y, pname):
+    e = expr(mat, unreal.MaterialExpressionTextureObjectParameter, x, y)
+    e.set_editor_property("parameter_name", pname)
+    e.set_editor_property("texture", tex)
+    e.set_editor_property("sampler_type", sampler)
+    return e
+
+
+def sand_material(tex):
+    """Wie im Bildtest (der Sand dort hat dem Nutzer gefallen). UV 0 = (Feuchte, lose Krümel) aus der Simulation."""
+    m = new_material("M_Sand")
+    m.set_editor_property("tangent_space_normal", False)
+    # Sicherheitsnetz: falls die Dreiecke im Spiel andersherum umlaufen, bleibt der Sand trotzdem sichtbar
+    m.set_editor_property("two_sided", True)
+    setp(m, "used_with_instanced_static_meshes", True)  # auch für herumgetragene Körner nutzbar
+    cu = expr(m, unreal.MaterialExpressionCustom, -300, 0)
+    cu.set_editor_property("code", SAND_HLSL)
+    cu.set_editor_property("description", "Sand triplanar (wie Unity AntSim/Sand)")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac"]])
+    F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
+    F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
+    cu.set_editor_property("additional_outputs", [custom_output("NormalWS", F3), custom_output("Rough", F1), custom_output("AO", F1)])
+    # Mesh-Koordinaten (cm): der Terrarium-Actor steht unverschoben im Ursprung
+    wp = expr(m, unreal.MaterialExpressionLocalPosition, -800, -200)
+    vn = expr(m, unreal.MaterialExpressionVertexNormalWS, -800, -100)
+    uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -800, 0)
+    S = unreal.MaterialSamplerType
+    tA = tex_object(m, tex["detA"], S.SAMPLERTYPE_COLOR, -800, 100, "Koerner_Farbe")
+    tN = tex_object(m, tex["detN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 250, "Koerner_Relief")
+    tR = tex_object(m, tex["detARM"], S.SAMPLERTYPE_MASKS, -800, 400, "Koerner_AO_Rauheit")
+    tM = tex_object(m, tex["mac"], S.SAMPLERTYPE_COLOR, -800, 550, "Sandfarbe")
+    for src, name in ((wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac")):
+        if not MEL.connect_material_expressions(src, "", cu, name):
+            warn("Sand: Eingang %s nicht verbunden" % name)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "NormalWS", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "AO", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(const1(m, 0.5, -300, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    return finish(m)
+
+
+XRAY_HLSL = r"""
+// Röntgen wie im Unity-Prototyp (AntSimXRay.shader): Farbe = Tiefe unter der ursprünglichen Oberfläche,
+// orange flach -> grün -> blau ab 10 cm; Kanten (streifender Blick) leuchten stärker.
+float d = saturate((SoilTop - P.z) / DepthRange);
+float3 cA = float3(1.0, 0.45, 0.08), cB = float3(0.2, 1.0, 0.3), cC = float3(0.15, 0.4, 1.0);
+float3 c = d < 0.5 ? lerp(cA, cB, d * 2.0) : lerp(cB, cC, d * 2.0 - 1.0);
+float f = 1.0 - abs(dot(normalize(N), normalize(V)));
+return c * (0.06 + 0.9 * f * f) * Strength;
+"""
+
+
+def xray_material():
+    m = new_material("M_Roentgen")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    cu = expr(m, unreal.MaterialExpressionCustom, -300, 0)
+    cu.set_editor_property("code", XRAY_HLSL)
+    cu.set_editor_property("description", "Röntgen: Farbe nach Tiefe")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "V", "SoilTop", "DepthRange", "Strength"]])
+    srcs = (
+        (expr(m, unreal.MaterialExpressionLocalPosition, -800, -200), "P"),
+        (expr(m, unreal.MaterialExpressionVertexNormalWS, -800, -100), "N"),
+        (expr(m, unreal.MaterialExpressionCameraVectorWS, -800, 0), "V"),
+        (scalar_param(m, "SoilTop", SOIL, -800, 100), "SoilTop"),
+        (scalar_param(m, "DepthRange", 10.0, -800, 200), "DepthRange"),
+        (scalar_param(m, "Strength", 1.0, -800, 300), "Strength"),
+    )
+    for src, name in srcs:
+        if not MEL.connect_material_expressions(src, "", cu, name):
+            warn("Röntgen: Eingang %s nicht verbunden" % name)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    return finish(m)
+
+
+def glow_material():
+    """Duftspur-Punkte: leuchten in der Farbe "Color" (vom Terrarium-Actor je Duftart gesetzt)."""
+    m = new_material("M_Duft")
+    use_with_instancing(m)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    col = vector_param(m, "Color", (0.1, 0.35, 1.0), -600, 0)
+    mul = expr(m, unreal.MaterialExpressionMultiply, -350, 0)
+    mul.set_editor_property("const_b", 4.0)
+    MEL.connect_material_expressions(col, "", mul, "A")
+    MEL.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    return finish(m)
+
+
+def glass_material():
+    m = new_material("M_Glas")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    try:
+        m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+    except Exception as e:  # noqa: BLE001
+        warn("Glas-Lichtmodus: %s" % e)
+    MEL.connect_material_property(const3(m, (0.9, 0.95, 0.95), -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(const1(m, 0.05, -400, 100), "", unreal.MaterialProperty.MP_OPACITY)
+    MEL.connect_material_property(const1(m, 0.02, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(const1(m, 0.5, -400, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    return finish(m)
+
+
+def wood_material(tex):
+    m = new_material("M_Holz")
+    wp = expr(m, unreal.MaterialExpressionWorldPosition, -900, 0)
+    mask = expr(m, unreal.MaterialExpressionComponentMask, -750, 0)
+    mask.set_editor_property("r", True)
+    mask.set_editor_property("g", True)
+    mask.set_editor_property("b", False)
+    mask.set_editor_property("a", False)
+    div = expr(m, unreal.MaterialExpressionDivide, -600, 0)
+    div.set_editor_property("const_b", 40.0)  # eine Holz-Kachel = 40 cm
+    MEL.connect_material_expressions(wp, "", mask, "")
+    MEL.connect_material_expressions(mask, "", div, "A")
+    S = unreal.MaterialSamplerType
+    outs = []
+    for i, (key, sampler) in enumerate((("diff", S.SAMPLERTYPE_COLOR), ("nor", S.SAMPLERTYPE_NORMAL), ("arm", S.SAMPLERTYPE_MASKS))):
+        ts = expr(m, unreal.MaterialExpressionTextureSample, -400, i * 250)
+        ts.set_editor_property("texture", tex[key])
+        ts.set_editor_property("sampler_type", sampler)
+        MEL.connect_material_expressions(div, "", ts, "UVs")
+        outs.append(ts)
+    MEL.connect_material_property(outs[0], "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(outs[1], "RGB", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(outs[2], "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(const1(m, 0.6, -400, 800), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    return finish(m)
+
+
+def backdrop_material(cube):
+    """Zimmer im Hintergrund: das HDRI-Foto auf einer großen Kugel (nur Anzeige, wirft kein Licht)."""
+    m = new_material("M_Zimmer")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    cv = expr(m, unreal.MaterialExpressionCameraVectorWS, -800, 0)
+    neg = expr(m, unreal.MaterialExpressionMultiply, -650, 0)
+    neg.set_editor_property("const_b", -1.0)
+    MEL.connect_material_expressions(cv, "", neg, "A")
+    ts = expr(m, unreal.MaterialExpressionTextureSample, -450, 0)
+    ts.set_editor_property("texture", cube)
+    try:
+        ts.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    except Exception:  # noqa: BLE001
+        pass
+    MEL.connect_material_expressions(neg, "", ts, "UVs")
+    MEL.connect_material_property(ts, "RGB", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    return finish(m)
+
+
+# ---------------------------------------------------------------------------------------------- Szene
+
+def spawn(cls, loc, rot=None, label=None):
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    a = sub.spawn_actor_from_class(cls, loc, rot or unreal.Rotator(0, 0, 0))
+    if a is not None and label:
+        a.set_actor_label(label)
+    return a
+
+
+def V(x, y, z):
+    return unreal.Vector(x, y, z)
+
+
+def look(pos, target):
+    return unreal.MathLibrary.find_look_at_rotation(pos, target)
+
+
+def build():
+    """Generator: gibt nach jedem großen Schritt die Anzahl Frames zurück, die Unreal Luft bekommen soll
+    (init_unreal.py führt ihn Schritt für Schritt aus). So blockiert das Skript nie das Speichern."""
+    if os.path.exists(done_marker()):
+        os.remove(done_marker())
+    raw = raw_dir()
+    for d in (MATS, TEX):
+        if not EAL.does_directory_exist(d):
+            EAL.make_directory(d)
+
+    # --- Texturen -------------------------------------------------------------------------------
+    tex = {
+        "detA": import_texture(os.path.join(raw, "SandDetail_Albedo.jpg"), "T_SandDetail_Albedo", "color"),
+        "detN": import_texture(os.path.join(raw, "SandDetail_Normal.jpg"), "T_SandDetail_Normal", "vector"),
+        "detARM": import_texture(os.path.join(raw, "SandDetail_ARM.jpg"), "T_SandDetail_ARM", "linear"),
+        "mac": import_texture(os.path.join(raw, "SandMacro_Albedo.jpg"), "T_SandMacro_Albedo", "color"),
+        "diff": import_texture(os.path.join(raw, "oak_veneer_01_diff_1k.jpg"), "T_Holz_Farbe", "color"),
+        "nor": import_texture(os.path.join(raw, "oak_veneer_01_nor_gl_1k.jpg"), "T_Holz_Normal", "normal"),
+        "arm": import_texture(os.path.join(raw, "oak_veneer_01_arm_1k.jpg"), "T_Holz_ARM", "linear"),
+    }
+    yield 10
+    hdri = None
+    try:
+        for x in import_file(os.path.join(raw, "lebombo_2k.hdr"), TEX, "T_Zimmer_HDRI"):
+            if isinstance(x, unreal.TextureCube):
+                hdri = x
+        if hdri is None:
+            x = unreal.load_asset(TEX + "/T_Zimmer_HDRI")
+            if isinstance(x, unreal.TextureCube):
+                hdri = x
+        if hdri is None:
+            warn("HDRI wurde nicht als Cubemap importiert – Himmel wird stattdessen live erfasst")
+    except Exception as e:  # noqa: BLE001
+        warn("HDRI-Import fehlgeschlagen: %s" % e)
+    yield 10
+
+    # --- Materialien ----------------------------------------------------------------------------
+    sand_material(tex)
+    xray_material()
+    glow_material()
+    glass_material()
+    wood_material(tex)
+    # Farben wie im Unity-Prototyp/Bildtest (linear)
+    simple_material("M_Ameise", (0.0039, 0.0035, 0.0031), 0.35, 0.5)
+    simple_material("M_Jungtier", (0.147, 0.089, 0.055), 0.45, 0.5)
+    simple_material("M_Brut", (0.85, 0.79, 0.60), 0.5, 0.4, subsurface=(0.9, 0.75, 0.5))
+    simple_material("M_Korn", (0.21, 0.12, 0.055), 0.85, 0.4)
+    simple_material("M_Honig", (0.55, 0.26, 0.02), 0.08, 0.6, subsurface=(0.9, 0.45, 0.05))
+    simple_material("M_Rahmen", (0.02, 0.02, 0.022), 0.35, 0.5, instanced=False)
+    m_zimmer = backdrop_material(hdri) if hdri is not None else None
+    try:
+        import ae_materialien_ameisen  # noqa: F401  (Ameisen-Darstellung, eigener Teil)
+        import importlib
+        importlib.reload(ae_materialien_ameisen)
+        helpers = dict(new_material=new_material, expr=expr, const1=const1, const3=const3, finish=finish,
+                       simple_material=simple_material, import_texture=import_texture, scalar_param=scalar_param,
+                       vector_param=vector_param, setp=setp, log=log, warn=warn, MATS=MATS, TEX=TEX, raw_dir=raw)
+        ae_materialien_ameisen.build(helpers)
+        log("Ameisen-Materialien angelegt (ae_materialien_ameisen.py)")
+    except ImportError:
+        pass
+    except Exception as e:  # noqa: BLE001
+        warn("ae_materialien_ameisen.py fehlgeschlagen: %s" % e)
+    yield 30
+
+    # --- Szene ----------------------------------------------------------------------------------
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if EAL.does_asset_exist(LEVEL):
+        les.load_level(LEVEL)
+        for a in sub.get_all_level_actors():
+            try:
+                sub.destroy_actor(a)
+            except Exception:  # noqa: BLE001
+                pass
+    else:
+        les.new_level(LEVEL)
+    yield 5
+
+    # Terrarium (C++): Sand, Glas, Rahmen, Tisch und Ameisen baut es beim Start selbst
+    terr_cls = getattr(unreal, "AntTerrarium", None)
+    if terr_cls is None:
+        warn("Klasse AntTerrarium nicht gefunden – wurde der C++-Teil gebaut? Spiel legt es beim Start selbst an.")
+    else:
+        spawn(terr_cls, V(0, 0, 0), None, "Terrarium")
+
+    # Tisch nur fürs Editor-Bild (im Spiel baut AAntTerrarium den Tisch selbst mit): hier nichts extra.
+
+    # --- Licht ------------------------------------------------------------------------------------
+    # wie im Bildtest: Himmel = Zimmer-Foto, Fenster-Sonne von vorne links oben, Schreibtischlampe
+    sky = spawn(unreal.SkyLight, V(0, 0, HEIGHT + 20), None, "Licht_Zimmer")
+    sc = sky.light_component
+    setp(sc, "mobility", unreal.ComponentMobility.MOVABLE)
+    setp(sc, "real_time_capture", hdri is None)
+    if hdri is not None:
+        setp(sc, "source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
+        setp(sc, "cubemap", hdri)
+    setp(sc, "intensity", 1.0)
+    try:
+        sc.recapture_sky()
+    except Exception:  # noqa: BLE001
+        pass
+    if hdri is None:
+        spawn(unreal.SkyAtmosphere, V(0, 0, 0), None, "Himmel")
+
+    # Sim-Richtung (0,45; -0,57; 0,68) = Unreal (z, x, y)
+    sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.68, 0.45, -0.57)), "Licht_Fenster")
+    lc = sun.light_component
+    setp(lc, "intensity", 4.7)
+    setp(lc, "light_source_angle", 0.53)
+    setp(lc, "light_color", unreal.Color(242, 250, 255, 255))
+    setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
+    try:
+        setp(lc, "atmosphere_sun_light", hdri is None)
+    except Exception:  # noqa: BLE001
+        pass
+
+    lamp_pos = V(-26.0, -14.0, 36.0)          # vorne links über dem Terrarium
+    lamp_target = V(-DEPTH / 2, 0.0, SOIL * 0.6)  # Mitte der vorderen Scheibe, Nesthöhe
+    lamp = spawn(unreal.SpotLight, lamp_pos, look(lamp_pos, lamp_target), "Licht_Lampe")
+    pc = lamp.light_component
+    setp(pc, "intensity_units", unreal.LightUnits.CANDELAS)
+    dist_m = math.dist((lamp_pos.x, lamp_pos.y, lamp_pos.z), (lamp_target.x, lamp_target.y, lamp_target.z)) / 100.0
+    setp(pc, "intensity", 3.77 * dist_m * dist_m)
+    setp(pc, "outer_cone_angle", 38.0)
+    setp(pc, "inner_cone_angle", 20.0)
+    setp(pc, "source_radius", 2.0)
+    setp(pc, "soft_source_radius", 2.0)
+    setp(pc, "attenuation_radius", 300.0)
+    setp(pc, "temperature", 3600.0)
+    setp(pc, "use_temperature", True)
+    setp(pc, "mobility", unreal.ComponentMobility.MOVABLE)
+    try:
+        setp(pc, "allow_mega_lights", True)
+    except Exception:  # noqa: BLE001
+        pass
+
+    if m_zimmer is not None:
+        sphere = unreal.load_asset("/Engine/BasicShapes/Sphere")
+        bg = spawn(unreal.StaticMeshActor, V(0, 0, 10), None, "Zimmer_Hintergrund")
+        c = bg.static_mesh_component
+        c.set_static_mesh(sphere)
+        bg.set_actor_scale3d(V(60, 60, 60))
+        c.set_material(0, m_zimmer)
+        for prop, val in (("cast_shadow", False), ("affect_dynamic_indirect_lighting", False),
+                          ("affect_distance_field_lighting", False), ("visible_in_ray_tracing", False)):
+            try:
+                c.set_editor_property(prop, val)
+            except Exception:  # noqa: BLE001
+                pass
+
+    # --- Nachbearbeitung -----------------------------------------------------------------------
+    ppv = spawn(unreal.PostProcessVolume, V(0, 0, HEIGHT / 2), None, "Nachbearbeitung")
+    ppv.set_editor_property("unbound", True)
+    st = ppv.get_editor_property("settings")
+
+    def enum(cls, name):
+        try:
+            return getattr(getattr(unreal, cls), name)
+        except Exception:  # noqa: BLE001
+            return None
+
+    pairs = [
+        ("dynamic_global_illumination_method", enum("DynamicGlobalIlluminationMethod", "LUMEN")),
+        ("reflection_method", enum("ReflectionMethod", "LUMEN")),
+        ("lumen_scene_lighting_quality", 2.0),
+        ("lumen_scene_detail", 2.0),
+        ("lumen_final_gather_quality", 2.0),
+        ("lumen_reflection_quality", 2.0),
+        ("lumen_ray_lighting_mode", enum("LumenRayLightingModeOverride", "HIT_LIGHTING_FOR_REFLECTIONS")),
+        ("lumen_max_trace_distance", 2000.0),
+        ("auto_exposure_method", enum("AutoExposureMethod", "AEM_MANUAL")),
+        ("auto_exposure_apply_physical_camera_exposure", False),
+        ("auto_exposure_bias", 0.26),
+        ("bloom_intensity", 0.3),
+        ("vignette_intensity", 0.25),
+        ("film_grain_intensity", 0.0),
+    ]
+    for prop, val in pairs:
+        if val is None:
+            warn("Nachbearbeitung %s: Wert in dieser Version unbekannt, übersprungen" % prop)
+            continue
+        try:
+            st.set_editor_property(prop, val)
+            st.set_editor_property("override_" + prop, True)
+        except Exception as e:  # noqa: BLE001
+            warn("Nachbearbeitung %s: %s" % (prop, e))
+    ppv.set_editor_property("settings", st)
+
+    spawn(unreal.PlayerStart, V(-60, 0, 20), None, "Start")
+
+    # Editor-Ansicht vor die vordere Scheibe
+    try:
+        cam = V(-45.0, 0.0, 14.0)
+        unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(cam, look(cam, V(0, 0, 8)))
+    except Exception:  # noqa: BLE001
+        pass
+
+    log("Szene steht, warte kurz und speichere dann …")
+    yield 120
+    les.save_current_level()
+    EAL.save_directory(ROOT, only_if_is_dirty=True, recursive=True)
+    with open(done_marker(), "w", encoding="utf-8") as f:
+        f.write("%d Szene aufgebaut\n" % VERSION)
+    log("fertig: Szene %s gespeichert (Version %d)" % (LEVEL, VERSION))
+    unreal.EditorDialog.show_message(
+        "AntsEverywhere",
+        "Die Szene ist aufgebaut und gespeichert.\n\n"
+        "Oben auf 'Play' (grüner Pfeil) klicken: Das Terrarium startet, die Ameisen graben live.\n"
+        "Bedienung: Maus ziehen = drehen, Mausrad = zoomen (zielt auf die Stelle unter dem Mauszeiger),\n"
+        "Tasten 1-5 = Seiten und oben, H = Hilfe. Esc beendet das Spiel.",
+        unreal.AppMsgType.OK)
