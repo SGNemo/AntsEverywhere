@@ -57,8 +57,8 @@ namespace AntSim
         [Tooltip("Trinken an der Futterstelle in µl/s (Mailleux 2009: ~0,5 µl in ~50 s)")] public float drinkRate = 0.01f;
         [Tooltip("Fluss beim Mund-zu-Mund-Füttern in µl/s (Annahme)")] public float shareRate = 0.006f;
         [Tooltip("ein Futter-Teilen dauert mindestens so viele s (Planckaert 2019 zählt Kontakte > 5 s)")] public float minShareTime = 5f;
-        [Tooltip("Zeitraffer: nach so vielen s ist eine satte Arbeiterin ohne Futter hungrig (Vorrat leer)")] public float hungerTime = 900f;
-        [Tooltip("Zeitraffer: dasselbe für die Königin (große Reserven für die Gründung)")] public float queenHungerTime = 3600f;
+        [Tooltip("Zeitraffer: nach so vielen s ist eine satte Arbeiterin ohne Futter hungrig (Vorrat leer)")] public float hungerTime = 2400f;
+        [Tooltip("Zeitraffer: dasselbe für die Königin (große Reserven für die Gründung)")] public float queenHungerTime = 7200f;
         [Tooltip("so viel ihres Kropfs (Anteil je s) verdaut eine Ameise höchstens für sich selbst")] public float digestRate = 0.01f;
         [Tooltip("so viel Kropf (Anteil) füllt den eigenen Vorrat von leer auf satt")] public float ownNeed = 0.3f;
         [Tooltip("unter diesem Vorrat (0..1) bettelt eine Ameise Nestgenossinnen an")] public float begThreshold = 0.55f;
@@ -69,6 +69,8 @@ namespace AntSim
         [Tooltip("eine Mahlzeit für eine Larve in µl")] public float larvaMeal = 0.05f;
         [Tooltip("so viel µl machen eine Larve von hungrig zu satt")] public float larvaNeed = 0.08f;
         [Tooltip("Larve füttern dauert etwa so viele s")] public float larvaFeedTime = 6f;
+        [Tooltip("Amme mit Futter neben einer hungrigen Larve: Chance je s, sie zu füttern")] public float larvaFeedRate = 0.3f;
+        [Tooltip("ausgehungerte Ameisen (Vorrat unter 0,2) laufen bis zu so viel langsamer (0 = gar nicht)")] public float starveSlow = 0.4f;
         [Tooltip("Futterstelle (Honigtropfen) auf der Oberfläche: Lage als Anteil der Breite (0..1)")] public float sourceX = 0.8f;
         [Tooltip("Futterstelle: Lage als Anteil der Tiefe (0 = vorne an der Scheibe, 1 = hinten)")] public float sourceZ = 0.35f;
         [Tooltip("Futterstelle: so viele µl, 0 = keine")] public float sourceVolume = 20f;
@@ -76,6 +78,6 @@ namespace AntSim
         [Tooltip("Futterstelle: Radius in Zellen (mm)")] public float sourceRadius = 2.5f;
         [Tooltip("Ruhende putzen eine Nachbarin mit dieser Chance je s")] public float allogroomRate = 0.004f;
         [Tooltip("typische Dauer des Putzens einer Nestgenossin in s")] public float allogroomTime = 8f;
-        [Tooltip("Köpfe gelten in diesem Abstand (Zellen = mm) als in Reichweite")] public float contactCells = 4f;
+        [Tooltip("Köpfe gelten in diesem Abstand (Zellen = mm) als in Reichweite")] public float contactCells = 2f;
     }
 }

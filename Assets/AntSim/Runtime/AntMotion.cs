@@ -111,6 +111,7 @@ namespace AntSim
         [ReadOnly] public NativeArray<int> initialHeight;
         [ReadOnly] public NativeArray<float> trailPher;
         [ReadOnly] public NativeArray<AntFood> food; // leer = keine Ernährung
+        public float starveSlow;                      // Ausgehungerte laufen bis zu so viel langsamer
         public NativeArray<AntGait> gait;
         public NativeArray<float> speed;
 
@@ -231,7 +232,9 @@ namespace AntSim
             // Ort: draußen viel schneller als im engen Gang; Lasten bremsen, Brut wird vorsichtig getragen
             float place = outside && !rest ? m.surfaceSpeed * (carry ? 0.7f : 1f) : m.nestSpeed;
             if (a.state == AntState.BroodCarry) place *= 0.7f;
-            v *= boost * place;
+            // Hunger: unter 20 % Vorrat werden Ameisen träger
+            float starve = food.Length > i ? 1f - starveSlow * math.saturate((0.2f - food[i].reserve) / 0.2f) : 1f;
+            v *= boost * place * starve;
 
             g.speed = v;
             gait[i] = g;
@@ -281,6 +284,7 @@ namespace AntSim
         public float contactFacing; // Skalarprodukt der Laufrichtungen mit der nächsten Nestgenossin (−1 = entgegen)
         public float4 antennaNoise; // Zufall der Fühler: Gier links/rechts, Nick links/rechts
         public byte act;            // laufende Kontakt-Handlung (FoodRole): Füttern, Trinken, Larve, Putzen
+        public byte hungry;         // 1 = hungrig: bettelt (Kopf höher, Fühler trommeln schneller)
         public float fill;          // Kropf-Füllung 0..1 (voller Kropf = dicker Hinterleib)
         public uint frame;
         public int init;            // 0 = noch nicht aufgestellt
@@ -437,6 +441,7 @@ namespace AntSim
         [ReadOnly] public NativeArray<Brood> brood;
         [ReadOnly] public NativeArray<float4> sources;   // Futterstellen (Zelle, Rest)
         public float cropCapacity;
+        public float begThreshold;
         public NativeArray<AntBody> bodies;
 
         public void Execute(int i)
@@ -512,8 +517,9 @@ namespace AntSim
             if (food.Length > i)
             {
                 AntFood fd = food[i];
-                b.fill = math.saturate(fd.crop / (cropCapacity * s * s * s));
+                b.fill = math.saturate(fd.crop / (math.max(0.01f, cropCapacity) * s * s * s));
                 b.act = fd.role;
+                b.hungry = (byte)(fd.reserve < begThreshold && a.state != AntState.Queen ? 1 : 0);
                 int pj = fd.partner;
                 switch (fd.role)
                 {
@@ -531,7 +537,14 @@ namespace AntSim
                         if (pj >= 0 && pj < brood.Length) target = grid.Center(brood[pj].cell) - new float3(0, 0.3f * grid.cell, 0); else b.act = FoodRole.None;
                         break;
                     case FoodRole.Drink:
-                        if (sources.Length > 0) target = grid.Center((int3)sources[0].xyz) - new float3(0, 0.4f * grid.cell, 0); else b.act = FoodRole.None;
+                        if (sources.Length > 0)
+                        {
+                            // jede am eigenen Platz am Rand des Tropfens (nicht alle in der Mitte)
+                            float rr = math.pow(3f * math.max(0f, sources[0].w) / (2f * math.PI), 1f / 3f) * 0.1f * 0.9f;
+                            float ang = Hash01(i * 17 + 3) * 6.2832f;
+                            target = grid.Center((int3)sources[0].xyz) - new float3(0, 0.4f * grid.cell, 0) + new float3(math.cos(ang), 0f, math.sin(ang)) * rr;
+                        }
+                        else b.act = FoodRole.None;
                         break;
                 }
             }
@@ -599,7 +612,9 @@ namespace AntSim
             float pitch = g.mode == GaitMode.Groom ? -0.35f : carry ? 0.2f : 0.05f;
             if (b.act == FoodRole.Drink || b.act == FoodRole.FeedLarva) pitch = -0.4f;      // Kopf zum Tropfen / zur Larve gesenkt
             else if (b.act == FoodRole.Receiver) pitch = 0.12f;                            // Bettlerin hebt den Kopf leicht
-            else if (b.act == FoodRole.Groomer) pitch = -0.15f; // Kopf beim Putzen gesenkt, mit Last angehoben
+            else if (b.act == FoodRole.Groomer) pitch = -0.15f;
+            else if (b.act == FoodRole.Groomed) pitch = -0.2f;                             // wird geputzt: Kopf gesenkt, hält still
+            else if (b.hungry != 0 && !walking) pitch += 0.12f;                           // Hungrige heben den Kopf (Betteln) // Kopf beim Putzen gesenkt, mit Last angehoben
             float3 headDir = math.normalizesafe(heading * math.cos(b.neck) + side * math.sin(b.neck), heading);
             headDir = math.normalizesafe(headDir * math.cos(pitch) + up * math.sin(pitch), headDir);
             b.head = b.thorax + headDir * dHT;
@@ -634,7 +649,9 @@ namespace AntSim
                     {
                         int j = hashItems[k];
                         if (j == i) continue;
-                        bool partner = social && food[i].partner == j && b.act != FoodRole.FeedLarva; // Partnerin: Köpfe dürfen sich berühren
+                        // Partnerin beim Füttern oder Putzen (in beide Richtungen): Köpfe dürfen sich berühren
+                        bool partner = food.Length > j && b.act != FoodRole.None && b.act != FoodRole.FeedLarva && b.act != FoodRole.Drink
+                                       && (food[i].partner == j || food[j].partner == i);
                         AntBody o = prev[j];
                         // nur in ihrer echten Rasterzelle zählen (sonst bei Hash-Kollision doppelt)
                         if (math.any((int3)math.floor(o.thorax / BodyHash.CellSize) != c0 + off)) continue;
@@ -794,7 +811,8 @@ namespace AntSim
             return new GaitTickJob
             {
                 m = mp, dt = dt, grid = soil.Grid, crowdGrid = colony.CrowdGrid, ants = colony.Ants, crowd = colony.Crowd,
-                heightMap = soil.HeightMap, initialHeight = soil.InitialHeight, trailPher = colony.TrailPher, food = Food.Food, gait = Gait, speed = Speed,
+                heightMap = soil.HeightMap, initialHeight = soil.InitialHeight, trailPher = colony.TrailPher, food = Food.Food,
+                starveSlow = Food.Settings != null && Food.Settings.enabled ? math.saturate(Food.Settings.starveSlow) : 0f, gait = Gait, speed = Speed,
             }.Schedule(Gait.Length, 64, h);
         }
 
@@ -828,6 +846,7 @@ namespace AntSim
                 field = new SoilField { grid = soil.Grid, cells = soil.Cells },
                 ants = colony.Ants, gait = Gait, prev = bodiesPrev, hashStart = hashStart, hashItems = hashItems,
                 food = Food.Food, brood = colony.BroodItems, sources = Food.Sources, cropCapacity = Food.Settings != null ? Food.Settings.cropCapacity : 0.6f,
+                begThreshold = Food.Settings != null && Food.Settings.enabled ? Food.Settings.begThreshold : -1f,
                 bodies = Bodies,
             }.Schedule(n, 32, h);
             return h;

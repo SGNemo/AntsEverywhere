@@ -58,7 +58,7 @@ namespace AntSim
     {
         public byte enabled;
         public float cropCapacity, drinkRate, shareRate, minShareTime, hungerTime, queenHungerTime, digestRate, ownNeed;
-        public float begThreshold, solicitRate, giveFed, giveStarved, larvaHungerTime, larvaMeal, larvaNeed, larvaFeedTime;
+        public float begThreshold, solicitRate, giveFed, giveStarved, larvaHungerTime, larvaMeal, larvaNeed, larvaFeedTime, larvaFeedRate, starveSlow;
         public float sourceVolume, refillTime, sourceRadius, groomRate, groomTime, contactCells;
         public float2 sourcePos;
 
@@ -71,7 +71,7 @@ namespace AntSim
             begThreshold = math.saturate(s.begThreshold), solicitRate = math.max(0f, s.solicitRate),
             giveFed = math.saturate(s.giveFed), giveStarved = math.saturate(s.giveStarved),
             larvaHungerTime = math.max(1f, s.larvaHungerTime), larvaMeal = math.max(0.001f, s.larvaMeal), larvaNeed = math.max(0.001f, s.larvaNeed),
-            larvaFeedTime = math.max(0.5f, s.larvaFeedTime),
+            larvaFeedTime = math.max(0.5f, s.larvaFeedTime), larvaFeedRate = math.max(0f, s.larvaFeedRate), starveSlow = math.saturate(s.starveSlow),
             sourceVolume = math.max(0f, s.sourceVolume), refillTime = math.max(1f, s.refillTime), sourceRadius = math.max(0.5f, s.sourceRadius),
             groomRate = math.max(0f, s.allogroomRate), groomTime = math.max(0.5f, s.allogroomTime),
             contactCells = math.max(1f, s.contactCells),
@@ -108,7 +108,11 @@ namespace AntSim
         public NativeArray<int> larvaStart;   // mask + 2
         public NativeArray<int> larvaItems;   // brood.Length
         public NativeArray<int> visit;        // mask + 1: zuletzt durchsucht bei Suche Nr. stamp
+        public NativeArray<int> stampRef;     // [0] = laufende Suchnummer (bleibt zwischen Ticks)
+        public NativeArray<int> tender;       // je Brutplatz: Amme, die gerade füttert (-1 = keine)
+        [ReadOnly] public NativeArray<byte> cells; // Bodenzellen: Kontakt nur durch Luft, nicht durch Erdwände
         int stamp;
+        float colonyHunger;
 
         public void Execute()
         {
@@ -116,12 +120,14 @@ namespace AntSim
             UpdateSource();
 
             // ---- Stoffwechsel: Vorrat sinkt, aus dem Kropf nachfüllen; Larven werden hungrig ----------------
+            float sumReserve = 0f; int alive = 0;
             for (int i = 0; i < n; i++)
             {
                 Ant a = ants[i];
                 AntFood f = food[i];
                 if (a.state == AntState.Unborn)
                 {
+                    if (f.role == FoodRole.FeedLarva && f.partner >= 0 && f.partner < tender.Length && tender[f.partner] == i) tender[f.partner] = -1;
                     if (f.alive != 0 || f.role != FoodRole.None) { f = Fresh(f); }
                     food[i] = f;
                     continue;
@@ -140,7 +146,9 @@ namespace AntSim
                 }
                 f.cooldown -= dt;
                 food[i] = f;
+                if (!queen) { sumReserve += f.reserve; alive++; }
             }
+            colonyHunger = alive > 0 ? 1f - sumReserve / alive : 0f;
             for (int b = 0; b < brood.Length; b++)
             {
                 if (brood[b].stage != Brood.Larva) { larvaFood[b] = 0.7f; continue; }
@@ -153,6 +161,8 @@ namespace AntSim
             // ---- Neue Handlungen (nur alle pairEvery Ticks) ----------------------------------------------------
             if (tick % pairEvery != 0) return;
             float interval = pairEvery * dt;
+            stamp = stampRef[0];
+            if (stamp > 1 << 30) { for (int k = 0; k < visit.Length; k++) visit[k] = 0; stamp = 0; }
             BuildCells();
             for (int i = 0; i < n; i++)
             {
@@ -167,9 +177,10 @@ namespace AntSim
                 if (beg && TryBeg(i, interval * (f.reserve < p.begThreshold ? 1f : 0.4f))) continue;
                 // Anbieten: wer mit vollem Kropf im Nest ist (heimkehrende Sammlerin), füttert eine leerere Nachbarin
                 if (f.crop > 0.6f * cap && !AntUtil.AtSurface(grid, heightMap, initialHeight, a.cell) && TryOffer(i, interval)) continue;
-                if (a.state == AntState.Rest && f.crop > 0.1f * cap && TryFeedLarva(i, a, interval)) continue;
+                if (a.state == AntState.Rest && f.crop >= 0.5f * p.larvaMeal && TryFeedLarva(i, a, interval)) continue;
                 if (a.state == AntState.Rest || gait[i].mode == GaitMode.Stop) TryGroom(i, a, interval);
             }
+            stampRef[0] = stamp;
         }
 
         float Capacity(in Ant a)
@@ -272,7 +283,11 @@ namespace AntSim
                     break;
                 }
             }
-            if (end) f = EndOf(f);
+            if (end)
+            {
+                if (f.role == FoodRole.FeedLarva && f.partner >= 0 && f.partner < tender.Length && tender[f.partner] == i) tender[f.partner] = -1;
+                f = EndOf(f);
+            }
             food[i] = f;
         }
 
@@ -303,8 +318,6 @@ namespace AntSim
         {
             int cells = mask + 1;
             for (int k = 0; k <= cells; k++) { cellStart[k] = 0; larvaStart[k] = 0; }
-            for (int k = 0; k < visit.Length; k++) visit[k] = 0;
-            stamp = 0;
             for (int i = 0; i < ants.Length; i++)
                 if (ants[i].state != AntState.Unborn) cellStart[Key(ants[i].cell / CrowdGrid.Cell) + 1]++;
             for (int b = 0; b < brood.Length; b++)
@@ -341,6 +354,7 @@ namespace AntSim
         {
             Ant a = ants[i];
             AntFood f = food[i];
+            if (f.rng.NextFloat() >= p.solicitRate * interval) { food[i] = f; return false; }
             float capI = Capacity(a);
             float fillI = f.crop / capI;
             int best = -1;
@@ -361,19 +375,22 @@ namespace AntSim
                     Ant o = ants[j];
                     AntFood g = food[j];
                     if (!Free(j, g, o) || o.state == AntState.Queen) continue;
-                    int3 d = math.abs(o.cell - a.cell);
-                    int dist = math.cmax(d);
-                    if (dist > p.contactCells || dist >= bestD) continue;
+                    int dist = math.cmax(math.abs(o.cell - a.cell));
+                    if (dist >= bestD || !Reach(a.cell, o.cell)) continue;
                     float capJ = Capacity(o);
                     if (g.crop < 0.15f * capJ || g.crop / capJ < fillI + 0.2f) continue;
                     best = j; bestD = dist;
                 }
             }
-            if (best < 0) return false;
-            if (f.rng.NextFloat() >= p.solicitRate * interval) { food[i] = f; return false; }
+            if (best < 0)
+            {
+                // niemand mit Futter in Reichweite: eine Weile nicht mehr suchen
+                f.cooldown = 1f + 2f * f.rng.NextFloat();
+                food[i] = f;
+                return false;
+            }
             AntFood dnr = food[best];
-            float hunger = 1f - f.reserve;
-            float give = dnr.crop * math.lerp(p.giveFed, p.giveStarved, hunger * hunger);
+            float give = dnr.crop * GiveShare(f.reserve, dnr.reserve);
             give = math.min(give, capI - f.crop);
             if (give <= 1e-4f) { food[i] = f; return false; }
             // Dauer: Menge / Fluss, mindestens minShareTime, mit Streuung (log-normal-artig)
@@ -384,6 +401,34 @@ namespace AntSim
             food[i] = f;
             stats[FoodStat.Shares]++;
             if (a.state == AntState.Queen) stats[FoodStat.QueenFeeds]++;
+            return true;
+        }
+
+        /// <summary>
+        /// Anteil des Geberinnen-Kropfs, der weitergegeben wird: satte Kolonie unter einem Drittel, hungrige fast alles.
+        /// Eine selbst hungrige Geberin behält mehr für sich.
+        /// </summary>
+        float GiveShare(float receiverReserve, float donorReserve)
+        {
+            float h = 1f - receiverReserve;
+            float need = math.max(h * h, colonyHunger);
+            return math.lerp(p.giveFed, p.giveStarved, need) * math.saturate(0.3f + donorReserve);
+        }
+
+        /// <summary>
+        /// Können sich zwei Ameisen erreichen? Nah genug (contactCells) und Luft dazwischen (nicht durch eine Erdwand).
+        /// </summary>
+        bool Reach(int3 a, int3 b)
+        {
+            int3 d = b - a;
+            int steps = math.cmax(math.abs(d));
+            if (steps > p.contactCells) return false;
+            for (int k = 1; k < steps; k++)
+            {
+                int3 q = a + (int3)math.round((float3)d * (k / (float)steps));
+                if (!grid.InBounds(q)) return false;
+                if (cells[grid.Index(q)] != CellType.Air) return false;
+            }
             return true;
         }
 
@@ -412,7 +457,7 @@ namespace AntSim
                     Ant o = ants[j];
                     AntFood g = food[j];
                     if (!Free(j, g, o)) continue;
-                    if (math.cmax(math.abs(o.cell - a.cell)) > p.contactCells) continue;
+                    if (!Reach(a.cell, o.cell)) continue;
                     float fj = g.crop / Capacity(o);
                     if (fj < bestFill) { best = j; bestFill = fj; }
                 }
@@ -420,7 +465,7 @@ namespace AntSim
             if (best < 0) { food[i] = f; return false; }
             AntFood r = food[best];
             float space = Capacity(ants[best]) - r.crop;
-            float give = math.min(space, f.crop * math.lerp(p.giveFed, p.giveStarved, (1f - r.reserve) * (1f - r.reserve)));
+            float give = math.min(space, f.crop * GiveShare(r.reserve, f.reserve));
             if (give <= 1e-4f) { food[i] = f; return false; }
             float dur = math.max(p.minShareTime, give / p.shareRate) * math.exp(0.4f * (f.rng.NextFloat() * 2f - 1f));
             f.role = FoodRole.Donor; f.partner = best; f.timer = dur; f.rate = give / dur;
@@ -435,6 +480,7 @@ namespace AntSim
         bool TryFeedLarva(int i, in Ant a, float interval)
         {
             AntFood f = food[i];
+            if (f.rng.NextFloat() >= p.larvaFeedRate * interval) { food[i] = f; return false; }
             int best = -1;
             float bestFood = 0.6f; // nur Larven füttern, die unter 60 % satt sind
             ForNeighbours(a.cell, out int3 q0);
@@ -449,26 +495,18 @@ namespace AntSim
                 for (int k = larvaStart[key]; k < larvaStart[key + 1]; k++)
                 {
                     int b = larvaItems[k];
-                    if (math.cmax(math.abs(brood[b].cell - a.cell)) > p.contactCells) continue;
-                    if (larvaFood[b] < bestFood && !Tended(b)) { best = b; bestFood = larvaFood[b]; }
+                    if (larvaFood[b] < bestFood && tender[b] < 0 && Reach(a.cell, brood[b].cell)) { best = b; bestFood = larvaFood[b]; }
                 }
             }
-            if (best < 0) return false;
-            if (f.rng.NextFloat() >= 0.5f * interval * 4f) { food[i] = f; return false; }
+            if (best < 0) { food[i] = f; return false; }
             float meal = math.min(p.larvaMeal, f.crop);
+            tender[best] = i;
             f.role = FoodRole.FeedLarva; f.partner = best;
             f.timer = p.larvaFeedTime * (0.7f + 0.6f * f.rng.NextFloat());
             f.rate = meal / f.timer;
             food[i] = f;
             stats[FoodStat.LarvaFeeds]++;
             return true;
-        }
-
-        bool Tended(int b)
-        {
-            // höchstens eine Amme je Larve (lineare Suche reicht: wenige Ammen füttern gleichzeitig)
-            for (int i = 0; i < food.Length; i++) if (food[i].role == FoodRole.FeedLarva && food[i].partner == b) return true;
-            return false;
         }
 
         void TryGroom(int i, in Ant a, float interval)
@@ -493,7 +531,7 @@ namespace AntSim
                     if (!Free(j, food[j], o)) continue;
                     if (o.state != AntState.Rest && o.state != AntState.Queen && gait[j].mode != GaitMode.Stop) continue;
                     int dist = math.cmax(math.abs(o.cell - a.cell));
-                    if (dist > p.contactCells || dist >= bestD) continue;
+                    if (dist >= bestD || !Reach(a.cell, o.cell)) continue;
                     best = j; bestD = dist;
                 }
             }
@@ -525,7 +563,7 @@ namespace AntSim
         FoodParams fp;
         long tick;
         int mask;
-        NativeArray<int> visit;
+        NativeArray<int> visit, stampRef, tender;
 
         public void Init(FoodSettings s, int antCount, int broodCount, CrowdGrid crowdGrid, uint seed)
         {
@@ -556,6 +594,9 @@ namespace AntSim
             cellStart = new NativeArray<int>(size + 2, Allocator.Persistent);
             larvaStart = new NativeArray<int>(size + 2, Allocator.Persistent);
             visit = new NativeArray<int>(size, Allocator.Persistent);
+            stampRef = new NativeArray<int>(1, Allocator.Persistent);
+            tender = new NativeArray<int>(math.max(1, broodCount), Allocator.Persistent);
+            for (int b = 0; b < tender.Length; b++) tender[b] = -1;
             cellItems = new NativeArray<int>(math.max(1, antCount), Allocator.Persistent);
             larvaItems = new NativeArray<int>(math.max(1, broodCount), Allocator.Persistent);
             tick = 0;
@@ -570,7 +611,7 @@ namespace AntSim
                 p = fp, dt = dt, tick = tick, pairEvery = 5, mask = mask, grid = soil.Grid, crowdGrid = colony.CrowdGrid,
                 ants = colony.Ants, brood = colony.BroodItems, gait = gait, heightMap = soil.HeightMap, initialHeight = soil.InitialHeight,
                 food = Food, larvaFood = LarvaFood, sources = Sources, sourceTimer = sourceTimer, stats = Stats,
-                visit = visit, cellStart = cellStart, cellItems = cellItems, larvaStart = larvaStart, larvaItems = larvaItems,
+                visit = visit, stampRef = stampRef, tender = tender, cells = soil.Cells, cellStart = cellStart, cellItems = cellItems, larvaStart = larvaStart, larvaItems = larvaItems,
             }.Schedule(h);
         }
 
@@ -593,6 +634,8 @@ namespace AntSim
             if (larvaStart.IsCreated) larvaStart.Dispose();
             if (larvaItems.IsCreated) larvaItems.Dispose();
             if (visit.IsCreated) visit.Dispose();
+            if (stampRef.IsCreated) stampRef.Dispose();
+            if (tender.IsCreated) tender.Dispose();
         }
     }
 }

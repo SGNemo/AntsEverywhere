@@ -243,6 +243,16 @@ namespace AntSim
                     fPitch += (trail ? -0.3f : -0.1f) - 0.2f * math.max(0f, math.sin(2f * ph2 + sd * 1.3f)) + 0.1f * nPitch;
                     if (carry) { pitch += 0.25f; fPitch += 0.3f; } // mit Last: Fühler höher
                 }
+                else if (g.mode == GaitMode.Stop && b.hungry != 0 && b.contactDist < 0.4f)
+                {
+                    // Hungrige bettelt: Fühler trommeln schnell auf die nächste Nestgenossin
+                    float3 toC = b.contact - baseP;
+                    float cy = math.atan2(math.dot(toC, hSide), math.dot(toC, headFwd));
+                    yaw = sideSign * cy + 0.3f + 0.15f * math.sin(ph2 * 4f + sd * 2.2f);
+                    pitch = 0.3f;
+                    fYaw = -0.2f;
+                    fPitch = -0.6f + 0.35f * math.sin(ph2 * 5f + sd * 1.7f);
+                }
                 else if (g.mode == GaitMode.Stop)
                 {
                     // Tasten: weite, unabhängige Bewegungen, schnell
