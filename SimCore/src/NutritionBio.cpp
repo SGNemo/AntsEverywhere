@@ -179,6 +179,7 @@ namespace AntSim
         {
             float ul = (1.0f - b.water) / (p.waterPerUl * book);
             kind = HabitatItem::Water; partner = HabitatItem::Water;
+            habitat->Stats[HabitatStat::WaterVisits]++;
             timer = math::max(5.0f, ul / p.drinkRate) * jitter;
         }
         // Sammlerin am Teller: Stück Beute abschneiden
@@ -201,7 +202,7 @@ namespace AntSim
                 if (k >= 0)
                 {
                     bool otherSugar = habitat->Item(HabitatItem::SugarWater).amount > 0.01f;
-                    if (protein[i] < 0.5f * p.preyLoad && habitat->WantsToEat(f.rng, otherSugar))
+                    if (protein[i] < 0.5f * p.preyLoad && habitat->WantsToEat(f.rng, otherSugar, book))
                     {
                         protein[i] += habitat->EatAphid(k); // Laus fressen: Eiweiß
                         f.cooldown = 2.0f;
