@@ -5,7 +5,7 @@
 //   ant.overrides                 alle gesetzten Werte zeigen     ant.reset   alle wieder auf Standard (mit Neustart)
 //   ant.restart [nest]            neu starten (optional mit Nest-Nummer = Seed)
 //   ant.speed 100 | ant.pause | ant.view 0-4 | ant.xray | ant.pher | ant.status
-//   ant.keeper zucker | insekt | wasser | befeuchten | heizen 25 | stoeren | winter | abfall   Eingriffe des Halters
+//   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | licht [0-3] | endlos [1|0]   Eingriffe des Halters
 //   ant.habitat                   Umgebung (Kolonietag, Uhrzeit, Temperatur, Vorräte) ins Log
 //   ant.daynight 0|1              Lampe nach Tageszeit an/aus (0 = Lampe immer an)
 // Größen (soil.sizeX …, antCount), enabled-Schalter und Startwerte (nestStart …) wirken erst nach ant.restart.
@@ -139,7 +139,7 @@ namespace
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T) return;
 			FString Msg;
-			const float V = Args.Num() > 1 ? FCString::Atof(*Args[1]) : 25.f;
+			const float V = Args.Num() > 1 ? FCString::Atof(*Args[1]) : UAntHabitatComponent::KeeperDefault(Args[0]);
 			if (T->KeeperAction(Args[0], V, Msg)) { UE_LOG(LogAnt, Display, TEXT("%s"), *Msg); }
 			else { UE_LOG(LogAnt, Warning, TEXT("%s"), *Msg); }
 		}));
