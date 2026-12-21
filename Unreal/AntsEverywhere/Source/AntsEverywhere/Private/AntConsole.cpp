@@ -37,8 +37,8 @@ namespace
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T) return;
 			FString Err;
-			if (T->ApplySimSetting(Args[0], Args[1], Err)) UE_LOG(LogAnt, Display, TEXT("ant.set %s = %s"), *Args[0], *Args[1]);
-			else UE_LOG(LogAnt, Warning, TEXT("ant.set: %s"), *Err);
+			if (T->ApplySimSetting(Args[0], Args[1], Err)) { UE_LOG(LogAnt, Display, TEXT("ant.set %s = %s"), *Args[0], *Args[1]); }
+			else { UE_LOG(LogAnt, Warning, TEXT("ant.set: %s"), *Err); }
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs CmdGet(
@@ -47,14 +47,14 @@ namespace
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T || Args.Num() < 1) return;
 			FString V;
-			if (T->GetSimSetting(Args[0], V)) UE_LOG(LogAnt, Display, TEXT("%s = %s"), *Args[0], *V);
-			else UE_LOG(LogAnt, Warning, TEXT("ant.get: %s"), *V);
+			if (T->GetSimSetting(Args[0], V)) { UE_LOG(LogAnt, Display, TEXT("%s = %s"), *Args[0], *V); }
+			else { UE_LOG(LogAnt, Warning, TEXT("ant.get: %s"), *V); }
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs CmdList(
 		TEXT("ant.list"), TEXT("Alle Simulationswerte ins Log schreiben"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
-			if (AAntTerrarium* T = FindTerrarium(W)) UE_LOG(LogAnt, Display, TEXT("\n%s"), *T->ListSimSettings());
+			if (AAntTerrarium* T = FindTerrarium(W)) { UE_LOG(LogAnt, Display, TEXT("\n%s"), *T->ListSimSettings()); }
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs CmdOverrides(
@@ -62,8 +62,8 @@ namespace
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T) return;
-			if (T->SimSettingOverrides().Num() == 0) UE_LOG(LogAnt, Display, TEXT("keine (alles Standard)"));
-			for (const TPair<FString, FString>& KV : T->SimSettingOverrides()) UE_LOG(LogAnt, Display, TEXT("%s = %s"), *KV.Key, *KV.Value);
+			if (T->SimSettingOverrides().Num() == 0) { UE_LOG(LogAnt, Display, TEXT("keine (alles Standard)")); }
+			for (const TPair<FString, FString>& KV : T->SimSettingOverrides()) { UE_LOG(LogAnt, Display, TEXT("%s = %s"), *KV.Key, *KV.Value); }
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs CmdReset(
