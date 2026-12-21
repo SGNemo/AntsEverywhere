@@ -11,7 +11,7 @@ namespace AntSim
         public const byte Unborn = 2;  // noch nicht geschlüpft (liegt noch als Brut in der Brutkammer)
         public const byte Rest = 3;    // ruht in einer Kammer (Amme: bei der Brut)
         public const byte Queen = 4;   // die Königin (bleibt in der Brutkammer)
-        public const byte Forage = 5;  // ältere Arbeiterin draußen unterwegs (Außendienst, später Futtersuche)
+        public const byte Forage = 5;  // Sammlerin: sucht draußen Futter, trinkt und bringt es im Kropf heim
         public const byte BroodCarry = 6; // Amme trägt ein Stück Brut in eine andere Kammer
     }
 
@@ -58,9 +58,20 @@ namespace AntSim
         public float callowAge = 120f;           // so lange ist eine frisch geschlüpfte Arbeiterin noch hell und weich (Jungtier)
         public float foragerAge = 4800f;         // ab diesem Alter (s) gehen Arbeiterinnen auch nach draußen (Außendienst, die Ältesten)
         public float forageRate = 0.002f;        // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 8 min)
-        public float forageTime = 180f;          // so lange bleibt sie draußen, dann kommt sie zurück
+        public float forageTime = 180f;          // so lange sucht sie draußen ohne Fund, dann kommt sie zurück
         public float workerLifespan = 7200f;     // so lange (s) lebt eine Arbeiterin im Zeitraffer (echt ca. 1 Jahr), danach rückt Brut nach
         [Range(0f, 0.9f)] public float lifeSpread = 0.3f; // ± so viel (Anteil) Lebensdauer je Ameise
+
+        [Header("Futtersuche (Lasius niger: Massenrekrutierung über eine Duftspur)")]
+        public float hungerForage = 4f;          // hungrige Kolonie: so viel mehr Außendienst-Ameisen gehen suchen (× Hunger 0..1)
+        public float recruitRate = 0.004f;       // pro s und heimgekehrter Sammlerin: Chance, dass eine Ruhende mit hinausgeht (Rekrutierung)
+        public float recruitTime = 90f;          // so lange (s) wirkt eine heimgekehrte Sammlerin im Nest anregend
+        public float fidelityRate = 0.01f;       // pro s: Sammlerin, die eine Futterstelle kennt, geht mit leerem Kropf wieder hin (Ortstreue)
+        public float memoryFollow = 2.5f;        // wie zielstrebig sie zur gemerkten Futterstelle läuft (Grüter 2011: Gedächtnis schlägt Duftspur)
+        public float foodSmell = 18f;            // aus so vielen mm riecht eine Ameise das Futter
+        public float foodTrailDeposit = 1f;      // Duftspur je Schritt auf dem Heimweg mit vollem Kropf (mehr, wenn die Kolonie hungert)
+        public float foodTrailFollow = 4f;       // wie stark Suchende der Futterspur folgen
+        public float foodTrailHalfLife = 240f;   // Halbwertszeit der Futterspur in s (Zeitraffer)
 
         [Header("Körpergröße (Lasius niger: 3–5 mm, die ersten Arbeiterinnen kleiner)")]
         public int naniticWorkers = 25;          // so viele erste Arbeiterinnen sind Nanitics (klein)
@@ -80,6 +91,9 @@ namespace AntSim
         public float digPheromoneBoost = 5f;     // wie stark Grab-Duft das Graben anregt
         public float branchChance = 0.006f;      // Graben ohne Grabduft (neuer Seitengang aus einer alten Gangwand), relativ – selten, sonst Wurzelwerk
         public float tipSharpness = 25f;         // wie stark enge Gang-Enden bevorzugt werden (macht Gänge statt Höhlen)
+        public float tunnelWidth = 0.3f;         // Gangweite (Offenheit am Gang-Ende, ab der kaum noch gegraben wird): 0,3 ≈ 2,8 mm
+        public float tunnelSizeWidth = 0.25f;    // große Arbeiterinnen graben breitere Gänge (je Größen-Unterschied)
+        public float tunnelWidthSpread = 0.04f;  // ± so viel Gangweite je Gangabschnitt (ca. 1 cm), fest je Ort
         public float slope = -0.45f;             // Lieblings-Neigung der Gänge (-1 = senkrecht runter, 0 = waagrecht)
         public float slopeWidth = 0.5f;          // wie streng die Neigung eingehalten wird (kleiner = strenger)
         public float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
@@ -95,9 +109,11 @@ namespace AntSim
         public float chamberSpacing = 22f;       // Mindestabstand zwischen Kammermitten (mm)
         public float chamberMinDepth = 12f;      // erst ab 1,2 cm Tiefe
         public float chamberChance = 0.025f;     // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
+        [Range(0f, 1f)] public float tipChamberChance = 0.3f; // so oft (je 5 s) wird ein verlassenes Gang-Ende zur Kammer (weniger blinde Gänge)
         public float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
         public float restVolume = 50f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
-        public float exitDig = 0.15f;            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben
+        public float exitDig = 0.15f;
+        [Range(0f, 1f)] public float exitDemand = 0.35f; // neue Kammer-Ausgänge nur, solange so viel Nest noch fehlt (Grab-Reiz 0..1)            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben
         public float entranceDepth = 35f;        // Kammern bis so tief (mm) können einen weiteren Eingang nach oben bekommen
         public float entranceChance = 0.35f;     // ... mit dieser Wahrscheinlichkeit
         public int exitLength = 6;               // die ersten so vielen mm eines neuen Ausgangs sind vorgezeichnet
@@ -147,16 +163,18 @@ namespace AntSim
         public float antSpeed, digDuration, digChance, digPheromoneBoost, branchChance, wallBoost;
         public float dropChance, moundBoost, dumpSide, entranceAvoid, entranceClear, clearDig, maxCarryTime, trappedDrop;
         public int minSurfaceSteps;
+        public float tunnelWidth, tunnelSizeWidth, tunnelWidthSpread;
         public float persistence, surfacePersistence, upBias, homeBias, downBias, trailFollow, digFollow, glassWalk;
         public float crowding, crowdAvoid, tipSharpness, forwardDig, glassOpenness;
         public float buildDeposit, buildBoost, buildFollow;
         public float chamberRadiusMin, chamberRadiusMax, chamberHeight, chamberSpacing, chamberMinDepth, chamberChance, chamberDig;
-        public float restVolume, exitDig, entranceDepth, entranceChance;
+        public float restVolume, exitDig, exitDemand, entranceDepth, entranceChance, tipChamberChance;
         public int exitLength;
         public int minClearance;
         public float trailDeposit, digDeposit;
         public float slope, slopeWidth, deepSlope, queenMoveDepth, mergeAvoid, glassStick, bottomMargin, navigate, restPause;
         public float nurseAge, workRate, stopRate, nurseThreshold, callowAge, foragerAge, forageRate, forageTime;
+        public float hungerForage, recruitRate, recruitTime, fidelityRate, memoryFollow, foodSmell, foodTrailDeposit, foodTrailFollow, foodTrailHalfLife;
         public float broodMoveRate, pupaChamberSwitch, workerLifespan, lifeSpread, naniticSize, sizeSpread;
         public int naniticWorkers, baseCapacity, queenMoveWorkers;
         public float eggSeconds, larvaSeconds, pupaSeconds, broodVolume, queenVolume, nurseVolume;
@@ -172,14 +190,17 @@ namespace AntSim
                 downBias = s.downBias, trailFollow = s.trailFollow, digFollow = s.digFollow,
                 glassWalk = s.glassWalk, minClearance = s.minClearance, trailDeposit = s.trailDeposit, digDeposit = s.digDeposit,
                 crowding = s.crowding, crowdAvoid = s.crowdAvoid,
-                buildDeposit = s.buildDeposit, buildBoost = s.buildBoost, buildFollow = s.buildFollow, tipSharpness = s.tipSharpness, forwardDig = s.forwardDig, glassOpenness = s.glassOpenness,
+                buildDeposit = s.buildDeposit, buildBoost = s.buildBoost, buildFollow = s.buildFollow, tipSharpness = s.tipSharpness, tunnelWidth = s.tunnelWidth, tunnelSizeWidth = s.tunnelSizeWidth, tunnelWidthSpread = s.tunnelWidthSpread, forwardDig = s.forwardDig, glassOpenness = s.glassOpenness,
                 chamberRadiusMin = s.chamberRadiusMin, chamberRadiusMax = s.chamberRadiusMax, chamberHeight = s.chamberHeight,
                 chamberSpacing = s.chamberSpacing, chamberMinDepth = s.chamberMinDepth, chamberChance = s.chamberChance, chamberDig = s.chamberDig,
-                restVolume = s.restVolume, exitDig = s.exitDig, entranceDepth = s.entranceDepth, entranceChance = s.entranceChance, exitLength = s.exitLength,
+                restVolume = s.restVolume, tipChamberChance = s.tipChamberChance, exitDig = s.exitDig, exitDemand = s.exitDemand, entranceDepth = s.entranceDepth, entranceChance = s.entranceChance, exitLength = s.exitLength,
                 slope = s.slope, slopeWidth = s.slopeWidth, deepSlope = s.deepSlope, queenMoveDepth = s.queenMoveDepth, queenMoveWorkers = s.queenMoveWorkers, mergeAvoid = s.mergeAvoid, glassStick = s.glassStick, bottomMargin = s.bottomMargin,
                 navigate = s.navigate, restPause = s.restPause,
                 nurseAge = s.nurseAge, workRate = s.workRate, stopRate = s.stopRate, nurseThreshold = s.nurseThreshold,
                 callowAge = s.callowAge, foragerAge = s.foragerAge, forageRate = s.forageRate, forageTime = s.forageTime,
+                hungerForage = s.hungerForage, recruitRate = s.recruitRate, recruitTime = s.recruitTime, fidelityRate = s.fidelityRate,
+                memoryFollow = s.memoryFollow, foodSmell = s.foodSmell, foodTrailDeposit = s.foodTrailDeposit, foodTrailFollow = s.foodTrailFollow,
+                foodTrailHalfLife = s.foodTrailHalfLife,
                 broodMoveRate = s.broodMoveRate, pupaChamberSwitch = s.pupaChamberSwitch,
                 workerLifespan = s.workerLifespan, lifeSpread = s.lifeSpread, naniticSize = s.naniticSize, sizeSpread = s.sizeSpread,
                 naniticWorkers = s.naniticWorkers, baseCapacity = s.baseCapacity,
@@ -223,6 +244,9 @@ namespace AntSim
         public float size;       // Körpergröße relativ zur Arbeiterin (Königin ≈ 1,8; 0 = 1)
         public int capacity;     // Tragkraft in Achtel-Zellen: so groß wird ihre Ladung gezeichnet, und so schnell gräbt sie (8 = normale Arbeiterin)
         public int broodItem;    // welches Stück Brut sie gerade trägt (nur bei BroodCarry)
+        public int3 foodMem;     // gemerkte Futterstelle (Wegintegration + Landmarken)
+        public byte foodKnown;   // 1 = kennt eine Futterstelle
+        public byte foodTrip;    // 1 = kehrt mit vollem Kropf heim (legt Duftspur), 2 = gerade im Nest angekommen
         public Unity.Mathematics.Random rng;
     }
 
@@ -252,7 +276,8 @@ namespace AntSim
             Eggs = 5, Larvae = 6, Pupae = 7, Resting = 8, Digging = 9, Carrying = 10, Nurses = 11, Homeless = 12, Trapped = 13,
             Callows = 14, Foragers = 15, Outside = 16, NestWorkers = 17, PupaChamber = 18, BroodMoved = 19,
             Born = 20, Died = 21, QueenMoves = 22, MaxDepth = 23,
-            Count = 24;
+            FoodTrips = 24, Hungry = 25, Satiety = 26, Recruits = 27, KnowFood = 28, TipChambers = 29,
+            Count = 30;
     }
 
     /// <summary>

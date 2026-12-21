@@ -22,7 +22,7 @@ namespace AntSim
         [Tooltip("Laufen, Körper, Beine und Fühler")] public MotionSettings motionSettings = new MotionSettings();
 
         // Wenn sich die Standardwerte im Code ändern, werden alte, in der Szene gespeicherte Werte ersetzt.
-        const int CurrentSettingsVersion = 13;
+        const int CurrentSettingsVersion = 14;
         [SerializeField, HideInInspector] int settingsVersion;
 
         [Header("Zeit")]
@@ -55,7 +55,7 @@ namespace AntSim
         Mesh[] chunkMeshes;
         GameObject chunkRoot;
         Material[] soilMaterials;
-        Material antMaterial, grainMaterial, broodMaterial, trailMaterial, digMaterial, frameMaterial, tableMaterial;
+        Material antMaterial, grainMaterial, broodMaterial, trailMaterial, digMaterial, foodTrailMaterial, frameMaterial, tableMaterial;
         Mesh antMesh, cubeMesh, blobMesh, crumbMesh;
         Mesh rodMesh;
         // Bewegungsschicht: Beine und Fühler nah an der Kamera
@@ -65,8 +65,8 @@ namespace AntSim
         Material honeyMaterial; // Futterstelle (Honigtropfen)
         NativeArray<int> rigCounts;
         float bodyDt;
-        NativeArray<Matrix4x4> antMatrices, grainMatrices, broodMatrices, trailMatrices, digMatrices;
-        int trailCount, digCount, pheromoneFrame;
+        NativeArray<Matrix4x4> antMatrices, grainMatrices, broodMatrices, trailMatrices, digMatrices, foodTrailMatrices;
+        int trailCount, digCount, foodTrailCount, pheromoneFrame;
         NativeArray<int> renderCounts;
         int lastCutSide = -1, lastCutDepth = -1;
         bool staticSceneBuilt;
@@ -106,7 +106,9 @@ namespace AntSim
             $"Arbeiterinnen: {Colony.Stats[AntStat.Callows]} Jungtiere, {Colony.Stats[AntStat.Nurses]} Ammen, " +
             $"{Colony.Stats[AntStat.NestWorkers]} Innendienst, {Colony.Stats[AntStat.Foragers]} Außendienst\n" +
             $"gerade: ruhen {Colony.Stats[AntStat.Resting]}   graben {Colony.Stats[AntStat.Digging]}   tragen {Colony.Stats[AntStat.Carrying]}   " +
-            $"draußen {Colony.Stats[AntStat.Outside]}   Puppen umgelagert {Colony.Stats[AntStat.BroodMoved]}   eingeschlossen {Colony.Stats[AntStat.Trapped]}";
+            $"draußen {Colony.Stats[AntStat.Outside]}   Puppen umgelagert {Colony.Stats[AntStat.BroodMoved]}   eingeschlossen {Colony.Stats[AntStat.Trapped]}\n" +
+            $"Futter: satt {Colony.Stats[AntStat.Satiety]} %   hungrig {Colony.Stats[AntStat.Hungry]}   kennen Futterstelle {Colony.Stats[AntStat.KnowFood]}   " +
+            $"Heimkehrten mit Futter {Colony.Stats[AntStat.FoodTrips]}   rekrutierte Jüngere {Colony.Stats[AntStat.Recruits]}";
         float statTimer;
 
         struct MeshBuffers
@@ -299,6 +301,7 @@ namespace AntSim
             grainMaterial = SimMaterials.Lit(new Color(0.50f, 0.38f, 0.26f), grain, 0.1f);
             broodMaterial = SimMaterials.Lit(new Color(0.93f, 0.90f, 0.80f), null, 0.5f); // Eier, Larven, Puppen: cremeweiß
             trailMaterial = SimMaterials.Unlit(new Color(0.25f, 0.65f, 1f));
+            foodTrailMaterial = SimMaterials.Unlit(new Color(0.35f, 1f, 0.35f)); // Futterspur grün
             digMaterial = SimMaterials.Unlit(new Color(1f, 0.55f, 0.1f));
             frameMaterial = SimMaterials.Lit(new Color(0.12f, 0.12f, 0.13f), null, 0.7f);
             tableMaterial = SimMaterials.Lit(new Color(0.33f, 0.24f, 0.17f), null, 0.3f);
@@ -318,6 +321,7 @@ namespace AntSim
 
             trailMatrices = new NativeArray<Matrix4x4>(65536, Allocator.Persistent);
             digMatrices = new NativeArray<Matrix4x4>(65536, Allocator.Persistent);
+            foodTrailMatrices = new NativeArray<Matrix4x4>(16384, Allocator.Persistent);
 
             EnsureCameraAndLight();
             BuildFrameAndTable();
@@ -640,13 +644,16 @@ namespace AntSim
                 {
                     grid = Grid, cut = cut, digPher = Colony.DigPher, trailPher = Colony.TrailPher,
                     trailMatrices = trailMatrices, digMatrices = digMatrices, counts = renderCounts,
+                    foodTrail = Colony.FoodTrail, heightMap = Soil.HeightMap, foodMatrices = foodTrailMatrices,
                 }.Schedule().Complete();
                 trailCount = renderCounts[0];
                 digCount = renderCounts[1];
+                foodTrailCount = renderCounts[2];
             }
             var bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
             DrawInstanced(cubeMesh, trailMaterial, trailMatrices, trailCount, bounds, false);
             DrawInstanced(cubeMesh, digMaterial, digMatrices, digCount, bounds, false);
+            DrawInstanced(cubeMesh, foodTrailMaterial, foodTrailMatrices, foodTrailCount, bounds, false);
         }
 
         static void DrawInstanced(Mesh mesh, Material mat, NativeArray<Matrix4x4> matrices, int count, Bounds bounds, bool castShadows)
@@ -753,6 +760,7 @@ namespace AntSim
             meshBuffers = null;
             if (trailMatrices.IsCreated) trailMatrices.Dispose();
             if (digMatrices.IsCreated) digMatrices.Dispose();
+            if (foodTrailMatrices.IsCreated) foodTrailMatrices.Dispose();
         }
     }
 }

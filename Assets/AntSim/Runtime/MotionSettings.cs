@@ -73,7 +73,7 @@ namespace AntSim
         [Tooltip("ausgehungerte Ameisen (Vorrat unter 0,2) laufen bis zu so viel langsamer (0 = gar nicht)")] public float starveSlow = 0.4f;
         [Tooltip("Futterstelle (Honigtropfen) auf der Oberfläche: Lage als Anteil der Breite (0..1)")] public float sourceX = 0.8f;
         [Tooltip("Futterstelle: Lage als Anteil der Tiefe (0 = vorne an der Scheibe, 1 = hinten)")] public float sourceZ = 0.35f;
-        [Tooltip("Futterstelle: so viele µl, 0 = keine")] public float sourceVolume = 20f;
+        [Tooltip("Futterstelle: so viele µl, 0 = keine")] public float sourceVolume = 60f;
         [Tooltip("Futterstelle wird alle so viele s wieder aufgefüllt (später füttert der Spieler)")] public float refillTime = 600f;
         [Tooltip("Futterstelle: Radius in Zellen (mm)")] public float sourceRadius = 2.5f;
         [Tooltip("Ruhende putzen eine Nachbarin mit dieser Chance je s")] public float allogroomRate = 0.004f;
