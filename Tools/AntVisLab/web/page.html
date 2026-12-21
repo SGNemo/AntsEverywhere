@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>antvis</title>
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<style>body{margin:0;background:#222}</style></head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+try {
+  const scene = await (await fetch('/scene/scene.json')).json();
+  const bin = await (await fetch('/scene/scene.bin')).arrayBuffer();
+  const F = (off, n) => new Float32Array(bin, off, n);
+  const U = (off, n) => new Uint32Array(bin, off, n);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  document.body.appendChild(renderer.domElement);
+
+  const world = new THREE.Scene();
+  world.background = new THREE.Color(0.62, 0.6, 0.57);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  world.environment = pmrem.fromScene(new RoomEnvironment(), 0.02).texture;
+  world.environmentIntensity = 0.55;
+
+  // Simulation (linkshändig, Unity-Achsen) → three.js (rechtshändig): z spiegeln
+  const mirrorZ = a => { for (let i = 2; i < a.length; i += 3) a[i] = -a[i]; return a; };
+
+  // ---------------------------------------------------------------- Materialien (wie Unreal)
+  const lin = (r, g, b) => new THREE.Color(r, g, b); // Werte sind linear
+  function antMaterial() {
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.35,
+      sheen: 0.55, sheenRoughness: 0.55, sheenColor: lin(0.10, 0.085, 0.065), specularIntensity: 0.5 });
+    mat.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;\nvarying vec4 vData;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          vec3 body = vec3(0.0105, 0.0085, 0.0068);          // schwarzbraun (Kopf, Brust, Hinterleib)
+          vec3 limb = vec3(0.030, 0.019, 0.011);             // Beine, Fühler, Mandibeln: etwas heller, rötlich
+          vec3 c = mix(body, limb, vMask.a);
+          c *= 0.85 + 0.3 * vData.z;                         // leichte Unterschiede je Tier
+          vec3 callow = mix(vec3(0.30, 0.20, 0.12), vec3(0.42, 0.30, 0.18), vMask.a);
+          c = mix(c, callow, smoothstep(0.0, 1.0, vData.x)); // frisch geschlüpft: hell graubraun
+          vec3 membrane = vec3(0.16, 0.14, 0.11);            // Gelenkhaut zwischen den Platten
+          c = mix(c, membrane, vMask.r * smoothstep(0.45, 1.0, vData.y));
+          c = mix(c, vec3(0.006, 0.006, 0.006), vMask.g);    // Facettenaugen
+          c = mix(c, vec3(0.22, 0.17, 0.11), vMask.b);       // Borsten: hell goldbraun
+          diffuseColor.rgb = c;`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor, 0.2, vMask.g);
+          roughnessFactor = mix(roughnessFactor, 0.32, vMask.r * vData.y);
+          roughnessFactor = mix(roughnessFactor, 0.65, vMask.b);`);
+    };
+    return mat;
+  }
+  function broodMaterial() {
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, sheen: 0.4, sheenColor: lin(0.5, 0.48, 0.42), clearcoat: 0.3, clearcoatRoughness: 0.25 });
+    mat.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;\nvarying vec4 vData;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float stage = vData.w;
+          vec3 egg = vec3(0.72, 0.70, 0.60);
+          vec3 larva = mix(vec3(0.66, 0.63, 0.54), vec3(0.42, 0.33, 0.18), vMask.r * vData.x * 0.8); // Darm schimmert durch
+          larva = mix(larva, vec3(0.45, 0.33, 0.18), vMask.a);   // Kopfkapsel
+          vec3 cocoon = mix(vec3(0.55, 0.42, 0.26), vec3(0.62, 0.50, 0.33), vData.z);
+          cocoon = mix(cocoon, vec3(0.05, 0.035, 0.025), vMask.r); // Kotfleck (Mekonium)
+          diffuseColor.rgb = stage < 1.5 ? egg : stage < 2.5 ? larva : cocoon;`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+          roughnessFactor = vData.w < 1.5 ? 0.3 : vData.w < 2.5 ? 0.45 : 0.85;`);
+    };
+    return mat;
+  }
+  const honeyMat = new THREE.MeshPhysicalMaterial({ color: lin(0.95, 0.55, 0.12), roughness: 0.04, transmission: 0.85, thickness: 0.05, ior: 1.49,
+    attenuationColor: lin(0.75, 0.32, 0.03), attenuationDistance: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.02 });
+  const grainMat = new THREE.MeshStandardMaterial({ color: lin(0.21, 0.13, 0.07), roughness: 0.9 });
+  const mats = [antMaterial(), broodMaterial(), honeyMat, grainMat];
+
+  // ---------------------------------------------------------------- Formen
+  const geoms = scene.meshes.map(md => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(mirrorZ(F(md.pos, md.v * 3).slice()), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(mirrorZ(F(md.nrm, md.v * 3).slice()), 3));
+    g.setAttribute('mask', new THREE.BufferAttribute(F(md.col, md.v * 4).slice(), 4));
+    const idx = U(md.idx, md.i).slice();
+    for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; } // Spiegelung dreht den Umlauf
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    return g;
+  });
+
+  const bounds = new THREE.Box3();
+  const tmp = new THREE.Matrix4();
+  for (const b of scene.batches) {
+    const md = scene.meshes[b.mesh];
+    const g = geoms[b.mesh].clone();
+    const inst = F(b.inst, b.n * 16);
+    const data = new Float32Array(b.n * 4);
+    const mesh = new THREE.InstancedMesh(g, mats[md.group], b.n);
+    for (let i = 0; i < b.n; i++) {
+      const o = i * 16;
+      const p = new THREE.Vector3(inst[o], inst[o + 1], -inst[o + 2]);
+      const fw = new THREE.Vector3(inst[o + 3], inst[o + 4], inst[o + 5]).normalize();
+      const up = new THREE.Vector3(inst[o + 6], inst[o + 7], inst[o + 8]);
+      // Seite wie in der Simulation: cross(up, fwd) mit der üblichen Formel (in Sim-Koordinaten)
+      const side = new THREE.Vector3(up.y * fw.z - up.z * fw.y, up.z * fw.x - up.x * fw.z, up.x * fw.y - up.y * fw.x).normalize();
+      const u = new THREE.Vector3(fw.y * side.z - fw.z * side.y, fw.z * side.x - fw.x * side.z, fw.x * side.y - fw.y * side.x).normalize();
+      const sx = inst[o + 9], sy = inst[o + 10], sz = inst[o + 11];
+      // Sim-Matrix M (Spalten side·sx, u·sy, fw·sz, p), dann S·M·S mit S = diag(1, 1, −1)
+      tmp.set(
+        side.x * sx, u.x * sy, -fw.x * sz, p.x,
+        side.y * sx, u.y * sy, -fw.y * sz, p.y,
+        -side.z * sx, -u.z * sy, fw.z * sz, p.z,
+        0, 0, 0, 1);
+      mesh.setMatrixAt(i, tmp);
+      data.set([inst[o + 12], inst[o + 13], inst[o + 14], inst[o + 15]], i * 4);
+      bounds.expandByPoint(p);
+    }
+    g.setAttribute('idata', new THREE.InstancedBufferAttribute(data, 4));
+    mesh.castShadow = md.group !== 2;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    world.add(mesh);
+  }
+
+  // ---------------------------------------------------------------- Sand oder Boden
+  if (scene.soil) {
+    const s = scene.soil;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(mirrorZ(F(s.pos, s.v * 3).slice()), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(mirrorZ(F(s.nrm, s.v * 3).slice()), 3));
+    const wet = F(s.wet, s.v);
+    const col = new Float32Array(s.v * 3);
+    for (let i = 0; i < s.v; i++) { const k = 1.0 - 0.45 * Math.min(1, wet[i]); col.set([0.30 * k, 0.22 * k, 0.14 * k], i * 3); }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const idx = U(s.idx, s.i).slice();
+    for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; }
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const soil = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+    soil.receiveShadow = true; soil.castShadow = true;
+    world.add(soil);
+    g.computeBoundingBox();
+    bounds.union(g.boundingBox);
+  } else {
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: lin(0.42, 0.36, 0.28), roughness: 0.9 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    world.add(ground);
+  }
+
+  const sun = new THREE.DirectionalLight(0xfff3e0, 2.6);
+  world.add(sun); world.add(sun.target);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(4096, 4096);
+  sun.shadow.bias = -0.00002;
+  
+  const fill = new THREE.HemisphereLight(0xdde6ff, 0x3a2e22, 0.35);
+  world.add(fill);
+
+  const cam = new THREE.PerspectiveCamera(40, 1, 0.005, 200);
+  window.antvisViews = () => scene.views.map(v => v.name);
+  window.antvisRender = name => {
+    const v = scene.views.find(x => x.name === name);
+    renderer.setSize(v.w, v.h, false);
+    cam.aspect = v.w / v.h; cam.fov = v.fov;
+    const eye = new THREE.Vector3(v.eye[0], v.eye[1], -v.eye[2]);
+    const tgt = new THREE.Vector3(v.target[0], v.target[1], -v.target[2]);
+    cam.position.copy(eye); cam.lookAt(tgt);
+    const dist = eye.distanceTo(tgt);
+    cam.near = Math.max(0.002, dist * 0.02); cam.far = dist * 50 + 50;
+    cam.updateProjectionMatrix();
+    // Licht von schräg oben links vorne, Schattenkamera um das Ziel
+    const r = Math.max(0.6, dist * 0.9);
+    sun.position.copy(tgt).add(new THREE.Vector3(-0.6, 1.4, 0.9).normalize().multiplyScalar(r * 4));
+    sun.target.position.copy(tgt);
+    const sc = sun.shadow.camera;
+    sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 0.01; sc.far = r * 10;
+    sc.updateProjectionMatrix();
+    sun.shadow.normalBias = r * 0.0012; sun.shadow.bias = -r * 0.00005;
+    renderer.render(world, cam);
+    return renderer.domElement.toDataURL('image/png');
+  };
+  window.antvisReady = true;
+} catch (e) { window.antvisError = String(e && e.stack || e); }
+</script>
+</body></html>
