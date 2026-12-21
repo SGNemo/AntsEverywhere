@@ -228,18 +228,22 @@ namespace AntSim
     {
         public float3 head, thorax, gaster;
         public float3 up;           // Körper-Oben (zeigt vom Untergrund weg, an der Decke nach unten)
-        public float3 lead;         // Punkt, dem der Kopf folgt
         public float travel;        // gelaufener Weg in cm (für Schlängeln und Beine)
         public float lateral;       // zufälliges seitliches Abweichen (cm)
         public float gaitPhase;     // Dreifuß-Gang: 0..1
-        public float scan;          // Kopf-/Fühler-Schwenk im Stopp (rad)
         public float antennaPhase;  // Fühler-Schwingen
         public float3 contact;      // Kopf der nächsten Nestgenossin (für Fühler-Kontakt)
         public float contactDist;   // Abstand dazu (cm), groß = niemand
         public float clearance;     // Platz um die Brust (cm) – für enge Gänge
         public float scale;         // Körpergröße (1 = Arbeiterin)
         public float speed;         // geglättetes Tempo der Brust (cm/s)
-        public float yawPrev;       // für Treten auf der Stelle beim Drehen
+        public float3 heading;      // Laufrichtung der Brust
+        public float3 axisPrev;     // Körperachse im letzten Frame (Drehen auf der Stelle treibt die Beine)
+        public float3 logPrev;      // logische Lage im letzten Frame
+        public float vLog;          // Tempo der logischen Lage (cm/s)
+        public float neck;          // Halswinkel (rad)
+        public float4 antennaNoise; // Zufall der Fühler: Gier links/rechts, Nick links/rechts
+        public uint frame;
         public int init;            // 0 = noch nicht aufgestellt
     }
 
@@ -365,14 +369,21 @@ namespace AntSim
     }
 
     /// <summary>
-    /// Körper je Ameise und Frame bewegen: Kopf folgt dem Weg (mit Schlängeln, Abweichen, Schwenken), Brust und
-    /// Hinterleib hängen in festem Abstand dahinter, alles wird aus dem Boden geschoben und an die Oberfläche gezogen,
-    /// Nachbarinnen schieben sich weg. Liest die Körper des letzten Frames (prev) und schreibt die neuen (bodies).
+    /// Körper je Ameise und Frame bewegen (nur Darstellung):
+    /// - Die Brust verfolgt die logische Lage mit begrenzter Drehrate (Verfolgung statt Nachziehen): so entstehen
+    ///   weiche Bögen statt Zickzack auf dem 1-mm-Raster. Dazu seitliches Schlängeln und zufälliges Abweichen (OU).
+    /// - Der Kopf sitzt vorne an der Brust mit eigenem Halswinkel (±35°): im Stopp schwenkt nur der Kopf.
+    /// - Der Hinterleib hängt am Stielchen hinterher, höchstens 25° abgeknickt.
+    /// - Abstandsfeld: Körper aus dem Boden schieben und an die Oberfläche ziehen (Haften an Wand und Decke).
+    /// - Nachbarinnen (Kopf, Brust, Hinterleib) schieben sich gegenseitig weg.
+    /// Liest die Körper des letzten Frames (prev) und schreibt die neuen (bodies).
     /// </summary>
     [BurstCompile]
     public struct BodyStepJob : IJobParallelFor
     {
         const byte StateBroodCarry = 6;
+        const float NeckLimit = 0.6f;     // rad, ±35°
+        const float PetioleLimit = 0.45f; // rad, ±25°
 
         public MotionParams m;
         public float dt;          // simulierte Sekunden seit dem letzten Frame
@@ -400,25 +411,28 @@ namespace AntSim
             var grid = field.grid;
             float s = a.size > 0f ? a.size : 1f;
             b.scale = s;
+            b.frame++;
             float ride = AntShape.Ride * s;
             float dHT = AntShape.HeadToThorax * s, dTG = AntShape.ThoraxToGaster * s;
 
-            // Logische Lage (wie bisher gezeichnet): zwischen prev und cell
+            // Logische Lage: zwischen prev und cell (die Brust soll dort sein)
             float t = math.saturate(a.progress);
             float3 logical = math.lerp(grid.Center(a.prev), grid.Center(a.cell), t);
             float3 moveDir = (float3)(a.cell - a.prev);
             if (math.lengthsq(moveDir) < 1e-4f) moveDir = a.heading;
             moveDir = math.normalizesafe(moveDir, new float3(0, 0, 1));
 
-            if (b.init == 0)
+            // Neu aufstellen: beim ersten Mal und wenn der Körper weit weg ist (Zeitraffer, Sprung)
+            if (b.init == 0 || math.distance(b.thorax, logical) > 0.6f * s + 0.3f)
             {
                 field.Distance(logical, out float3 n0);
                 b.up = n0;
                 float3 fwd0 = math.normalizesafe(moveDir - n0 * math.dot(moveDir, n0), math.cross(n0, new float3(1, 0, 0)));
-                b.head = logical + fwd0 * dHT * 0.6f;
-                b.thorax = b.head - fwd0 * dHT;
+                b.thorax = logical;
+                b.heading = fwd0;
+                b.head = b.thorax + fwd0 * dHT;
                 b.gaster = b.thorax - fwd0 * dTG;
-                b.lead = b.head;
+                b.logPrev = logical;
                 b.antennaPhase = Hash01(i) * 6.28f;
                 b.travel = Hash01(i * 7 + 3) * 10f;
                 b.contactDist = 1f;
@@ -426,116 +440,170 @@ namespace AntSim
             }
 
             float3 up = b.up;
-            float3 bodyFwd = math.normalizesafe(b.head - b.thorax, moveDir);
-            float3 side = math.normalizesafe(math.cross(up, bodyFwd), new float3(1, 0, 0));
-
-            // ---- Ziel des Kopfes -------------------------------------------------------------
-            // Vorne an der logischen Lage (der Kopf ist ca. eine halbe Körperlänge vor der Körpermitte)
-            float3 target = logical + bodyFwd * dHT * 0.6f;
             bool walking = g.mode == GaitMode.Walk && g.speed > 0.01f;
             bool carry = a.state == AntState.Carry || a.state == StateBroodCarry;
-            // Schlängeln: seitliche Welle über den Laufweg, im engen Gang schwächer
+
+            // Tempo der logischen Lage (geglättet): so schnell soll der Körper laufen
+            float vLog = math.distance(logical, b.logPrev) / math.max(dt, 1e-4f);
+            b.logPrev = logical;
+            b.vLog = math.lerp(b.vLog, vLog, 1f - math.exp(-6f * dt));
+
+            float3 heading = math.normalizesafe(b.heading - up * math.dot(b.heading, up), math.normalizesafe(b.head - b.thorax, moveDir));
+            float3 side = math.normalizesafe(math.cross(up, heading), new float3(1, 0, 0));
+            float3 oldThorax = b.thorax;
+
+            // ---- Seitliches Abweichen (OU, echter Zufall je Frame) und Schlängeln ----------------------
             float room = math.saturate((b.clearance - 0.06f) / 0.15f);
-            float amp = m.meander * (0.25f + 0.75f * room) * (carry ? 0.5f : 1f);
-            float wave = math.sin(b.travel / m.meanderWave * 6.2832f + Hash01(i) * 6.28f);
-            // zufälliges Abweichen (OU), nur beim Laufen
             if (walking)
             {
-                float k = 1.5f;
-                b.lateral += -k * b.lateral * dt + m.wander * room * math.sqrt(2f * k * dt) * Noise(i, time);
+                float k = 1.2f; // Zeitkonstante ~0,8 s
+                b.lateral += -k * b.lateral * dt + m.wander * room * math.sqrt(2f * k * dt) * Gauss(i, b.frame);
             }
-            target += side * (amp * wave + b.lateral);
+            float amp = m.meander * (0.25f + 0.75f * room) * (carry ? 0.5f : 1f);
+            float wave = math.sin(b.travel / m.meanderWave * 6.2832f + Hash01(i) * 6.28f);
+            float3 aim = logical + side * (amp * wave + b.lateral);
 
-            // Stopp / Tasten: Kopf schwenkt langsam hin und her (Suchen mit den Fühlern)
-            float scanTarget = 0f;
-            if (g.mode == GaitMode.Stop) scanTarget = 0.45f * math.sin(time * 1.7f + Hash01(i * 13) * 6.28f);
+            // ---- Brust verfolgt das Ziel mit begrenzter Drehrate ---------------------------------------
+            float3 toAim = aim - b.thorax;
+            toAim -= up * math.dot(toAim, up) * 0.7f; // vorwiegend in der Lauffläche
+            float dist = math.length(toAim);
+            if (walking || dist > 0.12f * s)
+            {
+                float3 want = dist > 1e-5f ? toAim / dist : heading;
+                // Drehrate: normal ~5 rad/s, schneller wenn der Körper weit hinter dem Ziel ist
+                float omega = 5f + 25f * math.saturate((dist - 0.08f * s) / (0.25f * s));
+                heading = RotateToward(heading, want, omega * dt);
+                // Tempo: wie die logische Lage, plus Aufholen, wenn der Abstand wächst
+                float lag = 0.04f * s;
+                float v = b.vLog * math.clamp(1f + (dist - lag) / (2f * lag), 0f, 3f) + math.max(0f, dist - 3f * lag) * 4f;
+                v = math.min(v, dist / math.max(dt, 1e-4f));
+                // nicht seitwärts schieben: Bewegung entlang der Körperachse, Rest nur langsam
+                float along = math.max(0f, math.dot(want, heading));
+                b.thorax += heading * v * dt * along + want * v * dt * (1f - along) * 0.3f;
+            }
+            b.heading = heading;
+
+            // ---- Hals: Kopf schwenkt im Stopp und bei Begegnungen, nicht der ganze Körper -------------------
+            float neckTarget = 0f;
+            if (g.mode == GaitMode.Stop) neckTarget = 0.5f * math.sin(time * 1.7f + Hash01(i * 13) * 6.28f);
             else if (g.mode == GaitMode.Meet && b.contactDist < 0.5f)
             {
                 float3 toC = b.contact - b.thorax;
-                scanTarget = math.clamp(math.atan2(math.dot(toC, side), math.dot(toC, bodyFwd)), -0.6f, 0.6f);
+                neckTarget = math.atan2(math.dot(toC, side), math.dot(toC, heading));
             }
-            b.scan = math.lerp(b.scan, scanTarget, 1f - math.exp(-4f * dt));
-            if (!walking)
+            else if (walking) neckTarget = 0.12f * Smooth(i, time * 1.3f);
+            neckTarget = math.clamp(neckTarget, -NeckLimit, NeckLimit);
+            b.neck = math.lerp(b.neck, neckTarget, 1f - math.exp(-5f * dt));
+            float pitch = g.mode == GaitMode.Groom ? -0.35f : carry ? 0.2f : 0.05f; // Kopf beim Putzen gesenkt, mit Last angehoben
+            float3 headDir = math.normalizesafe(heading * math.cos(b.neck) + side * math.sin(b.neck), heading);
+            headDir = math.normalizesafe(headDir * math.cos(pitch) + up * math.sin(pitch), headDir);
+            b.head = b.thorax + headDir * dHT;
+
+            // ---- Hinterleib: am Stielchen, höchstens 25° abgeknickt ------------------------------------------
+            float3 dirG = math.normalizesafe(b.thorax - b.gaster, heading);
+            float cosA = math.dot(dirG, heading);
+            if (cosA < math.cos(PetioleLimit))
             {
-                // im Stand bleibt der Kopf am Körper und dreht sich nur um die Brust
-                float3 dirScan = math.normalizesafe(bodyFwd * math.cos(b.scan) + side * math.sin(b.scan), bodyFwd);
-                target = b.thorax + dirScan * dHT;
-                if (g.mode == GaitMode.Groom) target -= up * 0.25f * ride; // Kopf beim Putzen gesenkt
+                float3 perp = math.normalizesafe(dirG - heading * cosA, side);
+                dirG = heading * math.cos(PetioleLimit) + perp * math.sin(PetioleLimit);
             }
+            b.gaster = b.thorax - dirG * dTG;
 
-            b.lead = target;
-
-            // ---- Kopf bewegen ----------------------------------------------------------------
-            float3 oldHead = b.head;
-            float follow = walking ? m.follow : m.follow * 0.5f;
-            b.head = math.lerp(b.head, target, 1f - math.exp(-follow * dt));
-
-            // ---- Kette: Brust und Hinterleib folgen ------------------------------------------
-            b.thorax = b.head + math.normalizesafe(b.thorax - b.head, -bodyFwd) * dHT;
-            b.gaster = b.thorax + math.normalizesafe(b.gaster - b.thorax, -bodyFwd) * dTG;
-
-            // ---- Boden: rausschieben und an die Oberfläche ziehen (Haften) --------------------
-            float3 nH, nT, nG;
-            float distT = 0f;
-            b.head = Surface(b.head, ride * 1.35f, out nH, out _); // Kopf höher: Körper vorne leicht angehoben (Formica ~20°)
-            b.thorax = Surface(b.thorax, ride, out nT, out distT);
-            b.gaster = Surface(b.gaster, ride * 1.05f, out nG, out _);
+            // ---- Boden: rausschieben und an die Oberfläche ziehen (Haften) -----------------------------------
+            b.thorax = Surface(b.thorax, ride, out float3 nT, out float distT);
+            b.head = Surface(b.head, ride * 1.3f, out float3 nH, out _);    // vorne leicht angehoben (Formica ~20°)
+            b.gaster = Surface(b.gaster, ride * 1.05f, out float3 nG, out _);
             b.clearance = distT;
 
-            // ---- Nachbarinnen wegschieben (Ameisen klettern dabei leicht übereinander) -----------
+            // ---- Nachbarinnen wegschieben (Kopf, Brust, Hinterleib gegen alle drei der anderen) ---------------
             b.contactDist = 1f;
             if (m.bodyPush > 0f)
             {
-                float3 push = float3.zero;
+                float3 pushH = float3.zero, pushT = float3.zero, pushG = float3.zero;
                 int3 c0 = (int3)math.floor(b.thorax / BodyHash.CellSize);
-                for (int dz = -1; dz <= 1; dz++)
-                for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
+                for (int nb = 0; nb < 27; nb++)
                 {
-                    int key = BodyHash.Key(c0 + new int3(dx, dy, dz), mask);
+                    int3 off = new int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
+                    int key = BodyHash.Key(c0 + off, mask);
+                    // gleiche Tabellenzeile schon besucht? (Hash-Kollision) → nicht doppelt schieben
+                    bool seen = false;
+                    for (int q = 0; q < nb && !seen; q++)
+                        seen = BodyHash.Key(c0 + new int3(q % 3 - 1, (q / 3) % 3 - 1, q / 9 - 1), mask) == key;
+                    if (seen) continue;
                     for (int k = hashStart[key]; k < hashStart[key + 1]; k++)
                     {
                         int j = hashItems[k];
                         if (j == i) continue;
                         AntBody o = prev[j];
-                        // Abstand Brust zu Brust und zum Kopf der anderen
-                        float3 d = b.thorax - o.thorax;
-                        float dist = math.length(d);
-                        float minD = AntShape.Spacing * 0.5f * (s + o.scale);
-                        if (dist < minD && dist > 1e-5f) push += d / dist * (minD - dist);
+                        if (math.distancesq(o.thorax, b.thorax) > 0.36f) continue; // weiter als 6 mm: egal
+                        float so = o.scale > 0f ? o.scale : 1f;
+                        Push(b.head, 0.04f * s, o, so, ref pushH);
+                        Push(b.thorax, 0.035f * s, o, so, ref pushT);
+                        Push(b.gaster, 0.055f * s, o, so, ref pushG);
                         float dh = math.distance(b.head, o.head);
                         if (dh < b.contactDist) { b.contactDist = dh; b.contact = o.head; }
                     }
                 }
-                // Nicht in den Boden schieben: Anteil in Richtung Boden wegnehmen
-                float into = math.dot(push, nT);
-                if (into < 0f) push -= nT * into;
-                push *= m.bodyPush * 0.5f;
-                b.head += push;
-                b.thorax += push;
-                b.gaster += push * 0.5f;
+                float f = m.bodyPush * 0.5f;
+                b.head += NoInto(pushH, nH) * f;
+                b.thorax += NoInto(pushT, nT) * f;
+                b.gaster += NoInto(pushG, nG) * f;
             }
 
-            // ---- Oben-Richtung: Mittel der Bodenrichtungen unter Brust und Hinterleib, geglättet ----
-            float3 upT = math.normalizesafe(nT * 2f + nG + nH * 0.5f, up);
-            b.up = math.normalizesafe(math.lerp(b.up, upT, 1f - math.exp(-10f * dt)), upT);
+            // ---- Oben: Boden unter dem Körper, aber träge und mit leichtem Zug zur Schwerkraft ---------------
+            float3 upT = math.normalizesafe(nT * 2f + nG + nH * 0.5f + b.up * 2f + new float3(0, 0.7f, 0), up);
+            b.up = math.normalizesafe(math.lerp(b.up, upT, 1f - math.exp(-8f * dt)), upT);
 
-            // ---- Weg und Gang-Phase ----------------------------------------------------------
-            float3 fwdNew = math.normalizesafe(b.head - b.thorax, bodyFwd);
-            float moved = math.dot(b.head - oldHead, fwdNew);
-            float yaw = math.atan2(math.dot(fwdNew, side), math.dot(fwdNew, bodyFwd)); // Drehung seit letztem Frame
-            b.speed = math.lerp(b.speed, math.abs(moved) / math.max(dt, 1e-4f), 1f - math.exp(-8f * dt));
+            // ---- Weg und Gang-Phase (aus der Bewegung der Brust) ---------------------------------------------
+            float3 dT = b.thorax - oldThorax;
+            float moved = math.dot(dT, heading);
+            float3 axisNow = math.normalizesafe(b.head - b.gaster, heading);
+            float yaw = math.acos(math.clamp(math.dot(axisNow, b.axisPrev), -1f, 1f));
+            b.axisPrev = axisNow;
+            b.speed = math.lerp(b.speed, math.length(dT) / math.max(dt, 1e-4f), 1f - math.exp(-8f * dt));
             float stride = MotionParams.Stride(m, b.speed, s);
-            // Laufen vorwärts und Drehen auf der Stelle treiben die Beine an
-            float stepDist = math.abs(moved) + math.abs(yaw) * AntShape.LegReach * s;
+            float stepDist = math.abs(moved) + (math.isnan(yaw) ? 0f : yaw) * AntShape.LegReach * s;
             b.travel += math.abs(moved);
             b.gaitPhase = math.frac(b.gaitPhase + stepDist / stride);
 
-            // Fühler: Frequenz je nach Zustand
+            // Fühler-Zufall: je Fühler Gier- und Nick-Abweichung als OU-Prozess (Zeitkonstante ~0,15 s)
+            float ka = 7f;
+            float sa = math.sqrt(2f * ka * dt);
+            b.antennaNoise += -ka * b.antennaNoise * dt + sa * new float4(Gauss(i * 4, b.frame), Gauss(i * 4 + 1, b.frame), Gauss(i * 4 + 2, b.frame), Gauss(i * 4 + 3, b.frame));
             float hz = walking ? m.antennaHz : g.mode == GaitMode.Groom ? 1.5f : m.antennaSearchHz;
             b.antennaPhase = math.frac(b.antennaPhase + hz * dt);
 
             bodies[i] = b;
+        }
+
+        static void Push(float3 p, float r, in AntBody o, float so, ref float3 push)
+        {
+            Add(p, r, o.head, 0.04f * so, ref push);
+            Add(p, r, o.thorax, 0.035f * so, ref push);
+            Add(p, r, o.gaster, 0.055f * so, ref push);
+        }
+
+        static void Add(float3 p, float r, float3 q, float rq, ref float3 push)
+        {
+            float3 d = p - q;
+            float len = math.length(d);
+            float minD = r + rq;
+            if (len < minD && len > 1e-5f) push += d / len * (minD - len);
+        }
+
+        static float3 NoInto(float3 push, float3 n)
+        {
+            float into = math.dot(push, n);
+            return into < 0f ? push - n * into : push;
+        }
+
+        static float3 RotateToward(float3 from, float3 to, float maxAngle)
+        {
+            float c = math.clamp(math.dot(from, to), -1f, 1f);
+            float ang = math.acos(c);
+            if (ang <= maxAngle || ang < 1e-4f) return to;
+            float3 perp = math.normalizesafe(to - from * c, math.cross(from, new float3(0, 1, 0)));
+            return math.normalizesafe(from * math.cos(maxAngle) + perp * math.sin(maxAngle), to);
         }
 
         float3 Surface(float3 p, float ride, out float3 n, out float dist)
@@ -556,8 +624,16 @@ namespace AntSim
             return (h & 0xFFFFFF) / 16777216f;
         }
 
-        /// <summary>Glattes Rauschen -1..1 je Ameise über die Zeit (Summe aus Sinus mit krummen Frequenzen).</summary>
-        static float Noise(int i, float t)
+        /// <summary>Zufallszahl ungefähr normalverteilt (Mittel 0, Streuung 1) je Ameise und Frame.</summary>
+        static float Gauss(int i, uint frame)
+        {
+            uint h = math.hash(new uint2((uint)i, frame));
+            float u1 = (h & 0xFFFF) / 65536f, u2 = (h >> 16) / 65536f;
+            return (u1 + u2 - 1f) * 2.449f; // Summe zweier Gleichverteilungen, Streuung 1
+        }
+
+        /// <summary>Glattes Rauschen -1..1 über die Zeit (für sehr langsame Bewegungen).</summary>
+        static float Smooth(int i, float t)
         {
             float p = Hash01(i * 31 + 5) * 100f;
             return 0.6f * math.sin(t * 2.31f + p) + 0.4f * math.sin(t * 5.17f + p * 1.7f);
