@@ -26,6 +26,7 @@ namespace AntSim
         static constexpr byte Guard = 9;      // bewacht den Eingang
         static constexpr byte EvacCarry = 10; // trägt Brut in die tiefe Kammer (item = Brut)
         static constexpr byte EvacReturn = 11; // holt das nächste Stück Brut
+        static constexpr byte BroodClean = 13; // putzt belastete Brut und desinfiziert sie mit Säure (item = Brut)
         static constexpr byte EvacQueen = 12; // die Königin zieht in die tiefe Kammer
     };
 
@@ -88,7 +89,7 @@ namespace AntSim
     struct ANTSIM_API OrderPath
     {
         static constexpr ushort Far = 0xFFFF;
-        static int Build(const OrderWalker& w, const std::vector<int>& sources, NativeArray<ushort>& dist, std::vector<int>& queue);
+        static int Build(const OrderWalker& w, const std::vector<int>& sources, NativeArray<ushort>& dist, std::vector<int>& queue, bool outside = false); // outside: auch über die Oberfläche
     };
 
     /// Ameisen nach 4-mm-Zellen sortiert (Nachbarsuche).
