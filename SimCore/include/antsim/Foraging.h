@@ -65,6 +65,7 @@ namespace AntSim
         byte ev = 0;            // Ereignisse seit dem letzten Tick (Ev*), zählt Foraging::ScheduleTick
         byte want = 0;          // was sie sucht (ForageSource::Sugar ...)
         byte lost = 0;          // so oft hintereinander keine Spur gerochen
+        byte knowsWater = 0;    // war schon an der Wasserstelle
         int source = -1;        // Quelle, an der sie trank
         int commit = 0;         // so viele Schritte noch in dieser Richtung
         int forkCool = 0;       // so viele Schritte keine neue Gabelungs-Wahl
@@ -105,7 +106,10 @@ namespace AntSim
         static constexpr int UTurns = 12;     // auf der Spur umgekehrt
         static constexpr int Forks = 13;      // Gabelungen
         static constexpr int Outside = 14;    // gerade unterwegs
-        static constexpr int Count = 15;
+        static constexpr int VisitWater = 15;   // Besuche je Art der Quelle
+        static constexpr int VisitProtein = 16;
+        static constexpr int VisitPlant = 17;
+        static constexpr int Count = 18;
     };
 
     /// Alles, was eine Ameise für ihre Entscheidung braucht. Wird je Tick an AntDecideJob übergeben.
@@ -119,7 +123,8 @@ namespace AntSim
         float light = 1.0f;         // 0 = dunkel, 1 = hell (Wegelernen)
         float weather = 1.0f;       // 0..1 aus der Temperatur draußen
         float exitTrail = 0.0f;     // Spur am Ausgang (Passagen)
-        float cropCapacity = 0.6f;
+        float cropMax = 1.8f;       // µl, mehr passt nicht in den Kropf (Größe 1)
+        float preyLoad = 0.3f;      // mg Eiweiß je Gang
         float proteinNeed = 0.0f;   // 0..1: Hunger der Larven
         NativeArray<Aphid> aphids;        // [ReadOnly]
         NativeArray<Prey> prey;           // [ReadOnly]
@@ -129,6 +134,7 @@ namespace AntSim
         NativeArray<float> home;          // [ReadOnly] Heimbereichs-Marke 0..1
         NativeArray<ForageSource> sources;// [ReadOnly]
         NativeArray<AntFood> food;        // [ReadOnly]
+        NativeArray<float> protein;       // [ReadOnly] mg Eiweiß, das sie trägt
         NativeArray<ForagerMind> minds;
         NativeArray<AntBio> bio;
 
@@ -159,9 +165,11 @@ namespace AntSim
         /// Wunschvolumen in µl: lognormal, fest je Tier (desire), steigt mit dem Hunger (0..1 = 1..8 Tage).
         static float DesiredVolume(float desire, float hunger);
         float Hunger(int i) const;
-        static float HungerOf(const AntFood& f, float cropCapacity);
 
     private:
+        float Desired(const Ant& a, float volume) const; // Wunschvolumen für ihre Körpergröße, wie in NutritionJob
+        bool CarriesProtein(int i) const;
+        float ProteinStimulus(int i) const;
         /// Genaues Ziel an einer Quelle: Laus mit Tropfen, Beutestück oder Mitte der Schale.
         float3 Target(const ForageSource& src, int i, int3 c) const;
         int SourceAt(int goal) const;

@@ -49,6 +49,25 @@ namespace AntSim
 
         // ---- Stoffwechsel: Vorrat sinkt, aus dem Kropf nachfüllen; Larven werden hungrig ----------------
         float sumReserve = 0.0f; int alive = 0;
+        // Stoffwechsel je Ameise (Wärme, Feuchte, Kropf, Fett) ist unabhängig: auf alle Kerne verteilen. Metabolize
+        // schreibt nur food/bio/protein der eigenen Ameise; die Summe unten läuft wie bisher der Reihe nach.
+        const bool bioOn = BioOn();
+        if (bioOn)
+        {
+            auto metab = [this](int begin, int end) {
+                for (int i = begin; i < end; i++)
+                {
+                    Ant a = ants[i];
+                    if (a.state == AntState::Unborn) continue;
+                    AntFood f = food[i];
+                    Metabolize(i, a, f);
+                    f.cooldown -= dt;
+                    food[i] = f;
+                }
+            };
+            if (Jobs::Parallel && n >= 256) Jobs::ParallelFor(n, 64, metab);
+            else metab(0, n);
+        }
         for (int i = 0; i < n; i++)
         {
             Ant a = ants[i];
@@ -61,11 +80,8 @@ namespace AntSim
                 continue;
             }
             bool queen = a.state == AntState::Queen;
-            if (BioOn())
+            if (bioOn)
             {
-                Metabolize(i, a, f);
-                f.cooldown -= dt;
-                food[i] = f;
                 if (!queen) { sumReserve += f.reserve; alive++; }
                 continue;
             }

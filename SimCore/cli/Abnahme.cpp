@@ -60,7 +60,7 @@ namespace
             {1, "graben", "Graben, Fläche", "50 Ameisen ~20 cm², 300 ~75 cm² (2-mm-Schicht); halbe Fläche nach 9–12 h", {}, "graben"},
             {2, "form", "Graben, Form", "ab ~60 % der Endfläche wachsen Gänge und Äste statt eines Kraters", {}, "graben"},
             {3, "duftspur", "Duftspur", "Lebensdauer 47 min; auf starker Spur ~77 % richtig, ohne Spur 31 %", {"foragingOn"}, "forage"},
-            {4, "quellen", "Zwei Quellen", "1 M gegen 0,1 M Zucker: Kolonie wählt die reichere Quelle", {"habitatOn", "foragingOn"}, ""},
+            {4, "quellen", "Zwei Quellen", "1 M gegen 0,1 M Zucker: Kolonie wählt die reichere Quelle", {"habitatOn", "foragingOn"}, "quellen"},
             {5, "gedaechtnis", "Gedächtnis", "75 % richtig nach 1 Besuch, 95 % nach 3", {"foragingOn"}, "forage"},
             {6, "rekrutierung", "Rekrutierung", "sattes Nest rekrutiert nicht; Massenrekrutierung erst ab ~75 Arbeiterinnen", {"foragingOn"}, "rekrut"},
             {7, "klein", "Kleine, hungrige Kolonie", "13 Arbeiterinnen: 22–42 Besuche an der Zuckerquelle in 4 h", {"habitatOn", "foragingOn"}, "klein"},
@@ -549,6 +549,46 @@ namespace
         return {r};
     }
 
+    // ---------------------------------------------------------------- Versuch "quellen" (Test 4)
+    // Zwei Zuckerschalen (zweite mit sugar2On, Paket H), 1 M gegen 0,1 M, 150 hungrige Arbeiterinnen, Z = 1.
+    // Die Lage der Schalen bevorzugt eine Seite (Hinweis Paket H), daher zwei Läufe mit getauschten Konzentrationen:
+    // Anteil reich = Besuche an der jeweils reichen Schale über beide Läufe. Bestanden (Annahme, das Doc sagt nur
+    // "wählt die reichere"): Anteil reich ≥ 60 % und je Lauf ≥ 20 Besuche.
+    struct SourceResult { int s1 = 0, s2 = 0; };
+
+    SourceResult SourceRun(const Opt& o, bool richFirst, double hours)
+    {
+        std::string nm = richFirst ? "quellen_a" : "quellen_b";
+        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
+                              {"sugar2On", "true"}, {"sugarMolar", richFirst ? "1" : "0.1"}, {"sugar2Molar", richFirst ? "0.1" : "1"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        for (int i = 1; i < w.Motion.Food.Food.Length(); i++)
+        {
+            w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f;
+            if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].hungerSeen = 0.8f;
+        }
+        L.RunTo(hours, 1.0, []() {});
+        return {w.Habitat.Stats[HabitatStat::SugarVisits], w.Habitat.Stats[HabitatStat::Sugar2Visits]};
+    }
+
+    std::vector<Row> RunQuellen(const Opt& o, const std::vector<int>&)
+    {
+        double h = o.quick ? 1.0 : 2.0;
+        SourceResult a = SourceRun(o, true, h), b = SourceRun(o, false, h);
+        int rich = a.s1 + b.s2, poor = a.s2 + b.s1, tot = rich + poor;
+        double share = tot > 0 ? (double)rich / tot : 0.0;
+        Row r; r.nr = 4;
+        r.ist = Fmt("an der reichen Schale %.0f %% der Besuche (Lauf 1: 1 M %d / 0,1 M %d; Lauf 2 getauscht: 1 M %d / 0,1 M %d)",
+                    100 * share, a.s1, a.s2, b.s2, b.s1);
+        r.note = "Grenze ist Annahme: reich ≥ 60 %, je Lauf ≥ 20 Besuche; zwei Läufe mit getauschten Schalen gegen Lagevorteil";
+        if (share < 0.60) r.note += "; keine Vorliebe: Spurlegen und Rekrutierung richten sich noch nicht nach der Konzentration (Futtersuche, Paket I)";
+        if (o.quick) r.note += "; --quick: 1 statt 2 h";
+        bool ok = share >= 0.60 && a.s1 + a.s2 >= 20 && b.s1 + b.s2 >= 20;
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
     // ---------------------------------------------------------------- Versuch "verkehr" (Test 17)
     // Nachbau von Dussutour 2004 als Tunnel: Zwischen Nesteingang und Zuckerschale steht eine Wand aus festen Zellen
     // (Solid) über die ganze Breite und Höhe des Terrariums. Durch sie führt ein Gang, der sich in zwei gleich lange Äste
@@ -683,7 +723,7 @@ namespace
     using RunFn = std::vector<Row> (*)(const Opt&, const std::vector<int>&);
     const std::map<std::string, RunFn>& Runs()
     {
-        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}, {"verkehr", RunVerkehr}};
+        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}, {"verkehr", RunVerkehr}, {"quellen", RunQuellen}};
         return r;
     }
 
@@ -783,7 +823,6 @@ int Abnahme(int argc, char** argv)
         if (!*t.run)
         {
             r.note = t.nr == 17 ? "Messaufbau (Gabelung) noch nicht gebaut"
-                   : t.nr == 4 ? "wartet auf Ernährung (Paket C): bisher trinken die Ameisen nur an der Zuckerschale"
                    : "Modul an, Messung noch nicht gebaut";
             rows[t.nr] = r;
             continue;
