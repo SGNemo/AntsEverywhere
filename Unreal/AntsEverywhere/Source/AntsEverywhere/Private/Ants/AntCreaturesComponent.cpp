@@ -126,6 +126,7 @@ void UAntCreaturesComponent::LoadMaterials()
 	Load(BroodMaterial, TEXT("M_AmeiseBrut"), TEXT("M_Brut"));
 	Load(HoneyMaterial, TEXT("M_AmeiseHonig"), TEXT("M_Honig"));
 	Load(GrainMaterial, TEXT("M_Korn"), TEXT("M_Sand"));
+	Load(WingMaterial, TEXT("M_AmeiseFluegel"), nullptr);
 }
 
 void UAntCreaturesComponent::EnsureBuilt()
@@ -142,6 +143,7 @@ void UAntCreaturesComponent::EnsureBuilt()
 	// Röntgen-Ansicht schaltet über den Parameter "Roentgen" (Ameisen weiß, Brut rosa); dafür eigene Instanzen
 	CuticleInstance = CuticleMaterial ? UMaterialInstanceDynamic::Create(CuticleMaterial, this) : nullptr;
 	BroodInstance = BroodMaterial ? UMaterialInstanceDynamic::Create(BroodMaterial, this) : nullptr;
+	WingInstance = WingMaterial ? UMaterialInstanceDynamic::Create(WingMaterial, this) : nullptr;
 	bXRayApplied = !bXRay;
 
 	AActor* Owner = GetOwner();
@@ -159,7 +161,7 @@ void UAntCreaturesComponent::EnsureBuilt()
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCanEverAffectNavigation(false);
-		C->SetCastShadow(bCastShadows && Part != AntVis::Part::Honey);
+		C->SetCastShadow(bCastShadows && Part != AntVis::Part::Honey && Part != AntVis::Part::Wings);
 		C->NumCustomDataFloats = 4;
 		UMaterialInterface* Mat = nullptr;
 		switch (AntVis::MaterialGroup(Part))
@@ -167,6 +169,7 @@ void UAntCreaturesComponent::EnsureBuilt()
 			case 0: Mat = CuticleInstance ? (UMaterialInterface*)CuticleInstance.Get() : CuticleMaterial.Get(); break;
 			case 1: Mat = BroodInstance ? (UMaterialInterface*)BroodInstance.Get() : BroodMaterial.Get(); break;
 			case 2: Mat = HoneyMaterial; break;
+			case 4: Mat = WingInstance ? (UMaterialInterface*)WingInstance.Get() : (WingMaterial ? WingMaterial.Get() : CuticleMaterial.Get()); break;
 			default: Mat = GrainMaterial; break;
 		}
 		if (Mat) C->SetMaterial(0, Mat);
@@ -237,6 +240,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 		const float V = bXRay ? 1.f : 0.f;
 		if (CuticleInstance) CuticleInstance->SetScalarParameterValue(TEXT("Roentgen"), V);
 		if (BroodInstance) BroodInstance->SetScalarParameterValue(TEXT("Roentgen"), V);
+		if (WingInstance) WingInstance->SetScalarParameterValue(TEXT("Roentgen"), V);
 	}
 
 	// Körper bewegen (nur fürs Zeichnen), Ameisen mit Beinen auswählen, Beine und Fühler stellen

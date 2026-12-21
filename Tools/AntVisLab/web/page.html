@@ -50,11 +50,15 @@ try {
           c = mix(c, membrane, vMask.r * smoothstep(0.45, 1.0, vData.y));
           c = mix(c, vec3(0.006, 0.006, 0.006), vMask.g);    // Facettenaugen
           c = mix(c, vec3(0.22, 0.17, 0.11), vMask.b);       // Borsten: hell goldbraun
+          float male = clamp(1.0 - abs(vData.w - 2.0) * 4.0, 0.0, 1.0), foreign = clamp(1.0 - abs(vData.w - 3.0) * 4.0, 0.0, 1.0);
+          c = mix(c, c * vec3(0.75, 0.75, 0.8), male);      // Männchen: dunkler, matter
+          c = mix(c, c * vec3(1.9, 1.35, 1.05), foreign * (1.0 - vMask.g)); // fremde Ameise: leicht rötlich
           diffuseColor.rgb = c;`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
           roughnessFactor = mix(roughnessFactor, 0.2, vMask.g);
           roughnessFactor = mix(roughnessFactor, 0.32, vMask.r * vData.y);
-          roughnessFactor = mix(roughnessFactor, 0.65, vMask.b);`);
+          roughnessFactor = mix(roughnessFactor, 0.65, vMask.b);
+          roughnessFactor = mix(roughnessFactor, 0.62, clamp(1.0 - abs(vData.w - 2.0) * 4.0, 0.0, 1.0) * (1.0 - vMask.g));`);
     };
     return mat;
   }
@@ -71,16 +75,43 @@ try {
           larva = mix(larva, vec3(0.62, 0.55, 0.42), vMask.a);   // Kopfkapsel
           vec3 cocoon = mix(vec3(0.55, 0.42, 0.26), vec3(0.62, 0.50, 0.33), vData.z);
           cocoon = mix(cocoon, vec3(0.05, 0.035, 0.025), vMask.r); // Kotfleck (Mekonium)
-          diffuseColor.rgb = stage < 1.5 ? egg : stage < 2.5 ? larva : cocoon;`)
+          vec3 aphid = mix(vec3(0.020, 0.022, 0.014), vec3(0.030, 0.034, 0.020), vData.z); // Bohnenlaus
+          aphid = mix(aphid, vec3(0.30, 0.28, 0.20), vMask.a);
+          aphid = mix(aphid, vec3(0.09, 0.02, 0.01), vMask.g);
+          vec3 prey = mix(vec3(0.35, 0.20, 0.08), vec3(0.04, 0.025, 0.015), vMask.r); // Fruchtfliege
+          prey = mix(prey, vec3(0.40, 0.03, 0.02), vMask.g);
+          prey = mix(prey, vec3(0.30, 0.26, 0.20), vMask.a * 0.5);
+          prey = mix(prey, prey * vec3(0.45, 0.42, 0.40), vData.x);
+          vec3 feces = mix(vec3(0.018, 0.012, 0.008), vec3(0.035, 0.026, 0.018), vData.y);
+          feces = mix(feces, feces * 0.7, vMask.r);
+          vec3 mold = mix(vec3(0.62, 0.62, 0.58), vec3(0.30, 0.36, 0.22), vData.y);
+          mold = mix(mold, mix(vec3(0.25, 0.25, 0.22), vec3(0.05, 0.07, 0.04), vData.y), vMask.b);
+          diffuseColor.rgb = stage < 1.5 ? egg : stage < 2.5 ? larva : stage < 3.5 ? cocoon : stage < 4.5 ? aphid : stage < 5.5 ? prey : stage < 6.5 ? feces : mold;`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-          roughnessFactor = vData.w < 1.5 ? 0.3 : vData.w < 2.5 ? 0.45 : 0.85;`);
+          float st = vData.w;
+          roughnessFactor = st < 1.5 ? 0.3 : st < 2.5 ? 0.45 : st < 3.5 ? 0.85 : st < 4.5 ? 0.62 : st < 5.5 ? 0.5 : st < 6.5 ? mix(0.25, 0.9, vData.y) : 0.95;`);
     };
     return mat;
   }
   const honeyMat = new THREE.MeshPhysicalMaterial({ color: lin(0.95, 0.55, 0.12), roughness: 0.04, transmission: 0.85, thickness: 0.05, ior: 1.49,
     attenuationColor: lin(0.75, 0.32, 0.03), attenuationDistance: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.02 });
+  const waterMat = new THREE.MeshPhysicalMaterial({ color: lin(0.80, 0.86, 0.90), roughness: 0.03, transmission: 0.95, thickness: 0.05, ior: 1.33,
+    clearcoat: 1.0, clearcoatRoughness: 0.02 });
   const grainMat = new THREE.MeshStandardMaterial({ color: lin(0.21, 0.13, 0.07), roughness: 0.9 });
-  const mats = [antMaterial(), broodMaterial(), honeyMat, grainMat];
+  function wingMaterial() { // wie M_AmeiseFluegel: durchsichtig grau, Adern (Maske R) braun
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.2, transparent: true, side: THREE.DoubleSide, depthWrite: false, specularIntensity: 0.6 });
+    mat.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nvarying vec4 vMask;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          diffuseColor.rgb = mix(vec3(0.10, 0.10, 0.105), vec3(0.05, 0.035, 0.02), vMask.r);
+          diffuseColor.a = mix(0.14, 0.8, vMask.r);`);
+    };
+    return mat;
+  }
+  const mats = [antMaterial(), broodMaterial(), honeyMat, grainMat, wingMaterial()];
+  const organicMat = broodMaterial(); organicMat.sheen = 0.0;
 
   // ---------------------------------------------------------------- Formen
   const geoms = scene.meshes.map(md => {
@@ -98,20 +129,28 @@ try {
   const tmp = new THREE.Matrix4();
   for (const b of scene.batches) {
     const md = scene.meshes[b.mesh];
-    const g = geoms[b.mesh].clone();
     const inst = F(b.inst, b.n * 16);
-    const data = new Float32Array(b.n * 4);
-    const mesh = new THREE.InstancedMesh(g, mats[md.group], b.n);
-    for (let i = 0; i < b.n; i++) {
-      const o = i * 16;
+    // Honig-Gruppe: Instanz-Daten 0 = 1 heißt Wasser (in der Vorschau eigenes Material, in Unreal ein Lerp)
+    const subsets = [];
+    if (md.group === 2) {
+      const honey = [], water = [];
+      for (let i = 0; i < b.n; i++) (inst[i * 16 + 12] > 0.5 ? water : honey).push(i);
+      if (honey.length) subsets.push([honey, honeyMat]);
+      if (water.length) subsets.push([water, waterMat]);
+    } else if (md.group === 1 && b.n > 0 && inst[15] > 3.5) subsets.push([[...Array(b.n).keys()], organicMat]); // Läuse, Beute, Kot, Schimmel: ohne Seidenglanz
+    else subsets.push([[...Array(b.n).keys()], mats[md.group]]);
+    for (const [ids, mat] of subsets) {
+    const g = geoms[b.mesh].clone();
+    const data = new Float32Array(ids.length * 4);
+    const mesh = new THREE.InstancedMesh(g, mat, ids.length);
+    ids.forEach((src, i) => {
+      const o = src * 16;
       const p = new THREE.Vector3(inst[o], inst[o + 1], -inst[o + 2]);
       const fw = new THREE.Vector3(inst[o + 3], inst[o + 4], inst[o + 5]).normalize();
       const up = new THREE.Vector3(inst[o + 6], inst[o + 7], inst[o + 8]);
-      // Seite wie in der Simulation: cross(up, fwd) mit der üblichen Formel (in Sim-Koordinaten)
       const side = new THREE.Vector3(up.y * fw.z - up.z * fw.y, up.z * fw.x - up.x * fw.z, up.x * fw.y - up.y * fw.x).normalize();
       const u = new THREE.Vector3(fw.y * side.z - fw.z * side.y, fw.z * side.x - fw.x * side.z, fw.x * side.y - fw.y * side.x).normalize();
       const sx = inst[o + 9], sy = inst[o + 10], sz = inst[o + 11];
-      // Sim-Matrix M (Spalten side·sx, u·sy, fw·sz, p), dann S·M·S mit S = diag(1, 1, −1)
       tmp.set(
         side.x * sx, u.x * sy, -fw.x * sz, p.x,
         side.y * sx, u.y * sy, -fw.y * sz, p.y,
@@ -120,12 +159,13 @@ try {
       mesh.setMatrixAt(i, tmp);
       data.set([inst[o + 12], inst[o + 13], inst[o + 14], inst[o + 15]], i * 4);
       bounds.expandByPoint(p);
-    }
+    });
     g.setAttribute('idata', new THREE.InstancedBufferAttribute(data, 4));
-    mesh.castShadow = md.group !== 2;
+    mesh.castShadow = md.group !== 2 && md.group !== 4;
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     world.add(mesh);
+    }
   }
 
   // ---------------------------------------------------------------- Sand oder Boden
