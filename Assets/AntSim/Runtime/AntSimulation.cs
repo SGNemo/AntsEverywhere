@@ -35,6 +35,8 @@ namespace AntSim
         public bool showPheromones;
         public CutInfo cut;
         public bool shadows = true;
+        [Tooltip("Sand als Masse (Shader AntSim/Sand). Aus = alte aufgelegte Textur.")]
+        public bool realisticSand = true;
 
         // ---- Simulation (ohne Grafik) ----
         readonly SimWorld world = new SimWorld();
@@ -243,14 +245,19 @@ namespace AntSim
             staticSceneBuilt = true;
 
             var grain = SimMaterials.GrainTexture();
+            // Sand als Masse (Körner im Raum berechnet); ohne den Shader wie bisher mit aufgelegter Textur.
+            // Lose Krümel sind lockerer gepackt: mehr Poren, mehr Relief.
+            Material Soil(Color c, float smooth, bool loose) =>
+                (realisticSand ? SimMaterials.Sand(c, smooth, loose ? 0.55f : 0.35f, loose ? 1.0f : 0.7f) : null)
+                ?? SimMaterials.Lit(c, grain, smooth);
             soilMaterials = new[]
             {
-                SimMaterials.Lit(new Color(0.55f, 0.42f, 0.30f), grain, 0.05f), // trocken
-                SimMaterials.Lit(new Color(0.42f, 0.31f, 0.21f), grain, 0.10f), // erdfeucht
-                SimMaterials.Lit(new Color(0.31f, 0.22f, 0.15f), grain, 0.20f), // feucht
-                SimMaterials.Lit(new Color(0.21f, 0.15f, 0.10f), grain, 0.45f), // nass
-                SimMaterials.Lit(new Color(0.62f, 0.50f, 0.36f), grain, 0.05f), // lose, trocken
-                SimMaterials.Lit(new Color(0.40f, 0.30f, 0.21f), grain, 0.15f), // lose, feucht
+                Soil(new Color(0.55f, 0.42f, 0.30f), 0.05f, false), // trocken
+                Soil(new Color(0.42f, 0.31f, 0.21f), 0.10f, false), // erdfeucht
+                Soil(new Color(0.31f, 0.22f, 0.15f), 0.20f, false), // feucht
+                Soil(new Color(0.21f, 0.15f, 0.10f), 0.45f, false), // nass
+                Soil(new Color(0.62f, 0.50f, 0.36f), 0.05f, true),  // lose, trocken
+                Soil(new Color(0.40f, 0.30f, 0.21f), 0.15f, true),  // lose, feucht
             };
             antMaterial = SimMaterials.Lit(new Color(0.05f, 0.045f, 0.04f), null, 0.6f);
             grainMaterial = SimMaterials.Lit(new Color(0.50f, 0.38f, 0.26f), grain, 0.1f);

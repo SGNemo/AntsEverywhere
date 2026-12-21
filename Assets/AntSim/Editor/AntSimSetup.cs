@@ -39,7 +39,8 @@ namespace AntSim.EditorTools
             GraphicsSettings.defaultRenderPipeline == null ||
             !File.Exists(ScenePath) ||
             !File.Exists(ResourcesDir + "/" + SimMaterials.LitTemplate + ".mat") ||
-            !File.Exists(ResourcesDir + "/" + SimMaterials.UnlitTemplate + ".mat");
+            !File.Exists(ResourcesDir + "/" + SimMaterials.UnlitTemplate + ".mat") ||
+            (GraphicsSettings.defaultRenderPipeline != null && !File.Exists(ResourcesDir + "/" + SimMaterials.SandTemplate + ".mat"));
 
         [MenuItem("AntSim/Projekt einrichten")]
         static void RunFromMenu() => Run(true);
@@ -140,6 +141,7 @@ namespace AntSim.EditorTools
         {
             CreateTemplate(SimMaterials.LitTemplate, urp ? "Universal Render Pipeline/Lit" : "Standard");
             CreateTemplate(SimMaterials.UnlitTemplate, urp ? "Universal Render Pipeline/Unlit" : "Unlit/Color");
+            if (urp) CreateTemplate(SimMaterials.SandTemplate, SimMaterials.SandShader); // Sand als Masse (nur URP)
         }
 
         static void CreateTemplate(string name, string shaderName)
