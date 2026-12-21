@@ -16,6 +16,7 @@ namespace AntSim
         Stats = NativeArray<int>(AlarmStat::Count);
         Stats[AlarmStat::SafeChamber] = -1;
         safeQueue.clear();
+        adapt.assign((size_t)n, 0.0f);
         flow.assign((size_t)c, 0.0f);
         open.assign((size_t)c, 0.0f);
         for (auto& l : link) l.assign((size_t)c, 0.0f);
@@ -211,10 +212,12 @@ namespace AntSim
         {
             if (ants[i].state == AntState::Unborn) continue;
             float& e = w.Bio[i].excite;
-            if (!scentOn && e <= 0.0f) continue;
+            if (!scentOn && e <= 0.0f && adapt[i] <= 0.0f) continue;
             int3 c = ants[i].cell;
             float smell = scentOn ? Scent[w.Ants.CrowdGrid.Index(c)] : 0.0f;
-            float sense = smell / (smell + s.scentHalf);
+            float sense = smell / (smell + s.scentHalf + 3.0f * adapt[i]);
+            adapt[i] += (smell - adapt[i]) * math::saturate(dt / math::max(0.1f, s.adaptTime));
+            if (adapt[i] < 1e-4f) adapt[i] = 0.0f;
             if (sense > e) e += (sense - e) * math::saturate(dt / math::max(0.1f, s.exciteRise));
             else e *= fade;
             if (e < 0.01f) e = 0.0f;

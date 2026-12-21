@@ -87,6 +87,7 @@ namespace AntSim
     private:
         AntGrid nearby;
         std::vector<int> safeQueue;
+        std::vector<float> adapt; // je Ameise: Duft, an den sie sich gewöhnt hat
         std::vector<float> flow, open, link[3]; // Zwischenwerte der Ausbreitung
         int3 lo, hi;                            // Bereich, in dem Duft liegt
         bool scentOn = false;

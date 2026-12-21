@@ -67,6 +67,9 @@ Menü oben **AntsEverywhere → Szene neu aufbauen**: legt Materialien und Szene
 
 ---
 
+### Umgebung im Terrarium
+Im Terrarium stehen eine Schale mit Zuckerwasser, eine Wasserschale, ein Stück Insekt (Eiweiß) und hinten eine Pflanze für Blattläuse. Rechts außen an der Scheibe sitzt eine Heizmatte (Wärmeseite). Die Lampe geht nach der Tageszeit der Simulation an und aus, nachts bleibt nur wenig Zimmerlicht. Im Bedienfeld unter **Umgebung** siehst du Kolonietag, Uhrzeit, Temperatur und Vorräte. Dort gibt es auch Knöpfe für die Eingriffe des Halters: Zucker auffüllen, Insekt geben, Wasser, Heizen, Befeuchten, Stören, Winterruhe und Abfall entfernen. Futter und Wasser gehen in der festen Umgebung nie aus.
+
 ## 4. Claude den Editor steuern lassen (Unreal MCP)
 
 Unreal 5.9 hat eine eingebaute Schnittstelle für KI-Helfer („Unreal MCP"). Damit kann Claude auf deinem PC den
@@ -113,6 +116,9 @@ Antworten stehen im **Output Log** (Zeilen mit `LogAnt`).
 | `ant.speed 100`, `ant.pause` | Zeitraffer, Pause |
 | `ant.view 0`…`4`, `ant.xray`, `ant.pher` | Seite/oben, Röntgen, Duftspuren |
 | `ant.status` | Kennzahlen der Kolonie ins Log |
+| `ant.keeper zucker` / `insekt` / `wasser` / `befeuchten` / `heizen 25` / `stoeren` / `winter` / `abfall` | Eingriffe des Halters (wie die Knöpfe unter „Umgebung“) |
+| `ant.habitat` | Kolonietag, Uhrzeit, Temperatur und Vorräte ins Log |
+| `ant.daynight 0` oder `1` | Lampe bleibt an (0) oder folgt der Tageszeit (1) |
 
 Größe des Terrariums, Anzahl Ameisen und Nestlage wirken erst nach `ant.restart`.
 

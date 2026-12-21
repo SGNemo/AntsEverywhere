@@ -45,7 +45,7 @@ vier `marker_*.glb` und `szene.json` (Kastenmaße, Lampe, 4 Kameras). Optionen: 
 | `--seed N` | Zufallszahl (Standard 1). Entspricht `randomSeed` im Unity-Inspector |
 | `--seeds 1,2,3` | mehrere Läufe, je Unterordner `seed_N/` + `vergleich.md` – zeigt, ob ein Muster stabil ist oder Zufall |
 | `--ants N` | Koloniegröße (Ziel) |
-| `--set name=wert` | beliebigen Wert aus `SoilSettings` oder `AntSettings` ändern, mehrfach möglich. Liste: `colonylab.sh params` (Boden: `SoilSettings`, Ameisen: `AntSettings`) |
+| `--set name=wert` | beliebigen Wert des C++-Kerns ändern, mehrfach möglich. Liste aller Werte: `SimCore/build/antsim params`. An SimCore gehen nur ausdrücklich gesetzte Werte (`--set`, `--ants`, `--small`); alles andere behält den C++-Standard, nicht den alten C#-Standard |
 | `--small` | kleines Terrarium 100×120×60 mm, ca. 3–4× schneller |
 | `--quick` | `--small` + Bilder nur am Ende: schnellste Vorschau |
 | `--images-at-end` | Kennzahlen zu jedem Zeitpunkt, Bilder nur zum letzten |

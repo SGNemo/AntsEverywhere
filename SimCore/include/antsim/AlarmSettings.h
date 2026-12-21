@@ -16,6 +16,7 @@ namespace AntSim
         // Erregung
         float exciteRise = 3.0f;        // Anstieg in s
         float exciteFade = 40.0f;       // Abklingen in s
+        float adaptTime = 60.0f;        // Gewöhnung an den Duft in s: gleichbleibender Geruch erregt nicht mehr
         float exciteAct = 0.3f;         // ab hier bricht sie ihre Aufgabe ab
         float alarmPaceMin = 4.0f;      // Tempo im Gang in Körperlängen je s bei schwacher Erregung ...
         float alarmPaceMax = 7.0f;      // ... und bei voller (Solenopsis invicta: 4–7 statt 2)

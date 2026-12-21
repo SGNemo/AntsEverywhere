@@ -10,6 +10,7 @@
 #include "antsim/AntSettings.h"
 #include "antsim/SoilSystem.h"
 #include "antsim/AntOrders.h"
+#include "antsim/Traffic.h"
 
 namespace AntSim
 {
@@ -82,6 +83,7 @@ namespace AntSim
         NativeArray<float4> chambers;      // [ReadOnly]
         NativeArray<float4> shapes;        // [ReadOnly]
         NativeArray<float> moisture;       // [ReadOnly]
+        NativeArray<byte> wetZone;         // [ReadOnly] Nasszonen (SoilWater): dort und 12 mm davor wird nicht gegraben
         NativeArray<float> digPher;        // [ReadOnly]
         NativeArray<float> trailPher;      // [ReadOnly]
         NativeArray<float> buildPher;      // [ReadOnly]
@@ -95,6 +97,11 @@ namespace AntSim
 
         /// Tempo-Faktor aus der Bewegungsschicht (AntMotion): Laufphasen, Stopps, Putzen, Begegnungen.
         NativeArray<float> gait;           // [ReadOnly]
+
+        /// Verkehr im Gang (Traffic.h): Ameisen je 2-mm-Feld. tp.on = 0: ohne Rücksicht auf volle Gänge.
+        NativeArray<byte> traffic;         // [ReadOnly]
+        TrafficGrid trafficGrid{};
+        TrafficParams tp{};
 
         /// Ernährung (Nutrition): Kropf und Vorrat je Ameise, Futterstellen. foodOn = 0: ohne Hunger.
         NativeArray<AntFood> food;         // [ReadOnly]

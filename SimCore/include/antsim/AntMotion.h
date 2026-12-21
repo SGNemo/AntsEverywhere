@@ -22,6 +22,7 @@
 #include "antsim/MotionSettings.h"
 #include "antsim/Nutrition.h" // Nutrition.h deklariert AntGait nur vor und bindet diesen Header nicht ein
 #include "antsim/SoilSdf.h"
+#include "antsim/Traffic.h"
 #include <vector>
 
 namespace AntSim
@@ -57,16 +58,22 @@ namespace AntSim
         Random rng;
     };
 
+    class SimWorld;
+
     /// Werte für die Jobs (aus MotionSettings).
     struct ANTSIM_API MotionParams
     {
-        byte enabled = 0, keepThroughput = 0;
+        byte enabled = 0, keepThroughput = 0, tempSpeed = 0;
+        float tempQ10 = 1, tempRef = 22, tempMin = 5, tempMax = 35;
         float walkBout = 0, stopTime = 0, groomShare = 0, groomTime = 0, meetRate = 0, meetTime = 0, carryFocus = 0, restSlow = 0;
         float speedJitter = 0, rampTime = 0, surfaceSpeed = 0, nestSpeed = 0, maxBoost = 0, restPause = 0;
         float meander = 0, meanderWave = 0, wander = 0, follow = 0, strideBodyLengths = 0, antennaHz = 0, antennaSearchHz = 0, bodyPush = 0, maxStepHz = 0;
 
         /// s darf nicht nullptr sein (wie in C#).
         static MotionParams From(const MotionSettings* s);
+
+        /// Tempo-Faktor bei Temperatur t (°C): tempQ10^((t − tempRef) / 10), t begrenzt auf tempMin..tempMax.
+        static float TempFactor(const MotionParams& m, float t);
 
         /// Schrittlänge (cm) je Tempo: Schrittfrequenz f = 19 Hz · (v / 30 mm/s)^0,55, gedeckelt bei maxStepHz.
         static float Stride(const MotionParams& m, float speed, float scale);
@@ -87,6 +94,7 @@ namespace AntSim
         NativeArray<float> trailPher;
         NativeArray<AntFood> food;   // leer = keine Ernährung
         float starveSlow = 0;        // Ausgehungerte laufen bis zu so viel langsamer
+        const SimWorld* world = nullptr; // Wärme je Zelle (Habitat::TemperatureAt); nullptr = kein Temperatur-Tempo
         NativeArray<AntGait> gait;
         NativeArray<float> speed;
 
@@ -322,6 +330,11 @@ namespace AntSim
         NativeArray<AntGait> Gait;
         /// Tempo-Faktor je Ameise für AntDecideJob (0 = steht, 1 = normal).
         NativeArray<float> Speed;
+        /// Verkehr: Ameisen je 2-mm-Feld (Traffic.h), einmal je Tick nach dem Gang gezählt. AntDecideJob liest es.
+        AntSim::TrafficGrid TrafficGrid{};
+        NativeArray<byte> Traffic;
+        NativeArray<int> trafficAt;
+        TrafficParams TrafficP() const;
         NativeArray<AntBody> Bodies;
         /// Ernährung, Futter-Teilen und gegenseitiges Putzen (deterministisch im Tick).
         Nutrition Food;
