@@ -30,6 +30,11 @@ public:
 	void ViewSide(int32 S);
 	void ResetCamera();
 	bool bShowHelp = false;
+	/// Schatten aller Lichter an/aus.
+	bool bShadows = true;
+	void SetShadows(bool bOn);
+	/// Bilder pro Sekunde (geglättet) für die Statuszeile.
+	float Fps = 0.f;
 	bool bCollapsed = false;
 	FString LastAction;
 	int32 AntCountSetting = 0;
@@ -38,4 +43,5 @@ private:
 	TSharedPtr<SWidget> Hud;
 	float DragTravel = 0.f;
 	bool bLeftWasDown = false;
+	int32 FocusFrame = 0;
 };
