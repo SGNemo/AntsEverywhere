@@ -60,7 +60,9 @@ blau = hinten. Röntgen von oben und 3D-Ausguss: gelb = flach, blau = tief.
 | Nestvolumen | gegrabener Raum unter der ursprünglichen Oberfläche (wie `NestVolumeJob`) |
 | Tiefe max / mittel | tiefster Punkt bzw. volumengewichtete Tiefe |
 | lichte Weite | je Nestzelle der kleinste Durchmesser durch sie (3 Achsen + 6 Diagonalen); Median ≈ Gangbreite |
-| weite Räume | Anteil des Volumens mit lichter Weite ≥ 6 mm (Kammern oder Höhlen) |
+| weite Räume | Anteil des Volumens mit lichter Weite ≥ 6 mm (Höhlen; flache Kammern fallen hier oft nicht drunter) |
+| Kammern erkannt | zusammenhängende Räume ≥ 80 mm³, an jeder Stelle ≥ 4 mm hoch und waagrecht ≥ 4 mm × ≥ 8 mm (Scheibe zählt als Wand, also auch halbe Ovale am Glas) |
+| Brut/Zustand | alle Zähler aus `AntStat` (Eier, Larven, Puppen, Ruhende, Grabende, Tragende, Ammen, Heimatlose, Eingesperrte); neue Zähler erscheinen automatisch im Snapshot |
 | Gang-Enden / max Äste | Weg vom Eingang in 5-mm-Schalen zerlegt: Stücke ohne Fortsetzung = Enden, Stücke nebeneinander = Äste |
 | längster Weg / Windung | längster Weg vom Eingang durchs Nest, geteilt durch die Tiefe |
 | offen nach oben / Krater | Fläche, auf der das Nest zum Himmel offen ist, und eingesunkene Oberfläche |
@@ -69,7 +71,7 @@ blau = hinten. Röntgen von oben und 3D-Ausguss: gelb = flach, blau = tief.
 | Ameisen | im Nest, tragend, Verteilung nach Tiefe |
 
 Befund-Kürzel (stabil, gut für `grep`): `[KRATER]`, `[EIN_LOCH]`, `[ZU_BREIT]`, `[UNVERZWEIGT]`, `[FLACH]`,
-`[UNSICHTBAR]`, `[VERSCHUETTET]`, `[KEINE_KAMMERN]`, positiv `[GAENGE_OK]`, `[ZU_FRUEH]`. Die Schwellen stehen in
+`[UNSICHTBAR]`, `[VERSCHUETTET]`, `[KEINE_KAMMERN]`, `[EINGESPERRT]` (> 5 % der Geschlüpften ohne Weg nach draußen), positiv `[GAENGE_OK]`, `[ZU_FRUEH]`. Die Schwellen stehen in
 `Src/Patterns.cs` und sind bewusst grob – sie sollen Ausreißer wie „nur ein Loch“ sofort zeigen, nicht ein echtes Nest
 benoten.
 

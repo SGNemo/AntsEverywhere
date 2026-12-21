@@ -55,9 +55,13 @@ namespace ColonyLab
             }
             int nch = math.min(ants.Stats[AntStat.Chambers], ants.Chambers.Length);
             for (int i = 0; i < nch; i++) snap.Chambers.Add(ants.Chambers[i].xyz);
-            snap.Counters["dug"] = ants.Stats[AntStat.Dug];
-            snap.Counters["dropped"] = ants.Stats[AntStat.Dropped];
-            snap.Counters["chambers"] = ants.Stats[AntStat.Chambers];
+            // alle AntStat-Zähler übernehmen (neue Zähler erscheinen automatisch), Name in Kleinbuchstaben
+            foreach (var f in typeof(AntStat).GetFields())
+            {
+                if (f.Name == "Count" || f.FieldType != typeof(int)) continue;
+                int idx = (int)f.GetValue(null);
+                if (idx >= 0 && idx < ants.Stats.Length) snap.Counters[f.Name.ToLowerInvariant()] = ants.Stats[idx];
+            }
             snap.Counters["collapses"] = soil.Stats[SoilStat.Collapses];
             snap.Counters["falls"] = soil.Stats[SoilStat.Falls];
             return snap;
