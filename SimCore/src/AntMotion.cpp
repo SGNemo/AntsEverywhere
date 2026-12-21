@@ -81,7 +81,7 @@ namespace AntSim
         byte role = food.Length() > i ? food[i].role : FoodRole::None;
         if (role != FoodRole::None)
         {
-            g.mode = role == FoodRole::Drink ? GaitMode::Drink : role == FoodRole::FeedLarva ? GaitMode::Tend
+            g.mode = role == FoodRole::Drink ? GaitMode::Drink : role == FoodRole::FeedLarva || role == FoodRole::PupaFluid ? GaitMode::Tend
                    : role == FoodRole::Groomer || role == FoodRole::Groomed ? GaitMode::Allogroom : GaitMode::Share;
             g.timer = 0.0f; // danach neu entscheiden (Laufphase)
             g.ramp = 0.0f;
