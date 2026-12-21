@@ -4,6 +4,7 @@
 #include "antsim/SimWorld.h"
 #include "antsim/AntRig.h"
 #include "antsim/AntMotion.h"
+#include "antsim/Habitat.h"
 
 #include <cmath>
 #include <unordered_map>
@@ -379,7 +380,7 @@ namespace AntVis
         if (honeydew > 0.02f)
         {
             // Honigtau-Tropfen an der Cauda (wird von Ameisen abgenommen)
-            float r = 0.16f * sz * std::cbrt(m::saturate(honeydew));
+            float r = 0.11f * sz * std::cbrt(m::saturate(honeydew));
             AP_Push(f, Part::Honey, c - fwd * 0.60f * sz + u * 0.06f * sz, fwd, u, float3(r, 0.9f * r, r), float4(0, 0, 0, 0));
         }
         f.things++;
@@ -532,6 +533,60 @@ namespace AntVis
             if (vol <= 0.05f) continue;
             float3 c = g.Center(int3(src[k].xyz())) - float3(0.0f, 0.5f * g.cell, 0.0f);
             AddHoney(out, c, vol);
+        }
+
+        // Blattläuse am Stängel der Pflanze (Paket H): sitzen auf der Stängel-Oberfläche, Rücken nach außen,
+        // Kopf zum Stängel hinab (saugen mit dem Rüssel nach unten gerichtet); junge Läuse kleiner
+        const auto& aphids = w.Habitat.Aphids;
+        for (int k = 0; k < aphids.Length(); k++)
+        {
+            const AntSim::Aphid& ap = aphids[k];
+            if (!ap.alive || cut.IsCut(ap.cell, g.size)) continue;
+            float3 nrm = m::normalizesafe(ap.normal, float3(0, 1, 0));
+            float3 down = float3(0, -1, 0) - nrm * m::dot(float3(0, -1, 0), nrm);
+            float3 fwd = m::normalizesafe(down, m::normalizesafe(m::cross(nrm, float3(1, 0, 0)), float3(0, 0, 1)));
+            // etwas gedreht je Laus, damit die Kolonie nicht wie ausgerichtet wirkt
+            float tw = (AP_Hash01((uint32_t)k, 0xA7) - 0.5f) * 1.2f;
+            float3 sideA = m::cross(nrm, fwd);
+            fwd = m::normalizesafe(fwd * std::cos(tw) + sideA * std::sin(tw), fwd);
+            float size = 0.16f * m::clamp(0.45f + 0.55f * ap.ageDays / AntSim::Habitat::AphidAdultDays, 0.45f, 1.0f);
+            float3 seat = g.Center(ap.cell) - nrm * (0.5f * g.cell);
+            AddAphid(out, seat, fwd, nrm, size, (unsigned)k, m::saturate(ap.drop / 0.15f));
+        }
+
+        // Beute auf dem Eiweiß-Teller: Fruchtfliege, Mehlwurm-Stück, kleine Grille; schrumpft beim Zerlegen,
+        // wird mit den Tagen dunkler, ab ~1,5 Tagen wächst Schimmel darauf
+        const auto& prey = w.Habitat.PreyItems;
+        for (int k = 0; k < prey.Length(); k++)
+        {
+            const AntSim::Prey& pr = prey[k];
+            if (pr.mg <= 0.0f || cut.IsCut(pr.cell, g.size)) continue;
+            float left = std::cbrt(m::saturate(pr.mg / m::max(pr.full, 1e-4f)));
+            float decay = m::saturate(pr.ageDays / 3.0f);
+            float h1 = AP_Hash01((uint32_t)k, 0xE1), h2 = AP_Hash01((uint32_t)k, 0xE2);
+            float yaw = h1 * 6.283f;
+            float3 fwd(std::cos(yaw), 0.0f, std::sin(yaw));
+            float3 plate = g.Center(pr.cell) + float3((h2 - 0.5f) * g.cell, -0.5f * g.cell, (h1 - 0.5f) * g.cell);
+            float len = pr.kind == AntSim::PreyKind::FruitFly ? 0.25f : pr.kind == AntSim::PreyKind::Mealworm ? 0.45f : 0.6f;
+            len *= m::max(0.35f, left);
+            if (pr.kind == AntSim::PreyKind::Mealworm)
+            {
+                // Mehlwurm-Stück: Larvenform in Beute-Farbe (gelbbraun, Binden), liegt flach
+                AP_Push(out, Part::Larva, plate + float3(0, len * 0.22f, 0), fwd, float3(0, 1, 0), float3(len, len * 0.8f, len),
+                        float4(decay, 0, h2, 5.0f));
+                out.things++;
+            }
+            else
+            {
+                // auf der Seite liegend (Beine zur Seite), wie tote Insekten fallen
+                float3 up = m::normalizesafe(float3(0, 1, 0) + m::cross(float3(0, 1, 0), fwd) * 0.8f, float3(0, 1, 0));
+                AddPrey(out, plate + float3(0, len * 0.16f, 0), fwd, up, len, (unsigned)k, decay);
+            }
+            if (pr.ageDays > 1.5f)
+            {
+                float amount = m::saturate((pr.ageDays - 1.5f) / 3.0f);
+                AddMold(out, plate, float3(0, 1, 0), len * (0.4f + 0.5f * amount), amount, (unsigned)k + 4000u, amount);
+            }
         }
     }
 }
