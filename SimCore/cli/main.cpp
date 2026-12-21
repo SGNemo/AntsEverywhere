@@ -330,16 +330,19 @@ namespace
     }
 }
 
+int ForageMain(int argc, char** argv, int start); // cli/forage.cpp
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "antsim trace|run|bodies|params [Optionen]  (siehe SimCore/README.md)\n");
+        std::fprintf(stderr, "antsim trace|run|bodies|forage|params [Optionen]  (siehe SimCore/README.md)\n");
         return 2;
     }
     std::string cmd = argv[1];
     Options o;
     if (cmd == "params") { Settings s; ListSettings(s.soil, s.ants, s.motion); return 0; }
+    if (cmd == "forage") return ForageMain(argc, argv, 2);
     if (!Parse(argc, argv, 2, o)) return 2;
     Jobs::Parallel = !o.serial;
     int rc = 2;
