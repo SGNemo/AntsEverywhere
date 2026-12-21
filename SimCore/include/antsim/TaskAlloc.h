@@ -50,8 +50,9 @@ namespace AntSim
     {
         byte task = Task::Rest;
         byte asleep = 0;       // 1 = schläft in der Ruhegruppe (Fühler angelegt, nicht ansprechbar)
-        ushort zone = 0;       // (frei)
+        ushort zone = 0;       // Zone, in der die Aufgabe begann (Grabstelle)
         float since = 0.0f;    // Sekunden in der jetzigen Aufgabe
+        float outT = 1e9f;     // Sekunden seit sie zuletzt draußen suchte/sammelte (Rolle Sammlerin fürs Ruhen)
     };
 
     /// Zonen-Raster für die Reize (8 mm).
@@ -110,6 +111,16 @@ namespace AntSim
             if (OutsideTask(t)) th *= 1.0f + s.sizeEffect * (sz - 1.0f);
             else th *= math::max(0.3f, 1.0f - s.sizeEffect * (sz - 1.0f));
             return math::max(0.02f, th);
+        }
+
+        /// Ruht sie als Sammlerin (war in der letzten Zeit draußen auf Futtersuche)?
+        inline bool RestsAsForager(const TaskSettings& s, const AntTask& tk) { return tk.outT < s.foragerMemory; }
+
+        /// Ab diesem Anteil des Nest-Ziels (0..1) gräbt diese Ameise nicht mehr an (fest je Ameise).
+        inline float DigSatisfied(const TaskSettings& s, uint seed, int i)
+        {
+            float u = 0.5f + 0.5f * Noise(seed, i, 0, 0x5A71u); // 0..1
+            return s.digStopMin + (1.0f - s.digStopMin) * u;
         }
 
         inline float Efficiency(const TaskSettings& s, uint seed, int i, int t)

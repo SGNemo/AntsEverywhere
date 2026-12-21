@@ -377,6 +377,7 @@ namespace AntSim
             j.tipRequest = tipRequest;
             j.corpses = Corpses;
             j.zones = Zones; j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.carryLoads = CarryLoads;
+            j.book = World != nullptr ? World->Clock.book : 1.0f;
             Schedule(j, "AntApplyJob");
         }
 
@@ -398,7 +399,7 @@ namespace AntSim
     {
         int volume = Stats[AntStat::NestVolume];
         if (volume <= 0) return; // noch nicht gemessen
-        DigDemand = math::saturate((1.0f - volume / NestTarget()) * 4.0f);
+        DigDemand = math::saturate((1.0f - volume / NestTarget()) * (Settings->tasks.tasksOn ? Settings->tasks.digDemandGain : 4.0f));
         Deepen = math::saturate(1.0f - Stats[AntStat::MaxDepth] / (Settings->targetDepth * soilTop));
     }
 

@@ -78,7 +78,7 @@ namespace AntSim
             if (a.foodTrip == 1) a.foodTrip = 2; // AntApplyJob zählt die Heimkehr (Rekrutierung)
         }
         if (a.state == AntState::Rest && distOut[grid.Index(a.cell)] == Far && distRest[grid.Index(a.cell)] == Far &&
-            !AtSurface(a.cell) && a.rng.NextFloat() < 0.2f * dt)
+            !AtSurface(a.cell) && a.rng.NextFloat() < (tasksOn != 0 ? ts.trappedRate : 0.2f) * dt)
             a.state = AntState::Explore; // eingeschlossen: freigraben statt ausruhen
         else if (a.state == AntState::Rest && AtSurface(a.cell) && a.rng.NextFloat() < 0.5f * dt)
             a.state = AntState::Explore; // draußen wird nicht geruht: zurück ins Nest, notfalls den Eingang freiräumen
@@ -88,7 +88,7 @@ namespace AntSim
             // Mit Aufgabenwahl: wer keine Grab-Aufgabe hat (nach dem Ablegen, nach dem Hereinkommen), geht bald ruhen –
             // außer sie ist eingeschlossen und muss sich freigraben
             int ei = grid.Index(a.cell);
-            if (tasksOn != 0 && !(distOut[ei] == Far && distRest[ei] == Far)) stop = math::max(stop, ts.idleStop);
+            if (tasksOn != 0) stop = math::max(stop, ts.idleStop * ((distOut[ei] == Far && distRest[ei] == Far) ? 0.2f : 1.0f));
             if (a.rng.NextFloat() < stop * dt) a.state = AntState::Rest;
         }
 
@@ -195,7 +195,10 @@ namespace AntSim
                 intent.target = digTarget;
                 // Graben kostet Zeit. Kleine Ameisen (wenig Tragkraft) brauchen für dieselbe Erde länger, große geht es schneller.
                 // Lockern und Pressen dauert 10–30 s je Ladung (Studien-Doc), Schrittlänge = Zeit × Tempo / Zellgröße.
-                a.stepLength = p.digSeconds * math::sqrt(8.0f / math::max(1, a.capacity)) * p.antSpeed * a.pace / grid.cell;
+                // Feuchte: mittlere gräbt sich am leichtesten, trockene rieselt (langsamer), sehr nasse klebt (Doc, Pielström 2014)
+                float wm = moisture.IsCreated() ? moisture[digTarget] : 0.3f;
+                float wetF = 1.0f + p.digDryCost * math::saturate((0.2f - wm) / 0.2f) + p.digWetCost * math::saturate((wm - 0.5f) / 0.3f);
+                a.stepLength = p.digSeconds * wetF * math::sqrt(8.0f / math::max(1, a.capacity)) * p.antSpeed * a.pace / grid.cell;
                 return;
             }
         }
@@ -265,12 +268,18 @@ namespace AntSim
         }
         int dHere = field[ci];
         bool home = mode == ModeRest && ((dHere == 0 && !awake) || taskHome); // ruht (schläft) schon in ihrer Kammer
+        // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
+        if (mode == ModeRest && useTasks && awake && !home && tasks[self].task == Task::Rest && huddle.IsCreated() &&
+            huddle[crowdGrid.Index(c)] >= ts.huddleStay &&
+            !TaskRules::RestsAsForager(ts, tasks[self]) &&
+            math::hash(uint2((uint)self, (uint)(time / 60.0f))) % 10u < 8u)
+            home = true;
         // Ruhegruppen: wache Ruhende rücken zu schlafenden Nestgenossinnen (Innendienst stark, Sammlerinnen schwach)
         float huddlePull = 0.0f;
         if (useTasks && awake && tasks[self].task == Task::Rest && huddle.IsCreated())
         {
             float ageD = bio.IsCreated() && self < bio.Length() ? bio[self].ageDays : a.age / 40.0f;
-            huddlePull = ageD >= ts.foragerDays ? ts.huddleForager : ts.huddleInner;
+            huddlePull = TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleForager : ts.huddleInner;
         }
 
         // Nächste Zelle wählen (gewichtete Zufallswahl unter den 26 Nachbarn).
@@ -1000,6 +1009,11 @@ namespace AntSim
                 {
                     // Viertel-Ladungen: normale Arbeiterin 1, große 2 (Sandphysik: Zelle bleibt Wand, bis sie leer ist)
                     int want = a.capacity >= p.bigLoadCapacity ? 2 : 1;
+                    // Zeitraffer: eine Handlung zählt book-fach (Doc: Ladungen Z-fach verbuchen), Rest per Zufall
+                    float bw = (float)want * math::max(1.0f, book);
+                    want = (int)bw;
+                    if (a.rng.NextFloat() < bw - (float)want) want++;
+                    want = math::min(want, 250);
                     float mSum = 0.0f, m = 0.0f;
                     while (got < want && soil.TakeLoad(it.target, m)) { mSum += m; got++; }
                     if (got > 0) grainMoisture = mSum / (float)got;

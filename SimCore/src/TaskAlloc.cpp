@@ -56,7 +56,9 @@ namespace AntSim
             taskCount[tk.task]++;
             if (tk.task != Task::Rest)
             {
-                int zz = TaskRules::ColonyTask(tk.task) ? 0 : z;
+                // Gräberinnen/Bauende zählen dort, wo sie angefangen haben (ihre Grabstelle), nicht unterwegs
+                bool site = tk.task == Task::Dig || tk.task == Task::Haul || tk.task == Task::Build;
+                int zz = TaskRules::ColonyTask(tk.task) ? 0 : (site && tk.zone < nz ? (int)tk.zone : z);
                 work[zz * T + tk.task] += TaskRules::Efficiency(s, seed, i, tk.task);
             }
         }
@@ -68,7 +70,7 @@ namespace AntSim
             // Gedränge ruft wenige, frische Grabstellen (Grabduft) rufen weitere: das Graben schaukelt sich auf
             float crowdNeed = math::saturate(antsIn[z] / 6.0f);
             float fresh = math::saturate(zoneDig[z] / math::max(0.1f, s.digFreshLoads));
-            need[z * T + Task::Dig] = digDemand * ((1.0f - s.digFreshShare) * crowdNeed + s.digFreshShare * fresh);
+            need[z * T + Task::Dig] = math::saturate(4.0f * digDemand) * ((1.0f - s.digFreshShare) * crowdNeed + s.digFreshShare * fresh);
             need[z * T + Task::Build] = math::saturate(zoneBuild[z] / 10.0f);
         }
 
@@ -113,6 +115,7 @@ namespace AntSim
         if (!tasks.IsCreated() || i >= tasks.Length()) return;
         AntTask tk = tasks[i];
         tk.since += dt;
+        tk.outT = a.state == AntState::Forage ? 0.0f : math::min(tk.outT + dt, 1e9f);
         // Rückkehr: Sammlerinnen und Gräberinnen, die wieder ruhen, haben ihre Aufgabe beendet
         bool outsideJob = tk.task == Task::Dig || tk.task == Task::Haul || tk.task == Task::Build || TaskRules::ColonyTask(tk.task);
         if (a.state == AntState::Rest && outsideJob) { tk.task = Task::Rest; tk.since = 0.0f; }
@@ -149,11 +152,12 @@ namespace AntSim
         if (a.state == AntState::Rest && tk.task == Task::Rest)
         {
             int n = huddle.IsCreated() ? math::max(0, huddle[crowdGrid.Index(a.cell)] - (tk.asleep != 0 ? 1 : 0)) : 0;
-            bool forager = ageD >= ts.foragerDays;
+            bool forager = ageD >= ts.foragerDays;       // darf draußen arbeiten (Alter)
+            bool restForager = TaskRules::RestsAsForager(ts, tk); // ruht wie eine Sammlerin
             if (tk.asleep != 0)
             {
                 // Ruhegruppe verlassen: je mehr Nachbarinnen, desto seltener (Depickère 2004)
-                float leave = (forager ? ts.leaveForager : ts.leaveInner) / (1.0f + 0.5f * (float)math::min(n, 10));
+                float leave = (restForager ? ts.leaveForager : ts.leaveInner) / (1.0f + 0.5f * (float)math::min(n, 10));
                 if (a.rng.NextFloat() < leave * checkSec) { tk.asleep = 0; tk.since = 0.0f; } // wach: eine Weile umsehen, Aufgaben prüfen
             }
             else if (!callow && !cold)
@@ -171,12 +175,14 @@ namespace AntSim
                     float rate = t == Task::Dig ? ts.digStartRate : ts.startRate;
                     // Kundschaften/Sammeln mit Paket I: dessen eigene Regel (Hunger, Durst, Eiweiß, Kropf) entscheidet, siehe unten
                     if (forage.on != 0 && (t == Task::Scout || t == Task::Forage)) continue;
+                    // Jede hat ihr eigenes Maß, wann das Nest groß genug ist (Doc: Stopp bei 50–80 mm³ je Ameise)
+                    if (t == Task::Dig && 1.0f - digDemand >= TaskRules::DigSatisfied(ts, seed, i)) continue;
                     if (S <= 0.0f) continue;
                     float th = TaskRules::Threshold(ts, seed, i, t, ageD, a.size);
                     // Startrate je s × S^n/(S^n+θ^n): so bleibt die Antwort langsam genug für ein Gleichgewicht
                     float chance = 1.0f - math::exp(-rate * checkSec * TaskRules::StartChance(S, th, ts.steepness));
                     if (a.rng.NextFloat() >= chance) continue;
-                    tk.task = (byte)t; tk.since = 0.0f;
+                    tk.task = (byte)t; tk.since = 0.0f; tk.zone = (ushort)math::min(z, 65535);
                     if (t == Task::Dig || t == Task::Haul || t == Task::Build) a.state = AntState::Explore;
                     else if (colonyT)
                     {
