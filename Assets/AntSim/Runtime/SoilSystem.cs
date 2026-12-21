@@ -19,6 +19,7 @@ namespace AntSim
         public NativeArray<float> moisture;
         public NativeArray<byte> chunkDirty;
         public NativeArray<byte> chunkActive;
+        public NativeArray<uint> chunkLayers;
 
         public bool IsAir(int3 q) => grid.InBounds(q) && cells[grid.Index(q)] == CellType.Air;
 
@@ -37,7 +38,7 @@ namespace AntSim
             cells[index] = CellType.Air;
             moisture[index] = 0f;
             int3 q = grid.Coord(index);
-            SoilUtil.MarkChanged(grid, q, chunkDirty, chunkActive, activeTicks);
+            SoilUtil.MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, activeTicks);
             LoosenCrumbs(q);
             return true;
         }
@@ -48,7 +49,7 @@ namespace AntSim
             if (cells[index] != CellType.Air) return false;
             cells[index] = CellType.Loose;
             moisture[index] = m;
-            SoilUtil.MarkChanged(grid, grid.Coord(index), chunkDirty, chunkActive, activeTicks);
+            SoilUtil.MarkChanged(grid, grid.Coord(index), chunkDirty, chunkActive, chunkLayers, activeTicks);
             return true;
         }
 
@@ -69,7 +70,7 @@ namespace AntSim
                 if (CrumbUtil.AirFaces(grid, cells, q) >= 5)
                 {
                     cells[qi] = CellType.Loose;
-                    SoilUtil.MarkChanged(grid, q, chunkDirty, chunkActive, activeTicks);
+                    SoilUtil.MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, activeTicks);
                 }
             }
         }
@@ -100,6 +101,8 @@ namespace AntSim
         public NativeArray<byte> ChunkDirty;
         /// <summary>&gt; 0 = in diesem Chunk ist gerade etwas in Bewegung.</summary>
         public NativeArray<byte> ChunkActive;
+        /// <summary>Je Chunk ein Bit pro Schicht (y): 1 = dort kann gerade etwas rutschen oder einbrechen.</summary>
+        public NativeArray<uint> ChunkLayers;
         /// <summary>Zähler, Index siehe SoilStat.</summary>
         public NativeArray<int> Stats;
 
@@ -115,7 +118,7 @@ namespace AntSim
         public SoilEdit Edit => new SoilEdit
         {
             grid = Grid, activeTicks = ActiveTicks,
-            cells = Cells, moisture = Moisture, chunkDirty = ChunkDirty, chunkActive = ChunkActive,
+            cells = Cells, moisture = Moisture, chunkDirty = ChunkDirty, chunkActive = ChunkActive, chunkLayers = ChunkLayers,
         };
 
         public void Init(SoilSettings s, uint seed)
@@ -131,6 +134,7 @@ namespace AntSim
             moistureTmp = new NativeArray<float>(g.CellCount, Allocator.Persistent);
             ChunkDirty = new NativeArray<byte>(g.ChunkCount, Allocator.Persistent);
             ChunkActive = new NativeArray<byte>(g.ChunkCount, Allocator.Persistent);
+            ChunkLayers = new NativeArray<uint>(g.ChunkCount, Allocator.Persistent);
             HeightMap = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
             InitialHeight = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
             Stats = new NativeArray<int>(SoilStat.Count, Allocator.Persistent);
@@ -183,7 +187,7 @@ namespace AntSim
             {
                 grid = g, p = p, rng = new Unity.Mathematics.Random((seed ^ (uint)(tick * 2654435761L)) | 1u),
                 fullSweep = tick % 200 == 0, activeTicks = ActiveTicks,
-                cells = Cells, moisture = Moisture, chunkDirty = ChunkDirty, chunkActive = ChunkActive, stats = Stats,
+                cells = Cells, moisture = Moisture, chunkDirty = ChunkDirty, chunkActive = ChunkActive, chunkLayers = ChunkLayers, stats = Stats,
             }.Schedule(h);
 
             if (tick % 100 == 0) // Feuchte alle 5 simulierten Sekunden
@@ -206,14 +210,19 @@ namespace AntSim
             int i = g.Index(c);
             Cells[i] = CellType.Air;
             Moisture[i] = 0f;
-            SoilUtil.MarkChanged(g, c, ChunkDirty, ChunkActive, ActiveTicks);
+            SoilUtil.MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, ActiveTicks);
         }
 
         public bool IsAir(int3 c) => Grid.InBounds(c) && Cells[Grid.Index(c)] == CellType.Air;
 
+        /// <summary>Alles neu zeichnen und die Physik überall genau hinsehen lassen.</summary>
         public void MarkAllDirty()
         {
-            for (int i = 0; i < ChunkDirty.Length; i++) ChunkDirty[i] = 1;
+            for (int i = 0; i < ChunkDirty.Length; i++)
+            {
+                ChunkDirty[i] = 1;
+                ChunkLayers[i] = ~0u;
+            }
         }
 
         /// <summary>Durchschnittliche Feuchte aller Bodenzellen.</summary>
@@ -241,7 +250,7 @@ namespace AntSim
                     int i = g.Index(x, y - k, z);
                     if (Cells[i] == CellType.Air) continue;
                     Moisture[i] = math.saturate(Moisture[i] + add * (1f - k * 0.1f));
-                    SoilUtil.MarkChanged(g, new int3(x, y - k, z), ChunkDirty, ChunkActive, ActiveTicks);
+                    SoilUtil.MarkChanged(g, new int3(x, y - k, z), ChunkDirty, ChunkActive, ChunkLayers, ActiveTicks);
                 }
             }
         }
@@ -254,6 +263,7 @@ namespace AntSim
             {
                 ChunkDirty[i] = 1;
                 ChunkActive[i] = 60;
+                ChunkLayers[i] = ~0u;
             }
         }
 
@@ -264,6 +274,7 @@ namespace AntSim
             if (moistureTmp.IsCreated) moistureTmp.Dispose();
             if (ChunkDirty.IsCreated) ChunkDirty.Dispose();
             if (ChunkActive.IsCreated) ChunkActive.Dispose();
+            if (ChunkLayers.IsCreated) ChunkLayers.Dispose();
             if (HeightMap.IsCreated) HeightMap.Dispose();
             if (InitialHeight.IsCreated) InitialHeight.Dispose();
             if (Stats.IsCreated) Stats.Dispose();

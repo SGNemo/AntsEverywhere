@@ -9,11 +9,14 @@ namespace AntSim
     {
         /// <summary>
         /// Merkt sich, dass sich eine Zelle geändert hat: Ihr Chunk (und an Chunk-Grenzen der Nachbar-Chunk)
-        /// muss neu gezeichnet werden und die Physik schaut dort die nächsten Ticks genauer hin.
+        /// muss neu gezeichnet werden und die Physik schaut dort die nächsten Ticks genauer hin –
+        /// und zwar nur in den Schichten, wo jetzt etwas rutschen oder einbrechen kann (chunkLayers).
         /// </summary>
         public static void MarkChanged(in GridInfo grid, int3 p, NativeArray<byte> chunkDirty,
-            NativeArray<byte> chunkActive, int activeTicks)
+            NativeArray<byte> chunkActive, NativeArray<uint> chunkLayers, int activeTicks)
         {
+            MarkLayers(grid, p, chunkLayers);
+
             int3 c = p / GridInfo.ChunkSize;
             int3 local = p - c * GridInfo.ChunkSize;
             byte act = (byte)math.min(activeTicks, 255);
@@ -40,6 +43,26 @@ namespace AntSim
             // Über der Änderung kann jetzt etwas nachrutschen.
             int3 above = c + new int3(0, 1, 0);
             if (above.y < grid.chunks.y) chunkActive[grid.ChunkIndex(above)] = act;
+        }
+
+        /// <summary>
+        /// Schichten (y) je Chunk, die die Physik ansehen muss: eine unter der Änderung bis drei darüber
+        /// (darüber kann etwas nachrutschen; der flache Schüttwinkel schaut 3 Zellen weit), auch im Nachbar-Chunk,
+        /// wenn die Änderung höchstens 3 Zellen von dessen Rand entfernt ist.
+        /// </summary>
+        public static void MarkLayers(in GridInfo grid, int3 p, NativeArray<uint> chunkLayers)
+        {
+            for (int dz = -3; dz <= 3; dz += 3)
+            for (int dx = -3; dx <= 3; dx += 3)
+            {
+                int x = p.x + dx, z = p.z + dz;
+                if (x < 0 || z < 0 || x >= grid.size.x || z >= grid.size.z) continue;
+                for (int y = math.max(0, p.y - 1); y <= math.min(grid.size.y - 1, p.y + 3); y++)
+                {
+                    int ci = grid.ChunkOf(new int3(x, y, z));
+                    chunkLayers[ci] = chunkLayers[ci] | (1u << (y % GridInfo.ChunkSize));
+                }
+            }
         }
 
         public static float Cohesion(float m)
@@ -185,6 +208,8 @@ namespace AntSim
         public NativeArray<float> moisture;
         public NativeArray<byte> chunkDirty;
         public NativeArray<byte> chunkActive;
+        /// <summary>Je Chunk ein Bit pro Schicht: 1 = dort kann gerade etwas passieren.</summary>
+        public NativeArray<uint> chunkLayers;
         public NativeArray<int> stats;
 
         public void Execute()
@@ -203,13 +228,20 @@ namespace AntSim
 
                 for (int y = math.max(y0, 1); y < y1; y++)
                 {
+                    // Nur Schichten, in denen sich etwas geändert hat oder noch etwas wackelt.
+                    // Alle 200 Ticks (fullSweep) wird alles angesehen, z. B. nach Feuchte-Änderungen.
+                    uint bit = 1u << (y - y0);
+                    if (!fullSweep && (chunkLayers[chunk] & bit) == 0) continue;
                     bool reverse = rng.NextBool();
+                    bool busy = false;
                     for (int z = z0; z < z1; z++)
                     for (int k = x0; k < x1; k++)
                     {
                         int x = reverse ? (x1 - 1 - (k - x0)) : k;
-                        Step(new int3(x, y, z));
+                        busy |= Step(new int3(x, y, z));
                     }
+                    if (busy) chunkLayers[chunk] = chunkLayers[chunk] | bit;
+                    else chunkLayers[chunk] = chunkLayers[chunk] & ~bit;
                 }
             }
 
@@ -235,11 +267,12 @@ namespace AntSim
             return s;
         }
 
-        void Step(int3 q)
+        /// <summary>Ein Korn bzw. eine Erdzelle. Gibt true zurück, solange hier noch etwas passieren kann.</summary>
+        bool Step(int3 q)
         {
             int i = grid.Index(q);
             byte t = cells[i];
-            if (t == CellType.Air) return;
+            if (t == CellType.Air) return false;
 
             int3 below = q + new int3(0, -1, 0);
             float m = moisture[i];
@@ -255,55 +288,50 @@ namespace AntSim
                     if (!sticks || rng.NextFloat() < 0.001f)
                     {
                         Move(q, below, CellType.Loose);
+                        return true;
                     }
+                    return false; // klebt fest (fällt nur ganz selten bei einem der regelmäßigen Gesamtdurchgänge)
                 }
-                else
-                {
-                    int support = lateral + (Solid(q + new int3(0, 1, 0)) ? 1 : 0);
-                    // Stabilität = Zusammenhalt (Feuchte) × Stütze durch Nachbarn × Gewölbe (schmale Öffnung trägt besser)
-                    float st = SoilUtil.Cohesion(m) * (support + 0.5f) / p.supportNeeded;
-                    if (support > 0 && st * SoilUtil.Arch(p, SoilUtil.MaxSpan) < 1f) // sonst hält sie auch über der breitesten Öffnung
-                        st *= SoilUtil.Arch(p, SoilUtil.SpanBelow(grid, cells, q, SoilUtil.MaxSpan));
-                    else
-                        st *= SoilUtil.Arch(p, SoilUtil.MaxSpan);
-                    float weak = math.saturate(1f - st);
-                    float failChance = p.collapseRate * weak * weak * 4f;
-                    if (support == 0) failChance = 0.3f; // hängt frei in der Luft
 
-                    if (rng.NextFloat() < failChance)
-                    {
-                        stats[SoilStat.Collapses] = stats[SoilStat.Collapses] + 1;
-                        Move(q, below, CellType.Loose);
-                    }
+                int support = lateral + (Solid(q + new int3(0, 1, 0)) ? 1 : 0);
+                // Stabilität = Zusammenhalt (Feuchte) × Stütze durch Nachbarn × Gewölbe (schmale Öffnung trägt besser)
+                float st = SoilUtil.Cohesion(m) * (support + 0.5f) / p.supportNeeded;
+                if (support > 0 && st * SoilUtil.Arch(p, SoilUtil.MaxSpan) < 1f) // sonst hält sie auch über der breitesten Öffnung
+                    st *= SoilUtil.Arch(p, SoilUtil.SpanBelow(grid, cells, q, SoilUtil.MaxSpan));
+                else
+                    st *= SoilUtil.Arch(p, SoilUtil.MaxSpan);
+                float weak = math.saturate(1f - st);
+                float failChance = p.collapseRate * weak * weak * 4f;
+                if (support == 0) failChance = 0.3f; // hängt frei in der Luft
+                if (failChance <= 0f) return false; // hält sicher
+
+                if (rng.NextFloat() < failChance)
+                {
+                    stats[SoilStat.Collapses] = stats[SoilStat.Collapses] + 1;
+                    Move(q, below, CellType.Loose);
                 }
-                return;
+                return true; // wackelt: weiter beobachten
             }
 
             // Liegt auf: lose Körner rutschen ab, wenn der Hang steiler ist als ihr Schüttwinkel.
-            if (t == CellType.Loose)
-            {
-                Slide(q, m);
-                return;
-            }
+            if (t == CellType.Loose) return Slide(q, m);
 
             // Sehr trockene Erde bröckelt an steilen Kanten ab und rieselt nach – wie echter Sand.
-            bool crumbles = t == CellType.Soil && m < p.crumbleMoisture &&
-                            rng.NextFloat() < p.collapseRate * 2f * (1f - m / p.crumbleMoisture);
-            if (crumbles)
+            if (t != CellType.Soil || m >= p.crumbleMoisture) return false;
+            int start = rng.NextInt(4);
+            for (int k = 0; k < 4; k++)
             {
-                int start = rng.NextInt(4);
-                for (int k = 0; k < 4; k++)
+                int3 d = Dir((start + k) & 3);
+                int3 side = q + d;
+                int3 sideBelow = side + new int3(0, -1, 0);
+                if (Air(side) && Air(sideBelow))
                 {
-                    int3 d = Dir((start + k) & 3);
-                    int3 side = q + d;
-                    int3 sideBelow = side + new int3(0, -1, 0);
-                    if (Air(side) && Air(sideBelow))
-                    {
+                    if (rng.NextFloat() < p.collapseRate * 2f * (1f - m / p.crumbleMoisture))
                         Move(q, sideBelow, CellType.Loose);
-                        return;
-                    }
+                    return true; // steile Kante: weiter beobachten
                 }
             }
+            return false;
         }
 
         static int3 Dir(int k) => k == 0 ? new int3(1, 0, 0) : k == 1 ? new int3(-1, 0, 0) : k == 2 ? new int3(0, 0, 1) : new int3(0, 0, -1);
@@ -327,11 +355,9 @@ namespace AntSim
         /// Weil Zellen nur ganze Stufen kennen, wird der flache Winkel über 3 Zellen gemessen:
         /// 2 Stufen auf 3 Zellen = 33,7°. Rutscht ein Korn, rückt es eine Zelle zur Seite (und fällt danach).
         /// </summary>
-        void Slide(int3 q, float m)
+        bool Slide(int3 q, float m)
         {
             bool flat = m < p.slideMoisture || m >= p.mudMoisture;
-            // Nicht jedes Korn rutscht sofort: so wirkt der Hang natürlicher statt treppenförmig.
-            if (rng.NextFloat() > p.slideRate) return;
             int start = rng.NextInt(4);
             for (int k = 0; k < 4; k++)
             {
@@ -339,19 +365,16 @@ namespace AntSim
                 int3 side = q + d;
                 int a1 = Drop(side, 2);
                 if (a1 == 0) continue;
-                if (a1 >= 2) // mehr als 45°: rutscht diagonal ab
-                {
-                    Move(q, side + new int3(0, -1, 0), CellType.Loose);
-                    return;
-                }
-                if (!flat) continue;
+                int3 target;
+                if (a1 >= 2) target = side + new int3(0, -1, 0); // mehr als 45°: rutscht diagonal ab
                 // flacher Hang: Fällt das Gelände auf 3 Zellen um 3 oder mehr ab, ist es steiler als ~34°.
-                if (Drop(q + 2 * d, 3) >= 1 && Drop(q + 3 * d, 3) >= 3)
-                {
-                    Move(q, side, CellType.Loose);
-                    return;
-                }
+                else if (flat && Drop(q + 2 * d, 3) >= 1 && Drop(q + 3 * d, 3) >= 3) target = side;
+                else continue;
+                // Nicht jedes Korn rutscht sofort: so wirkt der Hang natürlicher statt treppenförmig.
+                if (rng.NextFloat() < p.slideRate) Move(q, target, CellType.Loose);
+                return true;
             }
+            return false;
         }
 
         void Move(int3 from, int3 to, byte newType)
@@ -363,8 +386,8 @@ namespace AntSim
             cells[a] = CellType.Air;
             moisture[a] = 0f;
             stats[SoilStat.Falls] = stats[SoilStat.Falls] + 1;
-            SoilUtil.MarkChanged(grid, from, chunkDirty, chunkActive, activeTicks);
-            SoilUtil.MarkChanged(grid, to, chunkDirty, chunkActive, activeTicks);
+            SoilUtil.MarkChanged(grid, from, chunkDirty, chunkActive, chunkLayers, activeTicks);
+            SoilUtil.MarkChanged(grid, to, chunkDirty, chunkActive, chunkLayers, activeTicks);
         }
     }
 
