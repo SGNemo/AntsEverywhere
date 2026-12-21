@@ -167,6 +167,24 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	ProteinUe = SurfacePoint(W, ProteinPos.X, ProteinPos.Y);
 	PlantUe = SurfacePoint(W, PlantPos.X, PlantPos.Y);
 
+	// Feste Umgebung der Simulation (Habitat, Paket H): ihre Lagen gelten vor dem Standard-Layout
+	const AntSim::NativeArray<AntSim::HabitatItem>& Items = W.Habitat.Items;
+	for (int i = 0; Items.IsCreated() && i < Items.Length(); i++)
+	{
+		const AntSim::HabitatItem& It = Items[i];
+		if (It.kind == AntSim::HabitatItem::None) continue;
+		// pos = Mitte am Boden in Zellen -> Sim-cm
+		const FVector Ue = SimSpace::ToUE(float3(g.origin.x + (It.pos.x + 0.5f) * g.cell, It.pos.y * g.cell, g.origin.z + (It.pos.z + 0.5f) * g.cell));
+		switch (It.kind)
+		{
+		case AntSim::HabitatItem::SugarWater: SugarUe = Ue; break;
+		case AntSim::HabitatItem::Water: WaterUe = Ue; break;
+		case AntSim::HabitatItem::Protein: ProteinUe = Ue; break;
+		case AntSim::HabitatItem::Plant: PlantUe = Ue; if (It.half.y > 0.f) PlantHeight = 2.f * It.half.y * g.cell; break;
+		default: break;
+		}
+	}
+
 	PlaceDish(SugarRim, SugarBottom, SugarUe);
 	PlaceDish(WaterRim, WaterBottom, WaterUe);
 
@@ -290,7 +308,8 @@ void UAntHabitatComponent::UpdateHabitat(const AntSim::SimWorld& W, bool bXRay, 
 {
 	if (!bBuilt) BuildParts();
 	if (!W.Soil.Grid.size.x) return;
-	if (!bLayoutDone) PlaceParts(W);
+	// Lage regelmäßig nachführen (die feste Umgebung der Simulation kann Gegenstände setzen oder verschieben)
+	if (!bLayoutDone || --LayoutFrames <= 0) { LayoutFrames = 30; PlaceParts(W); }
 
 	const bool bWantShown = !bXRay;
 	if (bWantShown != bShown)
@@ -315,16 +334,27 @@ void UAntHabitatComponent::UpdateHabitat(const AntSim::SimWorld& W, bool bXRay, 
 void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 {
 	const AntSim::AntSystem& A = W.Ants;
-	const float DayLen = FMath::Max(1.f, A.Settings ? A.Settings->dayLength : 1800.f);
-	const double Days = (double)A.SimTime / DayLen;
-	const float Phase = A.DayPhase();
+	const double Days = W.Clock.day; // Koloniezeit (Paket A)
+	const float Phase = A.DayPhase(); // Lampe und Erdwärme laufen noch nach AntSystem::DayPhase
 	const float Hour = FMath::Fmod(LampOnHour + Phase * 24.f, 24.f);
 	const int32 HH = (int32)Hour, MM = (int32)((Hour - HH) * 60.f);
-	FString S = FString::Printf(TEXT("Kolonietag %d, %02d:%02d Uhr, Lampe %s\n"), (int32)Days + 1, HH, MM,
-		Day > 0.99f ? TEXT("an") : (Day > 0.01f ? TEXT("dämmert") : TEXT("aus")));
+	FString S = FString::Printf(TEXT("Kolonietag %d (Zeitraffer %.0fx), Lampe %s, %02d:%02d Uhr\n"), (int32)Days + 1,
+		W.Clock.timeLapse, Day > 0.99f ? TEXT("an") : (Day > 0.01f ? TEXT("dämmert") : TEXT("aus")), HH, MM);
 	S += TEXT("Jahreszeit: Sommer (fest, bis der Jahreslauf kommt)\n");
-	S += FString::Printf(TEXT("Temperatur: Oberfläche %.1f °C, 3 cm tief %.1f °C, 8 cm tief %.1f °C\n"),
-		A.TemperatureAt(0.f), A.TemperatureAt(30.f), A.TemperatureAt(80.f));
+	{
+		// Temperatur mitten im Erdblock und an beiden Seiten (Wärmeseite rechts), aus Habitat
+		const AntSim::GridInfo g = W.Soil.Grid;
+		auto TempAt = [&](float fx, float depthMm) {
+			const int x = FMath::Clamp((int)(fx * (g.size.x - 1)), 0, g.size.x - 1), z = g.size.z / 2;
+			const int col = x + g.size.x * z;
+			const int top = W.Soil.InitialHeight.IsCreated() ? W.Soil.InitialHeight[col] : W.Soil.SoilTop;
+			const int y = FMath::Clamp(top - (int)(depthMm / (g.cell * 10.f)), 0, g.size.y - 1);
+			return W.Habitat.TemperatureAt(W, int3(x, y, z));
+		};
+		S += FString::Printf(TEXT("Temperatur: Oberfläche %.1f °C, 3 cm tief %.1f °C, 8 cm tief %.1f °C\n"),
+			TempAt(0.5f, 0.f), TempAt(0.5f, 30.f), TempAt(0.5f, 80.f));
+		S += FString::Printf(TEXT("Seiten 3 cm tief: links %.1f °C, rechts (Wärmeseite) %.1f °C\n"), TempAt(0.05f, 30.f), TempAt(0.95f, 30.f));
+	}
 	if (W.Motion.Food.Sources.IsCreated() && W.Motion.Food.Sources.Length() > 0)
 	{
 		S += FString::Printf(TEXT("Zuckerwasser: %.0f µl (%.0f %%)\n"), W.Motion.Food.Sources[0].w, SugarFill * 100.f);
