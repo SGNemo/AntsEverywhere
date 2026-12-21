@@ -9,6 +9,16 @@ namespace ColonyLab
     {
         const uint Sand = 0xA9825A, SandLoose = 0xCDA77C, Room = 0x1E232B, Tunnel = 0x3B2A1E, AntCol = 0xE5352B, AntCarry = 0xFFB020;
 
+        /// <summary>Farbe je Ameisen-Zustand: rot = sucht/gräbt, orange = trägt Korn, blau = ruht, weiß = Königin.
+        /// Zustände 3 (Ruhe) und 4 (Königin) als Zahlen, damit es auch vor deren Einführung kompiliert.</summary>
+        public static uint AntColor(byte state) => state switch
+        {
+            AntState.Carry => AntCarry,
+            3 => 0x4FA3FF,
+            4 => 0xFFFFFF,
+            _ => AntCol,
+        };
+
         static float Grain(int a, int b, int c)
         {
             uint h = (uint)(a * 73856093 ^ b * 19349663 ^ c * 83492791);
@@ -54,7 +64,8 @@ namespace ColonyLab
                 int k = side switch { 0 => a.z, 1 => a.x, 2 => s.SZ - 1 - a.z, _ => s.SX - 1 - a.x };
                 if (k > 2) continue;
                 int u = side switch { 0 => a.x, 1 => s.SZ - 1 - a.z, 2 => s.SX - 1 - a.x, _ => a.z };
-                Dot(img, u, s.SY - 1 - a.y, a.state == AntState.Carry ? AntCarry : AntCol);
+                Dot(img, u, s.SY - 1 - a.y, AntColor(a.state));
+                if (a.state == 4) { Dot(img, u - 1, s.SY - a.y, 0xFFFFFF); Dot(img, u + 1, s.SY - 2 - a.y, 0xFFFFFF); }
             }
             return img;
         }
@@ -192,7 +203,8 @@ namespace ColonyLab
                     if ((uint)ax >= (uint)width || (uint)ay >= (uint)height) continue;
                     double t = Dot(w - (center - dir * 1000), dir);
                     if (t > zbuf[ay * width + ax] + 2) continue; // verdeckt
-                    img.Set(ax, ay, a.state == AntState.Carry ? AntCarry : AntCol);
+                    img.Set(ax, ay, AntColor(a.state));
+                    if (a.state == 4) { img.Set(ax + 1, ay, 0xFFFFFF); img.Set(ax, ay + 1, 0xFFFFFF); img.Set(ax + 1, ay + 1, 0xFFFFFF); }
                 }
             return img;
         }

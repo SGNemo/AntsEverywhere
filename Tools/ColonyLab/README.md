@@ -50,7 +50,7 @@ out/<name>/
 ```
 
 **Bildsprache:** Scheiben-Ansicht: Sand = Erde direkt am Glas, dunkel = Gang am Glas (je dunkler, desto tiefer reicht er
-nach hinten), rot = Ameise am Glas, orange = Ameise mit Korn. Röntgen von vorne: gelb = nah an der vorderen Scheibe,
+nach hinten), rot = Ameise am Glas, orange = Ameise mit Korn, blau = ruhende Ameise, weiß und größer = Königin. Röntgen von vorne: gelb = nah an der vorderen Scheibe,
 blau = hinten. Röntgen von oben und 3D-Ausguss: gelb = flach, blau = tief.
 
 ## Kennzahlen und Befunde
