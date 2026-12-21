@@ -135,8 +135,9 @@ UInstancedStaticMeshComponent* AAntTerrarium::MakeISM(const TCHAR* Name, UStatic
 UMaterialInterface* AAntTerrarium::Colored(UMaterialInterface* Preferred, const FLinearColor& Color, bool bEmissive)
 {
 	if (Preferred) return Preferred;
-	if (!BasicMaterial) return nullptr;
-	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(BasicMaterial, this);
+	UMaterialInterface* Base = bEmissive && PheromoneMaterial ? PheromoneMaterial.Get() : BasicMaterial.Get();
+	if (!Base) return nullptr;
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
 	M->SetVectorParameterValue(TEXT("Color"), Color);
 	DynamicMaterials.Add(M);
 	return M;
@@ -173,6 +174,7 @@ void AAntTerrarium::InitSimulation()
 
 	SandMesh->ClearAllMeshSections();
 	XRayMesh->ClearAllMeshSections();
+	LoadDefaultMaterials();
 	BuildStaticParts();
 	ApplyMaterials();
 	S.World.Soil.MarkAllDirty();
@@ -180,8 +182,36 @@ void AAntTerrarium::InitSimulation()
 	RemeshDirtyChunks(INT32_MAX);
 }
 
+void AAntTerrarium::LoadDefaultMaterials()
+{
+	auto Load = [](TObjectPtr<UMaterialInterface>& Slot, const TCHAR* Name) {
+		if (Slot) return;
+		const FString Path = FString::Printf(TEXT("%s/%s.%s"), MaterialFolder, Name, Name);
+		Slot = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!Slot) UE_LOG(LogTemp, Warning, TEXT("[AntsEverywhere] Material %s fehlt (Aufbau-Skript noch nicht gelaufen?), nehme Ersatzfarbe"), *Path);
+	};
+	Load(SandMaterial, TEXT("M_Sand"));
+	Load(XRayMaterial, TEXT("M_Roentgen"));
+	Load(GlassMaterial, TEXT("M_Glas"));
+	Load(TableMaterial, TEXT("M_Holz"));
+	Load(AntMaterial, TEXT("M_Ameise"));
+	Load(CallowMaterial, TEXT("M_Jungtier"));
+	Load(BroodMaterial, TEXT("M_Brut"));
+	Load(GrainMaterial, TEXT("M_Korn"));
+	Load(HoneyMaterial, TEXT("M_Honig"));
+	Load(FrameMaterial, TEXT("M_Rahmen"));
+	Load(PheromoneMaterial, TEXT("M_Duft"));
+}
+
 void AAntTerrarium::ApplyMaterials()
 {
+	XRayInstance = nullptr;
+	if (XRayMaterial)
+	{
+		XRayInstance = UMaterialInstanceDynamic::Create(XRayMaterial, this);
+		XRayInstance->SetScalarParameterValue(TEXT("SoilTop"), Sim ? Sim->World.Soil.SoilTop * Sim->Soil.cellSize : 12.f);
+	}
+
 	// Farben wie im Unity-Prototyp/Bildtest (linear)
 	AntParts->SetMaterial(0, Colored(AntMaterial, FLinearColor(0.004f, 0.0035f, 0.003f)));
 	AntRods->SetMaterial(0, Colored(AntMaterial, FLinearColor(0.004f, 0.0035f, 0.003f)));
@@ -190,9 +220,9 @@ void AAntTerrarium::ApplyMaterials()
 	Grains->SetMaterial(0, Colored(GrainMaterial ? GrainMaterial.Get() : SandMaterial.Get(), FLinearColor(0.21f, 0.12f, 0.055f)));
 	Brood->SetMaterial(0, Colored(BroodMaterial, FLinearColor(0.85f, 0.79f, 0.6f)));
 	Honey->SetMaterial(0, Colored(HoneyMaterial, FLinearColor(0.6f, 0.3f, 0.02f)));
-	TrailMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.1f, 0.35f, 1.f)));
-	DigMarks->SetMaterial(0, Colored(nullptr, FLinearColor(1.f, 0.45f, 0.05f)));
-	FoodMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.15f, 0.9f, 0.2f)));
+	TrailMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.1f, 0.35f, 1.f), true));
+	DigMarks->SetMaterial(0, Colored(nullptr, FLinearColor(1.f, 0.45f, 0.05f), true));
+	FoodMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.15f, 0.9f, 0.2f), true));
 }
 
 void AAntTerrarium::BuildStaticParts()
@@ -317,7 +347,7 @@ void AAntTerrarium::RemeshDirtyChunks(int32 MaxChunks)
 	cut.depth = CutDepth;
 	cut.topY = Soil.SoilTop;
 	UProceduralMeshComponent* Target = bXRay ? XRayMesh.Get() : SandMesh.Get();
-	UMaterialInterface* Mat = bXRay ? XRayMaterial.Get() : SandMaterial.Get();
+	UMaterialInterface* Mat = bXRay ? (XRayInstance ? (UMaterialInterface*)XRayInstance.Get() : XRayMaterial.Get()) : SandMaterial.Get();
 	if (!Mat) Mat = Colored(nullptr, bXRay ? FLinearColor(0.3f, 0.6f, 1.f) : FLinearColor(0.32f, 0.22f, 0.12f));
 
 	TArray<FVector> V;
