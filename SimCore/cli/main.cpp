@@ -5,7 +5,7 @@
 //        Simuliert H Stunden und gibt Tempo und Endprüfsumme (wie ColonyLab "Prüfsumme") aus.
 //   antsim params   alle einstellbaren Werte mit Standard
 #include "antsim/SimWorld.h"
-#include "SettingsTable.h"
+#include "antsim/SettingsTable.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -149,7 +149,7 @@ namespace
         double t0 = Jobs::NowMs();
         w.Init(&s.soil, &s.ants, o.seed, &s.motion);
         long long total = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
-        const int chunk = 200; // wie ColonyLab: in Paketen rechnen
+        const int chunk = 20; // wie ColonyLab: in 1-Sekunden-Häppchen (Grab-Stopp wird dazwischen nachgeführt)
         long long next = 0;
         for (long long done = 0; done < total;)
         {

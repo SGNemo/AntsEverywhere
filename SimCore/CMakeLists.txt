@@ -6,9 +6,21 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
+# Schnell, aber bitgleich: -O3 und LTO ändern keine Rechenergebnisse (kein FMA, kein fast-math, s. u.).
+set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
+option(ANTSIM_NATIVE "für die CPU dieses Rechners optimieren" ON)
+if(ANTSIM_NATIVE)
+  add_compile_options(-march=native)
+endif()
+include(CheckIPOSupported)
+check_ipo_supported(RESULT ipo_ok OUTPUT ipo_msg)
+if(ipo_ok)
+  set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
+endif()
 
 file(GLOB CORE_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp)
 add_library(antsim_core STATIC ${CORE_SOURCES})
+set_target_properties(antsim_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(antsim_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 # Bitgleich zum C#-Kern: kein FMA-Zusammenziehen, keine "schnelle" Mathematik, Ganzzahl-Überlauf wie C#.
 target_compile_options(antsim_core PUBLIC -ffp-contract=off -fno-fast-math -fwrapv -fno-exceptions -fno-rtti
@@ -21,3 +33,7 @@ if(CLI_SOURCES)
   add_executable(antsim ${CLI_SOURCES})
   target_link_libraries(antsim PRIVATE antsim_core)
 endif()
+
+# C-Schnittstelle für ColonyLab (C#): libantsimc
+add_library(antsimc SHARED ${CMAKE_CURRENT_SOURCE_DIR}/capi/antsim_capi.cpp)
+target_link_libraries(antsimc PRIVATE antsim_core)

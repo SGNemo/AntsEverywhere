@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Erzeugt cli/SettingsTable.h/.cpp aus den Einstellungs-Structs der Header (für "antsim --set name=wert" und "antsim params").
+"""Erzeugt include/antsim/SettingsTable.h + src/SettingsTable.cpp aus den Einstellungs-Structs der Header (für "antsim --set name=wert" und "antsim params").
 Liest Felder der Form `typ name = wert;` in SoilSettings, AntSettings, MotionSettings und FoodSettings."""
 import os, re, sys
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,7 +27,7 @@ def fields(header, struct):
 groups = [("soil", "SoilSettings", "SoilSettings.h"), ("ants", "AntSettings", "AntSettings.h"),
           ("motion", "MotionSettings", "MotionSettings.h"), ("motion.food", "FoodSettings", "MotionSettings.h")]
 lines = ['// Automatisch erzeugt von tools/gen_settings.py – nicht von Hand ändern.',
-         '#include "SettingsTable.h"', '#include <cstdio>', '#include <cstdlib>', '', 'using namespace AntSim;', '',
+         '#include "antsim/SettingsTable.h"', '#include <cstdio>', '#include <cstdlib>', '', 'using namespace AntSim;', '',
          'namespace {',
          'bool B(const std::string& v) { return v == "1" || v == "true" || v == "ja" || v == "True"; }',
          'NestStart NS(const std::string& v) { return (v == "1" || v == "Zufaellig" || v == "zufaellig") ? NestStart::Zufaellig : NestStart::Vorne; }',
@@ -38,6 +38,12 @@ conv = {"float": "(float)std::atof(v.c_str())", "int": "std::atoi(v.c_str())", "
         "uint": "(uint)std::strtoul(v.c_str(), nullptr, 10)", "unsigned int": "(uint)std::strtoul(v.c_str(), nullptr, 10)", "NestStart": "NS(v)"}
 fmt = {"float": ('"%g"', "(double)"), "int": ('"%d"', ""), "bool": ('"%s"', ""), "uint": ('"%u"', ""), "unsigned int": ('"%u"', ""), "NestStart": ('"%d"', "(int)")}
 seen = set(); lst = []
+prefix = {"soil": "soil.", "ants": "ants.", "motion": "motion.", "motion.food": "food."}
+# eindeutige Namen mit Bereich (soil./ants./motion./food.), z. B. für doppelte Namen wie "enabled"
+for obj, struct, header in groups:
+    for typ, name in fields(header, struct):
+        lines.append('    if (k == "%s%s") { %s.%s = %s; return true; }' % (prefix[obj], name, obj, name, conv[typ]))
+# kurze Namen: der erste Bereich gewinnt (Reihenfolge wie ColonyLab --set)
 for obj, struct, header in groups:
     for typ, name in fields(header, struct):
         if name in seen: continue
@@ -54,8 +60,8 @@ for obj, struct, typ, name in lst:
     val = '%s.%s ? "true" : "false"' % (obj, name) if typ == "bool" else "%s%s.%s" % (c, obj, name)
     lines.append('    std::printf("%s = " %s "\\n", %s);' % (name, f, val))
 lines += ['}', '']
-open(os.path.join(root, "cli", "SettingsTable.cpp"), "w", encoding="utf-8").write("\n".join(lines))
-open(os.path.join(root, "cli", "SettingsTable.h"), "w", encoding="utf-8").write(
+open(os.path.join(root, "src", "SettingsTable.cpp"), "w", encoding="utf-8").write("\n".join(lines))
+open(os.path.join(inc, "SettingsTable.h"), "w", encoding="utf-8").write(
     "// Automatisch erzeugt von tools/gen_settings.py\n#pragma once\n#include <string>\n#include \"antsim/SoilSettings.h\"\n#include \"antsim/AntSettings.h\"\n#include \"antsim/MotionSettings.h\"\n\n"
     "bool ApplySetting(AntSim::SoilSettings& soil, AntSim::AntSettings& ants, AntSim::MotionSettings& motion, const std::string& k, const std::string& v, std::string& err);\n"
     "void ListSettings(AntSim::SoilSettings& soil, AntSim::AntSettings& ants, AntSim::MotionSettings& motion);\n")
