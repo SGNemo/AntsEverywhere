@@ -112,7 +112,7 @@ namespace AntSim
     bool NutritionJob::Free(int i, const AntFood& f, const Ant& a)
     {
         if (f.role != FoodRole::None || f.cooldown > 0.0f) return false;
-        if (a.state == AntState::Unborn || a.state == AntState::Carry || a.state == AntState::BroodCarry) return false;
+        if (a.state == AntState::Unborn || a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry) return false;
         byte gm = gait[i].mode;
         return gm != GaitMode::Groom;
     }

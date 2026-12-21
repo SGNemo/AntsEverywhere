@@ -37,7 +37,7 @@ namespace AntSim
             return;
         }
         a.age += dt;
-        if (a.state == AntState::Carry || a.state == AntState::Forage || a.state == AntState::BroodCarry) a.carryTime += dt;
+        if (a.state == AntState::Carry || a.state == AntState::Forage || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry) a.carryTime += dt;
         bool nurse = a.age < p.nurseAge;
         bool callow = a.age < p.callowAge; // frisch geschlüpft: noch hell und weich, bleibt bei der Brut
 
@@ -145,6 +145,20 @@ namespace AntSim
         int3 c = a.cell;
         int ci = grid.Index(c);
 
+        // Nekrophorese: Wer an einer Leiche vorbeikommt, die schon "nach Tod riecht", hebt sie auf (Jungtiere nicht).
+        if (corpseCount > 0 && !callow && (a.state == AntState::Rest || a.state == AntState::Explore ||
+                                           (a.state == AntState::Forage && a.foodTrip == 0)))
+        {
+            int k = FindCorpse(a, c);
+            if (k >= 0)
+            {
+                intent.action = AntIntent::PickCorpse;
+                intent.target = k;
+                a.stepLength = 2.0f;
+                return;
+            }
+        }
+
         if (a.state == AntState::Explore || a.state == AntState::Rest)
         {
             int digTarget = ChooseDigTarget(a, c, ci, a.state == AntState::Explore);
@@ -170,6 +184,16 @@ namespace AntSim
             }
         }
         else if (a.state == AntState::Forage || a.state == AntState::Queen) { }
+        else if (a.state == AntState::CorpseCarry)
+        {
+            if (ShouldDropCorpse(a, c))
+            {
+                intent.action = AntIntent::DropCorpse;
+                intent.target = ci;
+                a.stepLength = 2.0f;
+                return;
+            }
+        }
         else if (ShouldDrop(a, c, ci))
         {
             intent.action = AntIntent::Drop;
@@ -179,10 +203,11 @@ namespace AntSim
         }
 
         int mode = a.state == AntState::Carry ? ModeCarry : a.state == AntState::Rest || a.state == AntState::Queen ? ModeRest :
-                   a.state == AntState::Forage ? ModeForage : a.state == AntState::BroodCarry ? ModeBrood : ModeWork;
+                   a.state == AntState::Forage ? ModeForage : a.state == AntState::BroodCarry ? ModeBrood :
+                   a.state == AntState::CorpseCarry ? ModeCorpse : ModeWork;
         bool returning = mode == ModeForage && Returning(a);
         // Ammen verteilen sich auf Brutkammer (Königin, Eier, Larven) und Puppenkammer
-        NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage ? distOut : mode == ModeBrood ? BroodField(a) :
+        NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage || mode == ModeCorpse ? distOut : mode == ModeBrood ? BroodField(a) :
                                     nurse ? ((math::asuint(a.threshold) & 1u) == 0 || a.state == AntState::Queen ? distBrood : distPupa) :
                                     // Innendienst mit vollem Kropf bringt das Futter zu Ammen, Larven und Königin (Bewegungs-Thread)
                                     mode == ModeRest && feeder ? distBrood : distRest;
@@ -197,6 +222,10 @@ namespace AntSim
         bool atSurface = AtSurface(c);
         // Heimweg: Ameisen merken sich, wo der Nesteingang liegt (Wegintegration) und laufen draußen dorthin zurück.
         float3 toNest = math::normalizesafe(float3(nestEntrance - c));
+        // Leiche hinaustragen: draußen zum Abfallhaufen, gibt es noch keinen, weg vom Eingang.
+        bool hasMidden = mode == ModeCorpse && midden.IsCreated() && midden[0].w > 0.0f;
+        float3 toMidden = hasMidden ? math::normalizesafe(midden[0].xyz() - float3(c)) : float3::zero();
+        bool farEnough = math::length(float2((c - nestEntrance).xz())) >= p.middenMinDist;
         // Futtersuche: Ziel ist die gemerkte Futterstelle, sonst das Futter, wenn sie es schon riecht.
         float3 toFood = float3::zero();
         float foodPull = 0.0f;
@@ -272,6 +301,20 @@ namespace AntSim
                     w *= 1.0f + p.buildFollow * buildPher[ni];
                 }
             }
+            else if (mode == ModeCorpse)
+            {
+                if (!atSurface)
+                {
+                    if (!known) w *= math::exp(p.upBias * dy) * (1.0f + p.trailFollow * trailPher[ni]);
+                }
+                else
+                {
+                    if (dy > 0) w *= 0.25f;
+                    if (soilFaces == 0) w *= 0.2f;
+                    if (hasMidden) w *= math::exp(2.0f * math::dot(dir, toMidden));
+                    else if (!farEnough) w *= math::exp(1.5f * math::dot(dir, -toNest));
+                }
+            }
             else if (mode == ModeForage)
             {
                 if (atSurface)
@@ -338,6 +381,42 @@ namespace AntSim
             a.heading = a.rng.NextFloat3Direction();
             if (home) a.stepLength = p.restPause;
         }
+    }
+
+    /// Reife Leiche (liegt, niemand trägt sie) bis 2 mm neben der Ameise? Aufheben mit Chance ∝ Ölsäure-Geruch.
+    int AntDecideJob::FindCorpse(Ant& a, int3 c)
+    {
+        for (int k = 0; k < corpses.Length(); k++)
+        {
+            const Corpse& co = corpses[k];
+            if (co.state != Corpse::Lying || co.carrier != 0) continue;
+            int3 d = math::abs(co.cell - c);
+            if (math::cmax(d) > 2) continue;
+            float ripe = math::saturate(co.age / math::max(1.0f, p.corpseRipe));
+            return a.rng.NextFloat() < p.corpsePick * ripe ? k : -1;
+        }
+        return -1;
+    }
+
+    /// Leiche ablegen: draußen weit genug vom Eingang, am liebsten auf dem Abfallhaufen; notfalls irgendwo.
+    bool AntDecideJob::ShouldDropCorpse(Ant& a, int3 c)
+    {
+        bool floor = c.y == 0 || cells[grid.Index(c + int3(0, -1, 0))] != CellType::Air;
+        if (!floor) return false;
+        bool atSurface = AtSurface(c);
+        if (!atSurface)
+        {
+            // Kein Weg hinaus (oder ewig gesucht): im Nest liegen lassen
+            bool stuck = distOut[grid.Index(c)] == Far && a.carryTime > p.trappedDrop;
+            return (stuck || a.carryTime > 3.0f * p.maxCarryTime) && a.rng.NextFloat() < 0.2f;
+        }
+        if (a.carryTime > p.maxCarryTime) return a.rng.NextFloat() < 0.2f;
+        float dist = math::length(float2((c - nestEntrance).xz()));
+        if (dist < p.middenMinDist) return false;
+        float prob = p.middenDrop;
+        if (midden.IsCreated() && midden[0].w > 0.0f && math::length((float3(c) - midden[0].xyz()).xz()) < 8.0f)
+            prob *= 1.0f + p.middenBoost;
+        return a.rng.NextFloat() < prob;
     }
 
     bool AntDecideJob::AtSurface(int3 c) { return AntUtil::AtSurface(grid, heightMap, initialHeight, c); }
@@ -831,6 +910,41 @@ namespace AntSim
                 a.state = AntState::Rest;
                 a.carryTime = 0.0f;
             }
+            else if (it.action == AntIntent::PickCorpse)
+            {
+                int k = it.target;
+                if (corpses.IsCreated() && k >= 0 && k < corpses.Length() && corpses[k].state == Corpse::Lying && corpses[k].carrier == 0)
+                {
+                    Corpse co = corpses[k];
+                    co.carrier = i;
+                    co.cell = a.cell;
+                    corpses[k] = co;
+                    a.state = AntState::CorpseCarry;
+                    a.broodItem = k;
+                    a.carryTime = 0.0f;
+                    a.surfaceSteps = 0;
+                }
+            }
+            else if (it.action == AntIntent::DropCorpse)
+            {
+                int k = a.broodItem;
+                if (corpses.IsCreated() && k >= 0 && k < corpses.Length())
+                {
+                    Corpse co = corpses[k];
+                    co.cell = a.cell;
+                    co.carrier = 0;
+                    if (AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell))
+                    {
+                        co.state = Corpse::Midden;
+                        co.age = 0.0f; // ab jetzt zerfällt sie auf dem Haufen
+                        stats[AntStat::CorpsesOut] = stats[AntStat::CorpsesOut] + 1;
+                    }
+                    corpses[k] = co;
+                }
+                a.broodItem = -1;
+                a.state = AntState::Rest;
+                a.carryTime = 0.0f;
+            }
 
             // Trägerinnen legen eine Duftspur vom Nest bis zur Ablagestelle. Andere folgen ihr zurück zum Eingang.
             if (it.moved == 1 && a.state == AntState::Carry)
@@ -848,6 +962,14 @@ namespace AntSim
                 a.cell = q;
                 a.prev = q;
                 a.progress = 0.0f;
+            }
+
+            // Getragene Leiche ist dort, wo die Trägerin ist.
+            if (a.state == AntState::CorpseCarry && corpses.IsCreated() && a.broodItem >= 0 && a.broodItem < corpses.Length())
+            {
+                Corpse co = corpses[a.broodItem];
+                co.cell = a.cell;
+                corpses[a.broodItem] = co;
             }
 
             // Getragene Brut ist dort, wo die Amme ist.
