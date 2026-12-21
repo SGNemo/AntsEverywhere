@@ -13,6 +13,8 @@ oder Messung noch nicht gebaut), nie bestanden. Mit `--set yearOn=1` usw. prüft
 Jeder Versuch läuft als eigener Prozess (parallel). `--quick` kürzt (Graben 12 statt 24 h), `--full` nimmt
 zusätzlich 300 Ameisen. Exit 3 = mindestens ein Test nicht bestanden. Neue Messungen: `cli/Abnahme.cpp`
 (Liste `Tests()`, Versuche in `Runs()`); Jahrestests lesen die Werte aus `antsim jahr` (cli/year.cpp).
+Mehrere Läufe zusammenfassen (je Test wie oft bestanden, Spanne der Werte):
+`python3 SimCore/tools/abnahme_sammeln.py --out sammel.md seed1.md seed2.md seed3.md`.
 
 ## Körper prüfen (Clipping und Tempo)
 
