@@ -22,6 +22,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <functional>
 #include <filesystem>
 
 using namespace AntVis;
@@ -122,7 +123,8 @@ namespace
         bodies.reserve(16);
         std::vector<std::vector<float3>> joints;
         joints.reserve(16);
-        auto ant = [&](float x, float z, float s, float fill, unsigned char state, float age, int pose, bool detail, bool grain, int broodStage, float dist)
+        auto ant = [&](float x, float z, float s, float fill, unsigned char state, float age, int pose, bool detail, bool grain, int broodStage, float dist,
+                       const std::function<void(AntLook&)>& extra = nullptr)
         {
             float3 th(x, AntSim::AntShape::Ride * s, z);
             bodies.push_back(MakeBody(th, s, fill, pose < 2 ? 0.5f : 0.0f, pose == 1 ? 0.75f : 0.25f));
@@ -142,6 +144,7 @@ namespace
             a.grainSize = 0.09f;
             a.carryBroodStage = broodStage;
             a.carryBroodAge = 0.6f;
+            if (extra) extra(a);
             AddAnt(f, a, ps);
         };
         using AntSim::AntState;
@@ -168,8 +171,48 @@ namespace
         AddCorpse(f, float3(9.2f, 0.035f, 0.0f), float3(0, 0, 1), m::normalizesafe(float3(1.0f, 0.35f, 0.0f), float3(0, 1, 0)), 1.0f, 1u);
         AddCorpse(f, float3(9.8f, 0.05f, 0.1f), m::normalizesafe(float3(0.4f, 0, 1), float3(0, 0, 1)), float3(0, -1, 0), 1.0f, 2u);
 
+        // Studien-Dokument (Paket F): Umgebung, Getragenes, Haltungen, Geschlechtstiere
+        // Blattläuse in einer kleinen Kolonie, eine mit Honigtau-Tropfen, daneben eine melkende Arbeiterin
+        for (int k = 0; k < 9; k++)
+        {
+            float a = k * 2.39996f, r = 0.17f * std::sqrt((float)k + 0.3f);
+            float yaw = 0.4f + 0.5f * std::sin(k * 1.3f);
+            AddAphid(f, float3(11.0f + r * std::cos(a), 0.0f, r * std::sin(a)), float3(std::sin(yaw), 0, std::cos(yaw)), float3(0, 1, 0),
+                     k < 6 ? 0.18f : 0.10f, (unsigned)k, k == 2 ? 1.0f : 0.0f);
+        }
+        ant(11.0f, -0.45f, 1.0f, 0.7f, AntState::Explore, 1e9f, 2, true, false, 0, 0);   // Melkerin (voller Kropf)
+        // Beute: liegende Fruchtfliege, eine frisch, eine zerkaut; Trägerin mit Beutestück
+        AddPrey(f, float3(12.3f, 0.06f, 0.15f), float3(0, 0, 1), float3(0, 1, 0), 0.25f, 1u, 0.0f);
+        AddPrey(f, float3(12.75f, 0.05f, 0.25f), m::normalizesafe(float3(1, 0, 0.3f), float3(1, 0, 0)), m::normalizesafe(float3(0.3f, 1, 0), float3(0, 1, 0)), 0.22f, 2u, 0.8f);
+        ant(12.5f, -0.35f, 1.05f, 0.3f, AntState::Explore, 1e9f, 1, true, false, 0, 0, [](AntLook& a) { a.carryPreySize = 0.24f; });
+        // Wasser trinken: Wassertropfen auf dem Boden, Arbeiterin mit Tropfen am Mund
+        AddHoney(f, float3(13.6f, 0.0f, 0.2f), 2.5f, true);
+        ant(13.6f, -0.25f, 1.0f, 0.3f, AntState::Explore, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.drinkWater = true; });
+        // Toilettenecke: mehrere Kotflecken, frisch bis alt; Arbeiterin mit Abfallkrümel
+        for (int k = 0; k < 7; k++)
+        {
+            float a = k * 2.39996f, r = 0.07f * std::sqrt((float)k + 0.3f);
+            AddFeces(f, float3(14.8f + r * std::cos(a), 0.0f, 0.1f + r * std::sin(a)), float3(0, 1, 0), 0.035f + 0.012f * (k % 3), (unsigned)k, k / 6.0f);
+        }
+        ant(14.8f, -0.35f, 1.0f, 0.2f, AntState::Explore, 1e9f, 0, true, false, 0, 0, [](AntLook& a) { a.carryWaste = true; });
+        // Abfallhaufen mit Schimmel (jung weiß, alt grünlich)
+        AddMold(f, float3(16.0f, 0.0f, 0.1f), float3(0, 1, 0), 0.12f, 0.5f, 1u, 0.1f);
+        AddMold(f, float3(16.35f, 0.0f, 0.12f), float3(0, 1, 0), 0.09f, 1.0f, 2u, 0.9f);
+        AddCorpse(f, float3(16.15f, 0.04f, 0.35f), float3(1, 0, 0), m::normalizesafe(float3(0, 0.35f, 1.0f), float3(0, 1, 0)), 1.0f, 3u);
+        // Haltungen: Alarm (Mandibeln auf, Hinterleib gekrümmt) neben einer ruhigen Wache, fremde Ameise
+        ant(17.4f, 0.0f, 1.0f, 0.3f, AntState::Explore, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.alarm = 1.0f; });
+        ant(18.0f, 0.0f, 1.0f, 0.3f, AntState::Explore, 1e9f, 2, true, false, 0, 0);
+        ant(18.6f, 0.0f, 1.0f, 0.3f, AntState::Explore, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.foreign = true; a.alarm = 0.5f; });
+        // Geschlechtstiere: Jungkönigin geflügelt, Männchen geflügelt (nah und mittel), Kokon beim Schlüpfen
+        ant(20.0f, 0.0f, 1.8f, 0.5f, AntState::Explore, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.sex = 1; a.winged = true; });
+        ant(21.3f, 0.0f, 1.05f, 0.2f, AntState::Explore, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.sex = 2; a.winged = true; });
+        ant(22.1f, 0.0f, 1.05f, 0.2f, AntState::Explore, 1e9f, 0, false, false, 0, 10.0f, [](AntLook& a) { a.sex = 2; a.winged = true; });
+        AddBrood(f, AntSim::Brood::Pupa, float3(22.9f, 0.0f, 0.0f), 0.6f, 0.99f, 0, 300u, 0.1f);
+        AddBrood(f, AntSim::Brood::Pupa, float3(23.3f, 0.0f, 0.1f), 1.2f, 1.0f, 0, 301u, 0.0f);
+
         std::vector<View> v = {
-            { "uebersicht", float3(4.1f, 2.2f, -4.6f), float3(4.1f, 0.0f, 0.0f), 40.0f, 1800, 700 },
+            { "uebersicht"
+, float3(4.1f, 2.2f, -4.6f), float3(4.1f, 0.0f, 0.0f), 40.0f, 1800, 700 },
             { "arbeiterin_schraeg", float3(0.45f, 0.30f, 0.42f), float3(0.0f, 0.04f, -0.01f), 40.0f, 1400, 1000 },
             { "arbeiterin_seite", float3(-0.65f, 0.06f, -0.02f), float3(0.0f, 0.04f, -0.02f), 35.0f, 1400, 800 },
             { "arbeiterin_oben", float3(0.0f, 0.85f, -0.05f), float3(0.0f, 0.0f, -0.03f), 35.0f, 1000, 1200 },
@@ -179,6 +222,18 @@ namespace
             { "brut", float3(6.85f, 0.55f, -0.55f), float3(6.85f, 0.02f, 0.0f), 40.0f, 1400, 1000 },
             { "tote", float3(9.5f, 0.5f, -0.55f), float3(9.5f, 0.02f, 0.05f), 40.0f, 1200, 800 },
             { "fern_formen", float3(5.5f, 0.35f, -0.75f), float3(5.5f, 0.03f, 0.0f), 40.0f, 1200, 700 },
+            { "studie_uebersicht", float3(17.2f, 2.6f, -5.4f), float3(17.2f, 0.0f, 0.0f), 40.0f, 1800, 700 },
+            { "blattlaeuse", float3(11.1f, 0.45f, -0.95f), float3(11.0f, 0.03f, -0.15f), 40.0f, 1400, 1000 },
+            { "blattlaus_nah", float3(11.45f, 0.30f, -0.55f), float3(11.0f, 0.03f, 0.05f), 30.0f, 1200, 900 },
+            { "beute_wasser", float3(13.0f, 0.8f, -1.3f), float3(13.0f, 0.03f, 0.0f), 40.0f, 1600, 900 },
+            { "kot_schimmel", float3(15.5f, 0.75f, -1.1f), float3(15.5f, 0.02f, 0.1f), 40.0f, 1600, 900 },
+            { "schimmel_nah", float3(16.25f, 0.30f, -0.35f), float3(16.2f, 0.04f, 0.15f), 35.0f, 1200, 900 },
+            { "alarm_fremd", float3(18.0f, 0.55f, -1.0f), float3(18.0f, 0.04f, 0.0f), 40.0f, 1600, 900 },
+            { "alarm_seite", float3(16.75f, 0.07f, -0.02f), float3(17.4f, 0.04f, -0.02f), 35.0f, 1400, 800 },
+            { "gefluegelte", float3(21.0f, 0.9f, -1.6f), float3(21.2f, 0.06f, 0.0f), 40.0f, 1600, 900 },
+            { "koenigin_fluegel", float3(20.6f, 0.55f, 0.6f), float3(20.0f, 0.08f, -0.25f), 40.0f, 1400, 1000 },
+            { "koenigin_oben", float3(20.0f, 1.6f, -0.2f), float3(20.0f, 0.0f, -0.25f), 35.0f, 1000, 1200 },
+            { "schlupf", float3(23.1f, 0.35f, -0.5f), float3(23.1f, 0.03f, 0.05f), 35.0f, 1200, 900 },
         };
         Save(out, f, v);
         return 0;

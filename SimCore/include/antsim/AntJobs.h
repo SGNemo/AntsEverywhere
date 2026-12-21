@@ -75,6 +75,8 @@ namespace AntSim
         float digDemand = 0.0f;
         /// 0..1: Wie viel Tiefe fehlt dem Nest noch?
         float deepen = 0.0f;
+        NativeArray<int> liquid;           // [ReadOnly] Habitat::Liquid: Flüssigkeit in Schalen, leer = keine
+        float foodReach = 2.5f;            // so nah (Zellen) an der Mitte der Zuckerquelle kann sie trinken
         CrowdGrid crowdGrid{};
         NativeArray<Brood> brood;          // [ReadOnly]
 

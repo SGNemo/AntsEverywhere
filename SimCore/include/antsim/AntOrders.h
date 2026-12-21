@@ -70,6 +70,7 @@ namespace AntSim
         NativeArray<int> heightMap;      // [ReadOnly]
         NativeArray<int> initialHeight;  // [ReadOnly]
         NativeArray<float> scent;        // [ReadOnly] Alarmduft
+        NativeArray<int> liquid;         // [ReadOnly] Flüssigkeit in Schalen (leer = keine)
         NativeArray<ushort> fields[OrderField::Count]; // [ReadOnly]
 
         bool Air(int3 q) const { return grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air; }

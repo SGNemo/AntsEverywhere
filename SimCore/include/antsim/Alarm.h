@@ -92,7 +92,7 @@ namespace AntSim
         int3 lo, hi;                            // Bereich, in dem Duft liegt
         bool scentOn = false;
         int safe = -1;
-        float disturbLeft = 0.0f, evacLeft = 0.0f, guardNeed = 0.0f;
+        float disturbLeft = 0.0f, evacLeft = 0.0f, guardNeed = 0.0f, shook = 0.0f;
         Random rng;
 
         void Diffuse(SimWorld& w, float dt);

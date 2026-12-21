@@ -2,6 +2,7 @@
 #include "antsim/AntJobs.h"
 #include "antsim/Nutrition.h"
 #include "antsim/Hygiene.h"
+#include "antsim/Habitat.h"
 
 namespace AntSim
 {
@@ -267,7 +268,7 @@ namespace AntSim
                 {
                     toFood = math::normalizesafe(src - float3(c));
                     foodPull = math::max(foodPull, 3.0f * (1.0f - dist / p.foodSmell) + 1.0f);
-                    nearFood = dist <= 2.5f;
+                    nearFood = dist <= foodReach;
                 }
             }
         }
@@ -282,6 +283,7 @@ namespace AntSim
             if (!grid.InBounds(n)) continue;
             int ni = grid.Index(n);
             if (cells[ni] != CellType::Air) continue;
+            if (Habitat::Blocked(liquid, grid.Column(n), n.y)) continue; // nicht auf die Flüssigkeit in den Schalen
 
             int soilFaces, glassFaces;
             Contacts(n, soilFaces, glassFaces);
@@ -353,7 +355,7 @@ namespace AntSim
                             w *= 1.0f + p.foodTrailFollow * ft;
                             if (trailHere > 0.05f && foodPull == 0.0f) w *= math::exp(1.5f * math::dot(dir, -toNest));
                             if (foodPull > 0.0f) w *= math::exp(foodPull * math::dot(dir, toFood));
-                            if (nearFood && math::length((float3(n) - foodSources[0].xyz()).xz()) > 2.5f) w *= 0.05f; // am Tropfen bleiben, bis sie trinkt
+                            if (nearFood && math::length((float3(n) - foodSources[0].xyz()).xz()) > foodReach) w *= 0.05f; // am Tropfen bleiben, bis sie trinkt
                         }
                     }
                 }

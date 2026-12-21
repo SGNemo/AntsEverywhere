@@ -90,9 +90,11 @@ namespace AntSim
         if (wall == 2) cx = 1;
         if (wall == 3) cx = g.size.x - 2;
         bool atGlass = wall >= 0;
+        if (FixedNest) { wall = 0; cx = NestAt.x; cz = NestAt.z; atGlass = true; } // feste Umgebung: Nestlage gesetzt
         int top = g.size.y - 1;
         while (top > 0 && soil->IsAir(int3(cx, top, cz))) top--;
         int depth = math::min((int)placeRng.NextFloat(25.0f, 40.0f), top - 6);
+        if (FixedNest) depth = math::clamp(NestAt.y, 10, math::max(10, top - 6));
         // 3 geplante Ausgänge (Lasius: 2–4 Gänge ab der Gründungskammer)
         float4 center = float4((float)cx, (float)(top - depth), (float)cz, 1.0f + 3.0f + (atGlass ? 0.5f : 0.0f));
         float rLong = p.chamberRadiusMax + 2.0f;
@@ -121,6 +123,20 @@ namespace AntSim
         for (int x = math::max(0, x0 - 2); x <= math::min(g.size.x - 1, x1 + 2); x++)
             DigPher[g.Index(x, (int)center.y, z)] = 2.0f;
         NestEntrance = int3(cx, top + 1, cz);
+    }
+
+    /// Mit fester Umgebung gilt die Koloniezeit (eine Tageszeit für alle), sonst wie früher dayLength.
+    float AntSystem::DayPhase() const
+    {
+        return World != nullptr && World->Habitat.On ? World->Clock.DayPhase() : AntUtil::DayPhase(p, SimTime);
+    }
+
+    /// Erdtemperatur in depthMm Tiefe; mit fester Umgebung aus dem Wärmefeld am Nest.
+    float AntSystem::TemperatureAt(float depthMm) const
+    {
+        if (World == nullptr || !World->Habitat.On) return AntUtil::Temperature(p, depthMm, SimTime);
+        const AntSim::Habitat& h = World->Habitat;
+        return h.GroundTemperature(int3(h.Nest.x, (int)(h.HeatGround - depthMm / (grid.cell * 10.0f)), h.Nest.z));
     }
 
     int3 AntSystem::FloorCell(SoilSystem* soil, Random& rng)
@@ -262,6 +278,7 @@ namespace AntSim
             j.cells = soil->Cells; j.chambers = Chambers; j.shapes = ChamberShape;
             j.ants = Ants; j.brood = BroodItems; j.stats = Stats;
             j.hold = World != nullptr && World->Alarm.Evacuating();
+            j.pile = World != nullptr ? World->Hygiene.Pile : float4(0.0f, 0.0f, 0.0f, 0.0f);
             j.corpses = Corpses; j.midden = Midden; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             Schedule(j, "BroodJob");
         }
@@ -269,6 +286,7 @@ namespace AntSim
         if (tick % 100 == 1) // Wege und Kammern alle 5 simulierten Sekunden neu bewerten
         {
             NestFieldJob j;
+            j.habitat = World != nullptr && World->Habitat.On ? &World->Habitat : nullptr;
             j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand;
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
@@ -293,6 +311,11 @@ namespace AntSim
             j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight; j.ants = Ants; j.intents = intents;
             j.gait = GaitSpeed;
             j.orders = Orders; j.walker = Walker(tickSeconds); j.hygiene = &s->hygiene;
+            if (World != nullptr && World->Habitat.On)
+            {
+                j.liquid = World->Habitat.Liquid;
+                j.foodReach = World->Habitat.Item(HabitatItem::SugarWater).reach;
+            }
             j.traffic = Traffic; j.trafficGrid = TrafficGrid; j.tp = TrafficP;
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
@@ -375,6 +398,7 @@ namespace AntSim
         if (World == nullptr) return w;
         w.cells = World->Soil.Cells; w.heightMap = World->Soil.HeightMap; w.initialHeight = World->Soil.InitialHeight;
         w.scent = World->Alarm.Scent;
+        if (World->Habitat.On) w.liquid = World->Habitat.Liquid;
         w.fields[OrderField::Out] = DistOut; w.fields[OrderField::Rest] = DistRest; w.fields[OrderField::BroodRoom] = DistBrood;
         w.fields[OrderField::Toilet] = World->Hygiene.DistToilet; w.fields[OrderField::Safe] = World->Alarm.DistSafe;
         return w;

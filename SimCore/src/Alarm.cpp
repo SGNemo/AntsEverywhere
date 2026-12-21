@@ -23,7 +23,7 @@ namespace AntSim
         lo = w.Ants.CrowdGrid.size; hi = int3(-1, -1, -1);
         scentOn = false;
         safe = -1;
-        disturbLeft = evacLeft = guardNeed = 0.0f;
+        disturbLeft = evacLeft = guardNeed = shook = 0.0f;
         rng = Random((w.Seed * 2654435769u + 1013904223u) | 1u);
     }
 
@@ -42,7 +42,8 @@ namespace AntSim
         for (int i = 1; i < w.Bio.Length(); i++)
             if (w.Ants.Ants[i].state != AntState::Unborn)
                 w.Bio[i].excite = math::saturate(math::max(w.Bio[i].excite, strength * rng.NextFloat(0.5f, 1.0f)));
-        if (strength >= 0.5f) evacLeft = s.disturbTime + s.evacTime;
+        // wer dauernd gestört wird, kommt später wieder hoch
+        if (strength >= 0.5f) evacLeft = s.disturbTime + s.evacTime * (1.0f + (w.Habitat.On ? w.Habitat.Stress : 0.0f));
     }
 
     int Alarm::AddIntruders(SimWorld& w, int count, int3 cell)
@@ -82,6 +83,9 @@ namespace AntSim
         OrderWalker walk = w.Ants.Walker(tickSeconds);
         disturbLeft = math::max(0.0f, disturbLeft - tickSeconds);
         evacLeft = math::max(0.0f, evacLeft - tickSeconds);
+        // Halter klopft oder öffnet den Deckel: jede neue Erschütterung ist eine Störung
+        if (w.Habitat.On && w.Habitat.Vibration > shook + 0.05f) Disturb(w, w.Habitat.Vibration);
+        shook = w.Habitat.On ? w.Habitat.Vibration : 0.0f;
         guardNeed *= math::exp(-tickSeconds / math::max(1.0f, s.guardTime));
         if (s.intrudersPerDay > 0.0f && rng.NextFloat() < s.intrudersPerDay * w.Clock.dayStep) AddIntruders(w, 1);
 

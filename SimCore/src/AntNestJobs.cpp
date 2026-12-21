@@ -3,6 +3,7 @@
 #include "antsim/AntNestJobs.h"
 #include "antsim/AntJobs.h"
 #include "antsim/AntSystem.h"
+#include "antsim/Habitat.h"
 
 namespace AntSim
 {
@@ -214,7 +215,7 @@ namespace AntSim
         }
         float4 m = midden[0];
         if (onMidden > 0) m = float4(sum / (float)onMidden, (float)onMidden);
-        else m.w = 0.0f;
+        else m = pile;
         midden[0] = m;
         stats[AntStat::Corpses] = lying;
         stats[AntStat::MiddenCorpses] = onMidden;
@@ -413,7 +414,7 @@ namespace AntSim
             float depth = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y;
             if (!done || !room || depth < p.chamberMinDepth) continue;
             // gleich warm: lieber die tiefere (sicherer, feuchter)
-            float miss = math::abs(AntUtil::Temperature(p, depth, time) - p.pupaTemp) - 0.002f * depth;
+            float miss = math::abs((habitat != nullptr ? habitat->GroundTemperature(int3(ch.xyz())) : AntUtil::Temperature(p, depth, time)) - p.pupaTemp) - 0.002f * depth;
             if (k == pk) curMiss = miss;
             if (miss < bestMiss) { bestMiss = miss; bestK = k; }
         }

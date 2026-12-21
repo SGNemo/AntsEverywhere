@@ -11,6 +11,8 @@
 
 namespace AntSim
 {
+    class Habitat;
+
     /// Königin und Brut: Die Königin legt regelmäßig ein Ei in die Brutkammer. Ei → Larve → Puppe → Arbeiterin
     /// (Dauer im Zeitraffer, siehe AntSettings). Die frisch geschlüpfte Arbeiterin ist zuerst Amme.
     /// Läuft als Teil jedes Simulationsschritts, damit ein Nest mit derselben Nest-Nummer genau gleich wächst.
@@ -35,6 +37,7 @@ namespace AntSim
         NativeArray<int> heightMap;      // [ReadOnly]
         NativeArray<int> initialHeight;  // [ReadOnly]
         bool hold = false;               // Flucht: Brut nicht zurücktragen, solange der Alarm läuft
+        float4 pile;                      // Abfallhaufen, solange dort noch keine Leiche liegt (w = 0: keiner)
 
         void Execute();
 
@@ -59,6 +62,7 @@ namespace AntSim
         float time = 0.0f;                 // Simulationszeit (s), für den Schlaf/Wach-Rhythmus (Zählung)
         uint seed = 0;
         float digDemand = 0.0f;
+        const Habitat* habitat = nullptr;  // Wärmefeld der festen Umgebung, nullptr = Temperatur nur nach Tiefe
         NativeArray<byte> cells;          // [ReadOnly]
         NativeArray<int> heightMap;       // [ReadOnly]
         NativeArray<int> initialHeight;   // [ReadOnly]

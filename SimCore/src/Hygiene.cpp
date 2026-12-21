@@ -7,6 +7,8 @@ namespace AntSim
 {
     void Hygiene::Init(SimWorld& w)
     {
+        Pile = float4(0.0f, 0.0f, 0.0f, 0.0f);
+        wasteRequests = w.Habitat.WasteRequests;
         int n = w.Ants.Ants.Length(), nb = w.Ants.BroodItems.Length();
         Waste = NativeArray<WasteItem>(MaxWaste);
         Toilets = NativeArray<Toilet>(MaxToilets);
@@ -102,6 +104,7 @@ namespace AntSim
         w.Ants.p.corpsePick = s.corpsePickStep;
         w.Ants.p.corpseDecay = s.corpseDecayDays * secPerDay;
 
+        if (wasteRequests != w.Habitat.WasteRequests) { wasteRequests = w.Habitat.WasteRequests; ClearMidden(w); } // der Halter räumt auf
         if (w.Tick % 5 == 0) Contacts(w);
         OrderWalker walk = w.Ants.Walker(tickSeconds);
         if (w.Tick % 200 == 6) UpdateToilets(w, walk);
@@ -418,13 +421,9 @@ namespace AntSim
             }
         }
         // Abfallhaufen: gemeinsamer Ort für Leichen und Abfall
-        if (midden > 0)
-        {
-            float4& m = w.Ants.Midden[0];
-            int dead = w.Ants.Stats[AntStat::MiddenCorpses];
-            float3 c = dead > 0 && m.w > 0.0f ? m.xyz() : sum / (float)midden;
-            m = float4(c, (float)(dead + midden));
-        }
+        if (midden > 0) Pile = float4(sum / (float)midden, (float)midden);
+        else if (w.Habitat.On) Pile = float4(w.Habitat.Item(HabitatItem::Midden).pos, 0.01f); // ruhige Ecke weit weg von Nest und Futter
+        else Pile = float4(0.0f, 0.0f, 0.0f, 0.0f);
         Stats[HygieneStat::WasteInside] = inside;
         Stats[HygieneStat::WasteMidden] = midden;
         Stats[HygieneStat::Moldy] = moldy;
@@ -447,6 +446,12 @@ namespace AntSim
         };
         for (int k = 0; k < Waste.Length(); k++)
             if (Waste[k].kind != WasteItem::None && Waste[k].mold > 0.0f) expose(Waste[k].cell, Waste[k].mold);
+        if (w.Habitat.On)
+            for (int k = 0; k < w.Habitat.PreyItems.Length(); k++)
+            {
+                const Prey& q = w.Habitat.PreyItems[k]; // vergessene Futterreste schimmeln auch
+                if (q.mg > 0.0f && q.ageDays > s.moldDaysMax) expose(q.cell, math::saturate((q.ageDays - s.moldDaysMax) / 2.0f));
+            }
         float perSecond = w.Clock.timeLapse / ColonyClock::SecondsPerDay;
         for (int k = 0; k < w.Ants.Corpses.Length(); k++)
         {

@@ -11,6 +11,7 @@
 //   G = Auge (Facettenauge, Punktaugen der Königin)
 //   B = Haar (Borsten)
 //   A = Teil-Ton: 0 = Kopf/Brust/Hinterleib, 1 = Beine, Fühler, Mandibeln (etwas heller, rötlich braun)
+//   Laus/Beute: G = Auge, A = Beine/Fühler; Flügel: R = Ader; Schimmel: B = Sporenköpfchen
 #pragma once
 
 #include "antsim/umath.h"
@@ -69,12 +70,18 @@ namespace AntVis
         Cocoon,         // Puppe im Kokon (L. niger spinnt Kokons), Länge 1 (z), Kotfleck hinten (z < 0)
         Honey,          // Honigtropfen: Kugelkappe, Grundradius 1 (x, z), Höhe 1 (y)
         Grain,          // getragener Krümel (aus SandVisuals::Crumb), Größe ~1
+        Aphid,          // Schwarze Bohnenlaus (Aphis fabae, ungeflügelt): birnenförmig, Länge 1 (z), Siphonen hinten
+        Prey,           // Beutestück: Fruchtfliege ohne Flügel (Drosophila), Länge 1 (z), rote Augen
+        Feces,          // Kotfleck in einer Kammerecke: flacher, unregelmäßiger Fleck, Radius 1 (x, z), Höhe ~0,08
+        Mold,           // Schimmelrasen: Hyphen mit Sporenköpfchen auf Radius 1, Höhe ~0,6
+        Wings,          // Flügelpaar einer Seite (Vorder- und Hinterflügel) für Geschlechtstiere: Länge 1 nach −z
         Count
     };
 
     const char* PartName(Part p);
     /// Baut eine Form. detail 0 = fein (nah), 1 = gröber.
     MeshData BuildPart(Part p, int detail = 0);
-    /// Material-Gruppe einer Form: 0 = Ameise (Panzer), 1 = Brut, 2 = Honig, 3 = Krümel (Sand).
+    /// Material-Gruppe einer Form: 0 = Ameise (Panzer), 1 = Brut und Organisches (Ei, Larve, Kokon, Laus, Beute, Kot,
+    /// Schimmel; Art in Instanz-Daten [3]), 2 = Flüssigkeit (Honig/Wasser), 3 = Krümel (Sand), 4 = Flügel.
     int MaterialGroup(Part p);
 }

@@ -1,5 +1,6 @@
 #include "antsim/AntOrders.h"
 #include "antsim/AntJobs.h"
+#include "antsim/Habitat.h"
 
 namespace AntSim
 {
@@ -79,7 +80,7 @@ namespace AntSim
             if (dx == 0 && dy == 0 && dz == 0) continue;
             int3 d(dx, dy, dz);
             int3 n = c + d;
-            if (!Air(n)) continue;
+            if (!Air(n) || Habitat::Blocked(liquid, grid.Column(n), n.y)) continue;
             bool floor;
             if (!Standable(n, floor)) continue;
             float3 dir = math::normalize(float3(d));

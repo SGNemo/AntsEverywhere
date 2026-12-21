@@ -81,6 +81,8 @@ namespace AntSim
         NativeArray<float> Gut;
         NativeArray<ushort> DistToilet;
         NativeArray<int> Stats;
+        /// Abfallhaufen ohne Leichen (Mitte, Zahl der Stücke); leer: die Abfallecke der Umgebung.
+        float4 Pile;
 
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
@@ -104,6 +106,7 @@ namespace AntSim
         NativeArray<int> prevPartner;
         NativeArray<float> prevCrop;
         int prevFeeds = 0;
+        int wasteRequests = 0;
         Random rng;
 
         void Contacts(SimWorld& w);
