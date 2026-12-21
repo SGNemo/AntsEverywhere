@@ -13,7 +13,7 @@ namespace AntSim
 
     /// Folgt sie überhaupt einer Spur? Überproportional zur Stärke (Exponent 2 wie an der Gabelung). Darum reicht die Spur
     /// weniger Tiere nicht für eine Massenrekrutierung (Mailleux 2003: erst ab etwa 75 Arbeiterinnen).
-    float ForageView::TrailResponse(const ForagingSettings& s, float t) { return t * t / math::max(1e-6f, t * t + s.forkK * s.forkK); }
+    float ForageView::TrailResponse(const ForagingSettings& s, float t) { return t * t / math::max(1e-6f, t * t + s.trailHalf * s.trailHalf); }
 
     float ForageView::MemoryChance(const ForagingSettings& s, int visits)
     {
