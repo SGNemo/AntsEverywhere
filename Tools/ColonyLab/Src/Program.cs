@@ -90,7 +90,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             public string Out, Name;
             public bool Images = true, Quiet, Small, Profile, ImagesAtEnd;
             public int Jobs;
-            public string Engine = "cs";
+            public string Engine = "cpp";
         }
 
         internal static Options Parse(string[] a)

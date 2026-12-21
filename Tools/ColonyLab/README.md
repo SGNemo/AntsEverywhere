@@ -6,6 +6,10 @@ Es schreibt Bilder, Kennzahlen und automatische Befunde, damit man Änderungen a
 bewerten kann, ohne jedes Mal den Unity-Editor zu öffnen. Gedacht für Claude-Threads in der Cloud, funktioniert aber
 auch lokal.
 
+> **Seit 21.12.2026 rechnet `run` standardmäßig mit dem C++-Kern `SimCore/`** (Quelle der Simulation, siehe
+> `SimCore/PORTING.md`). Der C#-Kern unter `Assets/AntSim/Runtime` ist eingefroren; `--engine cs` nutzt ihn noch zum
+> Vergleich. `SimCore/compare.sh` vergleicht beide Tick für Tick.
+
 ## Schnellstart
 
 ```bash
