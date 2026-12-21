@@ -10,6 +10,8 @@
 #include "ProceduralMeshComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "HAL/PlatformTime.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
+#include "ProfilingDebugging/CsvProfiler.h"
 
 #include "antsim/SimWorld.h"
 #include "antsim/SettingsTable.h"
@@ -125,8 +127,20 @@ UMaterialInterface* AAntTerrarium::Colored(UMaterialInterface* Preferred, const 
 
 AAntTerrarium::~AAntTerrarium() { FreeSim(); }
 
+void AAntTerrarium::WaitForSim() const
+{
+	if (SimTask.IsValid() && !SimTask.IsCompleted())
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Warten);
+		SimTask.Wait();
+	}
+}
+
 void AAntTerrarium::FreeSim()
 {
+	WaitForSim();
+	SimTask = UE::Tasks::FTask();
+	PendingTicks = 0;
 	delete Sim;
 	Sim = nullptr;
 }
@@ -168,12 +182,15 @@ void AAntTerrarium::InitSimulation()
 
 	SandMesh->ClearAllMeshSections();
 	XRayMesh->ClearAllMeshSections();
+	for (UProceduralMeshComponent* C : SandChunks) if (C) C->ClearAllMeshSections();
+	for (UProceduralMeshComponent* C : XRayChunks) if (C) C->ClearAllMeshSections();
 	LoadDefaultMaterials();
 	BuildStaticParts();
 	ApplyMaterials();
 	S.World.Soil.MarkAllDirty();
 	// Erstes Bild: alle Chunks sofort bauen
-	RemeshDirtyChunks(INT32_MAX);
+	RemeshDirtyChunks(INT32_MAX, 1e9f);
+	CacheTexts();
 }
 
 bool AAntTerrarium::ApplySimSetting(const FString& Key, const FString& Value, FString& OutError)
@@ -190,6 +207,7 @@ bool AAntTerrarium::ApplySimSetting(const FString& Key, const FString& Value, FS
 		return false;
 	}
 	SettingOverrides.Add(Key, Value);
+	WaitForSim();
 	if (Sim && Sim->bInitialized)
 	{
 		::ApplySetting(Sim->Soil, Sim->Ants, Sim->Motion, K, V, Err);
@@ -201,6 +219,7 @@ bool AAntTerrarium::ApplySimSetting(const FString& Key, const FString& Value, FS
 bool AAntTerrarium::GetSimSetting(const FString& Key, FString& OutValue) const
 {
 	if (!Sim) { OutValue = TEXT("Simulation läuft nicht"); return false; }
+	WaitForSim();
 	std::string V, Err;
 	const bool bOk = ::GetSetting(Sim->Soil, Sim->Ants, Sim->Motion, TCHAR_TO_UTF8(*Key), V, Err);
 	OutValue = UTF8_TO_TCHAR((bOk ? V : Err).c_str());
@@ -210,6 +229,7 @@ bool AAntTerrarium::GetSimSetting(const FString& Key, FString& OutValue) const
 FString AAntTerrarium::ListSimSettings() const
 {
 	if (!Sim) return FString();
+	WaitForSim();
 	return UTF8_TO_TCHAR(::ListSettingsText(Sim->Soil, Sim->Ants, Sim->Motion).c_str());
 }
 
@@ -304,35 +324,27 @@ void AAntTerrarium::BuildStaticParts()
 	}
 }
 
+CSV_DEFINE_CATEGORY(AntsEverywhere, true);
+
 void AAntTerrarium::Tick(float DeltaSeconds)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Tick);
 	Super::Tick(DeltaSeconds);
 	if (!Sim || !Sim->bInitialized) return;
 	FAntSimState& S = *Sim;
 	const float TickSeconds = AntSim::SimWorld::TickSeconds;
 
-	// --- Simulation: so viele Ticks, wie die Zeit verlangt, aber höchstens MaxSimMsPerFrame Rechenzeit
+	// --- Simulation: Sie rechnet auf einem Hintergrund-Thread, während Unreal das letzte Bild zeichnet (LaunchSim
+	// am Ende dieses Ticks). Hier wird der Durchlauf abgeholt; meist ist er schon fertig. Zwischen hier und LaunchSim
+	// liest und ändert nur der Spiel-Thread die Simulation (Sand-Meshes, Ameisen zeichnen, Bedienfeld-Texte).
 	const double T0 = FPlatformTime::Seconds();
-	int32 Ticks = 0;
-	if (!bPaused)
-	{
-		TickAccumulator += DeltaSeconds * TimeScale / TickSeconds;
-		int32 Want = (int32)TickAccumulator;
-		TickAccumulator -= Want;
-		const int32 Batch = 4;
-		while (Ticks < Want)
-		{
-			int32 n = FMath::Min(Batch, Want - Ticks);
-			S.World.ScheduleTicks(n);
-			Ticks += n;
-			if ((FPlatformTime::Seconds() - T0) * 1000.0 > MaxSimMsPerFrame)
-			{
-				TickAccumulator = 0.0; // Rechner kommt nicht hinterher: Zeitraffer wird gedeckelt
-				break;
-			}
-		}
-		if (Ticks > 0) S.World.AfterTicks();
-	}
+	WaitForSim();
+	Perf.SimWaitMs = (float)((FPlatformTime::Seconds() - T0) * 1000.0);
+	const int32 Ticks = PendingTicks;
+	PendingTicks = 0;
+	Perf.SimTicks = Ticks;
+	Perf.SimTaskMs = (float)PendingTaskMs;
+	PendingTaskMs = 0.0;
 	if (DeltaSeconds > 0.f)
 		EffectiveSpeed = FMath::Lerp(EffectiveSpeed, Ticks * TickSeconds / DeltaSeconds, 0.05f);
 	const float BodyDt = bPaused ? 0.f : FMath::Min(DeltaSeconds * TimeScale, Ticks * TickSeconds + TickSeconds);
@@ -358,21 +370,114 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		LastCutDepth = CutDepth;
 		S.World.Soil.MarkAllDirty();
 	}
-	RemeshDirtyChunks(24);
-	SimMilliseconds = FMath::Lerp(SimMilliseconds, (float)((FPlatformTime::Seconds() - T0) * 1000.0), 0.1f);
-
-	DrawAnts(BodyDt);
-	if (bShowPheromones) DrawPheromones();
-	else if (TrailMarks->GetInstanceCount() > 0)
+	SyncChunkVisibility();
 	{
-		TrailMarks->ClearInstances();
-		DigMarks->ClearInstances();
-		FoodMarks->ClearInstances();
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Remesh);
+		const double R0 = FPlatformTime::Seconds();
+		RemeshDirtyChunks(24, MaxRemeshMsPerFrame);
+		Perf.RemeshMs = (float)((FPlatformTime::Seconds() - R0) * 1000.0);
+	}
+	SimMilliseconds = FMath::Lerp(SimMilliseconds, Perf.SimTaskMs, 0.1f);
+
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Ameisen);
+		const double A0 = FPlatformTime::Seconds();
+		DrawAnts(BodyDt);
+		Perf.CreaturesMs = (float)((FPlatformTime::Seconds() - A0) * 1000.0);
+	}
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Duft);
+		const double P0 = FPlatformTime::Seconds();
+		if (bShowPheromones) DrawPheromones();
+		else if (TrailMarks->GetInstanceCount() > 0)
+		{
+			TrailMarks->ClearInstances();
+			DigMarks->ClearInstances();
+			FoodMarks->ClearInstances();
+		}
+		Perf.PheromoneMs = (float)((FPlatformTime::Seconds() - P0) * 1000.0);
+	}
+	CacheTexts();
+
+	CSV_CUSTOM_STAT(AntsEverywhere, SimTicks, Perf.SimTicks, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, SimTaskMs, Perf.SimTaskMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, SimWaitMs, Perf.SimWaitMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, RemeshMs, Perf.RemeshMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, RemeshChunks, Perf.RemeshChunks, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, CreaturesMs, Perf.CreaturesMs, ECsvCustomStatOp::Set);
+
+	// Nächsten Durchlauf starten: rechnet, während der Rest des Bildes läuft
+	LaunchSim(DeltaSeconds);
+}
+
+void AAntTerrarium::LaunchSim(float DeltaSeconds)
+{
+	if (bPaused || !Sim || !Sim->bInitialized) return;
+	const float TickSeconds = AntSim::SimWorld::TickSeconds;
+	TickAccumulator += DeltaSeconds * TimeScale / TickSeconds;
+	const int32 Want = (int32)TickAccumulator;
+	if (Want <= 0) return;
+	// Was nicht in die Zeit passt, fällt weg (Zeitraffer wird gedeckelt statt die Bildrate zu drücken)
+	TickAccumulator -= Want;
+	const double BudgetMs = FMath::Clamp(DeltaSeconds * 1000.f * 0.9f, MinSimMsPerFrame, FMath::Max(MinSimMsPerFrame, MaxSimMsPerFrame));
+	FAntSimState* St = Sim;
+	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs]()
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Ticks);
+		const double T0 = FPlatformTime::Seconds();
+		int32 Done = 0;
+		while (Done < Want)
+		{
+			const int32 n = FMath::Min(4, Want - Done);
+			St->World.ScheduleTicks(n);
+			Done += n;
+			if ((FPlatformTime::Seconds() - T0) * 1000.0 > BudgetMs) break;
+		}
+		St->World.AfterTicks();
+		PendingTicks = Done;
+		PendingTaskMs = (FPlatformTime::Seconds() - T0) * 1000.0;
+	});
+}
+
+UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk)
+{
+	TArray<TObjectPtr<UProceduralMeshComponent>>& List = bForXRay ? XRayChunks : SandChunks;
+	if (List.Num() <= Chunk) List.SetNum(Chunk + 1);
+	if (UProceduralMeshComponent* C = List[Chunk]) return C;
+	UProceduralMeshComponent* Parent = bForXRay ? XRayMesh.Get() : SandMesh.Get();
+	UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this,
+		FName(*FString::Printf(TEXT("%s_%03d"), bForXRay ? TEXT("Roentgen") : TEXT("Sand"), Chunk)), RF_Transient);
+	C->SetupAttachment(Parent);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCanEverAffectNavigation(false);
+	C->bUseAsyncCooking = true;
+	C->SetCastShadow(Parent->CastShadow);
+	C->SetVisibility(Parent->IsVisible());
+	C->RegisterComponent();
+	List[Chunk] = C;
+	return C;
+}
+
+void AAntTerrarium::SyncChunkVisibility()
+{
+	// Andere Stellen schalten SandMesh/XRayMesh sichtbar/unsichtbar; die Chunk-Meshes folgen ihren Eltern.
+	for (int32 k = 0; k < 2; k++)
+	{
+		UProceduralMeshComponent* Parent = k ? XRayMesh.Get() : SandMesh.Get();
+		const bool bVis = Parent && Parent->IsVisible();
+		const bool bShadow = Parent && Parent->CastShadow;
+		for (UProceduralMeshComponent* C : (k ? XRayChunks : SandChunks))
+		{
+			if (!C) continue;
+			if (C->IsVisible() != bVis) C->SetVisibility(bVis);
+			if (C->CastShadow != bShadow) C->SetCastShadow(bShadow);
+		}
 	}
 }
 
-void AAntTerrarium::RemeshDirtyChunks(int32 MaxChunks)
+void AAntTerrarium::RemeshDirtyChunks(int32 MaxChunks, float MaxMs)
 {
+	const double R0 = FPlatformTime::Seconds();
 	FAntSimState& S = *Sim;
 	AntSim::SoilSystem& Soil = S.World.Soil;
 	const AntSim::GridInfo g = Soil.Grid;
@@ -380,7 +485,6 @@ void AAntTerrarium::RemeshDirtyChunks(int32 MaxChunks)
 	cut.side = CutSide;
 	cut.depth = CutDepth;
 	cut.topY = Soil.SoilTop;
-	UProceduralMeshComponent* Target = bXRay ? XRayMesh.Get() : SandMesh.Get();
 	UMaterialInterface* Mat = bXRay ? (XRayInstance ? (UMaterialInterface*)XRayInstance.Get() : XRayMaterial.Get()) : SandMaterial.Get();
 	if (!bXRay && (!bRealisticSand || !Mat))
 	{
@@ -397,11 +501,20 @@ void AAntTerrarium::RemeshDirtyChunks(int32 MaxChunks)
 	TArray<FProcMeshTangent> Tan;
 
 	int32 Done = 0;
-	for (int32 ci = 0; ci < Soil.ChunkDirty.Length() && Done < MaxChunks; ci++)
+	Perf.DirtyChunksLeft = 0;
+	for (int32 ci = 0; ci < Soil.ChunkDirty.Length(); ci++)
 	{
 		if (Soil.ChunkDirty[ci] == 0) continue;
+		if (Done >= MaxChunks || (Done > 0 && (FPlatformTime::Seconds() - R0) * 1000.0 > MaxMs))
+		{
+			Perf.DirtyChunksLeft++;
+			continue;
+		}
 		Soil.ChunkDirty[ci] = 0;
 		Done++;
+		// Jeder Chunk hat sein eigenes Mesh. Im Röntgenbild wird die Röntgen-Hülle gebaut, die Sand-Chunks bleiben
+		// wie sie sind (unsichtbar) und werden beim Zurückschalten neu gebaut (MarkAllDirty).
+		UProceduralMeshComponent* Target = ChunkMesh(bXRay, ci);
 		int3 c(ci % g.chunks.x, (ci / g.chunks.x) % g.chunks.y, ci / (g.chunks.x * g.chunks.y));
 
 		int vc = 0, ic = 0;
@@ -430,7 +543,7 @@ void AAntTerrarium::RemeshDirtyChunks(int32 MaxChunks)
 
 		if (vc == 0 || ic == 0)
 		{
-			Target->ClearMeshSection(ci);
+			Target->ClearAllMeshSections();
 			continue;
 		}
 		V.SetNum(vc); N.SetNum(vc); UV.SetNum(vc);
@@ -443,9 +556,10 @@ void AAntTerrarium::RemeshDirtyChunks(int32 MaxChunks)
 		}
 		Tri.SetNum(ic);
 		for (int i = 0; i < ic; i++) Tri[i] = S.Indices[i];
-		Target->CreateMeshSection_LinearColor(ci, V, Tri, N, UV, Col, Tan, false);
-		Target->SetMaterial(ci, Mat);
+		Target->CreateMeshSection_LinearColor(0, V, Tri, N, UV, Col, Tan, false);
+		if (Target->GetMaterial(0) != Mat) Target->SetMaterial(0, Mat);
 	}
+	Perf.RemeshChunks = Done;
 }
 
 void AAntTerrarium::SetInstances(UInstancedStaticMeshComponent* C, const TArray<FTransform>& T)
@@ -532,12 +646,14 @@ void AAntTerrarium::Restart() { InitSimulation(); }
 void AAntTerrarium::WaterCenter()
 {
 	if (!Sim) return;
+	WaitForSim();
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	Sim->World.Soil.WaterAt(g.size.x / 2, g.size.z / 2, 40, 0.7f);
 }
 
 void AAntTerrarium::DryOut()
 {
+	WaitForSim();
 	if (Sim) Sim->World.Soil.DryOut();
 }
 
@@ -552,7 +668,22 @@ bool AAntTerrarium::RaycastSoil(const FVector& Origin, const FVector& Dir, FVect
 	float3 o = SimSpace::ToSim(T.InverseTransformPosition(Origin));
 	float3 d = SimSpace::ToSim(T.InverseTransformVectorNoScale(Dir).GetSafeNormal());
 	const float step = g.cell * 0.25f;
-	for (float t = 0.f; t < 500.f; t += step)
+	// Nur das Stück des Strahls ablaufen, das im Erdblock liegt (früher bis zu 20000 Schritte durch die Luft).
+	// Liest die Zellen ohne auf die Simulation zu warten: ein Bild alter Stand reicht für Schärfe und Gießen.
+	float t0 = 0.f, t1 = 500.f;
+	{
+		const float3 lo = g.origin, hi = g.origin + float3(g.size) * g.cell;
+		const float ov[3] = { o.x, o.y, o.z }, dv[3] = { d.x, d.y, d.z }, lv[3] = { lo.x, lo.y, lo.z }, hv[3] = { hi.x, hi.y, hi.z };
+		for (int a = 0; a < 3; a++)
+		{
+			if (FMath::Abs(dv[a]) < 1e-6f) { if (ov[a] < lv[a] || ov[a] > hv[a]) return false; continue; }
+			float ta = (lv[a] - ov[a]) / dv[a], tb = (hv[a] - ov[a]) / dv[a];
+			if (ta > tb) Swap(ta, tb);
+			t0 = FMath::Max(t0, ta); t1 = FMath::Min(t1, tb);
+		}
+		if (t0 > t1) return false;
+	}
+	for (float t = t0; t <= t1 + step; t += step)
 	{
 		float3 p = o + d * t;
 		int3 c = g.WorldToCell(p);
@@ -572,7 +703,9 @@ bool AAntTerrarium::RaycastSoil(const FVector& Origin, const FVector& Dir, FVect
 bool AAntTerrarium::WaterAtRay(const FVector& Origin, const FVector& Dir)
 {
 	FVector Hit;
-	if (!Sim || !RaycastSoil(Origin, Dir, Hit)) return false;
+	if (!Sim) return false;
+	WaitForSim();
+	if (!RaycastSoil(Origin, Dir, Hit)) return false;
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	int3 c = g.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(Hit)));
 	Sim->World.Soil.WaterAt(c.x, c.z, 14, 0.6f);
@@ -603,7 +736,7 @@ float AAntTerrarium::SoilTopWorldZ() const
 	return GetActorLocation().Z + Sim->World.Soil.SoilTop * Sim->Soil.cellSize;
 }
 
-FString AAntTerrarium::StatusText() const
+FString AAntTerrarium::BuildStatusText() const
 {
 	if (!Sim) return FString();
 	// Sim zeigt auf nicht-konstante Daten; die Kern-Methoden (AverageMoisture, ActiveAnts …) sind nicht const
@@ -621,7 +754,7 @@ FString AAntTerrarium::StatusText() const
 		SimMilliseconds, EffectiveSpeed);
 }
 
-FString AAntTerrarium::ColonyText() const
+FString AAntTerrarium::BuildColonyText() const
 {
 	if (!Sim) return FString();
 	const auto& St = Sim->World.Ants.Stats;
@@ -631,4 +764,11 @@ FString AAntTerrarium::ColonyText() const
 		St[AntStat::Callows], St[AntStat::Nurses], St[AntStat::NestWorkers], St[AntStat::Foragers],
 		St[AntStat::Resting], St[AntStat::Digging], St[AntStat::Carrying], St[AntStat::Outside], St[AntStat::Trapped],
 		St[AntStat::Satiety], St[AntStat::Hungry], St[AntStat::KnowFood]);
+}
+
+void AAntTerrarium::CacheTexts()
+{
+	if (!Sim) return;
+	CachedStatus = BuildStatusText();
+	CachedColony = BuildColonyText();
 }
