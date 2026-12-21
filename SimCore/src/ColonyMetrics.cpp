@@ -44,6 +44,8 @@ namespace AntSim
         }
     }
 
+    void ColonyMetricsHygiene(const SimWorld& w, MetricList& out);
+
     void ColonyMetrics(const SimWorld& w, MetricList& out)
     {
         auto add = [&](const char* k, double v) { out.push_back({k, v}); };
@@ -174,6 +176,25 @@ namespace AntSim
             add("brut.getragen", carried);
             add("brut.tiefe_mittel_mm", nbr ? depth / nbr : 0.0);
         }
+        ColonyMetricsHygiene(w, out);
+    }
+
+    /// Hygiene und Alarm (Paket K): Zähler aus HygieneStat / AlarmStat.
+    void ColonyMetricsHygiene(const SimWorld& w, MetricList& out)
+    {
+        static const char* hy[] = {"hygiene.toiletten", "hygiene.toilettenbesuche", "hygiene.abfall_innen", "hygiene.abfall_haufen",
+                                   "hygiene.abfall_gemacht", "hygiene.abfall_hinaus", "hygiene.schimmel", "hygiene.sporen_promille",
+                                   "hygiene.sporen_max_promille", "hygiene.kontakte", "hygiene.selbst_putzen", "hygiene.fremd_putzen",
+                                   "hygiene.sporen_tote", "hygiene.brut_tot", "hygiene.draussen_gehalten"};
+        static const char* al[] = {"alarm.erregt", "alarm.duft_gebend", "alarm.eindringlinge", "alarm.betastet", "alarm.erkannt",
+                                   "alarm.angriffe", "alarm.zurueckgewichen", "alarm.eindringlinge_tot", "alarm.arbeiterinnen_tot",
+                                   "alarm.waechterinnen", "alarm.brut_gerettet", "alarm.flucht", "alarm.sichere_kammer"};
+        const NativeArray<int>& h = w.Hygiene.Stats;
+        if (h.IsCreated())
+            for (int i = 0; i < std::min(h.Length(), (int)(sizeof hy / sizeof *hy)); i++) out.push_back({hy[i], h[i]});
+        const NativeArray<int>& a = w.Alarm.Stats;
+        if (a.IsCreated())
+            for (int i = 0; i < std::min(a.Length(), (int)(sizeof al / sizeof *al)); i++) out.push_back({al[i], a[i]});
     }
 
     std::string ColonyMetricsText(const SimWorld& w)
