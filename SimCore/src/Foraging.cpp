@@ -396,18 +396,17 @@ namespace AntSim
     {
         for (int k = 0; k < Sources.Length(); k++) Sources[k].radius = 0.0f;
         int n = 0;
-        for (int k = 0; k < w.Habitat.Items.Length() && n < Sources.Length(); k++)
+        for (int k = 0; w.Habitat.On && k < w.Habitat.Items.Length() && n < Sources.Length(); k++)
         {
             const HabitatItem& it = w.Habitat.Items[k];
             byte kind;
-            if (it.kind == HabitatItem::SugarWater || it.kind == HabitatItem::Plant) kind = ForageSource::Sugar;
-            else if (it.kind == HabitatItem::Protein) kind = ForageSource::Protein;
-            else if (it.kind == HabitatItem::Water) kind = ForageSource::Water;
+            // Eiweiß, Wasser und Honigtau kommen dazu, sobald die Ernährung sie aufnimmt
+            if (it.kind == HabitatItem::SugarWater) kind = ForageSource::Sugar;
             else continue;
             ForageSource& s = Sources[n++];
-            s.pos = it.pos; s.radius = math::max(1.0f, math::max(it.half.x, it.half.z) + 1.0f);
-            s.amount = it.endless ? 1e6f : it.amount;
-            s.molar = it.kind == HabitatItem::Plant ? 0.6f : 1.0f;
+            s.pos = it.pos; s.radius = math::max(1.0f, it.reach);
+            s.amount = it.amount;
+            s.molar = it.molar;
             s.kind = kind; s.item = k;
         }
         if (n > 0) return;
@@ -622,7 +621,7 @@ namespace AntSim
         v.on = (byte)(v.s.foragingOn && w.Ants.FoodOn && Minds.IsCreated() && w.Ants.Food.Length() == Minds.Length() ? 1 : 0);
         if (v.on == 0) return v;
         v.grid = w.Soil.Grid; v.entrance = w.Ants.NestEntrance; v.dt = tickSeconds;
-        v.light = w.Clock.DayPhase() < 0.5f ? 1.0f : 0.0f;
+        v.light = w.Habitat.On ? w.Habitat.LampOn() : w.Clock.DayPhase() < 0.5f ? 1.0f : 0.0f;
         float t = w.Habitat.TemperatureAt(w, w.Ants.NestEntrance);
         // 23 °C am besten, 20 und 26 °C etwas schlechter (Blanchard 2021), Kälte und Hitze stoppen
         v.weather = t < 23.0f ? math::saturate((t - v.s.coldStop) / math::max(0.1f, 23.0f - v.s.coldStop)) : math::saturate((v.s.hotStop - t) / math::max(0.1f, v.s.hotStop - 23.0f));

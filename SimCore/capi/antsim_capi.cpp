@@ -99,6 +99,7 @@ ANTSIM_API int antsim_array(void* hp, const char* name, void** ptr, int* length,
     AntRigSystem& r = ((Handle*)hp)->rig;
     A("Rig", r, Legs) A("Rig", r, Joints) A("Rig", r, Detail)
     A("Food", w.Motion.Food, Food) A("Food", w.Motion.Food, LarvaFood) A("Food", w.Motion.Food, Sources) A("Food", w.Motion.Food, Stats)
+    A("Habitat", w.Habitat, Items) A("Habitat", w.Habitat, Aphids) A("Habitat", w.Habitat, PreyItems) A("Habitat", w.Habitat, Liquid) A("Habitat", w.Habitat, Heat) A("Habitat", w.Habitat, Stats)
 #undef A
     return 0;
 }

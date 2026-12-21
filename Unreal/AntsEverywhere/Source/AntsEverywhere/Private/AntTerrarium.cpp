@@ -93,6 +93,7 @@ struct FAntSimState
 	// der Bau neben der weiterlaufenden Simulation über mehrere Bilder laufen kann.
 	AntSim::NativeArray<AntSim::byte> SnapCells;
 	AntSim::NativeArray<float> SnapMoisture;
+	AntSim::NativeArray<AntSim::byte> SnapFill; // Füllstand je Zelle (Viertel), gleiche Momentaufnahme wie SnapCells
 
 	FAntSimState()
 	{
@@ -105,6 +106,7 @@ struct FAntSimState
 		Rig.Dispose();
 		if (SnapCells.IsCreated()) SnapCells.Dispose();
 		if (SnapMoisture.IsCreated()) SnapMoisture.Dispose();
+		if (SnapFill.IsCreated()) SnapFill.Dispose();
 	}
 
 	/// Kopiert Zellen und Feuchte um die Chunks (mit Rand für Glättung und Feuchte-Mittel) in die Boden-Kopie.
@@ -115,6 +117,8 @@ struct FAntSimState
 		const int32 N = SoilSys.Cells.Length();
 		if (!SnapCells.IsCreated() || SnapCells.Length() != N) { if (SnapCells.IsCreated()) SnapCells.Dispose(); SnapCells.Allocate(N); }
 		if (!SnapMoisture.IsCreated() || SnapMoisture.Length() != N) { if (SnapMoisture.IsCreated()) SnapMoisture.Dispose(); SnapMoisture.Allocate(N); }
+		const bool bFill = SoilSys.Fill.IsCreated() && SoilSys.Fill.Length() == N;
+		if (bFill && (!SnapFill.IsCreated() || SnapFill.Length() != N)) { if (SnapFill.IsCreated()) SnapFill.Dispose(); SnapFill.Allocate(N); }
 		constexpr int Margin = 4;
 		constexpr int CS = AntSim::GridInfo::ChunkSize;
 		for (int32 ci : List)
@@ -131,6 +135,7 @@ struct FAntSimState
 					const int i = g.Index(x0, y, z);
 					FMemory::Memcpy(&SnapCells[i], &SoilSys.Cells[i], Row * sizeof(AntSim::byte));
 					FMemory::Memcpy(&SnapMoisture[i], &SoilSys.Moisture[i], Row * sizeof(float));
+					if (bFill) { FMemory::Memcpy(&SnapFill[i], &SoilSys.Fill[i], Row * sizeof(AntSim::byte)); }
 				}
 		}
 	}
@@ -174,6 +179,9 @@ struct FAntSimState
 		const AntSim::GridInfo g = SoilSys.Grid;
 		const AntSim::NativeArray<AntSim::byte> Cells = bFromSnapshot ? SnapCells : SoilSys.Cells;
 		const AntSim::NativeArray<float> Moist = bFromSnapshot ? SnapMoisture : SoilSys.Moisture;
+		// Füllstand (Viertel-Ladungen): teilgefüllte Zellen kleiner zeichnen; leer = alle Zellen voll
+		AntSim::NativeArray<AntSim::byte> FillArr;
+		if (bFromSnapshot ? SnapFill.IsCreated() : SoilSys.Fill.IsCreated()) FillArr = bFromSnapshot ? SnapFill : SoilSys.Fill;
 		AntSim::CutInfo cut;
 		cut.side = Mode.CutSide;
 		cut.depth = Mode.CutDepth;
@@ -195,7 +203,7 @@ struct FAntSimState
 		{
 			AntSim::SurfaceNetsJob job;
 			job.grid = g; job.cut = cut; job.chunk = c; job.textureTile = 1.5f;
-			job.cells = Cells; job.moisture = Moist;
+			job.cells = Cells; job.moisture = Moist; job.fill = FillArr;
 			job.vertices = B.Vertices; job.normals = B.Normals; job.uvs = B.Uvs; job.wetness = B.Wetness; job.indices = B.Indices;
 			job.vertexMap = B.VertexMap; job.density = B.Density; job.counts = B.Counts;
 			job.Execute();
