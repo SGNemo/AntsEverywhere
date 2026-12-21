@@ -683,7 +683,7 @@ namespace AntSim
             if (initialized) Soil.DryOut();
         }
 
-        /// <summary>Findet die erste sichtbare Bodenzelle entlang eines Strahls (z. B. Mausklick).</summary>
+        /// <summary>Findet die erste sichtbare Bodenzelle entlang eines Strahls (z. B. Mausklick). Im Röntgenbild: den ersten Gang.</summary>
         public bool RaycastSoil(Ray ray, out int3 hit)
         {
             hit = default;
@@ -695,7 +695,12 @@ namespace AntSim
             {
                 int3 c = g.WorldToCell(o + d * t);
                 if (!g.InBounds(c)) continue;
-                if (Soil.Cells[g.Index(c)] != CellType.Air && !cut.IsCut(c, g.size))
+                if (cut.IsCut(c, g.size)) continue;
+                // Röntgen: die Erde ist unsichtbar, getroffen wird der erste Gang (z. B. für den Autofokus)
+                bool visible = xray
+                    ? Soil.Cells[g.Index(c)] == CellType.Air && c.y < Soil.InitialHeight[c.x + g.size.x * c.z]
+                    : Soil.Cells[g.Index(c)] != CellType.Air;
+                if (visible)
                 {
                     hit = c;
                     return true;

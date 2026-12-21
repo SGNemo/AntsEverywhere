@@ -12,8 +12,8 @@ Shader "AntSim/XRay"
         _ShallowColor("Farbe flach", Color) = (1.0, 0.62, 0.22, 1)
         _MidColor("Farbe mittel", Color) = (0.35, 0.85, 0.75, 1)
         _DeepColor("Farbe tief", Color) = (0.25, 0.45, 1.0, 1)
-        _DepthRange("Tiefe für 'tief' (cm)", Float) = 12
-        _Intensity("Helligkeit", Range(0, 3)) = 0.9
+        _DepthRange("Tiefe für 'tief' (cm)", Float) = 10
+        _Intensity("Helligkeit", Range(0, 3)) = 0.75
         _Fill("Grundleuchten der Wände", Range(0, 1)) = 0.12
         _RimPower("Kanten-Schärfe", Range(0.5, 8)) = 2.2
     }
