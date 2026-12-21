@@ -47,7 +47,12 @@ namespace AntSim
 
     struct OrderField
     {
-        static constexpr byte Out = 0, Rest = 1, BroodRoom = 2, Toilet = 3, Safe = 4, Count = 5;
+        static constexpr byte Out = 0;
+        static constexpr byte Rest = 1;
+        static constexpr byte BroodRoom = 2;
+        static constexpr byte Toilet = 3;
+        static constexpr byte Safe = 4;
+        static constexpr byte Count = 5;
     };
 
     struct AntOrder
