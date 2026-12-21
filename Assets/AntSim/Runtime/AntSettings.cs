@@ -6,13 +6,15 @@ namespace AntSim
 {
     public static class AntState
     {
-        public const byte Explore = 0; // sucht eine Grabstelle
-        public const byte Carry = 1;   // trägt ein Korn nach oben
-        public const byte Unborn = 2;  // noch nicht geschlüpft (Kolonie wächst erst noch)
+        public const byte Explore = 0; // Gräberin: sucht eine Grabstelle oder gräbt
+        public const byte Carry = 1;   // trägt ein Korn nach draußen
+        public const byte Unborn = 2;  // noch nicht geschlüpft (liegt noch als Brut in der Brutkammer)
+        public const byte Rest = 3;    // ruht in einer Kammer (Amme: bei der Brut)
+        public const byte Queen = 4;   // die Königin (bleibt in der Brutkammer)
     }
 
     /// <summary>
-    /// Einstellungen für das Verhalten der Ameisen (graben, tragen, ablegen, Duftstoffe, Kammern, Koloniewachstum).
+    /// Einstellungen für das Verhalten der Ameisen (graben, tragen, ablegen, Duftstoffe, Kammern, Königin, Brut, Rollen).
     /// Einheit für Längen: Zentimeter, Zeit: Sekunden. Kann im Unity-Inspector unter "Ameisen" verändert werden.
     /// (Gehört zum Bereich Ameisenverhalten – Sandphysik steht in SoilSettings.)
     /// </summary>
@@ -24,39 +26,75 @@ namespace AntSim
         [Range(0f, 0.5f)] public float traitSpread = 0.15f; // jede Ameise ist etwas anders (Grabeifer, Tempo), ±15 %
         public bool colonyGrows = true;          // Bau in Stufen: Kolonie startet klein, neue Arbeiterinnen schlüpfen nach und nach
         public int startWorkers = 20;            // so viele Arbeiterinnen gibt es am Anfang
-        public float hatchSeconds = 12f;         // alle so viele simulierte Sekunden schlüpft eine neue Arbeiterin
+        public float hatchSeconds = 12f;         // so oft legt die Königin ein Ei (= so oft schlüpft später eine Arbeiterin)
         public float antSpeed = 0.8f;            // cm/s, Lasius niger läuft ca. 0,5–2 cm/s
+
+        [Header("Königin und Brut (Zeitraffer: echte Dauer ca. 8–10 Wochen)")]
+        public float eggSeconds = 60f;           // Ei → Larve
+        public float larvaSeconds = 60f;         // Larve → Puppe
+        public float pupaSeconds = 60f;          // Puppe → Arbeiterin
+        public float broodVolume = 6f;           // so viel Platz (mm³) braucht ein Stück Brut in der Kammer
+        public float queenVolume = 60f;          // so viel Platz braucht die Königin (mit Hofstaat)
+        public float nurseVolume = 12f;          // Ammen sitzen dicht gedrängt auf der Brut (mm³ je Amme)
+
+        [Header("Rollen (Reizschwelle, Ulrich et al. 2021)")]
+        public float nurseAge = 600f;            // so lange (s) bleibt eine junge Arbeiterin Amme bei der Brut
+        public float workRate = 0.01f;           // pro s: wie schnell eine Ruhende bei vollem Reiz zu arbeiten beginnt
+        public float stopRate = 0.01f;           // pro s: wie oft eine Gräberin wieder aufhört (Recherche: ca. 0,5–1 %/s)
+        public float thresholdMin = 0.15f;       // persönliche Reizschwelle zum Graben: von ...
+        public float thresholdMax = 0.9f;        // ... bis (jede Ameise anders)
+        public float nurseThreshold = 3f;        // Ammen graben nur, wenn ihre eigene Kammer zu eng wird
+
+        [Header("Graben")]
         public float digDuration = 3f;           // so viele Schritt-Längen dauert das Lösen eines Korns
         public float digChance = 0.00005f;       // Grundwahrscheinlichkeit pro Schritt, ein Korn zu lösen
         public float digPheromoneBoost = 5f;     // wie stark Grab-Duft das Graben anregt
+        public float branchChance = 0.02f;       // Graben ohne Grabduft (neuer Seitengang aus einer alten Gangwand), relativ
         public float tipSharpness = 25f;         // wie stark enge Gang-Enden bevorzugt werden (macht Gänge statt Höhlen)
-        [Header("Kammern (Lagerräume, Brutkammern)")]
-        public float chamberRadius = 8f;         // halbe Breite in Zellen (mm) → ca. 1,6 cm breit
-        public float chamberHeight = 3f;         // halbe Höhe in Zellen (mm) → ca. 6 mm hoch
-        public float chamberSpacing = 22f;       // Mindestabstand zwischen Kammern (mm)
-        public float chamberMinDepth = 15f;      // erst ab 1,5 cm Tiefe
-        public float chamberChance = 0.006f;     // Chance je gegrabenem Korn, hier eine neue Kammer zu planen
-        public float chamberTip = 8f;            // wie eifrig in einer geplanten Kammer in die Breite gegraben wird
+        public float slope = -0.45f;             // Lieblings-Neigung der Gänge (-1 = senkrecht runter, 0 = waagrecht)
+        public float slopeWidth = 0.5f;          // wie streng die Neigung eingehalten wird (kleiner = strenger)
+        public float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
+        public float glassStick = 4f;            // Gänge an der Scheibe bleiben an der Scheibe (wie in einer Ameisenfarm)
+        public float bottomMargin = 12f;         // so viele mm über dem Glasboden wird nicht mehr nach unten gegraben
+
+        [Header("Kammern (Brut, Ruhe, Vorräte)")]
+        public float chamberRadiusMin = 7f;      // halbe Länge einer Kammer in mm: von ...
+        public float chamberRadiusMax = 12f;     // ... bis
+        public float chamberHeight = 3.5f;       // halbe Höhe in mm → ca. 7 mm hoch (flach wie bei echten Lasius-Nestern)
+        public float chamberSpacing = 28f;       // Mindestabstand zwischen Kammermitten (mm)
+        public float chamberMinDepth = 12f;      // erst ab 1,2 cm Tiefe
+        public float chamberChance = 0.01f;      // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
+        public float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
+        public float restVolume = 30f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise
+        public float exitDig = 0.15f;            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben
+        public float entranceDepth = 35f;        // Kammern bis so tief (mm) können einen weiteren Eingang nach oben bekommen
+        public float entranceChance = 0.35f;     // ... mit dieser Wahrscheinlichkeit
+        public int exitLength = 6;               // die ersten so vielen mm eines neuen Ausgangs sind vorgezeichnet
+
         [Header("Grab-Feinheiten")]
         public float glassOpenness = 0.35f;       // 0 = Scheibe wirkt beim Graben wie Erde, 1 = wie offener Raum
         public float forwardDig = 3f;            // wie stark vor dem Kopf statt seitlich gegraben wird
-        public float digDownBias = 1.0f;          // Ameisen graben lieber nach unten
-        public float wallBoost = 1.5f;           // ... und gern an der Scheibe entlang (wie im echten Ameisenfarm-Glas)
+        public float wallBoost = 1.5f;           // nahe der Scheibe wird lieber gegraben
         public float dropChance = 0.06f;         // Ablegen an der Oberfläche pro Schritt
         public float moundBoost = 2f;            // lieber dort ablegen, wo schon Körner liegen
         public float entranceAvoid = 3f;         // nicht direkt auf dem Eingang ablegen
+        public float entranceClear = 30f;        // im Umkreis von so vielen mm um den Eingang wird nichts abgelegt, bis zum Doppelten seltener
+        public float clearDig = 0.1f;            // wie eifrig lose Körner im Nest weggeräumt werden (pro Schritt)
         public float maxCarryTime = 300f;        // danach wird das Korn irgendwo abgelegt
+        public float trappedDrop = 20f;          // eingeschlossene Trägerin legt ihr Korn nach so vielen s ab und gräbt sich frei
         public int minSurfaceSteps = 20;         // Körner mindestens so viele Schritte vom Eingang weg tragen
         public float persistence = 1.4f;         // Neigung geradeaus zu laufen
-        public float upBias = 1.3f;              // Trägerinnen laufen nach oben
+        public float upBias = 1.3f;              // Trägerinnen laufen nach oben (wenn sie den Weg noch nicht kennen)
         public float homeBias = 0.7f;            // draußen zurück zum Nesteingang
-        public float downBias = 0.2f;            // auf der Spur laufen Leere nach unten
+        public float downBias = 0.2f;            // Gräberinnen laufen im Nest leicht nach unten
+        public float navigate = 2f;              // wie zielstrebig Ameisen den bekannten Weg (raus / zur Kammer) nehmen
+        public float restPause = 8f;             // Ruhende bewegen sich so viel langsamer
         public float trailFollow = 5f;
         public float digFollow = 8f;
         public int minClearance = 12;            // so viel Platz (freie Nachbarzellen von 26) braucht eine Ameise
         public float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
         public float nestVolumePerAnt = 50f;     // Grab-Stopp: so viele mm³ Nest pro Ameise (Toffin 2009: ca. 0,3 cm² × 2 mm)
-        public float crowdAvoid = 0.4f;          // Ameisen gehen Gedränge aus dem Weg
+        public float crowdAvoid = 0.4f;          // Gräberinnen gehen Gedränge aus dem Weg
         public float crowding = 0.6f;            // Gedränge bremst das Graben je Ameise (lässt Gänge verzweigen)
 
         [Header("Duftstoffe (Pheromone)")]
@@ -73,35 +111,46 @@ namespace AntSim
     /// <summary>Blittable Kopie der Ameisen-Einstellungen für Burst-Jobs.</summary>
     public struct AntParams
     {
-        public float antSpeed, digDuration, digChance, digPheromoneBoost, digDownBias, wallBoost;
-        public float dropChance, moundBoost, entranceAvoid, maxCarryTime;
+        public float antSpeed, digDuration, digChance, digPheromoneBoost, branchChance, wallBoost;
+        public float dropChance, moundBoost, entranceAvoid, entranceClear, clearDig, maxCarryTime, trappedDrop;
         public int minSurfaceSteps;
         public float persistence, upBias, homeBias, downBias, trailFollow, digFollow, glassWalk;
         public float crowding, crowdAvoid, tipSharpness, forwardDig, glassOpenness;
         public float buildDeposit, buildBoost, buildFollow;
-        public float chamberRadius, chamberHeight, chamberSpacing, chamberMinDepth, chamberChance, chamberTip;
+        public float chamberRadiusMin, chamberRadiusMax, chamberHeight, chamberSpacing, chamberMinDepth, chamberChance, chamberDig;
+        public float restVolume, exitDig, entranceDepth, entranceChance;
+        public int exitLength;
         public int minClearance;
         public float trailDeposit, digDeposit;
+        public float slope, slopeWidth, mergeAvoid, glassStick, bottomMargin, navigate, restPause;
+        public float nurseAge, workRate, stopRate, nurseThreshold;
+        public float eggSeconds, larvaSeconds, pupaSeconds, broodVolume, queenVolume, nurseVolume;
 
         public static AntParams From(AntSettings s)
         {
             return new AntParams
             {
                 antSpeed = s.antSpeed, digDuration = s.digDuration, digChance = s.digChance,
-                digPheromoneBoost = s.digPheromoneBoost, digDownBias = s.digDownBias, wallBoost = s.wallBoost,
-                dropChance = s.dropChance, moundBoost = s.moundBoost, entranceAvoid = s.entranceAvoid,
-                maxCarryTime = s.maxCarryTime, minSurfaceSteps = s.minSurfaceSteps, persistence = s.persistence, upBias = s.upBias, homeBias = s.homeBias,
+                digPheromoneBoost = s.digPheromoneBoost, branchChance = s.branchChance, wallBoost = s.wallBoost,
+                dropChance = s.dropChance, moundBoost = s.moundBoost, entranceAvoid = s.entranceAvoid, entranceClear = s.entranceClear, clearDig = s.clearDig,
+                maxCarryTime = s.maxCarryTime, trappedDrop = s.trappedDrop, minSurfaceSteps = s.minSurfaceSteps, persistence = s.persistence, upBias = s.upBias, homeBias = s.homeBias,
                 downBias = s.downBias, trailFollow = s.trailFollow, digFollow = s.digFollow,
                 glassWalk = s.glassWalk, minClearance = s.minClearance, trailDeposit = s.trailDeposit, digDeposit = s.digDeposit,
                 crowding = s.crowding, crowdAvoid = s.crowdAvoid,
                 buildDeposit = s.buildDeposit, buildBoost = s.buildBoost, buildFollow = s.buildFollow, tipSharpness = s.tipSharpness, forwardDig = s.forwardDig, glassOpenness = s.glassOpenness,
-                chamberRadius = s.chamberRadius, chamberHeight = s.chamberHeight, chamberSpacing = s.chamberSpacing,
-                chamberMinDepth = s.chamberMinDepth, chamberChance = s.chamberChance, chamberTip = s.chamberTip,
+                chamberRadiusMin = s.chamberRadiusMin, chamberRadiusMax = s.chamberRadiusMax, chamberHeight = s.chamberHeight,
+                chamberSpacing = s.chamberSpacing, chamberMinDepth = s.chamberMinDepth, chamberChance = s.chamberChance, chamberDig = s.chamberDig,
+                restVolume = s.restVolume, exitDig = s.exitDig, entranceDepth = s.entranceDepth, entranceChance = s.entranceChance, exitLength = s.exitLength,
+                slope = s.slope, slopeWidth = s.slopeWidth, mergeAvoid = s.mergeAvoid, glassStick = s.glassStick, bottomMargin = s.bottomMargin,
+                navigate = s.navigate, restPause = s.restPause,
+                nurseAge = s.nurseAge, workRate = s.workRate, stopRate = s.stopRate, nurseThreshold = s.nurseThreshold,
+                eggSeconds = s.eggSeconds, larvaSeconds = s.larvaSeconds, pupaSeconds = s.pupaSeconds,
+                broodVolume = s.broodVolume, queenVolume = s.queenVolume, nurseVolume = s.nurseVolume,
             };
         }
     }
 
-    /// <summary>Grobes Zählgitter (4 mm) für Gedränge: wie viele Ameisen stehen in der Nähe?</summary>
+    /// <summary>Grobes Zählgitter (4 mm) für Gedränge: wie viele arbeitende Ameisen stehen in der Nähe?</summary>
     public struct CrowdGrid
     {
         public const int Cell = 4;
@@ -130,6 +179,9 @@ namespace AntSim
         public int grains;       // wie viele Körner diese Ameise schon getragen hat
         public float eagerness;  // persönlicher Grabeifer (um 1)
         public float pace;       // persönliches Lauftempo (um 1)
+        public float threshold;  // persönliche Reizschwelle fürs Graben (Ulrich et al. 2021)
+        public float age;        // Sekunden seit dem Schlüpfen (junge Arbeiterinnen sind Ammen)
+        public float size;       // Körpergröße relativ zur Arbeiterin (Königin ≈ 1,8; 0 = 1)
         public Unity.Mathematics.Random rng;
     }
 
@@ -141,9 +193,46 @@ namespace AntSim
         public byte moved;  // 1 = ist diesen Tick in eine neue Zelle angekommen
     }
 
+    /// <summary>Ein Stück Brut (Ei, Larve oder Puppe). Liegt in der Brutkammer, aus Puppen schlüpfen Arbeiterinnen.</summary>
+    public struct Brood
+    {
+        public const byte None = 0, Egg = 1, Larva = 2, Pupa = 3;
+        public int3 cell;
+        public byte stage;
+        public float age;     // Sekunden im jetzigen Stadium
+        public int worker;    // welche (noch ungeschlüpfte) Ameise daraus wird
+    }
+
     /// <summary>Zähler des Ameisenverhaltens (Index in AntSystem.Stats).</summary>
     public static class AntStat
     {
-        public const int Dug = 0, Dropped = 1, NestVolume = 2, Chambers = 3, Hatched = 4, Count = 5;
+        public const int Dug = 0, Dropped = 1, NestVolume = 2, Chambers = 3, Hatched = 4,
+            Eggs = 5, Larvae = 6, Pupae = 7, Resting = 8, Digging = 9, Carrying = 10, Nurses = 11, Homeless = 12, Trapped = 13,
+            Count = 14;
+    }
+
+    /// <summary>Kammer-Daten. Kammern sind flache Ellipsoide; an der Scheibe liegen sie als halbes Oval direkt am Glas.</summary>
+    public static class ChamberUtil
+    {
+        /// <summary>Liegt q in Kammer (center, shape)? shape = Halbachsen x, y, z und w = wie weit sie schon ausgebaut ist (0..1).</summary>
+        public static bool Inside(int3 q, float4 center, float4 shape)
+        {
+            if (center.w <= 0f) return false;
+            float s = shape.w;
+            float sh = 0.6f + 0.4f * s;           // Höhe wächst weniger mit als die Breite
+            float3 d = (float3)q - center.xyz;
+            float3 r = new float3(shape.x * s, shape.y * sh, shape.z * s);
+            r = math.max(r, 1.2f);
+            float3 t = d / r;
+            return math.dot(t, t) <= 1f;
+        }
+
+        /// <summary>Würfel um die Kammer (für schnelle Schleifen).</summary>
+        public static void Bounds(in GridInfo g, float4 center, float4 shape, out int3 lo, out int3 hi)
+        {
+            float3 r = shape.xyz + 1f;
+            lo = math.max((int3)math.floor(center.xyz - r), 0);
+            hi = math.min((int3)math.ceil(center.xyz + r), g.size - 1);
+        }
     }
 }

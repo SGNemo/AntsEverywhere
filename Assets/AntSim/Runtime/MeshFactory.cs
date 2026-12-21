@@ -87,6 +87,23 @@ namespace AntSim
             AddBox(v, n, uv, t, m);
         }
 
+        /// <summary>Einfaches Oval mit Radius 0,5 (Würfel 1 × 1 × 1 passt drumherum) – für Eier, Larven, Puppen.</summary>
+        public static Mesh Blob()
+        {
+            var v = new List<Vector3>();
+            var n = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var t = new List<int>();
+            AddEllipsoid(v, n, uv, t, Vector3.zero, new Vector3(0.5f, 0.5f, 0.5f), 6, 10);
+            var mesh = new Mesh { name = "AntSim Blob" };
+            mesh.SetVertices(v);
+            mesh.SetNormals(n);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(t, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         /// <summary>
         /// Ameise in Zentimetern, Füße auf y = 0, Kopf zeigt nach +Z. Gesamtlänge ca. 0,45 cm.
         /// </summary>

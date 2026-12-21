@@ -15,11 +15,13 @@ namespace AntSim
         public float antScale;
 
         [ReadOnly] public NativeArray<Ant> ants;
+        [ReadOnly] public NativeArray<Brood> brood;
         [ReadOnly] public NativeArray<byte> cells;
 
         public NativeArray<Matrix4x4> antMatrices;
         public NativeArray<Matrix4x4> grainMatrices;
-        public NativeArray<int> counts; // [0] Ameisen, [1] Körner
+        public NativeArray<Matrix4x4> broodMatrices;
+        public NativeArray<int> counts; // [0] Ameisen, [1] Körner, [2] Brut
 
         bool Solid(int3 q)
         {
@@ -62,8 +64,9 @@ namespace AntSim
                 quaternion rot = quaternion.LookRotationSafe(fwd, up);
                 float3 feet = pos - up * (grid.cell * 0.5f);
 
+                float size = a.size > 0f ? a.size : 1f; // Königin ist größer
                 if (na < antMatrices.Length)
-                    antMatrices[na++] = float4x4.TRS(feet, rot, new float3(antScale));
+                    antMatrices[na++] = float4x4.TRS(feet, rot, new float3(antScale * size));
 
                 if (a.state == AntState.Carry && ng < grainMatrices.Length)
                 {
@@ -71,8 +74,21 @@ namespace AntSim
                     grainMatrices[ng++] = float4x4.TRS(gp, rot, new float3(grid.cell * 0.6f));
                 }
             }
+            // Brut: Eier klein, Larven mittel, Puppen (Kokons) groß und länglich, alle hell
+            int nb = 0;
+            for (int b = 0; b < brood.Length && nb < broodMatrices.Length; b++)
+            {
+                Brood br = brood[b];
+                if (br.stage == Brood.None) continue;
+                if (cut.IsCut(br.cell, grid.size)) continue;
+                float s = br.stage == Brood.Egg ? 0.35f : br.stage == Brood.Larva ? 0.7f : 1f;
+                float3 scale = grid.cell * new float3(s, s * 0.8f, s * (br.stage == Brood.Pupa ? 2.2f : 1.3f));
+                float3 pos = grid.Center(br.cell) - new float3(0f, grid.cell * 0.5f - scale.y * 0.5f, 0f);
+                broodMatrices[nb++] = float4x4.TRS(pos, quaternion.RotateY(b * 2.39996f), scale);
+            }
             counts[0] = na;
             counts[1] = ng;
+            counts[2] = nb;
         }
     }
 
