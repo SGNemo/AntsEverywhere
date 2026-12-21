@@ -245,6 +245,8 @@ namespace AntSim
     /// (IJobParallelFor über Bricks)
     struct ANTSIM_API MoistureJob
     {
+        /// Kleinere Änderung je Schritt (5 s) gilt als Ruhe: der Brick bleibt, wie er ist.
+        static constexpr float Quiet = 2e-6f;
         GridInfo grid;
         SoilParams p;
         float seconds = 0.0f;

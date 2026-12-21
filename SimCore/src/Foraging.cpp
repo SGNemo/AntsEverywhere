@@ -471,7 +471,7 @@ namespace AntSim
             const HabitatItem& it = w.Habitat.Items[k];
             byte kind;
             const ForagingSettings& fs = w.Ants.Settings->foraging;
-            if (it.kind == HabitatItem::SugarWater) kind = ForageSource::Sugar;
+            if (it.kind == HabitatItem::SugarWater || it.kind == HabitatItem::SugarWater2) kind = ForageSource::Sugar;
             else if (it.kind == HabitatItem::Plant && fs.seekAphids) kind = ForageSource::Sugar;
             else if (it.kind == HabitatItem::Protein && fs.seekProtein) kind = ForageSource::Protein;
             else if (it.kind == HabitatItem::Water && fs.seekWater) kind = ForageSource::Water;

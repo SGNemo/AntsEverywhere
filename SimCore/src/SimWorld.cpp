@@ -52,13 +52,14 @@ namespace AntSim
             Year.ScheduleTick(*this, TickSeconds);
             if (Tick % 10 == 0) // Geländehöhe ändert sich langsam
                 Soil.ScheduleHeightMap();
+            Motion.Food.Bio = Bio; Motion.Food.World = this; // Energiebilanz je Tier (Nutrition, bioOn)
             Motion.ScheduleTick(TickSeconds, &Ants, &Soil);
             Ants.Traffic = Motion.Traffic; Ants.TrafficGrid = Motion.TrafficGrid; Ants.TrafficP = Motion.TrafficP();
             // Hunger und Futter aus der Bewegungsschicht an das Verhalten (Futtersuche, Rekrutierung)
             Ants.Food = Motion.Food.Food;
             Ants.FoodSources = Motion.Food.Sources;
             Ants.FoodOn = Motion.Food.Settings != nullptr && Motion.Food.Settings->enabled;
-            Ants.CropCapacity = Motion.Food.Settings != nullptr ? Motion.Food.Settings->cropCapacity : 0.6f;
+            Ants.CropCapacity = Motion.Food.Settings != nullptr ? Motion.Food.RefVolume() : 0.6f;
             Foraging.ScheduleTick(*this, TickSeconds);
             Hygiene.ScheduleTick(*this, TickSeconds);
             Alarm.ScheduleTick(*this, TickSeconds);

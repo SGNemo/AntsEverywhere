@@ -29,7 +29,7 @@ namespace AntSim
         float diffusion = 0.02f;          // Feuchte-Ausgleich pro Sekunde
         float gravityFlow = 0.015f;       // Wasser sickert nach unten ...
         float fieldCapacity = 0.5f;       // ... aber nur, was über diese Feuchte hinausgeht (Erde hält Wasser fest)
-        float evaporation = 0.0f;         // Verdunstung an der Oberfläche pro Sekunde (vorerst aus)
+        float evaporation = 1e-4f;        // Verdunstung an der äußeren Oberfläche pro Sekunde (Gefälle: Oberfläche links ≈ 7 %, rechts ≈ 8,5 % Wasser)
         float looseDrying = 0.004f;       // nur ausgeworfene lose Krümel draußen trocknen an der Luft
         float looseContact = 0.1f;        // Wasser wandert zwischen losen Krümeln so viel langsamer als in fester Erde
 
