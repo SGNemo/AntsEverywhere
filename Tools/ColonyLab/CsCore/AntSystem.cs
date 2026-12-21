@@ -46,6 +46,8 @@ namespace AntSim
         public NativeArray<int> Crowd;
         /// <summary>Zähler, Index siehe AntStat.</summary>
         public NativeArray<int> Stats;
+        /// <summary>Ameisen je Aufgabe (16 Aufgaben + schlafend), nur vom C++-Kern gefüllt.</summary>
+        public NativeArray<int> TaskCount;
         /// <summary>Tempo-Faktor je Ameise aus der Bewegungsschicht (AntMotion): 0 = steht gerade (Stopp, Putzen, Begegnung).</summary>
         public NativeArray<float> GaitSpeed;
         /// <summary>Futterspur auf der Oberfläche, je Spalte (x + Breite · z).</summary>
