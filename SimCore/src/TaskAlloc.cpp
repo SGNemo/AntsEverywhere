@@ -194,7 +194,7 @@ namespace AntSim
                 // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen
                 if (tk.task == Task::Rest && tk.since >= ts.minAwake && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
             }
-            else if (cold && distBrood[ci] <= 6 && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
+            else if (cold && distBrood[ci] <= 15 && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
         }
         tasks[i] = tk;
     }

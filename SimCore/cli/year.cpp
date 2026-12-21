@@ -269,7 +269,7 @@ int YearLive(SoilSettings soil, AntSettings ants, MotionSettings motion, uint se
         {
             const Ant& a = w.Ants.Ants[i];
             if (a.state == AntState::Unborn) continue;
-            n++; k += w.Ants.DistBrood[w.Soil.Grid.Index(a.cell)] <= 8;
+            n++; k += w.Ants.DistBrood[w.Soil.Grid.Index(a.cell)] <= 15;
         }
         return n ? 100.0 * k / n : 0; };
     int n; w.Step(200); double before = near(n);
