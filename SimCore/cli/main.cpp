@@ -388,11 +388,13 @@ namespace
     }
 }
 
+int YearCommand(const AntSim::YearSettings& s, int seeds, int years); // cli/year.cpp
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "antsim trace|run|bodies|params [Optionen]  (siehe SimCore/README.md)\n");
+        std::fprintf(stderr, "antsim trace|run|bodies|jahr|params [Optionen]  (siehe SimCore/README.md)\n");
         return 2;
     }
     std::string cmd = argv[1];
@@ -405,6 +407,7 @@ int main(int argc, char** argv)
     else if (cmd == "run") rc = Run(o);
     else if (cmd == "bodies") rc = Bodies(o);
     else if (cmd == "verkehr") rc = Verkehr(o);
+    else if (cmd == "jahr") { Settings s; rc = MakeSettings(o, s) ? YearCommand(s.ants.year, 40, 8) : 2; }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());
     Jobs::Shutdown();
     return rc;

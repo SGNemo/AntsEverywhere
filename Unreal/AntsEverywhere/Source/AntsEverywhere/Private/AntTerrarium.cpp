@@ -1,6 +1,7 @@
 #include "AntTerrarium.h"
 #include "SimSpace.h"
 #include "Ants/AntCreaturesComponent.h"
+#include "AntHabitatComponent.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -258,6 +259,8 @@ AAntTerrarium::AAntTerrarium()
 	// Ameisen, Königin, Brut, Honig, getragene Krümel (eigene Formen und Materialien, siehe Ants/)
 	Creatures = CreateDefaultSubobject<UAntCreaturesComponent>(TEXT("Lebewesen"));
 	Creatures->SetupAttachment(Root);
+	Habitat = CreateDefaultSubobject<UAntHabitatComponent>(TEXT("Umgebung"));
+	Habitat->SetupAttachment(Root);
 	TrailMarks = MakeISM(TEXT("Duft_Weg"), CubeMesh, false);
 	DigMarks = MakeISM(TEXT("Duft_Graben"), CubeMesh, false);
 	FoodMarks = MakeISM(TEXT("Duft_Futter"), CubeMesh, false);
@@ -322,6 +325,7 @@ void AAntTerrarium::EndPlay(const EEndPlayReason::Type Reason)
 void AAntTerrarium::InitSimulation()
 {
 	FreeSim();
+	if (Habitat) Habitat->ResetLayout();
 	Sim = new FAntSimState();
 	FAntSimState& S = *Sim;
 	if (AntCount > 0) S.Ants.antCount = AntCount;
@@ -430,35 +434,7 @@ void AAntTerrarium::ApplyXRayLighting(bool bOn)
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
-	if (!bOn)
-	{
-		for (const TPair<TWeakObjectPtr<UObject>, float>& KV : SavedLight)
-		{
-			UObject* O = KV.Key.Get();
-			if (ULightComponent* L = Cast<ULightComponent>(O)) { L->SetIntensity(KV.Value); }
-			else if (USkyLightComponent* Sky = Cast<USkyLightComponent>(O)) { Sky->SetIntensity(KV.Value); }
-		}
-		SavedLight.Reset();
-	}
-	else
-	{
-		for (TActorIterator<ALight> It(W); It; ++It)
-		{
-			if (ULightComponent* L = It->GetLightComponent())
-			{
-				if (!SavedLight.Contains(L)) { SavedLight.Add(L, L->Intensity); }
-				L->SetIntensity(SavedLight[L] * XRayLightScale);
-			}
-		}
-		for (TActorIterator<ASkyLight> It(W); It; ++It)
-		{
-			if (USkyLightComponent* Sky = It->GetLightComponent())
-			{
-				if (!SavedLight.Contains(Sky)) { SavedLight.Add(Sky, Sky->Intensity); }
-				Sky->SetIntensity(SavedLight[Sky] * XRayLightScale);
-			}
-		}
-	}
+	// Das Raumlicht dimmt UAntHabitatComponent (Tag/Nacht und Röntgen zusammen), hier nur das Zimmer.
 	// Zimmer-Hintergrund (Tag AE_Zimmer, gesetzt von ae_aufbau.py) im Röntgen-Modus ausblenden
 	for (TActorIterator<AActor> It(W); It; ++It)
 	{
@@ -826,6 +802,13 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 			if (PC->PlayerCameraManager)
 				cam = SimSpace::ToSim(GetActorTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation()));
 
+	// Feste Umgebung (Schalen, Futter, Pflanze, Licht nach Tageszeit, Anzeigen): UAntHabitatComponent
+	if (Habitat)
+	{
+		const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f;
+		Habitat->UpdateHabitat(W, bXRay, XRayLightScale, Dt);
+	}
+
 	// Körper bewegen, Beine auswählen und stellen, alle Lebewesen zeichnen: UAntCreaturesComponent
 	if (!Creatures) return;
 	Creatures->DetailDistance = DetailDistance;
@@ -888,6 +871,24 @@ void AAntTerrarium::WaterCenter()
 	WaitForSim();
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	Sim->World.Soil.WaterAt(g.size.x / 2, g.size.z / 2, 40, 0.7f);
+}
+
+bool AAntTerrarium::KeeperAction(const FString& Action, float Value, FString& OutMessage)
+{
+	if (!Sim || !Habitat) { OutMessage = TEXT("Kein Terrarium aktiv."); return false; }
+	WaitForSim();
+	if (Action.Equals(TEXT("heizen"), ESearchCase::IgnoreCase))
+	{
+		FString Err;
+		if (!ApplySimSetting(TEXT("tempMean"), FString::SanitizeFloat(FMath::Clamp(Value, 0.f, 40.f)), Err))
+		{
+			OutMessage = Err;
+			return false;
+		}
+	}
+	bool bOk = true;
+	OutMessage = Habitat->Keeper(Sim->World, Action, Value, bOk);
+	return bOk;
 }
 
 void AAntTerrarium::DryOut()

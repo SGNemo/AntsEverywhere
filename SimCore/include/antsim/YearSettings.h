@@ -1,12 +1,60 @@
-// Königin, Brut nach Wärmesumme, Jahreslauf, Sterblichkeit (Paket J).
-// Teil von AntSettings (siehe dort). Nach neuen Feldern: python3 SimCore/tools/gen_settings.py
+// Einstellungen für Königin, Brut und Jahreslauf (Paket J, Studien-Doc "Lebenszyklus", "Königin", "Brutpflege",
+// "Jahreszyklus", "Sterblichkeit"). Alle Zeiten in Kolonietagen, Temperaturen in °C. Einstellbar als year.<name>.
 #pragma once
-#include "antsim/umath.h"
 
 namespace AntSim
 {
     struct YearSettings
     {
-        bool yearOn = false;        // neuer Lebenslauf an (Paket J schaltet ihn ein, wenn er fertig ist)
+        bool yearOn = false;           // neuer Lebenslauf an (ersetzt alte Eiablage, Brutdauer in Sekunden und Lebensdauer)
+        // --- Start der Kolonie
+        int startStage = 0;            // 0 = Frühling nach dem 1. Winter, 1 = Gründung (Königin allein), 2 = nach dem 2. Winter (vorgespult)
+        int startLarvae = 38;          // so viele überwinterte Larven hat die Startkolonie (Keller & Passera 1990: 23,5 Arbeiterinnen, 38 Larven)
+        // --- Brut nach Wärmesumme: Entwicklung je Tag = (T − devZero) / Gradtage
+        float devZero = 15.0f;         // darunter keine Entwicklung
+        float devMax = 28.0f;          // darüber nicht schneller
+        float eggDegreeDays = 125.0f;
+        float larvaDegreeDays = 95.0f;
+        float pupaDegreeDays = 150.0f;
+        float broodSurvival = 0.7f;    // Anteil der Eier, aus denen eine Arbeiterin wird
+        float larvaePerWorker = 1.0f;  // mehr Larven je Arbeiterin werden nicht mehr voll gefüttert
+        // --- Königin
+        float layBase = 2.2f;          // Eier je Tag im Saisonmittel, die jede begattete Königin schafft (Gründung: 30-65 Brut in 17 Tagen)
+        float layPer100 = 1.8f;        // dazu so viele Eier je 100 Arbeiterinnen und Tag (Wachstum: 1,5-2; durch layMax ausgewachsen rund 1)
+        float layMax = 75.0f;          // Höchstleistung im Saisonmittel (Kolonie mit 5000 Tieren)
+        float layMinTemp = 20.0f;      // darunter legt sie nicht
+        float foundingBrood = 45.0f;   // so viel Brut zieht eine Gründungskönigin höchstens an (je Königin × 0,67..1,44)
+        float foundingLay = 3.5f;      // Eier je Tag in der Gründung
+        float firstEggDays = 4.0f;     // Tage vom Eingraben bis zum ersten Ei
+        float queenReserve = 12.5f;    // mg Reserve in der Gründung (27,6 -> 15,1 mg)
+        float naniticCost = 0.6f;      // mg Reserve je Gründungs-Arbeiterin
+        // --- Jahresuhr
+        float waveDays = 140.0f;       // Abstand von Legeschub zu Legeschub
+        float layDays = 115.0f;        // so lange legt sie je Schub (danach Pause bis zum nächsten)
+        float wavePeak = 20.0f;        // Tag mit der höchsten Legerate (die Eizahl gipfelt dann um Tag 20-40)
+        float pupateDays = 105.0f;     // nach diesem Tag des Schubs verpuppen sich Larven nicht mehr (Larvenruhe)
+        float noColdStrength = 0.5f;   // Legerate eines Schubs ohne vorherige Kälte
+        float coldTemp = 12.0f;        // höchstens so warm zählt als Kälte
+        float coldDays = 90.0f;        // so viele Kältetage setzen die Uhr zurück
+        float wakeDays = 9.0f;         // Tage in der Wärme, bis nach der Kälte das erste Ei kommt
+        // --- Kalender des Halters (Temperatur-Grundwert übers Jahr)
+        bool winter = true;            // Winterruhe geben
+        bool skipWinter = true;        // Winterruhe automatisch vorspulen
+        float summerTemp = 25.0f;
+        float winterTemp = 7.0f;       // +7 °C kostet weniger Arbeiterinnen als +2 °C
+        float warmDay = 74.0f;         // 15. März: es wird wärmer (2 °C je Tag)
+        float coolDay = 274.0f;        // 1. Oktober: es wird kühler (1 °C je Tag)
+        // --- Sterblichkeit je Kolonietag
+        float dieIndoor = 0.001f;
+        float dieForager = 0.003f;
+        float oldAge = 300.0f;         // ab hier verdoppelt sich das Risiko ...
+        float oldDouble = 100.0f;      // ... alle so viele Tage
+        float queenLife = 9000.0f;     // mittlere Lebensdauer der Königin (rund 25 Jahre)
+        // --- Geschlechtstiere und Schwarmflug
+        int sexualWorkers = 4000;      // ab so vielen Arbeiterinnen (in kleineren Terrarien: ab 95 % der Höchstzahl)
+        float sexualYears = 3.0f;      // und frühestens in diesem Alter der Kolonie
+        float sexualShare = 0.15f;     // Anteil der überwinterten Larven, die Geschlechtstiere werden (Annahme)
+        float flightTemp = 13.0f;      // Schwarmflug nur über dieser Temperatur
+        float flightWind = 6.3f;       // und unter diesem Wind (m/s)
     };
 }
