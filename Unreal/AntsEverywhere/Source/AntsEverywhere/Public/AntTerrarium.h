@@ -7,6 +7,7 @@
 
 class UProceduralMeshComponent;
 class UInstancedStaticMeshComponent;
+class UAntCreaturesComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
@@ -120,13 +121,8 @@ private:
 	UPROPERTY() TObjectPtr<USceneComponent> Root;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> SandMesh;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> XRayMesh;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> AntParts;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> AntRods;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CallowParts;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> CallowRods;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Grains;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Brood;
-	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Honey;
+	/// Ameisen, Königin, Brut, Honig, getragene Krümel (Private/Ants, Thread "Ameisen in Unreal darstellen")
+	UPROPERTY(VisibleAnywhere, Category = "Ameisen") TObjectPtr<UAntCreaturesComponent> Creatures;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;

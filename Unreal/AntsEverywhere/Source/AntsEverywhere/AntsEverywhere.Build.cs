@@ -10,6 +10,8 @@ public class AntsEverywhere : ModuleRules
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent", "AntSimCore",
 		});
-		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore",
+			// Ameisen-Formen werden zur Laufzeit als Static Meshes gebaut (Private/Ants)
+			"MeshDescription", "StaticMeshDescription" });
 	}
 }
