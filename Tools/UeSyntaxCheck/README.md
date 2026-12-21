@@ -1,0 +1,14 @@
+# UeSyntaxCheck
+
+Probe-Prüfung des Spielmoduls AntsEverywhere ohne Unreal (Cloud). `./check.sh` lässt clang -fsyntax-only über alle .cpp laufen,
+mit groben Ersatz-Headern für Unreal und dem echten SimCore.
+
+Fängt: falsche SimCore-Namen, Typen und Signaturen, Namensverdeckung (MSVC C4456–C4459, in Unreal ein Fehler), SimCore-Dateien,
+die im Unreal-Modus nicht kompilieren.
+
+Fängt NICHT: Fehler in Unreal-APIs (fast alles Unreal ist der Allestyp `UEAny`), UHT (UPROPERTY/UCLASS), MSVC-Eigenheiten
+(UE_LOG unter if/else ohne Klammern, C3878), Linker, Laufzeit.
+
+Bekanntes Rauschen (Stand 21.12.): Slate-Ausdrücke in AntPlayerController.cpp (unäres `+`, Lambda-Rückgabetypen),
+mehrdeutige Umwandlungen `float += UEAny` / `FName(UEAny)`, `WasInputKeyJustPressed`, AntTerrarium.cpp:599 (Init-Capture `List`,
+baut unter MSVC). Neue Meldungen außerhalb davon ansehen. Fehlt ein Unreal-Methodenname: in `ue_stub_base.h` bei UEAny ergänzen.
