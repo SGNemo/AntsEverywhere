@@ -350,6 +350,9 @@ void AAntTerrarium::InitSimulation()
 	BuildStaticParts();
 	ApplyMaterials();
 	S.World.Soil.MarkAllDirty();
+	// Körper einmal anlegen (sonst hätte das erste Bild noch keine; danach bewegt LaunchSim sie im Hintergrund)
+	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
+	LastBodyMs = 0.0;
 	// Erstes Bild: alle Chunks sofort bauen (parallel)
 	{
 		TArray<int32> All;
@@ -558,10 +561,10 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	PendingTicks = 0;
 	Perf.SimTicks = Ticks;
 	Perf.SimTaskMs = (float)PendingTaskMs;
+	Perf.BodyMs = (float)LastBodyMs;
 	PendingTaskMs = 0.0;
 	if (DeltaSeconds > 0.f)
 		EffectiveSpeed = FMath::Lerp(EffectiveSpeed, Ticks * TickSeconds / DeltaSeconds, 0.05f);
-	const float BodyDt = bPaused ? 0.f : FMath::Min(DeltaSeconds * TimeScale, Ticks * TickSeconds + TickSeconds);
 
 	// --- Ansicht umschalten (Röntgen, Schnitt) => betroffene Darstellung neu bauen
 	if (bXRay != bXRayShown)
@@ -625,7 +628,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Ameisen);
 		const double A0 = FPlatformTime::Seconds();
-		DrawAnts(BodyDt);
+		DrawAnts(-1.f); // Körper sind schon im Hintergrund-Durchlauf bewegt worden (LaunchSim)
 		Perf.CreaturesMs = (float)((FPlatformTime::Seconds() - A0) * 1000.0);
 	}
 	{
@@ -668,11 +671,12 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 		// Was nicht in die Zeit passt, fällt weg (Zeitraffer wird gedeckelt statt die Bildrate zu drücken)
 		TickAccumulator -= Want;
 	}
-	if (Want <= 0) return;
-	// Feste Zeit je Bild für die Simulation, damit der Zeitraffer die Bildrate nicht drückt.
-	const double BudgetMs = FMath::Max(2.0, (double)SimBudgetMs);
+	// Feste Zeit je Bild für Simulation + Körper, damit der Zeitraffer die Bildrate nicht drückt.
+	// Die Körper-Zeit des letzten Durchlaufs geht davon ab.
+	const double BudgetMs = FMath::Max(2.0, (double)SimBudgetMs - LastBodyMs);
+	const float WallDt = bPaused ? 0.f : DeltaSeconds * TimeScale;
 	FAntSimState* St = Sim;
-	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs]()
+	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs, WallDt, TickSeconds]()
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Ticks);
 		const double T0 = FPlatformTime::Seconds();
@@ -686,7 +690,17 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 		}
 		if (Done > 0) St->World.AfterTicks();
 		PendingTicks = Done;
-		PendingTaskMs = (FPlatformTime::Seconds() - T0) * 1000.0;
+		const double T1 = FPlatformTime::Seconds();
+		PendingTaskMs = (T1 - T0) * 1000.0;
+
+		// Körper (Kette, Kollision) gleich mit bewegen, auch im Hintergrund: Das Bild zeichnet danach nur noch
+		// Beine und Instanzen (UpdateCreatures mit BodyDt < 0).
+		{
+			TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Koerper);
+			const float BodyDt = FMath::Min(WallDt, Done * TickSeconds + TickSeconds);
+			St->World.Motion.ScheduleBodies(BodyDt, &St->World.Ants, &St->World.Soil);
+		}
+		LastBodyMs = (FPlatformTime::Seconds() - T1) * 1000.0;
 	});
 }
 
