@@ -1,0 +1,252 @@
+#include "Ants/AntCreaturesComponent.h"
+#include "SimSpace.h"
+
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "MeshDescription.h"
+#include "StaticMeshAttributes.h"
+#include "HAL/PlatformTime.h"
+
+#include "Core/AntMeshKit.h"
+#include "Core/AntPose.h"
+#include "antsim/SimWorld.h"
+#include "antsim/AntRig.h"
+#include "antsim/AntMotion.h"
+
+namespace
+{
+	const TCHAR* AntMaterialFolder = TEXT("/Game/AntsEverywhere/Materialien");
+
+	/// Lage wie SimSpace::TRS, aber als Quaternion (genauer als über Rotator).
+	FTransform AC_ToTransform(const AntVis::Inst& I)
+	{
+		const FVector F = SimSpace::ToUE(I.fwd), U = SimSpace::ToUE(I.up);
+		const FQuat Q = FRotationMatrix::MakeFromXZ(F.IsNearlyZero() ? FVector::ForwardVector : F, U.IsNearlyZero() ? FVector::UpVector : U).ToQuat();
+		// Mesh-Achsen (x Seite, y oben, z vorne) liegen im Unreal-Mesh als (X vorne, Y Seite, Z oben)
+		return FTransform(Q, SimSpace::ToUE(I.pos), FVector(I.scale.z, I.scale.x, I.scale.y));
+	}
+
+	/// Versteckte Instanz (statt Löschen: die Anzahl der Instanzen bleibt stabil, kein Neuaufbau je Bild).
+	const FTransform AC_Hidden(FQuat::Identity, FVector(0.0, 0.0, -100000.0), FVector(1e-4));
+
+	UStaticMesh* AC_BuildMesh(UObject* Outer, const AntVis::MeshData& Md, const FName Name, bool bFlip)
+	{
+		FMeshDescription Desc;
+		FStaticMeshAttributes Attr(Desc);
+		Attr.Register();
+		TVertexAttributesRef<FVector3f> Pos = Attr.GetVertexPositions();
+		TVertexInstanceAttributesRef<FVector3f> Nrm = Attr.GetVertexInstanceNormals();
+		TVertexInstanceAttributesRef<FVector3f> Tan = Attr.GetVertexInstanceTangents();
+		TVertexInstanceAttributesRef<float> Sign = Attr.GetVertexInstanceBinormalSigns();
+		TVertexInstanceAttributesRef<FVector2f> UVs = Attr.GetVertexInstanceUVs();
+		TVertexInstanceAttributesRef<FVector4f> Col = Attr.GetVertexInstanceColors();
+		UVs.SetNumChannels(1);
+
+		const int32 NV = Md.Vertices();
+		const int32 NT = Md.Triangles();
+		Desc.ReserveNewVertices(NV);
+		Desc.ReserveNewVertexInstances(NV);
+		Desc.ReserveNewTriangles(NT);
+		Desc.ReserveNewEdges(NT * 3);
+
+		const FPolygonGroupID Group = Desc.CreatePolygonGroup();
+		Attr.GetPolygonGroupMaterialSlotNames()[Group] = FName(TEXT("Material"));
+
+		TArray<FVertexInstanceID> Inst;
+		Inst.SetNumUninitialized(NV);
+		for (int32 i = 0; i < NV; i++)
+		{
+			const FVertexID V = Desc.CreateVertex();
+			Pos[V] = SimSpace::ToUEf(Md.pos[i]);
+			const FVertexInstanceID I = Desc.CreateVertexInstance(V);
+			Nrm[I] = SimSpace::ToUEf(Md.nrm[i]);
+			Tan[I] = SimSpace::ToUEf(AntSim::float3(Md.tan[i].x, Md.tan[i].y, Md.tan[i].z));
+			Sign[I] = Md.tan[i].w;
+			UVs.Set(I, 0, FVector2f(Md.uv[i].x, Md.uv[i].y));
+			Col[I] = FVector4f(Md.col[i].x, Md.col[i].y, Md.col[i].z, Md.col[i].w);
+			Inst[i] = I;
+		}
+		for (int32 t = 0; t < NT; t++)
+		{
+			FVertexInstanceID Tri[3] = { Inst[Md.idx[t * 3]], Inst[Md.idx[t * 3 + 1]], Inst[Md.idx[t * 3 + 2]] };
+			if (bFlip) Swap(Tri[1], Tri[2]);
+			Desc.CreateTriangle(Group, MakeArrayView(Tri, 3));
+		}
+
+		UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer, Name, RF_Transient);
+		Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, FName(TEXT("Material")), FName(TEXT("Material"))));
+		UStaticMesh::FBuildMeshDescriptionsParams Params;
+		Params.bBuildSimpleCollision = false;
+		Params.bFastBuild = true;
+		Params.bCommitMeshDescription = false;
+		Params.bMarkPackageDirty = false;
+		TArray<const FMeshDescription*> Descs;
+		Descs.Add(&Desc);
+		Mesh->BuildFromMeshDescriptions(Descs, Params);
+		return Mesh;
+	}
+}
+
+UAntCreaturesComponent::UAntCreaturesComponent()
+{
+	PrimaryComponentTick.bCanEverTick = false;
+	SetMobility(EComponentMobility::Movable);
+}
+
+void UAntCreaturesComponent::OnRegister()
+{
+	Super::OnRegister();
+	if (!Frame) Frame = new AntVis::PoseFrame();
+}
+
+void UAntCreaturesComponent::BeginDestroy()
+{
+	delete Frame;
+	Frame = nullptr;
+	Super::BeginDestroy();
+}
+
+void UAntCreaturesComponent::LoadMaterials()
+{
+	auto Load = [](TObjectPtr<UMaterialInterface>& Slot, const TCHAR* Name, const TCHAR* Fallback)
+	{
+		if (Slot) return;
+		for (const TCHAR* N : { Name, Fallback })
+		{
+			if (!N) continue;
+			const FString Path = FString::Printf(TEXT("%s/%s.%s"), AntMaterialFolder, N, N);
+			Slot = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (Slot) return;
+		}
+		UE_LOG(LogTemp, Warning, TEXT("[AntsEverywhere] Ameisen-Material %s fehlt (Aufbau-Skript noch nicht gelaufen?)"), Name);
+	};
+	Load(CuticleMaterial, TEXT("M_AmeisePanzer"), TEXT("M_Ameise"));
+	Load(BroodMaterial, TEXT("M_AmeiseBrut"), TEXT("M_Brut"));
+	Load(HoneyMaterial, TEXT("M_AmeiseHonig"), TEXT("M_Honig"));
+	Load(GrainMaterial, TEXT("M_Korn"), TEXT("M_Sand"));
+}
+
+void UAntCreaturesComponent::EnsureBuilt()
+{
+	const int32 Count = (int32)AntVis::Part::Count;
+	if (PartComponents.Num() == Count && bBuiltFlipped == bFlipWinding) return;
+
+	for (UInstancedStaticMeshComponent* C : PartComponents)
+		if (C) C->DestroyComponent();
+	PartComponents.Reset();
+	PartMeshes.Reset();
+	PartStates.Reset();
+	LoadMaterials();
+
+	AActor* Owner = GetOwner();
+	for (int32 p = 0; p < Count; p++)
+	{
+		const AntVis::Part Part = (AntVis::Part)p;
+		const AntVis::MeshData Md = AntVis::BuildPart(Part, 0);
+		const FString Name = FString::Printf(TEXT("Ameisen_%s"), ANSI_TO_TCHAR(AntVis::PartName(Part)));
+		UStaticMesh* Mesh = AC_BuildMesh(this, Md, FName(*(Name + TEXT("_Mesh"))), bFlipWinding);
+		PartMeshes.Add(Mesh);
+
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(Owner ? (UObject*)Owner : (UObject*)this, FName(*Name), RF_Transient);
+		C->SetupAttachment(this);
+		C->SetStaticMesh(Mesh);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCanEverAffectNavigation(false);
+		C->SetCastShadow(bCastShadows && Part != AntVis::Part::Honey);
+		C->NumCustomDataFloats = 4;
+		UMaterialInterface* Mat = nullptr;
+		switch (AntVis::MaterialGroup(Part))
+		{
+			case 0: Mat = CuticleMaterial; break;
+			case 1: Mat = BroodMaterial; break;
+			case 2: Mat = HoneyMaterial; break;
+			default: Mat = GrainMaterial; break;
+		}
+		if (Mat) C->SetMaterial(0, Mat);
+		C->RegisterComponent();
+		PartComponents.Add(C);
+		PartStates.AddDefaulted();
+	}
+	bBuiltFlipped = bFlipWinding;
+}
+
+void UAntCreaturesComponent::HideAll()
+{
+	if (Frame) Frame->Clear();
+	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);
+}
+
+void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
+{
+	UInstancedStaticMeshComponent* C = PartComponents[PartIndex];
+	FPartState& St = PartStates[PartIndex];
+	if (!C || !Frame) return;
+	const std::vector<AntVis::Inst>& L = Frame->list[PartIndex];
+	const int32 Need = (int32)L.size();
+
+	// Wachsen in Stufen (×1,5), damit nicht jedes Bild Instanzen angelegt werden
+	if (Need > St.Capacity)
+	{
+		const int32 NewCap = FMath::Max(Need, FMath::Max(16, St.Capacity * 3 / 2));
+		TArray<FTransform> Add;
+		Add.Init(AC_Hidden, NewCap - St.Capacity);
+		C->AddInstances(Add, false);
+		St.Custom.SetNumZeroed(NewCap * 4);
+		for (int32 i = St.Capacity; i < NewCap; i++) St.Custom[i * 4] = -1.f; // erzwingt erstes Setzen
+		St.Capacity = NewCap;
+	}
+	const int32 Touch = FMath::Max(Need, St.Used);
+	if (Touch == 0) return;
+
+	Scratch.SetNumUninitialized(Touch, EAllowShrinking::No);
+	for (int32 i = 0; i < Need; i++)
+	{
+		const AntVis::Inst& I = L[i];
+		Scratch[i] = AC_ToTransform(I);
+		// Instanz-Daten nur schicken, wenn sie sich spürbar geändert haben
+		float* Last = &St.Custom[i * 4];
+		const float D[4] = { I.data.x, I.data.y, I.data.z, I.data.w };
+		if (FMath::Abs(Last[0] - D[0]) > 0.004f || FMath::Abs(Last[1] - D[1]) > 0.004f || Last[2] != D[2] || Last[3] != D[3])
+		{
+			Last[0] = D[0]; Last[1] = D[1]; Last[2] = D[2]; Last[3] = D[3];
+			C->SetCustomData(i, MakeArrayView(D, 4), false);
+		}
+	}
+	for (int32 i = Need; i < Touch; i++) Scratch[i] = AC_Hidden;
+	// bTeleport = false: Unreal kennt so die Bewegung (Bewegungsunschärfe/TSR ohne Schlieren)
+	C->BatchUpdateInstancesTransforms(0, Scratch, false, true, false);
+	St.Used = Need;
+}
+
+void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::AntRigSystem& Rig, const AntSim::CutInfo& Cut, float BodyDt,
+                                             const AntSim::float3& CameraSim, float CallowAge, float EggSeconds, float LarvaSeconds, float PupaSeconds)
+{
+	const double T0 = FPlatformTime::Seconds();
+	if (!Frame) Frame = new AntVis::PoseFrame();
+	EnsureBuilt();
+
+	// Körper bewegen (nur fürs Zeichnen), Ameisen mit Beinen auswählen, Beine und Fühler stellen
+	World.Motion.ScheduleBodies(BodyDt, &World.Ants, &World.Soil);
+	Rig.Ensure(World.Ants.Ants.Length());
+	AntVis::SelectDetail(World, Rig, CameraSim, DetailDistance, MaxDetailed);
+	Rig.Schedule(&World.Motion, &World.Ants, &World.Soil);
+
+	AntVis::PoseSettings Ps;
+	Ps.callowAge = CallowAge;
+	Ps.farDistance = FarDistance;
+	Ps.eggSeconds = EggSeconds;
+	Ps.larvaSeconds = LarvaSeconds;
+	Ps.pupaSeconds = PupaSeconds;
+	Ps.queenParts = bQueenParts;
+	AntVis::BuildFrame(*Frame, World, Rig, Cut, CameraSim, Ps);
+
+	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);
+
+	LastNear = Frame->antsNear;
+	LastMid = Frame->antsMid;
+	LastFar = Frame->antsFar;
+	LastInstances = Frame->Total();
+	LastMilliseconds = FMath::Lerp(LastMilliseconds, (float)((FPlatformTime::Seconds() - T0) * 1000.0), 0.1f);
+}

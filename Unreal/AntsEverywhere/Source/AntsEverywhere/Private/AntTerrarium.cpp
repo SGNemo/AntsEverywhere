@@ -1,5 +1,6 @@
 #include "AntTerrarium.h"
 #include "SimSpace.h"
+#include "Ants/AntCreaturesComponent.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -63,24 +64,6 @@ namespace
 	// Engine-Grundformen: Kugel und Würfel 100 cm, Zylinder 100 cm hoch (Mitte im Ursprung), Radius 50 cm.
 	constexpr float BasicSize = 100.f;
 
-	FTransform Blob(const float3& pos, const float3& fwd, const float3& up, const float3& scaleUnity)
-	{
-		return SimSpace::TRS(pos, fwd, up, scaleUnity * (1.f / BasicSize));
-	}
-
-	/// Stab von a nach b mit Dicke thick (wie RigMatrixJob.Rod, aber für den Engine-Zylinder).
-	FTransform Rod(const float3& a, const float3& b, float thick, const float3& up)
-	{
-		float3 d = b - a;
-		float len = amath::length(d);
-		float3 dir = len > 1e-6f ? d / len : float3(0, 0, 1);
-		float3 u = amath::abs(amath::dot(dir, up)) > 0.95f ? amath::cross(dir, float3(1, 0, 0)) : up;
-		const FVector Z = SimSpace::ToUE(dir), X = SimSpace::ToUE(u);
-		FRotator R = FRotationMatrix::MakeFromZX(Z, X).Rotator();
-		float l = amath::max(len, 1e-4f);
-		return FTransform(R, SimSpace::ToUE((a + b) * 0.5f), FVector(thick / BasicSize, thick / BasicSize, l / BasicSize));
-	}
-
 	bool IsCut(const AntSim::CutInfo& cut, const int3& p, const int3& size) { return cut.IsCut(p, size); }
 }
 
@@ -109,13 +92,9 @@ AAntTerrarium::AAntTerrarium()
 	XRayMesh->SetCastShadow(false);
 	XRayMesh->SetVisibility(false);
 
-	AntParts = MakeISM(TEXT("Ameisen_Koerper"), SphereMesh, true);
-	AntRods = MakeISM(TEXT("Ameisen_Beine"), CylinderMesh, true);
-	CallowParts = MakeISM(TEXT("Jungtiere_Koerper"), SphereMesh, true);
-	CallowRods = MakeISM(TEXT("Jungtiere_Beine"), CylinderMesh, true);
-	Grains = MakeISM(TEXT("Kruemel"), SphereMesh, true);
-	Brood = MakeISM(TEXT("Brut"), SphereMesh, true);
-	Honey = MakeISM(TEXT("Honig"), SphereMesh, true);
+	// Ameisen, Königin, Brut, Honig, getragene Krümel (eigene Formen und Materialien, siehe Ants/)
+	Creatures = CreateDefaultSubobject<UAntCreaturesComponent>(TEXT("Lebewesen"));
+	Creatures->SetupAttachment(Root);
 	TrailMarks = MakeISM(TEXT("Duft_Weg"), CubeMesh, false);
 	DigMarks = MakeISM(TEXT("Duft_Graben"), CubeMesh, false);
 	FoodMarks = MakeISM(TEXT("Duft_Futter"), CubeMesh, false);
@@ -221,13 +200,11 @@ void AAntTerrarium::ApplyMaterials()
 	}
 
 	// Farben wie im Unity-Prototyp/Bildtest (linear)
-	AntParts->SetMaterial(0, Colored(AntMaterial, FLinearColor(0.004f, 0.0035f, 0.003f)));
-	AntRods->SetMaterial(0, Colored(AntMaterial, FLinearColor(0.004f, 0.0035f, 0.003f)));
-	CallowParts->SetMaterial(0, Colored(CallowMaterial, FLinearColor(0.147f, 0.089f, 0.055f)));
-	CallowRods->SetMaterial(0, Colored(CallowMaterial, FLinearColor(0.147f, 0.089f, 0.055f)));
-	Grains->SetMaterial(0, Colored(GrainMaterial ? GrainMaterial.Get() : SandMaterial.Get(), FLinearColor(0.21f, 0.12f, 0.055f)));
-	Brood->SetMaterial(0, Colored(BroodMaterial, FLinearColor(0.85f, 0.79f, 0.6f)));
-	Honey->SetMaterial(0, Colored(HoneyMaterial, FLinearColor(0.6f, 0.3f, 0.02f)));
+	// Ameisen-Materialien setzt UAntCreaturesComponent selbst (M_AmeisePanzer usw., Rückfall M_Ameise/M_Brut/M_Honig/M_Korn)
+	if (Creatures)
+	{
+		if (!Creatures->GrainMaterial) Creatures->GrainMaterial = GrainMaterial ? GrainMaterial.Get() : SandMaterial.Get();
+	}
 	TrailMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.1f, 0.35f, 1.f), true));
 	DigMarks->SetMaterial(0, Colored(nullptr, FLinearColor(1.f, 0.45f, 0.05f), true));
 	FoodMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.15f, 0.9f, 0.2f), true));
@@ -433,143 +410,19 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 {
 	FAntSimState& S = *Sim;
 	AntSim::SimWorld& W = S.World;
-	const AntSim::GridInfo g = W.Soil.Grid;
 	AntSim::CutInfo cut;
 	cut.side = CutSide; cut.depth = CutDepth; cut.topY = W.Soil.SoilTop;
-	AntSim::AntSystem& Colony = W.Ants;
-	AntSim::AntMotion& Motion = W.Motion;
 
-	// Körper bewegen (nur fürs Zeichnen) und Beine/Fühler stellen
-	Motion.ScheduleBodies(BodyDt, &Colony, &W.Soil);
-
-	// Welche Ameisen bekommen Beine? Nächste zur Kamera, höchstens MaxDetailed (wie RigDetailJob)
-	const int32 MaxDetailed = 400;
 	float3 cam(0, 10, -30);
 	if (const UWorld* World = GetWorld())
 		if (const APlayerController* PC = World->GetFirstPlayerController())
 			if (PC->PlayerCameraManager)
 				cam = SimSpace::ToSim(GetActorTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation()));
 
-	const int n = Colony.Ants.Length();
-	S.Rig.Ensure(n);
-	{
-		int ring[16] = {};
-		const float d2max = DetailDistance * DetailDistance;
-		for (int i = 0; i < n; i++)
-		{
-			if (Colony.Ants[i].state == AntSim::AntState::Unborn || Motion.Bodies[i].init == 0) continue;
-			float d2 = amath::distancesq(Motion.Bodies[i].thorax, cam);
-			if (d2 > d2max) continue;
-			ring[amath::min(15, (int)(amath::sqrt(d2 / d2max) * 16.f))]++;
-		}
-		int limitRing = 16, sum = 0;
-		for (int r = 0; r < 16; r++)
-		{
-			sum += ring[r];
-			if (sum > MaxDetailed) { limitRing = r; break; }
-		}
-		const float limit = DetailDistance * limitRing / 16.f, l2 = limit * limit;
-		for (int i = 0; i < n; i++)
-		{
-			bool on = Colony.Ants[i].state != AntSim::AntState::Unborn && Motion.Bodies[i].init != 0 && amath::distancesq(Motion.Bodies[i].thorax, cam) <= l2;
-			S.Rig.Detail[i] = (AntSim::byte)(on ? 1 : 0);
-		}
-	}
-	S.Rig.Schedule(&Motion, &Colony, &W.Soil);
-
-	// Lage aller Teile (wie RigMatrixJob): nahe Ameisen mit Beinen, ferne nur Kopf/Brust/Hinterleib
-	static TArray<FTransform> Parts, Rods, PartsC, RodsC, GrainT, BroodT, HoneyT;
-	Parts.Reset(); Rods.Reset(); PartsC.Reset(); RodsC.Reset(); GrainT.Reset(); BroodT.Reset(); HoneyT.Reset();
-	const float callowAge = S.Ants.callowAge;
-	for (int i = 0; i < n; i++)
-	{
-		const AntSim::Ant& a = Colony.Ants[i];
-		const AntSim::AntBody& b = Motion.Bodies[i];
-		if (a.state == AntSim::AntState::Unborn || b.init == 0) continue;
-		int3 c = g.WorldToCell(b.thorax);
-		if (cut.IsCut(c, g.size)) continue;
-		const float s = b.scale > 0.f ? b.scale : 1.f;
-		const bool callow = a.state != AntSim::AntState::Queen && a.age < callowAge;
-		TArray<FTransform>& P = callow ? PartsC : Parts;
-		TArray<FTransform>& R = callow ? RodsC : Rods;
-
-		const float3 up = b.up;
-		const float3 axis = amath::normalizesafe(b.head - b.gaster, float3(0, 0, 1));
-		const float3 fwdT = amath::normalizesafe(b.head - b.thorax, axis);
-		const float3 fwdG = amath::normalizesafe(b.thorax - b.gaster, axis);
-
-		const float sw = 1.f + 0.3f * b.fill, sl = 1.f + 0.12f * b.fill;
-		P.Add(Blob(b.gaster - fwdG * 0.19f * s * (sl - 1.f) * 0.5f, fwdG, up, float3(0.12f * sw, 0.105f * sw, 0.19f * sl) * s));
-		P.Add(Blob(b.thorax + up * 0.006f * s, fwdG, up, float3(0.06f, 0.065f, 0.15f) * s));
-		P.Add(Blob(b.head, fwdT, up, float3(0.09f, 0.075f, 0.095f) * s));
-		if (S.Rig.Detail[i] != 0)
-		{
-			P.Add(Blob(amath::lerp(b.thorax, b.gaster, 0.42f) + up * 0.008f * s, fwdG, up, float3(0.03f, 0.05f, 0.03f) * s));
-			const int jb = i * AntSim::RigLayout::JointsPerAnt;
-			for (int k = 0; k < AntSim::RigLayout::Legs; k++)
-			{
-				float3 hip = S.Rig.Joints[jb + k * 3], knee = S.Rig.Joints[jb + k * 3 + 1], foot = S.Rig.Joints[jb + k * 3 + 2];
-				R.Add(Rod(hip, knee, 0.016f * s, up));
-				R.Add(Rod(knee, foot, 0.011f * s, up));
-			}
-			for (int sd = 0; sd < 2; sd++)
-			{
-				int ab = jb + AntSim::RigLayout::Legs * 3 + sd * 3;
-				R.Add(Rod(S.Rig.Joints[ab], S.Rig.Joints[ab + 1], 0.010f * s, up));
-				R.Add(Rod(S.Rig.Joints[ab + 1], S.Rig.Joints[ab + 2], 0.011f * s, up));
-			}
-			// Mandibeln
-			float3 side = amath::normalizesafe(amath::cross(up, fwdT), float3(1, 0, 0));
-			float open = Motion.Gait[i].mode == AntSim::GaitMode::Meet || b.meetT > 0.f ? 0.6f
-				: (a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry) ? 0.45f : 0.25f;
-			if (b.act == AntSim::FoodRole::Donor) open = 0.85f;
-			else if (b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva) open = 0.55f;
-			for (int sd = -1; sd <= 1; sd += 2)
-			{
-				float3 root = b.head + fwdT * 0.04f * s + side * (float)sd * 0.022f * s - up * 0.012f * s;
-				float3 dir = amath::normalizesafe(fwdT - side * (float)sd * open, fwdT);
-				R.Add(Rod(root, root + dir * 0.04f * s, 0.012f * s, up));
-			}
-		}
-		if (a.state == AntSim::AntState::Carry)
-		{
-			// Krümel zwischen den Mandibeln (Zelle × 0,9 × Körpergröße)
-			float3 gp = b.head + fwdT * 0.075f * s - up * 0.005f * s;
-			GrainT.Add(Blob(gp, fwdT, up, float3(g.cell * 0.9f * s)));
-		}
-	}
-
-	// Brut: Eier klein, Larven mittel, Puppen (Kokons) groß und länglich
-	for (int bi = 0; bi < Colony.BroodItems.Length(); bi++)
-	{
-		const AntSim::Brood& br = Colony.BroodItems[bi];
-		if (br.stage == AntSim::Brood::None) continue;
-		if (cut.IsCut(br.cell, g.size)) continue;
-		float sc = br.stage == AntSim::Brood::Egg ? 0.35f : br.stage == AntSim::Brood::Larva ? 0.7f : 1.f;
-		float3 scale = g.cell * float3(sc, sc * 0.8f, sc * (br.stage == AntSim::Brood::Pupa ? 2.2f : 1.3f));
-		float3 pos = g.Center(br.cell) - float3(0.f, g.cell * 0.5f - scale.y * 0.5f, 0.f);
-		float ang = bi * 2.39996f;
-		BroodT.Add(Blob(pos, float3(FMath::Sin(ang), 0, FMath::Cos(ang)), float3(0, 1, 0), scale));
-	}
-
-	// Futterstelle: flacher Honigtropfen, schrumpft beim Austrinken (Volumen µl = mm³, Halbkugel)
-	const auto& src = Motion.Food.Sources;
-	for (int k = 0; k < src.Length(); k++)
-	{
-		float vol = src[k].w;
-		if (vol <= 0.05f) continue;
-		float r = FMath::Pow(3.f * vol / (2.f * PI), 1.f / 3.f) * 0.1f; // mm -> cm
-		float3 c = g.Center(int3(src[k].xyz())) - float3(0.f, 0.5f * g.cell, 0.f);
-		HoneyT.Add(Blob(c, float3(0, 0, 1), float3(0, 1, 0), float3(2.f * r, 0.9f * r, 2.f * r)));
-	}
-
-	SetInstances(AntParts, Parts);
-	SetInstances(AntRods, Rods);
-	SetInstances(CallowParts, PartsC);
-	SetInstances(CallowRods, RodsC);
-	SetInstances(Grains, GrainT);
-	SetInstances(Brood, BroodT);
-	SetInstances(Honey, HoneyT);
+	// Körper bewegen, Beine auswählen und stellen, alle Lebewesen zeichnen: UAntCreaturesComponent
+	if (!Creatures) return;
+	Creatures->DetailDistance = DetailDistance;
+	Creatures->UpdateCreatures(W, S.Rig, cut, BodyDt, cam, S.Ants.callowAge, S.Ants.eggSeconds, S.Ants.larvaSeconds, S.Ants.pupaSeconds);
 }
 
 void AAntTerrarium::DrawPheromones()

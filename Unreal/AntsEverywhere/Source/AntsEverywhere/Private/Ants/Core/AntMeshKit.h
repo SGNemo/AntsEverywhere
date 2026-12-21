@@ -1,0 +1,78 @@
+// Formen aller Lebewesen im Terrarium (Lasius niger): Arbeiterin aus Einzelteilen, Königin, einfache Ameisen
+// für die Ferne, Brut (Ei, Larve, Kokon), Honigtropfen und Krümel. Reines C++ ohne Unreal, damit die Formen in der
+// Cloud gebaut und als Bild geprüft werden können (Tools/AntVisLab).
+//
+// Achsen wie die Simulation (Unity): x rechts, y oben, z vorne, Einheit cm. Vorderseiten der Dreiecke:
+// Normale = cross(b - a, c - a) zeigt nach außen (wie Unity und Unreal nach SimSpace::ToUE).
+//
+// Ecken-Farbe (Maske fürs Material, nicht die echte Farbe):
+//   R = Gelenkhaut zwischen den Hinterleibsplatten (wird bei vollem Kropf sichtbar) bzw. Darm der Larve /
+//       Kotfleck (Mekonium) am Kokon
+//   G = Auge (Facettenauge, Punktaugen der Königin)
+//   B = Haar (Borsten)
+//   A = Teil-Ton: 0 = Kopf/Brust/Hinterleib, 1 = Beine, Fühler, Mandibeln (etwas heller, rötlich braun)
+#pragma once
+
+#include "antsim/umath.h"
+#include <cstdint>
+#include <vector>
+
+namespace AntVis
+{
+    using AntSim::float2;
+    using AntSim::float3;
+    using AntSim::float4;
+
+    struct MeshData
+    {
+        std::vector<float3> pos, nrm;
+        std::vector<float4> tan;   // xyz = Tangente (entlang u), w = Vorzeichen der Binormalen
+        std::vector<float2> uv;
+        std::vector<float4> col;   // Masken, siehe oben
+        std::vector<uint32_t> idx; // je 3 = ein Dreieck
+
+        int Vertices() const { return (int)pos.size(); }
+        int Triangles() const { return (int)idx.size() / 3; }
+        uint32_t Add(float3 p, float2 t, float4 c);
+        void Tri(uint32_t a, uint32_t b, uint32_t c) { idx.push_back(a); idx.push_back(b); idx.push_back(c); }
+        /// Hängt o an, gedreht/verschoben: lokale Achsen (x, y, z) von o werden zu (side, up, fwd), dann * scale, + at.
+        void Append(const MeshData& o, float3 at, float3 fwd, float3 up, float3 scale);
+        /// Glatte Normalen (Ecken an gleicher Stelle teilen sich die Normale) und Tangenten neu rechnen.
+        void Finish();
+        void Bounds(float3& lo, float3& hi) const;
+    };
+
+    /// Alle Formen. Die Reihenfolge ist zugleich die Reihenfolge der Instanz-Listen in AntPose.
+    enum class Part : uint8_t
+    {
+        Head,           // Arbeiterin: Kopf mit Facettenaugen, Clypeus, Wangen; Ursprung = AntBody.head
+        Mesosoma,       // Brust mit Hüften (Coxen) aller 6 Beine; Ursprung = AntBody.thorax
+        Petiole,        // Stielchen-Schuppe (Formicinae: eine aufrechte Schuppe)
+        Gaster,         // Hinterleib mit 5 Platten, Borstenreihen, Säureporus; Ursprung = AntBody.gaster
+        Femur,          // Oberschenkel: Länge 1 entlang +z, Dicke 1
+        Tibia,          // Schiene + 5 Fußglieder + Krallen: Länge 1 entlang +z, Dicke 1
+        Scape,          // Fühlerschaft: Länge 1 entlang +z
+        Funiculus,      // Geißel (11 Glieder, zur Spitze dicker): Länge 1 entlang +z
+        MandibleL,      // Oberkiefer links: Länge 1 entlang +z (Zähne innen)
+        MandibleR,
+        QueenHead,      // Königin: Kopf mit 3 Punktaugen
+        QueenMesosoma,  // Königin: große Brust mit Flügelmuskeln und Flügelstummeln
+        QueenGaster,    // Königin: großer Hinterleib
+        FarWalkA,       // ganze Ameise in einem Stück, Dreifuß A vorne (für mittlere Entfernung, Ursprung = Brust)
+        FarWalkB,       // dito, Dreifuß B vorne
+        FarStand,       // dito, stehend
+        Tiny,           // ganz einfache Ameise für große Entfernung
+        Egg,            // Ei: 1 lang (z), 0,72 breit
+        Larva,          // Larve, C-förmig gekrümmt, Länge ~1 (z)
+        Cocoon,         // Puppe im Kokon (L. niger spinnt Kokons), Länge 1 (z), Kotfleck hinten (z < 0)
+        Honey,          // Honigtropfen: Kugelkappe, Grundradius 1 (x, z), Höhe 1 (y)
+        Grain,          // getragener Krümel (aus SandVisuals::Crumb), Größe ~1
+        Count
+    };
+
+    const char* PartName(Part p);
+    /// Baut eine Form. detail 0 = fein (nah), 1 = gröber.
+    MeshData BuildPart(Part p, int detail = 0);
+    /// Material-Gruppe einer Form: 0 = Ameise (Panzer), 1 = Brut, 2 = Honig, 3 = Krümel (Sand).
+    int MaterialGroup(Part p);
+}

@@ -1,0 +1,363 @@
+// antvis: Ameisen-Darstellung ohne Unreal prüfen.
+//   antvis studio OUT            Musterstücke nebeneinander (Arbeiterin, Jungtier, voller Kropf, mit Krümel/Kokon,
+//                                Königin, mittlere/ferne Form, Brut, Honig) → OUT/scene.json + scene.bin
+//   antvis colony OUT [--minutes M] [--seed S] [--ants N]
+//                                echte Kolonie (Sim-Kern) M Minuten, dann 3 s Bewegung; Sand-Oberfläche um die
+//                                dichteste Stelle an der vorderen Scheibe, Kamera davor
+//   antvis bench [--ants N]      Zeit für Detail-Auswahl + BuildFrame bei N Ameisen
+//   antvis stats                 Dreiecke/Ecken je Form
+// Bilder: node web/render.mjs OUT (three.js im Chromium, Material wie das Unreal-Material nachgebaut).
+#include "AntMeshKit.h"
+#include "AntPose.h"
+#include "antsim/SimWorld.h"
+#include "antsim/AntRig.h"
+#include "antsim/AntMotion.h"
+#include "antsim/SurfaceNetsJob.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
+#include <filesystem>
+
+using namespace AntVis;
+using AntSim::float3;
+using AntSim::float4;
+using AntSim::int3;
+namespace m = AntSim::math;
+
+namespace
+{
+    struct Writer
+    {
+        std::vector<char> bin;
+        std::string json;
+        template <class T> size_t Put(const std::vector<T>& v)
+        {
+            while (bin.size() % 4) bin.push_back(0);
+            size_t off = bin.size();
+            const char* p = (const char*)v.data();
+            bin.insert(bin.end(), p, p + v.size() * sizeof(T));
+            return off;
+        }
+    };
+
+    struct View { std::string name; float3 eye, target; float fov; int w, h; };
+
+    void Save(const std::string& dir, const PoseFrame& f, const std::vector<View>& views,
+              const std::vector<float3>* soilPos = nullptr, const std::vector<float3>* soilNrm = nullptr, const std::vector<uint32_t>* soilIdx = nullptr,
+              const std::vector<float>* soilWet = nullptr)
+    {
+        std::filesystem::create_directories(dir);
+        Writer w;
+        std::string meshes, batches;
+        for (int p = 0; p < (int)Part::Count; p++)
+        {
+            MeshData md = BuildPart((Part)p, 0);
+            size_t op = w.Put(md.pos), on = w.Put(md.nrm), oc = w.Put(md.col), oi = w.Put(md.idx);
+            char buf[512];
+            std::snprintf(buf, sizeof buf, "%s{\"name\":\"%s\",\"group\":%d,\"v\":%d,\"i\":%d,\"pos\":%zu,\"nrm\":%zu,\"col\":%zu,\"idx\":%zu}",
+                          p ? "," : "", PartName((Part)p), MaterialGroup((Part)p), md.Vertices(), (int)md.idx.size(), op, on, oc, oi);
+            meshes += buf;
+            const auto& L = f.list[p];
+            if (L.empty()) continue;
+            std::vector<float> inst;
+            inst.reserve(L.size() * 16);
+            for (const Inst& i : L)
+            {
+                float v[16] = { i.pos.x, i.pos.y, i.pos.z, i.fwd.x, i.fwd.y, i.fwd.z, i.up.x, i.up.y, i.up.z, i.scale.x, i.scale.y, i.scale.z, i.data.x, i.data.y, i.data.z, i.data.w };
+                inst.insert(inst.end(), v, v + 16);
+            }
+            size_t ox = w.Put(inst);
+            std::snprintf(buf, sizeof buf, "%s{\"mesh\":%d,\"n\":%zu,\"inst\":%zu}", batches.empty() ? "" : ",", p, L.size(), ox);
+            batches += buf;
+        }
+        std::string soil = "null";
+        if (soilPos && !soilPos->empty())
+        {
+            size_t op = w.Put(*soilPos), on = w.Put(*soilNrm), oi = w.Put(*soilIdx), ow = w.Put(*soilWet);
+            char buf[256];
+            std::snprintf(buf, sizeof buf, "{\"v\":%zu,\"i\":%zu,\"pos\":%zu,\"nrm\":%zu,\"idx\":%zu,\"wet\":%zu}", soilPos->size(), soilIdx->size(), op, on, oi, ow);
+            soil = buf;
+        }
+        std::string vs;
+        for (const View& v : views)
+        {
+            char buf[512];
+            std::snprintf(buf, sizeof buf, "%s{\"name\":\"%s\",\"eye\":[%g,%g,%g],\"target\":[%g,%g,%g],\"fov\":%g,\"w\":%d,\"h\":%d}",
+                          vs.empty() ? "" : ",", v.name.c_str(), v.eye.x, v.eye.y, v.eye.z, v.target.x, v.target.y, v.target.z, v.fov, v.w, v.h);
+            vs += buf;
+        }
+        w.json = "{\"meshes\":[" + meshes + "],\"batches\":[" + batches + "],\"soil\":" + soil + ",\"views\":[" + vs + "]}";
+        std::ofstream(dir + "/scene.json") << w.json;
+        std::ofstream(dir + "/scene.bin", std::ios::binary).write(w.bin.data(), (std::streamsize)w.bin.size());
+        std::printf("geschrieben: %s/scene.json (%d Instanzen, %.1f MB)\n", dir.c_str(), f.Total(), w.bin.size() / 1048576.0);
+    }
+
+    AntSim::AntBody MakeBody(float3 thorax, float s, float fill, float speed, float phase)
+    {
+        AntSim::AntBody b{};
+        b.thorax = thorax;
+        b.head = thorax + float3(0, 0, AntSim::AntShape::HeadToThorax * s);
+        b.gaster = thorax - float3(0, 0, AntSim::AntShape::ThoraxToGaster * s);
+        b.up = float3(0, 1, 0);
+        b.scale = s;
+        b.fill = fill;
+        b.speed = speed;
+        b.gaitPhase = phase;
+        b.contactDist = 10.0f;
+        b.init = 1;
+        return b;
+    }
+
+    int Studio(const std::string& out)
+    {
+        PoseFrame f;
+        PoseSettings ps;
+        std::vector<AntSim::AntBody> bodies;
+        bodies.reserve(16);
+        std::vector<std::vector<float3>> joints;
+        joints.reserve(16);
+        auto ant = [&](float x, float z, float s, float fill, unsigned char state, float age, int pose, bool detail, bool grain, int broodStage, float dist)
+        {
+            float3 th(x, AntSim::AntShape::Ride * s, z);
+            bodies.push_back(MakeBody(th, s, fill, pose < 2 ? 0.5f : 0.0f, pose == 1 ? 0.75f : 0.25f));
+            std::vector<float3> j(AntSim::RigLayout::JointsPerAnt);
+            RestJoints(pose, s, j.data());
+            for (auto& p : j) p = p + th;
+            joints.push_back(j);
+            AntLook a;
+            a.body = &bodies.back();
+            a.joints = detail ? joints.back().data() : nullptr;
+            a.state = state;
+            a.gaitMode = pose < 2 ? AntSim::GaitMode::Walk : AntSim::GaitMode::Still;
+            a.age = age;
+            a.dist = dist;
+            a.id = (unsigned)bodies.size() * 7919u;
+            a.carryGrain = grain;
+            a.grainSize = 0.09f;
+            a.carryBroodStage = broodStage;
+            a.carryBroodAge = 0.6f;
+            AddAnt(f, a, ps);
+        };
+        using AntSim::AntState;
+        ant(0.0f, 0.0f, 1.0f, 0.15f, AntState::Explore, 1e9f, 0, true, false, 0, 0);       // Arbeiterin
+        ant(0.7f, 0.0f, 1.0f, 0.1f, AntState::Explore, 0.0f, 2, true, false, 0, 0);        // Jungtier (frisch geschlüpft)
+        ant(1.4f, 0.0f, 1.05f, 1.0f, AntState::Rest, 1e9f, 2, true, false, 0, 0);          // voller Kropf
+        ant(2.1f, 0.0f, 1.1f, 0.3f, AntState::Carry, 1e9f, 1, true, true, 0, 0);           // trägt Krümel
+        ant(2.8f, 0.0f, 0.95f, 0.3f, AntState::BroodCarry, 1e9f, 0, true, false, 3, 0);    // trägt Kokon
+        ant(4.0f, 0.0f, 1.8f, 0.6f, AntState::Queen, 1e9f, 2, true, false, 0, 0);          // Königin
+        ant(5.2f, 0.0f, 1.0f, 0.2f, AntState::Explore, 1e9f, 0, false, false, 0, 10.0f);   // mittlere Form
+        ant(5.8f, 0.0f, 1.0f, 0.2f, AntState::Explore, 1e9f, 2, false, false, 0, 1e9f);    // ferne Form
+        // Brut-Häufchen
+        for (int k = 0; k < 14; k++)
+        {
+            float a = k * 2.39996f, r = 0.022f * std::sqrt((float)k);
+            AddBrood(f, AntSim::Brood::Egg, float3(6.6f + r * std::cos(a), 0.0f, 0.15f + r * std::sin(a)), a, 0.5f, 0, (unsigned)k, 0.2f);
+        }
+        for (int k = 0; k < 6; k++)
+            AddBrood(f, AntSim::Brood::Larva, float3(6.55f + 0.12f * (k % 3), 0.0f, -0.12f - 0.16f * (k / 3)), k * 1.7f, k / 5.0f, k / 5.0f, 100u + k, 0.9f);
+        for (int k = 0; k < 4; k++)
+            AddBrood(f, AntSim::Brood::Pupa, float3(7.15f + 0.2f * (k % 2), 0.0f, 0.1f - 0.4f * (k / 2)), 0.3f + k * 0.4f, 0.5f, 0, 200u + k, 0.1f);
+        AddHoney(f, float3(8.2f, 0.0f, 0.0f), 4.0f);
+
+        std::vector<View> v = {
+            { "uebersicht", float3(4.1f, 2.2f, -4.6f), float3(4.1f, 0.0f, 0.0f), 40.0f, 1800, 700 },
+            { "arbeiterin_schraeg", float3(0.45f, 0.30f, 0.42f), float3(0.0f, 0.04f, -0.01f), 40.0f, 1400, 1000 },
+            { "arbeiterin_seite", float3(-0.65f, 0.06f, -0.02f), float3(0.0f, 0.04f, -0.02f), 35.0f, 1400, 800 },
+            { "arbeiterin_oben", float3(0.0f, 0.85f, -0.05f), float3(0.0f, 0.0f, -0.03f), 35.0f, 1000, 1200 },
+            { "kopf_nah", float3(0.16f, 0.12f, 0.33f), float3(0.0f, 0.05f, 0.12f), 30.0f, 1200, 900 },
+            { "jungtier_kropf_last", float3(1.8f, 0.7f, -1.4f), float3(1.75f, 0.03f, 0.0f), 40.0f, 1600, 900 },
+            { "koenigin", float3(4.9f, 0.7f, 0.9f), float3(4.0f, 0.1f, -0.15f), 40.0f, 1400, 1000 },
+            { "brut", float3(6.85f, 0.55f, -0.55f), float3(6.85f, 0.02f, 0.0f), 40.0f, 1400, 1000 },
+            { "fern_formen", float3(5.5f, 0.35f, -0.75f), float3(5.5f, 0.03f, 0.0f), 40.0f, 1200, 700 },
+        };
+        Save(out, f, v);
+        return 0;
+    }
+
+    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; };
+
+    Opt Parse(int argc, char** argv, int start)
+    {
+        Opt o;
+        for (int i = start; i < argc; i++)
+        {
+            std::string a = argv[i];
+            auto next = [&]() { if (i + 1 >= argc) { std::fprintf(stderr, "%s braucht einen Wert\n", a.c_str()); std::exit(2); } return std::string(argv[++i]); };
+            if (a == "--minutes") o.minutes = std::stof(next());
+            else if (a == "--hours") o.minutes = std::stof(next()) * 60.0f;
+            else if (a == "--seed") o.seed = (unsigned)std::stoul(next());
+            else if (a == "--ants") o.ants = std::stoi(next());
+            else if (o.out.empty() && a[0] != '-') o.out = a;
+            else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); std::exit(2); }
+        }
+        return o;
+    }
+
+    int Colony(const Opt& o)
+    {
+        AntSim::SoilSettings soil;
+        AntSim::AntSettings antS;
+        AntSim::MotionSettings mot;
+        if (o.ants > 0) antS.antCount = o.ants;
+        AntSim::SimWorld w;
+        w.Init(&soil, &antS, o.seed, &mot);
+        long long ticks = (long long)std::llround(o.minutes * 60.0 / AntSim::SimWorld::TickSeconds);
+        auto t0 = std::chrono::steady_clock::now();
+        for (long long k = 0; k < ticks; k += 200) w.Step((int)std::min<long long>(200, ticks - k));
+        double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("Kolonie: %.0f min in %.1f s simuliert, %d Ameisen-Plätze\n", o.minutes, secs, w.Ants.Ants.Length());
+
+        const AntSim::GridInfo& g = w.Soil.Grid;
+        // Kamera: dichteste Stelle an der vorderen Scheibe (Ameisen bis 4 mm hinter dem Glas)
+        AntSim::AntRigSystem rig;
+        rig.Ensure(w.Ants.Ants.Length());
+        const float dt = 1.0f / 30.0f;
+        for (int fr = 0; fr < 15; fr++) { if (fr % 2 == 0) w.Step(1); w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil); }
+        float3 best(0, g.size.y * g.cell * 0.5f, g.origin.z);
+        int bestN = -1;
+        const auto& B = w.Motion.Bodies;
+        for (int i = 0; i < w.Ants.Ants.Length(); i++)
+        {
+            if (w.Ants.Ants[i].state == AntSim::AntState::Unborn || B[i].init == 0) continue;
+            if (B[i].thorax.z - g.origin.z > 0.4f) continue;
+            int nn = 0;
+            for (int j = 0; j < w.Ants.Ants.Length(); j++)
+                if (B[j].init && w.Ants.Ants[j].state != AntSim::AntState::Unborn && m::distancesq(B[i].thorax, B[j].thorax) < 0.8f * 0.8f && B[j].thorax.z - g.origin.z < 0.5f) nn++;
+            if (nn > bestN) { bestN = nn; best = B[i].thorax; }
+        }
+        float3 target(best.x, best.y, g.origin.z + 0.15f);
+        float3 cam = target + float3(0.15f, 0.25f, -3.2f);
+        // 3 s Bewegung (Beine sollen eingeschwungen sein)
+        for (int fr = 0; fr < 90; fr++)
+        {
+            if (fr % 2 == 0) w.Step(1);
+            w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
+            SelectDetail(w, rig, cam, mot.detailDistance, mot.maxDetailed);
+            rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
+        }
+        PoseFrame f;
+        PoseSettings ps;
+        ps.callowAge = antS.callowAge;
+        ps.eggSeconds = antS.eggSeconds; ps.larvaSeconds = antS.larvaSeconds; ps.pupaSeconds = antS.pupaSeconds;
+        AntSim::CutInfo cut;
+        cut.topY = w.Soil.SoilTop;
+        BuildFrame(f, w, rig, cut, cam, ps);
+        std::printf("Bild: %d nah, %d mittel, %d fern, %d Brut, %d Instanzen; Ziel %d Ameisen in 8 mm\n", f.antsNear, f.antsMid, f.antsFar, f.brood, f.Total(), bestN);
+
+        // Sand-Oberfläche aller Chunks (Surface Nets wie im Terrarium); die Scheibe vorne bleibt offen
+        std::vector<float3> sp, sn;
+        std::vector<uint32_t> si;
+        std::vector<float> sw;
+        AntSim::NativeArray<float3> V, N;
+        AntSim::NativeArray<AntSim::float2> UV, WET;
+        AntSim::NativeArray<int> I, C, VM;
+        AntSim::NativeArray<float> D;
+        V.Allocate(AntSim::SurfaceNetsJob::MaxVertices()); N.Allocate(AntSim::SurfaceNetsJob::MaxVertices());
+        UV.Allocate(AntSim::SurfaceNetsJob::MaxVertices()); WET.Allocate(AntSim::SurfaceNetsJob::MaxVertices());
+        VM.Allocate(AntSim::SurfaceNetsJob::MaxVertices()); I.Allocate(AntSim::SurfaceNetsJob::MaxIndices());
+        C.Allocate(1 + 2 * AntSim::SurfaceNetsJob::Submeshes); D.Allocate(AntSim::SurfaceNetsJob::MaxDensity());
+        for (int cz = 0; cz < g.chunks.z; cz++)
+            for (int cy = 0; cy < g.chunks.y; cy++)
+                for (int cx = 0; cx < g.chunks.x; cx++)
+                {
+                    AntSim::SurfaceNetsJob job;
+                    job.grid = g; job.cut = cut; job.chunk = int3(cx, cy, cz); job.textureTile = 1.5f;
+                    job.cells = w.Soil.Cells; job.moisture = w.Soil.Moisture;
+                    job.vertices = V; job.normals = N; job.uvs = UV; job.wetness = WET; job.indices = I;
+                    job.vertexMap = VM; job.density = D; job.counts = C;
+                    job.Execute();
+                    int vc = C[0], ic = 0;
+                    for (int s = 0; s < AntSim::SurfaceNetsJob::Submeshes; s++) ic = std::max(ic, C[1 + s] + C[7 + s]);
+                    uint32_t base = (uint32_t)sp.size();
+                    for (int k = 0; k < vc; k++) { sp.push_back(V[k]); sn.push_back(N[k]); sw.push_back(WET[k].x); }
+                    for (int k = 0; k < ic; k++) si.push_back(base + (uint32_t)I[k]);
+                }
+        V.Dispose(); N.Dispose(); UV.Dispose(); WET.Dispose(); VM.Dispose(); I.Dispose(); C.Dispose(); D.Dispose();
+
+        std::vector<View> v = {
+            { "scheibe", cam, target, 38.0f, 1600, 1000 },
+            { "scheibe_nah", target + float3(0.05f, 0.12f, -1.1f), target, 35.0f, 1600, 1000 },
+            { "terrarium", float3(0.0f, g.size.y * g.cell * 0.55f, g.origin.z - 26.0f), float3(0.0f, g.size.y * g.cell * 0.4f, 0.0f), 40.0f, 1600, 1100 },
+        };
+        Save(o.out, f, v, &sp, &sn, &si, &sw);
+        w.Dispose();
+        return 0;
+    }
+
+    int Bench(const Opt& o)
+    {
+        AntSim::SoilSettings soil;
+        AntSim::AntSettings antS;
+        AntSim::MotionSettings mot;
+        antS.antCount = o.ants > 0 ? o.ants : 2000;
+        antS.colonyGrows = false;
+        AntSim::SimWorld w;
+        w.Init(&soil, &antS, 1, &mot);
+        w.Step(400);
+        AntSim::AntRigSystem rig;
+        rig.Ensure(w.Ants.Ants.Length());
+        PoseFrame f;
+        PoseSettings ps;
+        AntSim::CutInfo cut;
+        const AntSim::GridInfo& g = w.Soil.Grid;
+        float3 cam(0, g.size.y * g.cell * 0.5f, g.origin.z - 8.0f);
+        double tBody = 0, tSel = 0, tRig = 0, tPose = 0;
+        const int frames = 120;
+        for (int fr = 0; fr < frames; fr++)
+        {
+            if (fr % 2 == 0) w.Step(1);
+            auto a = std::chrono::steady_clock::now();
+            w.Motion.ScheduleBodies(1.0f / 60.0f, &w.Ants, &w.Soil);
+            auto b = std::chrono::steady_clock::now();
+            SelectDetail(w, rig, cam, mot.detailDistance, 400);
+            auto c = std::chrono::steady_clock::now();
+            rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
+            auto d = std::chrono::steady_clock::now();
+            BuildFrame(f, w, rig, cut, cam, ps);
+            auto e = std::chrono::steady_clock::now();
+            tBody += std::chrono::duration<double, std::milli>(b - a).count();
+            tSel += std::chrono::duration<double, std::milli>(c - b).count();
+            tRig += std::chrono::duration<double, std::milli>(d - c).count();
+            tPose += std::chrono::duration<double, std::milli>(e - d).count();
+        }
+        int alive = 0;
+        for (int i = 0; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state != AntSim::AntState::Unborn) alive++;
+        std::printf("%d Ameisen (%d lebend): je Bild Körper %.2f ms, Detail-Auswahl %.2f ms, Beine %.2f ms, Instanzen %.2f ms; %d Instanzen (%d nah, %d mittel, %d fern)\n",
+                    w.Ants.Ants.Length(), alive, tBody / frames, tSel / frames, tRig / frames, tPose / frames, f.Total(), f.antsNear, f.antsMid, f.antsFar);
+        w.Dispose();
+        return 0;
+    }
+
+    int Stats()
+    {
+        int total = 0;
+        for (int p = 0; p < (int)Part::Count; p++)
+        {
+            MeshData a = BuildPart((Part)p, 0);
+            float3 lo, hi;
+            a.Bounds(lo, hi);
+            std::printf("%-20s %6d Dreiecke %6d Ecken  Größe %.3f x %.3f x %.3f\n", PartName((Part)p), a.Triangles(), a.Vertices(), hi.x - lo.x, hi.y - lo.y, hi.z - lo.z);
+            total += a.Triangles();
+        }
+        std::printf("zusammen %d Dreiecke\n", total);
+        return 0;
+    }
+}
+
+int main(int argc, char** argv)
+{
+    if (argc < 2) { std::fprintf(stderr, "antvis studio|colony|bench|stats ...\n"); return 2; }
+    std::string cmd = argv[1];
+    if (cmd == "studio") return Studio(argc > 2 ? argv[2] : "out/studio");
+    if (cmd == "colony") { Opt o = Parse(argc, argv, 2); if (o.out.empty()) o.out = "out/colony"; return Colony(o); }
+    if (cmd == "bench") return Bench(Parse(argc, argv, 2));
+    if (cmd == "stats") return Stats();
+    std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());
+    return 2;
+}

@@ -97,3 +97,16 @@ Gut zu wissen:
 | Sand ist einfarbig grau/braun | Menü **AntsEverywhere → Szene neu aufbauen**, dann Play |
 | Fenster „Beim Aufbau ist etwas schiefgegangen" | Unten **Output Log** öffnen, nach `[AntsEverywhere]` suchen, Screenshot an Claude |
 | Ruckelt | Bedienfeld: Zeitraffer kleiner stellen; Duftspuren (P) aus |
+
+## Ameisen ansehen (Lebewesen-Darstellung)
+
+Die Ameisen, die Königin, die Brut, die Honigtropfen und die getragenen Krümel zeichnet die Komponente
+„Lebewesen“ im Terrarium-Actor (C++: `UAntCreaturesComponent`, Ordner `Source/.../Ants`).
+
+1. Projekt wie oben bauen und öffnen. Beim ersten Öffnen legt der Editor die drei Ameisen-Materialien an
+   (`M_AmeisePanzer`, `M_AmeiseBrut`, `M_AmeiseHonig` in `/Game/AntsEverywhere/Materialien`).
+2. Play drücken und mit der Kamera nah an die Scheibe fahren. Unter ca. 14 cm siehst du Beine im Dreifußgang,
+   geknickte Fühler, Kiefer, Krümel im Maul und den dicken Hinterleib satter Ameisen. Weiter weg wird jede Ameise
+   ein einziges Modell, ganz weit weg ein sehr einfaches.
+3. Einstellungen im Details-Fenster unter „Lebewesen“: `DetailDistance`, `MaxDetailed`, `FarDistance`, Schatten.
+4. Falls die Ameisen „von innen“ aussehen (Flächen falsch herum): Haken bei `bFlipWinding` setzen und Bescheid geben.

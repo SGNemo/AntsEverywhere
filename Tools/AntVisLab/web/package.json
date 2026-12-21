@@ -1,0 +1,1 @@
+{ "name": "antvis-web", "private": true, "type": "module", "dependencies": { "three": "0.171.0" } }
