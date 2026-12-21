@@ -224,6 +224,7 @@ namespace AntSim
         TaskZones zones{};
         NativeArray<float> zoneDig;        // frisch gegrabene Ladungen je Zone (Reiz Graben)
         NativeArray<float> zoneBuild;      // frisch abgelegte Krümel draußen je Zone (Reiz Bauen)
+        NativeArray<byte> carryLoads;      // Viertel-Ladungen, die jede Ameise gerade trägt
 
         bool InAnyChamber(int3 q);
         /// Neue Kammer planen (entlang der Gänge alle paar Zentimeter, erst klein mit Stufe 0,5).

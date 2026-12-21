@@ -171,6 +171,8 @@ namespace AntSim
         Ants = NativeArray<Ant>(count + 1);
         intents = NativeArray<AntIntent>(count + 1);
         TaskState = NativeArray<AntTask>(count + 1);
+        if (CarryLoads.IsCreated()) CarryLoads.Dispose();
+        CarryLoads = NativeArray<byte>(count + 1);
         BroodItems = NativeArray<Brood>(count);
         Random rng = Random(seed | 1u);
         bool grows = s->colonyGrows;
@@ -358,7 +360,7 @@ namespace AntSim
             j.dt = tickSeconds; j.tick = tick; j.foodOn = (byte)(foodOn ? 1 : 0); j.food = foodOn ? Food : noFood; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.tipRequest = tipRequest;
             j.corpses = Corpses;
-            j.zones = Zones; j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild;
+            j.zones = Zones; j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.carryLoads = CarryLoads;
             Schedule(j, "AntApplyJob");
         }
 
@@ -411,6 +413,7 @@ namespace AntSim
         if (Recruit.IsCreated()) Recruit.Dispose();
         if (Corpses.IsCreated()) Corpses.Dispose();
         if (TaskState.IsCreated()) TaskState.Dispose();
+        if (CarryLoads.IsCreated()) CarryLoads.Dispose();
         if (TaskStim.IsCreated()) TaskStim.Dispose();
         if (Huddle.IsCreated()) Huddle.Dispose();
         if (TaskCount.IsCreated()) TaskCount.Dispose();

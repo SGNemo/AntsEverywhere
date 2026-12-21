@@ -933,8 +933,19 @@ namespace AntSim
                 int3 dugCell = grid.Coord(it.target);
                 bool chamberCell = mark == 0 && InAnyChamber(dugCell);
                 float grainMoisture = 0.0f;
-                if (soil.TakeGrain(it.target, grainMoisture))
+                bool useLoads = p.quarterLoads != 0 && soil.fill.IsCreated() && i < carryLoads.Length();
+                int got = 0;
+                if (useLoads)
                 {
+                    // Viertel-Ladungen: normale Arbeiterin 1, große 2 (Sandphysik: Zelle bleibt Wand, bis sie leer ist)
+                    int want = a.capacity >= p.bigLoadCapacity ? 2 : 1;
+                    float mSum = 0.0f, m = 0.0f;
+                    while (got < want && soil.TakeLoad(it.target, m)) { mSum += m; got++; }
+                    if (got > 0) grainMoisture = mSum / (float)got;
+                }
+                if (useLoads ? got > 0 : soil.TakeGrain(it.target, grainMoisture))
+                {
+                    if (useLoads) carryLoads[i] = (byte)got;
                     a.carriedMoisture = grainMoisture;
                     a.state = AntState::Carry;
                     a.surfaceSteps = 0;
@@ -980,7 +991,16 @@ namespace AntSim
                     int3 side = a.cell + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : int3(0, 0, -1));
                     if (soil.IsAir(side)) { up = side; canStepUp = true; }
                 }
-                if (canStepUp && soil.PlaceGrain(it.target, a.carriedMoisture))
+                bool placed = false;
+                if (canStepUp && p.quarterLoads != 0 && soil.fill.IsCreated() && i < carryLoads.Length() && carryLoads[i] > 0)
+                {
+                    int left = carryLoads[i];
+                    while (left > 0 && soil.PlaceLoad(it.target, a.carriedMoisture)) left--;
+                    placed = left == 0;
+                    carryLoads[i] = (byte)left;
+                }
+                else if (canStepUp) placed = soil.PlaceGrain(it.target, a.carriedMoisture);
+                if (placed)
                 {
                     a.state = AntState::Explore;
                     a.carryTime = 0.0f;

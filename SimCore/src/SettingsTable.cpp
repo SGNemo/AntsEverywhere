@@ -102,6 +102,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.wetStopDist") { ants.wetStopDist = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.backfillChance") { ants.backfillChance = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.backfillDepth") { ants.backfillDepth = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.quarterLoads") { ants.quarterLoads = B(v); return true; }
+    if (k == "ants.bigLoadCapacity") { ants.bigLoadCapacity = std::atoi(v.c_str()); return true; }
     if (k == "ants.digChance") { ants.digChance = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.digPheromoneBoost") { ants.digPheromoneBoost = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.branchChance") { ants.branchChance = (float)std::atof(v.c_str()); return true; }
@@ -436,6 +438,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "wetStopDist") { ants.wetStopDist = (float)std::atof(v.c_str()); return true; }
     if (k == "backfillChance") { ants.backfillChance = (float)std::atof(v.c_str()); return true; }
     if (k == "backfillDepth") { ants.backfillDepth = (float)std::atof(v.c_str()); return true; }
+    if (k == "quarterLoads") { ants.quarterLoads = B(v); return true; }
+    if (k == "bigLoadCapacity") { ants.bigLoadCapacity = std::atoi(v.c_str()); return true; }
     if (k == "digChance") { ants.digChance = (float)std::atof(v.c_str()); return true; }
     if (k == "digPheromoneBoost") { ants.digPheromoneBoost = (float)std::atof(v.c_str()); return true; }
     if (k == "branchChance") { ants.branchChance = (float)std::atof(v.c_str()); return true; }
@@ -773,6 +777,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.wetStopDist") { std::snprintf(b, sizeof b, "%g", (double)ants.wetStopDist); out = b; return true; }
     if (k == "ants.backfillChance") { std::snprintf(b, sizeof b, "%g", (double)ants.backfillChance); out = b; return true; }
     if (k == "ants.backfillDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.backfillDepth); out = b; return true; }
+    if (k == "ants.quarterLoads") { std::snprintf(b, sizeof b, "%s", ants.quarterLoads ? "true" : "false"); out = b; return true; }
+    if (k == "ants.bigLoadCapacity") { std::snprintf(b, sizeof b, "%d", ants.bigLoadCapacity); out = b; return true; }
     if (k == "ants.digChance") { std::snprintf(b, sizeof b, "%g", (double)ants.digChance); out = b; return true; }
     if (k == "ants.digPheromoneBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.digPheromoneBoost); out = b; return true; }
     if (k == "ants.branchChance") { std::snprintf(b, sizeof b, "%g", (double)ants.branchChance); out = b; return true; }
@@ -1107,6 +1113,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "wetStopDist") { std::snprintf(b, sizeof b, "%g", (double)ants.wetStopDist); out = b; return true; }
     if (k == "backfillChance") { std::snprintf(b, sizeof b, "%g", (double)ants.backfillChance); out = b; return true; }
     if (k == "backfillDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.backfillDepth); out = b; return true; }
+    if (k == "quarterLoads") { std::snprintf(b, sizeof b, "%s", ants.quarterLoads ? "true" : "false"); out = b; return true; }
+    if (k == "bigLoadCapacity") { std::snprintf(b, sizeof b, "%d", ants.bigLoadCapacity); out = b; return true; }
     if (k == "digChance") { std::snprintf(b, sizeof b, "%g", (double)ants.digChance); out = b; return true; }
     if (k == "digPheromoneBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.digPheromoneBoost); out = b; return true; }
     if (k == "branchChance") { std::snprintf(b, sizeof b, "%g", (double)ants.branchChance); out = b; return true; }
@@ -1444,6 +1452,8 @@ std::vector<std::string> SettingNames()
         "ants.wetStopDist",
         "ants.backfillChance",
         "ants.backfillDepth",
+        "ants.quarterLoads",
+        "ants.bigLoadCapacity",
         "ants.digChance",
         "ants.digPheromoneBoost",
         "ants.branchChance",
@@ -1786,6 +1796,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "wetStopDist = " "%g" "\n", (double)ants.wetStopDist); r += b;
     std::snprintf(b, sizeof b, "backfillChance = " "%g" "\n", (double)ants.backfillChance); r += b;
     std::snprintf(b, sizeof b, "backfillDepth = " "%g" "\n", (double)ants.backfillDepth); r += b;
+    std::snprintf(b, sizeof b, "quarterLoads = " "%s" "\n", ants.quarterLoads ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "bigLoadCapacity = " "%d" "\n", ants.bigLoadCapacity); r += b;
     std::snprintf(b, sizeof b, "digChance = " "%g" "\n", (double)ants.digChance); r += b;
     std::snprintf(b, sizeof b, "digPheromoneBoost = " "%g" "\n", (double)ants.digPheromoneBoost); r += b;
     std::snprintf(b, sizeof b, "branchChance = " "%g" "\n", (double)ants.branchChance); r += b;

@@ -76,6 +76,7 @@ namespace AntSim
         /// Arbeitsteilung (TaskAlloc.h): Aufgabe/Schlaf je Ameise, Reiz je 8-mm-Zone × Aufgabe, Schlafende je 4-mm-Zelle,
         /// Ameisen je Aufgabe ([16] = schlafend), frisch gegraben/abgelegt je Zone, Zusatz-Bedarf je Aufgabe (andere Pakete).
         NativeArray<AntTask> TaskState;
+        NativeArray<byte> CarryLoads;   // Viertel-Ladungen je Ameise (Graben mit Füllstand)
         NativeArray<float> TaskStim;
         NativeArray<int> Huddle;
         NativeArray<int> TaskCount;
