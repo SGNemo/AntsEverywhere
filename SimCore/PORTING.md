@@ -63,6 +63,9 @@ benutzen können. Kommentare (deutsch) mit übernehmen, gekürzt ist ok.
   Ausnahme: geschweifte Klammern `float3{rng.NextFloat(), rng.NextFloat(), rng.NextFloat()}` werten in C++ links nach rechts aus.
 - Structs: alle Felder mit `{}`/Standardwert initialisieren (C# nullt `new T()`/`default`).
 - Keine Exceptions, kein RTTI, keine globalen Variablen mit Zustand (Unreal baut ohne Exceptions).
+- Exportierte Klassen (`struct ANTSIM_API X`, siehe `Api.h`): jede `static constexpr`-Konstante in eine eigene Zeile
+  (`static constexpr int A = 0, B = 1;` ergibt unter MSVC/dllimport Fehler C2487). Neue Klassen mit Code in .cpp
+  bekommen `ANTSIM_API`, neue freie Funktionen ebenso.
 - Bezeichner, die in Unreal Makros sind, vermeiden: `PI`, `check`, `verify`, `ensure`, `TEXT`, `UNLIKELY`, `min`, `max` als Makro (wir nutzen `math::min`).
 
 ## Dateien
