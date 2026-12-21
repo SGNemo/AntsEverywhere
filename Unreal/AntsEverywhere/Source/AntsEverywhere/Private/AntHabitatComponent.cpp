@@ -433,12 +433,27 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 	if (Hb.On)
 	{
 		S += FString::Printf(TEXT("Licht: %s, Lampe %s, heizt %.0f %%\n"), LightName(Hb.LightMode), bRed ? TEXT("rot") : LampText, Hb.LampPower * 100.f);
-		S += Hb.IsWinter() ? FString::Printf(TEXT("Winterruhe: noch %.0f Tage (%.1f °C kühler)\n"), Hb.WinterLeft, Hb.SeasonDrop)
-		                   : FString(TEXT("Jahreszeit: Saison (keine Winterruhe)\n"));
+		if (!W.Year.On)
+		{
+			S += Hb.IsWinter() ? FString::Printf(TEXT("Winterruhe: noch %.0f Tage (%.1f °C kühler)\n"), Hb.WinterLeft, Hb.SeasonDrop)
+			                   : FString(TEXT("Jahreszeit: Saison (keine Winterruhe)\n"));
+		}
 	}
 	else
 	{
 		S += FString::Printf(TEXT("Lampe %s\n"), LampText);
+	}
+	if (W.Year.On)
+	{
+		// Jahreslauf (Paket J): Kalender, Winterruhe, Königin
+		static const TCHAR* SeasonNames[] = { TEXT("Winterruhe"), TEXT("Frühling"), TEXT("Sommer"), TEXT("Herbst") };
+		const int32 Se = FMath::Clamp(W.Year.Season(W), 0, 3);
+		S += FString::Printf(TEXT("Jahreszeit: %s, Tag %.0f im Jahr, %.1f °C kühler als Sommer%s%s\n"),
+			SeasonNames[Se], W.Year.DayOfYear(W), -W.Year.TempOffset,
+			W.Year.Hibernating ? TEXT(", Kolonie ruht") : TEXT(""),
+			W.Year.QueenAlive() ? TEXT("") : TEXT(", Königin tot"));
+		S += FString::Printf(TEXT("Eier gelegt %d (gefressen %d), Schwarmflug %d Weibchen / %d Männchen\n"),
+			W.Year.EggsLaid, W.Year.EggsEaten, W.Year.FlownGynes, W.Year.FlownMales);
 	}
 
 	{
@@ -497,7 +512,8 @@ FString UAntHabitatComponent::KeeperHelp()
 		"abfall              Abfall entfernen\n"
 		"laeuse [0]          Blattläuse auf die Pflanze setzen (0 = alle entfernen)\n"
 		"licht <0..3>        0 Tag/Nacht, 1 immer an, 2 immer aus, 3 Rotlicht\n"
-		"endlos <1|0>        Vorräte gehen nie aus (an/aus)");
+		"endlos <1|0>        Vorräte gehen nie aus (an/aus)\n"
+		"vorspulen <tage>    Kolonietage als Bilanz vorspulen (Jahreslauf)");
 }
 
 float UAntHabitatComponent::KeeperDefault(const FString& Action)
@@ -506,6 +522,7 @@ float UAntHabitatComponent::KeeperDefault(const FString& Action)
 	if (A == TEXT("heizen")) return 28.f;
 	if (A == TEXT("raum")) return 24.5f;
 	if (A == TEXT("winter")) return 90.f;
+	if (A == TEXT("vorspulen")) return 30.f;
 	if (A == TEXT("laeuse") || A == TEXT("endlos")) return 1.f;
 	return 0.f;
 }
@@ -533,6 +550,21 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 		else if (A == TEXT("heizen")) { Act = KA::Heat; Msg = V > 0.f ? FString::Printf(TEXT("Wärmeseite auf %.0f °C."), V) : FString(TEXT("Lampe heizt nicht mehr.")); }
 		else if (A == TEXT("raum")) { Act = KA::Room; Msg = FString::Printf(TEXT("Raum am Tag %.0f °C."), V); }
 		else if (A == TEXT("stoeren")) { Act = KA::Disturb; if (V <= 0.f) V = 1.f; Msg = TEXT("Geklopft: Alarm."); }
+		else if (A == TEXT("winter") && W.Year.On)
+		{
+			// Mit Jahreslauf springt der Kalender auf den Beginn der Abkühlung
+			if (V > 0.f) { W.Year.StartWinter(W); Msg = TEXT("Winterruhe beginnt: der Raum kühlt ab."); }
+			else { Msg = TEXT("Der Jahreslauf beendet die Winterruhe von selbst (oder: ant.keeper vorspulen <tage>)."); }
+			LastKeeper = Msg;
+			return Msg;
+		}
+		else if (A == TEXT("vorspulen"))
+		{
+			if (!W.Year.On) { bOk = false; Msg = TEXT("Vorspulen braucht den Jahreslauf (year.yearOn = 1)."); }
+			else { const float D = V > 0.f ? V : 30.f; W.Year.FastForward(W, D); Msg = FString::Printf(TEXT("%.0f Kolonietage vorgespult."), D); }
+			LastKeeper = Msg;
+			return Msg;
+		}
 		else if (A == TEXT("winter")) { Act = KA::Winter; Msg = V > 0.f ? FString::Printf(TEXT("Winterruhe für %.0f Tage."), V) : FString(TEXT("Winterruhe beendet.")); }
 		else if (A == TEXT("abfall")) { Act = KA::CleanWaste; Msg = TEXT("Abfall entfernt."); }
 		else if (A == TEXT("laeuse")) { Act = KA::Aphids; Msg = V > 0.f ? TEXT("Blattläuse auf die Pflanze gesetzt.") : TEXT("Blattläuse entfernt."); }

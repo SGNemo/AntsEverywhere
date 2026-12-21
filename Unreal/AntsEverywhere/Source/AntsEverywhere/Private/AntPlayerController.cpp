@@ -193,6 +193,7 @@ public:
 								SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Vorräte endlos"), TEXT("endlos"), 1.f)]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Vorräte können ausgehen"), TEXT("endlos"), 0.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("30 Tage vorspulen"), TEXT("vorspulen"), 30.f)]
 							]
 
 							+ SScrollBox::Slot()[Title(TEXT("Boden"))]
