@@ -885,7 +885,7 @@ bool AAntTerrarium::KeeperAction(const FString& Action, float Value, FString& Ou
 {
 	if (!Sim || !Habitat) { OutMessage = TEXT("Kein Terrarium aktiv."); return false; }
 	WaitForSim();
-	if (Action.Equals(TEXT("heizen"), ESearchCase::IgnoreCase))
+	if (!Sim->World.Habitat.On && Action.Equals(TEXT("heizen"), ESearchCase::IgnoreCase))
 	{
 		FString Err;
 		if (!ApplySimSetting(TEXT("tempMean"), FString::SanitizeFloat(FMath::Clamp(Value, 0.f, 40.f)), Err))

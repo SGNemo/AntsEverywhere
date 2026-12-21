@@ -151,23 +151,48 @@ public:
 							[
 								SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Zucker auffüllen"), TEXT("zucker"))]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Insekt geben"), TEXT("insekt"))]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Wasser auffüllen"), TEXT("wasser"))]
-							]
-							+ SScrollBox::Slot()
-							[
-								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Heizen 20 °C"), TEXT("heizen"), 20.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("25 °C"), TEXT("heizen"), 25.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("28 °C"), TEXT("heizen"), 28.f)]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Befeuchten"), TEXT("befeuchten"))]
 							]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Stören (Licht/Klopfen)"), TEXT("stoeren"))]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Winterruhe geben"), TEXT("winter"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Fruchtfliege"), TEXT("insekt"), 0.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Mehlwurm-Stück"), TEXT("insekt"), 1.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Kleine Grille"), TEXT("insekt"), 2.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Blattläuse"), TEXT("laeuse"), 1.f)]
+							]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Wärme 25 °C"), TEXT("heizen"), 25.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("28 °C"), TEXT("heizen"), 28.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("30 °C"), TEXT("heizen"), 30.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Heizen aus"), TEXT("heizen"), 0.f)]
+							]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Raum 22 °C"), TEXT("raum"), 22.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("24,5 °C"), TEXT("raum"), 24.5f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Licht Auto"), TEXT("licht"), 0.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("An"), TEXT("licht"), 1.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Aus"), TEXT("licht"), 2.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Rot"), TEXT("licht"), 3.f)]
+							]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Stören (Klopfen)"), TEXT("stoeren"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Winterruhe 90 Tage"), TEXT("winter"), 90.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Winter beenden"), TEXT("winter"), 0.f)]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Abfall entfernen"), TEXT("abfall"))]
+							]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Vorräte endlos"), TEXT("endlos"), 1.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Vorräte können ausgehen"), TEXT("endlos"), 0.f)]
 							]
 
 							+ SScrollBox::Slot()[Title(TEXT("Boden"))]
