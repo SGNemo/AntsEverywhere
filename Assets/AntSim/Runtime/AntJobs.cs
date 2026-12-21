@@ -32,6 +32,7 @@ namespace AntSim
         [ReadOnly] public NativeArray<ushort> distOut;
         [ReadOnly] public NativeArray<ushort> distRest;
         [ReadOnly] public NativeArray<ushort> distBrood;
+        [ReadOnly] public NativeArray<ushort> distPupa;
         [ReadOnly] public NativeArray<byte> exitMark;
         [ReadOnly] public NativeArray<int> heightMap;
         [ReadOnly] public NativeArray<int> initialHeight;
@@ -39,7 +40,9 @@ namespace AntSim
         public NativeArray<Ant> ants;
         public NativeArray<AntIntent> intents;
 
-        const int ModeWork = 0, ModeCarry = 1, ModeRest = 2;
+        const int ModeWork = 0, ModeCarry = 1, ModeRest = 2, ModeForage = 3, ModeBrood = 4;
+        /// <summary>So lange (s) sucht eine Amme mit Puppe die Puppenkammer, dann legt sie sie im Nest ab.</summary>
+        const float BroodCarryMax = 90f;
         const ushort Far = AntSystem.Far;
 
         public void Execute(int i)
@@ -53,18 +56,28 @@ namespace AntSim
                 return;
             }
             a.age += dt;
-            if (a.state == AntState.Carry) a.carryTime += dt;
+            if (a.state == AntState.Carry || a.state == AntState.Forage || a.state == AntState.BroodCarry) a.carryTime += dt;
             bool nurse = a.age < p.nurseAge;
+            bool callow = a.age < p.callowAge; // frisch geschlüpft: noch hell und weich, bleibt bei der Brut
 
             // Arbeitsteilung (Reizschwelle): Reiz = Platzbedarf der Kolonie. Ruhende fangen mit
             // Wahrscheinlichkeit S² / (S² + Schwelle²) an zu graben, Gräberinnen hören mit fester Rate wieder auf.
-            if (a.state == AntState.Rest)
+            if (a.state == AntState.Rest && !callow)
             {
                 float th = nurse ? p.nurseThreshold : a.threshold;
                 float s2 = digDemand * digDemand;
                 if (s2 > 0f && a.rng.NextFloat() < p.workRate * dt * s2 / (s2 + th * th))
                     a.state = AntState.Explore;
+                // Außendienst: Ältere Arbeiterinnen gehen ab und zu hinaus (später: Futter, Wasser, Müll).
+                else if (a.age >= p.foragerAge && a.rng.NextFloat() < p.forageRate * dt)
+                {
+                    a.state = AntState.Forage;
+                    a.carryTime = 0f;
+                }
             }
+            // Zurück von draußen: sobald sie wieder im Nest ist, ruht sie.
+            if (a.state == AntState.Forage && a.carryTime >= p.forageTime && !AtSurface(a.cell))
+                a.state = AntState.Rest;
             if (a.state == AntState.Rest && distOut[grid.Index(a.cell)] == Far && distRest[grid.Index(a.cell)] == Far &&
                 !AtSurface(a.cell) && a.rng.NextFloat() < 0.2f * dt)
                 a.state = AntState.Explore; // eingeschlossen: freigraben statt ausruhen
@@ -100,12 +113,28 @@ namespace AntSim
                 {
                     intent.action = AntIntent.Dig;
                     intent.target = digTarget;
-                    a.stepLength = p.digDuration; // Graben kostet Zeit
+                    // Graben kostet Zeit. Kleine Ameisen (wenig Tragkraft) brauchen für dieselbe Erde länger, große geht es schneller.
+                    a.stepLength = p.digDuration * math.sqrt(8f / math.max(1, a.capacity));
                     ants[i] = a;
                     intents[i] = intent;
                     return;
                 }
             }
+            else if (a.state == AntState.BroodCarry)
+            {
+                // Puppe in der Puppenkammer auf den Boden legen (oder nach langer Suche irgendwo im Nest)
+                bool floor = c.y == 0 || cells[grid.Index(c + new int3(0, -1, 0))] != CellType.Air;
+                if (floor && (distPupa[ci] == 0 || (a.carryTime > BroodCarryMax && !AtSurface(c))))
+                {
+                    intent.action = AntIntent.DropBrood;
+                    intent.target = ci;
+                    a.stepLength = 2f;
+                    ants[i] = a;
+                    intents[i] = intent;
+                    return;
+                }
+            }
+            else if (a.state == AntState.Forage) { }
             else if (ShouldDrop(ref a, c, ci))
             {
                 intent.action = AntIntent.Drop;
@@ -116,8 +145,10 @@ namespace AntSim
                 return;
             }
 
-            int mode = a.state == AntState.Carry ? ModeCarry : a.state == AntState.Rest ? ModeRest : ModeWork;
-            NativeArray<ushort> field = mode == ModeCarry ? distOut : nurse ? distBrood : distRest;
+            int mode = a.state == AntState.Carry ? ModeCarry : a.state == AntState.Rest ? ModeRest :
+                       a.state == AntState.Forage ? ModeForage : a.state == AntState.BroodCarry ? ModeBrood : ModeWork;
+            bool returning = mode == ModeForage && a.carryTime >= p.forageTime;
+            NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage ? distOut : mode == ModeBrood ? distPupa : nurse ? distBrood : distRest;
             int dHere = field[ci];
             bool home = mode == ModeRest && dHere == 0; // ruht schon in ihrer Kammer
 
@@ -151,7 +182,7 @@ namespace AntSim
 
                 // Bekannter Weg (raus, zur Kammer, zur Brut): Ameisen kennen ihr Nest und nehmen meist den kürzesten Weg.
                 int dn = field[ni];
-                bool known = mode != ModeWork && dHere != Far && dn != Far;
+                bool known = mode != ModeWork && !returning && dHere != Far && dn != Far;
                 if (home)
                 {
                     if (dn != 0) continue; // in der Kammer bleiben
@@ -177,7 +208,18 @@ namespace AntSim
                         w *= 1f + p.buildFollow * buildPher[ni];
                     }
                 }
-                else if (mode == ModeRest)
+                else if (mode == ModeForage)
+                {
+                    if (atSurface)
+                    {
+                        // draußen umherlaufen, auf dem Boden bleiben; nach forageTime zurück zum Eingang
+                        if (dy > 0) w *= 0.3f;
+                        if (soilFaces == 0) w *= 0.15f;
+                        if (returning) w *= math.exp(3f * p.homeBias * math.dot(dir, toNest));
+                    }
+                    else if (returning) w *= math.exp(-0.5f * dy);
+                }
+                else if (mode == ModeRest || mode == ModeBrood)
                 {
                     if (atSurface) w *= math.exp(2f * p.homeBias * math.dot(dir, toNest)); // nach Hause
                     else if (!known) w *= math.exp(-0.5f * dy);                            // Weg unbekannt: nicht absteigen
@@ -506,6 +548,8 @@ namespace AntSim
         [ReadOnly] public NativeArray<int> initialHeight;
         public NativeArray<float4> chambers;
         public NativeArray<float4> shapes;
+        /// <summary>Brut: getragene Puppen wandern mit ihrer Amme, abgelegte bleiben liegen.</summary>
+        public NativeArray<Brood> brood;
 
         bool InAnyChamber(int3 q)
         {
@@ -648,6 +692,21 @@ namespace AntSim
                     }
                 }
 
+                else if (it.action == AntIntent.DropBrood)
+                {
+                    if (a.broodItem >= 0 && a.broodItem < brood.Length)
+                    {
+                        Brood b = brood[a.broodItem];
+                        b.cell = a.cell;
+                        b.carrier = 0;
+                        brood[a.broodItem] = b;
+                        stats[AntStat.BroodMoved] = stats[AntStat.BroodMoved] + 1;
+                    }
+                    a.broodItem = -1;
+                    a.state = AntState.Rest;
+                    a.carryTime = 0f;
+                }
+
                 // Trägerinnen legen eine Duftspur vom Nest bis zur Ablagestelle. Andere folgen ihr zurück zum Eingang.
                 if (it.moved == 1 && a.state == AntState.Carry)
                 {
@@ -664,6 +723,14 @@ namespace AntSim
                     a.cell = q;
                     a.prev = q;
                     a.progress = 0f;
+                }
+
+                // Getragene Brut ist dort, wo die Amme ist.
+                if (a.state == AntState.BroodCarry && a.broodItem >= 0 && a.broodItem < brood.Length)
+                {
+                    Brood b = brood[a.broodItem];
+                    b.cell = a.cell;
+                    brood[a.broodItem] = b;
                 }
 
                 ants[i] = a;
@@ -716,25 +783,72 @@ namespace AntSim
 
         public void Execute()
         {
+            // Brut-Platz b gehört zur Arbeiterin b + 1: aus dieser Brut schlüpft genau sie.
             int workers = ants.Length - 1;
-            int firstUnborn = grows ? math.clamp(startWorkers, 1, workers) : workers;
-            int maxBrood = workers - firstUnborn;
-            long eggsWanted = grows ? math.min((long)maxBrood, tick / math.max(1L, ticksPerEgg)) : 0;
+            int maxBrood = math.min(workers, brood.Length);
+            int died = stats[AntStat.Died], born = stats[AntStat.Born];
 
-            int laid = 0;
-            for (int b = 0; b < maxBrood; b++) if (brood[b].stage != Brood.None || ants[1 + firstUnborn + b].state != AntState.Unborn) laid++;
-            Ant queen = ants[0];
-            for (int b = laid; b < eggsWanted && b < maxBrood; b++)
+            if (grows)
             {
-                var rng = new Random((seed * 747796405u + (uint)b * 2891336453u) | 1u);
-                brood[b] = new Brood { cell = BroodCell(queen.cell, ref rng), stage = Brood.Egg, age = 0f, worker = 1 + firstUnborn + b };
+                // Arbeiterinnen leben nicht ewig (Zeitraffer). Stirbt eine, wird ihr Platz für neue Brut frei:
+                // so gibt es in einer großen Kolonie immer Brut, Jungtiere und Ammen.
+                for (int i = 1; i <= workers; i++)
+                {
+                    Ant a = ants[i];
+                    if (a.state != AntState.Rest && a.state != AntState.Explore && a.state != AntState.Forage) continue;
+                    uint h = math.hash(new uint2((uint)i, math.asuint(a.threshold))); // fest je Ameise
+                    float life = p.workerLifespan * (1f + p.lifeSpread * ((h % 2001u) / 1000f - 1f));
+                    if (a.age < life) continue;
+                    a.state = AntState.Unborn;
+                    a.broodItem = -1;
+                    ants[i] = a;
+                    died++;
+                }
+
+                // Die Königin legt alle hatchSeconds ein Ei, solange es freie Plätze gibt.
+                long per = math.max(1L, ticksPerEgg);
+                long due = tick / per - math.max(0L, tick - 20) / per;
+                if (tick == 0) due = 0;
+                Ant queen = ants[0];
+                for (int b = 0; b < maxBrood && due > 0; b++)
+                {
+                    if (brood[b].stage != Brood.None || ants[b + 1].state != AntState.Unborn) continue;
+                    var rng = new Random((seed * 747796405u + (uint)b * 2891336453u + (uint)tick * 97u) | 1u);
+                    brood[b] = new Brood { cell = BroodCell(queen.cell, ref rng), stage = Brood.Egg, age = 0f, worker = b + 1 };
+                    due--;
+                }
             }
 
-            int eggs = 0, larvae = 0, pupae = 0, hatched = stats[AntStat.Hatched];
+            int eggs = 0, larvae = 0, pupae = 0;
+            int pk = math.clamp(stats[AntStat.PupaChamber], 0, chambers.Length - 1);
+            float4 pupaCh = chambers[pk], pupaSh = shapes[pk];
+            var moveRng = new Random((seed ^ (uint)(tick * 0x9E3779B1L)) | 1u);
             for (int b = 0; b < maxBrood; b++)
             {
                 Brood br = brood[b];
                 if (br.stage == Brood.None) continue;
+                // Getragen? Trägt die Amme sie noch (oder hat sie sie schon abgelegt)?
+                if (br.carrier > 0)
+                {
+                    Ant c = ants[br.carrier];
+                    if (c.state != AntState.BroodCarry || c.broodItem != b) br.carrier = 0;
+                }
+                // Puppen umlagern: Ammen tragen sie in die Puppenkammer (höher, trockener, wärmer).
+                else if (br.stage == Brood.Pupa && pupaCh.w > 0f && !ChamberUtil.Inside(br.cell, pupaCh, pupaSh) &&
+                         moveRng.NextFloat() < p.broodMoveRate * dt)
+                {
+                    int carrier = FindNurse(br.cell);
+                    if (carrier > 0)
+                    {
+                        Ant c = ants[carrier];
+                        c.state = AntState.BroodCarry;
+                        c.broodItem = b;
+                        c.carryTime = 0f;
+                        ants[carrier] = c;
+                        br.carrier = carrier;
+                        br.cell = c.cell;
+                    }
+                }
                 br.age += dt;
                 float dur = br.stage == Brood.Egg ? p.eggSeconds : br.stage == Brood.Larva ? p.larvaSeconds : p.pupaSeconds;
                 if (br.age >= dur)
@@ -743,14 +857,31 @@ namespace AntSim
                     br.stage++;
                     if (br.stage > Brood.Pupa)
                     {
-                        // Eine neue Arbeiterin schlüpft aus der Puppe
+                        // Eine neue Arbeiterin schlüpft aus der Puppe (wird sie gerade getragen, ist die Amme frei)
+                        if (br.carrier > 0)
+                        {
+                            Ant c = ants[br.carrier];
+                            c.state = AntState.Rest;
+                            c.broodItem = -1;
+                            ants[br.carrier] = c;
+                            br.carrier = 0;
+                        }
                         Ant a = ants[br.worker];
                         a.cell = a.prev = br.cell;
                         a.state = AntState.Rest;
                         a.progress = 0f;
                         a.age = 0f;
+                        a.carryTime = 0f;
+                        a.broodItem = -1;
+                        born++;
+                        // Nanitics nur ganz am Anfang; spätere Arbeiterinnen sind normal groß (mit Streuung)
+                        if (born > p.naniticWorkers && a.size < 0.9f)
+                        {
+                            var srng = new Random(((uint)br.worker * 2246822519u ^ (uint)born) | 1u);
+                            a.size = 1f + p.sizeSpread * (srng.NextFloat(-1f, 1f) + srng.NextFloat(-1f, 1f));
+                            a.capacity = math.clamp((int)math.round(p.baseCapacity * a.size * a.size * a.size), 1, 4 * p.baseCapacity);
+                        }
                         ants[br.worker] = a;
-                        hatched++;
                         br.stage = Brood.None;
                     }
                 }
@@ -759,10 +890,27 @@ namespace AntSim
                 else if (br.stage == Brood.Pupa) pupae++;
                 brood[b] = br;
             }
-            stats[AntStat.Hatched] = hatched;
+            int alive = 0;
+            for (int i = 1; i <= workers; i++) if (ants[i].state != AntState.Unborn) alive++;
+            stats[AntStat.Hatched] = alive;
+            stats[AntStat.Born] = born;
+            stats[AntStat.Died] = died;
             stats[AntStat.Eggs] = eggs;
             stats[AntStat.Larvae] = larvae;
             stats[AntStat.Pupae] = pupae;
+        }
+
+        /// <summary>Ruhende Amme (kein Jungtier) in der Nähe einer Puppe, 0 = keine.</summary>
+        int FindNurse(int3 at)
+        {
+            for (int i = 1; i < ants.Length; i++)
+            {
+                Ant a = ants[i];
+                if (a.state != AntState.Rest || a.age < p.callowAge || a.age >= p.nurseAge || a.broodItem >= 0) continue;
+                int3 d = math.abs(a.cell - at);
+                if (math.cmax(d) <= 6) return i;
+            }
+            return 0;
         }
 
         /// <summary>Brut liegt in der Brutkammer auf dem Boden, nahe der Königin.</summary>
@@ -804,10 +952,10 @@ namespace AntSim
         public NativeArray<float4> chambers;
         public NativeArray<float4> shapes;
         public NativeArray<float4> info;
-        public NativeArray<ushort> distOut, distRest, distBrood;
+        public NativeArray<ushort> distOut, distRest, distBrood, distPupa;
         public NativeArray<byte> exitMark;
         public NativeArray<float> digPher;
-        public NativeArray<int> queueOut, queueRest, queueBrood, queueLen;
+        public NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueLen;
         public NativeArray<int> stats;
 
         bool Air(int3 q) => grid.InBounds(q) && cells[grid.Index(q)] == CellType.Air;
@@ -844,13 +992,24 @@ namespace AntSim
                 info[k] = new float4(mask, dug, 0f, inf.w);
             }
             int resting = 0, homeless = 0, digging = 0, carrying = 0, nurses = 0;
+            int callows = 0, nestWorkers = 0, foragers = 0, outside = 0;
             for (int i = 0; i < ants.Length; i++)
             {
                 Ant a = ants[i];
+                if (a.state == AntState.Unborn) continue;
+                if (i > 0)
+                {
+                    // Altersstufen: Jungtier → Amme → Innendienst → Außendienst
+                    if (a.age < p.callowAge) callows++;
+                    else if (a.age < p.nurseAge) nurses++;
+                    else if (a.age < p.foragerAge) nestWorkers++;
+                    else foragers++;
+                    if (grid.InBounds(a.cell) && AntUtil.AtSurface(grid, heightMap, initialHeight, a.cell)) outside++;
+                }
                 if (a.state == AntState.Explore) { digging++; continue; }
                 if (a.state == AntState.Carry) { carrying++; continue; }
                 if (a.state != AntState.Rest && a.state != AntState.Queen) continue;
-                if (a.state == AntState.Rest) { resting++; if (a.age < p.nurseAge) nurses++; }
+                if (a.state == AntState.Rest) resting++;
                 int k = ChamberOf(a.cell);
                 if (k < 0) { if (a.state == AntState.Rest) homeless++; continue; }
                 float4 inf = info[k];
@@ -871,6 +1030,10 @@ namespace AntSim
             stats[AntStat.Digging] = digging;
             stats[AntStat.Carrying] = carrying;
             stats[AntStat.Nurses] = nurses;
+            stats[AntStat.Callows] = callows;
+            stats[AntStat.NestWorkers] = nestWorkers;
+            stats[AntStat.Foragers] = foragers;
+            stats[AntStat.Outside] = outside;
 
             // 2. Wachsen und Ausgänge: Ist eine Kammer fast fertig gegraben und trotzdem eng, wird sie größer geplant.
             //    Ist sie fertig ausgebaut, bekommt sie ihre Ausgänge (dort geht das Nest weiter).
@@ -897,6 +1060,31 @@ namespace AntSim
                     info[k] = inf;
                 }
             }
+
+            // Puppenkammer: Puppen liegen lieber höher und trockener als Eier und Larven (Brut wird nach Stadium
+            // sortiert und umgelagert). Gewählt wird die flachste fertige Kammer mit Platz, nicht die Brutkammer.
+            // Gewechselt wird nur, wenn eine deutlich flachere da ist, sonst tragen die Ammen hin und her.
+            int pk = stats[AntStat.PupaChamber];
+            if (pk < 0 || pk >= chambers.Length || chambers[pk].w <= 0f) pk = 0;
+            int bestK = -1;
+            float bestDepth = float.MaxValue;
+            for (int k = 1; k < chambers.Length; k++)
+            {
+                float4 ch = chambers[k];
+                if (ch.w <= 0f) continue;
+                float4 inf = info[k];
+                bool done = inf.y >= 0.85f * inf.x && shapes[k].w >= 0.6f;
+                bool room = inf.z + 4f * p.broodVolume <= inf.y || k == pk;
+                float depth = initialHeight[grid.Column((int3)ch.xyz)] - ch.y;
+                if (!done || !room || depth < p.chamberMinDepth) continue;
+                if (depth < bestDepth) { bestDepth = depth; bestK = k; }
+            }
+            if (bestK > 0 && bestK != pk)
+            {
+                float cur = pk > 0 ? initialHeight[grid.Column((int3)chambers[pk].xyz)] - chambers[pk].y : float.MaxValue;
+                if (pk == 0 || bestDepth + p.pupaChamberSwitch < cur) pk = bestK;
+            }
+            stats[AntStat.PupaChamber] = pk;
 
             // 3. Weg-Wissen erneuern (Breitensuche durch die Gänge)
             //    raus: von allen Ausgängen nach innen
@@ -938,10 +1126,16 @@ namespace AntSim
             if (n == 0) n = Seed(0, distRest, queueRest, n);
             queueLen[1] = Bfs(distRest, queueRest, n);
 
-            //    zur Brut (Ammen)
+            //    zur Brut (Ammen): Brutkammer und Puppenkammer
             Reset(distBrood, queueBrood, 2);
             n = Seed(0, distBrood, queueBrood, 0);
+            if (pk > 0) n = Seed(pk, distBrood, queueBrood, n);
             queueLen[2] = Bfs(distBrood, queueBrood, n);
+
+            //    zur Puppenkammer (Ammen, die eine Puppe tragen)
+            Reset(distPupa, queuePupa, 3);
+            n = Seed(pk, distPupa, queuePupa, 0);
+            queueLen[3] = Bfs(distPupa, queuePupa, n);
 
             // Eingeschlossene Ameisen zählen (im Nest, aber kein Weg nach draußen)
             int trappedAnts = 0;

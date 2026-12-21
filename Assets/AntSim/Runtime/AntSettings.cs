@@ -11,6 +11,8 @@ namespace AntSim
         public const byte Unborn = 2;  // noch nicht geschlüpft (liegt noch als Brut in der Brutkammer)
         public const byte Rest = 3;    // ruht in einer Kammer (Amme: bei der Brut)
         public const byte Queen = 4;   // die Königin (bleibt in der Brutkammer)
+        public const byte Forage = 5;  // ältere Arbeiterin draußen unterwegs (Außendienst, später Futtersuche)
+        public const byte BroodCarry = 6; // Amme trägt ein Stück Brut in eine andere Kammer
     }
 
     /// <summary>
@@ -38,12 +40,28 @@ namespace AntSim
         public float nurseVolume = 12f;          // Ammen sitzen dicht gedrängt auf der Brut (mm³ je Amme)
 
         [Header("Rollen (Reizschwelle, Ulrich et al. 2021)")]
-        public float nurseAge = 600f;            // so lange (s) bleibt eine junge Arbeiterin Amme bei der Brut
+        public float nurseAge = 1200f;           // so lange (s) bleibt eine junge Arbeiterin Amme bei der Brut (junge graben selten)
         public float workRate = 0.01f;           // pro s: wie schnell eine Ruhende bei vollem Reiz zu arbeiten beginnt
         public float stopRate = 0.01f;           // pro s: wie oft eine Gräberin wieder aufhört (Recherche: ca. 0,5–1 %/s)
         public float thresholdMin = 0.15f;       // persönliche Reizschwelle zum Graben: von ...
         public float thresholdMax = 0.9f;        // ... bis (jede Ameise anders)
         public float nurseThreshold = 3f;        // Ammen graben nur, wenn ihre eigene Kammer zu eng wird
+        public float callowAge = 120f;           // so lange ist eine frisch geschlüpfte Arbeiterin noch hell und weich (Jungtier)
+        public float foragerAge = 4800f;         // ab diesem Alter (s) gehen Arbeiterinnen auch nach draußen (Außendienst, die Ältesten)
+        public float forageRate = 0.002f;        // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 8 min)
+        public float forageTime = 180f;          // so lange bleibt sie draußen, dann kommt sie zurück
+        public float workerLifespan = 7200f;     // so lange (s) lebt eine Arbeiterin im Zeitraffer (echt ca. 1 Jahr), danach rückt Brut nach
+        [Range(0f, 0.9f)] public float lifeSpread = 0.3f; // ± so viel (Anteil) Lebensdauer je Ameise
+
+        [Header("Körpergröße (Lasius niger: 3–5 mm, die ersten Arbeiterinnen kleiner)")]
+        public int naniticWorkers = 25;          // so viele erste Arbeiterinnen sind Nanitics (klein)
+        public float naniticSize = 0.75f;        // deren Größe relativ zu einer normalen Arbeiterin
+        public float sizeSpread = 0.12f;         // Streuung der Größe bei normalen Arbeiterinnen (±2× davon, Mitte häufiger)
+        public int baseCapacity = 8;             // so viele Achtel-Körner trägt eine normal große Arbeiterin (wächst mit dem Körpergewicht)
+
+        [Header("Brut umlagern (Puppen liegen lieber höher und trockener)")]
+        public float broodMoveRate = 0.1f;       // pro s und Puppe: wie oft eine Amme in der Nähe sie in die Puppenkammer trägt
+        public float pupaChamberSwitch = 8f;     // neue Puppenkammer erst, wenn sie so viele mm flacher liegt (verhindert Hin und Her)
 
         [Header("Graben")]
         public float digDuration = 3f;           // so viele Schritt-Längen dauert das Lösen eines Korns
@@ -123,7 +141,9 @@ namespace AntSim
         public int minClearance;
         public float trailDeposit, digDeposit;
         public float slope, slopeWidth, mergeAvoid, glassStick, bottomMargin, navigate, restPause;
-        public float nurseAge, workRate, stopRate, nurseThreshold;
+        public float nurseAge, workRate, stopRate, nurseThreshold, callowAge, foragerAge, forageRate, forageTime;
+        public float broodMoveRate, pupaChamberSwitch, workerLifespan, lifeSpread, naniticSize, sizeSpread;
+        public int naniticWorkers, baseCapacity;
         public float eggSeconds, larvaSeconds, pupaSeconds, broodVolume, queenVolume, nurseVolume;
 
         public static AntParams From(AntSettings s)
@@ -144,6 +164,10 @@ namespace AntSim
                 slope = s.slope, slopeWidth = s.slopeWidth, mergeAvoid = s.mergeAvoid, glassStick = s.glassStick, bottomMargin = s.bottomMargin,
                 navigate = s.navigate, restPause = s.restPause,
                 nurseAge = s.nurseAge, workRate = s.workRate, stopRate = s.stopRate, nurseThreshold = s.nurseThreshold,
+                callowAge = s.callowAge, foragerAge = s.foragerAge, forageRate = s.forageRate, forageTime = s.forageTime,
+                broodMoveRate = s.broodMoveRate, pupaChamberSwitch = s.pupaChamberSwitch,
+                workerLifespan = s.workerLifespan, lifeSpread = s.lifeSpread, naniticSize = s.naniticSize, sizeSpread = s.sizeSpread,
+                naniticWorkers = s.naniticWorkers, baseCapacity = s.baseCapacity,
                 eggSeconds = s.eggSeconds, larvaSeconds = s.larvaSeconds, pupaSeconds = s.pupaSeconds,
                 broodVolume = s.broodVolume, queenVolume = s.queenVolume, nurseVolume = s.nurseVolume,
             };
@@ -182,12 +206,14 @@ namespace AntSim
         public float threshold;  // persönliche Reizschwelle fürs Graben (Ulrich et al. 2021)
         public float age;        // Sekunden seit dem Schlüpfen (junge Arbeiterinnen sind Ammen)
         public float size;       // Körpergröße relativ zur Arbeiterin (Königin ≈ 1,8; 0 = 1)
+        public int capacity;     // Tragkraft in Achtel-Zellen: so groß wird ihre Ladung gezeichnet, und so schnell gräbt sie (8 = normale Arbeiterin)
+        public int broodItem;    // welches Stück Brut sie gerade trägt (nur bei BroodCarry)
         public Unity.Mathematics.Random rng;
     }
 
     public struct AntIntent
     {
-        public const int None = 0, Dig = 1, Drop = 2;
+        public const int None = 0, Dig = 1, Drop = 2, DropBrood = 3;
         public int action;
         public int target;  // Zellindex
         public byte moved;  // 1 = ist diesen Tick in eine neue Zelle angekommen
@@ -201,6 +227,7 @@ namespace AntSim
         public byte stage;
         public float age;     // Sekunden im jetzigen Stadium
         public int worker;    // welche (noch ungeschlüpfte) Ameise daraus wird
+        public int carrier;   // Ameise, die es gerade trägt (0 = liegt)
     }
 
     /// <summary>Zähler des Ameisenverhaltens (Index in AntSystem.Stats).</summary>
@@ -208,7 +235,9 @@ namespace AntSim
     {
         public const int Dug = 0, Dropped = 1, NestVolume = 2, Chambers = 3, Hatched = 4,
             Eggs = 5, Larvae = 6, Pupae = 7, Resting = 8, Digging = 9, Carrying = 10, Nurses = 11, Homeless = 12, Trapped = 13,
-            Count = 14;
+            Callows = 14, Foragers = 15, Outside = 16, NestWorkers = 17, PupaChamber = 18, BroodMoved = 19,
+            Born = 20, Died = 21,
+            Count = 22;
     }
 
     /// <summary>Kammer-Daten. Kammern sind flache Ellipsoide; an der Scheibe liegen sie als halbes Oval direkt am Glas.</summary>
