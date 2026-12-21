@@ -33,6 +33,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "soil.evaporation") { soil.evaporation = (float)std::atof(v.c_str()); return true; }
     if (k == "soil.looseDrying") { soil.looseDrying = (float)std::atof(v.c_str()); return true; }
     if (k == "soil.looseContact") { soil.looseContact = (float)std::atof(v.c_str()); return true; }
+    if (k == "soil.saturatedMoisture") { soil.saturatedMoisture = (float)std::atof(v.c_str()); return true; }
+    if (k == "soil.noDigDistance") { soil.noDigDistance = std::atoi(v.c_str()); return true; }
+    if (k == "soil.saturationWater") { soil.saturationWater = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.antCount") { ants.antCount = std::atoi(v.c_str()); return true; }
     if (k == "ants.traitSpread") { ants.traitSpread = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.colonyGrows") { ants.colonyGrows = B(v); return true; }
@@ -294,6 +297,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "evaporation") { soil.evaporation = (float)std::atof(v.c_str()); return true; }
     if (k == "looseDrying") { soil.looseDrying = (float)std::atof(v.c_str()); return true; }
     if (k == "looseContact") { soil.looseContact = (float)std::atof(v.c_str()); return true; }
+    if (k == "saturatedMoisture") { soil.saturatedMoisture = (float)std::atof(v.c_str()); return true; }
+    if (k == "noDigDistance") { soil.noDigDistance = std::atoi(v.c_str()); return true; }
+    if (k == "saturationWater") { soil.saturationWater = (float)std::atof(v.c_str()); return true; }
     if (k == "antCount") { ants.antCount = std::atoi(v.c_str()); return true; }
     if (k == "traitSpread") { ants.traitSpread = (float)std::atof(v.c_str()); return true; }
     if (k == "colonyGrows") { ants.colonyGrows = B(v); return true; }
@@ -560,6 +566,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "soil.evaporation") { std::snprintf(b, sizeof b, "%g", (double)soil.evaporation); out = b; return true; }
     if (k == "soil.looseDrying") { std::snprintf(b, sizeof b, "%g", (double)soil.looseDrying); out = b; return true; }
     if (k == "soil.looseContact") { std::snprintf(b, sizeof b, "%g", (double)soil.looseContact); out = b; return true; }
+    if (k == "soil.saturatedMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.saturatedMoisture); out = b; return true; }
+    if (k == "soil.noDigDistance") { std::snprintf(b, sizeof b, "%d", soil.noDigDistance); out = b; return true; }
+    if (k == "soil.saturationWater") { std::snprintf(b, sizeof b, "%g", (double)soil.saturationWater); out = b; return true; }
     if (k == "ants.antCount") { std::snprintf(b, sizeof b, "%d", ants.antCount); out = b; return true; }
     if (k == "ants.traitSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.traitSpread); out = b; return true; }
     if (k == "ants.colonyGrows") { std::snprintf(b, sizeof b, "%s", ants.colonyGrows ? "true" : "false"); out = b; return true; }
@@ -821,6 +830,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "evaporation") { std::snprintf(b, sizeof b, "%g", (double)soil.evaporation); out = b; return true; }
     if (k == "looseDrying") { std::snprintf(b, sizeof b, "%g", (double)soil.looseDrying); out = b; return true; }
     if (k == "looseContact") { std::snprintf(b, sizeof b, "%g", (double)soil.looseContact); out = b; return true; }
+    if (k == "saturatedMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.saturatedMoisture); out = b; return true; }
+    if (k == "noDigDistance") { std::snprintf(b, sizeof b, "%d", soil.noDigDistance); out = b; return true; }
+    if (k == "saturationWater") { std::snprintf(b, sizeof b, "%g", (double)soil.saturationWater); out = b; return true; }
     if (k == "antCount") { std::snprintf(b, sizeof b, "%d", ants.antCount); out = b; return true; }
     if (k == "traitSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.traitSpread); out = b; return true; }
     if (k == "colonyGrows") { std::snprintf(b, sizeof b, "%s", ants.colonyGrows ? "true" : "false"); out = b; return true; }
@@ -1087,6 +1099,9 @@ std::vector<std::string> SettingNames()
         "soil.evaporation",
         "soil.looseDrying",
         "soil.looseContact",
+        "soil.saturatedMoisture",
+        "soil.noDigDistance",
+        "soil.saturationWater",
         "ants.antCount",
         "ants.traitSpread",
         "ants.colonyGrows",
@@ -1355,6 +1370,9 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "evaporation = " "%g" "\n", (double)soil.evaporation); r += b;
     std::snprintf(b, sizeof b, "looseDrying = " "%g" "\n", (double)soil.looseDrying); r += b;
     std::snprintf(b, sizeof b, "looseContact = " "%g" "\n", (double)soil.looseContact); r += b;
+    std::snprintf(b, sizeof b, "saturatedMoisture = " "%g" "\n", (double)soil.saturatedMoisture); r += b;
+    std::snprintf(b, sizeof b, "noDigDistance = " "%d" "\n", soil.noDigDistance); r += b;
+    std::snprintf(b, sizeof b, "saturationWater = " "%g" "\n", (double)soil.saturationWater); r += b;
     r += "# AntSettings\n";
     std::snprintf(b, sizeof b, "antCount = " "%d" "\n", ants.antCount); r += b;
     std::snprintf(b, sizeof b, "traitSpread = " "%g" "\n", (double)ants.traitSpread); r += b;

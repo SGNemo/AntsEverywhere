@@ -285,7 +285,7 @@ namespace AntSim
             AntDecideJob j;
             j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.nestEntrance = NestEntrance;
             j.digDemand = DigDemand; j.deepen = Deepen; j.brood = BroodItems; j.crowdGrid = CrowdGrid; j.crowd = Crowd; j.chambers = Chambers; j.shapes = ChamberShape;
-            j.cells = soil->Cells; j.moisture = soil->Moisture; j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher;
+            j.cells = soil->Cells; j.moisture = soil->Moisture; j.wetZone = soil->WetZone; j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher;
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark;
             j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight; j.ants = Ants; j.intents = intents;
             j.gait = GaitSpeed;
