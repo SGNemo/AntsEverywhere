@@ -72,6 +72,10 @@ namespace AntSim
         static bool EatsEgg(const YearSettings& s, SeasonClock& c, int eggs, int larvae, float days, Random& rng);
         /// Zusätzliches Risiko je Tag für eine Königin ohne Reserve, ohne Brut und ohne Arbeiterinnen.
         static float ExhaustedPerDay(const YearSettings& s, const SeasonClock& c, int brood);
+        /// Trockenmasse eines Geschlechtstiers in mg (Boomsma & Isaaks): Jungkönigin 4 → 15,5, Männchen 0,9.
+        static float SexualMass(const YearSettings& s, byte caste, float ageDays);
+        /// Muss eine reife Puppe noch warten? (Männchen erscheinen erst kurz vor dem Schwarmflug)
+        static bool HoldPupa(const YearSettings& s, byte caste, float dayOfYear) { return caste == Caste::Male && dayOfYear < s.maleDay; }
         /// Geht eine Larve bei kühler Temperatur in Ruhe? Risiko je Tag.
         static float DormancyPerDay(const YearSettings& s, const SeasonClock& c, float temp);
         /// Füttert die Kolonie alle Larven? 0..1

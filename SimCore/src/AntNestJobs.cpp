@@ -81,7 +81,11 @@ namespace AntSim
             if (br.carrier > 0)
             {
                 Ant c = ants[br.carrier];
-                if (c.state != AntState::BroodCarry || c.broodItem != b) br.carrier = 0;
+                if (c.state == AntState::BroodCarry && c.broodItem == b) { }
+                // Eier kleben als Päckchen zusammen: sie liegen mit dem getragenen Ei in den Kiefern
+                else if (c.state == AntState::BroodCarry && br.stage == Brood::Egg && c.broodItem >= 0 && c.broodItem < maxBrood &&
+                         brood[c.broodItem].stage == Brood::Egg) br.cell = c.cell;
+                else br.carrier = 0;
             }
             // Brut umlagern: Puppen in die Puppenkammer, Eier und Larven zur Königin in die Brutkammer
             // (zieht die Brutkammer um, wandert die Brut mit).
@@ -99,6 +103,17 @@ namespace AntSim
                     ants[carrier] = c;
                     br.carrier = carrier;
                     br.cell = c.cell;
+                    if (br.stage == Brood::Egg)
+                    {
+                        int pack = 0;
+                        for (int k = 0; k < maxBrood && pack < 9; k++) // bis zu 10 Eier je Päckchen (Annahme)
+                        {
+                            Brood e = brood[k];
+                            if (k == b || e.stage != Brood::Egg || e.carrier > 0 || math::cmax(math::abs(e.cell - br.cell)) > 6) continue;
+                            if (ChamberUtil::Inside(e.cell, chambers[0], shapes[0])) continue;
+                            e.carrier = carrier; e.cell = c.cell; brood[k] = e; pack++;
+                        }
+                    }
                 }
             }
             if (yearOn) // Entwicklung und Schlupf rechnet ColonyYear
