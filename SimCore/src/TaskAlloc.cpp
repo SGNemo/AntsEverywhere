@@ -192,7 +192,7 @@ namespace AntSim
                     }
                     break;
                 }
-                if (tk.task == Task::Rest && forage.on != 0 && (forager || distOut[ci] <= 25) && ForageStart(a, i, checkSec))
+                if (tk.task == Task::Rest && forage.on != 0 && (forager || distOut[ci] <= 25 || (forage.s.seekWater && bio[i].water < 0.6f * forage.s.thirst)) && ForageStart(a, i, checkSec))
                 {
                     tk.task = (byte)(a.foodKnown != 0 ? Task::Forage : Task::Scout);
                     tk.since = 0.0f;
@@ -200,7 +200,7 @@ namespace AntSim
                 // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen
                 if (tk.task == Task::Rest && tk.since >= ts.minAwake && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
             }
-            else if (cold && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
+            else if (cold && distBrood[ci] <= 15 && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
         }
         tasks[i] = tk;
     }
@@ -217,6 +217,8 @@ namespace AntSim
         homeOverride = false;
         AntTask tk = tasks[i];
         if (tk.asleep != 0) { homeOverride = true; return fallback; } // schläft: bleibt liegen
+        // Kälte: alle ziehen zur Traube um Königin und Brut in die tiefste Kammer
+        if (AntUtil::Temperature(p, (float)(initialHeight[grid.Column(a.cell)] - a.cell.y), time) < ts.coldCluster) return distBrood;
         switch (tk.task)
         {
             case Task::QueenCare:

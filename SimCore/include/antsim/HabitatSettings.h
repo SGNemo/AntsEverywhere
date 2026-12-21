@@ -38,6 +38,7 @@ namespace AntSim
         float lampRadius = 38.0f;       // Lichtkegel (Zellen)
         float winterTemp = 7.0f;        // Winterruhe: 7–8 °C kostet weniger Tiere als 2 °C (Haatanen 2015)
         float airHumidity = 0.5f;       // Raumluft
+        float broodDry = 25.0f;         // trockene Kammer zählt für die Brut wie so viele °C daneben (je 1 = ganz trocken, Annahme)
         // ---- Blattläuse (Aphis fabae)
         int aphidStart = 70;
         int aphidMax = 100;             // Platz am Stängel (Annahme)
@@ -48,7 +49,11 @@ namespace AntSim
         float aphidDoubling = 7.0f;     // Kolonietage bis zur Verdopplung unter Pflege
         float aphidLoss = 0.10f;        // Verlust je Kolonietag ohne Pflege
         float aphidCareTime = 7200.0f;  // so lange (s) wirkt ein Besuch nach (Annahme)
-        float aphidEat = 0.0005f;       // Chance je Betasten, dass sie gefressen wird; mit anderem Zucker achtmal (Annahme)
+        float aphidEat = 0.00005f;      // Chance je Betasten in Echtzeit, dass sie gefressen wird (Annahme)
+        float aphidEatSugar = 30.0f;    // ... Faktor, wenn es anderen Zucker gibt: sie melken dann nur etwa 1/4 so oft, die Kolonie frisst so rund achtmal mehr (Offenberg 2001)
+        float aphidLarvaBrake = 0.2f;   // Ameisenlarven im Nest bremsen das Wachstum der Läuse um bis zu so viel (Richtung gemessen, Zahl ist Annahme)
+        int aphidGuards = 2;            // so viele Sammlerinnen bleiben höchstens als Wache am Stängel, eine je 20 Tiere (Annahme)
+        float aphidGuardTime = 600.0f;  // ... so lange (s, Annahme)
         float aphidProtein = 0.12f;     // mg Trockenmasse je Laus (Annahme)
     };
 }

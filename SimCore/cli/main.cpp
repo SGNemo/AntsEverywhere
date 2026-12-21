@@ -7,7 +7,7 @@
 //        Rechnet M Minuten vor, dann F Körper-Frames (R Bilder/s, X-fach Zeitraffer) und misst, wie weit die
 //        gezeichneten Körper in Sand/Glas, in Brut und ineinander stecken, und die Rechenzeit je Frame.
 //        --old = Vergleich mit dem alten Stand (Kasten-Abstand, keine Kapsel-Kollision).
-//   antsim hygiene|alarm [--hours H] [--seed N] [--set name=wert]...
+//   antsim hygiene|alarm|sporen|stoerung [--hours H] [--seed N] [--set name=wert]...
 //        Messläufe zu Hygiene (Toiletten, Tote, Abfall, Sporen) und Alarm (Störung, Fremde).
 //   antsim habitat [--small] [--set ...]   prüft die feste Umgebung: Karte, Tagesgang, Läuse, Vorräte, Eingriffe
 //   antsim verkehr [--seed N] [--hours H] [--set ...]
@@ -42,7 +42,7 @@ namespace
 {
     struct Options
     {
-        bool small = false, profile = false, serial = false, old = false;
+        bool small = false, profile = false, serial = false, old = false, live = false, daughter = false;
         int frames = 600;
         double focus = 0.0;
         double fps = 60.0, speed = 1.0;
@@ -65,6 +65,8 @@ namespace
             else if (a == "--profile") o.profile = true;
             else if (a == "--serial") o.serial = true;
             else if (a == "--old") o.old = true;
+            else if (a == "--live") o.live = true;
+            else if (a == "--tochter") o.daughter = true;
             else if (a == "--frames") o.frames = std::atoi(next());
             else if (a == "--focus") o.focus = std::atof(next());
             else if (a == "--fps") o.fps = std::atof(next());
@@ -198,7 +200,12 @@ namespace
             const auto& hs = w.Habitat.Stats;
             std::printf("Umgebung: %d Entnahmen, %d Trinkvorgänge, %d Läuse, %d betastet, %d Beutestücke, %d Körner weggewischt\n", hs[HabitatStat::Drinks],
                         w.Motion.Food.Stats[FoodStat::Drinks], w.Habitat.AphidCount(), hs[HabitatStat::Taps], hs[HabitatStat::PreyCuts], hs[HabitatStat::GrainsWiped]);
-            std::printf("Besuche an der Zuckerschale: %d, an der zweiten: %d\n", hs[HabitatStat::SugarVisits], hs[HabitatStat::Sugar2Visits]);
+            double wet = 0; float dry = 1; int nw = 0;
+            for (int i = 1; i < w.Bio.Length(); i++)
+                if (w.Ants.Ants[i].state != AntState::Unborn) { wet += w.Bio[i].water; dry = math::min(dry, w.Bio[i].water); nw++; }
+            std::printf("Besuche: Zuckerschale %d, zweite %d, Wasserschale %d; Läuse gefressen %d, Wachen an den Läusen %d; Wasserstand Mittel %.2f, kleinster %.2f\n",
+                        hs[HabitatStat::SugarVisits], hs[HabitatStat::Sugar2Visits], hs[HabitatStat::WaterVisits], hs[HabitatStat::AphidsEaten],
+                        hs[HabitatStat::GuardShifts], nw > 0 ? wet / nw : 0.0, dry);
         }
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         if (o.profile)
@@ -493,8 +500,12 @@ namespace
 
 int HygieneMain(int argc, char** argv); // cli/HygieneLab.cpp
 int AlarmMain(int argc, char** argv);
+int SporeMain(int argc, char** argv);
+int DisturbMain(int argc, char** argv);
 int ForageMain(int argc, char** argv, int start); // cli/forage.cpp
 int YearCommand(const AntSim::YearSettings& s, int seeds, int years); // cli/year.cpp
+int YearDaughter(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
+int YearLive(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 
 int main(int argc, char** argv)
 {
@@ -506,7 +517,7 @@ int main(int argc, char** argv)
     std::string cmd = argv[1];
     Options o;
     if (cmd == "params") { Settings s; ListSettings(s.soil, s.ants, s.motion); return 0; }
-    if (cmd == "hygiene" || cmd == "alarm") { int r = cmd == "alarm" ? AlarmMain(argc, argv) : HygieneMain(argc, argv); Jobs::Shutdown(); return r; }
+    if (cmd == "hygiene" || cmd == "alarm" || cmd == "sporen" || cmd == "stoerung") { int r = cmd == "alarm" ? AlarmMain(argc, argv) : cmd == "sporen" ? SporeMain(argc, argv) : cmd == "stoerung" ? DisturbMain(argc, argv) : HygieneMain(argc, argv); Jobs::Shutdown(); return r; }
     if (cmd == "forage") return ForageMain(argc, argv, 2);
     if (cmd == "abnahme") { int r = Abnahme(argc, argv); Jobs::Shutdown(); return r; }
     if (!Parse(argc, argv, 2, o)) return 2;
@@ -518,7 +529,7 @@ int main(int argc, char** argv)
     else if (cmd == "habitat") { Settings s; if (MakeSettings(o, s)) rc = HabitatCheck(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "verkehr") rc = Verkehr(o);
     else if (cmd == "ernaehrung") rc = Ernaehrung(o);
-    else if (cmd == "jahr") { Settings s; rc = MakeSettings(o, s) ? YearCommand(s.ants.year, 40, 8) : 2; }
+    else if (cmd == "jahr") { Settings s; rc = !MakeSettings(o, s) ? 2 : o.daughter ? YearDaughter(s.soil, s.ants, s.motion, o.seed) : o.live ? YearLive(s.soil, s.ants, s.motion, o.seed) : YearCommand(s.ants.year, 40, 8); }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());
     Jobs::Shutdown();
     return rc;

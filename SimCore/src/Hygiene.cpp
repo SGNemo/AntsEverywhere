@@ -126,7 +126,18 @@ namespace AntSim
                     int d = math::cmax(math::abs(ants[j].cell - ants[i].cell));
                     if (d < bestD) { bestD = d; best = j; }
                 });
-                if (best >= 0) { Share(me.spores, w.Bio[best].spores, s.sporeShare); Stats[HygieneStat::Contacts]++; }
+                // Abschottung (Stroeymeyt 2018): riecht eine von beiden nach Pilz, brechen Außen- und Innendienst die Begegnung meist ab
+                if (best >= 0 && (ants[i].foodKnown != 0) != (ants[best].foodKnown != 0) && math::max(me.spores, w.Bio[best].spores) > s.keepOut && rng.NextFloat() < s.avoidMixed)
+                {
+                    w.Motion.Gait[i].mode = mode = GaitMode::Walk;
+                    w.Motion.Gait[i].timer = 1.0f;
+                    best = -1;
+                }
+                if (best >= 0) { Share(me.spores, w.Bio[best].spores, s.sporeShare); Stats[HygieneStat::Contacts]++;
+                    bool f1 = ants[i].foodKnown != 0, f2 = ants[best].foodKnown != 0;
+                    if (f1 != f2) Stats[HygieneStat::MixedContacts]++;
+                    if (f1 && f2) Stats[HygieneStat::ForagerContacts]++;
+                }
             }
             if (prevMode[i] == GaitMode::Groom && mode != GaitMode::Groom) { me.spores *= s.groomClean; Stats[HygieneStat::SelfGrooms]++; }
             if (role != prevRole[i])
@@ -464,6 +475,7 @@ namespace AntSim
             if (i == 0) continue;
             sum += me.spores; alive++;
             top = math::max(top, me.spores);
+            if (orders[i].kind == OrderKind::BroodClean && orders[i].time > 5.0f) orders[i] = AntOrder();
             if (me.spores <= 0.0f) continue;
             // Zusätzliches Sterberisiko durch Sporen (das Grundrisiko rechnet der Jahreslauf)
             float base = YearRules::AgeDeathPerDay(w.Ants.Settings->year, me.ageDays, a.state == AntState::Forage || a.foodKnown != 0);
@@ -513,8 +525,23 @@ namespace AntSim
             float& sp = BroodSpores[b];
             if (brood[b].stage == Brood::None || sp <= 0.0f) continue;
             if (sp > 0.2f) sp = math::saturate(sp + 0.3f * days);
-            if (sp < s.broodKill || brood[b].carrier != 0) continue;
+            if (brood[b].carrier != 0) continue;
             int3 c = brood[b].cell;
+            if (sp < s.broodKill)
+            {
+                // Putzen und Säure (Tragust 2013), je Vorgang bleibt groomClean übrig; ein wenig landet an der Amme
+                if (sp < 0.02f) { sp *= math::exp(-days); continue; }
+                int by = -1;
+                nearby.Near(c, [&](int i) { if (by < 0 && i > 0 && ants[i].state == AntState::Rest && orders[i].kind == OrderKind::None && w.Bio[i].ageDays < 80.0f && math::cmax(math::abs(ants[i].cell - c)) <= 2) by = i; });
+                if (by < 0 || rng.NextFloat() > s.broodClean * sec) continue;
+                if (w.Motion.Food.Food.IsCreated() && w.Motion.Food.Food[by].role != FoodRole::None) continue;
+                orders[by] = AntOrder();
+                orders[by].kind = OrderKind::BroodClean; orders[by].walk = OrderWalk::Stay; orders[by].item = b;
+                w.Bio[by].spores = math::saturate(w.Bio[by].spores + 0.1f * sp * (1.0f - s.groomClean));
+                sp *= s.groomClean;
+                Stats[HygieneStat::BroodCleaned]++;
+                continue;
+            }
             bool nurse = false;
             nearby.Near(c, [&](int i) { if (i > 0 && ants[i].state == AntState::Rest && math::cmax(math::abs(ants[i].cell - c)) <= 3) nurse = true; });
             if (!nurse || rng.NextFloat() > 0.05f * sec) continue;

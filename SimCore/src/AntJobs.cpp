@@ -258,7 +258,8 @@ namespace AntSim
         // Hungriges Nest: Ruhende rücken aus der Tiefe zum Eingang vor und warten dort (Mailleux 2011)
         if (forage.on != 0 && self >= 0 && mode == ModeRest && a.state == AntState::Rest && !nurse && !feeder)
         {
-            int wait = forage.WaitDistance(self, a);
+            bool cold = AntUtil::Temperature(p, (float)(initialHeight[grid.Column(a.cell)] - a.cell.y), time) < ts.coldCluster; // Wintertraube geht vor
+            int wait = cold ? 0 : forage.WaitDistance(self, a);
             if (wait > 0 && distOut[ci] != Far)
             {
                 if (distOut[ci] <= wait && !AtSurface(c)) { a.stepLength = p.restPause; return; }
@@ -539,6 +540,22 @@ namespace AntSim
 
     float AntDecideJob::Openness(int3 c, int r, float glassWeight)
     {
+        // Schneller Weg: Würfel ganz im Raster. Dann zählt jede Luftzelle genau 1 (ganze Zahlen, in float exakt),
+        // also gleiches Ergebnis wie die Schleife unten.
+        if (c.x - r >= 0 && c.y - r >= 0 && c.z - r >= 0 && c.x + r < grid.size.x && c.y + r < grid.size.y && c.z + r < grid.size.z)
+        {
+            const int sx = grid.size.x, sxy = grid.size.x * grid.size.y, w = 2 * r + 1;
+            const byte* base = cells.data + grid.Index(c.x - r, c.y - r, c.z - r);
+            int count = 0;
+            for (int dz = 0; dz < w; dz++)
+            for (int dy = 0; dy < w; dy++)
+            {
+                const byte* row = base + dz * sxy + dy * sx;
+                for (int dx = 0; dx < w; dx++) count += row[dx] == CellType::Air ? 1 : 0;
+            }
+            if (cells[grid.Index(c)] == CellType::Air) count--; // die Mitte zählt nicht
+            return (float)count;
+        }
         float n = 0;
         for (int dz = -r; dz <= r; dz++)
         for (int dy = -r; dy <= r; dy++)

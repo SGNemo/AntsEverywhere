@@ -26,21 +26,28 @@ namespace AntSim
         float layBase = 2.2f;          // Eier je Tag im Saisonmittel, die jede begattete Königin schafft (Gründung: 30-65 Brut in 17 Tagen)
         float layPer100 = 1.8f;        // dazu so viele Eier je 100 Arbeiterinnen und Tag (Wachstum: 1,5-2; durch layMax ausgewachsen rund 1)
         float layMax = 75.0f;          // Höchstleistung im Saisonmittel (Kolonie mit 5000 Tieren)
+        float layRampYears = 4.0f;     // Höchstleistung erst nach so vielen Jahren (junge Königin: ein Viertel davon; Zahl ist Annahme)
         float layMinTemp = 20.0f;      // darunter legt sie nicht
         float foundingBrood = 45.0f;   // so viel Brut zieht eine Gründungskönigin höchstens an (je Königin × 0,67..1,44)
         float foundingLay = 3.5f;      // Eier je Tag in der Gründung
         float firstEggDays = 4.0f;     // Tage vom Eingraben bis zum ersten Ei
         float queenReserve = 12.5f;    // mg Reserve in der Gründung (27,6 -> 15,1 mg)
         float naniticCost = 0.6f;      // mg Reserve je Gründungs-Arbeiterin
+        float eggMeal = 0.05f;         // mg Reserve je gefressenem eigenem Ei (Notfall in der Gründung, Annahme)
+        float aloneReserve = 5.0f;     // mg Reserve, mit der eine Königin ohne Arbeiterinnen wieder selbst Brut pflegt (Annahme)
+        float normalWorkers = 75.0f;   // ab so vielen Arbeiterinnen schlüpfen normal große Tiere (Kramer 2016)
         float rivalWin = 0.75f;        // Kampf der Gründerinnen: so oft siegt die fruchtbarere (Teggers 2021)
         float rivalDays = 3.0f;        // so viele Tage nach der ersten Arbeiterin beginnt im Mittel der Kampf (Annahme)
         float orphanDays = 14.0f;      // so lange nach dem Tod der Königin legen Arbeiterinnen eigene Eier (Annahme)
         float orphanLay = 1.0f;        // unbefruchtete Eier je 100 Arbeiterinnen und Tag; daraus werden Männchen (Annahme)
+        float founderFertility = 0.0f; // Fruchtbarkeit der Gründerin (0,67-1,44), 0 = aus der Nest-Nummer. Tochterkolonien erben sie
+        float founderDay = 200.0f;     // Tag des Hochzeitsflugs (20. Juli)
         // --- Jahresuhr
         float waveDays = 140.0f;       // Abstand von Legeschub zu Legeschub
         float layDays = 115.0f;        // so lange legt sie je Schub (danach Pause bis zum nächsten)
         float wavePeak = 20.0f;        // Tag mit der höchsten Legerate (die Eizahl gipfelt dann um Tag 20-40)
         float pupateDays = 105.0f;     // nach diesem Tag des Schubs verpuppen sich Larven nicht mehr (Larvenruhe)
+        float coolDormancy = 0.05f;    // um 20 °C gehen so viele Larven je Tag in Ruhe (ohne Kälte erlebt zu haben; danach ein Viertel; Annahme)
         float noColdStrength = 0.5f;   // Legerate eines Schubs ohne vorherige Kälte
         float coldTemp = 12.0f;        // höchstens so warm zählt als Kälte
         float coldDays = 90.0f;        // so viele Kältetage setzen die Uhr zurück
@@ -57,11 +64,18 @@ namespace AntSim
         float dieForager = 0.003f;
         float oldAge = 300.0f;         // ab hier verdoppelt sich das Risiko ...
         float oldDouble = 100.0f;      // ... alle so viele Tage
+        float coldStupor = 1.7f;       // Kältestarre aktiver Arbeiterinnen (°C)
+        float coldStuporWinter = -3.7f; // ... nach der Winterruhe
+        float heatStupor = 42.0f;      // Hitzestarre ab dieser Temperatur (°C, Annahme innerhalb 39-50)
+        float heatRecover = 600.0f;    // Erholung aus der Hitzestarre (s Verhaltenszeit, etwa 10 min)
         float queenLife = 9000.0f;     // mittlere Lebensdauer der Königin (rund 25 Jahre)
         // --- Geschlechtstiere und Schwarmflug
-        int sexualWorkers = 4000;      // ab so vielen Arbeiterinnen (in kleineren Terrarien: ab 75 % der Höchstzahl, Annahme)
+        int sexualWorkers = 4000;      // ab so vielen Arbeiterinnen (kleinere Terrarien: siehe sexualFill)
+        float sexualFill = 0.5f;       // ... oder ab diesem Anteil von antCount, gezählt nach dem Winter, wenn die Kolonie am kleinsten ist (Annahme)
         float sexualYears = 3.0f;      // und frühestens in diesem Alter der Kolonie
         float sexualShare = 0.4f;      // Anteil der überwinterten Larven, die Geschlechtstiere werden (Annahme)
+        float maleDay = 171.0f;        // Männchen schlüpfen erst ab diesem Tag (20. Juni), kurz vor der Flugzeit (Tag ist Annahme)
+        float gyneDays = 14.0f;        // so lange mästen sich Jungköniginnen von 4 auf 15,5 mg, erst dann fliegen sie (Dauer ist Annahme)
         float flightTemp = 13.0f;      // Schwarmflug nur über dieser Temperatur
         float flightWind = 6.3f;       // und unter diesem Wind (m/s)
     };

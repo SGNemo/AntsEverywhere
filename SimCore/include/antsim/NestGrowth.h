@@ -23,7 +23,7 @@ namespace AntSim
         bool Take(SimWorld& w, int3 q);
         bool Spoil(SimWorld& w, float moisture, Random& rng);
         int DigRoom(SimWorld& w, int k);
-        int DigTunnel(SimWorld& w, int3 from, int3 to, Random& rng);
+        bool DigTunnel(SimWorld& w, int3 from, int3 to, Random& rng);
         static bool CanDig(const SimWorld& w, int3 q);
         static int Volume(const SimWorld& w);
     };
