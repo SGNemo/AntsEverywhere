@@ -158,6 +158,22 @@ namespace AntSim
                 }
 
                 float3 local = sum / n;                       // 0..1 innerhalb des Würfels
+
+                // An Glas und Schnittfläche liegt der Sand platt an: Punkte genau in die Ebene legen und die
+                // Normale nur aus fest/leer bestimmen. Sonst zeichnen sich die weichgerechneten Nachbarn als
+                // Buckel auf der Scheibe ab, und Gang-Ränder an der Scheibe werden zu schrägen Streifen.
+                int wallAxes = WallAxes(q);
+                if (wallAxes != 0)
+                {
+                    grad = float3.zero;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float3 o = new float3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+                        grad += ((mask >> k) & 1) * (o * 2f - 1f);
+                    }
+                    for (int a = 0; a < 3; a++)
+                        if ((wallAxes & (1 << a)) != 0) local[a] = 0.5f;
+                }
                 float3 pos = grid.origin + ((float3)q + local + 0.5f) * grid.cell;
                 float3 nrm = math.normalizesafe(-grad, new float3(0, 1, 0));
 
@@ -255,6 +271,30 @@ namespace AntSim
 
             counts[0] = vcount;
         }
+
+        /// <summary>Glas oder ausgeblendet (Schnitt): hier ist kein sichtbarer Sand.</summary>
+        bool Wall(int3 p) => grid.IsGlass(p) || (grid.InBounds(p) && cut.IsCut(p, grid.size));
+
+        /// <summary>
+        /// Achsen (Bit 0 = x, 1 = y, 2 = z), entlang derer der Würfel q genau an einer Wand liegt:
+        /// die eine Würfelseite ganz Glas/Schnitt, die andere ganz frei.
+        /// </summary>
+        int WallAxes(int3 q)
+        {
+            int wm = 0;
+            for (int k = 0; k < 8; k++)
+                if (Wall(q + new int3(k & 1, (k >> 1) & 1, (k >> 2) & 1))) wm |= 1 << k;
+            if (wm == 0) return 0;
+            int result = 0;
+            // Ecken mit o[a] = 0 bzw. 1: x 0x55/0xAA, y 0x33/0xCC, z 0x0F/0xF0
+            if (IsSide(wm, 0x55, 0xAA)) result |= 1;
+            if (IsSide(wm, 0x33, 0xCC)) result |= 2;
+            if (IsSide(wm, 0x0F, 0xF0)) result |= 4;
+            return result;
+        }
+
+        /// <summary>Eine Seite ganz Wand, die andere ganz frei (an Terrarium-Ecken mehrere Achsen zugleich).</summary>
+        static bool IsSide(int wm, int lo, int hi) => ((wm & lo) == lo && (wm & hi) != hi) || ((wm & hi) == hi && (wm & lo) != lo);
 
         /// <summary>Die vier Würfel um die Kante müssen im Bereich dieses Chunks liegen.</summary>
         bool InQuadRange(int3 p, int axis)

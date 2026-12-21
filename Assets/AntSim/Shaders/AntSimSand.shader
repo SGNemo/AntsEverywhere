@@ -71,12 +71,14 @@ Shader "AntSim/Sand"
             #pragma target 3.5
             #pragma vertex SandVert
             #pragma fragment SandFrag
-            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/AmbientOcclusion.hlsl"
 
             TEXTURE2D(_DetailAlbedo); SAMPLER(sampler_DetailAlbedo);
             TEXTURE2D(_DetailNormal); SAMPLER(sampler_DetailNormal);
@@ -115,18 +117,27 @@ Shader "AntSim/Sand"
                 return o;
             }
 
-            // Gewichte der drei Projektionen (von oben, von der Seite, von vorn)
-            float3 TriWeights(float3 n)
+            // Gewichte der drei Projektionen (von oben, von der Seite, von vorn).
+            // nf = tatsächliche Ausrichtung des Dreiecks: eine Projektion, die fast flach über die Fläche
+            // streift, würde die Körner zu Streifen ziehen (an Kanten, wo die weiche Normale nicht zur Fläche passt).
+            float3 TriWeights(float3 n, float3 nf)
             {
-                float3 w = pow(abs(n), _BlendSharpness);
-                return w / max(w.x + w.y + w.z, 1e-5);
+                float3 w = pow(abs(n), _BlendSharpness) * smoothstep(0.2, 0.5, abs(nf));
+                float sum = w.x + w.y + w.z;
+                if (sum < 1e-4)
+                {
+                    w = pow(abs(nf), _BlendSharpness);
+                    sum = w.x + w.y + w.z;
+                }
+                return w / max(sum, 1e-5);
             }
 
             half4 SandFrag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 float3 n = normalize(i.normalWS);
-                float3 w = TriWeights(n);
+                float3 nf = normalize(cross(ddy(i.positionWS), ddx(i.positionWS)) + 1e-9);
+                float3 w = TriWeights(n, nf);
                 float3 axisSign = float3(n.x < 0 ? -1.0 : 1.0, n.y < 0 ? -1.0 : 1.0, n.z < 0 ? -1.0 : 1.0);
 
                 // ---- Korn-Ebene: Koordinaten je Projektion (Spiegelung je Seite, damit das Relief stimmt) ----
@@ -218,9 +229,17 @@ Shader "AntSim/Sand"
                 half fresnel = 0.04h + 0.96h * pow(1.0h - saturate(dot(viewDir, h)), 5.0h);
                 half spec = dTerm * vis * fresnel;
 
+                // Umgebungsverdeckung des Bildschirms (SSAO): Spalten und Gang-Ecken werden dunkler
+                half ssaoIndirect = 1.0h, ssaoDirect = 1.0h;
+                #if defined(_SCREEN_SPACE_OCCLUSION)
+                    AmbientOcclusionFactor aoFactor = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
+                    ssaoIndirect = aoFactor.indirectAmbientOcclusion;
+                    ssaoDirect = aoFactor.directAmbientOcclusion;
+                #endif
+
                 half3 diffuse = albedo * (1.0h - 0.04h);
-                half3 color = diffuse * SampleSH(nb) * occlusion;
-                color += (diffuse + spec) * light.color * (ndl * atten);
+                half3 color = diffuse * SampleSH(nb) * occlusion * ssaoIndirect;
+                color += (diffuse + spec) * light.color * (ndl * atten * ssaoDirect);
 
                 color = MixFog(color, i.fogFactor);
                 return half4(color, 1.0h);
