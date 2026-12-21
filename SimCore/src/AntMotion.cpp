@@ -454,8 +454,8 @@ namespace AntSim
         b.clearance = distT;
 
         // ---- Nachbarinnen wegschieben (Kopf, Brust, Hinterleib gegen alle drei der anderen) ---------------
-        b.contactDist = 1.0f;
-        if (m.bodyPush > 0.0f)
+        if (contactOnly == 0) b.contactDist = 1.0f;
+        if (m.bodyPush > 0.0f && contactOnly == 0)
         {
             float3 pushH = float3::zero(), pushT = float3::zero(), pushG = float3::zero();
             int3 c0 = int3(math::floor(b.thorax / BodyHash::CellSize));
@@ -475,12 +475,9 @@ namespace AntSim
                     if (math::any(int3(math::floor(o.thorax / BodyHash::CellSize)) != c0 + off)) continue;
                     if (math::distancesq(o.thorax, b.thorax) > 0.36f) continue; // weiter als 6 mm: egal
                     float so = o.scale > 0.0f ? o.scale : 1.0f;
-                    if (contactOnly == 0)
-                    {
-                        if (!partner) Push(b.head, 0.04f * s, o, so, pushH);
-                        Push(b.thorax, 0.035f * s, o, so, pushT);
-                        Push(b.gaster, 0.055f * s, o, so, pushG);
-                    }
+                    if (!partner) Push(b.head, 0.04f * s, o, so, pushH);
+                    Push(b.thorax, 0.035f * s, o, so, pushT);
+                    Push(b.gaster, 0.055f * s, o, so, pushG);
                     float dh = math::distance(b.head, o.head);
                     if (dh < b.contactDist) { b.contactDist = dh; b.contact = o.head; b.contactFacing = math::dot(b.heading, o.heading); }
                 }
@@ -608,8 +605,26 @@ namespace AntSim
 
     float BodyParts::SegmentDistance(float3 a0, float3 a1, float3 b0, float3 b1, float3& pa, float3& pb)
     {
-        // nächste Punkte zweier Strecken (Ericson, Real-Time Collision Detection 5.1.9)
-        float3 d1 = a1 - a0, d2 = b1 - b0, r = a0 - b0;
+        // nächste Punkte zweier Strecken (Ericson, Real-Time Collision Detection 5.1.9); Kugeln (Punkt statt Strecke)
+        // gehen den kurzen Weg
+        float3 d1 = a1 - a0, d2 = b1 - b0;
+        bool pointA = d1.x == 0.0f && d1.y == 0.0f && d1.z == 0.0f, pointB = d2.x == 0.0f && d2.y == 0.0f && d2.z == 0.0f;
+        if (pointA && pointB) { pa = a0; pb = b0; return math::distance(pa, pb); }
+        if (pointB)
+        {
+            float l = math::dot(d1, d1);
+            pa = a0 + d1 * (l > 1e-10f ? math::saturate(math::dot(b0 - a0, d1) / l) : 0.0f);
+            pb = b0;
+            return math::distance(pa, pb);
+        }
+        if (pointA)
+        {
+            float l = math::dot(d2, d2);
+            pb = b0 + d2 * (l > 1e-10f ? math::saturate(math::dot(a0 - b0, d2) / l) : 0.0f);
+            pa = a0;
+            return math::distance(pa, pb);
+        }
+        float3 r = a0 - b0;
         float aa = math::dot(d1, d1), ee = math::dot(d2, d2), ff = math::dot(d2, r);
         float sP = 0.0f, tP = 0.0f;
         const float eps = 1e-10f;
@@ -797,6 +812,7 @@ namespace AntSim
             float lever = q ? AntShape::ThoraxToGaster / 0.262f : 1.0f;
             b.gaster += SoilPush(P0[2], n0) * lever;
             for (int k = 0; k < 3; k++) candAt[i * 3 + k] = float4::zero();
+            if (b.act == FoodRole::None) b.contactDist = 1.0f;
             dst[i] = b;
             activeOut[i] = 0;
             return;
@@ -823,6 +839,9 @@ namespace AntSim
         float myReach[3];
         for (int k = 0; k < 3; k++) myReach[k] = P[k].r + 0.5f * math::distance(P[k].a, P[k].b);
         // Teil k gegen Form id (Anfang qa, Ende qb, Radius qr); Mitten-Abstand ist schon grob geprüft
+        // Fühler-Kontakt: nächster fremder Kopf (Fühler reichen ~2 mm, die Nachbarliste des Kopfes deckt das ab)
+        float bestHead = 1.0f;
+        int bestJ = -1;
         auto test = [&](int k, int id, float3 qa, float3 qb, float qr)
         {
             float w = 1.0f; // Brut gibt nicht nach: die Ameise steigt darüber
@@ -830,6 +849,11 @@ namespace AntSim
             {
                 int j = id / 3, pk = id - j * 3;
                 if (j == i) return;
+                if (k == 0 && pk == 0)
+                {
+                    float dh = math::distance(P[0].a, qa);
+                    if (dh < bestHead) { bestHead = dh; bestJ = j; }
+                }
                 // Füttern/Putzen: Kopf an Kopf bzw. Kopf an Körper ist gewollt
                 if ((k == 0 || pk == 0) && touching && (myPartner == j || (food.Length() > j && food[j].partner == i))) return;
                 w = soft;
@@ -848,80 +872,105 @@ namespace AntSim
             if (id < nAnts * 3) { qa = partA[id].xyz(); qb = partB[id].xyz(); qr = partA[id].w; }
             else { float4 bs = broodSphere[id - nAnts * 3]; qa = bs.xyz(); qb = qa; qr = bs.w; }
         };
+        float3 mids[3];
+        float3 lo3 = float3(1e9f, 1e9f, 1e9f), hi3 = float3(-1e9f, -1e9f, -1e9f);
         for (int k = 0; k < 3; k++)
         {
-            float3 mid = P[k].Mid();
-            int slot = (i * 3 + k) * CandMax;
-            float3 qa, qb;
-            float qr;
-            // Liste vom letzten Bild weiter nutzen, solange sich das Teil kaum bewegt hat (ruhende Ameisen im Gedränge)
-            bool reuse = collect == 0;
+            mids[k] = P[k].Mid();
             float range = myReach[k] + PartHashJob::BigReach + CandMargin;
-            int3 lo = int3(math::floor((mid - range) / C)), hi = int3(math::floor((mid + range) / C));
-            if (!reuse && cellMoved.IsCreated())
+            lo3 = math::min(lo3, mids[k] - range);
+            hi3 = math::max(hi3, mids[k] + range);
+        }
+        int3 lo = int3(math::floor(lo3 / C)), hi = int3(math::floor(hi3 / C));
+        // Listen vom letzten Bild weiter nutzen, solange sich weder die Ameise noch etwas in ihrer Nähe seit der
+        // Suche weit bewegt hat (ruhende Ameisen im Gedränge); spätere Durchläufe nehmen immer die Listen
+        bool reuse = collect == 0;
+        if (!reuse && cellMoved.IsCreated())
+        {
+            reuse = true;
+            for (int k = 0; k < 3 && reuse; k++)
             {
-                // nur, wenn weder das Teil noch irgendetwas in seiner Nähe sich seit der Suche weit bewegt hat
                 float4 at = candAt[i * 3 + k];
-                reuse = at.w > 0.0f && math::distancesq(at.xyz(), mid) < 0.25f * CandMargin * CandMargin;
-                for (int cz = lo.z; cz <= hi.z && reuse; cz++)
-                for (int cy = lo.y; cy <= hi.y && reuse; cy++)
-                for (int cx = lo.x; cx <= hi.x && reuse; cx++)
-                    if (cellMoved[BodyHash::Key(int3(cx, cy, cz), mask)] != 0) reuse = false;
+                reuse = at.w > 0.0f && math::distancesq(at.xyz(), mids[k]) < 0.25f * CandMargin * CandMargin;
             }
-            if (reuse)
+            for (int cz = lo.z; cz <= hi.z && reuse; cz++)
+            for (int cy = lo.y; cy <= hi.y && reuse; cy++)
+            for (int cx = lo.x; cx <= hi.x && reuse; cx++)
+                if (cellMoved[BodyHash::Key(int3(cx, cy, cz), mask)] != 0) reuse = false;
+        }
+        float3 qa, qb;
+        float qr;
+        if (reuse)
+        {
+            for (int k = 0; k < 3; k++)
             {
-                // spätere Durchläufe: nur die im ersten Durchlauf gefundenen Nachbarn
+                int slot = (i * 3 + k) * CandMax;
                 int cnt = candCount[i * 3 + k];
                 for (int q = 0; q < cnt; q++)
                 {
                     int id = cand[slot + q];
                     shape(id, qa, qb, qr);
                     float reach = myReach[k] + qr + 0.5f * math::distance(qa, qb);
-                    if (math::distancesq((qa + qb) * 0.5f, mid) >= reach * reach) continue;
+                    if (math::distancesq((qa + qb) * 0.5f, mids[k]) >= reach * reach) continue;
                     test(k, id, qa, qb, qr);
                 }
             }
-            else
+        }
+        else
+        {
+            // eine Suche je Ameise über den Kasten aller drei Teile: jede Zelle und jeder Eintrag nur einmal
+            int cnt[3] = { 0, 0, 0 };
+            bool full = false;
+            for (int cz = lo.z; cz <= hi.z; cz++)
+            for (int cy = lo.y; cy <= hi.y; cy++)
+            for (int cx = lo.x; cx <= hi.x; cx++)
             {
-                int cnt = 0;
-                bool full = false;
-                for (int cz = lo.z; cz <= hi.z; cz++)
-                for (int cy = lo.y; cy <= hi.y; cy++)
-                for (int cx = lo.x; cx <= hi.x; cx++)
+                int3 cc = int3(cx, cy, cz);
+                int key = BodyHash::Key(cc, mask);
+                for (int it = start[key], end = start[key + 1]; it < end; it++)
                 {
-                    int3 cc = int3(cx, cy, cz);
-                    int key = BodyHash::Key(cc, mask);
-                    for (int it = start[key], end = start[key + 1]; it < end; it++)
+                    float4 H = sortedMid[it];
+                    float3 hm = H.xyz();
+                    float dq[3];
+                    bool nearAny = false;
+                    for (int k = 0; k < 3; k++)
                     {
-                        // schneller Ausschluss über Hüllkugeln (mit Rand für die späteren Durchläufe)
-                        float4 H = sortedMid[it];
+                        float reach = myReach[k] + H.w + CandMargin;
+                        dq[k] = math::distancesq(hm, mids[k]);
+                        nearAny |= dq[k] < reach * reach;
+                    }
+                    if (!nearAny) continue;
+                    // nur in der echten Rasterzelle zählen (Hash-Kollision sonst doppelt)
+                    if (math::any(int3(math::floor(hm / C)) != cc)) continue;
+                    int id = items[it];
+                    if (id < nAnts * 3 && id / 3 == i) continue;
+                    bool shaped = false;
+                    for (int k = 0; k < 3; k++)
+                    {
                         float reach = myReach[k] + H.w;
-                        float dq = math::distancesq(H.xyz(), mid);
-                        if (dq >= (reach + CandMargin) * (reach + CandMargin)) continue;
-                        // nur in der echten Rasterzelle zählen (Hash-Kollision sonst doppelt)
-                        if (math::any(int3(math::floor(H.xyz() / C)) != cc)) continue;
-                        int id = items[it];
-                        if (id >= nAnts * 3 || id / 3 != i)
-                        {
-                            if (cnt < CandMax) cand[slot + cnt++] = id;
-                            else full = true;
-                        }
-                        if (dq >= reach * reach) continue;
-                        shape(id, qa, qb, qr);
+                        if (dq[k] >= (reach + CandMargin) * (reach + CandMargin)) continue;
+                        if (cnt[k] < CandMax) cand[(i * 3 + k) * CandMax + cnt[k]++] = id;
+                        else full = true;
+                        if (dq[k] >= reach * reach) continue;
+                        if (!shaped) { shape(id, qa, qb, qr); shaped = true; }
                         test(k, id, qa, qb, qr);
                     }
                 }
-                candCount[i * 3 + k] = cnt;
-                candAt[i * 3 + k] = float4(mid, full ? 0.0f : 1.0f); // übervolle Liste: nächstes Bild neu suchen
             }
-            // große Teile (Königin) stehen nicht im Raster, sondern in einer kurzen Liste
+            for (int k = 0; k < 3; k++)
+            {
+                candCount[i * 3 + k] = cnt[k];
+                candAt[i * 3 + k] = float4(mids[k], full ? 0.0f : 1.0f); // übervolle Liste: nächstes Bild neu suchen
+            }
+        }
+        // große Teile (Königin) stehen nicht im Raster, sondern in einer kurzen Liste
+        for (int k = 0; k < 3; k++)
             for (int q = 0; q < big[0]; q++)
             {
                 int id = big[1 + q];
                 shape(id, qa, qb, qr);
                 test(k, id, qa, qb, qr);
             }
-        }
 
         // Nicht in den Boden schieben lassen, dann ganz aus Sand und Glas
         float3 oldHeadDir = math::normalizesafe(b.head - b.thorax, b.heading);
@@ -954,6 +1003,11 @@ namespace AntSim
             b.gaster += SoilPush(P[2], n) * gLever;
         }
 
+        if (collect != 0 && b.act == FoodRole::None)
+        {
+            b.contactDist = bestHead;
+            if (bestJ >= 0) { b.contact = src[bestJ].head; b.contactFacing = math::dot(b.heading, src[bestJ].heading); }
+        }
         activeOut[i] = (byte)(math::lengthsq(push[0]) + math::lengthsq(push[1]) + math::lengthsq(push[2]) > 1e-10f ? 1 : 0);
 
         // Laufrichtung folgt halb der Drehung, die die Kollision dem Kopf gegeben hat (weicht aus statt hineinzudrücken)

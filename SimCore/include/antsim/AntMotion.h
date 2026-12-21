@@ -210,7 +210,7 @@ namespace AntSim
         NativeArray<float4> sources;   // Futterstellen (Zelle, Rest)
         float cropCapacity = 0;
         float begThreshold = 0;
-        int contactOnly = 0;           // 1 = Nachbarinnen nur für Fühler-Kontakt suchen, nicht wegschieben (BodyCollideJob)
+        int contactOnly = 0;           // 1 = keine Nachbarsuche: Wegschieben und Fühler-Kontakt macht BodyCollideJob
         NativeArray<AntBody> bodies;
 
         void Execute(int i);
