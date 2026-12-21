@@ -103,6 +103,10 @@ namespace AntSim
         CrowdGrid crowdGrid{};
         NativeArray<Ant> ants; // [ReadOnly]
         NativeArray<int> crowd;
+        /// Index in crowd, den Ameise i beim letzten Zählen erhöht hat (-1 = keinen). Nur diese Einträge werden
+        /// genullt statt des ganzen Rasters (gleiches Ergebnis, viel schneller).
+        NativeArray<int> touched;
+        bool fullClear = true; // touched noch ungültig (neu angelegt): ganzes Raster nullen
 
         void Execute();
     };

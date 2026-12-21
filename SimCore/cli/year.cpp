@@ -102,7 +102,13 @@ int YearCommand(const YearSettings& s, int seeds, int years)
         ColonyBalance c; c.Found(s, 99); c.Clock.founding = 0; c.Clock.queenDead = 1; c.UseCalendar = false; c.Temp = 25; c.Clock.meanTemp = 25;
         for (int i = 0; i < 4000; i++) c.Workers.push_back(ColonyBalance::Worker());
         c.Advance(1500);
-        Row("Lebensdauer im Mittel (Tage)", c.MeanLife(), 309, 434);
+        double good = c.MeanLife();
+        Row("Lebensdauer im Mittel (Tage)", good, 309, 434);
+        c.Found(s, 98); c.Clock.founding = 0; c.Clock.queenDead = 1; c.UseCalendar = false; c.Temp = 25; c.Clock.meanTemp = 25;
+        c.DietFactor = YearRules::DietFactor(5.0f);
+        for (int i = 0; i < 4000; i++) c.Workers.push_back(ColonyBalance::Worker());
+        c.Advance(1500);
+        Row("Lebensdauer bei Eiweiß:Zucker 5:1 (% von gut)", 100.0 * c.MeanLife() / good, 8, 25);
     }
     bool q; int qs = 0; double sum = 0;
     for (int k = 1; k <= 200; k++) { sum += Survive(s, 32.5f, 2.5f, 14, 100, q, (uint)k); qs += q; }
@@ -160,9 +166,16 @@ void YearStatus(SimWorld& w)
         if (w.Ants.BroodItems[b].stage != Brood::Larva) continue;
         larvae++; dorm += w.Year.Brood[b].dormant; food += w.Motion.Food.LarvaFood[b];
     }
-    std::printf("        Tag %.0f (%s, %.1f °C), Schub-Tag %.0f x %.1f | %d Arb., %d Eier, %d Larven (%d ruhen, Futter %.2f), %d Puppen, %d geflügelt (%d ausgeflogen) | gelegt %d, geschlüpft %d, tot %d (Alter %d, Klima %d, Hunger %d, Durst %d) Königin %s Vorrat %.2f\n",
+    float stock = 0.0f; int near = 0;
+    for (int i = 1; i < w.Ants.Ants.Length(); i++)
+    {
+        if (w.Ants.Ants[i].state == AntState::Unborn) continue;
+        if (w.Motion.Food.Protein.Length() > i) stock += w.Motion.Food.Protein[i];
+        if (math::cmax(math::abs(w.Ants.Ants[i].cell - w.Ants.Ants[0].cell)) <= 8) near++;
+    }
+    std::printf("        Tag %.0f (%s, %.1f °C), Schub-Tag %.0f x %.1f | %d Arb., %d Eier, %d Larven (%d ruhen, Futter %.2f), %d Puppen, %d geflügelt (%d ausgeflogen) | gelegt %d, geschlüpft %d, tot %d (Alter %d, Klima %d, Hunger %d, Durst %d) Königin %s Eiweiß %.2f, bei Arbeiterinnen %.2f mg, Hofstaat %d\n",
         w.Clock.day, season[w.Year.Season(w)], w.Year.Clock.meanTemp, w.Year.Clock.waveDay, w.Year.Clock.strength,
         s[AntStat::Hatched], s[AntStat::Eggs], larvae, dorm, larvae ? food / larvae : 0.0f, s[AntStat::Pupae], sex, w.Year.FlownGynes + w.Year.FlownMales,
         w.Year.EggsLaid, s[AntStat::Born], s[AntStat::Died], w.Year.DeadAge, w.Year.DeadClimate, w.Year.DeadHunger, w.Year.DeadThirst,
-        w.Year.QueenAlive() ? "lebt" : "tot", w.Motion.Food.Food[0].reserve);
+        w.Year.QueenAlive() ? "lebt" : "tot", w.Motion.Food.ProteinLevel(0, true), stock, near);
 }

@@ -35,6 +35,12 @@ namespace AntSim
 
         BuildDish(soil, HabitatItem::SugarWater, 3.0f, 2);
         BuildDish(soil, HabitatItem::Water, 7.0f, 3);
+        if (s->sugar2On)
+        {
+            Place(soil, HabitatItem::SugarWater2, s->sugar2X, s->sugar2Z);
+            BuildDish(soil, HabitatItem::SugarWater2, 3.0f, 2);
+            HabitatItem& b = Item(HabitatItem::SugarWater2); b.capacity = b.amount = s->sugarVolume; b.molar = s->sugar2Molar;
+        }
         BuildPlate(soil);
         BuildPlant(soil);
         {
@@ -49,6 +55,7 @@ namespace AntSim
         {
             const HabitatItem& w = Item(HabitatItem::WetSide);
             soil->SetWaterSource(int3((int)(w.pos.x - w.half.x), 5, (int)(w.pos.z - w.half.z)), int3((int)(w.pos.x + w.half.x), 25, (int)(w.pos.z + w.half.z)), s->wetLevel);
+            soil->SettleMoisture(); // Feuchte-Gefälle von Anfang an wie nach Wochen: rechts nass, links trockener
         }
         Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, 1);
 
@@ -198,7 +205,7 @@ namespace AntSim
         GrowAphids(0.0, 0.0, 1.0);
     }
 
-    void Habitat::Init(SimWorld& w) {}
+    void Habitat::Init(SimWorld& w) { world = &w; }
 
     void Habitat::Dispose()
     {
@@ -225,6 +232,7 @@ namespace AntSim
         Vibration *= math::exp(-dt / 12.0f); // nach etwa 30 s kaum noch zu spüren
         if (Vibration < 0.01f) Vibration = 0.0f;
         Stress *= math::exp(-(float)days);
+        if (YearLeads() && WinterLeft > 0.0f) { WinterLeft = 0.0f; w.Year.StartWinter(w); } // Halter-Knopf "Winter"
         Season(days);
         AdvanceDayClock(days * 86400.0);
         DayClock = 6.0f + 24.0f * w.Clock.DayPhase(); // eine Tageszeit für alle
@@ -303,9 +311,10 @@ namespace AntSim
         int ty = HeatSize.y - 1;
         int lx = math::clamp((int)lamp.pos.x / HeatCell, 0, HeatSize.x - 1), lz = math::clamp((int)lamp.pos.z / HeatCell, 0, HeatSize.z - 1);
         float spot = Heat[HeatIndex(lx, ty, lz)];
-        bool heating = heatTarget > 0.0f && SeasonDrop <= 0.0f && LightMode != HabitatLight::Off;
-        LampPower = heating ? math::saturate((heatTarget + 0.3f - spot) * 0.8f) * LampOn() : 0.0f;
-        if (LightMode == HabitatLight::Red && heating) LampPower = math::saturate((heatTarget + 0.3f - spot) * 0.8f); // Rotlicht wärmt
+        float target = heatTarget - math::max(0.0f, SeasonDrop); // im Herbst und Frühjahr entsprechend schwächer
+        bool heating = heatTarget > 0.0f && SeasonDrop < 10.0f && LightMode != HabitatLight::Off;
+        LampPower = heating ? math::saturate((target + 0.3f - spot) * 0.8f) * LampOn() : 0.0f;
+        if (LightMode == HabitatLight::Red && heating) LampPower = math::saturate((target + 0.3f - spot) * 0.8f); // Rotlicht wärmt
         float r2 = math::max(1.0f, lamp.half.x * lamp.half.x * 0.5f);
         // Rot-Schwarz-Verfahren im selben Feld: erst "weiße", dann "schwarze" Zellen (stabil, ohne zweites Feld)
         for (int color = 0; color < 2; color++)
@@ -361,8 +370,11 @@ namespace AntSim
     }
 
     /// Winter: Der Raum kühlt um 1 °C je Kolonietag ab (da Silva 2026), bleibt WinterLeft Tage kalt und wird mit 2 °C je Tag wieder warm.
+    bool Habitat::YearLeads() const { return world != nullptr && world->Ants.Settings != nullptr && world->Ants.Settings->year.yearOn; }
+
     void Habitat::Season(double days)
     {
+        if (YearLeads()) { SeasonDrop = -world->Year.TempOffset; return; } // der Kalender des Jahreslaufs führt
         float full = math::max(0.0f, roomDay - Settings->winterTemp);
         if (WinterLeft > 0.0f)
         {
@@ -383,9 +395,17 @@ namespace AntSim
         return dx * dx + dz * dz <= it.reach * it.reach && c.y >= it.pos.y - 2.0f && c.y <= it.pos.y + up;
     }
 
+    int Habitat::SugarAt(int3 c) const
+    {
+        if (!On) return 0;
+        for (int kind : { HabitatItem::SugarWater, HabitatItem::SugarWater2 })
+            if (InReach(kind, c) && Item(kind).amount > 0.01f) return kind;
+        return 0;
+    }
+
     float Habitat::Drink(int kind, float volume)
     {
-        if (!On || (kind != HabitatItem::SugarWater && kind != HabitatItem::Water)) return 0.0f;
+        if (!On || (kind != HabitatItem::SugarWater && kind != HabitatItem::SugarWater2 && kind != HabitatItem::Water)) return 0.0f;
         HabitatItem& it = Item(kind);
         float got = math::clamp(volume, 0.0f, it.amount);
         it.amount -= got;
@@ -481,6 +501,12 @@ namespace AntSim
             if (sugar.amount < 0.6f * sugar.capacity) { sugar.amount = sugar.capacity; Stats[HabitatStat::Refills]++; }
             if (water.amount < 0.6f * water.capacity) { water.amount = water.capacity; Stats[HabitatStat::Refills]++; }
         }
+        HabitatItem& second = Item(HabitatItem::SugarWater2);
+        if (second.kind != HabitatItem::None)
+        {
+            second.endless = endless; second.molar = Settings->sugar2Molar;
+            if (endless && second.amount < 0.6f * second.capacity) { second.amount = second.capacity; Stats[HabitatStat::Refills]++; }
+        }
         int have = 0;
         float sum = 0.0f;
         for (int i = 0; i < PreyItems.Length(); i++) if (PreyItems[i].mg > 0.0f) have++;
@@ -558,8 +584,9 @@ namespace AntSim
     /// Schalen und Teller bleiben frei: Körner, die Ameisen dorthin legen oder die hineinrutschen, wischt der Halter weg.
     void Habitat::Wipe(SoilSystem* soil)
     {
-        for (int kind = HabitatItem::SugarWater; kind <= HabitatItem::Water; kind++)
+        for (int kind : { HabitatItem::SugarWater, HabitatItem::Protein, HabitatItem::Water, HabitatItem::SugarWater2 })
         {
+            if (Item(kind).kind == HabitatItem::None) continue;
             const HabitatItem& it = Item(kind);
             int r = (int)it.half.x + 1;
             for (int z = (int)it.pos.z - r; z <= (int)it.pos.z + r; z++)

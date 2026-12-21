@@ -6,6 +6,9 @@
 #include "antsim/AntMotion.h"
 #include "antsim/Habitat.h"
 #include "antsim/ColonyYear.h"
+#include "antsim/Hygiene.h"
+#include "antsim/Alarm.h"
+#include "antsim/AntOrders.h"
 
 #include <cmath>
 #include <unordered_map>
@@ -427,6 +430,42 @@ namespace AntVis
         }
     }
 
+    // ------------------------------------------------------------------ Tiere ohne Bewegungsschicht
+
+    /// Ameise, die nur als Zellen-Schritt prev → cell vorliegt (Geflügelte, Fremde): Körper aus Lage und Laufrichtung,
+    /// nah mit Beinen aus RestJoints (stehend oder in einem der 8 Laufbilder), sonst mittlere Form.
+    static void AP_LooseAnt(PoseFrame& out, const AntSim::GridInfo& g, int3 from, int3 to, float t, float3 heading,
+                            float s, AntLook look, float3 cam, const PoseSettings& ps, float phase)
+    {
+        float3 a0 = g.Center(from), a1 = g.Center(to);
+        float3 move = a1 - a0;
+        bool moving = m::lengthsq(move) > 1e-8f;
+        float3 hd = m::normalizesafe(float3(heading.x, 0.0f, heading.z), float3(0, 0, 1));
+        float3 fwd = moving ? m::normalizesafe(float3(move.x, 0.0f, move.z), hd) : hd;
+        float3 up(0, 1, 0), side = m::normalizesafe(m::cross(up, fwd), float3(1, 0, 0));
+        float3 th = m::lerp(a0, a1, m::saturate(t)) + up * (AntSim::AntShape::Ride * s - 0.5f * g.cell);
+        AntSim::AntBody b{};
+        b.thorax = th;
+        b.head = th + fwd * (AntSim::AntShape::HeadToThorax * s);
+        b.gaster = th - fwd * (AntSim::AntShape::ThoraxToGaster * s);
+        b.up = up; b.scale = s; b.init = 1;
+        b.speed = moving ? 0.5f * s : 0.0f;
+        b.gaitPhase = m::frac(phase);
+        float3 jw[AntSim::RigLayout::JointsPerAnt];
+        look.body = &b;
+        look.gaitMode = moving ? AntSim::GaitMode::Walk : AntSim::GaitMode::Still;
+        look.dist = m::distance(th, cam);
+        look.joints = nullptr;
+        if (look.dist < ps.sexualDetail)
+        {
+            RestJoints(moving ? 10 + m::min(7, (int)(b.gaitPhase * 8.0f)) : 2, s, jw);
+            for (int j = 0; j < AntSim::RigLayout::JointsPerAnt; j++)
+                jw[j] = th + side * jw[j].x + up * jw[j].y + fwd * jw[j].z;
+            look.joints = jw;
+        }
+        AddAnt(out, look, ps);
+    }
+
     // ------------------------------------------------------------------ ganzes Bild
 
     void BuildFrame(PoseFrame& out, const AntSim::SimWorld& w, const AntSim::AntRigSystem& rig, const AntSim::CutInfo& cut,
@@ -476,6 +515,29 @@ namespace AntVis
             }
             // Erregung (AntBio::excite, Alarm/Rekrutierung): erst ab 0,3 sichtbar, voll ab 0,8
             if (w.Bio.Length() > i) look.alarm = m::saturate((w.Bio[i].excite - 0.3f) * 2.0f);
+            // Trinken an der Wasserschale (Ernährung: role Drink, partner 3 = Wasserschale): klarer Tropfen am Mund
+            const auto& foodState = w.Motion.Food.Food;
+            if (foodState.Length() > i && foodState[i].role == AntSim::FoodRole::Drink && foodState[i].partner == 3) look.drinkWater = true;
+            // Beutestück im Kiefer (Ernährung: Protein[i] in mg; ein abgeschnittenes Stück ~0,2 mg ≈ 1,2 mm)
+            const auto& protein = w.Motion.Food.Protein;
+            if (a.state != AntSim::AntState::Queen && protein.Length() > i && protein[i] >= 0.1f && !look.carryGrain && look.carryBroodStage == 0
+                && look.carryCorpseSize <= 0.0f)
+            {
+                look.carryPreySize = m::clamp(0.12f * std::cbrt(protein[i] / 0.2f), 0.06f, 0.25f);
+                look.carryPreyDecay = 0.3f; // angeschnitten
+            }
+            // Aufträge aus Hygiene und Alarm (Paket K): Drohen/Kämpfen = volle Alarmhaltung, Wache = Kiefer leicht offen,
+            // Abfall hinaustragen = Krümel im Kiefer
+            if (w.Ants.Orders.Length() > i)
+            {
+                const AntSim::AntOrder& od = w.Ants.Orders[i];
+                if (od.kind == AntSim::OrderKind::Threat || od.kind == AntSim::OrderKind::Fight) look.alarm = 1.0f;
+                else if (od.kind == AntSim::OrderKind::Alarmed || od.kind == AntSim::OrderKind::Inspect) look.alarm = m::max(look.alarm, 0.5f);
+                else if (od.kind == AntSim::OrderKind::Guard) look.alarm = m::max(look.alarm, 0.25f);
+                if (od.kind == AntSim::OrderKind::WasteCarry && od.item >= 0 && od.item < w.Hygiene.Waste.Length()
+                    && w.Hygiene.Waste[od.item].carrier == i)
+                    look.carryWaste = true;
+            }
             AddAnt(out, look, ps);
         }
 
@@ -545,40 +607,88 @@ namespace AntVis
                 const AntSim::Sexual& x = sx[k];
                 if (x.state == AntSim::Sexual::None || cut.IsCut(x.cell, g.size)) continue;
                 const bool gyne = x.caste == AntSim::Caste::Gyne;
-                const float s = gyne ? 1.7f : 1.1f;
-                float3 a0 = g.Center(x.prev), a1 = g.Center(x.cell);
-                float3 move = a1 - a0;
-                bool moving = m::lengthsq(move) > 1e-8f;
-                float yaw = AP_Hash01((uint32_t)k, 0x5E) * 6.283f;
-                float3 fwd = moving ? m::normalizesafe(float3(move.x, 0.0f, move.z), float3(std::cos(yaw), 0.0f, std::sin(yaw)))
-                                    : float3(std::cos(yaw), 0.0f, std::sin(yaw));
-                float3 up(0, 1, 0), side = m::normalizesafe(m::cross(up, fwd), float3(1, 0, 0));
-                float3 th = m::lerp(a0, a1, tl) + up * (AntSim::AntShape::Ride * s - 0.5f * g.cell);
-                AntSim::AntBody b{};
-                b.thorax = th;
-                b.head = th + fwd * (AntSim::AntShape::HeadToThorax * s);
-                b.gaster = th - fwd * (AntSim::AntShape::ThoraxToGaster * s);
-                b.up = up; b.scale = s; b.init = 1;
-                b.speed = moving ? 0.5f * s : 0.0f;
-                b.gaitPhase = m::frac(tl * 2.0f + AP_Hash01((uint32_t)k, 0x5F));
-                float3 jw[AntSim::RigLayout::JointsPerAnt];
                 AntLook look;
-                look.body = &b;
                 look.state = AntSim::AntState::Rest;
-                look.gaitMode = moving ? AntSim::GaitMode::Walk : AntSim::GaitMode::Still;
-                look.dist = m::distance(th, cam);
                 look.id = 0x70000u + (unsigned)k;
                 look.sex = gyne ? 1 : 2;
                 look.winged = true;
-                if (look.dist < ps.sexualDetail)
-                {
-                    RestJoints(moving ? 10 + m::min(7, (int)(b.gaitPhase * 8.0f)) : 2, s, jw);
-                    for (int j = 0; j < AntSim::RigLayout::JointsPerAnt; j++)
-                        jw[j] = th + side * jw[j].x + up * jw[j].y + fwd * jw[j].z;
-                    look.joints = jw;
-                }
-                AddAnt(out, look, ps);
+                float yaw = AP_Hash01((uint32_t)k, 0x5E) * 6.283f;
+                AP_LooseAnt(out, g, x.prev, x.cell, tl, float3(std::cos(yaw), 0.0f, std::sin(yaw)), gyne ? 1.7f : 1.1f, look, cam, ps,
+                            tl * 2.0f + AP_Hash01((uint32_t)k, 0x5F));
             }
+        }
+
+        // Kotflecken in den Toilettenecken (Paket K): je Stelle mehrere Flecken, mehr Besuche = mehr Flecken
+        const auto& spots = w.Hygiene.Spots;
+        for (int k = 0; k < spots.Length(); k++)
+        {
+            const float4 sp = spots[k];
+            if (sp.w <= 0.0f) continue;
+            int3 c((int)sp.x, (int)sp.y, (int)sp.z);
+            if (cut.IsCut(c, g.size)) continue;
+            int blots = m::clamp((int)std::ceil(sp.w * 0.5f), 1, 6);
+            float3 base = g.Center(c) - float3(0, 0.5f * g.cell, 0);
+            for (int q = 0; q < blots; q++)
+            {
+                float a = AP_Hash01((uint32_t)k, 0xF0 + q) * 6.283f, r = g.cell * 0.45f * std::sqrt(AP_Hash01((uint32_t)k, 0xF8 + q));
+                float age = m::saturate(AP_Hash01((uint32_t)k, 0x100 + q) * 0.8f + (q == blots - 1 ? 0.0f : 0.2f));
+                AddFeces(out, base + float3(std::cos(a) * r, 0.0f, std::sin(a) * r), float3(0, 1, 0), 0.022f + 0.014f * AP_Hash01((uint32_t)k, 0x108 + q),
+                         (unsigned)(k * 8 + q), age);
+            }
+        }
+
+        // Abfall (Futterreste, leere Puppenhüllen, vernichtete Brut) liegend, im Nest oder auf dem Abfallhaufen;
+        // Getragenes zeichnet die Trägerin (Krümel im Kiefer). Schimmel nach mold.
+        const auto& waste = w.Hygiene.Waste;
+        std::unordered_map<int, int> wastePerCell;
+        for (int k = 0; k < waste.Length(); k++)
+        {
+            const AntSim::WasteItem& wi = waste[k];
+            if (wi.kind == AntSim::WasteItem::None || wi.carrier > 0 || cut.IsCut(wi.cell, g.size)) continue;
+            int q = wastePerCell[g.Index(wi.cell)]++;
+            float a = q * 2.39996f + AP_Hash01((uint32_t)k, 0x111) * 6.283f, r = g.cell * 0.3f * std::sqrt((float)q);
+            float3 base = g.Center(wi.cell) + float3(std::cos(a) * r, -0.5f * g.cell + (float)(q / 6) * 0.02f, std::sin(a) * r);
+            float yaw = AP_Hash01((uint32_t)k, 0x112) * 6.283f;
+            float3 fwd(std::cos(yaw), 0.0f, std::sin(yaw));
+            float sizeCm = m::clamp(wi.size > 0.0f ? wi.size * 0.1f : 0.08f, 0.03f, 0.5f);
+            float rnd = AP_Hash01((uint32_t)k, 0x113);
+            if (wi.kind == AntSim::WasteItem::Cocoon)
+            {
+                // leere Puppenhülle: flachgedrückter Kokon, dunkler (alt)
+                AP_Push(out, Part::Cocoon, base + float3(0, sizeCm * 0.1f, 0), fwd, float3(0, 1, 0), float3(sizeCm, sizeCm * 0.55f, sizeCm),
+                        float4(0, 1, rnd * 0.3f, 3.0f));
+            }
+            else if (wi.kind == AntSim::WasteItem::DeadBrood)
+            {
+                AP_Push(out, Part::Larva, base + float3(0, sizeCm * 0.2f, 0), fwd, float3(0, 1, 0), float3(sizeCm),
+                        float4(0.2f, 1, rnd, 5.0f)); // Beute-Farbe, zerfallen: braungrau
+            }
+            else
+            {
+                // Futterrest: zerkaute, plattgedrückte Beute, graubraun
+                AP_Push(out, Part::Prey, base + float3(0, sizeCm * 0.06f, 0), fwd, m::normalizesafe(float3(0.3f, 1, 0), float3(0, 1, 0)),
+                        float3(sizeCm * 0.7f, sizeCm * 0.4f, sizeCm * 0.6f), float4(1.0f, 0, rnd, 5.0f));
+            }
+            out.things++;
+            if (wi.mold > 0.1f)
+                AddMold(out, base, float3(0, 1, 0), sizeCm * (0.5f + 0.6f * wi.mold), wi.mold, (unsigned)k + 6000u, m::saturate(wi.mold * 1.3f - 0.3f));
+        }
+
+        // Fremde Ameisen (Paket K): eigene Liste mit Ant-Körper (Zellen-Schritt), leicht anders getönt; kämpfen sie,
+        // volle Alarmhaltung, auf der Flucht Laufbild; harm färbt nicht (tot = verschwindet aus der Liste)
+        const auto& intr = w.Alarm.Intruders;
+        for (int k = 0; k < intr.Length(); k++)
+        {
+            const AntSim::Intruder& it = intr[k];
+            if (it.state == AntSim::Intruder::None || cut.IsCut(it.body.cell, g.size)) continue;
+            AntLook look;
+            look.state = AntSim::AntState::Explore;
+            look.id = 0x90000u + (unsigned)k;
+            look.foreign = true;
+            look.alarm = it.state == AntSim::Intruder::Fight ? 1.0f : it.attackers > 0 ? 0.6f : 0.0f;
+            float s = it.body.size > 0.0f ? it.body.size : 1.0f;
+            AP_LooseAnt(out, g, it.body.prev, it.body.cell, it.body.progress, it.body.heading, s, look, cam, ps,
+                        it.time * 2.2f + AP_Hash01((uint32_t)k, 0x91));
         }
 
         // Futterstelle(n): Honigtropfen, schrumpft beim Austrinken

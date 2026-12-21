@@ -23,6 +23,8 @@ namespace AntSim
     class SimWorld;
     struct AntFood;
     struct AntBio;
+    struct Aphid;
+    struct Prey;
 
     /// Eine Futterquelle, wie die Sammlerinnen sie sehen (aus Habitat::Items, sonst aus Nutrition::Sources).
     struct ForageSource
@@ -32,6 +34,7 @@ namespace AntSim
         float amount = 0.0f;    // 0 = leer
         float molar = 1.0f;     // Zuckergehalt (1 = 1-molar)
         int item = 0;           // Nummer in Habitat::Items
+        byte plant = 0;         // 1 = Läuse am Stängel, sie muss klettern
         byte kind = 0;          // Sugar, Protein oder Water
         int drinkers = 0;       // trinken gerade hier
 
@@ -53,7 +56,8 @@ namespace AntSim
     {
         byte guide = 0;         // ForageGuide
         byte lay = 0;           // legt auf diesem Weg eine Futterspur
-        byte drank = 0;         // hat auf diesem Gang getrunken
+        byte drank = 0;         // 1 = trinkt oder hat gerade getrunken, 2 = fertig
+        byte visited = 0;       // war auf diesem Gang schon an der Quelle
         byte satisfied = 0;     // hat auf dem letzten Gang ihr Wunschvolumen bekommen
         byte recruited = 0;     // fand die Stelle über eine Spur
         byte out = 0;           // ist auf einem Sammelgang
@@ -61,6 +65,7 @@ namespace AntSim
         byte ev = 0;            // Ereignisse seit dem letzten Tick (Ev*), zählt Foraging::ScheduleTick
         byte want = 0;          // was sie sucht (ForageSource::Sugar ...)
         byte lost = 0;          // so oft hintereinander keine Spur gerochen
+        byte knowsWater = 0;    // war schon an der Wasserstelle
         int source = -1;        // Quelle, an der sie trank
         int commit = 0;         // so viele Schritte noch in dieser Richtung
         int forkCool = 0;       // so viele Schritte keine neue Gabelungs-Wahl
@@ -101,7 +106,10 @@ namespace AntSim
         static constexpr int UTurns = 12;     // auf der Spur umgekehrt
         static constexpr int Forks = 13;      // Gabelungen
         static constexpr int Outside = 14;    // gerade unterwegs
-        static constexpr int Count = 15;
+        static constexpr int VisitWater = 15;   // Besuche je Art der Quelle
+        static constexpr int VisitProtein = 16;
+        static constexpr int VisitPlant = 17;
+        static constexpr int Count = 18;
     };
 
     /// Alles, was eine Ameise für ihre Entscheidung braucht. Wird je Tick an AntDecideJob übergeben.
@@ -115,13 +123,18 @@ namespace AntSim
         float light = 1.0f;         // 0 = dunkel, 1 = hell (Wegelernen)
         float weather = 1.0f;       // 0..1 aus der Temperatur draußen
         float exitTrail = 0.0f;     // Spur am Ausgang (Passagen)
-        float cropCapacity = 0.6f;
+        float cropMax = 1.8f;       // µl, mehr passt nicht in den Kropf (Größe 1)
+        float preyLoad = 0.3f;      // mg Eiweiß je Gang
+        float proteinNeed = 0.0f;   // 0..1: Hunger der Larven
+        NativeArray<Aphid> aphids;        // [ReadOnly]
+        NativeArray<Prey> prey;           // [ReadOnly]
         NativeArray<int> heightMap;       // [ReadOnly]
         NativeArray<int> initialHeight;   // [ReadOnly]
         NativeArray<float> smell;         // [ReadOnly] Futterspur, über 5 mm Breite gemittelt (Passagen je Spalte)
         NativeArray<float> home;          // [ReadOnly] Heimbereichs-Marke 0..1
         NativeArray<ForageSource> sources;// [ReadOnly]
         NativeArray<AntFood> food;        // [ReadOnly]
+        NativeArray<float> protein;       // [ReadOnly] mg Eiweiß, das sie trägt
         NativeArray<ForagerMind> minds;
         NativeArray<AntBio> bio;
 
@@ -145,14 +158,21 @@ namespace AntSim
         float SmellAt(float3 p) const;
         /// Anteil, mit dem der erste Ast gewählt wird: (k + L)² / ((k + L)² + (k + R)²), gekappt für Unerfahrene.
         static float ForkChance(const ForagingSettings& s, float left, float right);
+        /// Antwort 0..1 auf eine einzelne Spur dieser Stärke (Passagen).
+        static float TrailResponse(const ForagingSettings& s, float t);
         /// Chance, nach so vielen Besuchen dem Gedächtnis zu folgen.
         static float MemoryChance(const ForagingSettings& s, int visits);
         /// Wunschvolumen in µl: lognormal, fest je Tier (desire), steigt mit dem Hunger (0..1 = 1..8 Tage).
         static float DesiredVolume(float desire, float hunger);
         float Hunger(int i) const;
-        static float HungerOf(const AntFood& f, float cropCapacity);
 
     private:
+        float Desired(const Ant& a, float volume) const; // Wunschvolumen für ihre Körpergröße, wie in NutritionJob
+        bool CarriesProtein(int i) const;
+        float ProteinStimulus(int i) const;
+        /// Genaues Ziel an einer Quelle: Laus mit Tropfen, Beutestück oder Mitte der Schale.
+        float3 Target(const ForageSource& src, int i, int3 c) const;
+        int SourceAt(int goal) const;
         int SourceNear(float3 p, float reach, byte want) const;
         void ChooseGuide(Ant& a, int i, int3 c);
         bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit);
@@ -171,6 +191,7 @@ namespace AntSim
         NativeArray<ForageSource> Sources;
         NativeArray<int> Stats;
         float ExitTrail = 0.0f;
+        float ProteinNeed = 0.0f;
 
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);

@@ -81,7 +81,7 @@ namespace AntSim
         byte role = food.Length() > i ? food[i].role : FoodRole::None;
         if (role != FoodRole::None)
         {
-            g.mode = role == FoodRole::Drink ? GaitMode::Drink : role == FoodRole::FeedLarva ? GaitMode::Tend
+            g.mode = role == FoodRole::Drink ? GaitMode::Drink : role == FoodRole::FeedLarva || role == FoodRole::PupaFluid ? GaitMode::Tend
                    : role == FoodRole::Groomer || role == FoodRole::Groomed ? GaitMode::Allogroom : GaitMode::Share;
             g.timer = 0.0f; // danach neu entscheiden (Laufphase)
             g.ramp = 0.0f;
@@ -1167,7 +1167,7 @@ namespace AntSim
         job.food = Food.Food;
         job.brood = colony->BroodItems;
         job.sources = Food.Sources;
-        job.cropCapacity = Food.Settings != nullptr ? Food.Settings->cropCapacity : 0.6f;
+        job.cropCapacity = Food.Settings != nullptr ? Food.RefVolume() : 0.6f;
         job.begThreshold = Food.Settings != nullptr && Food.Settings->enabled ? Food.Settings->begThreshold : -1.0f;
         job.bodies = Bodies;
         job.contactOnly = Settings->collideIterations > 0 ? 1 : 0; // Wegschieben macht dann die Kollision

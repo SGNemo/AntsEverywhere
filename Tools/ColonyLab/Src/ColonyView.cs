@@ -63,6 +63,8 @@ namespace ColonyLab
             yield return $"KOLONIE TAG {G("kolonie.tag"):F1} (Z {G("kolonie.zeitraffer"):F0})   ALTER MEDIAN {G("alter.median_tage"):F0} D (P10 {G("alter.p10_tage"):F0} / P90 {G("alter.p90_tage"):F0})";
             yield return $"VORRAT KROPF {G("vorrat.kropf_mittel_ul"):F2} UL  SATT {G("vorrat.satt_mittel"):P0}  HUNGRIG {G("vorrat.hungrig_anteil"):P0}  FETT INNEN {G("vorrat.fett_innen_J"):F1} J / SAMMLERIN {G("vorrat.fett_sammlerin_J"):F1} J  WASSER {G("vorrat.wasser_mittel"):P0}";
             yield return $"DUFT FUTTERSPUR {G("duft.futterspur_spalten"):F0} SPALTEN (SUMME {G("duft.futterspur_summe"):F0})  SPUR {G("duft.spur_zellen"):F0}  BAUDUFT {G("duft.bauduft_zellen"):F0}  GRABDUFT {G("duft.grabduft_zellen"):F0}  REKRUT. {G("rekrutierung.anregung"):F2}";
+            if (!double.IsNaN(Get(e, "hygiene.toiletten")))
+                yield return $"HYGIENE TOILETTEN {G("hygiene.toiletten"):F0}  ABFALL INNEN {G("hygiene.abfall_innen"):F0} / HINAUS {G("hygiene.abfall_hinaus"):F0}  SCHIMMEL {G("hygiene.schimmel"):F0}  SPOREN {G("hygiene.sporen_promille"):F0} PROMILLE   ALARM ERREGT {G("alarm.erregt"):F0}  EINDRINGLINGE {G("alarm.eindringlinge"):F0}";
             var items = Items(e);
             if (items.Count > 0)
                 yield return "UMGEBUNG: " + string.Join("  ", items.Select(i => $"{i.name.ToUpperInvariant()} {i.amount:F0}"));

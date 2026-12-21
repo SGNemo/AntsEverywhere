@@ -15,6 +15,7 @@
 #include "antsim/SimWorld.h"
 #include "antsim/SettingsTable.h"
 #include "YearValues.h"
+#include "ForageValues.h"
 #include <fcntl.h>
 #include <algorithm>
 #include <cmath>
@@ -58,21 +59,21 @@ namespace
         static const std::vector<Test> t = {
             {1, "graben", "Graben, Fläche", "50 Ameisen ~20 cm², 300 ~75 cm² (2-mm-Schicht); halbe Fläche nach 9–12 h", {}, "graben"},
             {2, "form", "Graben, Form", "ab ~60 % der Endfläche wachsen Gänge und Äste statt eines Kraters", {}, "graben"},
-            {3, "duftspur", "Duftspur", "Lebensdauer 47 min; auf starker Spur ~77 % richtig, ohne Spur 31 %", {"foragingOn"}, ""},
-            {4, "quellen", "Zwei Quellen", "1 M gegen 0,1 M Zucker: Kolonie wählt die reichere Quelle", {"habitatOn", "foragingOn"}, ""},
-            {5, "gedaechtnis", "Gedächtnis", "75 % richtig nach 1 Besuch, 95 % nach 3", {"foragingOn"}, ""},
-            {6, "rekrutierung", "Rekrutierung", "sattes Nest rekrutiert nicht; Massenrekrutierung erst ab ~75 Arbeiterinnen", {"foragingOn"}, ""},
-            {7, "klein", "Kleine, hungrige Kolonie", "13 Arbeiterinnen: 22–42 Besuche an der Zuckerquelle in 4 h", {"habitatOn", "foragingOn"}, ""},
+            {3, "duftspur", "Duftspur", "Lebensdauer 47 min; auf starker Spur ~77 % richtig, ohne Spur 31 %", {"foragingOn"}, "forage"},
+            {4, "quellen", "Zwei Quellen", "1 M gegen 0,1 M Zucker: Kolonie wählt die reichere Quelle", {"habitatOn", "foragingOn"}, "quellen"},
+            {5, "gedaechtnis", "Gedächtnis", "75 % richtig nach 1 Besuch, 95 % nach 3", {"foragingOn"}, "forage"},
+            {6, "rekrutierung", "Rekrutierung", "sattes Nest rekrutiert nicht; Massenrekrutierung erst ab ~75 Arbeiterinnen", {"foragingOn"}, "rekrut"},
+            {7, "klein", "Kleine, hungrige Kolonie", "13 Arbeiterinnen: 22–42 Besuche an der Zuckerquelle in 4 h", {"habitatOn", "foragingOn"}, "klein"},
             {8, "brut", "Brutdauer", "Ei bis Arbeiterin 37 d bei 25 °C, 74 d bei 20 °C; kein Schlupf bei 15 °C", {"yearOn"}, "jahr", true},
             {9, "wachstum", "Wachstum", "18 ± 8 Arbeiterinnen nach dem 1. Winter, 250 ± 79 nach dem 2.", {"yearOn"}, "jahr", true},
             {10, "hunger", "Hunger", "ohne Futter: Sammlerin stirbt nach ~1,5 Wochen, Innendienst nach > 100 d", {"yearOn"}, "jahr", true},
-            {11, "futter", "Falsches Futter", "Eiweiß : Zucker 5 : 1 senkt die Lebensdauer auf bis zu 1/10", {"habitatOn", "yearOn"}, ""},
+            {11, "futter", "Falsches Futter", "Eiweiß : Zucker 5 : 1 senkt die Lebensdauer auf bis zu 1/10", {"habitatOn", "yearOn"}, "jahr", true},
             {12, "lebensdauer", "Lebensdauer", "Arbeiterinnen leben bei gutem Futter im Mittel 309–434 d", {"yearOn"}, "jahr", true},
             {13, "hitze", "Hitze", "1 h bei 40 °C tötet ~19 %; 2 Wochen 35/30 °C kosten ~30 %", {"yearOn"}, "jahr", true},
             {14, "jahresuhr", "Jahresuhr", "Eiablage endet von selbst; nach ~3 Monaten Kälte beginnt sie binnen 1–2 Wochen neu", {"yearOn"}, "jahr", true},
             {15, "ruhe", "Ruhe", "Innendienst: ein dichter, stabiler Haufen; Sammlerinnen: mehrere kleine", {}, "ruhe"},
             {16, "hygiene", "Hygiene", "1–4 Toiletten in Kammerecken; Tote nach 1–6 d zu 80 % hinausgetragen", {"hygieneOn"}, "hygiene"},
-            {17, "verkehr", "Verkehr", "Gabelung bis 1,5 mm: beide Äste genutzt; breite Gabelung: fast alle einen Ast", {}, ""},
+            {17, "verkehr", "Verkehr", "Gabelung bis 1,5 mm: beide Äste genutzt; breite Gabelung: fast alle einen Ast", {}, "verkehr"},
         };
         return t;
     }
@@ -371,6 +372,7 @@ namespace
             {8, {"Ei bis Arbeiterin bei 25", "Ei bis Arbeiterin bei 20", "Ei bis Arbeiterin bei 15"}},
             {9, {"Arbeiterinnen nach dem 1. Winter", "Arbeiterinnen nach dem 2. Winter"}},
             {10, {"Hungertod Sammlerin", "Hungertod Innendienst"}},
+            {11, {"Lebensdauer bei Eiweiß:Zucker 5:1"}},
             {12, {"Lebensdauer im Mittel"}},
             {13, {"Tote nach 1 h bei 40", "Tote nach 2 Wochen 35/30"}},
             {14, {"letztes Ei des Schubs", "neue Eier nach 3 Monaten"}},
@@ -439,10 +441,291 @@ namespace
         return {r};
     }
 
+    // ---------------------------------------------------------------- Versuch "forage" (Tests 3 und 5)
+    // Messungen von Paket I (antsim forage --test): Zerfall der Spur, Richtung mit/ohne Spur, Gedächtnis.
+    std::vector<Row> RunForage(const Opt& o, const std::vector<int>& want)
+    {
+        std::vector<ForageValue> vals;
+        ForageSink = &vals;
+        std::fflush(stdout);
+        int saved = dup(1), nul = open("/dev/null", O_WRONLY);
+        if (nul >= 0) dup2(nul, 1);
+        ForageTestWith(o.sets);
+        std::fflush(stdout);
+        if (saved >= 0) { dup2(saved, 1); close(saved); }
+        if (nul >= 0) close(nul);
+        ForageSink = nullptr;
+        static const std::map<int, std::vector<const char*>> keys = {
+            {3, {"Spur nach 47 min", "starke Spur (500 Passagen)", "ohne Spur: richtige Richtung"}},
+            {5, {"Gedaechtnis nach 1 Besuch", "Gedaechtnis nach 3 Besuchen", "Gedaechtnis (3 Besuche), richtige Richtung"}},
+        };
+        std::vector<Row> rows;
+        for (int nr : want)
+        {
+            Row r; r.nr = nr; r.st = St::Pass;
+            r.note = "gemessen mit antsim forage --test (Paket I)";
+            for (const char* k : keys.at(nr))
+            {
+                const ForageValue* v = nullptr;
+                for (auto& x : vals) if (x.name.rfind(k, 0) == 0) { v = &x; break; }
+                if (!r.ist.empty()) r.ist += "; ";
+                if (!v) { r.ist += std::string(k) + ": fehlt"; r.st = St::Missing; continue; }
+                bool ok = v->value >= v->lo && v->value <= v->hi;
+                r.ist += Fmt("%s %.2f (Soll %.2f–%.2f)", v->name.c_str(), v->value, v->lo, v->hi);
+                if (!ok && r.st == St::Pass) r.st = St::Fail;
+            }
+            rows.push_back(r);
+        }
+        return rows;
+    }
+
+    // Hungerstart wie antsim forage --hungry (Paket I): Kröpfe leer, halbes Fett (Schätzung für 4–5 Tage ohne Futter).
+    void MakeHungry(SimWorld& w)
+    {
+        for (int i = 1; i < w.Motion.Food.Food.Length(); i++)
+        {
+            w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f;
+            if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].hungerSeen = 0.8f;
+            if (i < w.Bio.Length()) w.Bio[i].fat *= 0.5f;
+        }
+    }
+
+    // Besuche an Zuckerquellen: Stats[Visits] zählt auch Wasser und Eiweiß.
+    int SugarVisits(const SimWorld& w)
+    {
+        const auto& S = w.Foraging.Stats;
+        return S[ForageStat::Visits] - S[ForageStat::VisitWater] - S[ForageStat::VisitProtein];
+    }
+
+    // ---------------------------------------------------------------- Versuch "klein" (Test 7)
+    // 13 hungrige Arbeiterinnen (Kröpfe leer, wie antsim forage --hungry), Echtzeit (Z = 1), 4 h: Besuche an Quellen.
+    std::vector<Row> RunKlein(const Opt& o, const std::vector<int>&)
+    {
+        Lab L(o, "klein", {{"antCount", "13"}, {"startWorkers", "13"}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        MakeHungry(w);
+        L.RunTo(4.0, 1.0, []() {});
+        int visits = SugarVisits(w);
+        Row r; r.nr = 7;
+        r.ist = Fmt("%d Besuche an der Zuckerschale in 4 h (13 Arbeiterinnen, Z = 1)", visits);
+        r.note = "Soll 22–42 Besuche";
+        r.st = visits >= 22 && visits <= 42 ? St::Pass : St::Fail;
+        return {r};
+    }
+
+    // ---------------------------------------------------------------- Versuch "rekrut" (Test 6)
+    // Drei Kolonien, Z = 1: 30 hungrige, 150 hungrige, 150 satte Arbeiterinnen.
+    // Klein gegen groß: Anteil der Funde über eine Spur, ByTrail / (ByTrail + BySearch) (Vorschlag Paket I: StartTrail
+    // wird durch Tiere verdünnt, die den Weg schon kennen). Satt gegen hungrig: Gänge je Arbeiterin und Stunde (Mailleux
+    // 2010: die Kundschafterin verhält sich gleich, nur die Wartenden reagieren im satten Nest nicht).
+    // Grenzen sind ANNAHMEN, mit Kenntnis der Messwerte gesetzt (Schutz gegen Rückschritte, kein Beleg):
+    // groß ≥ 1,3 × klein; satt ≤ 1/3 der Gänge von hungrig. Das Doc nennt eine Schwelle bei ~75 Arbeiterinnen.
+    struct RecruitResult { double trailShare = 0, tripsPerAntHour = 0; int byTrail = 0, found = 0, trips = 0; };
+
+    RecruitResult RecruitRun(const Opt& o, int n, bool hungry, double hours)
+    {
+        std::string nm = Fmt("rekrut%d%s", n, hungry ? "h" : "s");
+        Lab L(o, nm.c_str(), {{"antCount", std::to_string(n)}, {"startWorkers", std::to_string(n)}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        if (hungry)
+            MakeHungry(w);
+        L.RunTo(hours, 1.0, []() {});
+        const auto& S = w.Foraging.Stats;
+        RecruitResult r;
+        r.trips = SugarVisits(w); // satte Nester holen Eiweiß für Larven, deshalb nur Zucker
+        r.byTrail = S[ForageStat::ByTrail];
+        r.found = S[ForageStat::ByTrail] + S[ForageStat::BySearch];
+        r.trailShare = r.found > 0 ? (double)r.byTrail / r.found : 0.0;
+        r.tripsPerAntHour = r.trips / (double)n / hours;
+        return r;
+    }
+
+    std::vector<Row> RunRekrut(const Opt& o, const std::vector<int>&)
+    {
+        double h = o.quick ? 1.0 : 2.0;
+        RecruitResult small = RecruitRun(o, 30, true, h), big = RecruitRun(o, 150, true, h), full = RecruitRun(o, 150, false, h);
+        double ratio = small.trailShare > 0 ? big.trailShare / small.trailShare : (big.trailShare > 0 ? 99.0 : 0.0);
+        double sattRel = big.tripsPerAntHour > 0 ? full.tripsPerAntHour / big.tripsPerAntHour : 1.0;
+        Row r; r.nr = 6;
+        r.ist = Fmt("Funde über Spur: 30 hungrige %.0f %% (%d/%d), 150 hungrige %.0f %% (%d/%d) = %.2f×; Zuckerbesuche je Tier und h: hungrig %.2f, satt %.2f (= %.0f %%)",
+                    100 * small.trailShare, small.byTrail, small.found, 100 * big.trailShare, big.byTrail, big.found, ratio,
+                    big.tripsPerAntHour, full.tripsPerAntHour, 100 * sattRel);
+        r.note = "Grenzen sind Annahmen (nur gegen Rückschritte, kein Beleg): groß ≥ 1,3 × klein, satt ≤ 1/3 von hungrig; Doc: Schwelle bei ~75 Arbeiterinnen, bei uns fließend";
+        if (o.quick) r.note += "; --quick: 1 statt 2 h";
+        bool ok = ratio >= 1.3 && big.found >= 10 && sattRel <= 1.0 / 3.0;
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
+    // ---------------------------------------------------------------- Versuch "quellen" (Test 4)
+    // Zwei Zuckerschalen (zweite mit sugar2On, Paket H), 1 M gegen 0,1 M, 150 hungrige Arbeiterinnen, Z = 1.
+    // Die Lage der Schalen bevorzugt eine Seite (Hinweis Paket H), daher zwei Läufe mit getauschten Konzentrationen:
+    // Anteil reich = Besuche an der jeweils reichen Schale über beide Läufe. Bestanden (Annahme, das Doc sagt nur
+    // "wählt die reichere"): Anteil reich ≥ 60 % und je Lauf ≥ 20 Besuche.
+    struct SourceResult { int s1 = 0, s2 = 0; };
+
+    SourceResult SourceRun(const Opt& o, bool richFirst, double hours)
+    {
+        std::string nm = richFirst ? "quellen_a" : "quellen_b";
+        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
+                              {"sugar2On", "true"}, {"sugarMolar", richFirst ? "1" : "0.1"}, {"sugar2Molar", richFirst ? "0.1" : "1"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        MakeHungry(w);
+        L.RunTo(hours, 1.0, []() {});
+        return {w.Habitat.Stats[HabitatStat::SugarVisits], w.Habitat.Stats[HabitatStat::Sugar2Visits]};
+    }
+
+    std::vector<Row> RunQuellen(const Opt& o, const std::vector<int>&)
+    {
+        double h = o.quick ? 1.0 : 2.0;
+        SourceResult a = SourceRun(o, true, h), b = SourceRun(o, false, h);
+        int rich = a.s1 + b.s2, poor = a.s2 + b.s1, tot = rich + poor;
+        double share = tot > 0 ? (double)rich / tot : 0.0;
+        Row r; r.nr = 4;
+        r.ist = Fmt("an der reichen Schale %.0f %% der Besuche (Lauf 1: 1 M %d / 0,1 M %d; Lauf 2 getauscht: 1 M %d / 0,1 M %d)",
+                    100 * share, a.s1, a.s2, b.s2, b.s1);
+        r.note = "Grenze ist Annahme: reich ≥ 60 %, je Lauf ≥ 20 Besuche; zwei Läufe mit getauschten Schalen gegen Lagevorteil";
+        if (share < 0.60) r.note += "; keine Vorliebe: Spurlegen und Rekrutierung richten sich noch nicht nach der Konzentration (Futtersuche, Paket I)";
+        if (o.quick) r.note += "; --quick: 1 statt 2 h";
+        bool ok = share >= 0.60 && a.s1 + a.s2 >= 20 && b.s1 + b.s2 >= 20;
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
+    // ---------------------------------------------------------------- Versuch "verkehr" (Test 17)
+    // Nachbau von Dussutour 2004 als Tunnel: Zwischen Nesteingang und Zuckerschale steht eine Wand aus festen Zellen
+    // (Solid) über die ganze Breite und Höhe des Terrariums. Durch sie führt ein Gang, der sich in zwei gleich lange Äste
+    // teilt und wieder vereint. 150 hungrige Arbeiterinnen, Z = 1. Gezählt wird, wie oft eine Ameise die Mitte jedes
+    // Asts betritt. Schmal = 2 Zellen (2 mm) breit, 3 hoch (1 Zelle ist für die Ameisen nicht begehbar); breit = 5 Zellen breit, 3 hoch.
+    // Bestanden (Annahme nach Dussutour: schmal ~ gleich verteilt, breit > 80 % auf einem Ast): schmal größter Ast
+    // ≤ 70 %, breit ≥ 80 %, je mindestens 20 Durchgänge.
+    struct ForkResult { int a = 0, b = 0; bool built = false; std::string why; };
+
+    ForkResult ForkRun(const Opt& o, int width, int height, double hours)
+    {
+        std::string nm = Fmt("verkehr%d", width);
+        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        ForkResult r;
+        const GridInfo& g = w.Soil.Grid;
+        int3 e = w.Ants.NestEntrance;
+        float3 f = float3(-1.0f);
+        if (w.Habitat.Items.IsCreated())
+            for (int i = 0; i < w.Habitat.Items.Length(); i++)
+                if (w.Habitat.Items[i].kind == HabitatItem::SugarWater) f = w.Habitat.Items[i].pos;
+        if (f.x < 0) { r.why = "keine Zuckerschale (habitatOn?)"; return r; }
+        // Achse: die längere Richtung zwischen Eingang und Schale
+        bool alongX = math::abs(f.x - e.x) >= math::abs(f.z - e.z);
+        int ea = alongX ? e.x : e.z, fa = (int)(alongX ? f.x : f.z);
+        int el = alongX ? e.z : e.x, fl = (int)(alongX ? f.z : f.x);
+        const int T = 24, D = std::max(6, width + 4), H = height;
+        if (std::abs(fa - ea) < T + 16) { r.why = Fmt("Schale zu nah am Eingang (%d Zellen)", std::abs(fa - ea)); return r; }
+        int dir = fa > ea ? 1 : -1;
+        int a0 = (ea + fa) / 2 - dir * T / 2; // Wand von a0 bis a0 + dir*(T-1)
+        int across = alongX ? g.size.z : g.size.x;
+        auto cell = [&](int a, int l, int y) { return alongX ? int3(a, y, l) : int3(l, y, a); };
+        // 1. Wand: alles fest, außer gegrabenem Nest unter der Oberfläche
+        for (int k = 0; k < T; k++)
+            for (int l = 0; l < across; l++)
+                for (int y = 0; y < g.size.y; y++)
+                {
+                    int3 p = cell(a0 + dir * k, l, y);
+                    int idx = g.Index(p);
+                    if (w.Soil.Cells[idx] == CellType::Air && y < w.Soil.InitialHeight[g.Column(p)] - 2) continue;
+                    w.Soil.Cells[idx] = CellType::Solid;
+                }
+        // 2. Gang: Stamm 4, Äste (Abstand D zur Mitte), Stamm 4. Gerade Mittellinie quer in der Mitte zwischen Eingang
+        // und Schale, mit Platz für beide Äste, damit keiner kürzer ist oder in Richtung Schale zeigt.
+        int lMid = math::clamp((el + fl) / 2, D + width + 2, across - D - width - 3);
+        auto offset = [&](int k) -> int {
+            if (k < 4 || k >= T - 4) return 0;
+            if (k < 8) return (k - 3) * D / 4;
+            if (k >= T - 8) return (T - 4 - k) * D / 4;
+            return D;
+        };
+        std::vector<int3> gateA, gateB;
+        for (int b = -1; b <= 1; b += 2)
+        {
+            int prev = 0;
+            for (int k = 0; k < T; k++)
+            {
+                int a = a0 + dir * k;
+                int lc = lMid;
+                int off = b * offset(k);
+                int lo = std::min(prev, off), hi = std::max(prev, off);
+                prev = off;
+                for (int lo2 = lo; lo2 <= hi; lo2++)
+                    for (int dl = -(width - 1) / 2; dl <= width / 2; dl++)
+                    {
+                        int l = math::clamp(lc + lo2 + dl, 1, across - 2);
+                        int3 col = cell(a, l, 0);
+                        int floorY = w.Soil.InitialHeight[g.Column(col)];
+                        for (int y = floorY + 1; y <= std::min(g.size.y - 1, floorY + H); y++)
+                        {
+                            int3 p = cell(a, l, y);
+                            w.Soil.Cells[g.Index(p)] = CellType::Air;
+                            if (k == T / 2) (b < 0 ? gateA : gateB).push_back(p);
+                        }
+                    }
+            }
+        }
+        w.Soil.UpdateHeightMapNow();
+        w.Soil.MarkAllDirty();
+        // Ameisen, die jetzt in der Wand stecken, an den Eingang setzen; alle hungrig
+        for (int i = 1; i < w.Ants.Ants.Length(); i++)
+        {
+            Ant& a = w.Ants.Ants[i];
+            if (a.state == AntState::Unborn) continue;
+            if (g.InBounds(a.cell) && w.Soil.Cells[g.Index(a.cell)] == CellType::Solid) { a.cell = e; a.prev = e; a.progress = 0.0f; }
+        }
+        MakeHungry(w);
+        r.built = true;
+        auto inGate = [&](const std::vector<int3>& gate, int3 c) { for (const int3& q : gate) if (math::all(q == c)) return true; return false; };
+        // Ein Durchgang zählt einmal je Gang durch die Wand: erst wieder, wenn die Ameise die Wand verlassen hat.
+        std::vector<byte> counted(w.Ants.Ants.Length(), 0);
+        int lo = std::min(a0, a0 + dir * (T - 1)), hi = std::max(a0, a0 + dir * (T - 1));
+        long long end = w.Tick + (long long)(hours * 3600.0 / SimWorld::TickSeconds);
+        while (w.Tick < end)
+        {
+            w.Step(1);
+            for (int i = 1; i < w.Ants.Ants.Length(); i++)
+            {
+                int3 c = w.Ants.Ants[i].cell;
+                int ac = alongX ? c.x : c.z;
+                if (ac < lo || ac > hi) { counted[i] = 0; continue; }
+                if (counted[i]) continue;
+                byte now = inGate(gateA, c) ? 1 : inGate(gateB, c) ? 2 : 0;
+                if (now) { (now == 1 ? r.a : r.b)++; counted[i] = 1; }
+            }
+        }
+        return r;
+    }
+
+    std::vector<Row> RunVerkehr(const Opt& o, const std::vector<int>&)
+    {
+        double h = o.quick ? 1.0 : 2.0;
+        ForkResult n = ForkRun(o, 2, 3, h), wd = ForkRun(o, 5, 3, h);
+        Row r; r.nr = 17;
+        if (!n.built || !wd.built) { r.st = St::Missing; r.note = "Aufbau nicht möglich: " + (n.built ? wd.why : n.why); return {r}; }
+        auto share = [](const ForkResult& x) { int t = x.a + x.b; return t > 0 ? (double)std::max(x.a, x.b) / t : 0.0; };
+        r.ist = Fmt("schmal (2 mm): %d / %d Durchgänge, größter Ast %.0f %%; breit (5 mm): %d / %d, größter Ast %.0f %%",
+                    n.a, n.b, 100 * share(n), wd.a, wd.b, 100 * share(wd));
+        r.note = "Tunnel-Gabel in einer Wand zwischen Nest und Zuckerschale; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Durchgänge";
+        if (share(wd) < 0.80) r.note += "; breit teilt sich zu gleich auf: die Duftspur verstärkt einen Ast nicht genug (Futtersuche, Paket I)";
+        if (o.quick) r.note += "; --quick: 1 statt 2 h";
+        bool ok = n.a + n.b >= 20 && wd.a + wd.b >= 20 && share(n) <= 0.70 && share(wd) >= 0.80;
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
     using RunFn = std::vector<Row> (*)(const Opt&, const std::vector<int>&);
     const std::map<std::string, RunFn>& Runs()
     {
-        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}};
+        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}, {"verkehr", RunVerkehr}, {"quellen", RunQuellen}};
         return r;
     }
 
@@ -541,7 +824,8 @@ int Abnahme(int argc, char** argv)
         if (!off.empty() && !(t.measureOff && *t.run)) { r.note = offNote[t.nr]; rows[t.nr] = r; continue; }
         if (!*t.run)
         {
-            r.note = t.nr == 17 ? "Messaufbau (Gabelung) noch nicht gebaut" : "Modul an, Messung noch nicht gebaut";
+            r.note = t.nr == 17 ? "Messaufbau (Gabelung) noch nicht gebaut"
+                   : "Modul an, Messung noch nicht gebaut";
             rows[t.nr] = r;
             continue;
         }

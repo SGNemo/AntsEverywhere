@@ -26,6 +26,10 @@ namespace AntSim
         float sugarVolume = 60.0f;      // µl
         float waterVolume = 350.0f;     // µl
         int preyCount = 6;              // Fruchtfliegen auf dem Teller
+        // ---- Zweite Zuckerschale, nur für Versuche (Abnahmetest "Zwei Quellen"), gleich weit vom Nest wie die erste
+        bool sugar2On = false;
+        float sugar2X = 0.507f, sugar2Z = 0.613f;
+        float sugar2Molar = 0.1f;
         // ---- Tag und Klima
         float lightHours = 12.0f;       // Licht ab 6 Uhr (Tageszeit = ColonyClock::DayPhase, 0 = Licht an)
         float roomTemp = 24.5f;         // Raum am Tag (°C); das Brutnest hat damit im Tagesmittel 24–26 °C

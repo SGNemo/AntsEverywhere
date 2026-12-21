@@ -328,6 +328,15 @@ namespace AntSim
         {
             CrowdCountJob j;
             j.crowdGrid = CrowdGrid; j.ants = Ants; j.crowd = Crowd;
+            if (!CrowdTouched.IsCreated() || CrowdTouched.Length() != Ants.Length() || CrowdTouchedFor != Crowd.data)
+            {
+                if (CrowdTouched.IsCreated()) CrowdTouched.Dispose();
+                CrowdTouched = NativeArray<int>(Ants.Length());
+                CrowdTouchedFor = Crowd.data;
+                j.fullClear = true;
+            }
+            else j.fullClear = false;
+            j.touched = CrowdTouched;
             Schedule(j, "CrowdCountJob");
         }
 
@@ -346,6 +355,7 @@ namespace AntSim
                 j.foodReach = World->Habitat.Item(HabitatItem::SugarWater).reach;
             }
             j.traffic = Traffic; j.trafficGrid = TrafficGrid; j.tp = TrafficP;
+            if (foodOn && World != nullptr && World->Motion.Food.Settings != nullptr && World->Motion.Food.Settings->bioOn) j.protein = World->Motion.Food.Protein;
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             if (foodOn && World != nullptr) j.forage = World->Foraging.View(*World, tickSeconds);
@@ -415,6 +425,8 @@ namespace AntSim
         if (ChamberShape.IsCreated()) ChamberShape.Dispose();
         if (ChamberInfo.IsCreated()) ChamberInfo.Dispose();
         if (Crowd.IsCreated()) Crowd.Dispose();
+        if (CrowdTouched.IsCreated()) CrowdTouched.Dispose();
+        CrowdTouchedFor = nullptr;
         if (Stats.IsCreated()) Stats.Dispose();
         if (FoodTrail.IsCreated()) FoodTrail.Dispose();
         if (Recruit.IsCreated()) Recruit.Dispose();

@@ -387,6 +387,22 @@ namespace
                 v.push_back({ "pflanze", c + float3(0.6f, 0.5f, -2.2f), c, 38.0f, 1400, 1000 });
                 v.push_back({ "pflanze_nah", c + float3(0.2f, 0.15f, -0.8f), c, 35.0f, 1400, 1000 });
             }
+            // Hygiene (Paket K): Toilettenecke und Abfall
+            for (int k = 0; k < w.Hygiene.Spots.Length(); k++)
+                if (w.Hygiene.Spots[k].w > 0.0f)
+                {
+                    AntSim::float4 spot = w.Hygiene.Spots[k];
+                    float3 c = g.Center(int3((int)spot.x, (int)spot.y, (int)spot.z));
+                    v.push_back({ "toilette", c + float3(0.15f, 0.35f, -0.9f), c, 38.0f, 1400, 1000 });
+                    break;
+                }
+            int nw = 0;
+            for (int k = 0; k < w.Hygiene.Waste.Length(); k++)
+                if (w.Hygiene.Waste[k].kind != AntSim::WasteItem::None && w.Hygiene.Waste[k].carrier == 0)
+                {
+                    if (nw++ == 0) { float3 c = g.Center(w.Hygiene.Waste[k].cell); v.push_back({ "abfall", c + float3(0.15f, 0.35f, -0.9f), c, 38.0f, 1400, 1000 }); }
+                }
+            std::printf("Hygiene: %d Abfall liegend\n", nw);
             if (np > 0) v.push_back({ "teller", pp + float3(0.3f, 0.9f, -1.0f), pp, 38.0f, 1400, 1000 });
         }
         Save(o.out, f, v, &sp, &sn, &si, &sw);

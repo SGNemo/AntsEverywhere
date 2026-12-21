@@ -1,5 +1,5 @@
 // antsim forage: misst die Futtersuche gegen die Zahlen aus dem Studien-Dokument.
-//   antsim forage [--hours H] [--seed N] [--ants N] [--every MIN] [--set name=wert]...   Verlauf einer Kolonie
+//   antsim forage [--hours H] [--seed N] [--ants N] [--every MIN] [--hungry] [--serial] [--set name=wert]...   Verlauf einer Kolonie
 //   antsim forage --test   Wahlformel, Gedächtnis, Wunschvolumen, Zerfall, starke Spur gegen keine Spur
 #include "antsim/SimWorld.h"
 #include "antsim/SettingsTable.h"
@@ -11,6 +11,10 @@
 #include <vector>
 
 using namespace AntSim;
+
+// antsim abnahme liest die Messwerte mit (Name, Soll-Bereich, Ist), statt sie neu zu messen.
+#include "ForageValues.h"
+std::vector<ForageValue>* ForageSink = nullptr;
 
 namespace
 {
@@ -30,6 +34,7 @@ namespace
 
     void Row(const char* name, double soll1, double soll2, double ist)
     {
+        if (ForageSink) ForageSink->push_back({name, ist, soll1, soll2});
         std::printf("| %s | %g bis %g | %.3g | %s |\n", name, soll1, soll2, ist, ist >= soll1 && ist <= soll2 ? "ok" : "ABWEICHUNG");
     }
 
@@ -37,6 +42,7 @@ namespace
     /// Gelaufen wird nur draußen, das Nest wird nicht gegraben (Ruhezeit 0).
     double Find(Sets s, uint seed, float passages, float seconds, int visits)
     {
+        s.ants.foraging.seekWater = false; s.ants.foraging.seekProtein = false; // hier geht es nur um Zucker (Evison 2008)
         SimWorld w;
         w.Init(&s.soil, &s.ants, seed, &s.motion);
         w.Step(20);
@@ -131,12 +137,14 @@ int ForageMain(int argc, char** argv, int start)
     Sets s;
     double hours = 1.0, every = 10.0;
     uint seed = 1;
-    bool test = false;
+    bool test = false, hungry = false;
     for (int i = start; i < argc; i++)
     {
         std::string a = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : "";
         if (a == "--test") test = true;
+        else if (a == "--hungry") hungry = true;
+        else if (a == "--serial") Jobs::Parallel = false;
         else if (a == "--hours") { hours = std::atof(v); i++; }
         else if (a == "--every") { every = std::atof(v); i++; }
         else if (a == "--seed") { seed = (uint)std::atoi(v); i++; }
@@ -147,19 +155,32 @@ int ForageMain(int argc, char** argv, int start)
     if (test) return Test(s);
     SimWorld w;
     w.Init(&s.soil, &s.ants, seed, &s.motion);
-    std::printf("min  tiere draussen gaenge(ged/spur/suche)  besuche(ged/spur/suche)  spurheim/ohne/hin  ohneFund umkehr gabel  ausgangSpur satt%% hungerSeen\n");
+    w.Step(1);
+    if (hungry) // mehrere Tage ohne Futter: alle Kröpfe leer
+        for (int i = 1; i < w.Motion.Food.Food.Length(); i++) { w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f; w.Foraging.Minds[i].hungerSeen = 0.8f; w.Bio[i].fat *= 0.5f; }
+    std::printf("min  tiere draussen gaenge(ged/spur/suche)  besuche(ged/spur/suche)  spurheim/ohne/hin  ohneFund umkehr gabel  ausgangSpur satt%% hungerSeen  wasser/eiweiss/laeuse eiweissBedarf larven larvenSatt wasserMittel durstige fettMittel\n");
     double step = every * 60.0;
     for (double t = 0; t < hours * 3600.0; t += step)
     {
         w.Step((int)(step / SimWorld::TickSeconds));
         auto& S = w.Foraging.Stats;
-        double hs = 0; int n = 0;
-        for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state != AntState::Unborn) { hs += w.Foraging.Minds[i].hungerSeen; n++; }
-        std::printf("%4.0f %5d %5d  %4d (%d/%d/%d)  %4d (%d/%d/%d)  %d/%d/%d  %d %d %d  %.1f %d %.2f\n", (t + step) / 60.0, w.Ants.ActiveAnts(), S[ForageStat::Outside],
+        double hs = 0, wa = 0, fat = 0, lf = 0; int n = 0, dry = 0, nl = 0;
+        for (int b = 0; b < w.Ants.BroodItems.Length() && b < w.Motion.Food.LarvaFood.Length(); b++) if (w.Ants.BroodItems[b].stage == Brood::Larva) { lf += w.Motion.Food.LarvaFood[b]; nl++; }
+        for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state != AntState::Unborn) { hs += w.Foraging.Minds[i].hungerSeen; wa += w.Bio[i].water; dry += w.Bio[i].water < 0.2f; fat += w.Bio[i].fat; n++; }
+        std::printf("%4.0f %5d %5d  %4d (%d/%d/%d)  %4d (%d/%d/%d)  %d/%d/%d  %d %d %d  %.1f %d %.2f  %d/%d/%d %.2f %d %.2f %.2f %d %.1f\n", (t + step) / 60.0, w.Ants.ActiveAnts(), S[ForageStat::Outside],
             S[ForageStat::Trips], S[ForageStat::StartMemory], S[ForageStat::StartTrail], S[ForageStat::StartSearch],
             S[ForageStat::Visits], S[ForageStat::ByMemory], S[ForageStat::ByTrail], S[ForageStat::BySearch],
             S[ForageStat::LayHome], S[ForageStat::NoLayHome], S[ForageStat::LayOut], S[ForageStat::Failed], S[ForageStat::UTurns], S[ForageStat::Forks],
-            w.Foraging.ExitTrail, w.Ants.Stats[AntStat::Satiety], n ? hs / n : 0.0);
+            w.Foraging.ExitTrail, w.Ants.Stats[AntStat::Satiety], n ? hs / n : 0.0,
+            S[ForageStat::VisitWater], S[ForageStat::VisitProtein], S[ForageStat::VisitPlant], w.Foraging.ProteinNeed, nl, nl ? lf / nl : 0.0, n ? wa / n : 0.0, dry, n ? fat / n : 0.0);
     }
     return 0;
+}
+
+/// Für antsim abnahme: die Messungen von "antsim forage --test" mit diesen Einstellungen (Werte landen in ForageSink).
+int ForageTestWith(const std::vector<std::pair<std::string, std::string>>& sets)
+{
+    Sets s;
+    for (auto& kv : sets) if (!Set(s, kv.first + "=" + kv.second)) return 2;
+    return Test(s);
 }

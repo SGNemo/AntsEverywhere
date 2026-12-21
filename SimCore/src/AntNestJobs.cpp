@@ -690,13 +690,22 @@ namespace AntSim
 
     void CrowdCountJob::Execute()
     {
-        for (int i = 0; i < crowd.Length(); i++) crowd[i] = 0;
-        for (int i = 0; i < ants.Length(); i++)
+        int n = ants.Length();
+        bool track = touched.IsCreated() && touched.Length() == n;
+        if (fullClear || !track) crowd.Clear();
+        else
+            for (int i = 0; i < n; i++)
+            {
+                int k = touched[i];
+                if (k >= 0) crowd[k] = 0;
+            }
+        for (int i = 0; i < n; i++)
         {
             byte s = ants[i].state;
-            if (s != AntState::Explore && s != AntState::Carry) continue;
+            if (s != AntState::Explore && s != AntState::Carry) { if (track) touched[i] = -1; continue; }
             int k = crowdGrid.Index(ants[i].cell);
             crowd[k] = crowd[k] + 1;
+            if (track) touched[i] = k;
         }
     }
 
@@ -705,14 +714,19 @@ namespace AntSim
     void NestVolumeJob::Execute()
     {
         int volume = 0, maxDepth = 0;
+        const int sx = grid.size.x, sy = grid.size.y;
+        const byte* c = cells.data;
+        // je Säule nur bis zur ursprünglichen Höhe laufen (darüber zählt nichts); die obersten 2 mm zählen
+        // nicht (Unebenheiten der Oberfläche). Gleiches Ergebnis wie die volle Schleife über alle Zellen.
         for (int z = 0; z < grid.size.z; z++)
-        for (int y = 0; y < grid.size.y; y++)
-        for (int x = 0; x < grid.size.x; x++)
+        for (int x = 0; x < sx; x++)
         {
-            // die obersten 2 mm zählen nicht (Unebenheiten der Oberfläche)
-            int ih = initialHeight[x + grid.size.x * z];
-            if (y < ih - 2 && cells[grid.Index(x, y, z)] == CellType::Air)
+            int ih = initialHeight[x + sx * z];
+            int top = math::min(ih - 2, sy);
+            int idx = x + sx * sy * z;
+            for (int y = 0; y < top; y++, idx += sx)
             {
+                if (c[idx] != CellType::Air) continue;
                 volume++;
                 maxDepth = math::max(maxDepth, ih - y);
             }
