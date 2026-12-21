@@ -4,6 +4,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
 #include "HAL/PlatformTime.h"
@@ -138,6 +139,10 @@ void UAntCreaturesComponent::EnsureBuilt()
 	PartMeshes.Reset();
 	PartStates.Reset();
 	LoadMaterials();
+	// Röntgen-Ansicht schaltet über den Parameter "Roentgen" (Ameisen weiß, Brut rosa); dafür eigene Instanzen
+	CuticleInstance = CuticleMaterial ? UMaterialInstanceDynamic::Create(CuticleMaterial, this) : nullptr;
+	BroodInstance = BroodMaterial ? UMaterialInstanceDynamic::Create(BroodMaterial, this) : nullptr;
+	bXRayApplied = !bXRay;
 
 	AActor* Owner = GetOwner();
 	for (int32 p = 0; p < Count; p++)
@@ -159,8 +164,8 @@ void UAntCreaturesComponent::EnsureBuilt()
 		UMaterialInterface* Mat = nullptr;
 		switch (AntVis::MaterialGroup(Part))
 		{
-			case 0: Mat = CuticleMaterial; break;
-			case 1: Mat = BroodMaterial; break;
+			case 0: Mat = CuticleInstance ? (UMaterialInterface*)CuticleInstance.Get() : CuticleMaterial.Get(); break;
+			case 1: Mat = BroodInstance ? (UMaterialInterface*)BroodInstance.Get() : BroodMaterial.Get(); break;
 			case 2: Mat = HoneyMaterial; break;
 			default: Mat = GrainMaterial; break;
 		}
@@ -226,6 +231,13 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	const double T0 = FPlatformTime::Seconds();
 	if (!Frame) Frame = new AntVis::PoseFrame();
 	EnsureBuilt();
+	if (bXRay != bXRayApplied)
+	{
+		bXRayApplied = bXRay;
+		const float V = bXRay ? 1.f : 0.f;
+		if (CuticleInstance) CuticleInstance->SetScalarParameterValue(TEXT("Roentgen"), V);
+		if (BroodInstance) BroodInstance->SetScalarParameterValue(TEXT("Roentgen"), V);
+	}
 
 	// Körper bewegen (nur fürs Zeichnen), Ameisen mit Beinen auswählen, Beine und Fühler stellen
 	World.Motion.ScheduleBodies(BodyDt, &World.Ants, &World.Soil);
@@ -247,6 +259,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	LastNear = Frame->antsNear;
 	LastMid = Frame->antsMid;
 	LastFar = Frame->antsFar;
+	LastCarrying = Frame->carrying;
 	LastInstances = Frame->Total();
 	LastMilliseconds = FMath::Lerp(LastMilliseconds, (float)((FPlatformTime::Seconds() - T0) * 1000.0), 0.1f);
 }

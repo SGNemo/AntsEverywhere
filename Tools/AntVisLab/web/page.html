@@ -59,7 +59,7 @@ try {
     return mat;
   }
   function broodMaterial() {
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, sheen: 0.4, sheenColor: lin(0.5, 0.48, 0.42), clearcoat: 0.3, clearcoatRoughness: 0.25 });
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, sheen: 0.4, sheenColor: lin(0.5, 0.48, 0.42) }); // wie Unreal: ohne Klarlack (Subsurface)
     mat.onBeforeCompile = sh => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;');
@@ -68,7 +68,7 @@ try {
           float stage = vData.w;
           vec3 egg = vec3(0.72, 0.70, 0.60);
           vec3 larva = mix(vec3(0.66, 0.63, 0.54), vec3(0.42, 0.33, 0.18), vMask.r * vData.x * 0.8); // Darm schimmert durch
-          larva = mix(larva, vec3(0.45, 0.33, 0.18), vMask.a);   // Kopfkapsel
+          larva = mix(larva, vec3(0.62, 0.55, 0.42), vMask.a);   // Kopfkapsel
           vec3 cocoon = mix(vec3(0.55, 0.42, 0.26), vec3(0.62, 0.50, 0.33), vData.z);
           cocoon = mix(cocoon, vec3(0.05, 0.035, 0.025), vMask.r); // Kotfleck (Mekonium)
           diffuseColor.rgb = stage < 1.5 ? egg : stage < 2.5 ? larva : cocoon;`)

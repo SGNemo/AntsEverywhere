@@ -77,4 +77,21 @@ void AAntCameraPawn::Tick(float DeltaSeconds)
 	const FVector Offset(-CurDistance * FMath::Cos(P) * FMath::Cos(Y), -CurDistance * FMath::Cos(P) * FMath::Sin(Y), CurDistance * FMath::Sin(P));
 	const FVector Pos = CurTarget + Offset;
 	SetActorLocationAndRotation(Pos, FRotationMatrix::MakeFromX(CurTarget - Pos).Rotator());
+	UpdateDepthOfField(DeltaSeconds);
+}
+
+void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
+{
+	FPostProcessSettings& PP = Camera->PostProcessSettings;
+	Camera->PostProcessBlendWeight = 1.f;
+	PP.bOverride_DepthOfFieldFocalDistance = bDepthOfField;
+	PP.bOverride_DepthOfFieldFstop = bDepthOfField;
+	PP.bOverride_DepthOfFieldSensorWidth = bDepthOfField;
+	if (!bDepthOfField) return;
+	const float Want = FocusDistance > 0.f ? FocusDistance : CurDistance;
+	CurFocus = CurFocus <= 0.f ? Want : FMath::Lerp(CurFocus, Want, 1.f - FMath::Exp(-6.f * DeltaSeconds));
+	PP.DepthOfFieldFocalDistance = FMath::Max(CurFocus, 0.5f);
+	// Nah dran (wenige cm) wie ein Makro-Objektiv: geringe Schärfentiefe; weiter weg fast alles scharf
+	PP.DepthOfFieldFstop = FMath::GetMappedRangeValueClamped(FVector2f(3.f, 60.f), FVector2f(5.6f, 22.f), CurFocus);
+	PP.DepthOfFieldSensorWidth = 36.f;
 }
