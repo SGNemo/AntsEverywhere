@@ -152,6 +152,8 @@ namespace AntSim
         /// Kropf-Größe einer Ameise in µl (wächst mit dem Körpervolumen).
         float Capacity(float size);
         void Dispose();
+        /// Einstellungen neu einlesen, ohne Neustart (Werte, die nur Größen festlegen, wirken erst bei Init).
+        void RefreshParams();
 
     private:
         std::shared_ptr<FoodSettings> ownSettings; // C#: new FoodSettings(), wenn s == null

@@ -692,4 +692,6 @@ namespace AntSim
         Food.Dispose();
         bodyTime = 0.0f;
     }
+
+    void AntMotion::RefreshParams() { if (Settings) mp = MotionParams::From(Settings); Food.RefreshParams(); }
 }

@@ -252,6 +252,8 @@ namespace AntSim
         float BodyTime() const { return bodyTime; }
 
         void Dispose();
+        /// Einstellungen neu einlesen, ohne Neustart (Werte, die nur Größen festlegen, wirken erst bei Init).
+        void RefreshParams();
 
     private:
         std::shared_ptr<MotionSettings> ownSettings; // C#: new MotionSettings(), wenn s == null

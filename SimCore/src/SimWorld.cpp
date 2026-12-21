@@ -50,4 +50,6 @@ namespace AntSim
         Ants.Dispose();
         Soil.Dispose();
     }
+
+    void SimWorld::RefreshParams() { Soil.RefreshParams(); Ants.RefreshParams(); Motion.RefreshParams(); }
 }
