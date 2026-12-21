@@ -48,6 +48,17 @@ namespace AntSim
         public NativeArray<int> Stats;
         /// <summary>Tempo-Faktor je Ameise aus der Bewegungsschicht (AntMotion): 0 = steht gerade (Stopp, Putzen, Begegnung).</summary>
         public NativeArray<float> GaitSpeed;
+        /// <summary>Futterspur auf der Oberfläche, je Spalte (x + Breite · z).</summary>
+        public NativeArray<float> FoodTrail;
+        /// <summary>[0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.</summary>
+        public NativeArray<float> Recruit;
+        /// <summary>Ernährung aus der Bewegungsschicht (Nutrition); SimWorld setzt sie vor jedem Tick. Leer = ohne Hunger.</summary>
+        public NativeArray<AntFood> Food;
+        public NativeArray<float4> FoodSources;
+        public bool FoodOn;
+        public float CropCapacity = 0.6f;
+        NativeArray<AntFood> noFood;
+        NativeArray<float4> noSources;
 
         public CrowdGrid CrowdGrid { get; private set; }
         public int3 NestEntrance { get; private set; }
@@ -102,6 +113,10 @@ namespace AntSim
             ChamberShape = new NativeArray<float4>(MaxChambers, Allocator.Persistent);
             ChamberInfo = new NativeArray<float4>(MaxChambers, Allocator.Persistent);
             Stats = new NativeArray<int>(AntStat.Count, Allocator.Persistent);
+            FoodTrail = new NativeArray<float>(g.ColumnCount, Allocator.Persistent);
+            Recruit = new NativeArray<float>(2, Allocator.Persistent);
+            noFood = new NativeArray<AntFood>(1, Allocator.Persistent);
+            noSources = new NativeArray<float4>(0, Allocator.Persistent);
             DigDemand = 1f;
 
             DigFoundingChamber(soil);
@@ -267,6 +282,7 @@ namespace AntSim
         {
             var g = grid;
             var s = Settings;
+            bool foodOn = FoodOn && Food.IsCreated && Food.Length == Ants.Length;
 
             if (tick % 200 == 0) // Nestgröße messen (für den Grab-Stopp)
                 h = new NestVolumeJob { grid = g, cells = soil.Cells, initialHeight = soil.InitialHeight, stats = Stats }.Schedule(h);
@@ -301,6 +317,8 @@ namespace AntSim
                 distOut = DistOut, distRest = DistRest, distBrood = DistBrood, distPupa = DistPupa, exitMark = ExitMark,
                 heightMap = soil.HeightMap, initialHeight = soil.InitialHeight, ants = Ants, intents = intents,
                 gait = GaitSpeed,
+                food = foodOn ? Food : noFood, foodSources = foodOn ? FoodSources : noSources, foodTrail = FoodTrail, recruit = Recruit,
+                foodOn = (byte)(foodOn ? 1 : 0), cropCapacity = CropCapacity,
             }.Schedule(Ants.Length, 64, h);
 
             h = new AntApplyJob
@@ -310,6 +328,7 @@ namespace AntSim
                 digPher = DigPher, trailPher = TrailPher, buildPher = BuildPher, exitMark = ExitMark,
                 stats = Stats, heightMap = soil.HeightMap, initialHeight = soil.InitialHeight,
                 chambers = Chambers, shapes = ChamberShape, brood = BroodItems,
+                dt = tickSeconds, tick = tick, foodOn = (byte)(foodOn ? 1 : 0), food = foodOn ? Food : noFood, foodTrail = FoodTrail, recruit = Recruit,
             }.Schedule(h);
 
             if (tick % 100 == 0) // Duftstoffe verfliegen (alle 5 simulierten Sekunden)
@@ -361,6 +380,10 @@ namespace AntSim
             if (ChamberInfo.IsCreated) ChamberInfo.Dispose();
             if (Crowd.IsCreated) Crowd.Dispose();
             if (Stats.IsCreated) Stats.Dispose();
+            if (FoodTrail.IsCreated) FoodTrail.Dispose();
+            if (Recruit.IsCreated) Recruit.Dispose();
+            if (noFood.IsCreated) noFood.Dispose();
+            if (noSources.IsCreated) noSources.Dispose();
         }
     }
 }

@@ -100,7 +100,7 @@ namespace AntSim
                 }
                 GUILayout.EndHorizontal();
             }
-            sim.showPheromones = GUILayout.Toggle(sim.showPheromones, " Duftspuren zeigen (P)   blau = Weg, orange = Grabstelle");
+            sim.showPheromones = GUILayout.Toggle(sim.showPheromones, " Duftspuren zeigen (P)   blau = Weg, orange = Grabstelle, grün = Futterspur");
             sim.xray = GUILayout.Toggle(sim.xray, " Röntgen (X): nur Gänge und Kammern, Erde ausgeblendet");
             if (sim.xray) GUILayout.Label("   Farbe = Tiefe: orange flach, grün mittel, blau tief.  Ameisen weiß, Brut rosa", small);
             bool sh = GUILayout.Toggle(sim.shadows, " Schatten");

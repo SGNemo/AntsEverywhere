@@ -21,6 +21,7 @@ namespace ColonyLab
         public double OpenToSky;         // Anteil des Nestvolumens mit freiem Himmel darüber (Krater/Trichter)
         public double OpenArea;          // Grundfläche, auf der das Nest nach oben offen ist (Eingänge + Trichter), cm²
         public double MedianWidth, P90Width; // lichte Weite (kleinster Durchmesser) je Nestzelle: Median / 90-%-Wert
+        public double TunnelWidthP10, TunnelWidthP50, TunnelWidthP90; // nur Gänge (ohne Kammern, ohne Räume ≥ 6 mm)
         public double ChamberFraction;   // Anteil des Volumens in Kammern (waagrecht ≥ 8 mm weit, ≥ 4 mm hoch)
         public int ChamberCount;         // erkannte Kammern (zusammenhängend, ≥ 80 mm³)
         public Dictionary<string, long> Colony = new(); // Brut und Zustände aus AntStat (Eier, Larven, Ruhende, Eingeschlossene …)
@@ -107,6 +108,7 @@ namespace ColonyLab
             var widths = new List<double>((int)vol);
             long wide = 0;
             var chamberCells = new List<int>();
+            var tunnelWidths = new List<double>();
             for (int z = 0; z < SZ; z++)
             for (int y = 0; y < SY; y++)
             for (int x = 0; x < SX; x++)
@@ -135,12 +137,20 @@ namespace ColonyLab
                         hmin = Math.Min(hmin, len);
                         hmax = Math.Max(hmax, len);
                     }
-                    if (hmin >= 4.0 && hmax >= 8.0) chamberCells.Add(i);
+                    if (hmin >= 4.0 && hmax >= 8.0) { chamberCells.Add(i); continue; }
                 }
+                if (w < 6.0) tunnelWidths.Add(w);
             }
             widths.Sort();
             m.MedianWidth = widths.Count > 0 ? widths[widths.Count / 2] : 0;
             m.P90Width = widths.Count > 0 ? widths[(int)(widths.Count * 0.9)] : 0;
+            tunnelWidths.Sort();
+            if (tunnelWidths.Count > 0)
+            {
+                m.TunnelWidthP10 = tunnelWidths[(int)(tunnelWidths.Count * 0.1)];
+                m.TunnelWidthP50 = tunnelWidths[tunnelWidths.Count / 2];
+                m.TunnelWidthP90 = tunnelWidths[(int)(tunnelWidths.Count * 0.9)];
+            }
             m.WideFraction = vol > 0 ? (double)wide / vol : 0;
             m.ChamberFraction = vol > 0 ? (double)chamberCells.Count / vol : 0;
             {

@@ -43,6 +43,16 @@ namespace AntSim
         /// <summary>Tempo-Faktor aus der Bewegungsschicht (AntMotion): Laufphasen, Stopps, Putzen, Begegnungen.</summary>
         [ReadOnly] public NativeArray<float> gait;
 
+        /// <summary>Ernährung (Nutrition): Kropf und Vorrat je Ameise, Futterstellen. foodOn = 0: ohne Hunger.</summary>
+        [ReadOnly] public NativeArray<AntFood> food;
+        [ReadOnly] public NativeArray<float4> foodSources;
+        /// <summary>Futterspur auf der Oberfläche (je Spalte x/z).</summary>
+        [ReadOnly] public NativeArray<float> foodTrail;
+        /// <summary>[0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.</summary>
+        [ReadOnly] public NativeArray<float> recruit;
+        public byte foodOn;
+        public float cropCapacity;
+
         public NativeArray<Ant> ants;
         public NativeArray<AntIntent> intents;
 
@@ -91,16 +101,22 @@ namespace AntSim
                 float s2 = digDemand * digDemand;
                 if (s2 > 0f && a.rng.NextFloat() < p.workRate * dt * s2 / (s2 + th * th))
                     a.state = AntState.Explore;
-                // Außendienst: Ältere Arbeiterinnen gehen ab und zu hinaus (später: Futter, Wasser, Müll).
-                else if (a.age >= p.foragerAge && a.rng.NextFloat() < p.forageRate * dt)
+                // Futtersuche: Ältere gehen suchen (mehr, wenn die Kolonie hungert), heimgekehrte Sammlerinnen
+                // regen weitere zum Mitgehen an, wer eine Futterstelle kennt, geht wieder hin.
+                else if (StartForaging(ref a, i, nurse))
                 {
                     a.state = AntState.Forage;
                     a.carryTime = 0f;
+                    a.foodTrip = 0;
                 }
             }
-            // Zurück von draußen: sobald sie wieder im Nest ist, ruht sie.
-            if (a.state == AntState.Forage && a.carryTime >= p.forageTime && !AtSurface(a.cell))
+            if (a.state == AntState.Forage) Forage(ref a, i);
+            // Zurück von draußen: sobald sie wieder im Nest ist, ruht sie (und verteilt dort ihren Kropf).
+            if (a.state == AntState.Forage && Returning(a) && !AtSurface(a.cell))
+            {
                 a.state = AntState.Rest;
+                if (a.foodTrip == 1) a.foodTrip = 2; // AntApplyJob zählt die Heimkehr (Rekrutierung)
+            }
             if (a.state == AntState.Rest && distOut[grid.Index(a.cell)] == Far && distRest[grid.Index(a.cell)] == Far &&
                 !AtSurface(a.cell) && a.rng.NextFloat() < 0.2f * dt)
                 a.state = AntState.Explore; // eingeschlossen: freigraben statt ausruhen
@@ -126,6 +142,51 @@ namespace AntSim
             ants[i] = a;
             intents[i] = intent;
         }
+
+        float CropFill(int i, in Ant a)
+        {
+            if (foodOn == 0 || i >= food.Length) return 0f;
+            float sz = a.size > 0f ? a.size : 1f;
+            return food[i].crop / math.max(1e-4f, cropCapacity * sz * sz * sz);
+        }
+
+        /// <summary>Geht eine ruhende Arbeiterin jetzt hinaus, Futter suchen?</summary>
+        bool StartForaging(ref Ant a, int i, bool nurse)
+        {
+            if (nurse) return false;
+            if (foodOn == 0) return a.age >= p.foragerAge && a.rng.NextFloat() < p.forageRate * dt;
+            if (CropFill(i, a) > 0.4f) return false; // hat noch Futter zum Verteilen
+            float hunger = recruit[1], excite = recruit[0];
+            float rate;
+            if (a.age >= p.foragerAge) rate = p.forageRate * (0.5f + p.hungerForage * hunger) + p.recruitRate * excite;
+            // Innendienst: bei Hunger suchen auch Jüngere (junge Kolonie ohne alte Sammlerinnen), Heimkehrerinnen rekrutieren sie
+            else rate = p.forageRate * hunger * hunger + p.recruitRate * excite * hunger;
+            if (a.foodKnown != 0) rate += p.fidelityRate * (0.25f + hunger);
+            return a.rng.NextFloat() < rate * dt;
+        }
+
+        /// <summary>Sammlerin: Kropf voll → heim; Futterstelle merken; leere Futterstelle vergessen.</summary>
+        void Forage(ref Ant a, int i)
+        {
+            if (foodOn == 0) return;
+            if (!AtSurface(a.cell)) return;
+            if (a.foodTrip == 0 && CropFill(i, a) >= 0.6f) a.foodTrip = 1;
+            if (i < food.Length && food[i].role == FoodRole.Drink && foodSources.Length > 0)
+            {
+                a.foodMem = (int3)foodSources[0].xyz;
+                a.foodKnown = 1;
+            }
+            else if (a.foodKnown != 0 && a.foodTrip == 0)
+            {
+                int3 d = math.abs(a.cell - a.foodMem);
+                bool empty = foodSources.Length == 0 || foodSources[0].w <= 0.01f || math.any((int2)foodSources[0].xz != a.foodMem.xz);
+                if (d.x + d.z <= 3 && empty) a.foodKnown = 0; // nichts mehr da: vergessen, weiter suchen
+            }
+        }
+
+        /// <summary>Sammlerin auf dem Heimweg (voller Kropf oder zu lange erfolglos gesucht)?</summary>
+        bool Returning(in Ant a) =>
+            a.foodTrip == 1 || a.carryTime >= p.forageTime * (a.foodKnown != 0 ? 2f : 1f);
 
         /// <summary>Angekommen in a.cell: graben, ablegen oder die nächste Zelle wählen.</summary>
         void Arrive(ref Ant a, ref AntIntent intent, bool nurse, bool callow)
@@ -173,7 +234,7 @@ namespace AntSim
 
             int mode = a.state == AntState.Carry ? ModeCarry : a.state == AntState.Rest || a.state == AntState.Queen ? ModeRest :
                        a.state == AntState.Forage ? ModeForage : a.state == AntState.BroodCarry ? ModeBrood : ModeWork;
-            bool returning = mode == ModeForage && a.carryTime >= p.forageTime;
+            bool returning = mode == ModeForage && Returning(a);
             // Ammen verteilen sich auf Brutkammer (Königin, Eier, Larven) und Puppenkammer
             NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage ? distOut : mode == ModeBrood ? BroodField(a) :
                                         nurse ? ((math.asuint(a.threshold) & 1u) == 0 || a.state == AntState.Queen ? distBrood : distPupa) : distRest;
@@ -188,6 +249,32 @@ namespace AntSim
             bool atSurface = AtSurface(c);
             // Heimweg: Ameisen merken sich, wo der Nesteingang liegt (Wegintegration) und laufen draußen dorthin zurück.
             float3 toNest = math.normalizesafe((float3)(nestEntrance - c));
+            // Futtersuche: Ziel ist die gemerkte Futterstelle, sonst das Futter, wenn sie es schon riecht.
+            float3 toFood = float3.zero;
+            float foodPull = 0f;
+            bool nearFood = false;
+            float trailHere = 0f;
+            if (mode == ModeForage && atSurface && foodOn != 0)
+            {
+                trailHere = foodTrail[grid.Column(c)];
+                bool hasSource = foodSources.Length > 0 && foodSources[0].w > 0.01f;
+                float3 src = hasSource ? foodSources[0].xyz : float3.zero;
+                if (!returning && a.foodKnown != 0)
+                {
+                    toFood = math.normalizesafe((float3)(a.foodMem - c));
+                    foodPull = p.memoryFollow;
+                }
+                if (!returning && hasSource)
+                {
+                    float dist = math.length((src - (float3)c).xz);
+                    if (dist < p.foodSmell)
+                    {
+                        toFood = math.normalizesafe(src - (float3)c);
+                        foodPull = math.max(foodPull, 3f * (1f - dist / p.foodSmell) + 1f);
+                        nearFood = dist <= 2.5f;
+                    }
+                }
+            }
 
             for (int dz = -1; dz <= 1; dz++)
             for (int dy = -1; dy <= 1; dy++)
@@ -240,10 +327,23 @@ namespace AntSim
                 {
                     if (atSurface)
                     {
-                        // draußen umherlaufen, auf dem Boden bleiben; nach forageTime zurück zum Eingang
+                        // draußen umherlaufen, auf dem Boden bleiben; satt oder nach forageTime zurück zum Eingang
                         if (dy > 0) w *= 0.3f;
                         if (soilFaces == 0) w *= 0.15f;
                         if (returning) w *= math.exp(3f * p.homeBias * math.dot(dir, toNest));
+                        if (foodOn != 0)
+                        {
+                            float ft = foodTrail[grid.Column(n)];
+                            if (returning) w *= 1f + 0.5f * p.foodTrailFollow * ft; // heim meist auf der eigenen Spur
+                            else
+                            {
+                                // Rekrutierte folgen der Spur vom Nest weg zum Futter
+                                w *= 1f + p.foodTrailFollow * ft;
+                                if (trailHere > 0.05f && foodPull == 0f) w *= math.exp(1.5f * math.dot(dir, -toNest));
+                                if (foodPull > 0f) w *= math.exp(foodPull * math.dot(dir, toFood));
+                                if (nearFood && math.length(((float3)n - foodSources[0].xyz).xz) > 2.5f) w *= 0.05f; // am Tropfen bleiben, bis sie trinkt
+                            }
+                        }
                     }
                     else if (returning) w *= math.exp(-0.5f * dy);
                 }
@@ -488,8 +588,22 @@ namespace AntSim
             // Vielfaches gegraben, in weiten Räumen kaum – so bleiben Gänge etwa ameisenbreit.
             const float MaxTip = 60f;
             float open = Openness(c, 3, p.glassOpenness) / 342f;
-            float tip = math.min(MaxTip, math.exp(p.tipSharpness * (0.3f - open)));
+            float tip = math.min(MaxTip, math.exp(p.tipSharpness * (TunnelWidthTarget(a, c) - open)));
             return a.rng.NextFloat() < math.min(total * tip, 0.9f) ? chosen : -1;
+        }
+
+        /// <summary>
+        /// Wie weit ein Gang hier werden darf (Offenheit, ab der kaum noch weitergegraben wird). Echte Gänge sind
+        /// verschieden breit: große Arbeiterinnen graben breitere (Nanitics enge), und jeder Gangabschnitt ist etwas
+        /// anders (Bodenstelle, wer zuerst gegraben hat). 0,3 ≈ 2,8 mm.
+        /// </summary>
+        float TunnelWidthTarget(in Ant a, int3 c)
+        {
+            float sz = a.size > 0f ? a.size : 1f;
+            // Abschnitte von ca. 1 cm: feste Abweichung je Ort (gleiche Nest-Nummer = gleiche Gänge)
+            uint h = math.hash(c / 10);
+            float local = ((h & 1023u) / 1023f - 0.5f) * 2f;
+            return p.tunnelWidth + p.tunnelSizeWidth * (sz - 1f) + p.tunnelWidthSpread * local;
         }
 
         bool InChamber(int3 q, int4 near, int count)
@@ -586,6 +700,15 @@ namespace AntSim
         /// <summary>Brut: getragene Puppen wandern mit ihrer Amme, abgelegte bleiben liegen.</summary>
         public NativeArray<Brood> brood;
 
+        public float dt;
+        public long tick;
+        public byte foodOn;
+        [ReadOnly] public NativeArray<AntFood> food;
+        /// <summary>Futterspur je Spalte; wird hier gelegt und verfliegt hier.</summary>
+        public NativeArray<float> foodTrail;
+        /// <summary>[0] = Anregung durch Heimkehrerinnen, [1] = Hunger der Kolonie (für den nächsten Tick).</summary>
+        public NativeArray<float> recruit;
+
         bool InAnyChamber(int3 q)
         {
             for (int k = 0; k < chambers.Length; k++)
@@ -662,11 +785,47 @@ namespace AntSim
 
         public void Execute()
         {
+            float excite = recruit[0] * math.exp(-dt / math.max(1f, p.recruitTime));
+            float hungerSum = 0f;
+            int fed = 0, hungry = 0, recruits = 0, know = 0;
+            float hunger = recruit[1];
+            if (tick % 100 == 0) // Futterspur verfliegt
+            {
+                float f = math.pow(0.5f, 100f * dt / math.max(1f, p.foodTrailHalfLife));
+                for (int k = 0; k < foodTrail.Length; k++)
+                {
+                    float v = foodTrail[k];
+                    if (v != 0f) foodTrail[k] = v * f < 0.01f ? 0f : v * f;
+                }
+            }
             for (int i = 0; i < ants.Length; i++)
             {
                 Ant a = ants[i];
                 if (a.state == AntState.Unborn) continue;
                 AntIntent it = intents[i];
+
+                if (foodOn != 0 && a.state != AntState.Queen)
+                {
+                    float r = food[i].reserve;
+                    hungerSum += 1f - r; fed++;
+                    if (r < 0.25f) hungry++;
+                    if (a.state == AntState.Forage && a.age < p.foragerAge) recruits++;
+                    if (a.foodKnown != 0) know++;
+                }
+                // Heimgekehrte Sammlerin mit vollem Kropf: regt im Nest weitere zur Futtersuche an
+                if (a.foodTrip == 2)
+                {
+                    a.foodTrip = 0;
+                    excite += 1f;
+                    stats[AntStat.FoodTrips] = stats[AntStat.FoodTrips] + 1;
+                }
+                // Auf dem Heimweg mit vollem Kropf legt sie eine Duftspur (mehr, wenn die Kolonie hungert)
+                if (it.moved == 1 && a.state == AntState.Forage && a.foodTrip == 1 &&
+                    AntUtil.AtSurface(grid, heightMap, initialHeight, a.prev))
+                {
+                    int col = grid.Column(a.prev);
+                    foodTrail[col] = math.min(foodTrail[col] + p.foodTrailDeposit * (0.5f + hunger), 5f);
+                }
 
                 if (it.action == AntIntent.Dig)
                 {
@@ -781,6 +940,12 @@ namespace AntSim
 
                 ants[i] = a;
             }
+            recruit[0] = excite;
+            recruit[1] = fed > 0 ? hungerSum / fed : 0f;
+            stats[AntStat.Hungry] = hungry;
+            stats[AntStat.Satiety] = fed > 0 ? (int)math.round(100f * (1f - hungerSum / fed)) : 100;
+            stats[AntStat.Recruits] = recruits;
+            stats[AntStat.KnowFood] = know;
         }
     }
 
@@ -921,6 +1086,8 @@ namespace AntSim
                         a.age = 0f;
                         a.carryTime = 0f;
                         a.broodItem = -1;
+                        a.foodKnown = 0;
+                        a.foodTrip = 0;
                         born++;
                         // Nanitics nur ganz am Anfang; spätere Arbeiterinnen sind normal groß (mit Streuung)
                         if (born > p.naniticWorkers && a.size < 0.9f)

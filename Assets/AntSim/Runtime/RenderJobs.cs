@@ -108,7 +108,11 @@ namespace AntSim
         [ReadOnly] public NativeArray<float> trailPher;
         public NativeArray<Matrix4x4> trailMatrices;
         public NativeArray<Matrix4x4> digMatrices;
-        public NativeArray<int> counts; // [0] Spur, [1] Grab-Duft
+        public NativeArray<int> counts; // [0] Spur, [1] Grab-Duft, [2] Futterspur
+        /// <summary>Futterspur je Spalte (auf der Oberfläche), grün gezeichnet.</summary>
+        [ReadOnly] public NativeArray<float> foodTrail;
+        [ReadOnly] public NativeArray<int> heightMap;
+        public NativeArray<Matrix4x4> foodMatrices;
 
         public void Execute()
         {
@@ -135,6 +139,16 @@ namespace AntSim
             }
             counts[0] = nt;
             counts[1] = nd;
+            int nf = 0;
+            for (int col = 0; col < foodTrail.Length && nf < foodMatrices.Length; col++)
+            {
+                float f = foodTrail[col];
+                if (f < 0.05f) continue;
+                int3 p = new int3(col % grid.size.x, math.clamp(heightMap[col], 0, grid.size.y - 1), col / grid.size.x);
+                float s = grid.cell * math.clamp(0.25f + 0.2f * f, 0.25f, 0.8f);
+                foodMatrices[nf++] = float4x4.TRS(grid.Center(p), quaternion.identity, new float3(s));
+            }
+            counts[2] = nf;
         }
     }
 }
