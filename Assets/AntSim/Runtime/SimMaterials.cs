@@ -31,14 +31,24 @@ namespace AntSim
             return m;
         }
 
+        /// <summary>Fotos für den Sand-Shader in Resources/Sand (Poly Haven, CC0; siehe QUELLEN.md dort).</summary>
+        public const string SandTextureDir = "Sand/";
+
         /// <summary>
-        /// Sand als Masse (Shader AntSim/Sand, Assets/AntSim/Shaders): Körner werden für jeden Punkt im Raum
-        /// berechnet statt als Bild aufgelegt – keine Nähte, kein Verziehen, kein Kachelmuster.
-        /// Gibt null zurück, wenn der Shader nicht verfügbar ist (dann bitte Lit mit GrainTexture nehmen).
+        /// Sand aus echten Fotos (Shader AntSim/Sand, Assets/AntSim/Shaders): Körner, Relief und Rauheit aus einem
+        /// stark verkleinerten Kieselboden, Farbe aus braunem Sand, triplanar in Weltkoordinaten (keine Nähte).
+        /// Feuchte kommt aus UV-Kanal 1 des Meshes. Gibt null zurück, wenn Shader oder Fotos fehlen
+        /// (dann bitte Lit mit GrainTexture nehmen).
         /// </summary>
-        public static Material Sand(Color color, float smoothness, float poreDarkness = 0.35f, float grainBump = 0.7f)
+        public static Material Sand()
         {
             if (!UsingSrp) return null;
+            var albedo = Resources.Load<Texture2D>(SandTextureDir + "SandDetail_Albedo");
+            var normal = Resources.Load<Texture2D>(SandTextureDir + "SandDetail_Normal");
+            var arm = Resources.Load<Texture2D>(SandTextureDir + "SandDetail_ARM");
+            var macro = Resources.Load<Texture2D>(SandTextureDir + "SandMacro_Albedo");
+            if (albedo == null || normal == null || arm == null || macro == null) return null;
+
             Material m;
             var template = Resources.Load<Material>(SandTemplate);
             if (template != null && template.shader != null && template.shader.isSupported)
@@ -52,10 +62,10 @@ namespace AntSim
                 m = new Material(s);
             }
             m.enableInstancing = true;
-            SetColor(m, color);
-            m.SetFloat("_Smoothness", smoothness);
-            m.SetFloat("_PoreDarkness", poreDarkness);
-            m.SetFloat("_GrainBump", grainBump);
+            m.SetTexture("_DetailAlbedo", albedo);
+            m.SetTexture("_DetailNormal", normal);
+            m.SetTexture("_DetailARM", arm);
+            m.SetTexture("_MacroAlbedo", macro);
             return m;
         }
 

@@ -1,27 +1,39 @@
-// Sand als Masse statt aufgeklebter Textur (URP).
+// Sand mit fotografierten Materialien (URP).
 //
-// Die Körner werden nicht als Bild auf die Oberfläche gelegt, sondern für jeden Punkt im Raum
-// berechnet ("3D-Textur"): Jede Stelle im Erdblock hat ihr eigenes Korn, egal wie die Oberfläche
-// liegt. Dadurch gibt es keine Nähte, kein Verziehen an schrägen Wänden und kein Kachelmuster –
-// ein Gang sieht aus, als wäre er in einen Sandblock gegraben.
-//
-//  - Körner 0,1–0,3 mm (3D-Voronoi), meist Quarz, dazu Feldspat, dunkle Minerale, Eisenflecken
-//  - jedes Korn wird wie ein kleines Kügelchen beleuchtet (echtes Licht, echte Schatten)
-//  - großflächige, weiche Flecken (Sand ist nie ganz gleichmäßig)
-//  - weit weg (Korn kleiner als ein Bildpunkt) wird zur mittleren Farbe übergeblendet: kein Flimmern
+// Grundlage sind echte Fotos (Poly Haven, CC0, siehe Assets/AntSim/Resources/Sand/QUELLEN.md):
+//  - Korn-Ebene: ein Kieselboden, stark verkleinert (Kachel 3,5 cm statt 3 m). Aus 0,5–2 cm großen Kieseln
+//    werden 0,1–0,4 mm große Körner – so sieht Sand unter der Lupe aus. Mit Relief (Normal-Map),
+//    Rauheit und Schatten zwischen den Körnern (AO) aus dem Foto.
+//  - Farb-Ebene: ein brauner Sandboden, groß gezogen, liefert die Farbe und weiche Flecken.
+//  - Feinstruktur: Beim starken Reinzoomen (ein Foto-Pixel größer als ein Bildpunkt) kommt dasselbe Foto
+//    noch einmal 7× kleiner dazu, damit Körner nicht verschwimmen, sondern eine raue Oberfläche zeigen.
+// Beide werden in Weltkoordinaten von drei Seiten aufgelegt (triplanar): keine UVs, keine verzogenen
+// Stellen an schrägen Gangwänden, keine Nähte.
+// Feuchte kommt fließend aus dem Mesh (UV-Kanal 1: x = Feuchte, y = Anteil loser Krümel), daher gibt es
+// keine eckigen nassen Flecken: nasser Sand wird dunkler und glänzt leicht.
 Shader "AntSim/Sand"
 {
     Properties
     {
-        _BaseColor("Farbe", Color) = (0.55, 0.42, 0.30, 1)
-        _Smoothness("Glanz (nass)", Range(0, 1)) = 0.1
-        _Brightness("Helligkeit", Range(0, 2)) = 0.62
-        _GrainSize("Korngröße (cm)", Float) = 0.018
-        _GrainContrast("Korn-Kontrast", Range(0, 1)) = 0.6
-        _PoreDarkness("Poren dunkel", Range(0, 1)) = 0.35
-        _GrainBump("Korn-Relief", Range(0, 2)) = 0.7
-        _MacroScale("Fleckengröße (cm)", Float) = 0.6
-        _MacroStrength("Flecken", Range(0, 1)) = 0.14
+        [NoScaleOffset] _DetailAlbedo("Körner (Farbe)", 2D) = "grey" {}
+        [NoScaleOffset][Normal] _DetailNormal("Körner (Relief)", 2D) = "bump" {}
+        [NoScaleOffset] _DetailARM("Körner (AO / Rauheit / Metall)", 2D) = "white" {}
+        [NoScaleOffset] _MacroAlbedo("Sandfarbe (groß)", 2D) = "grey" {}
+        _DetailTile("Korn-Kachel (cm)", Float) = 3.5
+        _MicroScale("Feinstruktur (x kleiner)", Float) = 7.3
+        _MicroStrength("Feinstruktur beim Reinzoomen", Range(0, 1)) = 0.45
+        _MacroTile("Farb-Kachel (cm)", Float) = 23
+        _DetailMean("Mittelfarbe Körner (linear)", Vector) = (0.3156, 0.2556, 0.165, 0)
+        _MacroMean("Mittelfarbe Sand (linear)", Vector) = (0.3245, 0.1741, 0.0865, 0)
+        _BaseColor("Farbe (Faktor)", Color) = (1, 1, 1, 1)
+        _Brightness("Helligkeit", Range(0, 2)) = 0.8
+        _GrainColor("Korn-Farbunterschiede", Range(0, 1)) = 0.75
+        _NormalStrength("Relief", Range(0, 2)) = 1.0
+        _AOStrength("Schatten zwischen Körnern", Range(0, 1)) = 1.0
+        _WetDarken("Nass: Helligkeit", Range(0, 1)) = 0.42
+        _WetSmoothness("Nass: Glanz", Range(0, 1)) = 0.55
+        _Smoothness("Glanz (zusätzlich)", Range(0, 1)) = 0
+        _BlendSharpness("Übergang der Seiten", Range(1, 16)) = 6
     }
 
     SubShader
@@ -32,15 +44,21 @@ Shader "AntSim/Sand"
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
+            float _DetailTile;
+            float _MicroScale;
+            half _MicroStrength;
+            float _MacroTile;
+            float4 _DetailMean;
+            float4 _MacroMean;
             half4 _BaseColor;
-            half _Smoothness;
             half _Brightness;
-            float _GrainSize;
-            half _GrainContrast;
-            half _PoreDarkness;
-            half _GrainBump;
-            float _MacroScale;
-            half _MacroStrength;
+            half _GrainColor;
+            half _NormalStrength;
+            half _AOStrength;
+            half _WetDarken;
+            half _WetSmoothness;
+            half _Smoothness;
+            half _BlendSharpness;
         CBUFFER_END
         ENDHLSL
 
@@ -60,10 +78,16 @@ Shader "AntSim/Sand"
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
+            TEXTURE2D(_DetailAlbedo); SAMPLER(sampler_DetailAlbedo);
+            TEXTURE2D(_DetailNormal); SAMPLER(sampler_DetailNormal);
+            TEXTURE2D(_DetailARM);    SAMPLER(sampler_DetailARM);
+            TEXTURE2D(_MacroAlbedo);  SAMPLER(sampler_MacroAlbedo);
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                float2 wetness : TEXCOORD1;   // x = Feuchte 0..1, y = Anteil loser Krümel
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -72,68 +96,10 @@ Shader "AntSim/Sand"
                 float4 positionCS : SV_POSITION;
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
-                float fogFactor : TEXCOORD2;
+                float2 wetness : TEXCOORD2;
+                float fogFactor : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
-
-            // Zufallswerte je Gitterpunkt (ohne Textur, nach D. Hoskins "Hash without Sine")
-            float3 Hash33(float3 p)
-            {
-                p = frac(p * float3(0.1031, 0.1030, 0.0973));
-                p += dot(p, p.yxz + 33.33);
-                return frac((p.xxy + p.yxx) * p.zyx);
-            }
-
-            float Hash13(float3 p)
-            {
-                p = frac(p * 0.1031);
-                p += dot(p, p.zyx + 31.32);
-                return frac((p.x + p.y) * p.z);
-            }
-
-            float ValueNoise(float3 p)
-            {
-                float3 i = floor(p);
-                float3 f = p - i;
-                f = f * f * (3.0 - 2.0 * f);
-                float a = lerp(Hash13(i), Hash13(i + float3(1, 0, 0)), f.x);
-                float b = lerp(Hash13(i + float3(0, 1, 0)), Hash13(i + float3(1, 1, 0)), f.x);
-                float c = lerp(Hash13(i + float3(0, 0, 1)), Hash13(i + float3(1, 0, 1)), f.x);
-                float d = lerp(Hash13(i + float3(0, 1, 1)), Hash13(i + float3(1, 1, 1)), f.x);
-                return lerp(lerp(a, b, f.y), lerp(c, d, f.y), f.z);
-            }
-
-            // Nächstes und zweitnächstes Korn um p (in Korn-Einheiten).
-            // toCenter = Richtung vom Kornmittelpunkt zu p, id = Zufallswerte des Korns.
-            void Grains(float3 p, out float f1, out float f2, out float3 toCenter, out float3 id)
-            {
-                float3 ip = floor(p);
-                float3 fp = p - ip;
-                f1 = 8.0; f2 = 8.0;
-                toCenter = float3(0, 0, 0);
-                id = float3(0, 0, 0);
-                [unroll] for (int z = -1; z <= 1; z++)
-                [unroll] for (int y = -1; y <= 1; y++)
-                [unroll] for (int x = -1; x <= 1; x++)
-                {
-                    float3 o = float3(x, y, z);
-                    float3 h = Hash33(ip + o);
-                    // Korngröße schwankt: Gewicht verschiebt die Grenzen (große und kleine Körner)
-                    float w = 0.25 * h.z;
-                    float3 r = fp - (o + 0.15 + 0.7 * h);
-                    float d = dot(r, r) - w * w;
-                    if (d < f1) { f2 = f1; f1 = d; toCenter = r; id = h; }
-                    else if (d < f2) { f2 = d; }
-                }
-            }
-
-            half3 Mineral(float pick)
-            {
-                if (pick < 0.68) return half3(1.00, 0.97, 0.91);  // Quarz
-                if (pick < 0.85) return half3(1.00, 0.88, 0.78);  // Feldspat
-                if (pick < 0.94) return half3(0.60, 0.56, 0.53);  // dunkle Minerale
-                return half3(0.96, 0.78, 0.62);                   // Eisenoxid-Überzug
-            }
 
             Varyings SandVert(Attributes v)
             {
@@ -144,57 +110,117 @@ Shader "AntSim/Sand"
                 o.positionCS = pos.positionCS;
                 o.positionWS = pos.positionWS;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.wetness = v.wetness;
                 o.fogFactor = ComputeFogFactor(pos.positionCS.z);
                 return o;
+            }
+
+            // Gewichte der drei Projektionen (von oben, von der Seite, von vorn)
+            float3 TriWeights(float3 n)
+            {
+                float3 w = pow(abs(n), _BlendSharpness);
+                return w / max(w.x + w.y + w.z, 1e-5);
             }
 
             half4 SandFrag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 float3 n = normalize(i.normalWS);
-                float3 p = i.positionWS / max(_GrainSize, 1e-4);
+                float3 w = TriWeights(n);
+                float3 axisSign = float3(n.x < 0 ? -1.0 : 1.0, n.y < 0 ? -1.0 : 1.0, n.z < 0 ? -1.0 : 1.0);
 
-                // Wie viele Körner fallen auf einen Bildpunkt? Ab etwa einem Korn pro Pixel ausblenden.
-                float perPixel = length(fwidth(p));
-                half detail = (half)saturate(1.6 - perPixel);
+                // ---- Korn-Ebene: Koordinaten je Projektion (Spiegelung je Seite, damit das Relief stimmt) ----
+                float3 pd = i.positionWS / max(_DetailTile, 1e-3);
+                float2 uvX = pd.zy; uvX.x *= axisSign.x;
+                float2 uvY = pd.xz; uvY.x *= axisSign.y;
+                float2 uvZ = pd.xy; uvZ.x *= -axisSign.z;
+                // leicht versetzt, damit die drei Seiten nicht dieselben Körner zeigen
+                uvY += float2(0.37, 0.71);
+                uvZ += float2(0.53, 0.19);
 
-                float f1, f2;
-                float3 toCenter, id;
-                Grains(p, f1, f2, toCenter, id);
+                half3 albX = SAMPLE_TEXTURE2D(_DetailAlbedo, sampler_DetailAlbedo, uvX).rgb;
+                half3 albY = SAMPLE_TEXTURE2D(_DetailAlbedo, sampler_DetailAlbedo, uvY).rgb;
+                half3 albZ = SAMPLE_TEXTURE2D(_DetailAlbedo, sampler_DetailAlbedo, uvZ).rgb;
+                half3 detail = albX * w.x + albY * w.y + albZ * w.z;
 
-                // Farbe des Korns, Poren zwischen den Körnern etwas dunkler
-                half3 grain = Mineral(id.x) * (half)(0.82 + 0.36 * id.y);
-                half gap = (half)smoothstep(0.0, 0.18, f2 - f1);
-                grain *= (half)(1.0 - _PoreDarkness * (1.0 - gap));
-                half3 grainTint = lerp(half3(0.93, 0.92, 0.90), grain, _GrainContrast * detail);
+                half3 armX = SAMPLE_TEXTURE2D(_DetailARM, sampler_DetailARM, uvX).rgb;
+                half3 armY = SAMPLE_TEXTURE2D(_DetailARM, sampler_DetailARM, uvY).rgb;
+                half3 armZ = SAMPLE_TEXTURE2D(_DetailARM, sampler_DetailARM, uvZ).rgb;
+                half3 arm = armX * w.x + armY * w.y + armZ * w.z;
 
-                // weiche Flecken im Sand (zwei Größen)
-                float3 mp = i.positionWS / max(_MacroScale, 1e-4);
-                float macro = 0.65 * ValueNoise(mp) + 0.35 * ValueNoise(mp * 3.7 + 11.3);
-                half mottling = (half)(1.0 + _MacroStrength * (macro - 0.5) * 2.0);
+                // Feinstruktur nur beim starken Reinzoomen: wie viele Foto-Pixel fallen auf einen Bildpunkt?
+                float texelsPerPixel = length(fwidth(pd)) * 2048.0;
+                half micro = (half)(saturate(1.5 - texelsPerPixel) * _MicroStrength);
+                float2 mo = float2(0.31, 0.83);
+                half3 tnMicroX = UnpackNormalScale(SAMPLE_TEXTURE2D(_DetailNormal, sampler_DetailNormal, uvX * _MicroScale + mo), micro);
+                half3 tnMicroY = UnpackNormalScale(SAMPLE_TEXTURE2D(_DetailNormal, sampler_DetailNormal, uvY * _MicroScale + mo), micro);
+                half3 tnMicroZ = UnpackNormalScale(SAMPLE_TEXTURE2D(_DetailNormal, sampler_DetailNormal, uvZ * _MicroScale + mo), micro);
+                half3 microAlb = SAMPLE_TEXTURE2D(_DetailAlbedo, sampler_DetailAlbedo, uvX * _MicroScale + mo).rgb * w.x
+                               + SAMPLE_TEXTURE2D(_DetailAlbedo, sampler_DetailAlbedo, uvY * _MicroScale + mo).rgb * w.y
+                               + SAMPLE_TEXTURE2D(_DetailAlbedo, sampler_DetailAlbedo, uvZ * _MicroScale + mo).rgb * w.z;
+                half microLum = dot(microAlb, half3(0.3h, 0.5h, 0.2h)) / max(dot((half3)_DetailMean.rgb, half3(0.3h, 0.5h, 0.2h)), 1e-3h);
+                detail *= lerp(1.0h, microLum, micro);
 
-                half3 albedo = _BaseColor.rgb * _Brightness * grainTint * mottling;
+                // Relief: "Whiteout"-Mischung der drei Normal-Maps (nach Ben Golus), Feinstruktur dazu
+                half3 tnX = UnpackNormalScale(SAMPLE_TEXTURE2D(_DetailNormal, sampler_DetailNormal, uvX), _NormalStrength);
+                half3 tnY = UnpackNormalScale(SAMPLE_TEXTURE2D(_DetailNormal, sampler_DetailNormal, uvY), _NormalStrength);
+                half3 tnZ = UnpackNormalScale(SAMPLE_TEXTURE2D(_DetailNormal, sampler_DetailNormal, uvZ), _NormalStrength);
+                tnX.xy += tnMicroX.xy;
+                tnY.xy += tnMicroY.xy;
+                tnZ.xy += tnMicroZ.xy;
+                tnX.x *= axisSign.x;
+                tnY.x *= axisSign.y;
+                tnZ.x *= -axisSign.z;
+                tnX = half3(tnX.xy + n.zy, abs(tnX.z) * n.x);
+                tnY = half3(tnY.xy + n.xz, abs(tnY.z) * n.y);
+                tnZ = half3(tnZ.xy + n.xy, abs(tnZ.z) * n.z);
+                float3 nb = normalize(tnX.zyx * w.x + tnY.xzy * w.y + tnZ.xyz * w.z);
 
-                // Jedes Korn als kleine Kuppel beleuchten: Normale kippt zum Rand des Korns hin.
-                float3 side = toCenter - n * dot(toCenter, n);
-                float3 nb = normalize(n + side * (_GrainBump * detail * 1.6));
+                // ---- Farb-Ebene: großflächige Sandfarbe ----
+                float3 pm = i.positionWS / max(_MacroTile, 1e-3);
+                half3 macro = SAMPLE_TEXTURE2D(_MacroAlbedo, sampler_MacroAlbedo, pm.zy).rgb * w.x
+                            + SAMPLE_TEXTURE2D(_MacroAlbedo, sampler_MacroAlbedo, pm.xz).rgb * w.y
+                            + SAMPLE_TEXTURE2D(_MacroAlbedo, sampler_MacroAlbedo, pm.xy).rgb * w.z;
 
+                // Körner tragen Struktur und Farbunterschiede, die Grundfarbe kommt vom braunen Sand.
+                half3 grainRel = detail / max((half3)_DetailMean.rgb, 1e-3);
+                half grainLum = dot(grainRel, half3(0.3, 0.5, 0.2));
+                grainRel = lerp(grainLum.xxx, grainRel, _GrainColor);
+                half3 albedo = macro * grainRel * _Brightness * _BaseColor.rgb;
+
+                // ---- Feuchte (fließend) und lose Krümel ----
+                half moist = saturate((half)i.wetness.x);
+                half loose = saturate((half)i.wetness.y);
+                half wet = smoothstep(0.1h, 0.9h, moist);
+                albedo *= lerp(1.0h, _WetDarken, wet);
+                albedo = lerp(albedo, albedo * albedo / max(dot(albedo, half3(0.33h, 0.33h, 0.34h)), 1e-3) * 0.9h, wet * 0.25h); // nass: satter
+                albedo *= lerp(1.0h, 1.08h, loose * (1.0h - wet)); // lose, trockene Krümel sind etwas heller
+
+                half occlusion = lerp(1.0h, arm.r, _AOStrength);
+                occlusion *= lerp(1.0h, 0.85h, loose); // lockere Krümel: mehr Hohlräume
+                half smoothness = saturate((1.0h - arm.g) + _Smoothness + _WetSmoothness * wet * wet);
+
+                // ---- Licht: diffus + GGX-Glanzlicht, Hauptlicht mit Schatten, Umgebungslicht ----
                 float4 shadowCoord = TransformWorldToShadowCoord(i.positionWS);
                 Light light = GetMainLight(shadowCoord);
                 half atten = light.shadowAttenuation * light.distanceAttenuation;
-                half ndl = saturate(dot(nb, light.direction));
-                // in Poren kommt weniger Licht hin
-                half occlusion = lerp(1.0h, (half)(0.55 + 0.45 * gap), detail);
-
-                half3 ambient = SampleSH(nb) * occlusion;
-                half3 color = albedo * (ambient + light.color * (ndl * atten));
-
-                // nasser Sand glänzt leicht
                 float3 viewDir = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 float3 h = normalize(light.direction + viewDir);
-                half specPower = (half)exp2(2.0 + 9.0 * _Smoothness);
-                half spec = (half)pow(saturate(dot(nb, h)), specPower) * _Smoothness * 0.6h;
-                color += light.color * (spec * atten);
+                half ndl = saturate(dot(nb, light.direction));
+                half ndh = saturate(dot(nb, h));
+                half ndv = saturate(dot(nb, viewDir)) + 1e-4h;
+
+                half rough = max(1.0h - smoothness, 0.04h);
+                half a2 = rough * rough * rough * rough;
+                half dTerm = a2 / (PI * pow(ndh * ndh * (a2 - 1.0h) + 1.0h, 2.0h) + 1e-4h);
+                half k = (rough + 1.0h) * (rough + 1.0h) / 8.0h;
+                half vis = 1.0h / ((ndl * (1.0h - k) + k) * (ndv * (1.0h - k) + k) + 1e-4h) * 0.25h;
+                half fresnel = 0.04h + 0.96h * pow(1.0h - saturate(dot(viewDir, h)), 5.0h);
+                half spec = dTerm * vis * fresnel;
+
+                half3 diffuse = albedo * (1.0h - 0.04h);
+                half3 color = diffuse * SampleSH(nb) * occlusion;
+                color += (diffuse + spec) * light.color * (ndl * atten);
 
                 color = MixFog(color, i.fogFactor);
                 return half4(color, 1.0h);
