@@ -6,37 +6,57 @@ using Unity.Mathematics;
 namespace AntSim
 {
     /// <summary>
-    /// Bereich Ameisenverhalten: alle Ameisen, ihre Duftstoffe, Kammern und das Wachsen der Kolonie.
+    /// Bereich Ameisenverhalten: Königin, Brut, alle Arbeiterinnen, ihre Duftstoffe, Kammern und das Wachsen der Kolonie.
     /// Liest den Boden (SoilSystem) und verändert ihn nur über SoilEdit (Korn nehmen / Korn ablegen).
     /// Braucht nichts aus UnityEngine (läuft auch ohne Unity, z. B. im Test-Werkzeug).
+    ///
+    /// Wie ein echtes Lasius-niger-Nest entsteht (vereinfacht):
+    /// - Die Königin sitzt mit der Brut in der Brutkammer (Gründungskammer). Aus Puppen schlüpfen neue Arbeiterinnen.
+    /// - Junge Arbeiterinnen sind Ammen und bleiben bei der Brut. Die anderen ruhen in Kammern.
+    /// - Ob eine Arbeiterin gräbt, hängt vom Platzbedarf der Kolonie ab und von ihrer persönlichen Reizschwelle.
+    /// - Wird eine Kammer zu eng, wird sie größer gegraben. Ist sie fertig, bekommt sie neue Ausgänge.
+    ///   Gänge, die weit genug von anderen Kammern weg sind, bekommen eine neue Kammer. So wächst das Nest in Stufen.
     /// </summary>
     public sealed class AntSystem : IDisposable
     {
         public const int MaxChambers = 64;
+        public const ushort Far = ushort.MaxValue;
 
         public AntSettings Settings { get; private set; }
 
+        /// <summary>Alle Ameisen. [0] ist die Königin, danach die Arbeiterinnen (noch nicht geschlüpfte = Unborn).</summary>
         public NativeArray<Ant> Ants;
+        /// <summary>Brut: Eier, Larven, Puppen (Stadium None = leer / schon geschlüpft).</summary>
+        public NativeArray<Brood> BroodItems;
         /// <summary>Duftstoffe je Zelle (gleiches Raster wie der Boden).</summary>
         public NativeArray<float> DigPher, TrailPher, BuildPher;
-        /// <summary>Geplante Kammern: xyz = Mitte (Zelle), w = 1 wenn belegt. [0] = Gründungskammer.</summary>
+        /// <summary>Kammern: xyz = Mitte (Zelle), w = 0 unbenutzt, sonst 1 + geplante Ausgänge. [0] = Brutkammer der Königin.</summary>
         public NativeArray<float4> Chambers;
-        /// <summary>Ameisen je 4-mm-Zelle (Gedränge).</summary>
+        /// <summary>Kammer-Form: Halbachsen x, y, z (mm) und w = Ausbaustufe 0..1.</summary>
+        public NativeArray<float4> ChamberShape;
+        /// <summary>Kammer-Zustand: x = Platz, wenn fertig ausgebaut (mm³), y = schon gegraben, z = gebraucht, w = gemachte Ausgänge.</summary>
+        public NativeArray<float4> ChamberInfo;
+        /// <summary>Weg-Wissen der Ameisen (Schritte bis): nach draußen, zur nächsten Kammer mit Platz, zur Brutkammer.</summary>
+        public NativeArray<ushort> DistOut, DistRest, DistBrood;
+        /// <summary>Vorgezeichnete Ausgänge aus Kammern (Richtung + Restlänge je Erdzelle, 0 = keiner).</summary>
+        public NativeArray<byte> ExitMark;
+        /// <summary>Arbeitende Ameisen je 4-mm-Zelle (Gedränge).</summary>
         public NativeArray<int> Crowd;
         /// <summary>Zähler, Index siehe AntStat.</summary>
         public NativeArray<int> Stats;
 
         public CrowdGrid CrowdGrid { get; private set; }
         public int3 NestEntrance { get; private set; }
-        /// <summary>0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf zu graben (Grab-Stopp).</summary>
+        /// <summary>0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf, Gänge zu graben (Grab-Stopp).</summary>
         public float DigDemand { get; private set; } = 1f;
 
         NativeArray<AntIntent> intents;
+        NativeArray<int> queueOut, queueRest, queueBrood, queueLen;
         AntParams p;
         GridInfo grid;
         uint seed;
 
-        /// <summary>Schon geschlüpfte Arbeiterinnen.</summary>
+        /// <summary>Schon geschlüpfte Arbeiterinnen (ohne Königin).</summary>
         public int ActiveAnts => Stats.IsCreated ? Stats[AntStat.Hatched] : 0;
 
         /// <summary>Ziel-Nestvolumen in Zellen für die jetzige Koloniegröße.</summary>
@@ -56,9 +76,20 @@ namespace AntSim
             DigPher = new NativeArray<float>(g.CellCount, Allocator.Persistent);
             TrailPher = new NativeArray<float>(g.CellCount, Allocator.Persistent);
             BuildPher = new NativeArray<float>(g.CellCount, Allocator.Persistent);
+            DistOut = NewDist(g.CellCount);
+            DistRest = NewDist(g.CellCount);
+            DistBrood = NewDist(g.CellCount);
+            ExitMark = new NativeArray<byte>(g.CellCount, Allocator.Persistent);
+            int qn = math.max(1024, g.size.x * g.size.z * math.min(g.size.y, 160));
+            queueOut = new NativeArray<int>(qn, Allocator.Persistent);
+            queueRest = new NativeArray<int>(qn, Allocator.Persistent);
+            queueBrood = new NativeArray<int>(qn, Allocator.Persistent);
+            queueLen = new NativeArray<int>(3, Allocator.Persistent);
             CrowdGrid = CrowdGrid.Create(g);
             Crowd = new NativeArray<int>(CrowdGrid.Count, Allocator.Persistent);
             Chambers = new NativeArray<float4>(MaxChambers, Allocator.Persistent);
+            ChamberShape = new NativeArray<float4>(MaxChambers, Allocator.Persistent);
+            ChamberInfo = new NativeArray<float4>(MaxChambers, Allocator.Persistent);
             Stats = new NativeArray<int>(AntStat.Count, Allocator.Persistent);
             DigDemand = 1f;
 
@@ -66,68 +97,92 @@ namespace AntSim
             SpawnAnts(soil, math.max(1, s.antCount));
         }
 
+        static NativeArray<ushort> NewDist(int n)
+        {
+            var a = new NativeArray<ushort>(n, Allocator.Persistent);
+            for (int i = 0; i < n; i++) a[i] = Far;
+            return a;
+        }
+
         /// <summary>
-        /// Gründungskammer: Wie bei einer echten Lasius-Kolonie hat die Königin einen kurzen Schacht mit Kammer
-        /// gegraben. Dort riecht es nach Grabduft – hier setzen die Arbeiterinnen an.
-        /// Der Schacht liegt direkt an der vorderen Scheibe, damit man das Nest von Anfang an sieht.
+        /// Gründungskammer: Wie bei einer echten Lasius-Kolonie hat die Königin einen kurzen Schacht mit einer
+        /// kleinen Kammer gegraben. Sie liegt direkt an der vorderen Scheibe, damit man das Nest von Anfang an sieht.
+        /// Die Kammer ist noch klein (Ausbaustufe 0,6) und wächst, sobald die Kolonie mehr Platz braucht.
         /// </summary>
         void DigFoundingChamber(SoilSystem soil)
         {
             var g = grid;
-            int cx = g.size.x / 2, cz = 2;
+            int cx = g.size.x / 2;
             int top = g.size.y - 1;
-            while (top > 0 && soil.IsAir(new int3(cx, top, cz))) top--;
-            int depth = math.min(25, top - 2);           // ca. 2,5 cm tief
-            for (int y = top - depth; y <= top; y++)
-            for (int z = cz - 2; z <= cz + 2; z++)
-            for (int x = cx - 2; x <= cx + 2; x++)
-            {
-                // 5 × 5 mm Schacht, unten etwas breiter (Kammer)
-                bool chamber = y <= top - depth + 4;
-                if (!chamber && (math.abs(x - cx) == 2 && math.abs(z - cz) == 2)) continue;
-                soil.Carve(new int3(x, y, z));
-            }
-            for (int z = cz - 2; z <= cz + 3; z++)
-            for (int x = cx - 3; x <= cx + 3; x++)
-                DigPher[g.Index(x, top - depth, z)] = 3f;
-            NestEntrance = new int3(cx, top + 1, cz);
-            // Die Gründungskammer ist die erste Kammer des Nests.
-            Chambers[0] = new float4(cx, top - depth + 2, cz, 1f);
+            while (top > 0 && soil.IsAir(new int3(cx, top, 2))) top--;
+            int depth = math.min(22, top - 4);
+            var center = new float4(cx, top - depth, 1f, 1f + 2f); // 2 geplante Ausgänge
+            var shape = new float4(p.chamberRadiusMax + 2f, p.chamberHeight + 0.5f, 7f, 0.5f); // Brutkammer: etwas größer
+            Chambers[0] = center;
+            ChamberShape[0] = shape;
             Stats[AntStat.Chambers] = 1;
+
+            ChamberUtil.Bounds(g, center, shape, out int3 lo, out int3 hi);
+            for (int z = lo.z; z <= hi.z; z++)
+            for (int y = lo.y; y <= hi.y; y++)
+            for (int x = lo.x; x <= hi.x; x++)
+                if (ChamberUtil.Inside(new int3(x, y, z), center, shape)) soil.Carve(new int3(x, y, z));
+            // Schacht (3 × 3 mm, direkt an der Scheibe) von der Kammer bis nach oben
+            for (int y = (int)center.y; y <= top; y++)
+            for (int z = 0; z <= 2; z++)
+            for (int x = cx - 1; x <= cx + 1; x++)
+                soil.Carve(new int3(x, y, z));
+            for (int z = 0; z <= 2; z++)
+            for (int x = cx - 3; x <= cx + 3; x++)
+                DigPher[g.Index(x, (int)center.y, z)] = 2f;
+            NestEntrance = new int3(cx, top + 1, 1);
         }
 
-        /// <summary>Freie Zelle in der Gründungskammer (dort schlüpfen neue Arbeiterinnen).</summary>
-        int3 HatchCell(SoilSystem soil, ref Unity.Mathematics.Random rng)
+        /// <summary>Freie Zelle auf dem Boden der Brutkammer (dort liegen Königin und Brut).</summary>
+        int3 FloorCell(SoilSystem soil, ref Unity.Mathematics.Random rng)
         {
             float4 ch = Chambers[0];
-            for (int tries = 0; tries < 40; tries++)
+            float4 sh = ChamberShape[0];
+            for (int tries = 0; tries < 60; tries++)
             {
-                var c = new int3((int)ch.x + rng.NextInt(-4, 5), (int)ch.y + rng.NextInt(-2, 3), (int)ch.z + rng.NextInt(-2, 5));
-                if (soil.IsAir(c)) return c;
+                var c = new int3((int)ch.x + rng.NextInt(-(int)(sh.x * sh.w), (int)(sh.x * sh.w) + 1), (int)ch.y, (int)ch.z + rng.NextInt(0, 4));
+                if (!soil.IsAir(c)) continue;
+                while (c.y > 0 && soil.IsAir(c + new int3(0, -1, 0))) c.y--;
+                return c;
             }
-            var e = NestEntrance;
-            while (e.y < grid.size.y - 1 && !soil.IsAir(e)) e.y++;
-            return e;
+            return new int3((int)ch.x, (int)ch.y, (int)ch.z + 1);
         }
 
         void SpawnAnts(SoilSystem soil, int count)
         {
             var g = grid;
             var s = Settings;
-            Ants = new NativeArray<Ant>(count, Allocator.Persistent);
-            intents = new NativeArray<AntIntent>(count, Allocator.Persistent);
+            Ants = new NativeArray<Ant>(count + 1, Allocator.Persistent);
+            intents = new NativeArray<AntIntent>(count + 1, Allocator.Persistent);
+            BroodItems = new NativeArray<Brood>(count, Allocator.Persistent);
             var rng = new Unity.Mathematics.Random(seed | 1u);
             bool grows = s.colonyGrows;
             int startActive = grows ? math.clamp(s.startWorkers, 1, count) : count;
             Stats[AntStat.Hatched] = startActive;
-            for (int i = 0; i < count; i++)
+
+            // Die Königin
+            var qc = FloorCell(soil, ref rng);
+            Ants[0] = new Ant
+            {
+                cell = qc, prev = qc, stepLength = 1f, heading = new float3(1, 0, 0), state = AntState.Queen,
+                rng = new Unity.Mathematics.Random((seed * 2654435761u) | 1u), eagerness = 0f, pace = 0.5f, size = 1.8f,
+                threshold = 100f,
+            };
+
+            for (int i = 1; i <= count; i++)
             {
                 int x = rng.NextInt(2, g.size.x - 2);
                 int z = rng.NextInt(2, g.size.z - 2);
                 int y = 0;
                 while (y < g.size.y - 1 && !soil.IsAir(new int3(x, y, z))) y++;
-                var c = grows ? HatchCell(soil, ref rng) : new int3(x, y, z);
+                var c = grows ? FloorCell(soil, ref rng) : new int3(x, y, z);
                 float ang = rng.NextFloat(0f, math.PI * 2f);
+                bool active = i <= startActive;
                 Ants[i] = new Ant
                 {
                     cell = c,
@@ -135,17 +190,21 @@ namespace AntSim
                     progress = rng.NextFloat(),
                     stepLength = 1f,
                     heading = new float3(math.cos(ang), 0f, math.sin(ang)),
-                    state = i < startActive ? AntState.Explore : AntState.Unborn,
+                    state = active ? (grows ? AntState.Rest : AntState.Explore) : AntState.Unborn,
                     rng = new Unity.Mathematics.Random(((uint)(i * 7919 + 17) ^ (seed * 2654435761u)) | 1u),
                     eagerness = 1f + s.traitSpread * rng.NextFloat(-1f, 1f),
                     pace = 1f + 0.5f * s.traitSpread * rng.NextFloat(-1f, 1f),
+                    threshold = rng.NextFloat(s.thresholdMin, s.thresholdMax),
+                    // Die ersten Arbeiterinnen (Nanitics) machen von Anfang an alles, auch graben.
+                    age = active ? s.nurseAge * rng.NextFloat(1f, 2f) : 0f,
+                    size = 1f,
                 };
             }
         }
 
         /// <summary>
-        /// Ein Simulationsschritt der Ameisen (läuft vor der Sandphysik): schlüpfen, Gedränge zählen,
-        /// entscheiden (parallel), Graben/Ablegen ausführen, Duftstoffe verfliegen lassen.
+        /// Ein Simulationsschritt der Ameisen (läuft vor der Sandphysik): Brut entwickeln, Wege und Kammern
+        /// aktualisieren, Gedränge zählen, entscheiden (parallel), Graben/Ablegen ausführen, Duftstoffe verfliegen lassen.
         /// </summary>
         public JobHandle ScheduleTick(long tick, float tickSeconds, SoilSystem soil, JobHandle h)
         {
@@ -155,12 +214,24 @@ namespace AntSim
             if (tick % 200 == 0) // Nestgröße messen (für den Grab-Stopp)
                 h = new NestVolumeJob { grid = g, cells = soil.Cells, initialHeight = soil.InitialHeight, stats = Stats }.Schedule(h);
 
-            if (s.colonyGrows && tick % 20 == 0)
-                h = new HatchJob
+            if (tick % 20 == 0)
+                h = new BroodJob
                 {
-                    grid = g, tick = tick, startWorkers = s.startWorkers, seed = seed,
-                    ticksPerHatch = (long)math.max(1f, s.hatchSeconds / tickSeconds),
-                    fallback = NestEntrance, cells = soil.Cells, chambers = Chambers, ants = Ants, stats = Stats,
+                    grid = g, p = p, tick = tick, dt = 20 * tickSeconds, seed = seed, grows = s.colonyGrows,
+                    startWorkers = s.startWorkers,
+                    ticksPerEgg = (long)math.max(1f, s.hatchSeconds / tickSeconds),
+                    cells = soil.Cells, chambers = Chambers, shapes = ChamberShape,
+                    ants = Ants, brood = BroodItems, stats = Stats,
+                }.Schedule(h);
+
+            if (tick % 100 == 1) // Wege und Kammern alle 5 simulierten Sekunden neu bewerten
+                h = new NestFieldJob
+                {
+                    grid = g, p = p, tick = tick, seed = seed, digDemand = DigDemand,
+                    cells = soil.Cells, heightMap = soil.HeightMap, initialHeight = soil.InitialHeight,
+                    ants = Ants, brood = BroodItems, chambers = Chambers, shapes = ChamberShape, info = ChamberInfo,
+                    distOut = DistOut, distRest = DistRest, distBrood = DistBrood, exitMark = ExitMark, digPher = DigPher,
+                    queueOut = queueOut, queueRest = queueRest, queueBrood = queueBrood, queueLen = queueLen, stats = Stats,
                 }.Schedule(h);
 
             h = new CrowdCountJob { crowdGrid = CrowdGrid, ants = Ants, crowd = Crowd }.Schedule(h);
@@ -168,8 +239,9 @@ namespace AntSim
             h = new AntDecideJob
             {
                 grid = g, p = p, dt = tickSeconds, nestEntrance = NestEntrance,
-                digDemand = DigDemand, crowdGrid = CrowdGrid, crowd = Crowd, chambers = Chambers,
+                digDemand = DigDemand, crowdGrid = CrowdGrid, crowd = Crowd, chambers = Chambers, shapes = ChamberShape,
                 cells = soil.Cells, moisture = soil.Moisture, digPher = DigPher, trailPher = TrailPher, buildPher = BuildPher,
+                distOut = DistOut, distRest = DistRest, distBrood = DistBrood, exitMark = ExitMark,
                 heightMap = soil.HeightMap, initialHeight = soil.InitialHeight, ants = Ants, intents = intents,
             }.Schedule(Ants.Length, 64, h);
 
@@ -177,8 +249,9 @@ namespace AntSim
             {
                 grid = g, p = p, soil = soil.Edit,
                 ants = Ants, intents = intents,
-                digPher = DigPher, trailPher = TrailPher, buildPher = BuildPher,
-                stats = Stats, heightMap = soil.HeightMap, initialHeight = soil.InitialHeight, chambers = Chambers,
+                digPher = DigPher, trailPher = TrailPher, buildPher = BuildPher, exitMark = ExitMark,
+                stats = Stats, heightMap = soil.HeightMap, initialHeight = soil.InitialHeight,
+                chambers = Chambers, shapes = ChamberShape,
             }.Schedule(h);
 
             if (tick % 100 == 0) // Duftstoffe verfliegen (alle 5 simulierten Sekunden)
@@ -196,7 +269,7 @@ namespace AntSim
         }
 
         /// <summary>
-        /// Nach den Ticks (Jobs fertig): Grab-Stopp nachführen (Toffin et al. 2009). Die Kolonie gräbt, bis das
+        /// Nach den Ticks (Jobs fertig): Grab-Stopp nachführen (Toffin et al. 2009). Die Kolonie gräbt Gänge, bis das
         /// Nest etwa nestVolumePerAnt mm³ pro Ameise groß ist. Kurz davor wird das Graben langsamer (S-Kurve).
         /// </summary>
         public void AfterTicks()
@@ -209,11 +282,22 @@ namespace AntSim
         public void Dispose()
         {
             if (Ants.IsCreated) Ants.Dispose();
+            if (BroodItems.IsCreated) BroodItems.Dispose();
             if (intents.IsCreated) intents.Dispose();
             if (DigPher.IsCreated) DigPher.Dispose();
             if (TrailPher.IsCreated) TrailPher.Dispose();
             if (BuildPher.IsCreated) BuildPher.Dispose();
+            if (DistOut.IsCreated) DistOut.Dispose();
+            if (DistRest.IsCreated) DistRest.Dispose();
+            if (DistBrood.IsCreated) DistBrood.Dispose();
+            if (ExitMark.IsCreated) ExitMark.Dispose();
+            if (queueOut.IsCreated) queueOut.Dispose();
+            if (queueRest.IsCreated) queueRest.Dispose();
+            if (queueBrood.IsCreated) queueBrood.Dispose();
+            if (queueLen.IsCreated) queueLen.Dispose();
             if (Chambers.IsCreated) Chambers.Dispose();
+            if (ChamberShape.IsCreated) ChamberShape.Dispose();
+            if (ChamberInfo.IsCreated) ChamberInfo.Dispose();
             if (Crowd.IsCreated) Crowd.Dispose();
             if (Stats.IsCreated) Stats.Dispose();
         }

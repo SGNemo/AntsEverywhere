@@ -21,7 +21,7 @@ namespace AntSim
         [Tooltip("Verhalten der Ameisen")] public AntSettings antSettings = new AntSettings();
 
         // Wenn sich die Standardwerte im Code ändern, werden alte, in der Szene gespeicherte Werte ersetzt.
-        const int CurrentSettingsVersion = 6;
+        const int CurrentSettingsVersion = 7;
         [SerializeField, HideInInspector] int settingsVersion;
 
         [Header("Zeit")]
@@ -50,9 +50,9 @@ namespace AntSim
         Mesh[] chunkMeshes;
         GameObject chunkRoot;
         Material[] soilMaterials;
-        Material antMaterial, grainMaterial, trailMaterial, digMaterial, frameMaterial, tableMaterial;
-        Mesh antMesh, cubeMesh;
-        NativeArray<Matrix4x4> antMatrices, grainMatrices, trailMatrices, digMatrices;
+        Material antMaterial, grainMaterial, broodMaterial, trailMaterial, digMaterial, frameMaterial, tableMaterial;
+        Mesh antMesh, cubeMesh, blobMesh;
+        NativeArray<Matrix4x4> antMatrices, grainMatrices, broodMatrices, trailMatrices, digMatrices;
         int trailCount, digCount, pheromoneFrame;
         NativeArray<int> renderCounts;
         int lastCutSide = -1, lastCutDepth = -1;
@@ -78,7 +78,11 @@ namespace AntSim
         public double SimulatedSeconds => world.SimulatedSeconds;
         /// <summary>Tatsächlich erreichter Zeitraffer (kann bei schwachem PC unter dem gewählten liegen).</summary>
         public float EffectiveSpeed { get; private set; }
-        public int AntCount => initialized ? Colony.Ants.Length : 0;
+        public int AntCount => initialized ? Colony.Ants.Length - 1 : 0; // ohne Königin
+        /// <summary>Kurzfassung der Kolonie: Brut und was die Arbeiterinnen gerade tun.</summary>
+        public string ColonySummary => !initialized ? "" :
+            $"Königin 1   Brut: {Colony.Stats[AntStat.Eggs]} Eier, {Colony.Stats[AntStat.Larvae]} Larven, {Colony.Stats[AntStat.Pupae]} Puppen\n" +
+            $"Ammen {Colony.Stats[AntStat.Nurses]}   ruhen {Colony.Stats[AntStat.Resting] - Colony.Stats[AntStat.Nurses]}   graben {Colony.Stats[AntStat.Digging]}   eingeschlossen {Colony.Stats[AntStat.Trapped]}";
         float statTimer;
 
         struct MeshBuffers
@@ -165,6 +169,7 @@ namespace AntSim
             int n = Colony.Ants.Length;
             antMatrices = new NativeArray<Matrix4x4>(n, Allocator.Persistent);
             grainMatrices = new NativeArray<Matrix4x4>(n, Allocator.Persistent);
+            broodMatrices = new NativeArray<Matrix4x4>(math.max(1, Colony.BroodItems.Length), Allocator.Persistent);
             renderCounts = new NativeArray<int>(4, Allocator.Persistent);
 
             CreateChunkObjects();
@@ -225,12 +230,14 @@ namespace AntSim
             };
             antMaterial = SimMaterials.Lit(new Color(0.05f, 0.045f, 0.04f), null, 0.6f);
             grainMaterial = SimMaterials.Lit(new Color(0.50f, 0.38f, 0.26f), grain, 0.1f);
+            broodMaterial = SimMaterials.Lit(new Color(0.93f, 0.90f, 0.80f), null, 0.5f); // Eier, Larven, Puppen: cremeweiß
             trailMaterial = SimMaterials.Unlit(new Color(0.25f, 0.65f, 1f));
             digMaterial = SimMaterials.Unlit(new Color(1f, 0.55f, 0.1f));
             frameMaterial = SimMaterials.Lit(new Color(0.12f, 0.12f, 0.13f), null, 0.7f);
             tableMaterial = SimMaterials.Lit(new Color(0.33f, 0.24f, 0.17f), null, 0.3f);
 
             antMesh = MeshFactory.Ant();
+            blobMesh = MeshFactory.Blob();
             cubeMesh = MeshFactory.Cube();
 
             trailMatrices = new NativeArray<Matrix4x4>(65536, Allocator.Persistent);
@@ -429,8 +436,8 @@ namespace AntSim
             new AntMatrixJob
             {
                 grid = Grid, cut = cut, antScale = 1f,
-                ants = Colony.Ants, cells = Soil.Cells,
-                antMatrices = antMatrices, grainMatrices = grainMatrices, counts = renderCounts,
+                ants = Colony.Ants, brood = Colony.BroodItems, cells = Soil.Cells,
+                antMatrices = antMatrices, grainMatrices = grainMatrices, broodMatrices = broodMatrices, counts = renderCounts,
             }.Schedule().Complete();
 
             int na = renderCounts[0], ng = renderCounts[1];
@@ -438,6 +445,7 @@ namespace AntSim
             var bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
             DrawInstanced(antMesh, antMaterial, antMatrices, na, bounds, true);
             DrawInstanced(cubeMesh, grainMaterial, grainMatrices, ng, bounds, true);
+            DrawInstanced(blobMesh, broodMaterial, broodMatrices, renderCounts[2], bounds, true);
         }
 
         void DrawPheromones()
@@ -536,6 +544,7 @@ namespace AntSim
             world.Dispose();
             if (antMatrices.IsCreated) antMatrices.Dispose();
             if (grainMatrices.IsCreated) grainMatrices.Dispose();
+            if (broodMatrices.IsCreated) broodMatrices.Dispose();
             if (renderCounts.IsCreated) renderCounts.Dispose();
         }
 
