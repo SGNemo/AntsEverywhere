@@ -127,10 +127,12 @@ namespace AntSim
             float cap = Capacity(a);
             if (BioOn() ? TryHabitat(i, a, f) : TryDrink(i, a, f, cap)) continue;
             // Betteln: wer hungrig ist oder einen fast leeren Kropf hat (Kropf = Vorrat für die ganze Kolonie)
-            bool beg = (f.reserve < p.begThreshold && f.crop < 0.5f * cap) || f.crop < 0.12f * cap;
+            // Durstige betteln wie Hungrige: Wasser kommt im Nest über den Kropf der Sammlerinnen (Bio-Modus)
+            bool thirsty = BioOn() && bio[i].water < 0.5f;
+            bool beg = ((f.reserve < p.begThreshold || thirsty) && f.crop < 0.5f * cap) || f.crop < 0.12f * cap;
             // Ammen ohne Eiweiß fragen Nestgenossinnen mit Beute an (das Eiweiß soll zu den Larven, nicht im Nest herumliegen)
             bool begProtein = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite;
-            if ((beg || begProtein) && TryBeg(i, interval * (f.reserve < p.begThreshold || begProtein ? 1.0f : 0.4f))) continue;
+            if ((beg || begProtein) && TryBeg(i, interval * (f.reserve < p.begThreshold || begProtein || thirsty ? 1.0f : 0.4f))) continue;
             // Anbieten: wer mit vollem Kropf im Nest ist (heimkehrende Sammlerin), füttert eine leerere Nachbarin
             bool inside = !AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
             bool prey = BioOn() && protein[i] > 0.5f * p.larvaBite;

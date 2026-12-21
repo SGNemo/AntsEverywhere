@@ -367,7 +367,25 @@ namespace AntSim
 
     float Habitat::HumidityAt(const SimWorld& w, int3 cell, bool outside) const
     {
-        return outside ? w.Ants.Settings->habitat.airHumidity : w.Soil.Humidity(cell);
+        float air = w.Ants.Settings->habitat.airHumidity;
+        if (outside) return air;
+        // Gangluft hat die Feuchte der Wände. In einem breiten Schacht liegt keine Wand in den 26 Nachbarn:
+        // dann den Boden in den sechs Richtungen suchen (bis 8 Zellen) statt Raumluft anzunehmen.
+        const GridInfo& g = w.Soil.Grid;
+        auto wall = [&](int3 c) { if (!g.InBounds(c)) return false; byte t = w.Soil.Cells[g.Index(c)]; return t == CellType::Soil || t == CellType::Loose; };
+        bool near = false;
+        for (int dz = -1; dz <= 1 && !near; dz++) for (int dy = -1; dy <= 1 && !near; dy++) for (int dx = -1; dx <= 1 && !near; dx++) near = wall(cell + int3(dx, dy, dz));
+        if (near) return math::max(air, w.Soil.Humidity(cell));
+        static const int3 dirs[6] = { int3(1, 0, 0), int3(-1, 0, 0), int3(0, 1, 0), int3(0, -1, 0), int3(0, 0, 1), int3(0, 0, -1) };
+        float best = air;
+        for (const int3& d : dirs)
+            for (int k = 2; k <= 8; k++)
+            {
+                int3 c = cell + d * k;
+                if (!g.InBounds(c)) break;
+                if (wall(c)) { best = math::max(best, w.Soil.Humidity(c - d)); break; }
+            }
+        return best;
     }
 
     /// Winter: Der Raum kühlt um 1 °C je Kolonietag ab (da Silva 2026), bleibt WinterLeft Tage kalt und wird mit 2 °C je Tag wieder warm.

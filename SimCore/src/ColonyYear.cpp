@@ -5,6 +5,8 @@
 #include "antsim/AntNestJobs.h"
 #include "antsim/NestGrowth.h"
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 
 namespace AntSim
 {
@@ -654,6 +656,16 @@ namespace AntSim
                 float pAge = YearRules::Chance(ageRisk, days);
                 if (u < pAge) cause = &DeadAge;
                 else if (u < pAge + 1.0f - math::exp(-shock)) cause = &DeadClimate;
+            }
+            if (cause == &DeadThirst && getenv("ANTSIM_DEATHLOG"))
+            {
+                const AntFood& fd = w.Motion.Food.Food[i];
+                bool out = AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell);
+                int nS = 0; float mS = 0; const GridInfo& gg = w.Soil.Grid;
+                for (int dz = -1; dz <= 1; dz++) for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { int3 c = a.cell + int3(dx, dy, dz); if (!gg.InBounds(c)) continue; byte t = w.Soil.Cells[gg.Index(c)]; if (t == CellType::Soil || t == CellType::Loose) { nS++; mS += w.Soil.Moisture[gg.Index(c)]; } }
+                fprintf(stderr, "  nb soil=%d moist=%.3f init=%d hm=%d\n", nS, nS ? mS / nS : 0.f, w.Soil.InitialHeight[gg.Column(a.cell)], w.Soil.HeightMap[gg.Column(a.cell)]);
+                fprintf(stderr, "DURST t=%.1fd i=%d state=%d role=%d out=%d cell=%d,%d,%d hum=%.2f crop=%.3f fat=%.2f trips=%.1f age=%.1f excite=%.2f goal=%d size=%.2f\n",
+                    w.Clock.day, i, (int)a.state, (int)fd.role, out?1:0, a.cell.x, a.cell.y, a.cell.z, w.Habitat.HumidityAt(w, a.cell, out), fd.crop, bio.fat, bio.trips, bio.ageDays, bio.excite, (int)bio.goal, a.size);
             }
             if (cause != nullptr && Kill(w, i)) { (*cause)++; alive--; }
         }
