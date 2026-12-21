@@ -245,6 +245,12 @@ namespace AntSim
         public NativeArray<uint> chunkLayers;
         public NativeArray<byte> chunkWet;
         public NativeArray<byte> columnDirty;
+        /// <summary>
+        /// Je Chunk ein Bit pro Schicht: 1 = beim letzten Ansehen war dort nichts zu tun (nur Luft und
+        /// aufliegende, nicht zu trockene Erde). Jede Änderung setzt das chunkLayers-Bit, dann wird die Schicht
+        /// wieder angesehen und das Bit neu bestimmt; Feuchte, die crumbleMoisture kreuzt, löscht es (MoistureWetJob).
+        /// </summary>
+        public NativeArray<uint> chunkAirLayers;
         public NativeArray<int> stats;
 
         public void Execute()
@@ -268,15 +274,30 @@ namespace AntSim
                     uint bit = 1u << (y - y0);
                     if (!fullSweep && (chunkLayers[chunk] & bit) == 0) continue;
                     bool reverse = rng.NextBool();
-                    bool busy = false;
+                    // Ruhige Schicht, in der sich seitdem nichts geändert hat: da passiert nichts.
+                    if ((chunkLayers[chunk] & bit) == 0 && (chunkAirLayers[chunk] & bit) != 0) continue;
+                    bool busy = false, anyStep = false;
+                    int below = grid.size.x; // Index-Abstand zur Zelle darunter
                     for (int z = z0; z < z1; z++)
-                    for (int k = x0; k < x1; k++)
                     {
-                        int x = reverse ? (x1 - 1 - (k - x0)) : k;
-                        busy |= Step(new int3(x, y, z));
+                        int row = grid.Index(x0, y, z);
+                        for (int k = x0; k < x1; k++)
+                        {
+                            int x = reverse ? (x1 - 1 - (k - x0)) : k;
+                            int i = row + (x - x0);
+                            byte t = cells[i];
+                            // Schnellwege (ergeben genau dasselbe wie Step, nur ohne Umweg):
+                            // Luft tut nichts; gewachsene, nicht zu trockene Erde, die aufliegt, bleibt liegen.
+                            if (t == CellType.Air) continue;
+                            if (t == CellType.Soil && cells[i - below] != CellType.Air && moisture[i] >= p.crumbleMoisture) continue;
+                            anyStep = true;
+                            busy |= Step(new int3(x, y, z));
+                        }
                     }
                     if (busy) chunkLayers[chunk] = chunkLayers[chunk] | bit;
                     else chunkLayers[chunk] = chunkLayers[chunk] & ~bit;
+                    if (anyStep) chunkAirLayers[chunk] = chunkAirLayers[chunk] & ~bit;
+                    else chunkAirLayers[chunk] = chunkAirLayers[chunk] | bit;
                 }
             }
 
@@ -443,7 +464,7 @@ namespace AntSim
         /// <summary>1 = Brick neu rechnen (sonst ändert sich dort nichts, siehe MoistureWetJob).</summary>
         [ReadOnly] public NativeArray<byte> chunkWet;
         [NativeDisableParallelForRestriction, WriteOnly] public NativeArray<float> moistureOut;
-        /// <summary>Je Brick: 0 = übersprungen, 1 = gerechnet, nichts geändert, 2 = gerechnet und geändert.</summary>
+        /// <summary>Je Brick: 0 = übersprungen, 1 = gerechnet, nichts geändert, 2 = geändert, 3 = geändert und Erde kreuzt crumbleMoisture.</summary>
         [WriteOnly] public NativeArray<byte> chunkResult;
         [NativeDisableParallelForRestriction] public NativeArray<byte> chunkDirty;
 
@@ -456,7 +477,7 @@ namespace AntSim
             if (chunkWet[chunk] == 0) { chunkResult[chunk] = 0; return; }
             int3 lo = SoilUtil.WetCoord(grid, chunk) * SoilUtil.WetBrick;
             int3 hi = math.min(lo + SoilUtil.WetBrick, grid.size);
-            bool changed = false;
+            bool changed = false, crossed = false;
             for (int z = lo.z; z < hi.z; z++)
             for (int y = lo.y; y < hi.y; y++)
             for (int x = lo.x; x < hi.x; x++)
@@ -465,9 +486,14 @@ namespace AntSim
                 float before = moistureIn[i];
                 float nm = Cell(i, new int3(x, y, z));
                 moistureOut[i] = nm;
-                if (nm != before) changed = true;
+                if (nm != before)
+                {
+                    changed = true;
+                    // Erde wird so trocken, dass sie abbröckeln kann (oder wieder fester): Physik muss hinsehen.
+                    if (cells[i] == CellType.Soil && (before < p.crumbleMoisture) != (nm < p.crumbleMoisture)) crossed = true;
+                }
             }
-            chunkResult[chunk] = (byte)(changed ? 2 : 1);
+            chunkResult[chunk] = (byte)(crossed ? 3 : changed ? 2 : 1);
         }
 
         float Cell(int i, int3 q)
@@ -550,7 +576,7 @@ namespace AntSim
 
         public void Execute(int chunk)
         {
-            if (chunkResult[chunk] != 2) return; // ohne Änderung ist die neue Feuchte gleich der alten
+            if (chunkResult[chunk] < 2) return; // ohne Änderung ist die neue Feuchte gleich der alten
             int3 lo = SoilUtil.WetCoord(grid, chunk) * SoilUtil.WetBrick;
             int3 hi = math.min(lo + SoilUtil.WetBrick, grid.size);
             for (int z = lo.z; z < hi.z; z++)
@@ -573,6 +599,8 @@ namespace AntSim
         public GridInfo grid;
         [ReadOnly] public NativeArray<byte> chunkResult;
         public NativeArray<byte> chunkWet;
+        /// <summary>Siehe GrainPhysicsJob.chunkAirLayers: Schichten mit trocken gewordener Erde wieder ansehen.</summary>
+        public NativeArray<uint> chunkAirLayers;
 
         public void Execute()
         {
@@ -580,8 +608,16 @@ namespace AntSim
             int3 n = SoilUtil.WetBricks(grid);
             for (int i = 0; i < chunkResult.Length; i++)
             {
-                if (chunkResult[i] != 2) continue;
+                if (chunkResult[i] < 2) continue;
                 int3 c = SoilUtil.WetCoord(grid, i);
+                if (chunkResult[i] == 3)
+                {
+                    int3 lo = c * SoilUtil.WetBrick;
+                    int h = math.min(SoilUtil.WetBrick, grid.size.y - lo.y);
+                    uint bits = ((1u << h) - 1u) << (lo.y % GridInfo.ChunkSize);
+                    int ch = grid.ChunkOf(lo);
+                    chunkAirLayers[ch] = chunkAirLayers[ch] & ~bits;
+                }
                 Wet(c, n);
                 Wet(c + new int3(1, 0, 0), n); Wet(c + new int3(-1, 0, 0), n);
                 Wet(c + new int3(0, 1, 0), n); Wet(c + new int3(0, -1, 0), n);
