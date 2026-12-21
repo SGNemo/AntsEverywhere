@@ -31,6 +31,11 @@ public:
 	void Pan(const FVector& WorldDelta) { Target += WorldDelta; }
 	void ResetView(const FVector& Center, float Dist);
 
+	/// Makro-Unschärfe wie mit einem echten Makro-Objektiv: scharf ist, was in der Bildmitte liegt.
+	bool bDepthOfField = true;
+	/// Abstand (cm) zur Stelle in der Bildmitte; 0 = unbekannt (dann Abstand zum Zielpunkt).
+	void SetFocus(float Cm) { FocusDistance = Cm; }
+
 	virtual void Tick(float DeltaSeconds) override;
 	UCameraComponent* GetCamera() const { return Camera; }
 
@@ -41,4 +46,6 @@ private:
 	float CurYaw = 0.f, CurPitch = 12.f, CurDistance = 45.f;
 	FVector CurTarget = FVector::ZeroVector;
 	bool bFirst = true;
+	float FocusDistance = 0.f, CurFocus = 0.f;
+	void UpdateDepthOfField(float DeltaSeconds);
 };

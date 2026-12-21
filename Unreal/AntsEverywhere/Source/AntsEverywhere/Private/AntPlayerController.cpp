@@ -4,6 +4,8 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
+#include "Engine/Light.h"
+#include "Components/LightComponent.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -98,6 +100,7 @@ public:
 							SNew(SScrollBox)
 							+ SScrollBox::Slot()[Title(TEXT("Kolonie"))]
 							+ SScrollBox::Slot()[Label([this] { return T() ? T()->StatusText() : FString(); })]
+							+ SScrollBox::Slot()[Label([this] { return PC.IsValid() ? FString::Printf(TEXT("FPS: %.0f"), PC->Fps) : FString(); })]
 							+ SScrollBox::Slot()[Label([this] { return T() ? T()->ColonyText() : FString(); }, 8)]
 
 							+ SScrollBox::Slot()[Title(TEXT("Zeit"))]
@@ -109,6 +112,12 @@ public:
 								[this] { return T() && T()->bShowPheromones; }, [this](bool b) { if (T()) T()->bShowPheromones = b; })]
 							+ SScrollBox::Slot()[Check(TEXT("Röntgen (X): nur Gänge und Kammern, Erde ausgeblendet"),
 								[this] { return T() && T()->bXRay; }, [this](bool b) { if (T()) T()->bXRay = b; })]
+							+ SScrollBox::Slot()[Check(TEXT("Schatten"),
+								[this] { return PC.IsValid() && PC->bShadows; }, [this](bool b) { if (PC.IsValid()) PC->SetShadows(b); })]
+							+ SScrollBox::Slot()[Check(TEXT("Makro-Unschärfe (scharf ist die Bildmitte)"),
+								[this] { return C() && C()->bDepthOfField; }, [this](bool b) { if (C()) C()->bDepthOfField = b; })]
+							+ SScrollBox::Slot()[Check(TEXT("Realistischer Sand (aus = einfarbig, zeigt die Form deutlicher)"),
+								[this] { return T() && T()->bRealisticSand; }, [this](bool b) { if (T()) T()->bRealisticSand = b; })]
 							+ SScrollBox::Slot()[Label([this] {
 								if (!T()) return FString();
 								return T()->CutSide == 4 ? FString::Printf(TEXT("Schnitt von oben: %d mm"), T()->CutDepth)
@@ -205,6 +214,14 @@ void AAntPlayerController::SetSpeed(int32 I)
 	}
 }
 
+void AAntPlayerController::SetShadows(bool bOn)
+{
+	bShadows = bOn;
+	for (TActorIterator<ALight> It(GetWorld()); It; ++It)
+		if (ULightComponent* L = It->GetLightComponent())
+			L->SetCastShadows(bOn);
+}
+
 void AAntPlayerController::ViewSide(int32 S)
 {
 	if (AAntCameraPawn* C = Cam())
@@ -258,6 +275,15 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	AAntCameraPawn* C = Cam();
 	if (!C) return;
 	if (T && AntCountSetting == 0) { AntCountSetting = T->AntCount; ResetCamera(); }
+	if (DeltaTime > 0.f) Fps = Fps <= 0.f ? 1.f / DeltaTime : FMath::Lerp(Fps, 1.f / DeltaTime, 0.05f);
+
+	// Schärfe auf die Stelle in der Bildmitte (Erde bzw. im Röntgenbild der erste Gang), alle 4 Bilder
+	if (T && C->bDepthOfField && (FocusFrame++ & 3) == 0)
+	{
+		const FVector From = C->GetActorLocation(), Dir = C->GetActorForwardVector();
+		FVector Hit;
+		C->SetFocus(T->RaycastSoil(From, Dir, Hit) ? FVector::Dist(From, Hit) : 0.f);
+	}
 
 	// --- Tasten
 	if (WasInputKeyJustPressed(EKeys::One) || WasInputKeyJustPressed(EKeys::NumPadOne)) ViewSide(0);

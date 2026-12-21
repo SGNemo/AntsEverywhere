@@ -46,6 +46,8 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bShowPheromones = false;
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bXRay = false;
+	/// Aus = einfarbiger Sand (schneller, zeigt die Form deutlicher).
+	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bRealisticSand = true;
 	/// Schnitt: 0 vorne, 1 links, 2 hinten, 3 rechts, 4 oben; Tiefe in Zellen (mm).
 	UPROPERTY(EditAnywhere, Category = "Ansicht") int32 CutSide = 0;
 	UPROPERTY(EditAnywhere, Category = "Ansicht") int32 CutDepth = 0;
@@ -72,6 +74,13 @@ public:
 
 	// ---------------------------------------------------------------- Aktionen
 	UFUNCTION(BlueprintCallable, Category = "Ameisen") void Restart();
+
+	/// Simulationswert setzen (Namen wie in SimCore/SettingsTable, z. B. "digChance" oder "soil.slideRate").
+	/// Gilt sofort für die laufende Simulation (soweit der Kern ihn live liest) und bleibt bei jedem Neustart erhalten.
+	bool ApplySimSetting(const FString& Key, const FString& Value, FString& OutError);
+	/// Alle mit ApplySimSetting gesetzten Werte (Schlüssel = Wert).
+	const TMap<FString, FString>& SimSettingOverrides() const { return SettingOverrides; }
+	void ClearSimSettingOverrides() { SettingOverrides.Reset(); }
 	UFUNCTION(BlueprintCallable, Category = "Ameisen") void WaterCenter();
 	UFUNCTION(BlueprintCallable, Category = "Ameisen") void DryOut();
 	/// Gießt dort, wo der Strahl (Welt) die Erde trifft. false = nichts getroffen.
@@ -116,6 +125,8 @@ private:
 	double TickAccumulator = 0.0;
 	int32 LastCutSide = -1, LastCutDepth = -1;
 	bool bXRayShown = false;
+	bool bRealisticShown = true;
+	TMap<FString, FString> SettingOverrides;
 	int32 PheromoneFrame = 0;
 
 	UPROPERTY() TObjectPtr<USceneComponent> Root;
@@ -137,4 +148,6 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> DynamicMaterials;
 	/// Röntgen-Material mit der Höhe der Erdoberfläche (Farbe = Tiefe darunter).
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> XRayInstance;
+	/// Einfarbiger Sand (Schalter "realistischer Sand" aus, oder M_Sand fehlt).
+	UPROPERTY() TObjectPtr<UMaterialInterface> PlainSand;
 };

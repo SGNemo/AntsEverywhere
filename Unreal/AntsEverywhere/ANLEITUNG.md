@@ -55,7 +55,7 @@ graben live. **Esc** beendet.
 | Röntgen | **X**: nur Gänge und Kammern, Farbe = Tiefe (orange flach, grün, blau tief) |
 | Schnitt | Regler im Bedienfeld: blendet von deiner Blickseite her Erde aus |
 | Gießen | Knopf im Bedienfeld oder **Shift + Linksklick** auf die Erde |
-| Bedienfeld | **Tab** ein-/ausklappen, **H** Hilfe, **R** Ansicht zurücksetzen |
+| Bedienfeld | **Tab** ein-/ausklappen, **H** Hilfe, **R** Ansicht zurücksetzen. Dort auch: Schatten, Makro-Unschärfe, realistischer Sand an/aus, FPS |
 | Neues Nest | Bedienfeld → Neustart (Koloniegröße, „Kolonie wächst", Nestlage vorne/zufällig) |
 
 Zeitraffer: Schafft der PC das gewählte Tempo nicht, rechnet das Spiel so schnell es geht (Anzeige „Tempo").
@@ -88,6 +88,32 @@ Gut zu wissen:
 - Nur ein Claude gleichzeitig pro geöffnetem Editor.
 
 ---
+
+## 4b. Als eigenes Spiel (.exe) bauen
+
+1. Das Projekt vorher einmal im Editor geöffnet haben (dann sind Materialien und Szene angelegt), Editor schließen.
+2. Im Ordner `Unreal\AntsEverywhere` Doppelklick auf **exe_bauen.bat**. Es öffnet sich ein schwarzes Fenster.
+   Beim ersten Mal dauert es 20–60 Minuten (läuft mit niedriger Priorität, der PC bleibt benutzbar).
+3. Fertig: im Ordner `AntsEverywhere-Spiel\Windows` neben dem Ordner `Unreal` liegt **AntsEverywhere.exe**.
+   Den Ordner `AntsEverywhere-Spiel` kannst du überallhin kopieren. Selbst-Update kommt später.
+
+Liegt Unreal nicht unter `G:\UnrealEngine\UE_5.9`, oben in `exe_bauen.bat` die Zeile `set "UE=..."` anpassen.
+
+## 4c. Konsolenbefehle (für Claude und zum Tüfteln)
+
+Während Play: Taste **^** drücken (oder unten im Editor die Zeile **Cmd**), Befehl eingeben, Enter.
+Antworten stehen im **Output Log** (Zeilen mit `LogAnt`).
+
+| Befehl | Was |
+|---|---|
+| `ant.set digChance 0.0002` | Simulationswert ändern (Namen wie in der Simulation), wirkt sofort und bleibt bei Neustarts |
+| `ant.overrides` / `ant.reset` | geänderte Werte zeigen / alles zurück auf Standard |
+| `ant.restart 42` | neu starten mit Nest-Nummer 42 (ohne Zahl: zufällig) |
+| `ant.speed 100`, `ant.pause` | Zeitraffer, Pause |
+| `ant.view 0`…`4`, `ant.xray`, `ant.pher` | Seite/oben, Röntgen, Duftspuren |
+| `ant.status` | Kennzahlen der Kolonie ins Log |
+
+Größe des Terrariums, Anzahl Ameisen und Nestlage wirken erst nach `ant.restart`.
 
 ## 5. Wenn etwas nicht klappt
 

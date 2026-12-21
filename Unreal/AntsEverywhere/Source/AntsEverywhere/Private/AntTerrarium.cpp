@@ -12,6 +12,7 @@
 #include "HAL/PlatformTime.h"
 
 #include "antsim/SimWorld.h"
+#include "antsim/SettingsTable.h"
 #include "antsim/SurfaceNetsJob.h"
 #include "antsim/CavityMeshJob.h"
 #include "antsim/AntRig.h"
@@ -154,6 +155,12 @@ void AAntTerrarium::InitSimulation()
 	if (DetailDistance <= 0.f) DetailDistance = S.Motion.detailDistance;
 
 	uint32 Seed = NestNumber != 0 ? (uint32)NestNumber : (uint32)FMath::RandRange(1, 999999);
+	for (const TPair<FString, FString>& KV : SettingOverrides)
+	{
+		std::string Err;
+		if (!::ApplySetting(S.Soil, S.Ants, S.Motion, TCHAR_TO_UTF8(*KV.Key), TCHAR_TO_UTF8(*KV.Value), Err))
+			UE_LOG(LogTemp, Warning, TEXT("[AntsEverywhere] Wert %s: %s"), *KV.Key, UTF8_TO_TCHAR(Err.c_str()));
+	}
 	S.World.Init(&S.Soil, &S.Ants, Seed, &S.Motion);
 	S.bInitialized = true;
 	TickAccumulator = 0.0;
@@ -167,6 +174,28 @@ void AAntTerrarium::InitSimulation()
 	S.World.Soil.MarkAllDirty();
 	// Erstes Bild: alle Chunks sofort bauen
 	RemeshDirtyChunks(INT32_MAX);
+}
+
+bool AAntTerrarium::ApplySimSetting(const FString& Key, const FString& Value, FString& OutError)
+{
+	AntSim::SoilSettings Soil;
+	AntSim::AntSettings Ants;
+	AntSim::MotionSettings Motion;
+	std::string Err;
+	const std::string K = TCHAR_TO_UTF8(*Key), V = TCHAR_TO_UTF8(*Value);
+	// erst an Kopien prüfen, damit ein Tippfehler nichts verstellt
+	if (!::ApplySetting(Soil, Ants, Motion, K, V, Err))
+	{
+		OutError = UTF8_TO_TCHAR(Err.c_str());
+		return false;
+	}
+	SettingOverrides.Add(Key, Value);
+	if (Sim && Sim->bInitialized)
+	{
+		::ApplySetting(Sim->Soil, Sim->Ants, Sim->Motion, K, V, Err);
+		Sim->World.RefreshParams(); // Kern kopiert die meisten Werte beim Start; so wirken sie sofort
+	}
+	return true;
 }
 
 void AAntTerrarium::LoadDefaultMaterials()
@@ -303,6 +332,11 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetVisibility(!bXRay);
 		S.World.Soil.MarkAllDirty();
 	}
+	if (bRealisticSand != bRealisticShown)
+	{
+		bRealisticShown = bRealisticSand;
+		S.World.Soil.MarkAllDirty();
+	}
 	if (CutSide != LastCutSide || CutDepth != LastCutDepth)
 	{
 		LastCutSide = CutSide;
@@ -333,7 +367,12 @@ void AAntTerrarium::RemeshDirtyChunks(int32 MaxChunks)
 	cut.topY = Soil.SoilTop;
 	UProceduralMeshComponent* Target = bXRay ? XRayMesh.Get() : SandMesh.Get();
 	UMaterialInterface* Mat = bXRay ? (XRayInstance ? (UMaterialInterface*)XRayInstance.Get() : XRayMaterial.Get()) : SandMaterial.Get();
-	if (!Mat) Mat = Colored(nullptr, bXRay ? FLinearColor(0.3f, 0.6f, 1.f) : FLinearColor(0.32f, 0.22f, 0.12f));
+	if (!bXRay && (!bRealisticSand || !Mat))
+	{
+		if (!PlainSand) PlainSand = Colored(nullptr, FLinearColor(0.32f, 0.22f, 0.12f));
+		Mat = PlainSand;
+	}
+	if (!Mat) Mat = Colored(nullptr, FLinearColor(0.3f, 0.6f, 1.f));
 
 	TArray<FVector> V;
 	TArray<FVector> N;
