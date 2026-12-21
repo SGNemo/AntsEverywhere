@@ -27,6 +27,7 @@ namespace ColonyLab
             public int Fps = 60, Focus = -1;
             public uint Seed = 1;
             public bool Small;
+            public string Engine = "cpp";
             public string Name, Out;
             public List<string> Sets = new();
         }
@@ -45,6 +46,7 @@ namespace ColonyLab
                     case "--focus": o.Focus = int.Parse(Next(), C); break;
                     case "--seed": o.Seed = uint.Parse(Next(), C); break;
                     case "--small": o.Small = true; break;
+                    case "--engine": o.Engine = Next().ToLowerInvariant(); if (o.Engine is not ("cs" or "cpp")) throw new ArgumentException("--engine cs|cpp"); break;
                     case "--name": o.Name = Next(); break;
                     case "--out": o.Out = Next(); break;
                     case "--set": o.Sets.Add(Next()); break;
@@ -76,17 +78,19 @@ namespace ColonyLab
             }
 
             var sw = Stopwatch.StartNew();
-            using var sim = new SimWorld();
-            sim.Init(soilS, antS, Math.Max(1u, o.Seed), motS);
+            using var engineRun = new EngineRunner(o.Engine, soilS, antS, motS, Math.Max(1u, o.Seed));
+            var sim = engineRun.Sim;
             long warm = (long)Math.Round(o.Warmup * 60 / SimWorld.TickSeconds);
             Console.WriteLine($"Seed {o.Seed}: {o.Warmup:F0} min Kolonie vorlaufen lassen …");
             var foodRows = new StringBuilder("min,arbeiterinnen,kropf_fuell_pct,hungrig_pct,vorrat_mittel,larven,larven_satt_mittel,koenigin_vorrat,futterstelle_ul,teilen,trinken,larven_gefuettert,putzen,koenigin_gefuettert\n");
             long perMin = (long)Math.Round(60 / SimWorld.TickSeconds);
             for (long k = 0; k < warm; k += 20)
             {
-                sim.Step((int)Math.Min(20, warm - k));
-                if ((k + 20) % perMin == 0) foodRows.AppendLine(FoodRow(sim, (k + 20) / perMin));
+                bool row = (k + 20) % perMin == 0;
+                engineRun.Step((int)Math.Min(20, warm - k), copy: row);
+                if (row) foodRows.AppendLine(FoodRow(sim, (k + 20) / perMin));
             }
+            engineRun.Sync();
             Console.WriteLine($"  fertig nach {sw.Elapsed.TotalSeconds:F0} s. Beobachte {o.Seconds:F0} s mit {o.Fps} Bildern/s …");
 
             var ants = sim.Ants;
@@ -126,9 +130,9 @@ namespace ColonyLab
             // Einschwingen der Körper (1 s), nicht aufzeichnen
             for (int f = 0; f < o.Fps; f++)
             {
-                if (f % framesPerTick == 0) sim.Step(1);
-                motion.ScheduleBodies(fdt, ants, sim.Soil).Complete();
-                rig.Schedule(motion, ants, sim.Soil).Complete();
+                if (f % framesPerTick == 0) engineRun.Step(1);
+                engineRun.Bodies(fdt);
+                engineRun.Rig(rig);
             }
             if (focus < 0) focus = PickFocus(sim);
             Console.WriteLine($"  Nahaufnahme: Ameise {focus}");
@@ -141,9 +145,9 @@ namespace ColonyLab
             int totalFrames = ticks * framesPerTick;
             for (int f = 0; f < totalFrames; f++)
             {
-                if (f % framesPerTick == 0) sim.Step(1);
-                motion.ScheduleBodies(fdt, ants, sim.Soil).Complete();
-                rig.Schedule(motion, ants, sim.Soil).Complete();
+                if (f % framesPerTick == 0) engineRun.Step(1);
+                engineRun.Bodies(fdt);
+                engineRun.Rig(rig);
 
                 var p = new float3[n]; var md = new byte[n]; var st = new byte[n]; var ou = new bool[n]; var ds = new float[n];
                 for (int i = 0; i < n; i++)

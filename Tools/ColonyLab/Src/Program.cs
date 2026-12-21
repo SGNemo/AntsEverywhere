@@ -163,7 +163,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             }
         }
 
-        static string ToolDir()
+        internal static string ToolDir()
         {
             var d = AppContext.BaseDirectory;
             for (int i = 0; i < 6 && d != null; i++, d = Path.GetDirectoryName(d.TrimEnd('/', '\\')))
