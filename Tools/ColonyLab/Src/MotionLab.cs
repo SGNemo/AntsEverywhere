@@ -108,6 +108,9 @@ namespace ColonyLab
             double strideCycles = 0, strideTime = 0;
             var phasePrev = new float[n];
             int overlapFrames = 0, pairChecks = 0;
+            var bends = new List<double>(); var heights = new List<double>();
+            var antTip = new List<double>(); var antFwd = new List<double>();
+            long stillFrames = 0, stillAirFrames = 0; var airByMode = new long[40];
 
             // Fokus-Ameise für den Film: eine laufende Gräberin in der Nähe der Scheibe
             int focus = o.Focus;
@@ -124,6 +127,7 @@ namespace ColonyLab
             if (focus < 0) focus = PickFocus(sim);
             Console.WriteLine($"  Nahaufnahme: Ameise {focus}");
 
+            var traceCsv = new StringBuilder("t,mode,state,gaitSpeed,progress,stepLength,bodyMmS,logMmS,cell\n");
             var prevFeet = new float3[n * RigLayout.Legs];
             var prevSwing = new byte[n * RigLayout.Legs];
             for (int k = 0; k < prevFeet.Length; k++) { prevFeet[k] = rig.Legs[k].foot; prevSwing[k] = rig.Legs[k].swing; }
@@ -157,6 +161,23 @@ namespace ColonyLab
                         }
                         prevFeet[li] = L.foot; prevSwing[li] = L.swing;
                     }
+                    // Körperhaltung: Knick Kopf-Brust-Hinterleib, Höhe der Brust über den Füßen, Füße in der Luft im Stand
+                    float3 ax1 = math.normalizesafe(b.head - b.thorax), ax2 = math.normalizesafe(b.thorax - b.gaster);
+                    float bend = math.degrees(math.acos(math.clamp(math.dot(ax1, ax2), -1f, 1f)));
+                    bends.Add(bend);
+                    float3 feetMean = 0; int airFeet = 0;
+                    for (int k = 0; k < RigLayout.Legs; k++)
+                    {
+                        var L = rig.Legs[i * RigLayout.Legs + k];
+                        feetMean += L.foot;
+                        if (L.swing != 0) airFeet++;
+                    }
+                    feetMean /= RigLayout.Legs;
+                    heights.Add(math.dot(b.thorax - feetMean, b.up) * 10f);
+                    int ab0 = i * RigLayout.JointsPerAnt + RigLayout.Legs * 3;
+                    antTip.Add(math.dot(rig.Joints[ab0 + 2] - b.head, b.up) * 10f);
+                    antFwd.Add(math.dot(rig.Joints[ab0 + 2] - b.head, math.normalizesafe(b.head - b.thorax)) * 10f);
+                    if (b.speed < 0.02f && md[i] != GaitMode.Groom) { stillFrames++; if (airFeet > 0) { stillAirFrames++; airByMode[Math.Min(4, (int)md[i]) * 8 + Math.Min(7, (int)an.state)]++; } }
                     if (md[i] == GaitMode.Walk && an.state != AntState.Queen)
                     {
                         float dp = b.gaitPhase - phasePrev[i];
@@ -182,6 +203,13 @@ namespace ColonyLab
                 }
                 pos.Add(p); mode.Add(md); state.Add(st); outside.Add(ou); dist.Add(ds);
 
+                if (traceCsv != null)
+                {
+                    var tb = motion.Bodies[focus]; var ta = ants.Ants[focus];
+                    traceCsv.AppendLine(string.Join(",", (f * fdt).ToString("F3", C), motion.Gait[focus].mode, ta.state, motion.Gait[focus].speed.ToString("F2", C),
+                        ta.progress.ToString("F2", C), ta.stepLength.ToString("F2", C), (tb.speed * 10).ToString("F2", C), (tb.vLog * 10).ToString("F2", C),
+                        $"{ta.cell.x} {ta.cell.y} {ta.cell.z}"));
+                }
                 var fb = motion.Bodies[focus];
                 var fj = new float3[RigLayout.JointsPerAnt];
                 for (int k = 0; k < fj.Length; k++) fj[k] = rig.Joints[focus * RigLayout.JointsPerAnt + k];
@@ -211,6 +239,7 @@ namespace ColonyLab
             int frames = pos.Count;
             var speedsIn = new List<double>(); var speedsOut = new List<double>();
             var bouts = new List<double>(); var pauses = new List<double>();
+            var boutsOut = new List<double>(); var pausesOut = new List<double>();
             var straight = new List<double>();
             long movingFrames = 0, activeFrames = 0, inSoil = 0, floating = 0, distFrames = 0;
             var modeCount = new long[5];
@@ -229,7 +258,7 @@ namespace ColonyLab
                     float d = dist[f][i];
                     distFrames++;
                     if (d < AntShape.Ride * 0.5f) inSoil++;
-                    if (d > AntShape.Ride * 3f) floating++;
+                    if (d > AntShape.Ride * 1.5f) floating++;
                     // Tempo über 0,2 s geglättet, mit Hysterese (an ab 1,5 mm/s, aus unter 0,5 mm/s)
                     int kw = Math.Max(1, Math.Min(f, (int)Math.Round(0.2 / fdt)));
                     float v = math.distance(pos[f][i], pos[f - kw][i]) / (kw * fdt);
@@ -241,11 +270,13 @@ namespace ColonyLab
                     else if (moving == mv) run += fdt;
                     else
                     {
-                        if (!first) (moving.Value ? bouts : pauses).Add(run); // erste (abgeschnittene) Phase nicht zählen
+                        // erste (abgeschnittene) Phase nicht zählen; Nest und draußen getrennt, Gräberinnen beim Graben zählen als Pause
+                        if (!first && st != AntState.Rest) (outside[f][i] ? (moving.Value ? boutsOut : pausesOut) : (moving.Value ? bouts : pauses)).Add(run);
                         first = false; moving = mv; run = fdt;
                     }
                     // Geradlinigkeit über je 1 cm Weg
                     if (!hasChord) { chordStart = pos[f][i]; pathAcc = 0; hasChord = true; }
+                    if (!outside[f][i]) { hasChord = false; continue; } // Geradlinigkeit nur draußen auf freier Fläche
                     pathAcc += math.distance(pos[f][i], pos[f - 1][i]);
                     if (pathAcc >= 1.0)
                     {
@@ -270,9 +301,10 @@ namespace ColonyLab
             rep.AppendLine($"| Tempo im Nest beim Laufen (Median / 90 %) | {F(Med(speedsIn))} / {F(P(speedsIn, 0.9))} mm/s | 7–8 mm/s ruhig in Gängen (Solenopsis, 2 Körperlängen/s) |");
             rep.AppendLine($"| Tempo draußen beim Laufen (Median / 90 %) | {F(Med(speedsOut))} / {F(P(speedsOut, 0.9))} mm/s | 25–45 mm/s offen (L. niger) |");
             rep.AppendLine($"| Anteil der Zeit in Bewegung (alle Arbeiterinnen) | {F(100.0 * movingFrames / Math.Max(1, activeFrames), "F0")} % | im Nest ~30–40 % (60 % stehen still, Temnothorax) |");
-            rep.AppendLine($"| Laufphasen (geom. Mittel / Median) | {F(GeoMean(bouts))} / {F(Med(bouts))} s | 8–10 s geom. Mittel (Temnothorax) |");
-            rep.AppendLine($"| Pausen (geom. Mittel / Median) | {F(GeoMean(pauses))} / {F(Med(pauses))} s | ~1,3 s geom. Mittel, meist < 0,8 s |");
-            rep.AppendLine($"| Geradlinigkeit je 1 cm Weg (Median) | {F(Med(straight), "F2")} | 0,88 Median (Camponotus) |");
+            rep.AppendLine($"| Laufphasen im Nest, arbeitende (geom. Mittel / Median) | {F(GeoMean(bouts))} / {F(Med(bouts))} s | 8–10 s geom. Mittel (Temnothorax, im Nest) |");
+            rep.AppendLine($"| Pausen im Nest, arbeitende (geom. Mittel / Median) | {F(GeoMean(pauses))} / {F(Med(pauses))} s | ~1,3 s geom. Mittel, meist < 0,8 s |");
+            rep.AppendLine($"| Laufphasen / Pausen draußen (geom. Mittel) | {F(GeoMean(boutsOut))} / {F(GeoMean(pausesOut))} s | Suchen: ~1,7 s laufen, ~0,4 s tasten (Melophorus) |");
+            rep.AppendLine($"| Geradlinigkeit je 1 cm Weg draußen (Median) | {F(Med(straight), "F2")} | 0,88 Median (Camponotus) |");
             rep.AppendLine($"| Schrittfrequenz beim Laufen | {F(strideHz)} Hz | 19 Hz bei ~30 mm/s (L. niger), langsamer = weniger |");
             rep.AppendLine($"| Putzen (Anteil Zeit) | {F(100.0 * modeCount[GaitMode.Groom] / Math.Max(1, activeFrames))} % | ~5 % (3–13 %) |");
             rep.AppendLine($"| Stopp / Begegnung (Anteil Zeit) | {F(100.0 * modeCount[GaitMode.Stop] / Math.Max(1, activeFrames))} % / {F(100.0 * modeCount[GaitMode.Meet] / Math.Max(1, activeFrames))} % | soziale Kontakte < 15 % |");
@@ -282,6 +314,11 @@ namespace ColonyLab
             rep.AppendLine($"- Körper steckt im Boden (Brust < halbe Höhe): {F(100.0 * inSoil / Math.Max(1, distFrames))} % der Bilder");
             rep.AppendLine($"- Körper schwebt (> 3× Höhe über Untergrund): {F(100.0 * floating / Math.Max(1, distFrames))} % der Bilder");
             rep.AppendLine($"- Fußrutschen in der Stützphase: {F(slipMmS, "F2")} mm/s im Mittel (ideal 0)");
+            rep.AppendLine($"- Stehende Ameisen (ohne Putzen) mit Fuß in der Luft: {F(100.0 * stillAirFrames / Math.Max(1, stillFrames))} % (Nachsetzen beim Anhalten ist normal)");
+            rep.AppendLine($"  (davon je Gang/Zustand: {string.Join(", ", Enumerable.Range(0, 40).Where(x => airByMode[x] > 0).Select(x => $"g{x / 8}/s{x % 8}={airByMode[x]}"))})");
+            rep.AppendLine($"- Knick Kopf-Brust-Hinterleib: Median {F(Med(bends), "F0")}°, 99 % unter {F(P(bends, 0.99), "F0")}° (Hals ±35° + Stielchen ±25°)");
+            rep.AppendLine($"- Fühlerspitze relativ zum Kopf: {F(Med(antFwd), "F2")} mm voraus, {F(Med(antTip), "F2")} mm über dem Kopf (Median; Ziel: voraus, eher tiefer)");
+            rep.AppendLine($"- Brust über der Fuß-Ebene: Median {F(Med(heights), "F2")} mm (Ziel ~0,5 mm)");
             rep.AppendLine($"- Notschritte (Fuß springt): {jumpSum} in {frames} Bildern ({F(jumpSum / Math.Max(1.0, activeFrames) * 100.0, "F2")} je 100 Ameisen-Bilder)");
             rep.AppendLine($"- Körper überlappen (Brust-Abstand < 0,45 mm): {F(100.0 * overlapFrames / Math.Max(1, pairChecks))} % der nahen Paare");
             rep.AppendLine();
@@ -293,6 +330,7 @@ namespace ColonyLab
             rep.AppendLine($"Rechenzeit: {sw.Elapsed.TotalSeconds:F0} s");
             File.WriteAllText(Path.Combine(dir, "motion.md"), rep.ToString());
 
+            File.WriteAllText(Path.Combine(dir, "fokus_verlauf.csv"), traceCsv.ToString());
             DrawTraces(sim, pos, state, Math.Min(frames, o.Fps * 20)).Save(Path.Combine(dir, "spuren.png"));
             DrawFilm(filmFrames, "NAHAUFNAHME AMEISE " + focus + " - JE 1/30 S").Save(Path.Combine(dir, "film.png"));
             DrawFilm(stateFrames.Select(s => (s.joints, s.body, s.mode, s.state)).ToList(), "TRAGEN / STOPP / PUTZEN / BEGEGNUNG").Save(Path.Combine(dir, "zustaende.png"));

@@ -107,7 +107,14 @@ namespace AntSim
 
             float stride = MotionParams.Stride(m, b.speed, s);
             bool grooming = g.mode == GaitMode.Groom;
-            bool still = a.state == AntState.Queen || g.mode == GaitMode.Still;
+            bool still = g.mode == GaitMode.Still;
+            bool moving = b.speed > 0.03f * s;
+            // Dreifuß ab ~0,5 Körperlängen/s, darunter Wellengang; Königin immer Wellengang (Zollikofer 1994)
+            float tripodW = a.state == AntState.Queen ? 0f : math.saturate((b.speed - 0.15f * s) / (0.2f * s));
+            // Wie viele Beine je Dreifuß-Gruppe setzen gerade schnell nach? (höchstens eins je Gruppe)
+            int forcedA = 0, forcedB = 0;
+            for (int k2 = 0; k2 < RigLayout.Legs; k2++)
+                if (legs[i * RigLayout.Legs + k2].swing == 2) { if (RigLayout.Tripod(k2) == 0) forcedA++; else forcedB++; }
 
             // ---------------- Beine ----------------
             for (int k = 0; k < RigLayout.Legs; k++)
@@ -119,9 +126,12 @@ namespace AntSim
                 float2 seg = RigLayout.Segments(k) * s;
                 float3 restL = RigLayout.Foot(k) * s;
 
-                // Phase dieses Beins: Gruppe B ist um eine halbe Periode versetzt
-                float ph = math.frac(b.gaitPhase + (RigLayout.Tripod(k) == 0 ? 0f : 0.5f));
-                float swingShare = 1f - duty;
+                // Phase dieses Beins. Schnell: Dreifuß (Gruppe B um eine halbe Periode versetzt).
+                // Sehr langsam, beim Anlaufen und bei der Königin: Wellengang von hinten nach vorne (L3 → L2 → L1).
+                float tripodOff = RigLayout.Tripod(k) == 0 ? 0f : 0.5f;
+                float waveOff = (RigLayout.Pair(k) == 2 ? 0f : RigLayout.Pair(k) == 1 ? 1f / 3f : 2f / 3f) + (RigLayout.Side(k) > 0 ? 0.5f : 0f);
+                float ph = math.frac(b.gaitPhase + math.lerp(waveOff, tripodOff, tripodW) + (Hash01(i * 6 + k) - 0.5f) * 0.1f);
+                float swingShare = 1f - math.lerp(0.8f, duty, tripodW);
                 bool inSwing = ph < swingShare;
                 float sw = inSwing ? ph / swingShare : 0f;
 
@@ -146,20 +156,27 @@ namespace AntSim
                     float c = math.sin(time * 9f + i);
                     L.foot = b.head + fwd * (0.03f + 0.02f * c) * s + side * (g.groomSide * 0.025f) * s - upB * 0.01f * s;
                     L.swing = 2;
-                    L.t = 0.5f;
+                    L.t = 0f;
                     L.planted = L.foot;
                     L.target = tgt;
                 }
                 else if (L.swing == 2)
                 {
                     // Nachsetz-Schritt (nach dem Putzen, beim Drehen auf der Stelle, wenn der Körper geschoben wurde)
-                    L.t += dt / 0.06f;
+                    L.t += dt / 0.08f;
                     L.target = tgt;
                     float e = math.saturate(L.t);
                     L.foot = math.lerp(L.planted, L.target, e * e * (3f - 2f * e)) + up * RigLayout.LegLift * s * math.sin(math.PI * e);
                     if (L.t >= 1f) { L.swing = 0; L.planted = L.foot = L.target; }
                 }
-                else if (inSwing && !still)
+                else if (L.swing == 1 && !moving)
+                {
+                    // angehalten mitten im Schritt: Fuß in ~80 ms fertig aufsetzen statt in der Luft zu bleiben
+                    L.swing = 2;
+                    L.t = 0f;
+                    L.planted = L.foot;
+                }
+                else if (inSwing && !still && moving)
                 {
                     if (L.swing == 0) { L.swing = 1; L.planted = L.foot; } // abheben
                     L.target = tgt;
@@ -176,12 +193,16 @@ namespace AntSim
                         L.planted = L.target;
                         L.foot = L.planted;
                     }
-                    // Fuß zu weit weg (Körper geschoben, gedreht, Untergrund weggebrochen): schnell nachsetzen
-                    if (math.distance(hip, L.foot) > maxR || math.distance(L.foot, tgt) > math.max(stride, 0.08f * s) * 1.3f)
+                    // Fuß zu weit weg (Körper geschoben, gedreht, Untergrund weggebrochen): schnell nachsetzen,
+                    // höchstens ein Bein je Dreifuß-Gruppe gleichzeitig
+                    bool groupFree = RigLayout.Tripod(k) == 0 ? forcedA == 0 : forcedB == 0;
+                    bool tooFar = math.distance(hip, L.foot) > maxR || math.distance(L.foot, tgt) > math.max(stride * 0.6f + stride * duty * 0.5f, 0.1f * s);
+                    if (tooFar && (groupFree || math.distance(hip, L.foot) > maxR))
                     {
                         L.swing = 2;
                         L.t = 0f;
                         L.planted = L.foot;
+                        if (RigLayout.Tripod(k) == 0) forcedA++; else forcedB++;
                     }
                 }
                 legs[li] = L;
@@ -196,29 +217,34 @@ namespace AntSim
 
             // ---------------- Fühler ----------------
             bool walking = g.mode == GaitMode.Walk && g.speed > 0.01f;
-            bool carry = a.state == AntState.Carry;
+            bool carry = a.state == AntState.Carry || a.state == AntState.BroodCarry;
+            float4 nz = b.antennaNoise;
             float ph2 = b.antennaPhase * 6.2832f;
             for (int sd = 0; sd < 2; sd++)
             {
                 float sideSign = sd == 0 ? -1f : 1f;
                 float3 baseP = b.head + fwd * 0.03f * s + side * sideSign * 0.013f * s + upB * 0.016f * s;
                 // Grundhaltung: Schaft schräg nach vorne-außen-oben, Geißel nach vorne-unten
-                float yaw = 0.55f, pitch = 0.35f, fYaw = 0.15f, fPitch = -0.55f;
+                float yaw = 0.55f, pitch = 0.45f, fYaw = 0.15f, fPitch = -0.8f;
+                float nYaw = sd == 0 ? nz.x : nz.y, nPitch = sd == 0 ? nz.z : nz.w;
                 if (walking)
                 {
-                    // abwechselnd links/rechts schwingen, Geißelspitze tippt auf den Boden
+                    // abwechselnd links/rechts schwingen plus Zufall; auf der Spur eng und tief (Spitze tippt 1–1,5 mm
+                    // vor dem Kopf auf den Boden), beim Erkunden weit (±60°)
+                    bool trail = g.onTrail != 0 || carry;
+                    float ampY = trail ? 0.2f : 0.55f;
                     float sweep = math.sin(ph2 + sd * math.PI);
-                    yaw += 0.3f * sweep;
-                    fYaw += 0.2f * sweep;
-                    fPitch += -0.25f * math.max(0f, math.sin(2f * ph2 + sd * 1.3f));
-                    if (carry) { pitch += 0.25f; fPitch += 0.3f; } // mit Korn: Fühler höher
+                    yaw += ampY * (0.6f * sweep + 0.6f * nYaw);
+                    fYaw += 0.15f * sweep;
+                    fPitch += (trail ? -0.35f : -0.15f) - 0.2f * math.max(0f, math.sin(2f * ph2 + sd * 1.3f)) + 0.1f * nPitch;
+                    if (carry) { pitch += 0.25f; fPitch += 0.3f; } // mit Last: Fühler höher
                 }
                 else if (g.mode == GaitMode.Stop)
                 {
                     // Tasten: weite, unabhängige Bewegungen, schnell
-                    float n1 = math.sin(ph2 * (1f + 0.3f * sd) + sd * 2f);
-                    float n2 = math.sin(ph2 * 1.7f + sd);
-                    yaw += 0.5f * n1;
+                    float n1 = 0.5f * math.sin(ph2 * (1f + 0.3f * sd) + sd * 2f) + 0.8f * nYaw;
+                    float n2 = 0.5f * math.sin(ph2 * 1.7f + sd) + 0.7f * nPitch;
+                    yaw += 0.55f * n1;
                     pitch += 0.15f * n2;
                     fPitch += -0.35f * (0.5f + 0.5f * n2);
                 }
@@ -239,8 +265,8 @@ namespace AntSim
                 else
                 {
                     // Ruhe: kleine, langsame Bewegungen
-                    yaw += 0.12f * math.sin(ph2 + sd * 2.1f);
-                    fPitch += -0.15f;
+                    yaw += 0.12f * math.sin(ph2 + sd * 2.1f) + 0.1f * nYaw;
+                    fPitch += -0.15f + 0.05f * nPitch;
                 }
 
                 float3 dirS = Dir(fwd, side * sideSign, upB, yaw, pitch);
@@ -267,6 +293,13 @@ namespace AntSim
                 L.init = 0;
                 legs[li] = L;
             }
+        }
+
+        static float Hash01(int i)
+        {
+            uint h = (uint)i * 2654435761u;
+            h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+            return (h & 0xFFFFFF) / 16777216f;
         }
 
         /// <summary>Richtung aus Gier (nach außen) und Nick (nach oben) relativ zur Körperachse.</summary>

@@ -38,6 +38,8 @@ namespace AntSim
         public float jitter;    // langsam schwankendes Tempo (Ornstein-Uhlenbeck)
         public float ramp;      // 0..1 Anlaufen nach einem Stopp
         public float speed;     // Ergebnis: Tempo-Faktor für AntDecideJob (0 = steht)
+        public float hesitate;  // > 0: zögert gerade (s)
+        public byte onTrail;    // 1 = läuft auf einer Duftspur (Fühler eng und tief)
         public float mean;      // gleitender Mittelwert des Tempos ohne Ausgleich (für keepThroughput)
         public int groomSide;   // welcher Fühler geputzt wird (-1 / +1)
         public Unity.Mathematics.Random rng;
@@ -48,8 +50,8 @@ namespace AntSim
     {
         public byte enabled, keepThroughput;
         public float walkBout, stopTime, groomShare, groomTime, meetRate, meetTime, carryFocus, restSlow;
-        public float speedJitter, rampTime, surfaceSpeed;
-        public float meander, meanderWave, wander, follow, strideBodyLengths, antennaHz, antennaSearchHz, bodyPush;
+        public float speedJitter, rampTime, surfaceSpeed, nestSpeed, maxBoost, restPause;
+        public float meander, meanderWave, wander, follow, strideBodyLengths, antennaHz, antennaSearchHz, bodyPush, maxStepHz;
 
         public static MotionParams From(MotionSettings s) => new MotionParams
         {
@@ -59,10 +61,12 @@ namespace AntSim
             meetRate = math.max(0f, s.meetRate), meetTime = math.max(0f, s.meetTime),
             carryFocus = math.max(0.1f, s.carryFocus), restSlow = math.max(1f, s.restSlow),
             speedJitter = math.max(0f, s.speedJitter), rampTime = math.max(0.01f, s.rampTime),
-            surfaceSpeed = math.max(0.1f, s.surfaceSpeed),
+            surfaceSpeed = math.max(0.1f, s.surfaceSpeed), nestSpeed = math.max(0.1f, s.nestSpeed),
+            maxBoost = math.max(1f, s.maxBoost), restPause = math.max(0f, s.restPause),
             meander = s.meander, meanderWave = math.max(0.05f, s.meanderWave), wander = s.wander,
             follow = math.max(0.5f, s.follow), strideBodyLengths = math.max(0.1f, s.strideBodyLengths),
             antennaHz = s.antennaHz, antennaSearchHz = s.antennaSearchHz, bodyPush = s.bodyPush,
+            maxStepHz = math.max(2f, s.maxStepHz),
         };
 
         /// <summary>
@@ -71,9 +75,12 @@ namespace AntSim
         /// </summary>
         public static float Stride(in MotionParams m, float speed, float scale)
         {
+            // Schrittfrequenz f = 19 Hz · (v / 30 mm/s)^0,55 (L. niger 19 Hz), Schrittlänge = v / f.
+            // Über maxStepHz wird die Frequenz gedeckelt (sonst flimmern die Beine bei 30–60 Bildern/s), der Schritt wird länger.
             float bl = AntShape.Length * scale;
-            float f = math.pow(math.max(speed, 0.05f) / 3f, 0.45f);
-            return math.clamp(m.strideBodyLengths * f, 0.25f, 1.1f) * bl;
+            float v = math.max(speed, 0.05f);
+            float f = math.clamp(19f * math.pow(v / 3f, 0.55f), 2f, m.maxStepHz);
+            return math.clamp(v / f, 0.12f * bl, 1.1f * bl);
         }
     }
 
@@ -89,8 +96,6 @@ namespace AntSim
     [BurstCompile]
     public struct GaitTickJob : IJobParallelFor
     {
-        // Zustände aus dem Verhaltens-Thread (kommen dort neu dazu); hier als Zahl, damit es vorher schon baut.
-        const byte StateForage = 5, StateBroodCarry = 6;
 
         public MotionParams m;
         public float dt;
@@ -100,6 +105,7 @@ namespace AntSim
         [ReadOnly] public NativeArray<int> crowd;
         [ReadOnly] public NativeArray<int> heightMap;
         [ReadOnly] public NativeArray<int> initialHeight;
+        [ReadOnly] public NativeArray<float> trailPher;
         public NativeArray<AntGait> gait;
         public NativeArray<float> speed;
 
@@ -132,16 +138,17 @@ namespace AntSim
                 return;
             }
 
-            bool carry = a.state == AntState.Carry || a.state == StateBroodCarry;
+            bool carry = a.state == AntState.Carry || a.state == AntState.BroodCarry;
             bool rest = a.state == AntState.Rest;
             bool outside = AntUtil.AtSurface(grid, heightMap, initialHeight, a.cell);
-            bool searching = !carry && !rest && (outside || a.state == StateForage);
+            bool onTrail = trailPher[grid.Index(a.cell)] > 0.05f;
+            // Suchen draußen ohne Spur: oft kurz anhalten und tasten (Melophorus: alle ~1,7 s für ~0,4 s)
+            g.onTrail = (byte)(onTrail ? 1 : 0);
+            bool searching = !carry && !rest && !onTrail && (outside || a.state == AntState.Forage);
 
-            // Wie lang laufen, wie lang Pause? Trägerinnen laufen zielstrebig, Ruhende trödeln,
-            // Suchende draußen halten oft kurz zum Tasten an.
-            float bout = m.walkBout, pause = m.stopTime;
+            float bout = m.walkBout, pause = m.stopTime, pauseSigma = 0.8f;
             if (carry) bout *= m.carryFocus;
-            if (rest) { bout /= m.restSlow; pause *= m.restSlow; }
+            if (rest) { bout /= m.restSlow; pause = m.restPause; pauseSigma = 1.5f; } // Ruhende: lange Pausen mit langem Schwanz
             if (searching) { bout = math.min(bout, 1.7f); pause = math.min(pause, 0.4f); }
 
             g.timer -= dt;
@@ -149,7 +156,7 @@ namespace AntSim
             {
                 if (g.mode == GaitMode.Walk)
                 {
-                    if (!carry && g.rng.NextFloat() < m.groomShare)
+                    if (!carry && g.rng.NextFloat() < m.groomShare * (rest ? 2f : 1f))
                     {
                         g.mode = GaitMode.Groom;
                         g.timer = LogNormal(ref g.rng, m.groomTime, 0.6f);
@@ -158,7 +165,7 @@ namespace AntSim
                     else
                     {
                         g.mode = GaitMode.Stop;
-                        g.timer = LogNormal(ref g.rng, pause, 0.8f);
+                        g.timer = LogNormal(ref g.rng, pause, pauseSigma);
                     }
                 }
                 else
@@ -185,19 +192,27 @@ namespace AntSim
             g.jitter += -theta * g.jitter * dt + m.speedJitter * math.sqrt(2f * theta * dt) * Normal(ref g.rng);
             g.jitter = math.clamp(g.jitter, -0.6f, 0.8f);
 
+            // Kurzes Zögern beim Laufen: alle 1–3 s für 0,1–0,3 s langsamer (tastendes Laufen statt Fließband)
+            g.hesitate -= dt;
+            float hes = 1f;
+            if (g.hesitate > 0f) hes = 0.35f;
+            else if (g.rng.NextFloat() < dt / 2f) g.hesitate = g.rng.NextFloat(0.1f, 0.3f);
+
             float v = 0f;
             if (g.mode == GaitMode.Walk)
             {
                 g.ramp = math.min(1f, g.ramp + dt / m.rampTime);
-                v = (1f + g.jitter) * (0.3f + 0.7f * g.ramp);
+                v = (1f + g.jitter) * (0.3f + 0.7f * g.ramp) * hes;
             }
             // Durchsatz halten: gleitender Mittelwert des Tempos (ca. 2 min). Wer gerade viel steht, läuft danach
-            // etwas schneller, sodass im Mittel gleich viele Schritte entstehen wie ohne Pausen.
+            // etwas schneller (höchstens maxBoost), sodass im Mittel ähnlich viele Schritte entstehen wie ohne Pausen.
             float k = math.min(1f, dt / 120f);
             g.mean = g.mean <= 0f ? 1f : math.lerp(g.mean, v, k);
-            float boost = m.keepThroughput != 0 && !rest ? 1f / math.clamp(g.mean, 0.35f, 1f) : 1f;
-            if (outside && !rest) boost *= m.surfaceSpeed; // draußen viel schneller als im engen Gang
-            v *= boost;
+            float boost = m.keepThroughput != 0 && !rest ? math.min(m.maxBoost, 1f / math.max(g.mean, 0.2f)) : 1f;
+            // Ort: draußen viel schneller als im engen Gang; Lasten bremsen, Brut wird vorsichtig getragen
+            float place = outside && !rest ? m.surfaceSpeed * (carry ? 0.7f : 1f) : m.nestSpeed;
+            if (a.state == AntState.BroodCarry) place *= 0.7f;
+            v *= boost * place;
 
             g.speed = v;
             gait[i] = g;
@@ -381,7 +396,6 @@ namespace AntSim
     [BurstCompile]
     public struct BodyStepJob : IJobParallelFor
     {
-        const byte StateBroodCarry = 6;
         const float NeckLimit = 0.6f;     // rad, ±35°
         const float PetioleLimit = 0.45f; // rad, ±25°
 
@@ -441,7 +455,7 @@ namespace AntSim
 
             float3 up = b.up;
             bool walking = g.mode == GaitMode.Walk && g.speed > 0.01f;
-            bool carry = a.state == AntState.Carry || a.state == StateBroodCarry;
+            bool carry = a.state == AntState.Carry || a.state == AntState.BroodCarry;
 
             // Tempo der logischen Lage (geglättet): so schnell soll der Körper laufen
             float vLog = math.distance(logical, b.logPrev) / math.max(dt, 1e-4f);
@@ -557,7 +571,7 @@ namespace AntSim
             // ---- Weg und Gang-Phase (aus der Bewegung der Brust) ---------------------------------------------
             float3 dT = b.thorax - oldThorax;
             float moved = math.dot(dT, heading);
-            float3 axisNow = math.normalizesafe(b.head - b.gaster, heading);
+            float3 axisNow = math.normalizesafe(b.thorax - b.gaster, heading); // ohne Hals: Kopfschwenken treibt die Beine nicht
             float yaw = math.acos(math.clamp(math.dot(axisNow, b.axisPrev), -1f, 1f));
             b.axisPrev = axisNow;
             b.speed = math.lerp(b.speed, math.length(dT) / math.max(dt, 1e-4f), 1f - math.exp(-8f * dt));
@@ -677,7 +691,7 @@ namespace AntSim
             return new GaitTickJob
             {
                 m = mp, dt = dt, grid = soil.Grid, crowdGrid = colony.CrowdGrid, ants = colony.Ants, crowd = colony.Crowd,
-                heightMap = soil.HeightMap, initialHeight = soil.InitialHeight, gait = Gait, speed = Speed,
+                heightMap = soil.HeightMap, initialHeight = soil.InitialHeight, trailPher = colony.TrailPher, gait = Gait, speed = Speed,
             }.Schedule(Gait.Length, 64, h);
         }
 
