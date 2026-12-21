@@ -107,7 +107,7 @@ namespace AntSim
         a.carryTime = 0.0f;
         a.foodTrip = 0;
         m.guide = ForageGuide::None; m.first = ForageGuide::None;
-        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 0; m.lost = 0; m.pull = 0.0f; m.source = -1;
+        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.lost = 0; m.pull = 0.0f; m.source = -1;
         m.encounters = 0.0f;
         m.visited = 0;
         m.want = ForageSource::Sugar;
@@ -328,14 +328,14 @@ namespace AntSim
             if (knows)
             {
                 if (math::dot(d[k], goal) < 0.0f) continue;
-                if (m.forkCool > 0 && math::dot(d[k], h) < 0.5f) continue;
+                if (m.forkCool > 30 && math::dot(d[k], h) < 0.5f) continue; // erst in den gewählten Ast hinein, danach der stärksten Spur nach
             }
             else if (!atExit)
             {
                 // Die Spur hat keine Richtung; dass sie vom Nest weg soll, weiß sie aus der Wegintegration
                 if (fromNest > 8.0f && math::dot(d[k], away) < -0.25f) continue;
                 if (math::dot(d[k], h) < -0.2f) continue;
-                if (m.forkCool > 0 && math::dot(d[k], h) < 0.5f) continue;
+                if (m.forkCool > 30 && math::dot(d[k], h) < 0.5f) continue; // erst in den gewählten Ast hinein, danach der stärksten Spur nach
             }
             v[k] = 0.5f * (SmellAt(p + d[k] * 6.0f) + SmellAt(p + d[k] * 12.0f));
         }
@@ -362,7 +362,7 @@ namespace AntSim
             if (knows) f.naiveCap = 1.0f; // die Kappung gilt nur für Unerfahrene
             if (a.rng.NextFloat() >= ForkChance(f, v[b1], v[b2])) pick = b2;
             m.commit = 8;
-            m.forkCool = 40;
+            m.forkCool = 40; // so lange kein neues Losen, sonst häufen sich die Fehlgriffe
             m.ev |= ForagerMind::EvFork;
         }
         // Drehung folgt (links − rechts) / (links + rechts) (Perna 2012)
