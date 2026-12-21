@@ -409,6 +409,14 @@ def marker_center(path, dest):
     return unreal.Vector(c.x, c.y, c.z)
 
 
+def setp(obj, prop, val):
+    """Setzt eine Eigenschaft; heißt sie in dieser Unreal-Version anders, nur Warnung statt Abbruch."""
+    try:
+        obj.set_editor_property(prop, val)
+    except Exception as e:  # noqa: BLE001
+        warn("%s.%s nicht gesetzt: %s" % (type(obj).__name__, prop, e))
+
+
 def spawn(cls, loc, rot=None, label=None):
     sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     a = sub.spawn_actor_from_class(cls, loc, rot or unreal.Rotator(0, 0, 0))
@@ -561,12 +569,12 @@ def build():
     # gleiche Helligkeiten wie die Unity-Szene: Himmel = HDRI 1:1, Fenster-Sonne, Schreibtischlampe
     sky = spawn(unreal.SkyLight, fr.p((0, h + 20, 0)), None, "Himmel_Zimmer")
     sc = sky.light_component
-    sc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-    sc.set_editor_property("real_time_capture", hdri is None)
+    setp(sc, "mobility", unreal.ComponentMobility.MOVABLE)
+    setp(sc, "real_time_capture", hdri is None)
     if hdri is not None:
-        sc.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
-        sc.set_editor_property("cubemap", hdri)
-    sc.set_editor_property("intensity", 1.0)
+        setp(sc, "source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
+        setp(sc, "cubemap", hdri)
+    setp(sc, "intensity", 1.0)
     try:
         sc.recapture_sky()
     except Exception:  # noqa: BLE001
@@ -577,12 +585,12 @@ def build():
     sun_dir = fr.d((0.45, -0.57, 0.68))  # Licht fällt von vorne links oben ein (wie Unity: Euler 35°, 33°)
     sun = spawn(unreal.DirectionalLight, fr.p((0, h, 0)), unreal.MathLibrary.make_rot_from_x(sun_dir), "Fensterlicht")
     lc = sun.light_component
-    lc.set_editor_property("intensity", 4.7)  # Lux; = 1,5 in Unity (π × 1,5)
-    lc.set_editor_property("source_angle", 0.53)
-    lc.set_editor_property("light_color", unreal.Color(242, 250, 255, 255))
-    lc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+    setp(lc, "intensity", 4.7)  # Lux; = 1,5 in Unity (π × 1,5)
+    setp(lc, "light_source_angle", 0.53)
+    setp(lc, "light_color", unreal.Color(242, 250, 255, 255))
+    setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
-        lc.set_editor_property("atmosphere_sun_light", hdri is None)
+        setp(lc, "atmosphere_sun_light", hdri is None)
     except Exception:  # noqa: BLE001
         pass
 
@@ -592,18 +600,18 @@ def build():
     lamp_target = tuple(scene.get("lampe_ziel", nah["ziel"] if nah else (0, scene.get("erdhoehe", 12) * 0.6, -d / 2)))
     lamp = spawn(unreal.SpotLight, fr.p(lamp_pos), fr.look(lamp_pos, lamp_target), "Lampe")
     pc = lamp.light_component
-    pc.set_editor_property("intensity_units", unreal.LightUnits.CANDELAS)
+    setp(pc, "intensity_units", unreal.LightUnits.CANDELAS)
     dist_m = math.dist(lamp_pos, lamp_target) / 100.0
-    pc.set_editor_property("intensity", 3.77 * dist_m * dist_m)  # ≈ 3,8 Lux am Nest (= 1,2 in Unity)
-    pc.set_editor_property("outer_cone_angle", 38.0)
-    pc.set_editor_property("inner_cone_angle", 20.0)
-    pc.set_editor_property("source_radius", 2.0)
-    pc.set_editor_property("soft_source_radius", 2.0)
-    pc.set_editor_property("attenuation_radius", 300.0)
-    pc.set_editor_property("temperature", 3600.0)
-    pc.set_editor_property("use_temperature", True)
+    setp(pc, "intensity", 3.77 * dist_m * dist_m)  # ≈ 3,8 Lux am Nest (= 1,2 in Unity)
+    setp(pc, "outer_cone_angle", 38.0)
+    setp(pc, "inner_cone_angle", 20.0)
+    setp(pc, "source_radius", 2.0)
+    setp(pc, "soft_source_radius", 2.0)
+    setp(pc, "attenuation_radius", 300.0)
+    setp(pc, "temperature", 3600.0)
+    setp(pc, "use_temperature", True)
     try:
-        pc.set_editor_property("allow_mega_lights", True)
+        setp(pc, "allow_mega_lights", True)
     except Exception as e:  # noqa: BLE001
         warn("MegaLights an der Lampe: %s" % e)
 
@@ -663,15 +671,15 @@ def build():
         cam = spawn(unreal.CineCameraActor, fr.p(c["pos"]), fr.look(c["pos"], c["ziel"]), c["name"])
         cc = cam.get_cine_camera_component()
         fb = cc.get_editor_property("filmback")
-        fb.set_editor_property("sensor_width", 36.0)
-        fb.set_editor_property("sensor_height", 20.25)
-        cc.set_editor_property("filmback", fb)
-        cc.set_editor_property("current_focal_length", float(c["brennweite"]))
-        cc.set_editor_property("current_aperture", float(c["blende"]) * (2.0 if c["name"] == "Kamera_Nah" else 1.0))
+        setp(fb, "sensor_width", 36.0)
+        setp(fb, "sensor_height", 20.25)
+        setp(cc, "filmback", fb)
+        setp(cc, "current_focal_length", float(c["brennweite"]))
+        setp(cc, "current_aperture", float(c["blende"]) * (2.0 if c["name"] == "Kamera_Nah" else 1.0))
         fs = cc.get_editor_property("focus_settings")
-        fs.set_editor_property("focus_method", unreal.CameraFocusMethod.MANUAL)
-        fs.set_editor_property("manual_focus_distance", math.dist(c["pos"], c["ziel"]) * s)
-        cc.set_editor_property("focus_settings", fs)
+        setp(fs, "focus_method", unreal.CameraFocusMethod.MANUAL)
+        setp(fs, "manual_focus_distance", math.dist(c["pos"], c["ziel"]) * s)
+        setp(cc, "focus_settings", fs)
         if first is None:
             first = cam
             try:
@@ -695,7 +703,7 @@ def build():
     log("fertig: Szene %s gespeichert (%d Ameisen, %.1f h simuliert)" % (LEVEL, scene.get("ameisen", 0), scene.get("stunden", 0)))
     unreal.EditorDialog.show_message("AntsEverywhere Bildtest",
                                      "Die Szene ist aufgebaut und gespeichert.\n\n"
-                                     "Die Ansicht zeigt jetzt die Nahaufnahme-Kamera. Weitere Kameras: im Fenster 'Outliner' "
-                                     "rechts auf Kamera_Total / Kamera_Seite / Kamera_Oben rechtsklicken -> 'Pilot'.\n"
+                                     "Die Ansicht zeigt jetzt die Nahaufnahme-Kamera. Weitere Kameras: Menü oben 'AntsEverywhere' -> Ansicht 1-4.\n"
+                                     "Drehen: im Outliner 'Sand' anklicken, F drücken, dann Alt + linke Maustaste ziehen.\n"
                                      "Oben 'Play' (grüner Pfeil) zeigt die Nahaufnahme im Spiel-Modus.",
                                      unreal.AppMsgType.OK)

@@ -63,6 +63,39 @@ def _run_build():
     _job_handle = unreal.register_slate_post_tick_callback(_job_tick)
 
 
+CAMS = (("Kamera_Nah", "Ansicht 1: Nahaufnahme"), ("Kamera_Total", "Ansicht 2: ganzes Terrarium"),
+        ("Kamera_Seite", "Ansicht 3: zweite Seite"), ("Kamera_Oben", "Ansicht 4: von oben"))
+
+
+def goto_cam(name):
+    """Springt mit der Editor-Ansicht an die Stelle einer Bildtest-Kamera (wie Taste 1-4 in Unity)."""
+    actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
+    cam = next((a for a in actors if a.get_actor_label() == name), None)
+    if cam is None:
+        unreal.log_warning("[Bildtest] Kamera %s nicht gefunden" % name)
+        return
+    les = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    try:
+        les.eject_pilot_level_actor()
+    except Exception:  # noqa: BLE001
+        pass
+    unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(
+        cam.get_actor_location(), cam.get_actor_rotation())
+
+
+def slow_camera():
+    """Das Terrarium ist nur ~30 cm groß: Editor-Kamera und Mausrad deutlich langsamer stellen."""
+    try:
+        st = unreal.get_default_object(unreal.LevelEditorViewportSettings)
+    except Exception:  # noqa: BLE001
+        return
+    for prop, val in (("camera_speed", 1), ("camera_speed_scalar", 0.1), ("mouse_scroll_camera_speed", 1)):
+        try:
+            st.set_editor_property(prop, val)
+        except Exception as e:  # noqa: BLE001
+            unreal.log_warning("[Bildtest] Kameratempo %s: %s" % (prop, e))
+
+
 def _add_menu():
     menus = unreal.ToolMenus.get()
     main = menus.find_menu("LevelEditor.MainMenu")
@@ -75,6 +108,13 @@ def _add_menu():
     entry.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, "",
                              "import importlib, bildtest_aufbau, init_unreal; importlib.reload(bildtest_aufbau); init_unreal._run_build()")
     sub.add_menu_entry("Bildtest", entry)
+    for name, label in CAMS:
+        e = unreal.ToolMenuEntry(name="Bildtest_" + name, type=unreal.MultiBlockType.MENU_ENTRY)
+        e.set_label(label)
+        e.set_tool_tip("Ansicht an die Stelle von %s setzen; danach frei mit Maus bewegen" % name)
+        e.set_string_command(unreal.ToolMenuStringCommandType.PYTHON, "",
+                             "import init_unreal; init_unreal.goto_cam('%s')" % name)
+        sub.add_menu_entry("Ansichten", e)
     menus.refresh_all_widgets()
 
 
@@ -89,6 +129,7 @@ def _on_tick(_dt):
     if _ticks < 30:
         return
     unreal.unregister_slate_post_tick_callback(_handle)
+    slow_camera()
     try:
         _add_menu()
     except Exception:  # noqa: BLE001
