@@ -82,6 +82,7 @@ private:
 
 	bool bBuilt = false;
 	bool bLayoutDone = false;
+	int32 LayoutFrames = 0;
 	bool bShown = true;
 	float Day = 1.f;
 	float TextTimer = 0.f;
