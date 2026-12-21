@@ -350,6 +350,7 @@ namespace AntSim
             {
                 int j = cellItems[k];
                 if (j == i) continue;
+                if (math::cmax(math::abs(ants[j].cell - a.cell)) > p.contactCells) continue; // wie in Reach: zu weit (vorgezogen, spart die übrigen Prüfungen)
                 Ant o = ants[j];
                 AntFood g = food[j];
                 if (!Free(j, g, o) || o.state == AntState::Queen) continue;
@@ -489,6 +490,7 @@ namespace AntSim
             {
                 int j = cellItems[k];
                 if (j == i) continue;
+                if (math::cmax(math::abs(ants[j].cell - a.cell)) > p.contactCells) continue; // wie in Reach: zu weit (vorgezogen, spart die übrigen Prüfungen)
                 Ant o = ants[j];
                 AntFood g = food[j];
                 if (!Free(j, g, o)) continue;
@@ -576,6 +578,7 @@ namespace AntSim
             {
                 int j = cellItems[k];
                 if (j == i) continue;
+                if (math::cmax(math::abs(ants[j].cell - a.cell)) > p.contactCells) continue; // wie in Reach: zu weit (vorgezogen, spart die übrigen Prüfungen)
                 Ant o = ants[j];
                 if (!Free(j, food[j], o)) continue;
                 if (o.state != AntState::Rest && o.state != AntState::Queen && gait[j].mode != GaitMode::Stop) continue;

@@ -24,6 +24,9 @@ namespace AntSim
         // Fremde
         float recognize = 0.95f;        // Chance, eine Fremde beim Betasten zu erkennen
         float boldColony = 100.0f;      // Kolonie dieser Größe greift in der Hälfte der Fälle an, kleinere fliehen eher
+        float scentBold = 0.5f;         // Alarmduft macht angriffslustig: Mut × (1 + scentBold × Erregung)
+        float queenCalm = 0.7f;         // Königinnenduft dämpft Angriffe (Mut nahe der Königin, Zahl ist Annahme)
+        float aphidGuard = 1.5f;        // Mut an der Blattlauspflanze (Zahl ist Annahme)
         float biteIntruder = 0.02f;     // Schaden je s, den eine Angreiferin der Fremden zufügt (1 = tot)
         float biteBack = 0.01f;         // Schaden je s, den die Fremde einer Angreiferin zufügt
         float acidEmit = 0.5f;          // Ameisensäure je s im Kampf (vertreibt)
@@ -31,6 +34,9 @@ namespace AntSim
         float intrudersPerDay = 0.0f;   // Fremde kommen von selbst (0 = nie; feste, sichere Umgebung)
         // Störung und Flucht
         float disturbTime = 45.0f;      // so lange (s) hält eine Störung den Alarm wach
+        float lightShock = 0.7f;        // Stärke der Störung, wenn im Dunkeln plötzlich Licht angeht (Annahme)
+        float leaveStress = 0.5f;       // ab dieser Dauerstörung räumt eine kleine Kolonie ohne tiefe Kammer das Nest (Annahme)
+        float campTime = 60.0f;         // so lange (s) wartet sie draußen, wenn alle Brut dort ist (Annahme)
         float evacTime = 600.0f;        // so lange (s) bleiben Brut und Königin danach in der tiefen Kammer
     };
 }

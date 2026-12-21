@@ -101,6 +101,7 @@ namespace AntSim
         float tempRef = 22.0f;          // bei dieser Temperatur gilt das eingestellte Tempo (°C; so wurde es abgeglichen)
         float tempMin = 5.0f;           // darunter wird nicht langsamer gerechnet (°C, Kältestarre nicht nachgebildet)
         float tempMax = 35.0f;          // darüber nicht schneller (°C)
+        float wallSpeed = 0.75f;        // an Wand und Decke (nichts Festes unter ihr) so viel langsamer als waagrecht
         // ---- Verkehr im Gang (wirkt auf die Simulation): Platz je Gangstelle = Gangbreite / Körperbreite
         bool traffic = true;            // Aus = Ameisen drängen sich ohne Rücksicht durch enge Gänge
         float laneAir = 5.0f;           // so viele freie Nachbarzellen (von 26) braucht eine Ameise als Spur

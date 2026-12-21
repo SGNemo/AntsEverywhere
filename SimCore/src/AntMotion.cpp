@@ -23,6 +23,7 @@ namespace AntSim
         p.tempRef = s->tempRef;
         p.tempMin = s->tempMin;
         p.tempMax = math::max(s->tempMin, s->tempMax);
+        p.wallSpeed = math::clamp(s->wallSpeed, 0.1f, 1.0f);
         p.walkBout = math::max(0.05f, s->walkBout);
         p.stopTime = math::max(0.0f, s->stopTime);
         p.groomShare = math::saturate(s->groomShare);
@@ -189,6 +190,12 @@ namespace AntSim
         // Wärme: Ameisen sind wechselwarm, das Tempo steigt um tempQ10 je +10 °C (Studien-Dokument)
         if (m.tempSpeed != 0 && world != nullptr && v > 0.0f)
             v *= MotionParams::TempFactor(m, world->Habitat.TemperatureAt(*world, a.cell));
+        // Wand und Decke: etwas langsamer als waagrecht (Oecophylla ~75 %)
+        if (v > 0.0f && cells.Length() > 0 && m.wallSpeed < 1.0f)
+        {
+            int3 below = a.cell + int3(0, -1, 0);
+            if (grid.InBounds(below) && cells[grid.Index(below)] == CellType::Air) v *= m.wallSpeed;
+        }
 
         if (world != nullptr && world->Year.On && i < world->Year.Torpid.Length() && world->Year.Torpid[i] > 0.0f) v = 0.0f; // Kälte- oder Hitzestarre
         g.speed = v;
@@ -1081,6 +1088,7 @@ namespace AntSim
         job.food = Food.Food;
         job.starveSlow = Food.Settings != nullptr && Food.Settings->enabled ? math::saturate(Food.Settings->starveSlow) : 0.0f;
         job.world = colony->World;
+        job.cells = soil->Cells;
         job.gait = Gait;
         job.speed = Speed;
         ScheduleParallel(job, Gait.Length(), 64, "GaitTickJob");

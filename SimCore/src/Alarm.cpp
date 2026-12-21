@@ -23,7 +23,11 @@ namespace AntSim
         lo = w.Ants.CrowdGrid.size; hi = int3(-1, -1, -1);
         scentOn = false;
         safe = -1;
-        disturbLeft = evacLeft = guardNeed = shook = 0.0f;
+        disturbLeft = evacLeft = guardNeed = shook = returnTime = 0.0f;
+        camp = int3(0, -1, 0);
+        returning = false;
+        lamp = w.Habitat.On ? w.Habitat.LampOn() : 0.0f;
+        lampMode = w.Habitat.On ? w.Habitat.LightMode : 0;
         rng = Random((w.Seed * 2654435769u + 1013904223u) | 1u);
     }
 
@@ -86,6 +90,13 @@ namespace AntSim
         // Halter klopft oder öffnet den Deckel: jede neue Erschütterung ist eine Störung
         if (w.Habitat.On && w.Habitat.Vibration > shook + 0.05f) Disturb(w, w.Habitat.Vibration);
         shook = w.Habitat.On ? w.Habitat.Vibration : 0.0f;
+        // plötzlich Licht im Dunkeln (Halter schaltet es ein; auch Rotlicht nehmen sie wahr, Depickère 2004). Die Dämmerung stört nicht.
+        if (w.Habitat.On)
+        {
+            float now = w.Habitat.LightMode == HabitatLight::Red ? 0.5f : w.Habitat.LampOn();
+            if (w.Habitat.LightMode != lampMode && now > lamp + 0.4f) Disturb(w, s.lightShock * (now - lamp));
+            lamp = now; lampMode = w.Habitat.LightMode;
+        }
         guardNeed *= math::exp(-tickSeconds / math::max(1.0f, s.guardTime));
         if (s.intrudersPerDay > 0.0f && rng.NextFloat() < s.intrudersPerDay * w.Clock.dayStep) AddIntruders(w, 1);
 
@@ -249,7 +260,12 @@ namespace AntSim
         float colony = size / (size + math::max(1.0f, s.boldColony));
         float group = 0.4f + 0.6f * (float)friends / ((float)friends + 2.0f);
         float age = math::lerp(0.4f, 1.0f, math::saturate(w.Bio[i].ageDays / 80.0f));
-        return colony * group * age;
+        // Undecan macht angriffslustig, der Königinnenduft dämpft Angriffe; an der Blattlauspflanze verteidigen sie ihre Läuse
+        float mood = 1.0f + s.scentBold * w.Bio[i].excite;
+        int3 c = w.Ants.Ants[i].cell;
+        if (w.Year.Clock.queenDead == 0 && math::length(float3(c - w.Ants.Ants[0].cell)) < 20.0f) mood *= s.queenCalm;
+        if (w.Habitat.On && math::length((w.Habitat.Item(HabitatItem::Plant).pos - float3(c)).xz()) < 15.0f) mood *= s.aphidGuard;
+        return math::saturate(colony * group * age * mood);
     }
 
     // ------------------------------------------------------------------------------------------------ Fremde
@@ -305,7 +321,7 @@ namespace AntSim
                 if (!mine)
                 {
                     // Kontakt mit den Fühlern: betasten. Wer trägt, flieht oder schon kämpft, nicht.
-                    if (o.kind == OrderKind::Flee || (o.kind >= OrderKind::Inspect && o.kind != OrderKind::Guard) || a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry) continue;
+                    if (o.kind == OrderKind::Flee || (o.kind >= OrderKind::Inspect && o.kind != OrderKind::Guard && o.kind != OrderKind::Tend) || a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry) continue;
                     if (o.kind == OrderKind::WasteCarry || !walk.Reach(a.cell, c, 2) || rng.NextFloat() > 0.8f * dt) continue;
                     o = AntOrder();
                     o.kind = OrderKind::Inspect; o.walk = OrderWalk::Stay; o.item = k; o.target = c;
@@ -461,43 +477,97 @@ namespace AntSim
         return best;
     }
 
+    /// Platz draußen für ein Nest, das geräumt wird: ebener Boden 5 cm vom Eingang, abseits von Schalen und Abfall.
+    bool Alarm::FindCamp(SimWorld& w, const OrderWalker& walk)
+    {
+        const GridInfo& g = walk.grid;
+        for (int n = 0; n < 40; n++)
+        {
+            float a = rng.NextFloat(0.0f, 6.2832f), r = rng.NextFloat(30.0f, 60.0f);
+            int3 c = w.Ants.NestEntrance + int3((int)(r * math::cos(a)), 0, (int)(r * math::sin(a)));
+            if (c.x < 6 || c.z < 6 || c.x >= g.size.x - 6 || c.z >= g.size.z - 6) continue;
+            c.y = g.size.y - 1;
+            while (c.y > 1 && walk.Air(c + int3(0, -1, 0))) c.y--;
+            bool floor;
+            if (!walk.Air(c) || !walk.AtSurface(c) || !walk.Standable(c, floor) || !floor || Habitat::Blocked(walk.liquid, g.Column(c), c.y)) continue;
+            if (w.Habitat.On && math::length((w.Habitat.Item(HabitatItem::Midden).pos - float3(c)).xz()) < 25.0f) continue;
+            camp = c;
+            return true;
+        }
+        return false;
+    }
+
+    // Drei Fälle: Brut und Königin in die tiefe Kammer (safe), kleine Kolonie räumt bei Dauerstörung ohne tiefe Kammer
+    // das Nest (camp, Lasius alienus) und holt danach alles zurück (returning).
     void Alarm::Evacuate(SimWorld& w, const OrderWalker& walk)
     {
+        const AlarmSettings& s = w.Ants.Settings->alarm;
         NativeArray<Ant> ants = w.Ants.Ants;
         NativeArray<AntOrder> orders = w.Ants.Orders;
         NativeArray<Brood> brood = w.Ants.BroodItems;
         const GridInfo& g = walk.grid;
-        bool on = Evacuating();
-        if (on && (safe < 0 || w.Tick % 100 == 13))
+        bool on = evacLeft > 0.0f;
+        if (on) returning = false;
+        if (on && ((safe < 0 && camp.y < 0) || w.Tick % 100 == 13))
         {
-            if (safe < 0 || w.Ants.Chambers[safe].w <= 0.0f) safe = SafeChamber(w);
-            std::vector<int> src;
-            if (safe >= 0)
+            if (camp.y < 0 && (safe < 0 || w.Ants.Chambers[safe].w <= 0.0f)) safe = SafeChamber(w);
+            if (safe <= 0 && camp.y < 0 && w.Habitat.On && w.Habitat.Stress >= s.leaveStress && (float)w.Ants.ActiveAnts() < s.boldColony && FindCamp(w, walk))
             {
-                int3 a, b;
-                ChamberUtil::Bounds(g, w.Ants.Chambers[safe], w.Ants.ChamberShape[safe], a, b);
+                Stats[AlarmStat::NestsLeft]++;
+                safe = -1; // Kammer 0 ist die Brutkammer selbst: tiefer geht es nicht
+            }
+            std::vector<int> src;
+            int3 a, b;
+            if (safe >= 0) ChamberUtil::Bounds(g, w.Ants.Chambers[safe], w.Ants.ChamberShape[safe], a, b);
+            else if (camp.y >= 0) { a = math::max(camp - 5, int3(0, 0, 0)); b = math::min(camp + 5, g.size - 1); }
+            if (safe >= 0 || camp.y >= 0)
                 for (int z = a.z; z <= b.z; z++)
                 for (int y = a.y; y <= b.y; y++)
                 for (int x = a.x; x <= b.x; x++)
-                    if (walk.Air(int3(x, y, z)) && ChamberUtil::Inside(int3(x, y, z), w.Ants.Chambers[safe], w.Ants.ChamberShape[safe])) src.push_back(g.Index(x, y, z));
-            }
-            OrderPath::Build(walk, src, DistSafe, safeQueue);
+                {
+                    int3 q(x, y, z);
+                    if (walk.Air(q) && (safe >= 0 ? ChamberUtil::Inside(q, w.Ants.Chambers[safe], w.Ants.ChamberShape[safe])
+                                                  : walk.AtSurface(q) && !walk.Air(q + int3(0, -1, 0)))) src.push_back(g.Index(x, y, z));
+                }
+            OrderPath::Build(walk, src, DistSafe, safeQueue, camp.y >= 0);
         }
-        Stats[AlarmStat::Evacuating] = on ? 1 : 0;
+        Stats[AlarmStat::Evacuating] = on || returning ? 1 : 0;
         Stats[AlarmStat::SafeChamber] = on ? safe : -1;
-        if (!on && safe < 0) return;
-        if (!on) safe = -1;
+        if (!on && safe < 0 && camp.y < 0) return;
+        if (!on && safe >= 0) safe = -1;
+        if (!on && camp.y >= 0 && !returning) { returning = true; returnTime = 0.0f; }
+        int outside = 0, helpers = 0;
+        if (returning)
+        {
+            returnTime += 20.0f * (float)SimWorld::TickSeconds;
+            for (int b = 0; b < brood.Length(); b++)
+                if (brood[b].stage != Brood::None && (brood[b].carrier != 0 || walk.AtSurface(brood[b].cell))) outside++;
+            for (int i = 1; i < ants.Length(); i++) if (orders[i].kind == OrderKind::EvacReturn) helpers++;
+        }
+        bool out = camp.y >= 0;
+        if (out && on && disturbLeft <= 0.0f)
+        {
+            // Alles draußen: nur noch kurz warten, das Lager ist trocken und offen
+            bool done = true;
+            for (int b = 0; b < brood.Length(); b++)
+                if (brood[b].stage != Brood::None && (brood[b].carrier != 0 || !walk.AtSurface(brood[b].cell))) done = false;
+            if (done) evacLeft = math::min(evacLeft, s.campTime);
+        }
+        int3 goal = returning ? w.Ants.NestEntrance : camp;
+        auto arrived = [&](int3 c) { return returning ? w.Ants.DistBrood[g.Index(c)] == 0 && !walk.AtSurface(c) : DistSafe[g.Index(c)] == 0; };
 
         // Königin
         AntOrder& qo = orders[0];
         ushort dq = DistSafe[g.Index(ants[0].cell)];
-        if (on && dq != 0 && dq != OrderPath::Far)
+        bool queenGo = returning ? !arrived(ants[0].cell) : on && dq != 0 && dq != OrderPath::Far;
+        if (queenGo)
         {
             if (qo.kind != OrderKind::EvacQueen) { qo = AntOrder(); qo.kind = OrderKind::EvacQueen; qo.wait = 5.0f; }
-            qo.walk = OrderWalk::Field; qo.field = OrderField::Safe;
+            qo.walk = OrderWalk::Field; qo.field = returning ? OrderField::BroodRoom : OrderField::Safe; qo.target = goal;
         }
         else if (on && qo.kind == OrderKind::EvacQueen) qo.walk = OrderWalk::Stay; // bleibt, bis es ruhig ist
         else qo = AntOrder();
+        if (returning && ((outside == 0 && !queenGo) || returnTime > 3600.0f)) { returning = false; camp.y = -1; }
 
         for (int i = 1; i < ants.Length(); i++)
         {
@@ -509,23 +579,38 @@ namespace AntSim
             {
                 bool holds = a.state == AntState::BroodCarry && a.broodItem == o.item && o.item >= 0 && o.item < brood.Length() && brood[o.item].stage != Brood::None;
                 if (!holds) { o = AntOrder(); continue; }
-                bool there = DistSafe[g.Index(a.cell)] == 0 && !walk.Air(a.cell + int3(0, -1, 0)) && rng.NextFloat() < 0.5f;
-                if (!there && on && o.time < 300.0f) continue;
+                bool active = on || returning;
+                if (active) { o.field = returning ? OrderField::BroodRoom : OrderField::Safe; o.target = goal; }
+                bool there = arrived(a.cell) && !walk.Air(a.cell + int3(0, -1, 0)) && rng.NextFloat() < 0.5f;
+                if (!there && active && o.time < (out ? 900.0f : 300.0f)) continue;
                 if (!there && walk.Air(a.cell + int3(0, -1, 0))) continue;
                 brood[o.item].cell = a.cell;
                 brood[o.item].carrier = 0;
-                if (there) Stats[AlarmStat::BroodEvacuated]++;
+                if (there && !returning) Stats[AlarmStat::BroodEvacuated]++;
+                if (there && returning) Stats[AlarmStat::BroodReturned]++;
                 a.state = AntState::Rest; a.broodItem = -1; a.carryTime = 0.0f;
                 o = AntOrder();
-                if (on) { o.kind = OrderKind::EvacReturn; o.walk = OrderWalk::Field; o.field = OrderField::BroodRoom; }
+                if (active) { o.kind = OrderKind::EvacReturn; o.walk = OrderWalk::Field; o.field = returning ? OrderField::Out : OrderField::BroodRoom; o.target = returning ? camp : w.Ants.NestEntrance; }
                 continue;
             }
-            if (!on) { if (evac) o = AntOrder(); continue; }
-            if (a.state != AntState::Rest || walk.AtSurface(a.cell)) { if (o.kind == OrderKind::EvacReturn) o = AntOrder(); continue; }
+            if (!on && !returning) { if (evac) o = AntOrder(); continue; }
+            bool surface = walk.AtSurface(a.cell);
+            // Durst geht vor: wer trocken wird, holt sich Wasser, statt weiter zu warten oder Brut zu suchen
+            if (out && w.Bio[i].water < 0.4f && w.Bio[i].excite < s.exciteAct)
+            {
+                if (o.kind == OrderKind::Flee || o.kind == OrderKind::Alarmed || o.kind == OrderKind::EvacReturn) o = AntOrder();
+                continue;
+            }
+            if (out && !returning && o.kind == OrderKind::Flee)
+            {
+                // das ganze Nest läuft hinaus und wartet dort
+                o.walk = DistSafe[g.Index(a.cell)] == 0 ? OrderWalk::Wander : OrderWalk::Field; o.field = OrderField::Safe; o.target = camp;
+            }
+            bool ready = a.state == AntState::Rest || (returning && (a.state == AntState::Explore || (a.state == AntState::Forage && surface)));
+            if (!ready || (surface && !out)) { if (o.kind == OrderKind::EvacReturn) o = AntOrder(); continue; }
             if (o.kind != OrderKind::None && o.kind != OrderKind::EvacReturn && o.kind != OrderKind::Alarmed && o.kind != OrderKind::Flee) continue;
-            ushort da = DistSafe[g.Index(a.cell)];
-            if (da == OrderPath::Far) continue;
-            // nächstes Stück Brut außerhalb der sicheren Kammer, das sie riechen kann
+            if (!returning && DistSafe[g.Index(a.cell)] == OrderPath::Far) continue;
+            // nächstes Stück Brut, das noch am falschen Ort liegt und das sie riechen kann
             int best = -1, bestD = 7;
             for (int b = 0; b < brood.Length(); b++)
             {
@@ -533,7 +618,8 @@ namespace AntSim
                 int d = math::cmax(math::abs(brood[b].cell - a.cell));
                 if (d >= bestD) continue;
                 ushort db = DistSafe[g.Index(brood[b].cell)];
-                if (db == 0 || db == OrderPath::Far || !walk.Reach(a.cell, brood[b].cell, 6)) continue;
+                if (returning ? !walk.AtSurface(brood[b].cell) : db == 0 || db == OrderPath::Far) continue;
+                if (!walk.Reach(a.cell, brood[b].cell, 6)) continue;
                 best = b; bestD = d;
             }
             if (best >= 0)
@@ -544,16 +630,21 @@ namespace AntSim
                     br.carrier = i; br.cell = a.cell;
                     a.state = AntState::BroodCarry; a.broodItem = best; a.carryTime = 0.0f;
                     o = AntOrder();
-                    o.kind = OrderKind::EvacCarry; o.walk = OrderWalk::Field; o.field = OrderField::Safe; o.item = best; o.wait = 0.5f;
+                    o.kind = OrderKind::EvacCarry; o.walk = OrderWalk::Field; o.field = returning ? OrderField::BroodRoom : OrderField::Safe; o.target = goal; o.item = best; o.wait = 0.5f;
                 }
                 else { o = AntOrder(); o.kind = OrderKind::EvacReturn; o.walk = OrderWalk::Point; o.target = brood[best].cell; }
                 continue;
             }
-            // nichts mehr da: aufhören, wenn sie in der Brutkammer steht oder zu lange sucht
+            if (returning && o.kind == OrderKind::None && outside > 0 && helpers < outside + 2 && rng.NextFloat() < 0.2f)
+            {
+                o.kind = OrderKind::EvacReturn; o.walk = OrderWalk::Field; o.field = OrderField::Out; o.target = camp;
+                helpers++;
+            }
+            // nichts mehr da: aufhören, wenn sie zu lange sucht
             if (o.kind == OrderKind::EvacReturn)
             {
-                if (o.walk == OrderWalk::Point) { o.walk = OrderWalk::Field; o.field = OrderField::BroodRoom; }
-                if (o.time > 120.0f) o = AntOrder();
+                if (o.walk == OrderWalk::Point) { o.walk = OrderWalk::Field; o.field = returning ? OrderField::Out : OrderField::BroodRoom; o.target = returning ? camp : w.Ants.NestEntrance; }
+                if (o.time > (out ? 400.0f : 120.0f)) o = AntOrder();
             }
         }
     }

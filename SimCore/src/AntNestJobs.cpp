@@ -426,6 +426,7 @@ namespace AntSim
             if (!done || !room || depth < p.chamberMinDepth) continue;
             // gleich warm: lieber die tiefere (sicherer, feuchter)
             float miss = math::abs((habitat != nullptr ? habitat->GroundTemperature(int3(ch.xyz())) : AntUtil::Temperature(p, depth, time)) - p.pupaTemp) - 0.002f * depth;
+            if (habitat != nullptr) miss += habitat->BroodDryness(int3(ch.xyz())); // ins Feuchte
             if (k == pk) curMiss = miss;
             if (miss < bestMiss) { bestMiss = miss; bestK = k; }
         }

@@ -36,6 +36,8 @@ namespace AntSim
         float groomUrge = 0.05f;        // zusätzliches Putzen je s bei hoher Last
         float sporeDeath = 10.0f;       // Sterberisiko je Tag × (1 + sporeDeath × Last)
         float keepOut = 0.15f;          // ab dieser Last meiden Sammlerinnen die Brutkammer (Stroeymeyt 2018)
+        float avoidMixed = 0.7f;        // so oft brechen Sammlerin und Innendienst eine Begegnung ab, wenn eine belastet ist (Zahl ist Annahme)
+        float broodClean = 0.1f;        // Chance je s, dass eine Amme belastete Brut neben sich putzt und mit Säure desinfiziert
         float broodKill = 0.6f;         // ab dieser Last wird kranke Brut ausgepackt und vernichtet (Pull 2018)
     };
 }

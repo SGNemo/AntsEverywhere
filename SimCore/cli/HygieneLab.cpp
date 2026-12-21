@@ -227,3 +227,127 @@ int AlarmMain(int argc, char** argv)
     w.Alarm.RemoveIntruders();
     return 0;
 }
+
+/// Krankheit mit künstlich hoher Last: 1. Sterberisiko, 2. kranke Brut, 3. Abschottung (Kontakte Sammlerin – Amme).
+int SporeMain(int argc, char** argv)
+{
+    Lab l;
+    l.hours = 0.25;
+    if (!l.Parse(argc, argv)) return 2;
+    SimWorld& w = l.w;
+    w.Init(&l.soil, &l.ants, l.seed, &l.motion);
+    l.Run(l.hours * 3600.0);
+    int n = w.Ants.Ants.Length();
+    auto alive = [&](int i) { return w.Ants.Ants[i].state != AntState::Unborn; };
+
+    // 1. Jede zweite Ameise wird dauernd auf Last 1 gehalten, die andere Hälfte auf 0. Soll: (1 + 10 × Last) = 11-mal so viele Tote. (--small lässt ihn weg)
+    if (!l.small)
+    {
+        std::vector<byte> live((size_t)n, 0);
+        for (int i = 1; i < n; i++) live[i] = alive(i) ? 1 : 0;
+        double dayAnts[2] = {0, 0}, d0 = w.Clock.day; int dead[2] = {0, 0};
+        double old = w.Clock.day;
+        while (w.Clock.day < d0 + 9.0 && w.Clock.day - d0 >= 0.0)
+        {
+            for (int i = 1; i < n; i++) if (alive(i)) w.Bio[i].spores = i % 2 ? 1.0f : 0.0f;
+            l.Run(1.0);
+            double dt = w.Clock.day - old; old = w.Clock.day;
+            for (int i = 1; i < n; i++)
+            {
+                if (!live[i]) continue;
+                if (!alive(i)) { dead[i % 2]++; live[i] = 0; } else dayAnts[i % 2] += dt;
+            }
+        }
+        double r1 = dead[1] / std::max(1e-9, dayAnts[1]), r0 = dead[0] / std::max(1e-9, dayAnts[0]);
+        std::printf("Sterben, 9 Tage: mit Last 1 %d Tote (%.4f je Tier und Tag), ohne %d (%.4f); Verhältnis %.1f (Soll 11)\n", dead[1], r1, dead[0], r0, r0 > 0 ? r1 / r0 : 0.0);
+        std::printf("  davon an Sporen laut Zähler %d\n", w.Hygiene.Stats[HygieneStat::SporeDeaths]);
+    }
+    for (int i = 0; i < n; i++) w.Bio[i].spores = 0.0f;
+
+    // 2. Brut: 10 Stücke mit Last 0,9 (unheilbar), 10 mit 0,3
+    {
+        std::vector<int> hi, mid;
+        for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
+        {
+            if (w.Ants.BroodItems[b].stage == Brood::None) continue;
+            if (hi.size() < 10) { hi.push_back(b); w.Hygiene.BroodSpores[b] = 0.9f; }
+            else if (mid.size() < 10) { mid.push_back(b); w.Hygiene.BroodSpores[b] = 0.3f; }
+        }
+        int k0 = w.Hygiene.Stats[HygieneStat::BroodKilled], c0 = w.Hygiene.Stats[HygieneStat::BroodCleaned], o0 = w.Hygiene.Stats[HygieneStat::WasteOut];
+        double d0 = w.Clock.day;
+        std::printf("Brut: %d Stück mit Last 0,9, %d mit 0,3\n", (int)hi.size(), (int)mid.size());
+        double t = 0;
+        for (double step : {60.0, 240.0, 600.0})
+        {
+            l.Run(step); t += step;
+            double m = 0; int c = 0;
+            for (int b : mid) if (w.Ants.BroodItems[b].stage != Brood::None) { m += w.Hygiene.BroodSpores[b]; c++; }
+            std::printf("  nach %.0f s (%.2f Tage): vernichtet %d, geputzt %d-mal, mittlere Last der leichten Fälle %.3f, Abfall hinausgetragen %d\n", t, w.Clock.day - d0,
+                w.Hygiene.Stats[HygieneStat::BroodKilled] - k0, w.Hygiene.Stats[HygieneStat::BroodCleaned] - c0, c ? m / c : 0.0, w.Hygiene.Stats[HygieneStat::WasteOut] - o0);
+        }
+    }
+
+    // 3. Abschottung: je 15 Minuten ohne, mit und wieder ohne belastete Sammlerinnen (jede zweite wird auf 0,8 gehalten)
+    for (int round = 0; round < 3; round++)
+    {
+        int phase = round == 1; // ohne, mit, ohne
+        for (int i = 0; i < n; i++) w.Bio[i].spores = 0.0f;
+        int c0 = w.Hygiene.Stats[HygieneStat::Contacts], m0 = w.Hygiene.Stats[HygieneStat::MixedContacts], f0 = w.Hygiene.Stats[HygieneStat::ForagerContacts], k0 = w.Hygiene.Stats[HygieneStat::KeptOut];
+        double inRoom = 0, all = 0; double young = 0; int ny = 0; double age = 0;
+        for (int s = 0; s < 900; s++)
+        {
+            for (int i = 1; i < n; i++)
+            {
+                if (!alive(i)) continue;
+                if (phase == 1 && w.Ants.Ants[i].foodKnown != 0 && i % 2 == 0) w.Bio[i].spores = 0.8f;
+                if (w.Ants.Ants[i].foodKnown != 0)
+                {
+                    all++; age += w.Bio[i].ageDays;
+                    if (w.Ants.DistBrood[w.Soil.Grid.Index(w.Ants.Ants[i].cell)] == 0) inRoom++;
+                }
+                else if (s == 899 && w.Ants.DistBrood[w.Soil.Grid.Index(w.Ants.Ants[i].cell)] == 0) { young += w.Bio[i].spores; ny++; }
+            }
+            l.Run(1.0);
+        }
+        int c = w.Hygiene.Stats[HygieneStat::Contacts] - c0, m = w.Hygiene.Stats[HygieneStat::MixedContacts] - m0, f = w.Hygiene.Stats[HygieneStat::ForagerContacts] - f0;
+        std::printf("Abschottung, %s: Sammlerinnen im Mittel %.0f (Alter %.0f Tage), davon in der Brutkammer %.1f %%; Begegnungen %d, davon Sammlerin–Innendienst %d, Sammlerin–Sammlerin %d (unter sich %.0f %%); weggeschickt %d; Last der Ammen %.3f, Königin %.3f\n",
+            phase ? "mit Sporen" : "ohne Sporen", all / 900.0, all ? age / all : 0.0, all ? 100.0 * inRoom / all : 0.0, c, m, f, m + f ? 100.0 * f / (m + f) : 0.0,
+            w.Hygiene.Stats[HygieneStat::KeptOut] - k0, ny ? young / ny : 0.0, w.Bio[0].spores);
+        std::fflush(stdout);
+    }
+    return 0;
+}
+
+/// (--small: ohne Klopfen, zum Vergleich) Kleine Kolonie unter Dauerstörung: räumt das Nest und kommt zurück. Danach: Licht im Dunkeln.
+int DisturbMain(int argc, char** argv)
+{
+    Lab l;
+    l.hours = 0.1;
+    if (!l.Parse(argc, argv)) return 2;
+    SimWorld& w = l.w;
+    w.Init(&l.soil, &l.ants, l.seed, &l.motion);
+    l.Run(l.hours * 3600.0);
+    auto line = [&](const char* what, double t) {
+        int out = 0, live = 0, bOut = 0, bAll = 0, car = 0;
+        auto surf = [&](int3 c) { return AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, c); };
+        for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state != AntState::Unborn) { live++; if (surf(w.Ants.Ants[i].cell)) out++; }
+        for (int b = 0; b < w.Ants.BroodItems.Length(); b++) if (w.Ants.BroodItems[b].stage != Brood::None) { bAll++; if (w.Ants.BroodItems[b].carrier) car++; else if (surf(w.Ants.BroodItems[b].cell)) bOut++; }
+        std::printf("  %-14s %5.0f s: Arbeiterinnen draußen %d von %d, Brut draußen %d von %d (getragen %d), Königin %s, erregt %d, Stress %.2f\n", what, t, out, live, bOut, bAll, car,
+            surf(w.Ants.Ants[0].cell) ? "draußen" : "im Nest", w.Alarm.Stats[AlarmStat::Excited], w.Habitat.Stress);
+        for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state != AntState::Unborn && w.Bio[i].water < 0.25f) { int3 c = w.Ants.Ants[i].cell; std::printf("      durstig %d: Wasser %.2f Zustand %d Auftrag %d/%.0f s Zelle %d,%d,%d Suche %d/%d\n", i, w.Bio[i].water, (int)w.Ants.Ants[i].state, (int)w.Ants.Orders[i].kind, w.Ants.Orders[i].time, c.x, c.y, c.z, (int)w.Foraging.Minds[i].want, (int)w.Foraging.Minds[i].knowsWater); }
+        std::fflush(stdout);
+    };
+    line("vorher", 0);
+    double t = 0;
+    for (int k = 0; k < 7; k++) { if (!l.small) w.Habitat.Keeper(KeeperAction::Disturb, 1.0f); l.Run(40.0); t += 40; }
+    int safeSeen = w.Alarm.Stats[AlarmStat::SafeChamber];
+    line("7-mal geklopft", t);
+    for (double step : {120.0, 300.0, 300.0, 300.0, 300.0, 600.0, 900.0}) { l.Run(step); t += step; line("", t); }
+    std::printf("  Tiefe Kammer %d, Kammern %d. Nest geräumt %d-mal, Brut hinaus %d, wieder heim %d\n", safeSeen, w.Ants.Stats[AntStat::Chambers], w.Alarm.Stats[AlarmStat::NestsLeft], w.Alarm.Stats[AlarmStat::BroodEvacuated], w.Alarm.Stats[AlarmStat::BroodReturned]);
+    std::printf("  Tote: Alter %d, Klima %d, Hunger %d, Durst %d\n", w.Year.DeadAge, w.Year.DeadClimate, w.Year.DeadHunger, w.Year.DeadThirst);
+    w.Habitat.Keeper(KeeperAction::Light, (float)HabitatLight::Off); l.Run(60.0);
+    line("dunkel", 60);
+    w.Habitat.Keeper(KeeperAction::Light, (float)HabitatLight::On); l.Run(5.0);
+    line("Licht an", 5);
+    return 0;
+}

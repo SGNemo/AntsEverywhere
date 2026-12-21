@@ -237,6 +237,7 @@ namespace AntSim
         AdvanceDayClock(days * 86400.0);
         DayClock = 6.0f + 24.0f * w.Clock.DayPhase(); // eine Tageszeit für alle
         if (DayClock >= 24.0f) DayClock -= 24.0f;
+        GuardAphids(w);
         GrowAphids(days, dt, w.Clock.book);
         Restock(dt, days);
         if (w.Tick % (Every * 10) == 0) Wipe(&w.Soil);
@@ -442,9 +443,55 @@ namespace AntSim
         return got;
     }
 
-    bool Habitat::WantsToEat(Random& r, bool otherSugar) const
+    bool Habitat::WantsToEat(Random& r, bool otherSugar, float book) const
     {
-        return On && r.NextFloat() < Settings->aphidEat * (otherSugar ? 8.0f : 1.0f);
+        // book: im Zeitraffer steht ein Betasten für viele, die Läuse wachsen ja auch in Kolonietagen
+        return On && r.NextFloat() < math::min(0.5f, Settings->aphidEat * math::max(1.0f, book) * (otherSugar ? Settings->aphidEatSugar : 1.0f));
+    }
+
+    float Habitat::BroodDryness(int3 cell) const
+    {
+        return On ? Settings->broodDry * (1.0f - soilRef->Humidity(cell)) : 0.0f;
+    }
+
+    /// Wache an den Läusen: Wer gerade gemolken hat, bleibt mit etwas Glück eine Weile am Stängel. Solange jemand da ist,
+    /// gelten die Läuse als gepflegt (Marienkäfer und andere Räuber bleiben weg).
+    void Habitat::GuardAphids(SimWorld& w)
+    {
+        const HabitatItem& plant = Item(HabitatItem::Plant);
+        NativeArray<AntOrder> orders = w.Ants.Orders;
+        const NativeArray<Ant>& ants = w.Ants.Ants;
+        const NativeArray<AntFood>& food = w.Motion.Food.Food;
+        if (!orders.IsCreated() || orders.Length() < ants.Length()) return;
+        int wanted = AphidCount() > 0 ? math::min(Settings->aphidGuards, (w.Ants.ActiveAnts() + 10) / 20) : 0, have = 0;
+        int3 foot = int3((int)plant.pos.x, (int)plant.pos.y, (int)plant.pos.z);
+        for (int i = 1; i < ants.Length(); i++) if (orders[i].kind == OrderKind::Tend) have++;
+        for (int i = 1; i < ants.Length(); i++)
+        {
+            const Ant& a = ants[i];
+            AntOrder& o = orders[i];
+            float dist = math::length(float2((float)a.cell.x - plant.pos.x, (float)a.cell.z - plant.pos.z));
+            if (o.kind == OrderKind::Tend)
+            {
+                if (a.state != AntState::Forage || have > wanted || o.time > Settings->aphidGuardTime || w.Bio[i].water < 0.4f) { o = AntOrder(); have--; continue; }
+                Care = 1.0f;
+                if (dist > 7.0f) { o.walk = OrderWalk::Point; o.target = foot; }
+                else if (o.wait <= 0.0f)
+                {
+                    o.walk = OrderWalk::Wander;
+                    if (rng.NextFloat() < 0.4f) o.wait = rng.NextFloat(3.0f, 12.0f);
+                }
+                continue;
+            }
+            // nur ältere Sammlerinnen, die gerade an einer Laus waren
+            if (have >= wanted || a.state != AntState::Forage || o.kind != OrderKind::None || dist > plant.reach + 2.0f) continue;
+            if (food.Length() <= i || food[i].role != FoodRole::None || food[i].crop <= 0.05f || w.Bio[i].water < 0.6f) continue;
+            if (rng.NextFloat() >= 0.05f) continue;
+            o = AntOrder();
+            o.kind = OrderKind::Tend; o.walk = OrderWalk::Wander; o.target = foot;
+            have++; Stats[HabitatStat::GuardShifts]++;
+        }
+        Stats[HabitatStat::Guards] = have;
     }
 
     float Habitat::EatAphid(int i)
@@ -541,6 +588,16 @@ namespace AntSim
             }
     }
 
+    /// Ameisenlarven im Nest bremsen die Lauskolonie (Insects 2012): voll ab einer Larve je Arbeiterin.
+    float Habitat::LarvaBrake() const
+    {
+        if (world == nullptr || !world->Initialized) return 1.0f;
+        int larvae = 0;
+        const auto& b = world->Ants.BroodItems;
+        for (int i = 0; i < b.Length(); i++) larvae += b[i].stage == Brood::Larva;
+        return 1.0f - Settings->aphidLarvaBrake * math::saturate((float)larvae / math::max(1, world->Ants.ActiveAnts()));
+    }
+
     void Habitat::GrowAphids(double days, double seconds, double book)
     {
         const HabitatSettings& s = *Settings;
@@ -551,8 +608,8 @@ namespace AntSim
         int n = AphidCount(), cap = Aphids.Length();
         if (n > 0 && days > 0.0)
         {
-            double free = math::max(0.0, 1.0 - (double)n / math::max(1, cap));
-            births += n * (0.6931 / math::max(0.1f, s.aphidDoubling)) * free * Care * warm * days;
+            double free = math::min(1.0, math::max(0.0, 2.0 - 2.0 * (double)n / math::max(1, cap))); // ab halb vollem Stängel wird der Platz knapp
+            births += n * (0.6931 / math::max(0.1f, s.aphidDoubling)) * free * Care * warm * LarvaBrake() * days;
             losses += n * (double)s.aphidLoss * (1.0f - Care) * days;
             for (; births >= 1.0 && n < cap; births -= 1.0, n++) { AddAphid(); Stats[HabitatStat::AphidsBorn]++; }
             births = math::min(births, 1.0);
@@ -665,7 +722,7 @@ namespace AntSim
                     endless = false;
                 }
                 break;
-            case KeeperAction::Light: LightMode = math::clamp((int)value, 0, 3); break;
+            case KeeperAction::Light: LightMode = math::clamp((int)value, 0, 3); break; // die Störung durch plötzliches Licht macht Alarm
             case KeeperAction::Endless: endless = value > 0.0f; break;
             default: return false;
         }
