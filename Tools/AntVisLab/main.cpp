@@ -164,6 +164,9 @@ namespace
         for (int k = 0; k < 4; k++)
             AddBrood(f, AntSim::Brood::Pupa, float3(7.15f + 0.2f * (k % 2), 0.0f, 0.1f - 0.4f * (k / 2)), 0.3f + k * 0.4f, 0.5f, 0, 200u + k, 0.1f);
         AddHoney(f, float3(8.2f, 0.0f, 0.0f), 4.0f);
+        // Tote: eine auf der Seite, eine auf dem Rücken
+        AddCorpse(f, float3(9.2f, 0.035f, 0.0f), float3(0, 0, 1), m::normalizesafe(float3(1.0f, 0.35f, 0.0f), float3(0, 1, 0)), 1.0f, 1u);
+        AddCorpse(f, float3(9.8f, 0.05f, 0.1f), m::normalizesafe(float3(0.4f, 0, 1), float3(0, 0, 1)), float3(0, -1, 0), 1.0f, 2u);
 
         std::vector<View> v = {
             { "uebersicht", float3(4.1f, 2.2f, -4.6f), float3(4.1f, 0.0f, 0.0f), 40.0f, 1800, 700 },
@@ -174,6 +177,7 @@ namespace
             { "jungtier_kropf_last", float3(1.8f, 0.7f, -1.4f), float3(1.75f, 0.03f, 0.0f), 40.0f, 1600, 900 },
             { "koenigin", float3(4.9f, 0.7f, 0.9f), float3(4.0f, 0.1f, -0.15f), 40.0f, 1400, 1000 },
             { "brut", float3(6.85f, 0.55f, -0.55f), float3(6.85f, 0.02f, 0.0f), 40.0f, 1400, 1000 },
+            { "tote", float3(9.5f, 0.5f, -0.55f), float3(9.5f, 0.02f, 0.05f), 40.0f, 1200, 800 },
             { "fern_formen", float3(5.5f, 0.35f, -0.75f), float3(5.5f, 0.03f, 0.0f), 40.0f, 1200, 700 },
         };
         Save(out, f, v);

@@ -40,7 +40,7 @@ namespace AntVis
     void PoseFrame::Clear()
     {
         for (auto& l : list) l.clear();
-        antsNear = antsMid = antsFar = brood = carrying = 0;
+        antsNear = antsMid = antsFar = brood = carrying = corpses = 0;
     }
 
     int PoseFrame::Total() const
@@ -115,6 +115,8 @@ namespace AntVis
                 lift = (ahead ? 0.0f : 0.012f) * s;
             }
             float3 foot(rest.x, -AntSim::AntShape::Ride * s + lift, rest.z + shift);
+            if (pose == 3) // tot: Beine eingekrümmt, Füße dicht unter dem Körper
+                foot = float3(rest.x * 0.42f, -0.028f * s, hip.z + (rest.z - hip.z) * 0.3f);
             float3 pole = hip + up * 0.1f * s + float3((float)RigLayout::Side(k) * 0.05f * s, 0, 0);
             // Zwei-Gelenk wie AntRig::Knee
             float3 d = foot - hip;
@@ -150,8 +152,9 @@ namespace AntVis
                 sweep = 0.14f * std::sin(w);
                 dip = 0.10f * std::cos(w);
             }
-            float3 elbow = baseP + dirf(0.55f + sweep, 0.45f - (pose == 2 ? 0.15f : 0.0f)) * RigLayout::Scape * s;
-            float3 tip = elbow + dirf(0.15f + 0.5f * sweep, -0.8f - dip - (pose == 2 ? 0.35f : 0.1f)) * RigLayout::Funiculus * s;
+            if (pose == 3) { sweep = -0.25f; dip = 0.55f; } // tot: Fühler eingeklappt, Geißel hängt
+            float3 elbow = baseP + dirf(0.55f + sweep, 0.45f - (pose >= 2 && pose < 10 ? 0.15f : 0.0f)) * RigLayout::Scape * s;
+            float3 tip = elbow + dirf(0.15f + 0.5f * sweep, -0.8f - dip - (pose == 2 ? 0.35f : pose == 3 ? 0.0f : 0.1f)) * RigLayout::Funiculus * s;
             int ab = RigLayout::Legs * 3 + sd * 3;
             j[ab + 0] = baseP;
             j[ab + 1] = elbow;
@@ -263,6 +266,15 @@ namespace AntVis
             f.brood++;
             f.carrying++;
         }
+        if (a.carryCorpseSize > 0.0f)
+        {
+            // Leiche quer im Maul, auf der Seite, etwas angehoben (L. niger trägt Tote zum Abfallhaufen)
+            float cs = a.carryCorpseSize;
+            float3 c = b.head + fwdT * (0.07f * s + 0.10f * cs) + up * 0.02f * s;
+            float3 cf = m::normalizesafe(side + fwdT * 0.3f, side);
+            AddCorpse(f, c, cf, m::normalizesafe(up * 0.3f - fwdT, up), cs, a.id ^ 0xC0C0u);
+            f.carrying++;
+        }
     }
 
     // ------------------------------------------------------------------ Brut und Honig
@@ -291,6 +303,13 @@ namespace AntVis
             AP_Push(f, Part::Cocoon, floorPos + float3(0, len * 0.18f, 0), fwd, up, float3(len), data);
         }
         f.brood++;
+    }
+
+    void AddCorpse(PoseFrame& f, float3 center, float3 fwd, float3 up, float size, unsigned id)
+    {
+        // Tote Arbeiterin: ganzes Modell mit eingekrümmten Beinen; Instanz-Daten: matt, etwas heller (ausgetrocknet)
+        AP_Push(f, Part::Corpse, center, fwd, up, float3(size), float4(0.05f, 0.0f, AP_Hash01(id, 91), 0.0f));
+        f.corpses++;
     }
 
     void AddHoney(PoseFrame& f, float3 floorPos, float vol)
@@ -342,6 +361,11 @@ namespace AntVis
                     look.carryBroodAge = m::saturate(br.age / m::max(dur, 1.0f));
                 }
             }
+            if (a.state == AntSim::AntState::CorpseCarry && a.broodItem >= 0 && a.broodItem < w.Ants.Corpses.Length())
+            {
+                const AntSim::Corpse& co = w.Ants.Corpses[a.broodItem];
+                if (co.state != AntSim::Corpse::None && co.carrier == i) look.carryCorpseSize = co.size > 0.0f ? co.size : 1.0f;
+            }
             AddAnt(out, look, ps);
         }
 
@@ -360,13 +384,39 @@ namespace AntVis
             int key = g.Index(br.cell);
             int k = perCell[key]++;
             float ang = k * 2.39996f + AP_Hash01((uint32_t)key, 3) * 6.283f;
-            float rad = g.cell * 0.22f * std::sqrt((float)k);
-            float layer = (float)(k / 7) * g.cell * 0.25f;
+            // Abstand nach Größe: Eier kleben als Paket dicht, Puppen brauchen mehr Platz; höchstens 3 Lagen
+            float spacing = br.stage == AntSim::Brood::Egg ? 0.13f : br.stage == AntSim::Brood::Larva ? 0.22f : 0.30f;
+            float rad = g.cell * spacing * std::sqrt((float)k);
+            float layer = (float)m::min(2, k / 19) * g.cell * (br.stage == AntSim::Brood::Egg ? 0.08f : 0.2f);
             float3 pos = g.Center(br.cell) + float3(std::cos(ang) * rad, -g.cell * 0.5f + layer, std::sin(ang) * rad);
             float dur = br.stage == AntSim::Brood::Egg ? ps.eggSeconds : br.stage == AntSim::Brood::Larva ? ps.larvaSeconds : ps.pupaSeconds;
             float food = larvaFood.Length() > bi ? larvaFood[bi] : 0.5f;
             float roll = (AP_Hash01((uint32_t)bi, 5) - 0.5f) * 1.6f;
             AddBrood(out, br.stage, pos, bi * 2.39996f, br.age / m::max(dur, 1.0f), food, (unsigned)bi, roll);
+        }
+
+        // Tote: liegen auf der Seite, auf dem Abfallhaufen eng beieinander (Spirale je Zelle)
+        const auto& corpses = w.Ants.Corpses;
+        std::unordered_map<int, int> corpsePerCell;
+        for (int ci = 0; ci < corpses.Length(); ci++)
+        {
+            const AntSim::Corpse& co = corpses[ci];
+            if (co.state == AntSim::Corpse::None) continue;
+            if (co.carrier > 0 && co.carrier < n && ants[co.carrier].state == AntSim::AntState::CorpseCarry && ants[co.carrier].broodItem == ci)
+                continue; // wird getragen: bei der Trägerin gezeichnet
+            if (cut.IsCut(co.cell, g.size)) continue;
+            int key = g.Index(co.cell);
+            int k = corpsePerCell[key]++;
+            float sz = co.size > 0.0f ? co.size : 1.0f;
+            float ang = k * 2.39996f + AP_Hash01((uint32_t)ci, 11) * 6.283f;
+            float rad = g.cell * 0.35f * std::sqrt((float)k);
+            float yaw = AP_Hash01((uint32_t)ci, 12) * 6.283f;
+            float3 fwd(std::cos(yaw), 0.0f, std::sin(yaw));
+            float rollSide = AP_Hash01((uint32_t)ci, 13) < 0.5f ? -1.0f : 1.0f;
+            float3 sideV = m::cross(float3(0, 1, 0), fwd) * rollSide;
+            float3 upV = m::normalizesafe(sideV + float3(0, 0.35f, 0), float3(0, 1, 0)); // auf der Seite
+            float3 pos = g.Center(co.cell) + float3(std::cos(ang) * rad, -g.cell * 0.5f + 0.035f * sz + (float)(k / 6) * 0.04f * sz, std::sin(ang) * rad);
+            AddCorpse(out, pos, fwd, upV, sz, (unsigned)ci);
         }
 
         // Futterstelle(n): Honigtropfen, schrumpft beim Austrinken

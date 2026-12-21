@@ -42,7 +42,7 @@ namespace AntVis
     struct PoseFrame
     {
         std::vector<Inst> list[(int)Part::Count];
-        int antsNear = 0, antsMid = 0, antsFar = 0, brood = 0, carrying = 0; // carrying = Ameisen mit Last (Krümel/Brut)
+        int antsNear = 0, antsMid = 0, antsFar = 0, brood = 0, carrying = 0, corpses = 0; // carrying = Ameisen mit Last (Krümel/Brut)
         void Clear();
         int Total() const;
     };
@@ -69,16 +69,19 @@ namespace AntVis
         float grainSize = 0.09f;    // Kantenlänge des Krümels (cm)
         int carryBroodStage = 0;    // 1..3: trägt dieses Stück Brut zwischen den Mandibeln
         float carryBroodAge = 0.0f; // 0..1
+        float carryCorpseSize = 0.0f; // > 0: trägt eine tote Nestgenossin (deren Größe)
     };
     void AddAnt(PoseFrame& out, const AntLook& a, const PoseSettings& ps);
 
     /// Ein Stück Brut, liegend an pos (Boden darunter), mit Drehung um die Hochachse yaw.
     void AddBrood(PoseFrame& out, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll);
+    /// Tote Ameise (eingekrümmte Beine) mit Mitte center, Achse fwd, Rückenrichtung up.
+    void AddCorpse(PoseFrame& out, float3 center, float3 fwd, float3 up, float size, unsigned id);
     /// Honigtropfen aus Volumen (µl = mm³) an floorPos.
     void AddHoney(PoseFrame& out, float3 floorPos, float volumeMm3);
 
     /// Ruhelage der 24 Gelenkpunkte (Beine stehend/laufend, Fühler nach vorne) für eine Ameise mit Brust im
-    /// Ursprung, Blick +z, Größe s. pose 0/1 Dreifuß, 2 stehend (Testbilder); 10..17 = Laufbild 0..7 eines
+    /// Ursprung, Blick +z, Größe s. pose 0/1 Dreifuß, 2 stehend, 3 tot (Beine eingekrümmt) (Testbilder); 10..17 = Laufbild 0..7 eines
     /// Dreifuß-Schritts (Schwingphase 45 %, Fuß hebt im Bogen, Fühler pendeln gegengleich) für die mittlere Form.
     void RestJoints(int pose, float s, float3* joints24);
 }

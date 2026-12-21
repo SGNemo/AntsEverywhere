@@ -62,6 +62,7 @@ namespace AntVis
         FarWalk1,       // Ursprung = Brust). Bild k = Schrittphase k/8 (siehe RestJoints, pose 10+k).
         FarWalk2, FarWalk3, FarWalk4, FarWalk5, FarWalk6, FarWalk7,
         FarStand,       // dito, stehend
+        Corpse,         // tote Ameise: ganzes Modell, Beine eingekrümmt, Fühler eingeklappt
         Tiny,           // ganz einfache Ameise für große Entfernung
         Egg,            // Ei: 1 lang (z), 0,72 breit
         Larva,          // Larve, C-förmig gekrümmt, Länge ~1 (z)
