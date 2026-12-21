@@ -95,6 +95,37 @@ int YearCommand(const YearSettings& s, int seeds, int years)
     }
     Stats(l1, m, sd); Row("Larven nach dem 1. Winter", m, 13, 46);
     Stats(e1, m, sd); Row("Eier und Puppen nach dem 1. Winter", m, 0, 1);
+    // Zwei Gründerinnen: nach den ersten Arbeiterinnen bleibt eine, meist die fruchtbarere (Teggers 2021)
+    {
+        YearSettings two = s; two.founders = 2;
+        std::vector<int> r((size_t)400, -1);
+        Jobs::ParallelFor(400, 1, [&](int from, int to) {
+            for (int k = from; k < to; k++)
+            {
+                ColonyBalance c; c.Found(two, (uint)k + 1);
+                float best = std::fmax(c.Fertility, c.Others.Q[0].fertility);
+                c.Advance(90);
+                if (!c.Clock.queenDead) r[(size_t)k] = c.Others.Count() > 0 ? 2 : c.Fertility == best ? 1 : 0;
+            }
+        });
+        int n = 0, good = 0, both = 0;
+        for (int x : r) { if (x < 0) continue; n++; good += x == 1; both += x == 2; }
+        Row("zwei Gründerinnen: fruchtbarere überlebt (%)", 100.0 * good / n, 69, 81);
+        Row("zwei Gründerinnen: nach 90 Tagen noch beide (%)", 100.0 * both / n, 0, 3);
+    }
+    // Tod der Königin: nur noch Männchen, die Kolonie stirbt aus
+    {
+        ColonyBalance c; c.Found(s, 5);
+        c.AdvanceToDay(2.0f * 365.0f + 80.0f);
+        c.Clock.queenDead = 1;
+        int born = c.Born; size_t brood = c.Brood.size();
+        c.Advance(120);
+        int males = c.Males + c.FlownMales, late = c.Born - born;
+        c.Advance(3.0f * 365.0f);
+        Row("ohne Königin: Männchen nach 120 Tagen", males, 1, 500);
+        Row("ohne Königin: neue Arbeiterinnen (nur alte Brut)", late, 0, (double)brood);
+        Row("ohne Königin: Arbeiterinnen nach gut 3 Jahren", (double)c.Workers.size(), 0, 0);
+    }
     std::printf("Königinnen am Leben: %d von %d; je Nest ausgeflogen: %.0f Jungköniginnen, %.0f Männchen\n", queens, seeds, flownG / seeds, flownM / seeds);
 
     // Lebensdauer: Kohorte bei 25 °C ohne neue Brut
@@ -160,7 +191,7 @@ void YearStatus(SimWorld& w)
     const NativeArray<int>& s = w.Ants.Stats;
     static const char* season[4] = {"Winter", "Frühling", "Sommer", "Herbst"};
     int sex = 0, dorm = 0; float food = 0; int larvae = 0;
-    for (int k = 0; k < ColonyYear::MaxSexuals; k++) sex += w.Year.Sexuals[k].state != 0;
+    for (int k = 0; k < ColonyYear::MaxSexuals; k++) sex += w.Year.Sexuals[k].state != 0 && w.Year.Sexuals[k].state < Sexual::Founder;
     for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
     {
         if (w.Ants.BroodItems[b].stage != Brood::Larva) continue;
@@ -173,9 +204,9 @@ void YearStatus(SimWorld& w)
         if (w.Motion.Food.Protein.Length() > i) stock += w.Motion.Food.Protein[i];
         if (math::cmax(math::abs(w.Ants.Ants[i].cell - w.Ants.Ants[0].cell)) <= 8) near++;
     }
-    std::printf("        Tag %.0f (%s, %.1f °C), Schub-Tag %.0f x %.1f | %d Arb., %d Eier, %d Larven (%d ruhen, Futter %.2f), %d Puppen, %d geflügelt (%d ausgeflogen) | gelegt %d, geschlüpft %d, tot %d (Alter %d, Klima %d, Hunger %d, Durst %d) Königin %s Eiweiß %.2f, bei Arbeiterinnen %.2f mg, Hofstaat %d\n",
+    std::printf("        Tag %.0f (%s, %.1f °C), Schub-Tag %.0f x %.1f | %d Arb., %d Eier, %d Larven (%d ruhen, Futter %.2f), %d Puppen, %d geflügelt (%d ausgeflogen) | gelegt %d, geschlüpft %d, tot %d (Alter %d, Klima %d, Hunger %d, Durst %d) Königin %s Eiweiß %.2f, bei Arbeiterinnen %.2f mg, Hofstaat %d | Nest %d mm³ (vorgespult %d raus, %d abgelegt), %d Kammern, Mitgründerinnen %d\n",
         w.Clock.day, season[w.Year.Season(w)], w.Year.Clock.meanTemp, w.Year.Clock.waveDay, w.Year.Clock.strength,
         s[AntStat::Hatched], s[AntStat::Eggs], larvae, dorm, larvae ? food / larvae : 0.0f, s[AntStat::Pupae], sex, w.Year.FlownGynes + w.Year.FlownMales,
         w.Year.EggsLaid, s[AntStat::Born], s[AntStat::Died], w.Year.DeadAge, w.Year.DeadClimate, w.Year.DeadHunger, w.Year.DeadThirst,
-        w.Year.QueenAlive() ? "lebt" : "tot", w.Motion.Food.ProteinLevel(0, true), stock, near);
+        w.Year.QueenAlive() ? "lebt" : "tot", w.Motion.Food.ProteinLevel(0, true), stock, near, s[AntStat::NestVolume], w.Year.NestDug, w.Year.NestPlaced, s[AntStat::Chambers], w.Year.Others.Count());
 }
