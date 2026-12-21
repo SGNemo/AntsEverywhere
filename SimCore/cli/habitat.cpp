@@ -127,6 +127,11 @@ int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, 
     h.Keeper(KeeperAction::Endless, 1);
     h.Keeper(KeeperAction::Disturb, 1); Check(h.Vibration == 1, "Klopfen", h.Vibration);
     Run(w, 60, 1); Check(h.Vibration < 0.02, "Klopfen klingt ab (60 s)", h.Vibration);
+    {
+        Random r(7u); int plain = 0, sugar = 0;
+        for (int i = 0; i < 2000000; i++) { plain += h.WantsToEat(r, false); sugar += h.WantsToEat(r, true); }
+        Check(plain > 0 && std::fabs(sugar / (double)plain / ants.habitat.aphidEatSugar - 1.0) < 0.3, "Läuse fressen je Betasten neben Zuckerwasser, Faktor", sugar / (double)plain);
+    }
     h.Keeper(KeeperAction::Heat, 40); Run(w, 3 * 864, 100);
     double hot = 0; for (int i = 0; i < 24; i++) { Run(w, 36, 100); hot = std::fmax(hot, T(lamp, 0)); }
     Check(hot > 38, "Heizen auf 40 °C, Oberfläche höchstens", hot);

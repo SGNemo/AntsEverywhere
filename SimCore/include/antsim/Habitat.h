@@ -113,7 +113,10 @@ namespace AntSim
         static constexpr int Refills = 7;
         static constexpr int SugarVisits = 8;  // so oft hat eine Ameise an der Zuckerschale zu trinken begonnen
         static constexpr int Sugar2Visits = 9; // dasselbe an der zweiten Schale
-        static constexpr int Count = 10;
+        static constexpr int WaterVisits = 10; // so oft hat eine Ameise an der Wasserschale zu trinken begonnen
+        static constexpr int GuardShifts = 11; // Wachen, die an den Läusen begonnen haben
+        static constexpr int Guards = 12;      // gerade auf Wache an den Läusen
+        static constexpr int Count = 13;
     };
 
     class ANTSIM_API Habitat
@@ -187,8 +190,10 @@ namespace AntSim
         int FindAphid(int3 c, float maxDist = 1.8f, float minDrop = 0.02f) const;
         /// Laus betasten: gibt ihren Honigtau ab (höchstens volume µl).
         float TapAphid(int i, float volume);
-        /// Frisst die Ameise die Laus statt sie zu melken? Mit anderem Zucker achtmal so oft (Offenberg 2001).
-        bool WantsToEat(Random& rng, bool otherSugar) const;
+        /// Frisst die Ameise die Laus statt sie zu melken? Mit anderem Zucker viel öfter (Offenberg 2001).
+        bool WantsToEat(Random& rng, bool otherSugar, float book = 1.0f) const;
+        /// Wie schlecht passt die Kammer für Brut, weil sie zu trocken ist (in °C Abweichung).
+        float BroodDryness(int3 cell) const;
         /// Laus fressen: gibt mg Trockenmasse Eiweiß zurück.
         float EatAphid(int i);
         /// Nächstes Beutestück in Reichweite, -1 = keines.
@@ -228,6 +233,8 @@ namespace AntSim
         void Season(double days);
         void GrowAphids(double days, double seconds, double book);
         void AddAphid();
+        void GuardAphids(SimWorld& w);
+        float LarvaBrake() const;
         void Restock(float dt, double days);
         void Wipe(SoilSystem* soil);
         int HeatIndex(int x, int y, int z) const { return x + HeatSize.x * (y + HeatSize.y * z); }

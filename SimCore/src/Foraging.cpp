@@ -593,6 +593,7 @@ namespace AntSim
         const ForagingSettings& s = w.Ants.Settings->foraging;
         int3 e = w.Ants.NestEntrance;
         float heat = 1.0f + s.trailHeat * math::max(0.0f, w.Habitat.TemperatureAt(w, e) - 25.0f);
+        if (w.Habitat.On) heat *= math::max(0.2f, 1.0f + s.trailDry * (0.5f - w.Ants.Settings->habitat.airHumidity)); // trockene Luft
         float f = math::exp(-seconds * heat / math::max(1.0f, s.trailLife));
         float l = math::exp(-seconds * heat / math::max(1.0f, s.trailLongLife));
         for (int c = 0; c < Smell.Length(); c++)
