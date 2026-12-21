@@ -81,6 +81,7 @@ namespace AntSim
         NativeArray<float4> chambers;      // [ReadOnly]
         NativeArray<float4> shapes;        // [ReadOnly]
         NativeArray<float> moisture;       // [ReadOnly]
+        NativeArray<byte> wetZone;         // [ReadOnly] Nasszonen (SoilWater): dort und 12 mm davor wird nicht gegraben
         NativeArray<float> digPher;        // [ReadOnly]
         NativeArray<float> trailPher;      // [ReadOnly]
         NativeArray<float> buildPher;      // [ReadOnly]

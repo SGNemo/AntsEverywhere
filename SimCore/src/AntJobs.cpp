@@ -551,6 +551,7 @@ namespace AntSim
             int ni = grid.Index(n);
             byte t = cells[ni];
             if (t == CellType::Air || t == CellType::Solid) continue; // feste Gegenstände sind nicht grabbar
+            if (SoilWater::InWetZone(grid, wetZone, n)) continue;     // nicht in nassen Boden graben (Doc: 12 mm davor Stopp)
             // Draußen wird nicht gegraben (sonst entsteht ein Krater). Ausnahme: ein zugerutschter Eingang,
             // dort liegen lose Körner und es riecht nach Grabduft.
             if (outside && (t == CellType::Soil ||

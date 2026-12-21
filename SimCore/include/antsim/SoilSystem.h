@@ -7,6 +7,7 @@
 #include "antsim/SimTypes.h"
 #include "antsim/SoilSettings.h"
 #include "antsim/SoilJobs.h"
+#include "antsim/SoilWater.h"
 
 namespace AntSim
 {
@@ -138,6 +139,33 @@ namespace AntSim
         void SetSolid(int3 c, bool solid);
         /// SetSolid für alle Zellen von lo bis hi (einschließlich).
         void SetSolidBox(int3 lo, int3 hi, bool solid);
+
+        // ---- Wasser (SoilWater.h) ----
+        /// Je Zelle: 0 = keine Wasserquelle, sonst Feuchte-Sollwert × 255 (die Physik hält die Feuchte mindestens dort).
+        NativeArray<byte> WaterSource;
+        /// Je 4-mm-Block (SoilWater::ZoneIndex): 1 = Nasszone (gesättigt oder höchstens noDigDistance davor) – hier wird nicht gegraben.
+        NativeArray<byte> WetZone;
+        /// Je 4-mm-Block: 1 = enthält gesättigte Zelle.
+        NativeArray<byte> SatBlock;
+        /// Wasserquelle in allen Zellen von lo bis hi (einschließlich) mit Feuchte-Sollwert level (0..1) setzen;
+        /// level <= 0 entfernt sie. Wirkt auf Erde und losen Sand, die dort liegen oder später hineinfallen.
+        void SetWaterSource(int3 lo, int3 hi, float level);
+        /// Feuchte Seite wie in einem Formicarium: Wasserquelle in einer width Zellen dicken Schicht an der Scheibe
+        /// side (0 vorne -Z, 1 links -X, 2 hinten +Z, 3 rechts +X), über die ganze Höhe.
+        void SetupWetSide(int side, int width, float level);
+        /// Nasszone an Zelle q (dort wird nicht gegraben)?
+        bool InWetZone(int3 q) const { return SoilWater::InWetZone(Grid, WetZone, q); }
+        /// Anzahl 4-mm-Blöcke in Nasszonen (Kennzahl).
+        int WetZoneBlocks() const { return wetZoneCount.IsCreated() ? wetZoneCount[0] : 0; }
+        /// Bodenfeuchte → Gewichtsprozent Wasser (Annahme saturationWater).
+        float WaterPercent(float m) const { return Settings ? SoilWater::WaterPercent(m, Settings->saturationWater) : m * 25.0f; }
+        /// Relative Luftfeuchte 0..1 in einem Hohlraum bei q (Annahme, siehe SoilWater::Humidity).
+        float Humidity(int3 q) const { return SoilWater::Humidity(Grid, Cells, Moisture, q); }
+
+        NativeArray<byte> sourceBrick;   // je Brick: 1 = enthält Wasserquellen
+        NativeArray<byte> satChanged;    // je Brick: Sättigung hat sich geändert
+        NativeArray<int> wetZoneCount;
+        bool hasSources = false;
 
         /// Wie viele Bricks (8³ Zellen) der nächste Feuchte-Schritt rechnen muss (Rest ruht) – für Messungen.
         int MoistureBricksToCompute() const
