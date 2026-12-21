@@ -46,8 +46,8 @@ public:
 	/// So viel Rechenzeit (ms) bekommen Simulation und Sand-Neubau pro Bild. Beide laufen auf Hintergrund-Threads,
 	/// während Unreal das Bild zeichnet; reicht die Zeit nicht, wird der Zeitraffer gedeckelt statt die Bildrate.
 	UPROPERTY(EditAnywhere, Category = "Zeit") float SimBudgetMs = 13.f;
-	/// Höchstens so viele geänderte Sand-Chunks werden pro Bild neu gebaut (parallel im Hintergrund).
-	UPROPERTY(EditAnywhere, Category = "Zeit") int32 MaxChunksPerFrame = 12;
+	/// Höchstens so viele geänderte Sand-Chunks werden je Durchlauf neu gebaut (parallel im Hintergrund).
+	UPROPERTY(EditAnywhere, Category = "Zeit") int32 MaxChunksPerFrame = 16;
 
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bShowPheromones = false;
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bXRay = false;
@@ -163,6 +163,7 @@ private:
 	void FreeSim();
 	double TickAccumulator = 0.0;
 	mutable UE::Tasks::FTask SimTask;
+	UE::Tasks::FTask MeshTask;        // Sand-Chunks bauen (eigene Aufgabe, darf über mehrere Bilder laufen)
 	int32 PendingTicks = 0;        // vom laufenden Durchlauf gerechnete Ticks (gilt nach WaitForSim)
 	double PendingTaskMs = 0.0;
 	FString CachedStatus, CachedColony;
