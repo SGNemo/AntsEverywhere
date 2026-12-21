@@ -319,6 +319,7 @@ namespace
         {
             if (fr % 2 == 0) w.Step(1);
             auto a = std::chrono::steady_clock::now();
+            w.Motion.CollideFocus = cam; w.Motion.CollideRadius = 12.0f;
             w.Motion.ScheduleBodies(1.0f / 60.0f, &w.Ants, &w.Soil);
             auto b = std::chrono::steady_clock::now();
             SelectDetail(w, rig, cam, o.detailDist > 0.0f ? o.detailDist : mot.detailDistance, o.maxDetailed);
