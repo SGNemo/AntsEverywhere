@@ -3,7 +3,7 @@
 //        Prüfsumme jedes Zustands-Arrays alle K Ticks – gleiche Ausgabe wie "colonylab trace" (C#).
 //   antsim run [--small] [--seed N] [--hours H] [--set name=wert]... [--profile] [--serial]
 //        Simuliert H Stunden und gibt Tempo und Endprüfsumme (wie ColonyLab "Prüfsumme") aus.
-//   antsim bodies [--small] [--seed N] [--minutes M] [--frames F] [--fps R] [--speed X] [--old] [--set ...]
+//   antsim bodies [--small] [--seed N] [--minutes M] [--frames F] [--fps R] [--speed X] [--focus R] [--old] [--set ...]
 //        Rechnet M Minuten vor, dann F Körper-Frames (R Bilder/s, X-fach Zeitraffer) und misst, wie weit die
 //        gezeichneten Körper in Sand/Glas, in Brut und ineinander stecken, und die Rechenzeit je Frame.
 //        --old = Vergleich mit dem alten Stand (Kasten-Abstand, keine Kapsel-Kollision).
@@ -30,6 +30,7 @@ namespace
     {
         bool small = false, profile = false, serial = false, old = false;
         int frames = 600;
+        double focus = 0.0;
         double fps = 60.0, speed = 1.0;
         uint seed = 1;
         long long ticks = 1000, every = 100;
@@ -51,6 +52,7 @@ namespace
             else if (a == "--serial") o.serial = true;
             else if (a == "--old") o.old = true;
             else if (a == "--frames") o.frames = std::atoi(next());
+            else if (a == "--focus") o.focus = std::atof(next());
             else if (a == "--fps") o.fps = std::atof(next());
             else if (a == "--speed") o.speed = std::atof(next());
             else if (a == "--seed") o.seed = (uint)std::strtoul(next(), nullptr, 10);
@@ -218,7 +220,7 @@ namespace
         ph.partA = NativeArray<float4>(n * 3); ph.partB = NativeArray<float4>(n * 3);
         int size = 1; while (size < 2 * (n * 3 + nb)) size <<= 1;
         ph.mask = size - 1;
-        ph.start = NativeArray<int>(size + 2); ph.items = NativeArray<int>(n * 3 + nb + 1); ph.big = NativeArray<int>(n * 3 + 1); ph.sortedA = NativeArray<float4>(n * 3 + nb + 1); ph.sortedB = NativeArray<float4>(n * 3 + nb + 1);
+        ph.start = NativeArray<int>(size + 2); ph.items = NativeArray<int>(n * 3 + nb + 1); ph.big = NativeArray<int>(n * 3 + 1); ph.sortedMid = NativeArray<float4>(n * 3 + nb + 1);
         ph.Execute();
         SoilField f; f.grid = w.Soil.Grid; f.cells = w.Soil.Cells; f.sdf = &exact;
         for (int i = 0; i < n; i++)
@@ -263,7 +265,7 @@ namespace
             if (worstS > tol) { c.soilHit++; c.soilSum += worstS; } c.soilMax = std::max(c.soilMax, worstS);
             if (worstB > tol) { c.broodHit++; c.broodSum += worstB; } c.broodMax = std::max(c.broodMax, worstB);
         }
-        ph.broodSphere.Dispose(); ph.partA.Dispose(); ph.partB.Dispose(); ph.start.Dispose(); ph.items.Dispose(); ph.big.Dispose(); ph.sortedA.Dispose(); ph.sortedB.Dispose();
+        ph.broodSphere.Dispose(); ph.partA.Dispose(); ph.partB.Dispose(); ph.start.Dispose(); ph.items.Dispose(); ph.big.Dispose(); ph.sortedMid.Dispose();
     }
 
     int Bodies(const Options& o)
@@ -274,6 +276,12 @@ namespace
         SimWorld w;
         w.Init(&s.soil, &s.ants, o.seed, &s.motion);
         w.Motion.UseSdf = !o.old;
+        // --focus R: Kollision nur im Umkreis R (cm) um die Nest-Mitte unter der Oberfläche (wie eine nahe Kamera)
+        {
+            GridInfo g = w.Soil.Grid;
+            w.Motion.CollideFocus = g.Center(int3(g.size.x / 2, w.Soil.SoilTop > 0 ? w.Soil.SoilTop - 10 : g.size.y / 2, 2));
+            w.Motion.CollideRadius = (float)o.focus;
+        }
         long long warm = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
         for (long long done = 0; done < warm;) { int k = (int)std::min<long long>(20, warm - done); w.Step(k); done += k; }
         Jobs::Profile = o.profile;

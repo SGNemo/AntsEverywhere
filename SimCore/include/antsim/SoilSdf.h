@@ -6,8 +6,8 @@
 // Fläche: d ≈ (0,5 − ρ) / |∇ρ| (trilinear). So stehen Ameisen und ihre Füße auf dem, was man sieht, statt auf den
 // eckigen Zellen. Die Glasscheiben (Seiten und Boden) kommen als Ebenen dazu.
 //
-// Aktualisierung: Kopie der Zellen; je Bild wird reihum ein Viertel des Rasters blockweise verglichen (memcmp,
-// ~0,1 ms für 4 Mio. Zellen; höchstens 4 Bilder Verzug). Je Chunk wird nur der Kasten der geänderten Zellen mit 1 Zelle Rand neu berechnet (die Weichzeichnung ist
+// Aktualisierung: Kopie der Zellen; je Bild wird reihum ein Achtel des Rasters blockweise verglichen (memcmp;
+// höchstens 8 Bilder Verzug, die Sand-Oberfläche wird ohnehin nur alle paar Bilder neu vernetzt). Je Chunk wird nur der Kasten der geänderten Zellen mit 1 Zelle Rand neu berechnet (die Weichzeichnung ist
 // trennbar: drei 1-D-Durchläufe).
 #pragma once
 #include "antsim/Api.h"

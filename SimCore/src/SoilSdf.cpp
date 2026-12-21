@@ -36,9 +36,9 @@ namespace AntSim
         int n = grid.CellCount();
         const int Block = 4096;
         bool any = false;
-        // je Bild ein Viertel (reihum): höchstens 4 Bilder Verzug, ~0,1 ms
-        roundRobin = (roundRobin + 1) & 3;
-        int from = (int)((long long)n * roundRobin / 4), to = (int)((long long)n * (roundRobin + 1) / 4);
+        // je Bild ein Achtel (reihum): höchstens 8 Bilder Verzug
+        roundRobin = (roundRobin + 1) & 7;
+        int from = (int)((long long)n * roundRobin / 8), to = (int)((long long)n * (roundRobin + 1) / 8);
         for (int at = from; at < to; at += Block)
         {
             int len = math::min(Block, to - at);

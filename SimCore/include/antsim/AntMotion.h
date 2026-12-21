@@ -210,6 +210,7 @@ namespace AntSim
         NativeArray<float4> sources;   // Futterstellen (Zelle, Rest)
         float cropCapacity = 0;
         float begThreshold = 0;
+        int contactOnly = 0;           // 1 = Nachbarinnen nur für Fühler-Kontakt suchen, nicht wegschieben (BodyCollideJob)
         NativeArray<AntBody> bodies;
 
         void Execute(int i);
@@ -261,7 +262,10 @@ namespace AntSim
         NativeArray<int> start;          // mask+2
         NativeArray<int> items;          // 3n + Brut
         NativeArray<int> big;            // [0] = Anzahl, danach Teil-Nummern (3n + 1)
-        NativeArray<float4> sortedA, sortedB; // Formen in items-Reihenfolge: Anfang+Radius, Ende
+        NativeArray<float4> sortedMid;   // Hüllkugel je Eintrag in items-Reihenfolge: Mitte, Reichweite
+        int partsOnly = 0;               // 1 = nur partA/partB neu (spätere Kollisions-Durchläufe)
+        NativeArray<float4> candAt;      // BodyCollideJob::candAt (lesen)
+        NativeArray<byte> cellMoved;     // mask+1: 1 = hier hat sich seit der letzten Suche etwas weit bewegt
         std::vector<int2>* order = nullptr; // Zwischenspeicher: Brut nach Zelle sortiert (Häufchen)
 
         void Execute();
@@ -278,7 +282,11 @@ namespace AntSim
     /// zum Schluss nochmals Sand/Glas, damit nie etwas im Boden steckt.
     struct ANTSIM_API BodyCollideJob
     {
+        static constexpr int CandMax = 40;          // gemerkte Nachbarformen je Teil
+        static constexpr float CandMargin = 0.05f;  // Rand (cm), um den sich Teile zwischen den Durchläufen bewegen dürfen
         int mask = 0;
+        float4 focus;       // w > 0: nur Ameisen höchstens w cm um xyz rechnen (die anderen bleiben Hindernisse)
+        int collect = 1;    // 1 = Nachbarn im Raster suchen, wo das Teil sich bewegt hat (1. Durchlauf), 0 = gemerkte nehmen
         int last = 0;
         float soft = 0.5f;
         SoilField field;
@@ -290,9 +298,13 @@ namespace AntSim
         NativeArray<int> start;
         NativeArray<int> items;
         NativeArray<int> big;
-        NativeArray<float4> sortedA, sortedB;
+        NativeArray<float4> sortedMid;
         NativeArray<byte> activeIn;  // leer = alle; sonst nur, wer im letzten Durchlauf etwas berührt hat
         NativeArray<byte> activeOut; // 1 = hat in diesem Durchlauf etwas berührt
+        NativeArray<int> cand;       // je Teil CandMax Nachbarformen
+        NativeArray<int> candCount;  // je Teil
+        NativeArray<byte> cellMoved; // siehe PartHashJob
+        NativeArray<float4> candAt;  // je Teil: Mitte, als die Liste gesucht wurde (w = 1 gültig); bleibt über Bilder
         NativeArray<AntBody> dst;
 
         void Execute(int i);
@@ -316,6 +328,10 @@ namespace AntSim
         float LastDt = 0;
         /// Abstandsfeld der sichtbaren Sand-Oberfläche (für Körper, Füße, Fühler).
         SoilSdf Sdf;
+        /// Kollision nur nahe der Kamera rechnen (weit weg sieht man 0,3 mm Überlappung nicht): Mitte (Sim-Koordinaten,
+        /// cm) und Radius; Radius 0 = alle Ameisen. Der Aufrufer setzt beides vor ScheduleBodies, z. B. jedes Bild.
+        float3 CollideFocus;
+        float CollideRadius = 0;
         /// false = alter Kasten-Abstand zu den Zellkanten statt der sichtbaren Oberfläche (nur zum Vergleich).
         bool UseSdf = true;
 
@@ -343,8 +359,10 @@ namespace AntSim
         int hashMask = 0;
         NativeArray<AntBody> bodiesTmp;
         NativeArray<float4> broodSphere, partA, partB;
-        NativeArray<int> partStart, partItems, partBig;
-        NativeArray<float4> partSortedA, partSortedB;
+        NativeArray<int> partStart, partItems, partBig, partCand, partCandCount;
+        NativeArray<float4> partCandAt;
+        NativeArray<byte> partCellMoved;
+        NativeArray<float4> partSorted;
         NativeArray<byte> partActiveA, partActiveB;
         int partMask = 0;
         std::vector<int2> broodOrder;
