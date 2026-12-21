@@ -99,6 +99,7 @@ namespace AntSim
         int i = grid.Index(q);
         byte t = cells[i];
         if (t == CellType::Air) return false;
+        if (t == CellType::Solid) return false; // feste Gegenstände fallen nicht
 
         int3 below = q + int3(0, -1, 0);
         float m = moisture[i];
@@ -235,7 +236,7 @@ namespace AntSim
     float MoistureJob::Cell(int i, int3 q) const
     {
         byte t = cells[i];
-        if (t == CellType::Air) return 0.0f;
+        if (t == CellType::Air || t == CellType::Solid) return 0.0f;
 
         float m = moistureIn[i];
         float flux = 0.0f;
@@ -250,7 +251,11 @@ namespace AntSim
         if (grid.InBounds(up))
         {
             int ui = grid.Index(up);
-            if (cells[ui] != CellType::Air)
+            if (cells[ui] == CellType::Solid)
+            {
+                // zugedeckt: kein Austausch, keine Verdunstung
+            }
+            else if (cells[ui] != CellType::Air)
             {
                 float mu = moistureIn[ui];
                 flux += Contact(t, cells[ui]) * p.diffusion * (mu - m);
@@ -269,7 +274,7 @@ namespace AntSim
         if (grid.InBounds(down))
         {
             int di = grid.Index(down);
-            if (cells[di] != CellType::Air)
+            if (cells[di] != CellType::Air && cells[di] != CellType::Solid)
                 flux -= p.gravityFlow * math::max(0.0f, m - p.fieldCapacity) * (1.0f - moistureIn[di]); // nach unten abgeben
         }
 
@@ -285,7 +290,7 @@ namespace AntSim
         if (!grid.InBounds(n)) return 0.0f;
         int ni = grid.Index(n);
         byte tn = cells[ni];
-        if (tn == CellType::Air) return 0.0f;
+        if (tn == CellType::Air || tn == CellType::Solid) return 0.0f;
         return Contact(t, tn) * p.diffusion * (moistureIn[ni] - m);
     }
 
@@ -340,7 +345,7 @@ namespace AntSim
         double n = 0;
         for (int i = 0; i < cells.Length(); i++)
         {
-            if (cells[i] == CellType::Air) continue;
+            if (cells[i] == CellType::Air || cells[i] == CellType::Solid) continue;
             sum += moisture[i];
             n += 1;
         }

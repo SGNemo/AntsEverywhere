@@ -117,6 +117,11 @@ namespace AntSim
 
         /// Alles neu zeichnen und die Physik überall genau hinsehen lassen.
         void MarkAllDirty();
+        /// Fester Gegenstand (CellType::Solid) in Zelle c setzen oder wieder entfernen (dann Luft).
+        /// Für die feste Umgebung (Schalen, Stängel). Sand in der Zelle wird dabei ersetzt.
+        void SetSolid(int3 c, bool solid);
+        /// SetSolid für alle Zellen von lo bis hi (einschließlich).
+        void SetSolidBox(int3 lo, int3 hi, bool solid);
 
         /// Wie viele Bricks (8³ Zellen) der nächste Feuchte-Schritt rechnen muss (Rest ruht) – für Messungen.
         int MoistureBricksToCompute() const

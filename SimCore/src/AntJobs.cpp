@@ -550,7 +550,7 @@ namespace AntSim
             if (!grid.InBounds(n)) continue;
             int ni = grid.Index(n);
             byte t = cells[ni];
-            if (t == CellType::Air) continue;
+            if (t == CellType::Air || t == CellType::Solid) continue; // feste Gegenstände sind nicht grabbar
             // Draußen wird nicht gegraben (sonst entsteht ein Krater). Ausnahme: ein zugerutschter Eingang,
             // dort liegen lose Körner und es riecht nach Grabduft.
             if (outside && (t == CellType::Soil ||
