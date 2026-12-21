@@ -96,8 +96,8 @@ namespace AntSim
         void Contaminate(SimWorld& w, int ant, float load);
         /// Wird diese Leiche schon als tot erkannt? days = Tage seit dem Tod. Fest je Leiche.
         static bool CorpseNoticed(const HygieneSettings& s, const Corpse& c, int index, float days);
-        /// Arbeiterin stirbt: Leiche anlegen, Platz freigeben, zählen.
-        static void KillAnt(SimWorld& w, int i);
+        /// Arbeiterin stirbt an Sporen oder im Kampf; Brut oder Leiche in den Kiefern bleibt liegen. false = trägt Erde, später noch einmal.
+        static bool KillAnt(SimWorld& w, int i);
 
     private:
         AntGrid nearby;

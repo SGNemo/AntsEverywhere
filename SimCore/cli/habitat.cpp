@@ -35,6 +35,9 @@ int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, 
     Habitat& h = w.Habitat;
     if (!h.On) { std::printf("habitatOn ist aus\n"); return 1; }
     GridInfo g = w.Soil.Grid;
+    int badFill = 0;
+    for (int i = 0; i < g.CellCount(); i++) badFill += (w.Soil.Cells[i] == CellType::Air) != (w.Soil.Fill[i] == 0);
+    Check(badFill == 0, "Füllstand passt zu den Zellen, Fehler", badFill);
     static const char* names[] = { "", "Zuckerwasser", "Eiweiß", "Wasser", "Läusepflanze", "Lampe", "feuchte Seite", "Abfallecke" };
     std::printf("Terrarium %d x %d x %d Zellen, Nest x=%d z=%d Tiefe %d\n", g.size.x, g.size.y, g.size.z, h.Nest.x, h.Nest.z, h.Nest.y);
     for (int k = 1; k <= 7; k++)

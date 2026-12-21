@@ -44,28 +44,16 @@ namespace AntSim
         return (float)(h % 1000u) / 1000.0f < share;
     }
 
-    void Hygiene::KillAnt(SimWorld& w, int i)
+    bool Hygiene::KillAnt(SimWorld& w, int i)
     {
-        Ant a = w.Ants.Ants[i];
-        if (i <= 0 || a.state == AntState::Unborn) return;
-        // Was sie trug, bleibt liegen
-        if (a.state == AntState::BroodCarry && a.broodItem >= 0 && a.broodItem < w.Ants.BroodItems.Length()) w.Ants.BroodItems[a.broodItem].carrier = 0;
-        if (a.state == AntState::CorpseCarry && a.broodItem >= 0 && a.broodItem < w.Ants.Corpses.Length()) w.Ants.Corpses[a.broodItem].carrier = 0;
-        for (int k = 0; k < w.Ants.Corpses.Length(); k++)
-        {
-            if (w.Ants.Corpses[k].state != Corpse::None) continue;
-            Corpse c{};
-            c.cell = a.cell;
-            c.state = Corpse::Lying;
-            c.size = a.size > 0.0f ? a.size : 1.0f;
-            w.Ants.Corpses[k] = c;
-            break;
-        }
-        a.state = AntState::Unborn;
-        a.broodItem = -1;
-        w.Ants.Ants[i] = a;
+        Ant& a = w.Ants.Ants[i];
+        if (i <= 0 || a.state == AntState::Unborn) return false;
+        // Was sie trug, bleibt liegen (mit Erde stirbt sie erst nach dem Ablegen, sonst ginge die Erde verloren)
+        if (a.state == AntState::BroodCarry && a.broodItem >= 0 && a.broodItem < w.Ants.BroodItems.Length()) { w.Ants.BroodItems[a.broodItem].carrier = 0; a.state = AntState::Rest; }
+        if (a.state == AntState::CorpseCarry && a.broodItem >= 0 && a.broodItem < w.Ants.Corpses.Length()) { w.Ants.Corpses[a.broodItem].carrier = 0; a.state = AntState::Rest; }
+        if (!w.Year.Kill(w, i)) return false;
         w.Ants.Orders[i] = AntOrder();
-        w.Ants.Stats[AntStat::Died]++;
+        return true;
     }
 
     int Hygiene::AddWaste(int3 cell, byte kind, float sizeMm)
@@ -478,7 +466,8 @@ namespace AntSim
             top = math::max(top, me.spores);
             if (me.spores <= 0.0f) continue;
             // Zusätzliches Sterberisiko durch Sporen (das Grundrisiko rechnet der Jahreslauf)
-            if (rng.NextFloat() < s.baseDeath * s.sporeDeath * me.spores * days) { KillAnt(w, i); Stats[HygieneStat::SporeDeaths]++; continue; }
+            float base = YearRules::AgeDeathPerDay(w.Ants.Settings->year, me.ageDays, a.state == AntState::Forage || a.foodKnown != 0);
+            if (rng.NextFloat() < base * s.sporeDeath * me.spores * days && KillAnt(w, i)) { Stats[HygieneStat::SporeDeaths]++; continue; }
             // Putzreiz: je mehr Sporen, desto eher putzt sie sich oder eine Nachbarin putzt sie
             AntGait& g = w.Motion.Gait[i];
             bool busy = w.Motion.Food.Food.IsCreated() && w.Motion.Food.Food[i].role != FoodRole::None;

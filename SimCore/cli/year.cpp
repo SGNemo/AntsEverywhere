@@ -6,6 +6,10 @@
 #include "antsim/ColonyYear.h"
 using namespace AntSim;
 
+// antsim abnahme liest die Werte mit (Name, Wert, Soll-Bereich), statt sie neu zu messen.
+#include "YearValues.h"
+std::vector<YearValue>* YearSink = nullptr;
+
 namespace
 {
     int fails = 0;
@@ -13,6 +17,7 @@ namespace
     {
         bool ok = v >= lo && v <= hi;
         if (!ok) fails++;
+        if (YearSink) YearSink->push_back({name, v, lo, hi});
         std::printf("%-46s %9.1f   Soll %.0f..%.0f   %s\n", name, v, lo, hi, ok ? "ok" : "DANEBEN");
     }
     float BroodDays(const YearSettings& s, float T)
@@ -138,4 +143,26 @@ int YearCommand(const YearSettings& s, int seeds, int years)
     }
     std::printf(fails ? "%d Werte daneben\n" : "alle Werte im Soll\n", fails);
     return fails ? 3 : 0;
+}
+
+#include "antsim/SimWorld.h"
+
+/// Eine Zeile zum Stand der laufenden Kolonie (antsim run mit year.yearOn).
+void YearStatus(SimWorld& w)
+{
+    if (!w.Year.On) return;
+    const NativeArray<int>& s = w.Ants.Stats;
+    static const char* season[4] = {"Winter", "Frühling", "Sommer", "Herbst"};
+    int sex = 0, dorm = 0; float food = 0; int larvae = 0;
+    for (int k = 0; k < ColonyYear::MaxSexuals; k++) sex += w.Year.Sexuals[k].state != 0;
+    for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
+    {
+        if (w.Ants.BroodItems[b].stage != Brood::Larva) continue;
+        larvae++; dorm += w.Year.Brood[b].dormant; food += w.Motion.Food.LarvaFood[b];
+    }
+    std::printf("        Tag %.0f (%s, %.1f °C), Schub-Tag %.0f x %.1f | %d Arb., %d Eier, %d Larven (%d ruhen, Futter %.2f), %d Puppen, %d geflügelt (%d ausgeflogen) | gelegt %d, geschlüpft %d, tot %d (Alter %d, Klima %d, Hunger %d, Durst %d) Königin %s Vorrat %.2f\n",
+        w.Clock.day, season[w.Year.Season(w)], w.Year.Clock.meanTemp, w.Year.Clock.waveDay, w.Year.Clock.strength,
+        s[AntStat::Hatched], s[AntStat::Eggs], larvae, dorm, larvae ? food / larvae : 0.0f, s[AntStat::Pupae], sex, w.Year.FlownGynes + w.Year.FlownMales,
+        w.Year.EggsLaid, s[AntStat::Born], s[AntStat::Died], w.Year.DeadAge, w.Year.DeadClimate, w.Year.DeadHunger, w.Year.DeadThirst,
+        w.Year.QueenAlive() ? "lebt" : "tot", w.Motion.Food.Food[0].reserve);
 }

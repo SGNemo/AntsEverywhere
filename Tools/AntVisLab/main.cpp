@@ -346,6 +346,23 @@ namespace
             { "scheibe_nah", target + float3(0.05f, 0.12f, -1.1f), target, 35.0f, 1600, 1000 },
             { "terrarium", float3(0.0f, g.size.y * g.cell * 0.55f, g.origin.z - 26.0f), float3(0.0f, g.size.y * g.cell * 0.4f, 0.0f), 40.0f, 1600, 1100 },
         };
+        // Umgebung (Paket H): Blattläuse an der Pflanze, Beute auf dem Teller
+        {
+            float3 sum(0, 0, 0); int na = 0;
+            for (int k = 0; k < w.Habitat.Aphids.Length(); k++)
+                if (w.Habitat.Aphids[k].alive) { sum = sum + g.Center(w.Habitat.Aphids[k].cell); na++; }
+            int np = 0; float3 pp(0, 0, 0);
+            for (int k = 0; k < w.Habitat.PreyItems.Length(); k++)
+                if (w.Habitat.PreyItems[k].mg > 0.0f) { if (np == 0) pp = g.Center(w.Habitat.PreyItems[k].cell); np++; }
+            std::printf("Umgebung: %d Blattläuse, %d Beutestücke, %d Dinge gezeichnet\n", na, np, f.things);
+            if (na > 0)
+            {
+                float3 c = sum / (float)na;
+                v.push_back({ "pflanze", c + float3(0.6f, 0.5f, -2.2f), c, 38.0f, 1400, 1000 });
+                v.push_back({ "pflanze_nah", c + float3(0.2f, 0.15f, -0.8f), c, 35.0f, 1400, 1000 });
+            }
+            if (np > 0) v.push_back({ "teller", pp + float3(0.3f, 0.9f, -1.0f), pp, 38.0f, 1400, 1000 });
+        }
         Save(o.out, f, v, &sp, &sn, &si, &sw);
         w.Dispose();
         return 0;

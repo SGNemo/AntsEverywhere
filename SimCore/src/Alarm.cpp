@@ -348,7 +348,7 @@ namespace AntSim
                 {
                     if (orders[i].kind != OrderKind::Fight || orders[i].item != k || pick-- != 0) continue;
                     Harm[i] += s.biteBack * dt * in.body.size;
-                    if (Harm[i] >= 1.0f) { Hygiene::KillAnt(w, i); Harm[i] = 0.0f; Stats[AlarmStat::WorkersKilled]++; }
+                    if (Harm[i] >= 1.0f && Hygiene::KillAnt(w, i)) { Harm[i] = 0.0f; Stats[AlarmStat::WorkersKilled]++; }
                     break;
                 }
             }

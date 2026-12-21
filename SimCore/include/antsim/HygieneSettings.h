@@ -35,7 +35,6 @@ namespace AntSim
         float groomClean = 0.5f;        // so viel Last bleibt nach einem Putzvorgang
         float groomUrge = 0.05f;        // zusätzliches Putzen je s bei hoher Last
         float sporeDeath = 10.0f;       // Sterberisiko je Tag × (1 + sporeDeath × Last)
-        float baseDeath = 0.0027f;      // Grundrisiko je Tag, auf das sich das bezieht (Lebensdauer ~370 Tage)
         float keepOut = 0.15f;          // ab dieser Last meiden Sammlerinnen die Brutkammer (Stroeymeyt 2018)
         float broodKill = 0.6f;         // ab dieser Last wird kranke Brut ausgepackt und vernichtet (Pull 2018)
     };
