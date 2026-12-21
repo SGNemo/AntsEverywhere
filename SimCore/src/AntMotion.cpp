@@ -1167,7 +1167,7 @@ namespace AntSim
         job.food = Food.Food;
         job.brood = colony->BroodItems;
         job.sources = Food.Sources;
-        job.cropCapacity = Food.Settings != nullptr ? Food.Settings->cropCapacity : 0.6f;
+        job.cropCapacity = Food.Settings != nullptr ? Food.RefVolume() : 0.6f;
         job.begThreshold = Food.Settings != nullptr && Food.Settings->enabled ? Food.Settings->begThreshold : -1.0f;
         job.bodies = Bodies;
         job.contactOnly = Settings->collideIterations > 0 ? 1 : 0; // Wegschieben macht dann die Kollision
