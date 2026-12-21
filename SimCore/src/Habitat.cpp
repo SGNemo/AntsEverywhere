@@ -722,15 +722,7 @@ namespace AntSim
                     endless = false;
                 }
                 break;
-            case KeeperAction::Light:
-            {
-                // Wird es plötzlich hell, erschrecken sie wie beim Klopfen; auch Rotlicht nehmen sie wahr (Depickère 2004)
-                float before = math::max(LampOn(), LightMode == HabitatLight::Red ? 0.5f : 0.0f);
-                LightMode = math::clamp((int)value, 0, 3);
-                float after = math::max(LampOn(), LightMode == HabitatLight::Red ? 0.5f : 0.0f);
-                if (after > before) Vibration = math::max(Vibration, Settings->lightShock * (after - before));
-                break;
-            }
+            case KeeperAction::Light: LightMode = math::clamp((int)value, 0, 3); break; // die Störung durch plötzliches Licht macht Alarm
             case KeeperAction::Endless: endless = value > 0.0f; break;
             default: return false;
         }

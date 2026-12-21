@@ -127,11 +127,6 @@ int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, 
     h.Keeper(KeeperAction::Endless, 1);
     h.Keeper(KeeperAction::Disturb, 1); Check(h.Vibration == 1, "Klopfen", h.Vibration);
     Run(w, 60, 1); Check(h.Vibration < 0.02, "Klopfen klingt ab (60 s)", h.Vibration);
-    h.Keeper(KeeperAction::Light, HabitatLight::Off); Run(w, 5, 1); h.Vibration = 0;
-    h.Keeper(KeeperAction::Light, HabitatLight::Red); Check(h.Vibration > 0.2 && h.Vibration < 0.3, "Rotlicht im Dunkeln stört schwach", h.Vibration);
-    h.Keeper(KeeperAction::Light, HabitatLight::Off); Run(w, 120, 1);
-    h.Keeper(KeeperAction::Light, HabitatLight::On); Check(h.Vibration >= 0.5, "Licht im Dunkeln stört wie Klopfen", h.Vibration);
-    h.Keeper(KeeperAction::Light, HabitatLight::Auto); Run(w, 120, 1);
     {
         Random r(7u); int plain = 0, sugar = 0;
         for (int i = 0; i < 2000000; i++) { plain += h.WantsToEat(r, false); sugar += h.WantsToEat(r, true); }
