@@ -596,10 +596,10 @@ namespace
     }
 
     // ---------------------------------------------------------------- Versuch "verkehr" (Test 17)
-    // Nachbau von Dussutour 2004 als Tunnel: Zwischen Nesteingang und Zuckerschale steht eine Wand aus festen Zellen
+    // Nachbau von Dussutour 2004 als oben offener Gang: Zwischen Nesteingang und Zuckerschale steht eine Wand aus festen Zellen
     // (Solid) über die ganze Breite und Höhe des Terrariums. Durch sie führt ein Gang, der sich in zwei gleich lange Äste
     // teilt und wieder vereint. 150 hungrige Arbeiterinnen, Z = 1. Gezählt wird, wie oft eine Ameise die Mitte jedes
-    // Asts betritt. Schmal = 2 Zellen (2 mm) breit, 3 hoch (1 Zelle ist für die Ameisen nicht begehbar); breit = 5 Zellen breit, 3 hoch.
+    // Asts betritt. Schmal = 2 Zellen (2 mm) breit, (1 Zelle ist für die Ameisen nicht begehbar); breit = 5 Zellen breit.
     // Bestanden (Annahme nach Dussutour: schmal ~ gleich verteilt, breit > 80 % auf einem Ast): schmal größter Ast
     // ≤ 70 %, breit ≥ 80 %, je mindestens 20 Durchgänge.
     struct ForkResult { int a = 0, b = 0; bool built = false; std::string why; };
@@ -664,7 +664,7 @@ namespace
                         int l = math::clamp(lc + lo2 + dl, 1, across - 2);
                         int3 col = cell(a, l, 0);
                         int floorY = w.Soil.InitialHeight[g.Column(col)];
-                        for (int y = floorY + 1; y <= std::min(g.size.y - 1, floorY + H); y++)
+                        for (int y = floorY + 1; y < g.size.y; y++) // oben offen: nur unter freiem Himmel legen Ameisen eine Futterspur
                         {
                             int3 p = cell(a, l, y);
                             w.Soil.Cells[g.Index(p)] = CellType::Air;
@@ -697,7 +697,8 @@ namespace
                 int3 c = w.Ants.Ants[i].cell;
                 int ac = alongX ? c.x : c.z;
                 if (ac < lo || ac > hi) { counted[i] = 0; continue; }
-                if (counted[i]) continue;
+                // nur Sammlerinnen, wie bei Dussutour; Gräberinnen, die draußen ihre Krümel ablegen, folgen keiner Futterspur
+                if (counted[i] || w.Ants.Ants[i].state != AntState::Forage) continue;
                 byte now = inGate(gateA, c) ? 1 : inGate(gateB, c) ? 2 : 0;
                 if (now) { (now == 1 ? r.a : r.b)++; counted[i] = 1; }
             }
