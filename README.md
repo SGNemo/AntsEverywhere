@@ -80,4 +80,21 @@ Tipp: Stell auf **100×** und schau nach ein paar Minuten mit dem **Schnitt**-Re
 - **Ameisen:** jede Ameise einzeln, Regeln nach Studien zu *Lasius niger* (Khuong 2016, Toffin 2009): gegraben wird nur unter der Erde und fast nur direkt vor dem Kopf an engen Gang-Enden, Gedränge bremst das Graben (so verzweigen sich Gänge), Grab-Duft verstärkt das Graben an derselben Stelle, nahe der Scheibe wird lieber gegraben (deshalb sieht man die Gänge von außen), und das Graben stoppt bei etwa 50 mm³ Nest pro Ameise. Entlang der Gänge werden flache Kammern (Lagerräume, Brutkammern) angelegt, mindestens 2 cm voneinander entfernt. Die Kolonie wächst: neue Arbeiterinnen schlüpfen in der Gründungskammer, und das Nest wird mit ihnen größer. Abgelegte Körner bekommen Bauduft (Lebensdauer ca. 1.000 s), dort wird lieber weiter abgelegt – so entstehen Erdhügel. Jede Ameise hat etwas anderen Grabeifer und ein etwas anderes Tempo (±15 %). Jedes Nest hat eine **Nest-Nummer** (im Bedienfeld): Trägt man sie im Inspector unter *randomSeed* ein, wächst genau dasselbe Nest wieder; 0 bedeutet jedes Mal ein neues. Körner werden nach oben getragen und abseits des Eingangs abgelegt, Duftspuren riechen die Ameisen mit den Fühlern auch etwas voraus, draußen finden sie den Heimweg zum Nesteingang.
 - **Darstellung:** die Sandoberfläche wird aus einer leicht weichgezeichneten Dichte berechnet, so sind die 1-mm-Zellen nicht als Stufen zu sehen.
 - **Leistung:** Simulation in **Burst-Jobs** auf allen CPU-Kernen, Ameisen per **GPU-Instancing**, der Erdblock in 32³-Chunks, von denen nur geänderte neu gebaut werden. Feuchte und Duftstoffe werden alle 5 simulierten Sekunden aktualisiert.
-- **Code:** `Assets/AntSim/Runtime` (Simulation, Darstellung, Bedienfeld), `Assets/AntSim/Editor` (automatische Einrichtung). Alle Regel-Werte stehen in `SimTypes.cs` (`SimSettings`) und lassen sich auch im Inspector am Objekt *AntSimulation* ändern.
+- **Code:** `Assets/AntSim/Runtime` (Simulation, Darstellung, Bedienfeld), `Assets/AntSim/Editor` (automatische Einrichtung). Die Werte lassen sich im Inspector am Objekt *AntSimulation* ändern: *Soil Settings* (Erdblock, Sandphysik), *Ant Settings* (Verhalten) und *Random Seed* (Nest-Nummer).
+
+### Aufbau: Sandphysik und Ameisenverhalten getrennt
+
+| Bereich | Dateien | Inhalt |
+|---|---|---|
+| Sandphysik | `SoilSettings.cs`, `SoilSystem.cs`, `SoilJobs.cs`, `SurfaceNetsJob.cs` | Körner-Raster mit Feuchte, Rutschen/Einstürzen, Feuchte-Ausgleich, Oberfläche |
+| Ameisenverhalten | `AntSettings.cs`, `AntSystem.cs`, `AntJobs.cs` | Ameisen, Graben/Tragen/Ablegen, Duftstoffe, Kammern, Koloniewachstum, Grab-Stopp |
+| Gemeinsam | `SimTypes.cs` (Raster, Zelltypen, Schnitt), `SimWorld.cs` (Ablauf je Tick) | |
+| Unity-Hülle | `AntSimulation.cs`, `AntHud.cs`, `RenderJobs.cs`, `TerrariumCamera.cs`, `MeshFactory.cs`, `SimMaterials.cs` | Zeichnen, Kamera, Bedienfeld |
+
+`SimWorld` braucht nichts aus UnityEngine: Unity und Test-Werkzeuge ohne Unity rufen denselben Code auf (`Init(soil, ants, seed)`, `Step(ticks)`). Ablauf je Tick (0,05 s): alle 10 Ticks Höhenkarte erneuern → Ameisen → Sandphysik.
+
+**Schnittstelle zwischen den Bereichen:**
+- Ameisen **lesen** `SoilSystem.Cells`, `Moisture`, `HeightMap`, `InitialHeight` (nur lesend).
+- Ameisen **verändern** den Boden nur über `SoilEdit`: `TakeGrain(zelle, out feuchte)` (Korn lösen) und `PlaceGrain(zelle, feuchte)` (loses Korn ablegen). Was danach mit dem Sand passiert (Krümel brechen ab, Rutschen, neu zeichnen), regelt die Sandphysik.
+- Die Sandphysik liest **nichts** von den Ameisen.
+- Gleiche Nest-Nummer + gleiche Einstellungen = genau dasselbe Nest (auch ohne Unity).

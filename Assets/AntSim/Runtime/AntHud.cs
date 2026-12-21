@@ -25,7 +25,7 @@ namespace AntSim
         void Start()
         {
             sim = GetComponent<AntSimulation>();
-            antCountSetting = sim.settings.antCount;
+            antCountSetting = sim.antSettings.antCount;
         }
 
         void Update()
@@ -123,13 +123,13 @@ namespace AntSim
             // --- Kolonie ---
             GUILayout.Space(6);
             GUILayout.Label("Neustart", title);
-            GUILayout.Label(sim.settings.colonyGrows ? $"Koloniegröße (Ziel): {antCountSetting}" : $"Anzahl Ameisen: {antCountSetting}", small);
+            GUILayout.Label(sim.antSettings.colonyGrows ? $"Koloniegröße (Ziel): {antCountSetting}" : $"Anzahl Ameisen: {antCountSetting}", small);
             antCountSetting = Mathf.RoundToInt(GUILayout.HorizontalSlider(antCountSetting, 10, 10000) / 10f) * 10;
-            sim.settings.colonyGrows = GUILayout.Toggle(sim.settings.colonyGrows,
-                $" Kolonie wächst (Start mit {sim.settings.startWorkers}, Bau in Stufen)");
+            sim.antSettings.colonyGrows = GUILayout.Toggle(sim.antSettings.colonyGrows,
+                $" Kolonie wächst (Start mit {sim.antSettings.startWorkers}, Bau in Stufen)");
             if (GUILayout.Button("Terrarium neu starten"))
             {
-                sim.settings.antCount = antCountSetting;
+                sim.antSettings.antCount = antCountSetting;
                 sim.Restart();
                 lastAction = $"Neu gestartet mit {antCountSetting} Ameisen.";
             }
@@ -212,7 +212,7 @@ namespace AntSim
                         case KeyCode.Plus: case KeyCode.KeypadPlus: case KeyCode.Equals: ChangeSpeed(+1); break;
                         case KeyCode.Minus: case KeyCode.KeypadMinus: ChangeSpeed(-1); break;
                         case KeyCode.R:
-                            var s = sim.settings;
+                            var s = sim.soilSettings;
                             cam.ResetView(new Vector3(0f, s.sizeY * s.cellSize * 0.45f, 0f),
                                 Mathf.Max(s.sizeX, s.sizeY) * s.cellSize * 2.2f);
                             break;
