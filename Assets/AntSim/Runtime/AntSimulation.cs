@@ -1,0 +1,685 @@
+using System.Diagnostics;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Debug = UnityEngine.Debug;
+
+namespace AntSim
+{
+    /// <summary>
+    /// Herzstück des Physik-Prototyps: hält den Erdblock (Voxel), die Ameisen und startet jeden Frame
+    /// die Burst-Jobs für Ameisen, Bodenphysik, Feuchte und Duftstoffe. Zeichnet alles per GPU-Instancing.
+    /// </summary>
+    public class AntSimulation : MonoBehaviour
+    {
+        public static AntSimulation Instance { get; private set; }
+
+        public SimSettings settings = new SimSettings();
+
+        [Header("Zeit")]
+        [Tooltip("1 = Echtzeit")] public float timeScale = 1f;
+        public bool paused;
+        public const float TickSeconds = 0.05f;   // feste Simulations-Schrittweite (20 Ticks pro Sekunde)
+        public int maxTicksPerFrame = 60;
+
+        [Header("Ansicht")]
+        public bool showPheromones;
+        public CutInfo cut;
+        public bool shadows = true;
+
+        // ---- Simulationsdaten ----
+        public GridInfo Grid { get; private set; }
+        NativeArray<byte> cells;
+        NativeArray<float> moisture, moistureTmp;
+        NativeArray<float> digPher, trailPher;
+        NativeArray<byte> chunkDirty, chunkActive;
+        NativeArray<int> heightMap;
+        NativeArray<Ant> ants;
+        NativeArray<AntIntent> intents;
+        NativeArray<int> stats;
+        SimParams simParams;
+        bool initialized;
+        double tickAccumulator;
+        long tickCounter;
+        uint seed = 12345;
+
+        // ---- Darstellung ----
+        const int MeshPool = 16;
+        const int MaxFacesPerChunk = 16 * 16 * 16 * 3;
+        MeshBuffers[] meshBuffers;
+        Mesh[] chunkMeshes;
+        GameObject chunkRoot;
+        Material[] soilMaterials;
+        Material antMaterial, grainMaterial, trailMaterial, digMaterial, frameMaterial, tableMaterial;
+        Mesh antMesh, cubeMesh;
+        NativeArray<float4x4> antMatrices, grainMatrices, trailMatrices, digMatrices;
+        NativeArray<int> renderCounts;
+        int lastCutSide = -1, lastCutDepth = -1;
+        bool staticSceneBuilt;
+        Light sun;
+
+        // ---- Anzeige-Werte ----
+        public float SimMilliseconds { get; private set; }
+        public float AverageMoisture { get; private set; }
+        public int Dug => initialized ? stats[Stat.Dug] : 0;
+        public int Dropped => initialized ? stats[Stat.Dropped] : 0;
+        public int Collapses => initialized ? stats[Stat.Collapses] : 0;
+        public int CarryingAnts { get; private set; }
+        public double SimulatedSeconds { get; private set; }
+        /// <summary>Tatsächlich erreichter Zeitraffer (kann bei schwachem PC unter dem gewählten liegen).</summary>
+        public float EffectiveSpeed { get; private set; }
+        public int AntCount => initialized ? ants.Length : 0;
+        float statTimer;
+
+        struct MeshBuffers
+        {
+            public NativeArray<float3> vertices, normals;
+            public NativeArray<float2> uvs;
+            public NativeArray<int> indices, counts;
+
+            public static MeshBuffers Create(int maxFaces)
+            {
+                return new MeshBuffers
+                {
+                    vertices = new NativeArray<float3>(maxFaces * 4, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
+                    normals = new NativeArray<float3>(maxFaces * 4, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
+                    uvs = new NativeArray<float2>(maxFaces * 4, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
+                    indices = new NativeArray<int>(maxFaces * 6, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
+                    counts = new NativeArray<int>(1 + 2 * ChunkMeshJob.Submeshes, Allocator.Persistent),
+                };
+            }
+
+            public void Dispose()
+            {
+                if (vertices.IsCreated) vertices.Dispose();
+                if (normals.IsCreated) normals.Dispose();
+                if (uvs.IsCreated) uvs.Dispose();
+                if (indices.IsCreated) indices.Dispose();
+                if (counts.IsCreated) counts.Dispose();
+            }
+        }
+
+        // Startet die Simulation automatisch, auch in einer leeren Szene (einfach auf Play drücken).
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void AutoStart()
+        {
+            if (Instance == null)
+                new GameObject("AntSimulation").AddComponent<AntSimulation>();
+        }
+
+        void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+        }
+
+        void Start()
+        {
+            Application.targetFrameRate = -1;
+            BuildStaticScene();
+            Init();
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            DisposeSimulation();
+            DisposeRendering();
+        }
+
+        // =====================================================================
+        // Aufbau
+        // =====================================================================
+
+        void Init()
+        {
+            var s = settings;
+            Grid = GridInfo.Create(s.sizeX, s.sizeY, s.sizeZ, s.cellSize);
+            var g = Grid;
+            simParams = SimParams.From(s);
+
+            cells = new NativeArray<byte>(g.CellCount, Allocator.Persistent);
+            moisture = new NativeArray<float>(g.CellCount, Allocator.Persistent);
+            moistureTmp = new NativeArray<float>(g.CellCount, Allocator.Persistent);
+            digPher = new NativeArray<float>(g.CellCount, Allocator.Persistent);
+            trailPher = new NativeArray<float>(g.CellCount, Allocator.Persistent);
+            chunkDirty = new NativeArray<byte>(g.ChunkCount, Allocator.Persistent);
+            chunkActive = new NativeArray<byte>(g.ChunkCount, Allocator.Persistent);
+            heightMap = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
+            stats = new NativeArray<int>(Stat.Count, Allocator.Persistent);
+
+            GenerateSoil();
+            SpawnAnts(math.max(1, s.antCount));
+
+            antMatrices = new NativeArray<float4x4>(ants.Length, Allocator.Persistent);
+            grainMatrices = new NativeArray<float4x4>(ants.Length, Allocator.Persistent);
+            renderCounts = new NativeArray<int>(4, Allocator.Persistent);
+
+            new HeightMapJob { grid = g, cells = cells, heightMap = heightMap }.Schedule(g.ColumnCount, 64).Complete();
+
+            CreateChunkObjects();
+            for (int i = 0; i < chunkDirty.Length; i++) chunkDirty[i] = 1;
+            while (RemeshDirtyChunks(MeshPool) > 0) { }
+
+            tickAccumulator = 0;
+            SimulatedSeconds = 0;
+            initialized = true;
+        }
+
+        void GenerateSoil()
+        {
+            var g = Grid;
+            var s = settings;
+            for (int z = 0; z < g.size.z; z++)
+            for (int x = 0; x < g.size.x; x++)
+            {
+                float n = Mathf.PerlinNoise(x * 0.05f + 3.1f, z * 0.05f + 7.3f) - 0.5f;
+                int h = Mathf.Clamp(s.soilHeight + Mathf.RoundToInt(n * 6f), 1, g.size.y - 10);
+                for (int y = 0; y < h; y++)
+                {
+                    int i = g.Index(x, y, z);
+                    cells[i] = CellType.Soil;
+                    // unten etwas feuchter als oben
+                    float m = s.startMoisture + 0.12f * (0.5f - (float)y / h);
+                    moisture[i] = Mathf.Clamp01(m);
+                }
+            }
+        }
+
+        void SpawnAnts(int count)
+        {
+            var g = Grid;
+            ants = new NativeArray<Ant>(count, Allocator.Persistent);
+            intents = new NativeArray<AntIntent>(count, Allocator.Persistent);
+            var rng = new Unity.Mathematics.Random(seed++ | 1u);
+            for (int i = 0; i < count; i++)
+            {
+                int x = rng.NextInt(2, g.size.x - 2);
+                int z = rng.NextInt(2, g.size.z - 2);
+                int y = 0;
+                while (y < g.size.y - 1 && cells[g.Index(x, y, z)] != CellType.Air) y++;
+                var c = new int3(x, y, z);
+                float ang = rng.NextFloat(0f, math.PI * 2f);
+                ants[i] = new Ant
+                {
+                    cell = c,
+                    prev = c,
+                    progress = rng.NextFloat(),
+                    stepLength = 1f,
+                    heading = new float3(math.cos(ang), 0f, math.sin(ang)),
+                    state = AntState.Explore,
+                    rng = new Unity.Mathematics.Random((uint)(i * 7919 + 17) | 1u),
+                };
+            }
+        }
+
+        void CreateChunkObjects()
+        {
+            var g = Grid;
+            if (chunkRoot != null) Destroy(chunkRoot);
+            chunkRoot = new GameObject("Erdblock (Chunks)");
+            chunkRoot.transform.SetParent(transform, false);
+            chunkMeshes = new Mesh[g.ChunkCount];
+
+            for (int cz = 0; cz < g.chunks.z; cz++)
+            for (int cy = 0; cy < g.chunks.y; cy++)
+            for (int cx = 0; cx < g.chunks.x; cx++)
+            {
+                int ci = g.ChunkIndex(new int3(cx, cy, cz));
+                var go = new GameObject($"Chunk {cx},{cy},{cz}");
+                go.transform.SetParent(chunkRoot.transform, false);
+                var mesh = new Mesh { name = go.name, indexFormat = IndexFormat.UInt32 };
+                mesh.MarkDynamic();
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterials = soilMaterials;
+                mr.shadowCastingMode = ShadowCastingMode.On;
+                mr.receiveShadows = true;
+                chunkMeshes[ci] = mesh;
+            }
+
+            if (meshBuffers == null)
+            {
+                meshBuffers = new MeshBuffers[MeshPool];
+                for (int i = 0; i < MeshPool; i++) meshBuffers[i] = MeshBuffers.Create(MaxFacesPerChunk);
+            }
+        }
+
+        /// <summary>Kamera, Licht, Tisch, Glasrahmen und Materialien – einmalig.</summary>
+        void BuildStaticScene()
+        {
+            if (staticSceneBuilt) return;
+            staticSceneBuilt = true;
+
+            var grain = SimMaterials.GrainTexture();
+            soilMaterials = new[]
+            {
+                SimMaterials.Lit(new Color(0.55f, 0.42f, 0.30f), grain, 0.05f), // trocken
+                SimMaterials.Lit(new Color(0.42f, 0.31f, 0.21f), grain, 0.10f), // erdfeucht
+                SimMaterials.Lit(new Color(0.31f, 0.22f, 0.15f), grain, 0.20f), // feucht
+                SimMaterials.Lit(new Color(0.21f, 0.15f, 0.10f), grain, 0.45f), // nass
+                SimMaterials.Lit(new Color(0.62f, 0.50f, 0.36f), grain, 0.05f), // lose, trocken
+                SimMaterials.Lit(new Color(0.40f, 0.30f, 0.21f), grain, 0.15f), // lose, feucht
+            };
+            antMaterial = SimMaterials.Lit(new Color(0.05f, 0.045f, 0.04f), null, 0.6f);
+            grainMaterial = SimMaterials.Lit(new Color(0.50f, 0.38f, 0.26f), grain, 0.1f);
+            trailMaterial = SimMaterials.Unlit(new Color(0.25f, 0.65f, 1f));
+            digMaterial = SimMaterials.Unlit(new Color(1f, 0.55f, 0.1f));
+            frameMaterial = SimMaterials.Lit(new Color(0.12f, 0.12f, 0.13f), null, 0.7f);
+            tableMaterial = SimMaterials.Lit(new Color(0.33f, 0.24f, 0.17f), null, 0.3f);
+
+            antMesh = MeshFactory.Ant();
+            cubeMesh = MeshFactory.Cube();
+
+            trailMatrices = new NativeArray<float4x4>(65536, Allocator.Persistent);
+            digMatrices = new NativeArray<float4x4>(65536, Allocator.Persistent);
+
+            EnsureCameraAndLight();
+            BuildFrameAndTable();
+        }
+
+        void EnsureCameraAndLight()
+        {
+            var s = settings;
+            var cam = Camera.main;
+            if (cam == null)
+            {
+                var go = new GameObject("Main Camera");
+                go.tag = "MainCamera";
+                cam = go.AddComponent<Camera>();
+            }
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 2000f;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.10f, 0.11f, 0.12f);
+            var ctrl = cam.GetComponent<TerrariumCamera>();
+            if (ctrl == null) ctrl = cam.gameObject.AddComponent<TerrariumCamera>();
+            ctrl.target = new Vector3(0f, s.sizeY * s.cellSize * 0.45f, 0f);
+            ctrl.distance = Mathf.Max(s.sizeX, s.sizeY) * s.cellSize * 2.2f;
+
+            if (GetComponent<AntHud>() == null) gameObject.AddComponent<AntHud>();
+
+            sun = RenderSettings.sun;
+            if (sun == null)
+            {
+                var lgo = new GameObject("Licht (Sonne)");
+                sun = lgo.AddComponent<Light>();
+                sun.type = LightType.Directional;
+                sun.intensity = 1.1f;
+                sun.color = new Color(1f, 0.96f, 0.9f);
+                lgo.transform.rotation = Quaternion.Euler(55f, -35f, 0f);
+                RenderSettings.sun = sun;
+            }
+            sun.shadows = shadows ? LightShadows.Soft : LightShadows.None;
+
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.ambientLight = new Color(0.42f, 0.42f, 0.46f);
+        }
+
+        public void SetShadows(bool on)
+        {
+            shadows = on;
+            if (sun != null) sun.shadows = on ? LightShadows.Soft : LightShadows.None;
+        }
+
+        void BuildFrameAndTable()
+        {
+            var s = settings;
+            float w = s.sizeX * s.cellSize, h = s.sizeY * s.cellSize, d = s.sizeZ * s.cellSize;
+            float bar = 0.35f;
+            var root = new GameObject("Terrarium-Rahmen");
+            root.transform.SetParent(transform, false);
+
+            void Box(string name, Vector3 center, Vector3 size, Material mat)
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(root.transform, false);
+                go.transform.localPosition = center;
+                go.transform.localScale = size;
+                go.AddComponent<MeshFilter>().sharedMesh = cubeMesh;
+                go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            }
+
+            float hx = w * 0.5f + bar * 0.5f, hz = d * 0.5f + bar * 0.5f;
+            // senkrechte Kanten
+            Box("Kante", new Vector3(-hx, h * 0.5f, -hz), new Vector3(bar, h, bar), frameMaterial);
+            Box("Kante", new Vector3(hx, h * 0.5f, -hz), new Vector3(bar, h, bar), frameMaterial);
+            Box("Kante", new Vector3(-hx, h * 0.5f, hz), new Vector3(bar, h, bar), frameMaterial);
+            Box("Kante", new Vector3(hx, h * 0.5f, hz), new Vector3(bar, h, bar), frameMaterial);
+            // obere und untere Kanten
+            foreach (float y in new[] { -bar * 0.5f, h + bar * 0.5f })
+            {
+                Box("Kante", new Vector3(0, y, -hz), new Vector3(w + bar * 2, bar, bar), frameMaterial);
+                Box("Kante", new Vector3(0, y, hz), new Vector3(w + bar * 2, bar, bar), frameMaterial);
+                Box("Kante", new Vector3(-hx, y, 0), new Vector3(bar, bar, d), frameMaterial);
+                Box("Kante", new Vector3(hx, y, 0), new Vector3(bar, bar, d), frameMaterial);
+            }
+            // Bodenplatte und Tisch
+            Box("Bodenplatte", new Vector3(0, -bar * 0.5f, 0), new Vector3(w, bar, d), frameMaterial);
+            Box("Tisch", new Vector3(0, -bar - 1f, 0), new Vector3(w * 4f, 2f, d * 5f), tableMaterial);
+        }
+
+        // =====================================================================
+        // Ablauf pro Frame
+        // =====================================================================
+
+        void Update()
+        {
+            if (!initialized) return;
+
+            int ticks = 0;
+            if (!paused)
+            {
+                tickAccumulator += Time.unscaledDeltaTime * timeScale / TickSeconds;
+                ticks = (int)tickAccumulator;
+                if (ticks > maxTicksPerFrame)
+                {
+                    ticks = maxTicksPerFrame; // Rechner kommt nicht hinterher: Zeitraffer wird gedeckelt
+                    tickAccumulator = 0;
+                }
+                else
+                {
+                    tickAccumulator -= ticks;
+                }
+            }
+
+            var sw = Stopwatch.StartNew();
+            if (ticks > 0) ScheduleTicks(ticks).Complete();
+            SimulatedSeconds += ticks * TickSeconds;
+            if (Time.unscaledDeltaTime > 0f)
+                EffectiveSpeed = Mathf.Lerp(EffectiveSpeed, ticks * TickSeconds / Time.unscaledDeltaTime, 0.05f);
+
+            if (cut.side != lastCutSide || cut.depth != lastCutDepth)
+            {
+                lastCutSide = cut.side;
+                lastCutDepth = cut.depth;
+                for (int i = 0; i < chunkDirty.Length; i++) chunkDirty[i] = 1;
+            }
+            RemeshDirtyChunks(MeshPool);
+            SimMilliseconds = Mathf.Lerp(SimMilliseconds, (float)sw.Elapsed.TotalMilliseconds, 0.1f);
+
+            DrawAnts();
+            if (showPheromones) DrawPheromones();
+
+            statTimer -= Time.unscaledDeltaTime;
+            if (statTimer <= 0f)
+            {
+                statTimer = 1f;
+                UpdateStats();
+            }
+        }
+
+        JobHandle ScheduleTicks(int ticks)
+        {
+            var g = Grid;
+            JobHandle h = default;
+            for (int t = 0; t < ticks; t++)
+            {
+                tickCounter++;
+
+                h = new HeightMapJob { grid = g, cells = cells, heightMap = heightMap }.Schedule(g.ColumnCount, 64, h);
+
+                h = new AntDecideJob
+                {
+                    grid = g, p = simParams, dt = TickSeconds,
+                    cells = cells, moisture = moisture, digPher = digPher, trailPher = trailPher, heightMap = heightMap,
+                    ants = ants, intents = intents,
+                }.Schedule(ants.Length, 64, h);
+
+                h = new AntApplyJob
+                {
+                    grid = g, p = simParams, activeTicks = 40,
+                    ants = ants, intents = intents, cells = cells, moisture = moisture,
+                    digPher = digPher, trailPher = trailPher,
+                    chunkDirty = chunkDirty, chunkActive = chunkActive, stats = stats, heightMap = heightMap,
+                }.Schedule(h);
+
+                h = new GrainPhysicsJob
+                {
+                    grid = g, p = simParams, rng = new Unity.Mathematics.Random(seed++ | 1u),
+                    fullSweep = tickCounter % 20 == 0, activeTicks = 40,
+                    cells = cells, moisture = moisture, chunkDirty = chunkDirty, chunkActive = chunkActive, stats = stats,
+                }.Schedule(h);
+
+                if (tickCounter % 20 == 0) // Feuchte 1× pro simulierter Sekunde
+                {
+                    h = new MoistureJob
+                    {
+                        grid = g, p = simParams, seconds = 20 * TickSeconds,
+                        cells = cells, moistureIn = moisture, moistureOut = moistureTmp, chunkDirty = chunkDirty,
+                    }.Schedule(g.CellCount, 1024, h);
+                    h = new CopyFloatJob { src = moistureTmp, dst = moisture }.Schedule(g.CellCount, 4096, h);
+                }
+
+                if (tickCounter % 10 == 0) // Duftstoffe 2× pro simulierter Sekunde
+                {
+                    float sec = 10 * TickSeconds;
+                    h = new PheromoneDecayJob
+                    {
+                        digFactor = math.pow(0.5f, sec / math.max(1f, settings.digHalfLife)),
+                        trailFactor = math.pow(0.5f, sec / math.max(1f, settings.trailHalfLife)),
+                        digPher = digPher, trailPher = trailPher,
+                    }.Schedule(g.CellCount, 4096, h);
+                }
+            }
+            return h;
+        }
+
+        /// <summary>Baut bis zu maxChunks geänderte Chunks neu (parallel). Gibt die Anzahl zurück.</summary>
+        int RemeshDirtyChunks(int maxChunks)
+        {
+            var g = Grid;
+            var todo = new int[Mathf.Min(maxChunks, MeshPool)];
+            int n = 0;
+            for (int i = 0; i < chunkDirty.Length && n < todo.Length; i++)
+            {
+                if (chunkDirty[i] == 0) continue;
+                chunkDirty[i] = 0;
+                todo[n++] = i;
+            }
+            if (n == 0) return 0;
+
+            var handles = new NativeArray<JobHandle>(n, Allocator.Temp);
+            for (int k = 0; k < n; k++)
+            {
+                int ci = todo[k];
+                int3 c = new int3(ci % g.chunks.x, (ci / g.chunks.x) % g.chunks.y, ci / (g.chunks.x * g.chunks.y));
+                var b = meshBuffers[k];
+                handles[k] = new ChunkMeshJob
+                {
+                    grid = g, cut = cut, chunk = c, maxFaces = MaxFacesPerChunk, textureTile = 2f,
+                    cells = cells, moisture = moisture,
+                    vertices = b.vertices, normals = b.normals, uvs = b.uvs, indices = b.indices, counts = b.counts,
+                }.Schedule();
+            }
+            JobHandle.CompleteAll(handles);
+            handles.Dispose();
+
+            for (int k = 0; k < n; k++)
+            {
+                var b = meshBuffers[k];
+                var mesh = chunkMeshes[todo[k]];
+                int vc = b.counts[0];
+                mesh.Clear();
+                if (vc == 0) continue;
+                mesh.SetVertices(b.vertices, 0, vc);
+                mesh.SetNormals(b.normals, 0, vc);
+                mesh.SetUVs(0, b.uvs, 0, vc);
+                mesh.subMeshCount = ChunkMeshJob.Submeshes;
+                for (int s = 0; s < ChunkMeshJob.Submeshes; s++)
+                {
+                    int start = b.counts[1 + s];
+                    int len = b.counts[7 + s];
+                    mesh.SetIndices(b.indices, start, len, MeshTopology.Triangles, s, false);
+                }
+                mesh.RecalculateBounds();
+            }
+            return n;
+        }
+
+        void DrawAnts()
+        {
+            new AntMatrixJob
+            {
+                grid = Grid, cut = cut, antScale = 1f,
+                ants = ants, cells = cells,
+                antMatrices = antMatrices, grainMatrices = grainMatrices, counts = renderCounts,
+            }.Schedule().Complete();
+
+            int na = renderCounts[0], ng = renderCounts[1];
+            CarryingAnts = ng;
+            var bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
+            DrawInstanced(antMesh, antMaterial, antMatrices, na, bounds, true);
+            DrawInstanced(cubeMesh, grainMaterial, grainMatrices, ng, bounds, true);
+        }
+
+        void DrawPheromones()
+        {
+            new PheromoneViewJob
+            {
+                grid = Grid, cut = cut, digPher = digPher, trailPher = trailPher,
+                trailMatrices = trailMatrices, digMatrices = digMatrices, counts = renderCounts,
+            }.Schedule().Complete();
+            var bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
+            DrawInstanced(cubeMesh, trailMaterial, trailMatrices, renderCounts[0], bounds, false);
+            DrawInstanced(cubeMesh, digMaterial, digMatrices, renderCounts[1], bounds, false);
+        }
+
+        static void DrawInstanced(Mesh mesh, Material mat, NativeArray<float4x4> matrices, int count, Bounds bounds, bool castShadows)
+        {
+            if (count <= 0) return;
+            var rp = new RenderParams(mat)
+            {
+                worldBounds = bounds,
+                shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
+                receiveShadows = true,
+            };
+            const int batch = 1023;
+            for (int start = 0; start < count; start += batch)
+                Graphics.RenderMeshInstanced(rp, mesh, 0, matrices, math.min(batch, count - start), start);
+        }
+
+        void UpdateStats()
+        {
+            double sum = 0;
+            int n = 0;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                if (cells[i] == CellType.Air) continue;
+                sum += moisture[i];
+                n++;
+            }
+            AverageMoisture = n > 0 ? (float)(sum / n) : 0f;
+        }
+
+        // =====================================================================
+        // Aktionen für das Bedienfeld
+        // =====================================================================
+
+        public void Restart()
+        {
+            DisposeSimulation();
+            if (chunkRoot != null) Destroy(chunkRoot);
+            chunkRoot = null;
+            lastCutSide = lastCutDepth = -1;
+            Init();
+        }
+
+        /// <summary>Gießt Wasser auf die Erde um eine Spalte (x, z) herum.</summary>
+        public void WaterAt(int cx, int cz, int radius = 7, float amount = 0.6f)
+        {
+            if (!initialized) return;
+            var g = Grid;
+            for (int z = cz - radius; z <= cz + radius; z++)
+            for (int x = cx - radius; x <= cx + radius; x++)
+            {
+                if (x < 0 || z < 0 || x >= g.size.x || z >= g.size.z) continue;
+                float r = math.length(new float2(x - cx, z - cz)) / radius;
+                if (r > 1f) continue;
+                float add = amount * (1f - r * r);
+                int y = g.size.y - 1;
+                while (y >= 0 && cells[g.Index(x, y, z)] == CellType.Air) y--;
+                for (int k = 0; k < 4 && y - k >= 0; k++)
+                {
+                    int i = g.Index(x, y - k, z);
+                    if (cells[i] == CellType.Air) continue;
+                    moisture[i] = math.saturate(moisture[i] + add * (1f - k * 0.2f));
+                    SoilUtil.MarkChanged(g, new int3(x, y - k, z), chunkDirty, chunkActive, 40);
+                }
+            }
+        }
+
+        public void WaterCenter() => WaterAt(Grid.size.x / 2, Grid.size.z / 2, 20, 0.7f);
+
+        /// <summary>Trocknet den ganzen Boden stark aus – gut, um Einstürze zu beobachten.</summary>
+        public void DryOut()
+        {
+            if (!initialized) return;
+            for (int i = 0; i < moisture.Length; i++) moisture[i] *= 0.25f;
+            for (int i = 0; i < chunkDirty.Length; i++)
+            {
+                chunkDirty[i] = 1;
+                chunkActive[i] = 60;
+            }
+        }
+
+        /// <summary>Findet die erste sichtbare Bodenzelle entlang eines Strahls (z. B. Mausklick).</summary>
+        public bool RaycastSoil(Ray ray, out int3 hit)
+        {
+            hit = default;
+            if (!initialized) return false;
+            var g = Grid;
+            float step = g.cell * 0.25f;
+            float3 o = ray.origin, d = ray.direction;
+            for (float t = 0f; t < 500f; t += step)
+            {
+                int3 c = g.WorldToCell(o + d * t);
+                if (!g.InBounds(c)) continue;
+                if (cells[g.Index(c)] != CellType.Air && !cut.IsCut(c, g.size))
+                {
+                    hit = c;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // =====================================================================
+        // Aufräumen
+        // =====================================================================
+
+        void DisposeSimulation()
+        {
+            initialized = false;
+            if (cells.IsCreated) cells.Dispose();
+            if (moisture.IsCreated) moisture.Dispose();
+            if (moistureTmp.IsCreated) moistureTmp.Dispose();
+            if (digPher.IsCreated) digPher.Dispose();
+            if (trailPher.IsCreated) trailPher.Dispose();
+            if (chunkDirty.IsCreated) chunkDirty.Dispose();
+            if (chunkActive.IsCreated) chunkActive.Dispose();
+            if (heightMap.IsCreated) heightMap.Dispose();
+            if (ants.IsCreated) ants.Dispose();
+            if (intents.IsCreated) intents.Dispose();
+            if (stats.IsCreated) stats.Dispose();
+            if (antMatrices.IsCreated) antMatrices.Dispose();
+            if (grainMatrices.IsCreated) grainMatrices.Dispose();
+            if (renderCounts.IsCreated) renderCounts.Dispose();
+        }
+
+        void DisposeRendering()
+        {
+            if (meshBuffers != null)
+                foreach (var b in meshBuffers) b.Dispose();
+            meshBuffers = null;
+            if (trailMatrices.IsCreated) trailMatrices.Dispose();
+            if (digMatrices.IsCreated) digMatrices.Dispose();
+        }
+    }
+}

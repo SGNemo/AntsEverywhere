@@ -1,0 +1,199 @@
+using System;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace AntSim
+{
+    /// <summary>Was in einer Bodenzelle (Voxel) liegt.</summary>
+    public static class CellType
+    {
+        public const byte Air = 0;   // leer (Luft, Gang, Kammer)
+        public const byte Soil = 1;  // gewachsener, verdichteter Boden
+        public const byte Loose = 2; // lose Körner (abgelegt oder nachgerutscht)
+    }
+
+    public static class AntState
+    {
+        public const byte Explore = 0; // sucht eine Grabstelle
+        public const byte Carry = 1;   // trägt ein Korn nach oben
+    }
+
+    /// <summary>
+    /// Alle einstellbaren Werte des Prototyps. Einheit für Längen: Zentimeter, Zeit: Sekunden.
+    /// Kann im Unity-Inspector am Objekt "AntSimulation" verändert werden.
+    /// </summary>
+    [Serializable]
+    public class SimSettings
+    {
+        [Header("Terrarium (Innenmaß in Zellen, 1 Zelle = cellSize cm)")]
+        public float cellSize = 0.2f;
+        public int sizeX = 100;     // 20 cm breit
+        public int sizeY = 90;      // 18 cm hoch
+        public int sizeZ = 60;      // 12 cm tief
+        public int soilHeight = 60; // 12 cm Erde
+        [Range(0f, 1f)] public float startMoisture = 0.45f;
+
+        [Header("Ameisen")]
+        public int antCount = 400;
+        public float antSpeed = 0.8f;            // cm/s, Lasius niger läuft ca. 0,5–2 cm/s
+        public float digDuration = 3f;           // so viele Schritt-Längen dauert das Lösen eines Korns
+        public float digChance = 0.0001f;        // Grundwahrscheinlichkeit pro Schritt, ein Korn zu lösen
+        public float digPheromoneBoost = 100f;   // wie stark Grab-Duft das Graben anregt
+        public float digDownBias = 3f;           // Ameisen graben lieber nach unten
+        public float wallBoost = 1.2f;           // ... und gern an der Scheibe entlang
+        public float dropChance = 0.06f;         // Ablegen an der Oberfläche pro Schritt
+        public float moundBoost = 2f;            // lieber dort ablegen, wo schon Körner liegen
+        public float entranceAvoid = 3f;         // nicht direkt auf dem Eingang ablegen
+        public float maxCarryTime = 180f;        // danach wird das Korn irgendwo abgelegt
+        public int minSurfaceSteps = 8;          // Körner mindestens so viele Schritte vom Eingang weg tragen
+        public float persistence = 1.4f;         // Neigung geradeaus zu laufen
+        public float upBias = 1.3f;              // Trägerinnen laufen nach oben
+        public float downBias = 0.9f;            // auf der Spur laufen Leere nach unten
+        public float trailFollow = 5f;
+        public float digFollow = 8f;
+        public float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
+
+        [Header("Duftstoffe (Pheromone)")]
+        public float trailDeposit = 0.35f;
+        public float digDeposit = 1.0f;
+        public float trailHalfLife = 600f;       // Sekunden
+        public float digHalfLife = 900f;
+
+        [Header("Boden-Physik")]
+        public float collapseRate = 0.004f;      // Grundrate pro Tick für schlecht gestützte Zellen
+        public float supportNeeded = 2.5f;
+        public float looseStickMoisture = 0.6f;  // ab hier kleben lose Körner zusammen
+        public float slideMoisture = 0.3f;       // darunter rutschen lose Körner seitlich ab (Schüttwinkel)
+        public float diffusion = 0.02f;          // Feuchte-Ausgleich pro Sekunde
+        public float gravityFlow = 0.015f;       // Wasser sickert nach unten
+        public float evaporation = 0.0004f;      // Verdunstung an der Oberfläche pro Sekunde
+    }
+
+    /// <summary>Blittable Kopie der Einstellungen für Burst-Jobs.</summary>
+    public struct SimParams
+    {
+        public float antSpeed, digDuration, digChance, digPheromoneBoost, digDownBias, wallBoost;
+        public float dropChance, moundBoost, entranceAvoid, maxCarryTime;
+        public int minSurfaceSteps;
+        public float persistence, upBias, downBias, trailFollow, digFollow, glassWalk;
+        public float trailDeposit, digDeposit;
+        public float collapseRate, supportNeeded, looseStickMoisture, slideMoisture;
+        public float diffusion, gravityFlow, evaporation;
+
+        public static SimParams From(SimSettings s)
+        {
+            return new SimParams
+            {
+                antSpeed = s.antSpeed, digDuration = s.digDuration, digChance = s.digChance,
+                digPheromoneBoost = s.digPheromoneBoost, digDownBias = s.digDownBias, wallBoost = s.wallBoost,
+                dropChance = s.dropChance, moundBoost = s.moundBoost, entranceAvoid = s.entranceAvoid,
+                maxCarryTime = s.maxCarryTime, minSurfaceSteps = s.minSurfaceSteps, persistence = s.persistence, upBias = s.upBias,
+                downBias = s.downBias, trailFollow = s.trailFollow, digFollow = s.digFollow,
+                glassWalk = s.glassWalk, trailDeposit = s.trailDeposit, digDeposit = s.digDeposit,
+                collapseRate = s.collapseRate, supportNeeded = s.supportNeeded,
+                looseStickMoisture = s.looseStickMoisture, slideMoisture = s.slideMoisture,
+                diffusion = s.diffusion, gravityFlow = s.gravityFlow, evaporation = s.evaporation,
+            };
+        }
+    }
+
+    /// <summary>Größe und Lage des Voxel-Gitters. Gitter-Koordinate (x,y,z), y zeigt nach oben.</summary>
+    public struct GridInfo
+    {
+        public const int ChunkSize = 16;
+
+        public int3 size;
+        public float cell;
+        public float3 origin;   // Weltposition der Ecke (0,0,0)
+        public int3 chunks;     // Anzahl Chunks pro Achse
+
+        public static GridInfo Create(int sx, int sy, int sz, float cell)
+        {
+            var g = new GridInfo
+            {
+                size = new int3(sx, sy, sz),
+                cell = cell,
+                origin = new float3(-sx * cell * 0.5f, 0f, -sz * cell * 0.5f),
+            };
+            g.chunks = (g.size + ChunkSize - 1) / ChunkSize;
+            return g;
+        }
+
+        public int CellCount => size.x * size.y * size.z;
+        public int ColumnCount => size.x * size.z;
+        public int ChunkCount => chunks.x * chunks.y * chunks.z;
+
+        public int Index(int3 p) => p.x + size.x * (p.y + size.y * p.z);
+        public int Index(int x, int y, int z) => x + size.x * (y + size.y * z);
+        public int Column(int3 p) => p.x + size.x * p.z;
+
+        public int3 Coord(int index)
+        {
+            int x = index % size.x;
+            int t = index / size.x;
+            int y = t % size.y;
+            int z = t / size.y;
+            return new int3(x, y, z);
+        }
+
+        public bool InBounds(int3 p) =>
+            p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < size.x && p.y < size.y && p.z < size.z;
+
+        public float3 Center(int3 p) => origin + ((float3)p + 0.5f) * cell;
+
+        public int3 WorldToCell(float3 w) => (int3)math.floor((w - origin) / cell);
+
+        public int ChunkIndex(int3 c) => c.x + chunks.x * (c.y + chunks.y * c.z);
+        public int ChunkOf(int3 p) => ChunkIndex(p / ChunkSize);
+
+        /// <summary>Außerhalb des Gitters: Seiten und Boden sind Glas (fest), oben ist offen.</summary>
+        public bool IsGlass(int3 p) => !InBounds(p) && p.y < size.y;
+    }
+
+    /// <summary>Schnittansicht: blendet von der Kameraseite her eine Schicht des Erdblocks aus.</summary>
+    public struct CutInfo
+    {
+        public int side;   // 0 = Kamera vorne (-Z), 1 = links (-X), 2 = hinten (+Z), 3 = rechts (+X)
+        public int depth;  // so viele Zellen werden ausgeblendet (0 = aus)
+
+        public bool IsCut(int3 p, int3 size)
+        {
+            if (depth <= 0) return false;
+            switch (side)
+            {
+                case 0: return p.z < depth;
+                case 1: return p.x < depth;
+                case 2: return p.z > size.z - 1 - depth;
+                default: return p.x > size.x - 1 - depth;
+            }
+        }
+    }
+
+    public struct Ant
+    {
+        public int3 cell;        // Zelle, in die die Ameise gerade läuft (bzw. in der sie steht)
+        public int3 prev;        // Zelle, aus der sie kommt
+        public float progress;   // 0..1 auf dem Weg von prev nach cell
+        public float stepLength; // Länge des aktuellen Schritts in Zellen (Pausen = länger)
+        public float3 heading;   // bevorzugte Laufrichtung
+        public byte state;
+        public float carryTime;
+        public float carriedMoisture; // Feuchte des getragenen Korns
+        public int surfaceSteps;      // Schritte seit dem Verlassen des Nests (mit Korn)
+        public int grains;       // wie viele Körner diese Ameise schon getragen hat
+        public Unity.Mathematics.Random rng;
+    }
+
+    public struct AntIntent
+    {
+        public const int None = 0, Dig = 1, Drop = 2;
+        public int action;
+        public int target;  // Zellindex
+        public byte moved;  // 1 = ist diesen Tick in eine neue Zelle angekommen
+    }
+
+    public static class Stat
+    {
+        public const int Dug = 0, Dropped = 1, Collapses = 2, Falls = 3, Count = 4;
+    }
+}
