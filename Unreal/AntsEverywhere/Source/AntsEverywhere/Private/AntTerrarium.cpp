@@ -713,14 +713,23 @@ FMeshMode AAntTerrarium::CurrentMeshMode() const
 	return M;
 }
 
-UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk)
+UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection)
 {
+	// Je 2×2×2 Chunks teilen sich eine Komponente (ein Abschnitt je Chunk): Ändert sich ein Chunk, lädt Unreal
+	// nur diesen Block neu hoch (statt früher alle 168), und der Render-Thread hat ~24 statt 168 Objekte
+	// (jedes Objekt kostet dort Sichtbarkeit, Schattendurchgang und Zeichenaufrufe).
+	const AntSim::GridInfo& g = Sim->World.Soil.Grid;
+	const int cx = Chunk % g.chunks.x, cy = (Chunk / g.chunks.x) % g.chunks.y, cz = Chunk / (g.chunks.x * g.chunks.y);
+	const int bx = (g.chunks.x + 1) / 2, by = (g.chunks.y + 1) / 2;
+	const int32 Block = cx / 2 + bx * (cy / 2 + by * (cz / 2));
+	OutSection = (cx & 1) | ((cy & 1) << 1) | ((cz & 1) << 2);
+
 	TArray<TObjectPtr<UProceduralMeshComponent>>& List = bForXRay ? XRayChunks : SandChunks;
-	if (List.Num() <= Chunk) List.SetNum(Chunk + 1);
-	if (UProceduralMeshComponent* C = List[Chunk]) return C;
+	if (List.Num() <= Block) List.SetNum(Block + 1);
+	if (UProceduralMeshComponent* C = List[Block]) return C;
 	UProceduralMeshComponent* Parent = bForXRay ? XRayMesh.Get() : SandMesh.Get();
 	UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this,
-		FName(*FString::Printf(TEXT("%s_%03d"), bForXRay ? TEXT("Roentgen") : TEXT("Sand"), Chunk)), RF_Transient);
+		FName(*FString::Printf(TEXT("%s_Block%02d"), bForXRay ? TEXT("Roentgen") : TEXT("Sand"), Block)), RF_Transient);
 	C->SetupAttachment(Parent);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetCanEverAffectNavigation(false);
@@ -728,7 +737,7 @@ UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk)
 	C->SetCastShadow(Parent->CastShadow);
 	C->SetVisibility(Parent->IsVisible());
 	C->RegisterComponent();
-	List[Chunk] = C;
+	List[Block] = C;
 	return C;
 }
 
@@ -776,15 +785,16 @@ void AAntTerrarium::UploadChunkMeshes()
 		}
 		// Jeder Chunk hat sein eigenes Mesh. Im Röntgenbild wird die Röntgen-Hülle gebaut, die Sand-Chunks bleiben
 		// wie sie sind (unsichtbar) und werden beim Zurückschalten neu gebaut (MarkAllDirty).
-		UProceduralMeshComponent* Target = ChunkMesh(bX, R.Chunk);
+		int32 Sec = 0;
+		UProceduralMeshComponent* Target = ChunkMesh(bX, R.Chunk, Sec);
 		Done++;
 		if (R.Tri.Num() == 0)
 		{
-			Target->ClearAllMeshSections();
+			Target->ClearMeshSection(Sec);
 			continue;
 		}
-		Target->CreateMeshSection_LinearColor(0, R.V, R.Tri, R.N, R.UV, NoColors, NoTangents, false);
-		if (Target->GetMaterial(0) != Mat) Target->SetMaterial(0, Mat);
+		Target->CreateMeshSection_LinearColor(Sec, R.V, R.Tri, R.N, R.UV, NoColors, NoTangents, false);
+		if (Target->GetMaterial(Sec) != Mat) Target->SetMaterial(Sec, Mat);
 	}
 	S.MeshResults.Reset();
 	Perf.RemeshChunks += Done;

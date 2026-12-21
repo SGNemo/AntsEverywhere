@@ -147,7 +147,7 @@ private:
 	void LoadDefaultMaterials();
 	void UploadChunkMeshes();
 	FMeshMode CurrentMeshMode() const;
-	UProceduralMeshComponent* ChunkMesh(bool bForXRay, int32 Chunk);
+	UProceduralMeshComponent* ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection);
 	void SyncChunkVisibility();
 	void LaunchSim(float DeltaSeconds);
 	void CacheTexts();
