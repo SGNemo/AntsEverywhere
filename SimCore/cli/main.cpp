@@ -293,6 +293,7 @@ namespace
         int n = w.Ants.Ants.Length();
         std::vector<double> e0(n, 0.0);
         std::vector<int> st0(n, -1);
+        double pupaTotal = 0;
         double day0 = w.Clock.day;
         for (int i = 0; i < n; i++) e0[i] = energy(i);
         std::printf("Ernährung, Seed %u, Z = %.0f, book = %.1f, %s\n", o.seed, s.ants.colony.timeLapse, w.Clock.book, hunger ? "Hungerprobe (kein Zucker, keine Beute, keine Läuse)" : "Futter reichlich");
@@ -301,7 +302,7 @@ namespace
         for (long long done = 0; done < total; done += every)
         {
             w.Step((int)std::min(every, total - done));
-            double sum[2] = {0, 0}, fat[2] = {0, 0}, hum = 0, water = 0, crop = 0, res = 0, prot = 0; int cnt[2] = {0, 0}, all = 0;
+            double sum[2] = {0, 0}, fat[2] = {0, 0}, hum = 0, pupaSips = 0, water = 0, crop = 0, res = 0, prot = 0; int cnt[2] = {0, 0}, all = 0;
             for (int i = 0; i < n; i++)
             {
                 const Ant& a = w.Ants.Ants[i];
@@ -309,6 +310,7 @@ namespace
                 int r = a.state == AntState::Forage ? 1 : 0;
                 cnt[r]++; fat[r] += w.Bio[i].fat; all++;
                 if (r == 0) hum += w.Habitat.HumidityAt(w, a.cell, false);
+                if (w.Motion.Food.Food[i].role == FoodRole::PupaFluid) pupaSips++;
                 water += w.Bio[i].water; crop += w.Motion.Food.Food[i].crop; res += w.Motion.Food.Food[i].reserve;
                 prot += w.Motion.Food.Protein.Length() > i ? w.Motion.Food.Protein[i] : 0.0f;
             }
@@ -319,6 +321,7 @@ namespace
                         cnt[0], cnt[1], nl, cnt[0] ? fat[0] / cnt[0] : 0.0, cnt[1] ? fat[1] / cnt[1] : 0.0, all ? water / all : 0.0, cnt[0] ? hum / cnt[0] : 0.0,
                         all ? crop / all : 0.0, all ? res / all : 0.0, all ? prot / all : 0.0, nl ? lf / nl : 0.0, w.Motion.Food.Stats[FoodStat::Drinks]);
             (void)sum;
+            pupaTotal += pupaSips;
         }
         // Verbrauch je Tier und Kolonietag (nur in der Hungerprobe eindeutig: kein Zufluss)
         double days = std::max(1e-6, w.Clock.day - day0);
@@ -334,6 +337,7 @@ namespace
                     un[0] ? use[0] / un[0] : 0.0, un[1] ? use[1] / un[1] : 0.0);
         std::printf("Habitat: Entnahmen %d, Läuse betastet %d, gefressen %d, Beute geholt %d\n", w.Habitat.Stats[HabitatStat::Drinks],
                     w.Habitat.Stats[HabitatStat::Taps], w.Habitat.Stats[HabitatStat::AphidsEaten], w.Habitat.Stats[HabitatStat::PreyCuts]);
+        std::printf("Ammen an Puppen-Flüssigkeit (Summe der Stichproben): %.0f\n", pupaTotal);
         std::printf("Teilen %d, Larven gefüttert %d, Königin gefüttert %d\n", w.Motion.Food.Stats[FoodStat::Shares], w.Motion.Food.Stats[FoodStat::LarvaFeeds], w.Motion.Food.Stats[FoodStat::QueenFeeds]);
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         return 0;

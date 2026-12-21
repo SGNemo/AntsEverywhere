@@ -34,6 +34,45 @@ namespace AntSim
         return BioOn() && HasProtein() && protein[q] < 0.7f * p.queenProteinFull;
     }
 
+    bool NutritionJob::LatePupa(int b) const
+    {
+        return p.bioOn != 0 && brood[b].stage == Brood::Pupa && brood[b].age >= p.pupaFluidFrom * p.pupaSeconds;
+    }
+
+    /// Ruhende Amme neben einer späten Puppe nimmt deren Flüssigkeit auf (Snir et al. 2022: Puppen geben in den letzten
+    /// Tagen eine nährstoffreiche Flüssigkeit ab, die Ammen trinken und an junge Larven weitergeben).
+    bool NutritionJob::TryPupaFluid(int i, const Ant& a, float interval)
+    {
+        AntFood f = food[i];
+        if (f.rng.NextFloat() >= p.pupaFluidRate * interval) { food[i] = f; return false; }
+        int best = -1;
+        int3 q0;
+        ForNeighbours(a.cell, q0);
+        stamp++;
+        for (int nb = 0; nb < 27 && best < 0; nb++)
+        {
+            int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
+            if (math::any(q < 0) || math::any(q >= crowdGrid.size)) continue;
+            int key = Key(q);
+            if (visit[key] == stamp) continue;
+            visit[key] = stamp;
+            for (int k = larvaStart[key]; k < larvaStart[key + 1]; k++)
+            {
+                int b = larvaItems[k];
+                if (brood[b].stage != Brood::Pupa || tender[b] >= 0 || !Reach(a.cell, brood[b].cell)) continue;
+                best = b;
+                break;
+            }
+        }
+        if (best < 0) { food[i] = f; return false; }
+        tender[best] = i;
+        f.role = FoodRole::PupaFluid;
+        f.partner = best;
+        f.timer = 6.0f + 6.0f * f.rng.NextFloat();
+        food[i] = f;
+        return true;
+    }
+
     bool NutritionJob::HasProtein() const
     {
         if (habitat == nullptr) return false;
@@ -60,6 +99,15 @@ namespace AntSim
         if (!forager && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
         float need = power * dayStep;
 
+        // Sammlerin mit mehr Fett als ihre Rolle hält: zuerst dieses Fett verbrauchen (Fett nimmt beim Wechsel
+        // nach draußen allmählich auf ~2,5 J ab; Studien-Dokument), dann wie alle aus dem Kropf
+        if (forager && b.fat > fatMax)
+        {
+            float use = math::min(need, b.fat - fatMax);
+            b.fat -= use;
+            need -= use;
+            b.fat = math::max(fatMax, b.fat - math::max(0.0f, p.fatShed * dayStep - use)); // mindestens fatShed je Tag
+        }
         // Erst aus dem Kropf (Zucker, mit book gebucht), Rest aus dem Fett
         float jPerUl = p.sugarEnergy * math::max(0.0f, cropMolar[i]) * book;
         if (f.crop > 0.0f && jPerUl > 0.0f)
@@ -71,10 +119,10 @@ namespace AntSim
         }
         b.fat = math::max(0.0f, b.fat - need);
         // Mit gut gefülltem Kropf Fett aufbauen (bis zur Obergrenze der Rolle)
-        if (f.crop > 0.5f * ref && b.fat < fatMax && jPerUl > 0.0f)
+        if (f.crop > 0.25f * ref && b.fat < fatMax && jPerUl > 0.0f)
         {
             float gain = math::min(p.fatGain * body * dayStep, fatMax - b.fat);
-            float ul = math::min(f.crop - 0.5f * ref, gain / jPerUl);
+            float ul = math::min(f.crop - 0.25f * ref, gain / jPerUl);
             f.crop -= ul;
             b.fat += ul * jPerUl;
         }
