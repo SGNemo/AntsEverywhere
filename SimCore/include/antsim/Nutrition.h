@@ -162,6 +162,7 @@ namespace AntSim
         bool ContinueHabitat(int i, const Ant& a, AntFood& f);
         void ShareExtras(int donor, int receiver, float give);
         bool HasProtein() const;
+        bool QueenWantsProtein(int q) const;
     };
 
     /// Ernährung aller Ameisen (Daten + Einplanen). Gehört zu AntMotion.

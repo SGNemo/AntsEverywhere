@@ -69,6 +69,8 @@ namespace AntSim
 
         /// Sterberisiko je Tag durch Alter und Tätigkeit.
         static float AgeDeathPerDay(const YearSettings& s, float ageDays, bool forager);
+        /// Faktor auf das Sterberisiko durch das Verhältnis Eiweiß zu Zucker (0,2 = bestes Futter).
+        static float DietFactor(float proteinToSugar);
         /// Zusätzliches Risiko je Tag durch das Tagesmittel (Dauerhitze, zu kalte Winterruhe).
         static float ClimateDeathPerDay(float meanTemp);
         /// Risiko je STUNDE durch die Temperatur im Augenblick (Hitzeschock, Frost). acclimated = Winterruhe hinter sich.
@@ -108,7 +110,7 @@ namespace AntSim
         int SmallLeft = 20;        // so viele der nächsten Arbeiterinnen bleiben klein (Gründung)
         float LifeSum = 0.0f;      // Summe der erreichten Lebensalter (Died Tiere)
         float Sugar = 1.0f, Protein = 1.0f; // Versorgung 0..1
-        float DietFactor = 1.0f;   // Sterblichkeit durch falsches Futter (1 = gut, bis 10 bei Eiweiß:Zucker 5:1)
+        float DietFactor = 1.0f;   // Sterblichkeit durch falsches Futter, siehe YearRules::DietFactor
         float StarveDays = 0.0f;
         bool UseCalendar = true;   // sonst gilt Temp
         float Temp = 25.0f;        // feste Temperatur, wenn UseCalendar aus ist
@@ -158,6 +160,7 @@ namespace AntSim
         double YearDay0 = 0.0;           // absoluter Tag beim Start (Tag 0 = 1. Januar im Jahr des Hochzeitsflugs)
         float TempOffset = 0.0f;         // so viel kälter als im Sommer ist es gerade (°C, <= 0): Kalender des Halters
         bool Hibernating = false;        // Winterruhe: kein Sammeln, kein Graben
+        float DietRatio = 0.2f;          // Eiweiß zu Zucker im Futter der Arbeiterinnen (gleitendes Mittel)
         float Fertility = 1.0f;
         float Wind = 0.0f;               // im Zimmer windstill
         int EggsLaid = 0, EggsEaten = 0, FlownGynes = 0, FlownMales = 0, Skipped = 0;
@@ -186,6 +189,7 @@ namespace AntSim
         bool Hatch(SimWorld& w, int3 cell, float ageDays);
         int NewBrood(SimWorld& w, byte stage, const BroodBio& bio, uint salt);
         void SetClimate(SimWorld& w);
+        void UpdateDiet(SimWorld& w, float days);
         void StepSexuals(SimWorld& w, float days, float seconds);
         void Recount(SimWorld& w);
         void ClearBrood(SimWorld& w, int b);

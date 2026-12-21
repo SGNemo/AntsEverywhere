@@ -105,7 +105,7 @@ namespace AntSim
             Ant a = ants[i];
             if (!Free(i, f, a)) continue;
             // Königin: ihr Hofstaat füttert sie bevorzugt (sie bettelt nicht nur die direkt Benachbarten an)
-            if (a.state == AntState::Queen) { if (f.reserve < 0.9f) FeedQueen(i, interval); continue; }
+            if (a.state == AntState::Queen) { if (f.reserve < 0.9f || QueenWantsProtein(i)) FeedQueen(i, interval); continue; }
             float cap = Capacity(a);
             if (BioOn() ? TryHabitat(i, a, f) : TryDrink(i, a, f, cap)) continue;
             // Betteln: wer hungrig ist oder einen fast leeren Kropf hat (Kropf = Vorrat für die ganze Kolonie)
@@ -380,7 +380,8 @@ namespace AntSim
     {
         Ant a = ants[q];
         AntFood f = food[q];
-        float hunger = 1.0f - f.reserve;
+        bool wantsProtein = QueenWantsProtein(q);
+        float hunger = wantsProtein ? math::max(1.0f - f.reserve, 0.5f) : 1.0f - f.reserve;
         if (f.rng.NextFloat() >= math::saturate((0.5f + 2.0f * hunger) * interval * 4.0f)) { food[q] = f; return; }
         float capQ = Capacity(a);
         float range = 2.0f * p.contactCells;
@@ -404,15 +405,19 @@ namespace AntSim
                 AntFood g = food[j];
                 if (!Free(j, g, o)) continue;
                 float capJ = Capacity(o);
-                if (g.crop < 0.15f * capJ || g.crop <= bestCrop) continue;
+                bool prey = wantsProtein && protein[j] > 0.5f * p.larvaBite;
+                if (g.crop < 0.15f * capJ && !prey) continue;
+                float score = g.crop + (prey ? 10.0f + protein[j] : 0.0f); // Eiweiß für Eier geht vor Zucker
+                if (score <= bestCrop) continue;
                 if (!Reach(a.cell, o.cell, range)) continue;
-                best = j; bestCrop = g.crop;
+                best = j; bestCrop = score;
             }
         }
         if (best < 0) { food[q] = f; return; }
         AntFood d = food[best];
         float give = math::min(capQ - f.crop, d.crop * math::lerp(0.5f, p.giveStarved, hunger) * math::saturate(0.3f + d.reserve));
-        if (give <= 1e-4f) { food[q] = f; return; }
+        if (wantsProtein && bestCrop >= 10.0f) give = math::max(give, 0.0f); // Beute wird auch bei vollem Kropf gereicht
+        else if (give <= 1e-4f) { food[q] = f; return; }
         float dur = math::max(p.minShareTime, give / p.shareRate) * math::exp(0.4f * (f.rng.NextFloat() * 2.0f - 1.0f));
         d.role = FoodRole::Donor; d.partner = q; d.timer = dur; d.rate = give / dur;
         f.role = FoodRole::Receiver; f.partner = best; f.timer = dur;
@@ -580,7 +585,7 @@ namespace AntSim
         }
         Protein = NativeArray<float>(antCount);
         CropMolar = NativeArray<float>(antCount);
-        for (int i = 0; i < antCount; i++) { Protein[i] = 0.0f; CropMolar[i] = 1.0f; }
+        for (int i = 0; i < antCount; i++) { Protein[i] = i == 0 ? fp.queenProteinFull : 0.0f; CropMolar[i] = 1.0f; } // Königin startet mit Eiweißvorrat
         LarvaFood = NativeArray<float>(math::max(1, broodCount));
         for (int b = 0; b < LarvaFood.Length(); b++) LarvaFood[b] = 0.7f;
         Sources = NativeArray<float4>(Settings->enabled && Settings->sourceVolume > 0.0f ? 1 : 0);

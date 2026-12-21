@@ -92,7 +92,7 @@ namespace AntSim
         {
             float prevLen = math::max(a.stepLength, 0.1f);
             float left = a.progress - 1.0f;
-            Arrive(a, intent, nurse, callow, CropFill(i, a) >= 0.7f, i);
+            Arrive(a, intent, nurse, callow, CropFill(i, a) >= 0.7f || (i < protein.Length() && protein[i] >= 0.04f), i); // auch mit Beute zur Brut
             if (intent.action != AntIntent::None) { a.progress = 0.0f; break; }
             a.progress = left * prevLen / math::max(a.stepLength, 0.1f);
         }

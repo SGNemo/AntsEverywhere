@@ -317,6 +317,7 @@ namespace AntSim
                 j.foodReach = World->Habitat.Item(HabitatItem::SugarWater).reach;
             }
             j.traffic = Traffic; j.trafficGrid = TrafficGrid; j.tp = TrafficP;
+            if (foodOn && World != nullptr && World->Motion.Food.Settings != nullptr && World->Motion.Food.Settings->bioOn) j.protein = World->Motion.Food.Protein;
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             if (foodOn && World != nullptr) j.forage = World->Foraging.View(*World, tickSeconds);

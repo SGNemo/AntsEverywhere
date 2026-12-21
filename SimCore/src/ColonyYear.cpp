@@ -142,6 +142,14 @@ namespace AntSim
         return t[n - 1][1];
     }
 
+    float YearRules::DietFactor(float ratio)
+    {
+        // 1:5 ist das beste Futter, 5:1 verkürzt das Leben auf rund ein Zehntel (Dussutour & Simpson 2012); dazwischen geometrisch (Annahme).
+        // Faktor 25 auf das Sterberisiko, weil im normalen Leben erst das Altern nach 300 Tagen das Ende bringt.
+        float u = math::saturate(math::log(math::max(ratio, 0.2f) / 0.2f) / math::log(25.0f));
+        return math::pow(25.0f, u);
+    }
+
     float YearRules::ClimateDeathPerDay(float t)
     {
         // Winterruhe bei +2 °C kostet mehr als bei 7-8 °C (Haatanen 2015; Höhe ist Annahme).
@@ -338,7 +346,7 @@ namespace AntSim
         const YearSettings& s = w.Ants.Settings->year;
         On = s.yearOn;
         Clock = SeasonClock{};
-        YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false; hatchedSmall = 0;
+        DietRatio = 0.2f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false; hatchedSmall = 0;
         EggsLaid = EggsEaten = FlownGynes = FlownMales = Skipped = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
         int n = w.Ants.BroodItems.Length();
         Brood = NativeArray<BroodBio>(math::max(1, n));
@@ -397,7 +405,6 @@ namespace AntSim
         float t = YearRules::CalendarTemp(s, DayOfYear(w));
         TempOffset = t - s.summerTemp;
         w.Ants.p.tempMean = t;
-        w.Habitat.SeasonDrop = -TempOffset; // das Wärmefeld kühlt über die Raumluft mit
         Hibernating = YearRules::Hibernating(Clock) && !Clock.founding;
         // In der Winterruhe geht niemand sammeln oder graben.
         float work = Hibernating ? 0.0f : 1.0f;
@@ -541,6 +548,7 @@ namespace AntSim
         int alive = 0;
         for (int i = 1; i <= slots; i++) if (ants[i].state != AntState::Unborn) alive++;
         float climate = YearRules::ClimateDeathPerDay(mean);
+        UpdateDiet(w, days);
         for (int i = 1; i <= slots; i++)
         {
             Ant a = ants[i];
@@ -553,7 +561,7 @@ namespace AntSim
             else
             {
                 bool forager = a.state == AntState::Forage || a.foodKnown != 0;
-                float ageRisk = YearRules::AgeDeathPerDay(s, bio.ageDays, forager && !Hibernating);
+                float ageRisk = YearRules::AgeDeathPerDay(s, bio.ageDays, forager && !Hibernating) * YearRules::DietFactor(DietRatio);
                 float shock = climate * days + YearRules::ShockDeathPerHour(w.Habitat.TemperatureAt(w, a.cell), accl) * hours;
                 float u = rng.NextFloat();
                 float pAge = YearRules::Chance(ageRisk, days);
@@ -564,7 +572,7 @@ namespace AntSim
         }
 
         // --- Neuer Schub: ruhende Larven wachen auf, in großen alten Kolonien werden einige zu Geschlechtstieren
-        float queenFed = w.Motion.Food.Food.Length() > 0 && w.Motion.Food.Settings != nullptr && w.Motion.Food.Settings->enabled ? math::saturate(w.Motion.Food.Food[0].reserve / 0.3f) : 1.0f;
+        float queenFed = w.Motion.Food.Food.Length() > 0 && w.Motion.Food.Settings != nullptr && w.Motion.Food.Settings->enabled ? math::saturate(w.Motion.Food.ProteinLevel(0, true) / 0.3f) : 1.0f; // Eier brauchen Eiweiß
         if (newWave)
         {
             bool sexual = wasCooled && alive >= math::min(s.sexualWorkers, (int)(0.75f * (float)slots)) && Clock.queenAge > 365.0f * s.sexualYears && queenFed > 0.7f;
@@ -599,6 +607,8 @@ namespace AntSim
         // --- Brut: Wärmesumme am eigenen Ort, Larven wachsen nur gefüttert
         NativeArray<float> larvaFood = w.Motion.Food.LarvaFood;
         bool foodOn = w.Motion.Food.Settings != nullptr && w.Motion.Food.Settings->enabled && larvaFood.Length() >= items.Length();
+        if (!w.Motion.Food.LarvaRest.IsCreated()) w.Motion.Food.LarvaRest = NativeArray<byte>(math::max(1, items.Length()));
+        NativeArray<byte> rest = w.Motion.Food.LarvaRest;
         bool pupate = YearRules::MayPupate(s, Clock);
         float care = Clock.founding ? (Clock.reserve > 0.0f ? 1.0f : 0.0f) : YearRules::LarvaCare(s, alive, larvae);
         for (int b = 0; b < items.Length(); b++)
@@ -664,6 +674,7 @@ namespace AntSim
             br.age = bio.progress * (br.stage == AntSim::Brood::Egg ? as.eggSeconds : br.stage == AntSim::Brood::Larva ? as.larvaSeconds : as.pupaSeconds);
             Brood[b] = bio;
             items[b] = br;
+            if (b < rest.Length()) rest[b] = (byte)(br.stage == AntSim::Brood::Larva && bio.dormant ? 1 : 0); // ruhende Larven brauchen kaum Futter
         }
         if (Clock.founding && w.Ants.Stats[AntStat::Hatched] > 0) Clock.founding = 0;
         StepSexuals(w, days, seconds);
@@ -677,6 +688,25 @@ namespace AntSim
             float d = doy > to ? 365.0f - doy + to : to - doy;
             if (d > 2.0f) FastForward(w, d);
         }
+    }
+
+    void ColonyYear::UpdateDiet(SimWorld& w, float days)
+    {
+        // Verhältnis Eiweiß zu Zucker, von dem die Arbeiterinnen gerade leben: solange Zucker in den Vorräten ist, 1:5.
+        // Fehlt er und ist Eiweiß im Nest, leben sie davon (bis 5:1). Gleitend über 3 Tage (Annahme).
+        float want = 0.2f;
+        const NativeArray<AntFood>& food = w.Motion.Food.Food;
+        if (w.Motion.Food.Settings != nullptr && w.Motion.Food.Settings->enabled && food.Length() == w.Ants.Ants.Length())
+        {
+            float sugar = 0.0f, protein = 0.0f; int n = 0;
+            for (int i = 1; i < food.Length(); i++)
+            {
+                if (w.Ants.Ants[i].state == AntState::Unborn) continue;
+                sugar += food[i].reserve; protein += w.Motion.Food.ProteinLevel(i, false); n++;
+            }
+            if (n > 0 && protein / (float)n > 0.02f) want = 0.2f + 4.8f * (1.0f - math::saturate(sugar / (float)n / 0.2f));
+        }
+        DietRatio += (want - DietRatio) * (1.0f - math::exp(-days / 3.0f));
     }
 
     void ColonyYear::StepSexuals(SimWorld& w, float days, float seconds)
