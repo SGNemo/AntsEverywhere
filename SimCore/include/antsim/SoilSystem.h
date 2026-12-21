@@ -149,10 +149,15 @@ namespace AntSim
         NativeArray<byte> SatBlock;
         /// Wasserquelle in allen Zellen von lo bis hi (einschließlich) mit Feuchte-Sollwert level (0..1) setzen;
         /// level <= 0 entfernt sie. Wirkt auf Erde und losen Sand, die dort liegen oder später hineinfallen.
+        /// Der Pegel ist fest: nasser wird dort nichts (Überschuss fließt ab), trockener auch nicht.
         void SetWaterSource(int3 lo, int3 hi, float level);
         /// Feuchte Seite wie in einem Formicarium: Wasserquelle in einer width Zellen dicken Schicht an der Scheibe
         /// side (0 vorne -Z, 1 links -X, 2 hinten +Z, 3 rechts +X), über die ganze Höhe.
         void SetupWetSide(int side, int width, float level);
+        /// Startet die Bodenfeuchte im eingeschwungenen Zustand: Wasser aus den Quellen gegen Versickern und
+        /// Verdunstung an der Oberfläche (soil.evaporation). Ohne diesen Start bräuchte der Block Wochen Spielzeit,
+        /// bis sich das Gefälle von der feuchten Seite einstellt. Rechnet über die Breite (x) und Höhe (y), gleich für alle z.
+        void SettleMoisture();
         /// Nasszone an Zelle q (dort wird nicht gegraben)?
         bool InWetZone(int3 q) const { return SoilWater::InWetZone(Grid, WetZone, q); }
         /// Anzahl 4-mm-Blöcke in Nasszonen (Kennzahl).
