@@ -29,6 +29,8 @@ namespace AntSim
         public NativeArray<float3> vertices;
         public NativeArray<float3> normals;
         public NativeArray<float2> uvs;
+        /// <summary>Je Ecke: x = Feuchte, y = Anteil loser Krümel – weich gemittelt (UV-Kanal 1, für den Sand-Shader).</summary>
+        public NativeArray<float2> wetness;
         public NativeArray<int> indices;
         public NativeArray<int> vertexMap; // Hilfsspeicher, (ChunkSize + 2)^3
         public NativeArray<float> density; // Hilfsspeicher, (ChunkSize + 3)^3
@@ -164,6 +166,7 @@ namespace AntSim
                 float3 an = math.abs(nrm);
                 float2 uv = an.y >= an.x && an.y >= an.z ? pos.xz : an.x >= an.z ? pos.zy : pos.xy;
                 uvs[vcount] = uv / textureTile;
+                wetness[vcount] = Wetness(q);
                 vertexMap[mi] = vcount;
                 vcount++;
             }
@@ -259,6 +262,31 @@ namespace AntSim
             // Würfel p-u-v ... p brauchen p-u >= cubeLo und p-v >= cubeLo (immer erfüllt, da p >= pLo = cubeLo+1).
             // Kanten, die nur aus Luft außerhalb bestehen, gibt es nicht; also immer gültig.
             return true;
+        }
+
+        /// <summary>
+        /// Feuchte und Anteil loser Krümel um den Würfel q (Ecken q..q+1), weich gemittelt über 4×4×4 Zellen
+        /// (innere 2×2×2 doppelt): so gehen nasse und trockene Stellen fließend ineinander über statt in Stufen.
+        /// </summary>
+        float2 Wetness(int3 q)
+        {
+            float wSum = 0f, mSum = 0f, lSum = 0f;
+            for (int dz = -1; dz <= 2; dz++)
+            for (int dy = -1; dy <= 2; dy++)
+            for (int dx = -1; dx <= 2; dx++)
+            {
+                int3 c = q + new int3(dx, dy, dz);
+                if (!grid.InBounds(c)) continue;
+                int i = grid.Index(c);
+                byte t = cells[i];
+                if (t == CellType.Air) continue;
+                bool inner = dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1 && dz >= 0 && dz <= 1;
+                float w = inner ? 2f : 1f;
+                wSum += w;
+                mSum += w * moisture[i];
+                if (t == CellType.Loose) lSum += w;
+            }
+            return wSum > 0f ? new float2(mSum / wSum, lSum / wSum) : new float2(0.45f, 0f);
         }
 
         int Bucket(int3 p)
