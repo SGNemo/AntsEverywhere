@@ -23,6 +23,8 @@ namespace AntSim
 
         NativeArray<byte> cells;
         NativeArray<float> moisture;
+        /// Optional: Füllstand je Zelle (Soil.Fill). Teilgefüllte Zellen werden kleiner gezeichnet.
+        NativeArray<byte> fill;
 
         NativeArray<float3> vertices;
         NativeArray<float3> normals;

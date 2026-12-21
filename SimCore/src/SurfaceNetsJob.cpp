@@ -15,8 +15,10 @@ namespace AntSim
     {
         if (p.y >= grid.size.y) return 0.0f;
         p = math::clamp(p, int3::zero(), grid.size - 1);
-        byte t = cells[grid.Index(p)];
-        return t == CellType::Air || t == CellType::Solid ? 0.0f : 1.0f;
+        int i = grid.Index(p);
+        byte t = cells[i];
+        if (t == CellType::Air || t == CellType::Solid) return 0.0f;
+        return fill.IsCreated() ? fill[i] * (1.0f / CellFill::Full) : 1.0f;
     }
 
     float SurfaceNetsJob::Density(int3 p) const

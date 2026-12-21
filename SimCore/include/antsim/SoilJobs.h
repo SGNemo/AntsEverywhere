@@ -223,6 +223,8 @@ namespace AntSim
         /// aufliegende, nicht zu trockene Erde). Siehe C#-Kommentar.
         NativeArray<uint> chunkAirLayers;
         NativeArray<int> stats;
+        /// Füllstand je Zelle in Vierteln (optional; ohne = alles voll).
+        NativeArray<byte> fill;
 
         void Execute();
 
