@@ -28,6 +28,11 @@ MEL = unreal.MaterialEditingLibrary
 EAL = unreal.EditorAssetLibrary
 
 
+def done_marker():
+    """Datei, die nach einem vollständigen Aufbau geschrieben wird (fehlt sie, baut init_unreal.py neu auf)."""
+    return os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "Bildtest_fertig.txt")
+
+
 def log(msg):
     unreal.log("[Bildtest] " + msg)
 
@@ -39,17 +44,19 @@ def warn(msg):
 # ---------------------------------------------------------------------------------------------- Pfade
 
 def data_dir():
-    proj = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
-    cands = [
-        os.path.join(proj, "..", "..", "Daten"),   # Bildtest/Unreal/AntsBildtest -> Bildtest/Daten
-        os.path.join(proj, "..", "Daten"),
-        os.path.join(proj, "Daten"),
-    ]
-    for c in cands:
-        c = os.path.normpath(c)
-        if os.path.isfile(os.path.join(c, "szene.json")):
-            return c
-    raise RuntimeError("Ordner 'Daten' mit szene.json nicht gefunden. Erwartet neben dem Ordner 'Unreal': " + os.path.normpath(cands[0]))
+    """Sucht "Daten" (mit szene.json) neben/über dem Projekt, auch als "Bildtest/Daten"."""
+    d = os.path.normpath(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
+    tried = []
+    for _ in range(6):
+        for c in (os.path.join(d, "Daten"), os.path.join(d, "Bildtest", "Daten")):
+            tried.append(c)
+            if os.path.isfile(os.path.join(c, "szene.json")):
+                return c
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    raise RuntimeError("Ordner 'Daten' mit szene.json nicht gefunden. Gesucht in: " + ", ".join(tried[:6]))
 
 
 # ---------------------------------------------------------------------------------------------- Import
@@ -61,13 +68,15 @@ def import_file(path, dest, name=None):
     if name:
         task.set_editor_property("destination_name", name)
     task.set_editor_property("automated", True)
-    task.set_editor_property("save", True)
+    # nicht im Import speichern und nicht im Hintergrund importieren: sonst warten Skript und Speichern
+    # aufeinander (Editor hing bei "Asset wird gespeichert … 72 %"). Gespeichert wird danach selbst.
+    task.set_editor_property("save", False)
     task.set_editor_property("replace_existing", True)
-    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-    try:  # Interchange kann im Hintergrund importieren: warten, bis alles da ist
-        unreal.InterchangeManager.get_interchange_manager_scripted().wait_until_all_tasks_done(False)
+    try:
+        task.set_editor_property("async_", False)
     except Exception:  # noqa: BLE001
         pass
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     paths = list(task.get_editor_property("imported_object_paths") or [])
     if not paths:
         paths = list(EAL.list_assets(dest, recursive=True, include_folder=False))
@@ -95,15 +104,6 @@ def import_mesh(path, dest):
     if EAL.does_directory_exist(dest):
         EAL.delete_directory(dest)
     mesh = find_static_mesh(import_file(path, dest), dest)
-    # Kein Nanite: die Meshes sind klein (unter 1 Mio. Dreiecke), und der Sand-Shader nutzt Bildschirm-Ableitungen
-    try:
-        ns = mesh.get_editor_property("nanite_settings")
-        if ns.get_editor_property("enabled"):
-            ns.set_editor_property("enabled", False)
-            mesh.set_editor_property("nanite_settings", ns)
-    except Exception as e:  # noqa: BLE001
-        warn("Nanite-Einstellung nicht änderbar: %s" % e)
-    EAL.save_loaded_asset(mesh)
     return mesh
 
 
@@ -132,7 +132,6 @@ def import_texture(path, name, kind):
         tex.set_editor_property("srgb", False)
         tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
         tex.set_editor_property("flip_green_channel", True)  # Poly-Haven-Datei ist OpenGL (Grün nach oben)
-    EAL.save_loaded_asset(tex)
     return tex
 
 
@@ -164,7 +163,6 @@ def const1(mat, v, x, y):
 def finish(mat):
     MEL.layout_material_expressions(mat)
     MEL.recompile_material(mat)
-    EAL.save_loaded_asset(mat)
     return mat
 
 
@@ -411,6 +409,14 @@ def marker_center(path, dest):
     return unreal.Vector(c.x, c.y, c.z)
 
 
+def setp(obj, prop, val):
+    """Setzt eine Eigenschaft; heißt sie in dieser Unreal-Version anders, nur Warnung statt Abbruch."""
+    try:
+        obj.set_editor_property(prop, val)
+    except Exception as e:  # noqa: BLE001
+        warn("%s.%s nicht gesetzt: %s" % (type(obj).__name__, prop, e))
+
+
 def spawn(cls, loc, rot=None, label=None):
     sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     a = sub.spawn_actor_from_class(cls, loc, rot or unreal.Rotator(0, 0, 0))
@@ -432,6 +438,10 @@ def mesh_actor(mesh, loc, rot, scale, mat, label, shadows=True):
 
 
 def build():
+    """Generator: gibt nach jedem großen Schritt die Anzahl Frames zurück, die Unreal Luft bekommen soll
+    (init_unreal.py führt ihn Schritt für Schritt aus). So blockiert das Skript nie das Speichern."""
+    if os.path.exists(done_marker()):
+        os.remove(done_marker())
     data = data_dir()
     log("Daten: " + data)
     with open(os.path.join(data, "szene.json"), "r", encoding="utf-8") as f:
@@ -460,6 +470,7 @@ def build():
     fv = marker_center(os.path.join(data, "marker_vorne.glb"), IMPORT + "/Marker_Vorne")
     up = marker_center(os.path.join(data, "marker_oben.glb"), IMPORT + "/Marker_Oben")
     rt = marker_center(os.path.join(data, "marker_rechts.glb"), IMPORT + "/Marker_Rechts")
+    yield 10
     fr = Frame(o, fv, up, rt, w, d, h)
     for mname in ("Marker_Mitte", "Marker_Vorne", "Marker_Oben", "Marker_Rechts"):
         EAL.delete_directory(IMPORT + "/" + mname)
@@ -474,6 +485,7 @@ def build():
         "nor": import_texture(os.path.join(texdir, "oak_veneer_01_nor_gl_1k.jpg"), "T_Holz_Normal", "normal"),
         "arm": import_texture(os.path.join(texdir, "oak_veneer_01_arm_1k.jpg"), "T_Holz_ARM", "linear"),
     }
+    yield 10
     hdri = None
     try:
         objs = import_file(os.path.join(texdir, "lebombo_2k.hdr"), IMPORT + "/Texturen", "T_Zimmer_HDRI")
@@ -503,7 +515,9 @@ def build():
 
     # --- Meshes ---------------------------------------------------------------------------------
     sand = import_mesh(os.path.join(data, "sand.glb"), IMPORT + "/Sand")
+    yield 30
     ants = import_mesh(os.path.join(data, "ameisen.glb"), IMPORT + "/Ameisen")
+    yield 30
     a = mesh_actor(sand, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0), unreal.Vector(1, 1, 1), m_sand, "Sand")
     a = mesh_actor(ants, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0), unreal.Vector(1, 1, 1), None, "Ameisen")
     comp = a.static_mesh_component
@@ -555,12 +569,12 @@ def build():
     # gleiche Helligkeiten wie die Unity-Szene: Himmel = HDRI 1:1, Fenster-Sonne, Schreibtischlampe
     sky = spawn(unreal.SkyLight, fr.p((0, h + 20, 0)), None, "Himmel_Zimmer")
     sc = sky.light_component
-    sc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-    sc.set_editor_property("real_time_capture", hdri is None)
+    setp(sc, "mobility", unreal.ComponentMobility.MOVABLE)
+    setp(sc, "real_time_capture", hdri is None)
     if hdri is not None:
-        sc.set_editor_property("source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
-        sc.set_editor_property("cubemap", hdri)
-    sc.set_editor_property("intensity", 1.0)
+        setp(sc, "source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
+        setp(sc, "cubemap", hdri)
+    setp(sc, "intensity", 1.0)
     try:
         sc.recapture_sky()
     except Exception:  # noqa: BLE001
@@ -571,12 +585,12 @@ def build():
     sun_dir = fr.d((0.45, -0.57, 0.68))  # Licht fällt von vorne links oben ein (wie Unity: Euler 35°, 33°)
     sun = spawn(unreal.DirectionalLight, fr.p((0, h, 0)), unreal.MathLibrary.make_rot_from_x(sun_dir), "Fensterlicht")
     lc = sun.light_component
-    lc.set_editor_property("intensity", 4.7)  # Lux; = 1,5 in Unity (π × 1,5)
-    lc.set_editor_property("source_angle", 0.53)
-    lc.set_editor_property("light_color", unreal.Color(242, 250, 255, 255))
-    lc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+    setp(lc, "intensity", 4.7)  # Lux; = 1,5 in Unity (π × 1,5)
+    setp(lc, "light_source_angle", 0.53)
+    setp(lc, "light_color", unreal.Color(242, 250, 255, 255))
+    setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
-        lc.set_editor_property("atmosphere_sun_light", hdri is None)
+        setp(lc, "atmosphere_sun_light", hdri is None)
     except Exception:  # noqa: BLE001
         pass
 
@@ -586,18 +600,18 @@ def build():
     lamp_target = tuple(scene.get("lampe_ziel", nah["ziel"] if nah else (0, scene.get("erdhoehe", 12) * 0.6, -d / 2)))
     lamp = spawn(unreal.SpotLight, fr.p(lamp_pos), fr.look(lamp_pos, lamp_target), "Lampe")
     pc = lamp.light_component
-    pc.set_editor_property("intensity_units", unreal.LightUnits.CANDELAS)
+    setp(pc, "intensity_units", unreal.LightUnits.CANDELAS)
     dist_m = math.dist(lamp_pos, lamp_target) / 100.0
-    pc.set_editor_property("intensity", 3.77 * dist_m * dist_m)  # ≈ 3,8 Lux am Nest (= 1,2 in Unity)
-    pc.set_editor_property("outer_cone_angle", 38.0)
-    pc.set_editor_property("inner_cone_angle", 20.0)
-    pc.set_editor_property("source_radius", 2.0)
-    pc.set_editor_property("soft_source_radius", 2.0)
-    pc.set_editor_property("attenuation_radius", 300.0)
-    pc.set_editor_property("temperature", 3600.0)
-    pc.set_editor_property("use_temperature", True)
+    setp(pc, "intensity", 3.77 * dist_m * dist_m)  # ≈ 3,8 Lux am Nest (= 1,2 in Unity)
+    setp(pc, "outer_cone_angle", 38.0)
+    setp(pc, "inner_cone_angle", 20.0)
+    setp(pc, "source_radius", 2.0)
+    setp(pc, "soft_source_radius", 2.0)
+    setp(pc, "attenuation_radius", 300.0)
+    setp(pc, "temperature", 3600.0)
+    setp(pc, "use_temperature", True)
     try:
-        pc.set_editor_property("allow_mega_lights", True)
+        setp(pc, "allow_mega_lights", True)
     except Exception as e:  # noqa: BLE001
         warn("MegaLights an der Lampe: %s" % e)
 
@@ -655,17 +669,18 @@ def build():
     first = None
     for c in scene["kameras"]:
         cam = spawn(unreal.CineCameraActor, fr.p(c["pos"]), fr.look(c["pos"], c["ziel"]), c["name"])
+        cam.set_actor_scale3d(unreal.Vector(0.04, 0.04, 0.04))  # Kamera-Modell im Editor sonst größer als das Terrarium
         cc = cam.get_cine_camera_component()
         fb = cc.get_editor_property("filmback")
-        fb.set_editor_property("sensor_width", 36.0)
-        fb.set_editor_property("sensor_height", 20.25)
-        cc.set_editor_property("filmback", fb)
-        cc.set_editor_property("current_focal_length", float(c["brennweite"]))
-        cc.set_editor_property("current_aperture", float(c["blende"]) * (2.0 if c["name"] == "Kamera_Nah" else 1.0))
+        setp(fb, "sensor_width", 36.0)
+        setp(fb, "sensor_height", 20.25)
+        setp(cc, "filmback", fb)
+        setp(cc, "current_focal_length", float(c["brennweite"]))
+        setp(cc, "current_aperture", float(c["blende"]) * (2.0 if c["name"] == "Kamera_Nah" else 1.0))
         fs = cc.get_editor_property("focus_settings")
-        fs.set_editor_property("focus_method", unreal.CameraFocusMethod.MANUAL)
-        fs.set_editor_property("manual_focus_distance", math.dist(c["pos"], c["ziel"]) * s)
-        cc.set_editor_property("focus_settings", fs)
+        setp(fs, "focus_method", unreal.CameraFocusMethod.MANUAL)
+        setp(fs, "manual_focus_distance", math.dist(c["pos"], c["ziel"]) * s)
+        setp(cc, "focus_settings", fs)
         if first is None:
             first = cam
             try:
@@ -674,6 +689,9 @@ def build():
                 warn("Kamera für Play: %s" % e)
     spawn(unreal.PlayerStart, fr.p((0, 30, -60)), None, "Start")
 
+    # erst speichern, wenn Unreal alle Importe und Meshes in Ruhe fertig verarbeitet hat
+    log("Szene steht, warte kurz und speichere dann …")
+    yield 120
     les.save_current_level()
     unreal.EditorAssetLibrary.save_directory(ROOT, only_if_is_dirty=True, recursive=True)
     if first is not None:
@@ -681,10 +699,12 @@ def build():
             les.pilot_level_actor(first)
         except Exception:  # noqa: BLE001
             pass
+    with open(done_marker(), "w", encoding="utf-8") as f:
+        f.write("Szene aufgebaut\n")
     log("fertig: Szene %s gespeichert (%d Ameisen, %.1f h simuliert)" % (LEVEL, scene.get("ameisen", 0), scene.get("stunden", 0)))
     unreal.EditorDialog.show_message("AntsEverywhere Bildtest",
                                      "Die Szene ist aufgebaut und gespeichert.\n\n"
-                                     "Die Ansicht zeigt jetzt die Nahaufnahme-Kamera. Weitere Kameras: im Fenster 'Outliner' "
-                                     "rechts auf Kamera_Total / Kamera_Seite / Kamera_Oben rechtsklicken -> 'Pilot'.\n"
+                                     "Die Ansicht zeigt jetzt die Nahaufnahme-Kamera. Weitere Kameras: Menü oben 'AntsEverywhere' -> Ansicht 1-4.\n"
+                                     "Drehen: im Outliner 'Sand' anklicken, F drücken, dann Alt + linke Maustaste ziehen.\n"
                                      "Oben 'Play' (grüner Pfeil) zeigt die Nahaufnahme im Spiel-Modus.",
                                      unreal.AppMsgType.OK)

@@ -46,19 +46,33 @@ namespace Bildtest.EditorTools
                 EditorSceneManager.OpenScene(ScenePath);
         }
 
+        /// <summary>Sucht "Daten" (mit szene.json) neben/über dem Projekt, auch als "Bildtest/Daten".</summary>
         static string DatenOrdner()
         {
-            string proj = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            foreach (var c in new[] { Path.Combine(proj, "..", "..", "Daten"), Path.Combine(proj, "..", "Daten"), Path.Combine(proj, "Daten") })
+            var dir = new DirectoryInfo(Path.GetFullPath(Path.Combine(Application.dataPath, "..")));
+            var tried = new List<string>();
+            for (int up = 0; dir != null && up < 6; up++, dir = dir.Parent)
             {
-                string f = Path.GetFullPath(c);
-                if (File.Exists(Path.Combine(f, "szene.json"))) return f;
+                foreach (var c in new[] { Path.Combine(dir.FullName, "Daten"), Path.Combine(dir.FullName, "Bildtest", "Daten") })
+                {
+                    tried.Add(c);
+                    if (File.Exists(Path.Combine(c, "szene.json"))) return c;
+                }
             }
-            throw new DirectoryNotFoundException("Ordner 'Daten' mit szene.json nicht gefunden (erwartet: " + Path.GetFullPath(Path.Combine(proj, "..", "..", "Daten")) + ")");
+            throw new DirectoryNotFoundException("Ordner 'Daten' mit szene.json nicht gefunden. Gesucht in:\n" + string.Join("\n", tried.Take(6)));
         }
+
+        /// <summary>Im Prototyp-Projekt (Assets/AntSim) nie etwas umbauen: dort würde die Grafik-Einstellung überschrieben.</summary>
+        static bool IstPrototypProjekt() => AssetDatabase.IsValidFolder("Assets/AntSim");
 
         static void Aufbauen(bool fragen)
         {
+            if (IstPrototypProjekt())
+            {
+                Debug.LogWarning("[Bildtest] Das ist das Prototyp-Projekt (Assets/AntSim) – der Bildtest wird hier nicht aufgebaut. Bitte Bildtest/Unity/AntsBildtestUnity im Unity Hub öffnen.");
+                if (fragen) EditorUtility.DisplayDialog("AntsEverywhere Bildtest", "Das hier ist dein Prototyp-Projekt. Der Bildtest baut sich hier absichtlich nicht auf.\n\nBitte im Unity Hub den Ordner Bildtest\\Unity\\AntsBildtestUnity hinzufügen und öffnen.", "OK");
+                return;
+            }
             try
             {
                 string daten = DatenOrdner();
