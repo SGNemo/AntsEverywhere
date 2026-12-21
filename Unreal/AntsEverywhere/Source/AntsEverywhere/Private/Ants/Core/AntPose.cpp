@@ -515,6 +515,9 @@ namespace AntVis
             }
             // Erregung (AntBio::excite, Alarm/Rekrutierung): erst ab 0,3 sichtbar, voll ab 0,8
             if (w.Bio.Length() > i) look.alarm = m::saturate((w.Bio[i].excite - 0.3f) * 2.0f);
+            // Trinken an der Wasserschale (Ernährung: role Drink, partner 3 = Wasserschale): klarer Tropfen am Mund
+            const auto& foodState = w.Motion.Food.Food;
+            if (foodState.Length() > i && foodState[i].role == AntSim::FoodRole::Drink && foodState[i].partner == 3) look.drinkWater = true;
             // Aufträge aus Hygiene und Alarm (Paket K): Drohen/Kämpfen = volle Alarmhaltung, Wache = Kiefer leicht offen,
             // Abfall hinaustragen = Krümel im Kiefer
             if (w.Ants.Orders.Length() > i)
