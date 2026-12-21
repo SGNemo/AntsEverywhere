@@ -32,7 +32,7 @@ public:
 	void ResetView(const FVector& Center, float Dist);
 
 	/// Makro-Unschärfe wie mit einem echten Makro-Objektiv: scharf ist, was in der Bildmitte liegt.
-	bool bDepthOfField = true;
+	bool bDepthOfField = false;
 	/// Abstand (cm) zur Stelle in der Bildmitte; 0 = unbekannt (dann Abstand zum Zielpunkt).
 	void SetFocus(float Cm) { FocusDistance = Cm; }
 
