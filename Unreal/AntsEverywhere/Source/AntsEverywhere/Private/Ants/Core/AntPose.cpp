@@ -40,7 +40,7 @@ namespace AntVis
     void PoseFrame::Clear()
     {
         for (auto& l : list) l.clear();
-        antsNear = antsMid = antsFar = brood = 0;
+        antsNear = antsMid = antsFar = brood = carrying = 0;
     }
 
     int PoseFrame::Total() const
@@ -221,6 +221,14 @@ namespace AntVis
             float3 rf = m::normalizesafe(float3(h1 - 0.5f, h2 - 0.5f, h3 - 0.5f), float3(0, 0, 1));
             float3 ru = m::normalizesafe(m::cross(rf, float3(h3 - 0.5f, 1.0f, h1 - 0.5f)), float3(0, 1, 0));
             AP_Push(f, Part::Grain, gp, rf, ru, float3(a.grainSize), float4(0, 0, h1, 0));
+            f.carrying++;
+        }
+        if (b.act == AntSim::FoodRole::Donor && a.joints != nullptr)
+        {
+            // Geberin beim Füttern (Trophallaxis): kleiner Futtertropfen zwischen den offenen Mandibeln
+            float3 dp = b.head + fwdT * 0.072f * s - up * 0.010f * s;
+            float r = 0.018f * s;
+            AP_Push(f, Part::Honey, dp, fwdT, up, float3(r, 0.8f * r, r), float4(0, 0, 0, 0));
         }
         if (a.carryBroodStage > 0)
         {
@@ -230,6 +238,7 @@ namespace AntVis
             Part p = a.carryBroodStage == AntSim::Brood::Egg ? Part::Egg : a.carryBroodStage == AntSim::Brood::Larva ? Part::Larva : Part::Cocoon;
             AP_Push(f, p, c, fwdT, up, float3(len), float4(0.5f, a.carryBroodAge, rnd, (float)a.carryBroodStage));
             f.brood++;
+            f.carrying++;
         }
     }
 

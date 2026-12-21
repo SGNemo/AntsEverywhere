@@ -461,6 +461,7 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	// Körper bewegen, Beine auswählen und stellen, alle Lebewesen zeichnen: UAntCreaturesComponent
 	if (!Creatures) return;
 	Creatures->DetailDistance = DetailDistance;
+	Creatures->bXRay = bXRay;
 	Creatures->UpdateCreatures(W, S.Rig, cut, BodyDt, cam, S.Ants.callowAge, S.Ants.eggSeconds, S.Ants.larvaSeconds, S.Ants.pupaSeconds);
 }
 
