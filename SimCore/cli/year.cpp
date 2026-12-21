@@ -296,6 +296,15 @@ int YearLive(SoilSettings soil, AntSettings ants, MotionSettings motion, uint se
     std::printf("Kälte: %d Arbeiterinnen, Mittel %.1f °C\n", all, c.Year.Clock.meanTemp);
     Row("Kältestarre unter -3,7 °C (%)", all ? 100.0 * stiff / all : 0, 99, 100);
     Row("  davon bewegt", moved, 0, 0);
+    // Hitzestarre: Grenze zum Testen unter die Zimmertemperatur legen, danach wieder normal
+    ants.year.winterTemp = 7.0f; ants.habitat.habitatOn = true; ants.year.startSkipDays = 0; ants.year.heatStupor = 15.0f;
+    SimWorld h; h.Init(&soil, &ants, seed, &motion);
+    h.Step(6000);
+    auto stiffNow = [&]() { int k = 0; for (int i = 1; i < h.Ants.Ants.Length(); i++) k += h.Ants.Ants[i].state != AntState::Unborn && h.Year.Torpid[i] > 0; return k; };
+    Row("Hitzestarre: starre Arbeiterinnen", stiffNow(), 15, 25);
+    ants.year.heatStupor = 42.0f;
+    h.Step(8000); Row("  nach 6,7 min Abkühlung noch starr", stiffNow(), 15, 25);
+    h.Step(6000); Row("  nach 11,7 min noch starr", stiffNow(), 0, 0);
     std::printf(fails ? "%d Werte daneben\n" : "alle Werte im Soll\n", fails);
     return fails ? 3 : 0;
 }

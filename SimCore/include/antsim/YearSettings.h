@@ -71,6 +71,8 @@ namespace AntSim
         int sexualWorkers = 4000;      // ab so vielen Arbeiterinnen (in kleineren Terrarien: ab 75 % der Höchstzahl, Annahme)
         float sexualYears = 3.0f;      // und frühestens in diesem Alter der Kolonie
         float sexualShare = 0.4f;      // Anteil der überwinterten Larven, die Geschlechtstiere werden (Annahme)
+        float maleDay = 171.0f;        // Männchen schlüpfen erst ab diesem Tag (20. Juni), kurz vor der Flugzeit (Tag ist Annahme)
+        float gyneDays = 14.0f;        // so lange mästen sich Jungköniginnen von 4 auf 15,5 mg, erst dann fliegen sie (Dauer ist Annahme)
         float flightTemp = 13.0f;      // Schwarmflug nur über dieser Temperatur
         float flightWind = 6.3f;       // und unter diesem Wind (m/s)
     };

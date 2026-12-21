@@ -82,6 +82,12 @@ namespace AntSim
         return c.founding && c.waveCount > 0 && brood == 0 && c.reserve < s.naniticCost ? 0.03f : 0.0f; // Annahme
     }
 
+    float YearRules::SexualMass(const YearSettings& s, byte caste, float ageDays)
+    {
+        if (caste == Caste::Male) return 0.9f;
+        return math::lerp(4.0f, 15.5f, math::saturate(ageDays / math::max(0.1f, s.gyneDays)));
+    }
+
     float YearRules::DormancyPerDay(const YearSettings& s, const SeasonClock& c, float temp)
     {
         if (c.founding || temp <= s.devZero || temp >= 23.0f) return 0.0f;
@@ -398,6 +404,7 @@ namespace AntSim
             }
             b.bio.progress += dev;
             if (b.bio.progress >= 1.0f && b.stage == Brood::Larva && b.bio.dormant) b.bio.progress = 1.0f; // reif, wartet
+            else if (b.bio.progress >= 1.0f && b.stage == Brood::Pupa && YearRules::HoldPupa(S, b.bio.caste, doy)) b.bio.progress = 1.0f;
             else if (b.bio.progress >= 1.0f)
             {
                 b.bio.progress -= 1.0f;
@@ -827,10 +834,11 @@ namespace AntSim
                     bio.progress = 1.0f;
                     // Schlupfhilfe: eine Arbeiterin in Reichweite öffnet den Kokon (in der Gründung die Königin selbst)
                     ripeWait[b] += seconds;
+                    bool hold = YearRules::HoldPupa(s, bio.caste, DayOfYear(w));
                     bool help = Clock.founding != 0 || ripeWait[b] > 120.0f; // notfalls schafft sie es allein (Annahme)
                     for (int i = 1; i <= slots && !help; i++)
                         help = ants[i].state == AntState::Rest && math::cmax(math::abs(ants[i].cell - br.cell)) <= 4;
-                    if (help)
+                    if (help && !hold)
                     {
                         int3 at = br.cell;
                         bool done = false;
@@ -990,7 +998,7 @@ namespace AntSim
             if (x.state == Sexual::None || x.state >= Sexual::Founder) continue;
             x.ageDays += days;
             x.prev = x.cell;
-            if (x.state == Sexual::Nest && fly && rng.NextFloat() < 0.02f * seconds) x.state = Sexual::Leaving;
+            if (x.state == Sexual::Nest && fly && (x.caste == Caste::Male || YearRules::SexualMass(s, x.caste, x.ageDays) >= 15.0f) && rng.NextFloat() < 0.02f * seconds) x.state = Sexual::Leaving;
             if (x.state == Sexual::Leaving)
             {
                 for (int step = 0; step < 6; step++) // rund 6 mm je Sekunde den kürzesten Weg hinaus
@@ -1081,6 +1089,7 @@ namespace AntSim
         for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
             if (w.Ants.BroodItems[b].stage != AntSim::Brood::None && !has[(size_t)b]) ClearBrood(w, b);
         const AntSettings& as = *w.Ants.Settings;
+        const YearSettings& s0 = as.year;
         uint salt = 1;
         for (const ColonyBalance::Item& x : c.Brood)
         {
@@ -1125,6 +1134,7 @@ namespace AntSim
             Random r(rng.NextUInt() | 1u);
             x.cell = x.prev = Placer(w).BroodCell(w.Ants.Ants[0].cell, r, 0.0f, 7.5f);
             x.state = Sexual::Nest;
+            x.ageDays = s0.gyneDays; // beim Vorspulen geschlüpft: gilt als ausgereift
             Sexuals[k] = x;
         }
         PlaceRivals(w);
