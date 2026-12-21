@@ -12,6 +12,8 @@ namespace AntSim
     {
         public const string LitTemplate = "AntSimLit";
         public const string UnlitTemplate = "AntSimUnlit";
+        public const string SandTemplate = "AntSimSand";
+        public const string SandShader = "AntSim/Sand";
 
         static bool UsingSrp => GraphicsSettings.currentRenderPipeline != null;
 
@@ -26,6 +28,34 @@ namespace AntSim
             }
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
             if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", smoothness);
+            return m;
+        }
+
+        /// <summary>
+        /// Sand als Masse (Shader AntSim/Sand, Assets/AntSim/Shaders): Körner werden für jeden Punkt im Raum
+        /// berechnet statt als Bild aufgelegt – keine Nähte, kein Verziehen, kein Kachelmuster.
+        /// Gibt null zurück, wenn der Shader nicht verfügbar ist (dann bitte Lit mit GrainTexture nehmen).
+        /// </summary>
+        public static Material Sand(Color color, float smoothness, float poreDarkness = 0.35f, float grainBump = 0.7f)
+        {
+            if (!UsingSrp) return null;
+            Material m;
+            var template = Resources.Load<Material>(SandTemplate);
+            if (template != null && template.shader != null && template.shader.isSupported)
+            {
+                m = new Material(template);
+            }
+            else
+            {
+                Shader s = Shader.Find(SandShader);
+                if (s == null || !s.isSupported) return null;
+                m = new Material(s);
+            }
+            m.enableInstancing = true;
+            SetColor(m, color);
+            m.SetFloat("_Smoothness", smoothness);
+            m.SetFloat("_PoreDarkness", poreDarkness);
+            m.SetFloat("_GrainBump", grainBump);
             return m;
         }
 
