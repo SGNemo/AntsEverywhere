@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+using AntSim;
+using Unity.Mathematics;
+
+namespace ColonyLab
+{
+    /// <summary>
+    /// Momentaufnahme der Welt, unabhängig von der Simulationsklasse. Alles, was ColonyLab auswertet oder zeichnet,
+    /// liest nur hieraus. Für eine neue Simulationsklasse genügt ein weiterer From(...)-Adapter.
+    /// </summary>
+    public sealed class Snapshot
+    {
+        public int SX, SY, SZ;
+        public float CellMm;
+        public byte[] Cells;        // CellType je Zelle, Index x + SX*(y + SY*z)
+        public int[] H0;            // ursprüngliche Geländehöhe je Spalte (x + SX*z)
+        public int[] HeightMap;     // aktuelle oberste feste Zelle je Spalte
+        public float[] DigPher, TrailPher, BuildPher;
+        public List<(int x, int y, int z, byte state)> Ants = new();
+        public List<float3> Chambers = new();
+        public double Seconds;
+        public uint Seed;
+        public int3 Entrance;
+        public float NestProgress;
+        public int ActiveAnts, TotalAnts;
+        public Dictionary<string, long> Counters = new();
+        public ulong Hash;
+
+        public int Index(int x, int y, int z) => x + SX * (y + SY * z);
+        public bool In(int x, int y, int z) => (uint)x < (uint)SX && (uint)y < (uint)SY && (uint)z < (uint)SZ;
+        public byte Cell(int x, int y, int z) => Cells[Index(x, y, z)];
+        /// <summary>Gegrabener Raum: Luft unterhalb der ursprünglichen Oberfläche (oberste 2 mm zählen nicht, wie NestVolumeJob).</summary>
+        public bool Nest(int x, int y, int z) => Cells[Index(x, y, z)] == CellType.Air && y < H0[x + SX * z] - 2;
+
+        public static Snapshot From(SimWorld w)
+        {
+            var soil = w.Soil;
+            var ants = w.Ants;
+            var g = soil.Grid;
+            var snap = new Snapshot
+            {
+                SX = g.size.x, SY = g.size.y, SZ = g.size.z, CellMm = g.cell * 10f,
+                Cells = soil.Cells.ToArray(), H0 = soil.InitialHeight.ToArray(), HeightMap = soil.HeightMap.ToArray(),
+                DigPher = ants.DigPher.ToArray(), TrailPher = ants.TrailPher.ToArray(), BuildPher = ants.BuildPher.ToArray(),
+                Seconds = w.SimulatedSeconds, Seed = w.Seed, Entrance = ants.NestEntrance,
+                NestProgress = ants.NestProgress, ActiveAnts = ants.ActiveAnts, TotalAnts = ants.Ants.Length,
+                Hash = StateHash(w),
+            };
+            for (int i = 0; i < ants.Ants.Length; i++)
+            {
+                var a = ants.Ants[i];
+                if (a.state == AntState.Unborn) continue;
+                snap.Ants.Add((a.cell.x, a.cell.y, a.cell.z, a.state));
+            }
+            int nch = math.min(ants.Stats[AntStat.Chambers], ants.Chambers.Length);
+            for (int i = 0; i < nch; i++) snap.Chambers.Add(ants.Chambers[i].xyz);
+            snap.Counters["dug"] = ants.Stats[AntStat.Dug];
+            snap.Counters["dropped"] = ants.Stats[AntStat.Dropped];
+            snap.Counters["chambers"] = ants.Stats[AntStat.Chambers];
+            snap.Counters["collapses"] = soil.Stats[SoilStat.Collapses];
+            snap.Counters["falls"] = soil.Stats[SoilStat.Falls];
+            return snap;
+        }
+
+        /// <summary>Prüfsumme über Boden + Ameisen: gleicher Seed + gleiche Werte ⇒ gleiche Summe.</summary>
+        public static ulong StateHash(SimWorld w)
+        {
+            ulong h = 1469598103934665603UL;
+            var c = w.Soil.Cells.Raw;
+            for (int i = 0; i < c.Length; i++) { h ^= c[i]; h *= 1099511628211UL; }
+            var g = w.Soil.Grid;
+            for (int i = 0; i < w.Ants.Ants.Length; i++)
+            {
+                var a = w.Ants.Ants[i];
+                h ^= (ulong)(uint)g.Index(a.cell); h *= 1099511628211UL;
+                h ^= a.state; h *= 1099511628211UL;
+            }
+            return h;
+        }
+    }
+}
