@@ -3,6 +3,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Tasks/Task.h"
 #include "AntTerrarium.generated.h"
 
 class UProceduralMeshComponent;
@@ -13,6 +14,7 @@ class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 struct FAntSimState;
+struct FMeshMode;
 
 UENUM(BlueprintType)
 enum class EAntNestStart : uint8
@@ -41,8 +43,11 @@ public:
 	/// 1 = Echtzeit.
 	UPROPERTY(EditAnywhere, Category = "Zeit") float TimeScale = 1.f;
 	UPROPERTY(EditAnywhere, Category = "Zeit") bool bPaused = false;
-	/// So viel Rechenzeit (ms) darf die Simulation pro Bild höchstens brauchen; reicht sie nicht, wird der Zeitraffer gedeckelt.
-	UPROPERTY(EditAnywhere, Category = "Zeit") float MaxSimMsPerFrame = 25.f;
+	/// So viel Rechenzeit (ms) bekommen Simulation und Sand-Neubau pro Bild. Beide laufen auf Hintergrund-Threads,
+	/// während Unreal das Bild zeichnet; reicht die Zeit nicht, wird der Zeitraffer gedeckelt statt die Bildrate.
+	UPROPERTY(EditAnywhere, Category = "Zeit") float SimBudgetMs = 13.f;
+	/// Höchstens so viele geänderte Sand-Chunks werden je Durchlauf neu gebaut (parallel im Hintergrund).
+	UPROPERTY(EditAnywhere, Category = "Zeit") int32 MaxChunksPerFrame = 16;
 
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bShowPheromones = false;
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bXRay = false;
@@ -97,12 +102,31 @@ public:
 	bool RaycastSoil(const FVector& Origin, const FVector& Dir, FVector& OutHit) const;
 
 	// ---------------------------------------------------------------- Anzeige-Werte fürs Bedienfeld
-	FString StatusText() const;
-	FString ColonyText() const;
+	/// Texte fürs Bedienfeld (werden jedes Bild zwischengespeichert, weil die Simulation nebenher weiterrechnet).
+	FString StatusText() const { return CachedStatus; }
+	FString ColonyText() const { return CachedColony; }
 	double SimulatedSeconds() const;
 	uint32 SeedUsed() const;
 	float EffectiveSpeed = 0.f;
 	float SimMilliseconds = 0.f;
+
+	// ---------------------------------------------------------------- Messwerte des letzten Bildes (ant.bench, ant.perf)
+	struct FFramePerf
+	{
+		int32 SimTicks = 0;        // Simulations-Ticks, die im letzten Hintergrund-Durchlauf gerechnet wurden
+		float SimTaskMs = 0.f;     // so lange hat dieser Durchlauf gerechnet (Hintergrund-Thread)
+		float SimWaitMs = 0.f;     // so lange musste das Bild auf die Simulation warten (Spiel-Thread)
+		float RemeshMs = 0.f;      // fertige Sand-/Röntgen-Chunks hochladen (Spiel-Thread)
+		float MeshBuildMs = 0.f;   // Chunks bauen (Hintergrund, parallel)
+		int32 RemeshChunks = 0;
+		int32 DirtyChunksLeft = 0; // noch offene Chunks
+		float CreaturesMs = 0.f;   // Körper, Beine, Instanzen der Ameisen
+		float PheromoneMs = 0.f;
+	};
+	FFramePerf Perf;
+	/// Wartet, bis der Hintergrund-Durchlauf der Simulation fertig ist. Vor jedem Schreiben in die Simulation aufrufen.
+	void WaitForSim() const;
+	UAntCreaturesComponent* GetCreatures() const { return Creatures; }
 	/// Mittelpunkt und Größe des Erdblocks in Weltkoordinaten (für die Kamera).
 	FVector BlockCenter() const;
 	FVector BlockSize() const;
@@ -120,7 +144,14 @@ private:
 	void BuildStaticParts();
 	void ApplyMaterials();
 	void LoadDefaultMaterials();
-	void RemeshDirtyChunks(int32 MaxChunks);
+	void UploadChunkMeshes();
+	FMeshMode CurrentMeshMode() const;
+	UProceduralMeshComponent* ChunkMesh(bool bForXRay, int32 Chunk);
+	void SyncChunkVisibility();
+	void LaunchSim(float DeltaSeconds);
+	void CacheTexts();
+	FString BuildStatusText() const;
+	FString BuildColonyText() const;
 	void DrawAnts(float BodyDt);
 	void DrawPheromones();
 	void SetInstances(UInstancedStaticMeshComponent* C, const TArray<FTransform>& T);
@@ -131,6 +162,12 @@ private:
 	FAntSimState* Sim = nullptr;
 	void FreeSim();
 	double TickAccumulator = 0.0;
+	mutable UE::Tasks::FTask SimTask;
+	UE::Tasks::FTask MeshTask;        // Sand-Chunks bauen (eigene Aufgabe, darf über mehrere Bilder laufen)
+	int32 PendingTicks = 0;        // vom laufenden Durchlauf gerechnete Ticks (gilt nach WaitForSim)
+	double PendingTaskMs = 0.0;
+	FString CachedStatus, CachedColony;
+	float TextTimer = 0.f;
 	int32 LastCutSide = -1, LastCutDepth = -1;
 	bool bXRayShown = false;
 	/// Raumlicht für den Röntgen-Modus dimmen (bOn) bzw. wiederherstellen; Originalwerte in SavedLight.
@@ -143,6 +180,10 @@ private:
 	UPROPERTY() TObjectPtr<USceneComponent> Root;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> SandMesh;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> XRayMesh;
+	/// Ein eigenes Mesh je Chunk (Kinder von SandMesh/XRayMesh): ändert sich ein Chunk, lädt Unreal nur ihn neu hoch
+	/// (früher: alle 168 Abschnitte einer Komponente bei jeder Änderung = Lag-Spitzen beim Graben).
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> SandChunks;
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> XRayChunks;
 	/// Ameisen, Königin, Brut, Honig, getragene Krümel (Private/Ants, Thread "Ameisen in Unreal darstellen")
 	UPROPERTY(VisibleAnywhere, Category = "Ameisen") TObjectPtr<UAntCreaturesComponent> Creatures;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;

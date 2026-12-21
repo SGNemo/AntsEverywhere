@@ -37,13 +37,13 @@ namespace AntSim
         public int startWorkers = 20;            // so viele Arbeiterinnen gibt es am Anfang
         public NestStart nestStart = NestStart.Vorne; // Nestlage: vorne (gut sichtbar) oder zufällig (realistischer)
         [Range(0f, 1f)] public float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (sonst knapp dahinter bzw. im Erdblock)
-        public float hatchSeconds = 12f;         // so oft legt die Königin ein Ei (= so oft schlüpft später eine Arbeiterin)
+        public float hatchSeconds = 3f;          // so oft legt die Königin ein Ei (= so oft schlüpft später eine Arbeiterin)
         public float antSpeed = 0.8f;            // cm/s, Lasius niger läuft ca. 0,5–2 cm/s
 
         [Header("Königin und Brut (Zeitraffer: echte Dauer ca. 8–10 Wochen)")]
-        public float eggSeconds = 60f;           // Ei → Larve
-        public float larvaSeconds = 60f;         // Larve → Puppe
-        public float pupaSeconds = 60f;          // Puppe → Arbeiterin
+        public float eggSeconds = 300f;          // Ei → Larve
+        public float larvaSeconds = 360f;        // Larve → Puppe
+        public float pupaSeconds = 300f;         // Puppe → Arbeiterin
         public float broodVolume = 6f;           // so viel Platz (mm³) braucht ein Stück Brut in der Kammer
         public float queenVolume = 60f;          // so viel Platz braucht die Königin (mit Hofstaat)
         public float nurseVolume = 12f;          // Ammen sitzen dicht gedrängt auf der Brut (mm³ je Amme)
@@ -57,7 +57,7 @@ namespace AntSim
         public float nurseThreshold = 3f;        // Ammen graben nur, wenn ihre eigene Kammer zu eng wird
         public float callowAge = 120f;           // so lange ist eine frisch geschlüpfte Arbeiterin noch hell und weich (Jungtier)
         public float foragerAge = 4800f;         // ab diesem Alter (s) gehen Arbeiterinnen auch nach draußen (Außendienst, die Ältesten)
-        public float forageRate = 0.002f;        // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 8 min)
+        public float forageRate = 0.006f;        // pro s: wie oft eine ruhende Außendienst-Ameise hinausgeht (ca. alle 3 min)
         public float forageTime = 180f;          // so lange sucht sie draußen ohne Fund, dann kommt sie zurück
         public float workerLifespan = 7200f;     // so lange (s) lebt eine Arbeiterin im Zeitraffer (echt ca. 1 Jahr), danach rückt Brut nach
         [Range(0f, 0.9f)] public float lifeSpread = 0.3f; // ± so viel (Anteil) Lebensdauer je Ameise
@@ -276,8 +276,8 @@ namespace AntSim
             Eggs = 5, Larvae = 6, Pupae = 7, Resting = 8, Digging = 9, Carrying = 10, Nurses = 11, Homeless = 12, Trapped = 13,
             Callows = 14, Foragers = 15, Outside = 16, NestWorkers = 17, PupaChamber = 18, BroodMoved = 19,
             Born = 20, Died = 21, QueenMoves = 22, MaxDepth = 23,
-            FoodTrips = 24, Hungry = 25, Satiety = 26, Recruits = 27, KnowFood = 28, TipChambers = 29, Corpses = 30, MiddenCorpses = 31, CorpsesOut = 32,
-            Count = 33;
+            FoodTrips = 24, Hungry = 25, Satiety = 26, Recruits = 27, KnowFood = 28, TipChambers = 29, Corpses = 30, MiddenCorpses = 31, CorpsesOut = 32, Awake = 33,
+            Count = 34;
     }
 
     /// <summary>

@@ -1,0 +1,59 @@
+// Mess-Strecke für Ruckler: Konsolenbefehl "ant.bench [ameisen] [quit]".
+// Startet das Terrarium mit fester Nest-Nummer und fester Ameisenzahl neu und fährt eine feste Strecke ab
+// (Normal, Zoomen, nah an der Scheibe, Zeitraffer 10/100/500, Röntgen, Zoomen im Zeitraffer). Jedes Bild wird
+// gemessen; Ergebnis in Saved/AntBench/: bench_<zeit>.csv (je Bild) und bench_<zeit>.md (je Abschnitt,
+// Mittel/P95/P99/Spitzen, dazu die teuersten Simulations-Jobs). Mit "quit" beendet sich das Spiel danach,
+// so lässt sich die Strecke ohne Bedienung starten:
+//   UnrealEditor.exe AntsEverywhere.uproject -game -windowed -ResX=1920 -ResY=1080 -ExecCmds="ant.bench 2000 quit"
+#pragma once
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "AntBench.generated.h"
+
+class AAntTerrarium;
+
+UCLASS()
+class ANTSEVERYWHERE_API UAntBenchSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+public:
+	/// Strecke vormerken; sie beginnt, sobald das Terrarium läuft.
+	void Arm(int32 Ants, bool bQuitAfter);
+	bool IsRunning() const { return Phase >= 0 || bArmed; }
+
+	virtual void Tick(float DeltaTime) override;
+	virtual TStatId GetStatId() const override;
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override
+	{
+		return WorldType == EWorldType::Game || WorldType == EWorldType::PIE;
+	}
+
+	struct FRow
+	{
+		int32 Phase;
+		float T, FrameMs, GameMs, RenderMs, RhiMs, GpuMs;
+		float SimTaskMs, SimWaitMs, RemeshMs, MeshBuildMs, CreaturesMs, PherMs, Speed;
+		int32 SimTicks, RemeshChunks, DirtyLeft, Near, Mid, Far, Instances;
+		float CameraDistance;
+	};
+
+private:
+	void Begin(AAntTerrarium* T);
+	void Finish(AAntTerrarium* T);
+	void ApplyPhase(AAntTerrarium* T, int32 P);
+
+	bool bArmed = false;
+	bool bQuit = false;
+	int32 AntsWanted = 2000;
+	int32 Phase = -1;
+	float PhaseTime = 0.f;
+	float WaitTime = 0.f;
+	TArray<FRow> Rows;
+	// alte Einstellungen, damit nach der Strecke alles wieder wie vorher ist
+	int32 OldAnts = 0, OldNest = 0;
+	bool bOldGrows = true;
+	float OldSpeed = 1.f;
+	bool bOldXRay = false;
+	TMap<FString, TPair<double, long long>> JobsAtStart;
+	FVector FrontCenter = FVector::ZeroVector;
+};

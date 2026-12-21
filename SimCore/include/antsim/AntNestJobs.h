@@ -45,7 +45,7 @@ namespace AntSim
         /// Ruhende Amme (kein Jungtier) in der Nähe einer Puppe, 0 = keine.
         int FindNurse(int3 at);
         /// Brut liegt in der Brutkammer auf dem Boden, nahe der Königin.
-        int3 BroodCell(int3 near, Random& rng);
+        int3 BroodCell(int3 near, Random& rng, float rMin = 0.0f, float rMax = 99.0f);
     };
 
     /// Alle 5 simulierten Sekunden: Kammern bewerten (wie voll, wie weit gegraben, wachsen, neue Ausgänge)
@@ -55,6 +55,7 @@ namespace AntSim
         GridInfo grid{};
         AntParams p{};
         int64_t tick = 0;
+        float time = 0.0f;                 // Simulationszeit (s), für den Schlaf/Wach-Rhythmus (Zählung)
         uint seed = 0;
         float digDemand = 0.0f;
         NativeArray<byte> cells;          // [ReadOnly]
