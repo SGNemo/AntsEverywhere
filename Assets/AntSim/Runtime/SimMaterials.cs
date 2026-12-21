@@ -14,6 +14,8 @@ namespace AntSim
         public const string UnlitTemplate = "AntSimUnlit";
         public const string SandTemplate = "AntSimSand";
         public const string SandShader = "AntSim/Sand";
+        public const string XRayTemplate = "AntSimXRay";
+        public const string XRayShader = "AntSim/XRay";
 
         static bool UsingSrp => GraphicsSettings.currentRenderPipeline != null;
 
@@ -66,6 +68,24 @@ namespace AntSim
             m.SetTexture("_DetailNormal", normal);
             m.SetTexture("_DetailARM", arm);
             m.SetTexture("_MacroAlbedo", macro);
+            return m;
+        }
+
+        /// <summary>
+        /// Röntgen-Ansicht: leuchtende, durchscheinende Hülle der Gänge (Shader AntSim/XRay). Ohne den Shader
+        /// (z. B. ohne URP) ein halbdurchsichtiges, unbeleuchtetes Ersatzmaterial.
+        /// </summary>
+        public static Material XRay()
+        {
+            Material m = null;
+            var template = Resources.Load<Material>(XRayTemplate);
+            if (template != null && template.shader != null && template.shader.isSupported) m = new Material(template);
+            else
+            {
+                Shader s = Shader.Find(XRayShader);
+                if (s != null && s.isSupported) m = new Material(s);
+            }
+            if (m == null) m = Unlit(new Color(0.3f, 0.8f, 0.9f));
             return m;
         }
 
