@@ -120,7 +120,8 @@ public:
 		float MeshBuildMs = 0.f;   // Chunks bauen (Hintergrund, parallel)
 		int32 RemeshChunks = 0;
 		int32 DirtyChunksLeft = 0; // noch offene Chunks
-		float CreaturesMs = 0.f;   // Körper, Beine, Instanzen der Ameisen
+		float CreaturesMs = 0.f;   // Beine, Auswahl, Instanzen der Ameisen (Spiel-Thread)
+		float BodyMs = 0.f;        // Körper bewegen (Hintergrund, mit den Sim-Ticks)
 		float PheromoneMs = 0.f;
 	};
 	FFramePerf Perf;
@@ -166,6 +167,7 @@ private:
 	UE::Tasks::FTask MeshTask;        // Sand-Chunks bauen (eigene Aufgabe, darf über mehrere Bilder laufen)
 	int32 PendingTicks = 0;        // vom laufenden Durchlauf gerechnete Ticks (gilt nach WaitForSim)
 	double PendingTaskMs = 0.0;
+	double LastBodyMs = 0.0;
 	FString CachedStatus, CachedColony;
 	float TextTimer = 0.f;
 	int32 LastCutSide = -1, LastCutDepth = -1;
