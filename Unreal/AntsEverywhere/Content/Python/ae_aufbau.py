@@ -196,7 +196,7 @@ def simple_material(name, color, rough, specular=0.5, metallic=0.0, subsurface=N
     return finish(m)
 
 
-# Gleiche Rechnung wie Assets/AntSim/Shaders/AntSimSand.shader (Unity) und der Bildtest.
+# Gleiche Rechnung wie der Sand-Shader des früheren Unity-Prototyps und der Bildtest (beide nicht mehr im Repo).
 SAND_HLSL = r"""
 #if RAYHITGROUPSHADER || COMPUTESHADER
 #define BTS(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, 0)
