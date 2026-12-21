@@ -22,7 +22,7 @@ namespace AntSim
         [Tooltip("Laufen, Körper, Beine und Fühler")] public MotionSettings motionSettings = new MotionSettings();
 
         // Wenn sich die Standardwerte im Code ändern, werden alte, in der Szene gespeicherte Werte ersetzt.
-        const int CurrentSettingsVersion = 12;
+        const int CurrentSettingsVersion = 13;
         [SerializeField, HideInInspector] int settingsVersion;
 
         [Header("Zeit")]
@@ -62,6 +62,7 @@ namespace AntSim
         readonly AntRigSystem rig = new AntRigSystem();
         NativeArray<Matrix4x4> rigSimple, rigParts, rigRods, rigGrains, rigSimpleC, rigPartsC, rigRodsC;
         Material callowMaterial;
+        Material honeyMaterial; // Futterstelle (Honigtropfen)
         NativeArray<int> rigCounts;
         float bodyDt;
         NativeArray<Matrix4x4> antMatrices, grainMatrices, broodMatrices, trailMatrices, digMatrices;
@@ -310,6 +311,7 @@ namespace AntSim
             antMesh = MeshFactory.Ant();
             rodMesh = RigMeshes.Rod();
             callowMaterial = SimMaterials.Lit(new Color(0.42f, 0.33f, 0.26f), null, 0.45f);
+            honeyMaterial = SimMaterials.Lit(new Color(0.85f, 0.52f, 0.08f), null, 0.95f);
             blobMesh = MeshFactory.Blob();
             cubeMesh = MeshFactory.Cube();
             crumbMesh = MeshFactory.Crumb();
@@ -614,6 +616,18 @@ namespace AntSim
             DrawInstanced(antMesh, callowMat, rigSimpleC, rigCounts[4], bounds, true);
             DrawInstanced(blobMesh, callowMat, rigPartsC, rigCounts[5], bounds, true);
             DrawInstanced(rodMesh, callowMat, rigRodsC, rigCounts[6], bounds, true);
+
+            // Futterstelle: flacher Honigtropfen, schrumpft beim Austrinken (Volumen µl = mm³, Halbkugel)
+            var src = motion.Food.Sources;
+            for (int k = 0; k < src.Length; k++)
+            {
+                float vol = src[k].w;
+                if (vol <= 0.05f) continue;
+                float r = math.pow(3f * vol / (2f * math.PI), 1f / 3f) * 0.1f; // mm → cm
+                float3 c = Grid.Center((int3)src[k].xyz) - new float3(0f, 0.5f * Grid.cell, 0f);
+                var m = Matrix4x4.TRS(c, Quaternion.identity, new Vector3(2f * r, 0.9f * r, 2f * r));
+                Graphics.RenderMesh(new RenderParams(honeyMaterial) { worldBounds = bounds, receiveShadows = true }, blobMesh, 0, m);
+            }
         }
 
         void DrawPheromones()

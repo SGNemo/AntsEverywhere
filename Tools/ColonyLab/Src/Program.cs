@@ -123,10 +123,11 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             return o;
         }
 
-        static (SoilSettings, AntSettings) MakeSettings(Options o)
+        static (SoilSettings, AntSettings, MotionSettings) MakeSettings(Options o)
         {
             var soil = new SoilSettings();
             var ants = new AntSettings();
+            var motion = new MotionSettings();
             if (o.Small)
             {
                 soil.sizeX = 100; soil.sizeY = 120; soil.sizeZ = 60; soil.soilHeight = 80;
@@ -136,11 +137,13 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 object target = soil;
                 var f = typeof(SoilSettings).GetField(k);
                 if (f == null) { f = typeof(AntSettings).GetField(k); target = ants; }
+                if (f == null) { f = typeof(MotionSettings).GetField(k); target = motion; }  // Bewegungsschicht
+                if (f == null) { f = typeof(FoodSettings).GetField(k); target = motion.food; } // Futter/Teilen
                 if (f == null) throw new ArgumentException($"Weder SoilSettings noch AntSettings haben einen Wert '{k}' (siehe 'colonylab params')");
                 object val = f.FieldType == typeof(bool) ? (object)(v is "1" or "true" or "ja") : f.FieldType.IsEnum ? Enum.Parse(f.FieldType, v, true) : Convert.ChangeType(v, f.FieldType, C);
                 f.SetValue(target, val);
             }
-            return (soil, ants);
+            return (soil, ants, motion);
         }
 
         static IEnumerable<string> Changed(object now, object def)
@@ -209,13 +212,13 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
         {
             Directory.CreateDirectory(dir);
             void W(string text) { lock (ConsoleLock) Console.WriteLine(o.Jobs > 1 ? $"[seed {seed}] {text.TrimStart()}" : text); }
-            var (soilSettings, antSettings) = MakeSettings(o);
+            var (soilSettings, antSettings, motionSettings) = MakeSettings(o);
             var sw = Stopwatch.StartNew();
             Unity.Jobs.JobProfiler.Enabled = o.Profile;
             Unity.Jobs.JobProfiler.Times.Clear();
             double analyzeMs = 0, imageMs = 0;
             using var sim = new SimWorld();
-            sim.Init(soilSettings, antSettings, Math.Max(1u, seed));
+            sim.Init(soilSettings, antSettings, Math.Max(1u, seed), motionSettings);
             long totalTicks = (long)Math.Round(o.Hours * 3600 / SimWorld.TickSeconds);
             long snapTicks = Math.Max(20, (long)Math.Round(o.Snap * 3600 / SimWorld.TickSeconds));
             var frames = new List<(Snapshot s, Metrics m, string dir)>();
