@@ -62,6 +62,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Materialien") TObjectPtr<UMaterialInterface> GrainMaterial;
 	UPROPERTY(EditAnywhere, Category = "Materialien") TObjectPtr<UMaterialInterface> HoneyMaterial;
 	UPROPERTY(EditAnywhere, Category = "Materialien") TObjectPtr<UMaterialInterface> FrameMaterial;
+	/// Leuchtende Punkte der Duftspur-Ansicht (Parameter "Color").
+	UPROPERTY(EditAnywhere, Category = "Materialien") TObjectPtr<UMaterialInterface> PheromoneMaterial;
+
+	/// Ordner, in dem das Aufbau-Skript (Content/Python/ae_aufbau.py) die Materialien anlegt. Leere Felder oben
+	/// werden beim Start von dort geladen (M_Sand, M_Roentgen, M_Glas, ...).
+	static constexpr const TCHAR* MaterialFolder = TEXT("/Game/AntsEverywhere/Materialien");
 
 	// ---------------------------------------------------------------- Aktionen
 	UFUNCTION(BlueprintCallable, Category = "Ameisen") void Restart();
@@ -95,6 +101,7 @@ private:
 	void InitSimulation();
 	void BuildStaticParts();
 	void ApplyMaterials();
+	void LoadDefaultMaterials();
 	void RemeshDirtyChunks(int32 MaxChunks);
 	void DrawAnts(float BodyDt);
 	void DrawPheromones();
@@ -130,4 +137,6 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> CubeMesh;
 	UPROPERTY() TObjectPtr<UMaterialInterface> BasicMaterial;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> DynamicMaterials;
+	/// Röntgen-Material mit der Höhe der Erdoberfläche (Farbe = Tiefe darunter).
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> XRayInstance;
 };

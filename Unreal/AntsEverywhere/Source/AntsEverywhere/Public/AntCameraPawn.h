@@ -19,7 +19,7 @@ public:
 	float Distance = 45.f;
 	float Yaw = 0.f;
 	float Pitch = 12.f;
-	float MinDistance = 1.5f;
+	float MinDistance = 0.8f; // cm: so nah wie eine Makro-Lupe an der Scheibe
 	float MaxDistance = 150.f;
 
 	int32 Side() const;
