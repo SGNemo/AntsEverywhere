@@ -122,7 +122,7 @@ namespace AntSim
             int top = g.size.y - 1;
             while (top > 0 && soil.IsAir(new int3(cx, top, 2))) top--;
             int depth = math.min(22, top - 4);
-            var center = new float4(cx, top - depth, 1f, 1f + 2f); // 2 geplante Ausgänge
+            var center = new float4(cx, top - depth, 1f, 1f + 3f + 0.5f); // 3 geplante Ausgänge (Lasius: 2–4 Gänge ab der Gründungskammer), an der Scheibe
             var shape = new float4(p.chamberRadiusMax + 2f, p.chamberHeight + 0.5f, 7f, 0.5f); // Brutkammer: etwas größer
             Chambers[0] = center;
             ChamberShape[0] = shape;
