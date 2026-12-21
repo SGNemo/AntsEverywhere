@@ -404,6 +404,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "year.rivalDays") { ants.year.rivalDays = (float)std::atof(v.c_str()); return true; }
     if (k == "year.orphanDays") { ants.year.orphanDays = (float)std::atof(v.c_str()); return true; }
     if (k == "year.orphanLay") { ants.year.orphanLay = (float)std::atof(v.c_str()); return true; }
+    if (k == "year.founderFertility") { ants.year.founderFertility = (float)std::atof(v.c_str()); return true; }
+    if (k == "year.founderDay") { ants.year.founderDay = (float)std::atof(v.c_str()); return true; }
     if (k == "year.waveDays") { ants.year.waveDays = (float)std::atof(v.c_str()); return true; }
     if (k == "year.layDays") { ants.year.layDays = (float)std::atof(v.c_str()); return true; }
     if (k == "year.wavePeak") { ants.year.wavePeak = (float)std::atof(v.c_str()); return true; }
@@ -429,6 +431,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "year.heatRecover") { ants.year.heatRecover = (float)std::atof(v.c_str()); return true; }
     if (k == "year.queenLife") { ants.year.queenLife = (float)std::atof(v.c_str()); return true; }
     if (k == "year.sexualWorkers") { ants.year.sexualWorkers = std::atoi(v.c_str()); return true; }
+    if (k == "year.sexualFill") { ants.year.sexualFill = (float)std::atof(v.c_str()); return true; }
     if (k == "year.sexualYears") { ants.year.sexualYears = (float)std::atof(v.c_str()); return true; }
     if (k == "year.sexualShare") { ants.year.sexualShare = (float)std::atof(v.c_str()); return true; }
     if (k == "year.maleDay") { ants.year.maleDay = (float)std::atof(v.c_str()); return true; }
@@ -906,6 +909,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "rivalDays") { ants.year.rivalDays = (float)std::atof(v.c_str()); return true; }
     if (k == "orphanDays") { ants.year.orphanDays = (float)std::atof(v.c_str()); return true; }
     if (k == "orphanLay") { ants.year.orphanLay = (float)std::atof(v.c_str()); return true; }
+    if (k == "founderFertility") { ants.year.founderFertility = (float)std::atof(v.c_str()); return true; }
+    if (k == "founderDay") { ants.year.founderDay = (float)std::atof(v.c_str()); return true; }
     if (k == "waveDays") { ants.year.waveDays = (float)std::atof(v.c_str()); return true; }
     if (k == "layDays") { ants.year.layDays = (float)std::atof(v.c_str()); return true; }
     if (k == "wavePeak") { ants.year.wavePeak = (float)std::atof(v.c_str()); return true; }
@@ -930,6 +935,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "heatRecover") { ants.year.heatRecover = (float)std::atof(v.c_str()); return true; }
     if (k == "queenLife") { ants.year.queenLife = (float)std::atof(v.c_str()); return true; }
     if (k == "sexualWorkers") { ants.year.sexualWorkers = std::atoi(v.c_str()); return true; }
+    if (k == "sexualFill") { ants.year.sexualFill = (float)std::atof(v.c_str()); return true; }
     if (k == "sexualYears") { ants.year.sexualYears = (float)std::atof(v.c_str()); return true; }
     if (k == "sexualShare") { ants.year.sexualShare = (float)std::atof(v.c_str()); return true; }
     if (k == "maleDay") { ants.year.maleDay = (float)std::atof(v.c_str()); return true; }
@@ -1415,6 +1421,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "year.rivalDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.rivalDays); out = b; return true; }
     if (k == "year.orphanDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.orphanDays); out = b; return true; }
     if (k == "year.orphanLay") { std::snprintf(b, sizeof b, "%g", (double)ants.year.orphanLay); out = b; return true; }
+    if (k == "year.founderFertility") { std::snprintf(b, sizeof b, "%g", (double)ants.year.founderFertility); out = b; return true; }
+    if (k == "year.founderDay") { std::snprintf(b, sizeof b, "%g", (double)ants.year.founderDay); out = b; return true; }
     if (k == "year.waveDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.waveDays); out = b; return true; }
     if (k == "year.layDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.layDays); out = b; return true; }
     if (k == "year.wavePeak") { std::snprintf(b, sizeof b, "%g", (double)ants.year.wavePeak); out = b; return true; }
@@ -1440,6 +1448,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "year.heatRecover") { std::snprintf(b, sizeof b, "%g", (double)ants.year.heatRecover); out = b; return true; }
     if (k == "year.queenLife") { std::snprintf(b, sizeof b, "%g", (double)ants.year.queenLife); out = b; return true; }
     if (k == "year.sexualWorkers") { std::snprintf(b, sizeof b, "%d", ants.year.sexualWorkers); out = b; return true; }
+    if (k == "year.sexualFill") { std::snprintf(b, sizeof b, "%g", (double)ants.year.sexualFill); out = b; return true; }
     if (k == "year.sexualYears") { std::snprintf(b, sizeof b, "%g", (double)ants.year.sexualYears); out = b; return true; }
     if (k == "year.sexualShare") { std::snprintf(b, sizeof b, "%g", (double)ants.year.sexualShare); out = b; return true; }
     if (k == "year.maleDay") { std::snprintf(b, sizeof b, "%g", (double)ants.year.maleDay); out = b; return true; }
@@ -1917,6 +1926,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "rivalDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.rivalDays); out = b; return true; }
     if (k == "orphanDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.orphanDays); out = b; return true; }
     if (k == "orphanLay") { std::snprintf(b, sizeof b, "%g", (double)ants.year.orphanLay); out = b; return true; }
+    if (k == "founderFertility") { std::snprintf(b, sizeof b, "%g", (double)ants.year.founderFertility); out = b; return true; }
+    if (k == "founderDay") { std::snprintf(b, sizeof b, "%g", (double)ants.year.founderDay); out = b; return true; }
     if (k == "waveDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.waveDays); out = b; return true; }
     if (k == "layDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.layDays); out = b; return true; }
     if (k == "wavePeak") { std::snprintf(b, sizeof b, "%g", (double)ants.year.wavePeak); out = b; return true; }
@@ -1941,6 +1952,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "heatRecover") { std::snprintf(b, sizeof b, "%g", (double)ants.year.heatRecover); out = b; return true; }
     if (k == "queenLife") { std::snprintf(b, sizeof b, "%g", (double)ants.year.queenLife); out = b; return true; }
     if (k == "sexualWorkers") { std::snprintf(b, sizeof b, "%d", ants.year.sexualWorkers); out = b; return true; }
+    if (k == "sexualFill") { std::snprintf(b, sizeof b, "%g", (double)ants.year.sexualFill); out = b; return true; }
     if (k == "sexualYears") { std::snprintf(b, sizeof b, "%g", (double)ants.year.sexualYears); out = b; return true; }
     if (k == "sexualShare") { std::snprintf(b, sizeof b, "%g", (double)ants.year.sexualShare); out = b; return true; }
     if (k == "maleDay") { std::snprintf(b, sizeof b, "%g", (double)ants.year.maleDay); out = b; return true; }
@@ -2426,6 +2438,8 @@ std::vector<std::string> SettingNames()
         "year.rivalDays",
         "year.orphanDays",
         "year.orphanLay",
+        "year.founderFertility",
+        "year.founderDay",
         "year.waveDays",
         "year.layDays",
         "year.wavePeak",
@@ -2451,6 +2465,7 @@ std::vector<std::string> SettingNames()
         "year.heatRecover",
         "year.queenLife",
         "year.sexualWorkers",
+        "year.sexualFill",
         "year.sexualYears",
         "year.sexualShare",
         "year.maleDay",
@@ -2942,6 +2957,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "rivalDays = " "%g" "\n", (double)ants.year.rivalDays); r += b;
     std::snprintf(b, sizeof b, "orphanDays = " "%g" "\n", (double)ants.year.orphanDays); r += b;
     std::snprintf(b, sizeof b, "orphanLay = " "%g" "\n", (double)ants.year.orphanLay); r += b;
+    std::snprintf(b, sizeof b, "founderFertility = " "%g" "\n", (double)ants.year.founderFertility); r += b;
+    std::snprintf(b, sizeof b, "founderDay = " "%g" "\n", (double)ants.year.founderDay); r += b;
     std::snprintf(b, sizeof b, "waveDays = " "%g" "\n", (double)ants.year.waveDays); r += b;
     std::snprintf(b, sizeof b, "layDays = " "%g" "\n", (double)ants.year.layDays); r += b;
     std::snprintf(b, sizeof b, "wavePeak = " "%g" "\n", (double)ants.year.wavePeak); r += b;
@@ -2966,6 +2983,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "heatRecover = " "%g" "\n", (double)ants.year.heatRecover); r += b;
     std::snprintf(b, sizeof b, "queenLife = " "%g" "\n", (double)ants.year.queenLife); r += b;
     std::snprintf(b, sizeof b, "sexualWorkers = " "%d" "\n", ants.year.sexualWorkers); r += b;
+    std::snprintf(b, sizeof b, "sexualFill = " "%g" "\n", (double)ants.year.sexualFill); r += b;
     std::snprintf(b, sizeof b, "sexualYears = " "%g" "\n", (double)ants.year.sexualYears); r += b;
     std::snprintf(b, sizeof b, "sexualShare = " "%g" "\n", (double)ants.year.sexualShare); r += b;
     std::snprintf(b, sizeof b, "maleDay = " "%g" "\n", (double)ants.year.maleDay); r += b;

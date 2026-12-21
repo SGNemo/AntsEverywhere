@@ -42,7 +42,7 @@ namespace
 {
     struct Options
     {
-        bool small = false, profile = false, serial = false, old = false, live = false;
+        bool small = false, profile = false, serial = false, old = false, live = false, daughter = false;
         int frames = 600;
         double focus = 0.0;
         double fps = 60.0, speed = 1.0;
@@ -66,6 +66,7 @@ namespace
             else if (a == "--serial") o.serial = true;
             else if (a == "--old") o.old = true;
             else if (a == "--live") o.live = true;
+            else if (a == "--tochter") o.daughter = true;
             else if (a == "--frames") o.frames = std::atoi(next());
             else if (a == "--focus") o.focus = std::atof(next());
             else if (a == "--fps") o.fps = std::atof(next());
@@ -503,6 +504,7 @@ int SporeMain(int argc, char** argv);
 int DisturbMain(int argc, char** argv);
 int ForageMain(int argc, char** argv, int start); // cli/forage.cpp
 int YearCommand(const AntSim::YearSettings& s, int seeds, int years); // cli/year.cpp
+int YearDaughter(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 int YearLive(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 
 int main(int argc, char** argv)
@@ -527,7 +529,7 @@ int main(int argc, char** argv)
     else if (cmd == "habitat") { Settings s; if (MakeSettings(o, s)) rc = HabitatCheck(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "verkehr") rc = Verkehr(o);
     else if (cmd == "ernaehrung") rc = Ernaehrung(o);
-    else if (cmd == "jahr") { Settings s; rc = !MakeSettings(o, s) ? 2 : o.live ? YearLive(s.soil, s.ants, s.motion, o.seed) : YearCommand(s.ants.year, 40, 8); }
+    else if (cmd == "jahr") { Settings s; rc = !MakeSettings(o, s) ? 2 : o.daughter ? YearDaughter(s.soil, s.ants, s.motion, o.seed) : o.live ? YearLive(s.soil, s.ants, s.motion, o.seed) : YearCommand(s.ants.year, 40, 8); }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());
     Jobs::Shutdown();
     return rc;

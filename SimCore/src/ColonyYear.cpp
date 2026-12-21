@@ -301,7 +301,7 @@ namespace AntSim
         Clock.reserve = s.queenReserve;
         Clock.meanTemp = s.summerTemp;
         Day = flightDay;
-        Fertility = YearRules::Fertility(seed);
+        Fertility = s.founderFertility > 0.0f ? s.founderFertility : YearRules::Fertility(seed);
         Others.Found(s, seed);
         Workers.clear(); Brood.clear();
         Gynes = Males = FlownGynes = FlownMales = Born = Died = EggsLaid = EggsEaten = 0;
@@ -344,7 +344,7 @@ namespace AntSim
         // --- Neuer Schub: ruhende Larven wachen auf; in großen, alten, satten Kolonien werden einige Geschlechtstiere
         if (newWave)
         {
-            bool sexual = wasCooled && Workers.size() >= (size_t)math::min(S.sexualWorkers, (int)(0.75f * (float)MaxWorkers)) &&
+            bool sexual = wasCooled && Workers.size() >= (size_t)math::min(S.sexualWorkers, (int)(S.sexualFill * (float)MaxWorkers)) &&
                           Clock.queenAge > 365.0f * S.sexualYears && Protein > 0.7f && Sugar > 0.7f;
             for (Item& b : Brood)
             {
@@ -454,6 +454,7 @@ namespace AntSim
         // --- Schwarmflug: erster passender Tag im Juli oder August (Hart 2018)
         if (Gynes + Males > 0 && doy >= 181.0f && doy < 243.0f && temp > S.flightTemp && Wind < S.flightWind)
         {
+            FlightDay = doy;
             FlownGynes += Gynes; FlownMales += Males; Gynes = Males = 0;
         }
         (void)waveBefore;
@@ -477,6 +478,7 @@ namespace AntSim
         Dispose();
         const YearSettings& s = w.Ants.Settings->year;
         On = s.yearOn;
+        Daughters.clear();
         Clock = SeasonClock{};
         Others = Rivals{};
         DietRatio = 0.2f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
@@ -504,7 +506,7 @@ namespace AntSim
                 w.Bio[i] = AntBio();
             }
             ColonyBalance c;
-            c.Found(s, w.Seed);
+            c.Found(s, w.Seed, s.founderDay);
             c.MaxWorkers = workers;
             if (s.startStage == 2) c.AdvanceToDay(2.0f * 365.0f + s.warmDay + 9.0f);
             YearDay0 = c.Day;
@@ -757,7 +759,7 @@ namespace AntSim
         float queenFed = w.Motion.Food.Food.Length() > 0 && w.Motion.Food.Settings != nullptr && w.Motion.Food.Settings->enabled ? math::saturate(w.Motion.Food.ProteinLevel(0, true) / 0.3f) : 1.0f; // Eier brauchen Eiweiß
         if (newWave)
         {
-            bool sexual = wasCooled && alive >= math::min(s.sexualWorkers, (int)(0.75f * (float)slots)) && Clock.queenAge > 365.0f * s.sexualYears && queenFed > 0.7f;
+            bool sexual = wasCooled && alive >= math::min(s.sexualWorkers, (int)(s.sexualFill * (float)slots)) && Clock.queenAge > 365.0f * s.sexualYears && queenFed > 0.7f;
             for (int b = 0; b < items.Length(); b++)
             {
                 if (items[b].stage != AntSim::Brood::Larva) continue;
@@ -985,6 +987,30 @@ namespace AntSim
         DietRatio += (want - DietRatio) * (1.0f - math::exp(-days / 3.0f));
     }
 
+    void ColonyYear::AddDaughter(SimWorld& w, float flightDay)
+    {
+        Daughter d;
+        d.seed = rng.NextUInt() % 1000000u + 1u;
+        d.fertility = math::sqrt(Fertility * YearRules::Fertility(d.seed)); // beide in 0,67..1,44, also auch das Mittel
+        d.flightDay = flightDay;
+        if ((int)Daughters.size() >= MaxDaughters) Daughters.erase(Daughters.begin());
+        Daughters.push_back(d);
+        (void)w;
+    }
+
+    bool ColonyYear::DaughterSettings(const AntSettings& mother, int k, AntSettings& out) const
+    {
+        if (k < 0 || k >= (int)Daughters.size()) return false;
+        out = mother;
+        out.year.yearOn = true;
+        out.year.startStage = 1;
+        out.year.startSkipDays = 0.0f;
+        out.year.founders = 1;
+        out.year.founderFertility = Daughters[(size_t)k].fertility;
+        out.year.founderDay = Daughters[(size_t)k].flightDay;
+        return true;
+    }
+
     void ColonyYear::StepSexuals(SimWorld& w, float days, float seconds)
     {
         const YearSettings& s = w.Ants.Settings->year;
@@ -1019,7 +1045,7 @@ namespace AntSim
             else if (x.state == Sexual::Gather)
             {
                 x.timer -= seconds;
-                if (x.timer <= 0.0f && fly) { if (x.caste == Caste::Gyne) FlownGynes++; else FlownMales++; x = Sexual(); }
+                if (x.timer <= 0.0f && fly) { if (x.caste == Caste::Gyne) { FlownGynes++; AddDaughter(w, doy); } else FlownMales++; x = Sexual(); }
             }
             if (x.state != Sexual::None && doy >= s.coolDay) x = Sexual(); // wer bis zum Herbst nicht flog, überlebt nicht (Annahme)
             Sexuals[k] = x;
@@ -1067,6 +1093,7 @@ namespace AntSim
         Others = c.Others;
         if (Clock.queenDead && w.Ants.Ants[0].state == AntState::Queen) RemoveQueen(w, false);
         if (w.Ants.Settings->year.nestGrows) { NestGrowth g; g.Grow(w, (int)c.Workers.size(), rng); NestDug += g.Dug; NestPlaced += g.Placed; }
+        for (int k = math::max(0, c.FlownGynes - MaxDaughters); k < c.FlownGynes; k++) AddDaughter(w, c.FlightDay);
         EggsLaid += c.EggsLaid; EggsEaten += c.EggsEaten; FlownGynes += c.FlownGynes; FlownMales += c.FlownMales;
         int born = (start ? 0 : w.Ants.Stats[AntStat::Born]) + c.Born, died = (start ? 0 : w.Ants.Stats[AntStat::Died]) + c.Died;
         DeadAge += c.Died;

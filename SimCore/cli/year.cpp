@@ -242,6 +242,29 @@ void YearStatus(SimWorld& w)
         w.Year.QueenAlive() ? "lebt" : "tot", w.Motion.Food.ProteinLevel(0, true), stock, near, s[AntStat::NestVolume], w.Year.NestDug, w.Year.NestPlaced, s[AntStat::Chambers], w.Year.Others.Count());
 }
 
+/// antsim jahr --tochter: Mutterkolonie bis zum Schwarmflug, dann gründet eine Jungkönigin ein zweites Terrarium.
+int YearDaughter(SoilSettings soil, AntSettings ants, MotionSettings motion, uint seed)
+{
+    ants.antCount = 200; ants.year.startStage = 2; ants.colony.timeLapse = 1000;
+    SimWorld w; w.Init(&soil, &ants, seed, &motion);
+    for (int y = 0; y < 6 && w.Year.Daughters.empty(); y++) w.Year.FastForward(w, 365.0f);
+    Row("Jungköniginnen für ein zweites Terrarium", (double)w.Year.Daughters.size(), 1, ColonyYear::MaxDaughters);
+    AntSettings other;
+    if (!w.Year.DaughterSettings(ants, 0, other)) { std::printf("keine Jungkönigin ausgeflogen\n"); return 3; }
+    int before = w.Ants.Stats[AntStat::Hatched];
+    const Daughter d = w.Year.Daughters[0];
+    std::printf("Mutter: %d Arbeiterinnen, Fruchtbarkeit %.2f. Tochter: Nest %u, Fruchtbarkeit %.2f, Flug an Tag %.0f\n", before, w.Year.Fertility, d.seed, d.fertility, d.flightDay);
+    SimWorld t; t.Init(&soil, &other, d.seed, &motion);
+    Row("  Tochter: Arbeiterinnen beim Start", t.Ants.Stats[AntStat::Hatched], 0, 0);
+    Row("  Tochter: Starttag im Jahr", t.Year.DayOfYear(t), 181, 243);
+    double first = -1, start = t.Clock.day;
+    for (int k = 0; k < 600 && first < 0; k++) { t.Step(200); if (t.Ants.Stats[AntStat::Hatched] > 0) first = t.Clock.day - start; }
+    Row("  Tochter: erste Arbeiterin nach (Tage)", first, 37, 60);
+    Row("  Mutter: Königin lebt, Kolonie unverändert", w.Year.QueenAlive() && w.Ants.Stats[AntStat::Hatched] == before, 1, 1);
+    std::printf(fails ? "%d Werte daneben\n" : "alle Werte im Soll\n", fails);
+    return fails ? 3 : 0;
+}
+
 /// antsim jahr --live: Regeln, die nur in der laufenden Welt wirken (Starre, Wintertraube, Rollen).
 int YearLive(SoilSettings soil, AntSettings ants, MotionSettings motion, uint seed)
 {
