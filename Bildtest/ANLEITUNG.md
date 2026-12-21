@@ -120,6 +120,10 @@ vor der Grafik-Phase.
 - **Unreal: Szene schwarz oder leer** → Menü **AntsEverywhere → Bildtest neu aufbauen**.
 - **Unreal sagt „MegaLights benötigt Hardware Ray Tracing"** → Grafikkarte kann kein Raytracing. Der Test läuft
   trotzdem, nur ohne MegaLights.
+- **Unreal: Sand verschwindet beim Heranfahren / große Kamera im Bild** → Unreal neu starten, dann Menü
+  **AntsEverywhere → Bildtest neu aufbauen** (ab Paketstand 21.12. 16 Uhr behoben).
+- **Unity Hub: „Die integrierte Render-Pipeline ist veraltet"** → harmlos, einfach schließen. Der Hub erkennt erst
+  nach dem ersten Öffnen, dass das Projekt die neue Pipeline (URP) benutzt.
 - **Unity: alles rosa/pink** → Menü **Bildtest → Szene neu aufbauen**. Hilft das nicht: Screenshot der Console.
 - **Unity: „Ordner Daten nicht gefunden"** → Die Ordner `Daten`, `Unreal`, `Unity` müssen nebeneinander liegen.
 

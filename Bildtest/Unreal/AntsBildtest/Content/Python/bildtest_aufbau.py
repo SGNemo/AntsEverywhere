@@ -669,6 +669,7 @@ def build():
     first = None
     for c in scene["kameras"]:
         cam = spawn(unreal.CineCameraActor, fr.p(c["pos"]), fr.look(c["pos"], c["ziel"]), c["name"])
+        cam.set_actor_scale3d(unreal.Vector(0.04, 0.04, 0.04))  # Kamera-Modell im Editor sonst größer als das Terrarium
         cc = cam.get_cine_camera_component()
         fb = cc.get_editor_property("filmback")
         setp(fb, "sensor_width", 36.0)
