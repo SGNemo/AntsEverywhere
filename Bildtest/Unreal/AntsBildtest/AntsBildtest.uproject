@@ -1,0 +1,16 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "",
+	"Description": "AntsEverywhere Bildtest: echter Nestausschnitt aus der Simulation im Glaskasten (Lumen, MegaLights). Baut sich beim ersten Öffnen selbst auf.",
+	"Plugins": [
+		{
+			"Name": "PythonScriptPlugin",
+			"Enabled": true
+		},
+		{
+			"Name": "EditorScriptingUtilities",
+			"Enabled": true
+		}
+	]
+}

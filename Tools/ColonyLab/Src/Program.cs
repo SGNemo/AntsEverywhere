@@ -26,6 +26,7 @@ namespace ColonyLab
                 if (args[0] == "params") { Params(); return 0; }
                 if (args[0] == "run") return Run(args.Skip(1).ToArray());
                 if (args[0] == "motion") return MotionLab.Run(args.Skip(1).ToArray());
+                if (args[0] == "export") return Export.Run(args.Skip(1).ToArray());
                 Console.Error.WriteLine($"Unbekannter Befehl '{args[0]}'.");
                 Help();
                 return 2;
@@ -60,6 +61,8 @@ namespace ColonyLab
   colonylab params     alle einstellbaren Werte mit Standard auflisten
   colonylab motion [--warmup MIN] [--seconds S] [--fps N] [--focus I] [--seed N] [--small] [--set name=wert]
                        Laufen, Beine und Fühler Bild für Bild beobachten, mit echten Ameisen vergleichen
+  colonylab export [--hours H] [--seed N] [--small] [--set name=wert] [--out ORDNER]
+                       Kolonie simulieren und Sand + Ameisen als .glb für den Bildtest (Bildtest/) schreiben
 
 Ausgabe: report.md (Befunde, Verlauf, Tiefen), metrics.csv, timeline.png, t_<zeit>/overview.png + Einzelbilder.
 Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [EIN_LOCH]).");
