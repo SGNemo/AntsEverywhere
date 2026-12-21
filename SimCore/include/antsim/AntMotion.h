@@ -21,6 +21,8 @@
 #include "antsim/AntSettings.h"
 #include "antsim/MotionSettings.h"
 #include "antsim/Nutrition.h" // Nutrition.h deklariert AntGait nur vor und bindet diesen Header nicht ein
+#include "antsim/SoilSdf.h"
+#include <vector>
 
 namespace AntSim
 {
@@ -142,6 +144,7 @@ namespace AntSim
     {
         GridInfo grid;
         NativeArray<byte> cells;
+        const SoilSdf* sdf = nullptr; // gesetzt: Abstand zur sichtbaren (weichen) Oberfläche statt zu den Zellkanten
 
         bool Solid(int3 q) const
         {
@@ -223,6 +226,80 @@ namespace AntSim
         static float Smooth(int i, float t);
     };
 
+    /// Ein Körperteil als Kapsel (Strecke a–b mit Radius r; Kugel: a == b).
+    struct BodyPart
+    {
+        float3 a, b;
+        float r = 0;
+        float3 Mid() const { return (a + b) * 0.5f; }
+    };
+
+    /// Kollisionsformen einer Ameise, passend zu den Meshes der Darstellung (Kopf-Kugel, Brust- und Hinterleib-Kapsel;
+    /// voller Kropf macht den Hinterleib dicker; Königin mit eigenem Hinterleib).
+    struct ANTSIM_API BodyParts
+    {
+        static void Of(const AntBody& b, bool queen, BodyPart out[3]);
+        /// Kürzester Abstand zweier Strecken; pa/pb = nächste Punkte.
+        static float SegmentDistance(float3 a0, float3 a1, float3 b0, float3 b1, float3& pa, float3& pb);
+    };
+
+    /// Raster der Körperteile (3 je Ameise) und der Brutstücke (je eine Kugel) für die Kollision. Zelle 2 mm.
+    /// Teile, die weiter als BigReach um ihre Mitte reichen (Königin), stehen statt im Raster in der Liste big.
+    struct ANTSIM_API PartHashJob
+    {
+        static constexpr float CellSize = 0.2f;
+        static constexpr float BigReach = 0.14f;
+        int mask = 0;
+        GridInfo grid;
+        float larvaSeconds = 60.0f;
+        NativeArray<AntBody> bodies;
+        NativeArray<Ant> ants;
+        NativeArray<Brood> brood;
+        NativeArray<float4> broodSphere; // je Brutstück: Mitte, Radius (0 = keins, wird getragen oder Teil eines Häufchens)
+        NativeArray<float4> partA;       // je Teil (3 je Ameise): Anfang, Radius (0 = ungültig)
+        NativeArray<float4> partB;       // je Teil: Ende
+        NativeArray<int> start;          // mask+2
+        NativeArray<int> items;          // 3n + Brut
+        NativeArray<int> big;            // [0] = Anzahl, danach Teil-Nummern (3n + 1)
+        NativeArray<float4> sortedA, sortedB; // Formen in items-Reihenfolge: Anfang+Radius, Ende
+        std::vector<int2>* order = nullptr; // Zwischenspeicher: Brut nach Zelle sortiert (Häufchen)
+
+        void Execute();
+        static int Key(float3 p, int mask) { return BodyHash::Key(int3(math::floor(p / CellSize)), mask); }
+        /// Lage eines liegenden Brutstücks wie in der Darstellung (Häufchen-Spirale je Zelle, k = Nummer in der Zelle).
+        static float3 BroodPos(const GridInfo& g, int3 cell, int k);
+        /// Halbe Breite eines Brutstücks (cm).
+        static float BroodRadius(const Brood& br, float larvaSeconds);
+    };
+
+    /// Ein Durchlauf Körper-Kollision (Jacobi: alle lesen src, jede schreibt nur sich nach dst), wie bei
+    /// Verlet-/Positions-Physik: Überlappungen mit Nachbarinnen werden je zur Hälfte aufgelöst, Brut und Sand/Glas
+    /// ganz (Ameisen steigen über Brut). Danach Abstände Kopf–Brust–Hinterleib wiederherstellen. Im letzten Durchlauf
+    /// zum Schluss nochmals Sand/Glas, damit nie etwas im Boden steckt.
+    struct ANTSIM_API BodyCollideJob
+    {
+        int mask = 0;
+        int last = 0;
+        float soft = 0.5f;
+        SoilField field;
+        NativeArray<Ant> ants;
+        NativeArray<AntFood> food;
+        NativeArray<AntBody> src;
+        NativeArray<float4> broodSphere;
+        NativeArray<float4> partA, partB;
+        NativeArray<int> start;
+        NativeArray<int> items;
+        NativeArray<int> big;
+        NativeArray<float4> sortedA, sortedB;
+        NativeArray<byte> activeIn;  // leer = alle; sonst nur, wer im letzten Durchlauf etwas berührt hat
+        NativeArray<byte> activeOut; // 1 = hat in diesem Durchlauf etwas berührt
+        NativeArray<AntBody> dst;
+
+        void Execute(int i);
+        /// Verschiebung, die das Teil ganz aus Sand/Glas holt (0 = steckt nicht drin); n = Boden-Normale an der Mitte.
+        float3 SoilPush(const BodyPart& p, float3& n) const;
+    };
+
     /// Verwaltet Gang (Sim-Tick) und Körper (Frame) aller Ameisen.
     class ANTSIM_API AntMotion
     {
@@ -237,6 +314,10 @@ namespace AntSim
         Nutrition Food;
         /// Schrittweite des letzten Körper-Frames (s).
         float LastDt = 0;
+        /// Abstandsfeld der sichtbaren Sand-Oberfläche (für Körper, Füße, Fühler).
+        SoilSdf Sdf;
+        /// false = alter Kasten-Abstand zu den Zellkanten statt der sichtbaren Oberfläche (nur zum Vergleich).
+        bool UseSdf = true;
 
         AntMotion() = default;
         AntMotion(const AntMotion&) = delete;
@@ -260,6 +341,13 @@ namespace AntSim
         NativeArray<AntBody> bodiesPrev;
         NativeArray<int> hashStart, hashItems;
         int hashMask = 0;
+        NativeArray<AntBody> bodiesTmp;
+        NativeArray<float4> broodSphere, partA, partB;
+        NativeArray<int> partStart, partItems, partBig;
+        NativeArray<float4> partSortedA, partSortedB;
+        NativeArray<byte> partActiveA, partActiveB;
+        int partMask = 0;
+        std::vector<int2> broodOrder;
         MotionParams mp;
         float bodyTime = 0;
         uint seed = 0;

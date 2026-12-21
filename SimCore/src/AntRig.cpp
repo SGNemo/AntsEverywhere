@@ -301,6 +301,7 @@ namespace AntSim
         job.dt = motion->LastDt;
         job.field.grid = soil->Grid;
         job.field.cells = soil->Cells;
+        job.field.sdf = motion->UseSdf ? &motion->Sdf : nullptr;
         job.ants = colony->Ants;
         job.gait = motion->Gait;
         job.bodies = motion->Bodies;

@@ -3,9 +3,16 @@
 //        Prüfsumme jedes Zustands-Arrays alle K Ticks – gleiche Ausgabe wie "colonylab trace" (C#).
 //   antsim run [--small] [--seed N] [--hours H] [--set name=wert]... [--profile] [--serial]
 //        Simuliert H Stunden und gibt Tempo und Endprüfsumme (wie ColonyLab "Prüfsumme") aus.
+//   antsim bodies [--small] [--seed N] [--minutes M] [--frames F] [--fps R] [--speed X] [--old] [--set ...]
+//        Rechnet M Minuten vor, dann F Körper-Frames (R Bilder/s, X-fach Zeitraffer) und misst, wie weit die
+//        gezeichneten Körper in Sand/Glas, in Brut und ineinander stecken, und die Rechenzeit je Frame.
+//        --old = Vergleich mit dem alten Stand (Kasten-Abstand, keine Kapsel-Kollision).
 //   antsim params   alle einstellbaren Werte mit Standard
 #include "antsim/SimWorld.h"
 #include "antsim/SettingsTable.h"
+#include "antsim/AntRig.h"
+#include "antsim/SoilSdf.h"
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -21,7 +28,9 @@ namespace
 {
     struct Options
     {
-        bool small = false, profile = false, serial = false;
+        bool small = false, profile = false, serial = false, old = false;
+        int frames = 600;
+        double fps = 60.0, speed = 1.0;
         uint seed = 1;
         long long ticks = 1000, every = 100;
         double hours = 1.0;
@@ -40,6 +49,10 @@ namespace
             if (a == "--small" || a == "--quick") o.small = true;
             else if (a == "--profile") o.profile = true;
             else if (a == "--serial") o.serial = true;
+            else if (a == "--old") o.old = true;
+            else if (a == "--frames") o.frames = std::atoi(next());
+            else if (a == "--fps") o.fps = std::atof(next());
+            else if (a == "--speed") o.speed = std::atof(next());
             else if (a == "--seed") o.seed = (uint)std::strtoul(next(), nullptr, 10);
             else if (a == "--ticks") o.ticks = std::atoll(next());
             else if (a == "--every") o.every = std::atoll(next());
@@ -173,13 +186,147 @@ namespace
         }
         return 0;
     }
+
+    /// Eindringtiefen der gezeichneten Körper (cm) in einem Frame.
+    struct Clip
+    {
+        int ants = 0, antHit = 0, soilHit = 0, broodHit = 0;
+        double antSum = 0, soilSum = 0, broodSum = 0;
+        float antMax = 0, soilMax = 0, broodMax = 0;
+    };
+
+    void Measure(SimWorld& w, const SoilSdf& exact, Clip& c)
+    {
+        const float tol = 0.01f; // 0,1 mm: weniger sieht man nicht
+        int n = w.Motion.Bodies.Length();
+        std::vector<BodyPart> parts((size_t)n * 3);
+        std::vector<int> valid((size_t)n, 0);
+        for (int i = 0; i < n; i++)
+        {
+            const AntBody& b = w.Motion.Bodies[i];
+            if (w.Ants.Ants[i].state == AntState::Unborn || b.init == 0) continue;
+            valid[i] = 1;
+            BodyParts::Of(b, w.Ants.Ants[i].state == AntState::Queen, &parts[(size_t)i * 3]);
+        }
+        // Brut wie gezeichnet
+        int nb = w.Ants.BroodItems.Length();
+        PartHashJob ph;
+        ph.grid = w.Soil.Grid;
+        ph.larvaSeconds = w.Ants.Settings->larvaSeconds;
+        ph.bodies = w.Motion.Bodies; ph.ants = w.Ants.Ants; ph.brood = w.Ants.BroodItems;
+        ph.broodSphere = NativeArray<float4>(nb > 0 ? nb : 1);
+        ph.partA = NativeArray<float4>(n * 3); ph.partB = NativeArray<float4>(n * 3);
+        int size = 1; while (size < 2 * (n * 3 + nb)) size <<= 1;
+        ph.mask = size - 1;
+        ph.start = NativeArray<int>(size + 2); ph.items = NativeArray<int>(n * 3 + nb + 1); ph.big = NativeArray<int>(n * 3 + 1); ph.sortedA = NativeArray<float4>(n * 3 + nb + 1); ph.sortedB = NativeArray<float4>(n * 3 + nb + 1);
+        ph.Execute();
+        SoilField f; f.grid = w.Soil.Grid; f.cells = w.Soil.Cells; f.sdf = &exact;
+        for (int i = 0; i < n; i++)
+        {
+            if (!valid[i]) continue;
+            c.ants++;
+            float worstA = 0, worstS = 0, worstB = 0;
+            int partner = w.Motion.Food.Food.Length() > i ? w.Motion.Food.Food[i].partner : -1;
+            for (int k = 0; k < 3; k++)
+            {
+                const BodyPart& p = parts[(size_t)i * 3 + k];
+                for (int s = 0; s < 3; s++)
+                {
+                    float3 q = s == 0 ? p.Mid() : s == 1 ? p.a : p.b;
+                    float3 nn;
+                    worstS = std::max(worstS, p.r - f.Distance(q, nn));
+                }
+                for (int j = 0; j < n; j++)
+                {
+                    if (j == i || !valid[j]) continue;
+                    if (math::distancesq(w.Motion.Bodies[j].thorax, w.Motion.Bodies[i].thorax) > 1.0f) continue;
+                    bool pair = partner == j || (w.Motion.Food.Food.Length() > j && w.Motion.Food.Food[j].partner == i);
+                    for (int l = 0; l < 3; l++)
+                    {
+                        if (pair && (k == 0 || l == 0)) continue;
+                        const BodyPart& q = parts[(size_t)j * 3 + l];
+                        float3 pa, pb;
+                        float d = BodyParts::SegmentDistance(p.a, p.b, q.a, q.b, pa, pb);
+                        worstA = std::max(worstA, p.r + q.r - d);
+                    }
+                }
+                for (int bi = 0; bi < nb; bi++)
+                {
+                    float4 bs = ph.broodSphere[bi];
+                    if (bs.w <= 0) continue;
+                    float3 pa, pb;
+                    float d = BodyParts::SegmentDistance(p.a, p.b, bs.xyz(), bs.xyz(), pa, pb);
+                    worstB = std::max(worstB, p.r + bs.w - d);
+                }
+            }
+            if (worstA > tol) { c.antHit++; c.antSum += worstA; } c.antMax = std::max(c.antMax, worstA);
+            if (worstS > tol) { c.soilHit++; c.soilSum += worstS; } c.soilMax = std::max(c.soilMax, worstS);
+            if (worstB > tol) { c.broodHit++; c.broodSum += worstB; } c.broodMax = std::max(c.broodMax, worstB);
+        }
+        ph.broodSphere.Dispose(); ph.partA.Dispose(); ph.partB.Dispose(); ph.start.Dispose(); ph.items.Dispose(); ph.big.Dispose(); ph.sortedA.Dispose(); ph.sortedB.Dispose();
+    }
+
+    int Bodies(const Options& o)
+    {
+        Settings s;
+        if (!MakeSettings(o, s)) return 2;
+        if (o.old) s.motion.collideIterations = 0;
+        SimWorld w;
+        w.Init(&s.soil, &s.ants, o.seed, &s.motion);
+        w.Motion.UseSdf = !o.old;
+        long long warm = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
+        for (long long done = 0; done < warm;) { int k = (int)std::min<long long>(20, warm - done); w.Step(k); done += k; }
+        Jobs::Profile = o.profile;
+        AntRigSystem rig;
+        double dtFrame = 1.0 / o.fps, simAcc = 0, msBodies = 0, msRig = 0, msMax = 0;
+        Clip c;
+        SoilSdf exact;
+        int samples = 0;
+        long long sdfChunks = 0;
+        for (int fr = 0; fr < o.frames; fr++)
+        {
+            simAcc += dtFrame * o.speed;
+            int ticks = (int)(simAcc / SimWorld::TickSeconds);
+            if (ticks > 0) { w.Step(ticks); simAcc -= ticks * SimWorld::TickSeconds; }
+            double t0 = Jobs::NowMs();
+            w.Motion.ScheduleBodies((float)(dtFrame * o.speed), &w.Ants, &w.Soil);
+            double t1 = Jobs::NowMs();
+            rig.Ensure(w.Ants.Ants.Length());
+            for (int i = 0; i < rig.Detail.Length(); i++) rig.Detail[i] = 1;
+            rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
+            double t2 = Jobs::NowMs();
+            if (fr >= 30) sdfChunks += w.Motion.Sdf.updatedChunks;
+            if (fr >= 30) { msBodies += t1 - t0; msRig += t2 - t1; msMax = std::max(msMax, t1 - t0); }
+            if (fr >= 30 && fr % 30 == 0)
+            {
+                exact.Init(w.Soil); // genau die jetzige Oberfläche
+                Measure(w, exact, c);
+                samples++;
+            }
+        }
+        int measured = std::max(1, o.frames - 30);
+        int na = std::max(1, c.ants);
+        std::printf("Körper %s, Seed %u, %d Ameisen im Mittel, %d Stichproben\n", o.old ? "ALT" : "NEU", o.seed, c.ants / std::max(1, samples), samples);
+        std::printf("  in anderer Ameise:  %5.1f %% (mittel %.2f mm, max %.2f mm)\n", 100.0 * c.antHit / na, c.antHit ? 10.0 * c.antSum / c.antHit : 0.0, 10.0 * c.antMax);
+        std::printf("  im Sand/Glas:       %5.1f %% (mittel %.2f mm, max %.2f mm)\n", 100.0 * c.soilHit / na, c.soilHit ? 10.0 * c.soilSum / c.soilHit : 0.0, 10.0 * c.soilMax);
+        std::printf("  in Brut:            %5.1f %% (mittel %.2f mm, max %.2f mm)\n", 100.0 * c.broodHit / na, c.broodHit ? 10.0 * c.broodSum / c.broodHit : 0.0, 10.0 * c.broodMax);
+        std::printf("  Zeit je Frame: Körper %.2f ms (max %.2f), Beine/Fühler (alle) %.2f ms\n", msBodies / measured, msMax, msRig / measured);
+        if (o.profile) std::printf("  Abstandsfeld: %.2f Chunks je Frame neu (von %d)\n", (double)sdfChunks / measured, w.Soil.Grid.ChunkCount());
+        if (o.profile)
+            for (auto& kv : Jobs::Times())
+                if (kv.first.find("Body") != std::string::npos || kv.first.find("Part") != std::string::npos || kv.first.find("Rig") != std::string::npos)
+                    std::printf("  %-22s %8.3f ms je Aufruf\n", kv.first.c_str(), kv.second.first / std::max(1LL, kv.second.second));
+        exact.Dispose();
+        rig.Dispose();
+        return 0;
+    }
 }
 
 int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "antsim trace|run|params [Optionen]  (siehe SimCore/README.md)\n");
+        std::fprintf(stderr, "antsim trace|run|bodies|params [Optionen]  (siehe SimCore/README.md)\n");
         return 2;
     }
     std::string cmd = argv[1];
@@ -190,6 +337,7 @@ int main(int argc, char** argv)
     int rc = 2;
     if (cmd == "trace") rc = Trace(o);
     else if (cmd == "run") rc = Run(o);
+    else if (cmd == "bodies") rc = Bodies(o);
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());
     Jobs::Shutdown();
     return rc;
