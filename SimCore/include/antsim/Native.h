@@ -60,6 +60,8 @@ namespace AntSim
         extern ANTSIM_API bool Parallel;
         /// Zeitmessung je Job-Name (colonylab --profile).
         extern ANTSIM_API bool Profile;
+        /// Wie lange Worker nach einem Parallel-Job aktiv auf den nächsten warten, bevor sie schlafen (µs, 0 = sofort schlafen).
+        extern ANTSIM_API int SpinMicros;
         ANTSIM_API void AddTime(const char* name, double ms);
         ANTSIM_API double NowMs();
         /// Führt body(begin, end) für Teilbereiche von [0, n) aus, verteilt auf einen festen Thread-Pool.

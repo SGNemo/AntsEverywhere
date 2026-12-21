@@ -108,6 +108,7 @@ namespace AntSim
 
         /// Ernährung (Nutrition): Kropf und Vorrat je Ameise, Futterstellen. foodOn = 0: ohne Hunger.
         NativeArray<AntFood> food;         // [ReadOnly]
+        NativeArray<float> protein;        // [ReadOnly] mg Beute je Tier (leer = keine)
         NativeArray<float4> foodSources;   // [ReadOnly]
         /// Futterspur auf der Oberfläche (je Spalte x/z).
         NativeArray<float> foodTrail;      // [ReadOnly]

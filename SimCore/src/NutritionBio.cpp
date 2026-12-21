@@ -29,6 +29,11 @@ namespace AntSim
         return math::saturate(Protein[i] / (queen ? fp.queenProteinFull : fp.preyLoad));
     }
 
+    bool NutritionJob::QueenWantsProtein(int q) const
+    {
+        return BioOn() && HasProtein() && protein[q] < 0.7f * p.queenProteinFull;
+    }
+
     bool NutritionJob::HasProtein() const
     {
         if (habitat == nullptr) return false;
@@ -77,7 +82,9 @@ namespace AntSim
         float hum = world != nullptr ? world->Habitat.HumidityAt(*world, a.cell, outside) : (outside ? 0.5f : 0.95f);
         float wet = math::saturate((hum - p.airDry) / (p.airHumid - p.airDry));
         float days = p.dryDays * math::pow(p.nestDays / p.dryDays, wet);
-        b.water = math::saturate(b.water - dayStep / days);
+        // Draußen ist ein Gang eine Handlung in Verhaltenszeit: wie die Schlucke zählt er nur bis bookFrom gerafft,
+        // sonst vertrocknet eine Sammlerin bei Zeitraffer 1000 auf einem 1-min-Gang
+        b.water = math::saturate(b.water - (outside ? dayStep / book : dayStep) / days);
         // Durst: aus dem eigenen Kropf trinken (der Zucker darin geht ins Fett, Überschuss wird veratmet)
         if (b.water < 0.9f && f.crop > 0.1f * ref)
         {
@@ -86,7 +93,7 @@ namespace AntSim
             b.water += ul * book * p.waterPerUl;
             b.fat = math::min(fatMax, b.fat + ul * jPerUl);
         }
-        if (queen) protein[i] = math::max(0.0f, protein[i] - p.queenProteinUse * dayStep);
+        if (queen) protein[i] = math::max(0.0f, protein[i] - p.queenProteinUse * dayStep / book);
 
         // Sättigung für Betteln, Rekrutierung und Tempo: vor allem der Kropf, dazu das Fett
         f.reserve = math::saturate(0.6f * math::saturate(f.crop / (0.5f * ref)) + 0.4f * math::saturate(b.fat / fatMax));
@@ -221,6 +228,7 @@ namespace AntSim
         float frac = crop > 1e-4f ? math::saturate(give / crop) : 0.5f;
         if (ants[donor].state == AntState::Forage) frac = math::max(frac, 0.5f); // Sammlerin gibt die Beute ab
         float moved = protein[donor] * frac;
+        if (ants[receiver].state == AntState::Queen) moved = math::clamp(p.queenProteinFull - protein[receiver], 0.0f, protein[donor]); // sie nimmt, was ihr fehlt
         protein[donor] -= moved;
         protein[receiver] += moved;
     }
