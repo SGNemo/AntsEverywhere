@@ -1,5 +1,6 @@
 // Feste Umgebung: Futter, Wasser, Blattlauspflanze, Wärme (Paket H).
 // Teil von AntSettings (siehe dort). Nach neuen Feldern: python3 SimCore/tools/gen_settings.py
+// Lage der Dinge als Anteil von Breite/Tiefe (0..1; z = 0 ist die Frontscheibe). Alles fest gesetzt, nichts zufällig.
 #pragma once
 #include "antsim/umath.h"
 
@@ -7,6 +8,43 @@ namespace AntSim
 {
     struct HabitatSettings
     {
-        bool habitatOn = false;     // feste Umgebung an (Paket H schaltet sie ein, wenn sie fertig ist)
+        bool habitatOn = true;          // feste Umgebung an
+        bool endless = true;            // Zucker, Eiweiß, Wasser und Läuse gehen nie aus
+        // ---- Lage
+        float nestX = 0.46f;            // Schacht der Gründungskammer, direkt an der Frontscheibe
+        int nestDepth = 34;             // Tiefe der Gründungskammer (Zellen)
+        float sugarX = 0.76f, sugarZ = 0.36f;
+        float proteinX = 0.20f, proteinZ = 0.32f;
+        float waterX = 0.86f, waterZ = 0.74f;
+        float plantX = 0.40f, plantZ = 0.78f;
+        float lampX = 0.37f, lampZ = 0.30f;     // Wärmeseite links, feuchte Seite rechts
+        float wetX = 0.88f, wetZ = 0.50f;
+        float wetLevel = 0.75f;         // feuchte Seite: Boden (5–25 mm über dem Grund) wird auf dieser Feuchte gehalten (≈ 19 % Wasser; ab 0,9 graben sie nicht)
+        float middenX = 0.07f, middenZ = 0.90f;
+        // ---- Vorräte
+        float sugarMolar = 1.0f;        // 1 mol/l = 5,6 J je µl
+        float sugarVolume = 60.0f;      // µl
+        float waterVolume = 350.0f;     // µl
+        int preyCount = 6;              // Fruchtfliegen auf dem Teller
+        // ---- Tag und Klima
+        float lightHours = 12.0f;       // Licht ab 6 Uhr (Tageszeit = ColonyClock::DayPhase, 0 = Licht an)
+        float roomTemp = 24.5f;         // Raum am Tag (°C); das Brutnest hat damit im Tagesmittel 24–26 °C
+        float roomSwing = 2.5f;         // nachts so viel kühler, aber nie unter 20 °C (Eiablage)
+        float heatTemp = 28.0f;         // Thermostat: Oberfläche unter der Lampe (Brut sucht Wärme bis 28 °C)
+        float lampRadius = 38.0f;       // Lichtkegel (Zellen)
+        float winterTemp = 7.0f;        // Winterruhe: 7–8 °C kostet weniger Tiere als 2 °C (Haatanen 2015)
+        float airHumidity = 0.5f;       // Raumluft
+        // ---- Blattläuse (Aphis fabae)
+        int aphidStart = 70;
+        int aphidMax = 100;             // Platz am Stängel (Annahme)
+        int aphidMin = 30;              // endless: so viele bleiben immer
+        float honeydewPerDay = 3.0f;    // µl je erwachsene Laus und Kolonietag, junge die Hälfte
+        float honeydewDrop = 0.15f;     // größter Tropfen (µl), kleiner als das Wunschvolumen (Annahme)
+        float honeydewMolar = 0.24f;    // 80 µg Zucker je µl, als Saccharose gerechnet (Fischer 2002)
+        float aphidDoubling = 7.0f;     // Kolonietage bis zur Verdopplung unter Pflege
+        float aphidLoss = 0.10f;        // Verlust je Kolonietag ohne Pflege
+        float aphidCareTime = 7200.0f;  // so lange (s) wirkt ein Besuch nach (Annahme)
+        float aphidEat = 0.0005f;       // Chance je Betasten, dass sie gefressen wird; mit anderem Zucker achtmal (Annahme)
+        float aphidProtein = 0.12f;     // mg Trockenmasse je Laus (Annahme)
     };
 }

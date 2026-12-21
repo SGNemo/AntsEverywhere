@@ -11,3 +11,9 @@ rechnet erst die Kolonie vor und zeichnet dann Körper-Frames wie das Spiel (60 
 die in einer anderen Ameise, im Sand/Glas oder in Brut stecken (ab 0,1 mm), und die Rechenzeit je Frame.
 `--old` = Vergleich ohne Abstandsfeld und Kapsel-Kollision. Die Kollision stellt man mit `collideIterations`
 (0 = aus) und `collideSoft` ein.
+
+## Feste Umgebung prüfen
+
+`SimCore/build/antsim habitat` zeigt die Karte der festen Umgebung (Habitat.h: Zuckerwasser, Eiweiß, Wasser, Blattlauspflanze,
+Lampe, feuchte Seite, Abfallecke), den Tagesgang der Temperatur und prüft Läuse, Vorräte und die Eingriffe des Halters.
+Alles daran ist fest gesetzt (kein Seed). `--set habitatOn=0` rechnet ohne Umgebung wie früher.
