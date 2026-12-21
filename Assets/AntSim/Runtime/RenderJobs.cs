@@ -70,8 +70,14 @@ namespace AntSim
 
                 if (a.state == AntState.Carry && ng < grainMatrices.Length)
                 {
-                    float3 gp = feet + math.mul(rot, new float3(0f, 0.08f, 0.27f)) * antScale;
-                    grainMatrices[ng++] = float4x4.TRS(gp, rot, new float3(grid.cell * 0.6f));
+                    // Krümel aus vielen Sandkörnern zwischen den Mandibeln. Große Ameisen tragen mehr:
+                    // Volumen ∝ Körpergröße³ (Kantenlänge ∝ Größe), echter Krümel ≈ 0,77 mm.
+                    // Jede Ameise hält ihren Krümel etwas anders gedreht.
+                    float3 gp = feet + math.mul(rot, new float3(0f, 0.08f, 0.27f)) * (antScale * size);
+                    uint h = math.hash(new int2(i, 0x5A17));
+                    float3 euler = new float3(h & 1023u, (h >> 10) & 1023u, (h >> 20) & 1023u) * (2f * math.PI / 1024f);
+                    quaternion crumbRot = math.mul(rot, quaternion.EulerXYZ(euler));
+                    grainMatrices[ng++] = float4x4.TRS(gp, crumbRot, new float3(grid.cell * 0.9f * size));
                 }
             }
             // Brut: Eier klein, Larven mittel, Puppen (Kokons) groß und länglich, alle hell

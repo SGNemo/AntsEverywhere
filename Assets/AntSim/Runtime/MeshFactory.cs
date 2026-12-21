@@ -22,6 +22,29 @@ namespace AntSim
             return m;
         }
 
+        /// <summary>Getragener Krümel: viele kleine, kantig-runde Sandkörner (Durchmesser ≈ 1), siehe SandVisuals.</summary>
+        public static Mesh Crumb(int seed = 3)
+        {
+            var d = SandVisuals.Crumb(seed);
+            int nv = d.VertexCount;
+            var verts = new List<Vector3>(nv);
+            var norms = new List<Vector3>(nv);
+            var uvs = new List<Vector2>(nv);
+            for (int i = 0; i < nv; i++)
+            {
+                verts.Add(new Vector3(d.positions[i * 3], d.positions[i * 3 + 1], d.positions[i * 3 + 2]));
+                norms.Add(new Vector3(d.normals[i * 3], d.normals[i * 3 + 1], d.normals[i * 3 + 2]));
+                uvs.Add(new Vector2(d.uvs[i * 2], d.uvs[i * 2 + 1]));
+            }
+            var m = new Mesh { name = "AntSim Crumb" };
+            m.SetVertices(verts);
+            m.SetNormals(norms);
+            m.SetUVs(0, uvs);
+            m.SetTriangles(d.triangles, 0);
+            m.RecalculateBounds();
+            return m;
+        }
+
         /// <summary>Einheitswürfel (-0.5..0.5), transformiert mit matrix.</summary>
         static void AddBox(List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> t, Matrix4x4 matrix)
         {

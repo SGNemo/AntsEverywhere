@@ -15,6 +15,7 @@ namespace ColonyLab
     /// </summary>
     static class Program
     {
+        static readonly object ConsoleLock = new();
         static readonly CultureInfo C = CultureInfo.InvariantCulture;
 
         static int Main(string[] args)
@@ -44,13 +45,17 @@ namespace ColonyLab
     --hours H          simulierte Zeit in Stunden (Standard 2). Auch --minutes M.
     --snap H           alle H Stunden Bilder + Kennzahlen (Standard: 6 Zeitpunkte)
     --seed N           Zufallszahl (Standard 1). Gleicher Seed + gleiche Werte = gleiches Nest.
-    --seeds 1,2,3      mehrere Läufe nacheinander, je eigener Unterordner + Vergleichstabelle
+    --seeds 1,2,3      mehrere Läufe, je eigener Unterordner + Vergleichstabelle (laufen gleichzeitig)
+    --jobs N           so viele Seeds gleichzeitig (Standard: so viele wie Kerne; 1 = nacheinander)
     --ants N           Koloniegröße (Ziel). Kurz für --set antCount=N
     --set name=wert    beliebigen Wert aus SoilSettings/AntSettings ändern (mehrfach möglich), z. B. --set digChance=0.0001
-    --small            kleines Terrarium 100x120x60 (viel schneller, für schnelle Versuche)
+    --small            kleines Terrarium 100x120x60 (ca. 3-4x schneller, für schnelle Versuche)
+    --quick            = --small + Bilder nur am Ende: schnellste Vorschau (1 h in ca. 15 s)
+    --images-at-end    Kennzahlen zu jedem Zeitpunkt, Bilder nur zum letzten
     --out ORDNER       Ausgabeordner (Standard Tools/ColonyLab/out/<name>)
     --name NAME        Name des Laufs (Standard aus Seed/Zeit)
     --no-images        nur Kennzahlen (schneller)
+    --profile          am Ende ausgeben, welcher Job wie viel Rechenzeit gekostet hat
     --quiet            weniger Ausgabe
   colonylab params     alle einstellbaren Werte mit Standard auflisten
   colonylab motion [--warmup MIN] [--seconds S] [--fps N] [--focus I] [--seed N] [--small] [--set name=wert]
@@ -78,7 +83,8 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             public List<uint> Seeds = new() { 1 };
             public List<(string k, string v)> Sets = new();
             public string Out, Name;
-            public bool Images = true, Quiet, Small;
+            public bool Images = true, Quiet, Small, Profile, ImagesAtEnd;
+            public int Jobs;
         }
 
         static Options Parse(string[] a)
@@ -106,6 +112,10 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                     case "--no-images": o.Images = false; break;
                     case "--quiet": o.Quiet = true; break;
                     case "--small": o.Small = true; break;
+                    case "--quick": o.Small = true; o.ImagesAtEnd = true; break;
+                    case "--images-at-end": o.ImagesAtEnd = true; break;
+                    case "--profile": o.Profile = true; break;
+                    case "--jobs": o.Jobs = int.Parse(Next(), C); break;
                     default: throw new ArgumentException($"Unbekannte Option {a[i]}");
                 }
             }
@@ -160,12 +170,19 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             Directory.CreateDirectory(root);
             int worst = 0;
             var summary = new List<(uint seed, Metrics m, ulong hash)>();
-            foreach (uint seed in o.Seeds)
+            if (o.Jobs <= 0) o.Jobs = o.Seeds.Count > 1 ? Math.Max(1, Math.Min(o.Seeds.Count, Environment.ProcessorCount)) : 1;
+            if (o.Jobs > 1 && o.Profile) { Console.WriteLine("Hinweis: --profile misst bei parallelen Seeds die Summe aller Läufe."); }
+            var results = new (Metrics m, ulong hash)[o.Seeds.Count];
+            System.Threading.Tasks.Parallel.For(0, o.Seeds.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = o.Jobs }, k =>
             {
+                uint seed = o.Seeds[k];
                 string dir = o.Seeds.Count > 1 ? Path.Combine(root, $"seed_{seed}") : root;
-                var (m, hash) = RunOne(o, seed, dir, cmd);
-                summary.Add((seed, m, hash));
-                if (m.Flags.Any(Patterns.IsProblem)) worst = 3;
+                results[k] = RunOne(o, seed, dir, cmd);
+            });
+            for (int k = 0; k < o.Seeds.Count; k++)
+            {
+                summary.Add((o.Seeds[k], results[k].m, results[k].hash));
+                if (results[k].m.Flags.Any(Patterns.IsProblem)) worst = 3;
             }
             if (o.Seeds.Count > 1)
             {
@@ -189,8 +206,12 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
         static (Metrics, ulong) RunOne(Options o, uint seed, string dir, string cmd)
         {
             Directory.CreateDirectory(dir);
+            void W(string text) { lock (ConsoleLock) Console.WriteLine(o.Jobs > 1 ? $"[seed {seed}] {text.TrimStart()}" : text); }
             var (soilSettings, antSettings) = MakeSettings(o);
             var sw = Stopwatch.StartNew();
+            Unity.Jobs.JobProfiler.Enabled = o.Profile;
+            Unity.Jobs.JobProfiler.Times.Clear();
+            double analyzeMs = 0, imageMs = 0;
             using var sim = new SimWorld();
             sim.Init(soilSettings, antSettings, Math.Max(1u, seed));
             long totalTicks = (long)Math.Round(o.Hours * 3600 / SimWorld.TickSeconds);
@@ -198,17 +219,21 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             var frames = new List<(Snapshot s, Metrics m, string dir)>();
             var csv = new StringBuilder();
             csv.AppendLine(string.Join(",", Report.CsvColumns));
-            Console.WriteLine($"Seed {seed}: {soilSettings.sizeX}x{soilSettings.sizeY}x{soilSettings.sizeZ} Zellen, bis zu {antSettings.antCount} Ameisen, {Report.Time(o.Hours)} simulieren …");
+            W($"Seed {seed}: {soilSettings.sizeX}x{soilSettings.sizeY}x{soilSettings.sizeZ} Zellen, bis zu {antSettings.antCount} Ameisen, {Report.Time(o.Hours)} simulieren …");
 
             long done = 0;
             while (true)
             {
+                double ta = sw.Elapsed.TotalMilliseconds;
                 var snap = Snapshot.From(sim);
                 var m = Analyzer.Analyze(snap);
+                analyzeMs += sw.Elapsed.TotalMilliseconds - ta;
+                double ti = sw.Elapsed.TotalMilliseconds;
                 string sub = "t_" + Report.Time(m.Hours);
                 frames.Add((snap, m, sub));
                 csv.AppendLine(Report.CsvRow(m));
-                if (o.Images)
+                bool lastSnap = done >= totalTicks;
+                if (o.Images && (!o.ImagesAtEnd || lastSnap))
                 {
                     string d = Path.Combine(dir, sub);
                     Directory.CreateDirectory(d);
@@ -223,8 +248,9 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                     Renderer.Cast(snap, 0, 80, 900, 720).Save(Path.Combine(d, "ausguss_3d_oben.png"));
                     Renderer.Cast(snap, -35, 28, 900, 720, zoomToNest: true).Save(Path.Combine(d, "ausguss_3d_nah.png"));
                 }
+                imageMs += sw.Elapsed.TotalMilliseconds - ti;
                 if (!o.Quiet)
-                    Console.WriteLine($"  {Report.Time(m.Hours),7}  Ameisen {m.ActiveAnts,5}  Nest {m.NestVolume,7:F0} mm³  Tiefe {m.MaxDepth,3:F0} mm  Weite {m.MedianWidth,4:F1} mm  Kammern {m.ChamberCount,2}  Enden {m.Tips,3}  Äste {m.MaxBranches,2}  offen {m.OpenArea,4:F1} cm²  Scheibe {m.GlassFraction,4:P0}  {string.Join(" ", m.Flags.Select(f => f.Split(']')[0] + "]"))}   ({sw.Elapsed.TotalSeconds:F0} s)");
+                    W($"  {Report.Time(m.Hours),7}  Ameisen {m.ActiveAnts,5}  Nest {m.NestVolume,7:F0} mm³  Tiefe {m.MaxDepth,3:F0} mm  Weite {m.MedianWidth,4:F1} mm  Kammern {m.ChamberCount,2}  Enden {m.Tips,3}  Äste {m.MaxBranches,2}  offen {m.OpenArea,4:F1} cm²  Scheibe {m.GlassFraction,4:P0}  {string.Join(" ", m.Flags.Select(f => f.Split(']')[0] + "]"))}   ({sw.Elapsed.TotalSeconds:F0} s)");
                 if (done >= totalTicks) break;
                 long step = Math.Min(snapTicks, totalTicks - done);
                 // in 1-Sekunden-Häppchen wie Unity-Frames: Grab-Stopp wird dazwischen nachgeführt
@@ -232,7 +258,16 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 done += step;
             }
             File.WriteAllText(Path.Combine(dir, "metrics.csv"), csv.ToString());
-            if (o.Images) Report.Timeline(frames.Select(f => (f.s, f.m)).ToList()).Save(Path.Combine(dir, "timeline.png"));
+            if (o.Profile)
+            {
+                double total = sw.Elapsed.TotalMilliseconds;
+                W($"  Zeitverteilung ({total / 1000:F1} s gesamt):");
+                foreach (var kv in Unity.Jobs.JobProfiler.Times.OrderByDescending(k => k.Value.ms))
+                    W($"    {kv.Key,-24} {kv.Value.ms / 1000,7:F2} s  {kv.Value.ms / total,4:P0}  ({kv.Value.calls} Aufrufe)");
+                W($"    {"Auswertung",-24} {analyzeMs / 1000,7:F2} s  {analyzeMs / total,4:P0}");
+                W($"    {"Bilder",-24} {imageMs / 1000,7:F2} s  {imageMs / total,4:P0}");
+            }
+            if (o.Images && !o.ImagesAtEnd) Report.Timeline(frames.Select(f => (f.s, f.m)).ToList()).Save(Path.Combine(dir, "timeline.png"));
             var last = frames[^1];
             var extra = new StringBuilder();
             extra.AppendLine("## Einstellungen (geändert gegenüber Standard)");
@@ -241,9 +276,9 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             extra.AppendLine($"- Seed = {seed}");
             extra.AppendLine();
             extra.AppendLine($"Rechenzeit: {sw.Elapsed.TotalSeconds:F0} s für {Report.Time(o.Hours)} simulierte Zeit ({o.Hours * 3600 / Math.Max(1, sw.Elapsed.TotalSeconds):F0}× Echtzeit).");
-            File.WriteAllText(Path.Combine(dir, "report.md"), Report.Markdown($"ColonyLab – Seed {seed}, {Report.Time(o.Hours)}", cmd, frames, extra.ToString()));
-            Console.WriteLine($"  Befunde: {string.Join(" | ", last.m.Flags)}");
-            Console.WriteLine($"  Prüfsumme {last.s.Hash:X16}   Bericht: {Path.Combine(dir, "report.md")}");
+            File.WriteAllText(Path.Combine(dir, "report.md"), Report.Markdown($"ColonyLab – Seed {seed}, {Report.Time(o.Hours)}", cmd, frames, extra.ToString(), dir));
+            W($"  Befunde: {string.Join(" | ", last.m.Flags)}");
+            W($"  Prüfsumme {last.s.Hash:X16}   Bericht: {Path.Combine(dir, "report.md")}");
             return (last.m, last.s.Hash);
         }
     }

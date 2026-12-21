@@ -16,8 +16,10 @@ Beim ersten Aufruf installiert `setup.sh` bei Bedarf das .NET-8-SDK (apt) und l�
 nach `Tools/ColonyLab/.deps/`. Danach baut `colonylab.sh` bei jedem Aufruf inkrementell (1–3 s) – Änderungen am
 Simulationscode sind also sofort drin.
 
-Dauer: Standard-Terrarium (200×180×120 mm, bis 400 Ameisen) läuft auf 4 Kernen etwa **35× schneller als Echtzeit**
-(1 simulierte Stunde ≈ 2 Minuten). `--small` (100×120×60 mm) ist deutlich schneller für schnelle Versuche.
+Dauer (4 Kerne, Stand 21.12.): Standard-Terrarium (200×180×120 mm, bis 400 Ameisen) ≈ **1 simulierte Stunde in 50 s**.
+`--quick` (kleines Terrarium 100×120×60 mm, Bilder nur am Ende) ≈ **1 Stunde in 15 s** – für schnelle Versuche.
+Mehrere Seeds laufen gleichzeitig (`--jobs`, Standard = Kernzahl), 4 Seeds kosten so etwa so viel wie 2 nacheinander.
+Gebaut wird nur, wenn sich Quellen geändert haben. `--profile` zeigt, welcher Job wie viel Zeit kostet.
 
 ## Optionen
 
@@ -29,7 +31,11 @@ Dauer: Standard-Terrarium (200×180×120 mm, bis 400 Ameisen) läuft auf 4 Kerne
 | `--seeds 1,2,3` | mehrere Läufe, je Unterordner `seed_N/` + `vergleich.md` – zeigt, ob ein Muster stabil ist oder Zufall |
 | `--ants N` | Koloniegröße (Ziel) |
 | `--set name=wert` | beliebigen Wert aus `SoilSettings` oder `AntSettings` ändern, mehrfach möglich. Liste: `colonylab.sh params` (Boden: `SoilSettings`, Ameisen: `AntSettings`) |
-| `--small` | kleines Terrarium, schneller |
+| `--small` | kleines Terrarium 100×120×60 mm, ca. 3–4× schneller |
+| `--quick` | `--small` + Bilder nur am Ende: schnellste Vorschau |
+| `--images-at-end` | Kennzahlen zu jedem Zeitpunkt, Bilder nur zum letzten |
+| `--jobs N` | so viele Seeds gleichzeitig (Standard: Kernzahl, 1 = nacheinander). Ergebnis identisch |
+| `--profile` | Rechenzeit je Job, Auswertung und Bilder am Ende ausgeben |
 | `--no-images` | nur Kennzahlen |
 | `--out DIR` / `--name NAME` | Ausgabeort (Standard `Tools/ColonyLab/out/<name>/`, nicht im Git) |
 
@@ -77,7 +83,8 @@ benoten.
 
 ## So nutzt ein Claude-Thread das Werkzeug
 
-1. Vorher-Lauf: `colonylab.sh run --hours 3 --seeds 1,2,3 --name vorher --no-images` (Kennzahlen über 3 Seeds).
+1. Vorher-Lauf: `colonylab.sh run --hours 3 --seeds 1,2,3 --name vorher --images-at-end` (Kennzahlen über 3 Seeds).
+   Zum schnellen Ausprobieren erst `--quick`, dann das Ergebnis im großen Terrarium bestätigen.
 2. Änderung am Simulationscode oder per `--set` ausprobieren.
 3. Nachher-Lauf mit denselben Seeds (`--name nachher`), `vergleich.md` beider Läufe gegenüberstellen.
 4. Für den Augenschein `t_<zeit>/overview.png` mit dem Read-Werkzeug ansehen (Claude kann PNGs lesen).
