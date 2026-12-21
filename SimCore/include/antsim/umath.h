@@ -319,6 +319,8 @@ namespace AntSim
         inline int max(int x, int y) { return x > y ? x : y; }
         inline uint min(uint x, uint y) { return x < y ? x : y; }
         inline uint max(uint x, uint y) { return x > y ? x : y; }
+        inline int64_t min(int64_t x, int64_t y) { return x < y ? x : y; }   // math.min(long, long)
+        inline int64_t max(int64_t x, int64_t y) { return x > y ? x : y; }
         inline float min(float x, float y) { return isnan(y) || x < y ? x : y; }
         inline float max(float x, float y) { return isnan(y) || x > y ? x : y; }
         inline double min(double x, double y) { return std::isnan(y) || x < y ? x : y; }
