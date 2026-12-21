@@ -73,7 +73,9 @@ namespace AntSim
     class ANTSIM_API Hygiene
     {
     public:
-        static constexpr int MaxWaste = 256, MaxToilets = 8, MaxSpots = 256;
+        static constexpr int MaxWaste = 256;
+        static constexpr int MaxToilets = 8;
+        static constexpr int MaxSpots = 256;
         NativeArray<WasteItem> Waste;
         NativeArray<Toilet> Toilets;
         /// Kotflecken fürs Zeichnen: xyz = Zelle (Kammerboden), w = Menge (Zahl der Besuche dort).
