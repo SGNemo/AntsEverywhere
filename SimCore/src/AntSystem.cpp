@@ -299,6 +299,15 @@ namespace AntSim
         {
             CrowdCountJob j;
             j.crowdGrid = CrowdGrid; j.ants = Ants; j.crowd = Crowd;
+            if (!CrowdTouched.IsCreated() || CrowdTouched.Length() != Ants.Length() || CrowdTouchedFor != Crowd.data)
+            {
+                if (CrowdTouched.IsCreated()) CrowdTouched.Dispose();
+                CrowdTouched = NativeArray<int>(Ants.Length());
+                CrowdTouchedFor = Crowd.data;
+                j.fullClear = true;
+            }
+            else j.fullClear = false;
+            j.touched = CrowdTouched;
             Schedule(j, "CrowdCountJob");
         }
 
@@ -384,6 +393,8 @@ namespace AntSim
         if (ChamberShape.IsCreated()) ChamberShape.Dispose();
         if (ChamberInfo.IsCreated()) ChamberInfo.Dispose();
         if (Crowd.IsCreated()) Crowd.Dispose();
+        if (CrowdTouched.IsCreated()) CrowdTouched.Dispose();
+        CrowdTouchedFor = nullptr;
         if (Stats.IsCreated()) Stats.Dispose();
         if (FoodTrail.IsCreated()) FoodTrail.Dispose();
         if (Recruit.IsCreated()) Recruit.Dispose();

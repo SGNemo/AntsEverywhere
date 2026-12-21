@@ -231,6 +231,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.sugarEnergy") { motion.food.sugarEnergy = (float)std::atof(v.c_str()); return true; }
     if (k == "food.restPower") { motion.food.restPower = (float)std::atof(v.c_str()); return true; }
     if (k == "food.walkFactor") { motion.food.walkFactor = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.walkDuty") { motion.food.walkDuty = (float)std::atof(v.c_str()); return true; }
     if (k == "food.metabQ10") { motion.food.metabQ10 = (float)std::atof(v.c_str()); return true; }
     if (k == "food.emptyThrottle") { motion.food.emptyThrottle = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatInside") { motion.food.fatInside = (float)std::atof(v.c_str()); return true; }
@@ -280,6 +281,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.sugarVolume") { ants.habitat.sugarVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.waterVolume") { ants.habitat.waterVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.preyCount") { ants.habitat.preyCount = std::atoi(v.c_str()); return true; }
+    if (k == "habitat.sugar2On") { ants.habitat.sugar2On = B(v); return true; }
+    if (k == "habitat.sugar2X") { ants.habitat.sugar2X = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.sugar2Z") { ants.habitat.sugar2Z = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.sugar2Molar") { ants.habitat.sugar2Molar = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.lightHours") { ants.habitat.lightHours = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.roomTemp") { ants.habitat.roomTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.roomSwing") { ants.habitat.roomSwing = (float)std::atof(v.c_str()); return true; }
@@ -643,6 +648,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "sugarEnergy") { motion.food.sugarEnergy = (float)std::atof(v.c_str()); return true; }
     if (k == "restPower") { motion.food.restPower = (float)std::atof(v.c_str()); return true; }
     if (k == "walkFactor") { motion.food.walkFactor = (float)std::atof(v.c_str()); return true; }
+    if (k == "walkDuty") { motion.food.walkDuty = (float)std::atof(v.c_str()); return true; }
     if (k == "metabQ10") { motion.food.metabQ10 = (float)std::atof(v.c_str()); return true; }
     if (k == "emptyThrottle") { motion.food.emptyThrottle = (float)std::atof(v.c_str()); return true; }
     if (k == "fatInside") { motion.food.fatInside = (float)std::atof(v.c_str()); return true; }
@@ -692,6 +698,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "sugarVolume") { ants.habitat.sugarVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "waterVolume") { ants.habitat.waterVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "preyCount") { ants.habitat.preyCount = std::atoi(v.c_str()); return true; }
+    if (k == "sugar2On") { ants.habitat.sugar2On = B(v); return true; }
+    if (k == "sugar2X") { ants.habitat.sugar2X = (float)std::atof(v.c_str()); return true; }
+    if (k == "sugar2Z") { ants.habitat.sugar2Z = (float)std::atof(v.c_str()); return true; }
+    if (k == "sugar2Molar") { ants.habitat.sugar2Molar = (float)std::atof(v.c_str()); return true; }
     if (k == "lightHours") { ants.habitat.lightHours = (float)std::atof(v.c_str()); return true; }
     if (k == "roomTemp") { ants.habitat.roomTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "roomSwing") { ants.habitat.roomSwing = (float)std::atof(v.c_str()); return true; }
@@ -1062,6 +1072,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.sugarEnergy") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sugarEnergy); out = b; return true; }
     if (k == "food.restPower") { std::snprintf(b, sizeof b, "%g", (double)motion.food.restPower); out = b; return true; }
     if (k == "food.walkFactor") { std::snprintf(b, sizeof b, "%g", (double)motion.food.walkFactor); out = b; return true; }
+    if (k == "food.walkDuty") { std::snprintf(b, sizeof b, "%g", (double)motion.food.walkDuty); out = b; return true; }
     if (k == "food.metabQ10") { std::snprintf(b, sizeof b, "%g", (double)motion.food.metabQ10); out = b; return true; }
     if (k == "food.emptyThrottle") { std::snprintf(b, sizeof b, "%g", (double)motion.food.emptyThrottle); out = b; return true; }
     if (k == "food.fatInside") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatInside); out = b; return true; }
@@ -1111,6 +1122,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.sugarVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarVolume); out = b; return true; }
     if (k == "habitat.waterVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.waterVolume); out = b; return true; }
     if (k == "habitat.preyCount") { std::snprintf(b, sizeof b, "%d", ants.habitat.preyCount); out = b; return true; }
+    if (k == "habitat.sugar2On") { std::snprintf(b, sizeof b, "%s", ants.habitat.sugar2On ? "true" : "false"); out = b; return true; }
+    if (k == "habitat.sugar2X") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugar2X); out = b; return true; }
+    if (k == "habitat.sugar2Z") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugar2Z); out = b; return true; }
+    if (k == "habitat.sugar2Molar") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugar2Molar); out = b; return true; }
     if (k == "habitat.lightHours") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lightHours); out = b; return true; }
     if (k == "habitat.roomTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.roomTemp); out = b; return true; }
     if (k == "habitat.roomSwing") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.roomSwing); out = b; return true; }
@@ -1474,6 +1489,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "sugarEnergy") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sugarEnergy); out = b; return true; }
     if (k == "restPower") { std::snprintf(b, sizeof b, "%g", (double)motion.food.restPower); out = b; return true; }
     if (k == "walkFactor") { std::snprintf(b, sizeof b, "%g", (double)motion.food.walkFactor); out = b; return true; }
+    if (k == "walkDuty") { std::snprintf(b, sizeof b, "%g", (double)motion.food.walkDuty); out = b; return true; }
     if (k == "metabQ10") { std::snprintf(b, sizeof b, "%g", (double)motion.food.metabQ10); out = b; return true; }
     if (k == "emptyThrottle") { std::snprintf(b, sizeof b, "%g", (double)motion.food.emptyThrottle); out = b; return true; }
     if (k == "fatInside") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatInside); out = b; return true; }
@@ -1523,6 +1539,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "sugarVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarVolume); out = b; return true; }
     if (k == "waterVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.waterVolume); out = b; return true; }
     if (k == "preyCount") { std::snprintf(b, sizeof b, "%d", ants.habitat.preyCount); out = b; return true; }
+    if (k == "sugar2On") { std::snprintf(b, sizeof b, "%s", ants.habitat.sugar2On ? "true" : "false"); out = b; return true; }
+    if (k == "sugar2X") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugar2X); out = b; return true; }
+    if (k == "sugar2Z") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugar2Z); out = b; return true; }
+    if (k == "sugar2Molar") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugar2Molar); out = b; return true; }
     if (k == "lightHours") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lightHours); out = b; return true; }
     if (k == "roomTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.roomTemp); out = b; return true; }
     if (k == "roomSwing") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.roomSwing); out = b; return true; }
@@ -1893,6 +1913,7 @@ std::vector<std::string> SettingNames()
         "food.sugarEnergy",
         "food.restPower",
         "food.walkFactor",
+        "food.walkDuty",
         "food.metabQ10",
         "food.emptyThrottle",
         "food.fatInside",
@@ -1942,6 +1963,10 @@ std::vector<std::string> SettingNames()
         "habitat.sugarVolume",
         "habitat.waterVolume",
         "habitat.preyCount",
+        "habitat.sugar2On",
+        "habitat.sugar2X",
+        "habitat.sugar2Z",
+        "habitat.sugar2Molar",
         "habitat.lightHours",
         "habitat.roomTemp",
         "habitat.roomSwing",
@@ -2315,6 +2340,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "sugarEnergy = " "%g" "\n", (double)motion.food.sugarEnergy); r += b;
     std::snprintf(b, sizeof b, "restPower = " "%g" "\n", (double)motion.food.restPower); r += b;
     std::snprintf(b, sizeof b, "walkFactor = " "%g" "\n", (double)motion.food.walkFactor); r += b;
+    std::snprintf(b, sizeof b, "walkDuty = " "%g" "\n", (double)motion.food.walkDuty); r += b;
     std::snprintf(b, sizeof b, "metabQ10 = " "%g" "\n", (double)motion.food.metabQ10); r += b;
     std::snprintf(b, sizeof b, "emptyThrottle = " "%g" "\n", (double)motion.food.emptyThrottle); r += b;
     std::snprintf(b, sizeof b, "fatInside = " "%g" "\n", (double)motion.food.fatInside); r += b;
@@ -2366,6 +2392,10 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "sugarVolume = " "%g" "\n", (double)ants.habitat.sugarVolume); r += b;
     std::snprintf(b, sizeof b, "waterVolume = " "%g" "\n", (double)ants.habitat.waterVolume); r += b;
     std::snprintf(b, sizeof b, "preyCount = " "%d" "\n", ants.habitat.preyCount); r += b;
+    std::snprintf(b, sizeof b, "sugar2On = " "%s" "\n", ants.habitat.sugar2On ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "sugar2X = " "%g" "\n", (double)ants.habitat.sugar2X); r += b;
+    std::snprintf(b, sizeof b, "sugar2Z = " "%g" "\n", (double)ants.habitat.sugar2Z); r += b;
+    std::snprintf(b, sizeof b, "sugar2Molar = " "%g" "\n", (double)ants.habitat.sugar2Molar); r += b;
     std::snprintf(b, sizeof b, "lightHours = " "%g" "\n", (double)ants.habitat.lightHours); r += b;
     std::snprintf(b, sizeof b, "roomTemp = " "%g" "\n", (double)ants.habitat.roomTemp); r += b;
     std::snprintf(b, sizeof b, "roomSwing = " "%g" "\n", (double)ants.habitat.roomSwing); r += b;
