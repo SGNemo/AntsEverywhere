@@ -42,7 +42,7 @@ namespace AntVis
     struct PoseFrame
     {
         std::vector<Inst> list[(int)Part::Count];
-        int antsNear = 0, antsMid = 0, antsFar = 0, brood = 0;
+        int antsNear = 0, antsMid = 0, antsFar = 0, brood = 0, carrying = 0; // carrying = Ameisen mit Last (Krümel/Brut)
         void Clear();
         int Total() const;
     };
