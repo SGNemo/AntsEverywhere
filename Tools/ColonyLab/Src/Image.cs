@@ -71,7 +71,7 @@ namespace ColonyLab
         // ---- Schrift: 5x7 Pixel, Großbuchstaben, Ziffern, ein paar Zeichen. Umlaute werden ersetzt. ----
         public void Text(int x, int y, string s, uint rgb, int scale = 2)
         {
-            s = s.ToUpperInvariant().Replace("Ä", "AE").Replace("Ö", "OE").Replace("Ü", "UE").Replace("ß", "SS").Replace('–', '-').Replace('—', '-').Replace('≥', '>').Replace('≤', '<').Replace('~', '~').Replace('²', '2').Replace('³', '3');
+            s = s.ToUpperInvariant().Replace("Ä", "AE").Replace("Ö", "OE").Replace("Ü", "UE").Replace("ß", "SS").Replace("±", "+-").Replace('–', '-').Replace('—', '-').Replace('≥', '>').Replace('≤', '<').Replace('~', '~').Replace('²', '2').Replace('³', '3');
             int cx = x;
             foreach (char ch in s)
             {

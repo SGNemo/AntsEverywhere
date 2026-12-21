@@ -75,9 +75,15 @@ blau = hinten. Röntgen von oben und 3D-Ausguss: gelb = flach, blau = tief.
 | verschüttet | Anteil Hohlraum, der vom Eingang nicht erreichbar ist |
 | an Scheibe / sichtbar | Anteil des Nests ≤ 2 mm von einer Seitenscheibe, sichtbare Gangfläche je Scheibe |
 | Ameisen | im Nest, tragend, Verteilung nach Tiefe |
+| abseits Scheibe | Anteil des Nests > 5 mm hinter jeder Seitenscheibe, dazu Abstandsbänder 0–2 / 2–5 / 5–15 / > 15 mm |
+| Kammer-Vielfalt | je Kammer Volumen, breit × tief × hoch, Tiefe, an Scheibe (Tabelle im Bericht); Streuung von Volumen, Form, Höhe, Dicke, Tiefe |
+| aktive Grabstellen | Haufen von frischem Grabduft (≥ 2, > 6 mm auseinander) und Anteil der größten – „gräbt immer an derselben Stelle?“; dazu neu gegrabenes Volumen und seine Streuung seit dem letzten Zeitpunkt |
+| Brut | Eier/Larven/Puppen, Zahl der Brut-Haufen, Tiefe, Streuung, Wanderung des Brut-Schwerpunkts je Zeitschritt; im Bild weiß/creme/braun |
+| Alter / Größe / Zustand | aus den Ameisen selbst gezählt: Jungtier/Amme/Innendienst/Außendienst (Grenzen aus `AntSettings`, falls vorhanden), klein/mittel/groß (`Ant.size`), alle `AntState`-Zustände mit Namen |
 
 Befund-Kürzel (stabil, gut für `grep`): `[KRATER]`, `[EIN_LOCH]`, `[ZU_BREIT]`, `[UNVERZWEIGT]`, `[FLACH]`,
-`[UNSICHTBAR]`, `[VERSCHUETTET]`, `[KEINE_KAMMERN]`, `[EINGESPERRT]` (> 5 % der Geschlüpften ohne Weg nach draußen), positiv `[GAENGE_OK]`, `[ZU_FRUEH]`. Die Schwellen stehen in
+`[UNSICHTBAR]`, `[VERSCHUETTET]`, `[KEINE_KAMMERN]`, `[ALLES_AM_GLAS]` (< 20 % abseits), `[KAMMERN_GLEICH]`,
+`[EINE_GRABSTELLE]` (> 70 % des frischen Grabdufts an ≤ 2 Stellen), `[BRUT_FEST]` (Brut ≥ 2 h als ein Haufen am selben Fleck), `[EINGESPERRT]` (> 5 % der Geschlüpften ohne Weg nach draußen), positiv `[GAENGE_OK]`, `[ZU_FRUEH]`. Die Schwellen stehen in
 `Src/Patterns.cs` und sind bewusst grob – sie sollen Ausreißer wie „nur ein Loch“ sofort zeigen, nicht ein echtes Nest
 benoten.
 
