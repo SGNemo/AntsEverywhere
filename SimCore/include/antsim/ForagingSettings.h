@@ -34,6 +34,12 @@ namespace AntSim
         float crowdHalf = 0.0598f;      // je Begegnung auf 20 cm: exp(-x); 10 Begegnungen = 45 % weniger (Czaczkes 2013)
         // --- Heimbereichs-Marke
         float homeSaturation = 50.0f;   // nach so vielen Passagen je Zelle gesättigt, verfliegt nicht
+        // --- Was sie holt (aus, solange die Ernährung es nicht aufnimmt)
+        bool seekWater = false;
+        bool seekProtein = false;
+        bool seekAphids = false;        // Honigtau an der Blattlauspflanze
+        float thirst = 0.4f;            // unter diesem Wasserstand (0..1) geht sie Wasser holen (Annahme)
+        float proteinShare = 0.5f;      // so oft sucht eine Sammlerin Eiweiß, wenn alle Larven hungern (Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück

@@ -262,7 +262,7 @@ namespace AntSim
             forage.Steer(a, self, c, returning, nearFood, foodPos);
             returning = Returning(a);
             toFood = forage.minds[self].dir;
-            foodPull = returning ? 0.0f : forage.minds[self].pull;
+            foodPull = forage.minds[self].pull;
         }
         else if (mode == ModeForage && atSurface && foodOn != 0)
         {
@@ -355,7 +355,7 @@ namespace AntSim
                 if (atSurface)
                 {
                     // draußen umherlaufen, auf dem Boden bleiben; satt oder nach forageTime zurück zum Eingang
-                    if (dy > 0) w *= 0.3f;
+                    if (dy > 0 && !(forage.on != 0 && foodPull > 0.0f && toFood.y > 0.3f)) w *= 0.3f; // außer am Stängel zu den Läusen
                     if (soilFaces == 0) w *= 0.15f;
                     if (returning) w *= math::exp(3.0f * p.homeBias * math::dot(dir, toNest));
                     if (forage.on != 0)
