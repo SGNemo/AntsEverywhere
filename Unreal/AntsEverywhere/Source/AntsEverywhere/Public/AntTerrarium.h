@@ -81,6 +81,10 @@ public:
 	/// Alle mit ApplySimSetting gesetzten Werte (Schlüssel = Wert).
 	const TMap<FString, FString>& SimSettingOverrides() const { return SettingOverrides; }
 	void ClearSimSettingOverrides() { SettingOverrides.Reset(); }
+	/// Aktueller Wert eines Simulationswerts als Text. false = unbekannter Name (OutValue = Fehlertext).
+	bool GetSimSetting(const FString& Key, FString& OutValue) const;
+	/// Alle Simulationswerte (Name = Wert, je Zeile).
+	FString ListSimSettings() const;
 	UFUNCTION(BlueprintCallable, Category = "Ameisen") void WaterCenter();
 	UFUNCTION(BlueprintCallable, Category = "Ameisen") void DryOut();
 	/// Gießt dort, wo der Strahl (Welt) die Erde trifft. false = nichts getroffen.

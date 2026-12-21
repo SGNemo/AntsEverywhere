@@ -198,6 +198,21 @@ bool AAntTerrarium::ApplySimSetting(const FString& Key, const FString& Value, FS
 	return true;
 }
 
+bool AAntTerrarium::GetSimSetting(const FString& Key, FString& OutValue) const
+{
+	if (!Sim) { OutValue = TEXT("Simulation läuft nicht"); return false; }
+	std::string V, Err;
+	const bool bOk = ::GetSetting(Sim->Soil, Sim->Ants, Sim->Motion, TCHAR_TO_UTF8(*Key), V, Err);
+	OutValue = UTF8_TO_TCHAR((bOk ? V : Err).c_str());
+	return bOk;
+}
+
+FString AAntTerrarium::ListSimSettings() const
+{
+	if (!Sim) return FString();
+	return UTF8_TO_TCHAR(::ListSettingsText(Sim->Soil, Sim->Ants, Sim->Motion).c_str());
+}
+
 void AAntTerrarium::LoadDefaultMaterials()
 {
 	auto Load = [](TObjectPtr<UMaterialInterface>& Slot, const TCHAR* Name) {

@@ -107,6 +107,7 @@ Antworten stehen im **Output Log** (Zeilen mit `LogAnt`).
 | Befehl | Was |
 |---|---|
 | `ant.set digChance 0.0002` | Simulationswert ändern (Namen wie in der Simulation), wirkt sofort und bleibt bei Neustarts |
+| `ant.get digChance`, `ant.list` | einen Wert / alle Werte zeigen |
 | `ant.overrides` / `ant.reset` | geänderte Werte zeigen / alles zurück auf Standard |
 | `ant.restart 42` | neu starten mit Nest-Nummer 42 (ohne Zahl: zufällig) |
 | `ant.speed 100`, `ant.pause` | Zeitraffer, Pause |

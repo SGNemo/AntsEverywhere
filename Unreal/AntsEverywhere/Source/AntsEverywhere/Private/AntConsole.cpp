@@ -1,6 +1,7 @@
 // Konsolenbefehle für Agenten (Unreal MCP / Remote Control) und Tüftler: Werte drehen, ohne den Editor anzufassen.
 // In der Konsole (Taste ^ im Spiel, oder Cmd-Zeile im Editor während Play) eingeben, z. B.
 //   ant.set digChance 0.0002      Simulationswert setzen (Namen wie "antsim params"/SettingsTable), wirkt sofort
+//   ant.get <name> | ant.list    Wert zeigen / alle Werte ins Log
 //   ant.overrides                 alle gesetzten Werte zeigen     ant.reset   alle wieder auf Standard (mit Neustart)
 //   ant.restart [nest]            neu starten (optional mit Nest-Nummer = Seed)
 //   ant.speed 100 | ant.pause | ant.view 0-4 | ant.xray | ant.pher | ant.status
@@ -38,6 +39,22 @@ namespace
 			FString Err;
 			if (T->ApplySimSetting(Args[0], Args[1], Err)) UE_LOG(LogAnt, Display, TEXT("ant.set %s = %s"), *Args[0], *Args[1]);
 			else UE_LOG(LogAnt, Warning, TEXT("ant.set: %s"), *Err);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs CmdGet(
+		TEXT("ant.get"), TEXT("ant.get <name>: aktuellen Simulationswert zeigen"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T || Args.Num() < 1) return;
+			FString V;
+			if (T->GetSimSetting(Args[0], V)) UE_LOG(LogAnt, Display, TEXT("%s = %s"), *Args[0], *V);
+			else UE_LOG(LogAnt, Warning, TEXT("ant.get: %s"), *V);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs CmdList(
+		TEXT("ant.list"), TEXT("Alle Simulationswerte ins Log schreiben"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
+			if (AAntTerrarium* T = FindTerrarium(W)) UE_LOG(LogAnt, Display, TEXT("\n%s"), *T->ListSimSettings());
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs CmdOverrides(
