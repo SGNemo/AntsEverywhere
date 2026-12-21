@@ -45,6 +45,7 @@ namespace AntSim
         float proteinStock = 0.06f;     // ab so viel mg Eiweiß je Larve (plus 0,6 mg) in den Kröpfen des Nests holt niemand mehr (Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
+        float goAgain = 0.6f;          // erst wieder hinaus, wenn der Kropf unter diesen Anteil des Wunschvolumens geleert ist (Annahme)
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
         float exciteTime = 90.0f;       // so lange (s) wirkt eine Heimkehrerin nach
         float exciteRange = 20.0f;      // ... auf Wartende in diesem Umkreis (Zellen)

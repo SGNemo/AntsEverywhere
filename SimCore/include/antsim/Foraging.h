@@ -176,7 +176,7 @@ namespace AntSim
         int SourceAt(int goal) const;
         int SourceNear(float3 p, float reach, byte want) const;
         void ChooseGuide(Ant& a, int i, int3 c);
-        bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit);
+        bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit, float3 goal = float3(0.0f, 0.0f, 0.0f));
         void Search(Ant& a, ForagerMind& m, int3 c);
         bool DecideLaying(Ant& a, const ForagerMind& m, const ForageSource& src, float3 at) const;
     };
