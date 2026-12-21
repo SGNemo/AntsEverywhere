@@ -9,6 +9,8 @@
 #include "antsim/SimTypes.h"
 #include "antsim/AntSettings.h"
 #include "antsim/SoilSystem.h"
+#include "antsim/AntOrders.h"
+#include "antsim/Foraging.h"
 #include "antsim/Traffic.h"
 
 namespace AntSim
@@ -111,12 +113,19 @@ namespace AntSim
         NativeArray<float> foodTrail;      // [ReadOnly]
         /// [0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.
         NativeArray<float> recruit;        // [ReadOnly]
+        /// Futtersuche (Duftspur, Gedächtnis, Rekrutierung); on = 0: alte Regeln.
+        ForageView forage;
         byte foodOn = 0;
         float cropCapacity = 0.0f;
 
         NativeArray<Corpse> corpses;       // [ReadOnly]
         NativeArray<float4> midden;        // [ReadOnly]
         int corpseCount = 0;               // liegende Leichen (Stats), 0 = nicht suchen
+
+        /// Aufträge aus Hygiene und Alarm: haben Vorrang vor allem anderen.
+        NativeArray<AntOrder> orders;
+        OrderWalker walker;
+        const HygieneSettings* hygiene = nullptr;
 
         NativeArray<Ant> ants;
         NativeArray<AntIntent> intents;
@@ -141,7 +150,7 @@ namespace AntSim
         /// Sammlerin auf dem Heimweg (voller Kropf oder zu lange erfolglos gesucht)?
         bool Returning(const Ant& a);
         /// Angekommen in a.cell: graben, ablegen oder die nächste Zelle wählen.
-        void Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder = false);
+        void Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder = false, int self = -1);
         bool AtSurface(int3 c);
         /// Wohin trägt eine Amme ihr Stück Brut? Puppen in die Puppenkammer, Eier und Larven zur Königin.
         NativeArray<ushort> BroodField(const Ant& a);
@@ -191,6 +200,7 @@ namespace AntSim
         float dt = 0.0f;
         int64_t tick = 0;
         byte foodOn = 0;
+        byte forageOn = 0; // 1 = Spur legt und verwaltet Foraging
         NativeArray<AntFood> food;         // [ReadOnly]
         /// Futterspur je Spalte; wird hier gelegt und verfliegt hier.
         NativeArray<float> foodTrail;

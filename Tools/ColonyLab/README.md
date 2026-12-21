@@ -63,7 +63,9 @@ out/<name>/
   report.md          Befunde am Ende, Verlauf-Tabelle, Tiefenverteilung, geänderte Einstellungen, Rechenzeit
   metrics.csv        alle Kennzahlen zu jedem Zeitpunkt (für eigene Auswertungen)
   timeline.png       Röntgenblick von vorne zu jedem Zeitpunkt nebeneinander
+  verlauf.png        Kurven über die Zeit: Arbeiterinnen, Eier/Larven/Puppen, Nest, Kropf, satt, Fett, Futterspur
   t_<zeit>/
+    umgebung_oben.png               Draufsicht: Futterspur (gelb-rot), Nest (blau), Schalen/Pflanze/Wasser mit Menge, Ameisen draußen
     overview.png     alles auf einem Blatt – das zuerst anschauen
     scheibe_vorne|links|hinten|rechts.png   Blick durch die 4 Scheiben wie im echten Terrarium
     roentgen_vorne|links|oben.png           alle Hohlräume durchleuchtet, Farbe = Lage/Tiefe
@@ -73,6 +75,16 @@ out/<name>/
 **Bildsprache:** Scheiben-Ansicht: Sand = Erde direkt am Glas, dunkel = Gang am Glas (je dunkler, desto tiefer reicht er
 nach hinten), rot = Ameise am Glas, orange = Ameise mit Korn, blau = ruhende Ameise, weiß und größer = Königin. Röntgen von vorne: gelb = nah an der vorderen Scheibe,
 blau = hinten. Röntgen von oben und 3D-Ausguss: gelb = flach, blau = tief.
+
+## Kennzahlen aus SimCore (Vorräte, Duft, Brut, Kolonie-Uhr)
+
+SimCore liefert über `antsim_metrics` eine Liste `name=wert` (Code: `SimCore/src/ColonyMetrics.cpp`). Gruppen: `kolonie.*`
+(Kolonietag, Zeitraffer, Tageszeit), `alter.*` (Kolonietage), `vorrat.*` (Kropf, satt, hungrig, Fett innen/Sammlerin,
+Wasser, Larvenfutter), `umgebung.<n>.<art>.*` (Lage und Menge jedes Gegenstands der festen Umgebung), `duft.*`
+(Futterspur, Spur, Bauduft, Grabduft), `rekrutierung.*`, `brut.*` (Stücke, getragen, Tiefe), `tier.*` (Erregung, Sporen,
+Ausflüge, Gedächtnis-Besuche, Heimatzone). Alle stehen in `metrics.csv` (Spalten mit Punkt), die wichtigsten in der
+Übersicht und als Tabelle in `report.md`. Ein Modul fügt eigene Kennzahlen in `ColonyMetrics.cpp` an, dann erscheinen sie
+ohne Änderung an ColonyLab in CSV und Bericht.
 
 ## Kennzahlen und Befunde
 
