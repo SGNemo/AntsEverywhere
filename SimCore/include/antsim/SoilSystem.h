@@ -7,6 +7,7 @@
 #include "antsim/SimTypes.h"
 #include "antsim/SoilSettings.h"
 #include "antsim/SoilJobs.h"
+#include "antsim/SoilWater.h"
 
 namespace AntSim
 {
@@ -25,8 +26,22 @@ namespace AntSim
         NativeArray<uint> chunkLayers;
         NativeArray<byte> chunkWet;
         NativeArray<byte> columnDirty;
+        /// Füllstand je Zelle in Ladungen (Vierteln, CellFill::Full = voll, Luft = 0).
+        NativeArray<byte> fill;
+
+        static constexpr int LoadsPerCell = CellFill::Full;
 
         bool IsAir(int3 q) const { return grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air; }
+
+        /// Nimmt eine Ladung (¼ Zelle) aus Erde oder losem Sand in Zelle index. False, wenn dort nichts liegt
+        /// oder ein fester Gegenstand ist. Wird die Zelle dabei leer, wird sie Luft (wie TakeGrain).
+        /// loadMoisture = Feuchte der Ladung.
+        bool TakeLoad(int index, float& loadMoisture);
+
+        /// Legt eine Ladung (¼ Zelle) mit Feuchte m ab: in eine leere Zelle (wird lose mit ¼) oder eine nicht
+        /// volle lose Zelle. Ist die Zelle direkt darunter lose und nicht voll, wird zuerst die aufgefüllt.
+        /// False, wenn kein Platz ist.
+        bool PlaceLoad(int index, float m);
 
         /// Löst das Korn in Zelle index (Erde oder loser Sand). Gibt false zurück, wenn dort nichts liegt.
         /// grainMoisture ist die Feuchte des Korns (die Ameise trägt sie mit). (C#: out float)
@@ -62,6 +77,8 @@ namespace AntSim
         NativeArray<float> Moisture;
         /// Höchste feste Zelle je Spalte (x + sizeX·z), wird alle 10 Ticks erneuert.
         NativeArray<int> HeightMap;
+        /// Füllstand je Zelle in Ladungen (Vierteln): 0 = leer, CellFill::Full = voll. Feste Zellen sind voll.
+        NativeArray<byte> Fill;
         /// Ursprüngliche Geländehöhe je Spalte (ändert sich nie).
         NativeArray<int> InitialHeight;
         /// 1 = Chunk muss neu gezeichnet werden (setzt die Darstellung wieder auf 0).
@@ -92,7 +109,7 @@ namespace AntSim
             SoilEdit e;
             e.grid = Grid; e.activeTicks = ActiveTicks;
             e.cells = Cells; e.moisture = Moisture; e.chunkDirty = ChunkDirty; e.chunkActive = ChunkActive; e.chunkLayers = ChunkLayers;
-            e.chunkWet = chunkWet; e.columnDirty = columnDirty;
+            e.chunkWet = chunkWet; e.columnDirty = columnDirty; e.fill = Fill;
             return e;
         }
 
@@ -122,6 +139,33 @@ namespace AntSim
         void SetSolid(int3 c, bool solid);
         /// SetSolid für alle Zellen von lo bis hi (einschließlich).
         void SetSolidBox(int3 lo, int3 hi, bool solid);
+
+        // ---- Wasser (SoilWater.h) ----
+        /// Je Zelle: 0 = keine Wasserquelle, sonst Feuchte-Sollwert × 255 (die Physik hält die Feuchte mindestens dort).
+        NativeArray<byte> WaterSource;
+        /// Je 4-mm-Block (SoilWater::ZoneIndex): 1 = Nasszone (gesättigt oder höchstens noDigDistance davor) – hier wird nicht gegraben.
+        NativeArray<byte> WetZone;
+        /// Je 4-mm-Block: 1 = enthält gesättigte Zelle.
+        NativeArray<byte> SatBlock;
+        /// Wasserquelle in allen Zellen von lo bis hi (einschließlich) mit Feuchte-Sollwert level (0..1) setzen;
+        /// level <= 0 entfernt sie. Wirkt auf Erde und losen Sand, die dort liegen oder später hineinfallen.
+        void SetWaterSource(int3 lo, int3 hi, float level);
+        /// Feuchte Seite wie in einem Formicarium: Wasserquelle in einer width Zellen dicken Schicht an der Scheibe
+        /// side (0 vorne -Z, 1 links -X, 2 hinten +Z, 3 rechts +X), über die ganze Höhe.
+        void SetupWetSide(int side, int width, float level);
+        /// Nasszone an Zelle q (dort wird nicht gegraben)?
+        bool InWetZone(int3 q) const { return SoilWater::InWetZone(Grid, WetZone, q); }
+        /// Anzahl 4-mm-Blöcke in Nasszonen (Kennzahl).
+        int WetZoneBlocks() const { return wetZoneCount.IsCreated() ? wetZoneCount[0] : 0; }
+        /// Bodenfeuchte → Gewichtsprozent Wasser (Annahme saturationWater).
+        float WaterPercent(float m) const { return Settings ? SoilWater::WaterPercent(m, Settings->saturationWater) : m * 25.0f; }
+        /// Relative Luftfeuchte 0..1 in einem Hohlraum bei q (Annahme, siehe SoilWater::Humidity).
+        float Humidity(int3 q) const { return SoilWater::Humidity(Grid, Cells, Moisture, q); }
+
+        NativeArray<byte> sourceBrick;   // je Brick: 1 = enthält Wasserquellen
+        NativeArray<byte> satChanged;    // je Brick: Sättigung hat sich geändert
+        NativeArray<int> wetZoneCount;
+        bool hasSources = false;
 
         /// Wie viele Bricks (8³ Zellen) der nächste Feuchte-Schritt rechnen muss (Rest ruht) – für Messungen.
         int MoistureBricksToCompute() const

@@ -14,6 +14,7 @@ namespace AntSim
         grainMoisture = moisture[index];
         cells[index] = CellType::Air;
         moisture[index] = 0.0f;
+        if (fill.IsCreated()) fill[index] = 0;
         int3 q = grid.Coord(index);
         SoilUtil::MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
         LoosenCrumbs(q);
@@ -25,7 +26,53 @@ namespace AntSim
         if (cells[index] != CellType::Air) return false;
         cells[index] = CellType::Loose;
         moisture[index] = m;
+        if (fill.IsCreated()) fill[index] = CellFill::Full;
         SoilUtil::MarkChanged(grid, grid.Coord(index), chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+        return true;
+    }
+
+    bool SoilEdit::TakeLoad(int index, float& loadMoisture)
+    {
+        byte t = cells[index];
+        if (t == CellType::Air || t == CellType::Solid)
+        {
+            loadMoisture = 0.0f;
+            return false;
+        }
+        int f = fill.IsCreated() ? fill[index] : CellFill::Full;
+        if (f <= 1) return TakeGrain(index, loadMoisture); // letzte Ladung: Zelle wird leer
+        loadMoisture = moisture[index];
+        fill[index] = (byte)(f - 1);
+        SoilUtil::MarkChanged(grid, grid.Coord(index), chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+        return true;
+    }
+
+    bool SoilEdit::PlaceLoad(int index, float m)
+    {
+        if (!fill.IsCreated()) return PlaceGrain(index, m);
+        int3 q = grid.Coord(index);
+        int target = index;
+        int3 below = q + int3(0, -1, 0);
+        if (grid.InBounds(below))
+        {
+            int bi = grid.Index(below);
+            if (cells[bi] == CellType::Loose && fill[bi] < CellFill::Full) target = bi;
+        }
+        byte t = cells[target];
+        if (t == CellType::Air)
+        {
+            cells[target] = CellType::Loose;
+            moisture[target] = m;
+            fill[target] = 1;
+        }
+        else if (t == CellType::Loose && fill[target] < CellFill::Full)
+        {
+            int f = fill[target];
+            moisture[target] = (moisture[target] * f + m) / (float)(f + 1);
+            fill[target] = (byte)(f + 1);
+        }
+        else return false;
+        SoilUtil::MarkChanged(grid, grid.Coord(target), chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
         return true;
     }
 
@@ -58,6 +105,14 @@ namespace AntSim
         GridInfo g = Grid;
         Cells = NativeArray<byte>(g.CellCount());
         Moisture = NativeArray<float>(g.CellCount());
+        Fill = NativeArray<byte>(g.CellCount());
+        WaterSource = NativeArray<byte>(g.CellCount());
+        WetZone = NativeArray<byte>(SoilWater::ZoneCount(g));
+        SatBlock = NativeArray<byte>(SoilWater::ZoneCount(g));
+        sourceBrick = NativeArray<byte>(SoilUtil::WetBrickCount(g));
+        satChanged = NativeArray<byte>(SoilUtil::WetBrickCount(g));
+        wetZoneCount = NativeArray<int>(1);
+        hasSources = false;
         moistureTmp = NativeArray<float>(g.CellCount());
         ChunkDirty = NativeArray<byte>(g.ChunkCount());
         ChunkActive = NativeArray<byte>(g.ChunkCount());
@@ -91,6 +146,7 @@ namespace AntSim
             {
                 int i = g.Index(x, y, z);
                 Cells[i] = CellType::Soil;
+                Fill[i] = CellFill::Full;
                 Moisture[i] = m;
             }
             InitialHeight[x + g.size.x * z] = h;
@@ -118,6 +174,7 @@ namespace AntSim
             job.cells = Cells; job.moisture = Moisture; job.chunkDirty = ChunkDirty; job.chunkActive = ChunkActive;
             job.chunkLayers = ChunkLayers; job.stats = Stats;
             job.chunkWet = chunkWet; job.columnDirty = columnDirty; job.chunkAirLayers = chunkAirLayers;
+            job.fill = Fill;
             Schedule(job, "GrainPhysicsJob");
         }
 
@@ -134,9 +191,28 @@ namespace AntSim
             cj.grid = g; cj.chunkResult = chunkResult; cj.src = moistureTmp; cj.dst = Moisture;
             ScheduleParallel(cj, chunkResult.Length(), 16, "CopyChunksJob");
 
+            if (hasSources)
+            {
+                WaterSourceJob sj;
+                sj.grid = g; sj.cells = Cells; sj.moisture = Moisture; sj.source = WaterSource; sj.sourceBrick = sourceBrick;
+                sj.chunkResult = chunkResult; sj.chunkDirty = ChunkDirty;
+                Schedule(sj, "WaterSourceJob");
+            }
+
             MoistureWetJob wj;
             wj.grid = g; wj.chunkResult = chunkResult; wj.chunkWet = chunkWet; wj.chunkAirLayers = chunkAirLayers;
             Schedule(wj, "MoistureWetJob");
+
+            // Nasszonen: gesättigte 4-mm-Blöcke und ihre Umgebung (nur bei Änderungen neu)
+            WetBlockJob bj;
+            bj.grid = g; bj.saturated = Settings ? Settings->saturatedMoisture : 0.9f;
+            bj.cells = Cells; bj.moisture = Moisture; bj.chunkResult = chunkResult; bj.satBlock = SatBlock; bj.satChanged = satChanged;
+            ScheduleParallel(bj, chunkResult.Length(), 16, "WetBlockJob");
+
+            WetZoneJob zj;
+            zj.grid = g; zj.distance = Settings ? Settings->noDigDistance : 12;
+            zj.satBlock = SatBlock; zj.satChanged = satChanged; zj.wetZone = WetZone; zj.zoneCount = wetZoneCount;
+            Schedule(zj, "WetZoneJob");
         }
     }
 
@@ -146,6 +222,7 @@ namespace AntSim
         if (!g.InBounds(c)) return;
         int i = g.Index(c);
         Cells[i] = CellType::Air;
+        Fill[i] = 0;
         Moisture[i] = 0.0f;
         SoilUtil::MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
     }
@@ -159,6 +236,7 @@ namespace AntSim
         if (Cells[i] == want) return;
         if (!solid && Cells[i] != CellType::Solid) return; // nur feste Gegenstände entfernen, keinen Sand
         Cells[i] = want;
+        Fill[i] = solid ? CellFill::Full : 0;
         Moisture[i] = 0.0f;
         SoilUtil::MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
     }
@@ -171,6 +249,47 @@ namespace AntSim
         for (int y = lo.y; y <= hi.y; y++)
         for (int x = lo.x; x <= hi.x; x++)
             SetSolid(int3(x, y, z), solid);
+    }
+
+    void SoilSystem::SetWaterSource(int3 lo, int3 hi, float level)
+    {
+        GridInfo g = Grid;
+        lo = math::max(lo, int3::zero());
+        hi = math::min(hi, g.size - 1);
+        byte v = level <= 0.0f ? (byte)0 : (byte)math::clamp((int)math::round(level * 255.0f), 1, 255);
+        for (int z = lo.z; z <= hi.z; z++)
+        for (int y = lo.y; y <= hi.y; y++)
+        for (int x = lo.x; x <= hi.x; x++)
+        {
+            int i = g.Index(x, y, z);
+            WaterSource[i] = v;
+            SoilUtil::MarkWet(g, int3(x, y, z), chunkWet);
+        }
+        // Brick-Merker neu aufbauen
+        for (int b = 0; b < sourceBrick.Length(); b++) sourceBrick[b] = 0;
+        hasSources = false;
+        for (int i = 0; i < WaterSource.Length(); i++)
+        {
+            if (WaterSource[i] == 0) continue;
+            int3 c = g.Coord(i);
+            sourceBrick[SoilUtil::WetIndex(g, c / SoilUtil::WetBrick)] = 1;
+            hasSources = true;
+        }
+    }
+
+    void SoilSystem::SetupWetSide(int side, int width, float level)
+    {
+        GridInfo g = Grid;
+        int3 lo = int3::zero(), hi = g.size - 1;
+        width = math::max(width, 1);
+        switch (side)
+        {
+            case 0: hi.z = width - 1; break;
+            case 1: hi.x = width - 1; break;
+            case 2: lo.z = g.size.z - width; break;
+            default: lo.x = g.size.x - width; break;
+        }
+        SetWaterSource(lo, hi, level);
     }
 
     void SoilSystem::MarkAllDirty()
@@ -229,6 +348,13 @@ namespace AntSim
     void SoilSystem::Dispose()
     {
         if (Cells.IsCreated()) Cells.Dispose();
+        if (Fill.IsCreated()) Fill.Dispose();
+        if (WaterSource.IsCreated()) WaterSource.Dispose();
+        if (WetZone.IsCreated()) WetZone.Dispose();
+        if (SatBlock.IsCreated()) SatBlock.Dispose();
+        if (sourceBrick.IsCreated()) sourceBrick.Dispose();
+        if (satChanged.IsCreated()) satChanged.Dispose();
+        if (wetZoneCount.IsCreated()) wetZoneCount.Dispose();
         if (Moisture.IsCreated()) Moisture.Dispose();
         if (moistureTmp.IsCreated()) moistureTmp.Dispose();
         if (chunkWet.IsCreated()) chunkWet.Dispose();
