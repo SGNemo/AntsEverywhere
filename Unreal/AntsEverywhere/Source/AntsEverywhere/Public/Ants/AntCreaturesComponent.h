@@ -1,0 +1,80 @@
+// Darstellung aller Lebewesen im Terrarium: Arbeiterinnen, Königin, Brut (Ei, Larve, Kokon), Honigtropfen und
+// getragene Krümel. Formen und Lage je Bild kommen aus dem engine-freien Teil (Private/Ants/Core: AntMeshKit,
+// AntPose), hier werden daraus Unreal-Meshes und Instanzen (je Form ein Instanced Static Mesh).
+//
+// Benutzung (AAntTerrarium): einmal pro Bild UpdateCreatures(...) mit der Simulation aufrufen. Die Komponente
+// bewegt die Körper (Bewegungsschicht), wählt die Ameisen mit Beinen aus (nah an der Kamera), rechnet die
+// Gelenke und setzt alle Instanzen.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/SceneComponent.h"
+#include "AntCreaturesComponent.generated.h"
+
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
+class UMaterialInterface;
+namespace AntSim { class SimWorld; class AntRigSystem; struct CutInfo; struct float3; }
+namespace AntVis { struct PoseFrame; }
+
+UCLASS(ClassGroup = (AntsEverywhere), meta = (BlueprintSpawnableComponent))
+class ANTSEVERYWHERE_API UAntCreaturesComponent : public USceneComponent
+{
+	GENERATED_BODY()
+
+public:
+	UAntCreaturesComponent();
+
+	/// Bis zu dieser Kamera-Entfernung (cm) bekommen Ameisen Beine, Fühler und Mandibeln (einzeln bewegt).
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") float DetailDistance = 14.f;
+	/// Höchstens so viele Ameisen mit Beinen gleichzeitig (die nächsten an der Kamera).
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung", meta = (ClampMin = "0")) int32 MaxDetailed = 250;
+	/// Ab dieser Entfernung (cm) nur noch die ganz einfache Ameise.
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") float FarDistance = 60.f;
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bCastShadows = true;
+	/// Falls Ameisen "von innen" (durchsichtig, Rückseiten) erscheinen: umschalten, dann werden die Formen neu gebaut.
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bFlipWinding = false;
+	/// Königin mit eigenen Formen (große Brust mit Flügelansätzen, großer Hinterleib).
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bQueenParts = true;
+
+	/// Materialien (leer = aus /Game/AntsEverywhere/Materialien laden: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig, M_Korn).
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> CuticleMaterial;
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> BroodMaterial;
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> HoneyMaterial;
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> GrainMaterial;
+
+	/// Ein Bild: Körper bewegen (BodyDt Sekunden Sim-Zeit), Beine auswählen und stellen, Instanzen setzen.
+	/// CameraSim = Kamera in Simulations-Koordinaten (cm), CallowAge = AntSettings.callowAge.
+	void UpdateCreatures(AntSim::SimWorld& World, AntSim::AntRigSystem& Rig, const AntSim::CutInfo& Cut, float BodyDt,
+	                     const AntSim::float3& CameraSim, float CallowAge, float EggSeconds, float LarvaSeconds, float PupaSeconds);
+	/// Alles ausblenden (z. B. beim Neustart der Simulation).
+	void HideAll();
+
+	/// Für Anzeige/Bedienfeld: Ameisen nah / mittel / fern im letzten Bild, Instanzen gesamt.
+	int32 LastNear = 0, LastMid = 0, LastFar = 0, LastInstances = 0;
+	float LastMilliseconds = 0.f;
+
+	virtual void BeginDestroy() override;
+
+protected:
+	virtual void OnRegister() override;
+
+private:
+	void EnsureBuilt();
+	void LoadMaterials();
+	void UpdatePart(int32 PartIndex);
+
+	struct FPartState
+	{
+		int32 Capacity = 0;   // so viele Instanzen hat die Komponente
+		int32 Used = 0;       // so viele waren im letzten Bild sichtbar
+		TArray<float> Custom; // letzte Instanz-Daten (4 je Instanz), nur Änderungen werden geschickt
+	};
+
+	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> PartComponents;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> PartMeshes;
+	TArray<FPartState> PartStates;
+	TArray<FTransform> Scratch;
+	AntVis::PoseFrame* Frame = nullptr; // gehört dieser Komponente (BeginDestroy gibt frei)
+	bool bBuiltFlipped = false;
+};
