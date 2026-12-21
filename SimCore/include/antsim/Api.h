@@ -3,6 +3,9 @@
 // Außerhalb von Unreal (CMake, Cloud) ist ANTSIM_API leer.
 #pragma once
 #if defined(ANTSIMCORE_API)
+// ANTSIMCORE_API wird zu DLLEXPORT/DLLIMPORT; diese Makros kommen aus HAL/Platform.h. Die SimCore-Dateien im Modul
+// AntSimCore (ohne PCH) binden sonst nichts aus Unreal ein, daher hier.
+#include "HAL/Platform.h"
 #define ANTSIM_API ANTSIMCORE_API
 #else
 #define ANTSIM_API
