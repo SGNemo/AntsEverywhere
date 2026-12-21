@@ -3,6 +3,7 @@
 #include "antsim/AntBio.h"
 #include "antsim/AntJobs.h"
 #include "antsim/Nutrition.h"
+#include "antsim/Foraging.h"
 
 namespace AntSim
 {
@@ -32,8 +33,7 @@ namespace AntSim
                 if (pupaCh.w > 0.0f && !ChamberUtil::Inside(br.cell, pupaCh, pupaSh)) need[z * T + Task::BroodMove] += 0.25f;
             }
         }
-        for (int k = 0; k < corpses.Length(); k++)
-            if (corpses[k].state == Corpse::Lying && corpses[k].carrier == 0) need[zones.Index(corpses[k].cell) * T + Task::Haul] += 1.0f;
+        // Leichen trägt Paket K hinaus (Abfall); Schutt im Nest räumen die Gräberinnen mit. Haul bleibt ohne eigenen Bedarf.
 
         int alive = 0;
         for (int i = 0; i < ants.Length(); i++)
@@ -65,9 +65,10 @@ namespace AntSim
         // Bauen: frisch abgelegte Krümel draußen.
         for (int z = 0; z < nz; z++)
         {
+            // Gedränge ruft wenige, frische Grabstellen (Grabduft) rufen weitere: das Graben schaukelt sich auf
             float crowdNeed = math::saturate(antsIn[z] / 6.0f);
-            float fresh = math::saturate(zoneDig[z] / 4.0f);
-            need[z * T + Task::Dig] = digDemand * (0.5f * crowdNeed + 0.5f * fresh) + (fresh > 0.0f ? 0.2f * digDemand : 0.0f);
+            float fresh = math::saturate(zoneDig[z] / math::max(0.1f, s.digFreshLoads));
+            need[z * T + Task::Dig] = digDemand * ((1.0f - s.digFreshShare) * crowdNeed + s.digFreshShare * fresh);
             need[z * T + Task::Build] = math::saturate(zoneBuild[z] / 10.0f);
         }
 
@@ -152,8 +153,8 @@ namespace AntSim
             if (tk.asleep != 0)
             {
                 // Ruhegruppe verlassen: je mehr Nachbarinnen, desto seltener (Depickère 2004)
-                float leave = (forager ? ts.leaveForager : ts.leaveInner) / (1.0f + (float)n);
-                if (a.rng.NextFloat() < leave * checkSec) tk.asleep = 0;
+                float leave = (forager ? ts.leaveForager : ts.leaveInner) / (1.0f + 0.5f * (float)math::min(n, 10));
+                if (a.rng.NextFloat() < leave * checkSec) { tk.asleep = 0; tk.since = 0.0f; } // wach: eine Weile umsehen, Aufgaben prüfen
             }
             else if (!callow && !cold)
             {
@@ -167,11 +168,27 @@ namespace AntSim
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
                     if (colonyT && !(forager || distOut[ci] <= 25)) continue;
                     float S = taskStim[(colonyT ? 0 : z) * T + t];
+                    float rate = t == Task::Dig ? ts.digStartRate : ts.startRate;
+                    bool viaForage = forage.on != 0 && (t == Task::Scout || t == Task::Forage);
+                    if (viaForage)
+                    {
+                        // Reize der Futtersuche (Paket I): was die Ameise selbst erlebt (Hunger, Spur, Heimkehrerinnen, Futterort)
+                        S = t == Task::Scout ? forage.ScoutStimulus(i, a) : forage.CollectStimulus(i, a);
+                        const ForagerMind& m = forage.minds[i];
+                        rate = a.foodKnown != 0 ? forage.s.knownRate : forage.s.startRate * (1.0f + 4.0f * m.excite * m.hungerSeen);
+                        float sz = a.size > 0.0f ? a.size : 1.0f;
+                        float want = ForageView::DesiredVolume(m.desire, m.hungerSeen);
+                        if (forage.food.IsCreated() && i < forage.food.Length() &&
+                            forage.food[i].crop > 0.4f * math::min(want, forage.cropCapacity * sz * sz * sz)) continue; // hat noch Futter
+                    }
                     if (S <= 0.0f) continue;
                     float th = TaskRules::Threshold(ts, seed, i, t, ageD, a.size);
-                    if (a.rng.NextFloat() >= TaskRules::StartChance(S, th, ts.steepness)) continue;
+                    // Startrate je s × S^n/(S^n+θ^n): so bleibt die Antwort langsam genug für ein Gleichgewicht
+                    float chance = 1.0f - math::exp(-rate * checkSec * TaskRules::StartChance(S, th, ts.steepness));
+                    if (a.rng.NextFloat() >= chance) continue;
                     tk.task = (byte)t; tk.since = 0.0f;
                     if (t == Task::Dig || t == Task::Haul || t == Task::Build) a.state = AntState::Explore;
+                    else if (viaForage) forage.Begin(a, i);
                     else if (colonyT)
                     {
                         a.state = AntState::Forage;
@@ -181,9 +198,9 @@ namespace AntSim
                     break;
                 }
                 // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen
-                if (tk.task == Task::Rest && a.rng.NextFloat() < ts.sleepRate * (1.0f + (float)n) * checkSec) tk.asleep = 1;
+                if (tk.task == Task::Rest && tk.since >= ts.minAwake && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
             }
-            else if (cold && a.rng.NextFloat() < ts.sleepRate * (1.0f + (float)n) * checkSec) tk.asleep = 1;
+            else if (cold && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
         }
         tasks[i] = tk;
     }

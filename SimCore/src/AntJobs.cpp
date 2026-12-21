@@ -85,6 +85,10 @@ namespace AntSim
         else if (a.state == AntState::Explore && (tasksOn == 0 || tasks[i].task == Task::Rest))
         {
             float stop = digDemand <= 0.0f ? 20.0f * p.stopRate : p.stopRate;
+            // Mit Aufgabenwahl: wer keine Grab-Aufgabe hat (nach dem Ablegen, nach dem Hereinkommen), geht bald ruhen –
+            // außer sie ist eingeschlossen und muss sich freigraben
+            int ei = grid.Index(a.cell);
+            if (tasksOn != 0 && !(distOut[ei] == Far && distRest[ei] == Far)) stop = math::max(stop, ts.idleStop);
             if (a.rng.NextFloat() < stop * dt) a.state = AntState::Rest;
         }
 
@@ -174,7 +178,15 @@ namespace AntSim
             }
         }
 
-        if (a.state == AntState::Explore || a.state == AntState::Rest)
+        // Mit Aufgabenwahl gräbt nur, wer eine Grab-/Schutt-/Bau-Aufgabe hat – oder eingeschlossen ist
+        bool mayDig = a.state == AntState::Explore || a.state == AntState::Rest;
+        if (mayDig && tasksOn != 0 && self >= 0 && self < tasks.Length())
+        {
+            byte tk = tasks[self].task;
+            bool trapped = distOut[ci] == Far && distRest[ci] == Far && !AtSurface(c);
+            mayDig = a.state == AntState::Explore && (tk == Task::Dig || tk == Task::Haul || tk == Task::Build || trapped);
+        }
+        if (mayDig)
         {
             int digTarget = ChooseDigTarget(a, c, ci, a.state == AntState::Explore);
             if (digTarget >= 0)
@@ -406,7 +418,13 @@ namespace AntSim
             {
                 if (atSurface) w *= math::exp(2.0f * p.homeBias * math::dot(dir, toNest)); // nach Hause
                 else if (!known) w *= math::exp(-0.5f * dy);                                 // Weg unbekannt: nicht absteigen
-                if (huddlePull > 0.0f) w *= 1.0f + huddlePull * (float)math::min(huddle[crowdGrid.Index(n)], 8) * 0.5f;
+                if (huddlePull > 0.0f)
+                {
+                    // Schlafende riechen/ertasten: Nachbarzelle und etwa 4 mm voraus
+                    int3 far = math::clamp(c + d * 4, int3(0, 0, 0), grid.size - 1);
+                    int h = math::max(huddle[crowdGrid.Index(n)], huddle[crowdGrid.Index(far)]);
+                    w *= math::exp(huddlePull * 0.4f * (float)math::min(h, 10));
+                }
             }
             else
             {

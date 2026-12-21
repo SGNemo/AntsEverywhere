@@ -103,6 +103,8 @@ namespace AntSim
         inline float Threshold(const TaskSettings& s, uint seed, int i, int t, float ageDays, float size)
         {
             float th = s.thresholdBase * (1.0f + s.spread * Noise(seed, i, t, 0x7A5Bu)) * AgeFactor(s, t, ageDays);
+            // Draußen-Arbeit: eine feste Neigung je Ameise (gleich für alle Außenaufgaben), breit gestreut
+            if (ColonyTask(t)) th *= math::exp(s.colonySpread * Noise(seed, i, 0, 0x0D7Fu));
             float sz = size > 0.0f ? size : 1.0f;
             // Größere bleiben eher im Nest (Ulrich 2021), kleinere gehen eher hinaus
             if (OutsideTask(t)) th *= 1.0f + s.sizeEffect * (sz - 1.0f);
