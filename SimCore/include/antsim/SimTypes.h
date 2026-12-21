@@ -10,6 +10,15 @@ namespace AntSim
         static constexpr byte Air = 0;   // leer (Luft, Gang, Kammer)
         static constexpr byte Soil = 1;  // gewachsener, verdichteter Boden
         static constexpr byte Loose = 2; // lose Körner (abgelegt oder nachgerutscht)
+        /// Fester Gegenstand im oder auf dem Boden (Schale, Pflanzenstängel, Stein): nicht grabbar, fällt nicht,
+        /// trägt Sand, hält kein Wasser, ist für Ameisen begehbar, gehört aber nicht zum Sand-Mesh.
+        static constexpr byte Solid = 3;
+    };
+
+    /// Füllstand einer Zelle in Ladungen (Vierteln): Eine Ameise trägt etwa ¼ Zelle (Krümel ≈ 0,24 mm³).
+    struct CellFill
+    {
+        static constexpr byte Full = 4;
     };
 
     /// Größe und Lage des Voxel-Gitters. Gitter-Koordinate (x,y,z), y zeigt nach oben.

@@ -6,7 +6,7 @@ namespace AntSim
     // ------------------------------------------------------------------ SoilEdit
     bool SoilEdit::TakeGrain(int index, float& grainMoisture)
     {
-        if (cells[index] == CellType::Air)
+        if (cells[index] == CellType::Air || cells[index] == CellType::Solid)
         {
             grainMoisture = 0.0f;
             return false;
@@ -14,6 +14,7 @@ namespace AntSim
         grainMoisture = moisture[index];
         cells[index] = CellType::Air;
         moisture[index] = 0.0f;
+        if (fill.IsCreated()) fill[index] = 0;
         int3 q = grid.Coord(index);
         SoilUtil::MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
         LoosenCrumbs(q);
@@ -25,7 +26,53 @@ namespace AntSim
         if (cells[index] != CellType::Air) return false;
         cells[index] = CellType::Loose;
         moisture[index] = m;
+        if (fill.IsCreated()) fill[index] = CellFill::Full;
         SoilUtil::MarkChanged(grid, grid.Coord(index), chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+        return true;
+    }
+
+    bool SoilEdit::TakeLoad(int index, float& loadMoisture)
+    {
+        byte t = cells[index];
+        if (t == CellType::Air || t == CellType::Solid)
+        {
+            loadMoisture = 0.0f;
+            return false;
+        }
+        int f = fill.IsCreated() ? fill[index] : CellFill::Full;
+        if (f <= 1) return TakeGrain(index, loadMoisture); // letzte Ladung: Zelle wird leer
+        loadMoisture = moisture[index];
+        fill[index] = (byte)(f - 1);
+        SoilUtil::MarkChanged(grid, grid.Coord(index), chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+        return true;
+    }
+
+    bool SoilEdit::PlaceLoad(int index, float m)
+    {
+        if (!fill.IsCreated()) return PlaceGrain(index, m);
+        int3 q = grid.Coord(index);
+        int target = index;
+        int3 below = q + int3(0, -1, 0);
+        if (grid.InBounds(below))
+        {
+            int bi = grid.Index(below);
+            if (cells[bi] == CellType::Loose && fill[bi] < CellFill::Full) target = bi;
+        }
+        byte t = cells[target];
+        if (t == CellType::Air)
+        {
+            cells[target] = CellType::Loose;
+            moisture[target] = m;
+            fill[target] = 1;
+        }
+        else if (t == CellType::Loose && fill[target] < CellFill::Full)
+        {
+            int f = fill[target];
+            moisture[target] = (moisture[target] * f + m) / (float)(f + 1);
+            fill[target] = (byte)(f + 1);
+        }
+        else return false;
+        SoilUtil::MarkChanged(grid, grid.Coord(target), chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
         return true;
     }
 
@@ -58,6 +105,7 @@ namespace AntSim
         GridInfo g = Grid;
         Cells = NativeArray<byte>(g.CellCount());
         Moisture = NativeArray<float>(g.CellCount());
+        Fill = NativeArray<byte>(g.CellCount());
         moistureTmp = NativeArray<float>(g.CellCount());
         ChunkDirty = NativeArray<byte>(g.ChunkCount());
         ChunkActive = NativeArray<byte>(g.ChunkCount());
@@ -91,6 +139,7 @@ namespace AntSim
             {
                 int i = g.Index(x, y, z);
                 Cells[i] = CellType::Soil;
+                Fill[i] = CellFill::Full;
                 Moisture[i] = m;
             }
             InitialHeight[x + g.size.x * z] = h;
@@ -118,6 +167,7 @@ namespace AntSim
             job.cells = Cells; job.moisture = Moisture; job.chunkDirty = ChunkDirty; job.chunkActive = ChunkActive;
             job.chunkLayers = ChunkLayers; job.stats = Stats;
             job.chunkWet = chunkWet; job.columnDirty = columnDirty; job.chunkAirLayers = chunkAirLayers;
+            job.fill = Fill;
             Schedule(job, "GrainPhysicsJob");
         }
 
@@ -146,8 +196,33 @@ namespace AntSim
         if (!g.InBounds(c)) return;
         int i = g.Index(c);
         Cells[i] = CellType::Air;
+        Fill[i] = 0;
         Moisture[i] = 0.0f;
         SoilUtil::MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
+    }
+
+    void SoilSystem::SetSolid(int3 c, bool solid)
+    {
+        GridInfo g = Grid;
+        if (!g.InBounds(c)) return;
+        int i = g.Index(c);
+        byte want = solid ? CellType::Solid : CellType::Air;
+        if (Cells[i] == want) return;
+        if (!solid && Cells[i] != CellType::Solid) return; // nur feste Gegenstände entfernen, keinen Sand
+        Cells[i] = want;
+        Fill[i] = solid ? CellFill::Full : 0;
+        Moisture[i] = 0.0f;
+        SoilUtil::MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
+    }
+
+    void SoilSystem::SetSolidBox(int3 lo, int3 hi, bool solid)
+    {
+        lo = math::max(lo, int3::zero());
+        hi = math::min(hi, Grid.size - 1);
+        for (int z = lo.z; z <= hi.z; z++)
+        for (int y = lo.y; y <= hi.y; y++)
+        for (int x = lo.x; x <= hi.x; x++)
+            SetSolid(int3(x, y, z), solid);
     }
 
     void SoilSystem::MarkAllDirty()
@@ -184,7 +259,7 @@ namespace AntSim
             for (int k = 0; k < 8 && y - k >= 0; k++)
             {
                 int i = g.Index(x, y - k, z);
-                if (Cells[i] == CellType::Air) continue;
+                if (Cells[i] == CellType::Air || Cells[i] == CellType::Solid) continue;
                 Moisture[i] = math::saturate(Moisture[i] + add * (1.0f - k * 0.1f));
                 SoilUtil::MarkChanged(g, int3(x, y - k, z), ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
             }
@@ -206,6 +281,7 @@ namespace AntSim
     void SoilSystem::Dispose()
     {
         if (Cells.IsCreated()) Cells.Dispose();
+        if (Fill.IsCreated()) Fill.Dispose();
         if (Moisture.IsCreated()) Moisture.Dispose();
         if (moistureTmp.IsCreated()) moistureTmp.Dispose();
         if (chunkWet.IsCreated()) chunkWet.Dispose();

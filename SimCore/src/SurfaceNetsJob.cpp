@@ -6,7 +6,8 @@ namespace AntSim
     bool SurfaceNetsJob::Solid(int3 p) const
     {
         if (!grid.InBounds(p)) return false;
-        if (cells[grid.Index(p)] == CellType::Air) return false;
+        byte t = cells[grid.Index(p)];
+        if (t == CellType::Air || t == CellType::Solid) return false; // feste Gegenstände zeichnet die Umgebung selbst
         return !cut.IsCut(p, grid.size);
     }
 
@@ -14,7 +15,10 @@ namespace AntSim
     {
         if (p.y >= grid.size.y) return 0.0f;
         p = math::clamp(p, int3::zero(), grid.size - 1);
-        return cells[grid.Index(p)] == CellType::Air ? 0.0f : 1.0f;
+        int i = grid.Index(p);
+        byte t = cells[i];
+        if (t == CellType::Air || t == CellType::Solid) return 0.0f;
+        return fill.IsCreated() ? fill[i] * (1.0f / CellFill::Full) : 1.0f;
     }
 
     float SurfaceNetsJob::Density(int3 p) const
@@ -252,7 +256,7 @@ namespace AntSim
             if (!grid.InBounds(c)) continue;
             int i = grid.Index(c);
             byte t = cells[i];
-            if (t == CellType::Air) continue;
+            if (t == CellType::Air || t == CellType::Solid) continue;
             bool inner = dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1 && dz >= 0 && dz <= 1;
             float w = inner ? 2.0f : 1.0f;
             wSum += w;

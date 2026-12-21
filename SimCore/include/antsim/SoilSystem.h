@@ -25,8 +25,22 @@ namespace AntSim
         NativeArray<uint> chunkLayers;
         NativeArray<byte> chunkWet;
         NativeArray<byte> columnDirty;
+        /// Füllstand je Zelle in Ladungen (Vierteln, CellFill::Full = voll, Luft = 0).
+        NativeArray<byte> fill;
+
+        static constexpr int LoadsPerCell = CellFill::Full;
 
         bool IsAir(int3 q) const { return grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air; }
+
+        /// Nimmt eine Ladung (¼ Zelle) aus Erde oder losem Sand in Zelle index. False, wenn dort nichts liegt
+        /// oder ein fester Gegenstand ist. Wird die Zelle dabei leer, wird sie Luft (wie TakeGrain).
+        /// loadMoisture = Feuchte der Ladung.
+        bool TakeLoad(int index, float& loadMoisture);
+
+        /// Legt eine Ladung (¼ Zelle) mit Feuchte m ab: in eine leere Zelle (wird lose mit ¼) oder eine nicht
+        /// volle lose Zelle. Ist die Zelle direkt darunter lose und nicht voll, wird zuerst die aufgefüllt.
+        /// False, wenn kein Platz ist.
+        bool PlaceLoad(int index, float m);
 
         /// Löst das Korn in Zelle index (Erde oder loser Sand). Gibt false zurück, wenn dort nichts liegt.
         /// grainMoisture ist die Feuchte des Korns (die Ameise trägt sie mit). (C#: out float)
@@ -62,6 +76,8 @@ namespace AntSim
         NativeArray<float> Moisture;
         /// Höchste feste Zelle je Spalte (x + sizeX·z), wird alle 10 Ticks erneuert.
         NativeArray<int> HeightMap;
+        /// Füllstand je Zelle in Ladungen (Vierteln): 0 = leer, CellFill::Full = voll. Feste Zellen sind voll.
+        NativeArray<byte> Fill;
         /// Ursprüngliche Geländehöhe je Spalte (ändert sich nie).
         NativeArray<int> InitialHeight;
         /// 1 = Chunk muss neu gezeichnet werden (setzt die Darstellung wieder auf 0).
@@ -92,7 +108,7 @@ namespace AntSim
             SoilEdit e;
             e.grid = Grid; e.activeTicks = ActiveTicks;
             e.cells = Cells; e.moisture = Moisture; e.chunkDirty = ChunkDirty; e.chunkActive = ChunkActive; e.chunkLayers = ChunkLayers;
-            e.chunkWet = chunkWet; e.columnDirty = columnDirty;
+            e.chunkWet = chunkWet; e.columnDirty = columnDirty; e.fill = Fill;
             return e;
         }
 
@@ -117,6 +133,11 @@ namespace AntSim
 
         /// Alles neu zeichnen und die Physik überall genau hinsehen lassen.
         void MarkAllDirty();
+        /// Fester Gegenstand (CellType::Solid) in Zelle c setzen oder wieder entfernen (dann Luft).
+        /// Für die feste Umgebung (Schalen, Stängel). Sand in der Zelle wird dabei ersetzt.
+        void SetSolid(int3 c, bool solid);
+        /// SetSolid für alle Zellen von lo bis hi (einschließlich).
+        void SetSolidBox(int3 lo, int3 hi, bool solid);
 
         /// Wie viele Bricks (8³ Zellen) der nächste Feuchte-Schritt rechnen muss (Rest ruht) – für Messungen.
         int MoistureBricksToCompute() const
