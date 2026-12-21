@@ -70,14 +70,11 @@ namespace AntSim
         float need = DesiredVolume(minds[i].desire, minds[i].hungerSeen);
         float sz = a.size > 0.0f ? a.size : 1.0f;
         bool thirsty = s.seekWater && bio[i].water < s.thirst;
-        bool full = food[i].crop > 0.4f * math::min(need, cropCapacity * sz * sz * sz);
-        // Hungern Larven oder Königin nach Eiweiß, geht sie auch mit vollem Kropf Beute holen
-        float prey = s.seekProtein ? s.proteinShare * proteinNeed : 0.0f;
-        if (!thirsty && full && prey < 0.05f) return false; // hat noch Futter zum Verteilen
+        if (!thirsty && food[i].crop > 0.4f * math::min(need, cropCapacity * sz * sz * sz)) return false; // hat noch Futter zum Verteilen
         // Schwelle für Außenarbeit: Grundwert 0,5, Altersfaktor fällt von 2 auf 0,5 (80 Tage), Magere gehen eher
         float th = 0.5f * math::lerp(2.0f, 0.5f, math::saturate(bio[i].ageDays / 80.0f)) * (0.8f + 0.4f * math::saturate(bio[i].fat / 8.0f));
         float collect = CollectStimulus(i, a), scout = ScoutStimulus(i, a);
-        float st = math::max(full ? 0.0f : math::max(collect, scout), prey * weather);
+        float st = math::max(collect, scout);
         if (thirsty) st = math::max(st, (1.0f - bio[i].water) * weather);
         if (st <= 0.0f) return false;
         float rate = a.foodKnown != 0 || thirsty ? s.knownRate : s.startRate * (1.0f + 4.0f * minds[i].excite * minds[i].hungerSeen);
@@ -100,16 +97,7 @@ namespace AntSim
         m.want = ForageSource::Sugar;
         // Durst geht vor; Eiweiß nur, wenn Larven es brauchen (Portha 2004)
         if (s.seekWater && b.water < s.thirst) m.want = ForageSource::Water;
-        else if (s.seekProtein && proteinNeed > 0.0f)
-        {
-            // Wer eine Beutestelle kennt, bleibt eher dabei; wer noch Zucker im Kropf hat, geht nur für Beute hinaus
-            int known = a.foodKnown != 0 ? SourceAt(b.goal) : -1;
-            bool knowsPrey = known >= 0 && sources[known].kind == ForageSource::Protein;
-            float sz = a.size > 0.0f ? a.size : 1.0f;
-            bool full = food[i].crop > 0.4f * math::min(DesiredVolume(m.desire, m.hungerSeen), cropCapacity * sz * sz * sz);
-            float share = full ? 1.0f : knowsPrey ? math::saturate(2.0f * proteinNeed) : s.proteinShare * proteinNeed;
-            if (a.rng.NextFloat() < share) m.want = ForageSource::Protein;
-        }
+        else if (s.seekProtein && proteinNeed > 0.0f && a.rng.NextFloat() < s.proteinShare * proteinNeed) m.want = ForageSource::Protein;
         b.desiredVolume = DesiredVolume(m.desire, m.hungerSeen);
         b.trips += 1.0f;
         minds[i] = m; bio[i] = b;
@@ -192,12 +180,6 @@ namespace AntSim
         if (!AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) return;
         ForagerMind m = minds[i];
         AntBio b = bio[i];
-        // Unterwegs durstig geworden: Wasser geht vor
-        if (s.seekWater && m.want != ForageSource::Water && b.water < 0.6f * s.thirst && a.foodTrip == 0 && m.drank == 0)
-        {
-            m.want = ForageSource::Water; m.guide = ForageGuide::Search; m.commit = 0; m.lay = 0;
-            minds[i] = m;
-        }
         if (food[i].role == FoodRole::Drink)
         {
             if (m.drank != 1)
@@ -588,12 +570,6 @@ namespace AntSim
         for (int b = 0; b < w.Ants.BroodItems.Length() && b < lf.Length(); b++)
             if (w.Ants.BroodItems[b].stage == Brood::Larva) { need += math::saturate(1.0f - lf[b]); larvae++; }
         ProteinNeed = larvae > 0 ? need / larvae * math::saturate(larvae / 5.0f) : 0.0f;
-        ProteinNeed = math::max(ProteinNeed, 1.0f - w.Motion.Food.ProteinLevel(0, true)); // auch die Königin braucht Eiweiß für Eier
-        // Liegt schon Beute im Nest (bei den Arbeiterinnen), geht kaum noch eine dafür hinaus
-        const NativeArray<float>& mg = w.Motion.Food.Protein;
-        float stock = 0.0f;
-        for (int i = 1; i < n && i < mg.Length(); i++) if (ants[i].state != AntState::Unborn) stock += mg[i];
-        ProteinNeed *= math::saturate(1.0f - stock / (0.6f + 0.06f * (float)larvae));
         for (int k = 0; k < Sources.Length(); k++) Sources[k].drinkers = 0;
         for (int i = 1; i < n; i++)
             if (food[i].role == FoodRole::Drink && Minds[i].source >= 0 && Minds[i].source < Sources.Length()) Sources[Minds[i].source].drinkers++;

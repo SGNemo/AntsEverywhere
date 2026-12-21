@@ -6,7 +6,7 @@ namespace AntSim
 {
     struct YearSettings
     {
-        bool yearOn = true;            // neuer Lebenslauf an (ersetzt alte Eiablage, Brutdauer in Sekunden und Lebensdauer)
+        bool yearOn = false;           // neuer Lebenslauf an (ersetzt alte Eiablage, Brutdauer in Sekunden und Lebensdauer)
         // --- Start der Kolonie
         int startStage = 0;            // 0 = Frühling nach dem 1. Winter, 1 = Gründung (Königin allein), 2 = nach dem 2. Winter (vorgespult)
         float startSkipDays = 0.0f;    // so viele Kolonietage beim Start sofort vorspulen (z. B. 180 = kurz vor dem Winter)
