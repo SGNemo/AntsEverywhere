@@ -610,34 +610,18 @@ namespace AntVis
             AddAphid(out, seat, fwd, nrm, size, (unsigned)k, m::saturate(ap.drop / 0.15f));
         }
 
-        // Beute auf dem Eiweiß-Teller: Fruchtfliege, Mehlwurm-Stück, kleine Grille; schrumpft beim Zerlegen,
-        // wird mit den Tagen dunkler, ab ~1,5 Tagen wächst Schimmel darauf
+        // Beute auf dem Eiweiß-Teller: die Stücke selbst zeichnet die Umgebungs-Komponente des Terrariums (Paket E);
+        // hier nur der Schimmel, der ab ~1,5 Tagen auf liegengebliebener Beute wächst (Lage wie dort: Zelle + Streuung)
         const auto& prey = w.Habitat.PreyItems;
         for (int k = 0; k < prey.Length(); k++)
         {
             const AntSim::Prey& pr = prey[k];
             if (pr.mg <= 0.0f || cut.IsCut(pr.cell, g.size)) continue;
             float left = std::cbrt(m::saturate(pr.mg / m::max(pr.full, 1e-4f)));
-            float decay = m::saturate(pr.ageDays / 3.0f);
             float h1 = AP_Hash01((uint32_t)k, 0xE1), h2 = AP_Hash01((uint32_t)k, 0xE2);
-            float yaw = h1 * 6.283f;
-            float3 fwd(std::cos(yaw), 0.0f, std::sin(yaw));
             float3 plate = g.Center(pr.cell) + float3((h2 - 0.5f) * g.cell, -0.5f * g.cell, (h1 - 0.5f) * g.cell);
             float len = pr.kind == AntSim::PreyKind::FruitFly ? 0.25f : pr.kind == AntSim::PreyKind::Mealworm ? 0.45f : 0.6f;
             len *= m::max(0.35f, left);
-            if (pr.kind == AntSim::PreyKind::Mealworm)
-            {
-                // Mehlwurm-Stück: Larvenform in Beute-Farbe (gelbbraun, Binden), liegt flach
-                AP_Push(out, Part::Larva, plate + float3(0, len * 0.22f, 0), fwd, float3(0, 1, 0), float3(len, len * 0.8f, len),
-                        float4(decay, 0, h2, 5.0f));
-                out.things++;
-            }
-            else
-            {
-                // auf der Seite liegend (Beine zur Seite), wie tote Insekten fallen
-                float3 up = m::normalizesafe(float3(0, 1, 0) + m::cross(float3(0, 1, 0), fwd) * 0.8f, float3(0, 1, 0));
-                AddPrey(out, plate + float3(0, len * 0.16f, 0), fwd, up, len, (unsigned)k, decay);
-            }
             if (pr.ageDays > 1.5f)
             {
                 float amount = m::saturate((pr.ageDays - 1.5f) / 3.0f);
