@@ -22,11 +22,14 @@ namespace ColonyLab
         [DllImport(Lib)] static extern int antsim_set(IntPtr h, [MarshalAs(UnmanagedType.LPUTF8Str)] string k, [MarshalAs(UnmanagedType.LPUTF8Str)] string v);
         [DllImport(Lib)] static extern void antsim_init(IntPtr h, uint seed);
         [DllImport(Lib)] static extern void antsim_step(IntPtr h, int ticks);
+        [DllImport(Lib)] static extern void antsim_bodies(IntPtr h, float dt);
+        [DllImport(Lib)] static extern void antsim_rig(IntPtr h, int detail);
         [DllImport(Lib)] static extern long antsim_tick(IntPtr h);
         [DllImport(Lib)] static extern int antsim_array(IntPtr h, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, out IntPtr ptr, out int length, out int elemSize);
 
         static bool resolverSet;
         IntPtr h;
+        readonly uint seed;
 
         /// <summary>Lädt libantsimc aus SimCore/build (baut colonylab.sh bei --engine cpp mit).</summary>
         public static void SetupLibrary(string toolDir)
@@ -49,6 +52,7 @@ namespace ColonyLab
         public CppEngine(SoilSettings soil, AntSettings ants, MotionSettings motion, uint seed)
         {
             antsim_parallel(Unity.Jobs.IJobParallelForExtensions.Parallel ? 1 : 0);
+            this.seed = seed;
             h = antsim_create();
             Apply(soil, "soil."); Apply(ants, "ants."); Apply(motion, "motion."); Apply(motion.food, "food.");
             antsim_init(h, seed);
@@ -75,11 +79,28 @@ namespace ColonyLab
 
         public void Step(int ticks) => antsim_step(h, ticks);
         public long Tick => antsim_tick(h);
+        /// <summary>Körper einen Bildschritt weiter (wie sim.Motion.ScheduleBodies).</summary>
+        public void Bodies(float dt) => antsim_bodies(h, dt);
+        /// <summary>Rig rechnen (detail = Detailstufe für alle, -1 = unverändert) und in rig kopieren.</summary>
+        public void Rig(AntRigSystem rig, int detail = 1)
+        {
+            antsim_rig(h, detail);
+            rig.Legs = CopyArray("Rig.Legs", rig.Legs);
+            rig.Joints = CopyArray("Rig.Joints", rig.Joints);
+            rig.Detail = CopyArray("Rig.Detail", rig.Detail);
+        }
+        /// <summary>Nur Bewegungszustand kopieren (nach Bodies, ohne Sim-Tick): Motion-Arrays.</summary>
+        public void CopyMotionInto(SimWorld w) => CopyInto(w, motionOnly: true);
 
         /// <summary>Kopiert den kompletten Zustand (alle Arrays wie in "colonylab trace") in die C#-Welt.</summary>
-        public void CopyInto(SimWorld w)
+        public void CopyInto(SimWorld w, bool motionOnly = false)
         {
-            var parts = new (string, object)[] { ("Soil", w.Soil), ("Ants", w.Ants), ("Motion", w.Motion), ("Food", w.Motion.Food) };
+            var parts = motionOnly ? new (string, object)[] { ("Motion", w.Motion) }
+                                   : new (string, object)[] { ("Soil", w.Soil), ("Ants", w.Ants), ("Motion", w.Motion), ("Food", w.Motion.Food) };
+            // Ernährung wird in C# erst beim ersten eigenen Tick eingerichtet: Einstellungen nachtragen
+            if (!motionOnly && w.Motion.Food.Settings == null && w.Motion.Settings != null && antsim_array(h, "Food.Food", out _, out int nFood, out _) != 0 && nFood > 0)
+                w.Motion.Food.Init(w.Motion.Settings.food, w.Ants.Ants.Length, w.Ants.BroodItems.Length, w.Ants.CrowdGrid, seed);
+
             foreach (var (pn, obj) in parts)
             {
                 foreach (var f in obj.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
@@ -119,5 +140,58 @@ namespace ColonyLab
             if (h != IntPtr.Zero) antsim_destroy(h);
             h = IntPtr.Zero;
         }
+    }
+}
+
+namespace ColonyLab
+{
+    /// <summary>
+    /// Rechnet entweder mit dem C++-Kern (Standard) oder mit dem eingefrorenen C#-Kern und hält die
+    /// C#-SimWorld für Auswertung/Bilder aktuell. Für export und motion.
+    /// </summary>
+    sealed class EngineRunner : IDisposable
+    {
+        public readonly SimWorld Sim;
+        readonly CppEngine cpp;
+        public bool UsesCpp => cpp != null;
+
+        public EngineRunner(string engine, AntSim.SoilSettings soil, AntSim.AntSettings ants, AntSim.MotionSettings motion, uint seed)
+        {
+            Sim = new SimWorld();
+            Sim.Init(soil, ants, seed, motion);
+            if (engine == "cpp")
+            {
+                CppEngine.SetupLibrary(Program.ToolDir());
+                cpp = new CppEngine(soil, ants, motion, seed);
+                cpp.CopyInto(Sim);
+            }
+        }
+
+        /// <summary>ticks Sim-Schritte; copy = danach den Zustand in Sim übernehmen (sonst später Sync()).</summary>
+        public void Step(int ticks, bool copy = true)
+        {
+            if (cpp == null) { Sim.Step(ticks); return; }
+            cpp.Step(ticks);
+            if (copy) cpp.CopyInto(Sim);
+        }
+
+        public void Sync() => cpp?.CopyInto(Sim);
+
+        /// <summary>Körper einen Bildschritt weiter.</summary>
+        public void Bodies(float dt)
+        {
+            if (cpp == null) { Sim.Motion.ScheduleBodies(dt, Sim.Ants, Sim.Soil).Complete(); return; }
+            cpp.Bodies(dt);
+            cpp.CopyMotionInto(Sim);
+        }
+
+        /// <summary>Beine/Gelenke für alle Ameisen in voller Detailstufe.</summary>
+        public void Rig(AntRigSystem rig)
+        {
+            if (cpp == null) { rig.Schedule(Sim.Motion, Sim.Ants, Sim.Soil).Complete(); return; }
+            cpp.Rig(rig, 1);
+        }
+
+        public void Dispose() { cpp?.Dispose(); Sim.Dispose(); }
     }
 }

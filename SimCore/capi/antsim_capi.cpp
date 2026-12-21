@@ -1,6 +1,7 @@
 // C-Schnittstelle des Kerns als gemeinsame Bibliothek (libantsimc), damit ColonyLab (C#) den C++-Kern
 // rechnen lassen und seine Auswertung/Bilder unverändert nutzen kann (colonylab ... --engine cpp).
 #include "antsim/SimWorld.h"
+#include "antsim/AntRig.h"
 #include "antsim/SettingsTable.h"
 #include <cstring>
 #include <string>
@@ -21,6 +22,8 @@ namespace
         AntSettings ants;
         MotionSettings motion;
         SimWorld world;
+        AntRigSystem rig;
+        ~Handle() { rig.Dispose(); world.Dispose(); }
     };
 
     template <typename T>
@@ -53,6 +56,20 @@ ANTSIM_API void antsim_init(void* hp, unsigned int seed)
 
 ANTSIM_API void antsim_step(void* hp, int ticks) { ((Handle*)hp)->world.Step(ticks); }
 ANTSIM_API long long antsim_tick(void* hp) { return ((Handle*)hp)->world.Tick; }
+/// Körper/Beine einen Bildschritt weiterrechnen (wie Motion.ScheduleBodies im Spiel).
+ANTSIM_API void antsim_bodies(void* hp, float dt)
+{
+    auto* h = (Handle*)hp;
+    h->world.Motion.ScheduleBodies(dt, &h->world.Ants, &h->world.Soil);
+}
+/// Bein-/Gelenk-Rig für alle Ameisen: Detailstufe setzen (1 = voll) und rechnen.
+ANTSIM_API void antsim_rig(void* hp, int detail)
+{
+    auto* h = (Handle*)hp;
+    h->rig.Ensure(h->world.Ants.Ants.Length());
+    if (detail >= 0) for (int i = 0; i < h->rig.Detail.Length(); i++) h->rig.Detail[i] = (byte)detail;
+    h->rig.Schedule(&h->world.Motion, &h->world.Ants, &h->world.Soil);
+}
 ANTSIM_API int antsim_soil_top(void* hp) { return ((Handle*)hp)->world.Soil.SoilTop; }
 
 /// Zeiger auf ein Zustands-Array, Namen wie in "colonylab trace" (z. B. "Soil.Cells"). 0 = unbekannt.
@@ -69,6 +86,8 @@ ANTSIM_API int antsim_array(void* hp, const char* name, void** ptr, int* length,
     A("Ants", w.Ants, ExitMark) A("Ants", w.Ants, Crowd) A("Ants", w.Ants, Stats) A("Ants", w.Ants, GaitSpeed)
     A("Ants", w.Ants, FoodTrail) A("Ants", w.Ants, Recruit) A("Ants", w.Ants, Food) A("Ants", w.Ants, FoodSources)
     A("Motion", w.Motion, Gait) A("Motion", w.Motion, Speed) A("Motion", w.Motion, Bodies)
+    AntRigSystem& r = ((Handle*)hp)->rig;
+    A("Rig", r, Legs) A("Rig", r, Joints) A("Rig", r, Detail)
     A("Food", w.Motion.Food, Food) A("Food", w.Motion.Food, LarvaFood) A("Food", w.Motion.Food, Sources) A("Food", w.Motion.Food, Stats)
 #undef A
     return 0;

@@ -9,7 +9,7 @@
 >   (sonst kennt `--set` sie nicht), neue `.cpp`-Dateien: `python3 SimCore/tools/sync_unreal.py` (Unreal-Modul).
 > - Neue NativeArray-Felder, die ColonyLab für Bilder braucht: in `Tools/ColonyLab/Src/CppEngine.cs` werden alle
 >   öffentlichen NativeArray-Felder per Name kopiert; im C#-Kern muss das Feld mit gleichem Namen existieren.
-> - `export`/`motion` in ColonyLab laufen noch über den C#-Kern.
+> - `export` und `motion` rechnen ebenfalls mit SimCore (Körper und Beine über `antsim_bodies`/`antsim_rig`).
 
 
 SimCore ist die Simulation (Boden, Ameisen, Laufen, Futter) in C++ **ohne Unreal- und ohne Unity-Abhängigkeit**.
