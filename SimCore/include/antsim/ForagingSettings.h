@@ -16,6 +16,7 @@ namespace AntSim
         float trailHeat = 0.04f;        // je Grad über 25 °C verfliegt der Duft um diesen Anteil schneller (Annahme)
         float forkK = 6.0f;             // k der Wahlformel (k + L)² / ((k + L)² + (k + R)²)
         float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
+        float trailFollow = 0.71f;      // so oft folgt sie am Ausgang einer starken Spur; mit Zufallstreffern (31 %) ergibt das 80 % richtig
         float uTurn = 0.02f;            // auf schwacher Spur: Chance je Entscheidung, umzukehren (Beckers 1992)
         float trailPull = 4.0f;         // wie straff sie der Spur folgt
         // --- Gedächtnis (Grüter 2011)
@@ -34,6 +35,12 @@ namespace AntSim
         float crowdHalf = 0.0598f;      // je Begegnung auf 20 cm: exp(-x); 10 Begegnungen = 45 % weniger (Czaczkes 2013)
         // --- Heimbereichs-Marke
         float homeSaturation = 50.0f;   // nach so vielen Passagen je Zelle gesättigt, verfliegt nicht
+        // --- Was sie holt (aus, solange die Ernährung es nicht aufnimmt)
+        bool seekWater = false;
+        bool seekProtein = false;
+        bool seekAphids = false;        // Honigtau an der Blattlauspflanze
+        float thirst = 0.4f;            // unter diesem Wasserstand (0..1) geht sie Wasser holen (Annahme)
+        float proteinShare = 0.5f;      // so oft sucht eine Sammlerin Eiweiß, wenn alle Larven hungern (Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück

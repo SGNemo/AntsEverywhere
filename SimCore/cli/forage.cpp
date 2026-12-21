@@ -1,5 +1,5 @@
 // antsim forage: misst die Futtersuche gegen die Zahlen aus dem Studien-Dokument.
-//   antsim forage [--hours H] [--seed N] [--ants N] [--every MIN] [--set name=wert]...   Verlauf einer Kolonie
+//   antsim forage [--hours H] [--seed N] [--ants N] [--every MIN] [--hungry] [--serial] [--set name=wert]...   Verlauf einer Kolonie
 //   antsim forage --test   Wahlformel, Gedächtnis, Wunschvolumen, Zerfall, starke Spur gegen keine Spur
 #include "antsim/SimWorld.h"
 #include "antsim/SettingsTable.h"
@@ -131,12 +131,14 @@ int ForageMain(int argc, char** argv, int start)
     Sets s;
     double hours = 1.0, every = 10.0;
     uint seed = 1;
-    bool test = false;
+    bool test = false, hungry = false;
     for (int i = start; i < argc; i++)
     {
         std::string a = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : "";
         if (a == "--test") test = true;
+        else if (a == "--hungry") hungry = true;
+        else if (a == "--serial") Jobs::Parallel = false;
         else if (a == "--hours") { hours = std::atof(v); i++; }
         else if (a == "--every") { every = std::atof(v); i++; }
         else if (a == "--seed") { seed = (uint)std::atoi(v); i++; }
@@ -147,6 +149,9 @@ int ForageMain(int argc, char** argv, int start)
     if (test) return Test(s);
     SimWorld w;
     w.Init(&s.soil, &s.ants, seed, &s.motion);
+    w.Step(1);
+    if (hungry) // mehrere Tage ohne Futter: alle Kröpfe leer
+        for (int i = 1; i < w.Motion.Food.Food.Length(); i++) { w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f; w.Foraging.Minds[i].hungerSeen = 0.8f; }
     std::printf("min  tiere draussen gaenge(ged/spur/suche)  besuche(ged/spur/suche)  spurheim/ohne/hin  ohneFund umkehr gabel  ausgangSpur satt%% hungerSeen\n");
     double step = every * 60.0;
     for (double t = 0; t < hours * 3600.0; t += step)
