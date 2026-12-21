@@ -62,7 +62,7 @@ namespace
             {3, "duftspur", "Duftspur", "Lebensdauer 47 min; auf starker Spur ~77 % richtig, ohne Spur 31 %", {"foragingOn"}, "forage"},
             {4, "quellen", "Zwei Quellen", "1 M gegen 0,1 M Zucker: Kolonie wählt die reichere Quelle", {"habitatOn", "foragingOn"}, ""},
             {5, "gedaechtnis", "Gedächtnis", "75 % richtig nach 1 Besuch, 95 % nach 3", {"foragingOn"}, "forage"},
-            {6, "rekrutierung", "Rekrutierung", "sattes Nest rekrutiert nicht; Massenrekrutierung erst ab ~75 Arbeiterinnen", {"foragingOn"}, ""},
+            {6, "rekrutierung", "Rekrutierung", "sattes Nest rekrutiert nicht; Massenrekrutierung erst ab ~75 Arbeiterinnen", {"foragingOn"}, "rekrut"},
             {7, "klein", "Kleine, hungrige Kolonie", "13 Arbeiterinnen: 22–42 Besuche an der Zuckerquelle in 4 h", {"habitatOn", "foragingOn"}, "klein"},
             {8, "brut", "Brutdauer", "Ei bis Arbeiterin 37 d bei 25 °C, 74 d bei 20 °C; kein Schlupf bei 15 °C", {"yearOn"}, "jahr", true},
             {9, "wachstum", "Wachstum", "18 ± 8 Arbeiterinnen nach dem 1. Winter, 250 ± 79 nach dem 2.", {"yearOn"}, "jahr", true},
@@ -499,10 +499,51 @@ namespace
         return {r};
     }
 
+    // ---------------------------------------------------------------- Versuch "rekrut" (Test 6)
+    // Drei Kolonien, Z = 1, 2 h: 30 hungrige, 150 hungrige, 150 satte. Gemessen: Anteil der Gänge, die einer Spur folgen
+    // (Massenrekrutierung), und Anteil der Heimwege mit Futter, auf denen Spur gelegt wird (sattes Nest: kaum).
+    // Grenzen sind Annahmen: klein < 25 % Spur-Starts, groß ≥ 40 %, satt ≤ 20 % Heimwege mit Spur.
+    struct RecruitResult { double trailStarts = 0, layHome = 0; int trips = 0, homes = 0; };
+
+    RecruitResult RecruitRun(const Opt& o, int n, bool hungry)
+    {
+        std::string nm = Fmt("rekrut%d%s", n, hungry ? "h" : "s");
+        Lab L(o, nm.c_str(), {{"antCount", std::to_string(n)}, {"startWorkers", std::to_string(n)}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        if (hungry)
+            for (int i = 1; i < w.Motion.Food.Food.Length(); i++)
+            {
+                w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f;
+                if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].hungerSeen = 0.8f;
+            }
+        L.RunTo(o.quick ? 1.0 : 2.0, 1.0, []() {});
+        const auto& S = w.Foraging.Stats;
+        RecruitResult r;
+        r.trips = S[ForageStat::Trips];
+        r.homes = S[ForageStat::LayHome] + S[ForageStat::NoLayHome];
+        r.trailStarts = r.trips > 0 ? (double)S[ForageStat::StartTrail] / r.trips : 0.0;
+        r.layHome = r.homes > 0 ? (double)S[ForageStat::LayHome] / r.homes : 0.0;
+        return r;
+    }
+
+    std::vector<Row> RunRekrut(const Opt& o, const std::vector<int>&)
+    {
+        RecruitResult small = RecruitRun(o, 30, true), big = RecruitRun(o, 150, true), full = RecruitRun(o, 150, false);
+        Row r; r.nr = 6;
+        r.ist = Fmt("hungrig 30: %.0f %% der %d Gänge auf Spur; hungrig 150: %.0f %% von %d; satt 150: Spur auf %.0f %% von %d Heimwegen",
+                    100 * small.trailStarts, small.trips, 100 * big.trailStarts, big.trips, 100 * full.layHome, full.homes);
+        r.note = "Grenzen (Annahme): klein < 25 %, groß ≥ 40 % Spur-Starts, satt ≤ 20 % Heimwege mit Spur";
+        if (o.quick) r.note += "; --quick: 1 statt 2 h";
+        bool ok = small.trailStarts < 0.25 && big.trailStarts >= 0.40 && big.trips >= 10 && full.layHome <= 0.20;
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
     using RunFn = std::vector<Row> (*)(const Opt&, const std::vector<int>&);
     const std::map<std::string, RunFn>& Runs()
     {
-        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}};
+        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}};
         return r;
     }
 
