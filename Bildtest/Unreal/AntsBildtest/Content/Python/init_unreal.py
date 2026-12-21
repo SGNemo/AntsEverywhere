@@ -84,7 +84,12 @@ def goto_cam(name):
 
 
 def slow_camera():
-    """Das Terrarium ist nur ~30 cm groß: Editor-Kamera und Mausrad deutlich langsamer stellen."""
+    """Das Terrarium ist nur ~30 cm groß: Editor-Kamera und Mausrad deutlich langsamer stellen,
+    und die Nahgrenze von 10 cm auf 2 mm, sonst verschwindet beim Heranfahren der Sand."""
+    try:
+        unreal.SystemLibrary.execute_console_command(None, "r.SetNearClipPlane 0.2")
+    except Exception as e:  # noqa: BLE001
+        unreal.log_warning("[Bildtest] Nahgrenze: %s" % e)
     try:
         st = unreal.get_default_object(unreal.LevelEditorViewportSettings)
     except Exception:  # noqa: BLE001
