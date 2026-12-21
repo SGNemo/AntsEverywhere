@@ -11,8 +11,12 @@
 //   antsim verkehr [--seed N] [--hours H] [--set ...]
 //        Verkehr im Gang und Tempo nach Wärme: Anteil der Ameisen im Nest, die in einem überfüllten Gangstück stehen,
 //        mittlere Belegung je Kapazität, Tempo-Faktor nach Temperatur (Vergleich: --set motion.traffic=0).
+//   antsim ernaehrung [--seed N] [--hours H] [--old] [--set ...]
+//        Energiebilanz je Tier (Studien-Dokument): Verbrauch J/Kolonietag je Rolle, Fett, Wasser, Kropf, Eiweiß,
+//        Larven-Futterstand, Trinken/Melken/Beute. --old = Hungerprobe: Halter nimmt Zucker, Beute und Läuse weg.
 //   antsim params   alle einstellbaren Werte mit Standard
 #include "antsim/SimWorld.h"
+#include "antsim/Habitat.h"
 #include "antsim/SettingsTable.h"
 #include "antsim/AntRig.h"
 #include "antsim/SoilSdf.h"
@@ -257,6 +261,79 @@ namespace
         return 0;
     }
 
+    /// Energiebilanz je Tier: Mittelwerte je Rolle, Verbrauch, Futterwege. --old = Hungerprobe (kein Futter).
+    int Ernaehrung(const Options& o)
+    {
+        Settings s;
+        if (!MakeSettings(o, s)) return 2;
+        SimWorld w;
+        w.Init(&s.soil, &s.ants, o.seed, &s.motion);
+        bool hunger = o.old;
+        if (hunger)
+        {
+            w.Habitat.Keeper(KeeperAction::Endless, 0.0f);
+            w.Habitat.Keeper(KeeperAction::Sugar, -1.0f);
+            w.Habitat.Keeper(KeeperAction::Insect, -1.0f);
+            w.Habitat.Keeper(KeeperAction::Aphids, 0.0f);
+        }
+        long long total = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
+        long long every = (long long)(300.0 / SimWorld::TickSeconds);
+        const FoodSettings& fs = s.motion.food;
+        auto energy = [&](int i) {
+            const AntFood& f = w.Motion.Food.Food[i];
+            float m = w.Motion.Food.CropMolar.Length() > i ? w.Motion.Food.CropMolar[i] : 1.0f;
+            return (double)w.Bio[i].fat + (double)f.crop * fs.sugarEnergy * m * w.Clock.book;
+        };
+        w.Step(1); // legt die Ernährung an
+        int n = w.Ants.Ants.Length();
+        std::vector<double> e0(n, 0.0);
+        std::vector<int> st0(n, -1);
+        double day0 = w.Clock.day;
+        for (int i = 0; i < n; i++) e0[i] = energy(i);
+        std::printf("Ernährung, Seed %u, Z = %.0f, book = %.1f, %s\n", o.seed, s.ants.colony.timeLapse, w.Clock.book, hunger ? "Hungerprobe (kein Zucker, keine Beute, keine Läuse)" : "Futter reichlich");
+        std::printf("%7s %6s | %5s %5s %5s | %5s %5s %5s %5s | %5s %5s %5s | %6s %6s\n", "h", "Tage", "nInn", "nSam", "Lar",
+                    "FettI", "FettS", "Wass", "rF", "Kropf", "Sätt", "Eiw", "LarvF", "Trink");
+        for (long long done = 0; done < total; done += every)
+        {
+            w.Step((int)std::min(every, total - done));
+            double sum[2] = {0, 0}, fat[2] = {0, 0}, hum = 0, water = 0, crop = 0, res = 0, prot = 0; int cnt[2] = {0, 0}, all = 0;
+            for (int i = 0; i < n; i++)
+            {
+                const Ant& a = w.Ants.Ants[i];
+                if (a.state == AntState::Unborn || a.state == AntState::Queen) continue;
+                int r = a.state == AntState::Forage ? 1 : 0;
+                cnt[r]++; fat[r] += w.Bio[i].fat; all++;
+                if (r == 0) hum += w.Habitat.HumidityAt(w, a.cell, false);
+                water += w.Bio[i].water; crop += w.Motion.Food.Food[i].crop; res += w.Motion.Food.Food[i].reserve;
+                prot += w.Motion.Food.Protein.Length() > i ? w.Motion.Food.Protein[i] : 0.0f;
+            }
+            double lf = 0; int nl = 0;
+            for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
+                if (w.Ants.BroodItems[b].stage == Brood::Larva) { lf += w.Motion.Food.LarvaFood[b]; nl++; }
+            std::printf("%7.2f %6.2f | %5d %5d %5d | %5.2f %5.2f %5.2f %5.2f | %5.2f %5.2f %5.3f | %6.2f %6d\n", w.SimulatedSeconds() / 3600.0, w.Clock.day - day0,
+                        cnt[0], cnt[1], nl, cnt[0] ? fat[0] / cnt[0] : 0.0, cnt[1] ? fat[1] / cnt[1] : 0.0, all ? water / all : 0.0, cnt[0] ? hum / cnt[0] : 0.0,
+                        all ? crop / all : 0.0, all ? res / all : 0.0, all ? prot / all : 0.0, nl ? lf / nl : 0.0, w.Motion.Food.Stats[FoodStat::Drinks]);
+            (void)sum;
+        }
+        // Verbrauch je Tier und Kolonietag (nur in der Hungerprobe eindeutig: kein Zufluss)
+        double days = std::max(1e-6, w.Clock.day - day0);
+        double use[2] = {0, 0}; int un[2] = {0, 0};
+        for (int i = 0; i < n; i++)
+        {
+            const Ant& a = w.Ants.Ants[i];
+            if (a.state == AntState::Unborn || a.state == AntState::Queen) continue;
+            int r = a.state == AntState::Forage ? 1 : 0;
+            use[r] += (e0[i] - energy(i)) / days; un[r]++;
+        }
+        std::printf("Energie-Abnahme je Tier und Kolonietag: Innendienst %.2f J, Sammlerinnen %.2f J  (Doc: 0,4 / 0,65 J)\n",
+                    un[0] ? use[0] / un[0] : 0.0, un[1] ? use[1] / un[1] : 0.0);
+        std::printf("Habitat: Entnahmen %d, Läuse betastet %d, gefressen %d, Beute geholt %d\n", w.Habitat.Stats[HabitatStat::Drinks],
+                    w.Habitat.Stats[HabitatStat::Taps], w.Habitat.Stats[HabitatStat::AphidsEaten], w.Habitat.Stats[HabitatStat::PreyCuts]);
+        std::printf("Teilen %d, Larven gefüttert %d, Königin gefüttert %d\n", w.Motion.Food.Stats[FoodStat::Shares], w.Motion.Food.Stats[FoodStat::LarvaFeeds], w.Motion.Food.Stats[FoodStat::QueenFeeds]);
+        std::printf("Prüfsumme %016llX\n", StateHash(w));
+        return 0;
+    }
+
     /// Eindringtiefen der gezeichneten Körper (cm) in einem Frame.
     struct Clip
     {
@@ -419,6 +496,7 @@ int main(int argc, char** argv)
     else if (cmd == "bodies") rc = Bodies(o);
     else if (cmd == "habitat") { Settings s; if (MakeSettings(o, s)) rc = HabitatCheck(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "verkehr") rc = Verkehr(o);
+    else if (cmd == "ernaehrung") rc = Ernaehrung(o);
     else if (cmd == "jahr") { Settings s; rc = MakeSettings(o, s) ? YearCommand(s.ants.year, 40, 8) : 2; }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());
     Jobs::Shutdown();

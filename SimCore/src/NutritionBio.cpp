@@ -1,0 +1,226 @@
+// Energiebilanz je Tier nach dem Studien-Dokument (Abschnitt "Ernährung je Tier"), Teil von NutritionJob.
+// - Verbrauch in Joule je Kolonietag (Clock.dayStep): Ruhe 0,26 J/Tag bei 25 °C (3 µW), Laufen ×walkFactor,
+//   ×2,07 je +10 °C. Bezahlt wird erst aus dem Kropf (1 µl 1-molare Zuckerlösung = 5,6 J), dann aus dem Fett.
+//   Innendienst mit leerem Kropf spart auf ein Drittel. Fett 0 oder Wasser 0 = Tod (das entscheidet ColonyYear).
+// - Mengen je Handlung (Schluck, Fütterung, Beutestück) zählen book-fach (Clock.book), Verbrauch nicht.
+// - Wasser: sinkt in trockener Luft in 0,5 Tagen, in feuchter Nestluft in 20 Tagen von 1 auf 0; Trinken an der
+//   Wasserschale und verdauter Kropfinhalt füllen nach.
+// - Eiweiß (mg): Sammlerinnen schneiden Stücke von Beute ab oder fressen Blattläuse, geben es im Nest weiter;
+//   Larven und Königin brauchen es. Zucker kommt aus der Zuckerschale und von den Läusen (Honigtau, 0,24 mol/l).
+#include "antsim/Nutrition.h"
+#include "antsim/AntMotion.h"
+#include "antsim/AntSystem.h"
+#include "antsim/AntJobs.h"
+#include "antsim/AntBio.h"
+#include "antsim/SimWorld.h"
+#include "antsim/Habitat.h"
+
+namespace AntSim
+{
+    namespace
+    {
+        constexpr int DrinkAphid = 1000; // partner beim Trinken: Laus-Nummer + 1000
+        constexpr int DrinkPrey = 2000;  // Beutestück + 2000
+    }
+
+    float Nutrition::ProteinLevel(int i, bool queen) const
+    {
+        if (!Protein.IsCreated() || i < 0 || i >= Protein.Length()) return 1.0f;
+        return math::saturate(Protein[i] / (queen ? fp.queenProteinFull : fp.preyLoad));
+    }
+
+    bool NutritionJob::HasProtein() const
+    {
+        if (habitat == nullptr) return false;
+        return habitat->Item(HabitatItem::Protein).kind == HabitatItem::Protein || habitat->Item(HabitatItem::Plant).kind == HabitatItem::Plant;
+    }
+
+    float NutritionJob::Metabolize(int i, const Ant& a, AntFood& f)
+    {
+        AntBio b = bio[i];
+        bool queen = a.state == AntState::Queen;
+        bool forager = a.state == AntState::Forage;
+        float s = a.size > 0.0f ? a.size : 1.0f;
+        float body = s * s * s;
+        float ref = p.refVolume * body;
+        float fatMax = queen ? 4.0f * p.fatInside * body : forager ? p.fatForager : p.fatInside;
+        if (f.alive == 0 && queen) b.fat = math::max(b.fat, fatMax); // Königin: große Gründungsreserve
+        f.alive = 1;
+
+        bool outside = AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
+        float t = world != nullptr ? world->Habitat.TemperatureAt(*world, a.cell) : 25.0f;
+        bool moving = gait[i].speed > 0.05f;
+        float power = p.restPower * body * (moving ? p.walkFactor : 1.0f) * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
+        // Innendienst und Königin mit leerem Kropf werden still und sparen (Studien-Dokument: Verbrauch auf ein Drittel)
+        if (!forager && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
+        float need = power * dayStep;
+
+        // Erst aus dem Kropf (Zucker, mit book gebucht), Rest aus dem Fett
+        float jPerUl = p.sugarEnergy * math::max(0.0f, cropMolar[i]) * book;
+        if (f.crop > 0.0f && jPerUl > 0.0f)
+        {
+            float ul = math::min(f.crop, need / jPerUl);
+            f.crop -= ul;
+            need -= ul * jPerUl;
+            b.water += ul * book * p.waterPerUl; // die Flüssigkeit aus dem Kropf löscht auch Durst
+        }
+        b.fat = math::max(0.0f, b.fat - need);
+        // Mit gut gefülltem Kropf Fett aufbauen (bis zur Obergrenze der Rolle)
+        if (f.crop > 0.5f * ref && b.fat < fatMax && jPerUl > 0.0f)
+        {
+            float gain = math::min(p.fatGain * body * dayStep, fatMax - b.fat);
+            float ul = math::min(f.crop - 0.5f * ref, gain / jPerUl);
+            f.crop -= ul;
+            b.fat += ul * jPerUl;
+        }
+        // Wasser: trockene Raumluft 0,5 Tage, feuchte Nestluft 20 Tage, dazwischen geometrisch
+        float hum = world != nullptr ? world->Habitat.HumidityAt(*world, a.cell, outside) : (outside ? 0.5f : 0.95f);
+        float wet = math::saturate((hum - p.airDry) / (p.airHumid - p.airDry));
+        float days = p.dryDays * math::pow(p.nestDays / p.dryDays, wet);
+        b.water = math::saturate(b.water - dayStep / days);
+        // Durst: aus dem eigenen Kropf trinken (der Zucker darin geht ins Fett, Überschuss wird veratmet)
+        if (b.water < 0.9f && f.crop > 0.1f * ref)
+        {
+            float ul = math::min(math::min(f.crop - 0.1f * ref, (0.9f - b.water) / (book * p.waterPerUl)), p.cropDrink * body * dayStep);
+            f.crop -= ul;
+            b.water += ul * book * p.waterPerUl;
+            b.fat = math::min(fatMax, b.fat + ul * jPerUl);
+        }
+        if (queen) protein[i] = math::max(0.0f, protein[i] - p.queenProteinUse * dayStep);
+
+        // Sättigung für Betteln, Rekrutierung und Tempo: vor allem der Kropf, dazu das Fett
+        f.reserve = math::saturate(0.6f * math::saturate(f.crop / (0.5f * ref)) + 0.4f * math::saturate(b.fat / fatMax));
+        bio[i] = b;
+        return power;
+    }
+
+    void NutritionJob::LarvaHunger()
+    {
+        for (int b = 0; b < brood.Length(); b++)
+        {
+            if (brood[b].stage != Brood::Larva) { larvaFood[b] = 0.7f; continue; }
+            // Gestoppte Larven (Larvenruhe) brauchen kaum Futter: Flag kommt aus dem Jahreslauf (larvaRest, leer = keine)
+            bool rest = larvaRest.Length() > b && larvaRest[b] != 0;
+            float days = p.larvaDays * (rest ? 10.0f : 1.0f);
+            larvaFood[b] = math::max(0.0f, larvaFood[b] - dayStep / days);
+        }
+    }
+
+    /// An Zuckerschale, Wasserschale, Blattläusen oder Beute? Dann trinken, melken oder ein Stück abschneiden.
+    bool NutritionJob::TryHabitat(int i, const Ant& a, AntFood f)
+    {
+        float cap = Capacity(a);
+        if (habitat == nullptr) return TryDrink(i, a, f, cap); // ohne feste Umgebung: alte Futterstelle
+        if (!AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) return false;
+        const AntBio& b = bio[i];
+        float s = a.size > 0.0f ? a.size : 1.0f;
+        float body = s * s * s;
+        float desired = math::min(p.cropMax * body, math::max(0.1f, b.desiredVolume) * body);
+        float jitter = 0.8f + 0.4f * f.rng.NextFloat();
+        int kind = 0, partner = -1;
+        float timer = 0.0f;
+        // Durst zuerst: Wasserschale
+        if (b.water < 0.6f && habitat->InReach(HabitatItem::Water, a.cell) && habitat->Item(HabitatItem::Water).amount > 0.01f)
+        {
+            float ul = (1.0f - b.water) / (p.waterPerUl * book);
+            kind = HabitatItem::Water; partner = HabitatItem::Water;
+            timer = math::max(5.0f, ul / p.drinkRate) * jitter;
+        }
+        // Sammlerin am Teller: Stück Beute abschneiden
+        if (kind == 0 && a.state == AntState::Forage && protein[i] < 0.5f * p.preyLoad)
+        {
+            int k = habitat->FindPrey(a.cell);
+            if (k >= 0) { kind = HabitatItem::Protein; partner = DrinkPrey + k; timer = p.preyTime * jitter; }
+        }
+        if (kind == 0 && f.crop < 0.5f * desired)
+        {
+            if (habitat->InReach(HabitatItem::SugarWater, a.cell) && habitat->Item(HabitatItem::SugarWater).amount > 0.01f)
+            {
+                kind = HabitatItem::SugarWater; partner = HabitatItem::SugarWater;
+                timer = (desired - f.crop) / p.drinkRate * jitter; // großer Tropfen: 70–94 s für 0,75 µl
+            }
+            else
+            {
+                int k = habitat->FindAphid(a.cell);
+                if (k >= 0)
+                {
+                    bool otherSugar = habitat->Item(HabitatItem::SugarWater).amount > 0.01f;
+                    if (protein[i] < 0.5f * p.preyLoad && habitat->WantsToEat(f.rng, otherSugar))
+                    {
+                        protein[i] += habitat->EatAphid(k); // Laus fressen: Eiweiß
+                        f.cooldown = 2.0f;
+                        food[i] = f;
+                        stats[FoodStat::Drinks]++;
+                        return true;
+                    }
+                    kind = HabitatItem::Plant; partner = DrinkAphid + k; timer = p.tapTime * jitter;
+                }
+            }
+        }
+        if (kind == 0) { food[i] = f; return false; }
+        f.role = FoodRole::Drink;
+        f.partner = partner;
+        f.timer = timer;
+        f.rate = p.drinkRate;
+        food[i] = f;
+        stats[FoodStat::Drinks]++;
+        return true;
+    }
+
+    /// Trinken, Melken, Abschneiden weiterführen. true = fertig.
+    bool NutritionJob::ContinueHabitat(int i, const Ant& a, AntFood& f)
+    {
+        stats[FoodStat::DrinkTicks]++;
+        AntBio b = bio[i];
+        float s = a.size > 0.0f ? a.size : 1.0f;
+        float body = s * s * s;
+        float desired = math::min(p.cropMax * body, math::max(0.1f, b.desiredVolume) * body);
+        bool end = f.timer <= 0.0f || habitat == nullptr;
+        if (habitat == nullptr) return true;
+        if (f.partner == HabitatItem::SugarWater)
+        {
+            float want = math::min(p.drinkRate * dt, math::max(0.0f, desired - f.crop));
+            float got = habitat->Drink(HabitatItem::SugarWater, want);
+            float m = habitat->Item(HabitatItem::SugarWater).molar;
+            if (got > 0.0f) cropMolar[i] = (f.crop * cropMolar[i] + got * m) / (f.crop + got);
+            f.crop += got;
+            if (got < 0.5f * want || f.crop >= desired - 1e-4f) end = true;
+        }
+        else if (f.partner == HabitatItem::Water)
+        {
+            float got = habitat->Drink(HabitatItem::Water, p.drinkRate * dt);
+            b.water = math::saturate(b.water + got * book * p.waterPerUl);
+            bio[i] = b;
+            if (got <= 0.0f || b.water >= 1.0f) end = true;
+        }
+        else if (f.partner >= DrinkPrey)
+        {
+            if (end) protein[i] += habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad);
+        }
+        else if (f.partner >= DrinkAphid)
+        {
+            if (end)
+            {
+                float space = math::max(0.0f, desired - f.crop);
+                float got = habitat->TapAphid(f.partner - DrinkAphid, math::min(0.15f, space));
+                float m = habitat->Item(HabitatItem::Plant).molar;
+                if (got > 0.0f) cropMolar[i] = (f.crop * cropMolar[i] + got * m) / (f.crop + got);
+                f.crop += got;
+            }
+        }
+        else end = true;
+        return end;
+    }
+
+    /// Mit dem Kropfinhalt wandert ein passender Teil des Eiweißes zur Empfängerin (Beute wird im Nest weitergereicht).
+    void NutritionJob::ShareExtras(int donor, int receiver, float give)
+    {
+        if (ants[donor].state == AntState::Queen) return;
+        float crop = food[donor].crop;
+        float frac = crop > 1e-4f ? math::saturate(give / crop) : 0.5f;
+        if (ants[donor].state == AntState::Forage) frac = math::max(frac, 0.5f); // Sammlerin gibt die Beute ab
+        float moved = protein[donor] * frac;
+        protein[donor] -= moved;
+        protein[receiver] += moved;
+    }
+}

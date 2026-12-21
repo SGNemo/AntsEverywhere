@@ -36,6 +36,36 @@ namespace AntSim
         float allogroomRate = 0.004f;   // Ruhende putzen eine Nachbarin mit dieser Chance je s
         float allogroomTime = 8.0f;     // typische Dauer des Putzens einer Nestgenossin in s
         float contactCells = 2.0f;      // Köpfe gelten in diesem Abstand (Zellen = mm) als in Reichweite
+
+        // ---- Energiebilanz nach dem Studien-Dokument (Abschnitt "Ernährung je Tier"), Kolonieuhr statt hungerTime
+        bool bioOn = true;              // Aus = alter Zeitraffer-Hunger (hungerTime), sonst Joule, Fett, Wasser, Eiweiß
+        float cropMax = 1.8f;           // Kropf höchstens so viele µl (gefüllt wird nur bis zum Wunschvolumen, AntBio)
+        float refVolume = 0.77f;        // üblicher Kropf (µl): Bezug für "wie voll" (Wunschvolumen 0,64–0,90)
+        float sugarEnergy = 5.6f;       // J je µl einer 1-molaren Zuckerlösung
+        float restPower = 0.26f;        // Ruhestoffwechsel in J je Kolonietag bei 25 °C (3 µW)
+        float walkFactor = 7.0f;        // Laufen kostet so viel mehr als Ruhe
+        float metabQ10 = 2.07f;         // Verbrauch je +10 °C
+        float emptyThrottle = 0.333f;   // Innendienst mit leerem Kropf spart: Verbrauch auf diesen Anteil
+        float fatInside = 8.0f;         // Fettreserve (J), bis zu der Innendienst-Tiere aufbauen
+        float fatForager = 2.5f;        // dasselbe für Sammlerinnen
+        float fatGain = 0.3f;           // so viele J je Kolonietag baut ein Tier mit gut gefülltem Kropf als Fett auf (Annahme)
+        float dryDays = 0.5f;           // Wasserhaushalt 1 → 0 in so vielen Kolonietagen in trockener Luft
+        float nestDays = 20.0f;         // dasselbe in feuchter Nestluft
+        float airDry = 0.5f;            // bis zu dieser rel. Luftfeuchte gilt die Luft als trocken (dryDays)
+        float airHumid = 0.75f;         // ab dieser als feuchte Nestluft (nestDays); dazwischen geometrisch
+        float waterPerUl = 1.33f;       // so viel Wasserhaushalt bringt 1 µl Getrunkenes (0,75 µl = voll)
+        float cropDrink = 2.0f;         // Durstige nehmen bis zu so viele µl je Kolonietag aus dem eigenen Kropf auf (Flüssigfutter ist auch Wasser)
+        float preyLoad = 0.3f;          // mg Eiweiß, die eine Sammlerin je Gang vom Beutestück abschneidet (Annahme)
+        float preyTime = 20.0f;         // so viele s dauert das Abschneiden
+        float tapTime = 8.0f;           // so viele s dauert das Betasten einer Blattlaus
+        float larvaDays = 1.5f;         // so viele Kolonietage bleibt eine satte Larve ohne Futter satt (gestoppte: 10×)
+        float larvaProtein = 0.16f;     // mg Eiweiß machen eine Larve von hungrig zu satt (1 mg je Arbeiterin über 9,5 Tage)
+        float larvaBite = 0.04f;        // mg Eiweiß je Fütterung (wird mit book gebucht; so groß, dass Ammen im Zeitraffer nachkommen)
+        float larvaSugarShare = 0.3f;   // Fütterung ohne Eiweiß (nur Kropfinhalt) zählt so viel wie ein Eiweißbissen (Annahme)
+        float larvaSip = 0.0015f;       // µl Kropfinhalt je Fütterung (1,5 nl)
+        float larvaFeedBio = 11.0f;     // Larve füttern dauert so viele s (11 ± 2)
+        float queenProteinFull = 0.5f;  // mg Eiweiß: Königin gilt als voll versorgt
+        float queenProteinUse = 0.2f;   // mg Eiweiß je Kolonietag für Eier (Annahme)
     };
 
     /// Einstellungen der Bewegungsschicht: wie Ameisen laufen, anhalten, tasten, sich putzen und begegnen (Gang),
