@@ -243,7 +243,19 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	// BodyDt < 0: Körper wurden schon anderswo bewegt (z. B. im Hintergrund zusammen mit den Sim-Ticks)
 	// Körper-Kollision nur nahe der Kamera voll rechnen (weiter weg billig), 0 = alle
 	World.Motion.CollideFocus = CameraSim;
-	World.Motion.CollideRadius = FMath::Max(0.f, CollideRadius);
+	float Radius = CollideRadius;
+	if (Radius < 0.f)
+	{
+		// automatisch: halber Abstand der Kamera zum Erdblock, 3..8 cm (nah an der Scheibe nur wenige Ameisen voll)
+		const AntSim::GridInfo& G = World.Soil.Grid;
+		const FVector3f Lo(G.origin.x, G.origin.y, G.origin.z);
+		const FVector3f Hi = Lo + FVector3f((float)G.size.x, (float)G.size.y, (float)G.size.z) * G.cell;
+		const FVector3f C(CameraSim.x, CameraSim.y, CameraSim.z);
+		const FVector3f Q(FMath::Clamp(C.X, Lo.X, Hi.X), FMath::Clamp(C.Y, Lo.Y, Hi.Y), FMath::Clamp(C.Z, Lo.Z, Hi.Z));
+		Radius = FMath::Clamp(0.5f * FVector3f::Distance(C, Q), 3.f, 8.f);
+	}
+	World.Motion.CollideRadius = Radius;
+	LastCollideRadius = Radius;
 	if (BodyDt >= 0.f) World.Motion.ScheduleBodies(BodyDt, &World.Ants, &World.Soil);
 	Rig.Ensure(World.Ants.Ants.Length());
 	AntVis::SelectDetail(World, Rig, CameraSim, DetailDistance, MaxDetailed);

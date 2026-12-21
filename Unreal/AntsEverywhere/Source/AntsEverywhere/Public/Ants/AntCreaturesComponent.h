@@ -34,8 +34,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") float FarDistance = 60.f;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bCastShadows = true;
 	/// Körper-Kollision (Ameise/Brut/Sand) nur bis zu diesem Abstand von der Kamera voll rechnen (Sim-cm);
-	/// weiter weg nur billig aus dem Sand holen. 0 = alle Ameisen voll.
-	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung", meta = (ClampMin = "0")) float CollideRadius = 12.f;
+	/// weiter weg nur billig aus dem Sand holen. 0 = alle Ameisen voll; < 0 = automatisch: halber Abstand der Kamera
+	/// zum Erdblock, begrenzt auf 3..8 cm.
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") float CollideRadius = -1.f;
 	/// Falls Ameisen "von innen" (durchsichtig, Rückseiten) erscheinen: umschalten, dann werden die Formen neu gebaut.
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bFlipWinding = false;
 	/// Königin mit eigenen Formen (große Brust mit Flügelansätzen, großer Hinterleib).
@@ -63,6 +64,7 @@ public:
 	int32 LastNear = 0, LastMid = 0, LastFar = 0, LastCarrying = 0, LastInstances = 0;
 	int32 GetDetailedAnts() const { return LastNear; }
 	float LastMilliseconds = 0.f;
+	float LastCollideRadius = 0.f; // zuletzt benutzter Kollisions-Radius (cm)
 
 	virtual void BeginDestroy() override;
 
