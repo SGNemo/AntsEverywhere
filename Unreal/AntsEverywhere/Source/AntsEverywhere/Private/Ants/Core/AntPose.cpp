@@ -383,12 +383,9 @@ namespace AntVis
             if (cut.IsCut(br.cell, g.size)) continue;
             int key = g.Index(br.cell);
             int k = perCell[key]++;
-            float ang = k * 2.39996f + AP_Hash01((uint32_t)key, 3) * 6.283f;
-            // Abstand nach Größe: Eier kleben als Paket dicht, Puppen brauchen mehr Platz; höchstens 3 Lagen
-            float spacing = br.stage == AntSim::Brood::Egg ? 0.13f : br.stage == AntSim::Brood::Larva ? 0.22f : 0.30f;
-            float rad = g.cell * spacing * std::sqrt((float)k);
-            float layer = (float)m::min(2, k / 19) * g.cell * (br.stage == AntSim::Brood::Egg ? 0.08f : 0.2f);
-            float3 pos = g.Center(br.cell) + float3(std::cos(ang) * rad, -g.cell * 0.5f + layer, std::sin(ang) * rad);
+            // Lage im Häufchen: dieselbe Formel wie die Körper-Kollision (AntMotion, PartHashJob::BroodPos),
+            // damit Ameisen genau dort an der Brut anstoßen, wo sie gezeichnet wird
+            float3 pos = AntSim::PartHashJob::BroodPos(g, br.cell, k);
             float dur = br.stage == AntSim::Brood::Egg ? ps.eggSeconds : br.stage == AntSim::Brood::Larva ? ps.larvaSeconds : ps.pupaSeconds;
             float food = larvaFood.Length() > bi ? larvaFood[bi] : 0.5f;
             float roll = (AP_Hash01((uint32_t)bi, 5) - 0.5f) * 1.6f;

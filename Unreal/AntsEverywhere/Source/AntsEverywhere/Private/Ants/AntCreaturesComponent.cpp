@@ -240,7 +240,8 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	}
 
 	// Körper bewegen (nur fürs Zeichnen), Ameisen mit Beinen auswählen, Beine und Fühler stellen
-	World.Motion.ScheduleBodies(BodyDt, &World.Ants, &World.Soil);
+	// BodyDt < 0: Körper wurden schon anderswo bewegt (z. B. im Hintergrund zusammen mit den Sim-Ticks)
+	if (BodyDt >= 0.f) World.Motion.ScheduleBodies(BodyDt, &World.Ants, &World.Soil);
 	Rig.Ensure(World.Ants.Ants.Length());
 	AntVis::SelectDetail(World, Rig, CameraSim, DetailDistance, MaxDetailed);
 	Rig.Schedule(&World.Motion, &World.Ants, &World.Soil);

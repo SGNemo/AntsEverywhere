@@ -32,7 +32,7 @@ public:
 	{
 		int32 Phase;
 		float T, FrameMs, GameMs, RenderMs, RhiMs, GpuMs;
-		float SimTaskMs, SimWaitMs, RemeshMs, MeshBuildMs, CreaturesMs, PherMs, Speed;
+		float SimTaskMs, SimWaitMs, RemeshMs, MeshBuildMs, BodyMs, CreaturesMs, PherMs, Speed;
 		int32 SimTicks, RemeshChunks, DirtyLeft, Near, Mid, Far, Instances;
 		float CameraDistance;
 	};
