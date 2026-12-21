@@ -115,6 +115,7 @@ namespace AntSim
         NativeArray<byte> chunkWet;      // je Brick (8³ Zellen, SoilUtil.WetBrick): 1 = Feuchte beim nächsten Mal neu rechnen
         NativeArray<byte> chunkResult;   // Ergebnis des letzten Feuchte-Schritts je Brick
         NativeArray<byte> columnDirty;   // 1 = Höhenkarte dieser Spalte neu bestimmen
+        NativeArray<uint> chunkAirLayers; // je Chunk: Schichten, in denen beim letzten Ansehen nichts zu tun war
         NativeArray<double> statSum;
         SoilParams p;
         uint seed;
@@ -144,6 +145,7 @@ namespace AntSim
             chunkWet = new NativeArray<byte>(SoilUtil.WetBrickCount(g), Allocator.Persistent);
             chunkResult = new NativeArray<byte>(SoilUtil.WetBrickCount(g), Allocator.Persistent);
             columnDirty = new NativeArray<byte>(g.ColumnCount, Allocator.Persistent);
+            chunkAirLayers = new NativeArray<uint>(g.ChunkCount, Allocator.Persistent);
             HeightMap = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
             InitialHeight = new NativeArray<int>(g.ColumnCount, Allocator.Persistent);
             Stats = new NativeArray<int>(SoilStat.Count, Allocator.Persistent);
@@ -198,7 +200,7 @@ namespace AntSim
                 grid = g, p = p, rng = new Unity.Mathematics.Random((seed ^ (uint)(tick * 2654435761L)) | 1u),
                 fullSweep = tick % 200 == 0, activeTicks = ActiveTicks,
                 cells = Cells, moisture = Moisture, chunkDirty = ChunkDirty, chunkActive = ChunkActive, chunkLayers = ChunkLayers, stats = Stats,
-                chunkWet = chunkWet, columnDirty = columnDirty,
+                chunkWet = chunkWet, columnDirty = columnDirty, chunkAirLayers = chunkAirLayers,
             }.Schedule(h);
 
             if (tick % 100 == 0) // Feuchte alle 5 simulierten Sekunden
@@ -211,7 +213,7 @@ namespace AntSim
                     moistureOut = moistureTmp, chunkResult = chunkResult, chunkDirty = ChunkDirty,
                 }.Schedule(chunkResult.Length, 16, h);
                 h = new CopyChunksJob { grid = g, chunkResult = chunkResult, src = moistureTmp, dst = Moisture }.Schedule(chunkResult.Length, 16, h);
-                h = new MoistureWetJob { grid = g, chunkResult = chunkResult, chunkWet = chunkWet }.Schedule(h);
+                h = new MoistureWetJob { grid = g, chunkResult = chunkResult, chunkWet = chunkWet, chunkAirLayers = chunkAirLayers }.Schedule(h);
             }
             return h;
         }
@@ -298,6 +300,7 @@ namespace AntSim
             if (chunkWet.IsCreated) chunkWet.Dispose();
             if (chunkResult.IsCreated) chunkResult.Dispose();
             if (columnDirty.IsCreated) columnDirty.Dispose();
+            if (chunkAirLayers.IsCreated) chunkAirLayers.Dispose();
             if (ChunkDirty.IsCreated) ChunkDirty.Dispose();
             if (ChunkActive.IsCreated) ChunkActive.Dispose();
             if (ChunkLayers.IsCreated) ChunkLayers.Dispose();
