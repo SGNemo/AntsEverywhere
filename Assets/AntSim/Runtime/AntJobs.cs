@@ -14,7 +14,7 @@ namespace AntSim
     public struct AntDecideJob : IJobParallelFor
     {
         public GridInfo grid;
-        public SimParams p;
+        public AntParams p;
         public float dt;
         public int3 nestEntrance;
         /// <summary>0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf zu graben (Grab-Stopp).</summary>
@@ -173,7 +173,7 @@ namespace AntSim
             intents[i] = intent;
         }
 
-        bool AtSurface(int3 c) => SoilUtil.AtSurface(grid, heightMap, initialHeight, c);
+        bool AtSurface(int3 c) => AntUtil.AtSurface(grid, heightMap, initialHeight, c);
 
         /// <summary>Zählt freie Zellen im Würfel mit Radius r um c (ohne c selbst). Glas zählt mit glassWeight.</summary>
         float Openness(int3 c, int r, float glassWeight)
@@ -422,18 +422,15 @@ namespace AntSim
     public struct AntApplyJob : IJob
     {
         public GridInfo grid;
-        public SimParams p;
-        public int activeTicks;
+        public AntParams p;
 
+        /// <summary>Einziger Schreibzugriff auf den Boden: Korn nehmen / Korn ablegen.</summary>
+        public SoilEdit soil;
         public NativeArray<Ant> ants;
         [ReadOnly] public NativeArray<AntIntent> intents;
-        public NativeArray<byte> cells;
-        public NativeArray<float> moisture;
         public NativeArray<float> digPher;
         public NativeArray<float> trailPher;
         public NativeArray<float> buildPher;
-        public NativeArray<byte> chunkDirty;
-        public NativeArray<byte> chunkActive;
         public NativeArray<int> stats;
         [ReadOnly] public NativeArray<int> heightMap;
         [ReadOnly] public NativeArray<int> initialHeight;
@@ -470,29 +467,7 @@ namespace AntSim
             center.x = math.clamp(center.x, 1f, grid.size.x - 2f);
             center.z = math.clamp(center.z, 1f, grid.size.z - 2f);
             chambers[free] = new float4(center, 1f);
-            stats[Stat.Chambers] = stats[Stat.Chambers] + 1;
-        }
-
-        /// <summary>
-        /// Nach dem Graben: Bleibt daneben ein einzelner Erdkrümel stehen (fast rundherum Luft),
-        /// bricht er ab und wird zu losem Sand – so entstehen keine löchrigen "Schwamm"-Wände.
-        /// </summary>
-        void LoosenCrumbs(int3 dug)
-        {
-            for (int dz = -1; dz <= 1; dz++)
-            for (int dy = -1; dy <= 1; dy++)
-            for (int dx = -1; dx <= 1; dx++)
-            {
-                int3 q = dug + new int3(dx, dy, dz);
-                if (!grid.InBounds(q)) continue;
-                int qi = grid.Index(q);
-                if (cells[qi] != CellType.Soil) continue;
-                if (CrumbUtil.AirFaces(grid, cells, q) >= 5)
-                {
-                    cells[qi] = CellType.Loose;
-                    SoilUtil.MarkChanged(grid, q, chunkDirty, chunkActive, activeTicks);
-                }
-            }
+            stats[AntStat.Chambers] = stats[AntStat.Chambers] + 1;
         }
 
         public void Execute()
@@ -505,37 +480,29 @@ namespace AntSim
 
                 if (it.action == AntIntent.Dig)
                 {
-                    if (cells[it.target] != CellType.Air)
+                    if (soil.TakeGrain(it.target, out float grainMoisture))
                     {
-                        cells[it.target] = CellType.Air;
-                        a.carriedMoisture = moisture[it.target];
-                        moisture[it.target] = 0f;
+                        a.carriedMoisture = grainMoisture;
                         a.state = AntState.Carry;
                         a.surfaceSteps = 0;
                         a.carryTime = 0f;
                         a.grains++;
-                        stats[Stat.Dug] = stats[Stat.Dug] + 1;
+                        stats[AntStat.Dug] = stats[AntStat.Dug] + 1;
                         int ci = grid.Index(a.cell);
                         digPher[it.target] = math.min(digPher[it.target] + p.digDeposit, 5f);
                         digPher[ci] = math.min(digPher[ci] + 0.5f * p.digDeposit, 5f);
-                        int3 dug = grid.Coord(it.target);
-                        SoilUtil.MarkChanged(grid, dug, chunkDirty, chunkActive, activeTicks);
-                        LoosenCrumbs(dug);
-                        MaybePlanChamber(dug, ref a);
+                        MaybePlanChamber(grid.Coord(it.target), ref a);
                     }
                 }
                 else if (it.action == AntIntent.Drop)
                 {
                     int3 up = a.cell + new int3(0, 1, 0);
-                    bool canStepUp = grid.InBounds(up) && cells[grid.Index(up)] == CellType.Air;
-                    if (canStepUp && cells[it.target] == CellType.Air)
+                    bool canStepUp = soil.IsAir(up);
+                    if (canStepUp && soil.PlaceGrain(it.target, a.carriedMoisture))
                     {
-                        cells[it.target] = CellType.Loose;
-                        moisture[it.target] = a.carriedMoisture;
                         a.state = AntState.Explore;
                         a.carryTime = 0f;
-                        stats[Stat.Dropped] = stats[Stat.Dropped] + 1;
-                        SoilUtil.MarkChanged(grid, a.cell, chunkDirty, chunkActive, activeTicks);
+                        stats[AntStat.Dropped] = stats[AntStat.Dropped] + 1;
                         a.prev = up;
                         a.cell = up;
                         a.progress = 0f;
@@ -554,15 +521,15 @@ namespace AntSim
                 if (it.moved == 1 && a.state == AntState.Carry)
                 {
                     int pi = grid.Index(a.prev);
-                    float amount = SoilUtil.AtSurface(grid, heightMap, initialHeight, a.prev) ? 0.5f * p.trailDeposit : p.trailDeposit;
+                    float amount = AntUtil.AtSurface(grid, heightMap, initialHeight, a.prev) ? 0.5f * p.trailDeposit : p.trailDeposit;
                     trailPher[pi] = math.min(trailPher[pi] + amount, 5f);
                 }
 
                 // Verschüttet? Nach oben ausgraben.
-                if (cells[grid.Index(a.cell)] != CellType.Air)
+                if (!soil.IsAir(a.cell))
                 {
                     int3 q = a.cell;
-                    while (q.y < grid.size.y - 1 && cells[grid.Index(q)] != CellType.Air) q.y++;
+                    while (q.y < grid.size.y - 1 && !soil.IsAir(q)) q.y++;
                     a.cell = q;
                     a.prev = q;
                     a.progress = 0f;
@@ -573,21 +540,19 @@ namespace AntSim
         }
     }
 
-    /// <summary>Hilfsfunktionen für AntApplyJob.</summary>
-    public static class CrumbUtil
+    /// <summary>Hilfsfunktionen des Ameisenverhaltens.</summary>
+    public static class AntUtil
     {
-        /// <summary>Anzahl offener Seiten einer Zelle (Glas zählt als geschlossen).</summary>
-        public static int AirFaces(in GridInfo grid, NativeArray<byte> cells, int3 q)
+        /// <summary>
+        /// Ist eine Zelle draußen an der Oberfläche? Nicht draußen ist, wer Erde über sich hat (Gang)
+        /// oder tiefer steht als das ursprüngliche Gelände (Schacht). Erdhügel aus abgelegten Körnern
+        /// zählen zur Oberfläche, so verwechseln die Ameisen den Fuß eines Hügels nicht mit dem Nest.
+        /// </summary>
+        public static bool AtSurface(in GridInfo grid, NativeArray<int> heightMap, NativeArray<int> initialHeight, int3 c)
         {
-            int n = 0;
-            for (int k = 0; k < 6; k++)
-            {
-                int3 d = k == 0 ? new int3(1, 0, 0) : k == 1 ? new int3(-1, 0, 0) : k == 2 ? new int3(0, 1, 0)
-                       : k == 3 ? new int3(0, -1, 0) : k == 4 ? new int3(0, 0, 1) : new int3(0, 0, -1);
-                int3 r = q + d;
-                if (grid.InBounds(r) ? cells[grid.Index(r)] == CellType.Air : r.y >= grid.size.y) n++;
-            }
-            return n;
+            int col = grid.Column(c);
+            if (c.y < heightMap[col]) return false; // Erde über dem Kopf
+            return c.y >= initialHeight[col] - 2;
         }
     }
 
@@ -611,7 +576,7 @@ namespace AntSim
 
         public void Execute()
         {
-            int hatched = stats[Stat.Hatched];
+            int hatched = stats[AntStat.Hatched];
             long target = math.min((long)ants.Length, startWorkers + tick / math.max(1L, ticksPerHatch));
             while (hatched < target)
             {
@@ -623,7 +588,7 @@ namespace AntSim
                 ants[hatched] = a;
                 hatched++;
             }
-            stats[Stat.Hatched] = hatched;
+            stats[AntStat.Hatched] = hatched;
         }
 
         int3 HatchCell(ref Random rng)
@@ -680,32 +645,7 @@ namespace AntSim
                 // die obersten 2 mm zählen nicht (Unebenheiten der Oberfläche)
                 if (y < initialHeight[x + grid.size.x * z] - 2 && cells[grid.Index(x, y, z)] == CellType.Air) volume++;
             }
-            stats[Stat.NestVolume] = volume;
-        }
-    }
-
-    /// <summary>Höchste feste Zelle je Spalte. Darüber ist "Oberfläche".</summary>
-    [BurstCompile]
-    public struct HeightMapJob : IJobParallelFor
-    {
-        public GridInfo grid;
-        [ReadOnly] public NativeArray<byte> cells;
-        [WriteOnly] public NativeArray<int> heightMap;
-
-        public void Execute(int col)
-        {
-            int x = col % grid.size.x;
-            int z = col / grid.size.x;
-            int h = -1;
-            for (int y = grid.size.y - 1; y >= 0; y--)
-            {
-                if (cells[grid.Index(x, y, z)] != CellType.Air)
-                {
-                    h = y;
-                    break;
-                }
-            }
-            heightMap[col] = h;
+            stats[AntStat.NestVolume] = volume;
         }
     }
 

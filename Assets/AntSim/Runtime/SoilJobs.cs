@@ -42,18 +42,6 @@ namespace AntSim
             if (above.y < grid.chunks.y) chunkActive[grid.ChunkIndex(above)] = act;
         }
 
-        /// <summary>
-        /// Ist eine Zelle draußen an der Oberfläche? Nicht draußen ist, wer Erde über sich hat (Gang)
-        /// oder tiefer steht als das ursprüngliche Gelände (Schacht). Erdhügel aus abgelegten Körnern
-        /// zählen zur Oberfläche, so verwechseln die Ameisen den Fuß eines Hügels nicht mit dem Nest.
-        /// </summary>
-        public static bool AtSurface(in GridInfo grid, NativeArray<int> heightMap, NativeArray<int> initialHeight, int3 c)
-        {
-            int col = grid.Column(c);
-            if (c.y < heightMap[col]) return false; // Erde über dem Kopf
-            return c.y >= initialHeight[col] - 2;
-        }
-
         public static float Cohesion(float m)
         {
             // Trockene Erde hält kaum, feuchte Erde hält gut, sehr nasse wird matschig.
@@ -71,6 +59,49 @@ namespace AntSim
         }
     }
 
+    /// <summary>Hilfsfunktionen für einzelne Erdkrümel.</summary>
+    public static class CrumbUtil
+    {
+        /// <summary>Anzahl offener Seiten einer Zelle (Glas zählt als geschlossen).</summary>
+        public static int AirFaces(in GridInfo grid, NativeArray<byte> cells, int3 q)
+        {
+            int n = 0;
+            for (int k = 0; k < 6; k++)
+            {
+                int3 d = k == 0 ? new int3(1, 0, 0) : k == 1 ? new int3(-1, 0, 0) : k == 2 ? new int3(0, 1, 0)
+                       : k == 3 ? new int3(0, -1, 0) : k == 4 ? new int3(0, 0, 1) : new int3(0, 0, -1);
+                int3 r = q + d;
+                if (grid.InBounds(r) ? cells[grid.Index(r)] == CellType.Air : r.y >= grid.size.y) n++;
+            }
+            return n;
+        }
+    }
+
+    /// <summary>Höchste feste Zelle je Spalte. Darüber ist "Oberfläche".</summary>
+    [BurstCompile]
+    public struct HeightMapJob : IJobParallelFor
+    {
+        public GridInfo grid;
+        [ReadOnly] public NativeArray<byte> cells;
+        [WriteOnly] public NativeArray<int> heightMap;
+
+        public void Execute(int col)
+        {
+            int x = col % grid.size.x;
+            int z = col / grid.size.x;
+            int h = -1;
+            for (int y = grid.size.y - 1; y >= 0; y--)
+            {
+                if (cells[grid.Index(x, y, z)] != CellType.Air)
+                {
+                    h = y;
+                    break;
+                }
+            }
+            heightMap[col] = h;
+        }
+    }
+
     /// <summary>
     /// Körnige Bodenphysik (zellulärer Automat, von unten nach oben):
     /// lose Körner fallen und rutschen seitlich ab (Schüttwinkel), schlecht gestützte Erde bricht ein.
@@ -80,7 +111,7 @@ namespace AntSim
     public struct GrainPhysicsJob : IJob
     {
         public GridInfo grid;
-        public SimParams p;
+        public SoilParams p;
         public Random rng;
         public bool fullSweep;
         public int activeTicks;
@@ -172,7 +203,7 @@ namespace AntSim
 
                     if (rng.NextFloat() < failChance)
                     {
-                        stats[Stat.Collapses] = stats[Stat.Collapses] + 1;
+                        stats[SoilStat.Collapses] = stats[SoilStat.Collapses] + 1;
                         Move(q, below, CellType.Loose);
                     }
                 }
@@ -209,7 +240,7 @@ namespace AntSim
             moisture[b] = moisture[a];
             cells[a] = CellType.Air;
             moisture[a] = 0f;
-            stats[Stat.Falls] = stats[Stat.Falls] + 1;
+            stats[SoilStat.Falls] = stats[SoilStat.Falls] + 1;
             SoilUtil.MarkChanged(grid, from, chunkDirty, chunkActive, activeTicks);
             SoilUtil.MarkChanged(grid, to, chunkDirty, chunkActive, activeTicks);
         }
@@ -223,7 +254,7 @@ namespace AntSim
     public struct MoistureJob : IJobParallelFor
     {
         public GridInfo grid;
-        public SimParams p;
+        public SoilParams p;
         public float seconds;
 
         [ReadOnly] public NativeArray<byte> cells;
