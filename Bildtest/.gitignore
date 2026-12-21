@@ -1,0 +1,29 @@
+# Erzeugte Daten (colonylab export / paket_bauen.sh) – zu groß fürs Repo, kommen ins ZIP-Paket
+/Daten/*.glb
+/Daten/szene.json
+/Daten/Texturen/
+/out/
+
+# Unreal: alles, was der Editor selbst anlegt (die Szene baut sich aus Content/Python neu auf)
+/Unreal/AntsBildtest/Saved/
+/Unreal/AntsBildtest/Intermediate/
+/Unreal/AntsBildtest/DerivedDataCache/
+/Unreal/AntsBildtest/Binaries/
+/Unreal/AntsBildtest/Content/Bildtest/
+/Unreal/AntsBildtest/Content/Python/__pycache__/
+/Unreal/AntsBildtest/*.sln
+/Unreal/AntsBildtest/.vs/
+
+# Unity: automatisch erzeugte Ordner und Kopien
+/Unity/AntsBildtestUnity/[Ll]ibrary/
+/Unity/AntsBildtestUnity/[Tt]emp/
+/Unity/AntsBildtestUnity/[Oo]bj/
+/Unity/AntsBildtestUnity/[Ll]ogs/
+/Unity/AntsBildtestUnity/[Uu]ser[Ss]ettings/
+/Unity/AntsBildtestUnity/Assets/Bildtest/Generiert/
+/Unity/AntsBildtestUnity/Assets/Bildtest/Generiert.meta
+/Unity/AntsBildtestUnity/Assets/Bildtest/Texturen/
+/Unity/AntsBildtestUnity/Assets/Bildtest/Texturen.meta
+/Unity/AntsBildtestUnity/Assets/Bildtest/Terrarium.unity
+/Unity/AntsBildtestUnity/Assets/Bildtest/Terrarium.unity.meta
+/Unity/AntsBildtestUnity/Packages/packages-lock.json
