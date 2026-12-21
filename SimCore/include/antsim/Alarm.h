@@ -54,7 +54,9 @@ namespace AntSim
         static constexpr int BroodEvacuated = 10;
         static constexpr int Evacuating = 11; // 1 = Brut und Königin sollen in die Tiefe
         static constexpr int SafeChamber = 12;
-        static constexpr int Count = 13;
+        static constexpr int BroodReturned = 13; // nach dem Räumen des Nests wieder heimgetragen
+        static constexpr int NestsLeft = 14;     // so oft hat die Kolonie das Nest geräumt
+        static constexpr int Count = 15;
     };
 
     class ANTSIM_API Alarm
@@ -82,7 +84,7 @@ namespace AntSim
         /// Duft an einer Stelle abgeben (field = Scent oder Acid).
         void Emit(NativeArray<float>& field, SimWorld& w, int3 cell, float amount);
         /// Läuft gerade eine Flucht mit Brut?
-        bool Evacuating() const { return evacLeft > 0.0f; }
+        bool Evacuating() const { return evacLeft > 0.0f || returning; }
 
     private:
         AntGrid nearby;
@@ -92,7 +94,10 @@ namespace AntSim
         int3 lo, hi;                            // Bereich, in dem Duft liegt
         bool scentOn = false;
         int safe = -1;
-        float disturbLeft = 0.0f, evacLeft = 0.0f, guardNeed = 0.0f, shook = 0.0f;
+        float disturbLeft = 0.0f, evacLeft = 0.0f, guardNeed = 0.0f, shook = 0.0f, returnTime = 0.0f, lamp = 0.0f;
+        int lampMode = 0;
+        int3 camp;                              // Lagerplatz draußen (y < 0: keiner)
+        bool returning = false;
         Random rng;
 
         void Diffuse(SimWorld& w, float dt);
@@ -104,6 +109,7 @@ namespace AntSim
         void Evacuate(SimWorld& w, const OrderWalker& walk);
         void Pace(SimWorld& w);
         int SafeChamber(SimWorld& w);
+        bool FindCamp(SimWorld& w, const OrderWalker& walk);
         float Boldness(SimWorld& w, int i, int friends);
     };
 }

@@ -64,7 +64,10 @@ namespace AntSim
         static constexpr int SporeDeaths = 12;
         static constexpr int BroodKilled = 13;
         static constexpr int KeptOut = 14;
-        static constexpr int Count = 15;
+        static constexpr int BroodCleaned = 15;  // belastete Brut geputzt
+        static constexpr int MixedContacts = 16; // Begegnungen zwischen einer Sammlerin und einem Tier des Innendienstes
+        static constexpr int ForagerContacts = 17; // Begegnungen zweier Sammlerinnen
+        static constexpr int Count = 18;
     };
 
     class ANTSIM_API Hygiene

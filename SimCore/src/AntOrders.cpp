@@ -118,7 +118,7 @@ namespace AntSim
         a.heading = math::normalizesafe(h, bestDir);
     }
 
-    int OrderPath::Build(const OrderWalker& w, const std::vector<int>& sources, NativeArray<ushort>& dist, std::vector<int>& queue)
+    int OrderPath::Build(const OrderWalker& w, const std::vector<int>& sources, NativeArray<ushort>& dist, std::vector<int>& queue, bool outside)
     {
         for (int qi : queue) dist[qi] = Far;
         queue.clear();
@@ -150,7 +150,8 @@ namespace AntSim
                 int3 r = q + Dirs[f];
                 if (!w.Air(r)) continue;
                 int ri = w.grid.Index(r);
-                if (dist[ri] != Far || w.AtSurface(r)) continue;
+                if (dist[ri] != Far || (!outside && w.AtSurface(r))) continue;
+                if (outside && Habitat::Blocked(w.liquid, w.grid.Column(r), r.y)) continue;
                 dist[ri] = (ushort)d;
                 queue.push_back(ri);
             }
