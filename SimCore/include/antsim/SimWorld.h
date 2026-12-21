@@ -2,8 +2,9 @@
 // Gegenstück zu Assets/AntSim/Runtime/SimWorld.cs. Unreal und das Werkzeug antsim rufen genau diesen Code auf.
 //
 // Ablauf je Tick (0,05 s):
+//   0. Koloniezeit weiterzählen, Alter (Bio), Umgebung (Habitat), Jahreslauf (Year)
 //   1. alle 10 Ticks: Höhenkarte des Bodens erneuern
-//   2. Bewegungsschicht (Gang, Futter), dann Ameisen: lesen den Boden, nehmen/legen Körner über SoilEdit
+//   2. Bewegungsschicht (Gang, Futter), Futtersuche, Hygiene, Alarm, dann Ameisen: lesen den Boden, nehmen/legen Körner über SoilEdit
 //   3. Sandphysik: Körner fallen/rutschen, Erde bricht ein, Feuchte
 // Gleiche Nest-Nummer (seed) und gleiche Einstellungen ergeben immer genau dasselbe Nest.
 #pragma once
@@ -11,6 +12,13 @@
 #include "antsim/SoilSystem.h"
 #include "antsim/AntSystem.h"
 #include "antsim/AntMotion.h"
+#include "antsim/ColonyClock.h"
+#include "antsim/AntBio.h"
+#include "antsim/Habitat.h"
+#include "antsim/Foraging.h"
+#include "antsim/ColonyYear.h"
+#include "antsim/Hygiene.h"
+#include "antsim/Alarm.h"
 
 namespace AntSim
 {
@@ -23,6 +31,17 @@ namespace AntSim
         AntSystem Ants;
         /// Bewegungsschicht: Gang (Laufphasen, Stopps, Putzen, Begegnungen) und Körper fürs Zeichnen.
         AntMotion Motion;
+
+        /// Zweite Uhr: Koloniezeit in Tagen (Alter, Brut, Verbrauch, Jahreszeit).
+        ColonyClock Clock;
+        /// Körperzustand je Ameise, gleiche Nummern wie Ants.Ants ([0] = Königin).
+        NativeArray<AntBio> Bio;
+        // Module zum Studien-Dokument (jedes in eigenen Dateien, mit eigenem Schalter in seinen Einstellungen)
+        AntSim::Habitat Habitat;
+        AntSim::Foraging Foraging;
+        AntSim::ColonyYear Year;
+        AntSim::Hygiene Hygiene;
+        AntSim::Alarm Alarm;
 
         uint Seed = 0;
         long long Tick = 0;

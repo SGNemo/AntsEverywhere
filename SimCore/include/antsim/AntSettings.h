@@ -5,6 +5,12 @@
 #include <cstdint>
 #include "antsim/umath.h"
 #include "antsim/SimTypes.h"
+#include "antsim/ColonySettings.h"
+#include "antsim/HabitatSettings.h"
+#include "antsim/ForagingSettings.h"
+#include "antsim/YearSettings.h"
+#include "antsim/HygieneSettings.h"
+#include "antsim/AlarmSettings.h"
 
 namespace AntSim
 {
@@ -171,6 +177,14 @@ namespace AntSim
         float buildLifetime = 1000.0f;      // mittlere Lebensdauer des Bauduftes in s (Khuong 2016: 800–1200 s)
         float buildBoost = 3.0f;            // frischer Bauduft macht Ablegen wahrscheinlicher
         float buildFollow = 3.0f;           // Trägerinnen laufen draußen zum Bauduft
+
+        // --- Studien-Dokument: je Paket eine eigene Einstellungs-Datei
+        ColonySettings colony;     // zwei Uhren (Zeitraffer der Kolonie)
+        HabitatSettings habitat;   // feste Umgebung
+        ForagingSettings foraging; // Futtersuche
+        YearSettings year;         // Königin, Brut, Jahreslauf
+        HygieneSettings hygiene;   // Hygiene und Krankheit
+        AlarmSettings alarm;       // Alarm und Fremde
     };
 
     /// Blittable Kopie der Ameisen-Einstellungen für die Jobs.

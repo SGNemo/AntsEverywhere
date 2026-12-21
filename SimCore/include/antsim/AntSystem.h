@@ -21,6 +21,7 @@
 namespace AntSim
 {
     struct AntFood; // antsim/Nutrition.h
+    class SimWorld;
 
     class ANTSIM_API AntSystem
     {
@@ -29,6 +30,8 @@ namespace AntSim
         static constexpr ushort Far = 0xFFFF; // ushort.MaxValue
 
         AntSettings* Settings = nullptr;
+        /// Die Welt, zu der diese Kolonie gehört (Zugriff auf Bio, Clock, Habitat, Foraging, ...). Setzt SimWorld::Init.
+        SimWorld* World = nullptr;
 
         /// Alle Ameisen. [0] ist die Königin, danach die Arbeiterinnen (noch nicht geschlüpfte = Unborn).
         NativeArray<Ant> Ants;

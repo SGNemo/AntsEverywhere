@@ -213,6 +213,15 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.allogroomRate") { motion.food.allogroomRate = (float)std::atof(v.c_str()); return true; }
     if (k == "food.allogroomTime") { motion.food.allogroomTime = (float)std::atof(v.c_str()); return true; }
     if (k == "food.contactCells") { motion.food.contactCells = (float)std::atof(v.c_str()); return true; }
+    if (k == "colony.timeLapse") { ants.colony.timeLapse = (float)std::atof(v.c_str()); return true; }
+    if (k == "colony.bookFrom") { ants.colony.bookFrom = (float)std::atof(v.c_str()); return true; }
+    if (k == "colony.startWorkerAgeMin") { ants.colony.startWorkerAgeMin = (float)std::atof(v.c_str()); return true; }
+    if (k == "colony.startWorkerAgeMax") { ants.colony.startWorkerAgeMax = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.habitatOn") { ants.habitat.habitatOn = B(v); return true; }
+    if (k == "foraging.foragingOn") { ants.foraging.foragingOn = B(v); return true; }
+    if (k == "year.yearOn") { ants.year.yearOn = B(v); return true; }
+    if (k == "hygiene.hygieneOn") { ants.hygiene.hygieneOn = B(v); return true; }
+    if (k == "alarm.alarmOn") { ants.alarm.alarmOn = B(v); return true; }
     if (k == "cellSize") { soil.cellSize = (float)std::atof(v.c_str()); return true; }
     if (k == "sizeX") { soil.sizeX = std::atoi(v.c_str()); return true; }
     if (k == "sizeY") { soil.sizeY = std::atoi(v.c_str()); return true; }
@@ -412,6 +421,15 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "allogroomRate") { motion.food.allogroomRate = (float)std::atof(v.c_str()); return true; }
     if (k == "allogroomTime") { motion.food.allogroomTime = (float)std::atof(v.c_str()); return true; }
     if (k == "contactCells") { motion.food.contactCells = (float)std::atof(v.c_str()); return true; }
+    if (k == "timeLapse") { ants.colony.timeLapse = (float)std::atof(v.c_str()); return true; }
+    if (k == "bookFrom") { ants.colony.bookFrom = (float)std::atof(v.c_str()); return true; }
+    if (k == "startWorkerAgeMin") { ants.colony.startWorkerAgeMin = (float)std::atof(v.c_str()); return true; }
+    if (k == "startWorkerAgeMax") { ants.colony.startWorkerAgeMax = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitatOn") { ants.habitat.habitatOn = B(v); return true; }
+    if (k == "foragingOn") { ants.foraging.foragingOn = B(v); return true; }
+    if (k == "yearOn") { ants.year.yearOn = B(v); return true; }
+    if (k == "hygieneOn") { ants.hygiene.hygieneOn = B(v); return true; }
+    if (k == "alarmOn") { ants.alarm.alarmOn = B(v); return true; }
     err = "Unbekannter Wert '" + k + "' (siehe antsim params)";
     return false;
 }
@@ -620,6 +638,15 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.allogroomRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomRate); out = b; return true; }
     if (k == "food.allogroomTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomTime); out = b; return true; }
     if (k == "food.contactCells") { std::snprintf(b, sizeof b, "%g", (double)motion.food.contactCells); out = b; return true; }
+    if (k == "colony.timeLapse") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.timeLapse); out = b; return true; }
+    if (k == "colony.bookFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.bookFrom); out = b; return true; }
+    if (k == "colony.startWorkerAgeMin") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.startWorkerAgeMin); out = b; return true; }
+    if (k == "colony.startWorkerAgeMax") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.startWorkerAgeMax); out = b; return true; }
+    if (k == "habitat.habitatOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.habitatOn ? "true" : "false"); out = b; return true; }
+    if (k == "foraging.foragingOn") { std::snprintf(b, sizeof b, "%s", ants.foraging.foragingOn ? "true" : "false"); out = b; return true; }
+    if (k == "year.yearOn") { std::snprintf(b, sizeof b, "%s", ants.year.yearOn ? "true" : "false"); out = b; return true; }
+    if (k == "hygiene.hygieneOn") { std::snprintf(b, sizeof b, "%s", ants.hygiene.hygieneOn ? "true" : "false"); out = b; return true; }
+    if (k == "alarm.alarmOn") { std::snprintf(b, sizeof b, "%s", ants.alarm.alarmOn ? "true" : "false"); out = b; return true; }
     if (k == "cellSize") { std::snprintf(b, sizeof b, "%g", (double)soil.cellSize); out = b; return true; }
     if (k == "sizeX") { std::snprintf(b, sizeof b, "%d", soil.sizeX); out = b; return true; }
     if (k == "sizeY") { std::snprintf(b, sizeof b, "%d", soil.sizeY); out = b; return true; }
@@ -819,6 +846,15 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "allogroomRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomRate); out = b; return true; }
     if (k == "allogroomTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomTime); out = b; return true; }
     if (k == "contactCells") { std::snprintf(b, sizeof b, "%g", (double)motion.food.contactCells); out = b; return true; }
+    if (k == "timeLapse") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.timeLapse); out = b; return true; }
+    if (k == "bookFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.bookFrom); out = b; return true; }
+    if (k == "startWorkerAgeMin") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.startWorkerAgeMin); out = b; return true; }
+    if (k == "startWorkerAgeMax") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.startWorkerAgeMax); out = b; return true; }
+    if (k == "habitatOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.habitatOn ? "true" : "false"); out = b; return true; }
+    if (k == "foragingOn") { std::snprintf(b, sizeof b, "%s", ants.foraging.foragingOn ? "true" : "false"); out = b; return true; }
+    if (k == "yearOn") { std::snprintf(b, sizeof b, "%s", ants.year.yearOn ? "true" : "false"); out = b; return true; }
+    if (k == "hygieneOn") { std::snprintf(b, sizeof b, "%s", ants.hygiene.hygieneOn ? "true" : "false"); out = b; return true; }
+    if (k == "alarmOn") { std::snprintf(b, sizeof b, "%s", ants.alarm.alarmOn ? "true" : "false"); out = b; return true; }
     err = "Unbekannter Wert '" + k + "' (siehe antsim params)";
     return false;
 }
@@ -1027,6 +1063,15 @@ std::vector<std::string> SettingNames()
         "food.allogroomRate",
         "food.allogroomTime",
         "food.contactCells",
+        "colony.timeLapse",
+        "colony.bookFrom",
+        "colony.startWorkerAgeMin",
+        "colony.startWorkerAgeMax",
+        "habitat.habitatOn",
+        "foraging.foragingOn",
+        "year.yearOn",
+        "hygiene.hygieneOn",
+        "alarm.alarmOn",
     };
 }
 
@@ -1236,6 +1281,21 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "allogroomRate = " "%g" "\n", (double)motion.food.allogroomRate); r += b;
     std::snprintf(b, sizeof b, "allogroomTime = " "%g" "\n", (double)motion.food.allogroomTime); r += b;
     std::snprintf(b, sizeof b, "contactCells = " "%g" "\n", (double)motion.food.contactCells); r += b;
+    r += "# ColonySettings\n";
+    std::snprintf(b, sizeof b, "timeLapse = " "%g" "\n", (double)ants.colony.timeLapse); r += b;
+    std::snprintf(b, sizeof b, "bookFrom = " "%g" "\n", (double)ants.colony.bookFrom); r += b;
+    std::snprintf(b, sizeof b, "startWorkerAgeMin = " "%g" "\n", (double)ants.colony.startWorkerAgeMin); r += b;
+    std::snprintf(b, sizeof b, "startWorkerAgeMax = " "%g" "\n", (double)ants.colony.startWorkerAgeMax); r += b;
+    r += "# HabitatSettings\n";
+    std::snprintf(b, sizeof b, "habitatOn = " "%s" "\n", ants.habitat.habitatOn ? "true" : "false"); r += b;
+    r += "# ForagingSettings\n";
+    std::snprintf(b, sizeof b, "foragingOn = " "%s" "\n", ants.foraging.foragingOn ? "true" : "false"); r += b;
+    r += "# YearSettings\n";
+    std::snprintf(b, sizeof b, "yearOn = " "%s" "\n", ants.year.yearOn ? "true" : "false"); r += b;
+    r += "# HygieneSettings\n";
+    std::snprintf(b, sizeof b, "hygieneOn = " "%s" "\n", ants.hygiene.hygieneOn ? "true" : "false"); r += b;
+    r += "# AlarmSettings\n";
+    std::snprintf(b, sizeof b, "alarmOn = " "%s" "\n", ants.alarm.alarmOn ? "true" : "false"); r += b;
     return r;
 }
 
