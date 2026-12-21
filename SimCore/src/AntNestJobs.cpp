@@ -26,6 +26,7 @@ namespace AntSim
                 uint h = math::hash(uint2((uint)i, math::asuint(a.threshold))); // fest je Ameise
                 float life = p.workerLifespan * (1.0f + p.lifeSpread * ((float)(h % 2001u) / 1000.0f - 1.0f));
                 if (a.age < life) continue;
+                AddCorpse(a); // sie bleibt als Leiche liegen, ihr Brutplatz ist trotzdem frei
                 a.state = AntState::Unborn;
                 a.broodItem = -1;
                 ants[i] = a;
@@ -128,6 +129,7 @@ namespace AntSim
             else if (br.stage == Brood::Pupa) pupae++;
             brood[b] = br;
         }
+        UpdateCorpses();
         int alive = 0;
         for (int i = 1; i <= workers; i++) if (ants[i].state != AntState::Unborn) alive++;
         stats[AntStat::Hatched] = alive;
@@ -136,6 +138,52 @@ namespace AntSim
         stats[AntStat::Eggs] = eggs;
         stats[AntStat::Larvae] = larvae;
         stats[AntStat::Pupae] = pupae;
+    }
+
+    void BroodJob::AddCorpse(const Ant& a)
+    {
+        if (!corpses.IsCreated()) return;
+        for (int k = 0; k < corpses.Length(); k++)
+        {
+            if (corpses[k].state != Corpse::None) continue;
+            Corpse c{};
+            c.cell = a.cell;
+            c.state = Corpse::Lying;
+            c.age = 0.0f;
+            c.size = a.size > 0.0f ? a.size : 1.0f;
+            c.carrier = 0;
+            corpses[k] = c;
+            return;
+        }
+    }
+
+    void BroodJob::UpdateCorpses()
+    {
+        if (!corpses.IsCreated()) return;
+        int lying = 0, onMidden = 0;
+        float3 sum = float3::zero();
+        for (int k = 0; k < corpses.Length(); k++)
+        {
+            Corpse c = corpses[k];
+            if (c.state == Corpse::None) continue;
+            c.age += dt;
+            // Getragen? Trägt die Ameise sie noch?
+            if (c.carrier > 0)
+            {
+                const Ant& t = ants[c.carrier];
+                if (t.state != AntState::CorpseCarry || t.broodItem != k) c.carrier = 0;
+            }
+            if (c.state == Corpse::Midden && c.age > p.corpseDecay) c.state = Corpse::None; // zerfallen
+            if (c.state == Corpse::Lying) lying++;
+            else if (c.state == Corpse::Midden) { onMidden++; sum += float3(c.cell); }
+            corpses[k] = c;
+        }
+        float4 m = midden[0];
+        if (onMidden > 0) m = float4(sum / (float)onMidden, (float)onMidden);
+        else m.w = 0.0f;
+        midden[0] = m;
+        stats[AntStat::Corpses] = lying;
+        stats[AntStat::MiddenCorpses] = onMidden;
     }
 
     int BroodJob::FindNurse(int3 at)

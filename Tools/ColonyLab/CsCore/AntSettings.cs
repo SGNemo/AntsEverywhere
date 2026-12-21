@@ -276,8 +276,8 @@ namespace AntSim
             Eggs = 5, Larvae = 6, Pupae = 7, Resting = 8, Digging = 9, Carrying = 10, Nurses = 11, Homeless = 12, Trapped = 13,
             Callows = 14, Foragers = 15, Outside = 16, NestWorkers = 17, PupaChamber = 18, BroodMoved = 19,
             Born = 20, Died = 21, QueenMoves = 22, MaxDepth = 23,
-            FoodTrips = 24, Hungry = 25, Satiety = 26, Recruits = 27, KnowFood = 28, TipChambers = 29,
-            Count = 30;
+            FoodTrips = 24, Hungry = 25, Satiety = 26, Recruits = 27, KnowFood = 28, TipChambers = 29, Corpses = 30, MiddenCorpses = 31, CorpsesOut = 32,
+            Count = 33;
     }
 
     /// <summary>

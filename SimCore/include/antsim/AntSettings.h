@@ -19,6 +19,7 @@ namespace AntSim
         static constexpr byte Queen = 4;   // die Königin (bleibt in der Brutkammer)
         static constexpr byte Forage = 5;  // Sammlerin: sucht draußen Futter, trinkt und bringt es im Kropf heim
         static constexpr byte BroodCarry = 6; // Amme trägt ein Stück Brut in eine andere Kammer
+        static constexpr byte CorpseCarry = 7; // trägt eine tote Nestgenossin hinaus zum Abfallhaufen (broodItem = Leiche)
     };
 
     /// Wo die Königin ihr Nest beginnt.
@@ -104,6 +105,14 @@ namespace AntSim
         float chamberSpacing = 22.0f;       // Mindestabstand zwischen Kammermitten (mm)
         float chamberMinDepth = 12.0f;      // erst ab 1,2 cm Tiefe
         float chamberChance = 0.025f;     // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
+        // Tote und Abfallhaufen (Nekrophorese; Czaczkes 2015: alle L.-niger-Kolonien legen draußen einen Abfallhaufen an,
+        // Diez 2013: frische Leichen bleiben erst liegen, nach Anstieg der Ölsäure werden sie hinausgetragen)
+        float corpseRipe = 120.0f;          // so lange (s, Zeitraffer) bis eine Leiche voll "nach Tod riecht" (Ölsäure)
+        float corpsePick = 0.3f;            // Chance je Schritt neben einer reifen Leiche, sie aufzuheben
+        float middenMinDist = 45.0f;        // Abfallhaufen mindestens so weit (mm) vom Eingang
+        float middenDrop = 0.02f;           // Chance je Schritt, die Leiche draußen abzulegen (weit genug weg)
+        float middenBoost = 15.0f;          // am bestehenden Abfallhaufen viel lieber ablegen (er wächst an einer Stelle)
+        float corpseDecay = 3600.0f;        // so lange (s) liegt eine Leiche auf dem Haufen, dann ist sie zerfallen
         float tipChamberChance = 0.3f; // so oft (je 5 s) wird ein verlassenes Gang-Ende zur Kammer (weniger blinde Gänge)
         float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
         float restVolume = 50.0f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
@@ -162,6 +171,7 @@ namespace AntSim
         float buildDeposit = 0.0f, buildBoost = 0.0f, buildFollow = 0.0f;
         float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
         float restVolume = 0.0f, exitDig = 0.0f, exitDemand = 0.0f, entranceDepth = 0.0f, entranceChance = 0.0f, tipChamberChance = 0.0f;
+        float corpseRipe = 0.0f, corpsePick = 0.0f, middenMinDist = 0.0f, middenDrop = 0.0f, middenBoost = 0.0f, corpseDecay = 0.0f;
         int exitLength = 0;
         int minClearance = 0;
         float trailDeposit = 0.0f, digDeposit = 0.0f;
@@ -190,6 +200,8 @@ namespace AntSim
             r.chamberRadiusMin = s->chamberRadiusMin; r.chamberRadiusMax = s->chamberRadiusMax;
             r.chamberHeight = s->chamberHeight; r.chamberSpacing = s->chamberSpacing; r.chamberMinDepth = s->chamberMinDepth;
             r.chamberChance = s->chamberChance; r.chamberDig = s->chamberDig; r.restVolume = s->restVolume;
+            r.corpseRipe = s->corpseRipe; r.corpsePick = s->corpsePick; r.middenMinDist = s->middenMinDist;
+            r.middenDrop = s->middenDrop; r.middenBoost = s->middenBoost; r.corpseDecay = s->corpseDecay;
             r.tipChamberChance = s->tipChamberChance; r.exitDig = s->exitDig; r.exitDemand = s->exitDemand;
             r.entranceDepth = s->entranceDepth; r.entranceChance = s->entranceChance; r.exitLength = s->exitLength;
             r.slope = s->slope; r.slopeWidth = s->slopeWidth; r.deepSlope = s->deepSlope; r.queenMoveDepth = s->queenMoveDepth;
@@ -261,6 +273,8 @@ namespace AntSim
         static constexpr int Dig = 1;
         static constexpr int Drop = 2;
         static constexpr int DropBrood = 3;
+        static constexpr int PickCorpse = 4;   // target = Leiche
+        static constexpr int DropCorpse = 5;
         int action = 0;
         int target = 0;  // Zellindex
         byte moved = 0;  // 1 = ist diesen Tick in eine neue Zelle angekommen
@@ -278,6 +292,19 @@ namespace AntSim
         float age = 0.0f;   // Sekunden im jetzigen Stadium
         int worker = 0;     // welche (noch ungeschlüpfte) Ameise daraus wird
         int carrier = 0;    // Ameise, die es gerade trägt (0 = liegt)
+    };
+
+    /// Eine tote Arbeiterin. Liegt, bis sie "reif" riecht, dann trägt eine Nestgenossin sie zum Abfallhaufen.
+    struct Corpse
+    {
+        static constexpr byte None = 0;
+        static constexpr byte Lying = 1;   // liegt (im Nest oder draußen, noch nicht auf dem Haufen)
+        static constexpr byte Midden = 2;  // auf dem Abfallhaufen
+        int3 cell;
+        byte state = 0;
+        float age = 0.0f;   // Sekunden seit dem Tod
+        float size = 0.0f;  // Körpergröße der Toten
+        int carrier = 0;    // Ameise, die sie gerade trägt (0 = liegt)
     };
 
     /// Zähler des Ameisenverhaltens (Index in AntSystem.Stats).
@@ -313,7 +340,10 @@ namespace AntSim
         static constexpr int Recruits = 27;
         static constexpr int KnowFood = 28;
         static constexpr int TipChambers = 29;
-        static constexpr int Count = 30;
+        static constexpr int Corpses = 30;       // Leichen, die noch nicht auf dem Abfallhaufen liegen
+        static constexpr int MiddenCorpses = 31; // Leichen auf dem Abfallhaufen
+        static constexpr int CorpsesOut = 32;    // so viele wurden schon hinausgetragen
+        static constexpr int Count = 33;
     };
 
     /// Kammer-Daten. Kammern sind flache, gedrehte Ellipsoide mit Lappen; an der Scheibe liegen sie als halbes Oval direkt am Glas.

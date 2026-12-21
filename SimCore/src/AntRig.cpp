@@ -136,7 +136,7 @@ namespace AntSim
 
         // ---------------- Fühler ----------------
         bool walking = g.mode == GaitMode::Walk && g.speed > 0.01f;
-        bool carry = a.state == AntState::Carry || a.state == AntState::BroodCarry;
+        bool carry = a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry;
         float4 nz = b.antennaNoise;
         float ph2 = b.antennaPhase * 6.2832f;
         for (int sd = 0; sd < 2; sd++)

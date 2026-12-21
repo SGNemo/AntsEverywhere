@@ -683,10 +683,13 @@ def build():
     with open(done_marker(), "w", encoding="utf-8") as f:
         f.write("%d Szene aufgebaut\n" % VERSION)
     log("fertig: Szene %s gespeichert (Version %d)" % (LEVEL, VERSION))
-    unreal.EditorDialog.show_message(
-        "AntsEverywhere",
-        "Die Szene ist aufgebaut und gespeichert.\n\n"
-        "Oben auf 'Play' (grüner Pfeil) klicken: Das Terrarium startet, die Ameisen graben live.\n"
-        "Bedienung: Maus ziehen = drehen, Mausrad = zoomen (zielt auf die Stelle unter dem Mauszeiger),\n"
-        "Tasten 1-5 = Seiten und oben, H = Hilfe. Esc beendet das Spiel.",
-        unreal.AppMsgType.OK)
+    try:
+        unreal.EditorDialog.show_message(
+            "AntsEverywhere",
+            "Die Szene ist aufgebaut und gespeichert.\n\n"
+            "Oben auf 'Play' (grüner Pfeil) klicken: Das Terrarium startet, die Ameisen graben live.\n"
+            "Bedienung: Maus ziehen = drehen, Mausrad = zoomen (zielt auf die Stelle unter dem Mauszeiger),\n"
+            "Tasten 1-5 = Seiten und oben, H = Hilfe. Esc beendet das Spiel.",
+            unreal.AppMsgType.OK)
+    except Exception:  # noqa: BLE001  (ohne Editor gibt es keine Dialoge)
+        pass
