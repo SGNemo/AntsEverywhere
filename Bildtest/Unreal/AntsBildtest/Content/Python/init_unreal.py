@@ -11,17 +11,56 @@ import unreal
 import bildtest_aufbau
 
 
-def _run_build():
+_job = None
+_job_handle = None
+_wait = 0
+
+
+def _fail():
+    msg = traceback.format_exc()
+    unreal.log_error("[Bildtest] Aufbau fehlgeschlagen:\n" + msg)
+    unreal.EditorDialog.show_message(
+        "AntsEverywhere Bildtest",
+        "Beim Aufbau ist etwas schiefgegangen.\n\nBitte unten 'Output Log' öffnen, "
+        "nach Zeilen mit [Bildtest] suchen und einen Screenshot an Claude schicken.\n\n" + msg[-900:],
+        unreal.AppMsgType.OK)
+
+
+def _job_tick(_dt):
+    """Führt den Aufbau Schritt für Schritt aus, zwischen den Schritten laufen normale Editor-Frames."""
+    global _job, _job_handle, _wait
+    if _wait > 0:
+        _wait -= 1
+        return
     try:
-        bildtest_aufbau.build()
+        _wait = int(next(_job) or 0)
+    except StopIteration:
+        _stop_job()
     except Exception:  # noqa: BLE001
-        msg = traceback.format_exc()
-        unreal.log_error("[Bildtest] Aufbau fehlgeschlagen:\n" + msg)
-        unreal.EditorDialog.show_message(
-            "AntsEverywhere Bildtest",
-            "Beim Aufbau ist etwas schiefgegangen.\n\nBitte unten 'Output Log' öffnen (Menü Window > Output Log), "
-            "nach Zeilen mit [Bildtest] suchen und einen Screenshot an Claude schicken.\n\n" + msg[-900:],
-            unreal.AppMsgType.OK)
+        _stop_job()
+        _fail()
+
+
+def _stop_job():
+    global _job, _job_handle
+    if _job_handle is not None:
+        unreal.unregister_slate_post_tick_callback(_job_handle)
+    _job = None
+    _job_handle = None
+
+
+def _run_build():
+    global _job, _job_handle, _wait
+    if _job is not None:
+        unreal.log_warning("[Bildtest] Aufbau läuft schon")
+        return
+    try:
+        _job = bildtest_aufbau.build()
+    except Exception:  # noqa: BLE001
+        _fail()
+        return
+    _wait = 0
+    _job_handle = unreal.register_slate_post_tick_callback(_job_tick)
 
 
 def _add_menu():

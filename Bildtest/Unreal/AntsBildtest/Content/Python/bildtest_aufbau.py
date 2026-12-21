@@ -104,15 +104,6 @@ def import_mesh(path, dest):
     if EAL.does_directory_exist(dest):
         EAL.delete_directory(dest)
     mesh = find_static_mesh(import_file(path, dest), dest)
-    # Kein Nanite: die Meshes sind klein (unter 1 Mio. Dreiecke), und der Sand-Shader nutzt Bildschirm-Ableitungen
-    try:
-        ns = mesh.get_editor_property("nanite_settings")
-        if ns.get_editor_property("enabled"):
-            ns.set_editor_property("enabled", False)
-            mesh.set_editor_property("nanite_settings", ns)
-    except Exception as e:  # noqa: BLE001
-        warn("Nanite-Einstellung nicht änderbar: %s" % e)
-    EAL.save_loaded_asset(mesh)
     return mesh
 
 
@@ -141,7 +132,6 @@ def import_texture(path, name, kind):
         tex.set_editor_property("srgb", False)
         tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
         tex.set_editor_property("flip_green_channel", True)  # Poly-Haven-Datei ist OpenGL (Grün nach oben)
-    EAL.save_loaded_asset(tex)
     return tex
 
 
@@ -173,7 +163,6 @@ def const1(mat, v, x, y):
 def finish(mat):
     MEL.layout_material_expressions(mat)
     MEL.recompile_material(mat)
-    EAL.save_loaded_asset(mat)
     return mat
 
 
@@ -441,6 +430,8 @@ def mesh_actor(mesh, loc, rot, scale, mat, label, shadows=True):
 
 
 def build():
+    """Generator: gibt nach jedem großen Schritt die Anzahl Frames zurück, die Unreal Luft bekommen soll
+    (init_unreal.py führt ihn Schritt für Schritt aus). So blockiert das Skript nie das Speichern."""
     if os.path.exists(done_marker()):
         os.remove(done_marker())
     data = data_dir()
@@ -471,6 +462,7 @@ def build():
     fv = marker_center(os.path.join(data, "marker_vorne.glb"), IMPORT + "/Marker_Vorne")
     up = marker_center(os.path.join(data, "marker_oben.glb"), IMPORT + "/Marker_Oben")
     rt = marker_center(os.path.join(data, "marker_rechts.glb"), IMPORT + "/Marker_Rechts")
+    yield 10
     fr = Frame(o, fv, up, rt, w, d, h)
     for mname in ("Marker_Mitte", "Marker_Vorne", "Marker_Oben", "Marker_Rechts"):
         EAL.delete_directory(IMPORT + "/" + mname)
@@ -485,6 +477,7 @@ def build():
         "nor": import_texture(os.path.join(texdir, "oak_veneer_01_nor_gl_1k.jpg"), "T_Holz_Normal", "normal"),
         "arm": import_texture(os.path.join(texdir, "oak_veneer_01_arm_1k.jpg"), "T_Holz_ARM", "linear"),
     }
+    yield 10
     hdri = None
     try:
         objs = import_file(os.path.join(texdir, "lebombo_2k.hdr"), IMPORT + "/Texturen", "T_Zimmer_HDRI")
@@ -514,7 +507,9 @@ def build():
 
     # --- Meshes ---------------------------------------------------------------------------------
     sand = import_mesh(os.path.join(data, "sand.glb"), IMPORT + "/Sand")
+    yield 30
     ants = import_mesh(os.path.join(data, "ameisen.glb"), IMPORT + "/Ameisen")
+    yield 30
     a = mesh_actor(sand, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0), unreal.Vector(1, 1, 1), m_sand, "Sand")
     a = mesh_actor(ants, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0), unreal.Vector(1, 1, 1), None, "Ameisen")
     comp = a.static_mesh_component
@@ -685,6 +680,9 @@ def build():
                 warn("Kamera für Play: %s" % e)
     spawn(unreal.PlayerStart, fr.p((0, 30, -60)), None, "Start")
 
+    # erst speichern, wenn Unreal alle Importe und Meshes in Ruhe fertig verarbeitet hat
+    log("Szene steht, warte kurz und speichere dann …")
+    yield 120
     les.save_current_level()
     unreal.EditorAssetLibrary.save_directory(ROOT, only_if_is_dirty=True, recursive=True)
     if first is not None:
