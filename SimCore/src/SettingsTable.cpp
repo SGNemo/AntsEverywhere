@@ -376,189 +376,747 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     return false;
 }
 
-void ListSettings(SoilSettings& soil, AntSettings& ants, MotionSettings& motion)
+bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionSettings& motion, const std::string& k, std::string& out, std::string& err)
 {
-    std::printf("# SoilSettings\n");
-    std::printf("cellSize = " "%g" "\n", (double)soil.cellSize);
-    std::printf("sizeX = " "%d" "\n", soil.sizeX);
-    std::printf("sizeY = " "%d" "\n", soil.sizeY);
-    std::printf("sizeZ = " "%d" "\n", soil.sizeZ);
-    std::printf("soilHeight = " "%d" "\n", soil.soilHeight);
-    std::printf("startMoisture = " "%g" "\n", (double)soil.startMoisture);
-    std::printf("collapseRate = " "%g" "\n", (double)soil.collapseRate);
-    std::printf("supportNeeded = " "%g" "\n", (double)soil.supportNeeded);
-    std::printf("looseStickMoisture = " "%g" "\n", (double)soil.looseStickMoisture);
-    std::printf("crumbleMoisture = " "%g" "\n", (double)soil.crumbleMoisture);
-    std::printf("slideMoisture = " "%g" "\n", (double)soil.slideMoisture);
-    std::printf("mudMoisture = " "%g" "\n", (double)soil.mudMoisture);
-    std::printf("slideRate = " "%g" "\n", (double)soil.slideRate);
-    std::printf("archStrength = " "%g" "\n", (double)soil.archStrength);
-    std::printf("archExponent = " "%g" "\n", (double)soil.archExponent);
-    std::printf("diffusion = " "%g" "\n", (double)soil.diffusion);
-    std::printf("gravityFlow = " "%g" "\n", (double)soil.gravityFlow);
-    std::printf("fieldCapacity = " "%g" "\n", (double)soil.fieldCapacity);
-    std::printf("evaporation = " "%g" "\n", (double)soil.evaporation);
-    std::printf("looseDrying = " "%g" "\n", (double)soil.looseDrying);
-    std::printf("looseContact = " "%g" "\n", (double)soil.looseContact);
-    std::printf("# AntSettings\n");
-    std::printf("antCount = " "%d" "\n", ants.antCount);
-    std::printf("traitSpread = " "%g" "\n", (double)ants.traitSpread);
-    std::printf("colonyGrows = " "%s" "\n", ants.colonyGrows ? "true" : "false");
-    std::printf("startWorkers = " "%d" "\n", ants.startWorkers);
-    std::printf("nestStart = " "%d" "\n", (int)ants.nestStart);
-    std::printf("foundAtGlass = " "%g" "\n", (double)ants.foundAtGlass);
-    std::printf("hatchSeconds = " "%g" "\n", (double)ants.hatchSeconds);
-    std::printf("antSpeed = " "%g" "\n", (double)ants.antSpeed);
-    std::printf("eggSeconds = " "%g" "\n", (double)ants.eggSeconds);
-    std::printf("larvaSeconds = " "%g" "\n", (double)ants.larvaSeconds);
-    std::printf("pupaSeconds = " "%g" "\n", (double)ants.pupaSeconds);
-    std::printf("broodVolume = " "%g" "\n", (double)ants.broodVolume);
-    std::printf("queenVolume = " "%g" "\n", (double)ants.queenVolume);
-    std::printf("nurseVolume = " "%g" "\n", (double)ants.nurseVolume);
-    std::printf("nurseAge = " "%g" "\n", (double)ants.nurseAge);
-    std::printf("workRate = " "%g" "\n", (double)ants.workRate);
-    std::printf("stopRate = " "%g" "\n", (double)ants.stopRate);
-    std::printf("thresholdMin = " "%g" "\n", (double)ants.thresholdMin);
-    std::printf("thresholdMax = " "%g" "\n", (double)ants.thresholdMax);
-    std::printf("nurseThreshold = " "%g" "\n", (double)ants.nurseThreshold);
-    std::printf("callowAge = " "%g" "\n", (double)ants.callowAge);
-    std::printf("foragerAge = " "%g" "\n", (double)ants.foragerAge);
-    std::printf("forageRate = " "%g" "\n", (double)ants.forageRate);
-    std::printf("forageTime = " "%g" "\n", (double)ants.forageTime);
-    std::printf("workerLifespan = " "%g" "\n", (double)ants.workerLifespan);
-    std::printf("lifeSpread = " "%g" "\n", (double)ants.lifeSpread);
-    std::printf("hungerForage = " "%g" "\n", (double)ants.hungerForage);
-    std::printf("recruitRate = " "%g" "\n", (double)ants.recruitRate);
-    std::printf("recruitTime = " "%g" "\n", (double)ants.recruitTime);
-    std::printf("fidelityRate = " "%g" "\n", (double)ants.fidelityRate);
-    std::printf("memoryFollow = " "%g" "\n", (double)ants.memoryFollow);
-    std::printf("foodSmell = " "%g" "\n", (double)ants.foodSmell);
-    std::printf("foodTrailDeposit = " "%g" "\n", (double)ants.foodTrailDeposit);
-    std::printf("foodTrailFollow = " "%g" "\n", (double)ants.foodTrailFollow);
-    std::printf("foodTrailHalfLife = " "%g" "\n", (double)ants.foodTrailHalfLife);
-    std::printf("naniticWorkers = " "%d" "\n", ants.naniticWorkers);
-    std::printf("naniticSize = " "%g" "\n", (double)ants.naniticSize);
-    std::printf("sizeSpread = " "%g" "\n", (double)ants.sizeSpread);
-    std::printf("baseCapacity = " "%d" "\n", ants.baseCapacity);
-    std::printf("broodMoveRate = " "%g" "\n", (double)ants.broodMoveRate);
-    std::printf("queenMoveWorkers = " "%d" "\n", ants.queenMoveWorkers);
-    std::printf("queenMoveDepth = " "%g" "\n", (double)ants.queenMoveDepth);
-    std::printf("pupaChamberSwitch = " "%g" "\n", (double)ants.pupaChamberSwitch);
-    std::printf("digDuration = " "%g" "\n", (double)ants.digDuration);
-    std::printf("digChance = " "%g" "\n", (double)ants.digChance);
-    std::printf("digPheromoneBoost = " "%g" "\n", (double)ants.digPheromoneBoost);
-    std::printf("branchChance = " "%g" "\n", (double)ants.branchChance);
-    std::printf("tipSharpness = " "%g" "\n", (double)ants.tipSharpness);
-    std::printf("tunnelWidth = " "%g" "\n", (double)ants.tunnelWidth);
-    std::printf("tunnelSizeWidth = " "%g" "\n", (double)ants.tunnelSizeWidth);
-    std::printf("tunnelWidthSpread = " "%g" "\n", (double)ants.tunnelWidthSpread);
-    std::printf("slope = " "%g" "\n", (double)ants.slope);
-    std::printf("slopeWidth = " "%g" "\n", (double)ants.slopeWidth);
-    std::printf("mergeAvoid = " "%g" "\n", (double)ants.mergeAvoid);
-    std::printf("glassStick = " "%g" "\n", (double)ants.glassStick);
-    std::printf("bottomMargin = " "%g" "\n", (double)ants.bottomMargin);
-    std::printf("targetDepth = " "%g" "\n", (double)ants.targetDepth);
-    std::printf("deepSlope = " "%g" "\n", (double)ants.deepSlope);
-    std::printf("chamberRadiusMin = " "%g" "\n", (double)ants.chamberRadiusMin);
-    std::printf("chamberRadiusMax = " "%g" "\n", (double)ants.chamberRadiusMax);
-    std::printf("chamberHeight = " "%g" "\n", (double)ants.chamberHeight);
-    std::printf("chamberSpacing = " "%g" "\n", (double)ants.chamberSpacing);
-    std::printf("chamberMinDepth = " "%g" "\n", (double)ants.chamberMinDepth);
-    std::printf("chamberChance = " "%g" "\n", (double)ants.chamberChance);
-    std::printf("tipChamberChance = " "%g" "\n", (double)ants.tipChamberChance);
-    std::printf("chamberDig = " "%g" "\n", (double)ants.chamberDig);
-    std::printf("restVolume = " "%g" "\n", (double)ants.restVolume);
-    std::printf("exitDig = " "%g" "\n", (double)ants.exitDig);
-    std::printf("exitDemand = " "%g" "\n", (double)ants.exitDemand);
-    std::printf("entranceDepth = " "%g" "\n", (double)ants.entranceDepth);
-    std::printf("entranceChance = " "%g" "\n", (double)ants.entranceChance);
-    std::printf("exitLength = " "%d" "\n", ants.exitLength);
-    std::printf("glassOpenness = " "%g" "\n", (double)ants.glassOpenness);
-    std::printf("forwardDig = " "%g" "\n", (double)ants.forwardDig);
-    std::printf("wallBoost = " "%g" "\n", (double)ants.wallBoost);
-    std::printf("dropChance = " "%g" "\n", (double)ants.dropChance);
-    std::printf("moundBoost = " "%g" "\n", (double)ants.moundBoost);
-    std::printf("dumpSide = " "%g" "\n", (double)ants.dumpSide);
-    std::printf("entranceAvoid = " "%g" "\n", (double)ants.entranceAvoid);
-    std::printf("entranceClear = " "%g" "\n", (double)ants.entranceClear);
-    std::printf("clearDig = " "%g" "\n", (double)ants.clearDig);
-    std::printf("maxCarryTime = " "%g" "\n", (double)ants.maxCarryTime);
-    std::printf("trappedDrop = " "%g" "\n", (double)ants.trappedDrop);
-    std::printf("minSurfaceSteps = " "%d" "\n", ants.minSurfaceSteps);
-    std::printf("persistence = " "%g" "\n", (double)ants.persistence);
-    std::printf("surfacePersistence = " "%g" "\n", (double)ants.surfacePersistence);
-    std::printf("upBias = " "%g" "\n", (double)ants.upBias);
-    std::printf("homeBias = " "%g" "\n", (double)ants.homeBias);
-    std::printf("downBias = " "%g" "\n", (double)ants.downBias);
-    std::printf("navigate = " "%g" "\n", (double)ants.navigate);
-    std::printf("restPause = " "%g" "\n", (double)ants.restPause);
-    std::printf("trailFollow = " "%g" "\n", (double)ants.trailFollow);
-    std::printf("digFollow = " "%g" "\n", (double)ants.digFollow);
-    std::printf("minClearance = " "%d" "\n", ants.minClearance);
-    std::printf("glassWalk = " "%g" "\n", (double)ants.glassWalk);
-    std::printf("nestVolumePerAnt = " "%g" "\n", (double)ants.nestVolumePerAnt);
-    std::printf("crowdAvoid = " "%g" "\n", (double)ants.crowdAvoid);
-    std::printf("crowding = " "%g" "\n", (double)ants.crowding);
-    std::printf("trailDeposit = " "%g" "\n", (double)ants.trailDeposit);
-    std::printf("digDeposit = " "%g" "\n", (double)ants.digDeposit);
-    std::printf("trailHalfLife = " "%g" "\n", (double)ants.trailHalfLife);
-    std::printf("digHalfLife = " "%g" "\n", (double)ants.digHalfLife);
-    std::printf("buildDeposit = " "%g" "\n", (double)ants.buildDeposit);
-    std::printf("buildLifetime = " "%g" "\n", (double)ants.buildLifetime);
-    std::printf("buildBoost = " "%g" "\n", (double)ants.buildBoost);
-    std::printf("buildFollow = " "%g" "\n", (double)ants.buildFollow);
-    std::printf("# MotionSettings\n");
-    std::printf("enabled = " "%s" "\n", motion.enabled ? "true" : "false");
-    std::printf("walkBout = " "%g" "\n", (double)motion.walkBout);
-    std::printf("stopTime = " "%g" "\n", (double)motion.stopTime);
-    std::printf("groomShare = " "%g" "\n", (double)motion.groomShare);
-    std::printf("groomTime = " "%g" "\n", (double)motion.groomTime);
-    std::printf("meetRate = " "%g" "\n", (double)motion.meetRate);
-    std::printf("meetTime = " "%g" "\n", (double)motion.meetTime);
-    std::printf("carryFocus = " "%g" "\n", (double)motion.carryFocus);
-    std::printf("restSlow = " "%g" "\n", (double)motion.restSlow);
-    std::printf("speedJitter = " "%g" "\n", (double)motion.speedJitter);
-    std::printf("rampTime = " "%g" "\n", (double)motion.rampTime);
-    std::printf("surfaceSpeed = " "%g" "\n", (double)motion.surfaceSpeed);
-    std::printf("nestSpeed = " "%g" "\n", (double)motion.nestSpeed);
-    std::printf("maxBoost = " "%g" "\n", (double)motion.maxBoost);
-    std::printf("keepThroughput = " "%s" "\n", motion.keepThroughput ? "true" : "false");
-    std::printf("meander = " "%g" "\n", (double)motion.meander);
-    std::printf("meanderWave = " "%g" "\n", (double)motion.meanderWave);
-    std::printf("wander = " "%g" "\n", (double)motion.wander);
-    std::printf("follow = " "%g" "\n", (double)motion.follow);
-    std::printf("strideBodyLengths = " "%g" "\n", (double)motion.strideBodyLengths);
-    std::printf("maxStepHz = " "%g" "\n", (double)motion.maxStepHz);
-    std::printf("antennaHz = " "%g" "\n", (double)motion.antennaHz);
-    std::printf("antennaSearchHz = " "%g" "\n", (double)motion.antennaSearchHz);
-    std::printf("bodyPush = " "%g" "\n", (double)motion.bodyPush);
-    std::printf("detailDistance = " "%g" "\n", (double)motion.detailDistance);
-    std::printf("maxDetailed = " "%d" "\n", motion.maxDetailed);
-    std::printf("# FoodSettings\n");
-    std::printf("cropCapacity = " "%g" "\n", (double)motion.food.cropCapacity);
-    std::printf("drinkRate = " "%g" "\n", (double)motion.food.drinkRate);
-    std::printf("shareRate = " "%g" "\n", (double)motion.food.shareRate);
-    std::printf("minShareTime = " "%g" "\n", (double)motion.food.minShareTime);
-    std::printf("hungerTime = " "%g" "\n", (double)motion.food.hungerTime);
-    std::printf("queenHungerTime = " "%g" "\n", (double)motion.food.queenHungerTime);
-    std::printf("digestRate = " "%g" "\n", (double)motion.food.digestRate);
-    std::printf("ownNeed = " "%g" "\n", (double)motion.food.ownNeed);
-    std::printf("begThreshold = " "%g" "\n", (double)motion.food.begThreshold);
-    std::printf("solicitRate = " "%g" "\n", (double)motion.food.solicitRate);
-    std::printf("giveFed = " "%g" "\n", (double)motion.food.giveFed);
-    std::printf("giveStarved = " "%g" "\n", (double)motion.food.giveStarved);
-    std::printf("larvaHungerTime = " "%g" "\n", (double)motion.food.larvaHungerTime);
-    std::printf("larvaMeal = " "%g" "\n", (double)motion.food.larvaMeal);
-    std::printf("larvaNeed = " "%g" "\n", (double)motion.food.larvaNeed);
-    std::printf("larvaFeedTime = " "%g" "\n", (double)motion.food.larvaFeedTime);
-    std::printf("larvaFeedRate = " "%g" "\n", (double)motion.food.larvaFeedRate);
-    std::printf("starveSlow = " "%g" "\n", (double)motion.food.starveSlow);
-    std::printf("sourceX = " "%g" "\n", (double)motion.food.sourceX);
-    std::printf("sourceZ = " "%g" "\n", (double)motion.food.sourceZ);
-    std::printf("sourceVolume = " "%g" "\n", (double)motion.food.sourceVolume);
-    std::printf("refillTime = " "%g" "\n", (double)motion.food.refillTime);
-    std::printf("sourceRadius = " "%g" "\n", (double)motion.food.sourceRadius);
-    std::printf("allogroomRate = " "%g" "\n", (double)motion.food.allogroomRate);
-    std::printf("allogroomTime = " "%g" "\n", (double)motion.food.allogroomTime);
-    std::printf("contactCells = " "%g" "\n", (double)motion.food.contactCells);
+    char b[64];
+    if (k == "soil.cellSize") { std::snprintf(b, sizeof b, "%g", (double)soil.cellSize); out = b; return true; }
+    if (k == "soil.sizeX") { std::snprintf(b, sizeof b, "%d", soil.sizeX); out = b; return true; }
+    if (k == "soil.sizeY") { std::snprintf(b, sizeof b, "%d", soil.sizeY); out = b; return true; }
+    if (k == "soil.sizeZ") { std::snprintf(b, sizeof b, "%d", soil.sizeZ); out = b; return true; }
+    if (k == "soil.soilHeight") { std::snprintf(b, sizeof b, "%d", soil.soilHeight); out = b; return true; }
+    if (k == "soil.startMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.startMoisture); out = b; return true; }
+    if (k == "soil.collapseRate") { std::snprintf(b, sizeof b, "%g", (double)soil.collapseRate); out = b; return true; }
+    if (k == "soil.supportNeeded") { std::snprintf(b, sizeof b, "%g", (double)soil.supportNeeded); out = b; return true; }
+    if (k == "soil.looseStickMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.looseStickMoisture); out = b; return true; }
+    if (k == "soil.crumbleMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.crumbleMoisture); out = b; return true; }
+    if (k == "soil.slideMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.slideMoisture); out = b; return true; }
+    if (k == "soil.mudMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.mudMoisture); out = b; return true; }
+    if (k == "soil.slideRate") { std::snprintf(b, sizeof b, "%g", (double)soil.slideRate); out = b; return true; }
+    if (k == "soil.archStrength") { std::snprintf(b, sizeof b, "%g", (double)soil.archStrength); out = b; return true; }
+    if (k == "soil.archExponent") { std::snprintf(b, sizeof b, "%g", (double)soil.archExponent); out = b; return true; }
+    if (k == "soil.diffusion") { std::snprintf(b, sizeof b, "%g", (double)soil.diffusion); out = b; return true; }
+    if (k == "soil.gravityFlow") { std::snprintf(b, sizeof b, "%g", (double)soil.gravityFlow); out = b; return true; }
+    if (k == "soil.fieldCapacity") { std::snprintf(b, sizeof b, "%g", (double)soil.fieldCapacity); out = b; return true; }
+    if (k == "soil.evaporation") { std::snprintf(b, sizeof b, "%g", (double)soil.evaporation); out = b; return true; }
+    if (k == "soil.looseDrying") { std::snprintf(b, sizeof b, "%g", (double)soil.looseDrying); out = b; return true; }
+    if (k == "soil.looseContact") { std::snprintf(b, sizeof b, "%g", (double)soil.looseContact); out = b; return true; }
+    if (k == "ants.antCount") { std::snprintf(b, sizeof b, "%d", ants.antCount); out = b; return true; }
+    if (k == "ants.traitSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.traitSpread); out = b; return true; }
+    if (k == "ants.colonyGrows") { std::snprintf(b, sizeof b, "%s", ants.colonyGrows ? "true" : "false"); out = b; return true; }
+    if (k == "ants.startWorkers") { std::snprintf(b, sizeof b, "%d", ants.startWorkers); out = b; return true; }
+    if (k == "ants.nestStart") { std::snprintf(b, sizeof b, "%d", (int)ants.nestStart); out = b; return true; }
+    if (k == "ants.foundAtGlass") { std::snprintf(b, sizeof b, "%g", (double)ants.foundAtGlass); out = b; return true; }
+    if (k == "ants.hatchSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.hatchSeconds); out = b; return true; }
+    if (k == "ants.antSpeed") { std::snprintf(b, sizeof b, "%g", (double)ants.antSpeed); out = b; return true; }
+    if (k == "ants.eggSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.eggSeconds); out = b; return true; }
+    if (k == "ants.larvaSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.larvaSeconds); out = b; return true; }
+    if (k == "ants.pupaSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.pupaSeconds); out = b; return true; }
+    if (k == "ants.broodVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.broodVolume); out = b; return true; }
+    if (k == "ants.queenVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.queenVolume); out = b; return true; }
+    if (k == "ants.nurseVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.nurseVolume); out = b; return true; }
+    if (k == "ants.nurseAge") { std::snprintf(b, sizeof b, "%g", (double)ants.nurseAge); out = b; return true; }
+    if (k == "ants.workRate") { std::snprintf(b, sizeof b, "%g", (double)ants.workRate); out = b; return true; }
+    if (k == "ants.stopRate") { std::snprintf(b, sizeof b, "%g", (double)ants.stopRate); out = b; return true; }
+    if (k == "ants.thresholdMin") { std::snprintf(b, sizeof b, "%g", (double)ants.thresholdMin); out = b; return true; }
+    if (k == "ants.thresholdMax") { std::snprintf(b, sizeof b, "%g", (double)ants.thresholdMax); out = b; return true; }
+    if (k == "ants.nurseThreshold") { std::snprintf(b, sizeof b, "%g", (double)ants.nurseThreshold); out = b; return true; }
+    if (k == "ants.callowAge") { std::snprintf(b, sizeof b, "%g", (double)ants.callowAge); out = b; return true; }
+    if (k == "ants.foragerAge") { std::snprintf(b, sizeof b, "%g", (double)ants.foragerAge); out = b; return true; }
+    if (k == "ants.forageRate") { std::snprintf(b, sizeof b, "%g", (double)ants.forageRate); out = b; return true; }
+    if (k == "ants.forageTime") { std::snprintf(b, sizeof b, "%g", (double)ants.forageTime); out = b; return true; }
+    if (k == "ants.workerLifespan") { std::snprintf(b, sizeof b, "%g", (double)ants.workerLifespan); out = b; return true; }
+    if (k == "ants.lifeSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.lifeSpread); out = b; return true; }
+    if (k == "ants.hungerForage") { std::snprintf(b, sizeof b, "%g", (double)ants.hungerForage); out = b; return true; }
+    if (k == "ants.recruitRate") { std::snprintf(b, sizeof b, "%g", (double)ants.recruitRate); out = b; return true; }
+    if (k == "ants.recruitTime") { std::snprintf(b, sizeof b, "%g", (double)ants.recruitTime); out = b; return true; }
+    if (k == "ants.fidelityRate") { std::snprintf(b, sizeof b, "%g", (double)ants.fidelityRate); out = b; return true; }
+    if (k == "ants.memoryFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.memoryFollow); out = b; return true; }
+    if (k == "ants.foodSmell") { std::snprintf(b, sizeof b, "%g", (double)ants.foodSmell); out = b; return true; }
+    if (k == "ants.foodTrailDeposit") { std::snprintf(b, sizeof b, "%g", (double)ants.foodTrailDeposit); out = b; return true; }
+    if (k == "ants.foodTrailFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.foodTrailFollow); out = b; return true; }
+    if (k == "ants.foodTrailHalfLife") { std::snprintf(b, sizeof b, "%g", (double)ants.foodTrailHalfLife); out = b; return true; }
+    if (k == "ants.naniticWorkers") { std::snprintf(b, sizeof b, "%d", ants.naniticWorkers); out = b; return true; }
+    if (k == "ants.naniticSize") { std::snprintf(b, sizeof b, "%g", (double)ants.naniticSize); out = b; return true; }
+    if (k == "ants.sizeSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.sizeSpread); out = b; return true; }
+    if (k == "ants.baseCapacity") { std::snprintf(b, sizeof b, "%d", ants.baseCapacity); out = b; return true; }
+    if (k == "ants.broodMoveRate") { std::snprintf(b, sizeof b, "%g", (double)ants.broodMoveRate); out = b; return true; }
+    if (k == "ants.queenMoveWorkers") { std::snprintf(b, sizeof b, "%d", ants.queenMoveWorkers); out = b; return true; }
+    if (k == "ants.queenMoveDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.queenMoveDepth); out = b; return true; }
+    if (k == "ants.pupaChamberSwitch") { std::snprintf(b, sizeof b, "%g", (double)ants.pupaChamberSwitch); out = b; return true; }
+    if (k == "ants.digDuration") { std::snprintf(b, sizeof b, "%g", (double)ants.digDuration); out = b; return true; }
+    if (k == "ants.digChance") { std::snprintf(b, sizeof b, "%g", (double)ants.digChance); out = b; return true; }
+    if (k == "ants.digPheromoneBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.digPheromoneBoost); out = b; return true; }
+    if (k == "ants.branchChance") { std::snprintf(b, sizeof b, "%g", (double)ants.branchChance); out = b; return true; }
+    if (k == "ants.tipSharpness") { std::snprintf(b, sizeof b, "%g", (double)ants.tipSharpness); out = b; return true; }
+    if (k == "ants.tunnelWidth") { std::snprintf(b, sizeof b, "%g", (double)ants.tunnelWidth); out = b; return true; }
+    if (k == "ants.tunnelSizeWidth") { std::snprintf(b, sizeof b, "%g", (double)ants.tunnelSizeWidth); out = b; return true; }
+    if (k == "ants.tunnelWidthSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.tunnelWidthSpread); out = b; return true; }
+    if (k == "ants.slope") { std::snprintf(b, sizeof b, "%g", (double)ants.slope); out = b; return true; }
+    if (k == "ants.slopeWidth") { std::snprintf(b, sizeof b, "%g", (double)ants.slopeWidth); out = b; return true; }
+    if (k == "ants.mergeAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.mergeAvoid); out = b; return true; }
+    if (k == "ants.glassStick") { std::snprintf(b, sizeof b, "%g", (double)ants.glassStick); out = b; return true; }
+    if (k == "ants.bottomMargin") { std::snprintf(b, sizeof b, "%g", (double)ants.bottomMargin); out = b; return true; }
+    if (k == "ants.targetDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.targetDepth); out = b; return true; }
+    if (k == "ants.deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
+    if (k == "ants.chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
+    if (k == "ants.chamberRadiusMax") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMax); out = b; return true; }
+    if (k == "ants.chamberHeight") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberHeight); out = b; return true; }
+    if (k == "ants.chamberSpacing") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSpacing); out = b; return true; }
+    if (k == "ants.chamberMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberMinDepth); out = b; return true; }
+    if (k == "ants.chamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberChance); out = b; return true; }
+    if (k == "ants.tipChamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.tipChamberChance); out = b; return true; }
+    if (k == "ants.chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
+    if (k == "ants.restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
+    if (k == "ants.exitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDig); out = b; return true; }
+    if (k == "ants.exitDemand") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDemand); out = b; return true; }
+    if (k == "ants.entranceDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceDepth); out = b; return true; }
+    if (k == "ants.entranceChance") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceChance); out = b; return true; }
+    if (k == "ants.exitLength") { std::snprintf(b, sizeof b, "%d", ants.exitLength); out = b; return true; }
+    if (k == "ants.glassOpenness") { std::snprintf(b, sizeof b, "%g", (double)ants.glassOpenness); out = b; return true; }
+    if (k == "ants.forwardDig") { std::snprintf(b, sizeof b, "%g", (double)ants.forwardDig); out = b; return true; }
+    if (k == "ants.wallBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.wallBoost); out = b; return true; }
+    if (k == "ants.dropChance") { std::snprintf(b, sizeof b, "%g", (double)ants.dropChance); out = b; return true; }
+    if (k == "ants.moundBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.moundBoost); out = b; return true; }
+    if (k == "ants.dumpSide") { std::snprintf(b, sizeof b, "%g", (double)ants.dumpSide); out = b; return true; }
+    if (k == "ants.entranceAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceAvoid); out = b; return true; }
+    if (k == "ants.entranceClear") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceClear); out = b; return true; }
+    if (k == "ants.clearDig") { std::snprintf(b, sizeof b, "%g", (double)ants.clearDig); out = b; return true; }
+    if (k == "ants.maxCarryTime") { std::snprintf(b, sizeof b, "%g", (double)ants.maxCarryTime); out = b; return true; }
+    if (k == "ants.trappedDrop") { std::snprintf(b, sizeof b, "%g", (double)ants.trappedDrop); out = b; return true; }
+    if (k == "ants.minSurfaceSteps") { std::snprintf(b, sizeof b, "%d", ants.minSurfaceSteps); out = b; return true; }
+    if (k == "ants.persistence") { std::snprintf(b, sizeof b, "%g", (double)ants.persistence); out = b; return true; }
+    if (k == "ants.surfacePersistence") { std::snprintf(b, sizeof b, "%g", (double)ants.surfacePersistence); out = b; return true; }
+    if (k == "ants.upBias") { std::snprintf(b, sizeof b, "%g", (double)ants.upBias); out = b; return true; }
+    if (k == "ants.homeBias") { std::snprintf(b, sizeof b, "%g", (double)ants.homeBias); out = b; return true; }
+    if (k == "ants.downBias") { std::snprintf(b, sizeof b, "%g", (double)ants.downBias); out = b; return true; }
+    if (k == "ants.navigate") { std::snprintf(b, sizeof b, "%g", (double)ants.navigate); out = b; return true; }
+    if (k == "ants.restPause") { std::snprintf(b, sizeof b, "%g", (double)ants.restPause); out = b; return true; }
+    if (k == "ants.trailFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.trailFollow); out = b; return true; }
+    if (k == "ants.digFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.digFollow); out = b; return true; }
+    if (k == "ants.minClearance") { std::snprintf(b, sizeof b, "%d", ants.minClearance); out = b; return true; }
+    if (k == "ants.glassWalk") { std::snprintf(b, sizeof b, "%g", (double)ants.glassWalk); out = b; return true; }
+    if (k == "ants.nestVolumePerAnt") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumePerAnt); out = b; return true; }
+    if (k == "ants.crowdAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.crowdAvoid); out = b; return true; }
+    if (k == "ants.crowding") { std::snprintf(b, sizeof b, "%g", (double)ants.crowding); out = b; return true; }
+    if (k == "ants.trailDeposit") { std::snprintf(b, sizeof b, "%g", (double)ants.trailDeposit); out = b; return true; }
+    if (k == "ants.digDeposit") { std::snprintf(b, sizeof b, "%g", (double)ants.digDeposit); out = b; return true; }
+    if (k == "ants.trailHalfLife") { std::snprintf(b, sizeof b, "%g", (double)ants.trailHalfLife); out = b; return true; }
+    if (k == "ants.digHalfLife") { std::snprintf(b, sizeof b, "%g", (double)ants.digHalfLife); out = b; return true; }
+    if (k == "ants.buildDeposit") { std::snprintf(b, sizeof b, "%g", (double)ants.buildDeposit); out = b; return true; }
+    if (k == "ants.buildLifetime") { std::snprintf(b, sizeof b, "%g", (double)ants.buildLifetime); out = b; return true; }
+    if (k == "ants.buildBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.buildBoost); out = b; return true; }
+    if (k == "ants.buildFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.buildFollow); out = b; return true; }
+    if (k == "motion.enabled") { std::snprintf(b, sizeof b, "%s", motion.enabled ? "true" : "false"); out = b; return true; }
+    if (k == "motion.walkBout") { std::snprintf(b, sizeof b, "%g", (double)motion.walkBout); out = b; return true; }
+    if (k == "motion.stopTime") { std::snprintf(b, sizeof b, "%g", (double)motion.stopTime); out = b; return true; }
+    if (k == "motion.groomShare") { std::snprintf(b, sizeof b, "%g", (double)motion.groomShare); out = b; return true; }
+    if (k == "motion.groomTime") { std::snprintf(b, sizeof b, "%g", (double)motion.groomTime); out = b; return true; }
+    if (k == "motion.meetRate") { std::snprintf(b, sizeof b, "%g", (double)motion.meetRate); out = b; return true; }
+    if (k == "motion.meetTime") { std::snprintf(b, sizeof b, "%g", (double)motion.meetTime); out = b; return true; }
+    if (k == "motion.carryFocus") { std::snprintf(b, sizeof b, "%g", (double)motion.carryFocus); out = b; return true; }
+    if (k == "motion.restSlow") { std::snprintf(b, sizeof b, "%g", (double)motion.restSlow); out = b; return true; }
+    if (k == "motion.restPause") { std::snprintf(b, sizeof b, "%g", (double)motion.restPause); out = b; return true; }
+    if (k == "motion.speedJitter") { std::snprintf(b, sizeof b, "%g", (double)motion.speedJitter); out = b; return true; }
+    if (k == "motion.rampTime") { std::snprintf(b, sizeof b, "%g", (double)motion.rampTime); out = b; return true; }
+    if (k == "motion.surfaceSpeed") { std::snprintf(b, sizeof b, "%g", (double)motion.surfaceSpeed); out = b; return true; }
+    if (k == "motion.nestSpeed") { std::snprintf(b, sizeof b, "%g", (double)motion.nestSpeed); out = b; return true; }
+    if (k == "motion.maxBoost") { std::snprintf(b, sizeof b, "%g", (double)motion.maxBoost); out = b; return true; }
+    if (k == "motion.keepThroughput") { std::snprintf(b, sizeof b, "%s", motion.keepThroughput ? "true" : "false"); out = b; return true; }
+    if (k == "motion.meander") { std::snprintf(b, sizeof b, "%g", (double)motion.meander); out = b; return true; }
+    if (k == "motion.meanderWave") { std::snprintf(b, sizeof b, "%g", (double)motion.meanderWave); out = b; return true; }
+    if (k == "motion.wander") { std::snprintf(b, sizeof b, "%g", (double)motion.wander); out = b; return true; }
+    if (k == "motion.follow") { std::snprintf(b, sizeof b, "%g", (double)motion.follow); out = b; return true; }
+    if (k == "motion.strideBodyLengths") { std::snprintf(b, sizeof b, "%g", (double)motion.strideBodyLengths); out = b; return true; }
+    if (k == "motion.maxStepHz") { std::snprintf(b, sizeof b, "%g", (double)motion.maxStepHz); out = b; return true; }
+    if (k == "motion.antennaHz") { std::snprintf(b, sizeof b, "%g", (double)motion.antennaHz); out = b; return true; }
+    if (k == "motion.antennaSearchHz") { std::snprintf(b, sizeof b, "%g", (double)motion.antennaSearchHz); out = b; return true; }
+    if (k == "motion.bodyPush") { std::snprintf(b, sizeof b, "%g", (double)motion.bodyPush); out = b; return true; }
+    if (k == "motion.detailDistance") { std::snprintf(b, sizeof b, "%g", (double)motion.detailDistance); out = b; return true; }
+    if (k == "motion.maxDetailed") { std::snprintf(b, sizeof b, "%d", motion.maxDetailed); out = b; return true; }
+    if (k == "food.enabled") { std::snprintf(b, sizeof b, "%s", motion.food.enabled ? "true" : "false"); out = b; return true; }
+    if (k == "food.cropCapacity") { std::snprintf(b, sizeof b, "%g", (double)motion.food.cropCapacity); out = b; return true; }
+    if (k == "food.drinkRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.drinkRate); out = b; return true; }
+    if (k == "food.shareRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.shareRate); out = b; return true; }
+    if (k == "food.minShareTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.minShareTime); out = b; return true; }
+    if (k == "food.hungerTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.hungerTime); out = b; return true; }
+    if (k == "food.queenHungerTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.queenHungerTime); out = b; return true; }
+    if (k == "food.digestRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.digestRate); out = b; return true; }
+    if (k == "food.ownNeed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.ownNeed); out = b; return true; }
+    if (k == "food.begThreshold") { std::snprintf(b, sizeof b, "%g", (double)motion.food.begThreshold); out = b; return true; }
+    if (k == "food.solicitRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.solicitRate); out = b; return true; }
+    if (k == "food.giveFed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveFed); out = b; return true; }
+    if (k == "food.giveStarved") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveStarved); out = b; return true; }
+    if (k == "food.larvaHungerTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaHungerTime); out = b; return true; }
+    if (k == "food.larvaMeal") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaMeal); out = b; return true; }
+    if (k == "food.larvaNeed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaNeed); out = b; return true; }
+    if (k == "food.larvaFeedTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaFeedTime); out = b; return true; }
+    if (k == "food.larvaFeedRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaFeedRate); out = b; return true; }
+    if (k == "food.starveSlow") { std::snprintf(b, sizeof b, "%g", (double)motion.food.starveSlow); out = b; return true; }
+    if (k == "food.sourceX") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sourceX); out = b; return true; }
+    if (k == "food.sourceZ") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sourceZ); out = b; return true; }
+    if (k == "food.sourceVolume") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sourceVolume); out = b; return true; }
+    if (k == "food.refillTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.refillTime); out = b; return true; }
+    if (k == "food.sourceRadius") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sourceRadius); out = b; return true; }
+    if (k == "food.allogroomRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomRate); out = b; return true; }
+    if (k == "food.allogroomTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomTime); out = b; return true; }
+    if (k == "food.contactCells") { std::snprintf(b, sizeof b, "%g", (double)motion.food.contactCells); out = b; return true; }
+    if (k == "cellSize") { std::snprintf(b, sizeof b, "%g", (double)soil.cellSize); out = b; return true; }
+    if (k == "sizeX") { std::snprintf(b, sizeof b, "%d", soil.sizeX); out = b; return true; }
+    if (k == "sizeY") { std::snprintf(b, sizeof b, "%d", soil.sizeY); out = b; return true; }
+    if (k == "sizeZ") { std::snprintf(b, sizeof b, "%d", soil.sizeZ); out = b; return true; }
+    if (k == "soilHeight") { std::snprintf(b, sizeof b, "%d", soil.soilHeight); out = b; return true; }
+    if (k == "startMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.startMoisture); out = b; return true; }
+    if (k == "collapseRate") { std::snprintf(b, sizeof b, "%g", (double)soil.collapseRate); out = b; return true; }
+    if (k == "supportNeeded") { std::snprintf(b, sizeof b, "%g", (double)soil.supportNeeded); out = b; return true; }
+    if (k == "looseStickMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.looseStickMoisture); out = b; return true; }
+    if (k == "crumbleMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.crumbleMoisture); out = b; return true; }
+    if (k == "slideMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.slideMoisture); out = b; return true; }
+    if (k == "mudMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.mudMoisture); out = b; return true; }
+    if (k == "slideRate") { std::snprintf(b, sizeof b, "%g", (double)soil.slideRate); out = b; return true; }
+    if (k == "archStrength") { std::snprintf(b, sizeof b, "%g", (double)soil.archStrength); out = b; return true; }
+    if (k == "archExponent") { std::snprintf(b, sizeof b, "%g", (double)soil.archExponent); out = b; return true; }
+    if (k == "diffusion") { std::snprintf(b, sizeof b, "%g", (double)soil.diffusion); out = b; return true; }
+    if (k == "gravityFlow") { std::snprintf(b, sizeof b, "%g", (double)soil.gravityFlow); out = b; return true; }
+    if (k == "fieldCapacity") { std::snprintf(b, sizeof b, "%g", (double)soil.fieldCapacity); out = b; return true; }
+    if (k == "evaporation") { std::snprintf(b, sizeof b, "%g", (double)soil.evaporation); out = b; return true; }
+    if (k == "looseDrying") { std::snprintf(b, sizeof b, "%g", (double)soil.looseDrying); out = b; return true; }
+    if (k == "looseContact") { std::snprintf(b, sizeof b, "%g", (double)soil.looseContact); out = b; return true; }
+    if (k == "antCount") { std::snprintf(b, sizeof b, "%d", ants.antCount); out = b; return true; }
+    if (k == "traitSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.traitSpread); out = b; return true; }
+    if (k == "colonyGrows") { std::snprintf(b, sizeof b, "%s", ants.colonyGrows ? "true" : "false"); out = b; return true; }
+    if (k == "startWorkers") { std::snprintf(b, sizeof b, "%d", ants.startWorkers); out = b; return true; }
+    if (k == "nestStart") { std::snprintf(b, sizeof b, "%d", (int)ants.nestStart); out = b; return true; }
+    if (k == "foundAtGlass") { std::snprintf(b, sizeof b, "%g", (double)ants.foundAtGlass); out = b; return true; }
+    if (k == "hatchSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.hatchSeconds); out = b; return true; }
+    if (k == "antSpeed") { std::snprintf(b, sizeof b, "%g", (double)ants.antSpeed); out = b; return true; }
+    if (k == "eggSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.eggSeconds); out = b; return true; }
+    if (k == "larvaSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.larvaSeconds); out = b; return true; }
+    if (k == "pupaSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.pupaSeconds); out = b; return true; }
+    if (k == "broodVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.broodVolume); out = b; return true; }
+    if (k == "queenVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.queenVolume); out = b; return true; }
+    if (k == "nurseVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.nurseVolume); out = b; return true; }
+    if (k == "nurseAge") { std::snprintf(b, sizeof b, "%g", (double)ants.nurseAge); out = b; return true; }
+    if (k == "workRate") { std::snprintf(b, sizeof b, "%g", (double)ants.workRate); out = b; return true; }
+    if (k == "stopRate") { std::snprintf(b, sizeof b, "%g", (double)ants.stopRate); out = b; return true; }
+    if (k == "thresholdMin") { std::snprintf(b, sizeof b, "%g", (double)ants.thresholdMin); out = b; return true; }
+    if (k == "thresholdMax") { std::snprintf(b, sizeof b, "%g", (double)ants.thresholdMax); out = b; return true; }
+    if (k == "nurseThreshold") { std::snprintf(b, sizeof b, "%g", (double)ants.nurseThreshold); out = b; return true; }
+    if (k == "callowAge") { std::snprintf(b, sizeof b, "%g", (double)ants.callowAge); out = b; return true; }
+    if (k == "foragerAge") { std::snprintf(b, sizeof b, "%g", (double)ants.foragerAge); out = b; return true; }
+    if (k == "forageRate") { std::snprintf(b, sizeof b, "%g", (double)ants.forageRate); out = b; return true; }
+    if (k == "forageTime") { std::snprintf(b, sizeof b, "%g", (double)ants.forageTime); out = b; return true; }
+    if (k == "workerLifespan") { std::snprintf(b, sizeof b, "%g", (double)ants.workerLifespan); out = b; return true; }
+    if (k == "lifeSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.lifeSpread); out = b; return true; }
+    if (k == "hungerForage") { std::snprintf(b, sizeof b, "%g", (double)ants.hungerForage); out = b; return true; }
+    if (k == "recruitRate") { std::snprintf(b, sizeof b, "%g", (double)ants.recruitRate); out = b; return true; }
+    if (k == "recruitTime") { std::snprintf(b, sizeof b, "%g", (double)ants.recruitTime); out = b; return true; }
+    if (k == "fidelityRate") { std::snprintf(b, sizeof b, "%g", (double)ants.fidelityRate); out = b; return true; }
+    if (k == "memoryFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.memoryFollow); out = b; return true; }
+    if (k == "foodSmell") { std::snprintf(b, sizeof b, "%g", (double)ants.foodSmell); out = b; return true; }
+    if (k == "foodTrailDeposit") { std::snprintf(b, sizeof b, "%g", (double)ants.foodTrailDeposit); out = b; return true; }
+    if (k == "foodTrailFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.foodTrailFollow); out = b; return true; }
+    if (k == "foodTrailHalfLife") { std::snprintf(b, sizeof b, "%g", (double)ants.foodTrailHalfLife); out = b; return true; }
+    if (k == "naniticWorkers") { std::snprintf(b, sizeof b, "%d", ants.naniticWorkers); out = b; return true; }
+    if (k == "naniticSize") { std::snprintf(b, sizeof b, "%g", (double)ants.naniticSize); out = b; return true; }
+    if (k == "sizeSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.sizeSpread); out = b; return true; }
+    if (k == "baseCapacity") { std::snprintf(b, sizeof b, "%d", ants.baseCapacity); out = b; return true; }
+    if (k == "broodMoveRate") { std::snprintf(b, sizeof b, "%g", (double)ants.broodMoveRate); out = b; return true; }
+    if (k == "queenMoveWorkers") { std::snprintf(b, sizeof b, "%d", ants.queenMoveWorkers); out = b; return true; }
+    if (k == "queenMoveDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.queenMoveDepth); out = b; return true; }
+    if (k == "pupaChamberSwitch") { std::snprintf(b, sizeof b, "%g", (double)ants.pupaChamberSwitch); out = b; return true; }
+    if (k == "digDuration") { std::snprintf(b, sizeof b, "%g", (double)ants.digDuration); out = b; return true; }
+    if (k == "digChance") { std::snprintf(b, sizeof b, "%g", (double)ants.digChance); out = b; return true; }
+    if (k == "digPheromoneBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.digPheromoneBoost); out = b; return true; }
+    if (k == "branchChance") { std::snprintf(b, sizeof b, "%g", (double)ants.branchChance); out = b; return true; }
+    if (k == "tipSharpness") { std::snprintf(b, sizeof b, "%g", (double)ants.tipSharpness); out = b; return true; }
+    if (k == "tunnelWidth") { std::snprintf(b, sizeof b, "%g", (double)ants.tunnelWidth); out = b; return true; }
+    if (k == "tunnelSizeWidth") { std::snprintf(b, sizeof b, "%g", (double)ants.tunnelSizeWidth); out = b; return true; }
+    if (k == "tunnelWidthSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.tunnelWidthSpread); out = b; return true; }
+    if (k == "slope") { std::snprintf(b, sizeof b, "%g", (double)ants.slope); out = b; return true; }
+    if (k == "slopeWidth") { std::snprintf(b, sizeof b, "%g", (double)ants.slopeWidth); out = b; return true; }
+    if (k == "mergeAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.mergeAvoid); out = b; return true; }
+    if (k == "glassStick") { std::snprintf(b, sizeof b, "%g", (double)ants.glassStick); out = b; return true; }
+    if (k == "bottomMargin") { std::snprintf(b, sizeof b, "%g", (double)ants.bottomMargin); out = b; return true; }
+    if (k == "targetDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.targetDepth); out = b; return true; }
+    if (k == "deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
+    if (k == "chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
+    if (k == "chamberRadiusMax") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMax); out = b; return true; }
+    if (k == "chamberHeight") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberHeight); out = b; return true; }
+    if (k == "chamberSpacing") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSpacing); out = b; return true; }
+    if (k == "chamberMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberMinDepth); out = b; return true; }
+    if (k == "chamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberChance); out = b; return true; }
+    if (k == "tipChamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.tipChamberChance); out = b; return true; }
+    if (k == "chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
+    if (k == "restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
+    if (k == "exitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDig); out = b; return true; }
+    if (k == "exitDemand") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDemand); out = b; return true; }
+    if (k == "entranceDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceDepth); out = b; return true; }
+    if (k == "entranceChance") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceChance); out = b; return true; }
+    if (k == "exitLength") { std::snprintf(b, sizeof b, "%d", ants.exitLength); out = b; return true; }
+    if (k == "glassOpenness") { std::snprintf(b, sizeof b, "%g", (double)ants.glassOpenness); out = b; return true; }
+    if (k == "forwardDig") { std::snprintf(b, sizeof b, "%g", (double)ants.forwardDig); out = b; return true; }
+    if (k == "wallBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.wallBoost); out = b; return true; }
+    if (k == "dropChance") { std::snprintf(b, sizeof b, "%g", (double)ants.dropChance); out = b; return true; }
+    if (k == "moundBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.moundBoost); out = b; return true; }
+    if (k == "dumpSide") { std::snprintf(b, sizeof b, "%g", (double)ants.dumpSide); out = b; return true; }
+    if (k == "entranceAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceAvoid); out = b; return true; }
+    if (k == "entranceClear") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceClear); out = b; return true; }
+    if (k == "clearDig") { std::snprintf(b, sizeof b, "%g", (double)ants.clearDig); out = b; return true; }
+    if (k == "maxCarryTime") { std::snprintf(b, sizeof b, "%g", (double)ants.maxCarryTime); out = b; return true; }
+    if (k == "trappedDrop") { std::snprintf(b, sizeof b, "%g", (double)ants.trappedDrop); out = b; return true; }
+    if (k == "minSurfaceSteps") { std::snprintf(b, sizeof b, "%d", ants.minSurfaceSteps); out = b; return true; }
+    if (k == "persistence") { std::snprintf(b, sizeof b, "%g", (double)ants.persistence); out = b; return true; }
+    if (k == "surfacePersistence") { std::snprintf(b, sizeof b, "%g", (double)ants.surfacePersistence); out = b; return true; }
+    if (k == "upBias") { std::snprintf(b, sizeof b, "%g", (double)ants.upBias); out = b; return true; }
+    if (k == "homeBias") { std::snprintf(b, sizeof b, "%g", (double)ants.homeBias); out = b; return true; }
+    if (k == "downBias") { std::snprintf(b, sizeof b, "%g", (double)ants.downBias); out = b; return true; }
+    if (k == "navigate") { std::snprintf(b, sizeof b, "%g", (double)ants.navigate); out = b; return true; }
+    if (k == "restPause") { std::snprintf(b, sizeof b, "%g", (double)ants.restPause); out = b; return true; }
+    if (k == "trailFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.trailFollow); out = b; return true; }
+    if (k == "digFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.digFollow); out = b; return true; }
+    if (k == "minClearance") { std::snprintf(b, sizeof b, "%d", ants.minClearance); out = b; return true; }
+    if (k == "glassWalk") { std::snprintf(b, sizeof b, "%g", (double)ants.glassWalk); out = b; return true; }
+    if (k == "nestVolumePerAnt") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumePerAnt); out = b; return true; }
+    if (k == "crowdAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.crowdAvoid); out = b; return true; }
+    if (k == "crowding") { std::snprintf(b, sizeof b, "%g", (double)ants.crowding); out = b; return true; }
+    if (k == "trailDeposit") { std::snprintf(b, sizeof b, "%g", (double)ants.trailDeposit); out = b; return true; }
+    if (k == "digDeposit") { std::snprintf(b, sizeof b, "%g", (double)ants.digDeposit); out = b; return true; }
+    if (k == "trailHalfLife") { std::snprintf(b, sizeof b, "%g", (double)ants.trailHalfLife); out = b; return true; }
+    if (k == "digHalfLife") { std::snprintf(b, sizeof b, "%g", (double)ants.digHalfLife); out = b; return true; }
+    if (k == "buildDeposit") { std::snprintf(b, sizeof b, "%g", (double)ants.buildDeposit); out = b; return true; }
+    if (k == "buildLifetime") { std::snprintf(b, sizeof b, "%g", (double)ants.buildLifetime); out = b; return true; }
+    if (k == "buildBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.buildBoost); out = b; return true; }
+    if (k == "buildFollow") { std::snprintf(b, sizeof b, "%g", (double)ants.buildFollow); out = b; return true; }
+    if (k == "enabled") { std::snprintf(b, sizeof b, "%s", motion.enabled ? "true" : "false"); out = b; return true; }
+    if (k == "walkBout") { std::snprintf(b, sizeof b, "%g", (double)motion.walkBout); out = b; return true; }
+    if (k == "stopTime") { std::snprintf(b, sizeof b, "%g", (double)motion.stopTime); out = b; return true; }
+    if (k == "groomShare") { std::snprintf(b, sizeof b, "%g", (double)motion.groomShare); out = b; return true; }
+    if (k == "groomTime") { std::snprintf(b, sizeof b, "%g", (double)motion.groomTime); out = b; return true; }
+    if (k == "meetRate") { std::snprintf(b, sizeof b, "%g", (double)motion.meetRate); out = b; return true; }
+    if (k == "meetTime") { std::snprintf(b, sizeof b, "%g", (double)motion.meetTime); out = b; return true; }
+    if (k == "carryFocus") { std::snprintf(b, sizeof b, "%g", (double)motion.carryFocus); out = b; return true; }
+    if (k == "restSlow") { std::snprintf(b, sizeof b, "%g", (double)motion.restSlow); out = b; return true; }
+    if (k == "speedJitter") { std::snprintf(b, sizeof b, "%g", (double)motion.speedJitter); out = b; return true; }
+    if (k == "rampTime") { std::snprintf(b, sizeof b, "%g", (double)motion.rampTime); out = b; return true; }
+    if (k == "surfaceSpeed") { std::snprintf(b, sizeof b, "%g", (double)motion.surfaceSpeed); out = b; return true; }
+    if (k == "nestSpeed") { std::snprintf(b, sizeof b, "%g", (double)motion.nestSpeed); out = b; return true; }
+    if (k == "maxBoost") { std::snprintf(b, sizeof b, "%g", (double)motion.maxBoost); out = b; return true; }
+    if (k == "keepThroughput") { std::snprintf(b, sizeof b, "%s", motion.keepThroughput ? "true" : "false"); out = b; return true; }
+    if (k == "meander") { std::snprintf(b, sizeof b, "%g", (double)motion.meander); out = b; return true; }
+    if (k == "meanderWave") { std::snprintf(b, sizeof b, "%g", (double)motion.meanderWave); out = b; return true; }
+    if (k == "wander") { std::snprintf(b, sizeof b, "%g", (double)motion.wander); out = b; return true; }
+    if (k == "follow") { std::snprintf(b, sizeof b, "%g", (double)motion.follow); out = b; return true; }
+    if (k == "strideBodyLengths") { std::snprintf(b, sizeof b, "%g", (double)motion.strideBodyLengths); out = b; return true; }
+    if (k == "maxStepHz") { std::snprintf(b, sizeof b, "%g", (double)motion.maxStepHz); out = b; return true; }
+    if (k == "antennaHz") { std::snprintf(b, sizeof b, "%g", (double)motion.antennaHz); out = b; return true; }
+    if (k == "antennaSearchHz") { std::snprintf(b, sizeof b, "%g", (double)motion.antennaSearchHz); out = b; return true; }
+    if (k == "bodyPush") { std::snprintf(b, sizeof b, "%g", (double)motion.bodyPush); out = b; return true; }
+    if (k == "detailDistance") { std::snprintf(b, sizeof b, "%g", (double)motion.detailDistance); out = b; return true; }
+    if (k == "maxDetailed") { std::snprintf(b, sizeof b, "%d", motion.maxDetailed); out = b; return true; }
+    if (k == "cropCapacity") { std::snprintf(b, sizeof b, "%g", (double)motion.food.cropCapacity); out = b; return true; }
+    if (k == "drinkRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.drinkRate); out = b; return true; }
+    if (k == "shareRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.shareRate); out = b; return true; }
+    if (k == "minShareTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.minShareTime); out = b; return true; }
+    if (k == "hungerTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.hungerTime); out = b; return true; }
+    if (k == "queenHungerTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.queenHungerTime); out = b; return true; }
+    if (k == "digestRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.digestRate); out = b; return true; }
+    if (k == "ownNeed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.ownNeed); out = b; return true; }
+    if (k == "begThreshold") { std::snprintf(b, sizeof b, "%g", (double)motion.food.begThreshold); out = b; return true; }
+    if (k == "solicitRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.solicitRate); out = b; return true; }
+    if (k == "giveFed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveFed); out = b; return true; }
+    if (k == "giveStarved") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveStarved); out = b; return true; }
+    if (k == "larvaHungerTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaHungerTime); out = b; return true; }
+    if (k == "larvaMeal") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaMeal); out = b; return true; }
+    if (k == "larvaNeed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaNeed); out = b; return true; }
+    if (k == "larvaFeedTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaFeedTime); out = b; return true; }
+    if (k == "larvaFeedRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaFeedRate); out = b; return true; }
+    if (k == "starveSlow") { std::snprintf(b, sizeof b, "%g", (double)motion.food.starveSlow); out = b; return true; }
+    if (k == "sourceX") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sourceX); out = b; return true; }
+    if (k == "sourceZ") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sourceZ); out = b; return true; }
+    if (k == "sourceVolume") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sourceVolume); out = b; return true; }
+    if (k == "refillTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.refillTime); out = b; return true; }
+    if (k == "sourceRadius") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sourceRadius); out = b; return true; }
+    if (k == "allogroomRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomRate); out = b; return true; }
+    if (k == "allogroomTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomTime); out = b; return true; }
+    if (k == "contactCells") { std::snprintf(b, sizeof b, "%g", (double)motion.food.contactCells); out = b; return true; }
+    err = "Unbekannter Wert '" + k + "' (siehe antsim params)";
+    return false;
 }
+
+std::vector<std::string> SettingNames()
+{
+    return {
+        "soil.cellSize",
+        "soil.sizeX",
+        "soil.sizeY",
+        "soil.sizeZ",
+        "soil.soilHeight",
+        "soil.startMoisture",
+        "soil.collapseRate",
+        "soil.supportNeeded",
+        "soil.looseStickMoisture",
+        "soil.crumbleMoisture",
+        "soil.slideMoisture",
+        "soil.mudMoisture",
+        "soil.slideRate",
+        "soil.archStrength",
+        "soil.archExponent",
+        "soil.diffusion",
+        "soil.gravityFlow",
+        "soil.fieldCapacity",
+        "soil.evaporation",
+        "soil.looseDrying",
+        "soil.looseContact",
+        "ants.antCount",
+        "ants.traitSpread",
+        "ants.colonyGrows",
+        "ants.startWorkers",
+        "ants.nestStart",
+        "ants.foundAtGlass",
+        "ants.hatchSeconds",
+        "ants.antSpeed",
+        "ants.eggSeconds",
+        "ants.larvaSeconds",
+        "ants.pupaSeconds",
+        "ants.broodVolume",
+        "ants.queenVolume",
+        "ants.nurseVolume",
+        "ants.nurseAge",
+        "ants.workRate",
+        "ants.stopRate",
+        "ants.thresholdMin",
+        "ants.thresholdMax",
+        "ants.nurseThreshold",
+        "ants.callowAge",
+        "ants.foragerAge",
+        "ants.forageRate",
+        "ants.forageTime",
+        "ants.workerLifespan",
+        "ants.lifeSpread",
+        "ants.hungerForage",
+        "ants.recruitRate",
+        "ants.recruitTime",
+        "ants.fidelityRate",
+        "ants.memoryFollow",
+        "ants.foodSmell",
+        "ants.foodTrailDeposit",
+        "ants.foodTrailFollow",
+        "ants.foodTrailHalfLife",
+        "ants.naniticWorkers",
+        "ants.naniticSize",
+        "ants.sizeSpread",
+        "ants.baseCapacity",
+        "ants.broodMoveRate",
+        "ants.queenMoveWorkers",
+        "ants.queenMoveDepth",
+        "ants.pupaChamberSwitch",
+        "ants.digDuration",
+        "ants.digChance",
+        "ants.digPheromoneBoost",
+        "ants.branchChance",
+        "ants.tipSharpness",
+        "ants.tunnelWidth",
+        "ants.tunnelSizeWidth",
+        "ants.tunnelWidthSpread",
+        "ants.slope",
+        "ants.slopeWidth",
+        "ants.mergeAvoid",
+        "ants.glassStick",
+        "ants.bottomMargin",
+        "ants.targetDepth",
+        "ants.deepSlope",
+        "ants.chamberRadiusMin",
+        "ants.chamberRadiusMax",
+        "ants.chamberHeight",
+        "ants.chamberSpacing",
+        "ants.chamberMinDepth",
+        "ants.chamberChance",
+        "ants.tipChamberChance",
+        "ants.chamberDig",
+        "ants.restVolume",
+        "ants.exitDig",
+        "ants.exitDemand",
+        "ants.entranceDepth",
+        "ants.entranceChance",
+        "ants.exitLength",
+        "ants.glassOpenness",
+        "ants.forwardDig",
+        "ants.wallBoost",
+        "ants.dropChance",
+        "ants.moundBoost",
+        "ants.dumpSide",
+        "ants.entranceAvoid",
+        "ants.entranceClear",
+        "ants.clearDig",
+        "ants.maxCarryTime",
+        "ants.trappedDrop",
+        "ants.minSurfaceSteps",
+        "ants.persistence",
+        "ants.surfacePersistence",
+        "ants.upBias",
+        "ants.homeBias",
+        "ants.downBias",
+        "ants.navigate",
+        "ants.restPause",
+        "ants.trailFollow",
+        "ants.digFollow",
+        "ants.minClearance",
+        "ants.glassWalk",
+        "ants.nestVolumePerAnt",
+        "ants.crowdAvoid",
+        "ants.crowding",
+        "ants.trailDeposit",
+        "ants.digDeposit",
+        "ants.trailHalfLife",
+        "ants.digHalfLife",
+        "ants.buildDeposit",
+        "ants.buildLifetime",
+        "ants.buildBoost",
+        "ants.buildFollow",
+        "motion.enabled",
+        "motion.walkBout",
+        "motion.stopTime",
+        "motion.groomShare",
+        "motion.groomTime",
+        "motion.meetRate",
+        "motion.meetTime",
+        "motion.carryFocus",
+        "motion.restSlow",
+        "motion.restPause",
+        "motion.speedJitter",
+        "motion.rampTime",
+        "motion.surfaceSpeed",
+        "motion.nestSpeed",
+        "motion.maxBoost",
+        "motion.keepThroughput",
+        "motion.meander",
+        "motion.meanderWave",
+        "motion.wander",
+        "motion.follow",
+        "motion.strideBodyLengths",
+        "motion.maxStepHz",
+        "motion.antennaHz",
+        "motion.antennaSearchHz",
+        "motion.bodyPush",
+        "motion.detailDistance",
+        "motion.maxDetailed",
+        "food.enabled",
+        "food.cropCapacity",
+        "food.drinkRate",
+        "food.shareRate",
+        "food.minShareTime",
+        "food.hungerTime",
+        "food.queenHungerTime",
+        "food.digestRate",
+        "food.ownNeed",
+        "food.begThreshold",
+        "food.solicitRate",
+        "food.giveFed",
+        "food.giveStarved",
+        "food.larvaHungerTime",
+        "food.larvaMeal",
+        "food.larvaNeed",
+        "food.larvaFeedTime",
+        "food.larvaFeedRate",
+        "food.starveSlow",
+        "food.sourceX",
+        "food.sourceZ",
+        "food.sourceVolume",
+        "food.refillTime",
+        "food.sourceRadius",
+        "food.allogroomRate",
+        "food.allogroomTime",
+        "food.contactCells",
+    };
+}
+
+std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, const MotionSettings& motion)
+{
+    std::string r; char b[160];
+    r += "# SoilSettings\n";
+    std::snprintf(b, sizeof b, "cellSize = " "%g" "\n", (double)soil.cellSize); r += b;
+    std::snprintf(b, sizeof b, "sizeX = " "%d" "\n", soil.sizeX); r += b;
+    std::snprintf(b, sizeof b, "sizeY = " "%d" "\n", soil.sizeY); r += b;
+    std::snprintf(b, sizeof b, "sizeZ = " "%d" "\n", soil.sizeZ); r += b;
+    std::snprintf(b, sizeof b, "soilHeight = " "%d" "\n", soil.soilHeight); r += b;
+    std::snprintf(b, sizeof b, "startMoisture = " "%g" "\n", (double)soil.startMoisture); r += b;
+    std::snprintf(b, sizeof b, "collapseRate = " "%g" "\n", (double)soil.collapseRate); r += b;
+    std::snprintf(b, sizeof b, "supportNeeded = " "%g" "\n", (double)soil.supportNeeded); r += b;
+    std::snprintf(b, sizeof b, "looseStickMoisture = " "%g" "\n", (double)soil.looseStickMoisture); r += b;
+    std::snprintf(b, sizeof b, "crumbleMoisture = " "%g" "\n", (double)soil.crumbleMoisture); r += b;
+    std::snprintf(b, sizeof b, "slideMoisture = " "%g" "\n", (double)soil.slideMoisture); r += b;
+    std::snprintf(b, sizeof b, "mudMoisture = " "%g" "\n", (double)soil.mudMoisture); r += b;
+    std::snprintf(b, sizeof b, "slideRate = " "%g" "\n", (double)soil.slideRate); r += b;
+    std::snprintf(b, sizeof b, "archStrength = " "%g" "\n", (double)soil.archStrength); r += b;
+    std::snprintf(b, sizeof b, "archExponent = " "%g" "\n", (double)soil.archExponent); r += b;
+    std::snprintf(b, sizeof b, "diffusion = " "%g" "\n", (double)soil.diffusion); r += b;
+    std::snprintf(b, sizeof b, "gravityFlow = " "%g" "\n", (double)soil.gravityFlow); r += b;
+    std::snprintf(b, sizeof b, "fieldCapacity = " "%g" "\n", (double)soil.fieldCapacity); r += b;
+    std::snprintf(b, sizeof b, "evaporation = " "%g" "\n", (double)soil.evaporation); r += b;
+    std::snprintf(b, sizeof b, "looseDrying = " "%g" "\n", (double)soil.looseDrying); r += b;
+    std::snprintf(b, sizeof b, "looseContact = " "%g" "\n", (double)soil.looseContact); r += b;
+    r += "# AntSettings\n";
+    std::snprintf(b, sizeof b, "antCount = " "%d" "\n", ants.antCount); r += b;
+    std::snprintf(b, sizeof b, "traitSpread = " "%g" "\n", (double)ants.traitSpread); r += b;
+    std::snprintf(b, sizeof b, "colonyGrows = " "%s" "\n", ants.colonyGrows ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "startWorkers = " "%d" "\n", ants.startWorkers); r += b;
+    std::snprintf(b, sizeof b, "nestStart = " "%d" "\n", (int)ants.nestStart); r += b;
+    std::snprintf(b, sizeof b, "foundAtGlass = " "%g" "\n", (double)ants.foundAtGlass); r += b;
+    std::snprintf(b, sizeof b, "hatchSeconds = " "%g" "\n", (double)ants.hatchSeconds); r += b;
+    std::snprintf(b, sizeof b, "antSpeed = " "%g" "\n", (double)ants.antSpeed); r += b;
+    std::snprintf(b, sizeof b, "eggSeconds = " "%g" "\n", (double)ants.eggSeconds); r += b;
+    std::snprintf(b, sizeof b, "larvaSeconds = " "%g" "\n", (double)ants.larvaSeconds); r += b;
+    std::snprintf(b, sizeof b, "pupaSeconds = " "%g" "\n", (double)ants.pupaSeconds); r += b;
+    std::snprintf(b, sizeof b, "broodVolume = " "%g" "\n", (double)ants.broodVolume); r += b;
+    std::snprintf(b, sizeof b, "queenVolume = " "%g" "\n", (double)ants.queenVolume); r += b;
+    std::snprintf(b, sizeof b, "nurseVolume = " "%g" "\n", (double)ants.nurseVolume); r += b;
+    std::snprintf(b, sizeof b, "nurseAge = " "%g" "\n", (double)ants.nurseAge); r += b;
+    std::snprintf(b, sizeof b, "workRate = " "%g" "\n", (double)ants.workRate); r += b;
+    std::snprintf(b, sizeof b, "stopRate = " "%g" "\n", (double)ants.stopRate); r += b;
+    std::snprintf(b, sizeof b, "thresholdMin = " "%g" "\n", (double)ants.thresholdMin); r += b;
+    std::snprintf(b, sizeof b, "thresholdMax = " "%g" "\n", (double)ants.thresholdMax); r += b;
+    std::snprintf(b, sizeof b, "nurseThreshold = " "%g" "\n", (double)ants.nurseThreshold); r += b;
+    std::snprintf(b, sizeof b, "callowAge = " "%g" "\n", (double)ants.callowAge); r += b;
+    std::snprintf(b, sizeof b, "foragerAge = " "%g" "\n", (double)ants.foragerAge); r += b;
+    std::snprintf(b, sizeof b, "forageRate = " "%g" "\n", (double)ants.forageRate); r += b;
+    std::snprintf(b, sizeof b, "forageTime = " "%g" "\n", (double)ants.forageTime); r += b;
+    std::snprintf(b, sizeof b, "workerLifespan = " "%g" "\n", (double)ants.workerLifespan); r += b;
+    std::snprintf(b, sizeof b, "lifeSpread = " "%g" "\n", (double)ants.lifeSpread); r += b;
+    std::snprintf(b, sizeof b, "hungerForage = " "%g" "\n", (double)ants.hungerForage); r += b;
+    std::snprintf(b, sizeof b, "recruitRate = " "%g" "\n", (double)ants.recruitRate); r += b;
+    std::snprintf(b, sizeof b, "recruitTime = " "%g" "\n", (double)ants.recruitTime); r += b;
+    std::snprintf(b, sizeof b, "fidelityRate = " "%g" "\n", (double)ants.fidelityRate); r += b;
+    std::snprintf(b, sizeof b, "memoryFollow = " "%g" "\n", (double)ants.memoryFollow); r += b;
+    std::snprintf(b, sizeof b, "foodSmell = " "%g" "\n", (double)ants.foodSmell); r += b;
+    std::snprintf(b, sizeof b, "foodTrailDeposit = " "%g" "\n", (double)ants.foodTrailDeposit); r += b;
+    std::snprintf(b, sizeof b, "foodTrailFollow = " "%g" "\n", (double)ants.foodTrailFollow); r += b;
+    std::snprintf(b, sizeof b, "foodTrailHalfLife = " "%g" "\n", (double)ants.foodTrailHalfLife); r += b;
+    std::snprintf(b, sizeof b, "naniticWorkers = " "%d" "\n", ants.naniticWorkers); r += b;
+    std::snprintf(b, sizeof b, "naniticSize = " "%g" "\n", (double)ants.naniticSize); r += b;
+    std::snprintf(b, sizeof b, "sizeSpread = " "%g" "\n", (double)ants.sizeSpread); r += b;
+    std::snprintf(b, sizeof b, "baseCapacity = " "%d" "\n", ants.baseCapacity); r += b;
+    std::snprintf(b, sizeof b, "broodMoveRate = " "%g" "\n", (double)ants.broodMoveRate); r += b;
+    std::snprintf(b, sizeof b, "queenMoveWorkers = " "%d" "\n", ants.queenMoveWorkers); r += b;
+    std::snprintf(b, sizeof b, "queenMoveDepth = " "%g" "\n", (double)ants.queenMoveDepth); r += b;
+    std::snprintf(b, sizeof b, "pupaChamberSwitch = " "%g" "\n", (double)ants.pupaChamberSwitch); r += b;
+    std::snprintf(b, sizeof b, "digDuration = " "%g" "\n", (double)ants.digDuration); r += b;
+    std::snprintf(b, sizeof b, "digChance = " "%g" "\n", (double)ants.digChance); r += b;
+    std::snprintf(b, sizeof b, "digPheromoneBoost = " "%g" "\n", (double)ants.digPheromoneBoost); r += b;
+    std::snprintf(b, sizeof b, "branchChance = " "%g" "\n", (double)ants.branchChance); r += b;
+    std::snprintf(b, sizeof b, "tipSharpness = " "%g" "\n", (double)ants.tipSharpness); r += b;
+    std::snprintf(b, sizeof b, "tunnelWidth = " "%g" "\n", (double)ants.tunnelWidth); r += b;
+    std::snprintf(b, sizeof b, "tunnelSizeWidth = " "%g" "\n", (double)ants.tunnelSizeWidth); r += b;
+    std::snprintf(b, sizeof b, "tunnelWidthSpread = " "%g" "\n", (double)ants.tunnelWidthSpread); r += b;
+    std::snprintf(b, sizeof b, "slope = " "%g" "\n", (double)ants.slope); r += b;
+    std::snprintf(b, sizeof b, "slopeWidth = " "%g" "\n", (double)ants.slopeWidth); r += b;
+    std::snprintf(b, sizeof b, "mergeAvoid = " "%g" "\n", (double)ants.mergeAvoid); r += b;
+    std::snprintf(b, sizeof b, "glassStick = " "%g" "\n", (double)ants.glassStick); r += b;
+    std::snprintf(b, sizeof b, "bottomMargin = " "%g" "\n", (double)ants.bottomMargin); r += b;
+    std::snprintf(b, sizeof b, "targetDepth = " "%g" "\n", (double)ants.targetDepth); r += b;
+    std::snprintf(b, sizeof b, "deepSlope = " "%g" "\n", (double)ants.deepSlope); r += b;
+    std::snprintf(b, sizeof b, "chamberRadiusMin = " "%g" "\n", (double)ants.chamberRadiusMin); r += b;
+    std::snprintf(b, sizeof b, "chamberRadiusMax = " "%g" "\n", (double)ants.chamberRadiusMax); r += b;
+    std::snprintf(b, sizeof b, "chamberHeight = " "%g" "\n", (double)ants.chamberHeight); r += b;
+    std::snprintf(b, sizeof b, "chamberSpacing = " "%g" "\n", (double)ants.chamberSpacing); r += b;
+    std::snprintf(b, sizeof b, "chamberMinDepth = " "%g" "\n", (double)ants.chamberMinDepth); r += b;
+    std::snprintf(b, sizeof b, "chamberChance = " "%g" "\n", (double)ants.chamberChance); r += b;
+    std::snprintf(b, sizeof b, "tipChamberChance = " "%g" "\n", (double)ants.tipChamberChance); r += b;
+    std::snprintf(b, sizeof b, "chamberDig = " "%g" "\n", (double)ants.chamberDig); r += b;
+    std::snprintf(b, sizeof b, "restVolume = " "%g" "\n", (double)ants.restVolume); r += b;
+    std::snprintf(b, sizeof b, "exitDig = " "%g" "\n", (double)ants.exitDig); r += b;
+    std::snprintf(b, sizeof b, "exitDemand = " "%g" "\n", (double)ants.exitDemand); r += b;
+    std::snprintf(b, sizeof b, "entranceDepth = " "%g" "\n", (double)ants.entranceDepth); r += b;
+    std::snprintf(b, sizeof b, "entranceChance = " "%g" "\n", (double)ants.entranceChance); r += b;
+    std::snprintf(b, sizeof b, "exitLength = " "%d" "\n", ants.exitLength); r += b;
+    std::snprintf(b, sizeof b, "glassOpenness = " "%g" "\n", (double)ants.glassOpenness); r += b;
+    std::snprintf(b, sizeof b, "forwardDig = " "%g" "\n", (double)ants.forwardDig); r += b;
+    std::snprintf(b, sizeof b, "wallBoost = " "%g" "\n", (double)ants.wallBoost); r += b;
+    std::snprintf(b, sizeof b, "dropChance = " "%g" "\n", (double)ants.dropChance); r += b;
+    std::snprintf(b, sizeof b, "moundBoost = " "%g" "\n", (double)ants.moundBoost); r += b;
+    std::snprintf(b, sizeof b, "dumpSide = " "%g" "\n", (double)ants.dumpSide); r += b;
+    std::snprintf(b, sizeof b, "entranceAvoid = " "%g" "\n", (double)ants.entranceAvoid); r += b;
+    std::snprintf(b, sizeof b, "entranceClear = " "%g" "\n", (double)ants.entranceClear); r += b;
+    std::snprintf(b, sizeof b, "clearDig = " "%g" "\n", (double)ants.clearDig); r += b;
+    std::snprintf(b, sizeof b, "maxCarryTime = " "%g" "\n", (double)ants.maxCarryTime); r += b;
+    std::snprintf(b, sizeof b, "trappedDrop = " "%g" "\n", (double)ants.trappedDrop); r += b;
+    std::snprintf(b, sizeof b, "minSurfaceSteps = " "%d" "\n", ants.minSurfaceSteps); r += b;
+    std::snprintf(b, sizeof b, "persistence = " "%g" "\n", (double)ants.persistence); r += b;
+    std::snprintf(b, sizeof b, "surfacePersistence = " "%g" "\n", (double)ants.surfacePersistence); r += b;
+    std::snprintf(b, sizeof b, "upBias = " "%g" "\n", (double)ants.upBias); r += b;
+    std::snprintf(b, sizeof b, "homeBias = " "%g" "\n", (double)ants.homeBias); r += b;
+    std::snprintf(b, sizeof b, "downBias = " "%g" "\n", (double)ants.downBias); r += b;
+    std::snprintf(b, sizeof b, "navigate = " "%g" "\n", (double)ants.navigate); r += b;
+    std::snprintf(b, sizeof b, "restPause = " "%g" "\n", (double)ants.restPause); r += b;
+    std::snprintf(b, sizeof b, "trailFollow = " "%g" "\n", (double)ants.trailFollow); r += b;
+    std::snprintf(b, sizeof b, "digFollow = " "%g" "\n", (double)ants.digFollow); r += b;
+    std::snprintf(b, sizeof b, "minClearance = " "%d" "\n", ants.minClearance); r += b;
+    std::snprintf(b, sizeof b, "glassWalk = " "%g" "\n", (double)ants.glassWalk); r += b;
+    std::snprintf(b, sizeof b, "nestVolumePerAnt = " "%g" "\n", (double)ants.nestVolumePerAnt); r += b;
+    std::snprintf(b, sizeof b, "crowdAvoid = " "%g" "\n", (double)ants.crowdAvoid); r += b;
+    std::snprintf(b, sizeof b, "crowding = " "%g" "\n", (double)ants.crowding); r += b;
+    std::snprintf(b, sizeof b, "trailDeposit = " "%g" "\n", (double)ants.trailDeposit); r += b;
+    std::snprintf(b, sizeof b, "digDeposit = " "%g" "\n", (double)ants.digDeposit); r += b;
+    std::snprintf(b, sizeof b, "trailHalfLife = " "%g" "\n", (double)ants.trailHalfLife); r += b;
+    std::snprintf(b, sizeof b, "digHalfLife = " "%g" "\n", (double)ants.digHalfLife); r += b;
+    std::snprintf(b, sizeof b, "buildDeposit = " "%g" "\n", (double)ants.buildDeposit); r += b;
+    std::snprintf(b, sizeof b, "buildLifetime = " "%g" "\n", (double)ants.buildLifetime); r += b;
+    std::snprintf(b, sizeof b, "buildBoost = " "%g" "\n", (double)ants.buildBoost); r += b;
+    std::snprintf(b, sizeof b, "buildFollow = " "%g" "\n", (double)ants.buildFollow); r += b;
+    r += "# MotionSettings\n";
+    std::snprintf(b, sizeof b, "enabled = " "%s" "\n", motion.enabled ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "walkBout = " "%g" "\n", (double)motion.walkBout); r += b;
+    std::snprintf(b, sizeof b, "stopTime = " "%g" "\n", (double)motion.stopTime); r += b;
+    std::snprintf(b, sizeof b, "groomShare = " "%g" "\n", (double)motion.groomShare); r += b;
+    std::snprintf(b, sizeof b, "groomTime = " "%g" "\n", (double)motion.groomTime); r += b;
+    std::snprintf(b, sizeof b, "meetRate = " "%g" "\n", (double)motion.meetRate); r += b;
+    std::snprintf(b, sizeof b, "meetTime = " "%g" "\n", (double)motion.meetTime); r += b;
+    std::snprintf(b, sizeof b, "carryFocus = " "%g" "\n", (double)motion.carryFocus); r += b;
+    std::snprintf(b, sizeof b, "restSlow = " "%g" "\n", (double)motion.restSlow); r += b;
+    std::snprintf(b, sizeof b, "speedJitter = " "%g" "\n", (double)motion.speedJitter); r += b;
+    std::snprintf(b, sizeof b, "rampTime = " "%g" "\n", (double)motion.rampTime); r += b;
+    std::snprintf(b, sizeof b, "surfaceSpeed = " "%g" "\n", (double)motion.surfaceSpeed); r += b;
+    std::snprintf(b, sizeof b, "nestSpeed = " "%g" "\n", (double)motion.nestSpeed); r += b;
+    std::snprintf(b, sizeof b, "maxBoost = " "%g" "\n", (double)motion.maxBoost); r += b;
+    std::snprintf(b, sizeof b, "keepThroughput = " "%s" "\n", motion.keepThroughput ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "meander = " "%g" "\n", (double)motion.meander); r += b;
+    std::snprintf(b, sizeof b, "meanderWave = " "%g" "\n", (double)motion.meanderWave); r += b;
+    std::snprintf(b, sizeof b, "wander = " "%g" "\n", (double)motion.wander); r += b;
+    std::snprintf(b, sizeof b, "follow = " "%g" "\n", (double)motion.follow); r += b;
+    std::snprintf(b, sizeof b, "strideBodyLengths = " "%g" "\n", (double)motion.strideBodyLengths); r += b;
+    std::snprintf(b, sizeof b, "maxStepHz = " "%g" "\n", (double)motion.maxStepHz); r += b;
+    std::snprintf(b, sizeof b, "antennaHz = " "%g" "\n", (double)motion.antennaHz); r += b;
+    std::snprintf(b, sizeof b, "antennaSearchHz = " "%g" "\n", (double)motion.antennaSearchHz); r += b;
+    std::snprintf(b, sizeof b, "bodyPush = " "%g" "\n", (double)motion.bodyPush); r += b;
+    std::snprintf(b, sizeof b, "detailDistance = " "%g" "\n", (double)motion.detailDistance); r += b;
+    std::snprintf(b, sizeof b, "maxDetailed = " "%d" "\n", motion.maxDetailed); r += b;
+    r += "# FoodSettings\n";
+    std::snprintf(b, sizeof b, "cropCapacity = " "%g" "\n", (double)motion.food.cropCapacity); r += b;
+    std::snprintf(b, sizeof b, "drinkRate = " "%g" "\n", (double)motion.food.drinkRate); r += b;
+    std::snprintf(b, sizeof b, "shareRate = " "%g" "\n", (double)motion.food.shareRate); r += b;
+    std::snprintf(b, sizeof b, "minShareTime = " "%g" "\n", (double)motion.food.minShareTime); r += b;
+    std::snprintf(b, sizeof b, "hungerTime = " "%g" "\n", (double)motion.food.hungerTime); r += b;
+    std::snprintf(b, sizeof b, "queenHungerTime = " "%g" "\n", (double)motion.food.queenHungerTime); r += b;
+    std::snprintf(b, sizeof b, "digestRate = " "%g" "\n", (double)motion.food.digestRate); r += b;
+    std::snprintf(b, sizeof b, "ownNeed = " "%g" "\n", (double)motion.food.ownNeed); r += b;
+    std::snprintf(b, sizeof b, "begThreshold = " "%g" "\n", (double)motion.food.begThreshold); r += b;
+    std::snprintf(b, sizeof b, "solicitRate = " "%g" "\n", (double)motion.food.solicitRate); r += b;
+    std::snprintf(b, sizeof b, "giveFed = " "%g" "\n", (double)motion.food.giveFed); r += b;
+    std::snprintf(b, sizeof b, "giveStarved = " "%g" "\n", (double)motion.food.giveStarved); r += b;
+    std::snprintf(b, sizeof b, "larvaHungerTime = " "%g" "\n", (double)motion.food.larvaHungerTime); r += b;
+    std::snprintf(b, sizeof b, "larvaMeal = " "%g" "\n", (double)motion.food.larvaMeal); r += b;
+    std::snprintf(b, sizeof b, "larvaNeed = " "%g" "\n", (double)motion.food.larvaNeed); r += b;
+    std::snprintf(b, sizeof b, "larvaFeedTime = " "%g" "\n", (double)motion.food.larvaFeedTime); r += b;
+    std::snprintf(b, sizeof b, "larvaFeedRate = " "%g" "\n", (double)motion.food.larvaFeedRate); r += b;
+    std::snprintf(b, sizeof b, "starveSlow = " "%g" "\n", (double)motion.food.starveSlow); r += b;
+    std::snprintf(b, sizeof b, "sourceX = " "%g" "\n", (double)motion.food.sourceX); r += b;
+    std::snprintf(b, sizeof b, "sourceZ = " "%g" "\n", (double)motion.food.sourceZ); r += b;
+    std::snprintf(b, sizeof b, "sourceVolume = " "%g" "\n", (double)motion.food.sourceVolume); r += b;
+    std::snprintf(b, sizeof b, "refillTime = " "%g" "\n", (double)motion.food.refillTime); r += b;
+    std::snprintf(b, sizeof b, "sourceRadius = " "%g" "\n", (double)motion.food.sourceRadius); r += b;
+    std::snprintf(b, sizeof b, "allogroomRate = " "%g" "\n", (double)motion.food.allogroomRate); r += b;
+    std::snprintf(b, sizeof b, "allogroomTime = " "%g" "\n", (double)motion.food.allogroomTime); r += b;
+    std::snprintf(b, sizeof b, "contactCells = " "%g" "\n", (double)motion.food.contactCells); r += b;
+    return r;
+}
+
+void ListSettings(SoilSettings& soil, AntSettings& ants, MotionSettings& motion) { std::fputs(ListSettingsText(soil, ants, motion).c_str(), stdout); }
