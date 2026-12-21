@@ -140,6 +140,28 @@ namespace AntSim
             return true; // wackelt: weiter beobachten
         }
 
+        // Teilgefüllte lose Zellen sacken in eine darunterliegende, nicht volle lose Zelle zusammen.
+        if (t == CellType::Loose && fill.IsCreated() && fill[i] < CellFill::Full && grid.InBounds(below))
+        {
+            int bi = grid.Index(below);
+            if (cells[bi] == CellType::Loose && fill[bi] < CellFill::Full)
+            {
+                int fa = fill[i], fb = fill[bi];
+                int moved = math::min(fa, (int)CellFill::Full - fb);
+                moisture[bi] = (moisture[bi] * fb + m * moved) / (float)(fb + moved);
+                fill[bi] = (byte)(fb + moved);
+                fill[i] = (byte)(fa - moved);
+                if (fill[i] == 0)
+                {
+                    cells[i] = CellType::Air;
+                    moisture[i] = 0.0f;
+                }
+                SoilUtil::MarkChanged(grid, q, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+                SoilUtil::MarkChanged(grid, below, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+                return true;
+            }
+        }
+
         // Liegt auf: lose Körner rutschen ab, wenn der Hang steiler ist als ihr Schüttwinkel.
         if (t == CellType::Loose) return Slide(q, m);
 
@@ -203,6 +225,11 @@ namespace AntSim
         moisture[b] = moisture[a];
         cells[a] = CellType::Air;
         moisture[a] = 0.0f;
+        if (fill.IsCreated())
+        {
+            fill[b] = fill[a];
+            fill[a] = 0;
+        }
         stats[SoilStat::Falls] = stats[SoilStat::Falls] + 1;
         SoilUtil::MarkChanged(grid, from, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
         SoilUtil::MarkChanged(grid, to, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);

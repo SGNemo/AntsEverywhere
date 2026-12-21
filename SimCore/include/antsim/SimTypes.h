@@ -15,6 +15,12 @@ namespace AntSim
         static constexpr byte Solid = 3;
     };
 
+    /// Füllstand einer Zelle in Ladungen (Vierteln): Eine Ameise trägt etwa ¼ Zelle (Krümel ≈ 0,24 mm³).
+    struct CellFill
+    {
+        static constexpr byte Full = 4;
+    };
+
     /// Größe und Lage des Voxel-Gitters. Gitter-Koordinate (x,y,z), y zeigt nach oben.
     struct GridInfo
     {

@@ -591,7 +591,6 @@ namespace AntSim
 
     void Nutrition::Dispose()
     {
-        habitat = nullptr;
         if (Food.IsCreated()) Food.Dispose();
         if (LarvaFood.IsCreated()) LarvaFood.Dispose();
         if (Sources.IsCreated()) Sources.Dispose();

@@ -26,10 +26,8 @@ namespace AntSim
         float waterVolume = 350.0f;     // µl
         int preyCount = 6;              // Fruchtfliegen auf dem Teller
         // ---- Tag und Klima
-        float dayMinSeconds = 600.0f;   // im Zeitraffer dauert ein sichtbarer Tag mindestens so viele s (Annahme)
-        float startHour = 8.0f;         // Uhrzeit beim Start
-        float lightHours = 14.0f;       // Licht ab 6 Uhr
-        float roomTemp = 24.0f;         // Raum am Tag (°C); das Brutnest hat damit im Tagesmittel 24–26 °C
+        float lightHours = 12.0f;       // Licht ab 6 Uhr (Tageszeit = ColonyClock::DayPhase, 0 = Licht an)
+        float roomTemp = 24.5f;         // Raum am Tag (°C); das Brutnest hat damit im Tagesmittel 24–26 °C
         float roomSwing = 2.5f;         // nachts so viel kühler, aber nie unter 20 °C (Eiablage)
         float heatTemp = 28.0f;         // Thermostat: Oberfläche unter der Lampe (Brut sucht Wärme bis 28 °C)
         float lampRadius = 38.0f;       // Lichtkegel (Zellen)

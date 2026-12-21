@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -49,31 +50,75 @@ namespace ColonyLab
             });
         }
 
-        public CppEngine(SoilSettings soil, AntSettings ants, MotionSettings motion, uint seed)
+        [DllImport(Lib)] static extern int antsim_get(IntPtr h, [MarshalAs(UnmanagedType.LPUTF8Str)] string k, byte[] buf, int len);
+
+        /// <summary>
+        /// Übergibt dem C++-Kern nur Einstellungen, die ausdrücklich gesetzt wurden: Felder, die vom
+        /// C#-Standard abweichen (z. B. --small), und alle explicitSets (--set/--ants) roh, auch solche,
+        /// die nur der C++-Kern kennt. Alles andere behält den C++-Standard, denn der eingefrorene
+        /// C#-Kern hat alte Standardwerte. Danach werden die tatsächlichen C++-Werte in die
+        /// C#-Einstellungen zurückgeschrieben, damit die C#-Welt (Bilder/Auswertung) dieselben Maße hat.
+        /// Danach erst SimWorld.Init mit diesen Einstellungen aufrufen.
+        /// </summary>
+        public CppEngine(SoilSettings soil, AntSettings ants, MotionSettings motion, uint seed, IEnumerable<(string k, string v)> explicitSets = null)
         {
             antsim_parallel(Unity.Jobs.IJobParallelForExtensions.Parallel ? 1 : 0);
             this.seed = seed;
             h = antsim_create();
-            Apply(soil, "soil."); Apply(ants, "ants."); Apply(motion, "motion."); Apply(motion.food, "food.");
+            ApplyChanged(soil, new SoilSettings(), "soil."); ApplyChanged(ants, new AntSettings(), "ants.");
+            ApplyChanged(motion, new MotionSettings(), "motion."); ApplyChanged(motion.food, new FoodSettings(), "food.");
+            if (explicitSets != null)
+                foreach (var (k, v) in explicitSets)
+                    if (antsim_set(h, k, v) == 0)
+                        throw new ArgumentException($"Unbekannter Wert '{k}' (siehe SimCore/build/antsim params)");
+            ReadBack(soil, "soil."); ReadBack(ants, "ants."); ReadBack(motion, "motion."); ReadBack(motion.food, "food.");
             antsim_init(h, seed);
         }
 
-        void Apply(object settings, string prefix)
+        static string Text(object v) => v switch
+        {
+            bool b => b ? "true" : "false",
+            Enum e => Convert.ToInt32(e).ToString(CultureInfo.InvariantCulture),
+            float x => x.ToString("R", CultureInfo.InvariantCulture),
+            IConvertible c => c.ToString(CultureInfo.InvariantCulture),
+            _ => null,
+        };
+
+        void ApplyChanged(object settings, object defaults, string prefix)
         {
             foreach (var f in settings.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
             {
-                object v = f.GetValue(settings);
-                string s = v switch
-                {
-                    bool b => b ? "true" : "false",
-                    Enum e => Convert.ToInt32(e).ToString(CultureInfo.InvariantCulture),
-                    float x => x.ToString("R", CultureInfo.InvariantCulture),
-                    IConvertible c => c.ToString(CultureInfo.InvariantCulture),
-                    _ => null,
-                };
-                if (s == null) continue; // z. B. motion.food (eigenes Objekt)
+                string s = Text(f.GetValue(settings));
+                if (s == null || s == Text(f.GetValue(defaults))) continue; // Standard: C++ entscheidet
                 if (antsim_set(h, prefix + f.Name, s) == 0)
                     throw new InvalidOperationException($"C++-Kern kennt die Einstellung '{f.Name}' nicht");
+            }
+        }
+
+        /// <summary>Wert aus dem C++-Kern lesen (null = unbekannt).</summary>
+        public string Get(string key)
+        {
+            var buf = new byte[256];
+            if (antsim_get(h, key, buf, buf.Length) == 0) return null;
+            int n = Array.IndexOf(buf, (byte)0);
+            return System.Text.Encoding.UTF8.GetString(buf, 0, n < 0 ? buf.Length : n);
+        }
+
+        void ReadBack(object settings, string prefix)
+        {
+            foreach (var f in settings.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
+            {
+                var ft = f.FieldType;
+                if (!(ft.IsPrimitive || ft.IsEnum)) continue;
+                string v = Get(prefix + f.Name);
+                if (v == null) continue; // nur C# kennt den Wert
+                var C = CultureInfo.InvariantCulture;
+                object val = ft == typeof(bool) ? v == "true"
+                           : ft.IsEnum ? Enum.ToObject(ft, int.Parse(v, C))
+                           : ft == typeof(float) ? (float)double.Parse(v, C)
+                           : ft == typeof(double) ? double.Parse(v, C)
+                           : Convert.ChangeType(long.Parse(v, C), ft, C);
+                f.SetValue(settings, val);
             }
         }
 
@@ -155,16 +200,16 @@ namespace ColonyLab
         readonly CppEngine cpp;
         public bool UsesCpp => cpp != null;
 
-        public EngineRunner(string engine, AntSim.SoilSettings soil, AntSim.AntSettings ants, AntSim.MotionSettings motion, uint seed)
+        public EngineRunner(string engine, AntSim.SoilSettings soil, AntSim.AntSettings ants, AntSim.MotionSettings motion, uint seed, IEnumerable<(string k, string v)> explicitSets = null)
         {
-            Sim = new SimWorld();
-            Sim.Init(soil, ants, seed, motion);
             if (engine == "cpp")
             {
                 CppEngine.SetupLibrary(Program.ToolDir());
-                cpp = new CppEngine(soil, ants, motion, seed);
-                cpp.CopyInto(Sim);
+                cpp = new CppEngine(soil, ants, motion, seed, explicitSets); // schreibt die C++-Werte zurück
             }
+            Sim = new SimWorld();
+            Sim.Init(soil, ants, seed, motion);
+            cpp?.CopyInto(Sim);
         }
 
         /// <summary>ticks Sim-Schritte; copy = danach den Zustand in Sim übernehmen (sonst später Sync()).</summary>

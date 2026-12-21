@@ -146,6 +146,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 if (f == null) { f = typeof(AntSettings).GetField(k); target = ants; }
                 if (f == null) { f = typeof(MotionSettings).GetField(k); target = motion; }  // Bewegungsschicht
                 if (f == null) { f = typeof(FoodSettings).GetField(k); target = motion.food; } // Futter/Teilen
+                if (f == null && o.Engine == "cpp") continue; // nur der C++-Kern kennt den Wert: CppEngine setzt ihn roh
                 if (f == null) throw new ArgumentException($"Weder SoilSettings noch AntSettings haben einen Wert '{k}' (siehe 'colonylab params')");
                 object val = f.FieldType == typeof(bool) ? (object)(v is "1" or "true" or "ja") : f.FieldType.IsEnum ? Enum.Parse(f.FieldType, v, true) : Convert.ChangeType(v, f.FieldType, C);
                 f.SetValue(target, val);
@@ -224,15 +225,16 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
             Unity.Jobs.JobProfiler.Enabled = o.Profile;
             Unity.Jobs.JobProfiler.Times.Clear();
             double analyzeMs = 0, imageMs = 0;
-            using var sim = new SimWorld();
-            sim.Init(soilSettings, antSettings, Math.Max(1u, seed), motionSettings);
             CppEngine cpp = null;
             if (o.Engine == "cpp")
             {
                 CppEngine.SetupLibrary(ToolDir());
-                cpp = new CppEngine(soilSettings, antSettings, motionSettings, Math.Max(1u, seed));
+                // nur ausdrücklich gesetzte Werte an C++; danach stehen die echten C++-Werte in den C#-Einstellungen
+                cpp = new CppEngine(soilSettings, antSettings, motionSettings, Math.Max(1u, seed), o.Sets);
             }
             using var cppDispose = cpp;
+            using var sim = new SimWorld();
+            sim.Init(soilSettings, antSettings, Math.Max(1u, seed), motionSettings);
             long totalTicks = (long)Math.Round(o.Hours * 3600 / SimWorld.TickSeconds);
             long snapTicks = Math.Max(20, (long)Math.Round(o.Snap * 3600 / SimWorld.TickSeconds));
             var frames = new List<(Snapshot s, Metrics m, string dir)>();

@@ -69,7 +69,7 @@ namespace AntSim
 
         int kind = None;
         float3 pos;            // Mitte, y = erste freie Zelle über Boden/Flüssigkeit an dieser Stelle
-        float3 half;           // halbe Ausdehnung (Zellen); y = Höhe über dem Boden
+        float3 half;           // halbe Ausdehnung (Zellen); y = halbe Höhe über dem Boden
         float amount = 0.0f;   // Vorrat (µl oder mg); 0 = leer
         bool endless = true;   // geht nie aus
         float capacity = 0.0f;
@@ -138,7 +138,7 @@ namespace AntSim
         /// Feste Nestlage: Schacht-Spalte x/z, y = Tiefe der Gründungskammer in Zellen.
         int3 Nest;
 
-        float DayClock = 0;                   // Tageszeit 0..24 h (6 = Licht an)
+        float DayClock = 6;                   // Tageszeit 0..24 h (6 = Licht an), folgt ColonyClock::DayPhase
         float Vibration = 0;                  // Klopfen/Deckel: 0..1, klingt in etwa 30 s ab (Alarm liest das)
         float Stress = 0;                     // Dauerstörung 0..1, klingt über etwa einen Kolonietag ab (Annahme)
         float Care = 1;                       // Pflege der Läuse 0..1 (1 = werden regelmäßig besucht)
@@ -168,8 +168,6 @@ namespace AntSim
         /// Licht 0..1 (mit Dämmerung). Rotlicht zählt als 0: Wege lernen geht darin nicht.
         float LampOn() const;
         bool IsNight() const { return LampOn() < 0.5f; }
-        /// Tageszeit 0..1 (0 = Licht an).
-        float DayPhase() const { float p = (DayClock - 6.0f) / 24.0f; return p < 0.0f ? p + 1.0f : p; }
         /// x-Zelle der Wärmeseite.
         float HeatSide() const { return On ? Item(HabitatItem::Lamp).pos.x : 0.0f; }
         bool IsWinter() const { return SeasonDrop > 0.0f || WinterLeft > 0.0f; }

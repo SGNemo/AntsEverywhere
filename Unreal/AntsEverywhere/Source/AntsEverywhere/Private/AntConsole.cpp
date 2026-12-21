@@ -5,10 +5,14 @@
 //   ant.overrides                 alle gesetzten Werte zeigen     ant.reset   alle wieder auf Standard (mit Neustart)
 //   ant.restart [nest]            neu starten (optional mit Nest-Nummer = Seed)
 //   ant.speed 100 | ant.pause | ant.view 0-4 | ant.xray | ant.pher | ant.status
+//   ant.keeper zucker | insekt | wasser | befeuchten | heizen 25 | stoeren | winter | abfall   Eingriffe des Halters
+//   ant.habitat                   Umgebung (Kolonietag, Uhrzeit, Temperatur, Vorräte) ins Log
+//   ant.daynight 0|1              Lampe nach Tageszeit an/aus (0 = Lampe immer an)
 // Größen (soil.sizeX …, antCount), enabled-Schalter und Startwerte (nestStart …) wirken erst nach ant.restart.
 #include "AntTerrarium.h"
 #include "AntCameraPawn.h"
 #include "AntPlayerController.h"
+#include "AntHabitatComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -122,5 +126,37 @@ namespace
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T) return;
 			UE_LOG(LogAnt, Display, TEXT("\n%s\n%s"), *T->StatusText(), *T->ColonyText());
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdKeeper(
+		TEXT("ant.keeper"), TEXT("ant.keeper <eingriff> [wert]: Eingriff des Halters (ohne Angabe: Liste)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			if (Args.Num() == 0)
+			{
+				UE_LOG(LogAnt, Display, TEXT("\n%s"), *UAntHabitatComponent::KeeperHelp());
+				return;
+			}
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T) return;
+			FString Msg;
+			const float V = Args.Num() > 1 ? FCString::Atof(*Args[1]) : 25.f;
+			if (T->KeeperAction(Args[0], V, Msg)) { UE_LOG(LogAnt, Display, TEXT("%s"), *Msg); }
+			else { UE_LOG(LogAnt, Warning, TEXT("%s"), *Msg); }
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdHabitat(
+		TEXT("ant.habitat"), TEXT("Umgebung ins Log: Kolonietag, Uhrzeit, Temperatur, Vorräte"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (T && T->GetHabitat()) { UE_LOG(LogAnt, Display, TEXT("\n%s"), *T->GetHabitat()->HabitatText()); }
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdDayNight(
+		TEXT("ant.daynight"), TEXT("ant.daynight 0|1: Lampe folgt der Tageszeit (1) oder bleibt an (0)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T || !T->GetHabitat()) return;
+			T->GetHabitat()->bDayNight = Args.Num() > 0 ? FCString::Atoi(*Args[0]) != 0 : !T->GetHabitat()->bDayNight;
+			UE_LOG(LogAnt, Display, TEXT("Tag/Nacht %s"), T->GetHabitat()->bDayNight ? TEXT("an") : TEXT("aus"));
 		}));
 }

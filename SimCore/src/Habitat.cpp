@@ -1,6 +1,5 @@
 #include "antsim/Habitat.h"
 #include "antsim/SimWorld.h"
-#include <cmath>
 
 namespace AntSim
 {
@@ -22,7 +21,7 @@ namespace AntSim
         if (!On) return;
 
         rng = Random(20261221u); // fester Startwert: die Umgebung ist in jedem Terrarium gleich
-        DayClock = s->startHour; Vibration = 0; Stress = 0; Care = 1; SeasonDrop = 0; WinterLeft = 0; LampPower = 0;
+        DayClock = 6.0f; Vibration = 0; Stress = 0; Care = 1; SeasonDrop = 0; WinterLeft = 0; LampPower = 0;
         LightMode = HabitatLight::Auto; WasteRequests = 0; heatDebt = 0; births = losses = 0;
         endless = s->endless; heatTarget = s->heatTemp; roomDay = s->roomTemp;
 
@@ -120,7 +119,7 @@ namespace AntSim
             if (wet) Liquid[x + Grid.size.x * z] = top;
         }
         it.pos.y = (float)h;
-        it.half = float3(rim, 1.0f, rim);
+        it.half = float3(rim, 0.5f, rim);
         it.inner = inner;
         it.reach = rim + 1.0f;
     }
@@ -142,7 +141,7 @@ namespace AntSim
             soil->InitialHeight[x + Grid.size.x * z] = h + 1;
         }
         it.pos.y = (float)(h + 1);
-        it.half = float3(radius, 1.0f, radius);
+        it.half = float3(radius, 0.5f, radius);
         it.reach = radius + 0.5f;
         for (int i = 0; i < MaxPrey; i++)
         {
@@ -169,7 +168,7 @@ namespace AntSim
             soil->SetSolid(int3(cx, y, cz - 1), true); soil->SetSolid(int3(cx, y, cz + 1), true);
         }
         it.pos.y = (float)h;
-        it.half = float3(1.5f, (float)height, 1.5f);
+        it.half = float3(1.5f, 0.5f * (float)height, 1.5f);
         it.reach = 3.0f;
         it.molar = Settings->honeydewMolar;
         it.capacity = Settings->honeydewDrop * Aphids.Length();
@@ -222,7 +221,9 @@ namespace AntSim
         if (Vibration < 0.01f) Vibration = 0.0f;
         Stress *= math::exp(-(float)days);
         Season(days);
-        AdvanceDayClock(dt * math::min((double)w.Clock.timeLapse, 86400.0 / math::max(60.0f, Settings->dayMinSeconds)));
+        AdvanceDayClock(days * 86400.0);
+        DayClock = 6.0f + 24.0f * w.Clock.DayPhase(); // eine Tageszeit für alle
+        if (DayClock >= 24.0f) DayClock -= 24.0f;
         GrowAphids(days, dt, w.Clock.book);
         Restock(dt, days);
         if (w.Tick % (Every * 10) == 0) Wipe(&w.Soil);
@@ -240,7 +241,6 @@ namespace AntSim
         }
         Restock(1e9f, days);
         HeatRun(2 * 86400.0); // Tageszeit bleibt gleich, der Boden schwingt sich neu ein
-        DayClock = std::fmod(DayClock + (float)((days - std::floor(days)) * 24.0), 24.0f);
         Vibration = 0; Stress *= math::exp(-(float)days);
     }
 
@@ -376,7 +376,7 @@ namespace AntSim
         if (!On || kind < 1 || kind > MaxItems || Item(kind).kind != kind) return false;
         const HabitatItem& it = Item(kind);
         float dx = (float)c.x - it.pos.x, dz = (float)c.z - it.pos.z;
-        float up = kind == HabitatItem::Plant ? it.half.y + 2.0f : 4.0f;
+        float up = kind == HabitatItem::Plant ? 2.0f * it.half.y + 2.0f : 4.0f;
         return dx * dx + dz * dz <= it.reach * it.reach && c.y >= it.pos.y - 2.0f && c.y <= it.pos.y + up;
     }
 

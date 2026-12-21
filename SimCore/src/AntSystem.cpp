@@ -125,6 +125,20 @@ namespace AntSim
         NestEntrance = int3(cx, top + 1, cz);
     }
 
+    /// Mit fester Umgebung gilt die Koloniezeit (eine Tageszeit für alle), sonst wie früher dayLength.
+    float AntSystem::DayPhase() const
+    {
+        return World != nullptr && World->Habitat.On ? World->Clock.DayPhase() : AntUtil::DayPhase(p, SimTime);
+    }
+
+    /// Erdtemperatur in depthMm Tiefe; mit fester Umgebung aus dem Wärmefeld am Nest.
+    float AntSystem::TemperatureAt(float depthMm) const
+    {
+        if (World == nullptr || !World->Habitat.On) return AntUtil::Temperature(p, depthMm, SimTime);
+        const AntSim::Habitat& h = World->Habitat;
+        return h.GroundTemperature(int3(h.Nest.x, (int)(h.HeatGround - depthMm / (grid.cell * 10.0f)), h.Nest.z));
+    }
+
     int3 AntSystem::FloorCell(SoilSystem* soil, Random& rng)
     {
         float4 ch = Chambers[0];
@@ -269,6 +283,7 @@ namespace AntSim
         if (tick % 100 == 1) // Wege und Kammern alle 5 simulierten Sekunden neu bewerten
         {
             NestFieldJob j;
+            j.habitat = World != nullptr && World->Habitat.On ? &World->Habitat : nullptr;
             j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand;
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
