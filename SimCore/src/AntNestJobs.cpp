@@ -336,7 +336,7 @@ namespace AntSim
             if (a.state == AntState::Rest)
             {
                 resting++;
-                up = a.age >= p.callowAge &&
+                up = a.age >= p.callowAge && tasksOn == 0 &&
                      AntUtil::Awake(a.threshold, time, p.sleepBout, a.age < p.nurseAge ? p.nurseAwake : p.awakeShare);
                 if (up) awake++;
             }
@@ -357,7 +357,7 @@ namespace AntSim
             info[k] = inf;
         }
         stats[AntStat::Resting] = resting;
-        stats[AntStat::Awake] = awake;
+        if (tasksOn == 0) stats[AntStat::Awake] = awake;
         stats[AntStat::Homeless] = homeless;
         stats[AntStat::Digging] = digging;
         stats[AntStat::Carrying] = carrying;

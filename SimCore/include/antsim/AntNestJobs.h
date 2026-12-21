@@ -57,6 +57,7 @@ namespace AntSim
         int64_t tick = 0;
         float time = 0.0f;                 // Simulationszeit (s), für den Schlaf/Wach-Rhythmus (Zählung)
         uint seed = 0;
+        byte tasksOn = 0;                  // Arbeitsteilung an: wache Ruhende zählt TaskZoneJob
         float digDemand = 0.0f;
         NativeArray<byte> cells;          // [ReadOnly]
         NativeArray<int> heightMap;       // [ReadOnly]

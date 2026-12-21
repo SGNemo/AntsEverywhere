@@ -3,6 +3,8 @@
 #include "antsim/AntJobs.h"
 #include "antsim/AntNestJobs.h"
 #include "antsim/Nutrition.h"
+#include "antsim/SimWorld.h"
+#include "antsim/AntBio.h"
 
 namespace AntSim
 {
@@ -39,6 +41,13 @@ namespace AntSim
         FoodTrail = NativeArray<float>(g.ColumnCount());
         Recruit = NativeArray<float>(2);
         Corpses = NativeArray<Corpse>(MaxCorpses);
+        Zones = TaskZones::Create(g);
+        TaskStim = NativeArray<float>(Zones.Count() * Task::Count);
+        Huddle = NativeArray<int>(CrowdGrid.Count());
+        TaskCount = NativeArray<int>(Task::CountWithSleep);
+        ZoneDig = NativeArray<float>(Zones.Count());
+        ZoneBuild = NativeArray<float>(Zones.Count());
+        TaskNeed = NativeArray<float>(Task::Count);
         Midden = NativeArray<float4>(1);
         tipRequest = NativeArray<int>(1);
         tipRequest[0] = -1;
@@ -145,6 +154,7 @@ namespace AntSim
         AntSettings* s = Settings;
         Ants = NativeArray<Ant>(count + 1);
         intents = NativeArray<AntIntent>(count + 1);
+        TaskState = NativeArray<AntTask>(count + 1);
         BroodItems = NativeArray<Brood>(count);
         Random rng = Random(seed | 1u);
         bool grows = s->colonyGrows;
@@ -267,12 +277,30 @@ namespace AntSim
         {
             NestFieldJob j;
             j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand;
+            j.tasksOn = (byte)(s->tasks.tasksOn ? 1 : 0);
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark; j.digPher = DigPher;
             j.queueOut = queueOut; j.queueRest = queueRest; j.queueBrood = queueBrood; j.queuePupa = queuePupa; j.queueLen = queueLen; j.stats = Stats;
             j.tipRequest = tipRequest;
             Schedule(j, "NestFieldJob");
+        }
+
+        bool tasksOn = s->tasks.tasksOn;
+        if (tasksOn && tick % 20 == 0) // Arbeitsteilung: Reize je Zone nachführen (1× je s)
+        {
+            TaskZoneJob j;
+            j.grid = g; j.p = p; j.s = s->tasks; j.zones = Zones; j.crowdGrid = CrowdGrid; j.seed = seed;
+            j.dt = 20 * tickSeconds; j.digDemand = DigDemand; j.hunger = Recruit[1]; j.excite = Recruit[0];
+            j.pupaChamber = Stats[AntStat::PupaChamber]; j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
+            j.ants = Ants; j.tasks = TaskState; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
+            j.brood = BroodItems; j.corpses = Corpses; j.food = foodOn ? Food : noFood;
+            j.chambers = Chambers; j.shapes = ChamberShape; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
+            j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.colonyNeed = TaskNeed; j.stim = TaskStim; j.huddle = Huddle;
+            j.taskCount = TaskCount; j.stats = Stats;
+            j.digFade = math::exp(-j.dt / math::max(1.0f, s->digHalfLife));
+            j.buildFade = math::exp(-j.dt / math::max(1.0f, s->buildLifetime));
+            Schedule(j, "TaskZoneJob");
         }
 
         {
@@ -292,6 +320,8 @@ namespace AntSim
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];
+            j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks; j.seed = seed; j.tick = tick; j.zones = Zones;
+            j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
         }
 
@@ -305,6 +335,7 @@ namespace AntSim
             j.dt = tickSeconds; j.tick = tick; j.foodOn = (byte)(foodOn ? 1 : 0); j.food = foodOn ? Food : noFood; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.tipRequest = tipRequest;
             j.corpses = Corpses;
+            j.zones = Zones; j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild;
             Schedule(j, "AntApplyJob");
         }
 
@@ -356,6 +387,13 @@ namespace AntSim
         if (FoodTrail.IsCreated()) FoodTrail.Dispose();
         if (Recruit.IsCreated()) Recruit.Dispose();
         if (Corpses.IsCreated()) Corpses.Dispose();
+        if (TaskState.IsCreated()) TaskState.Dispose();
+        if (TaskStim.IsCreated()) TaskStim.Dispose();
+        if (Huddle.IsCreated()) Huddle.Dispose();
+        if (TaskCount.IsCreated()) TaskCount.Dispose();
+        if (ZoneDig.IsCreated()) ZoneDig.Dispose();
+        if (ZoneBuild.IsCreated()) ZoneBuild.Dispose();
+        if (TaskNeed.IsCreated()) TaskNeed.Dispose();
         if (Midden.IsCreated()) Midden.Dispose();
         if (tipRequest.IsCreated()) tipRequest.Dispose();
         if (noFood.IsCreated()) noFood.Dispose();

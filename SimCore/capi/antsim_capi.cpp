@@ -85,6 +85,7 @@ ANTSIM_API int antsim_array(void* hp, const char* name, void** ptr, int* length,
     A("Ants", w.Ants, DistOut) A("Ants", w.Ants, DistRest) A("Ants", w.Ants, DistBrood) A("Ants", w.Ants, DistPupa)
     A("Ants", w.Ants, ExitMark) A("Ants", w.Ants, Crowd) A("Ants", w.Ants, Stats) A("Ants", w.Ants, GaitSpeed)
     A("Ants", w.Ants, FoodTrail) A("Ants", w.Ants, Recruit) A("Ants", w.Ants, Food) A("Ants", w.Ants, FoodSources)
+    A("Ants", w.Ants, TaskCount)
     A("Motion", w.Motion, Gait) A("Motion", w.Motion, Speed) A("Motion", w.Motion, Bodies)
     AntRigSystem& r = ((Handle*)hp)->rig;
     A("Rig", r, Legs) A("Rig", r, Joints) A("Rig", r, Detail)

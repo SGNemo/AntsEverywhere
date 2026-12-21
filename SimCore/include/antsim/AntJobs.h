@@ -8,6 +8,7 @@
 #include "antsim/Native.h"
 #include "antsim/SimTypes.h"
 #include "antsim/AntSettings.h"
+#include "antsim/TaskAlloc.h"
 #include "antsim/SoilSystem.h"
 
 namespace AntSim
@@ -109,6 +110,17 @@ namespace AntSim
         NativeArray<float4> midden;        // [ReadOnly]
         int corpseCount = 0;               // liegende Leichen (Stats), 0 = nicht suchen
 
+        // Arbeitsteilung und Ruhegruppen (TaskAlloc.h, Paket B)
+        byte tasksOn = 0;
+        TaskSettings ts{};
+        uint seed = 0;
+        int64_t tick = 0;
+        TaskZones zones{};
+        NativeArray<AntTask> tasks;
+        NativeArray<float> taskStim;       // [ReadOnly]
+        NativeArray<int> huddle;           // [ReadOnly] Schlafende je 4-mm-Zelle
+        NativeArray<AntBio> bio;           // [ReadOnly]
+
         NativeArray<Ant> ants;
         NativeArray<AntIntent> intents;
 
@@ -132,7 +144,11 @@ namespace AntSim
         /// Sammlerin auf dem Heimweg (voller Kropf oder zu lange erfolglos gesucht)?
         bool Returning(const Ant& a);
         /// Angekommen in a.cell: graben, ablegen oder die nächste Zelle wählen.
-        void Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder = false);
+        void Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder = false, int i = -1);
+        /// Arbeitsteilung (TaskAlloc.cpp): Aufgabe beenden/wählen, schlafen/aufwachen. Etwa 1× je s je Ameise.
+        void ChooseTask(Ant& a, int i, bool callow);
+        /// Wohin läuft eine ruhende Ameise mit dieser Aufgabe (TaskAlloc.cpp)? home = dort angekommen (bleibt).
+        NativeArray<ushort> TaskField(const Ant& a, int i, NativeArray<ushort> fallback, int ci, bool& homeOverride);
         bool AtSurface(int3 c);
         /// Wohin trägt eine Amme ihr Stück Brut? Puppen in die Puppenkammer, Eier und Larven zur Königin.
         NativeArray<ushort> BroodField(const Ant& a);
@@ -149,6 +165,12 @@ namespace AntSim
         /// Wo wird gegraben? 1. vorgezeichnete Ausgänge, 2. Kammern, die wachsen sollen, 3. Gang-Enden.
         int ChooseDigTarget(Ant& a, int3 c, int ci, bool worker);
         /// Wie weit ein Gang hier werden darf (Offenheit, ab der kaum noch weitergegraben wird).
+        /// Lose Krümel in den 26 Nachbarzellen.
+        int LooseAround(int3 q);
+        /// Nasse Erde an der Grabstelle oder bis wetStopDist voraus?
+        bool WetAhead(int3 n, int3 d);
+        /// Aushub in einem verlassenen Gang-Ende oben im Nest ablegen (Wiederverfüllen)?
+        bool Backfill(Ant& a, int3 c, int ci);
         float TunnelWidthTarget(const Ant& a, int3 c);
         bool InChamber(int3 q, int4 nearK, int count);
         bool ShouldDrop(Ant& a, int3 c, int ci);
@@ -190,6 +212,9 @@ namespace AntSim
         /// [0] = verlassenes Gang-Ende (Zellindex), an dem eine Kammer entstehen soll (NestFieldJob), -1 = keins.
         NativeArray<int> tipRequest;
         NativeArray<Corpse> corpses;
+        TaskZones zones{};
+        NativeArray<float> zoneDig;        // frisch gegrabene Ladungen je Zone (Reiz Graben)
+        NativeArray<float> zoneBuild;      // frisch abgelegte Krümel draußen je Zone (Reiz Bauen)
 
         bool InAnyChamber(int3 q);
         /// Neue Kammer planen (entlang der Gänge alle paar Zentimeter, erst klein mit Stufe 0,5).

@@ -10,6 +10,7 @@
 #include "antsim/ForagingSettings.h"
 #include "antsim/YearSettings.h"
 #include "antsim/HygieneSettings.h"
+#include "antsim/TaskSettings.h"
 #include "antsim/AlarmSettings.h"
 
 namespace AntSim
@@ -103,7 +104,17 @@ namespace AntSim
         float pupaTemp = 27.0f;             // Wunsch-Wärme der Puppen (Lasius: warm, 25–30 °C)
         float tempSwitch = 1.0f;            // Puppen ziehen erst um, wenn eine Kammer um so viel °C besser passt
         // --- Graben
-        float digDuration = 3.0f;           // so viele Schritt-Längen dauert das Lösen eines Korns
+        float digDuration = 3.0f;           // (alt, nicht mehr benutzt – siehe digSeconds)
+        float digSeconds = 15.0f;           // Lockern und Pressen einer Ladung (Studien-Doc: 10–30 s, 3–7 Anläufe); kleine brauchen länger
+        float khDrop0 = 0.025f;             // Khuong 2016: Ablegen draußen, Rate je s = khDrop0 + khDropN · n (n = lose Krümel in den 26 Nachbarzellen)
+        float khDropN = 0.11f;
+        float khPick = 0.029f;              // Khuong 2016: lose Krümel draußen aufheben, Rate je s = khPick / n (Einzelkrümel eher, Haufen kaum)
+        int maxDiggers = 2;                 // höchstens so viele Gräberinnen je 4-mm-Zone (≈ 1 je 2 mm Wand); sonst Umkehr (Aguilar 2018)
+        float jamTurn = 0.5f;               // Chance, bei Stau an der Grabstelle umzukehren statt zu warten
+        float wetStop = 0.8f;               // ab dieser Feuchte gilt Erde als nass: dort wird nicht hineingegraben ...
+        float wetStopDist = 12.0f;          // ... und schon so viele mm davor aufgehört (Pielström und Roces 2014)
+        float backfillChance = 0.004f;      // Chance je Schritt, Aushub in einem verlassenen Gang-Ende oben im Nest abzulegen (ca. 2 % des Nests)
+        float backfillDepth = 70.0f;        // Wiederverfüllen nur in den oberen so vielen mm (García Ibarra 2023: 1–7 cm)
         float digChance = 0.00005f;       // Grundwahrscheinlichkeit pro Schritt, ein Korn zu lösen
         float digPheromoneBoost = 5.0f;     // wie stark Grab-Duft das Graben anregt
         float branchChance = 0.006f;      // Graben ohne Grabduft (neuer Seitengang aus einer alten Gangwand), relativ – selten, sonst Wurzelwerk
@@ -184,12 +195,15 @@ namespace AntSim
         ForagingSettings foraging; // Futtersuche
         YearSettings year;         // Königin, Brut, Jahreslauf
         HygieneSettings hygiene;   // Hygiene und Krankheit
+        TaskSettings tasks;        // Arbeitsteilung und Ruhegruppen (Paket B)
         AlarmSettings alarm;       // Alarm und Fremde
     };
 
     /// Blittable Kopie der Ameisen-Einstellungen für die Jobs.
     struct AntParams
     {
+        float digSeconds = 0.0f, khDrop0 = 0.0f, khDropN = 0.0f, khPick = 0.0f, jamTurn = 0.0f, wetStop = 0.0f, wetStopDist = 0.0f, backfillChance = 0.0f, backfillDepth = 0.0f;
+        int maxDiggers = 0;
         float antSpeed = 0.0f, digDuration = 0.0f, digChance = 0.0f, digPheromoneBoost = 0.0f, branchChance = 0.0f, wallBoost = 0.0f;
         float dropChance = 0.0f, moundBoost = 0.0f, dumpSide = 0.0f, entranceAvoid = 0.0f, entranceClear = 0.0f, clearDig = 0.0f, maxCarryTime = 0.0f, trappedDrop = 0.0f;
         int minSurfaceSteps = 0;
@@ -217,6 +231,8 @@ namespace AntSim
         static AntParams From(const AntSettings* s)
         {
             AntParams r;
+            r.digSeconds = s->digSeconds; r.khDrop0 = s->khDrop0; r.khDropN = s->khDropN; r.khPick = s->khPick; r.jamTurn = s->jamTurn;
+            r.wetStop = s->wetStop; r.wetStopDist = s->wetStopDist; r.backfillChance = s->backfillChance; r.backfillDepth = s->backfillDepth; r.maxDiggers = s->maxDiggers;
             r.antSpeed = s->antSpeed; r.digDuration = s->digDuration; r.digChance = s->digChance;
             r.digPheromoneBoost = s->digPheromoneBoost; r.branchChance = s->branchChance; r.wallBoost = s->wallBoost;
             r.dropChance = s->dropChance; r.moundBoost = s->moundBoost; r.dumpSide = s->dumpSide;

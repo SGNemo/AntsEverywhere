@@ -66,6 +66,15 @@ namespace AntSim
         /// [0]: xyz = Mitte des Abfallhaufens (Zelle), w = Leichen darauf (0 = noch keiner).
         NativeArray<float4> Midden;
         static constexpr int MaxCorpses = 256;
+        /// Arbeitsteilung (TaskAlloc.h): Aufgabe/Schlaf je Ameise, Reiz je 8-mm-Zone × Aufgabe, Schlafende je 4-mm-Zelle,
+        /// Ameisen je Aufgabe ([16] = schlafend), frisch gegraben/abgelegt je Zone, Zusatz-Bedarf je Aufgabe (andere Pakete).
+        NativeArray<AntTask> TaskState;
+        NativeArray<float> TaskStim;
+        NativeArray<int> Huddle;
+        NativeArray<int> TaskCount;
+        NativeArray<float> ZoneDig, ZoneBuild;
+        NativeArray<float> TaskNeed;
+        TaskZones Zones{};
         /// Ernährung aus der Bewegungsschicht (Nutrition); SimWorld setzt sie vor jedem Tick. Leer = ohne Hunger.
         NativeArray<AntFood> Food;
         NativeArray<float4> FoodSources;
