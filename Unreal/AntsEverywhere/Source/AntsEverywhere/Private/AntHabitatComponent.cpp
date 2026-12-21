@@ -14,6 +14,7 @@
 #include "Materials/MaterialInterface.h"
 
 #include "antsim/SimWorld.h"
+#include "antsim/TaskAlloc.h"
 
 using AntSim::float3;
 using AntSim::float4;
@@ -491,6 +492,24 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 	else if (W.Motion.Food.Sources.IsCreated() && W.Motion.Food.Sources.Length() > 0)
 	{
 		S += FString::Printf(TEXT("Zuckerwasser %.0f µl (%.0f %%), Wasser und Eiweiß voll\n"), W.Motion.Food.Sources[0].w, Sugar.Fill * 100.f);
+	}
+	if (A.TaskCount.IsCreated() && A.TaskCount.Length() > AntSim::Task::Asleep)
+	{
+		// Arbeitsteilung (Paket B): Ameisen je Aufgabe, nur belegte
+		static const TCHAR* TaskNames[AntSim::Task::Count] = {
+			TEXT("Ruhe"), TEXT("Königin pflegen"), TEXT("Brutpflege"), TEXT("Larven füttern"), TEXT("Brut tragen"),
+			TEXT("Schlupfhilfe"), TEXT("Futter weitergeben"), TEXT("Putzen"), TEXT("Graben"), TEXT("Schutt"),
+			TEXT("Bauen"), TEXT("Wache"), TEXT("Kundschaften"), TEXT("Sammeln"), TEXT("Läuse"), TEXT("Wasser") };
+		FString Tasks;
+		for (int32 t = 0; t < AntSim::Task::Count; t++)
+		{
+			const int32 N = A.TaskCount[t];
+			if (N <= 0) continue;
+			if (!Tasks.IsEmpty()) Tasks += TEXT(", ");
+			Tasks += FString::Printf(TEXT("%s %d"), TaskNames[t], N);
+			if (t == 0 && A.TaskCount[AntSim::Task::Asleep] > 0) Tasks += FString::Printf(TEXT(" (%d schlafen)"), A.TaskCount[AntSim::Task::Asleep]);
+		}
+		if (!Tasks.IsEmpty()) S += TEXT("Aufgaben: ") + Tasks + TEXT("\n");
 	}
 	if (!LastKeeper.IsEmpty()) S += TEXT("Zuletzt: ") + LastKeeper;
 	CachedText = S;

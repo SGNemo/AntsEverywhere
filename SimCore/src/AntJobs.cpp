@@ -1,6 +1,7 @@
 // Port von Assets/AntSim/Runtime/AntJobs.cs Zeile 1–989 (AntDecideJob, AntApplyJob). Zeile für Zeile wie in C#.
 #include "antsim/AntJobs.h"
 #include "antsim/Nutrition.h"
+#include "antsim/AntBio.h"
 #include "antsim/Hygiene.h"
 #include "antsim/Habitat.h"
 
@@ -53,7 +54,8 @@ namespace AntSim
 
         // Arbeitsteilung (Reizschwelle): Reiz = Platzbedarf der Kolonie. Ruhende fangen mit
         // Wahrscheinlichkeit S² / (S² + Schwelle²) an zu graben, Gräberinnen hören mit fester Rate wieder auf.
-        if (a.state == AntState::Rest && !callow)
+        if (tasksOn != 0) ChooseTask(a, i, callow); // Arbeitsteilung über örtliche Reize (TaskAlloc.cpp)
+        else if (a.state == AntState::Rest && !callow)
         {
             float th = nurse ? p.nurseThreshold : a.threshold;
             float s2 = digDemand * digDemand;
@@ -80,9 +82,13 @@ namespace AntSim
             a.state = AntState::Explore; // eingeschlossen: freigraben statt ausruhen
         else if (a.state == AntState::Rest && AtSurface(a.cell) && a.rng.NextFloat() < 0.5f * dt)
             a.state = AntState::Explore; // draußen wird nicht geruht: zurück ins Nest, notfalls den Eingang freiräumen
-        else if (a.state == AntState::Explore)
+        else if (a.state == AntState::Explore && (tasksOn == 0 || tasks[i].task == Task::Rest))
         {
             float stop = digDemand <= 0.0f ? 20.0f * p.stopRate : p.stopRate;
+            // Mit Aufgabenwahl: wer keine Grab-Aufgabe hat (nach dem Ablegen, nach dem Hereinkommen), geht bald ruhen –
+            // außer sie ist eingeschlossen und muss sich freigraben
+            int ei = grid.Index(a.cell);
+            if (tasksOn != 0 && !(distOut[ei] == Far && distRest[ei] == Far)) stop = math::max(stop, ts.idleStop);
             if (a.rng.NextFloat() < stop * dt) a.state = AntState::Rest;
         }
 
@@ -172,7 +178,15 @@ namespace AntSim
             }
         }
 
-        if (a.state == AntState::Explore || a.state == AntState::Rest)
+        // Mit Aufgabenwahl gräbt nur, wer eine Grab-/Schutt-/Bau-Aufgabe hat – oder eingeschlossen ist
+        bool mayDig = a.state == AntState::Explore || a.state == AntState::Rest;
+        if (mayDig && tasksOn != 0 && self >= 0 && self < tasks.Length())
+        {
+            byte tk = tasks[self].task;
+            bool trapped = distOut[ci] == Far && distRest[ci] == Far && !AtSurface(c);
+            mayDig = a.state == AntState::Explore && (tk == Task::Dig || tk == Task::Haul || tk == Task::Build || trapped);
+        }
+        if (mayDig)
         {
             int digTarget = ChooseDigTarget(a, c, ci, a.state == AntState::Explore);
             if (digTarget >= 0)
@@ -180,7 +194,8 @@ namespace AntSim
                 intent.action = AntIntent::Dig;
                 intent.target = digTarget;
                 // Graben kostet Zeit. Kleine Ameisen (wenig Tragkraft) brauchen für dieselbe Erde länger, große geht es schneller.
-                a.stepLength = p.digDuration * math::sqrt(8.0f / math::max(1, a.capacity));
+                // Lockern und Pressen dauert 10–30 s je Ladung (Studien-Doc), Schrittlänge = Zeit × Tempo / Zellgröße.
+                a.stepLength = p.digSeconds * math::sqrt(8.0f / math::max(1, a.capacity)) * p.antSpeed * a.pace / grid.cell;
                 return;
             }
         }
@@ -226,9 +241,13 @@ namespace AntSim
                                     mode == ModeRest && feeder ? distBrood : distRest;
         // Schlaf/Wach-Rhythmus: Ruhende sind nur einen Teil der Zeit wirklich inaktiv (echte Kolonien: 30–50 %).
         // Wache laufen Rundgänge zwischen Brut- und Ruhekammern (Innendienst) oder umsorgen die Brut (Ammen).
+        bool useTasks = tasksOn != 0 && self >= 0 && a.state == AntState::Rest;
         bool awake = mode == ModeRest && a.state == AntState::Rest && !callow && !feeder &&
-                     AntUtil::Awake(a.threshold, time, p.sleepBout, nurse ? p.nurseAwake : p.awakeShare);
-        if (awake && !nurse)
+                     (useTasks ? tasks[self].asleep == 0
+                               : AntUtil::Awake(a.threshold, time, p.sleepBout, nurse ? p.nurseAwake : p.awakeShare));
+        bool taskHome = false;
+        if (useTasks && !callow && !feeder) field = TaskField(a, self, field, ci, taskHome);
+        else if (awake && !nurse)
         {
             uint k = (uint)((time + (float)(math::asuint(a.threshold) % 977u)) / (2.0f * math::max(1.0f, p.sleepBout)));
             field = k % 3u == 0u ? distBrood : k % 3u == 1u ? distPupa : distRest;
@@ -245,7 +264,14 @@ namespace AntSim
             }
         }
         int dHere = field[ci];
-        bool home = mode == ModeRest && dHere == 0 && !awake; // ruht (schläft) schon in ihrer Kammer
+        bool home = mode == ModeRest && ((dHere == 0 && !awake) || taskHome); // ruht (schläft) schon in ihrer Kammer
+        // Ruhegruppen: wache Ruhende rücken zu schlafenden Nestgenossinnen (Innendienst stark, Sammlerinnen schwach)
+        float huddlePull = 0.0f;
+        if (useTasks && awake && tasks[self].task == Task::Rest && huddle.IsCreated())
+        {
+            float ageD = bio.IsCreated() && self < bio.Length() ? bio[self].ageDays : a.age / 40.0f;
+            huddlePull = ageD >= ts.foragerDays ? ts.huddleForager : ts.huddleInner;
+        }
 
         // Nächste Zelle wählen (gewichtete Zufallswahl unter den 26 Nachbarn).
         float total = 0.0f;
@@ -315,6 +341,8 @@ namespace AntSim
 
             float3 dir = math::normalize(float3(d));
             float w = soilFaces > 0 ? 1.0f : p.glassWalk;
+            // Verkehr: draußen lieber an einer Wand entlang (Dussutour 2005: einzeln 66 % an der Wand)
+            if (tp.on != 0 && atSurface && tp.wall > 1.0f && TrafficParams::AtWall(grid, cells, n)) w *= tp.wall;
             w *= math::exp((home ? 0.3f : atSurface ? p.surfacePersistence : p.persistence) * math::dot(dir, a.heading));
 
             // Bekannter Weg (raus, zur Kammer, zur Brut): Ameisen kennen ihr Nest und nehmen meist den kürzesten Weg.
@@ -392,6 +420,13 @@ namespace AntSim
             {
                 if (atSurface) w *= math::exp(2.0f * p.homeBias * math::dot(dir, toNest)); // nach Hause
                 else if (!known) w *= math::exp(-0.5f * dy);                                 // Weg unbekannt: nicht absteigen
+                if (huddlePull > 0.0f)
+                {
+                    // Schlafende riechen/ertasten: Nachbarzelle und etwa 4 mm voraus
+                    int3 far = math::clamp(c + d * 4, int3(0, 0, 0), grid.size - 1);
+                    int h = math::max(huddle[crowdGrid.Index(n)], huddle[crowdGrid.Index(far)]);
+                    w *= math::exp(huddlePull * 0.4f * (float)math::min(h, 10));
+                }
             }
             else
             {
@@ -495,6 +530,22 @@ namespace AntSim
 
     float AntDecideJob::Openness(int3 c, int r, float glassWeight)
     {
+        // Schneller Weg: Würfel ganz im Raster. Dann zählt jede Luftzelle genau 1 (ganze Zahlen, in float exakt),
+        // also gleiches Ergebnis wie die Schleife unten.
+        if (c.x - r >= 0 && c.y - r >= 0 && c.z - r >= 0 && c.x + r < grid.size.x && c.y + r < grid.size.y && c.z + r < grid.size.z)
+        {
+            const int sx = grid.size.x, sxy = grid.size.x * grid.size.y, w = 2 * r + 1;
+            const byte* base = cells.data + grid.Index(c.x - r, c.y - r, c.z - r);
+            int count = 0;
+            for (int dz = 0; dz < w; dz++)
+            for (int dy = 0; dy < w; dy++)
+            {
+                const byte* row = base + dz * sxy + dy * sx;
+                for (int dx = 0; dx < w; dx++) count += row[dx] == CellType::Air ? 1 : 0;
+            }
+            if (cells[grid.Index(c)] == CellType::Air) count--; // die Mitte zählt nicht
+            return (float)count;
+        }
         float n = 0;
         for (int dz = -r; dz <= r; dz++)
         for (int dy = -r; dy <= r; dy++)
@@ -593,6 +644,11 @@ namespace AntSim
         // Gedränge (Toffin et al. 2009): Wo viele arbeiten, gräbt jede einzelne weniger.
         int crowdCount = crowd[crowdGrid.Index(c)];
         float crowdFactor = 1.0f / (1.0f + p.crowding * math::max(0, crowdCount - 1));
+        // Höchstens eine Gräberin je 2 mm Wand: Ist die Zone voll, wird hier kein Gang gegraben; wer auf den Stau trifft,
+        // kehrt oft um, statt zu warten (Aguilar 2018).
+        bool jammed = worker && crowdCount > p.maxDiggers && !outside;
+        if (jammed && digPher[ci] > 0.05f && a.rng.NextFloat() < p.jamTurn) a.heading = -a.heading;
+        float stepSec = grid.cell / math::max(1e-4f, p.antSpeed * a.pace); // Zeit für einen Schritt (Raten je s → je Schritt)
         bool nearGlass = GlassDist(c) <= 2;
 
         float total = 0.0f, chamberTotal = 0.0f, exitTotal = 0.0f;
@@ -612,6 +668,17 @@ namespace AntSim
             if (SoilWater::InWetZone(grid, wetZone, n)) continue;     // nicht in nassen Boden graben (Doc: 12 mm davor Stopp)
             // Draußen wird nicht gegraben (sonst entsteht ein Krater). Ausnahme: ein zugerutschter Eingang,
             // dort liegen lose Körner und es riecht nach Grabduft.
+            if (outside && worker && t == CellType::Loose && HasAirFace(n) &&
+                math::lengthsq(float2(n.xz() - nestEntrance.xz())) > p.entranceClear * p.entranceClear)
+            {
+                // Bauen draußen (Khuong 2016): lose Krümel werden mit Rate khPick / n aufgehoben – einzelne eher,
+                // aus dichten Haufen kaum. Zusammen mit dem Ablegen (steigt mit n) entstehen Haufen, Wälle und Pfeiler.
+                int nLoose = LooseAround(n);
+                float w = 1.0f - math::exp(-p.khPick / (float)math::max(1, nLoose) * stepSec);
+                chamberTotal += w;
+                if (a.rng.NextFloat() * chamberTotal < w) chamberChosen = ni;
+                continue;
+            }
             if (outside && (t == CellType::Soil ||
                 (digPher[ni] + digPher[ci] < 0.1f && math::lengthsq(float2(n.xz() - nestEntrance.xz())) > p.entranceClear * p.entranceClear))) continue;
             // nur Körner, die frei liegen (mindestens eine offene Seite) – man gräbt von der Wand aus
@@ -641,11 +708,12 @@ namespace AntSim
                 if (a.rng.NextFloat() * chamberTotal < w) chamberChosen = ni;
                 continue;
             }
-            if (!tunnels || outside) continue;
+            if (!tunnels || outside || jammed) continue;
 
             float3 dir = math::normalize(float3((float)dx, (float)dy, (float)dz));
             float facing = math::dot(dir, a.heading);
             if (facing < 0.4f) continue; // nur was vor dem Kopf liegt, nicht seitlich oder hinten
+            if (WetAhead(n, int3(dx, dy, dz))) continue; // nicht in nasse Erde graben, schon 12 mm davor aufhören
             // Grabduft (Khuong 2016): gegraben wird fast nur dort, wo kürzlich schon gegraben wurde (Gang-Spitzen).
             // Alte Gangwände riechen nicht mehr, dort entsteht nur selten ein neuer Seitengang.
             // Solange das Nest noch nicht tief ist, entstehen kaum Seitengänge: erst runter, dann in die Breite.
@@ -685,6 +753,33 @@ namespace AntSim
         return a.rng.NextFloat() < math::min(total * tip, 0.9f) ? chosen : -1;
     }
 
+    int AntDecideJob::LooseAround(int3 q)
+    {
+        int n = 0;
+        for (int dz = -1; dz <= 1; dz++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            if (dx == 0 && dy == 0 && dz == 0) continue;
+            int3 r = q + int3(dx, dy, dz);
+            if (grid.InBounds(r) && cells[grid.Index(r)] == CellType::Loose) n++;
+        }
+        return n;
+    }
+
+    bool AntDecideJob::WetAhead(int3 n, int3 d)
+    {
+        // Feuchte an der Grabstelle und in Grabrichtung bis wetStopDist voraus (in 4-mm-Schritten)
+        int reach = (int)p.wetStopDist;
+        for (int k = 0; k <= reach; k += 4)
+        {
+            int3 q = n + d * k;
+            if (!grid.InBounds(q)) break;
+            if (moisture[grid.Index(q)] >= p.wetStop) return true;
+        }
+        return false;
+    }
+
     float AntDecideJob::TunnelWidthTarget(const Ant& a, int3 c)
     {
         float sz = a.size > 0.0f ? a.size : 1.0f;
@@ -722,7 +817,7 @@ namespace AntSim
             if (!atSurface)
             {
                 a.surfaceSteps = 0;
-                return false;
+                return Backfill(a, c, ci);
             }
             a.surfaceSteps++;
             if (a.surfaceSteps < p.minSurfaceSteps) return false; // erst ein Stück vom Eingang weg tragen
@@ -745,20 +840,36 @@ namespace AntSim
             }
             if (holes > 2) return false;
 
-            int looseNear = 0;
-            for (int dz = -1; dz <= 1; dz++)
-            for (int dx = -1; dx <= 1; dx++)
-            {
-                int3 q = c + int3(dx, -1, dz);
-                if (grid.InBounds(q) && cells[grid.Index(q)] == CellType::Loose) looseNear++;
-            }
-
-            // Khuong 2016: Ablegen wird wahrscheinlicher, je mehr Körner daliegen und je frischer der Bauduft ist.
-            prob = p.dropChance * (1.0f + p.moundBoost * looseNear / 9.0f) * (1.0f + p.buildBoost * buildPher[ci])
-                   / (1.0f + p.entranceAvoid * digPher[ci]);
+            // Khuong 2016: Ablegen je s = 0,025 + 0,11 · n (n = lose Krümel ringsum), frischer Bauduft verstärkt es.
+            int looseNear = LooseAround(c);
+            float rate = (p.khDrop0 + p.khDropN * (float)looseNear) * (1.0f + p.buildBoost * buildPher[ci])
+                         / (1.0f + p.entranceAvoid * digPher[ci]);
+            float stepSec = grid.cell / math::max(1e-4f, p.antSpeed * a.pace);
+            prob = 1.0f - math::exp(-rate * stepSec);
         }
 
         return a.rng.NextFloat() < prob;
+    }
+
+    bool AntDecideJob::Backfill(Ant& a, int3 c, int ci)
+    {
+        // Wiederverfüllen (García Ibarra 2023: ca. 2 % des Nests, oben 1–7 cm): Aushub landet manchmal in einem
+        // verlassenen Gang-Ende oben im Nest statt draußen. Nur in Sackgassen ohne frischen Grabduft und außerhalb
+        // von Kammern, damit kein Weg versperrt wird.
+        if (p.backfillChance <= 0.0f || digPher[ci] > 0.05f || distOut[ci] == Far) return false;
+        float depth = (float)(initialHeight[grid.Column(c)] - c.y);
+        if (depth < 10.0f || depth > p.backfillDepth) return false;
+        int open = 0;
+        for (int k = 0; k < 6; k++)
+        {
+            int3 d = k == 0 ? int3(1, 0, 0) : k == 1 ? int3(-1, 0, 0) : k == 2 ? int3(0, 1, 0) : k == 3 ? int3(0, -1, 0) : k == 4 ? int3(0, 0, 1) : int3(0, 0, -1);
+            if (IsAirIn(c + d)) open++;
+        }
+        if (open > 2) return false; // kein Gang-Ende
+        if (Openness(c, 2, p.glassOpenness) > 40.0f) return false;
+        for (int k = 0; k < chambers.Length(); k++)
+            if (chambers[k].w > 0.0f && ChamberUtil::Inside(c, chambers[k], shapes[k])) return false;
+        return a.rng.NextFloat() < p.backfillChance;
     }
 
     // ======================================================================== AntApplyJob
@@ -899,14 +1010,26 @@ namespace AntSim
                 int3 dugCell = grid.Coord(it.target);
                 bool chamberCell = mark == 0 && InAnyChamber(dugCell);
                 float grainMoisture = 0.0f;
-                if (soil.TakeGrain(it.target, grainMoisture))
+                bool useLoads = p.quarterLoads != 0 && soil.fill.IsCreated() && i < carryLoads.Length();
+                int got = 0;
+                if (useLoads)
                 {
+                    // Viertel-Ladungen: normale Arbeiterin 1, große 2 (Sandphysik: Zelle bleibt Wand, bis sie leer ist)
+                    int want = a.capacity >= p.bigLoadCapacity ? 2 : 1;
+                    float mSum = 0.0f, m = 0.0f;
+                    while (got < want && soil.TakeLoad(it.target, m)) { mSum += m; got++; }
+                    if (got > 0) grainMoisture = mSum / (float)got;
+                }
+                if (useLoads ? got > 0 : soil.TakeGrain(it.target, grainMoisture))
+                {
+                    if (useLoads) carryLoads[i] = (byte)got;
                     a.carriedMoisture = grainMoisture;
                     a.state = AntState::Carry;
                     a.surfaceSteps = 0;
                     a.carryTime = 0.0f;
                     a.grains++;
                     stats[AntStat::Dug] = stats[AntStat::Dug] + 1;
+                    if (zoneDig.IsCreated()) { int z = zones.Index(dugCell); zoneDig[z] = zoneDig[z] + 1.0f; }
                     int ci = grid.Index(a.cell);
                     digPher[it.target] = math::min(digPher[it.target] + p.digDeposit, 5.0f);
                     digPher[ci] = math::min(digPher[ci] + 0.5f * p.digDeposit, 5.0f);
@@ -945,11 +1068,22 @@ namespace AntSim
                     int3 side = a.cell + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : int3(0, 0, -1));
                     if (soil.IsAir(side)) { up = side; canStepUp = true; }
                 }
-                if (canStepUp && soil.PlaceGrain(it.target, a.carriedMoisture))
+                bool placed = false;
+                if (canStepUp && p.quarterLoads != 0 && soil.fill.IsCreated() && i < carryLoads.Length() && carryLoads[i] > 0)
+                {
+                    int left = carryLoads[i];
+                    while (left > 0 && soil.PlaceLoad(it.target, a.carriedMoisture)) left--;
+                    placed = left == 0;
+                    carryLoads[i] = (byte)left;
+                }
+                else if (canStepUp) placed = soil.PlaceGrain(it.target, a.carriedMoisture);
+                if (placed)
                 {
                     a.state = AntState::Explore;
                     a.carryTime = 0.0f;
                     stats[AntStat::Dropped] = stats[AntStat::Dropped] + 1;
+                    if (zoneBuild.IsCreated() && AntUtil::AtSurface(grid, heightMap, initialHeight, up))
+                    { int z = zones.Index(up); zoneBuild[z] = zoneBuild[z] + 1.0f; }
                     a.prev = up;
                     a.cell = up;
                     a.progress = 0.0f;

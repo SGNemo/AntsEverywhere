@@ -64,7 +64,7 @@ namespace AntSim
     struct ANTSIM_API MotionParams
     {
         byte enabled = 0, keepThroughput = 0, tempSpeed = 0;
-        float tempQ10 = 1, tempRef = 22, tempMin = 5, tempMax = 35;
+        float tempQ10 = 1, tempRef = 22, tempMin = 5, tempMax = 35, wallSpeed = 1;
         float walkBout = 0, stopTime = 0, groomShare = 0, groomTime = 0, meetRate = 0, meetTime = 0, carryFocus = 0, restSlow = 0;
         float speedJitter = 0, rampTime = 0, surfaceSpeed = 0, nestSpeed = 0, maxBoost = 0, restPause = 0;
         float meander = 0, meanderWave = 0, wander = 0, follow = 0, strideBodyLengths = 0, antennaHz = 0, antennaSearchHz = 0, bodyPush = 0, maxStepHz = 0;
@@ -95,6 +95,7 @@ namespace AntSim
         NativeArray<AntFood> food;   // leer = keine Ernährung
         float starveSlow = 0;        // Ausgehungerte laufen bis zu so viel langsamer
         const SimWorld* world = nullptr; // Wärme je Zelle (Habitat::TemperatureAt); nullptr = kein Temperatur-Tempo
+        NativeArray<byte> cells;         // Boden: an Wand und Decke (keine Erde darunter) etwas langsamer; leer = aus
         NativeArray<AntGait> gait;
         NativeArray<float> speed;
 

@@ -223,6 +223,7 @@ namespace
         std::vector<int> cnt(tg.Count(), 0);
         long long total = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
         long long every = (long long)(60.0 / SimWorld::TickSeconds);
+        double outside = 0, atWall = 0;
         double samples = 0, over = 0, ratio = 0, tunnel = 0, tf = 0, tfN = 0, tMin = 1e9, tMax = -1e9;
         const GridInfo& g = w.Soil.Grid;
         TrafficParams tp;
@@ -242,7 +243,12 @@ namespace
                 tf += MotionParams::TempFactor(mp, t); tfN++;
                 tMin = std::min(tMin, (double)t); tMax = std::max(tMax, (double)t);
                 if (a.state == AntState::Rest) continue;
-                if (a.cell.y >= w.Soil.HeightMap[g.Column(a.cell)] - 1) continue; // draußen
+                if (a.cell.y >= w.Soil.HeightMap[g.Column(a.cell)] - 1)
+                {
+                    outside++;
+                    if (TrafficParams::AtWall(g, w.Soil.Cells, a.cell)) atWall++;
+                    continue; // draußen
+                }
                 int open = 0;
                 for (int dz = -1; dz <= 1; dz++) for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
                 {
@@ -261,6 +267,7 @@ namespace
         std::printf("Verkehr %.2f h, Seed %u, traffic=%d\n", w.SimulatedSeconds() / 3600.0, o.seed, s.motion.traffic ? 1 : 0);
         std::printf("  Ameisen-Proben im Nest (laufend): %.0f, davon im engen Gang %.0f %%\n", samples, 100.0 * tunnel / std::max(1.0, samples));
         std::printf("  in überfülltem Gangstück: %.1f %%   mittlere Belegung/Kapazität: %.2f\n", 100.0 * over / std::max(1.0, samples), ratio / std::max(1.0, samples));
+        std::printf("  draußen an einer Wand: %.0f %% von %.0f Proben (Doc: einzeln 66 %%)\n", 100.0 * atWall / std::max(1.0, outside), outside);
         std::printf("  Temperatur %.1f–%.1f °C, mittlerer Tempo-Faktor %.2f\n", tMin, tMax, tf / std::max(1.0, tfN));
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         return 0;
@@ -307,7 +314,7 @@ namespace
             {
                 const Ant& a = w.Ants.Ants[i];
                 if (a.state == AntState::Unborn || a.state == AntState::Queen) continue;
-                int r = a.state == AntState::Forage ? 1 : 0;
+                int r = a.state == AntState::Forage || w.Bio[i].trips > 0.0f ? 1 : 0;
                 cnt[r]++; fat[r] += w.Bio[i].fat; all++;
                 if (r == 0) hum += w.Habitat.HumidityAt(w, a.cell, false);
                 if (w.Motion.Food.Food[i].role == FoodRole::PupaFluid) pupaSips++;
@@ -330,7 +337,7 @@ namespace
         {
             const Ant& a = w.Ants.Ants[i];
             if (a.state == AntState::Unborn || a.state == AntState::Queen) continue;
-            int r = a.state == AntState::Forage ? 1 : 0;
+            int r = a.state == AntState::Forage || w.Bio[i].trips > 0.0f ? 1 : 0;
             use[r] += (e0[i] - energy(i)) / days; un[r]++;
         }
         std::printf("Energie-Abnahme je Tier und Kolonietag: Innendienst %.2f J, Sammlerinnen %.2f J  (Doc: 0,4 / 0,65 J)\n",
