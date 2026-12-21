@@ -21,7 +21,7 @@ namespace AntSim
         [Tooltip("Verhalten der Ameisen")] public AntSettings antSettings = new AntSettings();
 
         // Wenn sich die Standardwerte im Code ändern, werden alte, in der Szene gespeicherte Werte ersetzt.
-        const int CurrentSettingsVersion = 7;
+        const int CurrentSettingsVersion = 8;
         [SerializeField, HideInInspector] int settingsVersion;
 
         [Header("Zeit")]
@@ -82,7 +82,10 @@ namespace AntSim
         /// <summary>Kurzfassung der Kolonie: Brut und was die Arbeiterinnen gerade tun.</summary>
         public string ColonySummary => !initialized ? "" :
             $"Königin 1   Brut: {Colony.Stats[AntStat.Eggs]} Eier, {Colony.Stats[AntStat.Larvae]} Larven, {Colony.Stats[AntStat.Pupae]} Puppen\n" +
-            $"Ammen {Colony.Stats[AntStat.Nurses]}   ruhen {Colony.Stats[AntStat.Resting] - Colony.Stats[AntStat.Nurses]}   graben {Colony.Stats[AntStat.Digging]}   eingeschlossen {Colony.Stats[AntStat.Trapped]}";
+            $"Arbeiterinnen: {Colony.Stats[AntStat.Callows]} Jungtiere, {Colony.Stats[AntStat.Nurses]} Ammen, " +
+            $"{Colony.Stats[AntStat.NestWorkers]} Innendienst, {Colony.Stats[AntStat.Foragers]} Außendienst\n" +
+            $"gerade: ruhen {Colony.Stats[AntStat.Resting]}   graben {Colony.Stats[AntStat.Digging]}   tragen {Colony.Stats[AntStat.Carrying]}   " +
+            $"draußen {Colony.Stats[AntStat.Outside]}   Puppen umgelagert {Colony.Stats[AntStat.BroodMoved]}   eingeschlossen {Colony.Stats[AntStat.Trapped]}";
         float statTimer;
 
         struct MeshBuffers
