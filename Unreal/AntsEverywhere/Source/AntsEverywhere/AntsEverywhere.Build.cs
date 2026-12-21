@@ -14,6 +14,6 @@ public class AntsEverywhere : ModuleRules
 			// Ameisen-Formen werden zur Laufzeit als Static Meshes gebaut (Private/Ants)
 			"MeshDescription", "StaticMeshDescription",
 			// Messwerte (GPU-Zeit) für die Mess-Strecke ant.bench
-			"RHI" });
+			"RHI", "RenderCore" });
 	}
 }

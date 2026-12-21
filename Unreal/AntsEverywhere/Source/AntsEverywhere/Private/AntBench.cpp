@@ -15,6 +15,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "RHI.h"
+#include "RenderTimer.h"
 #include "ProfilingDebugging/CsvProfiler.h"
 
 #include "antsim/Native.h"
@@ -204,7 +205,7 @@ void UAntBenchSubsystem::Tick(float DeltaTime)
 	R.RhiMs = FPlatformTime::ToMilliseconds(GRHIThreadTime);
 	R.GpuMs = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0));
 	const AAntTerrarium::FFramePerf& P = T->Perf;
-	R.SimTaskMs = P.SimTaskMs; R.SimWaitMs = P.SimWaitMs; R.RemeshMs = P.RemeshMs; R.CreaturesMs = P.CreaturesMs; R.PherMs = P.PheromoneMs;
+	R.SimTaskMs = P.SimTaskMs; R.SimWaitMs = P.SimWaitMs; R.RemeshMs = P.RemeshMs; R.MeshBuildMs = P.MeshBuildMs; R.CreaturesMs = P.CreaturesMs; R.PherMs = P.PheromoneMs;
 	R.SimTicks = P.SimTicks; R.RemeshChunks = P.RemeshChunks; R.DirtyLeft = P.DirtyChunksLeft;
 	R.Speed = DeltaTime > 0.f ? P.SimTicks * 0.05f / DeltaTime : 0.f;
 	R.Near = R.Mid = R.Far = R.Instances = 0;
@@ -252,22 +253,22 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 	const FString MdPath = Dir / FString::Printf(TEXT("bench_%s.md"), *Stamp);
 
 	// --- je Bild
-	FString Csv = TEXT("abschnitt,t,bild_ms,spiel_ms,render_ms,rhi_ms,gpu_ms,sim_ms,sim_warten_ms,sim_ticks,tempo,sand_ms,sand_chunks,sand_offen,ameisen_ms,duft_ms,nah,mittel,fern,instanzen,kamera_cm\n");
+	FString Csv = TEXT("abschnitt,t,bild_ms,spiel_ms,render_ms,rhi_ms,gpu_ms,sim_ms,sim_warten_ms,sim_ticks,tempo,sand_hochladen_ms,sand_bauen_ms,sand_chunks,sand_offen,ameisen_ms,duft_ms,nah,mittel,fern,instanzen,kamera_cm\n");
 	for (const FRow& R : Rows)
-		Csv += FString::Printf(TEXT("%s,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.1f,%.2f,%d,%d,%.2f,%.2f,%d,%d,%d,%d,%.2f\n"),
+		Csv += FString::Printf(TEXT("%s,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.1f,%.2f,%.2f,%d,%d,%.2f,%.2f,%d,%d,%d,%d,%.2f\n"),
 			GPhases[R.Phase].Name, R.T, R.FrameMs, R.GameMs, R.RenderMs, R.RhiMs, R.GpuMs, R.SimTaskMs, R.SimWaitMs, R.SimTicks, R.Speed,
-			R.RemeshMs, R.RemeshChunks, R.DirtyLeft, R.CreaturesMs, R.PherMs, R.Near, R.Mid, R.Far, R.Instances, R.CameraDistance);
+			R.RemeshMs, R.MeshBuildMs, R.RemeshChunks, R.DirtyLeft, R.CreaturesMs, R.PherMs, R.Near, R.Mid, R.Far, R.Instances, R.CameraDistance);
 	FFileHelper::SaveStringToFile(Csv, *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 
 	// --- je Abschnitt
 	FString Md = FString::Printf(TEXT("# ant.bench %s\n\n%d Ameisen, Nest 4242, %s\n\n"), *Stamp, AntsWanted, *FString(FPlatformMisc::GetCPUBrand()).TrimStartAndEnd());
 	Md += FString::Printf(TEXT("GPU: %s\n\n"), *GRHIAdapterName);
-	Md += TEXT("| Abschnitt | Bilder | FPS | Bild ms Ø | P95 | P99 | max | >33 ms | >50 ms | Spiel ms | Render ms | GPU ms | Sim ms | Warten ms | Tempo Ø | Sand ms Ø/max | Ameisen ms | nah/mittel/fern |\n");
-	Md += TEXT("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+	Md += TEXT("| Abschnitt | Bilder | FPS | Bild ms Ø | P95 | P99 | max | >33 ms | >50 ms | Spiel ms | Render ms | GPU ms | Sim ms | Warten ms | Tempo Ø | Sand hochladen ms Ø/max | Sand bauen ms (Hintergrund) | Ameisen ms | nah/mittel/fern |\n");
+	Md += TEXT("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
 	for (int32 p = 0; p < GNumPhases; p++)
 	{
 		TArray<float> Frame;
-		double G = 0, Rn = 0, Gpu = 0, Sm = 0, Wt = 0, Sp = 0, Rm = 0, Am = 0, Nn = 0, Mm = 0, Ff = 0;
+		double G = 0, Rn = 0, Gpu = 0, Sm = 0, Wt = 0, Sp = 0, Rm = 0, Mb = 0, Am = 0, Nn = 0, Mm = 0, Ff = 0;
 		float RmMax = 0.f;
 		int32 Over33 = 0, Over50 = 0;
 		for (const FRow& R : Rows)
@@ -275,16 +276,16 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 			if (R.Phase != p) continue;
 			Frame.Add(R.FrameMs);
 			G += R.GameMs; Rn += R.RenderMs; Gpu += R.GpuMs; Sm += R.SimTaskMs; Wt += R.SimWaitMs; Sp += R.Speed;
-			Rm += R.RemeshMs; RmMax = FMath::Max(RmMax, R.RemeshMs); Am += R.CreaturesMs; Nn += R.Near; Mm += R.Mid; Ff += R.Far;
+			Rm += R.RemeshMs; Mb += R.MeshBuildMs; RmMax = FMath::Max(RmMax, R.RemeshMs); Am += R.CreaturesMs; Nn += R.Near; Mm += R.Mid; Ff += R.Far;
 			Over33 += R.FrameMs > 33.4f; Over50 += R.FrameMs > 50.f;
 		}
 		const int32 N = Frame.Num();
 		if (N == 0) continue;
 		double Sum = 0; float Mx = 0.f;
 		for (float F : Frame) { Sum += F; Mx = FMath::Max(Mx, F); }
-		Md += FString::Printf(TEXT("| %s | %d | %.0f | %.1f | %.1f | %.1f | %.0f | %d | %d | %.1f | %.1f | %.1f | %.1f | %.1f | %.0fx | %.1f / %.0f | %.1f | %.0f/%.0f/%.0f |\n"),
+		Md += FString::Printf(TEXT("| %s | %d | %.0f | %.1f | %.1f | %.1f | %.0f | %d | %d | %.1f | %.1f | %.1f | %.1f | %.1f | %.0fx | %.1f / %.0f | %.1f | %.1f | %.0f/%.0f/%.0f |\n"),
 			GPhases[p].Name, N, 1000.0 / (Sum / N), Sum / N, Percentile(Frame, 0.95f), Percentile(Frame, 0.99f), Mx, Over33, Over50,
-			G / N, Rn / N, Gpu / N, Sm / N, Wt / N, Sp / N, Rm / N, RmMax, Am / N, Nn / N, Mm / N, Ff / N);
+			G / N, Rn / N, Gpu / N, Sm / N, Wt / N, Sp / N, Rm / N, RmMax, Mb / N, Am / N, Nn / N, Mm / N, Ff / N);
 	}
 
 	// --- teuerste Simulations-Jobs während der Strecke

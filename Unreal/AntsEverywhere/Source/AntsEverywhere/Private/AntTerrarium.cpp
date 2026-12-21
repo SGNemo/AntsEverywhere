@@ -11,6 +11,7 @@
 #include "UObject/ConstructorHelpers.h"
 #include "HAL/PlatformTime.h"
 #include "HAL/IConsoleManager.h"
+#include "Async/ParallelFor.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "ProfilingDebugging/CsvProfiler.h"
 #include "EngineUtils.h"
@@ -30,23 +31,31 @@ using AntSim::int3;
 using AntSim::int2;
 namespace amath = AntSim::math;
 
-/// Alles, was die Simulation braucht (reines C++, kein UObject).
-struct FAntSimState
+/// Ansicht, für die ein Chunk-Mesh gebaut wurde (ändert sie sich unterwegs, wird der Chunk neu gebaut).
+struct FMeshMode
 {
-	AntSim::SoilSettings Soil;
-	AntSim::AntSettings Ants;
-	AntSim::MotionSettings Motion;
-	AntSim::SimWorld World;
-	AntSim::AntRigSystem Rig;
-	bool bInitialized = false;
+	bool bXRay = false;
+	int32 CutSide = 0, CutDepth = 0;
+	bool operator==(const FMeshMode& O) const { return bXRay == O.bXRay && CutSide == O.CutSide && CutDepth == O.CutDepth; }
+};
 
-	// Puffer für den Mesh-Bau eines Chunks
-	AntSim::NativeArray<float3> Vertices, Normals;
+/// Fertige Mesh-Daten eines Chunks (im Hintergrund gebaut, im Spiel-Thread hochgeladen).
+struct FChunkMesh
+{
+	int32 Chunk = 0;
+	TArray<FVector> V, N;
+	TArray<FVector2D> UV;
+	TArray<int32> Tri;
+};
+
+/// Hilfsspeicher für den Bau eines Chunks; je parallelem Bauer einer.
+struct FMeshScratch
+{
+	AntSim::NativeArray<AntSim::float3> Vertices, Normals;
 	AntSim::NativeArray<AntSim::float2> Uvs, Wetness;
 	AntSim::NativeArray<int> Indices, Counts, VertexMap;
 	AntSim::NativeArray<float> Density;
-
-	FAntSimState()
+	FMeshScratch()
 	{
 		Vertices.Allocate(AntSim::SurfaceNetsJob::MaxVertices());
 		Normals.Allocate(AntSim::SurfaceNetsJob::MaxVertices());
@@ -57,12 +66,121 @@ struct FAntSimState
 		Counts.Allocate(1 + 2 * AntSim::SurfaceNetsJob::Submeshes);
 		Density.Allocate(AntSim::SurfaceNetsJob::MaxDensity());
 	}
+	~FMeshScratch()
+	{
+		Vertices.Dispose(); Normals.Dispose(); Uvs.Dispose(); Wetness.Dispose();
+		Indices.Dispose(); Counts.Dispose(); VertexMap.Dispose(); Density.Dispose();
+	}
+};
+
+/// Alles, was die Simulation braucht (reines C++, kein UObject).
+struct FAntSimState
+{
+	AntSim::SoilSettings Soil;
+	AntSim::AntSettings Ants;
+	AntSim::MotionSettings Motion;
+	AntSim::SimWorld World;
+	AntSim::AntRigSystem Rig;
+	bool bInitialized = false;
+
+	// Mesh-Bau: Hilfsspeicher je parallelem Bauer, Ergebnisse des letzten Hintergrund-Durchlaufs
+	TArray<TUniquePtr<FMeshScratch>> Scratch;
+	TArray<FChunkMesh> MeshResults;
+	FMeshMode ResultsMode;
+	double MeshMs = 0.0;
+
+	FAntSimState()
+	{
+		const int32 Builders = FMath::Clamp(FPlatformMisc::NumberOfCoresIncludingHyperthreads() - 2, 2, 8);
+		for (int32 i = 0; i < Builders; i++) Scratch.Add(MakeUnique<FMeshScratch>());
+	}
 	~FAntSimState()
 	{
 		World.Dispose();
 		Rig.Dispose();
-		Vertices.Dispose(); Normals.Dispose(); Uvs.Dispose(); Wetness.Dispose();
-		Indices.Dispose(); Counts.Dispose(); VertexMap.Dispose(); Density.Dispose();
+	}
+
+	/// Geänderte Chunks einsammeln (höchstens Max) und als erledigt markieren.
+	void CollectDirty(int32 Max, TArray<int32>& Out)
+	{
+		AntSim::SoilSystem& Soil = World.Soil;
+		Out.Reset();
+		for (int32 ci = 0; ci < Soil.ChunkDirty.Length() && Out.Num() < Max; ci++)
+		{
+			if (Soil.ChunkDirty[ci] == 0) continue;
+			Soil.ChunkDirty[ci] = 0;
+			Out.Add(ci);
+		}
+	}
+
+	int32 DirtyCount()
+	{
+		int32 n = 0;
+		for (int32 ci = 0; ci < World.Soil.ChunkDirty.Length(); ci++) n += World.Soil.ChunkDirty[ci] != 0;
+		return n;
+	}
+
+	/// Baut die Meshes der Chunks parallel (je Bauer ein eigener Hilfsspeicher). Liest nur den Boden.
+	void BuildChunks(const FMeshMode& Mode, const TArray<int32>& List, TArray<FChunkMesh>& Out)
+	{
+		Out.SetNum(List.Num());
+		if (List.Num() == 0) return;
+		const int32 K = FMath::Min(List.Num(), Scratch.Num());
+		ParallelFor(K, [this, &Mode, &List, &Out, K](int32 k)
+		{
+			for (int32 i = k; i < List.Num(); i += K) BuildChunk(*Scratch[k], Mode, List[i], Out[i]);
+		});
+	}
+
+	void BuildChunk(FMeshScratch& B, const FMeshMode& Mode, int32 ci, FChunkMesh& R)
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_ChunkMesh);
+		AntSim::SoilSystem& Soil = World.Soil;
+		const AntSim::GridInfo g = Soil.Grid;
+		AntSim::CutInfo cut;
+		cut.side = Mode.CutSide;
+		cut.depth = Mode.CutDepth;
+		cut.topY = Soil.SoilTop;
+		const AntSim::int3 c(ci % g.chunks.x, (ci / g.chunks.x) % g.chunks.y, ci / (g.chunks.x * g.chunks.y));
+		R.Chunk = ci;
+		int vc = 0, ic = 0;
+		if (Mode.bXRay)
+		{
+			AntSim::CavityMeshJob job;
+			job.grid = g; job.cut = cut; job.chunk = c; job.cells = Soil.Cells; job.initialHeight = Soil.InitialHeight;
+			job.vertices = B.Vertices; job.normals = B.Normals; job.uvs = B.Uvs; job.indices = B.Indices;
+			job.vertexMap = B.VertexMap; job.density = B.Density; job.counts = B.Counts;
+			job.Execute();
+			vc = B.Counts[0];
+			ic = B.Counts[1];
+		}
+		else
+		{
+			AntSim::SurfaceNetsJob job;
+			job.grid = g; job.cut = cut; job.chunk = c; job.textureTile = 1.5f;
+			job.cells = Soil.Cells; job.moisture = Soil.Moisture;
+			job.vertices = B.Vertices; job.normals = B.Normals; job.uvs = B.Uvs; job.wetness = B.Wetness; job.indices = B.Indices;
+			job.vertexMap = B.VertexMap; job.density = B.Density; job.counts = B.Counts;
+			job.Execute();
+			vc = B.Counts[0];
+			// Teil-Meshes liegen hintereinander im Index-Puffer: alle zusammen als ein Abschnitt
+			for (int sm = 0; sm < AntSim::SurfaceNetsJob::Submeshes; sm++) ic = FMath::Max(ic, B.Counts[1 + sm] + B.Counts[7 + sm]);
+		}
+		if (vc == 0 || ic == 0)
+		{
+			R.V.Reset(); R.N.Reset(); R.UV.Reset(); R.Tri.Reset();
+			return;
+		}
+		R.V.SetNumUninitialized(vc); R.N.SetNumUninitialized(vc); R.UV.SetNumUninitialized(vc);
+		for (int i = 0; i < vc; i++)
+		{
+			R.V[i] = SimSpace::ToUE(B.Vertices[i]);
+			R.N[i] = SimSpace::ToUE(B.Normals[i]);
+			// Sand: UV0 = (Feuchte, lose Krümel) wie im Bildtest; Röntgen: UV wie geliefert
+			R.UV[i] = Mode.bXRay ? FVector2D(B.Uvs[i].x, B.Uvs[i].y) : FVector2D(B.Wetness[i].x, B.Wetness[i].y);
+		}
+		R.Tri.SetNumUninitialized(ic);
+		FMemory::Memcpy(R.Tri.GetData(), &B.Indices[0], sizeof(int32) * ic);
 	}
 
 	const AntSim::GridInfo& Grid() const { return World.Soil.Grid; }
@@ -194,9 +312,16 @@ void AAntTerrarium::InitSimulation()
 	BuildStaticParts();
 	ApplyMaterials();
 	S.World.Soil.MarkAllDirty();
-	// Erstes Bild: alle Chunks sofort bauen
-	RemeshDirtyChunks(INT32_MAX, 1e9f);
+	// Erstes Bild: alle Chunks sofort bauen (parallel)
+	{
+		TArray<int32> All;
+		S.CollectDirty(INT32_MAX, All);
+		S.ResultsMode = CurrentMeshMode();
+		S.BuildChunks(S.ResultsMode, All, S.MeshResults);
+		UploadChunkMeshes();
+	}
 	CacheTexts();
+	TextTimer = 0.f;
 }
 
 bool AAntTerrarium::ApplySimSetting(const FString& Key, const FString& Value, FString& OutError)
@@ -424,10 +549,12 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	}
 	SyncChunkVisibility();
 	{
+		// Im Hintergrund gebaute Chunk-Meshes hochladen (gebaut werden sie in LaunchSim, parallel)
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Remesh);
 		const double R0 = FPlatformTime::Seconds();
-		RemeshDirtyChunks(24, MaxRemeshMsPerFrame);
+		UploadChunkMeshes();
 		Perf.RemeshMs = (float)((FPlatformTime::Seconds() - R0) * 1000.0);
+		Perf.MeshBuildMs = (float)S.MeshMs;
 	}
 	SimMilliseconds = FMath::Lerp(SimMilliseconds, Perf.SimTaskMs, 0.1f);
 
@@ -449,7 +576,9 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		}
 		Perf.PheromoneMs = (float)((FPlatformTime::Seconds() - P0) * 1000.0);
 	}
-	CacheTexts();
+	// Bedienfeld-Texte 4× pro Sekunde (die mittlere Bodenfeuchte kostet ~2 ms)
+	TextTimer -= DeltaSeconds;
+	if (TextTimer <= 0.f) { CacheTexts(); TextTimer = 0.25f; }
 
 	CSV_CUSTOM_STAT(AntsEverywhere, SimTicks, Perf.SimTicks, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, SimTaskMs, Perf.SimTaskMs, ECsvCustomStatOp::Set);
@@ -465,16 +594,23 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 
 void AAntTerrarium::LaunchSim(float DeltaSeconds)
 {
-	if (bPaused || !Sim || !Sim->bInitialized) return;
+	if (!Sim || !Sim->bInitialized) return;
 	const float TickSeconds = AntSim::SimWorld::TickSeconds;
-	TickAccumulator += DeltaSeconds * TimeScale / TickSeconds;
-	const int32 Want = (int32)TickAccumulator;
-	if (Want <= 0) return;
-	// Was nicht in die Zeit passt, fällt weg (Zeitraffer wird gedeckelt statt die Bildrate zu drücken)
-	TickAccumulator -= Want;
-	const double BudgetMs = FMath::Clamp(DeltaSeconds * 1000.f * 0.9f, MinSimMsPerFrame, FMath::Max(MinSimMsPerFrame, MaxSimMsPerFrame));
+	int32 Want = 0;
+	if (!bPaused)
+	{
+		TickAccumulator += DeltaSeconds * TimeScale / TickSeconds;
+		Want = (int32)TickAccumulator;
+		// Was nicht in die Zeit passt, fällt weg (Zeitraffer wird gedeckelt statt die Bildrate zu drücken)
+		TickAccumulator -= Want;
+	}
+	// Feste Zeit je Bild für Simulation + Sand-Neubau, damit der Zeitraffer die Bildrate nicht drückt.
+	// Der Sand-Neubau des letzten Durchlaufs wird abgezogen.
+	const double BudgetMs = FMath::Max(3.0, (double)SimBudgetMs - Sim->MeshMs);
+	const FMeshMode Mode = CurrentMeshMode();
+	const int32 MaxChunks = FMath::Max(1, MaxChunksPerFrame);
 	FAntSimState* St = Sim;
-	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs]()
+	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs, Mode, MaxChunks]()
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Ticks);
 		const double T0 = FPlatformTime::Seconds();
@@ -486,10 +622,28 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 			Done += n;
 			if ((FPlatformTime::Seconds() - T0) * 1000.0 > BudgetMs) break;
 		}
-		St->World.AfterTicks();
+		if (Done > 0) St->World.AfterTicks();
 		PendingTicks = Done;
-		PendingTaskMs = (FPlatformTime::Seconds() - T0) * 1000.0;
+		const double T1 = FPlatformTime::Seconds();
+		PendingTaskMs = (T1 - T0) * 1000.0;
+
+		// Geänderte Sand-Chunks bauen (nach den Ticks, also passend zum Stand, den das Bild gleich zeigt)
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Sand);
+		TArray<int32> List;
+		St->CollectDirty(MaxChunks, List);
+		St->ResultsMode = Mode;
+		St->BuildChunks(Mode, List, St->MeshResults);
+		St->MeshMs = (FPlatformTime::Seconds() - T1) * 1000.0;
 	});
+}
+
+FMeshMode AAntTerrarium::CurrentMeshMode() const
+{
+	FMeshMode M;
+	M.bXRay = bXRay;
+	M.CutSide = CutSide;
+	M.CutDepth = CutDepth;
+	return M;
 }
 
 UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk)
@@ -528,91 +682,46 @@ void AAntTerrarium::SyncChunkVisibility()
 	}
 }
 
-void AAntTerrarium::RemeshDirtyChunks(int32 MaxChunks, float MaxMs)
+void AAntTerrarium::UploadChunkMeshes()
 {
-	const double R0 = FPlatformTime::Seconds();
 	FAntSimState& S = *Sim;
-	AntSim::SoilSystem& Soil = S.World.Soil;
-	const AntSim::GridInfo g = Soil.Grid;
-	AntSim::CutInfo cut;
-	cut.side = CutSide;
-	cut.depth = CutDepth;
-	cut.topY = Soil.SoilTop;
-	UMaterialInterface* Mat = bXRay ? (XRayInstance ? (UMaterialInterface*)XRayInstance.Get() : XRayMaterial.Get()) : SandMaterial.Get();
-	if (!bXRay && (!bRealisticSand || !Mat))
+	const FMeshMode Now = CurrentMeshMode();
+	const bool bStale = !(S.ResultsMode == Now);
+	const bool bX = S.ResultsMode.bXRay;
+	UMaterialInterface* Mat = bX ? (XRayInstance ? (UMaterialInterface*)XRayInstance.Get() : XRayMaterial.Get()) : SandMaterial.Get();
+	if (!bX && (!bRealisticSand || !Mat))
 	{
 		if (!PlainSand) PlainSand = Colored(nullptr, FLinearColor(0.32f, 0.22f, 0.12f));
 		Mat = PlainSand;
 	}
 	if (!Mat) Mat = Colored(nullptr, FLinearColor(0.3f, 0.6f, 1.f));
 
-	TArray<FVector> V;
-	TArray<FVector> N;
-	TArray<FVector2D> UV;
-	TArray<int32> Tri;
-	TArray<FLinearColor> Col;
-	TArray<FProcMeshTangent> Tan;
-
+	static const TArray<FLinearColor> NoColors;
+	static const TArray<FProcMeshTangent> NoTangents;
 	int32 Done = 0;
-	Perf.DirtyChunksLeft = 0;
-	for (int32 ci = 0; ci < Soil.ChunkDirty.Length(); ci++)
+	for (FChunkMesh& R : S.MeshResults)
 	{
-		if (Soil.ChunkDirty[ci] == 0) continue;
-		if (Done >= MaxChunks || (Done > 0 && (FPlatformTime::Seconds() - R0) * 1000.0 > MaxMs))
+		if (bStale)
 		{
-			Perf.DirtyChunksLeft++;
+			// Ansicht hat inzwischen gewechselt: Chunk für die neue Ansicht noch einmal bauen
+			S.World.Soil.ChunkDirty[R.Chunk] = 1;
 			continue;
 		}
-		Soil.ChunkDirty[ci] = 0;
-		Done++;
 		// Jeder Chunk hat sein eigenes Mesh. Im Röntgenbild wird die Röntgen-Hülle gebaut, die Sand-Chunks bleiben
 		// wie sie sind (unsichtbar) und werden beim Zurückschalten neu gebaut (MarkAllDirty).
-		UProceduralMeshComponent* Target = ChunkMesh(bXRay, ci);
-		int3 c(ci % g.chunks.x, (ci / g.chunks.x) % g.chunks.y, ci / (g.chunks.x * g.chunks.y));
-
-		int vc = 0, ic = 0;
-		if (bXRay)
-		{
-			AntSim::CavityMeshJob job;
-			job.grid = g; job.cut = cut; job.chunk = c; job.cells = Soil.Cells; job.initialHeight = Soil.InitialHeight;
-			job.vertices = S.Vertices; job.normals = S.Normals; job.uvs = S.Uvs; job.indices = S.Indices;
-			job.vertexMap = S.VertexMap; job.density = S.Density; job.counts = S.Counts;
-			job.Execute();
-			vc = S.Counts[0];
-			ic = S.Counts[1];
-		}
-		else
-		{
-			AntSim::SurfaceNetsJob job;
-			job.grid = g; job.cut = cut; job.chunk = c; job.textureTile = 1.5f;
-			job.cells = Soil.Cells; job.moisture = Soil.Moisture;
-			job.vertices = S.Vertices; job.normals = S.Normals; job.uvs = S.Uvs; job.wetness = S.Wetness; job.indices = S.Indices;
-			job.vertexMap = S.VertexMap; job.density = S.Density; job.counts = S.Counts;
-			job.Execute();
-			vc = S.Counts[0];
-			// Teil-Meshes liegen hintereinander im Index-Puffer: alle zusammen als ein Abschnitt
-			for (int sm = 0; sm < AntSim::SurfaceNetsJob::Submeshes; sm++) ic = FMath::Max(ic, S.Counts[1 + sm] + S.Counts[7 + sm]);
-		}
-
-		if (vc == 0 || ic == 0)
+		UProceduralMeshComponent* Target = ChunkMesh(bX, R.Chunk);
+		Done++;
+		if (R.Tri.Num() == 0)
 		{
 			Target->ClearAllMeshSections();
 			continue;
 		}
-		V.SetNum(vc); N.SetNum(vc); UV.SetNum(vc);
-		for (int i = 0; i < vc; i++)
-		{
-			V[i] = SimSpace::ToUE(S.Vertices[i]);
-			N[i] = SimSpace::ToUE(S.Normals[i]);
-			// Sand: UV0 = (Feuchte, lose Krümel) wie im Bildtest; Röntgen: UV wie geliefert
-			UV[i] = bXRay ? FVector2D(S.Uvs[i].x, S.Uvs[i].y) : FVector2D(S.Wetness[i].x, S.Wetness[i].y);
-		}
-		Tri.SetNum(ic);
-		for (int i = 0; i < ic; i++) Tri[i] = S.Indices[i];
-		Target->CreateMeshSection_LinearColor(0, V, Tri, N, UV, Col, Tan, false);
+		Target->CreateMeshSection_LinearColor(0, R.V, R.Tri, R.N, R.UV, NoColors, NoTangents, false);
 		if (Target->GetMaterial(0) != Mat) Target->SetMaterial(0, Mat);
 	}
+	S.MeshResults.Reset();
 	Perf.RemeshChunks = Done;
+	Perf.DirtyChunksLeft = S.DirtyCount();
 }
 
 void AAntTerrarium::SetInstances(UInstancedStaticMeshComponent* C, const TArray<FTransform>& T)

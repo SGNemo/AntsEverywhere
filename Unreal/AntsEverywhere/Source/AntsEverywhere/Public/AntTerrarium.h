@@ -14,6 +14,7 @@ class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 struct FAntSimState;
+struct FMeshMode;
 
 UENUM(BlueprintType)
 enum class EAntNestStart : uint8
@@ -42,13 +43,11 @@ public:
 	/// 1 = Echtzeit.
 	UPROPERTY(EditAnywhere, Category = "Zeit") float TimeScale = 1.f;
 	UPROPERTY(EditAnywhere, Category = "Zeit") bool bPaused = false;
-	/// So viel Rechenzeit (ms) darf die Simulation pro Bild höchstens brauchen; reicht sie nicht, wird der Zeitraffer gedeckelt.
-	/// Die Simulation rechnet auf einem Hintergrund-Thread, während Unreal das Bild zeichnet. Sie bekommt etwa die
-	/// Dauer eines Bildes (mindestens MinSimMsPerFrame), damit der Zeitraffer die Bildrate nicht drückt.
-	UPROPERTY(EditAnywhere, Category = "Zeit") float MaxSimMsPerFrame = 30.f;
-	UPROPERTY(EditAnywhere, Category = "Zeit") float MinSimMsPerFrame = 12.f;
-	/// Höchstens so viel Zeit (ms) pro Bild für den Neubau geänderter Sand-Chunks (mindestens einer pro Bild).
-	UPROPERTY(EditAnywhere, Category = "Zeit") float MaxRemeshMsPerFrame = 4.f;
+	/// So viel Rechenzeit (ms) bekommen Simulation und Sand-Neubau pro Bild. Beide laufen auf Hintergrund-Threads,
+	/// während Unreal das Bild zeichnet; reicht die Zeit nicht, wird der Zeitraffer gedeckelt statt die Bildrate.
+	UPROPERTY(EditAnywhere, Category = "Zeit") float SimBudgetMs = 13.f;
+	/// Höchstens so viele geänderte Sand-Chunks werden pro Bild neu gebaut (parallel im Hintergrund).
+	UPROPERTY(EditAnywhere, Category = "Zeit") int32 MaxChunksPerFrame = 12;
 
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bShowPheromones = false;
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bXRay = false;
@@ -117,7 +116,8 @@ public:
 		int32 SimTicks = 0;        // Simulations-Ticks, die im letzten Hintergrund-Durchlauf gerechnet wurden
 		float SimTaskMs = 0.f;     // so lange hat dieser Durchlauf gerechnet (Hintergrund-Thread)
 		float SimWaitMs = 0.f;     // so lange musste das Bild auf die Simulation warten (Spiel-Thread)
-		float RemeshMs = 0.f;      // Sand-/Röntgen-Oberfläche neu bauen
+		float RemeshMs = 0.f;      // fertige Sand-/Röntgen-Chunks hochladen (Spiel-Thread)
+		float MeshBuildMs = 0.f;   // Chunks bauen (Hintergrund, parallel)
 		int32 RemeshChunks = 0;
 		int32 DirtyChunksLeft = 0; // noch offene Chunks
 		float CreaturesMs = 0.f;   // Körper, Beine, Instanzen der Ameisen
@@ -144,7 +144,8 @@ private:
 	void BuildStaticParts();
 	void ApplyMaterials();
 	void LoadDefaultMaterials();
-	void RemeshDirtyChunks(int32 MaxChunks, float MaxMs);
+	void UploadChunkMeshes();
+	FMeshMode CurrentMeshMode() const;
 	UProceduralMeshComponent* ChunkMesh(bool bForXRay, int32 Chunk);
 	void SyncChunkVisibility();
 	void LaunchSim(float DeltaSeconds);
@@ -165,6 +166,7 @@ private:
 	int32 PendingTicks = 0;        // vom laufenden Durchlauf gerechnete Ticks (gilt nach WaitForSim)
 	double PendingTaskMs = 0.0;
 	FString CachedStatus, CachedColony;
+	float TextTimer = 0.f;
 	int32 LastCutSide = -1, LastCutDepth = -1;
 	bool bXRayShown = false;
 	/// Raumlicht für den Röntgen-Modus dimmen (bOn) bzw. wiederherstellen; Originalwerte in SavedLight.
