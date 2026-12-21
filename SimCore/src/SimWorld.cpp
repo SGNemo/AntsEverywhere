@@ -8,10 +8,14 @@ namespace AntSim
         Seed = seed;
         Tick = 0;
         Soil.Init(soilSettings, seed);
+        Habitat.Build(&antSettings->habitat, &Soil); // Schalen und Pflanze stehen vor dem Nest
+        Ants.FixedNest = Habitat.On;
+        Ants.NestAt = Habitat.Nest;
         Ants.Init(antSettings, &Soil, seed);
         Motion.Init(motionSettings, Ants.Ants.Length(), seed);
         Ants.GaitSpeed = Motion.Speed;
         Ants.World = this;
+        if (Habitat.On) Motion.Food.UseHabitat(&Habitat);
         Clock = ColonyClock();
         Bio = NativeArray<AntBio>(Ants.Ants.Length());
         for (int i = 0; i < Bio.Length(); i++)
@@ -49,6 +53,7 @@ namespace AntSim
             if (Tick % 10 == 0) // Geländehöhe ändert sich langsam
                 Soil.ScheduleHeightMap();
             Motion.ScheduleTick(TickSeconds, &Ants, &Soil);
+            Ants.Traffic = Motion.Traffic; Ants.TrafficGrid = Motion.TrafficGrid; Ants.TrafficP = Motion.TrafficP();
             // Hunger und Futter aus der Bewegungsschicht an das Verhalten (Futtersuche, Rekrutierung)
             Ants.Food = Motion.Food.Food;
             Ants.FoodSources = Motion.Food.Sources;

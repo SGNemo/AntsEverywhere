@@ -2,6 +2,7 @@
 #include "antsim/AntJobs.h"
 #include "antsim/Nutrition.h"
 #include "antsim/AntBio.h"
+#include "antsim/Habitat.h"
 
 namespace AntSim
 {
@@ -241,6 +242,7 @@ namespace AntSim
         float total = 0.0f;
         int3 best = c;
         float3 bestDir = a.heading;
+        float bestJam = 1.0f;
         bool onTrail = trailPher[ci] > 0.05f;
         bool atSurface = AtSurface(c);
         // Heimweg: Ameisen merken sich, wo der Nesteingang liegt (Wegintegration) und laufen draußen dorthin zurück.
@@ -271,7 +273,7 @@ namespace AntSim
                 {
                     toFood = math::normalizesafe(src - float3(c));
                     foodPull = math::max(foodPull, 3.0f * (1.0f - dist / p.foodSmell) + 1.0f);
-                    nearFood = dist <= 2.5f;
+                    nearFood = dist <= foodReach;
                 }
             }
         }
@@ -286,11 +288,13 @@ namespace AntSim
             if (!grid.InBounds(n)) continue;
             int ni = grid.Index(n);
             if (cells[ni] != CellType::Air) continue;
+            if (Habitat::Blocked(liquid, grid.Column(n), n.y)) continue; // nicht auf die Flüssigkeit in den Schalen
 
             int soilFaces, glassFaces;
             Contacts(n, soilFaces, glassFaces);
             if (soilFaces + glassFaces == 0) continue; // Ameisen fliegen nicht
-            if (Openness(n, 1, 1.0f) < p.minClearance) continue; // zu eng für den Ameisenkörper (an der Scheibe darf sie anliegen)
+            float open = Openness(n, 1, 1.0f);
+            if (open < p.minClearance) continue; // zu eng für den Ameisenkörper (an der Scheibe darf sie anliegen)
 
             float3 dir = math::normalize(float3(d));
             float w = soilFaces > 0 ? 1.0f : p.glassWalk;
@@ -356,7 +360,7 @@ namespace AntSim
                             w *= 1.0f + p.foodTrailFollow * ft;
                             if (trailHere > 0.05f && foodPull == 0.0f) w *= math::exp(1.5f * math::dot(dir, -toNest));
                             if (foodPull > 0.0f) w *= math::exp(foodPull * math::dot(dir, toFood));
-                            if (nearFood && math::length((float3(n) - foodSources[0].xyz()).xz()) > 2.5f) w *= 0.05f; // am Tropfen bleiben, bis sie trinkt
+                            if (nearFood && math::length((float3(n) - foodSources[0].xyz()).xz()) > foodReach) w *= 0.05f; // am Tropfen bleiben, bis sie trinkt
                         }
                     }
                 }
@@ -384,13 +388,26 @@ namespace AntSim
                 if (onTrail) w *= math::exp(-0.5f * p.downBias * dy);
             }
 
+            // Verkehr: volle Gangstücke meiden (an Gabeln den freien Ast nehmen)
+            float jam = 1.0f;
+            if (tp.on != 0)
+            {
+                int tk = trafficGrid.Index(n);
+                jam = TrafficParams::Weight(tp, open, (int)traffic[tk] - (tk == trafficGrid.Index(c) ? 1 : 0));
+                w *= jam;
+            }
+
             total += w;
             if (a.rng.NextFloat() * total < w)
             {
                 best = n;
                 bestDir = dir;
+                bestJam = jam;
             }
         }
+
+        // Verkehr: Ist das gewählte Stück voll, wartet sie oft lieber, bis es frei wird
+        if (total > 0.0f && bestJam < 1.0f && !home && a.rng.NextFloat() < tp.wait * (1.0f - bestJam)) return;
 
         if (total > 0.0f)
         {
@@ -570,7 +587,8 @@ namespace AntSim
             if (!grid.InBounds(n)) continue;
             int ni = grid.Index(n);
             byte t = cells[ni];
-            if (t == CellType::Air) continue;
+            if (t == CellType::Air || t == CellType::Solid) continue; // feste Gegenstände sind nicht grabbar
+            if (SoilWater::InWetZone(grid, wetZone, n)) continue;     // nicht in nassen Boden graben (Doc: 12 mm davor Stopp)
             // Draußen wird nicht gegraben (sonst entsteht ein Krater). Ausnahme: ein zugerutschter Eingang,
             // dort liegen lose Körner und es riecht nach Grabduft.
             if (outside && worker && t == CellType::Loose && HasAirFace(n) &&

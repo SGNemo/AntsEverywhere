@@ -1,6 +1,7 @@
 #include "AntTerrarium.h"
 #include "SimSpace.h"
 #include "Ants/AntCreaturesComponent.h"
+#include "AntHabitatComponent.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -92,6 +93,7 @@ struct FAntSimState
 	// der Bau neben der weiterlaufenden Simulation über mehrere Bilder laufen kann.
 	AntSim::NativeArray<AntSim::byte> SnapCells;
 	AntSim::NativeArray<float> SnapMoisture;
+	AntSim::NativeArray<AntSim::byte> SnapFill; // Füllstand je Zelle (Viertel), gleiche Momentaufnahme wie SnapCells
 
 	FAntSimState()
 	{
@@ -104,6 +106,7 @@ struct FAntSimState
 		Rig.Dispose();
 		if (SnapCells.IsCreated()) SnapCells.Dispose();
 		if (SnapMoisture.IsCreated()) SnapMoisture.Dispose();
+		if (SnapFill.IsCreated()) SnapFill.Dispose();
 	}
 
 	/// Kopiert Zellen und Feuchte um die Chunks (mit Rand für Glättung und Feuchte-Mittel) in die Boden-Kopie.
@@ -114,6 +117,8 @@ struct FAntSimState
 		const int32 N = SoilSys.Cells.Length();
 		if (!SnapCells.IsCreated() || SnapCells.Length() != N) { if (SnapCells.IsCreated()) SnapCells.Dispose(); SnapCells.Allocate(N); }
 		if (!SnapMoisture.IsCreated() || SnapMoisture.Length() != N) { if (SnapMoisture.IsCreated()) SnapMoisture.Dispose(); SnapMoisture.Allocate(N); }
+		const bool bFill = SoilSys.Fill.IsCreated() && SoilSys.Fill.Length() == N;
+		if (bFill && (!SnapFill.IsCreated() || SnapFill.Length() != N)) { if (SnapFill.IsCreated()) SnapFill.Dispose(); SnapFill.Allocate(N); }
 		constexpr int Margin = 4;
 		constexpr int CS = AntSim::GridInfo::ChunkSize;
 		for (int32 ci : List)
@@ -130,6 +135,7 @@ struct FAntSimState
 					const int i = g.Index(x0, y, z);
 					FMemory::Memcpy(&SnapCells[i], &SoilSys.Cells[i], Row * sizeof(AntSim::byte));
 					FMemory::Memcpy(&SnapMoisture[i], &SoilSys.Moisture[i], Row * sizeof(float));
+					if (bFill) { FMemory::Memcpy(&SnapFill[i], &SoilSys.Fill[i], Row * sizeof(AntSim::byte)); }
 				}
 		}
 	}
@@ -173,6 +179,9 @@ struct FAntSimState
 		const AntSim::GridInfo g = SoilSys.Grid;
 		const AntSim::NativeArray<AntSim::byte> Cells = bFromSnapshot ? SnapCells : SoilSys.Cells;
 		const AntSim::NativeArray<float> Moist = bFromSnapshot ? SnapMoisture : SoilSys.Moisture;
+		// Füllstand (Viertel-Ladungen): teilgefüllte Zellen kleiner zeichnen; leer = alle Zellen voll
+		AntSim::NativeArray<AntSim::byte> FillArr;
+		if (bFromSnapshot ? SnapFill.IsCreated() : SoilSys.Fill.IsCreated()) FillArr = bFromSnapshot ? SnapFill : SoilSys.Fill;
 		AntSim::CutInfo cut;
 		cut.side = Mode.CutSide;
 		cut.depth = Mode.CutDepth;
@@ -194,7 +203,7 @@ struct FAntSimState
 		{
 			AntSim::SurfaceNetsJob job;
 			job.grid = g; job.cut = cut; job.chunk = c; job.textureTile = 1.5f;
-			job.cells = Cells; job.moisture = Moist;
+			job.cells = Cells; job.moisture = Moist; job.fill = FillArr;
 			job.vertices = B.Vertices; job.normals = B.Normals; job.uvs = B.Uvs; job.wetness = B.Wetness; job.indices = B.Indices;
 			job.vertexMap = B.VertexMap; job.density = B.Density; job.counts = B.Counts;
 			job.Execute();
@@ -258,6 +267,8 @@ AAntTerrarium::AAntTerrarium()
 	// Ameisen, Königin, Brut, Honig, getragene Krümel (eigene Formen und Materialien, siehe Ants/)
 	Creatures = CreateDefaultSubobject<UAntCreaturesComponent>(TEXT("Lebewesen"));
 	Creatures->SetupAttachment(Root);
+	Habitat = CreateDefaultSubobject<UAntHabitatComponent>(TEXT("Umgebung"));
+	Habitat->SetupAttachment(Root);
 	TrailMarks = MakeISM(TEXT("Duft_Weg"), CubeMesh, false);
 	DigMarks = MakeISM(TEXT("Duft_Graben"), CubeMesh, false);
 	FoodMarks = MakeISM(TEXT("Duft_Futter"), CubeMesh, false);
@@ -322,6 +333,7 @@ void AAntTerrarium::EndPlay(const EEndPlayReason::Type Reason)
 void AAntTerrarium::InitSimulation()
 {
 	FreeSim();
+	if (Habitat) Habitat->ResetLayout();
 	Sim = new FAntSimState();
 	FAntSimState& S = *Sim;
 	if (AntCount > 0) S.Ants.antCount = AntCount;
@@ -430,35 +442,7 @@ void AAntTerrarium::ApplyXRayLighting(bool bOn)
 {
 	UWorld* W = GetWorld();
 	if (!W) return;
-	if (!bOn)
-	{
-		for (const TPair<TWeakObjectPtr<UObject>, float>& KV : SavedLight)
-		{
-			UObject* O = KV.Key.Get();
-			if (ULightComponent* L = Cast<ULightComponent>(O)) { L->SetIntensity(KV.Value); }
-			else if (USkyLightComponent* Sky = Cast<USkyLightComponent>(O)) { Sky->SetIntensity(KV.Value); }
-		}
-		SavedLight.Reset();
-	}
-	else
-	{
-		for (TActorIterator<ALight> It(W); It; ++It)
-		{
-			if (ULightComponent* L = It->GetLightComponent())
-			{
-				if (!SavedLight.Contains(L)) { SavedLight.Add(L, L->Intensity); }
-				L->SetIntensity(SavedLight[L] * XRayLightScale);
-			}
-		}
-		for (TActorIterator<ASkyLight> It(W); It; ++It)
-		{
-			if (USkyLightComponent* Sky = It->GetLightComponent())
-			{
-				if (!SavedLight.Contains(Sky)) { SavedLight.Add(Sky, Sky->Intensity); }
-				Sky->SetIntensity(SavedLight[Sky] * XRayLightScale);
-			}
-		}
-	}
+	// Das Raumlicht dimmt UAntHabitatComponent (Tag/Nacht und Röntgen zusammen), hier nur das Zimmer.
 	// Zimmer-Hintergrund (Tag AE_Zimmer, gesetzt von ae_aufbau.py) im Röntgen-Modus ausblenden
 	for (TActorIterator<AActor> It(W); It; ++It)
 	{
@@ -826,6 +810,13 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 			if (PC->PlayerCameraManager)
 				cam = SimSpace::ToSim(GetActorTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation()));
 
+	// Feste Umgebung (Schalen, Futter, Pflanze, Licht nach Tageszeit, Anzeigen): UAntHabitatComponent
+	if (Habitat)
+	{
+		const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f;
+		Habitat->UpdateHabitat(W, bXRay, XRayLightScale, Dt);
+	}
+
 	// Körper bewegen, Beine auswählen und stellen, alle Lebewesen zeichnen: UAntCreaturesComponent
 	if (!Creatures) return;
 	Creatures->DetailDistance = DetailDistance;
@@ -888,6 +879,24 @@ void AAntTerrarium::WaterCenter()
 	WaitForSim();
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	Sim->World.Soil.WaterAt(g.size.x / 2, g.size.z / 2, 40, 0.7f);
+}
+
+bool AAntTerrarium::KeeperAction(const FString& Action, float Value, FString& OutMessage)
+{
+	if (!Sim || !Habitat) { OutMessage = TEXT("Kein Terrarium aktiv."); return false; }
+	WaitForSim();
+	if (Action.Equals(TEXT("heizen"), ESearchCase::IgnoreCase))
+	{
+		FString Err;
+		if (!ApplySimSetting(TEXT("tempMean"), FString::SanitizeFloat(FMath::Clamp(Value, 0.f, 40.f)), Err))
+		{
+			OutMessage = Err;
+			return false;
+		}
+	}
+	bool bOk = true;
+	OutMessage = Habitat->Keeper(Sim->World, Action, Value, bOk);
+	return bOk;
 }
 
 void AAntTerrarium::DryOut()

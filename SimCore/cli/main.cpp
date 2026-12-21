@@ -7,11 +7,16 @@
 //        Rechnet M Minuten vor, dann F Körper-Frames (R Bilder/s, X-fach Zeitraffer) und misst, wie weit die
 //        gezeichneten Körper in Sand/Glas, in Brut und ineinander stecken, und die Rechenzeit je Frame.
 //        --old = Vergleich mit dem alten Stand (Kasten-Abstand, keine Kapsel-Kollision).
+//   antsim habitat [--small] [--set ...]   prüft die feste Umgebung: Karte, Tagesgang, Läuse, Vorräte, Eingriffe
+//   antsim verkehr [--seed N] [--hours H] [--set ...]
+//        Verkehr im Gang und Tempo nach Wärme: Anteil der Ameisen im Nest, die in einem überfüllten Gangstück stehen,
+//        mittlere Belegung je Kapazität, Tempo-Faktor nach Temperatur (Vergleich: --set motion.traffic=0).
 //   antsim params   alle einstellbaren Werte mit Standard
 #include "antsim/SimWorld.h"
 #include "antsim/SettingsTable.h"
 #include "antsim/AntRig.h"
 #include "antsim/SoilSdf.h"
+#include "Abnahme.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -22,6 +27,8 @@
 #include <algorithm>
 
 using namespace AntSim;
+
+int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, uint seed); // habitat.cpp
 
 
 namespace
@@ -178,6 +185,12 @@ namespace
         }
         double secs = (Jobs::NowMs() - t0) / 1000.0;
         std::printf("Simuliert %.2f h in %.1f s (Seed %u)\n", w.SimulatedSeconds() / 3600.0, secs, o.seed);
+        if (w.Habitat.On)
+        {
+            const auto& hs = w.Habitat.Stats;
+            std::printf("Umgebung: %d Entnahmen, %d Trinkvorgänge, %d Läuse, %d betastet, %d Beutestücke, %d Körner weggewischt\n", hs[HabitatStat::Drinks],
+                        w.Motion.Food.Stats[FoodStat::Drinks], w.Habitat.AphidCount(), hs[HabitatStat::Taps], hs[HabitatStat::PreyCuts], hs[HabitatStat::GrainsWiped]);
+        }
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         if (o.profile)
         {
@@ -186,6 +199,61 @@ namespace
             std::sort(v.rbegin(), v.rend());
             for (auto& e : v) std::printf("  %-22s %8.2f s\n", e.second.c_str(), e.first / 1000.0);
         }
+        return 0;
+    }
+
+    /// Verkehr im Gang: wie voll sind die Gangstücke, in denen Ameisen im Nest stehen (Kapazität wie in Traffic.h).
+    int Verkehr(const Options& o)
+    {
+        Settings s;
+        if (!MakeSettings(o, s)) return 2;
+        SimWorld w;
+        w.Init(&s.soil, &s.ants, o.seed, &s.motion);
+        TrafficGrid tg;
+        tg.Init(w.Soil.Grid);
+        std::vector<int> cnt(tg.Count(), 0);
+        long long total = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
+        long long every = (long long)(60.0 / SimWorld::TickSeconds);
+        double samples = 0, over = 0, ratio = 0, tunnel = 0, tf = 0, tfN = 0, tMin = 1e9, tMax = -1e9;
+        const GridInfo& g = w.Soil.Grid;
+        TrafficParams tp;
+        tp.laneAir = s.motion.laneAir;
+        MotionParams mp = MotionParams::From(&s.motion);
+        for (long long done = 0; done < total; done += every)
+        {
+            w.Step((int)std::min(every, total - done));
+            std::fill(cnt.begin(), cnt.end(), 0);
+            const NativeArray<Ant>& ants = w.Ants.Ants;
+            for (int i = 0; i < ants.Length(); i++) if (ants[i].state != AntState::Unborn) cnt[tg.Index(ants[i].cell)]++;
+            for (int i = 0; i < ants.Length(); i++)
+            {
+                const Ant& a = ants[i];
+                if (a.state == AntState::Unborn || a.state == AntState::Queen) continue;
+                float t = w.Habitat.TemperatureAt(w, a.cell);
+                tf += MotionParams::TempFactor(mp, t); tfN++;
+                tMin = std::min(tMin, (double)t); tMax = std::max(tMax, (double)t);
+                if (a.state == AntState::Rest) continue;
+                if (a.cell.y >= w.Soil.HeightMap[g.Column(a.cell)] - 1) continue; // draußen
+                int open = 0;
+                for (int dz = -1; dz <= 1; dz++) for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                {
+                    int3 n = a.cell + int3(dx, dy, dz);
+                    if ((dx | dy | dz) == 0) continue;
+                    if (g.InBounds(n) ? w.Soil.Cells[g.Index(n)] == CellType::Air : n.y >= 0) open++;
+                }
+                float cap = std::max(1.0f, (open + 1.0f) / std::max(0.5f, tp.laneAir));
+                int occ = cnt[tg.Index(a.cell)];
+                samples++;
+                if (open < 24) tunnel++;
+                if (occ > cap + 0.01f) over++;
+                ratio += occ / cap;
+            }
+        }
+        std::printf("Verkehr %.2f h, Seed %u, traffic=%d\n", w.SimulatedSeconds() / 3600.0, o.seed, s.motion.traffic ? 1 : 0);
+        std::printf("  Ameisen-Proben im Nest (laufend): %.0f, davon im engen Gang %.0f %%\n", samples, 100.0 * tunnel / std::max(1.0, samples));
+        std::printf("  in überfülltem Gangstück: %.1f %%   mittlere Belegung/Kapazität: %.2f\n", 100.0 * over / std::max(1.0, samples), ratio / std::max(1.0, samples));
+        std::printf("  Temperatur %.1f–%.1f °C, mittlerer Tempo-Faktor %.2f\n", tMin, tMax, tf / std::max(1.0, tfN));
+        std::printf("Prüfsumme %016llX\n", StateHash(w));
         return 0;
     }
 
@@ -330,22 +398,28 @@ namespace
     }
 }
 
+int YearCommand(const AntSim::YearSettings& s, int seeds, int years); // cli/year.cpp
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "antsim trace|run|bodies|params [Optionen]  (siehe SimCore/README.md)\n");
+        std::fprintf(stderr, "antsim trace|run|bodies|habitat|jahr|params [Optionen]  (siehe SimCore/README.md)\n");
         return 2;
     }
     std::string cmd = argv[1];
     Options o;
     if (cmd == "params") { Settings s; ListSettings(s.soil, s.ants, s.motion); return 0; }
+    if (cmd == "abnahme") { int r = Abnahme(argc, argv); Jobs::Shutdown(); return r; }
     if (!Parse(argc, argv, 2, o)) return 2;
     Jobs::Parallel = !o.serial;
     int rc = 2;
     if (cmd == "trace") rc = Trace(o);
     else if (cmd == "run") rc = Run(o);
     else if (cmd == "bodies") rc = Bodies(o);
+    else if (cmd == "habitat") { Settings s; if (MakeSettings(o, s)) rc = HabitatCheck(s.soil, s.ants, s.motion, o.seed); }
+    else if (cmd == "verkehr") rc = Verkehr(o);
+    else if (cmd == "jahr") { Settings s; rc = MakeSettings(o, s) ? YearCommand(s.ants.year, 40, 8) : 2; }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());
     Jobs::Shutdown();
     return rc;

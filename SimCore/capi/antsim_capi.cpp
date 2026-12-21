@@ -48,6 +48,16 @@ ANTSIM_API int antsim_set(void* hp, const char* key, const char* value)
     return ApplySetting(h->soil, h->ants, h->motion, key, value, err) ? 1 : 0;
 }
 
+/// Einstellung als Text lesen (gleiche Schlüssel wie antsim_set). Rückgabe 0 = unbekannter Name.
+ANTSIM_API int antsim_get(void* hp, const char* key, char* buf, int len)
+{
+    auto* h = (Handle*)hp;
+    std::string out, err;
+    if (!GetSetting(h->soil, h->ants, h->motion, key, out, err)) return 0;
+    if (len > 0) { std::strncpy(buf, out.c_str(), (size_t)len - 1); buf[len - 1] = 0; }
+    return 1;
+}
+
 ANTSIM_API void antsim_init(void* hp, unsigned int seed)
 {
     auto* h = (Handle*)hp;
@@ -90,6 +100,7 @@ ANTSIM_API int antsim_array(void* hp, const char* name, void** ptr, int* length,
     AntRigSystem& r = ((Handle*)hp)->rig;
     A("Rig", r, Legs) A("Rig", r, Joints) A("Rig", r, Detail)
     A("Food", w.Motion.Food, Food) A("Food", w.Motion.Food, LarvaFood) A("Food", w.Motion.Food, Sources) A("Food", w.Motion.Food, Stats)
+    A("Habitat", w.Habitat, Items) A("Habitat", w.Habitat, Aphids) A("Habitat", w.Habitat, PreyItems) A("Habitat", w.Habitat, Liquid) A("Habitat", w.Habitat, Heat) A("Habitat", w.Habitat, Stats)
 #undef A
     return 0;
 }

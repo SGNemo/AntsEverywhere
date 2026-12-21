@@ -3,20 +3,646 @@
 
 namespace AntSim
 {
-    void Habitat::Init(SimWorld& w) { Items = NativeArray<HabitatItem>(MaxItems); for (int i = 0; i < MaxItems; i++) Items[i] = HabitatItem(); }
+    // ---- Aufbau ----------------------------------------------------------------------------------------------------
+
+    void Habitat::Build(const HabitatSettings* s, SoilSystem* soil)
+    {
+        Dispose();
+        Settings = s;
+        soilRef = soil;
+        Grid = soil->Grid;
+        Items = NativeArray<HabitatItem>(MaxItems);
+        for (int i = 0; i < MaxItems; i++) Items[i] = HabitatItem();
+        Stats = NativeArray<int>(HabitatStat::Count);
+        On = s->habitatOn;
+        Aphids = NativeArray<Aphid>(On ? math::max(0, s->aphidMax) : 0);
+        PreyItems = NativeArray<Prey>(On ? MaxPrey : 0);
+        Liquid = NativeArray<int>(On ? Grid.ColumnCount() : 0);
+        if (!On) return;
+
+        rng = Random(20261221u); // fester Startwert: die Umgebung ist in jedem Terrarium gleich
+        DayClock = 6.0f; Vibration = 0; Stress = 0; Care = 1; SeasonDrop = 0; WinterLeft = 0; LampPower = 0;
+        LightMode = HabitatLight::Auto; WasteRequests = 0; heatDebt = 0; births = losses = 0;
+        endless = s->endless; heatTarget = s->heatTemp; roomDay = s->roomTemp;
+
+        Place(soil, HabitatItem::SugarWater, s->sugarX, s->sugarZ);
+        Place(soil, HabitatItem::Protein, s->proteinX, s->proteinZ);
+        Place(soil, HabitatItem::Water, s->waterX, s->waterZ);
+        Place(soil, HabitatItem::Plant, s->plantX, s->plantZ);
+        Place(soil, HabitatItem::Lamp, s->lampX, s->lampZ);
+        Place(soil, HabitatItem::WetSide, s->wetX, s->wetZ);
+        Place(soil, HabitatItem::Midden, s->middenX, s->middenZ);
+
+        BuildDish(soil, HabitatItem::SugarWater, 3.0f, 2);
+        BuildDish(soil, HabitatItem::Water, 7.0f, 3);
+        BuildPlate(soil);
+        BuildPlant(soil);
+        {
+            HabitatItem& a = Item(HabitatItem::SugarWater); a.capacity = a.amount = s->sugarVolume; a.molar = s->sugarMolar;
+            HabitatItem& b = Item(HabitatItem::Water); b.capacity = b.amount = s->waterVolume;
+            HabitatItem& l = Item(HabitatItem::Lamp); l.half = float3(s->lampRadius, 0, s->lampRadius);
+            HabitatItem& w = Item(HabitatItem::WetSide); w.half = float3(0.11f * Grid.size.x, 0, 0.42f * Grid.size.z);
+            HabitatItem& m = Item(HabitatItem::Midden); m.half = float3(8, 0, 8);
+        }
+
+        if (s->wetLevel > 0.0f) // Quelle unten rechts: von dort zieht das Wasser zur warmen, trockeneren Seite
+        {
+            const HabitatItem& w = Item(HabitatItem::WetSide);
+            soil->SetWaterSource(int3((int)(w.pos.x - w.half.x), 5, (int)(w.pos.z - w.half.z)), int3((int)(w.pos.x + w.half.x), 25, (int)(w.pos.z + w.half.z)), s->wetLevel);
+        }
+        Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, 1);
+
+        // Wärmegitter nur für den Boden; Start = eingeschwungener Zustand
+        int ground = math::max(1, soil->Settings->soilHeight);
+        HeatGround = (float)ground;
+        HeatSize = int3((Grid.size.x + HeatCell - 1) / HeatCell, (ground + HeatCell - 1) / HeatCell, (Grid.size.z + HeatCell - 1) / HeatCell);
+        Heat = NativeArray<float>(HeatSize.x * HeatSize.y * HeatSize.z);
+        for (int i = 0; i < Heat.Length(); i++) Heat[i] = roomDay;
+        HeatRun(4 * 86400.0);
+        soil->UpdateHeightMapNow();
+    }
+
+    void Habitat::Place(SoilSystem* soil, int kind, float fx, float fz)
+    {
+        HabitatItem it;
+        it.kind = kind;
+        it.endless = endless;
+        int x = (int)math::round(math::saturate(fx) * (Grid.size.x - 1)), z = (int)math::round(math::saturate(fz) * (Grid.size.z - 1));
+        it.pos = float3((float)x, (float)soil->InitialHeight[x + Grid.size.x * z], (float)z);
+        Item(kind) = it;
+    }
+
+    /// Ebnet den Boden im Umkreis ein (mittlere Höhe, außen sanfter Übergang) und gibt die Höhe zurück.
+    int Habitat::Level(SoilSystem* soil, float3 pos, float radius)
+    {
+        int sum = 0, n = 0;
+        float outer = radius + 6.0f;
+        int cx = (int)pos.x, cz = (int)pos.z, ro = (int)outer + 1;
+        for (int z = cz - ro; z <= cz + ro; z++)
+        for (int x = cx - ro; x <= cx + ro; x++)
+        {
+            if (x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) continue;
+            if (math::length(float2((float)(x - cx), (float)(z - cz))) > radius) continue;
+            sum += soil->InitialHeight[x + Grid.size.x * z]; n++;
+        }
+        int h = n > 0 ? (sum + n / 2) / n : (int)pos.y;
+        float m = math::saturate(soil->Settings->startMoisture);
+        for (int z = cz - ro; z <= cz + ro; z++)
+        for (int x = cx - ro; x <= cx + ro; x++)
+        {
+            if (x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) continue;
+            float r = math::length(float2((float)(x - cx), (float)(z - cz)));
+            if (r > outer) continue;
+            int col = x + Grid.size.x * z;
+            int old = soil->InitialHeight[col];
+            float t = math::saturate((r - radius) / (outer - radius));
+            int want = (int)math::round(math::lerp((float)h, (float)old, t));
+            for (int y = old; y < want; y++) { int i = Grid.Index(x, y, z); soil->Cells[i] = CellType::Soil; soil->Moisture[i] = m; }
+            for (int y = want; y < old; y++) { int i = Grid.Index(x, y, z); soil->Cells[i] = CellType::Air; soil->Moisture[i] = 0.0f; }
+            soil->InitialHeight[col] = want;
+        }
+        return h;
+    }
+
+    /// Runde Schale, in den Boden eingelassen: Boden und Wand aus Glas, Rand 1 mm über dem Sand, Flüssigkeit bündig mit dem Sand.
+    /// Die Ameisen stehen auf dem Rand und trinken, auf die Flüssigkeit selbst können sie nicht (Liquid).
+    void Habitat::BuildDish(SoilSystem* soil, int kind, float inner, int depth)
+    {
+        HabitatItem& it = Item(kind);
+        float rim = inner + 1.3f;
+        int h = Level(soil, it.pos, rim + 1.0f);
+        int cx = (int)it.pos.x, cz = (int)it.pos.z, ro = (int)rim + 1;
+        for (int z = cz - ro; z <= cz + ro; z++)
+        for (int x = cx - ro; x <= cx + ro; x++)
+        {
+            float r = math::length(float2((float)(x - cx), (float)(z - cz)));
+            if (r > rim || x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) continue;
+            bool wet = r <= inner;
+            int top = wet ? h : h + 1; // erste freie Zelle
+            for (int y = math::max(0, h - 1 - depth); y < top; y++) soil->SetSolid(int3(x, y, z), true);
+            soil->InitialHeight[x + Grid.size.x * z] = top;
+            if (wet) Liquid[x + Grid.size.x * z] = top;
+        }
+        it.pos.y = (float)h;
+        it.half = float3(rim, 0.5f, rim);
+        it.inner = inner;
+        it.reach = rim + 1.0f;
+    }
+
+    /// Flacher Teller, 1 mm hoch. Darauf liegen die Fruchtfliegen im Kreis.
+    void Habitat::BuildPlate(SoilSystem* soil)
+    {
+        HabitatItem& it = Item(HabitatItem::Protein);
+        float radius = 6.0f;
+        int h = Level(soil, it.pos, radius + 1.0f);
+        int cx = (int)it.pos.x, cz = (int)it.pos.z, ro = (int)radius + 1;
+        for (int z = cz - ro; z <= cz + ro; z++)
+        for (int x = cx - ro; x <= cx + ro; x++)
+        {
+            if (x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) continue;
+            if (math::length(float2((float)(x - cx), (float)(z - cz))) > radius) continue;
+            soil->SetSolid(int3(x, h - 1, z), true);
+            soil->SetSolid(int3(x, h, z), true);
+            soil->InitialHeight[x + Grid.size.x * z] = h + 1;
+        }
+        it.pos.y = (float)(h + 1);
+        it.half = float3(radius, 0.5f, radius);
+        it.reach = radius + 0.5f;
+        for (int i = 0; i < MaxPrey; i++)
+        {
+            Prey p;
+            float a = 2.0f * math::PI_F * (float)i / (float)MaxPrey;
+            p.cell = int3(cx + (int)math::round(3.6f * math::cos(a)), h + 1, cz + (int)math::round(3.6f * math::sin(a)));
+            PreyItems[i] = p;
+        }
+        Restock(1e9f, 0.0);
+    }
+
+    /// Stängel (3 mm dick, Kreuzquerschnitt), steckt 12 mm im Boden. Läuse sitzen 4–30 mm über dem Boden dicht an dicht.
+    /// Blätter sind nur Darstellung: sie würden den Boden darunter für die Ameisen zum "Nest" machen.
+    void Habitat::BuildPlant(SoilSystem* soil)
+    {
+        HabitatItem& it = Item(HabitatItem::Plant);
+        int h = Level(soil, it.pos, 3.0f);
+        int cx = (int)it.pos.x, cz = (int)it.pos.z;
+        int height = math::min(42, Grid.size.y - h - 8);
+        for (int y = math::max(0, h - 12); y < h + height; y++)
+        {
+            soil->SetSolid(int3(cx, y, cz), true);
+            soil->SetSolid(int3(cx - 1, y, cz), true); soil->SetSolid(int3(cx + 1, y, cz), true);
+            soil->SetSolid(int3(cx, y, cz - 1), true); soil->SetSolid(int3(cx, y, cz + 1), true);
+        }
+        it.pos.y = (float)h;
+        it.half = float3(1.5f, 0.5f * (float)height, 1.5f);
+        it.reach = 3.0f;
+        it.molar = Settings->honeydewMolar;
+        it.capacity = Settings->honeydewDrop * Aphids.Length();
+        // Sitzplätze: 8 Zellen rund um den Stängel, schachbrettartig, von unten nach oben
+        static const int ox[8] = { 2, 1, 0, -1, -2, -1, 0, 1 }, oz[8] = { 0, 1, 2, 1, 0, -1, -2, -1 };
+        int n = 0;
+        for (int y = 4; n < Aphids.Length(); y++)
+        for (int k = y & 1; k < 8 && n < Aphids.Length(); k += 2)
+        {
+            Aphid a;
+            int yy = math::min(y, math::max(4, height - 2));
+            a.cell = int3(cx + ox[k], h + yy, cz + oz[k]);
+            a.normal = math::normalize(float3((float)ox[k], 0.0f, (float)oz[k]));
+            Aphids[n++] = a;
+        }
+        for (int i = 0; i < math::min(Settings->aphidStart, Aphids.Length()); i++)
+        {
+            AddAphid();
+        }
+        for (int i = 0; i < Aphids.Length(); i++)
+            if (Aphids[i].alive) { Aphids[i].ageDays = rng.NextFloat(0.0f, 24.0f); Aphids[i].drop = rng.NextFloat() * Settings->honeydewDrop; }
+        GrowAphids(0.0, 0.0, 1.0);
+    }
+
+    void Habitat::Init(SimWorld& w) {}
+
+    void Habitat::Dispose()
+    {
+        On = false;
+        if (Items.IsCreated()) Items.Dispose();
+        if (Aphids.IsCreated()) Aphids.Dispose();
+        if (PreyItems.IsCreated()) PreyItems.Dispose();
+        if (Liquid.IsCreated()) Liquid.Dispose();
+        if (Heat.IsCreated()) Heat.Dispose();
+        if (Stats.IsCreated()) Stats.Dispose();
+    }
+
+    // ---- Ablauf ----------------------------------------------------------------------------------------------------
 
     void Habitat::ScheduleTick(SimWorld& w, float tickSeconds)
     {
-        if (!w.Ants.Settings->habitat.habitatOn) return;
+        if (!On) return;
+        constexpr int Every = 20; // einmal je Sekunde Verhaltenszeit
+        if (w.Tick % Every != 0) return;
+        bool profile = Jobs::Profile;
+        double t0 = profile ? Jobs::NowMs() : 0.0;
+        float dt = tickSeconds * Every;
+        double days = (double)w.Clock.dayStep * Every;
+        Vibration *= math::exp(-dt / 12.0f); // nach etwa 30 s kaum noch zu spüren
+        if (Vibration < 0.01f) Vibration = 0.0f;
+        Stress *= math::exp(-(float)days);
+        Season(days);
+        AdvanceDayClock(days * 86400.0);
+        DayClock = 6.0f + 24.0f * w.Clock.DayPhase(); // eine Tageszeit für alle
+        if (DayClock >= 24.0f) DayClock -= 24.0f;
+        GrowAphids(days, dt, w.Clock.book);
+        Restock(dt, days);
+        if (w.Tick % (Every * 10) == 0) Wipe(&w.Soil);
+        if (profile) Jobs::AddTime("Habitat", Jobs::NowMs() - t0);
+    }
+
+    void Habitat::Skip(double days)
+    {
+        if (!On || days <= 0.0) return;
+        for (double left = days; left > 0.0; left -= 0.25)
+        {
+            double d = math::min(left, 0.25);
+            Season(d);
+            GrowAphids(d, 0.0, 1.0);
+        }
+        Restock(1e9f, days);
+        HeatRun(2 * 86400.0); // Tageszeit bleibt gleich, der Boden schwingt sich neu ein
+        Vibration = 0; Stress *= math::exp(-(float)days);
+    }
+
+    // ---- Klima -----------------------------------------------------------------------------------------------------
+
+    float Habitat::LampOn() const
+    {
+        if (LightMode == HabitatLight::On) return 1.0f;
+        if (LightMode != HabitatLight::Auto) return 0.0f;
+        float h = DayClock - 6.0f, len = Settings->lightHours;
+        // je eine halbe Stunde Dämmerung
+        return math::saturate(math::min(h / 0.5f, (len - h) / 0.5f));
+    }
+
+    float Habitat::RoomTemperature() const
+    {
+        // wärmste Zeit 15 Uhr; nachts nicht unter 20 °C, solange der Halter den Raum nicht selbst kühler stellt
+        float low = roomDay - Settings->roomSwing;
+        if (roomDay >= 20.0f) low = math::max(low, 20.0f);
+        float wave = 0.5f + 0.5f * math::cos(2.0f * math::PI_F * (DayClock - 15.0f) / 24.0f);
+        float t = math::lerp(low, roomDay, wave) - SeasonDrop;
+        return SeasonDrop > 0.0f ? math::max(t, math::min(roomDay, Settings->winterTemp)) : t; // Winterquartier: frostfrei, nicht kälter als eingestellt
+    }
+
+    void Habitat::AdvanceDayClock(double seconds)
+    {
+        // in kleinen Schritten, damit Lampe und Boden dem Tag folgen
+        heatDebt += seconds;
+        constexpr double Step = 24.0; // s, stabil für 1-cm-Zellen
+        while (heatDebt >= Step)
+        {
+            DayClock += (float)(Step / 3600.0);
+            if (DayClock >= 24.0f) DayClock -= 24.0f;
+            HeatStep((float)Step);
+            heatDebt -= Step;
+        }
+    }
+
+    void Habitat::HeatRun(double seconds)
+    {
+        double keep = heatDebt; float clock = DayClock;
+        heatDebt = 0;
+        AdvanceDayClock(seconds);
+        heatDebt = keep; DayClock = clock;
+    }
+
+    /// Wärmeleitung im Boden (Temperaturleitzahl feuchter Sand 0,5 mm²/s), Austausch mit der Raumluft oben, an den
+    /// Scheiben und schwächer unten; die Lampe heizt die Oberfläche im Lichtkegel (Thermostat). Leitwerte: Annahme.
+    void Habitat::HeatStep(float seconds)
+    {
+        const float cond = 0.005f * seconds, top = 0.0005f * seconds, side = 0.00015f * seconds, bottom = 0.00005f * seconds;
+        const float lampMax = 0.05f * seconds;  // °C je Schritt bei voller Leistung, reicht bis etwa 40 °C
+        float air = RoomTemperature();
+        const HabitatItem& lamp = Item(HabitatItem::Lamp);
+        int ty = HeatSize.y - 1;
+        int lx = math::clamp((int)lamp.pos.x / HeatCell, 0, HeatSize.x - 1), lz = math::clamp((int)lamp.pos.z / HeatCell, 0, HeatSize.z - 1);
+        float spot = Heat[HeatIndex(lx, ty, lz)];
+        bool heating = heatTarget > 0.0f && SeasonDrop <= 0.0f && LightMode != HabitatLight::Off;
+        LampPower = heating ? math::saturate((heatTarget + 0.3f - spot) * 0.8f) * LampOn() : 0.0f;
+        if (LightMode == HabitatLight::Red && heating) LampPower = math::saturate((heatTarget + 0.3f - spot) * 0.8f); // Rotlicht wärmt
+        float r2 = math::max(1.0f, lamp.half.x * lamp.half.x * 0.5f);
+        // Rot-Schwarz-Verfahren im selben Feld: erst "weiße", dann "schwarze" Zellen (stabil, ohne zweites Feld)
+        for (int color = 0; color < 2; color++)
+        for (int z = 0; z < HeatSize.z; z++)
+        for (int y = 0; y < HeatSize.y; y++)
+        for (int x = (color + y + z) & 1; x < HeatSize.x; x += 2)
+        {
+            int i = HeatIndex(x, y, z);
+            float t = Heat[i], sum = 0.0f, k = 0.0f;
+            auto toCell = [&](int j, float c) { sum += c * Heat[j]; k += c; };
+            auto toAir = [&](float c) { sum += c * air; k += c; };
+            if (x > 0) toCell(i - 1, cond); else toAir(side);
+            if (x < HeatSize.x - 1) toCell(i + 1, cond); else toAir(side);
+            if (z > 0) toCell(i - HeatSize.x * HeatSize.y, cond); else toAir(side);
+            if (z < HeatSize.z - 1) toCell(i + HeatSize.x * HeatSize.y, cond); else toAir(side);
+            if (y > 0) toCell(i - HeatSize.x, cond); else toAir(bottom);
+            if (y < ty) toCell(i + HeatSize.x, cond); else toAir(top);
+            float q = 0.0f;
+            if (y == ty && LampPower > 0.0f)
+            {
+                float dx = (x + 0.5f) * HeatCell - lamp.pos.x, dz = (z + 0.5f) * HeatCell - lamp.pos.z;
+                q = lampMax * LampPower * math::exp(-(dx * dx + dz * dz) / r2);
+            }
+            Heat[i] = (t + sum + q) / (1.0f + k); // implizit je Zelle
+        }
+    }
+
+    float Habitat::GroundTemperature(int3 c) const
+    {
+        float3 p = (float3(c) + 0.5f) / (float)HeatCell - 0.5f;
+        p.x = math::clamp(p.x, 0.0f, (float)(HeatSize.x - 1));
+        p.y = math::clamp(p.y, 0.0f, (float)(HeatSize.y - 1));
+        p.z = math::clamp(p.z, 0.0f, (float)(HeatSize.z - 1));
+        int x0 = (int)p.x, y0 = (int)p.y, z0 = (int)p.z;
+        int x1 = math::min(x0 + 1, HeatSize.x - 1), y1 = math::min(y0 + 1, HeatSize.y - 1), z1 = math::min(z0 + 1, HeatSize.z - 1);
+        float fx = p.x - x0, fy = p.y - y0, fz = p.z - z0;
+        auto row = [&](int y, int z) { return math::lerp(Heat[HeatIndex(x0, y, z)], Heat[HeatIndex(x1, y, z)], fx); };
+        return math::lerp(math::lerp(row(y0, z0), row(y1, z0), fy), math::lerp(row(y0, z1), row(y1, z1), fy), fz);
     }
 
     float Habitat::TemperatureAt(const SimWorld& w, int3 cell) const
     {
+        if (On) return GroundTemperature(cell);
         const GridInfo& g = w.Soil.Grid;
         if (!g.InBounds(cell)) return w.Ants.TemperatureAt(0.0f);
         float depth = (float)math::max(0, w.Soil.InitialHeight[g.Column(cell)] - cell.y) * g.cell * 10.0f;
         return w.Ants.TemperatureAt(depth);
     }
 
-    void Habitat::Dispose() { if (Items.IsCreated()) Items.Dispose(); }
+    float Habitat::HumidityAt(const SimWorld& w, int3 cell, bool outside) const
+    {
+        return outside ? w.Ants.Settings->habitat.airHumidity : w.Soil.Humidity(cell);
+    }
+
+    /// Winter: Der Raum kühlt um 1 °C je Kolonietag ab (da Silva 2026), bleibt WinterLeft Tage kalt und wird mit 2 °C je Tag wieder warm.
+    void Habitat::Season(double days)
+    {
+        float full = math::max(0.0f, roomDay - Settings->winterTemp);
+        if (WinterLeft > 0.0f)
+        {
+            SeasonDrop = math::min(full, SeasonDrop + (float)days);
+            if (roomDay - SeasonDrop <= 12.0f) WinterLeft = math::max(0.0f, WinterLeft - (float)days); // zählt ab höchstens 12 °C
+        }
+        else if (SeasonDrop > 0.0f) SeasonDrop = math::max(0.0f, SeasonDrop - 2.0f * (float)days);
+    }
+
+    // ---- Futter und Wasser -----------------------------------------------------------------------------------------
+
+    bool Habitat::InReach(int kind, int3 c) const
+    {
+        if (!On || kind < 1 || kind > MaxItems || Item(kind).kind != kind) return false;
+        const HabitatItem& it = Item(kind);
+        float dx = (float)c.x - it.pos.x, dz = (float)c.z - it.pos.z;
+        float up = kind == HabitatItem::Plant ? 2.0f * it.half.y + 2.0f : 4.0f;
+        return dx * dx + dz * dz <= it.reach * it.reach && c.y >= it.pos.y - 2.0f && c.y <= it.pos.y + up;
+    }
+
+    float Habitat::Drink(int kind, float volume)
+    {
+        if (!On || (kind != HabitatItem::SugarWater && kind != HabitatItem::Water)) return 0.0f;
+        HabitatItem& it = Item(kind);
+        float got = math::clamp(volume, 0.0f, it.amount);
+        it.amount -= got;
+        if (got > 0.0f) Stats[HabitatStat::Drinks]++;
+        return got;
+    }
+
+    int Habitat::FindAphid(int3 c, float maxDist, float minDrop) const
+    {
+        if (!On || !InReach(HabitatItem::Plant, c)) return -1;
+        int best = -1; float bd = maxDist * maxDist;
+        for (int i = 0; i < Aphids.Length(); i++)
+        {
+            const Aphid& a = Aphids[i];
+            if (a.alive == 0 || a.drop < minDrop) continue;
+            float3 d = float3(a.cell - c);
+            float q = math::dot(d, d);
+            if (q <= bd && (best < 0 || q < bd)) { bd = q; best = i; }
+        }
+        return best;
+    }
+
+    float Habitat::TapAphid(int i, float volume)
+    {
+        if (i < 0 || i >= Aphids.Length() || Aphids[i].alive == 0) return 0.0f;
+        Aphid& a = Aphids[i];
+        float got = math::clamp(volume, 0.0f, a.drop);
+        a.drop -= got;
+        a.tapped = 0.0f;
+        HabitatItem& it = Item(HabitatItem::Plant);
+        it.amount = math::max(0.0f, it.amount - got);
+        Care = 1.0f;
+        Stats[HabitatStat::Taps]++;
+        return got;
+    }
+
+    bool Habitat::WantsToEat(Random& r, bool otherSugar) const
+    {
+        return On && r.NextFloat() < Settings->aphidEat * (otherSugar ? 8.0f : 1.0f);
+    }
+
+    float Habitat::EatAphid(int i)
+    {
+        if (i < 0 || i >= Aphids.Length() || Aphids[i].alive == 0) return 0.0f;
+        if (endless && AphidCount() <= Settings->aphidMin) return 0.0f;
+        Aphid& a = Aphids[i];
+        float mg = Settings->aphidProtein * (a.ageDays < AphidAdultDays ? 0.5f : 1.0f);
+        HabitatItem& it = Item(HabitatItem::Plant);
+        it.amount = math::max(0.0f, it.amount - a.drop);
+        a.alive = 0; a.drop = 0.0f;
+        Stats[HabitatStat::AphidsEaten]++;
+        return mg;
+    }
+
+    int Habitat::FindPrey(int3 c, float maxDist) const
+    {
+        int best = -1; float bd = maxDist * maxDist;
+        for (int i = 0; i < PreyItems.Length(); i++)
+        {
+            const Prey& p = PreyItems[i];
+            if (p.mg <= 0.0f) continue;
+            float3 d = float3(p.cell - c);
+            float q = math::dot(d, d);
+            if (q <= bd && (best < 0 || q < bd)) { bd = q; best = i; }
+        }
+        return best;
+    }
+
+    float Habitat::TakePrey(int i, float mg)
+    {
+        if (i < 0 || i >= PreyItems.Length()) return 0.0f;
+        Prey& p = PreyItems[i];
+        float got = math::clamp(mg, 0.0f, p.mg);
+        if (got <= 0.0f) return 0.0f;
+        p.mg -= got;
+        if (p.mg < 1e-3f) { p.mg = 0.0f; p.refill = 60.0f; }
+        HabitatItem& it = Item(HabitatItem::Protein);
+        it.amount = math::max(0.0f, it.amount - got);
+        Stats[HabitatStat::PreyCuts]++;
+        return got;
+    }
+
+    void Habitat::Restock(float dt, double days)
+    {
+        HabitatItem& sugar = Item(HabitatItem::SugarWater);
+        HabitatItem& water = Item(HabitatItem::Water);
+        HabitatItem& plate = Item(HabitatItem::Protein);
+        sugar.endless = water.endless = plate.endless = Item(HabitatItem::Plant).endless = endless;
+        sugar.molar = Settings->sugarMolar;
+        if (endless)
+        {
+            // fällt sichtbar, wird aber lange vor "leer" nachgefüllt
+            if (sugar.amount < 0.6f * sugar.capacity) { sugar.amount = sugar.capacity; Stats[HabitatStat::Refills]++; }
+            if (water.amount < 0.6f * water.capacity) { water.amount = water.capacity; Stats[HabitatStat::Refills]++; }
+        }
+        int have = 0;
+        float sum = 0.0f;
+        for (int i = 0; i < PreyItems.Length(); i++) if (PreyItems[i].mg > 0.0f) have++;
+        for (int i = 0; i < PreyItems.Length(); i++)
+        {
+            Prey& p = PreyItems[i];
+            if (p.mg > 0.0f)
+            {
+                p.ageDays += (float)days;
+                if (endless && p.ageDays > 2.0f) { p.ageDays = 0.0f; p.kind = PreyKind::FruitFly; p.mg = p.full = 0.28f; } // der Halter tauscht Altes gegen Frisches
+            }
+            else if (endless && have < Settings->preyCount)
+            {
+                p.refill -= dt;
+                if (p.refill <= 0.0f || have == 0) { p.kind = PreyKind::FruitFly; p.mg = p.full = 0.28f; p.ageDays = 0.0f; p.refill = 0.0f; have++; Stats[HabitatStat::Refills]++; }
+            }
+            sum += p.mg;
+        }
+        plate.amount = sum;
+        plate.capacity = 0.28f * Settings->preyCount;
+    }
+
+    // ---- Blattläuse ------------------------------------------------------------------------------------------------
+
+    void Habitat::AddAphid()
+    {
+        for (int i = 0; i < Aphids.Length(); i++) // unterster freier Platz: die Kolonie sitzt dicht beieinander
+            if (Aphids[i].alive == 0)
+            {
+                Aphids[i].alive = 1; Aphids[i].ageDays = 0.0f; Aphids[i].drop = 0.0f; Aphids[i].tapped = 1e6f;
+                return;
+            }
+    }
+
+    void Habitat::GrowAphids(double days, double seconds, double book)
+    {
+        const HabitatSettings& s = *Settings;
+        // beim Vorspulen (seconds = 0) bleibt die Pflege, wie sie ist
+        Care *= math::exp(-(float)seconds / math::max(1.0f, s.aphidCareTime));
+        float air = RoomTemperature();
+        float warm = math::saturate((air - 8.0f) / 12.0f); // unter 8 °C saugen sie kaum (Annahme), ab 20 °C voll
+        int n = AphidCount(), cap = Aphids.Length();
+        if (n > 0 && days > 0.0)
+        {
+            double free = math::max(0.0, 1.0 - (double)n / math::max(1, cap));
+            births += n * (0.6931 / math::max(0.1f, s.aphidDoubling)) * free * Care * warm * days;
+            losses += n * (double)s.aphidLoss * (1.0f - Care) * days;
+            for (; births >= 1.0 && n < cap; births -= 1.0, n++) { AddAphid(); Stats[HabitatStat::AphidsBorn]++; }
+            births = math::min(births, 1.0);
+            for (; losses >= 1.0; losses -= 1.0)
+            {
+                if (n <= (endless ? s.aphidMin : 0)) { losses = 0.0; break; }
+                for (int i = Aphids.Length() - 1; i >= 0; i--) // vom Rand der Gruppe her
+                    if (Aphids[i].alive) { Aphids[i].alive = 0; Aphids[i].drop = 0.0f; break; }
+                n--; Stats[HabitatStat::AphidsLost]++;
+            }
+        }
+        else if (n == 0 && endless)
+            for (int i = 0; i < math::min(s.aphidMin, cap); i++) AddAphid();
+        float sum = 0.0f;
+        float make = (float)(s.honeydewPerDay * warm * days / math::max(1.0, book)); // µl je erwachsene Laus, in Handlungs-Mengen
+        for (int i = 0; i < Aphids.Length(); i++)
+        {
+            Aphid& a = Aphids[i];
+            if (a.alive == 0) continue;
+            a.ageDays += (float)days * warm;
+            if (a.ageDays > 28.0f) a.ageDays = 0.0f; // alte Laus stirbt, eine Tochter sitzt am selben Platz (Bestand bleibt gleich)
+            a.tapped = math::min(1e6f, a.tapped + (float)seconds);
+            a.drop = math::min(s.honeydewDrop, a.drop + make * (a.ageDays < AphidAdultDays ? 0.5f : 1.0f));
+            sum += a.drop;
+        }
+        Item(HabitatItem::Plant).amount = sum;
+    }
+
+    /// Schalen und Teller bleiben frei: Körner, die Ameisen dorthin legen oder die hineinrutschen, wischt der Halter weg.
+    void Habitat::Wipe(SoilSystem* soil)
+    {
+        for (int kind = HabitatItem::SugarWater; kind <= HabitatItem::Water; kind++)
+        {
+            const HabitatItem& it = Item(kind);
+            int r = (int)it.half.x + 1;
+            for (int z = (int)it.pos.z - r; z <= (int)it.pos.z + r; z++)
+            for (int x = (int)it.pos.x - r; x <= (int)it.pos.x + r; x++)
+            {
+                float d = math::length(float2(x - it.pos.x, z - it.pos.z));
+                if (d > it.half.x || x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) continue;
+                for (int y = (int)it.pos.y; y < math::min(Grid.size.y, (int)it.pos.y + 20); y++)
+                    if (soil->Cells[Grid.Index(x, y, z)] == CellType::Loose) { soil->Carve(int3(x, y, z)); Stats[HabitatStat::GrainsWiped]++; }
+            }
+        }
+    }
+
+    // ---- Eingriffe des Halters ---------------------------------------------------------------------------------------
+
+    bool Habitat::Keeper(int action, float value)
+    {
+        if (!On) return false;
+        switch (action)
+        {
+            case KeeperAction::Sugar:
+            {
+                HabitatItem& it = Item(HabitatItem::SugarWater);
+                if (value < 0.0f) { it.amount = 0.0f; endless = false; } else it.amount = it.capacity;
+                break;
+            }
+            case KeeperAction::Insect:
+            {
+                if (value < 0.0f)
+                {
+                    for (int i = 0; i < PreyItems.Length(); i++) PreyItems[i].mg = 0.0f;
+                    endless = false;
+                }
+                else
+                {
+                    int slot = -1; // freier Platz, sonst das kleinste Stück ersetzen
+                    for (int i = 0; i < PreyItems.Length(); i++)
+                        if (slot < 0 || PreyItems[i].mg < PreyItems[slot].mg) slot = i;
+                    if (slot < 0) return false;
+                    Prey& p = PreyItems[slot];
+                    p.kind = math::clamp((int)value, 0, 2);
+                    p.mg = p.full = p.kind == PreyKind::Cricket ? 15.0f : p.kind == PreyKind::Mealworm ? 8.0f : 0.28f;
+                    p.ageDays = 0.0f; p.refill = 0.0f;
+                }
+                Restock(0.0f, 0.0);
+                break;
+            }
+            case KeeperAction::Water:
+            {
+                HabitatItem& it = Item(HabitatItem::Water);
+                if (value < 0.0f) { it.amount = 0.0f; endless = false; break; }
+                it.amount = it.capacity;
+                const HabitatItem& wet = Item(HabitatItem::WetSide);
+                for (int k = -1; k <= 1; k++)
+                    soilRef->WaterAt((int)wet.pos.x, (int)(wet.pos.z + k * 0.66f * wet.half.z), (int)math::max(4.0f, wet.half.x), 0.25f);
+                break;
+            }
+            case KeeperAction::Heat: heatTarget = value > 0.0f ? math::min(value, 45.0f) : 0.0f; break;
+            case KeeperAction::Room: roomDay = math::clamp(value, 0.0f, 45.0f); break;
+            case KeeperAction::Disturb:
+                Vibration = math::max(Vibration, math::saturate(value));
+                Stress = math::saturate(Stress + 0.1f * math::saturate(value));
+                break;
+            case KeeperAction::Winter: WinterLeft = math::max(0.0f, value); break;
+            case KeeperAction::CleanWaste: WasteRequests++; break;
+            case KeeperAction::Aphids:
+                if (value > 0.0f)
+                {
+                    for (int n = AphidCount(); n < math::min(Settings->aphidStart, Aphids.Length()); n++) AddAphid();
+                    Care = 1.0f;
+                }
+                else
+                {
+                    for (int i = 0; i < Aphids.Length(); i++) { Aphids[i].alive = 0; Aphids[i].drop = 0.0f; }
+                    Item(HabitatItem::Plant).amount = 0.0f;
+                    endless = false;
+                }
+                break;
+            case KeeperAction::Light: LightMode = math::clamp((int)value, 0, 3); break;
+            case KeeperAction::Endless: endless = value > 0.0f; break;
+            default: return false;
+        }
+        Item(HabitatItem::SugarWater).endless = Item(HabitatItem::Water).endless = Item(HabitatItem::Protein).endless = Item(HabitatItem::Plant).endless = endless;
+        return true;
+    }
 }

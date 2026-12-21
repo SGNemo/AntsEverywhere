@@ -9,6 +9,7 @@
 class UProceduralMeshComponent;
 class UInstancedStaticMeshComponent;
 class UAntCreaturesComponent;
+class UAntHabitatComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
@@ -95,6 +96,9 @@ public:
 	/// Alle Simulationswerte (Name = Wert, je Zeile).
 	FString ListSimSettings() const;
 	UFUNCTION(BlueprintCallable, Category = "Ameisen") void WaterCenter();
+	/// Eingriff des Halters (zucker, insekt, wasser, befeuchten, heizen <°C>, stoeren, winter, abfall), siehe
+	/// UAntHabitatComponent::KeeperHelp. Wartet auf die Simulation. OutMessage = Text fürs Bedienfeld/Konsole.
+	bool KeeperAction(const FString& Action, float Value, FString& OutMessage);
 	UFUNCTION(BlueprintCallable, Category = "Ameisen") void DryOut();
 	/// Gießt dort, wo der Strahl (Welt) die Erde trifft. false = nichts getroffen.
 	bool WaterAtRay(const FVector& Origin, const FVector& Dir);
@@ -128,6 +132,7 @@ public:
 	/// Wartet, bis der Hintergrund-Durchlauf der Simulation fertig ist. Vor jedem Schreiben in die Simulation aufrufen.
 	void WaitForSim() const;
 	UAntCreaturesComponent* GetCreatures() const { return Creatures; }
+	UAntHabitatComponent* GetHabitat() const { return Habitat; }
 	/// Mittelpunkt und Größe des Erdblocks in Weltkoordinaten (für die Kamera).
 	FVector BlockCenter() const;
 	FVector BlockSize() const;
@@ -172,9 +177,8 @@ private:
 	float TextTimer = 0.f;
 	int32 LastCutSide = -1, LastCutDepth = -1;
 	bool bXRayShown = false;
-	/// Raumlicht für den Röntgen-Modus dimmen (bOn) bzw. wiederherstellen; Originalwerte in SavedLight.
+	/// Zimmer-Hintergrund im Röntgen-Modus ausblenden (das Licht dimmt UAntHabitatComponent).
 	void ApplyXRayLighting(bool bOn);
-	TMap<TWeakObjectPtr<UObject>, float> SavedLight;
 	bool bRealisticShown = true;
 	TMap<FString, FString> SettingOverrides;
 	int32 PheromoneFrame = 0;
@@ -188,6 +192,8 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> XRayChunks;
 	/// Ameisen, Königin, Brut, Honig, getragene Krümel (Private/Ants, Thread "Ameisen in Unreal darstellen")
 	UPROPERTY(VisibleAnywhere, Category = "Ameisen") TObjectPtr<UAntCreaturesComponent> Creatures;
+	/// Feste Umgebung: Schalen, Futter, Pflanze, Heizmatte, Tag/Nacht-Licht, Anzeigen (AntHabitatComponent)
+	UPROPERTY(VisibleAnywhere, Category = "Umgebung") TObjectPtr<UAntHabitatComponent> Habitat;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;

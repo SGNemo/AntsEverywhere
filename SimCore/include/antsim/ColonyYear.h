@@ -1,16 +1,135 @@
-// Königin, Brut nach Wärmesumme, Jahreslauf, Sterblichkeit, Vorspulen (Paket J).
-// Gehört zu SimWorld: Init einmal, ScheduleTick jeden Tick (Reihenfolge siehe SimWorld::ScheduleTicks).
+// Königin, Brut und Jahreslauf (Paket J). Zwei Nutzer derselben Regeln:
+//  - ColonyBalance: Kolonie nur als Bilanz (ohne Bewegung), zum Vorspulen und für die Wachstums-Tests.
+//  - die laufende Simulation (BroodJob), je Kolonie-Zeitschritt.
+// Zahlen und Belege: Studien-Doc. "Annahme" steht dabei, wo das Doc keine Messung nennt.
 #pragma once
+#include <vector>
 #include "antsim/Api.h"
 #include "antsim/umath.h"
 #include "antsim/Native.h"
-#include "antsim/SimTypes.h"
+#include "antsim/AntSettings.h"
 #include "antsim/YearSettings.h"
 
 namespace AntSim
 {
     class SimWorld;
 
+    /// Kaste eines Brutstücks bzw. Geschlechtstiers.
+    struct Caste
+    {
+        static constexpr byte Worker = 0;
+        static constexpr byte Gyne = 1; // Jungkönigin
+        static constexpr byte Male = 2;
+    };
+
+    /// Zusatzwerte je Brutstück (gleicher Index wie AntSystem.BroodItems).
+    struct BroodBio
+    {
+        float progress = 0.0f; // 0..1 im jetzigen Stadium (Wärmesumme / Gradtage der Stufe)
+        byte caste = 0;
+        byte dormant = 0;      // Larvenruhe: wächst zwar bis zur Reife, verpuppt sich aber erst im nächsten Schub
+        byte wintered = 0;     // hat eine Winterruhe hinter sich
+    };
+
+    /// Jahresuhr der Königin.
+    struct SeasonClock
+    {
+        float waveDay = -1.0f;    // Tag im laufenden Schub, < 0 = noch keiner (Winter / vor dem ersten Ei)
+        float strength = 1.0f;    // 1 nach Kälte, sonst noColdStrength
+        float coldSum = 0.0f;     // Kältetage seit dem letzten Schub
+        float warmSum = 0.0f;     // warme Tage nach der Kälte
+        float meanTemp = 25.0f;   // Tagesmittel der Temperatur bei Königin und Brut
+        float queenAge = 0.0f;    // Tage seit dem Hochzeitsflug
+        float reserve = 0.0f;     // mg Gründungsreserve
+        float eggDebt = 0.0f;     // angefangenes Ei (Bruchteil)
+        byte queenDead = 0;
+        byte founding = 0;        // 1 = Königin noch ohne Arbeiterinnen
+        byte waveCount = 0;
+        byte cooled = 0;          // Kälte war lang genug, Uhr ist zurückgesetzt
+    };
+
+    /// Die Regeln selbst, ohne Zustand.
+    struct ANTSIM_API YearRules
+    {
+        static float DegreeDays(const YearSettings& s, byte stage);
+        /// Fortschritt 0..1 je Tag in diesem Stadium bei temp °C.
+        static float DevPerDay(const YearSettings& s, byte stage, float temp);
+        /// Sterberisiko eines Brutstücks je Tag (über die Entwicklung verteilt, so dass broodSurvival übrig bleibt; Kälte: Eier werden gefressen).
+        static float BroodDeathPerDay(const YearSettings& s, byte stage, float temp);
+        /// Form des Legeschubs: Mittelwert 1 über layDays, Gipfel bei wavePeak.
+        static float WaveShape(const YearSettings& s, float waveDay);
+        /// Eier je Tag. protein 0..1 = Eiweißversorgung, fertility = persönliche Fruchtbarkeit (um 1).
+        static float EggsPerDay(const YearSettings& s, const SeasonClock& c, int workers, int brood, float protein, float fertility);
+        /// Fruchtbarkeit der Königin (0,67..1,44, fest je Nest-Nummer).
+        static float Fertility(uint seed);
+        /// Füttert die Kolonie alle Larven? 0..1
+        static float LarvaCare(const YearSettings& s, int workers, int larvae);
+        /// Verpuppen sich reife Larven gerade?
+        static bool MayPupate(const YearSettings& s, const SeasonClock& c);
+
+        /// Sterberisiko je Tag durch Alter und Tätigkeit.
+        static float AgeDeathPerDay(const YearSettings& s, float ageDays, bool forager);
+        /// Zusätzliches Risiko je Tag durch das Tagesmittel (Dauerhitze, zu kalte Winterruhe).
+        static float ClimateDeathPerDay(float meanTemp);
+        /// Risiko je STUNDE durch die Temperatur im Augenblick (Hitzeschock, Frost). acclimated = Winterruhe hinter sich.
+        static float ShockDeathPerHour(float temp, bool acclimated);
+        /// Königin: Risiko je Tag.
+        static float QueenDeathPerDay(const YearSettings& s, float meanTemp, bool founding, float queenAge);
+        /// Kältestarre: aktive Arbeiterinnen unter 1,7 °C, an Kälte gewöhnte unter −3,5 °C.
+        static bool Torpid(float temp, bool acclimated) { return temp < (acclimated ? -3.5f : 1.7f); }
+        /// Winterruhe: kein Sammeln, Kolonie sitzt dicht in der Tiefe.
+        static bool Hibernating(const SeasonClock& c) { return c.meanTemp < 10.0f; }
+        static float Chance(float ratePerDay, float days) { return 1.0f - math::exp(-ratePerDay * days); }
+
+        /// Grundtemperatur des Halters am Tag des Jahres (0..365, 0 = 1. Januar).
+        static float CalendarTemp(const YearSettings& s, float dayOfYear);
+        static float DayOfYear(float day) { return day - 365.0f * math::floor(day / 365.0f); }
+
+        /// Jahresuhr um days weiterdrehen (temp = Temperatur bei der Königin). Liefert true, wenn ein neuer Schub beginnt.
+        static bool AdvanceClock(const YearSettings& s, SeasonClock& c, float temp, float days);
+    };
+
+    /// Kolonie als Bilanz: jedes Tier und jedes Brutstück einzeln, aber ohne Ort und Bewegung.
+    class ANTSIM_API ColonyBalance
+    {
+    public:
+        struct Worker { float age = 0.0f; float size = 1.0f; bool forager = false; int id = 0; };
+        struct Item { byte stage = 0; BroodBio bio; };
+
+        YearSettings S;
+        SeasonClock Clock;
+        float Day = 0.0f;          // absoluter Tag, Tag 0 = 1. Januar im Jahr des Hochzeitsflugs
+        float Fertility = 1.0f;
+        std::vector<Worker> Workers;
+        std::vector<Item> Brood;
+        int MaxWorkers = 40000;
+        int Gynes = 0, Males = 0, FlownGynes = 0, FlownMales = 0;
+        int Born = 0, Died = 0, EggsLaid = 0, EggsEaten = 0;
+        float LifeSum = 0.0f;      // Summe der erreichten Lebensalter (Died Tiere)
+        float Sugar = 1.0f, Protein = 1.0f; // Versorgung 0..1
+        float DietFactor = 1.0f;   // Sterblichkeit durch falsches Futter (1 = gut, bis 10 bei Eiweiß:Zucker 5:1)
+        float StarveDays = 0.0f;
+        bool UseCalendar = true;   // sonst gilt Temp
+        float Temp = 25.0f;        // feste Temperatur, wenn UseCalendar aus ist
+        float TempDay = 0.0f;      // zusätzlich Tag/Nacht-Ausschlag (±), nur mit Temp
+        float Wind = 0.0f;
+        Random Rng;
+
+        /// Gründung: Königin nach dem Hochzeitsflug am Tag flightDay (20. Juli).
+        void Found(const YearSettings& s, uint seed, float flightDay = 200.0f);
+        /// Um days Tage vorspulen (Schritt 1/4 Tag).
+        void Advance(float days);
+        void AdvanceToDay(float day) { if (day > Day) Advance(day - Day); }
+        int Count(byte stage) const;
+        float MeanLife() const { return Died > 0 ? LifeSum / (float)Died : 0.0f; }
+        bool Alive() const { return !Clock.queenDead || !Workers.empty(); }
+
+    private:
+        void Step(float dt);
+        int nextId = 1;
+    };
+
+    /// Lebenslauf in der laufenden Welt. Gehört zu SimWorld.
     class ANTSIM_API ColonyYear
     {
     public:

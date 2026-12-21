@@ -1,0 +1,146 @@
+// antsim jahr: Kolonie-Bilanz (ohne Bewegung) und die Messwerte aus dem Studien-Doc, die sie betreffen.
+#include <cstdio>
+#include <cmath>
+#include <vector>
+#include "antsim/Native.h"
+#include "antsim/ColonyYear.h"
+using namespace AntSim;
+
+// antsim abnahme liest die Werte mit (Name, Wert, Soll-Bereich), statt sie neu zu messen.
+#include "YearValues.h"
+std::vector<YearValue>* YearSink = nullptr;
+
+namespace
+{
+    int fails = 0;
+    void Row(const char* name, double v, double lo, double hi)
+    {
+        bool ok = v >= lo && v <= hi;
+        if (!ok) fails++;
+        if (YearSink) YearSink->push_back({name, v, lo, hi});
+        std::printf("%-46s %9.1f   Soll %.0f..%.0f   %s\n", name, v, lo, hi, ok ? "ok" : "DANEBEN");
+    }
+    float BroodDays(const YearSettings& s, float T)
+    {
+        float d = 0;
+        for (byte st = 1; st <= 3; st++) { float r = YearRules::DevPerDay(s, st, T); if (r <= 0) return -1; d += 1.0f / r; }
+        return d;
+    }
+    void Stats(const std::vector<double>& v, double& m, double& sd)
+    {
+        m = 0; sd = 0;
+        for (double x : v) m += x;
+        m /= v.size();
+        for (double x : v) sd += (x - m) * (x - m);
+        sd = std::sqrt(sd / v.size());
+    }
+    /// Arbeiterinnen gleichen Alters bei fester Temperatur; liefert Überlebende in %.
+    double Survive(const YearSettings& s, float T, float swing, float days, int n, bool& queen, uint seed)
+    {
+        ColonyBalance c; c.Found(s, seed);
+        c.Clock.founding = 0; c.UseCalendar = false; c.Temp = T; c.TempDay = swing; c.Clock.meanTemp = T;
+        c.Clock.waveCount = 1; // keine neue Brut
+        for (int i = 0; i < n; i++) { ColonyBalance::Worker w; w.age = 30; c.Workers.push_back(w); }
+        c.Advance(days);
+        queen = !c.Clock.queenDead;
+        return 100.0 * c.Workers.size() / n;
+    }
+}
+
+int YearCommand(const YearSettings& s, int seeds, int years)
+{
+    std::printf("Kolonie-Bilanz: %d Nester, %d Jahre\n", seeds, years);
+    Row("Ei bis Arbeiterin bei 25 °C (Tage)", BroodDays(s, 25), 36, 38);
+    Row("Ei bis Arbeiterin bei 20 °C (Tage)", BroodDays(s, 20), 73, 75);
+    Row("Ei bis Arbeiterin bei 15 °C (-1 = nie)", BroodDays(s, 15), -1, -1);
+
+    std::vector<double> first, brood17, l1, e1;
+    std::vector<std::vector<double>> byYear((size_t)years + 1);
+    int queens = 0; double flownG = 0, flownM = 0;
+    struct Nest { double first = -1, brood17 = 0, larvae = 0, eggs = 0, life = 0, gynes = 0, males = 0; bool queen = false; std::vector<double> w; };
+    std::vector<Nest> nests((size_t)seeds);
+    Jobs::ParallelFor(seeds, 1, [&](int from, int to) {
+        for (int k = from; k < to; k++)
+        {
+            Nest& n = nests[(size_t)k];
+            ColonyBalance c; c.Found(s, (uint)k + 1);
+            c.Advance(17); n.brood17 = (double)c.Brood.size();
+            for (int d = 0; d < 120 && n.first < 0; d++) { c.Advance(1); if (!c.Workers.empty()) n.first = c.Day - 200; }
+            for (int y = 1; y <= years; y++)
+            {
+                c.AdvanceToDay(365.0f * y + 80); // 21. März, noch vor dem ersten Ei
+                n.w.push_back((double)c.Workers.size());
+                if (y == 1) { n.larvae = c.Count(Brood::Larva); n.eggs = c.Count(Brood::Egg) + c.Count(Brood::Pupa); }
+            }
+            n.life = c.MeanLife(); n.queen = !c.Clock.queenDead; n.gynes = c.FlownGynes; n.males = c.FlownMales;
+        }
+    });
+    for (const Nest& n : nests)
+    {
+        brood17.push_back(n.brood17); l1.push_back(n.larvae); e1.push_back(n.eggs);
+        if (n.first >= 0) first.push_back(n.first);
+        for (int y = 1; y <= years; y++) byYear[(size_t)y].push_back(n.w[(size_t)y - 1]);
+        queens += n.queen ? 1 : 0; flownG += n.gynes; flownM += n.males;
+    }
+    double m, sd;
+    Stats(brood17, m, sd); Row("Eier und Larven nach 17 Tagen", m, 30, 65);
+    if (!first.empty()) { Stats(first, m, sd); Row("erste Arbeiterin (Tag nach dem Flug, 25 °C)", m, 37, 50); }
+    for (int y = 1; y <= years; y++)
+    {
+        Stats(byYear[(size_t)y], m, sd);
+        if (y == 1) Row("Arbeiterinnen nach dem 1. Winter", m, 10, 26);
+        else if (y == 2) Row("Arbeiterinnen nach dem 2. Winter", m, 171, 329);
+        else std::printf("%-43s %d. %9.0f\n", "Arbeiterinnen nach Winter", y, m);
+        std::printf("%46s ± %.0f\n", "", sd);
+    }
+    Stats(l1, m, sd); Row("Larven nach dem 1. Winter", m, 13, 46);
+    Stats(e1, m, sd); Row("Eier und Puppen nach dem 1. Winter", m, 0, 1);
+    std::printf("Königinnen am Leben: %d von %d; je Nest ausgeflogen: %.0f Jungköniginnen, %.0f Männchen\n", queens, seeds, flownG / seeds, flownM / seeds);
+
+    // Lebensdauer: Kohorte bei 25 °C ohne neue Brut
+    {
+        ColonyBalance c; c.Found(s, 99); c.Clock.founding = 0; c.Clock.queenDead = 1; c.UseCalendar = false; c.Temp = 25; c.Clock.meanTemp = 25;
+        for (int i = 0; i < 4000; i++) c.Workers.push_back(ColonyBalance::Worker());
+        c.Advance(1500);
+        Row("Lebensdauer im Mittel (Tage)", c.MeanLife(), 309, 434);
+    }
+    bool q; int qs = 0; double sum = 0;
+    for (int k = 1; k <= 200; k++) { sum += Survive(s, 32.5f, 2.5f, 14, 100, q, (uint)k); qs += q; }
+    Row("Tote nach 2 Wochen 35/30 °C (%)", 100 - sum / 200, 25, 35);
+    Row("  Königinnen davon tot (%)", 100.0 - qs / 2.0, 20, 38);
+    Row("Tote nach 1 h bei 40 °C (%)", 100.0 * (1 - std::exp(-YearRules::ShockDeathPerHour(40, false))), 17, 21);
+    Row("Tote nach 1 h bei 35 °C (%)", 100.0 * (1 - std::exp(-YearRules::ShockDeathPerHour(35, false))), 0, 0);
+    // Hunger: 1000 Tiere ohne Zucker
+    {
+        double days[2] = {0, 0};
+        for (int f = 0; f < 2; f++)
+        {
+            ColonyBalance c; c.Found(s, 5); c.Clock.founding = 0; c.Clock.queenDead = 1; c.UseCalendar = false; c.Temp = 25; c.Clock.meanTemp = 25; c.Sugar = 0;
+            for (int i = 0; i < 1000; i++) { ColonyBalance::Worker w; w.forager = f == 1; w.age = f == 1 ? 30.f : -200.f; c.Workers.push_back(w); }
+            while (c.Workers.size() > 500 && days[f] < 400) { c.Advance(1); days[f] += 1; }
+        }
+        Row("Hungertod Sammlerin, Median (Tage)", days[1], 9, 12);
+        Row("Hungertod Innendienst, Median (Tage)", days[0], 90, 130);
+    }
+    // Jahresuhr: gleichbleibend 25 °C, dann 90 Tage Kälte
+    {
+        ColonyBalance c; c.Found(s, 3); c.UseCalendar = false; c.Temp = 25;
+        c.Clock.queenAge = 400; c.Clock.founding = 0; c.Clock.waveCount = 1; c.Clock.waveDay = 0;
+        for (int i = 0; i < 200; i++) c.Workers.push_back(ColonyBalance::Worker());
+        int stop = -1, prev = 0, peakDay = 0, peakEggs = 0;
+        for (int d = 1; d <= 135; d++)
+        {
+            c.Advance(1);
+            if (c.Count(Brood::Egg) > peakEggs) { peakEggs = c.Count(Brood::Egg); peakDay = d; }
+            if (c.EggsLaid > prev) { prev = c.EggsLaid; stop = d; }
+        }
+        Row("Gipfel der Eizahl (Tag im Schub)", peakDay, 20, 40);
+        Row("letztes Ei des Schubs (Tag)", stop, 90, 135);
+        c.Temp = 5; c.Advance(95); c.Temp = 26;
+        int before = c.EggsLaid, d = 0;
+        while (c.EggsLaid == before && d < 60) { c.Advance(1); d++; }
+        Row("neue Eier nach 3 Monaten Kälte (Tage)", d, 7, 14);
+    }
+    std::printf(fails ? "%d Werte daneben\n" : "alle Werte im Soll\n", fails);
+    return fails ? 3 : 0;
+}

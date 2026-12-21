@@ -32,6 +32,9 @@ namespace AntSim
         AntSettings* Settings = nullptr;
         /// Die Welt, zu der diese Kolonie gehört (Zugriff auf Bio, Clock, Habitat, Foraging, ...). Setzt SimWorld::Init.
         SimWorld* World = nullptr;
+        /// Feste Nestlage aus der Umgebung (Habitat): Spalte x/z, y = Tiefe der Gründungskammer. Setzt SimWorld vor Init.
+        bool FixedNest = false;
+        int3 NestAt;
 
         /// Alle Ameisen. [0] ist die Königin, danach die Arbeiterinnen (noch nicht geschlüpfte = Unborn).
         NativeArray<Ant> Ants;
@@ -57,6 +60,10 @@ namespace AntSim
         NativeArray<int> Stats;
         /// Tempo-Faktor je Ameise aus der Bewegungsschicht (AntMotion): 0 = steht gerade (Stopp, Putzen, Begegnung).
         NativeArray<float> GaitSpeed;
+        /// Verkehr im Gang aus der Bewegungsschicht (Traffic.h); SimWorld setzt sie vor jedem Tick. traffic.on = 0: aus.
+        NativeArray<byte> Traffic;
+        AntSim::TrafficGrid TrafficGrid{};
+        TrafficParams TrafficP{};
         /// Futterspur auf der Oberfläche, je Spalte (x + Breite · z).
         NativeArray<float> FoodTrail;
         /// [0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.
@@ -93,9 +100,9 @@ namespace AntSim
         /// Simulationszeit (s) des letzten Ticks, für Tag/Nacht und Wärme.
         float SimTime = 0.0f;
         /// Tageszeit 0..1 (0 = Lampe an, 0,25 = Mittag, 0,5 = Lampe aus, 0,75 = Mitternacht) – fürs Licht der Lampe.
-        float DayPhase() const { return AntUtil::DayPhase(p, SimTime); }
+        float DayPhase() const;
         /// Erdtemperatur (°C) in so vielen mm unter der ursprünglichen Oberfläche (für eine Wärme-Ansicht).
-        float TemperatureAt(float depthMm) const { return AntUtil::Temperature(p, depthMm, SimTime); }
+        float TemperatureAt(float depthMm) const;
         /// 0..1: Wie viel Tiefe fehlt dem Nest noch? (erst tief, dann breit)
         float Deepen = 1.0f;
 
