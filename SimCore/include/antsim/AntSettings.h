@@ -115,6 +115,8 @@ namespace AntSim
         float wetStopDist = 12.0f;          // ... und schon so viele mm davor aufgehört (Pielström und Roces 2014)
         float backfillChance = 0.004f;      // Chance je Schritt, Aushub in einem verlassenen Gang-Ende oben im Nest abzulegen (ca. 2 % des Nests)
         float backfillDepth = 70.0f;
+        float digDryCost = 0.6f;            // trockene Erde (Feuchte 0): Ladung dauert so viel länger (Anteil)
+        float digWetCost = 1.0f;            // sehr nasse Erde (Feuchte ≥ 0,8): Ladung dauert so viel länger
         bool quarterLoads = true;           // eine Ladung = ¼ Zelle (Sandphysik), große Ameisen tragen 2 Ladungen
         int bigLoadCapacity = 11;           // ab dieser Tragkraft (Achtel-Zellen, normal 8) 2 Ladungen je Gang        // Wiederverfüllen nur in den oberen so vielen mm (García Ibarra 2023: 1–7 cm)
         float digChance = 0.00005f;       // Grundwahrscheinlichkeit pro Schritt, ein Korn zu lösen
@@ -185,7 +187,7 @@ namespace AntSim
         float trailDeposit = 0.35f;
         float digDeposit = 1.0f;
         float trailHalfLife = 600.0f;       // Sekunden
-        float digHalfLife = 900.0f;
+        float digHalfLife = 3600.0f;          // Grabduft-Halbwertszeit (s): wenige Gräberinnen halten eine Grabstelle so lange "frisch"
         float buildDeposit = 1.0f;          // Bauduft je abgelegtem Korn
         float buildLifetime = 1000.0f;      // mittlere Lebensdauer des Bauduftes in s (Khuong 2016: 800–1200 s)
         float buildBoost = 3.0f;            // frischer Bauduft macht Ablegen wahrscheinlicher
@@ -205,7 +207,7 @@ namespace AntSim
     struct AntParams
     {
         float digSeconds = 0.0f, khDrop0 = 0.0f, khDropN = 0.0f, khPick = 0.0f, jamTurn = 0.0f, wetStop = 0.0f, wetStopDist = 0.0f, backfillChance = 0.0f, backfillDepth = 0.0f;
-        byte quarterLoads = 0; int bigLoadCapacity = 0;
+        byte quarterLoads = 0; int bigLoadCapacity = 0; float digDryCost = 0.0f, digWetCost = 0.0f;
         int maxDiggers = 0;
         float antSpeed = 0.0f, digDuration = 0.0f, digChance = 0.0f, digPheromoneBoost = 0.0f, branchChance = 0.0f, wallBoost = 0.0f;
         float dropChance = 0.0f, moundBoost = 0.0f, dumpSide = 0.0f, entranceAvoid = 0.0f, entranceClear = 0.0f, clearDig = 0.0f, maxCarryTime = 0.0f, trappedDrop = 0.0f;
@@ -234,7 +236,7 @@ namespace AntSim
         static AntParams From(const AntSettings* s)
         {
             AntParams r;
-            r.digSeconds = s->digSeconds; r.quarterLoads = (byte)(s->quarterLoads ? 1 : 0); r.bigLoadCapacity = s->bigLoadCapacity; r.khDrop0 = s->khDrop0; r.khDropN = s->khDropN; r.khPick = s->khPick; r.jamTurn = s->jamTurn;
+            r.digSeconds = s->digSeconds; r.quarterLoads = (byte)(s->quarterLoads ? 1 : 0); r.digDryCost = s->digDryCost; r.digWetCost = s->digWetCost; r.bigLoadCapacity = s->bigLoadCapacity; r.khDrop0 = s->khDrop0; r.khDropN = s->khDropN; r.khPick = s->khPick; r.jamTurn = s->jamTurn;
             r.wetStop = s->wetStop; r.wetStopDist = s->wetStopDist; r.backfillChance = s->backfillChance; r.backfillDepth = s->backfillDepth; r.maxDiggers = s->maxDiggers;
             r.antSpeed = s->antSpeed; r.digDuration = s->digDuration; r.digChance = s->digChance;
             r.digPheromoneBoost = s->digPheromoneBoost; r.branchChance = s->branchChance; r.wallBoost = s->wallBoost;

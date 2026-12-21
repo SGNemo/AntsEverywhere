@@ -15,9 +15,12 @@ namespace AntSim
         float checkSeconds = 1.0f;        // eine freie Ameise prüft etwa einmal je Sekunde Verhaltenszeit
         float startRate = 0.05f;          // Anfangen je s bei vollem Reiz (× Reiz^n/(Reiz^n+Schwelle^n)); Sammeln/Kundschaften: Raten aus Paket I
         float colonySpread = 0.8f;        // Sammeln/Kundschaften/Läuse/Wasser: Schwelle × exp(Streuung · Zufall je Ameise) – feste Sammlerinnen
-        float digStartRate = 0.003f;      // Graben: Anfangen je s bei vollem Reiz (Gräberinnen ~15 % der Freien; Toffin 2009: halbe Fläche nach 9–12 h)
-        float digFreshShare = 0.9f;       // Grab-Reiz: so viel Anteil kommt von frischen Grabstellen (Rest: Gedränge)
-        float digFreshLoads = 8.0f;       // ... so viele frische Ladungen je Zone geben den vollen Reiz
+        float digStartRate = 0.0007f;      // Graben: Anfangen je s bei vollem Reiz (Gräberinnen ~15 % der Freien; Toffin 2009: halbe Fläche nach 9–12 h)
+        float digDemandGain = 1.0f;       // Platzbedarf = (1 − Nest/Ziel) × das (gekappt auf 1): klein = sanftes Auslaufen (alt ohne Aufgaben: 4)
+        float digStopMin = 0.6f;          // jede Ameise hört bei einem eigenen Anteil des Ziels auf zu graben (gleichverteilt digStopMin..1)
+        float digFreshShare = 0.95f;       // Grab-Reiz: so viel Anteil kommt von frischen Grabstellen (Rest: Gedränge)
+        float digFreshLoads = 16.0f;       // ... so viele frische Ladungen je Zone geben den vollen Reiz
+        float trappedRate = 0.005f;       // eingeschlossen (kein Weg hinaus): so oft je s beginnt eine, sich freizugraben (wenige, nicht alle)
         float idleStop = 0.05f;           // ohne Aufgabe unterwegs (Explore): so schnell (je s) wieder ruhen
         float stopRate = 0.005f;          // Aufhören je s (im Mittel 200 s am Stück)
         float stimGrow = 0.01f;           // Reiz wächst je s um so viel × Bedarf (0..1)
@@ -30,13 +33,15 @@ namespace AntSim
         float forageHunger = 0.25f;       // ... plus so viel × Hunger der Kolonie
         float scoutShare = 0.02f;         // Kundschafterinnen (ohne Futterort)
         // Ruhe in Gruppen (Depickère 2004, Cassill 2009)
-        float leaveInner = 0.01f;         // Ruhegruppe verlassen je s, Innendienst: geteilt durch (1 + Nachbarinnen)
+        float leaveInner = 0.01f;          // Ruhegruppe verlassen je s, Innendienst: geteilt durch (1 + Nachbarinnen)
         float leaveForager = 0.03f;       // ... Sammlerinnen
         float sleepRate = 0.03f;          // einschlafen je s (wach und ohne Aufgabe), mal (1 + Nachbarinnen)
         float minAwake = 150.0f;          // nach dem Aufwachen (oder einer Aufgabe) so viele s wach, bevor sie wieder einschlafen kann
         float sleepAlone = 0.2f;          // ... allein schläft sie so viel seltener ein (Faktor statt 1 + 0 Nachbarinnen)
-        float huddleInner = 1.2f;         // Anziehung zu schlafenden Nestgenossinnen (Innendienst: ein dichter Haufen)
+        float huddleInner = 1.5f;         // Anziehung zu schlafenden Nestgenossinnen (Innendienst: ein dichter Haufen)
         float huddleForager = 0.3f;       // ... Sammlerinnen (mehrere kleine, wechselnde Haufen)
+        int huddleStay = 3;               // wache Innendienst-Ameisen ohne Aufgabe bleiben (meist) sitzen, wo so viele schlafen
+        float foragerMemory = 3600.0f;    // wer in so vielen s draußen auf Futtersuche war, ruht wie eine Sammlerin (kleine Gruppen nahe dem Eingang)
         float foragerDays = 40.0f;        // ab diesem Alter (Kolonietage) zählt eine Ameise für die Ruhe als Sammlerin
     };
 }

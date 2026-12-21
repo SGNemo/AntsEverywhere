@@ -150,7 +150,7 @@ namespace AntSim
         public float trailDeposit = 0.35f;
         public float digDeposit = 1.0f;
         public float trailHalfLife = 600f;       // Sekunden
-        public float digHalfLife = 900f;
+        public float digHalfLife = 3600f;
         public float buildDeposit = 1f;          // Bauduft je abgelegtem Korn
         public float buildLifetime = 1000f;      // mittlere Lebensdauer des Bauduftes in s (Khuong 2016: 800–1200 s)
         public float buildBoost = 3f;            // frischer Bauduft macht Ablegen wahrscheinlicher
