@@ -518,6 +518,14 @@ namespace AntVis
             // Trinken an der Wasserschale (Ernährung: role Drink, partner 3 = Wasserschale): klarer Tropfen am Mund
             const auto& foodState = w.Motion.Food.Food;
             if (foodState.Length() > i && foodState[i].role == AntSim::FoodRole::Drink && foodState[i].partner == 3) look.drinkWater = true;
+            // Beutestück im Kiefer (Ernährung: Protein[i] in mg; ein abgeschnittenes Stück ~0,2 mg ≈ 1,2 mm)
+            const auto& protein = w.Motion.Food.Protein;
+            if (a.state != AntSim::AntState::Queen && protein.Length() > i && protein[i] >= 0.1f && !look.carryGrain && look.carryBroodStage == 0
+                && look.carryCorpseSize <= 0.0f)
+            {
+                look.carryPreySize = m::clamp(0.12f * std::cbrt(protein[i] / 0.2f), 0.06f, 0.25f);
+                look.carryPreyDecay = 0.3f; // angeschnitten
+            }
             // Aufträge aus Hygiene und Alarm (Paket K): Drohen/Kämpfen = volle Alarmhaltung, Wache = Kiefer leicht offen,
             // Abfall hinaustragen = Krümel im Kiefer
             if (w.Ants.Orders.Length() > i)
