@@ -13,9 +13,12 @@ namespace AntSim
         /// und zwar nur in den Schichten, wo jetzt etwas rutschen oder einbrechen kann (chunkLayers).
         /// </summary>
         public static void MarkChanged(in GridInfo grid, int3 p, NativeArray<byte> chunkDirty,
-            NativeArray<byte> chunkActive, NativeArray<uint> chunkLayers, int activeTicks)
+            NativeArray<byte> chunkActive, NativeArray<uint> chunkLayers, NativeArray<byte> chunkWet,
+            NativeArray<byte> columnDirty, int activeTicks)
         {
             MarkLayers(grid, p, chunkLayers);
+            columnDirty[grid.Column(p)] = 1; // Höhenkarte dieser Spalte neu bestimmen
+            MarkWet(grid, p, chunkWet);       // Feuchte dort beim nächsten Mal neu rechnen
 
             int3 c = p / GridInfo.ChunkSize;
             int3 local = p - c * GridInfo.ChunkSize;
@@ -43,6 +46,31 @@ namespace AntSim
             // Über der Änderung kann jetzt etwas nachrutschen.
             int3 above = c + new int3(0, 1, 0);
             if (above.y < grid.chunks.y) chunkActive[grid.ChunkIndex(above)] = act;
+        }
+
+        /// <summary>
+        /// Die Feuchte wird in kleinen Würfeln ("Bricks", 8 × 8 × 8 Zellen) verwaltet: nur Bricks, in denen
+        /// sich etwas geändert hat, werden neu gerechnet (siehe MoistureJob).
+        /// </summary>
+        public const int WetBrick = 8;
+        public static int3 WetBricks(in GridInfo g) => (g.size + WetBrick - 1) / WetBrick;
+        public static int WetBrickCount(in GridInfo g) { int3 b = WetBricks(g); return b.x * b.y * b.z; }
+        public static int WetIndex(in GridInfo g, int3 b) { int3 n = WetBricks(g); return b.x + n.x * (b.y + n.y * b.z); }
+        public static int3 WetCoord(in GridInfo g, int i) { int3 n = WetBricks(g); return new int3(i % n.x, (i / n.x) % n.y, i / (n.x * n.y)); }
+
+        /// <summary>Brick der Zelle p neu rechnen lassen – und den Nachbar-Brick, wenn p an dessen Rand liegt.</summary>
+        public static void MarkWet(in GridInfo g, int3 p, NativeArray<byte> wet)
+        {
+            int3 b = p / WetBrick;
+            int3 local = p - b * WetBrick;
+            int3 n = WetBricks(g);
+            wet[WetIndex(g, b)] = 1;
+            if (local.x == 0 && b.x > 0) wet[WetIndex(g, b - new int3(1, 0, 0))] = 1;
+            if (local.x == WetBrick - 1 && b.x < n.x - 1) wet[WetIndex(g, b + new int3(1, 0, 0))] = 1;
+            if (local.y == 0 && b.y > 0) wet[WetIndex(g, b - new int3(0, 1, 0))] = 1;
+            if (local.y == WetBrick - 1 && b.y < n.y - 1) wet[WetIndex(g, b + new int3(0, 1, 0))] = 1;
+            if (local.z == 0 && b.z > 0) wet[WetIndex(g, b - new int3(0, 0, 1))] = 1;
+            if (local.z == WetBrick - 1 && b.z < n.z - 1) wet[WetIndex(g, b + new int3(0, 0, 1))] = 1;
         }
 
         /// <summary>
@@ -170,11 +198,16 @@ namespace AntSim
     public struct HeightMapJob : IJobParallelFor
     {
         public GridInfo grid;
+        /// <summary>true = alle Spalten, sonst nur Spalten mit columnDirty = 1 (ergibt dasselbe, nur schneller).</summary>
+        public bool all;
         [ReadOnly] public NativeArray<byte> cells;
+        public NativeArray<byte> columnDirty;
         [WriteOnly] public NativeArray<int> heightMap;
 
         public void Execute(int col)
         {
+            if (!all && columnDirty[col] == 0) return;
+            columnDirty[col] = 0;
             int x = col % grid.size.x;
             int z = col / grid.size.x;
             int h = -1;
@@ -210,6 +243,8 @@ namespace AntSim
         public NativeArray<byte> chunkActive;
         /// <summary>Je Chunk ein Bit pro Schicht: 1 = dort kann gerade etwas passieren.</summary>
         public NativeArray<uint> chunkLayers;
+        public NativeArray<byte> chunkWet;
+        public NativeArray<byte> columnDirty;
         public NativeArray<int> stats;
 
         public void Execute()
@@ -386,8 +421,8 @@ namespace AntSim
             cells[a] = CellType.Air;
             moisture[a] = 0f;
             stats[SoilStat.Falls] = stats[SoilStat.Falls] + 1;
-            SoilUtil.MarkChanged(grid, from, chunkDirty, chunkActive, chunkLayers, activeTicks);
-            SoilUtil.MarkChanged(grid, to, chunkDirty, chunkActive, chunkLayers, activeTicks);
+            SoilUtil.MarkChanged(grid, from, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+            SoilUtil.MarkChanged(grid, to, chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
         }
     }
 
@@ -405,19 +440,41 @@ namespace AntSim
         [ReadOnly] public NativeArray<byte> cells;
         [ReadOnly] public NativeArray<float> moistureIn;
         [ReadOnly] public NativeArray<int> initialHeight;
-        [WriteOnly] public NativeArray<float> moistureOut;
+        /// <summary>1 = Brick neu rechnen (sonst ändert sich dort nichts, siehe MoistureWetJob).</summary>
+        [ReadOnly] public NativeArray<byte> chunkWet;
+        [NativeDisableParallelForRestriction, WriteOnly] public NativeArray<float> moistureOut;
+        /// <summary>Je Brick: 0 = übersprungen, 1 = gerechnet, nichts geändert, 2 = gerechnet und geändert.</summary>
+        [WriteOnly] public NativeArray<byte> chunkResult;
         [NativeDisableParallelForRestriction] public NativeArray<byte> chunkDirty;
 
-        public void Execute(int i)
+        /// <summary>
+        /// Ein Brick (8³ Zellen) je Aufruf. Übersprungene Bricks hatten beim letzten Mal keine Änderung und seitdem
+        /// hat sich in ihnen und an ihrem Rand nichts geändert – das Ergebnis wäre wieder genau dasselbe.
+        /// </summary>
+        public void Execute(int chunk)
+        {
+            if (chunkWet[chunk] == 0) { chunkResult[chunk] = 0; return; }
+            int3 lo = SoilUtil.WetCoord(grid, chunk) * SoilUtil.WetBrick;
+            int3 hi = math.min(lo + SoilUtil.WetBrick, grid.size);
+            bool changed = false;
+            for (int z = lo.z; z < hi.z; z++)
+            for (int y = lo.y; y < hi.y; y++)
+            for (int x = lo.x; x < hi.x; x++)
+            {
+                int i = grid.Index(x, y, z);
+                float before = moistureIn[i];
+                float nm = Cell(i, new int3(x, y, z));
+                moistureOut[i] = nm;
+                if (nm != before) changed = true;
+            }
+            chunkResult[chunk] = (byte)(changed ? 2 : 1);
+        }
+
+        float Cell(int i, int3 q)
         {
             byte t = cells[i];
-            if (t == CellType.Air)
-            {
-                moistureOut[i] = 0f;
-                return;
-            }
+            if (t == CellType.Air) return 0f;
 
-            int3 q = grid.Coord(i);
             float m = moistureIn[i];
             float flux = 0f;
 
@@ -455,10 +512,10 @@ namespace AntSim
             }
 
             float nm = math.saturate(m + flux * seconds);
-            moistureOut[i] = nm;
 
             if (SoilUtil.MoistureBucket(t, nm) != SoilUtil.MoistureBucket(t, m))
                 chunkDirty[grid.ChunkOf(q)] = 1;
+            return nm;
         }
 
         float Exchange(byte t, int3 n, float m)
@@ -480,6 +537,63 @@ namespace AntSim
         [ReadOnly] public NativeArray<float> src;
         [WriteOnly] public NativeArray<float> dst;
         public void Execute(int i) => dst[i] = src[i];
+    }
+
+    /// <summary>Übernimmt die neue Feuchte nur in den geänderten Bricks (statt alle 4 Mio. Zellen zu kopieren).</summary>
+    [BurstCompile]
+    public struct CopyChunksJob : IJobParallelFor
+    {
+        public GridInfo grid;
+        [ReadOnly] public NativeArray<byte> chunkResult;
+        [ReadOnly] public NativeArray<float> src;
+        [NativeDisableParallelForRestriction, WriteOnly] public NativeArray<float> dst;
+
+        public void Execute(int chunk)
+        {
+            if (chunkResult[chunk] != 2) return; // ohne Änderung ist die neue Feuchte gleich der alten
+            int3 lo = SoilUtil.WetCoord(grid, chunk) * SoilUtil.WetBrick;
+            int3 hi = math.min(lo + SoilUtil.WetBrick, grid.size);
+            for (int z = lo.z; z < hi.z; z++)
+            for (int y = lo.y; y < hi.y; y++)
+            {
+                int start = grid.Index(lo.x, y, z), end = start + (hi.x - lo.x);
+                for (int i = start; i < end; i++) dst[i] = src[i];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Welche Bricks beim nächsten Feuchte-Schritt gerechnet werden: die, in denen sich die Feuchte
+    /// gerade geändert hat, und ihre direkten Nachbarn (deren Randzellen lesen die geänderten Werte).
+    /// Änderungen durch Graben/Rutschen kommen über SoilUtil.MarkChanged dazu.
+    /// </summary>
+    [BurstCompile]
+    public struct MoistureWetJob : IJob
+    {
+        public GridInfo grid;
+        [ReadOnly] public NativeArray<byte> chunkResult;
+        public NativeArray<byte> chunkWet;
+
+        public void Execute()
+        {
+            for (int i = 0; i < chunkWet.Length; i++) chunkWet[i] = 0;
+            int3 n = SoilUtil.WetBricks(grid);
+            for (int i = 0; i < chunkResult.Length; i++)
+            {
+                if (chunkResult[i] != 2) continue;
+                int3 c = SoilUtil.WetCoord(grid, i);
+                Wet(c, n);
+                Wet(c + new int3(1, 0, 0), n); Wet(c + new int3(-1, 0, 0), n);
+                Wet(c + new int3(0, 1, 0), n); Wet(c + new int3(0, -1, 0), n);
+                Wet(c + new int3(0, 0, 1), n); Wet(c + new int3(0, 0, -1), n);
+            }
+        }
+
+        void Wet(int3 c, int3 n)
+        {
+            if (math.any(c < 0) || math.any(c >= n)) return;
+            chunkWet[SoilUtil.WetIndex(grid, c)] = 1;
+        }
     }
 }
 
