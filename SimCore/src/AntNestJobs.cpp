@@ -16,7 +16,7 @@ namespace AntSim
         int maxBrood = brood.Length();
         int died = stats[AntStat::Died], born = stats[AntStat::Born];
 
-        if (grows)
+        if (grows && !yearOn)
         {
             // Arbeiterinnen leben nicht ewig (Zeitraffer). Stirbt eine, wird ihr Platz für neue Brut frei:
             // so gibt es in einer großen Kolonie immer Brut, Jungtiere und Ammen.
@@ -99,6 +99,14 @@ namespace AntSim
                     br.carrier = carrier;
                     br.cell = c.cell;
                 }
+            }
+            if (yearOn) // Entwicklung und Schlupf rechnet ColonyYear
+            {
+                if (br.stage == Brood::Egg) eggs++;
+                else if (br.stage == Brood::Larva) larvae++;
+                else pupae++;
+                brood[b] = br;
+                continue;
             }
             br.age += br.stage == Brood::Pupa ? dt : dt * devFull;
             float dur = br.stage == Brood::Egg ? p.eggSeconds : br.stage == Brood::Larva ? p.larvaSeconds : p.pupaSeconds;

@@ -255,7 +255,7 @@ namespace AntSim
         {
             BroodJob j;
             j.grid = g; j.p = p; j.tick = tick; j.dt = 20 * tickSeconds; j.seed = seed; j.grows = s->colonyGrows;
-            j.startWorkers = s->startWorkers;
+            j.startWorkers = s->startWorkers; j.yearOn = s->year.yearOn;
             j.ticksPerEgg = (int64_t)math::max(1.0f, s->hatchSeconds / tickSeconds);
             j.cells = soil->Cells; j.chambers = Chambers; j.shapes = ChamberShape;
             j.ants = Ants; j.brood = BroodItems; j.stats = Stats;
