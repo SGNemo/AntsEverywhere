@@ -40,6 +40,8 @@ namespace AntSim
         float rivalDays = 3.0f;        // so viele Tage nach der ersten Arbeiterin beginnt im Mittel der Kampf (Annahme)
         float orphanDays = 14.0f;      // so lange nach dem Tod der Königin legen Arbeiterinnen eigene Eier (Annahme)
         float orphanLay = 1.0f;        // unbefruchtete Eier je 100 Arbeiterinnen und Tag; daraus werden Männchen (Annahme)
+        float founderFertility = 0.0f; // Fruchtbarkeit der Gründerin (0,67-1,44), 0 = aus der Nest-Nummer. Tochterkolonien erben sie
+        float founderDay = 200.0f;     // Tag des Hochzeitsflugs (20. Juli)
         // --- Jahresuhr
         float waveDays = 140.0f;       // Abstand von Legeschub zu Legeschub
         float layDays = 115.0f;        // so lange legt sie je Schub (danach Pause bis zum nächsten)
@@ -68,7 +70,8 @@ namespace AntSim
         float heatRecover = 600.0f;    // Erholung aus der Hitzestarre (s Verhaltenszeit, etwa 10 min)
         float queenLife = 9000.0f;     // mittlere Lebensdauer der Königin (rund 25 Jahre)
         // --- Geschlechtstiere und Schwarmflug
-        int sexualWorkers = 4000;      // ab so vielen Arbeiterinnen (in kleineren Terrarien: ab 75 % der Höchstzahl, Annahme)
+        int sexualWorkers = 4000;      // ab so vielen Arbeiterinnen (kleinere Terrarien: siehe sexualFill)
+        float sexualFill = 0.5f;       // ... oder ab diesem Anteil von antCount, gezählt nach dem Winter, wenn die Kolonie am kleinsten ist (Annahme)
         float sexualYears = 3.0f;      // und frühestens in diesem Alter der Kolonie
         float sexualShare = 0.4f;      // Anteil der überwinterten Larven, die Geschlechtstiere werden (Annahme)
         float maleDay = 171.0f;        // Männchen schlüpfen erst ab diesem Tag (20. Juni), kurz vor der Flugzeit (Tag ist Annahme)

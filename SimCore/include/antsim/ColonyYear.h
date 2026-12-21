@@ -32,6 +32,14 @@ namespace AntSim
         float fed = 0.0f;      // 0..1 wie gut sie als Larve gefüttert wurde (bestimmt die Größe)
     };
 
+    /// Ausgeflogene Jungkönigin: kann ein zweites Terrarium gründen (ColonyYear::DaughterSettings).
+    struct Daughter
+    {
+        uint seed = 1;            // Nest-Nummer der neuen Kolonie
+        float fertility = 1.0f;   // halb von der Mutter, halb zufällig (Annahme)
+        float flightDay = 200.0f; // Tag im Jahr
+    };
+
     /// Jahresuhr der Königin.
     struct SeasonClock
     {
@@ -149,6 +157,7 @@ namespace AntSim
         std::vector<Item> Brood;
         int MaxWorkers = 40000;
         int Gynes = 0, Males = 0, FlownGynes = 0, FlownMales = 0;
+        float FlightDay = 200.0f;  // Tag im Jahr des letzten Schwarmflugs
         int Born = 0, Died = 0, EggsLaid = 0, EggsEaten = 0;
         float LifeSum = 0.0f;      // Summe der erreichten Lebensalter (Died Tiere)
         float Sugar = 1.0f, Protein = 1.0f; // Versorgung 0..1
@@ -213,6 +222,13 @@ namespace AntSim
         int EggsLaid = 0, EggsEaten = 0, FlownGynes = 0, FlownMales = 0, Skipped = 0, NestDug = 0, NestPlaced = 0;
         int DeadAge = 0, DeadHunger = 0, DeadThirst = 0, DeadClimate = 0;
 
+        /// Jungköniginnen, die ausgeflogen sind (die letzten MaxDaughters, älteste zuerst). Begattet gelten alle (Annahme).
+        static constexpr int MaxDaughters = 16;
+        std::vector<Daughter> Daughters;
+        /// Einstellungen für das Terrarium der Jungkönigin k: gleiche Regeln wie hier, Start mit der Gründung am Tag ihres Flugs.
+        /// Danach neue Welt mit SimWorld::Init(..., &out, Daughters[k].seed, ...). Diese Kolonie bleibt unverändert.
+        bool DaughterSettings(const AntSettings& mother, int k, AntSettings& out) const;
+
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
         void Dispose();
@@ -234,6 +250,7 @@ namespace AntSim
         ColonyBalance ToBalance(SimWorld& w);
         void FromBalance(SimWorld& w, const ColonyBalance& c, bool start);
         bool Hatch(SimWorld& w, int3 cell, float ageDays, float size);
+        void AddDaughter(SimWorld& w, float flightDay);
         void SetRoles(SimWorld& w);
         void SetTorpor(SimWorld& w, float seconds, bool acclimated);
         int NewBrood(SimWorld& w, byte stage, const BroodBio& bio, uint salt);
