@@ -463,7 +463,7 @@ namespace AntSim
         const NativeArray<Ant>& ants = w.Ants.Ants;
         const NativeArray<AntFood>& food = w.Motion.Food.Food;
         if (!orders.IsCreated() || orders.Length() < ants.Length()) return;
-        int wanted = AphidCount() > 0 ? Settings->aphidGuards : 0, have = 0;
+        int wanted = AphidCount() > 0 ? math::min(Settings->aphidGuards, (w.Ants.ActiveAnts() + 10) / 20) : 0, have = 0;
         int3 foot = int3((int)plant.pos.x, (int)plant.pos.y, (int)plant.pos.z);
         for (int i = 1; i < ants.Length(); i++) if (orders[i].kind == OrderKind::Tend) have++;
         for (int i = 1; i < ants.Length(); i++)
