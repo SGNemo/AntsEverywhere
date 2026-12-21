@@ -12,6 +12,8 @@ public class AntsEverywhere : ModuleRules
 		});
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore",
 			// Ameisen-Formen werden zur Laufzeit als Static Meshes gebaut (Private/Ants)
-			"MeshDescription", "StaticMeshDescription" });
+			"MeshDescription", "StaticMeshDescription",
+			// Messwerte (GPU-Zeit) für die Mess-Strecke ant.bench
+			"RHI", "RenderCore" });
 	}
 }
