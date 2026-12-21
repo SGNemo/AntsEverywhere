@@ -45,11 +45,12 @@ public:
 	/// Röntgen-Ansicht (Erde ausgeblendet): Ameisen hell weiß, Jungtiere gelblich, Brut rosa (wie im Unity-Prototyp).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bXRay = false;
 
-	/// Materialien (leer = aus /Game/AntsEverywhere/Materialien laden: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig, M_Korn).
+	/// Materialien (leer = aus /Game/AntsEverywhere/Materialien laden: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig, M_Korn, M_AmeiseFluegel).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> CuticleMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> BroodMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> HoneyMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> GrainMaterial;
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> WingMaterial;
 
 	/// Ein Bild: Körper bewegen (BodyDt Sekunden Sim-Zeit; BodyDt < 0 = Körper schon bewegt, ScheduleBodies
 	/// überspringen), Beine auswählen und stellen, Instanzen setzen.
@@ -87,6 +88,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> PartMeshes;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CuticleInstance;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BroodInstance;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> WingInstance;
 	bool bXRayApplied = false;
 	TArray<FPartState> PartStates;
 	TArray<FTransform> Scratch;
