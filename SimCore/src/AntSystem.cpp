@@ -3,6 +3,7 @@
 #include "antsim/AntJobs.h"
 #include "antsim/AntNestJobs.h"
 #include "antsim/Nutrition.h"
+#include "antsim/SimWorld.h"
 
 namespace AntSim
 {
@@ -89,9 +90,11 @@ namespace AntSim
         if (wall == 2) cx = 1;
         if (wall == 3) cx = g.size.x - 2;
         bool atGlass = wall >= 0;
+        if (FixedNest) { wall = 0; cx = NestAt.x; cz = NestAt.z; atGlass = true; } // feste Umgebung: Nestlage gesetzt
         int top = g.size.y - 1;
         while (top > 0 && soil->IsAir(int3(cx, top, cz))) top--;
         int depth = math::min((int)placeRng.NextFloat(25.0f, 40.0f), top - 6);
+        if (FixedNest) depth = math::clamp(NestAt.y, 10, math::max(10, top - 6));
         // 3 geplante Ausgänge (Lasius: 2–4 Gänge ab der Gründungskammer)
         float4 center = float4((float)cx, (float)(top - depth), (float)cz, 1.0f + 3.0f + (atGlass ? 0.5f : 0.0f));
         float rLong = p.chamberRadiusMax + 2.0f;
@@ -289,6 +292,11 @@ namespace AntSim
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark;
             j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight; j.ants = Ants; j.intents = intents;
             j.gait = GaitSpeed;
+            if (World != nullptr && World->Habitat.On)
+            {
+                j.liquid = World->Habitat.Liquid;
+                j.foodReach = World->Habitat.Item(HabitatItem::SugarWater).reach;
+            }
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];

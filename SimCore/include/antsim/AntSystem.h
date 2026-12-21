@@ -32,6 +32,9 @@ namespace AntSim
         AntSettings* Settings = nullptr;
         /// Die Welt, zu der diese Kolonie gehört (Zugriff auf Bio, Clock, Habitat, Foraging, ...). Setzt SimWorld::Init.
         SimWorld* World = nullptr;
+        /// Feste Nestlage aus der Umgebung (Habitat): Spalte x/z, y = Tiefe der Gründungskammer. Setzt SimWorld vor Init.
+        bool FixedNest = false;
+        int3 NestAt;
 
         /// Alle Ameisen. [0] ist die Königin, danach die Arbeiterinnen (noch nicht geschlüpfte = Unborn).
         NativeArray<Ant> Ants;

@@ -4,6 +4,7 @@
 #include "antsim/AntSystem.h"
 #include "antsim/SoilSystem.h"
 #include "antsim/AntJobs.h"
+#include "antsim/Habitat.h"
 
 namespace AntSim
 {
@@ -567,7 +568,19 @@ namespace AntSim
         job.food = Food; job.larvaFood = LarvaFood; job.sources = Sources; job.sourceTimer = sourceTimer; job.stats = Stats;
         job.visit = visit; job.stampRef = stampRef; job.tender = tender; job.cells = soil->Cells; job.cellStart = cellStart; job.cellItems = cellItems;
         job.larvaStart = larvaStart; job.larvaItems = larvaItems;
+        bool dish = habitat != nullptr && habitat->On && Sources.Length() > 0;
+        float before = 0.0f;
+        if (dish)
+        {
+            const HabitatItem& it = habitat->Item(HabitatItem::SugarWater);
+            job.p.sourcePos = float2((it.pos.x + 0.25f) / math::max(1, soil->Grid.size.x - 1), (it.pos.z + 0.25f) / math::max(1, soil->Grid.size.z - 1));
+            job.p.sourceRadius = it.reach;
+            before = it.amount;
+            Sources[0] = float4(it.pos.x, it.pos.y, it.pos.z, before);
+            sourceTimer[0] = 1e6f; // nachgefüllt wird in Habitat
+        }
         Schedule(job, "NutritionJob");
+        if (dish && Sources[0].w < before) habitat->Drink(HabitatItem::SugarWater, before - Sources[0].w);
     }
 
     float Nutrition::Capacity(float size)
@@ -578,6 +591,7 @@ namespace AntSim
 
     void Nutrition::Dispose()
     {
+        habitat = nullptr;
         if (Food.IsCreated()) Food.Dispose();
         if (LarvaFood.IsCreated()) LarvaFood.Dispose();
         if (Sources.IsCreated()) Sources.Dispose();
