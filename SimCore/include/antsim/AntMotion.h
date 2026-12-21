@@ -13,6 +13,7 @@
 //    und Hinterleib ziehen hinterher. Ein Abstandsfeld aus den Bodenzellen hält den Körper an der Oberfläche (auch an
 //    Wänden und Decken). Ameisen schieben sich gegenseitig weg. Beine/Fühler: AntRig.h.
 #pragma once
+#include "antsim/Api.h"
 #include <memory>
 #include "antsim/umath.h"
 #include "antsim/Native.h"
@@ -55,7 +56,7 @@ namespace AntSim
     };
 
     /// Werte für die Jobs (aus MotionSettings).
-    struct MotionParams
+    struct ANTSIM_API MotionParams
     {
         byte enabled = 0, keepThroughput = 0;
         float walkBout = 0, stopTime = 0, groomShare = 0, groomTime = 0, meetRate = 0, meetTime = 0, carryFocus = 0, restSlow = 0;
@@ -71,7 +72,7 @@ namespace AntSim
 
     /// Gang je Ameise und Tick. Läuft vor AntDecideJob. Liest nur Ants/Crowd/Höhen, schreibt nur Gait/Speed.
     /// Eigener Zufall je Ameise, damit der Zufall des Verhaltens unberührt bleibt.
-    struct GaitTickJob
+    struct ANTSIM_API GaitTickJob
     {
         MotionParams m;
         float dt = 0;
@@ -137,7 +138,7 @@ namespace AntSim
     };
 
     /// Abstandsfeld aus den Bodenzellen: Abstand zum nächsten festen Material (Erde, lose Körner, Glas).
-    struct SoilField
+    struct ANTSIM_API SoilField
     {
         GridInfo grid;
         NativeArray<byte> cells;
@@ -173,7 +174,7 @@ namespace AntSim
         }
     };
 
-    struct BodyHashJob
+    struct ANTSIM_API BodyHashJob
     {
         int mask = 0;
         NativeArray<AntBody> bodies;
@@ -186,7 +187,7 @@ namespace AntSim
 
     /// Körper je Ameise und Frame bewegen (nur Darstellung). Liest die Körper des letzten Frames (prev) und schreibt
     /// die neuen (bodies).
-    struct BodyStepJob
+    struct ANTSIM_API BodyStepJob
     {
         static constexpr float NeckLimit = 0.6f;     // rad, ±35°
         static constexpr float PetioleLimit = 0.45f; // rad, ±25°
@@ -223,7 +224,7 @@ namespace AntSim
     };
 
     /// Verwaltet Gang (Sim-Tick) und Körper (Frame) aller Ameisen.
-    class AntMotion
+    class ANTSIM_API AntMotion
     {
     public:
         /// Einstellungen (gehören dem Aufrufer; bei nullptr in Init eigene Standardwerte). nullptr vor Init.

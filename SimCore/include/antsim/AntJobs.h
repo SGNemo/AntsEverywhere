@@ -2,6 +2,7 @@
 // (Der Rest von AntJobs.cs – BroodJob, NestFieldJob, CrowdCountJob, NestVolumeJob, PheromoneDecayJob – steht in AntNestJobs.h.)
 // Namen und Rechenschritte 1:1 wie in C# (siehe SimCore/PORTING.md).
 #pragma once
+#include "antsim/Api.h"
 #include <cstdint>
 #include "antsim/umath.h"
 #include "antsim/Native.h"
@@ -34,7 +35,7 @@ namespace AntSim
     /// Entscheidet für jede Ameise parallel (alle CPU-Kerne), wohin sie läuft und ob sie gräbt oder ablegt.
     /// Der Boden wird hier nur gelesen. Änderungen am Boden macht danach AntApplyJob nacheinander,
     /// damit sich zwei Ameisen nie um dasselbe Korn streiten.
-    struct AntDecideJob
+    struct ANTSIM_API AntDecideJob
     {
         GridInfo grid{};
         AntParams p{};
@@ -118,7 +119,7 @@ namespace AntSim
 
     /// Führt die Grab- und Ablege-Wünsche nacheinander aus, legt Duftspuren, plant neue Kammern
     /// und befreit verschüttete Ameisen.
-    struct AntApplyJob
+    struct ANTSIM_API AntApplyJob
     {
         GridInfo grid{};
         AntParams p{};

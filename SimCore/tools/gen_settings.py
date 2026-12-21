@@ -62,7 +62,7 @@ for obj, struct, typ, name in lst:
 lines += ['}', '']
 open(os.path.join(root, "src", "SettingsTable.cpp"), "w", encoding="utf-8").write("\n".join(lines))
 open(os.path.join(inc, "SettingsTable.h"), "w", encoding="utf-8").write(
-    "// Automatisch erzeugt von tools/gen_settings.py\n#pragma once\n#include <string>\n#include \"antsim/SoilSettings.h\"\n#include \"antsim/AntSettings.h\"\n#include \"antsim/MotionSettings.h\"\n\n"
-    "bool ApplySetting(AntSim::SoilSettings& soil, AntSim::AntSettings& ants, AntSim::MotionSettings& motion, const std::string& k, const std::string& v, std::string& err);\n"
-    "void ListSettings(AntSim::SoilSettings& soil, AntSim::AntSettings& ants, AntSim::MotionSettings& motion);\n")
+    "// Automatisch erzeugt von tools/gen_settings.py\n#pragma once\n#include <string>\n#include \"antsim/Api.h\"\n#include \"antsim/SoilSettings.h\"\n#include \"antsim/AntSettings.h\"\n#include \"antsim/MotionSettings.h\"\n\n"
+    "ANTSIM_API bool ApplySetting(AntSim::SoilSettings& soil, AntSim::AntSettings& ants, AntSim::MotionSettings& motion, const std::string& k, const std::string& v, std::string& err);\n"
+    "ANTSIM_API void ListSettings(AntSim::SoilSettings& soil, AntSim::AntSettings& ants, AntSim::MotionSettings& motion);\n")
 print("%d Einstellungen" % len(lst))

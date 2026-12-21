@@ -1,6 +1,7 @@
 // Port von Assets/AntSim/Runtime/AntJobs.cs ab Zeile 990: BroodJob, NestFieldJob, CrowdCountJob, NestVolumeJob,
 // PheromoneDecayJob. Namen und Rechenschritte 1:1 wie in C# (siehe SimCore/PORTING.md).
 #pragma once
+#include "antsim/Api.h"
 #include <cstdint>
 #include "antsim/umath.h"
 #include "antsim/umath.h"
@@ -13,7 +14,7 @@ namespace AntSim
     /// Königin und Brut: Die Königin legt regelmäßig ein Ei in die Brutkammer. Ei → Larve → Puppe → Arbeiterin
     /// (Dauer im Zeitraffer, siehe AntSettings). Die frisch geschlüpfte Arbeiterin ist zuerst Amme.
     /// Läuft als Teil jedes Simulationsschritts, damit ein Nest mit derselben Nest-Nummer genau gleich wächst.
-    struct BroodJob
+    struct ANTSIM_API BroodJob
     {
         GridInfo grid{};
         AntParams p{};
@@ -41,7 +42,7 @@ namespace AntSim
 
     /// Alle 5 simulierten Sekunden: Kammern bewerten (wie voll, wie weit gegraben, wachsen, neue Ausgänge)
     /// und das Weg-Wissen der Ameisen erneuern (Schritte nach draußen, zur nächsten freien Kammer, zur Brut).
-    struct NestFieldJob
+    struct ANTSIM_API NestFieldJob
     {
         GridInfo grid{};
         AntParams p{};
@@ -81,7 +82,7 @@ namespace AntSim
     };
 
     /// Zählt, wie viele arbeitende Ameisen in jeder 4-mm-Zelle stehen (für das Gedränge beim Graben).
-    struct CrowdCountJob
+    struct ANTSIM_API CrowdCountJob
     {
         CrowdGrid crowdGrid{};
         NativeArray<Ant> ants; // [ReadOnly]
@@ -92,7 +93,7 @@ namespace AntSim
 
     /// Misst das gegrabene Nestvolumen: leere Zellen unterhalb der ursprünglichen Geländehöhe.
     /// Daraus ergibt sich, ob die Kolonie noch Platz braucht (Grab-Stopp).
-    struct NestVolumeJob
+    struct ANTSIM_API NestVolumeJob
     {
         GridInfo grid{};
         NativeArray<byte> cells;        // [ReadOnly]
@@ -103,7 +104,7 @@ namespace AntSim
     };
 
     /// Duftstoffe verfliegen mit der Zeit.
-    struct PheromoneDecayJob
+    struct ANTSIM_API PheromoneDecayJob
     {
         float digFactor = 0.0f;
         float trailFactor = 0.0f;

@@ -9,6 +9,7 @@
 // - Wird eine Kammer zu eng, wird sie größer gegraben. Ist sie fertig, bekommt sie neue Ausgänge.
 //   Gänge, die weit genug von anderen Kammern weg sind, bekommen eine neue Kammer. So wächst das Nest in Stufen.
 #pragma once
+#include "antsim/Api.h"
 #include <cstdint>
 #include "antsim/umath.h"
 #include "antsim/Native.h"
@@ -21,7 +22,7 @@ namespace AntSim
 {
     struct AntFood; // antsim/Nutrition.h
 
-    class AntSystem
+    class ANTSIM_API AntSystem
     {
     public:
         static constexpr int MaxChambers = 64;

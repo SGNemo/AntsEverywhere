@@ -1,6 +1,7 @@
 // Portiert aus Assets/AntSim/Runtime/SurfaceNetsJob.cs (bitgleich, siehe SimCore/PORTING.md).
 // Erzeugt Mesh-Daten (float3/float2/int in NativeArrays), keine Unity-Typen.
 #pragma once
+#include "antsim/Api.h"
 #include "antsim/umath.h"
 #include "antsim/Native.h"
 #include "antsim/SimTypes.h"
@@ -11,7 +12,7 @@ namespace AntSim
     /// Baut die sichtbare Sandoberfläche eines Chunks als glattes Mesh ("Surface Nets"):
     /// 6 Teil-Meshes (Submeshes) für Feuchte-Stufen und lose Körner, jeweils mit eigener Farbe.
     /// Die Lage jedes Punkts kommt aus einer leicht weichgezeichneten Dichte (Mittel über 3×3×3 Nachbarn). (IJob)
-    struct SurfaceNetsJob
+    struct ANTSIM_API SurfaceNetsJob
     {
         static constexpr int Submeshes = 6;
 

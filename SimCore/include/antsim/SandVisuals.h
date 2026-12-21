@@ -8,12 +8,13 @@
 //    dunkle Minerale, Eisenflecken), kleinen Poren dazwischen und leichter Schattierung.
 //  - Crumb: ein Krümel aus vielen kleinen, unregelmäßigen Körnern (statt Würfel).
 #pragma once
+#include "antsim/Api.h"
 #include <vector>
 #include "antsim/umath.h"
 
 namespace AntSim
 {
-    struct SandVisuals
+    struct ANTSIM_API SandVisuals
     {
         /// Wie viele Millimeter eine Textur-Kachel abdeckt (passt zu textureTile = 1,5 cm).
         static constexpr float TileMm = 15.0f;

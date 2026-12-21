@@ -1,6 +1,7 @@
 // Portiert aus Assets/AntSim/Runtime/SoilJobs.cs (bitgleich, siehe SimCore/PORTING.md).
 // SoilUtil und CrumbUtil stehen inline hier, die Jobs sind in src/SoilJobs.cpp.
 #pragma once
+#include "antsim/Api.h"
 #include "antsim/umath.h"
 #include "antsim/Native.h"
 #include "antsim/SimTypes.h"
@@ -187,7 +188,7 @@ namespace AntSim
     };
 
     /// Höchste feste Zelle je Spalte. Darüber ist "Oberfläche". (IJobParallelFor über Spalten)
-    struct HeightMapJob
+    struct ANTSIM_API HeightMapJob
     {
         GridInfo grid;
         /// true = alle Spalten, sonst nur Spalten mit columnDirty = 1 (ergibt dasselbe, nur schneller).
@@ -202,7 +203,7 @@ namespace AntSim
     /// Körnige Bodenphysik (zellulärer Automat, von unten nach oben):
     /// lose Körner fallen und rutschen seitlich ab (Schüttwinkel), schlecht gestützte Erde bricht ein.
     /// Feuchte Erde hält zusammen, trockene rieselt. (IJob)
-    struct GrainPhysicsJob
+    struct ANTSIM_API GrainPhysicsJob
     {
         GridInfo grid;
         SoilParams p;
@@ -240,7 +241,7 @@ namespace AntSim
 
     /// Feuchtigkeit: gleicht sich zwischen Nachbarn aus, sickert nach unten und verdunstet an der Oberfläche.
     /// (IJobParallelFor über Bricks)
-    struct MoistureJob
+    struct ANTSIM_API MoistureJob
     {
         GridInfo grid;
         SoilParams p;
@@ -273,7 +274,7 @@ namespace AntSim
     };
 
     /// Übernimmt die neue Feuchte nur in den geänderten Bricks. (IJobParallelFor über Bricks)
-    struct CopyChunksJob
+    struct ANTSIM_API CopyChunksJob
     {
         GridInfo grid;
         NativeArray<byte> chunkResult;
@@ -285,7 +286,7 @@ namespace AntSim
 
     /// Welche Bricks beim nächsten Feuchte-Schritt gerechnet werden: die, in denen sich die Feuchte
     /// gerade geändert hat, und ihre direkten Nachbarn. (IJob)
-    struct MoistureWetJob
+    struct ANTSIM_API MoistureWetJob
     {
         GridInfo grid;
         NativeArray<byte> chunkResult;
@@ -298,7 +299,7 @@ namespace AntSim
     };
 
     /// Durchschnittliche Feuchte aller Bodenzellen (für die Anzeige). (IJob)
-    struct MoistureStatsJob
+    struct ANTSIM_API MoistureStatsJob
     {
         NativeArray<byte> cells;
         NativeArray<float> moisture;

@@ -1,5 +1,6 @@
 // Portiert aus Assets/AntSim/Runtime/CavityMeshJob.cs (bitgleich, siehe SimCore/PORTING.md).
 #pragma once
+#include "antsim/Api.h"
 #include "antsim/umath.h"
 #include "antsim/Native.h"
 #include "antsim/SimTypes.h"
@@ -10,7 +11,7 @@ namespace AntSim
     /// Mesh – wie ein Gipsausguss des Nests. Hohlraum = Luft unterhalb der ursprünglichen Erdoberfläche (InitialHeight).
     /// Gleiches Verfahren wie SurfaceNetsJob, aber nur ein Teil-Mesh.
     /// UV0.x = Tiefe unter der ursprünglichen Oberfläche in cm. Nutzt dieselben Hilfsspeicher-Größen wie SurfaceNetsJob. (IJob)
-    struct CavityMeshJob
+    struct ANTSIM_API CavityMeshJob
     {
         GridInfo grid;
         CutInfo cut;

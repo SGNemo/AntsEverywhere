@@ -4,6 +4,10 @@
 //  - Jobs laufen sofort (synchron). ScheduleParallel verteilt über alle Kerne; das Ergebnis bleibt gleich,
 //    weil ein Parallel-Job je Index nur seinen eigenen Eintrag schreiben darf (Unity-Regel).
 #pragma once
+#include "antsim/Api.h"
+#include <map>
+#include <string>
+#include <utility>
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
@@ -53,15 +57,17 @@ namespace AntSim
     namespace Jobs
     {
         /// Wahr = Parallel-Jobs über alle CPU-Kerne verteilen (Ergebnis identisch).
-        extern bool Parallel;
+        extern ANTSIM_API bool Parallel;
         /// Zeitmessung je Job-Name (colonylab --profile).
-        extern bool Profile;
-        void AddTime(const char* name, double ms);
-        double NowMs();
+        extern ANTSIM_API bool Profile;
+        ANTSIM_API void AddTime(const char* name, double ms);
+        ANTSIM_API double NowMs();
         /// Führt body(begin, end) für Teilbereiche von [0, n) aus, verteilt auf einen festen Thread-Pool.
-        void ParallelFor(int n, int batch, const std::function<void(int, int)>& body);
+        ANTSIM_API void ParallelFor(int n, int batch, const std::function<void(int, int)>& body);
         /// Thread-Pool beenden (am Programmende, optional).
-        void Shutdown();
+        ANTSIM_API void Shutdown();
+        /// Gemessene Zeiten je Job-Name: (Millisekunden gesamt, Anzahl).
+        ANTSIM_API const std::map<std::string, std::pair<double, long long>>& Times();
     }
 
     /// Wie job.Schedule() / job.Run() bei IJob: sofort ausführen. Wie in C# wird eine KOPIE des Jobs
