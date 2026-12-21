@@ -28,7 +28,7 @@ Dauer: Standard-Terrarium (200×180×120 mm, bis 400 Ameisen) läuft auf 4 Kerne
 | `--seed N` | Zufallszahl (Standard 1). Entspricht `randomSeed` im Unity-Inspector |
 | `--seeds 1,2,3` | mehrere Läufe, je Unterordner `seed_N/` + `vergleich.md` – zeigt, ob ein Muster stabil ist oder Zufall |
 | `--ants N` | Koloniegröße (Ziel) |
-| `--set name=wert` | beliebigen Wert aus `SimSettings` ändern, mehrfach möglich. Liste: `colonylab.sh params` |
+| `--set name=wert` | beliebigen Wert aus `SoilSettings` oder `AntSettings` ändern, mehrfach möglich. Liste: `colonylab.sh params` (Boden: `SoilSettings`, Ameisen: `AntSettings`) |
 | `--small` | kleines Terrarium, schneller |
 | `--no-images` | nur Kennzahlen |
 | `--out DIR` / `--name NAME` | Ausgabeort (Standard `Tools/ColonyLab/out/<name>/`, nicht im Git) |
@@ -83,15 +83,18 @@ benoten.
 
 ## Wie es funktioniert / Pflege
 
-- `ColonyLab.csproj` bindet `SimTypes.cs`, `AntJobs.cs`, `SoilJobs.cs` direkt aus `Assets/AntSim/Runtime` ein (keine Kopie).
+- `ColonyLab.csproj` bindet die Unity-freie Simulation direkt aus `Assets/AntSim/Runtime` ein (keine Kopie):
+  `SimWorld`, `SoilSystem` + `SoilSettings` + `SoilJobs` (Sandphysik), `AntSystem` + `AntSettings` + `AntJobs`
+  (Ameisenverhalten), `SimTypes`. Unity und ColonyLab rufen damit genau denselben Code auf.
+  Neue Simulationsdateien, die ohne UnityEngine auskommen, hier im `.csproj` ergänzen.
 - `Stubs/UnityStubs.cs` ersetzt `NativeArray`, `IJob`, `IJobParallelFor`, `JobHandle`, Burst- und Inspector-Attribute.
   Jobs laufen sofort; `IJobParallelFor` verteilt auf alle Kerne (Ergebnis trotzdem identisch, weil Unity-Jobs pro
   Index nur ihren eigenen Eintrag schreiben).
-- `Src/HeadlessSim.cs` ist **vorübergehend** ein Nachbau der Ablaufschleife aus `AntSimulation.cs` (Init, Gelände,
-  Gründungskammer, Schlüpfen, `ScheduleTicks`, Grab-Stopp), Stand Commit `fa9005c`. Der Physik-Thread baut die
-  Simulation gerade in eine Unity-freie Klasse `SimWorld` um; danach ruft ColonyLab diese direkt auf und
-  `HeadlessSim.cs` entfällt. Bis dahin: Wer die Schleife in `AntSimulation.cs` ändert, zieht `HeadlessSim.cs` nach.
-- Einziger gewollter Unterschied zu Unity: Gelände-Rauschen `noise.cnoise` statt `Mathf.PerlinNoise` (±5 mm
-  Gelände), daher ist dasselbe Seed-Nest im Editor nicht pixelgenau gleich, aber gleich gebaut.
+- ColonyLab ruft `SimWorld.Step(20)` in Schritten von 1 simulierten Sekunde auf (wie Unity-Frames), damit der
+  Grab-Stopp genauso oft nachgeführt wird.
+- `--set` sucht den Namen zuerst in `SoilSettings`, dann in `AntSettings`.
+- Unterschiede zu Unity: keine im Simulationscode. Im Editor wird pro Frame eine schwankende Zahl Ticks gerechnet,
+  der Grab-Stopp also zu leicht anderen Zeitpunkten nachgeführt – deshalb kann dasselbe Seed-Nest im Editor in
+  Details abweichen. Headless ist es immer bit-genau gleich.
 - Alles, was ausgewertet oder gezeichnet wird, liest nur aus `Snapshot` (`Src/Snapshot.cs`). Für eine neue
   Simulationsklasse genügt ein weiterer `Snapshot.From(...)`.
