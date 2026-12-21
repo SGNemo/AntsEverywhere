@@ -42,6 +42,7 @@ namespace
     /// Gelaufen wird nur draußen, das Nest wird nicht gegraben (Ruhezeit 0).
     double Find(Sets s, uint seed, float passages, float seconds, int visits)
     {
+        s.ants.foraging.seekWater = false; s.ants.foraging.seekProtein = false; // hier geht es nur um Zucker (Evison 2008)
         SimWorld w;
         w.Init(&s.soil, &s.ants, seed, &s.motion);
         w.Step(20);
@@ -156,20 +157,22 @@ int ForageMain(int argc, char** argv, int start)
     w.Init(&s.soil, &s.ants, seed, &s.motion);
     w.Step(1);
     if (hungry) // mehrere Tage ohne Futter: alle Kröpfe leer
-        for (int i = 1; i < w.Motion.Food.Food.Length(); i++) { w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f; w.Foraging.Minds[i].hungerSeen = 0.8f; }
-    std::printf("min  tiere draussen gaenge(ged/spur/suche)  besuche(ged/spur/suche)  spurheim/ohne/hin  ohneFund umkehr gabel  ausgangSpur satt%% hungerSeen\n");
+        for (int i = 1; i < w.Motion.Food.Food.Length(); i++) { w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f; w.Foraging.Minds[i].hungerSeen = 0.8f; w.Bio[i].fat *= 0.5f; }
+    std::printf("min  tiere draussen gaenge(ged/spur/suche)  besuche(ged/spur/suche)  spurheim/ohne/hin  ohneFund umkehr gabel  ausgangSpur satt%% hungerSeen  wasser/eiweiss/laeuse eiweissBedarf larven larvenSatt wasserMittel durstige fettMittel\n");
     double step = every * 60.0;
     for (double t = 0; t < hours * 3600.0; t += step)
     {
         w.Step((int)(step / SimWorld::TickSeconds));
         auto& S = w.Foraging.Stats;
-        double hs = 0; int n = 0;
-        for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state != AntState::Unborn) { hs += w.Foraging.Minds[i].hungerSeen; n++; }
-        std::printf("%4.0f %5d %5d  %4d (%d/%d/%d)  %4d (%d/%d/%d)  %d/%d/%d  %d %d %d  %.1f %d %.2f\n", (t + step) / 60.0, w.Ants.ActiveAnts(), S[ForageStat::Outside],
+        double hs = 0, wa = 0, fat = 0, lf = 0; int n = 0, dry = 0, nl = 0;
+        for (int b = 0; b < w.Ants.BroodItems.Length() && b < w.Motion.Food.LarvaFood.Length(); b++) if (w.Ants.BroodItems[b].stage == Brood::Larva) { lf += w.Motion.Food.LarvaFood[b]; nl++; }
+        for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state != AntState::Unborn) { hs += w.Foraging.Minds[i].hungerSeen; wa += w.Bio[i].water; dry += w.Bio[i].water < 0.2f; fat += w.Bio[i].fat; n++; }
+        std::printf("%4.0f %5d %5d  %4d (%d/%d/%d)  %4d (%d/%d/%d)  %d/%d/%d  %d %d %d  %.1f %d %.2f  %d/%d/%d %.2f %d %.2f %.2f %d %.1f\n", (t + step) / 60.0, w.Ants.ActiveAnts(), S[ForageStat::Outside],
             S[ForageStat::Trips], S[ForageStat::StartMemory], S[ForageStat::StartTrail], S[ForageStat::StartSearch],
             S[ForageStat::Visits], S[ForageStat::ByMemory], S[ForageStat::ByTrail], S[ForageStat::BySearch],
             S[ForageStat::LayHome], S[ForageStat::NoLayHome], S[ForageStat::LayOut], S[ForageStat::Failed], S[ForageStat::UTurns], S[ForageStat::Forks],
-            w.Foraging.ExitTrail, w.Ants.Stats[AntStat::Satiety], n ? hs / n : 0.0);
+            w.Foraging.ExitTrail, w.Ants.Stats[AntStat::Satiety], n ? hs / n : 0.0,
+            S[ForageStat::VisitWater], S[ForageStat::VisitProtein], S[ForageStat::VisitPlant], w.Foraging.ProteinNeed, nl, nl ? lf / nl : 0.0, n ? wa / n : 0.0, dry, n ? fat / n : 0.0);
     }
     return 0;
 }
