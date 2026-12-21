@@ -169,18 +169,8 @@ namespace AntSim
                     if (colonyT && !(forager || distOut[ci] <= 25)) continue;
                     float S = taskStim[(colonyT ? 0 : z) * T + t];
                     float rate = t == Task::Dig ? ts.digStartRate : ts.startRate;
-                    bool viaForage = forage.on != 0 && (t == Task::Scout || t == Task::Forage);
-                    if (viaForage)
-                    {
-                        // Reize der Futtersuche (Paket I): was die Ameise selbst erlebt (Hunger, Spur, Heimkehrerinnen, Futterort)
-                        S = t == Task::Scout ? forage.ScoutStimulus(i, a) : forage.CollectStimulus(i, a);
-                        const ForagerMind& m = forage.minds[i];
-                        rate = a.foodKnown != 0 ? forage.s.knownRate : forage.s.startRate * (1.0f + 4.0f * m.excite * m.hungerSeen);
-                        float sz = a.size > 0.0f ? a.size : 1.0f;
-                        float want = ForageView::DesiredVolume(m.desire, m.hungerSeen);
-                        if (forage.food.IsCreated() && i < forage.food.Length() &&
-                            forage.food[i].crop > 0.4f * math::min(want, forage.cropCapacity * sz * sz * sz)) continue; // hat noch Futter
-                    }
+                    // Kundschaften/Sammeln mit Paket I: dessen eigene Regel (Hunger, Durst, Eiweiß, Kropf) entscheidet, siehe unten
+                    if (forage.on != 0 && (t == Task::Scout || t == Task::Forage)) continue;
                     if (S <= 0.0f) continue;
                     float th = TaskRules::Threshold(ts, seed, i, t, ageD, a.size);
                     // Startrate je s × S^n/(S^n+θ^n): so bleibt die Antwort langsam genug für ein Gleichgewicht
@@ -188,7 +178,6 @@ namespace AntSim
                     if (a.rng.NextFloat() >= chance) continue;
                     tk.task = (byte)t; tk.since = 0.0f;
                     if (t == Task::Dig || t == Task::Haul || t == Task::Build) a.state = AntState::Explore;
-                    else if (viaForage) forage.Begin(a, i);
                     else if (colonyT)
                     {
                         a.state = AntState::Forage;
@@ -197,12 +186,24 @@ namespace AntSim
                     }
                     break;
                 }
+                if (tk.task == Task::Rest && forage.on != 0 && (forager || distOut[ci] <= 25) && ForageStart(a, i, checkSec))
+                {
+                    tk.task = (byte)(a.foodKnown != 0 ? Task::Forage : Task::Scout);
+                    tk.since = 0.0f;
+                }
                 // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen
                 if (tk.task == Task::Rest && tk.since >= ts.minAwake && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
             }
             else if (cold && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
         }
         tasks[i] = tk;
+    }
+
+    bool AntDecideJob::ForageStart(Ant& a, int i, float checkSec)
+    {
+        ForageView fv = forage; // flache Kopie (gleiche Arrays): nur die Zeitspanne ist die der Prüfung
+        fv.dt = checkSec;
+        return fv.Start(a, i, a.age < p.nurseAge);
     }
 
     NativeArray<ushort> AntDecideJob::TaskField(const Ant& a, int i, NativeArray<ushort> fallback, int ci, bool& homeOverride)

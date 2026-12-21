@@ -165,6 +165,7 @@ namespace AntSim
         void Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder = false, int self = -1);
         /// Arbeitsteilung (TaskAlloc.cpp): Aufgabe beenden/wählen, schlafen/aufwachen. Etwa 1× je s je Ameise.
         void ChooseTask(Ant& a, int i, bool callow);
+        bool ForageStart(Ant& a, int i, float checkSec); // Paket I entscheidet über Kundschaften/Sammeln
         /// Wohin läuft eine ruhende Ameise mit dieser Aufgabe (TaskAlloc.cpp)? home = dort angekommen (bleibt).
         NativeArray<ushort> TaskField(const Ant& a, int i, NativeArray<ushort> fallback, int ci, bool& homeOverride);
         bool AtSurface(int3 c);
