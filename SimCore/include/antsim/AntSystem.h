@@ -109,6 +109,8 @@ namespace AntSim
         void AfterTicks();
 
         void Dispose();
+        /// Einstellungen neu einlesen, ohne Neustart (Werte, die nur Größen festlegen, wirken erst bei Init).
+        void RefreshParams();
         ~AntSystem() { Dispose(); }
 
         // (in C# privat)

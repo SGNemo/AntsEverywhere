@@ -591,4 +591,6 @@ namespace AntSim
         if (stampRef.IsCreated()) stampRef.Dispose();
         if (tender.IsCreated()) tender.Dispose();
     }
+
+    void Nutrition::RefreshParams() { if (Settings) fp = FoodParams::From(Settings); }
 }

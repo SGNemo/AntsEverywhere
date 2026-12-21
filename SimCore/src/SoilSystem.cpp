@@ -220,4 +220,6 @@ namespace AntSim
         if (Stats.IsCreated()) Stats.Dispose();
         if (statSum.IsCreated()) statSum.Dispose();
     }
+
+    void SoilSystem::RefreshParams() { if (Settings) p = SoilParams::From(*Settings); }
 }

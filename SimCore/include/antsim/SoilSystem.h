@@ -134,6 +134,8 @@ namespace AntSim
         void DryOut();
 
         void Dispose();
+        /// Einstellungen neu einlesen, ohne Neustart (Werte, die nur Größen festlegen, wirken erst bei Init).
+        void RefreshParams();
 
         void Generate(); // in C# private
     };

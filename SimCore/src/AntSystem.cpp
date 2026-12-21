@@ -324,4 +324,6 @@ namespace AntSim
         if (noFood.IsCreated()) noFood.Dispose();
         if (noSources.IsCreated()) noSources.Dispose();
     }
+
+    void AntSystem::RefreshParams() { if (Settings) p = AntParams::From(Settings); }
 }

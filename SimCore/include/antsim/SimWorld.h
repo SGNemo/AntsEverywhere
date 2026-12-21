@@ -39,6 +39,8 @@ namespace AntSim
         /// Rechnet ticks Schritte und führt danach AfterTicks aus.
         void Step(int ticks);
         void Dispose();
+        /// Geänderte Einstellungen (z. B. per ApplySetting) live übernehmen. Größen (Terrarium, Ameisenzahl) erst nach Init.
+        void RefreshParams();
         ~SimWorld() { Dispose(); }
     };
 }
