@@ -70,9 +70,9 @@ namespace AntSim
 
     bool ForageView::Start(Ant& a, int i, bool nurse)
     {
-        if (nurse) return false;
         float need = DesiredVolume(minds[i].desire, minds[i].hungerSeen);
         bool thirsty = s.seekWater && bio[i].water < s.thirst;
+        if (nurse && !(thirsty && bio[i].water < 0.6f * s.thirst)) return false; // Ammen gehen nur bei starkem eigenem Durst hinaus
         bool full = food[i].crop > 0.4f * Desired(a, need); // hat noch Futter zum Verteilen
         if (full && !thirsty && ProteinStimulus(i) < 0.1f) return false;
         // Schwelle für Außenarbeit: Grundwert 0,5, Altersfaktor fällt von 2 auf 0,5 (80 Tage), Magere gehen eher

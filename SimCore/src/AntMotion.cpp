@@ -190,6 +190,7 @@ namespace AntSim
         if (m.tempSpeed != 0 && world != nullptr && v > 0.0f)
             v *= MotionParams::TempFactor(m, world->Habitat.TemperatureAt(*world, a.cell));
 
+        if (world != nullptr && world->Year.On && i < world->Year.Torpid.Length() && world->Year.Torpid[i] > 0.0f) v = 0.0f; // Kälte- oder Hitzestarre
         g.speed = v;
         gait[i] = g;
         speed[i] = v;

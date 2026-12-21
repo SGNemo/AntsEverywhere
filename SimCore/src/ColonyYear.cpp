@@ -1,5 +1,7 @@
 // Regeln für Königin, Brut, Jahresuhr und Sterblichkeit + Kolonie-Bilanz zum Vorspulen (siehe ColonyYear.h).
 #include "antsim/ColonyYear.h"
+#include <algorithm>
+#include <utility>
 #include "antsim/SimWorld.h"
 #include "antsim/AntJobs.h"
 #include "antsim/AntNestJobs.h"
@@ -53,6 +55,41 @@ namespace AntSim
         return 0.67f * math::exp(u * math::log(1.44f / 0.67f));
     }
 
+    float YearRules::HatchSize(const YearSettings& s, float nanitic, int workers, float fed)
+    {
+        float colony = math::lerp(nanitic, 1.0f, math::saturate((float)workers / math::max(1.0f, s.normalWorkers)));
+        return colony * math::lerp(0.88f, 1.0f, math::saturate(fed)); // Futteranteil an der Größe ist Annahme
+    }
+
+    bool YearRules::BackToBroodCare(const YearSettings& s, SeasonClock& c, int workers)
+    {
+        if (c.founding || c.queenDead || workers > 0) return false;
+        c.founding = 1;
+        c.reserve = math::max(c.reserve, s.aloneReserve);
+        return true;
+    }
+
+    bool YearRules::EatsEgg(const YearSettings& s, SeasonClock& c, int eggs, int larvae, float days, Random& rng)
+    {
+        if (!c.founding || c.queenDead || eggs <= 0 || larvae <= 0 || c.reserve > 0.0f) return false;
+        if (rng.NextFloat() >= Chance(2.0f, days)) return false;
+        c.reserve += s.eggMeal; // auch eine Schuld (Reserve < 0) wird so abgetragen
+        return true;
+    }
+
+    float YearRules::ExhaustedPerDay(const YearSettings& s, const SeasonClock& c, int brood)
+    {
+        return c.founding && c.waveCount > 0 && brood == 0 && c.reserve < s.naniticCost ? 0.03f : 0.0f; // Annahme
+    }
+
+    float YearRules::DormancyPerDay(const YearSettings& s, const SeasonClock& c, float temp)
+    {
+        if (c.founding || temp <= s.devZero || temp >= 23.0f) return 0.0f;
+        float cool = math::saturate((23.0f - temp) / 3.0f); // ab 20 °C voll (Kamitani 2015: bei 20 °C verpuppen sich viele nicht mehr)
+        bool cold = c.waveCount > 1 && c.strength >= 1.0f;  // Arbeiterinnen haben Kälte erlebt
+        return s.coolDormancy * cool * (cold ? 0.25f : 1.0f);
+    }
+
     float YearRules::WaveShape(const YearSettings& s, float waveDay)
     {
         if (waveDay < 0.0f || waveDay >= s.layDays) return 0.0f;
@@ -69,11 +106,11 @@ namespace AntSim
         if (c.founding)
         {
             // allein: rasch ein Brutpaket, dann nur noch Ersatz; ohne Reserve nichts mehr
-            if (c.reserve <= 0.0f || (float)brood >= s.foundingBrood * fertility) return 0.0f;
+            if (c.reserve <= 0.0f || (c.waveCount > 1 && c.reserve < 1.5f * s.naniticCost) || (float)brood >= s.foundingBrood * fertility) return 0.0f;
             return s.foundingLay * fertility;
         }
         float warm = 0.5f + 0.5f * math::saturate((c.meanTemp - s.layMinTemp) / 3.0f); // 20 °C halb, ab 23 °C voll (Annahme)
-        float mean = math::min(s.layMax, s.layBase + s.layPer100 * 0.01f * (float)workers) * fertility;
+        float mean = math::min(s.layMax * math::saturate(0.25f + 0.75f * c.queenAge / math::max(1.0f, 365.0f * s.layRampYears)), s.layBase + s.layPer100 * 0.01f * (float)workers) * fertility;
         return mean * WaveShape(s, c.waveDay) * c.strength * warm * math::saturate(protein);
     }
 
@@ -291,7 +328,7 @@ namespace AntSim
         int workers = (int)Workers.size();
 
         // --- Königin
-        if (!Clock.queenDead && Rng.NextFloat() < YearRules::Chance(YearRules::QueenDeathPerDay(S, mean, Clock.founding != 0, Clock.queenAge), dt)) Clock.queenDead = 1;
+        if (!Clock.queenDead && Rng.NextFloat() < YearRules::Chance(YearRules::QueenDeathPerDay(S, mean, Clock.founding != 0, Clock.queenAge) + YearRules::ExhaustedPerDay(S, Clock, (int)Brood.size()), dt)) Clock.queenDead = 1;
         Others.Mortality(S, Clock, Fertility, dt, Rng);
         if (Clock.queenDead) Clock.orphan += dt;
         if (!Clock.founding)
@@ -333,7 +370,9 @@ namespace AntSim
         }
 
         // --- Brut
-        int larvae = Count(Brood::Larva);
+        int larvae = Count(Brood::Larva), eggs = Count(Brood::Egg);
+        YearRules::BackToBroodCare(S, Clock, workers);
+        bool eat = YearRules::EatsEgg(S, Clock, eggs, larvae, dt, Rng);
         float care = Clock.founding ? (Others.Fed(Clock) ? 1.0f : 0.0f) : YearRules::LarvaCare(S, workers, larvae) * Protein;
         bool pupate = YearRules::MayPupate(S, Clock);
         bool winter = YearRules::Hibernating(Clock);
@@ -341,6 +380,7 @@ namespace AntSim
         {
             Item& b = Brood[k];
             bool gone = Rng.NextFloat() < YearRules::Chance(YearRules::BroodDeathPerDay(S, b.stage, mean), dt);
+            if (!gone && eat && b.stage == Brood::Egg) { gone = true; eat = false; }
             if (!gone && b.stage == Brood::Larva && b.bio.dormant == 0 && care <= 0.0f && workers == 0) gone = Rng.NextFloat() < 0.1f * dt; // verhungert
             if (gone)
             {
@@ -352,7 +392,8 @@ namespace AntSim
             if (b.stage == Brood::Larva)
             {
                 dev *= care;
-                if (!pupate) b.bio.dormant = 1;
+                if (!Clock.founding) b.bio.fed += dev * care;
+                if (!pupate || (dev > 0.0f && Rng.NextFloat() < YearRules::Chance(YearRules::DormancyPerDay(S, Clock, mean), dt))) b.bio.dormant = 1;
                 if (winter) b.bio.wintered = 1;
             }
             b.bio.progress += dev;
@@ -370,7 +411,7 @@ namespace AntSim
                     {
                         if ((int)Workers.size() >= MaxWorkers) { b.stage = Brood::Pupa; b.bio.progress = 1.0f; k++; continue; }
                         Worker w;
-                        w.size = SmallLeft > 0 ? 0.75f : 1.0f; if (SmallLeft > 0) SmallLeft--;
+                        w.size = YearRules::HatchSize(S, 0.75f, (int)Workers.size(), b.bio.fed);
                         Workers.push_back(w);
                         Born++;
                     }
@@ -431,12 +472,14 @@ namespace AntSim
         On = s.yearOn;
         Clock = SeasonClock{};
         Others = Rivals{};
-        DietRatio = 0.2f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false; hatchedSmall = 0;
+        DietRatio = 0.2f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
         EggsLaid = EggsEaten = FlownGynes = FlownMales = Skipped = NestDug = NestPlaced = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
         int n = w.Ants.BroodItems.Length();
         Brood = NativeArray<BroodBio>(math::max(1, n));
         ripeWait = NativeArray<float>(math::max(1, n));
         Sexuals = NativeArray<Sexual>(MaxSexuals);
+        Torpid = NativeArray<float>(math::max(1, w.Ants.Ants.Length()));
+        for (int i = 0; i < Torpid.Length(); i++) Torpid[i] = 0.0f;
         for (int b = 0; b < Brood.Length(); b++) Brood[b] = BroodBio();
         for (int k = 0; k < MaxSexuals; k++) Sexuals[k] = Sexual();
         if (!On) return;
@@ -469,7 +512,6 @@ namespace AntSim
             Clock.waveCount = 1;
             Clock.cooled = 1;
             Clock.warmSum = 0.5f * s.wakeDays;
-            hatchedSmall = w.Ants.Settings->naniticWorkers;
             for (int k = 0; k < s.startLarvae; k++)
             {
                 BroodBio bio;
@@ -479,6 +521,7 @@ namespace AntSim
             }
         }
         SetClimate(w);
+        SetRoles(w);
         Recount(w);
         if (s.startSkipDays > 0.0f) FastForward(w, s.startSkipDays);
     }
@@ -489,7 +532,7 @@ namespace AntSim
         const YearSettings& s = a.year;
         float t = YearRules::CalendarTemp(s, DayOfYear(w));
         TempOffset = t - s.summerTemp;
-        w.Ants.p.tempMean = t;
+        w.Ants.p.tempMean = YearRules::Hibernating(Clock) ? math::min(t, Clock.meanTemp) : t; // auch Winter, den der Halter über die Umgebung gibt
         Hibernating = YearRules::Hibernating(Clock) && !Clock.founding;
         // In der Winterruhe geht niemand sammeln oder graben.
         float work = Hibernating ? 0.0f : 1.0f;
@@ -497,6 +540,49 @@ namespace AntSim
         w.Ants.p.recruitRate = a.recruitRate * work;
         w.Ants.p.fidelityRate = a.fidelityRate * work;
         w.Ants.p.workRate = a.workRate * work;
+    }
+
+    void ColonyYear::SetRoles(SimWorld& w)
+    {
+        // Rollen nach Kolonietagen: Jungtier bis 2, Amme bis 30, Sammlerin ab 40 Tagen. Fehlt eine Altersgruppe, springen andere ein:
+        // die jüngsten 25 % pflegen immer, die ältesten 30 % dürfen immer hinaus (Mersch 2013: 40 % Ammen, 30 % Sammlerinnen).
+        // Gespeichert im alten Alter in Sekunden, weil Bewegung, Hygiene, Alarm und Anzeige danach gehen.
+        NativeArray<Ant> ants = w.Ants.Ants;
+        const AntParams& p = w.Ants.p;
+        std::vector<std::pair<float, int>> order;
+        for (int i = 1; i < ants.Length(); i++)
+            if (ants[i].state != AntState::Unborn) order.push_back({w.Bio[i].ageDays, i});
+        std::sort(order.begin(), order.end());
+        for (size_t r = 0; r < order.size(); r++)
+        {
+            float d = order[r].first, share = ((float)r + 0.5f) / (float)order.size();
+            if (share < 0.25f) d = math::min(d, 29.0f);
+            else if (share > 0.7f && d > 5.0f) d = math::max(d, 40.0f);
+            float sec = d < 2.0f ? d / 2.0f * p.callowAge
+                      : d < 30.0f ? math::lerp(p.callowAge, p.nurseAge, (d - 2.0f) / 28.0f)
+                      : d < 40.0f ? math::lerp(p.nurseAge, p.foragerAge, (d - 30.0f) / 10.0f)
+                      : p.foragerAge + (d - 40.0f) * 864.0f;
+            Ant a = ants[order[r].second];
+            a.age = sec;
+            ants[order[r].second] = a;
+        }
+    }
+
+    void ColonyYear::SetTorpor(SimWorld& w, float seconds, bool acclimated)
+    {
+        const YearSettings& s = w.Ants.Settings->year;
+        float cold = acclimated ? s.coldStuporWinter : s.coldStupor;
+        for (int i = 0; i < Torpid.Length(); i++)
+        {
+            const Ant& a = w.Ants.Ants[i];
+            if (a.state == AntState::Unborn) { Torpid[i] = 0.0f; continue; }
+            float t = w.Habitat.TemperatureAt(w, a.cell);
+            float left = math::max(0.0f, Torpid[i] - seconds);
+            if (t <= cold) left = math::max(left, 5.0f);
+            else if (t >= s.heatStupor && left <= 0.0f && rng.NextFloat() < 1.0f - math::exp(-(t - s.heatStupor + 0.5f) * seconds / 60.0f)) left = s.heatRecover;
+            else if (t >= s.heatStupor && left > 0.0f) left = s.heatRecover; // erholt sich erst, wenn es kühler wird
+            Torpid[i] = left;
+        }
     }
 
     bool ColonyYear::Kill(SimWorld& w, int i, bool corpse)
@@ -521,7 +607,7 @@ namespace AntSim
         return true;
     }
 
-    bool ColonyYear::Hatch(SimWorld& w, int3 cell, float ageDays)
+    bool ColonyYear::Hatch(SimWorld& w, int3 cell, float ageDays, float size)
     {
         const AntSettings& s = *w.Ants.Settings;
         for (int i = 1; i < w.Ants.Ants.Length(); i++)
@@ -532,10 +618,8 @@ namespace AntSim
             a.progress = 0.0f; a.age = 0.0f; a.carryTime = 0.0f; a.broodItem = -1; a.foodKnown = 0; a.foodTrip = 0;
             float r1 = rng.NextFloat(-1.0f, 1.0f);
             float r2 = rng.NextFloat(-1.0f, 1.0f);
-            // Die Königin zieht die ersten allein aus ihren Reserven auf: sie bleiben klein (Nanitics)
-            bool small = hatchedSmall < s.naniticWorkers;
-            a.size = small ? s.naniticSize * (1.0f + 0.05f * r1) : 1.0f + s.sizeSpread * (r1 + r2);
-            if (small) hatchedSmall++;
+            // Die Königin zieht die ersten allein aus ihren Reserven auf: sie bleiben klein (Nanitics, size aus YearRules::HatchSize)
+            a.size = size * (1.0f + s.sizeSpread * math::saturate((size - 0.6f) / 0.4f) * (r1 + r2));
             a.capacity = math::clamp((int)math::round((float)s.baseCapacity * a.size * a.size * a.size), 1, 4 * s.baseCapacity);
             // Vorgespulte Tiere: auch das alte Alter in Sekunden passend setzen (Rollen, solange sie danach gehen)
             if (ageDays > 0.0f) a.age = ageDays * 86400.0f / math::max(1.0f, w.Clock.timeLapse > 1.0f ? w.Clock.timeLapse : s.colony.timeLapse);
@@ -626,7 +710,7 @@ namespace AntSim
         bool accl = Clock.cooled != 0 || Clock.coldSum > 14.0f;
 
         // --- Königin
-        if (!Clock.queenDead && s.colonyCanDie && rng.NextFloat() < YearRules::Chance(YearRules::QueenDeathPerDay(s, mean, Clock.founding != 0, Clock.queenAge), days))
+        if (!Clock.queenDead && s.colonyCanDie && rng.NextFloat() < YearRules::Chance(YearRules::QueenDeathPerDay(s, mean, Clock.founding != 0, Clock.queenAge) + YearRules::ExhaustedPerDay(s, Clock, w.Ants.Stats[AntStat::Eggs] + w.Ants.Stats[AntStat::Larvae] + w.Ants.Stats[AntStat::Pupae]), days))
             Clock.queenDead = 1;
         StepRivals(w, days, seconds);
         if (Clock.queenDead) { Clock.orphan += days; if (ants[0].state == AntState::Queen) RemoveQueen(w, true); }
@@ -657,6 +741,10 @@ namespace AntSim
             }
             if (cause != nullptr && Kill(w, i)) { (*cause)++; alive--; }
         }
+        SetRoles(w);
+        SetTorpor(w, seconds, accl);
+
+        if (YearRules::BackToBroodCare(s, Clock, alive)) for (Rivals::Queen& q : Others.Q) q.alive = 0;
 
         // --- Neuer Schub: ruhende Larven wachen auf, in großen alten Kolonien werden einige zu Geschlechtstieren
         float queenFed = w.Motion.Food.Food.Length() > 0 && w.Motion.Food.Settings != nullptr && w.Motion.Food.Settings->enabled ? math::saturate(w.Motion.Food.ProteinLevel(0, true) / 0.3f) : 1.0f; // Eier brauchen Eiweiß
@@ -704,6 +792,7 @@ namespace AntSim
         NativeArray<byte> rest = w.Motion.Food.LarvaRest;
         bool pupate = YearRules::MayPupate(s, Clock);
         float care = Clock.founding ? (Others.Fed(Clock) ? 1.0f : 0.0f) : YearRules::LarvaCare(s, alive, larvae);
+        bool eat = YearRules::EatsEgg(s, Clock, w.Ants.Stats[AntStat::Eggs], larvae, days, rng);
         for (int b = 0; b < items.Length(); b++)
         {
             AntSim::Brood br = items[b];
@@ -711,7 +800,9 @@ namespace AntSim
             BroodBio bio = Brood[b];
             float die = YearRules::BroodDeathPerDay(s, br.stage, mean);
             if (br.stage == AntSim::Brood::Egg && queenFed < 0.2f && !Clock.founding) die += 0.2f; // Notfall: bei Hunger werden zuerst Eier gefressen
-            if (rng.NextFloat() < YearRules::Chance(die, days))
+            bool mealEgg = eat && br.stage == AntSim::Brood::Egg;
+            if (mealEgg) eat = false;
+            if (rng.NextFloat() < YearRules::Chance(die, days) || mealEgg)
             {
                 if (br.stage == AntSim::Brood::Egg) EggsEaten++;
                 ClearBrood(w, b);
@@ -720,8 +811,11 @@ namespace AntSim
             float dev = YearRules::DevPerDay(s, br.stage, w.Habitat.TemperatureAt(w, br.cell)) * days;
             if (br.stage == AntSim::Brood::Larva)
             {
-                dev *= care * (foodOn && !Clock.founding ? math::saturate(larvaFood[b] / 0.4f) : 1.0f);
-                if (!pupate) bio.dormant = 1;
+                float meal = care * (foodOn && !Clock.founding ? math::saturate(larvaFood[b] / 0.4f) : 1.0f);
+                dev *= meal;
+                if (!Clock.founding) bio.fed += dev * meal;
+                float cool = YearRules::DormancyPerDay(s, Clock, w.Habitat.TemperatureAt(w, br.cell));
+                if (!pupate || (cool > 0.0f && rng.NextFloat() < YearRules::Chance(cool, days))) bio.dormant = 1;
                 if (Hibernating) bio.wintered = 1;
             }
             bio.progress += dev;
@@ -740,7 +834,7 @@ namespace AntSim
                     {
                         int3 at = br.cell;
                         bool done = false;
-                        if (bio.caste == Caste::Worker) done = Hatch(w, at, 0.0f);
+                        if (bio.caste == Caste::Worker) done = Hatch(w, at, 0.0f, YearRules::HatchSize(s, as.naniticSize, alive, bio.fed));
                         else
                             for (int k = 0; k < MaxSexuals && !done; k++)
                                 if (Sexuals[k].state == Sexual::None)
@@ -936,7 +1030,6 @@ namespace AntSim
         c.Others = Others;
         c.MaxWorkers = w.Ants.Ants.Length() - 1;
         c.Rng = Random(rng.NextUInt() | 1u);
-        c.SmallLeft = math::max(0, w.Ants.Settings->naniticWorkers - hatchedSmall);
         for (int i = 1; i < w.Ants.Ants.Length(); i++)
         {
             if (w.Ants.Ants[i].state == AntState::Unborn) continue;
@@ -1009,7 +1102,7 @@ namespace AntSim
             bool elsewhere = !rooms.empty() && x.age > 20.0f && r.NextFloat() < 0.85f;
             int3 at = elsewhere ? NestGrowth::FloorIn(w, rooms[(size_t)r.NextInt(0, (int)rooms.size())], r)
                                 : Placer(w).BroodCell(w.Ants.Ants[0].cell, r, 0.0f, 7.5f);
-            Hatch(w, at, x.age);
+            Hatch(w, at, x.age, x.size);
         }
         // Geschlechtstiere
         int g = c.Gynes, m = c.Males;
@@ -1065,6 +1158,7 @@ namespace AntSim
     {
         if (Brood.IsCreated()) Brood.Dispose();
         if (Sexuals.IsCreated()) Sexuals.Dispose();
+        if (Torpid.IsCreated()) Torpid.Dispose();
         if (ripeWait.IsCreated()) ripeWait.Dispose();
         On = false;
     }
