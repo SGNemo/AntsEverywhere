@@ -6,7 +6,7 @@ namespace AntSim
     // ------------------------------------------------------------------ SoilEdit
     bool SoilEdit::TakeGrain(int index, float& grainMoisture)
     {
-        if (cells[index] == CellType::Air)
+        if (cells[index] == CellType::Air || cells[index] == CellType::Solid)
         {
             grainMoisture = 0.0f;
             return false;
@@ -150,6 +150,29 @@ namespace AntSim
         SoilUtil::MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
     }
 
+    void SoilSystem::SetSolid(int3 c, bool solid)
+    {
+        GridInfo g = Grid;
+        if (!g.InBounds(c)) return;
+        int i = g.Index(c);
+        byte want = solid ? CellType::Solid : CellType::Air;
+        if (Cells[i] == want) return;
+        if (!solid && Cells[i] != CellType::Solid) return; // nur feste Gegenstände entfernen, keinen Sand
+        Cells[i] = want;
+        Moisture[i] = 0.0f;
+        SoilUtil::MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
+    }
+
+    void SoilSystem::SetSolidBox(int3 lo, int3 hi, bool solid)
+    {
+        lo = math::max(lo, int3::zero());
+        hi = math::min(hi, Grid.size - 1);
+        for (int z = lo.z; z <= hi.z; z++)
+        for (int y = lo.y; y <= hi.y; y++)
+        for (int x = lo.x; x <= hi.x; x++)
+            SetSolid(int3(x, y, z), solid);
+    }
+
     void SoilSystem::MarkAllDirty()
     {
         for (int i = 0; i < ChunkDirty.Length(); i++)
@@ -184,7 +207,7 @@ namespace AntSim
             for (int k = 0; k < 8 && y - k >= 0; k++)
             {
                 int i = g.Index(x, y - k, z);
-                if (Cells[i] == CellType::Air) continue;
+                if (Cells[i] == CellType::Air || Cells[i] == CellType::Solid) continue;
                 Moisture[i] = math::saturate(Moisture[i] + add * (1.0f - k * 0.1f));
                 SoilUtil::MarkChanged(g, int3(x, y - k, z), ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
             }
