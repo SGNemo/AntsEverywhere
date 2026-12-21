@@ -7,6 +7,8 @@
 //        Rechnet M Minuten vor, dann F Körper-Frames (R Bilder/s, X-fach Zeitraffer) und misst, wie weit die
 //        gezeichneten Körper in Sand/Glas, in Brut und ineinander stecken, und die Rechenzeit je Frame.
 //        --old = Vergleich mit dem alten Stand (Kasten-Abstand, keine Kapsel-Kollision).
+//   antsim hygiene|alarm [--hours H] [--seed N] [--set name=wert]...
+//        Messläufe zu Hygiene (Toiletten, Tote, Abfall, Sporen) und Alarm (Störung, Fremde).
 //   antsim habitat [--small] [--set ...]   prüft die feste Umgebung: Karte, Tagesgang, Läuse, Vorräte, Eingriffe
 //   antsim verkehr [--seed N] [--hours H] [--set ...]
 //        Verkehr im Gang und Tempo nach Wärme: Anteil der Ameisen im Nest, die in einem überfüllten Gangstück stehen,
@@ -400,6 +402,8 @@ namespace
     }
 }
 
+int HygieneMain(int argc, char** argv); // cli/HygieneLab.cpp
+int AlarmMain(int argc, char** argv);
 int ForageMain(int argc, char** argv, int start); // cli/forage.cpp
 int YearCommand(const AntSim::YearSettings& s, int seeds, int years); // cli/year.cpp
 
@@ -413,6 +417,7 @@ int main(int argc, char** argv)
     std::string cmd = argv[1];
     Options o;
     if (cmd == "params") { Settings s; ListSettings(s.soil, s.ants, s.motion); return 0; }
+    if (cmd == "hygiene" || cmd == "alarm") { int r = cmd == "alarm" ? AlarmMain(argc, argv) : HygieneMain(argc, argv); Jobs::Shutdown(); return r; }
     if (cmd == "forage") return ForageMain(argc, argv, 2);
     if (cmd == "abnahme") { int r = Abnahme(argc, argv); Jobs::Shutdown(); return r; }
     if (!Parse(argc, argv, 2, o)) return 2;

@@ -37,6 +37,8 @@ namespace AntSim
         NativeArray<float4> midden;
         NativeArray<int> heightMap;      // [ReadOnly]
         NativeArray<int> initialHeight;  // [ReadOnly]
+        bool hold = false;               // Flucht: Brut nicht zurücktragen, solange der Alarm läuft
+        float4 pile;                      // Abfallhaufen, solange dort noch keine Leiche liegt (w = 0: keiner)
 
         void Execute();
         /// Brut liegt in der Brutkammer auf dem Boden, nahe der Königin.

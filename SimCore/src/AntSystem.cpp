@@ -162,6 +162,7 @@ namespace AntSim
         AntSettings* s = Settings;
         Ants = NativeArray<Ant>(count + 1);
         intents = NativeArray<AntIntent>(count + 1);
+        Orders = NativeArray<AntOrder>(count + 1);
         BroodItems = NativeArray<Brood>(count);
         Random rng = Random(seed | 1u);
         bool grows = s->colonyGrows;
@@ -276,6 +277,8 @@ namespace AntSim
             j.ticksPerEgg = (int64_t)math::max(1.0f, s->hatchSeconds / tickSeconds);
             j.cells = soil->Cells; j.chambers = Chambers; j.shapes = ChamberShape;
             j.ants = Ants; j.brood = BroodItems; j.stats = Stats;
+            j.hold = World != nullptr && World->Alarm.Evacuating();
+            j.pile = World != nullptr ? World->Hygiene.Pile : float4(0.0f, 0.0f, 0.0f, 0.0f);
             j.corpses = Corpses; j.midden = Midden; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             Schedule(j, "BroodJob");
         }
@@ -307,6 +310,7 @@ namespace AntSim
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark;
             j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight; j.ants = Ants; j.intents = intents;
             j.gait = GaitSpeed;
+            j.orders = Orders; j.walker = Walker(tickSeconds); j.hygiene = &s->hygiene;
             if (World != nullptr && World->Habitat.On)
             {
                 j.liquid = World->Habitat.Liquid;
@@ -361,6 +365,7 @@ namespace AntSim
         if (Ants.IsCreated()) Ants.Dispose();
         if (BroodItems.IsCreated()) BroodItems.Dispose();
         if (intents.IsCreated()) intents.Dispose();
+        if (Orders.IsCreated()) Orders.Dispose();
         if (DigPher.IsCreated()) DigPher.Dispose();
         if (TrailPher.IsCreated()) TrailPher.Dispose();
         if (BuildPher.IsCreated()) BuildPher.Dispose();
@@ -386,6 +391,19 @@ namespace AntSim
         if (tipRequest.IsCreated()) tipRequest.Dispose();
         if (noFood.IsCreated()) noFood.Dispose();
         if (noSources.IsCreated()) noSources.Dispose();
+    }
+
+    OrderWalker AntSystem::Walker(float dt) const
+    {
+        OrderWalker w;
+        w.grid = grid; w.p = p; w.dt = dt; w.scentGrid = CrowdGrid;
+        if (World == nullptr) return w;
+        w.cells = World->Soil.Cells; w.heightMap = World->Soil.HeightMap; w.initialHeight = World->Soil.InitialHeight;
+        w.scent = World->Alarm.Scent;
+        if (World->Habitat.On) w.liquid = World->Habitat.Liquid;
+        w.fields[OrderField::Out] = DistOut; w.fields[OrderField::Rest] = DistRest; w.fields[OrderField::BroodRoom] = DistBrood;
+        w.fields[OrderField::Toilet] = World->Hygiene.DistToilet; w.fields[OrderField::Safe] = World->Alarm.DistSafe;
+        return w;
     }
 
     void AntSystem::RefreshParams() { if (Settings) p = AntParams::From(Settings); }

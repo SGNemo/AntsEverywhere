@@ -1,6 +1,7 @@
 // Port von Assets/AntSim/Runtime/AntJobs.cs Zeile 1–989 (AntDecideJob, AntApplyJob). Zeile für Zeile wie in C#.
 #include "antsim/AntJobs.h"
 #include "antsim/Nutrition.h"
+#include "antsim/Hygiene.h"
 #include "antsim/Habitat.h"
 
 namespace AntSim
@@ -18,6 +19,14 @@ namespace AntSim
         if (a.state == AntState::Unborn)
         {
             intents[i] = intent; // noch nicht geschlüpft
+            return;
+        }
+        if (orders.IsCreated() && orders[i].walk != OrderWalk::None)
+        {
+            a.age += dt;
+            walker.Step(a, orders[i], a.state == AntState::Queen ? 1.0f : gait[i]);
+            ants[i] = a;
+            intents[i] = intent;
             return;
         }
         if (a.state == AntState::Queen)
@@ -445,8 +454,13 @@ namespace AntSim
             if (co.state != Corpse::Lying || co.carrier != 0) continue;
             int3 d = math::abs(co.cell - c);
             if (math::cmax(d) > 2) continue;
-            float ripe = math::saturate(co.age / math::max(1.0f, p.corpseRipe));
-            return a.rng.NextFloat() < p.corpsePick * ripe ? k : -1;
+            float days = co.age / math::max(1.0f, p.corpseRipe); // mit Hygiene: corpseRipe = 1 Kolonietag
+            if (hygiene != nullptr && hygiene->hygieneOn)
+            {
+                if (!Hygiene::CorpseNoticed(*hygiene, co, k, days)) continue;
+                return a.rng.NextFloat() < p.corpsePick ? k : -1;
+            }
+            return a.rng.NextFloat() < p.corpsePick * math::saturate(days) ? k : -1;
         }
         return -1;
     }

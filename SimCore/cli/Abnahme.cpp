@@ -71,7 +71,7 @@ namespace
             {13, "hitze", "Hitze", "1 h bei 40 °C tötet ~19 %; 2 Wochen 35/30 °C kosten ~30 %", {"yearOn"}, "jahr", true},
             {14, "jahresuhr", "Jahresuhr", "Eiablage endet von selbst; nach ~3 Monaten Kälte beginnt sie binnen 1–2 Wochen neu", {"yearOn"}, "jahr", true},
             {15, "ruhe", "Ruhe", "Innendienst: ein dichter, stabiler Haufen; Sammlerinnen: mehrere kleine", {}, "ruhe"},
-            {16, "hygiene", "Hygiene", "1–4 Toiletten in Kammerecken; Tote nach 1–6 d zu 80 % hinausgetragen", {"hygieneOn"}, ""},
+            {16, "hygiene", "Hygiene", "1–4 Toiletten in Kammerecken; Tote nach 1–6 d zu 80 % hinausgetragen", {"hygieneOn"}, "hygiene"},
             {17, "verkehr", "Verkehr", "Gabelung bis 1,5 mm: beide Äste genutzt; breite Gabelung: fast alle einen Ast", {}, ""},
         };
         return t;
@@ -395,10 +395,54 @@ namespace
         return rows;
     }
 
+    // ---------------------------------------------------------------- Versuch "hygiene" (Test 16)
+    // Nest mit fester Zahl Arbeiterinnen, dann 20 Leichen im Nest: Anteil hinausgetragen nach 1 und 3 Kolonietagen, Toiletten.
+    std::vector<Row> RunHygiene(const Opt& o, const std::vector<int>&)
+    {
+        Lab L(o, "hygiene", {{"colonyGrows", "false"}, {"antCount", "150"}, {"startWorkers", "150"}});
+        SimWorld& w = L.w;
+        L.RunTo(0.3, 0.3, [] {});
+        std::vector<int> mine;
+        for (int i = 1; i < w.Ants.Ants.Length() && mine.size() < 20; i++)
+        {
+            if (w.Ants.Ants[i].state != AntState::Rest) continue;
+            for (int k = 0; k < w.Ants.Corpses.Length(); k++)
+            {
+                if (w.Ants.Corpses[k].state != Corpse::None) continue;
+                Corpse c{};
+                c.cell = w.Ants.Ants[i].cell; c.state = Corpse::Lying; c.size = 1.0f + 0.001f * (float)mine.size();
+                w.Ants.Corpses[k] = c; mine.push_back(k);
+                break;
+            }
+        }
+        double d0 = w.Clock.day, h0 = L.Hours(), perDay = 86400.0 / std::max(1.0f, w.Clock.timeLapse) / 3600.0;
+        auto gone = [&] { int n = 0; for (int k : mine) if (w.Ants.Corpses[k].state != Corpse::Lying) n++; return mine.empty() ? 0.0 : (double)n / mine.size(); };
+        L.RunTo(h0 + 0.05 * perDay, 1.0, [] {});
+        double fresh = gone();
+        L.RunTo(h0 + 1.0 * perDay, 1.0, [] {});
+        double day1 = gone();
+        L.RunTo(h0 + (o.quick ? 1.5 : 3.0) * perDay, 1.0, [] {});
+        double late = gone(), days = w.Clock.day - d0;
+        int used = 0, corner = 0;
+        for (int t = 0; t < w.Hygiene.Toilets.Length(); t++)
+        {
+            const Toilet& q = w.Hygiene.Toilets[t];
+            if (q.uses == 0) continue;
+            used++; if (q.walls >= 3) corner++;
+        }
+        Row r; r.nr = 16;
+        r.ist = Fmt("%d Toiletten, %d davon in einer Ecke, %d Besuche; Tote hinaus: %.0f %% frisch, %.0f %% nach 1 d, %.0f %% nach %.1f d",
+                    used, corner, w.Hygiene.Stats[HygieneStat::ToiletVisits], 100.0 * fresh, 100.0 * day1, 100.0 * late, days);
+        r.note = "bestanden: 1–4 Toiletten, alle in Ecken (≥ 3 Wände), 65–100 % der 20 Leichen hinaus, frisch ≤ 35 %";
+        bool ok = used >= 1 && used <= 4 && corner == used && mine.size() == 20 && late >= 0.65 && fresh <= 0.35;
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
     using RunFn = std::vector<Row> (*)(const Opt&, const std::vector<int>&);
     const std::map<std::string, RunFn>& Runs()
     {
-        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"jahr", RunJahr}};
+        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}};
         return r;
     }
 
