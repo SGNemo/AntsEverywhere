@@ -99,8 +99,10 @@ namespace AntSim
             float s = b.scale > 0f ? b.scale : 1f;
 
             float3 up = b.up;
-            float3 fwd = math.normalizesafe(b.head - b.thorax, new float3(0, 0, 1));
+            // Körperachse für Hüften und Füße: Brust–Hinterleib (Kopfschwenken bewegt die Beine nicht)
+            float3 fwd = math.normalizesafe(b.thorax - b.gaster, new float3(0, 0, 1));
             fwd = math.normalizesafe(fwd - up * math.dot(fwd, up) * 0.5f, fwd); // Körper darf etwas geneigt sein
+            float3 headFwd = math.normalizesafe(b.head - b.thorax, fwd);
             float3 side = math.normalizesafe(math.cross(up, fwd), new float3(1, 0, 0));
             float3 upB = math.cross(fwd, side); // senkrecht zur Körperachse
             int jb = i * RigLayout.JointsPerAnt;
@@ -154,7 +156,7 @@ namespace AntSim
                 {
                     // Vorderbein zieht den Fühler durch die Putzscharte: Fuß kreist vor dem Kopf
                     float c = math.sin(time * 9f + i);
-                    L.foot = b.head + fwd * (0.03f + 0.02f * c) * s + side * (g.groomSide * 0.025f) * s - upB * 0.01f * s;
+                    L.foot = b.head + headFwd * (0.03f + 0.02f * c) * s + side * (g.groomSide * 0.025f) * s - upB * 0.01f * s;
                     L.swing = 2;
                     L.t = 0f;
                     L.planted = L.foot;
@@ -223,7 +225,9 @@ namespace AntSim
             for (int sd = 0; sd < 2; sd++)
             {
                 float sideSign = sd == 0 ? -1f : 1f;
-                float3 baseP = b.head + fwd * 0.03f * s + side * sideSign * 0.013f * s + upB * 0.016f * s;
+                float3 hSide = math.normalizesafe(math.cross(up, headFwd), side);
+                float3 hUp = math.cross(headFwd, hSide);
+                float3 baseP = b.head + headFwd * 0.03f * s + hSide * sideSign * 0.013f * s + hUp * 0.016f * s;
                 // Grundhaltung: Schaft schräg nach vorne-außen-oben, Geißel nach vorne-unten
                 float yaw = 0.55f, pitch = 0.45f, fYaw = 0.15f, fPitch = -0.8f;
                 float nYaw = sd == 0 ? nz.x : nz.y, nPitch = sd == 0 ? nz.z : nz.w;
@@ -236,7 +240,7 @@ namespace AntSim
                     float sweep = math.sin(ph2 + sd * math.PI);
                     yaw += ampY * (0.6f * sweep + 0.6f * nYaw);
                     fYaw += 0.15f * sweep;
-                    fPitch += (trail ? -0.35f : -0.15f) - 0.2f * math.max(0f, math.sin(2f * ph2 + sd * 1.3f)) + 0.1f * nPitch;
+                    fPitch += (trail ? -0.3f : -0.1f) - 0.2f * math.max(0f, math.sin(2f * ph2 + sd * 1.3f)) + 0.1f * nPitch;
                     if (carry) { pitch += 0.25f; fPitch += 0.3f; } // mit Last: Fühler höher
                 }
                 else if (g.mode == GaitMode.Stop)
@@ -248,11 +252,11 @@ namespace AntSim
                     pitch += 0.15f * n2;
                     fPitch += -0.35f * (0.5f + 0.5f * n2);
                 }
-                else if (g.mode == GaitMode.Meet && b.contactDist < 0.6f)
+                else if ((g.mode == GaitMode.Meet || b.meetT > 0f) && b.contactDist < 0.6f)
                 {
                     // zur anderen Ameise zeigen und schnell betrillern
                     float3 toC = b.contact - baseP;
-                    float cy = math.atan2(math.dot(toC, side), math.dot(toC, fwd));
+                    float cy = math.atan2(math.dot(toC, hSide), math.dot(toC, headFwd));
                     yaw = sideSign * cy + 0.15f * math.sin(ph2 * 2f + sd);
                     fYaw = 0.05f;
                     fPitch = -0.3f + 0.25f * math.sin(ph2 * 3f + sd * 1.5f);
@@ -265,18 +269,20 @@ namespace AntSim
                 else
                 {
                     // Ruhe: kleine, langsame Bewegungen
-                    yaw += 0.12f * math.sin(ph2 + sd * 2.1f) + 0.1f * nYaw;
-                    fPitch += -0.15f + 0.05f * nPitch;
+                    yaw += 0.08f * math.sin(ph2 * 0.3f + sd * 2.1f) + 0.06f * nYaw;
+                    pitch -= 0.15f;
+                    fPitch += -0.35f + 0.04f * nPitch;
                 }
 
-                float3 dirS = Dir(fwd, side * sideSign, upB, yaw, pitch);
+                float3 dirS = Dir(headFwd, hSide * sideSign, hUp, yaw, pitch);
                 float3 elbow = baseP + dirS * RigLayout.Scape * s;
                 // Geißel relativ zur Körperachse, nach außen gedreht
-                float3 dirF = Dir(fwd, side * sideSign, upB, fYaw, fPitch);
+                float3 dirF = Dir(headFwd, hSide * sideSign, hUp, fYaw, fPitch);
                 float3 tip = elbow + dirF * RigLayout.Funiculus * s;
-                // Spitze nicht in den Boden stecken
+                // Spitze nicht in den Boden stecken; ist sie nah an einer Fläche, liegt sie auf (Tasten, Kontakt)
                 float dTip = field.Distance(tip, out float3 nTip);
                 if (dTip < 0.01f) tip += nTip * (0.01f - dTip);
+                else if (dTip < 0.04f * s && !grooming) tip -= nTip * (dTip - 0.008f);
                 int ab = jb + RigLayout.Legs * 3 + sd * 3;
                 joints[ab + 0] = baseP;
                 joints[ab + 1] = elbow;

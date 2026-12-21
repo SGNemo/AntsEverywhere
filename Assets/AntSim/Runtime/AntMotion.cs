@@ -257,6 +257,9 @@ namespace AntSim
         public float3 logPrev;      // logische Lage im letzten Frame
         public float vLog;          // Tempo der logischen Lage (cm/s)
         public float neck;          // Halswinkel (rad)
+        public float stopT;         // so lange steht sie schon (s)
+        public float meetT;         // > 0: Fühler-Kontakt mit der Ameise bei contact
+        public float contactFacing; // Skalarprodukt der Laufrichtungen mit der nächsten Nestgenossin (−1 = entgegen)
         public float4 antennaNoise; // Zufall der Fühler: Gier links/rechts, Nick links/rechts
         public uint frame;
         public int init;            // 0 = noch nicht aufgestellt
@@ -485,7 +488,7 @@ namespace AntSim
             {
                 float3 want = dist > 1e-5f ? toAim / dist : heading;
                 // Drehrate: normal ~5 rad/s, schneller wenn der Körper weit hinter dem Ziel ist
-                float omega = 5f + 25f * math.saturate((dist - 0.08f * s) / (0.25f * s));
+                float omega = 3f + 25f * math.saturate((dist - 0.08f * s) / (0.25f * s));
                 heading = RotateToward(heading, want, omega * dt);
                 // Tempo: wie die logische Lage, plus Aufholen, wenn der Abstand wächst
                 float lag = 0.04f * s;
@@ -499,8 +502,16 @@ namespace AntSim
 
             // ---- Hals: Kopf schwenkt im Stopp und bei Begegnungen, nicht der ganze Körper -------------------
             float neckTarget = 0f;
-            if (g.mode == GaitMode.Stop) neckTarget = 0.5f * math.sin(time * 1.7f + Hash01(i * 13) * 6.28f);
-            else if (g.mode == GaitMode.Meet && b.contactDist < 0.5f)
+            b.stopT = walking ? 0f : b.stopT + dt;
+            bool resting = a.state == AntState.Rest || a.state == AntState.Queen;
+            if (g.mode == GaitMode.Stop && (!resting || b.stopT < 1f)) neckTarget = 0.5f * math.sin(time * 1.7f + Hash01(i * 13) * 6.28f);
+            else if (!walking && resting)
+            {
+                // Ruhende sitzen fast reglos, selten ein kurzes Zucken des Kopfes
+                float tw = math.frac(time / (5f + 10f * Hash01(i * 3)) + Hash01(i));
+                neckTarget = tw < 0.04f ? 0.25f * (Hash01(i + (int)time) - 0.5f) : 0.03f * Smooth(i, time * 0.3f);
+            }
+            else if ((g.mode == GaitMode.Meet || b.meetT > 0f) && b.contactDist < 0.5f)
             {
                 float3 toC = b.contact - b.thorax;
                 neckTarget = math.atan2(math.dot(toC, side), math.dot(toC, heading));
@@ -539,23 +550,20 @@ namespace AntSim
                 {
                     int3 off = new int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
                     int key = BodyHash.Key(c0 + off, mask);
-                    // gleiche Tabellenzeile schon besucht? (Hash-Kollision) → nicht doppelt schieben
-                    bool seen = false;
-                    for (int q = 0; q < nb && !seen; q++)
-                        seen = BodyHash.Key(c0 + new int3(q % 3 - 1, (q / 3) % 3 - 1, q / 9 - 1), mask) == key;
-                    if (seen) continue;
                     for (int k = hashStart[key]; k < hashStart[key + 1]; k++)
                     {
                         int j = hashItems[k];
                         if (j == i) continue;
                         AntBody o = prev[j];
+                        // nur in ihrer echten Rasterzelle zählen (sonst bei Hash-Kollision doppelt)
+                        if (math.any((int3)math.floor(o.thorax / BodyHash.CellSize) != c0 + off)) continue;
                         if (math.distancesq(o.thorax, b.thorax) > 0.36f) continue; // weiter als 6 mm: egal
                         float so = o.scale > 0f ? o.scale : 1f;
                         Push(b.head, 0.04f * s, o, so, ref pushH);
                         Push(b.thorax, 0.035f * s, o, so, ref pushT);
                         Push(b.gaster, 0.055f * s, o, so, ref pushG);
                         float dh = math.distance(b.head, o.head);
-                        if (dh < b.contactDist) { b.contactDist = dh; b.contact = o.head; }
+                        if (dh < b.contactDist) { b.contactDist = dh; b.contact = o.head; b.contactFacing = math.dot(b.heading, o.heading); }
                     }
                 }
                 float f = m.bodyPush * 0.5f;
@@ -563,6 +571,11 @@ namespace AntSim
                 b.thorax += NoInto(pushT, nT) * f;
                 b.gaster += NoInto(pushG, nG) * f;
             }
+
+            // ---- Fühler-Kontakt: kommen sich zwei Köpfe entgegen, betrillern sich beide kurz (beide sehen sich) ----
+            b.meetT -= dt;
+            if (b.meetT < -2f && b.contactDist < 0.15f * s && b.contactFacing < -0.3f && Hash01(i * 977 + (int)(time * 2f)) < 0.5f)
+                b.meetT = 0.5f + Hash01(i * 31 + (int)time) * 1f;
 
             // ---- Oben: Boden unter dem Körper, aber träge und mit leichtem Zug zur Schwerkraft ---------------
             float3 upT = math.normalizesafe(nT * 2f + nG + nH * 0.5f + b.up * 2f + new float3(0, 0.7f, 0), up);
@@ -573,10 +586,11 @@ namespace AntSim
             float moved = math.dot(dT, heading);
             float3 axisNow = math.normalizesafe(b.thorax - b.gaster, heading); // ohne Hals: Kopfschwenken treibt die Beine nicht
             float yaw = math.acos(math.clamp(math.dot(axisNow, b.axisPrev), -1f, 1f));
+            if (math.isnan(yaw) || yaw < 0.3f * dt) yaw = 0f; // Zittern unter 0,3 rad/s treibt keine Schritte
             b.axisPrev = axisNow;
-            b.speed = math.lerp(b.speed, math.length(dT) / math.max(dt, 1e-4f), 1f - math.exp(-8f * dt));
+            b.speed = math.lerp(b.speed, math.abs(moved) / math.max(dt, 1e-4f), 1f - math.exp(-8f * dt));
             float stride = MotionParams.Stride(m, b.speed, s);
-            float stepDist = math.abs(moved) + (math.isnan(yaw) ? 0f : yaw) * AntShape.LegReach * s;
+            float stepDist = math.abs(moved) + yaw * AntShape.LegReach * s;
             b.travel += math.abs(moved);
             b.gaitPhase = math.frac(b.gaitPhase + stepDist / stride);
 

@@ -98,7 +98,7 @@ namespace AntSim
                 float3 fwdG = math.normalizesafe(b.thorax - b.gaster, axis);
                 // Hinterleib: in Ruhe etwas abgesenkt, beim Laufen waagrecht
                 quaternion rotHead = quaternion.LookRotationSafe(fwdT, up);
-                quaternion rotThorax = quaternion.LookRotationSafe(math.normalizesafe(fwdT + fwdG, axis), up);
+                quaternion rotThorax = quaternion.LookRotationSafe(fwdG, up); // Brust dreht nicht mit dem Kopf
                 quaternion rotGaster = quaternion.LookRotationSafe(fwdG, up);
 
                 if (detail[i] != 0 && np + 4 <= partsA.Length && nr + 18 <= rodsA.Length)
@@ -123,7 +123,7 @@ namespace AntSim
                     }
                     // Mandibeln: zwei kurze Zangen vorne am Kopf, öffnen sich leicht beim Tasten/Begegnen
                     float3 side = math.normalizesafe(math.cross(up, fwdT), new float3(1, 0, 0));
-                    float open = gait[i].mode == GaitMode.Meet ? 0.6f : a.state == AntState.Carry ? 0.15f : 0.3f;
+                    float open = gait[i].mode == GaitMode.Meet || b.meetT > 0f ? 0.6f : (a.state == AntState.Carry || a.state == AntState.BroodCarry) ? 0.45f : 0.25f; // beim Tragen um die Last gespreizt
                     for (int sd = -1; sd <= 1; sd += 2)
                     {
                         float3 root = b.head + fwdT * 0.04f * s + side * sd * 0.022f * s - up * 0.012f * s;

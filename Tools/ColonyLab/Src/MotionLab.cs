@@ -108,9 +108,9 @@ namespace ColonyLab
             double strideCycles = 0, strideTime = 0;
             var phasePrev = new float[n];
             int overlapFrames = 0, pairChecks = 0;
-            var bends = new List<double>(); var heights = new List<double>();
+            var bends = new List<double>(); var bendYaw = new List<double>(); var heights = new List<double>();
             var antTip = new List<double>(); var antFwd = new List<double>();
-            long stillFrames = 0, stillAirFrames = 0; var airByMode = new long[40];
+            long stillFrames = 0, stillAirFrames = 0; var airByMode = new long[40]; long meetFrames = 0;
 
             // Fokus-Ameise für den Film: eine laufende Gräberin in der Nähe der Scheibe
             int focus = o.Focus;
@@ -164,7 +164,13 @@ namespace ColonyLab
                     // Körperhaltung: Knick Kopf-Brust-Hinterleib, Höhe der Brust über den Füßen, Füße in der Luft im Stand
                     float3 ax1 = math.normalizesafe(b.head - b.thorax), ax2 = math.normalizesafe(b.thorax - b.gaster);
                     float bend = math.degrees(math.acos(math.clamp(math.dot(ax1, ax2), -1f, 1f)));
-                    bends.Add(bend);
+                    if (md[i] == GaitMode.Walk && b.speed > 0.1f)
+                    {
+                        bends.Add(bend);
+                        float3 p1 = math.normalizesafe(ax1 - b.up * math.dot(ax1, b.up)), p2 = math.normalizesafe(ax2 - b.up * math.dot(ax2, b.up));
+                        bendYaw.Add(math.degrees(math.acos(math.clamp(math.dot(p1, p2), -1f, 1f))));
+                    }
+                    if (b.meetT > 0f) meetFrames++;
                     float3 feetMean = 0; int airFeet = 0;
                     for (int k = 0; k < RigLayout.Legs; k++)
                     {
@@ -316,7 +322,8 @@ namespace ColonyLab
             rep.AppendLine($"- Fußrutschen in der Stützphase: {F(slipMmS, "F2")} mm/s im Mittel (ideal 0)");
             rep.AppendLine($"- Stehende Ameisen (ohne Putzen) mit Fuß in der Luft: {F(100.0 * stillAirFrames / Math.Max(1, stillFrames))} % (Nachsetzen beim Anhalten ist normal)");
             rep.AppendLine($"  (davon je Gang/Zustand: {string.Join(", ", Enumerable.Range(0, 40).Where(x => airByMode[x] > 0).Select(x => $"g{x / 8}/s{x % 8}={airByMode[x]}"))})");
-            rep.AppendLine($"- Knick Kopf-Brust-Hinterleib: Median {F(Med(bends), "F0")}°, 99 % unter {F(P(bends, 0.99), "F0")}° (Hals ±35° + Stielchen ±25°)");
+            rep.AppendLine($"- Fühler-Kontakte Kopf an Kopf (nur Darstellung): {F(100.0 * meetFrames / Math.Max(1, activeFrames))} % der Zeit");
+            rep.AppendLine($"- Knick Kopf-Brust-Hinterleib beim Laufen: Median {F(Med(bends), "F0")}°, 99 % unter {F(P(bends, 0.99), "F0")}° (Hals ±35° + Stielchen ±25°), davon seitlich Median {F(Med(bendYaw), "F0")}°");
             rep.AppendLine($"- Fühlerspitze relativ zum Kopf: {F(Med(antFwd), "F2")} mm voraus, {F(Med(antTip), "F2")} mm über dem Kopf (Median; Ziel: voraus, eher tiefer)");
             rep.AppendLine($"- Brust über der Fuß-Ebene: Median {F(Med(heights), "F2")} mm (Ziel ~0,5 mm)");
             rep.AppendLine($"- Notschritte (Fuß springt): {jumpSum} in {frames} Bildern ({F(jumpSum / Math.Max(1.0, activeFrames) * 100.0, "F2")} je 100 Ameisen-Bilder)");
