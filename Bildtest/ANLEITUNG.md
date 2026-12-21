@@ -1,8 +1,8 @@
-# Bildtest: Unreal 5.8 gegen Unity 6.7
+# Bildtest: Unreal 5.9 gegen Unity 6.7
 
 Dieselbe Szene zweimal: ein echter Nestausschnitt aus unserer Simulation (4 Stunden Kolonie, rund 400 Ameisen,
 Seed 1) im Glaskasten auf einem Holztisch, im Licht eines Zimmers (Fenster + Schreibtischlampe).
-Einmal in **Unreal Engine 5.8** (Lumen, MegaLights) und einmal in **Unity 6.7 URP** (Surface Cache GI).
+Einmal in **Unreal Engine 5.9** (Lumen, MegaLights) und einmal in **Unity 6.7 URP** (Surface Cache GI).
 Sand, Ameisen, Licht, Kameras und Belichtung sind in beiden gleich eingestellt, damit du nur die Engine vergleichst.
 
 Es wird nichts simuliert und nichts bewegt sich: Es geht nur ums Aussehen. Die Simulation selbst bleibt in Unity
@@ -21,20 +21,20 @@ Tipp: Den Ordner nicht zu tief verschachteln (Windows mag keine sehr langen Pfad
 
 ---
 
-## 2. Unreal Engine 5.8
+## 2. Unreal Engine 5.9
 
 ### Installieren (einmalig, ca. 1 Stunde, ca. 60 GB)
 
 1. **Epic Games Launcher** herunterladen und installieren: https://store.epicgames.com/download
 2. Anmelden (kostenloses Epic-Konto).
 3. Links **Unreal Engine** → oben **Bibliothek** → beim gelben **+** neben „Engine-Versionen" klicken →
-   Version **5.8** auswählen → **Installieren**.
+   Version **5.9** auswählen → **Installieren**.
 
 ### Öffnen
 
 1. Im Ordner `Bildtest\Unreal\AntsBildtest` die Datei **AntsBildtest.uproject** doppelklicken.
    - Fragt Windows, womit sie geöffnet werden soll: **Unreal Engine** wählen.
-   - Fragt Unreal nach einer Engine-Version: **5.8** wählen.
+   - Fragt Unreal nach einer Engine-Version: **5.9** wählen.
 2. Beim **ersten Öffnen** dauert es lange (15–45 Minuten): Unreal übersetzt einmalig alle Shader
    (unten rechts läuft ein Zähler „Compiling Shaders"). Das passiert nur einmal.
 3. Danach baut sich die Szene **von selbst** auf (Sand, Ameisen, Glas, Licht, Kameras) und speichert sie.
