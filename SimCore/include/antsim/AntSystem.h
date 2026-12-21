@@ -58,6 +58,11 @@ namespace AntSim
         NativeArray<float> FoodTrail;
         /// [0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.
         NativeArray<float> Recruit;
+        /// Tote Arbeiterinnen (fürs Zeichnen: liegen zusammengekrümmt, werden getragen, Abfallhaufen draußen).
+        NativeArray<Corpse> Corpses;
+        /// [0]: xyz = Mitte des Abfallhaufens (Zelle), w = Leichen darauf (0 = noch keiner).
+        NativeArray<float4> Midden;
+        static constexpr int MaxCorpses = 256;
         /// Ernährung aus der Bewegungsschicht (Nutrition); SimWorld setzt sie vor jedem Tick. Leer = ohne Hunger.
         NativeArray<AntFood> Food;
         NativeArray<float4> FoodSources;

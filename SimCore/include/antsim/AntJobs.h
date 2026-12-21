@@ -77,6 +77,10 @@ namespace AntSim
         byte foodOn = 0;
         float cropCapacity = 0.0f;
 
+        NativeArray<Corpse> corpses;       // [ReadOnly]
+        NativeArray<float4> midden;        // [ReadOnly]
+        int corpseCount = 0;               // liegende Leichen (Stats), 0 = nicht suchen
+
         NativeArray<Ant> ants;
         NativeArray<AntIntent> intents;
 
@@ -85,6 +89,7 @@ namespace AntSim
         static constexpr int ModeRest = 2;
         static constexpr int ModeForage = 3;
         static constexpr int ModeBrood = 4;
+        static constexpr int ModeCorpse = 5;
         /// So lange (s) sucht eine Amme mit Puppe die Puppenkammer, dann legt sie sie im Nest ab.
         static constexpr float BroodCarryMax = 90.0f;
         static constexpr ushort Far = 0xFFFF; // = AntSystem::Far (ushort.MaxValue)
@@ -119,6 +124,8 @@ namespace AntSim
         float TunnelWidthTarget(const Ant& a, int3 c);
         bool InChamber(int3 q, int4 nearK, int count);
         bool ShouldDrop(Ant& a, int3 c, int ci);
+        int FindCorpse(Ant& a, int3 c);
+        bool ShouldDropCorpse(Ant& a, int3 c);
     };
 
     /// Führt die Grab- und Ablege-Wünsche nacheinander aus, legt Duftspuren, plant neue Kammern
@@ -154,6 +161,7 @@ namespace AntSim
         NativeArray<float> recruit;
         /// [0] = verlassenes Gang-Ende (Zellindex), an dem eine Kammer entstehen soll (NestFieldJob), -1 = keins.
         NativeArray<int> tipRequest;
+        NativeArray<Corpse> corpses;
 
         bool InAnyChamber(int3 q);
         /// Neue Kammer planen (entlang der Gänge alle paar Zentimeter, erst klein mit Stufe 0,5).

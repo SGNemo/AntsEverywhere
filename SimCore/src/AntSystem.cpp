@@ -38,6 +38,8 @@ namespace AntSim
         Stats = NativeArray<int>(AntStat::Count);
         FoodTrail = NativeArray<float>(g.ColumnCount());
         Recruit = NativeArray<float>(2);
+        Corpses = NativeArray<Corpse>(MaxCorpses);
+        Midden = NativeArray<float4>(1);
         tipRequest = NativeArray<int>(1);
         tipRequest[0] = -1;
         noFood = NativeArray<AntFood>(1);
@@ -227,6 +229,7 @@ namespace AntSim
             j.ticksPerEgg = (int64_t)math::max(1.0f, s->hatchSeconds / tickSeconds);
             j.cells = soil->Cells; j.chambers = Chambers; j.shapes = ChamberShape;
             j.ants = Ants; j.brood = BroodItems; j.stats = Stats;
+            j.corpses = Corpses; j.midden = Midden; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             Schedule(j, "BroodJob");
         }
 
@@ -258,6 +261,7 @@ namespace AntSim
             j.gait = GaitSpeed;
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
+            j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];
             ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
         }
 
@@ -270,6 +274,7 @@ namespace AntSim
             j.chambers = Chambers; j.shapes = ChamberShape; j.brood = BroodItems;
             j.dt = tickSeconds; j.tick = tick; j.foodOn = (byte)(foodOn ? 1 : 0); j.food = foodOn ? Food : noFood; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.tipRequest = tipRequest;
+            j.corpses = Corpses;
             Schedule(j, "AntApplyJob");
         }
 
@@ -320,6 +325,8 @@ namespace AntSim
         if (Stats.IsCreated()) Stats.Dispose();
         if (FoodTrail.IsCreated()) FoodTrail.Dispose();
         if (Recruit.IsCreated()) Recruit.Dispose();
+        if (Corpses.IsCreated()) Corpses.Dispose();
+        if (Midden.IsCreated()) Midden.Dispose();
         if (tipRequest.IsCreated()) tipRequest.Dispose();
         if (noFood.IsCreated()) noFood.Dispose();
         if (noSources.IsCreated()) noSources.Dispose();
