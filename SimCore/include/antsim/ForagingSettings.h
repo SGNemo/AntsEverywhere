@@ -22,6 +22,7 @@ namespace AntSim
         // --- Gedächtnis (Grüter 2011)
         float memory1 = 0.75f;          // folgt ihrem Gedächtnis nach 1 Besuch
         float memory3 = 0.95f;          // ... nach 3 Besuchen
+        float returnPoor = 0.5f;        // Faktor, mit dem sie zu 0,1-molarem Zucker zurückkehrt, gegen 1-molaren (Annahme)
         float learnDark = 0.2f;         // Chance, im Dunkeln etwas zu lernen (Jones 2019)
         float memorySpeed = 1.3f;       // Tempo mit Gedächtnis plus Spur (Czaczkes 2011)
         // --- Spurlegen: ja oder nein

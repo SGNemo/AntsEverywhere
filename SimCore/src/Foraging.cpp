@@ -42,6 +42,12 @@ namespace AntSim
         return smell[x + grid.size.x * z];
     }
 
+    float ForageView::Taste(const ForageSource& q) const
+    {
+        if (q.kind != ForageSource::Sugar) return 1.0f;
+        return math::saturate(math::log(math::max(1e-4f, q.molar) / 0.1f) / math::log(10.0f));
+    }
+
     float ForageView::Desired(const Ant& a, float volume) const
     {
         float sz = a.size > 0.0f ? a.size : 1.0f;
@@ -173,7 +179,7 @@ namespace AntSim
         if (m.satisfied == 0 || src.kind == ForageSource::Water) return false;
         float q = s.layChance;
         if (src.kind == ForageSource::Protein) q *= s.layProtein;
-        else q *= math::lerp(s.layPoor, 1.0f, math::saturate(math::log(math::max(1e-4f, src.molar) / 0.1f) / math::log(10.0f)));
+        else q *= math::lerp(s.layPoor, 1.0f, Taste(src));
         float t = SmellAt(at);
         q *= 1.0f - s.layOnTrail * t / (t + s.forkK);
         q *= math::max(1.0f / 5.6f, math::exp(-s.crowdHalf * m.encounters));
@@ -224,6 +230,15 @@ namespace AntSim
                 const ForageSource& src = sources[m.source];
                 int3 at = int3(src.pos);
                 bool same = a.foodKnown != 0 && math::cmax(math::abs(at - a.foodMem)) <= 4;
+                // Deutlich fader als ihre gemerkte Stelle: sie legt keine Spur und behält den alten Ort im Kopf
+                int old = a.foodKnown != 0 && !same ? SourceAt(b.goal) : -1;
+                if (old >= 0 && sources[old].kind == src.kind && Taste(src) < Taste(sources[old]) - 0.3f)
+                {
+                    m.lay = 0; m.ev |= ForagerMind::EvNoLay;
+                    a.foodTrip = 1;
+                    minds[i] = m; bio[i] = b;
+                    return;
+                }
                 if (!same) { b.visits = 0; m.bout = 0.0f; m.recruited = m.guide == ForageGuide::Trail ? 1 : 0; }
                 a.foodMem = at;
                 m.bout += 1.0f;
@@ -364,7 +379,7 @@ namespace AntSim
             return;
         }
         int known = a.foodKnown != 0 ? SourceAt(bio[i].goal) : -1;
-        if (a.foodKnown != 0 && (known < 0 || sources[known].kind == m.want) && a.rng.NextFloat() < MemoryChance(s, visits))
+        if (a.foodKnown != 0 && (known < 0 || sources[known].kind == m.want) && a.rng.NextFloat() < MemoryChance(s, visits) * (known < 0 ? 1.0f : math::lerp(s.returnPoor, 1.0f, Taste(sources[known]))))
         {
             m.guide = ForageGuide::Memory;
             // Auch auf dem Hinweg legt sie, wenn der letzte Gang gut war (Beckers 1992)
