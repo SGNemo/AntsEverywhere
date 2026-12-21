@@ -231,15 +231,18 @@ namespace AntSim
 
     int BroodJob::FindNurse(int3 at)
     {
+        int old = 0;
         for (int i = 1; i < ants.Length(); i++)
         {
             Ant a = ants[i];
-            // Ammen tragen die Brut; Innendienst hilft mit (aber keine Sammlerinnen)
-            if (a.state != AntState::Rest || a.age < p.callowAge || a.age >= p.foragerAge || a.broodItem >= 0) continue;
+            // Ammen tragen die Brut; Innendienst hilft mit, Sammlerinnen nur, wenn sonst niemand da ist
+            if (a.state != AntState::Rest || a.age < p.callowAge || a.broodItem >= 0) continue;
             int3 d = math::abs(a.cell - at);
-            if (math::cmax(d) <= 6) return i;
+            if (math::cmax(d) > 6) continue;
+            if (a.age < p.foragerAge) return i;
+            if (old == 0) old = i;
         }
-        return 0;
+        return old;
     }
 
     int3 BroodJob::BroodCell(int3 near, Random& rng, float rMin, float rMax)

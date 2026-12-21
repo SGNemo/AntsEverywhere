@@ -104,28 +104,42 @@ namespace AntSim
         return n;
     }
 
-    int NestGrowth::DigTunnel(SimWorld& w, int3 from, int3 to, Random& rng)
+    bool NestGrowth::DigTunnel(SimWorld& w, int3 from, int3 to, Random& rng)
     {
-        // geschwungener Gang, rund 3 mm weit
+        // geschwungener Gang, rund 3 mm weit. Erst prüfen, ob der ganze Weg grabbar ist (Glas, Gegenstände, Nasszone),
+        // sonst entstünde eine abgeschnittene Kammer; je Versuch ein flacherer Bogen.
+        const GridInfo& g = w.Soil.Grid;
         float3 a = float3(from), b = float3(to), d = b - a;
         float len = math::length(d);
         float3 side = math::normalizesafe(float3(-d.z, 0.0f, d.x));
-        float bend = rng.NextFloat(-0.18f, 0.18f) * len, wave = rng.NextFloat(-1.5f, 1.5f);
-        int steps = math::max(1, (int)(len * 2.0f)), n = 0;
-        for (int s = 0; s <= steps; s++)
+        int steps = math::max(1, (int)(len * 2.0f));
+        for (int attempt = 0; attempt < 6; attempt++)
         {
-            float t = (float)s / (float)steps;
-            float3 p = a + d * t + side * (bend * math::sin(math::PI_F * t) + wave * math::sin(3.0f * math::PI_F * t));
-            int3 c = int3(math::round(p));
-            for (int dz = -1; dz <= 1; dz++)
-            for (int dy = -1; dy <= 1; dy++)
-            for (int dx = -1; dx <= 1; dx++)
+            float flat = 1.0f - 0.2f * (float)attempt;
+            float bend = rng.NextFloat(-0.18f, 0.18f) * len * flat, wave = rng.NextFloat(-1.5f, 1.5f) * flat;
+            for (int pass = 0; pass < 2; pass++) // 0 = prüfen, 1 = graben
             {
-                if (dx * dx + dy * dy + dz * dz > 2) continue;
-                if (Take(w, c + int3(dx, dy, dz))) n++;
+                bool clear = true;
+                for (int s = 0; s <= steps && clear; s++)
+                {
+                    float t = (float)s / (float)steps;
+                    float3 p = a + d * t + side * (bend * math::sin(math::PI_F * t) + wave * math::sin(3.0f * math::PI_F * t));
+                    int3 c = int3(math::round(p));
+                    if (pass == 0)
+                    {
+                        clear = CanDig(w, c) || (g.InBounds(c) && w.Soil.Cells[g.Index(c)] == CellType::Air);
+                        continue;
+                    }
+                    for (int dz = -1; dz <= 1; dz++)
+                    for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (dx * dx + dy * dy + dz * dz <= 2) Take(w, c + int3(dx, dy, dz));
+                }
+                if (!clear) break;
+                if (pass == 1) return true;
             }
         }
-        return n;
+        return false;
     }
 
     int3 NestGrowth::FloorIn(const SimWorld& w, int k, Random& rng)
@@ -221,13 +235,13 @@ namespace AntSim
                 if (math::length(d) < p.chamberSpacing) ok = false;
             }
             if (!ok) { fails++; continue; }
+            if (!DigTunnel(w, a, ci, rng)) { fails++; continue; }
             fails = 0;
             w.Ants.Chambers[free] = float4(float3(ci), 2.0f + (glass ? 0.5f : 0.0f));
             w.Ants.ChamberShape[free] = shape;
             w.Ants.ChamberInfo[free] = float4(0.0f, 0.0f, 0.0f, 1.0f); // Ausgang ist mit dem Gang schon da
             w.Ants.Stats[AntStat::Chambers]++;
             Rooms++;
-            DigTunnel(w, a, ci, rng);
             DigRoom(w, free);
         }
 

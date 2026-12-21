@@ -29,6 +29,7 @@ namespace AntSim
         byte caste = 0;
         byte dormant = 0;      // Larvenruhe: wächst zwar bis zur Reife, verpuppt sich aber erst im nächsten Schub
         byte wintered = 0;     // hat eine Winterruhe hinter sich
+        float fed = 0.0f;      // 0..1 wie gut sie als Larve gefüttert wurde (bestimmt die Größe)
     };
 
     /// Jahresuhr der Königin.
@@ -63,6 +64,16 @@ namespace AntSim
         static float EggsPerDay(const YearSettings& s, const SeasonClock& c, int workers, int brood, float protein, float fertility);
         /// Fruchtbarkeit der Königin (0,67..1,44, fest je Nest-Nummer).
         static float Fertility(uint seed);
+        /// Größe einer frisch geschlüpften Arbeiterin (1 = normal): kleine Kolonie und mageres Larvenfutter geben kleine Tiere.
+        static float HatchSize(const YearSettings& s, float nanitic, int workers, float fed);
+        /// Königin ohne Arbeiterinnen: kehrt zur Brutpflege zurück (Le Lay 2026). true = gerade umgeschaltet.
+        static bool BackToBroodCare(const YearSettings& s, SeasonClock& c, int workers);
+        /// Allein und ohne Reserve: frisst sie jetzt ein eigenes Ei? (je Tag bis zu zwei)
+        static bool EatsEgg(const YearSettings& s, SeasonClock& c, int eggs, int larvae, float days, Random& rng);
+        /// Zusätzliches Risiko je Tag für eine Königin ohne Reserve, ohne Brut und ohne Arbeiterinnen.
+        static float ExhaustedPerDay(const YearSettings& s, const SeasonClock& c, int brood);
+        /// Geht eine Larve bei kühler Temperatur in Ruhe? Risiko je Tag.
+        static float DormancyPerDay(const YearSettings& s, const SeasonClock& c, float temp);
         /// Füttert die Kolonie alle Larven? 0..1
         static float LarvaCare(const YearSettings& s, int workers, int larvae);
         /// Verpuppen sich reife Larven gerade?
@@ -135,7 +146,6 @@ namespace AntSim
         int MaxWorkers = 40000;
         int Gynes = 0, Males = 0, FlownGynes = 0, FlownMales = 0;
         int Born = 0, Died = 0, EggsLaid = 0, EggsEaten = 0;
-        int SmallLeft = 20;        // so viele der nächsten Arbeiterinnen bleiben klein (Gründung)
         float LifeSum = 0.0f;      // Summe der erreichten Lebensalter (Died Tiere)
         float Sugar = 1.0f, Protein = 1.0f; // Versorgung 0..1
         float DietFactor = 1.0f;   // Sterblichkeit durch falsches Futter, siehe YearRules::DietFactor
@@ -188,6 +198,7 @@ namespace AntSim
         SeasonClock Clock;
         NativeArray<BroodBio> Brood;     // Zusatzwerte je Brutstück, gleiche Nummern wie Ants.BroodItems
         NativeArray<Sexual> Sexuals;
+        NativeArray<float> Torpid;       // je Tier (0 = Königin): noch so viele Sekunden in Kälte- oder Hitzestarre
         double YearDay0 = 0.0;           // absoluter Tag beim Start (Tag 0 = 1. Januar im Jahr des Hochzeitsflugs)
         float TempOffset = 0.0f;         // so viel kälter als im Sommer ist es gerade (°C, <= 0): Kalender des Halters
         bool Hibernating = false;        // Winterruhe: kein Sammeln, kein Graben
@@ -218,7 +229,9 @@ namespace AntSim
         void Step(SimWorld& w, float tickSeconds);
         ColonyBalance ToBalance(SimWorld& w);
         void FromBalance(SimWorld& w, const ColonyBalance& c, bool start);
-        bool Hatch(SimWorld& w, int3 cell, float ageDays);
+        bool Hatch(SimWorld& w, int3 cell, float ageDays, float size);
+        void SetRoles(SimWorld& w);
+        void SetTorpor(SimWorld& w, float seconds, bool acclimated);
         int NewBrood(SimWorld& w, byte stage, const BroodBio& bio, uint salt);
         void SetClimate(SimWorld& w);
         void RemoveQueen(SimWorld& w, bool corpse);
@@ -228,7 +241,6 @@ namespace AntSim
         void StepSexuals(SimWorld& w, float days, float seconds);
         void Recount(SimWorld& w);
         void ClearBrood(SimWorld& w, int b);
-        int hatchedSmall = 0;
         Random rng;
         NativeArray<float> ripeWait;     // so lange (s) wartet eine reife Puppe schon auf Schlupfhilfe
     };

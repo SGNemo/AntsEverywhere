@@ -255,7 +255,8 @@ namespace AntSim
         // Hungriges Nest: Ruhende rücken aus der Tiefe zum Eingang vor und warten dort (Mailleux 2011)
         if (forage.on != 0 && self >= 0 && mode == ModeRest && a.state == AntState::Rest && !nurse && !feeder)
         {
-            int wait = forage.WaitDistance(self, a);
+            bool cold = AntUtil::Temperature(p, (float)(initialHeight[grid.Column(a.cell)] - a.cell.y), time) < ts.coldCluster; // Wintertraube geht vor
+            int wait = cold ? 0 : forage.WaitDistance(self, a);
             if (wait > 0 && distOut[ci] != Far)
             {
                 if (distOut[ci] <= wait && !AtSurface(c)) { a.stepLength = p.restPause; return; }
