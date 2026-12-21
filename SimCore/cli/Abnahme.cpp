@@ -183,13 +183,25 @@ namespace
 
     // ---------------------------------------------------------------- Versuch "graben" (Tests 1 und 2)
     // Toffin et al. 2009: feste Gruppe ohne Königin gräbt in frischen Boden. Kleines Terrarium, alle Ameisen von Anfang an.
-    struct DigResult { double areaCm2 = 0, halfH = -1, narrowShare = 0, craterCm2 = 0, newMm3 = 0; bool ok = true; };
+    struct DigResult { double areaCm2 = 0, areaAllCm2 = 0, chamberCm2 = 0, halfH = -1, halfAllH = -1, narrowShare = 0, craterCm2 = 0, newMm3 = 0; bool ok = true; };
 
     DigResult DigRun(const Opt& o, int n, double hours)
     {
         std::string nm = Fmt("graben%d", n);
         Lab L(o, nm.c_str(), {{"sizeX", "100"}, {"sizeY", "120"}, {"sizeZ", "60"}, {"soilHeight", "80"},
                               {"colonyGrows", "false"}, {"antCount", std::to_string(n)}, {"startWorkers", std::to_string(n)}});
+        // Vorgegebene Gründungskammer (im Originalversuch keine) zählt nicht mit: Hohlraum unter der Oberfläche zu Beginn,
+        // gezählt wie AntStat::NestVolume (Luft unterhalb Anfangshöhe − 2).
+        double v0 = 0;
+        {
+            const GridInfo& g = L.w.Soil.Grid;
+            for (int idx = 0; idx < g.CellCount(); idx++)
+            {
+                int3 p = g.Coord(idx);
+                if (L.w.Soil.Cells[idx] == CellType::Air && p.y < L.w.Soil.InitialHeight[g.Column(p)] - 2) v0++;
+            }
+            v0 *= (double)L.CellMm() * L.CellMm() * L.CellMm();
+        }
         std::vector<std::pair<double, double>> series; // (h, mm³)
         std::vector<std::vector<byte>> cellsAt;         // Zellen je Probe (für "ab 60 %")
         L.RunTo(hours, 0.25, [&]() {
@@ -197,13 +209,17 @@ namespace
             cellsAt.emplace_back(L.w.Soil.Cells.data, L.w.Soil.Cells.data + L.w.Soil.Cells.Length());
         });
         DigResult r;
-        double end = series.empty() ? 0 : series.back().second;
+        double endAll = series.empty() ? 0 : series.back().second;
+        double end = std::max(0.0, endAll - v0);
         r.areaCm2 = end / 2.0 / 100.0; // 2-mm-Schicht (Toffin): Fläche = Volumen / 2 mm
+        r.areaAllCm2 = endAll / 2.0 / 100.0;
+        r.chamberCm2 = v0 / 2.0 / 100.0;
         size_t i60 = series.size();
         for (size_t i = 0; i < series.size(); i++)
         {
-            if (r.halfH < 0 && series[i].second >= 0.5 * end && end > 0) r.halfH = series[i].first;
-            if (i60 == series.size() && series[i].second >= 0.6 * end && end > 0) i60 = i;
+            if (r.halfH < 0 && series[i].second - v0 >= 0.5 * end && end > 0) r.halfH = series[i].first;
+            if (r.halfAllH < 0 && series[i].second >= 0.5 * endAll && endAll > 0) r.halfAllH = series[i].first;
+            if (i60 == series.size() && series[i].second - v0 >= 0.6 * end && end > 0) i60 = i;
         }
         // Form: was nach 60 % der Endfläche dazukam, liegt das in Gängen (lichte Weite ≤ 5 mm)?
         if (i60 < series.size())
@@ -238,13 +254,14 @@ namespace
             Row r; r.nr = 1;
             bool areaOk = a.areaCm2 >= 12.0 && a.areaCm2 <= 28.0;     // 20 cm² ± 40 %
             bool halfOk = a.halfH >= 7.0 && a.halfH <= 14.0;          // 9–12 h ± 2 h
-            r.ist = Fmt("50 Ameisen: %.1f cm² nach %.0f h, halbe Fläche nach %.1f h", a.areaCm2, hours, a.halfH);
-            r.note = "Toleranz 12–28 cm², halbe Fläche 7–14 h";
+            r.ist = Fmt("50 Ameisen: %.1f cm² selbst gegraben nach %.0f h, halbe Fläche nach %.1f h (alte Messung mit Gründungskammer %.1f cm²: %.1f cm², halbe nach %.1f h)",
+                        a.areaCm2, hours, a.halfH, a.chamberCm2, a.areaAllCm2, a.halfAllH);
+            r.note = "Messung geändert (22.12.): ohne die vorgegebene Gründungskammer, die es im Originalversuch nicht gab; Toleranz 12–28 cm², halbe Fläche 7–14 h";
             if (o.full)
             {
                 DigResult b = DigRun(o, 300, hours);
                 bool bOk = b.areaCm2 >= 45.0 && b.areaCm2 <= 105.0;
-                r.ist += Fmt("; 300 Ameisen: %.1f cm², halbe nach %.1f h", b.areaCm2, b.halfH);
+                r.ist += Fmt("; 300 Ameisen: %.1f cm², halbe nach %.1f h (alt: %.1f cm²)", b.areaCm2, b.halfH, b.areaAllCm2);
                 r.note += "; 300: 45–105 cm²";
                 areaOk = areaOk && bOk;
             }
