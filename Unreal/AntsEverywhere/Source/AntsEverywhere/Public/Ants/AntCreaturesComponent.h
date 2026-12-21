@@ -47,7 +47,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> HoneyMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> GrainMaterial;
 
-	/// Ein Bild: Körper bewegen (BodyDt Sekunden Sim-Zeit), Beine auswählen und stellen, Instanzen setzen.
+	/// Ein Bild: Körper bewegen (BodyDt Sekunden Sim-Zeit; BodyDt < 0 = Körper schon bewegt, ScheduleBodies
+	/// überspringen), Beine auswählen und stellen, Instanzen setzen.
 	/// CameraSim = Kamera in Simulations-Koordinaten (cm), CallowAge = AntSettings.callowAge.
 	void UpdateCreatures(AntSim::SimWorld& World, AntSim::AntRigSystem& Rig, const AntSim::CutInfo& Cut, float BodyDt,
 	                     const AntSim::float3& CameraSim, float CallowAge, float EggSeconds, float LarvaSeconds, float PupaSeconds);
