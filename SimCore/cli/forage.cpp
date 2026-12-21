@@ -1,5 +1,5 @@
 // antsim forage: misst die Futtersuche gegen die Zahlen aus dem Studien-Dokument.
-//   antsim forage [--hours H] [--seed N] [--ants N] [--every MIN] [--hungry] [--set name=wert]...   Verlauf einer Kolonie
+//   antsim forage [--hours H] [--seed N] [--ants N] [--every MIN] [--hungry] [--serial] [--set name=wert]...   Verlauf einer Kolonie
 //   antsim forage --test   Wahlformel, Gedächtnis, Wunschvolumen, Zerfall, starke Spur gegen keine Spur
 #include "antsim/SimWorld.h"
 #include "antsim/SettingsTable.h"
@@ -138,6 +138,7 @@ int ForageMain(int argc, char** argv, int start)
         const char* v = i + 1 < argc ? argv[i + 1] : "";
         if (a == "--test") test = true;
         else if (a == "--hungry") hungry = true;
+        else if (a == "--serial") Jobs::Parallel = false;
         else if (a == "--hours") { hours = std::atof(v); i++; }
         else if (a == "--every") { every = std::atof(v); i++; }
         else if (a == "--seed") { seed = (uint)std::atoi(v); i++; }

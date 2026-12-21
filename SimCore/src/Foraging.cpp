@@ -349,7 +349,7 @@ namespace AntSim
         }
         else
         {
-            if (m.want == ForageSource::Sugar && exitTrail > 0.15f && a.rng.NextFloat() < s.naiveCap * TrailResponse(s, exitTrail) && FollowTrail(a, m, c, true)) m.guide = ForageGuide::Trail;
+            if (m.want == ForageSource::Sugar && exitTrail > 0.15f && a.rng.NextFloat() < s.trailFollow * TrailResponse(s, exitTrail) && FollowTrail(a, m, c, true)) m.guide = ForageGuide::Trail;
             if (m.guide == ForageGuide::Search) { m.dir = float3::zero(); m.commit = 0; }
         }
         m.first = m.guide;
