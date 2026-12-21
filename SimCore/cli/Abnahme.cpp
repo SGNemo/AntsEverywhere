@@ -73,7 +73,7 @@ namespace
             {14, "jahresuhr", "Jahresuhr", "Eiablage endet von selbst; nach ~3 Monaten Kälte beginnt sie binnen 1–2 Wochen neu", {"yearOn"}, "jahr", true},
             {15, "ruhe", "Ruhe", "Innendienst: ein dichter, stabiler Haufen; Sammlerinnen: mehrere kleine", {}, "ruhe"},
             {16, "hygiene", "Hygiene", "1–4 Toiletten in Kammerecken; Tote nach 1–6 d zu 80 % hinausgetragen", {"hygieneOn"}, "hygiene"},
-            {17, "verkehr", "Verkehr", "Gabelung bis 1,5 mm: beide Äste genutzt; breite Gabelung: fast alle einen Ast", {}, ""},
+            {17, "verkehr", "Verkehr", "Gabelung bis 1,5 mm: beide Äste genutzt; breite Gabelung: fast alle einen Ast", {}, "verkehr"},
         };
         return t;
     }
@@ -548,10 +548,141 @@ namespace
         return {r};
     }
 
+    // ---------------------------------------------------------------- Versuch "verkehr" (Test 17)
+    // Nachbau von Dussutour 2004 als Tunnel: Zwischen Nesteingang und Zuckerschale steht eine Wand aus festen Zellen
+    // (Solid) über die ganze Breite und Höhe des Terrariums. Durch sie führt ein Gang, der sich in zwei gleich lange Äste
+    // teilt und wieder vereint. 150 hungrige Arbeiterinnen, Z = 1. Gezählt wird, wie oft eine Ameise die Mitte jedes
+    // Asts betritt. Schmal = 2 Zellen (2 mm) breit, 3 hoch (1 Zelle ist für die Ameisen nicht begehbar); breit = 5 Zellen breit, 3 hoch.
+    // Bestanden (Annahme nach Dussutour: schmal ~ gleich verteilt, breit > 80 % auf einem Ast): schmal größter Ast
+    // ≤ 70 %, breit ≥ 80 %, je mindestens 20 Durchgänge.
+    struct ForkResult { int a = 0, b = 0; bool built = false; std::string why; };
+
+    ForkResult ForkRun(const Opt& o, int width, int height, double hours)
+    {
+        std::string nm = Fmt("verkehr%d", width);
+        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        ForkResult r;
+        const GridInfo& g = w.Soil.Grid;
+        int3 e = w.Ants.NestEntrance;
+        float3 f = float3(-1.0f);
+        if (w.Habitat.Items.IsCreated())
+            for (int i = 0; i < w.Habitat.Items.Length(); i++)
+                if (w.Habitat.Items[i].kind == HabitatItem::SugarWater) f = w.Habitat.Items[i].pos;
+        if (f.x < 0) { r.why = "keine Zuckerschale (habitatOn?)"; return r; }
+        // Achse: die längere Richtung zwischen Eingang und Schale
+        bool alongX = math::abs(f.x - e.x) >= math::abs(f.z - e.z);
+        int ea = alongX ? e.x : e.z, fa = (int)(alongX ? f.x : f.z);
+        int el = alongX ? e.z : e.x, fl = (int)(alongX ? f.z : f.x);
+        const int T = 24, D = std::max(6, width + 4), H = height;
+        if (std::abs(fa - ea) < T + 16) { r.why = Fmt("Schale zu nah am Eingang (%d Zellen)", std::abs(fa - ea)); return r; }
+        int dir = fa > ea ? 1 : -1;
+        int a0 = (ea + fa) / 2 - dir * T / 2; // Wand von a0 bis a0 + dir*(T-1)
+        int across = alongX ? g.size.z : g.size.x;
+        auto cell = [&](int a, int l, int y) { return alongX ? int3(a, y, l) : int3(l, y, a); };
+        // 1. Wand: alles fest, außer gegrabenem Nest unter der Oberfläche
+        for (int k = 0; k < T; k++)
+            for (int l = 0; l < across; l++)
+                for (int y = 0; y < g.size.y; y++)
+                {
+                    int3 p = cell(a0 + dir * k, l, y);
+                    int idx = g.Index(p);
+                    if (w.Soil.Cells[idx] == CellType::Air && y < w.Soil.InitialHeight[g.Column(p)] - 2) continue;
+                    w.Soil.Cells[idx] = CellType::Solid;
+                }
+        // 2. Gang: Stamm 4, Äste (Abstand D zur Mitte), Stamm 4. Gerade Mittellinie quer in der Mitte zwischen Eingang
+        // und Schale, mit Platz für beide Äste, damit keiner kürzer ist oder in Richtung Schale zeigt.
+        int lMid = math::clamp((el + fl) / 2, D + width + 2, across - D - width - 3);
+        auto offset = [&](int k) -> int {
+            if (k < 4 || k >= T - 4) return 0;
+            if (k < 8) return (k - 3) * D / 4;
+            if (k >= T - 8) return (T - 4 - k) * D / 4;
+            return D;
+        };
+        std::vector<int3> gateA, gateB;
+        for (int b = -1; b <= 1; b += 2)
+        {
+            int prev = 0;
+            for (int k = 0; k < T; k++)
+            {
+                int a = a0 + dir * k;
+                int lc = lMid;
+                int off = b * offset(k);
+                int lo = std::min(prev, off), hi = std::max(prev, off);
+                prev = off;
+                for (int lo2 = lo; lo2 <= hi; lo2++)
+                    for (int dl = -(width - 1) / 2; dl <= width / 2; dl++)
+                    {
+                        int l = math::clamp(lc + lo2 + dl, 1, across - 2);
+                        int3 col = cell(a, l, 0);
+                        int floorY = w.Soil.InitialHeight[g.Column(col)];
+                        for (int y = floorY + 1; y <= std::min(g.size.y - 1, floorY + H); y++)
+                        {
+                            int3 p = cell(a, l, y);
+                            w.Soil.Cells[g.Index(p)] = CellType::Air;
+                            if (k == T / 2) (b < 0 ? gateA : gateB).push_back(p);
+                        }
+                    }
+            }
+        }
+        w.Soil.UpdateHeightMapNow();
+        w.Soil.MarkAllDirty();
+        // Ameisen, die jetzt in der Wand stecken, an den Eingang setzen; alle hungrig
+        for (int i = 1; i < w.Ants.Ants.Length(); i++)
+        {
+            Ant& a = w.Ants.Ants[i];
+            if (a.state == AntState::Unborn) continue;
+            if (g.InBounds(a.cell) && w.Soil.Cells[g.Index(a.cell)] == CellType::Solid) { a.cell = e; a.prev = e; a.progress = 0.0f; }
+        }
+        for (int i = 1; i < w.Motion.Food.Food.Length(); i++)
+        {
+            w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f;
+            if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].hungerSeen = 0.8f;
+        }
+        r.built = true;
+        auto inGate = [&](const std::vector<int3>& gate, int3 c) { for (const int3& q : gate) if (math::all(q == c)) return true; return false; };
+        // Ein Durchgang zählt einmal je Gang durch die Wand: erst wieder, wenn die Ameise die Wand verlassen hat.
+        std::vector<byte> counted(w.Ants.Ants.Length(), 0);
+        int lo = std::min(a0, a0 + dir * (T - 1)), hi = std::max(a0, a0 + dir * (T - 1));
+        long long end = w.Tick + (long long)(hours * 3600.0 / SimWorld::TickSeconds);
+        while (w.Tick < end)
+        {
+            w.Step(1);
+            for (int i = 1; i < w.Ants.Ants.Length(); i++)
+            {
+                int3 c = w.Ants.Ants[i].cell;
+                int ac = alongX ? c.x : c.z;
+                if (ac < lo || ac > hi) { counted[i] = 0; continue; }
+                if (counted[i]) continue;
+                byte now = inGate(gateA, c) ? 1 : inGate(gateB, c) ? 2 : 0;
+                if (now) { (now == 1 ? r.a : r.b)++; counted[i] = 1; }
+            }
+        }
+        return r;
+    }
+
+    std::vector<Row> RunVerkehr(const Opt& o, const std::vector<int>&)
+    {
+        double h = o.quick ? 1.0 : 2.0;
+        ForkResult n = ForkRun(o, 2, 3, h), wd = ForkRun(o, 5, 3, h);
+        Row r; r.nr = 17;
+        if (!n.built || !wd.built) { r.st = St::Missing; r.note = "Aufbau nicht möglich: " + (n.built ? wd.why : n.why); return {r}; }
+        auto share = [](const ForkResult& x) { int t = x.a + x.b; return t > 0 ? (double)std::max(x.a, x.b) / t : 0.0; };
+        r.ist = Fmt("schmal (2 mm): %d / %d Durchgänge, größter Ast %.0f %%; breit (5 mm): %d / %d, größter Ast %.0f %%",
+                    n.a, n.b, 100 * share(n), wd.a, wd.b, 100 * share(wd));
+        r.note = "Tunnel-Gabel in einer Wand zwischen Nest und Zuckerschale; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Durchgänge";
+        if (share(wd) < 0.80) r.note += "; breit teilt sich zu gleich auf: die Duftspur verstärkt einen Ast nicht genug (Futtersuche, Paket I)";
+        if (o.quick) r.note += "; --quick: 1 statt 2 h";
+        bool ok = n.a + n.b >= 20 && wd.a + wd.b >= 20 && share(n) <= 0.70 && share(wd) >= 0.80;
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
     using RunFn = std::vector<Row> (*)(const Opt&, const std::vector<int>&);
     const std::map<std::string, RunFn>& Runs()
     {
-        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}};
+        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}, {"verkehr", RunVerkehr}};
         return r;
     }
 
