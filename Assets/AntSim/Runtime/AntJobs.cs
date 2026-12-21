@@ -19,7 +19,10 @@ namespace AntSim
         public int3 nestEntrance;
         /// <summary>0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf, Gänge zu graben (Grab-Stopp).</summary>
         public float digDemand;
+        /// <summary>0..1: Wie viel Tiefe fehlt dem Nest noch? Echte Nester sind nach wenigen Tagen tief, danach wachsen die Kammern.</summary>
+        public float deepen;
         public CrowdGrid crowdGrid;
+        [ReadOnly] public NativeArray<Brood> brood;
 
         [ReadOnly] public NativeArray<byte> cells;
         [ReadOnly] public NativeArray<int> crowd;
@@ -53,9 +56,26 @@ namespace AntSim
             Ant a = ants[i];
             var intent = new AntIntent { action = AntIntent.None, target = -1, moved = 0 };
 
-            if (a.state == AntState.Unborn || a.state == AntState.Queen)
+            if (a.state == AntState.Unborn)
             {
-                intents[i] = intent; // noch nicht geschlüpft / die Königin bleibt bei der Brut
+                intents[i] = intent; // noch nicht geschlüpft
+                return;
+            }
+            if (a.state == AntState.Queen)
+            {
+                // Die Königin bleibt in der Brutkammer. Ist die Brutkammer umgezogen (tiefer), läuft sie langsam hinterher.
+                int qi = grid.Index(a.cell);
+                if (distBrood[qi] != 0 && distBrood[qi] != Far)
+                {
+                    a.progress += p.antSpeed * a.pace * dt / (math.max(a.stepLength, 0.1f) * grid.cell);
+                    if (a.progress >= 1f)
+                    {
+                        a.progress = 0f;
+                        Arrive(ref a, ref intent, true, false);
+                    }
+                    ants[i] = a;
+                }
+                intents[i] = intent;
                 return;
             }
             a.age += dt;
@@ -134,7 +154,7 @@ namespace AntSim
             {
                 // Puppe in der Puppenkammer auf den Boden legen (oder nach langer Suche irgendwo im Nest)
                 bool floor = c.y == 0 || cells[grid.Index(c + new int3(0, -1, 0))] != CellType.Air;
-                if (floor && (distPupa[ci] == 0 || (a.carryTime > BroodCarryMax && !AtSurface(c))))
+                if (floor && (BroodField(a)[ci] == 0 || (a.carryTime > BroodCarryMax && !AtSurface(c))))
                 {
                     intent.action = AntIntent.DropBrood;
                     intent.target = ci;
@@ -142,7 +162,7 @@ namespace AntSim
                     return;
                 }
             }
-            else if (a.state == AntState.Forage) { }
+            else if (a.state == AntState.Forage || a.state == AntState.Queen) { }
             else if (ShouldDrop(ref a, c, ci))
             {
                 intent.action = AntIntent.Drop;
@@ -151,10 +171,12 @@ namespace AntSim
                 return;
             }
 
-            int mode = a.state == AntState.Carry ? ModeCarry : a.state == AntState.Rest ? ModeRest :
+            int mode = a.state == AntState.Carry ? ModeCarry : a.state == AntState.Rest || a.state == AntState.Queen ? ModeRest :
                        a.state == AntState.Forage ? ModeForage : a.state == AntState.BroodCarry ? ModeBrood : ModeWork;
             bool returning = mode == ModeForage && a.carryTime >= p.forageTime;
-            NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage ? distOut : mode == ModeBrood ? distPupa : nurse ? distBrood : distRest;
+            // Ammen verteilen sich auf Brutkammer (Königin, Eier, Larven) und Puppenkammer
+            NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage ? distOut : mode == ModeBrood ? BroodField(a) :
+                                        nurse ? ((math.asuint(a.threshold) & 1u) == 0 || a.state == AntState.Queen ? distBrood : distPupa) : distRest;
             int dHere = field[ci];
             bool home = mode == ModeRest && dHere == 0; // ruht schon in ihrer Kammer
 
@@ -271,6 +293,10 @@ namespace AntSim
         }
 
         bool AtSurface(int3 c) => AntUtil.AtSurface(grid, heightMap, initialHeight, c);
+
+        /// <summary>Wohin trägt eine Amme ihr Stück Brut? Puppen in die Puppenkammer, Eier und Larven zur Königin.</summary>
+        NativeArray<ushort> BroodField(in Ant a) =>
+            a.broodItem >= 0 && a.broodItem < brood.Length && brood[a.broodItem].stage != Brood.Pupa ? distBrood : distPupa;
 
         /// <summary>Zählt freie Zellen im Würfel mit Radius r um c (ohne c selbst). Glas zählt mit glassWeight.</summary>
         float Openness(int3 c, int r, float glassWeight)
@@ -429,11 +455,12 @@ namespace AntSim
                 if (facing < 0.4f) continue; // nur was vor dem Kopf liegt, nicht seitlich oder hinten
                 // Grabduft (Khuong 2016): gegraben wird fast nur dort, wo kürzlich schon gegraben wurde (Gang-Spitzen).
                 // Alte Gangwände riechen nicht mehr, dort entsteht nur selten ein neuer Seitengang.
-                float localPher = p.branchChance + p.digPheromoneBoost * math.max(digPher[ci], digPher[ni]);
+                // Solange das Nest noch nicht tief ist, entstehen kaum Seitengänge: erst runter, dann in die Breite.
+                float localPher = p.branchChance * (1f - 0.8f * deepen) + p.digPheromoneBoost * math.max(digPher[ci], digPher[ni]);
                 float prob = p.digChance * a.eagerness * localPher * moist * crowdFactor * digDemand;
                 prob *= math.exp(p.forwardDig * facing); // genau vor dem Kopf am liebsten
                 // Neigung: echte Gänge laufen meist schräg nach unten, selten senkrecht, fast nie nach oben.
-                float sl = dir.y - p.slope;
+                float sl = dir.y - math.lerp(p.slope, p.deepSlope, deepen);
                 prob *= math.exp(-sl * sl / p.slopeWidth);
                 if (dy < 0 && n.y < p.bottomMargin) prob *= 0.05f; // nicht bis auf den Glasboden
                 if (t == CellType.Loose) prob *= 1.5f;
@@ -576,8 +603,10 @@ namespace AntSim
         {
             int resting = math.max(1, stats[AntStat.Resting]);
             float need = 1f + 8f * math.saturate(stats[AntStat.Homeless] / (float)resting);
-            if (a.rng.NextFloat() >= p.chamberChance * need) return;
             int depth = initialHeight[grid.Column(dug)] - dug.y;
+            // Kammern eher in der Tiefe (dort liegt bei echten Nestern der meiste Hohlraum)
+            float depthFrac = math.saturate(depth / math.max(1f, 0.8f * initialHeight[grid.Column(dug)]));
+            if (a.rng.NextFloat() >= p.chamberChance * need * (0.4f + 1.2f * depthFrac)) return;
             if (depth < p.chamberMinDepth) return;
             if (dug.y < p.bottomMargin * 0.5f + p.chamberHeight + 1) return;
             int free = -1;
@@ -850,9 +879,11 @@ namespace AntSim
                     Ant c = ants[br.carrier];
                     if (c.state != AntState.BroodCarry || c.broodItem != b) br.carrier = 0;
                 }
-                // Puppen umlagern: Ammen tragen sie in die Puppenkammer (höher, trockener, wärmer).
-                else if (br.stage == Brood.Pupa && pupaCh.w > 0f && !ChamberUtil.Inside(br.cell, pupaCh, pupaSh) &&
-                         moveRng.NextFloat() < p.broodMoveRate * dt)
+                // Brut umlagern: Puppen in die Puppenkammer, Eier und Larven zur Königin in die Brutkammer
+                // (zieht die Brutkammer um, wandert die Brut mit).
+                else if (moveRng.NextFloat() < p.broodMoveRate * dt &&
+                         (br.stage == Brood.Pupa ? pupaCh.w > 0f && !ChamberUtil.Inside(br.cell, pupaCh, pupaSh)
+                                                 : !ChamberUtil.Inside(br.cell, chambers[0], shapes[0])))
                 {
                     int carrier = FindNurse(br.cell);
                     if (carrier > 0)
@@ -1130,6 +1161,32 @@ namespace AntSim
                 float cur = pk > 0 ? initialHeight[grid.Column((int3)chambers[pk].xyz)] - chambers[pk].y : 0f;
                 if (pk == 0 || -bestDepth > cur + p.pupaChamberSwitch) pk = bestK;
             }
+            // Umzug der Brutkammer: Wächst die Kolonie, zieht die Königin in eine deutlich tiefere, fertige Kammer mit
+            // genug Platz. Die Kammer-Daten werden getauscht (Brutkammer ist immer Kammer 0); die Königin läuft
+            // hinterher, Ammen tragen Eier und Larven nach (BroodJob).
+            if (stats[AntStat.Hatched] >= p.queenMoveWorkers)
+            {
+                float d0 = initialHeight[grid.Column((int3)chambers[0].xyz)] - chambers[0].y;
+                int best = -1;
+                float bestD = d0 + p.queenMoveDepth;
+                for (int k = 1; k < chambers.Length; k++)
+                {
+                    float4 ch = chambers[k];
+                    if (ch.w <= 0f || k == pk) continue;
+                    float4 inf = info[k];
+                    bool done = inf.y >= 0.85f * inf.x && shapes[k].w >= 0.6f;
+                    float depth = initialHeight[grid.Column((int3)ch.xyz)] - ch.y;
+                    if (!done || inf.z + p.queenVolume + 20f * p.broodVolume > inf.y || depth < bestD) continue;
+                    bestD = depth; best = k;
+                }
+                if (best > 0)
+                {
+                    float4 t = chambers[0]; chambers[0] = chambers[best]; chambers[best] = t;
+                    t = shapes[0]; shapes[0] = shapes[best]; shapes[best] = t;
+                    t = info[0]; info[0] = info[best]; info[best] = t;
+                    stats[AntStat.QueenMoves] = stats[AntStat.QueenMoves] + 1;
+                }
+            }
             stats[AntStat.PupaChamber] = pk;
 
             // 3. Weg-Wissen erneuern (Breitensuche durch die Gänge)
@@ -1172,10 +1229,9 @@ namespace AntSim
             if (n == 0) n = Seed(0, distRest, queueRest, n);
             queueLen[1] = Bfs(distRest, queueRest, n);
 
-            //    zur Brut (Ammen): Brutkammer und Puppenkammer
+            //    zur Brutkammer (Königin, Eier, Larven; die Hälfte der Ammen)
             Reset(distBrood, queueBrood, 2);
             n = Seed(0, distBrood, queueBrood, 0);
-            if (pk > 0) n = Seed(pk, distBrood, queueBrood, n);
             queueLen[2] = Bfs(distBrood, queueBrood, n);
 
             //    zur Puppenkammer (Ammen, die eine Puppe tragen)
@@ -1337,15 +1393,21 @@ namespace AntSim
 
         public void Execute()
         {
-            int volume = 0;
+            int volume = 0, maxDepth = 0;
             for (int z = 0; z < grid.size.z; z++)
             for (int y = 0; y < grid.size.y; y++)
             for (int x = 0; x < grid.size.x; x++)
             {
                 // die obersten 2 mm zählen nicht (Unebenheiten der Oberfläche)
-                if (y < initialHeight[x + grid.size.x * z] - 2 && cells[grid.Index(x, y, z)] == CellType.Air) volume++;
+                int ih = initialHeight[x + grid.size.x * z];
+                if (y < ih - 2 && cells[grid.Index(x, y, z)] == CellType.Air)
+                {
+                    volume++;
+                    maxDepth = math.max(maxDepth, ih - y);
+                }
             }
             stats[AntStat.NestVolume] = volume;
+            stats[AntStat.MaxDepth] = maxDepth;
         }
     }
 

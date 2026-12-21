@@ -53,6 +53,9 @@ namespace AntSim
         public int3 NestEntrance { get; private set; }
         /// <summary>0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf, Gänge zu graben (Grab-Stopp).</summary>
         public float DigDemand { get; private set; } = 1f;
+        /// <summary>0..1: Wie viel Tiefe fehlt dem Nest noch? (erst tief, dann breit)</summary>
+        public float Deepen { get; private set; } = 1f;
+        int soilTop;
 
         NativeArray<AntIntent> intents;
         NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueLen;
@@ -76,6 +79,8 @@ namespace AntSim
             this.seed = seed;
             p = AntParams.From(s);
             grid = soil.Grid;
+            soilTop = math.max(1, soil.SoilTop);
+            Deepen = 1f;
             var g = grid;
             DigPher = new NativeArray<float>(g.CellCount, Allocator.Persistent);
             TrailPher = new NativeArray<float>(g.CellCount, Allocator.Persistent);
@@ -291,7 +296,7 @@ namespace AntSim
             h = new AntDecideJob
             {
                 grid = g, p = p, dt = tickSeconds, nestEntrance = NestEntrance,
-                digDemand = DigDemand, crowdGrid = CrowdGrid, crowd = Crowd, chambers = Chambers, shapes = ChamberShape,
+                digDemand = DigDemand, deepen = Deepen, brood = BroodItems, crowdGrid = CrowdGrid, crowd = Crowd, chambers = Chambers, shapes = ChamberShape,
                 cells = soil.Cells, moisture = soil.Moisture, digPher = DigPher, trailPher = TrailPher, buildPher = BuildPher,
                 distOut = DistOut, distRest = DistRest, distBrood = DistBrood, distPupa = DistPupa, exitMark = ExitMark,
                 heightMap = soil.HeightMap, initialHeight = soil.InitialHeight, ants = Ants, intents = intents,
@@ -330,6 +335,7 @@ namespace AntSim
             int volume = Stats[AntStat.NestVolume];
             if (volume <= 0) return; // noch nicht gemessen
             DigDemand = math.saturate((1f - volume / NestTarget) * 4f);
+            Deepen = math.saturate(1f - Stats[AntStat.MaxDepth] / (Settings.targetDepth * soilTop));
         }
 
         public void Dispose()
