@@ -351,7 +351,7 @@ def xray_material():
         (expr(m, unreal.MaterialExpressionCameraVectorWS, -800, 0), "V"),
         (scalar_param(m, "SoilTop", SOIL, -800, 100), "SoilTop"),
         (scalar_param(m, "DepthRange", 10.0, -800, 200), "DepthRange"),
-        (scalar_param(m, "Strength", 1.0, -800, 300), "Strength"),
+        (scalar_param(m, "Strength", 0.35, -800, 300), "Strength"),
     )
     for src, name in srcs:
         if not MEL.connect_material_expressions(src, "", cu, name):
@@ -380,10 +380,31 @@ def glass_material():
         m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
     except Exception as e:  # noqa: BLE001
         warn("Glas-Lichtmodus: %s" % e)
+    # Glas nicht von der Makro-Unschärfe verwischen lassen
+    try:
+        m.set_editor_property("translucency_pass", unreal.MaterialTranslucencyPass.MTP_AFTER_DOF)
+    except Exception as e:  # noqa: BLE001
+        warn("Glas nach Unschärfe: %s" % e)
+    # Nah an der Kamera wird die Scheibe unsichtbar (wie ein Auge direkt am Glas): ab 8 cm voll, unter 1 cm weg.
+    pd = expr(m, unreal.MaterialExpressionPixelDepth, -900, 150)
+    sub = expr(m, unreal.MaterialExpressionSubtract, -750, 150)
+    sub.set_editor_property("const_b", 1.0)
+    div = expr(m, unreal.MaterialExpressionDivide, -620, 150)
+    div.set_editor_property("const_b", 7.0)
+    sat = expr(m, unreal.MaterialExpressionSaturate, -500, 150)
+    MEL.connect_material_expressions(pd, "", sub, "A")
+    MEL.connect_material_expressions(sub, "", div, "A")
+    MEL.connect_material_expressions(div, "", sat, "")
+    op = expr(m, unreal.MaterialExpressionMultiply, -350, 100)
+    op.set_editor_property("const_b", 0.03)
+    MEL.connect_material_expressions(sat, "", op, "A")
+    sp = expr(m, unreal.MaterialExpressionMultiply, -350, 300)
+    sp.set_editor_property("const_b", 0.25)
+    MEL.connect_material_expressions(sat, "", sp, "A")
     MEL.connect_material_property(const3(m, (0.9, 0.95, 0.95), -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
-    MEL.connect_material_property(const1(m, 0.05, -400, 100), "", unreal.MaterialProperty.MP_OPACITY)
-    MEL.connect_material_property(const1(m, 0.02, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(const1(m, 0.5, -400, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
+    MEL.connect_material_property(const1(m, 0.0, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(sp, "", unreal.MaterialProperty.MP_SPECULAR)
     return finish(m)
 
 
@@ -430,7 +451,11 @@ def backdrop_material(cube):
     except Exception:  # noqa: BLE001
         pass
     MEL.connect_material_expressions(neg, "", ts, "UVs")
-    MEL.connect_material_property(ts, "RGB", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # Zimmer gedimmt: abends, nur die Lampe strahlt das Terrarium an
+    dim = expr(m, unreal.MaterialExpressionMultiply, -250, 0)
+    MEL.connect_material_expressions(ts, "RGB", dim, "A")
+    MEL.connect_material_expressions(scalar_param(m, "Brightness", 0.1, -450, 250), "", dim, "B")
+    MEL.connect_material_property(dim, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return finish(m)
 
 
@@ -549,7 +574,7 @@ def build():
     if hdri is not None:
         setp(sc, "source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
         setp(sc, "cubemap", hdri)
-    setp(sc, "intensity", 1.0)
+    setp(sc, "intensity", 0.2)  # Zimmer nur schwach, Hauptlicht ist die Lampe
     try:
         sc.recapture_sky()
     except Exception:  # noqa: BLE001
@@ -560,7 +585,7 @@ def build():
     # Sim-Richtung (0,45; -0,57; 0,68) = Unreal (z, x, y)
     sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.68, 0.45, -0.57)), "Licht_Fenster")
     lc = sun.light_component
-    setp(lc, "intensity", 4.7)
+    setp(lc, "intensity", 0.6)  # Fenster nur noch als schwaches Fülllicht
     setp(lc, "light_source_angle", 0.53)
     setp(lc, "light_color", unreal.Color(242, 250, 255, 255))
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
@@ -575,7 +600,7 @@ def build():
     pc = lamp.light_component
     setp(pc, "intensity_units", unreal.LightUnits.CANDELAS)
     dist_m = math.dist((lamp_pos.x, lamp_pos.y, lamp_pos.z), (lamp_target.x, lamp_target.y, lamp_target.z)) / 100.0
-    setp(pc, "intensity", 3.77 * dist_m * dist_m)
+    setp(pc, "intensity", 7.5 * dist_m * dist_m)  # ~7,5 lx auf der Scheibe: die Lampe ist das Hauptlicht
     setp(pc, "outer_cone_angle", 38.0)
     setp(pc, "inner_cone_angle", 20.0)
     setp(pc, "source_radius", 2.0)
@@ -596,6 +621,7 @@ def build():
         c.set_static_mesh(sphere)
         bg.set_actor_scale3d(V(60, 60, 60))
         c.set_material(0, m_zimmer)
+        bg.set_editor_property("tags", [unreal.Name("AE_Zimmer")])  # Röntgen-Modus blendet ihn aus (AAntTerrarium::ApplyXRayLighting)
         for prop, val in (("cast_shadow", False), ("affect_dynamic_indirect_lighting", False),
                           ("affect_distance_field_lighting", False), ("visible_in_ray_tracing", False)):
             try:

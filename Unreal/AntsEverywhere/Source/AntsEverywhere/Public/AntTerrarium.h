@@ -46,6 +46,10 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bShowPheromones = false;
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bXRay = false;
+	/// Im Röntgen-Modus wird das Raumlicht auf diesen Anteil gedimmt und das Zimmer ausgeblendet, damit die Gänge sichtbar bleiben.
+	UPROPERTY(EditAnywhere, Category = "Ansicht") float XRayLightScale = 0.06f;
+	/// Helligkeit der Röntgen-Gänge (Material-Parameter Strength).
+	UPROPERTY(EditAnywhere, Category = "Ansicht") float XRayStrength = 0.35f;
 	/// Aus = einfarbiger Sand (schneller, zeigt die Form deutlicher).
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bRealisticSand = true;
 	/// Schnitt: 0 vorne, 1 links, 2 hinten, 3 rechts, 4 oben; Tiefe in Zellen (mm).
@@ -129,6 +133,9 @@ private:
 	double TickAccumulator = 0.0;
 	int32 LastCutSide = -1, LastCutDepth = -1;
 	bool bXRayShown = false;
+	/// Raumlicht für den Röntgen-Modus dimmen (bOn) bzw. wiederherstellen; Originalwerte in SavedLight.
+	void ApplyXRayLighting(bool bOn);
+	TMap<TWeakObjectPtr<UObject>, float> SavedLight;
 	bool bRealisticShown = true;
 	TMap<FString, FString> SettingOverrides;
 	int32 PheromoneFrame = 0;
