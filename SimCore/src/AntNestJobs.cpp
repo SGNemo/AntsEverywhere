@@ -81,7 +81,11 @@ namespace AntSim
             if (br.carrier > 0)
             {
                 Ant c = ants[br.carrier];
-                if (c.state != AntState::BroodCarry || c.broodItem != b) br.carrier = 0;
+                if (c.state == AntState::BroodCarry && c.broodItem == b) { }
+                // Eier kleben als Päckchen zusammen: sie liegen mit dem getragenen Ei in den Kiefern
+                else if (c.state == AntState::BroodCarry && br.stage == Brood::Egg && c.broodItem >= 0 && c.broodItem < maxBrood &&
+                         brood[c.broodItem].stage == Brood::Egg) br.cell = c.cell;
+                else br.carrier = 0;
             }
             // Brut umlagern: Puppen in die Puppenkammer, Eier und Larven zur Königin in die Brutkammer
             // (zieht die Brutkammer um, wandert die Brut mit).
@@ -99,6 +103,17 @@ namespace AntSim
                     ants[carrier] = c;
                     br.carrier = carrier;
                     br.cell = c.cell;
+                    if (br.stage == Brood::Egg)
+                    {
+                        int pack = 0;
+                        for (int k = 0; k < maxBrood && pack < 9; k++) // bis zu 10 Eier je Päckchen (Annahme)
+                        {
+                            Brood e = brood[k];
+                            if (k == b || e.stage != Brood::Egg || e.carrier > 0 || math::cmax(math::abs(e.cell - br.cell)) > 6) continue;
+                            if (ChamberUtil::Inside(e.cell, chambers[0], shapes[0])) continue;
+                            e.carrier = carrier; e.cell = c.cell; brood[k] = e; pack++;
+                        }
+                    }
                 }
             }
             if (yearOn) // Entwicklung und Schlupf rechnet ColonyYear
@@ -231,15 +246,18 @@ namespace AntSim
 
     int BroodJob::FindNurse(int3 at)
     {
+        int old = 0;
         for (int i = 1; i < ants.Length(); i++)
         {
             Ant a = ants[i];
-            // Ammen tragen die Brut; Innendienst hilft mit (aber keine Sammlerinnen)
-            if (a.state != AntState::Rest || a.age < p.callowAge || a.age >= p.foragerAge || a.broodItem >= 0) continue;
+            // Ammen tragen die Brut; Innendienst hilft mit, Sammlerinnen nur, wenn sonst niemand da ist
+            if (a.state != AntState::Rest || a.age < p.callowAge || a.broodItem >= 0) continue;
             int3 d = math::abs(a.cell - at);
-            if (math::cmax(d) <= 6) return i;
+            if (math::cmax(d) > 6) continue;
+            if (a.age < p.foragerAge) return i;
+            if (old == 0) old = i;
         }
-        return 0;
+        return old;
     }
 
     int3 BroodJob::BroodCell(int3 near, Random& rng, float rMin, float rMax)

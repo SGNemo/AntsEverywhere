@@ -45,6 +45,36 @@ namespace
         queen = !c.Clock.queenDead;
         return 100.0 * c.Workers.size() / n;
     }
+
+    /// Königin verliert alle Arbeiterinnen: sie zieht selbst wieder Brut auf (Le Lay 2026).
+    void AloneRows(const YearSettings& s)
+    {
+        int back = 0;
+        for (uint k = 1; k <= 40; k++)
+        {
+            ColonyBalance c; c.Found(s, k); c.UseCalendar = false; c.Temp = 25;
+            c.Advance(60);
+            c.Clock.queenDead = 0;
+            c.Workers.clear(); c.Brood.clear();
+            c.Advance(55);
+            back += !c.Workers.empty();
+        }
+        Row("Königin ohne Arbeiterinnen zieht neue auf (%)", back * 2.5, 60, 100);
+        double dorm[2] = {0, 0};
+        for (int t = 0; t < 2; t++)
+        {
+            ColonyBalance c; c.Found(s, 7); c.UseCalendar = false; c.Temp = t ? 20.5f : 25.0f; c.Clock.meanTemp = c.Temp; c.Clock.founding = 0;
+            c.Workers.resize(1000);
+            for (int b = 0; b < 500; b++) { ColonyBalance::Item x; x.stage = Brood::Larva; c.Brood.push_back(x); }
+            c.Clock.waveCount = 1; c.Clock.waveDay = 1;
+            c.Advance(8);
+            int n = 0, d = 0;
+            for (const ColonyBalance::Item& x : c.Brood) if (x.stage == Brood::Larva) { n++; d += x.bio.dormant; }
+            dorm[t] = n ? 100.0 * d / n : 0;
+        }
+        Row("Larven in Ruhe nach 8 Tagen bei 20,5 °C (%)", dorm[1], 15, 60);
+        Row("  dasselbe bei 25 °C (%)", dorm[0], 0, 1);
+    }
 }
 
 int YearCommand(const YearSettings& s, int seeds, int years)
@@ -178,6 +208,7 @@ int YearCommand(const YearSettings& s, int seeds, int years)
         while (c.EggsLaid == before && d < 60) { c.Advance(1); d++; }
         Row("neue Eier nach 3 Monaten Kälte (Tage)", d, 7, 14);
     }
+    AloneRows(s);
     std::printf(fails ? "%d Werte daneben\n" : "alle Werte im Soll\n", fails);
     return fails ? 3 : 0;
 }
@@ -209,4 +240,71 @@ void YearStatus(SimWorld& w)
         s[AntStat::Hatched], s[AntStat::Eggs], larvae, dorm, larvae ? food / larvae : 0.0f, s[AntStat::Pupae], sex, w.Year.FlownGynes + w.Year.FlownMales,
         w.Year.EggsLaid, s[AntStat::Born], s[AntStat::Died], w.Year.DeadAge, w.Year.DeadClimate, w.Year.DeadHunger, w.Year.DeadThirst,
         w.Year.QueenAlive() ? "lebt" : "tot", w.Motion.Food.ProteinLevel(0, true), stock, near, s[AntStat::NestVolume], w.Year.NestDug, w.Year.NestPlaced, s[AntStat::Chambers], w.Year.Others.Count());
+}
+
+/// antsim jahr --live: Regeln, die nur in der laufenden Welt wirken (Starre, Wintertraube, Rollen).
+int YearLive(SoilSettings soil, AntSettings ants, MotionSettings motion, uint seed)
+{
+    ants.year.skipWinter = false;
+    ants.colony.timeLapse = 1000;
+    {
+        ants.year.startSkipDays = 0;
+        SimWorld w; w.Init(&soil, &ants, seed, &motion);
+        w.Step(2400);
+        int nurse = 0, old = 0, n = 0;
+        for (int i = 1; i < w.Ants.Ants.Length(); i++)
+        {
+            const Ant& a = w.Ants.Ants[i];
+            if (a.state == AntState::Unborn) continue;
+            n++; nurse += a.age < ants.nurseAge; old += a.age >= ants.foragerAge;
+        }
+        Row("Ammen im Frühling, nur alte Tiere (%)", 100.0 * nurse / n, 20, 45);
+        Row("Sammlerinnen-Alter (%)", 100.0 * old / n, 25, 80);
+    }
+    // Winter: 5. November, Kolonie in der Traube
+    ants.year.startSkipDays = 225; ants.colony.timeLapse = 100;
+    SimWorld w; w.Init(&soil, &ants, seed, &motion);
+    auto near = [&](int& n) { int k = 0; n = 0;
+        for (int i = 1; i < w.Ants.Ants.Length(); i++)
+        {
+            const Ant& a = w.Ants.Ants[i];
+            if (a.state == AntState::Unborn) continue;
+            n++; k += w.Ants.DistBrood[w.Soil.Grid.Index(a.cell)] <= 15;
+        }
+        return n ? 100.0 * k / n : 0; };
+    int n; w.Step(200); double before = near(n);
+    w.Step(36000);
+    double after = near(n);
+    int out = 0;
+    for (int i = 1; i < w.Ants.Ants.Length(); i++) out += w.Ants.Ants[i].state == AntState::Forage;
+    std::printf("Winterruhe: %d Arbeiterinnen, Tag %.0f, Mittel %.1f °C, vorher %.0f %% bei der Königin\n", n, w.Year.DayOfYear(w), w.Year.Clock.meanTemp, before);
+    Row("Winterruhe: in der Traube (%)", after, 80, 100);
+    Row("Winterruhe: draußen", out, 0, 0);
+    // Kältestarre: Wärmefeld ausschalten, Grundwert unter die Grenze
+    ants.year.winterTemp = -5.0f;
+    ants.habitat.habitatOn = false;
+    SimWorld c; c.Init(&soil, &ants, seed, &motion);
+    c.Step(4000);
+    int stiff = 0, moved = 0, all = 0; std::vector<int3> at;
+    for (int i = 1; i < c.Ants.Ants.Length(); i++) at.push_back(c.Ants.Ants[i].cell);
+    c.Step(400);
+    for (int i = 1; i < c.Ants.Ants.Length(); i++)
+    {
+        if (c.Ants.Ants[i].state == AntState::Unborn) continue;
+        all++; stiff += c.Year.Torpid[i] > 0; moved += math::cmax(math::abs(c.Ants.Ants[i].cell - at[(size_t)i - 1])) > 0;
+    }
+    std::printf("Kälte: %d Arbeiterinnen, Mittel %.1f °C\n", all, c.Year.Clock.meanTemp);
+    Row("Kältestarre unter -3,7 °C (%)", all ? 100.0 * stiff / all : 0, 99, 100);
+    Row("  davon bewegt", moved, 0, 0);
+    // Hitzestarre: Grenze zum Testen unter die Zimmertemperatur legen, danach wieder normal
+    ants.year.winterTemp = 7.0f; ants.habitat.habitatOn = true; ants.year.startSkipDays = 0; ants.year.heatStupor = 15.0f;
+    SimWorld h; h.Init(&soil, &ants, seed, &motion);
+    h.Step(6000);
+    auto stiffNow = [&]() { int k = 0; for (int i = 1; i < h.Ants.Ants.Length(); i++) k += h.Ants.Ants[i].state != AntState::Unborn && h.Year.Torpid[i] > 0; return k; };
+    Row("Hitzestarre: starre Arbeiterinnen", stiffNow(), 15, 25);
+    ants.year.heatStupor = 42.0f;
+    h.Step(8000); Row("  nach 6,7 min Abkühlung noch starr", stiffNow(), 15, 25);
+    h.Step(6000); Row("  nach 11,7 min noch starr", stiffNow(), 0, 0);
+    std::printf(fails ? "%d Werte daneben\n" : "alle Werte im Soll\n", fails);
+    return fails ? 3 : 0;
 }

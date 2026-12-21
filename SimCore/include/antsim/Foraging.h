@@ -76,6 +76,7 @@ namespace AntSim
         float encounters = 0.0f;// Begegnungen auf den letzten etwa 20 cm
         float hungerSeen = 0.0f;// Hunger der Nestgenossinnen, denen sie begegnet (0..1)
         float excite = 0.0f;    // Anregung durch Heimkehrerinnen (0..1)
+        float heat = 0.0f;      // Hitzebelastung (1 = eine Stunde bei 40 °C)
         int3 last;              // Zelle beim letzten Tick
         int block = -1;         // 4-mm-Block (Begegnungen)
 
@@ -165,9 +166,12 @@ namespace AntSim
         /// Wunschvolumen in µl: lognormal, fest je Tier (desire), steigt mit dem Hunger (0..1 = 1..8 Tage).
         static float DesiredVolume(float desire, float hunger);
         float Hunger(int i) const;
+        static float HeatRate(float t);
+        static float HeatWill(float load);
 
     private:
         float Desired(const Ant& a, float volume) const; // Wunschvolumen für ihre Körpergröße, wie in NutritionJob
+        float Taste(const ForageSource& q) const;        // 0 = 0,1-molar, 1 = 1-molar oder süßer
         bool CarriesProtein(int i) const;
         float ProteinStimulus(int i) const;
         /// Genaues Ziel an einer Quelle: Laus mit Tropfen, Beutestück oder Mitte der Schale.
@@ -175,7 +179,7 @@ namespace AntSim
         int SourceAt(int goal) const;
         int SourceNear(float3 p, float reach, byte want) const;
         void ChooseGuide(Ant& a, int i, int3 c);
-        bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit);
+        bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit, float3 goal = float3(0.0f, 0.0f, 0.0f));
         void Search(Ant& a, ForagerMind& m, int3 c);
         bool DecideLaying(Ant& a, const ForagerMind& m, const ForageSource& src, float3 at) const;
     };

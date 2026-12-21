@@ -197,6 +197,7 @@ namespace AntSim
             if (grid.InBounds(below) && cells[grid.Index(below)] == CellType::Air) v *= m.wallSpeed;
         }
 
+        if (world != nullptr && world->Year.On && i < world->Year.Torpid.Length() && world->Year.Torpid[i] > 0.0f) v = 0.0f; // Kälte- oder Hitzestarre
         g.speed = v;
         gait[i] = g;
         speed[i] = v;

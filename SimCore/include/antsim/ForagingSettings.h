@@ -16,6 +16,7 @@ namespace AntSim
         float trailHeat = 0.04f;        // je Grad über 25 °C verfliegt der Duft um diesen Anteil schneller (Annahme)
         float trailDry = 1.0f;          // in trockener Luft verfliegt er schneller: bei 0 % Feuchte um die Hälfte gegenüber 50 % (Zahl ist Annahme)
         float forkK = 6.0f;             // k der Wahlformel (k + L)² / ((k + L)² + (k + R)²)
+        float trailHalf = 18.0f;        // bei so vielen Passagen folgt die Hälfte einer einzelnen Spur: kleine Kolonien bleiben darunter, ab ~75 Tieren reicht es (Annahme zur Schwelle von Mailleux 2003)
         float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
         float trailFollow = 0.5f;       // so oft folgt sie schon am Ausgang einer starken Spur; andere finden sie unterwegs, zusammen rund 80 % richtig (Evison 2008: 77 %)
         float uTurn = 0.02f;            // auf schwacher Spur: Chance je Entscheidung, umzukehren (Beckers 1992)
@@ -23,6 +24,9 @@ namespace AntSim
         // --- Gedächtnis (Grüter 2011)
         float memory1 = 0.75f;          // folgt ihrem Gedächtnis nach 1 Besuch
         float memory3 = 0.95f;          // ... nach 3 Besuchen
+        float returnPoor = 0.5f;        // Faktor, mit dem sie zu 0,1-molarem Zucker zurückkehrt, gegen 1-molaren (Annahme)
+        float followDark = 1.3f;        // im Dunkeln folgt sie der Spur öfter (Jones 2019, Zahl ist Annahme)
+        float avoidBusy = 0.5f;         // je Trinkender zählt eine Stelle so viele Zellen weiter weg (Annahme)
         float learnDark = 0.2f;         // Chance, im Dunkeln etwas zu lernen (Jones 2019)
         float memorySpeed = 1.3f;       // Tempo mit Gedächtnis plus Spur (Czaczkes 2011)
         // --- Spurlegen: ja oder nein
@@ -32,6 +36,7 @@ namespace AntSim
         float layOnTrail = 0.59f;       // so viel weniger, wenn schon eine starke Spur da ist (Czaczkes 2011)
         float layRepeat = 0.85f;        // Faktor je weiterem Gang (Beckers 1992, Zahl ist Annahme)
         float layRecruited = 0.75f;     // Rekrutierte legen seltener als Selbstfinderinnen (Zahl ist Annahme)
+        float layWeaker = 0.95f;        // je weiterem Gang auch etwas schwächer (Beckers 1992, Zahl ist Annahme)
         float layDark = 1.2f;           // im Dunkeln mehr Duft (Zahl ist Annahme)
         float crowdHalf = 0.0598f;      // je Begegnung auf 20 cm: exp(-x); 10 Begegnungen = 45 % weniger (Czaczkes 2013)
         // --- Heimbereichs-Marke
@@ -45,6 +50,7 @@ namespace AntSim
         float proteinStock = 0.06f;     // ab so viel mg Eiweiß je Larve (plus 0,6 mg) in den Kröpfen des Nests holt niemand mehr (Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
+        float goAgain = 0.4f;          // erst wieder hinaus, wenn der Kropf unter diesen Anteil des Wunschvolumens geleert ist (Annahme)
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
         float exciteTime = 90.0f;       // so lange (s) wirkt eine Heimkehrerin nach
         float exciteRange = 20.0f;      // ... auf Wartende in diesem Umkreis (Zellen)
