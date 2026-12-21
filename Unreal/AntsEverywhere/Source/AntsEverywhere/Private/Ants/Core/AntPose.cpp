@@ -385,7 +385,7 @@ namespace AntVis
             int k = perCell[key]++;
             // Lage im Häufchen: dieselbe Formel wie die Körper-Kollision (AntMotion, PartHashJob::BroodPos),
             // damit Ameisen genau dort an der Brut anstoßen, wo sie gezeichnet wird
-            float3 pos = AntSim::PartHashJob::BroodPos(g, br.cell, k);
+            float3 pos = AntSim::PartHashJob::BroodPos(g, br.cell, k, br.stage);
             float dur = br.stage == AntSim::Brood::Egg ? ps.eggSeconds : br.stage == AntSim::Brood::Larva ? ps.larvaSeconds : ps.pupaSeconds;
             float food = larvaFood.Length() > bi ? larvaFood[bi] : 0.5f;
             float roll = (AP_Hash01((uint32_t)bi, 5) - 0.5f) * 1.6f;
