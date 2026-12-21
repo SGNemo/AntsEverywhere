@@ -122,6 +122,17 @@ namespace ColonyLab
             }
         }
 
+        [DllImport(Lib)] static extern int antsim_metrics(IntPtr h, byte[] buf, int len);
+
+        /// <summary>Kennzahlen des C++-Kerns (ColonyMetrics) als Text "name=wert" je Zeile.</summary>
+        public string MetricsText()
+        {
+            int need = antsim_metrics(h, null, 0);
+            var buf = new byte[Math.Max(1, need)];
+            antsim_metrics(h, buf, buf.Length);
+            return System.Text.Encoding.UTF8.GetString(buf, 0, Math.Max(0, need - 1));
+        }
+
         public void Step(int ticks) => antsim_step(h, ticks);
         public long Tick => antsim_tick(h);
         /// <summary>Körper einen Bildschritt weiter (wie sim.Motion.ScheduleBodies).</summary>
