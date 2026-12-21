@@ -5,6 +5,7 @@
 #include "antsim/AntRig.h"
 #include "antsim/AntMotion.h"
 #include "antsim/Habitat.h"
+#include "antsim/ColonyYear.h"
 
 #include <cmath>
 #include <unordered_map>
@@ -321,7 +322,7 @@ namespace AntVis
 
     // ------------------------------------------------------------------ Brut und Honig
 
-    void AddBrood(PoseFrame& f, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll)
+    void AddBrood(PoseFrame& f, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll, float sizeMul)
     {
         float3 fwd(std::sin(yaw), 0.0f, std::cos(yaw));
         float3 up = m::normalizesafe(float3(std::cos(yaw) * roll, 1.0f, -std::sin(yaw) * roll), float3(0, 1, 0));
@@ -330,18 +331,18 @@ namespace AntVis
         if (stage == AntSim::Brood::Egg)
         {
             // Ei ~0,5 mm lang (L. niger), glänzend weiß, klebt in Päckchen
-            float len = 0.05f * (0.92f + 0.16f * rnd);
+            float len = 0.05f * (0.92f + 0.16f * rnd) * (0.5f + 0.5f * sizeMul); // Eier kaum größer
             AP_Push(f, Part::Egg, floorPos + float3(0, len * 0.34f, 0), fwd, up, float3(len), data);
         }
         else if (stage == AntSim::Brood::Larva)
         {
             // wächst vom Schlüpfen (~0,6 mm) bis zur Verpuppung (~3 mm)
-            float len = 0.06f + 0.24f * m::saturate(ageFrac) * (0.9f + 0.2f * rnd);
+            float len = (0.06f + 0.24f * m::saturate(ageFrac) * (0.9f + 0.2f * rnd)) * (1.0f + (sizeMul - 1.0f) * m::saturate(ageFrac));
             AP_Push(f, Part::Larva, floorPos + float3(0, len * 0.30f, 0), fwd, up, float3(len), data);
         }
         else if (stage == AntSim::Brood::Pupa)
         {
-            float len = 0.32f * (0.94f + 0.12f * rnd);
+            float len = 0.32f * (0.94f + 0.12f * rnd) * sizeMul;
             float3 c = floorPos + float3(0, len * 0.18f, 0);
             AP_Push(f, Part::Cocoon, c, fwd, up, float3(len), data);
             if (ageFrac > 0.97f)
@@ -349,7 +350,7 @@ namespace AntVis
                 // Schlupf: Helferinnen öffnen den Kokon vorne, der helle Kopf der Jungameise schaut heraus
                 float t = m::saturate((ageFrac - 0.97f) / 0.03f);
                 float3 hp = c + fwd * len * (0.36f + 0.16f * t) + up * len * 0.04f;
-                AP_Push(f, Part::Head, hp, m::normalizesafe(fwd + up * 0.25f, fwd), up, float3(0.92f), float4(1.0f, 0.0f, rnd, 0.0f));
+                AP_Push(f, Part::Head, hp, m::normalizesafe(fwd + up * 0.25f, fwd), up, float3(0.92f * sizeMul), float4(1.0f, 0.0f, rnd, 0.0f));
             }
         }
         f.brood++;
@@ -498,7 +499,15 @@ namespace AntVis
             float dur = br.stage == AntSim::Brood::Egg ? ps.eggSeconds : br.stage == AntSim::Brood::Larva ? ps.larvaSeconds : ps.pupaSeconds;
             float food = larvaFood.Length() > bi ? larvaFood[bi] : 0.5f;
             float roll = (AP_Hash01((uint32_t)bi, 5) - 0.5f) * 1.6f;
-            AddBrood(out, br.stage, pos, bi * 2.39996f, br.age / m::max(dur, 1.0f), food, (unsigned)bi, roll);
+            float ageFrac = br.age / m::max(dur, 1.0f), sizeMul = 1.0f;
+            if (w.Year.On && w.Year.Brood.Length() > bi)
+            {
+                // Jahreslauf (Paket J): Fortschritt nach Wärmesumme; Geschlechtstier-Brut ist deutlich größer
+                const AntSim::BroodBio& bb = w.Year.Brood[bi];
+                ageFrac = bb.progress;
+                sizeMul = bb.caste == AntSim::Caste::Gyne ? 1.9f : bb.caste == AntSim::Caste::Male ? 1.3f : 1.0f;
+            }
+            AddBrood(out, br.stage, pos, bi * 2.39996f, ageFrac, food, (unsigned)bi, roll, sizeMul);
         }
 
         // Tote: liegen auf der Seite, auf dem Abfallhaufen eng beieinander (Spirale je Zelle)
@@ -523,6 +532,53 @@ namespace AntVis
             float3 upV = m::normalizesafe(sideV + float3(0, 0.35f, 0), float3(0, 1, 0)); // auf der Seite
             float3 pos = g.Center(co.cell) + float3(std::cos(ang) * rad, -g.cell * 0.5f + 0.035f * sz + (float)(k / 6) * 0.04f * sz, std::sin(ang) * rad);
             AddCorpse(out, pos, fwd, upV, sz, (unsigned)ci);
+        }
+
+        // Geflügelte (Paket J): eigene Liste ohne Bewegungsschicht, Lage nur alle ColonyYear::Every Ticks;
+        // dazwischen gleiten sie von prev nach cell. Nah mit Beinen in Ruhe-/Laufhaltung, sonst mittlere Form.
+        if (w.Year.On)
+        {
+            const auto& sx = w.Year.Sexuals;
+            const float tl = (float)(w.Tick % AntSim::ColonyYear::Every) / (float)AntSim::ColonyYear::Every;
+            for (int k = 0; k < sx.Length(); k++)
+            {
+                const AntSim::Sexual& x = sx[k];
+                if (x.state == AntSim::Sexual::None || cut.IsCut(x.cell, g.size)) continue;
+                const bool gyne = x.caste == AntSim::Caste::Gyne;
+                const float s = gyne ? 1.7f : 1.1f;
+                float3 a0 = g.Center(x.prev), a1 = g.Center(x.cell);
+                float3 move = a1 - a0;
+                bool moving = m::lengthsq(move) > 1e-8f;
+                float yaw = AP_Hash01((uint32_t)k, 0x5E) * 6.283f;
+                float3 fwd = moving ? m::normalizesafe(float3(move.x, 0.0f, move.z), float3(std::cos(yaw), 0.0f, std::sin(yaw)))
+                                    : float3(std::cos(yaw), 0.0f, std::sin(yaw));
+                float3 up(0, 1, 0), side = m::normalizesafe(m::cross(up, fwd), float3(1, 0, 0));
+                float3 th = m::lerp(a0, a1, tl) + up * (AntSim::AntShape::Ride * s - 0.5f * g.cell);
+                AntSim::AntBody b{};
+                b.thorax = th;
+                b.head = th + fwd * (AntSim::AntShape::HeadToThorax * s);
+                b.gaster = th - fwd * (AntSim::AntShape::ThoraxToGaster * s);
+                b.up = up; b.scale = s; b.init = 1;
+                b.speed = moving ? 0.5f * s : 0.0f;
+                b.gaitPhase = m::frac(tl * 2.0f + AP_Hash01((uint32_t)k, 0x5F));
+                float3 jw[AntSim::RigLayout::JointsPerAnt];
+                AntLook look;
+                look.body = &b;
+                look.state = AntSim::AntState::Rest;
+                look.gaitMode = moving ? AntSim::GaitMode::Walk : AntSim::GaitMode::Still;
+                look.dist = m::distance(th, cam);
+                look.id = 0x70000u + (unsigned)k;
+                look.sex = gyne ? 1 : 2;
+                look.winged = true;
+                if (look.dist < ps.sexualDetail)
+                {
+                    RestJoints(moving ? 10 + m::min(7, (int)(b.gaitPhase * 8.0f)) : 2, s, jw);
+                    for (int j = 0; j < AntSim::RigLayout::JointsPerAnt; j++)
+                        jw[j] = th + side * jw[j].x + up * jw[j].y + fwd * jw[j].z;
+                    look.joints = jw;
+                }
+                AddAnt(out, look, ps);
+            }
         }
 
         // Futterstelle(n): Honigtropfen, schrumpft beim Austrinken
