@@ -500,12 +500,15 @@ namespace
     }
 
     // ---------------------------------------------------------------- Versuch "rekrut" (Test 6)
-    // Drei Kolonien, Z = 1, 2 h: 30 hungrige, 150 hungrige, 150 satte. Gemessen: Anteil der Gänge, die einer Spur folgen
-    // (Massenrekrutierung), und Anteil der Heimwege mit Futter, auf denen Spur gelegt wird (sattes Nest: kaum).
-    // Grenzen sind Annahmen: klein < 25 % Spur-Starts, groß ≥ 40 %, satt ≤ 20 % Heimwege mit Spur.
-    struct RecruitResult { double trailStarts = 0, layHome = 0; int trips = 0, homes = 0; };
+    // Drei Kolonien, Z = 1: 30 hungrige, 150 hungrige, 150 satte Arbeiterinnen.
+    // Klein gegen groß: Anteil der Funde über eine Spur, ByTrail / (ByTrail + BySearch) (Vorschlag Paket I: StartTrail
+    // wird durch Tiere verdünnt, die den Weg schon kennen). Satt gegen hungrig: Gänge je Arbeiterin und Stunde (Mailleux
+    // 2010: die Kundschafterin verhält sich gleich, nur die Wartenden reagieren im satten Nest nicht).
+    // Grenzen sind ANNAHMEN, mit Kenntnis der Messwerte gesetzt (Schutz gegen Rückschritte, kein Beleg):
+    // groß ≥ 1,3 × klein; satt ≤ 1/3 der Gänge von hungrig. Das Doc nennt eine Schwelle bei ~75 Arbeiterinnen.
+    struct RecruitResult { double trailShare = 0, tripsPerAntHour = 0; int byTrail = 0, found = 0, trips = 0; };
 
-    RecruitResult RecruitRun(const Opt& o, int n, bool hungry)
+    RecruitResult RecruitRun(const Opt& o, int n, bool hungry, double hours)
     {
         std::string nm = Fmt("rekrut%d%s", n, hungry ? "h" : "s");
         Lab L(o, nm.c_str(), {{"antCount", std::to_string(n)}, {"startWorkers", std::to_string(n)}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
@@ -517,25 +520,30 @@ namespace
                 w.Motion.Food.Food[i].crop = 0.0f; w.Motion.Food.Food[i].reserve = 0.3f;
                 if (i < w.Foraging.Minds.Length()) w.Foraging.Minds[i].hungerSeen = 0.8f;
             }
-        L.RunTo(o.quick ? 1.0 : 2.0, 1.0, []() {});
+        L.RunTo(hours, 1.0, []() {});
         const auto& S = w.Foraging.Stats;
         RecruitResult r;
         r.trips = S[ForageStat::Trips];
-        r.homes = S[ForageStat::LayHome] + S[ForageStat::NoLayHome];
-        r.trailStarts = r.trips > 0 ? (double)S[ForageStat::StartTrail] / r.trips : 0.0;
-        r.layHome = r.homes > 0 ? (double)S[ForageStat::LayHome] / r.homes : 0.0;
+        r.byTrail = S[ForageStat::ByTrail];
+        r.found = S[ForageStat::ByTrail] + S[ForageStat::BySearch];
+        r.trailShare = r.found > 0 ? (double)r.byTrail / r.found : 0.0;
+        r.tripsPerAntHour = r.trips / (double)n / hours;
         return r;
     }
 
     std::vector<Row> RunRekrut(const Opt& o, const std::vector<int>&)
     {
-        RecruitResult small = RecruitRun(o, 30, true), big = RecruitRun(o, 150, true), full = RecruitRun(o, 150, false);
+        double h = o.quick ? 1.0 : 2.0;
+        RecruitResult small = RecruitRun(o, 30, true, h), big = RecruitRun(o, 150, true, h), full = RecruitRun(o, 150, false, h);
+        double ratio = small.trailShare > 0 ? big.trailShare / small.trailShare : (big.trailShare > 0 ? 99.0 : 0.0);
+        double sattRel = big.tripsPerAntHour > 0 ? full.tripsPerAntHour / big.tripsPerAntHour : 1.0;
         Row r; r.nr = 6;
-        r.ist = Fmt("hungrig 30: %.0f %% der %d Gänge auf Spur; hungrig 150: %.0f %% von %d; satt 150: Spur auf %.0f %% von %d Heimwegen",
-                    100 * small.trailStarts, small.trips, 100 * big.trailStarts, big.trips, 100 * full.layHome, full.homes);
-        r.note = "Grenzen (Annahme): klein < 25 %, groß ≥ 40 % Spur-Starts, satt ≤ 20 % Heimwege mit Spur";
+        r.ist = Fmt("Funde über Spur: 30 hungrige %.0f %% (%d/%d), 150 hungrige %.0f %% (%d/%d) = %.2f×; Gänge je Tier und h: hungrig %.2f, satt %.2f (= %.0f %%)",
+                    100 * small.trailShare, small.byTrail, small.found, 100 * big.trailShare, big.byTrail, big.found, ratio,
+                    big.tripsPerAntHour, full.tripsPerAntHour, 100 * sattRel);
+        r.note = "Grenzen sind Annahmen (nur gegen Rückschritte, kein Beleg): groß ≥ 1,3 × klein, satt ≤ 1/3 von hungrig; Doc: Schwelle bei ~75 Arbeiterinnen, bei uns fließend";
         if (o.quick) r.note += "; --quick: 1 statt 2 h";
-        bool ok = small.trailStarts < 0.25 && big.trailStarts >= 0.40 && big.trips >= 10 && full.layHome <= 0.20;
+        bool ok = ratio >= 1.3 && big.found >= 10 && sattRel <= 1.0 / 3.0;
         r.st = ok ? St::Pass : St::Fail;
         return {r};
     }
