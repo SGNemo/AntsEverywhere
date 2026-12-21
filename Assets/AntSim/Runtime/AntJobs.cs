@@ -16,6 +16,7 @@ namespace AntSim
         public GridInfo grid;
         public SimParams p;
         public float dt;
+        public int3 nestEntrance;
 
         [ReadOnly] public NativeArray<byte> cells;
         [ReadOnly] public NativeArray<float> moisture;
@@ -78,7 +79,9 @@ namespace AntSim
             int3 best = c;
             float3 bestDir = a.heading;
             bool onTrail = trailPher[ci] > 0.05f;
-            bool atSurface = a.state == AntState.Carry && AtSurface(c);
+            bool atSurface = AtSurface(c);
+            // Heimweg: Ameisen merken sich, wo der Nesteingang liegt (Wegintegration) und laufen draußen dorthin zurück.
+            float3 toNest = math.normalizesafe((float3)(nestEntrance - c));
 
             for (int dz = -1; dz <= 1; dz++)
             for (int dy = -1; dy <= 1; dy++)
@@ -93,6 +96,7 @@ namespace AntSim
 
                 Contacts(n, out int soilFaces, out int glassFaces);
                 if (soilFaces + glassFaces == 0) continue; // Ameisen fliegen nicht
+                if (Openness(n, 1, false) < p.minClearance) continue; // zu eng für den Ameisenkörper
 
                 float3 dir = math.normalize((float3)d);
                 float w = soilFaces > 0 ? 1f : p.glassWalk;
@@ -114,8 +118,13 @@ namespace AntSim
                 }
                 else
                 {
-                    w *= 1f + p.trailFollow * trailPher[ni] + p.digFollow * digPher[ni];
-                    if (onTrail) w *= math.exp(-p.downBias * dy);
+                    // Riechen mit den Fühlern: Duft direkt vor den Füßen und etwa 3 mm voraus
+                    float trailSmell = trailPher[ni] + 0.5f * SmellAhead(n, d, trailPher);
+                    float digSmell = digPher[ni] + 0.5f * SmellAhead(n, d, digPher);
+                    w *= 1f + p.trailFollow * trailSmell + p.digFollow * digSmell;
+                    if (atSurface) w *= math.exp(p.homeBias * math.dot(dir, toNest)); // zurück zum Eingang
+                    else w *= math.exp(-p.downBias * dy);                             // im Nest: zur Grabfront nach unten
+                    if (onTrail) w *= math.exp(-0.5f * p.downBias * dy);
                 }
 
                 total += w;
@@ -146,6 +155,40 @@ namespace AntSim
         bool AtSurface(int3 c) => SoilUtil.AtSurface(grid, heightMap, c);
 
         // Für die Grabfront zählt die Scheibe als offen – sonst würden Ameisen entlang des Glases Gräben ziehen.
+        /// <summary>Zählt freie Zellen im Würfel mit Radius r um c (ohne c selbst).</summary>
+        int Openness(int3 c, int r, bool glassIsOpen)
+        {
+            int n = 0;
+            for (int dz = -r; dz <= r; dz++)
+            for (int dy = -r; dy <= r; dy++)
+            for (int dx = -r; dx <= r; dx++)
+            {
+                if (dx == 0 && dy == 0 && dz == 0) continue;
+                int3 q = c + new int3(dx, dy, dz);
+                if (grid.InBounds(q))
+                {
+                    if (cells[grid.Index(q)] == CellType.Air) n++;
+                }
+                else if (q.y >= grid.size.y || (glassIsOpen && q.y >= 0))
+                {
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        float SmellAhead(int3 n, int3 d, NativeArray<float> field)
+        {
+            int3 q = n + d * 3;
+            if (!grid.InBounds(q)) return 0f;
+            return field[grid.Index(q)];
+        }
+
+        bool HasAirFace(int3 q) =>
+            IsAirCell(q + new int3(1, 0, 0)) || IsAirCell(q + new int3(-1, 0, 0)) ||
+            IsAirCell(q + new int3(0, 1, 0)) || IsAirCell(q + new int3(0, -1, 0)) ||
+            IsAirCell(q + new int3(0, 0, 1)) || IsAirCell(q + new int3(0, 0, -1));
+
         bool IsAirCell(int3 q) => grid.InBounds(q) ? cells[grid.Index(q)] == CellType.Air : q.y >= 0;
 
         bool IsSolid(int3 q)
@@ -190,27 +233,21 @@ namespace AntSim
         {
             bool outside = AtSurface(c);
 
-            // Grabfront erkennen: In einer Sackgasse (wenige offene Seiten) wird gegraben,
-            // auf freier Fläche kaum. So entstehen Gänge statt breiter Mulden.
-            int airFaces = 0;
-            if (IsAirCell(c + new int3(1, 0, 0))) airFaces++;
-            if (IsAirCell(c + new int3(-1, 0, 0))) airFaces++;
-            if (IsAirCell(c + new int3(0, 1, 0))) airFaces++;
-            if (IsAirCell(c + new int3(0, -1, 0))) airFaces++;
-            if (IsAirCell(c + new int3(0, 0, 1))) airFaces++;
-            if (IsAirCell(c + new int3(0, 0, -1))) airFaces++;
-            float tip = airFaces <= 1 ? 3f : airFaces == 2 ? 1.5f : airFaces == 3 ? 0.4f : 0.1f;
+            // Grabfront erkennen: Ist es rundherum eng (Gang-Ende), wird viel gegraben, auf freier Fläche kaum.
+            // So entstehen Gänge statt breiter Mulden. Die Scheibe zählt hier als offen,
+            // sonst würden Ameisen entlang des Glases Gräben ziehen.
+            float open = Openness(c, 2, true) / 124f;
+            float tip = open < 0.25f ? 3f : open < 0.35f ? 2f : open < 0.45f ? 0.8f : open < 0.55f ? 0.2f : 0.02f;
             float total = 0f;
             int chosen = -1;
 
-            for (int dz = -1; dz <= 1; dz++)
-            for (int dy = -1; dy <= 0; dy++)  // nur seitlich und nach unten, nicht in die Decke
-            for (int dx = -1; dx <= 1; dx++)
+            // Körner im Umkreis von ca. 2 mm vor dem Kopf lösen – so werden Gänge etwa ameisenbreit.
+            for (int dz = -2; dz <= 2; dz++)
+            for (int dy = -2; dy <= 1; dy++)
+            for (int dx = -2; dx <= 2; dx++)
             {
-                int manhattan = math.abs(dx) + math.abs(dy) + math.abs(dz);
-                bool face = manhattan == 1;
-                bool lowerEdge = dy == -1 && manhattan == 2;
-                if (!face && !lowerEdge) continue;
+                int d2 = dx * dx + dy * dy + dz * dz;
+                if (d2 == 0 || d2 > 5) continue;
 
                 int3 n = c + new int3(dx, dy, dz);
                 if (!grid.InBounds(n)) continue;
@@ -219,13 +256,14 @@ namespace AntSim
                 if (t == CellType.Air) continue;
                 // eigene Erdhügel draußen nicht wieder abtragen – außer ein Eingang ist zugerutscht (dort riecht es nach Grabduft)
                 if (outside && t == CellType.Loose && digPher[ni] + digPher[ci] < 0.1f) continue;
+                // nur Körner, die frei liegen (mindestens eine offene Seite) – man gräbt von der Wand aus
+                if (!HasAirFace(n)) continue;
 
+                float3 dir = math.normalize(new float3(dx, dy, dz));
                 float localPher = 1f + p.digPheromoneBoost * math.max(digPher[ci], digPher[ni]);
                 float prob = p.digChance * tip * localPher * DigMoistureFactor(moisture[ni]);
-                prob *= math.exp(0.8f * math.dot(math.normalize(new float3(dx, dy, dz)), a.heading)); // eher nach vorne
-                // Richtung: senkrecht nach unten am liebsten, schräg nach unten gern, seitlich weniger
-                if (dy < 0) prob *= face ? p.digDownBias : 0.5f * p.digDownBias;
-                else prob *= 0.6f;
+                prob *= math.exp(1.2f * math.dot(dir, a.heading)); // eher nach vorne
+                prob *= dy < 0 ? p.digDownBias : dy > 0 ? 0.3f : 1f;
                 if (t == CellType.Loose) prob *= 1.5f;
                 bool atGlass = n.x == 0 || n.z == 0 || n.x == grid.size.x - 1 || n.z == grid.size.z - 1;
                 if (atGlass) prob *= p.wallBoost;
@@ -258,6 +296,14 @@ namespace AntSim
                 }
                 a.surfaceSteps++;
                 if (a.surfaceSteps < p.minSurfaceSteps) return false; // erst ein Stück vom Eingang weg tragen
+
+                // Nur auf festem, ebenem Grund ablegen – nicht an einer Lochkante, sonst rieselt das Korn zurück.
+                for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int3 q = c + new int3(dx, -1, dz);
+                    if (grid.InBounds(q) && cells[grid.Index(q)] == CellType.Air) return false;
+                }
 
                 int looseNear = 0;
                 for (int dz = -1; dz <= 1; dz++)

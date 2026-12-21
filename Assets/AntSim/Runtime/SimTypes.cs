@@ -26,11 +26,11 @@ namespace AntSim
     public class SimSettings
     {
         [Header("Terrarium (Innenmaß in Zellen, 1 Zelle = cellSize cm)")]
-        public float cellSize = 0.2f;
-        public int sizeX = 100;     // 20 cm breit
-        public int sizeY = 90;      // 18 cm hoch
-        public int sizeZ = 60;      // 12 cm tief
-        public int soilHeight = 60; // 12 cm Erde
+        public float cellSize = 0.1f;          // 1 mm
+        public int sizeX = 200;     // 20 cm breit
+        public int sizeY = 180;     // 18 cm hoch
+        public int sizeZ = 120;     // 12 cm tief
+        public int soilHeight = 120; // 12 cm Erde
         [Range(0f, 1f)] public float startMoisture = 0.45f;
 
         [Header("Ameisen")]
@@ -44,13 +44,15 @@ namespace AntSim
         public float dropChance = 0.06f;         // Ablegen an der Oberfläche pro Schritt
         public float moundBoost = 2f;            // lieber dort ablegen, wo schon Körner liegen
         public float entranceAvoid = 3f;         // nicht direkt auf dem Eingang ablegen
-        public float maxCarryTime = 180f;        // danach wird das Korn irgendwo abgelegt
-        public int minSurfaceSteps = 8;          // Körner mindestens so viele Schritte vom Eingang weg tragen
+        public float maxCarryTime = 300f;        // danach wird das Korn irgendwo abgelegt
+        public int minSurfaceSteps = 20;         // Körner mindestens so viele Schritte vom Eingang weg tragen
         public float persistence = 1.4f;         // Neigung geradeaus zu laufen
         public float upBias = 1.3f;              // Trägerinnen laufen nach oben
+        public float homeBias = 1.0f;            // draußen zurück zum Nesteingang
         public float downBias = 0.9f;            // auf der Spur laufen Leere nach unten
         public float trailFollow = 5f;
         public float digFollow = 8f;
+        public int minClearance = 12;            // so viel Platz (freie Nachbarzellen von 26) braucht eine Ameise
         public float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
 
         [Header("Duftstoffe (Pheromone)")]
@@ -63,6 +65,7 @@ namespace AntSim
         public float collapseRate = 0.004f;      // Grundrate pro Tick für schlecht gestützte Zellen
         public float supportNeeded = 2.5f;
         public float looseStickMoisture = 0.6f;  // ab hier kleben lose Körner zusammen
+        public float crumbleMoisture = 0.15f;    // darunter bröckelt gewachsene Erde an Kanten ab
         public float slideMoisture = 0.3f;       // darunter rutschen lose Körner seitlich ab (Schüttwinkel)
         public float diffusion = 0.02f;          // Feuchte-Ausgleich pro Sekunde
         public float gravityFlow = 0.015f;       // Wasser sickert nach unten
@@ -75,7 +78,8 @@ namespace AntSim
         public float antSpeed, digDuration, digChance, digPheromoneBoost, digDownBias, wallBoost;
         public float dropChance, moundBoost, entranceAvoid, maxCarryTime;
         public int minSurfaceSteps;
-        public float persistence, upBias, downBias, trailFollow, digFollow, glassWalk;
+        public float persistence, upBias, homeBias, downBias, trailFollow, digFollow, glassWalk, crumbleMoisture;
+        public int minClearance;
         public float trailDeposit, digDeposit;
         public float collapseRate, supportNeeded, looseStickMoisture, slideMoisture;
         public float diffusion, gravityFlow, evaporation;
@@ -87,9 +91,9 @@ namespace AntSim
                 antSpeed = s.antSpeed, digDuration = s.digDuration, digChance = s.digChance,
                 digPheromoneBoost = s.digPheromoneBoost, digDownBias = s.digDownBias, wallBoost = s.wallBoost,
                 dropChance = s.dropChance, moundBoost = s.moundBoost, entranceAvoid = s.entranceAvoid,
-                maxCarryTime = s.maxCarryTime, minSurfaceSteps = s.minSurfaceSteps, persistence = s.persistence, upBias = s.upBias,
+                maxCarryTime = s.maxCarryTime, minSurfaceSteps = s.minSurfaceSteps, persistence = s.persistence, upBias = s.upBias, homeBias = s.homeBias,
                 downBias = s.downBias, trailFollow = s.trailFollow, digFollow = s.digFollow,
-                glassWalk = s.glassWalk, trailDeposit = s.trailDeposit, digDeposit = s.digDeposit,
+                glassWalk = s.glassWalk, minClearance = s.minClearance, crumbleMoisture = s.crumbleMoisture, trailDeposit = s.trailDeposit, digDeposit = s.digDeposit,
                 collapseRate = s.collapseRate, supportNeeded = s.supportNeeded,
                 looseStickMoisture = s.looseStickMoisture, slideMoisture = s.slideMoisture,
                 diffusion = s.diffusion, gravityFlow = s.gravityFlow, evaporation = s.evaporation,
@@ -100,7 +104,7 @@ namespace AntSim
     /// <summary>Größe und Lage des Voxel-Gitters. Gitter-Koordinate (x,y,z), y zeigt nach oben.</summary>
     public struct GridInfo
     {
-        public const int ChunkSize = 16;
+        public const int ChunkSize = 32;
 
         public int3 size;
         public float cell;
@@ -151,6 +155,7 @@ namespace AntSim
     }
 
     /// <summary>Schnittansicht: blendet von der Kameraseite her eine Schicht des Erdblocks aus.</summary>
+    [Serializable]
     public struct CutInfo
     {
         public int side;   // 0 = Kamera vorne (-Z), 1 = links (-X), 2 = hinten (+Z), 3 = rechts (+X)

@@ -45,14 +45,14 @@ namespace AntSim
         /// <summary>
         /// Ist eine Zelle draußen an der Oberfläche? Nicht draußen ist, wer Erde über sich hat (Gang)
         /// oder deutlich tiefer steht als das Gelände ringsum (Schacht, Graben). Verglichen wird mit der
-        /// mittleren Geländehöhe in etwa 1,2 cm Umkreis, so stören schmale Gänge und Hügel kaum.
+        /// mittleren Geländehöhe in etwa 1,2 cm Umkreis (12 Zellen à 1 mm), so stören schmale Gänge und Hügel kaum.
         /// </summary>
         public static bool AtSurface(in GridInfo grid, NativeArray<int> heightMap, int3 c)
         {
             if (c.y < heightMap[grid.Column(c)]) return false; // Erde über dem Kopf
             float sum = 0f;
-            for (int dz = -6; dz <= 6; dz += 6)
-            for (int dx = -6; dx <= 6; dx += 6)
+            for (int dz = -12; dz <= 12; dz += 12)
+            for (int dx = -12; dx <= 12; dx += 12)
             {
                 if (dx == 0 && dz == 0) continue;
                 int x = math.clamp(c.x + dx, 0, grid.size.x - 1);
@@ -186,7 +186,10 @@ namespace AntSim
             }
 
             // Liegt auf: lose, trockene Körner rutschen diagonal nach unten ab (Schüttwinkel ~45°).
-            if (t == CellType.Loose && m < p.slideMoisture)
+            // Sehr trockene Erde bröckelt an steilen Kanten ab und rieselt nach – wie echter Sand.
+            bool crumbles = t == CellType.Soil && m < p.crumbleMoisture &&
+                            rng.NextFloat() < p.collapseRate * 2f * (1f - m / p.crumbleMoisture);
+            if ((t == CellType.Loose && m < p.slideMoisture) || crumbles)
             {
                 int start = rng.NextInt(4);
                 for (int k = 0; k < 4; k++)
@@ -299,5 +302,31 @@ namespace AntSim
         [ReadOnly] public NativeArray<float> src;
         [WriteOnly] public NativeArray<float> dst;
         public void Execute(int i) => dst[i] = src[i];
+    }
+}
+
+namespace AntSim
+{
+    /// <summary>Durchschnittliche Feuchte aller Bodenzellen (für die Anzeige).</summary>
+    [Unity.Burst.BurstCompile]
+    public struct MoistureStatsJob : Unity.Jobs.IJob
+    {
+        [Unity.Collections.ReadOnly] public Unity.Collections.NativeArray<byte> cells;
+        [Unity.Collections.ReadOnly] public Unity.Collections.NativeArray<float> moisture;
+        public Unity.Collections.NativeArray<double> result; // [0] Summe, [1] Anzahl
+
+        public void Execute()
+        {
+            double sum = 0;
+            double n = 0;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                if (cells[i] == CellType.Air) continue;
+                sum += moisture[i];
+                n += 1;
+            }
+            result[0] = sum;
+            result[1] = n;
+        }
     }
 }

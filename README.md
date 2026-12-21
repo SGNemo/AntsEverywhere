@@ -2,7 +2,7 @@
 
 Ein realistisches Ameisen-Haustier: eine Kolonie der Schwarzen Wegameise (*Lasius niger*) lebt in einem kleinen 3D-Terrarium mit echtem, körnigem Boden.
 
-Dieser Stand ist **Phase 1 – der Physik-Prototyp**: ein Erdblock im Glaskasten, den man von allen 4 Seiten anschauen kann. Ameisen graben nach einfachen Regeln Gänge, tragen Körner nach oben und schütten Erdhügel auf. Der Boden hat Feuchtigkeit: feucht hält er, trocken rieselt er nach und Gänge stürzen ein.
+Dieser Stand ist **Phase 1 – der Physik-Prototyp**: ein Erdblock aus rund 2,9 Millionen 1-mm-Körnern im Glaskasten, den man von allen 4 Seiten anschauen kann. Wie bei einer echten Kolonie gibt es zum Start eine kleine Gründungskammer der Königin; von dort graben die Ameisen nach einfachen Regeln Gänge, tragen Körner nach oben und schütten Erdhügel auf. Der Boden hat Feuchtigkeit: feucht hält er, trocken rieselt er nach und Gänge stürzen ein.
 
 ---
 
@@ -74,8 +74,8 @@ Tipp: Stell auf **50×** und schau nach ein paar Minuten mit dem **Schnitt**-Reg
 ## Was technisch drinsteckt (für später)
 
 - **Engine:** Unity 6.7 LTS mit **URP** (Universal Render Pipeline). Unity hat HDRP 2026 auf reine Wartung gesetzt und empfiehlt URP für neue Projekte; URP bekommt die neuen Grafik-Features (Echtzeit-GI, Reflexionen, physikalischer Himmel).
-- **Boden:** 100 × 90 × 60 Voxel à 2 mm (20 × 18 × 12 cm Innenmaß, davon 12 cm Erde). Jede Zelle ist Luft, gewachsene Erde oder loses Korn und hat einen Feuchtewert.
-- **Physik (zellulärer Automat):** lose Körner fallen und rutschen ab (Schüttwinkel), unterhöhlte Erde bricht abhängig von Feuchte und Stütze ein, Wasser verteilt sich, sickert nach unten und verdunstet an der Oberfläche.
-- **Ameisen:** jede Ameise einzeln, Regeln nach Studien zur Selbstorganisation beim Graben (Grab-Duft verstärkt das Graben an derselben Stelle, lieber nach unten und an Gang-Enden, Körner nach oben tragen und abseits des Eingangs ablegen, Duftspuren folgen).
-- **Leistung:** Simulation in **Burst-Jobs** auf allen CPU-Kernen, Ameisen per **GPU-Instancing**, der Erdblock in 16³-Chunks, von denen nur geänderte neu gebaut werden.
+- **Boden:** 200 × 180 × 120 Zellen à 1 mm (20 × 18 × 12 cm Innenmaß, davon 12 cm Erde). Jede Zelle ist Luft, gewachsene Erde oder loses Korn und hat einen Feuchtewert. Gezeichnet wird eine glatte Oberfläche (Surface Nets) statt einzelner Würfel.
+- **Physik (zellulärer Automat):** lose Körner fallen und rutschen ab (Schüttwinkel), unterhöhlte Erde bricht abhängig von Feuchte und Stütze ein, sehr trockene Erde bröckelt an Kanten ab und rieselt nach, Wasser verteilt sich, sickert nach unten und verdunstet an der Oberfläche.
+- **Ameisen:** jede Ameise einzeln, Regeln nach Studien zur Selbstorganisation beim Graben (Grab-Duft verstärkt das Graben an derselben Stelle, lieber nach unten und an Gang-Enden, Gänge so breit, dass eine Ameise durchpasst, Körner nach oben tragen und abseits des Eingangs auf festem Grund ablegen, Duftspuren mit den Fühlern auch etwas voraus riechen, draußen den Heimweg zum Nesteingang finden).
+- **Leistung:** Simulation in **Burst-Jobs** auf allen CPU-Kernen, Ameisen per **GPU-Instancing**, der Erdblock in 32³-Chunks, von denen nur geänderte neu gebaut werden. Feuchte und Duftstoffe werden alle 5 simulierten Sekunden aktualisiert.
 - **Code:** `Assets/AntSim/Runtime` (Simulation, Darstellung, Bedienfeld), `Assets/AntSim/Editor` (automatische Einrichtung). Alle Regel-Werte stehen in `SimTypes.cs` (`SimSettings`) und lassen sich auch im Inspector am Objekt *AntSimulation* ändern.
