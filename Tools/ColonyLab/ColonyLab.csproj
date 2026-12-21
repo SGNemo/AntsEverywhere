@@ -26,6 +26,7 @@
     <Compile Include="../../Assets/AntSim/Runtime/MotionSettings.cs" Link="Sim/MotionSettings.cs" />
     <Compile Include="../../Assets/AntSim/Runtime/AntMotion.cs" Link="Sim/AntMotion.cs" />
     <Compile Include="../../Assets/AntSim/Runtime/AntRig.cs" Link="Sim/AntRig.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/Nutrition.cs" Link="Sim/Nutrition.cs" />
     <!-- nur für "colonylab export" (Bildtest): dieselbe Sandoberfläche wie im Unity-Prototyp -->
     <Compile Include="../../Assets/AntSim/Runtime/SurfaceNetsJob.cs" Link="Sim/SurfaceNetsJob.cs" />
     <Compile Include="Stubs/**/*.cs" />

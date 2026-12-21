@@ -103,7 +103,9 @@ namespace AntSim
 
                 if (detail[i] != 0 && np + 4 <= partsA.Length && nr + 18 <= rodsA.Length)
                 {
-                    partsA[np++] = float4x4.TRS(b.gaster, rotGaster, new float3(0.12f, 0.105f, 0.19f) * s);
+                    // voller Kropf dehnt den Hinterleib (helle Häute zwischen den Platten werden sichtbar)
+                    float sw = 1f + 0.3f * b.fill, sl = 1f + 0.12f * b.fill;
+                    partsA[np++] = float4x4.TRS(b.gaster - fwdG * 0.19f * s * (sl - 1f) * 0.5f, rotGaster, new float3(0.12f * sw, 0.105f * sw, 0.19f * sl) * s);
                     partsA[np++] = float4x4.TRS(math.lerp(b.thorax, b.gaster, 0.42f) + up * 0.008f * s, rotGaster, new float3(0.03f, 0.05f, 0.03f) * s);
                     partsA[np++] = float4x4.TRS(b.thorax + up * 0.006f * s, rotThorax, new float3(0.06f, 0.065f, 0.15f) * s);
                     partsA[np++] = float4x4.TRS(b.head, rotHead, new float3(0.09f, 0.075f, 0.095f) * s);
@@ -124,6 +126,9 @@ namespace AntSim
                     // Mandibeln: zwei kurze Zangen vorne am Kopf, öffnen sich leicht beim Tasten/Begegnen
                     float3 side = math.normalizesafe(math.cross(up, fwdT), new float3(1, 0, 0));
                     float open = gait[i].mode == GaitMode.Meet || b.meetT > 0f ? 0.6f : (a.state == AntState.Carry || a.state == AntState.BroodCarry) ? 0.45f : 0.25f; // beim Tragen um die Last gespreizt
+                    // Füttern: Geberin öffnet weit, Bettlerin halb; Trinken und Larvenfüttern offen
+                    if (b.act == FoodRole.Donor) open = 0.85f;
+                    else if (b.act == FoodRole.Receiver || b.act == FoodRole.Drink || b.act == FoodRole.FeedLarva) open = 0.55f;
                     for (int sd = -1; sd <= 1; sd += 2)
                     {
                         float3 root = b.head + fwdT * 0.04f * s + side * sd * 0.022f * s - up * 0.012f * s;

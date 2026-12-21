@@ -15,6 +15,13 @@ namespace AntSim
         public const byte BroodCarry = 6; // Amme trägt ein Stück Brut in eine andere Kammer
     }
 
+    /// <summary>Wo die Königin ihr Nest beginnt.</summary>
+    public enum NestStart
+    {
+        Vorne = 0,    // nah an der vorderen Scheibe (0–20 mm dahinter): man sieht das Nest von vorne
+        Zufaellig = 1 // irgendwo im Erdblock oder an einer beliebigen Scheibe (realistischer, vorne oft wenig zu sehen)
+    }
+
     /// <summary>
     /// Einstellungen für das Verhalten der Ameisen (graben, tragen, ablegen, Duftstoffe, Kammern, Königin, Brut, Rollen).
     /// Einheit für Längen: Zentimeter, Zeit: Sekunden. Kann im Unity-Inspector unter "Ameisen" verändert werden.
@@ -28,7 +35,8 @@ namespace AntSim
         [Range(0f, 0.5f)] public float traitSpread = 0.15f; // jede Ameise ist etwas anders (Grabeifer, Tempo), ±15 %
         public bool colonyGrows = true;          // Bau in Stufen: Kolonie startet klein, neue Arbeiterinnen schlüpfen nach und nach
         public int startWorkers = 20;            // so viele Arbeiterinnen gibt es am Anfang
-        [Range(0f, 1f)] public float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (meist vorne, sonst im Erdblock)
+        public NestStart nestStart = NestStart.Vorne; // Nestlage: vorne (gut sichtbar) oder zufällig (realistischer)
+        [Range(0f, 1f)] public float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (sonst knapp dahinter bzw. im Erdblock)
         public float hatchSeconds = 12f;         // so oft legt die Königin ein Ei (= so oft schlüpft später eine Arbeiterin)
         public float antSpeed = 0.8f;            // cm/s, Lasius niger läuft ca. 0,5–2 cm/s
 
@@ -62,6 +70,8 @@ namespace AntSim
 
         [Header("Brut umlagern (Puppen kommen in eine tiefe Kammer, Brut liegt unten)")]
         public float broodMoveRate = 0.1f;       // pro s und Puppe: wie oft eine Amme in der Nähe sie in die Puppenkammer trägt
+        public int queenMoveWorkers = 60;        // ab so vielen Arbeiterinnen zieht die Königin in eine tiefere Kammer um
+        public float queenMoveDepth = 20f;       // ... wenn diese mindestens so viele mm tiefer liegt
         public float pupaChamberSwitch = 8f;     // neue Puppenkammer erst, wenn sie so viele mm tiefer liegt (verhindert Hin und Her)
 
         [Header("Graben")]
@@ -75,6 +85,8 @@ namespace AntSim
         public float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
         public float glassStick = 1.5f;          // Gänge an der Scheibe bleiben eher an der Scheibe (Wandvorliebe, echt nur schwach: 66 %)
         public float bottomMargin = 12f;         // so viele mm über dem Glasboden wird nicht mehr nach unten gegraben
+        [Range(0.2f, 0.95f)] public float targetDepth = 0.75f; // erst tief: bis das Nest so tief ist (Anteil der Erdhöhe), gehen Gänge steiler runter
+        public float deepSlope = -0.8f;          // Neigung der Gänge, solange das Nest noch nicht tief genug ist
 
         [Header("Kammern (Brut, Ruhe, Vorräte)")]
         public float chamberRadiusMin = 5f;      // halbe Länge einer Kammer in mm: von ...
@@ -143,10 +155,10 @@ namespace AntSim
         public int exitLength;
         public int minClearance;
         public float trailDeposit, digDeposit;
-        public float slope, slopeWidth, mergeAvoid, glassStick, bottomMargin, navigate, restPause;
+        public float slope, slopeWidth, deepSlope, queenMoveDepth, mergeAvoid, glassStick, bottomMargin, navigate, restPause;
         public float nurseAge, workRate, stopRate, nurseThreshold, callowAge, foragerAge, forageRate, forageTime;
         public float broodMoveRate, pupaChamberSwitch, workerLifespan, lifeSpread, naniticSize, sizeSpread;
-        public int naniticWorkers, baseCapacity;
+        public int naniticWorkers, baseCapacity, queenMoveWorkers;
         public float eggSeconds, larvaSeconds, pupaSeconds, broodVolume, queenVolume, nurseVolume;
 
         public static AntParams From(AntSettings s)
@@ -164,7 +176,7 @@ namespace AntSim
                 chamberRadiusMin = s.chamberRadiusMin, chamberRadiusMax = s.chamberRadiusMax, chamberHeight = s.chamberHeight,
                 chamberSpacing = s.chamberSpacing, chamberMinDepth = s.chamberMinDepth, chamberChance = s.chamberChance, chamberDig = s.chamberDig,
                 restVolume = s.restVolume, exitDig = s.exitDig, entranceDepth = s.entranceDepth, entranceChance = s.entranceChance, exitLength = s.exitLength,
-                slope = s.slope, slopeWidth = s.slopeWidth, mergeAvoid = s.mergeAvoid, glassStick = s.glassStick, bottomMargin = s.bottomMargin,
+                slope = s.slope, slopeWidth = s.slopeWidth, deepSlope = s.deepSlope, queenMoveDepth = s.queenMoveDepth, queenMoveWorkers = s.queenMoveWorkers, mergeAvoid = s.mergeAvoid, glassStick = s.glassStick, bottomMargin = s.bottomMargin,
                 navigate = s.navigate, restPause = s.restPause,
                 nurseAge = s.nurseAge, workRate = s.workRate, stopRate = s.stopRate, nurseThreshold = s.nurseThreshold,
                 callowAge = s.callowAge, foragerAge = s.foragerAge, forageRate = s.forageRate, forageTime = s.forageTime,
@@ -239,8 +251,8 @@ namespace AntSim
         public const int Dug = 0, Dropped = 1, NestVolume = 2, Chambers = 3, Hatched = 4,
             Eggs = 5, Larvae = 6, Pupae = 7, Resting = 8, Digging = 9, Carrying = 10, Nurses = 11, Homeless = 12, Trapped = 13,
             Callows = 14, Foragers = 15, Outside = 16, NestWorkers = 17, PupaChamber = 18, BroodMoved = 19,
-            Born = 20, Died = 21,
-            Count = 22;
+            Born = 20, Died = 21, QueenMoves = 22, MaxDepth = 23,
+            Count = 24;
     }
 
     /// <summary>

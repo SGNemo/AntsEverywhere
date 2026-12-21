@@ -65,7 +65,7 @@ namespace ColonyLab
                 var kv = kv0.Split('=', 2);
                 if (kv.Length != 2) throw new ArgumentException("--set erwartet name=wert");
                 object target = null; System.Reflection.FieldInfo f = null;
-                foreach (var t in new object[] { soilS, antS, motS })
+                foreach (var t in new object[] { soilS, antS, motS, motS.food })
                 {
                     f = t.GetType().GetField(kv[0].Trim());
                     if (f != null) { target = t; break; }
@@ -80,7 +80,13 @@ namespace ColonyLab
             sim.Init(soilS, antS, Math.Max(1u, o.Seed), motS);
             long warm = (long)Math.Round(o.Warmup * 60 / SimWorld.TickSeconds);
             Console.WriteLine($"Seed {o.Seed}: {o.Warmup:F0} min Kolonie vorlaufen lassen …");
-            for (long k = 0; k < warm; k += 20) sim.Step((int)Math.Min(20, warm - k));
+            var foodRows = new StringBuilder("min,arbeiterinnen,kropf_fuell_pct,hungrig_pct,vorrat_mittel,larven,larven_satt_mittel,koenigin_vorrat,futterstelle_ul,teilen,trinken,larven_gefuettert,putzen\n");
+            long perMin = (long)Math.Round(60 / SimWorld.TickSeconds);
+            for (long k = 0; k < warm; k += 20)
+            {
+                sim.Step((int)Math.Min(20, warm - k));
+                if ((k + 20) % perMin == 0) foodRows.AppendLine(FoodRow(sim, (k + 20) / perMin));
+            }
             Console.WriteLine($"  fertig nach {sw.Elapsed.TotalSeconds:F0} s. Beobachte {o.Seconds:F0} s mit {o.Fps} Bildern/s …");
 
             var ants = sim.Ants;
@@ -220,20 +226,29 @@ namespace ColonyLab
                 var fj = new float3[RigLayout.JointsPerAnt];
                 for (int k = 0; k < fj.Length; k++) fj[k] = rig.Joints[focus * RigLayout.JointsPerAnt + k];
                 if (filmFrames.Count < 24 && f % Math.Max(1, o.Fps / 30) == 0) filmFrames.Add((fj, fb, md[focus], st[focus]));
+                // Kontakt-Handlungen mitten im Ablauf festhalten (Köpfe sollen sich dann berühren)
+                if (f > o.Fps * 3 && f % 15 == 0) CaptureStates(true);
             }
+            CaptureStates(false);
 
-            // Zustandsbilder: je eine Ameise, die gerade stoppt, sich putzt, eine Begegnung hat, trägt
-            foreach (byte want in new[] { GaitMode.Walk, GaitMode.Stop, GaitMode.Groom, GaitMode.Meet })
+            // Zustandsbilder: je eine Ameise, die gerade stoppt, sich putzt, eine Begegnung hat, trägt, füttert, trinkt …
+            void CaptureStates(bool socialOnly)
             {
+            foreach (byte want in new[] { GaitMode.Walk, GaitMode.Stop, GaitMode.Groom, GaitMode.Meet, GaitMode.Share, GaitMode.Drink, GaitMode.Tend, GaitMode.Allogroom })
+            {
+                if (stateFrames.Any(x => x.mode == want)) continue;
+                if (socialOnly && want < GaitMode.Share) continue;
                 for (int i = 1; i < n; i++)
                 {
                     if (motion.Gait[i].mode != want || ants.Ants[i].state == AntState.Unborn) continue;
+                    if (socialOnly && (motion.Bodies[i].act == FoodRole.Groomed || motion.Bodies[i].act == FoodRole.Receiver)) continue;
                     if (want == GaitMode.Walk && ants.Ants[i].state != AntState.Carry) continue;
                     var fj = new float3[RigLayout.JointsPerAnt];
                     for (int k = 0; k < fj.Length; k++) fj[k] = rig.Joints[i * RigLayout.JointsPerAnt + k];
                     stateFrames.Add((fj, motion.Bodies[i], want, ants.Ants[i].state, 0));
                     break;
                 }
+            }
             }
 
             // ---------------- Auswertung ----------------
@@ -248,7 +263,7 @@ namespace ColonyLab
             var boutsOut = new List<double>(); var pausesOut = new List<double>();
             var straight = new List<double>();
             long movingFrames = 0, activeFrames = 0, inSoil = 0, floating = 0, distFrames = 0;
-            var modeCount = new long[5];
+            var modeCount = new long[9];
             var stateMoving = new Dictionary<byte, (long mv, long all)>();
             const float MoveThr = 0.1f; // cm/s = 1 mm/s
             for (int i = 1; i < n; i++)
@@ -260,7 +275,7 @@ namespace ColonyLab
                     byte st = state[f][i];
                     if (st == AntState.Unborn || st == AntState.Queen || dist[f][i] < 0f) { moving = null; hasChord = false; continue; }
                     activeFrames++;
-                    modeCount[Math.Min(4, (int)mode[f][i])]++;
+                    modeCount[Math.Min(8, (int)mode[f][i])]++;
                     float d = dist[f][i];
                     distFrames++;
                     if (d < AntShape.Ride * 0.5f) inSoil++;
@@ -314,6 +329,9 @@ namespace ColonyLab
             rep.AppendLine($"| Schrittfrequenz beim Laufen | {F(strideHz)} Hz | 19 Hz bei ~30 mm/s (L. niger), langsamer = weniger |");
             rep.AppendLine($"| Putzen (Anteil Zeit) | {F(100.0 * modeCount[GaitMode.Groom] / Math.Max(1, activeFrames))} % | ~5 % (3–13 %) |");
             rep.AppendLine($"| Stopp / Begegnung (Anteil Zeit) | {F(100.0 * modeCount[GaitMode.Stop] / Math.Max(1, activeFrames))} % / {F(100.0 * modeCount[GaitMode.Meet] / Math.Max(1, activeFrames))} % | soziale Kontakte < 15 % |");
+            rep.AppendLine($"| Futter teilen / trinken / Larve füttern / Nestgenossin putzen (Anteil Zeit) | {F(100.0 * modeCount[GaitMode.Share] / Math.Max(1, activeFrames))} % / {F(100.0 * modeCount[GaitMode.Drink] / Math.Max(1, activeFrames))} % / {F(100.0 * modeCount[GaitMode.Tend] / Math.Max(1, activeFrames))} % / {F(100.0 * modeCount[GaitMode.Allogroom] / Math.Max(1, activeFrames))} % | Trophallaxis wenige % der Zeit |");
+            rep.AppendLine();
+            FoodSection(rep, sim, o.Warmup * 60.0 + o.Seconds);
             rep.AppendLine();
             rep.AppendLine("## Technische Prüfungen");
             rep.AppendLine();
@@ -338,13 +356,82 @@ namespace ColonyLab
             File.WriteAllText(Path.Combine(dir, "motion.md"), rep.ToString());
 
             File.WriteAllText(Path.Combine(dir, "fokus_verlauf.csv"), traceCsv.ToString());
+            File.WriteAllText(Path.Combine(dir, "futter_verlauf.csv"), foodRows.ToString());
             DrawTraces(sim, pos, state, Math.Min(frames, o.Fps * 20)).Save(Path.Combine(dir, "spuren.png"));
             DrawFilm(filmFrames, "NAHAUFNAHME AMEISE " + focus + " - JE 1/30 S").Save(Path.Combine(dir, "film.png"));
-            DrawFilm(stateFrames.Select(s => (s.joints, s.body, s.mode, s.state)).ToList(), "TRAGEN / STOPP / PUTZEN / BEGEGNUNG").Save(Path.Combine(dir, "zustaende.png"));
+            DrawFilm(stateFrames.Select(s => (s.joints, s.body, s.mode, s.state)).ToList(), "TRAGEN / STOPP / PUTZEN / BEGEGNUNG / FUETTERN / TRINKEN / LARVE / NESTGENOSSIN PUTZEN").Save(Path.Combine(dir, "zustaende.png"));
             Console.WriteLine(rep.ToString());
             Console.WriteLine($"Ergebnisse: {dir}");
             rig.Dispose();
             return 0;
+        }
+
+        /// <summary>Eine Zeile Futter-Verlauf (für futter_verlauf.csv).</summary>
+        static string FoodRow(SimWorld sim, long minute)
+        {
+            var nu = sim.Motion.Food;
+            if (!nu.Food.IsCreated) return $"{minute}";
+            var a = sim.Ants.Ants;
+            int workers = 0, hungry = 0, larvae = 0;
+            double fill = 0, reserve = 0, lf = 0;
+            float beg = nu.Settings.begThreshold;
+            for (int i = 1; i < a.Length; i++)
+            {
+                if (a[i].state == AntState.Unborn) continue;
+                workers++;
+                fill += nu.Food[i].crop / nu.Capacity(a[i].size);
+                reserve += nu.Food[i].reserve;
+                if (nu.Food[i].reserve < beg) hungry++;
+            }
+            var br = sim.Ants.BroodItems;
+            for (int b = 0; b < br.Length; b++) if (br[b].stage == Brood.Larva) { larvae++; lf += nu.LarvaFood[b]; }
+            float src = nu.Sources.Length > 0 ? nu.Sources[0].w : 0f;
+            var st = nu.Stats;
+            return string.Join(",", minute, workers, (100 * fill / Math.Max(1, workers)).ToString("F1", C), (100.0 * hungry / Math.Max(1, workers)).ToString("F1", C),
+                (reserve / Math.Max(1, workers)).ToString("F2", C), larvae, (lf / Math.Max(1, larvae)).ToString("F2", C), nu.Food[0].reserve.ToString("F2", C),
+                src.ToString("F2", C), st[FoodStat.Shares], st[FoodStat.Drinks], st[FoodStat.LarvaFeeds], st[FoodStat.Grooms]);
+        }
+
+        static void FoodSection(StringBuilder rep, SimWorld sim, double seconds)
+        {
+            var nu = sim.Motion.Food;
+            if (!nu.Food.IsCreated) return;
+            var st = nu.Stats;
+            var a = sim.Ants.Ants;
+            int workers = 0, hungry = 0, outsideFull = 0, outsideN = 0, insideN = 0, larvae = 0, hungryLarvae = 0;
+            double fill = 0, fillOut = 0, fillIn = 0, lf = 0;
+            var grid = sim.Soil.Grid;
+            for (int i = 1; i < a.Length; i++)
+            {
+                if (a[i].state == AntState.Unborn) continue;
+                workers++;
+                double fr = nu.Food[i].crop / nu.Capacity(a[i].size);
+                fill += fr;
+                if (nu.Food[i].reserve < nu.Settings.begThreshold) hungry++;
+                if (a[i].state == AntState.Forage) { outsideN++; fillOut += fr; if (fr > 0.5) outsideFull++; }
+                else { insideN++; fillIn += fr; }
+            }
+            var br = sim.Ants.BroodItems;
+            for (int b = 0; b < br.Length; b++) if (br[b].stage == Brood.Larva) { larvae++; lf += nu.LarvaFood[b]; if (nu.LarvaFood[b] < 0.3f) hungryLarvae++; }
+            double hours = seconds / 3600.0;
+            double shareDur = st[FoodStat.Shares] > 0 ? st[FoodStat.ShareTicks] * SimWorld.TickSeconds / st[FoodStat.Shares] : double.NaN;
+            double drinkDur = st[FoodStat.Drinks] > 0 ? st[FoodStat.DrinkTicks] * SimWorld.TickSeconds / st[FoodStat.Drinks] : double.NaN;
+            double groomDur = st[FoodStat.Grooms] > 0 ? st[FoodStat.GroomTicks] * SimWorld.TickSeconds / st[FoodStat.Grooms] : double.NaN;
+            string F(double x, string fmt = "F1") => double.IsNaN(x) ? "–" : x.ToString(fmt, C);
+            rep.AppendLine("## Futter, Teilen, Putzen (ganzer Lauf inkl. Vorlauf)");
+            rep.AppendLine();
+            rep.AppendLine("| Kennzahl | Simulation | echte Ameisen (Recherche) |");
+            rep.AppendLine("|---|---|---|");
+            rep.AppendLine($"| Mund-zu-Mund-Füttern je Arbeiterin und Stunde | {F(st[FoodStat.Shares] / Math.Max(1, workers) / Math.Max(1e-6, hours))} | ~1–2 (L. niger nach Hunger, 99 Kontakte/53 Ameisen/90 min, Planckaert 2019); Zeitraffer erlaubt mehr |");
+            rep.AppendLine($"| Dauer eines Füttern (Mittel) | {F(shareDur)} s | > 5 s (Definition), Sekunden bis 1 min |");
+            rep.AppendLine($"| Trinken an der Futterstelle: Besuche / Dauer | {st[FoodStat.Drinks]} / {F(drinkDur)} s | ~50 s für ~0,5 µl (Mailleux 2009) |");
+            rep.AppendLine($"| Larven gefüttert / Königin gefüttert | {st[FoodStat.LarvaFeeds]} / {st[FoodStat.QueenFeeds]} | Ammen füttern Larven, Königin wird gefüttert |");
+            rep.AppendLine($"| Nestgenossin geputzt: Anzahl / Dauer | {st[FoodStat.Grooms]} / {F(groomDur)} s | (keine Zahlen für L. niger gefunden) |");
+            rep.AppendLine($"| Kropf-Füllung: alle / Außendienst / Innendienst | {F(100 * fill / Math.Max(1, workers), "F0")} % / {F(100 * fillOut / Math.Max(1, outsideN), "F0")} % / {F(100 * fillIn / Math.Max(1, insideN), "F0")} % | Sammlerinnen voll, Kette nach innen abnehmend |");
+            rep.AppendLine($"| Hungrige Arbeiterinnen (bettelnd) | {F(100.0 * hungry / Math.Max(1, workers), "F0")} % | |");
+            rep.AppendLine($"| Larven: Futterstand Mittel / hungrig | {F(lf / Math.Max(1, larvae), "F2")} / {hungryLarvae} von {larvae} | |");
+            rep.AppendLine($"| Königin: Vorrat | {F(nu.Food[0].reserve, "F2")} | |");
+            rep.AppendLine($"| Futterstelle: Rest | {F(nu.Sources.Length > 0 ? nu.Sources[0].w : 0, "F1")} µl von {F(nu.Settings.sourceVolume, "F0")} | |");
         }
 
         static string StateName(byte s) => s switch
@@ -458,11 +545,12 @@ namespace ColonyLab
                         L(j[a0], j[a0 + 1], 0xe0e060);
                         L(j[a0 + 1], j[a0 + 2], 0xe0e060);
                     }
-                    Blob(img, Pt(b.gaster), 26, 0xb0b0b0);
+                    if (b.act != FoodRole.None && b.act != FoodRole.Groomed) Blob(img, Pt(b.contact), 8, 0xff8020); // Ziel: Kopf der Partnerin / Larve / Tropfen
+                    Blob(img, Pt(b.gaster), (int)(26 * (1f + 0.3f * b.fill)), 0xb0b0b0);
                     Blob(img, Pt(b.thorax), 15, 0xd0d0d0);
                     Blob(img, Pt(b.head), 19, 0xffffff);
                 }
-                string label = (md switch { 0 => "LAUFEN", 1 => "STOPP", 2 => "PUTZEN", 3 => "BEGEGNUNG", _ => "STEHT" }) + (st == AntState.Carry ? " +KORN" : "");
+                string label = (md switch { 0 => "LAUFEN", 1 => "STOPP", 2 => "PUTZEN", 3 => "BEGEGNUNG", 5 => b.act == FoodRole.Donor ? "GIBT FUTTER" : "BETTELT", 6 => "TRINKT", 7 => "FUETTERT LARVE", 8 => b.act == FoodRole.Groomer ? "PUTZT ANDERE" : "WIRD GEPUTZT", _ => "STEHT" }) + (st == AntState.Carry ? " +KORN" : "");
                 img.Text(ox + 8, oy + 8, label, 0xffffff, 1);
             }
             return img;

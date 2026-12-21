@@ -22,7 +22,7 @@ namespace AntSim
         [Tooltip("Laufen, Körper, Beine und Fühler")] public MotionSettings motionSettings = new MotionSettings();
 
         // Wenn sich die Standardwerte im Code ändern, werden alte, in der Szene gespeicherte Werte ersetzt.
-        const int CurrentSettingsVersion = 11;
+        const int CurrentSettingsVersion = 13;
         [SerializeField, HideInInspector] int settingsVersion;
 
         [Header("Zeit")]
@@ -37,6 +37,8 @@ namespace AntSim
         public bool shadows = true;
         [Tooltip("Sand aus echten Fotos (Shader AntSim/Sand). Aus = alte aufgelegte Textur.")]
         public bool realisticSand = true;
+        [Tooltip("Röntgen: Erde ausblenden, nur die gegrabenen Gänge und Kammern als leuchtende Form zeigen, dazu Ameisen und Brut (Taste X)")]
+        public bool xray;
 
         // ---- Simulation (ohne Grafik) ----
         readonly SimWorld world = new SimWorld();
@@ -60,6 +62,7 @@ namespace AntSim
         readonly AntRigSystem rig = new AntRigSystem();
         NativeArray<Matrix4x4> rigSimple, rigParts, rigRods, rigGrains, rigSimpleC, rigPartsC, rigRodsC;
         Material callowMaterial;
+        Material honeyMaterial; // Futterstelle (Honigtropfen)
         NativeArray<int> rigCounts;
         float bodyDt;
         NativeArray<Matrix4x4> antMatrices, grainMatrices, broodMatrices, trailMatrices, digMatrices;
@@ -68,6 +71,12 @@ namespace AntSim
         int lastCutSide = -1, lastCutDepth = -1;
         bool staticSceneBuilt;
         Light sun;
+        // Röntgen-Ansicht: eigene Chunk-Meshes mit der Hülle der Hohlräume
+        GameObject xrayRoot, tableObject;
+        Mesh[] xrayMeshes;
+        Material xrayMaterial, xrayAntMaterial, xrayCallowMaterial, xrayBroodMaterial;
+        bool xrayShown;
+        Color normalBackground;
 
         // ---- Anzeige-Werte ----
         public float SimMilliseconds { get; private set; }
@@ -233,6 +242,25 @@ namespace AntSim
                 chunkMeshes[ci] = mesh;
             }
 
+            if (xrayRoot != null) Destroy(xrayRoot);
+            xrayRoot = new GameObject("Röntgen (Hohlräume)");
+            xrayRoot.transform.SetParent(transform, false);
+            xrayMeshes = new Mesh[g.ChunkCount];
+            for (int ci = 0; ci < g.ChunkCount; ci++)
+            {
+                var go = new GameObject($"Hohlraum {ci}");
+                go.transform.SetParent(xrayRoot.transform, false);
+                var mesh = new Mesh { name = go.name, indexFormat = IndexFormat.UInt32 };
+                mesh.MarkDynamic();
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = xrayMaterial;
+                mr.shadowCastingMode = ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+                xrayMeshes[ci] = mesh;
+            }
+            ApplyXRayView();
+
             if (meshBuffers == null)
             {
                 meshBuffers = new MeshBuffers[MeshPool];
@@ -274,10 +302,16 @@ namespace AntSim
             digMaterial = SimMaterials.Unlit(new Color(1f, 0.55f, 0.1f));
             frameMaterial = SimMaterials.Lit(new Color(0.12f, 0.12f, 0.13f), null, 0.7f);
             tableMaterial = SimMaterials.Lit(new Color(0.33f, 0.24f, 0.17f), null, 0.3f);
+            xrayMaterial = SimMaterials.XRay();
+            // Im Röntgenbild sind die Ameisen hell (sonst auf dunklem Grund unsichtbar), Brut rosa zum Unterscheiden.
+            xrayAntMaterial = SimMaterials.Lit(new Color(0.92f, 0.92f, 0.95f), null, 0.4f);
+            xrayCallowMaterial = SimMaterials.Lit(new Color(0.75f, 0.72f, 0.55f), null, 0.4f);
+            xrayBroodMaterial = SimMaterials.Lit(new Color(1f, 0.45f, 0.62f), null, 0.4f);
 
             antMesh = MeshFactory.Ant();
             rodMesh = RigMeshes.Rod();
             callowMaterial = SimMaterials.Lit(new Color(0.42f, 0.33f, 0.26f), null, 0.45f);
+            honeyMaterial = SimMaterials.Lit(new Color(0.85f, 0.52f, 0.08f), null, 0.95f);
             blobMesh = MeshFactory.Blob();
             cubeMesh = MeshFactory.Cube();
             crumbMesh = MeshFactory.Crumb();
@@ -303,10 +337,14 @@ namespace AntSim
             cam.farClipPlane = 2000f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.10f, 0.11f, 0.12f);
+            normalBackground = cam.backgroundColor;
             var ctrl = cam.GetComponent<TerrariumCamera>();
             if (ctrl == null) ctrl = cam.gameObject.AddComponent<TerrariumCamera>();
             ctrl.target = new Vector3(0f, s.sizeY * s.cellSize * 0.45f, 0f);
             ctrl.distance = Mathf.Max(s.sizeX, s.sizeY) * s.cellSize * 2.2f;
+            var look = cam.GetComponent<SimLook>();
+            if (look == null) look = cam.gameObject.AddComponent<SimLook>();
+            look.sim = this;
 
             if (GetComponent<AntHud>() == null) gameObject.AddComponent<AntHud>();
 
@@ -323,8 +361,12 @@ namespace AntSim
             }
             sun.shadows = shadows ? LightShadows.Soft : LightShadows.None;
 
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.42f, 0.42f, 0.46f);
+            // Umgebungslicht von oben heller und kühler, von unten dunkel: Überhänge und Gang-Decken wirken plastisch.
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.50f, 0.52f, 0.58f);
+            RenderSettings.ambientEquatorColor = new Color(0.40f, 0.38f, 0.35f);
+            RenderSettings.ambientGroundColor = new Color(0.16f, 0.14f, 0.12f);
+            DynamicGI.UpdateEnvironment();
         }
 
         public void SetShadows(bool on)
@@ -341,7 +383,7 @@ namespace AntSim
             var root = new GameObject("Terrarium-Rahmen");
             root.transform.SetParent(transform, false);
 
-            void Box(string name, Vector3 center, Vector3 size, Material mat)
+            GameObject Box(string name, Vector3 center, Vector3 size, Material mat)
             {
                 var go = new GameObject(name);
                 go.transform.SetParent(root.transform, false);
@@ -349,6 +391,7 @@ namespace AntSim
                 go.transform.localScale = size;
                 go.AddComponent<MeshFilter>().sharedMesh = cubeMesh;
                 go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                return go;
             }
 
             float hx = w * 0.5f + bar * 0.5f, hz = d * 0.5f + bar * 0.5f;
@@ -367,7 +410,7 @@ namespace AntSim
             }
             // Bodenplatte und Tisch
             Box("Bodenplatte", new Vector3(0, -bar * 0.5f, 0), new Vector3(w, bar, d), frameMaterial);
-            Box("Tisch", new Vector3(0, -bar - 1f, 0), new Vector3(w * 4f, 2f, d * 5f), tableMaterial);
+            tableObject = Box("Tisch", new Vector3(0, -bar - 1f, 0), new Vector3(w * 4f, 2f, d * 5f), tableMaterial);
         }
 
         // =====================================================================
@@ -401,6 +444,11 @@ namespace AntSim
             if (Time.unscaledDeltaTime > 0f)
                 EffectiveSpeed = Mathf.Lerp(EffectiveSpeed, ticks * TickSeconds / Time.unscaledDeltaTime, 0.05f);
 
+            if (xray != xrayShown)
+            {
+                ApplyXRayView();
+                Soil.MarkAllDirty(); // die gerade gezeigte Darstellung neu bauen (die andere ruht)
+            }
             if (cut.side != lastCutSide || cut.depth != lastCutDepth)
             {
                 lastCutSide = cut.side;
@@ -435,6 +483,8 @@ namespace AntSim
                 todo[n++] = i;
             }
             if (n == 0) return 0;
+
+            if (xray) return RemeshCavities(todo, n);
 
             var handles = new NativeArray<JobHandle>(n, Allocator.Temp);
             for (int k = 0; k < n; k++)
@@ -476,6 +526,53 @@ namespace AntSim
             return n;
         }
 
+        /// <summary>Röntgen: baut die Hohlraum-Hülle der angegebenen Chunks neu (parallel).</summary>
+        int RemeshCavities(int[] todo, int n)
+        {
+            var g = Grid;
+            var handles = new NativeArray<JobHandle>(n, Allocator.Temp);
+            for (int k = 0; k < n; k++)
+            {
+                int ci = todo[k];
+                int3 c = new int3(ci % g.chunks.x, (ci / g.chunks.x) % g.chunks.y, ci / (g.chunks.x * g.chunks.y));
+                var b = meshBuffers[k];
+                handles[k] = new CavityMeshJob
+                {
+                    grid = g, cut = cut, chunk = c, cells = Soil.Cells, initialHeight = Soil.InitialHeight,
+                    vertices = b.vertices, normals = b.normals, uvs = b.uvs, indices = b.indices,
+                    vertexMap = b.vertexMap, density = b.density, counts = b.counts,
+                }.Schedule();
+            }
+            JobHandle.CompleteAll(handles);
+            handles.Dispose();
+
+            for (int k = 0; k < n; k++)
+            {
+                var b = meshBuffers[k];
+                var mesh = xrayMeshes[todo[k]];
+                int vc = b.counts[0];
+                mesh.Clear();
+                if (vc == 0 || b.counts[1] == 0) continue;
+                mesh.SetVertices(b.vertices, 0, vc);
+                mesh.SetNormals(b.normals, 0, vc);
+                mesh.SetUVs(0, b.uvs, 0, vc);
+                mesh.SetIndices(b.indices, 0, b.counts[1], MeshTopology.Triangles, 0, false);
+                mesh.RecalculateBounds();
+            }
+            return n;
+        }
+
+        /// <summary>Schaltet zwischen Erdblock und Röntgenbild um (Erde, Tisch, Hintergrund).</summary>
+        void ApplyXRayView()
+        {
+            xrayShown = xray;
+            if (chunkRoot != null) chunkRoot.SetActive(!xray);
+            if (xrayRoot != null) xrayRoot.SetActive(xray);
+            if (tableObject != null) tableObject.SetActive(!xray);
+            var cam = Camera.main;
+            if (cam != null) cam.backgroundColor = xray ? new Color(0.015f, 0.02f, 0.03f) : normalBackground;
+        }
+
         void DrawAnts()
         {
             // Brut (und die alte, einfache Ameisen-Lage) aus dem bisherigen Job
@@ -486,7 +583,7 @@ namespace AntSim
                 antMatrices = antMatrices, grainMatrices = grainMatrices, broodMatrices = broodMatrices, counts = renderCounts,
             }.Schedule().Complete();
             var bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
-            DrawInstanced(blobMesh, broodMaterial, broodMatrices, renderCounts[2], bounds, true);
+            DrawInstanced(blobMesh, xray ? xrayBroodMaterial : broodMaterial, broodMatrices, renderCounts[2], bounds, true);
 
             // Ameisen: weicher Körper, nah an der Kamera mit Beinen und Fühlern (Bewegungsschicht)
             var motion = world.Motion;
@@ -510,14 +607,27 @@ namespace AntSim
 
             CarryingAnts = rigCounts[3];
             DetailedAnts = (rigCounts[1] + rigCounts[5]) / 4;
-            DrawInstanced(antMesh, antMaterial, rigSimple, rigCounts[0], bounds, true);
-            DrawInstanced(blobMesh, antMaterial, rigParts, rigCounts[1], bounds, true);
-            DrawInstanced(rodMesh, antMaterial, rigRods, rigCounts[2], bounds, true);
+            Material antMat = xray ? xrayAntMaterial : antMaterial, callowMat = xray ? xrayCallowMaterial : callowMaterial;
+            DrawInstanced(antMesh, antMat, rigSimple, rigCounts[0], bounds, true);
+            DrawInstanced(blobMesh, antMat, rigParts, rigCounts[1], bounds, true);
+            DrawInstanced(rodMesh, antMat, rigRods, rigCounts[2], bounds, true);
             DrawInstanced(crumbMesh, grainMaterial, rigGrains, rigCounts[3], bounds, true);
             // Jungtiere (frisch geschlüpft): noch hell graubraun, werden in den ersten Tagen dunkel
-            DrawInstanced(antMesh, callowMaterial, rigSimpleC, rigCounts[4], bounds, true);
-            DrawInstanced(blobMesh, callowMaterial, rigPartsC, rigCounts[5], bounds, true);
-            DrawInstanced(rodMesh, callowMaterial, rigRodsC, rigCounts[6], bounds, true);
+            DrawInstanced(antMesh, callowMat, rigSimpleC, rigCounts[4], bounds, true);
+            DrawInstanced(blobMesh, callowMat, rigPartsC, rigCounts[5], bounds, true);
+            DrawInstanced(rodMesh, callowMat, rigRodsC, rigCounts[6], bounds, true);
+
+            // Futterstelle: flacher Honigtropfen, schrumpft beim Austrinken (Volumen µl = mm³, Halbkugel)
+            var src = motion.Food.Sources;
+            for (int k = 0; k < src.Length; k++)
+            {
+                float vol = src[k].w;
+                if (vol <= 0.05f) continue;
+                float r = math.pow(3f * vol / (2f * math.PI), 1f / 3f) * 0.1f; // mm → cm
+                float3 c = Grid.Center((int3)src[k].xyz) - new float3(0f, 0.5f * Grid.cell, 0f);
+                var m = Matrix4x4.TRS(c, Quaternion.identity, new Vector3(2f * r, 0.9f * r, 2f * r));
+                Graphics.RenderMesh(new RenderParams(honeyMaterial) { worldBounds = bounds, receiveShadows = true }, blobMesh, 0, m);
+            }
         }
 
         void DrawPheromones()
@@ -567,6 +677,8 @@ namespace AntSim
             DisposeSimulation();
             if (chunkRoot != null) Destroy(chunkRoot);
             chunkRoot = null;
+            if (xrayRoot != null) Destroy(xrayRoot);
+            xrayRoot = null;
             lastCutSide = lastCutDepth = -1;
             Init();
         }
@@ -585,7 +697,7 @@ namespace AntSim
             if (initialized) Soil.DryOut();
         }
 
-        /// <summary>Findet die erste sichtbare Bodenzelle entlang eines Strahls (z. B. Mausklick).</summary>
+        /// <summary>Findet die erste sichtbare Bodenzelle entlang eines Strahls (z. B. Mausklick). Im Röntgenbild: den ersten Gang.</summary>
         public bool RaycastSoil(Ray ray, out int3 hit)
         {
             hit = default;
@@ -597,7 +709,12 @@ namespace AntSim
             {
                 int3 c = g.WorldToCell(o + d * t);
                 if (!g.InBounds(c)) continue;
-                if (Soil.Cells[g.Index(c)] != CellType.Air && !cut.IsCut(c, g.size))
+                if (cut.IsCut(c, g.size)) continue;
+                // Röntgen: die Erde ist unsichtbar, getroffen wird der erste Gang (z. B. für den Autofokus)
+                bool visible = xray
+                    ? Soil.Cells[g.Index(c)] == CellType.Air && c.y < Soil.InitialHeight[c.x + g.size.x * c.z]
+                    : Soil.Cells[g.Index(c)] != CellType.Air;
+                if (visible)
                 {
                     hit = c;
                     return true;
