@@ -310,14 +310,14 @@ namespace AntSim
         {
             int i = HeatIndex(x, y, z);
             float t = Heat[i], sum = 0.0f, k = 0.0f;
-            auto near = [&](int j, float c) { sum += c * Heat[j]; k += c; };
-            auto out = [&](float c) { sum += c * air; k += c; };
-            if (x > 0) near(i - 1, cond); else out(side);
-            if (x < HeatSize.x - 1) near(i + 1, cond); else out(side);
-            if (z > 0) near(i - HeatSize.x * HeatSize.y, cond); else out(side);
-            if (z < HeatSize.z - 1) near(i + HeatSize.x * HeatSize.y, cond); else out(side);
-            if (y > 0) near(i - HeatSize.x, cond); else out(bottom);
-            if (y < ty) near(i + HeatSize.x, cond); else out(top);
+            auto toCell = [&](int j, float c) { sum += c * Heat[j]; k += c; };
+            auto toAir = [&](float c) { sum += c * air; k += c; };
+            if (x > 0) toCell(i - 1, cond); else toAir(side);
+            if (x < HeatSize.x - 1) toCell(i + 1, cond); else toAir(side);
+            if (z > 0) toCell(i - HeatSize.x * HeatSize.y, cond); else toAir(side);
+            if (z < HeatSize.z - 1) toCell(i + HeatSize.x * HeatSize.y, cond); else toAir(side);
+            if (y > 0) toCell(i - HeatSize.x, cond); else toAir(bottom);
+            if (y < ty) toCell(i + HeatSize.x, cond); else toAir(top);
             float q = 0.0f;
             if (y == ty && LampPower > 0.0f)
             {
