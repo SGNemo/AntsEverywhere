@@ -25,6 +25,7 @@ namespace ColonyLab
                 if (args.Length == 0 || args[0] is "help" or "-h" or "--help") { Help(); return 0; }
                 if (args[0] == "params") { Params(); return 0; }
                 if (args[0] == "run") return Run(args.Skip(1).ToArray());
+                if (args[0] == "motion") return MotionLab.Run(args.Skip(1).ToArray());
                 Console.Error.WriteLine($"Unbekannter Befehl '{args[0]}'.");
                 Help();
                 return 2;
@@ -57,6 +58,8 @@ namespace ColonyLab
     --profile          am Ende ausgeben, welcher Job wie viel Rechenzeit gekostet hat
     --quiet            weniger Ausgabe
   colonylab params     alle einstellbaren Werte mit Standard auflisten
+  colonylab motion [--warmup MIN] [--seconds S] [--fps N] [--focus I] [--seed N] [--small] [--set name=wert]
+                       Laufen, Beine und Fühler Bild für Bild beobachten, mit echten Ameisen vergleichen
 
 Ausgabe: report.md (Befunde, Verlauf, Tiefen), metrics.csv, timeline.png, t_<zeit>/overview.png + Einzelbilder.
 Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [EIN_LOCH]).");

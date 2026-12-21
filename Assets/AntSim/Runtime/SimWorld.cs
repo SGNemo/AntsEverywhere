@@ -19,19 +19,23 @@ namespace AntSim
 
         public SoilSystem Soil { get; } = new SoilSystem();
         public AntSystem Ants { get; } = new AntSystem();
+        /// <summary>Bewegungsschicht: Gang (Laufphasen, Stopps, Putzen, Begegnungen) und Körper fürs Zeichnen.</summary>
+        public AntMotion Motion { get; } = new AntMotion();
 
         public uint Seed { get; private set; }
         public long Tick { get; private set; }
         public double SimulatedSeconds => Tick * (double)TickSeconds;
         public bool Initialized { get; private set; }
 
-        public void Init(SoilSettings soilSettings, AntSettings antSettings, uint seed)
+        public void Init(SoilSettings soilSettings, AntSettings antSettings, uint seed, MotionSettings motionSettings = null)
         {
             Dispose();
             Seed = seed;
             Tick = 0;
             Soil.Init(soilSettings, seed);
             Ants.Init(antSettings, Soil, seed);
+            Motion.Init(motionSettings, Ants.Ants.Length, seed);
+            Ants.GaitSpeed = Motion.Speed;
             Soil.UpdateHeightMapNow();
             Soil.MarkAllDirty();
             Initialized = true;
@@ -45,6 +49,7 @@ namespace AntSim
                 Tick++;
                 if (Tick % 10 == 0) // Geländehöhe ändert sich langsam
                     h = Soil.ScheduleHeightMap(h);
+                h = Motion.ScheduleTick(TickSeconds, Ants, Soil, h);
                 h = Ants.ScheduleTick(Tick, TickSeconds, Soil, h);
                 h = Soil.ScheduleTick(Tick, TickSeconds, h);
             }
@@ -65,6 +70,7 @@ namespace AntSim
         public void Dispose()
         {
             Initialized = false;
+            Motion.Dispose();
             Ants.Dispose();
             Soil.Dispose();
         }

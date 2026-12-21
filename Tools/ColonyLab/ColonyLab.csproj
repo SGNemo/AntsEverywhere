@@ -23,6 +23,9 @@
     <Compile Include="../../Assets/AntSim/Runtime/SimWorld.cs" Link="Sim/SimWorld.cs" />
     <Compile Include="../../Assets/AntSim/Runtime/SoilJobs.cs" Link="Sim/SoilJobs.cs" />
     <Compile Include="../../Assets/AntSim/Runtime/AntJobs.cs" Link="Sim/AntJobs.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/MotionSettings.cs" Link="Sim/MotionSettings.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/AntMotion.cs" Link="Sim/AntMotion.cs" />
+    <Compile Include="../../Assets/AntSim/Runtime/AntRig.cs" Link="Sim/AntRig.cs" />
     <Compile Include="Stubs/**/*.cs" />
     <Compile Include="Src/**/*.cs" />
     <Compile Include=".deps/Unity.Mathematics/src/Unity.Mathematics/**/*.cs" Exclude=".deps/Unity.Mathematics/src/Unity.Mathematics/math_unity_conversion.cs;.deps/Unity.Mathematics/src/Unity.Mathematics/PropertyAttributes.cs" Link="Deps/Math/%(RecursiveDir)%(Filename)%(Extension)" />

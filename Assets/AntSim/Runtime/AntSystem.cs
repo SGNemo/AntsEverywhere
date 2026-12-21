@@ -46,6 +46,8 @@ namespace AntSim
         public NativeArray<int> Crowd;
         /// <summary>Zähler, Index siehe AntStat.</summary>
         public NativeArray<int> Stats;
+        /// <summary>Tempo-Faktor je Ameise aus der Bewegungsschicht (AntMotion): 0 = steht gerade (Stopp, Putzen, Begegnung).</summary>
+        public NativeArray<float> GaitSpeed;
 
         public CrowdGrid CrowdGrid { get; private set; }
         public int3 NestEntrance { get; private set; }
@@ -262,6 +264,7 @@ namespace AntSim
                 cells = soil.Cells, moisture = soil.Moisture, digPher = DigPher, trailPher = TrailPher, buildPher = BuildPher,
                 distOut = DistOut, distRest = DistRest, distBrood = DistBrood, distPupa = DistPupa, exitMark = ExitMark,
                 heightMap = soil.HeightMap, initialHeight = soil.InitialHeight, ants = Ants, intents = intents,
+                gait = GaitSpeed,
             }.Schedule(Ants.Length, 64, h);
 
             h = new AntApplyJob
