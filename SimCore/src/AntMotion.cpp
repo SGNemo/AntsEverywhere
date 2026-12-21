@@ -96,7 +96,7 @@ namespace AntSim
             return;
         }
 
-        bool carry = a.state == AntState::Carry || a.state == AntState::BroodCarry;
+        bool carry = a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry;
         bool rest = a.state == AntState::Rest;
         bool outside = AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
         bool onTrail = trailPher[grid.Index(a.cell)] > 0.05f;
@@ -170,7 +170,7 @@ namespace AntSim
         float boost = m.keepThroughput != 0 && !rest ? math::min(m.maxBoost, 1.0f / math::max(g.mean, 0.2f)) : 1.0f;
         // Ort: draußen viel schneller als im engen Gang; Lasten bremsen, Brut wird vorsichtig getragen
         float place = outside && !rest ? m.surfaceSpeed * (carry ? 0.7f : 1.0f) : m.nestSpeed;
-        if (a.state == AntState::BroodCarry) place *= 0.7f;
+        if (a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry) place *= 0.7f;
         // Hunger: unter 20 % Vorrat werden Ameisen träger
         float starve = food.Length() > i ? 1.0f - starveSlow * math::saturate((0.2f - food[i].reserve) / 0.2f) : 1.0f;
         v *= boost * place * starve;
@@ -304,7 +304,7 @@ namespace AntSim
 
         float3 up = b.up;
         bool walking = g.mode == GaitMode::Walk && g.speed > 0.01f;
-        bool carry = a.state == AntState::Carry || a.state == AntState::BroodCarry;
+        bool carry = a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry;
 
         // Tempo der logischen Lage (geglättet): so schnell soll der Körper laufen
         float vLog = math::distance(logical, b.logPrev) / math::max(dt, 1e-4f);

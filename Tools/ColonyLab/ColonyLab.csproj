@@ -14,21 +14,21 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Simulationscode direkt aus dem Unity-Projekt: die Unity-freie SimWorld mit Boden und Ameisen (kein Rendering) -->
-    <Compile Include="../../Assets/AntSim/Runtime/SimTypes.cs" Link="Sim/SimTypes.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/SoilSettings.cs" Link="Sim/SoilSettings.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/AntSettings.cs" Link="Sim/AntSettings.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/SoilSystem.cs" Link="Sim/SoilSystem.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/AntSystem.cs" Link="Sim/AntSystem.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/SimWorld.cs" Link="Sim/SimWorld.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/SoilJobs.cs" Link="Sim/SoilJobs.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/AntJobs.cs" Link="Sim/AntJobs.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/MotionSettings.cs" Link="Sim/MotionSettings.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/AntMotion.cs" Link="Sim/AntMotion.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/AntRig.cs" Link="Sim/AntRig.cs" />
-    <Compile Include="../../Assets/AntSim/Runtime/Nutrition.cs" Link="Sim/Nutrition.cs" />
-    <!-- nur für "colonylab export" (Bildtest): dieselbe Sandoberfläche wie im Unity-Prototyp -->
-    <Compile Include="../../Assets/AntSim/Runtime/SurfaceNetsJob.cs" Link="Sim/SurfaceNetsJob.cs" />
+    <!-- Eingefrorener C#-Kern (früher Unity-Prototyp), nur für Auswertung/Bilder und die Engine-Wahl cs; Quelle ist SimCore (C++) -->
+    <Compile Include="CsCore/SimTypes.cs" Link="Sim/SimTypes.cs" />
+    <Compile Include="CsCore/SoilSettings.cs" Link="Sim/SoilSettings.cs" />
+    <Compile Include="CsCore/AntSettings.cs" Link="Sim/AntSettings.cs" />
+    <Compile Include="CsCore/SoilSystem.cs" Link="Sim/SoilSystem.cs" />
+    <Compile Include="CsCore/AntSystem.cs" Link="Sim/AntSystem.cs" />
+    <Compile Include="CsCore/SimWorld.cs" Link="Sim/SimWorld.cs" />
+    <Compile Include="CsCore/SoilJobs.cs" Link="Sim/SoilJobs.cs" />
+    <Compile Include="CsCore/AntJobs.cs" Link="Sim/AntJobs.cs" />
+    <Compile Include="CsCore/MotionSettings.cs" Link="Sim/MotionSettings.cs" />
+    <Compile Include="CsCore/AntMotion.cs" Link="Sim/AntMotion.cs" />
+    <Compile Include="CsCore/AntRig.cs" Link="Sim/AntRig.cs" />
+    <Compile Include="CsCore/Nutrition.cs" Link="Sim/Nutrition.cs" />
+    <!-- nur für "colonylab export": Sandoberfläche -->
+    <Compile Include="CsCore/SurfaceNetsJob.cs" Link="Sim/SurfaceNetsJob.cs" />
     <Compile Include="Stubs/**/*.cs" />
     <Compile Include="Src/**/*.cs" />
     <Compile Include=".deps/Unity.Mathematics/src/Unity.Mathematics/**/*.cs" Exclude=".deps/Unity.Mathematics/src/Unity.Mathematics/math_unity_conversion.cs;.deps/Unity.Mathematics/src/Unity.Mathematics/PropertyAttributes.cs" Link="Deps/Math/%(RecursiveDir)%(Filename)%(Extension)" />

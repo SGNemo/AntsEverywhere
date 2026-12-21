@@ -13,9 +13,9 @@ namespace ColonyLab
 {
     /// <summary>
     /// "colonylab export": lässt die Kolonie einige Stunden laufen und schreibt den Erdblock samt Ameisen und Brut als
-    /// glTF-Dateien (.glb), die Unreal und Unity gleichermaßen laden (Bildtest Unreal vs. Unity, Ordner Bildtest/).
+    /// glTF-Dateien (.glb), z. B. zum Ansehen in Blender oder Unreal.
     ///
-    /// Ausgabe (Standard Bildtest/Daten/):
+    /// Ausgabe (Standard Tools/ColonyLab/out/export/):
     ///   sand.glb      Sandoberfläche (dieselben Surface Nets wie im Unity-Prototyp), UV 0 und Farbe: x/R = Feuchte, y/G = lose Krümel
     ///   ameisen.glb   Ameisen mit Beinen und Fühlern (Pose aus der Bewegungsschicht), Jungtiere, Brut, getragene Krümel
     ///   marker_*.glb  vier winzige Punkte (Mitte, vordere Scheibe, Deckel, rechte Scheibe), damit Unreal die Lage sicher bestimmen kann
@@ -47,7 +47,7 @@ namespace ColonyLab
                     default: throw new ArgumentException($"Unbekannte Option '{args[i]}' für export");
                 }
             }
-            outDir ??= Path.Combine(FindRepoRoot(), "Bildtest", "Daten");
+            outDir ??= Path.Combine(FindRepoRoot(), "Tools", "ColonyLab", "out", "export");
             Directory.CreateDirectory(outDir);
 
             var soilS = new SoilSettings();

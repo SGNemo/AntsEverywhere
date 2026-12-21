@@ -30,10 +30,18 @@ namespace AntSim
         NativeArray<Ant> ants;
         NativeArray<Brood> brood;
         NativeArray<int> stats;
+        NativeArray<Corpse> corpses;
+        NativeArray<float4> midden;
+        NativeArray<int> heightMap;      // [ReadOnly]
+        NativeArray<int> initialHeight;  // [ReadOnly]
 
         void Execute();
 
     private:
+        /// Tote Arbeiterin als Leiche liegen lassen (wenn Platz in der Leichen-Liste ist).
+        void AddCorpse(const Ant& a);
+        /// Leichen altern, zerfallen auf dem Haufen; Mitte des Abfallhaufens und Zähler.
+        void UpdateCorpses();
         /// Ruhende Amme (kein Jungtier) in der Nähe einer Puppe, 0 = keine.
         int FindNurse(int3 at);
         /// Brut liegt in der Brutkammer auf dem Boden, nahe der Königin.

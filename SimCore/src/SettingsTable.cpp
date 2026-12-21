@@ -97,6 +97,12 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.chamberSpacing") { ants.chamberSpacing = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberMinDepth") { ants.chamberMinDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberChance") { ants.chamberChance = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.corpseRipe") { ants.corpseRipe = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.corpsePick") { ants.corpsePick = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.middenMinDist") { ants.middenMinDist = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.middenDrop") { ants.middenDrop = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.middenBoost") { ants.middenBoost = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.corpseDecay") { ants.corpseDecay = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.tipChamberChance") { ants.tipChamberChance = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberDig") { ants.chamberDig = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.restVolume") { ants.restVolume = (float)std::atof(v.c_str()); return true; }
@@ -280,6 +286,12 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "chamberSpacing") { ants.chamberSpacing = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberMinDepth") { ants.chamberMinDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberChance") { ants.chamberChance = (float)std::atof(v.c_str()); return true; }
+    if (k == "corpseRipe") { ants.corpseRipe = (float)std::atof(v.c_str()); return true; }
+    if (k == "corpsePick") { ants.corpsePick = (float)std::atof(v.c_str()); return true; }
+    if (k == "middenMinDist") { ants.middenMinDist = (float)std::atof(v.c_str()); return true; }
+    if (k == "middenDrop") { ants.middenDrop = (float)std::atof(v.c_str()); return true; }
+    if (k == "middenBoost") { ants.middenBoost = (float)std::atof(v.c_str()); return true; }
+    if (k == "corpseDecay") { ants.corpseDecay = (float)std::atof(v.c_str()); return true; }
     if (k == "tipChamberChance") { ants.tipChamberChance = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberDig") { ants.chamberDig = (float)std::atof(v.c_str()); return true; }
     if (k == "restVolume") { ants.restVolume = (float)std::atof(v.c_str()); return true; }
@@ -468,6 +480,12 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.chamberSpacing") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSpacing); out = b; return true; }
     if (k == "ants.chamberMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberMinDepth); out = b; return true; }
     if (k == "ants.chamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberChance); out = b; return true; }
+    if (k == "ants.corpseRipe") { std::snprintf(b, sizeof b, "%g", (double)ants.corpseRipe); out = b; return true; }
+    if (k == "ants.corpsePick") { std::snprintf(b, sizeof b, "%g", (double)ants.corpsePick); out = b; return true; }
+    if (k == "ants.middenMinDist") { std::snprintf(b, sizeof b, "%g", (double)ants.middenMinDist); out = b; return true; }
+    if (k == "ants.middenDrop") { std::snprintf(b, sizeof b, "%g", (double)ants.middenDrop); out = b; return true; }
+    if (k == "ants.middenBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.middenBoost); out = b; return true; }
+    if (k == "ants.corpseDecay") { std::snprintf(b, sizeof b, "%g", (double)ants.corpseDecay); out = b; return true; }
     if (k == "ants.tipChamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.tipChamberChance); out = b; return true; }
     if (k == "ants.chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
     if (k == "ants.restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
@@ -651,6 +669,12 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "chamberSpacing") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSpacing); out = b; return true; }
     if (k == "chamberMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberMinDepth); out = b; return true; }
     if (k == "chamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberChance); out = b; return true; }
+    if (k == "corpseRipe") { std::snprintf(b, sizeof b, "%g", (double)ants.corpseRipe); out = b; return true; }
+    if (k == "corpsePick") { std::snprintf(b, sizeof b, "%g", (double)ants.corpsePick); out = b; return true; }
+    if (k == "middenMinDist") { std::snprintf(b, sizeof b, "%g", (double)ants.middenMinDist); out = b; return true; }
+    if (k == "middenDrop") { std::snprintf(b, sizeof b, "%g", (double)ants.middenDrop); out = b; return true; }
+    if (k == "middenBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.middenBoost); out = b; return true; }
+    if (k == "corpseDecay") { std::snprintf(b, sizeof b, "%g", (double)ants.corpseDecay); out = b; return true; }
     if (k == "tipChamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.tipChamberChance); out = b; return true; }
     if (k == "chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
     if (k == "restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
@@ -839,6 +863,12 @@ std::vector<std::string> SettingNames()
         "ants.chamberSpacing",
         "ants.chamberMinDepth",
         "ants.chamberChance",
+        "ants.corpseRipe",
+        "ants.corpsePick",
+        "ants.middenMinDist",
+        "ants.middenDrop",
+        "ants.middenBoost",
+        "ants.corpseDecay",
         "ants.tipChamberChance",
         "ants.chamberDig",
         "ants.restVolume",
@@ -1030,6 +1060,12 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "chamberSpacing = " "%g" "\n", (double)ants.chamberSpacing); r += b;
     std::snprintf(b, sizeof b, "chamberMinDepth = " "%g" "\n", (double)ants.chamberMinDepth); r += b;
     std::snprintf(b, sizeof b, "chamberChance = " "%g" "\n", (double)ants.chamberChance); r += b;
+    std::snprintf(b, sizeof b, "corpseRipe = " "%g" "\n", (double)ants.corpseRipe); r += b;
+    std::snprintf(b, sizeof b, "corpsePick = " "%g" "\n", (double)ants.corpsePick); r += b;
+    std::snprintf(b, sizeof b, "middenMinDist = " "%g" "\n", (double)ants.middenMinDist); r += b;
+    std::snprintf(b, sizeof b, "middenDrop = " "%g" "\n", (double)ants.middenDrop); r += b;
+    std::snprintf(b, sizeof b, "middenBoost = " "%g" "\n", (double)ants.middenBoost); r += b;
+    std::snprintf(b, sizeof b, "corpseDecay = " "%g" "\n", (double)ants.corpseDecay); r += b;
     std::snprintf(b, sizeof b, "tipChamberChance = " "%g" "\n", (double)ants.tipChamberChance); r += b;
     std::snprintf(b, sizeof b, "chamberDig = " "%g" "\n", (double)ants.chamberDig); r += b;
     std::snprintf(b, sizeof b, "restVolume = " "%g" "\n", (double)ants.restVolume); r += b;
