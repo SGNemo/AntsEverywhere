@@ -1,0 +1,170 @@
+// Abstandsfeld passend zur sichtbaren Sand-Oberfläche. Beschreibung siehe SoilSdf.h.
+#include "antsim/SoilSdf.h"
+#include "antsim/SoilSystem.h"
+#include <cstring>
+
+namespace AntSim
+{
+    void SoilSdf::Init(const SoilSystem& soil)
+    {
+        Dispose();
+        grid = soil.Grid;
+        int n = grid.CellCount();
+        dens = NativeArray<byte>(n);
+        copy = NativeArray<byte>(n);
+        for (int i = 0; i < n; i++) copy[i] = soil.Cells[i];
+        Recompute(copy, int3::zero(), grid.size, tmpA, tmpB);
+    }
+
+    void SoilSdf::Dispose()
+    {
+        if (dens.IsCreated()) dens.Dispose();
+        if (copy.IsCreated()) copy.Dispose();
+    }
+
+    void SoilSdf::Update(const SoilSystem& soil)
+    {
+        if (!dens.IsCreated() || math::any(soil.Grid.size != grid.size)) { Init(soil); return; }
+        updatedChunks = 0;
+        // Raster in 4-KB-Blöcken vergleichen (schnell, verpasst nichts; die Aktiv-/Dirty-Flags des
+        // Bodens gehören anderen und werden zwischendurch gelöscht). Geänderte Zellen je Chunk als Kasten merken.
+        int chunks = grid.ChunkCount();
+        boxLo.assign((size_t)chunks, int3(1 << 30, 1 << 30, 1 << 30));
+        boxHi.assign((size_t)chunks, int3(-1, -1, -1));
+        const byte* live = &soil.Cells[0];
+        byte* mine = &copy[0];
+        int n = grid.CellCount();
+        const int Block = 4096;
+        bool any = false;
+        // je Bild ein Achtel (reihum): höchstens 8 Bilder Verzug
+        roundRobin = (roundRobin + 1) & 7;
+        int from = (int)((long long)n * roundRobin / 8), to = (int)((long long)n * (roundRobin + 1) / 8);
+        for (int at = from; at < to; at += Block)
+        {
+            int len = math::min(Block, to - at);
+            if (std::memcmp(live + at, mine + at, (size_t)len) == 0) continue;
+            for (int k = at; k < at + len; k++)
+            {
+                if (live[k] == mine[k]) continue;
+                mine[k] = live[k];
+                int x = k % grid.size.x, t = k / grid.size.x;
+                int3 q = int3(x, t % grid.size.y, t / grid.size.y);
+                int ci = grid.ChunkOf(q);
+                boxLo[(size_t)ci] = math::min(boxLo[(size_t)ci], q);
+                boxHi[(size_t)ci] = math::max(boxHi[(size_t)ci], q);
+                any = true;
+            }
+        }
+        if (!any) return;
+        for (int ci = 0; ci < chunks; ci++)
+        {
+            if (boxHi[(size_t)ci].x < 0) continue;
+            // Weichzeichnung reicht 1 Zelle weit: Nachbarn mitrechnen
+            Recompute(copy, math::max(boxLo[(size_t)ci] - 1, int3::zero()), math::min(boxHi[(size_t)ci] + 2, grid.size), tmpA, tmpB);
+            updatedChunks++;
+        }
+    }
+
+    void SoilSdf::Recompute(const NativeArray<byte>& cells, int3 lo, int3 hi, std::vector<float>& a, std::vector<float>& b)
+    {
+        // Region lo..hi (ohne hi) plus 1 Zelle Rand für die Weichzeichnung
+        int3 elo = lo - 1, ehi = hi + 1;
+        int3 es = ehi - elo;
+        size_t total = (size_t)es.x * es.y * es.z;
+        a.resize(total);
+        b.resize(total);
+        auto E = [&](int x, int y, int z) { return (size_t)((x - elo.x) + es.x * ((y - elo.y) + es.y * (z - elo.z))); };
+        // Raw wie SurfaceNetsJob::Raw: über dem Block Luft, sonst am Rand fortgesetzt (Glas)
+        for (int z = elo.z; z < ehi.z; z++)
+        for (int y = elo.y; y < ehi.y; y++)
+        for (int x = elo.x; x < ehi.x; x++)
+        {
+            float v = 0.0f;
+            if (y < grid.size.y)
+            {
+                int3 q = math::clamp(int3(x, y, z), int3::zero(), grid.size - 1);
+                v = cells[grid.Index(q)] == CellType::Air ? 0.0f : 1.0f;
+            }
+            a[E(x, y, z)] = v;
+        }
+        // Gewichte 1 / ½ / ¼ / ⅛ = Produkt je Achse (1 oder ½): drei 1-D-Durchläufe [½ 1 ½]
+        for (int z = elo.z; z < ehi.z; z++)
+        for (int y = elo.y; y < ehi.y; y++)
+        for (int x = elo.x + 1; x < ehi.x - 1; x++)
+            b[E(x, y, z)] = 0.5f * a[E(x - 1, y, z)] + a[E(x, y, z)] + 0.5f * a[E(x + 1, y, z)];
+        for (int z = elo.z; z < ehi.z; z++)
+        for (int y = elo.y + 1; y < ehi.y - 1; y++)
+        for (int x = elo.x + 1; x < ehi.x - 1; x++)
+            a[E(x, y, z)] = 0.5f * b[E(x, y - 1, z)] + b[E(x, y, z)] + 0.5f * b[E(x, y + 1, z)];
+        for (int z = elo.z + 1; z < ehi.z - 1; z++)
+        for (int y = elo.y + 1; y < ehi.y - 1; y++)
+        for (int x = elo.x + 1; x < ehi.x - 1; x++)
+            b[E(x, y, z)] = 0.5f * a[E(x, y, z - 1)] + a[E(x, y, z)] + 0.5f * a[E(x, y, z + 1)];
+        for (int z = lo.z; z < hi.z; z++)
+        for (int y = lo.y; y < hi.y; y++)
+        for (int x = lo.x; x < hi.x; x++)
+        {
+            int idx = grid.Index(x, y, z);
+            float blur = b[E(x, y, z)] / 8.0f;
+            float d = cells[idx] != CellType::Air ? 0.5f + 0.5f * blur : 0.5f * blur;
+            dens[idx] = (byte)math::clamp((int)(d * 255.0f + 0.5f), 0, 255);
+        }
+    }
+
+    float SoilSdf::Density(float3 p, float3& grad) const
+    {
+        float3 u = (p - grid.origin) / grid.cell - 0.5f;
+        float3 fl = math::floor(u);
+        int3 i0 = int3(fl);
+        float3 f = u - fl;
+        float c[8];
+        for (int k = 0; k < 8; k++)
+        {
+            int3 q = i0 + int3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+            if (q.y >= grid.size.y) { c[k] = 0.0f; continue; }
+            q = math::clamp(q, int3::zero(), grid.size - 1);
+            c[k] = dens[grid.Index(q)] * (1.0f / 255.0f);
+        }
+        float x0 = c[0] + (c[1] - c[0]) * f.x, x1 = c[2] + (c[3] - c[2]) * f.x;
+        float x2 = c[4] + (c[5] - c[4]) * f.x, x3 = c[6] + (c[7] - c[6]) * f.x;
+        float y0 = x0 + (x1 - x0) * f.y, y1 = x2 + (x3 - x2) * f.y;
+        float rho = y0 + (y1 - y0) * f.z;
+        // Gradient der trilinearen Funktion (je Zelle)
+        float dx0 = (c[1] - c[0]) + ((c[3] - c[2]) - (c[1] - c[0])) * f.y;
+        float dx1 = (c[5] - c[4]) + ((c[7] - c[6]) - (c[5] - c[4])) * f.y;
+        float gx = dx0 + (dx1 - dx0) * f.z;
+        float gy = (x1 - x0) + ((x3 - x2) - (x1 - x0)) * f.z;
+        float gz = y1 - y0;
+        grad = float3(gx, gy, gz);
+        return rho;
+    }
+
+    float SoilSdf::Distance(float3 p, float3& normal) const
+    {
+        float c = grid.cell;
+        float3 g;
+        float rho = Density(p, g);
+        float gl = math::length(g);
+        float d;
+        if (gl < 0.04f)
+        {
+            // weit weg von der Fläche: in der Luft "frei", im Sand "drin"
+            normal = float3(0, 1, 0);
+            d = rho < 0.5f ? 2.5f * c : -1.0f * c;
+        }
+        else
+        {
+            normal = -g / gl;
+            d = math::clamp((0.5f - rho) / gl * c, -2.5f * c, 2.5f * c);
+        }
+        // Glasscheiben (Seiten und Boden; oben offen)
+        float3 lo = grid.origin, hi = grid.origin + float3(grid.size) * c;
+        float w;
+        w = p.x - lo.x; if (w < d) { d = w; normal = float3(1, 0, 0); }
+        w = hi.x - p.x; if (w < d) { d = w; normal = float3(-1, 0, 0); }
+        w = p.z - lo.z; if (w < d) { d = w; normal = float3(0, 0, 1); }
+        w = hi.z - p.z; if (w < d) { d = w; normal = float3(0, 0, -1); }
+        w = p.y - lo.y; if (w < d) { d = w; normal = float3(0, 1, 0); }
+        return d;
+    }
+}
