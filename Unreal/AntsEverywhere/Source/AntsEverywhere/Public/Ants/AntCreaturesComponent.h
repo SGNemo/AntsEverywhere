@@ -14,6 +14,7 @@
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
 namespace AntSim { class SimWorld; class AntRigSystem; struct CutInfo; struct float3; }
 namespace AntVis { struct PoseFrame; }
 
@@ -37,6 +38,9 @@ public:
 	/// Königin mit eigenen Formen (große Brust mit Flügelansätzen, großer Hinterleib).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bQueenParts = true;
 
+	/// Röntgen-Ansicht (Erde ausgeblendet): Ameisen hell weiß, Jungtiere gelblich, Brut rosa (wie im Unity-Prototyp).
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bXRay = false;
+
 	/// Materialien (leer = aus /Game/AntsEverywhere/Materialien laden: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig, M_Korn).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> CuticleMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> BroodMaterial;
@@ -50,8 +54,10 @@ public:
 	/// Alles ausblenden (z. B. beim Neustart der Simulation).
 	void HideAll();
 
-	/// Für Anzeige/Bedienfeld: Ameisen nah / mittel / fern im letzten Bild, Instanzen gesamt.
-	int32 LastNear = 0, LastMid = 0, LastFar = 0, LastInstances = 0;
+	/// Für Statuszeile/Bedienfeld: Ameisen nah (= volle Detailstufe, Unity "DetailedAnts") / mittel / fern im letzten
+	/// Bild, Ameisen mit Last (Unity "CarryingAnts"), Instanzen gesamt.
+	int32 LastNear = 0, LastMid = 0, LastFar = 0, LastCarrying = 0, LastInstances = 0;
+	int32 GetDetailedAnts() const { return LastNear; }
 	float LastMilliseconds = 0.f;
 
 	virtual void BeginDestroy() override;
@@ -73,6 +79,9 @@ private:
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> PartComponents;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> PartMeshes;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CuticleInstance;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BroodInstance;
+	bool bXRayApplied = false;
 	TArray<FPartState> PartStates;
 	TArray<FTransform> Scratch;
 	AntVis::PoseFrame* Frame = nullptr; // gehört dieser Komponente (BeginDestroy gibt frei)
