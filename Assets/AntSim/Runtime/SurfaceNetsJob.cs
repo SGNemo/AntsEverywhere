@@ -29,6 +29,8 @@ namespace AntSim
         public NativeArray<float3> vertices;
         public NativeArray<float3> normals;
         public NativeArray<float2> uvs;
+        /// <summary>Je Ecke: x = Feuchte, y = Anteil loser Krümel – weich gemittelt (UV-Kanal 1, für den Sand-Shader).</summary>
+        public NativeArray<float2> wetness;
         public NativeArray<int> indices;
         public NativeArray<int> vertexMap; // Hilfsspeicher, (ChunkSize + 2)^3
         public NativeArray<float> density; // Hilfsspeicher, (ChunkSize + 3)^3
@@ -156,6 +158,22 @@ namespace AntSim
                 }
 
                 float3 local = sum / n;                       // 0..1 innerhalb des Würfels
+
+                // An Glas und Schnittfläche liegt der Sand platt an: Punkte genau in die Ebene legen und die
+                // Normale nur aus fest/leer bestimmen. Sonst zeichnen sich die weichgerechneten Nachbarn als
+                // Buckel auf der Scheibe ab, und Gang-Ränder an der Scheibe werden zu schrägen Streifen.
+                int wallAxes = WallAxes(q);
+                if (wallAxes != 0)
+                {
+                    grad = float3.zero;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float3 o = new float3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+                        grad += ((mask >> k) & 1) * (o * 2f - 1f);
+                    }
+                    for (int a = 0; a < 3; a++)
+                        if ((wallAxes & (1 << a)) != 0) local[a] = 0.5f;
+                }
                 float3 pos = grid.origin + ((float3)q + local + 0.5f) * grid.cell;
                 float3 nrm = math.normalizesafe(-grad, new float3(0, 1, 0));
 
@@ -164,6 +182,7 @@ namespace AntSim
                 float3 an = math.abs(nrm);
                 float2 uv = an.y >= an.x && an.y >= an.z ? pos.xz : an.x >= an.z ? pos.zy : pos.xy;
                 uvs[vcount] = uv / textureTile;
+                wetness[vcount] = Wetness(q);
                 vertexMap[mi] = vcount;
                 vcount++;
             }
@@ -253,12 +272,61 @@ namespace AntSim
             counts[0] = vcount;
         }
 
+        /// <summary>Glas oder ausgeblendet (Schnitt): hier ist kein sichtbarer Sand.</summary>
+        bool Wall(int3 p) => grid.IsGlass(p) || (grid.InBounds(p) && cut.IsCut(p, grid.size));
+
+        /// <summary>
+        /// Achsen (Bit 0 = x, 1 = y, 2 = z), entlang derer der Würfel q genau an einer Wand liegt:
+        /// die eine Würfelseite ganz Glas/Schnitt, die andere ganz frei.
+        /// </summary>
+        int WallAxes(int3 q)
+        {
+            int wm = 0;
+            for (int k = 0; k < 8; k++)
+                if (Wall(q + new int3(k & 1, (k >> 1) & 1, (k >> 2) & 1))) wm |= 1 << k;
+            if (wm == 0) return 0;
+            int result = 0;
+            // Ecken mit o[a] = 0 bzw. 1: x 0x55/0xAA, y 0x33/0xCC, z 0x0F/0xF0
+            if (IsSide(wm, 0x55, 0xAA)) result |= 1;
+            if (IsSide(wm, 0x33, 0xCC)) result |= 2;
+            if (IsSide(wm, 0x0F, 0xF0)) result |= 4;
+            return result;
+        }
+
+        /// <summary>Eine Seite ganz Wand, die andere ganz frei (an Terrarium-Ecken mehrere Achsen zugleich).</summary>
+        static bool IsSide(int wm, int lo, int hi) => ((wm & lo) == lo && (wm & hi) != hi) || ((wm & hi) == hi && (wm & lo) != lo);
+
         /// <summary>Die vier Würfel um die Kante müssen im Bereich dieses Chunks liegen.</summary>
         bool InQuadRange(int3 p, int axis)
         {
             // Würfel p-u-v ... p brauchen p-u >= cubeLo und p-v >= cubeLo (immer erfüllt, da p >= pLo = cubeLo+1).
             // Kanten, die nur aus Luft außerhalb bestehen, gibt es nicht; also immer gültig.
             return true;
+        }
+
+        /// <summary>
+        /// Feuchte und Anteil loser Krümel um den Würfel q (Ecken q..q+1), weich gemittelt über 4×4×4 Zellen
+        /// (innere 2×2×2 doppelt): so gehen nasse und trockene Stellen fließend ineinander über statt in Stufen.
+        /// </summary>
+        float2 Wetness(int3 q)
+        {
+            float wSum = 0f, mSum = 0f, lSum = 0f;
+            for (int dz = -1; dz <= 2; dz++)
+            for (int dy = -1; dy <= 2; dy++)
+            for (int dx = -1; dx <= 2; dx++)
+            {
+                int3 c = q + new int3(dx, dy, dz);
+                if (!grid.InBounds(c)) continue;
+                int i = grid.Index(c);
+                byte t = cells[i];
+                if (t == CellType.Air) continue;
+                bool inner = dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1 && dz >= 0 && dz <= 1;
+                float w = inner ? 2f : 1f;
+                wSum += w;
+                mSum += w * moisture[i];
+                if (t == CellType.Loose) lSum += w;
+            }
+            return wSum > 0f ? new float2(mSum / wSum, lSum / wSum) : new float2(0.45f, 0f);
         }
 
         int Bucket(int3 p)

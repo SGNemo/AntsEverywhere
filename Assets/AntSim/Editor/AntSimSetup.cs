@@ -32,6 +32,7 @@ namespace AntSim.EditorTools
             {
                 if (EditorApplication.isPlayingOrWillChangePlaymode) return;
                 if (NeedsSetup()) Run(false);
+                else UpgradeLook();
             };
         }
 
@@ -39,7 +40,8 @@ namespace AntSim.EditorTools
             GraphicsSettings.defaultRenderPipeline == null ||
             !File.Exists(ScenePath) ||
             !File.Exists(ResourcesDir + "/" + SimMaterials.LitTemplate + ".mat") ||
-            !File.Exists(ResourcesDir + "/" + SimMaterials.UnlitTemplate + ".mat");
+            !File.Exists(ResourcesDir + "/" + SimMaterials.UnlitTemplate + ".mat") ||
+            (GraphicsSettings.defaultRenderPipeline != null && !File.Exists(ResourcesDir + "/" + SimMaterials.SandTemplate + ".mat"));
 
         [MenuItem("AntSim/Projekt einrichten")]
         static void RunFromMenu() => Run(true);
@@ -60,6 +62,7 @@ namespace AntSim.EditorTools
                 EnsureFolder("Assets/Scenes");
 
                 bool urp = EnsureUrp();
+                if (urp) UpgradeLook();
                 EnsureMaterialTemplates(urp);
                 EnsureScene();
                 AssetDatabase.SaveAssets();
@@ -122,6 +125,108 @@ namespace AntSim.EditorTools
             return true;
         }
 
+        /// <summary>
+        /// Licht wie bei einem Makrofoto (läuft bei jedem Öffnen, ändert nur einmal):
+        /// feinere, weiche Schatten in 4 Stufen und Umgebungsverdeckung (SSAO) für Spalten und Gang-Ecken.
+        /// Betrifft nur die von AntSim angelegte URP-Einstellung.
+        /// </summary>
+        static void UpgradeLook()
+        {
+            try
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(UrpAssetPath);
+                if (asset == null || GraphicsSettings.defaultRenderPipeline != asset) return;
+                bool changed = false;
+
+                var so = new SerializedObject(asset);
+                changed |= SetInt(so, "m_MainLightShadowmapResolution", 4096);
+                changed |= SetInt(so, "m_ShadowCascadeCount", 4);
+                changed |= SetBool(so, "m_SoftShadowsSupported", true);
+                changed |= SetInt(so, "m_SoftShadowQuality", 3); // hoch
+                changed |= SetBool(so, "m_SupportsHDR", true);
+                if (changed) so.ApplyModifiedPropertiesWithoutUndo();
+
+                var data = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath);
+                if (data != null)
+                {
+                    if (data.postProcessData == null)
+                    {
+                        TryAssignDefaultPostProcessData(data);
+                        EditorUtility.SetDirty(data);
+                        changed = true;
+                    }
+                    changed |= EnsureSsao(data);
+                }
+
+                if (changed)
+                {
+                    EditorUtility.SetDirty(asset);
+                    AssetDatabase.SaveAssets();
+                    Debug.Log("[AntSim] Licht verbessert: weiche Schatten (4096, 4 Stufen) und Umgebungsverdeckung (SSAO).");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[AntSim] Licht-Einstellungen konnten nicht angepasst werden (läuft trotzdem): " + ex.Message);
+            }
+        }
+
+        /// <summary>SSAO-Renderer-Feature anlegen (die Klasse ist in URP nicht öffentlich, daher über ihren Namen).</summary>
+        static bool EnsureSsao(UniversalRendererData data)
+        {
+            var type = typeof(UniversalRendererData).Assembly.GetType("UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusion");
+            if (type == null) return false;
+            foreach (var f in data.rendererFeatures)
+                if (f != null && f.GetType() == type) return false;
+
+            var feature = (ScriptableRendererFeature)ScriptableObject.CreateInstance(type);
+            feature.name = "Umgebungsverdeckung (SSAO)";
+            var so = new SerializedObject(feature);
+            // 1 Einheit = 1 cm: Radius 2 mm erfasst Spalten zwischen Krümeln und Gang-Ecken
+            SetFloat(so, "m_Settings.Radius", 0.2f);
+            SetFloat(so, "m_Settings.Intensity", 1.6f);
+            SetFloat(so, "m_Settings.DirectLightingStrength", 0.3f);
+            SetFloat(so, "m_Settings.Falloff", 200f);
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            AssetDatabase.AddObjectToAsset(feature, data);
+            data.rendererFeatures.Add(feature);
+            // URP merkt sich die Features zusätzlich über ihre Datei-Kennungen
+            var dso = new SerializedObject(data);
+            var map = dso.FindProperty("m_RendererFeatureMap");
+            if (map != null && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out string _, out long localId))
+            {
+                map.arraySize++;
+                map.GetArrayElementAtIndex(map.arraySize - 1).longValue = localId;
+                dso.ApplyModifiedPropertiesWithoutUndo();
+            }
+            data.SetDirty(); // Renderer neu aufbauen
+            EditorUtility.SetDirty(data);
+            return true;
+        }
+
+        static bool SetInt(SerializedObject so, string name, int value)
+        {
+            var p = so.FindProperty(name);
+            if (p == null || p.intValue == value) return false;
+            p.intValue = value;
+            return true;
+        }
+
+        static bool SetBool(SerializedObject so, string name, bool value)
+        {
+            var p = so.FindProperty(name);
+            if (p == null || p.boolValue == value) return false;
+            p.boolValue = value;
+            return true;
+        }
+
+        static void SetFloat(SerializedObject so, string name, float value)
+        {
+            var p = so.FindProperty(name);
+            if (p != null) p.floatValue = value;
+        }
+
         static void TryAssignDefaultPostProcessData(UniversalRendererData data)
         {
             try
@@ -140,6 +245,7 @@ namespace AntSim.EditorTools
         {
             CreateTemplate(SimMaterials.LitTemplate, urp ? "Universal Render Pipeline/Lit" : "Standard");
             CreateTemplate(SimMaterials.UnlitTemplate, urp ? "Universal Render Pipeline/Unlit" : "Unlit/Color");
+            if (urp) CreateTemplate(SimMaterials.SandTemplate, SimMaterials.SandShader); // Sand als Masse (nur URP)
         }
 
         static void CreateTemplate(string name, string shaderName)

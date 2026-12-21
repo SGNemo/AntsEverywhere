@@ -112,20 +112,48 @@ namespace AntSim
 
         /// <summary>
         /// Gründungskammer: Wie bei einer echten Lasius-Kolonie hat die Königin einen kurzen Schacht mit einer
-        /// kleinen Kammer gegraben. Sie liegt direkt an der vorderen Scheibe, damit man das Nest von Anfang an sieht.
-        /// Wo genau (links, Mitte, rechts) hängt von der Nest-Nummer ab: jedes Nest beginnt woanders.
-        /// Die Kammer ist noch klein (Ausbaustufe 0,6) und wächst, sobald die Kolonie mehr Platz braucht.
+        /// kleinen Kammer gegraben, einige Zentimeter tief. Wo genau, hängt von der Nest-Nummer ab: irgendwo im Erdblock
+        /// (meist im vorderen oder hinteren Drittel), bei etwa jedem dritten Nest direkt an einer Scheibe – meist vorne,
+        /// manchmal hinten, links oder rechts. Dann sieht man die Königin von Anfang an.
+        /// Mit Nestlage "Vorne" (Standard) beginnt es immer an oder bis 2 cm hinter der vorderen Scheibe.
+        /// Die Kammer ist noch klein (Ausbaustufe 0,5) und wächst, sobald die Kolonie mehr Platz braucht.
         /// </summary>
         void DigFoundingChamber(SoilSystem soil)
         {
             var g = grid;
             var placeRng = new Unity.Mathematics.Random((seed * 1664525u + 1013904223u) | 1u);
-            int cx = (int)(g.size.x * placeRng.NextFloat(0.3f, 0.7f));
+            int cx = (int)(g.size.x * placeRng.NextFloat(0.15f, 0.85f));
+            int cz;
+            int wall = -1; // -1 = im Block, 0 vorne, 1 hinten, 2 links, 3 rechts
+            if (placeRng.NextFloat() < Settings.foundAtGlass)
+            {
+                float w = placeRng.NextFloat();
+                wall = w < 0.5f ? 0 : w < 0.7f ? 1 : w < 0.85f ? 2 : 3;
+            }
+            float inner = placeRng.NextFloat(6f, math.max(7f, math.min(45f, g.size.z * 0.4f)));
+            bool fromBack = placeRng.NextFloat() < 0.3f;
+            if (Settings.nestStart == NestStart.Vorne)
+            {
+                // Nestlage "vorne": direkt an der Frontscheibe oder höchstens 2 cm dahinter, so sieht man das Nest von vorne
+                wall = wall >= 0 ? 0 : -1;
+                inner = placeRng.NextFloat(5f, math.max(6f, math.min(20f, g.size.z * 0.3f)));
+                fromBack = false;
+            }
+            cz = wall == 0 ? 1 : wall == 1 ? g.size.z - 2 :
+                 wall >= 2 ? (int)placeRng.NextFloat(g.size.z * 0.2f, g.size.z * 0.8f) :
+                 fromBack ? g.size.z - 1 - (int)inner : (int)inner;
+            if (wall == 2) cx = 1;
+            if (wall == 3) cx = g.size.x - 2;
+            bool atGlass = wall >= 0;
             int top = g.size.y - 1;
-            while (top > 0 && soil.IsAir(new int3(cx, top, 2))) top--;
-            int depth = math.min(22, top - 4);
-            var center = new float4(cx, top - depth, 1f, 1f + 3f + 0.5f); // 3 geplante Ausgänge (Lasius: 2–4 Gänge ab der Gründungskammer), an der Scheibe
-            var shape = new float4(p.chamberRadiusMax + 2f, p.chamberHeight + 0.5f, 7f, 0.5f); // Brutkammer: etwas größer
+            while (top > 0 && soil.IsAir(new int3(cx, top, cz))) top--;
+            int depth = math.min((int)placeRng.NextFloat(25f, 40f), top - 6);
+            // 3 geplante Ausgänge (Lasius: 2–4 Gänge ab der Gründungskammer)
+            var center = new float4(cx, top - depth, cz, 1f + 3f + (atGlass ? 0.5f : 0f));
+            float rLong = p.chamberRadiusMax + 2f;
+            var shape = wall == 0 || wall == 1 ? new float4(rLong, p.chamberHeight + 0.5f, 7f, 0.5f)
+                      : wall >= 2 ? new float4(7f, p.chamberHeight + 0.5f, rLong, 0.5f)
+                      : new float4(p.chamberRadiusMax, p.chamberHeight + 0.5f, p.chamberRadiusMax * 0.8f, 0.5f);
             Chambers[0] = center;
             ChamberShape[0] = shape;
             Stats[AntStat.Chambers] = 1;
@@ -135,15 +163,18 @@ namespace AntSim
             for (int y = lo.y; y <= hi.y; y++)
             for (int x = lo.x; x <= hi.x; x++)
                 if (ChamberUtil.Inside(new int3(x, y, z), center, shape)) soil.Carve(new int3(x, y, z));
-            // Schacht (3 × 3 mm, direkt an der Scheibe) von der Kammer bis nach oben
+            // Schacht (3 × 3 mm) von der Kammer bis nach oben (an einer Scheibe direkt am Glas)
+            int x0 = math.max(0, cx - 1), x1 = math.min(g.size.x - 1, x0 + 2);
+            int z0 = math.max(0, cz - 1), z1 = math.min(g.size.z - 1, z0 + 2);
+            x0 = x1 - 2; z0 = z1 - 2;
             for (int y = (int)center.y; y <= top; y++)
-            for (int z = 0; z <= 2; z++)
-            for (int x = cx - 1; x <= cx + 1; x++)
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
                 soil.Carve(new int3(x, y, z));
-            for (int z = 0; z <= 2; z++)
-            for (int x = cx - 3; x <= cx + 3; x++)
+            for (int z = math.max(0, z0 - 2); z <= math.min(g.size.z - 1, z1 + 2); z++)
+            for (int x = math.max(0, x0 - 2); x <= math.min(g.size.x - 1, x1 + 2); x++)
                 DigPher[g.Index(x, (int)center.y, z)] = 2f;
-            NestEntrance = new int3(cx, top + 1, 1);
+            NestEntrance = new int3(cx, top + 1, cz);
         }
 
         /// <summary>Freie Zelle auf dem Boden der Brutkammer (dort liegen Königin und Brut).</summary>

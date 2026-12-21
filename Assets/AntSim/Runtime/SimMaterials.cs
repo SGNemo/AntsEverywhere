@@ -12,6 +12,8 @@ namespace AntSim
     {
         public const string LitTemplate = "AntSimLit";
         public const string UnlitTemplate = "AntSimUnlit";
+        public const string SandTemplate = "AntSimSand";
+        public const string SandShader = "AntSim/Sand";
 
         static bool UsingSrp => GraphicsSettings.currentRenderPipeline != null;
 
@@ -26,6 +28,44 @@ namespace AntSim
             }
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smoothness);
             if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", smoothness);
+            return m;
+        }
+
+        /// <summary>Fotos für den Sand-Shader in Resources/Sand (Poly Haven, CC0; siehe QUELLEN.md dort).</summary>
+        public const string SandTextureDir = "Sand/";
+
+        /// <summary>
+        /// Sand aus echten Fotos (Shader AntSim/Sand, Assets/AntSim/Shaders): Körner, Relief und Rauheit aus einem
+        /// stark verkleinerten Kieselboden, Farbe aus braunem Sand, triplanar in Weltkoordinaten (keine Nähte).
+        /// Feuchte kommt aus UV-Kanal 1 des Meshes. Gibt null zurück, wenn Shader oder Fotos fehlen
+        /// (dann bitte Lit mit GrainTexture nehmen).
+        /// </summary>
+        public static Material Sand()
+        {
+            if (!UsingSrp) return null;
+            var albedo = Resources.Load<Texture2D>(SandTextureDir + "SandDetail_Albedo");
+            var normal = Resources.Load<Texture2D>(SandTextureDir + "SandDetail_Normal");
+            var arm = Resources.Load<Texture2D>(SandTextureDir + "SandDetail_ARM");
+            var macro = Resources.Load<Texture2D>(SandTextureDir + "SandMacro_Albedo");
+            if (albedo == null || normal == null || arm == null || macro == null) return null;
+
+            Material m;
+            var template = Resources.Load<Material>(SandTemplate);
+            if (template != null && template.shader != null && template.shader.isSupported)
+            {
+                m = new Material(template);
+            }
+            else
+            {
+                Shader s = Shader.Find(SandShader);
+                if (s == null || !s.isSupported) return null;
+                m = new Material(s);
+            }
+            m.enableInstancing = true;
+            m.SetTexture("_DetailAlbedo", albedo);
+            m.SetTexture("_DetailNormal", normal);
+            m.SetTexture("_DetailARM", arm);
+            m.SetTexture("_MacroAlbedo", macro);
             return m;
         }
 

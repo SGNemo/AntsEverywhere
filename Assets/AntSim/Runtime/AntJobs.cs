@@ -500,6 +500,10 @@ namespace AntSim
                 // nicht direkt neben dem Eingang ablegen, sonst rutscht der Hügel in den Schacht (Lasius bauen einen Ringwall)
                 float2 fromEntrance = (float2)(c.xz - nestEntrance.xz);
                 float far = math.smoothstep(p.entranceClear, 2f * p.entranceClear, math.length(fromEntrance));
+                // Aushub liegt meist ungleichmäßig, eher auf einer Seite (Richtung fest je Nest)
+                float dumpAng = (math.hash(nestEntrance) & 1023u) / 1023f * 2f * math.PI;
+                float side = math.dot(math.normalizesafe(fromEntrance), new float2(math.cos(dumpAng), math.sin(dumpAng)));
+                far *= math.saturate((1f + p.dumpSide * side) / (1f + p.dumpSide));
                 if (far <= 0f || a.rng.NextFloat() > far) return false;
 
                 // Nur auf festem, fast ebenem Grund ablegen – nicht an einer Lochkante, sonst rieselt das Korn zurück.
@@ -594,7 +598,8 @@ namespace AntSim
             if (a.rng.NextFloat() < 0.2f) r *= 1.4f;
             float soil = math.max(1f, initialHeight[grid.Column(dug)]);
             r *= 1.15f - 0.3f * math.saturate(depth / (0.8f * soil));
-            float halfH = p.chamberHeight * a.rng.NextFloat(0.7f, 1.1f);
+            // Höhe 4,4–7,6 mm (CT-Scans): größere Kammern sind auch dicker
+            float halfH = math.clamp(p.chamberHeight * (0.55f + 0.05f * r) * a.rng.NextFloat(0.85f, 1.15f), 2.2f, 3.9f);
             float3 center = dug;
             float4 shape;
             bool glass = false;
@@ -616,7 +621,7 @@ namespace AntSim
             }
             else
             {
-                shape = new float4(r * a.rng.NextFloat(1f, 1.5f), halfH, r * a.rng.NextFloat(0.6f, 0.9f), 0.5f);
+                shape = new float4(r * a.rng.NextFloat(1f, 1.4f), halfH, r * a.rng.NextFloat(0.65f, 0.95f), 0.5f);
             }
             center.x = math.clamp(center.x, 1f, grid.size.x - 2f);
             center.z = math.clamp(center.z, 1f, grid.size.z - 2f);
@@ -980,6 +985,34 @@ namespace AntSim
             return -1;
         }
 
+        /// <summary>
+        /// Kann eine Ameise hier stehen? Gleiche Regel wie beim Laufen (AntDecideJob): etwas Festes zum Festhalten
+        /// und genug Platz für den Körper. So kennt das Weg-Wissen nur Wege, die Ameisen auch gehen können
+        /// (sonst stecken Trägerinnen an einer zu engen Stelle fest, obwohl "ein Weg" bekannt ist).
+        /// </summary>
+        bool Passable(int3 c)
+        {
+            // Festhalten: irgendeine feste Nachbarzelle (auch schräg), weil die Breitensuche nur in 6 Richtungen geht,
+            // Ameisen aber auch schräg laufen (an gewölbten Wänden gibt es sonst Lücken im Weg).
+            bool contact = false;
+            float open = 0f;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dy == 0 && dz == 0) continue;
+                int3 q = c + new int3(dx, dy, dz);
+                if (grid.InBounds(q))
+                {
+                    if (cells[grid.Index(q)] == CellType.Air) open++;
+                    else contact = true;
+                }
+                else if (q.y >= grid.size.y) open++;
+                else { if (q.y >= 0) open++; contact = true; } // Glas: man kann daran laufen
+            }
+            return contact && open >= p.minClearance;
+        }
+
         public void Execute()
         {
             var rng = new Random((seed ^ (uint)(tick * 2654435761L)) | 1u);
@@ -1073,9 +1106,10 @@ namespace AntSim
                 }
             }
 
-            // Puppenkammer: Puppen liegen lieber höher und trockener als Eier und Larven (Brut wird nach Stadium
-            // sortiert und umgelagert). Gewählt wird die flachste fertige Kammer mit Platz, nicht die Brutkammer.
-            // Gewechselt wird nur, wenn eine deutlich flachere da ist, sonst tragen die Ammen hin und her.
+            // Puppenkammer: Brut wird nach Stadium sortiert und umgelagert. In echten Lasius-niger-Nestern liegen Brut
+            // und Ammen unten, die oberen Kammern sind oft leer (García Ibarra 2023). Gewählt wird deshalb die tiefste
+            // fertige Kammer mit Platz (nicht die Brutkammer der Königin). Gewechselt wird nur, wenn eine deutlich
+            // tiefere da ist, sonst tragen die Ammen hin und her. (Später: nach Temperatur, tagsüber höher.)
             int pk = stats[AntStat.PupaChamber];
             if (pk < 0 || pk >= chambers.Length || chambers[pk].w <= 0f) pk = 0;
             int bestK = -1;
@@ -1089,12 +1123,12 @@ namespace AntSim
                 bool room = inf.z + 4f * p.broodVolume <= inf.y || k == pk;
                 float depth = initialHeight[grid.Column((int3)ch.xyz)] - ch.y;
                 if (!done || !room || depth < p.chamberMinDepth) continue;
-                if (depth < bestDepth) { bestDepth = depth; bestK = k; }
+                if (-depth < bestDepth) { bestDepth = -depth; bestK = k; }
             }
             if (bestK > 0 && bestK != pk)
             {
-                float cur = pk > 0 ? initialHeight[grid.Column((int3)chambers[pk].xyz)] - chambers[pk].y : float.MaxValue;
-                if (pk == 0 || bestDepth + p.pupaChamberSwitch < cur) pk = bestK;
+                float cur = pk > 0 ? initialHeight[grid.Column((int3)chambers[pk].xyz)] - chambers[pk].y : 0f;
+                if (pk == 0 || -bestDepth > cur + p.pupaChamberSwitch) pk = bestK;
             }
             stats[AntStat.PupaChamber] = pk;
 
@@ -1196,6 +1230,9 @@ namespace AntSim
                 int3 q = grid.Coord(qi);
                 int d = dist[qi] + 1;
                 if (d >= AntSystem.Far) continue;
+                // Zu enge Stellen bekommen eine Entfernung (eine Ameise kann dort stehen, z. B. am Gang-Ende), aber kein
+                // Weg führt durch sie hindurch. Sonst stecken Trägerinnen an einer Engstelle fest, obwohl "ein Weg" bekannt ist.
+                if (d > 1 && !Passable(q)) continue;
                 for (int f = 0; f < 6; f++)
                 {
                     int3 r = q + (f == 0 ? new int3(1, 0, 0) : f == 1 ? new int3(-1, 0, 0) : f == 2 ? new int3(0, 1, 0) :

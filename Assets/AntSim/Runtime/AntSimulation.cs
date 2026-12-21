@@ -22,7 +22,7 @@ namespace AntSim
         [Tooltip("Laufen, Körper, Beine und Fühler")] public MotionSettings motionSettings = new MotionSettings();
 
         // Wenn sich die Standardwerte im Code ändern, werden alte, in der Szene gespeicherte Werte ersetzt.
-        const int CurrentSettingsVersion = 9;
+        const int CurrentSettingsVersion = 12;
         [SerializeField, HideInInspector] int settingsVersion;
 
         [Header("Zeit")]
@@ -35,6 +35,8 @@ namespace AntSim
         public bool showPheromones;
         public CutInfo cut;
         public bool shadows = true;
+        [Tooltip("Sand aus echten Fotos (Shader AntSim/Sand). Aus = alte aufgelegte Textur.")]
+        public bool realisticSand = true;
 
         // ---- Simulation (ohne Grafik) ----
         readonly SimWorld world = new SimWorld();
@@ -102,7 +104,7 @@ namespace AntSim
         struct MeshBuffers
         {
             public NativeArray<float3> vertices, normals;
-            public NativeArray<float2> uvs;
+            public NativeArray<float2> uvs, wetness;
             public NativeArray<int> indices, counts, vertexMap;
             public NativeArray<float> density;
 
@@ -113,6 +115,7 @@ namespace AntSim
                     vertices = new NativeArray<float3>(SurfaceNetsJob.MaxVertices, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
                     normals = new NativeArray<float3>(SurfaceNetsJob.MaxVertices, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
                     uvs = new NativeArray<float2>(SurfaceNetsJob.MaxVertices, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
+                    wetness = new NativeArray<float2>(SurfaceNetsJob.MaxVertices, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
                     indices = new NativeArray<int>(SurfaceNetsJob.MaxIndices, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
                     vertexMap = new NativeArray<int>(SurfaceNetsJob.MaxVertices, Allocator.Persistent, NativeArrayOptions.UninitializedMemory),
                     counts = new NativeArray<int>(1 + 2 * SurfaceNetsJob.Submeshes, Allocator.Persistent),
@@ -125,6 +128,7 @@ namespace AntSim
                 if (vertices.IsCreated) vertices.Dispose();
                 if (normals.IsCreated) normals.Dispose();
                 if (uvs.IsCreated) uvs.Dispose();
+                if (wetness.IsCreated) wetness.Dispose();
                 if (indices.IsCreated) indices.Dispose();
                 if (counts.IsCreated) counts.Dispose();
                 if (vertexMap.IsCreated) vertexMap.Dispose();
@@ -244,15 +248,26 @@ namespace AntSim
             staticSceneBuilt = true;
 
             var grain = SimMaterials.GrainTexture();
-            soilMaterials = new[]
+            // Sand aus echten Fotos (Shader AntSim/Sand): ein Material für alles, Feuchte und lose Krümel
+            // kommen fließend aus dem Mesh – keine eckigen Ränder zwischen nass und trocken.
+            // Ohne den Shader wie bisher: 6 Materialien mit aufgelegter Textur.
+            Material sand = realisticSand ? SimMaterials.Sand() : null;
+            if (sand != null)
             {
-                SimMaterials.Lit(new Color(0.55f, 0.42f, 0.30f), grain, 0.05f), // trocken
-                SimMaterials.Lit(new Color(0.42f, 0.31f, 0.21f), grain, 0.10f), // erdfeucht
-                SimMaterials.Lit(new Color(0.31f, 0.22f, 0.15f), grain, 0.20f), // feucht
-                SimMaterials.Lit(new Color(0.21f, 0.15f, 0.10f), grain, 0.45f), // nass
-                SimMaterials.Lit(new Color(0.62f, 0.50f, 0.36f), grain, 0.05f), // lose, trocken
-                SimMaterials.Lit(new Color(0.40f, 0.30f, 0.21f), grain, 0.15f), // lose, feucht
-            };
+                soilMaterials = new[] { sand, sand, sand, sand, sand, sand };
+            }
+            else
+            {
+                soilMaterials = new[]
+                {
+                    SimMaterials.Lit(new Color(0.55f, 0.42f, 0.30f), grain, 0.05f), // trocken
+                    SimMaterials.Lit(new Color(0.42f, 0.31f, 0.21f), grain, 0.10f), // erdfeucht
+                    SimMaterials.Lit(new Color(0.31f, 0.22f, 0.15f), grain, 0.20f), // feucht
+                    SimMaterials.Lit(new Color(0.21f, 0.15f, 0.10f), grain, 0.45f), // nass
+                    SimMaterials.Lit(new Color(0.62f, 0.50f, 0.36f), grain, 0.05f), // lose, trocken
+                    SimMaterials.Lit(new Color(0.40f, 0.30f, 0.21f), grain, 0.15f), // lose, feucht
+                };
+            }
             antMaterial = SimMaterials.Lit(new Color(0.05f, 0.045f, 0.04f), null, 0.6f);
             grainMaterial = SimMaterials.Lit(new Color(0.50f, 0.38f, 0.26f), grain, 0.1f);
             broodMaterial = SimMaterials.Lit(new Color(0.93f, 0.90f, 0.80f), null, 0.5f); // Eier, Larven, Puppen: cremeweiß
@@ -294,6 +309,9 @@ namespace AntSim
             if (ctrl == null) ctrl = cam.gameObject.AddComponent<TerrariumCamera>();
             ctrl.target = new Vector3(0f, s.sizeY * s.cellSize * 0.45f, 0f);
             ctrl.distance = Mathf.Max(s.sizeX, s.sizeY) * s.cellSize * 2.2f;
+            var look = cam.GetComponent<SimLook>();
+            if (look == null) look = cam.gameObject.AddComponent<SimLook>();
+            look.sim = this;
 
             if (GetComponent<AntHud>() == null) gameObject.AddComponent<AntHud>();
 
@@ -310,8 +328,12 @@ namespace AntSim
             }
             sun.shadows = shadows ? LightShadows.Soft : LightShadows.None;
 
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.42f, 0.42f, 0.46f);
+            // Umgebungslicht von oben heller und kühler, von unten dunkel: Überhänge und Gang-Decken wirken plastisch.
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.50f, 0.52f, 0.58f);
+            RenderSettings.ambientEquatorColor = new Color(0.40f, 0.38f, 0.35f);
+            RenderSettings.ambientGroundColor = new Color(0.16f, 0.14f, 0.12f);
+            DynamicGI.UpdateEnvironment();
         }
 
         public void SetShadows(bool on)
@@ -433,7 +455,7 @@ namespace AntSim
                 {
                     grid = g, cut = cut, chunk = c, textureTile = 1.5f,
                     cells = Soil.Cells, moisture = Soil.Moisture,
-                    vertices = b.vertices, normals = b.normals, uvs = b.uvs, indices = b.indices,
+                    vertices = b.vertices, normals = b.normals, uvs = b.uvs, wetness = b.wetness, indices = b.indices,
                     vertexMap = b.vertexMap, density = b.density, counts = b.counts,
                 }.Schedule();
             }
@@ -450,6 +472,7 @@ namespace AntSim
                 mesh.SetVertices(b.vertices, 0, vc);
                 mesh.SetNormals(b.normals, 0, vc);
                 mesh.SetUVs(0, b.uvs, 0, vc);
+                mesh.SetUVs(1, b.wetness, 0, vc); // Feuchte fließend für den Sand-Shader
                 mesh.subMeshCount = SurfaceNetsJob.Submeshes;
                 for (int s = 0; s < SurfaceNetsJob.Submeshes; s++)
                 {

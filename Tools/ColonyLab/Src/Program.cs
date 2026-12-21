@@ -140,7 +140,7 @@ Rückgabewert: 0 = ok, 3 = Befund mit Problem-Kürzel am Ende (z. B. [KRATER], [
                 if (f == null) { f = typeof(MotionSettings).GetField(k); target = motion; }  // Bewegungsschicht
                 if (f == null) { f = typeof(FoodSettings).GetField(k); target = motion.food; } // Futter/Teilen
                 if (f == null) throw new ArgumentException($"Weder SoilSettings noch AntSettings haben einen Wert '{k}' (siehe 'colonylab params')");
-                object val = f.FieldType == typeof(bool) ? (object)(v is "1" or "true" or "ja") : Convert.ChangeType(v, f.FieldType, C);
+                object val = f.FieldType == typeof(bool) ? (object)(v is "1" or "true" or "ja") : f.FieldType.IsEnum ? Enum.Parse(f.FieldType, v, true) : Convert.ChangeType(v, f.FieldType, C);
                 f.SetValue(target, val);
             }
             return (soil, ants, motion);

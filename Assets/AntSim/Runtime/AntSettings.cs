@@ -15,6 +15,13 @@ namespace AntSim
         public const byte BroodCarry = 6; // Amme trägt ein Stück Brut in eine andere Kammer
     }
 
+    /// <summary>Wo die Königin ihr Nest beginnt.</summary>
+    public enum NestStart
+    {
+        Vorne = 0,    // nah an der vorderen Scheibe (0–20 mm dahinter): man sieht das Nest von vorne
+        Zufaellig = 1 // irgendwo im Erdblock oder an einer beliebigen Scheibe (realistischer, vorne oft wenig zu sehen)
+    }
+
     /// <summary>
     /// Einstellungen für das Verhalten der Ameisen (graben, tragen, ablegen, Duftstoffe, Kammern, Königin, Brut, Rollen).
     /// Einheit für Längen: Zentimeter, Zeit: Sekunden. Kann im Unity-Inspector unter "Ameisen" verändert werden.
@@ -28,6 +35,8 @@ namespace AntSim
         [Range(0f, 0.5f)] public float traitSpread = 0.15f; // jede Ameise ist etwas anders (Grabeifer, Tempo), ±15 %
         public bool colonyGrows = true;          // Bau in Stufen: Kolonie startet klein, neue Arbeiterinnen schlüpfen nach und nach
         public int startWorkers = 20;            // so viele Arbeiterinnen gibt es am Anfang
+        public NestStart nestStart = NestStart.Vorne; // Nestlage: vorne (gut sichtbar) oder zufällig (realistischer)
+        [Range(0f, 1f)] public float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (sonst knapp dahinter bzw. im Erdblock)
         public float hatchSeconds = 12f;         // so oft legt die Königin ein Ei (= so oft schlüpft später eine Arbeiterin)
         public float antSpeed = 0.8f;            // cm/s, Lasius niger läuft ca. 0,5–2 cm/s
 
@@ -59,15 +68,15 @@ namespace AntSim
         public float sizeSpread = 0.12f;         // Streuung der Größe bei normalen Arbeiterinnen (±2× davon, Mitte häufiger)
         public int baseCapacity = 8;             // so viele Achtel-Körner trägt eine normal große Arbeiterin (wächst mit dem Körpergewicht)
 
-        [Header("Brut umlagern (Puppen liegen lieber höher und trockener)")]
+        [Header("Brut umlagern (Puppen kommen in eine tiefe Kammer, Brut liegt unten)")]
         public float broodMoveRate = 0.1f;       // pro s und Puppe: wie oft eine Amme in der Nähe sie in die Puppenkammer trägt
-        public float pupaChamberSwitch = 8f;     // neue Puppenkammer erst, wenn sie so viele mm flacher liegt (verhindert Hin und Her)
+        public float pupaChamberSwitch = 8f;     // neue Puppenkammer erst, wenn sie so viele mm tiefer liegt (verhindert Hin und Her)
 
         [Header("Graben")]
         public float digDuration = 3f;           // so viele Schritt-Längen dauert das Lösen eines Korns
         public float digChance = 0.00005f;       // Grundwahrscheinlichkeit pro Schritt, ein Korn zu lösen
         public float digPheromoneBoost = 5f;     // wie stark Grab-Duft das Graben anregt
-        public float branchChance = 0.02f;       // Graben ohne Grabduft (neuer Seitengang aus einer alten Gangwand), relativ
+        public float branchChance = 0.006f;      // Graben ohne Grabduft (neuer Seitengang aus einer alten Gangwand), relativ – selten, sonst Wurzelwerk
         public float tipSharpness = 25f;         // wie stark enge Gang-Enden bevorzugt werden (macht Gänge statt Höhlen)
         public float slope = -0.45f;             // Lieblings-Neigung der Gänge (-1 = senkrecht runter, 0 = waagrecht)
         public float slopeWidth = 0.5f;          // wie streng die Neigung eingehalten wird (kleiner = strenger)
@@ -77,13 +86,13 @@ namespace AntSim
 
         [Header("Kammern (Brut, Ruhe, Vorräte)")]
         public float chamberRadiusMin = 5f;      // halbe Länge einer Kammer in mm: von ...
-        public float chamberRadiusMax = 13f;     // ... bis (selten auch 40 % größer)
+        public float chamberRadiusMax = 10f;     // ... bis (selten auch 40 % größer)
         public float chamberHeight = 3.5f;       // halbe Höhe in mm → ca. 7 mm hoch (flach wie bei echten Lasius-Nestern)
-        public float chamberSpacing = 28f;       // Mindestabstand zwischen Kammermitten (mm)
+        public float chamberSpacing = 22f;       // Mindestabstand zwischen Kammermitten (mm)
         public float chamberMinDepth = 12f;      // erst ab 1,2 cm Tiefe
-        public float chamberChance = 0.01f;      // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
+        public float chamberChance = 0.025f;     // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
         public float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
-        public float restVolume = 30f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise
+        public float restVolume = 50f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
         public float exitDig = 0.15f;            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben
         public float entranceDepth = 35f;        // Kammern bis so tief (mm) können einen weiteren Eingang nach oben bekommen
         public float entranceChance = 0.35f;     // ... mit dieser Wahrscheinlichkeit
@@ -95,6 +104,7 @@ namespace AntSim
         public float wallBoost = 0.5f;           // nahe der Scheibe wird etwas lieber gegraben
         public float dropChance = 0.06f;         // Ablegen an der Oberfläche pro Schritt
         public float moundBoost = 2f;            // lieber dort ablegen, wo schon Körner liegen
+        public float dumpSide = 0.8f;            // Aushub liegt eher auf einer Seite des Eingangs (0 = rundherum gleich)
         public float entranceAvoid = 3f;         // nicht direkt auf dem Eingang ablegen
         public float entranceClear = 30f;        // im Umkreis von so vielen mm um den Eingang wird nichts abgelegt, bis zum Doppelten seltener
         public float clearDig = 0.1f;            // wie eifrig lose Körner im Nest weggeräumt werden (pro Schritt)
@@ -112,7 +122,7 @@ namespace AntSim
         public float digFollow = 8f;
         public int minClearance = 12;            // so viel Platz (freie Nachbarzellen von 26) braucht eine Ameise
         public float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
-        public float nestVolumePerAnt = 50f;     // Grab-Stopp: so viele mm³ Nest pro Ameise (Toffin 2009: ca. 0,3 cm² × 2 mm)
+        public float nestVolumePerAnt = 60f;     // Grab-Stopp: so viele mm³ Nest pro Ameise (Toffin 2010: ca. 0,33 cm² × 2 mm; CT-Scans bis ca. 100)
         public float crowdAvoid = 0.4f;          // Gräberinnen gehen Gedränge aus dem Weg
         public float crowding = 0.6f;            // Gedränge bremst das Graben je Ameise (lässt Gänge verzweigen)
 
@@ -131,7 +141,7 @@ namespace AntSim
     public struct AntParams
     {
         public float antSpeed, digDuration, digChance, digPheromoneBoost, branchChance, wallBoost;
-        public float dropChance, moundBoost, entranceAvoid, entranceClear, clearDig, maxCarryTime, trappedDrop;
+        public float dropChance, moundBoost, dumpSide, entranceAvoid, entranceClear, clearDig, maxCarryTime, trappedDrop;
         public int minSurfaceSteps;
         public float persistence, surfacePersistence, upBias, homeBias, downBias, trailFollow, digFollow, glassWalk;
         public float crowding, crowdAvoid, tipSharpness, forwardDig, glassOpenness;
@@ -153,7 +163,7 @@ namespace AntSim
             {
                 antSpeed = s.antSpeed, digDuration = s.digDuration, digChance = s.digChance,
                 digPheromoneBoost = s.digPheromoneBoost, branchChance = s.branchChance, wallBoost = s.wallBoost,
-                dropChance = s.dropChance, moundBoost = s.moundBoost, entranceAvoid = s.entranceAvoid, entranceClear = s.entranceClear, clearDig = s.clearDig,
+                dropChance = s.dropChance, moundBoost = s.moundBoost, dumpSide = s.dumpSide, entranceAvoid = s.entranceAvoid, entranceClear = s.entranceClear, clearDig = s.clearDig,
                 maxCarryTime = s.maxCarryTime, trappedDrop = s.trappedDrop, minSurfaceSteps = s.minSurfaceSteps, persistence = s.persistence, surfacePersistence = s.surfacePersistence, upBias = s.upBias, homeBias = s.homeBias,
                 downBias = s.downBias, trailFollow = s.trailFollow, digFollow = s.digFollow,
                 glassWalk = s.glassWalk, minClearance = s.minClearance, trailDeposit = s.trailDeposit, digDeposit = s.digDeposit,
@@ -257,7 +267,7 @@ namespace AntSim
         {
             if (center.w <= 0f) return false;
             float s = shape.w;
-            float sh = 0.6f + 0.4f * s;           // Höhe wächst weniger mit als die Breite
+            float sh = 0.8f + 0.2f * s;           // Höhe wächst weniger mit als die Breite (bauchig schon früh)
             float3 d = (float3)q - center.xyz;
             float3 r = math.max(new float3(shape.x * s, shape.y * sh, shape.z * s), 1.2f);
             uint h = Hash(center);
@@ -267,14 +277,14 @@ namespace AntSim
             math.sincos(ang, out float sa, out float ca);
             float3 e = new float3(ca * d.x + sa * d.z, d.y, -sa * d.x + ca * d.z) / r;
             if (math.dot(e, e) <= 1f) return true;
-            // Lappen: 0–2 kleinere Ausbuchtungen am Rand
-            int lobes = (int)((h >> 10) % 3u);
+            // Lappen: 1–3 kleinere Ausbuchtungen am Rand
+            int lobes = 1 + (int)((h >> 10) % 3u);
             for (int l = 0; l < lobes; l++)
             {
                 uint hl = math.hash(new uint2(h, (uint)l + 1u));
                 float la = (hl & 1023u) / 1023f * 2f * math.PI;
                 float dist = 0.65f + 0.3f * ((hl >> 10) & 255u) / 255f;
-                float scale = 0.45f + 0.25f * ((hl >> 18) & 255u) / 255f;
+                float scale = 0.5f + 0.3f * ((hl >> 18) & 255u) / 255f;
                 math.sincos(la, out float sl, out float cl);
                 float3 off = new float3(cl * r.x * dist, -0.15f * r.y, sl * r.z * dist);
                 float3 lr = new float3(r.x * scale, r.y * 0.85f, r.z * scale);
