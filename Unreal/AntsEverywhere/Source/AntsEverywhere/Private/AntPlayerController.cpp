@@ -1,6 +1,7 @@
 #include "AntPlayerController.h"
 #include "AntCameraPawn.h"
 #include "AntTerrarium.h"
+#include "AntHabitatComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
@@ -55,6 +56,17 @@ public:
 			.OnClicked_Lambda([F] { F(); return FReply::Handled(); })
 			[SNew(STextBlock).Text(FText::FromString(S)).Font(Font(9))]
 		];
+	}
+
+	/// Knopf für einen Eingriff des Halters (UAntHabitatComponent::Keeper); Ergebnis unten im Bedienfeld.
+	TSharedRef<SWidget> Keep(const FString& S, const FString& Action, float Value = 0.f)
+	{
+		return Button(S, [this, Action, Value] {
+			if (!T()) return;
+			FString Msg;
+			T()->KeeperAction(Action, Value, Msg);
+			PC->LastAction = Msg;
+		});
 	}
 
 	TSharedRef<SWidget> Check(const FString& S, TFunction<bool()> Get, TFunction<void(bool)> Set)
@@ -128,6 +140,34 @@ public:
 								SNew(SSlider)
 								.Value_Lambda([this] { return T() ? T()->CutDepth / 150.f : 0.f; })
 								.OnValueChanged_Lambda([this](float V) { if (T()) T()->CutDepth = FMath::RoundToInt(V * 150.f); })
+							]
+
+							+ SScrollBox::Slot()[Title(TEXT("Umgebung"))]
+							+ SScrollBox::Slot()[Label([this] { return T() && T()->GetHabitat() ? T()->GetHabitat()->HabitatText() : FString(); }, 8)]
+							+ SScrollBox::Slot()[Check(TEXT("Tag und Nacht (Lampe folgt der Tageszeit)"),
+								[this] { return T() && T()->GetHabitat() && T()->GetHabitat()->bDayNight; },
+								[this](bool b) { if (T() && T()->GetHabitat()) T()->GetHabitat()->bDayNight = b; })]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Zucker auffüllen"), TEXT("zucker"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Insekt geben"), TEXT("insekt"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Wasser auffüllen"), TEXT("wasser"))]
+							]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Heizen 20 °C"), TEXT("heizen"), 20.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("25 °C"), TEXT("heizen"), 25.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("28 °C"), TEXT("heizen"), 28.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Befeuchten"), TEXT("befeuchten"))]
+							]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Stören (Licht/Klopfen)"), TEXT("stoeren"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Winterruhe geben"), TEXT("winter"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Abfall entfernen"), TEXT("abfall"))]
 							]
 
 							+ SScrollBox::Slot()[Title(TEXT("Boden"))]
