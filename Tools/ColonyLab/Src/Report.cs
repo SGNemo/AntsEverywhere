@@ -117,7 +117,7 @@ namespace ColonyLab
             "kammer_tiefen_streuung_mm", "kammern_am_glas", "kammer_hoehe_streuung_mm", "kammer_dicke_streuung_mm", "neu_gegraben_mm3", "grabstellen", "groesste_grabstelle", "grab_streuung_mm",
             "brut_eier", "brut_larven", "brut_puppen", "brut_haufen", "brut_tiefe_mm", "brut_streuung_mm", "brut_gewandert_mm",
             "jungtiere", "ammen_alter", "innendienst", "aussendienst", "klein", "mittel", "gross",
-            "gang_weite_p10_mm", "gang_weite_p50_mm", "gang_weite_p90_mm", "draussen", "futter_heimkehr", "hungrig", "sattheit_pct", "rekrutiert", "kennen_futter", "befunde",
+            "blinde_enden", "gang_weite_p10_mm", "gang_weite_p50_mm", "gang_weite_p90_mm", "gang_weite_mittel_mm", "gang_weite_sd_mm", "draussen", "futter_heimkehr", "hungrig", "sattheit_pct", "rekrutiert", "kennen_futter", "befunde",
         };
 
         public static string CsvRow(Metrics m)
@@ -143,7 +143,7 @@ namespace ColonyLab
                 m.SizeGroups.GetValueOrDefault("klein").ToString(C), m.SizeGroups.GetValueOrDefault("mittel").ToString(C), m.SizeGroups.GetValueOrDefault("gross").ToString(C),
             });
             // Futtersuche (AntStat): draußen, Heimkehrten mit vollem Kropf, Hungrige, mittlere Sattheit, rekrutierte Jüngere, wer eine Futterstelle kennt
-            cells.AddRange(new[] { F(m.TunnelWidthP10), F(m.TunnelWidthP50), F(m.TunnelWidthP90) });
+            cells.AddRange(new[] { m.BlindTips.ToString(C), F(m.TunnelWidthP10), F(m.TunnelWidthP50), F(m.TunnelWidthP90), F(m.TunnelWidthMean), F(m.TunnelWidthSd) });
             cells.AddRange(new[] { "outside", "foodtrips", "hungry", "satiety", "recruits", "knowfood" }
                 .Select(k => m.Colony.TryGetValue(k, out long v) ? v.ToString(C) : ""));
             cells.Add("\"" + string.Join(" ", m.Flags.Select(f => f.Split(']')[0].TrimStart('['))) + "\"");

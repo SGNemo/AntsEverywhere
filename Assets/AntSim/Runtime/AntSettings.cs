@@ -109,9 +109,11 @@ namespace AntSim
         public float chamberSpacing = 22f;       // Mindestabstand zwischen Kammermitten (mm)
         public float chamberMinDepth = 12f;      // erst ab 1,2 cm Tiefe
         public float chamberChance = 0.025f;     // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
+        [Range(0f, 1f)] public float tipChamberChance = 0.3f; // so oft (je 5 s) wird ein verlassenes Gang-Ende zur Kammer (weniger blinde Gänge)
         public float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
         public float restVolume = 50f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
-        public float exitDig = 0.15f;            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben
+        public float exitDig = 0.15f;
+        [Range(0f, 1f)] public float exitDemand = 0.35f; // neue Kammer-Ausgänge nur, solange so viel Nest noch fehlt (Grab-Reiz 0..1)            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben
         public float entranceDepth = 35f;        // Kammern bis so tief (mm) können einen weiteren Eingang nach oben bekommen
         public float entranceChance = 0.35f;     // ... mit dieser Wahrscheinlichkeit
         public int exitLength = 6;               // die ersten so vielen mm eines neuen Ausgangs sind vorgezeichnet
@@ -166,7 +168,7 @@ namespace AntSim
         public float crowding, crowdAvoid, tipSharpness, forwardDig, glassOpenness;
         public float buildDeposit, buildBoost, buildFollow;
         public float chamberRadiusMin, chamberRadiusMax, chamberHeight, chamberSpacing, chamberMinDepth, chamberChance, chamberDig;
-        public float restVolume, exitDig, entranceDepth, entranceChance;
+        public float restVolume, exitDig, exitDemand, entranceDepth, entranceChance, tipChamberChance;
         public int exitLength;
         public int minClearance;
         public float trailDeposit, digDeposit;
@@ -191,7 +193,7 @@ namespace AntSim
                 buildDeposit = s.buildDeposit, buildBoost = s.buildBoost, buildFollow = s.buildFollow, tipSharpness = s.tipSharpness, tunnelWidth = s.tunnelWidth, tunnelSizeWidth = s.tunnelSizeWidth, tunnelWidthSpread = s.tunnelWidthSpread, forwardDig = s.forwardDig, glassOpenness = s.glassOpenness,
                 chamberRadiusMin = s.chamberRadiusMin, chamberRadiusMax = s.chamberRadiusMax, chamberHeight = s.chamberHeight,
                 chamberSpacing = s.chamberSpacing, chamberMinDepth = s.chamberMinDepth, chamberChance = s.chamberChance, chamberDig = s.chamberDig,
-                restVolume = s.restVolume, exitDig = s.exitDig, entranceDepth = s.entranceDepth, entranceChance = s.entranceChance, exitLength = s.exitLength,
+                restVolume = s.restVolume, tipChamberChance = s.tipChamberChance, exitDig = s.exitDig, exitDemand = s.exitDemand, entranceDepth = s.entranceDepth, entranceChance = s.entranceChance, exitLength = s.exitLength,
                 slope = s.slope, slopeWidth = s.slopeWidth, deepSlope = s.deepSlope, queenMoveDepth = s.queenMoveDepth, queenMoveWorkers = s.queenMoveWorkers, mergeAvoid = s.mergeAvoid, glassStick = s.glassStick, bottomMargin = s.bottomMargin,
                 navigate = s.navigate, restPause = s.restPause,
                 nurseAge = s.nurseAge, workRate = s.workRate, stopRate = s.stopRate, nurseThreshold = s.nurseThreshold,
@@ -274,8 +276,8 @@ namespace AntSim
             Eggs = 5, Larvae = 6, Pupae = 7, Resting = 8, Digging = 9, Carrying = 10, Nurses = 11, Homeless = 12, Trapped = 13,
             Callows = 14, Foragers = 15, Outside = 16, NestWorkers = 17, PupaChamber = 18, BroodMoved = 19,
             Born = 20, Died = 21, QueenMoves = 22, MaxDepth = 23,
-            FoodTrips = 24, Hungry = 25, Satiety = 26, Recruits = 27, KnowFood = 28,
-            Count = 29;
+            FoodTrips = 24, Hungry = 25, Satiety = 26, Recruits = 27, KnowFood = 28, TipChambers = 29,
+            Count = 30;
     }
 
     /// <summary>

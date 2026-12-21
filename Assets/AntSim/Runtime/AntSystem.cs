@@ -57,6 +57,7 @@ namespace AntSim
         public NativeArray<float4> FoodSources;
         public bool FoodOn;
         public float CropCapacity = 0.6f;
+        NativeArray<int> tipRequest;
         NativeArray<AntFood> noFood;
         NativeArray<float4> noSources;
 
@@ -115,6 +116,8 @@ namespace AntSim
             Stats = new NativeArray<int>(AntStat.Count, Allocator.Persistent);
             FoodTrail = new NativeArray<float>(g.ColumnCount, Allocator.Persistent);
             Recruit = new NativeArray<float>(2, Allocator.Persistent);
+            tipRequest = new NativeArray<int>(1, Allocator.Persistent);
+            tipRequest[0] = -1;
             noFood = new NativeArray<AntFood>(1, Allocator.Persistent);
             noSources = new NativeArray<float4>(0, Allocator.Persistent);
             DigDemand = 1f;
@@ -305,6 +308,7 @@ namespace AntSim
                     ants = Ants, brood = BroodItems, chambers = Chambers, shapes = ChamberShape, info = ChamberInfo,
                     distOut = DistOut, distRest = DistRest, distBrood = DistBrood, distPupa = DistPupa, exitMark = ExitMark, digPher = DigPher,
                     queueOut = queueOut, queueRest = queueRest, queueBrood = queueBrood, queuePupa = queuePupa, queueLen = queueLen, stats = Stats,
+                    tipRequest = tipRequest,
                 }.Schedule(h);
 
             h = new CrowdCountJob { crowdGrid = CrowdGrid, ants = Ants, crowd = Crowd }.Schedule(h);
@@ -329,6 +333,7 @@ namespace AntSim
                 stats = Stats, heightMap = soil.HeightMap, initialHeight = soil.InitialHeight,
                 chambers = Chambers, shapes = ChamberShape, brood = BroodItems,
                 dt = tickSeconds, tick = tick, foodOn = (byte)(foodOn ? 1 : 0), food = foodOn ? Food : noFood, foodTrail = FoodTrail, recruit = Recruit,
+                tipRequest = tipRequest,
             }.Schedule(h);
 
             if (tick % 100 == 0) // Duftstoffe verfliegen (alle 5 simulierten Sekunden)
@@ -382,6 +387,7 @@ namespace AntSim
             if (Stats.IsCreated) Stats.Dispose();
             if (FoodTrail.IsCreated) FoodTrail.Dispose();
             if (Recruit.IsCreated) Recruit.Dispose();
+            if (tipRequest.IsCreated) tipRequest.Dispose();
             if (noFood.IsCreated) noFood.Dispose();
             if (noSources.IsCreated) noSources.Dispose();
         }

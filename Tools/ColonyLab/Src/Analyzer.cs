@@ -21,13 +21,14 @@ namespace ColonyLab
         public double OpenToSky;         // Anteil des Nestvolumens mit freiem Himmel darüber (Krater/Trichter)
         public double OpenArea;          // Grundfläche, auf der das Nest nach oben offen ist (Eingänge + Trichter), cm²
         public double MedianWidth, P90Width; // lichte Weite (kleinster Durchmesser) je Nestzelle: Median / 90-%-Wert
-        public double TunnelWidthP10, TunnelWidthP50, TunnelWidthP90; // nur Gänge (ohne Kammern, ohne Räume ≥ 6 mm)
+        public double TunnelWidthP10, TunnelWidthP50, TunnelWidthP90, TunnelWidthMean, TunnelWidthSd; // nur Gänge (ohne Kammern, ohne Räume ≥ 6 mm)
         public double ChamberFraction;   // Anteil des Volumens in Kammern (waagrecht ≥ 8 mm weit, ≥ 4 mm hoch)
         public int ChamberCount;         // erkannte Kammern (zusammenhängend, ≥ 80 mm³)
         public Dictionary<string, long> Colony = new(); // Brut und Zustände aus AntStat (Eier, Larven, Ruhende, Eingeschlossene …)
         public double WideFraction;      // Anteil des Volumens mit lichter Weite ≥ 6 mm (Kammern/Höhlen)
         public int Entrances;
         public int Tips;                 // Gang-Enden
+        public int BlindTips;            // davon blind: enden nicht in einer Kammer
         public int MaxBranches;          // größte Zahl paralleler Äste in gleicher Weglänge vom Eingang
         public double LongestPath;       // längster Weg vom Eingang durch das Nest
         public double Tortuosity;        // LongestPath / MaxDepth (1 = gerader Schacht)
@@ -150,11 +151,15 @@ namespace ColonyLab
                 m.TunnelWidthP10 = tunnelWidths[(int)(tunnelWidths.Count * 0.1)];
                 m.TunnelWidthP50 = tunnelWidths[tunnelWidths.Count / 2];
                 m.TunnelWidthP90 = tunnelWidths[(int)(tunnelWidths.Count * 0.9)];
+                m.TunnelWidthMean = tunnelWidths.Average();
+                double mw = m.TunnelWidthMean;
+                m.TunnelWidthSd = Math.Sqrt(tunnelWidths.Average(w => (w - mw) * (w - mw)));
             }
             m.WideFraction = vol > 0 ? (double)wide / vol : 0;
             m.ChamberFraction = vol > 0 ? (double)chamberCells.Count / vol : 0;
+            var chamberSet = new HashSet<int>(chamberCells);
             {
-                var set = new HashSet<int>(chamberCells);
+                var set = chamberSet;
                 int minCells = (int)Math.Ceiling(80 / mm3);
                 var comps = Components(s, chamberCells, set.Contains).Where(c => c.Count >= minCells).ToList();
                 m.ChamberCount = comps.Count;
@@ -162,7 +167,7 @@ namespace ColonyLab
             }
 
             // ---- Wege: Breitensuche vom Eingang durchs Nest, dann Schalen gleicher Weglänge ----
-            Topology(s, nest, vol, m);
+            Topology(s, nest, vol, m, chamberSet);
 
             // ---- Ameisen ----
             var antBands = new double[bands];
@@ -206,7 +211,7 @@ namespace ColonyLab
 
         static readonly int[] DX = { 1, -1, 0, 0, 0, 0 }, DY = { 0, 0, 1, -1, 0, 0 }, DZ = { 0, 0, 0, 0, 1, -1 };
 
-        static void Topology(Snapshot s, bool[] nest, long vol, Metrics m)
+        static void Topology(Snapshot s, bool[] nest, long vol, Metrics m, HashSet<int> chamberSet)
         {
             int SX = s.SX, SY = s.SY, SZ = s.SZ, N = SX * SY * SZ;
             var geo = new int[N];
@@ -259,7 +264,7 @@ namespace ColonyLab
             for (int k = 0; k < shells; k++) shellCells[k] = new List<int>();
             for (int i = 0; i < N; i++) if (geo[i] >= 0) shellCells[geo[i] / shellW].Add(i);
             var label = new int[N];
-            int tips = 0, maxBranches = 0;
+            int tips = 0, blind = 0, maxBranches = 0;
             for (int k = 0; k < shells; k++)
             {
                 var comps = Components(s, shellCells[k], c => geo[c] >= 0 && geo[c] / shellW == k);
@@ -281,10 +286,15 @@ namespace ColonyLab
                         }
                         if (continues) break;
                     }
-                    if (!continues && k > 0) tips++;
+                    if (!continues && k > 0)
+                    {
+                        tips++;
+                        if (!comp.Any(chamberSet.Contains)) blind++; // endet nicht in einer Kammer
+                    }
                 }
             }
             m.Tips = tips;
+            m.BlindTips = blind;
             m.MaxBranches = maxBranches;
         }
 

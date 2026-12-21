@@ -708,6 +708,8 @@ namespace AntSim
         public NativeArray<float> foodTrail;
         /// <summary>[0] = Anregung durch Heimkehrerinnen, [1] = Hunger der Kolonie (für den nächsten Tick).</summary>
         public NativeArray<float> recruit;
+        /// <summary>[0] = verlassenes Gang-Ende (Zellindex), an dem eine Kammer entstehen soll (NestFieldJob), -1 = keins.</summary>
+        public NativeArray<int> tipRequest;
 
         bool InAnyChamber(int3 q)
         {
@@ -722,14 +724,14 @@ namespace AntSim
         /// angelegt, wenn sie tief genug liegt und keine andere Kammer in der Nähe ist. Haben ruhende Ameisen
         /// keinen Platz mehr, passiert das deutlich öfter. Neue Kammern sind erst klein (Stufe 0,5).
         /// </summary>
-        void MaybePlanChamber(int3 dug, ref Ant a)
+        void MaybePlanChamber(int3 dug, ref Random rng, bool atTip)
         {
             int resting = math.max(1, stats[AntStat.Resting]);
             float need = 1f + 8f * math.saturate(stats[AntStat.Homeless] / (float)resting);
             int depth = initialHeight[grid.Column(dug)] - dug.y;
             // Kammern eher in der Tiefe (dort liegt bei echten Nestern der meiste Hohlraum)
             float depthFrac = math.saturate(depth / math.max(1f, 0.8f * initialHeight[grid.Column(dug)]));
-            if (a.rng.NextFloat() >= p.chamberChance * need * (0.4f + 1.2f * depthFrac)) return;
+            if (!atTip && rng.NextFloat() >= p.chamberChance * need * (0.4f + 1.2f * depthFrac)) return;
             if (depth < p.chamberMinDepth) return;
             if (dug.y < p.bottomMargin * 0.5f + p.chamberHeight + 1) return;
             int free = -1;
@@ -745,13 +747,13 @@ namespace AntSim
 
             // Jede Kammer anders: meist mittelgroß, manchmal groß, tiefer etwas kleiner; verschieden hoch (4–8 mm)
             // und meist länglich (echte Kammern: bauchig bis langgezogen, García Ibarra 2023, Lasius neoniger).
-            float u = a.rng.NextFloat();
+            float u = rng.NextFloat();
             float r = math.lerp(p.chamberRadiusMin, p.chamberRadiusMax, u * u);
-            if (a.rng.NextFloat() < 0.2f) r *= 1.4f;
+            if (rng.NextFloat() < 0.2f) r *= 1.4f;
             float soil = math.max(1f, initialHeight[grid.Column(dug)]);
             r *= 1.15f - 0.3f * math.saturate(depth / (0.8f * soil));
             // Höhe 4,4–7,6 mm (CT-Scans): größere Kammern sind auch dicker
-            float halfH = math.clamp(p.chamberHeight * (0.55f + 0.05f * r) * a.rng.NextFloat(0.85f, 1.15f), 2.2f, 3.9f);
+            float halfH = math.clamp(p.chamberHeight * (0.55f + 0.05f * r) * rng.NextFloat(0.85f, 1.15f), 2.2f, 3.9f);
             float3 center = dug;
             float4 shape;
             bool glass = false;
@@ -763,24 +765,26 @@ namespace AntSim
                 if (gz <= gx)
                 {
                     center.z = dug.z < grid.size.z / 2 ? 1f : grid.size.z - 2f;
-                    shape = new float4(r * a.rng.NextFloat(1f, 1.4f), halfH, r * 0.7f, 0.5f);
+                    shape = new float4(r * rng.NextFloat(1f, 1.4f), halfH, r * 0.7f, 0.5f);
                 }
                 else
                 {
                     center.x = dug.x < grid.size.x / 2 ? 1f : grid.size.x - 2f;
-                    shape = new float4(r * 0.7f, halfH, r * a.rng.NextFloat(1f, 1.4f), 0.5f);
+                    shape = new float4(r * 0.7f, halfH, r * rng.NextFloat(1f, 1.4f), 0.5f);
                 }
             }
             else
             {
-                shape = new float4(r * a.rng.NextFloat(1f, 1.4f), halfH, r * a.rng.NextFloat(0.65f, 0.95f), 0.5f);
+                shape = new float4(r * rng.NextFloat(1f, 1.4f), halfH, r * rng.NextFloat(0.65f, 0.95f), 0.5f);
             }
             center.x = math.clamp(center.x, 1f, grid.size.x - 2f);
             center.z = math.clamp(center.z, 1f, grid.size.z - 2f);
-            int exits = 1 + (a.rng.NextFloat() < 0.5f ? 1 : 0) + (a.rng.NextFloat() < 0.2f ? 1 : 0);
+            // Kammer am Ende eines Gangs: meist nur ein weiterer Ausgang (sie liegt am Ende, nicht unterwegs)
+            int exits = atTip ? (rng.NextFloat() < 0.4f ? 1 : 0) : 1 + (rng.NextFloat() < 0.5f ? 1 : 0) + (rng.NextFloat() < 0.2f ? 1 : 0);
             chambers[free] = new float4(center, 1f + exits + (glass ? 0.5f : 0f));
             shapes[free] = shape;
             stats[AntStat.Chambers] = stats[AntStat.Chambers] + 1;
+            if (atTip) stats[AntStat.TipChambers] = stats[AntStat.TipChambers] + 1;
         }
 
         public void Execute()
@@ -789,6 +793,12 @@ namespace AntSim
             float hungerSum = 0f;
             int fed = 0, hungry = 0, recruits = 0, know = 0;
             float hunger = recruit[1];
+            if (tipRequest[0] >= 0)
+            {
+                var trng = new Random(math.hash(new int2((int)tick, tipRequest[0])) | 1u);
+                MaybePlanChamber(grid.Coord(tipRequest[0]), ref trng, true);
+                tipRequest[0] = -1;
+            }
             if (tick % 100 == 0) // Futterspur verfliegt
             {
                 float f = math.pow(0.5f, 100f * dt / math.max(1f, p.foodTrailHalfLife));
@@ -863,7 +873,7 @@ namespace AntSim
                         }
                         else if (!chamberCell)
                         {
-                            MaybePlanChamber(dugCell, ref a);
+                            MaybePlanChamber(dugCell, ref a.rng, false);
                         }
                     }
                     else if (mark != 0) exitMark[it.target] = 0;
@@ -1172,6 +1182,7 @@ namespace AntSim
         public NativeArray<float> digPher;
         public NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueLen;
         public NativeArray<int> stats;
+        public NativeArray<int> tipRequest;
 
         bool Air(int3 q) => grid.InBounds(q) && cells[grid.Index(q)] == CellType.Air;
         bool Inside(int3 q) => Air(q) && !AntUtil.AtSurface(grid, heightMap, initialHeight, q);
@@ -1296,7 +1307,9 @@ namespace AntSim
                 if (sh.w < 1f) anyGrowable = true;
                 if (k > 0 && inf.y > 0 && inf.z + p.restVolume <= inf.y) anyFree = true;
                 int planned = (int)ch.w - 1;
-                if (done && sh.w >= 0.75f && inf.w < planned && digDemand > 0f)
+                // Neue Ausgänge nur, solange das Nest noch deutlich wachsen soll: kurz vor dem Grab-Stopp begonnene
+                // Gänge würden sonst als blinde Stummel enden.
+                if (done && sh.w >= 0.75f && inf.w < planned && digDemand > p.exitDemand)
                 {
                     if (MakeExit(k, ch, sh, ref rng)) inf.w += 1f;
                     else inf.w += 0.25f; // kein Platz für einen Ausgang: später nochmal, irgendwann aufgeben
@@ -1379,6 +1392,7 @@ namespace AntSim
                 }
             }
             queueLen[0] = Bfs(distOut, queueOut, n);
+            FindAbandonedTip(queueLen[0]);
 
             //    zur Kammer: Quellen sind Kammern mit freiem Platz (ohne Brutkammer). Gibt es keine,
             //    gehen Ruhende in Kammern, die noch wachsen können, und zuletzt in irgendeine.
@@ -1416,6 +1430,52 @@ namespace AntSim
                 if (distOut[grid.Index(a.cell)] == AntSystem.Far) trappedAnts++;
             }
             stats[AntStat.Trapped] = trappedAnts;
+        }
+
+        /// <summary>
+        /// Verlassene Gang-Enden: Echte Lasius-Gänge enden meist in einer Kammer, kaum blind. Ein Gang-Ende, an dem
+        /// niemand mehr gräbt (kein frischer Grabduft) und das weit genug von allen Kammern liegt, wird zur Kammer
+        /// (Kammern entstehen als Erweiterung eines Gang-Endes, Tschinkel 2004). Höchstens eins je Durchlauf,
+        /// das am weitesten vom Ausgang entfernte zuerst.
+        /// </summary>
+        void FindAbandonedTip(int count)
+        {
+            if (tipRequest[0] >= 0 || p.tipChamberChance <= 0f) return;
+            var rng = new Random(math.hash(new uint2((uint)tick, seed)) | 1u);
+            if (rng.NextFloat() >= p.tipChamberChance) return;
+            int best = -1, bestD = 0;
+            for (int k = 0; k < count; k++)
+            {
+                int qi = queueOut[k];
+                int d = distOut[qi];
+                if (d < 8 || d <= bestD || digPher[qi] > 0.25f) continue; // ca. 40 min niemand mehr gegraben
+                int3 q = grid.Coord(qi);
+                // Gang-Ende: kein Nachbar liegt weiter vom Ausgang weg
+                bool tip = true;
+                for (int f = 0; f < 6 && tip; f++)
+                {
+                    int3 r = q + (f == 0 ? new int3(1, 0, 0) : f == 1 ? new int3(-1, 0, 0) : f == 2 ? new int3(0, 1, 0) :
+                                  f == 3 ? new int3(0, -1, 0) : f == 4 ? new int3(0, 0, 1) : new int3(0, 0, -1));
+                    if (!grid.InBounds(r)) continue;
+                    ushort dr = distOut[grid.Index(r)];
+                    if (dr != AntSystem.Far && dr > d) tip = false;
+                }
+                if (!tip) continue;
+                int depth = initialHeight[grid.Column(q)] - q.y;
+                if (depth < p.chamberMinDepth || q.y < p.bottomMargin * 0.5f + p.chamberHeight + 1) continue;
+                bool farFromChambers = true;
+                for (int c = 0; c < chambers.Length && farFromChambers; c++)
+                {
+                    float4 ch = chambers[c];
+                    if (ch.w <= 0f) continue;
+                    float3 dd = (float3)q - ch.xyz;
+                    dd.y *= 2f;
+                    if (math.length(dd) < p.chamberSpacing) farFromChambers = false;
+                }
+                if (!farFromChambers) continue;
+                best = qi; bestD = d;
+            }
+            tipRequest[0] = best;
         }
 
         void Reset(NativeArray<ushort> dist, NativeArray<int> queue, int slot)
