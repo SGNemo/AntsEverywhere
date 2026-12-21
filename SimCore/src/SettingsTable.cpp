@@ -312,7 +312,6 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.winterTemp") { ants.habitat.winterTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.airHumidity") { ants.habitat.airHumidity = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.broodDry") { ants.habitat.broodDry = (float)std::atof(v.c_str()); return true; }
-    if (k == "habitat.lightShock") { ants.habitat.lightShock = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.aphidStart") { ants.habitat.aphidStart = std::atoi(v.c_str()); return true; }
     if (k == "habitat.aphidMax") { ants.habitat.aphidMax = std::atoi(v.c_str()); return true; }
     if (k == "habitat.aphidMin") { ants.habitat.aphidMin = std::atoi(v.c_str()); return true; }
@@ -799,7 +798,6 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "winterTemp") { ants.habitat.winterTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "airHumidity") { ants.habitat.airHumidity = (float)std::atof(v.c_str()); return true; }
     if (k == "broodDry") { ants.habitat.broodDry = (float)std::atof(v.c_str()); return true; }
-    if (k == "lightShock") { ants.habitat.lightShock = (float)std::atof(v.c_str()); return true; }
     if (k == "aphidStart") { ants.habitat.aphidStart = std::atoi(v.c_str()); return true; }
     if (k == "aphidMax") { ants.habitat.aphidMax = std::atoi(v.c_str()); return true; }
     if (k == "aphidMin") { ants.habitat.aphidMin = std::atoi(v.c_str()); return true; }
@@ -1291,7 +1289,6 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.winterTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.winterTemp); out = b; return true; }
     if (k == "habitat.airHumidity") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.airHumidity); out = b; return true; }
     if (k == "habitat.broodDry") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.broodDry); out = b; return true; }
-    if (k == "habitat.lightShock") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lightShock); out = b; return true; }
     if (k == "habitat.aphidStart") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidStart); out = b; return true; }
     if (k == "habitat.aphidMax") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidMax); out = b; return true; }
     if (k == "habitat.aphidMin") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidMin); out = b; return true; }
@@ -1778,7 +1775,6 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "winterTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.winterTemp); out = b; return true; }
     if (k == "airHumidity") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.airHumidity); out = b; return true; }
     if (k == "broodDry") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.broodDry); out = b; return true; }
-    if (k == "lightShock") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lightShock); out = b; return true; }
     if (k == "aphidStart") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidStart); out = b; return true; }
     if (k == "aphidMax") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidMax); out = b; return true; }
     if (k == "aphidMin") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidMin); out = b; return true; }
@@ -2270,7 +2266,6 @@ std::vector<std::string> SettingNames()
         "habitat.winterTemp",
         "habitat.airHumidity",
         "habitat.broodDry",
-        "habitat.lightShock",
         "habitat.aphidStart",
         "habitat.aphidMax",
         "habitat.aphidMin",
@@ -2769,7 +2764,6 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "winterTemp = " "%g" "\n", (double)ants.habitat.winterTemp); r += b;
     std::snprintf(b, sizeof b, "airHumidity = " "%g" "\n", (double)ants.habitat.airHumidity); r += b;
     std::snprintf(b, sizeof b, "broodDry = " "%g" "\n", (double)ants.habitat.broodDry); r += b;
-    std::snprintf(b, sizeof b, "lightShock = " "%g" "\n", (double)ants.habitat.lightShock); r += b;
     std::snprintf(b, sizeof b, "aphidStart = " "%d" "\n", ants.habitat.aphidStart); r += b;
     std::snprintf(b, sizeof b, "aphidMax = " "%d" "\n", ants.habitat.aphidMax); r += b;
     std::snprintf(b, sizeof b, "aphidMin = " "%d" "\n", ants.habitat.aphidMin); r += b;

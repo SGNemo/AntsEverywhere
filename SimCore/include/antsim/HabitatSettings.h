@@ -39,7 +39,6 @@ namespace AntSim
         float winterTemp = 7.0f;        // Winterruhe: 7–8 °C kostet weniger Tiere als 2 °C (Haatanen 2015)
         float airHumidity = 0.5f;       // Raumluft
         float broodDry = 25.0f;         // trockene Kammer zählt für die Brut wie so viele °C daneben (je 1 = ganz trocken, Annahme)
-        float lightShock = 0.5f;        // Halter macht im Dunkeln Licht: so stark wie Klopfen dieser Stärke (Annahme), Rotlicht halb
         // ---- Blattläuse (Aphis fabae)
         int aphidStart = 70;
         int aphidMax = 100;             // Platz am Stängel (Annahme)
