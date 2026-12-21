@@ -50,19 +50,50 @@ for obj, struct, header in groups:
         seen.add(name)
         lines.append('    if (k == "%s") { %s.%s = %s; return true; }' % (name, obj, name, conv[typ]))
         lst.append((obj, struct, typ, name))
-lines += ['    err = "Unbekannter Wert \'" + k + "\' (siehe antsim params)";', '    return false;', '}', '',
-          'void ListSettings(SoilSettings& soil, AntSettings& ants, MotionSettings& motion)', '{']
+lines += ['    err = "Unbekannter Wert \'" + k + "\' (siehe antsim params)";', '    return false;', '}', '']
+# GetSetting: Wert als Text (gleiche Schlüssel wie ApplySetting)
+lines += ['bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionSettings& motion, const std::string& k, std::string& out, std::string& err)',
+          '{', '    char b[64];']
+def getline(key, obj, typ, name):
+    f, c = fmt[typ]
+    val = '%s.%s ? "true" : "false"' % (obj, name) if typ == "bool" else "%s%s.%s" % (c, obj, name)
+    return '    if (k == "%s") { std::snprintf(b, sizeof b, %s, %s); out = b; return true; }' % (key, f, val)
+for obj, struct, header in groups:
+    for typ, name in fields(header, struct):
+        lines.append(getline(prefix[obj] + name, obj, typ, name))
+seen2 = set()
+for obj, struct, header in groups:
+    for typ, name in fields(header, struct):
+        if name in seen2: continue
+        seen2.add(name); lines.append(getline(name, obj, typ, name))
+lines += ['    err = "Unbekannter Wert \'" + k + "\' (siehe antsim params)";', '    return false;', '}', '']
+# SettingNames: alle Schlüssel mit Bereich (für Konsolen-Vervollständigung)
+lines += ['std::vector<std::string> SettingNames()', '{', '    return {']
+for obj, struct, header in groups:
+    for typ, name in fields(header, struct):
+        lines.append('        "%s%s",' % (prefix[obj], name))
+lines += ['    };', '}', '']
+# ListSettingsText: alles als Text "name = wert" je Zeile (ListSettings druckt das)
+lines += ['std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, const MotionSettings& motion)', '{',
+          '    std::string r; char b[160];']
 last = None
 for obj, struct, typ, name in lst:
     if struct != last:
-        lines.append('    std::printf("# %s\\n");' % struct); last = struct
+        lines.append('    r += "# %s\\n";' % struct); last = struct
     f, c = fmt[typ]
     val = '%s.%s ? "true" : "false"' % (obj, name) if typ == "bool" else "%s%s.%s" % (c, obj, name)
-    lines.append('    std::printf("%s = " %s "\\n", %s);' % (name, f, val))
-lines += ['}', '']
+    lines.append('    std::snprintf(b, sizeof b, "%s = " %s "\\n", %s); r += b;' % (name, f, val))
+lines += ['    return r;', '}', '',
+          'void ListSettings(SoilSettings& soil, AntSettings& ants, MotionSettings& motion) { std::fputs(ListSettingsText(soil, ants, motion).c_str(), stdout); }', '']
 open(os.path.join(root, "src", "SettingsTable.cpp"), "w", encoding="utf-8").write("\n".join(lines))
 open(os.path.join(inc, "SettingsTable.h"), "w", encoding="utf-8").write(
-    "// Automatisch erzeugt von tools/gen_settings.py\n#pragma once\n#include <string>\n#include \"antsim/Api.h\"\n#include \"antsim/SoilSettings.h\"\n#include \"antsim/AntSettings.h\"\n#include \"antsim/MotionSettings.h\"\n\n"
+    "// Automatisch erzeugt von tools/gen_settings.py\n#pragma once\n#include <string>\n#include <vector>\n#include \"antsim/Api.h\"\n#include \"antsim/SoilSettings.h\"\n#include \"antsim/AntSettings.h\"\n#include \"antsim/MotionSettings.h\"\n\n"
     "ANTSIM_API bool ApplySetting(AntSim::SoilSettings& soil, AntSim::AntSettings& ants, AntSim::MotionSettings& motion, const std::string& k, const std::string& v, std::string& err);\n"
-    "ANTSIM_API void ListSettings(AntSim::SoilSettings& soil, AntSim::AntSettings& ants, AntSim::MotionSettings& motion);\n")
+    "ANTSIM_API void ListSettings(AntSim::SoilSettings& soil, AntSim::AntSettings& ants, AntSim::MotionSettings& motion);\n"
+    "/// Wert als Text (gleiche Schlüssel wie ApplySetting: soil./ants./motion./food.name oder kurz). false = unbekannt.\n"
+    "ANTSIM_API bool GetSetting(const AntSim::SoilSettings& soil, const AntSim::AntSettings& ants, const AntSim::MotionSettings& motion, const std::string& k, std::string& out, std::string& err);\n"
+    "/// Alle Schlüssel mit Bereich, z. B. \"soil.sizeX\".\n"
+    "ANTSIM_API std::vector<std::string> SettingNames();\n"
+    "/// Alle Werte als Text, eine Zeile je Wert (wie antsim params).\n"
+    "ANTSIM_API std::string ListSettingsText(const AntSim::SoilSettings& soil, const AntSim::AntSettings& ants, const AntSim::MotionSettings& motion);\n")
 print("%d Einstellungen" % len(lst))
