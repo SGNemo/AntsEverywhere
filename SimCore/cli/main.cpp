@@ -198,6 +198,7 @@ namespace
             const auto& hs = w.Habitat.Stats;
             std::printf("Umgebung: %d Entnahmen, %d Trinkvorgänge, %d Läuse, %d betastet, %d Beutestücke, %d Körner weggewischt\n", hs[HabitatStat::Drinks],
                         w.Motion.Food.Stats[FoodStat::Drinks], w.Habitat.AphidCount(), hs[HabitatStat::Taps], hs[HabitatStat::PreyCuts], hs[HabitatStat::GrainsWiped]);
+            std::printf("Besuche an der Zuckerschale: %d, an der zweiten: %d\n", hs[HabitatStat::SugarVisits], hs[HabitatStat::Sugar2Visits]);
         }
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         if (o.profile)
