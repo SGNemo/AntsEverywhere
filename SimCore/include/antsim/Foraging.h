@@ -65,6 +65,7 @@ namespace AntSim
         byte ev = 0;            // Ereignisse seit dem letzten Tick (Ev*), zählt Foraging::ScheduleTick
         byte want = 0;          // was sie sucht (ForageSource::Sugar ...)
         byte lost = 0;          // so oft hintereinander keine Spur gerochen
+        byte knowsWater = 0;    // war schon an der Wasserstelle
         int source = -1;        // Quelle, an der sie trank
         int commit = 0;         // so viele Schritte noch in dieser Richtung
         int forkCool = 0;       // so viele Schritte keine neue Gabelungs-Wahl

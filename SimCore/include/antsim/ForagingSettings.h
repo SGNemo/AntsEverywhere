@@ -41,7 +41,7 @@ namespace AntSim
         bool seekAphids = true;        // Honigtau an der Blattlauspflanze
         float thirst = 0.4f;            // unter diesem Wasserstand (0..1) geht sie Wasser holen (Annahme)
         float proteinShare = 0.5f;      // Gewicht von Eiweiß gegen Zucker, wenn beides gleich fehlt (Annahme)
-        float proteinStock = 0.12f;     // ab so viel mg Eiweiß je Larve in den Kröpfen des Nests holt niemand mehr (Annahme)
+        float proteinStock = 0.06f;     // ab so viel mg Eiweiß je Larve (plus 0,6 mg) in den Kröpfen des Nests holt niemand mehr (Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
@@ -50,6 +50,7 @@ namespace AntSim
         float waitHunger = 0.35f;       // ab diesem Hunger im Umfeld rücken Ruhende zum Eingang vor (Mailleux 2011)
         float scoutTime = 420.0f;       // so lange (s) sucht sie ohne Fund
         float smellFood = 18.0f;        // aus so vielen Zellen riecht sie Futter
+        float smellWater = 40.0f;       // ... und feuchte Luft über Wasser (Annahme)
         float coldStop = 10.0f;         // darunter kaum Außenaktivität (°C)
         float hotStop = 40.0f;          // darüber keine Außenaktivität (°C)
     };

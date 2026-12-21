@@ -339,6 +339,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foraging.waitHunger") { ants.foraging.waitHunger = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.scoutTime") { ants.foraging.scoutTime = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.smellFood") { ants.foraging.smellFood = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.smellWater") { ants.foraging.smellWater = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.coldStop") { ants.foraging.coldStop = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.hotStop") { ants.foraging.hotStop = (float)std::atof(v.c_str()); return true; }
     if (k == "year.yearOn") { ants.year.yearOn = B(v); return true; }
@@ -756,6 +757,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "waitHunger") { ants.foraging.waitHunger = (float)std::atof(v.c_str()); return true; }
     if (k == "scoutTime") { ants.foraging.scoutTime = (float)std::atof(v.c_str()); return true; }
     if (k == "smellFood") { ants.foraging.smellFood = (float)std::atof(v.c_str()); return true; }
+    if (k == "smellWater") { ants.foraging.smellWater = (float)std::atof(v.c_str()); return true; }
     if (k == "coldStop") { ants.foraging.coldStop = (float)std::atof(v.c_str()); return true; }
     if (k == "hotStop") { ants.foraging.hotStop = (float)std::atof(v.c_str()); return true; }
     if (k == "yearOn") { ants.year.yearOn = B(v); return true; }
@@ -1182,6 +1184,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foraging.waitHunger") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.waitHunger); out = b; return true; }
     if (k == "foraging.scoutTime") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.scoutTime); out = b; return true; }
     if (k == "foraging.smellFood") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellFood); out = b; return true; }
+    if (k == "foraging.smellWater") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellWater); out = b; return true; }
     if (k == "foraging.coldStop") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.coldStop); out = b; return true; }
     if (k == "foraging.hotStop") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.hotStop); out = b; return true; }
     if (k == "year.yearOn") { std::snprintf(b, sizeof b, "%s", ants.year.yearOn ? "true" : "false"); out = b; return true; }
@@ -1599,6 +1602,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "waitHunger") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.waitHunger); out = b; return true; }
     if (k == "scoutTime") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.scoutTime); out = b; return true; }
     if (k == "smellFood") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellFood); out = b; return true; }
+    if (k == "smellWater") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellWater); out = b; return true; }
     if (k == "coldStop") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.coldStop); out = b; return true; }
     if (k == "hotStop") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.hotStop); out = b; return true; }
     if (k == "yearOn") { std::snprintf(b, sizeof b, "%s", ants.year.yearOn ? "true" : "false"); out = b; return true; }
@@ -2025,6 +2029,7 @@ std::vector<std::string> SettingNames()
         "foraging.waitHunger",
         "foraging.scoutTime",
         "foraging.smellFood",
+        "foraging.smellWater",
         "foraging.coldStop",
         "foraging.hotStop",
         "year.yearOn",
@@ -2455,6 +2460,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "waitHunger = " "%g" "\n", (double)ants.foraging.waitHunger); r += b;
     std::snprintf(b, sizeof b, "scoutTime = " "%g" "\n", (double)ants.foraging.scoutTime); r += b;
     std::snprintf(b, sizeof b, "smellFood = " "%g" "\n", (double)ants.foraging.smellFood); r += b;
+    std::snprintf(b, sizeof b, "smellWater = " "%g" "\n", (double)ants.foraging.smellWater); r += b;
     std::snprintf(b, sizeof b, "coldStop = " "%g" "\n", (double)ants.foraging.coldStop); r += b;
     std::snprintf(b, sizeof b, "hotStop = " "%g" "\n", (double)ants.foraging.hotStop); r += b;
     r += "# YearSettings\n";
