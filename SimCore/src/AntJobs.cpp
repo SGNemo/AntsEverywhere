@@ -315,6 +315,8 @@ namespace AntSim
 
             float3 dir = math::normalize(float3(d));
             float w = soilFaces > 0 ? 1.0f : p.glassWalk;
+            // Verkehr: draußen lieber an einer Wand entlang (Dussutour 2005: einzeln 66 % an der Wand)
+            if (tp.on != 0 && atSurface && tp.wall > 1.0f && TrafficParams::AtWall(grid, cells, n)) w *= tp.wall;
             w *= math::exp((home ? 0.3f : atSurface ? p.surfacePersistence : p.persistence) * math::dot(dir, a.heading));
 
             // Bekannter Weg (raus, zur Kammer, zur Brut): Ameisen kennen ihr Nest und nehmen meist den kürzesten Weg.
