@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/antsim.dir/cli/SettingsTable.cpp.o CMakeFiles/antsim.dir/cli/main.cpp.o -o antsim  libantsim_core.a 
