@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Läuft automatisch, wenn Unreal dieses Projekt öffnet (Unreal führt init_unreal.py aus Content/Python aus).
-- Beim allerersten Öffnen: baut die Bildtest-Szene aus dem Ordner "Daten" auf (bildtest_aufbau.build).
+- Solange kein vollständiger Aufbau gelungen ist (Datei Saved/Bildtest_fertig.txt fehlt): baut die Bildtest-Szene aus dem Ordner "Daten" auf (bildtest_aufbau.build).
 - Immer: Menü "AntsEverywhere" in der Menüleiste mit "Bildtest neu aufbauen".
 """
 import traceback
@@ -54,8 +54,9 @@ def _on_tick(_dt):
         _add_menu()
     except Exception:  # noqa: BLE001
         unreal.log_warning("[Bildtest] Menü nicht angelegt:\n" + traceback.format_exc())
-    if not unreal.EditorAssetLibrary.does_asset_exist(bildtest_aufbau.LEVEL):
-        unreal.log("[Bildtest] erster Start: Szene wird aufgebaut …")
+    import os
+    if not os.path.exists(bildtest_aufbau.done_marker()):
+        unreal.log("[Bildtest] Szene noch nicht (vollständig) aufgebaut: wird jetzt aufgebaut …")
         _run_build()
 
 

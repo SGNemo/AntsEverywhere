@@ -208,10 +208,10 @@ namespace ColonyLab
                 quaternion rotG = quaternion.LookRotationSafe(fwdG, up);
 
                 // wie RigMatrixJob (AntRigRender.cs): Hinterleib, Stielchen, Brust, Kopf als Ovale
-                M.Ellipsoid(b.gaster, rotG, new float3(0.12f, 0.105f, 0.19f) * s, 14, 20);
-                M.Ellipsoid(math.lerp(b.thorax, b.gaster, 0.42f) + up * 0.008f * s, rotG, new float3(0.03f, 0.05f, 0.03f) * s, 6, 8);
-                M.Ellipsoid(b.thorax + up * 0.006f * s, rotG, new float3(0.06f, 0.065f, 0.15f) * s, 10, 14);
-                M.Ellipsoid(b.head, rotHead, new float3(0.09f, 0.075f, 0.095f) * s, 12, 16);
+                M.Ellipsoid(b.gaster, rotG, new float3(0.12f, 0.105f, 0.19f) * s, 10, 14);
+                M.Ellipsoid(math.lerp(b.thorax, b.gaster, 0.42f) + up * 0.008f * s, rotG, new float3(0.03f, 0.05f, 0.03f) * s, 4, 6);
+                M.Ellipsoid(b.thorax + up * 0.006f * s, rotG, new float3(0.06f, 0.065f, 0.15f) * s, 8, 10);
+                M.Ellipsoid(b.head, rotHead, new float3(0.09f, 0.075f, 0.095f) * s, 8, 12);
                 int jb = i * RigLayout.JointsPerAnt;
                 for (int k = 0; k < RigLayout.Legs; k++)
                 {
@@ -435,7 +435,7 @@ namespace ColonyLab
                 Indices.Add(a0); Indices.Add(a1); Indices.Add(b0);
                 Indices.Add(a1); Indices.Add(b1); Indices.Add(b0);
             }
-            Ellipsoid(a, quaternion.LookRotationSafe(dir, u), new float3(thick), 2, sides);
+            // nur am Ende ein kleines rundes Gelenk (Anfang steckt im vorigen Glied oder im Körper)
             Ellipsoid(b, quaternion.LookRotationSafe(dir, u), new float3(thick), 2, sides);
         }
     }

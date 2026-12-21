@@ -28,6 +28,11 @@ MEL = unreal.MaterialEditingLibrary
 EAL = unreal.EditorAssetLibrary
 
 
+def done_marker():
+    """Datei, die nach einem vollständigen Aufbau geschrieben wird (fehlt sie, baut init_unreal.py neu auf)."""
+    return os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "Bildtest_fertig.txt")
+
+
 def log(msg):
     unreal.log("[Bildtest] " + msg)
 
@@ -39,17 +44,19 @@ def warn(msg):
 # ---------------------------------------------------------------------------------------------- Pfade
 
 def data_dir():
-    proj = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
-    cands = [
-        os.path.join(proj, "..", "..", "Daten"),   # Bildtest/Unreal/AntsBildtest -> Bildtest/Daten
-        os.path.join(proj, "..", "Daten"),
-        os.path.join(proj, "Daten"),
-    ]
-    for c in cands:
-        c = os.path.normpath(c)
-        if os.path.isfile(os.path.join(c, "szene.json")):
-            return c
-    raise RuntimeError("Ordner 'Daten' mit szene.json nicht gefunden. Erwartet neben dem Ordner 'Unreal': " + os.path.normpath(cands[0]))
+    """Sucht "Daten" (mit szene.json) neben/über dem Projekt, auch als "Bildtest/Daten"."""
+    d = os.path.normpath(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()))
+    tried = []
+    for _ in range(6):
+        for c in (os.path.join(d, "Daten"), os.path.join(d, "Bildtest", "Daten")):
+            tried.append(c)
+            if os.path.isfile(os.path.join(c, "szene.json")):
+                return c
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+    raise RuntimeError("Ordner 'Daten' mit szene.json nicht gefunden. Gesucht in: " + ", ".join(tried[:6]))
 
 
 # ---------------------------------------------------------------------------------------------- Import
@@ -61,13 +68,15 @@ def import_file(path, dest, name=None):
     if name:
         task.set_editor_property("destination_name", name)
     task.set_editor_property("automated", True)
-    task.set_editor_property("save", True)
+    # nicht im Import speichern und nicht im Hintergrund importieren: sonst warten Skript und Speichern
+    # aufeinander (Editor hing bei "Asset wird gespeichert … 72 %"). Gespeichert wird danach selbst.
+    task.set_editor_property("save", False)
     task.set_editor_property("replace_existing", True)
-    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-    try:  # Interchange kann im Hintergrund importieren: warten, bis alles da ist
-        unreal.InterchangeManager.get_interchange_manager_scripted().wait_until_all_tasks_done(False)
+    try:
+        task.set_editor_property("async_", False)
     except Exception:  # noqa: BLE001
         pass
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     paths = list(task.get_editor_property("imported_object_paths") or [])
     if not paths:
         paths = list(EAL.list_assets(dest, recursive=True, include_folder=False))
@@ -432,6 +441,8 @@ def mesh_actor(mesh, loc, rot, scale, mat, label, shadows=True):
 
 
 def build():
+    if os.path.exists(done_marker()):
+        os.remove(done_marker())
     data = data_dir()
     log("Daten: " + data)
     with open(os.path.join(data, "szene.json"), "r", encoding="utf-8") as f:
@@ -681,6 +692,8 @@ def build():
             les.pilot_level_actor(first)
         except Exception:  # noqa: BLE001
             pass
+    with open(done_marker(), "w", encoding="utf-8") as f:
+        f.write("Szene aufgebaut\n")
     log("fertig: Szene %s gespeichert (%d Ameisen, %.1f h simuliert)" % (LEVEL, scene.get("ameisen", 0), scene.get("stunden", 0)))
     unreal.EditorDialog.show_message("AntsEverywhere Bildtest",
                                      "Die Szene ist aufgebaut und gespeichert.\n\n"
