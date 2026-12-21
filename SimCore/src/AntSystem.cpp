@@ -289,6 +289,7 @@ namespace AntSim
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark;
             j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight; j.ants = Ants; j.intents = intents;
             j.gait = GaitSpeed;
+            j.traffic = Traffic; j.trafficGrid = TrafficGrid; j.tp = TrafficP;
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];

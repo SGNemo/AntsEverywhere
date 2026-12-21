@@ -57,6 +57,10 @@ namespace AntSim
         NativeArray<int> Stats;
         /// Tempo-Faktor je Ameise aus der Bewegungsschicht (AntMotion): 0 = steht gerade (Stopp, Putzen, Begegnung).
         NativeArray<float> GaitSpeed;
+        /// Verkehr im Gang aus der Bewegungsschicht (Traffic.h); SimWorld setzt sie vor jedem Tick. traffic.on = 0: aus.
+        NativeArray<byte> Traffic;
+        AntSim::TrafficGrid TrafficGrid{};
+        TrafficParams TrafficP{};
         /// Futterspur auf der Oberfläche, je Spalte (x + Breite · z).
         NativeArray<float> FoodTrail;
         /// [0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.
