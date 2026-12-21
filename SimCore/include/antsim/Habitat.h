@@ -66,6 +66,7 @@ namespace AntSim
         static constexpr int Lamp = 5;       // Wärmelampe: Mitte der Wärmeseite, half = Radius des Lichtkegels
         static constexpr int WetSide = 6;    // feuchte Seite des Bodens
         static constexpr int Midden = 7;     // Vorschlag für die Abfallecke (weit weg von Nest und Futter)
+        static constexpr int SugarWater2 = 8; // zweite Zuckerschale, nur mit sugar2On (Versuche)
 
         int kind = None;
         float3 pos;            // Mitte, y = erste freie Zelle über Boden/Flüssigkeit an dieser Stelle
@@ -110,7 +111,9 @@ namespace AntSim
         static constexpr int PreyCuts = 5;     // Beutestücke abgeholt
         static constexpr int GrainsWiped = 6;  // Sandkörner aus Schalen gewischt
         static constexpr int Refills = 7;
-        static constexpr int Count = 8;
+        static constexpr int SugarVisits = 8;  // so oft hat eine Ameise an der Zuckerschale zu trinken begonnen
+        static constexpr int Sugar2Visits = 9; // dasselbe an der zweiten Schale
+        static constexpr int Count = 10;
     };
 
     class ANTSIM_API Habitat
@@ -174,6 +177,8 @@ namespace AntSim
 
         // ---- Futter und Wasser ----
         HabitatItem& Item(int kind) const { return Items[kind - 1]; }
+        /// Zuckerschale in Reichweite, die nicht leer ist (SugarWater oder SugarWater2), sonst 0.
+        int SugarAt(int3 cell) const;
         /// Kann eine Ameise in Zelle c an den Gegenstand kommen (Rand der Schale, Teller, Stängelfuß)?
         bool InReach(int kind, int3 c) const;
         /// Entnimmt bis zu volume µl aus SugarWater oder Water, gibt die wirkliche Menge zurück.

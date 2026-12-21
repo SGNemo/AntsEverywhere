@@ -33,6 +33,7 @@ namespace AntSim
             switch (kind)
             {
                 case HabitatItem::SugarWater: return "zuckerwasser";
+                case HabitatItem::SugarWater2: return "zuckerwasser2";
                 case HabitatItem::Protein: return "eiweiss";
                 case HabitatItem::Water: return "wasser";
                 case HabitatItem::Plant: return "pflanze";
