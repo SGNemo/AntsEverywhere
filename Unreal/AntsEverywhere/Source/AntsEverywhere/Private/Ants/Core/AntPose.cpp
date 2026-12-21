@@ -611,9 +611,9 @@ namespace AntVis
                 look.state = AntSim::AntState::Rest;
                 look.id = 0x70000u + (unsigned)k;
                 look.sex = gyne ? 1 : 2;
-                look.winged = true;
+                look.winged = x.state < AntSim::Sexual::Founder; // Mitgründerinnen haben die Flügel abgeworfen
                 float yaw = AP_Hash01((uint32_t)k, 0x5E) * 6.283f;
-                AP_LooseAnt(out, g, x.prev, x.cell, tl, float3(std::cos(yaw), 0.0f, std::sin(yaw)), gyne ? 1.7f : 1.1f, look, cam, ps,
+                AP_LooseAnt(out, g, x.prev, x.cell, tl, float3(std::cos(yaw), 0.0f, std::sin(yaw)), !look.winged ? 1.8f : gyne ? 1.7f : 1.1f, look, cam, ps,
                             tl * 2.0f + AP_Hash01((uint32_t)k, 0x5F));
             }
         }

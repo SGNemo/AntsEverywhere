@@ -42,6 +42,7 @@ namespace AntSim
         float queenAge = 0.0f;    // Tage seit dem Hochzeitsflug
         float reserve = 0.0f;     // mg Gründungsreserve
         float eggDebt = 0.0f;     // angefangenes Ei (Bruchteil)
+        float orphan = 0.0f;      // Tage seit dem Tod der Königin
         byte queenDead = 0;
         byte founding = 0;        // 1 = Königin noch ohne Arbeiterinnen
         byte waveCount = 0;
@@ -87,8 +88,34 @@ namespace AntSim
         static float CalendarTemp(const YearSettings& s, float dayOfYear);
         static float DayOfYear(float day) { return day - 365.0f * math::floor(day / 365.0f); }
 
+        /// Unbefruchtete Eier der Arbeiterinnen je Tag, wenn die Königin lange genug tot ist (nur in der Legezeit).
+        static float OrphanEggsPerDay(const YearSettings& s, const SeasonClock& c, int workers, float protein);
+
         /// Jahresuhr um days weiterdrehen (temp = Temperatur bei der Königin). Liefert true, wenn ein neuer Schub beginnt.
         static bool AdvanceClock(const YearSettings& s, SeasonClock& c, float temp, float days);
+    };
+
+    /// Mitgründerinnen (höchstens zwei neben der Königin). Jede legt aus eigener Reserve; nach den ersten Arbeiterinnen
+    /// kämpfen sie, bis eine übrig bleibt (Teggers 2021).
+    struct ANTSIM_API Rivals
+    {
+        static constexpr int Max = 2;
+        struct Queen { byte alive = 0; float fertility = 1.0f; float reserve = 0.0f; float eggDebt = 0.0f; };
+        Queen Q[Max];
+
+        void Found(const YearSettings& s, uint seed);
+        int Count() const { return Q[0].alive + Q[1].alive; }
+        bool Fed(const SeasonClock& c) const { return c.reserve > 0.0f || (Q[0].alive && Q[0].reserve > 0.0f) || (Q[1].alive && Q[1].reserve > 0.0f); }
+        /// Legeleistung aller zusammen, bezogen auf die Königin (1 = allein).
+        float Share(float fertility) const;
+        /// Eier der Mitgründerinnen in days Tagen.
+        int Eggs(const YearSettings& s, const SeasonClock& c, int brood, float fertility, float days);
+        /// Kosten einer Gründungs-Arbeiterin zahlt die mit den größten Reserven.
+        void Pay(SeasonClock& c, float mg);
+        /// Tod durch Klima und Alter; stirbt die Königin, rückt eine Mitgründerin nach.
+        void Mortality(const YearSettings& s, SeasonClock& c, float& fertility, float days, Random& rng);
+        /// Kampf mit Mitgründerin k entscheiden. true = die Königin hat gewonnen, sonst nimmt k ihren Platz ein.
+        bool Fight(const YearSettings& s, int k, SeasonClock& c, float& fertility, Random& rng);
     };
 
     /// Kolonie als Bilanz: jedes Tier und jedes Brutstück einzeln, aber ohne Ort und Bewegung.
@@ -102,6 +129,7 @@ namespace AntSim
         SeasonClock Clock;
         float Day = 0.0f;          // absoluter Tag, Tag 0 = 1. Januar im Jahr des Hochzeitsflugs
         float Fertility = 1.0f;
+        Rivals Others;
         std::vector<Worker> Workers;
         std::vector<Item> Brood;
         int MaxWorkers = 40000;
@@ -138,12 +166,15 @@ namespace AntSim
         static constexpr byte Nest = 1;    // sitzt in der Kammer
         static constexpr byte Leaving = 2; // läuft zum Ausgang
         static constexpr byte Gather = 3;  // sammelt sich am Eingang, fliegt gleich ab
+        static constexpr byte Founder = 4; // flügellose Mitgründerin in der Gründungskammer
+        static constexpr byte Fight = 5;   // Mitgründerin kämpft mit der Königin
         int3 cell;
         int3 prev;
         byte state = 0;
         byte caste = 0;          // Caste::Gyne oder Caste::Male
         float ageDays = 0.0f;
-        float timer = 0.0f;      // Sekunden bis zum Abflug (Gather)
+        float timer = 0.0f;      // Sekunden bis zum Abflug (Gather) oder bis der Kampf entschieden ist (Fight)
+        byte rival = 0;          // Founder/Fight: Nummer in ColonyYear::Others.Q
     };
 
     /// Lebenslauf in der laufenden Welt. Gehört zu SimWorld. Rechnet alle Every Ticks.
@@ -162,8 +193,9 @@ namespace AntSim
         bool Hibernating = false;        // Winterruhe: kein Sammeln, kein Graben
         float DietRatio = 0.2f;          // Eiweiß zu Zucker im Futter der Arbeiterinnen (gleitendes Mittel)
         float Fertility = 1.0f;
+        Rivals Others;                   // Mitgründerinnen; gezeichnet als Sexuals mit state Founder/Fight
         float Wind = 0.0f;               // im Zimmer windstill
-        int EggsLaid = 0, EggsEaten = 0, FlownGynes = 0, FlownMales = 0, Skipped = 0;
+        int EggsLaid = 0, EggsEaten = 0, FlownGynes = 0, FlownMales = 0, Skipped = 0, NestDug = 0, NestPlaced = 0;
         int DeadAge = 0, DeadHunger = 0, DeadThirst = 0, DeadClimate = 0;
 
         void Init(SimWorld& w);
@@ -189,6 +221,9 @@ namespace AntSim
         bool Hatch(SimWorld& w, int3 cell, float ageDays);
         int NewBrood(SimWorld& w, byte stage, const BroodBio& bio, uint salt);
         void SetClimate(SimWorld& w);
+        void RemoveQueen(SimWorld& w, bool corpse);
+        void PlaceRivals(SimWorld& w);
+        void StepRivals(SimWorld& w, float days, float seconds);
         void UpdateDiet(SimWorld& w, float days);
         void StepSexuals(SimWorld& w, float days, float seconds);
         void Recount(SimWorld& w);
