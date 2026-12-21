@@ -51,7 +51,7 @@ namespace AntSim
         GameObject chunkRoot;
         Material[] soilMaterials;
         Material antMaterial, grainMaterial, broodMaterial, trailMaterial, digMaterial, frameMaterial, tableMaterial;
-        Mesh antMesh, cubeMesh, blobMesh;
+        Mesh antMesh, cubeMesh, blobMesh, crumbMesh;
         NativeArray<Matrix4x4> antMatrices, grainMatrices, broodMatrices, trailMatrices, digMatrices;
         int trailCount, digCount, pheromoneFrame;
         NativeArray<int> renderCounts;
@@ -239,6 +239,7 @@ namespace AntSim
             antMesh = MeshFactory.Ant();
             blobMesh = MeshFactory.Blob();
             cubeMesh = MeshFactory.Cube();
+            crumbMesh = MeshFactory.Crumb();
 
             trailMatrices = new NativeArray<Matrix4x4>(65536, Allocator.Persistent);
             digMatrices = new NativeArray<Matrix4x4>(65536, Allocator.Persistent);
@@ -444,7 +445,7 @@ namespace AntSim
             CarryingAnts = ng;
             var bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
             DrawInstanced(antMesh, antMaterial, antMatrices, na, bounds, true);
-            DrawInstanced(cubeMesh, grainMaterial, grainMatrices, ng, bounds, true);
+            DrawInstanced(crumbMesh, grainMaterial, grainMatrices, ng, bounds, true);
             DrawInstanced(blobMesh, broodMaterial, broodMatrices, renderCounts[2], bounds, true);
         }
 
