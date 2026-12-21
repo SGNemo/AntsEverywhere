@@ -1,0 +1,4 @@
+/home/user/AntsEverywhere/SimCore/build/CMakeFiles/antsim_core.dir
+/home/user/AntsEverywhere/SimCore/build/CMakeFiles/antsim.dir
+/home/user/AntsEverywhere/SimCore/build/CMakeFiles/edit_cache.dir
+/home/user/AntsEverywhere/SimCore/build/CMakeFiles/rebuild_cache.dir

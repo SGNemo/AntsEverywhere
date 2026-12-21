@@ -1,0 +1,311 @@
+#include "AntPlayerController.h"
+#include "AntCameraPawn.h"
+#include "AntTerrarium.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/Engine.h"
+#include "EngineUtils.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SCheckBox.h"
+#include "Widgets/Input/SSlider.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+
+// ============================================================================ Bedienfeld (Slate)
+
+class SAntHud : public SCompoundWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SAntHud) {}
+		SLATE_ARGUMENT(TWeakObjectPtr<AAntPlayerController>, Owner)
+	SLATE_END_ARGS()
+
+	TWeakObjectPtr<AAntPlayerController> PC;
+
+	AAntTerrarium* T() const { return PC.IsValid() ? PC->Terrarium() : nullptr; }
+	AAntCameraPawn* C() const { return PC.IsValid() ? PC->Cam() : nullptr; }
+
+	static FSlateFontInfo Font(int32 Size, bool bBold = false)
+	{
+		return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
+	}
+
+	TSharedRef<SWidget> Title(const FString& S)
+	{
+		return SNew(SBox).Padding(FMargin(0, 8, 0, 2))[SNew(STextBlock).Text(FText::FromString(S)).Font(Font(12, true))];
+	}
+
+	TSharedRef<SWidget> Label(TFunction<FString()> F, int32 Size = 9)
+	{
+		return SNew(STextBlock).Text_Lambda([F] { return FText::FromString(F()); }).Font(Font(Size)).AutoWrapText(true);
+	}
+
+	TSharedRef<SWidget> Button(const FString& S, TFunction<void()> F, TFunction<bool()> Active = nullptr)
+	{
+		return SNew(SBox).Padding(FMargin(0, 0, 3, 3))
+		[
+			SNew(SButton)
+			.ButtonColorAndOpacity_Lambda([Active] { return (Active && Active()) ? FLinearColor(0.2f, 0.5f, 1.f) : FLinearColor(0.35f, 0.35f, 0.35f); })
+			.OnClicked_Lambda([F] { F(); return FReply::Handled(); })
+			[SNew(STextBlock).Text(FText::FromString(S)).Font(Font(9))]
+		];
+	}
+
+	TSharedRef<SWidget> Check(const FString& S, TFunction<bool()> Get, TFunction<void(bool)> Set)
+	{
+		return SNew(SCheckBox)
+			.IsChecked_Lambda([Get] { return Get() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+			.OnCheckStateChanged_Lambda([Set](ECheckBoxState St) { Set(St == ECheckBoxState::Checked); })
+			[SNew(STextBlock).Text(FText::FromString(S)).Font(Font(9)).AutoWrapText(true)];
+	}
+
+	void Construct(const FArguments& Args)
+	{
+		PC = Args._Owner;
+		TSharedRef<SHorizontalBox> Speeds = SNew(SHorizontalBox);
+		Speeds->AddSlot().AutoWidth()[Button(TEXT("Pause"), [this] { if (T()) T()->bPaused = !T()->bPaused; }, [this] { return T() && T()->bPaused; })];
+		for (int32 i = 0; i < AAntPlayerController::NumSpeeds; i++)
+		{
+			FString L = FString::Printf(TEXT("%g×"), AAntPlayerController::SpeedValue(i));
+			Speeds->AddSlot().AutoWidth()[Button(L, [this, i] { PC->SetSpeed(i); }, [this, i] { return PC.IsValid() && PC->SpeedIndex == i && T() && !T()->bPaused; })];
+		}
+		TSharedRef<SHorizontalBox> Sides = SNew(SHorizontalBox);
+		for (int32 s = 0; s < 5; s++)
+			Sides->AddSlot().AutoWidth()[Button(FString::Printf(TEXT("%d %s"), s + 1, AAntCameraPawn::SideName(s)), [this, s] { PC->ViewSide(s); }, [this, s] { return C() && C()->Side() == s; })];
+
+		ChildSlot
+		.HAlign(HAlign_Left)
+		.VAlign(VAlign_Top)
+		.Padding(10)
+		[
+			SNew(SBorder)
+			.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+			.BorderBackgroundColor(FLinearColor(0.f, 0.f, 0.f, 0.6f))
+			.Padding(10)
+			[
+				SNew(SBox).WidthOverride(430)
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()[Button(TEXT("Bedienfeld ein-/ausklappen (Tab)"), [this] { PC->bCollapsed = !PC->bCollapsed; })]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SBox).Visibility_Lambda([this] { return PC.IsValid() && PC->bCollapsed ? EVisibility::Collapsed : EVisibility::Visible; })
+						[
+							SNew(SScrollBox)
+							+ SScrollBox::Slot()[Title(TEXT("Kolonie"))]
+							+ SScrollBox::Slot()[Label([this] { return T() ? T()->StatusText() : FString(); })]
+							+ SScrollBox::Slot()[Label([this] { return T() ? T()->ColonyText() : FString(); }, 8)]
+
+							+ SScrollBox::Slot()[Title(TEXT("Zeit"))]
+							+ SScrollBox::Slot()[Speeds]
+
+							+ SScrollBox::Slot()[Title(TEXT("Ansicht"))]
+							+ SScrollBox::Slot()[Sides]
+							+ SScrollBox::Slot()[Check(TEXT("Duftspuren zeigen (P): blau = Weg, orange = Grabstelle, grün = Futterspur"),
+								[this] { return T() && T()->bShowPheromones; }, [this](bool b) { if (T()) T()->bShowPheromones = b; })]
+							+ SScrollBox::Slot()[Check(TEXT("Röntgen (X): nur Gänge und Kammern, Erde ausgeblendet"),
+								[this] { return T() && T()->bXRay; }, [this](bool b) { if (T()) T()->bXRay = b; })]
+							+ SScrollBox::Slot()[Label([this] {
+								if (!T()) return FString();
+								return T()->CutSide == 4 ? FString::Printf(TEXT("Schnitt von oben: %d mm"), T()->CutDepth)
+								                         : FString::Printf(TEXT("Schnitt von der Kameraseite: %d mm"), T()->CutDepth);
+							})]
+							+ SScrollBox::Slot()
+							[
+								SNew(SSlider)
+								.Value_Lambda([this] { return T() ? T()->CutDepth / 150.f : 0.f; })
+								.OnValueChanged_Lambda([this](float V) { if (T()) T()->CutDepth = FMath::RoundToInt(V * 150.f); })
+							]
+
+							+ SScrollBox::Slot()[Title(TEXT("Boden"))]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Gießen (Mitte)"), [this] { if (T()) { T()->WaterCenter(); PC->LastAction = TEXT("Gegossen."); } })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Austrocknen"), [this] { if (T()) { T()->DryOut(); PC->LastAction = TEXT("Boden ausgetrocknet: Gänge können einstürzen."); } })]
+							]
+							+ SScrollBox::Slot()[Label([] { return FString(TEXT("Shift + Linksklick auf die Erde: dort gießen")); }, 8)]
+
+							+ SScrollBox::Slot()[Title(TEXT("Neustart"))]
+							+ SScrollBox::Slot()[Label([this] {
+								if (!T()) return FString();
+								return FString::Printf(T()->bColonyGrows ? TEXT("Koloniegröße (Ziel): %d") : TEXT("Anzahl Ameisen: %d"), PC->AntCountSetting);
+							})]
+							+ SScrollBox::Slot()
+							[
+								SNew(SSlider)
+								.Value_Lambda([this] { return PC.IsValid() ? (PC->AntCountSetting - 10) / 9990.f : 0.f; })
+								.OnValueChanged_Lambda([this](float V) { PC->AntCountSetting = FMath::RoundToInt((10.f + V * 9990.f) / 10.f) * 10; })
+							]
+							+ SScrollBox::Slot()[Check(TEXT("Kolonie wächst (Königin legt Eier, Arbeiterinnen schlüpfen nach)"),
+								[this] { return T() && T()->bColonyGrows; }, [this](bool b) { if (T()) T()->bColonyGrows = b; })]
+							+ SScrollBox::Slot()[Check(TEXT("Nest an zufälliger Stelle gründen (sonst vorne an der Scheibe)"),
+								[this] { return T() && T()->NestStart == EAntNestStart::Zufaellig; },
+								[this](bool b) { if (T()) T()->NestStart = b ? EAntNestStart::Zufaellig : EAntNestStart::Vorne; })]
+							+ SScrollBox::Slot()[Button(TEXT("Terrarium neu starten (R)"), [this] {
+								if (!T()) return;
+								T()->AntCount = PC->AntCountSetting;
+								T()->NestNumber = 0;
+								T()->Restart();
+								PC->LastAction = FString::Printf(TEXT("Neu gestartet mit %d Ameisen."), PC->AntCountSetting);
+							})]
+							+ SScrollBox::Slot()[Label([this] { return PC.IsValid() ? PC->LastAction : FString(); })]
+
+							+ SScrollBox::Slot()[Check(TEXT("Hilfe anzeigen (H)"), [this] { return PC.IsValid() && PC->bShowHelp; }, [this](bool b) { PC->bShowHelp = b; })]
+							+ SScrollBox::Slot()
+							[
+								SNew(SBox).Visibility_Lambda([this] { return PC.IsValid() && PC->bShowHelp ? EVisibility::Visible : EVisibility::Collapsed; })
+								[Label([] { return FString(TEXT(
+									"Linke Maustaste ziehen: drehen\nRechte Maustaste ziehen: verschieben\nMausrad: näher/weiter\n"
+									"1-4: Seiten, 5: von oben, Pfeile: weiterdrehen\nLeertaste: Pause, +/-: Zeitraffer\n"
+									"P: Duftspuren, X: Röntgen, R: Ansicht zurücksetzen, Tab: Bedienfeld\nEsc: Beenden (im Editor)")); })]
+							]
+						]
+					]
+				]
+			]
+		];
+	}
+};
+
+// ============================================================================ Steuerung
+
+AAntPlayerController::AAntPlayerController()
+{
+	bShowMouseCursor = true;
+	bEnableClickEvents = false;
+}
+
+float AAntPlayerController::SpeedValue(int32 I)
+{
+	static const float V[NumSpeeds] = { 1.f, 10.f, 50.f, 100.f, 500.f };
+	return V[FMath::Clamp(I, 0, NumSpeeds - 1)];
+}
+
+AAntTerrarium* AAntPlayerController::Terrarium() const
+{
+	for (TActorIterator<AAntTerrarium> It(GetWorld()); It; ++It) return *It;
+	return nullptr;
+}
+
+AAntCameraPawn* AAntPlayerController::Cam() const { return Cast<AAntCameraPawn>(GetPawn()); }
+
+void AAntPlayerController::SetSpeed(int32 I)
+{
+	SpeedIndex = I;
+	if (AAntTerrarium* T = Terrarium())
+	{
+		T->TimeScale = SpeedValue(I);
+		T->bPaused = false;
+	}
+}
+
+void AAntPlayerController::ViewSide(int32 S)
+{
+	if (AAntCameraPawn* C = Cam())
+	{
+		if (S == 4) C->SnapToTop();
+		else C->SnapToSide(S);
+	}
+}
+
+void AAntPlayerController::ResetCamera()
+{
+	AAntTerrarium* T = Terrarium();
+	AAntCameraPawn* C = Cam();
+	if (!T || !C) return;
+	const FVector Size = T->BlockSize();
+	FVector Center = T->BlockCenter();
+	Center.Z = T->GetActorLocation().Z + Size.Z * 0.35f;
+	C->ResetView(Center, FMath::Max(Size.X, Size.Y) * 2.2f);
+}
+
+void AAntPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	FInputModeGameAndUI Mode;
+	Mode.SetHideCursorDuringCapture(false);
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	SetInputMode(Mode);
+
+	if (AAntTerrarium* T = Terrarium()) AntCountSetting = T->AntCount;
+	ResetCamera();
+
+	if (GEngine && GEngine->GameViewport)
+	{
+		Hud = SNew(SAntHud).Owner(this);
+		GEngine->GameViewport->AddViewportWidgetContent(Hud.ToSharedRef(), 10);
+	}
+}
+
+void AAntPlayerController::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Hud.IsValid() && GEngine && GEngine->GameViewport)
+		GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
+	Hud.Reset();
+	Super::EndPlay(Reason);
+}
+
+void AAntPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	AAntTerrarium* T = Terrarium();
+	AAntCameraPawn* C = Cam();
+	if (!C) return;
+	if (T && AntCountSetting == 0) { AntCountSetting = T->AntCount; ResetCamera(); }
+
+	// --- Tasten
+	if (WasInputKeyJustPressed(EKeys::One) || WasInputKeyJustPressed(EKeys::NumPadOne)) ViewSide(0);
+	if (WasInputKeyJustPressed(EKeys::Two) || WasInputKeyJustPressed(EKeys::NumPadTwo)) ViewSide(1);
+	if (WasInputKeyJustPressed(EKeys::Three) || WasInputKeyJustPressed(EKeys::NumPadThree)) ViewSide(2);
+	if (WasInputKeyJustPressed(EKeys::Four) || WasInputKeyJustPressed(EKeys::NumPadFour)) ViewSide(3);
+	if (WasInputKeyJustPressed(EKeys::Five) || WasInputKeyJustPressed(EKeys::NumPadFive)) ViewSide(4);
+	if (WasInputKeyJustPressed(EKeys::Left)) C->SnapToSide((C->HorizontalSide() + 3) % 4);
+	if (WasInputKeyJustPressed(EKeys::Right)) C->SnapToSide((C->HorizontalSide() + 1) % 4);
+	if (WasInputKeyJustPressed(EKeys::Up)) C->Rotate(0.f, 10.f);
+	if (WasInputKeyJustPressed(EKeys::Down)) C->Rotate(0.f, -10.f);
+	if (WasInputKeyJustPressed(EKeys::R)) ResetCamera();
+	if (WasInputKeyJustPressed(EKeys::H)) bShowHelp = !bShowHelp;
+	if (WasInputKeyJustPressed(EKeys::Tab)) bCollapsed = !bCollapsed;
+	if (WasInputKeyJustPressed(EKeys::Add) || WasInputKeyJustPressed(EKeys::Equals)) ChangeSpeed(+1);
+	if (WasInputKeyJustPressed(EKeys::Subtract) || WasInputKeyJustPressed(EKeys::Hyphen)) ChangeSpeed(-1);
+	if (T)
+	{
+		if (WasInputKeyJustPressed(EKeys::P)) T->bShowPheromones = !T->bShowPheromones;
+		if (WasInputKeyJustPressed(EKeys::X)) T->bXRay = !T->bXRay;
+		if (WasInputKeyJustPressed(EKeys::SpaceBar)) T->bPaused = !T->bPaused;
+		T->CutSide = C->Side(); // Schnitt immer von der Kameraseite
+	}
+
+	// --- Maus: links ziehen = drehen, rechts ziehen = verschieben, Rad = Zoom, Shift+Klick = gießen
+	float DX = 0.f, DY = 0.f;
+	GetInputMouseDelta(DX, DY);
+	const bool bLeft = IsInputKeyDown(EKeys::LeftMouseButton);
+	const bool bRight = IsInputKeyDown(EKeys::RightMouseButton);
+	const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+	if (bLeft && !bShift)
+	{
+		C->Rotate(DX * 3.f, -DY * 3.f);
+		DragTravel += FMath::Abs(DX) + FMath::Abs(DY);
+	}
+	if (bRight)
+	{
+		const FRotator R = C->GetActorRotation();
+		const FVector Right = FRotationMatrix(R).GetUnitAxis(EAxis::Y), Up = FRotationMatrix(R).GetUnitAxis(EAxis::Z);
+		C->Pan((-Right * DX - Up * DY) * C->Distance * 0.03f);
+	}
+	if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) C->Zoom(0.88f);
+	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) C->Zoom(1.f / 0.88f);
+	if (bLeft && !bLeftWasDown) DragTravel = 0.f;
+	if (!bLeft && bLeftWasDown && bShift && T)
+	{
+		FVector Origin, Dir;
+		if (DeprojectMousePositionToWorld(Origin, Dir))
+			LastAction = T->WaterAtRay(Origin, Dir) ? TEXT("Dort gegossen.") : TEXT("Keine Erde getroffen.");
+	}
+	bLeftWasDown = bLeft;
+}

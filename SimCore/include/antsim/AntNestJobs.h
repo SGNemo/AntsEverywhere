@@ -1,0 +1,117 @@
+// Port von Assets/AntSim/Runtime/AntJobs.cs ab Zeile 990: BroodJob, NestFieldJob, CrowdCountJob, NestVolumeJob,
+// PheromoneDecayJob. Namen und Rechenschritte 1:1 wie in C# (siehe SimCore/PORTING.md).
+#pragma once
+#include <cstdint>
+#include "antsim/umath.h"
+#include "antsim/umath_nest.h"
+#include "antsim/Native.h"
+#include "antsim/SimTypes.h"
+#include "antsim/AntSettings.h"
+
+namespace AntSim
+{
+    /// Königin und Brut: Die Königin legt regelmäßig ein Ei in die Brutkammer. Ei → Larve → Puppe → Arbeiterin
+    /// (Dauer im Zeitraffer, siehe AntSettings). Die frisch geschlüpfte Arbeiterin ist zuerst Amme.
+    /// Läuft als Teil jedes Simulationsschritts, damit ein Nest mit derselben Nest-Nummer genau gleich wächst.
+    struct BroodJob
+    {
+        GridInfo grid{};
+        AntParams p{};
+        int64_t tick = 0;
+        float dt = 0.0f;
+        int64_t ticksPerEgg = 0;
+        int startWorkers = 0;
+        bool grows = false;
+        uint seed = 0;
+        NativeArray<byte> cells;      // [ReadOnly]
+        NativeArray<float4> chambers; // [ReadOnly]
+        NativeArray<float4> shapes;   // [ReadOnly]
+        NativeArray<Ant> ants;
+        NativeArray<Brood> brood;
+        NativeArray<int> stats;
+
+        void Execute();
+
+    private:
+        /// Ruhende Amme (kein Jungtier) in der Nähe einer Puppe, 0 = keine.
+        int FindNurse(int3 at);
+        /// Brut liegt in der Brutkammer auf dem Boden, nahe der Königin.
+        int3 BroodCell(int3 near, Random& rng);
+    };
+
+    /// Alle 5 simulierten Sekunden: Kammern bewerten (wie voll, wie weit gegraben, wachsen, neue Ausgänge)
+    /// und das Weg-Wissen der Ameisen erneuern (Schritte nach draußen, zur nächsten freien Kammer, zur Brut).
+    struct NestFieldJob
+    {
+        GridInfo grid{};
+        AntParams p{};
+        int64_t tick = 0;
+        uint seed = 0;
+        float digDemand = 0.0f;
+        NativeArray<byte> cells;          // [ReadOnly]
+        NativeArray<int> heightMap;       // [ReadOnly]
+        NativeArray<int> initialHeight;   // [ReadOnly]
+        NativeArray<Ant> ants;            // [ReadOnly]
+        NativeArray<Brood> brood;         // [ReadOnly]
+        NativeArray<float4> chambers;
+        NativeArray<float4> shapes;
+        NativeArray<float4> info;
+        NativeArray<ushort> distOut, distRest, distBrood, distPupa;
+        NativeArray<byte> exitMark;
+        NativeArray<float> digPher;
+        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueLen;
+        NativeArray<int> stats;
+        NativeArray<int> tipRequest;
+
+        void Execute();
+
+    private:
+        bool Air(int3 q);
+        bool Inside(int3 q);
+        int ChamberOf(int3 q);
+        /// Kann eine Ameise hier stehen? Gleiche Regel wie beim Laufen (AntDecideJob).
+        bool Passable(int3 c);
+        /// Verlassene Gang-Enden werden zur Kammer (höchstens eins je Durchlauf).
+        void FindAbandonedTip(int count);
+        void Reset(NativeArray<ushort> dist, NativeArray<int> queue, int slot);
+        int Seed(int k, NativeArray<ushort> dist, NativeArray<int> queue, int n);
+        int Bfs(NativeArray<ushort> dist, NativeArray<int> queue, int n);
+        /// Neuer Ausgang aus einer fertigen Kammer (ExitMark + Grabduft).
+        bool MakeExit(int k, float4 ch, float4 sh, Random& rng);
+    };
+
+    /// Zählt, wie viele arbeitende Ameisen in jeder 4-mm-Zelle stehen (für das Gedränge beim Graben).
+    struct CrowdCountJob
+    {
+        CrowdGrid crowdGrid{};
+        NativeArray<Ant> ants; // [ReadOnly]
+        NativeArray<int> crowd;
+
+        void Execute();
+    };
+
+    /// Misst das gegrabene Nestvolumen: leere Zellen unterhalb der ursprünglichen Geländehöhe.
+    /// Daraus ergibt sich, ob die Kolonie noch Platz braucht (Grab-Stopp).
+    struct NestVolumeJob
+    {
+        GridInfo grid{};
+        NativeArray<byte> cells;        // [ReadOnly]
+        NativeArray<int> initialHeight; // [ReadOnly]
+        NativeArray<int> stats;
+
+        void Execute();
+    };
+
+    /// Duftstoffe verfliegen mit der Zeit.
+    struct PheromoneDecayJob
+    {
+        float digFactor = 0.0f;
+        float trailFactor = 0.0f;
+        float buildFactor = 0.0f;
+        NativeArray<float> digPher;
+        NativeArray<float> trailPher;
+        NativeArray<float> buildPher;
+
+        void Execute(int i);
+    };
+}

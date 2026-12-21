@@ -1,0 +1,870 @@
+// Port von Assets/AntSim/Runtime/AntJobs.cs Zeile 1–989 (AntDecideJob, AntApplyJob). Zeile für Zeile wie in C#.
+#include "antsim/AntJobs.h"
+#include "antsim/Nutrition.h"
+
+namespace AntSim
+{
+    // ======================================================================== AntDecideJob
+
+    void AntDecideJob::Execute(int i)
+    {
+        Ant a = ants[i];
+        AntIntent intent;
+        intent.action = AntIntent::None;
+        intent.target = -1;
+        intent.moved = 0;
+
+        if (a.state == AntState::Unborn)
+        {
+            intents[i] = intent; // noch nicht geschlüpft
+            return;
+        }
+        if (a.state == AntState::Queen)
+        {
+            // Die Königin bleibt in der Brutkammer. Ist die Brutkammer umgezogen (tiefer), läuft sie langsam hinterher.
+            int qi = grid.Index(a.cell);
+            if (distBrood[qi] != 0 && distBrood[qi] != Far)
+            {
+                a.progress += p.antSpeed * a.pace * dt / (math::max(a.stepLength, 0.1f) * grid.cell);
+                if (a.progress >= 1.0f)
+                {
+                    a.progress = 0.0f;
+                    Arrive(a, intent, true, false);
+                }
+                ants[i] = a;
+            }
+            intents[i] = intent;
+            return;
+        }
+        a.age += dt;
+        if (a.state == AntState::Carry || a.state == AntState::Forage || a.state == AntState::BroodCarry) a.carryTime += dt;
+        bool nurse = a.age < p.nurseAge;
+        bool callow = a.age < p.callowAge; // frisch geschlüpft: noch hell und weich, bleibt bei der Brut
+
+        // Arbeitsteilung (Reizschwelle): Reiz = Platzbedarf der Kolonie. Ruhende fangen mit
+        // Wahrscheinlichkeit S² / (S² + Schwelle²) an zu graben, Gräberinnen hören mit fester Rate wieder auf.
+        if (a.state == AntState::Rest && !callow)
+        {
+            float th = nurse ? p.nurseThreshold : a.threshold;
+            float s2 = digDemand * digDemand;
+            if (s2 > 0.0f && a.rng.NextFloat() < p.workRate * dt * s2 / (s2 + th * th))
+                a.state = AntState::Explore;
+            // Futtersuche: Ältere gehen suchen (mehr, wenn die Kolonie hungert), heimgekehrte Sammlerinnen
+            // regen weitere zum Mitgehen an, wer eine Futterstelle kennt, geht wieder hin.
+            else if (StartForaging(a, i, nurse))
+            {
+                a.state = AntState::Forage;
+                a.carryTime = 0.0f;
+                a.foodTrip = 0;
+            }
+        }
+        if (a.state == AntState::Forage) Forage(a, i);
+        // Zurück von draußen: sobald sie wieder im Nest ist, ruht sie (und verteilt dort ihren Kropf).
+        if (a.state == AntState::Forage && Returning(a) && !AtSurface(a.cell))
+        {
+            a.state = AntState::Rest;
+            if (a.foodTrip == 1) a.foodTrip = 2; // AntApplyJob zählt die Heimkehr (Rekrutierung)
+        }
+        if (a.state == AntState::Rest && distOut[grid.Index(a.cell)] == Far && distRest[grid.Index(a.cell)] == Far &&
+            !AtSurface(a.cell) && a.rng.NextFloat() < 0.2f * dt)
+            a.state = AntState::Explore; // eingeschlossen: freigraben statt ausruhen
+        else if (a.state == AntState::Rest && AtSurface(a.cell) && a.rng.NextFloat() < 0.5f * dt)
+            a.state = AntState::Explore; // draußen wird nicht geruht: zurück ins Nest, notfalls den Eingang freiräumen
+        else if (a.state == AntState::Explore)
+        {
+            float stop = digDemand <= 0.0f ? 20.0f * p.stopRate : p.stopRate;
+            if (a.rng.NextFloat() < stop * dt) a.state = AntState::Rest;
+        }
+
+        a.progress += p.antSpeed * a.pace * gait[i] * dt / (math::max(a.stepLength, 0.1f) * grid.cell);
+        // Schnelle Ameisen schaffen mehrere Zellen pro Takt (draußen laufen Lasius bis ca. 4 cm/s).
+        for (int step = 0; step < 3 && a.progress >= 1.0f; step++)
+        {
+            float prevLen = math::max(a.stepLength, 0.1f);
+            float left = a.progress - 1.0f;
+            Arrive(a, intent, nurse, callow, CropFill(i, a) >= 0.7f);
+            if (intent.action != AntIntent::None) { a.progress = 0.0f; break; }
+            a.progress = left * prevLen / math::max(a.stepLength, 0.1f);
+        }
+        if (a.progress >= 1.0f) a.progress = 0.99f;
+        ants[i] = a;
+        intents[i] = intent;
+    }
+
+    float AntDecideJob::CropFill(int i, const Ant& a)
+    {
+        if (foodOn == 0 || i >= food.Length()) return 0.0f;
+        float sz = a.size > 0.0f ? a.size : 1.0f;
+        return food[i].crop / math::max(1e-4f, cropCapacity * sz * sz * sz);
+    }
+
+    bool AntDecideJob::StartForaging(Ant& a, int i, bool nurse)
+    {
+        if (nurse) return false;
+        if (foodOn == 0) return a.age >= p.foragerAge && a.rng.NextFloat() < p.forageRate * dt;
+        if (CropFill(i, a) > 0.4f) return false; // hat noch Futter zum Verteilen
+        float hunger = recruit[1], excite = recruit[0];
+        float rate;
+        if (a.age >= p.foragerAge) rate = p.forageRate * (0.5f + p.hungerForage * hunger) + p.recruitRate * excite;
+        // Innendienst: bei Hunger suchen auch Jüngere (junge Kolonie ohne alte Sammlerinnen), Heimkehrerinnen rekrutieren sie
+        else rate = p.forageRate * hunger * hunger + p.recruitRate * excite * hunger;
+        if (a.foodKnown != 0) rate += p.fidelityRate * (0.25f + hunger);
+        return a.rng.NextFloat() < rate * dt;
+    }
+
+    void AntDecideJob::Forage(Ant& a, int i)
+    {
+        if (foodOn == 0) return;
+        if (!AtSurface(a.cell)) return;
+        if (a.foodTrip == 0 && CropFill(i, a) >= 0.6f) a.foodTrip = 1;
+        if (i < food.Length() && food[i].role == FoodRole::Drink && foodSources.Length() > 0)
+        {
+            a.foodMem = int3(foodSources[0].xyz());
+            a.foodKnown = 1;
+        }
+        else if (a.foodKnown != 0 && a.foodTrip == 0)
+        {
+            int3 d = math::abs(a.cell - a.foodMem);
+            bool empty = foodSources.Length() == 0 || foodSources[0].w <= 0.01f || math::any(int2(foodSources[0].xz()) != a.foodMem.xz());
+            if (d.x + d.z <= 3 && empty) a.foodKnown = 0; // nichts mehr da: vergessen, weiter suchen
+        }
+    }
+
+    bool AntDecideJob::Returning(const Ant& a)
+    {
+        return a.foodTrip == 1 || a.carryTime >= p.forageTime * (a.foodKnown != 0 ? 2.0f : 1.0f);
+    }
+
+    void AntDecideJob::Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder)
+    {
+        // Angekommen in a.cell.
+        intent.moved = 1;
+        a.prev = a.cell;
+        a.stepLength = 1.0f;
+
+        int3 c = a.cell;
+        int ci = grid.Index(c);
+
+        if (a.state == AntState::Explore || a.state == AntState::Rest)
+        {
+            int digTarget = ChooseDigTarget(a, c, ci, a.state == AntState::Explore);
+            if (digTarget >= 0)
+            {
+                intent.action = AntIntent::Dig;
+                intent.target = digTarget;
+                // Graben kostet Zeit. Kleine Ameisen (wenig Tragkraft) brauchen für dieselbe Erde länger, große geht es schneller.
+                a.stepLength = p.digDuration * math::sqrt(8.0f / math::max(1, a.capacity));
+                return;
+            }
+        }
+        else if (a.state == AntState::BroodCarry)
+        {
+            // Puppe in der Puppenkammer auf den Boden legen (oder nach langer Suche irgendwo im Nest)
+            bool floor = c.y == 0 || cells[grid.Index(c + int3(0, -1, 0))] != CellType::Air;
+            if (floor && (BroodField(a)[ci] == 0 || (a.carryTime > BroodCarryMax && !AtSurface(c))))
+            {
+                intent.action = AntIntent::DropBrood;
+                intent.target = ci;
+                a.stepLength = 2.0f;
+                return;
+            }
+        }
+        else if (a.state == AntState::Forage || a.state == AntState::Queen) { }
+        else if (ShouldDrop(a, c, ci))
+        {
+            intent.action = AntIntent::Drop;
+            intent.target = ci;
+            a.stepLength = 1.5f;
+            return;
+        }
+
+        int mode = a.state == AntState::Carry ? ModeCarry : a.state == AntState::Rest || a.state == AntState::Queen ? ModeRest :
+                   a.state == AntState::Forage ? ModeForage : a.state == AntState::BroodCarry ? ModeBrood : ModeWork;
+        bool returning = mode == ModeForage && Returning(a);
+        // Ammen verteilen sich auf Brutkammer (Königin, Eier, Larven) und Puppenkammer
+        NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage ? distOut : mode == ModeBrood ? BroodField(a) :
+                                    nurse ? ((math::asuint(a.threshold) & 1u) == 0 || a.state == AntState::Queen ? distBrood : distPupa) :
+                                    // Innendienst mit vollem Kropf bringt das Futter zu Ammen, Larven und Königin (Bewegungs-Thread)
+                                    mode == ModeRest && feeder ? distBrood : distRest;
+        int dHere = field[ci];
+        bool home = mode == ModeRest && dHere == 0; // ruht schon in ihrer Kammer
+
+        // Nächste Zelle wählen (gewichtete Zufallswahl unter den 26 Nachbarn).
+        float total = 0.0f;
+        int3 best = c;
+        float3 bestDir = a.heading;
+        bool onTrail = trailPher[ci] > 0.05f;
+        bool atSurface = AtSurface(c);
+        // Heimweg: Ameisen merken sich, wo der Nesteingang liegt (Wegintegration) und laufen draußen dorthin zurück.
+        float3 toNest = math::normalizesafe(float3(nestEntrance - c));
+        // Futtersuche: Ziel ist die gemerkte Futterstelle, sonst das Futter, wenn sie es schon riecht.
+        float3 toFood = float3::zero();
+        float foodPull = 0.0f;
+        bool nearFood = false;
+        float trailHere = 0.0f;
+        if (mode == ModeForage && atSurface && foodOn != 0)
+        {
+            trailHere = foodTrail[grid.Column(c)];
+            bool hasSource = foodSources.Length() > 0 && foodSources[0].w > 0.01f;
+            float3 src = hasSource ? foodSources[0].xyz() : float3::zero();
+            if (!returning && a.foodKnown != 0)
+            {
+                toFood = math::normalizesafe(float3(a.foodMem - c));
+                foodPull = p.memoryFollow;
+            }
+            if (!returning && hasSource)
+            {
+                float dist = math::length((src - float3(c)).xz());
+                if (dist < p.foodSmell)
+                {
+                    toFood = math::normalizesafe(src - float3(c));
+                    foodPull = math::max(foodPull, 3.0f * (1.0f - dist / p.foodSmell) + 1.0f);
+                    nearFood = dist <= 2.5f;
+                }
+            }
+        }
+
+        for (int dz = -1; dz <= 1; dz++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            if (dx == 0 && dy == 0 && dz == 0) continue;
+            int3 d = int3(dx, dy, dz);
+            int3 n = c + d;
+            if (!grid.InBounds(n)) continue;
+            int ni = grid.Index(n);
+            if (cells[ni] != CellType::Air) continue;
+
+            int soilFaces, glassFaces;
+            Contacts(n, soilFaces, glassFaces);
+            if (soilFaces + glassFaces == 0) continue; // Ameisen fliegen nicht
+            if (Openness(n, 1, 1.0f) < p.minClearance) continue; // zu eng für den Ameisenkörper (an der Scheibe darf sie anliegen)
+
+            float3 dir = math::normalize(float3(d));
+            float w = soilFaces > 0 ? 1.0f : p.glassWalk;
+            w *= math::exp((home ? 0.3f : atSurface ? p.surfacePersistence : p.persistence) * math::dot(dir, a.heading));
+
+            // Bekannter Weg (raus, zur Kammer, zur Brut): Ameisen kennen ihr Nest und nehmen meist den kürzesten Weg.
+            int dn = field[ni];
+            bool known = mode != ModeWork && !returning && dHere != Far && dn != Far;
+            if (home)
+            {
+                if (dn != 0) continue; // in der Kammer bleiben
+            }
+            else if (known && !atSurface)
+            {
+                w *= math::exp(-p.navigate * math::clamp(dn - dHere, -3, 3));
+            }
+
+            if (mode == ModeCarry)
+            {
+                if (!atSurface)
+                {
+                    // im Nest: nach oben und der Spur nach raus (wenn der Weg noch nicht bekannt ist)
+                    if (!known) w *= math::exp(p.upBias * dy) * (1.0f + p.trailFollow * trailPher[ni]);
+                }
+                else
+                {
+                    // draußen: auf dem Boden bleiben, nicht die Scheibe hochklettern
+                    if (dy > 0) w *= 0.25f;
+                    if (soilFaces == 0) w *= 0.2f;
+                    // Bauduft: zu Stellen, wo frisch abgelegt wurde (so entstehen Hügel statt verstreuter Körner)
+                    w *= 1.0f + p.buildFollow * buildPher[ni];
+                }
+            }
+            else if (mode == ModeForage)
+            {
+                if (atSurface)
+                {
+                    // draußen umherlaufen, auf dem Boden bleiben; satt oder nach forageTime zurück zum Eingang
+                    if (dy > 0) w *= 0.3f;
+                    if (soilFaces == 0) w *= 0.15f;
+                    if (returning) w *= math::exp(3.0f * p.homeBias * math::dot(dir, toNest));
+                    if (foodOn != 0)
+                    {
+                        float ft = foodTrail[grid.Column(n)];
+                        if (returning) w *= 1.0f + 0.5f * p.foodTrailFollow * ft; // heim meist auf der eigenen Spur
+                        else
+                        {
+                            // Rekrutierte folgen der Spur vom Nest weg zum Futter
+                            w *= 1.0f + p.foodTrailFollow * ft;
+                            if (trailHere > 0.05f && foodPull == 0.0f) w *= math::exp(1.5f * math::dot(dir, -toNest));
+                            if (foodPull > 0.0f) w *= math::exp(foodPull * math::dot(dir, toFood));
+                            if (nearFood && math::length((float3(n) - foodSources[0].xyz()).xz()) > 2.5f) w *= 0.05f; // am Tropfen bleiben, bis sie trinkt
+                        }
+                    }
+                }
+                else if (returning) w *= math::exp(-0.5f * dy);
+            }
+            else if (mode == ModeRest || mode == ModeBrood)
+            {
+                if (atSurface) w *= math::exp(2.0f * p.homeBias * math::dot(dir, toNest)); // nach Hause
+                else if (!known) w *= math::exp(-0.5f * dy);                                 // Weg unbekannt: nicht absteigen
+            }
+            else
+            {
+                // Gräberin. Riechen mit den Fühlern: Duft direkt vor den Füßen und etwa 3 mm voraus
+                float trailSmell = trailPher[ni] + 0.5f * SmellAhead(n, d, trailPher);
+                float digSmell = digPher[ni] + 0.5f * SmellAhead(n, d, digPher);
+                w *= 1.0f + p.trailFollow * trailSmell + p.digFollow * digSmell;
+                if (atSurface) w *= math::exp(p.homeBias * math::dot(dir, toNest)); // zurück zum Eingang
+                else
+                {
+                    w *= math::exp(-p.downBias * dy); // im Nest: leicht nach unten
+                    // Gedränge meiden: Wo schon viele arbeiten, gehen Neue lieber woanders hin
+                    w /= 1.0f + p.crowdAvoid * crowd[crowdGrid.Index(n)];
+                }
+                if (onTrail) w *= math::exp(-0.5f * p.downBias * dy);
+            }
+
+            total += w;
+            if (a.rng.NextFloat() * total < w)
+            {
+                best = n;
+                bestDir = dir;
+            }
+        }
+
+        if (total > 0.0f)
+        {
+            a.cell = best;
+            a.stepLength = math::length(float3(best - c)) * (home ? p.restPause : 1.0f);
+            float3 h = math::lerp(a.heading, bestDir, 0.35f) + a.rng.NextFloat3Direction() * 0.15f;
+            a.heading = math::normalizesafe(h, bestDir);
+        }
+        else
+        {
+            // Eingeklemmt oder Ruhepause: kurz warten, AntApplyJob befreit sie notfalls.
+            a.heading = a.rng.NextFloat3Direction();
+            if (home) a.stepLength = p.restPause;
+        }
+    }
+
+    bool AntDecideJob::AtSurface(int3 c) { return AntUtil::AtSurface(grid, heightMap, initialHeight, c); }
+
+    NativeArray<ushort> AntDecideJob::BroodField(const Ant& a)
+    {
+        return a.broodItem >= 0 && a.broodItem < brood.Length() && brood[a.broodItem].stage != Brood::Pupa ? distBrood : distPupa;
+    }
+
+    float AntDecideJob::Openness(int3 c, int r, float glassWeight)
+    {
+        float n = 0;
+        for (int dz = -r; dz <= r; dz++)
+        for (int dy = -r; dy <= r; dy++)
+        for (int dx = -r; dx <= r; dx++)
+        {
+            if (dx == 0 && dy == 0 && dz == 0) continue;
+            int3 q = c + int3(dx, dy, dz);
+            if (grid.InBounds(q))
+            {
+                if (cells[grid.Index(q)] == CellType::Air) n++;
+            }
+            else if (q.y >= grid.size.y)
+            {
+                n++;
+            }
+            else if (q.y >= 0)
+            {
+                n += glassWeight;
+            }
+        }
+        return n;
+    }
+
+    float AntDecideJob::SmellAhead(int3 n, int3 d, const NativeArray<float>& field)
+    {
+        int3 q = n + d * 3;
+        if (!grid.InBounds(q)) return 0.0f;
+        return field[grid.Index(q)];
+    }
+
+    bool AntDecideJob::HasAirFace(int3 q)
+    {
+        return IsAirCell(q + int3(1, 0, 0)) || IsAirCell(q + int3(-1, 0, 0)) ||
+               IsAirCell(q + int3(0, 1, 0)) || IsAirCell(q + int3(0, -1, 0)) ||
+               IsAirCell(q + int3(0, 0, 1)) || IsAirCell(q + int3(0, 0, -1));
+    }
+
+    bool AntDecideJob::IsAirIn(int3 q) { return grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air; }
+
+    bool AntDecideJob::IsAirCell(int3 q) { return grid.InBounds(q) ? cells[grid.Index(q)] == CellType::Air : q.y >= 0; }
+
+    void AntDecideJob::Contacts(int3 n, int& soilFaces, int& glassFaces)
+    {
+        soilFaces = 0;
+        glassFaces = 0;
+        Count(n + int3(1, 0, 0), soilFaces, glassFaces);
+        Count(n + int3(-1, 0, 0), soilFaces, glassFaces);
+        Count(n + int3(0, 1, 0), soilFaces, glassFaces);
+        Count(n + int3(0, -1, 0), soilFaces, glassFaces);
+        Count(n + int3(0, 0, 1), soilFaces, glassFaces);
+        Count(n + int3(0, 0, -1), soilFaces, glassFaces);
+    }
+
+    void AntDecideJob::Count(int3 q, int& soil, int& glass)
+    {
+        if (grid.InBounds(q))
+        {
+            if (cells[grid.Index(q)] != CellType::Air) soil++;
+        }
+        else if (grid.IsGlass(q))
+        {
+            glass++;
+        }
+    }
+
+    float AntDecideJob::DigMoistureFactor(float m)
+    {
+        // trocken: hart und bröselig; mittel: ideal; nass: Matsch
+        float wet = math::smoothstep(0.05f, 0.3f, m);
+        float mud = math::smoothstep(0.75f, 0.95f, m);
+        return 0.1f + 0.9f * wet * (1.0f - 0.7f * mud);
+    }
+
+    int AntDecideJob::GlassDist(int3 q)
+    {
+        return math::min(math::min(q.x, grid.size.x - 1 - q.x), math::min(q.z, grid.size.z - 1 - q.z));
+    }
+
+    int AntDecideJob::ChooseDigTarget(Ant& a, int3 c, int ci, bool worker)
+    {
+        bool outside = AtSurface(c);
+        bool tunnels = worker && digDemand > 0.0f;
+
+        int4 nearChambers = int4(-1, -1, -1, -1);
+        int nearCount = 0;
+        for (int k = 0; k < chambers.Length() && nearCount < 4; k++)
+        {
+            float4 ch = chambers[k];
+            if (ch.w <= 0.0f) continue;
+            float4 sh = shapes[k];
+            float3 d = math::abs(float3(c) - ch.xyz());
+            if (d.x <= sh.x + 2.0f && d.y <= sh.y + 2.0f && d.z <= sh.z + 2.0f) nearChambers[nearCount++] = k;
+        }
+        if (!worker && nearCount == 0) return -1;
+
+        // Gedränge (Toffin et al. 2009): Wo viele arbeiten, gräbt jede einzelne weniger.
+        int crowdCount = crowd[crowdGrid.Index(c)];
+        float crowdFactor = 1.0f / (1.0f + p.crowding * math::max(0, crowdCount - 1));
+        bool nearGlass = GlassDist(c) <= 2;
+
+        float total = 0.0f, chamberTotal = 0.0f, exitTotal = 0.0f;
+        int chosen = -1, chamberChosen = -1, exitChosen = -1;
+
+        for (int dz = -1; dz <= 1; dz++)
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            if (dx == 0 && dy == 0 && dz == 0) continue;
+
+            int3 n = c + int3(dx, dy, dz);
+            if (!grid.InBounds(n)) continue;
+            int ni = grid.Index(n);
+            byte t = cells[ni];
+            if (t == CellType::Air) continue;
+            // Draußen wird nicht gegraben (sonst entsteht ein Krater). Ausnahme: ein zugerutschter Eingang,
+            // dort liegen lose Körner und es riecht nach Grabduft.
+            if (outside && (t == CellType::Soil ||
+                (digPher[ni] + digPher[ci] < 0.1f && math::lengthsq(float2(n.xz() - nestEntrance.xz())) > p.entranceClear * p.entranceClear))) continue;
+            // nur Körner, die frei liegen (mindestens eine offene Seite) – man gräbt von der Wand aus
+            if (!HasAirFace(n)) continue;
+            float moist = DigMoistureFactor(moisture[ni]);
+
+            if (worker && exitMark[ni] != 0)
+            {
+                float w = p.exitDig * moist * a.eagerness;
+                exitTotal += w;
+                if (a.rng.NextFloat() * exitTotal < w) exitChosen = ni;
+                continue;
+            }
+            if (worker && !outside && t == CellType::Loose)
+            {
+                // Aufräumen: lose Körner im Nest (nachgerutschter Sand) werden bevorzugt hinausgetragen,
+                // so bleiben Gänge und der Eingang offen.
+                float w = p.clearDig * moist * a.eagerness;
+                chamberTotal += w;
+                if (a.rng.NextFloat() * chamberTotal < w) chamberChosen = ni;
+                continue;
+            }
+            if (nearCount > 0 && InChamber(n, nearChambers, nearCount))
+            {
+                float w = p.chamberDig * moist * (dy > 0 ? 0.6f : 1.0f) * (worker ? a.eagerness : 0.3f);
+                chamberTotal += w;
+                if (a.rng.NextFloat() * chamberTotal < w) chamberChosen = ni;
+                continue;
+            }
+            if (!tunnels || outside) continue;
+
+            float3 dir = math::normalize(float3((float)dx, (float)dy, (float)dz));
+            float facing = math::dot(dir, a.heading);
+            if (facing < 0.4f) continue; // nur was vor dem Kopf liegt, nicht seitlich oder hinten
+            // Grabduft (Khuong 2016): gegraben wird fast nur dort, wo kürzlich schon gegraben wurde (Gang-Spitzen).
+            // Alte Gangwände riechen nicht mehr, dort entsteht nur selten ein neuer Seitengang.
+            // Solange das Nest noch nicht tief ist, entstehen kaum Seitengänge: erst runter, dann in die Breite.
+            float localPher = p.branchChance * (1.0f - 0.8f * deepen) + p.digPheromoneBoost * math::max(digPher[ci], digPher[ni]);
+            float prob = p.digChance * a.eagerness * localPher * moist * crowdFactor * digDemand;
+            prob *= math::exp(p.forwardDig * facing); // genau vor dem Kopf am liebsten
+            // Neigung: echte Gänge laufen meist schräg nach unten, selten senkrecht, fast nie nach oben.
+            float sl = dir.y - math::lerp(p.slope, p.deepSlope, deepen);
+            prob *= math::exp(-sl * sl / p.slopeWidth);
+            if (dy < 0 && n.y < p.bottomMargin) prob *= 0.05f; // nicht bis auf den Glasboden
+            if (t == CellType::Loose) prob *= 1.5f;
+            // Nicht in einen anderen Gang durchbrechen: Liegt kurz dahinter schon Hohlraum, wird selten weitergegraben
+            // (sonst wird aus vielen Gängen ein Netz/Schwamm).
+            int3 d1 = int3(dx, dy, dz);
+            if (IsAirIn(n + d1 * 2) || IsAirIn(n + d1 * 3)) prob *= p.mergeAvoid;
+            // Ameisen halten sich gern an Wänden (Thigmotaxis): nahe der Scheibe wird lieber gegraben,
+            // und wer an der Scheibe gräbt, bleibt an ihr (deshalb sieht man die Gänge von außen).
+            int gd = GlassDist(n);
+            prob *= 1.0f + p.wallBoost * math::exp(-gd / 3.0f);
+            if (nearGlass) prob *= gd <= 2 ? p.glassStick : 1.0f / p.glassStick;
+
+            total += prob;
+            if (a.rng.NextFloat() * total < prob) chosen = ni;
+        }
+
+        float roll = a.rng.NextFloat();
+        if (exitChosen >= 0 && roll < math::min(exitTotal, 0.9f)) return exitChosen;
+        if (chamberChosen >= 0 && roll < math::min(chamberTotal, 0.9f)) return chamberChosen;
+        if (chosen < 0) return -1;
+
+        // Würfel 7 × 7 × 7 mm um die Ameise: Gang-Ende (eng) ~ 0,13, gerader Gang ~ 0,18,
+        // breiter Schacht oder Kammer ~ 0,5 und mehr. Steile Kurve: vorne am Gang-Ende wird ein
+        // Vielfaches gegraben, in weiten Räumen kaum – so bleiben Gänge etwa ameisenbreit.
+        const float MaxTip = 60.0f;
+        float open = Openness(c, 3, p.glassOpenness) / 342.0f;
+        float tip = math::min(MaxTip, math::exp(p.tipSharpness * (TunnelWidthTarget(a, c) - open)));
+        return a.rng.NextFloat() < math::min(total * tip, 0.9f) ? chosen : -1;
+    }
+
+    float AntDecideJob::TunnelWidthTarget(const Ant& a, int3 c)
+    {
+        float sz = a.size > 0.0f ? a.size : 1.0f;
+        // Abschnitte von ca. 1 cm: feste Abweichung je Ort (gleiche Nest-Nummer = gleiche Gänge)
+        uint h = math::hash(c / 10);
+        float local = ((float)(h & 1023u) / 1023.0f - 0.5f) * 2.0f;
+        return p.tunnelWidth + p.tunnelSizeWidth * (sz - 1.0f) + p.tunnelWidthSpread * local;
+    }
+
+    bool AntDecideJob::InChamber(int3 q, int4 nearK, int count)
+    {
+        for (int k = 0; k < count; k++)
+            if (ChamberUtil::Inside(q, chambers[nearK[k]], shapes[nearK[k]])) return true;
+        return false;
+    }
+
+    bool AntDecideJob::ShouldDrop(Ant& a, int3 c, int ci)
+    {
+        bool belowSolid = c.y == 0 || cells[grid.Index(c + int3(0, -1, 0))] != CellType::Air;
+        if (!belowSolid) return false;
+        if (c.y >= grid.size.y - 1) return false;
+
+        float prob;
+        bool atSurface = AtSurface(c);
+        // Notlösung, wenn eine Trägerin ewig nicht hinausfindet. Im Nest erst sehr spät,
+        // damit Gänge und Schacht nicht mit losem Sand zulaufen.
+        // Eingeschlossen (kein Weg nach draußen bekannt): Korn hier ablegen und freigraben statt ewig festzustecken.
+        bool trapped = !atSurface && distOut[ci] == Far && a.carryTime > p.trappedDrop;
+        if (trapped || (atSurface ? a.carryTime > p.maxCarryTime : a.carryTime > 3.0f * p.maxCarryTime))
+        {
+            prob = 0.2f;
+        }
+        else
+        {
+            if (!atSurface)
+            {
+                a.surfaceSteps = 0;
+                return false;
+            }
+            a.surfaceSteps++;
+            if (a.surfaceSteps < p.minSurfaceSteps) return false; // erst ein Stück vom Eingang weg tragen
+            // nicht direkt neben dem Eingang ablegen, sonst rutscht der Hügel in den Schacht (Lasius bauen einen Ringwall)
+            float2 fromEntrance = float2(c.xz() - nestEntrance.xz());
+            float farAway = math::smoothstep(p.entranceClear, 2.0f * p.entranceClear, math::length(fromEntrance));
+            // Aushub liegt meist ungleichmäßig, eher auf einer Seite (Richtung fest je Nest)
+            float dumpAng = (float)(math::hash(nestEntrance) & 1023u) / 1023.0f * 2.0f * math::PI_F;
+            float side = math::dot(math::normalizesafe(fromEntrance), float2(math::cos(dumpAng), math::sin(dumpAng)));
+            farAway *= math::saturate((1.0f + p.dumpSide * side) / (1.0f + p.dumpSide));
+            if (farAway <= 0.0f || a.rng.NextFloat() > farAway) return false;
+
+            // Nur auf festem, fast ebenem Grund ablegen – nicht an einer Lochkante, sonst rieselt das Korn zurück.
+            int holes = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int3 q = c + int3(dx, -1, dz);
+                if (grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air) holes++;
+            }
+            if (holes > 2) return false;
+
+            int looseNear = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int3 q = c + int3(dx, -1, dz);
+                if (grid.InBounds(q) && cells[grid.Index(q)] == CellType::Loose) looseNear++;
+            }
+
+            // Khuong 2016: Ablegen wird wahrscheinlicher, je mehr Körner daliegen und je frischer der Bauduft ist.
+            prob = p.dropChance * (1.0f + p.moundBoost * looseNear / 9.0f) * (1.0f + p.buildBoost * buildPher[ci])
+                   / (1.0f + p.entranceAvoid * digPher[ci]);
+        }
+
+        return a.rng.NextFloat() < prob;
+    }
+
+    // ======================================================================== AntApplyJob
+
+    bool AntApplyJob::InAnyChamber(int3 q)
+    {
+        for (int k = 0; k < chambers.Length(); k++)
+            if (ChamberUtil::Inside(q, chambers[k], shapes[k])) return true;
+        return false;
+    }
+
+    void AntApplyJob::MaybePlanChamber(int3 dug, Random& rng, bool atTip)
+    {
+        int resting = math::max(1, stats[AntStat::Resting]);
+        float need = 1.0f + 8.0f * math::saturate(stats[AntStat::Homeless] / (float)resting);
+        int depth = initialHeight[grid.Column(dug)] - dug.y;
+        // Kammern eher in der Tiefe (dort liegt bei echten Nestern der meiste Hohlraum)
+        float depthFrac = math::saturate(depth / math::max(1.0f, 0.8f * initialHeight[grid.Column(dug)]));
+        if (!atTip && rng.NextFloat() >= p.chamberChance * need * (0.4f + 1.2f * depthFrac)) return;
+        if (depth < p.chamberMinDepth) return;
+        if (dug.y < p.bottomMargin * 0.5f + p.chamberHeight + 1) return;
+        int free = -1;
+        for (int k = 0; k < chambers.Length(); k++)
+        {
+            float4 ch = chambers[k];
+            if (ch.w <= 0.0f) { if (free < 0) free = k; continue; }
+            float3 d = float3(dug) - ch.xyz();
+            d.y *= 2.0f; // übereinander brauchen Kammern weniger Abstand als nebeneinander
+            if (math::length(d) < p.chamberSpacing) return;
+        }
+        if (free < 0) return;
+
+        // Jede Kammer anders: meist mittelgroß, manchmal groß, tiefer etwas kleiner; verschieden hoch (4–8 mm)
+        // und meist länglich (echte Kammern: bauchig bis langgezogen, García Ibarra 2023, Lasius neoniger).
+        float u = rng.NextFloat();
+        float r = math::lerp(p.chamberRadiusMin, p.chamberRadiusMax, u * u);
+        if (rng.NextFloat() < 0.2f) r *= 1.4f;
+        float soil = math::max(1.0f, (float)initialHeight[grid.Column(dug)]);
+        r *= 1.15f - 0.3f * math::saturate(depth / (0.8f * soil));
+        // Höhe 4,4–7,6 mm (CT-Scans): größere Kammern sind auch dicker
+        float halfH = math::clamp(p.chamberHeight * (0.55f + 0.05f * r) * rng.NextFloat(0.85f, 1.15f), 2.2f, 3.9f);
+        float3 center = float3(dug);
+        float4 shape;
+        bool glass = false;
+        // Liegt die Grabstelle schon fast am Glas, wird die Kammer direkt ans Glas gelegt (dann sieht man sie).
+        int gx = math::min(dug.x, grid.size.x - 1 - dug.x), gz = math::min(dug.z, grid.size.z - 1 - dug.z);
+        if (math::min(gx, gz) <= 3)
+        {
+            glass = true;
+            if (gz <= gx)
+            {
+                center.z = dug.z < grid.size.z / 2 ? 1.0f : grid.size.z - 2.0f;
+                shape = float4(r * rng.NextFloat(1.0f, 1.4f), halfH, r * 0.7f, 0.5f);
+            }
+            else
+            {
+                center.x = dug.x < grid.size.x / 2 ? 1.0f : grid.size.x - 2.0f;
+                shape = float4(r * 0.7f, halfH, r * rng.NextFloat(1.0f, 1.4f), 0.5f);
+            }
+        }
+        else
+        {
+            // C# wertet die Argumente von links nach rechts aus: erst x, dann z
+            float sx = r * rng.NextFloat(1.0f, 1.4f);
+            float sz = r * rng.NextFloat(0.65f, 0.95f);
+            shape = float4(sx, halfH, sz, 0.5f);
+        }
+        center.x = math::clamp(center.x, 1.0f, grid.size.x - 2.0f);
+        center.z = math::clamp(center.z, 1.0f, grid.size.z - 2.0f);
+        // Kammer am Ende eines Gangs: meist nur ein weiterer Ausgang (sie liegt am Ende, nicht unterwegs)
+        int exits;
+        if (atTip) exits = rng.NextFloat() < 0.4f ? 1 : 0;
+        else
+        {
+            int e1 = rng.NextFloat() < 0.5f ? 1 : 0;
+            int e2 = rng.NextFloat() < 0.2f ? 1 : 0;
+            exits = 1 + e1 + e2;
+        }
+        chambers[free] = float4(center, 1.0f + exits + (glass ? 0.5f : 0.0f));
+        shapes[free] = shape;
+        stats[AntStat::Chambers] = stats[AntStat::Chambers] + 1;
+        if (atTip) stats[AntStat::TipChambers] = stats[AntStat::TipChambers] + 1;
+    }
+
+    void AntApplyJob::Execute()
+    {
+        float excite = recruit[0] * math::exp(-dt / math::max(1.0f, p.recruitTime));
+        float hungerSum = 0.0f;
+        int fed = 0, hungry = 0, recruits = 0, know = 0;
+        float hunger = recruit[1];
+        if (tipRequest[0] >= 0)
+        {
+            Random trng = Random(math::hash(int2((int)tick, tipRequest[0])) | 1u);
+            MaybePlanChamber(grid.Coord(tipRequest[0]), trng, true);
+            tipRequest[0] = -1;
+        }
+        if (tick % 100 == 0) // Futterspur verfliegt
+        {
+            float f = math::pow(0.5f, 100.0f * dt / math::max(1.0f, p.foodTrailHalfLife));
+            for (int k = 0; k < foodTrail.Length(); k++)
+            {
+                float v = foodTrail[k];
+                if (v != 0.0f) foodTrail[k] = v * f < 0.01f ? 0.0f : v * f;
+            }
+        }
+        for (int i = 0; i < ants.Length(); i++)
+        {
+            Ant a = ants[i];
+            if (a.state == AntState::Unborn) continue;
+            AntIntent it = intents[i];
+
+            if (foodOn != 0 && a.state != AntState::Queen)
+            {
+                float r = food[i].reserve;
+                hungerSum += 1.0f - r; fed++;
+                if (r < 0.25f) hungry++;
+                if (a.state == AntState::Forage && a.age < p.foragerAge) recruits++;
+                if (a.foodKnown != 0) know++;
+            }
+            // Heimgekehrte Sammlerin mit vollem Kropf: regt im Nest weitere zur Futtersuche an
+            if (a.foodTrip == 2)
+            {
+                a.foodTrip = 0;
+                excite += 1.0f;
+                stats[AntStat::FoodTrips] = stats[AntStat::FoodTrips] + 1;
+            }
+            // Auf dem Heimweg mit vollem Kropf legt sie eine Duftspur (mehr, wenn die Kolonie hungert)
+            if (it.moved == 1 && a.state == AntState::Forage && a.foodTrip == 1 &&
+                AntUtil::AtSurface(grid, heightMap, initialHeight, a.prev))
+            {
+                int col = grid.Column(a.prev);
+                foodTrail[col] = math::min(foodTrail[col] + p.foodTrailDeposit * (0.5f + hunger), 5.0f);
+            }
+
+            if (it.action == AntIntent::Dig)
+            {
+                byte mark = exitMark[it.target];
+                int3 dugCell = grid.Coord(it.target);
+                bool chamberCell = mark == 0 && InAnyChamber(dugCell);
+                float grainMoisture = 0.0f;
+                if (soil.TakeGrain(it.target, grainMoisture))
+                {
+                    a.carriedMoisture = grainMoisture;
+                    a.state = AntState::Carry;
+                    a.surfaceSteps = 0;
+                    a.carryTime = 0.0f;
+                    a.grains++;
+                    stats[AntStat::Dug] = stats[AntStat::Dug] + 1;
+                    int ci = grid.Index(a.cell);
+                    digPher[it.target] = math::min(digPher[it.target] + p.digDeposit, 5.0f);
+                    digPher[ci] = math::min(digPher[ci] + 0.5f * p.digDeposit, 5.0f);
+                    if (mark != 0)
+                    {
+                        // Vorgezeichneten Ausgang ein Stück weiterführen
+                        exitMark[it.target] = 0;
+                        int rem = mark >> 5;
+                        int3 dir = AntUtil::DirFromIndex((mark & 31) - 1);
+                        // Ausgänge nach oben (neuer Nesteingang) werden bis an die Oberfläche vorgezeichnet
+                        bool up = dir.y > 0 && dugCell.y < initialHeight[grid.Column(dugCell)] - 1;
+                        if (rem > 0 || up)
+                        {
+                            int3 next = dugCell + dir;
+                            if (grid.InBounds(next))
+                            {
+                                int nx = grid.Index(next);
+                                if (!soil.IsAir(next)) exitMark[nx] = (byte)((mark & 31) | ((up ? rem : rem - 1) << 5));
+                            }
+                        }
+                    }
+                    else if (!chamberCell)
+                    {
+                        MaybePlanChamber(dugCell, a.rng, false);
+                    }
+                }
+                else if (mark != 0) exitMark[it.target] = 0;
+            }
+            else if (it.action == AntIntent::Drop)
+            {
+                int3 up = a.cell + int3(0, 1, 0);
+                bool canStepUp = soil.IsAir(up);
+                // Kein Platz über ihr? Dann zur Seite ausweichen.
+                for (int f = 0; f < 4 && !canStepUp; f++)
+                {
+                    int3 side = a.cell + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : int3(0, 0, -1));
+                    if (soil.IsAir(side)) { up = side; canStepUp = true; }
+                }
+                if (canStepUp && soil.PlaceGrain(it.target, a.carriedMoisture))
+                {
+                    a.state = AntState::Explore;
+                    a.carryTime = 0.0f;
+                    stats[AntStat::Dropped] = stats[AntStat::Dropped] + 1;
+                    a.prev = up;
+                    a.cell = up;
+                    a.progress = 0.0f;
+                    // Bauduft an der Ablagestelle (Luftzellen rund um das neue Korn)
+                    for (int k = 0; k < 5; k++)
+                    {
+                        int3 q = up + (k == 0 ? int3::zero() : k == 1 ? int3(1, 0, 0) : k == 2 ? int3(-1, 0, 0) : k == 3 ? int3(0, 0, 1) : int3(0, 0, -1));
+                        if (!grid.InBounds(q)) continue;
+                        int qi = grid.Index(q);
+                        buildPher[qi] = math::min(buildPher[qi] + p.buildDeposit, 5.0f);
+                    }
+                }
+            }
+
+            else if (it.action == AntIntent::DropBrood)
+            {
+                if (a.broodItem >= 0 && a.broodItem < brood.Length())
+                {
+                    Brood b = brood[a.broodItem];
+                    b.cell = a.cell;
+                    b.carrier = 0;
+                    brood[a.broodItem] = b;
+                    stats[AntStat::BroodMoved] = stats[AntStat::BroodMoved] + 1;
+                }
+                a.broodItem = -1;
+                a.state = AntState::Rest;
+                a.carryTime = 0.0f;
+            }
+
+            // Trägerinnen legen eine Duftspur vom Nest bis zur Ablagestelle. Andere folgen ihr zurück zum Eingang.
+            if (it.moved == 1 && a.state == AntState::Carry)
+            {
+                int pi = grid.Index(a.prev);
+                float amount = AntUtil::AtSurface(grid, heightMap, initialHeight, a.prev) ? 0.5f * p.trailDeposit : p.trailDeposit;
+                trailPher[pi] = math::min(trailPher[pi] + amount, 5.0f);
+            }
+
+            // Verschüttet? Nach oben ausgraben.
+            if (!soil.IsAir(a.cell))
+            {
+                int3 q = a.cell;
+                while (q.y < grid.size.y - 1 && !soil.IsAir(q)) q.y++;
+                a.cell = q;
+                a.prev = q;
+                a.progress = 0.0f;
+            }
+
+            // Getragene Brut ist dort, wo die Amme ist.
+            if (a.state == AntState::BroodCarry && a.broodItem >= 0 && a.broodItem < brood.Length())
+            {
+                Brood b = brood[a.broodItem];
+                b.cell = a.cell;
+                brood[a.broodItem] = b;
+            }
+
+            ants[i] = a;
+        }
+        recruit[0] = excite;
+        recruit[1] = fed > 0 ? hungerSum / fed : 0.0f;
+        stats[AntStat::Hungry] = hungry;
+        stats[AntStat::Satiety] = fed > 0 ? (int)math::round(100.0f * (1.0f - hungerSum / fed)) : 100;
+        stats[AntStat::Recruits] = recruits;
+        stats[AntStat::KnowFood] = know;
+    }
+}

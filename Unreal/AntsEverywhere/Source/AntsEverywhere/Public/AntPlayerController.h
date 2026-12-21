@@ -1,0 +1,41 @@
+// Bedienung: Maus/Tasten für Kamera und Simulation, dazu das Bedienfeld (Slate, ohne Editor-Assets).
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "AntPlayerController.generated.h"
+
+class AAntTerrarium;
+class AAntCameraPawn;
+class SWidget;
+
+UCLASS()
+class ANTSEVERYWHERE_API AAntPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+public:
+	AAntPlayerController();
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void PlayerTick(float DeltaTime) override;
+
+	AAntTerrarium* Terrarium() const;
+	AAntCameraPawn* Cam() const;
+
+	// vom Bedienfeld benutzt
+	static constexpr int32 NumSpeeds = 5;
+	static float SpeedValue(int32 I);
+	int32 SpeedIndex = 0;
+	void SetSpeed(int32 I);
+	void ChangeSpeed(int32 D) { SetSpeed(FMath::Clamp(SpeedIndex + D, 0, NumSpeeds - 1)); }
+	void ViewSide(int32 S);
+	void ResetCamera();
+	bool bShowHelp = false;
+	bool bCollapsed = false;
+	FString LastAction;
+	int32 AntCountSetting = 0;
+
+private:
+	TSharedPtr<SWidget> Hud;
+	float DragTravel = 0.f;
+	bool bLeftWasDown = false;
+};

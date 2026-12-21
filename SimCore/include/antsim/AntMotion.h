@@ -1,0 +1,264 @@
+// Portiert aus Assets/AntSim/Runtime/AntMotion.cs (bitgleich, siehe SimCore/PORTING.md).
+//
+// Bewegungsschicht über dem Verhalten (AntSystem). Zwei Teile:
+//
+// 1. Gang (im Simulations-Tick, deterministisch): Echte Ameisen laufen nicht gleichmäßig, sondern in kurzen
+//    Laufphasen mit Stopps dazwischen, in denen sie mit den Fühlern tasten und den Kopf schwenken. Ab und zu putzen
+//    sie sich, und wenn sie einer Nestgenossin begegnen, betrillern sie sich kurz mit den Fühlern.
+//    Ergebnis je Ameise ist ein Tempo-Faktor (Gait), mit dem AntDecideJob ihren Schritt-Fortschritt multipliziert.
+//    Mit keepThroughput laufen sie zwischen den Pausen etwas schneller, sodass sie im Mittel gleich viel schaffen.
+//
+// 2. Körper (nur fürs Zeichnen, ändert nichts an der Simulation): Kopf, Brust und Hinterleib sind drei Punkte mit
+//    festen Abständen (Kettenprinzip). Der Kopf folgt dem logischen Weg der Ameise mit Schlängeln und Zufall, Brust
+//    und Hinterleib ziehen hinterher. Ein Abstandsfeld aus den Bodenzellen hält den Körper an der Oberfläche (auch an
+//    Wänden und Decken). Ameisen schieben sich gegenseitig weg. Beine/Fühler: AntRig.h.
+#pragma once
+#include <memory>
+#include "antsim/umath.h"
+#include "antsim/Native.h"
+#include "antsim/SimTypes.h"
+#include "antsim/AntSettings.h"
+#include "antsim/MotionSettings.h"
+#include "antsim/Nutrition.h" // Nutrition.h deklariert AntGait nur vor und bindet diesen Header nicht ein
+
+namespace AntSim
+{
+    class AntSystem;   // antsim/AntSystem.h
+    class SoilSystem;  // antsim/SoilSystem.h
+
+    struct GaitMode
+    {
+        static constexpr byte Walk = 0;      // läuft
+        static constexpr byte Stop = 1;      // kurzer Stopp: Fühler tasten, Kopf schwenkt
+        static constexpr byte Groom = 2;     // putzt Fühler und Beine
+        static constexpr byte Meet = 3;      // Begegnung: Fühler-Kontakt mit einer Nestgenossin
+        static constexpr byte Still = 4;     // steht still (Königin, ruhend in der Kammer)
+        static constexpr byte Share = 5;     // Mund-zu-Mund-Füttern (gibt oder bekommt), steht Kopf an Kopf
+        static constexpr byte Drink = 6;     // trinkt an der Futterstelle
+        static constexpr byte Tend = 7;      // Amme füttert eine Larve
+        static constexpr byte Allogroom = 8; // putzt eine Nestgenossin oder wird geputzt
+    };
+
+    /// Gang-Zustand einer Ameise (im Simulations-Tick).
+    struct AntGait
+    {
+        byte mode = 0;
+        float timer = 0;     // Restdauer des Zustands in s
+        float jitter = 0;    // langsam schwankendes Tempo (Ornstein-Uhlenbeck)
+        float ramp = 0;      // 0..1 Anlaufen nach einem Stopp
+        float speed = 0;     // Ergebnis: Tempo-Faktor für AntDecideJob (0 = steht)
+        float hesitate = 0;  // > 0: zögert gerade (s)
+        byte onTrail = 0;    // 1 = läuft auf einer Duftspur (Fühler eng und tief)
+        float mean = 0;      // gleitender Mittelwert des Tempos ohne Ausgleich (für keepThroughput)
+        int groomSide = 0;   // welcher Fühler geputzt wird (-1 / +1)
+        Random rng;
+    };
+
+    /// Werte für die Jobs (aus MotionSettings).
+    struct MotionParams
+    {
+        byte enabled = 0, keepThroughput = 0;
+        float walkBout = 0, stopTime = 0, groomShare = 0, groomTime = 0, meetRate = 0, meetTime = 0, carryFocus = 0, restSlow = 0;
+        float speedJitter = 0, rampTime = 0, surfaceSpeed = 0, nestSpeed = 0, maxBoost = 0, restPause = 0;
+        float meander = 0, meanderWave = 0, wander = 0, follow = 0, strideBodyLengths = 0, antennaHz = 0, antennaSearchHz = 0, bodyPush = 0, maxStepHz = 0;
+
+        /// s darf nicht nullptr sein (wie in C#).
+        static MotionParams From(const MotionSettings* s);
+
+        /// Schrittlänge (cm) je Tempo: Schrittfrequenz f = 19 Hz · (v / 30 mm/s)^0,55, gedeckelt bei maxStepHz.
+        static float Stride(const MotionParams& m, float speed, float scale);
+    };
+
+    /// Gang je Ameise und Tick. Läuft vor AntDecideJob. Liest nur Ants/Crowd/Höhen, schreibt nur Gait/Speed.
+    /// Eigener Zufall je Ameise, damit der Zufall des Verhaltens unberührt bleibt.
+    struct GaitTickJob
+    {
+        MotionParams m;
+        float dt = 0;
+        GridInfo grid;
+        CrowdGrid crowdGrid;
+        NativeArray<Ant> ants;
+        NativeArray<int> crowd;
+        NativeArray<int> heightMap;
+        NativeArray<int> initialHeight;
+        NativeArray<float> trailPher;
+        NativeArray<AntFood> food;   // leer = keine Ernährung
+        float starveSlow = 0;        // Ausgehungerte laufen bis zu so viel langsamer
+        NativeArray<AntGait> gait;
+        NativeArray<float> speed;
+
+        void Execute(int i);
+
+        /// Log-normal verteilte Dauer mit gegebenem Median (schief: viele kurze, wenige lange).
+        static float LogNormal(Random& rng, float median, float sigma);
+        static float Normal(Random& rng);
+    };
+
+    /// Körper einer Ameise in Weltkoordinaten (cm). Kopf, Brust, Hinterleib = Mittelpunkte der Körperteile.
+    struct AntBody
+    {
+        float3 head, thorax, gaster;
+        float3 up;               // Körper-Oben (zeigt vom Untergrund weg, an der Decke nach unten)
+        float travel = 0;        // gelaufener Weg in cm (für Schlängeln und Beine)
+        float lateral = 0;       // zufälliges seitliches Abweichen (cm)
+        float gaitPhase = 0;     // Dreifuß-Gang: 0..1
+        float antennaPhase = 0;  // Fühler-Schwingen
+        float3 contact;          // Kopf der nächsten Nestgenossin (für Fühler-Kontakt)
+        float contactDist = 0;   // Abstand dazu (cm), groß = niemand
+        float clearance = 0;     // Platz um die Brust (cm) – für enge Gänge
+        float scale = 0;         // Körpergröße (1 = Arbeiterin)
+        float speed = 0;         // geglättetes Tempo der Brust (cm/s)
+        float3 heading;          // Laufrichtung der Brust
+        float3 axisPrev;         // Körperachse im letzten Frame (Drehen auf der Stelle treibt die Beine)
+        float3 logPrev;          // logische Lage im letzten Frame
+        float vLog = 0;          // Tempo der logischen Lage (cm/s)
+        float neck = 0;          // Halswinkel (rad)
+        float stopT = 0;         // so lange steht sie schon (s)
+        float meetT = 0;         // > 0: Fühler-Kontakt mit der Ameise bei contact
+        float contactFacing = 0; // Skalarprodukt der Laufrichtungen mit der nächsten Nestgenossin (−1 = entgegen)
+        float4 antennaNoise;     // Zufall der Fühler: Gier links/rechts, Nick links/rechts
+        byte act = 0;            // laufende Kontakt-Handlung (FoodRole): Füttern, Trinken, Larve, Putzen
+        byte hungry = 0;         // 1 = hungrig: bettelt (Kopf höher, Fühler trommeln schneller)
+        float fill = 0;          // Kropf-Füllung 0..1 (voller Kropf = dicker Hinterleib)
+        uint frame = 0;
+        int init = 0;            // 0 = noch nicht aufgestellt
+    };
+
+    /// Körpermaße einer Arbeiterin (cm), werden mit AntBody.scale multipliziert.
+    struct AntShape
+    {
+        static constexpr float Length = 0.43f;      // Gesamtlänge
+        static constexpr float HeadToThorax = 0.115f;
+        static constexpr float ThoraxToGaster = 0.17f;
+        static constexpr float Ride = 0.05f;        // Abstand der Körpermitte zum Untergrund
+        static constexpr float Radius = 0.035f;     // für Kollision mit dem Boden
+        static constexpr float Spacing = 0.09f;     // so dicht kommen sich zwei Körperachsen höchstens
+        static constexpr float LegReach = 0.16f;    // seitliche Reichweite eines Fußes
+    };
+
+    /// Abstandsfeld aus den Bodenzellen: Abstand zum nächsten festen Material (Erde, lose Körner, Glas).
+    struct SoilField
+    {
+        GridInfo grid;
+        NativeArray<byte> cells;
+
+        bool Solid(int3 q) const
+        {
+            if (!grid.InBounds(q)) return grid.IsGlass(q);
+            return cells[grid.Index(q)] != CellType::Air;
+        }
+
+        /// Abstand von p zur nächsten festen Zelle (Kasten-Abstand) im Umkreis von 2 Zellen und die Richtung weg von ihr.
+        /// Kein fester Untergrund in Reichweite: dist = 2,5 Zellen, normal = (0,1,0).
+        float Distance(float3 p, float3& normal) const;
+    };
+
+    /// Räumliches Raster für Nachbarsuche der Körper (Zählsortierung, deterministisch).
+    /// Zelle 2 mm. Schritt 1: Zählen, 2: Präfixsumme, 3: Einsortieren (alles in BodyHashJob).
+    struct BodyHash
+    {
+        static constexpr float CellSize = 0.2f;
+        int mask = 0; // Tabellengröße - 1 (2er-Potenz)
+
+        static int Key(float3 p, int mask)
+        {
+            int3 c = int3(math::floor(p / CellSize));
+            return Key(c, mask);
+        }
+
+        static int Key(int3 c, int mask)
+        {
+            uint h = (uint)c.x * 73856093u ^ (uint)c.y * 19349663u ^ (uint)c.z * 83492791u;
+            return (int)(h & (uint)mask);
+        }
+    };
+
+    struct BodyHashJob
+    {
+        int mask = 0;
+        NativeArray<AntBody> bodies;
+        NativeArray<Ant> ants;
+        NativeArray<int> start;   // mask+2 Einträge
+        NativeArray<int> items;   // n Einträge
+
+        void Execute();
+    };
+
+    /// Körper je Ameise und Frame bewegen (nur Darstellung). Liest die Körper des letzten Frames (prev) und schreibt
+    /// die neuen (bodies).
+    struct BodyStepJob
+    {
+        static constexpr float NeckLimit = 0.6f;     // rad, ±35°
+        static constexpr float PetioleLimit = 0.45f; // rad, ±25°
+
+        MotionParams m;
+        float dt = 0;          // simulierte Sekunden seit dem letzten Frame
+        float time = 0;        // simulierte Zeit (für Schwingungen)
+        int mask = 0;
+        SoilField field;
+        NativeArray<Ant> ants;
+        NativeArray<AntGait> gait;
+        NativeArray<AntBody> prev;
+        NativeArray<int> hashStart;
+        NativeArray<int> hashItems;
+        NativeArray<AntFood> food;     // Ernährung (leer = aus)
+        NativeArray<Brood> brood;
+        NativeArray<float4> sources;   // Futterstellen (Zelle, Rest)
+        float cropCapacity = 0;
+        float begThreshold = 0;
+        NativeArray<AntBody> bodies;
+
+        void Execute(int i);
+
+        static void Push(float3 p, float r, const AntBody& o, float so, float3& push);
+        static void Add(float3 p, float r, float3 q, float rq, float3& push);
+        static float3 NoInto(float3 push, float3 n);
+        static float3 RotateToward(float3 from, float3 to, float maxAngle);
+        float3 Surface(float3 p, float ride, float3& n, float& dist);
+        static float Hash01(int i);
+        /// Zufallszahl ungefähr normalverteilt (Mittel 0, Streuung 1) je Ameise und Frame.
+        static float Gauss(int i, uint frame);
+        /// Glattes Rauschen -1..1 über die Zeit (für sehr langsame Bewegungen).
+        static float Smooth(int i, float t);
+    };
+
+    /// Verwaltet Gang (Sim-Tick) und Körper (Frame) aller Ameisen.
+    class AntMotion
+    {
+    public:
+        /// Einstellungen (gehören dem Aufrufer; bei nullptr in Init eigene Standardwerte). nullptr vor Init.
+        MotionSettings* Settings = nullptr;
+        NativeArray<AntGait> Gait;
+        /// Tempo-Faktor je Ameise für AntDecideJob (0 = steht, 1 = normal).
+        NativeArray<float> Speed;
+        NativeArray<AntBody> Bodies;
+        /// Ernährung, Futter-Teilen und gegenseitiges Putzen (deterministisch im Tick).
+        Nutrition Food;
+        /// Schrittweite des letzten Körper-Frames (s).
+        float LastDt = 0;
+
+        AntMotion() = default;
+        AntMotion(const AntMotion&) = delete;
+        AntMotion& operator=(const AntMotion&) = delete;
+        ~AntMotion() { Dispose(); }
+
+        void Init(MotionSettings* s, int antCount, uint seed);
+        /// Gang eines Ticks (vor den Ameisen-Jobs).
+        void ScheduleTick(float dt, AntSystem* colony, SoilSystem* soil);
+        /// Körper um dt simulierte Sekunden weiterbewegen (fürs Zeichnen, einmal je Frame). Erst nach den Sim-Jobs aufrufen.
+        void ScheduleBodies(float dt, AntSystem* colony, SoilSystem* soil);
+
+        float BodyTime() const { return bodyTime; }
+
+        void Dispose();
+
+    private:
+        std::shared_ptr<MotionSettings> ownSettings; // C#: new MotionSettings(), wenn s == null
+        NativeArray<AntBody> bodiesPrev;
+        NativeArray<int> hashStart, hashItems;
+        int hashMask = 0;
+        MotionParams mp;
+        float bodyTime = 0;
+        uint seed = 0;
+    };
+}

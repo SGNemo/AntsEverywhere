@@ -104,6 +104,8 @@ namespace Jobs
                 body = nullptr;
             }
 
+            ~Pool() { Stop(); }
+
             void Stop()
             {
                 {
