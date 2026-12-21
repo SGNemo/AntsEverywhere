@@ -71,7 +71,7 @@ namespace ColonyLab
         // ---- Schrift: 5x7 Pixel, Großbuchstaben, Ziffern, ein paar Zeichen. Umlaute werden ersetzt. ----
         public void Text(int x, int y, string s, uint rgb, int scale = 2)
         {
-            s = s.ToUpperInvariant().Replace("Ä", "AE").Replace("Ö", "OE").Replace("Ü", "UE").Replace("ß", "SS");
+            s = s.ToUpperInvariant().Replace("Ä", "AE").Replace("Ö", "OE").Replace("Ü", "UE").Replace("ß", "SS").Replace('–', '-').Replace('—', '-').Replace('≥', '>').Replace('≤', '<').Replace('~', '~').Replace('²', '2').Replace('³', '3');
             int cx = x;
             foreach (char ch in s)
             {
@@ -188,7 +188,7 @@ namespace ColonyLab
             A('=', 0, 0, 31, 0, 31, 0, 0); A('?', 14, 17, 1, 2, 4, 0, 4); A('!', 4, 4, 4, 4, 4, 0, 4);
             A('#', 10, 10, 31, 10, 31, 10, 10); A('>', 8, 4, 2, 1, 2, 4, 8); A('<', 2, 4, 8, 16, 8, 4, 2);
             A('_', 0, 0, 0, 0, 0, 0, 31); A('*', 0, 4, 21, 14, 21, 4, 0); A('³', 12, 2, 4, 2, 12, 0, 0); A('²', 12, 2, 4, 8, 14, 0, 0);
-            A('X', 17, 17, 10, 4, 10, 17, 17); A('|', 4, 4, 4, 4, 4, 4, 4); A('\'', 4, 4, 0, 0, 0, 0, 0);
+            A('X', 17, 17, 10, 4, 10, 17, 17); A('|', 4, 4, 4, 4, 4, 4, 4); A('[', 14, 8, 8, 8, 8, 8, 14); A(']', 14, 2, 2, 2, 2, 2, 14); A('~', 0, 0, 8, 21, 2, 0, 0); A('\'', 4, 4, 0, 0, 0, 0, 0);
             return d;
         }
     }
