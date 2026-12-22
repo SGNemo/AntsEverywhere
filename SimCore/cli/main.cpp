@@ -331,9 +331,28 @@ namespace
         TrafficParams tp;
         tp.laneAir = s.motion.laneAir;
         MotionParams mp = MotionParams::From(&s.motion);
+        // Draußen ohne Aufgabe (Heimweg nach dem Ablegen, nach erfolgloser Suche): Dauer je Ausflug, in 1-s-Schritten
+        std::vector<float> idleT(w.Ants.Ants.Length(), 0.0f);
+        std::vector<float> idleDone;
+        int idleOpenLong = 0;
+        auto idleOut = [&](int i) {
+            const Ant& a = w.Ants.Ants[i];
+            if (a.state != AntState::Explore && a.state != AntState::Rest) return false;
+            if (w.Ants.TaskState.Length() > i && w.Ants.TaskState[i].task != Task::Rest) return false;
+            return AntUtil::AtSurface(g, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell);
+        };
         for (long long done = 0; done < total; done += every)
         {
-            w.Step((int)std::min(every, total - done));
+            for (long long k = 0; k < std::min(every, total - done); k += 20)
+            {
+                w.Step((int)std::min<long long>(20, std::min(every, total - done) - k));
+                float dts = 20.0f * (float)SimWorld::TickSeconds;
+                for (int i = 0; i < (int)idleT.size(); i++)
+                {
+                    if (idleOut(i)) idleT[i] += dts;
+                    else if (idleT[i] > 0.0f) { idleDone.push_back(idleT[i]); idleT[i] = 0.0f; }
+                }
+            }
             std::fill(cnt.begin(), cnt.end(), 0);
             const NativeArray<Ant>& ants = w.Ants.Ants;
             for (int i = 0; i < ants.Length(); i++) if (ants[i].state != AntState::Unborn) cnt[tg.Index(ants[i].cell)]++;
@@ -377,6 +396,12 @@ namespace
         std::printf("  in überfülltem Gangstück: %.1f %%   mittlere Belegung/Kapazität: %.2f\n", 100.0 * over / std::max(1.0, samples), ratio / std::max(1.0, samples));
         std::printf("  draußen an einer Wand: %.0f %% von %.0f Proben (Doc: einzeln 66 %%)\n", 100.0 * atWall / std::max(1.0, outside), outside);
         std::printf("  Temperatur %.1f–%.1f °C, mittlerer Tempo-Faktor %.2f\n", tMin, tMax, tf / std::max(1.0, tfN));
+        for (float t : idleT) if (t > 600.0f) idleOpenLong++;
+        std::sort(idleDone.begin(), idleDone.end());
+        auto q = [&](double f) { return idleDone.empty() ? 0.0 : (double)idleDone[(size_t)(f * (idleDone.size() - 1))]; };
+        int over5 = 0; double sumT = 0; for (float t : idleDone) { if (t > 300.0f) over5++; sumT += t; }
+        std::printf("  draußen ohne Aufgabe: %zu Ausflüge, Median %.0f s, 90 %% %.0f s, längster %.0f s, über 5 min %d (Zeitanteil %.0f %%), am Ende noch über 10 min draußen %d\n",
+                    idleDone.size(), q(0.5), q(0.9), q(1.0), over5, 100.0 * [&]{ double l = 0; for (float t : idleDone) if (t > 300.0f) l += t; return sumT > 0 ? l / sumT : 0.0; }(), idleOpenLong);
         std::printf("  Lauftempo im Gang %.1f mm/s (%d Proben, Doc ruhig 7–8), draußen %.1f mm/s (%d Proben)\n", vIn / std::max(1, vInN), vInN, vOut / std::max(1, vOutN), vOutN);
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         return 0;
