@@ -127,7 +127,10 @@ namespace AntSim
         float power = p.restPower * body * (moving ? 1.0f + (p.walkFactor - 1.0f) * p.walkDuty : 1.0f) * f.climHeat;
         // Innendienst und Königin mit leerem Kropf werden still und sparen (Studien-Dokument: Verbrauch auf ein Drittel)
         // (Rolle nach Erfahrung: wer schon mehr als insideTrips Gänge hinter sich hat, bleibt Sammlerin, auch im Nest)
-        if (!forager && b.trips <= p.insideTrips && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * f.climHeat;
+        // Leer heißt: kaum Zucker im Kropf. Wasser vom Napf (waterLoad) zählt nicht, sonst verbrannte Innendienst mit einem
+        // Tropfen Wasser im Kropf sein Fett ungedrosselt (Test 10: verhungert nach 25–30 statt > 100 Tagen)
+        float sugarCrop = f.crop * math::saturate(cropMolar[i] / 0.5f);
+        if (!forager && b.trips <= p.insideTrips && sugarCrop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * f.climHeat;
         // Wintertraube: alle sitzen reglos und sparen genauso (Annahme), sonst reichen die Vorräte nicht bis zum Frühling
         if (!outside && world != nullptr && world->Year.Hibernating) power = p.restPower * body * p.emptyThrottle * f.climHeat;
         float need = power * dayStep;
