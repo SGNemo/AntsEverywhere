@@ -70,6 +70,7 @@ namespace AntSim
         byte want = 0;          // was sie sucht (ForageSource::Sugar ...)
         byte noProtein = 0;     // lässt auf diesem Gang Eiweiß liegen
         byte lost = 0;          // so oft hintereinander keine Spur gerochen
+        byte pushed = 0;        // gerade von einer Entgegenkommenden abgedrängt: an der Gabel nimmt sie den anderen Ast (Schritte, so lange gilt es)
         byte knowsWater = 0;    // war schon an der Wasserstelle
         int source = -1;        // Quelle, an der sie trank
         int commit = 0;         // so viele Schritte noch in dieser Richtung

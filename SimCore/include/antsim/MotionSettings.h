@@ -117,7 +117,8 @@ namespace AntSim
         float trafficWall = 2.0f;       // draußen: Schritt an einer Wand entlang so viel wahrscheinlicher (66 % an der Wand)
         float trafficWait = 0.6f;       // Chance, vor einem vollen Gangstück zu warten statt sich hineinzudrängen
         float trafficPush = 0.57f;      // Gegenverkehr: Chance je Zusammenstoß mit einer Entgegenkommenden, nach vorn in eine andere Zelle/einen anderen Ast auszuweichen (Dussutour 2004: γ = 0,571)
-        float trafficPushWidth = 2.0f;  // ... volle Chance bis zu dieser Gangbreite (mm), breiter ∝ 1/Breite (Annahme nach dem Term γ·a·Φ/w; auf 10 mm kaum Stöße)
+        float trafficPushWidth = 2.0f;  // ... volle Chance bis zu dieser Gangbreite (mm), breiter ∝ 1/Breite² (Annahme; auf 10 mm kaum Stöße)
+        float trafficPushTime = 3.0f;   // ... so lange (s) versperrt eine Entgegenkommende das Gangstück (Dussutour 2004: a = 0,1 mm·min, bei 2 mm Breite 3 s)
 
         // ---- Körper (nur Darstellung)
         float meander = 0.03f;          // Schlängeln beim Laufen: seitlicher Ausschlag in cm

@@ -582,7 +582,7 @@ namespace AntSim
 
         // Gegenverkehr (Dussutour 2004): Stößt sie im nächsten Feld auf eine Entgegenkommende, wird sie oft zur Seite gedrängt,
         // an einer Gabel in den anderen Ast. Nur nach vorn ausweichen (Umkehren ergibt im Paper keinen symmetrischen Verkehr).
-        if (pushOn && total > 0.0f && trafficGrid.Index(best) != trafficGrid.Index(c) && TrafficPush::Oncoming(flow, trafficGrid, self, best, bestDir) &&
+        if (pushOn && total > 0.0f && trafficGrid.Index(best) != trafficGrid.Index(c) && TrafficPush::Oncoming(flow, trafficGrid, best, bestDir) &&
             a.rng.NextFloat() < TrafficPush::Chance(tp, grid, cells, best, bestDir))
         {
             int blocked = trafficGrid.Index(best);
@@ -593,7 +593,7 @@ namespace AntSim
             {
                 if (trafficGrid.Index(candCell[k]) == blocked || trafficGrid.Index(candCell[k]) == trafficGrid.Index(c)) continue;
                 if (math::dot(math::normalizesafe(float3(candDir[k].x, 0.0f, candDir[k].z)), fwd) < 0.3f) continue; // vorwärts, nicht zurück
-                if (TrafficPush::Oncoming(flow, trafficGrid, self, candCell[k], candDir[k])) continue;
+                if (TrafficPush::Oncoming(flow, trafficGrid, candCell[k], candDir[k])) continue;
                 alt += candW[k];
                 if (a.rng.NextFloat() * alt < candW[k]) pick = k;
             }
@@ -607,6 +607,12 @@ namespace AntSim
                     float3 d = math::normalizesafe(float3(bestDir.x, 0.0f, bestDir.z));
                     if (math::lengthsq(d) > 0.25f) { m.dir = d; m.commit = math::max(m.commit, 8); m.forkCool = math::max(m.forkCool, 40); }
                 }
+            }
+            else if (mode == ModeForage && forage.on != 0 && self < forage.minds.Length())
+            {
+                // Hier ist kein Platz zum Ausweichen: Liegt die Gabel noch vor ihr, wählt sie dort den anderen Ast (ForageView::FollowTrail)
+                forage.minds[self].pushed = 15;
+                forage.minds[self].commit = 0;
             }
         }
 

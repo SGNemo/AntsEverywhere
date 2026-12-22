@@ -61,10 +61,12 @@ namespace AntSim
     /// Gegenverkehr (Dussutour 2004): wer läuft in welchem Feld wohin. Vom TrafficCountJob geschrieben, in AntDecideJob gelesen.
     struct TrafficFlow
     {
-        NativeArray<int> who;    // je Feld: zuletzt gezählte Ameise (−1 = keine; gilt nur, wenn at[who] noch dieses Feld ist)
-        NativeArray<int> at;     // je Ameise: ihr Feld beim Zählen (−1 = keins)
-        NativeArray<float2> dir; // je Ameise: Laufrichtung waagerecht beim Zählen
-        bool IsCreated() const { return who.IsCreated() && at.IsCreated() && dir.IsCreated(); }
+        static constexpr int Dirs = 8; // Laufrichtungen zu je 45°
+        NativeArray<int> seen;   // je Feld und Richtung: Takt, in dem dort zuletzt eine Ameise so lief
+        int now = 0;             // Takt der letzten Zählung
+        int hold = 1;            // so viele Takte versperrt eine Entgegenkommende das Feld
+        bool IsCreated() const { return seen.IsCreated(); }
+        static int Dir(float2 d) { return (int)math::round(math::atan2(d.y, d.x) / (0.25f * math::PI_F)) & (Dirs - 1); }
     };
 
     /// Zusammenstoß mit Entgegenkommenden an einer Gabel (Dussutour et al. 2004, Nature 428:70): Begegnet eine Ameise am
@@ -72,10 +74,11 @@ namespace AntSim
     /// Steigung 0,571). Kehrt sie stattdessen um, entsteht kein symmetrischer Verkehr (Paper), also nur Ausweichen nach vorn.
     struct ANTSIM_API TrafficPush
     {
-        /// Läuft im Feld von n eine andere Ameise gegen die Richtung `dir`?
-        static bool Oncoming(const TrafficFlow& f, const TrafficGrid& tg, int self, int3 n, float3 dir);
-        /// Chance, gedrängt zu werden: push bis pushWidth, breiter ∝ pushWidth / Breite (Paper: Term γ·a·Φ/w; auf 10 mm
-        /// "practically never observed"). Breite = freie Zellen quer zur Laufrichtung in Höhe von n.
+        /// Lief im Feld von n in den letzten `hold` Takten eine Ameise gegen die Richtung `dir` (±45°)? Die Dauer steckt im Paper in
+        /// a = 0,1 mm·min: bei 2 mm Breite wirkt eine Entgegenkommende rund 3 s.
+        static bool Oncoming(const TrafficFlow& f, const TrafficGrid& tg, int3 n, float3 dir);
+        /// Chance, gedrängt zu werden: push bis pushWidth, breiter ∝ (pushWidth / Breite)² (Paper: Term γ·a·Φ/w, auf
+        /// 10 mm aber "practically never observed"; das Quadrat ist Annahme). Breite = freie Zellen quer zur Laufrichtung in Höhe von n.
         static float Chance(const TrafficParams& t, const GridInfo& g, const NativeArray<byte>& cells, int3 n, float3 dir);
     };
 
@@ -86,8 +89,8 @@ namespace AntSim
         NativeArray<Ant> ants;   // [ReadOnly]
         NativeArray<byte> count;
         NativeArray<int> at;     // Feld je Ameise vom letzten Zählen (−1 = keins); nur diese werden wieder abgezogen
-        NativeArray<int> who;    // optional: je Feld zuletzt gezählte Ameise (Gegenverkehr)
-        NativeArray<float2> dir; // optional: je Ameise Laufrichtung
+        NativeArray<int> seen;   // optional: siehe TrafficFlow (Gegenverkehr)
+        int now = 0;
 
         void Execute();
     };

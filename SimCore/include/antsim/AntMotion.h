@@ -338,9 +338,9 @@ namespace AntSim
         NativeArray<byte> Traffic;
         NativeArray<int> trafficAt;
         /// Gegenverkehr: zuletzt gezählte Ameise je Feld und Laufrichtung je Ameise (Traffic.h, TrafficFlow).
-        NativeArray<int> trafficWho;
-        NativeArray<float2> trafficDir;
-        TrafficFlow Flow() const { TrafficFlow f; f.who = trafficWho; f.at = trafficAt; f.dir = trafficDir; return f; }
+        NativeArray<int> trafficSeen;
+        int trafficNow = 0;
+        TrafficFlow Flow() const;
         void DisposeTraffic();
         TrafficParams TrafficP() const;
         NativeArray<AntBody> Bodies;
