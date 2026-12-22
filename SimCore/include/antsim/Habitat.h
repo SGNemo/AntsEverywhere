@@ -81,25 +81,70 @@ namespace AntSim
     };
 
     /// Eine Blattlaus am Stängel. cell = Luftzelle, in der sie sitzt, normal zeigt vom Stängel weg.
+    /// Sitzt an der Stelle (ang, h) des Stängels: Winkel um die Achse, Höhe in Zellen über Item(Plant).pos. Die Tiere
+    /// halten Abstand nach Körpergröße (dichte, unregelmäßige Kolonie) und ziehen ab und zu ein Stück um.
     struct Aphid
     {
         int3 cell;
         float3 normal;
+        float ang = 0, h = 0;       // Sitzplatz
+        float va = 0, vh = 0;       // Zellen/s um den Stängel und nach oben
+        float goalAng = 0, goalH = 0, walk = 0; // zieht um: Ziel und Restzeit (s)
+        float turn = 0;             // Körper gedreht gegen "Kopf nach unten" (rad)
+        /// Körperlänge in Zellen (1 Zelle = 1 mm), wächst bis zum erwachsenen Tier.
+        float Length() const { return 1.6f * math::clamp(0.45f + 0.55f * ageDays / 7.0f, 0.45f, 1.0f); }
         float drop = 0;       // Honigtau, der gerade abgegeben werden kann (µl)
         float ageDays = 0;    // Kolonietage
         float tapped = 1e6f;  // s seit dem letzten Betasten (für die Darstellung)
         byte alive = 0;
     };
 
-    /// Ein Beutestück auf dem Teller (mg = 0: Platz frei).
+    struct PreyState
+    {
+        static constexpr byte Walk = 0;
+        static constexpr byte Rest = 1;
+        static constexpr byte Groom = 2;  // putzt sich
+        static constexpr byte Air = 3;    // springt oder wird vom Halter hineingegeben
+        static constexpr byte Held = 4;   // von Ameisen gepackt, wehrt sich
+        static constexpr byte Dead = 5;   // liegt still, wird zerlegt oder heimgetragen
+    };
+
+    /// Ein Futterinsekt (mg = 0: Platz frei). Es läuft lebend herum, bis Ameisen es packen und töten (HabitatPrey.cpp).
+    /// Flugunfähige Fruchtfliegen und kleine Grillen gibt es im Handel genau dafür.
     struct Prey
     {
+        float3 pos;           // x, z in Zellen (ganze Zahl = Zellmitte), y = Höhe der Bodenoberfläche (Zellkante)
+        float3 vel;           // nur in der Luft: Zellen/s
+        float yaw = 0;        // Blickrichtung (sin, 0, cos)
+        float goalYaw = 0;
+        float timer = 0;      // s bis zum nächsten Entschluss
+        float life = 0;       // so viele Ameisen-Sekunden Gegenwehr noch
+        float loose = 0;      // s, seit niemand mehr festhält
+        float away = 0;       // s, die es noch vor einer Ameise davonläuft
+        int grip = 0;         // Ameisen, die in diesem Tick festhalten
+        int holders = 0;      // ... im letzten Tick
+        byte state = PreyState::Walk;
+        bool Alive() const { return mg > 0.0f && state != PreyState::Dead; }
         int3 cell;
         int kind = 0;
         float mg = 0;         // noch da (Trockenmasse)
         float full = 0;       // am Anfang
-        float ageDays = 0;    // liegt so viele Kolonietage (Schimmel)
+        float ageDays = 0;    // so viele Kolonietage im Terrarium, nach dem Tod ab da (Schimmel)
         float refill = 0;     // Platz frei: s bis zum Nachlegen
+        byte placed = 0;      // 1 = vom Halter hingelegt: Reste werden nicht weggeräumt und können schimmeln
+    };
+
+    /// Futterinsekt, wie man es sieht (weich zwischen den Ticks, auf der sichtbaren Oberfläche). Rechnet PoseInsects.
+    struct InsectBody
+    {
+        float3 feet;          // Punkt am Boden unter der Mitte (cm, Sim-Achsen)
+        float3 fwd, up;
+        static constexpr int Spine = 6;
+        float3 spine[Spine];  // Mehlwurm: Bodenpunkte vom Kopf bis zum Hinterende, jeder folgt dem davor
+        float walked = 0;     // cm Weg (Beintakt)
+        float speed = 0;      // cm/s
+        float dead = 0;       // 0..1 auf die Seite gefallen
+        byte init = 0;
     };
 
     /// Eine Säule eines festen Deko-Teils: Lage zur Mitte, erste feste und erste freie Zelle relativ zur Bodenhöhe.
@@ -135,7 +180,10 @@ namespace AntSim
         static constexpr int WaterVisits = 10; // so oft hat eine Ameise an der Wasserschale zu trinken begonnen
         static constexpr int GuardShifts = 11; // Wachen, die an den Läusen begonnen haben
         static constexpr int Guards = 12;      // gerade auf Wache an den Läusen
-        static constexpr int Count = 13;
+        static constexpr int PreyTries = 13;   // Fangversuche an lebender Beute
+        static constexpr int PreyEscapes = 14; // hat sich wieder losgerissen
+        static constexpr int PreyKills = 15;
+        static constexpr int Count = 16;
     };
 
     class ANTSIM_API Habitat
@@ -143,7 +191,7 @@ namespace AntSim
     public:
         static constexpr int MaxItems = 16;
         static constexpr int HeatCell = 10;   // Wärmegitter: 10 Sandzellen (1 cm)
-        static constexpr int MaxPrey = 8;
+        static constexpr int MaxPrey = 12;
         static constexpr float AphidAdultDays = 7.0f; // davor halbe Menge Honigtau
 
         const HabitatSettings* Settings = nullptr;
@@ -152,6 +200,9 @@ namespace AntSim
         NativeArray<HabitatItem> Items;       // Platz kind - 1, kind None = frei
         NativeArray<Aphid> Aphids;
         NativeArray<Prey> PreyItems;
+        NativeArray<InsectBody> Insects;      // zu PreyItems, nur Darstellung
+        float InsectTime = 0;                 // s Anzeigezeit (kleine Bewegungen)
+        float PreyWanted = 1.0f;              // 0..1 Eiweißhunger der Kolonie (setzt Foraging)
         std::vector<DecoItem> Deco;           // Steine und Rinden (decoOn), fest gesetzt
         /// Je Spalte (x + sizeX·z): 0 = begehbar, sonst Höhe der Flüssigkeit (erste freie Zelle darüber).
         NativeArray<int> Liquid;
@@ -225,6 +276,14 @@ namespace AntSim
         float EatAphid(int i);
         /// Nächstes Beutestück in Reichweite, -1 = keines.
         int FindPrey(int3 c, float maxDist = 2.5f) const;
+        /// Fangversuch an Beute i: true = gepackt (oder schon tot). Sonst flieht das Tier.
+        bool Grab(int i, Random& r);
+        /// Festhalten, jeden Tick aufrufen: 0 = entwischt oder weg, 1 = lebt noch, 2 = tot.
+        int Hold(int i);
+        /// Futterinsekten für das Bild nachführen (nach dem Abstandsfeld des Bodens, dt = Bildzeit).
+        void PoseInsects(const SoilSdf& sdf, float dt);
+        /// Mitte (Zellen) der Laus auf der Stängelachse in ihrer Höhe und Richtung nach außen.
+        float3 AphidDir(const Aphid& a) const { return float3(math::cos(a.ang), 0.0f, math::sin(a.ang)); }
         /// Schneidet bis zu mg vom Beutestück ab, gibt die wirkliche Menge zurück.
         float TakePrey(int i, float mg);
         int AphidCount() const { int n = 0; for (int i = 0; i < Aphids.Length(); i++) n += Aphids[i].alive; return n; }
@@ -261,6 +320,15 @@ namespace AntSim
         void Season(double days);
         void GrowAphids(double days, double seconds, double book);
         void AddAphid();
+        void SeatAphid(Aphid& a) const;
+        void SpreadAphids(float dt);          // Abstand halten und Umzüge (einmal je s)
+        void MoveAphids(float dt);
+        void MovePrey(SimWorld& w, float dt);
+        void NewPrey(Prey& p, int kind, bool drop, bool atPlate);
+        void KillPrey(Prey& p);
+        bool Hop(Prey& p, float yaw);
+        bool PreyMay(float x, float z, float fromY) const;
+        float PreyGround(float x, float z) const;
         void GuardAphids(SimWorld& w);
         float LarvaBrake() const;
         void Restock(float dt, double days);

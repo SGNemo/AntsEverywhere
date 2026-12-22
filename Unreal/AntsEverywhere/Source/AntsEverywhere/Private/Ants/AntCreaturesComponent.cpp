@@ -161,7 +161,7 @@ void UAntCreaturesComponent::EnsureBuilt()
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCanEverAffectNavigation(false);
-		C->SetCastShadow(bCastShadows && Part != AntVis::Part::Honey && Part != AntVis::Part::Wings);
+		C->SetCastShadow(bCastShadows && Part != AntVis::Part::Honey && Part != AntVis::Part::Wings && Part != AntVis::Part::FlyWing);
 		C->NumCustomDataFloats = 4;
 		UMaterialInterface* Mat = nullptr;
 		switch (AntVis::MaterialGroup(Part))

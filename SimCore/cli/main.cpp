@@ -17,6 +17,9 @@
 //   antsim ernaehrung [--seed N] [--hours H] [--old] [--set ...]
 //        Energiebilanz je Tier (Studien-Dokument): Verbrauch J/Kolonietag je Rolle, Fett, Wasser, Kropf, Eiweiß,
 //        Larven-Futterstand, Trinken/Melken/Beute. --old = Hungerprobe: Halter nimmt Zucker, Beute und Läuse weg.
+//   antsim gleich [--seed N] [--hours H] [--serial] [--set ...]
+//        Reproduzierbarkeit: zwei Welten mit gleichem Seed im Gleichschritt; meldet den ersten Zeitpunkt, an dem sich
+//        Zustands-Felder unterscheiden, und welche. --serial: die zweite Welt rechnet ohne Parallelität.
 //   antsim aufgaben [--seed N] [--hours H] [--set ...]
 //        Aufgabenwahl: Zeitanteil je Aufgabe und Rolle, Larvenhunger, Kälteverhalten (cli/tasks.cpp).
 //   antsim params   alle einstellbaren Werte mit Standard
@@ -175,6 +178,63 @@ namespace
         return 0;
     }
 
+    /// Zwei Welten mit gleichem Seed im Gleichschritt: erster Unterschied in den Zustands-Feldern (alle 10 s geprüft).
+    int Gleich(const Options& o)
+    {
+        Settings s1, s2;
+        if (!MakeSettings(o, s1) || !MakeSettings(o, s2)) return 2;
+        SimWorld A, B;
+        A.Init(&s1.soil, &s1.ants, o.seed, &s1.motion);
+        B.Init(&s2.soil, &s2.ants, o.seed, &s2.motion);
+        long long total = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
+        const bool parallel = true; // erste Welt immer parallel (wie im Spiel)
+        std::string diff;
+        auto cmp = [&](const char* name, const void* a, const void* b, size_t bytes, size_t elem) {
+            if (std::memcmp(a, b, bytes) == 0) return;
+            const char* x = (const char*)a; const char* y = (const char*)b;
+            size_t i = 0; while (i < bytes && x[i] == y[i]) i++;
+            char buf[96]; std::snprintf(buf, sizeof buf, " %s[%zu]", name, i / elem); diff += buf;
+        };
+#define GLEICH_ARR(n, a, b) if (a.IsCreated() && b.IsCreated() && a.Length() == b.Length()) cmp(n, a.data, b.data, sizeof(a[0]) * (size_t)a.Length(), sizeof(a[0]))
+        for (long long done = 0; done < total;)
+        {
+            int n = (int)(20 < total - done ? 20 : total - done);
+            Jobs::Parallel = parallel; A.Step(n);
+            Jobs::Parallel = parallel && !o.serial; B.Step(n);
+            Jobs::Parallel = parallel;
+            done += n;
+            if (done % 200 != 0 && done < total) continue;
+            diff.clear();
+            GLEICH_ARR("Soil.Cells", A.Soil.Cells, B.Soil.Cells); GLEICH_ARR("Soil.Moisture", A.Soil.Moisture, B.Soil.Moisture);
+            GLEICH_ARR("Soil.Fill", A.Soil.Fill, B.Soil.Fill);
+            for (int i = 0; i < A.Ants.Ants.Length(); i++)
+            {
+                const Ant& x = A.Ants.Ants[i]; const Ant& y = B.Ants.Ants[i];
+                if (std::memcmp(&x.cell, &y.cell, sizeof x.cell) || x.state != y.state || std::memcmp(&x.progress, &y.progress, 4) ||
+                    std::memcmp(&x.heading, &y.heading, sizeof x.heading) || std::memcmp(&x.age, &y.age, 4))
+                { diff += " Ants[" + std::to_string(i) + "]"; break; }
+            }
+            GLEICH_ARR("DigPher", A.Ants.DigPher, B.Ants.DigPher); GLEICH_ARR("TrailPher", A.Ants.TrailPher, B.Ants.TrailPher);
+            GLEICH_ARR("BuildPher", A.Ants.BuildPher, B.Ants.BuildPher); GLEICH_ARR("PherBlocks", A.Ants.PherBlocks, B.Ants.PherBlocks);
+            GLEICH_ARR("Chambers", A.Ants.Chambers, B.Ants.Chambers); GLEICH_ARR("DistOut", A.Ants.DistOut, B.Ants.DistOut);
+            GLEICH_ARR("DistRest", A.Ants.DistRest, B.Ants.DistRest); GLEICH_ARR("DistBrood", A.Ants.DistBrood, B.Ants.DistBrood);
+            GLEICH_ARR("ExitMark", A.Ants.ExitMark, B.Ants.ExitMark); GLEICH_ARR("Crowd", A.Ants.Crowd, B.Ants.Crowd);
+            GLEICH_ARR("FoodTrail", A.Ants.FoodTrail, B.Ants.FoodTrail); GLEICH_ARR("Recruit", A.Ants.Recruit, B.Ants.Recruit);
+            GLEICH_ARR("TaskStim", A.Ants.TaskStim, B.Ants.TaskStim); GLEICH_ARR("Stats", A.Ants.Stats, B.Ants.Stats);
+            GLEICH_ARR("CarryLoads", A.Ants.CarryLoads, B.Ants.CarryLoads); GLEICH_ARR("Huddle", A.Ants.Huddle, B.Ants.Huddle);
+            GLEICH_ARR("GaitSpeed", A.Ants.GaitSpeed, B.Ants.GaitSpeed);
+            if (!diff.empty())
+            {
+                std::printf("Erster Unterschied bei Tick %lld (%.3f h):%s\n", done, done * SimWorld::TickSeconds / 3600.0, diff.c_str());
+                return 1;
+            }
+            if (done % 72000 == 0) { std::fprintf(stderr, "  gleich bis %.1f h\n", done * SimWorld::TickSeconds / 3600.0); }
+        }
+#undef GLEICH_ARR
+        std::printf("Gleich über %.2f h (Seed %u%s)\n", o.hours, o.seed, o.serial ? ", zweite Welt ohne Parallelität" : "");
+        return 0;
+    }
+
     int Run(const Options& o)
     {
         Settings s;
@@ -221,6 +281,7 @@ namespace
             const auto& hs = w.Habitat.Stats;
             std::printf("Umgebung: %d Entnahmen, %d Trinkvorgänge, %d Läuse, %d betastet, %d Beutestücke, %d Körner weggewischt\n", hs[HabitatStat::Drinks],
                         w.Motion.Food.Stats[FoodStat::Drinks], w.Habitat.AphidCount(), hs[HabitatStat::Taps], hs[HabitatStat::PreyCuts], hs[HabitatStat::GrainsWiped]);
+            std::printf("Jagd: %d Fangversuche, %d losgerissen, %d getötet, %d neu gekommen; Eiweißhunger zuletzt %.2f\n", hs[HabitatStat::PreyTries], hs[HabitatStat::PreyEscapes], hs[HabitatStat::PreyKills], hs[HabitatStat::Refills], w.Habitat.PreyWanted);
             double wet = 0; float dry = 1; int nw = 0;
             for (int i = 1; i < w.Bio.Length(); i++)
                 if (w.Ants.Ants[i].state != AntState::Unborn) { wet += w.Bio[i].water; dry = math::min(dry, w.Bio[i].water); nw++; }
@@ -343,6 +404,7 @@ namespace
                     "FettI", "FettS", "Wass", "rF", "Kropf", "Sätt", "Eiw", "LarvF", "Trink", "Diät", "tHu", "tDu");
         for (long long done = 0; done < total; done += every)
         {
+            if (hunger) w.Habitat.Keeper(KeeperAction::Water, 1.0f); // Hungerprobe: Wasser bleibt voll (Studien-Dokument: nur Futter fehlt)
             w.Step((int)std::min(every, total - done));
             double sum[2] = {0, 0}, fat[2] = {0, 0}, hum = 0, pupaSips = 0, water = 0, crop = 0, res = 0, prot = 0; int cnt[2] = {0, 0}, all = 0;
             for (int i = 0; i < n; i++)
@@ -364,6 +426,31 @@ namespace
                         all ? crop / all : 0.0, all ? res / all : 0.0, all ? prot / all : 0.0, nl ? lf / nl : 0.0, w.Motion.Food.Stats[FoodStat::Drinks], w.Year.DietRatio, w.Year.DeadHunger, w.Year.DeadThirst);
             (void)sum;
             pupaTotal += pupaSips;
+            if (std::getenv("ANTSIM_OUTSTATES"))
+            {
+                int st[8] = {0}, task[32] = {0};
+                for (int i = 0; i < n; i++)
+                {
+                    const Ant& a = w.Ants.Ants[i];
+                    if (a.state == AntState::Unborn || a.state == AntState::Queen || !AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell)) continue;
+                    st[a.state & 7]++;
+                    if (w.Ants.TaskState.Length() > i) task[w.Ants.TaskState[i].task & 31]++;
+                }
+                static std::vector<int> streak; streak.resize(n, 0);
+                int longE = 0, maxS = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    const Ant& a = w.Ants.Ants[i];
+                    bool e = a.state == AntState::Explore && AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell);
+                    streak[i] = e ? streak[i] + 1 : 0;
+                    if (streak[i] >= 2) longE++;
+                    maxS = std::max(maxS, streak[i]);
+                }
+                std::printf("        E draußen seit >=2 Proben: %d (längste %d Proben à 5 min)\n", longE, maxS);
+                std::printf("        draußen nach Zustand E%d C%d R%d F%d B%d L%d | Aufgabe", st[0], st[1], st[3], st[5], st[6], st[7]);
+                for (int t = 0; t < 32; t++) if (task[t]) std::printf(" %d:%d", t, task[t]);
+                std::printf("\n");
+            }
         }
         // Verbrauch je Tier und Kolonietag (nur in der Hungerprobe eindeutig: kein Zufluss)
         double days = std::max(1e-6, w.Clock.day - day0);
@@ -584,6 +671,7 @@ int main(int argc, char** argv)
     int rc = 2;
     if (cmd == "trace") rc = Trace(o);
     else if (cmd == "run") rc = Run(o);
+    else if (cmd == "gleich") rc = Gleich(o);
     else if (cmd == "bodies") rc = Bodies(o);
     else if (cmd == "habitat") { Settings s; if (MakeSettings(o, s)) rc = HabitatCheck(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "verkehr") rc = Verkehr(o);
