@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 17  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 18  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -409,12 +409,22 @@ def glass_material():
     MEL.connect_material_expressions(sub, "", div, "A")
     MEL.connect_material_expressions(div, "", sat, "")
     op = expr(m, unreal.MaterialExpressionMultiply, -350, 100)
-    op.set_editor_property("const_b", 0.03)
+    # Von vorn fast unsichtbar, bei streifendem Blick deckender: so sieht man auch das runde Glas vor der Erde
+    fr = expr(m, unreal.MaterialExpressionFresnel, -900, 0)
+    setp(fr, "exponent", 4.0)
+    setp(fr, "base_reflect_fraction", 0.0)
+    edge = expr(m, unreal.MaterialExpressionMultiply, -700, 0)
+    edge.set_editor_property("const_b", 0.17)
+    MEL.connect_material_expressions(fr, "", edge, "A")
+    base = expr(m, unreal.MaterialExpressionAdd, -520, 0)
+    base.set_editor_property("const_b", 0.03)
+    MEL.connect_material_expressions(edge, "", base, "A")
     MEL.connect_material_expressions(sat, "", op, "A")
+    MEL.connect_material_expressions(base, "", op, "B")
     sp = expr(m, unreal.MaterialExpressionMultiply, -350, 300)
     sp.set_editor_property("const_b", 0.25)
     MEL.connect_material_expressions(sat, "", sp, "A")
-    MEL.connect_material_property(const3(m, (0.9, 0.95, 0.95), -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(const3(m, (0.72, 0.84, 0.82), -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
     MEL.connect_material_property(const1(m, 0.05, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(sp, "", unreal.MaterialProperty.MP_SPECULAR)
@@ -585,8 +595,8 @@ def build():
     tube_material()
     # Rahmenloses Glasbecken: grünliche Schnittkanten, milchige Silikonfugen (AAntTerrarium::BuildStaticParts)
     # Deckend und nicht ganz glatt: durchsichtig und spiegelglatt funkelten die schmalen Flächen bunt.
-    simple_material("M_Glaskante", (0.07, 0.24, 0.19), 0.25, 0.5, instanced=False)
-    simple_material("M_Silikon", (0.36, 0.42, 0.41), 0.45, 0.4, instanced=False)
+    simple_material("M_Glaskante", (0.012, 0.06, 0.047), 0.18, 0.5, instanced=False)
+    simple_material("M_Silikon", (0.10, 0.13, 0.125), 0.4, 0.4, instanced=False)
     heatmat_material()
     m_zimmer = backdrop_material(hdri) if hdri is not None else None
     try:

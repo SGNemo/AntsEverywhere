@@ -574,7 +574,7 @@ void AAntTerrarium::BuildStaticParts()
 			for (int32 sx = -1; sx <= 1; sx += 2)
 			{
 				Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * (ox + Over - Cut * 0.5f), h * 0.5f, pz), float3(Cut, h, Slim), Edge, false));
-				Boxes.Add(Box(TEXT("Silikon"), float3(cx + sx * (w * 0.5f + glass * 0.5f), h * 0.5f, sz * d * 0.5f), float3(Slim, h - 0.02f, 0.05f), Seam, false));
+				Boxes.Add(Box(TEXT("Silikon"), float3(cx + sx * (w * 0.5f + glass * 0.5f), h * 0.5f, sz * d * 0.5f), float3(glass * 0.5f, h - 0.02f, 0.05f), Seam, false));
 			}
 		}
 		for (int32 sx = -1; sx <= 1; sx += 2)
