@@ -74,7 +74,7 @@ int ClimateCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
         auto at = [&](float fx, float fz) { int x = (int)(fx * g.size.x), z = (int)(fz * g.size.z); return w.Habitat.GroundTemperature(int3(x, w.Soil.InitialHeight[g.Column(int3(x, 0, z))] - d, z)); };
         std::printf("   %3d  %.1f  %.1f  %.1f\n", d, at(ants.habitat.lampX, ants.habitat.lampZ), at(0.6f, 0.4f), at(ants.habitat.wetX, ants.habitat.wetZ));
     }
-    // Versuch Befeuchten: alles trocknet aus, der Halter gießt um eine andere Kammer. Folgt die Brut?
+    // Versuch Befeuchten: die Puppenkammer trocknet aus (gerade noch ohne zu bröckeln), um eine andere Kammer ist es nass. Folgt die Brut?
     // (Vergleich ohne Feuchte-Wirkung: --set broodDry=0)
     int from = w.Ants.Stats[AntStat::PupaChamber], to = -1;
     for (int k = 1; k < w.Ants.Chambers.Length(); k++)
@@ -95,27 +95,28 @@ int ClimateCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
             if (t == CellType::Soil || t == CellType::Loose) w.Soil.Moisture[g.Index(q)] = level;
         }
     };
-    auto inWet = [&]()
+    auto inPlace = [&](int k) // Anteil der Puppen in Kammer k
     {
         int n = 0, in = 0;
         for (int i = 0; i < w.Ants.BroodItems.Length(); i++)
         {
             const Brood& br = w.Ants.BroodItems[i];
             if (br.stage != Brood::Pupa) continue;
-            n++; in += math::length(float3(br.cell - int3(w.Ants.Chambers[to].xyz()))) < 14.0f;
+            n++; in += ChamberUtil::Inside(br.cell, w.Ants.Chambers[k], w.Ants.ChamberShape[k]);
         }
         return n > 0 ? 100.0 * in / n : 0.0;
     };
-    w.Soil.DryOut(); soak(to, 0.5f);
-    double before = inWet();
+    if (from > 0) soak(from, 0.17f);
+    soak(to, 0.5f);
+    double before = inPlace(to);
     std::printf("Befeuchten: Kammer %d trocken (Luft %.2f), Kammer %d nass (%.2f)\n", from, w.Habitat.HumidityAt(w, int3(w.Ants.Chambers[math::max(0, from)].xyz()), false),
                 to, w.Habitat.HumidityAt(w, int3(w.Ants.Chambers[to].xyz()), false));
-    std::printf("   min  Puppenkammer  Puppen dort %%  getragen\n   %3d  %6d  %12.0f\n", 0, from, before);
+    std::printf("   min  Puppenkammer  in der nassen %%  in der trockenen %%  getragen\n   %3d  %12d  %15.0f  %18.0f\n", 0, from, before, inPlace(math::max(0, from)));
     moved0 = w.Ants.Stats[AntStat::BroodMoved];
     for (int i = 1; i <= 60; i++)
     {
-        w.Step(1200); soak(to, 0.5f); if (from > 0) soak(from, 0.11f);
-        if (i % 10 == 0) std::printf("   %3d  %6d  %12.0f  %8d\n", i, w.Ants.Stats[AntStat::PupaChamber], inWet(), w.Ants.Stats[AntStat::BroodMoved] - moved0);
+        w.Step(1200); soak(to, 0.5f); if (from > 0) soak(from, 0.17f);
+        if (i % 10 == 0) std::printf("   %3d  %12d  %15.0f  %18.0f  %8d\n", i, w.Ants.Stats[AntStat::PupaChamber], inPlace(to), inPlace(math::max(0, from)), w.Ants.Stats[AntStat::BroodMoved] - moved0);
     }
     return 0;
 }
