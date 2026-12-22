@@ -45,6 +45,7 @@ namespace AntSim
         float homeSaturation = 50.0f;   // nach so vielen Passagen je Zelle gesättigt, verfliegt nicht
         // --- Was sie holt außer Zuckerwasser
         bool seekWater = true;
+        float leanFat = 1.5f;             // unter so viel Fett (J × Größe³) und mit leerem Kropf zählt ein Tier als hungernd und die Kolonie holt mehr Beute (Annahme)
         bool seekProtein = true;
         bool seekAphids = true;        // Honigtau an der Blattlauspflanze
         bool fetchWater = true;         // trockene Brutkammer: Wasser holen und die Wände anfeuchten
