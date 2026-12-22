@@ -332,26 +332,41 @@ void AAntTerrarium::EndPlay(const EEndPlayReason::Type Reason)
 	Super::EndPlay(Reason);
 }
 
+void AAntTerrarium::FillSettings(AntSim::SoilSettings& Soil, AntSim::AntSettings& Ants, AntSim::MotionSettings& Motion) const
+{
+	if (AntCount > 0) Ants.antCount = AntCount;
+	Ants.colonyGrows = bColonyGrows;
+	Ants.nestStart = NestStart == EAntNestStart::Zufaellig ? AntSim::NestStart::Zufaellig : AntSim::NestStart::Vorne;
+	Ants.year.colonyCanDie = bColonyCanDie;
+	Soil.roundGlass = bRoundGlass;
+	for (const TPair<FString, FString>& KV : SettingOverrides)
+	{
+		std::string Err;
+		if (!::ApplySetting(Soil, Ants, Motion, TCHAR_TO_UTF8(*KV.Key), TCHAR_TO_UTF8(*KV.Value), Err))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[AntsEverywhere] Wert %s: %s"), *KV.Key, UTF8_TO_TCHAR(Err.c_str()));
+		}
+	}
+	if (bFoundingStart)
+	{
+		// wie AntSim::FoundingTube::Apply: genau die Tiere aus dem Glas
+		Ants.year.startStage = 1;
+		Ants.year.tubeDays = FoundingDays;
+		Ants.year.startSkipDays = 0.f;
+	}
+}
+
 void AAntTerrarium::InitSimulation()
 {
 	FreeSim();
 	if (Habitat) Habitat->ResetLayout();
 	Sim = new FAntSimState();
 	FAntSimState& S = *Sim;
-	if (AntCount > 0) S.Ants.antCount = AntCount;
-	else AntCount = S.Ants.antCount;
-	S.Ants.colonyGrows = bColonyGrows;
-	S.Ants.nestStart = NestStart == EAntNestStart::Zufaellig ? AntSim::NestStart::Zufaellig : AntSim::NestStart::Vorne;
-	S.Soil.roundGlass = bRoundGlass;
+	if (AntCount <= 0) AntCount = S.Ants.antCount;
+	FillSettings(S.Soil, S.Ants, S.Motion);
 	if (DetailDistance <= 0.f) DetailDistance = S.Motion.detailDistance;
 
 	uint32 Seed = NestNumber != 0 ? (uint32)NestNumber : (uint32)FMath::RandRange(1, 999999);
-	for (const TPair<FString, FString>& KV : SettingOverrides)
-	{
-		std::string Err;
-		if (!::ApplySetting(S.Soil, S.Ants, S.Motion, TCHAR_TO_UTF8(*KV.Key), TCHAR_TO_UTF8(*KV.Value), Err))
-			UE_LOG(LogTemp, Warning, TEXT("[AntsEverywhere] Wert %s: %s"), *KV.Key, UTF8_TO_TCHAR(Err.c_str()));
-	}
 	S.World.Init(&S.Soil, &S.Ants, Seed, &S.Motion);
 	S.bInitialized = true;
 	TickAccumulator = 0.0;
@@ -1155,6 +1170,11 @@ FVector AAntTerrarium::BlockCenter(int32 Which) const
 		Side = g.origin.x + (X0 + Cells * 0.5f) * g.cell;
 	}
 	return GetActorTransform().TransformPosition(FVector(0, Side, Size.Z * 0.5f));
+}
+
+float AAntTerrarium::TableTopWorldZ() const
+{
+	return Table ? (float)Table->Bounds.GetBox().Max.Z : (float)GetActorLocation().Z;
 }
 
 float AAntTerrarium::SoilTopWorldZ() const

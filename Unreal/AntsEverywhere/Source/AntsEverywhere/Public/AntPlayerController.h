@@ -6,6 +6,7 @@
 
 class AAntTerrarium;
 class AAntCameraPawn;
+class AAntIntro;
 class SWidget;
 
 UCLASS()
@@ -20,6 +21,10 @@ public:
 
 	AAntTerrarium* Terrarium() const;
 	AAntCameraPawn* Cam() const;
+	/// Startmenü, Hochzeitsflug und Reagenzglas (nullptr = nicht angelegt).
+	AAntIntro* Intro() const { return IntroActor.Get(); }
+	/// Startmenü oder Film beenden, das Terrarium zeigen (Konsolenbefehle, Messungen).
+	static void LeaveIntro(UWorld* World);
 
 	// vom Bedienfeld benutzt
 	static constexpr int32 NumSpeeds = 5;
@@ -46,6 +51,10 @@ public:
 
 private:
 	TSharedPtr<SWidget> Hud;
+	TSharedPtr<SWidget> IntroHud;
+	TWeakObjectPtr<AAntIntro> IntroActor;
+	/// Tasten und Maus, solange Menü, Film oder Glas zu sehen sind.
+	void IntroInput(AAntIntro& I);
 	float DragTravel = 0.f;
 	bool bLeftWasDown = false;
 	int32 FocusFrame = 0;

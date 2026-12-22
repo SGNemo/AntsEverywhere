@@ -20,7 +20,7 @@ int StartCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, uin
         if (first < 0 && t.Workers() > 0) first = t.Days;
         if (t.Ready()) ready = t.Days;
     }
-    std::printf("erste Arbeiterin nach %.2f Tagen, zehn nach %.2f, Königin %s\n", first, ready, t.QueenAlive() ? "lebt" : "tot");
+    std::printf("erste Arbeiterin nach %.2f Tagen, fünf nach %.2f, Königin %s\n", first, ready, t.QueenAlive() ? "lebt" : "tot");
     std::vector<int> ids;
     for (const auto& b : t.Colony.Brood) ids.push_back(b.id);
     for (const auto& w : t.Colony.Workers) ids.push_back(w.id);

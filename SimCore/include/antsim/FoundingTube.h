@@ -19,8 +19,8 @@ namespace AntSim
         void Advance(float days);
         bool QueenAlive() const { return Colony.Clock.queenDead == 0; }
         int Workers() const { return (int)Colony.Workers.size(); }
-        /// Bereit fürs Terrarium: Halter warten gewöhnlich auf die ersten rund zehn Arbeiterinnen.
-        bool Ready() const { return QueenAlive() && Workers() >= 10; }
+        /// Bereit fürs Terrarium: Halter warten auf die ersten Arbeiterinnen (hier fünf).
+        bool Ready() const { return QueenAlive() && Workers() >= 5; }
         /// Trägt den Stand in die Einstellungen ein; danach SimWorld::Init mit derselben Nest-Nummer.
         void Apply(YearSettings& s) const { s.startStage = 1; s.tubeDays = Days; s.startSkipDays = 0.0f; }
 
