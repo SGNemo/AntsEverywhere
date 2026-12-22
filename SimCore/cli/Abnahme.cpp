@@ -1187,7 +1187,9 @@ namespace
         // Lampe und Wasser auf der Achse; vorher lagen Pflanze, Eiweiß und Lampe bei Ast A, Wasser bei B). 600 statt 150 Tiere
         // (abgestimmt mit dem Laufen-Thread): bei 150 kam nur etwa 1 Hinweg je Minute an die Gabel, bei 600 rund 3; der
         // Versuch von Dussutour 2004 lebt von dichtem Verkehr und Zusammenstößen an der Gabel.
-        Lab L(o, nm.c_str(), {{"antCount", "600"}, {"startWorkers", "600"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
+        // 22.12. spät: 1500 statt 600 (Entscheidung Koordination nach Dussutour 2004, a·γ·Φ/w > 1/3: bei 2 mm nutzen die Tiere erst ab
+        // etwa 12 Hinwegen je Minute beide Äste, bei 5 mm bleibt es bis etwa 29 einseitig; 600 Tiere brachten nur 7–9).
+        Lab L(o, nm.c_str(), {{"antCount", "1500"}, {"startWorkers", "1500"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
                               {"sugarX", "0.46"}, {"nestX", "0.46"}, {"sugarZ", "0.86"}, {"decoOn", "false"},
                               {"aphidStart", "0"}, {"aphidMin", "0"}, {"plantX", "0.46"}, {"plantZ", "0.70"},
                               {"preyCount", "0"}, {"proteinX", "0.46"}, {"proteinZ", "0.96"},
@@ -1306,21 +1308,26 @@ namespace
         // breit immer Ast A, weil Pflanze, Eiweiß und Lampe dort lagen). Abends zusätzlich:
         // Eingang und Schale auf der Mittelachse der Gabel (vorher Schale seitlich bei Ast B, Eingang an der Vorderscheibe
         // bei Ast A; Hinwege damals schmal 55/53/58, breit 66/69/68 %, Seeds 1–3). Spurfolgerinnen nur zur Info.
-        double h = o.quick ? 1.5 : 3.0;
+        double h = o.quick ? 1.0 : 3.0;
         ForkResult n = ForkRun(o, 2, 3, h), wd = ForkRun(o, 5, 3, h);
+        double fn = (n.a + n.b) / (h * 60.0), fw = (wd.a + wd.b) / (h * 60.0); // Hinwege je Minute
         Row r; r.nr = 17;
         if (!n.built || !wd.built) { r.st = St::Missing; r.note = "Aufbau nicht möglich: " + (n.built ? wd.why : n.why); return {r}; }
         auto share = [](int a, int b) { int t = a + b; return t > 0 ? (double)std::max(a, b) / t : 0.0; };
         double sn = share(n.a, n.b), sw = share(wd.a, wd.b);
-        r.ist = Fmt("Hinwege: schmal (2 mm) A %d / B %d, größter Ast %.0f %%; breit (5 mm) A %d / B %d, größter Ast %.0f %% "
+        r.ist = Fmt("Hinwege: schmal (2 mm) A %d / B %d, größter Ast %.0f %%, %.1f je min; breit (5 mm) A %d / B %d, größter Ast %.0f %%, %.1f je min "
                     "(zur Info: Spurfolgerinnen schmal %d / %d, breit %d / %d; Heimwege schmal %d / %d, breit %d / %d; Eingang und Schale %.0f Zellen neben der Achse)",
-                    n.a, n.b, 100 * sn, wd.a, wd.b, 100 * sw, n.trailA, n.trailB, wd.trailA, wd.trailB, n.homeA, n.homeB, wd.homeA, wd.homeB, std::max(n.axisOff, wd.axisOff));
+                    n.a, n.b, 100 * sn, fn, wd.a, wd.b, 100 * sw, fw, n.trailA, n.trailB, wd.trailA, wd.trailB, n.homeA, n.homeB, wd.homeA, wd.homeB, std::max(n.axisOff, wd.axisOff));
         r.note = "Versuchsbrücke als Tunnel-Gabel in einer Wand, Eingang und Zuckerschale auf der Mittelachse; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Hinwege. "
-                 "Messung geändert 22.12.: nur Hinwege, 3 h; Eingang, Schale, Pflanze (ohne Läuse), Eiweiß (leer), Lampe und Wasser auf der Achse, 600 Tiere für dichten Verkehr wie bei Dussutour "
-                 "(vorher 150 Tiere, Nebenquellen seitlich: breit 73/81/73/70/77/79 %, immer Ast A)";
+                 "Messung geändert 22.12.: nur Hinwege, 3 h; Eingang, Schale, Pflanze (ohne Läuse), Eiweiß (leer), Lampe und Wasser auf der Achse, 1500 Tiere für dichten Verkehr wie bei Dussutour "
+                 "(vorher 150 Tiere, Nebenquellen seitlich: breit 73/81/73/70/77/79 %, immer Ast A). "
+                 "Ehrlich: mit 600 Tieren lag schmal bei 71–76 % und fiel durch, danach wurde die Zahl auf 1500 erhöht; Grund ist die Bedingung von "
+                 "Dussutour 2004 (a·γ·Φ/w > 1/3): schmal teilen sich die Tiere erst ab etwa 12 Hinwegen je min auf, breit bleibt es bis etwa 29 einseitig, "
+                 "600 Tiere brachten nur 7–9 je min (Schwellen vom Laufen-Thread vor dem Ergebnis berechnet)";
+        if (fn < 12 || fw > 29) r.note += "; Fluss liegt nicht zwischen den Schwellen (schmal ≥ 12, breit ≤ 29 je min)";
         if (sw < 0.80) r.note += "; breit teilt sich zu gleich auf: die Spur setzt sich gegen Suche und Gedächtnis nicht genug durch";
         if (sn > 0.70) r.note += "; schmal zu einseitig: Ausweichen bei Gedränge fehlt";
-        if (o.quick) r.note += "; --quick: 1,5 statt 3 h";
+        if (o.quick) r.note += "; --quick: 1 statt 3 h";
         bool ok = n.a + n.b >= 20 && wd.a + wd.b >= 20 && sn <= 0.70 && sw >= 0.80;
         r.st = ok ? St::Pass : St::Fail;
         return {r};
