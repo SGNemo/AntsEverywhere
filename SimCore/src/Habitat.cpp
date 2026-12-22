@@ -414,7 +414,7 @@ namespace AntSim
     {
         // auf einer Kopie des Wärmefelds: zwei Tage einschwingen, dann einen Tag mitteln. Ohne Jahreszeit.
         Habitat t;
-        t.Settings = Settings; t.Items = Items; t.LightMode = LightMode;
+        t.Settings = Settings; t.Items = Items; t.LightMode = LightMode; t.matX = matX;
         t.roomDay = roomDay; t.heatTarget = heatTarget; t.HeatSize = HeatSize; t.DayClock = DayClock; t.SeasonDrop = 0.0f;
         t.Heat = NativeArray<float>(Heat.Length());
         for (int i = 0; i < Heat.Length(); i++) t.Heat[i] = Heat[i];
