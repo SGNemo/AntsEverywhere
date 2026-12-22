@@ -93,6 +93,8 @@ namespace AntSim
 
         /// Sterberisiko je Tag durch Alter und Tätigkeit.
         static float AgeDeathPerDay(const YearSettings& s, float ageDays, bool forager);
+        /// Dasselbe mit falschem Futter (diet = DietFactor).
+        static float WorkerDeathPerDay(const YearSettings& s, float ageDays, bool forager, float diet);
         /// Faktor auf das Sterberisiko durch das Verhältnis Eiweiß zu Zucker (0,2 = bestes Futter).
         static float DietFactor(float proteinToSugar);
         /// Zusätzliches Risiko je Tag durch das Tagesmittel (Dauerhitze, zu kalte Winterruhe).

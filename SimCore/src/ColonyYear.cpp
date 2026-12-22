@@ -188,6 +188,13 @@ namespace AntSim
         return t[n - 1][1];
     }
 
+    float YearRules::WorkerDeathPerDay(const YearSettings& s, float age, bool forager, float diet)
+    {
+        // Falsches Futter verkürzt das Leben selbst (Laborversuch ohne Gefahren); das Risiko draußen kommt unverändert dazu
+        float inside = AgeDeathPerDay(s, age, false);
+        return inside * diet + (forager ? AgeDeathPerDay(s, age, true) - inside : 0.0f);
+    }
+
     float YearRules::DietFactor(float ratio)
     {
         // 1:5 ist das beste Futter, 5:1 verkürzt das Leben auf rund ein Zehntel (Dussutour & Simpson 2012); dazwischen geometrisch (Annahme).
@@ -448,7 +455,7 @@ namespace AntSim
             Worker& w = Workers[k];
             w.age += dt;
             if (!w.forager && w.age > 60.0f && Rng.NextFloat() < 0.005f * dt) w.forager = true; // wechselt nach und nach in den Außendienst
-            float r = YearRules::AgeDeathPerDay(S, w.age, w.forager && !winter) * DietFactor + climate;
+            float r = YearRules::WorkerDeathPerDay(S, w.age, w.forager && !winter, DietFactor) + climate;
             // Hunger: Sammlerinnen nach rund 10 Tagen, Innendienst nach rund 100 (Dussutour 2016)
             float limit = w.forager ? 10.0f : 100.0f;
             if (StarveDays > 0.8f * limit) r += (StarveDays - 0.8f * limit) / (0.02f * limit * limit);
@@ -781,7 +788,7 @@ namespace AntSim
             else
             {
                 bool forager = a.state == AntState::Forage || Forager(w, i);
-                float ageRisk = YearRules::AgeDeathPerDay(s, bio.ageDays, forager && !Hibernating) * YearRules::DietFactor(DietRatio);
+                float ageRisk = YearRules::WorkerDeathPerDay(s, bio.ageDays, forager && !Hibernating, YearRules::DietFactor(DietRatio));
                 float shock = climate * days + YearRules::ShockDeathPerHour(w.Habitat.TemperatureAt(w, a.cell), accl) * hours;
                 float u = rng.NextFloat();
                 float pAge = YearRules::Chance(ageRisk, days);
