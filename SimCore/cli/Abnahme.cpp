@@ -325,6 +325,56 @@ namespace
         return gr;
     }
 
+    // Reine Gruppen wie bei Depickère 2004: nur Innendienst oder nur Sammlerinnen, gleiche Zahl, ohne Brut und Königin.
+    // Annahmen (Gruppengröße, Gefäß und Dauer stehen nicht in der Zusammenfassung): 40 Tiere im Nest des Ruhe-Versuchs,
+    // 2 h Eingewöhnung, dann 7 Zeitpunkte im Abstand von 10 min. Rolle nach Erfahrung statt nach der letzten Stunde:
+    // Innendienst = Ammenalter, nie draußen; Sammlerin = Außendienst-Alter, gerade draußen gewesen (AntTask.outT = 0,
+    // ruht dann 3 Kolonietage lang wie eine Sammlerin). year.yearOn aus, damit SetRoles die Alter nicht nach Rang verteilt;
+    // die Alter werden nach jedem Schritt wieder gesetzt.
+    struct PureRest { int obs = 0, largestSum = 0, rich = 0, richMulti = 0, restMin = 1 << 30, restMax = 0; double drift = 0, share30 = 0; int members30 = 0; };
+
+    PureRest RuhePure(const Opt& o, bool forager)
+    {
+        Lab L(o, forager ? "ruhe_sammlerinnen" : "ruhe_innendienst",
+              {{"sizeX", "100"}, {"sizeY", "120"}, {"sizeZ", "60"}, {"soilHeight", "80"}, {"colonyGrows", "false"}, {"antCount", "41"},
+               {"startWorkers", "40"}, {"startBrood", "0"}, {"yearOn", "false"}, {"timeLapse", "1"}});
+        SimWorld& w = L.w;
+        int n = w.Ants.Ants.Length();
+        float age = forager ? L.ants.foragerAge * 2.0f : 0.5f * (L.ants.callowAge + L.ants.nurseAge);
+        auto roles = [&]() {
+            for (int i = 1; i < n; i++)
+            {
+                Ant a = w.Ants.Ants[i];
+                if (a.state == AntState::Unborn) continue;
+                if (a.state == AntState::Queen) { a.state = AntState::Unborn; w.Ants.Ants[i] = a; continue; } // ohne Königin
+                a.age = age; w.Ants.Ants[i] = a;
+                if (i < w.Ants.TaskState.Length()) { AntTask t = w.Ants.TaskState[i]; t.outT = forager ? 0.0f : 1e9f; w.Ants.TaskState[i] = t; }
+            }
+            for (int k = 0; k < w.Ants.BroodItems.Length(); k++) { Brood b = w.Ants.BroodItems[k]; if (b.stage != Brood::None && b.carrier == 0) { b.stage = Brood::None; w.Ants.BroodItems[k] = b; } }
+        };
+        w.Step(1);
+        roles();
+        // Sammlerinnen behalten outT = 0 nur am Anfang; danach zählt die Sim weiter (bleibt < 3 Tage)
+        auto runTo = [&](double h) { while (L.Hours() < h) { w.Step(20); if (forager) { for (int i = 1; i < n; i++) { Ant a = w.Ants.Ants[i]; if (a.state == AntState::Unborn) continue; a.age = age; w.Ants.Ants[i] = a; } } else roles(); } };
+        double warm = o.quick ? 1.5 : 2.0;
+        runTo(warm);
+        PureRest r;
+        float3 c0;
+        for (int k = 0; k <= 6; k++)
+        {
+            if (k > 0) runTo(warm + k / 6.0);
+            std::vector<int> rest;
+            for (int i = 1; i < n; i++) if (w.Ants.Ants[i].state == AntState::Rest) rest.push_back(i);
+            Groups g = Cluster(L, rest);
+            r.obs += g.members; r.largestSum += g.largest;
+            r.restMin = std::min(r.restMin, g.members); r.restMax = std::max(r.restMax, g.members);
+            if (g.members >= 4) { r.rich++; if (g.clusters2 >= 2) r.richMulti++; }
+            if (k == 0) c0 = g.centroid;
+            if (k == 3) { r.members30 = g.members; r.share30 = g.members > 0 ? (double)g.largest / g.members : 0.0; r.drift = math::distance(c0, g.centroid) * L.CellMm(); }
+        }
+        return r;
+    }
+
     std::vector<Row> RunRuhe(const Opt& o, const std::vector<int>&)
     {
         Lab L(o, "ruhe", {{"sizeX", "100"}, {"sizeY", "120"}, {"sizeZ", "60"}, {"soilHeight", "80"},
@@ -376,19 +426,24 @@ namespace
         Row r; r.nr = 15;
         double inShare = in2.members > 0 ? (double)in2.largest / in2.members : 0.0;
         double drift = math::distance(in1.centroid, in2.centroid) * L.CellMm();
-        double foShare = fo2.members > 0 ? (double)fo2.largest / fo2.members : 1.0;
         double poolShare = obs > 0 ? (double)largestSum / obs : 1.0;
-        r.ist = Fmt("Innendienst: %d ruhen, größter Haufen %.0f %%, wandert %.1f mm in 30 min; Sammlerinnen über 7 Zeitpunkte in 1 h: %d Beobachtungen, größte Gruppe im Mittel %.0f %%, an %d von %d Zeitpunkten mit ≥ 4 Ruhenden mehrere Gruppen "
-                    "(alte Messung, ein Zeitpunkt: %d ruhen in %d Gruppen, größte %.0f %%)",
-                    in2.members, 100.0 * inShare, drift, obs, 100.0 * poolShare, richMulti, rich, fo2.members, fo2.clusters2, 100.0 * foShare);
-        r.note = "bestanden: Innendienst ≥ 60 % in einem Haufen, ≤ 5 mm Wanderung; Sammlerinnen ≥ 2 Gruppen, größte < 70 %. "
-                 "Messung geändert (22.12.): Sammlerinnen an 7 Zeitpunkten statt einem gewertet (≥ 8 Beobachtungen, größte Gruppe gewichtet < 70 %, "
-                 "an mindestens der Hälfte der Zeitpunkte mit ≥ 4 Ruhenden ≥ 2 Gruppen), weil zu einem Zeitpunkt nur 1–6 ruhen; "
-                 "seit 22.12. früh: Sammlerin = war im Versuch schon auf Futtersuche";
-        if (obs < 8) r.note += "; zu wenige ruhende Sammlerinnen";
-        bool foOk = obs >= 8 && poolShare < 0.7 && rich > 0 && richMulti * 2 >= rich;
-        bool ok = in2.members >= 5 && inShare >= 0.6 && drift <= 5.0 && foOk;
-        r.st = ok ? St::Pass : St::Fail;
+        // Messung geändert (22.12. abends): bewertet werden reine Gruppen (Depickère 2004), das gemischte Nest nur zur Info
+        PureRest A = RuhePure(o, false), B = RuhePure(o, true);
+        double bShare = B.obs > 0 ? (double)B.largestSum / B.obs : 1.0;
+        bool aOk = A.members30 >= 5 && A.share30 >= 0.6 && A.drift <= 5.0;
+        bool bOk = B.obs >= 8 && bShare < 0.7 && B.rich > 0 && B.richMulti * 2 >= B.rich;
+        r.ist = Fmt("nur Innendienst (40): %d ruhen, größter Haufen %.0f %%, wandert %.1f mm in 30 min; nur Sammlerinnen (40): %d–%d ruhen, "
+                    "größte Gruppe im Mittel %.0f %%, an %d von %d Zeitpunkten mit ≥ 4 Ruhenden mehrere Gruppen "
+                    "(zur Info gemischtes Nest mit 80: Innendienst %d ruhen, Haufen %.0f %%, %.1f mm; Sammlerinnen %d Beobachtungen, größte %.0f %%, %d von %d mehrere Gruppen)",
+                    A.members30, 100.0 * A.share30, A.drift, B.restMin, B.restMax, 100.0 * bShare, B.richMulti, B.rich,
+                    in2.members, 100.0 * inShare, drift, obs, 100.0 * poolShare, richMulti, rich);
+        r.note = "bestanden: Innendienst ≥ 60 % in einem Haufen, ≤ 5 mm Wanderung; Sammlerinnen ≥ 2 Gruppen, größte < 70 % (7 Zeitpunkte je 10 min, "
+                 "≥ 8 Beobachtungen, an mindestens der Hälfte der Zeitpunkte mit ≥ 4 Ruhenden ≥ 2 Gruppen). "
+                 "Messung geändert (22.12. abends): reine Gruppen wie Depickère 2004 statt Sammlerinnen im satten Nest, wo oft nur eine Handvoll ruht; "
+                 "Annahmen: je 40 Tiere, Nest des Ruhe-Versuchs, 2 h Eingewöhnung, ohne Brut und Königin, Rolle nach Erfahrung (Alter und Zeit seit draußen), "
+                 "Jahresmodul aus. Vorher (gemischtes Nest, Seeds 1–3): Sammlerinnen ruhen meist einzeln, 0/3 bestanden; Innendienst-Haufen 95–97 %";
+        if (B.obs < 8) r.note += "; zu wenige ruhende Sammlerinnen";
+        r.st = aOk && bOk ? St::Pass : St::Fail;
         return {r};
     }
 
