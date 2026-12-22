@@ -110,7 +110,8 @@ int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, 
     {
         Run(w, 1, 100);
         drunk += h.Drink(HabitatItem::SugarWater, 1.0f); h.Drink(HabitatItem::Water, 2.0f);
-        if (i % 20 == 0) { int p = h.FindPrey(int3(h.Item(HabitatItem::Protein).pos), 9.0f); if (p >= 0) prey += h.TakePrey(p, 1.0f); }
+        if (i % 20 == 0) for (int p = 0; p < h.PreyItems.Length(); p++) // die Tiere laufen frei herum: irgendeins nehmen
+            if (h.PreyItems[p].mg > 0) { prey += h.TakePrey(p, 1.0f); break; }
         h.EatAphid(i % h.Aphids.Length());
         minS = math::min(minS, h.Item(1).amount); minW = math::min(minW, h.Item(3).amount); minP = math::min(minP, h.Item(2).amount);
         minA = math::min(minA, h.AphidCount());
