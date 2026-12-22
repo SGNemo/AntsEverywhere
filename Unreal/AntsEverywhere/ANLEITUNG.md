@@ -70,6 +70,9 @@ Menü oben **AntsEverywhere → Szene neu aufbauen**: legt Materialien und Szene
 ### Umgebung im Terrarium
 Im Terrarium stehen eine Schale mit Zuckerwasser, eine Wasserschale, ein flacher Teller mit Insektenstücken (Eiweiß) und hinten eine Pflanze für Blattläuse. Links sitzt die Lampe mit der Wärmeseite, rechts ist die feuchte Seite. Die Lampe geht nach der Tageszeit der Simulation an und aus, nachts bleibt nur wenig Zimmerlicht. Im Bedienfeld unter **Umgebung** siehst du Kolonietag, Uhrzeit, Licht, Raum- und Bodentemperatur, Vorräte und Blattläuse. Dort gibt es auch Knöpfe für die Eingriffe des Halters: Zucker und Wasser auffüllen, befeuchten, Fruchtfliege, Mehlwurm-Stück oder kleine Grille geben, Blattläuse setzen, Wärme und Raumtemperatur einstellen, Licht (Auto, an, aus, rot), stören, Winterruhe geben oder beenden, Abfall entfernen und Vorräte endlos schalten. In der festen Umgebung gehen Futter und Wasser nie aus, solange „Vorräte endlos“ an ist.
 
+### Zweites Terrarium
+Der Knopf **Anstecken (Schlauch)** im Bedienfeld verbindet ein zweites Terrarium mit dem ersten. Dieselbe Kolonie breitet sich durch den Schlauch dorthin aus. Mit der Taste **T** wechselst du zwischen erstem, zweitem und beiden Terrarien. Das zweite Terrarium bleibt bis zum Neustart der Simulation angesteckt.
+
 ## 4. Claude den Editor steuern lassen (Unreal MCP)
 
 Unreal 5.9 hat eine eingebaute Schnittstelle für KI-Helfer („Unreal MCP"). Damit kann Claude auf deinem PC den
@@ -116,6 +119,7 @@ Antworten stehen im **Output Log** (Zeilen mit `LogAnt`).
 | `ant.speed 100`, `ant.pause` | Zeitraffer, Pause |
 | `ant.view 0`…`4`, `ant.xray`, `ant.pher` | Seite/oben, Röntgen, Duftspuren |
 | `ant.status` | Kennzahlen der Kolonie ins Log |
+| `ant.anstecken`, `ant.terrarium 1`…`3` | zweites Terrarium anstecken; Kamera auf das erste, zweite oder beide |
 | `ant.keeper` | Liste aller Eingriffe des Halters (wie die Knöpfe unter „Umgebung“) |
 | `ant.keeper zucker` / `wasser` / `befeuchten` / `stoeren` / `abfall` | Auffüllen, gießen, klopfen, Abfall weg (Zahl −1 nimmt Futter/Wasser weg) |
 | `ant.keeper insekt 0` / `1` / `2` | Fruchtfliege, Mehlwurm-Stück, kleine Grille |
