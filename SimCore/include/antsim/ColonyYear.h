@@ -250,6 +250,12 @@ namespace AntSim
     private:
         void Step(SimWorld& w, float tickSeconds);
         ColonyBalance ToBalance(SimWorld& w);
+        /// Zieht die Königin gleich nach dem Vorspulen um, ist sie mit Eiern und Larven schon dort (dafür war Zeit genug).
+        void Settle(SimWorld& w);
+        /// Zählt Tier i für das Sterberisiko als Sammlerin?
+        static bool Forager(const SimWorld& w, int i);
+        int settleMoves = 0;
+        int64_t settleUntil = 0;
         void SupplyBalance(SimWorld& w, ColonyBalance& c);
         void FromBalance(SimWorld& w, const ColonyBalance& c, bool start);
         bool Hatch(SimWorld& w, int3 cell, float ageDays, float size);

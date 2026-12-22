@@ -567,6 +567,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.huddleStayForager") { ants.tasks.huddleStayForager = std::atoi(v.c_str()); return true; }
     if (k == "tasks.foragerMemory") { ants.tasks.foragerMemory = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.foragerDays") { ants.tasks.foragerDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.fetchShare") { ants.tasks.fetchShare = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.homeDays") { ants.tasks.homeDays = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.homeRadius") { ants.tasks.homeRadius = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.homeRest") { ants.tasks.homeRest = (float)std::atof(v.c_str()); return true; }
@@ -1130,6 +1131,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "huddleStayForager") { ants.tasks.huddleStayForager = std::atoi(v.c_str()); return true; }
     if (k == "foragerMemory") { ants.tasks.foragerMemory = (float)std::atof(v.c_str()); return true; }
     if (k == "foragerDays") { ants.tasks.foragerDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "fetchShare") { ants.tasks.fetchShare = (float)std::atof(v.c_str()); return true; }
     if (k == "homeDays") { ants.tasks.homeDays = (float)std::atof(v.c_str()); return true; }
     if (k == "homeRadius") { ants.tasks.homeRadius = (float)std::atof(v.c_str()); return true; }
     if (k == "homeRest") { ants.tasks.homeRest = (float)std::atof(v.c_str()); return true; }
@@ -1707,6 +1709,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.huddleStayForager") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStayForager); out = b; return true; }
     if (k == "tasks.foragerMemory") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerMemory); out = b; return true; }
     if (k == "tasks.foragerDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDays); out = b; return true; }
+    if (k == "tasks.fetchShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.fetchShare); out = b; return true; }
     if (k == "tasks.homeDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeDays); out = b; return true; }
     if (k == "tasks.homeRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeRadius); out = b; return true; }
     if (k == "tasks.homeRest") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeRest); out = b; return true; }
@@ -2270,6 +2273,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "huddleStayForager") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStayForager); out = b; return true; }
     if (k == "foragerMemory") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerMemory); out = b; return true; }
     if (k == "foragerDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDays); out = b; return true; }
+    if (k == "fetchShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.fetchShare); out = b; return true; }
     if (k == "homeDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeDays); out = b; return true; }
     if (k == "homeRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeRadius); out = b; return true; }
     if (k == "homeRest") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeRest); out = b; return true; }
@@ -2847,6 +2851,7 @@ std::vector<std::string> SettingNames()
         "tasks.huddleStayForager",
         "tasks.foragerMemory",
         "tasks.foragerDays",
+        "tasks.fetchShare",
         "tasks.homeDays",
         "tasks.homeRadius",
         "tasks.homeRest",
@@ -3427,6 +3432,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "huddleStayForager = " "%d" "\n", ants.tasks.huddleStayForager); r += b;
     std::snprintf(b, sizeof b, "foragerMemory = " "%g" "\n", (double)ants.tasks.foragerMemory); r += b;
     std::snprintf(b, sizeof b, "foragerDays = " "%g" "\n", (double)ants.tasks.foragerDays); r += b;
+    std::snprintf(b, sizeof b, "fetchShare = " "%g" "\n", (double)ants.tasks.fetchShare); r += b;
     std::snprintf(b, sizeof b, "homeDays = " "%g" "\n", (double)ants.tasks.homeDays); r += b;
     std::snprintf(b, sizeof b, "homeRadius = " "%g" "\n", (double)ants.tasks.homeRadius); r += b;
     std::snprintf(b, sizeof b, "homeRest = " "%g" "\n", (double)ants.tasks.homeRest); r += b;

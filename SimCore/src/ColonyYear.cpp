@@ -707,8 +707,38 @@ namespace AntSim
     {
         if (!On || w.Tick % Every != 0) return;
         double t0 = Jobs::Profile ? Jobs::NowMs() : 0.0;
+        Settle(w);
         Step(w, tickSeconds);
         if (Jobs::Profile) Jobs::AddTime("ColonyYear", Jobs::NowMs() - t0);
+    }
+
+    bool ColonyYear::Forager(const SimWorld& w, int i)
+    {
+        // Sammlerin nach Erfahrung, dieselbe Grenze wie beim Hungern (Nutrition): wer nur einmal draußen war, altert weiter wie der Innendienst
+        const FoodSettings* fs = w.Motion.Food.Settings;
+        return fs != nullptr && fs->bioOn ? w.Bio[i].trips > fs->insideTrips : w.Ants.Ants[i].foodKnown != 0;
+    }
+
+    void ColonyYear::Settle(SimWorld& w)
+    {
+        if (w.Tick >= settleUntil || w.Ants.Stats[AntStat::QueenMoves] == settleMoves) return;
+        settleMoves = w.Ants.Stats[AntStat::QueenMoves];
+        Random r(rng.NextUInt() | 1u);
+        if (w.Ants.Ants[0].state == AntState::Queen)
+        {
+            Ant q = w.Ants.Ants[0];
+            q.cell = q.prev = NestGrowth::FloorIn(w, 0, r);
+            q.progress = 0.0f;
+            w.Ants.Ants[0] = q;
+        }
+        for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
+        {
+            AntSim::Brood br = w.Ants.BroodItems[b];
+            if ((br.stage != AntSim::Brood::Egg && br.stage != AntSim::Brood::Larva) || br.carrier != 0) continue;
+            bool egg = br.stage == AntSim::Brood::Egg;
+            br.cell = Placer(w).BroodCell(w.Ants.Ants[0].cell, r, egg ? 0.0f : 2.5f, egg ? 2.5f : 6.5f);
+            w.Ants.BroodItems[b] = br;
+        }
     }
 
     void ColonyYear::Step(SimWorld& w, float tickSeconds)
@@ -750,7 +780,7 @@ namespace AntSim
             else if (bio.water <= 0.0f) cause = &DeadThirst;
             else
             {
-                bool forager = a.state == AntState::Forage || a.foodKnown != 0;
+                bool forager = a.state == AntState::Forage || Forager(w, i);
                 float ageRisk = YearRules::AgeDeathPerDay(s, bio.ageDays, forager && !Hibernating) * YearRules::DietFactor(DietRatio);
                 float shock = climate * days + YearRules::ShockDeathPerHour(w.Habitat.TemperatureAt(w, a.cell), accl) * hours;
                 float u = rng.NextFloat();
@@ -1109,7 +1139,7 @@ namespace AntSim
         {
             if (w.Ants.Ants[i].state == AntState::Unborn) continue;
             ColonyBalance::Worker x;
-            x.id = i; x.age = w.Bio[i].ageDays; x.size = w.Ants.Ants[i].size; x.forager = w.Ants.Ants[i].foodKnown != 0;
+            x.id = i; x.age = w.Bio[i].ageDays; x.size = w.Ants.Ants[i].size; x.forager = Forager(w, i);
             c.Workers.push_back(x);
         }
         for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
@@ -1227,6 +1257,7 @@ namespace AntSim
         c.Advance(days);
         w.Clock.day += (double)days;
         FromBalance(w, c, false);
+        settleMoves = w.Ants.Stats[AntStat::QueenMoves]; settleUntil = w.Tick + 400;
         SetClimate(w);
         w.Habitat.Skip((double)days); // Boden und Läuse neu einschwingen
         Skipped++;

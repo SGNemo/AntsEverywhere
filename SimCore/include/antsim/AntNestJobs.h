@@ -75,11 +75,11 @@ namespace AntSim
         NativeArray<float4> chambers;
         NativeArray<float4> shapes;
         NativeArray<float4> info;
-        NativeArray<ushort> distOut, distRest, distBrood, distPupa;
+        NativeArray<ushort> distOut, distRest, distBrood, distPupa, distStray;
         NativeArray<byte> exitMark;
         NativeArray<float> digPher;
         NativeArray<byte> pherBlock;       // wer Duft setzt, markiert hier den Block (PherBlock Zellen)
-        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueLen;
+        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueLen;
         NativeArray<int> stats;
         NativeArray<int> tipRequest;
 

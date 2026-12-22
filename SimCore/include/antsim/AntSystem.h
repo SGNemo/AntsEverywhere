@@ -54,6 +54,7 @@ namespace AntSim
         /// Weg-Wissen der Ameisen (Schritte bis): nach draußen, zur nächsten Kammer mit Platz, zur Brutkammer.
         NativeArray<ushort> DistOut, DistRest, DistBrood;
         /// Weg zur Puppenkammer (Ammen tragen Puppen dorthin).
+        NativeArray<ushort> DistStray;   // zu Eiern und Larven am falschen Platz (leer, wenn keine)
         NativeArray<ushort> DistPupa;
         /// Vorgezeichnete Ausgänge aus Kammern (Richtung + Restlänge je Erdzelle, 0 = keiner).
         NativeArray<byte> ExitMark;
@@ -134,7 +135,7 @@ namespace AntSim
         // (in C# privat)
         int soilTop = 0;
         NativeArray<AntIntent> intents;
-        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueLen;
+        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueLen;
         AntParams p{};
         GridInfo grid{};
         uint seed = 0;

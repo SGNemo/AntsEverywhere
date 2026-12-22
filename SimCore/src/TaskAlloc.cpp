@@ -285,8 +285,8 @@ namespace AntSim
                     tk.task = (byte)(a.foodKnown != 0 ? Task::Forage : Task::Scout);
                     tk.since = 0.0f;
                 }
-                // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen
-                if (tk.task == Task::Rest && tk.since >= ts.minAwake && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
+                // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen, und in der eigenen Zone
+                if (tk.task == Task::Rest && tk.since >= ts.minAwake && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec / HomeFactor(i, a.cell)) tk.asleep = 1;
             }
             else if (cold && distBrood[ci] <= 15 && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
         }

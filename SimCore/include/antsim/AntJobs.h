@@ -101,6 +101,8 @@ namespace AntSim
         NativeArray<ushort> distRest;      // [ReadOnly]
         NativeArray<ushort> distBrood;     // [ReadOnly]
         NativeArray<ushort> distPupa;      // [ReadOnly]
+        NativeArray<ushort> distStray;     // [ReadOnly] zu Eiern und Larven am falschen Platz; nur gültig, wenn strays
+        byte strays = 0;
         NativeArray<byte> exitMark;        // [ReadOnly]
         NativeArray<int> heightMap;        // [ReadOnly]
         NativeArray<int> initialHeight;    // [ReadOnly]
