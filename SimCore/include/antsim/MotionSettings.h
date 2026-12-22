@@ -116,6 +116,8 @@ namespace AntSim
         float trafficAvoid = 1.2f;      // je Ameise über der Kapazität wird ein Schritt dorthin so viel unwahrscheinlicher (exp)
         float trafficWall = 2.0f;       // draußen: Schritt an einer Wand entlang so viel wahrscheinlicher (66 % an der Wand)
         float trafficWait = 0.6f;       // Chance, vor einem vollen Gangstück zu warten statt sich hineinzudrängen
+        float trafficPush = 0.57f;      // Gegenverkehr: Chance je Zusammenstoß mit einer Entgegenkommenden, nach vorn in eine andere Zelle/einen anderen Ast auszuweichen (Dussutour 2004: γ = 0,571)
+        float trafficPushWidth = 2.0f;  // ... volle Chance bis zu dieser Gangbreite (mm), breiter ∝ 1/Breite (Annahme nach dem Term γ·a·Φ/w; auf 10 mm kaum Stöße)
 
         // ---- Körper (nur Darstellung)
         float meander = 0.03f;          // Schlängeln beim Laufen: seitlicher Ausschlag in cm

@@ -268,7 +268,7 @@ namespace AntSim
         Hygiene.Regrid(from, to);
         Alarm.Regrid(from, to);
         Habitat.Regrid(from, to);
-        if (Motion.Traffic.IsCreated()) { Motion.Traffic.Dispose(); Motion.trafficAt.Dispose(); } // wird beim nächsten Tick neu gezählt
+        Motion.DisposeTraffic(); // wird beim nächsten Tick neu gezählt
 
         // Feuchte drüben wie im ersten Terrarium: Mittel der Bodenzellen über die Tiefe, je Spalte x und Höhe
         const int H = to.size.y;

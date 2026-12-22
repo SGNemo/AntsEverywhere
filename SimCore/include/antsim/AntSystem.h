@@ -71,6 +71,7 @@ namespace AntSim
         NativeArray<byte> Traffic;
         AntSim::TrafficGrid TrafficGrid{};
         TrafficParams TrafficP{};
+        TrafficFlow TrafficF{};
         /// Futterspur auf der Oberfläche, je Spalte (x + Breite · z).
         NativeArray<float> FoodTrail;
         /// [0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.
