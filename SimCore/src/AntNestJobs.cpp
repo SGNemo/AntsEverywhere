@@ -73,7 +73,6 @@ namespace AntSim
         int pupaBudget = freeNow + p.broodMin - stats[AntStat::Pupae]; // so viele dürfen sich jetzt noch verpuppen
         int eggs = 0, larvae = 0, pupae = 0;
         int pk = math::clamp(stats[AntStat::PupaChamber], 0, chambers.Length() - 1);
-        float4 pupaCh = chambers[pk], pupaSh = shapes[pk];
         Random moveRng((seed ^ (uint)(tick * (int64_t)0x9E3779B1LL)) | 1u);
         for (int b = 0; b < maxBrood; b++)
         {
@@ -92,8 +91,7 @@ namespace AntSim
             // Brut umlagern: Puppen in die Puppenkammer, Eier und Larven zur Königin in die Brutkammer
             // (zieht die Brutkammer um, wandert die Brut mit).
             else if (!hold && moveRng.NextFloat() < p.broodMoveRate * dt &&
-                     (br.stage == Brood::Pupa ? pupaCh.w > 0.0f && !ChamberUtil::Inside(br.cell, pupaCh, pupaSh)
-                                              : !ChamberUtil::Inside(br.cell, chambers[0], shapes[0])))
+                     TaskRules::BroodMisplaced(br.stage, br.cell, stats[AntStat::LarvaWarm] != 0, chambers, shapes, pk))
             {
                 int carrier = FindNurse(br.cell);
                 if (carrier > 0)
@@ -256,6 +254,7 @@ namespace AntSim
             if (a.state != AntState::Rest || a.age < p.callowAge || a.broodItem >= 0) continue;
             int3 d = math::abs(a.cell - at);
             if (math::cmax(d) > 6) continue;
+            if (tasks.Length() > i) { if (tasks[i].task == Task::BroodMove) return i; continue; } // wer die Aufgabe gewählt hat
             if (a.age < p.foragerAge) return i;
             if (old == 0) old = i;
         }
@@ -477,6 +476,18 @@ namespace AntSim
             }
         }
         stats[AntStat::PupaChamber] = pk;
+        // Wärme zieht zuerst die Puppen; ist die Brutkammer deutlich schlechter (zu kalt, zu trocken), folgen die Larven, wenn dort Platz ist.
+        // Eier bleiben bei der Königin.
+        int warm = 0;
+        if (pk > 0 && habitat != nullptr)
+        {
+            auto miss = [&](int k) { int3 c = int3(chambers[k].xyz()); return math::abs(habitat->GroundTemperature(c) - p.pupaTemp) + habitat->BroodDryness(c); };
+            bool now = stats[AntStat::LarvaWarm] != 0;
+            float gain = miss(0) - miss(pk);
+            bool room = now || info[pk].z + stats[AntStat::Larvae] * p.broodVolume <= info[pk].y;
+            warm = room && gain > (now ? 1.0f : 2.0f) * p.tempSwitch ? 1 : 0;
+        }
+        stats[AntStat::LarvaWarm] = warm;
 
         // 3. Weg-Wissen erneuern (Breitensuche durch die Gänge)
         //    Die vier Suchen schreiben in getrennte Felder und lesen nur: parallel, Ergebnis identisch.

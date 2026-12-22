@@ -132,6 +132,8 @@ namespace AntSim
 
         /// Leert eine Zelle beim Aufbau (z. B. Gründungskammer der Königin).
         void Carve(int3 c);
+        /// Feuchtet eine Erdzelle an (Ameisen tragen Wasser in die Brutkammer).
+        void Moisten(int3 c, float add);
 
         bool IsAir(int3 c) const { return Grid.InBounds(c) && Cells[Grid.Index(c)] == CellType::Air; }
 

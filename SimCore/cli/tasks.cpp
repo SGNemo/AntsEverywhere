@@ -16,7 +16,7 @@ int TasksCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, uin
     static const char* Roles[] = {"Ammen", "Innendienst", "Sammlerinnen"};
     SimWorld w;
     w.Init(&soil, &ants, seed, &motion);
-    double all[17] = {}, role[3][17] = {}, n = 0, roleN[3] = {}, chosen[3] = {};
+    double all[17] = {}, role[3][17] = {}, n = 0, roleN[3] = {}, chosen[3] = {}, queenAsleep = 0, queenN = 0;
     double larvaSum = 0, larvaN = 0, larvaHungry = 0, outside = 0, coldBusy = 0, coldN = 0, coldOut = 0, broodT[4] = {}, broodN[4] = {}, hungryDig = 0;
     long long ticks = (long long)(hours * 3600.0 / w.TickSeconds), step = 20;
     w.Step(1); // legt die Felder der Bewegungsschicht an
@@ -26,6 +26,7 @@ int TasksCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, uin
         w.Step((int)step);
         const AntParams& p = w.Ants.p;
         const GridInfo& g = w.Soil.Grid;
+        queenN++; queenAsleep += w.Ants.TaskState[0].asleep;
         for (int i = 1; i < w.Ants.Ants.Length(); i++)
         {
             const Ant& a = w.Ants.Ants[i];
@@ -66,6 +67,8 @@ int TasksCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, uin
     std::printf("Brut: Temperatur Eier %.1f, Larven %.1f, Puppen %.1f C\n", broodN[1] ? broodT[1] / broodN[1] : 0, broodN[2] ? broodT[2] / broodN[2] : 0, broodN[3] ? broodT[3] / broodN[3] : 0);
     std::printf("Graben samt Aushub tragen (gewaehlte Aufgabe): Ammen %.1f %%, Sammlerinnen %.1f %%\n", pc(chosen[0], roleN[0]), pc(chosen[2], roleN[2]));
     std::printf("Koenigin: %d Fuetterungen, Lauswache %d Schichten\n", w.Motion.Food.Stats[FoodStat::QueenFeeds], w.Habitat.Stats[HabitatStat::GuardShifts]);
+    std::printf("Koenigin schlaeft %.1f %%; Brut umgetragen %d; Larven warm %d; Brutkammer trocken %.2f, Wasserladungen %d; Luftfeuchte Koenigin %.2f\n", pc(queenAsleep, queenN),
+                w.Ants.Stats[AntStat::BroodMoved], w.Ants.Stats[AntStat::LarvaWarm], w.Foraging.BroodDry, w.Foraging.Stats[ForageStat::WaterLoads], w.Habitat.HumidityAt(w, w.Ants.Ants[0].cell, false));
     std::printf("draussen %.2f %%, grabend trotz Hunger %.2f %%\n", pc(outside, n), pc(hungryDig, n));
     std::printf("Kaelte (Boden am Ort < %.0f C): %.1f %% der Tierzeit, davon mit Aufgabe %.1f %%, draussen %.1f %%\n", ants.tasks.coldCluster, pc(coldN, n), pc(coldBusy, coldN), pc(coldOut, coldN));
     return 0;

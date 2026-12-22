@@ -266,6 +266,16 @@ namespace AntSim
         SoilUtil::MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
     }
 
+    void SoilSystem::Moisten(int3 c, float add)
+    {
+        GridInfo g = Grid;
+        if (!g.InBounds(c)) return;
+        int i = g.Index(c);
+        if (Cells[i] != CellType::Soil && Cells[i] != CellType::Loose) return;
+        Moisture[i] = math::saturate(Moisture[i] + add);
+        SoilUtil::MarkChanged(g, c, ChunkDirty, ChunkActive, ChunkLayers, chunkWet, columnDirty, ActiveTicks);
+    }
+
     void SoilSystem::SetSolid(int3 c, bool solid)
     {
         GridInfo g = Grid;

@@ -98,6 +98,14 @@ namespace AntSim
             return 40.0f + (age - p.foragerAge) / 864.0f;
         }
 
+        /// Liegt dieses Stück Brut am falschen Platz? Puppen (und bei larvaWarm die Larven) gehören in die Puppenkammer pk,
+        /// Eier und sonst auch Larven zur Königin in Kammer 0.
+        inline bool BroodMisplaced(byte stage, int3 cell, bool larvaWarm, const NativeArray<float4>& chambers, const NativeArray<float4>& shapes, int pk)
+        {
+            if (stage == Brood::Pupa || (stage == Brood::Larva && larvaWarm)) return chambers[pk].w > 0.0f && !ChamberUtil::Inside(cell, chambers[pk], shapes[pk]);
+            return !ChamberUtil::Inside(cell, chambers[0], shapes[0]);
+        }
+
         /// Was tut sie gerade wirklich (Anzeige, Zähler)? Aufträge (Läuse bewachen, Abfall, Wache) und getragene Lasten zählen
         /// als ihre Aufgabe, auch wenn sie nicht über eine Reizschwelle vergeben wurden.
         ANTSIM_API byte Doing(const Ant& a, const AntTask& tk, const AntOrder* order, const ForagerMind* mind, const NativeArray<ForageSource>& sources);
@@ -171,6 +179,7 @@ namespace AntSim
         float digDemand = 0.0f, digDemand2 = 0.0f; // Hauptnest, Zweignest
         float hunger = 0.0f, excite = 0.0f;
         int pupaChamber = 0;
+        bool larvaWarm = false;          // Larven gehören in die warme Kammer (AntStat::LarvaWarm)
         byte foodOn = 0;
         float cropCapacity = 0.6f;
         NativeArray<Ant> ants;           // [ReadOnly]

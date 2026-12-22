@@ -183,8 +183,10 @@ namespace AntSim
         float jitter = 0.8f + 0.4f * f.rng.NextFloat();
         int kind = 0, partner = -1;
         float timer = 0.0f;
-        // Durst zuerst: Wasserschale
-        if (b.water < 0.6f && habitat->InReach(HabitatItem::Water, a.cell) && habitat->Item(HabitatItem::Water).amount > 0.01f)
+        // Durst zuerst: Wasserschale; auch wer Wasser für die Brutkammer holt, trinkt hier
+        bool fetch = world != nullptr && a.state == AntState::Forage && i < world->Foraging.Minds.Length() && world->Foraging.Minds[i].want == ForageSource::Water &&
+                     world->Foraging.Minds[i].drank == 0;
+        if ((b.water < 0.6f || fetch) && habitat->InReach(HabitatItem::Water, a.cell) && habitat->Item(HabitatItem::Water).amount > 0.01f)
         {
             float ul = (1.0f - b.water) / (p.waterPerUl * book);
             kind = HabitatItem::Water; partner = HabitatItem::Water;

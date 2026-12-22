@@ -43,7 +43,6 @@ namespace AntSim
         for (int t = 0; t < taskCount.Length(); t++) taskCount[t] = 0;
 
         int pk = math::clamp(pupaChamber, 0, chambers.Length() - 1);
-        float4 pupaCh = chambers[pk], pupaSh = shapes[pk];
         for (int b = 0; b < brood.Length(); b++)
         {
             Brood br = brood[b];
@@ -60,8 +59,9 @@ namespace AntSim
             if (br.stage == Brood::Pupa)
             {
                 if (br.age >= 0.9f * p.pupaSeconds) need[z * T + Task::HatchHelp] += 0.5f;
-                if (pupaCh.w > 0.0f && !ChamberUtil::Inside(br.cell, pupaCh, pupaSh)) need[z * T + Task::BroodMove] += 0.25f;
             }
+            // Wärme oder Feuchte passt am Platz nicht (die passende Kammer wählt NestFieldJob)
+            if (TaskRules::BroodMisplaced(br.stage, br.cell, larvaWarm, chambers, shapes, pk)) need[z * T + Task::BroodMove] += 0.25f;
         }
         // Leichen und Abfall vergibt Paket K als Auftrag, den Aushub tragen die Gräberinnen: Haul hat keinen eigenen Bedarf,
         // wird aber gezählt (TaskRules::Doing).
@@ -152,6 +152,7 @@ namespace AntSim
             if (need[k] <= 0.0f && stim[k] == 0.0f) continue; // bliebe 0
             float sNow = stim[k] + (s.stimGrow * need[k] - s.stimWork * work[k]) * dt;
             if (t == Task::FoodRelay) sNow = need[k]; // Kontakt mit der Vollen: wirkt sofort, bleibt nicht (sie läuft in Sekunden vorbei)
+            if (t == Task::BroodMove) sNow = need[k]; // liegt vor ihr: wirkt sofort
             // Ohne Bedarf verfliegt der Reiz (kein Gedächtnis für alte Aufgaben)
             if (need[k] <= 0.0f) sNow -= s.stimGrow * dt;
             stim[k] = math::clamp(sNow, 0.0f, 1.0f);
@@ -231,6 +232,7 @@ namespace AntSim
             {
                 // Ruhegruppe verlassen: je mehr Nachbarinnen, desto seltener (Depickère 2004)
                 float leave = (restForager ? ts.leaveForager : ts.leaveInner) / (1.0f + 0.5f * (float)math::min(n, 10));
+                if (AtWall(a.cell)) leave /= math::max(1.0f, ts.sleepWall);
                 if (a.rng.NextFloat() < leave * checkSec) { tk.asleep = 0; tk.since = 0.0f; } // wach: eine Weile umsehen, Aufgaben prüfen
             }
             else if (!callow && !cold)
@@ -287,6 +289,23 @@ namespace AntSim
         return t < ts.coldCluster;
     }
 
+    /// Sitzt sie an Wand, Glas oder Decke (nicht nur auf dem Boden)?
+    bool AntDecideJob::AtWall(int3 c)
+    {
+        return !IsAirCell(c + int3(1, 0, 0)) || !IsAirCell(c - int3(1, 0, 0)) || !IsAirCell(c + int3(0, 0, 1)) || !IsAirCell(c - int3(0, 0, 1)) || !IsAirCell(c + int3(0, 1, 0));
+    }
+
+    /// Die Königin schläft in kurzen Nickerchen (Cassill 2009). Nur Zustand für die Darstellung: Füttern und Legen laufen weiter.
+    void AntDecideJob::QueenSleep(Ant& a, int i, bool moving)
+    {
+        if (tasksOn == 0 || i >= tasks.Length()) return;
+        AntTask tk = tasks[i];
+        tk.since += dt;
+        if (moving) { if (tk.asleep != 0) { tk.asleep = 0; tk.since = 0.0f; } }
+        else if (a.rng.NextFloat() < dt / math::max(1.0f, tk.asleep != 0 ? ts.queenSleep : ts.queenAwake)) { tk.asleep ^= 1; tk.since = 0.0f; }
+        tasks[i] = tk;
+    }
+
     /// Hat sie etwas für die Larven (Kropf oder Beute)?
     bool AntDecideJob::HasFood(int i, float fill) const { return foodOn == 0 || fill > 0.05f || (i < protein.Length() && protein[i] > 0.0f); }
 
@@ -308,10 +327,13 @@ namespace AntSim
         switch (tk.task)
         {
             case Task::QueenCare:
+                return distBrood;
             case Task::BroodCare:
             case Task::FeedLarvae:
-                return distBrood;
+                return larvaWarm != 0 && distPupa[ci] <= 3 ? distPupa : distBrood; // bleibt bei der Brut, bei der sie angefangen hat
             case Task::BroodMove:
+                homeOverride = true; // bei der Brut am falschen Platz: BroodJob gibt ihr das nächste Stück
+                return fallback;
             case Task::HatchHelp:
                 return distPupa;
             case Task::FoodRelay:

@@ -45,6 +45,9 @@ namespace AntSim
         bool seekWater = true;
         bool seekProtein = true;
         bool seekAphids = true;        // Honigtau an der Blattlauspflanze
+        bool fetchWater = true;         // trockene Brutkammer: Wasser holen und die Wände anfeuchten
+        float broodHumid = 0.9f;        // unter dieser Luftfeuchte an der Königin (0..1) entsteht der Reiz; voll bei 0,4 (trockener Sand; Doc: Brut fast 100 %)
+        float waterLoad = 0.5f;         // µl Wasser je Gang für die Kammer, mit dem Zeitraffer verbucht (Annahme)
         float thirst = 0.4f;            // unter diesem Wasserstand (0..1) geht sie Wasser holen (Annahme)
         float proteinShare = 0.5f;      // Gewicht von Eiweiß gegen Zucker, wenn beides gleich fehlt (Annahme)
         float proteinStock = 0.06f;     // ab so viel mg Eiweiß je Larve (plus 0,6 mg) in den Kröpfen des Nests holt niemand mehr (Annahme)

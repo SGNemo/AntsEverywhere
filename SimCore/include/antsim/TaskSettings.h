@@ -49,6 +49,9 @@ namespace AntSim
         float leaveForager = 0.03f;       // ... Sammlerinnen
         float sleepRate = 0.03f;          // einschlafen je s (wach und ohne Aufgabe), mal (1 + Nachbarinnen)
         float minAwake = 150.0f;          // nach dem Aufwachen (oder einer Aufgabe) so viele s wach, bevor sie wieder einschlafen kann
+        float queenSleep = 360.0f;        // Schlaf der Königin: Nickerchen von im Mittel 6 min (Cassill 2009) ...
+        float queenAwake = 560.0f;        // ... dazwischen so lange wach (90 Nickerchen je Tag, zusammen 9,4 h)
+        float sleepWall = 1.3f;           // an Wand oder Decke schlafen Arbeiterinnen so viel länger (Richtung gemessen, Zahl ist Annahme)
         float sleepAlone = 0.2f;          // ... allein schläft sie so viel seltener ein (Faktor statt 1 + 0 Nachbarinnen)
         float huddleInner = 1.5f;         // Anziehung zu schlafenden Nestgenossinnen (Innendienst: ein dichter Haufen)
         float huddleForager = 0.3f;       // ... Sammlerinnen (mehrere kleine, wechselnde Haufen)
