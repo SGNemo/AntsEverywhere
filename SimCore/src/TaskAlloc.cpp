@@ -110,6 +110,27 @@ namespace AntSim
             }
         }
 
+        // Plätze der ruhenden Sammlerinnen, damit sie sich in kleinen Gruppen zusammensetzen (Depickère 2004)
+        if (foragerRest.IsCreated())
+        {
+            int n = 0, room = foragerRest.Length() - 1;
+            for (int i = 1; i < ants.Length() && i < tasks.Length() && n < room; i++)
+            {
+                const Ant& a = ants[i];
+                if (a.state != AntState::Rest || tasks[i].task != Task::Rest || !TaskRules::RestsAsForager(s, tasks[i]) ||
+                    !grid.InBounds(a.cell) || AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) continue;
+                foragerRest[++n] = int4(a.cell.x, a.cell.y, a.cell.z, 0);
+            }
+            for (int u = 1; u <= n; u++)
+            for (int v = u + 1; v <= n; v++)
+            {
+                int4 p = foragerRest[u], q = foragerRest[v];
+                if (math::abs(p.x - q.x) > 3 || math::abs(p.y - q.y) > 3 || math::abs(p.z - q.z) > 3) continue;
+                p.w++; q.w++; foragerRest[u] = p; foragerRest[v] = q;
+            }
+            foragerRest[0] = int4(n, 0, 0, 0);
+        }
+
         // Graben: Bedarf aus Enge (Begegnungen) und frischen Grabstellen, nur solange das Nest Platz braucht.
         // Bauen: frisch abgelegte Krümel draußen.
         stimOn[0] = 1;
