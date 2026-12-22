@@ -66,6 +66,16 @@ void FAntRoundGlass::Build(UProceduralMeshComponent* Wall, UProceduralMeshCompon
 {
 	const float Ri = Radius, Ro = Radius + Glass;
 	const auto Whole = [](float) { return false; };
+	// Runder Wulst: Mitte (Abstand, Höhe), Radius, Bogen ab der Innenseite über oben
+	const auto Round = [&Whole](FLathe& L, float Rm, float Z, float r, float Sweep) {
+		constexpr int32 Arc = 8;
+		for (int32 i = 0; i < Arc; i++)
+		{
+			const float a0 = Sweep * i / Arc, a1 = Sweep * (i + 1) / Arc;
+			const FVector2D n0(-FMath::Cos(a0), FMath::Sin(a0)), n1(-FMath::Cos(a1), FMath::Sin(a1));
+			L.Band(FVector2D(Rm, Z) + n0 * r, FVector2D(Rm, Z) + n1 * r, n0, n1, Whole);
+		}
+	};
 
 	// Wand: innen und außen, um die Öffnung herum in drei Höhen geteilt
 	if (GlassMat)
@@ -94,29 +104,28 @@ void FAntRoundGlass::Build(UProceduralMeshComponent* Wall, UProceduralMeshCompon
 				W.Band(FVector2D(Ro, Cuts[i]), FVector2D(Ro, Cuts[i + 1]), Out, Out, Whole);
 			}
 		}
+		// Feuerpolierter Rand: halbrund und klar wie die Wand
+		Round(W, (Ri + Ro) * 0.5f, Height, Glass * 0.5f, PI);
 		W.Commit(Wall, 0, GlassMat);
 	}
 
-	// Feuerpolierter Rand: halbrund auf der Wand
+	// Nur ein feiner grünlicher Kern im Rand, ein deckender Wulst in voller Glasdicke wirkte wie ein Plastikring
+	FLathe Core;
+	Core.Center = Center;
+	Round(Core, (Ri + Ro) * 0.5f, Height + Glass * 0.5f - 0.03f, 0.035f, 2.f * PI);
+	Core.Commit(Wall, 1, EdgeMat);
+
 	FLathe Rim;
 	Rim.Center = Center;
-	const float Rm = (Ri + Ro) * 0.5f, r = Glass * 0.5f;
-	constexpr int32 Arc = 8;
-	for (int32 i = 0; i < Arc; i++)
-	{
-		const float a0 = PI * i / Arc, a1 = PI * (i + 1) / Arc;
-		const FVector2D n0(-FMath::Cos(a0), FMath::Sin(a0)), n1(-FMath::Cos(a1), FMath::Sin(a1));
-		Rim.Band(FVector2D(Rm, Height) + n0 * r, FVector2D(Rm, Height) + n1 * r, n0, n1, Whole);
-	}
 	// Glasboden mit abgerundeter Außenkante, oben unter der Erde
-	const float Soft = 0.12f;
+	const float Soft = 0.05f;
 	Rim.Band(FVector2D(0.f, 0.f), FVector2D(Ro, 0.f), FVector2D(0.f, 1.f), FVector2D(0.f, 1.f), Whole);
-	Rim.Band(FVector2D(Ro, 0.f), FVector2D(Ro, Soft - Glass), FVector2D(1.f, 0.f), FVector2D(1.f, 0.f), Whole);
+	Rim.Band(FVector2D(Ro, 0.f), FVector2D(Ro, Soft - Floor), FVector2D(1.f, 0.f), FVector2D(1.f, 0.f), Whole);
 	for (int32 i = 0; i < 4; i++)
 	{
 		const float a0 = PI * 0.5f * i / 4, a1 = PI * 0.5f * (i + 1) / 4;
 		const FVector2D n0(FMath::Cos(a0), -FMath::Sin(a0)), n1(FMath::Cos(a1), -FMath::Sin(a1));
-		const FVector2D C(Ro - Soft, Soft - Glass);
+		const FVector2D C(Ro - Soft, Soft - Floor);
 		Rim.Band(C + n0 * Soft, C + n1 * Soft, n0, n1, Whole);
 	}
 	Rim.Commit(Base, 0, EdgeMat);
@@ -125,7 +134,7 @@ void FAntRoundGlass::Build(UProceduralMeshComponent* Wall, UProceduralMeshCompon
 	FLathe Mat;
 	Mat.Center = Center;
 	const float Rp = Ro - 0.15f;
-	Mat.Band(FVector2D(0.f, -Glass), FVector2D(Rp, -Glass), FVector2D(0.f, 1.f), FVector2D(0.f, 1.f), Whole);
-	Mat.Band(FVector2D(Rp, -Glass), FVector2D(Rp, -Glass - Pad), FVector2D(1.f, 0.f), FVector2D(1.f, 0.f), Whole);
+	Mat.Band(FVector2D(0.f, -Floor), FVector2D(Rp, -Floor), FVector2D(0.f, 1.f), FVector2D(0.f, 1.f), Whole);
+	Mat.Band(FVector2D(Rp, -Floor), FVector2D(Rp, -Floor - Pad), FVector2D(1.f, 0.f), FVector2D(1.f, 0.f), Whole);
 	Mat.Commit(Base, 1, PadMat);
 }

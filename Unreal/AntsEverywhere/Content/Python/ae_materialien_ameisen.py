@@ -68,8 +68,15 @@ aphid = lerp(aphid, float3(0.30, 0.28, 0.20), VA);
 aphid = lerp(aphid, float3(0.09, 0.02, 0.01), VG);
 // Beutestück (Fruchtfliege): gelbbraune Brust, dunkle Binden, rote Augen; zerkaut/alt (D0) dunkler, grauer
 float3 prey = lerp(float3(0.35, 0.20, 0.08), float3(0.04, 0.025, 0.015), VR);
-prey = lerp(prey, float3(0.40, 0.03, 0.02), VG);
-prey = lerp(prey, float3(0.30, 0.26, 0.20), VA * 0.5);
+prey = lerp(prey, float3(0.24, 0.018, 0.010), VG);
+prey = lerp(prey, float3(0.30, 0.19, 0.085), VA);
+prey = lerp(prey, float3(0.030, 0.018, 0.010), VB);           // Borsten
+// Art (D1): 0 Fliege, 0,5 Mehlwurm (bernsteinfarben, glatt), 1 Grille (sandbraun, dunkel gezeichnet)
+float3 worm = lerp(lerp(float3(0.36, 0.165, 0.036), float3(0.10, 0.034, 0.010), VR), float3(0.36, 0.17, 0.045), VA);
+float3 cricket = lerp(lerp(float3(0.250, 0.150, 0.070), float3(0.035, 0.020, 0.012), VR), float3(0.20, 0.115, 0.050), VA);
+cricket = lerp(cricket, float3(0.010, 0.008, 0.006), VG);
+prey = D1 > 0.75 ? cricket : (D1 > 0.25 ? worm : prey);
+prey *= 0.88 + 0.24 * D2;
 prey = lerp(prey, float3(0.07, 0.055, 0.04) + prey * 0.2, D0); // zerkaut/alt: graubraun
 // Kotfleck (Toilettenecke): dunkelbraun, frisch feucht glänzend, alt (D1) trocken und matt
 float3 feces = lerp(float3(0.018, 0.012, 0.008), float3(0.035, 0.026, 0.018), D1);
@@ -78,7 +85,7 @@ feces = lerp(feces, feces * 0.7, VR);
 float3 mold = lerp(float3(0.62, 0.62, 0.58), float3(0.30, 0.36, 0.22), D1);
 mold = lerp(mold, lerp(float3(0.25, 0.25, 0.22), float3(0.05, 0.07, 0.04), D1), VB);
 float3 col = D3 < 1.5 ? egg : (D3 < 2.5 ? larva : (D3 < 3.5 ? cocoon : (D3 < 4.5 ? aphid : (D3 < 5.5 ? prey : (D3 < 6.5 ? feces : mold)))));
-Rough = D3 < 1.5 ? 0.3 : (D3 < 2.5 ? 0.45 : (D3 < 3.5 ? 0.85 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? 0.5 : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
+Rough = D3 < 1.5 ? 0.3 : (D3 < 2.5 ? 0.45 : (D3 < 3.5 ? 0.85 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.42, 0.22, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
 Sss = D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.25 : (D3 < 4.5 ? 0.15 : (D3 < 5.5 ? 0.2 : (D3 < 6.5 ? 0.0 : 0.4))));
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
 if (X > 0.5)

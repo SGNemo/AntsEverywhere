@@ -224,6 +224,14 @@ namespace AntSim
                 if (a.state == AntState::Explore) a.state = AntState::Rest;
             }
         }
+        // Durst draußen (Paket C): wer ohne Aufgabe draußen herumläuft (Heimweg nach dem Ablegen oder nach einer
+        // erfolglosen Suche) und durstig wird, geht zur Wasserschale statt draußen zu vertrocknen
+        if (forage.on != 0 && forage.s.seekWater && bio.IsCreated() && bio[i].water < forage.s.thirst && tk.task == Task::Rest &&
+            (a.state == AntState::Explore || a.state == AntState::Rest) && AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell))
+        {
+            forage.Begin(a, i);
+            tk.task = Task::Scout; tk.since = 0.0f;
+        }
 
         // Bauen (Khuong 2016): Den Reiz (frische Krümel) spürt man nur draußen. Eine Gräberin, die gerade abgelegt hat, prüft ihn dort.
         if (!cold && tk.task == Task::Dig && a.state == AntState::Explore && AtSurface(a.cell))
