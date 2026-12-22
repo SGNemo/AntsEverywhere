@@ -219,7 +219,17 @@ namespace AntSim
             bool glass = false;
             // Nah an der Scheibe: Kammer direkt ans Glas legen (dann sieht man sie)
             float gz = math::min(c.z, (float)g.size.z - 1.0f - c.z), gx = math::min(c.x - (float)g.WallLo((int)c.x), (float)g.WallHi((int)c.x) - 1.0f - c.x);
-            if (math::min(gx, gz) <= 7.0f && math::min(gx, gz) > -8.0f)
+            if (g.Round())
+            {
+                float gr = g.roundR - math::length(float2(c.x, c.z) - g.Axis(c.x));
+                if (gr <= 7.0f && gr > -8.0f)
+                {
+                    glass = true;
+                    float2 at = g.OnRim(c.x, c.z, 1.5f);
+                    c.x = at.x; c.z = at.y; shape.x = r * lx; shape.z = r * 0.7f;
+                }
+            }
+            else if (math::min(gx, gz) <= 7.0f && math::min(gx, gz) > -8.0f)
             {
                 glass = true;
                 if (gz <= gx) { c.z = c.z < 0.5f * (float)g.size.z ? 1.0f : (float)g.size.z - 2.0f; shape.x = r * lx; shape.z = r * 0.7f; }
@@ -237,7 +247,7 @@ namespace AntSim
             if (!ok) { fails++; continue; }
             if (!DigTunnel(w, a, ci, rng)) { fails++; continue; }
             fails = 0;
-            w.Ants.Chambers[free] = float4(float3(ci), 2.0f + (glass ? 0.5f : 0.0f));
+            w.Ants.Chambers[free] = float4(float3(ci), 2.0f + (glass ? ChamberUtil::GlassW(g, (float)ci.x, (float)ci.z) : 0.0f));
             w.Ants.ChamberShape[free] = shape;
             w.Ants.ChamberInfo[free] = float4(0.0f, 0.0f, 0.0f, 1.0f); // Ausgang ist mit dem Gang schon da
             w.Ants.Stats[AntStat::Chambers]++;

@@ -18,7 +18,7 @@ namespace AntSim
         int z = col / grid.size.x;
         int h = -1;
         // Schlauch zwischen zwei Terrarien: innen gilt als draußen, obwohl Glas darüber ist
-        if (grid.InGap(x) && grid.ColumnFree(x, z)) { heightMap[col] = grid.tubeY - grid.tubeR - 1; return; }
+        if (grid.TubeColumn(x, z)) { heightMap[col] = grid.tubeY - grid.tubeR - 1; return; }
         for (int y = grid.size.y - 1; y >= 0; y--)
         {
             if (cells[grid.Index(x, y, z)] != CellType::Air)

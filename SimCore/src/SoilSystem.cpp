@@ -51,7 +51,7 @@ namespace AntSim
     {
         if (!fill.IsCreated()) return PlaceGrain(index, m);
         int3 q = grid.Coord(index);
-        if (grid.InGap(q.x)) return false; // im Schlauch bleibt kein Sand liegen
+        if (grid.InGap(q.x) || (grid.Round() && !grid.InRound(q.x, q.z))) return false; // im Schlauch bleibt kein Sand liegen
         int target = index;
         int3 below = q + int3(0, -1, 0);
         if (grid.InBounds(below))
@@ -102,7 +102,8 @@ namespace AntSim
         Settings = s;
         this->seed = seed;
         p = SoilParams::From(*s);
-        Grid = GridInfo::Create(s->sizeX, s->sizeY, s->sizeZ, s->cellSize);
+        Grid = s->roundGlass ? GridInfo::CreateRound(s->sizeX, s->sizeY, s->sizeZ, s->cellSize)
+                             : GridInfo::Create(s->sizeX, s->sizeY, s->sizeZ, s->cellSize);
         GridInfo g = Grid;
         Cells = NativeArray<byte>(g.CellCount());
         Moisture = NativeArray<float>(g.CellCount());
@@ -145,6 +146,12 @@ namespace AntSim
             int h = math::clamp(s->soilHeight + (int)math::round(n * 10.0f), 1, g.size.y - 20);
             StartSurface[x + g.size.x * z] = math::clamp((float)s->soilHeight + n * 10.0f, 1.0f, (float)(g.size.y - 20));
             float m = math::saturate(s->startMoisture); // überall gleich feucht
+            if (!g.ColumnFree(x, z)) // rundes Glas: außerhalb des Zylinders
+            {
+                for (int y = 0; y < g.size.y; y++) { int i = g.Index(x, y, z); Cells[i] = CellType::Solid; Fill[i] = CellFill::Full; }
+                InitialHeight[x + g.size.x * z] = h;
+                continue;
+            }
             for (int y = 0; y < h; y++)
             {
                 int i = g.Index(x, y, z);
@@ -264,6 +271,7 @@ namespace AntSim
         for (int y = lo.y; y <= hi.y; y++)
         for (int x = lo.x; x <= hi.x; x++)
         {
+            if (g.Round() && !g.InRound(x, z)) continue;
             int i = g.Index(x, y, z);
             WaterSource[i] = v;
             SoilUtil::MarkWet(g, int3(x, y, z), chunkWet);

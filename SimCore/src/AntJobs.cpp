@@ -418,7 +418,7 @@ namespace AntSim
                 {
                     // draußen umherlaufen, auf dem Boden bleiben; satt oder nach forageTime zurück zum Eingang
                     if (dy > 0 && !(forage.on != 0 && foodPull > 0.0f && toFood.y > 0.3f)) w *= 0.3f; // außer am Stängel zu den Läusen
-                    if (soilFaces == 0 && !grid.InGap(n.x)) w *= 0.15f; // im Schlauch gibt es nur Glas
+                    if (soilFaces == 0 && !grid.TubeColumn(n.x, n.z)) w *= 0.15f; // im Schlauch gibt es nur Glas
                     if (returning) e += 3.0f * p.homeBias * math::dot(dir, toNest);
                     if (forage.on != 0)
                     {
@@ -558,7 +558,7 @@ namespace AntSim
     {
         // Schneller Weg: Würfel ganz im Raster. Dann zählt jede Luftzelle genau 1 (ganze Zahlen, in float exakt),
         // also gleiches Ergebnis wie die Schleife unten.
-        if (c.x - r >= 0 && c.y - r >= 0 && c.z - r >= 0 && c.x + r < grid.size.x && c.y + r < grid.size.y && c.z + r < grid.size.z)
+        if (grid.Clear(c, r))
         {
             const int sx = grid.size.x, sxy = grid.size.x * grid.size.y, w = 2 * r + 1;
             const byte* base = cells.data + grid.Index(c.x - r, c.y - r, c.z - r);
@@ -618,7 +618,7 @@ namespace AntSim
         soilFaces = 0;
         glassFaces = 0;
         // Schneller Weg: alle sechs Nachbarn sicher im Raster (ohne Schlauch), gleiches Ergebnis wie unten
-        if (!grid.Connected() && n.x > 0 && n.y > 0 && n.z > 0 && n.x + 1 < grid.size.x && n.y + 1 < grid.size.y && n.z + 1 < grid.size.z)
+        if (!grid.Connected() && grid.Clear(n, 1))
         {
             const int sx = grid.size.x, sxy = grid.size.x * grid.size.y;
             const byte* q = cells.data + grid.Index(n);
@@ -656,7 +656,7 @@ namespace AntSim
 
     int AntDecideJob::GlassDist(int3 q)
     {
-        return math::min(math::min(q.x - grid.WallLo(q.x), grid.WallHi(q.x) - 1 - q.x), math::min(q.z, grid.size.z - 1 - q.z));
+        return grid.WallDist(q.x, q.z);
     }
 
     int AntDecideJob::ChooseDigTarget(Ant& a, int3 c, int ci, bool worker)
@@ -671,6 +671,7 @@ namespace AntSim
             float4 ch = chambers[k];
             if (ch.w <= 0.0f) continue;
             float4 sh = shapes[k];
+            if (grid.Round()) sh.x = sh.z = math::max(sh.x, sh.z); // Kammern liegen dort in jeder Richtung
             float3 d = math::abs(float3(c) - ch.xyz());
             if (d.x <= sh.x + 2.0f && d.y <= sh.y + 2.0f && d.z <= sh.z + 2.0f) nearChambers[nearCount++] = k;
         }
@@ -951,7 +952,14 @@ namespace AntSim
         bool glass = false;
         // Liegt die Grabstelle schon fast am Glas, wird die Kammer direkt ans Glas gelegt (dann sieht man sie).
         int gx = math::min(dug.x - grid.WallLo(dug.x), grid.WallHi(dug.x) - 1 - dug.x), gz = math::min(dug.z, grid.size.z - 1 - dug.z);
-        if (math::min(gx, gz) <= 3)
+        if (grid.Round() && grid.WallDist(dug.x, dug.z) <= 3)
+        {
+            glass = true;
+            float2 at = grid.OnRim((float)dug.x, (float)dug.z, 1.5f);
+            center.x = at.x; center.z = at.y;
+            shape = float4(r * rng.NextFloat(1.0f, 1.4f), halfH, r * 0.7f, 0.5f);
+        }
+        else if (!grid.Round() && math::min(gx, gz) <= 3)
         {
             glass = true;
             if (gz <= gx)
@@ -972,8 +980,8 @@ namespace AntSim
             float sz = r * rng.NextFloat(0.65f, 0.95f);
             shape = float4(sx, halfH, sz, 0.5f);
         }
-        center.x = math::clamp(center.x, grid.WallLo(dug.x) + 1.0f, grid.WallHi(dug.x) - 2.0f);
-        center.z = math::clamp(center.z, 1.0f, grid.size.z - 2.0f);
+        if (!grid.Round()) center.x = math::clamp(center.x, grid.WallLo(dug.x) + 1.0f, grid.WallHi(dug.x) - 2.0f);
+        if (!grid.Round()) center.z = math::clamp(center.z, 1.0f, grid.size.z - 2.0f);
         // Kammer am Ende eines Gangs: meist nur ein weiterer Ausgang (sie liegt am Ende, nicht unterwegs)
         int exits;
         if (atTip) exits = rng.NextFloat() < 0.4f ? 1 : 0;
@@ -983,7 +991,7 @@ namespace AntSim
             int e2 = rng.NextFloat() < 0.2f ? 1 : 0;
             exits = 1 + e1 + e2;
         }
-        chambers[free] = float4(center, 1.0f + exits + (glass ? 0.5f : 0.0f));
+        chambers[free] = float4(center, 1.0f + exits + (glass ? ChamberUtil::GlassW(grid, center.x, center.z) : 0.0f));
         shapes[free] = shape;
         stats[AntStat::Chambers] = stats[AntStat::Chambers] + 1;
         if (atTip) stats[AntStat::TipChambers] = stats[AntStat::TipChambers] + 1;

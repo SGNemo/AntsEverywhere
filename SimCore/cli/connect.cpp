@@ -31,7 +31,9 @@ int ConnectCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
     long long diff = 0;
     for (size_t i = 0; i < cells.size(); i++)
     {
-        int k = g.Index(old.Coord((int)i));
+        int3 oc = old.Coord((int)i);
+        if (!old.InBounds(oc)) continue; // rundes Glas: dort beginnt der Schlauch
+        int k = g.Index(oc);
         diff += w.Soil.Cells[k] != cells[i] || w.Soil.Moisture[k] != wet[i] || w.Ants.DistOut[k] != out[i];
     }
     check("geänderte Zellen im ersten Terrarium", diff == 0, (double)diff);

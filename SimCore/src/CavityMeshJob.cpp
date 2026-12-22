@@ -117,6 +117,14 @@ namespace AntSim
             float3 local = sum / (float)n;
             vertices[vcount] = grid.origin + (float3(q) + local + 0.5f) * grid.cell;
             normals[vcount] = math::normalizesafe(-grad, float3(0.0f, 1.0f, 0.0f)); // zeigt aus dem Hohlraum heraus
+            if (grid.AtRim(q.x, q.z)) // rundes Glas: Gänge an der Scheibe glatt auf der Wölbung schließen
+            {
+                float3 on = grid.ToRim(vertices[vcount]);
+                float2 o = grid.Outward((on.x - grid.origin.x) / grid.cell - 0.5f, (on.z - grid.origin.z) / grid.cell - 0.5f);
+                float h = math::length(float2(grad.x, grad.z));
+                vertices[vcount] = on;
+                normals[vcount] = math::normalizesafe(float3(o.x * h, -grad.y, o.y * h), float3(0.0f, 1.0f, 0.0f));
+            }
             uvs[vcount] = float2(DepthCm(local, q), 0.0f);
             vertexMap[mi] = vcount;
             vcount++;
