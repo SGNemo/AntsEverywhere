@@ -225,7 +225,8 @@ namespace AntSim
                 return;
             }
         }
-        else if (ShouldDrop(a, c, ci))
+        // Nur wer wirklich trägt: sonst legen Suchende ohne Grab-Aufgabe draußen Körner ab, die es nie gab
+        else if (a.state == AntState::Carry && ShouldDrop(a, c, ci))
         {
             intent.action = AntIntent::Drop;
             intent.target = ci;

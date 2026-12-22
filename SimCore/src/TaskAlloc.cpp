@@ -96,6 +96,7 @@ namespace AntSim
         for (int t = 1; t < T; t++)
         {
             int k = z * T + t;
+            if (need[k] <= 0.0f && stim[k] == 0.0f) continue; // ruhige Zone: bliebe 0
             float sNow = stim[k] + (s.stimGrow * need[k] - s.stimWork * work[k]) * dt;
             // Ohne Bedarf verfliegt der Reiz (kein Gedächtnis für alte Aufgaben)
             if (need[k] <= 0.0f) sNow -= s.stimGrow * dt;

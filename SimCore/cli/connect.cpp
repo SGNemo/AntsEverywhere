@@ -50,6 +50,16 @@ int ConnectCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
         return v;
     };
     const int air0 = dug();
+    // Sandbilanz in Viertel-Ladungen: Boden plus was getragen wird. Gezählte Grabungen und Ablagen dazu.
+    auto sandAll = [&]()
+    {
+        long long v = 0;
+        for (int i = 0; i < w.Soil.Cells.Length(); i++) if (w.Soil.Cells[i] == CellType::Soil || w.Soil.Cells[i] == CellType::Loose) v += w.Soil.Fill[i];
+        for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state == AntState::Carry) v += w.Ants.CarryLoads[i];
+        return v;
+    };
+    const long long sand0 = sandAll();
+    const int dug0 = w.Ants.Stats[AntStat::Dug], put0 = w.Ants.Stats[AntStat::Dropped];
     int crossed = 0, home = 0, back = 0, bad = 0, most = 0;
     double first = -1, longest = 0;
     long long total = (long long)(hours * 3600.0 / SimWorld::TickSeconds);
@@ -71,8 +81,8 @@ int ConnectCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
         }
         most = math::max(most, w.AntsBeyond());
         if (done % 12000 == 0)
-            std::printf("  %5.0f min: %d drüben oder im Schlauch, %d hinüber, %d zurück, %d daheim, %d Schalenbesuche drüben\n", now / 60.0, w.AntsBeyond(), crossed, back, home,
-                        w.Habitat.On ? w.Habitat.Stats[HabitatStat::Sugar2Visits] : 0);
+            std::printf("  %5.0f min: %d drüben oder im Schlauch, %d hinüber, %d zurück, %d daheim, %d Schalenbesuche drüben, %d eingeschlossen\n", now / 60.0, w.AntsBeyond(), crossed, back, home,
+                        w.Habitat.On ? w.Habitat.Stats[HabitatStat::Sugar2Visits] : 0, w.Ants.Stats[AntStat::Trapped]);
     }
     double secs = (Jobs::NowMs() - t0) / 1000.0;
     int sand = 0;
@@ -102,6 +112,11 @@ int ConnectCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
     check("davon zurück im ersten Terrarium (%)", crossed > 0 && (back >= crossed / 4 || crossed < 4), crossed ? 100.0 * back / crossed : 0);
     check("wieder im Nest", home > 0, home);
     check("Ameisen in Glas oder außerhalb", bad == 0, bad);
+    int carrying = 0;
+    for (int i = 1; i < n; i++) carrying += w.Ants.Ants[i].state == AntState::Carry;
+    std::printf("  Sand: gegraben %d, abgelegt %d (vorher %d, %d), %d tragen gerade\n", w.Ants.Stats[AntStat::Dug], w.Ants.Stats[AntStat::Dropped], dug0, put0, carrying);
+    const long long more = sandAll() - sand0;
+    check("Sand dazugekommen (Viertel-Ladungen)", more <= 0, (double)more);
     check("Sandzellen im Schlauch", sand == 0, sand);
     std::printf("  höchstens zugleich drüben %d, längster Ausflug %.0f min, gegraben drüben %d mm³, Königin %s, %d Arbeiterinnen, %.1f s Rechenzeit\n",
                 most, longest / 60.0, air2, w.Year.QueenAlive() ? "lebt" : "tot", w.Ants.Stats[AntStat::Hatched], secs);
