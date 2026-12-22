@@ -88,7 +88,7 @@ namespace AntSim
             if (atSurface)
             {
                 if (dy > 0) w *= 0.3f; // draußen auf dem Boden bleiben
-                if (!floor && !grid.InGap(n.x)) w *= 0.15f;
+                if (!floor && !grid.TubeColumn(n.x, n.z)) w *= 0.15f;
             }
             if (field)
             {

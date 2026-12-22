@@ -114,13 +114,18 @@ namespace AntSim
         int free = -1;
         for (int k = 1; k < Chambers.Length() && free < 0; k++) if (Chambers[k].w <= 0.0f) free = k;
         if (free < 0) return false;
-        const int z = 1;
+        int z = 1;
+        if (grid.Round())
+        {
+            float2 at = grid.OnRim((float)x, 1.0f, 1.5f);
+            x = (int)math::round(at.x); z = (int)math::round(at.y);
+        }
         int top = grid.size.y - 1;
         while (top > 0 && soil->IsAir(int3(x, top, z))) top--;
         int depth = math::min(30, top - 8);
         if (depth < 10) return false;
         // wie die Gründungskammer (DigFoundingChamber), nur kleiner: von hier gräbt die Kolonie selbst weiter
-        float4 center = float4((float)x, (float)(top - depth), (float)z, 1.0f + 2.0f + 0.5f);
+        float4 center = float4((float)x, (float)(top - depth), (float)z, 1.0f + 2.0f + ChamberUtil::GlassW(grid, (float)x, (float)z));
         float4 shape = float4(p.chamberRadiusMax, p.chamberHeight + 0.5f, 6.0f, 0.5f);
         Chambers[free] = center; ChamberShape[free] = shape; ChamberInfo[free] = float4(0.0f, 0.0f, 0.0f, 0.0f);
         Stats[AntStat::Chambers] = Stats[AntStat::Chambers] + 1;
@@ -131,9 +136,9 @@ namespace AntSim
         for (int cx = lo.x; cx <= hi.x; cx++)
             if (ChamberUtil::Inside(int3(cx, cy, cz), center, shape)) soil->Carve(int3(cx, cy, cz));
         for (int cy = (int)center.y; cy <= top; cy++)
-        for (int cz = 0; cz <= 2; cz++)
+        for (int cz = z - 1; cz <= z + 1; cz++)
         for (int cx = x - 1; cx <= x + 1; cx++) soil->Carve(int3(cx, cy, cz));
-        for (int cz = 0; cz <= 4; cz++)
+        for (int cz = z - 1; cz <= z + 3; cz++)
         for (int cx = x - 3; cx <= x + 3; cx++)
         {
             DigPher[grid.Index(cx, (int)center.y, cz)] = 2.0f;
@@ -236,21 +241,24 @@ namespace AntSim
         const GridInfo from = Soil.Grid;
         // Lücke und Breite auf 8 gerundet, damit Wärme-, Feuchte- und Zählblöcke nicht über die Scheiben reichen
         int gapLo = from.size.x, gapHi = (gapLo + math::max(8, s.connectGap) + 7) / 8 * 8;
-        int width = math::max(40, (s.connectSizeX + 7) / 8 * 8);
+        int width = from.Round() ? gapLo : math::max(40, (s.connectSizeX + 7) / 8 * 8); // rund: gleicher Zylinder noch einmal
         int r = math::clamp(s.connectTube, 3, 10);
         int cz = math::clamp((int)math::round(s.connectZ * (float)(from.size.z - 1)), r + 2, from.size.z - 3 - r);
+        if (from.Round()) cz = from.size.z / 2; // rund: dort, wo der Zylinder den Rasterrand berührt
 
         // Der Schlauch sitzt 1 mm über dem höchsten Sand an der Öffnung (auch über einem aufgeschütteten Hügel)
         Soil.UpdateHeightMapNow();
         int ground = 0;
         for (int z = cz - r; z <= cz + r; z++)
-        for (int x = gapLo - 3; x < gapLo; x++) ground = math::max(ground, Soil.HeightMap[x + from.size.x * z] + 1);
+        for (int x = gapLo - (from.Round() ? GridInfo::TubeReach : 3); x < gapLo; x++)
+            if (from.ColumnFree(x, z)) ground = math::max(ground, Soil.HeightMap[x + from.size.x * z] + 1);
         int floorY = ground + 1;
         if (floorY + 2 * r + 2 >= from.size.y) return false;
 
         GridInfo to = GridInfo::Create(gapHi + width, from.size.y, from.size.z, from.cell);
         to.origin = from.origin; // das erste Terrarium bleibt, wo es ist
         to.gapLo = gapLo; to.gapHi = gapHi;
+        to.roundR = from.roundR; to.roundD2 = from.roundD2;
         to.tubeR = r; to.tubeY = floorY + r; to.tubeZ = cz;
 
         Soil.Regrid(from, to);
@@ -281,10 +289,11 @@ namespace AntSim
         }
 
         for (int z = 0; z < to.size.z; z++)
-        for (int x = gapLo; x < to.size.x; x++)
+        for (int x = from.Round() ? gapLo - GridInfo::TubeReach : gapLo; x < to.size.x; x++)
         {
             int col = x + to.size.x * z;
-            if (x < gapHi)
+            if (x < gapLo && !to.InReach(x, z)) continue; // rund: im ersten Glas nur das Stück Schlauch durch die Wölbung
+            if (x < gapHi || (to.Round() && !to.InRound(x, z)))
             {
                 for (int y = 0; y < H; y++)
                 {
@@ -315,7 +324,12 @@ namespace AntSim
             Soil.SoilTop = math::max(Soil.SoilTop, top);
         }
         const HabitatSettings& hs = Ants.Settings->habitat;
-        if (Habitat.On && s.connectSugar) Habitat.AddSugar(gapHi + width * 2 / 3, (int)(hs.sugarZ * (float)(to.size.z - 1)));
+        if (Habitat.On && s.connectSugar) 
+        {
+            float2 at = to.PlaceXZ(2.0f / 3.0f, hs.sugarZ, true);
+            if (to.Round()) Habitat.AddSugar((int)at.x, (int)at.y);
+            else Habitat.AddSugar(gapHi + width * 2 / 3, (int)(hs.sugarZ * (float)(to.size.z - 1)));
+        }
         if (Habitat.On && hs.wetLevel > 0.0f) // feuchte Seite wie im ersten: rechts unten
         {
             const HabitatItem& w = Habitat.Item(HabitatItem::WetSide);

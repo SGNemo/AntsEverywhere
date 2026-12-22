@@ -58,6 +58,12 @@ namespace AntSim
             soil->SettleMoisture(); // Feuchte-Gefälle von Anfang an wie nach Wochen: rechts nass, links trockener
         }
         Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, 1);
+        if (Grid.Round())
+        {
+            float2 at = Grid.PlaceXZ(s->nestX, 0.0f);
+            at = Grid.OnRim(at.x, at.y, 1.5f);
+            Nest = int3((int)math::round(at.x), s->nestDepth, (int)math::round(at.y));
+        }
 
         // Wärmegitter nur für den Boden; Start = eingeschwungener Zustand
         int ground = math::max(1, soil->Settings->soilHeight);
@@ -74,7 +80,8 @@ namespace AntSim
         HabitatItem it;
         it.kind = kind;
         it.endless = endless;
-        int x = (int)math::round(math::saturate(fx) * (Grid.size.x - 1)), z = (int)math::round(math::saturate(fz) * (Grid.size.z - 1));
+        float2 at = Grid.PlaceXZ(fx, fz);
+        int x = (int)math::round(at.x), z = (int)math::round(at.y);
         it.pos = float3((float)x, (float)soil->InitialHeight[x + Grid.size.x * z], (float)z);
         Item(kind) = it;
     }
@@ -88,7 +95,7 @@ namespace AntSim
         for (int z = cz - ro; z <= cz + ro; z++)
         for (int x = cx - ro; x <= cx + ro; x++)
         {
-            if (x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) continue;
+            if (!Grid.ColumnFree(x, z)) continue;
             if (math::length(float2((float)(x - cx), (float)(z - cz))) > radius) continue;
             sum += soil->InitialHeight[x + Grid.size.x * z]; n++;
         }
@@ -97,7 +104,7 @@ namespace AntSim
         for (int z = cz - ro; z <= cz + ro; z++)
         for (int x = cx - ro; x <= cx + ro; x++)
         {
-            if (x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) continue;
+            if (!Grid.ColumnFree(x, z)) continue;
             float r = math::length(float2((float)(x - cx), (float)(z - cz)));
             if (r > outer) continue;
             int col = x + Grid.size.x * z;
@@ -128,7 +135,7 @@ namespace AntSim
         for (int x = cx - ro; x <= cx + ro; x++)
         {
             float r = math::length(float2((float)(x - cx), (float)(z - cz)));
-            if (r > rim || x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) continue;
+            if (r > rim || !Grid.ColumnFree(x, z)) continue;
             bool wet = r <= inner;
             int top = wet ? h : h + 1; // erste freie Zelle
             for (int y = math::max(0, h - 1 - depth); y < top; y++) soil->SetSolid(int3(x, y, z), true);
@@ -151,7 +158,7 @@ namespace AntSim
         for (int z = cz - ro; z <= cz + ro; z++)
         for (int x = cx - ro; x <= cx + ro; x++)
         {
-            if (x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) continue;
+            if (!Grid.ColumnFree(x, z)) continue;
             if (math::length(float2((float)(x - cx), (float)(z - cz))) > radius) continue;
             soil->SetSolid(int3(x, h - 1, z), true);
             soil->SetSolid(int3(x, h, z), true);
@@ -693,7 +700,7 @@ namespace AntSim
             for (int x = (int)it.pos.x - r; x <= (int)it.pos.x + r; x++)
             {
                 float d = math::length(float2(x - it.pos.x, z - it.pos.z));
-                if (d > it.half.x || x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) continue;
+                if (d > it.half.x || !Grid.ColumnFree(x, z)) continue;
                 for (int y = (int)it.pos.y; y < math::min(Grid.size.y, (int)it.pos.y + 20); y++)
                     if (soil->Cells[Grid.Index(x, y, z)] == CellType::Loose) { soil->Carve(int3(x, y, z)); Stats[HabitatStat::GrainsWiped]++; }
             }

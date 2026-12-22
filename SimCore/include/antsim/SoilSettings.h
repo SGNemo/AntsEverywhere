@@ -14,6 +14,7 @@ namespace AntSim
         int sizeY = 180;     // 18 cm hoch
         int sizeZ = 120;     // 12 cm tief
         int soilHeight = 120; // 12 cm Erde
+        bool roundGlass = false; // rundes Glas (Zylinder) mit gleicher Grundfläche und Höhe statt des Kastens
         float startMoisture = 0.45f;   // [0..1]
 
         // Boden-Physik

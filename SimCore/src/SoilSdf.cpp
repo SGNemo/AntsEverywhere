@@ -83,6 +83,7 @@ namespace AntSim
             if (y < grid.size.y)
             {
                 int3 q = math::clamp(int3(x, y, z), int3::zero(), grid.size - 1);
+                if (grid.Round()) q = grid.PullIn(q);
                 if (grid.InGap(q.x) && !grid.InTube(q)) q.x = math::clamp(q.x, grid.WallLo(q.x), grid.WallHi(q.x) - 1);
                 v = cells[grid.Index(q)] == CellType::Air ? 0.0f : 1.0f;
             }
@@ -124,6 +125,7 @@ namespace AntSim
             int3 q = i0 + int3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
             if (q.y >= grid.size.y) { c[k] = 0.0f; continue; }
             q = math::clamp(q, int3::zero(), grid.size - 1);
+            if (grid.Round()) q = grid.PullIn(q);
             c[k] = dens[grid.Index(q)] * (1.0f / 255.0f);
         }
         float x0 = c[0] + (c[1] - c[0]) * f.x, x1 = c[2] + (c[3] - c[2]) * f.x;
@@ -195,6 +197,29 @@ namespace AntSim
         // Glasscheiben (Seiten und Boden; oben offen)
         float3 lo = grid.origin, hi = grid.origin + float3(grid.size) * c;
         float w;
+        if (grid.Round())
+        {
+            // Glaszylinder: Abstand zur gewölbten Wand; angesteckt ist sie an der Schlauchöffnung offen
+            float2 at = float2(p.x - lo.x, p.z - lo.z) / c - 0.5f;
+            float2 axis = grid.Axis(at.x), rel = at - axis;
+            float len = math::length(rel);
+            w = (grid.roundR - len) * c;
+            float3 in = len > 1e-4f ? float3(-rel.x / len, 0.0f, -rel.y / len) : float3(1, 0, 0);
+            if (grid.Connected())
+            {
+                float2 t = float2((p.y - lo.y) / c, at.y + 0.5f) - float2((float)grid.tubeY + 0.5f, (float)grid.tubeZ + 0.5f);
+                float tl = math::length(t), r = (float)grid.tubeR + 0.5f;
+                bool facing = axis.x < (float)grid.gapLo ? rel.x > 0.0f : rel.x < 0.0f; // zur Seite des Schlauchs hin
+                if (tl < r && facing)
+                {
+                    if (w > 0.0f) w = 1e9f; // vor der Öffnung
+                    else { w = (r - tl) * c; in = tl > 1e-5f ? float3(0.0f, -t.x / tl, -t.y / tl) : float3(0, 1, 0); }
+                }
+            }
+            if (w < d) { d = w; normal = in; }
+            w = p.y - lo.y; if (w < d) { d = w; normal = float3(0, 1, 0); }
+            return d;
+        }
         if (grid.Connected())
         {
             // Zwei Gläser mit Schlauch: es zählen die Wände des Terrariums, in dem p liegt, im Schlauch seine runde Wand

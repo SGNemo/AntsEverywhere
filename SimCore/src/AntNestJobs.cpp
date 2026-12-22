@@ -335,6 +335,7 @@ namespace AntSim
             for (int x = lo.x; x <= hi.x; x++)
             {
                 int3 q(x, y, z);
+                if (grid.Round() && !grid.InRound(x, z)) continue; // Glas zählt nicht zur geplanten Kammer
                 if (!ChamberUtil::Inside(q, ch, shapes[k])) continue;
                 mask++;
                 if (cells[grid.Index(q)] == CellType::Air) dug++;
@@ -680,20 +681,35 @@ namespace AntSim
                 int rz = rng.NextInt(-1, 2);
                 d = int3(rx, dy, rz);
             }
+            float2 out = float2(0.0f, 0.0f);
+            if (grid.Round())
+            {
+                // Rundes Glas: am Glas entlang oder schräg bzw. gerade nach innen, auf die acht Richtungen gerundet
+                bool atRim = grid.WallDist((int)ch.x, (int)ch.z) <= 2;
+                if (atRim)
+                {
+                    out = grid.Outward(ch.x, ch.z);
+                    float2 dir = float2(-out.y, out.x) * (float)sx;
+                    if (inward) dir = rng.NextFloat() < 0.5f ? -out : math::normalize(dir - out);
+                    d.x = (int)math::round(dir.x * 1.3f); d.z = (int)math::round(dir.y * 1.3f);
+                }
+                else { d.x = rng.NextInt(-1, 2); d.z = rng.NextInt(-1, 2); }
+            }
             if (d.x == 0 && d.z == 0) d.x = sx;
             // Unterhalb der Kammer nicht zu nah an den Boden
             if (d.y < 0 && ch.y - sh.y < p.bottomMargin + 4.0f) d.y = 0;
 
             // Vom Rand der Kammer aus: erste Erdzelle in Richtung d (auf Bodenhöhe der Kammer)
             float3 pos = ch.xyz() + float3(0.0f, -sh.y * 0.4f, 0.0f);
-            if (frontBack) pos.z = ch.z <= 2.0f ? 1.0f : (float)grid.size.z - 2.0f;
-            if (leftRight) pos.x = ch.x <= grid.WallLo((int)ch.x) + 2.0f ? grid.WallLo((int)ch.x) + 1.0f : (float)grid.WallHi((int)ch.x) - 2.0f;
+            if (!grid.Round() && frontBack) pos.z = ch.z <= 2.0f ? 1.0f : (float)grid.size.z - 2.0f;
+            if (!grid.Round() && leftRight) pos.x = ch.x <= grid.WallLo((int)ch.x) + 2.0f ? grid.WallLo((int)ch.x) + 1.0f : (float)grid.WallHi((int)ch.x) - 2.0f;
             int3 q = int3(math::round(pos));
             int3 last = q;
             bool found = false;
             for (int s = 0; s < 40; s++)
             {
                 q += d;
+                if (grid.Round() && q.y >= 0 && q.y < grid.size.y) q = grid.PullIn(math::clamp(q, int3::zero(), grid.size - 1)); // der Rundung folgen
                 if (!grid.InBounds(q)) break;
                 if (cells[grid.Index(q)] != CellType::Air && !ChamberUtil::Inside(q, ch, sh)) { found = true; break; }
                 last = q;
