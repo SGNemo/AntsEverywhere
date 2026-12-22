@@ -110,6 +110,40 @@ namespace AntSim
             }
         }
 
+        // Plätze der ruhenden Sammlerinnen, damit sie sich in kleinen Gruppen zusammensetzen (Depickère 2004)
+        if (foragerRest.IsCreated())
+        {
+            int n = 0, room = foragerRest.Length() - 1;
+            for (int i = 1; i < ants.Length() && i < tasks.Length() && n < room; i++)
+            {
+                const Ant& a = ants[i];
+                if (a.state != AntState::Rest || tasks[i].task != Task::Rest || !TaskRules::RestsAsForager(s, tasks[i]) ||
+                    !grid.InBounds(a.cell) || AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) continue;
+                foragerRest[++n] = int4(a.cell.x, a.cell.y, a.cell.z, 0);
+            }
+            // Gruppen (Abstand bis 3 Zellen, Kette) und ihre Größe in w
+            std::vector<int> group((size_t)n + 1, 0), stack;
+            for (int u = 1; u <= n; u++)
+            {
+                if (group[u] != 0) continue;
+                group[u] = u; stack.assign(1, u);
+                for (size_t h = 0; h < stack.size(); h++)
+                {
+                    int4 p = foragerRest[stack[h]];
+                    for (int v = 1; v <= n; v++)
+                    {
+                        if (group[v] != 0) continue;
+                        int4 q = foragerRest[v];
+                        int x = p.x - q.x, y = p.y - q.y, z = p.z - q.z;
+                        if (x * x + y * y + z * z > 9) continue;
+                        group[v] = u; stack.push_back(v);
+                    }
+                }
+                for (int v : stack) { int4 p = foragerRest[v]; p.w = (int)stack.size(); foragerRest[v] = p; }
+            }
+            foragerRest[0] = int4(n, 0, 0, 0);
+        }
+
         // Graben: Bedarf aus Enge (Begegnungen) und frischen Grabstellen, nur solange das Nest Platz braucht.
         // Bauen: frisch abgelegte Krümel draußen.
         stimOn[0] = 1;
@@ -184,7 +218,9 @@ namespace AntSim
         if (a.state == AntState::Rest && outsideJob) { tk.task = Task::Rest; tk.since = 0.0f; }
         if (a.state != AntState::Rest) tk.asleep = 0;
         // Innendienst-Aufgaben gelten nur, solange sie im Nest ruhend/pflegend unterwegs ist
-        if (a.state != AntState::Rest && !outsideJob && tk.task != Task::Rest && TaskRules::Mine(tk.task)) { tk.task = Task::Rest; tk.since = 0.0f; }
+        // (wer gerade Brut trägt, behält die Aufgabe Umtragen und holt danach das nächste Stück)
+        bool hauling = tk.task == Task::BroodMove && a.state == AntState::BroodCarry;
+        if (a.state != AntState::Rest && !hauling && !outsideJob && tk.task != Task::Rest && TaskRules::Mine(tk.task)) { tk.task = Task::Rest; tk.since = 0.0f; }
 
         int every = math::max(1, (int)math::round(ts.checkSeconds / math::max(1e-4f, dt)));
         if ((tick + i) % every != 0) { tasks[i] = tk; return; }
@@ -216,6 +252,8 @@ namespace AntSim
             // Abnehmerin mit Futter trägt es zur Brut, auch wenn die Volle weg ist; zum Larvenfüttern braucht es Futter
             if (tk.task == Task::FoodRelay && fill >= ts.relayEmpty && distBrood[ci] != 0 && distBrood[ci] != Far) S = 1.0f;
             if (tk.task == Task::FeedLarvae && !HasFood(i, fill)) S = 0.0f;
+            // Umtragen: solange am alten Platz noch Brut liegt, geht sie zurück, auch wenn hier (in der neuen Kammer) nichts falsch liegt
+            if (tk.task == Task::BroodMove && strays != 0 && distStray[ci] != Far) S = 1.0f;
             // Durst (Paket C): wer gräbt und durstig ist, hört auf, sobald sie nichts trägt, und geht trinken
             bool thirsty = forage.on != 0 && forage.s.seekWater && bio.IsCreated() && bio[i].water < forage.s.thirst && a.state == AntState::Explore;
             if (thirsty || a.rng.NextFloat() < 1.0f - math::exp(-ts.stopRate * checkSec) || (here && S <= 0.001f))
