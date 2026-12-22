@@ -306,6 +306,7 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	{
 		// außen an der Seitenscheibe der Wärmeseite (Sim ±x = Unreal ±Y), so hoch wie die Erde
 		const float Wd = g.WallHi(0) * g.cell, Dp = g.size.z * g.cell, SoilH = W.Soil.SoilTop * g.cell;
+		const float MatLo = W.Ants.Settings ? W.Ants.Settings->habitat.matBottom : 0.1f, MatHi = W.Ants.Settings ? W.Ants.Settings->habitat.matTop : 0.42f;
 		UStaticMesh* const Shape = g.Round() && HeatRound ? HeatRound.Get() : BoxMesh.Get();
 		if (HeatMat->GetStaticMesh() != Shape)
 		{
@@ -318,14 +319,16 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 			const AntSim::float2 Ax = g.Axis(0.f);
 			const float S = g.roundR * g.cell / 8.77f;
 			const FQuat Turn(FVector::UpVector, HeatSideSign > 0.f ? PI : 0.f);
-			HeatMat->SetRelativeTransform(Deko->Place(Turn, CellToUe(W, Ax.x, 0.f, Ax.y), FVector(S, S, 1.f)));
+			// gebacken von 1,2 bis 9,6 cm Höhe: auf Unter- und Oberkante der Simulation strecken
+			const float K = (MatHi - MatLo) * SoilH / 8.4f;
+			HeatMat->SetRelativeTransform(Deko->Place(Turn, CellToUe(W, Ax.x, (MatLo * SoilH - 1.2f * K) / g.cell, Ax.y), FVector(S, S, K)));
 		}
 		else
 		{
 			HeatMat->SetRelativeRotation(FRotator(0.f, 0.f, 0.f));
-			HeatMat->SetRelativeLocation(SimSpace::ToUE(float3(HeatSideSign * (Wd * 0.5f + 0.4f), SoilH * 0.45f, 0.f)));
+			HeatMat->SetRelativeLocation(SimSpace::ToUE(float3(HeatSideSign * (Wd * 0.5f + 0.4f), SoilH * 0.5f * (MatLo + MatHi), 0.f)));
 			HeatMat->SetRelativeScale3D(FVector(Dp * (g.Round() ? 0.25f : 0.7f), 0.15f, // rundes Glas: schmal, sonst stehen die Kanten ab
-				 SoilH * 0.7f) / BasicSize);
+				 SoilH * (MatHi - MatLo)) / BasicSize);
 		}
 	}
 }

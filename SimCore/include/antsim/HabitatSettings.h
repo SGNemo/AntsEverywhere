@@ -38,6 +38,7 @@ namespace AntSim
         float heatTemp = 28.0f;         // Thermostat: Oberfläche unter der Lampe (Brut sucht Wärme bis 28 °C)
         bool heatMat = true;            // Heizmatte außen an der linken Scheibe (so ist sie auch gezeichnet), Regler wie die Lampe auf heatTemp
         float matContact = 1.0f;        // ... Wärmeübergang, 1 = wie 1 cm Boden (4 mm Glas und eine halbe Bodenzelle, gerechnet)
+        float matBottom = 0.1f, matTop = 0.42f; // ... Unter- und Oberkante, Anteil der Bodenhöhe. Nur unten: tags ist es oben unter der Lampe am wärmsten, nachts unten (Annahme)
         float lampRadius = 38.0f;       // Lichtkegel (Zellen)
         float airHumidity = 0.5f;       // Raumluft
         float broodDry = 25.0f;         // trockene Kammer zählt für die Brut wie so viele °C daneben (je 1 = ganz trocken, Annahme)
