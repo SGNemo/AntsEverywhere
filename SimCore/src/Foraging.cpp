@@ -1,5 +1,7 @@
 #include "antsim/Foraging.h"
 #include "antsim/SimWorld.h"
+#include <algorithm>
+#include <vector>
 
 namespace AntSim
 {
@@ -94,12 +96,14 @@ namespace AntSim
         bool thirsty = s.seekWater && bio[i].water < s.thirst;
         if (nurse && !(thirsty && bio[i].water < 0.6f * s.thirst)) return false; // Ammen gehen nur bei starkem eigenem Durst hinaus
         bool full = food[i].crop > s.goAgain * Desired(a, need); // hat noch Futter zum Verteilen
-        if (full && !thirsty && ProteinStimulus(i) < 0.1f) return false;
+        bool fetch = !thirsty && broodDry > 0.05f;
+        if (full && !thirsty && !fetch && ProteinStimulus(i) < 0.1f) return false;
         // Schwelle für Außenarbeit: Grundwert 0,5, Altersfaktor fällt von 2 auf 0,5 (80 Tage), Magere gehen eher
-        float th = 0.5f * math::lerp(2.0f, 0.5f, math::saturate(bio[i].ageDays / 80.0f)) * (0.8f + 0.4f * math::saturate(bio[i].fat / 8.0f));
+        float th = 0.5f * math::lerp(2.0f, 0.5f, math::saturate(bio[i].ageDays / 80.0f)) * (0.8f + 0.4f * math::saturate(bio[i].fat / (8.0f * (a.size > 0.0f ? a.size * a.size * a.size : 1.0f))));
         float collect = CollectStimulus(i, a), scout = ScoutStimulus(i, a);
         float st = math::max(collect, scout);
         if (thirsty) st = math::max(st, (1.0f - bio[i].water) * weather);
+        if (fetch) st = math::max(st, broodDry * weather);
         if (st <= 0.0f) return false;
         float rate = a.foodKnown != 0 || thirsty ? s.knownRate : s.startRate * (1.0f + 4.0f * minds[i].excite * minds[i].hungerSeen);
         rate *= HeatWill(minds[i].heat);
@@ -128,7 +132,7 @@ namespace AntSim
         m.visited = 0;
         m.want = ForageSource::Sugar;
         // Durst geht vor; Eiweiß nur, wenn Larven es brauchen (Portha 2004)
-        if (s.seekWater && b.water < s.thirst) m.want = ForageSource::Water;
+        if (s.seekWater && (b.water < s.thirst || (broodDry > 0.05f && a.rng.NextFloat() < broodDry / (broodDry + m.hungerSeen)))) m.want = ForageSource::Water;
         else
         {
             float pro = ProteinStimulus(i) * s.proteinShare, sug = (1.0f - s.proteinShare) * m.hungerSeen;
@@ -732,6 +736,9 @@ namespace AntSim
             int k = cg.Index(ants[i].cell);
             cellHunger[k] = 0.0f; cellCount[k] = 0;
         }
+        // Trockene Brutkammer (Doc: Wasser holen). Luftfeuchte dort, wo die Königin sitzt.
+        BroodDry = s.fetchWater && w.Habitat.On && n > 1 && ants[0].state == AntState::Queen
+                       ? math::saturate((s.broodHumid - w.Habitat.HumidityAt(w, ants[0].cell, false)) / math::max(0.05f, s.broodHumid - 0.4f)) : 0.0f;
         // Hunger der Larven (Ammen geben ihn über die Futterkette weiter; hier als Mittel, Annahme)
         float need = 0.0f; int larvae = 0;
         const NativeArray<float>& lf = w.Motion.Food.LarvaFood;
@@ -759,6 +766,39 @@ namespace AntSim
             int x = w.Ants.NestEntrance.x + (int)math::round(10.0f * cs), z = w.Ants.NestEntrance.z + (int)math::round(10.0f * sn);
             if (x >= 0 && z >= 0 && x < g.size.x && z < g.size.z) ExitTrail = math::max(ExitTrail, Smell[x + g.size.x * z]);
         }
+    }
+
+    void Foraging::WetBroodRoom(SimWorld& w, float ul)
+    {
+        const GridInfo& g = w.Soil.Grid;
+        float4 ch = w.Ants.Chambers[0], sh = w.Ants.ChamberShape[0];
+        if (ch.w <= 0.0f) return;
+        int3 lo, hi;
+        ChamberUtil::Bounds(g, ch, sh, lo, hi);
+        lo = math::max(lo - 1, int3(0, 0, 0)); hi = math::min(hi + 1, g.size - 1);
+        std::vector<std::pair<float, int>> walls;
+        for (int z = lo.z; z <= hi.z; z++) for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++)
+        {
+            int k = g.Index(x, y, z);
+            if (w.Soil.Cells[k] != CellType::Soil || w.Soil.Moisture[k] >= WallWet) continue;
+            static const int3 dirs[6] = { int3(1, 0, 0), int3(-1, 0, 0), int3(0, 1, 0), int3(0, -1, 0), int3(0, 0, 1), int3(0, 0, -1) };
+            for (const int3& d : dirs)
+            {
+                int3 q = int3(x, y, z) + d;
+                if (g.InBounds(q) && w.Soil.Cells[g.Index(q)] == CellType::Air) { walls.push_back({w.Soil.Moisture[k], k}); break; }
+            }
+        }
+        std::sort(walls.begin(), walls.end());
+        // Wasser je Zelle bei Feuchte 1: gesättigter Sand hält rund 0,4 mm³ je mm³ Boden
+        float cellUl = 0.4f * math::pow(g.cell * 10.0f, 3.0f);
+        for (auto& c : walls)
+        {
+            float add = math::min(WallWet - c.first, ul / cellUl);
+            if (add <= 0.0f) break;
+            w.Soil.Moisten(g.Coord(c.second), add);
+            ul -= add * cellUl;
+        }
+        Stats[ForageStat::WaterLoads]++;
     }
 
     bool Foraging::NearSource(int3 c) const
@@ -817,6 +857,7 @@ namespace AntSim
             {
                 // Heimgekehrt: regt Wartende in der Nähe an, mit oder ohne vorherige Fühlerkontakte (Mailleux 2010)
                 m.out = 0;
+                if (m.drank != 0 && m.want == ForageSource::Water && BroodDry > 0.0f) WetBroodRoom(w, s.broodWater * math::max(1.0f, w.Clock.timeLapse));
                 if (m.drank == 0) Stats[ForageStat::Failed]++;
                 else if (m.satisfied != 0)
                     for (int j = 1; j < ants.Length(); j++)
@@ -890,7 +931,7 @@ namespace AntSim
         v.weather = t < 23.0f ? math::saturate((t - v.s.coldStop) / math::max(0.1f, 23.0f - v.s.coldStop)) : math::saturate((v.s.hotStop - t) / math::max(0.1f, v.s.hotStop - 23.0f));
         v.weather = math::sqrt(v.weather);
         v.proteinNeed = ProteinNeed; v.aphids = w.Habitat.Aphids; v.prey = w.Habitat.PreyItems;
-        v.exitTrail = ExitTrail;
+        v.exitTrail = ExitTrail; v.broodDry = BroodDry;
         if (w.Motion.Food.Settings != nullptr) { v.cropMax = w.Motion.Food.Settings->cropMax; v.preyLoad = w.Motion.Food.Settings->preyLoad; }
         v.protein = w.Motion.Food.Protein;
         v.heightMap = w.Soil.HeightMap; v.initialHeight = w.Soil.InitialHeight;

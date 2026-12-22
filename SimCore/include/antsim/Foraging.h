@@ -114,7 +114,8 @@ namespace AntSim
         static constexpr int VisitWater = 15;   // Besuche je Art der Quelle
         static constexpr int VisitProtein = 16;
         static constexpr int VisitPlant = 17;
-        static constexpr int Count = 18;
+        static constexpr int WaterLoads = 18;  // Wasserladungen in die trockene Brutkammer
+        static constexpr int Count = 19;
     };
 
     /// Alles, was eine Ameise für ihre Entscheidung braucht. Wird je Tick an AntDecideJob übergeben.
@@ -126,6 +127,7 @@ namespace AntSim
         NestDoors doors;
         float dt = 0.0f;
         float light = 1.0f;         // 0 = dunkel, 1 = hell (Wegelernen)
+        float broodDry = 0.0f;      // 0..1: Brutkammer zu trocken (Reiz "Wasser holen")
         float weather = 1.0f;       // 0..1 aus der Temperatur draußen
         float exitTrail = 0.0f;     // Spur am Ausgang (Passagen)
         float cropMax = 1.8f;       // µl, mehr passt nicht in den Kropf (Größe 1)
@@ -202,6 +204,8 @@ namespace AntSim
         NativeArray<ForageSource> Sources;
         NativeArray<int> Stats;
         float ExitTrail = 0.0f;
+        float BroodDry = 0.0f;       // 0..1: Brutkammer zu trocken (alle s neu)
+        static constexpr float WallWet = 0.35f; // so feucht machen Wasserträgerinnen die Kammerwand
         float ProteinNeed = 0.0f;
 
         void Init(SimWorld& w);
@@ -224,6 +228,8 @@ namespace AntSim
         void Decay(SimWorld& w, float seconds);
         void Social(SimWorld& w, float seconds);
         void Track(SimWorld& w);
+        /// Feuchtet die Wände der Brutkammer mit ul Wasser an, die trockensten zuerst.
+        void WetBroodRoom(SimWorld& w, float ul);
         bool NearSource(int3 c) const;
     };
 }

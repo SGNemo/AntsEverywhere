@@ -257,6 +257,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.fatForager") { motion.food.fatForager = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatShed") { motion.food.fatShed = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatOldAge") { motion.food.fatOldAge = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.proteinEnergy") { motion.food.proteinEnergy = (float)std::atof(v.c_str()); return true; }
     if (k == "food.insideTrips") { motion.food.insideTrips = (float)std::atof(v.c_str()); return true; }
     if (k == "food.waterLoad") { motion.food.waterLoad = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatGain") { motion.food.fatGain = (float)std::atof(v.c_str()); return true; }
@@ -370,6 +371,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foraging.seekWater") { ants.foraging.seekWater = B(v); return true; }
     if (k == "foraging.seekProtein") { ants.foraging.seekProtein = B(v); return true; }
     if (k == "foraging.seekAphids") { ants.foraging.seekAphids = B(v); return true; }
+    if (k == "foraging.fetchWater") { ants.foraging.fetchWater = B(v); return true; }
+    if (k == "foraging.broodHumid") { ants.foraging.broodHumid = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.broodWater") { ants.foraging.broodWater = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.thirst") { ants.foraging.thirst = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.proteinShare") { ants.foraging.proteinShare = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.kindLoyal") { ants.foraging.kindLoyal = (float)std::atof(v.c_str()); return true; }
@@ -530,6 +534,14 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.stimWork") { ants.tasks.stimWork = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.ageFull") { ants.tasks.ageFull = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.sizeEffect") { ants.tasks.sizeEffect = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.hungerStop") { ants.tasks.hungerStop = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.thirstStop") { ants.tasks.thirstStop = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.larvaBeg") { ants.tasks.larvaBeg = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.larvaNeed") { ants.tasks.larvaNeed = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.queenCareSeconds") { ants.tasks.queenCareSeconds = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.relayRate") { ants.tasks.relayRate = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.relayMinutes") { ants.tasks.relayMinutes = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.relayEmpty") { ants.tasks.relayEmpty = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.coldCluster") { ants.tasks.coldCluster = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.forageShare") { ants.tasks.forageShare = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.forageHunger") { ants.tasks.forageHunger = (float)std::atof(v.c_str()); return true; }
@@ -538,6 +550,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.leaveForager") { ants.tasks.leaveForager = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.sleepRate") { ants.tasks.sleepRate = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.minAwake") { ants.tasks.minAwake = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.queenSleep") { ants.tasks.queenSleep = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.queenAwake") { ants.tasks.queenAwake = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.sleepWall") { ants.tasks.sleepWall = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.sleepAlone") { ants.tasks.sleepAlone = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.huddleInner") { ants.tasks.huddleInner = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.huddleForager") { ants.tasks.huddleForager = (float)std::atof(v.c_str()); return true; }
@@ -802,6 +817,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "fatForager") { motion.food.fatForager = (float)std::atof(v.c_str()); return true; }
     if (k == "fatShed") { motion.food.fatShed = (float)std::atof(v.c_str()); return true; }
     if (k == "fatOldAge") { motion.food.fatOldAge = (float)std::atof(v.c_str()); return true; }
+    if (k == "proteinEnergy") { motion.food.proteinEnergy = (float)std::atof(v.c_str()); return true; }
     if (k == "insideTrips") { motion.food.insideTrips = (float)std::atof(v.c_str()); return true; }
     if (k == "waterLoad") { motion.food.waterLoad = (float)std::atof(v.c_str()); return true; }
     if (k == "fatGain") { motion.food.fatGain = (float)std::atof(v.c_str()); return true; }
@@ -914,6 +930,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "seekWater") { ants.foraging.seekWater = B(v); return true; }
     if (k == "seekProtein") { ants.foraging.seekProtein = B(v); return true; }
     if (k == "seekAphids") { ants.foraging.seekAphids = B(v); return true; }
+    if (k == "fetchWater") { ants.foraging.fetchWater = B(v); return true; }
+    if (k == "broodHumid") { ants.foraging.broodHumid = (float)std::atof(v.c_str()); return true; }
+    if (k == "broodWater") { ants.foraging.broodWater = (float)std::atof(v.c_str()); return true; }
     if (k == "thirst") { ants.foraging.thirst = (float)std::atof(v.c_str()); return true; }
     if (k == "proteinShare") { ants.foraging.proteinShare = (float)std::atof(v.c_str()); return true; }
     if (k == "kindLoyal") { ants.foraging.kindLoyal = (float)std::atof(v.c_str()); return true; }
@@ -1071,6 +1090,13 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "stimWork") { ants.tasks.stimWork = (float)std::atof(v.c_str()); return true; }
     if (k == "ageFull") { ants.tasks.ageFull = (float)std::atof(v.c_str()); return true; }
     if (k == "sizeEffect") { ants.tasks.sizeEffect = (float)std::atof(v.c_str()); return true; }
+    if (k == "hungerStop") { ants.tasks.hungerStop = (float)std::atof(v.c_str()); return true; }
+    if (k == "thirstStop") { ants.tasks.thirstStop = (float)std::atof(v.c_str()); return true; }
+    if (k == "larvaBeg") { ants.tasks.larvaBeg = (float)std::atof(v.c_str()); return true; }
+    if (k == "queenCareSeconds") { ants.tasks.queenCareSeconds = (float)std::atof(v.c_str()); return true; }
+    if (k == "relayRate") { ants.tasks.relayRate = (float)std::atof(v.c_str()); return true; }
+    if (k == "relayMinutes") { ants.tasks.relayMinutes = (float)std::atof(v.c_str()); return true; }
+    if (k == "relayEmpty") { ants.tasks.relayEmpty = (float)std::atof(v.c_str()); return true; }
     if (k == "coldCluster") { ants.tasks.coldCluster = (float)std::atof(v.c_str()); return true; }
     if (k == "forageShare") { ants.tasks.forageShare = (float)std::atof(v.c_str()); return true; }
     if (k == "forageHunger") { ants.tasks.forageHunger = (float)std::atof(v.c_str()); return true; }
@@ -1079,6 +1105,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "leaveForager") { ants.tasks.leaveForager = (float)std::atof(v.c_str()); return true; }
     if (k == "sleepRate") { ants.tasks.sleepRate = (float)std::atof(v.c_str()); return true; }
     if (k == "minAwake") { ants.tasks.minAwake = (float)std::atof(v.c_str()); return true; }
+    if (k == "queenSleep") { ants.tasks.queenSleep = (float)std::atof(v.c_str()); return true; }
+    if (k == "queenAwake") { ants.tasks.queenAwake = (float)std::atof(v.c_str()); return true; }
+    if (k == "sleepWall") { ants.tasks.sleepWall = (float)std::atof(v.c_str()); return true; }
     if (k == "sleepAlone") { ants.tasks.sleepAlone = (float)std::atof(v.c_str()); return true; }
     if (k == "huddleInner") { ants.tasks.huddleInner = (float)std::atof(v.c_str()); return true; }
     if (k == "huddleForager") { ants.tasks.huddleForager = (float)std::atof(v.c_str()); return true; }
@@ -1352,6 +1381,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.fatForager") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatForager); out = b; return true; }
     if (k == "food.fatShed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatShed); out = b; return true; }
     if (k == "food.fatOldAge") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatOldAge); out = b; return true; }
+    if (k == "food.proteinEnergy") { std::snprintf(b, sizeof b, "%g", (double)motion.food.proteinEnergy); out = b; return true; }
     if (k == "food.insideTrips") { std::snprintf(b, sizeof b, "%g", (double)motion.food.insideTrips); out = b; return true; }
     if (k == "food.waterLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterLoad); out = b; return true; }
     if (k == "food.fatGain") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatGain); out = b; return true; }
@@ -1465,6 +1495,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foraging.seekWater") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekWater ? "true" : "false"); out = b; return true; }
     if (k == "foraging.seekProtein") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekProtein ? "true" : "false"); out = b; return true; }
     if (k == "foraging.seekAphids") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekAphids ? "true" : "false"); out = b; return true; }
+    if (k == "foraging.fetchWater") { std::snprintf(b, sizeof b, "%s", ants.foraging.fetchWater ? "true" : "false"); out = b; return true; }
+    if (k == "foraging.broodHumid") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.broodHumid); out = b; return true; }
+    if (k == "foraging.broodWater") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.broodWater); out = b; return true; }
     if (k == "foraging.thirst") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.thirst); out = b; return true; }
     if (k == "foraging.proteinShare") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.proteinShare); out = b; return true; }
     if (k == "foraging.kindLoyal") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.kindLoyal); out = b; return true; }
@@ -1625,6 +1658,14 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.stimWork") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.stimWork); out = b; return true; }
     if (k == "tasks.ageFull") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.ageFull); out = b; return true; }
     if (k == "tasks.sizeEffect") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.sizeEffect); out = b; return true; }
+    if (k == "tasks.hungerStop") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.hungerStop); out = b; return true; }
+    if (k == "tasks.thirstStop") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.thirstStop); out = b; return true; }
+    if (k == "tasks.larvaBeg") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.larvaBeg); out = b; return true; }
+    if (k == "tasks.larvaNeed") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.larvaNeed); out = b; return true; }
+    if (k == "tasks.queenCareSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.queenCareSeconds); out = b; return true; }
+    if (k == "tasks.relayRate") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.relayRate); out = b; return true; }
+    if (k == "tasks.relayMinutes") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.relayMinutes); out = b; return true; }
+    if (k == "tasks.relayEmpty") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.relayEmpty); out = b; return true; }
     if (k == "tasks.coldCluster") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.coldCluster); out = b; return true; }
     if (k == "tasks.forageShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageShare); out = b; return true; }
     if (k == "tasks.forageHunger") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageHunger); out = b; return true; }
@@ -1633,6 +1674,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.leaveForager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.leaveForager); out = b; return true; }
     if (k == "tasks.sleepRate") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.sleepRate); out = b; return true; }
     if (k == "tasks.minAwake") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.minAwake); out = b; return true; }
+    if (k == "tasks.queenSleep") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.queenSleep); out = b; return true; }
+    if (k == "tasks.queenAwake") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.queenAwake); out = b; return true; }
+    if (k == "tasks.sleepWall") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.sleepWall); out = b; return true; }
     if (k == "tasks.sleepAlone") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.sleepAlone); out = b; return true; }
     if (k == "tasks.huddleInner") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleInner); out = b; return true; }
     if (k == "tasks.huddleForager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleForager); out = b; return true; }
@@ -1897,6 +1941,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "fatForager") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatForager); out = b; return true; }
     if (k == "fatShed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatShed); out = b; return true; }
     if (k == "fatOldAge") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatOldAge); out = b; return true; }
+    if (k == "proteinEnergy") { std::snprintf(b, sizeof b, "%g", (double)motion.food.proteinEnergy); out = b; return true; }
     if (k == "insideTrips") { std::snprintf(b, sizeof b, "%g", (double)motion.food.insideTrips); out = b; return true; }
     if (k == "waterLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterLoad); out = b; return true; }
     if (k == "fatGain") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatGain); out = b; return true; }
@@ -2009,6 +2054,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "seekWater") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekWater ? "true" : "false"); out = b; return true; }
     if (k == "seekProtein") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekProtein ? "true" : "false"); out = b; return true; }
     if (k == "seekAphids") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekAphids ? "true" : "false"); out = b; return true; }
+    if (k == "fetchWater") { std::snprintf(b, sizeof b, "%s", ants.foraging.fetchWater ? "true" : "false"); out = b; return true; }
+    if (k == "broodHumid") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.broodHumid); out = b; return true; }
+    if (k == "broodWater") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.broodWater); out = b; return true; }
     if (k == "thirst") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.thirst); out = b; return true; }
     if (k == "proteinShare") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.proteinShare); out = b; return true; }
     if (k == "kindLoyal") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.kindLoyal); out = b; return true; }
@@ -2166,6 +2214,13 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "stimWork") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.stimWork); out = b; return true; }
     if (k == "ageFull") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.ageFull); out = b; return true; }
     if (k == "sizeEffect") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.sizeEffect); out = b; return true; }
+    if (k == "hungerStop") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.hungerStop); out = b; return true; }
+    if (k == "thirstStop") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.thirstStop); out = b; return true; }
+    if (k == "larvaBeg") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.larvaBeg); out = b; return true; }
+    if (k == "queenCareSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.queenCareSeconds); out = b; return true; }
+    if (k == "relayRate") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.relayRate); out = b; return true; }
+    if (k == "relayMinutes") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.relayMinutes); out = b; return true; }
+    if (k == "relayEmpty") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.relayEmpty); out = b; return true; }
     if (k == "coldCluster") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.coldCluster); out = b; return true; }
     if (k == "forageShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageShare); out = b; return true; }
     if (k == "forageHunger") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageHunger); out = b; return true; }
@@ -2174,6 +2229,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "leaveForager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.leaveForager); out = b; return true; }
     if (k == "sleepRate") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.sleepRate); out = b; return true; }
     if (k == "minAwake") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.minAwake); out = b; return true; }
+    if (k == "queenSleep") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.queenSleep); out = b; return true; }
+    if (k == "queenAwake") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.queenAwake); out = b; return true; }
+    if (k == "sleepWall") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.sleepWall); out = b; return true; }
     if (k == "sleepAlone") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.sleepAlone); out = b; return true; }
     if (k == "huddleInner") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleInner); out = b; return true; }
     if (k == "huddleForager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleForager); out = b; return true; }
@@ -2447,6 +2505,7 @@ std::vector<std::string> SettingNames()
         "food.fatForager",
         "food.fatShed",
         "food.fatOldAge",
+        "food.proteinEnergy",
         "food.insideTrips",
         "food.waterLoad",
         "food.fatGain",
@@ -2560,6 +2619,9 @@ std::vector<std::string> SettingNames()
         "foraging.seekWater",
         "foraging.seekProtein",
         "foraging.seekAphids",
+        "foraging.fetchWater",
+        "foraging.broodHumid",
+        "foraging.broodWater",
         "foraging.thirst",
         "foraging.proteinShare",
         "foraging.kindLoyal",
@@ -2720,6 +2782,14 @@ std::vector<std::string> SettingNames()
         "tasks.stimWork",
         "tasks.ageFull",
         "tasks.sizeEffect",
+        "tasks.hungerStop",
+        "tasks.thirstStop",
+        "tasks.larvaBeg",
+        "tasks.larvaNeed",
+        "tasks.queenCareSeconds",
+        "tasks.relayRate",
+        "tasks.relayMinutes",
+        "tasks.relayEmpty",
         "tasks.coldCluster",
         "tasks.forageShare",
         "tasks.forageHunger",
@@ -2728,6 +2798,9 @@ std::vector<std::string> SettingNames()
         "tasks.leaveForager",
         "tasks.sleepRate",
         "tasks.minAwake",
+        "tasks.queenSleep",
+        "tasks.queenAwake",
+        "tasks.sleepWall",
         "tasks.sleepAlone",
         "tasks.huddleInner",
         "tasks.huddleForager",
@@ -3002,6 +3075,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "fatForager = " "%g" "\n", (double)motion.food.fatForager); r += b;
     std::snprintf(b, sizeof b, "fatShed = " "%g" "\n", (double)motion.food.fatShed); r += b;
     std::snprintf(b, sizeof b, "fatOldAge = " "%g" "\n", (double)motion.food.fatOldAge); r += b;
+    std::snprintf(b, sizeof b, "proteinEnergy = " "%g" "\n", (double)motion.food.proteinEnergy); r += b;
     std::snprintf(b, sizeof b, "insideTrips = " "%g" "\n", (double)motion.food.insideTrips); r += b;
     std::snprintf(b, sizeof b, "waterLoad = " "%g" "\n", (double)motion.food.waterLoad); r += b;
     std::snprintf(b, sizeof b, "fatGain = " "%g" "\n", (double)motion.food.fatGain); r += b;
@@ -3117,6 +3191,9 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "seekWater = " "%s" "\n", ants.foraging.seekWater ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "seekProtein = " "%s" "\n", ants.foraging.seekProtein ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "seekAphids = " "%s" "\n", ants.foraging.seekAphids ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "fetchWater = " "%s" "\n", ants.foraging.fetchWater ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "broodHumid = " "%g" "\n", (double)ants.foraging.broodHumid); r += b;
+    std::snprintf(b, sizeof b, "broodWater = " "%g" "\n", (double)ants.foraging.broodWater); r += b;
     std::snprintf(b, sizeof b, "thirst = " "%g" "\n", (double)ants.foraging.thirst); r += b;
     std::snprintf(b, sizeof b, "proteinShare = " "%g" "\n", (double)ants.foraging.proteinShare); r += b;
     std::snprintf(b, sizeof b, "kindLoyal = " "%g" "\n", (double)ants.foraging.kindLoyal); r += b;
@@ -3278,6 +3355,13 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "stimWork = " "%g" "\n", (double)ants.tasks.stimWork); r += b;
     std::snprintf(b, sizeof b, "ageFull = " "%g" "\n", (double)ants.tasks.ageFull); r += b;
     std::snprintf(b, sizeof b, "sizeEffect = " "%g" "\n", (double)ants.tasks.sizeEffect); r += b;
+    std::snprintf(b, sizeof b, "hungerStop = " "%g" "\n", (double)ants.tasks.hungerStop); r += b;
+    std::snprintf(b, sizeof b, "thirstStop = " "%g" "\n", (double)ants.tasks.thirstStop); r += b;
+    std::snprintf(b, sizeof b, "larvaBeg = " "%g" "\n", (double)ants.tasks.larvaBeg); r += b;
+    std::snprintf(b, sizeof b, "queenCareSeconds = " "%g" "\n", (double)ants.tasks.queenCareSeconds); r += b;
+    std::snprintf(b, sizeof b, "relayRate = " "%g" "\n", (double)ants.tasks.relayRate); r += b;
+    std::snprintf(b, sizeof b, "relayMinutes = " "%g" "\n", (double)ants.tasks.relayMinutes); r += b;
+    std::snprintf(b, sizeof b, "relayEmpty = " "%g" "\n", (double)ants.tasks.relayEmpty); r += b;
     std::snprintf(b, sizeof b, "coldCluster = " "%g" "\n", (double)ants.tasks.coldCluster); r += b;
     std::snprintf(b, sizeof b, "forageShare = " "%g" "\n", (double)ants.tasks.forageShare); r += b;
     std::snprintf(b, sizeof b, "forageHunger = " "%g" "\n", (double)ants.tasks.forageHunger); r += b;
@@ -3286,6 +3370,9 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "leaveForager = " "%g" "\n", (double)ants.tasks.leaveForager); r += b;
     std::snprintf(b, sizeof b, "sleepRate = " "%g" "\n", (double)ants.tasks.sleepRate); r += b;
     std::snprintf(b, sizeof b, "minAwake = " "%g" "\n", (double)ants.tasks.minAwake); r += b;
+    std::snprintf(b, sizeof b, "queenSleep = " "%g" "\n", (double)ants.tasks.queenSleep); r += b;
+    std::snprintf(b, sizeof b, "queenAwake = " "%g" "\n", (double)ants.tasks.queenAwake); r += b;
+    std::snprintf(b, sizeof b, "sleepWall = " "%g" "\n", (double)ants.tasks.sleepWall); r += b;
     std::snprintf(b, sizeof b, "sleepAlone = " "%g" "\n", (double)ants.tasks.sleepAlone); r += b;
     std::snprintf(b, sizeof b, "huddleInner = " "%g" "\n", (double)ants.tasks.huddleInner); r += b;
     std::snprintf(b, sizeof b, "huddleForager = " "%g" "\n", (double)ants.tasks.huddleForager); r += b;
