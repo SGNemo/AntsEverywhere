@@ -58,6 +58,10 @@ namespace AntSim
         byte lay = 0;           // legt auf diesem Weg eine Futterspur
         byte drank = 0;         // 1 = trinkt oder hat gerade getrunken, 2 = fertig
         byte visited = 0;       // war auf diesem Gang schon an der Quelle
+        byte layNext = 0;       // legte auf dem letzten Heimweg, tut es auch auf dem nächsten Hinweg
+        byte altGoal = 0;       // gemerkte Stelle der anderen Futterart (Eintrag + 1, 0 = keine), sonst wie AntBio::goal/visits, Ant::foodMem
+        ushort altVisits = 0;
+        int3 altMem;
         byte satisfied = 0;     // hat auf dem letzten Gang ihr Wunschvolumen bekommen
         byte recruited = 0;     // fand die Stelle über eine Spur
         byte out = 0;           // ist auf einem Sammelgang
@@ -170,6 +174,8 @@ namespace AntSim
         static float HeatWill(float load);
 
     private:
+        static void SwapPlace(Ant& a, ForagerMind& m, AntBio& b);
+        float ExitFollow(const ForagerMind& m) const;
         float Desired(const Ant& a, float volume) const; // Wunschvolumen für ihre Körpergröße, wie in NutritionJob
         float Taste(const ForageSource& q) const;        // 0 = 0,1-molar, 1 = 1-molar oder süßer
         bool CarriesProtein(int i) const;

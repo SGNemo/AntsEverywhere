@@ -15,6 +15,15 @@ namespace AntSim
     /// weniger Tiere nicht für eine Massenrekrutierung (Mailleux 2003: erst ab etwa 75 Arbeiterinnen).
     float ForageView::TrailResponse(const ForagingSettings& s, float t) { return t * t / math::max(1e-6f, t * t + s.trailHalf * s.trailHalf); }
 
+    /// Chance, schon am Ausgang der Spur zu folgen. Wen eine Heimkehrerin im hungrigen Nest angeregt hat, sucht gezielt nach ihr
+    /// (Mailleux 2010), ebenso, wer sie eben selbst gelegt hat; im satten Nest bleibt es beim Grundwert.
+    float ForageView::ExitFollow(const ForagerMind& m) const
+    {
+        float urge = math::max(m.excite * math::saturate(m.hungerSeen / math::max(0.01f, s.waitHunger)), m.layNext != 0 ? 1.0f : 0.0f);
+        float half = math::lerp(s.trailHalf, s.exciteHalf, urge), t2 = exitTrail * exitTrail;
+        return math::saturate(math::lerp(s.trailFollow, s.exciteFollow, urge) * math::lerp(s.followDark, 1.0f, light)) * t2 / math::max(1e-6f, t2 + half * half);
+    }
+
     float ForageView::MemoryChance(const ForagingSettings& s, int visits)
     {
         if (visits <= 0) return 0.0f;
@@ -99,6 +108,13 @@ namespace AntSim
         return true;
     }
 
+    void ForageView::SwapPlace(Ant& a, ForagerMind& m, AntBio& b)
+    {
+        int3 cell = a.foodMem; ushort visits = b.visits; byte goal = a.foodKnown != 0 ? b.goal : (byte)0;
+        a.foodMem = m.altMem; b.visits = m.altVisits; b.goal = m.altGoal; a.foodKnown = (byte)(m.altGoal != 0 ? 1 : 0);
+        m.altMem = cell; m.altVisits = visits; m.altGoal = goal;
+    }
+
     void ForageView::Begin(Ant& a, int i)
     {
         ForagerMind m = minds[i];
@@ -118,8 +134,14 @@ namespace AntSim
             float pro = ProteinStimulus(i) * s.proteinShare, sug = (1.0f - s.proteinShare) * m.hungerSeen;
             if (food[i].crop > s.goAgain * Desired(a, DesiredVolume(m.desire, m.hungerSeen))) sug = 0.0f; // Kropf noch voll
             int k = a.foodKnown != 0 ? SourceAt(b.goal) : -1;
-            if (k >= 0) (sources[k].kind == ForageSource::Protein ? pro : sug) *= 3.0f; // bleibt meist bei ihrer Futterart (Zahl ist Annahme)
+            if (k >= 0) (sources[k].kind == ForageSource::Protein ? pro : sug) *= s.kindLoyal; // bleibt meist bei ihrer Futterart
             if (pro > 0.0f && a.rng.NextFloat() < pro / (pro + sug + 0.02f)) m.want = ForageSource::Protein;
+        }
+        // Je Futterart merkt sie sich eine Stelle (Zucker und Beute liegen an verschiedenen Orten; Annahme)
+        if (m.want != ForageSource::Water && m.altGoal != 0)
+        {
+            int k = a.foodKnown != 0 ? SourceAt(b.goal) : -1, o = SourceAt(m.altGoal);
+            if (o >= 0 && sources[o].kind == m.want && (k < 0 || sources[k].kind != m.want)) SwapPlace(a, m, b);
         }
         b.desiredVolume = DesiredVolume(m.desire, m.hungerSeen);
         b.trips += 1.0f;
@@ -243,19 +265,28 @@ namespace AntSim
                 int old = a.foodKnown != 0 && !same ? SourceAt(b.goal) : -1;
                 if (old >= 0 && sources[old].kind == src.kind && Taste(src) < Taste(sources[old]) - 0.3f)
                 {
-                    m.lay = 0; m.ev |= ForagerMind::EvNoLay;
+                    m.lay = 0; m.layNext = 0; m.ev |= ForagerMind::EvNoLay;
                     a.foodTrip = 1;
                     minds[i] = m; bio[i] = b;
                     return;
                 }
-                if (!same) { b.visits = 0; m.bout = 0.0f; m.recruited = m.guide == ForageGuide::Trail ? 1 : 0; }
-                a.foodMem = at;
+                if (!same) { m.bout = 0.0f; m.recruited = m.guide == ForageGuide::Trail ? 1 : 0; }
                 m.bout += 1.0f;
-                // Lernen braucht Licht (Jones 2019)
-                if (a.rng.NextFloat() < math::lerp(s.learnDark, 1.0f, light)) { a.foodKnown = 1; if (b.visits < 1000) b.visits++; }
-                else if (!same) a.foodKnown = 0;
-                b.goal = (byte)(1 + src.item);
+                // Lernen braucht Licht (Jones 2019). Wer sich die neue Stelle nicht merkt, behält die alte, außer die neue ist deutlich süßer
+                if (a.rng.NextFloat() < math::lerp(s.learnDark, 1.0f, light))
+                {
+                    if (!same)
+                    {
+                        int k = a.foodKnown != 0 ? SourceAt(b.goal) : -1;
+                        if (k >= 0 && sources[k].kind != src.kind) SwapPlace(a, m, b); // die Stelle der anderen Futterart bleibt im Kopf
+                        b.visits = 0;
+                    }
+                    if (b.visits < 1000) b.visits++;
+                    a.foodKnown = 1; a.foodMem = at; b.goal = (byte)(1 + src.item);
+                }
+                else if (old >= 0 && sources[old].kind == src.kind && Taste(src) > Taste(sources[old]) + 0.3f) { a.foodKnown = 0; b.visits = 0; b.goal = 0; }
                 m.lay = DecideLaying(a, m, src, float3(a.cell)) ? 1 : 0;
+                m.layNext = m.lay;
                 m.ev |= m.lay != 0 ? ForagerMind::EvLayHome : ForagerMind::EvNoLay;
             }
             // Wunschvolumen erreicht: heim. Sonst ohne Spur heim oder weitersuchen.
@@ -426,15 +457,15 @@ namespace AntSim
         if (a.foodKnown != 0 && (known < 0 || sources[known].kind == m.want) && a.rng.NextFloat() < MemoryChance(s, visits) * (known < 0 ? 1.0f : math::lerp(s.returnPoor, 1.0f, Taste(sources[known]))))
         {
             m.guide = ForageGuide::Memory;
-            // Auch auf dem Hinweg legt sie, wenn der letzte Gang gut war (Beckers 1992)
-            int k = SourceNear(float3(a.foodMem), 4.0f, m.want);
-            if (m.satisfied != 0 && k >= 0 && DecideLaying(a, m, sources[k], float3(c))) { m.lay = 1; m.ev |= ForagerMind::EvLayOut; }
         }
         else
         {
-            if (m.want == ForageSource::Sugar && exitTrail > 0.15f && a.rng.NextFloat() < s.trailFollow * math::lerp(s.followDark, 1.0f, light) * TrailResponse(s, exitTrail) && FollowTrail(a, m, c, true)) m.guide = ForageGuide::Trail;
+            if (m.want == ForageSource::Sugar && exitTrail > 0.15f && a.rng.NextFloat() < ExitFollow(m) && FollowTrail(a, m, c, true)) m.guide = ForageGuide::Trail;
             if (m.guide == ForageGuide::Search) { m.dir = float3::zero(); m.commit = 0; }
         }
+        // Wer auf dem Heimweg gelegt hat, legt auch auf dem nächsten Hinweg, etwa gleich oft (Beckers 1992)
+        if (m.layNext != 0 && m.guide != ForageGuide::Search) { m.lay = 1; m.ev |= ForagerMind::EvLayOut; }
+        m.layNext = 0;
         m.first = m.guide;
         m.ev |= ForagerMind::EvStart;
         minds[i] = m;
@@ -782,11 +813,12 @@ namespace AntSim
             {
                 float mark = 1.0f / math::max(1.0f, s.homeSaturation);
                 float amount = 0.0f;
-                if (forage && m.lay != 0 && (a.foodTrip == 1 || m.guide == ForageGuide::Memory))
+                if (forage && m.lay != 0 && (a.foodTrip == 1 || m.guide != ForageGuide::Search))
                 {
                     // mehr Duft für ferne Quellen und nahe am Futter (Insectes Sociaux 2024; Zahlen sind Annahmen)
-                    float far = math::length(float2((a.foodMem - w.Ants.NestEntrance).xz())) * g.cell * 10.0f;
-                    float near = math::length(float2((a.foodMem - a.cell).xz()));
+                    float3 at = m.source >= 0 && m.source < Sources.Length() ? Sources[m.source].pos : float3(a.foodMem);
+                    float far = math::length(float2((at - float3(w.Ants.NestEntrance)).xz())) * g.cell * 10.0f;
+                    float near = math::length(float2((at - float3(a.cell)).xz()));
                     amount = math::max(0.5f, math::pow(s.layWeaker, math::max(0.0f, m.bout - 1.0f))) * (1.0f + 0.3f * math::saturate((far - 200.0f) / 800.0f)) * (near < 30.0f ? 1.3f : 1.0f);
                 }
                 for (int k = 1; k <= steps; k++)
