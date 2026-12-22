@@ -71,9 +71,10 @@ namespace AntSim
             // Gedränge ruft wenige, frische Grabstellen (Grabduft) rufen weitere: das Graben schaukelt sich auf
             // Enge wächst mit der Zahl der Tiere in der Zone (Begegnungen je Zeit), nicht gekappt bei einer Handvoll:
             // so gräbt eine wachsende Kolonie laufend nach (etwa 1 von 10 im Gedränge)
-            float crowdNeed = math::min(antsIn[z] / s.crowdPerNeed, s.crowdNeedMax) * digDemand;
+            float dig = grid.Zone((float)zones.CenterX(z)) == 2 ? digDemand2 : digDemand;
+            float crowdNeed = math::min(antsIn[z] / s.crowdPerNeed, s.crowdNeedMax) * dig;
             float fresh = math::saturate(zoneDig[z] / math::max(0.1f, s.digFreshLoads));
-            need[z * T + Task::Dig] = (1.0f - s.digFreshShare) * crowdNeed + s.digFreshShare * math::saturate(4.0f * digDemand) * fresh;
+            need[z * T + Task::Dig] = (1.0f - s.digFreshShare) * crowdNeed + s.digFreshShare * math::saturate(4.0f * dig) * fresh;
             need[z * T + Task::Build] = math::saturate(zoneBuild[z] / 10.0f);
         }
 
@@ -179,7 +180,7 @@ namespace AntSim
                     // Kundschaften/Sammeln mit Paket I: dessen eigene Regel (Hunger, Durst, Eiweiß, Kropf) entscheidet, siehe unten
                     if (forage.on != 0 && (t == Task::Scout || t == Task::Forage)) continue;
                     // Jede hat ihr eigenes Maß, wann das Nest groß genug ist (Doc: Stopp bei 50–80 mm³ je Ameise)
-                    if (t == Task::Dig && 1.0f - digDemand >= TaskRules::DigSatisfied(ts, seed, i)) continue;
+                    if (t == Task::Dig && 1.0f - Demand(a.cell) >= TaskRules::DigSatisfied(ts, seed, i)) continue;
                     if (S <= 0.0f) continue;
                     float th = TaskRules::Threshold(ts, seed, i, t, ageD, a.size);
                     // Startrate je s × S^n/(S^n+θ^n): so bleibt die Antwort langsam genug für ein Gleichgewicht
@@ -221,7 +222,8 @@ namespace AntSim
         AntTask tk = tasks[i];
         if (tk.asleep != 0) { homeOverride = true; return fallback; } // schläft: bleibt liegen
         // Kälte: alle ziehen zur Traube um Königin und Brut in die tiefste Kammer
-        if (AntUtil::Temperature(p, (float)(initialHeight[grid.Column(a.cell)] - a.cell.y), time) < ts.coldCluster) return distBrood;
+        if (AntUtil::Temperature(p, (float)(initialHeight[grid.Column(a.cell)] - a.cell.y), time) < ts.coldCluster)
+            return distBrood[ci] == Far && doors.second.y >= 0 && grid.Zone((float)a.cell.x) == 2 ? distOut : distBrood; // Zweignest: erst hinaus, dann heim
         switch (tk.task)
         {
             case Task::QueenCare:

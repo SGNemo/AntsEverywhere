@@ -57,6 +57,8 @@ namespace AntSim
         bool AttachTerrarium();
         /// Ameisen im Schlauch und im zweiten Terrarium.
         int AntsBeyond() const;
+        /// Umzug ins Zweignest: War eine Kundschafterin drüben, ziehen nach und nach weitere Arbeiterinnen durch den Schlauch.
+        void ScheduleSettlers();
         /// Rechnet ticks Schritte (ohne AfterTicks).
         void ScheduleTicks(int ticks);
         /// Nach den Ticks: Werte nachführen, die zwischen den Frames gelten (Grab-Stopp).
