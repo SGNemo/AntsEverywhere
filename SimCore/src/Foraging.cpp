@@ -99,7 +99,7 @@ namespace AntSim
         bool fetch = !thirsty && broodDry > 0.05f;
         if (full && !thirsty && !fetch && ProteinStimulus(i) < 0.1f) return false;
         // Schwelle für Außenarbeit: Grundwert 0,5, Altersfaktor fällt von 2 auf 0,5 (80 Tage), Magere gehen eher
-        float th = 0.5f * math::lerp(2.0f, 0.5f, math::saturate(bio[i].ageDays / 80.0f)) * (0.8f + 0.4f * math::saturate(bio[i].fat / 8.0f));
+        float th = 0.5f * math::lerp(2.0f, 0.5f, math::saturate(bio[i].ageDays / 80.0f)) * (0.8f + 0.4f * math::saturate(bio[i].fat / (8.0f * (a.size > 0.0f ? a.size * a.size * a.size : 1.0f))));
         float collect = CollectStimulus(i, a), scout = ScoutStimulus(i, a);
         float st = math::max(collect, scout);
         if (thirsty) st = math::max(st, (1.0f - bio[i].water) * weather);
