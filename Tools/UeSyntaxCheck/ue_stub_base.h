@@ -111,6 +111,44 @@ struct UEAny
 	static UEAny DefaultPawnClass;
 	static UEAny ChildSlot;
 	static UEAny VAlign_Top;
+	template<class T0 = void, class... A> static UEAny ButtonColorAndOpacity(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny GetBox(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny Param(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny FillWidth(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny IsFocusable(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny ColorAndOpacity(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny ColorAndOpacity_Lambda(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny ShadowOffset(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny ShadowColorAndOpacity_Lambda(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny Justification(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny MaxDesiredWidth(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny Visibility(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny BorderBackgroundColor_Lambda(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny ContentPadding(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetGameCameraCutThisFrame(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetWorldLocation(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetWorldRotation(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetWorldLocationAndRotation(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny GetComponentLocation(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetLightSourceAngle(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny RecaptureSky(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetTranslucentSortPriority(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetViewTarget(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny CreateDynamicMaterialInstance(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny Tan(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny FInterpConstantTo(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny GetEmpty(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny MakeFromYZ(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetIntensityUnits(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny FillHeight(A&&...) { return UEAny(); }
+	static UEAny VAlign_Bottom;
+	static UEAny bAffectDynamicIndirectLighting;
+	static UEAny SourceType;
+	static UEAny SkyDistanceThreshold;
+	static UEAny bLowerHemisphereIsBlack;
+	static UEAny bOverride_AutoExposureBias;
+	static UEAny AutoExposureBias;
+	static UEAny Bounds;
 	static UEAny VAlign_Center;
 	static UEAny VAlign_Fill;
 	static UEAny HAlign_Left;

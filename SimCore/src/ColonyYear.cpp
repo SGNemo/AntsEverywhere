@@ -359,7 +359,7 @@ namespace AntSim
         int workers = (int)Workers.size();
 
         // --- Königin
-        if (!Clock.queenDead && Rng.NextFloat() < YearRules::Chance(YearRules::QueenDeathPerDay(S, mean, Clock.founding != 0, Clock.queenAge) + YearRules::ExhaustedPerDay(S, Clock, (int)Brood.size()), dt)) Clock.queenDead = 1;
+        if (!Clock.queenDead && Rng.NextFloat() < YearRules::Chance(YearRules::QueenDeathPerDay(S, mean, Clock.founding != 0, Clock.queenAge) + YearRules::ExhaustedPerDay(S, Clock, (int)Brood.size()), dt) && S.colonyCanDie) Clock.queenDead = 1;
         Others.Mortality(S, Clock, Fertility, dt, Rng);
         if (Clock.queenDead) Clock.orphan += dt;
         if (!Clock.founding)
@@ -535,6 +535,7 @@ namespace AntSim
             ColonyBalance c;
             c.Found(s, w.Seed, s.founderDay);
             c.MaxWorkers = workers;
+            if (s.startStage == 1 && s.tubeDays > 0.0f) c.Advance(s.tubeDays); // Gründung im Reagenzglas, gleiche Rechnung wie FoundingTube
             if (s.startStage == 2) c.AdvanceToDay(2.0f * 365.0f + s.warmDay + 9.0f);
             YearDay0 = c.Day;
             FromBalance(w, c, true);
@@ -1084,6 +1085,7 @@ namespace AntSim
         out.year.yearOn = true;
         out.year.startStage = 1;
         out.year.startSkipDays = 0.0f;
+        out.year.tubeDays = 0.0f;
         out.year.founders = 1;
         out.year.founderFertility = Daughters[(size_t)k].fertility;
         out.year.founderDay = Daughters[(size_t)k].flightDay;

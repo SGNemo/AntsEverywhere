@@ -1,0 +1,156 @@
+{
+ "SM_Gras_Halm_A": {
+  "dreiecke": 79,
+  "max": [
+   2.804,
+   2.45,
+   6.061
+  ],
+  "min": [
+   -1.253,
+   -1.254,
+   -0.124
+  ],
+  "textur": "gras"
+ },
+ "SM_Gras_Halm_B": {
+  "dreiecke": 40,
+  "max": [
+   0.049,
+   0.842,
+   4.844
+  ],
+  "min": [
+   -1.691,
+   -0.12,
+   -0.099
+  ],
+  "textur": "gras"
+ },
+ "SM_Gras_Hoch_A": {
+  "dreiecke": 290,
+  "max": [
+   4.054,
+   4.412,
+   17.385
+  ],
+  "min": [
+   -4.666,
+   -4.44,
+   -0.355
+  ],
+  "textur": "gras"
+ },
+ "SM_Gras_Hoch_B": {
+  "dreiecke": 340,
+  "max": [
+   2.976,
+   5.26,
+   13.892
+  ],
+  "min": [
+   -4.713,
+   -3.922,
+   -0.284
+  ],
+  "textur": "gras"
+ },
+ "SM_Gras_Klein_A": {
+  "dreiecke": 833,
+  "max": [
+   5.016,
+   6.428,
+   8.257
+  ],
+  "min": [
+   -4.723,
+   -4.663,
+   -0.169
+  ],
+  "textur": "gras"
+ },
+ "SM_Gras_Klein_B": {
+  "dreiecke": 653,
+  "max": [
+   6.765,
+   7.353,
+   5.874
+  ],
+  "min": [
+   -4.628,
+   -2.605,
+   -0.12
+  ],
+  "textur": "gras"
+ },
+ "SM_Gras_Mittel_A": {
+  "dreiecke": 1257,
+  "max": [
+   5.316,
+   6.563,
+   10.45
+  ],
+  "min": [
+   -6.746,
+   -4.704,
+   -0.213
+  ],
+  "textur": "gras"
+ },
+ "SM_Gras_Mittel_B": {
+  "dreiecke": 1466,
+  "max": [
+   9.795,
+   6.13,
+   8.505
+  ],
+  "min": [
+   -2.376,
+   -5.41,
+   -0.174
+  ],
+  "textur": "gras"
+ },
+ "SM_Kraut_A": {
+  "dreiecke": 1766,
+  "max": [
+   4.53,
+   3.283,
+   3.23
+  ],
+  "min": [
+   -4.077,
+   -5.26,
+   -0.066
+  ],
+  "textur": "kraut"
+ },
+ "SM_Loewenzahn_A": {
+  "dreiecke": 8999,
+  "max": [
+   7.566,
+   5.508,
+   8.359
+  ],
+  "min": [
+   -8.781,
+   -9.629,
+   -0.173
+  ],
+  "textur": "loewenzahn"
+ },
+ "SM_Loewenzahn_B": {
+  "dreiecke": 2604,
+  "max": [
+   5.673,
+   5.863,
+   4.346
+  ],
+  "min": [
+   -5.81,
+   -3.906,
+   -0.089
+  ],
+  "textur": "loewenzahn"
+ }
+}

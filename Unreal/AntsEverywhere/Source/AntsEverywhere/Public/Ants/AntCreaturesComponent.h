@@ -16,7 +16,7 @@ class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 namespace AntSim { class SimWorld; class AntRigSystem; struct CutInfo; struct float3; }
-namespace AntVis { struct PoseFrame; }
+namespace AntVis { struct PoseFrame; struct MeshData; }
 
 UCLASS(ClassGroup = (AntsEverywhere), meta = (BlueprintSpawnableComponent))
 class ANTSEVERYWHERE_API UAntCreaturesComponent : public USceneComponent
@@ -61,6 +61,10 @@ public:
 	/// CameraSim = Kamera in Simulations-Koordinaten (cm), CallowAge = AntSettings.callowAge.
 	void UpdateCreatures(AntSim::SimWorld& World, AntSim::AntRigSystem& Rig, const AntSim::CutInfo& Cut, float BodyDt,
 	                     const AntSim::float3& CameraSim, float CallowAge, float EggSeconds, float LarvaSeconds, float PupaSeconds);
+	/// Ein fertig gerechnetes Bild zeigen, ohne Simulation (Hochzeitsflug-Intro, Reagenzglas).
+	void ShowFrame(const AntVis::PoseFrame& In);
+	/// Baut aus einer Form von AntMeshKit ein Static Mesh (Raum wie die Simulation, wird umgerechnet).
+	static UStaticMesh* BuildMesh(UObject* Outer, const AntVis::MeshData& Md, const FName Name, bool bFlip);
 	/// Alles ausblenden (z. B. beim Neustart der Simulation).
 	void HideAll();
 

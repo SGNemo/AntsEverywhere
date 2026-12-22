@@ -2,6 +2,10 @@
 #include "AntCameraPawn.h"
 #include "AntTerrarium.h"
 #include "AntHabitatComponent.h"
+#include "AntIntro.h"
+#include "Intro/AntIntroHud.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
@@ -252,8 +256,14 @@ public:
 								if (!T()) return;
 								T()->AntCount = PC->AntCountSetting;
 								T()->NestNumber = 0;
+								T()->bFoundingStart = false; // fertige kleine Kolonie; neu gründen geht über das Startmenü
 								T()->Restart();
 								PC->LastAction = FString::Printf(TEXT("Neu gestartet mit %d Ameisen."), PC->AntCountSetting);
+							})]
+							+ SScrollBox::Slot()[Button(TEXT("Startmenü (Hochzeitsflug, Reagenzglas)"), [this] {
+								if (!PC->Intro()) return;
+								if (T()) { T()->NestNumber = 0; T()->AntCount = PC->AntCountSetting; }
+								PC->Intro()->OpenMenu();
 							})]
 							+ SScrollBox::Slot()[Label([this] { return PC.IsValid() ? PC->LastAction : FString(); })]
 
@@ -371,6 +381,11 @@ void AAntPlayerController::BeginPlay()
 	{
 		Hud = SNew(SAntHud).Owner(this);
 		GEngine->GameViewport->AddViewportWidgetContent(Hud.ToSharedRef(), 10);
+		// Startmenü über dem laufenden Terrarium; -OhneMenue lässt es weg (Messungen, Bildschirmfotos)
+		IntroActor = AAntIntro::Get(GetWorld());
+		IntroHud = MakeAntIntroHud(this);
+		GEngine->GameViewport->AddViewportWidgetContent(IntroHud.ToSharedRef(), 20);
+		if (IntroActor.IsValid() && !FParse::Param(FCommandLine::Get(), TEXT("OhneMenue"))) IntroActor->OpenMenu();
 	}
 }
 
@@ -379,7 +394,35 @@ void AAntPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 	if (Hud.IsValid() && GEngine && GEngine->GameViewport)
 		GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
 	Hud.Reset();
+	if (IntroHud.IsValid() && GEngine && GEngine->GameViewport)
+		GEngine->GameViewport->RemoveViewportWidgetContent(IntroHud.ToSharedRef());
+	IntroHud.Reset();
 	Super::EndPlay(Reason);
+}
+
+void AAntPlayerController::LeaveIntro(UWorld* World)
+{
+	if (AAntIntro* I = AAntIntro::Get(World, false)) I->Close();
+}
+
+void AAntPlayerController::IntroInput(AAntIntro& I)
+{
+	float DX = 0.f, DY = 0.f;
+	GetInputMouseDelta(DX, DY);
+	switch (I.Phase())
+	{
+		case EAntIntroPhase::Loading:
+		case EAntIntroPhase::Film:
+			if (WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter) || WasInputKeyJustPressed(EKeys::Escape)) I.SkipFilm();
+			break;
+		case EAntIntroPhase::Tube:
+			if (IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::RightMouseButton)) I.Orbit(DX * 3.f, -DY * 3.f);
+			if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) I.Zoom(0.85f);
+			if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) I.Zoom(1.f / 0.85f);
+			if (WasInputKeyJustPressed(EKeys::SpaceBar)) I.DaysPerSecond = I.DaysPerSecond > 0.f ? 0.f : 1.f;
+			break;
+		default: break;
+	}
 }
 
 void AAntPlayerController::PlayerTick(float DeltaTime)
@@ -391,6 +434,17 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	if (T && ShownTerrarium != 0 && !T->IsConnected()) ResetCamera(); // nach einem Neustart steht nur noch das erste da
 	if (T && AntCountSetting == 0) { AntCountSetting = T->AntCount; ResetCamera(); }
 	if (DeltaTime > 0.f) Fps = Fps <= 0.f ? 1.f / DeltaTime : FMath::Lerp(Fps, 1.f / DeltaTime, 0.05f);
+
+	// Startmenü, Hochzeitsflug, Reagenzglas: eigene Bedienung, das Bedienfeld des Terrariums wartet
+	AAntIntro* In = Intro();
+	const bool bIntro = In && In->IsActive();
+	if (Hud.IsValid()) Hud->SetVisibility(bIntro ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible);
+	if (bIntro)
+	{
+		IntroInput(*In);
+		bLeftWasDown = false;
+		return;
+	}
 
 	// Schärfe auf die Stelle in der Bildmitte (Erde bzw. im Röntgenbild der erste Gang), alle 4 Bilder
 	if (T && C->bDepthOfField && (FocusFrame++ & 3) == 0)
