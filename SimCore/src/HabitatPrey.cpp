@@ -323,13 +323,18 @@ namespace AntSim
             const Prey& p = PreyItems[i];
             InsectBody& b = Insects[i];
             if (p.mg <= 0.0f) { b.init = 0; continue; }
-            float3 to = Grid.origin + float3(p.pos.x + 0.5f, p.pos.y, p.pos.z + 0.5f) * c;
+            float3 to = Grid.origin + float3(p.pos.x + 0.5f, p.pos.y + 1.0f, p.pos.z + 0.5f) * c; // pos.y = oberste volle Zelle, gestanden wird darauf
             float3 up(0, 1, 0);
             if (p.state != PreyState::Air && sdf.IsCreated())
             {
                 // Sim-Höhe ist die der Zellen; das Bild steht auf der sichtbaren Oberfläche
-                float3 q = to + float3(0.0f, 0.5f * c, 0.0f), nrm(0, 1, 0);
-                for (int k = 0; k < 5; k++) q -= nrm * sdf.Distance(q, nrm);
+                float3 q = to, nrm(0, 1, 0);
+                for (int k = 0; k < 8; k++)
+                {
+                    float d = sdf.Distance(q, nrm);
+                    if (math::abs(d) > 1.5f * c) q.y -= (d > 0.0f ? 0.7f : -0.7f) * c; // außerhalb des Bandes ist das Feld flach: senkrecht heran
+                    else q -= nrm * d;
+                }
                 if (math::length(q - to) < 3.0f * c) { to = q; up = math::normalizesafe(nrm + float3(0.0f, 0.15f, 0.0f), up); }
             }
             float3 fwd = Dir(p.yaw);
@@ -353,7 +358,11 @@ namespace AntSim
                                     : b.spine[k - 1] + math::normalizesafe(b.spine[k] - b.spine[k - 1], -b.fwd) * link;
                     float3 nrm(0, 1, 0);
                     if (p.state != PreyState::Air && sdf.IsCreated())
-                        for (int e = 0; e < 3; e++) q -= nrm * math::clamp(sdf.Distance(q, nrm), -c, c);
+                        for (int e = 0; e < 3; e++)
+                        {
+                            float d = sdf.Distance(q, nrm);
+                            if (math::abs(d) > 1.5f * c) q.y -= (d > 0.0f ? 0.7f : -0.7f) * c; else q -= nrm * math::clamp(d, -c, c);
+                        }
                     b.spine[k] = q;
                 }
             }

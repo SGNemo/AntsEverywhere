@@ -560,6 +560,24 @@ namespace
                     if (nw++ == 0) { float3 c = g.Center(w.Hygiene.Waste[k].cell); v.push_back({ "abfall", c + float3(0.15f, 0.35f, -0.9f), c, 38.0f, 1400, 1000 }); }
                 }
             std::printf("Hygiene: %d Abfall liegend\n", nw);
+            // Insekten-Prüfung: Fußpunkt gegen die sichtbare Oberfläche senkrecht darunter (cm, + = schwebt, − = steckt im Boden)
+            for (int k = 0; k < w.Habitat.PreyItems.Length(); k++)
+            {
+                const AntSim::Prey& q = w.Habitat.PreyItems[k];
+                if (q.mg <= 0.0f || q.state == AntSim::PreyState::Air) continue;
+                float3 ft = w.Habitat.Insects[k].feet; float top = -1e9f;
+                for (size_t t = 0; t + 2 < si.size(); t += 3)
+                {
+                    float3 P0 = sp[si[t]], P1 = sp[si[t + 1]], P2 = sp[si[t + 2]];
+                    float d = (P1.z - P2.z) * (P0.x - P2.x) + (P2.x - P1.x) * (P0.z - P2.z);
+                    if (std::fabs(d) < 1e-9f) continue;
+                    float u = ((P1.z - P2.z) * (ft.x - P2.x) + (P2.x - P1.x) * (ft.z - P2.z)) / d, v2 = ((P2.z - P0.z) * (ft.x - P2.x) + (P0.x - P2.x) * (ft.z - P2.z)) / d;
+                    if (u < 0 || v2 < 0 || u + v2 > 1) continue;
+                    top = m::max(top, u * P0.y + v2 * P1.y + (1 - u - v2) * P2.y);
+                }
+                float3 nn; float sd = w.Motion.Sdf.Distance(ft, nn);
+                std::printf("Insekt %d: Art %d Zustand %d bei %.1f/%.1f/%.1f, Fuß über Boden %.3f cm (Abstandsfeld %.3f, Sim-Höhe %.3f)\n", k, q.kind, q.state, q.pos.x, q.pos.y, q.pos.z, ft.y - top, sd, g.origin.y + q.pos.y * g.cell - top);
+            }
             if (np > 0) v.push_back({ "teller", pp + float3(0.25f, 0.45f, -0.6f), pp, 38.0f, 1400, 1000 });
         }
         Save(o.out, f, v, &sp, &sn, &si, &sw);
