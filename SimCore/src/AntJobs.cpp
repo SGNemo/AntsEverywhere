@@ -32,6 +32,7 @@ namespace AntSim
         if (a.state == AntState::Unborn)
         {
             intents[i] = intent; // noch nicht geschlüpft
+            if (tasks.IsCreated() && i < tasks.Length()) tasks[i] = AntTask{}; // die Nächste auf diesem Platz erbt keine Rolle
             return;
         }
         if (orders.IsCreated() && orders[i].walk != OrderWalk::None)
@@ -250,6 +251,9 @@ namespace AntSim
                    a.state == AntState::Forage ? ModeForage : a.state == AntState::BroodCarry ? ModeBrood :
                    a.state == AntState::CorpseCarry ? ModeCorpse : ModeWork;
         bool returning = mode == ModeForage && Returning(a);
+        // Voller Kropf: das Futter ist bei der Brut angekommen. Im satten Nest sind fast alle voll, dann gelten hier wieder die Ruhe-Regeln.
+        if (feeder && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restAtBrood && distBrood[ci] == 0 &&
+            !TaskRules::RestsAsForager(ts, tasks[self])) feeder = false;
         // Ammen verteilen sich auf Brutkammer (Königin, Eier, Larven) und Puppenkammer
         NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage || mode == ModeCorpse ? distOut : mode == ModeBrood ? BroodField(a) :
                                     nurse ? ((math::asuint(a.threshold) & 1u) == 0 || a.state == AntState::Queen ? distBrood : distPupa) :
@@ -282,9 +286,20 @@ namespace AntSim
         }
         int dHere = field[ci];
         bool home = mode == ModeRest && ((dHere == 0 && !awake) || taskHome); // ruht (schläft) schon in ihrer Kammer
+        // Der Ruhehaufen des Innendiensts liegt um die Königin: wer in der Brutkammer abseits steht, rückt dorthin
+        float3 toHeap = float3::zero();
+        bool offHeap = false;
+        if (heapR > 0.0f && mode == ModeRest && useTasks && awake && !callow && !feeder && tasks[self].task == Task::Rest && dHere == 0 &&
+            !TaskRules::RestsAsForager(ts, tasks[self]))
+        {
+            float3 v = float3(heapAt) - float3(c);
+            float far = math::length(v);
+            if (far > heapR && far < 60.0f) { offHeap = true; toHeap = v / far; }
+        }
         // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
-        if (mode == ModeRest && useTasks && awake && !home && tasks[self].task == Task::Rest && huddle.IsCreated() &&
+        if (mode == ModeRest && useTasks && awake && !home && !offHeap && tasks[self].task == Task::Rest && huddle.IsCreated() &&
             huddle[crowdGrid.Index(c)] >= ts.huddleStay &&
+            (!ts.restAtBrood || dHere == 0 || dHere == Far) && // ein Haufen anderswo soll sich nicht festsetzen: erst zur Brut gehen
             !TaskRules::RestsAsForager(ts, tasks[self]) &&
             math::hash(uint2((uint)self, (uint)(time / 60.0f))) % 10u < 8u)
             home = true;
@@ -445,6 +460,7 @@ namespace AntSim
             {
                 if (atSurface) e += 2.0f * p.homeBias * math::dot(dir, toNest); // nach Hause
                 else if (!known) e += -0.5f * dy;                                 // Weg unbekannt: nicht absteigen
+                if (offHeap) e += ts.heapPull * math::dot(dir, toHeap);
                 if (huddlePull > 0.0f)
                 {
                     // Schlafende riechen/ertasten: Nachbarzelle und etwa 4 mm voraus

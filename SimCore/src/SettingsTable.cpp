@@ -531,6 +531,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.huddleInner") { ants.tasks.huddleInner = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.huddleForager") { ants.tasks.huddleForager = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.restAtBrood") { ants.tasks.restAtBrood = B(v); return true; }
+    if (k == "tasks.heapPull") { ants.tasks.heapPull = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.heapSpace") { ants.tasks.heapSpace = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.huddleStay") { ants.tasks.huddleStay = std::atoi(v.c_str()); return true; }
     if (k == "tasks.foragerMemory") { ants.tasks.foragerMemory = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.foragerDays") { ants.tasks.foragerDays = (float)std::atof(v.c_str()); return true; }
@@ -1057,6 +1059,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "huddleInner") { ants.tasks.huddleInner = (float)std::atof(v.c_str()); return true; }
     if (k == "huddleForager") { ants.tasks.huddleForager = (float)std::atof(v.c_str()); return true; }
     if (k == "restAtBrood") { ants.tasks.restAtBrood = B(v); return true; }
+    if (k == "heapPull") { ants.tasks.heapPull = (float)std::atof(v.c_str()); return true; }
+    if (k == "heapSpace") { ants.tasks.heapSpace = (float)std::atof(v.c_str()); return true; }
     if (k == "huddleStay") { ants.tasks.huddleStay = std::atoi(v.c_str()); return true; }
     if (k == "foragerMemory") { ants.tasks.foragerMemory = (float)std::atof(v.c_str()); return true; }
     if (k == "foragerDays") { ants.tasks.foragerDays = (float)std::atof(v.c_str()); return true; }
@@ -1596,6 +1600,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.huddleInner") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleInner); out = b; return true; }
     if (k == "tasks.huddleForager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleForager); out = b; return true; }
     if (k == "tasks.restAtBrood") { std::snprintf(b, sizeof b, "%s", ants.tasks.restAtBrood ? "true" : "false"); out = b; return true; }
+    if (k == "tasks.heapPull") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.heapPull); out = b; return true; }
+    if (k == "tasks.heapSpace") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.heapSpace); out = b; return true; }
     if (k == "tasks.huddleStay") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStay); out = b; return true; }
     if (k == "tasks.foragerMemory") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerMemory); out = b; return true; }
     if (k == "tasks.foragerDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDays); out = b; return true; }
@@ -2122,6 +2128,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "huddleInner") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleInner); out = b; return true; }
     if (k == "huddleForager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleForager); out = b; return true; }
     if (k == "restAtBrood") { std::snprintf(b, sizeof b, "%s", ants.tasks.restAtBrood ? "true" : "false"); out = b; return true; }
+    if (k == "heapPull") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.heapPull); out = b; return true; }
+    if (k == "heapSpace") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.heapSpace); out = b; return true; }
     if (k == "huddleStay") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStay); out = b; return true; }
     if (k == "foragerMemory") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerMemory); out = b; return true; }
     if (k == "foragerDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDays); out = b; return true; }
@@ -2661,6 +2669,8 @@ std::vector<std::string> SettingNames()
         "tasks.huddleInner",
         "tasks.huddleForager",
         "tasks.restAtBrood",
+        "tasks.heapPull",
+        "tasks.heapSpace",
         "tasks.huddleStay",
         "tasks.foragerMemory",
         "tasks.foragerDays",
@@ -3204,6 +3214,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "huddleInner = " "%g" "\n", (double)ants.tasks.huddleInner); r += b;
     std::snprintf(b, sizeof b, "huddleForager = " "%g" "\n", (double)ants.tasks.huddleForager); r += b;
     std::snprintf(b, sizeof b, "restAtBrood = " "%s" "\n", ants.tasks.restAtBrood ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "heapPull = " "%g" "\n", (double)ants.tasks.heapPull); r += b;
+    std::snprintf(b, sizeof b, "heapSpace = " "%g" "\n", (double)ants.tasks.heapSpace); r += b;
     std::snprintf(b, sizeof b, "huddleStay = " "%d" "\n", ants.tasks.huddleStay); r += b;
     std::snprintf(b, sizeof b, "foragerMemory = " "%g" "\n", (double)ants.tasks.foragerMemory); r += b;
     std::snprintf(b, sizeof b, "foragerDays = " "%g" "\n", (double)ants.tasks.foragerDays); r += b;
