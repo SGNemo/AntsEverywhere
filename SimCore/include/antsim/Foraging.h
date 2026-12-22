@@ -184,6 +184,7 @@ namespace AntSim
         float Desired(const Ant& a, float volume) const; // Wunschvolumen für ihre Körpergröße, wie in NutritionJob
         float Taste(const ForageSource& q) const;        // 0 = 0,1-molar, 1 = 1-molar oder süßer
         bool CarriesProtein(int i) const;
+        bool LeadsToPoor(const Ant& a, int i, int3 c, float3 dir) const;
         float ProteinStimulus(int i) const;
         /// Genaues Ziel an einer Quelle: Laus mit Tropfen, Beutestück oder Mitte der Schale.
         float3 Target(const ForageSource& src, int i, int3 c) const;

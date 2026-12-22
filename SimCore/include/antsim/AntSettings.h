@@ -104,7 +104,8 @@ namespace AntSim
         float tempSwing = 5.0f;             // so viel wärmer (Tag) / kälter (Nacht) ist es direkt unter der Oberfläche
         float tempDepth = 30.0f;            // nach so vielen mm Tiefe ist die Schwankung auf ein Drittel gedämpft
         float pupaTemp = 27.0f;             // Wunsch-Wärme der Puppen (Lasius: warm, 25–30 °C)
-        float tempSwitch = 0.4f;            // Puppen ziehen erst um, wenn eine Kammer um so viel °C besser passt (Annahme; Kammern liegen meist 0,3–0,9 °C auseinander)
+        float tempSwitch = 0.15f;           // Puppen ziehen erst um, wenn eine Kammer um so viel °C besser passt (Annahme; nachts sind tiefe Kammern nur 0,3–0,7 °C wärmer als flache)
+        float larvaSwitch = 0.4f;           // Larven folgen erst später als die Puppen: hin ab dem Doppelten, zurück unter diesem Unterschied (°C)
         // --- Graben
         float digDuration = 3.0f;           // (alt, nicht mehr benutzt – siehe digSeconds)
         float digSeconds = 20.0f;           // Lockern und Pressen einer Ladung (Studien-Doc: 10–30 s, 3–7 Anläufe); kleine brauchen länger
@@ -154,6 +155,10 @@ namespace AntSim
         float middenBoost = 15.0f;          // am bestehenden Abfallhaufen viel lieber ablegen (er wächst an einer Stelle)
         float corpseDecay = 3600.0f;        // so lange (s) liegt eine Leiche auf dem Haufen, dann ist sie zerfallen
         float tipChamberChance = 0.3f; // so oft (je 5 s) wird ein verlassenes Gang-Ende zur Kammer (weniger blinde Gänge)
+        float nicheChance = 0.3f;           // so oft (je 5 s) beginnt am Schacht eine Kammer als Nische (Tschinkel 2004), solange das Nest wachsen soll ...
+        float chamberGap = 10.0f;           // ... dort, wo auf so vielen mm Höhe darüber und darunter noch keine Kammer liegt
+        float nicheMinDepth = 20.0f;        // ... und erst so tief (mm): darüber trocknet die Erde aus, dort legen die Ammen keine Brut hin
+        float nicheFrom = 0.5f;             // ... und erst, wenn das Nest so tief ist (Anteil der Erdhöhe): zuerst in die Tiefe, dann Kammern
         float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
         float restVolume = 50.0f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
         float exitDig = 0.15f;
@@ -224,7 +229,7 @@ namespace AntSim
         float crowding = 0.0f, crowdAvoid = 0.0f, tipSharpness = 0.0f, forwardDig = 0.0f, glassOpenness = 0.0f;
         int khMaxLoads = 26;
         float buildDeposit = 0.0f, buildBoost = 0.0f, buildFollow = 0.0f;
-        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
+        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, nicheChance = 0.0f, chamberGap = 0.0f, nicheMinDepth = 0.0f, nicheFrom = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
         float restVolume = 0.0f, exitDig = 0.0f, exitDemand = 0.0f, entranceDepth = 0.0f, entranceChance = 0.0f, tipChamberChance = 0.0f;
         float corpseRipe = 0.0f, corpsePick = 0.0f, middenMinDist = 0.0f, middenDrop = 0.0f, middenBoost = 0.0f, corpseDecay = 0.0f;
         int exitLength = 0;
@@ -234,7 +239,7 @@ namespace AntSim
         float nurseAge = 0.0f, workRate = 0.0f, stopRate = 0.0f, nurseThreshold = 0.0f, callowAge = 0.0f, foragerAge = 0.0f, forageRate = 0.0f, forageTime = 0.0f;
         float sleepBout = 0.0f, awakeShare = 0.0f, nurseAwake = 0.0f;
         float hungerForage = 0.0f, recruitRate = 0.0f, recruitTime = 0.0f, fidelityRate = 0.0f, memoryFollow = 0.0f, foodSmell = 0.0f, foodTrailDeposit = 0.0f, foodTrailFollow = 0.0f, foodTrailHalfLife = 0.0f;
-        float dayLength = 0.0f, tempMean = 0.0f, tempSwing = 0.0f, tempDepth = 0.0f, pupaTemp = 0.0f, tempSwitch = 0.0f;
+        float dayLength = 0.0f, tempMean = 0.0f, tempSwing = 0.0f, tempDepth = 0.0f, pupaTemp = 0.0f, tempSwitch = 0.0f, larvaSwitch = 0.0f;
         float broodMoveRate = 0.0f, pupaChamberSwitch = 0.0f, workerLifespan = 0.0f, lifeSpread = 0.0f, naniticSize = 0.0f, sizeSpread = 0.0f;
         int naniticWorkers = 0, baseCapacity = 0, queenMoveWorkers = 0;
         float broodRatio = 0.0f;
@@ -259,7 +264,7 @@ namespace AntSim
             r.tipSharpness = s->tipSharpness; r.tunnelWidth = s->tunnelWidth; r.tunnelSizeWidth = s->tunnelSizeWidth;
             r.tunnelWidthSpread = s->tunnelWidthSpread; r.forwardDig = s->forwardDig; r.glassOpenness = s->glassOpenness;
             r.chamberRadiusMin = s->chamberRadiusMin; r.chamberRadiusMax = s->chamberRadiusMax;
-            r.chamberHeight = s->chamberHeight; r.chamberSpacing = s->chamberSpacing; r.chamberMinDepth = s->chamberMinDepth;
+            r.chamberHeight = s->chamberHeight; r.chamberSpacing = s->chamberSpacing; r.nicheChance = s->nicheChance; r.chamberGap = s->chamberGap; r.nicheMinDepth = s->nicheMinDepth; r.nicheFrom = s->nicheFrom; r.chamberMinDepth = s->chamberMinDepth;
             r.chamberChance = s->chamberChance; r.chamberDig = s->chamberDig; r.restVolume = s->restVolume;
             r.corpseRipe = s->corpseRipe; r.corpsePick = s->corpsePick; r.middenMinDist = s->middenMinDist;
             r.middenDrop = s->middenDrop; r.middenBoost = s->middenBoost; r.corpseDecay = s->corpseDecay;
@@ -276,7 +281,7 @@ namespace AntSim
             r.foodTrailDeposit = s->foodTrailDeposit; r.foodTrailFollow = s->foodTrailFollow;
             r.foodTrailHalfLife = s->foodTrailHalfLife; r.broodMoveRate = s->broodMoveRate;
             r.pupaChamberSwitch = s->pupaChamberSwitch;
-            r.dayLength = s->dayLength; r.tempMean = s->tempMean; r.tempSwing = s->tempSwing; r.tempDepth = s->tempDepth; r.pupaTemp = s->pupaTemp; r.tempSwitch = s->tempSwitch;
+            r.dayLength = s->dayLength; r.tempMean = s->tempMean; r.tempSwing = s->tempSwing; r.tempDepth = s->tempDepth; r.pupaTemp = s->pupaTemp; r.tempSwitch = s->tempSwitch; r.larvaSwitch = s->larvaSwitch;
             r.workerLifespan = s->workerLifespan; r.lifeSpread = s->lifeSpread;
             r.naniticSize = s->naniticSize; r.sizeSpread = s->sizeSpread; r.naniticWorkers = s->naniticWorkers;
             r.broodRatio = s->broodRatio; r.broodMin = s->broodMin;
