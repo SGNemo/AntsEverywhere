@@ -309,7 +309,7 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	{
 		// außen an der Seitenscheibe der Wärmeseite (Sim ±x = Unreal ±Y), so hoch wie die Erde
 		const float Wd = g.WallHi(0) * g.cell, Dp = g.size.z * g.cell, SoilH = W.Soil.SoilTop * g.cell;
-		HeatMat->SetRelativeLocation(SimSpace::ToUE(float3(HeatSideSign * (Wd * 0.5f + 0.55f), SoilH * 0.45f, 0.f)));
+		HeatMat->SetRelativeLocation(SimSpace::ToUE(float3(HeatSideSign * (Wd * 0.5f + 0.4f), SoilH * 0.45f, 0.f)));
 		HeatMat->SetRelativeScale3D(FVector(Dp * 0.7f, 0.15f, SoilH * 0.7f) / BasicSize);
 	}
 }
