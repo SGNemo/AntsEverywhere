@@ -617,6 +617,97 @@ namespace
         return {r};
     }
 
+    // ---------------------------------------------------------------- Versuch "lebend" (Tests 10 und 11 im laufenden Spiel)
+    // Die Bilanz (antsim jahr) rechnet Hunger und Kost als Formel. Hier dieselben Fragen im laufenden Tick (Hinweis der
+    // Prüfung futter.md Nr. 1–3): Standardkolonie, Z = Standard, Futter im Habitat abgeschaltet. Verfolgt wird die
+    // Startkohorte (alle Arbeiterinnen zu Beginn), Rolle zu Beginn wie in der Ernährung (Sammlerin = mehr als insideTrips Gänge).
+    struct LiveResult
+    {
+        int start = 0, foragers = 0, inner = 0, dead = 0, other = 0;
+        int hungerF = 0, hungerI = 0, thirst = 0, age = 0, climate = 0;
+        std::vector<float> hungerDaysF;  // Tag des Hungertods je Sammlerin
+        double days = 0;
+    };
+
+    LiveResult LiveRun(const Opt& o, const char* nm, std::vector<std::pair<std::string, std::string>> sets, double days)
+    {
+        sets.push_back({"colonyCanDie", "true"});
+        Lab L(o, nm, sets);
+        SimWorld& w = L.w;
+        w.Step(30); // Ernährung hat jedes Tier einmal gesehen (Starttiere bekommen dort Sammelgänge nach Alter)
+        LiveResult r;
+        int n = w.Ants.Ants.Length();
+        float insideTrips = L.motion.food.insideTrips;
+        std::vector<signed char> role(n, -1); // -1 nicht in der Kohorte, 0 Innendienst, 1 Sammlerin, 2 tot
+        for (int i = 1; i < n; i++)
+        {
+            const Ant& a = w.Ants.Ants[i];
+            if (a.state == AntState::Unborn || w.Bio[i].alive == 0) continue;
+            role[i] = w.Bio[i].trips > insideTrips ? 1 : 0; // Rolle wie in der Ernährung: nach Sammelgängen
+            r.start++; (role[i] ? r.foragers : r.inner)++;
+        }
+        double day0 = w.Clock.day;
+        const ColonyYear& y = w.Year;
+        int hu = y.DeadHunger, th = y.DeadThirst, ag = y.DeadAge, cl = y.DeadClimate;
+        while (w.Clock.day - day0 < days)
+        {
+            w.Step(20);
+            int dHu = y.DeadHunger - hu, dTh = y.DeadThirst - th, dAg = y.DeadAge - ag, dCl = y.DeadClimate - cl;
+            hu = y.DeadHunger; th = y.DeadThirst; ag = y.DeadAge; cl = y.DeadClimate;
+            for (int i = 1; i < n; i++)
+            {
+                if (role[i] < 0 || role[i] == 2) continue;
+                if (w.Ants.Ants[i].state != AntState::Unborn && w.Bio[i].alive != 0) continue;
+                bool f = role[i] == 1;
+                role[i] = 2; r.dead++;
+                float d = (float)(w.Clock.day - day0);
+                // Ursache aus den Zählern dieses Schritts (bei mehreren Toten im selben Schritt der Reihe nach)
+                if (dHu > 0) { dHu--; if (f) { r.hungerF++; r.hungerDaysF.push_back(d); } else r.hungerI++; }
+                else if (dTh > 0) { dTh--; r.thirst++; }
+                else if (dAg > 0) { dAg--; r.age++; }
+                else if (dCl > 0) { dCl--; r.climate++; }
+                else r.other++;
+            }
+        }
+        r.days = w.Clock.day - day0;
+        return r;
+    }
+
+    std::vector<Row> RunLebend(const Opt& o, const std::vector<int>& want)
+    {
+        std::vector<Row> rows;
+        const std::vector<std::pair<std::string, std::string>> proteinOnly = {{"sugarVolume", "0"}, {"aphidStart", "0"}, {"aphidMin", "0"}};
+        if (std::find(want.begin(), want.end(), 110) != want.end())
+        {
+            auto sets = proteinOnly; sets.push_back({"preyCount", "0"});
+            LiveResult a = LiveRun(o, "hunger_lebend", sets, 30.0);
+            std::vector<float> d = a.hungerDaysF;
+            std::sort(d.begin(), d.end());
+            // Median der Sammlerinnen: erst bestimmbar, wenn mindestens die Hälfte tot ist
+            float med = (int)d.size() * 2 >= a.foragers && a.foragers > 0 ? d[(size_t)((a.foragers - 1) / 2)] : -1.0f;
+            double innerShare = a.inner > 0 ? (double)a.hungerI / a.inner : 0.0;
+            Row r; r.nr = 110;
+            r.ist = Fmt("ohne Futter %.0f Tage: Sammlerinnen %d/%d verhungert, Median %s; Innendienst %d/%d verhungert (%.0f %%); Durst %d, Alter %d, Klima %d, sonst %d",
+                        a.days, a.hungerF, a.foragers, med >= 0 ? Fmt("Tag %.1f", med).c_str() : Fmt("> %.0f Tage", a.days).c_str(),
+                        a.hungerI, a.inner, 100 * innerShare, a.thirst, a.age, a.climate, a.other);
+            r.note = "Simulation: Median Sammlerin 9–12 d (wie Bilanz), Innendienst ≤ 10 % verhungert in 30 d (Annahme aus > 100 d)";
+            r.st = med >= 9.0f && med <= 12.0f && innerShare <= 0.10 ? St::Pass : St::Fail;
+            rows.push_back(r);
+        }
+        if (std::find(want.begin(), want.end(), 111) != want.end())
+        {
+            LiveResult p = LiveRun(o, "kost_eiweiss", proteinOnly, 25.0), g = LiveRun(o, "kost_gut", {}, 25.0);
+            double sp = p.start > 0 ? (double)p.dead / p.start : 0.0, sg = g.start > 0 ? (double)g.dead / g.start : 0.0;
+            Row r; r.nr = 111;
+            r.ist = Fmt("nur Eiweiß %.0f Tage: %d/%d tot (%.0f %%; Hunger %d, Durst %d, Alter %d); mit Futter: %d/%d tot (%.0f %%)",
+                        p.days, p.dead, p.start, 100 * sp, p.hungerF + p.hungerI, p.thirst, p.age, g.dead, g.start, 100 * sg);
+            r.note = "Simulation: 25–60 % tot in 25 d (aus Lebensdauer 8–25 % von gut, also 27–86 d im Mittel) und mehr als mit Futter";
+            r.st = sp >= 0.25 && sp <= 0.60 && sp > sg ? St::Pass : St::Fail;
+            rows.push_back(r);
+        }
+        return rows;
+    }
+
     // ---------------------------------------------------------------- Versuch "verkehr" (Test 17)
     // Nachbau von Dussutour 2004 als oben offener Gang: Zwischen Nesteingang und Zuckerschale steht eine Wand aus festen Zellen
     // (Solid) über die ganze Breite und Höhe des Terrariums. Durch sie führt ein Gang, der sich in zwei gleich lange Äste
@@ -749,7 +840,7 @@ namespace
     using RunFn = std::vector<Row> (*)(const Opt&, const std::vector<int>&);
     const std::map<std::string, RunFn>& Runs()
     {
-        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}, {"verkehr", RunVerkehr}, {"quellen", RunQuellen}};
+        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}, {"verkehr", RunVerkehr}, {"quellen", RunQuellen}, {"lebend", RunLebend}};
         return r;
     }
 
@@ -854,6 +945,7 @@ int Abnahme(int argc, char** argv)
             continue;
         }
         need[t.run].push_back(t.nr);
+        if (t.nr == 10 || t.nr == 11) need["lebend"].push_back(t.nr + 100); // zweite Messung im laufenden Spiel
     }
 
     // Versuche als eigene Prozesse (parallel, jeder rechnet seriell); bei einem einzigen Versuch im Prozess selbst, parallel.
@@ -936,6 +1028,18 @@ int Abnahme(int argc, char** argv)
         }
     }
     double secs = (Jobs::NowMs() - t0) / 1000.0;
+    // Tests 10, 11: Bilanz und laufende Simulation getrennt zeigen; bestanden nur, wenn beide bestehen
+    for (int nr : {10, 11})
+    {
+        if (!rows.count(nr) || !rows.count(nr + 100)) continue;
+        Row& a = rows[nr];
+        const Row b = rows[nr + 100];
+        rows.erase(nr + 100);
+        auto word = [](St s) { return s == St::Pass ? "bestanden" : s == St::Fail ? "nicht bestanden" : "fehlt"; };
+        a.ist = "Bilanz: " + a.ist + " · Simulation: " + b.ist;
+        a.note = std::string("Bilanz ") + word(a.st) + ", Simulation " + word(b.st) + "; " + b.note + "; " + a.note;
+        a.st = a.st == St::Fail || b.st == St::Fail ? St::Fail : a.st == St::Missing || b.st == St::Missing ? St::Missing : St::Pass;
+    }
     for (auto& [nr, note] : offNote)
         if (rows.count(nr) && rows[nr].st != St::Missing)
         {
