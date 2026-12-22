@@ -74,6 +74,14 @@ int ConnectCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
     for (int z = 0; z < g.size.z; z++)
     for (int x = g.gapHi; x < g.size.x; x++)
         for (int y = 0; y < w.Soil.InitialHeight[x + g.size.x * z] - 2; y++) air2 += w.Soil.Cells[g.Index(x, y, z)] == CellType::Air;
+    for (int i = 1, shown = 0; i < n && shown < 12; i++)
+    {
+        if (been[i] == 0) continue;
+        const Ant& a = w.Ants.Ants[i];
+        std::printf("  noch unterwegs: Ameise %d Zustand %d bei (%d, %d, %d), Zone %d, Heimweg %d, unterwegs %.0f s\n", i, (int)a.state, a.cell.x, a.cell.y, a.cell.z,
+                    g.Zone((float)a.cell.x), (int)a.foodTrip, a.carryTime);
+        shown++;
+    }
     check("erste Ameise drüben nach (min)", first >= 0, first / 60.0);
     check("Wege hinüber", crossed > 0, crossed);
     check("davon zurück im ersten Terrarium (%)", crossed > 0 && back >= crossed / 2, crossed ? 100.0 * back / crossed : 0);
