@@ -75,7 +75,7 @@ namespace AntSim
     struct ANTSIM_API TrafficPush
     {
         /// Lief im Feld von n in den letzten `hold` Takten eine Ameise gegen die Richtung `dir` (±45°)? Die Dauer steckt im Paper in
-        /// a = 0,1 mm·min: bei 2 mm Breite wirkt eine Entgegenkommende rund 3 s.
+        /// a = 0,1 mm·min: bei 2 mm Breite rund 3 s (so abgeleitet, im Paper nicht als Dauer gemessen: Annahme).
         static bool Oncoming(const TrafficFlow& f, const TrafficGrid& tg, int3 n, float3 dir);
         /// Chance, gedrängt zu werden: push bis pushWidth, breiter ∝ (pushWidth / Breite)² (Paper: Term γ·a·Φ/w, auf
         /// 10 mm aber "practically never observed"; das Quadrat ist Annahme). Breite = freie Zellen quer zur Laufrichtung in Höhe von n.
