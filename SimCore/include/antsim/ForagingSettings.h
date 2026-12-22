@@ -19,12 +19,14 @@ namespace AntSim
         float trailHalf = 18.0f;        // bei so vielen Passagen folgt die Hälfte einer einzelnen Spur: kleine Kolonien bleiben darunter, ab ~75 Tieren reicht es (Annahme zur Schwelle von Mailleux 2003)
         float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
         float trailFollow = 0.25f;      // so oft folgt sie schon am Ausgang einer starken Spur; andere finden sie unterwegs, zusammen rund 76 % richtig (Evison 2008: 77 %)
+        float exciteFollow = 0.8f;      // ... so oft, wenn eine Heimkehrerin sie im hungrigen Nest angeregt hat (Annahme)
+        float exciteHalf = 9.0f;        // ... und ab dieser Stärke folgt dann die Hälfte (Annahme)
         float uTurn = 0.02f;            // auf schwacher Spur: Chance je Entscheidung, umzukehren (Beckers 1992)
         float trailPull = 4.0f;         // wie straff sie der Spur folgt
         // --- Gedächtnis (Grüter 2011)
         float memory1 = 0.75f;          // folgt ihrem Gedächtnis nach 1 Besuch
         float memory3 = 0.95f;          // ... nach 3 Besuchen
-        float returnPoor = 0.5f;        // Faktor, mit dem sie zu 0,1-molarem Zucker zurückkehrt, gegen 1-molaren (Annahme)
+        float returnPoor = 0.25f;        // Faktor, mit dem sie zu 0,1-molarem Zucker zurückkehrt, gegen 1-molaren (Annahme)
         float followDark = 1.3f;        // im Dunkeln folgt sie der Spur öfter (Jones 2019, Zahl ist Annahme)
         float avoidBusy = 0.5f;         // je Trinkender zählt eine Stelle so viele Zellen weiter weg (Annahme)
         float learnDark = 0.2f;         // Chance, im Dunkeln etwas zu lernen (Jones 2019)
@@ -50,6 +52,7 @@ namespace AntSim
         float broodWater = 0.5f;         // µl Wasser je Gang für die Kammer, mit dem Zeitraffer verbucht (Annahme)
         float thirst = 0.4f;            // unter diesem Wasserstand (0..1) geht sie Wasser holen (Annahme)
         float proteinShare = 0.5f;      // Gewicht von Eiweiß gegen Zucker, wenn beides gleich fehlt (Annahme)
+        float kindLoyal = 3.0f;         // so viel stärker zieht sie die Futterart ihrer gemerkten Stelle (Annahme)
         float proteinStock = 0.06f;     // ab so viel mg Eiweiß je Larve (plus 0,6 mg) in den Kröpfen des Nests holt niemand mehr (Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen

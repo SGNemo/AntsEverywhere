@@ -38,7 +38,10 @@ public:
 	/// zum Erdblock, begrenzt auf 3..8 cm.
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") float CollideRadius = -1.f;
 	/// Falls Ameisen "von innen" (durchsichtig, Rückseiten) erscheinen: umschalten, dann werden die Formen neu gebaut.
-	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bFlipWinding = false;
+	// AntMeshKit baut im Sim-Raum mit cross(b−a, c−a) nach außen (Unity-Umlauf). Unreal zeigt bei dieser Umrechnung
+	// (SimSpace::ToUE, keine Spiegelung) die andere Seite als Vorderseite: ohne Umdrehen sah man Körper von innen
+	// (PC-Bilder 22.12., Löcher in Läusen, Augen der Königin durch den Kopf, Krümel wie offene Schachteln).
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bFlipWinding = true;
 	/// Königin mit eigenen Formen (große Brust mit Flügelansätzen, großer Hinterleib).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bQueenParts = true;
 
