@@ -71,10 +71,18 @@ namespace AntVis
         Honey,          // Honigtropfen: Kugelkappe, Grundradius 1 (x, z), Höhe 1 (y)
         Grain,          // getragener Krümel (aus SandVisuals::Crumb), Größe ~1
         Aphid,          // Schwarze Bohnenlaus (Aphis fabae, ungeflügelt): birnenförmig, Länge 1 (z), Siphonen hinten
-        Prey,           // Beutestück: Fruchtfliege ohne Flügel (Drosophila), Länge 1 (z), rote Augen
+        Prey,           // Beute im Kiefer: tote Fruchtfliege, Beine angezogen, ohne Flügel, Länge 1 (z)
         Feces,          // Kotfleck in einer Kammerecke: flacher, unregelmäßiger Fleck, Radius 1 (x, z), Höhe ~0,08
         Mold,           // Schimmelrasen: Hyphen mit Sporenköpfchen auf Radius 1, Höhe ~0,6
         Wings,          // Flügelpaar einer Seite (Vorder- und Hinterflügel) für Geschlechtstiere: Länge 1 nach −z
+        // Lebende Futterinsekten (InsectPose.cpp setzt sie zusammen), Körper Länge 1 (z), Kopf vorne
+        FlyBody,        // Fruchtfliege: Kopf, Brust, Hinterleib, Borsten, Schwingkölbchen (ohne Beine und Flügel)
+        FlyWing,        // ein Flügel mit Adern (Drosophila): Gelenk im Ursprung, Länge 1 nach −z, Vorderrand +x
+        InsectFemur,    // Oberschenkel: Länge 1 entlang +z, Dicke 1, in der Mitte kräftiger
+        InsectTibia,    // Schiene mit Fußgliedern: Länge 1 entlang +z, Dicke 1
+        WormRing,       // ein Ring des Mehlwurms: Länge 1 (z), Radius 1
+        WormHead,       // Kopf des Mehlwurms: Länge 1 nach +z, Radius 1
+        CricketBody,    // kleine Grille (Nymphe) ohne Beine und Fühler
         Count
     };
 

@@ -210,7 +210,36 @@ namespace
         AddBrood(f, AntSim::Brood::Pupa, float3(22.9f, 0.0f, 0.0f), 0.6f, 0.99f, 0, 300u, 0.1f);
         AddBrood(f, AntSim::Brood::Pupa, float3(23.3f, 0.0f, 0.1f), 1.2f, 1.0f, 0, 301u, 0.0f);
 
+        // Lebende Futterinsekten: Fliege läuft, putzt sich, springt, ist gepackt, tot; Mehlwurm; Grille
+        {
+            using AntSim::PreyState; using AntSim::PreyKind;
+            float3 spine[AntSim::InsectBody::Spine];
+            auto insect = [&](int kind, unsigned char st, float3 at, float yaw, float dead, unsigned id) {
+                InsectLook l;
+                l.kind = kind; l.state = st; l.feet = at; l.up = float3(0, 1, 0); l.fwd = float3(std::sin(yaw), 0, std::cos(yaw));
+                l.walked = 0.05f; l.speed = st == PreyState::Walk ? 0.9f : 0.0f; l.dead = dead; l.time = 1.3f + 0.7f * (float)id; l.id = id;
+                for (int k = 0; k < AntSim::InsectBody::Spine; k++) spine[k] = at + l.fwd * (0.55f - 0.22f * (float)k) + float3(0.10f * std::sin(1.1f * (float)k), 0, 0.05f * std::sin(0.9f * (float)k));
+                l.spine = spine;
+                AddInsect(f, l);
+            };
+            insect(PreyKind::FruitFly, PreyState::Walk, float3(26.0f, 0, 0), 0.9f, 0, 1u);
+            insect(PreyKind::FruitFly, PreyState::Groom, float3(26.45f, 0, 0.05f), 2.4f, 0, 2u);
+            insect(PreyKind::FruitFly, PreyState::Rest, float3(26.9f, 0, 0.0f), 4.2f, 0, 3u);
+            insect(PreyKind::FruitFly, PreyState::Air, float3(27.35f, 0.12f, 0.1f), 1.8f, 0, 4u);
+            insect(PreyKind::FruitFly, PreyState::Dead, float3(27.8f, 0, 0.0f), 1.0f, 1.0f, 5u);
+            insect(PreyKind::FruitFly, PreyState::Held, float3(28.4f, 0, 0.0f), 1.3f, 0, 6u);
+            ant(28.42f, -0.30f, 1.0f, 0.3f, AntState::Explore, 1e9f, 2, true, false, 0, 0);
+            insect(PreyKind::Mealworm, PreyState::Walk, float3(29.6f, 0, 0.0f), 1.2f, 0, 7u);
+            insect(PreyKind::Cricket, PreyState::Walk, float3(31.0f, 0, 0.0f), 2.2f, 0, 8u);
+        }
+
         std::vector<View> v = {
+            { "fliegen", float3(26.9f, 0.55f, -1.15f), float3(26.9f, 0.05f, 0.0f), 40.0f, 1800, 800 },
+            { "fliege_nah", float3(26.35f, 0.20f, -0.32f), float3(26.02f, 0.05f, 0.0f), 40.0f, 1200, 900 },
+            { "fliege_oben", float3(26.9f, 0.62f, -0.05f), float3(26.9f, 0.05f, 0.0f), 40.0f, 1000, 800 },
+            { "fliege_gepackt", float3(28.0f, 0.35f, -0.65f), float3(28.35f, 0.04f, -0.05f), 40.0f, 1200, 900 },
+            { "mehlwurm", float3(29.6f, 0.65f, -1.2f), float3(29.6f, 0.05f, 0.0f), 40.0f, 1400, 800 },
+            { "grille", float3(31.5f, 0.45f, -1.1f), float3(31.0f, 0.12f, 0.0f), 40.0f, 1400, 900 },
             { "uebersicht"
 , float3(4.1f, 2.2f, -4.6f), float3(4.1f, 0.0f, 0.0f), 40.0f, 1800, 700 },
             { "arbeiterin_schraeg", float3(0.45f, 0.30f, 0.42f), float3(0.0f, 0.04f, -0.01f), 40.0f, 1400, 1000 },
@@ -507,7 +536,7 @@ namespace
                 if (w.Habitat.Aphids[k].alive) { sum = sum + g.Center(w.Habitat.Aphids[k].cell); na++; }
             int np = 0; float3 pp(0, 0, 0);
             for (int k = 0; k < w.Habitat.PreyItems.Length(); k++)
-                if (w.Habitat.PreyItems[k].mg > 0.0f) { if (np == 0) pp = g.Center(w.Habitat.PreyItems[k].cell); np++; }
+                if (w.Habitat.PreyItems[k].mg > 0.0f) { if (np == 0) pp = w.Habitat.Insects[k].init ? w.Habitat.Insects[k].feet : g.Center(w.Habitat.PreyItems[k].cell); np++; }
             std::printf("Umgebung: %d Blattläuse, %d Beutestücke, %d Dinge gezeichnet\n", na, np, f.things);
             if (na > 0)
             {
@@ -531,7 +560,7 @@ namespace
                     if (nw++ == 0) { float3 c = g.Center(w.Hygiene.Waste[k].cell); v.push_back({ "abfall", c + float3(0.15f, 0.35f, -0.9f), c, 38.0f, 1400, 1000 }); }
                 }
             std::printf("Hygiene: %d Abfall liegend\n", nw);
-            if (np > 0) v.push_back({ "teller", pp + float3(0.3f, 0.9f, -1.0f), pp, 38.0f, 1400, 1000 });
+            if (np > 0) v.push_back({ "teller", pp + float3(0.25f, 0.45f, -0.6f), pp, 38.0f, 1400, 1000 });
         }
         Save(o.out, f, v, &sp, &sn, &si, &sw);
         w.Dispose();

@@ -108,6 +108,21 @@ namespace AntVis
     void AddAphid(PoseFrame& out, float3 floorPos, float3 fwd, float3 up, float size, unsigned id, float honeydew);
     /// Beutestück (Fruchtfliege ohne Flügel) mit Mitte center; decay 0 frisch .. 1 zerkaut/alt.
     void AddPrey(PoseFrame& out, float3 center, float3 fwd, float3 up, float size, unsigned id, float decay);
+    /// Ein Futterinsekt (Habitat::PreyItems/Insects): lebend mit Beinen und Flügeln oder tot (InsectPose.cpp).
+    struct InsectLook
+    {
+        int kind = 0;               // PreyKind
+        unsigned char state = 0;    // PreyState
+        float3 feet, fwd, up;       // Punkt am Boden unter der Mitte (cm)
+        float walked = 0.0f, speed = 0.0f; // cm, cm/s
+        float dead = 0.0f;          // 0..1 umgefallen
+        float left = 1.0f;          // so viel ist noch da
+        float time = 0.0f;          // s Anzeigezeit
+        unsigned id = 0;
+        const float3* spine = nullptr; // Mehlwurm: InsectBody::spine (Bodenpunkte vom Kopf nach hinten)
+    };
+    void AddInsect(PoseFrame& out, const InsectLook& a);
+    float InsectLength(int kind);   // cm
     /// Kotfleck (Toilettenecke) auf dem Boden, Radius radius (cm), age 0 frisch .. 1 alt/trocken.
     void AddFeces(PoseFrame& out, float3 floorPos, float3 up, float radius, unsigned id, float age);
     /// Schimmelrasen auf dem Boden (Abfallhaufen), Radius radius (cm), amount 0..1 Höhe der Hyphen, age 0..1 grünlich.

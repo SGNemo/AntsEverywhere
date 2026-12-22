@@ -192,15 +192,6 @@ namespace AntSim
                 if (d < bd) { bd = d; best = float3(aphids[k].cell); }
             }
         }
-        else if (src.kind == ForageSource::Protein)
-        {
-            for (int k = 0; k < prey.Length(); k++)
-            {
-                if (prey[k].mg <= 0.0f) continue;
-                float d = math::length(float3(prey[k].cell - c));
-                if (d < bd) { bd = d; best = float3(prey[k].cell); }
-            }
-        }
         return best;
     }
 
@@ -208,6 +199,7 @@ namespace AntSim
     bool ForageView::DecideLaying(Ant& a, const ForagerMind& m, const ForageSource& src, float3 at) const
     {
         if (m.satisfied == 0 || src.kind == ForageSource::Water) return false;
+        if (src.kind == ForageSource::Protein && src.amount < 0.5f * preyLoad) return false; // Fliege ganz mitgenommen: dort ist nichts mehr
         float q = s.layChance;
         if (src.kind == ForageSource::Protein) q *= s.layProtein;
         else q *= math::lerp(s.layPoor, 1.0f, Taste(src));
@@ -233,6 +225,7 @@ namespace AntSim
             // partner sagt, was sie gerade aufnimmt; ein Schluck nebenbei (Wasser auf dem Weg zum Zucker) zählt nicht als Ziel
             int pt = food[i].partner;
             byte got = pt >= 2000 ? ForageSource::Protein : pt == HabitatItem::Water ? ForageSource::Water : ForageSource::Sugar;
+            if (got == ForageSource::Protein && m.want == ForageSource::Sugar && m.drank == 0) m.want = got; // Beute lief ihr über den Weg
             if (got != m.want) return;
             if (m.drank != 1)
             {
@@ -243,6 +236,12 @@ namespace AntSim
                 m.visited = 1;
                 minds[i] = m;
             }
+            return;
+        }
+        if (m.drank == 1 && a.foodTrip == 0 && m.want == ForageSource::Protein && !CarriesProtein(i))
+        {
+            m.drank = 0; m.visited = 0; m.guide = ForageGuide::Search; m.commit = 0; // entwischt: weiter jagen
+            minds[i] = m;
             return;
         }
         if (m.drank == 1 && a.foodTrip == 0)
@@ -496,11 +495,11 @@ namespace AntSim
             m.guide = m.knowsWater != 0 ? ForageGuide::Memory : ForageGuide::Search;
         }
         // Futter riechen; Wasser verrät sich weiter durch die feuchte Luft (Zahl ist Annahme)
-        int src = m.drank == 2 ? -1 : SourceNear(float3(c), m.want == ForageSource::Water ? s.smellWater : s.smellFood, m.want);
+        int src = m.drank == 2 ? -1 : SourceNear(float3(c), m.want == ForageSource::Water ? s.smellWater : m.want == ForageSource::Protein ? s.sensePrey : s.smellFood, m.want);
         if (src < 0 && m.drank == 0 && m.guide != ForageGuide::Memory && m.want == ForageSource::Sugar && ProteinStimulus(i) > 0.1f)
         {
             // Beute gefunden, und die Larven brauchen sie: mitnehmen
-            src = SourceNear(float3(c), s.smellFood, ForageSource::Protein);
+            src = SourceNear(float3(c), s.sensePrey, ForageSource::Protein);
             if (src >= 0) m.want = ForageSource::Protein;
         }
         if (src >= 0)
@@ -580,7 +579,7 @@ namespace AntSim
         smellSlow = NativeArray<float>(cols);
         rawFast = NativeArray<float>(cols);
         rawSlow = NativeArray<float>(cols);
-        Sources = NativeArray<ForageSource>(Habitat::MaxItems);
+        Sources = NativeArray<ForageSource>(Habitat::MaxItems + Habitat::MaxPrey); // hinten: je Futterinsekt ein Platz
         Stats = NativeArray<int>(ForageStat::Count);
         cellHunger = NativeArray<float>(w.Ants.CrowdGrid.Count());
         cellCount = NativeArray<int>(w.Ants.CrowdGrid.Count());
@@ -617,7 +616,6 @@ namespace AntSim
             const ForagingSettings& fs = w.Ants.Settings->foraging;
             if (it.kind == HabitatItem::SugarWater || it.kind == HabitatItem::SugarWater2) kind = ForageSource::Sugar;
             else if (it.kind == HabitatItem::Plant && fs.seekAphids) kind = ForageSource::Sugar;
-            else if (it.kind == HabitatItem::Protein && fs.seekProtein) kind = ForageSource::Protein;
             else if (it.kind == HabitatItem::Water && fs.seekWater) kind = ForageSource::Water;
             else continue;
             ForageSource& s = Sources[n++];
@@ -626,12 +624,34 @@ namespace AntSim
             s.molar = it.molar;
             s.kind = kind; s.item = k; s.plant = (byte)(it.kind == HabitatItem::Plant ? 1 : 0);
         }
+        UpdatePrey(w);
         if (n > 0 || w.Habitat.On) return;
         for (int k = 0; k < w.Ants.FoodSources.Length() && n < Sources.Length(); k++)
         {
             ForageSource& s = Sources[n++];
             s.pos = w.Ants.FoodSources[k].xyz(); s.radius = 2.5f; s.amount = w.Ants.FoodSources[k].w;
             s.molar = 1.0f; s.kind = ForageSource::Sugar; s.item = k;
+        }
+    }
+
+    /// Jedes Futterinsekt ist eine eigene, wandernde Quelle (Platz MaxItems + Nummer), jeden Tick neu.
+    void Foraging::UpdatePrey(SimWorld& w)
+    {
+        if (!w.Habitat.On || Sources.Length() < Habitat::MaxItems + w.Habitat.PreyItems.Length()) return;
+        const bool seek = w.Ants.Settings->foraging.seekProtein;
+        for (int k = 0; k < w.Habitat.PreyItems.Length(); k++)
+        {
+            const Prey& p = w.Habitat.PreyItems[k];
+            ForageSource& s = Sources[Habitat::MaxItems + k];
+            // In der Luft unerreichbar; eine Fliege, die schon gepackt ist, braucht keine zweite Jägerin
+            if (!seek || p.mg <= 0.0f || p.state == PreyState::Air || (p.kind == PreyKind::FruitFly && p.holders > 0))
+            {
+                if (p.mg <= 0.0f) s.amount = 0.0f;
+                s.radius = 0.0f;
+                continue;
+            }
+            s.pos = float3(p.cell); s.radius = 1.0f; s.amount = p.mg; s.molar = 0.0f;
+            s.kind = ForageSource::Protein; s.item = HabitatItem::Protein - 1; s.plant = 0;
         }
     }
 
@@ -850,6 +870,8 @@ namespace AntSim
         if (!w.Ants.Settings->foraging.foragingOn || !w.Ants.FoodOn) return;
         double t0 = Jobs::Profile ? Jobs::NowMs() : 0.0;
         if (w.Tick % 20 == 1) { UpdateSources(w); Social(w, 20 * tickSeconds); }
+        else UpdatePrey(w);
+        w.Habitat.PreyWanted = ProteinNeed;
         if (w.Tick % 100 == 0) Decay(w, 100 * tickSeconds);
         Track(w);
         if (Jobs::Profile) Jobs::AddTime("Foraging", Jobs::NowMs() - t0);
