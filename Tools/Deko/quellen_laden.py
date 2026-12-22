@@ -8,6 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 ASSETS = ["moss_01", "namaqualand_stones_01", "namaqualand_rocks_01", "stone_01", "bark_debris_01",
           "dry_branches_medium_01", "calathea_orbifolia_01", "fern_02", "shrub_sorrel_01", "nettle_plant",
           "weed_plant_02", "anthurium_botany_01"]
+# Kachelbare Fotos: Stein (hell, grau) und Erde für die Krümel; dreiseitig projiziert, darum ohne Nähte
+KACHELN = ["rock_boulder_dry", "rock_08", "brown_mud_03"]
 UA = {"User-Agent": "asset-fetch/1.0"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -33,7 +35,23 @@ def asset(a, res="2k"):
     return a
 
 
+def kachel(a, res="2k"):
+    files = json.loads(get("https://api.polyhaven.com/files/" + a))
+    d = os.path.join(HERE, "quellen", a, "textures")
+    os.makedirs(d, exist_ok=True)
+    for key in ("Diffuse", "nor_gl", "arm"):
+        url = files[key][res]["jpg"]["url"]
+        path = os.path.join(d, os.path.basename(url))
+        if not os.path.exists(path):
+            data = get(url)
+            with open(path, "wb") as f:
+                f.write(data)
+    return a
+
+
 if __name__ == "__main__":
     with ThreadPoolExecutor(6) as ex:
         for name in ex.map(asset, ASSETS):
+            print("ok", name)
+        for name in ex.map(kachel, KACHELN):
             print("ok", name)

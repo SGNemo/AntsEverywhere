@@ -50,6 +50,7 @@ namespace AntSim
         ZoneDig = NativeArray<float>(Zones.Count());
         ZoneBuild = NativeArray<float>(Zones.Count());
         TaskNeed = NativeArray<float>(Task::Count);
+        QueenFed = NativeArray<float>(1);
         Midden = NativeArray<float4>(1);
         tipRequest = NativeArray<int>(1);
         tipRequest[0] = -1;
@@ -198,6 +199,7 @@ namespace AntSim
         Stats[AntStat::Hatched] = startActive;
         Stats[AntStat::Born] = startActive;
 
+        Stats[AntStat::LarvaWarm] = 0;
         Stats[AntStat::PupaChamber] = 0; // Puppen liegen anfangs bei der Königin
 
         // Die Königin
@@ -306,6 +308,7 @@ namespace AntSim
             j.ticksPerEgg = (int64_t)math::max(1.0f, s->hatchSeconds / tickSeconds);
             j.cells = soil->Cells; j.chambers = Chambers; j.shapes = ChamberShape;
             j.ants = Ants; j.brood = BroodItems; j.stats = Stats;
+            if (s->tasks.tasksOn) j.tasks = TaskState;
             j.hold = World != nullptr && World->Alarm.Evacuating();
             j.pile = World != nullptr ? World->Hygiene.Pile : float4(0.0f, 0.0f, 0.0f, 0.0f);
             j.corpses = Corpses; j.midden = Midden; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
@@ -332,12 +335,19 @@ namespace AntSim
             TaskZoneJob j;
             j.grid = g; j.p = p; j.s = s->tasks; j.zones = Zones; j.crowdGrid = CrowdGrid; j.seed = seed;
             j.dt = 20 * tickSeconds; j.digDemand = DigDemand; j.digDemand2 = SecondDemand; j.hunger = Recruit[1]; j.excite = Recruit[0];
-            j.pupaChamber = Stats[AntStat::PupaChamber]; j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
+            j.pupaChamber = Stats[AntStat::PupaChamber]; j.larvaWarm = Stats[AntStat::LarvaWarm] != 0; j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             j.ants = Ants; j.tasks = TaskState; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             j.brood = BroodItems; j.corpses = Corpses; j.food = foodOn ? Food : noFood;
             j.chambers = Chambers; j.shapes = ChamberShape; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.colonyNeed = TaskNeed; j.stim = TaskStim; j.stimOn = StimOn; j.huddle = Huddle;
             j.taskCount = TaskCount; j.stats = Stats;
+            j.queenFed = QueenFed; j.orders = Orders;
+            if (World != nullptr)
+            {
+                j.lapse = math::max(1.0f, World->Clock.timeLapse);
+                if (foodOn) j.larvaFood = World->Motion.Food.LarvaFood;
+                if (s->foraging.foragingOn) { j.minds = World->Foraging.Minds; j.sources = World->Foraging.Sources; }
+            }
             j.digFade = math::exp(-j.dt / math::max(1.0f, s->digHalfLife));
             j.buildFade = math::exp(-j.dt / BuildLife());
             Schedule(j, "TaskZoneJob");
@@ -370,6 +380,7 @@ namespace AntSim
             if (World != nullptr && World->Habitat.On)
             {
                 j.liquid = World->Habitat.Liquid;
+                j.habitat = &World->Habitat;
                 j.foodReach = World->Habitat.Item(HabitatItem::SugarWater).reach;
             }
             j.traffic = Traffic; j.trafficGrid = TrafficGrid; j.tp = TrafficP;
@@ -383,6 +394,8 @@ namespace AntSim
             j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;
             j.fill = soil->Fill; if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture;
             j.lapse = World != nullptr ? math::max(1.0f, World->Clock.timeLapse) : 1.0f;
+            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm];
+            j.roleAge = (byte)(World != nullptr && s->year.yearOn ? 1 : 0);
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
             j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
@@ -485,6 +498,7 @@ namespace AntSim
         if (ZoneDig.IsCreated()) ZoneDig.Dispose();
         if (ZoneBuild.IsCreated()) ZoneBuild.Dispose();
         if (TaskNeed.IsCreated()) TaskNeed.Dispose();
+        if (QueenFed.IsCreated()) QueenFed.Dispose();
         if (Midden.IsCreated()) Midden.Dispose();
         if (tipRequest.IsCreated()) tipRequest.Dispose();
         if (noFood.IsCreated()) noFood.Dispose();

@@ -88,6 +88,8 @@ namespace AntSim
         NativeArray<int> TaskCount;
         NativeArray<float> ZoneDig, ZoneBuild;
         NativeArray<float> TaskNeed;
+        /// [0] = Sekunden seit der letzten Fütterung der Königin (Reiz "Königin pflegen").
+        NativeArray<float> QueenFed;
         TaskZones Zones{};
         /// Aufträge aus Hygiene und Alarm (OrderWalk::None = keiner, dann gilt die normale Aufgabenwahl).
         NativeArray<AntOrder> Orders;

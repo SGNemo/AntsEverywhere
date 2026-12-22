@@ -252,19 +252,35 @@ def pebble(me, size, rot, squash, target, sink):
     return me
 
 
-def revolve(profile, seg, wobble, seed, uv_scale=0.35):
-    """Drehkörper mit unrunder, natürlicher Kante. profile = [(r, z, w)] mit w = wie stark die Stelle wackelt."""
+def kachel(name, asset, size, saturation):
+    """Kachelbares Foto auf gleichen Mittelwert bringen (0,35 linear): das Material gibt die Farbe je Stein vor."""
+    d = os.path.join(SRC, asset, "textures")
+
+    def rd(suffix):
+        for f in os.listdir(d):
+            if suffix in f:
+                return Image.open(os.path.join(d, f)).convert("RGB").resize((size, size), Image.LANCZOS)
+        raise RuntimeError(asset + suffix)
+    a = (np.asarray(rd("_diff_"), np.float32) / 255.0) ** 2.2
+    a = a / a.mean((0, 1))
+    lum = a @ np.array([0.3, 0.5, 0.2], np.float32)
+    a = lum[..., None] + (a - lum[..., None]) * saturation
+    Image.fromarray(((a * 0.35).clip(0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).save(os.path.join(OUT, name + "_farbe.jpg"), quality=90)
+    rd("_nor_gl_").save(os.path.join(OUT, name + "_normal.jpg"), quality=90, subsampling=0)
+    arm = rd("_arm_").split()
+    Image.merge("RGB", (arm[0], arm[1], Image.new("L", (size, size), 255))).save(os.path.join(OUT, name + "_maske.jpg"), quality=88, subsampling=0)
+
+
+def naturstein(outline, rows, seed, rough, seg=112):
+    """Flacher Naturstein als Ringe: rows = [(Radius(Winkel), Höhe(Winkel))] von unten außen bis zur Mitte oben.
+    Danach bekommt die Oberfläche Beulen und Bruchkanten (rough cm), innen (Mulde) weniger."""
     bm = bmesh.new()
-    uv = bm.loops.layers.uv.new("UVMap")
     rings = []
-    for r, z, w in profile:
+    for rad, hgt, _ in rows:
         ring = []
         for i in range(seg):
             a = 2 * math.pi * i / seg
-            n = noise.fractal(Vector((math.cos(a) * 1.3 + seed, math.sin(a) * 1.3, z * 1.5)), 1.0, 2.0, 4)
-            rr = r * (1 + wobble * w * n)
-            zz = z + 0.35 * wobble * w * noise.noise(Vector((math.cos(a) * 2.1 + seed, math.sin(a) * 2.1, r * 3 + 5)))
-            ring.append(bm.verts.new((rr * math.cos(a), rr * math.sin(a), zz)))
+            ring.append(bm.verts.new((rad(a) * math.cos(a), rad(a) * math.sin(a), hgt(a))))
         rings.append(ring)
     for k in range(len(rings) - 1):
         for i in range(seg):
@@ -272,17 +288,123 @@ def revolve(profile, seg, wobble, seed, uv_scale=0.35):
             bm.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]))
     bm.faces.new(rings[-1])
     bm.faces.new(list(reversed(rings[0])))
+    me = bpy.data.meshes.new("stein")
+    bm.to_mesh(me)
+    bm.free()
+    me = modify(me, ("SUBSURF", {"levels": 1, "render_levels": 1}))
+    bm = bmesh.new()
+    bm.from_mesh(me)
     bm.normal_update()
-    for f in bm.faces:       # Würfel-Projektion auf die Stein-Textur
-        ax = max(range(3), key=lambda q: abs(f.normal[q]))
-        for lp in f.loops:
-            c = lp.vert.co
-            p = [(c.y, c.z), (c.x, c.z), (c.x, c.y)][ax]
-            lp[uv].uv = (p[0] * uv_scale + 0.31, p[1] * uv_scale + 0.47)
-    me = bpy.data.meshes.new("dreh")
+    s = Vector((seed, seed * 1.7, 0))
+    mv = []
+    for v in bm.verts:
+        p = v.co
+        r = math.hypot(p.x, p.y)
+        w = min(1.0, max(0.12, (r - outline) / 0.12))
+        n = noise.fractal(p * 3.2 + s, 1.0, 2.0, 5) + 0.6 * (noise.ridged_multi_fractal(p * 2.1 + s, 1.0, 2.0, 4, 1.0, 2.0) - 1.0)
+        mv.append(v.normal * (rough * w * n))
+    for v, d in zip(bm.verts, mv):
+        v.co += d
     bm.to_mesh(me)
     bm.free()
     return me
+
+
+def umriss(base, seed, amount):
+    """Unrunder, leicht eckiger Umriss wie bei einem Bruchstein."""
+    def f(a):
+        n = noise.fractal(Vector((math.cos(a) * 0.9 + seed, math.sin(a) * 0.9, seed)), 1.0, 2.0, 3)
+        eck = 0.35 * abs(math.sin(1.5 * a + seed)) + 0.25 * abs(math.sin(2.5 * a + 2 * seed))
+        return base * (1.0 + amount * (0.55 + 0.9 * n + eck))
+    return f
+
+
+def laeusepflanze(me, height, straight, radius):
+    """Ganze Brennnessel als Blattlauspflanze: unten senkrecht und so dick wie der feste Stängel der Simulation
+    (radius cm bis straight cm, dort sitzen die Läuse, darum ohne Blätter), darüber natürlich schlank und gebogen."""
+    lo, hi = bounds(me)
+    me.transform(Matrix.Scale((height + 1.0) / float(hi[2] - lo[2]), 4) @ Matrix.Translation((0, 0, -float(lo[2]))))
+    me.transform(Matrix.Translation((0, 0, -1.0)))
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    seen, isl = set(), []
+    for v in bm.verts:
+        if v in seen:
+            continue
+        st, c = [v], []
+        seen.add(v)
+        while st:
+            q = st.pop()
+            c.append(q)
+            for e in q.link_edges:
+                b = e.other_vert(q)
+                if b not in seen:
+                    seen.add(b)
+                    st.append(b)
+        isl.append(c)
+    isl.sort(key=lambda c: min(v.co.z for v in c) - max(v.co.z for v in c))
+    stalk = isl[0]
+    P = np.array([v.co[:] for v in stalk])
+    zs = np.linspace(P[:, 2].min(), P[:, 2].max(), 60)
+    ax, rr = [], []
+    last = None
+    for z in zs:
+        q = P[np.abs(P[:, 2] - z) < 0.16][:, :2]
+        if len(q) < 4 and last is not None:
+            ax.append(ax[-1])
+            rr.append(rr[-1])
+            continue
+        c = np.median(q, 0)
+        d = np.linalg.norm(q - c, axis=1)
+        ax.append(c)
+        rr.append(float(np.percentile(d, 60)))
+        last = c
+    ax = np.array(ax)
+    for _ in range(6):
+        ax[1:-1] = (ax[:-2] + ax[1:-1] * 2 + ax[2:]) / 4
+    rr = np.convolve(np.pad(rr, 3, "edge"), np.ones(7) / 7, "valid")
+    base = ax[np.argmin(np.abs(zs - straight))].copy()
+
+    def axis(z):
+        return Vector((np.interp(z, zs, ax[:, 0]), np.interp(z, zs, ax[:, 1])))
+
+    def bend(z):          # Restkrümmung oberhalb des geraden Teils
+        t = min(1.0, max(0.0, (z - straight) / 1.5))
+        return (axis(z) - Vector(base)) * t * t * (3 - 2 * t)
+
+    def thick(z):
+        t = min(1.0, max(0.0, (z - straight) / (height * 0.9 - straight)))
+        return radius * (1 - t) ** 1.3 + max(0.03, float(np.interp(z, zs, rr))) * (1 - (1 - t) ** 1.3)
+    for v in stalk:
+        z = v.co.z
+        d = Vector((v.co.x, v.co.y)) - axis(z)
+        r0 = max(0.02, float(np.interp(z, zs, rr)))
+        l = d.length
+        k = thick(z) / r0
+        l2 = l * k if l < 1.6 * r0 else l + 1.6 * r0 * (k - 1)      # Blattansätze nur nach außen schieben
+        if z < 0.25:
+            l2 *= 1.0 + 0.35 * (0.25 - max(0.0, z)) / 0.25            # Wurzelhals
+        d = d * (l2 / l) if l > 1e-6 else d
+        c = bend(z)
+        v.co.x, v.co.y = c.x + d.x, c.y + d.y
+    kill = []
+    for c in isl[1:]:
+        q = min(c, key=lambda v: (Vector((v.co.x, v.co.y)) - axis(v.co.z)).length)
+        z = q.co.z
+        if z < straight + 0.1:
+            kill += c
+            continue
+        d = Vector((q.co.x, q.co.y)) - axis(z)
+        out = d.normalized() * (thick(z) * 0.8 - d.length) if d.length > 1e-6 else Vector((0, 0))
+        off = bend(z) - axis(z) + out
+        for v in c:
+            v.co.x += off.x
+            v.co.y += off.y
+    bmesh.ops.delete(bm, geom=kill, context="VERTS")
+    me2 = bpy.data.meshes.new("laeuse")
+    bm.to_mesh(me2)
+    bm.free()
+    return me2
 
 
 def main():
@@ -308,9 +430,10 @@ def main():
         add_solid("Kiesel" + n, k, 3)
     # Kies: kleine Körner (2–3 mm), Größe 1 cm = Maß 1, das Spiel verkleinert sie
     for n, me, tex in (("A", st["namaqualand_stones_01_e"], "steine"), ("B", ro["namaqualand_rocks_02_d"], "felsen"), ("C", ro["namaqualand_rocks_02_a"], "felsen")):
-        save("SM_Kies_" + n, pebble(me, 1.0, (0.3, 0.2, rnd.uniform(0, 6)), 0.8, 160, 0.4), tex)
-    textures("T_Deko_steine", "namaqualand_stones_01", 2048)
-    textures("T_Deko_felsen", "namaqualand_rocks_01", 2048)
+        save("SM_Kies_" + n, pebble(me, 1.0, (0.3, 0.2, rnd.uniform(0, 6)), 0.8, 640, 0.4), tex)
+    kachel("T_Stein_hell", "rock_boulder_dry", 2048, 0.6)
+    kachel("T_Stein_grau", "rock_08", 2048, 0.8)
+    kachel("T_Erde", "brown_mud_03", 1024, 0.7)
 
     # ---- Rinde, Zweige
     bark = load("bark_debris_01")
@@ -376,18 +499,10 @@ def main():
     kk = sorted(an)
     save("SM_Blattpflanze", fit(an[kk[3]].copy(), 3.8, (0, 0, 1.0), 0.0, None, True), "blattpflanze")
     textures("T_Deko_blattpflanze", "anthurium_botany_01", 1024)
-    # Krone der Blattlauspflanze: Triebspitze mit Blättern (sitzt oben auf dem Stängel)
+    # Blattlauspflanze: 1 cm im Boden, Läuse sitzen bis 2,5 cm (Habitat: Radius 1,5 mm)
     ne = load("nettle_plant")
-    save("SM_Triebspitze", fit(ne["nettle_plant_small_a_LOD0"].copy(), 2.6, (0, 0, 0), 0.0, 2, True), "trieb")
-    textures("T_Deko_trieb", "nettle_plant", 1024)
-
-    # Stängel dazu: 1 cm im Boden bis 4,2 cm darüber, Radius 1,5 mm wie Habitat::Shapes (Läuse sitzen darauf), mit Blattnarben
-    prof = []
-    for i in range(27):
-        z = -1.0 + 5.2 * i / 26
-        knot = 0.014 * math.exp(-((z * 0.9) % 1.0 - 0.5) ** 2 / 0.006)
-        prof.append((0.150 + knot - 0.018 * max(0.0, z) / 4.2 + 0.03 * math.exp(-max(0.0, z) * 5), z, 0.6))
-    save("SM_Staengel", modify(revolve(prof, 18, 0.10, 6.2), ("SUBSURF", {"levels": 1, "render_levels": 1})), "")
+    save("SM_Laeusepflanze", laeusepflanze(ne["nettle_plant_tall_a_LOD0"].copy(), 6.0, 2.6, 0.15), "trieb")
+    textures("T_Deko_trieb", "nettle_plant", 2048)
 
     # ---- Erdkrümel: unregelmäßige Klümpchen (Maß 1 = 1 cm, Material wie der Boden)
     for n, seed in (("A", 3.0), ("B", 8.4)):
@@ -404,16 +519,63 @@ def main():
         me.transform(Matrix.Translation((0, 0, 0.17)))
         save("SM_Krume_" + n, decimate(me, 120), "krume")
 
-    # ---- Schalen aus Stein: ausgehöhlte Kiesel. Maße wie Habitat::BuildDish (Rand 1 mm über dem Boden, Innenradius frei)
+    # ---- Schalen: Natursteine mit ausgehöhlter Mulde. Maße wie Habitat::BuildDish (Rand 1 mm über dem Boden, Innenradius
+    # fest); weiter außen fällt der Stein unregelmäßig unter die Erde ab
     for n, inner, depth, seed in (("Zucker", 0.30, 0.20, 1.7), ("Wasser", 0.70, 0.30, 4.1)):
-        rim = inner + 0.13
-        prof = [(rim * 0.75, -depth - 0.12, 1.0), (rim * 1.08, -depth * 0.7, 1.0), (rim * 1.16, -0.04, 1.0), (rim * 1.10, 0.05, 0.8),
-                (rim * 1.0, 0.10, 0.4), (inner + 0.05, 0.095, 0.25), (inner + 0.01, 0.05, 0.15), (inner, -0.02, 0.1),
-                (inner * 0.93, -depth * 0.55, 0.2), (inner * 0.7, -depth * 0.9, 0.3), (inner * 0.35, -depth, 0.3)]
-        me = modify(revolve(prof, 40, 0.10, seed), ("SUBSURF", {"levels": 1, "render_levels": 1}))
-        save("SM_Schale_" + n, me, "felsen")
-    prof = [(0.40, -0.14, 1), (0.60, -0.10, 1), (0.655, 0.0, 1), (0.635, 0.06, 0.9), (0.59, 0.095, 0.5), (0.45, 0.10, 0.2), (0.2, 0.10, 0.1)]
-    save("SM_Teller", modify(revolve(prof, 40, 0.13, 9.3, 0.3), ("SUBSURF", {"levels": 1, "render_levels": 1})), "steine")
+        u = umriss(inner + 0.20, seed, 0.18 if n == "Zucker" else 0.26)
+        hole = umriss(inner, seed + 9, 0.035)
+        lip = lambda a, q=seed: 0.012 * noise.noise(Vector((math.cos(a) * 1.7 + q, math.sin(a) * 1.7, 3.0)))
+        rows = [(lambda a: u(a) * 0.80, lambda a: -depth - 0.16, 0), (lambda a: u(a) * 1.0, lambda a: -depth * 0.75, 0),
+                (lambda a: u(a) * 1.03, lambda a: -0.10, 0), (lambda a: u(a) * 0.97, lambda a: -0.01 + lip(a), 0),
+                (lambda a: 0.45 * u(a) + 0.55 * (inner + 0.15), lambda a: 0.055 + 2 * lip(a), 0),
+                (lambda a: hole(a) + 0.13, lambda a: 0.093 + lip(a), 0), (lambda a: hole(a) + 0.055, lambda a: 0.096 + lip(a), 0),
+                (lambda a: hole(a) + 0.012, lambda a: 0.055, 0), (lambda a: hole(a), lambda a: -0.02, 0),
+                (lambda a: hole(a) * 0.93, lambda a: -depth * 0.40, 0), (lambda a: hole(a) * 0.80, lambda a: -depth * 0.78, 0),
+                (lambda a: hole(a) * 0.55, lambda a: -depth * 0.97, 0), (lambda a: hole(a) * 0.22, lambda a: -depth, 0)]
+        save("SM_Schale_" + n, naturstein(inner, rows, seed, 0.014 if n == "Zucker" else 0.028), "felsen" if n == "Wasser" else "steine")
+        # Wasserspiegel: Höhe 0 = Pegel, am Rand zieht die Oberfläche an der Wand hoch (Meniskus)
+        bm = bmesh.new()
+        rings = []
+        R = inner * 1.07
+        for k in range(1, 25):
+            q = R * (1 - (1 - k / 24) ** 1.8)
+            z = 0.035 * math.exp(-max(0.0, inner * 1.0 - q) / 0.045)
+            rings.append([bm.verts.new((q * math.cos(2 * math.pi * i / 72), q * math.sin(2 * math.pi * i / 72), z)) for i in range(72)])
+        bm.faces.new(rings[0])
+        for k in range(len(rings) - 1):
+            for i in range(72):
+                j2 = (i + 1) % 72
+                bm.faces.new((rings[k][i], rings[k + 1][i], rings[k + 1][j2], rings[k][j2]))
+        me = bpy.data.meshes.new("spiegel")
+        bm.to_mesh(me)
+        bm.free()
+        save("SM_Spiegel_" + n, me, "wasser" if n == "Wasser" else "zucker")
+    # Futterstein: flache Platte, oben eben (dort laufen die Ameisen), Kante gebrochen
+    u = umriss(0.62, 9.3, 0.24)
+    lip = lambda a, k: 0.014 * noise.noise(Vector((math.cos(a) * 1.4 + 9 + k, math.sin(a) * 1.4, 1.0)))
+    rows = [(lambda a: u(a) * 0.86, lambda a: -0.16, 0), (lambda a: u(a) * 1.02, lambda a: -0.08, 0), (lambda a: u(a) * 1.03, lambda a: 0.0, 0),
+            (lambda a: u(a) * 1.0, lambda a: 0.045 + lip(a, 0), 0), (lambda a: u(a) * 0.965, lambda a: 0.088 + lip(a, 0), 0),
+            (lambda a: u(a) * 0.90, lambda a: 0.10 + lip(a, 0), 0), (lambda a: u(a) * 0.65, lambda a: 0.10 + 0.6 * lip(a, 2), 0),
+            (lambda a: u(a) * 0.35, lambda a: 0.10, 0), (lambda a: u(a) * 0.12, lambda a: 0.10, 0)]
+    save("SM_Teller", naturstein(0.45, rows, 9.3, 0.022), "steine")
+
+    # ---- Heizmatte fürs runde Glas: Bogen außen am Zylinder (Innenradius 8,77 cm + Glas), Mitte der Achse = Ursprung
+    bm = bmesh.new()
+    n, half = 40, math.radians(28)
+    cols = []
+    for i in range(n + 1):
+        a = math.pi - half + 2 * half * i / n
+        cols.append([bm.verts.new((q * math.cos(a), q * math.sin(a), z)) for q, z in ((9.11, 1.2), (9.24, 1.2), (9.24, 9.6), (9.11, 9.6))])
+    for i in range(n):
+        for k in range(4):
+            bm.faces.new((cols[i][k], cols[i + 1][k], cols[i + 1][(k + 1) % 4], cols[i][(k + 1) % 4]))
+    bm.faces.new(cols[0])
+    bm.faces.new(list(reversed(cols[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("matte")
+    bm.to_mesh(me)
+    bm.free()
+    save("SM_Heizmatte_rund", me, "")
 
     # ---- Marker: Mitte bei (1, 2, 3) cm in Unreal-Achsen; das Spiel erkennt daran eine andere Achslage des Imports
     bm = bmesh.new()
