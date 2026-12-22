@@ -505,6 +505,14 @@ namespace
         std::printf("Habitat: Entnahmen %d, Läuse betastet %d, gefressen %d, Beute geholt %d\n", w.Habitat.Stats[HabitatStat::Drinks],
                     w.Habitat.Stats[HabitatStat::Taps], w.Habitat.Stats[HabitatStat::AphidsEaten], w.Habitat.Stats[HabitatStat::PreyCuts]);
         std::printf("Ammen an Puppen-Flüssigkeit (Summe der Stichproben): %.0f\n", pupaTotal);
+        {
+            const NativeArray<int>& st = w.Motion.Food.Stats;
+            double d = std::max(1e-6, w.Clock.day - day0), bk = w.Clock.book;
+            std::printf("Eiweiß je Kolonietag (mg, gebucht ×%.1f): ins Nest %.2f, an Larven %.2f (%d Fütterungen), an Königin %.2f, aus Puppen %.2f; im Nest jetzt %.2f mg bei Arbeiterinnen\n",
+                        bk, st[FoodStat::ProteinIn] / 1000.0 * bk / d, st[FoodStat::ProteinLarva] / 1000.0 * bk / d, st[FoodStat::LarvaFeeds],
+                        st[FoodStat::ProteinQueen] / 1000.0 * bk / d, st[FoodStat::ProteinPupa] / 1000.0 * bk / d,
+                        [&]{ double t = 0; for (int i = 1; i < n; i++) if (w.Ants.Ants[i].state != AntState::Unborn) t += w.Motion.Food.Protein[i]; return t; }());
+        }
         std::printf("Teilen %d, Larven gefüttert %d, Königin gefüttert %d\n", w.Motion.Food.Stats[FoodStat::Shares], w.Motion.Food.Stats[FoodStat::LarvaFeeds], w.Motion.Food.Stats[FoodStat::QueenFeeds]);
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         return 0;
