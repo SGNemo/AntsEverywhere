@@ -258,6 +258,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.fatShed") { motion.food.fatShed = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatOldAge") { motion.food.fatOldAge = (float)std::atof(v.c_str()); return true; }
     if (k == "food.proteinEnergy") { motion.food.proteinEnergy = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.waterQ10") { motion.food.waterQ10 = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.soilWetHum") { motion.food.soilWetHum = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.soilDrink") { motion.food.soilDrink = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.soilDrinkTo") { motion.food.soilDrinkTo = (float)std::atof(v.c_str()); return true; }
     if (k == "food.insideTrips") { motion.food.insideTrips = (float)std::atof(v.c_str()); return true; }
     if (k == "food.waterLoad") { motion.food.waterLoad = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatGain") { motion.food.fatGain = (float)std::atof(v.c_str()); return true; }
@@ -817,6 +821,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "fatShed") { motion.food.fatShed = (float)std::atof(v.c_str()); return true; }
     if (k == "fatOldAge") { motion.food.fatOldAge = (float)std::atof(v.c_str()); return true; }
     if (k == "proteinEnergy") { motion.food.proteinEnergy = (float)std::atof(v.c_str()); return true; }
+    if (k == "waterQ10") { motion.food.waterQ10 = (float)std::atof(v.c_str()); return true; }
+    if (k == "soilWetHum") { motion.food.soilWetHum = (float)std::atof(v.c_str()); return true; }
+    if (k == "soilDrink") { motion.food.soilDrink = (float)std::atof(v.c_str()); return true; }
+    if (k == "soilDrinkTo") { motion.food.soilDrinkTo = (float)std::atof(v.c_str()); return true; }
     if (k == "insideTrips") { motion.food.insideTrips = (float)std::atof(v.c_str()); return true; }
     if (k == "waterLoad") { motion.food.waterLoad = (float)std::atof(v.c_str()); return true; }
     if (k == "fatGain") { motion.food.fatGain = (float)std::atof(v.c_str()); return true; }
@@ -1380,6 +1388,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.fatShed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatShed); out = b; return true; }
     if (k == "food.fatOldAge") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatOldAge); out = b; return true; }
     if (k == "food.proteinEnergy") { std::snprintf(b, sizeof b, "%g", (double)motion.food.proteinEnergy); out = b; return true; }
+    if (k == "food.waterQ10") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterQ10); out = b; return true; }
+    if (k == "food.soilWetHum") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilWetHum); out = b; return true; }
+    if (k == "food.soilDrink") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilDrink); out = b; return true; }
+    if (k == "food.soilDrinkTo") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilDrinkTo); out = b; return true; }
     if (k == "food.insideTrips") { std::snprintf(b, sizeof b, "%g", (double)motion.food.insideTrips); out = b; return true; }
     if (k == "food.waterLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterLoad); out = b; return true; }
     if (k == "food.fatGain") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatGain); out = b; return true; }
@@ -1939,6 +1951,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "fatShed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatShed); out = b; return true; }
     if (k == "fatOldAge") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatOldAge); out = b; return true; }
     if (k == "proteinEnergy") { std::snprintf(b, sizeof b, "%g", (double)motion.food.proteinEnergy); out = b; return true; }
+    if (k == "waterQ10") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterQ10); out = b; return true; }
+    if (k == "soilWetHum") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilWetHum); out = b; return true; }
+    if (k == "soilDrink") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilDrink); out = b; return true; }
+    if (k == "soilDrinkTo") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilDrinkTo); out = b; return true; }
     if (k == "insideTrips") { std::snprintf(b, sizeof b, "%g", (double)motion.food.insideTrips); out = b; return true; }
     if (k == "waterLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterLoad); out = b; return true; }
     if (k == "fatGain") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatGain); out = b; return true; }
@@ -2502,6 +2518,10 @@ std::vector<std::string> SettingNames()
         "food.fatShed",
         "food.fatOldAge",
         "food.proteinEnergy",
+        "food.waterQ10",
+        "food.soilWetHum",
+        "food.soilDrink",
+        "food.soilDrinkTo",
         "food.insideTrips",
         "food.waterLoad",
         "food.fatGain",
@@ -3071,6 +3091,10 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "fatShed = " "%g" "\n", (double)motion.food.fatShed); r += b;
     std::snprintf(b, sizeof b, "fatOldAge = " "%g" "\n", (double)motion.food.fatOldAge); r += b;
     std::snprintf(b, sizeof b, "proteinEnergy = " "%g" "\n", (double)motion.food.proteinEnergy); r += b;
+    std::snprintf(b, sizeof b, "waterQ10 = " "%g" "\n", (double)motion.food.waterQ10); r += b;
+    std::snprintf(b, sizeof b, "soilWetHum = " "%g" "\n", (double)motion.food.soilWetHum); r += b;
+    std::snprintf(b, sizeof b, "soilDrink = " "%g" "\n", (double)motion.food.soilDrink); r += b;
+    std::snprintf(b, sizeof b, "soilDrinkTo = " "%g" "\n", (double)motion.food.soilDrinkTo); r += b;
     std::snprintf(b, sizeof b, "insideTrips = " "%g" "\n", (double)motion.food.insideTrips); r += b;
     std::snprintf(b, sizeof b, "waterLoad = " "%g" "\n", (double)motion.food.waterLoad); r += b;
     std::snprintf(b, sizeof b, "fatGain = " "%g" "\n", (double)motion.food.fatGain); r += b;

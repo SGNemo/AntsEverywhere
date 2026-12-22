@@ -53,6 +53,10 @@ namespace AntSim
         float fatShed = 0.8f;           // Sammlerin mit mehr Fett als fatForager baut so viele J je Kolonietag ab (Annahme)
         float fatOldAge = 100.0f;       // Starttiere ab diesem Alter (Tage) sind schon Sammlerinnen: Fett wie nach 10 Gängen, voll 30 Tage später (Annahme)
         float proteinEnergy = 8.5f;     // J je mg Eiweiß, wenn Hungernde es verbrennen (17 J/mg, etwa halb verwertet; Annahme)
+        float waterQ10 = 2.0f;          // Wasserverlust je +10 °C (Sättigungsdampfdruck verdoppelt sich etwa; bei 5 °C nur ein Viertel von 25 °C)
+        float soilWetHum = 0.9f;        // ab dieser Feuchte am Ort lecken Tiere im Nest Wasser von der Kammerwand (Annahme) ...
+        float soilDrink = 0.3f;         // ... so viel Wasserstand je Kolonietag bei ganz nasser Wand ...
+        float soilDrinkTo = 0.8f;       // ... bis zu diesem Stand (voll macht nur die Wasserschale oder der Kropf)
         float insideTrips = 3.0f;       // bis zu so vielen Sammelgängen gilt ein Tier als Innendienst (spart mit leerem Kropf)
         float waterLoad = 0.5f;         // an der Wasserschale füllt eine Sammlerin den Kropf bis zu diesem Anteil des Wunschvolumens mit Wasser
         float fatGain = 1.0f;           // so viele J je Kolonietag baut ein Tier mit gut gefülltem Kropf als Fett auf (Annahme)
