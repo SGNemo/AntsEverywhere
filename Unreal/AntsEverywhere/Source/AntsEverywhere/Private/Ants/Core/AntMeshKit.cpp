@@ -1226,7 +1226,7 @@ namespace AntVis
     {
         // Kleine Grille (Nymphe): großer runder Kopf, sattelförmiger Halsschild, geringelter Hinterleib, zwei Cerci
         const int rings = detail == 0 ? 20 : 8, segs = detail == 0 ? 20 : 8;
-        MK_Grid(md, rings + 6, segs + 6, [](float t, float a)
+        MK_Grid(md, detail == 0 ? 40 : 14, detail == 0 ? 48 : 14, [](float t, float a)
             {
                 float z = -1.0f + 2.0f * t, r = std::sqrt(m::max(0.0f, 1.0f - z * z));
                 return float3(0.125f * r * std::cos(a), 0.01f + 0.135f * r * std::sin(a), 0.40f + 0.095f * z);
@@ -1234,8 +1234,8 @@ namespace AntVis
             [](float, float, float3 p) // dunkle Querbinden zwischen den Augen, Flecken auf der Stirn
             {
                 float y = p.y - 0.01f;
-                float band = m::max(MK_Smooth(0.020f, 0.010f, std::fabs(y - 0.055f)), MK_Smooth(0.016f, 0.008f, std::fabs(y - 0.005f)) * 0.7f);
-                float lines = MK_Smooth(0.35f, 0.8f, std::sin(95.0f * p.x)) * MK_Smooth(0.06f, 0.10f, y);
+                float band = m::max(MK_Smooth(0.034f, 0.004f, std::fabs(y - 0.055f)), MK_Smooth(0.030f, 0.0f, std::fabs(y - 0.0f)) * 0.55f);
+                float lines = 0.6f * MK_Smooth(0.0f, 1.0f, std::sin(60.0f * p.x + 1.57f)) * MK_Smooth(0.07f, 0.11f, y);
                 return MK_Mask(m::saturate(0.12f + 0.75f * m::max(band, lines)), 0, 0, 0);
             });
         for (int sd = -1; sd <= 1; sd += 2)
