@@ -28,8 +28,9 @@ public:
 
 	/// Bis zu dieser Kamera-Entfernung (cm) bekommen Ameisen Beine, Fühler und Mandibeln (einzeln bewegt).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") float DetailDistance = 14.f;
-	/// Höchstens so viele Ameisen mit Beinen gleichzeitig (die nächsten an der Kamera).
-	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung", meta = (ClampMin = "0")) int32 MaxDetailed = 400;
+	/// Höchstens so viele Ameisen mit Beinen gleichzeitig (die nächsten an der Kamera; Konsole: ant.beine <n>). Jede kostet
+	/// etwa fünfmal so viele Einzelteile wie die einfache Form.
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung", meta = (ClampMin = "0")) int32 MaxDetailed = 150;
 	/// Ab dieser Entfernung (cm) nur noch die ganz einfache Ameise.
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") float FarDistance = 60.f;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bCastShadows = true;

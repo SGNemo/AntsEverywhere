@@ -10,7 +10,9 @@
 #include "antsim/Alarm.h"
 #include "antsim/AntOrders.h"
 
+#include <algorithm>
 #include <cmath>
+#include <vector>
 #include <memory>
 #include <unordered_map>
 
@@ -233,23 +235,25 @@ namespace AntVis
         const auto& bodies = w.Motion.Bodies;
         const int n = ants.Length();
         if (rig.Detail.Length() < n || bodies.Length() < n) return;
-        // Entfernungsschwelle so senken, dass höchstens maxDetailed Ameisen drin sind (Zählen in 16 Ringen)
-        int ring[16] = {};
+        // Die maxDetailed nächsten Ameisen innerhalb maxDistance bekommen Beine. Früher wurde in 16 Ringen gezählt:
+        // lag schon ein Ring über maxDetailed, bekam keine Ameise Beine, sonst fast alle (Gedränge an der Scheibe:
+        // mal 0, mal 400 nahe Ameisen, also stark schwankende Bildzeit). Jetzt genau die nächsten, ohne Sprung.
         const float d2max = maxDistance * maxDistance;
+        static thread_local std::vector<float> keys;
+        keys.clear();
         for (int i = 0; i < n; i++)
         {
             if (ants[i].state == AntSim::AntState::Unborn || bodies[i].init == 0) continue;
             float d2 = m::distancesq(bodies[i].thorax, cam) * (rig.Detail[i] ? 0.81f : 1.0f); // wer schon Beine hat, behält sie etwas länger
-            if (d2 > d2max) continue;
-            ring[m::min(15, (int)(std::sqrt(d2 / d2max) * 16.0f))]++;
+            if (d2 <= d2max) keys.push_back(d2);
         }
-        int limitRing = 16, sum = 0;
-        for (int r = 0; r < 16; r++)
+        float l2 = d2max;
+        if (maxDetailed <= 0) l2 = -1.0f;
+        else if ((int)keys.size() > maxDetailed)
         {
-            sum += ring[r];
-            if (sum > maxDetailed) { limitRing = r; break; }
+            std::nth_element(keys.begin(), keys.begin() + (maxDetailed - 1), keys.end());
+            l2 = keys[(size_t)(maxDetailed - 1)];
         }
-        const float limit = maxDistance * limitRing / 16.0f, l2 = limit * limit;
         for (int i = 0; i < n; i++)
         {
             bool on = ants[i].state != AntSim::AntState::Unborn && bodies[i].init != 0
