@@ -17,6 +17,9 @@
 //   antsim ernaehrung [--seed N] [--hours H] [--old] [--set ...]
 //        Energiebilanz je Tier (Studien-Dokument): Verbrauch J/Kolonietag je Rolle, Fett, Wasser, Kropf, Eiweiß,
 //        Larven-Futterstand, Trinken/Melken/Beute. --old = Hungerprobe: Halter nimmt Zucker, Beute und Läuse weg.
+//   antsim gleich [--seed N] [--hours H] [--serial] [--set ...]
+//        Reproduzierbarkeit: zwei Welten mit gleichem Seed im Gleichschritt; meldet den ersten Zeitpunkt, an dem sich
+//        Zustands-Felder unterscheiden, und welche. --serial: die zweite Welt rechnet ohne Parallelität.
 //   antsim params   alle einstellbaren Werte mit Standard
 #include "antsim/SimWorld.h"
 #include "antsim/Habitat.h"
@@ -170,6 +173,63 @@ namespace
             w.Step((int)(o.every < o.ticks - t ? o.every : o.ticks - t));
             PrintTrace(w);
         }
+        return 0;
+    }
+
+    /// Zwei Welten mit gleichem Seed im Gleichschritt: erster Unterschied in den Zustands-Feldern (alle 10 s geprüft).
+    int Gleich(const Options& o)
+    {
+        Settings s1, s2;
+        if (!MakeSettings(o, s1) || !MakeSettings(o, s2)) return 2;
+        SimWorld A, B;
+        A.Init(&s1.soil, &s1.ants, o.seed, &s1.motion);
+        B.Init(&s2.soil, &s2.ants, o.seed, &s2.motion);
+        long long total = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
+        const bool parallel = true; // erste Welt immer parallel (wie im Spiel)
+        std::string diff;
+        auto cmp = [&](const char* name, const void* a, const void* b, size_t bytes, size_t elem) {
+            if (std::memcmp(a, b, bytes) == 0) return;
+            const char* x = (const char*)a; const char* y = (const char*)b;
+            size_t i = 0; while (i < bytes && x[i] == y[i]) i++;
+            char buf[96]; std::snprintf(buf, sizeof buf, " %s[%zu]", name, i / elem); diff += buf;
+        };
+#define GLEICH_ARR(n, a, b) if (a.IsCreated() && b.IsCreated() && a.Length() == b.Length()) cmp(n, a.data, b.data, sizeof(a[0]) * (size_t)a.Length(), sizeof(a[0]))
+        for (long long done = 0; done < total;)
+        {
+            int n = (int)(20 < total - done ? 20 : total - done);
+            Jobs::Parallel = parallel; A.Step(n);
+            Jobs::Parallel = parallel && !o.serial; B.Step(n);
+            Jobs::Parallel = parallel;
+            done += n;
+            if (done % 200 != 0 && done < total) continue;
+            diff.clear();
+            GLEICH_ARR("Soil.Cells", A.Soil.Cells, B.Soil.Cells); GLEICH_ARR("Soil.Moisture", A.Soil.Moisture, B.Soil.Moisture);
+            GLEICH_ARR("Soil.Fill", A.Soil.Fill, B.Soil.Fill);
+            for (int i = 0; i < A.Ants.Ants.Length(); i++)
+            {
+                const Ant& x = A.Ants.Ants[i]; const Ant& y = B.Ants.Ants[i];
+                if (std::memcmp(&x.cell, &y.cell, sizeof x.cell) || x.state != y.state || std::memcmp(&x.progress, &y.progress, 4) ||
+                    std::memcmp(&x.heading, &y.heading, sizeof x.heading) || std::memcmp(&x.age, &y.age, 4))
+                { diff += " Ants[" + std::to_string(i) + "]"; break; }
+            }
+            GLEICH_ARR("DigPher", A.Ants.DigPher, B.Ants.DigPher); GLEICH_ARR("TrailPher", A.Ants.TrailPher, B.Ants.TrailPher);
+            GLEICH_ARR("BuildPher", A.Ants.BuildPher, B.Ants.BuildPher); GLEICH_ARR("PherBlocks", A.Ants.PherBlocks, B.Ants.PherBlocks);
+            GLEICH_ARR("Chambers", A.Ants.Chambers, B.Ants.Chambers); GLEICH_ARR("DistOut", A.Ants.DistOut, B.Ants.DistOut);
+            GLEICH_ARR("DistRest", A.Ants.DistRest, B.Ants.DistRest); GLEICH_ARR("DistBrood", A.Ants.DistBrood, B.Ants.DistBrood);
+            GLEICH_ARR("ExitMark", A.Ants.ExitMark, B.Ants.ExitMark); GLEICH_ARR("Crowd", A.Ants.Crowd, B.Ants.Crowd);
+            GLEICH_ARR("FoodTrail", A.Ants.FoodTrail, B.Ants.FoodTrail); GLEICH_ARR("Recruit", A.Ants.Recruit, B.Ants.Recruit);
+            GLEICH_ARR("TaskStim", A.Ants.TaskStim, B.Ants.TaskStim); GLEICH_ARR("Stats", A.Ants.Stats, B.Ants.Stats);
+            GLEICH_ARR("CarryLoads", A.Ants.CarryLoads, B.Ants.CarryLoads); GLEICH_ARR("Huddle", A.Ants.Huddle, B.Ants.Huddle);
+            GLEICH_ARR("GaitSpeed", A.Ants.GaitSpeed, B.Ants.GaitSpeed);
+            if (!diff.empty())
+            {
+                std::printf("Erster Unterschied bei Tick %lld (%.3f h):%s\n", done, done * SimWorld::TickSeconds / 3600.0, diff.c_str());
+                return 1;
+            }
+            if (done % 72000 == 0) { std::fprintf(stderr, "  gleich bis %.1f h\n", done * SimWorld::TickSeconds / 3600.0); }
+        }
+#undef GLEICH_ARR
+        std::printf("Gleich über %.2f h (Seed %u%s)\n", o.hours, o.seed, o.serial ? ", zweite Welt ohne Parallelität" : "");
         return 0;
     }
 
@@ -565,6 +625,7 @@ int main(int argc, char** argv)
     int rc = 2;
     if (cmd == "trace") rc = Trace(o);
     else if (cmd == "run") rc = Run(o);
+    else if (cmd == "gleich") rc = Gleich(o);
     else if (cmd == "bodies") rc = Bodies(o);
     else if (cmd == "habitat") { Settings s; if (MakeSettings(o, s)) rc = HabitatCheck(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "verkehr") rc = Verkehr(o);
