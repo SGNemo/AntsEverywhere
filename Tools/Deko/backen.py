@@ -131,6 +131,12 @@ def save(name, me, tex):
     ex.transform(Matrix.Scale(0.01, 4) @ Matrix(((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))
     if not ex.uv_layers:
         ex.uv_layers.new(name="UVMap")
+    if tex == "moos":        # Eckenfarbe: unten im Büschel dunkel (dort kommt kein Licht hin), Spitzen hell
+        col = ex.color_attributes.new("Hoehe", "FLOAT_COLOR", "POINT")
+        z = coords(ex)[:, 2] * 100.0      # wieder in cm
+        g = np.clip(0.35 + 0.65 * (z + 0.05) / 0.45, 0.35, 1.0)
+        col.data.foreach_set("color", np.c_[g, g, g, np.ones(len(g))].astype(np.float32).ravel())
+        ex.color_attributes.active_color = col
     ex.materials.clear()
     ex.materials.append(bpy.data.materials.get("Deko") or bpy.data.materials.new("Deko"))
     o = bpy.data.objects.new(name, ex)
@@ -140,7 +146,7 @@ def save(name, me, tex):
     o.select_set(True)
     bpy.context.view_layer.objects.active = o
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", use_selection=True,
-                              export_materials="PLACEHOLDER", export_tangents=False, export_animations=False)
+                              export_materials="PLACEHOLDER", export_vertex_color="ACTIVE", export_tangents=False, export_animations=False)
     bpy.data.objects.remove(o)
     me.name = "V_" + name      # Original-Achsen für die Vorschau (bild.py)
     me.use_fake_user = True
@@ -374,6 +380,14 @@ def main():
     ne = load("nettle_plant")
     save("SM_Triebspitze", fit(ne["nettle_plant_small_a_LOD0"].copy(), 2.6, (0, 0, 0), 0.0, 2, True), "trieb")
     textures("T_Deko_trieb", "nettle_plant", 1024)
+
+    # Stängel dazu: 1 cm im Boden bis 4,2 cm darüber, Radius 1,5 mm wie Habitat::Shapes (Läuse sitzen darauf), mit Blattnarben
+    prof = []
+    for i in range(27):
+        z = -1.0 + 5.2 * i / 26
+        knot = 0.014 * math.exp(-((z * 0.9) % 1.0 - 0.5) ** 2 / 0.006)
+        prof.append((0.150 + knot - 0.018 * max(0.0, z) / 4.2 + 0.03 * math.exp(-max(0.0, z) * 5), z, 0.6))
+    save("SM_Staengel", modify(revolve(prof, 18, 0.10, 6.2), ("SUBSURF", {"levels": 1, "render_levels": 1})), "")
 
     # ---- Erdkrümel: unregelmäßige Klümpchen (Maß 1 = 1 cm, Material wie der Boden)
     for n, seed in (("A", 3.0), ("B", 8.4)):

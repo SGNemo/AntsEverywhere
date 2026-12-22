@@ -19,6 +19,7 @@ class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 class ASpotLight;
+class UAntDekoComponent;
 namespace AntSim { class SimWorld; }
 
 UCLASS(ClassGroup = (AntsEverywhere), meta = (BlueprintSpawnableComponent))
@@ -55,7 +56,7 @@ public:
 	/// (Gegenstände aus, Raumlicht gedimmt auf XRayLightScale).
 	void UpdateHabitat(const AntSim::SimWorld& World, bool bXRay, float XRayLightScale, float DeltaSeconds);
 	/// Nach einem Neustart der Simulation: Lage neu bestimmen (Sand kann anders liegen).
-	void ResetLayout() { bLayoutDone = false; }
+	void ResetLayout();
 
 	/// Eingriff des Halters. Action: zucker, insekt (Value 0 Fliege, 1 Mehlwurm, 2 Grille), wasser, befeuchten,
 	/// heizen (Value = °C, 0 = aus), raum (°C), stoeren, winter (Tage, 0 = beenden), abfall, laeuse, licht
@@ -81,12 +82,14 @@ private:
 		TArray<UStaticMeshComponent*> Rim;
 		FVector Ue = FVector::ZeroVector; // Mitte auf Höhe des Sandes (Unreal, relativ)
 		float OuterR = 0.9f, InnerR = 0.8f, RimUp = 0.1f, Depth = 0.3f, Fill = 1.f;
+		bool bStone = false;              // ausgehöhlter Stein (Rohdaten/Deko) statt Zylinder und Rand
+		float BakedInnerR = 0.3f;
 		bool bLevel = false;              // Maße aus der Simulation: volle Flüssigkeit steht genau auf Sandhöhe
 	};
 	UStaticMeshComponent* AddPart(const TCHAR* Name, UStaticMesh* Mesh, UMaterialInterface* Mat, bool bShadow = true);
 	UMaterialInterface* LoadMat(const TCHAR* Name, const FLinearColor& Fallback);
 	void BuildParts();
-	void MakeDish(FDish& D, const TCHAR* Name, UMaterialInterface* DishMat, UMaterialInterface* LiquidMat);
+	void MakeDish(FDish& D, const TCHAR* Name, bool bBig, UMaterialInterface* DishMat, UMaterialInterface* LiquidMat);
 	void PlaceDish(FDish& D);
 	void PlaceParts(const AntSim::SimWorld& World);
 	void UpdateFill(const AntSim::SimWorld& World);
@@ -127,6 +130,9 @@ private:
 	TMap<TWeakObjectPtr<UObject>, float> LastLight;
 	TMap<TWeakObjectPtr<UObject>, FLinearColor> BaseColor;
 
+	bool bStonePlate = false, bRealPlant = false;
+	/// Moos, Kies, Steine, Pflanzen; lädt auch die Formen für Schalen, Teller und Läusepflanze.
+	UPROPERTY() TObjectPtr<UAntDekoComponent> Deko;
 	UPROPERTY() TObjectPtr<UStaticMesh> CylMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> SphMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> BoxMesh;

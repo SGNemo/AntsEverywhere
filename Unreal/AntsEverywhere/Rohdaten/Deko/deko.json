@@ -391,6 +391,20 @@
   ],
   "textur": "felsen"
  },
+ "SM_Staengel": {
+  "dreiecke": 3816,
+  "max": [
+   0.187,
+   0.185,
+   4.194
+  ],
+  "min": [
+   -0.185,
+   -0.184,
+   -0.993
+  ],
+  "textur": ""
+ },
  "SM_Stein_Braun": {
   "dreiecke": 7000,
   "max": [

@@ -139,7 +139,7 @@ def deko_mat(key):
     return m.m
 
 
-STONE = {"steine": ((0.72, 0.80, 0.86), (1.15, 1.22, 1.28)), "felsen": ((0.62, 0.70, 0.76), (1.05, 1.12, 1.18)),
+STONE = {"steine": ((0.66, 0.80, 0.88), (1.05, 1.22, 1.30)), "felsen": ((0.62, 0.70, 0.76), (1.05, 1.12, 1.18)),
          "rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.6)), "zweig": ((0.6, 0.52, 0.45), (0.9, 0.8, 0.7))}
 
 
@@ -168,7 +168,7 @@ def soil_mat(name, crumb=False):
     ramp = m.n("ShaderNodeMapRange")
     m.link(nz.outputs[0], ramp.inputs[0])
     ramp.inputs[1].default_value, ramp.inputs[2].default_value = 0.35, 0.65
-    deep = m.mix("MIX", ramp.outputs[0], (0.125, 0.076, 0.044), (0.205, 0.130, 0.078))
+    deep = m.mix("MIX", ramp.outputs[0], (0.135, 0.082, 0.048), (0.190, 0.120, 0.072))
     top = m.mix("MIX", ramp.outputs[0], (0.055, 0.034, 0.021), (0.105, 0.066, 0.040))
     sx = m.n("ShaderNodeSeparateXYZ")
     m.link(geo, sx.inputs[0])
@@ -256,8 +256,7 @@ for k, n in (("1", "Zucker"), ("3", "Wasser")):
     bpy.context.object.data.materials.append(simple("Fl" + n, (0.75, 0.42, 0.12) if n == "Zucker" else (0.85, 0.93, 0.95), 0.02, Transmission_Weight=1.0, IOR=1.33))
 add(bpy.data.meshes["V_SM_Teller"], Matrix.Translation(B(it["2"][:3]) + Vector((0, 0, -0.1))), mats.get("steine"))
 pl = it["4"]
-bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=0.16, radius2=0.12, depth=pl[4] + 0.6, location=B(pl[:3]) + Vector((0, 0, pl[4] / 2 - 0.3)))
-bpy.context.object.data.materials.append(simple("Stiel", (0.10, 0.17, 0.05), 0.5))
+add(bpy.data.meshes["V_SM_Staengel"], Matrix.Translation(B(pl[:3])), simple("Stiel", (0.10, 0.17, 0.05), 0.5))
 add(bpy.data.meshes["V_SM_Triebspitze"], Matrix.Translation(B(pl[:3]) + Vector((0, 0, pl[4] - 0.7))), deko_mat("trieb"))
 black = simple("Laus", (0.01, 0.012, 0.01), 0.4)
 bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.06)

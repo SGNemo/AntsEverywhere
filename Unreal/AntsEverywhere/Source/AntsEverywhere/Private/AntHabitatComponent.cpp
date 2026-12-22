@@ -1,4 +1,5 @@
 #include "AntHabitatComponent.h"
+#include "AntDekoComponent.h"
 #include "AntTerrarium.h"
 #include "SimSpace.h"
 
@@ -88,6 +89,12 @@ UAntHabitatComponent::UAntHabitatComponent()
 	PrimaryComponentTick.bCanEverTick = false;
 }
 
+void UAntHabitatComponent::ResetLayout()
+{
+	bLayoutDone = false;
+	if (Deko) Deko->ResetLayout();
+}
+
 // ---------------------------------------------------------------- Teile
 
 UMaterialInterface* UAntHabitatComponent::LoadMat(const TCHAR* Name, const FLinearColor& Fallback)
@@ -116,10 +123,15 @@ UStaticMeshComponent* UAntHabitatComponent::AddPart(const TCHAR* Name, UStaticMe
 	return C;
 }
 
-void UAntHabitatComponent::MakeDish(FDish& D, const TCHAR* Name, UMaterialInterface* DishMat, UMaterialInterface* LiquidMat)
+void UAntHabitatComponent::MakeDish(FDish& D, const TCHAR* Name, bool bBig, UMaterialInterface* DishMat, UMaterialInterface* LiquidMat)
 {
-	D.Bottom = AddPart(*FString::Printf(TEXT("Schale_%s"), Name), CylMesh, DishMat);
+	// Ausgehöhlter Stein aus Rohdaten/Deko; fehlt er (Aufbau-Skript nicht gelaufen), Zylinder mit Rand aus Segmenten
+	UStaticMesh* Stone = Deko->LoadPart(bBig ? TEXT("SM_Schale_Wasser") : TEXT("SM_Schale_Zucker"));
+	D.bStone = Stone != nullptr;
+	D.BakedInnerR = bBig ? 0.7f : 0.3f;
+	D.Bottom = AddPart(*FString::Printf(TEXT("Schale_%s"), Name), Stone ? Stone : CylMesh.Get(), Stone ? nullptr : DishMat);
 	D.Liquid = AddPart(*FString::Printf(TEXT("Fluessigkeit_%s"), Name), CylMesh, LiquidMat, false);
+	if (D.bStone) return;
 	for (int32 i = 0; i < RimSegments; i++) D.Rim.Add(AddPart(*FString::Printf(TEXT("Schale_%s_Rand%d"), Name, i), BoxMesh, DishMat));
 }
 
@@ -130,6 +142,9 @@ void UAntHabitatComponent::BuildParts()
 	SphMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	BoxMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	BasicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	Deko = NewObject<UAntDekoComponent>(GetOwner(), TEXT("Deko"), RF_Transient);
+	Deko->SetupAttachment(this);
+	Deko->RegisterComponent();
 	if (!CylMesh || !SphMesh || !BoxMesh) return;
 
 	UMaterialInterface* DishMat = LoadMat(TEXT("M_Schale"), FLinearColor(0.85f, 0.85f, 0.82f));
@@ -139,10 +154,12 @@ void UAntHabitatComponent::BuildParts()
 	UMaterialInterface* PlantMat = LoadMat(TEXT("M_Pflanze"), FLinearColor(0.12f, 0.35f, 0.08f));
 	UMaterialInterface* MatMat = LoadMat(TEXT("M_Heizmatte"), FLinearColor(0.08f, 0.02f, 0.015f));
 
-	MakeDish(Sugar, TEXT("Zucker"), DishMat, SugarMat);
-	MakeDish(Water, TEXT("Wasser"), DishMat, WaterMat);
-	MakeDish(Sugar2, TEXT("Zucker2"), DishMat, SugarMat);
-	Plate = AddPart(TEXT("Teller_Eiweiss"), CylMesh, DishMat);
+	MakeDish(Sugar, TEXT("Zucker"), false, DishMat, SugarMat);
+	MakeDish(Water, TEXT("Wasser"), true, DishMat, WaterMat);
+	MakeDish(Sugar2, TEXT("Zucker2"), false, DishMat, SugarMat);
+	UStaticMesh* Slate = Deko->LoadPart(TEXT("SM_Teller")); // flacher Stein statt Teller
+	bStonePlate = Slate != nullptr;
+	Plate = AddPart(TEXT("Teller_Eiweiss"), Slate ? Slate : CylMesh.Get(), Slate ? nullptr : DishMat);
 	PreyMats.Add(PreyMat);
 	PreyMats.Add(LoadMat(TEXT("M_Mehlwurm"), FLinearColor(0.42f, 0.22f, 0.06f)));
 	PreyMats.Add(LoadMat(TEXT("M_Insektenfluegel"), FLinearColor(0.5f, 0.5f, 0.45f)));
@@ -150,9 +167,12 @@ void UAntHabitatComponent::BuildParts()
 	for (int32 i = 0; i < MaxPreySlots * PreyPieces; i++) Prey.Add(AddPart(*FString::Printf(TEXT("Beute%d_%d"), i / PreyPieces, i % PreyPieces), SphMesh, PreyMat));
 	PreyShown.Init(-1.f, MaxPreySlots);
 	// Blattlauspflanze: Stängel und Blätter (Blätter nur als Bild; die Läuse zeichnet die Lebewesen-Komponente)
-	PlantStem = AddPart(TEXT("Pflanze_Staengel"), CylMesh, PlantMat);
-	PlantTip = AddPart(TEXT("Pflanze_Spitze"), SphMesh, PlantMat);
-	for (int32 i = 0; i < 6; i++) PlantLeaves.Add(AddPart(*FString::Printf(TEXT("Pflanze_Blatt%d"), i), SphMesh, PlantMat));
+	UStaticMesh* Stalk = Deko->LoadPart(TEXT("SM_Staengel"));
+	UStaticMesh* Shoot = Deko->LoadPart(TEXT("SM_Triebspitze"));
+	bRealPlant = Stalk && Shoot;
+	PlantStem = AddPart(TEXT("Pflanze_Staengel"), bRealPlant ? Stalk : CylMesh.Get(), PlantMat);
+	PlantTip = AddPart(TEXT("Pflanze_Spitze"), bRealPlant ? Shoot : SphMesh.Get(), bRealPlant ? nullptr : PlantMat);
+	for (int32 i = 0; i < (bRealPlant ? 0 : 6); i++) PlantLeaves.Add(AddPart(*FString::Printf(TEXT("Pflanze_Blatt%d"), i), SphMesh, PlantMat));
 	if (bHeatMat)
 	{
 		HeatMat = AddPart(TEXT("Heizmatte"), BoxMesh, MatMat, false);
@@ -189,6 +209,13 @@ FVector UAntHabitatComponent::SurfacePoint(const AntSim::SimWorld& W, float fx, 
 
 void UAntHabitatComponent::PlaceDish(FDish& D)
 {
+	if (D.bStone)
+	{
+		// Form ist für Innenradius 3 bzw. 7 mm gebacken; andere Maße aus den Einstellungen dehnen sie nur waagerecht
+		const float S = D.InnerR / D.BakedInnerR;
+		if (D.Bottom) D.Bottom->SetRelativeTransform(Deko->Place(FQuat::Identity, D.Ue, FVector(S, S, 1.f)));
+		return;
+	}
 	const float Bottom = -D.Depth;                 // Boden der Schale (im Sand versenkt)
 	const float Floor = 0.05f;
 	if (D.Bottom)
@@ -278,19 +305,26 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	PlaceDish(Water);
 	if (bSugar2) PlaceDish(Sugar2);
 	UpdateLamp2(W);
-	if (Plate)
+	if (Plate && bStonePlate)
+	{
+		Plate->SetRelativeTransform(Deko->Place(FQuat::Identity, ProteinUe, FVector(PlateR / 0.6f, PlateR / 0.6f, 1.f)));
+	}
+	else if (Plate)
 	{
 		const float H = 0.1f;
 		Plate->SetRelativeLocation(ProteinUe + FVector(0, 0, H * 0.5f));
 		Plate->SetRelativeScale3D(FVector(2.f * PlateR, 2.f * PlateR, H) / BasicSize);
 	}
-	if (PlantStem)
+	if (bRealPlant)
+	{
+		// Stängel ist 4,2 cm hoch und 1,5 mm dick (Radius) gebacken; die beblätterte Triebspitze wächst oben heraus
+		PlantStem->SetRelativeTransform(Deko->Place(FQuat::Identity, PlantUe, FVector(StemR / 0.15f, StemR / 0.15f, PlantHeight / 4.2f)));
+		PlantTip->SetRelativeTransform(Deko->Place(FQuat::Identity, PlantUe + FVector(0, 0, PlantHeight - 0.7f), FVector(1.f)));
+	}
+	else if (PlantStem && PlantTip)
 	{
 		PlantStem->SetRelativeLocation(PlantUe + FVector(0, 0, (PlantHeight - 1.0f) * 0.5f)); // von 1 cm im Sand bis PlantHeight
 		PlantStem->SetRelativeScale3D(FVector(2.f * StemR, 2.f * StemR, PlantHeight + 1.0f) / BasicSize);
-	}
-	if (PlantTip)
-	{
 		PlantTip->SetRelativeLocation(PlantUe + FVector(0, 0, PlantHeight)); // runde Triebspitze statt Schnittfläche
 		PlantTip->SetRelativeScale3D(FVector(2.f * StemR, 2.f * StemR, 3.f * StemR) / BasicSize);
 	}
@@ -310,7 +344,8 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 		// außen an der Seitenscheibe der Wärmeseite (Sim ±x = Unreal ±Y), so hoch wie die Erde
 		const float Wd = g.WallHi(0) * g.cell, Dp = g.size.z * g.cell, SoilH = W.Soil.SoilTop * g.cell;
 		HeatMat->SetRelativeLocation(SimSpace::ToUE(float3(HeatSideSign * (Wd * 0.5f + 0.4f), SoilH * 0.45f, 0.f)));
-		HeatMat->SetRelativeScale3D(FVector(Dp * 0.7f, 0.15f, SoilH * 0.7f) / BasicSize);
+		HeatMat->SetRelativeScale3D(FVector(Dp * (g.Round() ? 0.25f : 0.7f), 0.15f, // rundes Glas: schmal, sonst stehen die Kanten ab
+			 SoilH * 0.7f) / BasicSize);
 	}
 }
 
@@ -345,7 +380,8 @@ void UAntHabitatComponent::UpdateFill(const AntSim::SimWorld& W)
 		const float H = FMath::Max(0.01f, Full * D->Fill);
 		D->Liquid->SetVisibility(bShown && D->Fill > 0.005f);
 		D->Liquid->SetRelativeLocation(D->Ue + FVector(0, 0, -D->Depth + 0.05f + H * 0.5f));
-		D->Liquid->SetRelativeScale3D(FVector(2.f * D->InnerR, 2.f * D->InnerR, H) / BasicSize);
+		const float R = D->InnerR * (D->bStone ? 1.04f : 1.f); // unrunde Steinmulde: Flüssigkeit reicht bis in die Wand
+		D->Liquid->SetRelativeScale3D(FVector(2.f * R, 2.f * R, H) / BasicSize);
 	}
 	UpdatePrey(W);
 }
@@ -523,6 +559,7 @@ void UAntHabitatComponent::UpdateHabitat(const AntSim::SimWorld& W, bool bXRay, 
 		if (PlantStem) PlantStem->SetVisibility(true); // bleibt im Röntgenbild, sonst schweben die Blattläuse
 	}
 	UpdateFill(W);
+	Deko->UpdateDeko(W, bShown, DeltaSeconds);
 
 	const AntSim::Habitat& Hb = W.Habitat;
 	if (Hb.On)
