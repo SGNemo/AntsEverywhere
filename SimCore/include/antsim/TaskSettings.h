@@ -48,7 +48,9 @@ namespace AntSim
         float heapPull = 1.5f;            // wache Innendienst-Ameisen ohne Aufgabe rücken so stark zur Königin (Haufen um Königin und Brut), 0 = aus
         float heapSpace = 0.8f;           // Radius dieses Haufens in mm je Wurzel aus der Zahl der Ameisen: wer darin sitzt, bleibt
         int huddleStay = 3;               // wache Innendienst-Ameisen ohne Aufgabe bleiben (meist) sitzen, wo so viele schlafen
+        int huddleStayForager = 2;        // ... Sammlerinnen schon zu zweit: mehrere kleine Gruppen
         float foragerMemory = 259200.0f;  // wer in so vielen Kolonie-Sekunden (3 Tage) draußen auf Futtersuche war, ruht wie eine Sammlerin (kleine Gruppen nahe dem Eingang)
         float foragerDays = 40.0f;        // ab diesem Alter (Kolonietage) zählt eine Ameise für die Ruhe als Sammlerin
+        float foragerDeliver = 600.0f;    // so lange (s) nach der Heimkehr bringt eine Sammlerin mit vollem Kropf das Futter zur Brut, danach ruht sie in der Ruhekammer
     };
 }

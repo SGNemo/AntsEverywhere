@@ -252,8 +252,8 @@ namespace AntSim
                    a.state == AntState::CorpseCarry ? ModeCorpse : ModeWork;
         bool returning = mode == ModeForage && Returning(a);
         // Voller Kropf: das Futter ist bei der Brut angekommen. Im satten Nest sind fast alle voll, dann gelten hier wieder die Ruhe-Regeln.
-        if (feeder && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restAtBrood && distBrood[ci] == 0 &&
-            !TaskRules::RestsAsForager(ts, tasks[self])) feeder = false;
+        if (feeder && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restAtBrood &&
+            (TaskRules::RestsAsForager(ts, tasks[self]) ? tasks[self].outT >= ts.foragerDeliver * lapse : distBrood[ci] == 0)) feeder = false;
         // Ammen verteilen sich auf Brutkammer (Königin, Eier, Larven) und Puppenkammer
         NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage || mode == ModeCorpse ? distOut : mode == ModeBrood ? BroodField(a) :
                                     nurse ? ((math::asuint(a.threshold) & 1u) == 0 || a.state == AntState::Queen ? distBrood : distPupa) :
@@ -298,9 +298,8 @@ namespace AntSim
         }
         // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
         if (mode == ModeRest && useTasks && awake && !home && !offHeap && tasks[self].task == Task::Rest && huddle.IsCreated() &&
-            huddle[crowdGrid.Index(c)] >= ts.huddleStay &&
+            huddle[crowdGrid.Index(c)] >= (TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleStayForager : ts.huddleStay) &&
             (!ts.restAtBrood || dHere == 0 || dHere == Far) && // ein Haufen anderswo soll sich nicht festsetzen: erst zur Brut gehen
-            !TaskRules::RestsAsForager(ts, tasks[self]) &&
             math::hash(uint2((uint)self, (uint)(time / 60.0f))) % 10u < 8u)
             home = true;
         // Ruhegruppen: wache Ruhende rücken zu schlafenden Nestgenossinnen (Innendienst stark, Sammlerinnen schwach)
