@@ -39,8 +39,9 @@ namespace
     }
 
     /// Unerfahrene Sammlerinnen am Ausgang: Anteil, der in die richtige Richtung läuft, mit gemalter Spur von so vielen Passagen.
-    /// Gelaufen wird nur draußen, das Nest wird nicht gegraben (Ruhezeit 0).
-    double Find(Sets s, uint seed, float passages, float seconds, int visits)
+    /// turn ≠ 0: Die Spur zeigt um diesen Winkel am Futter vorbei (Konflikt mit dem Gedächtnis). Dann zählt nur, wer einem von beiden
+    /// folgt, und das Ergebnis ist der Anteil, der seinem Gedächtnis folgt. Gelaufen wird nur draußen, das Nest wird nicht gegraben (Ruhezeit 0).
+    double Find(Sets s, uint seed, float passages, float seconds, int visits, float turn = 0.0f)
     {
         s.ants.foraging.seekWater = false; s.ants.foraging.seekProtein = false; // hier geht es nur um Zucker (Evison 2008)
         SimWorld w;
@@ -64,17 +65,31 @@ namespace
             if (visits > 0) { a.foodKnown = 1; a.foodMem = int3(food); w.Bio[i].visits = (ushort)visits; }
             n++;
         }
-        int steps = (int)math::length((food - float3(e)).xz());
+        float3 target = food;
+        if (turn != 0.0f)
+        {
+            // auf die Seite, auf der mehr Platz ist
+            float3 v0 = food - float3(e), best = food; float room = -1e9f;
+            for (int sg = -1; sg <= 1; sg += 2)
+            {
+                float sn, cs; math::sincos(sg * turn, sn, cs);
+                float3 q = float3(e) + float3(cs * v0.x + sn * v0.z, 0.0f, -sn * v0.x + cs * v0.z);
+                float free = math::min(math::min(q.x, g.size.x - 1 - q.x), math::min(q.z, g.size.z - 1 - q.z));
+                if (free > room) { room = free; best = q; }
+            }
+            target = math::clamp(best, float3(1.0f), float3(g.size - 2));
+        }
+        int steps = (int)math::length((target - float3(e)).xz());
         for (int k = 0; k <= steps; k++)
         {
-            float3 q = math::lerp(float3(e), food, (float)k / steps);
+            float3 q = math::lerp(float3(e), target, (float)k / steps);
             w.Foraging.Deposit(g, (int)q.x, (int)q.z, passages, 0.1f);
         }
         w.Foraging.ExitTrail = passages;
         // Richtig = beim ersten Mal 4 cm vom Eingang entfernt höchstens 28° neben der Richtung zum Futter. Das Nest liegt an der
         // Scheibe, nur ein Halbkreis ist frei: blind träfen das 56/180 = 31 %, wie ohne Spur gemessen (Evison 2008).
         std::vector<byte> hit(w.Ants.Ants.Length(), 0);
-        float2 to = math::normalizesafe((food - float3(e)).xz());
+        float2 to = math::normalizesafe((food - float3(e)).xz()), alt = math::normalizesafe((target - float3(e)).xz());
         for (int t = 0; t < (int)(seconds / SimWorld::TickSeconds); t++)
         {
             w.Step(1);
@@ -82,11 +97,13 @@ namespace
             {
                 if (hit[i] != 0 || w.Ants.Ants[i].state != AntState::Forage) continue;
                 float2 d = float3(w.Ants.Ants[i].cell - e).xz();
-                if (math::length(d) >= 40.0f) hit[i] = math::dot(math::normalizesafe(d), to) >= 0.883f ? 2 : 1;
+                if (math::length(d) < 40.0f) continue;
+                hit[i] = math::dot(math::normalizesafe(d), to) >= 0.883f ? 2 : 1;
+                if (turn != 0.0f && hit[i] == 1 && math::dot(math::normalizesafe(d), alt) < 0.883f) hit[i] = 3; // weder noch
             }
         }
         int h = 0, all = 0;
-        for (byte b : hit) { h += b == 2; all += b != 0; }
+        for (byte b : hit) { h += b == 2; all += b == 1 || b == 2; }
         return all > 0 ? (double)h / all : 0.0;
     }
 
@@ -130,11 +147,12 @@ namespace
             for (int h = 0; h < 14 * 24; h++) load = load * math::exp(-1.0f / 168.0f) + ForageView::HeatRate(h % 24 < 12 ? 35.0f : 30.0f);
             Row("Sammelbereitschaft nach 2 Wochen 35/30 °C", 0.39, 0.49, ForageView::HeatWill(load));
         }
-        double a = 0, b = 0, m = 0; const int runs = 10;
-        for (uint sd = 1; sd <= runs; sd++) { a += Find(base, sd, 500, 40, 0); b += Find(base, sd, 0, 40, 0); m += Find(base, sd, 0, 40, 3); }
+        double a = 0, b = 0, m = 0, c = 0; const int runs = 10;
+        for (uint sd = 1; sd <= runs; sd++) { a += Find(base, sd, 500, 40, 0); b += Find(base, sd, 0, 40, 0); m += Find(base, sd, 0, 40, 3); c += Find(base, sd, 60, 40, 3, 1.2f); }
         Row("starke Spur (500 Passagen): richtige Richtung", 0.70, 0.84, a / runs);
         Row("ohne Spur: richtige Richtung", 0.25, 0.37, b / runs);
         Row("Gedaechtnis (3 Besuche), richtige Richtung", 0.85, 1.0, m / runs);
+        Row("Konflikt: Gedaechtnis (3 Besuche) gegen Spur 69 Grad daneben", 0.82, 1.0, c / runs);
         return 0;
     }
 }
