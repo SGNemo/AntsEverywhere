@@ -34,6 +34,8 @@ namespace AntSim
         float intrudersPerDay = 0.0f;   // Fremde kommen von selbst (0 = nie; feste, sichere Umgebung)
         // Störung und Flucht
         float disturbTime = 45.0f;      // so lange (s) hält eine Störung den Alarm wach
+        float knockDepth = 10.0f;       // Klopfen: nach so viel cm Tiefe kommt noch 1/e an (Annahme)
+        float lightDepth = 1.0f;        // Licht: ebenso, es fällt nur durch den Eingang (Annahme)
         float lightShock = 0.7f;        // Stärke der Störung, wenn im Dunkeln plötzlich Licht angeht (Annahme)
         float leaveStress = 0.5f;       // ab dieser Dauerstörung räumt eine kleine Kolonie ohne tiefe Kammer das Nest (Annahme)
         float campTime = 60.0f;         // so lange (s) wartet sie draußen, wenn alle Brut dort ist (Annahme)

@@ -32,7 +32,7 @@ namespace AntSim
     void Hygiene::Dispose()
     {
         if (!Waste.IsCreated()) return;
-        Waste.Dispose(); Toilets.Dispose(); Spots.Dispose(); BroodSpores.Dispose(); Gut.Dispose(); DistToilet.Dispose(); Stats.Dispose();
+        Waste.Dispose(); Toilets.Dispose(); Spots.Dispose(); BroodSpores.Dispose(); Gut.Dispose(); DistToilet.Dispose(); if (reach.IsCreated()) reach.Dispose(); reachQueue.clear(); Stats.Dispose();
         prevMode.Dispose(); prevRole.Dispose(); prevPartner.Dispose(); prevCrop.Dispose(); prevStage.Dispose();
     }
 
@@ -262,6 +262,12 @@ namespace AntSim
             int guard = 0;
             while (guard++ < 3 && walk.Air(q.cell) && walk.Air(q.cell + int3(0, -1, 0))) q.cell.y--;
             if (!walk.Air(q.cell) || walk.Air(q.cell + int3(0, -1, 0))) { q = Toilet(); continue; } // verschüttet oder ausgeräumt
+            // Dort liegt nichts anderes (Czaczkes 2015): zieht Brut daneben ein, geben sie die Stelle auf
+            bool brood = false;
+            for (int b = 0; b < w.Ants.BroodItems.Length() && !brood; b++)
+                brood = w.Ants.BroodItems[b].stage != Brood::None && w.Ants.BroodItems[b].carrier == 0 && math::cmax(math::abs(w.Ants.BroodItems[b].cell - q.cell)) <= 2;
+            q.crowded = brood ? q.crowded + 200.0f * w.Clock.dayStep : 0.0f;
+            if (q.crowded > w.Ants.Settings->hygiene.toiletLeave) { q = Toilet(); continue; }
             src.push_back(walk.grid.Index(q.cell));
             n++;
         }
@@ -286,6 +292,13 @@ namespace AntSim
         int3 c = w.Ants.Ants[ant].cell;
         int rooms = 0;
         for (int k = 1; k < w.Ants.Chambers.Length(); k++) if (w.Ants.Chambers[k].w > 0.0f && w.Ants.ChamberInfo[k].y > 100.0f) rooms++;
+        if (!reach.IsCreated() || reach.Length() != walk.grid.CellCount())
+        {
+            if (reach.IsCreated()) reach.Dispose();
+            reach = AntSystem::NewDist(walk.grid.CellCount());
+            reachQueue.clear();
+        }
+        OrderPath::Build(walk, std::vector<int>{walk.grid.Index(c)}, reach, reachQueue);
         float best = 0.0f;
         int3 bestCell;
         int bestWalls = 0;
@@ -302,7 +315,11 @@ namespace AntSim
             {
                 int3 q(x, y, z);
                 if (!walk.Air(q) || !ChamberUtil::Inside(q, ch, sh) || walk.Air(q + int3(0, -1, 0))) continue;
-                if (w.Ants.DistOut[walk.grid.Index(q)] == OrderPath::Far) continue;
+                if (w.Ants.DistOut[walk.grid.Index(q)] == OrderPath::Far || reach[walk.grid.Index(q)] == OrderPath::Far) continue;
+                bool taken = false; // eine neue Toilette ist eine andere Ecke
+                for (int t = 0; t < Toilets.Length() && !taken; t++)
+                    taken = Toilets[t].uses > 0 && math::cmax(math::abs(Toilets[t].cell - q)) < 8;
+                if (taken) continue;
                 bool floor;
                 if (!walk.Standable(q, floor)) continue;
                 int walls = 0;
@@ -314,8 +331,13 @@ namespace AntSim
                 if (walls < 3) continue; // Ecke: mindestens drei Seiten zu
                 float3 off = float3(q) - ch.xyz();
                 float score = (float)walls + 2.0f * math::length(off) / math::max(1.0f, math::cmax(sh.xyz()));
-                for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
-                    if (w.Ants.BroodItems[b].stage != Brood::None && math::cmax(math::abs(w.Ants.BroodItems[b].cell - q)) <= 4) { score -= 6.0f; break; }
+                bool other = false; // Brut oder Abfall daneben
+                for (int b = 0; b < w.Ants.BroodItems.Length() && !other; b++)
+                    other = w.Ants.BroodItems[b].stage != Brood::None && math::cmax(math::abs(w.Ants.BroodItems[b].cell - q)) <= 4;
+                for (int b = 0; b < Waste.Length() && !other; b++)
+                    other = Waste[b].kind != WasteItem::None && math::cmax(math::abs(Waste[b].cell - q)) <= 2;
+                if (other && have > 0) continue;
+                if (other) score -= 6.0f; // nur die erste, wenn im jungen Nest sonst kein Platz ist
                 if (score > best) { best = score; bestCell = q; bestWalls = walls; }
             }
         }
