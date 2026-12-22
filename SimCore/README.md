@@ -15,6 +15,8 @@ zusätzlich 300 Ameisen. Exit 3 = mindestens ein Test nicht bestanden. Neue Mess
 (Liste `Tests()`, Versuche in `Runs()`); Jahrestests lesen die Werte aus `antsim jahr` (cli/year.cpp).
 Die Jahrestests 8 bis 14 messen zweimal: in der Bilanz (`antsim jahr`) und im laufenden Spiel (Versuche `lebend` und `jahr8` … `jahr14`, meist Z = 1000;
 12 Lebensdauer, 2. Winter und durchlebter Winter mit Dursttoten nur mit `--full`). Die Tabelle zeigt beide Werte; bestanden nur, wenn beide bestehen.
+Tests mit kleinen Zahlen rechnen live mehrere Unterseeds (Seed × 100 + k, Helfer `Repeat`, parallel als Prozesse):
+9 Wachstum 4 Läufe (`--full` 6, Mittelwert gegen das Fenster, ± zeigt die Streuung), 10 Hunger 4 (6) zusammengezählt, 13 Hitze 5 + 3 (5).
 Mehrere Läufe zusammenfassen (je Test wie oft bestanden, Spanne der Werte):
 `python3 SimCore/tools/abnahme_sammeln.py --out sammel.md seed1.md seed2.md seed3.md`.
 
