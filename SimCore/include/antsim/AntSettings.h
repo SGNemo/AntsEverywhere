@@ -12,6 +12,7 @@
 #include "antsim/HygieneSettings.h"
 #include "antsim/TaskSettings.h"
 #include "antsim/AlarmSettings.h"
+#include "antsim/ConnectSettings.h"
 
 namespace AntSim
 {
@@ -201,6 +202,7 @@ namespace AntSim
         HygieneSettings hygiene;   // Hygiene und Krankheit
         TaskSettings tasks;        // Arbeitsteilung und Ruhegruppen (Paket B)
         AlarmSettings alarm;       // Alarm und Fremde
+        ConnectSettings connect;   // zweites Terrarium mit Schlauch
     };
 
     /// Blittable Kopie der Ameisen-Einstellungen für die Jobs.

@@ -291,10 +291,10 @@ namespace AntSim
         bool onTrail = trailPher[ci] > 0.05f;
         bool atSurface = AtSurface(c);
         // Heimweg: Ameisen merken sich, wo der Nesteingang liegt (Wegintegration) und laufen draußen dorthin zurück.
-        float3 toNest = math::normalizesafe(float3(nestEntrance - c));
+        float3 toNest = math::normalizesafe(grid.Toward(c, float3(nestEntrance)) - float3(c));
         // Leiche hinaustragen: draußen zum Abfallhaufen, gibt es noch keinen, weg vom Eingang.
         bool hasMidden = mode == ModeCorpse && midden.IsCreated() && midden[0].w > 0.0f;
-        float3 toMidden = hasMidden ? math::normalizesafe(midden[0].xyz() - float3(c)) : float3::zero();
+        float3 toMidden = hasMidden ? math::normalizesafe(grid.Toward(c, midden[0].xyz()) - float3(c)) : float3::zero();
         bool farEnough = math::length(float2((c - nestEntrance).xz())) >= p.middenMinDist;
         // Futtersuche: Ziel ist die gemerkte Futterstelle, sonst das Futter, wenn sie es schon riecht.
         float3 toFood = float3::zero();
@@ -403,7 +403,7 @@ namespace AntSim
                 {
                     // draußen umherlaufen, auf dem Boden bleiben; satt oder nach forageTime zurück zum Eingang
                     if (dy > 0 && !(forage.on != 0 && foodPull > 0.0f && toFood.y > 0.3f)) w *= 0.3f; // außer am Stängel zu den Läusen
-                    if (soilFaces == 0) w *= 0.15f;
+                    if (soilFaces == 0 && !grid.InGap(n.x)) w *= 0.15f; // im Schlauch gibt es nur Glas
                     if (returning) w *= math::exp(3.0f * p.homeBias * math::dot(dir, toNest));
                     if (forage.on != 0)
                     {
@@ -631,7 +631,7 @@ namespace AntSim
 
     int AntDecideJob::GlassDist(int3 q)
     {
-        return math::min(math::min(q.x, grid.size.x - 1 - q.x), math::min(q.z, grid.size.z - 1 - q.z));
+        return math::min(math::min(q.x - grid.WallLo(q.x), grid.WallHi(q.x) - 1 - q.x), math::min(q.z, grid.size.z - 1 - q.z));
     }
 
     int AntDecideJob::ChooseDigTarget(Ant& a, int3 c, int ci, bool worker)
@@ -925,7 +925,7 @@ namespace AntSim
         float4 shape;
         bool glass = false;
         // Liegt die Grabstelle schon fast am Glas, wird die Kammer direkt ans Glas gelegt (dann sieht man sie).
-        int gx = math::min(dug.x, grid.size.x - 1 - dug.x), gz = math::min(dug.z, grid.size.z - 1 - dug.z);
+        int gx = math::min(dug.x - grid.WallLo(dug.x), grid.WallHi(dug.x) - 1 - dug.x), gz = math::min(dug.z, grid.size.z - 1 - dug.z);
         if (math::min(gx, gz) <= 3)
         {
             glass = true;
@@ -936,7 +936,7 @@ namespace AntSim
             }
             else
             {
-                center.x = dug.x < grid.size.x / 2 ? 1.0f : grid.size.x - 2.0f;
+                center.x = dug.x < (grid.WallLo(dug.x) + grid.WallHi(dug.x)) / 2 ? grid.WallLo(dug.x) + 1.0f : grid.WallHi(dug.x) - 2.0f;
                 shape = float4(r * 0.7f, halfH, r * rng.NextFloat(1.0f, 1.4f), 0.5f);
             }
         }
@@ -947,7 +947,7 @@ namespace AntSim
             float sz = r * rng.NextFloat(0.65f, 0.95f);
             shape = float4(sx, halfH, sz, 0.5f);
         }
-        center.x = math::clamp(center.x, 1.0f, grid.size.x - 2.0f);
+        center.x = math::clamp(center.x, grid.WallLo(dug.x) + 1.0f, grid.WallHi(dug.x) - 2.0f);
         center.z = math::clamp(center.z, 1.0f, grid.size.z - 2.0f);
         // Kammer am Ende eines Gangs: meist nur ein weiterer Ausgang (sie liegt am Ende, nicht unterwegs)
         int exits;

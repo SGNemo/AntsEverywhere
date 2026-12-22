@@ -373,6 +373,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foraging.scoutTime") { ants.foraging.scoutTime = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.smellFood") { ants.foraging.smellFood = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.smellWater") { ants.foraging.smellWater = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.tubeSense") { ants.foraging.tubeSense = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.tubeCurious") { ants.foraging.tubeCurious = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.coldStop") { ants.foraging.coldStop = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.hotStop") { ants.foraging.hotStop = (float)std::atof(v.c_str()); return true; }
     if (k == "year.yearOn") { ants.year.yearOn = B(v); return true; }
@@ -531,6 +533,12 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.huddleStay") { ants.tasks.huddleStay = std::atoi(v.c_str()); return true; }
     if (k == "tasks.foragerMemory") { ants.tasks.foragerMemory = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.foragerDays") { ants.tasks.foragerDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "connect.connectAtStart") { ants.connect.connectAtStart = B(v); return true; }
+    if (k == "connect.connectSizeX") { ants.connect.connectSizeX = std::atoi(v.c_str()); return true; }
+    if (k == "connect.connectGap") { ants.connect.connectGap = std::atoi(v.c_str()); return true; }
+    if (k == "connect.connectTube") { ants.connect.connectTube = std::atoi(v.c_str()); return true; }
+    if (k == "connect.connectZ") { ants.connect.connectZ = (float)std::atof(v.c_str()); return true; }
+    if (k == "connect.connectSugar") { ants.connect.connectSugar = B(v); return true; }
     if (k == "cellSize") { soil.cellSize = (float)std::atof(v.c_str()); return true; }
     if (k == "sizeX") { soil.sizeX = std::atoi(v.c_str()); return true; }
     if (k == "sizeY") { soil.sizeY = std::atoi(v.c_str()); return true; }
@@ -889,6 +897,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "scoutTime") { ants.foraging.scoutTime = (float)std::atof(v.c_str()); return true; }
     if (k == "smellFood") { ants.foraging.smellFood = (float)std::atof(v.c_str()); return true; }
     if (k == "smellWater") { ants.foraging.smellWater = (float)std::atof(v.c_str()); return true; }
+    if (k == "tubeSense") { ants.foraging.tubeSense = (float)std::atof(v.c_str()); return true; }
+    if (k == "tubeCurious") { ants.foraging.tubeCurious = (float)std::atof(v.c_str()); return true; }
     if (k == "coldStop") { ants.foraging.coldStop = (float)std::atof(v.c_str()); return true; }
     if (k == "hotStop") { ants.foraging.hotStop = (float)std::atof(v.c_str()); return true; }
     if (k == "yearOn") { ants.year.yearOn = B(v); return true; }
@@ -1044,6 +1054,12 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "huddleStay") { ants.tasks.huddleStay = std::atoi(v.c_str()); return true; }
     if (k == "foragerMemory") { ants.tasks.foragerMemory = (float)std::atof(v.c_str()); return true; }
     if (k == "foragerDays") { ants.tasks.foragerDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "connectAtStart") { ants.connect.connectAtStart = B(v); return true; }
+    if (k == "connectSizeX") { ants.connect.connectSizeX = std::atoi(v.c_str()); return true; }
+    if (k == "connectGap") { ants.connect.connectGap = std::atoi(v.c_str()); return true; }
+    if (k == "connectTube") { ants.connect.connectTube = std::atoi(v.c_str()); return true; }
+    if (k == "connectZ") { ants.connect.connectZ = (float)std::atof(v.c_str()); return true; }
+    if (k == "connectSugar") { ants.connect.connectSugar = B(v); return true; }
     err = "Unbekannter Wert '" + k + "' (siehe antsim params)";
     return false;
 }
@@ -1412,6 +1428,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foraging.scoutTime") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.scoutTime); out = b; return true; }
     if (k == "foraging.smellFood") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellFood); out = b; return true; }
     if (k == "foraging.smellWater") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellWater); out = b; return true; }
+    if (k == "foraging.tubeSense") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeSense); out = b; return true; }
+    if (k == "foraging.tubeCurious") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeCurious); out = b; return true; }
     if (k == "foraging.coldStop") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.coldStop); out = b; return true; }
     if (k == "foraging.hotStop") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.hotStop); out = b; return true; }
     if (k == "year.yearOn") { std::snprintf(b, sizeof b, "%s", ants.year.yearOn ? "true" : "false"); out = b; return true; }
@@ -1570,6 +1588,12 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.huddleStay") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStay); out = b; return true; }
     if (k == "tasks.foragerMemory") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerMemory); out = b; return true; }
     if (k == "tasks.foragerDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDays); out = b; return true; }
+    if (k == "connect.connectAtStart") { std::snprintf(b, sizeof b, "%s", ants.connect.connectAtStart ? "true" : "false"); out = b; return true; }
+    if (k == "connect.connectSizeX") { std::snprintf(b, sizeof b, "%d", ants.connect.connectSizeX); out = b; return true; }
+    if (k == "connect.connectGap") { std::snprintf(b, sizeof b, "%d", ants.connect.connectGap); out = b; return true; }
+    if (k == "connect.connectTube") { std::snprintf(b, sizeof b, "%d", ants.connect.connectTube); out = b; return true; }
+    if (k == "connect.connectZ") { std::snprintf(b, sizeof b, "%g", (double)ants.connect.connectZ); out = b; return true; }
+    if (k == "connect.connectSugar") { std::snprintf(b, sizeof b, "%s", ants.connect.connectSugar ? "true" : "false"); out = b; return true; }
     if (k == "cellSize") { std::snprintf(b, sizeof b, "%g", (double)soil.cellSize); out = b; return true; }
     if (k == "sizeX") { std::snprintf(b, sizeof b, "%d", soil.sizeX); out = b; return true; }
     if (k == "sizeY") { std::snprintf(b, sizeof b, "%d", soil.sizeY); out = b; return true; }
@@ -1928,6 +1952,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "scoutTime") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.scoutTime); out = b; return true; }
     if (k == "smellFood") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellFood); out = b; return true; }
     if (k == "smellWater") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellWater); out = b; return true; }
+    if (k == "tubeSense") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeSense); out = b; return true; }
+    if (k == "tubeCurious") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeCurious); out = b; return true; }
     if (k == "coldStop") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.coldStop); out = b; return true; }
     if (k == "hotStop") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.hotStop); out = b; return true; }
     if (k == "yearOn") { std::snprintf(b, sizeof b, "%s", ants.year.yearOn ? "true" : "false"); out = b; return true; }
@@ -2083,6 +2109,12 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "huddleStay") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStay); out = b; return true; }
     if (k == "foragerMemory") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerMemory); out = b; return true; }
     if (k == "foragerDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDays); out = b; return true; }
+    if (k == "connectAtStart") { std::snprintf(b, sizeof b, "%s", ants.connect.connectAtStart ? "true" : "false"); out = b; return true; }
+    if (k == "connectSizeX") { std::snprintf(b, sizeof b, "%d", ants.connect.connectSizeX); out = b; return true; }
+    if (k == "connectGap") { std::snprintf(b, sizeof b, "%d", ants.connect.connectGap); out = b; return true; }
+    if (k == "connectTube") { std::snprintf(b, sizeof b, "%d", ants.connect.connectTube); out = b; return true; }
+    if (k == "connectZ") { std::snprintf(b, sizeof b, "%g", (double)ants.connect.connectZ); out = b; return true; }
+    if (k == "connectSugar") { std::snprintf(b, sizeof b, "%s", ants.connect.connectSugar ? "true" : "false"); out = b; return true; }
     err = "Unbekannter Wert '" + k + "' (siehe antsim params)";
     return false;
 }
@@ -2451,6 +2483,8 @@ std::vector<std::string> SettingNames()
         "foraging.scoutTime",
         "foraging.smellFood",
         "foraging.smellWater",
+        "foraging.tubeSense",
+        "foraging.tubeCurious",
         "foraging.coldStop",
         "foraging.hotStop",
         "year.yearOn",
@@ -2609,6 +2643,12 @@ std::vector<std::string> SettingNames()
         "tasks.huddleStay",
         "tasks.foragerMemory",
         "tasks.foragerDays",
+        "connect.connectAtStart",
+        "connect.connectSizeX",
+        "connect.connectGap",
+        "connect.connectTube",
+        "connect.connectZ",
+        "connect.connectSugar",
     };
 }
 
@@ -2980,6 +3020,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "scoutTime = " "%g" "\n", (double)ants.foraging.scoutTime); r += b;
     std::snprintf(b, sizeof b, "smellFood = " "%g" "\n", (double)ants.foraging.smellFood); r += b;
     std::snprintf(b, sizeof b, "smellWater = " "%g" "\n", (double)ants.foraging.smellWater); r += b;
+    std::snprintf(b, sizeof b, "tubeSense = " "%g" "\n", (double)ants.foraging.tubeSense); r += b;
+    std::snprintf(b, sizeof b, "tubeCurious = " "%g" "\n", (double)ants.foraging.tubeCurious); r += b;
     std::snprintf(b, sizeof b, "coldStop = " "%g" "\n", (double)ants.foraging.coldStop); r += b;
     std::snprintf(b, sizeof b, "hotStop = " "%g" "\n", (double)ants.foraging.hotStop); r += b;
     r += "# YearSettings\n";
@@ -3139,6 +3181,13 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "huddleStay = " "%d" "\n", ants.tasks.huddleStay); r += b;
     std::snprintf(b, sizeof b, "foragerMemory = " "%g" "\n", (double)ants.tasks.foragerMemory); r += b;
     std::snprintf(b, sizeof b, "foragerDays = " "%g" "\n", (double)ants.tasks.foragerDays); r += b;
+    r += "# ConnectSettings\n";
+    std::snprintf(b, sizeof b, "connectAtStart = " "%s" "\n", ants.connect.connectAtStart ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "connectSizeX = " "%d" "\n", ants.connect.connectSizeX); r += b;
+    std::snprintf(b, sizeof b, "connectGap = " "%d" "\n", ants.connect.connectGap); r += b;
+    std::snprintf(b, sizeof b, "connectTube = " "%d" "\n", ants.connect.connectTube); r += b;
+    std::snprintf(b, sizeof b, "connectZ = " "%g" "\n", (double)ants.connect.connectZ); r += b;
+    std::snprintf(b, sizeof b, "connectSugar = " "%s" "\n", ants.connect.connectSugar ? "true" : "false"); r += b;
     return r;
 }
 

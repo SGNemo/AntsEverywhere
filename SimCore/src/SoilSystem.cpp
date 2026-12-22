@@ -51,6 +51,7 @@ namespace AntSim
     {
         if (!fill.IsCreated()) return PlaceGrain(index, m);
         int3 q = grid.Coord(index);
+        if (grid.InGap(q.x)) return false; // im Schlauch bleibt kein Sand liegen
         int target = index;
         int3 below = q + int3(0, -1, 0);
         if (grid.InBounds(below))
@@ -317,7 +318,7 @@ namespace AntSim
         for (int z = cz - radius; z <= cz + radius; z++)
         for (int x = cx - radius; x <= cx + radius; x++)
         {
-            if (x < 0 || z < 0 || x >= g.size.x || z >= g.size.z) continue;
+            if (!g.ColumnFree(x, z)) continue;
             float r = math::length(float2((float)(x - cx), (float)(z - cz))) / radius;
             if (r > 1.0f) continue;
             float add = amount * (1.0f - r * r);

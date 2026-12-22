@@ -38,7 +38,7 @@ namespace AntSim
     float ForageView::SmellAt(float3 p) const
     {
         int x = (int)math::floor(p.x + 0.5f), z = (int)math::floor(p.z + 0.5f);
-        if (x < 0 || z < 0 || x >= grid.size.x || z >= grid.size.z) return 0.0f;
+        if (!grid.ColumnFree(x, z)) return 0.0f;
         return smell[x + grid.size.x * z];
     }
 
@@ -141,6 +141,7 @@ namespace AntSim
         {
             const ForageSource& q = sources[k];
             if (q.radius <= 0.0f || q.amount <= 0.01f || q.kind != want) continue;
+            if (reach < 1e5f && grid.Zone(p.x) != grid.Zone(q.pos.x)) continue; // durch Glas riecht man nichts
             float d = math::length((q.pos - p).xz()) - q.radius;
             if (d >= reach) continue;
             d += s.avoidBusy * q.drinkers; // freie Stellen lieber als besetzte (Wendt 2020)
@@ -284,8 +285,33 @@ namespace AntSim
         return SmellAt(float3(a.cell)) >= 2.0f ? s.memorySpeed : 1.0f;
     }
 
+    /// Schlauch zum zweiten Terrarium: Neue Öffnungen am Rand werden erkundet. Wer nahe an der Öffnung vorbeikommt, geht
+    /// mit Chance tubeCurious hinein (Annahme), im Schlauch läuft sie geradeaus weiter.
+    bool ForageView::SearchTube(Ant& a, ForagerMind& m, int3 c) const
+    {
+        int zone = grid.Zone((float)c.x);
+        float3 to;
+        if (zone == 1)
+        {
+            float ahead = math::abs(m.dir.x) > 0.3f ? m.dir.x : a.heading.x;
+            to = float3(ahead >= 0.0f ? (float)grid.gapHi + 6.0f : (float)grid.gapLo - 7.0f, 0.0f, (float)grid.tubeZ);
+        }
+        else
+        {
+            to = float3(zone == 0 ? (float)grid.gapLo + 4.0f : (float)grid.gapHi - 5.0f, 0.0f, (float)grid.tubeZ);
+            float d = math::length(to.xz() - float3(c).xz());
+            if (d > s.tubeSense || (zone == 2 && d < 14.0f)) return false; // eben erst herausgekommen
+            if (a.rng.NextFloat() >= s.tubeCurious) return false;
+        }
+        m.dir = math::normalizesafe(float3(to.x - c.x, 0.0f, to.z - c.z));
+        m.pull = 2.5f;
+        m.commit = zone == 1 ? 6 : 12;
+        return true;
+    }
+
     void ForageView::Search(Ant& a, ForagerMind& m, int3 c)
     {
+        if (grid.Connected() && SearchTube(a, m, c)) return;
         // Kundschaften: gewundener Weg, alle 1 bis 2 cm eine neue Richtung, an der Scheibe umkehren
         float3 h = float3(a.heading.x, 0.0f, a.heading.z);
         if (math::lengthsq(m.dir) > 0.01f) h = m.dir;
@@ -298,7 +324,7 @@ namespace AntSim
             math::sincos(ang, sn, cs);
             dir = math::normalizesafe(float3(cs * h.x + sn * h.z, 0.0f, -sn * h.x + cs * h.z));
             float3 q = float3(c) + dir * 12.0f;
-            if (q.x >= 0.0f && q.z >= 0.0f && q.x < (float)grid.size.x && q.z < (float)grid.size.z) break;
+            if (q.x >= 0.0f && q.z >= 0.0f && q.x < (float)grid.size.x && q.z < (float)grid.size.z && grid.ColumnFree((int)q.x, (int)q.z)) break;
             turn = a.rng.NextFloat(-1.5f, 1.5f);
         }
         m.dir = dir;
@@ -425,7 +451,7 @@ namespace AntSim
             if (r.forkCool > 0) r.forkCool--;
             if (--r.commit > 0) return;
             // Heim nach Wegintegration, auf einer Spur bleibt sie dabei
-            float3 home3 = float3(entrance - c); home3.y = 0.0f;
+            float3 home3 = grid.Toward(c, float3(entrance)) - float3(c); home3.y = 0.0f;
             if (math::length(home3) < 8.0f || SmellAt(float3(c)) < 0.5f || !FollowTrail(a, r, c, false, math::normalizesafe(home3))) { r.dir = float3::zero(); r.pull = 0.0f; r.commit = 3; }
             return;
         }
@@ -479,6 +505,7 @@ namespace AntSim
                 if (k >= 0) to = sources[k].pos;
                 else { m.knowsWater = 0; m.guide = ForageGuide::Search; m.commit = 0; }
             }
+            to = grid.Toward(c, to);
             float3 goal = math::normalizesafe(float3(to.x - c.x, 0.0f, to.z - c.z));
             // Gedächtnis plus Spur: Liegt auf dem Weg eine Spur, bleibt sie darauf und wählt auch an Gabelungen nach dem Duft
             if (--m.commit <= 0)
@@ -588,7 +615,7 @@ namespace AntSim
         for (int dx = -2; dx <= 2; dx++)
         {
             int qx = x + dx, qz = z + dz;
-            if (qx < 0 || qz < 0 || qx >= g.size.x || qz >= g.size.z) continue;
+            if (!g.ColumnFree(qx, qz)) continue;
             int q = qx + g.size.x * qz;
             smellFast[q] += f;
             smellSlow[q] += l;

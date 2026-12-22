@@ -74,6 +74,8 @@ namespace AntSim
 
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
+        /// Raster wurde größer (zweites Terrarium): Felder umziehen.
+        void Regrid(const GridInfo& from, const GridInfo& to);
         void Dispose();
 
         /// Störung von außen (Klopfen, Licht, Deckel öffnen). strength 0..1; ab 0,5 wird die Brut in Sicherheit gebracht.

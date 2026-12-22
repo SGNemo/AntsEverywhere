@@ -210,6 +210,7 @@ namespace AntSim
     void Habitat::Dispose()
     {
         On = false;
+        beyondSugar = false;
         if (Items.IsCreated()) Items.Dispose();
         if (Aphids.IsCreated()) Aphids.Dispose();
         if (PreyItems.IsCreated()) PreyItems.Dispose();
@@ -569,7 +570,7 @@ namespace AntSim
         HabitatItem& second = Item(HabitatItem::SugarWater2);
         if (second.kind != HabitatItem::None)
         {
-            second.endless = endless; second.molar = Settings->sugar2Molar;
+            second.endless = endless; second.molar = beyondSugar ? Settings->sugarMolar : Settings->sugar2Molar;
             if (endless && second.amount < 0.6f * second.capacity) { second.amount = second.capacity; Stats[HabitatStat::Refills]++; }
         }
         int have = 0;

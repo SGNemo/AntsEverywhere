@@ -15,6 +15,7 @@ namespace AntSim
     {
         if (p.y >= grid.size.y) return 0.0f;
         p = math::clamp(p, int3::zero(), grid.size - 1);
+        if (grid.InGap(p.x)) p.x = math::clamp(p.x, grid.WallLo(p.x), grid.WallHi(p.x) - 1);
         int i = grid.Index(p);
         byte t = cells[i];
         if (t == CellType::Air || t == CellType::Solid) return 0.0f;

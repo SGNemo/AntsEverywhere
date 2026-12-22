@@ -29,7 +29,7 @@ groups = [("soil", "SoilSettings", "SoilSettings.h"), ("ants", "AntSettings", "A
           ("ants.colony", "ColonySettings", "ColonySettings.h"), ("ants.habitat", "HabitatSettings", "HabitatSettings.h"),
           ("ants.foraging", "ForagingSettings", "ForagingSettings.h"), ("ants.year", "YearSettings", "YearSettings.h"),
           ("ants.hygiene", "HygieneSettings", "HygieneSettings.h"), ("ants.alarm", "AlarmSettings", "AlarmSettings.h"),
-          ("ants.tasks", "TaskSettings", "TaskSettings.h")]
+          ("ants.tasks", "TaskSettings", "TaskSettings.h"), ("ants.connect", "ConnectSettings", "ConnectSettings.h")]
 lines = ['// Automatisch erzeugt von tools/gen_settings.py – nicht von Hand ändern.',
          '#include "antsim/SettingsTable.h"', '#include <cstdio>', '#include <cstdlib>', '', 'using namespace AntSim;', '',
          'namespace {',
@@ -43,7 +43,7 @@ conv = {"float": "(float)std::atof(v.c_str())", "int": "std::atoi(v.c_str())", "
 fmt = {"float": ('"%g"', "(double)"), "int": ('"%d"', ""), "bool": ('"%s"', ""), "uint": ('"%u"', ""), "unsigned int": ('"%u"', ""), "NestStart": ('"%d"', "(int)")}
 seen = set(); lst = []
 prefix = {"soil": "soil.", "ants": "ants.", "motion": "motion.", "motion.food": "food.", "ants.colony": "colony.", "ants.habitat": "habitat.",
-          "ants.foraging": "foraging.", "ants.year": "year.", "ants.hygiene": "hygiene.", "ants.alarm": "alarm.", "ants.tasks": "tasks."}
+          "ants.foraging": "foraging.", "ants.year": "year.", "ants.hygiene": "hygiene.", "ants.alarm": "alarm.", "ants.tasks": "tasks.", "ants.connect": "connect."}
 # eindeutige Namen mit Bereich (soil./ants./motion./food.), z. B. für doppelte Namen wie "enabled"
 for obj, struct, header in groups:
     for typ, name in fields(header, struct):
