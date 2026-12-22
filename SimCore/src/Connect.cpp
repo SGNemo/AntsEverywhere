@@ -24,6 +24,7 @@ namespace AntSim
         AntSim::Regrid c = AntSim::Regrid::Blocks(from, to, 1), k = AntSim::Regrid::Columns(from, to);
         AntSim::Regrid crowd = AntSim::Regrid::Blocks(from, to, AntSim::CrowdGrid::Cell), zone = AntSim::Regrid::Blocks(from, to, TaskZones::Cell);
         c.Move(DigPher); c.Move(TrailPher); c.Move(BuildPher); c.Move(ExitMark);
+        PherBlocks.Dispose(); PherBlocks = NativeArray<byte>(to.CellCount() / PherBlock + 1); std::memset(PherBlocks.data, 1, PherBlocks.Length()); // zählt beim nächsten Verfliegen neu
         c.Move(DistOut, (ushort)Far); c.Move(DistRest, (ushort)Far); c.Move(DistBrood, (ushort)Far); c.Move(DistPupa, (ushort)Far);
         int qn = math::max(1024, to.size.x * to.size.z * math::min(to.size.y, 160));
         NativeArray<int>* queues[4] = {&queueOut, &queueRest, &queueBrood, &queuePupa};
@@ -42,6 +43,7 @@ namespace AntSim
         NativeArray<float> stim(zone.Count() * Task::Count);
         for (int i = 0; i < TaskStim.Length(); i++) stim[zone.Index(i / Task::Count) * Task::Count + i % Task::Count] = TaskStim[i];
         TaskStim.Dispose(); TaskStim = stim;
+        zone.Move(StimOn);
         zone.Move(ZoneDig); zone.Move(ZoneBuild);
         CrowdGrid = AntSim::CrowdGrid::Create(to);
         Zones = TaskZones::Create(to);
@@ -132,7 +134,11 @@ namespace AntSim
         for (int cz = 0; cz <= 2; cz++)
         for (int cx = x - 1; cx <= x + 1; cx++) soil->Carve(int3(cx, cy, cz));
         for (int cz = 0; cz <= 4; cz++)
-        for (int cx = x - 3; cx <= x + 3; cx++) DigPher[grid.Index(cx, (int)center.y, cz)] = 2.0f;
+        for (int cx = x - 3; cx <= x + 3; cx++)
+        {
+            DigPher[grid.Index(cx, (int)center.y, cz)] = 2.0f;
+            PherBlocks[grid.Index(cx, (int)center.y, cz) / PherBlock] = 1;
+        }
         SecondEntrance = int3(x, top + 1, z);
         return true;
     }
@@ -184,8 +190,16 @@ namespace AntSim
         {
             int v = 0;
             for (int z = 0; z < g.size.z; z++)
-            for (int x = g.gapHi; x < g.size.x; x++)
-                for (int y = 0, top = Soil.InitialHeight[x + g.size.x * z] - 2; y < top; y++) v += Soil.Cells[g.Index(x, y, z)] == CellType::Air;
+            {
+                const int* ih = &Soil.InitialHeight.data[g.size.x * z];
+                int top = 0;
+                for (int x = g.gapHi; x < g.size.x; x++) top = math::max(top, ih[x] - 2);
+                for (int y = 0; y < top; y++)
+                {
+                    const byte* row = &Soil.Cells.data[g.Index(0, y, z)];
+                    for (int x = g.gapHi; x < g.size.x; x++) v += row[x] == CellType::Air && y < ih[x] - 2;
+                }
+            }
             Ants.SecondVolume = v;
         }
         Ants.settleWait -= dt;

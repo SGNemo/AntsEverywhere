@@ -216,6 +216,7 @@ namespace AntSim
         NativeArray<float> digPher;
         NativeArray<float> trailPher;
         NativeArray<float> buildPher;
+        NativeArray<byte> pherBlock;       // wer Duft setzt, markiert hier den Block (PherBlock Zellen)
         NativeArray<byte> exitMark;
         NativeArray<int> stats;
         NativeArray<int> heightMap;        // [ReadOnly]

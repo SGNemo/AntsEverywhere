@@ -19,6 +19,7 @@ namespace AntSim
         Deepen = 1.0f;
         GridInfo g = grid;
         DigPher = NativeArray<float>(g.CellCount());
+        PherBlocks = NativeArray<byte>(g.CellCount() / PherBlock + 1); std::memset(PherBlocks.data, 1, PherBlocks.Length()); // zählt beim ersten Verfliegen
         TrailPher = NativeArray<float>(g.CellCount());
         BuildPher = NativeArray<float>(g.CellCount());
         DistOut = NewDist(g.CellCount());
@@ -43,6 +44,7 @@ namespace AntSim
         Corpses = NativeArray<Corpse>(MaxCorpses);
         Zones = TaskZones::Create(g);
         TaskStim = NativeArray<float>(Zones.Count() * Task::Count);
+        StimOn = NativeArray<byte>(Zones.Count());
         Huddle = NativeArray<int>(CrowdGrid.Count());
         TaskCount = NativeArray<int>(Task::CountWithSleep);
         ZoneDig = NativeArray<float>(Zones.Count());
@@ -305,7 +307,7 @@ namespace AntSim
             j.tasksOn = (byte)(s->tasks.tasksOn ? 1 : 0);
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
-            j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark; j.digPher = DigPher;
+            j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark; j.digPher = DigPher; j.pherBlock = PherBlocks;
             j.queueOut = queueOut; j.queueRest = queueRest; j.queueBrood = queueBrood; j.queuePupa = queuePupa; j.queueLen = queueLen; j.stats = Stats;
             j.tipRequest = tipRequest;
             Schedule(j, "NestFieldJob");
@@ -321,7 +323,7 @@ namespace AntSim
             j.ants = Ants; j.tasks = TaskState; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             j.brood = BroodItems; j.corpses = Corpses; j.food = foodOn ? Food : noFood;
             j.chambers = Chambers; j.shapes = ChamberShape; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
-            j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.colonyNeed = TaskNeed; j.stim = TaskStim; j.huddle = Huddle;
+            j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.colonyNeed = TaskNeed; j.stim = TaskStim; j.stimOn = StimOn; j.huddle = Huddle;
             j.taskCount = TaskCount; j.stats = Stats;
             j.digFade = math::exp(-j.dt / math::max(1.0f, s->digHalfLife));
             j.buildFade = math::exp(-j.dt / math::max(1.0f, s->buildLifetime));
@@ -376,7 +378,7 @@ namespace AntSim
             AntApplyJob j;
             j.grid = g; j.p = p; j.soil = soil->Edit();
             j.ants = Ants; j.intents = intents;
-            j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.exitMark = ExitMark;
+            j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.pherBlock = PherBlocks; j.exitMark = ExitMark;
             j.stats = Stats; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.chambers = Chambers; j.shapes = ChamberShape; j.brood = BroodItems;
             j.forageOn = (byte)(foodOn && World != nullptr && World->Ants.Settings->foraging.foragingOn ? 1 : 0);
@@ -396,8 +398,8 @@ namespace AntSim
             j.digFactor = math::pow(0.5f, sec / math::max(1.0f, s->digHalfLife));
             j.trailFactor = math::pow(0.5f, sec / math::max(1.0f, s->trailHalfLife));
             j.buildFactor = math::exp(-sec / math::max(1.0f, s->buildLifetime));
-            j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher;
-            ScheduleParallel(j, g.CellCount(), 4096, "PheromoneDecayJob");
+            j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.block = PherBlocks;
+            ScheduleParallel(j, PherBlocks.Length(), 64, "PheromoneDecayJob");
         }
     }
 
@@ -426,6 +428,7 @@ namespace AntSim
         if (intents.IsCreated()) intents.Dispose();
         if (Orders.IsCreated()) Orders.Dispose();
         if (DigPher.IsCreated()) DigPher.Dispose();
+        if (PherBlocks.IsCreated()) PherBlocks.Dispose();
         if (TrailPher.IsCreated()) TrailPher.Dispose();
         if (BuildPher.IsCreated()) BuildPher.Dispose();
         if (DistOut.IsCreated()) DistOut.Dispose();
@@ -451,6 +454,7 @@ namespace AntSim
         if (TaskState.IsCreated()) TaskState.Dispose();
         if (CarryLoads.IsCreated()) CarryLoads.Dispose();
         if (TaskStim.IsCreated()) TaskStim.Dispose();
+        if (StimOn.IsCreated()) StimOn.Dispose();
         if (Huddle.IsCreated()) Huddle.Dispose();
         if (TaskCount.IsCreated()) TaskCount.Dispose();
         if (ZoneDig.IsCreated()) ZoneDig.Dispose();

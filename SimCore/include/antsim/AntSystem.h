@@ -43,6 +43,7 @@ namespace AntSim
         NativeArray<Brood> BroodItems;
         /// Duftstoffe je Zelle (gleiches Raster wie der Boden).
         NativeArray<float> DigPher, TrailPher, BuildPher;
+        NativeArray<byte> PherBlocks; // je PherBlock Zellen: hier kann Duft liegen (wer Duft setzt, markiert)
         /// Kammern: xyz = Mitte (Zelle), w = 0 unbenutzt, sonst 1 + geplante Ausgänge. [0] = Brutkammer der Königin.
         NativeArray<float4> Chambers;
         /// Kammer-Form: Halbachsen x, y, z (mm) und w = Ausbaustufe 0..1.
@@ -82,6 +83,7 @@ namespace AntSim
         NativeArray<AntTask> TaskState;
         NativeArray<byte> CarryLoads;   // Viertel-Ladungen je Ameise (Graben mit Füllstand)
         NativeArray<float> TaskStim;
+        NativeArray<byte> StimOn;     // je Zone: irgendein Reiz ist nicht 0
         NativeArray<int> Huddle;
         NativeArray<int> TaskCount;
         NativeArray<float> ZoneDig, ZoneBuild;

@@ -1089,6 +1089,7 @@ namespace AntSim
                     int ci = grid.Index(a.cell);
                     digPher[it.target] = math::min(digPher[it.target] + p.digDeposit, 5.0f);
                     digPher[ci] = math::min(digPher[ci] + 0.5f * p.digDeposit, 5.0f);
+                    pherBlock[it.target / PherBlock] = 1; pherBlock[ci / PherBlock] = 1;
                     if (mark != 0)
                     {
                         // Vorgezeichneten Ausgang ein Stück weiterführen
@@ -1150,6 +1151,7 @@ namespace AntSim
                         if (!grid.InBounds(q)) continue;
                         int qi = grid.Index(q);
                         buildPher[qi] = math::min(buildPher[qi] + p.buildDeposit, 5.0f);
+                        pherBlock[qi / PherBlock] = 1;
                     }
                 }
             }
@@ -1210,6 +1212,7 @@ namespace AntSim
                 int pi = grid.Index(a.prev);
                 float amount = AntUtil::AtSurface(grid, heightMap, initialHeight, a.prev) ? 0.5f * p.trailDeposit : p.trailDeposit;
                 trailPher[pi] = math::min(trailPher[pi] + amount, 5.0f);
+                pherBlock[pi / PherBlock] = 1;
             }
 
             // Verschüttet? Nach oben ausgraben.
