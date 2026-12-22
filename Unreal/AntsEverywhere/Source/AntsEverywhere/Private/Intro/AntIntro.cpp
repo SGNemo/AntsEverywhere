@@ -141,7 +141,7 @@ void AAntIntro::BuildMeadow()
 	Intro::Film::DomeMesh(Dome, IntroDomeRadius);
 	UMaterialInterface* Earth = Mat(TEXT("M_Deko_wiesenboden"));
 	if (!Earth) Earth = Mat(TEXT("M_Deko_krume"));
-	if (!Earth) UE_LOG(LogAntIntro, Warning, TEXT("[AntsEverywhere] Material der Wiese fehlt: AntsEverywhere > Szene neu aufbauen"));
+	if (!Earth) { UE_LOG(LogAntIntro, Warning, TEXT("[AntsEverywhere] Material der Wiese fehlt: AntsEverywhere > Szene neu aufbauen")); }
 	MeadowPieces.Add(AddMesh(Meadow, TEXT("BodenFein"), Build(Fine, TEXT("BodenFein_Mesh")), Earth, true));
 	MeadowPieces.Add(AddMesh(Meadow, TEXT("BodenGrob"), Build(Coarse, TEXT("BodenGrob_Mesh")), Earth, true));
 	MeadowPieces.Add(AddMesh(Meadow, TEXT("Halm"), Build(Stalk, TEXT("Halm_Mesh")), Mat(TEXT("M_Wiesenhalm")), true));
@@ -199,7 +199,7 @@ void AAntIntro::BuildMeadow()
 		C->MarkRenderStateDirty();
 		MeadowPieces.Add(C);
 	}
-	if (Missing > 0) UE_LOG(LogAntIntro, Warning, TEXT("[AntsEverywhere] Wiese: %d Formen fehlen (AntsEverywhere > Szene neu aufbauen)"), Missing);
+	if (Missing > 0) { UE_LOG(LogAntIntro, Warning, TEXT("[AntsEverywhere] Wiese: %d Formen fehlen (AntsEverywhere > Szene neu aufbauen)"), Missing); }
 
 	Sun->SetWorldRotation(FRotationMatrix::MakeFromX(SimSpace::ToUE(Intro::Film::SunDirection())).ToQuat());
 	Sun->SetLightColor(FLinearColor(1.f, 0.93f, 0.82f));

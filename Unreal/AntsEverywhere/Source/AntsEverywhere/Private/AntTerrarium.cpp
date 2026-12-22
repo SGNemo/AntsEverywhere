@@ -476,7 +476,7 @@ void AAntTerrarium::LoadDefaultMaterials()
 		if (Slot) return;
 		const FString Path = FString::Printf(TEXT("%s/%s.%s"), MaterialFolder, Name, Name);
 		Slot = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
-		if (!Slot) UE_LOG(LogTemp, Warning, TEXT("[AntsEverywhere] Material %s fehlt (Aufbau-Skript noch nicht gelaufen?), nehme Ersatzfarbe"), *Path);
+		if (!Slot) { UE_LOG(LogTemp, Warning, TEXT("[AntsEverywhere] Material %s fehlt (Aufbau-Skript noch nicht gelaufen?), nehme Ersatzfarbe"), *Path); }
 	};
 	Load(SandMaterial, TEXT("M_Sand"));
 	Load(XRayMaterial, TEXT("M_Roentgen"));
