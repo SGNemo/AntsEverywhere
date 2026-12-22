@@ -9,6 +9,7 @@ namespace AntSim
     struct HabitatSettings
     {
         bool habitatOn = true;          // feste Umgebung an
+        bool decoOn = true;             // Steine, Kiesel und Rinde als feste Gegenstände (Lage in Habitat.cpp, Formen in DecoShapes.inc)
         bool endless = true;            // Zucker, Eiweiß, Wasser und Läuse gehen nie aus
         // ---- Lage
         float nestX = 0.46f;            // Schacht der Gründungskammer, direkt an der Frontscheibe

@@ -102,6 +102,24 @@ namespace AntSim
         float refill = 0;     // Platz frei: s bis zum Nachlegen
     };
 
+    /// Eine Säule eines festen Deko-Teils: Lage zur Mitte, erste feste und erste freie Zelle relativ zur Bodenhöhe.
+    struct DecoColumn { signed char dx, dz, lo, hi; };
+
+    /// Stein, Kiesel oder Rinde: liegt fest, die Ameisen laufen darüber und können darunter graben.
+    struct DecoItem
+    {
+        int shape = 0;       // DecoShape
+        int3 cell;           // Mitte; y = Bodenhöhe (erste freie Zelle), auf der die Form sitzt
+        float radius = 0;    // größte Ausdehnung um die Mitte (Zellen)
+    };
+    struct DecoShape
+    {
+        static constexpr int StonePlate = 0, StoneGrey = 1, StoneBrown = 2;
+        static constexpr int PebbleA = 3, PebbleB = 4, PebbleC = 5, PebbleD = 6;
+        static constexpr int BarkA = 7, BarkB = 8;
+        static constexpr int Count = 9;
+    };
+
     struct HabitatStat
     {
         static constexpr int Drinks = 0;       // Entnahmen aus Schalen
@@ -134,6 +152,7 @@ namespace AntSim
         NativeArray<HabitatItem> Items;       // Platz kind - 1, kind None = frei
         NativeArray<Aphid> Aphids;
         NativeArray<Prey> PreyItems;
+        std::vector<DecoItem> Deco;           // Steine und Rinden (decoOn), fest gesetzt
         /// Je Spalte (x + sizeX·z): 0 = begehbar, sonst Höhe der Flüssigkeit (erste freie Zelle darüber).
         NativeArray<int> Liquid;
         /// Bodentemperatur je Wärmezelle (hx + hs.x · (hy + hs.y · hz)).
@@ -234,6 +253,7 @@ namespace AntSim
         void BuildDish(SoilSystem* soil, int kind, float inner, int depth);
         void BuildPlate(SoilSystem* soil);
         void BuildPlant(SoilSystem* soil);
+        void BuildDeco(SoilSystem* soil);
         int Level(SoilSystem* soil, float3 pos, float radius);
         void AdvanceDayClock(double seconds);
         void HeatStep(float seconds);
