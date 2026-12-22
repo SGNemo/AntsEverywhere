@@ -538,6 +538,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "connect.connectGap") { ants.connect.connectGap = std::atoi(v.c_str()); return true; }
     if (k == "connect.connectTube") { ants.connect.connectTube = std::atoi(v.c_str()); return true; }
     if (k == "connect.connectZ") { ants.connect.connectZ = (float)std::atof(v.c_str()); return true; }
+    if (k == "connect.connectNest") { ants.connect.connectNest = B(v); return true; }
+    if (k == "connect.connectSettle") { ants.connect.connectSettle = (float)std::atof(v.c_str()); return true; }
+    if (k == "connect.connectShare") { ants.connect.connectShare = (float)std::atof(v.c_str()); return true; }
+    if (k == "connect.connectEvery") { ants.connect.connectEvery = (float)std::atof(v.c_str()); return true; }
     if (k == "connect.connectSugar") { ants.connect.connectSugar = B(v); return true; }
     if (k == "cellSize") { soil.cellSize = (float)std::atof(v.c_str()); return true; }
     if (k == "sizeX") { soil.sizeX = std::atoi(v.c_str()); return true; }
@@ -1059,6 +1063,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "connectGap") { ants.connect.connectGap = std::atoi(v.c_str()); return true; }
     if (k == "connectTube") { ants.connect.connectTube = std::atoi(v.c_str()); return true; }
     if (k == "connectZ") { ants.connect.connectZ = (float)std::atof(v.c_str()); return true; }
+    if (k == "connectNest") { ants.connect.connectNest = B(v); return true; }
+    if (k == "connectSettle") { ants.connect.connectSettle = (float)std::atof(v.c_str()); return true; }
+    if (k == "connectShare") { ants.connect.connectShare = (float)std::atof(v.c_str()); return true; }
+    if (k == "connectEvery") { ants.connect.connectEvery = (float)std::atof(v.c_str()); return true; }
     if (k == "connectSugar") { ants.connect.connectSugar = B(v); return true; }
     err = "Unbekannter Wert '" + k + "' (siehe antsim params)";
     return false;
@@ -1593,6 +1601,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "connect.connectGap") { std::snprintf(b, sizeof b, "%d", ants.connect.connectGap); out = b; return true; }
     if (k == "connect.connectTube") { std::snprintf(b, sizeof b, "%d", ants.connect.connectTube); out = b; return true; }
     if (k == "connect.connectZ") { std::snprintf(b, sizeof b, "%g", (double)ants.connect.connectZ); out = b; return true; }
+    if (k == "connect.connectNest") { std::snprintf(b, sizeof b, "%s", ants.connect.connectNest ? "true" : "false"); out = b; return true; }
+    if (k == "connect.connectSettle") { std::snprintf(b, sizeof b, "%g", (double)ants.connect.connectSettle); out = b; return true; }
+    if (k == "connect.connectShare") { std::snprintf(b, sizeof b, "%g", (double)ants.connect.connectShare); out = b; return true; }
+    if (k == "connect.connectEvery") { std::snprintf(b, sizeof b, "%g", (double)ants.connect.connectEvery); out = b; return true; }
     if (k == "connect.connectSugar") { std::snprintf(b, sizeof b, "%s", ants.connect.connectSugar ? "true" : "false"); out = b; return true; }
     if (k == "cellSize") { std::snprintf(b, sizeof b, "%g", (double)soil.cellSize); out = b; return true; }
     if (k == "sizeX") { std::snprintf(b, sizeof b, "%d", soil.sizeX); out = b; return true; }
@@ -2114,6 +2126,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "connectGap") { std::snprintf(b, sizeof b, "%d", ants.connect.connectGap); out = b; return true; }
     if (k == "connectTube") { std::snprintf(b, sizeof b, "%d", ants.connect.connectTube); out = b; return true; }
     if (k == "connectZ") { std::snprintf(b, sizeof b, "%g", (double)ants.connect.connectZ); out = b; return true; }
+    if (k == "connectNest") { std::snprintf(b, sizeof b, "%s", ants.connect.connectNest ? "true" : "false"); out = b; return true; }
+    if (k == "connectSettle") { std::snprintf(b, sizeof b, "%g", (double)ants.connect.connectSettle); out = b; return true; }
+    if (k == "connectShare") { std::snprintf(b, sizeof b, "%g", (double)ants.connect.connectShare); out = b; return true; }
+    if (k == "connectEvery") { std::snprintf(b, sizeof b, "%g", (double)ants.connect.connectEvery); out = b; return true; }
     if (k == "connectSugar") { std::snprintf(b, sizeof b, "%s", ants.connect.connectSugar ? "true" : "false"); out = b; return true; }
     err = "Unbekannter Wert '" + k + "' (siehe antsim params)";
     return false;
@@ -2648,6 +2664,10 @@ std::vector<std::string> SettingNames()
         "connect.connectGap",
         "connect.connectTube",
         "connect.connectZ",
+        "connect.connectNest",
+        "connect.connectSettle",
+        "connect.connectShare",
+        "connect.connectEvery",
         "connect.connectSugar",
     };
 }
@@ -3187,6 +3207,10 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "connectGap = " "%d" "\n", ants.connect.connectGap); r += b;
     std::snprintf(b, sizeof b, "connectTube = " "%d" "\n", ants.connect.connectTube); r += b;
     std::snprintf(b, sizeof b, "connectZ = " "%g" "\n", (double)ants.connect.connectZ); r += b;
+    std::snprintf(b, sizeof b, "connectNest = " "%s" "\n", ants.connect.connectNest ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "connectSettle = " "%g" "\n", (double)ants.connect.connectSettle); r += b;
+    std::snprintf(b, sizeof b, "connectShare = " "%g" "\n", (double)ants.connect.connectShare); r += b;
+    std::snprintf(b, sizeof b, "connectEvery = " "%g" "\n", (double)ants.connect.connectEvery); r += b;
     std::snprintf(b, sizeof b, "connectSugar = " "%s" "\n", ants.connect.connectSugar ? "true" : "false"); r += b;
     return r;
 }

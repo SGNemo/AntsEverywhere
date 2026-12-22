@@ -104,6 +104,16 @@ namespace AntSim
 
         AntSim::CrowdGrid CrowdGrid{};
         int3 NestEntrance;
+        /// Eingang des Zweignests im zweiten Terrarium (y < 0 = keins).
+        int3 SecondEntrance = int3(0, -1, 0);
+        NestDoors Doors() const;
+        /// Zweignest: Bewohnerinnen, Volumen (mm³) und eigener Platzbedarf, siehe SimWorld::ScheduleSettlers.
+        int SecondAnts = 0, SecondVolume = 0;
+        float SecondDemand = 0.0f;
+        bool SecondFound = false;   // eine Kundschafterin war schon drüben
+        float settleWait = 0.0f;
+        /// Kurzer Schacht mit kleiner Kammer an der Frontscheibe bei Spalte x (zweites Terrarium). false = kein Platz.
+        bool DigSecondNest(SoilSystem* soil, int x);
         /// 0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf, Gänge zu graben (Grab-Stopp).
         float DigDemand = 1.0f;
         /// Simulationszeit (s) des letzten Ticks, für Tag/Nacht und Wärme.

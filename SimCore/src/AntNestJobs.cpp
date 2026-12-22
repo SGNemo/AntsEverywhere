@@ -396,7 +396,9 @@ namespace AntSim
 
         // 2. Wachsen und Ausgänge: Ist eine Kammer fast fertig gegraben und trotzdem eng, wird sie größer geplant.
         //    Ist sie fertig ausgebaut, bekommt sie ihre Ausgänge (dort geht das Nest weiter).
-        bool anyFree = false, anyGrowable = false;
+        // Freie und wachsende Kammern je Terrarium: ins andere führt kein Weg durch die Erde
+        bool anyFreeAt[3] = {false, false, false}, anyGrowableAt[3] = {false, false, false};
+        auto side = [&](float4 ch) { return grid.Zone(ch.x); };
         for (int k = 0; k < chambers.Length(); k++)
         {
             float4 ch = chambers[k];
@@ -409,8 +411,8 @@ namespace AntSim
                 sh.w = math::min(1.0f, sh.w + 0.1f);
                 shapes[k] = sh;
             }
-            if (sh.w < 1.0f) anyGrowable = true;
-            if (k > 0 && inf.y > 0.0f && inf.z + p.restVolume <= inf.y) anyFree = true;
+            if (sh.w < 1.0f) anyGrowableAt[side(ch)] = true;
+            if (k > 0 && inf.y > 0.0f && inf.z + p.restVolume <= inf.y) anyFreeAt[side(ch)] = true;
             int planned = (int)ch.w - 1;
             // Neue Ausgänge nur, solange das Nest noch deutlich wachsen soll: kurz vor dem Grab-Stopp begonnene
             // Gänge würden sonst als blinde Stummel enden.
@@ -433,7 +435,7 @@ namespace AntSim
         for (int k = 1; k < chambers.Length(); k++)
         {
             float4 ch = chambers[k];
-            if (ch.w <= 0.0f) continue;
+            if (ch.w <= 0.0f || side(ch) != side(chambers[0])) continue; // nicht ins Zweignest
             float4 inf = info[k];
             bool done = inf.y >= 0.85f * inf.x && shapes[k].w >= 0.6f;
             bool room = inf.z + 4.0f * p.broodVolume <= inf.y || k == pk;
@@ -456,7 +458,7 @@ namespace AntSim
             for (int k = 1; k < chambers.Length(); k++)
             {
                 float4 ch = chambers[k];
-                if (ch.w <= 0.0f || k == pk) continue;
+                if (ch.w <= 0.0f || k == pk || side(ch) != side(chambers[0])) continue;
                 float4 inf = info[k];
                 bool done = inf.y >= 0.85f * inf.x && shapes[k].w >= 0.6f;
                 float depth = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y;
@@ -509,16 +511,18 @@ namespace AntSim
                 //    gehen Ruhende in Kammern, die noch wachsen können, und zuletzt in irgendeine.
                 Reset(distRest, queueRest, 1);
                 int n = 0;
+                bool hasHome = false; // im Terrarium der Königin gibt es eine Ruhekammer
                 for (int k = 1; k < chambers.Length(); k++)
                 {
                     float4 ch = chambers[k];
                     if (ch.w <= 0.0f) continue;
                     float4 inf = info[k];
                     bool free = inf.y > 0.0f && inf.z + p.restVolume <= inf.y;
+                    bool anyFree = anyFreeAt[side(ch)], anyGrowable = anyGrowableAt[side(ch)];
                     bool use = anyFree ? free : anyGrowable ? shapes[k].w < 1.0f || inf.y < 0.85f * inf.x : true;
-                    if (use) n = Seed(k, distRest, queueRest, n);
+                    if (use) { n = Seed(k, distRest, queueRest, n); hasHome = hasHome || side(ch) == side(chambers[0]); }
                 }
-                if (n == 0) n = Seed(0, distRest, queueRest, n);
+                if (n == 0 || !hasHome) n = Seed(0, distRest, queueRest, n);
                 queueLen[1] = Bfs(distRest, queueRest, n);
             }
             else if (which == 2)
