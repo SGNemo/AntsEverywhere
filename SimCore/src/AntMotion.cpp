@@ -1116,12 +1116,18 @@ namespace AntSim
                 for (int k = 0; k < Traffic.Length(); k++) Traffic[k] = 0;
                 trafficAt = NativeArray<int>(colony->Ants.Length());
                 for (int k = 0; k < trafficAt.Length(); k++) trafficAt[k] = -1;
+                trafficWho = NativeArray<int>(TrafficGrid.Count());
+                for (int k = 0; k < trafficWho.Length(); k++) trafficWho[k] = -1;
+                trafficDir = NativeArray<float2>(colony->Ants.Length());
+                for (int k = 0; k < trafficDir.Length(); k++) trafficDir[k] = float2(0.0f, 0.0f);
             }
             TrafficCountJob tj;
             tj.tg = TrafficGrid;
             tj.ants = colony->Ants;
             tj.count = Traffic;
             tj.at = trafficAt;
+            tj.who = trafficWho;
+            tj.dir = trafficDir;
             Schedule(tj, "TrafficCountJob");
         }
     }
@@ -1135,7 +1141,17 @@ namespace AntSim
         t.avoid = math::max(0.0f, Settings->trafficAvoid);
         t.wait = math::saturate(Settings->trafficWait);
         t.wall = math::max(1.0f, Settings->trafficWall);
+        t.push = math::saturate(Settings->trafficPush);
+        t.pushWidth = math::max(1.0f, Settings->trafficPushWidth);
         return t;
+    }
+
+    void AntMotion::DisposeTraffic()
+    {
+        if (Traffic.IsCreated()) Traffic.Dispose();
+        if (trafficAt.IsCreated()) trafficAt.Dispose();
+        if (trafficWho.IsCreated()) trafficWho.Dispose();
+        if (trafficDir.IsCreated()) trafficDir.Dispose();
     }
 
     void AntMotion::ScheduleBodies(float dt, AntSystem* colony, SoilSystem* soil)
@@ -1307,8 +1323,7 @@ namespace AntSim
         if (Gait.IsCreated()) Gait.Dispose();
         if (Speed.IsCreated()) Speed.Dispose();
         if (Nearby.IsCreated()) { Nearby.Dispose(); NearbyTouched.Dispose(); }
-        if (Traffic.IsCreated()) Traffic.Dispose();
-        if (trafficAt.IsCreated()) trafficAt.Dispose();
+        DisposeTraffic();
         if (Bodies.IsCreated()) Bodies.Dispose();
         if (bodiesPrev.IsCreated()) bodiesPrev.Dispose();
         if (hashStart.IsCreated()) hashStart.Dispose();

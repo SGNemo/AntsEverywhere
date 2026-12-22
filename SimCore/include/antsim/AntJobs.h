@@ -116,6 +116,7 @@ namespace AntSim
         NativeArray<byte> traffic;         // [ReadOnly]
         TrafficGrid trafficGrid{};
         TrafficParams tp{};
+        TrafficFlow flow{};                // [ReadOnly] Gegenverkehr (wer läuft wohin), leer = aus
 
         /// Ernährung (Nutrition): Kropf und Vorrat je Ameise, Futterstellen. foodOn = 0: ohne Hunger.
         NativeArray<AntFood> food;         // [ReadOnly]
