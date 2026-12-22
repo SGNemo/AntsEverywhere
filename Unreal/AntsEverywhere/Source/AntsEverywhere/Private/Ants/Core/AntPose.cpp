@@ -293,6 +293,8 @@ namespace AntVis
                 lift = (ahead ? 0.0f : 0.012f) * s;
             }
             float3 foot(rest.x, -AntSim::AntShape::Ride * s + lift, rest.z + shift);
+            if (pose == 4) // Schlaf: Körper abgesenkt, Beine etwas angezogen und breiter
+                foot = float3(rest.x * 1.08f, -AntSim::AntShape::Ride * s * 0.62f, hip.z + (rest.z - hip.z) * 0.8f);
             if (pose == 3) // tot: Beine eingekrümmt, Füße dicht unter dem Körper
                 foot = float3(rest.x * 0.42f, -0.028f * s, hip.z + (rest.z - hip.z) * 0.3f);
             float3 pole = hip + up * 0.1f * s + float3((float)RigLayout::Side(k) * 0.05f * s, 0, 0);
@@ -331,6 +333,15 @@ namespace AntVis
                 dip = 0.10f * std::cos(w);
             }
             if (pose == 3) { sweep = -0.25f; dip = 0.55f; } // tot: Fühler eingeklappt, Geißel hängt
+            if (pose == 4)
+            {
+                // Schlaf: Fühler angelegt, Schaft nach hinten an den Kopf, Geißel vor dem Kopf nach unten geklappt
+                float3 elbowS = baseP + dirf(1.95f, 0.15f) * RigLayout::Scape * s;
+                float3 tipS = elbowS + dirf(0.35f, -1.05f) * RigLayout::Funiculus * s;
+                int abS = RigLayout::Legs * 3 + sd * 3;
+                j[abS + 0] = baseP; j[abS + 1] = elbowS; j[abS + 2] = tipS;
+                continue;
+            }
             float3 elbow = baseP + dirf(0.55f + sweep, 0.45f - (pose >= 2 && pose < 10 ? 0.15f : 0.0f)) * RigLayout::Scape * s;
             float3 tip = elbow + dirf(0.15f + 0.5f * sweep, -0.8f - dip - (pose == 2 ? 0.35f : pose == 3 ? 0.0f : 0.1f)) * RigLayout::Funiculus * s;
             int ab = RigLayout::Legs * 3 + sd * 3;
@@ -353,7 +364,7 @@ namespace AntVis
         const float rnd = AP_Hash01(a.id, 77);
         const float kind = queen ? 1.0f : male ? 2.0f : a.foreign ? 3.0f : 0.0f;
         const float4 data(callow, m::saturate(b.fill), rnd, kind);
-        const float alarm = m::saturate(a.alarm);
+        const float alarm = a.asleep ? 0.0f : m::saturate(a.alarm);
 
         const float3 up = m::normalizesafe(b.up, float3(0, 1, 0));
         const float3 axis = m::normalizesafe(b.head - b.gaster, float3(0, 0, 1));
@@ -473,6 +484,22 @@ namespace AntVis
                 AP_Push(f, Part::Gaster, pivot + bend(gw - pivot), fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
             }
             const float3* j = a.joints;
+            float3 js[RigLayout::JointsPerAnt];
+            if (a.asleep)
+            {
+                // schläft: Fühler angelegt; putzt/läuft der Körper (Bewegungsschicht) trotzdem, Beine ruhig stellen
+                float3 jr[RigLayout::JointsPerAnt];
+                RestJoints(4, s, jr);
+                const float3 headOff = b.head - (b.thorax + fwdT * (AntSim::AntShape::HeadToThorax * s));
+                const bool stillLegs = a.gaitMode == AntSim::GaitMode::Still;
+                for (int q = 0; q < RigLayout::JointsPerAnt; q++)
+                {
+                    bool antenna = q >= RigLayout::Legs * 3;
+                    float3 wv = b.thorax + side * jr[q].x + up * jr[q].y + fwdT * jr[q].z + (antenna ? headOff : float3(0, 0, 0));
+                    js[q] = antenna || !stillLegs ? wv : j[q];
+                }
+                j = js;
+            }
             for (int k = 0; k < RigLayout::Legs; k++)
             {
                 float3 hip = j[k * 3], knee = j[k * 3 + 1], foot = j[k * 3 + 2];
@@ -759,6 +786,8 @@ namespace AntVis
             }
             // Erregung (AntBio::excite, Alarm/Rekrutierung): erst ab 0,3 sichtbar, voll ab 0,8
             if (w.Bio.Length() > i) look.alarm = m::saturate((w.Bio[i].excite - 0.3f) * 2.0f);
+            // Schlaf (Aufgabenwahl, TaskState.asleep): Fühler angelegt, still; Königin hält ~90 Nickerchen am Tag
+            if (w.Ants.TaskState.Length() > i && w.Ants.TaskState[i].asleep != 0) look.asleep = true;
             // Trinken an der Wasserschale (Ernährung: role Drink, partner 3 = Wasserschale): klarer Tropfen am Mund
             const auto& foodState = w.Motion.Food.Food;
             if (foodState.Length() > i && foodState[i].role == AntSim::FoodRole::Drink && foodState[i].partner == 3) look.drinkWater = true;

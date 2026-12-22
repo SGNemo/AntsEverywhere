@@ -16,6 +16,7 @@
 
 namespace AntSim
 {
+    class Habitat;
     struct AntFood; // antsim/Nutrition.h
 
     /// Hilfsfunktionen des Ameisenverhaltens.
@@ -73,6 +74,9 @@ namespace AntSim
         float dt = 0.0f;
         float time = 0.0f;                 // Simulationszeit (s), für den Schlaf/Wach-Rhythmus
         NestDoors doors;
+        const Habitat* habitat = nullptr;  // [ReadOnly] Wärmefeld der festen Umgebung, nullptr = Temperatur nur nach Tiefe
+        byte larvaWarm = 0;                // Larven liegen in der Puppenkammer (AntStat::LarvaWarm)
+        byte roleAge = 0;                  // Lebenslauf an: Schwellen nach dem Alter der Rolle (Ant.age), siehe TaskRules::RoleDays
         /// 0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf, Gänge zu graben (Grab-Stopp).
         float digDemand = 0.0f;
         float digDemand2 = 0.0f; // dasselbe fürs Zweignest
@@ -170,6 +174,10 @@ namespace AntSim
         void Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder = false, int self = -1);
         /// Arbeitsteilung (TaskAlloc.cpp): Aufgabe beenden/wählen, schlafen/aufwachen. Etwa 1× je s je Ameise.
         void ChooseTask(Ant& a, int i, bool callow);
+        bool IsCold(int3 cell) const;
+        bool AtWall(int3 c);
+        void QueenSleep(Ant& a, int i, bool moving);
+        bool HasFood(int i, float fill) const;
         bool ForageStart(Ant& a, int i, float checkSec); // Paket I entscheidet über Kundschaften/Sammeln
         /// Wohin läuft eine ruhende Ameise mit dieser Aufgabe (TaskAlloc.cpp)? home = dort angekommen (bleibt).
         NativeArray<ushort> TaskField(const Ant& a, int i, NativeArray<ushort> fallback, int ci, bool& homeOverride);

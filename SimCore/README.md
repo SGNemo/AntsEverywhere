@@ -36,6 +36,9 @@ Alles daran ist fest gesetzt (kein Seed). `--set habitatOn=0` rechnet ohne Umgeb
 
 `--set roundGlass=1` (bei jedem Befehl) nimmt einen Glaszylinder mit gleicher Grundfläche und Höhe statt des Kastens
 (`GridInfo::CreateRound`; Spalten außerhalb gelten als Glas, wie die Lücke beim Anstecken).
+`SimCore/build/antsim aufgaben [--seed N] [--hours H]` misst die Aufgabenwahl: Zeitanteil je Aufgabe und Rolle, Hunger der
+Larven, Verhalten bei Kälte (Kälteprobe: `--set startWorkers=80 --set roomTemp=6 --set heatTemp=6 --set skipWinter=0`).
+
 `SimCore/build/antsim rund [--seed N] [--hours H]` prüft: nichts geht durch die Wölbung, Sandbilanz, Mesh liegt glatt am
 Glas. Dazu ein Bild `rund_seedN.ppm`: abgerollte Glaswand (Mitte = vorne) und Blick von oben.
 Lagen als Anteil 0..1 rechnet `GridInfo::PlaceXZ` in Spalten um, `WallDist` gibt den Abstand zum Glas (rund und eckig).

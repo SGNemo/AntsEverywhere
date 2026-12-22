@@ -96,16 +96,17 @@ namespace AntSim
         float body = s * s * s;
         float ref = p.refVolume * body;
         // Obergrenze des Fetts: Innendienst 8 J, erfahrene Sammlerinnen 2,5 J (Fett nimmt mit den Sammelgängen ab;
-        // nach 10 Gängen ganz, Bio.trips zählt die Futtersuche)
-        float fatMax = queen ? 4.0f * p.fatInside * body : math::lerp(p.fatInside, p.fatForager, math::saturate(b.trips / 10.0f));
+        // nach 10 Gängen ganz, Bio.trips zählt die Futtersuche). Wie Verbrauch und Kropf mit der Körpermasse (Größe³):
+        // eine kleine Gründungsarbeiterin (0,75) hat nur 42 % davon
+        float fatMax = (queen ? 4.0f * p.fatInside : math::lerp(p.fatInside, p.fatForager, math::saturate(b.trips / 10.0f))) * body;
         if (f.alive == 0 && queen) b.fat = math::max(b.fat, fatMax); // Königin: große Gründungsreserve
         if (f.alive == 0 && !queen && b.ageDays > p.fatOldAge)
         {
             // Die Ältesten der Startkolonie sind schon Sammlerinnen und haben ihr Fett abgebaut (Studien-Dokument: 2,5 J)
             b.trips = math::max(b.trips, 10.0f * math::saturate((b.ageDays - p.fatOldAge) / 30.0f));
-            fatMax = math::lerp(p.fatInside, p.fatForager, math::saturate(b.trips / 10.0f));
-            b.fat = math::min(b.fat, fatMax);
+            fatMax = math::lerp(p.fatInside, p.fatForager, math::saturate(b.trips / 10.0f)) * body;
         }
+        if (f.alive == 0 && !queen) b.fat = math::min(b.fat, fatMax); // neu angelegt (AntBio: 8 J): auf die eigene Obergrenze
         f.alive = 1;
 
         bool outside = AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
@@ -144,6 +145,14 @@ namespace AntSim
             f.crop -= ul;
             need -= ul * jPerUl;
             b.water += ul * book * p.waterPerUl; // die Flüssigkeit aus dem Kropf löscht auch Durst
+        }
+        // Hungernde (Fett unter der Hälfte) verbrennen auch eigenes Eiweiß (Beute im Kropf); so tötet reine Eiweißkost
+        // über die Kost (ColonyYear::DietFactor), nicht zusätzlich über Hunger
+        if (!queen && need > 0.0f && b.fat < 0.5f * fatMax && protein[i] > 0.0f && p.proteinEnergy > 0.0f)
+        {
+            float mg = math::min(protein[i], need / (p.proteinEnergy * book));
+            protein[i] -= mg;
+            need -= mg * p.proteinEnergy * book;
         }
         b.fat = math::max(0.0f, b.fat - need);
         // Mit gut gefülltem Kropf Fett aufbauen (bis zur Obergrenze der Rolle)
@@ -200,8 +209,10 @@ namespace AntSim
         float jitter = 0.8f + 0.4f * f.rng.NextFloat();
         int kind = 0, partner = -1;
         float timer = 0.0f;
-        // Durst zuerst: Wasserschale
-        if (b.water < 0.6f && habitat->InReach(HabitatItem::Water, a.cell) && habitat->Item(HabitatItem::Water).amount > 0.01f)
+        // Durst zuerst: Wasserschale; auch wer Wasser für die Brutkammer holt, trinkt hier
+        bool fetch = world != nullptr && a.state == AntState::Forage && i < world->Foraging.Minds.Length() && world->Foraging.Minds[i].want == ForageSource::Water &&
+                     world->Foraging.Minds[i].drank == 0;
+        if ((b.water < 0.6f || fetch) && habitat->InReach(HabitatItem::Water, a.cell) && habitat->Item(HabitatItem::Water).amount > 0.01f)
         {
             // Sammlerinnen nehmen dazu Wasser im Kropf mit und verteilen es im Nest (so kommt Wasser auch ohne Zucker hinein)
             float ul = (1.0f - b.water) / (p.waterPerUl * book) + (a.state == AntState::Forage ? math::max(0.0f, p.waterLoad * desired - f.crop) : 0.0f);

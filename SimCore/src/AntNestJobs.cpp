@@ -73,7 +73,6 @@ namespace AntSim
         int pupaBudget = freeNow + p.broodMin - stats[AntStat::Pupae]; // so viele dürfen sich jetzt noch verpuppen
         int eggs = 0, larvae = 0, pupae = 0;
         int pk = math::clamp(stats[AntStat::PupaChamber], 0, chambers.Length() - 1);
-        float4 pupaCh = chambers[pk], pupaSh = shapes[pk];
         Random moveRng((seed ^ (uint)(tick * (int64_t)0x9E3779B1LL)) | 1u);
         for (int b = 0; b < maxBrood; b++)
         {
@@ -92,8 +91,7 @@ namespace AntSim
             // Brut umlagern: Puppen in die Puppenkammer, Eier und Larven zur Königin in die Brutkammer
             // (zieht die Brutkammer um, wandert die Brut mit).
             else if (!hold && moveRng.NextFloat() < p.broodMoveRate * dt &&
-                     (br.stage == Brood::Pupa ? pupaCh.w > 0.0f && !ChamberUtil::Inside(br.cell, pupaCh, pupaSh)
-                                              : !ChamberUtil::Inside(br.cell, chambers[0], shapes[0])))
+                     TaskRules::BroodMisplaced(br.stage, br.cell, stats[AntStat::LarvaWarm] != 0, chambers, shapes, pk))
             {
                 int carrier = FindNurse(br.cell);
                 if (carrier > 0)
@@ -256,6 +254,7 @@ namespace AntSim
             if (a.state != AntState::Rest || a.age < p.callowAge || a.broodItem >= 0) continue;
             int3 d = math::abs(a.cell - at);
             if (math::cmax(d) > 6) continue;
+            if (tasks.Length() > i) { if (tasks[i].task == Task::BroodMove) return i; continue; } // wer die Aufgabe gewählt hat
             if (a.age < p.foragerAge) return i;
             if (old == 0) old = i;
         }
@@ -477,6 +476,18 @@ namespace AntSim
             }
         }
         stats[AntStat::PupaChamber] = pk;
+        // Wärme zieht zuerst die Puppen; ist die Brutkammer deutlich schlechter (zu kalt, zu trocken), folgen die Larven, wenn dort Platz ist.
+        // Eier bleiben bei der Königin.
+        int warm = 0;
+        if (pk > 0 && habitat != nullptr)
+        {
+            auto miss = [&](int k) { int3 c = int3(chambers[k].xyz()); return math::abs(habitat->GroundTemperature(c) - p.pupaTemp) + habitat->BroodDryness(c); };
+            bool now = stats[AntStat::LarvaWarm] != 0;
+            float gain = miss(0) - miss(pk);
+            bool room = now || info[pk].z + stats[AntStat::Larvae] * p.broodVolume <= info[pk].y;
+            warm = room && gain > (now ? 1.0f : 2.0f) * p.tempSwitch ? 1 : 0;
+        }
+        stats[AntStat::LarvaWarm] = warm;
 
         // 3. Weg-Wissen erneuern (Breitensuche durch die Gänge)
         //    Die vier Suchen schreiben in getrennte Felder und lesen nur: parallel, Ergebnis identisch.
@@ -636,25 +647,45 @@ namespace AntSim
 
     int NestFieldJob::Bfs(NativeArray<ushort> dist, NativeArray<int> queue, int n)
     {
-        int head = 0;
-        while (head < n)
+        // Ameisen laufen in alle 26 Richtungen, also muss auch der Weg schräge Schritte kennen (sonst gelten Tiere hinter einer
+        // schrägen Engstelle als eingeschlossen). Ein schräger Schritt kostet so viel wie der Umweg über die Achsen (2 oder 3):
+        // Entfernungen bleiben Zellen entlang der Achsen, Diagonalen zählen nur, wo es keinen geraden Weg gibt.
+        // Buckets nach Entfernung (Dial); queue sammelt jede erreichte Zelle genau einmal.
+        std::vector<int> bucket[4];
+        for (int k = 0; k < n; k++) bucket[0].push_back(queue[k]);
+        size_t open = bucket[0].size();
+        for (int dq = 0; open > 0 && dq < AntSystem::Far - 3; dq++)
         {
-            int qi = queue[head++];
-            int3 q = grid.Coord(qi);
-            int d = dist[qi] + 1;
-            if (d >= AntSystem::Far) continue;
-            // Zu enge Stellen bekommen eine Entfernung, aber kein Weg führt durch sie hindurch.
-            if (d > 1 && !Passable(q)) continue;
-            for (int f = 0; f < 6; f++)
+            std::vector<int>& now = bucket[dq & 3];
+            for (size_t h = 0; h < now.size(); h++)
             {
-                int3 r = q + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 1, 0) :
-                              f == 3 ? int3(0, -1, 0) : f == 4 ? int3(0, 0, 1) : int3(0, 0, -1));
-                if (!Inside(r)) continue;
-                int ri = grid.Index(r);
-                if (dist[ri] <= d || n >= queue.Length()) continue;
-                dist[ri] = (ushort)d;
-                queue[n++] = ri;
+                int qi = now[h];
+                if (dist[qi] != dq) continue; // inzwischen näher erreicht
+                int3 q = grid.Coord(qi);
+                // Zu enge Stellen bekommen eine Entfernung, aber kein Weg führt durch sie hindurch.
+                if (dq > 0 && !Passable(q)) continue;
+                for (int dz = -1; dz <= 1; dz++)
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int cost = math::abs(dx) + math::abs(dy) + math::abs(dz);
+                    if (cost == 0) continue;
+                    int3 r = q + int3(dx, dy, dz);
+                    if (!Inside(r)) continue;
+                    int ri = grid.Index(r), d = dq + cost;
+                    if (dist[ri] <= d) continue;
+                    if (dist[ri] == AntSystem::Far)
+                    {
+                        if (n >= queue.Length()) continue;
+                        queue[n++] = ri;
+                    }
+                    dist[ri] = (ushort)d;
+                    bucket[d & 3].push_back(ri);
+                    open++;
+                }
             }
+            open -= now.size();
+            now.clear();
         }
         return n;
     }

@@ -44,14 +44,15 @@ namespace AntSim
         float sugarEnergy = 5.6f;       // J je µl einer 1-molaren Zuckerlösung
         float restPower = 0.26f;        // Ruhestoffwechsel in J je Kolonietag bei 25 °C (3 µW)
         float walkFactor = 7.0f;        // Laufen kostet so viel mehr als Ruhe
-        float walkDuty = 0.25f;         // Sim-Ameisen laufen fast ununterbrochen, echte nur einen Teil der Zeit: so viel der
-                                        // Laufkosten wird gebucht (ergibt die Tagesbedarfe 0,4 J innen / 0,65 J Sammlerin)
+        float walkDuty = 0.2f;          // Sim-Ameisen laufen fast ununterbrochen, echte nur einen Teil der Zeit: so viel der
+                                        // Laufkosten wird gebucht (abgeglichen: hungernde Sammlerin stirbt nach 9–10 Tagen)
         float metabQ10 = 2.07f;         // Verbrauch je +10 °C
         float emptyThrottle = 0.333f;   // Innendienst mit leerem Kropf spart: Verbrauch auf diesen Anteil
         float fatInside = 8.0f;         // Fettreserve (J), bis zu der Innendienst-Tiere aufbauen
         float fatForager = 2.5f;        // dasselbe für Sammlerinnen
         float fatShed = 0.8f;           // Sammlerin mit mehr Fett als fatForager baut so viele J je Kolonietag ab (Annahme)
         float fatOldAge = 100.0f;       // Starttiere ab diesem Alter (Tage) sind schon Sammlerinnen: Fett wie nach 10 Gängen, voll 30 Tage später (Annahme)
+        float proteinEnergy = 8.5f;     // J je mg Eiweiß, wenn Hungernde es verbrennen (17 J/mg, etwa halb verwertet; Annahme)
         float insideTrips = 3.0f;       // bis zu so vielen Sammelgängen gilt ein Tier als Innendienst (spart mit leerem Kropf)
         float waterLoad = 0.5f;         // an der Wasserschale füllt eine Sammlerin den Kropf bis zu diesem Anteil des Wunschvolumens mit Wasser
         float fatGain = 1.0f;           // so viele J je Kolonietag baut ein Tier mit gut gefülltem Kropf als Fett auf (Annahme)

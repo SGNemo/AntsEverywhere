@@ -130,7 +130,9 @@ void UAntHabitatComponent::MakeDish(FDish& D, const TCHAR* Name, bool bBig, UMat
 	D.bStone = Stone != nullptr;
 	D.BakedInnerR = bBig ? 0.7f : 0.3f;
 	D.Bottom = AddPart(*FString::Printf(TEXT("Schale_%s"), Name), Stone ? Stone : CylMesh.Get(), Stone ? nullptr : DishMat);
-	D.Liquid = AddPart(*FString::Printf(TEXT("Fluessigkeit_%s"), Name), CylMesh, LiquidMat, false);
+	UStaticMesh* Level = Stone ? Deko->LoadPart(bBig ? TEXT("SM_Spiegel_Wasser") : TEXT("SM_Spiegel_Zucker")) : nullptr;
+	D.bMirror = Level != nullptr; // gewölbter Wasserspiegel mit eigenem Material statt Zylinder
+	D.Liquid = AddPart(*FString::Printf(TEXT("Fluessigkeit_%s"), Name), Level ? Level : CylMesh.Get(), Level ? nullptr : LiquidMat, false);
 	if (D.bStone) return;
 	for (int32 i = 0; i < RimSegments; i++) D.Rim.Add(AddPart(*FString::Printf(TEXT("Schale_%s_Rand%d"), Name, i), BoxMesh, DishMat));
 }
@@ -167,15 +169,15 @@ void UAntHabitatComponent::BuildParts()
 	for (int32 i = 0; i < MaxPreySlots * PreyPieces; i++) Prey.Add(AddPart(*FString::Printf(TEXT("Beute%d_%d"), i / PreyPieces, i % PreyPieces), SphMesh, PreyMat));
 	PreyShown.Init(-1.f, MaxPreySlots);
 	// Blattlauspflanze: Stängel und Blätter (Blätter nur als Bild; die Läuse zeichnet die Lebewesen-Komponente)
-	UStaticMesh* Stalk = Deko->LoadPart(TEXT("SM_Staengel"));
-	UStaticMesh* Shoot = Deko->LoadPart(TEXT("SM_Triebspitze"));
-	bRealPlant = Stalk && Shoot;
-	PlantStem = AddPart(TEXT("Pflanze_Staengel"), bRealPlant ? Stalk : CylMesh.Get(), PlantMat);
-	PlantTip = AddPart(TEXT("Pflanze_Spitze"), bRealPlant ? Shoot : SphMesh.Get(), bRealPlant ? nullptr : PlantMat);
+	UStaticMesh* Nettle = Deko->LoadPart(TEXT("SM_Laeusepflanze")); // ganze Brennnessel, unten gerader Stängel für die Läuse
+	bRealPlant = Nettle != nullptr;
+	PlantStem = AddPart(TEXT("Pflanze_Staengel"), bRealPlant ? Nettle : CylMesh.Get(), bRealPlant ? nullptr : PlantMat);
+	if (!bRealPlant) PlantTip = AddPart(TEXT("Pflanze_Spitze"), SphMesh, PlantMat);
 	for (int32 i = 0; i < (bRealPlant ? 0 : 6); i++) PlantLeaves.Add(AddPart(*FString::Printf(TEXT("Pflanze_Blatt%d"), i), SphMesh, PlantMat));
 	if (bHeatMat)
 	{
 		HeatMat = AddPart(TEXT("Heizmatte"), BoxMesh, MatMat, false);
+		HeatRound = Deko->LoadPart(TEXT("SM_Heizmatte_rund"));
 		HeatGlow = UMaterialInstanceDynamic::Create(MatMat ? MatMat : BasicMat.Get(), this);
 		HeatMat->SetMaterial(0, HeatGlow);
 	}
@@ -317,9 +319,9 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	}
 	if (bRealPlant)
 	{
-		// Stängel ist 4,2 cm hoch und 1,5 mm dick (Radius) gebacken; die beblätterte Triebspitze wächst oben heraus
-		PlantStem->SetRelativeTransform(Deko->Place(FQuat::Identity, PlantUe, FVector(StemR / 0.15f, StemR / 0.15f, PlantHeight / 4.2f)));
-		PlantTip->SetRelativeTransform(Deko->Place(FQuat::Identity, PlantUe + FVector(0, 0, PlantHeight - 0.7f), FVector(1.f)));
+		// Gebacken mit 1,5 mm Stängelradius und 6 cm Höhe; die Läuse sitzen auf den unteren 2,5 cm
+		const float S = StemR / 0.15f;
+		PlantStem->SetRelativeTransform(Deko->Place(FQuat::Identity, PlantUe, FVector(S, S, 1.f)));
 	}
 	else if (PlantStem && PlantTip)
 	{
@@ -343,9 +345,27 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	{
 		// außen an der Seitenscheibe der Wärmeseite (Sim ±x = Unreal ±Y), so hoch wie die Erde
 		const float Wd = g.WallHi(0) * g.cell, Dp = g.size.z * g.cell, SoilH = W.Soil.SoilTop * g.cell;
-		HeatMat->SetRelativeLocation(SimSpace::ToUE(float3(HeatSideSign * (Wd * 0.5f + 0.4f), SoilH * 0.45f, 0.f)));
-		HeatMat->SetRelativeScale3D(FVector(Dp * (g.Round() ? 0.25f : 0.7f), 0.15f, // rundes Glas: schmal, sonst stehen die Kanten ab
-			 SoilH * 0.7f) / BasicSize);
+		UStaticMesh* const Shape = g.Round() && HeatRound ? HeatRound.Get() : BoxMesh.Get();
+		if (HeatMat->GetStaticMesh() != Shape)
+		{
+			HeatMat->SetStaticMesh(Shape);
+			HeatMat->SetMaterial(0, HeatGlow);
+		}
+		if (Shape != BoxMesh)
+		{
+			// rundes Glas: Matte folgt der Wölbung (gebacken links, Mitte = Achse des Glases, Innenradius 8,77 cm)
+			const AntSim::float2 Ax = g.Axis(0.f);
+			const float S = g.roundR * g.cell / 8.77f;
+			const FQuat Turn(FVector::UpVector, HeatSideSign > 0.f ? PI : 0.f);
+			HeatMat->SetRelativeTransform(Deko->Place(Turn, CellToUe(W, Ax.x, 0.f, Ax.y), FVector(S, S, 1.f)));
+		}
+		else
+		{
+			HeatMat->SetRelativeRotation(FRotator(0.f, 0.f, 0.f));
+			HeatMat->SetRelativeLocation(SimSpace::ToUE(float3(HeatSideSign * (Wd * 0.5f + 0.4f), SoilH * 0.45f, 0.f)));
+			HeatMat->SetRelativeScale3D(FVector(Dp * (g.Round() ? 0.25f : 0.7f), 0.15f, // rundes Glas: schmal, sonst stehen die Kanten ab
+				 SoilH * 0.7f) / BasicSize);
+		}
 	}
 }
 
@@ -379,6 +399,13 @@ void UAntHabitatComponent::UpdateFill(const AntSim::SimWorld& W)
 		const float Full = FMath::Max(0.02f, D->Depth - 0.05f + (D->bLevel ? 0.f : D->RimUp * 0.5f)); // ab Schalenboden (0,5 mm dick)
 		const float H = FMath::Max(0.01f, Full * D->Fill);
 		D->Liquid->SetVisibility(bShown && D->Fill > 0.005f);
+		if (D->bMirror)
+		{
+			// Spiegel in Höhe des Pegels; die Mulde wird nach unten enger
+			const float S = D->InnerR / D->BakedInnerR * FMath::Pow(FMath::Clamp(H / Full, 0.02f, 1.f), 1.f / 6.f);
+			D->Liquid->SetRelativeTransform(Deko->Place(FQuat::Identity, D->Ue + FVector(0, 0, H - Full - 0.01f), FVector(S, S, 1.f)));
+			continue;
+		}
 		D->Liquid->SetRelativeLocation(D->Ue + FVector(0, 0, -D->Depth + 0.05f + H * 0.5f));
 		const float R = D->InnerR * (D->bStone ? 1.04f : 1.f); // unrunde Steinmulde: Flüssigkeit reicht bis in die Wand
 		D->Liquid->SetRelativeScale3D(FVector(2.f * R, 2.f * R, H) / BasicSize);
