@@ -19,17 +19,16 @@ namespace AntSim
             if (a.state == AntState::Unborn || a.state == AntState::Rest || a.state == AntState::Queen) continue;
             int k = tg.Index(a.cell);
             if (count[k] < 255) { count[k] = (byte)(count[k] + 1); at[i] = k; }
-            if (who.IsCreated()) { who[k] = i; dir[i] = math::normalizesafe(float2(a.heading.x, a.heading.z)); }
+            if (seen.IsCreated() && math::any(a.cell != a.prev)) seen[k * TrafficFlow::Dirs + TrafficFlow::Dir(float2(a.heading.x, a.heading.z))] = now;
         }
     }
 
-    bool TrafficPush::Oncoming(const TrafficFlow& f, const TrafficGrid& tg, int self, int3 n, float3 dir)
+    bool TrafficPush::Oncoming(const TrafficFlow& f, const TrafficGrid& tg, int3 n, float3 dir)
     {
-        int k = tg.Index(n);
-        int j = f.who[k];
-        if (j < 0 || j == self || j >= f.at.Length() || f.at[j] != k) return false;
-        float2 d = math::normalizesafe(float2(dir.x, dir.z));
-        return math::dot(d, f.dir[j]) < -0.5f; // kommt ihr entgegen (mehr als 120° gegeneinander)
+        int k = tg.Index(n) * TrafficFlow::Dirs, back = TrafficFlow::Dir(float2(-dir.x, -dir.z));
+        for (int o = -1; o <= 1; o++)
+            if (f.now - f.seen[k + ((back + o) & (TrafficFlow::Dirs - 1))] < f.hold) return true;
+        return false;
     }
 
     float TrafficPush::Chance(const TrafficParams& t, const GridInfo& g, const NativeArray<byte>& cells, int3 n, float3 dir)
@@ -47,6 +46,6 @@ namespace AntSim
                 if (!g.InBounds(q) || cells[g.Index(q)] != CellType::Air) break;
                 width++;
             }
-        return t.push * math::min(1.0f, t.pushWidth / (float)width);
+        return t.push * math::min(1.0f, t.pushWidth * t.pushWidth / (float)(width * width));
     }
 }

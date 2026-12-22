@@ -133,7 +133,7 @@ namespace AntSim
         a.carryTime = 0.0f;
         a.foodTrip = 0;
         m.guide = ForageGuide::None; m.first = ForageGuide::None;
-        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.lost = 0; m.pull = 0.0f; m.source = -1;
+        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.pushed = 0; m.lost = 0; m.pull = 0.0f; m.source = -1;
         m.encounters = 0.0f;
         m.visited = 0;
         m.want = ForageSource::Sugar;
@@ -399,14 +399,14 @@ namespace AntSim
             if (knows)
             {
                 if (math::dot(d[k], goal) < 0.0f) continue;
-                if (m.forkCool > 30 && math::dot(d[k], h) < 0.5f) continue; // erst in den gewählten Ast hinein, danach der stärksten Spur nach
+                if (m.forkCool > 30 && m.pushed == 0 && math::dot(d[k], h) < 0.5f) continue; // erst in den gewählten Ast hinein, danach der stärksten Spur nach
             }
             else if (!atExit)
             {
                 // Die Spur hat keine Richtung; dass sie vom Nest weg soll, weiß sie aus der Wegintegration
                 if (fromNest > 8.0f && math::dot(d[k], away) < -0.25f) continue;
                 if (math::dot(d[k], h) < -0.2f) continue;
-                if (m.forkCool > 30 && math::dot(d[k], h) < 0.5f) continue; // erst in den gewählten Ast hinein, danach der stärksten Spur nach
+                if (m.forkCool > 30 && m.pushed == 0 && math::dot(d[k], h) < 0.5f) continue; // erst in den gewählten Ast hinein, danach der stärksten Spur nach
             }
             v[k] = 0.5f * (SmellAt(p + d[k] * 6.0f) + SmellAt(p + d[k] * 12.0f));
         }
@@ -427,7 +427,16 @@ namespace AntSim
         }
         int pick = b1;
         m.commit = 3;
-        if (b2 >= 0 && m.forkCool <= 0)
+        if (b2 >= 0 && m.pushed != 0)
+        {
+            // Zusammenstoß an der Gabel: die Entgegenkommende drängt sie in den anderen Ast (Dussutour 2004)
+            bool strong = math::dot(d[b1], h) >= math::dot(d[b2], h);
+            pick = strong ? b2 : b1;
+            m.pushed = 0;
+            m.commit = 8;
+            m.forkCool = 40;
+        }
+        else if (b2 >= 0 && m.forkCool <= 0)
         {
             ForagingSettings f = s;
             if (knows) f.naiveCap = 1.0f; // die Kappung gilt nur für Unerfahrene
@@ -504,6 +513,7 @@ namespace AntSim
             ForagerMind& r = minds[i];
             if (high) { r.dir = float3(0.0f, -1.0f, 0.0f); r.pull = 3.0f; r.commit = 0; return; }
             if (r.forkCool > 0) r.forkCool--;
+            if (r.pushed > 0) r.pushed--;
             if (--r.commit > 0) return;
             // Heim nach Wegintegration, auf einer Spur bleibt sie dabei
             float3 home3 = grid.Toward(c, float3(doors.Home(grid, c, a.threshold))) - float3(c); home3.y = 0.0f;
@@ -557,6 +567,7 @@ namespace AntSim
             return;
         }
         if (m.forkCool > 0) m.forkCool--;
+        if (m.pushed > 0) m.pushed--;
         if (m.guide == ForageGuide::Memory)
         {
             float3 to = float3(a.foodMem);

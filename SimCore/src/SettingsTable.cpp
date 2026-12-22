@@ -215,6 +215,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "motion.trafficWait") { motion.trafficWait = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.trafficPush") { motion.trafficPush = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.trafficPushWidth") { motion.trafficPushWidth = (float)std::atof(v.c_str()); return true; }
+    if (k == "motion.trafficPushTime") { motion.trafficPushTime = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.meander") { motion.meander = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.meanderWave") { motion.meanderWave = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.wander") { motion.wander = (float)std::atof(v.c_str()); return true; }
@@ -815,6 +816,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "trafficWait") { motion.trafficWait = (float)std::atof(v.c_str()); return true; }
     if (k == "trafficPush") { motion.trafficPush = (float)std::atof(v.c_str()); return true; }
     if (k == "trafficPushWidth") { motion.trafficPushWidth = (float)std::atof(v.c_str()); return true; }
+    if (k == "trafficPushTime") { motion.trafficPushTime = (float)std::atof(v.c_str()); return true; }
     if (k == "meander") { motion.meander = (float)std::atof(v.c_str()); return true; }
     if (k == "meanderWave") { motion.meanderWave = (float)std::atof(v.c_str()); return true; }
     if (k == "wander") { motion.wander = (float)std::atof(v.c_str()); return true; }
@@ -1418,6 +1420,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "motion.trafficWait") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficWait); out = b; return true; }
     if (k == "motion.trafficPush") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficPush); out = b; return true; }
     if (k == "motion.trafficPushWidth") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficPushWidth); out = b; return true; }
+    if (k == "motion.trafficPushTime") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficPushTime); out = b; return true; }
     if (k == "motion.meander") { std::snprintf(b, sizeof b, "%g", (double)motion.meander); out = b; return true; }
     if (k == "motion.meanderWave") { std::snprintf(b, sizeof b, "%g", (double)motion.meanderWave); out = b; return true; }
     if (k == "motion.wander") { std::snprintf(b, sizeof b, "%g", (double)motion.wander); out = b; return true; }
@@ -2018,6 +2021,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "trafficWait") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficWait); out = b; return true; }
     if (k == "trafficPush") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficPush); out = b; return true; }
     if (k == "trafficPushWidth") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficPushWidth); out = b; return true; }
+    if (k == "trafficPushTime") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficPushTime); out = b; return true; }
     if (k == "meander") { std::snprintf(b, sizeof b, "%g", (double)motion.meander); out = b; return true; }
     if (k == "meanderWave") { std::snprintf(b, sizeof b, "%g", (double)motion.meanderWave); out = b; return true; }
     if (k == "wander") { std::snprintf(b, sizeof b, "%g", (double)motion.wander); out = b; return true; }
@@ -2621,6 +2625,7 @@ std::vector<std::string> SettingNames()
         "motion.trafficWait",
         "motion.trafficPush",
         "motion.trafficPushWidth",
+        "motion.trafficPushTime",
         "motion.meander",
         "motion.meanderWave",
         "motion.wander",
@@ -3230,6 +3235,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "trafficWait = " "%g" "\n", (double)motion.trafficWait); r += b;
     std::snprintf(b, sizeof b, "trafficPush = " "%g" "\n", (double)motion.trafficPush); r += b;
     std::snprintf(b, sizeof b, "trafficPushWidth = " "%g" "\n", (double)motion.trafficPushWidth); r += b;
+    std::snprintf(b, sizeof b, "trafficPushTime = " "%g" "\n", (double)motion.trafficPushTime); r += b;
     std::snprintf(b, sizeof b, "meander = " "%g" "\n", (double)motion.meander); r += b;
     std::snprintf(b, sizeof b, "meanderWave = " "%g" "\n", (double)motion.meanderWave); r += b;
     std::snprintf(b, sizeof b, "wander = " "%g" "\n", (double)motion.wander); r += b;

@@ -1116,18 +1116,17 @@ namespace AntSim
                 for (int k = 0; k < Traffic.Length(); k++) Traffic[k] = 0;
                 trafficAt = NativeArray<int>(colony->Ants.Length());
                 for (int k = 0; k < trafficAt.Length(); k++) trafficAt[k] = -1;
-                trafficWho = NativeArray<int>(TrafficGrid.Count());
-                for (int k = 0; k < trafficWho.Length(); k++) trafficWho[k] = -1;
-                trafficDir = NativeArray<float2>(colony->Ants.Length());
-                for (int k = 0; k < trafficDir.Length(); k++) trafficDir[k] = float2(0.0f, 0.0f);
+                trafficSeen = NativeArray<int>(TrafficGrid.Count() * TrafficFlow::Dirs);
+                for (int k = 0; k < trafficSeen.Length(); k++) trafficSeen[k] = -1000000;
+                trafficNow = 0;
             }
             TrafficCountJob tj;
             tj.tg = TrafficGrid;
             tj.ants = colony->Ants;
             tj.count = Traffic;
             tj.at = trafficAt;
-            tj.who = trafficWho;
-            tj.dir = trafficDir;
+            tj.seen = trafficSeen;
+            tj.now = ++trafficNow;
             Schedule(tj, "TrafficCountJob");
         }
     }
@@ -1146,12 +1145,19 @@ namespace AntSim
         return t;
     }
 
+    TrafficFlow AntMotion::Flow() const
+    {
+        TrafficFlow f;
+        f.seen = trafficSeen; f.now = trafficNow;
+        if (Settings != nullptr) f.hold = math::max(1, (int)math::round(Settings->trafficPushTime / SimWorld::TickSeconds));
+        return f;
+    }
+
     void AntMotion::DisposeTraffic()
     {
         if (Traffic.IsCreated()) Traffic.Dispose();
         if (trafficAt.IsCreated()) trafficAt.Dispose();
-        if (trafficWho.IsCreated()) trafficWho.Dispose();
-        if (trafficDir.IsCreated()) trafficDir.Dispose();
+        if (trafficSeen.IsCreated()) trafficSeen.Dispose();
     }
 
     void AntMotion::ScheduleBodies(float dt, AntSystem* colony, SoilSystem* soil)
