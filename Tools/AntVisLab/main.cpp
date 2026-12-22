@@ -274,7 +274,7 @@ namespace
         return 0;
     }
 
-    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 400; bool year = false; };
+    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; };
 
     Opt Parse(int argc, char** argv, int start)
     {

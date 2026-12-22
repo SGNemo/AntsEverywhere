@@ -15,6 +15,7 @@ namespace Deko
 		"SM_Rindenkruemel_A", "SM_Rindenkruemel_B",
 		"SM_Moos_A", "SM_Moos_B", "SM_Moos_C", "SM_Moos_D",
 		"SM_Calathea_A", "SM_Calathea_B", "SM_Farn", "SM_Klee_A", "SM_Klee_B", "SM_Klee_C", "SM_Klee_D", "SM_Blattpflanze",
+		"SM_Laub_A", "SM_Laub_B", "SM_Laub_C", "SM_Laub_D",
 		"SM_Krume_A", "SM_Krume_B" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
@@ -23,6 +24,7 @@ namespace Deko
 		"rinde", "rinde",
 		"moos", "moos", "moos", "moos",
 		"calathea", "calathea", "farn", "klee", "klee", "klee", "klee", "blattpflanze",
+		"laub", "laub", "laub", "laub",
 		"krume", "krume" };
 
 	namespace
@@ -186,36 +188,41 @@ namespace Deko
 		const float NestX = (float)w.Habitat.Nest.x, NestZ = (float)w.Habitat.Nest.z;
 		auto NestDist = [&](float cx, float cz) { return m::length(float2(cx - NestX, cz - NestZ)); };
 		const AntSim::HabitatItem& Stem = w.Habitat.Item(AntSim::HabitatItem::Plant);
-		const float Step = 3.4f;
+		// Kuppen und Senken im Polster: Höhe und Farbe wechseln weich über 2–4 cm, wie bei gewachsenem Moos
+		auto Hummock = [](float cx, float cz) { return 0.5f + 0.5f * AntSim::noise::cnoise(float2(cx * 0.075f + 11.0f, cz * 0.075f + 5.0f)); };
+		const float Step = 2.7f;
 		for (float cz = 1.5f; cz < D; cz += Step)
 			for (float cx = 1.5f; cx < W; cx += Step)
 			{
 				const float fx = (cx + rng.Range(-1.6f, 1.6f)) / W, fz = (cz + rng.Range(-1.6f, 1.6f)) / D;
 				const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
 				const float f = MossAt(fx, fz);
-				const float s = (0.5f + 0.42f * f) * (0.8f + 0.4f * r2);
+				const float s = (0.24f + 0.40f * f) * (0.75f + 0.4f * r2) * (0.75f + 0.6f * Hummock(cx, cz));
 				// am Glas nur die Triebspitzen: die drückt das Material an die Scheibe (M_Deko_moos)
 				const float2 a0 = gr.At(fx, fz), at = gr.Keep(a0.x, a0.y, 3.6f * s);
 				const float x = at.x, z = at.y;
-				if (f < 0.12f + 0.45f * r1 || NestDist(x, z) < 24.0f) continue;
+				if (f < 0.04f + 0.55f * r1 * r1 || NestDist(x, z) < 24.0f) continue;
 				if (!gr.Free(x, z, 1.2f)) continue;
 				if (m::length(float2(x - Stem.pos.x, z - Stem.pos.z)) < 5.0f) continue;
-				out.push_back(Place(gr, MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, m::saturate(0.5f + 0.5f * AntSim::noise::cnoise(float2(x * 0.06f, z * 0.06f + 40.0f)) + 0.25f * (r2 - 0.5f)), 0.45f * s, 0.8f, 0.02f));
+				out.push_back(Place(gr, MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, m::saturate(0.42f + 0.65f * AntSim::noise::cnoise(float2(x * 0.06f, z * 0.06f + 40.0f)) + 0.5f * (r2 - 0.5f)), 0.45f * s, 0.8f, 0.02f));
 			}
 
-		// ---- Kies: 1,5–3,5 mm, halb eingesunken, am Rand einzelne Körner
-		for (int i = 0; i < 16000; i++)
+		// ---- Kies: 1–2,5 mm, dicht geschüttet, am Rand einzelne Körner
+		for (int i = 0; i < 42000; i++)
 		{
 			const float fx = rng.Next(), fz = rng.Next();
 			const float2 at = gr.At(fx, fz);
 			const float x = at.x, z = at.y;
 			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
 			const float f = GravelAt(fx, fz);
-			if (r1 > f * f * 0.9f + 0.012f || NestDist(x, z) < 18.0f) continue;
+			if (r1 > f * f * 0.9f + 0.006f || NestDist(x, z) < 18.0f) continue;
 			if (!gr.Free(x, z, 0.8f)) continue;
-			const float size = 0.13f + 0.2f * r2 * r2 * r2 + 0.05f * f;
+			const float size = 0.10f + 0.13f * r2 * r2 * r2 + 0.05f * f;
 			if (gr.Edge(x, z) < size * 5.5f) continue;
-			Inst g = Place(gr, r3 < 0.62f ? KiesA : r3 < 0.82f ? KiesB : KiesC, x, z, r4 * TwoPi, size, r5, size * 0.6f, 0.7f, size * 0.06f);
+			Inst g = Place(gr, r3 < 0.62f ? KiesA : r3 < 0.82f ? KiesB : KiesC, x, z, r4 * TwoPi, size, m::saturate(0.25f + 0.85f * r5), size * 0.6f, 0.7f, size * 0.06f);
+			if (f > 0.75f) g.pos.y += size * 0.38f * r5; // zweite Lage
+			// Körner liegen kreuz und quer, nicht alle flach
+			g.up = m::normalize(g.up + float3(r1 * 40.0f - std::floor(r1 * 40.0f) - 0.5f, 0.0f, r2 * 40.0f - std::floor(r2 * 40.0f) - 0.5f) * 1.1f);
 			out.push_back(g);
 		}
 
@@ -235,7 +242,7 @@ namespace Deko
 		}
 
 		// ---- Rindenstückchen
-		for (int i = 0; i < 420; i++)
+		for (int i = 0; i < 2600; i++)
 		{
 			const float fx = rng.Next(), fz = rng.Next();
 			const float2 at = gr.At(fx, fz);
@@ -243,10 +250,82 @@ namespace Deko
 			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
 			const float clump = 0.5f + 0.5f * AntSim::noise::cnoise(float2(x * 0.05f + 9.0f, z * 0.05f + 77.0f));
 			const float back = 0.35f + 0.65f * fz;
-			if (r1 > clump * back * 0.55f || GravelAt(fx, fz) > 0.4f || NestDist(x, z) < 22.0f) continue;
-			const float size = 0.22f + 0.55f * r2 * r2;
-			if (!gr.Free(x, z, 1.5f) || gr.Edge(x, z) < size * 6.0f) continue;
-			out.push_back(Place(gr, RindenkruemelA + (r3 > 0.5f ? 1 : 0), x, z, r4 * TwoPi, size, r5, size * 0.15f, 1.0f, 0.0f));
+			if (r1 > clump * back * 0.42f || GravelAt(fx, fz) > 0.4f || NestDist(x, z) < 22.0f) continue;
+			const float size = 0.12f + 0.55f * r2 * r2 * r2;
+			if (!gr.Free(x, z, 1.0f) || gr.Edge(x, z) < size * 6.0f) continue;
+			// dazwischen einzelne dünne Holzfasern
+			const int mesh = r3 < 0.12f ? ZweigC : r3 < 0.56f ? RindenkruemelA : RindenkruemelB;
+			const float scale = mesh == ZweigC ? 0.16f + 0.2f * r2 : size;
+			if (gr.Edge(x, z) < scale * (mesh == ZweigC ? 11.0f : 6.0f)) continue;
+			out.push_back(Place(gr, mesh, x, z, r4 * TwoPi, scale, r5, size * 0.15f, 1.0f, 0.0f));
+		}
+
+		// ---- Falllaub: trockene Blätter unter und neben den Pflanzen, flach auf der Erde
+		for (int i = 0; i < 260; i++)
+		{
+			const float fx = rng.Next(), fz = rng.Next();
+			const float2 at = gr.At(fx, fz);
+			const float x = at.x, z = at.y;
+			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
+			const float moss = MossAt(fx, fz);
+			const float want = (0.1f + 0.9f * fz) * (moss > 0.05f && moss < 0.7f ? 0.55f : 0.16f);
+			const float size = 0.45f + 0.65f * r2;
+			if (r1 > want || GravelAt(fx, fz) > 0.6f || NestDist(x, z) < 34.0f || !gr.Free(x, z, size * 5.0f) || gr.Edge(x, z) < size * 5.0f) continue;
+			out.push_back(Place(gr, LaubA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, size, r5, 0.08f, 1.0f, -0.015f));
+		}
+
+		// ---- Um jeden Stein liegt angeschwemmte Erde, am großen wächst Moos hoch: sonst sieht er hingelegt aus
+		auto Ring = [&](float cx, float cz, float radius)
+		{
+			const int n = (int)(radius * 14.0f);
+			for (int i = 0; i < n; i++)
+			{
+				const float a = TwoPi * rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
+				float l = radius + 1.0f;
+				while (l > 1.0f && !gr.solid[(size_t)gr.Column(cx + l * std::cos(a), cz + l * std::sin(a))]) l -= 0.5f;
+				l += 0.3f + 2.2f * r2 * r2;
+				const float x = cx + l * std::cos(a), z = cz + l * std::sin(a);
+				if (!gr.Inside(x, z) || gr.solid[(size_t)gr.Column(x, z)]) continue;
+				const float size = 0.06f + 0.10f * r3 * r3;
+				if (gr.Edge(x, z) < size * 7.0f) continue;
+				out.push_back(Place(gr, KrumeA + (r4 > 0.5f ? 1 : 0), x, z, r5 * TwoPi, size, r3, size * 0.4f, 0.6f, 0.0f));
+			}
+		};
+		for (int kind : { AntSim::HabitatItem::SugarWater, AntSim::HabitatItem::Water, AntSim::HabitatItem::Protein })
+			if (w.Habitat.Item(kind).kind == kind) Ring(w.Habitat.Item(kind).pos.x + 0.5f, w.Habitat.Item(kind).pos.z + 0.5f, w.Habitat.Item(kind).half.x + 1.0f);
+		for (size_t k = 0; k < w.Habitat.Deco.size(); k++)
+		{
+			const AntSim::DecoItem& d = w.Habitat.Deco[k];
+			if (d.shape > RindeB) continue;
+			const float cx = (float)d.cell.x + 0.5f, cz = (float)d.cell.z + 0.5f;
+			Ring(cx, cz, d.radius);
+			if (d.shape != SteinPlatte || k >= w.Habitat.DecoBodies.size()) continue;
+			// Moosinseln und Erde oben auf der Platte, hinten mehr; Höhe aus der sichtbaren Form
+			for (int i = 0; i < 3200; i++)
+			{
+				const float dx = rng.Range(-d.radius, d.radius), dz = rng.Range(-d.radius, d.radius);
+				const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
+				const float f = 0.75f * AntSim::noise::cnoise(float2(dx * 0.11f + 3.0f, dz * 0.11f + 21.0f)) + dz / d.radius * 0.9f - dx / d.radius * 0.35f + 0.02f;
+				if (f < 0.12f + 0.16f * r1) continue;
+				const float x = cx + dx, z = cz + dz;
+				float y = (float)d.cell.y + 14.0f, dist = 1.0f; float3 nrm(0, 1, 0);
+				bool hit = false;
+				for (int q = 0; q < 60 && !hit; q++)
+				{
+					if (w.Habitat.DecoBodies[k].Distance(float3(x, y, z), dist, nrm)) { if (dist < 0.06f) { hit = true; break; } y -= m::max(0.05f, 0.7f * dist); }
+					else y -= 1.0f;
+				}
+				if (!hit || nrm.y < 0.6f || y < (float)d.cell.y + 1.0f) continue;
+				const bool moos = r2 < 0.30f + f;
+				Inst q;
+				q.mesh = moos ? MoosA + (int)(r3 * 3.999f) : KrumeA + (r3 > 0.5f ? 1 : 0);
+				q.scale = moos ? 0.20f + 0.22f * m::saturate(f) + 0.08f * r4 : 0.05f + 0.07f * r4;
+				q.pos = gr.World(x, y, z) - float3(0, 0.1f * q.scale, 0);
+				q.up = m::normalize(m::lerp(float3(0, 1, 0), nrm, 0.7f));
+				q.yaw = r4 * 37.0f; q.tint = 0.7f * r1;
+				if (gr.Edge(x, z) < q.scale * 6.0f) continue;
+				out.push_back(q);
+			}
 		}
 	}
 }

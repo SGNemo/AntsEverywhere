@@ -896,13 +896,25 @@ namespace
 
     std::vector<Row> RunJahr13(const Opt& o, const std::vector<int>&)
     {
-        HeatResult a = HeatRun(o, "hitze40", 40, 0, "1", 1.0 / 24.0), b = HeatRun(o, "hitze35", 35, 5, "1000", 14);
+        // Messung geändert (22.12. abends): mehrere Wiederholungen mit Unterseeds (Seed × 100 + k) zusammen gewertet, weil
+        // ein Lauf mit 200 Tieren um rund 3 Prozentpunkte streut und das Fenster bei 1 h nur 4 breit ist. Vorher je ein Lauf.
+        int n1 = 5, n2 = o.full ? 5 : 3;
+        auto rep = [&](int k) { Opt q = o; q.seed = o.seed * 100u + (uint)k; return q; };
+        struct Agg { int dead = 0, start = 0, queens = 0; double lo = 1e9, hi = -1e9, temp = 0; int n = 0; };
+        auto add = [](Agg& g, const HeatResult& h) {
+            double p = 100.0 * h.dead / std::max(1, h.start);
+            g.dead += h.dead; g.start += h.start; g.queens += h.queen ? 0 : 1; g.lo = std::min(g.lo, p); g.hi = std::max(g.hi, p); g.temp += h.temp; g.n++;
+        };
+        Agg a, b;
+        for (int k = 1; k <= n1; k++) add(a, HeatRun(rep(k), "hitze40", 40, 0, "1", 1.0 / 24.0));
+        for (int k = 1; k <= n2; k++) add(b, HeatRun(rep(k), "hitze35", 35, 5, "1000", 14));
         double pa = 100.0 * a.dead / std::max(1, a.start), pb = 100.0 * b.dead / std::max(1, b.start);
         Row r; r.nr = 113;
-        r.ist = Fmt("1 h bei 40 °C (Arbeiterinnen im Mittel %.1f °C): %d/%d tot (%.0f %%); 2 Wochen 35/30 °C (%.1f °C): %d/%d tot (%.0f %%), Königin %s",
-                    a.temp, a.dead, a.start, pa, b.temp, b.dead, b.start, pb, b.queen ? "lebt" : "tot");
-        r.note = "Simulation: Soll wie Bilanz 17–21 % und 25–35 %; Messung geändert 22.12.: Lampe und Matte aus, Boden startet raumwarm "
-                 "(vorher mit Matte und kaltem Boden: 10 / 20 / 14 % und 34 / 38 / 34 %, Seeds 1–3)";
+        r.ist = Fmt("1 h bei 40 °C (Tiere %.1f °C), %d × 200: im Mittel %.1f %% tot (Spanne %.0f–%.0f %%); 2 Wochen 35/30 °C (%.1f °C), %d × 200: %.1f %% (Spanne %.0f–%.0f %%), Königin tot in %d von %d",
+                    a.temp / std::max(1, a.n), a.n, pa, a.lo, a.hi, b.temp / std::max(1, b.n), b.n, pb, b.lo, b.hi, b.queens, b.n);
+        r.note = Fmt("Simulation: Soll wie Bilanz 17–21 %% und 25–35 %% für den Mittelwert; Lampe und Matte aus, Boden startet raumwarm; "
+                     "Messung geändert 22.12. abends: %d bzw. %d Wiederholungen statt einem Lauf (Streuung je Lauf ±3 Prozentpunkte); "
+                     "vorher ein Lauf: 13 / 16 / 19 %% und 20 / 23 / 26 %% (Seeds 1–3, vor PR 202)", n1, n2);
         r.st = pa >= 17 && pa <= 21 && pb >= 25 && pb <= 35 ? St::Pass : St::Fail;
         return {r};
     }
@@ -968,12 +980,16 @@ namespace
     // Asts betritt. Schmal = 2 Zellen (2 mm) breit, (1 Zelle ist für die Ameisen nicht begehbar); breit = 5 Zellen breit.
     // Bestanden (Annahme nach Dussutour: schmal ~ gleich verteilt, breit > 80 % auf einem Ast): schmal größter Ast
     // ≤ 70 %, breit ≥ 80 %, je mindestens 20 Durchgänge.
-    struct ForkResult { int a = 0, b = 0; bool built = false; std::string why; };
+    struct ForkResult { int a = 0, b = 0, homeA = 0, homeB = 0, trailA = 0, trailB = 0; float axisOff = 0; bool built = false; std::string why; }; // a/b: Hinwege, home: Heimwege, trail: Hinwege mit Spurfolge
 
     ForkResult ForkRun(const Opt& o, int width, int height, double hours)
     {
         std::string nm = Fmt("verkehr%d", width);
-        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
+        // Versuchsbrücke: Eingang und Schale auf der Mittelachse der Gabel (Entscheidung Koordination 22.12.: die seitlich
+        // liegende Schale zog Tiere mit Gedächtnis in Ast B, der Eingang an der Vorderscheibe Heimkehrerinnen in Ast A).
+        // Das Nest liegt immer an der Vorderscheibe (z = 1), also läuft die Achse nach hinten: Schale auf gleichem x wie das Nest.
+        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
+                              {"sugarX", "0.46"}, {"nestX", "0.46"}, {"sugarZ", "0.86"}, {"decoOn", "false"}});
         SimWorld& w = L.w;
         w.Step(1);
         ForkResult r;
@@ -1007,6 +1023,7 @@ namespace
         // 2. Gang: Stamm 4, Äste (Abstand D zur Mitte), Stamm 4. Gerade Mittellinie quer in der Mitte zwischen Eingang
         // und Schale, mit Platz für beide Äste, damit keiner kürzer ist oder in Richtung Schale zeigt.
         int lMid = math::clamp((el + fl) / 2, D + width + 2, across - D - width - 3);
+        r.axisOff = (float)std::max(std::abs(el - lMid), std::abs(fl - lMid)); // Abstand von Eingang und Schale zur Achse (Zellen)
         auto offset = [&](int k) -> int {
             if (k < 4 || k >= T - 4) return 0;
             if (k < 8) return (k - 3) * D / 4;
@@ -1052,7 +1069,9 @@ namespace
         r.built = true;
         auto inGate = [&](const std::vector<int3>& gate, int3 c) { for (const int3& q : gate) if (math::all(q == c)) return true; return false; };
         // Ein Durchgang zählt einmal je Gang durch die Wand: erst wieder, wenn die Ameise die Wand verlassen hat.
-        std::vector<byte> counted(w.Ants.Ants.Length(), 0);
+        // Hin- und Heimweg getrennt (Befund Laufen-Thread 22.12.: Heimkehrerinnen laufen per Heimweg-Richtung und Wand
+        // fast immer in den Ast zur Eingangsseite, die Hinwege sind ausgeglichen): gewertet wird die Wahl auf dem Hinweg.
+        std::vector<byte> counted(w.Ants.Ants.Length(), 0), from(w.Ants.Ants.Length(), 0); // from: 1 = kam von der Nestseite
         int lo = std::min(a0, a0 + dir * (T - 1)), hi = std::max(a0, a0 + dir * (T - 1));
         long long end = w.Tick + (long long)(hours * 3600.0 / SimWorld::TickSeconds);
         while (w.Tick < end)
@@ -1062,11 +1081,17 @@ namespace
             {
                 int3 c = w.Ants.Ants[i].cell;
                 int ac = alongX ? c.x : c.z;
-                if (ac < lo || ac > hi) { counted[i] = 0; continue; }
+                if (ac < lo || ac > hi) { counted[i] = 0; from[i] = (byte)(((ac < lo) == (dir > 0)) ? 1 : 2); continue; }
                 // nur Sammlerinnen, wie bei Dussutour; Gräberinnen, die draußen ihre Krümel ablegen, folgen keiner Futterspur
                 if (counted[i] || w.Ants.Ants[i].state != AntState::Forage) continue;
                 byte now = inGate(gateA, c) ? 1 : inGate(gateB, c) ? 2 : 0;
-                if (now) { (now == 1 ? r.a : r.b)++; counted[i] = 1; }
+                if (now)
+                {
+                    bool out = from[i] == 1;
+                    (now == 1 ? (out ? r.a : r.homeA) : (out ? r.b : r.homeB))++;
+                    if (out && i < w.Foraging.Minds.Length() && w.Foraging.Minds[i].guide == ForageGuide::Trail) (now == 1 ? r.trailA : r.trailB)++;
+                    counted[i] = 1;
+                }
             }
         }
         return r;
@@ -1074,18 +1099,24 @@ namespace
 
     std::vector<Row> RunVerkehr(const Opt& o, const std::vector<int>&)
     {
-        double h = o.quick ? 1.0 : 2.0;
+        // Messung geändert (22.12.): nur Hinwege gewertet, 3 statt 2 h (--quick 1,5 statt 1 h). Abends zusätzlich:
+        // Eingang und Schale auf der Mittelachse der Gabel (vorher Schale seitlich bei Ast B, Eingang an der Vorderscheibe
+        // bei Ast A; Hinwege damals schmal 55/53/58, breit 66/69/68 %, Seeds 1–3). Spurfolgerinnen nur zur Info.
+        double h = o.quick ? 1.5 : 3.0;
         ForkResult n = ForkRun(o, 2, 3, h), wd = ForkRun(o, 5, 3, h);
         Row r; r.nr = 17;
         if (!n.built || !wd.built) { r.st = St::Missing; r.note = "Aufbau nicht möglich: " + (n.built ? wd.why : n.why); return {r}; }
-        auto share = [](const ForkResult& x) { int t = x.a + x.b; return t > 0 ? (double)std::max(x.a, x.b) / t : 0.0; };
-        r.ist = Fmt("schmal (2 mm): %d / %d Durchgänge, größter Ast %.0f %%; breit (5 mm): %d / %d, größter Ast %.0f %%",
-                    n.a, n.b, 100 * share(n), wd.a, wd.b, 100 * share(wd));
-        r.note = "Tunnel-Gabel in einer Wand zwischen Nest und Zuckerschale; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Durchgänge";
-        if (share(wd) < 0.80) r.note += "; breit teilt sich zu gleich auf: die Duftspur verstärkt einen Ast nicht genug (Futtersuche, Paket I)";
-        if (share(n) > 0.70) r.note += "; schmal zu einseitig: Ausweichen bei Gedränge fehlt";
-        if (o.quick) r.note += "; --quick: 1 statt 2 h";
-        bool ok = n.a + n.b >= 20 && wd.a + wd.b >= 20 && share(n) <= 0.70 && share(wd) >= 0.80;
+        auto share = [](int a, int b) { int t = a + b; return t > 0 ? (double)std::max(a, b) / t : 0.0; };
+        double sn = share(n.a, n.b), sw = share(wd.a, wd.b);
+        r.ist = Fmt("Hinwege: schmal (2 mm) A %d / B %d, größter Ast %.0f %%; breit (5 mm) A %d / B %d, größter Ast %.0f %% "
+                    "(zur Info: Spurfolgerinnen schmal %d / %d, breit %d / %d; Heimwege schmal %d / %d, breit %d / %d; Eingang und Schale %.0f Zellen neben der Achse)",
+                    n.a, n.b, 100 * sn, wd.a, wd.b, 100 * sw, n.trailA, n.trailB, wd.trailA, wd.trailB, n.homeA, n.homeB, wd.homeA, wd.homeB, std::max(n.axisOff, wd.axisOff));
+        r.note = "Versuchsbrücke als Tunnel-Gabel in einer Wand, Eingang und Zuckerschale auf der Mittelachse; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Hinwege. "
+                 "Messung geändert 22.12.: nur Hinwege, 3 h; abends Eingang und Schale auf die Achse gelegt (vorher seitlich: breit 66/69/68 %)";
+        if (sw < 0.80) r.note += "; breit teilt sich zu gleich auf: die Spur setzt sich gegen Suche und Gedächtnis nicht genug durch";
+        if (sn > 0.70) r.note += "; schmal zu einseitig: Ausweichen bei Gedränge fehlt";
+        if (o.quick) r.note += "; --quick: 1,5 statt 3 h";
+        bool ok = n.a + n.b >= 20 && wd.a + wd.b >= 20 && sn <= 0.70 && sw >= 0.80;
         r.st = ok ? St::Pass : St::Fail;
         return {r};
     }

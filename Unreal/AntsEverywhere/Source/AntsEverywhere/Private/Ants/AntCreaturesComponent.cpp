@@ -8,6 +8,7 @@
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/IConsoleManager.h"
 
 #include "Core/AntMeshKit.h"
 #include "Core/AntPose.h"
@@ -250,6 +251,9 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	St.Used = Need;
 }
 
+static TAutoConsoleVariable<int32> CVarAntBeine(TEXT("ant.beine"), -1,
+	TEXT("ant.beine <n>: höchstens so viele Ameisen nah an der Kamera mit Beinen und Fühlern (-1 = MaxDetailed der Komponente, 0 = keine)"));
+
 void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::AntRigSystem& Rig, const AntSim::CutInfo& Cut, float BodyDt,
                                              const AntSim::float3& CameraSim, float CallowAge, float EggSeconds, float LarvaSeconds, float PupaSeconds)
 {
@@ -284,7 +288,8 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	LastCollideRadius = Radius;
 	if (BodyDt >= 0.f) World.Motion.ScheduleBodies(BodyDt, &World.Ants, &World.Soil);
 	Rig.Ensure(World.Ants.Ants.Length());
-	AntVis::SelectDetail(World, Rig, CameraSim, DetailDistance, MaxDetailed);
+	const int32 Beine = CVarAntBeine.GetValueOnGameThread();
+	AntVis::SelectDetail(World, Rig, CameraSim, DetailDistance, Beine >= 0 ? Beine : MaxDetailed);
 	Rig.Schedule(&World.Motion, &World.Ants, &World.Soil);
 
 	AntVis::PoseSettings Ps;

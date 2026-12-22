@@ -128,6 +128,23 @@ def save(name, me, tex):
     """GLB schreiben. Unreal liest glTF (x, y, z) als (x, z, y) · 100; die Form wird so gedreht, dass in Unreal
     X = hinten, Y = rechts, Z = oben herauskommt (Achsen des Terrariums)."""
     smooth_shade(me)
+    if tex in ("steine", "felsen", "krume"):     # Eckenfarbe: am Fuß großer Steine klebt Erde, unregelmäßig hoch
+        c = coords(me)
+        g = np.ones(len(c), np.float32)
+        if name.startswith(("SM_Stein_", "SM_Kiesel_")):
+            h = min(0.48, 0.62 * float(c[:, 2].max()))
+            ns = np.array([noise.noise(Vector(p) * 1.6) + 0.5 * noise.noise(Vector(p) * 6.0) for p in c])
+            t = np.clip((c[:, 2] / h + 0.75 * ns - 0.05) / 0.9, 0, 1)
+            g = (t * t * (3 - 2 * t)).astype(np.float32)
+        if name.startswith(("SM_Schale_", "SM_Teller")):     # außen herum angespülte Erde, Mulde und Rand bleiben sauber
+            r = np.hypot(c[:, 0], c[:, 1])
+            aussen = {"SM_Schale_Zucker": 0.40, "SM_Schale_Wasser": 0.82}.get(name, 0.5)
+            ns = np.array([noise.noise(Vector(p) * 2.5) + 0.5 * noise.noise(Vector(p) * 9.0) for p in c])
+            t = np.clip((c[:, 2] / 0.09 + 0.7 * ns - 0.05) / 0.8, 0, 1)
+            g = np.where(r > aussen, t * t * (3 - 2 * t), 1.0).astype(np.float32)
+        a = me.color_attributes.new("Sauber", "FLOAT_COLOR", "POINT")
+        a.data.foreach_set("color", np.c_[g, g, g, np.ones(len(g))].astype(np.float32).ravel())
+        me.color_attributes.active_color = a
     ex = me.copy()
     ex.transform(Matrix.Scale(0.01, 4) @ Matrix(((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))
     if not ex.uv_layers:
@@ -503,6 +520,75 @@ def stiel_bild(top, knoten, w=512, h=4096):
     out(np.stack((au, ro, np.ones_like(au)), -1), "maske")
 
 
+def laub():
+    """Falllaub: Blätter vom Brennnessel-Scan, vertrocknet umgefärbt und flach gewellt. Maß 1 = 1 cm."""
+    d = os.path.join(SRC, "nettle_plant", "textures")
+
+    def rd(suffix):
+        return Image.open(os.path.join(d, next(f for f in os.listdir(d) if suffix in f))).convert("RGB").resize((2048, 2048), Image.LANCZOS)
+    a = Image.open(os.path.join(SRC, "nettle_plant", "alpha.png"))
+    a = np.asarray(a.convert("I" if a.mode.startswith("I") else "L"), np.float32)
+    al = Image.fromarray(a / (65535.0 if a.max() > 255 else 255.0)).resize((2048, 2048), Image.BILINEAR)
+    boxes = [(34, 106, 434, 506), (755, 1275, 1205, 1725), (50, 590, 460, 1000), (1640, 1570, 2000, 1930)]
+    dif, nor = rd("_diff_"), rd("_nor_gl_")
+    A, F, N = np.zeros((1024, 1024), np.float32), np.zeros((1024, 1024, 3), np.float32), np.zeros((1024, 1024, 3), np.float32)
+    g = np.random.default_rng(3)
+    for k, b in enumerate(boxes):
+        y, x = (k // 2) * 512, (k % 2) * 512
+        m = np.asarray(al.crop(b).resize((512, 512), Image.BILINEAR)) > 0.5
+        s = np.zeros_like(m)               # nur das Blatt in der Mitte, nicht die Nachbarn
+        s[200:312, 200:312] = m[200:312, 200:312]
+        while True:
+            t = s | np.roll(s, 1, 0) | np.roll(s, -1, 0) | np.roll(s, 1, 1) | np.roll(s, -1, 1)
+            t &= m
+            if (t == s).all():
+                break
+            s = t
+        s[:3] = s[-3:] = False
+        s[:, :3] = s[:, -3:] = False
+        c = (np.asarray(dif.crop(b).resize((512, 512), Image.LANCZOS), np.float32) / 255) ** 2.2
+        l = c @ np.array([0.3, 0.55, 0.15], np.float32)
+        q = np.sort(l[s])
+        l = np.clip((l - q[len(q) // 50]) / (q[-len(q) // 50] - q[len(q) // 50]), 0, 1)
+        fl = np.asarray(Image.fromarray(g.standard_normal((9, 9)).astype(np.float32)).resize((512, 512), Image.BICUBIC))
+        fl2 = np.asarray(Image.fromarray(g.standard_normal((40, 40)).astype(np.float32)).resize((512, 512), Image.BICUBIC))
+        t = np.clip(0.15 + 0.75 * l + 0.10 * fl + 0.07 * fl2, 0, 1)[..., None]
+        lo, hi = ((0.075, 0.032, 0.014), (0.36, 0.20, 0.085)) if k != 1 else ((0.10, 0.055, 0.025), (0.42, 0.29, 0.14))
+        A[y:y + 512, x:x + 512] = s
+        F[y:y + 512, x:x + 512] = np.array(lo) * (1 - t) + np.array(hi) * t
+        N[y:y + 512, x:x + 512] = np.asarray(nor.crop(b).resize((512, 512), Image.LANCZOS), np.float32) / 255
+        n = 14
+        bm = bmesh.new()
+        uv = bm.loops.layers.uv.new("UVMap")
+        grid = [[None] * (n + 1) for _ in range(n + 1)]
+        for i in range(n + 1):
+            for j in range(n + 1):
+                px, py = j / n - 0.5, i / n - 0.5
+                z = 0.05 + 0.05 * noise.noise(Vector((px * 3 + 7 * k, py * 3, 1))) + 0.22 * (px * px + py * py) * (0.6 + noise.noise(Vector((px * 2, py * 2 + 5 * k, 3))))
+                grid[i][j] = bm.verts.new((px, py, z))
+        for i in range(n):
+            for j in range(n):
+                cs = ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))
+                px = [(int(x + 511 * (jj / n)), int(y + 511 * (1 - ii / n))) for ii, jj in cs]
+                if not A[min(p[1] for p in px):max(p[1] for p in px) + 1, min(p[0] for p in px):max(p[0] for p in px) + 1].any():
+                    continue
+                fc = bm.faces.new([grid[ii][jj] for ii, jj in cs])
+                for lp, p in zip(fc.loops, px):
+                    lp[uv].uv = ((p[0] + 0.5) / 1024, 1 - (p[1] + 0.5) / 1024)
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+        me = bpy.data.meshes.new("laub")
+        bm.to_mesh(me)
+        bm.free()
+        save("SM_Laub_" + "ABCD"[k], me, "laub")
+    fill = F[A > 0].mean(0)
+    F = np.where(A[..., None] > 0, F, fill)
+    N = np.where(A[..., None] > 0, N, (0.5, 0.5, 1.0))
+    out = lambda v, nme: Image.fromarray((np.clip(v, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Deko_laub_" + nme + ".jpg"), quality=90, subsampling=0)
+    out(F ** (1 / 2.2), "farbe")
+    out(N, "normal")
+    out(np.stack((np.full_like(A, 0.95), np.full_like(A, 0.72), A), -1), "maske")
+
+
 def main():
     reset()
     rnd = random.Random(7)
@@ -526,7 +612,7 @@ def main():
         add_solid("Kiesel" + n, k, 3)
     # Kies: kleine Körner (2–3 mm), Größe 1 cm = Maß 1, das Spiel verkleinert sie
     for n, me, tex in (("A", st["namaqualand_stones_01_e"], "steine"), ("B", ro["namaqualand_rocks_02_d"], "felsen"), ("C", ro["namaqualand_rocks_02_a"], "felsen")):
-        save("SM_Kies_" + n, pebble(me, 1.0, (0.3, 0.2, rnd.uniform(0, 6)), 0.8, 640, 0.4), tex)
+        save("SM_Kies_" + n, pebble(me, 1.0, (0.3, 0.2, rnd.uniform(0, 6)), 1.0, 640, 0.25), tex)
     kachel("T_Stein_hell", "rock_boulder_dry", 2048, 0.6)
     kachel("T_Stein_grau", "rock_08", 2048, 0.8)
     kachel("T_Erde", "brown_mud_03", 1024, 0.7)
@@ -604,6 +690,7 @@ def main():
     save("SM_Laeusepflanze", blatt, "trieb")
     save("SM_Laeusestiel", stamm, "stiel")
     textures("T_Deko_trieb", "nettle_plant", 2048)
+    laub()
 
     # ---- Erdkrümel: unregelmäßige Klümpchen (Maß 1 = 1 cm, Material wie der Boden)
     for n, seed in (("A", 3.0), ("B", 8.4)):
@@ -623,7 +710,7 @@ def main():
     # ---- Schalen: Natursteine mit ausgehöhlter Mulde. Maße wie Habitat::BuildDish (Rand 1 mm über dem Boden, Innenradius
     # fest); weiter außen fällt der Stein unregelmäßig unter die Erde ab
     for n, inner, depth, seed in (("Zucker", 0.30, 0.20, 1.7), ("Wasser", 0.70, 0.30, 4.1)):
-        u = umriss(inner + 0.20, seed, 0.18 if n == "Zucker" else 0.26)
+        u = umriss(inner + 0.20, seed, 0.27 if n == "Zucker" else 0.27)
         hole = umriss(inner, seed + 9, 0.035)
         lip = lambda a, q=seed: 0.012 * noise.noise(Vector((math.cos(a) * 1.7 + q, math.sin(a) * 1.7, 3.0)))
         rows = [(lambda a: u(a) * 0.80, lambda a: -depth - 0.16, 0), (lambda a: u(a) * 1.0, lambda a: -depth * 0.75, 0),
