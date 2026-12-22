@@ -47,6 +47,7 @@ namespace AntSim
         bool colonyGrows = true;          // Bau in Stufen: Kolonie startet klein, neue Arbeiterinnen schlüpfen nach und nach
         int startWorkers = 20;            // so viele Arbeiterinnen gibt es am Anfang
         NestStart nestStart = NestStart::Vorne; // Nestlage: vorne (gut sichtbar) oder zufällig (realistischer)
+        float roundNestAtGlass = 0.5f; // rundes Glas: Anteil der Kammern, die beim Vorspulen an der Rundung entstehen (Annahme)
         float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (sonst knapp dahinter bzw. im Erdblock)
         float hatchSeconds = 3.0f;          // so oft legt die Königin höchstens ein Ei (solange die Brut unter broodRatio liegt)
         float broodRatio = 0.8f;            // so viel Brut (Eier + Larven + Puppen) je Arbeiterin hält die Kolonie (Sommer: etwa so viel Brut wie Arbeiterinnen)
