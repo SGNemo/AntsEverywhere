@@ -211,6 +211,14 @@ namespace AntSim
         return Table(k, 6, t);
     }
 
+    float YearRules::ClimateDeathAt(float t)
+    {
+        // Der Wert bei 35 °C ist nicht gemessen, sondern angepasst: Der Versuch mit 35/30 °C im Raum (die Tiere im Boden haben dann
+        // 30,8 bis 34,3 °C) soll dieselben 2,5 % je Tag ergeben wie das Mittel 32,5 °C oben. Dazwischen geometrisch, siehe Table.
+        static const float k[5][2] = { {2.0f, 0.0015f}, {7.0f, 0.0f}, {28.0f, 0.0f}, {30.0f, 0.004f}, {35.0f, 0.09f} };
+        return Table(k, 5, t);
+    }
+
     float YearRules::ShockDeathPerHour(float t, bool acclimated)
     {
         // Hitze: bis 35 °C niemand, bei 40 °C sterben rund 19 % je Stunde; darüber schnell mehr (ab 47 °C alle, Annahme).
@@ -506,6 +514,8 @@ namespace AntSim
         Sexuals = NativeArray<Sexual>(MaxSexuals);
         Torpid = NativeArray<float>(math::max(1, w.Ants.Ants.Length()));
         for (int i = 0; i < Torpid.Length(); i++) Torpid[i] = 0.0f;
+        Doomed = NativeArray<byte>(Torpid.Length());
+        for (int i = 0; i < Doomed.Length(); i++) Doomed[i] = 0;
         for (int b = 0; b < Brood.Length(); b++) Brood[b] = BroodBio();
         for (int k = 0; k < MaxSexuals; k++) Sexuals[k] = Sexual();
         if (!On) return;
@@ -615,7 +625,11 @@ namespace AntSim
     {
         if (i <= 0 || i >= w.Ants.Ants.Length()) return false;
         Ant a = w.Ants.Ants[i];
+        // Brut oder Leiche, die sie trug, bleibt liegen; mit Erde stirbt sie erst nach dem Ablegen (Doomed), sonst ginge die Erde verloren
+        if (a.state == AntState::BroodCarry && a.broodItem >= 0 && a.broodItem < w.Ants.BroodItems.Length()) { w.Ants.BroodItems[a.broodItem].carrier = 0; a.state = AntState::Rest; }
+        if (a.state == AntState::CorpseCarry && a.broodItem >= 0 && a.broodItem < w.Ants.Corpses.Length()) { w.Ants.Corpses[a.broodItem].carrier = 0; a.state = AntState::Rest; }
         if (a.state != AntState::Rest && a.state != AntState::Explore && a.state != AntState::Forage) return false;
+        if (i < Doomed.Length()) Doomed[i] = 0;
         if (corpse)
             for (int k = 0; k < w.Ants.Corpses.Length(); k++)
             {
@@ -774,7 +788,6 @@ namespace AntSim
         // --- Arbeiterinnen: Alter, Klima, Hunger, Durst
         int alive = 0;
         for (int i = 1; i <= slots; i++) if (ants[i].state != AntState::Unborn) alive++;
-        float climate = YearRules::ClimateDeathPerDay(mean);
         UpdateDiet(w, days);
         for (int i = 1; i <= slots; i++)
         {
@@ -783,13 +796,17 @@ namespace AntSim
             if (!s.colonyCanDie && alive <= 5) break;
             const AntBio& bio = w.Bio[i];
             int* cause = nullptr;
+            int* const causes[5] = { &DeadAge, &DeadClimate, &DeadHunger, &DeadThirst, nullptr };
+            const byte doom = i < Doomed.Length() ? Doomed[i] : (byte)0;
+            if (doom != 0) { if (Kill(w, i)) { if (causes[doom - 1] != nullptr) (*causes[doom - 1])++; alive--; } continue; }
             if (bio.fat <= 0.0f) cause = &DeadHunger;
             else if (bio.water <= 0.0f) cause = &DeadThirst;
             else
             {
                 bool forager = a.state == AntState::Forage || Forager(w, i);
                 float ageRisk = YearRules::WorkerDeathPerDay(s, bio.ageDays, forager && !Hibernating, YearRules::DietFactor(DietRatio));
-                float shock = climate * days + YearRules::ShockDeathPerHour(w.Habitat.TemperatureAt(w, a.cell), accl) * hours;
+                float here = w.Habitat.TemperatureAt(w, a.cell);
+                float shock = YearRules::ClimateDeathAt(here) * days + YearRules::ShockDeathPerHour(here, accl) * hours;
                 float u = rng.NextFloat();
                 float pAge = YearRules::Chance(ageRisk, days);
                 if (u < pAge) cause = &DeadAge;
@@ -805,7 +822,10 @@ namespace AntSim
                 fprintf(stderr, "%s t=%.1fd i=%d state=%d role=%d out=%d cell=%d,%d,%d hum=%.2f crop=%.3f fat=%.2f trips=%.1f age=%.1f excite=%.2f goal=%d size=%.2f\n",
                     cause == &DeadThirst ? "DURST" : "HUNGER", w.Clock.day, i, (int)a.state, (int)fd.role, out?1:0, a.cell.x, a.cell.y, a.cell.z, w.Habitat.HumidityAt(w, a.cell, out), fd.crop, bio.fat, bio.trips, bio.ageDays, bio.excite, (int)bio.goal, a.size);
             }
-            if (cause != nullptr && Kill(w, i)) { (*cause)++; alive--; }
+            if (cause == nullptr) continue;
+            if (Kill(w, i)) { (*cause)++; alive--; }
+            else if (i < Doomed.Length())
+                for (int k = 0; k < 4; k++) if (causes[k] == cause) Doomed[i] = (byte)(k + 1);
         }
         SetRoles(w);
         SetTorpor(w, seconds, accl);
@@ -1187,6 +1207,7 @@ namespace AntSim
         {
             if (w.Ants.Ants[i].state == AntState::Unborn || keep[(size_t)i]) continue;
             if (Kill(w, i, false)) w.Bio[i] = AntBio(); // Platz sofort frei
+            else if (i < Doomed.Length()) Doomed[i] = 5;
         }
         // Brut: Überlebende bleiben liegen, wo sie sind
         std::vector<byte> has((size_t)w.Ants.BroodItems.Length(), 0);
@@ -1283,6 +1304,7 @@ namespace AntSim
         if (Brood.IsCreated()) Brood.Dispose();
         if (Sexuals.IsCreated()) Sexuals.Dispose();
         if (Torpid.IsCreated()) Torpid.Dispose();
+        if (Doomed.IsCreated()) Doomed.Dispose();
         if (ripeWait.IsCreated()) ripeWait.Dispose();
         On = false;
     }
