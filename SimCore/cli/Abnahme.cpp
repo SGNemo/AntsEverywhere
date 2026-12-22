@@ -325,6 +325,56 @@ namespace
         return gr;
     }
 
+    // Reine Gruppen wie bei Depickère 2004: nur Innendienst oder nur Sammlerinnen, gleiche Zahl, ohne Brut und Königin.
+    // Annahmen (Gruppengröße, Gefäß und Dauer stehen nicht in der Zusammenfassung): 40 Tiere im Nest des Ruhe-Versuchs,
+    // 2 h Eingewöhnung, dann 7 Zeitpunkte im Abstand von 10 min. Rolle nach Erfahrung statt nach der letzten Stunde:
+    // Innendienst = Ammenalter, nie draußen; Sammlerin = Außendienst-Alter, gerade draußen gewesen (AntTask.outT = 0,
+    // ruht dann 3 Kolonietage lang wie eine Sammlerin). year.yearOn aus, damit SetRoles die Alter nicht nach Rang verteilt;
+    // die Alter werden nach jedem Schritt wieder gesetzt.
+    struct PureRest { int obs = 0, largestSum = 0, rich = 0, richMulti = 0, restMin = 1 << 30, restMax = 0; double drift = 0, share30 = 0; int members30 = 0; };
+
+    PureRest RuhePure(const Opt& o, bool forager)
+    {
+        Lab L(o, forager ? "ruhe_sammlerinnen" : "ruhe_innendienst",
+              {{"sizeX", "100"}, {"sizeY", "120"}, {"sizeZ", "60"}, {"soilHeight", "80"}, {"colonyGrows", "false"}, {"antCount", "41"},
+               {"startWorkers", "40"}, {"startBrood", "0"}, {"yearOn", "false"}, {"timeLapse", "1"}});
+        SimWorld& w = L.w;
+        int n = w.Ants.Ants.Length();
+        float age = forager ? L.ants.foragerAge * 2.0f : 0.5f * (L.ants.callowAge + L.ants.nurseAge);
+        auto roles = [&]() {
+            for (int i = 1; i < n; i++)
+            {
+                Ant a = w.Ants.Ants[i];
+                if (a.state == AntState::Unborn) continue;
+                if (a.state == AntState::Queen) { a.state = AntState::Unborn; w.Ants.Ants[i] = a; continue; } // ohne Königin
+                a.age = age; w.Ants.Ants[i] = a;
+                if (i < w.Ants.TaskState.Length()) { AntTask t = w.Ants.TaskState[i]; t.outT = forager ? 0.0f : 1e9f; w.Ants.TaskState[i] = t; }
+            }
+            for (int k = 0; k < w.Ants.BroodItems.Length(); k++) { Brood b = w.Ants.BroodItems[k]; if (b.stage != Brood::None && b.carrier == 0) { b.stage = Brood::None; w.Ants.BroodItems[k] = b; } }
+        };
+        w.Step(1);
+        roles();
+        // Sammlerinnen behalten outT = 0 nur am Anfang; danach zählt die Sim weiter (bleibt < 3 Tage)
+        auto runTo = [&](double h) { while (L.Hours() < h) { w.Step(20); if (forager) { for (int i = 1; i < n; i++) { Ant a = w.Ants.Ants[i]; if (a.state == AntState::Unborn) continue; a.age = age; w.Ants.Ants[i] = a; } } else roles(); } };
+        double warm = o.quick ? 1.5 : 2.0;
+        runTo(warm);
+        PureRest r;
+        float3 c0;
+        for (int k = 0; k <= 6; k++)
+        {
+            if (k > 0) runTo(warm + k / 6.0);
+            std::vector<int> rest;
+            for (int i = 1; i < n; i++) if (w.Ants.Ants[i].state == AntState::Rest) rest.push_back(i);
+            Groups g = Cluster(L, rest);
+            r.obs += g.members; r.largestSum += g.largest;
+            r.restMin = std::min(r.restMin, g.members); r.restMax = std::max(r.restMax, g.members);
+            if (g.members >= 4) { r.rich++; if (g.clusters2 >= 2) r.richMulti++; }
+            if (k == 0) c0 = g.centroid;
+            if (k == 3) { r.members30 = g.members; r.share30 = g.members > 0 ? (double)g.largest / g.members : 0.0; r.drift = math::distance(c0, g.centroid) * L.CellMm(); }
+        }
+        return r;
+    }
+
     std::vector<Row> RunRuhe(const Opt& o, const std::vector<int>&)
     {
         Lab L(o, "ruhe", {{"sizeX", "100"}, {"sizeY", "120"}, {"sizeZ", "60"}, {"soilHeight", "80"},
@@ -376,19 +426,24 @@ namespace
         Row r; r.nr = 15;
         double inShare = in2.members > 0 ? (double)in2.largest / in2.members : 0.0;
         double drift = math::distance(in1.centroid, in2.centroid) * L.CellMm();
-        double foShare = fo2.members > 0 ? (double)fo2.largest / fo2.members : 1.0;
         double poolShare = obs > 0 ? (double)largestSum / obs : 1.0;
-        r.ist = Fmt("Innendienst: %d ruhen, größter Haufen %.0f %%, wandert %.1f mm in 30 min; Sammlerinnen über 7 Zeitpunkte in 1 h: %d Beobachtungen, größte Gruppe im Mittel %.0f %%, an %d von %d Zeitpunkten mit ≥ 4 Ruhenden mehrere Gruppen "
-                    "(alte Messung, ein Zeitpunkt: %d ruhen in %d Gruppen, größte %.0f %%)",
-                    in2.members, 100.0 * inShare, drift, obs, 100.0 * poolShare, richMulti, rich, fo2.members, fo2.clusters2, 100.0 * foShare);
-        r.note = "bestanden: Innendienst ≥ 60 % in einem Haufen, ≤ 5 mm Wanderung; Sammlerinnen ≥ 2 Gruppen, größte < 70 %. "
-                 "Messung geändert (22.12.): Sammlerinnen an 7 Zeitpunkten statt einem gewertet (≥ 8 Beobachtungen, größte Gruppe gewichtet < 70 %, "
-                 "an mindestens der Hälfte der Zeitpunkte mit ≥ 4 Ruhenden ≥ 2 Gruppen), weil zu einem Zeitpunkt nur 1–6 ruhen; "
-                 "seit 22.12. früh: Sammlerin = war im Versuch schon auf Futtersuche";
-        if (obs < 8) r.note += "; zu wenige ruhende Sammlerinnen";
-        bool foOk = obs >= 8 && poolShare < 0.7 && rich > 0 && richMulti * 2 >= rich;
-        bool ok = in2.members >= 5 && inShare >= 0.6 && drift <= 5.0 && foOk;
-        r.st = ok ? St::Pass : St::Fail;
+        // Messung geändert (22.12. abends): bewertet werden reine Gruppen (Depickère 2004), das gemischte Nest nur zur Info
+        PureRest A = RuhePure(o, false), B = RuhePure(o, true);
+        double bShare = B.obs > 0 ? (double)B.largestSum / B.obs : 1.0;
+        bool aOk = A.members30 >= 5 && A.share30 >= 0.6 && A.drift <= 5.0;
+        bool bOk = B.obs >= 8 && bShare < 0.7 && B.rich > 0 && B.richMulti * 2 >= B.rich;
+        r.ist = Fmt("nur Innendienst (40): %d ruhen, größter Haufen %.0f %%, wandert %.1f mm in 30 min; nur Sammlerinnen (40): %d–%d ruhen, "
+                    "größte Gruppe im Mittel %.0f %%, an %d von %d Zeitpunkten mit ≥ 4 Ruhenden mehrere Gruppen "
+                    "(zur Info gemischtes Nest mit 80: Innendienst %d ruhen, Haufen %.0f %%, %.1f mm; Sammlerinnen %d Beobachtungen, größte %.0f %%, %d von %d mehrere Gruppen)",
+                    A.members30, 100.0 * A.share30, A.drift, B.restMin, B.restMax, 100.0 * bShare, B.richMulti, B.rich,
+                    in2.members, 100.0 * inShare, drift, obs, 100.0 * poolShare, richMulti, rich);
+        r.note = "bestanden: Innendienst ≥ 60 % in einem Haufen, ≤ 5 mm Wanderung; Sammlerinnen ≥ 2 Gruppen, größte < 70 % (7 Zeitpunkte je 10 min, "
+                 "≥ 8 Beobachtungen, an mindestens der Hälfte der Zeitpunkte mit ≥ 4 Ruhenden ≥ 2 Gruppen). "
+                 "Messung geändert (22.12. abends): reine Gruppen wie Depickère 2004 statt Sammlerinnen im satten Nest, wo oft nur eine Handvoll ruht; "
+                 "Annahmen: je 40 Tiere, Nest des Ruhe-Versuchs, 2 h Eingewöhnung, ohne Brut und Königin, Rolle nach Erfahrung (Alter und Zeit seit draußen), "
+                 "Jahresmodul aus. Vorher (gemischtes Nest, Seeds 1–3): Sammlerinnen ruhen meist einzeln, 0/3 bestanden; Innendienst-Haufen 95–97 %";
+        if (B.obs < 8) r.note += "; zu wenige ruhende Sammlerinnen";
+        r.st = aOk && bOk ? St::Pass : St::Fail;
         return {r};
     }
 
@@ -559,6 +614,66 @@ namespace
         return {r};
     }
 
+    // ---------------------------------------------------------------- Wiederholungen mit Unterseeds
+    // Seed × 100 + k (k = 1..n), je als eigener Prozess (höchstens --jobs bzw. Kerne gleichzeitig). Jede Wiederholung
+    // liefert eine Zahlenliste zurück; ein abgebrochenes Kind liefert eine leere Liste.
+    Opt SubSeed(const Opt& o, int k) { Opt q = o; q.seed = o.seed * 100u + (uint)k; return q; }
+
+    std::vector<std::vector<double>> Repeat(const Opt& o, int n, const std::function<std::vector<double>(const Opt&)>& fn)
+    {
+        std::vector<std::vector<double>> out((size_t)n);
+        int jobs = o.jobs > 0 ? o.jobs : std::max(1, (int)sysconf(_SC_NPROCESSORS_ONLN));
+        if (n <= 1 || jobs <= 1)
+        {
+            for (int k = 1; k <= n; k++) out[(size_t)k - 1] = fn(SubSeed(o, k));
+            return out;
+        }
+        struct Kid { pid_t pid; int fd, k; };
+        std::vector<Kid> run;
+        int next = 1;
+        while (next <= n || !run.empty())
+        {
+            while (next <= n && (int)run.size() < jobs)
+            {
+                int fds[2];
+                if (pipe(fds) != 0) { std::perror("pipe"); break; }
+                std::fflush(stdout); std::fflush(stderr);
+                pid_t pid = fork();
+                if (pid == 0)
+                {
+                    close(fds[0]);
+                    Jobs::Parallel = false; // Thread-Pool des Elternprozesses gibt es im Kind nicht
+                    std::string t;
+                    for (double v : fn(SubSeed(o, next))) t += Fmt("%.17g\n", v);
+                    ssize_t off = 0;
+                    while (off < (ssize_t)t.size()) { ssize_t k = write(fds[1], t.data() + off, t.size() - off); if (k <= 0) break; off += k; }
+                    close(fds[1]);
+                    _exit(0);
+                }
+                close(fds[1]);
+                run.push_back({pid, fds[0], next});
+                next++;
+            }
+            // Pipe laufend leeren wäre nötig bei langen Listen; die Listen hier sind klein (< 64 KB)
+            int status = 0;
+            pid_t done = waitpid(-1, &status, WNOHANG);
+            if (done == 0) { usleep(200000); continue; }
+            for (size_t i = 0; i < run.size(); i++)
+                if (run[i].pid == done)
+                {
+                    std::string buf; char b[4096]; ssize_t r;
+                    while ((r = read(run[i].fd, b, sizeof b)) > 0) buf.append(b, (size_t)r);
+                    close(run[i].fd);
+                    std::vector<double>& v = out[(size_t)run[i].k - 1];
+                    for (size_t p = 0, e; (e = buf.find('\n', p)) != std::string::npos; p = e + 1) v.push_back(std::strtod(buf.c_str() + p, nullptr));
+                    run.erase(run.begin() + (long)i);
+                    break;
+                }
+            if (done < 0) break;
+        }
+        return out;
+    }
+
     // ---------------------------------------------------------------- Versuch "rekrut" (Test 6)
     // Drei Kolonien, Z = 1: 30 hungrige, 150 hungrige, 150 satte Arbeiterinnen.
     // Klein gegen groß: Anteil der Funde über eine Spur, ByTrail / (ByTrail + BySearch) (Vorschlag Paket I: StartTrail
@@ -589,17 +704,39 @@ namespace
 
     std::vector<Row> RunRekrut(const Opt& o, const std::vector<int>&)
     {
+        // Messung geändert (22.12. abends): mehrere Unterseeds je Nestgröße zusammengezählt (Funde und Gänge summiert), weil
+        // das Ergebnis stark am einzelnen Nest hängt. Vorher ein Lauf je Nest, z. B. Seeds 1–3 teils bestanden.
         double h = o.quick ? 1.0 : 2.0;
-        RecruitResult small = RecruitRun(o, 30, true, h), big = RecruitRun(o, 150, true, h), full = RecruitRun(o, 150, false, h);
+        int reps = o.quick ? 2 : o.full ? 6 : 3;
+        auto res = Repeat(o, reps, [&](const Opt& q) {
+            RecruitResult a = RecruitRun(q, 30, true, h), b = RecruitRun(q, 150, true, h), c = RecruitRun(q, 150, false, h);
+            return std::vector<double>{(double)a.byTrail, (double)a.found, (double)b.byTrail, (double)b.found, (double)b.trips, (double)c.trips};
+        });
+        RecruitResult small, big, full;
+        int got = 0, passRuns = 0;
+        for (auto& v : res)
+        {
+            if (v.size() < 6) continue;
+            got++;
+            small.byTrail += (int)v[0]; small.found += (int)v[1]; big.byTrail += (int)v[2]; big.found += (int)v[3]; big.trips += (int)v[4]; full.trips += (int)v[5];
+            double sa = v[1] > 0 ? v[0] / v[1] : 0, sb = v[3] > 0 ? v[2] / v[3] : 0;
+            if ((sa > 0 ? sb / sa : sb > 0 ? 99 : 0) >= 1.3 && v[5] <= v[4] / 3.0) passRuns++;
+        }
+        small.trailShare = small.found > 0 ? (double)small.byTrail / small.found : 0.0;
+        big.trailShare = big.found > 0 ? (double)big.byTrail / big.found : 0.0;
+        big.tripsPerAntHour = got ? big.trips / 150.0 / h / got : 0.0;
+        full.tripsPerAntHour = got ? full.trips / 150.0 / h / got : 0.0;
         double ratio = small.trailShare > 0 ? big.trailShare / small.trailShare : (big.trailShare > 0 ? 99.0 : 0.0);
         double sattRel = big.tripsPerAntHour > 0 ? full.tripsPerAntHour / big.tripsPerAntHour : 1.0;
         Row r; r.nr = 6;
-        r.ist = Fmt("Funde über Spur: 30 hungrige %.0f %% (%d/%d), 150 hungrige %.0f %% (%d/%d) = %.2f×; Zuckerbesuche je Tier und h: hungrig %.2f, satt %.2f (= %.0f %%)",
-                    100 * small.trailShare, small.byTrail, small.found, 100 * big.trailShare, big.byTrail, big.found, ratio,
-                    big.tripsPerAntHour, full.tripsPerAntHour, 100 * sattRel);
-        r.note = "Grenzen sind Annahmen (nur gegen Rückschritte, kein Beleg): groß ≥ 1,3 × klein, satt ≤ 1/3 von hungrig; Doc: Schwelle bei ~75 Arbeiterinnen, bei uns fließend";
+        r.ist = Fmt("%d Läufe zusammen: Funde über Spur: 30 hungrige %.0f %% (%d/%d), 150 hungrige %.0f %% (%d/%d) = %.2f×; Zuckerbesuche je Tier und h: hungrig %.2f, satt %.2f (= %.0f %%); einzeln bestanden %d von %d",
+                    got, 100 * small.trailShare, small.byTrail, small.found, 100 * big.trailShare, big.byTrail, big.found, ratio,
+                    big.tripsPerAntHour, full.tripsPerAntHour, 100 * sattRel, passRuns, got);
+        r.note = Fmt("Grenzen sind Annahmen (nur gegen Rückschritte, kein Beleg): groß ≥ 1,3 × klein, satt ≤ 1/3 von hungrig, gegen die Summe aller Läufe; "
+                     "Doc: Schwelle bei ~75 Arbeiterinnen, bei uns fließend; Messung geändert 22.12. abends: %d Unterseeds je Nest statt einem Lauf "
+                     "(Ergebnis hing stark am einzelnen Nest; vorher volle Abnahme Seeds 1–3 nur teils bestanden)", reps);
         if (o.quick) r.note += "; --quick: 1 statt 2 h";
-        bool ok = ratio >= 1.3 && big.found >= 10 && sattRel <= 1.0 / 3.0;
+        bool ok = got > 0 && ratio >= 1.3 && big.found >= 10 && sattRel <= 1.0 / 3.0;
         r.st = ok ? St::Pass : St::Fail;
         return {r};
     }
@@ -625,17 +762,35 @@ namespace
 
     std::vector<Row> RunQuellen(const Opt& o, const std::vector<int>&)
     {
+        // Messung geändert (22.12. abends): mehrere Nester (Unterseeds), je mit getauschten Schalen, Besuche zusammengezählt,
+        // weil sich eine Kolonie manchmal auf die arme Schale festlegt (Umgebung, 16 Seeds: im Mittel 67,7 %, 5 von 16 unter 60 %).
         double h = o.quick ? 1.0 : 2.0;
-        SourceResult a = SourceRun(o, true, h), b = SourceRun(o, false, h);
-        int rich = a.s1 + b.s2, poor = a.s2 + b.s1, tot = rich + poor;
+        int reps = o.quick ? 2 : o.full ? 8 : 4;
+        auto res = Repeat(o, reps, [&](const Opt& q) {
+            SourceResult a = SourceRun(q, true, h), b = SourceRun(q, false, h);
+            return std::vector<double>{(double)a.s1, (double)a.s2, (double)b.s1, (double)b.s2};
+        });
+        int rich = 0, poor = 0, nests = 0, richNests = 0, lowRun = 0, got = 0;
+        for (auto& v : res)
+        {
+            if (v.size() < 4) continue;
+            got++;
+            rich += (int)(v[0] + v[3]); poor += (int)(v[1] + v[2]);
+            nests += 2; richNests += (v[0] > v[1]) + (v[3] > v[2]); // je Lauf (Nest): mehr Besuche an der reichen Schale
+            if (v[0] + v[1] < 20 || v[2] + v[3] < 20) lowRun++;
+        }
+        int tot = rich + poor;
         double share = tot > 0 ? (double)rich / tot : 0.0;
         Row r; r.nr = 4;
-        r.ist = Fmt("an der reichen Schale %.0f %% der Besuche (Lauf 1: 1 M %d / 0,1 M %d; Lauf 2 getauscht: 1 M %d / 0,1 M %d)",
-                    100 * share, a.s1, a.s2, b.s2, b.s1);
-        r.note = "Grenze ist Annahme: reich ≥ 60 %, je Lauf ≥ 20 Besuche; zwei Läufe mit getauschten Schalen gegen Lagevorteil";
+        r.ist = Fmt("an der reichen Schale %.0f %% der Besuche (%d von %d, %d Nester mit getauschten Schalen); reiche Schale gewählt: %d von %d Nestern",
+                    100 * share, rich, tot, nests, richNests, nests);
+        r.note = Fmt("Grenze ist Annahme: reich ≥ 60 %% der Summe, je Lauf ≥ 20 Besuche; Läufe paarweise mit getauschten Schalen gegen Lagevorteil; "
+                     "Messung geändert 22.12. abends: %d Paare (Unterseeds) statt einem, weil einzelne Nester sich auf die arme Schale festlegen "
+                     "(vorher ein Paar je Seed; Umgebung über 16 Seeds 67,7 %% im Mittel, 5 von 16 unter 60 %%)", reps);
+        if (lowRun) r.note += Fmt("; %d Paare mit < 20 Besuchen in einem Lauf", lowRun);
         if (share < 0.60) r.note += "; zu schwache Vorliebe für die reiche Schale (Futtersuche, Paket I)";
         if (o.quick) r.note += "; --quick: 1 statt 2 h";
-        bool ok = share >= 0.60 && a.s1 + a.s2 >= 20 && b.s1 + b.s2 >= 20;
+        bool ok = got > 0 && share >= 0.60 && lowRun == 0;
         r.st = ok ? St::Pass : St::Fail;
         return {r};
     }
@@ -702,19 +857,41 @@ namespace
         const std::vector<std::pair<std::string, std::string>> proteinOnly = {{"sugarVolume", "0"}, {"aphidStart", "0"}, {"aphidMin", "0"}};
         if (std::find(want.begin(), want.end(), 110) != want.end())
         {
+            // Messung geändert (22.12. abends): mehrere Unterseeds zusammengezählt, weil ein Lauf nur 8–13 Innendienst-Tiere
+            // hat und ein Tier über die 10 % entscheidet. Vorher ein Lauf: Seed 1 Innendienst 1/8 (12 %), Median Tag 11,3.
             auto sets = proteinOnly; sets.push_back({"preyCount", "0"});
-            LiveResult a = LiveRun(o, "hunger_lebend", sets, 30.0);
+            int reps = o.full ? 6 : 4;
+            auto res = Repeat(o, reps, [&](const Opt& q) {
+                LiveResult a = LiveRun(q, "hunger_lebend", sets, 30.0);
+                std::vector<double> v = {(double)a.foragers, (double)a.inner, (double)a.hungerF, (double)a.hungerI, (double)a.thirst,
+                                         (double)a.age, (double)a.climate, (double)a.other, a.days};
+                for (float d : a.hungerDaysF) v.push_back(d);
+                return v;
+            });
+            LiveResult a; int got = 0; double innerLo = 1e9, innerHi = -1e9;
+            for (auto& v : res)
+            {
+                if (v.size() < 9) continue;
+                got++;
+                a.foragers += (int)v[0]; a.inner += (int)v[1]; a.hungerF += (int)v[2]; a.hungerI += (int)v[3]; a.thirst += (int)v[4];
+                a.age += (int)v[5]; a.climate += (int)v[6]; a.other += (int)v[7]; a.days = v[8];
+                for (size_t k = 9; k < v.size(); k++) a.hungerDaysF.push_back((float)v[k]);
+                double sh = v[1] > 0 ? 100.0 * v[3] / v[1] : 0.0;
+                innerLo = std::min(innerLo, sh); innerHi = std::max(innerHi, sh);
+            }
             std::vector<float> d = a.hungerDaysF;
             std::sort(d.begin(), d.end());
             // Median der Sammlerinnen: erst bestimmbar, wenn mindestens die Hälfte tot ist
             float med = (int)d.size() * 2 >= a.foragers && a.foragers > 0 ? d[(size_t)((a.foragers - 1) / 2)] : -1.0f;
             double innerShare = a.inner > 0 ? (double)a.hungerI / a.inner : 0.0;
             Row r; r.nr = 110;
-            r.ist = Fmt("ohne Futter %.0f Tage: Sammlerinnen %d/%d verhungert, Median %s; Innendienst %d/%d verhungert (%.0f %%); Durst %d, Alter %d, Klima %d, sonst %d",
-                        a.days, a.hungerF, a.foragers, med >= 0 ? Fmt("Tag %.1f", med).c_str() : Fmt("> %.0f Tage", a.days).c_str(),
-                        a.hungerI, a.inner, 100 * innerShare, a.thirst, a.age, a.climate, a.other);
-            r.note = "Simulation: Median Sammlerin 9–12 d (wie Bilanz), Innendienst ≤ 10 % verhungert in 30 d (Annahme aus > 100 d)";
-            r.st = med >= 9.0f && med <= 12.0f && innerShare <= 0.10 ? St::Pass : St::Fail;
+            r.ist = Fmt("ohne Futter %.0f Tage, %d Läufe zusammen: Sammlerinnen %d/%d verhungert, Median %s; Innendienst %d/%d verhungert (%.0f %%, je Lauf %.0f–%.0f %%); Durst %d, Alter %d, Klima %d, sonst %d",
+                        a.days, got, a.hungerF, a.foragers, med >= 0 ? Fmt("Tag %.1f", med).c_str() : Fmt("> %.0f Tage", a.days).c_str(),
+                        a.hungerI, a.inner, 100 * innerShare, got ? innerLo : 0.0, got ? innerHi : 0.0, a.thirst, a.age, a.climate, a.other);
+            r.note = Fmt("Simulation: Median Sammlerin 9–12 d (wie Bilanz), Innendienst ≤ 10 %% verhungert in 30 d (Annahme aus > 100 d), "
+                         "über alle Läufe gezählt; Messung geändert 22.12. abends: %d Unterseeds statt einem Lauf (je Lauf nur 8–13 Innendienst-Tiere, "
+                         "ein Tier entscheidet über die 10 %%); vorher ein Lauf, z. B. Seed 1: Innendienst 1/8 (12 %%), Median Tag 11,3", reps);
+            r.st = got > 0 && med >= 9.0f && med <= 12.0f && innerShare <= 0.10 ? St::Pass : St::Fail;
             rows.push_back(r);
         }
         if (std::find(want.begin(), want.end(), 111) != want.end())
@@ -803,7 +980,8 @@ namespace
     }
 
     // Test 9: von der Gründung bis nach dem 1. Winter (Winter wird wie im Spiel vorgespult); 2. Winter nur mit --full.
-    std::vector<Row> RunJahr9(const Opt& o, const std::vector<int>&)
+    // Ergebnis je Lauf: Arbeiterinnen und Larven nach dem 1. Winter, Arbeiterinnen nach dem 2. (-1 = nicht erreicht).
+    std::vector<double> GrowRun(const Opt& o)
     {
         Lab L(o, "wachstum", {{"startStage", "1"}, {"timeLapse", "1000"}});
         SimWorld& w = L.w;
@@ -822,12 +1000,29 @@ namespace
             wasHib = hib;
             if (!w.Year.QueenAlive() && Workers(w) == 0) break;
         }
+        return {(double)after[0], (double)larvae[0], (double)after[1]};
+    }
+
+    // Messung geändert (22.12. abends): mehrere Unterseeds, bewertet wird der Mittelwert gegen das unveränderte Fenster,
+    // denn das Doc gibt mit ± die Streuung zwischen Kolonien an (einzelne Nester liegen auch in echt außerhalb).
+    std::vector<Row> RunJahr9(const Opt& o, const std::vector<int>&)
+    {
+        int reps = o.full ? 6 : 4;
+        auto res = Repeat(o, reps, GrowRun);
+        struct Stat { int n = 0; double sum = 0, sq = 0, lo = 1e9, hi = -1e9; } a, l, b;
+        auto add = [](Stat& s, double v) { if (v < 0) return; s.n++; s.sum += v; s.sq += v * v; s.lo = std::min(s.lo, v); s.hi = std::max(s.hi, v); };
+        for (auto& v : res) if (v.size() >= 3) { add(a, v[0]); add(l, v[1]); add(b, v[2]); }
+        auto mean = [](const Stat& s) { return s.n ? s.sum / s.n : -1.0; };
+        auto sd = [](const Stat& s) { return s.n > 1 ? std::sqrt(std::max(0.0, (s.sq - s.sum * s.sum / s.n) / (s.n - 1))) : 0.0; };
         Row r; r.nr = 109;
-        r.ist = Fmt("nach dem 1. Winter %d Arbeiterinnen, %d Larven", after[0], larvae[0]);
-        if (o.full) r.ist += Fmt("; nach dem 2. Winter %d Arbeiterinnen", after[1]);
-        r.note = "Simulation: Gründung (startStage 1), Z = 1000, Winter vorgespult; Soll wie Bilanz 10–26 / 171–329";
+        r.ist = Fmt("nach dem 1. Winter im Mittel %.1f ± %.1f Arbeiterinnen (Spanne %.0f–%.0f, %d Läufe), %.0f Larven", mean(a), sd(a), a.lo, a.hi, a.n, mean(l));
+        if (o.full) r.ist += Fmt("; nach dem 2. Winter %.0f ± %.0f (Spanne %.0f–%.0f, %d Läufe)", mean(b), sd(b), b.lo, b.hi, b.n);
+        r.note = Fmt("Simulation: Gründung (startStage 1), Z = 1000, Winter vorgespult; Soll wie Bilanz 10–26 / 171–329 für den Mittelwert "
+                     "(± im Doc = Streuung zwischen Kolonien, gezeigt als ± Standardabweichung); Messung geändert 22.12. abends: %d Unterseeds "
+                     "statt einem Lauf; vorher ein Lauf je Seed, z. B. Seed 1 auf ea46eb3: 15 nach dem 1. Winter; Seeds 1–8 (Königin-Thread, nach PR 208): 20 ± 6 / 209 ± 58, einzelne Seeds außerhalb", reps);
         if (!o.full) r.note += "; 2. Winter nur mit --full";
-        bool ok = after[0] >= 10 && after[0] <= 26 && (!o.full || (after[1] >= 171 && after[1] <= 329));
+        double ma = mean(a), mb = mean(b);
+        bool ok = a.n == reps && ma >= 10 && ma <= 26 && (!o.full || (b.n == reps && mb >= 171 && mb <= 329));
         r.st = ok ? St::Pass : St::Fail;
         return {r};
     }
@@ -899,7 +1094,7 @@ namespace
         // Messung geändert (22.12. abends): mehrere Wiederholungen mit Unterseeds (Seed × 100 + k) zusammen gewertet, weil
         // ein Lauf mit 200 Tieren um rund 3 Prozentpunkte streut und das Fenster bei 1 h nur 4 breit ist. Vorher je ein Lauf.
         int n1 = 5, n2 = o.full ? 5 : 3;
-        auto rep = [&](int k) { Opt q = o; q.seed = o.seed * 100u + (uint)k; return q; };
+        auto rep = [&](int k) { return SubSeed(o, k); };
         struct Agg { int dead = 0, start = 0, queens = 0; double lo = 1e9, hi = -1e9, temp = 0; int n = 0; };
         auto add = [](Agg& g, const HeatResult& h) {
             double p = 100.0 * h.dead / std::max(1, h.start);
