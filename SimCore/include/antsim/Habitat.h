@@ -131,6 +131,7 @@ namespace AntSim
         float full = 0;       // am Anfang
         float ageDays = 0;    // so viele Kolonietage im Terrarium, nach dem Tod ab da (Schimmel)
         float refill = 0;     // Platz frei: s bis zum Nachlegen
+        byte placed = 0;      // 1 = vom Halter hingelegt: Reste werden nicht weggeräumt und können schimmeln
     };
 
     /// Futterinsekt, wie man es sieht (weich zwischen den Ticks, auf der sichtbaren Oberfläche). Rechnet PoseInsects.

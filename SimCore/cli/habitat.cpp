@@ -122,6 +122,19 @@ int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, 
     Check(minA >= ants.habitat.aphidMin, "Läuse, kleinster Bestand", minA);
 
     std::printf("Eingriffe des Halters\n");
+    {
+        // Hingelegte Beute bleibt liegen, bis sie schimmelt; eigene Reste räumt der Nachschub nach 2 Tagen weg
+        h.Keeper(KeeperAction::Endless, 1); h.Keeper(KeeperAction::Insect, 2);
+        int k = -1; for (int i = 0; i < h.PreyItems.Length(); i++) if (h.PreyItems[i].placed) k = i;
+        Check(k >= 0, "Grille hingelegt, Platz", k);
+        if (k >= 0)
+        {
+            h.PreyItems[k].state = PreyState::Dead; h.PreyItems[k].ageDays = 2.5f;
+            Run(w, 60, 1);
+            Check(h.PreyItems[k].placed && h.PreyItems[k].mg > 0 && h.PreyItems[k].kind == PreyKind::Cricket, "tote Grille nach 2,5 Tagen noch da, mg", h.PreyItems[k].mg);
+            h.PreyItems[k].mg = 0.0f; h.PreyItems[k].placed = 0;
+        }
+    }
     h.Keeper(KeeperAction::Sugar, -1);
     Run(w, 60, 100);
     Check(h.Item(1).amount == 0, "Zucker weggenommen bleibt weg", h.Item(1).amount);

@@ -652,7 +652,7 @@ namespace AntSim
         }
         int have = 0;
         float sum = 0.0f;
-        for (int i = 0; i < PreyItems.Length(); i++) if (PreyItems[i].mg > 0.0f) have++;
+        for (int i = 0; i < PreyItems.Length(); i++) if (PreyItems[i].mg > 0.0f && !(PreyItems[i].placed && PreyItems[i].state == PreyState::Dead)) have++;
         for (int i = 0; i < PreyItems.Length(); i++)
         {
             Prey& p = PreyItems[i];
@@ -661,7 +661,9 @@ namespace AntSim
                 p.ageDays += (float)days;
                 if (p.state == PreyState::Dead)
                 {
-                    if (endless && p.ageDays > 2.0f) { p.mg = 0.0f; p.refill = 20.0f; have--; } // der Halter räumt Altes weg
+                    // Altes räumt der Halter weg. Was er selbst hingelegt hat, bleibt liegen (schimmelt nach ~5 Tagen) und ist nach 14 zerfallen (Annahme).
+                    if (p.placed) { if (p.ageDays > 14.0f) { p.mg = 0.0f; p.refill = 20.0f; } }
+                    else if (endless && p.ageDays > 2.0f) { p.mg = 0.0f; p.refill = 20.0f; have--; }
                 }
                 else if (p.ageDays > 14.0f && p.state != PreyState::Held) KillPrey(p); // Altersschwäche
             }
@@ -794,6 +796,7 @@ namespace AntSim
                         if (slot < 0 || PreyItems[i].mg < PreyItems[slot].mg) slot = i;
                     if (slot < 0) return false;
                     NewPrey(PreyItems[slot], math::clamp((int)value, 0, 2), true, true); // fällt auf den Teller und läuft los
+                    PreyItems[slot].placed = 1;
                 }
                 Restock(0.0f, 0.0);
                 break;
