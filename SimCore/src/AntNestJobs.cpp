@@ -658,8 +658,7 @@ namespace AntSim
             int qi = queueOut[rng.NextInt(0, count)];
             int3 q = grid.Coord(qi);
             float depth = (float)(initialHeight[grid.Column(q)] - q.y);
-            // etwas Decke über der Nische lassen
-            if (distOut[qi] < 8 || depth < p.chamberMinDepth + p.chamberHeight || (float)q.y < p.bottomMargin * 0.5f + p.chamberHeight + 1.0f) continue;
+            if (distOut[qi] < 8 || depth < p.nicheMinDepth || (float)q.y < p.bottomMargin * 0.5f + p.chamberHeight + 1.0f) continue;
             float gap = math::FLOAT_MAX;
             bool far = true;
             for (int k = 0; k < chambers.Length() && far; k++)

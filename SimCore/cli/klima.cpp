@@ -66,6 +66,52 @@ int ClimateCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
     std::printf("Feuchte: Kammermitte alt %.2f, mit Wandsuche %.2f (Kammern %.2f..%.2f); Eier %.2f, Larven %.2f, Puppen %.2f\n", dryOld[0] / std::max(1.0, chambers), dryOld[1] / std::max(1.0, chambers), wet[0], wet[1], M(rh, 1), M(rh, 2), M(rh, 3));
     std::printf("Kammern %.1f, Spanne im Mittel %.2f C, groesste %.2f; Puppenkammer gesetzt %.0f %%, Wechsel %d, Larven warm %.0f %%, Brut getragen %d\n", chambers / std::max(1.0, samples), spread / std::max(1.0, samples), spreadMax,
                 100 * warmPk / std::max(1.0, samples), pkMoves, 100 * larvaWarm / std::max(1.0, samples), w.Ants.Stats[AntStat::BroodMoved] - moved0);
+    // Langsamer Zeitraffer: Im schnellen dauert ein Tag nur wenige Minuten, dann kommt das Umtragen nicht hinterher.
+    // Zwei Tage bei Z = 10 (nach einem Tag Eingewöhnung): Tiefe der Puppen- und Larvenplätze je Tageszeit.
+    {
+        ants.colony.timeLapse = 10.0f;
+        const long long day = (long long)(8640.0 / w.TickSeconds), dt = 600;
+        struct Row { double n = 0, d[4] = {}, q[4] = {}, c[4] = {}, pd = 0, in = 0, lo = 0, hi = 0; } rows[8];
+        int moves = 0, last = w.Ants.Stats[AntStat::PupaChamber], since = 0; double busy = 0, tn = 0;
+        for (long long t = 0; t < 3 * day; t += dt)
+        {
+            w.Step((int)dt);
+            const GridInfo& g = w.Soil.Grid;
+            int pk = w.Ants.Stats[AntStat::PupaChamber];
+            if (pk != last && t >= day) moves++;
+            last = pk;
+            if (t < day) { since = w.Ants.Stats[AntStat::BroodMoved]; continue; }
+            Row& r = rows[math::clamp((int)(w.Clock.DayPhase() * 8.0f), 0, 7)];
+            float lo = 99, hi = -99;
+            for (int k = 0; k < w.Ants.Chambers.Length(); k++)
+            {
+                float4 inf = w.Ants.ChamberInfo[k];
+                if (w.Ants.Chambers[k].w <= 0.0f || inf.y < 0.85f * inf.x) continue;
+                float q = w.Habitat.GroundTemperature(int3(w.Ants.Chambers[k].xyz())); lo = math::min(lo, q); hi = math::max(hi, q);
+            }
+            int3 pc = int3(w.Ants.Chambers[pk].xyz());
+            r.n++; r.pd += w.Soil.InitialHeight[g.Column(pc)] - pc.y; r.lo += lo; r.hi += hi;
+            for (int i = 0; i < w.Ants.BroodItems.Length(); i++)
+            {
+                const Brood& br = w.Ants.BroodItems[i];
+                if (br.stage == Brood::None || !g.InBounds(br.cell)) continue;
+                int s = br.stage & 3;
+                r.c[s]++; r.q[s] += w.Habitat.TemperatureAt(w, br.cell); r.d[s] += w.Soil.InitialHeight[g.Column(br.cell)] - br.cell.y;
+                if (s == Brood::Pupa) r.in += ChamberUtil::Inside(br.cell, w.Ants.Chambers[pk], w.Ants.ChamberShape[pk]);
+            }
+            for (int i = 1; i < w.Ants.Ants.Length(); i++) busy += w.Ants.Ants[i].state == AntState::BroodCarry;
+            tn++;
+        }
+        std::printf("Zeitraffer 10, zwei Tage: Uhr  Kammern C  | Ziel mm, Puppen dort %% | Eier Larven Puppen mm tief | Puppen C\n");
+        for (int i = 0; i < 8; i++)
+        {
+            const Row& r = rows[i];
+            auto A = [&](const double* v, int s) { return r.c[s] > 0 ? v[s] / r.c[s] : 0.0; };
+            if (r.n > 0) std::printf("   %02d  %.1f..%.1f | %3.0f  %3.0f | %3.0f %3.0f %3.0f | %.1f\n", (6 + 3 * i) % 24, r.lo / r.n, r.hi / r.n, r.pd / r.n, r.c[3] > 0 ? 100 * r.in / r.c[3] : 0.0, A(r.d, 1), A(r.d, 2), A(r.d, 3), A(r.q, 3));
+        }
+        std::printf("   Wechsel der Puppenkammer %d, Brut getragen %d, im Mittel %.1f Traegerinnen\n", moves, w.Ants.Stats[AntStat::BroodMoved] - since, busy / std::max(1.0, tn));
+        ants.colony.timeLapse = 100.0f;
+    }
     // Alle Kammern einzeln: Tiefe (mm), Ausbaustufe, gegraben von geplant (mm³), Belegung, Wärme jetzt
     std::printf("Kammer  tief  Stufe  gegraben/geplant  belegt  Waerme  (0 = Koenigin, P = Puppen)\n");
     for (int k = 0; k < w.Ants.Chambers.Length(); k++)

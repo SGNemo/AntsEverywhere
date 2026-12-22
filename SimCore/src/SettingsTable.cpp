@@ -141,6 +141,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.tipChamberChance") { ants.tipChamberChance = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.nicheChance") { ants.nicheChance = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberGap") { ants.chamberGap = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.nicheMinDepth") { ants.nicheMinDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberDig") { ants.chamberDig = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.restVolume") { ants.restVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.exitDig") { ants.exitDig = (float)std::atof(v.c_str()); return true; }
@@ -729,6 +730,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tipChamberChance") { ants.tipChamberChance = (float)std::atof(v.c_str()); return true; }
     if (k == "nicheChance") { ants.nicheChance = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberGap") { ants.chamberGap = (float)std::atof(v.c_str()); return true; }
+    if (k == "nicheMinDepth") { ants.nicheMinDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberDig") { ants.chamberDig = (float)std::atof(v.c_str()); return true; }
     if (k == "restVolume") { ants.restVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "exitDig") { ants.exitDig = (float)std::atof(v.c_str()); return true; }
@@ -1318,6 +1320,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.tipChamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.tipChamberChance); out = b; return true; }
     if (k == "ants.nicheChance") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheChance); out = b; return true; }
     if (k == "ants.chamberGap") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberGap); out = b; return true; }
+    if (k == "ants.nicheMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheMinDepth); out = b; return true; }
     if (k == "ants.chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
     if (k == "ants.restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
     if (k == "ants.exitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDig); out = b; return true; }
@@ -1906,6 +1909,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tipChamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.tipChamberChance); out = b; return true; }
     if (k == "nicheChance") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheChance); out = b; return true; }
     if (k == "chamberGap") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberGap); out = b; return true; }
+    if (k == "nicheMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheMinDepth); out = b; return true; }
     if (k == "chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
     if (k == "restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
     if (k == "exitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDig); out = b; return true; }
@@ -2495,6 +2499,7 @@ std::vector<std::string> SettingNames()
         "ants.tipChamberChance",
         "ants.nicheChance",
         "ants.chamberGap",
+        "ants.nicheMinDepth",
         "ants.chamberDig",
         "ants.restVolume",
         "ants.exitDig",
@@ -3091,6 +3096,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "tipChamberChance = " "%g" "\n", (double)ants.tipChamberChance); r += b;
     std::snprintf(b, sizeof b, "nicheChance = " "%g" "\n", (double)ants.nicheChance); r += b;
     std::snprintf(b, sizeof b, "chamberGap = " "%g" "\n", (double)ants.chamberGap); r += b;
+    std::snprintf(b, sizeof b, "nicheMinDepth = " "%g" "\n", (double)ants.nicheMinDepth); r += b;
     std::snprintf(b, sizeof b, "chamberDig = " "%g" "\n", (double)ants.chamberDig); r += b;
     std::snprintf(b, sizeof b, "restVolume = " "%g" "\n", (double)ants.restVolume); r += b;
     std::snprintf(b, sizeof b, "exitDig = " "%g" "\n", (double)ants.exitDig); r += b;

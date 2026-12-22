@@ -365,7 +365,9 @@ namespace AntSim
             case Task::FeedLarvae:
                 return larvaWarm != 0 && distPupa[ci] <= 3 ? distPupa : distBrood; // bleibt bei der Brut, bei der sie angefangen hat
             case Task::BroodMove:
-                homeOverride = true; // bei der Brut am falschen Platz: BroodJob gibt ihr das nächste Stück
+                // nach dem Ablegen zurück zur nächsten Brut am falschen Platz (sie pendelt, bis alles umgezogen ist)
+                if (strays != 0 && distStray[ci] != Far && distStray[ci] > 2) return distStray;
+                homeOverride = true; // schon dort: BroodJob gibt ihr das nächste Stück
                 return fallback;
             case Task::HatchHelp:
                 return distPupa;
