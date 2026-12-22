@@ -267,7 +267,7 @@ namespace AntSim
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
                     if (colonyT && !(forager || distOut[ci] <= 25)) continue;
                     float S = taskStim[(colonyT ? 0 : z) * T + t];
-                    float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) * digRoom : t == Task::FoodRelay ? ts.relayRate : ts.startRate;
+                    float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) : t == Task::FoodRelay ? ts.relayRate : ts.startRate;
                     // Kundschaften/Sammeln mit Paket I: dessen eigene Regel (Hunger, Durst, Eiweiß, Kropf) entscheidet, siehe unten
                     if (forage.on != 0 && (t == Task::Scout || t == Task::Forage)) continue;
                     // Jede hat ihr eigenes Maß, wann das Nest groß genug ist (Doc: Stopp bei 50–80 mm³ je Ameise)
@@ -277,6 +277,8 @@ namespace AntSim
                     if (!colonyT) th *= HomeFactor(i, a.cell); // Raumtreue: lieber in der eigenen Zone
                     // Startrate je s × S^n/(S^n+θ^n): so bleibt die Antwort langsam genug für ein Gleichgewicht
                     float chance = 1.0f - math::exp(-rate * checkSec * TaskRules::StartChance(S, th, ts.steepness));
+                    // Im Zeitraffer fangen je Prüfung höchstens so viele an, wie noch fehlen (sonst graben auf einen Schlag alle)
+                    if (t == Task::Dig && digBook > 1.0f) chance = math::min(chance, ts.digShareMax * digRoom);
                     if (a.rng.NextFloat() >= chance) continue;
                     tk.task = (byte)t; tk.since = 0.0f; tk.zone = (ushort)math::min(z, 65535);
                     if (t == Task::Dig || t == Task::Haul || t == Task::Build) a.state = AntState::Explore;
