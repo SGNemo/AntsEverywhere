@@ -378,6 +378,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foraging.homeSaturation") { ants.foraging.homeSaturation = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.seekWater") { ants.foraging.seekWater = B(v); return true; }
     if (k == "foraging.leanFat") { ants.foraging.leanFat = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.leanDays") { ants.foraging.leanDays = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.seekProtein") { ants.foraging.seekProtein = B(v); return true; }
     if (k == "foraging.seekAphids") { ants.foraging.seekAphids = B(v); return true; }
     if (k == "foraging.fetchWater") { ants.foraging.fetchWater = B(v); return true; }
@@ -959,6 +960,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "homeSaturation") { ants.foraging.homeSaturation = (float)std::atof(v.c_str()); return true; }
     if (k == "seekWater") { ants.foraging.seekWater = B(v); return true; }
     if (k == "leanFat") { ants.foraging.leanFat = (float)std::atof(v.c_str()); return true; }
+    if (k == "leanDays") { ants.foraging.leanDays = (float)std::atof(v.c_str()); return true; }
     if (k == "seekProtein") { ants.foraging.seekProtein = B(v); return true; }
     if (k == "seekAphids") { ants.foraging.seekAphids = B(v); return true; }
     if (k == "fetchWater") { ants.foraging.fetchWater = B(v); return true; }
@@ -1546,6 +1548,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foraging.homeSaturation") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.homeSaturation); out = b; return true; }
     if (k == "foraging.seekWater") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekWater ? "true" : "false"); out = b; return true; }
     if (k == "foraging.leanFat") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.leanFat); out = b; return true; }
+    if (k == "foraging.leanDays") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.leanDays); out = b; return true; }
     if (k == "foraging.seekProtein") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekProtein ? "true" : "false"); out = b; return true; }
     if (k == "foraging.seekAphids") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekAphids ? "true" : "false"); out = b; return true; }
     if (k == "foraging.fetchWater") { std::snprintf(b, sizeof b, "%s", ants.foraging.fetchWater ? "true" : "false"); out = b; return true; }
@@ -2127,6 +2130,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "homeSaturation") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.homeSaturation); out = b; return true; }
     if (k == "seekWater") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekWater ? "true" : "false"); out = b; return true; }
     if (k == "leanFat") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.leanFat); out = b; return true; }
+    if (k == "leanDays") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.leanDays); out = b; return true; }
     if (k == "seekProtein") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekProtein ? "true" : "false"); out = b; return true; }
     if (k == "seekAphids") { std::snprintf(b, sizeof b, "%s", ants.foraging.seekAphids ? "true" : "false"); out = b; return true; }
     if (k == "fetchWater") { std::snprintf(b, sizeof b, "%s", ants.foraging.fetchWater ? "true" : "false"); out = b; return true; }
@@ -2714,6 +2718,7 @@ std::vector<std::string> SettingNames()
         "foraging.homeSaturation",
         "foraging.seekWater",
         "foraging.leanFat",
+        "foraging.leanDays",
         "foraging.seekProtein",
         "foraging.seekAphids",
         "foraging.fetchWater",
@@ -3308,6 +3313,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "homeSaturation = " "%g" "\n", (double)ants.foraging.homeSaturation); r += b;
     std::snprintf(b, sizeof b, "seekWater = " "%s" "\n", ants.foraging.seekWater ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "leanFat = " "%g" "\n", (double)ants.foraging.leanFat); r += b;
+    std::snprintf(b, sizeof b, "leanDays = " "%g" "\n", (double)ants.foraging.leanDays); r += b;
     std::snprintf(b, sizeof b, "seekProtein = " "%s" "\n", ants.foraging.seekProtein ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "seekAphids = " "%s" "\n", ants.foraging.seekAphids ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "fetchWater = " "%s" "\n", ants.foraging.fetchWater ? "true" : "false"); r += b;

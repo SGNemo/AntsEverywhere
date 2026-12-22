@@ -81,6 +81,7 @@ namespace AntSim
         float encounters = 0.0f;// Begegnungen auf den letzten etwa 20 cm
         float hungerSeen = 0.0f;// Hunger der Nestgenossinnen, denen sie begegnet (0..1)
         float proteinSeen = 0.0f;// Eiweißbedarf der Larven, wie sie ihn an ihrem Ort erfährt (0..1)
+        float lean = 0.0f;      // so viele Tage hungert sie schon (kaum Fett, leerer Kropf)
         float excite = 0.0f;    // Anregung durch Heimkehrerinnen (0..1)
         float heat = 0.0f;      // Hitzebelastung (1 = eine Stunde bei 40 °C)
         int3 last;              // Zelle beim letzten Tick

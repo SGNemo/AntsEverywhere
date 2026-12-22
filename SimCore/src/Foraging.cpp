@@ -809,6 +809,7 @@ namespace AntSim
         const NativeArray<float>& pr = w.Motion.Food.Protein;
         const NativeArray<float>& lf = w.Motion.Food.LarvaFood;
         int n = math::min(ants.Length(), pr.Length());
+        float days = (float)w.Clock.dayStep * seconds / SimWorld::TickSeconds;
         for (int b = 0; b < w.Ants.BroodItems.Length() && b < lf.Length(); b++)
         {
             if (w.Ants.BroodItems[b].stage != Brood::Larva) continue;
@@ -821,9 +822,12 @@ namespace AntSim
             CellProtein& q = cellProtein[cg.Index(ants[i].cell)];
             if (ants[i].state == AntState::Queen) { q.queenNeed = math::saturate(1.5f * (1.0f - w.Motion.Food.ProteinLevel(i, true)) - 0.5f); continue; }
             q.told += Minds[i].proteinSeen; q.carried += pr[i]; q.ants++;
-            // Gibt es nur Beute, verbrennen Hungernde ihr Eiweiß (Nutrition): dann holen sie sie auch für die Erwachsenen (Annahme)
+            // Gibt es nur Beute, verbrennen Hungernde ihr Eiweiß (Nutrition): dann holen sie sie auch für die Erwachsenen. Erst wer
+            // leanDays Tage lang keinen Zucker bekam, ruft danach; vorher sucht ein hungriges Nest Zucker (Annahme)
             float sz = ants[i].size > 0.0f ? ants[i].size : 1.0f;
-            if (i < w.Bio.Length() && w.Bio[i].fat < s.leanFat * sz * sz * sz && w.Ants.Food[i].crop < 0.05f) q.lean++;
+            if (i < w.Bio.Length() && w.Bio[i].fat < s.leanFat * sz * sz * sz && w.Ants.Food[i].crop < 0.05f) Minds[i].lean += days;
+            else Minds[i].lean = 0.0f;
+            if (Minds[i].lean > s.leanDays) q.lean++;
         }
         float old = math::exp(-seconds / math::max(1.0f, s.proteinMemory));
         float sum = 0.0f; int count = 0;

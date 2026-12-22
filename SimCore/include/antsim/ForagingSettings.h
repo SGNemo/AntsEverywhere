@@ -46,6 +46,7 @@ namespace AntSim
         // --- Was sie holt außer Zuckerwasser
         bool seekWater = true;
         float leanFat = 1.5f;             // unter so viel Fett (J × Größe³) und mit leerem Kropf zählt ein Tier als hungernd und die Kolonie holt mehr Beute (Annahme)
+        float leanDays = 1.0f;          // ... wenn das schon so viele Tage anhält (Annahme)
         bool seekProtein = true;
         bool seekAphids = true;        // Honigtau an der Blattlauspflanze
         bool fetchWater = true;         // trockene Brutkammer: Wasser holen und die Wände anfeuchten
