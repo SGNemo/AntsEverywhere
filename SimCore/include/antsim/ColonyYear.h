@@ -72,6 +72,8 @@ namespace AntSim
         static float EggsPerDay(const YearSettings& s, const SeasonClock& c, int workers, int brood, float protein, float fertility);
         /// Fruchtbarkeit der Königin (0,67..1,44, fest je Nest-Nummer).
         static float Fertility(uint seed);
+        /// Reserve einer Gründungskönigin (mg), je Nest verschieden, unabhängig von der Fruchtbarkeit.
+        static float FoundingReserve(const YearSettings& s, uint seed);
         /// Größe einer frisch geschlüpften Arbeiterin (1 = normal): kleine Kolonie und mageres Larvenfutter geben kleine Tiere.
         static float HatchSize(const YearSettings& s, float nanitic, int workers, float fed);
         /// Königin ohne Arbeiterinnen: kehrt zur Brutpflege zurück (Le Lay 2026). true = gerade umgeschaltet.
