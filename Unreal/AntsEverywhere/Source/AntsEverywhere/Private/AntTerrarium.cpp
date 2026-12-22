@@ -619,7 +619,6 @@ void AAntTerrarium::BuildStaticParts()
 		R.Radius = g.roundR * g.cell;
 		R.Height = h;
 		R.Glass = glass;
-		R.Pad = Pad;
 		R.OpenSide = Open;
 		R.HoleZ = TubeY;
 		R.HoleHalf = Hole;
@@ -636,7 +635,7 @@ void AAntTerrarium::BuildStaticParts()
 	const float w1 = s.sizeX * s.cellSize;
 	if (bRound) Cylinder(g.origin.x + g.WallHi(0) * g.cell * 0.5f, bTube ? 1 : 0);
 	else Case(0.f, w1, bTube ? 1 : 0);
-	Table = Box(TEXT("Tisch"), float3(0, -glass - Pad - 1.5f, 0), float3(w1 * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
+	Table = Box(TEXT("Tisch"), float3(0, -(bRound ? FAntRoundGlass().Floor + FAntRoundGlass().Pad : glass + Pad) - 1.5f, 0), float3(w1 * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
 
 	if (bTube)
 	{
