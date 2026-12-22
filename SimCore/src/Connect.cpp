@@ -55,7 +55,7 @@ namespace AntSim
     {
         AntSim::Regrid k = AntSim::Regrid::Columns(from, to), crowd = AntSim::Regrid::Blocks(from, to, CrowdGrid::Cell);
         k.Move(Smell); k.Move(Home); k.Move(smellFast); k.Move(smellSlow); k.Move(rawFast); k.Move(rawSlow);
-        crowd.Move(cellHunger); crowd.Move(cellCount);
+        crowd.Move(cellHunger); crowd.Move(cellCount); crowd.Move(cellProtein);
         blocksX = to.size.x / 4 + 1;
         blockCount.Dispose();
         blockCount = NativeArray<int>(blocksX * (to.size.z / 4 + 1));
