@@ -47,7 +47,9 @@ namespace AntSim
         {
             // Die Königin bleibt in der Brutkammer. Ist die Brutkammer umgezogen (tiefer), läuft sie langsam hinterher.
             int qi = grid.Index(a.cell);
-            if (distBrood[qi] != 0 && distBrood[qi] != Far)
+            bool moving = distBrood[qi] != 0 && distBrood[qi] != Far;
+            QueenSleep(a, i, moving);
+            if (moving)
             {
                 a.progress += p.antSpeed * a.pace * dt / (math::max(a.stepLength, 0.1f) * grid.cell);
                 if (a.progress >= 1.0f)
@@ -55,8 +57,8 @@ namespace AntSim
                     a.progress = 0.0f;
                     Arrive(a, intent, true, false);
                 }
-                ants[i] = a;
             }
+            ants[i] = a;
             intents[i] = intent;
             return;
         }
@@ -93,7 +95,8 @@ namespace AntSim
         if (a.state == AntState::Rest && distOut[grid.Index(a.cell)] == Far && distRest[grid.Index(a.cell)] == Far &&
             !AtSurface(a.cell) && a.rng.NextFloat() < (tasksOn != 0 ? ts.trappedRate : 0.2f) * dt)
             a.state = AntState::Explore; // eingeschlossen: freigraben statt ausruhen
-        else if (a.state == AntState::Rest && AtSurface(a.cell) && a.rng.NextFloat() < 0.5f * dt)
+        else if (a.state == AntState::Rest && AtSurface(a.cell) && a.rng.NextFloat() < 0.5f * dt &&
+                 !(tasksOn != 0 && distBrood[grid.Index(a.cell)] != Far && IsCold(a.cell))) // Kälte: geradewegs zur Traube
             a.state = AntState::Explore; // draußen wird nicht geruht: zurück ins Nest, notfalls den Eingang freiräumen
         else if (a.state == AntState::Explore && (tasksOn == 0 || tasks[i].task == Task::Rest))
         {
@@ -258,7 +261,7 @@ namespace AntSim
         NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage || mode == ModeCorpse ? distOut : mode == ModeBrood ? BroodField(a) :
                                     nurse ? ((math::asuint(a.threshold) & 1u) == 0 || a.state == AntState::Queen ? distBrood : distPupa) :
                                     // Innendienst mit vollem Kropf bringt das Futter zu Ammen, Larven und Königin (Bewegungs-Thread)
-                                    mode == ModeRest && feeder ? distBrood : distRest;
+                                    mode == ModeRest && feeder ? (larvaWarm != 0 && (math::asuint(a.threshold) & 1u) != 0 ? distPupa : distBrood) : distRest;
         // Schlaf/Wach-Rhythmus: Ruhende sind nur einen Teil der Zeit wirklich inaktiv (echte Kolonien: 30–50 %).
         // Wache laufen Rundgänge zwischen Brut- und Ruhekammern (Innendienst) oder umsorgen die Brut (Ammen).
         bool useTasks = tasksOn != 0 && self >= 0 && a.state == AntState::Rest;
@@ -275,7 +278,7 @@ namespace AntSim
         // Hungriges Nest: Ruhende rücken aus der Tiefe zum Eingang vor und warten dort (Mailleux 2011)
         if (forage.on != 0 && self >= 0 && mode == ModeRest && a.state == AntState::Rest && !nurse && !feeder)
         {
-            bool cold = AntUtil::Temperature(p, (float)(initialHeight[grid.Column(a.cell)] - a.cell.y), time) < ts.coldCluster; // Wintertraube geht vor
+            bool cold = IsCold(a.cell); // Wintertraube geht vor
             int wait = cold ? 0 : forage.WaitDistance(self, a);
             if (wait > 0 && distOut[ci] != Far)
             {
@@ -566,7 +569,7 @@ namespace AntSim
 
     NativeArray<ushort> AntDecideJob::BroodField(const Ant& a)
     {
-        return a.broodItem >= 0 && a.broodItem < brood.Length() && brood[a.broodItem].stage != Brood::Pupa ? distBrood : distPupa;
+        return a.broodItem >= 0 && a.broodItem < brood.Length() && brood[a.broodItem].stage != Brood::Pupa && !(larvaWarm != 0 && brood[a.broodItem].stage == Brood::Larva) ? distBrood : distPupa;
     }
 
     float AntDecideJob::Openness(int3 c, int r, float glassWeight)
