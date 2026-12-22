@@ -334,6 +334,27 @@ namespace
                 if (w.Year.Sexuals[k].state != AntSim::Sexual::None) { sexualAt = g.Center(w.Year.Sexuals[k].cell); break; }
         }
         BuildFrame(f, w, rig, cut, cam, ps);
+        // Prüfung fürs Röntgen: ragen Larven/Kokons (Enden, Flanken, Unterseite) in festen Boden?
+        {
+            auto solid = [&](float3 p) {
+                int3 c = g.WorldToCell(p);
+                if (c.y >= g.size.y) return false;
+                if (!g.InBounds(c)) return true;
+                return w.Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
+            };
+            int checked = 0, poking = 0;
+            for (Part pt : { Part::Larva, Part::Cocoon })
+                for (const Inst& in : f.list[(int)pt])
+                {
+                    float L = in.scale.z * 0.5f, Rr = in.scale.x * 0.18f;
+                    float3 sd = m::normalizesafe(m::cross(in.up, in.fwd), float3(1, 0, 0));
+                    checked++;
+                    if (solid(in.pos + in.fwd * L) || solid(in.pos - in.fwd * L) || solid(in.pos + sd * Rr) || solid(in.pos - sd * Rr)
+                        || solid(in.pos - in.up * Rr * 0.6f))
+                        poking++;
+                }
+            std::printf("Brut-Prüfung: %d von %d Larven/Kokons stoßen in den Boden\n", poking, checked);
+        }
         std::printf("Bild: %d nah, %d mittel, %d fern, %d Brut, %d Instanzen; Ziel %d Ameisen in 8 mm\n", f.antsNear, f.antsMid, f.antsFar, f.brood, f.Total(), bestN);
 
         // Sand-Oberfläche aller Chunks (Surface Nets wie im Terrarium); die Scheibe vorne bleibt offen
