@@ -58,6 +58,7 @@ namespace AntSim
         byte climOut = 0;       // war draußen
         float climHeat = 1.0f;  // Umsatz-Faktor aus der Temperatur (Q10)
         float climDays = 0.0f;  // Tage bis zum Verdursten bei der Luftfeuchte hier, 0 = noch nicht bestimmt
+        float climSoil = 0.0f;  // Wasseraufnahme aus feuchter Kammerwand hier (Anteil je Kolonietag)
         Random rng;
     };
 
@@ -72,7 +73,11 @@ namespace AntSim
         static constexpr int QueenFeeds = 5;
         static constexpr int Grooms = 6;
         static constexpr int GroomTicks = 7;
-        static constexpr int Count = 8;
+        static constexpr int ProteinIn = 8;     // Eiweiß ins Nest geholt (Beute, Läuse), µg je Handlung (ungebucht)
+        static constexpr int ProteinLarva = 9;  // an Larven verfüttert, µg
+        static constexpr int ProteinQueen = 10; // an die Königin weitergegeben, µg
+        static constexpr int ProteinPupa = 11;  // aus Puppen-Flüssigkeit, µg
+        static constexpr int Count = 12;
     };
 
     /// Werte für den Job (aus FoodSettings).
@@ -86,7 +91,7 @@ namespace AntSim
         // Energiebilanz (Studien-Dokument), siehe FoodSettings
         byte bioOn = 0;
         float cropMax = 0, refVolume = 0, sugarEnergy = 0, restPower = 0, walkFactor = 0, walkDuty = 0, metabQ10 = 0, emptyThrottle = 0;
-        float fatOldAge = 0, insideTrips = 0, waterLoad = 0, proteinEnergy = 0;
+        float fatOldAge = 0, insideTrips = 0, waterLoad = 0, proteinEnergy = 0, waterQ10 = 0, soilWetHum = 0, soilDrink = 0, soilDrinkTo = 0;
         float fatInside = 0, fatForager = 0, fatShed = 0, fatGain = 0, dryDays = 0, nestDays = 0, airDry = 0, airHumid = 0, cropDrink = 0, waterPerUl = 0;
         float preyLoad = 0, preyTime = 0, tapTime = 0, larvaDays = 0, larvaProtein = 0, larvaBite = 0, larvaSip = 0, larvaFeedBio = 0, larvaSugarShare = 0;
         float queenProteinFull = 0, queenProteinUse = 0, pupaFluidFrom = 0, pupaFluid = 0, pupaFluidProtein = 0, pupaFluidRate = 0;
@@ -172,7 +177,7 @@ namespace AntSim
         void LarvaHunger();
         bool TryHabitat(int i, const Ant& a, AntFood f);
         bool ContinueHabitat(int i, const Ant& a, AntFood& f);
-        void ShareExtras(int donor, int receiver, float give);
+        void ShareExtras(int donor, int receiver, float give, float least = 0.0f);
         bool HasProtein() const;
         bool QueenWantsProtein(int q) const;
         bool LatePupa(int b) const;

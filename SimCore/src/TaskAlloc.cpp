@@ -224,6 +224,22 @@ namespace AntSim
                 if (a.state == AntState::Explore) a.state = AntState::Rest;
             }
         }
+        // Durst draußen (Paket C): wer ohne Aufgabe draußen herumläuft (Heimweg nach dem Ablegen oder nach einer
+        // erfolglosen Suche) und durstig wird, geht zur Wasserschale statt draußen zu vertrocknen
+        if (forage.on != 0 && forage.s.seekWater && bio.IsCreated() && bio[i].water < forage.s.thirst && tk.task == Task::Rest &&
+            (a.state == AntState::Explore || a.state == AntState::Rest) && AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell))
+        {
+            forage.Begin(a, i);
+            tk.task = Task::Scout; tk.since = 0.0f;
+        }
+
+        // Bauen (Khuong 2016): Den Reiz (frische Krümel) spürt man nur draußen. Eine Gräberin, die gerade abgelegt hat, prüft ihn dort.
+        if (!cold && tk.task == Task::Dig && a.state == AntState::Explore && AtSurface(a.cell))
+        {
+            float S = taskStim[z * T + Task::Build];
+            if (S > 0.0f && a.rng.NextFloat() < 1.0f - math::exp(-ts.startRate * checkSec * TaskRules::StartChance(S, TaskRules::Threshold(ts, seed, i, Task::Build, ageD, a.size), ts.steepness)))
+            { tk.task = Task::Build; tk.since = 0.0f; tk.zone = (ushort)math::min(z, 65535); }
+        }
 
         if (a.state == AntState::Rest && tk.task == Task::Rest)
         {
@@ -251,13 +267,14 @@ namespace AntSim
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
                     if (colonyT && !(forager || distOut[ci] <= 25)) continue;
                     float S = taskStim[(colonyT ? 0 : z) * T + t];
-                    float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) : t == Task::FoodRelay ? ts.relayRate : ts.startRate;
+                    float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) * digRoom : t == Task::FoodRelay ? ts.relayRate : ts.startRate;
                     // Kundschaften/Sammeln mit Paket I: dessen eigene Regel (Hunger, Durst, Eiweiß, Kropf) entscheidet, siehe unten
                     if (forage.on != 0 && (t == Task::Scout || t == Task::Forage)) continue;
                     // Jede hat ihr eigenes Maß, wann das Nest groß genug ist (Doc: Stopp bei 50–80 mm³ je Ameise)
                     if (t == Task::Dig && 1.0f - Demand(a.cell) >= TaskRules::DigSatisfied(ts, seed, i)) continue;
                     if (S <= 0.0f) continue;
                     float th = TaskRules::Threshold(ts, seed, i, t, ageD, a.size);
+                    if (!colonyT) th *= HomeFactor(i, a.cell); // Raumtreue: lieber in der eigenen Zone
                     // Startrate je s × S^n/(S^n+θ^n): so bleibt die Antwort langsam genug für ein Gleichgewicht
                     float chance = 1.0f - math::exp(-rate * checkSec * TaskRules::StartChance(S, th, ts.steepness));
                     if (a.rng.NextFloat() >= chance) continue;
@@ -276,12 +293,19 @@ namespace AntSim
                     tk.task = (byte)(a.foodKnown != 0 ? Task::Forage : Task::Scout);
                     tk.since = 0.0f;
                 }
-                // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen
-                if (tk.task == Task::Rest && tk.since >= ts.minAwake && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
+                // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen, und in der eigenen Zone
+                if (tk.task == Task::Rest && tk.since >= ts.minAwake && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec / HomeFactor(i, a.cell)) tk.asleep = 1;
             }
             else if (cold && distBrood[ci] <= 15 && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
         }
         tasks[i] = tk;
+    }
+
+    float AntDecideJob::HomeFactor(int i, int3 cell) const
+    {
+        if (ts.homeDays <= 0.0f || !bio.IsCreated() || i >= bio.Length() || math::all(bio[i].home == int3(0, 0, 0))) return 1.0f;
+        float d = math::length(float3(cell - bio[i].home)) / math::max(1.0f, ts.homeRadius);
+        return 1.0f + ts.homeTask * math::clamp(d - 1.0f, -1.0f, 1.0f); // Mitte 1 − homeTask, Rand 1, ab zwei Radien 1 + homeTask
     }
 
     /// Unter coldCluster am Ort der Ameise (Wärmefeld der Umgebung, ohne sie die alte Jahresformel)?
@@ -309,7 +333,12 @@ namespace AntSim
     }
 
     /// Hat sie etwas für die Larven (Kropf oder Beute)?
-    bool AntDecideJob::HasFood(int i, float fill) const { return foodOn == 0 || fill > 0.05f || (i < protein.Length() && protein[i] > 0.0f); }
+    bool AntDecideJob::HasFood(int i, float fill) const
+    {
+        // Larven brauchen Eiweiß: mit fester Umgebung füttert nur, wer Beute hat
+        if (foodOn != 0 && habitat != nullptr && i < protein.Length()) return protein[i] > 0.0f;
+        return foodOn == 0 || fill > 0.05f || (i < protein.Length() && protein[i] > 0.0f);
+    }
 
     bool AntDecideJob::ForageStart(Ant& a, int i, float checkSec)
     {

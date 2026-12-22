@@ -75,11 +75,11 @@ namespace AntSim
         NativeArray<float4> chambers;
         NativeArray<float4> shapes;
         NativeArray<float4> info;
-        NativeArray<ushort> distOut, distRest, distBrood, distPupa;
+        NativeArray<ushort> distOut, distRest, distBrood, distPupa, distStray;
         NativeArray<byte> exitMark;
         NativeArray<float> digPher;
         NativeArray<byte> pherBlock;       // wer Duft setzt, markiert hier den Block (PherBlock Zellen)
-        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueLen;
+        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueLen;
         NativeArray<int> stats;
         NativeArray<int> tipRequest;
 
@@ -109,6 +109,7 @@ namespace AntSim
         /// Index in crowd, den Ameise i beim letzten Zählen erhöht hat (-1 = keinen). Nur diese Einträge werden
         /// genullt statt des ganzen Rasters (gleiches Ergebnis, viel schneller).
         NativeArray<int> touched;
+        bool all = false; // alle lebenden Ameisen zählen (Begegnungen), sonst nur die im Gang arbeitenden
         bool fullClear = true; // touched noch ungültig (neu angelegt): ganzes Raster nullen
 
         void Execute();

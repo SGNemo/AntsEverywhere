@@ -28,7 +28,7 @@ namespace AntSim
         r.cropMax = math::max(0.05f, s->cropMax); r.refVolume = math::clamp(s->refVolume, 0.05f, r.cropMax);
         r.sugarEnergy = math::max(0.01f, s->sugarEnergy); r.restPower = math::max(0.0f, s->restPower); r.walkFactor = math::max(1.0f, s->walkFactor); r.walkDuty = math::saturate(s->walkDuty);
         r.metabQ10 = math::max(1.0f, s->metabQ10); r.emptyThrottle = math::saturate(s->emptyThrottle);
-        r.fatOldAge = s->fatOldAge; r.insideTrips = math::max(0.0f, s->insideTrips); r.waterLoad = math::saturate(s->waterLoad); r.proteinEnergy = math::max(0.0f, s->proteinEnergy);
+        r.fatOldAge = s->fatOldAge; r.insideTrips = math::max(0.0f, s->insideTrips); r.waterLoad = math::saturate(s->waterLoad); r.proteinEnergy = math::max(0.0f, s->proteinEnergy); r.waterQ10 = math::max(1.0f, s->waterQ10); r.soilWetHum = s->soilWetHum; r.soilDrink = math::max(0.0f, s->soilDrink); r.soilDrinkTo = math::saturate(s->soilDrinkTo);
         r.fatInside = math::max(0.01f, s->fatInside); r.fatForager = math::max(0.01f, s->fatForager); r.fatGain = math::max(0.0f, s->fatGain); r.fatShed = math::max(0.0f, s->fatShed);
         r.dryDays = math::max(0.01f, s->dryDays); r.nestDays = math::max(r.dryDays, s->nestDays);
         r.airDry = math::saturate(s->airDry); r.airHumid = math::max(r.airDry + 0.01f, s->airHumid); r.waterPerUl = math::max(0.01f, s->waterPerUl); r.cropDrink = math::max(0.0f, s->cropDrink);
@@ -159,7 +159,7 @@ namespace AntSim
             bool inside = !AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
             bool prey = BioOn() && protein[i] > 0.5f * p.larvaBite;
             if ((f.crop > 0.6f * cap || (prey && a.state == AntState::Forage)) && inside && TryOffer(i, interval)) continue;
-            bool canFeed = BioOn() ? (a.state == AntState::Rest || (prey && inside)) && (f.crop >= p.larvaSip || prey)
+            bool canFeed = BioOn() ? (a.state == AntState::Rest || (prey && inside)) && (HasProtein() ? protein[i] > 0.0f : f.crop >= p.larvaSip || prey) // Larven wachsen nur mit Eiweiß
                                    : a.state == AntState::Rest && f.crop >= 0.5f * p.larvaMeal;
             if (canFeed && TryFeedLarva(i, a, interval)) continue;
             if (BioOn() && a.state == AntState::Rest && f.crop < cap && TryPupaFluid(i, a, interval)) continue;
@@ -270,6 +270,7 @@ namespace AntSim
                     if (got > 0.0f) cropMolar[i] = (f.crop * cropMolar[i] + got * 0.1f) / (f.crop + got);
                     f.crop += got;
                     protein[i] += p.pupaFluidProtein;
+                    stats[FoodStat::ProteinPupa] += (int)(1000.0f * p.pupaFluidProtein + 0.5f);
                     end = true;
                 }
                 break;
@@ -384,7 +385,7 @@ namespace AntSim
         f.role = FoodRole::Receiver; f.partner = best; f.timer = dur;
         food[best] = dnr;
         food[i] = f;
-        if (BioOn()) ShareExtras(best, i, preyBeg ? dnr.crop + 1.0f : give);
+        if (BioOn()) ShareExtras(best, i, preyBeg && ants[best].state != AntState::Rest ? dnr.crop + 1.0f : give, preyBeg ? 0.5f : 0.0f);
         stats[FoodStat::Shares]++;
         if (a.state == AntState::Queen) stats[FoodStat::QueenFeeds]++;
         return true;
@@ -399,7 +400,7 @@ namespace AntSim
         if (!Free(j, g, o) || o.state == AntState::Queen) return false;
         if (!Reach(a.cell, o.cell)) return false;
         float capJ = Capacity(o);
-        bool preyJ = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[j] > p.larvaBite && o.state != AntState::Rest;
+        bool preyJ = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[j] > (o.state != AntState::Rest ? 1.0f : 2.0f) * p.larvaBite; // ruhende Halterin teilt ab zwei Bissen
         if (!preyJ && (g.crop < 0.15f * capJ || g.crop / capJ < fillI + 0.2f)) return false;
         return true;
     }
@@ -596,9 +597,11 @@ namespace AntSim
         {
             // Eiweiß gleich zu Beginn (Beutestück/Futtertropfen), mit book gebucht; ohne Eiweißquelle zählt der Kropfinhalt
             float bite = HasProtein() ? math::min(p.larvaBite, protein[i]) : p.larvaBite * meal / p.larvaSip;
-            if (HasProtein()) protein[i] -= bite;
+            if (HasProtein()) { protein[i] -= bite; stats[FoodStat::ProteinLarva] += (int)(1000.0f * bite + 0.5f); }
             float sugar = HasProtein() ? p.larvaSugarShare * p.larvaBite * meal / p.larvaSip : 0.0f; // Kropfinhalt allein
-            larvaFood[best] = math::min(1.0f, larvaFood[best] + math::max(bite, sugar) * book / p.larvaProtein);
+            // Gebucht: ein Bissen zählt book-fach. Der Vorrat darf dann bis book reichen (sonst verfiele bei Z 1000 fast alles,
+            // weil eine Larve nur alle paar Kolonietage drankommt); das Wachstum liest höchstens 0,4 (ColonyYear)
+            larvaFood[best] = math::min(math::max(1.0f, book), larvaFood[best] + math::max(bite, sugar) * book / p.larvaProtein);
         }
         food[i] = f;
         stats[FoodStat::LarvaFeeds]++;

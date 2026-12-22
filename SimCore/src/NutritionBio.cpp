@@ -118,7 +118,9 @@ namespace AntSim
             // Wasser: trockene Raumluft 0,5 Tage, feuchte Nestluft 20 Tage, dazwischen geometrisch
             float hum = world != nullptr ? world->Habitat.HumidityAt(*world, a.cell, outside) : (outside ? 0.5f : 0.95f);
             float wet = math::saturate((hum - p.airDry) / (p.airHumid - p.airDry));
-            f.climDays = p.dryDays * math::pow(p.nestDays / p.dryDays, wet);
+            // Kälte bremst die Verdunstung (Winterruhe): bei 5 °C nur ein Viertel
+            f.climDays = p.dryDays * math::pow(p.nestDays / p.dryDays, wet) * math::pow(p.waterQ10, (25.0f - math::clamp(t, 0.0f, 40.0f)) / 10.0f);
+            f.climSoil = !outside && hum > p.soilWetHum ? p.soilDrink * math::saturate((hum - p.soilWetHum) / math::max(1e-3f, 1.0f - p.soilWetHum)) : 0.0f;
             f.climOut = (byte)(outside ? 1 : 0);
         }
         bool moving = gait[i].speed > 0.05f;
@@ -126,6 +128,8 @@ namespace AntSim
         // Innendienst und Königin mit leerem Kropf werden still und sparen (Studien-Dokument: Verbrauch auf ein Drittel)
         // (Rolle nach Erfahrung: wer schon mehr als insideTrips Gänge hinter sich hat, bleibt Sammlerin, auch im Nest)
         if (!forager && b.trips <= p.insideTrips && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * f.climHeat;
+        // Wintertraube: alle sitzen reglos und sparen genauso (Annahme), sonst reichen die Vorräte nicht bis zum Frühling
+        if (!outside && world != nullptr && world->Year.Hibernating) power = p.restPower * body * p.emptyThrottle * f.climHeat;
         float need = power * dayStep;
 
         // Sammlerin mit mehr Fett als ihre Rolle hält: zuerst dieses Fett verbrauchen (Fett nimmt beim Wechsel
@@ -167,6 +171,8 @@ namespace AntSim
         // Draußen ist ein Gang eine Handlung in Verhaltenszeit: wie die Schlucke zählt er nur bis bookFrom gerafft,
         // sonst vertrocknet eine Sammlerin bei Zeitraffer 1000 auf einem 1-min-Gang
         b.water = math::saturate(b.water - (outside ? dayStep / book : dayStep) / days);
+        // Feuchte Kammerwand: Tiere im Nest nehmen dort etwas Wasser auf (so überlebt die Kolonie die Winterruhe ohne Schale)
+        if (f.climSoil > 0.0f && b.water < p.soilDrinkTo) b.water = math::min(p.soilDrinkTo, b.water + f.climSoil * dayStep);
         // Durst: aus dem eigenen Kropf trinken (der Zucker darin geht ins Fett, Überschuss wird veratmet)
         if (b.water < 0.9f && f.crop > 0.1f * ref)
         {
@@ -175,7 +181,7 @@ namespace AntSim
             b.water += ul * book * p.waterPerUl;
             b.fat = math::min(fatMax, b.fat + ul * jPerUl);
         }
-        if (queen) protein[i] = math::max(0.0f, protein[i] - p.queenProteinUse * dayStep / book);
+        if (queen && !(world != nullptr && world->Year.Hibernating)) protein[i] = math::max(0.0f, protein[i] - p.queenProteinUse * dayStep / book); // in der Winterruhe legt sie nicht
 
         // Sättigung für Betteln, Rekrutierung und Tempo: vor allem der Kropf, dazu das Fett
         // (Wasser im Kropf sättigt nicht: der Kropf zählt nach seinem Zuckergehalt)
@@ -190,7 +196,7 @@ namespace AntSim
         {
             if (brood[b].stage != Brood::Larva) { larvaFood[b] = 0.7f; continue; }
             // Gestoppte Larven (Larvenruhe) brauchen kaum Futter: Flag kommt aus dem Jahreslauf (larvaRest, leer = keine)
-            bool rest = larvaRest.Length() > b && larvaRest[b] != 0;
+            bool rest = (larvaRest.Length() > b && larvaRest[b] != 0) || (world != nullptr && world->Year.Hibernating);
             float days = p.larvaDays * (rest ? 10.0f : 1.0f);
             larvaFood[b] = math::max(0.0f, larvaFood[b] - dayStep / days);
         }
@@ -249,7 +255,7 @@ namespace AntSim
                     bool otherSugar = habitat->Item(HabitatItem::SugarWater).amount > 0.01f;
                     if (protein[i] < 0.5f * p.preyLoad && habitat->WantsToEat(f.rng, otherSugar, book))
                     {
-                        protein[i] += habitat->EatAphid(k); // Laus fressen: Eiweiß
+                        { float got = habitat->EatAphid(k); protein[i] += got; stats[FoodStat::ProteinIn] += (int)(1000.0f * got + 0.5f); } // Laus fressen: Eiweiß
                         f.cooldown = 2.0f;
                         food[i] = f;
                         stats[FoodStat::Drinks]++;
@@ -304,7 +310,7 @@ namespace AntSim
             int held = habitat->Hold(f.partner - DrinkPrey);
             if (held == 0) end = true;                                                     // losgerissen
             else if (held == 1) { end = false; f.timer = math::max(f.timer, 0.3f * p.preyTime); } // wehrt sich noch
-            else if (end) protein[i] += habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad);
+            else if (end) { float got = habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad); protein[i] += got; stats[FoodStat::ProteinIn] += (int)(1000.0f * got + 0.5f); }
         }
         else if (f.partner >= DrinkAphid)
         {
@@ -322,15 +328,17 @@ namespace AntSim
     }
 
     /// Mit dem Kropfinhalt wandert ein passender Teil des Eiweißes zur Empfängerin (Beute wird im Nest weitergereicht).
-    void NutritionJob::ShareExtras(int donor, int receiver, float give)
+    void NutritionJob::ShareExtras(int donor, int receiver, float give, float least)
     {
         if (ants[donor].state == AntState::Queen) return;
         float crop = food[donor].crop;
         float frac = crop > 1e-4f ? math::saturate(give / crop) : 0.5f;
         if (ants[donor].state == AntState::Forage) frac = math::max(frac, 0.5f); // Sammlerin gibt die Beute ab
+        frac = math::max(frac, least); // um Beute gebettelt: mindestens dieser Anteil
         float moved = protein[donor] * frac;
         if (ants[receiver].state == AntState::Queen) moved = math::clamp(p.queenProteinFull - protein[receiver], 0.0f, protein[donor]); // sie nimmt, was ihr fehlt
         protein[donor] -= moved;
         protein[receiver] += moved;
+        if (ants[receiver].state == AntState::Queen) stats[FoodStat::ProteinQueen] += (int)(1000.0f * moved + 0.5f);
     }
 }

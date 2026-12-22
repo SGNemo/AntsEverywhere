@@ -131,6 +131,7 @@ void UAntHabitatComponent::BuildParts()
 	UStaticMesh* Nettle = Deko->LoadPart(TEXT("SM_Laeusepflanze")); // ganze Brennnessel, unten gerader Stängel für die Läuse
 	bRealPlant = Nettle != nullptr;
 	PlantStem = AddPart(TEXT("Pflanze_Staengel"), bRealPlant ? Nettle : CylMesh.Get(), bRealPlant ? nullptr : PlantMat);
+	if (UStaticMesh* Stalk = Deko->LoadPart(TEXT("SM_Laeusestiel"))) PlantStalk = AddPart(TEXT("Pflanze_Stiel"), Stalk, nullptr);
 	if (!bRealPlant) PlantTip = AddPart(TEXT("Pflanze_Spitze"), SphMesh, PlantMat);
 	for (int32 i = 0; i < (bRealPlant ? 0 : 6); i++) PlantLeaves.Add(AddPart(*FString::Printf(TEXT("Pflanze_Blatt%d"), i), SphMesh, PlantMat));
 	if (bHeatMat)
@@ -278,9 +279,10 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	}
 	if (bRealPlant)
 	{
-		// Gebacken mit 1,5 mm Stängelradius und 6 cm Höhe; die Läuse sitzen auf den unteren 2,5 cm
-		const float S = StemR / 0.15f;
+		// Gebacken mit 1,1 mm Stängelradius und 6 cm Höhe; die Läuse sitzen auf den unteren 2,5 cm
+		const float S = StemR / 0.11f;
 		PlantStem->SetRelativeTransform(Deko->Place(FQuat::Identity, PlantUe, FVector(S, S, 1.f)));
+		if (PlantStalk) PlantStalk->SetRelativeTransform(PlantStem->GetRelativeTransform());
 	}
 	else if (PlantStem && PlantTip)
 	{
@@ -495,6 +497,7 @@ void UAntHabitatComponent::UpdateHabitat(const AntSim::SimWorld& W, bool bXRay, 
 		bShown = bWantShown;
 		for (UStaticMeshComponent* C : AllParts) if (C) C->SetVisibility(bShown);
 		if (PlantTip) PlantTip->SetVisibility(true);
+		if (PlantStalk) PlantStalk->SetVisibility(true);
 		if (PlantStem) PlantStem->SetVisibility(true); // bleibt im Röntgenbild, sonst schweben die Blattläuse
 	}
 	UpdateFill(W);

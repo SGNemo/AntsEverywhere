@@ -3,6 +3,7 @@
 #include "antsim/AntSystem.h"
 #include "antsim/SoilSystem.h"
 #include "antsim/AntJobs.h"
+#include "antsim/AntNestJobs.h"
 #include "antsim/SimWorld.h"
 #include <algorithm>
 #include <utility>
@@ -1075,13 +1076,25 @@ namespace AntSim
         if (!Food.Food.IsCreated())
             Food.Init(&Settings->food, colony->Ants.Length(), colony->BroodItems.Length(), colony->CrowdGrid, seed);
         Food.ScheduleTick(dt, Gait, colony, soil);
+        {
+            bool fresh = !Nearby.IsCreated() || Nearby.Length() != colony->CrowdGrid.Count();
+            if (fresh)
+            {
+                if (Nearby.IsCreated()) { Nearby.Dispose(); NearbyTouched.Dispose(); }
+                Nearby = NativeArray<int>(colony->CrowdGrid.Count());
+                NearbyTouched = NativeArray<int>(colony->Ants.Length());
+            }
+            CrowdCountJob c;
+            c.crowdGrid = colony->CrowdGrid; c.ants = colony->Ants; c.crowd = Nearby; c.touched = NearbyTouched; c.fullClear = fresh; c.all = true;
+            Schedule(c, "MeetCountJob");
+        }
         GaitTickJob job;
         job.m = mp;
         job.dt = dt;
         job.grid = soil->Grid;
         job.crowdGrid = colony->CrowdGrid;
         job.ants = colony->Ants;
-        job.crowd = colony->Crowd;
+        job.crowd = Nearby;
         job.heightMap = soil->HeightMap;
         job.initialHeight = soil->InitialHeight;
         job.trailPher = colony->TrailPher;
@@ -1150,6 +1163,7 @@ namespace AntSim
             Sdf.Update(*soil);
             if (UseShapes && colony->World != nullptr) colony->World->Habitat.Shapes(Sdf.shapes);
             else Sdf.shapes.clear();
+            if (UseShapes && colony->World != nullptr) Sdf.SetDecos(colony->World->Habitat.DecoBodies, colony->World->Habitat.DecoVersion);
             if (colony->World != nullptr) colony->World->Habitat.PoseInsects(Sdf, dt);
             if (Jobs::Profile) Jobs::AddTime("BodySdfUpdate", Jobs::NowMs() - t0);
         }
@@ -1292,6 +1306,7 @@ namespace AntSim
     {
         if (Gait.IsCreated()) Gait.Dispose();
         if (Speed.IsCreated()) Speed.Dispose();
+        if (Nearby.IsCreated()) { Nearby.Dispose(); NearbyTouched.Dispose(); }
         if (Traffic.IsCreated()) Traffic.Dispose();
         if (trafficAt.IsCreated()) trafficAt.Dispose();
         if (Bodies.IsCreated()) Bodies.Dispose();

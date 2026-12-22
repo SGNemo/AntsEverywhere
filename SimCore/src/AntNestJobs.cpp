@@ -555,6 +555,23 @@ namespace AntSim
                 int n = Seed(0, distBrood, queueBrood, 0);
                 queueLen[2] = Bfs(distBrood, queueBrood, n);
             }
+            else if (which == 4)
+            {
+                //    zu Eiern und Larven, die noch am alten Platz liegen (nach einem Umzug der Königin): von dort holen Ammen sie nach
+                Reset(distStray, queueStray, 4);
+                int n = 0;
+                for (int b = 0; b < brood.Length(); b++)
+                {
+                    const Brood& br = brood[b];
+                    if ((br.stage != Brood::Egg && br.stage != Brood::Larva) || br.carrier != 0 || !grid.InBounds(br.cell)) continue;
+                    if (!TaskRules::BroodMisplaced(br.stage, br.cell, warm != 0, chambers, shapes, pk) || !Air(br.cell)) continue;
+                    int qi = grid.Index(br.cell);
+                    if (distStray[qi] == 0 || n >= queueStray.Length()) continue;
+                    distStray[qi] = 0;
+                    queueStray[n++] = qi;
+                }
+                queueLen[4] = n > 0 ? Bfs(distStray, queueStray, n) : 0;
+            }
             else
             {
                 //    zur Puppenkammer (Ammen, die eine Puppe tragen)
@@ -563,8 +580,8 @@ namespace AntSim
                 queueLen[3] = Bfs(distPupa, queuePupa, n);
             }
         };
-        if (Jobs::Parallel) Jobs::ParallelFor(4, 1, [&](int b, int e) { for (int w = b; w < e; w++) field(w); });
-        else for (int w = 0; w < 4; w++) field(w);
+        if (Jobs::Parallel) Jobs::ParallelFor(5, 1, [&](int b, int e) { for (int w = b; w < e; w++) field(w); });
+        else for (int w = 0; w < 5; w++) field(w);
 
         // Eingeschlossene Ameisen zählen (im Nest, aber kein Weg nach draußen)
         int trappedAnts = 0;
@@ -787,7 +804,7 @@ namespace AntSim
         for (int i = 0; i < n; i++)
         {
             byte s = ants[i].state;
-            if (s != AntState::Explore && s != AntState::Carry) { if (track) touched[i] = -1; continue; }
+            if (all ? s == AntState::Unborn : s != AntState::Explore && s != AntState::Carry) { if (track) touched[i] = -1; continue; }
             int k = crowdGrid.Index(ants[i].cell);
             crowd[k] = crowd[k] + 1;
             if (track) touched[i] = k;

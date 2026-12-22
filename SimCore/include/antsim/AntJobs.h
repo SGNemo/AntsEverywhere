@@ -89,6 +89,8 @@ namespace AntSim
         NativeArray<Brood> brood;          // [ReadOnly]
 
         NativeArray<byte> cells;           // [ReadOnly]
+        NativeArray<byte> fill;            // [ReadOnly] Füllstand je Zelle in Ladungen
+        float stickMoisture = 0.25f;       // ab dieser Feuchte kleben lose Krümel (Bodensystem)
         NativeArray<int> crowd;            // [ReadOnly]
         NativeArray<float4> chambers;      // [ReadOnly]
         NativeArray<float4> shapes;        // [ReadOnly]
@@ -101,6 +103,8 @@ namespace AntSim
         NativeArray<ushort> distRest;      // [ReadOnly]
         NativeArray<ushort> distBrood;     // [ReadOnly]
         NativeArray<ushort> distPupa;      // [ReadOnly]
+        NativeArray<ushort> distStray;     // [ReadOnly] zu Eiern und Larven am falschen Platz; nur gültig, wenn strays
+        byte strays = 0;
         NativeArray<byte> exitMark;        // [ReadOnly]
         NativeArray<int> heightMap;        // [ReadOnly]
         NativeArray<int> initialHeight;    // [ReadOnly]
@@ -140,8 +144,10 @@ namespace AntSim
         NativeArray<float> taskStim;       // [ReadOnly]
         NativeArray<int> huddle;           // [ReadOnly] Schlafende je 4-mm-Zelle
         NativeArray<AntBio> bio;           // [ReadOnly]
+        float digRoom = 1.0f;              // 1 = noch keine Gräberin, 0 = im Zeitraffer graben schon genug (TaskSettings.digShareMax)
         float digBook = 1.0f;              // Zeitraffer-Verbuchung beim Graben (mehr Gräberinnen im Zeitraffer, siehe TaskSettings.digBookStart)
         int3 heapAt; float heapR = 0.0f;  // Ruhehaufen: Zelle der Königin und Radius (Zellen), 0 = keiner
+        const int3* hungryLarvae = nullptr; int hungryCount = 0; // Larven, die gefüttert werden wollen (Zellen)
         float lapse = 1.0f;                // Zeitraffer Z (Kolonie-Sekunden je Sim-Sekunde, für die Dauer der Sammlerinnen-Rolle)
         /// Aufträge aus Hygiene und Alarm: haben Vorrang vor allem anderen.
         NativeArray<AntOrder> orders;
@@ -162,6 +168,8 @@ namespace AntSim
         static constexpr ushort Far = 0xFFFF; // = AntSystem::Far (ushort.MaxValue)
 
         void Execute(int i);
+        /// Nächste hungrige Larve im Umkreis (Zellen), false = keine.
+        bool HungryLarva(int3 c, int3& at) const;
 
         float CropFill(int i, const Ant& a);
         /// Geht eine ruhende Arbeiterin jetzt hinaus, Futter suchen?
@@ -178,6 +186,8 @@ namespace AntSim
         bool AtWall(int3 c);
         void QueenSleep(Ant& a, int i, bool moving);
         bool HasFood(int i, float fill) const;
+        /// Faktor auf die Schwelle einer Aufgabe am Ort: unter 1 in der eigenen Heimatzone, darüber weit weg.
+        float HomeFactor(int i, int3 cell) const;
         bool ForageStart(Ant& a, int i, float checkSec); // Paket I entscheidet über Kundschaften/Sammeln
         /// Wohin läuft eine ruhende Ameise mit dieser Aufgabe (TaskAlloc.cpp)? home = dort angekommen (bleibt).
         NativeArray<ushort> TaskField(const Ant& a, int i, NativeArray<ushort> fallback, int ci, bool& homeOverride);

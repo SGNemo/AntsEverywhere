@@ -26,13 +26,15 @@ namespace AntSim
         DistRest = NewDist(g.CellCount());
         DistBrood = NewDist(g.CellCount());
         DistPupa = NewDist(g.CellCount());
+        DistStray = NewDist(g.CellCount());
         ExitMark = NativeArray<byte>(g.CellCount());
         int qn = math::max(1024, g.size.x * g.size.z * math::min(g.size.y, 160));
         queueOut = NativeArray<int>(qn);
         queueRest = NativeArray<int>(qn);
         queueBrood = NativeArray<int>(qn);
         queuePupa = NativeArray<int>(qn);
-        queueLen = NativeArray<int>(4);
+        queueStray = NativeArray<int>(qn);
+        queueLen = NativeArray<int>(5);
         CrowdGrid = AntSim::CrowdGrid::Create(g);
         Crowd = NativeArray<int>(CrowdGrid.Count());
         Chambers = NativeArray<float4>(MaxChambers);
@@ -324,7 +326,7 @@ namespace AntSim
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark; j.digPher = DigPher; j.pherBlock = PherBlocks;
-            j.queueOut = queueOut; j.queueRest = queueRest; j.queueBrood = queueBrood; j.queuePupa = queuePupa; j.queueLen = queueLen; j.stats = Stats;
+            j.queueOut = queueOut; j.queueRest = queueRest; j.queueBrood = queueBrood; j.queuePupa = queuePupa; j.queueStray = queueStray; j.distStray = DistStray; j.queueLen = queueLen; j.stats = Stats;
             j.tipRequest = tipRequest;
             Schedule(j, "NestFieldJob");
         }
@@ -349,7 +351,7 @@ namespace AntSim
                 if (s->foraging.foragingOn) { j.minds = World->Foraging.Minds; j.sources = World->Foraging.Sources; }
             }
             j.digFade = math::exp(-j.dt / math::max(1.0f, s->digHalfLife));
-            j.buildFade = math::exp(-j.dt / math::max(1.0f, s->buildLifetime));
+            j.buildFade = math::exp(-j.dt / BuildLife());
             Schedule(j, "TaskZoneJob");
         }
 
@@ -384,7 +386,19 @@ namespace AntSim
                 j.foodReach = World->Habitat.Item(HabitatItem::SugarWater).reach;
             }
             j.traffic = Traffic; j.trafficGrid = TrafficGrid; j.tp = TrafficP;
-            if (foodOn && World != nullptr && World->Motion.Food.Settings != nullptr && World->Motion.Food.Settings->bioOn) j.protein = World->Motion.Food.Protein;
+            if (foodOn && World != nullptr && World->Motion.Food.Settings != nullptr && World->Motion.Food.Settings->bioOn) 
+            {
+                j.protein = World->Motion.Food.Protein;
+                // Hungrige Larven duften (betteln): Zellen für die Trägerinnen von Beute, zweimal je Sekunde neu
+                const NativeArray<float>& lf = World->Motion.Food.LarvaFood;
+                if (tick % 10 == 0)
+                {
+                    hungryLarvae.clear();
+                    for (int b = 0; b < BroodItems.Length() && b < lf.Length(); b++)
+                        if (BroodItems[b].stage == Brood::Larva && BroodItems[b].carrier == 0 && lf[b] < 0.5f) hungryLarvae.push_back(BroodItems[b].cell);
+                }
+                j.hungryLarvae = hungryLarvae.data(); j.hungryCount = (int)hungryLarvae.size();
+            }
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             if (foodOn && World != nullptr) j.forage = World->Foraging.View(*World, tickSeconds);
@@ -392,10 +406,13 @@ namespace AntSim
             j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks;
             j.heapAt = Ants[0].cell;
             j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;
+            j.fill = soil->Fill; if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture;
             j.lapse = World != nullptr ? math::max(1.0f, World->Clock.timeLapse) : 1.0f;
-            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm];
+            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.strays = (byte)(queueLen[4] > 0 ? 1 : 0);
             j.roleAge = (byte)(World != nullptr && s->year.yearOn ? 1 : 0);
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
+            if (j.digBook > 1.0f && TaskCount.IsCreated())
+                j.digRoom = math::saturate(1.0f - (float)TaskCount[Task::Dig] / math::max(1.0f, s->tasks.digShareMax * (float)ActiveAnts()));
             j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
         }
@@ -423,10 +440,21 @@ namespace AntSim
             PheromoneDecayJob j;
             j.digFactor = math::pow(0.5f, sec / math::max(1.0f, s->digHalfLife));
             j.trailFactor = math::pow(0.5f, sec / math::max(1.0f, s->trailHalfLife));
-            j.buildFactor = math::exp(-sec / math::max(1.0f, s->buildLifetime));
+            j.buildFactor = math::exp(-sec / BuildLife());
             j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.block = PherBlocks;
             ScheduleParallel(j, PherBlocks.Length(), 64, "PheromoneDecayJob");
         }
+    }
+
+    /// Lebensdauer des Bauduftes (s): warme, trockene Luft verkürzt sie (Doc: Feuchte und Wärme verändern sie; Formel ist Annahme).
+    /// Bei 25 °C und 50 % Feuchte gilt der Grundwert. Bauduft liegt draußen, darum zählt die Luft am Eingang.
+    float AntSystem::BuildLife() const
+    {
+        float life = math::max(1.0f, Settings->buildLifetime);
+        if (World == nullptr || !World->Habitat.On || Settings->buildHeat <= 0.0f) return life;
+        float t = World->Habitat.TemperatureAt(*World, NestEntrance);
+        life *= math::pow(Settings->buildHeat, (25.0f - math::clamp(t, 0.0f, 45.0f)) / 10.0f) * (0.75f + 0.5f * math::saturate(Settings->habitat.airHumidity));
+        return math::max(60.0f, life);
     }
 
     /// Nach den Ticks (Jobs fertig): Grab-Stopp nachführen (Toffin et al. 2009). Die Kolonie gräbt Gänge, bis das
@@ -461,11 +489,13 @@ namespace AntSim
         if (DistRest.IsCreated()) DistRest.Dispose();
         if (DistBrood.IsCreated()) DistBrood.Dispose();
         if (DistPupa.IsCreated()) DistPupa.Dispose();
+        if (DistStray.IsCreated()) DistStray.Dispose();
         if (ExitMark.IsCreated()) ExitMark.Dispose();
         if (queueOut.IsCreated()) queueOut.Dispose();
         if (queueRest.IsCreated()) queueRest.Dispose();
         if (queueBrood.IsCreated()) queueBrood.Dispose();
         if (queuePupa.IsCreated()) queuePupa.Dispose();
+        if (queueStray.IsCreated()) queueStray.Dispose();
         if (queueLen.IsCreated()) queueLen.Dispose();
         if (Chambers.IsCreated()) Chambers.Dispose();
         if (ChamberShape.IsCreated()) ChamberShape.Dispose();

@@ -45,6 +45,7 @@ namespace AntSim
         int uses = 0;           // 0 = Platz frei
         int walls = 0;          // so viele der 8 waagerechten Nachbarn waren Wand (Ecke ab 3)
         float foundDay = 0.0f;
+        float crowded = 0.0f;   // Kolonietage, seit denen Brut daneben liegt (dann wird sie aufgegeben)
     };
 
     struct HygieneStat
@@ -108,7 +109,8 @@ namespace AntSim
 
     private:
         AntGrid nearby;
-        std::vector<int> toiletQueue;
+        std::vector<int> toiletQueue, reachQueue;
+        NativeArray<ushort> reach; // Wege ab der Gründerin einer neuen Toilette
         NativeArray<byte> prevMode, prevRole, prevStage;
         NativeArray<int> prevPartner;
         NativeArray<float> prevCrop;

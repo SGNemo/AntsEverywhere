@@ -249,6 +249,7 @@ namespace
         const int chunk = 20; // wie ColonyLab: in 1-Sekunden-Häppchen (Grab-Stopp wird dazwischen nachgeführt)
         long long next = 0;
         // Eingeschlossene (kein Weg nach draußen): Anteil über die Zeit und längste Dauer je Ameise
+        double buildShare = 0, digShare = 0; int depth7 = 0;
         double trapSum = 0, trapMax = 0, trapN = 0, trapLong = 0;
         std::vector<double> trapFor(w.Ants.Ants.Length(), 0.0);
         for (long long done = 0; done < total;)
@@ -266,6 +267,15 @@ namespace
                 trapLong = std::max(trapLong, trapFor[i]);
                 if (trapFor[i] > 60.0) inTrap++;
             }
+            if (w.Ants.TaskCount.IsCreated())
+            {
+                int alive = 0;
+                for (int t = 0; t < Task::Count; t++) alive += w.Ants.TaskCount[t];
+                buildShare += alive > 0 ? (double)w.Ants.TaskCount[Task::Build] / alive : 0.0;
+                digShare += alive > 0 ? (double)(w.Ants.TaskCount[Task::Dig] + w.Ants.TaskCount[Task::Haul]) / alive : 0.0;
+            }
+            double day = w.Clock.day;
+            if (day <= 7.0) depth7 = w.Ants.Stats[AntStat::MaxDepth];
             trapSum += inTrap; trapN++; trapMax = std::max(trapMax, (double)inTrap);
             if (done >= next)
             {
@@ -276,6 +286,9 @@ namespace
         }
         double secs = (Jobs::NowMs() - t0) / 1000.0;
         std::printf("Simuliert %.2f h in %.1f s (Seed %u)\n", w.SimulatedSeconds() / 3600.0, secs, o.seed);
+        float cellMm = w.Soil.Grid.cell * 10.0f;
+        std::printf("Nesttiefe: %.0f mm nach 7 Tagen, %.0f mm am Ende; Nest %.0f mm³; Aufgabe Graben %.2f %%, Bauen %.2f %% der Tiere\n", depth7 * cellMm, w.Ants.Stats[AntStat::MaxDepth] * cellMm,
+                    w.Ants.Stats[AntStat::NestVolume] * cellMm * cellMm * cellMm, trapN > 0 ? 100.0 * digShare / trapN : 0.0, trapN > 0 ? 100.0 * buildShare / trapN : 0.0);
         std::printf("Eingeschlossen (über 1 min ohne Weg hinaus): im Mittel %.1f, höchstens %.0f, am Ende %d, längste Dauer %.0f min\n",
                     trapN > 0 ? trapSum / trapN : 0.0, trapMax, w.Ants.Stats[AntStat::Trapped], trapLong / 60.0);
         if (w.Habitat.On)
@@ -320,9 +333,28 @@ namespace
         TrafficParams tp;
         tp.laneAir = s.motion.laneAir;
         MotionParams mp = MotionParams::From(&s.motion);
+        // Draußen ohne Aufgabe (Heimweg nach dem Ablegen, nach erfolgloser Suche): Dauer je Ausflug, in 1-s-Schritten
+        std::vector<float> idleT(w.Ants.Ants.Length(), 0.0f);
+        std::vector<float> idleDone;
+        int idleOpenLong = 0;
+        auto idleOut = [&](int i) {
+            const Ant& a = w.Ants.Ants[i];
+            if (a.state != AntState::Explore && a.state != AntState::Rest) return false;
+            if (w.Ants.TaskState.Length() > i && w.Ants.TaskState[i].task != Task::Rest) return false;
+            return AntUtil::AtSurface(g, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell);
+        };
         for (long long done = 0; done < total; done += every)
         {
-            w.Step((int)std::min(every, total - done));
+            for (long long k = 0; k < std::min(every, total - done); k += 20)
+            {
+                w.Step((int)std::min<long long>(20, std::min(every, total - done) - k));
+                float dts = 20.0f * (float)SimWorld::TickSeconds;
+                for (int i = 0; i < (int)idleT.size(); i++)
+                {
+                    if (idleOut(i)) idleT[i] += dts;
+                    else if (idleT[i] > 0.0f) { idleDone.push_back(idleT[i]); idleT[i] = 0.0f; }
+                }
+            }
             std::fill(cnt.begin(), cnt.end(), 0);
             const NativeArray<Ant>& ants = w.Ants.Ants;
             for (int i = 0; i < ants.Length(); i++) if (ants[i].state != AntState::Unborn) cnt[tg.Index(ants[i].cell)]++;
@@ -366,6 +398,12 @@ namespace
         std::printf("  in überfülltem Gangstück: %.1f %%   mittlere Belegung/Kapazität: %.2f\n", 100.0 * over / std::max(1.0, samples), ratio / std::max(1.0, samples));
         std::printf("  draußen an einer Wand: %.0f %% von %.0f Proben (Doc: einzeln 66 %%)\n", 100.0 * atWall / std::max(1.0, outside), outside);
         std::printf("  Temperatur %.1f–%.1f °C, mittlerer Tempo-Faktor %.2f\n", tMin, tMax, tf / std::max(1.0, tfN));
+        for (float t : idleT) if (t > 600.0f) idleOpenLong++;
+        std::sort(idleDone.begin(), idleDone.end());
+        auto q = [&](double f) { return idleDone.empty() ? 0.0 : (double)idleDone[(size_t)(f * (idleDone.size() - 1))]; };
+        int over5 = 0; double sumT = 0; for (float t : idleDone) { if (t > 300.0f) over5++; sumT += t; }
+        std::printf("  draußen ohne Aufgabe: %zu Ausflüge, Median %.0f s, 90 %% %.0f s, längster %.0f s, über 5 min %d (Zeitanteil %.0f %%), am Ende noch über 10 min draußen %d\n",
+                    idleDone.size(), q(0.5), q(0.9), q(1.0), over5, 100.0 * [&]{ double l = 0; for (float t : idleDone) if (t > 300.0f) l += t; return sumT > 0 ? l / sumT : 0.0; }(), idleOpenLong);
         std::printf("  Lauftempo im Gang %.1f mm/s (%d Proben, Doc ruhig 7–8), draußen %.1f mm/s (%d Proben)\n", vIn / std::max(1, vInN), vInN, vOut / std::max(1, vOutN), vOutN);
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         return 0;
@@ -406,6 +444,7 @@ namespace
                     "FettI", "FettS", "Wass", "rF", "Kropf", "Sätt", "Eiw", "LarvF", "Trink", "Diät", "tHu", "tDu");
         for (long long done = 0; done < total; done += every)
         {
+            if (hunger) w.Habitat.Keeper(KeeperAction::Water, 1.0f); // Hungerprobe: Wasser bleibt voll (Studien-Dokument: nur Futter fehlt)
             w.Step((int)std::min(every, total - done));
             double sum[2] = {0, 0}, fat[2] = {0, 0}, hum = 0, pupaSips = 0, water = 0, crop = 0, res = 0, prot = 0; int cnt[2] = {0, 0}, all = 0;
             for (int i = 0; i < n; i++)
@@ -427,6 +466,31 @@ namespace
                         all ? crop / all : 0.0, all ? res / all : 0.0, all ? prot / all : 0.0, nl ? lf / nl : 0.0, w.Motion.Food.Stats[FoodStat::Drinks], w.Year.DietRatio, w.Year.DeadHunger, w.Year.DeadThirst);
             (void)sum;
             pupaTotal += pupaSips;
+            if (std::getenv("ANTSIM_OUTSTATES"))
+            {
+                int st[8] = {0}, task[32] = {0};
+                for (int i = 0; i < n; i++)
+                {
+                    const Ant& a = w.Ants.Ants[i];
+                    if (a.state == AntState::Unborn || a.state == AntState::Queen || !AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell)) continue;
+                    st[a.state & 7]++;
+                    if (w.Ants.TaskState.Length() > i) task[w.Ants.TaskState[i].task & 31]++;
+                }
+                static std::vector<int> streak; streak.resize(n, 0);
+                int longE = 0, maxS = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    const Ant& a = w.Ants.Ants[i];
+                    bool e = a.state == AntState::Explore && AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell);
+                    streak[i] = e ? streak[i] + 1 : 0;
+                    if (streak[i] >= 2) longE++;
+                    maxS = std::max(maxS, streak[i]);
+                }
+                std::printf("        E draußen seit >=2 Proben: %d (längste %d Proben à 5 min)\n", longE, maxS);
+                std::printf("        draußen nach Zustand E%d C%d R%d F%d B%d L%d | Aufgabe", st[0], st[1], st[3], st[5], st[6], st[7]);
+                for (int t = 0; t < 32; t++) if (task[t]) std::printf(" %d:%d", t, task[t]);
+                std::printf("\n");
+            }
         }
         // Verbrauch je Tier und Kolonietag (nur in der Hungerprobe eindeutig: kein Zufluss)
         double days = std::max(1e-6, w.Clock.day - day0);
@@ -443,6 +507,14 @@ namespace
         std::printf("Habitat: Entnahmen %d, Läuse betastet %d, gefressen %d, Beute geholt %d\n", w.Habitat.Stats[HabitatStat::Drinks],
                     w.Habitat.Stats[HabitatStat::Taps], w.Habitat.Stats[HabitatStat::AphidsEaten], w.Habitat.Stats[HabitatStat::PreyCuts]);
         std::printf("Ammen an Puppen-Flüssigkeit (Summe der Stichproben): %.0f\n", pupaTotal);
+        {
+            const NativeArray<int>& st = w.Motion.Food.Stats;
+            double d = std::max(1e-6, w.Clock.day - day0), bk = w.Clock.book;
+            std::printf("Eiweiß je Kolonietag (mg, gebucht ×%.1f): ins Nest %.2f, an Larven %.2f (%d Fütterungen), an Königin %.2f, aus Puppen %.2f; im Nest jetzt %.2f mg bei Arbeiterinnen\n",
+                        bk, st[FoodStat::ProteinIn] / 1000.0 * bk / d, st[FoodStat::ProteinLarva] / 1000.0 * bk / d, st[FoodStat::LarvaFeeds],
+                        st[FoodStat::ProteinQueen] / 1000.0 * bk / d, st[FoodStat::ProteinPupa] / 1000.0 * bk / d,
+                        [&]{ double t = 0; for (int i = 1; i < n; i++) if (w.Ants.Ants[i].state != AntState::Unborn) t += w.Motion.Food.Protein[i]; return t; }());
+        }
         std::printf("Teilen %d, Larven gefüttert %d, Königin gefüttert %d\n", w.Motion.Food.Stats[FoodStat::Shares], w.Motion.Food.Stats[FoodStat::LarvaFeeds], w.Motion.Food.Stats[FoodStat::QueenFeeds]);
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         return 0;
@@ -455,6 +527,7 @@ namespace
         double antSum = 0, soilSum = 0, broodSum = 0;
         float antMax = 0, soilMax = 0, broodMax = 0;
         int nearItem = 0, itemHit = 0; double itemSum = 0; float itemMax = 0;
+        int nearDeco = 0, decoHit = 0; double decoSum = 0, decoGap = 0; float decoMax = 0;
     };
 
     void Measure(SimWorld& w, const SoilSdf& exact, Clip& c)
@@ -533,6 +606,7 @@ namespace
         {
             if (!valid[i]) continue;
             float deep = 0; bool close = false;
+            float decoDeep = -9.0f; bool onDeco = false; // Steine, Rinde, Zweige: größte Eindringtiefe, negativ = Luft darunter
             for (int k = 0; k < 3; k++)
                 for (int t = 0; t <= 4; t++)
                 {
@@ -544,7 +618,21 @@ namespace
                         if (d < 0.2f) close = true;
                         deep = std::max(deep, q.r - d);
                     }
+                    for (const DecoBody& b : w.Habitat.DecoBodies)
+                    {
+                        float d;
+                        if (!b.Distance(u, d, nq)) continue;
+                        if (d * gi.cell < 0.1f) onDeco = true;
+                        decoDeep = std::max(decoDeep, q.r - d * gi.cell);
+                    }
                 }
+            if (onDeco)
+            {
+                c.nearDeco++;
+                if (decoDeep > tol) { c.decoHit++; c.decoSum += decoDeep; }
+                c.decoGap += std::max(0.0f, -decoDeep);
+                c.decoMax = std::max(c.decoMax, decoDeep);
+            }
             if (!close) continue;
             c.nearItem++;
             if (deep > tol) { c.itemHit++; c.itemSum += deep; }
@@ -605,6 +693,7 @@ namespace
         std::printf("  im Sand/Glas:       %5.1f %% (mittel %.2f mm, max %.2f mm)\n", 100.0 * c.soilHit / na, c.soilHit ? 10.0 * c.soilSum / c.soilHit : 0.0, 10.0 * c.soilMax);
         std::printf("  in Brut:            %5.1f %% (mittel %.2f mm, max %.2f mm)\n", 100.0 * c.broodHit / na, c.broodHit ? 10.0 * c.broodSum / c.broodHit : 0.0, 10.0 * c.broodMax);
         std::printf("  in Teller/Schale/Stängel: %d von %d nahen (mittel %.2f mm, max %.2f mm)\n", c.itemHit, c.nearItem, c.itemHit ? 10.0 * c.itemSum / c.itemHit : 0.0, 10.0 * c.itemMax);
+        std::printf("  in Stein/Rinde/Zweig: %d von %d nahen (mittel %.2f mm, max %.2f mm), Luft darunter im Mittel %.2f mm\n", c.decoHit, c.nearDeco, c.decoHit ? 10.0 * c.decoSum / c.decoHit : 0.0, 10.0 * c.decoMax, c.nearDeco ? 10.0 * c.decoGap / c.nearDeco : 0.0);
         std::printf("  Zeit je Frame: Körper %.2f ms (max %.2f), Beine/Fühler (alle) %.2f ms\n", msBodies / measured, msMax, msRig / measured);
         if (o.profile) std::printf("  Abstandsfeld: %.2f Chunks je Frame neu (von %d)\n", (double)sdfChunks / measured, w.Soil.Grid.ChunkCount());
         if (o.profile)

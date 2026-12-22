@@ -119,7 +119,11 @@ namespace Jobs
             {
                 if (workers.empty() && !quit) Start();
                 {
-                    std::lock_guard<std::mutex> lk(m);
+                    // Ein spät aufgewachter Worker kann noch im vorigen Auftrag stecken (der ist fertig, er holt sich nur
+                    // eine leere Nummer). Erst wenn keiner mehr drin ist, darf der neue beginnen: sonst hält er seine alte
+                    // Nummer für eine gültige des neuen Auftrags, und dieser Teil wird doppelt gerechnet.
+                    std::unique_lock<std::mutex> lk(m);
+                    done.wait(lk, [&] { return busy.load() == 0; });
                     body = &f; n = count; batch = b; batches = (count + b - 1) / b;
                     next.store(0);
                     generation++;
