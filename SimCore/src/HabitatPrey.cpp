@@ -73,6 +73,39 @@ namespace AntSim
         return fromY < 0.0f || math::abs(h - fromY) <= 6.0f;
     }
 
+    /// Ist der Schritt frei? Große Tiere (Mehlwurm, Grille) klettern nur niedrige Stufen und achten auf ihre ganze Breite;
+    /// alle weichen einander aus.
+    bool Habitat::PreyPath(int i, float3 d, float step) const
+    {
+        const Prey& p = PreyItems[i];
+        const PreyLook& k = LookOf(p);
+        const float x = p.pos.x + d.x * step, z = p.pos.z + d.z * step;
+        if (!PreyMay(x, z, p.pos.y) || !PreyMay(x + d.x * k.half, z + d.z * k.half, p.pos.y)) return false;
+        if (k.half > 2.0f)
+        {
+            // Steile Kante vor dem Kopf (Stein, Rinde): nicht hinein, sondern daran entlang
+            const float here = PreyGround(p.pos.x + d.x * (k.half - 1.0f), p.pos.z + d.z * (k.half - 1.0f));
+            for (float s : { -1.2f, 0.0f, 1.2f })
+                if (PreyGround(x + d.x * (k.half + 0.6f) + d.z * s, z + d.z * (k.half + 0.6f) - d.x * s) > here + 2.2f) return false;
+        }
+        for (int j = 0; j < PreyItems.Length(); j++)
+        {
+            const Prey& q = PreyItems[j];
+            if (j == i || q.mg <= 0.0f || q.state == PreyState::Air) continue;
+            // Abstand des Kopfes zur Längsachse des anderen; weggehen ist immer erlaubt
+            const float3 a = Dir(q.yaw);
+            auto gap = [&](float hx, float hz)
+            {
+                float rx = hx - q.pos.x, rz = hz - q.pos.z, half = LookOf(q).half * 0.8f;
+                float along = math::clamp(rx * a.x + rz * a.z, -half, half);
+                return math::length(float2(rx - a.x * along, rz - a.z * along));
+            };
+            const float now = gap(p.pos.x + d.x * k.half, p.pos.z + d.z * k.half), then = gap(x + d.x * k.half, z + d.z * k.half);
+            if (then < 1.6f && then < now) return false;
+        }
+        return true;
+    }
+
     // ---- Kommen und Gehen --------------------------------------------------------------------------------------------
 
     void Habitat::NewPrey(Prey& p, int kind, bool drop, bool atPlate)
@@ -86,13 +119,20 @@ namespace AntSim
         for (int k = 0; k < 60; k++)
         {
             float tx, tz;
-            if (atPlate) { float a = rng.NextFloat(0.0f, 2.0f * math::PI_F), r = 3.0f * math::sqrt(rng.NextFloat()); tx = plate.pos.x + r * math::cos(a); tz = plate.pos.z + r * math::sin(a); }
+            if (atPlate) { float a = rng.NextFloat(0.0f, 2.0f * math::PI_F), r = (3.0f + 0.25f * (float)k) * math::sqrt(rng.NextFloat()); tx = plate.pos.x + r * math::cos(a); tz = plate.pos.z + r * math::sin(a); }
             else
             {
                 float w = (float)(Grid.Connected() ? Grid.gapLo : Grid.size.x); // immer ins erste Terrarium
                 tx = rng.NextFloat(3.0f, w - 4.0f); tz = rng.NextFloat(3.0f, (float)Grid.size.z - 4.0f);
             }
             if (!PreyMay(tx, tz, -1.0f)) continue;
+            bool taken = false; // nicht auf ein anderes Tier fallen lassen
+            for (int j = 0; j < PreyItems.Length() && k < 40; j++)
+            {
+                const Prey& q = PreyItems[j];
+                if (&q != &p && q.mg > 0.0f && math::length(float2(tx - q.pos.x, tz - q.pos.z)) < 0.8f * (look.half + LookOf(q).half) + 1.0f) taken = true;
+            }
+            if (taken) continue;
             x = tx; z = tz;
             break;
         }
@@ -263,7 +303,7 @@ namespace AntSim
                     float3 d = Dir(p.yaw);
                     float step = k.speed * warm * (p.away > 0.0f ? 1.8f : 1.0f) * dt;
                     // Kopf voraus prüfen, damit Vorderkörper und Beine nicht im Hindernis stecken
-                    if (PreyMay(p.pos.x + d.x * (k.half + step), p.pos.z + d.z * (k.half + step), p.pos.y) && PreyMay(p.pos.x + d.x * step, p.pos.z + d.z * step, p.pos.y))
+                    if (PreyPath(i, d, step))
                     {
                         float next = PreyGround(p.pos.x + d.x * step, p.pos.z + d.z * step);
                         float steep = math::abs(next - ground) / math::max(1e-4f, step);
@@ -328,14 +368,33 @@ namespace AntSim
             if (p.state != PreyState::Air && sdf.IsCreated())
             {
                 // Sim-Höhe ist die der Zellen; das Bild steht auf der sichtbaren Oberfläche
-                float3 q = to, nrm(0, 1, 0);
-                for (int k = 0; k < 8; k++)
+                auto Snap = [&](float3 q, float3& nrm)
                 {
-                    float d = sdf.Distance(q, nrm);
-                    if (math::abs(d) > 1.5f * c) q.y -= (d > 0.0f ? 0.7f : -0.7f) * c; // außerhalb des Bandes ist das Feld flach: senkrecht heran
-                    else q -= nrm * d;
+                    nrm = float3(0, 1, 0);
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float d = sdf.Distance(q, nrm);
+                        if (math::abs(d) > 1.5f * c) q.y -= (d > 0.0f ? 0.7f : -0.7f) * c; // außerhalb des Bandes ist das Feld flach: senkrecht heran
+                        else q -= nrm * d;
+                    }
+                    return q;
+                };
+                float3 n0, n1, n2;
+                const float3 q = Snap(to, n0);
+                if (math::length(q - to) < 3.0f * c) { to = q; up = math::normalizesafe(n0 + float3(0.0f, 0.15f, 0.0f), up); }
+                if (p.kind != PreyKind::Mealworm)
+                {
+                    // Vorder- und Hinterfüße stehen auch auf: Körper entlang der Verbindung, nicht nach einem einzigen Punkt
+                    const float3 reach = Dir(p.yaw) * (LookOf(p).half * 0.75f * c);
+                    const float3 front = Snap(to + reach, n1), back = Snap(to - reach, n2);
+                    if (math::length(front - to - reach) < 3.0f * c && math::length(back - to + reach) < 3.0f * c)
+                    {
+                        const float3 axis = math::normalizesafe(front - back, Dir(p.yaw)), mid = (front + back) * 0.5f;
+                        const float3 side = n0 + n1 + n2 + float3(0.0f, 0.3f, 0.0f);
+                        up = math::normalizesafe(side - axis * math::dot(side, axis), up);
+                        to = mid + up * math::max(0.0f, math::dot(to - mid, up)); // über einer Kuppe hebt die Mitte den Körper an
+                    }
                 }
-                if (math::length(q - to) < 3.0f * c) { to = q; up = math::normalizesafe(nrm + float3(0.0f, 0.15f, 0.0f), up); }
             }
             float3 fwd = Dir(p.yaw);
             bool jump = b.init == 0 || math::length(to - b.feet) > 3.0f;
@@ -350,14 +409,24 @@ namespace AntSim
             b.speed = dt > 1e-5f ? math::lerp(b.speed, way / dt, ft) : b.speed;
             if (p.kind == PreyKind::Mealworm)
             {
+                // Solange er fällt (das Bild hinkt der Sim etwas nach): gestreckt, sonst liegt er danach als Knäuel da
+                const bool rigid = jump || p.state == PreyState::Air || math::length(to - b.feet) > 1.5f * c;
                 const float link = 2.0f * LookOf(p).half * c * 0.92f / (float)(InsectBody::Spine - 1);
                 for (int k = 0; k < InsectBody::Spine; k++)
                 {
-                    float3 q = k == 0 ? b.feet + b.fwd * (LookOf(p).half * 0.92f * c)
-                             : jump ? b.spine[k - 1] - b.fwd * link
-                                    : b.spine[k - 1] + math::normalizesafe(b.spine[k] - b.spine[k - 1], -b.fwd) * link;
+                    float3 q;
+                    if (k == 0) q = b.feet + b.fwd * (LookOf(p).half * 0.92f * c);
+                    else if (rigid) q = b.spine[k - 1] - b.fwd * link;
+                    else
+                    {
+                        // Jeder Ring folgt dem vor ihm, der Abstand entlang des Bodens bleibt gleich
+                        float3 back = b.spine[k] - b.spine[k - 1];
+                        back -= b.up * (math::dot(back, b.up) * 0.5f);
+                        if (math::length(back) < 0.3f * link) back = -b.fwd;
+                        q = b.spine[k - 1] + math::normalizesafe(back, -b.fwd) * link;
+                    }
                     float3 nrm(0, 1, 0);
-                    if (p.state != PreyState::Air && sdf.IsCreated())
+                    if (!(rigid && !jump) && sdf.IsCreated())
                         for (int e = 0; e < 3; e++)
                         {
                             float d = sdf.Distance(q, nrm);
