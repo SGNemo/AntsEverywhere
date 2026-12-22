@@ -104,7 +104,7 @@ namespace AntSim
         float tempSwing = 5.0f;             // so viel wärmer (Tag) / kälter (Nacht) ist es direkt unter der Oberfläche
         float tempDepth = 30.0f;            // nach so vielen mm Tiefe ist die Schwankung auf ein Drittel gedämpft
         float pupaTemp = 27.0f;             // Wunsch-Wärme der Puppen (Lasius: warm, 25–30 °C)
-        float tempSwitch = 1.0f;            // Puppen ziehen erst um, wenn eine Kammer um so viel °C besser passt
+        float tempSwitch = 0.4f;            // Puppen ziehen erst um, wenn eine Kammer um so viel °C besser passt (Annahme; Kammern liegen meist 0,3–0,9 °C auseinander)
         // --- Graben
         float digDuration = 3.0f;           // (alt, nicht mehr benutzt – siehe digSeconds)
         float digSeconds = 20.0f;           // Lockern und Pressen einer Ladung (Studien-Doc: 10–30 s, 3–7 Anläufe); kleine brauchen länger

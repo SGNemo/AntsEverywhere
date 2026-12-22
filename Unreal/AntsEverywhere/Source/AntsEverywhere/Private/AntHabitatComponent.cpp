@@ -505,7 +505,7 @@ void UAntHabitatComponent::UpdateHabitat(const AntSim::SimWorld& W, bool bXRay, 
 	{
 		Day = bDayNight ? Hb.LampOn() : 1.f;
 		bRed = bDayNight && Hb.LightMode == AntSim::HabitatLight::Red;
-		HeatPower = FMath::Clamp(Hb.LampPower, 0.f, 1.f);
+		HeatPower = FMath::Clamp(Hb.MatPower, 0.f, 1.f);
 	}
 	else
 	{
@@ -535,7 +535,7 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 	const TCHAR* LampText = Day > 0.99f ? TEXT("an") : (Day > 0.01f ? TEXT("dämmert") : TEXT("aus"));
 	if (Hb.On)
 	{
-		S += FString::Printf(TEXT("Licht: %s, Lampe %s, heizt %.0f %%\n"), LightName(Hb.LightMode), bRed ? TEXT("rot") : LampText, Hb.LampPower * 100.f);
+		S += FString::Printf(TEXT("Licht: %s, Lampe %s, heizt %.0f %%, Heizmatte %.0f %%\n"), LightName(Hb.LightMode), bRed ? TEXT("rot") : LampText, Hb.LampPower * 100.f, Hb.MatPower * 100.f);
 		if (!W.Year.On)
 		{
 			S += Hb.IsWinter() ? FString::Printf(TEXT("Winterruhe: noch %.0f Tage (%.1f °C kühler)\n"), Hb.WinterLeft, Hb.SeasonDrop)

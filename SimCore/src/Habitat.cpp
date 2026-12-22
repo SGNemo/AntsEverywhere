@@ -44,7 +44,7 @@ namespace AntSim
         if (!On) return;
 
         rng = Random(20261221u); // fester Startwert: die Umgebung ist in jedem Terrarium gleich
-        DayClock = 6.0f; Vibration = 0; Stress = 0; Care = 1; SeasonDrop = 0; WinterLeft = 0; winterStop = false; LampPower = 0;
+        DayClock = 6.0f; Vibration = 0; Stress = 0; Care = 1; SeasonDrop = 0; WinterLeft = 0; winterStop = false; LampPower = MatPower = 0;
         LightMode = HabitatLight::Auto; WasteRequests = 0; heatDebt = 0; births = losses = 0;
         endless = s->endless; heatTarget = s->heatTemp; roomDay = s->roomTemp;
 
@@ -95,6 +95,10 @@ namespace AntSim
         HeatSize = int3((Grid.size.x + HeatCell - 1) / HeatCell, (ground + HeatCell - 1) / HeatCell, (Grid.size.z + HeatCell - 1) / HeatCell);
         Heat = NativeArray<float>(HeatSize.x * HeatSize.y * HeatSize.z);
         for (int i = 0; i < Heat.Length(); i++) Heat[i] = roomDay;
+        matX.assign((size_t)HeatSize.z, 0); // Matte: je Tiefe die erste Zelle hinter dem Glas (im runden Glas gewölbt)
+        for (int z = 0; z < HeatSize.z; z++)
+            for (int x = 0; x < HeatSize.x; x++)
+                if (Grid.ColumnFree(math::min(x * HeatCell + HeatCell / 2, Grid.size.x - 1), math::min(z * HeatCell + HeatCell / 2, Grid.size.z - 1))) { matX[z] = x; break; }
         HeatRun(4 * 86400.0);
         soil->UpdateHeightMapNow();
     }
@@ -396,6 +400,11 @@ namespace AntSim
         LampPower = heating ? math::saturate((target + 0.3f - spot) * 0.8f) * LampOn() : 0.0f;
         if (LightMode == HabitatLight::Red && heating) LampPower = math::saturate((target + 0.3f - spot) * 0.8f); // Rotlicht wärmt
         float r2 = math::max(1.0f, lamp.half.x * lamp.half.x * 0.5f);
+        // Heizmatte außen an der linken Scheibe (Lage wie in Unreal gezeichnet): Tag und Nacht, ihr Regler hält die Matte auf
+        // Wunschwärme. Sie heizt durch das Glas, wo der Boden kühler ist als sie. Braucht kein Licht.
+        const float mat = Settings->heatMat && heatTarget > 0.0f && SeasonDrop < 10.0f ? Settings->matContact * cond : 0.0f;
+        const int my0 = (int)(0.1f * HeatSize.y), my1 = (int)(0.8f * HeatSize.y), mz0 = (int)math::round(0.15f * HeatSize.z), mz1 = HeatSize.z - 1 - mz0;
+        MatPower = 0.0f;
         // Rot-Schwarz-Verfahren im selben Feld: erst "weiße", dann "schwarze" Zellen (stabil, ohne zweites Feld)
         for (int color = 0; color < 2; color++)
         for (int z = 0; z < HeatSize.z; z++)
@@ -417,6 +426,11 @@ namespace AntSim
             {
                 float dx = (x + 0.5f) * HeatCell - lamp.pos.x, dz = (z + 0.5f) * HeatCell - lamp.pos.z;
                 q = lampMax * LampPower * math::exp(-(dx * dx + dz * dz) / r2);
+            }
+            if (mat > 0.0f && x == matX[(size_t)z] && y >= my0 && y <= my1 && z >= mz0 && z <= mz1 && t < target)
+            {
+                sum += mat * target; k += mat;
+                MatPower = math::max(MatPower, math::saturate((target - t) / 4.0f));
             }
             Heat[i] = (t + sum + q) / (1.0f + k); // implizit je Zelle
         }

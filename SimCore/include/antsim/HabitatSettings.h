@@ -36,6 +36,8 @@ namespace AntSim
         float roomTemp = 24.5f;         // Raum am Tag (°C); das Brutnest hat damit im Tagesmittel 24–26 °C
         float roomSwing = 2.5f;         // nachts so viel kühler, aber nie unter 20 °C (Eiablage)
         float heatTemp = 28.0f;         // Thermostat: Oberfläche unter der Lampe (Brut sucht Wärme bis 28 °C)
+        bool heatMat = true;            // Heizmatte außen an der linken Scheibe (so ist sie auch gezeichnet), Regler wie die Lampe auf heatTemp
+        float matContact = 1.0f;        // ... Wärmeübergang, 1 = wie 1 cm Boden (4 mm Glas und eine halbe Bodenzelle, gerechnet)
         float lampRadius = 38.0f;       // Lichtkegel (Zellen)
         float airHumidity = 0.5f;       // Raumluft
         float broodDry = 25.0f;         // trockene Kammer zählt für die Brut wie so viele °C daneben (je 1 = ganz trocken, Annahme)

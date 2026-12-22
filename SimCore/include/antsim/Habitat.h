@@ -11,6 +11,7 @@
 // Zwei Uhren (ColonyClock): Vorräte je Handlung in Verhaltenszeit, Läuse und Winter in Kolonietagen. Entnommene
 // Mengen sind "je Handlung" (Verhaltenszeit); wer sie der Kolonie gutschreibt, multipliziert selbst mit book.
 #pragma once
+#include <vector>
 #include "antsim/SoilSdf.h"
 #include "antsim/Api.h"
 #include "antsim/umath.h"
@@ -221,6 +222,7 @@ namespace AntSim
         float Care = 1;                       // Pflege der Läuse 0..1 (1 = werden regelmäßig besucht)
         float SeasonDrop = 0;                 // so viele °C ist es wegen Winter gerade kühler
         float WinterLeft = 0;                 // ohne Jahreslauf: Kolonietage Winter, die noch kommen (0 = kein Winter)
+        float MatPower = 0;                   // 0..1, wie stark die Heizmatte gerade heizt
         float LampPower = 0;                  // 0..1, was die Lampe gerade heizt (Thermostat)
         int LightMode = 0;                    // HabitatLight
         bool beyondSugar = false;             // SugarWater2 steht im zweiten Terrarium (AddSugar)
@@ -321,6 +323,7 @@ namespace AntSim
         void AdvanceDayClock(double seconds);
         void HeatStep(float seconds);
         void HeatRun(double seconds);
+        std::vector<int> matX;                // Wärmezellen an der Heizmatte, je z
         void Season(double days);
         void GrowAphids(double days, double seconds, double book);
         void AddAphid();

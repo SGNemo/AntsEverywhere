@@ -74,5 +74,48 @@ int ClimateCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
         auto at = [&](float fx, float fz) { int x = (int)(fx * g.size.x), z = (int)(fz * g.size.z); return w.Habitat.GroundTemperature(int3(x, w.Soil.InitialHeight[g.Column(int3(x, 0, z))] - d, z)); };
         std::printf("   %3d  %.1f  %.1f  %.1f\n", d, at(ants.habitat.lampX, ants.habitat.lampZ), at(0.6f, 0.4f), at(ants.habitat.wetX, ants.habitat.wetZ));
     }
+    // Versuch Befeuchten: alles trocknet aus, der Halter gießt um eine andere Kammer. Folgt die Brut?
+    // (Vergleich ohne Feuchte-Wirkung: --set broodDry=0)
+    int from = w.Ants.Stats[AntStat::PupaChamber], to = -1;
+    for (int k = 1; k < w.Ants.Chambers.Length(); k++)
+    {
+        float4 inf = w.Ants.ChamberInfo[k];
+        if (k == from || w.Ants.Chambers[k].w <= 0.0f || inf.y < 0.85f * inf.x || w.Ants.ChamberShape[k].w < 0.6f) continue;
+        if (to < 0 || inf.y > w.Ants.ChamberInfo[to].y) to = k;
+    }
+    if (to < 0) { std::printf("Befeuchten: keine zweite fertige Kammer\n"); return 0; }
+    auto soak = [&](int k, float level)
+    {
+        int3 c = int3(w.Ants.Chambers[k].xyz());
+        for (int z = c.z - 14; z <= c.z + 14; z++) for (int y = c.y - 10; y <= c.y + 10; y++) for (int x = c.x - 14; x <= c.x + 14; x++)
+        {
+            int3 q(x, y, z);
+            if (!g.InBounds(q)) continue;
+            byte t = w.Soil.Cells[g.Index(q)];
+            if (t == CellType::Soil || t == CellType::Loose) w.Soil.Moisture[g.Index(q)] = level;
+        }
+    };
+    auto inWet = [&]()
+    {
+        int n = 0, in = 0;
+        for (int i = 0; i < w.Ants.BroodItems.Length(); i++)
+        {
+            const Brood& br = w.Ants.BroodItems[i];
+            if (br.stage != Brood::Pupa) continue;
+            n++; in += math::length(float3(br.cell - int3(w.Ants.Chambers[to].xyz()))) < 14.0f;
+        }
+        return n > 0 ? 100.0 * in / n : 0.0;
+    };
+    w.Soil.DryOut(); soak(to, 0.5f);
+    double before = inWet();
+    std::printf("Befeuchten: Kammer %d trocken (Luft %.2f), Kammer %d nass (%.2f)\n", from, w.Habitat.HumidityAt(w, int3(w.Ants.Chambers[math::max(0, from)].xyz()), false),
+                to, w.Habitat.HumidityAt(w, int3(w.Ants.Chambers[to].xyz()), false));
+    std::printf("   min  Puppenkammer  Puppen dort %%  getragen\n   %3d  %6d  %12.0f\n", 0, from, before);
+    moved0 = w.Ants.Stats[AntStat::BroodMoved];
+    for (int i = 1; i <= 60; i++)
+    {
+        w.Step(1200); soak(to, 0.5f); if (from > 0) soak(from, 0.11f);
+        if (i % 10 == 0) std::printf("   %3d  %6d  %12.0f  %8d\n", i, w.Ants.Stats[AntStat::PupaChamber], inWet(), w.Ants.Stats[AntStat::BroodMoved] - moved0);
+    }
     return 0;
 }

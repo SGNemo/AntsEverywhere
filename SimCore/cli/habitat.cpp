@@ -66,7 +66,7 @@ int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, 
         std::putchar('\n');
     }
 
-    std::printf("Tagesgang (Z = 100): Uhrzeit, Licht, Raum, Lampe %%, Oberfläche warm/Nest/feucht, Nest 35 und 70 mm tief, warm 35 mm tief\n");
+    std::printf("Tagesgang (Z = 100): Uhrzeit, Licht, Raum, Lampe %%, Oberfläche warm/Nest/feucht, Nest 35 und 70 mm tief, warm 35 mm tief | 50 mm tief bei x = 30, 60, 90, 120 mm\n");
     int top = (int)h.HeatGround;
     int3 lamp = int3(h.Item(HabitatItem::Lamp).pos), nest = int3(h.Nest.x, 0, 8), wet = int3(h.Item(HabitatItem::WetSide).pos);
     auto T = [&](int3 c, int depth) { return h.GroundTemperature(int3(c.x, top - depth, c.z)); };
@@ -75,7 +75,8 @@ int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, 
     {
         float a = T(nest, 35);
         sum += a; n++; lo = std::fmin(lo, a); hi = std::fmax(hi, a); warmHi = std::fmax(warmHi, T(lamp, 0));
-        if (i % 3 == 0) std::printf("  %5.1f h  %.2f  %.1f  %3.0f  %.1f / %.1f / %.1f   %.1f  %.1f   %.1f\n", h.DayClock, h.LampOn(), h.RoomTemperature(), 100 * h.LampPower, T(lamp, 0), T(nest, 0), T(wet, 0), a, T(nest, 70), T(lamp, 35));
+        if (i % 3 == 0) std::printf("  %5.1f h  %.2f  %.1f  %3.0f  %.1f / %.1f / %.1f   %.1f  %.1f   %.1f | %.1f %.1f %.1f %.1f\n", h.DayClock, h.LampOn(), h.RoomTemperature(), 100 * h.LampPower, T(lamp, 0), T(nest, 0), T(wet, 0), a, T(nest, 70), T(lamp, 35),
+                                    T(int3(30, 0, 20), 50), T(int3(60, 0, 20), 50), T(int3(90, 0, 20), 50), T(int3(120, 0, 20), 50));
         Run(w, 36, 100);
     }
     Check(sum / n >= 24.0 && sum / n <= 26.0 && hi <= 28.0, "Nest in 35 mm Tiefe, Tagesmittel 24 bis 26 °C", sum / n);
