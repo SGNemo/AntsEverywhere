@@ -24,7 +24,7 @@ TINT = {
     "moos": ((0.62, 1.05, 0.55), (1.45, 1.75, 0.80)),
 }
 LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb")
-SETS = ("rinde", "zweig") + LEAF
+SETS = ("rinde", "zweig", "stiel") + LEAF
 # Steine und Erdkrümel: kachelbares Foto (Mittelwert 0,35), dreiseitig projiziert, Farbe je Stück aus drei Stufen
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
     "steine": ("T_Stein_hell", 3.4, (0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385), 0.55),
@@ -246,6 +246,7 @@ def wasser_material(h, key, tex):
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
     stone, radius, depth, absorb = WASSER[key]
     m = h["new_material"]("M_Deko_" + key)
+    h["setp"](m, "used_with_nanite", True)  # der glTF-Import schaltet Nanite ein; ohne das fehlt das Material in der .exe
     cu = _custom(h, m, WASSER_HLSL, "Wasser in der Steinmulde", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("Mitte", h["expr"](m, unreal.MaterialExpressionObjectPositionWS, -900, -200), ""),
@@ -358,7 +359,7 @@ def build(h):
             key = info[name]["textur"]
             if key in mats:
                 mesh.set_material(0, mats[key])
-            if key in STEIN or key in ("rinde", "zweig"):
+            if key in STEIN or key in ("rinde", "zweig", "stiel"):
                 _nanite(h, mesh)
             _check_size(h, name, mesh, info[name])
             done += 1

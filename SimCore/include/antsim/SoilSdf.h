@@ -31,6 +31,20 @@ namespace AntSim
         float Distance(float3 u, float3& normal) const;
     };
 
+    /// Abstandsfeld einer Deko-Form, erzeugt von Tools/Deko/backen.py: Punkte im 1-mm-Raster um die Mitte, 1/40 Zelle je Einheit.
+    struct DecoField { const signed char* dist; int x0, y0, z0, nx, ny, nz; };
+
+    /// Aufgestelltes Deko-Teil. Die Zellen darunter sind grob; die Körper stellen sich auf die sichtbare Form.
+    struct ANTSIM_API DecoBody
+    {
+        const DecoField* field = nullptr;
+        float3 center;              // Zellen ab Rasterecke; y = Bodenhöhe
+        float2 slope;               // Neigung des Bodens darunter (Zellen Höhe je Zelle)
+
+        /// Abstand (Zellen), innen negativ; false = zu weit weg.
+        bool Distance(float3 u, float& d, float3& normal) const;
+    };
+
     struct ANTSIM_API SoilSdf
     {
         GridInfo grid;
@@ -40,6 +54,10 @@ namespace AntSim
         /// Teller, Schalen und Stängel in ihrer gezeichneten Form: Die weichgezeichneten Zellen liegen am Rand bis zu
         /// 1 mm darunter, dort steckten die Ameisen sonst im Gegenstand. Setzt AntMotion aus Habitat.
         std::vector<SolidShape> shapes;
+        std::vector<DecoBody> decos;       // Steine, Rinde, Zweige (SetDecos)
+        std::vector<byte> decoAt;          // je Säule: 1 + Nummer des Teils, 0 = keins
+        int decoVersion = -1;
+        void SetDecos(const std::vector<DecoBody>& list, int version);
         int updatedChunks = 0;    // im letzten Update neu berechnete Chunks (für Messungen)
 
         bool IsCreated() const { return dens.IsCreated(); }
