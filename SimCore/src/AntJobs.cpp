@@ -269,6 +269,11 @@ namespace AntSim
         // Voller Kropf: das Futter ist bei der Brut angekommen. Im satten Nest sind fast alle voll, dann gelten hier wieder die Ruhe-Regeln.
         if (feeder && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restAtBrood &&
             (TaskRules::RestsAsForager(ts, tasks[self]) ? tasks[self].outT >= ts.foragerDeliver * lapse : distBrood[ci] == 0)) feeder = false;
+        // Wer Brut vom alten Platz nachholt, lässt sich vom vollen Kropf nicht zur Königin zurückziehen (im satten Nest sind fast alle voll)
+        bool fetcher = strays != 0 && tasksOn != 0 && self >= 0 && a.state == AntState::Rest && !callow && distStray[ci] != Far &&
+                       (tasks[self].task == Task::BroodMove || (tasks[self].task == Task::Rest && !TaskRules::RestsAsForager(ts, tasks[self]) &&
+                        (math::asuint(a.threshold) >> 3) % 100u < (uint)(100.0f * ts.fetchShare) && a.age < p.foragerAge));
+        if (fetcher && !(self < protein.Length() && protein[self] >= 0.005f)) feeder = false;
         // Ammen verteilen sich auf Brutkammer (Königin, Eier, Larven) und Puppenkammer
         NativeArray<ushort> field = mode == ModeCarry || mode == ModeForage || mode == ModeCorpse ? distOut : mode == ModeBrood ? BroodField(a) :
                                     nurse ? ((math::asuint(a.threshold) & 1u) == 0 || a.state == AntState::Queen ? distBrood : distPupa) :
@@ -289,8 +294,7 @@ namespace AntSim
         }
         // Nach einem Umzug der Königin liegen Eier und Larven noch in der alten Kammer: ein Teil des Innendiensts läuft dorthin
         // zurück und trägt sie nach (BroodMove), wer Beute hat, füttert die Larven solange dort
-        bool toStray = strays != 0 && useTasks && awake && !callow && tasks[self].task == Task::Rest && distStray[ci] != Far && !IsCold(c) &&
-                       (math::asuint(a.threshold) >> 3) % 100u < (uint)(100.0f * ts.fetchShare) && a.age < p.foragerAge;
+        bool toStray = fetcher && awake && tasks[self].task == Task::Rest && !IsCold(c);
         toStray = toStray || (strays == 1 && useTasks && feeder && hungryCount > 0 && distStray[ci] != Far && (math::asuint(a.threshold) & 1u) != 0);
         if (toStray) field = distStray;
         // Hungriges Nest: Ruhende rücken aus der Tiefe zum Eingang vor und warten dort (Mailleux 2011)

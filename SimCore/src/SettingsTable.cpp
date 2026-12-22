@@ -94,6 +94,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.tempDepth") { ants.tempDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.pupaTemp") { ants.pupaTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.tempSwitch") { ants.tempSwitch = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.larvaSwitch") { ants.larvaSwitch = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.digDuration") { ants.digDuration = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.digSeconds") { ants.digSeconds = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.khDrop0") { ants.khDrop0 = (float)std::atof(v.c_str()); return true; }
@@ -683,6 +684,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tempDepth") { ants.tempDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "pupaTemp") { ants.pupaTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "tempSwitch") { ants.tempSwitch = (float)std::atof(v.c_str()); return true; }
+    if (k == "larvaSwitch") { ants.larvaSwitch = (float)std::atof(v.c_str()); return true; }
     if (k == "digDuration") { ants.digDuration = (float)std::atof(v.c_str()); return true; }
     if (k == "digSeconds") { ants.digSeconds = (float)std::atof(v.c_str()); return true; }
     if (k == "khDrop0") { ants.khDrop0 = (float)std::atof(v.c_str()); return true; }
@@ -1273,6 +1275,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.tempDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.tempDepth); out = b; return true; }
     if (k == "ants.pupaTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.pupaTemp); out = b; return true; }
     if (k == "ants.tempSwitch") { std::snprintf(b, sizeof b, "%g", (double)ants.tempSwitch); out = b; return true; }
+    if (k == "ants.larvaSwitch") { std::snprintf(b, sizeof b, "%g", (double)ants.larvaSwitch); out = b; return true; }
     if (k == "ants.digDuration") { std::snprintf(b, sizeof b, "%g", (double)ants.digDuration); out = b; return true; }
     if (k == "ants.digSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.digSeconds); out = b; return true; }
     if (k == "ants.khDrop0") { std::snprintf(b, sizeof b, "%g", (double)ants.khDrop0); out = b; return true; }
@@ -1862,6 +1865,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tempDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.tempDepth); out = b; return true; }
     if (k == "pupaTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.pupaTemp); out = b; return true; }
     if (k == "tempSwitch") { std::snprintf(b, sizeof b, "%g", (double)ants.tempSwitch); out = b; return true; }
+    if (k == "larvaSwitch") { std::snprintf(b, sizeof b, "%g", (double)ants.larvaSwitch); out = b; return true; }
     if (k == "digDuration") { std::snprintf(b, sizeof b, "%g", (double)ants.digDuration); out = b; return true; }
     if (k == "digSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.digSeconds); out = b; return true; }
     if (k == "khDrop0") { std::snprintf(b, sizeof b, "%g", (double)ants.khDrop0); out = b; return true; }
@@ -2452,6 +2456,7 @@ std::vector<std::string> SettingNames()
         "ants.tempDepth",
         "ants.pupaTemp",
         "ants.tempSwitch",
+        "ants.larvaSwitch",
         "ants.digDuration",
         "ants.digSeconds",
         "ants.khDrop0",
@@ -3049,6 +3054,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "tempDepth = " "%g" "\n", (double)ants.tempDepth); r += b;
     std::snprintf(b, sizeof b, "pupaTemp = " "%g" "\n", (double)ants.pupaTemp); r += b;
     std::snprintf(b, sizeof b, "tempSwitch = " "%g" "\n", (double)ants.tempSwitch); r += b;
+    std::snprintf(b, sizeof b, "larvaSwitch = " "%g" "\n", (double)ants.larvaSwitch); r += b;
     std::snprintf(b, sizeof b, "digDuration = " "%g" "\n", (double)ants.digDuration); r += b;
     std::snprintf(b, sizeof b, "digSeconds = " "%g" "\n", (double)ants.digSeconds); r += b;
     std::snprintf(b, sizeof b, "khDrop0 = " "%g" "\n", (double)ants.khDrop0); r += b;

@@ -263,6 +263,7 @@ namespace AntSim
                     if (!TaskRules::Mine(t) || hungry) continue; // hungrig: nur Futtersuche (unten) und Betteln (Ernährung)
                     if (t == Task::FoodRelay && fill >= ts.relayEmpty) continue; // Wunschvolumen schon im Kropf
                     if (t == Task::FeedLarvae && !HasFood(i, fill)) continue;
+                    if (t == Task::BroodMove && restForager) continue; // Brut tragen Junge und Mittlere, nicht die Sammlerinnen
                     bool colonyT = TaskRules::ColonyTask(t);
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
                     if (colonyT && !(forager || distOut[ci] <= 25)) continue;

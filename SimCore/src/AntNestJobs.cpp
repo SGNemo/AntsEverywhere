@@ -489,7 +489,7 @@ namespace AntSim
             bool now = stats[AntStat::LarvaWarm] != 0;
             float gain = miss(0) - miss(pk);
             bool room = now || info[pk].z + stats[AntStat::Larvae] * p.broodVolume <= info[pk].y;
-            warm = room && gain > (now ? 1.0f : 2.0f) * p.tempSwitch ? 1 : 0;
+            warm = room && gain > (now ? 1.0f : 2.0f) * p.larvaSwitch ? 1 : 0;
         }
         stats[AntStat::LarvaWarm] = warm;
 
