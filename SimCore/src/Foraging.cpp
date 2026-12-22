@@ -753,6 +753,16 @@ namespace AntSim
             ProteinNeed = math::max(ProteinNeed, math::saturate(1.5f * (1.0f - w.Motion.Food.ProteinLevel(0, true)) - 0.5f));
         // Trägt das Nest noch Eiweiß in den Kröpfen, finden Heimkehrerinnen keine Abnehmerin: der Reiz sinkt (Annahme)
         ProteinNeed *= 1.0f - math::saturate(stock / (0.6f + s.proteinStock * larvae));
+        // Gibt es nur Beute, verbrennen Hungernde ihr Eiweiß (Nutrition): dann holt die Kolonie sie auch für die Erwachsenen (Annahme)
+        int lean = 0, grown = 0;
+        for (int i = 1; i < n && i < w.Bio.Length(); i++)
+        {
+            if (ants[i].state == AntState::Unborn) continue;
+            grown++;
+            float sz = ants[i].size > 0.0f ? ants[i].size : 1.0f;
+            if (w.Bio[i].fat < s.leanFat * sz * sz * sz && food[i].crop < 0.05f) lean++;
+        }
+        if (grown > 0) ProteinNeed = math::max(ProteinNeed, math::saturate(2.0f * (float)lean / (float)grown));
         for (int k = 0; k < Sources.Length(); k++) Sources[k].drinkers = 0;
         for (int i = 1; i < n; i++)
             if (food[i].role == FoodRole::Drink && Minds[i].source >= 0 && Minds[i].source < Sources.Length()) Sources[Minds[i].source].drinkers++;
