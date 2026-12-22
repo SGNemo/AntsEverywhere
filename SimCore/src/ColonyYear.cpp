@@ -1192,6 +1192,14 @@ namespace AntSim
         YearDay0 += (double)(s.coolDay - doy);
     }
 
+    void ColonyYear::EndWinter(SimWorld& w)
+    {
+        const YearSettings& s = w.Ants.Settings->year;
+        float doy = DayOfYear(w);
+        if (!On || !s.winter || (doy < s.coolDay && doy >= s.warmDay)) return; // es ist kein Winter
+        YearDay0 += (double)(doy >= s.coolDay ? 365.0f - doy + s.warmDay : s.warmDay - doy);
+    }
+
     void ColonyYear::FastForward(SimWorld& w, float days)
     {
         if (!On || days <= 0.0f) return;

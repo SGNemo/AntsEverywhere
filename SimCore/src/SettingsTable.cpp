@@ -319,7 +319,6 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.roomSwing") { ants.habitat.roomSwing = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.heatTemp") { ants.habitat.heatTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.lampRadius") { ants.habitat.lampRadius = (float)std::atof(v.c_str()); return true; }
-    if (k == "habitat.winterTemp") { ants.habitat.winterTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.airHumidity") { ants.habitat.airHumidity = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.broodDry") { ants.habitat.broodDry = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.aphidStart") { ants.habitat.aphidStart = std::atoi(v.c_str()); return true; }
@@ -878,7 +877,6 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "roomSwing") { ants.habitat.roomSwing = (float)std::atof(v.c_str()); return true; }
     if (k == "heatTemp") { ants.habitat.heatTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "lampRadius") { ants.habitat.lampRadius = (float)std::atof(v.c_str()); return true; }
-    if (k == "winterTemp") { ants.habitat.winterTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "airHumidity") { ants.habitat.airHumidity = (float)std::atof(v.c_str()); return true; }
     if (k == "broodDry") { ants.habitat.broodDry = (float)std::atof(v.c_str()); return true; }
     if (k == "aphidStart") { ants.habitat.aphidStart = std::atoi(v.c_str()); return true; }
@@ -994,6 +992,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "winter") { ants.year.winter = B(v); return true; }
     if (k == "skipWinter") { ants.year.skipWinter = B(v); return true; }
     if (k == "summerTemp") { ants.year.summerTemp = (float)std::atof(v.c_str()); return true; }
+    if (k == "winterTemp") { ants.year.winterTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "warmDay") { ants.year.warmDay = (float)std::atof(v.c_str()); return true; }
     if (k == "coolDay") { ants.year.coolDay = (float)std::atof(v.c_str()); return true; }
     if (k == "dieIndoor") { ants.year.dieIndoor = (float)std::atof(v.c_str()); return true; }
@@ -1441,7 +1440,6 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.roomSwing") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.roomSwing); out = b; return true; }
     if (k == "habitat.heatTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.heatTemp); out = b; return true; }
     if (k == "habitat.lampRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lampRadius); out = b; return true; }
-    if (k == "habitat.winterTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.winterTemp); out = b; return true; }
     if (k == "habitat.airHumidity") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.airHumidity); out = b; return true; }
     if (k == "habitat.broodDry") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.broodDry); out = b; return true; }
     if (k == "habitat.aphidStart") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidStart); out = b; return true; }
@@ -2000,7 +1998,6 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "roomSwing") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.roomSwing); out = b; return true; }
     if (k == "heatTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.heatTemp); out = b; return true; }
     if (k == "lampRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lampRadius); out = b; return true; }
-    if (k == "winterTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.winterTemp); out = b; return true; }
     if (k == "airHumidity") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.airHumidity); out = b; return true; }
     if (k == "broodDry") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.broodDry); out = b; return true; }
     if (k == "aphidStart") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidStart); out = b; return true; }
@@ -2116,6 +2113,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "winter") { std::snprintf(b, sizeof b, "%s", ants.year.winter ? "true" : "false"); out = b; return true; }
     if (k == "skipWinter") { std::snprintf(b, sizeof b, "%s", ants.year.skipWinter ? "true" : "false"); out = b; return true; }
     if (k == "summerTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.year.summerTemp); out = b; return true; }
+    if (k == "winterTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.year.winterTemp); out = b; return true; }
     if (k == "warmDay") { std::snprintf(b, sizeof b, "%g", (double)ants.year.warmDay); out = b; return true; }
     if (k == "coolDay") { std::snprintf(b, sizeof b, "%g", (double)ants.year.coolDay); out = b; return true; }
     if (k == "dieIndoor") { std::snprintf(b, sizeof b, "%g", (double)ants.year.dieIndoor); out = b; return true; }
@@ -2563,7 +2561,6 @@ std::vector<std::string> SettingNames()
         "habitat.roomSwing",
         "habitat.heatTemp",
         "habitat.lampRadius",
-        "habitat.winterTemp",
         "habitat.airHumidity",
         "habitat.broodDry",
         "habitat.aphidStart",
@@ -3134,7 +3131,6 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "roomSwing = " "%g" "\n", (double)ants.habitat.roomSwing); r += b;
     std::snprintf(b, sizeof b, "heatTemp = " "%g" "\n", (double)ants.habitat.heatTemp); r += b;
     std::snprintf(b, sizeof b, "lampRadius = " "%g" "\n", (double)ants.habitat.lampRadius); r += b;
-    std::snprintf(b, sizeof b, "winterTemp = " "%g" "\n", (double)ants.habitat.winterTemp); r += b;
     std::snprintf(b, sizeof b, "airHumidity = " "%g" "\n", (double)ants.habitat.airHumidity); r += b;
     std::snprintf(b, sizeof b, "broodDry = " "%g" "\n", (double)ants.habitat.broodDry); r += b;
     std::snprintf(b, sizeof b, "aphidStart = " "%d" "\n", ants.habitat.aphidStart); r += b;
@@ -3252,6 +3248,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "winter = " "%s" "\n", ants.year.winter ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "skipWinter = " "%s" "\n", ants.year.skipWinter ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "summerTemp = " "%g" "\n", (double)ants.year.summerTemp); r += b;
+    std::snprintf(b, sizeof b, "winterTemp = " "%g" "\n", (double)ants.year.winterTemp); r += b;
     std::snprintf(b, sizeof b, "warmDay = " "%g" "\n", (double)ants.year.warmDay); r += b;
     std::snprintf(b, sizeof b, "coolDay = " "%g" "\n", (double)ants.year.coolDay); r += b;
     std::snprintf(b, sizeof b, "dieIndoor = " "%g" "\n", (double)ants.year.dieIndoor); r += b;

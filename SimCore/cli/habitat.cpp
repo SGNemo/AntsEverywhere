@@ -145,6 +145,10 @@ int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, 
         Check(T(nest, 70) <= 9 && T(nest, 70) >= 5, "Winterruhe nach Kalender: 70 mm tief °C", T(nest, 70));
         w.Year.FastForward(w, 170);
         Check(!h.IsWinter() && T(nest, 35) > 20, "im Frühjahr wieder warm °C", T(nest, 35));
+        h.Keeper(KeeperAction::Winter, 90); Run(w, 1, 100); w.Year.FastForward(w, 40);
+        double cold = T(nest, 70);
+        h.Keeper(KeeperAction::Winter, 0); Run(w, 1, 100); w.Year.FastForward(w, 14);
+        Check(cold < 12 && !h.IsWinter() && T(nest, 35) > 20, "Halter beendet den Winter: nach 14 Tagen warm °C", T(nest, 35));
     }
     else
     {

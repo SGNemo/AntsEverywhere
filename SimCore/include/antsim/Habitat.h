@@ -196,6 +196,8 @@ namespace AntSim
         float RoomTemperature() const;
         /// Relative Luftfeuchte 0..1: draußen Raumluft, im Nest aus der Bodenfeuchte ringsum (SoilWater::Humidity).
         float HumidityAt(const SimWorld& w, int3 cell, bool outside) const;
+        /// Feuchte der Luft im Nest: die der nächsten Wand (bis 8 Zellen), auch mitten in einer Kammer; nie unter `air` (Raumluft).
+        static float NestHumidity(const SoilSystem& soil, int3 cell, float air);
         /// Licht 0..1 (mit Dämmerung). Rotlicht zählt als 0: Wege lernen geht darin nicht.
         float LampOn() const;
         bool IsNight() const { return LampOn() < 0.5f; }
@@ -242,6 +244,8 @@ namespace AntSim
     private:
         SoilSystem* soilRef = nullptr;
         SimWorld* world = nullptr;
+        bool winterStop = false;              // Halter hat den Winter beendet (mit Jahreslauf: Kalender springt aufs Frühjahr)
+        float WinterTemp() const;             // tiefste Temperatur der Winterruhe: year.winterTemp, eine Stelle für alle
         bool YearLeads() const;               // year.yearOn: Winter kommt aus ColonyYear::TempOffset
         Random rng;
         double heatDebt = 0;                  // s Tagesuhr, die das Wärmegitter noch aufholen muss

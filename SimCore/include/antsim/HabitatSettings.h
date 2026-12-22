@@ -37,7 +37,6 @@ namespace AntSim
         float roomSwing = 2.5f;         // nachts so viel kühler, aber nie unter 20 °C (Eiablage)
         float heatTemp = 28.0f;         // Thermostat: Oberfläche unter der Lampe (Brut sucht Wärme bis 28 °C)
         float lampRadius = 38.0f;       // Lichtkegel (Zellen)
-        float winterTemp = 7.0f;        // Winterruhe: 7–8 °C kostet weniger Tiere als 2 °C (Haatanen 2015)
         float airHumidity = 0.5f;       // Raumluft
         float broodDry = 25.0f;         // trockene Kammer zählt für die Brut wie so viele °C daneben (je 1 = ganz trocken, Annahme)
         // ---- Blattläuse (Aphis fabae)

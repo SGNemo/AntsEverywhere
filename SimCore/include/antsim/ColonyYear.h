@@ -239,6 +239,8 @@ namespace AntSim
         void FastForward(SimWorld& w, float days);
         /// Halter gibt jetzt Winterruhe: der Kalender springt auf den Beginn der Abkühlung (mit year.skipWinter wird der Rest vorgespult).
         void StartWinter(SimWorld& w);
+        /// Halter beendet die Winterruhe: der Kalender springt auf das Aufwärmen. Zu kurze Kälte zählt weiter als zu kurze Kälte.
+        void EndWinter(SimWorld& w);
         double AbsoluteDay(const SimWorld& w) const;
         float DayOfYear(const SimWorld& w) const { double d = AbsoluteDay(w); return (float)(d - 365.0 * math::floor(d / 365.0)); }
         /// 0 = Winterruhe, 1 = Frühling, 2 = Sommer, 3 = Herbst (für die Anzeige).

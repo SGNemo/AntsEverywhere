@@ -718,7 +718,7 @@ FString UAntHabitatComponent::KeeperHelp()
 		"heizen <°C>         Lampe heizt die Wärmeseite auf so viel °C (0 = Wärme aus)\n"
 		"raum <°C>           Raumtemperatur am Tag\n"
 		"stoeren [0..1]      Klopfen / Deckel öffnen: Alarm, Brut in die Tiefe\n"
-		"winter [Tage]       Winterruhe geben (Standard 90 Tage, 0 = beenden)\n"
+		"winter [0]          Winterruhe geben, Dauer nach dem Jahreskalender (0 = beenden)\n"
 		"abfall              Abfall entfernen\n"
 		"laeuse [0]          Blattläuse auf die Pflanze setzen (0 = alle entfernen)\n"
 		"licht <0..3>        0 Tag/Nacht, 1 immer an, 2 immer aus, 3 Rotlicht\n"
@@ -764,7 +764,7 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 		{
 			// Mit Jahreslauf springt der Kalender auf den Beginn der Abkühlung
 			if (V > 0.f) { W.Year.StartWinter(W); Msg = TEXT("Winterruhe beginnt: der Raum kühlt ab."); }
-			else { Msg = TEXT("Der Jahreslauf beendet die Winterruhe von selbst (oder: ant.keeper vorspulen <tage>)."); }
+			else { W.Year.EndWinter(W); Msg = TEXT("Winterruhe beendet: es wird wieder warm."); }
 			LastKeeper = Msg;
 			return Msg;
 		}
