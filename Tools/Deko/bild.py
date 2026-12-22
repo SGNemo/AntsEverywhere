@@ -283,7 +283,21 @@ g.link(gl.outputs[0], mx.inputs[2])
 g.link(mx.outputs[0], next(n for n in g.t.nodes if n.type == "OUTPUT_MATERIAL").inputs[0])
 kante = simple("kante", (0.10, 0.36, 0.29), 0.1, Transmission_Weight=0.6)
 t = 0.3
-for loc, dim in (((0, -d / 2 - t / 2, h / 2), (w + 2 * t, t, h)), ((0, d / 2 + t / 2, h / 2), (w + 2 * t, t, h)),
+if S.get("rund"):           # Glaszylinder: Innen- und Außenwand, oben Schnittkante
+    R = S["rund"]
+    n = 128
+    ring = [(math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n)) for i in range(n)]
+    vv = [(r * x, r * y, z) for r, z in ((R, 0.0), (R, h), (R + t, h), (R + t, 0.0)) for x, y in ring]
+    ff = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(3) for i in range(n)]
+    gm = bpy.data.meshes.new("rund")
+    gm.from_pydata(vv, [], ff)
+    gm.materials.append(g.m)
+    gm.materials.append(kante)
+    for i, p in enumerate(gm.polygons):
+        p.use_smooth = not n <= i < 2 * n
+        p.material_index = 1 if n <= i < 2 * n else 0
+    add(gm, Matrix(), None)
+for loc, dim in () if S.get("rund") else (((0, -d / 2 - t / 2, h / 2), (w + 2 * t, t, h)), ((0, d / 2 + t / 2, h / 2), (w + 2 * t, t, h)),
                  ((-w / 2 - t / 2, 0, h / 2), (t, d, h)), ((w / 2 + t / 2, 0, h / 2), (t, d, h))):
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc, scale=dim)
     ob = bpy.context.object

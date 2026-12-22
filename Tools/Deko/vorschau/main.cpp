@@ -23,6 +23,7 @@ int main(int argc, char** argv)
 	const double hours = argc > 2 ? std::atof(argv[2]) : 0.0;
 	AntSim::SoilSettings soil; AntSim::AntSettings ants; AntSim::MotionSettings mot;
 	if (argc > 3) ants.startWorkers = std::atoi(argv[3]);
+	if (argc > 4 && std::string(argv[4]) == "rund") soil.roundGlass = true;
 	AntSim::SimWorld w;
 	w.Init(&soil, &ants, 1, &mot);
 	std::vector<Deko::Inst> inst;
@@ -54,7 +55,7 @@ int main(int argc, char** argv)
 	Dump(dir + "/sand_p.bin", P); Dump(dir + "/sand_n.bin", N); Dump(dir + "/sand_w.bin", S); Dump(dir + "/sand_i.bin", T);
 
 	FILE* f = std::fopen((dir + "/szene.json").c_str(), "w");
-	std::fprintf(f, "{\"size\":[%g,%g,%g],\"origin\":[%g,%g,%g],\n\"items\":{", g.size.x * g.cell, g.size.y * g.cell, g.size.z * g.cell, g.origin.x, g.origin.y, g.origin.z);
+	std::fprintf(f, "{\"rund\":%g,\"size\":[%g,%g,%g],\"origin\":[%g,%g,%g],\n\"items\":{", g.roundR * g.cell, g.size.x * g.cell, g.size.y * g.cell, g.size.z * g.cell, g.origin.x, g.origin.y, g.origin.z);
 	for (int k = 1; k <= 7; k++)
 	{
 		const AntSim::HabitatItem& it = w.Habitat.Item(k);
