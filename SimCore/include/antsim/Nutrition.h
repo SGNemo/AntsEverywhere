@@ -86,6 +86,7 @@ namespace AntSim
         // Energiebilanz (Studien-Dokument), siehe FoodSettings
         byte bioOn = 0;
         float cropMax = 0, refVolume = 0, sugarEnergy = 0, restPower = 0, walkFactor = 0, walkDuty = 0, metabQ10 = 0, emptyThrottle = 0;
+        float fatOldAge = 0, insideTrips = 0, waterLoad = 0;
         float fatInside = 0, fatForager = 0, fatShed = 0, fatGain = 0, dryDays = 0, nestDays = 0, airDry = 0, airHumid = 0, cropDrink = 0, waterPerUl = 0;
         float preyLoad = 0, preyTime = 0, tapTime = 0, larvaDays = 0, larvaProtein = 0, larvaBite = 0, larvaSip = 0, larvaFeedBio = 0, larvaSugarShare = 0;
         float queenProteinFull = 0, queenProteinUse = 0, pupaFluidFrom = 0, pupaFluid = 0, pupaFluidProtein = 0, pupaFluidRate = 0;
@@ -197,6 +198,8 @@ namespace AntSim
         NativeArray<byte> LarvaRest;
         /// Eiweißstand 0..1 (Königin: gegen queenProteinFull, Arbeiterin: gegen eine Beuteladung).
         float ProteinLevel(int i, bool queen) const;
+        /// Zucker im Kropf 0..1 (Wasser im Kropf zählt nicht; 1 = halber Bezugskropf mit 0,5-molarem oder süßerem Inhalt).
+        float SugarLevel(int i, float size) const;
         /// Bezug für "wie voll ist der Kropf" in µl (bioOn: refVolume, sonst cropCapacity).
         float RefVolume() const { return fp.bioOn != 0 ? fp.refVolume : fp.cropCapacity; }
 

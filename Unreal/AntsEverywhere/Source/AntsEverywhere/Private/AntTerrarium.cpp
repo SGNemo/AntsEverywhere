@@ -530,7 +530,7 @@ void AAntTerrarium::BuildStaticParts()
 
 	const AntSim::SoilSettings& s = Sim->Soil;
 	const float h = s.sizeY * s.cellSize, d = s.sizeZ * s.cellSize;
-	const float Pad = 0.15f, glass = 0.3f; // Matte unter dem Becken, Glasdicke (cm)
+	constexpr float Pad = 0.15f, glass = 0.3f; // Matte unter dem Becken, Glasdicke (cm)
 
 	auto Box = [this](const TCHAR* Name, float3 center, float3 size, UMaterialInterface* Mat, bool bShadow) {
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), Name));
@@ -564,20 +564,22 @@ void AAntTerrarium::BuildStaticParts()
 		// Rahmenloses, geklebtes Becken: grünliche Schnittkanten, Silikonfugen an den Ecken, Glasboden auf dunkler Matte.
 		// Vorder- und Rückscheibe laufen über die Seitenscheiben. Alles liegt außerhalb der Erde (Sim-Zellen bleiben frei).
 		const float ox = w * 0.5f + glass, oz = d * 0.5f + glass; // Außenmaß
-		constexpr float Cut = 0.02f;                              // Schnittkante: dünne Auflage auf der Stirnfläche
+		// Schnittkanten: deckende Leisten, 1 mm tief in der Scheibe, die nur minimal überstehen. Hauchdünne
+		// durchsichtige Quader an dieser Stelle funkelten bunt; die Breite bleibt hinter der Scheibenfläche zurück.
+		constexpr float Cut = 0.1f, Over = 0.005f, Slim = glass - 0.02f;
 		for (int32 sz = -1; sz <= 1; sz += 2)
 		{
 			const float pz = sz * (d * 0.5f + glass * 0.5f);
-			Boxes.Add(Box(TEXT("Kante"), float3(cx, h + Cut * 0.5f, pz), float3(2 * ox, Cut, glass), Edge, false));
+			Boxes.Add(Box(TEXT("Kante"), float3(cx, h + Over - Cut * 0.5f, pz), float3(2 * ox, Cut, Slim), Edge, false));
 			for (int32 sx = -1; sx <= 1; sx += 2)
 			{
-				Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * (ox + Cut * 0.5f), h * 0.5f, pz), float3(Cut, h, glass), Edge, false));
-				Boxes.Add(Box(TEXT("Silikon"), float3(cx + sx * (w * 0.5f + glass * 0.5f), h * 0.5f, sz * d * 0.5f), float3(glass, h, 0.05f), Seam, false));
+				Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * (ox + Over - Cut * 0.5f), h * 0.5f, pz), float3(Cut, h, Slim), Edge, false));
+				Boxes.Add(Box(TEXT("Silikon"), float3(cx + sx * (w * 0.5f + glass * 0.5f), h * 0.5f, sz * d * 0.5f), float3(Slim, h - 0.02f, 0.05f), Seam, false));
 			}
 		}
 		for (int32 sx = -1; sx <= 1; sx += 2)
 		{
-			Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * (w * 0.5f + glass * 0.5f), h + Cut * 0.5f, 0), float3(glass, Cut, d), Edge, false));
+			Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * (w * 0.5f + glass * 0.5f), h + Over - Cut * 0.5f, 0), float3(Slim, Cut, d), Edge, false));
 		}
 		Boxes.Add(Box(TEXT("Bodenplatte"), float3(cx, -glass * 0.5f, 0), float3(2 * ox, glass, 2 * oz), Edge, true));
 		Boxes.Add(Box(TEXT("Matte"), float3(cx, -glass - Pad * 0.5f, 0), float3(2 * ox - 0.3f, Pad, 2 * oz - 0.3f), Frame, true));

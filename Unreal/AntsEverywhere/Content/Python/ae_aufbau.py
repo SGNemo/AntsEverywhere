@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 13  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 15  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -414,7 +414,7 @@ def glass_material():
     MEL.connect_material_expressions(sat, "", sp, "A")
     MEL.connect_material_property(const3(m, (0.9, 0.95, 0.95), -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
-    MEL.connect_material_property(const1(m, 0.0, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(const1(m, 0.05, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(sp, "", unreal.MaterialProperty.MP_SPECULAR)
     return finish(m)
 
@@ -598,8 +598,9 @@ def build():
     simple_material("M_Wasser", (0.1, 0.22, 0.28), 0.03, 0.6, instanced=False)
     tube_material()
     # Rahmenloses Glasbecken: grünliche Schnittkanten, milchige Silikonfugen (AAntTerrarium::BuildStaticParts)
-    liquid_material("M_Glaskante", (0.1, 0.34, 0.27), 0.75)
-    liquid_material("M_Silikon", (0.7, 0.75, 0.75), 0.35)
+    # Deckend und nicht ganz glatt: durchsichtig und spiegelglatt funkelten die schmalen Flächen bunt.
+    simple_material("M_Glaskante", (0.07, 0.24, 0.19), 0.25, 0.5, instanced=False)
+    simple_material("M_Silikon", (0.36, 0.42, 0.41), 0.45, 0.4, instanced=False)
     liquid_material("M_Insektenfluegel", (0.7, 0.68, 0.6), 0.5)
     simple_material("M_Fliegenauge", (0.3, 0.02, 0.01), 0.3, 0.5, instanced=False)
     simple_material("M_Mehlwurm", (0.42, 0.22, 0.06), 0.35, 0.5, instanced=False)

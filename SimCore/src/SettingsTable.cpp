@@ -256,6 +256,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.fatInside") { motion.food.fatInside = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatForager") { motion.food.fatForager = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatShed") { motion.food.fatShed = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.fatOldAge") { motion.food.fatOldAge = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.insideTrips") { motion.food.insideTrips = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.waterLoad") { motion.food.waterLoad = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatGain") { motion.food.fatGain = (float)std::atof(v.c_str()); return true; }
     if (k == "food.dryDays") { motion.food.dryDays = (float)std::atof(v.c_str()); return true; }
     if (k == "food.nestDays") { motion.food.nestDays = (float)std::atof(v.c_str()); return true; }
@@ -538,9 +541,13 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.huddleInner") { ants.tasks.huddleInner = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.huddleForager") { ants.tasks.huddleForager = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.restAtBrood") { ants.tasks.restAtBrood = B(v); return true; }
+    if (k == "tasks.heapPull") { ants.tasks.heapPull = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.heapSpace") { ants.tasks.heapSpace = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.huddleStay") { ants.tasks.huddleStay = std::atoi(v.c_str()); return true; }
+    if (k == "tasks.huddleStayForager") { ants.tasks.huddleStayForager = std::atoi(v.c_str()); return true; }
     if (k == "tasks.foragerMemory") { ants.tasks.foragerMemory = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.foragerDays") { ants.tasks.foragerDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.foragerDeliver") { ants.tasks.foragerDeliver = (float)std::atof(v.c_str()); return true; }
     if (k == "connect.connectAtStart") { ants.connect.connectAtStart = B(v); return true; }
     if (k == "connect.connectSizeX") { ants.connect.connectSizeX = std::atoi(v.c_str()); return true; }
     if (k == "connect.connectGap") { ants.connect.connectGap = std::atoi(v.c_str()); return true; }
@@ -793,6 +800,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "fatInside") { motion.food.fatInside = (float)std::atof(v.c_str()); return true; }
     if (k == "fatForager") { motion.food.fatForager = (float)std::atof(v.c_str()); return true; }
     if (k == "fatShed") { motion.food.fatShed = (float)std::atof(v.c_str()); return true; }
+    if (k == "fatOldAge") { motion.food.fatOldAge = (float)std::atof(v.c_str()); return true; }
+    if (k == "insideTrips") { motion.food.insideTrips = (float)std::atof(v.c_str()); return true; }
+    if (k == "waterLoad") { motion.food.waterLoad = (float)std::atof(v.c_str()); return true; }
     if (k == "fatGain") { motion.food.fatGain = (float)std::atof(v.c_str()); return true; }
     if (k == "dryDays") { motion.food.dryDays = (float)std::atof(v.c_str()); return true; }
     if (k == "nestDays") { motion.food.nestDays = (float)std::atof(v.c_str()); return true; }
@@ -1071,9 +1081,13 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "huddleInner") { ants.tasks.huddleInner = (float)std::atof(v.c_str()); return true; }
     if (k == "huddleForager") { ants.tasks.huddleForager = (float)std::atof(v.c_str()); return true; }
     if (k == "restAtBrood") { ants.tasks.restAtBrood = B(v); return true; }
+    if (k == "heapPull") { ants.tasks.heapPull = (float)std::atof(v.c_str()); return true; }
+    if (k == "heapSpace") { ants.tasks.heapSpace = (float)std::atof(v.c_str()); return true; }
     if (k == "huddleStay") { ants.tasks.huddleStay = std::atoi(v.c_str()); return true; }
+    if (k == "huddleStayForager") { ants.tasks.huddleStayForager = std::atoi(v.c_str()); return true; }
     if (k == "foragerMemory") { ants.tasks.foragerMemory = (float)std::atof(v.c_str()); return true; }
     if (k == "foragerDays") { ants.tasks.foragerDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "foragerDeliver") { ants.tasks.foragerDeliver = (float)std::atof(v.c_str()); return true; }
     if (k == "connectAtStart") { ants.connect.connectAtStart = B(v); return true; }
     if (k == "connectSizeX") { ants.connect.connectSizeX = std::atoi(v.c_str()); return true; }
     if (k == "connectGap") { ants.connect.connectGap = std::atoi(v.c_str()); return true; }
@@ -1335,6 +1349,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.fatInside") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatInside); out = b; return true; }
     if (k == "food.fatForager") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatForager); out = b; return true; }
     if (k == "food.fatShed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatShed); out = b; return true; }
+    if (k == "food.fatOldAge") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatOldAge); out = b; return true; }
+    if (k == "food.insideTrips") { std::snprintf(b, sizeof b, "%g", (double)motion.food.insideTrips); out = b; return true; }
+    if (k == "food.waterLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterLoad); out = b; return true; }
     if (k == "food.fatGain") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatGain); out = b; return true; }
     if (k == "food.dryDays") { std::snprintf(b, sizeof b, "%g", (double)motion.food.dryDays); out = b; return true; }
     if (k == "food.nestDays") { std::snprintf(b, sizeof b, "%g", (double)motion.food.nestDays); out = b; return true; }
@@ -1617,9 +1634,13 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.huddleInner") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleInner); out = b; return true; }
     if (k == "tasks.huddleForager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleForager); out = b; return true; }
     if (k == "tasks.restAtBrood") { std::snprintf(b, sizeof b, "%s", ants.tasks.restAtBrood ? "true" : "false"); out = b; return true; }
+    if (k == "tasks.heapPull") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.heapPull); out = b; return true; }
+    if (k == "tasks.heapSpace") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.heapSpace); out = b; return true; }
     if (k == "tasks.huddleStay") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStay); out = b; return true; }
+    if (k == "tasks.huddleStayForager") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStayForager); out = b; return true; }
     if (k == "tasks.foragerMemory") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerMemory); out = b; return true; }
     if (k == "tasks.foragerDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDays); out = b; return true; }
+    if (k == "tasks.foragerDeliver") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDeliver); out = b; return true; }
     if (k == "connect.connectAtStart") { std::snprintf(b, sizeof b, "%s", ants.connect.connectAtStart ? "true" : "false"); out = b; return true; }
     if (k == "connect.connectSizeX") { std::snprintf(b, sizeof b, "%d", ants.connect.connectSizeX); out = b; return true; }
     if (k == "connect.connectGap") { std::snprintf(b, sizeof b, "%d", ants.connect.connectGap); out = b; return true; }
@@ -1872,6 +1893,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "fatInside") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatInside); out = b; return true; }
     if (k == "fatForager") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatForager); out = b; return true; }
     if (k == "fatShed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatShed); out = b; return true; }
+    if (k == "fatOldAge") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatOldAge); out = b; return true; }
+    if (k == "insideTrips") { std::snprintf(b, sizeof b, "%g", (double)motion.food.insideTrips); out = b; return true; }
+    if (k == "waterLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterLoad); out = b; return true; }
     if (k == "fatGain") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatGain); out = b; return true; }
     if (k == "dryDays") { std::snprintf(b, sizeof b, "%g", (double)motion.food.dryDays); out = b; return true; }
     if (k == "nestDays") { std::snprintf(b, sizeof b, "%g", (double)motion.food.nestDays); out = b; return true; }
@@ -2150,9 +2174,13 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "huddleInner") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleInner); out = b; return true; }
     if (k == "huddleForager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.huddleForager); out = b; return true; }
     if (k == "restAtBrood") { std::snprintf(b, sizeof b, "%s", ants.tasks.restAtBrood ? "true" : "false"); out = b; return true; }
+    if (k == "heapPull") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.heapPull); out = b; return true; }
+    if (k == "heapSpace") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.heapSpace); out = b; return true; }
     if (k == "huddleStay") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStay); out = b; return true; }
+    if (k == "huddleStayForager") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStayForager); out = b; return true; }
     if (k == "foragerMemory") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerMemory); out = b; return true; }
     if (k == "foragerDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDays); out = b; return true; }
+    if (k == "foragerDeliver") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDeliver); out = b; return true; }
     if (k == "connectAtStart") { std::snprintf(b, sizeof b, "%s", ants.connect.connectAtStart ? "true" : "false"); out = b; return true; }
     if (k == "connectSizeX") { std::snprintf(b, sizeof b, "%d", ants.connect.connectSizeX); out = b; return true; }
     if (k == "connectGap") { std::snprintf(b, sizeof b, "%d", ants.connect.connectGap); out = b; return true; }
@@ -2414,6 +2442,9 @@ std::vector<std::string> SettingNames()
         "food.fatInside",
         "food.fatForager",
         "food.fatShed",
+        "food.fatOldAge",
+        "food.insideTrips",
+        "food.waterLoad",
         "food.fatGain",
         "food.dryDays",
         "food.nestDays",
@@ -2696,9 +2727,13 @@ std::vector<std::string> SettingNames()
         "tasks.huddleInner",
         "tasks.huddleForager",
         "tasks.restAtBrood",
+        "tasks.heapPull",
+        "tasks.heapSpace",
         "tasks.huddleStay",
+        "tasks.huddleStayForager",
         "tasks.foragerMemory",
         "tasks.foragerDays",
+        "tasks.foragerDeliver",
         "connect.connectAtStart",
         "connect.connectSizeX",
         "connect.connectGap",
@@ -2961,6 +2996,9 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "fatInside = " "%g" "\n", (double)motion.food.fatInside); r += b;
     std::snprintf(b, sizeof b, "fatForager = " "%g" "\n", (double)motion.food.fatForager); r += b;
     std::snprintf(b, sizeof b, "fatShed = " "%g" "\n", (double)motion.food.fatShed); r += b;
+    std::snprintf(b, sizeof b, "fatOldAge = " "%g" "\n", (double)motion.food.fatOldAge); r += b;
+    std::snprintf(b, sizeof b, "insideTrips = " "%g" "\n", (double)motion.food.insideTrips); r += b;
+    std::snprintf(b, sizeof b, "waterLoad = " "%g" "\n", (double)motion.food.waterLoad); r += b;
     std::snprintf(b, sizeof b, "fatGain = " "%g" "\n", (double)motion.food.fatGain); r += b;
     std::snprintf(b, sizeof b, "dryDays = " "%g" "\n", (double)motion.food.dryDays); r += b;
     std::snprintf(b, sizeof b, "nestDays = " "%g" "\n", (double)motion.food.nestDays); r += b;
@@ -3246,9 +3284,13 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "huddleInner = " "%g" "\n", (double)ants.tasks.huddleInner); r += b;
     std::snprintf(b, sizeof b, "huddleForager = " "%g" "\n", (double)ants.tasks.huddleForager); r += b;
     std::snprintf(b, sizeof b, "restAtBrood = " "%s" "\n", ants.tasks.restAtBrood ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "heapPull = " "%g" "\n", (double)ants.tasks.heapPull); r += b;
+    std::snprintf(b, sizeof b, "heapSpace = " "%g" "\n", (double)ants.tasks.heapSpace); r += b;
     std::snprintf(b, sizeof b, "huddleStay = " "%d" "\n", ants.tasks.huddleStay); r += b;
+    std::snprintf(b, sizeof b, "huddleStayForager = " "%d" "\n", ants.tasks.huddleStayForager); r += b;
     std::snprintf(b, sizeof b, "foragerMemory = " "%g" "\n", (double)ants.tasks.foragerMemory); r += b;
     std::snprintf(b, sizeof b, "foragerDays = " "%g" "\n", (double)ants.tasks.foragerDays); r += b;
+    std::snprintf(b, sizeof b, "foragerDeliver = " "%g" "\n", (double)ants.tasks.foragerDeliver); r += b;
     r += "# ConnectSettings\n";
     std::snprintf(b, sizeof b, "connectAtStart = " "%s" "\n", ants.connect.connectAtStart ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "connectSizeX = " "%d" "\n", ants.connect.connectSizeX); r += b;

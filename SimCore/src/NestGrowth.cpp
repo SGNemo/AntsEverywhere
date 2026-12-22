@@ -172,8 +172,8 @@ namespace AntSim
         const AntParams& p = w.Ants.p; // Längen in Zellen
         float mm = g.cell * 10.0f;
         int have = Volume(w);
-        // 90 %: den Rest gräbt die Kolonie selbst (der Grab-Stopp bremst kurz vor dem Ziel)
-        int want = (int)(0.9f * s.nestVolumePerAnt * (float)workers * math::pow(mm, -3.0f));
+        // 65 % (rund 52 mm³ je Ameise, so groß wie ein selbst gegrabenes Nest): den Rest gräbt die Kolonie selbst
+        int want = (int)(0.65f * s.nestVolumePerAnt * (float)workers * math::pow(mm, -3.0f));
         // nie mehr als ein Achtel der Erde aushöhlen
         long soilCells = 0;
         for (int c = 0; c < w.Soil.InitialHeight.Length(); c++) if (!g.Round() || g.ColumnFree(c % g.size.x, c / g.size.x)) soilCells += w.Soil.InitialHeight[c];

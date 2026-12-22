@@ -29,6 +29,14 @@ namespace AntSim
         return math::saturate(Protein[i] / (queen ? fp.queenProteinFull : fp.preyLoad));
     }
 
+    float Nutrition::SugarLevel(int i, float size) const
+    {
+        if (!Food.IsCreated() || i < 0 || i >= Food.Length()) return 1.0f;
+        float molar = CropMolar.IsCreated() && i < CropMolar.Length() ? CropMolar[i] : 1.0f;
+        float s = size > 0.0f ? size : 1.0f;
+        return math::saturate(Food[i].crop * math::saturate(molar / 0.5f) / (0.5f * RefVolume() * s * s * s));
+    }
+
     bool NutritionJob::QueenWantsProtein(int q) const
     {
         return BioOn() && HasProtein() && protein[q] < 0.7f * p.queenProteinFull;
@@ -91,6 +99,13 @@ namespace AntSim
         // nach 10 Gängen ganz, Bio.trips zählt die Futtersuche)
         float fatMax = queen ? 4.0f * p.fatInside * body : math::lerp(p.fatInside, p.fatForager, math::saturate(b.trips / 10.0f));
         if (f.alive == 0 && queen) b.fat = math::max(b.fat, fatMax); // Königin: große Gründungsreserve
+        if (f.alive == 0 && !queen && b.ageDays > p.fatOldAge)
+        {
+            // Die Ältesten der Startkolonie sind schon Sammlerinnen und haben ihr Fett abgebaut (Studien-Dokument: 2,5 J)
+            b.trips = math::max(b.trips, 10.0f * math::saturate((b.ageDays - p.fatOldAge) / 30.0f));
+            fatMax = math::lerp(p.fatInside, p.fatForager, math::saturate(b.trips / 10.0f));
+            b.fat = math::min(b.fat, fatMax);
+        }
         f.alive = 1;
 
         bool outside = AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
@@ -108,7 +123,8 @@ namespace AntSim
         bool moving = gait[i].speed > 0.05f;
         float power = p.restPower * body * (moving ? 1.0f + (p.walkFactor - 1.0f) * p.walkDuty : 1.0f) * f.climHeat;
         // Innendienst und Königin mit leerem Kropf werden still und sparen (Studien-Dokument: Verbrauch auf ein Drittel)
-        if (!forager && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * f.climHeat;
+        // (Rolle nach Erfahrung: wer schon mehr als insideTrips Gänge hinter sich hat, bleibt Sammlerin, auch im Nest)
+        if (!forager && b.trips <= p.insideTrips && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * f.climHeat;
         float need = power * dayStep;
 
         // Sammlerin mit mehr Fett als ihre Rolle hält: zuerst dieses Fett verbrauchen (Fett nimmt beim Wechsel
@@ -153,7 +169,8 @@ namespace AntSim
         if (queen) protein[i] = math::max(0.0f, protein[i] - p.queenProteinUse * dayStep / book);
 
         // Sättigung für Betteln, Rekrutierung und Tempo: vor allem der Kropf, dazu das Fett
-        f.reserve = math::saturate(0.6f * math::saturate(f.crop / (0.5f * ref)) + 0.4f * math::saturate(b.fat / fatMax));
+        // (Wasser im Kropf sättigt nicht: der Kropf zählt nach seinem Zuckergehalt)
+        f.reserve = math::saturate(0.6f * math::saturate(f.crop * math::saturate(cropMolar[i] / 0.5f) / (0.5f * ref)) + 0.4f * math::saturate(b.fat / fatMax));
         bio[i] = b;
         return power;
     }
@@ -186,7 +203,8 @@ namespace AntSim
         // Durst zuerst: Wasserschale
         if (b.water < 0.6f && habitat->InReach(HabitatItem::Water, a.cell) && habitat->Item(HabitatItem::Water).amount > 0.01f)
         {
-            float ul = (1.0f - b.water) / (p.waterPerUl * book);
+            // Sammlerinnen nehmen dazu Wasser im Kropf mit und verteilen es im Nest (so kommt Wasser auch ohne Zucker hinein)
+            float ul = (1.0f - b.water) / (p.waterPerUl * book) + (a.state == AntState::Forage ? math::max(0.0f, p.waterLoad * desired - f.crop) : 0.0f);
             kind = HabitatItem::Water; partner = HabitatItem::Water;
             habitat->Stats[HabitatStat::WaterVisits]++;
             timer = math::max(5.0f, ul / p.drinkRate) * jitter;
@@ -255,9 +273,13 @@ namespace AntSim
         else if (f.partner == HabitatItem::Water)
         {
             float got = habitat->Drink(HabitatItem::Water, p.drinkRate * dt);
-            b.water = math::saturate(b.water + got * book * p.waterPerUl);
+            float own = math::min(got, math::max(0.0f, 1.0f - b.water) / (book * p.waterPerUl));
+            b.water = math::saturate(b.water + own * book * p.waterPerUl);
+            float load = a.state == AntState::Forage ? p.waterLoad * desired : 0.0f;
+            float extra = math::min(got - own, math::max(0.0f, load - f.crop));
+            if (extra > 0.0f) { cropMolar[i] = f.crop * cropMolar[i] / (f.crop + extra); f.crop += extra; }
             bio[i] = b;
-            if (got <= 0.0f || b.water >= 1.0f) end = true;
+            if (got <= 0.0f || (b.water >= 1.0f && f.crop >= load - 1e-4f)) end = true;
         }
         else if (f.partner >= DrinkPrey)
         {
