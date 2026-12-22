@@ -65,9 +65,9 @@ try {
   function broodMaterial() {
     const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, sheen: 0.4, sheenColor: lin(0.5, 0.48, 0.42) }); // wie Unreal: ohne Klarlack (Subsurface)
     mat.onBeforeCompile = sh => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;\nvarying vec4 vData;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;\nvarying vec3 vLp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;\nvLp = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;\nvarying vec4 vData;\nvarying vec3 vLp;')
         .replace('#include <color_fragment>', `#include <color_fragment>
           float stage = vData.w;
           vec3 egg = vec3(0.72, 0.70, 0.60);
@@ -78,12 +78,12 @@ try {
           vec3 aphid = mix(vec3(0.020, 0.022, 0.014), vec3(0.030, 0.034, 0.020), vData.z); // Bohnenlaus
           aphid = mix(aphid, vec3(0.30, 0.28, 0.20), vMask.a);
           aphid = mix(aphid, vec3(0.09, 0.02, 0.01), vMask.g);
-          vec3 prey = mix(vec3(0.35, 0.20, 0.08), vec3(0.04, 0.025, 0.015), vMask.r); // Fruchtfliege
+          vec3 prey = mix(vec3(0.27, 0.145, 0.060), vec3(0.030, 0.019, 0.012), vMask.r); // Fruchtfliege
           prey = mix(prey, vec3(0.24, 0.018, 0.010), vMask.g);
-          prey = mix(prey, vec3(0.30, 0.19, 0.085), vMask.a);
+          prey = mix(prey, vec3(0.23, 0.135, 0.060), vMask.a);
           prey = mix(prey, vec3(0.030, 0.018, 0.010), vMask.b);
-          vec3 worm = mix(mix(vec3(0.36, 0.165, 0.036), vec3(0.10, 0.034, 0.010), vMask.r), vec3(0.36, 0.17, 0.045), vMask.a);
-          vec3 cricket = mix(mix(vec3(0.250, 0.150, 0.070), vec3(0.035, 0.020, 0.012), vMask.r), vec3(0.20, 0.115, 0.050), vMask.a);
+          vec3 worm = mix(mix(vec3(0.30, 0.125, 0.030), vec3(0.075, 0.026, 0.009), vMask.r), vec3(0.28, 0.125, 0.036), vMask.a);
+          vec3 cricket = mix(mix(vec3(0.175, 0.102, 0.050), vec3(0.026, 0.016, 0.010), vMask.r), vec3(0.140, 0.080, 0.038), vMask.a);
           cricket = mix(cricket, vec3(0.010, 0.008, 0.006), vMask.g);
           prey = vData.y > 0.75 ? cricket : vData.y > 0.25 ? worm : prey;
           prey *= 0.88 + 0.24 * vData.z;
@@ -92,10 +92,35 @@ try {
           feces = mix(feces, feces * 0.7, vMask.r);
           vec3 mold = mix(vec3(0.62, 0.62, 0.58), vec3(0.30, 0.36, 0.22), vData.y);
           mold = mix(mold, mix(vec3(0.25, 0.25, 0.22), vec3(0.05, 0.07, 0.04), vData.y), vMask.b);
-          diffuseColor.rgb = stage < 1.5 ? egg : stage < 2.5 ? larva : stage < 3.5 ? cocoon : stage < 4.5 ? aphid : stage < 5.5 ? prey : stage < 6.5 ? feces : mold;`)
+          diffuseColor.rgb = stage < 1.5 ? egg : stage < 2.5 ? larva : stage < 3.5 ? cocoon : stage < 4.5 ? aphid : stage < 5.5 ? prey : stage < 6.5 ? feces : mold;
+// Feine Zeichnung der Insekten: zwei Lagen weiches Rauschen im Raum der Form (sonst glatt wie Plastik)
+float grainy = 0.0;
+if (vData.w > 3.5 && vData.w < 5.5)
+{
+    float amp = 0.62;
+    vec3 q = vLp * 13.0 + vData.z * 17.0;
+    for (int o = 0; o < 2; o++)
+    {
+        vec3 c0 = floor(q), t = q - c0;
+        t = t * t * (3.0 - 2.0 * t);
+        float n = 0.0;
+        for (int k = 0; k < 8; k++)
+        {
+            vec3 e = vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+            vec3 w = mix(1.0 - t, t, e);
+            n += w.x * w.y * w.z * fract(sin(dot(c0 + e, vec3(12.99, 78.23, 37.72))) * 4375.85);
+        }
+        grainy += amp * (n * 2.0 - 1.0);
+        q = q * 2.9 + 5.3; amp *= 0.62;
+    }
+    float much = vData.w < 4.5 ? 0.30 : (vData.y > 0.25 && vData.y < 0.75 ? 0.10 : (vData.y > 0.75 ? 0.42 : 0.22));
+    diffuseColor.rgb *= 1.0 + much * grainy * (1.0 - vMask.g);
+}
+`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
           float st = vData.w;
-          roughnessFactor = st < 1.5 ? 0.3 : st < 2.5 ? 0.45 : st < 3.5 ? 0.85 : st < 4.5 ? 0.62 : st < 5.5 ? 0.5 : st < 6.5 ? mix(0.25, 0.9, vData.y) : 0.95;`);
+          roughnessFactor = st < 1.5 ? 0.3 : st < 2.5 ? 0.45 : st < 3.5 ? 0.85 : st < 4.5 ? 0.62 : st < 5.5 ? 0.5 : st < 6.5 ? mix(0.25, 0.9, vData.y) : 0.95;
+          roughnessFactor = clamp(roughnessFactor + 0.12 * grainy, 0.0, 1.0);`);
     };
     return mat;
   }

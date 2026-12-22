@@ -334,6 +334,7 @@ namespace AntSim
         void KillPrey(Prey& p);
         bool Hop(Prey& p, float yaw);
         bool PreyMay(float x, float z, float fromY) const;
+        bool PreyPath(int i, float3 d, float step) const;
         float PreyGround(float x, float z) const;
         void GuardAphids(SimWorld& w);
         float LarvaBrake() const;

@@ -1191,7 +1191,7 @@ namespace AntVis
     static void MK_WormRingShape(MeshData& md, int detail)
     {
         // Ring des Mehlwurms: glattes Rohr, Hinterrand dunkler und leicht wulstig (Maske R), Bauch heller
-        MK_Grid(md, detail == 0 ? 14 : 5, detail == 0 ? 20 : 8, [](float t, float a)
+        MK_Grid(md, detail == 0 ? 20 : 5, detail == 0 ? 40 : 8, [](float t, float a)
             {
                 float v = (0.975f + 0.025f * std::sin(MK_Pi * t)) * std::sqrt(MK_Cap(t, 0.05f));
                 return float3(v * std::cos(a), 0.92f * v * std::sin(a), -0.56f + 1.12f * t);
