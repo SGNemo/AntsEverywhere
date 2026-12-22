@@ -126,7 +126,7 @@ namespace AntVis
         const float3 up(0, 1, 0);
         const float3 dirs[4] = { float3(1, 0, 0), float3(-1, 0, 0), float3(0, 0, 1), float3(0, 0, -1) };
         // 1) freien Platz in der Nähe suchen (erst an Ort und Stelle, dann in Ringen bis 2,5 mm)
-        static const float rings[] = { 0.0f, 0.03f, 0.06f, 0.1f, 0.15f, 0.2f, 0.25f };
+        static const float rings[] = { 0.0f, 0.03f, 0.06f, 0.1f, 0.15f, 0.2f, 0.25f, 0.32f, 0.4f };
         float bestScore = -1.0f, bestHead = 0.0f, bestSide = 0.0f;
         float3 bestFloor = base;
         bool found = false;
@@ -137,6 +137,8 @@ namespace AntVis
                 float ang = baseYaw + q * 0.7853982f;
                 float3 b = base + float3(std::cos(ang), 0.0f, std::sin(ang)) * rho;
                 float3 start = b + up * 0.05f;
+                if (F.Solid(start)) start = b + up * 0.12f; // Häufchen liegt manchmal unter dem Boden der Kammer
+                if (F.Solid(start)) start = b + up * 0.02f;
                 if (F.Solid(start)) continue;
                 float3 floorP = start - up * F.Run(start, -up, 0.25f);
                 float3 c = floorP + up * h;
@@ -178,7 +180,28 @@ namespace AntVis
             float fitScale = m::min(1.0f, bestHead / (h + r));
             fitScale = m::min(fitScale, (sL + sR) / m::max(2.0f * r, 1e-3f));
             maxLen = m::min(maxLen, len * m::max(0.35f, fitScale));
-            bf.maxLen = maxLen;
+            // 5) Probe am ganzen Körper (Enden, Ringe um Mitte und beide Hälften): an gewölbten Kammerböden tauchen
+            //    sonst die Enden ein. Erst etwas anheben (höchstens so weit, wie über ihr frei ist), dann kürzen.
+            const float hF = stage == AntSim::Brood::Larva ? 0.24f : 0.18f, rF = stage == AntSim::Brood::Larva ? 0.17f : 0.19f;
+            auto hits = [&](float3 fp, float l) {
+                float3 cb = fp + up * (hF * l);
+                float L = 0.47f * l, R = rF * l;
+                int n = (int)F.Solid(cb + ax * L) + (int)F.Solid(cb - ax * L);
+                for (int q = 0; q < 8; q++)
+                {
+                    float an = q * 0.785398f;
+                    float3 rv = (sd * std::cos(an) + up * std::sin(an)) * R;
+                    n += (int)F.Solid(cb + rv) + (int)F.Solid(cb + ax * (L * 0.5f) + rv * 0.8f) + (int)F.Solid(cb - ax * (L * 0.5f) + rv * 0.8f);
+                }
+                return n;
+            };
+            float l = m::min(maxLen, len);
+            for (int tries = 0; tries < 12 && hits(floorP, l) > 0; tries++)
+            {
+                if (tries % 3 != 2 && hits(floorP + up * 0.012f, l) < hits(floorP, l)) floorP = floorP + up * 0.012f;
+                else l *= 0.9f;
+            }
+            bf.maxLen = m::min(maxLen, l);
         }
         bf.offset = floorP - base;
     }
@@ -231,6 +254,9 @@ namespace AntVis
         {
             bool on = ants[i].state != AntSim::AntState::Unborn && bodies[i].init != 0
                 && m::distancesq(bodies[i].thorax, cam) * (rig.Detail[i] ? 0.81f : 1.0f) <= l2;
+            // die Königin immer mit eigenen Formen (die mittlere Form ist der starre Arbeiterinnen-Körper, ihr
+            // großer Hinterleib passt sonst in engen Kammern nicht und ragt durch die Erde)
+            if (ants[i].state == AntSim::AntState::Queen && bodies[i].init != 0 && m::distancesq(bodies[i].thorax, cam) < d2max * 4.0f) on = true;
             rig.Detail[i] = (AntSim::byte)(on ? 1 : 0);
         }
     }
@@ -369,37 +395,74 @@ namespace AntVis
                 // durch die Wand ragt (Kollision rechnet mit dem Arbeiterinnen-Körper, Ride 0,05·s)
                 const float qg = 0.88f;
                 float3 gq = b.thorax - fwdG * (0.262f * s * (0.5f + 0.5f * qg)) - up * 0.010f * s;
-                float3 gPos = pivot + bend(gq - pivot), gFwd = fwdGa;
+                float3 gPos = pivot + bend(gq - pivot), gFwd = fwdGa, upQ = upGa;
+                float gScale = 1.0f;
                 if (a.world != nullptr)
                 {
-                    // Einpassen: der Hinterleib knickt am Stielchen zur Seite (±25°/±50°), wenn er sonst durch die
-                    // Kammerwand ragen würde; Prüfpunkte an Spitze und Flanken
+                    // Einpassen: der Hinterleib knickt am Stielchen zur Seite (bis ±75°) und hebt die Spitze an (bis
+                    // ~40°), wenn er sonst durch Kammerwand oder -boden ragen würde. Prüfpunkte: Spitze, Ringe um die
+                    // Mitte und um beide Hälften (wie die Prüfung in AntVisLab). Passt nichts: etwas kleiner zeichnen.
                     const float3 rel = gPos - pivot;
-                    const float L = m::length(rel) + 0.11f * s, R = 0.085f * s;
+                    const float relLen = m::length(rel);
                     AP_CavityField F(*a.world); // gegen die Röntgen-Hülle prüfen, nicht gegen Zellgrenzen
-                    auto misses = [&](float3 dir) {
-                        float3 sdv = m::normalizesafe(m::cross(up, dir), side);
-                        float3 mid = pivot - dir * (L * 0.55f);
-                        float3 tipM = pivot - dir * (L * 0.85f);
-                        return (int)F.Solid(pivot - dir * L) + (int)F.Solid(mid + sdv * R) + (int)F.Solid(mid - sdv * R)
-                             + (int)F.Solid(mid - up * (R * 0.8f)) + (int)F.Solid(mid + up * R)
-                             + (int)F.Solid(tipM + sdv * R * 0.6f) + (int)F.Solid(tipM - sdv * R * 0.6f);
+                    auto misses = [&](float3 dir, float3 u0, float k, float shift) {
+                        float3 c = pivot + fwdG * shift - dir * (relLen * (0.6f + 0.4f * k));
+                        float3 uu = m::normalizesafe(u0 - dir * m::dot(u0, dir), up);
+                        float3 sdv = m::normalizesafe(m::cross(uu, dir), side);
+                        const float L = 0.17f * s * qg * k, R = 0.08f * s * qg * k;
+                        int mi = (int)F.Solid(c - dir * L) * 2;
+                        for (int q = 0; q < 8; q++)
+                        {
+                            float an = q * 0.785398f;
+                            float3 rv = (sdv * std::cos(an) + uu * std::sin(an)) * R;
+                            mi += (int)F.Solid(c + rv) + (int)F.Solid(c - dir * (L * 0.5f) + rv * 0.8f) + (int)F.Solid(c + dir * (L * 0.5f) + rv * 0.8f);
+                        }
+                        return mi;
                     };
                     static const float tryYaw[7] = { 0.0f, 0.436f, -0.436f, 0.873f, -0.873f, 1.31f, -1.31f };
+                    static const float tryPitch[3] = { 0.0f, 0.35f, 0.7f };
+                    static const float trySize[4] = { 1.0f, 0.9f, 0.8f, 0.72f };
+                    static const float tryShift[3] = { 0.0f, 0.035f, 0.07f }; // Hinterleib dichter an die Brust (·s)
                     int bestMiss = 1 << 20;
-                    float3 bestDir = gFwd;
-                    for (float ty : tryYaw)
+                    float3 bestDir = gFwd, bestUp = upQ;
+                    float bestK = 1.0f, bestSh = 0.0f;
+                    PoseFrame::QueenFit& qf = f.queenFit;
+                    if (qf.valid && qf.id == a.id && m::distance(qf.thorax, b.thorax) < 0.004f && m::dot(qf.fwd, gFwd) > 0.995f && ++qf.age < 60)
                     {
-                        float c0 = std::cos(ty), s0 = std::sin(ty);
-                        float3 dir = m::normalizesafe(gFwd * c0 + m::cross(up, gFwd) * s0, gFwd);
-                        int mi = misses(dir);
-                        if (mi < bestMiss) { bestMiss = mi; bestDir = dir; }
-                        if (mi == 0) break;
+                        bestDir = qf.dir; bestUp = qf.up; bestK = qf.k; bestSh = qf.shift; bestMiss = 0;
+                    }
+                    else
+                    {
+                        for (float k : trySize)
+                        {
+                            for (float sh : tryShift)
+                            {
+                                for (float tp : tryPitch)
+                                {
+                                    for (float ty : tryYaw)
+                                    {
+                                        float c0 = std::cos(ty), s0 = std::sin(ty);
+                                        float3 dy = m::normalizesafe(gFwd * c0 + m::cross(up, gFwd) * s0, gFwd);
+                                        float3 dir = m::normalizesafe(dy * std::cos(tp) - up * std::sin(tp), dy); // Spitze hebt sich
+                                        int mi = misses(dir, upQ, k, sh * s);
+                                        if (mi < bestMiss) { bestMiss = mi; bestDir = dir; bestK = k; bestSh = sh; bestUp = m::normalizesafe(upQ - dir * m::dot(upQ, dir), upQ); }
+                                        if (mi == 0) break;
+                                    }
+                                    if (bestMiss == 0) break;
+                                }
+                                if (bestMiss == 0) break;
+                            }
+                            if (bestMiss == 0) break;
+                        }
+                        qf.valid = true; qf.id = a.id; qf.thorax = b.thorax; qf.fwd = gFwd; qf.age = 0;
+                        qf.dir = bestDir; qf.up = bestUp; qf.k = bestK; qf.shift = bestSh;
                     }
                     gFwd = bestDir;
-                    gPos = pivot - bestDir * m::length(rel);
+                    upQ = bestUp;
+                    gPos = pivot + fwdG * (bestSh * s) - bestDir * (relLen * (0.6f + 0.4f * bestK));
+                    gScale = bestK;
                 }
-                AP_Push(f, Part::QueenGaster, gPos, gFwd, upGa, float3(s * qg), data);
+                AP_Push(f, Part::QueenGaster, gPos, gFwd, upQ, float3(s * qg * gScale), data);
             }
             else
             {
@@ -962,22 +1025,26 @@ namespace AntVis
                 const float apSize = 0.16f * m::clamp(0.45f + 0.55f * ap.ageDays / AntSim::Habitat::AphidAdultDays, 0.45f, 1.0f);
                 const float aphidR = 0.36f * apSize + 0.015f, aphidLift = 0.3f * apSize;
                 float ang = std::atan2(dir.z, dir.x), yy = c.y, moved = 0.0f;
-                for (int pass = 0; pass < 6 && !stemAnts.empty(); pass++)
+                for (int pass = 0; pass < 8 && !stemAnts.empty(); pass++)
                 {
                     float3 tang(-dir.z, 0.0f, dir.x);
                     float3 mid = seat + dir * aphidLift;
                     float push = 0.0f;
                     float3 away = tang;
-                    for (const float4& pa : stemAnts)
-                    {
-                        float3 dv = mid - float3(pa.x, pa.y, pa.z);
-                        float need = pa.w + aphidR - m::length(dv);
-                        if (need <= push) continue;
-                        push = need;
-                        float3 t = dv - dir * m::dot(dv, dir); // auf der Oberfläche
-                        away = m::lengthsq(t) > 1e-6f ? m::normalize(t) : (((k & 1) != 0) ? tang : -tang);
-                    }
-                    if (push <= 0.0f || moved > 0.3f) break;
+                    // Prüfpunkte: Körper der Laus und (Hinterende zeigt nach oben) der Honigtau-Tropfen an der Cauda
+                    const float3 probes[2] = { mid, mid + float3(0, 0.6f * apSize, 0) };
+                    const float probeR[2] = { aphidR, 0.04f };
+                    for (int pi = 0; pi < 2; pi++)
+                        for (const float4& pa : stemAnts)
+                        {
+                            float3 dv = probes[pi] - float3(pa.x, pa.y, pa.z);
+                            float need = pa.w + probeR[pi] - m::length(dv);
+                            if (need <= push) continue;
+                            push = need;
+                            float3 t = dv - dir * m::dot(dv, dir); // auf der Oberfläche
+                            away = m::lengthsq(t) > 1e-6f ? m::normalize(t) : (((k & 1) != 0) ? tang : -tang);
+                        }
+                    if (push <= 0.0f || moved > 0.35f) break;
                     float stepD = push + 0.01f;
                     moved += stepD;
                     ang += m::dot(away, tang) * stepD / stemR;

@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 13  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 14  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -598,8 +598,8 @@ def build():
     simple_material("M_Wasser", (0.1, 0.22, 0.28), 0.03, 0.6, instanced=False)
     tube_material()
     # Rahmenloses Glasbecken: grünliche Schnittkanten, milchige Silikonfugen (AAntTerrarium::BuildStaticParts)
-    liquid_material("M_Glaskante", (0.1, 0.34, 0.27), 0.75)
-    liquid_material("M_Silikon", (0.7, 0.75, 0.75), 0.35)
+    liquid_material("M_Glaskante", (0.24, 0.62, 0.5), 0.6)  # hell: echte Kanten leiten das Licht der Scheibe
+    liquid_material("M_Silikon", (0.88, 0.92, 0.92), 0.55)
     liquid_material("M_Insektenfluegel", (0.7, 0.68, 0.6), 0.5)
     simple_material("M_Fliegenauge", (0.3, 0.02, 0.01), 0.3, 0.5, instanced=False)
     simple_material("M_Mehlwurm", (0.42, 0.22, 0.06), 0.35, 0.5, instanced=False)

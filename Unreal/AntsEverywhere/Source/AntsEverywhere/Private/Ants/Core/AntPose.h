@@ -52,6 +52,9 @@ namespace AntVis
         struct BroodFit { int key = -1; float3 offset; float yaw = 0.0f, maxLen = 1e9f; int age = 0; };
         std::vector<BroodFit> broodFit;
         int fitCount = 0; // neu gerechnete Einpassungen im letzten Bild (Messung)
+        /// Einpassung des Königin-Hinterleibs, gemerkt solange sie still steht (sie bewegt sich selten)
+        struct QueenFit { bool valid = false; unsigned id = 0; float3 thorax, fwd, dir, up; float k = 1.0f, shift = 0.0f; int age = 0; };
+        QueenFit queenFit;
         void Clear();
         int Total() const;
     };
