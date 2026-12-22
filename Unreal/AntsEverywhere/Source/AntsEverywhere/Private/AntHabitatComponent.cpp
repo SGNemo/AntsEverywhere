@@ -284,17 +284,17 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	}
 	if (PlantStem)
 	{
-		PlantStem->SetRelativeLocation(PlantUe + FVector(0, 0, PlantHeight * 0.5f - 1.0f)); // 1 cm im Sand
+		PlantStem->SetRelativeLocation(PlantUe + FVector(0, 0, (PlantHeight - 1.0f) * 0.5f)); // von 1 cm im Sand bis PlantHeight
 		PlantStem->SetRelativeScale3D(FVector(2.f * StemR, 2.f * StemR, PlantHeight + 1.0f) / BasicSize);
 	}
 	for (int32 i = 0; i < PlantLeaves.Num(); i++)
 	{
 		if (!PlantLeaves[i]) continue;
-		const float H = PlantHeight * (0.45f + 0.55f * i / FMath::Max(1, PlantLeaves.Num() - 1));
+		const float H = PlantHeight * (0.45f + 0.52f * i / FMath::Max(1, PlantLeaves.Num() - 1));
 		const float Yaw = 137.5f * i; // Blattstellung wie bei echten Pflanzen (goldener Winkel)
 		const float Len = FMath::Max(0.8f, PlantHeight * 0.45f - 0.15f * i);
 		const FRotator Rot(-18.f, Yaw, 0.f);
-		PlantLeaves[i]->SetRelativeLocation(PlantUe + FVector(0, 0, H) + Rot.Vector() * (Len * 0.5f + StemR));
+		PlantLeaves[i]->SetRelativeLocation(PlantUe + FVector(0, 0, H) + Rot.Vector() * (Len * 0.5f)); // Ansatz steckt im Stängel
 		PlantLeaves[i]->SetRelativeRotation(Rot);
 		PlantLeaves[i]->SetRelativeScale3D(FVector(Len, Len * 0.42f, 0.05f) / BasicSize);
 	}
@@ -482,7 +482,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			if (RoomMid) RoomBase = RoomMid->K2_GetScalarParameterValue(TEXT("Brightness"));
 		}
 	}
-	const float RoomWant = RoomBase * (bDayNight ? Room : 1.f);
+	const float RoomWant = RoomBase * (bDayNight ? FMath::Lerp(NightLevel * 0.2f, 1.f, Day) : 1.f); // Fenster nachts fast schwarz
 	if (RoomMid && !FMath::IsNearlyEqual(RoomWant, RoomLast, 0.0005f))
 	{
 		RoomLast = RoomWant;
@@ -600,9 +600,9 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 		S += FString::Printf(TEXT("Blattläuse %d, Honigtau bereit %.2f µl\n"), Hb.AphidCount(), Pl.amount);
 		if (Hb.Stats.IsCreated() && Hb.Stats.Length() >= AntSim::HabitatStat::Count)
 		{
-			S += FString::Printf(TEXT("Getrunken %d×, Läuse gemolken %d×, gefressen %d, Beute geholt %d×\n"),
-				Hb.Stats[AntSim::HabitatStat::Drinks], Hb.Stats[AntSim::HabitatStat::Taps],
-				Hb.Stats[AntSim::HabitatStat::AphidsEaten], Hb.Stats[AntSim::HabitatStat::PreyCuts]);
+			// HabitatStat::Drinks zählt jeden Schluck je Rechenschritt, das sagt dem Nutzer nichts
+			S += FString::Printf(TEXT("Läuse gemolken %d×, gefressen %d, Beute geholt %d×\n"),
+				Hb.Stats[AntSim::HabitatStat::Taps], Hb.Stats[AntSim::HabitatStat::AphidsEaten], Hb.Stats[AntSim::HabitatStat::PreyCuts]);
 		}
 	}
 	else if (W.Motion.Food.Sources.IsCreated() && W.Motion.Food.Sources.Length() > 0)

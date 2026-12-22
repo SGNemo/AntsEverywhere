@@ -589,7 +589,10 @@ void AAntTerrarium::BuildStaticParts()
 		const float a = g.origin.x + g.gapLo * g.cell, b = g.origin.x + g.gapHi * g.cell;
 		if (GlassMaterial)
 		{
-			UStaticMeshComponent* Tube = Box(TEXT("Schlauch"), float3((a + b) * 0.5f, TubeY, TubeZ), float3(1, 1, 1), GlassMaterial, false);
+			// Das Scheibenglas ist fast unsichtbar; der Schlauch hat ein eigenes Material mit sichtbarem Rand
+			UMaterialInterface* TubeMat = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Schlauch.M_Schlauch"), MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!TubeMat) TubeMat = GlassMaterial;
+			UStaticMeshComponent* Tube = Box(TEXT("Schlauch"), float3((a + b) * 0.5f, TubeY, TubeZ), float3(1, 1, 1), TubeMat, false);
 			Tube->SetStaticMesh(CylinderMesh);
 			Tube->SetRelativeRotation(FRotationMatrix::MakeFromZ(FVector(0, 1, 0)).Rotator());
 			Tube->SetRelativeScale3D(FVector(2.f * TubeR, 2.f * TubeR, b - a) / BasicSize);
