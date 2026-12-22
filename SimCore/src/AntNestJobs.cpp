@@ -651,6 +651,7 @@ namespace AntSim
         if (tipRequest[0] >= 0 || count <= 0 || p.nicheChance <= 0.0f || digDemand <= 0.05f) return;
         Random rng(math::hash(uint2((uint)tick, seed ^ 0x71c4eu)) | 1u);
         if (rng.NextFloat() >= p.nicheChance) return;
+        if ((float)stats[AntStat::MaxDepth] < p.nicheFrom * (float)initialHeight[grid.Column(grid.Coord(queueOut[0]))]) return;
         float bestGap = p.chamberGap;
         int best = -1;
         for (int t = 0; t < 64; t++)

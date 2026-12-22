@@ -158,6 +158,7 @@ namespace AntSim
         float nicheChance = 0.3f;           // so oft (je 5 s) beginnt am Schacht eine Kammer als Nische (Tschinkel 2004), solange das Nest wachsen soll ...
         float chamberGap = 10.0f;           // ... dort, wo auf so vielen mm Höhe darüber und darunter noch keine Kammer liegt
         float nicheMinDepth = 20.0f;        // ... und erst so tief (mm): darüber trocknet die Erde aus, dort legen die Ammen keine Brut hin
+        float nicheFrom = 0.5f;             // ... und erst, wenn das Nest so tief ist (Anteil der Erdhöhe): zuerst in die Tiefe, dann Kammern
         float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
         float restVolume = 50.0f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
         float exitDig = 0.15f;
@@ -228,7 +229,7 @@ namespace AntSim
         float crowding = 0.0f, crowdAvoid = 0.0f, tipSharpness = 0.0f, forwardDig = 0.0f, glassOpenness = 0.0f;
         int khMaxLoads = 26;
         float buildDeposit = 0.0f, buildBoost = 0.0f, buildFollow = 0.0f;
-        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, nicheChance = 0.0f, chamberGap = 0.0f, nicheMinDepth = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
+        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, nicheChance = 0.0f, chamberGap = 0.0f, nicheMinDepth = 0.0f, nicheFrom = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
         float restVolume = 0.0f, exitDig = 0.0f, exitDemand = 0.0f, entranceDepth = 0.0f, entranceChance = 0.0f, tipChamberChance = 0.0f;
         float corpseRipe = 0.0f, corpsePick = 0.0f, middenMinDist = 0.0f, middenDrop = 0.0f, middenBoost = 0.0f, corpseDecay = 0.0f;
         int exitLength = 0;
@@ -263,7 +264,7 @@ namespace AntSim
             r.tipSharpness = s->tipSharpness; r.tunnelWidth = s->tunnelWidth; r.tunnelSizeWidth = s->tunnelSizeWidth;
             r.tunnelWidthSpread = s->tunnelWidthSpread; r.forwardDig = s->forwardDig; r.glassOpenness = s->glassOpenness;
             r.chamberRadiusMin = s->chamberRadiusMin; r.chamberRadiusMax = s->chamberRadiusMax;
-            r.chamberHeight = s->chamberHeight; r.chamberSpacing = s->chamberSpacing; r.nicheChance = s->nicheChance; r.chamberGap = s->chamberGap; r.nicheMinDepth = s->nicheMinDepth; r.chamberMinDepth = s->chamberMinDepth;
+            r.chamberHeight = s->chamberHeight; r.chamberSpacing = s->chamberSpacing; r.nicheChance = s->nicheChance; r.chamberGap = s->chamberGap; r.nicheMinDepth = s->nicheMinDepth; r.nicheFrom = s->nicheFrom; r.chamberMinDepth = s->chamberMinDepth;
             r.chamberChance = s->chamberChance; r.chamberDig = s->chamberDig; r.restVolume = s->restVolume;
             r.corpseRipe = s->corpseRipe; r.corpsePick = s->corpsePick; r.middenMinDist = s->middenMinDist;
             r.middenDrop = s->middenDrop; r.middenBoost = s->middenBoost; r.corpseDecay = s->corpseDecay;
