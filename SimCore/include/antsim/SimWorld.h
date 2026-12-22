@@ -51,6 +51,12 @@ namespace AntSim
 
         /// Die Einstellungen gehören dem Aufrufer und müssen leben, solange die Welt läuft.
         void Init(SoilSettings* soilSettings, AntSettings* antSettings, uint seed, MotionSettings* motionSettings = nullptr);
+        /// Steckt rechts ein zweites Terrarium an (Glas, frischer Sand, Schlauch knapp über dem Sand), auch mitten im Spiel.
+        /// Dieselbe Kolonie kann hinüberlaufen. Zellen und Weltpositionen des ersten bleiben gleich, das Raster wird breiter
+        /// (Soil.Grid.gapLo/gapHi/tube*). false = schon angesteckt oder kein Platz.
+        bool AttachTerrarium();
+        /// Ameisen im Schlauch und im zweiten Terrarium.
+        int AntsBeyond() const;
         /// Rechnet ticks Schritte (ohne AfterTicks).
         void ScheduleTicks(int ticks);
         /// Nach den Ticks: Werte nachführen, die zwischen den Frames gelten (Grab-Stopp).

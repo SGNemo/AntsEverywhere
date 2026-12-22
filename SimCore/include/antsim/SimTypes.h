@@ -31,6 +31,44 @@ namespace AntSim
         float3 origin;   // Weltposition der Ecke (0,0,0)
         int3 chunks;     // Anzahl Chunks pro Achse
 
+        // Zweites Terrarium (Connect.h): Das Raster geht dann nach rechts (+X) weiter. Die Spalten gapLo..gapHi-1 sind die
+        // Lücke zwischen den Gläsern; sie gelten überall als Glas, nur das Innere des Schlauchs ist begehbar.
+        static constexpr int NoGap = 0x7FFFFFFF;
+        int gapLo = NoGap, gapHi = NoGap;
+        int tubeY = 0, tubeZ = 0, tubeR = 0; // Mitte und Innenradius des Schlauchs (Zellen)
+
+        bool Connected() const { return gapLo != NoGap; }
+        bool InGap(int x) const { return x >= gapLo && x < gapHi; }
+        /// Innenraum des Schlauchs (Zellen in der Lücke)?
+        bool InTube(int3 p) const
+        {
+            if (!InGap(p.x)) return false;
+            int dy = p.y - tubeY, dz = p.z - tubeZ;
+            return dy * dy + dz * dz <= tubeR * tubeR + tubeR;
+        }
+        /// Spalte (x, z) im Raster und nicht im Glas zwischen den Terrarien (Schlauch zählt als frei)?
+        bool ColumnFree(int x, int z) const
+        {
+            if (x < 0 || z < 0 || x >= size.x || z >= size.z) return false;
+            return !InGap(x) || (z >= tubeZ - tubeR && z <= tubeZ + tubeR);
+        }
+        /// 0 = erstes Terrarium, 1 = Schlauch, 2 = zweites Terrarium.
+        int Zone(float x) const { return x < (float)gapLo ? 0 : x < (float)gapHi ? 1 : 2; }
+        /// Seitenwände (x) des Terrariums, in oder an dem x liegt: Zellen WallLo..WallHi-1.
+        int WallLo(int x) const { return Connected() && x >= (gapLo + gapHi) / 2 ? gapHi : 0; }
+        int WallHi(int x) const { return Connected() && x < (gapLo + gapHi) / 2 ? gapLo : size.x; }
+        /// Wohin muss man von `from` aus zuerst, um nach `to` zu kommen? Im selben Terrarium direkt, sonst zum Schlauch.
+        float3 Toward(int3 from, float3 to) const
+        {
+            if (!Connected()) return to;
+            int a = Zone((float)from.x), b = Zone(to.x);
+            if (a == b) return to;
+            bool right = b > a;
+            float x = right ? (a == 0 && b >= 1 ? (float)gapLo + 2.0f : (float)gapHi + 2.0f)
+                            : (a == 2 ? (float)gapHi - 3.0f : (float)gapLo - 3.0f);
+            return float3(x, (float)tubeY, (float)tubeZ);
+        }
+
         static GridInfo Create(int sx, int sy, int sz, float cell)
         {
             GridInfo g;
@@ -60,7 +98,8 @@ namespace AntSim
 
         bool InBounds(int3 p) const
         {
-            return p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < size.x && p.y < size.y && p.z < size.z;
+            return p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < size.x && p.y < size.y && p.z < size.z &&
+                   (p.x < gapLo || p.x >= gapHi || InTube(p));
         }
 
         float3 Center(int3 p) const { return origin + (float3(p) + 0.5f) * cell; }

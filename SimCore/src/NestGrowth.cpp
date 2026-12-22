@@ -59,7 +59,7 @@ namespace AntSim
             float r = 20.0f + (35.0f + (float)tries) * u, sn, cs;
             math::sincos(ang, sn, cs);
             int x = e.x + (int)math::round(cs * r), z = e.z + (int)math::round(sn * r);
-            if (x < 1 || z < 1 || x >= g.size.x - 1 || z >= g.size.z - 1) continue;
+            if (x < 1 || z < 1 || x >= g.size.x - 1 || z >= g.size.z - 1 || g.InGap(x)) continue;
             auto top = [&](int cx, int cz) // unterste freie Zelle über dem Boden, -1 = Gegenstand oder kein Platz
             {
                 int y = g.size.y - 1;
@@ -76,7 +76,7 @@ namespace AntSim
                 for (int d = 0; d < 4; d++)
                 {
                     int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
-                    if (nx < 1 || nz < 1 || nx >= g.size.x - 1 || nz >= g.size.z - 1) continue;
+                    if (nx < 1 || nz < 1 || nx >= g.size.x - 1 || nz >= g.size.z - 1 || g.InGap(nx)) continue;
                     int ny = top(nx, nz);
                     if (ny >= 0 && ny < y - 1 && ny < by) { bx = nx; bz = nz; by = ny; }
                 }
@@ -218,12 +218,12 @@ namespace AntSim
             float4 shape = float4(r * lx, halfH, r * lz, rng.NextFloat(0.8f, 1.0f));
             bool glass = false;
             // Nah an der Scheibe: Kammer direkt ans Glas legen (dann sieht man sie)
-            float gz = math::min(c.z, (float)g.size.z - 1.0f - c.z), gx = math::min(c.x, (float)g.size.x - 1.0f - c.x);
+            float gz = math::min(c.z, (float)g.size.z - 1.0f - c.z), gx = math::min(c.x - (float)g.WallLo((int)c.x), (float)g.WallHi((int)c.x) - 1.0f - c.x);
             if (math::min(gx, gz) <= 7.0f && math::min(gx, gz) > -8.0f)
             {
                 glass = true;
                 if (gz <= gx) { c.z = c.z < 0.5f * (float)g.size.z ? 1.0f : (float)g.size.z - 2.0f; shape.x = r * lx; shape.z = r * 0.7f; }
-                else { c.x = c.x < 0.5f * (float)g.size.x ? 1.0f : (float)g.size.x - 2.0f; shape.x = r * 0.7f; shape.z = r * lx; }
+                else { int wl = g.WallLo((int)c.x), wh = g.WallHi((int)c.x); c.x = c.x < 0.5f * (float)(wl + wh) ? (float)wl + 1.0f : (float)wh - 2.0f; shape.x = r * 0.7f; shape.z = r * lx; }
             }
             int3 ci = int3(math::round(c));
             bool ok = g.InBounds(ci) && ci.y >= (int)(p.bottomMargin * 0.5f + p.chamberHeight + 1.0f) &&

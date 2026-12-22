@@ -83,6 +83,7 @@ namespace AntSim
             if (y < grid.size.y)
             {
                 int3 q = math::clamp(int3(x, y, z), int3::zero(), grid.size - 1);
+                if (grid.InGap(q.x) && !grid.InTube(q)) q.x = math::clamp(q.x, grid.WallLo(q.x), grid.WallHi(q.x) - 1);
                 v = cells[grid.Index(q)] == CellType::Air ? 0.0f : 1.0f;
             }
             a[E(x, y, z)] = v;
@@ -160,6 +161,23 @@ namespace AntSim
         // Glasscheiben (Seiten und Boden; oben offen)
         float3 lo = grid.origin, hi = grid.origin + float3(grid.size) * c;
         float w;
+        if (grid.Connected())
+        {
+            // Zwei Gläser mit Schlauch: es zählen die Wände des Terrariums, in dem p liegt, im Schlauch seine runde Wand
+            float gx = (p.x - grid.origin.x) / c, r = ((float)grid.tubeR + 0.5f) * c;
+            float2 rel = float2(p.y - grid.origin.y, p.z - grid.origin.z) - float2((float)grid.tubeY + 0.5f, (float)grid.tubeZ + 0.5f) * c;
+            float len = math::length(rel);
+            bool open = len < r; // vor oder in der Öffnung
+            int zone = grid.Zone(gx);
+            if (zone == 1 && open)
+            {
+                w = r - len;
+                if (w < d) { d = w; normal = len > 1e-5f ? float3(0.0f, -rel.x / len, -rel.y / len) : float3(0, 1, 0); }
+                return d;
+            }
+            if (gx < 0.5f * (float)(grid.gapLo + grid.gapHi)) { hi.x = open ? hi.x : grid.origin.x + (float)grid.gapLo * c; }
+            else lo.x = open ? lo.x : grid.origin.x + (float)grid.gapHi * c;
+        }
         w = p.x - lo.x; if (w < d) { d = w; normal = float3(1, 0, 0); }
         w = hi.x - p.x; if (w < d) { d = w; normal = float3(-1, 0, 0); }
         w = p.z - lo.z; if (w < d) { d = w; normal = float3(0, 0, 1); }

@@ -65,7 +65,7 @@ namespace AntSim
         bool atSurface = AtSurface(c);
         const NativeArray<ushort>* field = o.walk == OrderWalk::Field && fields[o.field].IsCreated() ? &fields[o.field] : nullptr;
         ushort here = field ? (*field)[grid.Index(c)] : OrderPath::Far;
-        float3 to = math::normalizesafe(float3(o.target - c));
+        float3 to = math::normalizesafe(grid.Toward(c, float3(o.target)) - float3(c));
         bool pull = o.walk == OrderWalk::Point || (field && atSurface);
         bool smell = (o.walk == OrderWalk::ScentUp || o.walk == OrderWalk::ScentDown) && scent.IsCreated();
         float cHere = smell ? scent[scentGrid.Index(c)] : 0.0f;
@@ -88,7 +88,7 @@ namespace AntSim
             if (atSurface)
             {
                 if (dy > 0) w *= 0.3f; // draußen auf dem Boden bleiben
-                if (!floor) w *= 0.15f;
+                if (!floor && !grid.InGap(n.x)) w *= 0.15f;
             }
             if (field)
             {

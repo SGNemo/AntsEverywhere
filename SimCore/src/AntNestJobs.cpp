@@ -646,7 +646,7 @@ namespace AntSim
     bool NestFieldJob::MakeExit(int k, float4 ch, float4 sh, Random& rng)
     {
         bool frontBack = ch.z <= 2.0f || ch.z >= (float)(grid.size.z - 3);
-        bool leftRight = ch.x <= 2.0f || ch.x >= (float)(grid.size.x - 3);
+        bool leftRight = ch.x <= grid.WallLo((int)ch.x) + 2.0f || ch.x >= (float)(grid.WallHi((int)ch.x) - 3);
         // Flache Kammern bekommen manchmal einen Ausgang nach oben: ein weiterer Nesteingang
         // (echte Lasius-Nester haben mehrere Eingänge, das entlastet den Hauptschacht).
         int depth = initialHeight[grid.Column(int3(ch.xyz()))] - (int)ch.y;
@@ -683,7 +683,7 @@ namespace AntSim
             // Vom Rand der Kammer aus: erste Erdzelle in Richtung d (auf Bodenhöhe der Kammer)
             float3 pos = ch.xyz() + float3(0.0f, -sh.y * 0.4f, 0.0f);
             if (frontBack) pos.z = ch.z <= 2.0f ? 1.0f : (float)grid.size.z - 2.0f;
-            if (leftRight) pos.x = ch.x <= 2.0f ? 1.0f : (float)grid.size.x - 2.0f;
+            if (leftRight) pos.x = ch.x <= grid.WallLo((int)ch.x) + 2.0f ? grid.WallLo((int)ch.x) + 1.0f : (float)grid.WallHi((int)ch.x) - 2.0f;
             int3 q = int3(math::round(pos));
             int3 last = q;
             bool found = false;

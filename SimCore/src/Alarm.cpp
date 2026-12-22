@@ -485,7 +485,7 @@ namespace AntSim
         {
             float a = rng.NextFloat(0.0f, 6.2832f), r = rng.NextFloat(30.0f, 60.0f);
             int3 c = w.Ants.NestEntrance + int3((int)(r * math::cos(a)), 0, (int)(r * math::sin(a)));
-            if (c.x < 6 || c.z < 6 || c.x >= g.size.x - 6 || c.z >= g.size.z - 6) continue;
+            if (c.x < 6 || c.z < 6 || c.x >= g.size.x - 6 || c.z >= g.size.z - 6 || g.Zone((float)c.x) != g.Zone((float)w.Ants.NestEntrance.x)) continue;
             c.y = g.size.y - 1;
             while (c.y > 1 && walk.Air(c + int3(0, -1, 0))) c.y--;
             bool floor;
