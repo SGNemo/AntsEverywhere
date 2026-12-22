@@ -413,6 +413,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "year.yearOn") { ants.year.yearOn = B(v); return true; }
     if (k == "year.startStage") { ants.year.startStage = std::atoi(v.c_str()); return true; }
     if (k == "year.startSkipDays") { ants.year.startSkipDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "year.tubeDays") { ants.year.tubeDays = (float)std::atof(v.c_str()); return true; }
     if (k == "year.startLarvae") { ants.year.startLarvae = std::atoi(v.c_str()); return true; }
     if (k == "year.founders") { ants.year.founders = std::atoi(v.c_str()); return true; }
     if (k == "year.nestGrows") { ants.year.nestGrows = B(v); return true; }
@@ -1000,6 +1001,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "yearOn") { ants.year.yearOn = B(v); return true; }
     if (k == "startStage") { ants.year.startStage = std::atoi(v.c_str()); return true; }
     if (k == "startSkipDays") { ants.year.startSkipDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "tubeDays") { ants.year.tubeDays = (float)std::atof(v.c_str()); return true; }
     if (k == "startLarvae") { ants.year.startLarvae = std::atoi(v.c_str()); return true; }
     if (k == "founders") { ants.year.founders = std::atoi(v.c_str()); return true; }
     if (k == "nestGrows") { ants.year.nestGrows = B(v); return true; }
@@ -1594,6 +1596,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "year.yearOn") { std::snprintf(b, sizeof b, "%s", ants.year.yearOn ? "true" : "false"); out = b; return true; }
     if (k == "year.startStage") { std::snprintf(b, sizeof b, "%d", ants.year.startStage); out = b; return true; }
     if (k == "year.startSkipDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.startSkipDays); out = b; return true; }
+    if (k == "year.tubeDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.tubeDays); out = b; return true; }
     if (k == "year.startLarvae") { std::snprintf(b, sizeof b, "%d", ants.year.startLarvae); out = b; return true; }
     if (k == "year.founders") { std::snprintf(b, sizeof b, "%d", ants.year.founders); out = b; return true; }
     if (k == "year.nestGrows") { std::snprintf(b, sizeof b, "%s", ants.year.nestGrows ? "true" : "false"); out = b; return true; }
@@ -2181,6 +2184,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "yearOn") { std::snprintf(b, sizeof b, "%s", ants.year.yearOn ? "true" : "false"); out = b; return true; }
     if (k == "startStage") { std::snprintf(b, sizeof b, "%d", ants.year.startStage); out = b; return true; }
     if (k == "startSkipDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.startSkipDays); out = b; return true; }
+    if (k == "tubeDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.tubeDays); out = b; return true; }
     if (k == "startLarvae") { std::snprintf(b, sizeof b, "%d", ants.year.startLarvae); out = b; return true; }
     if (k == "founders") { std::snprintf(b, sizeof b, "%d", ants.year.founders); out = b; return true; }
     if (k == "nestGrows") { std::snprintf(b, sizeof b, "%s", ants.year.nestGrows ? "true" : "false"); out = b; return true; }
@@ -2775,6 +2779,7 @@ std::vector<std::string> SettingNames()
         "year.yearOn",
         "year.startStage",
         "year.startSkipDays",
+        "year.tubeDays",
         "year.startLarvae",
         "year.founders",
         "year.nestGrows",
@@ -3376,6 +3381,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "yearOn = " "%s" "\n", ants.year.yearOn ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "startStage = " "%d" "\n", ants.year.startStage); r += b;
     std::snprintf(b, sizeof b, "startSkipDays = " "%g" "\n", (double)ants.year.startSkipDays); r += b;
+    std::snprintf(b, sizeof b, "tubeDays = " "%g" "\n", (double)ants.year.tubeDays); r += b;
     std::snprintf(b, sizeof b, "startLarvae = " "%d" "\n", ants.year.startLarvae); r += b;
     std::snprintf(b, sizeof b, "founders = " "%d" "\n", ants.year.founders); r += b;
     std::snprintf(b, sizeof b, "nestGrows = " "%s" "\n", ants.year.nestGrows ? "true" : "false"); r += b;

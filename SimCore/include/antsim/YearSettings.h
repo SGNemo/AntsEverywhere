@@ -10,6 +10,7 @@ namespace AntSim
         // --- Start der Kolonie
         int startStage = 0;            // 0 = Frühling nach dem 1. Winter, 1 = Gründung (Königin allein), 2 = nach dem 2. Winter (vorgespult)
         float startSkipDays = 0.0f;    // so viele Kolonietage beim Start sofort vorspulen (z. B. 180 = kurz vor dem Winter)
+        float tubeDays = 0.0f;         // nur mit startStage 1: so viele Tage hat die Königin schon im Reagenzglas verbracht (FoundingTube.h, Schritte von 0,25)
         int startLarvae = 38;          // so viele überwinterte Larven hat die Startkolonie (Keller & Passera 1990: 23,5 Arbeiterinnen, 38 Larven)
         int founders = 1;              // so viele Königinnen gründen gemeinsam (1 bis 3), nach den ersten Arbeiterinnen bleibt eine
         bool nestGrows = true;         // beim Vorspulen wächst das Nest passend zur Kolonie mit
