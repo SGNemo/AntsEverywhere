@@ -189,7 +189,8 @@ namespace
     {
         std::string nm = Fmt("graben%d", n);
         Lab L(o, nm.c_str(), {{"sizeX", "100"}, {"sizeY", "120"}, {"sizeZ", "60"}, {"soilHeight", "80"},
-                              {"colonyGrows", "false"}, {"antCount", std::to_string(n)}, {"startWorkers", std::to_string(n)}});
+                              {"colonyGrows", "false"}, {"antCount", std::to_string(n)}, {"startWorkers", std::to_string(n)},
+                              {"timeLapse", "1"}}); // Laborversuch in Echtzeit (Toffin): ohne Zeitraffer-Verbuchung
         // Vorgegebene Gründungskammer (im Originalversuch keine) zählt nicht mit: Hohlraum unter der Oberfläche zu Beginn,
         // gezählt wie AntStat::NestVolume (Luft unterhalb Anfangshöhe − 2).
         double v0 = 0;
@@ -326,7 +327,7 @@ namespace
     std::vector<Row> RunRuhe(const Opt& o, const std::vector<int>&)
     {
         Lab L(o, "ruhe", {{"sizeX", "100"}, {"sizeY", "120"}, {"sizeZ", "60"}, {"soilHeight", "80"},
-                          {"colonyGrows", "false"}, {"antCount", "80"}, {"startWorkers", "80"}});
+                          {"colonyGrows", "false"}, {"antCount", "80"}, {"startWorkers", "80"}, {"timeLapse", "1"}}); // Echtzeit (Depickère)
         int n = L.w.Ants.Ants.Length();
         std::vector<double> lastOut(n, -1e9);
         auto mark = [&]() {
