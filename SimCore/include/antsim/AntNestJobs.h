@@ -93,6 +93,7 @@ namespace AntSim
         bool Passable(int3 c);
         /// Verlassene Gang-Enden werden zur Kammer (höchstens eins je Durchlauf).
         void FindAbandonedTip(int count);
+        void FindNiche(int count);
         void Reset(NativeArray<ushort> dist, NativeArray<int> queue, int slot);
         int Seed(int k, NativeArray<ushort> dist, NativeArray<int> queue, int n);
         int Bfs(NativeArray<ushort> dist, NativeArray<int> queue, int n);

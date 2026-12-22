@@ -434,13 +434,16 @@ namespace AntSim
         if (pk < 0 || pk >= chambers.Length() || chambers[pk].w <= 0.0f) pk = 0;
         int bestK = -1;
         float bestMiss = math::FLOAT_MAX, curMiss = math::FLOAT_MAX;
+        int pupae = 0;
+        for (int b = 0; b < brood.Length(); b++) pupae += brood[b].stage == Brood::Pupa;
         for (int k = 1; k < chambers.Length(); k++)
         {
             float4 ch = chambers[k];
             if (ch.w <= 0.0f || side(ch) != side(chambers[0])) continue; // nicht ins Zweignest
             float4 inf = info[k];
-            bool done = inf.y >= 0.85f * inf.x && shapes[k].w >= 0.6f;
-            bool room = inf.z + 4.0f * p.broodVolume <= inf.y || k == pk;
+            // Auch eine kleine Kammer zählt: Wird sie eng, bauen die Ammen sie aus (Stufe 0,5 bis 1). Ausgebaut muss die Brut hineinpassen.
+            bool done = inf.y >= 0.85f * inf.x && inf.x > 0.0f;
+            bool room = inf.z + math::max(4, pupae) * p.broodVolume <= inf.x / (shapes[k].w * shapes[k].w) || k == pk;
             float depth = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y;
             // die jetzige bleibt im Vergleich, auch wenn sie gerade voll ist oder erweitert wird: sonst springt die Wahl hin und her
             if (((!done || !room) && k != pk) || depth < p.chamberMinDepth) continue;
@@ -528,6 +531,7 @@ namespace AntSim
                         if (distOut[qi] != 0 && n < queueOut.Length()) { distOut[qi] = 0; queueOut[n++] = qi; }
                 queueLen[0] = Bfs(distOut, queueOut, n);
                 FindAbandonedTip(queueLen[0]);
+                FindNiche(queueLen[0]);
             }
             else if (which == 1)
             {
@@ -636,6 +640,39 @@ namespace AntSim
             }
             if (!farFromChambers) continue;
             best = qi; bestD = d;
+        }
+        tipRequest[0] = best;
+    }
+
+    /// Kammern beginnen als Nischen am Schacht, übereinander in Abständen (Tschinkel 2004): Fehlt auf einer Höhe eine Kammer,
+    /// entsteht dort eine, wo schon ein Gang vorbeiführt. So liegen Kammern von flach bis tief und die Brut kann der Wärme folgen.
+    void NestFieldJob::FindNiche(int count)
+    {
+        if (tipRequest[0] >= 0 || count <= 0 || p.nicheChance <= 0.0f || digDemand <= 0.05f) return;
+        Random rng(math::hash(uint2((uint)tick, seed ^ 0x71c4eu)) | 1u);
+        if (rng.NextFloat() >= p.nicheChance) return;
+        float bestGap = p.chamberGap;
+        int best = -1;
+        for (int t = 0; t < 64; t++)
+        {
+            int qi = queueOut[rng.NextInt(0, count)];
+            int3 q = grid.Coord(qi);
+            float depth = (float)(initialHeight[grid.Column(q)] - q.y);
+            // etwas Decke über der Nische lassen
+            if (distOut[qi] < 8 || depth < p.chamberMinDepth + p.chamberHeight || (float)q.y < p.bottomMargin * 0.5f + p.chamberHeight + 1.0f) continue;
+            float gap = math::FLOAT_MAX;
+            bool far = true;
+            for (int k = 0; k < chambers.Length() && far; k++)
+            {
+                float4 ch = chambers[k];
+                if (ch.w <= 0.0f || grid.Zone(ch.x) != grid.Zone((float)q.x)) continue;
+                gap = math::min(gap, math::abs((float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y - depth));
+                float3 dd = (float3)q - ch.xyz();
+                dd.y *= 2.0f;
+                far = math::length(dd) >= p.chamberSpacing;
+            }
+            if (!far || gap <= bestGap) continue;
+            bestGap = gap; best = qi;
         }
         tipRequest[0] = best;
     }

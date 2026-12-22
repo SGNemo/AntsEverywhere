@@ -66,6 +66,16 @@ int ClimateCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
     std::printf("Feuchte: Kammermitte alt %.2f, mit Wandsuche %.2f (Kammern %.2f..%.2f); Eier %.2f, Larven %.2f, Puppen %.2f\n", dryOld[0] / std::max(1.0, chambers), dryOld[1] / std::max(1.0, chambers), wet[0], wet[1], M(rh, 1), M(rh, 2), M(rh, 3));
     std::printf("Kammern %.1f, Spanne im Mittel %.2f C, groesste %.2f; Puppenkammer gesetzt %.0f %%, Wechsel %d, Larven warm %.0f %%, Brut getragen %d\n", chambers / std::max(1.0, samples), spread / std::max(1.0, samples), spreadMax,
                 100 * warmPk / std::max(1.0, samples), pkMoves, 100 * larvaWarm / std::max(1.0, samples), w.Ants.Stats[AntStat::BroodMoved] - moved0);
+    // Alle Kammern einzeln: Tiefe (mm), Ausbaustufe, gegraben von geplant (mm³), Belegung, Wärme jetzt
+    std::printf("Kammer  tief  Stufe  gegraben/geplant  belegt  Waerme  (0 = Koenigin, P = Puppen)\n");
+    for (int k = 0; k < w.Ants.Chambers.Length(); k++)
+    {
+        float4 ch = w.Ants.Chambers[k], inf = w.Ants.ChamberInfo[k];
+        if (ch.w <= 0.0f) continue;
+        int3 c = int3(ch.xyz());
+        std::printf("  %2d%s  %5.0f  %.2f  %5.0f/%-5.0f  %5.0f  %.1f\n", k, k == w.Ants.Stats[AntStat::PupaChamber] ? "P" : " ", (float)w.Soil.InitialHeight[w.Soil.Grid.Column(c)] - ch.y,
+                    w.Ants.ChamberShape[k].w, inf.y, inf.x, inf.z, w.Habitat.GroundTemperature(c));
+    }
     // Profil im Boden unter der Lampe, in der Mitte und auf der feuchten Seite
     const GridInfo& g = w.Soil.Grid;
     std::printf("Boden jetzt (Uhr %.1f): Tiefe mm  Lampe  Mitte  feuchte Seite\n", w.Habitat.DayClock);
