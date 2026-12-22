@@ -39,7 +39,16 @@ namespace AntSim
             return p.y < initialHeight[p.x + grid.size.x * p.z];
         }
 
-        bool Cavity(int3 p) const { return RawCavity(p) && !cut.IsCut(p, grid.size); }
+        /// Hohlraum fürs Zeichnen: einzelne Löcher in Wand oder Boden (höchstens ein Hohlraum-Nachbar) und einzelne
+        /// Krümel, die in den Raum ragen (mindestens vier Hohlraum-Nachbarn), zählen nicht. Sonst werden daraus in der
+        /// Hülle spitze Zacken; die weiche Dichte (RawCavity) zeigt sie weiter als flache Delle bzw. Beule.
+        bool Cavity(int3 p) const
+        {
+            if (!grid.InBounds(p) || cut.IsCut(p, grid.size)) return false;
+            int n = RawCavity(p + int3(1, 0, 0)) + RawCavity(p + int3(-1, 0, 0)) + RawCavity(p + int3(0, 1, 0)) +
+                    RawCavity(p + int3(0, -1, 0)) + RawCavity(p + int3(0, 0, 1)) + RawCavity(p + int3(0, 0, -1));
+            return RawCavity(p) ? n >= 2 : n >= 4;
+        }
 
         float Density(int3 p) const;
         int DensityIndex(int3 p) const;

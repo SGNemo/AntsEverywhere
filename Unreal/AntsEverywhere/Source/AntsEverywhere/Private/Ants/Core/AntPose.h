@@ -89,6 +89,7 @@ namespace AntVis
         float carryPreyDecay = 0.0f; // 0 frisch .. 1 zerkaut (Abfall zum Haufen)
         bool carryWaste = false;    // trägt einen Abfall-/Kotkrümel aus dem Nest
         bool drinkWater = false;    // trinkt Wasser: Tropfen an den Mundteilen
+        bool asleep = false;        // schläft (TaskState.asleep): Fühler angelegt, Beine ruhig, keine Erregung
         unsigned char sex = 0;      // 0 Arbeiterin, 1 Jungkönigin (geflügelt, Königinnen-Formen), 2 Männchen (geflügelt)
         bool winged = false;        // Flügel noch dran (Geschlechtstiere vor dem Hochzeitsflug)
         bool foreign = false;       // Ameise einer fremden Kolonie (leicht anders getönt)

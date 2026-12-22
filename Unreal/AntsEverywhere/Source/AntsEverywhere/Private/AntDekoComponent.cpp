@@ -5,6 +5,7 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
 #include "antsim/SimWorld.h"
@@ -96,6 +97,23 @@ void UAntDekoComponent::PlaceAll(const AntSim::SimWorld& W)
 			if (bTiny || bMoss) C->SetVisibleInRayTracing(false); // tausende Kleinteile: fürs Abprall-Licht ohne Bedeutung, kosten nur
 			C->RegisterComponent();
 			Parts[i] = C;
+		}
+	}
+
+	// Blätter dürfen nicht durch die Scheibe: ihr Material drückt sie an diese Grenzen (ae_deko.py, GLAS_HLSL)
+	{
+		const AntSim::GridInfo q = W.Soil.Grid;
+		const FVector Lo = SimSpace::ToUE(AntSim::float3(q.origin.x, 0.f, q.origin.z));
+		const FVector Hi = SimSpace::ToUE(AntSim::float3(q.origin.x + q.WallHi(0) * q.cell, 0.f, q.origin.z + q.size.z * q.cell));
+		for (int32 i = Deko::MoosA; i <= Deko::Blattpflanze; i++)
+		{
+			UInstancedStaticMeshComponent* C = Parts[i];
+			if (!C) continue;
+			UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(0);
+			if (!Mid) continue;
+			Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(Lo.X, Lo.Y, 0.f));
+			Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(Hi.X, Hi.Y, 0.f));
+			Mid->SetScalarParameterValue(TEXT("GlasR"), q.Round() ? q.roundR * q.cell : 0.f);
 		}
 	}
 

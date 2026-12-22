@@ -209,6 +209,10 @@ namespace
         ant(22.1f, 0.0f, 1.05f, 0.2f, AntState::Explore, 1e9f, 0, false, false, 0, 10.0f, [](AntLook& a) { a.sex = 2; a.winged = true; });
         AddBrood(f, AntSim::Brood::Pupa, float3(22.9f, 0.0f, 0.0f), 0.6f, 0.99f, 0, 300u, 0.1f);
         AddBrood(f, AntSim::Brood::Pupa, float3(23.3f, 0.0f, 0.1f), 1.2f, 1.0f, 0, 301u, 0.0f);
+        // Schlaf (TaskState.asleep): links wach zum Vergleich, dann schlafende Arbeiterin und Königin
+        ant(25.0f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 2, true, false, 0, 0);
+        ant(25.8f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
+        ant(26.9f, 0.0f, 1.8f, 0.5f, AntState::Queen, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
 
         std::vector<View> v = {
             { "uebersicht"
@@ -234,6 +238,8 @@ namespace
             { "koenigin_fluegel", float3(20.6f, 0.55f, 0.6f), float3(20.0f, 0.08f, -0.25f), 40.0f, 1400, 1000 },
             { "koenigin_oben", float3(20.0f, 1.6f, -0.2f), float3(20.0f, 0.0f, -0.25f), 35.0f, 1000, 1200 },
             { "schlupf", float3(23.1f, 0.35f, -0.5f), float3(23.1f, 0.03f, 0.05f), 35.0f, 1200, 900 },
+            { "schlaf", float3(26.0f, 0.55f, -1.1f), float3(26.0f, 0.04f, 0.0f), 40.0f, 1600, 900 },
+            { "schlaf_kopf", float3(25.65f, 0.12f, 0.45f), float3(25.8f, 0.04f, 0.12f), 30.0f, 1200, 900 },
         };
         Save(out, f, v);
         return 0;

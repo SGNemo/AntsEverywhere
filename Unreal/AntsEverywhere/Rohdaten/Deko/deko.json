@@ -55,45 +55,59 @@
   ],
   "textur": "farn"
  },
+ "SM_Heizmatte_rund": {
+  "dreiecke": 324,
+  "max": [
+   4.338,
+   -8.044,
+   9.6
+  ],
+  "min": [
+   -4.338,
+   -9.24,
+   1.2
+  ],
+  "textur": ""
+ },
  "SM_Kies_A": {
-  "dreiecke": 160,
+  "dreiecke": 640,
   "max": [
    0.5,
-   0.48,
-   0.33
+   0.475,
+   0.334
   ],
   "min": [
    -0.5,
-   -0.48,
-   -0.22
+   -0.475,
+   -0.223
   ],
   "textur": "steine"
  },
  "SM_Kies_B": {
-  "dreiecke": 160,
+  "dreiecke": 640,
   "max": [
-   0.439,
+   0.44,
    0.5,
-   0.308
+   0.311
   ],
   "min": [
-   -0.439,
+   -0.44,
    -0.5,
-   -0.206
+   -0.208
   ],
   "textur": "felsen"
  },
  "SM_Kies_C": {
-  "dreiecke": 160,
+  "dreiecke": 640,
   "max": [
-   0.432,
+   0.427,
    0.5,
-   0.393
+   0.392
   ],
   "min": [
-   -0.432,
+   -0.427,
    -0.5,
-   -0.262
+   -0.261
   ],
   "textur": "felsen"
  },
@@ -237,6 +251,20 @@
   ],
   "textur": "krume"
  },
+ "SM_Laeusepflanze": {
+  "dreiecke": 3704,
+  "max": [
+   1.425,
+   1.588,
+   6.0
+  ],
+  "min": [
+   -1.589,
+   -1.78,
+   -1.0
+  ],
+  "textur": "trieb"
+ },
  "SM_Marker": {
   "dreiecke": 12,
   "max": [
@@ -364,46 +392,60 @@
   "textur": "rinde"
  },
  "SM_Schale_Wasser": {
-  "dreiecke": 3360,
+  "dreiecke": 11200,
   "max": [
-   0.93,
-   0.978,
-   0.1
+   1.203,
+   1.157,
+   0.12
   ],
   "min": [
-   -0.936,
-   -0.944,
-   -0.414
+   -1.254,
+   -1.134,
+   -0.461
   ],
   "textur": "felsen"
  },
  "SM_Schale_Zucker": {
-  "dreiecke": 3360,
+  "dreiecke": 11200,
   "max": [
-   0.477,
-   0.492,
-   0.102
+   0.593,
+   0.556,
+   0.101
   ],
   "min": [
-   -0.474,
-   -0.511,
-   -0.315
+   -0.587,
+   -0.614,
+   -0.36
   ],
-  "textur": "felsen"
+  "textur": "steine"
  },
- "SM_Staengel": {
-  "dreiecke": 3816,
+ "SM_Spiegel_Wasser": {
+  "dreiecke": 3382,
   "max": [
-   0.187,
-   0.185,
-   4.194
+   0.749,
+   0.749,
+   0.035
   ],
   "min": [
-   -0.185,
-   -0.184,
-   -0.993
+   -0.749,
+   -0.749,
+   0.0
   ],
-  "textur": ""
+  "textur": "wasser"
+ },
+ "SM_Spiegel_Zucker": {
+  "dreiecke": 3382,
+  "max": [
+   0.321,
+   0.321,
+   0.035
+  ],
+  "min": [
+   -0.321,
+   -0.321,
+   0.0
+  ],
+  "textur": "zucker"
  },
  "SM_Stein_Braun": {
   "dreiecke": 7000,
@@ -448,32 +490,18 @@
   "textur": "steine"
  },
  "SM_Teller": {
-  "dreiecke": 2080,
+  "dreiecke": 7616,
   "max": [
-   0.632,
-   0.628,
-   0.107
+   0.784,
+   0.797,
+   0.118
   ],
   "min": [
-   -0.613,
-   -0.647,
-   -0.143
+   -0.752,
+   -0.766,
+   -0.159
   ],
   "textur": "steine"
- },
- "SM_Triebspitze": {
-  "dreiecke": 3592,
-  "max": [
-   0.946,
-   1.384,
-   2.6
-  ],
-  "min": [
-   -0.86,
-   -1.284,
-   0.0
-  ],
-  "textur": "trieb"
  },
  "SM_Zweig_A": {
   "dreiecke": 2999,

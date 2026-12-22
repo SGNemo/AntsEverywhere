@@ -8,6 +8,7 @@
 #include "antsim/Native.h"
 #include "antsim/SimTypes.h"
 #include "antsim/AntSettings.h"
+#include "antsim/TaskAlloc.h"
 
 namespace AntSim
 {
@@ -31,6 +32,7 @@ namespace AntSim
         NativeArray<float4> chambers; // [ReadOnly]
         NativeArray<float4> shapes;   // [ReadOnly]
         NativeArray<Ant> ants;
+        NativeArray<AntTask> tasks;   // [ReadOnly] leer = ohne Arbeitsteilung: irgendeine Amme trägt
         NativeArray<Brood> brood;
         NativeArray<int> stats;
         NativeArray<Corpse> corpses;
