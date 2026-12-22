@@ -130,6 +130,16 @@ namespace
 			UE_LOG(LogAnt, Display, TEXT("%s"), *PC->LastAction);
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdShape(
+		TEXT("ant.form"), TEXT("ant.form <rund|eckig>: Form des Glases, startet das Terrarium neu"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T || Args.Num() == 0) return;
+			T->bRoundGlass = Args[0].StartsWith(TEXT("r"));
+			T->Restart();
+			if (AAntPlayerController* PC = FindPC(W)) PC->ResetCamera();
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdShow(
 		TEXT("ant.terrarium"), TEXT("ant.terrarium <1|2|3>: Kamera auf das erste, das zweite oder beide Terrarien"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {

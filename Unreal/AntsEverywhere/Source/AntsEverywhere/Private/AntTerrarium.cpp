@@ -1,5 +1,6 @@
 #include "AntTerrarium.h"
 #include "SimSpace.h"
+#include "AntRoundGlass.h"
 #include "Ants/AntCreaturesComponent.h"
 #include "AntHabitatComponent.h"
 
@@ -341,6 +342,7 @@ void AAntTerrarium::InitSimulation()
 	else AntCount = S.Ants.antCount;
 	S.Ants.colonyGrows = bColonyGrows;
 	S.Ants.nestStart = NestStart == EAntNestStart::Zufaellig ? AntSim::NestStart::Zufaellig : AntSim::NestStart::Vorne;
+	S.Soil.roundGlass = bRoundGlass;
 	if (DetailDistance <= 0.f) DetailDistance = S.Motion.detailDistance;
 
 	uint32 Seed = NestNumber != 0 ? (uint32)NestNumber : (uint32)FMath::RandRange(1, 999999);
@@ -403,7 +405,7 @@ bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 	if (bXRayShown)
 	{
 		if (Table) Table->SetVisibility(false);
-		for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetVisibility(false);
+		ShowGlass(false);
 	}
 	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
 	RebuildAllChunks();
@@ -507,8 +509,18 @@ void AAntTerrarium::ApplyMaterials()
 	FoodMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.15f, 0.9f, 0.2f), true));
 }
 
+void AAntTerrarium::ShowGlass(bool bOn)
+{
+	for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetVisibility(bOn);
+	for (UProceduralMeshComponent* C : RoundWalls) if (C) C->SetVisibility(bOn);
+}
+
 void AAntTerrarium::BuildStaticParts()
 {
+	for (UProceduralMeshComponent* C : RoundWalls) if (C) C->DestroyComponent();
+	for (UProceduralMeshComponent* C : RoundBases) if (C) C->DestroyComponent();
+	RoundWalls.Reset();
+	RoundBases.Reset();
 	for (UStaticMeshComponent* C : Boxes) if (C) C->DestroyComponent();
 	for (UStaticMeshComponent* C : GlassPanes) if (C) C->DestroyComponent();
 	if (Table) Table->DestroyComponent();
@@ -589,14 +601,47 @@ void AAntTerrarium::BuildStaticParts()
 			GlassPanes.Add(Box(Name, float3(px, TubeY, (z1 + d / 2) / 2), float3(glass, 2 * Hole, d / 2 - z1), GlassMaterial, false));
 		}
 	};
+	// Runder Glaszylinder mit Achse bei Sim x = cx (eigenes Mesh, siehe AntRoundGlass.cpp)
+	auto Cylinder = [&](float cx, int32 Open)
+	{
+		auto NewMesh = [this](const TCHAR* Name, bool bShadow) {
+			UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), Name), RF_Transient);
+			C->SetupAttachment(Root);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(bShadow);
+			C->RegisterComponent();
+			return C;
+		};
+		FAntRoundGlass R;
+		R.Center = FVector2D(0.f, cx); // Unreal (X, Y) = Sim (z, x)
+		R.Radius = g.roundR * g.cell;
+		R.Height = h;
+		R.Glass = glass;
+		R.Pad = Pad;
+		R.OpenSide = Open;
+		R.HoleZ = TubeY;
+		R.HoleHalf = Hole;
+		R.GlassMat = GlassMaterial;
+		R.EdgeMat = Edge;
+		R.PadMat = Frame;
+		UProceduralMeshComponent* Wall = NewMesh(TEXT("Glas_Rund"), false);
+		UProceduralMeshComponent* Base = NewMesh(TEXT("Boden_Rund"), true);
+		R.Build(Wall, Base);
+		RoundWalls.Add(Wall);
+		RoundBases.Add(Base);
+	};
+	const bool bRound = g.Round();
 	const float w1 = s.sizeX * s.cellSize;
-	Case(0.f, w1, bTube ? 1 : 0);
+	if (bRound) Cylinder(g.origin.x + g.WallHi(0) * g.cell * 0.5f, bTube ? 1 : 0);
+	else Case(0.f, w1, bTube ? 1 : 0);
 	Table = Box(TEXT("Tisch"), float3(0, -glass - Pad - 1.5f, 0), float3(w1 * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
 
 	if (bTube)
 	{
 		const float w2 = (g.size.x - g.gapHi) * g.cell;
-		Case(g.origin.x + g.gapHi * g.cell + w2 * 0.5f, w2, -1);
+		const float cx2 = g.origin.x + g.gapHi * g.cell + w2 * 0.5f;
+		if (bRound) Cylinder(cx2, -1);
+		else Case(cx2, w2, -1);
 
 		// Klarer Schlauch von Scheibe zu Scheibe (Zylinder liegt entlang Sim x = Unreal Y)
 		const float a = g.origin.x + g.gapLo * g.cell, b = g.origin.x + g.gapHi * g.cell;
@@ -626,8 +671,10 @@ void AAntTerrarium::BuildStaticParts()
 				Boxes.Add(C);
 			}
 		};
-		Ring(a + glass + 0.12f, 0.24f, TubeR, Hole * 1.5f);
-		Ring(b - glass - 0.12f, 0.24f, TubeR, Hole * 1.5f);
+		// An der Wölbung reicht der große Ring etwas tiefer, sonst bliebe seitlich ein Spalt zum Glas
+		const float Sink = bRound ? 0.16f : 0.f;
+		Ring(a + glass + 0.12f - Sink * 0.5f, 0.24f + Sink, TubeR, Hole * 1.5f);
+		Ring(b - glass - 0.12f + Sink * 0.5f, 0.24f + Sink, TubeR, Hole * 1.5f);
 		Ring(a + glass + 0.45f, 0.42f, TubeR, TubeR + 0.13f);
 		Ring(b - glass - 0.45f, 0.42f, TubeR, TubeR + 0.13f);
 	}
@@ -669,7 +716,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		SandMesh->SetVisibility(!bXRay);
 		XRayMesh->SetVisibility(bXRay);
 		if (Table) Table->SetVisibility(!bXRay);
-		for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetVisibility(!bXRay);
+		ShowGlass(!bXRay);
 		ApplyXRayLighting(bXRay);
 		S.World.Soil.MarkAllDirty();
 	}
@@ -1091,7 +1138,7 @@ FVector AAntTerrarium::BlockSize(int32 Which) const
 	const AntSim::SoilSettings& s = Sim->Soil;
 	int32 X0 = 0;
 	const int32 Cells = BlockCells(Which, X0);
-	return SimSpace::ToUE(float3(Cells * s.cellSize, s.sizeY * s.cellSize, s.sizeZ * s.cellSize));
+	return SimSpace::ToUE(float3(Cells * s.cellSize, s.sizeY * s.cellSize, Sim->World.Soil.Grid.size.z * s.cellSize)); // rund ist tiefer
 }
 
 FVector AAntTerrarium::BlockCenter(int32 Which) const
