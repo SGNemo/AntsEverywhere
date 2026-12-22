@@ -12,7 +12,7 @@ namespace AntSim
         AntSim::Regrid zone = AntSim::Regrid::Blocks(from, to, SoilWater::ZoneBlock), brick = AntSim::Regrid::Blocks(from, to, SoilUtil::WetBrick);
         AntSim::Regrid chunk = AntSim::Regrid::Blocks(from, to, GridInfo::ChunkSize);
         c.Move(Cells); c.Move(Moisture); c.Move(Fill); c.Move(WaterSource); c.Move(moistureTmp);
-        k.Move(columnDirty); k.Move(HeightMap); k.Move(InitialHeight);
+        k.Move(columnDirty); k.Move(HeightMap); k.Move(InitialHeight); k.Move(StartSurface);
         zone.Move(WetZone); zone.Move(SatBlock);
         brick.Move(sourceBrick); brick.Move(satChanged); brick.Move(chunkWet); brick.Move(chunkResult);
         chunk.Move(ChunkDirty); chunk.Move(ChunkActive); chunk.Move(ChunkLayers); chunk.Move(chunkAirLayers);
@@ -286,6 +286,7 @@ namespace AntSim
                 Soil.Moisture[i] = wet[(size_t)y * gapLo + mx];
             }
             Soil.InitialHeight[col] = top;
+            Soil.StartSurface[col] = math::clamp(h, 1.0f, (float)(H - 20));
             Soil.SoilTop = math::max(Soil.SoilTop, top);
         }
         const HabitatSettings& hs = Ants.Settings->habitat;

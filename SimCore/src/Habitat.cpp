@@ -107,6 +107,11 @@ namespace AntSim
             for (int y = old; y < want; y++) { int i = Grid.Index(x, y, z); soil->Cells[i] = CellType::Soil; soil->Moisture[i] = m; soil->Fill[i] = CellFill::Full; }
             for (int y = want; y < old; y++) { int i = Grid.Index(x, y, z); soil->Cells[i] = CellType::Air; soil->Moisture[i] = 0.0f; soil->Fill[i] = 0; }
             soil->InitialHeight[col] = want;
+            if (soil->StartSurface.IsCreated()) // genaue Höhe fürs Zeichnen, passend zur gerundeten
+            {
+                float exact = math::lerp((float)h, soil->StartSurface[col] > 0.0f ? soil->StartSurface[col] : (float)old, t);
+                soil->StartSurface[col] = math::clamp(exact, (float)want - 0.49f, (float)want + 0.49f);
+            }
         }
         return h;
     }

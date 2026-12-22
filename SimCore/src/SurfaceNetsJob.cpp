@@ -22,6 +22,19 @@ namespace AntSim
         return fill.IsCreated() ? fill[i] * (1.0f / CellFill::Full) : 1.0f;
     }
 
+    bool SurfaceNetsJob::StartTop(int x, int z, float& H, int& h) const
+    {
+        x = math::clamp(x, 0, grid.size.x - 1);
+        z = math::clamp(z, 0, grid.size.z - 1);
+        if (grid.InGap(x)) return false;
+        H = startSurface[x + grid.size.x * z];
+        h = (int)math::floor(H + 0.5f);
+        if (h < 1 || h >= grid.size.y) return false;
+        int top = grid.Index(x, h - 1, z);
+        if (cells[top] != CellType::Soil || (fill.IsCreated() && fill[top] != CellFill::Full)) return false;
+        return cells[grid.Index(x, h, z)] == CellType::Air;
+    }
+
     float SurfaceNetsJob::Density(int3 p) const
     {
         bool outside = !grid.InBounds(p) && p.y < grid.size.y;
@@ -135,6 +148,31 @@ namespace AntSim
             }
             float3 pos = grid.origin + (float3(q) + local + 0.5f) * grid.cell;
             float3 nrm = math::normalizesafe(-grad, float3(0.0f, 1.0f, 0.0f));
+
+            // Unberührte Oberfläche des Startgeländes: Höhe und Neigung aus der genauen Starthöhe (sonst sieht man
+            // die 1-mm-Stufen des Rasters von oben wie Höhenlinien einer Landkarte).
+            if (startSurface.IsCreated() && startSurface.Length() == grid.ColumnCount())
+            {
+                float h00, h10, h01, h11;
+                int r00, r10, r01, r11;
+                if (StartTop(q.x, q.z, h00, r00) && StartTop(q.x + 1, q.z, h10, r10) &&
+                    StartTop(q.x, q.z + 1, h01, r01) && StartTop(q.x + 1, q.z + 1, h11, r11))
+                {
+                    int rmin = math::min(math::min(r00, r10), math::min(r01, r11));
+                    int rmax = math::max(math::max(r00, r10), math::max(r01, r11));
+                    if (q.y >= rmin - 1 && q.y <= rmax - 1)
+                    {
+                        float sx = math::saturate(local.x), sz = math::saturate(local.z);
+                        float H = math::lerp(math::lerp(h00, h10, sx), math::lerp(h01, h11, sx), sz);
+                        pos.y = grid.origin.y + H * grid.cell;
+                        if (wallAxes == 0)
+                        {
+                            float dx = math::lerp(h10 - h00, h11 - h01, sz), dz = math::lerp(h01 - h00, h11 - h10, sx);
+                            nrm = math::normalizesafe(float3(-dx, 1.0f, -dz), float3(0.0f, 1.0f, 0.0f));
+                        }
+                    }
+                }
+            }
 
             vertices[vcount] = pos;
             normals[vcount] = nrm;
