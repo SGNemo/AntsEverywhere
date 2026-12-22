@@ -63,6 +63,7 @@ larva = lerp(larva, float3(0.62, 0.55, 0.42), VA);                              
 float3 cocoon = lerp(float3(0.55, 0.42, 0.26), float3(0.62, 0.50, 0.33), D2);
 cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                                 // Kotfleck (Mekonium)
 // Schwarze Bohnenlaus (Aphis fabae): matt olivschwarz, Beine und Fühler hell, Augen rotbraun
+// (fast keine Streuung: die helle Subsurface-Farbe ließ sie grau wirken)
 float3 aphid = lerp(float3(0.020, 0.022, 0.014), float3(0.030, 0.034, 0.020), D2);
 aphid = lerp(aphid, float3(0.30, 0.28, 0.20), VA);
 aphid = lerp(aphid, float3(0.09, 0.02, 0.01), VG);
@@ -86,7 +87,7 @@ float3 mold = lerp(float3(0.62, 0.62, 0.58), float3(0.30, 0.36, 0.22), D1);
 mold = lerp(mold, lerp(float3(0.25, 0.25, 0.22), float3(0.05, 0.07, 0.04), D1), VB);
 float3 col = D3 < 1.5 ? egg : (D3 < 2.5 ? larva : (D3 < 3.5 ? cocoon : (D3 < 4.5 ? aphid : (D3 < 5.5 ? prey : (D3 < 6.5 ? feces : mold)))));
 Rough = D3 < 1.5 ? 0.3 : (D3 < 2.5 ? 0.45 : (D3 < 3.5 ? 0.85 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.42, 0.22, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
-Sss = D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.25 : (D3 < 4.5 ? 0.15 : (D3 < 5.5 ? 0.2 : (D3 < 6.5 ? 0.0 : 0.4))));
+Sss = D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.25 : (D3 < 4.5 ? 0.02 : (D3 < 5.5 ? 0.2 : (D3 < 6.5 ? 0.0 : 0.4))));
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
 if (X > 0.5)
 {
