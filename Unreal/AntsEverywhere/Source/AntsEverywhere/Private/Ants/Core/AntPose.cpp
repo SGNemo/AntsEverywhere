@@ -559,9 +559,20 @@ namespace AntVis
         {
             // Beutestück quer zwischen den Mandibeln, Bauchseite zur Ameise, etwas angehoben
             float ps2 = a.carryPreySize;
+            const bool whole = ps2 >= 0.22f; // ganze Fliege, sonst ein Stück
             float3 c = b.head + fwdT * (0.07f * s + 0.30f * ps2) + up * 0.01f * s;
             float3 pf = m::normalizesafe(side + fwdT * 0.25f, side);
-            AddPrey(f, c, pf, m::normalizesafe(up + fwdT * 0.4f, up), ps2, a.id ^ 0xBEEFu, a.carryPreyDecay);
+            float3 pu = m::normalizesafe(up + fwdT * 0.4f, up);
+            AddPrey(f, c, pf, pu, ps2, a.id ^ 0xBEEFu, a.carryPreyDecay);
+            if (whole)
+            {
+                float3 pside = m::normalizesafe(m::cross(pu, pf), fwdT);
+                for (int sd = -1; sd <= 1; sd += 2)
+                {
+                    float3 back = m::normalizesafe(pside * (0.35f * (float)sd) + pu * 0.12f - pf, -pf);
+                    AP_Push(f, Part::FlyWing, c + (pside * (0.095f * (float)sd) + pu * 0.15f) * ps2, -back, pu, float3((float)sd * 0.96f * ps2, 0.96f * ps2, 0.96f * ps2), float4(0, 0, 0, 0));
+                }
+            }
             f.carrying++;
         }
         if (a.carryWaste)
@@ -796,8 +807,10 @@ namespace AntVis
             if (a.state != AntSim::AntState::Queen && protein.Length() > i && protein[i] >= 0.1f && !look.carryGrain && look.carryBroodStage == 0
                 && look.carryCorpseSize <= 0.0f)
             {
-                look.carryPreySize = m::clamp(0.12f * std::cbrt(protein[i] / 0.2f), 0.06f, 0.25f);
-                look.carryPreyDecay = 0.3f; // angeschnitten
+                // eine ganze Fliege (0,28 mg) bleibt erkennbar, weniger ist ein abgeschnittenes Stück
+                const bool whole = protein[i] >= 0.26f && a.state == AntSim::AntState::Forage;
+                look.carryPreySize = whole ? 0.25f : m::clamp(0.12f * std::cbrt(protein[i] / 0.2f), 0.06f, 0.14f);
+                look.carryPreyDecay = whole ? 0.0f : 0.3f;
             }
             // Aufträge aus Hygiene und Alarm (Paket K): Drohen/Kämpfen = volle Alarmhaltung, Wache = Kiefer leicht offen,
             // Abfall hinaustragen = Krümel im Kiefer
@@ -1044,14 +1057,15 @@ namespace AntVis
             float3 seat = g.Center(ap.cell) - nrm * (0.5f * g.cell);
             if (hasStem)
             {
+                // eigener Sitzplatz (Winkel, Höhe) statt der Zellmitte: unregelmäßig dicht wie eine echte Kolonie
                 float3 c = g.Center(ap.cell);
-                float3 rad(c.x - stemAxis.x, 0.0f, c.z - stemAxis.z);
-                float3 dir = m::normalizesafe(rad, float3(nrm.x, 0.0f, nrm.z));
+                c.y = g.origin.y + (w.Habitat.Item(AntSim::HabitatItem::Plant).pos.y + ap.h) * g.cell;
+                float3 dir = w.Habitat.AphidDir(ap);
                 seat = float3(stemAxis.x, c.y, stemAxis.z) + dir * stemR;
                 nrm = dir;
                 // vor Ameisen ausweichen: auf der Stängel-Oberfläche weg vom Körperteil rutschen (um die Achse und
                 // längs des Stängels), mehrere kleine Durchgänge, insgesamt höchstens ~3 mm
-                const float apSize = 0.16f * m::clamp(0.45f + 0.55f * ap.ageDays / AntSim::Habitat::AphidAdultDays, 0.45f, 1.0f);
+                const float apSize = 0.1f * ap.Length();
                 const float aphidR = 0.36f * apSize + 0.015f, aphidLift = 0.3f * apSize;
                 float ang = std::atan2(dir.z, dir.x), yy = c.y, moved = 0.0f;
                 for (int pass = 0; pass < 8 && !stemAnts.empty(); pass++)
@@ -1086,29 +1100,37 @@ namespace AntVis
             float3 down = float3(0, -1, 0) - nrm * m::dot(float3(0, -1, 0), nrm);
             float3 fwd = m::normalizesafe(down, m::normalizesafe(m::cross(nrm, float3(1, 0, 0)), float3(0, 0, 1)));
             // etwas gedreht je Laus, damit die Kolonie nicht wie ausgerichtet wirkt
-            float tw = (AP_Hash01((uint32_t)k, 0xA7) - 0.5f) * 1.2f;
+            // frisch betastet wippt sie kurz mit dem Hinterleib, sonst bewegt sie sich kaum
+            float stir = ap.tapped < 2.0f ? 0.16f : 0.035f;
+            float tw = ap.turn + stir * std::sin(w.Habitat.InsectTime * (ap.tapped < 2.0f ? 9.0f : 1.3f) + 6.28f * AP_Hash01((uint32_t)k, 0xA7));
             float3 sideA = m::cross(nrm, fwd);
             fwd = m::normalizesafe(fwd * std::cos(tw) + sideA * std::sin(tw), fwd);
-            float size = 0.16f * m::clamp(0.45f + 0.55f * ap.ageDays / AntSim::Habitat::AphidAdultDays, 0.45f, 1.0f);
-            AddAphid(out, seat, fwd, nrm, size, (unsigned)k, m::saturate(ap.drop / 0.15f));
+            float size = 0.1f * ap.Length();
+            // Den Tropfen hält nur, wer gerade betastet wird, und ab und zu eine andere
+            const bool shows = ap.tapped < 5.0f || AP_Hash01((uint32_t)k, 0xA9) < 0.15f;
+            AddAphid(out, seat, fwd, nrm, size, (unsigned)k, shows ? m::saturate(ap.drop / 0.15f) : 0.0f);
         }
 
-        // Beute auf dem Eiweiß-Teller: die Stücke selbst zeichnet die Umgebungs-Komponente des Terrariums (Paket E);
-        // hier nur der Schimmel, der ab ~1,5 Tagen auf liegengebliebener Beute wächst (Lage wie dort: Zelle + Streuung)
+        // Futterinsekten: laufen, putzen sich, zappeln gepackt oder liegen tot; auf alten Resten wächst Schimmel
         const auto& prey = w.Habitat.PreyItems;
-        for (int k = 0; k < prey.Length(); k++)
+        for (int k = 0; k < prey.Length() && k < w.Habitat.Insects.Length(); k++)
         {
             const AntSim::Prey& pr = prey[k];
-            if (pr.mg <= 0.0f || cut.IsCut(pr.cell, g.size)) continue;
-            float left = std::cbrt(m::saturate(pr.mg / m::max(pr.full, 1e-4f)));
-            float h1 = AP_Hash01((uint32_t)k, 0xE1), h2 = AP_Hash01((uint32_t)k, 0xE2);
-            float3 plate = g.Center(pr.cell) + float3((h2 - 0.5f) * g.cell, -0.5f * g.cell, (h1 - 0.5f) * g.cell);
-            float len = pr.kind == AntSim::PreyKind::FruitFly ? 0.25f : pr.kind == AntSim::PreyKind::Mealworm ? 0.45f : 0.6f;
-            len *= m::max(0.35f, left);
-            if (pr.ageDays > 1.5f)
+            const AntSim::InsectBody& ib = w.Habitat.Insects[k];
+            if (pr.mg <= 0.0f || ib.init == 0 || cut.IsCut(pr.cell, g.size)) continue;
+            InsectLook look;
+            look.kind = pr.kind; look.state = pr.state;
+            look.feet = ib.feet; look.fwd = ib.fwd; look.up = ib.up;
+            look.walked = ib.walked; look.speed = ib.speed; look.dead = ib.dead;
+            look.left = m::saturate(pr.mg / m::max(pr.full, 1e-4f));
+            look.time = w.Habitat.InsectTime + 1.7f * (float)k;
+            look.id = (unsigned)k + 900u;
+            look.spine = ib.spine;
+            AddInsect(out, look);
+            if (pr.state == AntSim::PreyState::Dead && pr.ageDays > 1.5f)
             {
                 float amount = m::saturate((pr.ageDays - 1.5f) / 3.0f);
-                AddMold(out, plate, float3(0, 1, 0), len * (0.4f + 0.5f * amount), amount, (unsigned)k + 4000u, amount);
+                AddMold(out, ib.feet, ib.up, InsectLength(pr.kind) * m::max(0.35f, std::cbrt(look.left)) * (0.4f + 0.5f * amount), amount, (unsigned)k + 4000u, amount);
             }
         }
     }

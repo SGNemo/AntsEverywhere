@@ -79,8 +79,14 @@ try {
           aphid = mix(aphid, vec3(0.30, 0.28, 0.20), vMask.a);
           aphid = mix(aphid, vec3(0.09, 0.02, 0.01), vMask.g);
           vec3 prey = mix(vec3(0.35, 0.20, 0.08), vec3(0.04, 0.025, 0.015), vMask.r); // Fruchtfliege
-          prey = mix(prey, vec3(0.40, 0.03, 0.02), vMask.g);
-          prey = mix(prey, vec3(0.30, 0.26, 0.20), vMask.a * 0.5);
+          prey = mix(prey, vec3(0.24, 0.018, 0.010), vMask.g);
+          prey = mix(prey, vec3(0.30, 0.19, 0.085), vMask.a);
+          prey = mix(prey, vec3(0.030, 0.018, 0.010), vMask.b);
+          vec3 worm = mix(mix(vec3(0.36, 0.165, 0.036), vec3(0.10, 0.034, 0.010), vMask.r), vec3(0.36, 0.17, 0.045), vMask.a);
+          vec3 cricket = mix(mix(vec3(0.250, 0.150, 0.070), vec3(0.035, 0.020, 0.012), vMask.r), vec3(0.20, 0.115, 0.050), vMask.a);
+          cricket = mix(cricket, vec3(0.010, 0.008, 0.006), vMask.g);
+          prey = vData.y > 0.75 ? cricket : vData.y > 0.25 ? worm : prey;
+          prey *= 0.88 + 0.24 * vData.z;
           prey = mix(prey, vec3(0.07, 0.055, 0.04) + prey * 0.2, vData.x); // zerkaut/alt: graubraun
           vec3 feces = mix(vec3(0.018, 0.012, 0.008), vec3(0.035, 0.026, 0.018), vData.y);
           feces = mix(feces, feces * 0.7, vMask.r);
