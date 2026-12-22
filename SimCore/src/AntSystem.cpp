@@ -48,7 +48,6 @@ namespace AntSim
         TaskStim = NativeArray<float>(Zones.Count() * Task::Count);
         StimOn = NativeArray<byte>(Zones.Count());
         Huddle = NativeArray<int>(CrowdGrid.Count());
-        ForagerRest = NativeArray<int4>(257);
         TaskCount = NativeArray<int>(Task::CountWithSleep);
         ZoneDig = NativeArray<float>(Zones.Count());
         ZoneBuild = NativeArray<float>(Zones.Count());
@@ -342,7 +341,7 @@ namespace AntSim
             j.ants = Ants; j.tasks = TaskState; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             j.brood = BroodItems; j.corpses = Corpses; j.food = foodOn ? Food : noFood;
             j.chambers = Chambers; j.shapes = ChamberShape; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
-            j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.colonyNeed = TaskNeed; j.stim = TaskStim; j.stimOn = StimOn; j.huddle = Huddle; j.foragerRest = ForagerRest;
+            j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.colonyNeed = TaskNeed; j.stim = TaskStim; j.stimOn = StimOn; j.huddle = Huddle;
             j.taskCount = TaskCount; j.stats = Stats;
             j.queenFed = QueenFed; j.orders = Orders;
             if (World != nullptr)
@@ -414,7 +413,7 @@ namespace AntSim
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
             if (j.digBook > 1.0f && TaskCount.IsCreated())
                 j.digRoom = math::saturate(1.0f - (float)(TaskCount[Task::Dig] + TaskCount[Task::Haul] + TaskCount[Task::Build]) / math::max(1.0f, s->tasks.digShareMax * (float)ActiveAnts()));
-            j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.foragerRest = ForagerRest; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
+            j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
         }
 
@@ -513,7 +512,6 @@ namespace AntSim
         if (TaskStim.IsCreated()) TaskStim.Dispose();
         if (StimOn.IsCreated()) StimOn.Dispose();
         if (Huddle.IsCreated()) Huddle.Dispose();
-        if (ForagerRest.IsCreated()) ForagerRest.Dispose();
         if (TaskCount.IsCreated()) TaskCount.Dispose();
         if (ZoneDig.IsCreated()) ZoneDig.Dispose();
         if (ZoneBuild.IsCreated()) ZoneBuild.Dispose();

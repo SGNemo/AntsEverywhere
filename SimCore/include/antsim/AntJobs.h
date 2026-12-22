@@ -142,7 +142,6 @@ namespace AntSim
         TaskZones zones{};
         NativeArray<AntTask> tasks;
         NativeArray<float> taskStim;       // [ReadOnly]
-        NativeArray<int4> foragerRest;     // [ReadOnly] ruhende Sammlerinnen (AntSystem::ForagerRest)
         NativeArray<int> huddle;           // [ReadOnly] Schlafende je 4-mm-Zelle
         NativeArray<AntBio> bio;           // [ReadOnly]
         float digRoom = 1.0f;              // 1 = noch keine Gräberin, 0 = im Zeitraffer graben schon genug (TaskSettings.digShareMax)

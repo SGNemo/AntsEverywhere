@@ -342,28 +342,6 @@ namespace AntSim
             huddlePull = TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleForager : ts.huddleInner;
         }
 
-        // Ruhende Sammlerinnen setzen sich zur nächsten kleinen Gruppe ihresgleichen (mehrere kleine Haufen, Depickère 2004)
-        if (useTasks && awake && !home && !offHeap && !feeder && ts.foragerSeek > 0.0f && foragerRest.IsCreated() && dHere == 0 &&
-            tasks[self].task == Task::Rest && TaskRules::RestsAsForager(ts, tasks[self]))
-        {
-            float near = ts.foragerSeek;
-            float3 v = float3::zero();
-            int own = 1; // sie steht selbst in der Liste
-            for (int k = 1; k <= foragerRest[0].x; k++)
-            {
-                int4 q = foragerRest[k];
-                float3 d = float3((float)(q.x - c.x), (float)(q.y - c.y), (float)(q.z - c.z));
-                float far = math::length(d);
-                if (far < 0.5f && own > 0) { own = 0; continue; }
-                if (far >= near || (far > 3.0f && q.w + 1 >= ts.foragerGroup)) continue;
-                int qi = grid.Index(int3(q.x, q.y, q.z));
-                if (field[qi] != 0 || math::abs((int)distOut[qi] - (int)distOut[ci]) > 2.0f * far + 4.0f) continue; // andere Kammer
-                near = far; v = d;
-            }
-            if (near <= 2.0f) home = true; // sitzt bei ihr
-            else if (near < ts.foragerSeek) { offHeap = true; toHeap = v / near; }
-        }
-
         // Raumtreue: wache Ruhende rücken in ihrer Kammer zur eigenen Heimatzone zurück
         float3 toHome = float3::zero();
         if (useTasks && awake && !toLarva && tasks[self].task == Task::Rest && dHere == 0 && ts.homeDays > 0.0f && bio.IsCreated() && self < bio.Length() &&
