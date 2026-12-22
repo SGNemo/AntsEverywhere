@@ -18,6 +18,7 @@ class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class ASpotLight;
 namespace AntSim { class SimWorld; }
 
 UCLASS(ClassGroup = (AntsEverywhere), meta = (BlueprintSpawnableComponent))
@@ -108,6 +109,11 @@ private:
 	FString CachedText;
 	FString LastKeeper;
 	FDish Sugar, Water;
+	FDish Sugar2;               // Zuckerschale im zweiten Terrarium (SugarWater2), sonst unsichtbar
+	bool bSugar2 = false;
+	/// Zweite Lampe über dem angesteckten Terrarium: Kopie der ersten, um den Abstand der Terrarien versetzt.
+	TWeakObjectPtr<ASpotLight> Lamp2;
+	void UpdateLamp2(const AntSim::SimWorld& World);
 	FVector ProteinUe = FVector::ZeroVector, PlantUe = FVector::ZeroVector;
 	float PlateR = 0.6f, StemR = 0.15f;
 	float ProteinFill = 1.f;

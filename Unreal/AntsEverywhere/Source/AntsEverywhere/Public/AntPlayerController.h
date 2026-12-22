@@ -29,6 +29,11 @@ public:
 	void ChangeSpeed(int32 D) { SetSpeed(FMath::Clamp(SpeedIndex + D, 0, NumSpeeds - 1)); }
 	void ViewSide(int32 S);
 	void ResetCamera();
+	/// Welches Terrarium die Kamera zeigt: 0 = erstes, 1 = zweites (angestecktes), 2 = beide.
+	void ViewTerrarium(int32 Which);
+	int32 ShownTerrarium = 0;
+	/// Zweites Terrarium mit dem Schlauch anstecken und beide zeigen.
+	void AttachTerrarium();
 	bool bShowHelp = false;
 	/// Schatten aller Lichter an/aus.
 	bool bShadows = true;

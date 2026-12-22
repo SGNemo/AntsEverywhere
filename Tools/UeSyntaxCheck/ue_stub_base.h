@@ -80,6 +80,7 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny K2_GetScalarParameterValue(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny DeprojectMousePositionToWorld(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetActorTransform(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny GetComponentTransform(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetInputMouseDelta(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetOwner(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetWorld(A&&...) { return UEAny(); }
@@ -248,6 +249,7 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny InitSimulation(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny InverseTransformPosition(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny InverseTransformVectorNoScale(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny TransformVectorNoScale(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny IsChecked_Lambda(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny IsCompleted(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny IsCreated(A&&...) { return UEAny(); }
@@ -276,6 +278,8 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny Loge(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny MakeDish(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny MakeFromX(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny MakeFromZ(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny MakeFromXY(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny MakeFromXZ(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny MakeISM(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny MarkAllDirty(A&&...) { return UEAny(); }
@@ -915,6 +919,7 @@ template<class T> struct TWeakObjectPtr
 {
 	T* p = nullptr;
 	TWeakObjectPtr() {}
+	void Reset() {}
 	TWeakObjectPtr(T* x) : p(x) {}
 	template<class U> TWeakObjectPtr(U* x) : p(x) {}
 	template<class U> TWeakObjectPtr(const TObjectPtr<U>& x) : p(x.p) {}
