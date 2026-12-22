@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 16  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 17  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -421,21 +421,6 @@ def glass_material():
     return finish(m)
 
 
-def liquid_material(name, color, opacity):
-    """Zuckerwasser und Wasser in den Schalen (durchscheinend, glatte Oberfläche)."""
-    m = new_material(name)
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    try:
-        m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)  # Glanzlichter der Lampe
-    except Exception as e:  # noqa: BLE001
-        warn("%s Lichtmodus: %s" % (name, e))
-    MEL.connect_material_property(const3(m, color, -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
-    MEL.connect_material_property(const1(m, opacity, -400, 100), "", unreal.MaterialProperty.MP_OPACITY)
-    MEL.connect_material_property(const1(m, 0.03, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(const1(m, 0.5, -400, 300), "", unreal.MaterialProperty.MP_SPECULAR)
-    return finish(m)
-
-
 def tube_material():
     """Klarer Kunststoffschlauch: von vorne durchsichtig, zum Rand hin sichtbar (Fresnel), mit Glanzlichtern."""
     m = new_material("M_Schlauch")
@@ -593,7 +578,6 @@ def build():
     simple_material("M_Rahmen", (0.02, 0.02, 0.022), 0.35, 0.5, instanced=False)
     # Feste Umgebung (AntHabitatComponent): Schalen, Zuckerwasser, Wasser, Insekt, Blattlauspflanze, Heizmatte
     simple_material("M_Schale", (0.78, 0.78, 0.75), 0.35, 0.5, instanced=False)
-    simple_material("M_Beute", (0.05, 0.03, 0.018), 0.4, 0.5, instanced=False)
     simple_material("M_Pflanze", (0.10, 0.17, 0.05), 0.55, 0.4, subsurface=(0.3, 0.6, 0.1), instanced=False)
     # Deckende, spiegelnde Flüssigkeit: durchsichtiges Wasser in einer hellen Schale sah auf dem PC leer aus
     simple_material("M_Zuckerwasser", (0.42, 0.17, 0.015), 0.04, 0.6, instanced=False)
@@ -603,9 +587,6 @@ def build():
     # Deckend und nicht ganz glatt: durchsichtig und spiegelglatt funkelten die schmalen Flächen bunt.
     simple_material("M_Glaskante", (0.07, 0.24, 0.19), 0.25, 0.5, instanced=False)
     simple_material("M_Silikon", (0.36, 0.42, 0.41), 0.45, 0.4, instanced=False)
-    liquid_material("M_Insektenfluegel", (0.7, 0.68, 0.6), 0.5)
-    simple_material("M_Fliegenauge", (0.3, 0.02, 0.01), 0.3, 0.5, instanced=False)
-    simple_material("M_Mehlwurm", (0.42, 0.22, 0.06), 0.35, 0.5, instanced=False)
     heatmat_material()
     m_zimmer = backdrop_material(hdri) if hdri is not None else None
     try:
