@@ -40,6 +40,17 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+def weld(me):
+    """glTF trennt die Punkte an UV-Nähten; wieder verbinden, sonst reißen Glätten und Vereinfachen dort Löcher."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    c = [v.co for v in bm.verts]
+    size = max(max(p[k] for p in c) - min(p[k] for p in c) for k in range(3))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=size * 1e-5)
+    bm.to_mesh(me)
+    bm.free()
+
+
 def load(asset):
     """Alle Mesh-Teile eines Scans, Lage eingerechnet, Meter."""
     before = set(bpy.data.objects)
@@ -51,6 +62,7 @@ def load(asset):
         me = o.data.copy()
         me.transform(o.matrix_world)
         me.materials.clear()
+        weld(me)
         parts[o.name] = me
     for o in [o for o in bpy.data.objects if o not in before]:
         bpy.data.objects.remove(o)
@@ -364,13 +376,14 @@ def main():
     textures("T_Deko_trieb", "nettle_plant", 1024)
 
     # ---- Erdkrümel: unregelmäßige Klümpchen (Maß 1 = 1 cm, Material wie der Boden)
-    for n, seed in (("A", 3.0), ("B", 8.0)):
+    for n, seed in (("A", 3.0), ("B", 8.4)):
         bm = bmesh.new()
         bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.5)
         for v in bm.verts:
             d = v.co.normalized()
-            v.co = d * (0.42 + 0.22 * noise.noise(d * 1.7 + Vector((seed, 0, 0))) + 0.1 * noise.noise(d * 4.0 + Vector((0, seed, 0))))
-            v.co.z *= 0.8
+            cell = noise.cell_vector(d * 1.9 + Vector((seed, seed, 0)))      # kantige Bruchflächen statt Kugeln
+            v.co = d * (0.36 + 0.34 * noise.noise(d * 1.4 + Vector((seed, 0, 0))) + 0.16 * noise.noise(d * 3.3 + Vector((0, seed, 0)))) + cell * 0.09
+            v.co.z *= 0.68
         me = bpy.data.meshes.new("krume")
         bm.to_mesh(me)
         bm.free()

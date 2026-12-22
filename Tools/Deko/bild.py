@@ -104,14 +104,14 @@ def deko_mat(key):
     tint = m.n("ShaderNodeObjectInfo").outputs["Random"]
     leaf = key in ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb")
     if key == "moos":
-        a = m.mix("MIX", tint, (0.62, 0.72, 0.42), (1.25, 1.2, 0.75))
+        a = m.mix("MIX", tint, (0.62, 1.05, 0.55), (1.45, 1.75, 0.8))
         col = m.mix("MULTIPLY", 1.0, col, a)
         h = m.n("ShaderNodeTexCoord").outputs["Object"]
         sx = m.n("ShaderNodeSeparateXYZ")
         m.link(h, sx.inputs[0])
         dark = m.n("ShaderNodeMapRange")
         m.link(sx.outputs[2], dark.inputs[0])
-        for i, v in ((1, -0.05), (2, 0.4), (3, 0.25), (4, 1.0)):
+        for i, v in ((1, -0.05), (2, 0.4), (3, 0.35), (4, 1.0)):
             dark.inputs[i].default_value = v
         col = m.mix("MULTIPLY", 1.0, col, dark.outputs[0])
     elif not leaf:
@@ -139,7 +139,7 @@ def deko_mat(key):
     return m.m
 
 
-STONE = {"steine": ((0.75, 0.75, 0.72), (1.15, 1.1, 1.0)), "felsen": ((0.7, 0.7, 0.7), (1.1, 1.08, 1.02)),
+STONE = {"steine": ((0.72, 0.80, 0.86), (1.15, 1.22, 1.28)), "felsen": ((0.62, 0.70, 0.76), (1.05, 1.12, 1.18)),
          "rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.6)), "zweig": ((0.6, 0.52, 0.45), (0.9, 0.8, 0.7))}
 
 
@@ -168,8 +168,8 @@ def soil_mat(name, crumb=False):
     ramp = m.n("ShaderNodeMapRange")
     m.link(nz.outputs[0], ramp.inputs[0])
     ramp.inputs[1].default_value, ramp.inputs[2].default_value = 0.35, 0.65
-    deep = m.mix("MIX", ramp.outputs[0], (0.060, 0.034, 0.018), (0.112, 0.066, 0.036))
-    top = m.mix("MIX", ramp.outputs[0], (0.022, 0.0135, 0.0085), (0.050, 0.030, 0.018))
+    deep = m.mix("MIX", ramp.outputs[0], (0.125, 0.076, 0.044), (0.205, 0.130, 0.078))
+    top = m.mix("MIX", ramp.outputs[0], (0.055, 0.034, 0.021), (0.105, 0.066, 0.040))
     sx = m.n("ShaderNodeSeparateXYZ")
     m.link(geo, sx.inputs[0])
     hum = m.n("ShaderNodeMapRange")          # Humus oben, nach unten Lehm
@@ -222,12 +222,12 @@ def add(me, mw, mat):
 P = np.fromfile(os.path.join(SZENE, "sand_p.bin"), np.float32).reshape(-1, 3)
 N = np.fromfile(os.path.join(SZENE, "sand_n.bin"), np.float32).reshape(-1, 3)
 W = np.fromfile(os.path.join(SZENE, "sand_w.bin"), np.float32).reshape(-1, 2)
-T = np.fromfile(os.path.join(SZENE, "sand_i.bin"), np.int32).reshape(-1, 3)
+T = np.fromfile(os.path.join(SZENE, "sand_i.bin"), np.int32).reshape(-1, 3)[:, ::-1]     # Achsentausch spiegelt: Umlaufsinn drehen
 me = bpy.data.meshes.new("sand")
 me.vertices.add(len(P))
 me.vertices.foreach_set("co", P[:, [0, 2, 1]].ravel())
 me.loops.add(len(T) * 3)
-me.loops.foreach_set("vertex_index", T.ravel())
+me.loops.foreach_set("vertex_index", np.ascontiguousarray(T).ravel())
 me.polygons.add(len(T))
 me.polygons.foreach_set("loop_start", np.arange(len(T)) * 3)
 me.polygons.foreach_set("use_smooth", np.ones(len(T), bool))
@@ -278,7 +278,7 @@ g = Mat("glas")
 fr, gl, tp, mx = g.n("ShaderNodeFresnel"), g.n("ShaderNodeBsdfGlossy"), g.n("ShaderNodeBsdfTransparent"), g.n("ShaderNodeMixShader")
 gl.inputs[1].default_value = 0.0
 tp.inputs[0].default_value = (0.96, 0.985, 0.975, 1)
-g.link(g.math("MULTIPLY", fr.outputs[0], 0.7), mx.inputs[0])
+g.link(g.math("MULTIPLY", fr.outputs[0], 0.3), mx.inputs[0])
 g.link(tp.outputs[0], mx.inputs[1])
 g.link(gl.outputs[0], mx.inputs[2])
 g.link(mx.outputs[0], next(n for n in g.t.nodes if n.type == "OUTPUT_MATERIAL").inputs[0])
@@ -298,7 +298,7 @@ bpy.ops.mesh.primitive_plane_add(size=160, location=(0, 0, -0.3))
 hz = Mat("holz")
 hv = hz.n("ShaderNodeVectorMath", operation="SCALE")
 hz.link(hz.n("ShaderNodeNewGeometry").outputs[0], hv.inputs[0])
-hv.inputs[3].default_value = 1 / 40
+hv.inputs[3].default_value = 1 / 90
 hz.link(hz.tex(os.path.join(ROH, "Texturen", "oak_veneer_01_diff_1k.jpg"), False, hv.outputs[0]).outputs[0], hz.b.inputs["Base Color"])
 hz.b.inputs["Roughness"].default_value = 0.45
 bpy.context.object.data.materials.append(hz.m)
@@ -311,7 +311,7 @@ env = wd.node_tree.nodes.new("ShaderNodeTexEnvironment")
 env.image = bpy.data.images.load(os.path.join(ROH, "Texturen", "lebombo_2k.hdr"))
 bgn = next(n for n in wd.node_tree.nodes if n.type == "BACKGROUND")
 wd.node_tree.links.new(env.outputs[0], bgn.inputs[0])
-bgn.inputs[1].default_value = 0.35
+bgn.inputs[1].default_value = 0.8
 
 
 def light(typ, loc, target, energy, col, **kw):
@@ -325,7 +325,7 @@ def light(typ, loc, target, energy, col, **kw):
     sc.collection.objects.link(o)
 
 
-light("SPOT", (-14, -26, 36), (0, -d / 2, 9), 95000, (1.0, 0.86, 0.70), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
+light("SPOT", (-14, -26, 36), (0, -d / 2, 9), 130000, (1.0, 0.91, 0.80), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
 light("SUN", (-20, -40, 40), (0, 0, 6), 0.6, (0.9, 0.96, 1.0), angle=0.01)
 
 cam = bpy.data.cameras.new("c")

@@ -17,7 +17,7 @@ namespace AntSim
         struct DecoPlace { int shape; float fx, fz; };
         const DecoPlace DecoPlaces[] = {
             { DecoShape::StonePlate, 0.235f, 0.655f }, { DecoShape::StoneGrey, 0.625f, 0.560f }, { DecoShape::StoneBrown, 0.930f, 0.360f },
-            { DecoShape::BarkA, 0.800f, 0.120f }, { DecoShape::BarkB, 0.520f, 0.900f },
+            { DecoShape::BarkA, 0.800f, 0.120f }, { DecoShape::BarkB, 0.500f, 0.810f },
             { DecoShape::PebbleA, 0.560f, 0.690f }, { DecoShape::PebbleB, 0.705f, 0.640f }, { DecoShape::PebbleC, 0.665f, 0.440f },
             { DecoShape::PebbleD, 0.075f, 0.450f }, { DecoShape::PebbleC, 0.120f, 0.120f }, { DecoShape::PebbleA, 0.760f, 0.850f },
             { DecoShape::PebbleB, 0.950f, 0.120f }, { DecoShape::PebbleD, 0.400f, 0.590f }, { DecoShape::PebbleB, 0.300f, 0.480f },
@@ -226,13 +226,14 @@ namespace AntSim
             const ShapeRef& sh = DecoShapes[p.shape];
             DecoItem d;
             d.shape = p.shape;
-            int cx = (int)math::round(p.fx * (Grid.size.x - 1)), cz = (int)math::round(p.fz * (Grid.size.z - 1));
+            const float2 at = Grid.PlaceXZ(p.fx, p.fz);
+            int cx = (int)math::round(at.x), cz = (int)math::round(at.y);
             // Sitzt auf der mittleren Bodenhöhe unter der Form; passt sie nicht ins Glas, bleibt sie weg.
             float sum = 0.0f; int n = 0; bool fits = true;
             for (int i = 0; i < sh.count; i++)
             {
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz;
-                if (x < 0 || z < 0 || x >= Grid.size.x || z >= Grid.size.z) { fits = false; break; }
+                if (!Grid.ColumnFree(x, z)) { fits = false; break; }
                 sum += (float)soil->InitialHeight[x + Grid.size.x * z]; n++;
                 d.radius = math::max(d.radius, math::length(float2((float)sh.cols[i].dx, (float)sh.cols[i].dz)));
             }
@@ -244,7 +245,8 @@ namespace AntSim
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz, col = x + Grid.size.x * z;
                 int top = h + sh.cols[i].hi;
                 if (top <= soil->InitialHeight[col]) continue;            // hier ganz im Boden: Erde deckt die Kante zu
-                for (int y = math::max(1, h + sh.cols[i].lo); y < math::min(top, Grid.size.y - 8); y++) soil->SetSolid(int3(x, y, z), true);
+                // auch am Hang ohne Luftspalt: mindestens eine Zelle tief im Boden
+                for (int y = math::max(1, math::min(h + sh.cols[i].lo, soil->InitialHeight[col] - 1)); y < math::min(top, Grid.size.y - 8); y++) soil->SetSolid(int3(x, y, z), true);
                 soil->InitialHeight[col] = top;
             }
             Deco.push_back(d);

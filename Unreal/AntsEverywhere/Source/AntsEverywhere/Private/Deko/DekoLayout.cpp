@@ -75,7 +75,9 @@ namespace Deko
 					if (h > 0 && w.Soil.Cells[g.Index(int3(x, h - 1, z))] == AntSim::CellType::Solid) solid[(size_t)c] = 1;
 				}
 			}
-			bool Inside(float cx, float cz) const { return cx >= 0 && cz >= 0 && cx < (float)Width() && cz < (float)g.size.z; }
+			bool Inside(float cx, float cz) const { return cx >= 0 && cz >= 0 && cx < (float)Width() && cz < (float)g.size.z && g.ColumnFree((int)cx, (int)cz); }
+			/// Anteil (0..1) der Fläche -> Säulen-Koordinate, eckig und rund wie die Gegenstände der Simulation
+			float2 At(float fx, float fz) const { return g.PlaceXZ(fx, fz) + float2(0.5f, 0.5f); }
 			int Width() const { return g.WallHi(0); }
 			int Column(float cx, float cz) const
 			{
@@ -97,7 +99,7 @@ namespace Deko
 			/// Kein Stein/keine Schale im Umkreis r (Zellen) und genug Abstand zum Glas
 			bool Free(float cx, float cz, float r) const
 			{
-				if (!Inside(cx - r, cz - r) || !Inside(cx + r, cz + r)) return false;
+				if (!Inside(cx, cz) || (float)g.WallDist((int)cx, (int)cz) + 0.5f < r) return false;
 				const int ri = (int)std::ceil(r);
 				for (int dz = -ri; dz <= ri; dz++)
 					for (int dx = -ri; dx <= ri; dx++)
@@ -153,7 +155,10 @@ namespace Deko
 			{ KleeC, 9.9f, 10.9f, 0.5f, 0.9f, 1.0f }, { KleeC, 6.9f, 7.1f, 3.5f, 0.75f, 0.8f }, { KleeA, 16.4f, 10.9f, 4.0f, 0.6f, 1.0f },
 			{ KleeC, 0.8f, 3.4f, 5.0f, 0.65f, 0.7f }, { KleeC, 13.4f, 0.75f, 1.4f, 0.6f, 0.7f }, { KleeC, 19.1f, 1.9f, 0.4f, 0.8f, 0.9f } };
 		for (const Plant& p : Plants)
-			out.push_back(Place(gr, p.mesh, p.x / 20.0f * W, p.z / 12.0f * D, p.yaw, p.scale, rng.Next(), p.height, 0.25f, 0.05f));
+			{
+			const float2 at = gr.At(p.x / 20.0f, p.z / 12.0f);
+			out.push_back(Place(gr, p.mesh, at.x, at.y, p.yaw, p.scale, rng.Next(), p.height, 0.25f, 0.05f));
+		}
 
 		// ---- Moospolster: dicht an dicht, zum Rand hin niedriger und lockerer
 		const float NestX = (float)w.Habitat.Nest.x, NestZ = (float)w.Habitat.Nest.z;
@@ -163,51 +168,57 @@ namespace Deko
 		for (float cz = 1.5f; cz < D; cz += Step)
 			for (float cx = 1.5f; cx < W; cx += Step)
 			{
-				const float x = cx + rng.Range(-1.6f, 1.6f), z = cz + rng.Range(-1.6f, 1.6f);
+				const float fx = (cx + rng.Range(-1.6f, 1.6f)) / W, fz = (cz + rng.Range(-1.6f, 1.6f)) / D;
+				const float2 at = gr.At(fx, fz);
+				const float x = at.x, z = at.y;
 				const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
-				const float f = MossAt(x / W, z / D);
+				const float f = MossAt(fx, fz);
 				if (f < 0.12f + 0.45f * r1 || NestDist(x, z) < 24.0f) continue;
 				if (!gr.Free(x, z, 1.2f)) continue;
 				if (m::length(float2(x - Stem.pos.x, z - Stem.pos.z)) < 5.0f) continue;
 				const float s = (0.5f + 0.42f * f) * (0.8f + 0.4f * r2);
-				const float edge = m::min(m::min(x, W - x), m::min(z, D - z));
-				if (edge < 1.0f) continue;
 				out.push_back(Place(gr, MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, m::saturate(0.5f + 0.5f * AntSim::noise::cnoise(float2(x * 0.06f, z * 0.06f + 40.0f)) + 0.25f * (r2 - 0.5f)), 0.45f * s, 0.8f, 0.02f));
 			}
 
 		// ---- Kies: 1,5–3,5 mm, halb eingesunken, am Rand einzelne Körner
-		for (int i = 0; i < 9000; i++)
+		for (int i = 0; i < 16000; i++)
 		{
-			const float x = rng.Range(1.0f, W - 1.0f), z = rng.Range(1.0f, D - 1.0f);
+			const float fx = rng.Next(), fz = rng.Next();
+			const float2 at = gr.At(fx, fz);
+			const float x = at.x, z = at.y;
 			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
-			const float f = GravelAt(x / W, z / D);
+			const float f = GravelAt(fx, fz);
 			if (r1 > f * f * 0.9f + 0.012f || NestDist(x, z) < 18.0f) continue;
 			if (!gr.Free(x, z, 0.8f)) continue;
 			const float size = 0.13f + 0.2f * r2 * r2 * r2 + 0.05f * f;
-			Inst g = Place(gr, KiesA + (int)(r3 * 2.999f), x, z, r4 * TwoPi, size, r5, size * 0.6f, 0.7f, size * 0.06f);
+			Inst g = Place(gr, r3 < 0.62f ? KiesA : r3 < 0.82f ? KiesB : KiesC, x, z, r4 * TwoPi, size, r5, size * 0.6f, 0.7f, size * 0.06f);
 			out.push_back(g);
 		}
 
 		// ---- Erdkrümel überall, dichter wo weder Moos noch Kies liegt
 		for (int i = 0; i < 9000; i++)
 		{
-			const float x = rng.Range(0.8f, W - 0.8f), z = rng.Range(0.8f, D - 0.8f);
+			const float fx = rng.Next(), fz = rng.Next();
+			const float2 at = gr.At(fx, fz);
+			const float x = at.x, z = at.y;
 			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
 			const float clump = 0.5f + 0.5f * AntSim::noise::cnoise(float2(x * 0.09f + 60.0f, z * 0.09f));
 			if (r1 > 0.25f + 0.75f * clump) continue;
 			if (!gr.Free(x, z, 0.6f)) continue;
-			const float size = 0.07f + 0.2f * r2 * r2 * r2 * r2;
-			out.push_back(Place(gr, KrumeA + (r3 > 0.5f ? 1 : 0), x, z, r4 * TwoPi, size, r5, size * 0.6f, 0.6f, 0.0f));
+			const float size = 0.05f + 0.045f * r2 + 0.13f * r2 * r2 * r2 * r2 * r2 * r2;
+			out.push_back(Place(gr, KrumeA + (r3 > 0.5f ? 1 : 0), x, z, r4 * TwoPi, size, r5, size * 0.4f, 0.6f, size * 0.05f));
 		}
 
 		// ---- Rindenstückchen und Zweige
 		for (int i = 0; i < 420; i++)
 		{
-			const float x = rng.Range(3.0f, W - 3.0f), z = rng.Range(3.0f, D - 3.0f);
+			const float fx = rng.Next(), fz = rng.Next();
+			const float2 at = gr.At(fx, fz);
+			const float x = at.x, z = at.y;
 			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
 			const float clump = 0.5f + 0.5f * AntSim::noise::cnoise(float2(x * 0.05f + 9.0f, z * 0.05f + 77.0f));
-			const float back = 0.35f + 0.65f * z / D;
-			if (r1 > clump * back * 0.55f || GravelAt(x / W, z / D) > 0.4f || NestDist(x, z) < 22.0f) continue;
+			const float back = 0.35f + 0.65f * fz;
+			if (r1 > clump * back * 0.55f || GravelAt(fx, fz) > 0.4f || NestDist(x, z) < 22.0f) continue;
 			const float size = 0.22f + 0.55f * r2 * r2;
 			if (!gr.Free(x, z, 1.5f)) continue;
 			out.push_back(Place(gr, RindenkruemelA + (r3 > 0.5f ? 1 : 0), x, z, r4 * TwoPi, size, r5, size * 0.15f, 1.0f, 0.0f));
@@ -216,6 +227,9 @@ namespace Deko
 			{ ZweigA, 7.9f, 7.6f, 0.5f, 3.2f, 0.2f }, { ZweigB, 16.6f, 3.2f, 2.6f, 2.2f, 0.15f }, { ZweigB, 3.4f, 5.4f, 1.2f, 1.9f, 0.15f },
 			{ ZweigA, 12.4f, 2.4f, 3.9f, 1.8f, 0.15f }, { ZweigB, 9.2f, 9.9f, 5.2f, 2.6f, 0.15f } };
 		for (const Plant& p : Twigs)
-			out.push_back(Place(gr, p.mesh, p.x / 20.0f * W, p.z / 12.0f * D, p.yaw, p.scale, rng.Next(), p.height, 1.0f, 0.0f));
+			{
+			const float2 at = gr.At(p.x / 20.0f, p.z / 12.0f);
+			out.push_back(Place(gr, p.mesh, at.x, at.y, p.yaw, p.scale, rng.Next(), p.height, 1.0f, 0.0f));
+		}
 	}
 }
