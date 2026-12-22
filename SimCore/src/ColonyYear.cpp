@@ -324,10 +324,18 @@ namespace AntSim
         while (days > 1e-4f) { float d = math::min(step, days); Step(d); days -= d; }
     }
 
+    float ColonyBalance::CalendarNest(float dayOfYear) const
+    {
+        float t = YearRules::CalendarTemp(S, dayOfYear);
+        if (TempShift == 0.0f) return t;
+        // Winterquartier: frostfrei, ein kühler Raum macht den Winter nicht noch kälter (wie Habitat::RoomTemperature)
+        return math::max(t + TempShift, math::min(S.summerTemp + TempShift, S.winterTemp));
+    }
+
     void ColonyBalance::Step(float dt)
     {
         float doy = YearRules::DayOfYear(Day);
-        float temp = UseCalendar ? YearRules::CalendarTemp(S, doy)
+        float temp = UseCalendar ? CalendarNest(doy)
                                  : Temp + (math::frac(Day) < 0.5f ? TempDay : -TempDay);
         int waveBefore = Clock.waveCount;
         bool wasCooled = Clock.cooled != 0;
@@ -1068,6 +1076,24 @@ namespace AntSim
 
     // ======================================================================== Vorspulen
 
+    void ColonyYear::SupplyBalance(SimWorld& w, ColonyBalance& c)
+    {
+        // Was der Halter eingestellt hat, gilt auch beim Vorspulen: Raumtemperatur und angebotenes Futter
+        const Habitat& h = w.Habitat;
+        if (!h.On) return;
+        c.TempShift = h.NestMean(w.Ants.Ants[0].cell) - c.S.summerTemp;
+        const FoodSettings* fs = w.Motion.Food.Settings;
+        if (fs == nullptr || !fs->enabled || !fs->bioOn) return;
+        auto has = [&](int kind) { const HabitatItem& it = h.Item(kind); return it.kind == kind && it.amount > 0.0f; };
+        bool sugar = has(HabitatItem::SugarWater) || h.AphidCount() > 0;
+        bool protein = has(HabitatItem::Protein);
+        c.Protein = protein ? 1.0f : 0.0f;
+        if (sugar) return;
+        // Nur Eiweiß: davon leben sie, aber das falsche Verhältnis kostet Leben (wie UpdateDiet). Gar nichts: Fettreserven
+        c.Sugar = protein ? 0.3f : 0.0f;
+        c.DietFactor = protein ? YearRules::DietFactor(5.0f) : 1.0f;
+    }
+
     ColonyBalance ColonyYear::ToBalance(SimWorld& w)
     {
         ColonyBalance c;
@@ -1078,6 +1104,7 @@ namespace AntSim
         c.Others = Others;
         c.MaxWorkers = w.Ants.Ants.Length() - 1;
         c.Rng = Random(rng.NextUInt() | 1u);
+        SupplyBalance(w, c);
         for (int i = 1; i < w.Ants.Ants.Length(); i++)
         {
             if (w.Ants.Ants[i].state == AntState::Unborn) continue;

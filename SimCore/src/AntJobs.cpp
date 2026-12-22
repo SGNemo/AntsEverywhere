@@ -170,6 +170,18 @@ namespace AntSim
         return a.foodTrip == 1 || a.carryTime >= p.forageTime * (a.foodKnown != 0 ? 2.0f : 1.0f);
     }
 
+    bool AntDecideJob::HungryLarva(int3 c, int3& at) const
+    {
+        int best = 26 * 26; // weiter weg liegt sie in einer anderen Kammer
+        for (int k = 0; k < hungryCount; k++)
+        {
+            int3 d = hungryLarvae[k] - c;
+            int q = d.x * d.x + d.y * d.y + d.z * d.z;
+            if (q < best) { best = q; at = hungryLarvae[k]; }
+        }
+        return best < 26 * 26;
+    }
+
     void AntDecideJob::Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder, int self)
     {
         // Angekommen in a.cell.
@@ -299,6 +311,16 @@ namespace AntSim
             float far = math::length(v);
             if (far > heapR && far < 60.0f) { offHeap = true; toHeap = v / far; }
         }
+        // Wer Beute hat, geht in der Brutkammer zur nächsten hungrigen Larve statt in den Ruhehaufen. Dort füttert sie (Nutrition).
+        int3 larva;
+        if (hungryCount > 0 && mode == ModeRest && a.state == AntState::Rest && useTasks && self < protein.Length() && protein[self] >= 0.04f &&
+            distBrood[ci] <= 5 && HungryLarva(c, larva))
+        {
+            float3 v = float3(larva) - float3(c);
+            float far = math::length(v);
+            if (far <= 1.8f) { a.stepLength = p.restPause; return; }
+            offHeap = true; toHeap = v / far; home = false; awake = true;
+        }
         // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
         if (mode == ModeRest && useTasks && awake && !home && !offHeap && tasks[self].task == Task::Rest && huddle.IsCreated() &&
             huddle[crowdGrid.Index(c)] >= (TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleStayForager : ts.huddleStay) &&
@@ -311,6 +333,16 @@ namespace AntSim
         {
             float ageD = bio.IsCreated() && self < bio.Length() ? bio[self].ageDays : a.age / 40.0f;
             huddlePull = TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleForager : ts.huddleInner;
+        }
+
+        // Raumtreue: wache Ruhende rücken in ihrer Kammer zur eigenen Heimatzone zurück
+        float3 toHome = float3::zero();
+        if (useTasks && awake && !offHeap && tasks[self].task == Task::Rest && dHere == 0 && ts.homeDays > 0.0f && bio.IsCreated() && self < bio.Length() &&
+            math::any(bio[self].home != int3(0, 0, 0)))
+        {
+            float3 v = float3(bio[self].home) - float3(c);
+            float far = math::length(v);
+            if (far > ts.homeRadius && far < 60.0f) toHome = v * (ts.homeRest / far);
         }
 
         // Nächste Zelle wählen (gewichtete Zufallswahl unter den 26 Nachbarn).
@@ -463,6 +495,7 @@ namespace AntSim
                 if (atSurface) e += 2.0f * p.homeBias * math::dot(dir, toNest); // nach Hause
                 else if (!known) e += -0.5f * dy;                                 // Weg unbekannt: nicht absteigen
                 if (offHeap) e += ts.heapPull * math::dot(dir, toHeap);
+                e += math::dot(dir, toHome);
                 if (huddlePull > 0.0f)
                 {
                     // Schlafende riechen/ertasten: Nachbarzelle und etwa 4 mm voraus

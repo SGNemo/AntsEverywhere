@@ -175,7 +175,7 @@ namespace AntSim
             b.water += ul * book * p.waterPerUl;
             b.fat = math::min(fatMax, b.fat + ul * jPerUl);
         }
-        if (queen) protein[i] = math::max(0.0f, protein[i] - p.queenProteinUse * dayStep / book);
+        if (queen && !(world != nullptr && world->Year.Hibernating)) protein[i] = math::max(0.0f, protein[i] - p.queenProteinUse * dayStep / book); // in der Winterruhe legt sie nicht
 
         // Sättigung für Betteln, Rekrutierung und Tempo: vor allem der Kropf, dazu das Fett
         // (Wasser im Kropf sättigt nicht: der Kropf zählt nach seinem Zuckergehalt)
@@ -190,7 +190,7 @@ namespace AntSim
         {
             if (brood[b].stage != Brood::Larva) { larvaFood[b] = 0.7f; continue; }
             // Gestoppte Larven (Larvenruhe) brauchen kaum Futter: Flag kommt aus dem Jahreslauf (larvaRest, leer = keine)
-            bool rest = larvaRest.Length() > b && larvaRest[b] != 0;
+            bool rest = (larvaRest.Length() > b && larvaRest[b] != 0) || (world != nullptr && world->Year.Hibernating);
             float days = p.larvaDays * (rest ? 10.0f : 1.0f);
             larvaFood[b] = math::max(0.0f, larvaFood[b] - dayStep / days);
         }
@@ -312,12 +312,13 @@ namespace AntSim
     }
 
     /// Mit dem Kropfinhalt wandert ein passender Teil des Eiweißes zur Empfängerin (Beute wird im Nest weitergereicht).
-    void NutritionJob::ShareExtras(int donor, int receiver, float give)
+    void NutritionJob::ShareExtras(int donor, int receiver, float give, float least)
     {
         if (ants[donor].state == AntState::Queen) return;
         float crop = food[donor].crop;
         float frac = crop > 1e-4f ? math::saturate(give / crop) : 0.5f;
         if (ants[donor].state == AntState::Forage) frac = math::max(frac, 0.5f); // Sammlerin gibt die Beute ab
+        frac = math::max(frac, least); // um Beute gebettelt: mindestens dieser Anteil
         float moved = protein[donor] * frac;
         if (ants[receiver].state == AntState::Queen) moved = math::clamp(p.queenProteinFull - protein[receiver], 0.0f, protein[donor]); // sie nimmt, was ihr fehlt
         protein[donor] -= moved;

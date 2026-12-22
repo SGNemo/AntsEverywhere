@@ -384,7 +384,19 @@ namespace AntSim
                 j.foodReach = World->Habitat.Item(HabitatItem::SugarWater).reach;
             }
             j.traffic = Traffic; j.trafficGrid = TrafficGrid; j.tp = TrafficP;
-            if (foodOn && World != nullptr && World->Motion.Food.Settings != nullptr && World->Motion.Food.Settings->bioOn) j.protein = World->Motion.Food.Protein;
+            if (foodOn && World != nullptr && World->Motion.Food.Settings != nullptr && World->Motion.Food.Settings->bioOn) 
+            {
+                j.protein = World->Motion.Food.Protein;
+                // Hungrige Larven duften (betteln): Zellen für die Trägerinnen von Beute, zweimal je Sekunde neu
+                const NativeArray<float>& lf = World->Motion.Food.LarvaFood;
+                if (tick % 10 == 0)
+                {
+                    hungryLarvae.clear();
+                    for (int b = 0; b < BroodItems.Length() && b < lf.Length(); b++)
+                        if (BroodItems[b].stage == Brood::Larva && BroodItems[b].carrier == 0 && lf[b] < 0.5f) hungryLarvae.push_back(BroodItems[b].cell);
+                }
+                j.hungryLarvae = hungryLarvae.data(); j.hungryCount = (int)hungryLarvae.size();
+            }
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             if (foodOn && World != nullptr) j.forage = World->Foraging.View(*World, tickSeconds);

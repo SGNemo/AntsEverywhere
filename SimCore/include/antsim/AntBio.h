@@ -21,7 +21,7 @@ namespace AntSim
         float spores = 0.0f;     // Sporenlast (0 = sauber)
         float desiredVolume = 0.77f; // Wunschvolumen im Kropf in µl (0,64–0,90)
         float trips = 0.0f;      // Zahl der Sammelflüge draußen
-        int3 home;               // Heimatzone (Zelle), (0,0,0) = noch keine
+        int3 home;               // Heimatzone (Zelle): gleitende Mitte ihres Aufenthalts im Nest, (0,0,0) = noch keine
     };
 
     /// Alle 20 Ticks: Alter weiterzählen, frisch geschlüpfte Tiere mit eigenen Werten anlegen, Tote freigeben.
@@ -34,7 +34,14 @@ namespace AntSim
         NativeArray<Ant> ants;   // [ReadOnly]
         NativeArray<AntBio> bio;
 
+        float homeDays = 3.0f;   // so viele Kolonietage wirkt der Aufenthalt nach (tasks.homeDays), 0 = keine Heimatzone
+        GridInfo grid{};
+        NativeArray<int> heightMap;     // [ReadOnly]
+        NativeArray<int> initialHeight; // [ReadOnly]
+
         void Execute(int i);
+        /// Heimatzone nachführen (nur im Nest). Ganze Zellen: den Rest entscheidet der Zufall, so stimmt es im Mittel.
+        void MoveHome(AntBio& b, int i) const;
         /// Anfangswerte eines Tieres (gleiche Zahlen je seed, Tier und Zeitpunkt).
         static AntBio Fresh(uint seed, int i, long long tick, float ageDays);
     };

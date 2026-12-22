@@ -165,6 +165,7 @@ namespace AntSim
         float StarveDays = 0.0f;
         bool UseCalendar = true;   // sonst gilt Temp
         float Temp = 25.0f;        // feste Temperatur, wenn UseCalendar aus ist
+        float TempShift = 0.0f;    // Abweichung des Nests vom Kalender (°C), mit UseCalendar: Raum kühler oder wärmer gestellt
         float TempDay = 0.0f;      // zusätzlich Tag/Nacht-Ausschlag (±), nur mit Temp
         float Wind = 0.0f;
         Random Rng;
@@ -180,6 +181,7 @@ namespace AntSim
 
     private:
         void Step(float dt);
+        float CalendarNest(float dayOfYear) const;
     };
 
     /// Geflügeltes Geschlechtstier in der laufenden Welt (zum Zeichnen; bewegt sich nur zum Schwarmflug).
@@ -248,6 +250,7 @@ namespace AntSim
     private:
         void Step(SimWorld& w, float tickSeconds);
         ColonyBalance ToBalance(SimWorld& w);
+        void SupplyBalance(SimWorld& w, ColonyBalance& c);
         void FromBalance(SimWorld& w, const ColonyBalance& c, bool start);
         bool Hatch(SimWorld& w, int3 cell, float ageDays, float size);
         void AddDaughter(SimWorld& w, float flightDay);

@@ -159,7 +159,7 @@ namespace AntSim
             bool inside = !AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
             bool prey = BioOn() && protein[i] > 0.5f * p.larvaBite;
             if ((f.crop > 0.6f * cap || (prey && a.state == AntState::Forage)) && inside && TryOffer(i, interval)) continue;
-            bool canFeed = BioOn() ? (a.state == AntState::Rest || (prey && inside)) && (f.crop >= p.larvaSip || prey)
+            bool canFeed = BioOn() ? (a.state == AntState::Rest || (prey && inside)) && (HasProtein() ? protein[i] > 0.0f : f.crop >= p.larvaSip || prey) // Larven wachsen nur mit Eiweiß
                                    : a.state == AntState::Rest && f.crop >= 0.5f * p.larvaMeal;
             if (canFeed && TryFeedLarva(i, a, interval)) continue;
             if (BioOn() && a.state == AntState::Rest && f.crop < cap && TryPupaFluid(i, a, interval)) continue;
@@ -384,7 +384,7 @@ namespace AntSim
         f.role = FoodRole::Receiver; f.partner = best; f.timer = dur;
         food[best] = dnr;
         food[i] = f;
-        if (BioOn()) ShareExtras(best, i, preyBeg ? dnr.crop + 1.0f : give);
+        if (BioOn()) ShareExtras(best, i, preyBeg && ants[best].state != AntState::Rest ? dnr.crop + 1.0f : give, preyBeg ? 0.5f : 0.0f);
         stats[FoodStat::Shares]++;
         if (a.state == AntState::Queen) stats[FoodStat::QueenFeeds]++;
         return true;
@@ -399,7 +399,7 @@ namespace AntSim
         if (!Free(j, g, o) || o.state == AntState::Queen) return false;
         if (!Reach(a.cell, o.cell)) return false;
         float capJ = Capacity(o);
-        bool preyJ = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[j] > p.larvaBite && o.state != AntState::Rest;
+        bool preyJ = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[j] > (o.state != AntState::Rest ? 1.0f : 2.0f) * p.larvaBite; // ruhende Halterin teilt ab zwei Bissen
         if (!preyJ && (g.crop < 0.15f * capJ || g.crop / capJ < fillI + 0.2f)) return false;
         return true;
     }

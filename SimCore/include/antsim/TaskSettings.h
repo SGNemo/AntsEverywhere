@@ -62,6 +62,11 @@ namespace AntSim
         int huddleStayForager = 2;        // ... Sammlerinnen schon zu zweit: mehrere kleine Gruppen
         float foragerMemory = 259200.0f;  // wer in so vielen Kolonie-Sekunden (3 Tage) draußen auf Futtersuche war, ruht wie eine Sammlerin (kleine Gruppen nahe dem Eingang)
         float foragerDays = 40.0f;        // ab diesem Alter (Kolonietage) zählt eine Ameise für die Ruhe als Sammlerin
+        // Heimatzone je Tier (Raumtreue, Mersch 2013). Zahlen sind Annahmen
+        float homeDays = 3.0f;            // so viele Kolonietage wirkt der Aufenthalt im Nest nach (gleitende Mitte), 0 = aus
+        float homeRadius = 12.0f;         // so weit (Zellen) reicht die Zone um diese Mitte
+        float homeRest = 0.6f;            // wache Ruhende rücken in ihrer Kammer so stark zu ihrer Zone zurück
+        float homeTask = 0.25f;           // Schwellen für Aufgaben am Ort: in der Zone um diesen Anteil niedriger, weit weg höher
         float foragerDeliver = 600.0f;    // so lange (s) nach der Heimkehr bringt eine Sammlerin mit vollem Kropf das Futter zur Brut, danach ruht sie in der Ruhekammer
     };
 }

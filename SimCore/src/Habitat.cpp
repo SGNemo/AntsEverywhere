@@ -390,6 +390,21 @@ namespace AntSim
         heatDebt = keep; DayClock = clock;
     }
 
+    float Habitat::NestMean(int3 cell) const
+    {
+        // auf einer Kopie des Wärmefelds: zwei Tage einschwingen, dann einen Tag mitteln. Ohne Jahreszeit.
+        Habitat t;
+        t.Settings = Settings; t.Items = Items; t.LightMode = LightMode;
+        t.roomDay = roomDay; t.heatTarget = heatTarget; t.HeatSize = HeatSize; t.DayClock = DayClock; t.SeasonDrop = 0.0f;
+        t.Heat = NativeArray<float>(Heat.Length());
+        for (int i = 0; i < Heat.Length(); i++) t.Heat[i] = Heat[i];
+        t.AdvanceDayClock(2.0 * 86400.0);
+        float sum = 0.0f;
+        for (int h = 0; h < 24; h++) { t.AdvanceDayClock(3600.0); sum += t.GroundTemperature(cell); }
+        t.Heat.Dispose(); t.Items = NativeArray<HabitatItem>();
+        return sum / 24.0f;
+    }
+
     /// Wärmeleitung im Boden (Temperaturleitzahl feuchter Sand 0,5 mm²/s), Austausch mit der Raumluft oben, an den
     /// Scheiben und schwächer unten; die Lampe heizt die Oberfläche im Lichtkegel (Thermostat). Leitwerte: Annahme.
     void Habitat::HeatStep(float seconds)

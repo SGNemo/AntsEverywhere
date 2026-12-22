@@ -11,6 +11,7 @@
 #pragma once
 #include "antsim/Api.h"
 #include <cstdint>
+#include <vector>
 #include "antsim/umath.h"
 #include "antsim/Native.h"
 #include "antsim/SimTypes.h"
@@ -85,6 +86,7 @@ namespace AntSim
         NativeArray<float> TaskStim;
         NativeArray<byte> StimOn;     // je Zone: irgendein Reiz ist nicht 0
         NativeArray<int> Huddle;
+        std::vector<int3> hungryLarvae;    // Zellen der Larven, die gefüttert werden wollen
         NativeArray<int> TaskCount;
         NativeArray<float> ZoneDig, ZoneBuild;
         NativeArray<float> TaskNeed;
