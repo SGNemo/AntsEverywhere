@@ -76,6 +76,7 @@ namespace AntSim
         NativeArray<ushort> distOut, distRest, distBrood, distPupa;
         NativeArray<byte> exitMark;
         NativeArray<float> digPher;
+        NativeArray<byte> pherBlock;       // wer Duft setzt, markiert hier den Block (PherBlock Zellen)
         NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueLen;
         NativeArray<int> stats;
         NativeArray<int> tipRequest;
@@ -132,7 +133,8 @@ namespace AntSim
         NativeArray<float> digPher;
         NativeArray<float> trailPher;
         NativeArray<float> buildPher;
+        NativeArray<byte> block;    // je PherBlock Zellen: hier kann Duft liegen (sonst ist alles 0 und bleibt es)
 
-        void Execute(int i);
+        void Execute(int b);
     };
 }

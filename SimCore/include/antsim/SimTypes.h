@@ -21,6 +21,9 @@ namespace AntSim
         static constexpr byte Full = 4;
     };
 
+    /// So viele Zellen (im Array hintereinander) teilen sich eine Marke „hier liegt Duft“ (AntSystem::PherBlocks).
+    static constexpr int PherBlock = 512;
+
     /// Größe und Lage des Voxel-Gitters. Gitter-Koordinate (x,y,z), y zeigt nach oben.
     struct GridInfo
     {

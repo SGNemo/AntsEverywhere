@@ -703,7 +703,11 @@ namespace AntSim
             if (exitMark[qi] != 0) continue;
             int len = math::clamp(p.exitLength, 1, 7);
             exitMark[qi] = (byte)((AntUtil::DirIndex(d) + 1) | ((len - 1) << 5));
-            if (grid.InBounds(last)) digPher[grid.Index(last)] = math::max(digPher[grid.Index(last)], 3.0f);
+            if (grid.InBounds(last))
+            {
+                digPher[grid.Index(last)] = math::max(digPher[grid.Index(last)], 3.0f);
+                pherBlock[grid.Index(last) / PherBlock] = 1;
+            }
             return true;
         }
         return false;
@@ -741,17 +745,30 @@ namespace AntSim
         const byte* c = cells.data;
         // je Säule nur bis zur ursprünglichen Höhe laufen (darüber zählt nichts); die obersten 2 mm zählen
         // nicht (Unebenheiten der Oberfläche). Gleiches Ergebnis wie die volle Schleife über alle Zellen.
+        // Zeilenweise (so liegt es im Speicher), volle Erde wird je 8 Zellen auf einmal übersprungen.
+        // Mit zwei Gläsern jedes Stück für sich, sonst bestimmt die hohe Säule in der Lücke die Grenze für alle.
+        const int cuts[4] = {0, grid.Connected() ? grid.gapLo : sx, grid.Connected() ? grid.gapHi : sx, sx};
         for (int z = 0; z < grid.size.z; z++)
-        for (int x = 0; x < sx; x++)
+        for (int part = 0; part < 3; part++)
         {
-            int ih = initialHeight[x + sx * z];
-            int top = math::min(ih - 2, sy);
-            int idx = x + sx * sy * z;
-            for (int y = 0; y < top; y++, idx += sx)
+            const int x0 = cuts[part], x1 = cuts[part + 1];
+            const int* ih = &initialHeight.data[sx * z];
+            int top = 0;
+            for (int x = x0; x < x1; x++) top = math::max(top, ih[x] - 2);
+            top = math::min(top, sy);
+            for (int y = 0; y < top; y++)
             {
-                if (c[idx] != CellType::Air) continue;
-                volume++;
-                maxDepth = math::max(maxDepth, ih - y);
+                const byte* row = c + (size_t)sx * (y + (size_t)sy * z);
+                for (int x = x0; x < x1;)
+                {
+                    if (x + 8 <= x1 && !SoilUtil::AnyAir8(row + x)) { x += 8; continue; }
+                    for (int e = math::min(x + 8, x1); x < e; x++)
+                    {
+                        if (row[x] != CellType::Air || y >= ih[x] - 2) continue;
+                        volume++;
+                        maxDepth = math::max(maxDepth, ih[x] - y);
+                    }
+                }
             }
         }
         stats[AntStat::NestVolume] = volume;
@@ -760,13 +777,20 @@ namespace AntSim
 
     // ======================================================================== PheromoneDecayJob
 
-    void PheromoneDecayJob::Execute(int i)
+    void PheromoneDecayJob::Execute(int k)
     {
-        float d = digPher[i] * digFactor;
-        float t = trailPher[i] * trailFactor;
-        float b = buildPher[i] * buildFactor;
-        digPher[i] = d < 0.001f ? 0.0f : d;
-        trailPher[i] = t < 0.001f ? 0.0f : t;
-        buildPher[i] = b < 0.001f ? 0.0f : b;
+        if (block[k] == 0) return;
+        bool any = false;
+        for (int i = k * PherBlock, e = math::min(i + PherBlock, digPher.Length()); i < e; i++)
+        {
+            float d = digPher[i] * digFactor;
+            float t = trailPher[i] * trailFactor;
+            float b = buildPher[i] * buildFactor;
+            digPher[i] = d = d < 0.001f ? 0.0f : d;
+            trailPher[i] = t = t < 0.001f ? 0.0f : t;
+            buildPher[i] = b = b < 0.001f ? 0.0f : b;
+            any |= (d != 0.0f) | (t != 0.0f) | (b != 0.0f);
+        }
+        block[k] = any ? 1 : 0;
     }
 }
