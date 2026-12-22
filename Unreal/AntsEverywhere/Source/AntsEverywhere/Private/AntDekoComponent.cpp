@@ -93,7 +93,7 @@ void UAntDekoComponent::PlaceAll(const AntSim::SimWorld& W)
 			const bool bTiny = i >= Deko::KrumeA || (i >= Deko::KiesA && i <= Deko::RindenkruemelB);
 			C->SetCastShadow(i < Deko::KrumeA);
 			C->bAffectDistanceFieldLighting = !bTiny;
-			const bool bMoss = i >= Deko::MoosA && i <= Deko::MoosD;
+			const bool bMoss = (i >= Deko::MoosA && i <= Deko::MoosD) || (i >= Deko::LaubA && i <= Deko::LaubD);
 			if (bTiny || bMoss) C->SetVisibleInRayTracing(false); // tausende Kleinteile: fürs Abprall-Licht ohne Bedeutung, kosten nur
 			C->RegisterComponent();
 			Parts[i] = C;
@@ -105,7 +105,7 @@ void UAntDekoComponent::PlaceAll(const AntSim::SimWorld& W)
 		const AntSim::GridInfo q = W.Soil.Grid;
 		const FVector Lo = SimSpace::ToUE(AntSim::float3(q.origin.x, 0.f, q.origin.z));
 		const FVector Hi = SimSpace::ToUE(AntSim::float3(q.origin.x + q.WallHi(0) * q.cell, 0.f, q.origin.z + q.size.z * q.cell));
-		for (int32 i = Deko::MoosA; i <= Deko::Blattpflanze; i++)
+		for (int32 i = Deko::MoosA; i <= Deko::LaubD; i++)
 		{
 			UInstancedStaticMeshComponent* C = Parts[i];
 			if (!C) continue;

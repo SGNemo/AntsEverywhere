@@ -102,11 +102,14 @@ def tri(m, name, tile, off=(0, 0, 0)):
     return (m.tex(p + "farbe.jpg", False, v.outputs[0], True).outputs[0], m.tex(p + "maske.jpg", True, v.outputs[0], True).outputs[0])
 
 
-def stein_mat(key):
+def stein_mat(key, fest=False):
     m = Mat("D_" + key)
-    tint = m.n("ShaderNodeObjectInfo").outputs["Random"]
+    tint = m.n("ShaderNodeObjectInfo").outputs["Random"]        # Einzelstücke (fest=True) wie im Spiel: mittlere Farbe
     ramp = m.n("ShaderNodeValToRGB")
-    m.link(tint, ramp.inputs[0])
+    if fest:
+        ramp.inputs[0].default_value = 0.5
+    else:
+        m.link(tint, ramp.inputs[0])
     cs = {"steine": ((0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385)),
           "felsen": ((0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40)),
           "krume": ((0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046))}[key]
@@ -120,6 +123,10 @@ def stein_mat(key):
     col = m.mix("MULTIPLY", 1.0, ramp.outputs[0], big)
     col = m.mix("MULTIPLY", 0.6, col, m.mix("MULTIPLY", 1.0, fine, (2.857, 2.857, 2.857)))
     col = m.mix("MULTIPLY", 1.0, col, (2.857, 2.857, 2.857))
+    vc = m.n("ShaderNodeAttribute", attribute_name="Sauber")
+    sp = m.n("ShaderNodeSeparateColor")
+    m.link(vc.outputs[0], sp.inputs[0])
+    col = m.mix("MIX", sp.outputs[0], m.mix("MULTIPLY", 1.0, fine, (0.2, 0.126, 0.077)), col)
     m.link(col, m.b.inputs["Base Color"])
     m.b.inputs["Roughness"].default_value = 0.8
     m.b.inputs["Specular IOR Level"].default_value = 0.35
@@ -144,9 +151,11 @@ def deko_mat(key):
     nm = m.n("ShaderNodeNormalMap")
     m.link(m.tex(p + "normal.jpg", True).outputs[0], nm.inputs[1])
     tint = m.n("ShaderNodeObjectInfo").outputs["Random"]
-    leaf = key in ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb")
+    leaf = key in ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
+    if key == "laub":
+        col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", tint, (0.50, 0.45, 0.42), (1.25, 1.10, 0.95)))
     if key == "moos":
-        a = m.mix("MIX", tint, (0.62, 1.05, 0.55), (1.45, 1.75, 0.8))
+        a = m.mix("MIX", tint, (0.40, 0.66, 0.34), (1.30, 1.45, 0.62))
         col = m.mix("MULTIPLY", 1.0, col, a)
         h = m.n("ShaderNodeTexCoord").outputs["Object"]
         sx = m.n("ShaderNodeSeparateXYZ")
@@ -215,7 +224,7 @@ def soil_mat(name, crumb=False):
     m.link(geo, sx.inputs[0])
     hum = m.n("ShaderNodeMapRange")          # Humus oben, nach unten Lehm
     m.link(m.math("ADD", sx.outputs[2], m.math("MULTIPLY", nz.outputs[0], 1.6)), hum.inputs[0])
-    hum.inputs[1].default_value, hum.inputs[2].default_value = 11.0, 12.6
+    hum.inputs[1].default_value, hum.inputs[2].default_value = 9.6, 11.1
     col = m.mix("MIX", hum.outputs[0], deep, top) if not crumb else top
     col = m.mix("MULTIPLY", 1.0, col, lum)
     if not crumb:
@@ -280,7 +289,7 @@ add(me, Matrix(), soil_mat("boden"))
 
 # ---- Deko
 mats = {}
-LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb")
+LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
 
 
 def pressed(me, mw):
@@ -321,10 +330,10 @@ for q in S["inst"]:
 # ---- Schalen, Teller, Läusepflanze
 it = S["items"]
 for k, n, key in (("1", "Zucker", "steine"), ("3", "Wasser", "felsen")):
-    add(bpy.data.meshes["V_SM_Schale_" + n], Matrix.Translation(B(it[k][:3])), mats[key])
+    add(bpy.data.meshes["V_SM_Schale_" + n], Matrix.Translation(B(it[k][:3])), stein_mat(key, True))
     fl = simple("Fl" + n, (1.0, 0.80, 0.42) if n == "Zucker" else (0.95, 0.985, 0.98), 0.01, Transmission_Weight=1.0, IOR=1.33)
     add(bpy.data.meshes["V_SM_Spiegel_" + n], Matrix.Translation(B(it[k][:3]) + Vector((0, 0, -0.01))), fl)
-add(bpy.data.meshes["V_SM_Teller"], Matrix.Translation(B(it["2"][:3]) + Vector((0, 0, -0.1))), mats["steine"])
+add(bpy.data.meshes["V_SM_Teller"], Matrix.Translation(B(it["2"][:3]) + Vector((0, 0, -0.1))), stein_mat("steine", True))
 pl = it["4"]
 add(bpy.data.meshes["V_SM_Laeusepflanze"], Matrix.Translation(B(pl[:3])), deko_mat("trieb"))
 add(bpy.data.meshes["V_SM_Laeusestiel"], Matrix.Translation(B(pl[:3])), deko_mat("stiel"))
@@ -426,6 +435,8 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "rand": ((-13.5, -9.5, 15.5), (-8.6, -4.6, 12.2), 45, 0.75),
     "nutzer3": ((3.0, -3.0, 14.6), (3.9, 0.6, 12.4), 40, 0.6),
     "schale": ((4.4, -3.4, 14.2), (5.1, -1.7, 12.3), 40, 0.7),
+    "stein": ((3.1, -3.6, 14.4), (2.5, 0.6, 12.6), 50, 0.65),
+    "platte": ((-5.0, -4.2, 16.0), (-5.3, 1.7, 12.9), 45, 0.65),
     "stiel": ((-1.2, -0.2, 15.6), (-1.95, 3.3, 14.2), 50, 1.3),
     "pflanze": ((-0.6, -6.5, 17.5), (-1.9, 3.3, 15.3), 42, 1.1),
 }

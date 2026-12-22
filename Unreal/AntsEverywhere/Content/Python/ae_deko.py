@@ -21,9 +21,10 @@ IMPORT = DEKO + "/_Import"
 TINT = {
     "rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.60)),
     "zweig": ((0.60, 0.52, 0.45), (0.90, 0.80, 0.70)),
-    "moos": ((0.62, 1.05, 0.55), (1.45, 1.75, 0.80)),
+    "moos": ((0.40, 0.66, 0.34), (1.30, 1.45, 0.62)),
+    "laub": ((0.50, 0.45, 0.42), (1.25, 1.10, 0.95)),
 }
-LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb")
+LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
 SETS = ("rinde", "zweig", "stiel") + LEAF
 # Steine und Erdkrümel: kachelbares Foto (Mittelwert 0,35), dreiseitig projiziert, Farbe je Stück aus drei Stufen
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
@@ -62,6 +63,7 @@ float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + flo
 NormalWS = normalize(n + 0.75 * (g - n * dot(g, n)));
 float3 col = Zufall < 0.5 ? lerp(Dunkel, Mittel, Zufall * 2.0) : lerp(Mittel, Hell, Zufall * 2.0 - 1.0);
 col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
+col = lerp(float3(0.070, 0.044, 0.027) * fine / 0.35, col, saturate(Sauber)); // am Fuß klebt Erde
 Rough = clamp(mask.g, RauMin, 1.0);
 AO = mask.r;
 #undef BTS
@@ -225,6 +227,7 @@ def stein_material(h, key, tex):
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),
         ("Zufall", _random(h, m), ""),
+        ("Sauber", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -20), "R"),
         ("Kachel", h["const1"](m, tile, -900, 50), ""),
         ("Dunkel", h["const3"](m, dark, -900, 120), ""),
         ("Mittel", h["const3"](m, mid, -900, 190), ""),

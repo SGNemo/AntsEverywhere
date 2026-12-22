@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 22  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 23  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -258,7 +258,7 @@ float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
 grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), 0.25);
 float3 deep = lerp(float3(0.135, 0.082, 0.048), float3(0.190, 0.120, 0.072), blotch);
 float3 humus = lerp(float3(0.055, 0.034, 0.021), float3(0.105, 0.066, 0.040), blotch);
-float top = smoothstep(10.2, 11.8, P.z + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
+float top = smoothstep(9.2, 10.7, P.z + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
 float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
 
 // Feuchte und lose Krümel aus UV 0 (aus der Simulation)
