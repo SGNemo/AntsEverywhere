@@ -44,8 +44,9 @@ namespace AntSim
         float sleepAlone = 0.2f;          // ... allein schläft sie so viel seltener ein (Faktor statt 1 + 0 Nachbarinnen)
         float huddleInner = 1.5f;         // Anziehung zu schlafenden Nestgenossinnen (Innendienst: ein dichter Haufen)
         float huddleForager = 0.3f;       // ... Sammlerinnen (mehrere kleine, wechselnde Haufen)
+        bool restAtBrood = true;          // Innendienst ruht bei der Brut (ein Haufen); aus = Ammen bei Brut/Puppen, andere in der Ruhekammer
         int huddleStay = 3;               // wache Innendienst-Ameisen ohne Aufgabe bleiben (meist) sitzen, wo so viele schlafen
-        float foragerMemory = 3600.0f;    // wer in so vielen s draußen auf Futtersuche war, ruht wie eine Sammlerin (kleine Gruppen nahe dem Eingang)
+        float foragerMemory = 259200.0f;  // wer in so vielen Kolonie-Sekunden (3 Tage) draußen auf Futtersuche war, ruht wie eine Sammlerin (kleine Gruppen nahe dem Eingang)
         float foragerDays = 40.0f;        // ab diesem Alter (Kolonietage) zählt eine Ameise für die Ruhe als Sammlerin
     };
 }

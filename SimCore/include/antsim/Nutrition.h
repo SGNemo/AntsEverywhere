@@ -54,6 +54,10 @@ namespace AntSim
         float rate = 0;      // µl/s beim Teilen und Trinken
         float cooldown = 0;  // so lange keine neue Handlung (s)
         byte alive = 0;      // 0 = war beim letzten Tick noch nicht geschlüpft
+        // Klima am Ort (Zwischenspeicher, alle halbe Sekunde neu: Wärme und Feuchte zu suchen ist teuer)
+        byte climOut = 0;       // war draußen
+        float climHeat = 1.0f;  // Umsatz-Faktor aus der Temperatur (Q10)
+        float climDays = 0.0f;  // Tage bis zum Verdursten bei der Luftfeuchte hier, 0 = noch nicht bestimmt
         Random rng;
     };
 

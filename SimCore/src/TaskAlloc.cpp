@@ -53,7 +53,9 @@ namespace AntSim
                 if (returning && food[i].crop >= 0.6f * cropCapacity * sz * sz * sz) need[z * T + Task::FoodRelay] += 0.34f;
             }
             AntTask tk = i < tasks.Length() ? tasks[i] : AntTask{};
-            if (tk.asleep != 0) { int h = crowdGrid.Index(a.cell); huddle[h] = huddle[h] + 1; taskCount[Task::Asleep]++; }
+            // Ruhegruppe: alle Ruhenden ohne Aufgabe zählen als Nachbarin (Depickère: jede Nachbarin in Fühlerreichweite)
+            if (a.state == AntState::Rest && tk.task == Task::Rest) { int h = crowdGrid.Index(a.cell); huddle[h] = huddle[h] + 1; }
+            if (tk.asleep != 0) taskCount[Task::Asleep]++;
             taskCount[tk.task]++;
             if (tk.task != Task::Rest)
             {
@@ -120,7 +122,7 @@ namespace AntSim
         if (!tasks.IsCreated() || i >= tasks.Length()) return;
         AntTask tk = tasks[i];
         tk.since += dt;
-        tk.outT = a.state == AntState::Forage ? 0.0f : math::min(tk.outT + dt, 1e9f);
+        tk.outT = a.state == AntState::Forage ? 0.0f : math::min(tk.outT + dt * lapse, 1e9f);
         // Rückkehr: Sammlerinnen und Gräberinnen, die wieder ruhen, haben ihre Aufgabe beendet
         bool outsideJob = tk.task == Task::Dig || tk.task == Task::Haul || tk.task == Task::Build || TaskRules::ColonyTask(tk.task);
         if (a.state == AntState::Rest && outsideJob) { tk.task = Task::Rest; tk.since = 0.0f; }
@@ -156,7 +158,7 @@ namespace AntSim
 
         if (a.state == AntState::Rest && tk.task == Task::Rest)
         {
-            int n = huddle.IsCreated() ? math::max(0, huddle[crowdGrid.Index(a.cell)] - (tk.asleep != 0 ? 1 : 0)) : 0;
+            int n = huddle.IsCreated() ? math::max(0, huddle[crowdGrid.Index(a.cell)] - 1) : 0;
             bool forager = ageD >= ts.foragerDays;       // darf draußen arbeiten (Alter)
             bool restForager = TaskRules::RestsAsForager(ts, tk); // ruht wie eine Sammlerin
             if (tk.asleep != 0)
@@ -239,8 +241,13 @@ namespace AntSim
                 if (AtSurface(a.cell)) return fallback; // nicht hinausgehen: zurück ins Nest
                 if (distOut[ci] != Far && distOut[ci] <= 6) homeOverride = true;
                 return distOut;
+            case Task::Rest:
+                // Innendienst ruht an einem Ort, bei Brut und Königin (ein Haufen statt Brut-, Puppen- und Ruhekammer);
+                // Sammlerinnen ruhen in der Ruhekammer nahe dem Ausgang (mehrere kleine Gruppen)
+                if (ts.restAtBrood && !TaskRules::RestsAsForager(ts, tk) && distBrood[ci] != Far) return distBrood;
+                return fallback;
             default:
-                return fallback; // Ruhe: Ammen bei der Brut, sonst in der Ruhekammer (siehe Arrive)
+                return fallback;
         }
     }
 }

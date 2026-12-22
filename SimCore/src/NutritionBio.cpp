@@ -94,11 +94,21 @@ namespace AntSim
         f.alive = 1;
 
         bool outside = AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
-        float t = world != nullptr ? world->Habitat.TemperatureAt(*world, a.cell) : 25.0f;
+        // Klima am Ort: nur jede halbe Sekunde (reihum) oder beim Wechsel zwischen drinnen und draußen neu bestimmen
+        if (f.climDays <= 0.0f || (f.climOut != 0) != outside || (tick + i) % 10 == 0)
+        {
+            float t = world != nullptr ? world->Habitat.TemperatureAt(*world, a.cell) : 25.0f;
+            f.climHeat = math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
+            // Wasser: trockene Raumluft 0,5 Tage, feuchte Nestluft 20 Tage, dazwischen geometrisch
+            float hum = world != nullptr ? world->Habitat.HumidityAt(*world, a.cell, outside) : (outside ? 0.5f : 0.95f);
+            float wet = math::saturate((hum - p.airDry) / (p.airHumid - p.airDry));
+            f.climDays = p.dryDays * math::pow(p.nestDays / p.dryDays, wet);
+            f.climOut = (byte)(outside ? 1 : 0);
+        }
         bool moving = gait[i].speed > 0.05f;
-        float power = p.restPower * body * (moving ? 1.0f + (p.walkFactor - 1.0f) * p.walkDuty : 1.0f) * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
+        float power = p.restPower * body * (moving ? 1.0f + (p.walkFactor - 1.0f) * p.walkDuty : 1.0f) * f.climHeat;
         // Innendienst und Königin mit leerem Kropf werden still und sparen (Studien-Dokument: Verbrauch auf ein Drittel)
-        if (!forager && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * math::pow(p.metabQ10, (math::clamp(t, 0.0f, 40.0f) - 25.0f) / 10.0f);
+        if (!forager && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * f.climHeat;
         float need = power * dayStep;
 
         // Sammlerin mit mehr Fett als ihre Rolle hält: zuerst dieses Fett verbrauchen (Fett nimmt beim Wechsel
@@ -128,10 +138,7 @@ namespace AntSim
             f.crop -= ul;
             b.fat += ul * jPerUl;
         }
-        // Wasser: trockene Raumluft 0,5 Tage, feuchte Nestluft 20 Tage, dazwischen geometrisch
-        float hum = world != nullptr ? world->Habitat.HumidityAt(*world, a.cell, outside) : (outside ? 0.5f : 0.95f);
-        float wet = math::saturate((hum - p.airDry) / (p.airHumid - p.airDry));
-        float days = p.dryDays * math::pow(p.nestDays / p.dryDays, wet);
+        float days = f.climDays;
         // Draußen ist ein Gang eine Handlung in Verhaltenszeit: wie die Schlucke zählt er nur bis bookFrom gerafft,
         // sonst vertrocknet eine Sammlerin bei Zeitraffer 1000 auf einem 1-min-Gang
         b.water = math::saturate(b.water - (outside ? dayStep / book : dayStep) / days);

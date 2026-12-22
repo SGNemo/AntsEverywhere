@@ -922,7 +922,7 @@ namespace AntSim
                 if (cellMoved[BodyHash::Key(int3(cx, cy, cz), mask)] != 0) reuse = false;
         }
         float3 qa, qb;
-        float qr;
+        float qr = 0.0f;
         if (reuse)
         {
             for (int k = 0; k < 3; k++)

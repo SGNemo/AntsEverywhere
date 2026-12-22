@@ -363,6 +363,7 @@ namespace AntSim
             if (foodOn && World != nullptr) j.forage = World->Foraging.View(*World, tickSeconds);
             j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];
             j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks;
+            j.lapse = World != nullptr ? math::max(1.0f, World->Clock.timeLapse) : 1.0f;
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
             j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");

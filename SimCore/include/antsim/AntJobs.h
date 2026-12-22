@@ -137,6 +137,7 @@ namespace AntSim
         NativeArray<int> huddle;           // [ReadOnly] Schlafende je 4-mm-Zelle
         NativeArray<AntBio> bio;           // [ReadOnly]
         float digBook = 1.0f;              // Zeitraffer-Verbuchung beim Graben (mehr Gräberinnen im Zeitraffer, siehe TaskSettings.digBookStart)
+        float lapse = 1.0f;                // Zeitraffer Z (Kolonie-Sekunden je Sim-Sekunde, für die Dauer der Sammlerinnen-Rolle)
         /// Aufträge aus Hygiene und Alarm: haben Vorrang vor allem anderen.
         NativeArray<AntOrder> orders;
         OrderWalker walker;

@@ -9,6 +9,18 @@ namespace AntSim
 {
     // ======================================================================== AntDecideJob
 
+    // Richtungen zu den 26 Nachbarn, Länge 1 (Index wie die Schleife dz, dy, dx von -1 bis 1)
+    static const struct DirTable
+    {
+        float3 v[27];
+        DirTable()
+        {
+            for (int dz = -1; dz <= 1; dz++) for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++)
+                v[(dz + 1) * 9 + (dy + 1) * 3 + dx + 1] = dx == 0 && dy == 0 && dz == 0 ? float3(0.0f, 0.0f, 0.0f) : math::normalize(float3(int3(dx, dy, dz)));
+        }
+        const float3& operator[](int k) const { return v[k]; }
+    } Dirs26;
+
     void AntDecideJob::Execute(int i)
     {
         Ant a = ants[i];
@@ -342,6 +354,7 @@ namespace AntSim
             if (!grid.InBounds(n)) continue;
             int ni = grid.Index(n);
             if (cells[ni] != CellType::Air) continue;
+            if (home && field[ni] != 0) continue; // in der Kammer bleiben (früh prüfen, spart die Suche rundherum)
             if (Habitat::Blocked(liquid, grid.Column(n), n.y)) continue; // nicht auf die Flüssigkeit in den Schalen
 
             int soilFaces, glassFaces;
@@ -350,11 +363,12 @@ namespace AntSim
             float open = Openness(n, 1, 1.0f);
             if (open < p.minClearance) continue; // zu eng für den Ameisenkörper (an der Scheibe darf sie anliegen)
 
-            float3 dir = math::normalize(float3(d));
+            float3 dir = Dirs26[(dz + 1) * 9 + (dy + 1) * 3 + dx + 1];
+            float e = 0.0f; // Exponenten erst sammeln, dann einmal exp (die teuerste Rechnung in dieser Schleife)
             float w = soilFaces > 0 ? 1.0f : p.glassWalk;
             // Verkehr: draußen lieber an einer Wand entlang (Dussutour 2005: einzeln 66 % an der Wand)
             if (tp.on != 0 && atSurface && tp.wall > 1.0f && TrafficParams::AtWall(grid, cells, n)) w *= tp.wall;
-            w *= math::exp((home ? 0.3f : atSurface ? p.surfacePersistence : p.persistence) * math::dot(dir, a.heading));
+            e += (home ? 0.3f : atSurface ? p.surfacePersistence : p.persistence) * math::dot(dir, a.heading);
 
             // Bekannter Weg (raus, zur Kammer, zur Brut): Ameisen kennen ihr Nest und nehmen meist den kürzesten Weg.
             int dn = field[ni];
@@ -365,7 +379,7 @@ namespace AntSim
             }
             else if (known && !atSurface)
             {
-                w *= math::exp(-p.navigate * math::clamp(dn - dHere, -3, 3));
+                e += -p.navigate * math::clamp(dn - dHere, -3, 3);
             }
 
             if (mode == ModeCarry)
@@ -373,7 +387,7 @@ namespace AntSim
                 if (!atSurface)
                 {
                     // im Nest: nach oben und der Spur nach raus (wenn der Weg noch nicht bekannt ist)
-                    if (!known) w *= math::exp(p.upBias * dy) * (1.0f + p.trailFollow * trailPher[ni]);
+                    if (!known) { e += p.upBias * dy; w *= 1.0f + p.trailFollow * trailPher[ni]; }
                 }
                 else
                 {
@@ -388,14 +402,14 @@ namespace AntSim
             {
                 if (!atSurface)
                 {
-                    if (!known) w *= math::exp(p.upBias * dy) * (1.0f + p.trailFollow * trailPher[ni]);
+                    if (!known) { e += p.upBias * dy; w *= 1.0f + p.trailFollow * trailPher[ni]; }
                 }
                 else
                 {
                     if (dy > 0) w *= 0.25f;
                     if (soilFaces == 0) w *= 0.2f;
-                    if (hasMidden) w *= math::exp(2.0f * math::dot(dir, toMidden));
-                    else if (!farEnough) w *= math::exp(1.5f * math::dot(dir, -toNest));
+                    if (hasMidden) e += 2.0f * math::dot(dir, toMidden);
+                    else if (!farEnough) e += 1.5f * math::dot(dir, -toNest);
                 }
             }
             else if (mode == ModeForage)
@@ -405,10 +419,10 @@ namespace AntSim
                     // draußen umherlaufen, auf dem Boden bleiben; satt oder nach forageTime zurück zum Eingang
                     if (dy > 0 && !(forage.on != 0 && foodPull > 0.0f && toFood.y > 0.3f)) w *= 0.3f; // außer am Stängel zu den Läusen
                     if (soilFaces == 0 && !grid.InGap(n.x)) w *= 0.15f; // im Schlauch gibt es nur Glas
-                    if (returning) w *= math::exp(3.0f * p.homeBias * math::dot(dir, toNest));
+                    if (returning) e += 3.0f * p.homeBias * math::dot(dir, toNest);
                     if (forage.on != 0)
                     {
-                        if (foodPull > 0.0f) w *= math::exp(foodPull * math::dot(dir, toFood));
+                        if (foodPull > 0.0f) e += foodPull * math::dot(dir, toFood);
                         if (nearFood && math::length((float3(n) - foodPos).xz()) > math::length((float3(c) - foodPos).xz()) + 0.5f) w *= 0.05f; // am Tropfen bleiben, bis sie trinkt
                     }
                     else if (foodOn != 0)
@@ -419,24 +433,24 @@ namespace AntSim
                         {
                             // Rekrutierte folgen der Spur vom Nest weg zum Futter
                             w *= 1.0f + p.foodTrailFollow * ft;
-                            if (trailHere > 0.05f && foodPull == 0.0f) w *= math::exp(1.5f * math::dot(dir, -toNest));
-                            if (foodPull > 0.0f) w *= math::exp(foodPull * math::dot(dir, toFood));
+                            if (trailHere > 0.05f && foodPull == 0.0f) e += 1.5f * math::dot(dir, -toNest);
+                            if (foodPull > 0.0f) e += foodPull * math::dot(dir, toFood);
                             if (nearFood && math::length((float3(n) - foodSources[0].xyz()).xz()) > foodReach) w *= 0.05f; // am Tropfen bleiben, bis sie trinkt
                         }
                     }
                 }
-                else if (returning) w *= math::exp(-0.5f * dy);
+                else if (returning) e += -0.5f * dy;
             }
             else if (mode == ModeRest || mode == ModeBrood)
             {
-                if (atSurface) w *= math::exp(2.0f * p.homeBias * math::dot(dir, toNest)); // nach Hause
-                else if (!known) w *= math::exp(-0.5f * dy);                                 // Weg unbekannt: nicht absteigen
+                if (atSurface) e += 2.0f * p.homeBias * math::dot(dir, toNest); // nach Hause
+                else if (!known) e += -0.5f * dy;                                 // Weg unbekannt: nicht absteigen
                 if (huddlePull > 0.0f)
                 {
                     // Schlafende riechen/ertasten: Nachbarzelle und etwa 4 mm voraus
                     int3 far = math::clamp(c + d * 4, int3(0, 0, 0), grid.size - 1);
                     int h = math::max(huddle[crowdGrid.Index(n)], huddle[crowdGrid.Index(far)]);
-                    w *= math::exp(huddlePull * 0.4f * (float)math::min(h, 10));
+                    e += huddlePull * 0.4f * (float)math::min(h, 10);
                 }
             }
             else
@@ -445,14 +459,14 @@ namespace AntSim
                 float trailSmell = trailPher[ni] + 0.5f * SmellAhead(n, d, trailPher);
                 float digSmell = digPher[ni] + 0.5f * SmellAhead(n, d, digPher);
                 w *= 1.0f + p.trailFollow * trailSmell + p.digFollow * digSmell;
-                if (atSurface) w *= math::exp(p.homeBias * math::dot(dir, toNest)); // zurück zum Eingang
+                if (atSurface) e += p.homeBias * math::dot(dir, toNest); // zurück zum Eingang
                 else
                 {
-                    w *= math::exp(-p.downBias * dy); // im Nest: leicht nach unten
+                    e += -p.downBias * dy; // im Nest: leicht nach unten
                     // Gedränge meiden: Wo schon viele arbeiten, gehen Neue lieber woanders hin
                     w /= 1.0f + p.crowdAvoid * crowd[crowdGrid.Index(n)];
                 }
-                if (onTrail) w *= math::exp(-0.5f * p.downBias * dy);
+                if (onTrail) e += -0.5f * p.downBias * dy;
             }
 
             // Verkehr: volle Gangstücke meiden (an Gabeln den freien Ast nehmen)
@@ -464,6 +478,7 @@ namespace AntSim
                 w *= jam;
             }
 
+            w *= math::exp(e);
             total += w;
             if (a.rng.NextFloat() * total < w)
             {
@@ -602,6 +617,15 @@ namespace AntSim
     {
         soilFaces = 0;
         glassFaces = 0;
+        // Schneller Weg: alle sechs Nachbarn sicher im Raster (ohne Schlauch), gleiches Ergebnis wie unten
+        if (!grid.Connected() && n.x > 0 && n.y > 0 && n.z > 0 && n.x + 1 < grid.size.x && n.y + 1 < grid.size.y && n.z + 1 < grid.size.z)
+        {
+            const int sx = grid.size.x, sxy = grid.size.x * grid.size.y;
+            const byte* q = cells.data + grid.Index(n);
+            soilFaces = (q[1] != CellType::Air) + (q[-1] != CellType::Air) + (q[sx] != CellType::Air) +
+                        (q[-sx] != CellType::Air) + (q[sxy] != CellType::Air) + (q[-sxy] != CellType::Air);
+            return;
+        }
         Count(n + int3(1, 0, 0), soilFaces, glassFaces);
         Count(n + int3(-1, 0, 0), soilFaces, glassFaces);
         Count(n + int3(0, 1, 0), soilFaces, glassFaces);

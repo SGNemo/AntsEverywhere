@@ -284,7 +284,8 @@ namespace
     }
 
     // ---------------------------------------------------------------- Versuch "ruhe" (Test 15)
-    // Rolle aus dem Verhalten, nicht aus Einstellungen: Sammlerin = war in der letzten Stunde beim Futtersuchen (Forage).
+    // Rolle aus dem Verhalten, nicht aus Einstellungen: Sammlerin = war im Versuch schon beim Futtersuchen (Forage).
+    // Die Rolle hält Tage (Mersch 2013), nicht nur eine Stunde: satte Sammlerinnen gehen kaum hinaus, bleiben aber Sammlerinnen.
     struct Groups { int members = 0, clusters = 0, clusters2 = 0, largest = 0; float3 centroid; };
 
     Groups Cluster(const Lab& L, const std::vector<int>& idx)
@@ -340,16 +341,19 @@ namespace
         };
         double warm = o.quick ? 2.0 : 3.0;
         L.RunTo(warm, 1.0 / 60.0, mark);
+        Groups foOld; // alte Zählung: Sammlerin nur, wer in der letzten Stunde auf Futtersuche war
         auto measure = [&](Groups& in, Groups& fo) {
-            std::vector<int> nestRest, forRest;
+            std::vector<int> nestRest, forRest, oldRest;
             for (int i = 1; i < n; i++)
             {
                 const Ant& a = L.w.Ants.Ants[i];
                 if (a.state != AntState::Rest) continue;
-                (L.Hours() - lastOut[i] <= 1.0 ? forRest : nestRest).push_back(i);
+                (lastOut[i] >= 0.0 ? forRest : nestRest).push_back(i);
+                if (L.Hours() - lastOut[i] <= 1.0) oldRest.push_back(i);
             }
             in = Cluster(L, nestRest);
             fo = Cluster(L, forRest);
+            foOld = Cluster(L, oldRest);
         };
         Groups in1, fo1, in2, fo2;
         measure(in1, fo1);
@@ -359,9 +363,9 @@ namespace
         double inShare = in2.members > 0 ? (double)in2.largest / in2.members : 0.0;
         double drift = math::distance(in1.centroid, in2.centroid) * L.CellMm();
         double foShare = fo2.members > 0 ? (double)fo2.largest / fo2.members : 1.0;
-        r.ist = Fmt("Innendienst: %d ruhen, größter Haufen %.0f %%, wandert %.1f mm in 30 min; Sammlerinnen: %d ruhen in %d Gruppen (≥ 2), größte %.0f %%",
-                    in2.members, 100.0 * inShare, drift, fo2.members, fo2.clusters2, 100.0 * foShare);
-        r.note = "bestanden: Innendienst ≥ 60 % in einem Haufen, ≤ 5 mm Wanderung; Sammlerinnen ≥ 2 Gruppen, größte < 70 %";
+        r.ist = Fmt("Innendienst: %d ruhen, größter Haufen %.0f %%, wandert %.1f mm in 30 min; Sammlerinnen: %d ruhen in %d Gruppen (≥ 2), größte %.0f %% (alte Zählung, nur letzte Stunde: %d ruhen in %d Gruppen)",
+                    in2.members, 100.0 * inShare, drift, fo2.members, fo2.clusters2, 100.0 * foShare, foOld.members, foOld.clusters2);
+        r.note = "bestanden: Innendienst ≥ 60 % in einem Haufen, ≤ 5 mm Wanderung; Sammlerinnen ≥ 2 Gruppen, größte < 70 %; Messung geändert (22.12.): Sammlerin = war im Versuch schon auf Futtersuche, vorher nur in der letzten Stunde";
         if (fo2.members < 4) r.note += "; zu wenige ruhende Sammlerinnen";
         bool ok = in2.members >= 5 && inShare >= 0.6 && drift <= 5.0 && fo2.members >= 4 && fo2.clusters2 >= 2 && foShare < 0.7;
         r.st = ok ? St::Pass : St::Fail;
