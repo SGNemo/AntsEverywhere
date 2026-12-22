@@ -53,12 +53,16 @@ namespace AntSim
         float thirst = 0.4f;            // unter diesem Wasserstand (0..1) geht sie Wasser holen (Annahme)
         float proteinShare = 0.5f;      // Gewicht von Eiweiß gegen Zucker, wenn beides gleich fehlt (Annahme)
         float kindLoyal = 3.0f;         // so viel stärker zieht sie die Futterart ihrer gemerkten Stelle (Annahme)
-        float proteinStock = 0.06f;     // ab so viel mg Eiweiß je Larve (plus 0,6 mg) in den Kröpfen des Nests holt niemand mehr (Annahme)
+        float proteinStock = 0.15f;     // so viel Eiweiß (mg) je Nestgenossin im Kropf, und niemand nimmt mehr ab: kein Reiz (Annahme)
+        float proteinMemory = 900.0f;   // so lange (s) hält, was sie über den Eiweißbedarf gehört hat (Annahme)
+        float proteinRefuse = 0.5f;     // so viele Kundschafterinnen lassen Eiweiß liegen, solange kein Bedarf herrscht (Zahl ist Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
         float goAgain = 0.4f;          // erst wieder hinaus, wenn der Kropf unter diesen Anteil des Wunschvolumens geleert ist (Annahme)
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
-        float exciteTime = 90.0f;       // so lange (s) wirkt eine Heimkehrerin nach
+        float noviceTrips = 3.0f;       // bis zu so vielen Sammelgängen gehört sie zum Innendienst (wie food.insideTrips)
+        float noviceRate = 0.03f;       // ... und beginnt nur so oft einen Gang wie eine erfahrene Sammlerin (Annahme)
+        float exciteTime = 300.0f;      // so lange (s) wirkt eine Heimkehrerin nach
         float exciteRange = 20.0f;      // ... auf Wartende in diesem Umkreis (Zellen)
         float waitHunger = 0.35f;       // ab diesem Hunger im Umfeld rücken Ruhende zum Eingang vor (Mailleux 2011)
         float scoutTime = 420.0f;       // so lange (s) sucht sie ohne Fund

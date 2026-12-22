@@ -72,7 +72,7 @@ namespace AntSim
 
     bool ForageView::CarriesProtein(int i) const { return i < protein.Length() && protein[i] >= 0.5f * preyLoad; }
 
-    float ForageView::ProteinStimulus(int i) const { return s.seekProtein && !CarriesProtein(i) ? proteinNeed : 0.0f; }
+    float ForageView::ProteinStimulus(int i) const { return s.seekProtein && !CarriesProtein(i) ? minds[i].proteinSeen : 0.0f; }
 
     float ForageView::ScoutStimulus(int i, const Ant& a) const
     {
@@ -106,6 +106,9 @@ namespace AntSim
         if (fetch) st = math::max(st, broodDry * weather);
         if (st <= 0.0f) return false;
         float rate = a.foodKnown != 0 || thirsty ? s.knownRate : s.startRate * (1.0f + 4.0f * minds[i].excite * minds[i].hungerSeen);
+        // Die Rolle kommt aus der Erfahrung: Wer noch kaum draußen war, gehört zum Innendienst und rückt nur langsam nach (Tempo ist
+        // Annahme). Eigener Durst treibt jede hinaus.
+        if (!thirsty && !fetch && a.foodKnown == 0 && bio[i].trips <= s.noviceTrips) rate *= s.noviceRate;
         rate *= HeatWill(minds[i].heat);
         if (a.rng.NextFloat() >= rate * dt * st * st / (st * st + th * th)) return false;
         Begin(a, i);
@@ -147,8 +150,12 @@ namespace AntSim
             int k = a.foodKnown != 0 ? SourceAt(b.goal) : -1, o = SourceAt(m.altGoal);
             if (o >= 0 && sources[o].kind == m.want && (k < 0 || sources[k].kind != m.want)) SwapPlace(a, m, b);
         }
+        // Viele Kundschafterinnen lassen Eiweiß liegen und laufen weiter (Portha 2004); je dringender der Bedarf, desto seltener
+        int place = a.foodKnown != 0 ? SourceAt(b.goal) : -1;
+        m.noProtein = (byte)(s.seekProtein && !(place >= 0 && sources[place].kind == ForageSource::Protein) && a.rng.NextFloat() < s.proteinRefuse * (1.0f - m.proteinSeen) ? 1 : 0);
+        if (m.noProtein != 0 && m.want == ForageSource::Protein) m.want = ForageSource::Sugar;
         b.desiredVolume = DesiredVolume(m.desire, m.hungerSeen);
-        b.trips += 1.0f;
+        if (m.want != ForageSource::Water) b.trips += 1.0f; // Sammelgänge machen zur Sammlerin, Trinken nicht
         minds[i] = m; bio[i] = b;
     }
 
@@ -501,7 +508,7 @@ namespace AntSim
         }
         // Futter riechen; Wasser verrät sich weiter durch die feuchte Luft (Zahl ist Annahme)
         int src = m.drank == 2 ? -1 : SourceNear(float3(c), m.want == ForageSource::Water ? s.smellWater : s.smellFood, m.want);
-        if (src < 0 && m.drank == 0 && m.guide != ForageGuide::Memory && m.want == ForageSource::Sugar && ProteinStimulus(i) > 0.1f)
+        if (src < 0 && m.drank == 0 && m.guide != ForageGuide::Memory && m.want == ForageSource::Sugar && m.noProtein == 0 && ProteinStimulus(i) > 0.1f)
         {
             // Beute gefunden, und die Larven brauchen sie: mitnehmen
             src = SourceNear(float3(c), s.smellFood, ForageSource::Protein);
@@ -588,6 +595,7 @@ namespace AntSim
         Stats = NativeArray<int>(ForageStat::Count);
         cellHunger = NativeArray<float>(w.Ants.CrowdGrid.Count());
         cellCount = NativeArray<int>(w.Ants.CrowdGrid.Count());
+        cellProtein = NativeArray<CellProtein>(w.Ants.CrowdGrid.Count());
         blocksX = g.size.x / 4 + 1;
         blockCount = NativeArray<int>(blocksX * (g.size.z / 4 + 1));
         ExitTrail = 0.0f;
@@ -607,6 +615,7 @@ namespace AntSim
         if (Stats.IsCreated()) Stats.Dispose();
         if (cellHunger.IsCreated()) cellHunger.Dispose();
         if (cellCount.IsCreated()) cellCount.Dispose();
+        if (cellProtein.IsCreated()) cellProtein.Dispose();
         if (blockCount.IsCreated()) blockCount.Dispose();
     }
 
@@ -719,20 +728,7 @@ namespace AntSim
         // Trockene Brutkammer (Doc: Wasser holen). Luftfeuchte dort, wo die Königin sitzt.
         BroodDry = s.fetchWater && w.Habitat.On && n > 1 && ants[0].state == AntState::Queen
                        ? math::saturate((s.broodHumid - w.Habitat.HumidityAt(w, ants[0].cell, false)) / math::max(0.05f, s.broodHumid - 0.4f)) : 0.0f;
-        // Hunger der Larven (Ammen geben ihn über die Futterkette weiter; hier als Mittel, Annahme)
-        float need = 0.0f; int larvae = 0;
-        const NativeArray<float>& lf = w.Motion.Food.LarvaFood;
-        for (int b = 0; b < w.Ants.BroodItems.Length() && b < lf.Length(); b++)
-            if (w.Ants.BroodItems[b].stage == Brood::Larva) { need += math::saturate(1.0f - lf[b]); larvae++; }
-        const NativeArray<float>& pr = w.Motion.Food.Protein;
-        float stock = 0.0f;
-        for (int i = 1; i < n && i < pr.Length(); i++) if (ants[i].state != AntState::Unborn) stock += pr[i];
-        ProteinNeed = larvae > 0 ? math::saturate(2.0f * need / larvae) * math::saturate(larvae / 5.0f) : 0.0f;
-        // Die Königin braucht es für die Eier
-        if (n > 1 && ants[0].state == AntState::Queen)
-            ProteinNeed = math::max(ProteinNeed, math::saturate(1.5f * (1.0f - w.Motion.Food.ProteinLevel(0, true)) - 0.5f));
-        // Trägt das Nest noch Eiweiß in den Kröpfen, finden Heimkehrerinnen keine Abnehmerin: der Reiz sinkt (Annahme)
-        ProteinNeed *= 1.0f - math::saturate(stock / (0.6f + s.proteinStock * larvae));
+        LocalProtein(w, seconds);
         for (int k = 0; k < Sources.Length(); k++) Sources[k].drinkers = 0;
         for (int i = 1; i < n; i++)
             if (food[i].role == FoodRole::Drink && Minds[i].source >= 0 && Minds[i].source < Sources.Length()) Sources[Minds[i].source].drinkers++;
@@ -779,6 +775,52 @@ namespace AntSim
             ul -= add * cellUl;
         }
         Stats[ForageStat::WaterLoads]++;
+    }
+
+    /// Eiweißbedarf, wie ihn jede an ihrem Ort erfährt: bei den Larven aus deren Hunger (und dem der Königin), sonst über die
+    /// Futterkette von denen, die ihr begegnen. Tragen die Nestgenossinnen dort noch Eiweiß im Kropf, sinkt der Reiz (Annahme).
+    /// Niemand kennt den Vorrat des ganzen Nests; ProteinNeed ist nur noch das Mittel für die Anzeige.
+    void Foraging::LocalProtein(SimWorld& w, float seconds)
+    {
+        const ForagingSettings& s = w.Ants.Settings->foraging;
+        const CrowdGrid& cg = w.Ants.CrowdGrid;
+        const NativeArray<Ant>& ants = w.Ants.Ants;
+        const NativeArray<float>& pr = w.Motion.Food.Protein;
+        const NativeArray<float>& lf = w.Motion.Food.LarvaFood;
+        int n = math::min(ants.Length(), pr.Length());
+        for (int b = 0; b < w.Ants.BroodItems.Length() && b < lf.Length(); b++)
+        {
+            if (w.Ants.BroodItems[b].stage != Brood::Larva) continue;
+            CellProtein& q = cellProtein[cg.Index(w.Ants.BroodItems[b].cell)];
+            q.larvaNeed += math::saturate(1.0f - lf[b]); q.larvae++;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            if (ants[i].state == AntState::Unborn) continue;
+            CellProtein& q = cellProtein[cg.Index(ants[i].cell)];
+            if (ants[i].state == AntState::Queen) { q.queenNeed = math::saturate(1.5f * (1.0f - w.Motion.Food.ProteinLevel(i, true)) - 0.5f); continue; }
+            q.told += Minds[i].proteinSeen; q.carried += pr[i]; q.ants++;
+        }
+        float old = math::exp(-seconds / math::max(1.0f, s.proteinMemory));
+        float sum = 0.0f; int count = 0;
+        for (int i = 1; i < n; i++)
+        {
+            if (ants[i].state == AntState::Unborn) continue;
+            const CellProtein& q = cellProtein[cg.Index(ants[i].cell)];
+            ForagerMind& m = Minds[i];
+            float seen = -1.0f;
+            if (q.larvae > 0 || q.queenNeed > 0.0f)
+                seen = math::max(q.larvae > 0 ? math::saturate(2.0f * q.larvaNeed / q.larvae) : 0.0f, q.queenNeed)
+                     * (1.0f - math::saturate(q.carried / q.ants / math::max(1e-3f, s.proteinStock)));
+            else if (q.ants > 1) seen = (q.told - m.proteinSeen) / (q.ants - 1);
+            if (seen >= 0.0f) m.proteinSeen += (seen - m.proteinSeen) * (1.0f - math::exp(-seconds * math::min(4, q.ants) / 120.0f));
+            m.proteinSeen *= old; // Gehörtes veraltet, sonst kreist es ohne Larven ewig weiter
+            sum += m.proteinSeen; count++;
+        }
+        ProteinNeed = count > 0 ? sum / count : 0.0f;
+        for (int b = 0; b < w.Ants.BroodItems.Length() && b < lf.Length(); b++)
+            if (w.Ants.BroodItems[b].stage == Brood::Larva) cellProtein[cg.Index(w.Ants.BroodItems[b].cell)] = CellProtein();
+        for (int i = 0; i < n; i++) if (ants[i].state != AntState::Unborn) cellProtein[cg.Index(ants[i].cell)] = CellProtein();
     }
 
     bool Foraging::NearSource(int3 c) const
@@ -908,7 +950,7 @@ namespace AntSim
         // 23 °C am besten, 20 und 26 °C etwas schlechter (Blanchard 2021), Kälte und Hitze stoppen
         v.weather = t < 23.0f ? math::saturate((t - v.s.coldStop) / math::max(0.1f, 23.0f - v.s.coldStop)) : math::saturate((v.s.hotStop - t) / math::max(0.1f, v.s.hotStop - 23.0f));
         v.weather = math::sqrt(v.weather);
-        v.proteinNeed = ProteinNeed; v.aphids = w.Habitat.Aphids; v.prey = w.Habitat.PreyItems;
+        v.aphids = w.Habitat.Aphids; v.prey = w.Habitat.PreyItems;
         v.exitTrail = ExitTrail; v.broodDry = BroodDry;
         if (w.Motion.Food.Settings != nullptr) { v.cropMax = w.Motion.Food.Settings->cropMax; v.preyLoad = w.Motion.Food.Settings->preyLoad; }
         v.protein = w.Motion.Food.Protein;
