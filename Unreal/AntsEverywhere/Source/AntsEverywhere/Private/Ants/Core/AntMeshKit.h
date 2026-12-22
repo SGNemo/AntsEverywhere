@@ -82,6 +82,7 @@ namespace AntVis
         InsectTibia,    // Schiene mit Fußgliedern: Länge 1 entlang +z, Dicke 1
         WormRing,       // ein Ring des Mehlwurms: Länge 1 (z), Radius 1
         WormHead,       // Kopf des Mehlwurms: Länge 1 nach +z, Radius 1
+        WormTail,       // letzter Ring des Mehlwurms: läuft nach −z spitz zu, Länge 1, Radius 1 vorne
         CricketBody,    // kleine Grille (Nymphe) ohne Beine und Fühler
         Count
     };

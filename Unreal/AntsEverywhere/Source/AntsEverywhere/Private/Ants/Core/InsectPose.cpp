@@ -234,11 +234,11 @@ namespace AntVis
                 float3 p0 = at(u0), p1 = at(u1), d = p0 - p1;
                 float l = m::length(d);
                 float3 fw = l > 1e-6f ? d / l : a.fwd;
-                float wide = r * (k == 0 ? 0.94f : k == Rings - 1 ? 0.66f : k == Rings - 2 ? 0.86f : k == Rings - 3 ? 0.96f : 1.0f);
+                float wide = r * (k == 0 ? 0.94f : k == Rings - 1 ? 0.84f : k == Rings - 2 ? 0.92f : k == Rings - 3 ? 0.97f : 1.0f);
                 // Kriechen: Ringe ziehen sich wellenförmig zusammen
                 wide *= 1.0f + 0.03f * std::sin(a.walked * 14.0f + 1.2f * (float)k) * m::saturate(a.speed * 10.0f);
                 float3 u = m::normalizesafe(up - fw * m::dot(up, fw), float3(0, 1, 0));
-                IP_Push(f, Part::WormRing, (p0 + p1) * 0.5f, fw, u, float3(wide, wide, l), data);
+                IP_Push(f, k == Rings - 1 ? Part::WormTail : Part::WormRing, (p0 + p1) * 0.5f, fw, u, float3(wide, wide, l), data);
                 if (k == 0) IP_Push(f, Part::WormHead, p0, fw, u, float3(r * 0.80f, r * 0.80f, r * 0.95f), data);
                 if (k < 3 && a.dead < 0.5f)
                     for (int sd = -1; sd <= 1; sd += 2) // drei kurze Beinpaare vorne

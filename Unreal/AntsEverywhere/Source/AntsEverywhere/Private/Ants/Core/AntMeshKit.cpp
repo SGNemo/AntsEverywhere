@@ -1209,6 +1209,19 @@ namespace AntVis
         }
     }
 
+    static void MK_WormTailShape(MeshData& md, int detail)
+    {
+        // Hinterende: rund zulaufend, dunkle Spitze mit zwei kleinen Dornen, wie beim echten Mehlwurm nach oben gezogen
+        MK_Grid(md, detail == 0 ? 16 : 6, detail == 0 ? 20 : 8, [](float t, float a)
+            {
+                float v = std::sqrt(m::max(0.0f, 1.0f - std::pow(1.0f - t, 2.4f))) * (t > 0.95f ? std::sqrt(MK_Cap(t, 0.05f)) : 1.0f);
+                return float3(v * std::cos(a), 0.92f * v * std::sin(a) + 0.22f * (1.0f - t) * (1.0f - t), -0.70f + 1.26f * t);
+            },
+            [](float t, float, float3) { return MK_Mask(0.75f * MK_Smooth(0.30f, 0.02f, t), 0, 0, 0); });
+        for (int sd = -1; sd <= 1; sd += 2)
+            MK_Tube(md, 5, 6, [sd](float t) { return float3(0.16f * sd, 0.24f + 0.10f * t, -0.62f - 0.18f * t); }, [](float t) { float v = 0.07f * (1.0f - 0.8f * t) * MK_Cap(t, 0.15f); return float2(v, v); }, MK_Mask(1, 0, 0, 0));
+    }
+
     static void MK_CricketBodyShape(MeshData& md, int detail)
     {
         // Kleine Grille (Nymphe): großer runder Kopf, sattelförmiger Halsschild, geringelter Hinterleib, zwei Cerci
@@ -1402,6 +1415,7 @@ namespace AntVis
             case Part::InsectTibia: return "InsektSchiene";
             case Part::WormRing: return "MehlwurmRing";
             case Part::WormHead: return "MehlwurmKopf";
+            case Part::WormTail: return "MehlwurmEnde";
             case Part::CricketBody: return "GrilleKoerper";
             default: return "?";
         }
@@ -1413,7 +1427,7 @@ namespace AntVis
         {
             case Part::Egg: case Part::Larva: case Part::Cocoon:
             case Part::Aphid: case Part::Prey: case Part::Feces: case Part::Mold:
-            case Part::FlyBody: case Part::InsectFemur: case Part::InsectTibia: case Part::WormRing: case Part::WormHead: case Part::CricketBody: return 1;
+            case Part::FlyBody: case Part::InsectFemur: case Part::InsectTibia: case Part::WormRing: case Part::WormHead: case Part::WormTail: case Part::CricketBody: return 1;
             case Part::Honey: return 2;
             case Part::Grain: return 3;
             case Part::Wings: case Part::FlyWing: return 4;
@@ -1462,6 +1476,7 @@ namespace AntVis
             case Part::InsectTibia: MK_InsectTibiaShape(md, detail); break;
             case Part::WormRing: MK_WormRingShape(md, detail); break;
             case Part::WormHead: MK_WormHeadShape(md, detail); break;
+            case Part::WormTail: MK_WormTailShape(md, detail); break;
             case Part::CricketBody: MK_CricketBodyShape(md, detail); break;
             default: break;
         }
