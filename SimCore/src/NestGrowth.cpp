@@ -208,7 +208,7 @@ namespace AntSim
             float ang = rng.NextFloat(0.0f, 2.0f * math::PI_F), sn, cs;
             math::sincos(ang, sn, cs);
             float len = rng.NextFloat(24.0f, 48.0f) / mm;
-            float drop = deep < s.targetDepth ? rng.NextFloat(0.2f, 0.9f) : rng.NextFloat(-0.4f, 0.2f);
+            float drop = deep < s.targetDepth ? rng.NextFloat(0.2f, 0.9f) : rng.NextFloat() < 0.3f ? rng.NextFloat(-0.9f, -0.4f) : rng.NextFloat(-0.4f, 0.2f); // auch wieder hinauf: Kammern in allen Tiefen
             float flat = math::sqrt(math::max(0.05f, 1.0f - drop * drop));
             float3 c = float3(a) + float3(cs * flat, -drop, sn * flat) * len;
             // Rundes Glas: Ein Teil der Kammern entsteht an der Rundung, die Gänge folgen ihr (Wandlauf wie beim Graben)

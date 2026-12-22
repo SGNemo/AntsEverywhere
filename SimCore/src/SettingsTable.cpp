@@ -94,6 +94,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.tempDepth") { ants.tempDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.pupaTemp") { ants.pupaTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.tempSwitch") { ants.tempSwitch = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.larvaSwitch") { ants.larvaSwitch = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.digDuration") { ants.digDuration = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.digSeconds") { ants.digSeconds = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.khDrop0") { ants.khDrop0 = (float)std::atof(v.c_str()); return true; }
@@ -139,6 +140,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.middenBoost") { ants.middenBoost = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.corpseDecay") { ants.corpseDecay = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.tipChamberChance") { ants.tipChamberChance = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.nicheChance") { ants.nicheChance = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.chamberGap") { ants.chamberGap = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.nicheMinDepth") { ants.nicheMinDepth = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.nicheFrom") { ants.nicheFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberDig") { ants.chamberDig = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.restVolume") { ants.restVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.exitDig") { ants.exitDig = (float)std::atof(v.c_str()); return true; }
@@ -436,6 +441,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "year.foundingLay") { ants.year.foundingLay = (float)std::atof(v.c_str()); return true; }
     if (k == "year.firstEggDays") { ants.year.firstEggDays = (float)std::atof(v.c_str()); return true; }
     if (k == "year.queenReserve") { ants.year.queenReserve = (float)std::atof(v.c_str()); return true; }
+    if (k == "year.reserveSpread") { ants.year.reserveSpread = (float)std::atof(v.c_str()); return true; }
     if (k == "year.naniticCost") { ants.year.naniticCost = (float)std::atof(v.c_str()); return true; }
     if (k == "year.eggMeal") { ants.year.eggMeal = (float)std::atof(v.c_str()); return true; }
     if (k == "year.aloneReserve") { ants.year.aloneReserve = (float)std::atof(v.c_str()); return true; }
@@ -686,6 +692,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tempDepth") { ants.tempDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "pupaTemp") { ants.pupaTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "tempSwitch") { ants.tempSwitch = (float)std::atof(v.c_str()); return true; }
+    if (k == "larvaSwitch") { ants.larvaSwitch = (float)std::atof(v.c_str()); return true; }
     if (k == "digDuration") { ants.digDuration = (float)std::atof(v.c_str()); return true; }
     if (k == "digSeconds") { ants.digSeconds = (float)std::atof(v.c_str()); return true; }
     if (k == "khDrop0") { ants.khDrop0 = (float)std::atof(v.c_str()); return true; }
@@ -731,6 +738,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "middenBoost") { ants.middenBoost = (float)std::atof(v.c_str()); return true; }
     if (k == "corpseDecay") { ants.corpseDecay = (float)std::atof(v.c_str()); return true; }
     if (k == "tipChamberChance") { ants.tipChamberChance = (float)std::atof(v.c_str()); return true; }
+    if (k == "nicheChance") { ants.nicheChance = (float)std::atof(v.c_str()); return true; }
+    if (k == "chamberGap") { ants.chamberGap = (float)std::atof(v.c_str()); return true; }
+    if (k == "nicheMinDepth") { ants.nicheMinDepth = (float)std::atof(v.c_str()); return true; }
+    if (k == "nicheFrom") { ants.nicheFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberDig") { ants.chamberDig = (float)std::atof(v.c_str()); return true; }
     if (k == "restVolume") { ants.restVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "exitDig") { ants.exitDig = (float)std::atof(v.c_str()); return true; }
@@ -1025,6 +1036,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foundingLay") { ants.year.foundingLay = (float)std::atof(v.c_str()); return true; }
     if (k == "firstEggDays") { ants.year.firstEggDays = (float)std::atof(v.c_str()); return true; }
     if (k == "queenReserve") { ants.year.queenReserve = (float)std::atof(v.c_str()); return true; }
+    if (k == "reserveSpread") { ants.year.reserveSpread = (float)std::atof(v.c_str()); return true; }
     if (k == "naniticCost") { ants.year.naniticCost = (float)std::atof(v.c_str()); return true; }
     if (k == "eggMeal") { ants.year.eggMeal = (float)std::atof(v.c_str()); return true; }
     if (k == "aloneReserve") { ants.year.aloneReserve = (float)std::atof(v.c_str()); return true; }
@@ -1279,6 +1291,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.tempDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.tempDepth); out = b; return true; }
     if (k == "ants.pupaTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.pupaTemp); out = b; return true; }
     if (k == "ants.tempSwitch") { std::snprintf(b, sizeof b, "%g", (double)ants.tempSwitch); out = b; return true; }
+    if (k == "ants.larvaSwitch") { std::snprintf(b, sizeof b, "%g", (double)ants.larvaSwitch); out = b; return true; }
     if (k == "ants.digDuration") { std::snprintf(b, sizeof b, "%g", (double)ants.digDuration); out = b; return true; }
     if (k == "ants.digSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.digSeconds); out = b; return true; }
     if (k == "ants.khDrop0") { std::snprintf(b, sizeof b, "%g", (double)ants.khDrop0); out = b; return true; }
@@ -1324,6 +1337,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.middenBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.middenBoost); out = b; return true; }
     if (k == "ants.corpseDecay") { std::snprintf(b, sizeof b, "%g", (double)ants.corpseDecay); out = b; return true; }
     if (k == "ants.tipChamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.tipChamberChance); out = b; return true; }
+    if (k == "ants.nicheChance") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheChance); out = b; return true; }
+    if (k == "ants.chamberGap") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberGap); out = b; return true; }
+    if (k == "ants.nicheMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheMinDepth); out = b; return true; }
+    if (k == "ants.nicheFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheFrom); out = b; return true; }
     if (k == "ants.chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
     if (k == "ants.restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
     if (k == "ants.exitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDig); out = b; return true; }
@@ -1621,6 +1638,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "year.foundingLay") { std::snprintf(b, sizeof b, "%g", (double)ants.year.foundingLay); out = b; return true; }
     if (k == "year.firstEggDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.firstEggDays); out = b; return true; }
     if (k == "year.queenReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.queenReserve); out = b; return true; }
+    if (k == "year.reserveSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.year.reserveSpread); out = b; return true; }
     if (k == "year.naniticCost") { std::snprintf(b, sizeof b, "%g", (double)ants.year.naniticCost); out = b; return true; }
     if (k == "year.eggMeal") { std::snprintf(b, sizeof b, "%g", (double)ants.year.eggMeal); out = b; return true; }
     if (k == "year.aloneReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneReserve); out = b; return true; }
@@ -1871,6 +1889,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tempDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.tempDepth); out = b; return true; }
     if (k == "pupaTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.pupaTemp); out = b; return true; }
     if (k == "tempSwitch") { std::snprintf(b, sizeof b, "%g", (double)ants.tempSwitch); out = b; return true; }
+    if (k == "larvaSwitch") { std::snprintf(b, sizeof b, "%g", (double)ants.larvaSwitch); out = b; return true; }
     if (k == "digDuration") { std::snprintf(b, sizeof b, "%g", (double)ants.digDuration); out = b; return true; }
     if (k == "digSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.digSeconds); out = b; return true; }
     if (k == "khDrop0") { std::snprintf(b, sizeof b, "%g", (double)ants.khDrop0); out = b; return true; }
@@ -1916,6 +1935,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "middenBoost") { std::snprintf(b, sizeof b, "%g", (double)ants.middenBoost); out = b; return true; }
     if (k == "corpseDecay") { std::snprintf(b, sizeof b, "%g", (double)ants.corpseDecay); out = b; return true; }
     if (k == "tipChamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.tipChamberChance); out = b; return true; }
+    if (k == "nicheChance") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheChance); out = b; return true; }
+    if (k == "chamberGap") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberGap); out = b; return true; }
+    if (k == "nicheMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheMinDepth); out = b; return true; }
+    if (k == "nicheFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheFrom); out = b; return true; }
     if (k == "chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
     if (k == "restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
     if (k == "exitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDig); out = b; return true; }
@@ -2210,6 +2233,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foundingLay") { std::snprintf(b, sizeof b, "%g", (double)ants.year.foundingLay); out = b; return true; }
     if (k == "firstEggDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.firstEggDays); out = b; return true; }
     if (k == "queenReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.queenReserve); out = b; return true; }
+    if (k == "reserveSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.year.reserveSpread); out = b; return true; }
     if (k == "naniticCost") { std::snprintf(b, sizeof b, "%g", (double)ants.year.naniticCost); out = b; return true; }
     if (k == "eggMeal") { std::snprintf(b, sizeof b, "%g", (double)ants.year.eggMeal); out = b; return true; }
     if (k == "aloneReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneReserve); out = b; return true; }
@@ -2464,6 +2488,7 @@ std::vector<std::string> SettingNames()
         "ants.tempDepth",
         "ants.pupaTemp",
         "ants.tempSwitch",
+        "ants.larvaSwitch",
         "ants.digDuration",
         "ants.digSeconds",
         "ants.khDrop0",
@@ -2509,6 +2534,10 @@ std::vector<std::string> SettingNames()
         "ants.middenBoost",
         "ants.corpseDecay",
         "ants.tipChamberChance",
+        "ants.nicheChance",
+        "ants.chamberGap",
+        "ants.nicheMinDepth",
+        "ants.nicheFrom",
         "ants.chamberDig",
         "ants.restVolume",
         "ants.exitDig",
@@ -2806,6 +2835,7 @@ std::vector<std::string> SettingNames()
         "year.foundingLay",
         "year.firstEggDays",
         "year.queenReserve",
+        "year.reserveSpread",
         "year.naniticCost",
         "year.eggMeal",
         "year.aloneReserve",
@@ -3064,6 +3094,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "tempDepth = " "%g" "\n", (double)ants.tempDepth); r += b;
     std::snprintf(b, sizeof b, "pupaTemp = " "%g" "\n", (double)ants.pupaTemp); r += b;
     std::snprintf(b, sizeof b, "tempSwitch = " "%g" "\n", (double)ants.tempSwitch); r += b;
+    std::snprintf(b, sizeof b, "larvaSwitch = " "%g" "\n", (double)ants.larvaSwitch); r += b;
     std::snprintf(b, sizeof b, "digDuration = " "%g" "\n", (double)ants.digDuration); r += b;
     std::snprintf(b, sizeof b, "digSeconds = " "%g" "\n", (double)ants.digSeconds); r += b;
     std::snprintf(b, sizeof b, "khDrop0 = " "%g" "\n", (double)ants.khDrop0); r += b;
@@ -3109,6 +3140,10 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "middenBoost = " "%g" "\n", (double)ants.middenBoost); r += b;
     std::snprintf(b, sizeof b, "corpseDecay = " "%g" "\n", (double)ants.corpseDecay); r += b;
     std::snprintf(b, sizeof b, "tipChamberChance = " "%g" "\n", (double)ants.tipChamberChance); r += b;
+    std::snprintf(b, sizeof b, "nicheChance = " "%g" "\n", (double)ants.nicheChance); r += b;
+    std::snprintf(b, sizeof b, "chamberGap = " "%g" "\n", (double)ants.chamberGap); r += b;
+    std::snprintf(b, sizeof b, "nicheMinDepth = " "%g" "\n", (double)ants.nicheMinDepth); r += b;
+    std::snprintf(b, sizeof b, "nicheFrom = " "%g" "\n", (double)ants.nicheFrom); r += b;
     std::snprintf(b, sizeof b, "chamberDig = " "%g" "\n", (double)ants.chamberDig); r += b;
     std::snprintf(b, sizeof b, "restVolume = " "%g" "\n", (double)ants.restVolume); r += b;
     std::snprintf(b, sizeof b, "exitDig = " "%g" "\n", (double)ants.exitDig); r += b;
@@ -3409,6 +3444,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "foundingLay = " "%g" "\n", (double)ants.year.foundingLay); r += b;
     std::snprintf(b, sizeof b, "firstEggDays = " "%g" "\n", (double)ants.year.firstEggDays); r += b;
     std::snprintf(b, sizeof b, "queenReserve = " "%g" "\n", (double)ants.year.queenReserve); r += b;
+    std::snprintf(b, sizeof b, "reserveSpread = " "%g" "\n", (double)ants.year.reserveSpread); r += b;
     std::snprintf(b, sizeof b, "naniticCost = " "%g" "\n", (double)ants.year.naniticCost); r += b;
     std::snprintf(b, sizeof b, "eggMeal = " "%g" "\n", (double)ants.year.eggMeal); r += b;
     std::snprintf(b, sizeof b, "aloneReserve = " "%g" "\n", (double)ants.year.aloneReserve); r += b;
