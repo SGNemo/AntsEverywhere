@@ -184,7 +184,9 @@ namespace AntSim
         if (a.state == AntState::Rest && outsideJob) { tk.task = Task::Rest; tk.since = 0.0f; }
         if (a.state != AntState::Rest) tk.asleep = 0;
         // Innendienst-Aufgaben gelten nur, solange sie im Nest ruhend/pflegend unterwegs ist
-        if (a.state != AntState::Rest && !outsideJob && tk.task != Task::Rest && TaskRules::Mine(tk.task)) { tk.task = Task::Rest; tk.since = 0.0f; }
+        // (wer gerade Brut trägt, behält die Aufgabe Umtragen und holt danach das nächste Stück)
+        bool hauling = tk.task == Task::BroodMove && a.state == AntState::BroodCarry;
+        if (a.state != AntState::Rest && !hauling && !outsideJob && tk.task != Task::Rest && TaskRules::Mine(tk.task)) { tk.task = Task::Rest; tk.since = 0.0f; }
 
         int every = math::max(1, (int)math::round(ts.checkSeconds / math::max(1e-4f, dt)));
         if ((tick + i) % every != 0) { tasks[i] = tk; return; }
@@ -216,6 +218,8 @@ namespace AntSim
             // Abnehmerin mit Futter trägt es zur Brut, auch wenn die Volle weg ist; zum Larvenfüttern braucht es Futter
             if (tk.task == Task::FoodRelay && fill >= ts.relayEmpty && distBrood[ci] != 0 && distBrood[ci] != Far) S = 1.0f;
             if (tk.task == Task::FeedLarvae && !HasFood(i, fill)) S = 0.0f;
+            // Umtragen: solange am alten Platz noch Brut liegt, geht sie zurück, auch wenn hier (in der neuen Kammer) nichts falsch liegt
+            if (tk.task == Task::BroodMove && strays != 0 && distStray[ci] != Far) S = 1.0f;
             // Durst (Paket C): wer gräbt und durstig ist, hört auf, sobald sie nichts trägt, und geht trinken
             bool thirsty = forage.on != 0 && forage.s.seekWater && bio.IsCreated() && bio[i].water < forage.s.thirst && a.state == AntState::Explore;
             if (thirsty || a.rng.NextFloat() < 1.0f - math::exp(-ts.stopRate * checkSec) || (here && S <= 0.001f))
