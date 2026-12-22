@@ -35,12 +35,12 @@ namespace
 
 	const FPreyPiece FlyPieces[PreyPieces] = {
 		{ 0.095f, 0.f, 0.055f, 0.065f, 0.085f, 0.07f, 0.f, 0.f, 0 },      // Kopf
-		{ 0.03f, 0.f, 0.06f, 0.1f, 0.09f, 0.1f, 0.f, 0.f, 0 },            // Brust
+		{ 0.03f, 0.f, 0.06f, 0.1f, 0.09f, 0.1f, 0.f, 0.f, 1 },            // Brust (hellbraun)
 		{ -0.065f, 0.f, 0.05f, 0.14f, 0.09f, 0.085f, 0.f, 0.f, 0 },       // Hinterleib
-		{ -0.07f, 0.045f, 0.1f, 0.2f, 0.075f, 0.008f, 0.f, -16.f, 2 },    // Flügel
-		{ -0.07f, -0.045f, 0.1f, 0.2f, 0.075f, 0.008f, 0.f, 16.f, 2 },
-		{ 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0 },
-		{ 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0 },
+		{ -0.075f, 0.05f, 0.108f, 0.24f, 0.09f, 0.008f, 0.f, -18.f, 2 },  // Flügel, länger als der Hinterleib
+		{ -0.075f, -0.05f, 0.108f, 0.24f, 0.09f, 0.008f, 0.f, 18.f, 2 },
+		{ 0.1f, 0.03f, 0.062f, 0.045f, 0.035f, 0.052f, 0.f, 0.f, 3 },     // rote Augen
+		{ 0.1f, -0.03f, 0.062f, 0.045f, 0.035f, 0.052f, 0.f, 0.f, 3 },
 	};
 	const FPreyPiece WormPieces[PreyPieces] = {                              // Stück Mehlwurm: Ringe in leichtem Bogen
 		{ 0.195f, 0.035f, 0.055f, 0.08f, 0.09f, 0.09f, 0.f, 22.f, 0 },    // dunkler Kopf
@@ -146,10 +146,12 @@ void UAntHabitatComponent::BuildParts()
 	PreyMats.Add(PreyMat);
 	PreyMats.Add(LoadMat(TEXT("M_Mehlwurm"), FLinearColor(0.42f, 0.22f, 0.06f)));
 	PreyMats.Add(LoadMat(TEXT("M_Insektenfluegel"), FLinearColor(0.5f, 0.5f, 0.45f)));
+	PreyMats.Add(LoadMat(TEXT("M_Fliegenauge"), FLinearColor(0.3f, 0.02f, 0.01f)));
 	for (int32 i = 0; i < MaxPreySlots * PreyPieces; i++) Prey.Add(AddPart(*FString::Printf(TEXT("Beute%d_%d"), i / PreyPieces, i % PreyPieces), SphMesh, PreyMat));
 	PreyShown.Init(-1.f, MaxPreySlots);
 	// Blattlauspflanze: Stängel und Blätter (Blätter nur als Bild; die Läuse zeichnet die Lebewesen-Komponente)
 	PlantStem = AddPart(TEXT("Pflanze_Staengel"), CylMesh, PlantMat);
+	PlantTip = AddPart(TEXT("Pflanze_Spitze"), SphMesh, PlantMat);
 	for (int32 i = 0; i < 6; i++) PlantLeaves.Add(AddPart(*FString::Printf(TEXT("Pflanze_Blatt%d"), i), SphMesh, PlantMat));
 	if (bHeatMat)
 	{
@@ -287,6 +289,11 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 		PlantStem->SetRelativeLocation(PlantUe + FVector(0, 0, (PlantHeight - 1.0f) * 0.5f)); // von 1 cm im Sand bis PlantHeight
 		PlantStem->SetRelativeScale3D(FVector(2.f * StemR, 2.f * StemR, PlantHeight + 1.0f) / BasicSize);
 	}
+	if (PlantTip)
+	{
+		PlantTip->SetRelativeLocation(PlantUe + FVector(0, 0, PlantHeight)); // runde Triebspitze statt Schnittfläche
+		PlantTip->SetRelativeScale3D(FVector(2.f * StemR, 2.f * StemR, 3.f * StemR) / BasicSize);
+	}
 	for (int32 i = 0; i < PlantLeaves.Num(); i++)
 	{
 		if (!PlantLeaves[i]) continue;
@@ -302,7 +309,7 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	{
 		// außen an der Seitenscheibe der Wärmeseite (Sim ±x = Unreal ±Y), so hoch wie die Erde
 		const float Wd = g.WallHi(0) * g.cell, Dp = g.size.z * g.cell, SoilH = W.Soil.SoilTop * g.cell;
-		HeatMat->SetRelativeLocation(SimSpace::ToUE(float3(HeatSideSign * (Wd * 0.5f + 0.55f), SoilH * 0.45f, 0.f)));
+		HeatMat->SetRelativeLocation(SimSpace::ToUE(float3(HeatSideSign * (Wd * 0.5f + 0.4f), SoilH * 0.45f, 0.f)));
 		HeatMat->SetRelativeScale3D(FVector(Dp * 0.7f, 0.15f, SoilH * 0.7f) / BasicSize);
 	}
 }
@@ -366,8 +373,11 @@ void UAntHabitatComponent::UpdatePrey(const AntSim::SimWorld& W)
 
 		// Zerlegte Beute wird kleiner (Volumen ~ Rest, wie beim Schimmel in AntPose)
 		const float Scale = FMath::Max(0.35f, FMath::Pow(Left, 1.f / 3.f));
-		// quer zum Radius, damit auch die Grille auf dem Teller bleibt
-		const FRotator Rot(0.f, -45.f * i + ((i * 37) % 40 - 20), 0.f);
+		// Fliegen quer zum Radius. Mehlwurm und Grille sind länger als der Abstand der Plätze: sie liegen
+		// längs zum Radius, Kopf nach außen, sonst stecken sie in den Nachbarn.
+		const bool bLong = bHab && Kind != AntSim::PreyKind::FruitFly;
+		const FRotator Rot(0.f, bLong ? 90.f - 45.f * i : -45.f * i + ((i * 37) % 40 - 20), 0.f);
+		if (bLong) At += Rot.Vector() * 0.06f;
 		const FPreyPiece* Pieces = Kind == AntSim::PreyKind::Mealworm ? WormPieces : Kind == AntSim::PreyKind::Cricket ? CricketPieces : FlyPieces;
 		for (int32 k = 0; k < PreyPieces; k++)
 		{
@@ -509,6 +519,7 @@ void UAntHabitatComponent::UpdateHabitat(const AntSim::SimWorld& W, bool bXRay, 
 	{
 		bShown = bWantShown;
 		for (UStaticMeshComponent* C : AllParts) if (C && !Prey.Contains(C)) C->SetVisibility(bShown); // Beute: UpdatePrey
+		if (PlantTip) PlantTip->SetVisibility(true);
 		if (PlantStem) PlantStem->SetVisibility(true); // bleibt im Röntgenbild, sonst schweben die Blattläuse
 	}
 	UpdateFill(W);

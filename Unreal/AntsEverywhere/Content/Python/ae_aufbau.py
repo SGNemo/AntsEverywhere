@@ -28,7 +28,7 @@ import os
 
 import unreal
 
-VERSION = 10  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 12  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -586,7 +586,11 @@ def build():
     simple_material("M_Zuckerwasser", (0.42, 0.17, 0.015), 0.04, 0.6, instanced=False)
     simple_material("M_Wasser", (0.1, 0.22, 0.28), 0.03, 0.6, instanced=False)
     tube_material()
-    liquid_material("M_Insektenfluegel", (0.55, 0.55, 0.5), 0.3)
+    # Rahmenloses Glasbecken: grünliche Schnittkanten, milchige Silikonfugen (AAntTerrarium::BuildStaticParts)
+    liquid_material("M_Glaskante", (0.1, 0.34, 0.27), 0.75)
+    liquid_material("M_Silikon", (0.7, 0.75, 0.75), 0.35)
+    liquid_material("M_Insektenfluegel", (0.7, 0.68, 0.6), 0.5)
+    simple_material("M_Fliegenauge", (0.3, 0.02, 0.01), 0.3, 0.5, instanced=False)
     simple_material("M_Mehlwurm", (0.42, 0.22, 0.06), 0.35, 0.5, instanced=False)
     heatmat_material()
     m_zimmer = backdrop_material(hdri) if hdri is not None else None
@@ -669,7 +673,7 @@ def build():
     setp(pc, "source_radius", 2.0)
     setp(pc, "soft_source_radius", 2.0)
     setp(pc, "attenuation_radius", 300.0)
-    setp(pc, "temperature", 3600.0)
+    setp(pc, "temperature", 4500.0)
     setp(pc, "use_temperature", True)
     setp(pc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:

@@ -518,7 +518,7 @@ void AAntTerrarium::BuildStaticParts()
 
 	const AntSim::SoilSettings& s = Sim->Soil;
 	const float h = s.sizeY * s.cellSize, d = s.sizeZ * s.cellSize;
-	const float bar = 0.35f, glass = 0.3f;
+	const float Pad = 0.15f, glass = 0.3f; // Matte unter dem Becken, Glasdicke (cm)
 
 	auto Box = [this](const TCHAR* Name, float3 center, float3 size, UMaterialInterface* Mat, bool bShadow) {
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), Name));
@@ -534,6 +534,11 @@ void AAntTerrarium::BuildStaticParts()
 	};
 
 	UMaterialInterface* Frame = Colored(FrameMaterial, FLinearColor(0.02f, 0.02f, 0.022f));
+	auto Extra = [](const TCHAR* Name) {
+		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), MaterialFolder, Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+	UMaterialInterface* Edge = Colored(Extra(TEXT("M_Glaskante")), FLinearColor(0.06f, 0.2f, 0.16f));
+	UMaterialInterface* Seam = Colored(Extra(TEXT("M_Silikon")), FLinearColor(0.5f, 0.54f, 0.54f));
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	const bool bTube = g.Connected();
 	// Schlauch: Mitte und Radius in cm (gleiche Zellen wie GridInfo::InTube)
@@ -544,21 +549,29 @@ void AAntTerrarium::BuildStaticParts()
 	// Ein Glaskasten mit Mitte cx und Breite w. Open: Seite mit der Öffnung für den Schlauch (-1 links, +1 rechts, 0 keine)
 	auto Case = [&](float cx, float w, int32 Open)
 	{
-		const float hx = w * 0.5f + bar * 0.5f, hz = d * 0.5f + bar * 0.5f;
-		for (int sx = -1; sx <= 1; sx += 2)
-			for (int sz = -1; sz <= 1; sz += 2)
-				Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * hx, h * 0.5f, sz * hz), float3(bar, h, bar), Frame, true));
-		for (float y : {-bar * 0.5f, h + bar * 0.5f})
+		// Rahmenloses, geklebtes Becken: grünliche Schnittkanten, Silikonfugen an den Ecken, Glasboden auf dunkler Matte.
+		// Vorder- und Rückscheibe laufen über die Seitenscheiben. Alles liegt außerhalb der Erde (Sim-Zellen bleiben frei).
+		const float ox = w * 0.5f + glass, oz = d * 0.5f + glass; // Außenmaß
+		constexpr float Cut = 0.02f;                              // Schnittkante: dünne Auflage auf der Stirnfläche
+		for (int32 sz = -1; sz <= 1; sz += 2)
 		{
-			Boxes.Add(Box(TEXT("Kante"), float3(cx, y, -hz), float3(w + bar * 2, bar, bar), Frame, true));
-			Boxes.Add(Box(TEXT("Kante"), float3(cx, y, hz), float3(w + bar * 2, bar, bar), Frame, true));
-			Boxes.Add(Box(TEXT("Kante"), float3(cx - hx, y, 0), float3(bar, bar, d), Frame, true));
-			Boxes.Add(Box(TEXT("Kante"), float3(cx + hx, y, 0), float3(bar, bar, d), Frame, true));
+			const float pz = sz * (d * 0.5f + glass * 0.5f);
+			Boxes.Add(Box(TEXT("Kante"), float3(cx, h + Cut * 0.5f, pz), float3(2 * ox, Cut, glass), Edge, false));
+			for (int32 sx = -1; sx <= 1; sx += 2)
+			{
+				Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * (ox + Cut * 0.5f), h * 0.5f, pz), float3(Cut, h, glass), Edge, false));
+				Boxes.Add(Box(TEXT("Silikon"), float3(cx + sx * (w * 0.5f + glass * 0.5f), h * 0.5f, sz * d * 0.5f), float3(glass, h, 0.05f), Seam, false));
+			}
 		}
-		Boxes.Add(Box(TEXT("Bodenplatte"), float3(cx, -bar * 0.5f, 0), float3(w, bar, d), Frame, true));
+		for (int32 sx = -1; sx <= 1; sx += 2)
+		{
+			Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * (w * 0.5f + glass * 0.5f), h + Cut * 0.5f, 0), float3(glass, Cut, d), Edge, false));
+		}
+		Boxes.Add(Box(TEXT("Bodenplatte"), float3(cx, -glass * 0.5f, 0), float3(2 * ox, glass, 2 * oz), Edge, true));
+		Boxes.Add(Box(TEXT("Matte"), float3(cx, -glass - Pad * 0.5f, 0), float3(2 * ox - 0.3f, Pad, 2 * oz - 0.3f), Frame, true));
 		if (!GlassMaterial) return;
-		GlassPanes.Add(Box(TEXT("Glas_Vorne"), float3(cx, h / 2, -d / 2 - glass / 2), float3(w, h, glass), GlassMaterial, false));
-		GlassPanes.Add(Box(TEXT("Glas_Hinten"), float3(cx, h / 2, d / 2 + glass / 2), float3(w, h, glass), GlassMaterial, false));
+		GlassPanes.Add(Box(TEXT("Glas_Vorne"), float3(cx, h / 2, -d / 2 - glass / 2), float3(w + 2 * glass, h, glass), GlassMaterial, false));
+		GlassPanes.Add(Box(TEXT("Glas_Hinten"), float3(cx, h / 2, d / 2 + glass / 2), float3(w + 2 * glass, h, glass), GlassMaterial, false));
 		for (int32 Side = -1; Side <= 1; Side += 2)
 		{
 			const float px = cx + Side * (w / 2 + glass / 2);
@@ -578,7 +591,7 @@ void AAntTerrarium::BuildStaticParts()
 	};
 	const float w1 = s.sizeX * s.cellSize;
 	Case(0.f, w1, bTube ? 1 : 0);
-	Table = Box(TEXT("Tisch"), float3(0, -bar - 1.5f, 0), float3(w1 * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
+	Table = Box(TEXT("Tisch"), float3(0, -glass - Pad - 1.5f, 0), float3(w1 * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
 
 	if (bTube)
 	{
