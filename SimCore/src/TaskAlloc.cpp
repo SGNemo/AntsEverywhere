@@ -25,6 +25,7 @@ namespace AntSim
             Brood br = brood[b];
             if (br.stage == Brood::None || br.carrier > 0) continue;
             int z = zones.Index(br.cell);
+            stimOn[z] = 1;
             need[z * T + Task::BroodCare] += 0.1f;
             if (br.stage == Brood::Larva) need[z * T + Task::FeedLarvae] += 0.125f;
             if (br.stage == Brood::Pupa)
@@ -41,6 +42,7 @@ namespace AntSim
             Ant a = ants[i];
             if (a.state == AntState::Unborn || !grid.InBounds(a.cell)) continue;
             int z = zones.Index(a.cell);
+            stimOn[z] = 1;
             if (a.state == AntState::Queen) { need[z * T + Task::QueenCare] = 1.0f; continue; }
             alive++;
             // Enge = Begegnungen: nur wache Tiere zählen (Schlafende im Haufen laufen niemandem über den Weg)
@@ -68,8 +70,12 @@ namespace AntSim
 
         // Graben: Bedarf aus Enge (Begegnungen) und frischen Grabstellen, nur solange das Nest Platz braucht.
         // Bauen: frisch abgelegte Krümel draußen.
+        stimOn[0] = 1;
         for (int z = 0; z < nz; z++)
         {
+            // Ruhige Zone (niemand da, kein Reiz, nichts frisch gegraben): Bedarf und Reiz bleiben 0
+            if (stimOn[z] == 0 && zoneDig[z] == 0.0f && zoneBuild[z] == 0.0f) continue;
+            stimOn[z] = 1;
             // Gedränge ruft wenige, frische Grabstellen (Grabduft) rufen weitere: das Graben schaukelt sich auf
             // Enge wächst mit der Zahl der Tiere in der Zone (Begegnungen je Zeit), nicht gekappt bei einer Handvoll:
             // so gräbt eine wachsende Kolonie laufend nach (etwa 1 von 10 im Gedränge)
@@ -95,14 +101,20 @@ namespace AntSim
         }
 
         for (int z = 0; z < nz; z++)
+        {
+        if (stimOn[z] == 0) continue;
+        bool any = false;
         for (int t = 1; t < T; t++)
         {
             int k = z * T + t;
-            if (need[k] <= 0.0f && stim[k] == 0.0f) continue; // ruhige Zone: bliebe 0
+            if (need[k] <= 0.0f && stim[k] == 0.0f) continue; // bliebe 0
             float sNow = stim[k] + (s.stimGrow * need[k] - s.stimWork * work[k]) * dt;
             // Ohne Bedarf verfliegt der Reiz (kein Gedächtnis für alte Aufgaben)
             if (need[k] <= 0.0f) sNow -= s.stimGrow * dt;
             stim[k] = math::clamp(sNow, 0.0f, 1.0f);
+            any |= stim[k] != 0.0f;
+        }
+        stimOn[z] = any ? 1 : 0;
         }
         for (int z = 0; z < nz; z++) { zoneDig[z] = zoneDig[z] * digFade; zoneBuild[z] = zoneBuild[z] * buildFade; }
         int awake = 0;

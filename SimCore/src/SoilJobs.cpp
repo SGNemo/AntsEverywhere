@@ -1,5 +1,11 @@
 // Portiert aus Assets/AntSim/Runtime/SoilJobs.cs (bitgleich, siehe SimCore/PORTING.md).
 #include "antsim/SoilJobs.h"
+#if defined(__SSE2__) || defined(_M_X64)
+#include <emmintrin.h>
+#define ANTSIM_SSE 1
+#else
+#define ANTSIM_SSE 0
+#endif
 
 namespace AntSim
 {
@@ -238,6 +244,46 @@ namespace AntSim
     }
 
     // ------------------------------------------------------------------ MoistureJob
+#if ANTSIM_SSE
+    static inline bool AllSoil8(const byte* c)
+    {
+        uint64_t v; std::memcpy(&v, c, 8);
+        return v == 0x0101010101010101ull * CellType::Soil;
+    }
+
+    /// Feuchte-Schritt für 8 Erdzellen nebeneinander. Rückgabe: 1 = bewegt, 2 = Bröckelgrenze überschritten, 4 = Bild ändert sich.
+    static inline int SoilRow8(const float* mi, float* out, int sx, int dzs, const SoilParams& p, float seconds)
+    {
+        const __m128 zero = _mm_setzero_ps(), one = _mm_set1_ps(1.0f), diff = _mm_set1_ps(p.diffusion), grav = _mm_set1_ps(p.gravityFlow);
+        const __m128 field = _mm_set1_ps(p.fieldCapacity), sec = _mm_set1_ps(seconds), quiet = _mm_set1_ps(MoistureJob::Quiet);
+        const __m128 crumble = _mm_set1_ps(p.crumbleMoisture), absMask = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff));
+        int res = 0;
+        for (int k = 0; k < 8; k += 4)
+        {
+            const float* c = mi + k;
+            const __m128 m = _mm_loadu_ps(c), up = _mm_loadu_ps(c + sx), down = _mm_loadu_ps(c - sx);
+            auto flow = [&](__m128 n) { return _mm_mul_ps(diff, _mm_sub_ps(n, m)); };
+            __m128 f = _mm_add_ps(zero, flow(_mm_loadu_ps(c + 1)));
+            f = _mm_add_ps(f, flow(_mm_loadu_ps(c - 1)));
+            f = _mm_add_ps(f, flow(_mm_loadu_ps(c + dzs)));
+            f = _mm_add_ps(f, flow(_mm_loadu_ps(c - dzs)));
+            f = _mm_add_ps(f, flow(down));
+            f = _mm_add_ps(f, flow(up));
+            f = _mm_add_ps(f, _mm_mul_ps(_mm_mul_ps(grav, _mm_max_ps(zero, _mm_sub_ps(up, field))), _mm_sub_ps(one, m)));
+            f = _mm_sub_ps(f, _mm_mul_ps(_mm_mul_ps(grav, _mm_max_ps(zero, _mm_sub_ps(m, field))), _mm_sub_ps(one, down)));
+            const __m128 nm = _mm_max_ps(zero, _mm_min_ps(one, _mm_add_ps(m, _mm_mul_ps(f, sec))));
+            _mm_storeu_ps(out + k, nm);
+            const __m128 moved = _mm_cmpgt_ps(_mm_and_ps(absMask, _mm_sub_ps(nm, m)), quiet);
+            auto crosses = [&](__m128 limit) { return _mm_xor_ps(_mm_cmplt_ps(m, limit), _mm_cmplt_ps(nm, limit)); };
+            if (_mm_movemask_ps(moved)) res |= 1;
+            if (_mm_movemask_ps(_mm_and_ps(moved, crosses(crumble)))) res |= 2;
+            // Grenzen wie in SoilUtil::MoistureBucket
+            if (_mm_movemask_ps(_mm_or_ps(_mm_or_ps(crosses(_mm_set1_ps(0.2f)), crosses(_mm_set1_ps(0.45f))), crosses(_mm_set1_ps(0.7f))))) res |= 4;
+        }
+        return res;
+    }
+#endif
+
     void MoistureJob::Execute(int chunk)
     {
         if (chunkWet[chunk] == 0) { chunkResult[chunk] = 0; return; }
@@ -255,6 +301,22 @@ namespace AntSim
         for (int y = lo.y; y < hi.y; y++)
         {
             const int col0 = sx * z;
+#if ANTSIM_SSE
+            // Ganze Zeile gewachsene Erde, ringsum auch: 2×4 Zellen auf einmal (gleiche Rechenschritte, bitgleich)
+            if (hi.x - lo.x == 8 && lo.x > 0 && hi.x < sx && y > 0 && y < sy - 1 && z > 0 && z < sz - 1)
+            {
+                const int r = lo.x + sx * (y + sy * z);
+                if (AllSoil8(cl + r) && AllSoil8(cl + r - 1) && AllSoil8(cl + r + 1) && AllSoil8(cl + r - sx) &&
+                    AllSoil8(cl + r + sx) && AllSoil8(cl + r - dzs) && AllSoil8(cl + r + dzs))
+                {
+                    int res = SoilRow8(mi + r, &moistureOut[r], sx, dzs, p, seconds);
+                    if (res & 1) changed = true;
+                    if (res & 2) crossed = true;
+                    if (res & 4) chunkDirty[grid.ChunkOf(int3(lo.x, y, z))] = 1;
+                    continue;
+                }
+            }
+#endif
             for (int x = lo.x; x < hi.x; x++)
             {
             int i = x + sx * (y + sy * z);

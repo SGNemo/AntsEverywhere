@@ -159,6 +159,14 @@ namespace AntSim
             return grid.InBounds(q) ? cells[grid.Index(q)] != CellType::Air : grid.IsGlass(q);
         }
 
+        /// Ist unter diesen 8 Zellen eine Luftzelle? (Air = 0, also: gibt es ein Null-Byte)
+        static bool AnyAir8(const byte* c)
+        {
+            static_assert(CellType::Air == 0);
+            uint64_t v; std::memcpy(&v, c, 8);
+            return ((v - 0x0101010101010101ull) & ~v & 0x8080808080808080ull) != 0;
+        }
+
         static int MoistureBucket(byte type, float m)
         {
             if (type == CellType::Loose) return m < 0.35f ? 4 : 5;
