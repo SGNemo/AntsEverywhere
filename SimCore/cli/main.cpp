@@ -22,6 +22,8 @@
 //        Zustands-Felder unterscheiden, und welche. --serial: die zweite Welt rechnet ohne Parallelität.
 //   antsim aufgaben [--seed N] [--hours H] [--set ...]
 //        Aufgabenwahl: Zeitanteil je Aufgabe und Rolle, Larvenhunger, Kälteverhalten (cli/tasks.cpp).
+//   antsim klima [--seed N] [--hours H] [--set ...]
+//        Wärme und Feuchte: Spanne der Kammern je Tageszeit, Lage der Brut, Umzüge, Bodenprofil (cli/klima.cpp).
 //   antsim beute [--seed N] [--minutes M]   Futtertiere: Stecken sie im Boden oder ineinander, liegt der Mehlwurm gestreckt? (cli/prey.cpp)
 //   antsim params   alle einstellbaren Werte mit Standard
 #include "antsim/SimWorld.h"
@@ -715,6 +717,7 @@ int ConnectCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::
 int RoundCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/round.cpp
 int PreyCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/prey.cpp
 int TasksCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/tasks.cpp
+int ClimateCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/klima.cpp
 int YearDaughter(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 int YearLive(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 
@@ -744,6 +747,7 @@ int main(int argc, char** argv)
     else if (cmd == "schlauch") { Settings s; rc = !MakeSettings(o, s) ? 2 : ConnectCommand(s.soil, s.ants, s.motion, o.seed, o.hours, o.winter); }
     else if (cmd == "beute") { Settings s; rc = !MakeSettings(o, s) ? 2 : PreyCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "aufgaben") { Settings s; rc = !MakeSettings(o, s) ? 2 : TasksCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
+    else if (cmd == "klima") { Settings s; rc = !MakeSettings(o, s) ? 2 : ClimateCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "rund") { Settings s; s.soil.roundGlass = true; rc = !MakeSettings(o, s) ? 2 : RoundCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "jahr") { Settings s; rc = !MakeSettings(o, s) ? 2 : o.daughter ? YearDaughter(s.soil, s.ants, s.motion, o.seed) : o.live ? YearLive(s.soil, s.ants, s.motion, o.seed) : YearCommand(s.ants.year, 40, 8); }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());

@@ -50,7 +50,7 @@ namespace AntSim
         if (!On) return;
 
         rng = Random(20261221u); // fester Startwert: die Umgebung ist in jedem Terrarium gleich
-        DayClock = 6.0f; Vibration = 0; Stress = 0; Care = 1; SeasonDrop = 0; WinterLeft = 0; LampPower = 0;
+        DayClock = 6.0f; Vibration = 0; Stress = 0; Care = 1; SeasonDrop = 0; WinterLeft = 0; winterStop = false; LampPower = MatPower = 0;
         LightMode = HabitatLight::Auto; WasteRequests = 0; heatDebt = 0; births = losses = 0;
         endless = s->endless; heatTarget = s->heatTemp; roomDay = s->roomTemp;
 
@@ -102,6 +102,10 @@ namespace AntSim
         HeatSize = int3((Grid.size.x + HeatCell - 1) / HeatCell, (ground + HeatCell - 1) / HeatCell, (Grid.size.z + HeatCell - 1) / HeatCell);
         Heat = NativeArray<float>(HeatSize.x * HeatSize.y * HeatSize.z);
         for (int i = 0; i < Heat.Length(); i++) Heat[i] = roomDay;
+        matX.assign((size_t)HeatSize.z, 0); // Matte: je Tiefe die erste Zelle hinter dem Glas (im runden Glas gewölbt)
+        for (int z = 0; z < HeatSize.z; z++)
+            for (int x = 0; x < HeatSize.x; x++)
+                if (Grid.ColumnFree(math::min(x * HeatCell + HeatCell / 2, Grid.size.x - 1), math::min(z * HeatCell + HeatCell / 2, Grid.size.z - 1))) { matX[z] = x; break; }
         HeatRun(4 * 86400.0);
         soil->UpdateHeightMapNow();
     }
@@ -336,6 +340,7 @@ namespace AntSim
         if (Vibration < 0.01f) Vibration = 0.0f;
         Stress *= math::exp(-(float)days);
         if (YearLeads() && WinterLeft > 0.0f) { WinterLeft = 0.0f; w.Year.StartWinter(w); } // Halter-Knopf "Winter"
+        if (winterStop) { winterStop = false; if (YearLeads()) w.Year.EndWinter(w); }             // Halter-Knopf "Winter beenden"
         Season(days);
         AdvanceDayClock(days * 86400.0);
         DayClock = 6.0f + 24.0f * w.Clock.DayPhase(); // eine Tageszeit für alle
@@ -380,7 +385,7 @@ namespace AntSim
         if (roomDay >= 20.0f) low = math::max(low, 20.0f);
         float wave = 0.5f + 0.5f * math::cos(2.0f * math::PI_F * (DayClock - 15.0f) / 24.0f);
         float t = math::lerp(low, roomDay, wave) - SeasonDrop;
-        return SeasonDrop > 0.0f ? math::max(t, math::min(roomDay, Settings->winterTemp)) : t; // Winterquartier: frostfrei, nicht kälter als eingestellt
+        return SeasonDrop > 0.0f ? math::max(t, math::min(roomDay, WinterTemp())) : t; // Winterquartier: frostfrei, nicht kälter als eingestellt
     }
 
     void Habitat::AdvanceDayClock(double seconds)
@@ -409,7 +414,7 @@ namespace AntSim
     {
         // auf einer Kopie des Wärmefelds: zwei Tage einschwingen, dann einen Tag mitteln. Ohne Jahreszeit.
         Habitat t;
-        t.Settings = Settings; t.Items = Items; t.LightMode = LightMode;
+        t.Settings = Settings; t.Items = Items; t.LightMode = LightMode; t.matX = matX;
         t.roomDay = roomDay; t.heatTarget = heatTarget; t.HeatSize = HeatSize; t.DayClock = DayClock; t.SeasonDrop = 0.0f;
         t.Heat = NativeArray<float>(Heat.Length());
         for (int i = 0; i < Heat.Length(); i++) t.Heat[i] = Heat[i];
@@ -436,6 +441,11 @@ namespace AntSim
         LampPower = heating ? math::saturate((target + 0.3f - spot) * 0.8f) * LampOn() : 0.0f;
         if (LightMode == HabitatLight::Red && heating) LampPower = math::saturate((target + 0.3f - spot) * 0.8f); // Rotlicht wärmt
         float r2 = math::max(1.0f, lamp.half.x * lamp.half.x * 0.5f);
+        // Heizmatte außen an der linken Scheibe (Lage wie in Unreal gezeichnet): Tag und Nacht, ihr Regler hält die Matte auf
+        // Wunschwärme. Sie heizt durch das Glas, wo der Boden kühler ist als sie. Braucht kein Licht.
+        const float mat = Settings->heatMat && heatTarget > 0.0f && SeasonDrop < 10.0f ? Settings->matContact * cond : 0.0f;
+        const int my0 = (int)(0.1f * HeatSize.y), my1 = (int)(0.8f * HeatSize.y), mz0 = (int)math::round(0.15f * HeatSize.z), mz1 = HeatSize.z - 1 - mz0;
+        MatPower = 0.0f;
         // Rot-Schwarz-Verfahren im selben Feld: erst "weiße", dann "schwarze" Zellen (stabil, ohne zweites Feld)
         for (int color = 0; color < 2; color++)
         for (int z = 0; z < HeatSize.z; z++)
@@ -457,6 +467,11 @@ namespace AntSim
             {
                 float dx = (x + 0.5f) * HeatCell - lamp.pos.x, dz = (z + 0.5f) * HeatCell - lamp.pos.z;
                 q = lampMax * LampPower * math::exp(-(dx * dx + dz * dz) / r2);
+            }
+            if (mat > 0.0f && x == matX[(size_t)z] && y >= my0 && y <= my1 && z >= mz0 && z <= mz1 && t < target)
+            {
+                sum += mat * target; k += mat;
+                MatPower = math::max(MatPower, math::saturate((target - t) / 4.0f));
             }
             Heat[i] = (t + sum + q) / (1.0f + k); // implizit je Zelle
         }
@@ -486,15 +501,17 @@ namespace AntSim
 
     float Habitat::HumidityAt(const SimWorld& w, int3 cell, bool outside) const
     {
-        float air = w.Ants.Settings->habitat.airHumidity;
-        if (outside) return air;
-        // Gangluft hat die Feuchte der Wände. In einem breiten Schacht liegt keine Wand in den 26 Nachbarn:
+        return outside ? w.Ants.Settings->habitat.airHumidity : NestHumidity(w.Soil, cell, w.Ants.Settings->habitat.airHumidity);
+    }
+    float Habitat::NestHumidity(const SoilSystem& soil, int3 cell, float air)
+    {
+        // Gangluft hat die Feuchte der Wände. In einem breiten Schacht oder einer Kammer liegt keine Wand in den 26 Nachbarn:
         // dann den Boden in den sechs Richtungen suchen (bis 8 Zellen) statt Raumluft anzunehmen.
-        const GridInfo& g = w.Soil.Grid;
-        auto wall = [&](int3 c) { if (!g.InBounds(c)) return false; byte t = w.Soil.Cells[g.Index(c)]; return t == CellType::Soil || t == CellType::Loose; };
-        bool near = false;
-        for (int dz = -1; dz <= 1 && !near; dz++) for (int dy = -1; dy <= 1 && !near; dy++) for (int dx = -1; dx <= 1 && !near; dx++) near = wall(cell + int3(dx, dy, dz));
-        if (near) return math::max(air, w.Soil.Humidity(cell));
+        const GridInfo& g = soil.Grid;
+        auto wall = [&](int3 c) { if (!g.InBounds(c)) return false; byte t = soil.Cells[g.Index(c)]; return t == CellType::Soil || t == CellType::Loose; };
+        bool close = false;
+        for (int dz = -1; dz <= 1 && !close; dz++) for (int dy = -1; dy <= 1 && !close; dy++) for (int dx = -1; dx <= 1 && !close; dx++) close = wall(cell + int3(dx, dy, dz));
+        if (close) return math::max(air, soil.Humidity(cell));
         static const int3 dirs[6] = { int3(1, 0, 0), int3(-1, 0, 0), int3(0, 1, 0), int3(0, -1, 0), int3(0, 0, 1), int3(0, 0, -1) };
         float best = air;
         for (const int3& d : dirs)
@@ -502,7 +519,7 @@ namespace AntSim
             {
                 int3 c = cell + d * k;
                 if (!g.InBounds(c)) break;
-                if (wall(c)) { best = math::max(best, w.Soil.Humidity(c - d)); break; }
+                if (wall(c)) { best = math::max(best, soil.Humidity(c - d)); break; }
             }
         return best;
     }
@@ -510,10 +527,12 @@ namespace AntSim
     /// Winter: Der Raum kühlt um 1 °C je Kolonietag ab (da Silva 2026), bleibt WinterLeft Tage kalt und wird mit 2 °C je Tag wieder warm.
     bool Habitat::YearLeads() const { return world != nullptr && world->Ants.Settings != nullptr && world->Ants.Settings->year.yearOn; }
 
+    float Habitat::WinterTemp() const { return world != nullptr && world->Ants.Settings != nullptr ? world->Ants.Settings->year.winterTemp : 7.0f; }
+
     void Habitat::Season(double days)
     {
         if (YearLeads()) { SeasonDrop = -world->Year.TempOffset; return; } // der Kalender des Jahreslaufs führt
-        float full = math::max(0.0f, roomDay - Settings->winterTemp);
+        float full = math::max(0.0f, roomDay - WinterTemp());
         if (WinterLeft > 0.0f)
         {
             SeasonDrop = math::min(full, SeasonDrop + (float)days);
@@ -588,7 +607,7 @@ namespace AntSim
 
     float Habitat::BroodDryness(int3 cell) const
     {
-        return On ? Settings->broodDry * (1.0f - soilRef->Humidity(cell)) : 0.0f;
+        return On ? Settings->broodDry * (1.0f - NestHumidity(*soilRef, cell, Settings->airHumidity)) : 0.0f;
     }
 
     /// Wache an den Läusen: Wer gerade gemolken hat, bleibt mit etwas Glück eine Weile am Stängel. Solange jemand da ist,
@@ -858,7 +877,7 @@ namespace AntSim
                 Vibration = math::max(Vibration, math::saturate(value));
                 Stress = math::saturate(Stress + 0.1f * math::saturate(value));
                 break;
-            case KeeperAction::Winter: WinterLeft = math::max(0.0f, value); break;
+            case KeeperAction::Winter: WinterLeft = math::max(0.0f, value); winterStop = value <= 0.0f; break;
             case KeeperAction::CleanWaste: WasteRequests++; break;
             case KeeperAction::Aphids:
                 if (value > 0.0f)

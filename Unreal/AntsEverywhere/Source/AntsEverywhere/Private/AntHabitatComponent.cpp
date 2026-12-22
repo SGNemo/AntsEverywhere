@@ -508,7 +508,7 @@ void UAntHabitatComponent::UpdateHabitat(const AntSim::SimWorld& W, bool bXRay, 
 	{
 		Day = bDayNight ? Hb.LampOn() : 1.f;
 		bRed = bDayNight && Hb.LightMode == AntSim::HabitatLight::Red;
-		HeatPower = FMath::Clamp(Hb.LampPower, 0.f, 1.f);
+		HeatPower = FMath::Clamp(Hb.MatPower, 0.f, 1.f);
 	}
 	else
 	{
@@ -538,7 +538,7 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 	const TCHAR* LampText = Day > 0.99f ? TEXT("an") : (Day > 0.01f ? TEXT("dämmert") : TEXT("aus"));
 	if (Hb.On)
 	{
-		S += FString::Printf(TEXT("Licht: %s, Lampe %s, heizt %.0f %%\n"), LightName(Hb.LightMode), bRed ? TEXT("rot") : LampText, Hb.LampPower * 100.f);
+		S += FString::Printf(TEXT("Licht: %s, Lampe %s, heizt %.0f %%, Heizmatte %.0f %%\n"), LightName(Hb.LightMode), bRed ? TEXT("rot") : LampText, Hb.LampPower * 100.f, Hb.MatPower * 100.f);
 		if (!W.Year.On)
 		{
 			S += Hb.IsWinter() ? FString::Printf(TEXT("Winterruhe: noch %.0f Tage (%.1f °C kühler)\n"), Hb.WinterLeft, Hb.SeasonDrop)
@@ -633,7 +633,7 @@ FString UAntHabitatComponent::KeeperHelp()
 		"heizen <°C>         Lampe heizt die Wärmeseite auf so viel °C (0 = Wärme aus)\n"
 		"raum <°C>           Raumtemperatur am Tag\n"
 		"stoeren [0..1]      Klopfen / Deckel öffnen: Alarm, Brut in die Tiefe\n"
-		"winter [Tage]       Winterruhe geben (Standard 90 Tage, 0 = beenden)\n"
+		"winter [0]          Winterruhe geben, Dauer nach dem Jahreskalender (0 = beenden)\n"
 		"abfall              Abfall entfernen\n"
 		"laeuse [0]          Blattläuse auf die Pflanze setzen (0 = alle entfernen)\n"
 		"licht <0..3>        0 Tag/Nacht, 1 immer an, 2 immer aus, 3 Rotlicht\n"
@@ -679,7 +679,7 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 		{
 			// Mit Jahreslauf springt der Kalender auf den Beginn der Abkühlung
 			if (V > 0.f) { W.Year.StartWinter(W); Msg = TEXT("Winterruhe beginnt: der Raum kühlt ab."); }
-			else { Msg = TEXT("Der Jahreslauf beendet die Winterruhe von selbst (oder: ant.keeper vorspulen <tage>)."); }
+			else { W.Year.EndWinter(W); Msg = TEXT("Winterruhe beendet: es wird wieder warm."); }
 			LastKeeper = Msg;
 			return Msg;
 		}

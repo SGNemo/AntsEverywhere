@@ -184,7 +184,7 @@ public:
 							[
 								SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Stören (Klopfen)"), TEXT("stoeren"))]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Winterruhe 90 Tage"), TEXT("winter"), 90.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Winterruhe geben"), TEXT("winter"), 90.f)]
 							]
 							+ SScrollBox::Slot()
 							[

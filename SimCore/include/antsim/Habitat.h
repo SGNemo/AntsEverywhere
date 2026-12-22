@@ -11,6 +11,7 @@
 // Zwei Uhren (ColonyClock): Vorräte je Handlung in Verhaltenszeit, Läuse und Winter in Kolonietagen. Entnommene
 // Mengen sind "je Handlung" (Verhaltenszeit); wer sie der Kolonie gutschreibt, multipliziert selbst mit book.
 #pragma once
+#include <vector>
 #include "antsim/SoilSdf.h"
 #include "antsim/Api.h"
 #include "antsim/umath.h"
@@ -225,6 +226,7 @@ namespace AntSim
         float Care = 1;                       // Pflege der Läuse 0..1 (1 = werden regelmäßig besucht)
         float SeasonDrop = 0;                 // so viele °C ist es wegen Winter gerade kühler
         float WinterLeft = 0;                 // ohne Jahreslauf: Kolonietage Winter, die noch kommen (0 = kein Winter)
+        float MatPower = 0;                   // 0..1, wie stark die Heizmatte gerade heizt
         float LampPower = 0;                  // 0..1, was die Lampe gerade heizt (Thermostat)
         int LightMode = 0;                    // HabitatLight
         bool beyondSugar = false;             // SugarWater2 steht im zweiten Terrarium (AddSugar)
@@ -253,6 +255,8 @@ namespace AntSim
         float NestMean(int3 cell) const;
         /// Relative Luftfeuchte 0..1: draußen Raumluft, im Nest aus der Bodenfeuchte ringsum (SoilWater::Humidity).
         float HumidityAt(const SimWorld& w, int3 cell, bool outside) const;
+        /// Feuchte der Luft im Nest: die der nächsten Wand (bis 8 Zellen), auch mitten in einer Kammer; nie unter `air` (Raumluft).
+        static float NestHumidity(const SoilSystem& soil, int3 cell, float air);
         /// Licht 0..1 (mit Dämmerung). Rotlicht zählt als 0: Wege lernen geht darin nicht.
         float LampOn() const;
         bool IsNight() const { return LampOn() < 0.5f; }
@@ -307,6 +311,8 @@ namespace AntSim
     private:
         SoilSystem* soilRef = nullptr;
         SimWorld* world = nullptr;
+        bool winterStop = false;              // Halter hat den Winter beendet (mit Jahreslauf: Kalender springt aufs Frühjahr)
+        float WinterTemp() const;             // tiefste Temperatur der Winterruhe: year.winterTemp, eine Stelle für alle
         bool YearLeads() const;               // year.yearOn: Winter kommt aus ColonyYear::TempOffset
         Random rng;
         double heatDebt = 0;                  // s Tagesuhr, die das Wärmegitter noch aufholen muss
@@ -323,6 +329,7 @@ namespace AntSim
         void AdvanceDayClock(double seconds);
         void HeatStep(float seconds);
         void HeatRun(double seconds);
+        std::vector<int> matX;                // Wärmezellen an der Heizmatte, je z
         void Season(double days);
         void GrowAphids(double days, double seconds, double book);
         void AddAphid();

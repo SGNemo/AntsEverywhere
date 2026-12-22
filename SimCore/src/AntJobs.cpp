@@ -291,7 +291,7 @@ namespace AntSim
         // zurück und trägt sie nach (BroodMove), wer Beute hat, füttert die Larven solange dort
         bool toStray = strays != 0 && useTasks && awake && !callow && tasks[self].task == Task::Rest && distStray[ci] != Far && !IsCold(c) &&
                        (math::asuint(a.threshold) >> 3) % 100u < (uint)(100.0f * ts.fetchShare) && a.age < p.foragerAge;
-        toStray = toStray || (strays != 0 && useTasks && feeder && hungryCount > 0 && distStray[ci] != Far && (math::asuint(a.threshold) & 1u) != 0);
+        toStray = toStray || (strays == 1 && useTasks && feeder && hungryCount > 0 && distStray[ci] != Far && (math::asuint(a.threshold) & 1u) != 0);
         if (toStray) field = distStray;
         // Hungriges Nest: Ruhende rücken aus der Tiefe zum Eingang vor und warten dort (Mailleux 2011)
         if (forage.on != 0 && self >= 0 && mode == ModeRest && a.state == AntState::Rest && !nurse && !feeder && !toStray)
@@ -321,7 +321,7 @@ namespace AntSim
         int3 larva;
         bool toLarva = false;
         if (hungryCount > 0 && mode == ModeRest && a.state == AntState::Rest && useTasks && self < protein.Length() && protein[self] >= 0.005f &&
-            (distBrood[ci] <= 5 || (strays != 0 && distStray[ci] <= 5)) && HungryLarva(c, larva))
+            (distBrood[ci] <= 5 || (strays == 1 && distStray[ci] <= 5)) && HungryLarva(c, larva))
         {
             float3 v = float3(larva) - float3(c);
             float far = math::length(v);

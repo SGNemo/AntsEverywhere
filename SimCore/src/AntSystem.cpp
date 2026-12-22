@@ -34,7 +34,7 @@ namespace AntSim
         queueBrood = NativeArray<int>(qn);
         queuePupa = NativeArray<int>(qn);
         queueStray = NativeArray<int>(qn);
-        queueLen = NativeArray<int>(5);
+        queueLen = NativeArray<int>(6); // 5 Schlangen, dann Zahl der Eier und Larven unter der verstreuten Brut
         CrowdGrid = AntSim::CrowdGrid::Create(g);
         Crowd = NativeArray<int>(CrowdGrid.Count());
         Chambers = NativeArray<float4>(MaxChambers);
@@ -408,7 +408,7 @@ namespace AntSim
             j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;
             j.fill = soil->Fill; if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture;
             j.lapse = World != nullptr ? math::max(1.0f, World->Clock.timeLapse) : 1.0f;
-            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.strays = (byte)(queueLen[4] > 0 ? 1 : 0);
+            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.strays = (byte)(queueLen[4] <= 0 ? 0 : queueLen[5] > 0 ? 1 : 2);
             j.roleAge = (byte)(World != nullptr && s->year.yearOn ? 1 : 0);
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
             if (j.digBook > 1.0f && TaskCount.IsCreated())

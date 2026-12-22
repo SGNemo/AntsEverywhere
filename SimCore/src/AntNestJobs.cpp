@@ -442,7 +442,8 @@ namespace AntSim
             bool done = inf.y >= 0.85f * inf.x && shapes[k].w >= 0.6f;
             bool room = inf.z + 4.0f * p.broodVolume <= inf.y || k == pk;
             float depth = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y;
-            if (!done || !room || depth < p.chamberMinDepth) continue;
+            // die jetzige bleibt im Vergleich, auch wenn sie gerade voll ist oder erweitert wird: sonst springt die Wahl hin und her
+            if (((!done || !room) && k != pk) || depth < p.chamberMinDepth) continue;
             // gleich warm: lieber die tiefere (sicherer, feuchter)
             float miss = math::abs((habitat != nullptr ? habitat->GroundTemperature(int3(ch.xyz())) : AntUtil::Temperature(p, depth, time)) - p.pupaTemp) - 0.002f * depth;
             if (habitat != nullptr) miss += habitat->BroodDryness(int3(ch.xyz())); // ins Feuchte
@@ -557,20 +558,24 @@ namespace AntSim
             }
             else if (which == 4)
             {
-                //    zu Eiern und Larven, die noch am alten Platz liegen (nach einem Umzug der Königin): von dort holen Ammen sie nach
+                //    zu Brut, die noch am alten Platz liegt (Umzug der Königin, Wechsel der Puppenkammer): von dort holen Ammen sie nach.
+                //    Puppen in der Brutkammer zählen nicht: dort sind immer Ammen, die sie selbst sehen.
                 Reset(distStray, queueStray, 4);
-                int n = 0;
+                int n = 0, young = 0;
                 for (int b = 0; b < brood.Length(); b++)
                 {
                     const Brood& br = brood[b];
-                    if ((br.stage != Brood::Egg && br.stage != Brood::Larva) || br.carrier != 0 || !grid.InBounds(br.cell)) continue;
+                    if (br.stage == Brood::None || br.carrier != 0 || !grid.InBounds(br.cell)) continue;
                     if (!TaskRules::BroodMisplaced(br.stage, br.cell, warm != 0, chambers, shapes, pk) || !Air(br.cell)) continue;
+                    if (br.stage == Brood::Pupa && ChamberUtil::Inside(br.cell, chambers[0], shapes[0])) continue;
+                    young += br.stage != Brood::Pupa;
                     int qi = grid.Index(br.cell);
                     if (distStray[qi] == 0 || n >= queueStray.Length()) continue;
                     distStray[qi] = 0;
                     queueStray[n++] = qi;
                 }
                 queueLen[4] = n > 0 ? Bfs(distStray, queueStray, n) : 0;
+                queueLen[5] = young;
             }
             else
             {
