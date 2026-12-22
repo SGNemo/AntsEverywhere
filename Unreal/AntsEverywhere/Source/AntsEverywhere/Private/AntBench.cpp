@@ -1,6 +1,7 @@
 #include "AntBench.h"
 #include "AntTerrarium.h"
 #include "AntCameraPawn.h"
+#include "AntPlayerController.h"
 #include "Ants/AntCreaturesComponent.h"
 
 #include "Engine/Engine.h"
@@ -118,6 +119,8 @@ void UAntBenchSubsystem::Arm(int32 Ants, bool bQuitAfter)
 
 void UAntBenchSubsystem::Begin(AAntTerrarium* T)
 {
+	AAntPlayerController::LeaveIntro(GetWorld()); // Startmenü oder Film würden mitgemessen
+	T->bFoundingStart = false;
 	OldAnts = T->AntCount;
 	OldNest = T->NestNumber;
 	bOldGrows = T->bColonyGrows;

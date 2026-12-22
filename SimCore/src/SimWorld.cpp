@@ -56,7 +56,7 @@ namespace AntSim
                 Soil.ScheduleHeightMap();
             Motion.Food.Bio = Bio; Motion.Food.World = this; // Energiebilanz je Tier (Nutrition, bioOn)
             Motion.ScheduleTick(TickSeconds, &Ants, &Soil);
-            Ants.Traffic = Motion.Traffic; Ants.TrafficGrid = Motion.TrafficGrid; Ants.TrafficP = Motion.TrafficP();
+            Ants.Traffic = Motion.Traffic; Ants.TrafficGrid = Motion.TrafficGrid; Ants.TrafficP = Motion.TrafficP(); Ants.TrafficF = Motion.Flow();
             // Hunger und Futter aus der Bewegungsschicht an das Verhalten (Futtersuche, Rekrutierung)
             Ants.Food = Motion.Food.Food;
             Ants.FoodSources = Motion.Food.Sources;

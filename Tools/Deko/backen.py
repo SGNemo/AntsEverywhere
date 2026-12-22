@@ -795,4 +795,5 @@ def main():
     print({n: len(c) for n, c in solids})
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -337,6 +337,11 @@ namespace AntSim
         AntSim::TrafficGrid TrafficGrid{};
         NativeArray<byte> Traffic;
         NativeArray<int> trafficAt;
+        /// Gegenverkehr: zuletzt gezählte Ameise je Feld und Laufrichtung je Ameise (Traffic.h, TrafficFlow).
+        NativeArray<int> trafficWho;
+        NativeArray<float2> trafficDir;
+        TrafficFlow Flow() const { TrafficFlow f; f.who = trafficWho; f.at = trafficAt; f.dir = trafficDir; return f; }
+        void DisposeTraffic();
         TrafficParams TrafficP() const;
         NativeArray<AntBody> Bodies;
         /// Ernährung, Futter-Teilen und gegenseitiges Putzen (deterministisch im Tick).

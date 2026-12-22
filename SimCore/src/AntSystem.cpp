@@ -385,7 +385,7 @@ namespace AntSim
                 j.habitat = &World->Habitat;
                 j.foodReach = World->Habitat.Item(HabitatItem::SugarWater).reach;
             }
-            j.traffic = Traffic; j.trafficGrid = TrafficGrid; j.tp = TrafficP;
+            j.traffic = Traffic; j.trafficGrid = TrafficGrid; j.tp = TrafficP; j.flow = TrafficF;
             if (foodOn && World != nullptr && World->Motion.Food.Settings != nullptr && World->Motion.Food.Settings->bioOn) 
             {
                 j.protein = World->Motion.Food.Protein;
