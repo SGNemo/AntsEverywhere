@@ -96,7 +96,7 @@ namespace AntSim
             a.state = AntState::Explore; // draußen wird nicht geruht: zurück ins Nest, notfalls den Eingang freiräumen
         else if (a.state == AntState::Explore && (tasksOn == 0 || tasks[i].task == Task::Rest))
         {
-            float stop = digDemand <= 0.0f ? 20.0f * p.stopRate : p.stopRate;
+            float stop = Demand(a.cell) <= 0.0f ? 20.0f * p.stopRate : p.stopRate;
             // Mit Aufgabenwahl: wer keine Grab-Aufgabe hat (nach dem Ablegen, nach dem Hereinkommen), geht bald ruhen –
             // außer sie ist eingeschlossen und muss sich freigraben
             int ei = grid.Index(a.cell);
@@ -237,7 +237,8 @@ namespace AntSim
                 return;
             }
         }
-        else if (ShouldDrop(a, c, ci))
+        // Nur wer wirklich trägt: sonst legen Suchende ohne Grab-Aufgabe draußen Körner ab, die es nie gab
+        else if (a.state == AntState::Carry && ShouldDrop(a, c, ci))
         {
             intent.action = AntIntent::Drop;
             intent.target = ci;
@@ -303,11 +304,11 @@ namespace AntSim
         bool onTrail = trailPher[ci] > 0.05f;
         bool atSurface = AtSurface(c);
         // Heimweg: Ameisen merken sich, wo der Nesteingang liegt (Wegintegration) und laufen draußen dorthin zurück.
-        float3 toNest = math::normalizesafe(grid.Toward(c, float3(nestEntrance)) - float3(c));
+        float3 toNest = math::normalizesafe(grid.Toward(c, float3(doors.Home(grid, c, a.threshold))) - float3(c));
         // Leiche hinaustragen: draußen zum Abfallhaufen, gibt es noch keinen, weg vom Eingang.
         bool hasMidden = mode == ModeCorpse && midden.IsCreated() && midden[0].w > 0.0f;
         float3 toMidden = hasMidden ? math::normalizesafe(grid.Toward(c, midden[0].xyz()) - float3(c)) : float3::zero();
-        bool farEnough = math::length(float2((c - nestEntrance).xz())) >= p.middenMinDist;
+        bool farEnough = math::length(float2((c - doors.Near(grid, c)).xz())) >= p.middenMinDist;
         // Futtersuche: Ziel ist die gemerkte Futterstelle, sonst das Futter, wenn sie es schon riecht.
         float3 toFood = float3::zero();
         float foodPull = 0.0f;
@@ -538,7 +539,7 @@ namespace AntSim
             return (stuck || a.carryTime > 3.0f * p.maxCarryTime) && a.rng.NextFloat() < 0.2f;
         }
         if (a.carryTime > p.maxCarryTime) return a.rng.NextFloat() < 0.2f;
-        float dist = math::length(float2((c - nestEntrance).xz()));
+        float dist = math::length(float2((c - doors.Near(grid, c)).xz()));
         if (dist < p.middenMinDist) return false;
         float prob = p.middenDrop;
         if (midden.IsCreated() && midden[0].w > 0.0f && math::length((float3(c) - midden[0].xyz()).xz()) < 8.0f)
@@ -661,7 +662,7 @@ namespace AntSim
     int AntDecideJob::ChooseDigTarget(Ant& a, int3 c, int ci, bool worker)
     {
         bool outside = AtSurface(c);
-        bool tunnels = worker && digDemand > 0.0f;
+        bool tunnels = worker && Demand(c) > 0.0f;
 
         int4 nearChambers = int4(-1, -1, -1, -1);
         int nearCount = 0;
@@ -703,7 +704,7 @@ namespace AntSim
             // Draußen wird nicht gegraben (sonst entsteht ein Krater). Ausnahme: ein zugerutschter Eingang,
             // dort liegen lose Körner und es riecht nach Grabduft.
             if (outside && worker && t == CellType::Loose && HasAirFace(n) &&
-                math::lengthsq(float2(n.xz() - nestEntrance.xz())) > p.entranceClear * p.entranceClear)
+                math::lengthsq(float2(n.xz() - doors.Near(grid, c).xz())) > p.entranceClear * p.entranceClear)
             {
                 // Bauen draußen (Khuong 2016): lose Krümel werden mit Rate khPick / n aufgehoben – einzelne eher,
                 // aus dichten Haufen kaum. Zusammen mit dem Ablegen (steigt mit n) entstehen Haufen, Wälle und Pfeiler.
@@ -714,7 +715,7 @@ namespace AntSim
                 continue;
             }
             if (outside && (t == CellType::Soil ||
-                (digPher[ni] + digPher[ci] < 0.1f && math::lengthsq(float2(n.xz() - nestEntrance.xz())) > p.entranceClear * p.entranceClear))) continue;
+                (digPher[ni] + digPher[ci] < 0.1f && math::lengthsq(float2(n.xz() - doors.Near(grid, c).xz())) > p.entranceClear * p.entranceClear))) continue;
             // nur Körner, die frei liegen (mindestens eine offene Seite) – man gräbt von der Wand aus
             if (!HasAirFace(n)) continue;
             float moist = DigMoistureFactor(moisture[ni]);
@@ -752,7 +753,7 @@ namespace AntSim
             // Alte Gangwände riechen nicht mehr, dort entsteht nur selten ein neuer Seitengang.
             // Solange das Nest noch nicht tief ist, entstehen kaum Seitengänge: erst runter, dann in die Breite.
             float localPher = p.branchChance * (1.0f - 0.8f * deepen) + p.digPheromoneBoost * math::max(digPher[ci], digPher[ni]);
-            float prob = p.digChance * a.eagerness * localPher * moist * crowdFactor * digDemand;
+            float prob = p.digChance * a.eagerness * localPher * moist * crowdFactor * Demand(c);
             prob *= math::exp(p.forwardDig * facing); // genau vor dem Kopf am liebsten
             // Neigung: echte Gänge laufen meist schräg nach unten, selten senkrecht, fast nie nach oben.
             float sl = dir.y - math::lerp(p.slope, p.deepSlope, deepen);
@@ -856,10 +857,10 @@ namespace AntSim
             a.surfaceSteps++;
             if (a.surfaceSteps < p.minSurfaceSteps) return false; // erst ein Stück vom Eingang weg tragen
             // nicht direkt neben dem Eingang ablegen, sonst rutscht der Hügel in den Schacht (Lasius bauen einen Ringwall)
-            float2 fromEntrance = float2(c.xz() - nestEntrance.xz());
+            float2 fromEntrance = float2(c.xz() - doors.Near(grid, c).xz());
             float farAway = math::smoothstep(p.entranceClear, 2.0f * p.entranceClear, math::length(fromEntrance));
             // Aushub liegt meist ungleichmäßig, eher auf einer Seite (Richtung fest je Nest)
-            float dumpAng = (float)(math::hash(nestEntrance) & 1023u) / 1023.0f * 2.0f * math::PI_F;
+            float dumpAng = (float)(math::hash(doors.Near(grid, c)) & 1023u) / 1023.0f * 2.0f * math::PI_F;
             float side = math::dot(math::normalizesafe(fromEntrance), float2(math::cos(dumpAng), math::sin(dumpAng)));
             farAway *= math::saturate((1.0f + p.dumpSide * side) / (1.0f + p.dumpSide));
             if (farAway <= 0.0f || a.rng.NextFloat() > farAway) return false;

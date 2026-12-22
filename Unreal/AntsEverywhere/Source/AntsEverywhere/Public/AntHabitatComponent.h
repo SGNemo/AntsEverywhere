@@ -18,6 +18,7 @@ class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class ASpotLight;
 namespace AntSim { class SimWorld; }
 
 UCLASS(ClassGroup = (AntsEverywhere), meta = (BlueprintSpawnableComponent))
@@ -80,7 +81,7 @@ private:
 		TArray<UStaticMeshComponent*> Rim;
 		FVector Ue = FVector::ZeroVector; // Mitte auf Höhe des Sandes (Unreal, relativ)
 		float OuterR = 0.9f, InnerR = 0.8f, RimUp = 0.1f, Depth = 0.3f, Fill = 1.f;
-		float LiquidTop = 0.f;            // > 0: Höhe der Flüssigkeit (relativ) aus der Simulation
+		bool bLevel = false;              // Maße aus der Simulation: volle Flüssigkeit steht genau auf Sandhöhe
 	};
 	UStaticMeshComponent* AddPart(const TCHAR* Name, UStaticMesh* Mesh, UMaterialInterface* Mat, bool bShadow = true);
 	UMaterialInterface* LoadMat(const TCHAR* Name, const FLinearColor& Fallback);
@@ -108,9 +109,17 @@ private:
 	FString CachedText;
 	FString LastKeeper;
 	FDish Sugar, Water;
+	FDish Sugar2;               // Zuckerschale im zweiten Terrarium (SugarWater2), sonst unsichtbar
+	bool bSugar2 = false;
+	/// Zweite Lampe über dem angesteckten Terrarium: Kopie der ersten, um den Abstand der Terrarien versetzt.
+	TWeakObjectPtr<ASpotLight> Lamp2;
+	void UpdateLamp2(const AntSim::SimWorld& World);
 	FVector ProteinUe = FVector::ZeroVector, PlantUe = FVector::ZeroVector;
 	float PlateR = 0.6f, StemR = 0.15f;
 	float ProteinFill = 1.f;
+	TArray<float> PreyShown;    // je Platz: zuletzt gezeigter Zustand
+	bool bRoomSearched = false;
+	float RoomBase = 0.1f, RoomLast = -1.f;
 	float HeatSideSign = -1.f;  // -1 = Wärmeseite links (Sim -x), +1 rechts
 	float HeatPower = 0.3f;     // 0..1 Glimmen der Heizmatte
 	/// Ausgangs-Helligkeit/-Farbe je Licht (beim ersten Fund gemerkt), damit Tag/Nacht und Röntgen nur skalieren.
@@ -125,8 +134,11 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Mids;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> AllParts;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Plate;
-	/// Beutestücke auf dem Teller (je Platz in Habitat::PreyItems eins; ohne Habitat nur das erste als Insektenstück).
+	/// Beutetiere auf dem Teller: je Platz in Habitat::PreyItems mehrere Teile (ohne Habitat nur das erste Tier).
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Prey;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> PreyMats;
+	/// Zimmer-Hintergrund, dunkelt nachts und bei Rotlicht mit ab.
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RoomMid;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> PlantStem;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> PlantLeaves;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> HeatMat;

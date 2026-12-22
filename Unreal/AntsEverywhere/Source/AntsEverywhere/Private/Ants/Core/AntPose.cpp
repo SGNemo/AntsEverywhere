@@ -42,6 +42,26 @@ namespace AntVis
         AP_Push(f, p, a, dir, u, float3(thick, thick, m::max(len, 1e-4f)), data);
     }
 
+    /// Ist an diesem Punkt (Sim-Koordinaten) Boden/Glas? Über dem Terrarium ist Luft.
+    static bool AP_Solid(const AntSim::SimWorld& w, float3 p)
+    {
+        const AntSim::GridInfo& g = w.Soil.Grid;
+        int3 c = g.WorldToCell(p);
+        if (c.y >= g.size.y) return false;
+        if (!g.InBounds(c)) return true;
+        return w.Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
+    }
+
+    /// Freie Strecke von p in Richtung dir (Schritt 0,25 mm, höchstens maxD), mit kleinem Rand (die Sand-Oberfläche
+    /// ist geglättet und liegt etwas vor der Zellgrenze).
+    static float AP_FreeRun(const AntSim::SimWorld& w, float3 p, float3 dir, float maxD)
+    {
+        const float step = 0.025f, margin = 0.025f;
+        for (float d = step; d <= maxD; d += step)
+            if (AP_Solid(w, p + dir * (d + margin))) return d - step;
+        return maxD;
+    }
+
     void PoseFrame::Clear()
     {
         for (auto& l : list) l.clear();
@@ -218,8 +238,32 @@ namespace AntVis
                 AP_Push(f, Part::QueenHead, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::QueenMesosoma, b.thorax, fwdG, up, float3(s), data);
                 AP_Push(f, Part::Petiole, b.thorax - fwdG * 0.115f * s + up * 0.006f * s, fwdG, up, float3(s * 1.15f), data);
-                float3 gq = b.thorax - fwdG * (0.262f * s + 0.168f * 1.45f * s * (sl - 1.0f) * 0.5f) + up * 0.004f * s;
-                AP_Push(f, Part::QueenGaster, pivot + bend(gq - pivot), fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
+                // Hinterleib der Königin: ohne Kropf-Dehnung und etwas kleiner/tiefer, damit er in engen Kammern nicht
+                // durch die Wand ragt (Kollision rechnet mit dem Arbeiterinnen-Körper, Ride 0,05·s)
+                const float qg = 0.88f;
+                float3 gq = b.thorax - fwdG * (0.262f * s * (0.5f + 0.5f * qg)) - up * 0.010f * s;
+                float3 gPos = pivot + bend(gq - pivot), gFwd = fwdGa;
+                if (a.world != nullptr)
+                {
+                    // Einpassen: der Hinterleib knickt am Stielchen zur Seite (±25°/±50°), wenn er sonst durch die
+                    // Kammerwand ragen würde; Prüfpunkte an Spitze und Flanken
+                    const float3 rel = gPos - pivot;
+                    const float L = m::length(rel) + 0.11f * s, R = 0.085f * s;
+                    auto fits = [&](float3 dir) {
+                        float3 sdv = m::normalizesafe(m::cross(up, dir), side);
+                        float3 mid = pivot - dir * (L * 0.55f);
+                        return !AP_Solid(*a.world, pivot - dir * L) && !AP_Solid(*a.world, mid + sdv * R) && !AP_Solid(*a.world, mid - sdv * R)
+                            && !AP_Solid(*a.world, mid - up * (R * 0.8f));
+                    };
+                    static const float tryYaw[5] = { 0.0f, 0.436f, -0.436f, 0.873f, -0.873f };
+                    for (float ty : tryYaw)
+                    {
+                        float c0 = std::cos(ty), s0 = std::sin(ty);
+                        float3 dir = m::normalizesafe(gFwd * c0 + m::cross(up, gFwd) * s0, gFwd);
+                        if (fits(dir)) { gFwd = dir; gPos = pivot - dir * m::length(rel); break; }
+                    }
+                }
+                AP_Push(f, Part::QueenGaster, gPos, gFwd, upGa, float3(s * qg), data);
             }
             else
             {
@@ -325,7 +369,7 @@ namespace AntVis
 
     // ------------------------------------------------------------------ Brut und Honig
 
-    void AddBrood(PoseFrame& f, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll, float sizeMul)
+    void AddBrood(PoseFrame& f, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll, float sizeMul, float maxLen)
     {
         float3 fwd(std::sin(yaw), 0.0f, std::cos(yaw));
         float3 up = m::normalizesafe(float3(std::cos(yaw) * roll, 1.0f, -std::sin(yaw) * roll), float3(0, 1, 0));
@@ -340,12 +384,12 @@ namespace AntVis
         else if (stage == AntSim::Brood::Larva)
         {
             // wächst vom Schlüpfen (~0,6 mm) bis zur Verpuppung (~3 mm)
-            float len = (0.06f + 0.24f * m::saturate(ageFrac) * (0.9f + 0.2f * rnd)) * (1.0f + (sizeMul - 1.0f) * m::saturate(ageFrac));
-            AP_Push(f, Part::Larva, floorPos + float3(0, len * 0.30f, 0), fwd, up, float3(len), data);
+            float len = m::min(maxLen, (0.06f + 0.21f * m::saturate(ageFrac) * (0.9f + 0.2f * rnd)) * (1.0f + (sizeMul - 1.0f) * m::saturate(ageFrac)));
+            AP_Push(f, Part::Larva, floorPos + float3(0, len * 0.24f, 0), fwd, up, float3(len), data);
         }
         else if (stage == AntSim::Brood::Pupa)
         {
-            float len = 0.32f * (0.94f + 0.12f * rnd) * sizeMul;
+            float len = m::min(maxLen, 0.32f * (0.94f + 0.12f * rnd) * sizeMul);
             float3 c = floorPos + float3(0, len * 0.18f, 0);
             AP_Push(f, Part::Cocoon, c, fwd, up, float3(len), data);
             if (ageFrac > 0.97f)
@@ -488,6 +532,7 @@ namespace AntVis
             if (cut.IsCut(g.WorldToCell(b.thorax), g.size)) continue;
             AntLook look;
             look.body = &b;
+            look.world = &w;
             look.joints = haveRig && rig.Detail[i] != 0 ? &rig.Joints[i * AntSim::RigLayout::JointsPerAnt] : nullptr;
             look.state = a.state;
             look.gaitMode = gait.Length() > i ? gait[i].mode : 0;
@@ -567,9 +612,31 @@ namespace AntVis
                 // Jahreslauf (Paket J): Fortschritt nach Wärmesumme; Geschlechtstier-Brut ist deutlich größer
                 const AntSim::BroodBio& bb = w.Year.Brood[bi];
                 ageFrac = bb.progress;
-                sizeMul = bb.caste == AntSim::Caste::Gyne ? 1.9f : bb.caste == AntSim::Caste::Male ? 1.3f : 1.0f;
+                // größer, aber gedeckelt: Brut liegt in Häufchen dicht an der Kammerwand (sonst ragt sie im Röntgen heraus)
+                sizeMul = bb.caste == AntSim::Caste::Gyne ? 1.5f : bb.caste == AntSim::Caste::Male ? 1.2f : 1.0f;
             }
-            AddBrood(out, br.stage, pos, bi * 2.39996f, ageFrac, food, (unsigned)bi, roll, sizeMul);
+            // In die Kammer einpassen: Längsachse in die Richtung mit der längsten freien Strecke, Mitte dorthin
+            // schieben, Länge darauf begrenzen, von nahen Wänden wegrücken (sonst ragt Brut im Röntgen aus der Kammer)
+            float yaw = bi * 2.39996f, maxLen = 1e9f;
+            if (br.stage != AntSim::Brood::Egg)
+            {
+                const float3 probe = pos + float3(0, 0.03f, 0);
+                float best = -1.0f, bestYaw = yaw, dF = 0, dB = 0;
+                for (int q = 0; q < 8; q++)
+                {
+                    float y = yaw + q * 0.3926991f; // 22,5°-Schritte (Achse: 180° reichen)
+                    float3 d(std::sin(y), 0.0f, std::cos(y));
+                    float f1 = AP_FreeRun(w, probe, d, 0.3f), f2 = AP_FreeRun(w, probe, -d, 0.3f);
+                    if (f1 + f2 > best + 0.02f) { best = f1 + f2; bestYaw = y; dF = f1; dB = f2; }
+                }
+                yaw = bestYaw;
+                float3 ax(std::sin(yaw), 0.0f, std::cos(yaw)), sd(ax.z, 0.0f, -ax.x);
+                pos = pos + ax * m::clamp((dF - dB) * 0.5f, -0.1f, 0.1f);
+                maxLen = m::max(0.05f, best * 0.95f);
+                float sL = AP_FreeRun(w, probe, sd, 0.08f), sR = AP_FreeRun(w, probe, -sd, 0.08f);
+                pos = pos + sd * m::clamp((sL - sR) * 0.5f, -0.04f, 0.04f);
+            }
+            AddBrood(out, br.stage, pos, yaw, ageFrac, food, (unsigned)bi, roll, sizeMul, maxLen);
         }
 
         // Tote: liegen auf der Seite, auf dem Abfallhaufen eng beieinander (Spirale je Zelle)
@@ -704,11 +771,34 @@ namespace AntVis
         // Blattläuse am Stängel der Pflanze (Paket H): sitzen auf der Stängel-Oberfläche, Rücken nach außen,
         // Kopf zum Stängel hinab (saugen mit dem Rüssel nach unten gerichtet); junge Läuse kleiner
         const auto& aphids = w.Habitat.Aphids;
+        bool hasStem = false;
+        float3 stemAxis(0, 0, 0);
+        float stemR = 0.0f;
+        if (w.Habitat.Items.Length() >= AntSim::HabitatItem::Plant)
+        {
+            const AntSim::HabitatItem& pl = w.Habitat.Item(AntSim::HabitatItem::Plant);
+            if (pl.kind == AntSim::HabitatItem::Plant)
+            {
+                hasStem = true;
+                stemAxis = g.origin + float3(pl.pos.x + 0.5f, 0.0f, pl.pos.z + 0.5f) * g.cell; // wie CellToUe
+                stemR = m::max(0.05f, pl.half.x * g.cell);
+            }
+        }
         for (int k = 0; k < aphids.Length(); k++)
         {
             const AntSim::Aphid& ap = aphids[k];
             if (!ap.alive || cut.IsCut(ap.cell, g.size)) continue;
             float3 nrm = m::normalizesafe(ap.normal, float3(0, 1, 0));
+            // auf der Oberfläche des Stängels sitzen: Achse und Radius wie UAntHabitatComponent (Item(Plant), StemR)
+            float3 seat = g.Center(ap.cell) - nrm * (0.5f * g.cell);
+            if (hasStem)
+            {
+                float3 c = g.Center(ap.cell);
+                float3 rad(c.x - stemAxis.x, 0.0f, c.z - stemAxis.z);
+                float3 dir = m::normalizesafe(rad, float3(nrm.x, 0.0f, nrm.z));
+                seat = float3(stemAxis.x, c.y, stemAxis.z) + dir * stemR;
+                nrm = dir;
+            }
             float3 down = float3(0, -1, 0) - nrm * m::dot(float3(0, -1, 0), nrm);
             float3 fwd = m::normalizesafe(down, m::normalizesafe(m::cross(nrm, float3(1, 0, 0)), float3(0, 0, 1)));
             // etwas gedreht je Laus, damit die Kolonie nicht wie ausgerichtet wirkt
@@ -716,7 +806,6 @@ namespace AntVis
             float3 sideA = m::cross(nrm, fwd);
             fwd = m::normalizesafe(fwd * std::cos(tw) + sideA * std::sin(tw), fwd);
             float size = 0.16f * m::clamp(0.45f + 0.55f * ap.ageDays / AntSim::Habitat::AphidAdultDays, 0.45f, 1.0f);
-            float3 seat = g.Center(ap.cell) - nrm * (0.5f * g.cell);
             AddAphid(out, seat, fwd, nrm, size, (unsigned)k, m::saturate(ap.drop / 0.15f));
         }
 

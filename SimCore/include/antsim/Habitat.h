@@ -11,6 +11,7 @@
 // Zwei Uhren (ColonyClock): Vorräte je Handlung in Verhaltenszeit, Läuse und Winter in Kolonietagen. Entnommene
 // Mengen sind "je Handlung" (Verhaltenszeit); wer sie der Kolonie gutschreibt, multipliziert selbst mit book.
 #pragma once
+#include "antsim/SoilSdf.h"
 #include "antsim/Api.h"
 #include "antsim/umath.h"
 #include "antsim/Native.h"
@@ -185,6 +186,8 @@ namespace AntSim
 
         // ---- Futter und Wasser ----
         HabitatItem& Item(int kind) const { return Items[kind - 1]; }
+        /// Teller, Schalen und Stängel, wie die Umgebung sie zeichnet (für Körper und Beine).
+        void Shapes(std::vector<SolidShape>& out) const;
         /// Zuckerschale in Reichweite, die nicht leer ist (SugarWater oder SugarWater2), sonst 0.
         int SugarAt(int3 cell) const;
         /// Kann eine Ameise in Zelle c an den Gegenstand kommen (Rand der Schale, Teller, Stängelfuß)?

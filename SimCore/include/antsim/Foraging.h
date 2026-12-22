@@ -119,7 +119,7 @@ namespace AntSim
         byte on = 0;
         ForagingSettings s;
         GridInfo grid{};
-        int3 entrance;
+        NestDoors doors;
         float dt = 0.0f;
         float light = 1.0f;         // 0 = dunkel, 1 = hell (Wegelernen)
         float weather = 1.0f;       // 0..1 aus der Temperatur draußen

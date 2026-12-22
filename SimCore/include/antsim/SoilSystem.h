@@ -81,6 +81,9 @@ namespace AntSim
         NativeArray<byte> Fill;
         /// Ursprüngliche Geländehöhe je Spalte (ändert sich nie).
         NativeArray<int> InitialHeight;
+        /// Genaue Höhe des Startgeländes je Säule in Zellen (ungerundet, nur zum Zeichnen): solange eine Säule oben
+        /// unberührt ist, legt SurfaceNetsJob die Oberfläche hierhin statt auf die 1-mm-Stufen. 0 = keine Angabe.
+        NativeArray<float> StartSurface;
         /// 1 = Chunk muss neu gezeichnet werden (setzt die Darstellung wieder auf 0).
         NativeArray<byte> ChunkDirty;
         /// > 0 = in diesem Chunk ist gerade etwas in Bewegung.

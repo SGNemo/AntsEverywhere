@@ -105,7 +105,7 @@ public:
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[Button(TEXT("Bedienfeld ein-/ausklappen (Tab)"), [this] { PC->bCollapsed = !PC->bCollapsed; })]
-					+ SVerticalBox::Slot().AutoHeight()
+					+ SVerticalBox::Slot().FillHeight(1.f) // höchstens bis zum Bildrand, der Rest scrollt
 					[
 						SNew(SBox).Visibility_Lambda([this] { return PC.IsValid() && PC->bCollapsed ? EVisibility::Collapsed : EVisibility::Visible; })
 						[
@@ -185,6 +185,10 @@ public:
 								SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Stören (Klopfen)"), TEXT("stoeren"))]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Winterruhe 90 Tage"), TEXT("winter"), 90.f)]
+							]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Winter beenden"), TEXT("winter"), 0.f)]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Abfall entfernen"), TEXT("abfall"))]
 							]
@@ -195,6 +199,21 @@ public:
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Vorräte können ausgehen"), TEXT("endlos"), 0.f)]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("30 Tage vorspulen"), TEXT("vorspulen"), 30.f)]
 							]
+
+							+ SScrollBox::Slot()[Title(TEXT("Zweites Terrarium"))]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Anstecken (Schlauch)"), [this] { PC->AttachTerrarium(); }, [this] { return T() && T()->IsConnected(); })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Erstes"), [this] { PC->ViewTerrarium(0); }, [this] { return PC.IsValid() && PC->ShownTerrarium == 0; })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Zweites"), [this] { PC->ViewTerrarium(1); }, [this] { return PC.IsValid() && PC->ShownTerrarium == 1; })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Beide"), [this] { PC->ViewTerrarium(2); }, [this] { return PC.IsValid() && PC->ShownTerrarium == 2; })]
+							]
+							+ SScrollBox::Slot()[Label([this] {
+								if (!T()) return FString();
+								return T()->IsConnected() ? FString(TEXT("Dieselbe Kolonie in beiden Terrarien. T wechselt die Ansicht. Ein Neustart steckt es wieder ab."))
+								                          : FString(TEXT("Steckt rechts ein zweites Terrarium an. Deine Ameisen laufen durch den Schlauch und breiten sich aus."));
+							}, 8)]
 
 							+ SScrollBox::Slot()[Title(TEXT("Boden"))]
 							+ SScrollBox::Slot()
@@ -237,7 +256,7 @@ public:
 								SNew(SBox).Visibility_Lambda([this] { return PC.IsValid() && PC->bShowHelp ? EVisibility::Visible : EVisibility::Collapsed; })
 								[Label([] { return FString(TEXT(
 									"Linke Maustaste ziehen: drehen\nRechte Maustaste ziehen: verschieben\nMausrad: näher/weiter\n"
-									"1-4: Seiten, 5: von oben, Pfeile: weiterdrehen\nLeertaste: Pause, +/-: Zeitraffer\n"
+									"1-4: Seiten, 5: von oben, Pfeile: weiterdrehen\nLeertaste: Pause, +/-: Zeitraffer\nT: erstes, zweites oder beide Terrarien zeigen\n"
 									"P: Duftspuren, X: Röntgen, R: Ansicht zurücksetzen, Tab: Bedienfeld\nEsc: Beenden (im Editor)")); })]
 							]
 						]
@@ -302,10 +321,32 @@ void AAntPlayerController::ResetCamera()
 	AAntTerrarium* T = Terrarium();
 	AAntCameraPawn* C = Cam();
 	if (!T || !C) return;
-	const FVector Size = T->BlockSize();
-	FVector Center = T->BlockCenter();
+	if (!T->IsConnected()) ShownTerrarium = 0;
+	const FVector Size = T->BlockSize(ShownTerrarium);
+	FVector Center = T->BlockCenter(ShownTerrarium);
 	Center.Z = T->GetActorLocation().Z + Size.Z * 0.35f;
-	C->ResetView(Center, FMath::Max(Size.X, Size.Y) * 2.2f);
+	C->ResetView(Center, FMath::Max(Size.X, Size.Y) * (ShownTerrarium == 2 ? 1.6f : 2.2f));
+}
+
+void AAntPlayerController::ViewTerrarium(int32 Which)
+{
+	const AAntTerrarium* T = Terrarium();
+	if (Which != 0 && (!T || !T->IsConnected()))
+	{
+		LastAction = TEXT("Erst das zweite Terrarium anstecken.");
+		return;
+	}
+	ShownTerrarium = FMath::Clamp(Which, 0, 2);
+	ResetCamera();
+}
+
+void AAntPlayerController::AttachTerrarium()
+{
+	AAntTerrarium* T = Terrarium();
+	if (!T) return;
+	FString Msg;
+	if (T->AttachTerrarium(Msg)) ViewTerrarium(2);
+	LastAction = Msg;
 }
 
 void AAntPlayerController::BeginPlay()
@@ -340,6 +381,7 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	AAntTerrarium* T = Terrarium();
 	AAntCameraPawn* C = Cam();
 	if (!C) return;
+	if (T && ShownTerrarium != 0 && !T->IsConnected()) ResetCamera(); // nach einem Neustart steht nur noch das erste da
 	if (T && AntCountSetting == 0) { AntCountSetting = T->AntCount; ResetCamera(); }
 	if (DeltaTime > 0.f) Fps = Fps <= 0.f ? 1.f / DeltaTime : FMath::Lerp(Fps, 1.f / DeltaTime, 0.05f);
 
@@ -362,6 +404,7 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::Up)) C->Rotate(0.f, 10.f);
 	if (WasInputKeyJustPressed(EKeys::Down)) C->Rotate(0.f, -10.f);
 	if (WasInputKeyJustPressed(EKeys::R)) ResetCamera();
+	if (WasInputKeyJustPressed(EKeys::T)) ViewTerrarium((ShownTerrarium + 1) % 3);
 	if (WasInputKeyJustPressed(EKeys::H)) bShowHelp = !bShowHelp;
 	if (WasInputKeyJustPressed(EKeys::Tab)) bCollapsed = !bCollapsed;
 	if (WasInputKeyJustPressed(EKeys::Add) || WasInputKeyJustPressed(EKeys::Equals)) ChangeSpeed(+1);

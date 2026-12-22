@@ -12,7 +12,7 @@ namespace AntSim
         AntSim::Regrid zone = AntSim::Regrid::Blocks(from, to, SoilWater::ZoneBlock), brick = AntSim::Regrid::Blocks(from, to, SoilUtil::WetBrick);
         AntSim::Regrid chunk = AntSim::Regrid::Blocks(from, to, GridInfo::ChunkSize);
         c.Move(Cells); c.Move(Moisture); c.Move(Fill); c.Move(WaterSource); c.Move(moistureTmp);
-        k.Move(columnDirty); k.Move(HeightMap); k.Move(InitialHeight);
+        k.Move(columnDirty); k.Move(HeightMap); k.Move(InitialHeight); k.Move(StartSurface);
         zone.Move(WetZone); zone.Move(SatBlock);
         brick.Move(sourceBrick); brick.Move(satChanged); brick.Move(chunkWet); brick.Move(chunkResult);
         chunk.Move(ChunkDirty); chunk.Move(ChunkActive); chunk.Move(ChunkLayers); chunk.Move(chunkAirLayers);
@@ -96,6 +96,114 @@ namespace AntSim
         Item(HabitatItem::SugarWater2) = it;
         beyondSugar = true;
         BuildDish(soilRef, HabitatItem::SugarWater2, 3.0f, 2);
+    }
+
+    NestDoors AntSystem::Doors() const
+    {
+        NestDoors d;
+        d.main = NestEntrance;
+        d.second = SecondEntrance;
+        if (SecondEntrance.y >= 0) d.settle = TemperatureAt(30.0f) < Settings->tasks.coldCluster + 6.0f ? 0.0f : Settings->connect.connectSettle;
+        return d;
+    }
+
+    bool AntSystem::DigSecondNest(SoilSystem* soil, int x)
+    {
+        int free = -1;
+        for (int k = 1; k < Chambers.Length() && free < 0; k++) if (Chambers[k].w <= 0.0f) free = k;
+        if (free < 0) return false;
+        const int z = 1;
+        int top = grid.size.y - 1;
+        while (top > 0 && soil->IsAir(int3(x, top, z))) top--;
+        int depth = math::min(30, top - 8);
+        if (depth < 10) return false;
+        // wie die Gründungskammer (DigFoundingChamber), nur kleiner: von hier gräbt die Kolonie selbst weiter
+        float4 center = float4((float)x, (float)(top - depth), (float)z, 1.0f + 2.0f + 0.5f);
+        float4 shape = float4(p.chamberRadiusMax, p.chamberHeight + 0.5f, 6.0f, 0.5f);
+        Chambers[free] = center; ChamberShape[free] = shape; ChamberInfo[free] = float4(0.0f, 0.0f, 0.0f, 0.0f);
+        Stats[AntStat::Chambers] = Stats[AntStat::Chambers] + 1;
+        int3 lo, hi;
+        ChamberUtil::Bounds(grid, center, shape, lo, hi);
+        for (int cz = lo.z; cz <= hi.z; cz++)
+        for (int cy = lo.y; cy <= hi.y; cy++)
+        for (int cx = lo.x; cx <= hi.x; cx++)
+            if (ChamberUtil::Inside(int3(cx, cy, cz), center, shape)) soil->Carve(int3(cx, cy, cz));
+        for (int cy = (int)center.y; cy <= top; cy++)
+        for (int cz = 0; cz <= 2; cz++)
+        for (int cx = x - 1; cx <= x + 1; cx++) soil->Carve(int3(cx, cy, cz));
+        for (int cz = 0; cz <= 4; cz++)
+        for (int cx = x - 3; cx <= x + 3; cx++) DigPher[grid.Index(cx, (int)center.y, cz)] = 2.0f;
+        SecondEntrance = int3(x, top + 1, z);
+        return true;
+    }
+
+    void SimWorld::ScheduleSettlers()
+    {
+        constexpr int Every = 10;
+        if (Tick % Every != 3) return;
+        const ConnectSettings& s = Ants.Settings->connect;
+        const GridInfo& g = Soil.Grid;
+        const float dt = Every * TickSeconds;
+        const int3 door = Ants.SecondEntrance;
+        const int n = Ants.Ants.Length();
+        const bool cold = Ants.Doors().settle <= 0.0f;
+        int home = 0, there = 0, moving = 0;
+        for (int i = 1; i < n; i++)
+        {
+            Ant& a = Ants.Ants[i];
+            if (a.state == AntState::Unborn || a.state == AntState::Queen) continue;
+            home++;
+            const int zone = g.Zone((float)a.cell.x);
+            const bool outside = AntUtil::AtSurface(g, Soil.HeightMap, Soil.InitialHeight, a.cell);
+            if (zone == 2) Ants.SecondFound = true;
+            if (cold && zone == 2 && Ants.Orders[i].kind == OrderKind::None && a.state == AntState::Rest)
+            {
+                // Herbst: heim zur Königin, solange sie noch gut laufen können
+                AntOrder back;
+                back.kind = OrderKind::Settle; back.walk = OrderWalk::Field; back.field = OrderField::Out; back.item = 1; back.target = Ants.NestEntrance;
+                back.wait = (float)(i % 120);
+                Ants.Orders[i] = back;
+            }
+            AntOrder& o = Ants.Orders[i];
+            if (o.kind != OrderKind::Settle) { there += zone == 2 && !outside; continue; }
+            const bool homeward = o.item == 1;
+            const int goal = homeward ? 0 : 2;
+            if (zone == goal && !outside) // angekommen: ab jetzt lebt sie hier
+            {
+                o = AntOrder(); a.state = AntState::Rest; there += goal == 2;
+                continue;
+            }
+            there += zone == 2 && !outside;
+            if ((cold && !homeward) || o.time > 1800.0f) { o = AntOrder(); a.state = AntState::Explore; continue; }
+            moving += !homeward;
+            // am Eingang des Ziels: hinunter ins Nest
+            o.field = zone == goal && math::length(float2((a.cell - o.target).xz())) < 6.0f ? OrderField::Rest : OrderField::Out;
+        }
+        Ants.SecondAnts = there;
+        if (Tick % 1200 == 3) // Volumen drüben (wie NestVolumeJob)
+        {
+            int v = 0;
+            for (int z = 0; z < g.size.z; z++)
+            for (int x = g.gapHi; x < g.size.x; x++)
+                for (int y = 0, top = Soil.InitialHeight[x + g.size.x * z] - 2; y < top; y++) v += Soil.Cells[g.Index(x, y, z)] == CellType::Air;
+            Ants.SecondVolume = v;
+        }
+        Ants.settleWait -= dt;
+        if (!Ants.SecondFound || cold || Ants.settleWait > 0.0f || (float)(there + moving) >= s.connectShare * (float)home) return;
+        Ants.settleWait = s.connectEvery;
+        // Wen trifft es: eine Ruhende aus dem Hauptnest, die den Ausgang kennt (keine Jungtiere). Zufall aus Seed und Tick.
+        Random rng(math::hash(uint2(Seed ^ 0x5e771eu, (uint)Tick)) | 1u);
+        for (int t = 0; t < 40; t++)
+        {
+            int i = rng.NextInt(1, n);
+            Ant& a = Ants.Ants[i];
+            if (a.state != AntState::Rest || a.age < Ants.p.nurseAge || g.Zone((float)a.cell.x) != 0 || Ants.Orders[i].kind != OrderKind::None) continue;
+            if (Ants.DistOut[g.Index(a.cell)] == OrderPath::Far) continue;
+            AntOrder o;
+            o.kind = OrderKind::Settle; o.walk = OrderWalk::Field; o.field = OrderField::Out; o.target = door;
+            Ants.Orders[i] = o;
+            break;
+        }
     }
 
     int SimWorld::AntsBeyond() const
@@ -189,6 +297,7 @@ namespace AntSim
                 Soil.Moisture[i] = wet[(size_t)y * gapLo + mx];
             }
             Soil.InitialHeight[col] = top;
+            Soil.StartSurface[col] = math::clamp(h, 1.0f, (float)(H - 20));
             Soil.SoilTop = math::max(Soil.SoilTop, top);
         }
         const HabitatSettings& hs = Ants.Settings->habitat;
@@ -199,6 +308,7 @@ namespace AntSim
             float half = 0.11f * (float)width, mid = (float)gapHi + hs.wetX * (float)(width - 1);
             Soil.SetWaterSource(int3((int)(mid - half), 5, (int)(w.pos.z - w.half.z)), int3((int)(mid + half), 25, (int)(w.pos.z + w.half.z)), hs.wetLevel);
         }
+        if (s.connectNest) Ants.DigSecondNest(&Soil, gapHi + width / 3);
         for (int i = 0; i < Soil.satChanged.Length(); i++) Soil.satChanged[i] = 1;
         Soil.MarkAllDirty();
         Soil.UpdateHeightMapNow();

@@ -281,6 +281,23 @@ namespace AntSim
         }
     };
 
+    /// Eingänge der Kolonie: Hauptnest und, wenn ein zweites Terrarium angesteckt ist, das Zweignest drüben.
+    struct NestDoors
+    {
+        int3 main;
+        int3 second = int3(0, -1, 0); // y < 0 = kein Zweignest
+        float settle = 0.0f;          // Anteil der Tiere, die drüben wohnen bleiben; 0 in der Kälte (alle zur Königin)
+
+        /// Der Eingang im selben Terrarium wie Zelle c.
+        int3 Near(const GridInfo& g, int3 c) const { return second.y >= 0 && g.Zone((float)c.x) == 2 ? second : main; }
+        /// Wohin läuft dieses Tier heim? Wer drüben ist, zieht je nach Tier (fester Zufall) ins Zweignest oder läuft zurück.
+        int3 Home(const GridInfo& g, int3 c, float trait) const
+        {
+            if (second.y < 0 || settle <= 0.0f || g.Zone((float)c.x) != 2) return main;
+            return (float)(math::hash(uint2(math::asuint(trait), 0x2e57u)) % 1000u) < 1000.0f * settle ? second : main;
+        }
+    };
+
     /// Grobes Zählgitter (4 mm) für Gedränge: wie viele arbeitende Ameisen stehen in der Nähe?
     struct CrowdGrid
     {

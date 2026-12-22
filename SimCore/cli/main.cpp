@@ -9,7 +9,7 @@
 //        --old = Vergleich mit dem alten Stand (Kasten-Abstand, keine Kapsel-Kollision).
 //   antsim hygiene|alarm|sporen|stoerung [--hours H] [--seed N] [--set name=wert]...
 //        Messläufe zu Hygiene (Toiletten, Tote, Abfall, Sporen) und Alarm (Störung, Fremde).
-//   antsim schlauch [--small] [--seed N] [--hours H] [--set ...]   zweites Terrarium mit Schlauch: anstecken, hin und zurück
+//   antsim schlauch [--small] [--seed N] [--hours H] [--winter] [--set ...]   zweites Terrarium mit Schlauch: anstecken, hin und zurück
 //   antsim habitat [--small] [--set ...]   prüft die feste Umgebung: Karte, Tagesgang, Läuse, Vorräte, Eingriffe
 //   antsim verkehr [--seed N] [--hours H] [--set ...]
 //        Verkehr im Gang und Tempo nach Wärme: Anteil der Ameisen im Nest, die in einem überfüllten Gangstück stehen,
@@ -43,7 +43,7 @@ namespace
 {
     struct Options
     {
-        bool small = false, profile = false, serial = false, old = false, live = false, daughter = false;
+        bool small = false, profile = false, serial = false, old = false, noShapes = false, live = false, daughter = false, winter = false;
         int frames = 600;
         double focus = 0.0;
         double fps = 60.0, speed = 1.0;
@@ -66,8 +66,10 @@ namespace
             else if (a == "--profile") o.profile = true;
             else if (a == "--serial") o.serial = true;
             else if (a == "--old") o.old = true;
+            else if (a == "--noshapes") o.noShapes = true;
             else if (a == "--live") o.live = true;
             else if (a == "--tochter") o.daughter = true;
+            else if (a == "--winter") o.winter = true;
             else if (a == "--frames") o.frames = std::atoi(next());
             else if (a == "--focus") o.focus = std::atof(next());
             else if (a == "--fps") o.fps = std::atof(next());
@@ -364,6 +366,7 @@ namespace
         int ants = 0, antHit = 0, soilHit = 0, broodHit = 0;
         double antSum = 0, soilSum = 0, broodSum = 0;
         float antMax = 0, soilMax = 0, broodMax = 0;
+        int nearItem = 0, itemHit = 0; double itemSum = 0; float itemMax = 0;
     };
 
     void Measure(SimWorld& w, const SoilSdf& exact, Clip& c)
@@ -434,6 +437,31 @@ namespace
             if (worstS > tol) { c.soilHit++; c.soilSum += worstS; } c.soilMax = std::max(c.soilMax, worstS);
             if (worstB > tol) { c.broodHit++; c.broodSum += worstB; } c.broodMax = std::max(c.broodMax, worstB);
         }
+        // Teller, Schalen, Stängel in gezeichneter Form
+        std::vector<SolidShape> shapes;
+        w.Habitat.Shapes(shapes);
+        const GridInfo& gi = w.Soil.Grid;
+        for (int i = 0; i < n; i++)
+        {
+            if (!valid[i]) continue;
+            float deep = 0; bool close = false;
+            for (int k = 0; k < 3; k++)
+                for (int t = 0; t <= 4; t++)
+                {
+                    const BodyPart& q = parts[(size_t)i * 3 + k];
+                    float3 u = (math::lerp(q.a, q.b, 0.25f * t) - gi.origin) / gi.cell, nq;
+                    for (const SolidShape& s : shapes)
+                    {
+                        float d = s.Distance(u, nq) * gi.cell;
+                        if (d < 0.2f) close = true;
+                        deep = std::max(deep, q.r - d);
+                    }
+                }
+            if (!close) continue;
+            c.nearItem++;
+            if (deep > tol) { c.itemHit++; c.itemSum += deep; }
+            c.itemMax = std::max(c.itemMax, deep);
+        }
         ph.broodSphere.Dispose(); ph.partA.Dispose(); ph.partB.Dispose(); ph.start.Dispose(); ph.items.Dispose(); ph.big.Dispose(); ph.sortedMid.Dispose();
     }
 
@@ -445,6 +473,7 @@ namespace
         SimWorld w;
         w.Init(&s.soil, &s.ants, o.seed, &s.motion);
         w.Motion.UseSdf = !o.old;
+        w.Motion.UseShapes = !o.noShapes;
         // --focus R: Kollision nur im Umkreis R (cm) um die Nest-Mitte unter der Oberfläche (wie eine nahe Kamera)
         {
             GridInfo g = w.Soil.Grid;
@@ -487,6 +516,7 @@ namespace
         std::printf("  in anderer Ameise:  %5.1f %% (mittel %.2f mm, max %.2f mm)\n", 100.0 * c.antHit / na, c.antHit ? 10.0 * c.antSum / c.antHit : 0.0, 10.0 * c.antMax);
         std::printf("  im Sand/Glas:       %5.1f %% (mittel %.2f mm, max %.2f mm)\n", 100.0 * c.soilHit / na, c.soilHit ? 10.0 * c.soilSum / c.soilHit : 0.0, 10.0 * c.soilMax);
         std::printf("  in Brut:            %5.1f %% (mittel %.2f mm, max %.2f mm)\n", 100.0 * c.broodHit / na, c.broodHit ? 10.0 * c.broodSum / c.broodHit : 0.0, 10.0 * c.broodMax);
+        std::printf("  in Teller/Schale/Stängel: %d von %d nahen (mittel %.2f mm, max %.2f mm)\n", c.itemHit, c.nearItem, c.itemHit ? 10.0 * c.itemSum / c.itemHit : 0.0, 10.0 * c.itemMax);
         std::printf("  Zeit je Frame: Körper %.2f ms (max %.2f), Beine/Fühler (alle) %.2f ms\n", msBodies / measured, msMax, msRig / measured);
         if (o.profile) std::printf("  Abstandsfeld: %.2f Chunks je Frame neu (von %d)\n", (double)sdfChunks / measured, w.Soil.Grid.ChunkCount());
         if (o.profile)
@@ -505,7 +535,7 @@ int SporeMain(int argc, char** argv);
 int DisturbMain(int argc, char** argv);
 int ForageMain(int argc, char** argv, int start); // cli/forage.cpp
 int YearCommand(const AntSim::YearSettings& s, int seeds, int years); // cli/year.cpp
-int ConnectCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours);
+int ConnectCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours, bool winter);
 int YearDaughter(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 int YearLive(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 
@@ -531,7 +561,7 @@ int main(int argc, char** argv)
     else if (cmd == "habitat") { Settings s; if (MakeSettings(o, s)) rc = HabitatCheck(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "verkehr") rc = Verkehr(o);
     else if (cmd == "ernaehrung") rc = Ernaehrung(o);
-    else if (cmd == "schlauch") { Settings s; rc = !MakeSettings(o, s) ? 2 : ConnectCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
+    else if (cmd == "schlauch") { Settings s; rc = !MakeSettings(o, s) ? 2 : ConnectCommand(s.soil, s.ants, s.motion, o.seed, o.hours, o.winter); }
     else if (cmd == "jahr") { Settings s; rc = !MakeSettings(o, s) ? 2 : o.daughter ? YearDaughter(s.soil, s.ants, s.motion, o.seed) : o.live ? YearLive(s.soil, s.ants, s.motion, o.seed) : YearCommand(s.ants.year, 40, 8); }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());
     Jobs::Shutdown();

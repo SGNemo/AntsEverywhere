@@ -54,6 +54,8 @@ namespace AntSim
         noFood = NativeArray<AntFood>(1);
         noSources = NativeArray<float4>(0);
         DigDemand = 1.0f;
+        SecondEntrance = int3(0, -1, 0);
+        SecondAnts = SecondVolume = 0; SecondDemand = settleWait = 0.0f; SecondFound = false;
 
         DigFoundingChamber(soil);
         SpawnAnts(soil, math::max(1, s->antCount));
@@ -313,7 +315,7 @@ namespace AntSim
         {
             TaskZoneJob j;
             j.grid = g; j.p = p; j.s = s->tasks; j.zones = Zones; j.crowdGrid = CrowdGrid; j.seed = seed;
-            j.dt = 20 * tickSeconds; j.digDemand = DigDemand; j.hunger = Recruit[1]; j.excite = Recruit[0];
+            j.dt = 20 * tickSeconds; j.digDemand = DigDemand; j.digDemand2 = SecondDemand; j.hunger = Recruit[1]; j.excite = Recruit[0];
             j.pupaChamber = Stats[AntStat::PupaChamber]; j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             j.ants = Ants; j.tasks = TaskState; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             j.brood = BroodItems; j.corpses = Corpses; j.food = foodOn ? Food : noFood;
@@ -342,8 +344,8 @@ namespace AntSim
 
         {
             AntDecideJob j;
-            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.nestEntrance = NestEntrance;
-            j.digDemand = DigDemand; j.deepen = Deepen; j.brood = BroodItems; j.crowdGrid = CrowdGrid; j.crowd = Crowd; j.chambers = Chambers; j.shapes = ChamberShape;
+            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.doors = Doors();
+            j.digDemand = DigDemand; j.digDemand2 = SecondDemand; j.deepen = Deepen; j.brood = BroodItems; j.crowdGrid = CrowdGrid; j.crowd = Crowd; j.chambers = Chambers; j.shapes = ChamberShape;
             j.cells = soil->Cells; j.moisture = soil->Moisture; j.wetZone = soil->WetZone; j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher;
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark;
             j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight; j.ants = Ants; j.intents = intents;
@@ -402,7 +404,15 @@ namespace AntSim
     {
         int volume = Stats[AntStat::NestVolume];
         if (volume <= 0) return; // noch nicht gemessen
-        DigDemand = math::saturate((1.0f - volume / NestTarget()) * (Settings->tasks.tasksOn ? Settings->tasks.digDemandGain : 4.0f));
+        float gain = Settings->tasks.tasksOn ? Settings->tasks.digDemandGain : 4.0f;
+        if (SecondEntrance.y < 0) DigDemand = math::saturate((1.0f - volume / NestTarget()) * gain);
+        else
+        {
+            // Zwei Nester: jedes braucht Platz für seine Bewohnerinnen
+            float share = math::min(0.9f, (float)SecondAnts / (float)math::max(1, ActiveAnts()));
+            DigDemand = math::saturate((1.0f - (float)(volume - SecondVolume) / (NestTarget() * (1.0f - share))) * gain);
+            SecondDemand = SecondAnts > 0 ? math::saturate((1.0f - (float)SecondVolume / math::max(1.0f, NestTarget() * share)) * gain) : 0.0f;
+        }
         Deepen = math::saturate(1.0f - Stats[AntStat::MaxDepth] / (Settings->targetDepth * soilTop));
     }
 

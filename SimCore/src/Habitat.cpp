@@ -107,6 +107,11 @@ namespace AntSim
             for (int y = old; y < want; y++) { int i = Grid.Index(x, y, z); soil->Cells[i] = CellType::Soil; soil->Moisture[i] = m; soil->Fill[i] = CellFill::Full; }
             for (int y = want; y < old; y++) { int i = Grid.Index(x, y, z); soil->Cells[i] = CellType::Air; soil->Moisture[i] = 0.0f; soil->Fill[i] = 0; }
             soil->InitialHeight[col] = want;
+            if (soil->StartSurface.IsCreated()) // genaue Höhe fürs Zeichnen, passend zur gerundeten
+            {
+                float exact = math::lerp((float)h, soil->StartSurface[col] > 0.0f ? soil->StartSurface[col] : (float)old, t);
+                soil->StartSurface[col] = math::clamp(exact, (float)want - 0.49f, (float)want + 0.49f);
+            }
         }
         return h;
     }
@@ -163,6 +168,25 @@ namespace AntSim
             PreyItems[i] = p;
         }
         Restock(1e9f, 0.0);
+    }
+
+    void Habitat::Shapes(std::vector<SolidShape>& out) const
+    {
+        out.clear();
+        if (!On) return;
+        for (int kind : { HabitatItem::SugarWater, HabitatItem::SugarWater2, HabitatItem::Water, HabitatItem::Protein, HabitatItem::Plant })
+        {
+            const HabitatItem& it = Item(kind);
+            if (it.kind != kind) continue;
+            SolidShape s;
+            s.center = float2(it.pos.x + 0.5f, it.pos.z + 0.5f);
+            s.outer = it.half.x;
+            s.bottom = it.pos.y - 2.0f;
+            if (kind == HabitatItem::Protein) s.top = it.pos.y;                                     // pos.y liegt auf dem Teller
+            else if (kind == HabitatItem::Plant) { s.top = it.pos.y + 2.0f * it.half.y; s.bottom = it.pos.y - 10.0f; }
+            else { s.inner = it.inner; s.top = it.pos.y + 2.0f * it.half.y; }                       // Rand der Schale
+            out.push_back(s);
+        }
     }
 
     /// Stängel (3 mm dick, Kreuzquerschnitt), steckt 12 mm im Boden. Läuse sitzen 4–30 mm über dem Boden dicht an dicht.

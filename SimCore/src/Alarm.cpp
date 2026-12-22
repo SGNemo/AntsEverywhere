@@ -342,7 +342,7 @@ namespace AntSim
                     if (rng.NextFloat() < Boldness(w, i, friends - 1)) { o.kind = OrderKind::Fight; o.time = 0.0f; Stats[AlarmStat::Attacks]++; }
                     else
                     {
-                        o = AntOrder(); o.kind = OrderKind::Flee; o.walk = OrderWalk::Field; o.field = OrderField::Rest; o.target = w.Ants.NestEntrance;
+                        o = AntOrder(); o.kind = OrderKind::Flee; o.walk = OrderWalk::Field; o.field = OrderField::Rest; o.target = w.Ants.Doors().Near(w.Soil.Grid, a.cell);
                         Stats[AlarmStat::Retreats]++;
                         // auch die Fremde weicht vor dem Drohen meist aus
                         if (in.state == Intruder::Wander && rng.NextFloat() < 0.5f) in.state = Intruder::Flee;
@@ -434,7 +434,7 @@ namespace AntSim
                 o = AntOrder();
                 if (bold) { o.kind = OrderKind::Alarmed; o.walk = OrderWalk::ScentUp; }
                 else if (rng.NextFloat() < 0.5f && scentOn) { o.kind = OrderKind::Flee; o.walk = OrderWalk::ScentDown; } // rennt auseinander
-                else { o.kind = OrderKind::Flee; o.walk = OrderWalk::Field; o.field = OrderField::Rest; o.target = w.Ants.NestEntrance; }
+                else { o.kind = OrderKind::Flee; o.walk = OrderWalk::Field; o.field = OrderField::Rest; o.target = w.Ants.Doors().Near(w.Soil.Grid, a.cell); }
                 continue;
             }
             // Wache am Eingang: alte Tiere in der Nähe, solange es dort nach Fremden riecht

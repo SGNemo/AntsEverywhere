@@ -140,6 +140,27 @@ namespace AntSim
         return rho;
     }
 
+    float SolidShape::Distance(float3 u, float3& normal) const
+    {
+        const float round = 0.3f;
+        float2 rel = float2(u.x, u.z) - center;
+        float r = math::length(rel);
+        float dx = r - outer, sx = 1.0f;
+        if (inner > 0.0f && inner - r > dx) { dx = inner - r; sx = -1.0f; }
+        float dy = u.y - top, sy = 1.0f;
+        if (bottom - u.y > dy) { dy = bottom - u.y; sy = -1.0f; }
+        dx += round; dy += round;
+        float ox = math::max(dx, 0.0f), oy = math::max(dy, 0.0f);
+        float out = math::sqrt(ox * ox + oy * oy);
+        float nx = 0.0f, ny = 0.0f;
+        if (out > 1e-5f) { nx = ox / out; ny = oy / out; }
+        else if (dx > dy) nx = 1.0f;
+        else ny = 1.0f;
+        float2 axis = r > 1e-5f ? rel / r : float2(1.0f, 0.0f);
+        normal = float3(axis.x * nx * sx, ny * sy, axis.y * nx * sx);
+        return out + math::min(math::max(dx, dy), 0.0f) - round;
+    }
+
     float SoilSdf::Distance(float3 p, float3& normal) const
     {
         float c = grid.cell;
@@ -157,6 +178,19 @@ namespace AntSim
         {
             normal = -g / gl;
             d = math::clamp((0.5f - rho) / gl * c, -2.5f * c, 2.5f * c);
+        }
+        if (!shapes.empty())
+        {
+            float3 u = (p - grid.origin) / c;
+            for (const SolidShape& q : shapes)
+            {
+                float far2 = q.outer + 2.5f;
+                float2 rel = float2(u.x, u.z) - q.center;
+                if (math::dot(rel, rel) > far2 * far2 || u.y > q.top + 2.5f || u.y < q.bottom - 2.5f) continue;
+                float3 nq;
+                float dq = q.Distance(u, nq) * c;
+                if (dq < d) { d = dq; normal = nq; }
+            }
         }
         // Glasscheiben (Seiten und Boden; oben offen)
         float3 lo = grid.origin, hi = grid.origin + float3(grid.size) * c;

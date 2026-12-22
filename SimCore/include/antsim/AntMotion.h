@@ -349,6 +349,8 @@ namespace AntSim
         float CollideRadius = 0;
         /// false = alter Kasten-Abstand zu den Zellkanten statt der sichtbaren Oberfläche (nur zum Vergleich).
         bool UseSdf = true;
+        /// Körper und Beine richten sich an Teller, Schalen und Stängel nach der gezeichneten Form (false nur zum Vergleich).
+        bool UseShapes = true;
 
         AntMotion() = default;
         AntMotion(const AntMotion&) = delete;
