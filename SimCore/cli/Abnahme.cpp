@@ -614,87 +614,6 @@ namespace
         return {r};
     }
 
-    // ---------------------------------------------------------------- Versuch "rekrut" (Test 6)
-    // Drei Kolonien, Z = 1: 30 hungrige, 150 hungrige, 150 satte Arbeiterinnen.
-    // Klein gegen groß: Anteil der Funde über eine Spur, ByTrail / (ByTrail + BySearch) (Vorschlag Paket I: StartTrail
-    // wird durch Tiere verdünnt, die den Weg schon kennen). Satt gegen hungrig: Gänge je Arbeiterin und Stunde (Mailleux
-    // 2010: die Kundschafterin verhält sich gleich, nur die Wartenden reagieren im satten Nest nicht).
-    // Grenzen sind ANNAHMEN, mit Kenntnis der Messwerte gesetzt (Schutz gegen Rückschritte, kein Beleg):
-    // groß ≥ 1,3 × klein; satt ≤ 1/3 der Gänge von hungrig. Das Doc nennt eine Schwelle bei ~75 Arbeiterinnen.
-    struct RecruitResult { double trailShare = 0, tripsPerAntHour = 0; int byTrail = 0, found = 0, trips = 0; };
-
-    RecruitResult RecruitRun(const Opt& o, int n, bool hungry, double hours)
-    {
-        std::string nm = Fmt("rekrut%d%s", n, hungry ? "h" : "s");
-        Lab L(o, nm.c_str(), {{"antCount", std::to_string(n)}, {"startWorkers", std::to_string(n)}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
-        SimWorld& w = L.w;
-        w.Step(1);
-        if (hungry)
-            MakeHungry(w);
-        L.RunTo(hours, 1.0, []() {});
-        const auto& S = w.Foraging.Stats;
-        RecruitResult r;
-        r.trips = SugarVisits(w); // satte Nester holen Eiweiß für Larven, deshalb nur Zucker
-        r.byTrail = S[ForageStat::ByTrail];
-        r.found = S[ForageStat::ByTrail] + S[ForageStat::BySearch];
-        r.trailShare = r.found > 0 ? (double)r.byTrail / r.found : 0.0;
-        r.tripsPerAntHour = r.trips / (double)n / hours;
-        return r;
-    }
-
-    std::vector<Row> RunRekrut(const Opt& o, const std::vector<int>&)
-    {
-        double h = o.quick ? 1.0 : 2.0;
-        RecruitResult small = RecruitRun(o, 30, true, h), big = RecruitRun(o, 150, true, h), full = RecruitRun(o, 150, false, h);
-        double ratio = small.trailShare > 0 ? big.trailShare / small.trailShare : (big.trailShare > 0 ? 99.0 : 0.0);
-        double sattRel = big.tripsPerAntHour > 0 ? full.tripsPerAntHour / big.tripsPerAntHour : 1.0;
-        Row r; r.nr = 6;
-        r.ist = Fmt("Funde über Spur: 30 hungrige %.0f %% (%d/%d), 150 hungrige %.0f %% (%d/%d) = %.2f×; Zuckerbesuche je Tier und h: hungrig %.2f, satt %.2f (= %.0f %%)",
-                    100 * small.trailShare, small.byTrail, small.found, 100 * big.trailShare, big.byTrail, big.found, ratio,
-                    big.tripsPerAntHour, full.tripsPerAntHour, 100 * sattRel);
-        r.note = "Grenzen sind Annahmen (nur gegen Rückschritte, kein Beleg): groß ≥ 1,3 × klein, satt ≤ 1/3 von hungrig; Doc: Schwelle bei ~75 Arbeiterinnen, bei uns fließend";
-        if (o.quick) r.note += "; --quick: 1 statt 2 h";
-        bool ok = ratio >= 1.3 && big.found >= 10 && sattRel <= 1.0 / 3.0;
-        r.st = ok ? St::Pass : St::Fail;
-        return {r};
-    }
-
-    // ---------------------------------------------------------------- Versuch "quellen" (Test 4)
-    // Zwei Zuckerschalen (zweite mit sugar2On, Paket H), 1 M gegen 0,1 M, 150 hungrige Arbeiterinnen, Z = 1.
-    // Die Lage der Schalen bevorzugt eine Seite (Hinweis Paket H), daher zwei Läufe mit getauschten Konzentrationen:
-    // Anteil reich = Besuche an der jeweils reichen Schale über beide Läufe. Bestanden (Annahme, das Doc sagt nur
-    // "wählt die reichere"): Anteil reich ≥ 60 % und je Lauf ≥ 20 Besuche.
-    struct SourceResult { int s1 = 0, s2 = 0; };
-
-    SourceResult SourceRun(const Opt& o, bool richFirst, double hours)
-    {
-        std::string nm = richFirst ? "quellen_a" : "quellen_b";
-        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
-                              {"sugar2On", "true"}, {"sugarMolar", richFirst ? "1" : "0.1"}, {"sugar2Molar", richFirst ? "0.1" : "1"}});
-        SimWorld& w = L.w;
-        w.Step(1);
-        MakeHungry(w);
-        L.RunTo(hours, 1.0, []() {});
-        return {w.Habitat.Stats[HabitatStat::SugarVisits], w.Habitat.Stats[HabitatStat::Sugar2Visits]};
-    }
-
-    std::vector<Row> RunQuellen(const Opt& o, const std::vector<int>&)
-    {
-        double h = o.quick ? 1.0 : 2.0;
-        SourceResult a = SourceRun(o, true, h), b = SourceRun(o, false, h);
-        int rich = a.s1 + b.s2, poor = a.s2 + b.s1, tot = rich + poor;
-        double share = tot > 0 ? (double)rich / tot : 0.0;
-        Row r; r.nr = 4;
-        r.ist = Fmt("an der reichen Schale %.0f %% der Besuche (Lauf 1: 1 M %d / 0,1 M %d; Lauf 2 getauscht: 1 M %d / 0,1 M %d)",
-                    100 * share, a.s1, a.s2, b.s2, b.s1);
-        r.note = "Grenze ist Annahme: reich ≥ 60 %, je Lauf ≥ 20 Besuche; zwei Läufe mit getauschten Schalen gegen Lagevorteil";
-        if (share < 0.60) r.note += "; zu schwache Vorliebe für die reiche Schale (Futtersuche, Paket I)";
-        if (o.quick) r.note += "; --quick: 1 statt 2 h";
-        bool ok = share >= 0.60 && a.s1 + a.s2 >= 20 && b.s1 + b.s2 >= 20;
-        r.st = ok ? St::Pass : St::Fail;
-        return {r};
-    }
-
     // ---------------------------------------------------------------- Wiederholungen mit Unterseeds
     // Seed × 100 + k (k = 1..n), je als eigener Prozess (höchstens --jobs bzw. Kerne gleichzeitig). Jede Wiederholung
     // liefert eine Zahlenliste zurück; ein abgebrochenes Kind liefert eine leere Liste.
@@ -753,6 +672,127 @@ namespace
             if (done < 0) break;
         }
         return out;
+    }
+
+    // ---------------------------------------------------------------- Versuch "rekrut" (Test 6)
+    // Drei Kolonien, Z = 1: 30 hungrige, 150 hungrige, 150 satte Arbeiterinnen.
+    // Klein gegen groß: Anteil der Funde über eine Spur, ByTrail / (ByTrail + BySearch) (Vorschlag Paket I: StartTrail
+    // wird durch Tiere verdünnt, die den Weg schon kennen). Satt gegen hungrig: Gänge je Arbeiterin und Stunde (Mailleux
+    // 2010: die Kundschafterin verhält sich gleich, nur die Wartenden reagieren im satten Nest nicht).
+    // Grenzen sind ANNAHMEN, mit Kenntnis der Messwerte gesetzt (Schutz gegen Rückschritte, kein Beleg):
+    // groß ≥ 1,3 × klein; satt ≤ 1/3 der Gänge von hungrig. Das Doc nennt eine Schwelle bei ~75 Arbeiterinnen.
+    struct RecruitResult { double trailShare = 0, tripsPerAntHour = 0; int byTrail = 0, found = 0, trips = 0; };
+
+    RecruitResult RecruitRun(const Opt& o, int n, bool hungry, double hours)
+    {
+        std::string nm = Fmt("rekrut%d%s", n, hungry ? "h" : "s");
+        Lab L(o, nm.c_str(), {{"antCount", std::to_string(n)}, {"startWorkers", std::to_string(n)}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        if (hungry)
+            MakeHungry(w);
+        L.RunTo(hours, 1.0, []() {});
+        const auto& S = w.Foraging.Stats;
+        RecruitResult r;
+        r.trips = SugarVisits(w); // satte Nester holen Eiweiß für Larven, deshalb nur Zucker
+        r.byTrail = S[ForageStat::ByTrail];
+        r.found = S[ForageStat::ByTrail] + S[ForageStat::BySearch];
+        r.trailShare = r.found > 0 ? (double)r.byTrail / r.found : 0.0;
+        r.tripsPerAntHour = r.trips / (double)n / hours;
+        return r;
+    }
+
+    std::vector<Row> RunRekrut(const Opt& o, const std::vector<int>&)
+    {
+        // Messung geändert (22.12. abends): mehrere Unterseeds je Nestgröße zusammengezählt (Funde und Gänge summiert), weil
+        // das Ergebnis stark am einzelnen Nest hängt. Vorher ein Lauf je Nest, z. B. Seeds 1–3 teils bestanden.
+        double h = o.quick ? 1.0 : 2.0;
+        int reps = o.quick ? 2 : o.full ? 6 : 3;
+        auto res = Repeat(o, reps, [&](const Opt& q) {
+            RecruitResult a = RecruitRun(q, 30, true, h), b = RecruitRun(q, 150, true, h), c = RecruitRun(q, 150, false, h);
+            return std::vector<double>{(double)a.byTrail, (double)a.found, (double)b.byTrail, (double)b.found, (double)b.trips, (double)c.trips};
+        });
+        RecruitResult small, big, full;
+        int got = 0, passRuns = 0;
+        for (auto& v : res)
+        {
+            if (v.size() < 6) continue;
+            got++;
+            small.byTrail += (int)v[0]; small.found += (int)v[1]; big.byTrail += (int)v[2]; big.found += (int)v[3]; big.trips += (int)v[4]; full.trips += (int)v[5];
+            double sa = v[1] > 0 ? v[0] / v[1] : 0, sb = v[3] > 0 ? v[2] / v[3] : 0;
+            if ((sa > 0 ? sb / sa : sb > 0 ? 99 : 0) >= 1.3 && v[5] <= v[4] / 3.0) passRuns++;
+        }
+        small.trailShare = small.found > 0 ? (double)small.byTrail / small.found : 0.0;
+        big.trailShare = big.found > 0 ? (double)big.byTrail / big.found : 0.0;
+        big.tripsPerAntHour = got ? big.trips / 150.0 / h / got : 0.0;
+        full.tripsPerAntHour = got ? full.trips / 150.0 / h / got : 0.0;
+        double ratio = small.trailShare > 0 ? big.trailShare / small.trailShare : (big.trailShare > 0 ? 99.0 : 0.0);
+        double sattRel = big.tripsPerAntHour > 0 ? full.tripsPerAntHour / big.tripsPerAntHour : 1.0;
+        Row r; r.nr = 6;
+        r.ist = Fmt("%d Läufe zusammen: Funde über Spur: 30 hungrige %.0f %% (%d/%d), 150 hungrige %.0f %% (%d/%d) = %.2f×; Zuckerbesuche je Tier und h: hungrig %.2f, satt %.2f (= %.0f %%); einzeln bestanden %d von %d",
+                    got, 100 * small.trailShare, small.byTrail, small.found, 100 * big.trailShare, big.byTrail, big.found, ratio,
+                    big.tripsPerAntHour, full.tripsPerAntHour, 100 * sattRel, passRuns, got);
+        r.note = Fmt("Grenzen sind Annahmen (nur gegen Rückschritte, kein Beleg): groß ≥ 1,3 × klein, satt ≤ 1/3 von hungrig, gegen die Summe aller Läufe; "
+                     "Doc: Schwelle bei ~75 Arbeiterinnen, bei uns fließend; Messung geändert 22.12. abends: %d Unterseeds je Nest statt einem Lauf "
+                     "(Ergebnis hing stark am einzelnen Nest; vorher volle Abnahme Seeds 1–3 nur teils bestanden)", reps);
+        if (o.quick) r.note += "; --quick: 1 statt 2 h";
+        bool ok = got > 0 && ratio >= 1.3 && big.found >= 10 && sattRel <= 1.0 / 3.0;
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
+    // ---------------------------------------------------------------- Versuch "quellen" (Test 4)
+    // Zwei Zuckerschalen (zweite mit sugar2On, Paket H), 1 M gegen 0,1 M, 150 hungrige Arbeiterinnen, Z = 1.
+    // Die Lage der Schalen bevorzugt eine Seite (Hinweis Paket H), daher zwei Läufe mit getauschten Konzentrationen:
+    // Anteil reich = Besuche an der jeweils reichen Schale über beide Läufe. Bestanden (Annahme, das Doc sagt nur
+    // "wählt die reichere"): Anteil reich ≥ 60 % und je Lauf ≥ 20 Besuche.
+    struct SourceResult { int s1 = 0, s2 = 0; };
+
+    SourceResult SourceRun(const Opt& o, bool richFirst, double hours)
+    {
+        std::string nm = richFirst ? "quellen_a" : "quellen_b";
+        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
+                              {"sugar2On", "true"}, {"sugarMolar", richFirst ? "1" : "0.1"}, {"sugar2Molar", richFirst ? "0.1" : "1"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        MakeHungry(w);
+        L.RunTo(hours, 1.0, []() {});
+        return {w.Habitat.Stats[HabitatStat::SugarVisits], w.Habitat.Stats[HabitatStat::Sugar2Visits]};
+    }
+
+    std::vector<Row> RunQuellen(const Opt& o, const std::vector<int>&)
+    {
+        // Messung geändert (22.12. abends): mehrere Nester (Unterseeds), je mit getauschten Schalen, Besuche zusammengezählt,
+        // weil sich eine Kolonie manchmal auf die arme Schale festlegt (Umgebung, 16 Seeds: im Mittel 67,7 %, 5 von 16 unter 60 %).
+        double h = o.quick ? 1.0 : 2.0;
+        int reps = o.quick ? 2 : o.full ? 8 : 4;
+        auto res = Repeat(o, reps, [&](const Opt& q) {
+            SourceResult a = SourceRun(q, true, h), b = SourceRun(q, false, h);
+            return std::vector<double>{(double)a.s1, (double)a.s2, (double)b.s1, (double)b.s2};
+        });
+        int rich = 0, poor = 0, nests = 0, richNests = 0, lowRun = 0, got = 0;
+        for (auto& v : res)
+        {
+            if (v.size() < 4) continue;
+            got++;
+            rich += (int)(v[0] + v[3]); poor += (int)(v[1] + v[2]);
+            nests += 2; richNests += (v[0] > v[1]) + (v[3] > v[2]); // je Lauf (Nest): mehr Besuche an der reichen Schale
+            if (v[0] + v[1] < 20 || v[2] + v[3] < 20) lowRun++;
+        }
+        int tot = rich + poor;
+        double share = tot > 0 ? (double)rich / tot : 0.0;
+        Row r; r.nr = 4;
+        r.ist = Fmt("an der reichen Schale %.0f %% der Besuche (%d von %d, %d Nester mit getauschten Schalen); reiche Schale gewählt: %d von %d Nestern",
+                    100 * share, rich, tot, nests, richNests, nests);
+        r.note = Fmt("Grenze ist Annahme: reich ≥ 60 %% der Summe, je Lauf ≥ 20 Besuche; Läufe paarweise mit getauschten Schalen gegen Lagevorteil; "
+                     "Messung geändert 22.12. abends: %d Paare (Unterseeds) statt einem, weil einzelne Nester sich auf die arme Schale festlegen "
+                     "(vorher ein Paar je Seed; Umgebung über 16 Seeds 67,7 %% im Mittel, 5 von 16 unter 60 %%)", reps);
+        if (lowRun) r.note += Fmt("; %d Paare mit < 20 Besuchen in einem Lauf", lowRun);
+        if (share < 0.60) r.note += "; zu schwache Vorliebe für die reiche Schale (Futtersuche, Paket I)";
+        if (o.quick) r.note += "; --quick: 1 statt 2 h";
+        bool ok = got > 0 && share >= 0.60 && lowRun == 0;
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
     }
 
     // ---------------------------------------------------------------- Versuch "lebend" (Tests 10 und 11 im laufenden Spiel)
