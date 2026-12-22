@@ -1148,6 +1148,8 @@ namespace AntSim
         {
             double t0 = Jobs::Profile ? Jobs::NowMs() : 0.0;
             Sdf.Update(*soil);
+            if (UseShapes && colony->World != nullptr) colony->World->Habitat.Shapes(Sdf.shapes);
+            else Sdf.shapes.clear();
             if (Jobs::Profile) Jobs::AddTime("BodySdfUpdate", Jobs::NowMs() - t0);
         }
         // Körper des letzten Frames sichern (Jacobi-Schritt: alle lesen den alten Stand)

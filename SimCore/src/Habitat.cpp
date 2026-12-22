@@ -170,6 +170,25 @@ namespace AntSim
         Restock(1e9f, 0.0);
     }
 
+    void Habitat::Shapes(std::vector<SolidShape>& out) const
+    {
+        out.clear();
+        if (!On) return;
+        for (int kind : { HabitatItem::SugarWater, HabitatItem::SugarWater2, HabitatItem::Water, HabitatItem::Protein, HabitatItem::Plant })
+        {
+            const HabitatItem& it = Item(kind);
+            if (it.kind != kind) continue;
+            SolidShape s;
+            s.center = float2(it.pos.x + 0.5f, it.pos.z + 0.5f);
+            s.outer = it.half.x;
+            s.bottom = it.pos.y - 2.0f;
+            if (kind == HabitatItem::Protein) s.top = it.pos.y;                                     // pos.y liegt auf dem Teller
+            else if (kind == HabitatItem::Plant) { s.top = it.pos.y + 2.0f * it.half.y; s.bottom = it.pos.y - 10.0f; }
+            else { s.inner = it.inner; s.top = it.pos.y + 2.0f * it.half.y; }                       // Rand der Schale
+            out.push_back(s);
+        }
+    }
+
     /// Stängel (3 mm dick, Kreuzquerschnitt), steckt 12 mm im Boden. Läuse sitzen 4–30 mm über dem Boden dicht an dicht.
     /// Blätter sind nur Darstellung: sie würden den Boden darunter für die Ameisen zum "Nest" machen.
     void Habitat::BuildPlant(SoilSystem* soil)
