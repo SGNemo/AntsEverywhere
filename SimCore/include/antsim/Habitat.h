@@ -152,12 +152,17 @@ namespace AntSim
         float WinterLeft = 0;                 // ohne Jahreslauf: Kolonietage Winter, die noch kommen (0 = kein Winter)
         float LampPower = 0;                  // 0..1, was die Lampe gerade heizt (Thermostat)
         int LightMode = 0;                    // HabitatLight
+        bool beyondSugar = false;             // SugarWater2 steht im zweiten Terrarium (AddSugar)
         int WasteRequests = 0;                // zählt hoch, wenn der Halter Abfall entfernt
 
         /// Baut Schalen und Stängel in den frischen Boden und legt die Nestlage fest (nach SoilSystem::Init, vor AntSystem::Init).
         void Build(const HabitatSettings* s, SoilSystem* soil);
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
+        /// Raster wurde größer (zweites Terrarium): Felder umziehen.
+        void Regrid(const GridInfo& from, const GridInfo& to);
+        /// Schale Zuckerwasser an Spalte (x, z) dazustellen (zweites Terrarium).
+        void AddSugar(int x, int z);
         /// Vorspulen: Klima, Läuse und Vorräte so, als wären days Kolonietage vergangen.
         void Skip(double days);
         void Dispose();

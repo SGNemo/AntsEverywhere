@@ -34,6 +34,7 @@ namespace AntSim
         Hygiene.Init(*this);
         Alarm.Init(*this);
         Initialized = true;
+        if (antSettings->connect.connectAtStart) AttachTerrarium();
     }
 
     void SimWorld::ScheduleTicks(int ticks)

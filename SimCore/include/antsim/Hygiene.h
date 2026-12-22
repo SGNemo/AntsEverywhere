@@ -91,6 +91,8 @@ namespace AntSim
 
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
+        /// Raster wurde größer (zweites Terrarium): Felder umziehen.
+        void Regrid(const GridInfo& from, const GridInfo& to);
         void Dispose();
 
         /// Abfall anlegen (z. B. Reste von Beute). Rückgabe: Nummer oder -1, wenn kein Platz ist.

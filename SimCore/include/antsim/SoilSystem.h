@@ -134,6 +134,8 @@ namespace AntSim
 
         /// Alles neu zeichnen und die Physik überall genau hinsehen lassen.
         void MarkAllDirty();
+        /// Raster wurde größer (zweites Terrarium): Felder umziehen.
+        void Regrid(const GridInfo& from, const GridInfo& to);
         /// Fester Gegenstand (CellType::Solid) in Zelle c setzen oder wieder entfernen (dann Luft).
         /// Für die feste Umgebung (Schalen, Stängel). Sand in der Zelle wird dabei ersetzt.
         void SetSolid(int3 c, bool solid);

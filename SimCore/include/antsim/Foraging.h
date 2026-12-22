@@ -181,6 +181,7 @@ namespace AntSim
         void ChooseGuide(Ant& a, int i, int3 c);
         bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit, float3 goal = float3(0.0f, 0.0f, 0.0f));
         void Search(Ant& a, ForagerMind& m, int3 c);
+        bool SearchTube(Ant& a, ForagerMind& m, int3 c) const;
         bool DecideLaying(Ant& a, const ForagerMind& m, const ForageSource& src, float3 at) const;
     };
 
@@ -199,6 +200,8 @@ namespace AntSim
 
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
+        /// Raster wurde größer (zweites Terrarium): Felder umziehen.
+        void Regrid(const GridInfo& from, const GridInfo& to);
         void Dispose();
         /// Sicht für AntDecideJob (on = 0, wenn ausgeschaltet).
         ForageView View(SimWorld& w, float tickSeconds) const;

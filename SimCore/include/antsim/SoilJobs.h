@@ -82,7 +82,7 @@ namespace AntSim
             for (int dx = -3; dx <= 3; dx += 3)
             {
                 int x = p.x + dx, z = p.z + dz;
-                if (x < 0 || z < 0 || x >= grid.size.x || z >= grid.size.z) continue;
+                if (!grid.ColumnFree(x, z)) continue;
                 for (int y = math::max(0, p.y - 1); y <= math::min(grid.size.y - 1, p.y + 3); y++)
                 {
                     int ci = grid.ChunkOf(int3(x, y, z));

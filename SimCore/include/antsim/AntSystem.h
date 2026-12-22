@@ -139,6 +139,8 @@ namespace AntSim
         }
 
         void Init(AntSettings* s, SoilSystem* soil, uint seed);
+        /// Raster wurde größer (zweites Terrarium): Felder umziehen.
+        void Regrid(const GridInfo& from, const GridInfo& to);
 
         /// Ein Simulationsschritt der Ameisen (läuft vor der Sandphysik): Brut entwickeln, Wege und Kammern
         /// aktualisieren, Gedränge zählen, entscheiden (parallel), Graben/Ablegen ausführen, Duftstoffe verfliegen lassen.
