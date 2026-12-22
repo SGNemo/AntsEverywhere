@@ -177,7 +177,7 @@ namespace AntSim
         void LarvaHunger();
         bool TryHabitat(int i, const Ant& a, AntFood f);
         bool ContinueHabitat(int i, const Ant& a, AntFood& f);
-        void ShareExtras(int donor, int receiver, float give);
+        void ShareExtras(int donor, int receiver, float give, float least = 0.0f);
         bool HasProtein() const;
         bool QueenWantsProtein(int q) const;
         bool LatePupa(int b) const;

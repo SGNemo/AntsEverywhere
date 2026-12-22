@@ -223,7 +223,7 @@ namespace AntSim
         NativeArray<float> smellFast, smellSlow, rawFast, rawSlow;
         NativeArray<float> cellHunger;
         NativeArray<int> cellCount, blockCount;
-        struct CellProtein { float larvaNeed = 0.0f, queenNeed = 0.0f, told = 0.0f, carried = 0.0f; int larvae = 0, ants = 0; };
+        struct CellProtein { float larvaNeed = 0.0f, queenNeed = 0.0f, told = 0.0f, carried = 0.0f; int larvae = 0, ants = 0, lean = 0; };
         NativeArray<CellProtein> cellProtein;
         void LocalProtein(SimWorld& w, float seconds);
         int blocksX = 0;

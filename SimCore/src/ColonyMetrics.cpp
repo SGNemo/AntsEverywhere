@@ -60,7 +60,7 @@ namespace AntSim
         // Tiere: Alter (Kolonietage), Fett, Wasser, Erregung, Sporen, Ausflüge, Gedächtnis
         std::vector<float> ages;
         double fatIn = 0, fatOut = 0, water = 0, excite = 0, spores = 0, trips = 0, visits = 0;
-        int nIn = 0, nOut = 0, n = 0, goal = 0, home = 0, dry = 0;
+        int nIn = 0, nOut = 0, n = 0, goal = 0, home = 0, atHome = 0, inside = 0, dry = 0;
         int nb = std::min(w.Bio.IsCreated() ? w.Bio.Length() : 0, A.Ants.Length());
         for (int i = 1; i < nb; i++)
         {
@@ -73,7 +73,12 @@ namespace AntSim
             if (forager) { fatOut += b.fat; nOut++; } else { fatIn += b.fat; nIn++; }
             water += b.water; excite += b.excite; spores += b.spores; trips += b.trips; visits += b.visits;
             if (b.goal) goal++;
-            if (b.home.x != 0 || b.home.y != 0 || b.home.z != 0) home++;
+            if (b.home.x != 0 || b.home.y != 0 || b.home.z != 0)
+            {
+                home++;
+                if (a.state != AntState::Forage && math::length(float3(a.cell - b.home)) <= A.Settings->tasks.homeRadius) atHome++;
+                if (a.state != AntState::Forage) inside++;
+            }
             if (b.water < 0.25f) dry++;
         }
         add("tier.erfasst", n);
@@ -90,6 +95,7 @@ namespace AntSim
         add("tier.besuche_mittel", n ? visits / n : 0.0);
         add("tier.mit_ziel_anteil", n ? (double)goal / n : 0.0);
         add("tier.mit_heimatzone_anteil", n ? (double)home / n : 0.0);
+        add("tier.in_heimatzone_anteil", inside ? (double)atHome / inside : 0.0); // im Nest und höchstens homeRadius von der eigenen Mitte weg
 
         // Kropf und Vorräte der Bewegungsschicht (Nutrition)
         const Nutrition& F = w.Motion.Food;

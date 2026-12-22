@@ -47,6 +47,7 @@ namespace AntSim
             {
                 BioTickJob j;
                 j.days = Clock.dayStep * BioTickJob::Every; j.seed = Seed; j.tick = Tick; j.ants = Ants.Ants; j.bio = Bio;
+                j.homeDays = Ants.Settings->tasks.homeDays; j.grid = Soil.Grid; j.heightMap = Soil.HeightMap; j.initialHeight = Soil.InitialHeight;
                 ScheduleParallel(j, Bio.Length(), 256, "BioTickJob");
             }
             Habitat.ScheduleTick(*this, TickSeconds);

@@ -821,6 +821,9 @@ namespace AntSim
             CellProtein& q = cellProtein[cg.Index(ants[i].cell)];
             if (ants[i].state == AntState::Queen) { q.queenNeed = math::saturate(1.5f * (1.0f - w.Motion.Food.ProteinLevel(i, true)) - 0.5f); continue; }
             q.told += Minds[i].proteinSeen; q.carried += pr[i]; q.ants++;
+            // Gibt es nur Beute, verbrennen Hungernde ihr Eiweiß (Nutrition): dann holen sie sie auch für die Erwachsenen (Annahme)
+            float sz = ants[i].size > 0.0f ? ants[i].size : 1.0f;
+            if (i < w.Bio.Length() && w.Bio[i].fat < s.leanFat * sz * sz * sz && w.Ants.Food[i].crop < 0.05f) q.lean++;
         }
         float old = math::exp(-seconds / math::max(1.0f, s.proteinMemory));
         float sum = 0.0f; int count = 0;
@@ -834,6 +837,7 @@ namespace AntSim
                 seen = math::max(q.larvae > 0 ? math::saturate(2.0f * q.larvaNeed / q.larvae) : 0.0f, q.queenNeed)
                      * (1.0f - math::saturate(q.carried / q.ants / math::max(1e-3f, s.proteinStock)));
             else if (q.ants > 1) seen = (q.told - m.proteinSeen) / (q.ants - 1);
+            if (q.lean > 0) seen = math::max(seen, math::saturate(2.0f * (float)q.lean / (float)q.ants));
             if (seen >= 0.0f) m.proteinSeen += (seen - m.proteinSeen) * (1.0f - math::exp(-seconds * math::min(4, q.ants) / 120.0f));
             m.proteinSeen *= old; // Gehörtes veraltet, sonst kreist es ohne Larven ewig weiter
             sum += m.proteinSeen; count++;
