@@ -15,6 +15,7 @@ namespace AntSim
         int sizeZ = 120;     // 12 cm tief
         int soilHeight = 120; // 12 cm Erde
         float startMoisture = 0.45f;   // [0..1]
+        float hillHeight = 11.0f;      // Hügel im Startgelände: hinten links höher, zur Frontscheibe flach (Zellen; 0 = nur sanfte Wellen)
 
         // Boden-Physik
         float collapseRate = 0.004f;      // Grundrate pro Tick für schlecht gestützte Zellen

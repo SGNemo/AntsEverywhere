@@ -132,6 +132,19 @@ namespace AntSim
         MarkAllDirty();
     }
 
+    /// Natürliches Gelände: ein flacher Hügel hinten links, ein kleiner hinten rechts, dazwischen eine Senke, dazu
+    /// feine Unebenheiten. An der Frontscheibe (Nest) bleibt es flach. fx, fz = Anteil 0..1, Ergebnis in Zellen.
+    static float Hill(float height, float fx, float fz, int x, int z)
+    {
+        if (height <= 0.0f) return 0.0f;
+        float t = math::saturate((fz - 0.22f) / 0.6f);
+        t = t * t * (3.0f - 2.0f * t);
+        float a = (fx - 0.24f) / 0.27f, b = (fx - 0.70f) / 0.16f;
+        float broad = math::exp(-a * a) + 0.5f * math::exp(-b * b) - 0.12f;
+        float fine = noise::cnoise(float2(x * 0.085f + 11.7f, z * 0.085f + 2.9f));
+        return height * (broad * t + 0.09f * fine * (0.35f + 0.65f * t));
+    }
+
     void SoilSystem::Generate()
     {
         GridInfo g = Grid;
@@ -142,6 +155,7 @@ namespace AntSim
         {
             // sanft gewelltes Gelände (±5 mm)
             float n = 0.5f * noise::cnoise(float2(x * 0.025f + 3.1f, z * 0.025f + 7.3f));
+            n += 0.1f * Hill(s->hillHeight, (float)x / (float)(g.size.x - 1), (float)z / (float)(g.size.z - 1), x, z);
             int h = math::clamp(s->soilHeight + (int)math::round(n * 10.0f), 1, g.size.y - 20);
             StartSurface[x + g.size.x * z] = math::clamp((float)s->soilHeight + n * 10.0f, 1.0f, (float)(g.size.y - 20));
             float m = math::saturate(s->startMoisture); // überall gleich feucht

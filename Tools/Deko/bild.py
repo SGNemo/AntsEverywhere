@@ -1,0 +1,363 @@
+# -*- coding: utf-8 -*-
+"""Bilder des Terrariums ohne Unreal (Blender Cycles): python3 bild.py AUSGABE [Ansicht ...] [--breite 1200] [--proben 48]
+Vorher: backen.py (Formen, Texturen), build/dekoszene out [Stunden]. Licht und Zimmer wie in ae_aufbau.py."""
+import json
+import math
+import os
+import sys
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROH = os.path.normpath(os.path.join(HERE, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten"))
+args = sys.argv[1:]
+
+
+def opt(name, default):
+    if name in args:
+        i = args.index(name)
+        v = args[i + 1]
+        del args[i:i + 2]
+        return type(default)(v)
+    return default
+
+
+BREITE, PROBEN, SZENE = opt("--breite", 1200), opt("--proben", 48), opt("--szene", os.path.join(HERE, "out"))
+OUT, WANT = os.path.abspath(args[0]), args[1:] or ["vorne", "schraeg", "oben", "nah"]
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+with bpy.data.libraries.load(os.path.join(HERE, "out", "teile.blend")) as (src, dst):
+    dst.meshes = [n for n in src.meshes if n.startswith("V_")]
+sc = bpy.context.scene
+S = json.load(open(os.path.join(SZENE, "szene.json")))
+
+
+def B(p):                # Sim (x rechts, y oben, z hinten) -> Blender (x, y hinten, z oben)
+    return Vector((p[0], p[2], p[1]))
+
+
+def img(path, data):
+    im = bpy.data.images.load(path, check_existing=True)
+    im.colorspace_settings.name = "Non-Color" if data else "sRGB"
+    return im
+
+
+class Mat:
+    def __init__(self, name):
+        self.m = bpy.data.materials.new(name)
+        self.m.use_nodes = True
+        self.t = self.m.node_tree
+        self.b = next(n for n in self.t.nodes if n.type == "BSDF_PRINCIPLED")
+
+    def n(self, typ, **kw):
+        x = self.t.nodes.new(typ)
+        for k, v in kw.items():
+            setattr(x, k, v)
+        return x
+
+    def link(self, a, b):
+        self.t.links.new(a, b)
+
+    def math(self, op, a, b=None):
+        x = self.n("ShaderNodeMath", operation=op)
+        for i, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                x.inputs[i].default_value = v
+            else:
+                self.link(v, x.inputs[i])
+        return x.outputs[0]
+
+    def mix(self, blend, fac, a, b):
+        x = self.n("ShaderNodeMix", data_type="RGBA", blend_type=blend)
+        for i, v in ((0, fac), (6, a), (7, b)):
+            if isinstance(v, (int, float)):
+                x.inputs[i].default_value = v
+            elif isinstance(v, tuple):
+                x.inputs[i].default_value = (*v, 1)
+            else:
+                self.link(v, x.inputs[i])
+        return x.outputs[2]
+
+    def tex(self, path, data, vec=None, box=False):
+        x = self.n("ShaderNodeTexImage", image=img(path, data))
+        if box:
+            x.projection, x.projection_blend = "BOX", 0.3
+        if vec is not None:
+            self.link(vec, x.inputs[0])
+        return x
+
+
+def deko_mat(key):
+    if key == "krume":
+        return soil_mat("krume", True)
+    m = Mat("D_" + key)
+    p = os.path.join(ROH, "Deko", "T_Deko_%s_" % key)
+    col = m.tex(p + "farbe.jpg", False).outputs[0]
+    mask = m.n("ShaderNodeSeparateColor")
+    m.link(m.tex(p + "maske.jpg", True).outputs[0], mask.inputs[0])
+    nm = m.n("ShaderNodeNormalMap")
+    m.link(m.tex(p + "normal.jpg", True).outputs[0], nm.inputs[1])
+    tint = m.n("ShaderNodeObjectInfo").outputs["Random"]
+    leaf = key in ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb")
+    if key == "moos":
+        a = m.mix("MIX", tint, (0.62, 0.72, 0.42), (1.25, 1.2, 0.75))
+        col = m.mix("MULTIPLY", 1.0, col, a)
+        h = m.n("ShaderNodeTexCoord").outputs["Object"]
+        sx = m.n("ShaderNodeSeparateXYZ")
+        m.link(h, sx.inputs[0])
+        dark = m.n("ShaderNodeMapRange")
+        m.link(sx.outputs[2], dark.inputs[0])
+        for i, v in ((1, -0.05), (2, 0.4), (3, 0.25), (4, 1.0)):
+            dark.inputs[i].default_value = v
+        col = m.mix("MULTIPLY", 1.0, col, dark.outputs[0])
+    elif not leaf:
+        a = m.mix("MIX", tint, STONE[key][0], STONE[key][1])
+        col = m.mix("MULTIPLY", 1.0, col, a)
+    m.link(col, m.b.inputs["Base Color"])
+    m.link(mask.outputs[1], m.b.inputs["Roughness"])
+    m.link(nm.outputs[0], m.b.inputs["Normal"])
+    if leaf:
+        m.b.inputs["Alpha"].default_value = 1
+        m.link(m.math("GREATER_THAN", mask.outputs[2], 0.4), m.b.inputs["Alpha"])
+        tr = m.n("ShaderNodeBsdfTranslucent")
+        m.link(m.mix("MULTIPLY", 1.0, col, (1.1, 1.3, 0.5)), tr.inputs[0])
+        mx = m.n("ShaderNodeMixShader")
+        mx.inputs[0].default_value = 0.25
+        out = next(n for n in m.t.nodes if n.type == "OUTPUT_MATERIAL")
+        tp = m.n("ShaderNodeBsdfTransparent")
+        mx2 = m.n("ShaderNodeMixShader")
+        m.link(m.b.outputs[0], mx.inputs[1])
+        m.link(tr.outputs[0], mx.inputs[2])
+        m.link(m.math("GREATER_THAN", mask.outputs[2], 0.4), mx2.inputs[0])
+        m.link(tp.outputs[0], mx2.inputs[1])
+        m.link(mx.outputs[0], mx2.inputs[2])
+        m.link(mx2.outputs[0], out.inputs[0])
+    return m.m
+
+
+STONE = {"steine": ((0.75, 0.75, 0.72), (1.15, 1.1, 1.0)), "felsen": ((0.7, 0.7, 0.7), (1.1, 1.08, 1.02)),
+         "rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.6)), "zweig": ((0.6, 0.52, 0.45), (0.9, 0.8, 0.7))}
+
+
+def soil_mat(name, crumb=False):
+    m = Mat(name)
+    geo = m.n("ShaderNodeNewGeometry").outputs["Position"]
+
+    def scaled(s):
+        v = m.n("ShaderNodeVectorMath", operation="SCALE")
+        m.link(geo, v.inputs[0])
+        v.inputs[3].default_value = s
+        return v.outputs[0]
+    T = os.path.join(ROH, "Texturen")
+    det = m.tex(os.path.join(T, "SandDetail_Albedo.jpg"), False, scaled(1 / 3.5), True).outputs[0]
+    det2 = m.tex(os.path.join(T, "SandDetail_Albedo.jpg"), False, scaled(1 / 1.1), True).outputs[0]
+    bw = m.n("ShaderNodeRGBToBW")
+    m.link(det, bw.inputs[0])
+    lum = m.math("DIVIDE", bw.outputs[0], 0.26)
+    bw2 = m.n("ShaderNodeRGBToBW")
+    m.link(det2, bw2.inputs[0])
+    lum = m.math("MULTIPLY", m.math("POWER", lum, 1.25), m.math("ADD", m.math("MULTIPLY", bw2.outputs[0], 1.6), 0.55))
+    # große Flecken: hellere, sandige und dunklere, humose Stellen
+    nz = m.n("ShaderNodeTexNoise")
+    m.link(scaled(0.35), nz.inputs[0])
+    nz.inputs[3].default_value = 5
+    ramp = m.n("ShaderNodeMapRange")
+    m.link(nz.outputs[0], ramp.inputs[0])
+    ramp.inputs[1].default_value, ramp.inputs[2].default_value = 0.35, 0.65
+    deep = m.mix("MIX", ramp.outputs[0], (0.060, 0.034, 0.018), (0.112, 0.066, 0.036))
+    top = m.mix("MIX", ramp.outputs[0], (0.022, 0.0135, 0.0085), (0.050, 0.030, 0.018))
+    sx = m.n("ShaderNodeSeparateXYZ")
+    m.link(geo, sx.inputs[0])
+    hum = m.n("ShaderNodeMapRange")          # Humus oben, nach unten Lehm
+    m.link(m.math("ADD", sx.outputs[2], m.math("MULTIPLY", nz.outputs[0], 1.6)), hum.inputs[0])
+    hum.inputs[1].default_value, hum.inputs[2].default_value = 11.0, 12.6
+    col = m.mix("MIX", hum.outputs[0], deep, top) if not crumb else top
+    col = m.mix("MULTIPLY", 1.0, col, lum)
+    if not crumb:
+        wet = m.n("ShaderNodeAttribute", attribute_name="wet")
+        w = m.n("ShaderNodeSeparateXYZ")
+        m.link(wet.outputs[1], w.inputs[0])
+        d = m.n("ShaderNodeMapRange")
+        m.link(w.outputs[0], d.inputs[0])
+        for i, v in ((1, 0.1), (2, 0.9), (3, 1.25), (4, 0.6)):
+            d.inputs[i].default_value = v
+        col = m.mix("MULTIPLY", 1.0, col, d.outputs[0])
+    m.link(col, m.b.inputs["Base Color"])
+    m.b.inputs["Roughness"].default_value = 0.92
+    m.b.inputs["Specular IOR Level"].default_value = 0.3
+    bump = m.n("ShaderNodeBump")
+    bump.inputs[0].default_value = 0.8
+    bump.inputs[1].default_value = 0.05
+    m.link(lum, bump.inputs["Height"])
+    m.link(bump.outputs[0], m.b.inputs["Normal"])
+    return m.m
+
+
+def simple(name, col, rough, **kw):
+    m = Mat(name)
+    m.b.inputs["Base Color"].default_value = (*col, 1)
+    m.b.inputs["Roughness"].default_value = rough
+    for k, v in kw.items():
+        m.b.inputs[k.replace("_", " ")].default_value = v
+    return m.m
+
+
+def add(me, mw, mat):
+    o = bpy.data.objects.new(me.name, me)
+    o.matrix_world = mw
+    sc.collection.objects.link(o)
+    if mat:
+        if not me.materials:
+            me.materials.append(mat)
+        else:
+            me.materials[0] = mat
+    return o
+
+
+# ---- Boden
+P = np.fromfile(os.path.join(SZENE, "sand_p.bin"), np.float32).reshape(-1, 3)
+N = np.fromfile(os.path.join(SZENE, "sand_n.bin"), np.float32).reshape(-1, 3)
+W = np.fromfile(os.path.join(SZENE, "sand_w.bin"), np.float32).reshape(-1, 2)
+T = np.fromfile(os.path.join(SZENE, "sand_i.bin"), np.int32).reshape(-1, 3)
+me = bpy.data.meshes.new("sand")
+me.vertices.add(len(P))
+me.vertices.foreach_set("co", P[:, [0, 2, 1]].ravel())
+me.loops.add(len(T) * 3)
+me.loops.foreach_set("vertex_index", T.ravel())
+me.polygons.add(len(T))
+me.polygons.foreach_set("loop_start", np.arange(len(T)) * 3)
+me.polygons.foreach_set("use_smooth", np.ones(len(T), bool))
+a = me.attributes.new("wet", "FLOAT_VECTOR", "POINT")
+a.data.foreach_set("vector", np.c_[W, np.zeros(len(W))].astype(np.float32).ravel())
+me.update()
+me.normals_split_custom_set_from_vertices(N[:, [0, 2, 1]].tolist())
+add(me, Matrix(), soil_mat("boden"))
+
+# ---- Deko
+mats = {}
+for q in S["inst"]:
+    name, key = S["meshes"][q[0]]
+    if key not in mats:
+        mats[key] = deko_mat(key)
+    up = Vector((q[4], q[6], q[5])).normalized()
+    rot = Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(q[7], 4, "Z")
+    add(bpy.data.meshes["V_" + name], Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4), mats[key])
+
+# ---- Schalen, Teller, Läusepflanze
+it = S["items"]
+for k, n in (("1", "Zucker"), ("3", "Wasser")):
+    add(bpy.data.meshes["V_SM_Schale_" + n], Matrix.Translation(B(it[k][:3])), mats.setdefault("felsen", None) or deko_mat("felsen"))
+    r = 0.30 if n == "Zucker" else 0.70
+    bpy.ops.mesh.primitive_circle_add(vertices=48, radius=r * 1.04, fill_type="NGON", location=B(it[k][:3]) + Vector((0, 0, -0.02)))
+    bpy.context.object.data.materials.append(simple("Fl" + n, (0.75, 0.42, 0.12) if n == "Zucker" else (0.85, 0.93, 0.95), 0.02, Transmission_Weight=1.0, IOR=1.33))
+add(bpy.data.meshes["V_SM_Teller"], Matrix.Translation(B(it["2"][:3]) + Vector((0, 0, -0.1))), mats.get("steine"))
+pl = it["4"]
+bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=0.16, radius2=0.12, depth=pl[4] + 0.6, location=B(pl[:3]) + Vector((0, 0, pl[4] / 2 - 0.3)))
+bpy.context.object.data.materials.append(simple("Stiel", (0.10, 0.17, 0.05), 0.5))
+add(bpy.data.meshes["V_SM_Triebspitze"], Matrix.Translation(B(pl[:3]) + Vector((0, 0, pl[4] - 0.7))), deko_mat("trieb"))
+black = simple("Laus", (0.01, 0.012, 0.01), 0.4)
+bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.06)
+o0 = bpy.context.object
+o0.data.materials.append(black)
+for p in S["aphids"]:
+    add(o0.data, Matrix.Translation(B(p)), None)
+# Ameisen nur als Größenvergleich: drei Kugeln
+for i, p in enumerate(S["ants"]):
+    yaw = i * 2.4
+    for dx, r, sz in ((0.13, 0.035, 1.2), (0.0, 0.03, 1.8), (-0.13, 0.055, 1.5)):
+        add(o0.data, Matrix.Translation(B(p) + Vector((dx * math.cos(yaw), dx * math.sin(yaw), 0.0))) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Diagonal((sz * r / 0.06, r / 0.06, r / 0.06, 1)), None)
+bpy.data.objects.remove(o0)
+
+# ---- Glas, Tisch
+w, h, d = S["size"]
+g = Mat("glas")
+fr, gl, tp, mx = g.n("ShaderNodeFresnel"), g.n("ShaderNodeBsdfGlossy"), g.n("ShaderNodeBsdfTransparent"), g.n("ShaderNodeMixShader")
+gl.inputs[1].default_value = 0.0
+tp.inputs[0].default_value = (0.96, 0.985, 0.975, 1)
+g.link(g.math("MULTIPLY", fr.outputs[0], 0.7), mx.inputs[0])
+g.link(tp.outputs[0], mx.inputs[1])
+g.link(gl.outputs[0], mx.inputs[2])
+g.link(mx.outputs[0], next(n for n in g.t.nodes if n.type == "OUTPUT_MATERIAL").inputs[0])
+kante = simple("kante", (0.10, 0.36, 0.29), 0.1, Transmission_Weight=0.6)
+t = 0.3
+for loc, dim in (((0, -d / 2 - t / 2, h / 2), (w + 2 * t, t, h)), ((0, d / 2 + t / 2, h / 2), (w + 2 * t, t, h)),
+                 ((-w / 2 - t / 2, 0, h / 2), (t, d, h)), ((w / 2 + t / 2, 0, h / 2), (t, d, h))):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, scale=dim)
+    ob = bpy.context.object
+    ob.data.materials.append(g.m)
+    ob.data.materials.append(kante)
+    for p in ob.data.polygons:
+        long = max(dim)
+        if p.area < long * t * 1.2 and abs(p.normal.z) > 0.5:
+            p.material_index = 1
+bpy.ops.mesh.primitive_plane_add(size=160, location=(0, 0, -0.3))
+hz = Mat("holz")
+hv = hz.n("ShaderNodeVectorMath", operation="SCALE")
+hz.link(hz.n("ShaderNodeNewGeometry").outputs[0], hv.inputs[0])
+hv.inputs[3].default_value = 1 / 40
+hz.link(hz.tex(os.path.join(ROH, "Texturen", "oak_veneer_01_diff_1k.jpg"), False, hv.outputs[0]).outputs[0], hz.b.inputs["Base Color"])
+hz.b.inputs["Roughness"].default_value = 0.45
+bpy.context.object.data.materials.append(hz.m)
+
+# ---- Licht wie ae_aufbau.py (Unreal X hinten, Y rechts, Z oben)
+wd = bpy.data.worlds.new("w")
+sc.world = wd
+wd.use_nodes = True
+env = wd.node_tree.nodes.new("ShaderNodeTexEnvironment")
+env.image = bpy.data.images.load(os.path.join(ROH, "Texturen", "lebombo_2k.hdr"))
+bgn = next(n for n in wd.node_tree.nodes if n.type == "BACKGROUND")
+wd.node_tree.links.new(env.outputs[0], bgn.inputs[0])
+bgn.inputs[1].default_value = 0.35
+
+
+def light(typ, loc, target, energy, col, **kw):
+    ld = bpy.data.lights.new(typ, typ)
+    ld.energy, ld.color = energy, col
+    for k, v in kw.items():
+        setattr(ld, k, v)
+    o = bpy.data.objects.new(typ, ld)
+    o.location = loc
+    o.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+    sc.collection.objects.link(o)
+
+
+light("SPOT", (-14, -26, 36), (0, -d / 2, 9), 95000, (1.0, 0.86, 0.70), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
+light("SUN", (-20, -40, 40), (0, 0, 6), 0.6, (0.9, 0.96, 1.0), angle=0.01)
+
+cam = bpy.data.cameras.new("c")
+co = bpy.data.objects.new("c", cam)
+sc.collection.objects.link(co)
+sc.camera = co
+cam.clip_start = 0.1
+VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
+    "vorne": ((0, -46, 19), (0, 0, 9.0), 50, 0.72),
+    "schraeg": ((-19, -25, 30), (0, 0, 12.0), 42, 0.8),
+    "oben": ((0, -3, 48), (0, 0.2, 12), 60, 0.66),
+    "nah": ((-7.5, -7.0, 17.0), (-4.2, 1.4, 12.6), 40, 0.7),
+    "nah2": ((3.0, -8.5, 16.5), (5.6, 0.8, 12.3), 38, 0.7),
+    "schale": ((4.4, -3.4, 14.2), (5.1, -1.7, 12.3), 40, 0.7),
+    "pflanze": ((-1.2, -1.5, 15.2), (-2.0, 3.3, 14.2), 40, 0.8),
+}
+sc.render.engine = "CYCLES"
+sc.cycles.samples = PROBEN
+sc.cycles.use_denoising = True
+sc.cycles.transparent_max_bounces = 24
+sc.cycles.max_bounces = 6
+sc.view_settings.view_transform = "AgX"
+sc.view_settings.look = "AgX - Medium High Contrast"
+sc.render.image_settings.file_format = "JPEG"
+sc.render.image_settings.quality = 92
+sc.render.use_persistent_data = True
+for v in WANT:
+    loc, tgt, f, asp = VIEWS[v]
+    co.location = loc
+    co.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+    cam.lens = f
+    sc.render.resolution_x, sc.render.resolution_y = BREITE, int(BREITE * asp)
+    sc.render.filepath = OUT + "_" + v + ".jpg"
+    bpy.ops.render.render(write_still=True)
+    print("Bild", sc.render.filepath)
