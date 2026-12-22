@@ -16,6 +16,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 struct FAntSimState;
 struct FMeshMode;
+namespace AntSim { struct SoilSettings; struct AntSettings; struct MotionSettings; }
 
 UENUM(BlueprintType)
 enum class EAntNestStart : uint8
@@ -43,6 +44,13 @@ public:
 
 	/// Rundes Glas (Zylinder) mit gleicher Grundfläche statt des Kastens. Gilt ab dem nächsten Neustart.
 	UPROPERTY(EditAnywhere, Category = "Ameisen") bool bRoundGlass = false;
+
+	/// Aus: Königin und die letzten Arbeiterinnen sterben nicht (Startmenü).
+	UPROPERTY(EditAnywhere, Category = "Ameisen") bool bColonyCanDie = true;
+	/// Gründung im Reagenzglas (AAntIntro): der nächste Neustart setzt die Königin mit der Brut von FoundingDays Tagen ein.
+	/// Aus = fertige kleine Kolonie nach dem ersten Winter.
+	UPROPERTY(EditAnywhere, Category = "Ameisen") bool bFoundingStart = false;
+	UPROPERTY(EditAnywhere, Category = "Ameisen") float FoundingDays = 0.f;
 
 	/// 1 = Echtzeit.
 	UPROPERTY(EditAnywhere, Category = "Zeit") float TimeScale = 1.f;
@@ -87,6 +95,9 @@ public:
 
 	// ---------------------------------------------------------------- Aktionen
 	UFUNCTION(BlueprintCallable, Category = "Ameisen") void Restart();
+
+	/// Einstellungen, mit denen InitSimulation die Simulation anlegt (Bedienfeld und ant.set).
+	void FillSettings(AntSim::SoilSettings& Soil, AntSim::AntSettings& Ants, AntSim::MotionSettings& Motion) const;
 
 	/// Simulationswert setzen (Namen wie in SimCore/SettingsTable, z. B. "digChance" oder "soil.slideRate").
 	/// Gilt sofort für die laufende Simulation (soweit der Kern ihn live liest) und bleibt bei jedem Neustart erhalten.
@@ -146,6 +157,8 @@ public:
 	/// Bleibt bis zum Neustart. OutMessage = Text fürs Bedienfeld/Konsole.
 	bool AttachTerrarium(FString& OutMessage);
 	float SoilTopWorldZ() const;
+	/// Höhe der Tischplatte (Welt).
+	float TableTopWorldZ() const;
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool ShouldTickIfViewportsOnly() const override { return false; }

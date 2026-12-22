@@ -27,10 +27,10 @@ struct EComponentMobility : UEAny { using UEAny::UEAny; EComponentMobility() {} 
 struct ECsvCustomStatOp : UEAny { using UEAny::UEAny; ECsvCustomStatOp() {} using Type = ECsvCustomStatOp;  };
 struct EEncodingOptions : UEAny { using UEAny::UEAny; EEncodingOptions() {} using Type = EEncodingOptions;  };
 struct EEndPlayReason : UEAny { using UEAny::UEAny; EEndPlayReason() {} using Type = EEndPlayReason;  };
-struct EKeys : UEAny { using UEAny::UEAny; EKeys() {} using Type = EKeys;  static UEAny A; static UEAny B; static UEAny C; static UEAny D; static UEAny E; static UEAny F; static UEAny G; static UEAny H; static UEAny I; static UEAny J; static UEAny K; static UEAny L; static UEAny M; static UEAny N; static UEAny O; static UEAny P; static UEAny Q; static UEAny R; static UEAny S; static UEAny T; static UEAny U; static UEAny V; static UEAny W; static UEAny X; static UEAny Y; static UEAny Z; static UEAny Zero; static UEAny One; static UEAny Two; static UEAny Three; static UEAny Four; static UEAny Five; static UEAny Six; static UEAny Seven; static UEAny Eight; static UEAny Nine; };
+struct EKeys : UEAny { using UEAny::UEAny; EKeys() {} using Type = EKeys;  static UEAny A; static UEAny B; static UEAny C; static UEAny D; static UEAny E; static UEAny F; static UEAny G; static UEAny H; static UEAny I; static UEAny J; static UEAny K; static UEAny L; static UEAny M; static UEAny N; static UEAny O; static UEAny P; static UEAny Q; static UEAny R; static UEAny S; static UEAny T; static UEAny U; static UEAny V; static UEAny W; static UEAny X; static UEAny Y; static UEAny Z; static UEAny Enter; static UEAny Escape; static UEAny Zero; static UEAny One; static UEAny Two; static UEAny Three; static UEAny Four; static UEAny Five; static UEAny Six; static UEAny Seven; static UEAny Eight; static UEAny Nine; };
 struct EMouseLockMode : UEAny { using UEAny::UEAny; EMouseLockMode() {} using Type = EMouseLockMode;  };
 struct ESearchCase : UEAny { using UEAny::UEAny; ESearchCase() {} using Type = ESearchCase;  };
-struct EVisibility : UEAny { using UEAny::UEAny; EVisibility() {} using Type = EVisibility;  };
+struct EVisibility : UEAny { using UEAny::UEAny; EVisibility() {} using Type = EVisibility;   static UEAny SelfHitTestInvisible, HitTestInvisible; };
 struct EWorldType : UEAny { using UEAny::UEAny; EWorldType() {} using Type = EWorldType;  };
 struct FAutoConsoleCommandWithWorldAndArgs : UEAny { using UEAny::UEAny; FAutoConsoleCommandWithWorldAndArgs() {}  };
 struct FBuildMeshDescriptionsParams : UEAny { using UEAny::UEAny; FBuildMeshDescriptionsParams() {}  };
@@ -79,6 +79,10 @@ struct SHorizontalBox : SWidget { using SWidget::SWidget; SHorizontalBox() {}  }
 struct SScrollBox : SWidget { using SWidget::SWidget; SScrollBox() {}  };
 struct SSlider : SWidget { using SWidget::SWidget; SSlider() {}  };
 struct STextBlock : SWidget { using SWidget::SWidget; STextBlock() {}  };
+struct SOverlay : SWidget { using SWidget::SWidget; SOverlay() {}  };
+struct ETextJustify : UEAny { using UEAny::UEAny; static UEAny Center; };
+struct ESkyLightSourceType : UEAny { using UEAny::UEAny; static UEAny SLS_CapturedScene; };
+struct ELightUnits : UEAny { using UEAny::UEAny; static UEAny Candelas; };
 struct SVerticalBox : SWidget { using SWidget::SWidget; SVerticalBox() {}  };
 struct TStatId : UEAny { using UEAny::UEAny; TStatId() {}  };
 struct ULightComponent : USceneComponent { using USceneComponent::USceneComponent; ULightComponent() {}  };

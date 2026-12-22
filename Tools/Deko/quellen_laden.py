@@ -9,6 +9,9 @@ ASSETS = ["moss_01", "namaqualand_stones_01", "namaqualand_rocks_01", "stone_01"
           "dry_branches_medium_01", "calathea_orbifolia_01", "fern_02", "shrub_sorrel_01", "nettle_plant",
           "weed_plant_02", "anthurium_botany_01"]
 # Kachelbare Fotos: Stein (hell, grau) und Erde für die Krümel; dreiseitig projiziert, darum ohne Nähte
+# Wiese des Hochzeitsflug-Intros (wiese.py)
+WIESE = ["grass_medium_01", "dandelion_01", "weed_plant_02"]
+HIMMEL = "meadow_2"   # Rundum-Foto einer Sommerwiese mit Sonne (HDR)
 KACHELN = ["rock_boulder_dry", "rock_08", "brown_mud_03"]
 UA = {"User-Agent": "asset-fetch/1.0"}
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -51,7 +54,11 @@ def kachel(a, res="2k"):
 
 if __name__ == "__main__":
     with ThreadPoolExecutor(6) as ex:
-        for name in ex.map(asset, ASSETS):
+        for name in ex.map(asset, ASSETS + WIESE):
             print("ok", name)
         for name in ex.map(kachel, KACHELN):
             print("ok", name)
+    e = json.loads(get("https://api.polyhaven.com/files/" + HIMMEL))["hdri"]["2k"]["hdr"]
+    with open(os.path.join(HERE, "quellen", HIMMEL + ".hdr"), "wb") as f:
+        f.write(get(e["url"]))
+    print("ok", HIMMEL)

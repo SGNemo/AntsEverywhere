@@ -186,6 +186,22 @@ void UAntCreaturesComponent::EnsureBuilt()
 	bBuiltFlipped = bFlipWinding;
 }
 
+UStaticMesh* UAntCreaturesComponent::BuildMesh(UObject* Outer, const AntVis::MeshData& Md, const FName Name, bool bFlip)
+{
+	return AC_BuildMesh(Outer, Md, Name, bFlip);
+}
+
+void UAntCreaturesComponent::ShowFrame(const AntVis::PoseFrame& In)
+{
+	EnsureBuilt();
+	if (!Frame) return;
+	for (int32 p = 0; p < PartComponents.Num(); p++)
+	{
+		Frame->list[p] = In.list[p];
+		UpdatePart(p);
+	}
+}
+
 void UAntCreaturesComponent::HideAll()
 {
 	if (Frame) Frame->Clear();

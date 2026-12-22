@@ -8,6 +8,7 @@
 //   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | licht [0-3] | endlos [1|0]   Eingriffe des Halters
 //   ant.habitat                   Umgebung (Kolonietag, Uhrzeit, Temperatur, Vorräte) ins Log
 //   ant.anstecken | ant.terrarium 1-3   zweites Terrarium mit Schlauch anstecken / Kamera auf 1, 2 oder beide (3)
+//   ant.intro menue | film [sekunde] [halt] | glas [tage] | einsetzen | aus   Startmenü, Hochzeitsflug, Reagenzglas (AntIntro.cpp)
 //   ant.daynight 0|1              Lampe nach Tageszeit an/aus (0 = Lampe immer an)
 // Größen (soil.sizeX …, antCount), enabled-Schalter und Startwerte (nestStart …) wirken erst nach ant.restart.
 #include "AntTerrarium.h"
@@ -82,6 +83,8 @@ namespace
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T) return;
+			AAntPlayerController::LeaveIntro(W);
+			T->bFoundingStart = false;
 			T->NestNumber = Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 0;
 			T->Restart();
 			UE_LOG(LogAnt, Display, TEXT("neu gestartet, Nest-Nummer %u"), T->SeedUsed());
@@ -118,6 +121,7 @@ namespace
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdView(
 		TEXT("ant.view"), TEXT("ant.view <0-4>: 0 vorne, 1 links, 2 hinten, 3 rechts, 4 oben"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntPlayerController::LeaveIntro(W);
 			if (AAntPlayerController* PC = FindPC(W)) PC->ViewSide(Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 4) : 0);
 		}));
 
@@ -126,6 +130,7 @@ namespace
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			AAntPlayerController* PC = FindPC(W);
 			if (!PC) return;
+			AAntPlayerController::LeaveIntro(W);
 			PC->AttachTerrarium();
 			UE_LOG(LogAnt, Display, TEXT("%s"), *PC->LastAction);
 		}));
@@ -135,6 +140,7 @@ namespace
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T || Args.Num() == 0) return;
+			AAntPlayerController::LeaveIntro(W);
 			T->bRoundGlass = Args[0].StartsWith(TEXT("r"));
 			T->Restart();
 			if (AAntPlayerController* PC = FindPC(W)) PC->ResetCamera();
@@ -143,6 +149,7 @@ namespace
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdShow(
 		TEXT("ant.terrarium"), TEXT("ant.terrarium <1|2|3>: Kamera auf das erste, das zweite oder beide Terrarien"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntPlayerController::LeaveIntro(W);
 			if (AAntPlayerController* PC = FindPC(W)) PC->ViewTerrarium(Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 1, 3) - 1 : 0);
 		}));
 
