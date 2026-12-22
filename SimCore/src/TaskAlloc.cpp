@@ -120,7 +120,7 @@ namespace AntSim
         if (!tasks.IsCreated() || i >= tasks.Length()) return;
         AntTask tk = tasks[i];
         tk.since += dt;
-        tk.outT = a.state == AntState::Forage ? 0.0f : math::min(tk.outT + dt, 1e9f);
+        tk.outT = a.state == AntState::Forage ? 0.0f : math::min(tk.outT + dt * lapse, 1e9f);
         // Rückkehr: Sammlerinnen und Gräberinnen, die wieder ruhen, haben ihre Aufgabe beendet
         bool outsideJob = tk.task == Task::Dig || tk.task == Task::Haul || tk.task == Task::Build || TaskRules::ColonyTask(tk.task);
         if (a.state == AntState::Rest && outsideJob) { tk.task = Task::Rest; tk.since = 0.0f; }
