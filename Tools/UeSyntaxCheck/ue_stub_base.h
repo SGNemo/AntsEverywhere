@@ -180,6 +180,9 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny Dispose(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny Dist(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny Distance(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny CrossProduct(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny StartsWith(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SizeSquared(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny DotProduct(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny DrawAnts(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny DrawPheromones(A&&...) { return UEAny(); }

@@ -1,5 +1,6 @@
 #include "AntTerrarium.h"
 #include "SimSpace.h"
+#include "AntRoundGlass.h"
 #include "Ants/AntCreaturesComponent.h"
 #include "AntHabitatComponent.h"
 
@@ -341,6 +342,7 @@ void AAntTerrarium::InitSimulation()
 	else AntCount = S.Ants.antCount;
 	S.Ants.colonyGrows = bColonyGrows;
 	S.Ants.nestStart = NestStart == EAntNestStart::Zufaellig ? AntSim::NestStart::Zufaellig : AntSim::NestStart::Vorne;
+	S.Soil.roundGlass = bRoundGlass;
 	if (DetailDistance <= 0.f) DetailDistance = S.Motion.detailDistance;
 
 	uint32 Seed = NestNumber != 0 ? (uint32)NestNumber : (uint32)FMath::RandRange(1, 999999);
@@ -403,7 +405,7 @@ bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 	if (bXRayShown)
 	{
 		if (Table) Table->SetVisibility(false);
-		for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetVisibility(false);
+		ShowGlass(false);
 	}
 	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
 	RebuildAllChunks();
@@ -507,8 +509,18 @@ void AAntTerrarium::ApplyMaterials()
 	FoodMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.15f, 0.9f, 0.2f), true));
 }
 
+void AAntTerrarium::ShowGlass(bool bOn)
+{
+	for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetVisibility(bOn);
+	for (UProceduralMeshComponent* C : RoundWalls) if (C) C->SetVisibility(bOn);
+}
+
 void AAntTerrarium::BuildStaticParts()
 {
+	for (UProceduralMeshComponent* C : RoundWalls) if (C) C->DestroyComponent();
+	for (UProceduralMeshComponent* C : RoundBases) if (C) C->DestroyComponent();
+	RoundWalls.Reset();
+	RoundBases.Reset();
 	for (UStaticMeshComponent* C : Boxes) if (C) C->DestroyComponent();
 	for (UStaticMeshComponent* C : GlassPanes) if (C) C->DestroyComponent();
 	if (Table) Table->DestroyComponent();
@@ -518,7 +530,7 @@ void AAntTerrarium::BuildStaticParts()
 
 	const AntSim::SoilSettings& s = Sim->Soil;
 	const float h = s.sizeY * s.cellSize, d = s.sizeZ * s.cellSize;
-	const float bar = 0.35f, glass = 0.3f;
+	constexpr float Pad = 0.15f, glass = 0.3f; // Matte unter dem Becken, Glasdicke (cm)
 
 	auto Box = [this](const TCHAR* Name, float3 center, float3 size, UMaterialInterface* Mat, bool bShadow) {
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, MakeUniqueObjectName(this, UStaticMeshComponent::StaticClass(), Name));
@@ -534,6 +546,11 @@ void AAntTerrarium::BuildStaticParts()
 	};
 
 	UMaterialInterface* Frame = Colored(FrameMaterial, FLinearColor(0.02f, 0.02f, 0.022f));
+	auto Extra = [](const TCHAR* Name) {
+		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), MaterialFolder, Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+	UMaterialInterface* Edge = Colored(Extra(TEXT("M_Glaskante")), FLinearColor(0.06f, 0.2f, 0.16f));
+	UMaterialInterface* Seam = Colored(Extra(TEXT("M_Silikon")), FLinearColor(0.5f, 0.54f, 0.54f));
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	const bool bTube = g.Connected();
 	// Schlauch: Mitte und Radius in cm (gleiche Zellen wie GridInfo::InTube)
@@ -544,21 +561,31 @@ void AAntTerrarium::BuildStaticParts()
 	// Ein Glaskasten mit Mitte cx und Breite w. Open: Seite mit der Öffnung für den Schlauch (-1 links, +1 rechts, 0 keine)
 	auto Case = [&](float cx, float w, int32 Open)
 	{
-		const float hx = w * 0.5f + bar * 0.5f, hz = d * 0.5f + bar * 0.5f;
-		for (int sx = -1; sx <= 1; sx += 2)
-			for (int sz = -1; sz <= 1; sz += 2)
-				Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * hx, h * 0.5f, sz * hz), float3(bar, h, bar), Frame, true));
-		for (float y : {-bar * 0.5f, h + bar * 0.5f})
+		// Rahmenloses, geklebtes Becken: grünliche Schnittkanten, Silikonfugen an den Ecken, Glasboden auf dunkler Matte.
+		// Vorder- und Rückscheibe laufen über die Seitenscheiben. Alles liegt außerhalb der Erde (Sim-Zellen bleiben frei).
+		const float ox = w * 0.5f + glass, oz = d * 0.5f + glass; // Außenmaß
+		// Schnittkanten: deckende Leisten, 1 mm tief in der Scheibe, die nur minimal überstehen. Hauchdünne
+		// durchsichtige Quader an dieser Stelle funkelten bunt; die Breite bleibt hinter der Scheibenfläche zurück.
+		constexpr float Cut = 0.1f, Over = 0.005f, Slim = glass - 0.02f;
+		for (int32 sz = -1; sz <= 1; sz += 2)
 		{
-			Boxes.Add(Box(TEXT("Kante"), float3(cx, y, -hz), float3(w + bar * 2, bar, bar), Frame, true));
-			Boxes.Add(Box(TEXT("Kante"), float3(cx, y, hz), float3(w + bar * 2, bar, bar), Frame, true));
-			Boxes.Add(Box(TEXT("Kante"), float3(cx - hx, y, 0), float3(bar, bar, d), Frame, true));
-			Boxes.Add(Box(TEXT("Kante"), float3(cx + hx, y, 0), float3(bar, bar, d), Frame, true));
+			const float pz = sz * (d * 0.5f + glass * 0.5f);
+			Boxes.Add(Box(TEXT("Kante"), float3(cx, h + Over - Cut * 0.5f, pz), float3(2 * ox, Cut, Slim), Edge, false));
+			for (int32 sx = -1; sx <= 1; sx += 2)
+			{
+				Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * (ox + Over - Cut * 0.5f), h * 0.5f, pz), float3(Cut, h, Slim), Edge, false));
+				Boxes.Add(Box(TEXT("Silikon"), float3(cx + sx * (w * 0.5f + glass * 0.5f), h * 0.5f, sz * d * 0.5f), float3(Slim, h - 0.02f, 0.05f), Seam, false));
+			}
 		}
-		Boxes.Add(Box(TEXT("Bodenplatte"), float3(cx, -bar * 0.5f, 0), float3(w, bar, d), Frame, true));
+		for (int32 sx = -1; sx <= 1; sx += 2)
+		{
+			Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * (w * 0.5f + glass * 0.5f), h + Over - Cut * 0.5f, 0), float3(Slim, Cut, d), Edge, false));
+		}
+		Boxes.Add(Box(TEXT("Bodenplatte"), float3(cx, -glass * 0.5f, 0), float3(2 * ox, glass, 2 * oz), Edge, true));
+		Boxes.Add(Box(TEXT("Matte"), float3(cx, -glass - Pad * 0.5f, 0), float3(2 * ox - 0.3f, Pad, 2 * oz - 0.3f), Frame, true));
 		if (!GlassMaterial) return;
-		GlassPanes.Add(Box(TEXT("Glas_Vorne"), float3(cx, h / 2, -d / 2 - glass / 2), float3(w, h, glass), GlassMaterial, false));
-		GlassPanes.Add(Box(TEXT("Glas_Hinten"), float3(cx, h / 2, d / 2 + glass / 2), float3(w, h, glass), GlassMaterial, false));
+		GlassPanes.Add(Box(TEXT("Glas_Vorne"), float3(cx, h / 2, -d / 2 - glass / 2), float3(w + 2 * glass, h, glass), GlassMaterial, false));
+		GlassPanes.Add(Box(TEXT("Glas_Hinten"), float3(cx, h / 2, d / 2 + glass / 2), float3(w + 2 * glass, h, glass), GlassMaterial, false));
 		for (int32 Side = -1; Side <= 1; Side += 2)
 		{
 			const float px = cx + Side * (w / 2 + glass / 2);
@@ -576,14 +603,47 @@ void AAntTerrarium::BuildStaticParts()
 			GlassPanes.Add(Box(Name, float3(px, TubeY, (z1 + d / 2) / 2), float3(glass, 2 * Hole, d / 2 - z1), GlassMaterial, false));
 		}
 	};
+	// Runder Glaszylinder mit Achse bei Sim x = cx (eigenes Mesh, siehe AntRoundGlass.cpp)
+	auto Cylinder = [&](float cx, int32 Open)
+	{
+		auto NewMesh = [this](const TCHAR* Name, bool bShadow) {
+			UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), Name), RF_Transient);
+			C->SetupAttachment(Root);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(bShadow);
+			C->RegisterComponent();
+			return C;
+		};
+		FAntRoundGlass R;
+		R.Center = FVector2D(0.f, cx); // Unreal (X, Y) = Sim (z, x)
+		R.Radius = g.roundR * g.cell;
+		R.Height = h;
+		R.Glass = glass;
+		R.Pad = Pad;
+		R.OpenSide = Open;
+		R.HoleZ = TubeY;
+		R.HoleHalf = Hole;
+		R.GlassMat = GlassMaterial;
+		R.EdgeMat = Edge;
+		R.PadMat = Frame;
+		UProceduralMeshComponent* Wall = NewMesh(TEXT("Glas_Rund"), false);
+		UProceduralMeshComponent* Base = NewMesh(TEXT("Boden_Rund"), true);
+		R.Build(Wall, Base);
+		RoundWalls.Add(Wall);
+		RoundBases.Add(Base);
+	};
+	const bool bRound = g.Round();
 	const float w1 = s.sizeX * s.cellSize;
-	Case(0.f, w1, bTube ? 1 : 0);
-	Table = Box(TEXT("Tisch"), float3(0, -bar - 1.5f, 0), float3(w1 * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
+	if (bRound) Cylinder(g.origin.x + g.WallHi(0) * g.cell * 0.5f, bTube ? 1 : 0);
+	else Case(0.f, w1, bTube ? 1 : 0);
+	Table = Box(TEXT("Tisch"), float3(0, -glass - Pad - 1.5f, 0), float3(w1 * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
 
 	if (bTube)
 	{
 		const float w2 = (g.size.x - g.gapHi) * g.cell;
-		Case(g.origin.x + g.gapHi * g.cell + w2 * 0.5f, w2, -1);
+		const float cx2 = g.origin.x + g.gapHi * g.cell + w2 * 0.5f;
+		if (bRound) Cylinder(cx2, -1);
+		else Case(cx2, w2, -1);
 
 		// Klarer Schlauch von Scheibe zu Scheibe (Zylinder liegt entlang Sim x = Unreal Y)
 		const float a = g.origin.x + g.gapLo * g.cell, b = g.origin.x + g.gapHi * g.cell;
@@ -613,8 +673,10 @@ void AAntTerrarium::BuildStaticParts()
 				Boxes.Add(C);
 			}
 		};
-		Ring(a + glass + 0.12f, 0.24f, TubeR, Hole * 1.5f);
-		Ring(b - glass - 0.12f, 0.24f, TubeR, Hole * 1.5f);
+		// An der Wölbung reicht der große Ring etwas tiefer, sonst bliebe seitlich ein Spalt zum Glas
+		const float Sink = bRound ? 0.16f : 0.f;
+		Ring(a + glass + 0.12f - Sink * 0.5f, 0.24f + Sink, TubeR, Hole * 1.5f);
+		Ring(b - glass - 0.12f + Sink * 0.5f, 0.24f + Sink, TubeR, Hole * 1.5f);
 		Ring(a + glass + 0.45f, 0.42f, TubeR, TubeR + 0.13f);
 		Ring(b - glass - 0.45f, 0.42f, TubeR, TubeR + 0.13f);
 	}
@@ -656,7 +718,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		SandMesh->SetVisibility(!bXRay);
 		XRayMesh->SetVisibility(bXRay);
 		if (Table) Table->SetVisibility(!bXRay);
-		for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetVisibility(!bXRay);
+		ShowGlass(!bXRay);
 		ApplyXRayLighting(bXRay);
 		S.World.Soil.MarkAllDirty();
 	}
@@ -1078,7 +1140,7 @@ FVector AAntTerrarium::BlockSize(int32 Which) const
 	const AntSim::SoilSettings& s = Sim->Soil;
 	int32 X0 = 0;
 	const int32 Cells = BlockCells(Which, X0);
-	return SimSpace::ToUE(float3(Cells * s.cellSize, s.sizeY * s.cellSize, s.sizeZ * s.cellSize));
+	return SimSpace::ToUE(float3(Cells * s.cellSize, s.sizeY * s.cellSize, Sim->World.Soil.Grid.size.z * s.cellSize)); // rund ist tiefer
 }
 
 FVector AAntTerrarium::BlockCenter(int32 Which) const

@@ -47,6 +47,7 @@ namespace AntSim
         bool colonyGrows = true;          // Bau in Stufen: Kolonie startet klein, neue Arbeiterinnen schlüpfen nach und nach
         int startWorkers = 20;            // so viele Arbeiterinnen gibt es am Anfang
         NestStart nestStart = NestStart::Vorne; // Nestlage: vorne (gut sichtbar) oder zufällig (realistischer)
+        float roundNestAtGlass = 0.5f; // rundes Glas: Anteil der Kammern, die beim Vorspulen an der Rundung entstehen (Annahme)
         float foundAtGlass = 0.35f; // so oft liegt die Gründungskammer direkt an einer Scheibe (sonst knapp dahinter bzw. im Erdblock)
         float hatchSeconds = 3.0f;          // so oft legt die Königin höchstens ein Ei (solange die Brut unter broodRatio liegt)
         float broodRatio = 0.8f;            // so viel Brut (Eier + Larven + Puppen) je Arbeiterin hält die Kolonie (Sommer: etwa so viel Brut wie Arbeiterinnen)
@@ -440,6 +441,7 @@ namespace AntSim
             // Drehung um die Hochachse. Kammern an einer Scheibe (w endet auf ,5) bleiben fast parallel zum Glas.
             bool atGlass = math::frac(center.w) > 0.25f;
             float ang = atGlass ? ((float)(h & 1023u) / 1023.0f - 0.5f) * 0.5f : (float)(h & 1023u) / 1023.0f * math::PI_F;
+            if (atGlass) ang += (math::frac(center.w) - 0.5f) * (math::PI_F / 0.4f); // rundes Glas: Richtung der Wand (GlassW)
             float sa, ca;
             math::sincos(ang, sa, ca);
             float3 e = float3(ca * d.x + sa * d.z, d.y, -sa * d.x + ca * d.z) / r;
@@ -462,6 +464,17 @@ namespace AntSim
             return false;
         }
 
+        /// Nachkommateil von w für eine Kammer an der Scheibe. Eckig ,5: längs der x-Achse (Seitenscheiben tauschen die
+        /// Halbachsen). Rund ,3 bis ,7: Richtung der Wand an dieser Stelle, Halbachse x läuft am Glas entlang.
+        static float GlassW(const GridInfo& g, float x, float z)
+        {
+            if (!g.Round()) return 0.5f;
+            float2 o = g.Outward(x, z);
+            float a = math::atan2(o.x, -o.y); // Tangente (−o.y, o.x) in (x, z)
+            if (a > 0.5f * math::PI_F) a -= math::PI_F;
+            if (a < -0.5f * math::PI_F) a += math::PI_F;
+            return 0.5f + a / math::PI_F * 0.4f;
+        }
         static uint Hash(float4 center) { return math::hash(int3(math::round(center.xyz()))) | 1u; }
 
         /// Würfel um die Kammer (für schnelle Schleifen, mit Platz für Drehung und Lappen).

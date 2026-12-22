@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 M="$repo/Unreal/AntsEverywhere/Source/AntsEverywhere"
 cd "$M"
-files=("$@"); [ ${#files[@]} -eq 0 ] && mapfile -t files < <(find Private -name "*.cpp" | grep -v /Core/ | sort)
+files=("$@"); [ ${#files[@]} -eq 0 ] && mapfile -t files < <(find Private -name "*.cpp" | grep -v -e /Core/ -e /Deko/ | sort)
 jobs="$(nproc)"
 export here repo M
 ue() { local o; o="$(clang++ -std=c++20 -fsyntax-only -ferror-limit=0 -Wno-everything -Wshadow-all -Werror=shadow-all \
@@ -18,7 +18,7 @@ sim() { clang++ -std=c++20 -fsyntax-only -Wno-everything -DANTSIMCORE_API= -I"$h
 export -f ue core sim
 printf '%s\0' "${files[@]}" | xargs -0 -P "$jobs" -I{} bash -c 'ue "$1"' _ {}
 echo "=== Ants/Core (ohne Unreal)"
-printf '%s\0' Private/Ants/Core/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'core "$1"' _ {}
+printf '%s\0' Private/Ants/Core/*.cpp Private/Deko/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'core "$1"' _ {}
 echo "=== SimCore im Unreal-Modus (ANTSIMCORE_API gesetzt)"
 printf '%s\0' "$repo"/SimCore/src/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'sim "$1"' _ {}
 echo "=== SC_-Dateien: jede SimCore/src/*.cpp muss im Modul AntSimCore stehen (sonst Linkerfehler)"

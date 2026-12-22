@@ -1,0 +1,93 @@
+// dekoszene AUSGABE-ORDNER [Stunden] [Ameisen]: rechnet das Terrarium, schreibt Sandoberfläche und Deko für bild.py
+#include "DekoLayout.h"
+#include "antsim/SurfaceNetsJob.h"
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+using AntSim::float2;
+using AntSim::float3;
+using AntSim::int3;
+
+template <class T> static void Dump(const std::string& path, const std::vector<T>& v)
+{
+	FILE* f = std::fopen(path.c_str(), "wb");
+	if (!f) { std::perror(path.c_str()); std::exit(1); }
+	std::fwrite(v.data(), sizeof(T), v.size(), f);
+	std::fclose(f);
+}
+
+int main(int argc, char** argv)
+{
+	const std::string dir = argc > 1 ? argv[1] : "out";
+	const double hours = argc > 2 ? std::atof(argv[2]) : 0.0;
+	AntSim::SoilSettings soil; AntSim::AntSettings ants; AntSim::MotionSettings mot;
+	if (argc > 3) ants.startWorkers = std::atoi(argv[3]);
+	if (argc > 4 && std::string(argv[4]) == "rund") soil.roundGlass = true;
+	AntSim::SimWorld w;
+	w.Init(&soil, &ants, 1, &mot);
+	std::vector<Deko::Inst> inst;
+	Deko::Build(w, inst);
+	for (long long k = 0, n = (long long)(hours * 3600.0 * 20.0); k < n; k += 200) w.Step((int)std::min<long long>(200, n - k));
+
+	const AntSim::GridInfo g = w.Soil.Grid;
+	std::vector<float3> P, N; std::vector<float2> S; std::vector<int> T;
+	AntSim::NativeArray<float3> V, Nn; AntSim::NativeArray<float2> UV, WET; AntSim::NativeArray<int> I, C, VM; AntSim::NativeArray<float> Dn;
+	const int mv = AntSim::SurfaceNetsJob::MaxVertices();
+	V.Allocate(mv); Nn.Allocate(mv); UV.Allocate(mv); WET.Allocate(mv); VM.Allocate(mv);
+	I.Allocate(AntSim::SurfaceNetsJob::MaxIndices()); C.Allocate(1 + 2 * AntSim::SurfaceNetsJob::Submeshes); Dn.Allocate(AntSim::SurfaceNetsJob::MaxDensity());
+	AntSim::CutInfo cut; cut.topY = w.Soil.SoilTop;
+	for (int cz = 0; cz < g.chunks.z; cz++)
+		for (int cy = 0; cy < g.chunks.y; cy++)
+			for (int cx = 0; cx < g.chunks.x; cx++)
+			{
+				AntSim::SurfaceNetsJob job;
+				job.grid = g; job.cut = cut; job.chunk = int3(cx, cy, cz); job.textureTile = 1.5f;
+				job.cells = w.Soil.Cells; job.moisture = w.Soil.Moisture; job.fill = w.Soil.Fill; job.startSurface = w.Soil.StartSurface;
+				job.vertices = V; job.normals = Nn; job.uvs = UV; job.wetness = WET; job.indices = I; job.vertexMap = VM; job.density = Dn; job.counts = C;
+				job.Execute();
+				int ic = 0;
+				for (int s = 0; s < AntSim::SurfaceNetsJob::Submeshes; s++) ic = std::max(ic, C[1 + s] + C[7 + s]);
+				const int base = (int)P.size();
+				for (int k = 0; k < C[0]; k++) { P.push_back(V[k]); N.push_back(Nn[k]); S.push_back(WET[k]); }
+				for (int k = 0; k < ic; k++) T.push_back(base + I[k]);
+			}
+	Dump(dir + "/sand_p.bin", P); Dump(dir + "/sand_n.bin", N); Dump(dir + "/sand_w.bin", S); Dump(dir + "/sand_i.bin", T);
+
+	FILE* f = std::fopen((dir + "/szene.json").c_str(), "w");
+	std::fprintf(f, "{\"rund\":%g,\"size\":[%g,%g,%g],\"origin\":[%g,%g,%g],\n\"items\":{", g.roundR * g.cell, g.size.x * g.cell, g.size.y * g.cell, g.size.z * g.cell, g.origin.x, g.origin.y, g.origin.z);
+	for (int k = 1; k <= 7; k++)
+	{
+		const AntSim::HabitatItem& it = w.Habitat.Item(k);
+		std::fprintf(f, "%s\"%d\":[%g,%g,%g,%g,%g]", k > 1 ? "," : "", k, g.origin.x + (it.pos.x + 0.5f) * g.cell, g.origin.y + it.pos.y * g.cell, g.origin.z + (it.pos.z + 0.5f) * g.cell, it.half.x * g.cell, it.half.y * 2 * g.cell);
+	}
+	std::fprintf(f, "},\n\"aphids\":[");
+	for (int k = 0, c = 0; k < w.Habitat.Aphids.Length(); k++)
+		if (w.Habitat.Aphids[k].alive) { const float3 p = g.Center(w.Habitat.Aphids[k].cell); std::fprintf(f, "%s[%g,%g,%g]", c++ ? "," : "", p.x, p.y, p.z); }
+	std::fprintf(f, "],\n\"ants\":[");
+	for (int k = 0, c = 0; k < w.Ants.Ants.Length(); k++)
+		if (w.Ants.Ants[k].state != AntSim::AntState::Unborn) { const float3 p = g.Center(w.Ants.Ants[k].cell); std::fprintf(f, "%s[%g,%g,%g]", c++ ? "," : "", p.x, p.y, p.z); }
+	std::fprintf(f, "],\n\"meshes\":[");
+	for (int k = 0; k < Deko::MeshCount; k++) std::fprintf(f, "%s[\"%s\",\"%s\"]", k ? "," : "", Deko::MeshNames[k], Deko::MeshMaterials[k]);
+	std::fprintf(f, "],\n\"inst\":[");
+	int cnt[Deko::MeshCount] = {}, buried = 0;
+	bool first = true;
+	for (const Deko::Inst& q : inst)
+	{
+		float dy = 0;
+		if (q.column >= 0)
+		{
+			dy = g.origin.y + (float)(w.Soil.HeightMap[q.column] + 1) * g.cell - q.ground;
+			if (dy > q.height) { buried++; continue; }
+			if (dy > 0) dy = 0;
+		}
+		cnt[q.mesh]++;
+		std::fprintf(f, "%s[%d,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%.3f,%.4f,%.3f]", first ? "" : ",\n", q.mesh, q.pos.x, q.pos.y + dy, q.pos.z, q.up.x, q.up.y, q.up.z, q.yaw, q.scale, q.tint);
+		first = false;
+	}
+	std::fprintf(f, "]}\n");
+	std::fclose(f);
+	for (int k = 0; k < Deko::MeshCount; k++) std::printf("%s %d; ", Deko::MeshNames[k], cnt[k]);
+	std::printf("\nzusammen %d, verschüttet %d, Sand %d Dreiecke\n", (int)inst.size(), buried, (int)T.size() / 3);
+	return 0;
+}

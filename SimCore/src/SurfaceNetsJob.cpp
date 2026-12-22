@@ -15,6 +15,7 @@ namespace AntSim
     {
         if (p.y >= grid.size.y) return 0.0f;
         p = math::clamp(p, int3::zero(), grid.size - 1);
+        if (grid.Round()) p = grid.PullIn(p);
         if (grid.InGap(p.x)) p.x = math::clamp(p.x, grid.WallLo(p.x), grid.WallHi(p.x) - 1);
         int i = grid.Index(p);
         byte t = cells[i];
@@ -27,6 +28,7 @@ namespace AntSim
         x = math::clamp(x, 0, grid.size.x - 1);
         z = math::clamp(z, 0, grid.size.z - 1);
         if (grid.InGap(x)) return false;
+        if (grid.Round()) { int3 c = grid.PullIn(int3(x, 0, z)); x = c.x; z = c.z; }
         H = startSurface[x + grid.size.x * z];
         h = (int)math::floor(H + 0.5f);
         if (h < 1 || h >= grid.size.y) return false;
@@ -148,6 +150,23 @@ namespace AntSim
             }
             float3 pos = grid.origin + (float3(q) + local + 0.5f) * grid.cell;
             float3 nrm = math::normalizesafe(-grad, float3(0.0f, 1.0f, 0.0f));
+            bool rim = grid.AtRim(q.x, q.z);
+            if (rim) // rundes Glas: Sand liegt an der Wölbung an, Punkte genau auf den Zylinder legen
+            {
+                if (wallAxes == 0)
+                {
+                    grad = float3::zero();
+                    for (int k = 0; k < 8; k++)
+                        grad += (float)((mask >> k) & 1) * (float3((float)(k & 1), (float)((k >> 1) & 1), (float)((k >> 2) & 1)) * 2.0f - 1.0f);
+                }
+                float3 on = grid.ToRim(pos);
+                float2 o = float2(on.x, on.z) - float2(grid.origin.x, grid.origin.z);
+                o = grid.Outward(o.x / grid.cell - 0.5f, o.y / grid.cell - 0.5f);
+                if ((wallAxes & 1) == 0) pos.x = on.x;
+                if ((wallAxes & 4) == 0) pos.z = on.z;
+                float h = math::length(float2(grad.x, grad.z));
+                nrm = math::normalizesafe(float3(o.x * h, -grad.y, o.y * h), float3(0.0f, 1.0f, 0.0f));
+            }
 
             // Unberührte Oberfläche des Startgeländes: Höhe und Neigung aus der genauen Starthöhe (sonst sieht man
             // die 1-mm-Stufen des Rasters von oben wie Höhenlinien einer Landkarte).
@@ -165,7 +184,7 @@ namespace AntSim
                         float sx = math::saturate(local.x), sz = math::saturate(local.z);
                         float H = math::lerp(math::lerp(h00, h10, sx), math::lerp(h01, h11, sx), sz);
                         pos.y = grid.origin.y + H * grid.cell;
-                        if (wallAxes == 0)
+                        if (wallAxes == 0 && !rim)
                         {
                             float dx = math::lerp(h10 - h00, h11 - h01, sz), dz = math::lerp(h01 - h00, h11 - h10, sx);
                             nrm = math::normalizesafe(float3(-dx, 1.0f, -dz), float3(0.0f, 1.0f, 0.0f));
@@ -268,7 +287,11 @@ namespace AntSim
         counts[0] = vcount;
     }
 
-    bool SurfaceNetsJob::Wall(int3 p) const { return grid.IsGlass(p) || (grid.InBounds(p) && cut.IsCut(p, grid.size)); }
+    bool SurfaceNetsJob::Wall(int3 p) const
+    {
+        if (grid.Round() && p.y >= 0 && !grid.InBounds(p)) return false; // die Wölbung behandelt AtRim
+        return grid.IsGlass(p) || (grid.InBounds(p) && cut.IsCut(p, grid.size));
+    }
 
     int SurfaceNetsJob::WallAxes(int3 q) const
     {

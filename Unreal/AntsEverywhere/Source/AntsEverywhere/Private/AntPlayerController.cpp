@@ -241,6 +241,13 @@ public:
 							+ SScrollBox::Slot()[Check(TEXT("Nest an zufälliger Stelle gründen (sonst vorne an der Scheibe)"),
 								[this] { return T() && T()->NestStart == EAntNestStart::Zufaellig; },
 								[this](bool b) { if (T()) T()->NestStart = b ? EAntNestStart::Zufaellig : EAntNestStart::Vorne; })]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Eckiges Glas"), [this] { if (T()) T()->bRoundGlass = false; }, [this] { return T() && !T()->bRoundGlass; })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Rundes Glas"), [this] { if (T()) T()->bRoundGlass = true; }, [this] { return T() && T()->bRoundGlass; })]
+							]
+							+ SScrollBox::Slot()[Label([] { return FString(TEXT("Form gilt ab dem Neustart, beide haben gleich viel Platz.")); }, 8)]
 							+ SScrollBox::Slot()[Button(TEXT("Terrarium neu starten (R)"), [this] {
 								if (!T()) return;
 								T()->AntCount = PC->AntCountSetting;

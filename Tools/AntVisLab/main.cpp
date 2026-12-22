@@ -333,27 +333,134 @@ namespace
             for (int k = 0; k < w.Year.Sexuals.Length(); k++)
                 if (w.Year.Sexuals[k].state != AntSim::Sexual::None) { sexualAt = g.Center(w.Year.Sexuals[k].cell); break; }
         }
-        BuildFrame(f, w, rig, cut, cam, ps);
+        {
+            // Kosten der Brut-Einpassung: erstes Bild rechnet alle neu, danach nur geänderte (gemerkt)
+            auto tA = std::chrono::steady_clock::now();
+            BuildFrame(f, w, rig, cut, cam, ps);
+            int fitFirst = f.fitCount;
+            auto tB = std::chrono::steady_clock::now();
+            BuildFrame(f, w, rig, cut, cam, ps);
+            auto tC = std::chrono::steady_clock::now();
+            std::printf("Bild bauen: erstes %.2f ms (%d Einpassungen), danach %.2f ms (%d)\n",
+                std::chrono::duration<double, std::milli>(tB - tA).count(), fitFirst,
+                std::chrono::duration<double, std::milli>(tC - tB).count(), f.fitCount);
+        }
         // Prüfung fürs Röntgen: ragen Larven/Kokons (Enden, Flanken, Unterseite) in festen Boden?
         {
-            auto solid = [&](float3 p) {
-                int3 c = g.WorldToCell(p);
-                if (c.y >= g.size.y) return false;
-                if (!g.InBounds(c)) return true;
-                return w.Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
-            };
+            // gegen die Röntgen-Hülle (geglättete Kammerwand), wie sie im Spiel gezeichnet wird
+            auto solid = [&](float3 p) { return XRayHullSolid(w, p); };
             int checked = 0, poking = 0;
-            for (Part pt : { Part::Larva, Part::Cocoon })
+            for (Part pt : { Part::Larva, Part::Cocoon, Part::Egg, Part::QueenGaster })
                 for (const Inst& in : f.list[(int)pt])
                 {
-                    float L = in.scale.z * 0.5f, Rr = in.scale.x * 0.18f;
-                    float3 sd = m::normalizesafe(m::cross(in.up, in.fwd), float3(1, 0, 0));
+                    if (cut.IsCut(g.WorldToCell(in.pos), g.size)) continue;
+                    float3 fw = m::normalizesafe(in.fwd, float3(0, 0, 1)), u = m::normalizesafe(in.up, float3(0, 1, 0));
+                    float3 sd = m::normalizesafe(m::cross(u, fw), float3(1, 0, 0));
+                    float L, Rr;
+                    if (pt == Part::QueenGaster) { L = 0.16f * in.scale.z; Rr = 0.075f * in.scale.x; }
+                    else if (pt == Part::Egg) { L = 0.4f * in.scale.z; Rr = 0.3f * in.scale.x; }
+                    else { L = in.scale.z * 0.45f; Rr = in.scale.x * (pt == Part::Larva ? 0.16f : 0.17f); }
                     checked++;
-                    if (solid(in.pos + in.fwd * L) || solid(in.pos - in.fwd * L) || solid(in.pos + sd * Rr) || solid(in.pos - sd * Rr)
-                        || solid(in.pos - in.up * Rr * 0.6f))
+                    bool bad = solid(in.pos + fw * L) || solid(in.pos - fw * L) || solid(in.pos - u * Rr) || solid(in.pos + u * Rr);
+                    for (int q = 0; q < 8 && !bad; q++)
+                    {
+                        float an = q * 0.785398f;
+                        float3 rv = (sd * std::cos(an) + u * std::sin(an)) * Rr;
+                        bad = solid(in.pos + rv) || solid(in.pos + fw * (L * 0.5f) + rv * 0.8f) || solid(in.pos - fw * (L * 0.5f) + rv * 0.8f);
+                    }
+                    if (bad)
+                    {
                         poking++;
+                        if (std::getenv("ANTVIS_DBG"))
+                        {
+                            int3 cc = g.WorldToCell(in.pos);
+                            std::printf("  ragt: Teil %d bei %.2f %.2f %.2f (Zelle %d %d %d), Länge %.3f, Ende+ %d Ende- %d unten %d oben %d\n", (int)pt, in.pos.x, in.pos.y, in.pos.z,
+                                cc.x, cc.y, cc.z, in.scale.z, (int)solid(in.pos + fw * L), (int)solid(in.pos - fw * L), (int)solid(in.pos - u * Rr), (int)solid(in.pos + u * Rr));
+                        }
+                    }
                 }
-            std::printf("Brut-Prüfung: %d von %d Larven/Kokons stoßen in den Boden\n", poking, checked);
+            // Blattläuse, in denen eine Ameise steckt (Brust/Hinterleib näher als Laus- plus Körperradius)
+            int lice = 0, liceHit = 0, antsAtStem = 0;
+            for (int i = 0; i < w.Ants.Ants.Length(); i++)
+            {
+                const auto& bd = w.Motion.Bodies[i];
+                if (!bd.init || w.Ants.Ants[i].state == AntSim::AntState::Unborn) continue;
+                bool near = false;
+                for (const Inst& in : f.list[(int)Part::Aphid]) if (m::distance(in.pos, bd.thorax) < 0.4f) { near = true; break; }
+                antsAtStem += near;
+            }
+            for (const Inst& in : f.list[(int)Part::Aphid])
+            {
+                lice++;
+                for (int i = 0; i < w.Ants.Ants.Length(); i++)
+                {
+                    const auto& bd = w.Motion.Bodies[i];
+                    if (!bd.init || w.Ants.Ants[i].state == AntSim::AntState::Unborn) continue;
+                    float rr = 0.06f + 0.05f * in.scale.x / 0.16f;
+                    if (m::distance(in.pos, bd.thorax) < rr || m::distance(in.pos, bd.gaster) < rr + 0.015f || m::distance(in.pos, bd.head) < rr - 0.005f) { liceHit++; break; }
+                }
+            }
+            std::printf("Läuse-Prüfung: %d von %d Blattläusen stecken in einer Ameise (%d Ameisen bei den Läusen)\n", liceHit, lice, antsAtStem);
+            if (antsAtStem == 0 && lice > 0)
+            {
+                // Probe: 8 Ameisen mitten in die Läuse setzen (am Stängel hinauf laufend), Bild neu bauen, nochmals zählen
+                std::vector<float3> seats;
+                for (const Inst& in : f.list[(int)Part::Aphid]) seats.push_back(in.pos);
+                int moved = 0;
+                for (int i = 1; i < w.Ants.Ants.Length() && moved < 8; i++)
+                {
+                    auto& bd = w.Motion.Bodies[i];
+                    if (!bd.init || w.Ants.Ants[i].state == AntSim::AntState::Unborn) continue;
+                    float3 p = seats[(size_t)(moved * 7) % seats.size()];
+                    bd.thorax = p; bd.head = p + float3(0, 0.12f, 0); bd.gaster = p - float3(0, 0.14f, 0);
+                    moved++;
+                }
+                f.broodFit.clear();
+                BuildFrame(f, w, rig, cut, cam, ps);
+                int hit2 = 0;
+                for (const Inst& in : f.list[(int)Part::Aphid])
+                    for (int i = 0; i < w.Ants.Ants.Length(); i++)
+                    {
+                        const auto& bd = w.Motion.Bodies[i];
+                        if (!bd.init || w.Ants.Ants[i].state == AntSim::AntState::Unborn) continue;
+                        float rr = 0.06f + 0.05f * in.scale.x / 0.16f;
+                        if (m::distance(in.pos, bd.thorax) < rr || m::distance(in.pos, bd.gaster) < rr + 0.015f || m::distance(in.pos, bd.head) < rr - 0.005f)
+                        {
+                            hit2++;
+                            if (std::getenv("ANTVIS_DBG")) std::printf("  Laus %.2f %.2f %.2f  Ameise %d Brust %.3f Hinterleib %.3f Kopf %.3f rr %.3f\n", in.pos.x, in.pos.y, in.pos.z, i,
+                                m::distance(in.pos, bd.thorax), m::distance(in.pos, bd.gaster), m::distance(in.pos, bd.head), rr);
+                            break;
+                        }
+                    }
+                std::printf("Läuse-Probe: %d Ameisen mitten in die Läuse gesetzt, danach stecken %d Läuse in einer Ameise\n", moved, hit2);
+            }
+            if (std::getenv("ANTVIS_DBG"))
+                for (const Inst& in : f.list[(int)Part::QueenGaster])
+                {
+                    std::printf("  Hinterleib %.2f %.2f %.2f fwd %.2f %.2f %.2f, origin z %.2f; Schnitt y/z (x fest), # = Wand:\n", in.pos.x, in.pos.y, in.pos.z, in.fwd.x, in.fwd.y, in.fwd.z, g.origin.z);
+                    for (int iy = 6; iy >= -6; iy--)
+                    {
+                        std::printf("   y%+.2f ", iy * 0.05f);
+                        for (int iz = 0; iz < 24; iz++)
+                        {
+                            float3 p(in.pos.x, in.pos.y + iy * 0.05f, g.origin.z + iz * 0.025f);
+                            std::printf("%c", solid(p) ? '#' : (std::fabs(p.z - in.pos.z) < 0.013f && iy == 0 ? 'Q' : '.'));
+                        }
+                        std::printf("\n");
+                    }
+                    std::printf("  Schnitt y/x (z fest):\n");
+                    for (int iy = 6; iy >= -6; iy--)
+                    {
+                        std::printf("   y%+.2f ", iy * 0.05f);
+                        for (int ix = -16; ix <= 16; ix++)
+                        {
+                            float3 p(in.pos.x + ix * 0.025f, in.pos.y + iy * 0.05f, in.pos.z);
+                            std::printf("%c", solid(p) ? '#' : (ix == 0 && iy == 0 ? 'Q' : '.'));
+                        }
+                        std::printf("\n");
+                    }
+                }
+            std::printf("Brut-Prüfung (Röntgen-Hülle): %d von %d Eier/Larven/Kokons/Königin-Hinterleib ragen heraus\n", poking, checked);
         }
         std::printf("Bild: %d nah, %d mittel, %d fern, %d Brut, %d Instanzen; Ziel %d Ameisen in 8 mm\n", f.antsNear, f.antsMid, f.antsFar, f.brood, f.Total(), bestN);
 

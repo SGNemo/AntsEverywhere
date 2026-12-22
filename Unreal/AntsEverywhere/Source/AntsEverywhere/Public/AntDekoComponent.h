@@ -1,0 +1,56 @@
+// Natürliche Deko des Terrariums: Moos, Kies, Steine, Rinde, Pflanzen, Erdkrümel (Foto-Scans aus Rohdaten/Deko).
+// Verteilung: Private/Deko/DekoLayout.cpp (ohne Unreal, dieselbe Rechnung wie die Cloud-Vorschau Tools/Deko).
+// Materialien und Import: Content/Python/ae_deko.py. Wird von UAntHabitatComponent angelegt und jedes Bild gerufen.
+#pragma once
+#include "CoreMinimal.h"
+#include "Components/SceneComponent.h"
+#include "AntDekoComponent.generated.h"
+
+class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+class UStaticMesh;
+namespace AntSim { class SimWorld; }
+
+UCLASS(ClassGroup = (AntsEverywhere))
+class ANTSEVERYWHERE_API UAntDekoComponent : public USceneComponent
+{
+	GENERATED_BODY()
+
+public:
+	UAntDekoComponent();
+
+	/// Einmal pro Bild, solange die Simulation steht: aufstellen, dem Boden folgen (verschütten, nachrutschen).
+	void UpdateDeko(const AntSim::SimWorld& World, bool bShow, float DeltaSeconds);
+	/// Nach einem Neustart der Simulation neu verteilen.
+	void ResetLayout() { bPlaced = false; }
+
+	/// Form /Game/AntsEverywhere/Deko/<Name>, nullptr = noch nicht importiert.
+	UStaticMesh* LoadPart(const TCHAR* Name);
+	/// Lage einer Form mit Ausgleich für die Achsen und Einheiten des glTF-Imports (aus SM_Marker abgelesen).
+	FTransform Place(const FQuat& Rot, const FVector& At, const FVector& Scale) const;
+
+	static const TCHAR* const MeshFolder;
+
+private:
+	struct FPiece
+	{
+		int32 Mesh = 0, Index = 0;   // Instanz Index in Parts[Mesh]
+		int32 X = 0, Z = 0;          // Säule des Bodens
+		int32 Ground = 0;            // erste freie Zelle beim Aufstellen
+		int32 Shown = 0;             // zuletzt gezeigter Unterschied in Zellen (Hidden = verschüttet)
+		float Height = 0.f;          // cm
+		FTransform T;
+	};
+	void ReadMarker();
+	void PlaceAll(const AntSim::SimWorld& World);
+	void FollowGround(const AntSim::SimWorld& World);
+
+	bool bMarkerRead = false;
+	bool bPlaced = false;
+	bool bVisibleNow = true;
+	FQuat ImportRot = FQuat::Identity;
+	float ImportScale = 1.f;
+	int32 NextPiece = 0;
+	TArray<FPiece> Pieces;           // nur Teile, die dem Boden folgen
+	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
+};

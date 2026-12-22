@@ -40,12 +40,94 @@ namespace AntSim
         int gapLo = NoGap, gapHi = NoGap;
         int tubeY = 0, tubeZ = 0, tubeR = 0; // Mitte und Innenradius des Schlauchs (Zellen)
 
+        // Rundes Glas (SoilSettings::roundGlass): Glaszylinder um die Mitte des Rasters. Spalten außerhalb sind Glas
+        // (InBounds false, Zellen Solid). Angesteckt steht rechts ein gleicher Zylinder.
+        float roundR = 0.0f;    // Innenradius des Glases in Zellen, 0 = eckig
+        int roundD2 = 0;        // (doppelter größter Abstand einer Zellmitte von der Achse)², 0 = eckig
+        static constexpr float RimGap = 0.3f; // so weit liegen die äußersten Zellmitten mindestens vor dem Glas
+        static constexpr int TubeReach = 8;   // so tief reicht der Schlauch durch die Rundung bis in den Zylinder (Zellen)
+
+        bool Round() const { return roundD2 != 0; }
+        /// Spalte (x, z) im Inneren eines Glaszylinders? (nur rund)
+        bool InRound(int x, int z) const
+        {
+            int w = size.x;
+            if (Connected()) { w = gapLo; if (x >= gapHi) x -= gapHi; }
+            int dx = 2 * x + 1 - w, dz = 2 * z + 1 - size.z;
+            return dx * dx + dz * dz <= roundD2;
+        }
+        /// Rund: Stück des Schlauchs zwischen dem Rasterrand (Lücke) und der gewölbten Glaswand?
+        bool InReach(int x, int z) const
+        {
+            return Connected() && x >= gapLo - TubeReach && x < gapHi + TubeReach && z >= tubeZ - tubeR && z <= tubeZ + tubeR && !InRound(x, z);
+        }
+        /// Rund: Achse des Zylinders, in oder an dem x liegt (Zell-Koordinaten, Zellmitte = ganze Zahl).
+        float2 Axis(float x) const
+        {
+            float w = (float)(Connected() ? gapLo : size.x);
+            float lo = Connected() && x >= 0.5f * (float)(gapLo + gapHi) ? (float)gapHi : 0.0f;
+            return float2(lo + 0.5f * (w - 1.0f), 0.5f * (float)(size.z - 1));
+        }
+        /// Rund: Richtung (x, z) von der Achse nach außen.
+        float2 Outward(float x, float z) const
+        {
+            float2 d = float2(x, z) - Axis(x);
+            float l = math::length(d);
+            return l > 1e-4f ? d / l : float2(0.0f, -1.0f);
+        }
+        /// Rund: Punkt in derselben Richtung, depth Zellen vor der Glaswand.
+        float2 OnRim(float x, float z, float depth) const { return Axis(x) + Outward(x, z) * (roundR - depth); }
+        /// Rund: Spalte im Glas auf die nächste freie davor ziehen (freie bleiben).
+        int3 PullIn(int3 p) const
+        {
+            if (InRound(p.x, p.z) || InGap(p.x) || InReach(p.x, p.z)) return p;
+            float2 c = OnRim((float)p.x, (float)p.z, RimGap + 0.75f);
+            return int3((int)math::round(c.x), p.y, (int)math::round(c.y));
+        }
+        /// Rund: Liegt der Würfel der Spalten x..x+1, z..z+1 genau auf der Glaswand (Zeichnen)?
+        bool AtRim(int x, int z) const
+        {
+            if (!Round()) return false;
+            int n = InRound(x, z) + InRound(x + 1, z) + InRound(x, z + 1) + InRound(x + 1, z + 1);
+            return n > 0 && n < 4;
+        }
+        /// Rund: Weltpunkt waagerecht auf die Innenseite der Glaswand schieben.
+        float3 ToRim(float3 w) const
+        {
+            float2 c = OnRim((w.x - origin.x) / cell - 0.5f, (w.z - origin.z) / cell - 0.5f, 0.0f);
+            return float3(origin.x + (c.x + 0.5f) * cell, w.y, origin.z + (c.y + 0.5f) * cell);
+        }
+        /// Freie Zellen zwischen (x, z) und der nächsten Scheibe (0 = direkt am Glas).
+        int WallDist(int x, int z) const
+        {
+            if (!Round()) return math::min(math::min(x - WallLo(x), WallHi(x) - 1 - x), math::min(z, size.z - 1 - z));
+            float d = roundR - RimGap - math::length(float2((float)x, (float)z) - Axis((float)x));
+            return d > 0.0f ? (int)d : 0;
+        }
+        /// Alle Zellen im Umkreis m (Würfel) sicher im Glas, also ohne Randprüfung lesbar? (ohne Schlauch)
+        bool Clear(int3 c, int m) const
+        {
+            if (c.x - m < 0 || c.y - m < 0 || c.z - m < 0 || c.x + m >= size.x || c.y + m >= size.y || c.z + m >= size.z) return false;
+            if (!Round()) return true;
+            return InRound(c.x - m, c.z - m) && InRound(c.x + m, c.z - m) && InRound(c.x - m, c.z + m) && InRound(c.x + m, c.z + m);
+        }
+        /// Lage als Anteil von Breite und Tiefe (0..1, z = 0 ist vorne) in Zell-Koordinaten (x, z). Eckig: Anteil × (Größe − 1).
+        /// Rund: das Rechteck wird auf die Kreisscheibe gedrückt, der Rand bleibt Rand. second = im angesteckten Glas.
+        float2 PlaceXZ(float fx, float fz, bool second = false) const
+        {
+            int lo = second && Connected() ? gapHi : 0, w = Connected() ? (second ? size.x - gapHi : gapLo) : size.x;
+            fx = math::saturate(fx); fz = math::saturate(fz);
+            if (!Round()) return float2((float)lo + fx * (float)(w - 1), fz * (float)(size.z - 1));
+            float u = 2.0f * fx - 1.0f, v = 2.0f * fz - 1.0f, r = roundR - RimGap - 0.75f;
+            return Axis((float)lo) + float2(u * math::sqrt(1.0f - 0.5f * v * v), v * math::sqrt(1.0f - 0.5f * u * u)) * r;
+        }
+
         bool Connected() const { return gapLo != NoGap; }
         bool InGap(int x) const { return x >= gapLo && x < gapHi; }
         /// Innenraum des Schlauchs (Zellen in der Lücke)?
         bool InTube(int3 p) const
         {
-            if (!InGap(p.x)) return false;
+            if (!InGap(p.x) && !(Round() && InReach(p.x, p.z))) return false;
             int dy = p.y - tubeY, dz = p.z - tubeZ;
             return dy * dy + dz * dz <= tubeR * tubeR + tubeR;
         }
@@ -53,8 +135,11 @@ namespace AntSim
         bool ColumnFree(int x, int z) const
         {
             if (x < 0 || z < 0 || x >= size.x || z >= size.z) return false;
-            return !InGap(x) || (z >= tubeZ - tubeR && z <= tubeZ + tubeR);
+            if (InGap(x)) return z >= tubeZ - tubeR && z <= tubeZ + tubeR;
+            return !Round() || InRound(x, z) || InReach(x, z);
         }
+        /// Spalte des Schlauchs (gilt als draußen, Sand bleibt dort nicht liegen)?
+        bool TubeColumn(int x, int z) const { return (InGap(x) && ColumnFree(x, z)) || (Round() && InReach(x, z)); }
         /// 0 = erstes Terrarium, 1 = Schlauch, 2 = zweites Terrarium.
         int Zone(float x) const { return x < (float)gapLo ? 0 : x < (float)gapHi ? 1 : 2; }
         /// Seitenwände (x) des Terrariums, in oder an dem x liegt: Zellen WallLo..WallHi-1.
@@ -81,6 +166,16 @@ namespace AntSim
             g.chunks = (g.size + ChunkSize - 1) / ChunkSize;
             return g;
         }
+        /// Rundes Glas mit der Grundfläche von sx × sz Zellen (Raster auf 8 gerundet, wie es Schlauch und Blöcke brauchen).
+        static GridInfo CreateRound(int sx, int sy, int sz, float cell)
+        {
+            float in = math::sqrt((float)(sx * sz) / math::PI_F);
+            int d = ((int)math::ceil(2.0f * (in + RimGap)) + 7) / 8 * 8;
+            GridInfo g = Create(d, sy, d, cell);
+            g.SetRound(in + RimGap);
+            return g;
+        }
+        void SetRound(float r) { roundR = r; roundD2 = (int)(4.0f * (r - RimGap) * (r - RimGap)); }
 
         int CellCount() const { return size.x * size.y * size.z; }
         int ColumnCount() const { return size.x * size.z; }
@@ -102,7 +197,7 @@ namespace AntSim
         bool InBounds(int3 p) const
         {
             return p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < size.x && p.y < size.y && p.z < size.z &&
-                   (p.x < gapLo || p.x >= gapHi || InTube(p));
+                   (p.x < gapLo || p.x >= gapHi || InTube(p)) && (roundD2 == 0 || InGap(p.x) || InRound(p.x, p.z) || InTube(p));
         }
 
         float3 Center(int3 p) const { return origin + (float3(p) + 0.5f) * cell; }

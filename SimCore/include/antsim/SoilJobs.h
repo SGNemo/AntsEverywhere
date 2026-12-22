@@ -262,7 +262,7 @@ namespace AntSim
         NativeArray<byte> cells;
         NativeArray<float> moistureIn;
         NativeArray<int> initialHeight;
-        /// 1 = Brick neu rechnen (sonst ändert sich dort nichts, siehe MoistureWetJob).
+        /// 1 = Brick neu rechnen, 2 = ist schon vorgerechnet (sonst ändert sich dort nichts, siehe MoistureWetJob).
         NativeArray<byte> chunkWet;
         NativeArray<float> moistureOut;
         /// Je Brick: 0 = übersprungen, 1 = gerechnet, nichts geändert, 2 = geändert, 3 = geändert und Erde kreuzt crumbleMoisture.
@@ -271,7 +271,15 @@ namespace AntSim
 
         void Execute(int chunk);
 
-        float Cell(int i, int3 q) const;
+        /// Vorarbeit zwischen zwei Feuchte-Schritten: fällige Bricks schon rechnen und merken (chunkWet = Ahead,
+        /// Ergebnis in moistureOut/chunkResult). Ändert sich dort danach noch etwas, setzt MarkWet wieder 1 und der
+        /// Schritt rechnet den Brick neu: das Ergebnis ist bitgleich, die Rechenzeit verteilt sich nur.
+        static constexpr byte Ahead = 2;
+        static constexpr byte Repaint = 4; // Bit in chunkResult, nur bis zum Schritt: Chunk neu zeichnen
+        void Prepare(int chunk);
+        byte Compute(int chunk) const;
+
+        float Cell(int i, int3 q, bool& repaint) const;
         float Exchange(byte t, int3 n, float m) const;
         /// Lose Krümel berühren sich nur punktweise: Wasser wandert zwischen ihnen viel langsamer.
         float Contact(byte a, byte b) const { return a == CellType::Loose || b == CellType::Loose ? p.looseContact : 1.0f; }

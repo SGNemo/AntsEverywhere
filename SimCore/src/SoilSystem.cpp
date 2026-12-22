@@ -51,7 +51,7 @@ namespace AntSim
     {
         if (!fill.IsCreated()) return PlaceGrain(index, m);
         int3 q = grid.Coord(index);
-        if (grid.InGap(q.x)) return false; // im Schlauch bleibt kein Sand liegen
+        if (grid.InGap(q.x) || (grid.Round() && !grid.InRound(q.x, q.z))) return false; // im Schlauch bleibt kein Sand liegen
         int target = index;
         int3 below = q + int3(0, -1, 0);
         if (grid.InBounds(below))
@@ -102,7 +102,8 @@ namespace AntSim
         Settings = s;
         this->seed = seed;
         p = SoilParams::From(*s);
-        Grid = GridInfo::Create(s->sizeX, s->sizeY, s->sizeZ, s->cellSize);
+        Grid = s->roundGlass ? GridInfo::CreateRound(s->sizeX, s->sizeY, s->sizeZ, s->cellSize)
+                             : GridInfo::Create(s->sizeX, s->sizeY, s->sizeZ, s->cellSize);
         GridInfo g = Grid;
         Cells = NativeArray<byte>(g.CellCount());
         Moisture = NativeArray<float>(g.CellCount());
@@ -132,6 +133,19 @@ namespace AntSim
         MarkAllDirty();
     }
 
+    /// Natürliches Gelände: ein flacher Hügel hinten links, ein kleiner hinten rechts, dazwischen eine Senke, dazu
+    /// feine Unebenheiten. An der Frontscheibe (Nest) bleibt es flach. fx, fz = Anteil 0..1, Ergebnis in Zellen.
+    static float Hill(float height, float fx, float fz, int x, int z)
+    {
+        if (height <= 0.0f) return 0.0f;
+        float t = math::saturate((fz - 0.22f) / 0.6f);
+        t = t * t * (3.0f - 2.0f * t);
+        float a = (fx - 0.24f) / 0.27f, b = (fx - 0.70f) / 0.16f;
+        float broad = math::exp(-a * a) + 0.5f * math::exp(-b * b) - 0.12f;
+        float fine = noise::cnoise(float2(x * 0.085f + 11.7f, z * 0.085f + 2.9f));
+        return height * (broad * t + 0.09f * fine * (0.35f + 0.65f * t));
+    }
+
     void SoilSystem::Generate()
     {
         GridInfo g = Grid;
@@ -142,9 +156,16 @@ namespace AntSim
         {
             // sanft gewelltes Gelände (±5 mm)
             float n = 0.5f * noise::cnoise(float2(x * 0.025f + 3.1f, z * 0.025f + 7.3f));
+            n += 0.1f * Hill(s->hillHeight, (float)x / (float)(g.size.x - 1), (float)z / (float)(g.size.z - 1), x, z);
             int h = math::clamp(s->soilHeight + (int)math::round(n * 10.0f), 1, g.size.y - 20);
             StartSurface[x + g.size.x * z] = math::clamp((float)s->soilHeight + n * 10.0f, 1.0f, (float)(g.size.y - 20));
             float m = math::saturate(s->startMoisture); // überall gleich feucht
+            if (!g.ColumnFree(x, z)) // rundes Glas: außerhalb des Zylinders
+            {
+                for (int y = 0; y < g.size.y; y++) { int i = g.Index(x, y, z); Cells[i] = CellType::Solid; Fill[i] = CellFill::Full; }
+                InitialHeight[x + g.size.x * z] = h;
+                continue;
+            }
             for (int y = 0; y < h; y++)
             {
                 int i = g.Index(x, y, z);
@@ -181,13 +202,28 @@ namespace AntSim
             Schedule(job, "GrainPhysicsJob");
         }
 
-        if (tick % 100 == 0) // Feuchte alle 5 simulierten Sekunden
+        // Feuchte alle 5 simulierten Sekunden, nur Bricks, in denen sie sich bewegt oder etwas gegraben/abgelegt wurde.
+        // Damit nicht alles in einem Tick anfällt, rechnen die Ticks dazwischen reihum vor (MoistureJob::Prepare).
+        MoistureJob mj;
+        mj.grid = g; mj.p = p; mj.seconds = 100 * tickSeconds;
+        mj.cells = Cells; mj.moistureIn = Moisture; mj.initialHeight = InitialHeight; mj.chunkWet = chunkWet;
+        mj.moistureOut = moistureTmp; mj.chunkResult = chunkResult; mj.chunkDirty = ChunkDirty;
+        constexpr int PrepareEvery = 6, Slices = 16;
+        const int phase = (int)(tick % 100);
+        if (phase > 0 && phase % PrepareEvery == 0 && phase / PrepareEvery <= Slices)
         {
-            // Nur Bricks, in denen sich die Feuchte bewegt oder etwas gegraben/abgelegt wurde.
-            MoistureJob mj;
-            mj.grid = g; mj.p = p; mj.seconds = 100 * tickSeconds;
-            mj.cells = Cells; mj.moistureIn = Moisture; mj.initialHeight = InitialHeight; mj.chunkWet = chunkWet;
-            mj.moistureOut = moistureTmp; mj.chunkResult = chunkResult; mj.chunkDirty = ChunkDirty;
+            struct Slice
+            {
+                MoistureJob job;
+                int first, count;
+                void Execute(int k) { if (first + k < count) job.Prepare(first + k); }
+            };
+            const int count = chunkResult.Length(), per = (count + Slices - 1) / Slices; // am Stück: Nachbarn liegen im Cache
+            ScheduleParallel(Slice{mj, (phase / PrepareEvery - 1) * per, count}, per, 64, "MoisturePrepare");
+        }
+
+        if (phase == 0)
+        {
             ScheduleParallel(mj, chunkResult.Length(), 16, "MoistureJob");
 
             CopyChunksJob cj;
@@ -199,7 +235,7 @@ namespace AntSim
                 WaterSourceJob sj;
                 sj.grid = g; sj.cells = Cells; sj.moisture = Moisture; sj.source = WaterSource; sj.sourceBrick = sourceBrick;
                 sj.chunkResult = chunkResult; sj.chunkDirty = ChunkDirty;
-                Schedule(sj, "WaterSourceJob");
+                ScheduleParallel(sj, sourceBrick.Length(), 64, "WaterSourceJob");
             }
 
             MoistureWetJob wj;
@@ -264,6 +300,7 @@ namespace AntSim
         for (int y = lo.y; y <= hi.y; y++)
         for (int x = lo.x; x <= hi.x; x++)
         {
+            if (g.Round() && !g.InRound(x, z)) continue;
             int i = g.Index(x, y, z);
             WaterSource[i] = v;
             SoilUtil::MarkWet(g, int3(x, y, z), chunkWet);

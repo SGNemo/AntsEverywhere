@@ -18,6 +18,7 @@ Alle Schritte schreiben ins Output Log (Zeilen beginnen mit "[AntsEverywhere]").
 Erweiterung durch andere Teile des Projekts: Liegt neben dieser Datei ae_materialien_ameisen.py mit einer
 Funktion build(h), wird sie nach den eigenen Materialien aufgerufen; h enthält die Hilfsfunktionen unten
 (new_material, expr, const1, const3, finish, simple_material, import_texture, log, warn, MATS, TEX).
+Die Deko (Moos, Kies, Steine, Pflanzen) importiert ae_deko.py nach /Game/AntsEverywhere/Deko.
 
 Unreal-Fallen (aus dem Bildtest gelernt): nie während einer Python-Schleife speichern (Editor hängt), darum
 ist build() ein Generator, der zwischen den Schritten Frames abgibt; DirectionalLight heißt light_source_angle;
@@ -28,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 11  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 15  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -205,8 +206,8 @@ SAND_HLSL = r"""
 #endif
 const float DetailTile = 3.5, MicroScale = 7.3, MicroStrength = 0.45, MacroTile = 23.0;
 const float3 DetailMean = float3(0.3156, 0.2556, 0.165);
-const float Brightness = 0.8, GrainColor = 0.75, NormalStrength = 1.0, AOStrength = 1.0;
-const float WetDarken = 0.42, WetSmooth = 0.55, Sharp = 6.0;
+const float GrainColor = 0.35, NormalStrength = 1.0, AOStrength = 1.0;
+const float WetDarken = 0.5, WetSmooth = 0.55, Sharp = 6.0;
 
 float3 n = normalize(N);
 float3 w = pow(abs(n), Sharp); w /= max(w.x + w.y + w.z, 1e-5);
@@ -241,13 +242,22 @@ float3 tY = float3(bY.x + n.x, bY.y - n.z, abs(zY) * n.y);
 float3 tZ = float3(bZ.x + n.x, bZ.y - n.y, abs(zZ) * n.z);
 float3 nb = normalize(float3(tX.z, tX.x, -tX.y) * w.x + float3(tY.x, tY.z, -tY.y) * w.y + float3(tZ.x, -tZ.y, tZ.z) * w.z);
 
-// Farbe: großflächiger brauner Sand, Körner liefern Struktur und Farbunterschiede
+// Farbe: dunkle Terrarienerde. Unten lehmbraun (Gänge und Ameisen bleiben gut sichtbar), oben eine dunkle, humose
+// Schicht mit unregelmäßiger Grenze; Aushub (lose Krümel) kommt von unten und ist deshalb heller. Das Sandfoto liefert
+// nur noch die großflächigen Flecken, die Körner Struktur und feine Farbunterschiede.
+const float3 LumW = float3(0.3, 0.5, 0.2);
 float3 pm = P / MacroTile;
-float3 macro = BTS(Mac, pm.yz).rgb * w.x + BTS(Mac, pm.xz).rgb * w.y + BTS(Mac, pm.xy).rgb * w.z;
+float blotch = dot(BTS(Mac, pm.yz).rgb * w.x + BTS(Mac, pm.xz).rgb * w.y + BTS(Mac, pm.xy).rgb * w.z, LumW);
+blotch = smoothstep(0.15, 0.25, blotch);
+float edge = BTS(Mac, float2(P.y + 0.6 * P.x, P.x * 0.8) / 31.0 + 0.37).g;
+edge = smoothstep(0.13, 0.22, edge);
 float3 grainRel = detail / max(DetailMean, 1e-3);
 float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
-grainRel = lerp(grainLum.xxx, grainRel, GrainColor);
-float3 albedo = macro * grainRel * Brightness;
+grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), 0.25);
+float3 deep = lerp(float3(0.135, 0.082, 0.048), float3(0.190, 0.120, 0.072), blotch);
+float3 humus = lerp(float3(0.055, 0.034, 0.021), float3(0.105, 0.066, 0.040), blotch);
+float top = smoothstep(10.2, 11.8, P.z + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
+float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
 
 // Feuchte und lose Krümel aus UV 0 (aus der Simulation)
 float moist = saturate(W.x);
@@ -300,7 +310,7 @@ def sand_material(tex):
     cu.set_editor_property("code", SAND_HLSL)
     cu.set_editor_property("description", "Sand triplanar (wie Unity AntSim/Sand)")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac"]])
+    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
     cu.set_editor_property("additional_outputs", [custom_output("NormalWS", F3), custom_output("Rough", F1), custom_output("AO", F1)])
@@ -313,7 +323,8 @@ def sand_material(tex):
     tN = tex_object(m, tex["detN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 250, "Koerner_Relief")
     tR = tex_object(m, tex["detARM"], S.SAMPLERTYPE_MASKS, -800, 400, "Koerner_AO_Rauheit")
     tM = tex_object(m, tex["mac"], S.SAMPLERTYPE_COLOR, -800, 550, "Sandfarbe")
-    for src, name in ((wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac")):
+    hell = scalar_param(m, "Helligkeit", 1.0, -800, 700)  # ganze Erde heller/dunkler, ohne neu zu bauen
+    for src, name in ((hell, "Hell"), (wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac")):
         if not MEL.connect_material_expressions(src, "", cu, name):
             warn("Sand: Eingang %s nicht verbunden" % name)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -403,7 +414,7 @@ def glass_material():
     MEL.connect_material_expressions(sat, "", sp, "A")
     MEL.connect_material_property(const3(m, (0.9, 0.95, 0.95), -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
-    MEL.connect_material_property(const1(m, 0.0, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(const1(m, 0.05, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(sp, "", unreal.MaterialProperty.MP_SPECULAR)
     return finish(m)
 
@@ -575,17 +586,21 @@ def build():
     simple_material("M_Ameise", (0.0039, 0.0035, 0.0031), 0.35, 0.5)
     simple_material("M_Jungtier", (0.147, 0.089, 0.055), 0.45, 0.5)
     simple_material("M_Brut", (0.85, 0.79, 0.60), 0.5, 0.4, subsurface=(0.9, 0.75, 0.5))
-    simple_material("M_Korn", (0.21, 0.12, 0.055), 0.85, 0.4)
+    simple_material("M_Korn", (0.16, 0.10, 0.06), 0.85, 0.4)
     simple_material("M_Honig", (0.55, 0.26, 0.02), 0.08, 0.6, subsurface=(0.9, 0.45, 0.05))
     simple_material("M_Rahmen", (0.02, 0.02, 0.022), 0.35, 0.5, instanced=False)
     # Feste Umgebung (AntHabitatComponent): Schalen, Zuckerwasser, Wasser, Insekt, Blattlauspflanze, Heizmatte
     simple_material("M_Schale", (0.78, 0.78, 0.75), 0.35, 0.5, instanced=False)
     simple_material("M_Beute", (0.05, 0.03, 0.018), 0.4, 0.5, instanced=False)
-    simple_material("M_Pflanze", (0.07, 0.22, 0.04), 0.55, 0.4, subsurface=(0.3, 0.6, 0.1), instanced=False)
+    simple_material("M_Pflanze", (0.10, 0.17, 0.05), 0.55, 0.4, subsurface=(0.3, 0.6, 0.1), instanced=False)
     # Deckende, spiegelnde Flüssigkeit: durchsichtiges Wasser in einer hellen Schale sah auf dem PC leer aus
     simple_material("M_Zuckerwasser", (0.42, 0.17, 0.015), 0.04, 0.6, instanced=False)
     simple_material("M_Wasser", (0.1, 0.22, 0.28), 0.03, 0.6, instanced=False)
     tube_material()
+    # Rahmenloses Glasbecken: grünliche Schnittkanten, milchige Silikonfugen (AAntTerrarium::BuildStaticParts)
+    # Deckend und nicht ganz glatt: durchsichtig und spiegelglatt funkelten die schmalen Flächen bunt.
+    simple_material("M_Glaskante", (0.07, 0.24, 0.19), 0.25, 0.5, instanced=False)
+    simple_material("M_Silikon", (0.36, 0.42, 0.41), 0.45, 0.4, instanced=False)
     liquid_material("M_Insektenfluegel", (0.7, 0.68, 0.6), 0.5)
     simple_material("M_Fliegenauge", (0.3, 0.02, 0.01), 0.3, 0.5, instanced=False)
     simple_material("M_Mehlwurm", (0.42, 0.22, 0.06), 0.35, 0.5, instanced=False)
@@ -604,6 +619,16 @@ def build():
         pass
     except Exception as e:  # noqa: BLE001
         warn("ae_materialien_ameisen.py fehlgeschlagen: %s" % e)
+    yield 5
+    try:
+        import ae_deko  # natürliche Deko: Moos, Kies, Steine, Pflanzen (Rohdaten/Deko)
+        import importlib
+        importlib.reload(ae_deko)
+        yield from ae_deko.build(dict(new_material=new_material, expr=expr, const1=const1, const3=const3, finish=finish,
+                                      import_texture=import_texture, import_file=import_file, setp=setp, log=log, warn=warn,
+                                      raw_dir=raw, sand_texture=tex["detA"]))
+    except Exception as e:  # noqa: BLE001
+        warn("ae_deko.py fehlgeschlagen: %s" % e)
     yield 30
 
     # --- Szene ----------------------------------------------------------------------------------
@@ -670,7 +695,7 @@ def build():
     setp(pc, "source_radius", 2.0)
     setp(pc, "soft_source_radius", 2.0)
     setp(pc, "attenuation_radius", 300.0)
-    setp(pc, "temperature", 3600.0)
+    setp(pc, "temperature", 4500.0)
     setp(pc, "use_temperature", True)
     setp(pc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:

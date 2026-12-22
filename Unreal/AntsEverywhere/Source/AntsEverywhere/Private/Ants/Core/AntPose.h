@@ -47,6 +47,14 @@ namespace AntVis
     {
         std::vector<Inst> list[(int)Part::Count];
         int antsNear = 0, antsMid = 0, antsFar = 0, brood = 0, carrying = 0, corpses = 0, things = 0; // carrying = Ameisen mit Last (Krümel/Brut)
+        /// Einpassung der Brut in die Kammer (Röntgen-Hülle), je Brutstück gemerkt und nur neu gerechnet, wenn es
+        /// Zelle/Platz/Stadium/Größe wechselt oder nach ~1,5 s (Boden kann sich ändern). Bleibt über Clear() erhalten.
+        struct BroodFit { int key = -1; float3 offset; float yaw = 0.0f, maxLen = 1e9f; int age = 0; };
+        std::vector<BroodFit> broodFit;
+        int fitCount = 0; // neu gerechnete Einpassungen im letzten Bild (Messung)
+        /// Einpassung des Königin-Hinterleibs, gemerkt solange sie still steht (sie bewegt sich selten)
+        struct QueenFit { bool valid = false; unsigned id = 0; float3 thorax, fwd, dir, up; float k = 1.0f, shift = 0.0f; int age = 0; };
+        QueenFit queenFit;
         void Clear();
         int Total() const;
     };
@@ -54,6 +62,9 @@ namespace AntVis
     /// Welche Ameisen bekommen Beine und Fühler: die nächsten an der Kamera, höchstens maxDetailed, nur bis
     /// maxDistance (wie RigDetailJob im Unity-Prototyp). Schreibt rig.Detail (rig.Ensure vorher aufrufen).
     void SelectDetail(const AntSim::SimWorld& w, AntSim::AntRigSystem& rig, float3 cameraSim, float maxDistance, int maxDetailed);
+
+    /// Liegt p (Sim-Koordinaten) hinter der sichtbaren Röntgen-Hülle (Kammerwand)? Für Prüfungen in AntVisLab.
+    bool XRayHullSolid(const AntSim::SimWorld& w, float3 p);
 
     /// Alle Lebewesen eines Bildes. rig muss für die Detail-Ameisen schon gerechnet sein (rig.Schedule).
     void BuildFrame(PoseFrame& out, const AntSim::SimWorld& w, const AntSim::AntRigSystem& rig, const AntSim::CutInfo& cut,

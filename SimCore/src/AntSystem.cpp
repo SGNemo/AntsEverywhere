@@ -103,12 +103,19 @@ namespace AntSim
         if (wall == 3) cx = g.size.x - 2;
         bool atGlass = wall >= 0;
         if (FixedNest) { wall = 0; cx = NestAt.x; cz = NestAt.z; atGlass = true; } // feste Umgebung: Nestlage gesetzt
+        if (g.Round())
+        {
+            // gleiche Lage wie im eckigen Glas, auf den Kreis übertragen; an der Scheibe folgt die Kammer der Rundung
+            float2 at = FixedNest ? float2((float)cx, (float)cz) : g.PlaceXZ((float)cx / (float)(g.size.x - 1), (float)cz / (float)(g.size.z - 1));
+            if (atGlass) { at = g.OnRim(at.x, at.y, 1.5f); wall = 0; }
+            cx = (int)math::round(at.x); cz = (int)math::round(at.y);
+        }
         int top = g.size.y - 1;
         while (top > 0 && soil->IsAir(int3(cx, top, cz))) top--;
         int depth = math::min((int)placeRng.NextFloat(25.0f, 40.0f), top - 6);
         if (FixedNest) depth = math::clamp(NestAt.y, 10, math::max(10, top - 6));
         // 3 geplante Ausgänge (Lasius: 2–4 Gänge ab der Gründungskammer)
-        float4 center = float4((float)cx, (float)(top - depth), (float)cz, 1.0f + 3.0f + (atGlass ? 0.5f : 0.0f));
+        float4 center = float4((float)cx, (float)(top - depth), (float)cz, 1.0f + 3.0f + (atGlass ? ChamberUtil::GlassW(g, (float)cx, (float)cz) : 0.0f));
         float rLong = p.chamberRadiusMax + 2.0f;
         float4 shape = wall == 0 || wall == 1 ? float4(rLong, p.chamberHeight + 0.5f, 7.0f, 0.5f)
                      : wall >= 2 ? float4(7.0f, p.chamberHeight + 0.5f, rLong, 0.5f)
@@ -133,7 +140,7 @@ namespace AntSim
             soil->Carve(int3(x, y, z));
         for (int z = math::max(0, z0 - 2); z <= math::min(g.size.z - 1, z1 + 2); z++)
         for (int x = math::max(0, x0 - 2); x <= math::min(g.size.x - 1, x1 + 2); x++)
-            DigPher[g.Index(x, (int)center.y, z)] = 2.0f;
+            if (g.ColumnFree(x, z)) DigPher[g.Index(x, (int)center.y, z)] = 2.0f;
         NestEntrance = int3(cx, top + 1, cz);
     }
 
@@ -161,6 +168,11 @@ namespace AntSim
             int rx = rng.NextInt(-(int)(sh.x * sh.w), (int)(sh.x * sh.w) + 1);
             int rz = rng.NextInt(0, 4);
             int3 c = int3((int)ch.x + rx, (int)ch.y, (int)ch.z + rz);
+            if (grid.Round()) // überall in der Kammer, sie kann beliebig gedreht sein
+            {
+                c = int3((int)ch.x + rx, (int)ch.y, (int)ch.z + rng.NextInt(-(int)(sh.x * sh.w), (int)(sh.x * sh.w) + 1));
+                if (!ChamberUtil::Inside(c, ch, sh)) continue;
+            }
             if (!soil->IsAir(c)) continue;
             while (c.y > 0 && soil->IsAir(c + int3(0, -1, 0))) c.y--;
             return c;
@@ -202,6 +214,7 @@ namespace AntSim
         {
             int x = rng.NextInt(2, g.size.x - 2);
             int z = rng.NextInt(2, g.size.z - 2);
+            if (g.Round()) { int3 q = g.PullIn(int3(x, 0, z)); x = q.x; z = q.z; }
             int y = 0;
             while (y < g.size.y - 1 && !soil->IsAir(int3(x, y, z))) y++;
             int3 c = grows ? FloorCell(soil, rng) : int3(x, y, z);

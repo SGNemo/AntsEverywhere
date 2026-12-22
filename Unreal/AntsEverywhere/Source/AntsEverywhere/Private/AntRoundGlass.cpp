@@ -1,0 +1,130 @@
+#include "AntRoundGlass.h"
+#include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
+
+namespace
+{
+	constexpr int32 RoundSides = 192; // ein Stück ist an der Wand 2,9 mm breit, der Umriss wirkt rund
+
+	/// Flächen, die durch Drehen eines Profils (Abstand von der Achse, Höhe) um die Hochachse entstehen.
+	struct FLathe
+	{
+		FVector2D Center;
+		TArray<FVector> V, N;
+		TArray<int32> Tri;
+		TArray<FVector2D> Uv;
+
+		/// Band zwischen zwei Profilpunkten. NA/NB = Normalen (radial, hoch) an beiden Enden. Skip: Stück weglassen (Öffnung).
+		void Band(FVector2D A, FVector2D B, FVector2D NA, FVector2D NB, TFunctionRef<bool(float)> Skip)
+		{
+			for (int32 k = 0; k < RoundSides; k++)
+			{
+				const float A0 = 2.f * PI * k / RoundSides, A1 = 2.f * PI * (k + 1) / RoundSides;
+				if (Skip((A0 + A1) * 0.5f)) continue;
+				const int32 First = V.Num();
+				for (int32 c = 0; c < 4; c++)
+				{
+					const float Ang = (c & 1) ? A1 : A0;
+					const FVector2D& Pt = (c & 2) ? B : A;
+					const FVector2D& Nm = (c & 2) ? NB : NA;
+					const FVector Dir(FMath::Cos(Ang), FMath::Sin(Ang), 0.f);
+					V.Add(FVector(Center.X, Center.Y, 0.f) + Dir * Pt.X + FVector(0.f, 0.f, Pt.Y));
+					N.Add((Dir * Nm.X + FVector(0.f, 0.f, Nm.Y)).GetSafeNormal());
+					Uv.Add(FVector2D(Ang * Pt.X, Pt.Y));
+				}
+				Quad(First);
+			}
+		}
+
+		/// Umlaufrichtung so wählen, dass die Fläche in Richtung ihrer Normalen sichtbar ist (gleiche Regel wie der Sand).
+		void Quad(int32 F)
+		{
+			Triangle(F, F + 1, F + 3);
+			Triangle(F, F + 3, F + 2);
+		}
+		void Triangle(int32 A, int32 B, int32 C)
+		{
+			const FVector X = FVector::CrossProduct(V[B] - V[A], V[C] - V[A]);
+			if (X.SizeSquared() < 1e-14f) return; // an der Achse fallen Ecken zusammen
+			const bool bTurn = FVector::DotProduct(X, N[A] + N[B] + N[C]) < 0.f;
+			Tri.Add(A); Tri.Add(bTurn ? C : B); Tri.Add(bTurn ? B : C);
+		}
+
+		void Commit(UProceduralMeshComponent* Mesh, int32 Section, UMaterialInterface* Mat) const
+		{
+			static const TArray<FLinearColor> NoColors;
+			static const TArray<FProcMeshTangent> NoTangents;
+			if (!Mesh || Tri.Num() == 0) return;
+			Mesh->CreateMeshSection_LinearColor(Section, V, Tri, N, Uv, NoColors, NoTangents, false);
+			if (Mat) Mesh->SetMaterial(Section, Mat);
+		}
+	};
+}
+
+void FAntRoundGlass::Build(UProceduralMeshComponent* Wall, UProceduralMeshComponent* Base) const
+{
+	const float Ri = Radius, Ro = Radius + Glass;
+	const auto Whole = [](float) { return false; };
+
+	// Wand: innen und außen, um die Öffnung herum in drei Höhen geteilt
+	if (GlassMat)
+	{
+		FLathe W;
+		W.Center = Center;
+		const auto Hole = [this](float Ang) {
+			return FMath::Sin(Ang) * OpenSide > 0.f && FMath::Abs(FMath::Cos(Ang)) * Radius < HoleHalf;
+		};
+		TArray<float> Cuts;
+		Cuts.Add(0.f);
+		if (OpenSide != 0) { Cuts.Add(HoleZ - HoleHalf); Cuts.Add(HoleZ + HoleHalf); }
+		Cuts.Add(Height);
+		for (int32 i = 0; i + 1 < Cuts.Num(); i++)
+		{
+			const bool bHole = OpenSide != 0 && i == 1;
+			const FVector2D In(-1.f, 0.f), Out(1.f, 0.f);
+			if (bHole)
+			{
+				W.Band(FVector2D(Ri, Cuts[i]), FVector2D(Ri, Cuts[i + 1]), In, In, Hole);
+				W.Band(FVector2D(Ro, Cuts[i]), FVector2D(Ro, Cuts[i + 1]), Out, Out, Hole);
+			}
+			else
+			{
+				W.Band(FVector2D(Ri, Cuts[i]), FVector2D(Ri, Cuts[i + 1]), In, In, Whole);
+				W.Band(FVector2D(Ro, Cuts[i]), FVector2D(Ro, Cuts[i + 1]), Out, Out, Whole);
+			}
+		}
+		W.Commit(Wall, 0, GlassMat);
+	}
+
+	// Feuerpolierter Rand: halbrund auf der Wand
+	FLathe Rim;
+	Rim.Center = Center;
+	const float Rm = (Ri + Ro) * 0.5f, r = Glass * 0.5f;
+	constexpr int32 Arc = 8;
+	for (int32 i = 0; i < Arc; i++)
+	{
+		const float a0 = PI * i / Arc, a1 = PI * (i + 1) / Arc;
+		const FVector2D n0(-FMath::Cos(a0), FMath::Sin(a0)), n1(-FMath::Cos(a1), FMath::Sin(a1));
+		Rim.Band(FVector2D(Rm, Height) + n0 * r, FVector2D(Rm, Height) + n1 * r, n0, n1, Whole);
+	}
+	// Glasboden mit abgerundeter Außenkante, oben unter der Erde
+	const float Soft = 0.12f;
+	Rim.Band(FVector2D(0.f, 0.f), FVector2D(Ro, 0.f), FVector2D(0.f, 1.f), FVector2D(0.f, 1.f), Whole);
+	Rim.Band(FVector2D(Ro, 0.f), FVector2D(Ro, Soft - Glass), FVector2D(1.f, 0.f), FVector2D(1.f, 0.f), Whole);
+	for (int32 i = 0; i < 4; i++)
+	{
+		const float a0 = PI * 0.5f * i / 4, a1 = PI * 0.5f * (i + 1) / 4;
+		const FVector2D n0(FMath::Cos(a0), -FMath::Sin(a0)), n1(FMath::Cos(a1), -FMath::Sin(a1));
+		const FVector2D C(Ro - Soft, Soft - Glass);
+		Rim.Band(C + n0 * Soft, C + n1 * Soft, n0, n1, Whole);
+	}
+	Rim.Commit(Base, 0, EdgeMat);
+
+	// Dunkle Matte darunter
+	FLathe Mat;
+	Mat.Center = Center;
+	const float Rp = Ro - 0.15f;
+	Mat.Band(FVector2D(0.f, -Glass), FVector2D(Rp, -Glass), FVector2D(0.f, 1.f), FVector2D(0.f, 1.f), Whole);
+	Mat.Band(FVector2D(Rp, -Glass), FVector2D(Rp, -Glass - Pad), FVector2D(1.f, 0.f), FVector2D(1.f, 0.f), Whole);
+	Mat.Commit(Base, 1, PadMat);
+}
