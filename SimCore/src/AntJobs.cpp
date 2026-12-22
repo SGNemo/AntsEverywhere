@@ -562,6 +562,12 @@ namespace AntSim
         if (pushOn && total > 0.0f && trafficGrid.Index(best) != trafficGrid.Index(c) && TrafficPush::Oncoming(flow, trafficGrid, self, best, bestDir) &&
             a.rng.NextFloat() < TrafficPush::Chance(tp, grid, cells, best, bestDir))
         {
+            if (mode == ModeForage && forage.on != 0 && self < forage.minds.Length())
+            {
+                // Ist die Gabel noch vor ihr, wählt sie dort den anderen Ast (Foraging::FollowTrail)
+                forage.minds[self].pushed = 15;
+                forage.minds[self].commit = 0;
+            }
             int blocked = trafficGrid.Index(best);
             float3 fwd = math::normalizesafe(float3(bestDir.x, 0.0f, bestDir.z));
             float alt = 0.0f;
