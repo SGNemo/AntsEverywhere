@@ -20,12 +20,26 @@ namespace AntSim
 {
     class SoilSystem;
 
+    /// Fester Gegenstand, wie ihn die Umgebung zeichnet: stehender Zylinder oder Ring (inner > 0), alles in Zellen.
+    struct ANTSIM_API SolidShape
+    {
+        float2 center;              // x, z der Achse
+        float inner = 0.0f, outer = 0.0f;
+        float bottom = 0.0f, top = 0.0f;
+
+        /// Abstand (Zellen) von u (Zellen ab Rasterecke), innen negativ. Kanten leicht gerundet, damit normal nicht springt.
+        float Distance(float3 u, float3& normal) const;
+    };
+
     struct ANTSIM_API SoilSdf
     {
         GridInfo grid;
         NativeArray<byte> dens;   // Dichte je Zelle × 255 (Zellmitte)
         NativeArray<byte> copy;   // Zellen beim letzten Abgleich
         int roundRobin = 0;
+        /// Teller, Schalen und Stängel in ihrer gezeichneten Form: Die weichgezeichneten Zellen liegen am Rand bis zu
+        /// 1 mm darunter, dort steckten die Ameisen sonst im Gegenstand. Setzt AntMotion aus Habitat.
+        std::vector<SolidShape> shapes;
         int updatedChunks = 0;    // im letzten Update neu berechnete Chunks (für Messungen)
 
         bool IsCreated() const { return dens.IsCreated(); }
