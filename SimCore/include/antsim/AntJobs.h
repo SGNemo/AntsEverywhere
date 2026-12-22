@@ -72,9 +72,11 @@ namespace AntSim
         AntParams p{};
         float dt = 0.0f;
         float time = 0.0f;                 // Simulationszeit (s), für den Schlaf/Wach-Rhythmus
-        int3 nestEntrance;
+        NestDoors doors;
         /// 0..1: Wie viel Nest fehlt noch? Bei 0 hören die Ameisen auf, Gänge zu graben (Grab-Stopp).
         float digDemand = 0.0f;
+        float digDemand2 = 0.0f; // dasselbe fürs Zweignest
+        float Demand(int3 c) const { return grid.Zone((float)c.x) == 2 ? digDemand2 : digDemand; }
         /// 0..1: Wie viel Tiefe fehlt dem Nest noch?
         float deepen = 0.0f;
         NativeArray<int> liquid;           // [ReadOnly] Habitat::Liquid: Flüssigkeit in Schalen, leer = keine

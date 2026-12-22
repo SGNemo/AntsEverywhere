@@ -72,6 +72,8 @@ namespace AntSim
             int3 q = math::clamp(cell / Cell, int3(0, 0, 0), size - 1);
             return q.x + size.x * (q.y + size.y * q.z);
         }
+        /// Zellen-x in der Mitte von Zone z.
+        int CenterX(int z) const { return z % size.x * Cell + Cell / 2; }
     };
 
     namespace TaskRules
@@ -149,7 +151,7 @@ namespace AntSim
         CrowdGrid crowdGrid{};
         uint seed = 0;
         float dt = 1.0f;                 // Sekunden seit dem letzten Lauf
-        float digDemand = 0.0f;
+        float digDemand = 0.0f, digDemand2 = 0.0f; // Hauptnest, Zweignest
         float hunger = 0.0f, excite = 0.0f;
         int pupaChamber = 0;
         byte foodOn = 0;

@@ -301,7 +301,8 @@ namespace AntSim
             to = float3(zone == 0 ? (float)grid.gapLo + 4.0f : (float)grid.gapHi - 5.0f, 0.0f, (float)grid.tubeZ);
             float d = math::length(to.xz() - float3(c).xz());
             if (d > s.tubeSense || (zone == 2 && d < 14.0f)) return false; // eben erst herausgekommen
-            if (a.rng.NextFloat() >= s.tubeCurious) return false;
+            // Neuland zieht an; drüben erkundet sie erst einmal weiter, statt gleich wieder zurückzulaufen
+            if (a.rng.NextFloat() >= s.tubeCurious * (zone == 2 ? 0.05f : 1.0f)) return false;
         }
         m.dir = math::normalizesafe(float3(to.x - c.x, 0.0f, to.z - c.z));
         m.pull = 2.5f;
@@ -339,7 +340,7 @@ namespace AntSim
         float v[N];
         float3 d[N];
         float3 p = float3(c);
-        float3 away = p - float3(entrance);
+        float3 away = p - float3(doors.Near(grid, c));
         away.y = 0.0f;
         float fromNest = math::length(away);
         away = math::normalizesafe(away);
@@ -451,7 +452,7 @@ namespace AntSim
             if (r.forkCool > 0) r.forkCool--;
             if (--r.commit > 0) return;
             // Heim nach Wegintegration, auf einer Spur bleibt sie dabei
-            float3 home3 = grid.Toward(c, float3(entrance)) - float3(c); home3.y = 0.0f;
+            float3 home3 = grid.Toward(c, float3(doors.Home(grid, c, a.threshold))) - float3(c); home3.y = 0.0f;
             if (math::length(home3) < 8.0f || SmellAt(float3(c)) < 0.5f || !FollowTrail(a, r, c, false, math::normalizesafe(home3))) { r.dir = float3::zero(); r.pull = 0.0f; r.commit = 3; }
             return;
         }
@@ -828,7 +829,7 @@ namespace AntSim
         v.s = w.Ants.Settings->foraging;
         v.on = (byte)(v.s.foragingOn && w.Ants.FoodOn && Minds.IsCreated() && w.Ants.Food.Length() == Minds.Length() ? 1 : 0);
         if (v.on == 0) return v;
-        v.grid = w.Soil.Grid; v.entrance = w.Ants.NestEntrance; v.dt = tickSeconds;
+        v.grid = w.Soil.Grid; v.doors = w.Ants.Doors(); v.dt = tickSeconds;
         v.light = w.Habitat.On ? w.Habitat.LampOn() : w.Clock.DayPhase() < 0.5f ? 1.0f : 0.0f;
         float t = w.Habitat.TemperatureAt(w, w.Ants.NestEntrance);
         // 23 °C am besten, 20 und 26 °C etwas schlechter (Blanchard 2021), Kälte und Hitze stoppen

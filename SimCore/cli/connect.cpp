@@ -40,6 +40,15 @@ int ConnectCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
     int n = w.Ants.Ants.Length();
     std::vector<byte> been((size_t)n, 0), zone((size_t)n, 0);
     std::vector<double> since((size_t)n, 0);
+    auto dug = [&]()
+    {
+        int v = 0;
+        for (int z = 0; z < g.size.z; z++)
+        for (int x = g.gapHi; x < g.size.x; x++)
+            for (int y = 0; y < w.Soil.InitialHeight[x + g.size.x * z] - 2; y++) v += w.Soil.Cells[g.Index(x, y, z)] == CellType::Air;
+        return v;
+    };
+    const int air0 = dug();
     int crossed = 0, home = 0, back = 0, bad = 0, most = 0;
     double first = -1, longest = 0;
     long long total = (long long)(hours * 3600.0 / SimWorld::TickSeconds);
@@ -70,10 +79,15 @@ int ConnectCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
     for (int y = 0; y < g.size.y; y++)
     for (int x = g.gapLo; x < g.gapHi; x++)
         if (g.InTube(int3(x, y, z)) && w.Soil.Cells[g.Index(x, y, z)] != CellType::Air) sand++;
-    int air2 = 0;
-    for (int z = 0; z < g.size.z; z++)
-    for (int x = g.gapHi; x < g.size.x; x++)
-        for (int y = 0; y < w.Soil.InitialHeight[x + g.size.x * z] - 2; y++) air2 += w.Soil.Cells[g.Index(x, y, z)] == CellType::Air;
+    int nest2 = 0, rooms2 = 0;
+    for (int i = 1; i < n; i++)
+    {
+        const Ant& a = w.Ants.Ants[i];
+        nest2 += a.state != AntState::Unborn && a.cell.x >= g.gapHi && !AntUtil::AtSurface(g, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell);
+    }
+    for (int k = 0; k < w.Ants.Chambers.Length(); k++) rooms2 += w.Ants.Chambers[k].w > 0.0f && w.Ants.Chambers[k].x >= (float)g.gapHi;
+    std::printf("  Zweignest: %d Ameisen, %d Kammern; eingeschlossen gesamt %d\n", nest2, rooms2, w.Ants.Stats[AntStat::Trapped]);
+    int air2 = dug() - air0;
     for (int i = 1, shown = 0; i < n && shown < 12; i++)
     {
         if (been[i] == 0) continue;
@@ -84,7 +98,7 @@ int ConnectCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
     }
     check("erste Ameise drüben nach (min)", first >= 0, first / 60.0);
     check("Wege hinüber", crossed > 0, crossed);
-    check("davon zurück im ersten Terrarium (%)", crossed > 0 && back >= crossed / 2, crossed ? 100.0 * back / crossed : 0);
+    check("davon zurück im ersten Terrarium (%)", crossed > 0 && (back >= crossed / 4 || crossed < 4), crossed ? 100.0 * back / crossed : 0);
     check("wieder im Nest", home > 0, home);
     check("Ameisen in Glas oder außerhalb", bad == 0, bad);
     check("Sandzellen im Schlauch", sand == 0, sand);

@@ -64,6 +64,7 @@ namespace AntSim
             Foraging.ScheduleTick(*this, TickSeconds);
             Hygiene.ScheduleTick(*this, TickSeconds);
             Alarm.ScheduleTick(*this, TickSeconds);
+            if (Ants.SecondEntrance.y >= 0) ScheduleSettlers();
             Ants.ScheduleTick(Tick, TickSeconds, &Soil);
             Soil.ScheduleTick(Tick, TickSeconds);
         }
