@@ -11,6 +11,7 @@
 #include "antsim/AntOrders.h"
 
 #include <cmath>
+#include <memory>
 #include <unordered_map>
 
 namespace AntVis
@@ -42,24 +43,150 @@ namespace AntVis
         AP_Push(f, p, a, dir, u, float3(thick, thick, m::max(len, 1e-4f)), data);
     }
 
-    /// Ist an diesem Punkt (Sim-Koordinaten) Boden/Glas? Über dem Terrarium ist Luft.
-    static bool AP_Solid(const AntSim::SimWorld& w, float3 p)
+    /// Hohlraum-Feld wie die Röntgen-Hülle (CavityMeshJob::Density, gleiche Unschärfe), dreifach linear zwischen den
+    /// Zellmitten: < 0,5 liegt hinter der sichtbaren Kammerwand. Werte je Zelle werden für ein Bild gemerkt.
+    struct AP_CavityField
     {
-        const AntSim::GridInfo& g = w.Soil.Grid;
-        int3 c = g.WorldToCell(p);
-        if (c.y >= g.size.y) return false;
-        if (!g.InBounds(c)) return true;
-        return w.Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
+        const AntSim::SimWorld& w;
+        const AntSim::GridInfo& g;
+        std::unordered_map<int, float> memo;
+        explicit AP_CavityField(const AntSim::SimWorld& world) : w(world), g(world.Soil.Grid) { memo.reserve(4096); }
+
+        bool Raw(int3 p) const
+        {
+            if (!g.InBounds(p)) return false;
+            if (w.Soil.Cells[g.Index(p)] != AntSim::CellType::Air) return false;
+            return p.y < w.Soil.InitialHeight[p.x + g.size.x * p.z];
+        }
+        float Cell(int3 p)
+        {
+            if (!g.InBounds(p)) return 0.0f;
+            int key = g.Index(p);
+            auto it = memo.find(key);
+            if (it != memo.end()) return it->second;
+            float sum = 0.0f;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int k = std::abs(dx) + std::abs(dy) + std::abs(dz);
+                float wt = k == 0 ? 1.0f : k == 1 ? 0.5f : k == 2 ? 0.25f : 0.125f;
+                if (Raw(p + int3(dx, dy, dz))) sum += wt;
+            }
+            float blur = sum / 8.0f;
+            float d = Raw(p) ? 0.5f + 0.5f * blur : 0.5f * blur;
+            memo.emplace(key, d);
+            return d;
+        }
+        float At(float3 p)
+        {
+            float3 q = (p - g.origin) / g.cell - float3(0.5f, 0.5f, 0.5f);
+            int3 b((int)std::floor(q.x), (int)std::floor(q.y), (int)std::floor(q.z));
+            float3 t = q - float3((float)b.x, (float)b.y, (float)b.z);
+            float r = 0.0f;
+            for (int k = 0; k < 8; k++)
+            {
+                int3 o(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+                float wt = (o.x ? t.x : 1.0f - t.x) * (o.y ? t.y : 1.0f - t.y) * (o.z ? t.z : 1.0f - t.z);
+                if (wt > 0.0f) r += wt * Cell(b + o);
+            }
+            return r;
+        }
+        /// Hinter der sichtbaren Wand (Röntgen-Hülle), mit kleinem Puffer
+        bool Solid(float3 p)
+        {
+            int3 c = g.WorldToCell(p);
+            if (c.x >= 0 && c.z >= 0 && c.x < g.size.x && c.z < g.size.z && c.y >= w.Soil.InitialHeight[c.x + g.size.x * c.z])
+                return c.y < g.size.y && w.Soil.Cells[g.Index(c)] != AntSim::CellType::Air; // über der Startfläche: keine Hülle
+            return At(p) < 0.53f;
+        }
+        /// Freie Strecke von p in Richtung dir (Schritt 0,2 mm, höchstens maxD)
+        float Run(float3 p, float3 dir, float maxD)
+        {
+            const float step = 0.02f;
+            if (Solid(p)) return 0.0f;
+            for (float d = step; d <= maxD; d += step)
+                if (Solid(p + dir * d)) return d - step;
+            return maxD;
+        }
+    };
+
+    /// Brutstück in die Kammer einpassen (siehe BuildFrame). base = Lage im Häufchen (Boden der Zelle), len = Länge.
+    static void FitBrood(AP_CavityField& F, int stage, int3 cell, float3 base, float len, float baseYaw, PoseFrame::BroodFit& bf)
+    {
+        bf.offset = float3(0, 0, 0);
+        bf.yaw = baseYaw;
+        bf.maxLen = 1e9f;
+        const AntSim::GridInfo& g = F.g;
+        // über der ursprünglichen Oberfläche gibt es keine Röntgen-Hülle: nichts einzupassen
+        if (!g.InBounds(cell) || cell.y >= F.w.Soil.InitialHeight[cell.x + g.size.x * cell.z]) return;
+        const bool egg = stage == AntSim::Brood::Egg;
+        const float r = egg ? 0.022f : stage == AntSim::Brood::Larva ? 0.18f * len : 0.2f * len; // halbe Dicke
+        const float h = egg ? 0.34f * len : stage == AntSim::Brood::Larva ? 0.24f * len : 0.18f * len; // Mitte über Boden
+        const float3 up(0, 1, 0);
+        const float3 dirs[4] = { float3(1, 0, 0), float3(-1, 0, 0), float3(0, 0, 1), float3(0, 0, -1) };
+        // 1) freien Platz in der Nähe suchen (erst an Ort und Stelle, dann in Ringen bis 2,5 mm)
+        static const float rings[] = { 0.0f, 0.03f, 0.06f, 0.1f, 0.15f, 0.2f, 0.25f };
+        float bestScore = -1.0f, bestHead = 0.0f, bestSide = 0.0f;
+        float3 bestFloor = base;
+        bool found = false;
+        for (float rho : rings)
+        {
+            for (int q = 0; q < (rho == 0.0f ? 1 : 8) && !found; q++)
+            {
+                float ang = baseYaw + q * 0.7853982f;
+                float3 b = base + float3(std::cos(ang), 0.0f, std::sin(ang)) * rho;
+                float3 start = b + up * 0.05f;
+                if (F.Solid(start)) continue;
+                float3 floorP = start - up * F.Run(start, -up, 0.25f);
+                float3 c = floorP + up * h;
+                if (F.Solid(c)) continue;
+                float head = F.Run(floorP + up * 0.01f, up, h + r + 0.05f) + 0.01f;
+                float side = 1e9f;
+                for (const float3& d : dirs) side = m::min(side, F.Run(c, d, r + 0.03f));
+                float score = m::min(side / m::max(r, 1e-3f), head / (h + r));
+                if (score > bestScore) { bestScore = score; bestFloor = floorP; bestHead = head; bestSide = side; }
+                if (score >= 1.0f) found = true;
+            }
+            if (found) break;
+        }
+        if (bestScore < 0.0f) return; // ganz im Boden: so lassen (kommt nur kurz beim Umbauen vor)
+        float3 floorP = bestFloor;
+        float shrink = m::min(1.0f, bestScore);
+        if (!egg)
+        {
+            // 2) Längsachse: längste freie Strecke durch die Mitte (8 Richtungen à 22,5°)
+            float3 c = floorP + up * (h * shrink);
+            float best = -1.0f, bestYaw = baseYaw, dF = 0, dB = 0;
+            for (int q = 0; q < 8; q++)
+            {
+                float y = baseYaw + q * 0.3926991f;
+                float3 d(std::sin(y), 0.0f, std::cos(y));
+                float f1 = F.Run(c, d, 0.25f), f2 = F.Run(c, -d, 0.25f);
+                if (f1 + f2 > best + 0.02f) { best = f1 + f2; bestYaw = y; dF = f1; dB = f2; }
+            }
+            bf.yaw = bestYaw;
+            float3 ax(std::sin(bestYaw), 0.0f, std::cos(bestYaw)), sd(ax.z, 0.0f, -ax.x);
+            float along = m::clamp((dF - dB) * 0.5f, -0.1f, 0.1f);
+            floorP = floorP + ax * along;
+            float maxLen = m::max(0.04f, (best - 0.01f) * 0.95f);
+            // 3) seitlich mittig zwischen die Wände, wenn es eng ist
+            float3 c2 = floorP + up * (h * shrink);
+            float sL = F.Run(c2, sd, r + 0.06f), sR = F.Run(c2, -sd, r + 0.06f);
+            if (m::min(sL, sR) < r) floorP = floorP + sd * m::clamp((sL - sR) * 0.5f, -0.06f, 0.06f);
+            // 4) zu niedrig oder zu schmal: kleiner zeichnen (Dicke wächst mit der Länge)
+            float fitScale = m::min(1.0f, bestHead / (h + r));
+            fitScale = m::min(fitScale, (sL + sR) / m::max(2.0f * r, 1e-3f));
+            maxLen = m::min(maxLen, len * m::max(0.35f, fitScale));
+            bf.maxLen = maxLen;
+        }
+        bf.offset = floorP - base;
     }
 
-    /// Freie Strecke von p in Richtung dir (Schritt 0,25 mm, höchstens maxD), mit kleinem Rand (die Sand-Oberfläche
-    /// ist geglättet und liegt etwas vor der Zellgrenze).
-    static float AP_FreeRun(const AntSim::SimWorld& w, float3 p, float3 dir, float maxD)
+    bool XRayHullSolid(const AntSim::SimWorld& w, float3 p)
     {
-        const float step = 0.025f, margin = 0.025f;
-        for (float d = step; d <= maxD; d += step)
-            if (AP_Solid(w, p + dir * (d + margin))) return d - step;
-        return maxD;
+        AP_CavityField F(w);
+        return F.Solid(p);
     }
 
     void PoseFrame::Clear()
@@ -249,19 +376,28 @@ namespace AntVis
                     // Kammerwand ragen würde; Prüfpunkte an Spitze und Flanken
                     const float3 rel = gPos - pivot;
                     const float L = m::length(rel) + 0.11f * s, R = 0.085f * s;
-                    auto fits = [&](float3 dir) {
+                    AP_CavityField F(*a.world); // gegen die Röntgen-Hülle prüfen, nicht gegen Zellgrenzen
+                    auto misses = [&](float3 dir) {
                         float3 sdv = m::normalizesafe(m::cross(up, dir), side);
                         float3 mid = pivot - dir * (L * 0.55f);
-                        return !AP_Solid(*a.world, pivot - dir * L) && !AP_Solid(*a.world, mid + sdv * R) && !AP_Solid(*a.world, mid - sdv * R)
-                            && !AP_Solid(*a.world, mid - up * (R * 0.8f));
+                        float3 tipM = pivot - dir * (L * 0.85f);
+                        return (int)F.Solid(pivot - dir * L) + (int)F.Solid(mid + sdv * R) + (int)F.Solid(mid - sdv * R)
+                             + (int)F.Solid(mid - up * (R * 0.8f)) + (int)F.Solid(mid + up * R)
+                             + (int)F.Solid(tipM + sdv * R * 0.6f) + (int)F.Solid(tipM - sdv * R * 0.6f);
                     };
-                    static const float tryYaw[5] = { 0.0f, 0.436f, -0.436f, 0.873f, -0.873f };
+                    static const float tryYaw[7] = { 0.0f, 0.436f, -0.436f, 0.873f, -0.873f, 1.31f, -1.31f };
+                    int bestMiss = 1 << 20;
+                    float3 bestDir = gFwd;
                     for (float ty : tryYaw)
                     {
                         float c0 = std::cos(ty), s0 = std::sin(ty);
                         float3 dir = m::normalizesafe(gFwd * c0 + m::cross(up, gFwd) * s0, gFwd);
-                        if (fits(dir)) { gFwd = dir; gPos = pivot - dir * m::length(rel); break; }
+                        int mi = misses(dir);
+                        if (mi < bestMiss) { bestMiss = mi; bestDir = dir; }
+                        if (mi == 0) break;
                     }
+                    gFwd = bestDir;
+                    gPos = pivot - bestDir * m::length(rel);
                 }
                 AP_Push(f, Part::QueenGaster, gPos, gFwd, upGa, float3(s * qg), data);
             }
@@ -590,6 +726,8 @@ namespace AntVis
         // stapeln sich (echte Brut liegt in Paketen, Eier kleben zusammen).
         std::unordered_map<int, int> perCell;
         perCell.reserve((size_t)brood.Length());
+        std::unique_ptr<AP_CavityField> field; // erst anlegen, wenn eine Einpassung neu zu rechnen ist
+        out.fitCount = 0;
         const auto& larvaFood = w.Motion.Food.LarvaFood;
         for (int bi = 0; bi < brood.Length(); bi++)
         {
@@ -615,26 +753,29 @@ namespace AntVis
                 // größer, aber gedeckelt: Brut liegt in Häufchen dicht an der Kammerwand (sonst ragt sie im Röntgen heraus)
                 sizeMul = bb.caste == AntSim::Caste::Gyne ? 1.5f : bb.caste == AntSim::Caste::Male ? 1.2f : 1.0f;
             }
-            // In die Kammer einpassen: Längsachse in die Richtung mit der längsten freien Strecke, Mitte dorthin
-            // schieben, Länge darauf begrenzen, von nahen Wänden wegrücken (sonst ragt Brut im Röntgen aus der Kammer)
+            // In die Kammer einpassen (gegen die Röntgen-Hülle, nicht die Zellgrenzen): freien Platz in der Nähe
+            // suchen, auf den sichtbaren Boden legen, Längsachse in die längste freie Richtung, Länge/Dicke auf den
+            // Platz begrenzen. Teuer, daher je Brutstück gemerkt (PoseFrame::broodFit).
             float yaw = bi * 2.39996f, maxLen = 1e9f;
-            if (br.stage != AntSim::Brood::Egg)
             {
-                const float3 probe = pos + float3(0, 0.03f, 0);
-                float best = -1.0f, bestYaw = yaw, dF = 0, dB = 0;
-                for (int q = 0; q < 8; q++)
+                float rnd = AP_Hash01((uint32_t)bi, 991), af = m::saturate(ageFrac);
+                float len = br.stage == AntSim::Brood::Egg ? 0.05f
+                          : br.stage == AntSim::Brood::Larva ? (0.06f + 0.21f * af * (0.9f + 0.2f * rnd)) * (1.0f + (sizeMul - 1.0f) * af)
+                          : 0.32f * (0.94f + 0.12f * rnd) * sizeMul;
+                int fitKey = (key * 4 + k % 4) * 64 + br.stage * 16 + m::min(15, (int)(len * 40.0f));
+                if ((int)out.broodFit.size() < brood.Length()) out.broodFit.resize((size_t)brood.Length());
+                PoseFrame::BroodFit& bf = out.broodFit[(size_t)bi];
+                if (bf.key != fitKey || ++bf.age > 90 + (bi % 30))
                 {
-                    float y = yaw + q * 0.3926991f; // 22,5°-Schritte (Achse: 180° reichen)
-                    float3 d(std::sin(y), 0.0f, std::cos(y));
-                    float f1 = AP_FreeRun(w, probe, d, 0.3f), f2 = AP_FreeRun(w, probe, -d, 0.3f);
-                    if (f1 + f2 > best + 0.02f) { best = f1 + f2; bestYaw = y; dF = f1; dB = f2; }
+                    if (!field) field.reset(new AP_CavityField(w));
+                    FitBrood(*field, br.stage, br.cell, pos, len, yaw, bf);
+                    bf.key = fitKey;
+                    bf.age = 0;
+                    out.fitCount++;
                 }
-                yaw = bestYaw;
-                float3 ax(std::sin(yaw), 0.0f, std::cos(yaw)), sd(ax.z, 0.0f, -ax.x);
-                pos = pos + ax * m::clamp((dF - dB) * 0.5f, -0.1f, 0.1f);
-                maxLen = m::max(0.05f, best * 0.95f);
-                float sL = AP_FreeRun(w, probe, sd, 0.08f), sR = AP_FreeRun(w, probe, -sd, 0.08f);
-                pos = pos + sd * m::clamp((sL - sR) * 0.5f, -0.04f, 0.04f);
+                pos = pos + bf.offset;
+                yaw = bf.yaw;
+                maxLen = bf.maxLen;
             }
             AddBrood(out, br.stage, pos, yaw, ageFrac, food, (unsigned)bi, roll, sizeMul, maxLen);
         }
@@ -784,6 +925,24 @@ namespace AntVis
                 stemR = m::max(0.05f, pl.half.x * g.cell);
             }
         }
+        // Körperteile der Ameisen am Stängel: Läuse rücken vor ihnen um den Stängel herum zur Seite (echte Läuse
+        // werden geschoben und weichen aus), sonst laufen die Ameisen sichtbar mitten durch die Kolonie
+        std::vector<float4> stemAnts;
+        if (hasStem && aphids.Length() > 0)
+        {
+            for (int i = 0; i < n && i < bodies.Length(); i++)
+            {
+                const AntSim::AntBody& bd = bodies[i];
+                if (!bd.init || ants[i].state == AntSim::AntState::Unborn) continue;
+                float dx = bd.thorax.x - stemAxis.x, dz = bd.thorax.z - stemAxis.z;
+                if (dx * dx + dz * dz > (stemR + 0.4f) * (stemR + 0.4f)) continue;
+                float sc = bd.scale > 0.0f ? bd.scale : 1.0f;
+                stemAnts.push_back(float4(bd.head.x, bd.head.y, bd.head.z, 0.045f * sc));
+                stemAnts.push_back(float4(bd.thorax.x, bd.thorax.y, bd.thorax.z, 0.05f * sc));
+                stemAnts.push_back(float4(bd.gaster.x, bd.gaster.y, bd.gaster.z, 0.065f * sc));
+                stemAnts.push_back(float4((bd.thorax.x + bd.gaster.x) * 0.5f, (bd.thorax.y + bd.gaster.y) * 0.5f, (bd.thorax.z + bd.gaster.z) * 0.5f, 0.04f * sc));
+            }
+        }
         for (int k = 0; k < aphids.Length(); k++)
         {
             const AntSim::Aphid& ap = aphids[k];
@@ -798,6 +957,35 @@ namespace AntVis
                 float3 dir = m::normalizesafe(rad, float3(nrm.x, 0.0f, nrm.z));
                 seat = float3(stemAxis.x, c.y, stemAxis.z) + dir * stemR;
                 nrm = dir;
+                // vor Ameisen ausweichen: auf der Stängel-Oberfläche weg vom Körperteil rutschen (um die Achse und
+                // längs des Stängels), mehrere kleine Durchgänge, insgesamt höchstens ~3 mm
+                const float apSize = 0.16f * m::clamp(0.45f + 0.55f * ap.ageDays / AntSim::Habitat::AphidAdultDays, 0.45f, 1.0f);
+                const float aphidR = 0.36f * apSize + 0.015f, aphidLift = 0.3f * apSize;
+                float ang = std::atan2(dir.z, dir.x), yy = c.y, moved = 0.0f;
+                for (int pass = 0; pass < 6 && !stemAnts.empty(); pass++)
+                {
+                    float3 tang(-dir.z, 0.0f, dir.x);
+                    float3 mid = seat + dir * aphidLift;
+                    float push = 0.0f;
+                    float3 away = tang;
+                    for (const float4& pa : stemAnts)
+                    {
+                        float3 dv = mid - float3(pa.x, pa.y, pa.z);
+                        float need = pa.w + aphidR - m::length(dv);
+                        if (need <= push) continue;
+                        push = need;
+                        float3 t = dv - dir * m::dot(dv, dir); // auf der Oberfläche
+                        away = m::lengthsq(t) > 1e-6f ? m::normalize(t) : (((k & 1) != 0) ? tang : -tang);
+                    }
+                    if (push <= 0.0f || moved > 0.3f) break;
+                    float stepD = push + 0.01f;
+                    moved += stepD;
+                    ang += m::dot(away, tang) * stepD / stemR;
+                    yy += away.y * stepD;
+                    dir = float3(std::cos(ang), 0.0f, std::sin(ang));
+                    seat = float3(stemAxis.x, yy, stemAxis.z) + dir * stemR;
+                    nrm = dir;
+                }
             }
             float3 down = float3(0, -1, 0) - nrm * m::dot(float3(0, -1, 0), nrm);
             float3 fwd = m::normalizesafe(down, m::normalizesafe(m::cross(nrm, float3(1, 0, 0)), float3(0, 0, 1)));
