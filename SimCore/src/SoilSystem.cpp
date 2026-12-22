@@ -202,13 +202,28 @@ namespace AntSim
             Schedule(job, "GrainPhysicsJob");
         }
 
-        if (tick % 100 == 0) // Feuchte alle 5 simulierten Sekunden
+        // Feuchte alle 5 simulierten Sekunden, nur Bricks, in denen sie sich bewegt oder etwas gegraben/abgelegt wurde.
+        // Damit nicht alles in einem Tick anfällt, rechnen die Ticks dazwischen reihum vor (MoistureJob::Prepare).
+        MoistureJob mj;
+        mj.grid = g; mj.p = p; mj.seconds = 100 * tickSeconds;
+        mj.cells = Cells; mj.moistureIn = Moisture; mj.initialHeight = InitialHeight; mj.chunkWet = chunkWet;
+        mj.moistureOut = moistureTmp; mj.chunkResult = chunkResult; mj.chunkDirty = ChunkDirty;
+        constexpr int PrepareEvery = 6, Slices = 16;
+        const int phase = (int)(tick % 100);
+        if (phase > 0 && phase % PrepareEvery == 0 && phase / PrepareEvery <= Slices)
         {
-            // Nur Bricks, in denen sich die Feuchte bewegt oder etwas gegraben/abgelegt wurde.
-            MoistureJob mj;
-            mj.grid = g; mj.p = p; mj.seconds = 100 * tickSeconds;
-            mj.cells = Cells; mj.moistureIn = Moisture; mj.initialHeight = InitialHeight; mj.chunkWet = chunkWet;
-            mj.moistureOut = moistureTmp; mj.chunkResult = chunkResult; mj.chunkDirty = ChunkDirty;
+            struct Slice
+            {
+                MoistureJob job;
+                int first, count;
+                void Execute(int k) { if (first + k < count) job.Prepare(first + k); }
+            };
+            const int count = chunkResult.Length(), per = (count + Slices - 1) / Slices; // am Stück: Nachbarn liegen im Cache
+            ScheduleParallel(Slice{mj, (phase / PrepareEvery - 1) * per, count}, per, 64, "MoisturePrepare");
+        }
+
+        if (phase == 0)
+        {
             ScheduleParallel(mj, chunkResult.Length(), 16, "MoistureJob");
 
             CopyChunksJob cj;
@@ -220,7 +235,7 @@ namespace AntSim
                 WaterSourceJob sj;
                 sj.grid = g; sj.cells = Cells; sj.moisture = Moisture; sj.source = WaterSource; sj.sourceBrick = sourceBrick;
                 sj.chunkResult = chunkResult; sj.chunkDirty = ChunkDirty;
-                Schedule(sj, "WaterSourceJob");
+                ScheduleParallel(sj, sourceBrick.Length(), 64, "WaterSourceJob");
             }
 
             MoistureWetJob wj;

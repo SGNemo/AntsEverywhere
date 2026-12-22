@@ -1,6 +1,8 @@
 // Port von Assets/AntSim/Runtime/AntJobs.cs ab Zeile 990 (BroodJob, NestFieldJob, CrowdCountJob, NestVolumeJob,
 // PheromoneDecayJob). Bitgleich zu C#: gleiche Reihenfolge, gleiche Literale, Zufallszahlen einzeln gezogen.
 #include "antsim/AntNestJobs.h"
+#include <mutex>
+#include <vector>
 #include "antsim/AntJobs.h"
 #include "antsim/AntSystem.h"
 #include "antsim/Habitat.h"
@@ -478,6 +480,30 @@ namespace AntSim
 
         // 3. Weg-Wissen erneuern (Breitensuche durch die Gänge)
         //    Die vier Suchen schreiben in getrennte Felder und lesen nur: parallel, Ergebnis identisch.
+        //    Vorher die Ausgänge suchen: Zeilen parallel, danach in fester Reihenfolge übernommen.
+        std::vector<std::vector<int>> exits(grid.size.z);
+        auto scan = [&](int z0, int z1)
+        {
+            for (int z = z0; z < z1; z++)
+            for (int x = 0; x < grid.size.x; x++)
+            {
+                int col = x + grid.size.x * z;
+                int ih = initialHeight[col];
+                int top = math::max(ih, heightMap[col]) + 1; // auch durch einen Erdhügel hindurch
+                for (int y = math::max(0, ih - 3); y <= math::min(grid.size.y - 1, top); y++)
+                {
+                    int3 q(x, y, z);
+                    if (!Air(q) || !AntUtil::AtSurface(grid, heightMap, initialHeight, q)) continue;
+                    if (Inside(q + int3(0, -1, 0)) || Inside(q + int3(1, 0, 0)) || Inside(q + int3(-1, 0, 0)) ||
+                        Inside(q + int3(0, 0, 1)) || Inside(q + int3(0, 0, -1)))
+                    {
+                        exits[z].push_back(grid.Index(q));
+                    }
+                }
+            }
+        };
+        if (Jobs::Parallel) Jobs::ParallelFor(grid.size.z, 8, scan);
+        else scan(0, grid.size.z);
         auto field = [&](int which)
         {
             if (which == 0)
@@ -485,24 +511,9 @@ namespace AntSim
                 //    raus: von allen Ausgängen nach innen
                 Reset(distOut, queueOut, 0);
                 int n = 0;
-                for (int z = 0; z < grid.size.z; z++)
-                for (int x = 0; x < grid.size.x; x++)
-                {
-                    int col = x + grid.size.x * z;
-                    int ih = initialHeight[col];
-                    int top = math::max(ih, heightMap[col]) + 1; // auch durch einen Erdhügel hindurch
-                    for (int y = math::max(0, ih - 3); y <= math::min(grid.size.y - 1, top); y++)
-                    {
-                        int3 q(x, y, z);
-                        if (!Air(q) || !AntUtil::AtSurface(grid, heightMap, initialHeight, q)) continue;
-                        if (Inside(q + int3(0, -1, 0)) || Inside(q + int3(1, 0, 0)) || Inside(q + int3(-1, 0, 0)) ||
-                            Inside(q + int3(0, 0, 1)) || Inside(q + int3(0, 0, -1)))
-                        {
-                            int qi = grid.Index(q);
-                            if (distOut[qi] != 0 && n < queueOut.Length()) { distOut[qi] = 0; queueOut[n++] = qi; }
-                        }
-                    }
-                }
+                for (const std::vector<int>& row : exits)
+                    for (int qi : row)
+                        if (distOut[qi] != 0 && n < queueOut.Length()) { distOut[qi] = 0; queueOut[n++] = qi; }
                 queueLen[0] = Bfs(distOut, queueOut, n);
                 FindAbandonedTip(queueLen[0]);
             }
@@ -764,29 +775,39 @@ namespace AntSim
         // Zeilenweise (so liegt es im Speicher), volle Erde wird je 8 Zellen auf einmal übersprungen.
         // Mit zwei Gläsern jedes Stück für sich, sonst bestimmt die hohe Säule in der Lücke die Grenze für alle.
         const int cuts[4] = {0, grid.Connected() ? grid.gapLo : sx, grid.Connected() ? grid.gapHi : sx, sx};
-        for (int z = 0; z < grid.size.z; z++)
-        for (int part = 0; part < 3; part++)
+        std::mutex m; // Summe und Maximum: Reihenfolge egal
+        auto part = [&](int z0, int z1)
         {
-            const int x0 = cuts[part], x1 = cuts[part + 1];
-            const int* ih = &initialHeight.data[sx * z];
-            int top = 0;
-            for (int x = x0; x < x1; x++) top = math::max(top, ih[x] - 2);
-            top = math::min(top, sy);
-            for (int y = 0; y < top; y++)
+            int vol = 0, deep = 0;
+            for (int z = z0; z < z1; z++)
+            for (int k = 0; k < 3; k++)
             {
-                const byte* row = c + (size_t)sx * (y + (size_t)sy * z);
-                for (int x = x0; x < x1;)
+                const int x0 = cuts[k], x1 = cuts[k + 1];
+                const int* ih = &initialHeight.data[sx * z];
+                int top = 0;
+                for (int x = x0; x < x1; x++) top = math::max(top, ih[x] - 2);
+                top = math::min(top, sy);
+                for (int y = 0; y < top; y++)
                 {
-                    if (x + 8 <= x1 && !SoilUtil::AnyAir8(row + x)) { x += 8; continue; }
-                    for (int e = math::min(x + 8, x1); x < e; x++)
+                    const byte* row = c + (size_t)sx * (y + (size_t)sy * z);
+                    for (int x = x0; x < x1;)
                     {
-                        if (row[x] != CellType::Air || y >= ih[x] - 2) continue;
-                        volume++;
-                        maxDepth = math::max(maxDepth, ih[x] - y);
+                        if (x + 8 <= x1 && !SoilUtil::AnyAir8(row + x)) { x += 8; continue; }
+                        for (int e = math::min(x + 8, x1); x < e; x++)
+                        {
+                            if (row[x] != CellType::Air || y >= ih[x] - 2) continue;
+                            vol++;
+                            deep = math::max(deep, ih[x] - y);
+                        }
                     }
                 }
             }
-        }
+            std::lock_guard<std::mutex> lock(m);
+            volume += vol;
+            maxDepth = math::max(maxDepth, deep);
+        };
+        if (Jobs::Parallel) Jobs::ParallelFor(grid.size.z, 8, part);
+        else part(0, grid.size.z);
         stats[AntStat::NestVolume] = volume;
         stats[AntStat::MaxDepth] = maxDepth;
     }

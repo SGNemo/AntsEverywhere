@@ -368,7 +368,16 @@ namespace
                         float3 rv = (sd * std::cos(an) + u * std::sin(an)) * Rr;
                         bad = solid(in.pos + rv) || solid(in.pos + fw * (L * 0.5f) + rv * 0.8f) || solid(in.pos - fw * (L * 0.5f) + rv * 0.8f);
                     }
-                    if (bad) poking++;
+                    if (bad)
+                    {
+                        poking++;
+                        if (std::getenv("ANTVIS_DBG"))
+                        {
+                            int3 cc = g.WorldToCell(in.pos);
+                            std::printf("  ragt: Teil %d bei %.2f %.2f %.2f (Zelle %d %d %d), Länge %.3f, Ende+ %d Ende- %d unten %d oben %d\n", (int)pt, in.pos.x, in.pos.y, in.pos.z,
+                                cc.x, cc.y, cc.z, in.scale.z, (int)solid(in.pos + fw * L), (int)solid(in.pos - fw * L), (int)solid(in.pos - u * Rr), (int)solid(in.pos + u * Rr));
+                        }
+                    }
                 }
             // Blattläuse, in denen eine Ameise steckt (Brust/Hinterleib näher als Laus- plus Körperradius)
             int lice = 0, liceHit = 0, antsAtStem = 0;
@@ -425,6 +434,32 @@ namespace
                     }
                 std::printf("Läuse-Probe: %d Ameisen mitten in die Läuse gesetzt, danach stecken %d Läuse in einer Ameise\n", moved, hit2);
             }
+            if (std::getenv("ANTVIS_DBG"))
+                for (const Inst& in : f.list[(int)Part::QueenGaster])
+                {
+                    std::printf("  Hinterleib %.2f %.2f %.2f fwd %.2f %.2f %.2f, origin z %.2f; Schnitt y/z (x fest), # = Wand:\n", in.pos.x, in.pos.y, in.pos.z, in.fwd.x, in.fwd.y, in.fwd.z, g.origin.z);
+                    for (int iy = 6; iy >= -6; iy--)
+                    {
+                        std::printf("   y%+.2f ", iy * 0.05f);
+                        for (int iz = 0; iz < 24; iz++)
+                        {
+                            float3 p(in.pos.x, in.pos.y + iy * 0.05f, g.origin.z + iz * 0.025f);
+                            std::printf("%c", solid(p) ? '#' : (std::fabs(p.z - in.pos.z) < 0.013f && iy == 0 ? 'Q' : '.'));
+                        }
+                        std::printf("\n");
+                    }
+                    std::printf("  Schnitt y/x (z fest):\n");
+                    for (int iy = 6; iy >= -6; iy--)
+                    {
+                        std::printf("   y%+.2f ", iy * 0.05f);
+                        for (int ix = -16; ix <= 16; ix++)
+                        {
+                            float3 p(in.pos.x + ix * 0.025f, in.pos.y + iy * 0.05f, in.pos.z);
+                            std::printf("%c", solid(p) ? '#' : (ix == 0 && iy == 0 ? 'Q' : '.'));
+                        }
+                        std::printf("\n");
+                    }
+                }
             std::printf("Brut-Prüfung (Röntgen-Hülle): %d von %d Eier/Larven/Kokons/Königin-Hinterleib ragen heraus\n", poking, checked);
         }
         std::printf("Bild: %d nah, %d mittel, %d fern, %d Brut, %d Instanzen; Ziel %d Ameisen in 8 mm\n", f.antsNear, f.antsMid, f.antsFar, f.brood, f.Total(), bestN);

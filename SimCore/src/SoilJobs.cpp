@@ -284,12 +284,26 @@ namespace AntSim
     }
 #endif
 
+    void MoistureJob::Prepare(int chunk)
+    {
+        if (chunkWet[chunk] != 1) return;
+        chunkResult[chunk] = Compute(chunk);
+        chunkWet[chunk] = Ahead;
+    }
+
     void MoistureJob::Execute(int chunk)
     {
         if (chunkWet[chunk] == 0) { chunkResult[chunk] = 0; return; }
+        byte res = chunkWet[chunk] == Ahead ? chunkResult[chunk] : Compute(chunk);
+        if (res & Repaint) chunkDirty[grid.ChunkOf(SoilUtil::WetCoord(grid, chunk) * SoilUtil::WetBrick)] = 1;
+        chunkResult[chunk] = (byte)(res & ~Repaint);
+    }
+
+    byte MoistureJob::Compute(int chunk) const
+    {
         int3 lo = SoilUtil::WetCoord(grid, chunk) * SoilUtil::WetBrick;
         int3 hi = math::min(lo + SoilUtil::WetBrick, grid.size);
-        bool changed = false, crossed = false;
+        bool changed = false, crossed = false, repaint = false;
         // Schneller Weg (bitgleich zu Cell): Nachbarn über feste Abstände im Array statt int3/InBounds je Zugriff,
         // gleiche Reihenfolge der Summanden. Am Rand des Terrariums und für Luft/Fest bleibt es bei Cell().
         const int sx = grid.size.x, sy = grid.size.y, sz = grid.size.z;
@@ -312,7 +326,7 @@ namespace AntSim
                     int res = SoilRow8(mi + r, &moistureOut[r], sx, dzs, p, seconds);
                     if (res & 1) changed = true;
                     if (res & 2) crossed = true;
-                    if (res & 4) chunkDirty[grid.ChunkOf(int3(lo.x, y, z))] = 1;
+                    if (res & 4) repaint = true;
                     continue;
                 }
             }
@@ -324,7 +338,7 @@ namespace AntSim
             float nm;
             const byte t = cl[i];
             if (t == CellType::Air || t == CellType::Solid) nm = 0.0f;
-            else if (x == 0 || x == sx - 1 || z == 0 || z == sz - 1 || y == 0 || y == sy - 1) nm = Cell(i, int3(x, y, z));
+            else if (x == 0 || x == sx - 1 || z == 0 || z == sz - 1 || y == 0 || y == sy - 1) nm = Cell(i, int3(x, y, z), repaint);
             else
             {
                 const float m = before;
@@ -353,7 +367,7 @@ namespace AntSim
                     flux -= p.gravityFlow * math::max(0.0f, m - p.fieldCapacity) * (1.0f - mi[di]);
                 nm = math::saturate(m + flux * seconds);
                 if (SoilUtil::MoistureBucket(t, nm) != SoilUtil::MoistureBucket(t, m))
-                    chunkDirty[grid.ChunkOf(int3(x, y, z))] = 1;
+                    repaint = true;
             }
             moistureOut[i] = nm;
             // Winzige Reste (eingeschwungenes Gefälle) zählen nicht als Änderung: der Brick ruht dann, statt alle
@@ -366,10 +380,10 @@ namespace AntSim
             }
             }
         }
-        chunkResult[chunk] = (byte)(crossed ? 3 : changed ? 2 : 1);
+        return (byte)((crossed ? 3 : changed ? 2 : 1) | (repaint ? Repaint : 0));
     }
 
-    float MoistureJob::Cell(int i, int3 q) const
+    float MoistureJob::Cell(int i, int3 q, bool& repaint) const
     {
         byte t = cells[i];
         if (t == CellType::Air || t == CellType::Solid) return 0.0f;
@@ -421,7 +435,7 @@ namespace AntSim
         float nm = math::saturate(m + flux * seconds);
 
         if (SoilUtil::MoistureBucket(t, nm) != SoilUtil::MoistureBucket(t, m))
-            chunkDirty[grid.ChunkOf(q)] = 1;
+            repaint = true;
         return nm;
     }
 
