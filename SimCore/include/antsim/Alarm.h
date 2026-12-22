@@ -78,8 +78,8 @@ namespace AntSim
         void Regrid(const GridInfo& from, const GridInfo& to);
         void Dispose();
 
-        /// Störung von außen (Klopfen, Licht, Deckel öffnen). strength 0..1; ab 0,5 wird die Brut in Sicherheit gebracht.
-        void Disturb(SimWorld& w, float strength);
+        /// Störung von außen (Klopfen, Licht, Deckel öffnen). strength 0..1; ab 0,5 wird die Brut in Sicherheit gebracht. reach = cm Tiefe, nach denen noch 1/e ankommt.
+        void Disturb(SimWorld& w, float strength, float reach = 10.0f);
         /// Fremde Ameisen setzen (Rand der Oberfläche, wenn cell.x < 0). Rückgabe: wie viele Platz hatten.
         int AddIntruders(SimWorld& w, int count, int3 cell = int3(-1, -1, -1));
         void RemoveIntruders();

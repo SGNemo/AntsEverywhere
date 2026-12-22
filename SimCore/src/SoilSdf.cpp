@@ -20,6 +20,56 @@ namespace AntSim
     {
         if (dens.IsCreated()) dens.Dispose();
         if (copy.IsCreated()) copy.Dispose();
+        decos.clear(); decoAt.clear(); decoVersion = -1;
+    }
+
+    void SoilSdf::SetDecos(const std::vector<DecoBody>& list, int version)
+    {
+        if (version == decoVersion) return;
+        decoVersion = version;
+        decos = list;
+        decoAt.assign(decos.empty() ? 0 : (size_t)(grid.size.x * grid.size.z), 0);
+        std::vector<float> best(decoAt.size(), 1e9f);
+        for (size_t k = 0; k < decos.size() && k < 255; k++)
+        {
+            const DecoField& f = *decos[k].field;
+            const int cx = (int)decos[k].center.x, cz = (int)decos[k].center.z;
+            for (int z = math::max(0, cz + f.z0); z < math::min(grid.size.z, cz + f.z0 + f.nz); z++)
+                for (int x = math::max(0, cx + f.x0); x < math::min(grid.size.x, cx + f.x0 + f.nx); x++)
+                {
+                    // Überlappen sich zwei Kästen, zählt das Teil, das in dieser Säule näher am Boden liegt
+                    const size_t c = (size_t)(x + grid.size.x * z);
+                    float d = 1e8f; float3 nq;
+                    if (!decos[k].Distance(float3((float)x + 0.5f, decos[k].center.y + 0.5f, (float)z + 0.5f), d, nq)) d = 1e8f;
+                    if (d < best[c]) { best[c] = d; decoAt[c] = (byte)(k + 1); }
+                }
+        }
+    }
+
+    bool DecoBody::Distance(float3 u, float& d, float3& normal) const
+    {
+        const DecoField& f = *field;
+        float3 q = u - center;
+        q.y -= slope.x * q.x + slope.y * q.z;
+        q = q - float3((float)f.x0, (float)f.y0, (float)f.z0);
+        const float3 fl = math::floor(q);
+        const int3 i = int3(fl);
+        if (i.x < 0 || i.y < 0 || i.z < 0 || i.x >= f.nx - 1 || i.y >= f.ny - 1 || i.z >= f.nz - 1) return false;
+        const float3 t = q - fl;
+        const signed char* p = f.dist + i.x + f.nx * (i.z + f.nz * i.y);
+        const int Z = f.nx, Y = f.nx * f.nz;
+        const float a00 = (float)p[0], a10 = (float)p[1], a01 = (float)p[Z], a11 = (float)p[Z + 1];
+        const float b00 = (float)p[Y], b10 = (float)p[Y + 1], b01 = (float)p[Y + Z], b11 = (float)p[Y + Z + 1];
+        const float a0 = a00 + (a10 - a00) * t.x, a1 = a01 + (a11 - a01) * t.x, b0 = b00 + (b10 - b00) * t.x, b1 = b01 + (b11 - b01) * t.x;
+        const float a = a0 + (a1 - a0) * t.z, b = b0 + (b1 - b0) * t.z;
+        const float v = a + (b - a) * t.y;
+        if (v >= 99.0f) return false;
+        d = v * 0.025f;
+        const float ga = (a10 - a00) + ((a11 - a01) - (a10 - a00)) * t.z, gb = (b10 - b00) + ((b11 - b01) - (b10 - b00)) * t.z;
+        float3 g = float3(ga + (gb - ga) * t.y, b - a, (a1 - a0) + ((b1 - b0) - (a1 - a0)) * t.y);
+        g.x -= slope.x * g.y; g.z -= slope.y * g.y;
+        normal = math::normalizesafe(g, float3(0, 1, 0));
+        return true;
     }
 
     void SoilSdf::Update(const SoilSystem& soil)
@@ -193,6 +243,17 @@ namespace AntSim
                 float dq = q.Distance(u, nq) * c;
                 if (dq < d) { d = dq; normal = nq; }
             }
+        }
+        if (!decoAt.empty())
+        {
+            const float3 u = (p - grid.origin) / c;
+            const int x = (int)u.x, z = (int)u.z;
+            if (u.x >= 0.0f && u.z >= 0.0f && x < grid.size.x && z < grid.size.z)
+                if (const int k = decoAt[(size_t)(x + grid.size.x * z)])
+                {
+                    float dq; float3 nq;
+                    if (decos[(size_t)(k - 1)].Distance(u, dq, nq) && dq * c < d) { d = dq * c; normal = nq; }
+                }
         }
         // Glasscheiben (Seiten und Boden; oben offen)
         float3 lo = grid.origin, hi = grid.origin + float3(grid.size) * c;

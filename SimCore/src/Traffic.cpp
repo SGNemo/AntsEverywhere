@@ -14,7 +14,9 @@ namespace AntSim
         for (int i = 0; i < ants.Length(); i++)
         {
             const Ant& a = ants[i];
-            if (a.state == AntState::Unborn) continue;
+            // Ruhende (auch die Wartenden hinter dem Eingang im hungrigen Nest) rücken zur Seite: sie zählen nicht als Verkehr,
+            // sonst kommt bei 200 hungrigen Tieren niemand mehr hinein (Heimkehrende warteten bis zu 24 min draußen)
+            if (a.state == AntState::Unborn || a.state == AntState::Rest || a.state == AntState::Queen) continue;
             int k = tg.Index(a.cell);
             if (count[k] < 255) { count[k] = (byte)(count[k] + 1); at[i] = k; }
         }

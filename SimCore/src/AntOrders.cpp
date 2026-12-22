@@ -124,37 +124,52 @@ namespace AntSim
         queue.clear();
         for (int s : sources)
             if (dist[s] != 0) { dist[s] = 0; queue.push_back(s); }
-        static const int3 Dirs[6] = {int3(1, 0, 0), int3(-1, 0, 0), int3(0, 1, 0), int3(0, -1, 0), int3(0, 0, 1), int3(0, 0, -1)};
-        for (size_t head = 0; head < queue.size(); head++)
+        // Wie NestFieldJob::Bfs: alle 26 Richtungen, ein schräger Schritt kostet so viel wie der Umweg über die Achsen.
+        // Buckets nach Entfernung (Dial); queue sammelt jede erreichte Zelle genau einmal.
+        std::vector<int> bucket[4];
+        bucket[0] = queue;
+        size_t left = queue.size();
+        for (int dq = 0; left > 0 && dq < Far - 3; dq++)
         {
-            int qi = queue[head];
-            int3 q = w.grid.Coord(qi);
-            int d = dist[qi] + 1;
-            if (d >= Far) continue;
-            if (d > 1)
+            std::vector<int>& now = bucket[dq & 3];
+            for (size_t h = 0; h < now.size(); h++)
             {
-                // Zu enge Stellen bekommen eine Entfernung, aber kein Weg führt hindurch (wie NestFieldJob::Passable).
-                int open = 0;
-                bool hold = false;
-                for (int k = 0; k < 27; k++)
+                int qi = now[h];
+                if (dist[qi] != dq) continue; // inzwischen näher erreicht
+                int3 q = w.grid.Coord(qi);
+                if (dq > 0)
                 {
-                    if (k == 13) continue;
-                    int3 r = q + int3(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1);
-                    if (w.grid.InBounds(r)) { if (w.cells[w.grid.Index(r)] == CellType::Air) open++; else hold = true; }
-                    else { if (r.y >= 0) open++; if (r.y < w.grid.size.y) hold = true; }
+                    // Zu enge Stellen bekommen eine Entfernung, aber kein Weg führt hindurch (wie NestFieldJob::Passable).
+                    int open = 0;
+                    bool hold = false;
+                    for (int k = 0; k < 27; k++)
+                    {
+                        if (k == 13) continue;
+                        int3 r = q + int3(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1);
+                        if (w.grid.InBounds(r)) { if (w.cells[w.grid.Index(r)] == CellType::Air) open++; else hold = true; }
+                        else { if (r.y >= 0) open++; if (r.y < w.grid.size.y) hold = true; }
+                    }
+                    if (!hold || open < w.p.minClearance) continue;
                 }
-                if (!hold || open < w.p.minClearance) continue;
+                for (int dz = -1; dz <= 1; dz++)
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int cost = math::abs(dx) + math::abs(dy) + math::abs(dz);
+                    if (cost == 0) continue;
+                    int3 r = q + int3(dx, dy, dz);
+                    if (!w.Air(r)) continue;
+                    int ri = w.grid.Index(r), d = dq + cost;
+                    if (dist[ri] <= d || (!outside && w.AtSurface(r))) continue;
+                    if (outside && Habitat::Blocked(w.liquid, w.grid.Column(r), r.y)) continue;
+                    if (dist[ri] == Far) queue.push_back(ri);
+                    dist[ri] = (ushort)d;
+                    bucket[d & 3].push_back(ri);
+                    left++;
+                }
             }
-            for (int f = 0; f < 6; f++)
-            {
-                int3 r = q + Dirs[f];
-                if (!w.Air(r)) continue;
-                int ri = w.grid.Index(r);
-                if (dist[ri] != Far || (!outside && w.AtSurface(r))) continue;
-                if (outside && Habitat::Blocked(w.liquid, w.grid.Column(r), r.y)) continue;
-                dist[ri] = (ushort)d;
-                queue.push_back(ri);
-            }
+            left -= now.size();
+            now.clear();
         }
         return (int)queue.size();
     }
