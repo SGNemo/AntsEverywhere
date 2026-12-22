@@ -968,7 +968,7 @@ namespace
     // Asts betritt. Schmal = 2 Zellen (2 mm) breit, (1 Zelle ist für die Ameisen nicht begehbar); breit = 5 Zellen breit.
     // Bestanden (Annahme nach Dussutour: schmal ~ gleich verteilt, breit > 80 % auf einem Ast): schmal größter Ast
     // ≤ 70 %, breit ≥ 80 %, je mindestens 20 Durchgänge.
-    struct ForkResult { int a = 0, b = 0; bool built = false; std::string why; };
+    struct ForkResult { int a = 0, b = 0, homeA = 0, homeB = 0; bool built = false; std::string why; }; // a/b: Hinwege, home: Heimwege
 
     ForkResult ForkRun(const Opt& o, int width, int height, double hours)
     {
@@ -1052,7 +1052,9 @@ namespace
         r.built = true;
         auto inGate = [&](const std::vector<int3>& gate, int3 c) { for (const int3& q : gate) if (math::all(q == c)) return true; return false; };
         // Ein Durchgang zählt einmal je Gang durch die Wand: erst wieder, wenn die Ameise die Wand verlassen hat.
-        std::vector<byte> counted(w.Ants.Ants.Length(), 0);
+        // Hin- und Heimweg getrennt (Befund Laufen-Thread 22.12.: Heimkehrerinnen laufen per Heimweg-Richtung und Wand
+        // fast immer in den Ast zur Eingangsseite, die Hinwege sind ausgeglichen): gewertet wird die Wahl auf dem Hinweg.
+        std::vector<byte> counted(w.Ants.Ants.Length(), 0), from(w.Ants.Ants.Length(), 0); // from: 1 = kam von der Nestseite
         int lo = std::min(a0, a0 + dir * (T - 1)), hi = std::max(a0, a0 + dir * (T - 1));
         long long end = w.Tick + (long long)(hours * 3600.0 / SimWorld::TickSeconds);
         while (w.Tick < end)
@@ -1062,11 +1064,16 @@ namespace
             {
                 int3 c = w.Ants.Ants[i].cell;
                 int ac = alongX ? c.x : c.z;
-                if (ac < lo || ac > hi) { counted[i] = 0; continue; }
+                if (ac < lo || ac > hi) { counted[i] = 0; from[i] = (byte)(((ac < lo) == (dir > 0)) ? 1 : 2); continue; }
                 // nur Sammlerinnen, wie bei Dussutour; Gräberinnen, die draußen ihre Krümel ablegen, folgen keiner Futterspur
                 if (counted[i] || w.Ants.Ants[i].state != AntState::Forage) continue;
                 byte now = inGate(gateA, c) ? 1 : inGate(gateB, c) ? 2 : 0;
-                if (now) { (now == 1 ? r.a : r.b)++; counted[i] = 1; }
+                if (now)
+                {
+                    bool out = from[i] == 1;
+                    (now == 1 ? (out ? r.a : r.homeA) : (out ? r.b : r.homeB))++;
+                    counted[i] = 1;
+                }
             }
         }
         return r;
@@ -1074,18 +1081,25 @@ namespace
 
     std::vector<Row> RunVerkehr(const Opt& o, const std::vector<int>&)
     {
-        double h = o.quick ? 1.0 : 2.0;
+        // Messung geändert (22.12.): nur Hinwege gewertet und 3 statt 2 h (--quick 1,5 statt 1 h), damit es mehr
+        // Durchgänge gibt (bei ~200 liegt das Rauschen bei ±3,5 Prozentpunkten). Vorher zählten Hin- und Heimwege
+        // zusammen: eng 72/66/70, breit 79/81/79 % (Seeds 1–3, 0ec4184), in jedem Lauf Ast A zur Eingangsseite vorn.
+        double h = o.quick ? 1.5 : 3.0;
         ForkResult n = ForkRun(o, 2, 3, h), wd = ForkRun(o, 5, 3, h);
         Row r; r.nr = 17;
         if (!n.built || !wd.built) { r.st = St::Missing; r.note = "Aufbau nicht möglich: " + (n.built ? wd.why : n.why); return {r}; }
-        auto share = [](const ForkResult& x) { int t = x.a + x.b; return t > 0 ? (double)std::max(x.a, x.b) / t : 0.0; };
-        r.ist = Fmt("schmal (2 mm): %d / %d Durchgänge, größter Ast %.0f %%; breit (5 mm): %d / %d, größter Ast %.0f %%",
-                    n.a, n.b, 100 * share(n), wd.a, wd.b, 100 * share(wd));
-        r.note = "Tunnel-Gabel in einer Wand zwischen Nest und Zuckerschale; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Durchgänge";
-        if (share(wd) < 0.80) r.note += "; breit teilt sich zu gleich auf: die Duftspur verstärkt einen Ast nicht genug (Futtersuche, Paket I)";
-        if (share(n) > 0.70) r.note += "; schmal zu einseitig: Ausweichen bei Gedränge fehlt";
-        if (o.quick) r.note += "; --quick: 1 statt 2 h";
-        bool ok = n.a + n.b >= 20 && wd.a + wd.b >= 20 && share(n) <= 0.70 && share(wd) >= 0.80;
+        auto share = [](int a, int b) { int t = a + b; return t > 0 ? (double)std::max(a, b) / t : 0.0; };
+        double sn = share(n.a, n.b), sw = share(wd.a, wd.b);
+        r.ist = Fmt("Hinwege: schmal (2 mm) A %d / B %d, größter Ast %.0f %%; breit (5 mm) A %d / B %d, größter Ast %.0f %% "
+                    "(Heimwege zur Info: schmal %d / %d, breit %d / %d; alte Zählung hin + heim: schmal %.0f %%, breit %.0f %%)",
+                    n.a, n.b, 100 * sn, wd.a, wd.b, 100 * sw, n.homeA, n.homeB, wd.homeA, wd.homeB,
+                    100 * share(n.a + n.homeA, n.b + n.homeB), 100 * share(wd.a + wd.homeA, wd.b + wd.homeB));
+        r.note = "Tunnel-Gabel in einer Wand zwischen Nest und Zuckerschale; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Durchgänge. "
+                 "Messung geändert 22.12.: nur Hinwege (Heimkehrerinnen nehmen wegen der Lage des Eingangs fast immer Ast A), 3 h statt 2 h";
+        if (sw < 0.80) r.note += "; breit teilt sich zu gleich auf: die Duftspur verstärkt einen Ast nicht genug";
+        if (sn > 0.70) r.note += "; schmal zu einseitig: Ausweichen bei Gedränge fehlt";
+        if (o.quick) r.note += "; --quick: 1,5 statt 3 h";
+        bool ok = n.a + n.b >= 20 && wd.a + wd.b >= 20 && sn <= 0.70 && sw >= 0.80;
         r.st = ok ? St::Pass : St::Fail;
         return {r};
     }
