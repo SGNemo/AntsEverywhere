@@ -60,7 +60,7 @@ namespace AntSim
                         byte t = cells[i];
                         // Schnellwege (ergeben genau dasselbe wie Step, nur ohne Umweg):
                         // Luft tut nichts; gewachsene, nicht zu trockene Erde, die aufliegt, bleibt liegen.
-                        if (t == CellType::Air) continue;
+                        if (t == CellType::Air || t == CellType::Solid) continue; // Gegenstände und das Glas zwischen den Terrarien
                         if (t == CellType::Soil && cells[i - below] != CellType::Air && moisture[i] >= p.crumbleMoisture) continue;
                         anyStep = true;
                         bool stepped = Step(int3(x, y, z)); // C#: busy |= Step(...) (Step wird immer aufgerufen)
