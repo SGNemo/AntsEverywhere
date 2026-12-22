@@ -249,6 +249,8 @@ namespace AntSim
         float GroundTemperature(int3 c) const;
         /// Luft über dem Boden, ohne Lampe.
         float RoomTemperature() const;
+        /// Tagesmittel im Boden bei cell, wenn Raum und Lampe so bleiben wie jetzt (ohne die Jahreszeit).
+        float NestMean(int3 cell) const;
         /// Relative Luftfeuchte 0..1: draußen Raumluft, im Nest aus der Bodenfeuchte ringsum (SoilWater::Humidity).
         float HumidityAt(const SimWorld& w, int3 cell, bool outside) const;
         /// Licht 0..1 (mit Dämmerung). Rotlicht zählt als 0: Wege lernen geht darin nicht.

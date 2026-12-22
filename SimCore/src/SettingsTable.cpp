@@ -535,6 +535,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.digFreshShare") { ants.tasks.digFreshShare = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digBookFrom") { ants.tasks.digBookFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digBookStart") { ants.tasks.digBookStart = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.digShareMax") { ants.tasks.digShareMax = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.crowdPerNeed") { ants.tasks.crowdPerNeed = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.crowdNeedMax") { ants.tasks.crowdNeedMax = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digFreshLoads") { ants.tasks.digFreshLoads = (float)std::atof(v.c_str()); return true; }
@@ -574,6 +575,11 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.huddleStayForager") { ants.tasks.huddleStayForager = std::atoi(v.c_str()); return true; }
     if (k == "tasks.foragerMemory") { ants.tasks.foragerMemory = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.foragerDays") { ants.tasks.foragerDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.fetchShare") { ants.tasks.fetchShare = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.homeDays") { ants.tasks.homeDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.homeRadius") { ants.tasks.homeRadius = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.homeRest") { ants.tasks.homeRest = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.homeTask") { ants.tasks.homeTask = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.foragerDeliver") { ants.tasks.foragerDeliver = (float)std::atof(v.c_str()); return true; }
     if (k == "connect.connectAtStart") { ants.connect.connectAtStart = B(v); return true; }
     if (k == "connect.connectSizeX") { ants.connect.connectSizeX = std::atoi(v.c_str()); return true; }
@@ -1103,6 +1109,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "digFreshShare") { ants.tasks.digFreshShare = (float)std::atof(v.c_str()); return true; }
     if (k == "digBookFrom") { ants.tasks.digBookFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "digBookStart") { ants.tasks.digBookStart = (float)std::atof(v.c_str()); return true; }
+    if (k == "digShareMax") { ants.tasks.digShareMax = (float)std::atof(v.c_str()); return true; }
     if (k == "crowdPerNeed") { ants.tasks.crowdPerNeed = (float)std::atof(v.c_str()); return true; }
     if (k == "crowdNeedMax") { ants.tasks.crowdNeedMax = (float)std::atof(v.c_str()); return true; }
     if (k == "digFreshLoads") { ants.tasks.digFreshLoads = (float)std::atof(v.c_str()); return true; }
@@ -1140,6 +1147,11 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "huddleStayForager") { ants.tasks.huddleStayForager = std::atoi(v.c_str()); return true; }
     if (k == "foragerMemory") { ants.tasks.foragerMemory = (float)std::atof(v.c_str()); return true; }
     if (k == "foragerDays") { ants.tasks.foragerDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "fetchShare") { ants.tasks.fetchShare = (float)std::atof(v.c_str()); return true; }
+    if (k == "homeDays") { ants.tasks.homeDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "homeRadius") { ants.tasks.homeRadius = (float)std::atof(v.c_str()); return true; }
+    if (k == "homeRest") { ants.tasks.homeRest = (float)std::atof(v.c_str()); return true; }
+    if (k == "homeTask") { ants.tasks.homeTask = (float)std::atof(v.c_str()); return true; }
     if (k == "foragerDeliver") { ants.tasks.foragerDeliver = (float)std::atof(v.c_str()); return true; }
     if (k == "connectAtStart") { ants.connect.connectAtStart = B(v); return true; }
     if (k == "connectSizeX") { ants.connect.connectSizeX = std::atoi(v.c_str()); return true; }
@@ -1681,6 +1693,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.digFreshShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digFreshShare); out = b; return true; }
     if (k == "tasks.digBookFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookFrom); out = b; return true; }
     if (k == "tasks.digBookStart") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookStart); out = b; return true; }
+    if (k == "tasks.digShareMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digShareMax); out = b; return true; }
     if (k == "tasks.crowdPerNeed") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdPerNeed); out = b; return true; }
     if (k == "tasks.crowdNeedMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdNeedMax); out = b; return true; }
     if (k == "tasks.digFreshLoads") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digFreshLoads); out = b; return true; }
@@ -1720,6 +1733,11 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.huddleStayForager") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStayForager); out = b; return true; }
     if (k == "tasks.foragerMemory") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerMemory); out = b; return true; }
     if (k == "tasks.foragerDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDays); out = b; return true; }
+    if (k == "tasks.fetchShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.fetchShare); out = b; return true; }
+    if (k == "tasks.homeDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeDays); out = b; return true; }
+    if (k == "tasks.homeRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeRadius); out = b; return true; }
+    if (k == "tasks.homeRest") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeRest); out = b; return true; }
+    if (k == "tasks.homeTask") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeTask); out = b; return true; }
     if (k == "tasks.foragerDeliver") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDeliver); out = b; return true; }
     if (k == "connect.connectAtStart") { std::snprintf(b, sizeof b, "%s", ants.connect.connectAtStart ? "true" : "false"); out = b; return true; }
     if (k == "connect.connectSizeX") { std::snprintf(b, sizeof b, "%d", ants.connect.connectSizeX); out = b; return true; }
@@ -2249,6 +2267,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "digFreshShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digFreshShare); out = b; return true; }
     if (k == "digBookFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookFrom); out = b; return true; }
     if (k == "digBookStart") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookStart); out = b; return true; }
+    if (k == "digShareMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digShareMax); out = b; return true; }
     if (k == "crowdPerNeed") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdPerNeed); out = b; return true; }
     if (k == "crowdNeedMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdNeedMax); out = b; return true; }
     if (k == "digFreshLoads") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digFreshLoads); out = b; return true; }
@@ -2286,6 +2305,11 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "huddleStayForager") { std::snprintf(b, sizeof b, "%d", ants.tasks.huddleStayForager); out = b; return true; }
     if (k == "foragerMemory") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerMemory); out = b; return true; }
     if (k == "foragerDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDays); out = b; return true; }
+    if (k == "fetchShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.fetchShare); out = b; return true; }
+    if (k == "homeDays") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeDays); out = b; return true; }
+    if (k == "homeRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeRadius); out = b; return true; }
+    if (k == "homeRest") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeRest); out = b; return true; }
+    if (k == "homeTask") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.homeTask); out = b; return true; }
     if (k == "foragerDeliver") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerDeliver); out = b; return true; }
     if (k == "connectAtStart") { std::snprintf(b, sizeof b, "%s", ants.connect.connectAtStart ? "true" : "false"); out = b; return true; }
     if (k == "connectSizeX") { std::snprintf(b, sizeof b, "%d", ants.connect.connectSizeX); out = b; return true; }
@@ -2827,6 +2851,7 @@ std::vector<std::string> SettingNames()
         "tasks.digFreshShare",
         "tasks.digBookFrom",
         "tasks.digBookStart",
+        "tasks.digShareMax",
         "tasks.crowdPerNeed",
         "tasks.crowdNeedMax",
         "tasks.digFreshLoads",
@@ -2866,6 +2891,11 @@ std::vector<std::string> SettingNames()
         "tasks.huddleStayForager",
         "tasks.foragerMemory",
         "tasks.foragerDays",
+        "tasks.fetchShare",
+        "tasks.homeDays",
+        "tasks.homeRadius",
+        "tasks.homeRest",
+        "tasks.homeTask",
         "tasks.foragerDeliver",
         "connect.connectAtStart",
         "connect.connectSizeX",
@@ -3412,6 +3442,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "digFreshShare = " "%g" "\n", (double)ants.tasks.digFreshShare); r += b;
     std::snprintf(b, sizeof b, "digBookFrom = " "%g" "\n", (double)ants.tasks.digBookFrom); r += b;
     std::snprintf(b, sizeof b, "digBookStart = " "%g" "\n", (double)ants.tasks.digBookStart); r += b;
+    std::snprintf(b, sizeof b, "digShareMax = " "%g" "\n", (double)ants.tasks.digShareMax); r += b;
     std::snprintf(b, sizeof b, "crowdPerNeed = " "%g" "\n", (double)ants.tasks.crowdPerNeed); r += b;
     std::snprintf(b, sizeof b, "crowdNeedMax = " "%g" "\n", (double)ants.tasks.crowdNeedMax); r += b;
     std::snprintf(b, sizeof b, "digFreshLoads = " "%g" "\n", (double)ants.tasks.digFreshLoads); r += b;
@@ -3449,6 +3480,11 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "huddleStayForager = " "%d" "\n", ants.tasks.huddleStayForager); r += b;
     std::snprintf(b, sizeof b, "foragerMemory = " "%g" "\n", (double)ants.tasks.foragerMemory); r += b;
     std::snprintf(b, sizeof b, "foragerDays = " "%g" "\n", (double)ants.tasks.foragerDays); r += b;
+    std::snprintf(b, sizeof b, "fetchShare = " "%g" "\n", (double)ants.tasks.fetchShare); r += b;
+    std::snprintf(b, sizeof b, "homeDays = " "%g" "\n", (double)ants.tasks.homeDays); r += b;
+    std::snprintf(b, sizeof b, "homeRadius = " "%g" "\n", (double)ants.tasks.homeRadius); r += b;
+    std::snprintf(b, sizeof b, "homeRest = " "%g" "\n", (double)ants.tasks.homeRest); r += b;
+    std::snprintf(b, sizeof b, "homeTask = " "%g" "\n", (double)ants.tasks.homeTask); r += b;
     std::snprintf(b, sizeof b, "foragerDeliver = " "%g" "\n", (double)ants.tasks.foragerDeliver); r += b;
     r += "# ConnectSettings\n";
     std::snprintf(b, sizeof b, "connectAtStart = " "%s" "\n", ants.connect.connectAtStart ? "true" : "false"); r += b;
