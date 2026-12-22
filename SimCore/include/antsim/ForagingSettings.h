@@ -61,7 +61,7 @@ namespace AntSim
         float goAgain = 0.4f;          // erst wieder hinaus, wenn der Kropf unter diesen Anteil des Wunschvolumens geleert ist (Annahme)
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
         float noviceTrips = 3.0f;       // bis zu so vielen Sammelgängen gehört sie zum Innendienst (wie food.insideTrips)
-        float noviceRate = 0.03f;       // ... und beginnt nur so oft einen Gang wie eine erfahrene Sammlerin (Annahme)
+        float noviceRate = 0.02f;       // ... und beginnt nur so oft einen Gang wie eine erfahrene Sammlerin (Annahme)
         float exciteTime = 300.0f;      // so lange (s) wirkt eine Heimkehrerin nach
         float exciteRange = 20.0f;      // ... auf Wartende in diesem Umkreis (Zellen)
         float waitHunger = 0.35f;       // ab diesem Hunger im Umfeld rücken Ruhende zum Eingang vor (Mailleux 2011)

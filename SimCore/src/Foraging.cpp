@@ -107,8 +107,9 @@ namespace AntSim
         if (st <= 0.0f) return false;
         float rate = a.foodKnown != 0 || thirsty ? s.knownRate : s.startRate * (1.0f + 4.0f * minds[i].excite * minds[i].hungerSeen);
         // Die Rolle kommt aus der Erfahrung: Wer noch kaum draußen war, gehört zum Innendienst und rückt nur langsam nach (Tempo ist
-        // Annahme). Eigener Durst treibt jede hinaus.
-        if (!thirsty && !fetch && a.foodKnown == 0 && bio[i].trips <= s.noviceTrips) rate *= s.noviceRate;
+        // Annahme). Eigener Durst treibt jede hinaus, ebenso im hungrigen Nest eine Heimkehrerin mit Futter.
+        if (!thirsty && !fetch && a.foodKnown == 0 && bio[i].trips <= s.noviceTrips)
+            rate *= math::lerp(s.noviceRate, 1.0f, math::saturate(minds[i].excite * minds[i].hungerSeen / math::max(0.01f, s.waitHunger)));
         rate *= HeatWill(minds[i].heat);
         if (a.rng.NextFloat() >= rate * dt * st * st / (st * st + th * th)) return false;
         Begin(a, i);
@@ -901,7 +902,7 @@ namespace AntSim
                 m.out = 0;
                 if (m.drank != 0 && m.want == ForageSource::Water && BroodDry > 0.0f) WetBroodRoom(w, s.broodWater * math::max(1.0f, w.Clock.timeLapse));
                 if (m.drank == 0) Stats[ForageStat::Failed]++;
-                else if (m.satisfied != 0)
+                else if (m.satisfied != 0 && m.want != ForageSource::Water) // wer nur getrunken hat, wirbt nicht
                     for (int j = 1; j < ants.Length(); j++)
                     {
                         if (j == i || ants[j].state != AntState::Rest) continue;
