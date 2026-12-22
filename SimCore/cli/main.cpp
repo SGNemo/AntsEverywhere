@@ -22,6 +22,7 @@
 //        Zustands-Felder unterscheiden, und welche. --serial: die zweite Welt rechnet ohne Parallelität.
 //   antsim aufgaben [--seed N] [--hours H] [--set ...]
 //        Aufgabenwahl: Zeitanteil je Aufgabe und Rolle, Larvenhunger, Kälteverhalten (cli/tasks.cpp).
+//   antsim beute [--seed N] [--minutes M]   Futtertiere: Stecken sie im Boden oder ineinander, liegt der Mehlwurm gestreckt? (cli/prey.cpp)
 //   antsim params   alle einstellbaren Werte mit Standard
 #include "antsim/SimWorld.h"
 #include "antsim/Habitat.h"
