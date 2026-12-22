@@ -204,6 +204,7 @@ struct FAntSimState
 			AntSim::SurfaceNetsJob job;
 			job.grid = g; job.cut = cut; job.chunk = c; job.textureTile = 1.5f;
 			job.cells = Cells; job.moisture = Moist; job.fill = FillArr;
+			job.startSurface = SoilSys.StartSurface; // genaue Starthöhe je Säule: unberührter Sand ohne 1-mm-Stufen
 			job.vertices = B.Vertices; job.normals = B.Normals; job.uvs = B.Uvs; job.wetness = B.Wetness; job.indices = B.Indices;
 			job.vertexMap = B.VertexMap; job.density = B.Density; job.counts = B.Counts;
 			job.Execute();
