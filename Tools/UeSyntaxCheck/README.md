@@ -6,6 +6,8 @@ mit groben Ersatz-Headern für Unreal und dem echten SimCore.
 Fängt: falsche SimCore-Namen, Typen und Signaturen, Namensverdeckung (MSVC C4456–C4459, in Unreal ein Fehler), SimCore-Dateien,
 die im Unreal-Modus nicht kompilieren.
 
+Prüft auch, ob jede SimCore/src/*.cpp als SC_*.cpp im Modul steht (sonst Linkerfehler, so passiert bei PR 139).
+
 Fängt NICHT: Fehler in Unreal-APIs (fast alles Unreal ist der Allestyp `UEAny`), UHT (UPROPERTY/UCLASS), MSVC-Eigenheiten
 (UE_LOG unter if/else ohne Klammern, C3878), Linker, Laufzeit.
 
