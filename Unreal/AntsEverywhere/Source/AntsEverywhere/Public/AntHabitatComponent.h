@@ -94,7 +94,6 @@ private:
 	void PlaceDish(FDish& D);
 	void PlaceParts(const AntSim::SimWorld& World);
 	void UpdateFill(const AntSim::SimWorld& World);
-	void UpdatePrey(const AntSim::SimWorld& World);
 	void UpdateLights(const AntSim::SimWorld& World, bool bXRay, float XRayLightScale);
 	void BuildText(const AntSim::SimWorld& World);
 	/// Unreal-Punkt (relativ) auf der ursprünglichen Sandoberfläche bei Anteil (fx, fz) bzw. bei Zelle (x, z).
@@ -120,8 +119,6 @@ private:
 	void UpdateLamp2(const AntSim::SimWorld& World);
 	FVector ProteinUe = FVector::ZeroVector, PlantUe = FVector::ZeroVector;
 	float PlateR = 0.6f, StemR = 0.15f;
-	float ProteinFill = 1.f;
-	TArray<float> PreyShown;    // je Platz: zuletzt gezeigter Zustand
 	bool bRoomSearched = false;
 	float RoomBase = 0.1f, RoomLast = -1.f;
 	float HeatSideSign = -1.f;  // -1 = Wärmeseite links (Sim -x), +1 rechts
@@ -142,9 +139,6 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Mids;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> AllParts;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Plate;
-	/// Beutetiere auf dem Teller: je Platz in Habitat::PreyItems mehrere Teile (ohne Habitat nur das erste Tier).
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Prey;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> PreyMats;
 	/// Zimmer-Hintergrund, dunkelt nachts und bei Rotlicht mit ab.
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RoomMid;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> PlantStem;

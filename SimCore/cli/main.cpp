@@ -283,6 +283,7 @@ namespace
             const auto& hs = w.Habitat.Stats;
             std::printf("Umgebung: %d Entnahmen, %d Trinkvorgänge, %d Läuse, %d betastet, %d Beutestücke, %d Körner weggewischt\n", hs[HabitatStat::Drinks],
                         w.Motion.Food.Stats[FoodStat::Drinks], w.Habitat.AphidCount(), hs[HabitatStat::Taps], hs[HabitatStat::PreyCuts], hs[HabitatStat::GrainsWiped]);
+            std::printf("Jagd: %d Fangversuche, %d losgerissen, %d getötet, %d neu gekommen; Eiweißhunger zuletzt %.2f\n", hs[HabitatStat::PreyTries], hs[HabitatStat::PreyEscapes], hs[HabitatStat::PreyKills], hs[HabitatStat::Refills], w.Habitat.PreyWanted);
             double wet = 0; float dry = 1; int nw = 0;
             for (int i = 1; i < w.Bio.Length(); i++)
                 if (w.Ants.Ants[i].state != AntState::Unborn) { wet += w.Bio[i].water; dry = math::min(dry, w.Bio[i].water); nw++; }

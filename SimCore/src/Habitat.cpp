@@ -38,6 +38,8 @@ namespace AntSim
         On = s->habitatOn;
         Aphids = NativeArray<Aphid>(On ? math::max(0, s->aphidMax) : 0);
         PreyItems = NativeArray<Prey>(On ? MaxPrey : 0);
+        Insects = NativeArray<InsectBody>(On ? MaxPrey : 0);
+        InsectTime = 0.0f; PreyWanted = 1.0f;
         Liquid = NativeArray<int>(On ? Grid.ColumnCount() : 0);
         if (!On) return;
 
@@ -189,13 +191,7 @@ namespace AntSim
         it.pos.y = (float)(h + 1);
         it.half = float3(radius, 0.5f, radius);
         it.reach = radius + 0.5f;
-        for (int i = 0; i < MaxPrey; i++)
-        {
-            Prey p;
-            float a = 2.0f * math::PI_F * (float)i / (float)MaxPrey;
-            p.cell = int3(cx + (int)math::round(3.6f * math::cos(a)), h + 1, cz + (int)math::round(3.6f * math::sin(a)));
-            PreyItems[i] = p;
-        }
+        for (int i = 0; i < MaxPrey; i++) PreyItems[i] = Prey();
         Restock(1e9f, 0.0);
     }
 
@@ -272,24 +268,13 @@ namespace AntSim
         it.reach = 3.0f;
         it.molar = Settings->honeydewMolar;
         it.capacity = Settings->honeydewDrop * Aphids.Length();
-        // Sitzplätze: 8 Zellen rund um den Stängel, schachbrettartig, von unten nach oben
-        static const int ox[8] = { 2, 1, 0, -1, -2, -1, 0, 1 }, oz[8] = { 0, 1, 2, 1, 0, -1, -2, -1 };
-        int n = 0;
-        for (int y = 4; n < Aphids.Length(); y++)
-        for (int k = y & 1; k < 8 && n < Aphids.Length(); k += 2)
-        {
-            Aphid a;
-            int yy = math::min(y, math::max(4, height - 2));
-            a.cell = int3(cx + ox[k], h + yy, cz + oz[k]);
-            a.normal = math::normalize(float3((float)ox[k], 0.0f, (float)oz[k]));
-            Aphids[n++] = a;
-        }
         for (int i = 0; i < math::min(Settings->aphidStart, Aphids.Length()); i++)
         {
             AddAphid();
         }
         for (int i = 0; i < Aphids.Length(); i++)
-            if (Aphids[i].alive) { Aphids[i].ageDays = rng.NextFloat(0.0f, 24.0f); Aphids[i].drop = rng.NextFloat() * Settings->honeydewDrop; }
+            if (Aphids[i].alive) { Aphids[i].ageDays = math::max(0.0f, 24.0f * rng.NextFloat() - 2.0f); Aphids[i].drop = rng.NextFloat() * Settings->honeydewDrop; }
+        for (int i = 0; i < 400; i++) { SpreadAphids(0.0f); MoveAphids(1.0f); }
         GrowAphids(0.0, 0.0, 1.0);
     }
 
@@ -302,6 +287,7 @@ namespace AntSim
         if (Items.IsCreated()) Items.Dispose();
         if (Aphids.IsCreated()) Aphids.Dispose();
         if (PreyItems.IsCreated()) PreyItems.Dispose();
+        if (Insects.IsCreated()) Insects.Dispose();
         if (Liquid.IsCreated()) Liquid.Dispose();
         if (Heat.IsCreated()) Heat.Dispose();
         if (Stats.IsCreated()) Stats.Dispose();
@@ -312,6 +298,8 @@ namespace AntSim
     void Habitat::ScheduleTick(SimWorld& w, float tickSeconds)
     {
         if (!On) return;
+        MovePrey(w, tickSeconds);
+        MoveAphids(tickSeconds);
         constexpr int Every = 20; // einmal je Sekunde Verhaltenszeit
         if (w.Tick % Every != 0) return;
         bool profile = Jobs::Profile;
@@ -329,6 +317,7 @@ namespace AntSim
         if (DayClock >= 24.0f) DayClock -= 24.0f;
         GuardAphids(w);
         GrowAphids(days, dt, w.Clock.book);
+        SpreadAphids(dt);
         Restock(dt, days);
         if (w.Tick % (Every * 10) == 0) Wipe(&w.Soil);
         if (profile) Jobs::AddTime("Habitat", Jobs::NowMs() - t0);
@@ -668,19 +657,25 @@ namespace AntSim
         }
         int have = 0;
         float sum = 0.0f;
-        for (int i = 0; i < PreyItems.Length(); i++) if (PreyItems[i].mg > 0.0f) have++;
+        for (int i = 0; i < PreyItems.Length(); i++) if (PreyItems[i].mg > 0.0f && !(PreyItems[i].placed && PreyItems[i].state == PreyState::Dead)) have++;
         for (int i = 0; i < PreyItems.Length(); i++)
         {
             Prey& p = PreyItems[i];
             if (p.mg > 0.0f)
             {
                 p.ageDays += (float)days;
-                if (endless && p.ageDays > 2.0f) { p.ageDays = 0.0f; p.kind = PreyKind::FruitFly; p.mg = p.full = 0.28f; } // der Halter tauscht Altes gegen Frisches
+                if (p.state == PreyState::Dead)
+                {
+                    // Altes räumt der Halter weg. Was er selbst hingelegt hat, bleibt liegen (schimmelt nach ~5 Tagen) und ist nach 14 zerfallen (Annahme).
+                    if (p.placed) { if (p.ageDays > 14.0f) { p.mg = 0.0f; p.refill = 20.0f; } }
+                    else if (endless && p.ageDays > 2.0f) { p.mg = 0.0f; p.refill = 20.0f; have--; }
+                }
+                else if (p.ageDays > 14.0f && p.state != PreyState::Held) KillPrey(p); // Altersschwäche
             }
             else if (endless && have < Settings->preyCount)
             {
                 p.refill -= dt;
-                if (p.refill <= 0.0f || have == 0) { p.kind = PreyKind::FruitFly; p.mg = p.full = 0.28f; p.ageDays = 0.0f; p.refill = 0.0f; have++; Stats[HabitatStat::Refills]++; }
+                if (p.refill <= 0.0f || have == 0) { NewPrey(p, PreyKind::FruitFly, soilRef->HeightMap.IsCreated() && dt < 1e8f, rng.NextFloat() < 0.35f); have++; Stats[HabitatStat::Refills]++; }
             }
             sum += p.mg;
         }
@@ -692,12 +687,22 @@ namespace AntSim
 
     void Habitat::AddAphid()
     {
-        for (int i = 0; i < Aphids.Length(); i++) // unterster freier Platz: die Kolonie sitzt dicht beieinander
-            if (Aphids[i].alive == 0)
-            {
-                Aphids[i].alive = 1; Aphids[i].ageDays = 0.0f; Aphids[i].drop = 0.0f; Aphids[i].tapped = 1e6f;
-                return;
-            }
+        // Läuse gebären lebend: die Junge sitzt neben einer Mutter, nur die erste sucht sich selbst einen Platz
+        int n = 0, slot = -1, mother = -1;
+        for (int i = 0; i < Aphids.Length(); i++)
+        {
+            if (Aphids[i].alive == 0) { if (slot < 0) slot = i; continue; }
+            n++;
+            if (rng.NextFloat() < 1.0f / (float)n) mother = i;
+        }
+        if (slot < 0) return;
+        Aphid a;
+        a.ang = mother < 0 ? 4.4f : Aphids[mother].ang + rng.NextFloat(-0.7f, 0.7f);
+        a.h = mother < 0 ? 12.0f : Aphids[mother].h + rng.NextFloat(-1.0f, 1.0f);
+        a.turn = rng.NextFloat(-0.7f, 0.7f);
+        a.alive = 1; a.tapped = 1e6f;
+        SeatAphid(a);
+        Aphids[slot] = a;
     }
 
     /// Ameisenlarven im Nest bremsen die Lauskolonie (Insects 2012): voll ab einer Larve je Arbeiterin.
@@ -795,10 +800,8 @@ namespace AntSim
                     for (int i = 0; i < PreyItems.Length(); i++)
                         if (slot < 0 || PreyItems[i].mg < PreyItems[slot].mg) slot = i;
                     if (slot < 0) return false;
-                    Prey& p = PreyItems[slot];
-                    p.kind = math::clamp((int)value, 0, 2);
-                    p.mg = p.full = p.kind == PreyKind::Cricket ? 15.0f : p.kind == PreyKind::Mealworm ? 8.0f : 0.28f;
-                    p.ageDays = 0.0f; p.refill = 0.0f;
+                    NewPrey(PreyItems[slot], math::clamp((int)value, 0, 2), true, true); // fällt auf den Teller und läuft los
+                    PreyItems[slot].placed = 1;
                 }
                 Restock(0.0f, 0.0);
                 break;
