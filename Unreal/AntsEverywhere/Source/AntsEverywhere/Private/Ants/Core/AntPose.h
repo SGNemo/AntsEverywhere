@@ -82,11 +82,13 @@ namespace AntVis
         bool winged = false;        // Flügel noch dran (Geschlechtstiere vor dem Hochzeitsflug)
         bool foreign = false;       // Ameise einer fremden Kolonie (leicht anders getönt)
         float alarm = 0.0f;         // 0..1 Erregung: Mandibeln auf, Hinterleib nach vorne unten gekrümmt
+        const AntSim::SimWorld* world = nullptr; // gesetzt: Hinterleib der Königin in freie Zellen einpassen
     };
     void AddAnt(PoseFrame& out, const AntLook& a, const PoseSettings& ps);
 
     /// Ein Stück Brut, liegend an pos (Boden darunter), mit Drehung um die Hochachse yaw.
-    void AddBrood(PoseFrame& out, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll, float sizeMul = 1.0f);
+    void AddBrood(PoseFrame& out, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll, float sizeMul = 1.0f,
+                  float maxLen = 1e9f);
     /// Tote Ameise (eingekrümmte Beine) mit Mitte center, Achse fwd, Rückenrichtung up.
     void AddCorpse(PoseFrame& out, float3 center, float3 fwd, float3 up, float size, unsigned id);
     /// Honigtropfen aus Volumen (µl = mm³) an floorPos (water = klarer Wassertropfen).
