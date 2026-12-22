@@ -12,7 +12,8 @@ struct FAntRoundGlass
 	float Radius = 8.77f;   // Innenseite der Wand
 	float Height = 18.f;
 	float Glass = 0.3f;     // Wandstärke
-	float Pad = 0.15f;      // Matte unter dem Glasboden
+	float Floor = 0.14f;    // Dicke des Glasbodens
+	float Pad = 0.06f;      // Matte unter dem Glasboden
 	/// Öffnung für den Schlauch: Seite in Unreal Y (-1, +1, 0 = keine), Höhe und halbe Kantenlänge
 	int32 OpenSide = 0;
 	float HoleZ = 0.f, HoleHalf = 0.f;
@@ -21,6 +22,6 @@ struct FAntRoundGlass
 	UMaterialInterface* EdgeMat = nullptr;
 	UMaterialInterface* PadMat = nullptr;
 
-	/// Abschnitt 0 in Wall = Glaswand (im Röntgen ausgeblendet), Base = Rand, Boden, Matte.
+	/// Wall (im Röntgen ausgeblendet) = Glaswand mit rundem Rand, feine Kantenlinie. Base = Boden, Matte.
 	void Build(UProceduralMeshComponent* Wall, UProceduralMeshComponent* Base) const;
 };
