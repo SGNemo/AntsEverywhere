@@ -68,6 +68,7 @@ namespace AntSim
         byte first = 0;         // womit sie diesen Gang begann (ForageGuide), für die Auswertung
         byte ev = 0;            // Ereignisse seit dem letzten Tick (Ev*), zählt Foraging::ScheduleTick
         byte want = 0;          // was sie sucht (ForageSource::Sugar ...)
+        byte noProtein = 0;     // lässt auf diesem Gang Eiweiß liegen
         byte lost = 0;          // so oft hintereinander keine Spur gerochen
         byte knowsWater = 0;    // war schon an der Wasserstelle
         int source = -1;        // Quelle, an der sie trank
@@ -79,6 +80,8 @@ namespace AntSim
         float bout = 0.0f;      // Gänge zur selben Stelle in Folge
         float encounters = 0.0f;// Begegnungen auf den letzten etwa 20 cm
         float hungerSeen = 0.0f;// Hunger der Nestgenossinnen, denen sie begegnet (0..1)
+        float proteinSeen = 0.0f;// Eiweißbedarf der Larven, wie sie ihn an ihrem Ort erfährt (0..1)
+        float lean = 0.0f;      // so viele Tage hungert sie schon (kaum Fett, leerer Kropf)
         float excite = 0.0f;    // Anregung durch Heimkehrerinnen (0..1)
         float heat = 0.0f;      // Hitzebelastung (1 = eine Stunde bei 40 °C)
         int3 last;              // Zelle beim letzten Tick
@@ -132,7 +135,6 @@ namespace AntSim
         float exitTrail = 0.0f;     // Spur am Ausgang (Passagen)
         float cropMax = 1.8f;       // µl, mehr passt nicht in den Kropf (Größe 1)
         float preyLoad = 0.3f;      // mg Eiweiß je Gang
-        float proteinNeed = 0.0f;   // 0..1: Hunger der Larven
         NativeArray<Aphid> aphids;        // [ReadOnly]
         NativeArray<Prey> prey;           // [ReadOnly]
         NativeArray<int> heightMap;       // [ReadOnly]
@@ -222,6 +224,9 @@ namespace AntSim
         NativeArray<float> smellFast, smellSlow, rawFast, rawSlow;
         NativeArray<float> cellHunger;
         NativeArray<int> cellCount, blockCount;
+        struct CellProtein { float larvaNeed = 0.0f, queenNeed = 0.0f, told = 0.0f, carried = 0.0f; int larvae = 0, ants = 0, lean = 0; };
+        NativeArray<CellProtein> cellProtein;
+        void LocalProtein(SimWorld& w, float seconds);
         int blocksX = 0;
         void UpdateSources(SimWorld& w);
         void UpdatePrey(SimWorld& w);

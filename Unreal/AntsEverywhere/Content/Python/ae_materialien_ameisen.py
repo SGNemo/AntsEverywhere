@@ -63,18 +63,17 @@ larva = lerp(larva, float3(0.62, 0.55, 0.42), VA);                              
 float3 cocoon = lerp(float3(0.55, 0.42, 0.26), float3(0.62, 0.50, 0.33), D2);
 cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                                 // Kotfleck (Mekonium)
 // Schwarze Bohnenlaus (Aphis fabae): matt olivschwarz, Beine und Fühler hell, Augen rotbraun
-// (fast keine Streuung: die helle Subsurface-Farbe ließ sie grau wirken)
 float3 aphid = lerp(float3(0.020, 0.022, 0.014), float3(0.030, 0.034, 0.020), D2);
 aphid = lerp(aphid, float3(0.30, 0.28, 0.20), VA);
 aphid = lerp(aphid, float3(0.09, 0.02, 0.01), VG);
 // Beutestück (Fruchtfliege): gelbbraune Brust, dunkle Binden, rote Augen; zerkaut/alt (D0) dunkler, grauer
-float3 prey = lerp(float3(0.35, 0.20, 0.08), float3(0.04, 0.025, 0.015), VR);
+float3 prey = lerp(float3(0.27, 0.145, 0.060), float3(0.030, 0.019, 0.012), VR);
 prey = lerp(prey, float3(0.24, 0.018, 0.010), VG);
-prey = lerp(prey, float3(0.30, 0.19, 0.085), VA);
+prey = lerp(prey, float3(0.23, 0.135, 0.060), VA);
 prey = lerp(prey, float3(0.030, 0.018, 0.010), VB);           // Borsten
 // Art (D1): 0 Fliege, 0,5 Mehlwurm (bernsteinfarben, glatt), 1 Grille (sandbraun, dunkel gezeichnet)
-float3 worm = lerp(lerp(float3(0.36, 0.165, 0.036), float3(0.10, 0.034, 0.010), VR), float3(0.36, 0.17, 0.045), VA);
-float3 cricket = lerp(lerp(float3(0.250, 0.150, 0.070), float3(0.035, 0.020, 0.012), VR), float3(0.20, 0.115, 0.050), VA);
+float3 worm = lerp(lerp(float3(0.30, 0.125, 0.030), float3(0.075, 0.026, 0.009), VR), float3(0.28, 0.125, 0.036), VA);
+float3 cricket = lerp(lerp(float3(0.175, 0.102, 0.050), float3(0.026, 0.016, 0.010), VR), float3(0.140, 0.080, 0.038), VA);
 cricket = lerp(cricket, float3(0.010, 0.008, 0.006), VG);
 prey = D1 > 0.75 ? cricket : (D1 > 0.25 ? worm : prey);
 prey *= 0.88 + 0.24 * D2;
@@ -86,8 +85,36 @@ feces = lerp(feces, feces * 0.7, VR);
 float3 mold = lerp(float3(0.62, 0.62, 0.58), float3(0.30, 0.36, 0.22), D1);
 mold = lerp(mold, lerp(float3(0.25, 0.25, 0.22), float3(0.05, 0.07, 0.04), D1), VB);
 float3 col = D3 < 1.5 ? egg : (D3 < 2.5 ? larva : (D3 < 3.5 ? cocoon : (D3 < 4.5 ? aphid : (D3 < 5.5 ? prey : (D3 < 6.5 ? feces : mold)))));
+// Feine Zeichnung der Insekten: zwei Lagen weiches Rauschen im Raum der Form (sonst glatt wie Plastik)
+float grainy = 0.0;
+if (D3 > 3.5 && D3 < 5.5)
+{
+    float amp = 0.62;
+    float3 q = LP * 13.0 + D2 * 17.0;
+    for (int o = 0; o < 2; o++)
+    {
+        float3 c0 = floor(q), t = q - c0;
+        t = t * t * (3.0 - 2.0 * t);
+        float n = 0.0;
+        for (int k = 0; k < 8; k++)
+        {
+            float3 e = float3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+            float3 w = lerp(1.0 - t, t, e);
+            n += w.x * w.y * w.z * frac(sin(dot(c0 + e, float3(12.99, 78.23, 37.72))) * 4375.85);
+        }
+        grainy += amp * (n * 2.0 - 1.0);
+        q = q * 2.9 + 5.3; amp *= 0.62;
+    }
+    float much = D3 < 4.5 ? 0.30 : (D1 > 0.25 && D1 < 0.75 ? 0.10 : (D1 > 0.75 ? 0.42 : 0.22));
+    col *= 1.0 + much * grainy * (1.0 - VG);
+}
 Rough = D3 < 1.5 ? 0.3 : (D3 < 2.5 ? 0.45 : (D3 < 3.5 ? 0.85 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.42, 0.22, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
-Sss = D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.25 : (D3 < 4.5 ? 0.02 : (D3 < 5.5 ? 0.2 : (D3 < 6.5 ? 0.0 : 0.4))));
+Rough = saturate(Rough + 0.12 * grainy);
+// Sss geht an Opacity: 1 = deckend, kleiner = MEHR Licht scheint durch. Sub = Farbe dieses Lichts.
+// Insekten und Kot sind deckend; nur Beine und Mehlwurm lassen etwas Licht in der eigenen Farbe durch.
+bool dense = D3 > 3.5 && D3 < 6.5;
+Sss = D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.25 : (dense ? 1.0 : 0.4));
+Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : float3(0.85, 0.70, 0.50);
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
 if (X > 0.5)
 {
@@ -171,9 +198,10 @@ def brood_material(h):
     cu.set_editor_property("code", BROOD_HLSL)
     cu.set_editor_property("description", "Brut: Ei, Larve, Kokon")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X"]])
+    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X", "LP"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     cu.set_editor_property("additional_outputs", [_custom_output("Rough", F1), _custom_output("Sss", F1),
+                                                  _custom_output("Sub", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
                                                   _custom_output("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
     _inputs(h, m, cu, -800, False)
     _xray(h, m, cu)
@@ -181,7 +209,14 @@ def brood_material(h):
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "Sss", unreal.MaterialProperty.MP_OPACITY)
     MEL.connect_material_property(h["const1"](m, 0.5, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
-    MEL.connect_material_property(h["const3"](m, (0.85, 0.70, 0.50), -350, 330), "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    try:
+        lp = h["expr"](m, unreal.MaterialExpressionLocalPosition, -800, 580)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("Brut-Material ohne Zeichnung: %s" % e)
+        lp = h["const3"](m, (0.0, 0.0, 0.0), -800, 580)
+    if not MEL.connect_material_expressions(lp, "", cu, "LP"):
+        h["warn"]("Brut-Material: Lage in der Form nicht verbunden")
+    MEL.connect_material_property(cu, "Sub", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     return h["finish"](m)
 
 

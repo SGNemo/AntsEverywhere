@@ -622,7 +622,8 @@ void AAntTerrarium::BuildStaticParts()
 		R.OpenSide = Open;
 		R.HoleZ = TubeY;
 		R.HoleHalf = Hole;
-		R.GlassMat = GlassMaterial;
+		UMaterialInterface* RoundMat = Extra(TEXT("M_GlasRund")); // mit Glanzstreifen, sonst sieht man die Wölbung nicht
+		R.GlassMat = RoundMat ? RoundMat : GlassMaterial.Get();
 		R.EdgeMat = Edge;
 		R.PadMat = Frame;
 		UProceduralMeshComponent* Wall = NewMesh(TEXT("Glas_Rund"), false);
