@@ -103,7 +103,7 @@ namespace AntSim
         NestDoors d;
         d.main = NestEntrance;
         d.second = SecondEntrance;
-        if (SecondEntrance.y >= 0) d.settle = TemperatureAt(30.0f) < Settings->tasks.coldCluster ? 0.0f : Settings->connect.connectSettle;
+        if (SecondEntrance.y >= 0) d.settle = TemperatureAt(30.0f) < Settings->tasks.coldCluster + 6.0f ? 0.0f : Settings->connect.connectSettle;
         return d;
     }
 
@@ -156,17 +156,28 @@ namespace AntSim
             const int zone = g.Zone((float)a.cell.x);
             const bool outside = AntUtil::AtSurface(g, Soil.HeightMap, Soil.InitialHeight, a.cell);
             if (zone == 2) Ants.SecondFound = true;
+            if (cold && zone == 2 && Ants.Orders[i].kind == OrderKind::None && a.state == AntState::Rest)
+            {
+                // Herbst: heim zur Königin, solange sie noch gut laufen können
+                AntOrder back;
+                back.kind = OrderKind::Settle; back.walk = OrderWalk::Field; back.field = OrderField::Out; back.item = 1; back.target = Ants.NestEntrance;
+                back.wait = (float)(i % 120);
+                Ants.Orders[i] = back;
+            }
             AntOrder& o = Ants.Orders[i];
             if (o.kind != OrderKind::Settle) { there += zone == 2 && !outside; continue; }
-            if (zone == 2 && !outside) // angekommen: ab jetzt lebt sie hier
+            const bool homeward = o.item == 1;
+            const int goal = homeward ? 0 : 2;
+            if (zone == goal && !outside) // angekommen: ab jetzt lebt sie hier
             {
-                o = AntOrder(); a.state = AntState::Rest; there++;
+                o = AntOrder(); a.state = AntState::Rest; there += goal == 2;
                 continue;
             }
-            if (cold || o.time > 900.0f) { o = AntOrder(); a.state = AntState::Explore; continue; }
-            moving++;
-            // am Eingang drüben: hinunter ins Nest
-            o.field = zone == 2 && math::length(float2((a.cell - door).xz())) < 6.0f ? OrderField::Rest : OrderField::Out;
+            there += zone == 2 && !outside;
+            if ((cold && !homeward) || o.time > 1800.0f) { o = AntOrder(); a.state = AntState::Explore; continue; }
+            moving += !homeward;
+            // am Eingang des Ziels: hinunter ins Nest
+            o.field = zone == goal && math::length(float2((a.cell - o.target).xz())) < 6.0f ? OrderField::Rest : OrderField::Out;
         }
         Ants.SecondAnts = there;
         if (Tick % 1200 == 3) // Volumen drüben (wie NestVolumeJob)

@@ -134,8 +134,14 @@ public:
 	UAntCreaturesComponent* GetCreatures() const { return Creatures; }
 	UAntHabitatComponent* GetHabitat() const { return Habitat; }
 	/// Mittelpunkt und Größe des Erdblocks in Weltkoordinaten (für die Kamera).
-	FVector BlockCenter() const;
-	FVector BlockSize() const;
+	/// Which: 0 = erstes Terrarium, 1 = zweites (angestecktes), 2 = beide zusammen. Ohne zweites gilt immer das erste.
+	FVector BlockCenter(int32 Which = 0) const;
+	FVector BlockSize(int32 Which = 0) const;
+	/// Steckt ein zweites Terrarium am Schlauch?
+	bool IsConnected() const;
+	/// Zweites Terrarium rechts mit einem Schlauch anstecken: dieselbe Kolonie läuft hinüber und breitet sich aus.
+	/// Bleibt bis zum Neustart. OutMessage = Text fürs Bedienfeld/Konsole.
+	bool AttachTerrarium(FString& OutMessage);
 	float SoilTopWorldZ() const;
 
 	virtual void Tick(float DeltaSeconds) override;
@@ -148,6 +154,10 @@ protected:
 private:
 	void InitSimulation();
 	void BuildStaticParts();
+	/// Alle Sand-/Röntgen-Meshes verwerfen und sofort neu bauen (Start, Anstecken). Nur ohne laufende MeshTask.
+	void RebuildAllChunks();
+	/// Breite von links bis rechts in Zellen: x0 = erste Zelle, Rückgabe = Anzahl (Which wie BlockCenter).
+	int32 BlockCells(int32 Which, int32& OutX0) const;
 	void ApplyMaterials();
 	void LoadDefaultMaterials();
 	void UploadChunkMeshes();
