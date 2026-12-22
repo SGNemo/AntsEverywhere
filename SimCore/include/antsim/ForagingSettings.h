@@ -60,10 +60,11 @@ namespace AntSim
         float proteinRefuse = 0.5f;     // so viele Kundschafterinnen lassen Eiweiß liegen, solange kein Bedarf herrscht (Zahl ist Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
-        float goAgain = 0.4f;          // erst wieder hinaus, wenn der Kropf unter diesen Anteil des Wunschvolumens geleert ist (Annahme)
+        float goAgain = 0.85f;         // erst wieder hinaus, wenn der Kropf unter diesen Anteil des Wunschvolumens geleert ist (Annahme)
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
         float noviceTrips = 3.0f;       // bis zu so vielen Sammelgängen gehört sie zum Innendienst (wie food.insideTrips)
-        float noviceRate = 0.02f;       // ... und beginnt nur so oft einen Gang wie eine erfahrene Sammlerin (Annahme)
+        float noviceRate = 0.04f;       // ... und beginnt nur so oft einen Gang wie eine erfahrene Sammlerin (Annahme; bei Z = 100, darüber entsprechend öfter)
+        float noviceStill = 0.2f;       // ... mit leerem Kropf noch so viel davon: sie bleibt still und spart (Zahl ist Annahme)
         float exciteTime = 300.0f;      // so lange (s) wirkt eine Heimkehrerin nach
         float exciteRange = 20.0f;      // ... auf Wartende in diesem Umkreis (Zellen)
         float waitHunger = 0.35f;       // ab diesem Hunger im Umfeld rücken Ruhende zum Eingang vor (Mailleux 2011)
