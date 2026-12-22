@@ -31,6 +31,14 @@ namespace AntSim
         float stimWork = 0.005f;          // ... und sinkt je s um so viel × Summe der Effizienzen (1 Ameise baut den vollen Reiz in 200 s ab)
         float ageFull = 80.0f;            // Altersfaktor der Schwellen: von 0,5 (Schlupf) bis 2 nach so vielen Kolonietagen (und umgekehrt)
         float sizeEffect = 0.4f;          // große Arbeiterinnen bleiben eher innen (Schwelle innen × (1 − e·(Größe−1)))
+        float hungerStop = 0.7f;          // eigener Hunger (0..1) ab hier: jede Aufgabe sofort beenden, erst Futter (Doc "Aufhören"; Zahl ist Annahme)
+        float thirstStop = 0.24f;         // ... ebenso unter diesem Wasserstand (0..1; Annahme, wie starker Durst bei der Futtersuche)
+        float larvaBeg = 0.8f;            // Reiz "Larven füttern": Hunger je Larve = (das − Futterstand) / das, satte Larven zählen nicht
+        float larvaNeed = 0.25f;          // ... und so viel Reiz je ganz hungriger Larve
+        float queenCareSeconds = 600.0f;  // Reiz "Königin pflegen": 0,4 gleich nach einer Fütterung, voll nach so vielen s (Annahme)
+        float relayRate = 0.5f;           // Futter abnehmen: Anfangen je s beim Kontakt mit einer vollen Heimkehrerin (sofortiger Reiz)
+        float relayMinutes = 10.0f;       // so lange (min Verhaltenszeit) nach der Heimkehr ruft eine Volle Abnehmerinnen
+        float relayEmpty = 0.3f;          // nur wer weniger als diesen Anteil im Kropf hat, nimmt ab; mit mehr trägt sie weiter zur Brut
         float coldCluster = 10.0f;        // unter dieser Temperatur (°C) keine Aufgaben: Traube in der Tiefe
         // Sammeln/Kundschaften als Anteil der Kolonie (bis Paket I seine Reize liefert)
         float forageShare = 0.08f;        // satte Kolonie: so viele Arbeiterinnen draußen suchen/sammeln

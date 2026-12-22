@@ -5,8 +5,32 @@
 #include "antsim/Nutrition.h"
 #include "antsim/Foraging.h"
 
+#include "antsim/Habitat.h"
+#include "antsim/AntOrders.h"
+
 namespace AntSim
 {
+    byte TaskRules::Doing(const Ant& a, const AntTask& tk, const AntOrder* order, const ForagerMind* mind, const NativeArray<ForageSource>& sources)
+    {
+        if (order != nullptr)
+            switch (order->kind)
+            {
+                case OrderKind::Tend: return Task::Aphids;
+                case OrderKind::WasteCarry: return Task::Haul;
+                case OrderKind::Guard: return Task::Guard;
+                case OrderKind::BroodClean: return Task::BroodCare;
+                default: break;
+            }
+        if (a.state == AntState::Carry || a.state == AntState::CorpseCarry) return Task::Haul;
+        if (a.state == AntState::BroodCarry) return Task::BroodMove;
+        if (a.state == AntState::Forage && mind != nullptr)
+        {
+            if (mind->want == ForageSource::Water) return Task::Water;
+            if (mind->source >= 0 && mind->source < sources.Length() && sources[mind->source].plant != 0) return Task::Aphids;
+        }
+        return tk.task;
+    }
+
     void TaskZoneJob::Execute()
     {
         int nz = zones.Count();
@@ -27,14 +51,25 @@ namespace AntSim
             int z = zones.Index(br.cell);
             stimOn[z] = 1;
             need[z * T + Task::BroodCare] += 0.1f;
-            if (br.stage == Brood::Larva) need[z * T + Task::FeedLarvae] += 0.125f;
+            if (br.stage == Brood::Larva) 
+            {
+                // Hungrige Larven betteln, satte nicht (Doc: Hungerstand der Larven in Reichweite)
+                float f = b < larvaFood.Length() ? larvaFood[b] : 0.4f;
+                need[z * T + Task::FeedLarvae] += s.larvaNeed * math::saturate((s.larvaBeg - f) / math::max(0.01f, s.larvaBeg));
+            }
             if (br.stage == Brood::Pupa)
             {
                 if (br.age >= 0.9f * p.pupaSeconds) need[z * T + Task::HatchHelp] += 0.5f;
                 if (pupaCh.w > 0.0f && !ChamberUtil::Inside(br.cell, pupaCh, pupaSh)) need[z * T + Task::BroodMove] += 0.25f;
             }
         }
-        // Leichen trägt Paket K hinaus (Abfall); Schutt im Nest räumen die Gräberinnen mit. Haul bleibt ohne eigenen Bedarf.
+        // Leichen und Abfall vergibt Paket K als Auftrag, den Aushub tragen die Gräberinnen: Haul hat keinen eigenen Bedarf,
+        // wird aber gezählt (TaskRules::Doing).
+        if (queenFed.IsCreated())
+        {
+            bool eats = food.Length() > 0 && ants[0].state == AntState::Queen && food[0].role == FoodRole::Receiver;
+            queenFed[0] = eats ? 0.0f : queenFed[0] + dt;
+        }
 
         int alive = 0;
         for (int i = 0; i < ants.Length(); i++)
@@ -43,22 +78,29 @@ namespace AntSim
             if (a.state == AntState::Unborn || !grid.InBounds(a.cell)) continue;
             int z = zones.Index(a.cell);
             stimOn[z] = 1;
-            if (a.state == AntState::Queen) { need[z * T + Task::QueenCare] = 1.0f; continue; }
+            if (a.state == AntState::Queen)
+            { 
+                // Zeit seit ihrer letzten Fütterung
+                need[z * T + Task::QueenCare] = queenFed.IsCreated() ? 0.4f + 0.6f * math::saturate(queenFed[0] / math::max(1.0f, s.queenCareSeconds)) : 1.0f;
+                continue;
+            }
             alive++;
             // Enge = Begegnungen: nur wache Tiere zählen (Schlafende im Haufen laufen niemandem über den Weg)
             if (!(i < tasks.Length() && tasks[i].asleep != 0)) antsIn[z] = antsIn[z] + 1;
             if (foodOn != 0 && i < food.Length() && cropCapacity > 0.0f)
             {
                 float sz = a.size > 0.0f ? a.size : 1.0f;
-                // Futter weitergeben: nur heimkehrende Sammlerinnen mit vollem Kropf rufen Abnehmerinnen
-                bool returning = a.state == AntState::Forage || (i < tasks.Length() && TaskRules::ColonyTask(tasks[i].task));
-                if (returning && food[i].crop >= 0.6f * cropCapacity * sz * sz * sz) need[z * T + Task::FoodRelay] += 0.34f;
+                // Futter weitergeben: heimgekehrte Sammlerinnen mit vollem Kropf rufen Abnehmerinnen (im Nest, nicht draußen)
+                bool home = i < tasks.Length() && tasks[i].outT < 60.0f * s.relayMinutes * math::max(1.0f, lapse) &&
+                            !AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
+                if (home && food[i].crop >= 0.6f * cropCapacity * sz * sz * sz) need[z * T + Task::FoodRelay] += 1.0f;
             }
             AntTask tk = i < tasks.Length() ? tasks[i] : AntTask{};
             // Ruhegruppe: alle Ruhenden ohne Aufgabe zählen als Nachbarin (Depickère: jede Nachbarin in Fühlerreichweite)
             if (a.state == AntState::Rest && tk.task == Task::Rest) { int h = crowdGrid.Index(a.cell); huddle[h] = huddle[h] + 1; }
             if (tk.asleep != 0) taskCount[Task::Asleep]++;
-            taskCount[tk.task]++;
+            byte doing = TaskRules::Doing(a, tk, i < orders.Length() ? &orders[i] : nullptr, i < minds.Length() ? &minds[i] : nullptr, sources);
+            taskCount[doing]++;
             if (tk.task != Task::Rest)
             {
                 // Gräberinnen/Bauende zählen dort, wo sie angefangen haben (ihre Grabstelle), nicht unterwegs
@@ -109,6 +151,7 @@ namespace AntSim
             int k = z * T + t;
             if (need[k] <= 0.0f && stim[k] == 0.0f) continue; // bliebe 0
             float sNow = stim[k] + (s.stimGrow * need[k] - s.stimWork * work[k]) * dt;
+            if (t == Task::FoodRelay) sNow = need[k]; // Kontakt mit der Vollen: wirkt sofort, bleibt nicht (sie läuft in Sekunden vorbei)
             // Ohne Bedarf verfliegt der Reiz (kein Gedächtnis für alte Aufgaben)
             if (need[k] <= 0.0f) sNow -= s.stimGrow * dt;
             stim[k] = math::clamp(sNow, 0.0f, 1.0f);
@@ -146,27 +189,38 @@ namespace AntSim
         if ((tick + i) % every != 0) { tasks[i] = tk; return; }
         float checkSec = every * dt;
 
-        float ageD = bio.IsCreated() && i < bio.Length() ? bio[i].ageDays : a.age / 40.0f;
+        // Alter der Rolle (jüngste 25 % = Ammen, auch wenn alle Tiere alt sind), sonst Kolonietage
+        float ageD = roleAge != 0 ? TaskRules::RoleDays(p, a.age) : bio.IsCreated() && i < bio.Length() ? bio[i].ageDays : a.age / 40.0f;
         int ci = grid.Index(a.cell);
         int z = zones.Index(a.cell);
         const int T = Task::Count;
+
+        // Vorrang (Doc): Flucht/Alarm macht Paket K vor diesem Aufruf; dann eigener Hunger oder Durst, dann Kälte (unter
+        // coldCluster keine Aufgaben, die Ameisen sammeln sich zur Traube in der Tiefe), erst dann Aufgaben.
+        bool cold = IsCold(a.cell);
+        float fill = CropFill(i, a);
+        bool hungry = foodOn != 0 && i < food.Length() &&
+                      (NutritionJob::Hunger(food[i]) > ts.hungerStop || (bio.IsCreated() && i < bio.Length() && bio[i].water < ts.thirstStop));
+        if ((cold || hungry) && tk.task != Task::Rest && TaskRules::Mine(tk.task) && !TaskRules::ColonyTask(tk.task))
+        {
+            tk.task = Task::Rest; tk.since = 0.0f;
+            if (a.state == AntState::Explore) a.state = AntState::Rest;
+        }
 
         // Aufhören: feste Rate, oder sofort, wenn der Reiz am Ort weg ist
         if (tk.task != Task::Rest && TaskRules::Mine(tk.task))
         {
             float S = taskStim[(TaskRules::ColonyTask(tk.task) ? 0 : z) * T + tk.task];
             bool here = !TaskRules::ColonyTask(tk.task) && a.state == AntState::Rest; // Innendienst-Aufgabe am Ort
+            // Abnehmerin mit Futter trägt es zur Brut, auch wenn die Volle weg ist; zum Larvenfüttern braucht es Futter
+            if (tk.task == Task::FoodRelay && fill >= ts.relayEmpty && distBrood[ci] != 0 && distBrood[ci] != Far) S = 1.0f;
+            if (tk.task == Task::FeedLarvae && !HasFood(i, fill)) S = 0.0f;
             if (a.rng.NextFloat() < 1.0f - math::exp(-ts.stopRate * checkSec) || (here && S <= 0.001f))
             {
                 tk.task = Task::Rest; tk.since = 0.0f;
                 if (a.state == AntState::Explore) a.state = AntState::Rest;
             }
         }
-
-        // Vorrang (Doc): Flucht/Alarm macht Paket K vor diesem Aufruf; eigener Hunger/Durst Paket C.
-        // Kälte: unter coldCluster keine Aufgaben, die Ameisen sammeln sich zur Traube in der Tiefe.
-        float depth = (float)(initialHeight[grid.Column(a.cell)] - a.cell.y);
-        bool cold = AntUtil::Temperature(p, depth, time) < ts.coldCluster;
 
         if (a.state == AntState::Rest && tk.task == Task::Rest)
         {
@@ -186,12 +240,14 @@ namespace AntSim
                 for (int k = 0; k < T - 1; k++)
                 {
                     int t = 1 + (start - 1 + k) % (T - 1);
-                    if (!TaskRules::Mine(t)) continue;
+                    if (!TaskRules::Mine(t) || hungry) continue; // hungrig: nur Futtersuche (unten) und Betteln (Ernährung)
+                    if (t == Task::FoodRelay && fill >= ts.relayEmpty) continue; // Wunschvolumen schon im Kropf
+                    if (t == Task::FeedLarvae && !HasFood(i, fill)) continue;
                     bool colonyT = TaskRules::ColonyTask(t);
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
                     if (colonyT && !(forager || distOut[ci] <= 25)) continue;
                     float S = taskStim[(colonyT ? 0 : z) * T + t];
-                    float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) : ts.startRate;
+                    float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) : t == Task::FoodRelay ? ts.relayRate : ts.startRate;
                     // Kundschaften/Sammeln mit Paket I: dessen eigene Regel (Hunger, Durst, Eiweiß, Kropf) entscheidet, siehe unten
                     if (forage.on != 0 && (t == Task::Scout || t == Task::Forage)) continue;
                     // Jede hat ihr eigenes Maß, wann das Nest groß genug ist (Doc: Stopp bei 50–80 mm³ je Ameise)
@@ -224,6 +280,16 @@ namespace AntSim
         tasks[i] = tk;
     }
 
+    /// Unter coldCluster am Ort der Ameise (Wärmefeld der Umgebung, ohne sie die alte Jahresformel)?
+    bool AntDecideJob::IsCold(int3 cell) const
+    {
+        float t = habitat != nullptr ? habitat->GroundTemperature(cell) : AntUtil::Temperature(p, (float)(initialHeight[grid.Column(cell)] - cell.y), time);
+        return t < ts.coldCluster;
+    }
+
+    /// Hat sie etwas für die Larven (Kropf oder Beute)?
+    bool AntDecideJob::HasFood(int i, float fill) const { return foodOn == 0 || fill > 0.05f || (i < protein.Length() && protein[i] > 0.0f); }
+
     bool AntDecideJob::ForageStart(Ant& a, int i, float checkSec)
     {
         ForageView fv = forage; // flache Kopie (gleiche Arrays): nur die Zeitspanne ist die der Prüfung
@@ -237,7 +303,7 @@ namespace AntSim
         AntTask tk = tasks[i];
         if (tk.asleep != 0) { homeOverride = true; return fallback; } // schläft: bleibt liegen
         // Kälte: alle ziehen zur Traube um Königin und Brut in die tiefste Kammer
-        if (AntUtil::Temperature(p, (float)(initialHeight[grid.Column(a.cell)] - a.cell.y), time) < ts.coldCluster)
+        if (IsCold(a.cell))
             return distBrood[ci] == Far && doors.second.y >= 0 && grid.Zone((float)a.cell.x) == 2 ? distOut : distBrood; // Zweignest: erst hinaus, dann heim
         switch (tk.task)
         {
@@ -249,10 +315,11 @@ namespace AntSim
             case Task::HatchHelp:
                 return distPupa;
             case Task::FoodRelay:
-                // Futter abnehmen: nahe am Eingang warten, aber im Nest
+                // Futter abnehmen: bei der vollen Heimkehrerin stehen bleiben, dann das Futter zur Brut weitertragen
                 if (AtSurface(a.cell)) return fallback; // nicht hinausgehen: zurück ins Nest
-                if (distOut[ci] != Far && distOut[ci] <= 6) homeOverride = true;
-                return distOut;
+                if (CropFill(i, a) >= ts.relayEmpty) return distBrood;
+                homeOverride = true;
+                return fallback;
             case Task::Rest:
                 // Innendienst ruht an einem Ort, bei Brut und Königin (ein Haufen statt Brut-, Puppen- und Ruhekammer);
                 // Sammlerinnen ruhen in der Ruhekammer nahe dem Ausgang (mehrere kleine Gruppen)

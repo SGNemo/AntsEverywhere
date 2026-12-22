@@ -92,7 +92,8 @@ namespace AntSim
         if (a.state == AntState::Rest && distOut[grid.Index(a.cell)] == Far && distRest[grid.Index(a.cell)] == Far &&
             !AtSurface(a.cell) && a.rng.NextFloat() < (tasksOn != 0 ? ts.trappedRate : 0.2f) * dt)
             a.state = AntState::Explore; // eingeschlossen: freigraben statt ausruhen
-        else if (a.state == AntState::Rest && AtSurface(a.cell) && a.rng.NextFloat() < 0.5f * dt)
+        else if (a.state == AntState::Rest && AtSurface(a.cell) && a.rng.NextFloat() < 0.5f * dt &&
+                 !(tasksOn != 0 && distBrood[grid.Index(a.cell)] != Far && IsCold(a.cell))) // Kälte: geradewegs zur Traube
             a.state = AntState::Explore; // draußen wird nicht geruht: zurück ins Nest, notfalls den Eingang freiräumen
         else if (a.state == AntState::Explore && (tasksOn == 0 || tasks[i].task == Task::Rest))
         {
@@ -271,7 +272,7 @@ namespace AntSim
         // Hungriges Nest: Ruhende rücken aus der Tiefe zum Eingang vor und warten dort (Mailleux 2011)
         if (forage.on != 0 && self >= 0 && mode == ModeRest && a.state == AntState::Rest && !nurse && !feeder)
         {
-            bool cold = AntUtil::Temperature(p, (float)(initialHeight[grid.Column(a.cell)] - a.cell.y), time) < ts.coldCluster; // Wintertraube geht vor
+            bool cold = IsCold(a.cell); // Wintertraube geht vor
             int wait = cold ? 0 : forage.WaitDistance(self, a);
             if (wait > 0 && distOut[ci] != Far)
             {

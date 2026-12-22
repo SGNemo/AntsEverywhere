@@ -21,6 +21,9 @@ namespace AntSim
 {
     struct AntBio;
     struct AntFood;
+    struct AntOrder;
+    struct ForagerMind;
+    struct ForageSource;
 
     struct Task
     {
@@ -84,6 +87,20 @@ namespace AntSim
         inline bool ColonyTask(int t) { return t == Task::Scout || t == Task::Forage || t == Task::Aphids || t == Task::Water; }
         /// Aufgaben, die diese Datei vergibt (die anderen gehören Paket K).
         inline bool Mine(int t) { return t != Task::Groom && t != Task::Guard && t != Task::Rest; }
+
+        /// Alter in Kolonietagen, das zur Rolle gehört (Umkehrung von ColonyYear::SetRoles). Fehlt eine Altersgruppe, gelten
+        /// die jüngsten 25 % als Ammen: dann müssen auch ihre Schwellen die einer Amme sein.
+        inline float RoleDays(const AntParams& p, float age)
+        {
+            if (age < p.callowAge) return 2.0f * age / math::max(1.0f, p.callowAge);
+            if (age < p.nurseAge) return 2.0f + 28.0f * (age - p.callowAge) / math::max(1.0f, p.nurseAge - p.callowAge);
+            if (age < p.foragerAge) return 30.0f + 10.0f * (age - p.nurseAge) / math::max(1.0f, p.foragerAge - p.nurseAge);
+            return 40.0f + (age - p.foragerAge) / 864.0f;
+        }
+
+        /// Was tut sie gerade wirklich (Anzeige, Zähler)? Aufträge (Läuse bewachen, Abfall, Wache) und getragene Lasten zählen
+        /// als ihre Aufgabe, auch wenn sie nicht über eine Reizschwelle vergeben wurden.
+        ANTSIM_API byte Doing(const Ant& a, const AntTask& tk, const AntOrder* order, const ForagerMind* mind, const NativeArray<ForageSource>& sources);
 
         /// Altersfaktor der Schwelle (Doc: Brutpflege 0,5 beim Schlupf → 2 mit 80 Tagen, Außenarbeit umgekehrt;
         /// Graben: Junge selten (19 %), Alte oft (82 %)).
@@ -162,6 +179,12 @@ namespace AntSim
         NativeArray<Brood> brood;        // [ReadOnly]
         NativeArray<Corpse> corpses;     // [ReadOnly]
         NativeArray<AntFood> food;       // [ReadOnly]
+        NativeArray<float> larvaFood;    // [ReadOnly] Futterstand je Brutstück 0..1 (leer = ohne Hunger der Larven)
+        NativeArray<AntOrder> orders;    // [ReadOnly] Aufträge (für den Zähler je Aufgabe)
+        NativeArray<ForagerMind> minds;  // [ReadOnly] Futtersuche je Tier (leer = aus)
+        NativeArray<ForageSource> sources; // [ReadOnly]
+        NativeArray<float> queenFed;     // [0] = s seit der letzten Fütterung der Königin
+        float lapse = 1.0f;              // Zeitraffer (AntTask::outT zählt Kolonie-Sekunden)
         NativeArray<float4> chambers;    // [ReadOnly]
         NativeArray<float4> shapes;      // [ReadOnly]
         NativeArray<int> heightMap;      // [ReadOnly]
