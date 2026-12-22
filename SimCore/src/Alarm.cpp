@@ -2,6 +2,7 @@
 #include "antsim/Alarm.h"
 #include "antsim/SimWorld.h"
 #include "antsim/AntJobs.h"
+#include <algorithm>
 
 namespace AntSim
 {
@@ -38,14 +39,20 @@ namespace AntSim
         evacLeft = 0.0f;
     }
 
-    void Alarm::Disturb(SimWorld& w, float strength)
+    void Alarm::Disturb(SimWorld& w, float strength, float reach)
     {
         const AlarmSettings& s = w.Ants.Settings->alarm;
         strength = math::saturate(strength);
         disturbLeft = math::max(disturbLeft, s.disturbTime * strength);
         for (int i = 1; i < w.Bio.Length(); i++)
-            if (w.Ants.Ants[i].state != AntState::Unborn)
-                w.Bio[i].excite = math::saturate(math::max(w.Bio[i].excite, strength * rng.NextFloat(0.5f, 1.0f)));
+        {
+            if (w.Ants.Ants[i].state == AntState::Unborn) continue;
+            // In der Tiefe kommt weniger an; dort weckt sie erst der Alarmduft der anderen
+            int3 c = w.Ants.Ants[i].cell;
+            float cm = w.Soil.Grid.InBounds(c) ? math::max(0.0f, (float)(w.Soil.InitialHeight[w.Soil.Grid.Column(c)] - c.y)) * w.Soil.Grid.cell : 0.0f;
+            float felt = strength * math::exp(-cm / math::max(0.1f, reach)) * rng.NextFloat(0.5f, 1.0f);
+            if (felt > 0.05f) w.Bio[i].excite = math::saturate(math::max(w.Bio[i].excite, felt));
+        }
         // wer dauernd gestört wird, kommt später wieder hoch
         if (strength >= 0.5f) evacLeft = s.disturbTime + s.evacTime * (1.0f + (w.Habitat.On ? w.Habitat.Stress : 0.0f));
     }
@@ -89,13 +96,13 @@ namespace AntSim
         disturbLeft = math::max(0.0f, disturbLeft - tickSeconds);
         evacLeft = math::max(0.0f, evacLeft - tickSeconds);
         // Halter klopft oder öffnet den Deckel: jede neue Erschütterung ist eine Störung
-        if (w.Habitat.On && w.Habitat.Vibration > shook + 0.05f) Disturb(w, w.Habitat.Vibration);
+        if (w.Habitat.On && w.Habitat.Vibration > shook + 0.05f) Disturb(w, w.Habitat.Vibration, s.knockDepth);
         shook = w.Habitat.On ? w.Habitat.Vibration : 0.0f;
         // plötzlich Licht im Dunkeln (Halter schaltet es ein; auch Rotlicht nehmen sie wahr, Depickère 2004). Die Dämmerung stört nicht.
         if (w.Habitat.On)
         {
             float now = w.Habitat.LightMode == HabitatLight::Red ? 0.5f : w.Habitat.LampOn();
-            if (w.Habitat.LightMode != lampMode && now > lamp + 0.4f) Disturb(w, s.lightShock * (now - lamp));
+            if (w.Habitat.LightMode != lampMode && now > lamp + 0.4f) Disturb(w, s.lightShock * (now - lamp), s.lightDepth);
             lamp = now; lampMode = w.Habitat.LightMode;
         }
         guardNeed *= math::exp(-tickSeconds / math::max(1.0f, s.guardTime));
@@ -530,6 +537,19 @@ namespace AntSim
                     if (walk.Air(q) && (safe >= 0 ? ChamberUtil::Inside(q, w.Ants.Chambers[safe], w.Ants.ChamberShape[safe])
                                                   : walk.AtSurface(q) && !walk.Air(q + int3(0, -1, 0)))) src.push_back(g.Index(x, y, z));
                 }
+            if (safe == 0 && src.size() > 20)
+            {
+                // Keine tiefere Kammer: wenigstens in den hintersten, dunkelsten Teil der Brutkammer (weit vom Ausgang)
+                std::vector<int> far;
+                for (int q : src) if (w.Ants.DistOut[q] != OrderPath::Far) far.push_back(w.Ants.DistOut[q]);
+                if (!far.empty())
+                {
+                    size_t m = far.size() * 6 / 10;
+                    std::nth_element(far.begin(), far.begin() + m, far.end());
+                    int least = far[m];
+                    src.erase(std::remove_if(src.begin(), src.end(), [&](int q) { return w.Ants.DistOut[q] == OrderPath::Far || w.Ants.DistOut[q] < least; }), src.end());
+                }
+            }
             OrderPath::Build(walk, src, DistSafe, safeQueue, camp.y >= 0);
         }
         Stats[AlarmStat::Evacuating] = on || returning ? 1 : 0;
