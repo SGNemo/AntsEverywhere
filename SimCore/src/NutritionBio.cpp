@@ -118,7 +118,9 @@ namespace AntSim
             // Wasser: trockene Raumluft 0,5 Tage, feuchte Nestluft 20 Tage, dazwischen geometrisch
             float hum = world != nullptr ? world->Habitat.HumidityAt(*world, a.cell, outside) : (outside ? 0.5f : 0.95f);
             float wet = math::saturate((hum - p.airDry) / (p.airHumid - p.airDry));
-            f.climDays = p.dryDays * math::pow(p.nestDays / p.dryDays, wet);
+            // Kälte bremst die Verdunstung (Winterruhe): bei 5 °C nur ein Viertel
+            f.climDays = p.dryDays * math::pow(p.nestDays / p.dryDays, wet) * math::pow(p.waterQ10, (25.0f - math::clamp(t, 0.0f, 40.0f)) / 10.0f);
+            f.climSoil = !outside && hum > p.soilWetHum ? p.soilDrink * math::saturate((hum - p.soilWetHum) / math::max(1e-3f, 1.0f - p.soilWetHum)) : 0.0f;
             f.climOut = (byte)(outside ? 1 : 0);
         }
         bool moving = gait[i].speed > 0.05f;
@@ -167,6 +169,8 @@ namespace AntSim
         // Draußen ist ein Gang eine Handlung in Verhaltenszeit: wie die Schlucke zählt er nur bis bookFrom gerafft,
         // sonst vertrocknet eine Sammlerin bei Zeitraffer 1000 auf einem 1-min-Gang
         b.water = math::saturate(b.water - (outside ? dayStep / book : dayStep) / days);
+        // Feuchte Kammerwand: Tiere im Nest nehmen dort etwas Wasser auf (so überlebt die Kolonie die Winterruhe ohne Schale)
+        if (f.climSoil > 0.0f && b.water < p.soilDrinkTo) b.water = math::min(p.soilDrinkTo, b.water + f.climSoil * dayStep);
         // Durst: aus dem eigenen Kropf trinken (der Zucker darin geht ins Fett, Überschuss wird veratmet)
         if (b.water < 0.9f && f.crop > 0.1f * ref)
         {

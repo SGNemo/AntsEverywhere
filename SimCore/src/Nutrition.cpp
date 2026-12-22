@@ -28,7 +28,7 @@ namespace AntSim
         r.cropMax = math::max(0.05f, s->cropMax); r.refVolume = math::clamp(s->refVolume, 0.05f, r.cropMax);
         r.sugarEnergy = math::max(0.01f, s->sugarEnergy); r.restPower = math::max(0.0f, s->restPower); r.walkFactor = math::max(1.0f, s->walkFactor); r.walkDuty = math::saturate(s->walkDuty);
         r.metabQ10 = math::max(1.0f, s->metabQ10); r.emptyThrottle = math::saturate(s->emptyThrottle);
-        r.fatOldAge = s->fatOldAge; r.insideTrips = math::max(0.0f, s->insideTrips); r.waterLoad = math::saturate(s->waterLoad); r.proteinEnergy = math::max(0.0f, s->proteinEnergy);
+        r.fatOldAge = s->fatOldAge; r.insideTrips = math::max(0.0f, s->insideTrips); r.waterLoad = math::saturate(s->waterLoad); r.proteinEnergy = math::max(0.0f, s->proteinEnergy); r.waterQ10 = math::max(1.0f, s->waterQ10); r.soilWetHum = s->soilWetHum; r.soilDrink = math::max(0.0f, s->soilDrink); r.soilDrinkTo = math::saturate(s->soilDrinkTo);
         r.fatInside = math::max(0.01f, s->fatInside); r.fatForager = math::max(0.01f, s->fatForager); r.fatGain = math::max(0.0f, s->fatGain); r.fatShed = math::max(0.0f, s->fatShed);
         r.dryDays = math::max(0.01f, s->dryDays); r.nestDays = math::max(r.dryDays, s->nestDays);
         r.airDry = math::saturate(s->airDry); r.airHumid = math::max(r.airDry + 0.01f, s->airHumid); r.waterPerUl = math::max(0.01f, s->waterPerUl); r.cropDrink = math::max(0.0f, s->cropDrink);
