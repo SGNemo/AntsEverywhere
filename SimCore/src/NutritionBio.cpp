@@ -128,6 +128,8 @@ namespace AntSim
         // Innendienst und Königin mit leerem Kropf werden still und sparen (Studien-Dokument: Verbrauch auf ein Drittel)
         // (Rolle nach Erfahrung: wer schon mehr als insideTrips Gänge hinter sich hat, bleibt Sammlerin, auch im Nest)
         if (!forager && b.trips <= p.insideTrips && f.crop < 0.05f * ref) power = p.restPower * body * p.emptyThrottle * f.climHeat;
+        // Wintertraube: alle sitzen reglos und sparen genauso (Annahme), sonst reichen die Vorräte nicht bis zum Frühling
+        if (!outside && world != nullptr && world->Year.Hibernating) power = p.restPower * body * p.emptyThrottle * f.climHeat;
         float need = power * dayStep;
 
         // Sammlerin mit mehr Fett als ihre Rolle hält: zuerst dieses Fett verbrauchen (Fett nimmt beim Wechsel

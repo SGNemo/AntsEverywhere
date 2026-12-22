@@ -320,7 +320,7 @@ namespace AntSim
         // Wer Beute hat, geht in der Brutkammer zur nächsten hungrigen Larve statt in den Ruhehaufen. Dort füttert sie (Nutrition).
         int3 larva;
         bool toLarva = false;
-        if (hungryCount > 0 && mode == ModeRest && a.state == AntState::Rest && useTasks && self < protein.Length() && protein[self] >= 0.04f &&
+        if (hungryCount > 0 && mode == ModeRest && a.state == AntState::Rest && useTasks && self < protein.Length() && protein[self] >= 0.005f &&
             (distBrood[ci] <= 5 || (strays != 0 && distStray[ci] <= 5)) && HungryLarva(c, larva))
         {
             float3 v = float3(larva) - float3(c);
