@@ -15,14 +15,14 @@ namespace AntSim
         float checkSeconds = 1.0f;        // eine freie Ameise prüft etwa einmal je Sekunde Verhaltenszeit
         float startRate = 0.05f;          // Anfangen je s bei vollem Reiz (× Reiz^n/(Reiz^n+Schwelle^n)); Sammeln/Kundschaften: Raten aus Paket I
         float colonySpread = 0.8f;        // Sammeln/Kundschaften/Läuse/Wasser: Schwelle × exp(Streuung · Zufall je Ameise) – feste Sammlerinnen
-        float digStartRate = 0.0024f;      // Graben: Anfangen je s bei vollem Reiz (Gräberinnen ~15 % der Freien; Toffin 2009: halbe Fläche nach 9–12 h)
+        float digStartRate = 0.0060f;      // Graben: Anfangen je s bei vollem Reiz (Gräberinnen ~15 % der Freien; Toffin 2009: halbe Fläche nach 9–12 h)
         float digDemandGain = 2.0f;       // Platzbedarf = (1 − Nest/Ziel) × das (gekappt auf 1): klein = sanftes Auslaufen (alt ohne Aufgaben: 4)
         float digStopMin = 0.85f;         // jede Ameise hört bei einem eigenen Anteil des Ziels auf zu graben (gleichverteilt digStopMin..1)
         float digFreshShare = 0.7f;        // Grab-Reiz: so viel Anteil kommt von frischen Grabstellen (Rest: Gedränge)
         float digBookFrom = 25.0f;        // Zeitraffer Z: eine Grabhandlung zählt Z / digBookFrom Ladungen (Z = 100 → 4 = eine ganze Zelle)
         float digBookStart = 1.5f;        // ... und so viel häufiger fangen Gräberinnen an: Faktor (Z / digBookFrom) hoch das (Doc: Z-fach verbuchen)
-        float crowdPerNeed = 2.8f;        // Grab-Reiz aus Gedränge: 1 je so viele wache Tiere in der Zone
-        float crowdNeedMax = 12.0f;        // Grab-Reiz aus Gedränge: höchstens so viel (je 6 Tiere in der Zone 1, mal Platzbedarf)
+        float crowdPerNeed = 1.0f;        // Grab-Reiz aus Gedränge: 1 je so viele wache Tiere in der Zone
+        float crowdNeedMax = 30.0f;        // Grab-Reiz aus Gedränge: höchstens so viel
         float digFreshLoads = 16.0f;       // ... so viele frische Ladungen je Zone geben den vollen Reiz
         float trappedRate = 0.005f;       // eingeschlossen (kein Weg hinaus): so oft je s beginnt eine, sich freizugraben (wenige, nicht alle)
         float idleStop = 0.05f;           // ohne Aufgabe unterwegs (Explore): so schnell (je s) wieder ruhen
