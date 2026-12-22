@@ -31,6 +31,8 @@ typedef wchar_t TCHAR; typedef char ANSICHAR; typedef char UTF8CHAR;
 #define verify(x) (x)
 #define UE_ARRAY_COUNT(a) (sizeof(a)/sizeof((a)[0]))
 #define INDEX_NONE (-1)
+#define MIN_int32 ((int32)0x80000000)
+template<int N> struct TInlineAllocator {};
 #define UE_SOURCE_LOCATION L""
 #define DECLARE_LOG_CATEGORY_EXTERN(n, ...) extern UEAny n;
 #define DEFINE_LOG_CATEGORY(n) UEAny n;
@@ -73,6 +75,20 @@ struct UEAny
 	explicit operator bool() const { return true; }
 	UEAny* begin() const { return nullptr; }
 	UEAny* end() const { return nullptr; }
+	template<class T0 = void, class... A> static UEAny GetAbs(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny GetBounds(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny Max3(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny Normalize(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny UnrotateVector(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny FindBetweenNormals(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetVisibleInRayTracing(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetCustomDataValue(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny MarkRenderStateDirty(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetScale3D(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny AddToTranslation(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny UpdateInstanceTransform(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetRelativeTransform(A&&...) { return UEAny(); }
+	bool bAffectDistanceFieldLighting = false;
 	template<class T0 = void, class... A> static UEAny Pow(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetStaticMeshComponent(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny RotateVector(A&&...) { return UEAny(); }
@@ -967,7 +983,7 @@ inline uint32 RHIGetGPUFrameCycles(int = 0) { return 0; }
 #define DLLEXPORT
 #define DLLIMPORT
 
-enum { RF_Transient = 1, RF_NoFlags = 0, LOAD_Quiet = 1, LOAD_NoWarn = 2, LOAD_None = 0 };
+enum EStubFlags { RF_Transient = 1, RF_NoFlags = 0, LOAD_Quiet = 1, LOAD_NoWarn = 2, LOAD_None = 0 };
 #define PI (3.1415926535897932f)
 #define UE_PI (3.1415926535897932f)
 #define UE_KINDA_SMALL_NUMBER (1.e-4f)

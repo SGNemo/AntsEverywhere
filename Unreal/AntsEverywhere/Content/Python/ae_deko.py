@@ -19,28 +19,101 @@ IMPORT = DEKO + "/_Import"
 
 # Farbe je Stück: zwischen beiden Werten nach Zufallszahl der Instanz (wie Tools/Deko/bild.py)
 TINT = {
-    "steine": ((0.66, 0.80, 0.88), (1.05, 1.22, 1.30)),
-    "felsen": ((0.62, 0.70, 0.76), (1.05, 1.12, 1.18)),
     "rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.60)),
     "zweig": ((0.60, 0.52, 0.45), (0.90, 0.80, 0.70)),
     "moos": ((0.62, 1.05, 0.55), (1.45, 1.75, 0.80)),
 }
 LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb")
-SETS = ("steine", "felsen", "rinde", "zweig") + LEAF
+SETS = ("rinde", "zweig") + LEAF
+# Steine und Erdkrümel: kachelbares Foto (Mittelwert 0,35), dreiseitig projiziert, Farbe je Stück aus drei Stufen
+STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
+    "steine": ("T_Stein_hell", 3.4, (0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385), 0.55),
+    "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
+    "krume": ("T_Erde", 1.6, (0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046), 0.85),
+}
+# Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau)
+WASSER = {
+    "wasser": ("felsen", 0.70, 0.30, (0.45, 0.16, 0.12)),
+    "zucker": ("steine", 0.30, 0.20, (0.35, 1.5, 6.0)),
+}
 
-KRUME_HLSL = r"""
-// Erdkrümel: gleiche Fotostruktur und Farbe wie die dunkle Oberfläche in M_Sand, je Stück etwas heller oder dunkler
+HLSL_KOPF = r"""
 #if RAYHITGROUPSHADER || COMPUTESHADER
 #define BTS(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, 0)
 #else
 #define BTS(T, uv) Texture2DSample(T, T##Sampler, uv)
 #endif
-float3 w = pow(abs(normalize(N)), 4.0); w /= max(w.x + w.y + w.z, 1e-5);
-float3 q = P / 1.1 + Zufall * 7.0;
-float3 d = BTS(DetA, q.yz).rgb * w.x + BTS(DetA, q.xz).rgb * w.y + BTS(DetA, q.xy).rgb * w.z;
-float lum = pow(dot(d, float3(0.3, 0.5, 0.2)) / 0.255, 1.25);
+"""
+
+STEIN_HLSL = HLSL_KOPF + r"""
+// Dreiseitige Projektion in cm: keine Nähte, kein Verzerren, gleiche Körnung auf Kies und Felsen
+float3 n = normalize(N);
+float3 w = pow(abs(n), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
+float3 q = P / Kachel + Zufall * float3(5.3, 7.1, 3.7);
+float3 f = q * 4.3 + float3(0.31, 0.77, 0.13);
+float3 big = BTS(Foto, q.yz).rgb * w.x + BTS(Foto, q.xz).rgb * w.y + BTS(Foto, q.xy).rgb * w.z;
+float3 fine = BTS(Foto, f.yz).rgb * w.x + BTS(Foto, f.xz).rgb * w.y + BTS(Foto, f.xy).rgb * w.z;
+float3 mask = BTS(Maske, q.yz).rgb * w.x + BTS(Maske, q.xz).rgb * w.y + BTS(Maske, q.xy).rgb * w.z;
+float2 bX = (BTS(Relief, q.yz).xy * 2.0 - 1.0) + 0.8 * (BTS(Relief, f.yz).xy * 2.0 - 1.0);
+float2 bY = (BTS(Relief, q.xz).xy * 2.0 - 1.0) + 0.8 * (BTS(Relief, f.xz).xy * 2.0 - 1.0);
+float2 bZ = (BTS(Relief, q.xy).xy * 2.0 - 1.0) + 0.8 * (BTS(Relief, f.xy).xy * 2.0 - 1.0);
+// Bild-rechts = erste Achse, Bild-oben = minus zweite Achse; Relief kippt die Normale der Form
+float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + float3(bZ.x, -bZ.y, 0.0) * w.z;
+NormalWS = normalize(n + 0.75 * (g - n * dot(g, n)));
+float3 col = Zufall < 0.5 ? lerp(Dunkel, Mittel, Zufall * 2.0) : lerp(Mittel, Hell, Zufall * 2.0 - 1.0);
+col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
+Rough = clamp(mask.g, RauMin, 1.0);
+AO = mask.r;
 #undef BTS
-return lerp(float3(0.055, 0.034, 0.021), float3(0.120, 0.075, 0.045), Zufall) * lum;
+return col;
+"""
+
+WASSER_HLSL = HLSL_KOPF + r"""
+// Klares Wasser ohne Durchsichtigkeit: Der Blick wird an der Oberfläche gebrochen, trifft in der gerechneten Mulde auf
+// den Stein und verliert unterwegs Farbe. Deckend gezeichnet, darum volle Spiegelung und Schatten von Lumen.
+float3 V = normalize(Blick);
+float3 n = normalize(N);
+float3 T = refract(-V, n.z < 0.0 ? -n : n, 1.0 / 1.33);
+if (dot(T, T) < 0.01 || T.z > -0.05) T = float3(0.0, 0.0, -1.0);
+float3 rel = float3(P.xy - Mitte.xy, 0.0);
+float hit = 0.0;
+float stepLen = Tiefe / 14.0;
+float3 q = rel;
+for (int i = 0; i < 40; i++)
+{
+	float r2 = saturate(dot(q.xy, q.xy) / (Radius * Radius));
+	if (q.z <= -Tiefe * (1.0 - r2 * r2 * r2)) break;
+	hit += stepLen;
+	q = rel + T * hit;
+}
+float2 slopeDir = q.xy / Radius;
+float rr = saturate(dot(slopeDir, slopeDir));
+float3 bn = normalize(float3(-slopeDir * 6.0 * rr * rr * Tiefe / Radius, 1.0));
+float3 wq = (P + T * hit) / 3.4 + 0.5 * float3(5.3, 7.1, 3.7);
+float3 w = pow(abs(bn), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
+float3 stein = (BTS(Foto, wq.yz).rgb * w.x + BTS(Foto, wq.xz).rgb * w.y + BTS(Foto, wq.xy).rgb * w.z) / 0.35 * Mittel;
+// Licht fällt durch die Tiefe hinein und denselben Weg heraus; nasser Stein ist dunkler
+float weg = hit + max(0.0, -q.z);
+#undef BTS
+return stein * 0.72 * lerp(0.6, 1.0, bn.z * bn.z) * exp(-Schluck * weg);
+"""
+
+GLAS_HLSL = r"""
+// Blätter, die über die Scheibe hinausragen, legen sich von innen ans Glas (GlasMin/GlasMax in cm, rund: Radius > 0)
+float2 q = P.xy;
+float2 mid = 0.5 * (GlasMin.xy + GlasMax.xy);
+if (GlasR > 0.0)
+{
+	float2 d = q - mid;
+	float l = length(d);
+	float most = GlasR - 0.03;
+	if (l > most) q = mid + d * (most / l);
+}
+else
+{
+	q = clamp(q, GlasMin.xy + 0.03, GlasMax.xy - 0.03);
+}
+return float3(q - P.xy, 0.0);
 """
 
 
@@ -104,37 +177,106 @@ def deko_material(h, key, tex):
         # Gegenlicht scheint gelbgrün durchs Blatt
         thru = _mul(h, m, base, (h["const3"](m, (0.45, 0.55, 0.2), -600, 700), ""), -400, 650)
         MEL.connect_material_property(thru[0], thru[1], P.MP_SUBSURFACE_COLOR)
+        _pressed_to_glass(h, m)
     return h["finish"](m)
 
 
-def krume_material(h, sand):
-    m = h["new_material"]("M_Deko_krume")
-    h["setp"](m, "used_with_instanced_static_meshes", True)
-    h["setp"](m, "used_with_nanite", True)
-    cu = h["expr"](m, unreal.MaterialExpressionCustom, -400, 0)
-    cu.set_editor_property("code", KRUME_HLSL)
-    cu.set_editor_property("description", "Erdkrümel")
-    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    names = ["P", "N", "Zufall", "DetA"]
-    inputs = []
-    for n in names:
+def _custom(h, m, code, desc, inputs, outputs, x=-400, y=0):
+    """Custom-Knoten: inputs = [(Name, Knoten, Ausgang)], outputs = [(Name, Anzahl Werte)]."""
+    T = unreal.CustomMaterialOutputType
+    cu = h["expr"](m, unreal.MaterialExpressionCustom, x, y)
+    cu.set_editor_property("code", code)
+    cu.set_editor_property("description", desc)
+    cu.set_editor_property("output_type", T.CMOT_FLOAT3)
+    ins = []
+    for n, _, _ in inputs:
         ci = unreal.CustomInput()
         ci.set_editor_property("input_name", n)
-        inputs.append(ci)
-    cu.set_editor_property("inputs", inputs)
-    t = h["expr"](m, unreal.MaterialExpressionTextureObjectParameter, -800, 200)
-    t.set_editor_property("parameter_name", "Koerner_Farbe")
-    t.set_editor_property("texture", sand)
-    t.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
-    src = (h["expr"](m, unreal.MaterialExpressionWorldPosition, -800, -200),
-           h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -800, -100), _random(h, m), t)
-    for a, n in zip(src, names):
-        _connect(h, a, "", cu, n)
-    P = unreal.MaterialProperty
+        ins.append(ci)
+    cu.set_editor_property("inputs", ins)
+    outs = []
+    for n, k in outputs:
+        co = unreal.CustomOutput()
+        co.set_editor_property("output_name", n)
+        co.set_editor_property("output_type", T.CMOT_FLOAT3 if k == 3 else T.CMOT_FLOAT1)
+        outs.append(co)
+    cu.set_editor_property("additional_outputs", outs)
+    for n, e, out in inputs:
+        _connect(h, e, out, cu, n)
+    return cu
+
+
+def _tex_object(h, m, tex, sampler, name, y):
+    t = h["expr"](m, unreal.MaterialExpressionTextureObjectParameter, -900, y)
+    t.set_editor_property("parameter_name", name)
+    t.set_editor_property("texture", tex)
+    t.set_editor_property("sampler_type", sampler)
+    return t
+
+
+def stein_material(h, key, tex):
+    P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
+    _, tile, dark, mid, light, rough = STEIN[key]
+    m = h["new_material"]("M_Deko_" + key)
+    m.set_editor_property("tangent_space_normal", False)
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    cu = _custom(h, m, STEIN_HLSL, "Stein dreiseitig", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
+        ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),
+        ("Zufall", _random(h, m), ""),
+        ("Kachel", h["const1"](m, tile, -900, 50), ""),
+        ("Dunkel", h["const3"](m, dark, -900, 120), ""),
+        ("Mittel", h["const3"](m, mid, -900, 190), ""),
+        ("Hell", h["const3"](m, light, -900, 260), ""),
+        ("RauMin", h["const1"](m, rough, -900, 330), ""),
+        ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 400), ""),
+        ("Relief", _tex_object(h, m, tex["normal"], S.SAMPLERTYPE_LINEAR_COLOR, "Relief", 550), ""),
+        ("Maske", _tex_object(h, m, tex["maske"], S.SAMPLERTYPE_MASKS, "Maske", 700), ""),
+    ], [("NormalWS", 3), ("Rough", 1), ("AO", 1)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
-    MEL.connect_material_property(h["const1"](m, 0.95, -400, 300), "", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(h["const1"](m, 0.35, -400, 400), "", P.MP_SPECULAR)
+    return h["finish"](m)
+
+
+def wasser_material(h, key, tex):
+    P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
+    stone, radius, depth, absorb = WASSER[key]
+    m = h["new_material"]("M_Deko_" + key)
+    cu = _custom(h, m, WASSER_HLSL, "Wasser in der Steinmulde", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
+        ("Mitte", h["expr"](m, unreal.MaterialExpressionObjectPositionWS, -900, -200), ""),
+        ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -100), ""),
+        ("Blick", h["expr"](m, unreal.MaterialExpressionCameraVectorWS, -900, 0), ""),
+        ("Radius", h["const1"](m, radius, -900, 80), ""),
+        ("Tiefe", h["const1"](m, depth, -900, 150), ""),
+        ("Schluck", h["vector_param"](m, "Schluck", absorb, -900, 220), ""),
+        ("Mittel", h["const3"](m, STEIN[stone][3], -900, 330), ""),
+        ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 420), ""),
+    ], [])
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(h["const1"](m, 0.03, -400, 300), "", P.MP_ROUGHNESS)
     MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
     return h["finish"](m)
+
+
+def _pressed_to_glass(h, m):
+    wp = h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, 900)
+    try:
+        wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("Weltposition ohne Versatz nicht gesetzt: %s" % e)
+    # Vorgabe = eckiges Becken; das Spiel setzt die echten Maße (UAntDekoComponent)
+    cu = _custom(h, m, GLAS_HLSL, "Blätter bleiben im Glas", [
+        ("P", wp, ""),
+        ("GlasMin", h["vector_param"](m, "GlasMin", (-6.0, -10.0, 0.0), -900, 1000), ""),
+        ("GlasMax", h["vector_param"](m, "GlasMax", (6.0, 10.0, 0.0), -900, 1100), ""),
+        ("GlasR", h["scalar_param"](m, "GlasR", 0.0, -900, 1200), ""),
+    ], [], -500, 950)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
 
 
 def import_mesh(h, path, name):
@@ -196,8 +338,19 @@ def build(h):
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 3
-    mats["krume"] = krume_material(h, h["sand_texture"])
-    yield 5
+    for key, spec in STEIN.items():
+        try:
+            tex = {}
+            for part, kind in (("farbe", "color"), ("normal", "vector"), ("maske", "linear")):
+                n = "%s_%s" % (spec[0], part)
+                tex[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+            mats[key] = stein_material(h, key, tex)
+            for w, ws in WASSER.items():
+                if ws[0] == key:
+                    mats[w] = wasser_material(h, w, tex)
+        except Exception as e:  # noqa: BLE001
+            h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
+        yield 5
     done = 0
     for name in sorted(info):
         try:
@@ -205,7 +358,7 @@ def build(h):
             key = info[name]["textur"]
             if key in mats:
                 mesh.set_material(0, mats[key])
-            if key and key not in LEAF:
+            if key in STEIN or key in ("rinde", "zweig"):
                 _nanite(h, mesh)
             _check_size(h, name, mesh, info[name])
             done += 1

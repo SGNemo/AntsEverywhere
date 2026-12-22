@@ -91,9 +91,51 @@ class Mat:
         return x
 
 
+def tri(m, name, tile, off=(0, 0, 0)):
+    """Kachelbares Foto dreiseitig projiziert, wie STEIN_HLSL in ae_deko.py. Gibt (Farbe relativ, Maske, Normale)."""
+    geo = m.n("ShaderNodeNewGeometry").outputs["Position"]
+    v = m.n("ShaderNodeVectorMath", operation="MULTIPLY_ADD")
+    m.link(geo, v.inputs[0])
+    v.inputs[1].default_value = (1 / tile,) * 3
+    v.inputs[2].default_value = off
+    p = os.path.join(ROH, "Deko", name + "_")
+    return (m.tex(p + "farbe.jpg", False, v.outputs[0], True).outputs[0], m.tex(p + "maske.jpg", True, v.outputs[0], True).outputs[0])
+
+
+def stein_mat(key):
+    m = Mat("D_" + key)
+    tint = m.n("ShaderNodeObjectInfo").outputs["Random"]
+    ramp = m.n("ShaderNodeValToRGB")
+    m.link(tint, ramp.inputs[0])
+    cs = {"steine": ((0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385)),
+          "felsen": ((0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40)),
+          "krume": ((0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046))}[key]
+    ramp.color_ramp.elements.new(0.5)
+    for e, c in zip(ramp.color_ramp.elements, cs):
+        e.color = (*c, 1)
+    t = {"steine": "T_Stein_hell", "felsen": "T_Stein_grau", "krume": "T_Erde"}[key]
+    tile = 1.6 if key == "krume" else 3.4
+    big, mask = tri(m, t, tile)
+    fine, _ = tri(m, t, tile / 4.3, (0.31, 0.77, 0.13))
+    col = m.mix("MULTIPLY", 1.0, ramp.outputs[0], big)
+    col = m.mix("MULTIPLY", 0.6, col, m.mix("MULTIPLY", 1.0, fine, (2.857, 2.857, 2.857)))
+    col = m.mix("MULTIPLY", 1.0, col, (2.857, 2.857, 2.857))
+    m.link(col, m.b.inputs["Base Color"])
+    m.b.inputs["Roughness"].default_value = 0.8
+    m.b.inputs["Specular IOR Level"].default_value = 0.35
+    bw = m.n("ShaderNodeRGBToBW")
+    m.link(m.mix("MIX", 0.5, big, fine), bw.inputs[0])
+    bump = m.n("ShaderNodeBump")
+    bump.inputs[0].default_value = 0.7
+    bump.inputs[1].default_value = 0.05
+    m.link(bw.outputs[0], bump.inputs["Height"])
+    m.link(bump.outputs[0], m.b.inputs["Normal"])
+    return m.m
+
+
 def deko_mat(key):
-    if key == "krume":
-        return soil_mat("krume", True)
+    if key in ("krume", "steine", "felsen"):
+        return stein_mat(key)
     m = Mat("D_" + key)
     p = os.path.join(ROH, "Deko", "T_Deko_%s_" % key)
     col = m.tex(p + "farbe.jpg", False).outputs[0]
@@ -139,8 +181,7 @@ def deko_mat(key):
     return m.m
 
 
-STONE = {"steine": ((0.66, 0.80, 0.88), (1.05, 1.22, 1.30)), "felsen": ((0.62, 0.70, 0.76), (1.05, 1.12, 1.18)),
-         "rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.6)), "zweig": ((0.6, 0.52, 0.45), (0.9, 0.8, 0.7))}
+STONE = {"rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.6)), "zweig": ((0.6, 0.52, 0.45), (0.9, 0.8, 0.7))}
 
 
 def soil_mat(name, crumb=False):
@@ -239,26 +280,54 @@ add(me, Matrix(), soil_mat("boden"))
 
 # ---- Deko
 mats = {}
+LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb")
+
+
+def pressed(me, mw):
+    """Blätter, die ins Glas ragen, legen sich an die Scheibe (im Spiel macht das der Eckenversatz in M_Deko_*)."""
+    c = np.c_[coords(me), np.ones(len(me.vertices))] @ np.array(mw).T
+    q, lim = c[:, :2].copy(), np.array([S["size"][0] / 2, S["size"][2] / 2]) - 0.03
+    if S.get("rund"):
+        l = np.linalg.norm(q, axis=1)
+        q *= np.minimum(1.0, (S["rund"] - 0.03) / np.maximum(l, 1e-6))[:, None]
+    else:
+        q = q.clip(-lim, lim)
+    if np.abs(q - c[:, :2]).max() < 1e-5:
+        return me, mw
+    c[:, :2] = q
+    me = me.copy()
+    me.vertices.foreach_set("co", c[:, :3].astype(np.float32).ravel())
+    me.update()
+    return me, Matrix()
+
+
+def coords(me):
+    a = np.empty(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get("co", a)
+    return a.reshape(-1, 3).astype(np.float64)
+
+
 for q in S["inst"]:
     name, key = S["meshes"][q[0]]
     if key not in mats:
         mats[key] = deko_mat(key)
     up = Vector((q[4], q[6], q[5])).normalized()
     rot = Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(q[7], 4, "Z")
-    add(bpy.data.meshes["V_" + name], Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4), mats[key])
+    me, mw = bpy.data.meshes["V_" + name], Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4)
+    if key in LEAF:
+        me, mw = pressed(me, mw)
+    add(me, mw, mats[key])
 
 # ---- Schalen, Teller, Läusepflanze
 it = S["items"]
-for k, n in (("1", "Zucker"), ("3", "Wasser")):
-    add(bpy.data.meshes["V_SM_Schale_" + n], Matrix.Translation(B(it[k][:3])), mats.setdefault("felsen", None) or deko_mat("felsen"))
-    r = 0.30 if n == "Zucker" else 0.70
-    bpy.ops.mesh.primitive_circle_add(vertices=48, radius=r * 1.04, fill_type="NGON", location=B(it[k][:3]) + Vector((0, 0, -0.02)))
-    bpy.context.object.data.materials.append(simple("Fl" + n, (0.75, 0.42, 0.12) if n == "Zucker" else (0.85, 0.93, 0.95), 0.02, Transmission_Weight=1.0, IOR=1.33))
-add(bpy.data.meshes["V_SM_Teller"], Matrix.Translation(B(it["2"][:3]) + Vector((0, 0, -0.1))), mats.get("steine"))
+for k, n, key in (("1", "Zucker", "steine"), ("3", "Wasser", "felsen")):
+    add(bpy.data.meshes["V_SM_Schale_" + n], Matrix.Translation(B(it[k][:3])), mats[key])
+    fl = simple("Fl" + n, (1.0, 0.80, 0.42) if n == "Zucker" else (0.95, 0.985, 0.98), 0.01, Transmission_Weight=1.0, IOR=1.33)
+    add(bpy.data.meshes["V_SM_Spiegel_" + n], Matrix.Translation(B(it[k][:3]) + Vector((0, 0, -0.01))), fl)
+add(bpy.data.meshes["V_SM_Teller"], Matrix.Translation(B(it["2"][:3]) + Vector((0, 0, -0.1))), mats["steine"])
 pl = it["4"]
-add(bpy.data.meshes["V_SM_Staengel"], Matrix.Translation(B(pl[:3])), simple("Stiel", (0.10, 0.17, 0.05), 0.5))
-add(bpy.data.meshes["V_SM_Triebspitze"], Matrix.Translation(B(pl[:3]) + Vector((0, 0, pl[4] - 0.7))), deko_mat("trieb"))
-black = simple("Laus", (0.01, 0.012, 0.01), 0.4)
+add(bpy.data.meshes["V_SM_Laeusepflanze"], Matrix.Translation(B(pl[:3])), deko_mat("trieb"))
+black = simple("laus", (0.02, 0.025, 0.012), 0.45)
 bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.06)
 o0 = bpy.context.object
 o0.data.materials.append(black)
@@ -352,8 +421,11 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "oben": ((0, -3, 48), (0, 0.2, 12), 60, 0.66),
     "nah": ((-7.5, -7.0, 17.0), (-4.2, 1.4, 12.6), 40, 0.7),
     "nah2": ((3.0, -8.5, 16.5), (5.6, 0.8, 12.3), 38, 0.7),
+    "teller": ((-4.6, -5.4, 14.3), (-5.95, -2.1, 12.4), 45, 0.65),
+    "rand": ((-13.5, -9.5, 15.5), (-8.6, -4.6, 12.2), 45, 0.75),
+    "nutzer3": ((3.0, -3.0, 14.6), (3.9, 0.6, 12.4), 40, 0.6),
     "schale": ((4.4, -3.4, 14.2), (5.1, -1.7, 12.3), 40, 0.7),
-    "pflanze": ((-1.2, -1.5, 15.2), (-2.0, 3.3, 14.2), 40, 0.8),
+    "pflanze": ((-0.6, -6.5, 17.5), (-1.9, 3.3, 15.3), 42, 1.1),
 }
 sc.render.engine = "CYCLES"
 sc.cycles.samples = PROBEN
