@@ -99,6 +99,9 @@ namespace AntSim
         static float DietFactor(float proteinToSugar);
         /// Zusätzliches Risiko je Tag durch das Tagesmittel (Dauerhitze, zu kalte Winterruhe).
         static float ClimateDeathPerDay(float meanTemp);
+        /// Dasselbe für eine laufende Ameise nach der Temperatur im Augenblick an ihrem Platz: im Mittel eines warmen Tages
+        /// (35/30 °C) genauso viel, aber ohne die Trägheit des Tagesmittels. Über 35 °C übernimmt ShockDeathPerHour.
+        static float ClimateDeathAt(float temp);
         /// Risiko je STUNDE durch die Temperatur im Augenblick (Hitzeschock, Frost). acclimated = Winterruhe hinter sich.
         static float ShockDeathPerHour(float temp, bool acclimated);
         /// Königin: Risiko je Tag.
@@ -215,6 +218,7 @@ namespace AntSim
         SeasonClock Clock;
         NativeArray<BroodBio> Brood;     // Zusatzwerte je Brutstück, gleiche Nummern wie Ants.BroodItems
         NativeArray<Sexual> Sexuals;
+        NativeArray<byte> Doomed;        // je Tier: stirbt, sobald sie ihre Erde abgelegt hat (Todesursache 1..4, 5 = schon gezählt)
         NativeArray<float> Torpid;       // je Tier (0 = Königin): noch so viele Sekunden in Kälte- oder Hitzestarre
         double YearDay0 = 0.0;           // absoluter Tag beim Start (Tag 0 = 1. Januar im Jahr des Hochzeitsflugs)
         float TempOffset = 0.0f;         // so viel kälter als im Sommer ist es gerade (°C, <= 0): Kalender des Halters
