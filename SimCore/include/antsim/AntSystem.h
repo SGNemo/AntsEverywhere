@@ -87,6 +87,7 @@ namespace AntSim
         NativeArray<byte> CarryLoads;   // Viertel-Ladungen je Ameise (Graben mit Füllstand)
         NativeArray<float> TaskStim;
         NativeArray<byte> StimOn;     // je Zone: irgendein Reiz ist nicht 0
+        NativeArray<int4> ForagerRest;       // Plätze ruhender Sammlerinnen: [0].x = Anzahl, danach Zelle und Zahl der Nachbarinnen (≤ 3 Zellen)
         NativeArray<int> Huddle;
         std::vector<int3> hungryLarvae;    // Zellen der Larven, die gefüttert werden wollen
         NativeArray<int> TaskCount;
