@@ -386,11 +386,14 @@ def glow_material():
     return finish(m)
 
 
-def glass_material():
-    m = new_material("M_Glas")
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+def glass_material(name="M_Glas", curved=False):
+    """Scheibenglas. curved: rundes Glas mit Glanzstreifen der Lampe und Spiegelung des Zimmers, damit man die Wölbung
+    sieht. Dafür vormultipliziert (Alpha Composite): die Spiegelung wird nicht mit der kleinen Deckkraft abgeschwächt."""
+    m = new_material(name)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE if curved else unreal.BlendMode.BLEND_TRANSLUCENT)
     try:
-        m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
+        m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING if curved
+                              else unreal.TranslucencyLightingMode.TLM_SURFACE)
     except Exception as e:  # noqa: BLE001
         warn("Glas-Lichtmodus: %s" % e)
     # Glas nicht von der Makro-Unschärfe verwischen lassen
@@ -422,11 +425,17 @@ def glass_material():
     MEL.connect_material_expressions(sat, "", op, "A")
     MEL.connect_material_expressions(base, "", op, "B")
     sp = expr(m, unreal.MaterialExpressionMultiply, -350, 300)
-    sp.set_editor_property("const_b", 0.25)
+    sp.set_editor_property("const_b", 0.35 if curved else 0.25)
     MEL.connect_material_expressions(sat, "", sp, "A")
-    MEL.connect_material_property(const3(m, (0.72, 0.84, 0.82), -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    color = const3(m, (0.72, 0.84, 0.82), -400, 0)
+    if curved:
+        pre = expr(m, unreal.MaterialExpressionMultiply, -200, 0)
+        MEL.connect_material_expressions(color, "", pre, "A")
+        MEL.connect_material_expressions(op, "", pre, "B")
+        color = pre
+    MEL.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(op, "", unreal.MaterialProperty.MP_OPACITY)
-    MEL.connect_material_property(const1(m, 0.05, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(const1(m, 0.1 if curved else 0.05, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(sp, "", unreal.MaterialProperty.MP_SPECULAR)
     return finish(m)
 
@@ -579,6 +588,7 @@ def build():
     xray_material()
     glow_material()
     glass_material()
+    glass_material("M_GlasRund", curved=True)
     wood_material(tex)
     # Farben wie im Unity-Prototyp/Bildtest (linear)
     simple_material("M_Ameise", (0.0039, 0.0035, 0.0031), 0.35, 0.5)
