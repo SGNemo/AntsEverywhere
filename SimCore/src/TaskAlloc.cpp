@@ -43,7 +43,8 @@ namespace AntSim
             int z = zones.Index(a.cell);
             if (a.state == AntState::Queen) { need[z * T + Task::QueenCare] = 1.0f; continue; }
             alive++;
-            antsIn[z] = antsIn[z] + 1;
+            // Enge = Begegnungen: nur wache Tiere zählen (Schlafende im Haufen laufen niemandem über den Weg)
+            if (!(i < tasks.Length() && tasks[i].asleep != 0)) antsIn[z] = antsIn[z] + 1;
             if (foodOn != 0 && i < food.Length() && cropCapacity > 0.0f)
             {
                 float sz = a.size > 0.0f ? a.size : 1.0f;
@@ -68,9 +69,11 @@ namespace AntSim
         for (int z = 0; z < nz; z++)
         {
             // Gedränge ruft wenige, frische Grabstellen (Grabduft) rufen weitere: das Graben schaukelt sich auf
-            float crowdNeed = math::saturate(antsIn[z] / 6.0f);
+            // Enge wächst mit der Zahl der Tiere in der Zone (Begegnungen je Zeit), nicht gekappt bei einer Handvoll:
+            // so gräbt eine wachsende Kolonie laufend nach (etwa 1 von 10 im Gedränge)
+            float crowdNeed = math::min(antsIn[z] / s.crowdPerNeed, s.crowdNeedMax) * digDemand;
             float fresh = math::saturate(zoneDig[z] / math::max(0.1f, s.digFreshLoads));
-            need[z * T + Task::Dig] = math::saturate(4.0f * digDemand) * ((1.0f - s.digFreshShare) * crowdNeed + s.digFreshShare * fresh);
+            need[z * T + Task::Dig] = (1.0f - s.digFreshShare) * crowdNeed + s.digFreshShare * math::saturate(4.0f * digDemand) * fresh;
             need[z * T + Task::Build] = math::saturate(zoneBuild[z] / 10.0f);
         }
 
@@ -172,7 +175,7 @@ namespace AntSim
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
                     if (colonyT && !(forager || distOut[ci] <= 25)) continue;
                     float S = taskStim[(colonyT ? 0 : z) * T + t];
-                    float rate = t == Task::Dig ? ts.digStartRate : ts.startRate;
+                    float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) : ts.startRate;
                     // Kundschaften/Sammeln mit Paket I: dessen eigene Regel (Hunger, Durst, Eiweiß, Kropf) entscheidet, siehe unten
                     if (forage.on != 0 && (t == Task::Scout || t == Task::Forage)) continue;
                     // Jede hat ihr eigenes Maß, wann das Nest groß genug ist (Doc: Stopp bei 50–80 mm³ je Ameise)

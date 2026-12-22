@@ -360,7 +360,8 @@ namespace AntSim
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             if (foodOn && World != nullptr) j.forage = World->Foraging.View(*World, tickSeconds);
             j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];
-            j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks; j.seed = seed; j.tick = tick; j.zones = Zones;
+            j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks;
+            j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
             j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
         }
@@ -377,7 +378,8 @@ namespace AntSim
             j.tipRequest = tipRequest;
             j.corpses = Corpses;
             j.zones = Zones; j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.carryLoads = CarryLoads;
-            j.book = World != nullptr ? World->Clock.book : 1.0f;
+            // Graben: Zeitraffer-Verbuchung mit eigener Schwelle (Doc: Ladungen Z-fach; hier Z / digBookFrom, höchstens eine Zelle je Handlung)
+            j.book = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f;
             Schedule(j, "AntApplyJob");
         }
 
