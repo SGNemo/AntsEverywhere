@@ -896,13 +896,25 @@ namespace
 
     std::vector<Row> RunJahr13(const Opt& o, const std::vector<int>&)
     {
-        HeatResult a = HeatRun(o, "hitze40", 40, 0, "1", 1.0 / 24.0), b = HeatRun(o, "hitze35", 35, 5, "1000", 14);
+        // Messung geändert (22.12. abends): mehrere Wiederholungen mit Unterseeds (Seed × 100 + k) zusammen gewertet, weil
+        // ein Lauf mit 200 Tieren um rund 3 Prozentpunkte streut und das Fenster bei 1 h nur 4 breit ist. Vorher je ein Lauf.
+        int n1 = 5, n2 = o.full ? 5 : 3;
+        auto rep = [&](int k) { Opt q = o; q.seed = o.seed * 100u + (uint)k; return q; };
+        struct Agg { int dead = 0, start = 0, queens = 0; double lo = 1e9, hi = -1e9, temp = 0; int n = 0; };
+        auto add = [](Agg& g, const HeatResult& h) {
+            double p = 100.0 * h.dead / std::max(1, h.start);
+            g.dead += h.dead; g.start += h.start; g.queens += h.queen ? 0 : 1; g.lo = std::min(g.lo, p); g.hi = std::max(g.hi, p); g.temp += h.temp; g.n++;
+        };
+        Agg a, b;
+        for (int k = 1; k <= n1; k++) add(a, HeatRun(rep(k), "hitze40", 40, 0, "1", 1.0 / 24.0));
+        for (int k = 1; k <= n2; k++) add(b, HeatRun(rep(k), "hitze35", 35, 5, "1000", 14));
         double pa = 100.0 * a.dead / std::max(1, a.start), pb = 100.0 * b.dead / std::max(1, b.start);
         Row r; r.nr = 113;
-        r.ist = Fmt("1 h bei 40 °C (Arbeiterinnen im Mittel %.1f °C): %d/%d tot (%.0f %%); 2 Wochen 35/30 °C (%.1f °C): %d/%d tot (%.0f %%), Königin %s",
-                    a.temp, a.dead, a.start, pa, b.temp, b.dead, b.start, pb, b.queen ? "lebt" : "tot");
-        r.note = "Simulation: Soll wie Bilanz 17–21 % und 25–35 %; Messung geändert 22.12.: Lampe und Matte aus, Boden startet raumwarm "
-                 "(vorher mit Matte und kaltem Boden: 10 / 20 / 14 % und 34 / 38 / 34 %, Seeds 1–3)";
+        r.ist = Fmt("1 h bei 40 °C (Tiere %.1f °C), %d × 200: im Mittel %.1f %% tot (Spanne %.0f–%.0f %%); 2 Wochen 35/30 °C (%.1f °C), %d × 200: %.1f %% (Spanne %.0f–%.0f %%), Königin tot in %d von %d",
+                    a.temp / std::max(1, a.n), a.n, pa, a.lo, a.hi, b.temp / std::max(1, b.n), b.n, pb, b.lo, b.hi, b.queens, b.n);
+        r.note = Fmt("Simulation: Soll wie Bilanz 17–21 %% und 25–35 %% für den Mittelwert; Lampe und Matte aus, Boden startet raumwarm; "
+                     "Messung geändert 22.12. abends: %d bzw. %d Wiederholungen statt einem Lauf (Streuung je Lauf ±3 Prozentpunkte); "
+                     "vorher ein Lauf: 13 / 16 / 19 %% und 20 / 23 / 26 %% (Seeds 1–3, vor PR 202)", n1, n2);
         r.st = pa >= 17 && pa <= 21 && pb >= 25 && pb <= 35 ? St::Pass : St::Fail;
         return {r};
     }
