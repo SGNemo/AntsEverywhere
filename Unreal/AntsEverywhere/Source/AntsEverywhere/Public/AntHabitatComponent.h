@@ -140,6 +140,7 @@ private:
 	/// Zimmer-Hintergrund, dunkelt nachts und bei Rotlicht mit ab.
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RoomMid;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> PlantStem;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> PlantTip;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> PlantLeaves;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> HeatMat;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> HeatGlow;
