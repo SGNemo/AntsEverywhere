@@ -124,6 +124,8 @@ namespace AntSim
         float DayPhase() const;
         /// Erdtemperatur (°C) in so vielen mm unter der ursprünglichen Oberfläche (für eine Wärme-Ansicht).
         float TemperatureAt(float depthMm) const;
+        /// Lebensdauer des Bauduftes in s bei der Luft am Eingang.
+        float BuildLife() const;
         /// 0..1: Wie viel Tiefe fehlt dem Nest noch? (erst tief, dann breit)
         float Deepen = 1.0f;
 

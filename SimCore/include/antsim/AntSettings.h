@@ -110,6 +110,8 @@ namespace AntSim
         float digSeconds = 20.0f;           // Lockern und Pressen einer Ladung (Studien-Doc: 10–30 s, 3–7 Anläufe); kleine brauchen länger
         float khDrop0 = 0.025f;             // Khuong 2016: Ablegen draußen, Rate je s = khDrop0 + khDropN · n (n = lose Krümel in den 26 Nachbarzellen)
         float khDropN = 0.11f;
+        int khMaxLoads = 26;                // so viele Krümel zählen höchstens (Messbereich: 26 Nachbarn mit je einem Krümel)
+        int roofHeight = 4;                 // ab dieser Höhe in mm (Körperlänge) bauen Ameisen seitlich an Wände und Pfeiler an, so entstehen Dächer (Khuong 2016)
         float khPick = 0.029f;              // Khuong 2016: lose Krümel draußen aufheben, Rate je s = khPick / n (Einzelkrümel eher, Haufen kaum)
         int maxDiggers = 2;                 // höchstens so viele Gräberinnen je 4-mm-Zone (≈ 1 je 2 mm Wand); sonst Umkehr (Aguilar 2018)
         float jamTurn = 0.5f;               // Chance, bei Stau an der Grabstelle umzukehren statt zu warten
@@ -133,6 +135,7 @@ namespace AntSim
         float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
         float glassStick = 1.5f;          // Gänge an der Scheibe bleiben eher an der Scheibe (Wandvorliebe, echt nur schwach: 66 %)
         float bottomMargin = 12.0f;         // so viele mm über dem Glasboden wird nicht mehr nach unten gegraben
+        float deepBranch = 4.0f;   // junges, noch flaches Nest: neue Gänge nach unten um diesen Faktor häufiger (erst ein Schacht, dann Kammern)
         float targetDepth = 0.75f; // erst tief: bis das Nest so tief ist (Anteil der Erdhöhe), gehen Gänge steiler runter
         float deepSlope = -0.8f;          // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)
@@ -192,6 +195,7 @@ namespace AntSim
         float digHalfLife = 3600.0f;          // Grabduft-Halbwertszeit (s): wenige Gräberinnen halten eine Grabstelle so lange "frisch"
         float buildDeposit = 1.0f;          // Bauduft je abgelegtem Korn
         float buildLifetime = 1000.0f;      // mittlere Lebensdauer des Bauduftes in s (Khuong 2016: 800–1200 s)
+        float buildHeat = 2.0f;             // Bauduft verfliegt je 10 °C über 25 °C so viel schneller (Annahme, das Doc nennt keine Formel)
         float buildBoost = 3.0f;            // frischer Bauduft macht Ablegen wahrscheinlicher
         float buildFollow = 3.0f;           // Trägerinnen laufen draußen zum Bauduft
 
@@ -209,15 +213,16 @@ namespace AntSim
     /// Blittable Kopie der Ameisen-Einstellungen für die Jobs.
     struct AntParams
     {
-        float digSeconds = 0.0f, khDrop0 = 0.0f, khDropN = 0.0f, khPick = 0.0f, jamTurn = 0.0f, wetStop = 0.0f, wetStopDist = 0.0f, backfillChance = 0.0f, backfillDepth = 0.0f;
+        float digSeconds = 0.0f, khDrop0 = 0.0f, khDropN = 0.0f, khPick = 0.0f, roofHeight = 0.0f, jamTurn = 0.0f, wetStop = 0.0f, wetStopDist = 0.0f, backfillChance = 0.0f, backfillDepth = 0.0f;
         byte quarterLoads = 0; int bigLoadCapacity = 0; float digDryCost = 0.0f, digWetCost = 0.0f;
         int maxDiggers = 0;
-        float antSpeed = 0.0f, digDuration = 0.0f, digChance = 0.0f, digPheromoneBoost = 0.0f, branchChance = 0.0f, wallBoost = 0.0f;
+        float antSpeed = 0.0f, digDuration = 0.0f, digChance = 0.0f, digPheromoneBoost = 0.0f, branchChance = 0.0f, deepBranch = 0.0f, wallBoost = 0.0f;
         float dropChance = 0.0f, moundBoost = 0.0f, dumpSide = 0.0f, entranceAvoid = 0.0f, entranceClear = 0.0f, clearDig = 0.0f, maxCarryTime = 0.0f, trappedDrop = 0.0f;
         int minSurfaceSteps = 0;
         float tunnelWidth = 0.0f, tunnelSizeWidth = 0.0f, tunnelWidthSpread = 0.0f;
         float persistence = 0.0f, surfacePersistence = 0.0f, upBias = 0.0f, homeBias = 0.0f, downBias = 0.0f, trailFollow = 0.0f, digFollow = 0.0f, glassWalk = 0.0f;
         float crowding = 0.0f, crowdAvoid = 0.0f, tipSharpness = 0.0f, forwardDig = 0.0f, glassOpenness = 0.0f;
+        int khMaxLoads = 26;
         float buildDeposit = 0.0f, buildBoost = 0.0f, buildFollow = 0.0f;
         float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
         float restVolume = 0.0f, exitDig = 0.0f, exitDemand = 0.0f, entranceDepth = 0.0f, entranceChance = 0.0f, tipChamberChance = 0.0f;
@@ -239,10 +244,10 @@ namespace AntSim
         static AntParams From(const AntSettings* s)
         {
             AntParams r;
-            r.digSeconds = s->digSeconds; r.quarterLoads = (byte)(s->quarterLoads ? 1 : 0); r.digDryCost = s->digDryCost; r.digWetCost = s->digWetCost; r.bigLoadCapacity = s->bigLoadCapacity; r.khDrop0 = s->khDrop0; r.khDropN = s->khDropN; r.khPick = s->khPick; r.jamTurn = s->jamTurn;
+            r.digSeconds = s->digSeconds; r.quarterLoads = (byte)(s->quarterLoads ? 1 : 0); r.digDryCost = s->digDryCost; r.digWetCost = s->digWetCost; r.bigLoadCapacity = s->bigLoadCapacity; r.khDrop0 = s->khDrop0; r.khDropN = s->khDropN; r.khPick = s->khPick; r.khMaxLoads = s->khMaxLoads; r.roofHeight = (float)s->roofHeight; r.jamTurn = s->jamTurn;
             r.wetStop = s->wetStop; r.wetStopDist = s->wetStopDist; r.backfillChance = s->backfillChance; r.backfillDepth = s->backfillDepth; r.maxDiggers = s->maxDiggers;
             r.antSpeed = s->antSpeed; r.digDuration = s->digDuration; r.digChance = s->digChance;
-            r.digPheromoneBoost = s->digPheromoneBoost; r.branchChance = s->branchChance; r.wallBoost = s->wallBoost;
+            r.digPheromoneBoost = s->digPheromoneBoost; r.branchChance = s->branchChance; r.deepBranch = s->deepBranch; r.wallBoost = s->wallBoost;
             r.dropChance = s->dropChance; r.moundBoost = s->moundBoost; r.dumpSide = s->dumpSide;
             r.entranceAvoid = s->entranceAvoid; r.entranceClear = s->entranceClear; r.clearDig = s->clearDig;
             r.maxCarryTime = s->maxCarryTime; r.trappedDrop = s->trappedDrop; r.minSurfaceSteps = s->minSurfaceSteps;
@@ -428,6 +433,9 @@ namespace AntSim
     /// Kammer-Mitte w = 1 + geplante Ausgänge, + 0,5 wenn sie an einer Scheibe liegt.
     struct ChamberUtil
     {
+        /// Größe nach Tiefe: oben etwa 5,5-mal so viel Fläche wie unten (Doc, Dezember 2026). deep = Tiefe / Erdhöhe.
+        static float DepthScale(float deep) { return 1.5f - 0.86f * math::saturate(deep / 0.8f); }
+
         /// Liegt q in Kammer (center, shape)? shape = Halbachsen x, y, z und w = Ausbaustufe (0..1).
         /// Drehung und Lappen ergeben sich fest aus der Lage der Kammer (Tschinkel 2004).
         static bool Inside(int3 q, float4 center, float4 shape)

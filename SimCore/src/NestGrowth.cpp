@@ -224,6 +224,7 @@ namespace AntSim
             float u = rng.NextFloat();
             float r = math::lerp(p.chamberRadiusMin, p.chamberRadiusMax, u * u);
             if (rng.NextFloat() < 0.2f) r *= 1.4f;
+            r *= ChamberUtil::DepthScale(((float)w.Soil.InitialHeight[g.Column(a)] - c.y) / soil);
             float halfH = math::clamp(p.chamberHeight * (0.55f + 0.05f * r) * rng.NextFloat(0.85f, 1.15f), 2.2f, 3.9f);
             float lx = rng.NextFloat(1.0f, 1.4f), lz = rng.NextFloat(0.65f, 0.95f);
             float4 shape = float4(r * lx, halfH, r * lz, rng.NextFloat(0.8f, 1.0f));

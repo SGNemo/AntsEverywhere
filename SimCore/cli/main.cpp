@@ -185,6 +185,7 @@ namespace
         const int chunk = 20; // wie ColonyLab: in 1-Sekunden-Häppchen (Grab-Stopp wird dazwischen nachgeführt)
         long long next = 0;
         // Eingeschlossene (kein Weg nach draußen): Anteil über die Zeit und längste Dauer je Ameise
+        double buildShare = 0, digShare = 0; int depth7 = 0;
         double trapSum = 0, trapMax = 0, trapN = 0, trapLong = 0;
         std::vector<double> trapFor(w.Ants.Ants.Length(), 0.0);
         for (long long done = 0; done < total;)
@@ -202,6 +203,15 @@ namespace
                 trapLong = std::max(trapLong, trapFor[i]);
                 if (trapFor[i] > 60.0) inTrap++;
             }
+            if (w.Ants.TaskCount.IsCreated())
+            {
+                int alive = 0;
+                for (int t = 0; t < Task::Count; t++) alive += w.Ants.TaskCount[t];
+                buildShare += alive > 0 ? (double)w.Ants.TaskCount[Task::Build] / alive : 0.0;
+                digShare += alive > 0 ? (double)w.Ants.TaskCount[Task::Dig] / alive : 0.0;
+            }
+            double day = w.Clock.day;
+            if (day <= 7.0) depth7 = w.Ants.Stats[AntStat::MaxDepth];
             trapSum += inTrap; trapN++; trapMax = std::max(trapMax, (double)inTrap);
             if (done >= next)
             {
@@ -212,6 +222,9 @@ namespace
         }
         double secs = (Jobs::NowMs() - t0) / 1000.0;
         std::printf("Simuliert %.2f h in %.1f s (Seed %u)\n", w.SimulatedSeconds() / 3600.0, secs, o.seed);
+        float cellMm = w.Soil.Grid.cell * 10.0f;
+        std::printf("Nesttiefe: %.0f mm nach 7 Tagen, %.0f mm am Ende; Nest %.0f mm³; Aufgabe Graben %.2f %%, Bauen %.2f %% der Tiere\n", depth7 * cellMm, w.Ants.Stats[AntStat::MaxDepth] * cellMm,
+                    w.Ants.Stats[AntStat::NestVolume] * cellMm * cellMm * cellMm, trapN > 0 ? 100.0 * digShare / trapN : 0.0, trapN > 0 ? 100.0 * buildShare / trapN : 0.0);
         std::printf("Eingeschlossen (über 1 min ohne Weg hinaus): im Mittel %.1f, höchstens %.0f, am Ende %d, längste Dauer %.0f min\n",
                     trapN > 0 ? trapSum / trapN : 0.0, trapMax, w.Ants.Stats[AntStat::Trapped], trapLong / 60.0);
         if (w.Habitat.On)

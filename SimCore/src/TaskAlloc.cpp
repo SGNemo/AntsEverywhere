@@ -165,6 +165,14 @@ namespace AntSim
             }
         }
 
+        // Bauen (Khuong 2016): Den Reiz (frische Krümel) spürt man nur draußen. Eine Gräberin, die gerade abgelegt hat, prüft ihn dort.
+        if (tk.task == Task::Dig && a.state == AntState::Explore && AtSurface(a.cell))
+        {
+            float S = taskStim[z * T + Task::Build];
+            if (S > 0.0f && a.rng.NextFloat() < 1.0f - math::exp(-ts.startRate * checkSec * TaskRules::StartChance(S, TaskRules::Threshold(ts, seed, i, Task::Build, ageD, a.size), ts.steepness)))
+            { tk.task = Task::Build; tk.since = 0.0f; tk.zone = (ushort)math::min(z, 65535); }
+        }
+
         // Vorrang (Doc): Flucht/Alarm macht Paket K vor diesem Aufruf; eigener Hunger/Durst Paket C.
         // Kälte: unter coldCluster keine Aufgaben, die Ameisen sammeln sich zur Traube in der Tiefe.
         float depth = (float)(initialHeight[grid.Column(a.cell)] - a.cell.y);
