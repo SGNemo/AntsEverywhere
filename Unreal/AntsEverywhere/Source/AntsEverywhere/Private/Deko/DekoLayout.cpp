@@ -106,6 +106,23 @@ namespace Deko
 						if ((float)(dx * dx + dz * dz) <= r * r + 0.5f && solid[(size_t)Column(cx + (float)dx, cz + (float)dz)]) return false;
 				return true;
 			}
+			/// Punkt so weit ins Glas ziehen, dass ein Teil mit Radius r (Zellen) die Scheibe nicht durchdringt.
+			float2 Keep(float cx, float cz, float r) const
+			{
+				if (g.Round())
+				{
+					const float2 a = g.Axis(cx) + float2(0.5f, 0.5f), d = float2(cx, cz) - a;
+					const float l = m::length(d), most = m::max(0.0f, g.roundR - r);
+					return l > most ? a + d * (most / l) : float2(cx, cz);
+				}
+				return float2(m::clamp(cx, r, (float)Width() - r), m::clamp(cz, r, (float)g.size.z - r));
+			}
+			/// Abstand zur Scheibe in Zellen.
+			float Edge(float cx, float cz) const
+			{
+				if (g.Round()) return g.roundR - m::length(float2(cx, cz) - g.Axis(cx) - float2(0.5f, 0.5f));
+				return m::min(m::min(cx, (float)Width() - cx), m::min(cz, (float)g.size.z - cz));
+			}
 			float3 World(float cx, float cy, float cz) const { return float3(g.origin.x + cx * g.cell, g.origin.y + cy * g.cell, g.origin.z + cz * g.cell); }
 		};
 
@@ -147,6 +164,8 @@ namespace Deko
 		}
 
 		// ---- Pflanzen: gesetzte Plätze (cm auf 20 x 12), Blätter bleiben im Glas
+		// Radius der Formen (cm, aus deko.json) von CalatheaA bis Blattpflanze: so viel Abstand brauchen sie zur Scheibe
+		static const float PlantR[] = { 4.2f, 2.95f, 2.65f, 1.64f, 1.12f, 0.58f, 1.25f, 2.15f };
 		struct Plant { int mesh; float x, z, yaw, scale, height; };
 		static const Plant Plants[] = {
 			{ CalatheaA, 14.1f, 9.1f, 0.3f, 0.72f, 3.8f }, { CalatheaB, 11.2f, 9.9f, 2.1f, 0.62f, 2.4f },
@@ -156,7 +175,8 @@ namespace Deko
 			{ KleeC, 0.8f, 3.4f, 5.0f, 0.65f, 0.7f }, { KleeC, 13.4f, 0.75f, 1.4f, 0.6f, 0.7f }, { KleeC, 19.1f, 1.9f, 0.4f, 0.8f, 0.9f } };
 		for (const Plant& p : Plants)
 			{
-			const float2 at = gr.At(p.x / 20.0f, p.z / 12.0f);
+			const float2 a0 = gr.At(p.x / 20.0f, p.z / 12.0f);
+			const float2 at = gr.Keep(a0.x, a0.y, PlantR[p.mesh - CalatheaA] * p.scale * 10.0f * 0.92f);
 			out.push_back(Place(gr, p.mesh, at.x, at.y, p.yaw, p.scale, rng.Next(), p.height, 0.25f, 0.05f));
 		}
 
@@ -169,14 +189,15 @@ namespace Deko
 			for (float cx = 1.5f; cx < W; cx += Step)
 			{
 				const float fx = (cx + rng.Range(-1.6f, 1.6f)) / W, fz = (cz + rng.Range(-1.6f, 1.6f)) / D;
-				const float2 at = gr.At(fx, fz);
-				const float x = at.x, z = at.y;
 				const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
 				const float f = MossAt(fx, fz);
+				const float s = (0.5f + 0.42f * f) * (0.8f + 0.4f * r2);
+				// am Glas nur die Triebspitzen: die drückt das Material an die Scheibe (M_Deko_moos)
+				const float2 a0 = gr.At(fx, fz), at = gr.Keep(a0.x, a0.y, 3.6f * s);
+				const float x = at.x, z = at.y;
 				if (f < 0.12f + 0.45f * r1 || NestDist(x, z) < 24.0f) continue;
 				if (!gr.Free(x, z, 1.2f)) continue;
 				if (m::length(float2(x - Stem.pos.x, z - Stem.pos.z)) < 5.0f) continue;
-				const float s = (0.5f + 0.42f * f) * (0.8f + 0.4f * r2);
 				out.push_back(Place(gr, MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, m::saturate(0.5f + 0.5f * AntSim::noise::cnoise(float2(x * 0.06f, z * 0.06f + 40.0f)) + 0.25f * (r2 - 0.5f)), 0.45f * s, 0.8f, 0.02f));
 			}
 
@@ -191,6 +212,7 @@ namespace Deko
 			if (r1 > f * f * 0.9f + 0.012f || NestDist(x, z) < 18.0f) continue;
 			if (!gr.Free(x, z, 0.8f)) continue;
 			const float size = 0.13f + 0.2f * r2 * r2 * r2 + 0.05f * f;
+			if (gr.Edge(x, z) < size * 5.5f) continue;
 			Inst g = Place(gr, r3 < 0.62f ? KiesA : r3 < 0.82f ? KiesB : KiesC, x, z, r4 * TwoPi, size, r5, size * 0.6f, 0.7f, size * 0.06f);
 			out.push_back(g);
 		}
@@ -206,6 +228,7 @@ namespace Deko
 			if (r1 > 0.25f + 0.75f * clump) continue;
 			if (!gr.Free(x, z, 0.6f)) continue;
 			const float size = 0.05f + 0.045f * r2 + 0.13f * r2 * r2 * r2 * r2 * r2 * r2;
+			if (gr.Edge(x, z) < size * 7.0f) continue;
 			out.push_back(Place(gr, KrumeA + (r3 > 0.5f ? 1 : 0), x, z, r4 * TwoPi, size, r5, size * 0.4f, 0.6f, size * 0.05f));
 		}
 
@@ -220,7 +243,7 @@ namespace Deko
 			const float back = 0.35f + 0.65f * fz;
 			if (r1 > clump * back * 0.55f || GravelAt(fx, fz) > 0.4f || NestDist(x, z) < 22.0f) continue;
 			const float size = 0.22f + 0.55f * r2 * r2;
-			if (!gr.Free(x, z, 1.5f)) continue;
+			if (!gr.Free(x, z, 1.5f) || gr.Edge(x, z) < size * 6.0f) continue;
 			out.push_back(Place(gr, RindenkruemelA + (r3 > 0.5f ? 1 : 0), x, z, r4 * TwoPi, size, r5, size * 0.15f, 1.0f, 0.0f));
 		}
 		static const Plant Twigs[] = {
@@ -228,7 +251,8 @@ namespace Deko
 			{ ZweigA, 12.4f, 2.4f, 3.9f, 1.8f, 0.15f }, { ZweigB, 9.2f, 9.9f, 5.2f, 2.6f, 0.15f } };
 		for (const Plant& p : Twigs)
 			{
-			const float2 at = gr.At(p.x / 20.0f, p.z / 12.0f);
+			const float2 a0 = gr.At(p.x / 20.0f, p.z / 12.0f);
+			const float2 at = gr.Keep(a0.x, a0.y, p.scale * 6.0f);
 			out.push_back(Place(gr, p.mesh, at.x, at.y, p.yaw, p.scale, rng.Next(), p.height, 1.0f, 0.0f));
 		}
 	}

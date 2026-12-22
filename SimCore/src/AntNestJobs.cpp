@@ -647,25 +647,45 @@ namespace AntSim
 
     int NestFieldJob::Bfs(NativeArray<ushort> dist, NativeArray<int> queue, int n)
     {
-        int head = 0;
-        while (head < n)
+        // Ameisen laufen in alle 26 Richtungen, also muss auch der Weg schräge Schritte kennen (sonst gelten Tiere hinter einer
+        // schrägen Engstelle als eingeschlossen). Ein schräger Schritt kostet so viel wie der Umweg über die Achsen (2 oder 3):
+        // Entfernungen bleiben Zellen entlang der Achsen, Diagonalen zählen nur, wo es keinen geraden Weg gibt.
+        // Buckets nach Entfernung (Dial); queue sammelt jede erreichte Zelle genau einmal.
+        std::vector<int> bucket[4];
+        for (int k = 0; k < n; k++) bucket[0].push_back(queue[k]);
+        size_t open = bucket[0].size();
+        for (int dq = 0; open > 0 && dq < AntSystem::Far - 3; dq++)
         {
-            int qi = queue[head++];
-            int3 q = grid.Coord(qi);
-            int d = dist[qi] + 1;
-            if (d >= AntSystem::Far) continue;
-            // Zu enge Stellen bekommen eine Entfernung, aber kein Weg führt durch sie hindurch.
-            if (d > 1 && !Passable(q)) continue;
-            for (int f = 0; f < 6; f++)
+            std::vector<int>& now = bucket[dq & 3];
+            for (size_t h = 0; h < now.size(); h++)
             {
-                int3 r = q + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 1, 0) :
-                              f == 3 ? int3(0, -1, 0) : f == 4 ? int3(0, 0, 1) : int3(0, 0, -1));
-                if (!Inside(r)) continue;
-                int ri = grid.Index(r);
-                if (dist[ri] <= d || n >= queue.Length()) continue;
-                dist[ri] = (ushort)d;
-                queue[n++] = ri;
+                int qi = now[h];
+                if (dist[qi] != dq) continue; // inzwischen näher erreicht
+                int3 q = grid.Coord(qi);
+                // Zu enge Stellen bekommen eine Entfernung, aber kein Weg führt durch sie hindurch.
+                if (dq > 0 && !Passable(q)) continue;
+                for (int dz = -1; dz <= 1; dz++)
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int cost = math::abs(dx) + math::abs(dy) + math::abs(dz);
+                    if (cost == 0) continue;
+                    int3 r = q + int3(dx, dy, dz);
+                    if (!Inside(r)) continue;
+                    int ri = grid.Index(r), d = dq + cost;
+                    if (dist[ri] <= d) continue;
+                    if (dist[ri] == AntSystem::Far)
+                    {
+                        if (n >= queue.Length()) continue;
+                        queue[n++] = ri;
+                    }
+                    dist[ri] = (ushort)d;
+                    bucket[d & 3].push_back(ri);
+                    open++;
+                }
             }
+            open -= now.size();
+            now.clear();
         }
         return n;
     }

@@ -82,6 +82,7 @@ private:
 		TArray<UStaticMeshComponent*> Rim;
 		FVector Ue = FVector::ZeroVector; // Mitte auf Höhe des Sandes (Unreal, relativ)
 		float OuterR = 0.9f, InnerR = 0.8f, RimUp = 0.1f, Depth = 0.3f, Fill = 1.f;
+		bool bMirror = false;             // gebackener Wasserspiegel (SM_Spiegel_*)
 		bool bStone = false;              // ausgehöhlter Stein (Rohdaten/Deko) statt Zylinder und Rand
 		float BakedInnerR = 0.3f;
 		bool bLevel = false;              // Maße aus der Simulation: volle Flüssigkeit steht genau auf Sandhöhe
@@ -133,6 +134,7 @@ private:
 	bool bStonePlate = false, bRealPlant = false;
 	/// Moos, Kies, Steine, Pflanzen; lädt auch die Formen für Schalen, Teller und Läusepflanze.
 	UPROPERTY() TObjectPtr<UAntDekoComponent> Deko;
+	UPROPERTY() TObjectPtr<UStaticMesh> HeatRound; // gewölbte Heizmatte fürs runde Glas
 	UPROPERTY() TObjectPtr<UStaticMesh> CylMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> SphMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> BoxMesh;

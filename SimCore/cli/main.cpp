@@ -186,11 +186,25 @@ namespace
         long long total = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
         const int chunk = 20; // wie ColonyLab: in 1-Sekunden-Häppchen (Grab-Stopp wird dazwischen nachgeführt)
         long long next = 0;
+        // Eingeschlossene (kein Weg nach draußen): Anteil über die Zeit und längste Dauer je Ameise
+        double trapSum = 0, trapMax = 0, trapN = 0, trapLong = 0;
+        std::vector<double> trapFor(w.Ants.Ants.Length(), 0.0);
         for (long long done = 0; done < total;)
         {
             int n = (int)(chunk < total - done ? chunk : total - done);
             w.Step(n);
             done += n;
+            int inTrap = 0;
+            for (int i = 1; i < w.Ants.Ants.Length() && i < (int)trapFor.size(); i++)
+            {
+                const Ant& a = w.Ants.Ants[i];
+                bool t = a.state != AntState::Unborn && w.Soil.Grid.InBounds(a.cell) && w.Ants.DistOut[w.Soil.Grid.Index(a.cell)] == AntSystem::Far &&
+                         !AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell);
+                trapFor[i] = t ? trapFor[i] + n * SimWorld::TickSeconds : 0.0;
+                trapLong = std::max(trapLong, trapFor[i]);
+                if (trapFor[i] > 60.0) inTrap++;
+            }
+            trapSum += inTrap; trapN++; trapMax = std::max(trapMax, (double)inTrap);
             if (done >= next)
             {
                 std::fprintf(stderr, "  %6.2f h  (%.1f s)\n", w.SimulatedSeconds() / 3600.0, (Jobs::NowMs() - t0) / 1000.0);
@@ -200,6 +214,8 @@ namespace
         }
         double secs = (Jobs::NowMs() - t0) / 1000.0;
         std::printf("Simuliert %.2f h in %.1f s (Seed %u)\n", w.SimulatedSeconds() / 3600.0, secs, o.seed);
+        std::printf("Eingeschlossen (über 1 min ohne Weg hinaus): im Mittel %.1f, höchstens %.0f, am Ende %d, längste Dauer %.0f min\n",
+                    trapN > 0 ? trapSum / trapN : 0.0, trapMax, w.Ants.Stats[AntStat::Trapped], trapLong / 60.0);
         if (w.Habitat.On)
         {
             const auto& hs = w.Habitat.Stats;

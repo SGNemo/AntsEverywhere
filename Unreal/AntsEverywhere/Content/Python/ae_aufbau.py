@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 15  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 16  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -249,8 +249,10 @@ const float3 LumW = float3(0.3, 0.5, 0.2);
 float3 pm = P / MacroTile;
 float blotch = dot(BTS(Mac, pm.yz).rgb * w.x + BTS(Mac, pm.xz).rgb * w.y + BTS(Mac, pm.xy).rgb * w.z, LumW);
 blotch = smoothstep(0.15, 0.25, blotch);
-float edge = BTS(Mac, float2(P.y + 0.6 * P.x, P.x * 0.8) / 31.0 + 0.37).g;
-edge = smoothstep(0.13, 0.22, edge);
+// Grenze der Humusschicht: großflächig und auch in der Höhe verschieden, sonst entstehen an der Scheibe Streifen
+float3 pe = P / 61.0 + 0.37;
+float edge = dot(BTS(Mac, pe.yz).rgb * w.x + BTS(Mac, pe.xz).rgb * w.y + BTS(Mac, pe.xy).rgb * w.z, LumW);
+edge = smoothstep(0.16, 0.24, edge);
 float3 grainRel = detail / max(DetailMean, 1e-3);
 float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
 grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), 0.25);
@@ -626,7 +628,7 @@ def build():
         importlib.reload(ae_deko)
         yield from ae_deko.build(dict(new_material=new_material, expr=expr, const1=const1, const3=const3, finish=finish,
                                       import_texture=import_texture, import_file=import_file, setp=setp, log=log, warn=warn,
-                                      raw_dir=raw, sand_texture=tex["detA"]))
+                                      raw_dir=raw, scalar_param=scalar_param, vector_param=vector_param))
     except Exception as e:  # noqa: BLE001
         warn("ae_deko.py fehlgeschlagen: %s" % e)
     yield 30
