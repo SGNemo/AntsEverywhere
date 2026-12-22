@@ -73,6 +73,11 @@ struct UEAny
 	explicit operator bool() const { return true; }
 	UEAny* begin() const { return nullptr; }
 	UEAny* end() const { return nullptr; }
+	template<class T0 = void, class... A> static UEAny Pow(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny GetStaticMeshComponent(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny RotateVector(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny CreateAndSetMaterialInstanceDynamic(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny K2_GetScalarParameterValue(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny DeprojectMousePositionToWorld(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetActorTransform(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetComponentTransform(A&&...) { return UEAny(); }

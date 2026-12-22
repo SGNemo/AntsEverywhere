@@ -113,7 +113,6 @@ def _inputs(h, m, cu, x0, with_fresnel):
     for i in range(4):
         d = h["expr"](m, unreal.MaterialExpressionPerInstanceCustomData, x0, -100 + 110 * i)
         h["setp"](d, "data_index", i)
-        h["setp"](d, "default_value", 0.0)
         if not MEL.connect_material_expressions(d, "", cu, "D%d" % i):
             h["warn"]("Ameisen-Material: Instanz-Daten %d nicht verbunden" % i)
     if with_fresnel:
@@ -186,7 +185,6 @@ def honey_material(h):
     h["setp"](m, "translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
     d = h["expr"](m, unreal.MaterialExpressionPerInstanceCustomData, -800, 0)
     h["setp"](d, "data_index", 0)
-    h["setp"](d, "default_value", 0.0)
 
     def mix(a, b, y):
         lp = h["expr"](m, unreal.MaterialExpressionLinearInterpolate, -350, y)
