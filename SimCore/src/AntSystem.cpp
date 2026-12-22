@@ -411,6 +411,8 @@ namespace AntSim
             j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.strays = (byte)(queueLen[4] > 0 ? 1 : 0);
             j.roleAge = (byte)(World != nullptr && s->year.yearOn ? 1 : 0);
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
+            if (j.digBook > 1.0f && TaskCount.IsCreated())
+                j.digRoom = math::saturate(1.0f - (float)TaskCount[Task::Dig] / math::max(1.0f, s->tasks.digShareMax * (float)ActiveAnts()));
             j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
         }

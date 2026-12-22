@@ -144,6 +144,7 @@ namespace AntSim
         NativeArray<float> taskStim;       // [ReadOnly]
         NativeArray<int> huddle;           // [ReadOnly] Schlafende je 4-mm-Zelle
         NativeArray<AntBio> bio;           // [ReadOnly]
+        float digRoom = 1.0f;              // 1 = noch keine Gräberin, 0 = im Zeitraffer graben schon genug (TaskSettings.digShareMax)
         float digBook = 1.0f;              // Zeitraffer-Verbuchung beim Graben (mehr Gräberinnen im Zeitraffer, siehe TaskSettings.digBookStart)
         int3 heapAt; float heapR = 0.0f;  // Ruhehaufen: Zelle der Königin und Radius (Zellen), 0 = keiner
         const int3* hungryLarvae = nullptr; int hungryCount = 0; // Larven, die gefüttert werden wollen (Zellen)

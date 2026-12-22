@@ -267,7 +267,7 @@ namespace AntSim
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
                     if (colonyT && !(forager || distOut[ci] <= 25)) continue;
                     float S = taskStim[(colonyT ? 0 : z) * T + t];
-                    float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) : t == Task::FoodRelay ? ts.relayRate : ts.startRate;
+                    float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) * digRoom : t == Task::FoodRelay ? ts.relayRate : ts.startRate;
                     // Kundschaften/Sammeln mit Paket I: dessen eigene Regel (Hunger, Durst, Eiweiß, Kropf) entscheidet, siehe unten
                     if (forage.on != 0 && (t == Task::Scout || t == Task::Forage)) continue;
                     // Jede hat ihr eigenes Maß, wann das Nest groß genug ist (Doc: Stopp bei 50–80 mm³ je Ameise)
