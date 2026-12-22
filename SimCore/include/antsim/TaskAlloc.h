@@ -203,6 +203,7 @@ namespace AntSim
         NativeArray<float> colonyNeed;   // [ReadOnly] Zusatz-Bedarf je Aufgabe von anderen Paketen (Habitat, Futtersuche), 0..1
         NativeArray<float> stim;         // Reiz je Zone × Aufgabe (Kolonie-Aufgaben in Zone 0)
         NativeArray<byte> stimOn;        // je Zone: irgendein Reiz ist nicht 0 (ruhige Zonen werden übersprungen)
+        NativeArray<int4> foragerRest;   // ruhende Sammlerinnen (AntSystem::ForagerRest)
         NativeArray<int> huddle;         // Schlafende je 4-mm-Zelle
         NativeArray<int> taskCount;      // Ameisen je Aufgabe, [Task::Asleep] = schlafend
         NativeArray<int> stats;          // AntStat::Awake = wache Ruhende
