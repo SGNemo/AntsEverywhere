@@ -980,12 +980,16 @@ namespace
     // Asts betritt. Schmal = 2 Zellen (2 mm) breit, (1 Zelle ist für die Ameisen nicht begehbar); breit = 5 Zellen breit.
     // Bestanden (Annahme nach Dussutour: schmal ~ gleich verteilt, breit > 80 % auf einem Ast): schmal größter Ast
     // ≤ 70 %, breit ≥ 80 %, je mindestens 20 Durchgänge.
-    struct ForkResult { int a = 0, b = 0, homeA = 0, homeB = 0; bool built = false; std::string why; }; // a/b: Hinwege, home: Heimwege
+    struct ForkResult { int a = 0, b = 0, homeA = 0, homeB = 0, trailA = 0, trailB = 0; float axisOff = 0; bool built = false; std::string why; }; // a/b: Hinwege, home: Heimwege, trail: Hinwege mit Spurfolge
 
     ForkResult ForkRun(const Opt& o, int width, int height, double hours)
     {
         std::string nm = Fmt("verkehr%d", width);
-        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"}});
+        // Versuchsbrücke: Eingang und Schale auf der Mittelachse der Gabel (Entscheidung Koordination 22.12.: die seitlich
+        // liegende Schale zog Tiere mit Gedächtnis in Ast B, der Eingang an der Vorderscheibe Heimkehrerinnen in Ast A).
+        // Das Nest liegt immer an der Vorderscheibe (z = 1), also läuft die Achse nach hinten: Schale auf gleichem x wie das Nest.
+        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
+                              {"sugarX", "0.46"}, {"nestX", "0.46"}, {"sugarZ", "0.86"}, {"decoOn", "false"}});
         SimWorld& w = L.w;
         w.Step(1);
         ForkResult r;
@@ -1019,6 +1023,7 @@ namespace
         // 2. Gang: Stamm 4, Äste (Abstand D zur Mitte), Stamm 4. Gerade Mittellinie quer in der Mitte zwischen Eingang
         // und Schale, mit Platz für beide Äste, damit keiner kürzer ist oder in Richtung Schale zeigt.
         int lMid = math::clamp((el + fl) / 2, D + width + 2, across - D - width - 3);
+        r.axisOff = (float)std::max(std::abs(el - lMid), std::abs(fl - lMid)); // Abstand von Eingang und Schale zur Achse (Zellen)
         auto offset = [&](int k) -> int {
             if (k < 4 || k >= T - 4) return 0;
             if (k < 8) return (k - 3) * D / 4;
@@ -1084,6 +1089,7 @@ namespace
                 {
                     bool out = from[i] == 1;
                     (now == 1 ? (out ? r.a : r.homeA) : (out ? r.b : r.homeB))++;
+                    if (out && i < w.Foraging.Minds.Length() && w.Foraging.Minds[i].guide == ForageGuide::Trail) (now == 1 ? r.trailA : r.trailB)++;
                     counted[i] = 1;
                 }
             }
@@ -1093,9 +1099,9 @@ namespace
 
     std::vector<Row> RunVerkehr(const Opt& o, const std::vector<int>&)
     {
-        // Messung geändert (22.12.): nur Hinwege gewertet und 3 statt 2 h (--quick 1,5 statt 1 h), damit es mehr
-        // Durchgänge gibt (bei ~200 liegt das Rauschen bei ±3,5 Prozentpunkten). Vorher zählten Hin- und Heimwege
-        // zusammen: eng 72/66/70, breit 79/81/79 % (Seeds 1–3, 0ec4184), in jedem Lauf Ast A zur Eingangsseite vorn.
+        // Messung geändert (22.12.): nur Hinwege gewertet, 3 statt 2 h (--quick 1,5 statt 1 h). Abends zusätzlich:
+        // Eingang und Schale auf der Mittelachse der Gabel (vorher Schale seitlich bei Ast B, Eingang an der Vorderscheibe
+        // bei Ast A; Hinwege damals schmal 55/53/58, breit 66/69/68 %, Seeds 1–3). Spurfolgerinnen nur zur Info.
         double h = o.quick ? 1.5 : 3.0;
         ForkResult n = ForkRun(o, 2, 3, h), wd = ForkRun(o, 5, 3, h);
         Row r; r.nr = 17;
@@ -1103,12 +1109,11 @@ namespace
         auto share = [](int a, int b) { int t = a + b; return t > 0 ? (double)std::max(a, b) / t : 0.0; };
         double sn = share(n.a, n.b), sw = share(wd.a, wd.b);
         r.ist = Fmt("Hinwege: schmal (2 mm) A %d / B %d, größter Ast %.0f %%; breit (5 mm) A %d / B %d, größter Ast %.0f %% "
-                    "(Heimwege zur Info: schmal %d / %d, breit %d / %d; alte Zählung hin + heim: schmal %.0f %%, breit %.0f %%)",
-                    n.a, n.b, 100 * sn, wd.a, wd.b, 100 * sw, n.homeA, n.homeB, wd.homeA, wd.homeB,
-                    100 * share(n.a + n.homeA, n.b + n.homeB), 100 * share(wd.a + wd.homeA, wd.b + wd.homeB));
-        r.note = "Tunnel-Gabel in einer Wand zwischen Nest und Zuckerschale; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Durchgänge. "
-                 "Messung geändert 22.12.: nur Hinwege (Heimkehrerinnen nehmen wegen der Lage des Eingangs fast immer Ast A), 3 h statt 2 h";
-        if (sw < 0.80) r.note += "; breit teilt sich zu gleich auf: die Duftspur verstärkt einen Ast nicht genug";
+                    "(zur Info: Spurfolgerinnen schmal %d / %d, breit %d / %d; Heimwege schmal %d / %d, breit %d / %d; Eingang und Schale %.0f Zellen neben der Achse)",
+                    n.a, n.b, 100 * sn, wd.a, wd.b, 100 * sw, n.trailA, n.trailB, wd.trailA, wd.trailB, n.homeA, n.homeB, wd.homeA, wd.homeB, std::max(n.axisOff, wd.axisOff));
+        r.note = "Versuchsbrücke als Tunnel-Gabel in einer Wand, Eingang und Zuckerschale auf der Mittelachse; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Hinwege. "
+                 "Messung geändert 22.12.: nur Hinwege, 3 h; abends Eingang und Schale auf die Achse gelegt (vorher seitlich: breit 66/69/68 %)";
+        if (sw < 0.80) r.note += "; breit teilt sich zu gleich auf: die Spur setzt sich gegen Suche und Gedächtnis nicht genug durch";
         if (sn > 0.70) r.note += "; schmal zu einseitig: Ausweichen bei Gedränge fehlt";
         if (o.quick) r.note += "; --quick: 1,5 statt 3 h";
         bool ok = n.a + n.b >= 20 && wd.a + wd.b >= 20 && sn <= 0.70 && sw >= 0.80;
