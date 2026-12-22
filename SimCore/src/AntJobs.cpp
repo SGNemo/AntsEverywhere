@@ -309,8 +309,31 @@ namespace AntSim
                 awake = true;
             }
         }
+        // Ruhende Sammlerinnen bilden mehrere kleine Haufen (Depickère 2004): Ist die Gruppe, bei der sie steht, schon groß, läuft sie
+        // weiter Richtung Eingang (oder zurück, je Ameise und Minute verschieden), bis sie eine kleine Gruppe oder einen freien Platz findet.
+        bool foragerSits = false;
+        bool foragerRests = ts.foragerGroup > 0 && foragerRest.IsCreated() && useTasks && !callow && !feeder && !toStray && distOut[ci] != Far &&
+                            tasks[self].task == Task::Rest && TaskRules::RestsAsForager(ts, tasks[self]) && !AtSurface(c) && !IsCold(c);
+        if (foragerRests && awake)
+        {
+            float near = 1e9f;
+            int size = 0, own = 1;
+            for (int k = 1; k <= foragerRest[0].x; k++)
+            {
+                int4 q = foragerRest[k];
+                float3 d = float3((float)(q.x - c.x), (float)(q.y - c.y), (float)(q.z - c.z));
+                float far = math::length(d);
+                if (own > 0 && q.w <= 1 && far < 1.5f) { own = 0; continue; } // sie selbst, allein
+                if (far < near) { near = far; size = q.w; }
+            }
+            bool room = distOut[ci] >= ts.foragerDoor; // den Eingang frei halten
+            if (near <= 3.0f) foragerSits = room && size <= ts.foragerGroup;
+            else foragerSits = room && near > ts.foragerGap && distRest[ci] <= 40;
+            bool outward = math::hash(uint2((uint)self ^ 0x5eedu, (uint)(time / 120.0f))) % 2u == 0u && room;
+            if (!foragerSits) field = outward ? distOut : distRest;
+        }
         int dHere = field[ci];
-        bool home = mode == ModeRest && ((dHere == 0 && !awake) || taskHome); // ruht (schläft) schon in ihrer Kammer
+        bool home = mode == ModeRest && ((dHere == 0 && !awake) || taskHome || foragerSits); // ruht (schläft) schon in ihrer Kammer
         // Der Ruhehaufen des Innendiensts liegt um die Königin: wer in der Brutkammer abseits steht, rückt dorthin
         float3 toHeap = float3::zero();
         bool offHeap = false;
@@ -333,14 +356,14 @@ namespace AntSim
             offHeap = true; toHeap = v / far; home = false; awake = true; toLarva = true;
         }
         // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
-        if (mode == ModeRest && useTasks && awake && !home && !offHeap && tasks[self].task == Task::Rest && huddle.IsCreated() &&
+        if (mode == ModeRest && useTasks && awake && !home && !offHeap && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated() &&
             huddle[crowdGrid.Index(c)] >= (TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleStayForager : ts.huddleStay) &&
             (!ts.restAtBrood || dHere == 0 || dHere == Far) && // ein Haufen anderswo soll sich nicht festsetzen: erst zur Brut gehen
             math::hash(uint2((uint)self, (uint)(time / 60.0f))) % 10u < 8u)
             home = true;
         // Ruhegruppen: wache Ruhende rücken zu schlafenden Nestgenossinnen (Innendienst stark, Sammlerinnen schwach)
         float huddlePull = 0.0f;
-        if (useTasks && awake && tasks[self].task == Task::Rest && huddle.IsCreated())
+        if (useTasks && awake && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated())
         {
             float ageD = bio.IsCreated() && self < bio.Length() ? bio[self].ageDays : a.age / 40.0f;
             huddlePull = TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleForager : ts.huddleInner;

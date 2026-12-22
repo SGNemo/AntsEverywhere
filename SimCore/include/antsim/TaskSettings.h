@@ -56,6 +56,9 @@ namespace AntSim
         float sleepAlone = 0.2f;          // ... allein schläft sie so viel seltener ein (Faktor statt 1 + 0 Nachbarinnen)
         float huddleInner = 1.5f;         // Anziehung zu schlafenden Nestgenossinnen (Innendienst: ein dichter Haufen)
         float huddleForager = 1.0f;       // ... Sammlerinnen (mehrere kleine, wechselnde Haufen)
+        int foragerGroup = 8;             // Sammlerinnen setzen sich nur zu Gruppen bis zu dieser Größe, sonst laufen sie weiter: mehrere kleine Haufen (Annahme), 0 = aus
+        float foragerGap = 6.0f;          // ... oder allein an einen Platz, der so viele Zellen von der nächsten Gruppe entfernt ist
+        int foragerDoor = 8;              // ... aber nicht näher als so viele Zellen am Ausgang (der bleibt frei)
         bool restAtBrood = true;          // Innendienst ruht bei der Brut (ein Haufen); aus = Ammen bei Brut/Puppen, andere in der Ruhekammer
         float heapPull = 1.5f;            // wache Innendienst-Ameisen ohne Aufgabe rücken so stark zur Königin (Haufen um Königin und Brut), 0 = aus
         float heapSpace = 0.8f;           // Radius dieses Haufens in mm je Wurzel aus der Zahl der Ameisen: wer darin sitzt, bleibt

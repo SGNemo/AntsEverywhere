@@ -110,6 +110,40 @@ namespace AntSim
             }
         }
 
+        // Plätze der ruhenden Sammlerinnen, damit sie sich in kleinen Gruppen zusammensetzen (Depickère 2004)
+        if (foragerRest.IsCreated())
+        {
+            int n = 0, room = foragerRest.Length() - 1;
+            for (int i = 1; i < ants.Length() && i < tasks.Length() && n < room; i++)
+            {
+                const Ant& a = ants[i];
+                if (a.state != AntState::Rest || tasks[i].task != Task::Rest || !TaskRules::RestsAsForager(s, tasks[i]) ||
+                    !grid.InBounds(a.cell) || AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) continue;
+                foragerRest[++n] = int4(a.cell.x, a.cell.y, a.cell.z, 0);
+            }
+            // Gruppen (Abstand bis 3 Zellen, Kette) und ihre Größe in w
+            std::vector<int> group((size_t)n + 1, 0), stack;
+            for (int u = 1; u <= n; u++)
+            {
+                if (group[u] != 0) continue;
+                group[u] = u; stack.assign(1, u);
+                for (size_t h = 0; h < stack.size(); h++)
+                {
+                    int4 p = foragerRest[stack[h]];
+                    for (int v = 1; v <= n; v++)
+                    {
+                        if (group[v] != 0) continue;
+                        int4 q = foragerRest[v];
+                        int x = p.x - q.x, y = p.y - q.y, z = p.z - q.z;
+                        if (x * x + y * y + z * z > 9) continue;
+                        group[v] = u; stack.push_back(v);
+                    }
+                }
+                for (int v : stack) { int4 p = foragerRest[v]; p.w = (int)stack.size(); foragerRest[v] = p; }
+            }
+            foragerRest[0] = int4(n, 0, 0, 0);
+        }
+
         // Graben: Bedarf aus Enge (Begegnungen) und frischen Grabstellen, nur solange das Nest Platz braucht.
         // Bauen: frisch abgelegte Krümel draußen.
         stimOn[0] = 1;
