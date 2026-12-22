@@ -351,7 +351,7 @@ namespace AntSim
                 if (s->foraging.foragingOn) { j.minds = World->Foraging.Minds; j.sources = World->Foraging.Sources; }
             }
             j.digFade = math::exp(-j.dt / math::max(1.0f, s->digHalfLife));
-            j.buildFade = math::exp(-j.dt / math::max(1.0f, s->buildLifetime));
+            j.buildFade = math::exp(-j.dt / BuildLife());
             Schedule(j, "TaskZoneJob");
         }
 
@@ -406,6 +406,7 @@ namespace AntSim
             j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks;
             j.heapAt = Ants[0].cell;
             j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;
+            j.fill = soil->Fill; if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture;
             j.lapse = World != nullptr ? math::max(1.0f, World->Clock.timeLapse) : 1.0f;
             j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.strays = (byte)(queueLen[4] > 0 ? 1 : 0);
             j.roleAge = (byte)(World != nullptr && s->year.yearOn ? 1 : 0);
@@ -437,10 +438,21 @@ namespace AntSim
             PheromoneDecayJob j;
             j.digFactor = math::pow(0.5f, sec / math::max(1.0f, s->digHalfLife));
             j.trailFactor = math::pow(0.5f, sec / math::max(1.0f, s->trailHalfLife));
-            j.buildFactor = math::exp(-sec / math::max(1.0f, s->buildLifetime));
+            j.buildFactor = math::exp(-sec / BuildLife());
             j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.block = PherBlocks;
             ScheduleParallel(j, PherBlocks.Length(), 64, "PheromoneDecayJob");
         }
+    }
+
+    /// Lebensdauer des Bauduftes (s): warme, trockene Luft verkürzt sie (Doc: Feuchte und Wärme verändern sie; Formel ist Annahme).
+    /// Bei 25 °C und 50 % Feuchte gilt der Grundwert. Bauduft liegt draußen, darum zählt die Luft am Eingang.
+    float AntSystem::BuildLife() const
+    {
+        float life = math::max(1.0f, Settings->buildLifetime);
+        if (World == nullptr || !World->Habitat.On || Settings->buildHeat <= 0.0f) return life;
+        float t = World->Habitat.TemperatureAt(*World, NestEntrance);
+        life *= math::pow(Settings->buildHeat, (25.0f - math::clamp(t, 0.0f, 45.0f)) / 10.0f) * (0.75f + 0.5f * math::saturate(Settings->habitat.airHumidity));
+        return math::max(60.0f, life);
     }
 
     /// Nach den Ticks (Jobs fertig): Grab-Stopp nachführen (Toffin et al. 2009). Die Kolonie gräbt Gänge, bis das

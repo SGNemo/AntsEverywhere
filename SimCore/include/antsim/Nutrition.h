@@ -73,7 +73,11 @@ namespace AntSim
         static constexpr int QueenFeeds = 5;
         static constexpr int Grooms = 6;
         static constexpr int GroomTicks = 7;
-        static constexpr int Count = 8;
+        static constexpr int ProteinIn = 8;     // Eiweiß ins Nest geholt (Beute, Läuse), µg je Handlung (ungebucht)
+        static constexpr int ProteinLarva = 9;  // an Larven verfüttert, µg
+        static constexpr int ProteinQueen = 10; // an die Königin weitergegeben, µg
+        static constexpr int ProteinPupa = 11;  // aus Puppen-Flüssigkeit, µg
+        static constexpr int Count = 12;
     };
 
     /// Werte für den Job (aus FoodSettings).

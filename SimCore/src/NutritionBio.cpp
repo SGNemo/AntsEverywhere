@@ -255,7 +255,7 @@ namespace AntSim
                     bool otherSugar = habitat->Item(HabitatItem::SugarWater).amount > 0.01f;
                     if (protein[i] < 0.5f * p.preyLoad && habitat->WantsToEat(f.rng, otherSugar, book))
                     {
-                        protein[i] += habitat->EatAphid(k); // Laus fressen: Eiweiß
+                        { float got = habitat->EatAphid(k); protein[i] += got; stats[FoodStat::ProteinIn] += (int)(1000.0f * got + 0.5f); } // Laus fressen: Eiweiß
                         f.cooldown = 2.0f;
                         food[i] = f;
                         stats[FoodStat::Drinks]++;
@@ -310,7 +310,7 @@ namespace AntSim
             int held = habitat->Hold(f.partner - DrinkPrey);
             if (held == 0) end = true;                                                     // losgerissen
             else if (held == 1) { end = false; f.timer = math::max(f.timer, 0.3f * p.preyTime); } // wehrt sich noch
-            else if (end) protein[i] += habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad);
+            else if (end) { float got = habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad); protein[i] += got; stats[FoodStat::ProteinIn] += (int)(1000.0f * got + 0.5f); }
         }
         else if (f.partner >= DrinkAphid)
         {
@@ -339,5 +339,6 @@ namespace AntSim
         if (ants[receiver].state == AntState::Queen) moved = math::clamp(p.queenProteinFull - protein[receiver], 0.0f, protein[donor]); // sie nimmt, was ihr fehlt
         protein[donor] -= moved;
         protein[receiver] += moved;
+        if (ants[receiver].state == AntState::Queen) stats[FoodStat::ProteinQueen] += (int)(1000.0f * moved + 0.5f);
     }
 }

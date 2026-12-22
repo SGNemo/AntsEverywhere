@@ -89,6 +89,8 @@ namespace AntSim
         NativeArray<Brood> brood;          // [ReadOnly]
 
         NativeArray<byte> cells;           // [ReadOnly]
+        NativeArray<byte> fill;            // [ReadOnly] Füllstand je Zelle in Ladungen
+        float stickMoisture = 0.25f;       // ab dieser Feuchte kleben lose Krümel (Bodensystem)
         NativeArray<int> crowd;            // [ReadOnly]
         NativeArray<float4> chambers;      // [ReadOnly]
         NativeArray<float4> shapes;        // [ReadOnly]

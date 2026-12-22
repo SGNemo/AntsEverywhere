@@ -117,7 +117,7 @@ namespace AntSim
             float f = math::saturate(ageDays / math::max(1.0f, s.ageFull));
             if (BroodTask(t)) return 0.5f + 1.5f * f;
             if (OutsideTask(t)) return 2.0f - 1.5f * f;
-            if (t == Task::Dig || t == Task::Haul) return 1.8f - 1.1f * f;
+            if (t == Task::Dig || t == Task::Haul) return 2.6f - 2.0f * f; // Junge graben selten (19 %), Alte oft (82 %)
             return 1.0f;
         }
 

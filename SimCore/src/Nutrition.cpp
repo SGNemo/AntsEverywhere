@@ -270,6 +270,7 @@ namespace AntSim
                     if (got > 0.0f) cropMolar[i] = (f.crop * cropMolar[i] + got * 0.1f) / (f.crop + got);
                     f.crop += got;
                     protein[i] += p.pupaFluidProtein;
+                    stats[FoodStat::ProteinPupa] += (int)(1000.0f * p.pupaFluidProtein + 0.5f);
                     end = true;
                 }
                 break;
@@ -596,9 +597,11 @@ namespace AntSim
         {
             // Eiweiß gleich zu Beginn (Beutestück/Futtertropfen), mit book gebucht; ohne Eiweißquelle zählt der Kropfinhalt
             float bite = HasProtein() ? math::min(p.larvaBite, protein[i]) : p.larvaBite * meal / p.larvaSip;
-            if (HasProtein()) protein[i] -= bite;
+            if (HasProtein()) { protein[i] -= bite; stats[FoodStat::ProteinLarva] += (int)(1000.0f * bite + 0.5f); }
             float sugar = HasProtein() ? p.larvaSugarShare * p.larvaBite * meal / p.larvaSip : 0.0f; // Kropfinhalt allein
-            larvaFood[best] = math::min(1.0f, larvaFood[best] + math::max(bite, sugar) * book / p.larvaProtein);
+            // Gebucht: ein Bissen zählt book-fach. Der Vorrat darf dann bis book reichen (sonst verfiele bei Z 1000 fast alles,
+            // weil eine Larve nur alle paar Kolonietage drankommt); das Wachstum liest höchstens 0,4 (ColonyYear)
+            larvaFood[best] = math::min(math::max(1.0f, book), larvaFood[best] + math::max(bite, sugar) * book / p.larvaProtein);
         }
         food[i] = f;
         stats[FoodStat::LarvaFeeds]++;
