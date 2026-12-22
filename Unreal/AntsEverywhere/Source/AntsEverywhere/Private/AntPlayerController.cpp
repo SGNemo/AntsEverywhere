@@ -105,7 +105,7 @@ public:
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[Button(TEXT("Bedienfeld ein-/ausklappen (Tab)"), [this] { PC->bCollapsed = !PC->bCollapsed; })]
-					+ SVerticalBox::Slot().AutoHeight()
+					+ SVerticalBox::Slot().FillHeight(1.f) // höchstens bis zum Bildrand, der Rest scrollt
 					[
 						SNew(SBox).Visibility_Lambda([this] { return PC.IsValid() && PC->bCollapsed ? EVisibility::Collapsed : EVisibility::Visible; })
 						[
