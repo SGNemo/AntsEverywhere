@@ -36,7 +36,8 @@ namespace
 			}
 		}
 
-		/// Umlaufrichtung so wählen, dass die Fläche in Richtung ihrer Normalen sichtbar ist (gleiche Regel wie der Sand).
+		/// Umlaufrichtung so wählen, dass die Fläche von der Seite ihrer Normalen sichtbar ist: In Unreal zeigt
+		/// Cross(B - A, C - A) dafür GEGEN die Normale (andersherum sieht man nur die Rückseiten durch das Glas hindurch).
 		void Quad(int32 F)
 		{
 			Triangle(F, F + 1, F + 3);
@@ -46,7 +47,7 @@ namespace
 		{
 			const FVector X = FVector::CrossProduct(V[B] - V[A], V[C] - V[A]);
 			if (X.SizeSquared() < 1e-14f) return; // an der Achse fallen Ecken zusammen
-			const bool bTurn = FVector::DotProduct(X, N[A] + N[B] + N[C]) < 0.f;
+			const bool bTurn = FVector::DotProduct(X, N[A] + N[B] + N[C]) > 0.f;
 			Tri.Add(A); Tri.Add(bTurn ? C : B); Tri.Add(bTurn ? B : C);
 		}
 
