@@ -124,6 +124,7 @@ namespace AntSim
         chunkAirLayers = NativeArray<uint>(g.ChunkCount());
         HeightMap = NativeArray<int>(g.ColumnCount());
         InitialHeight = NativeArray<int>(g.ColumnCount());
+        StartSurface = NativeArray<float>(g.ColumnCount());
         Stats = NativeArray<int>(SoilStat::Count);
         statSum = NativeArray<double>(2);
         Generate();
@@ -142,6 +143,7 @@ namespace AntSim
             // sanft gewelltes Gelände (±5 mm)
             float n = 0.5f * noise::cnoise(float2(x * 0.025f + 3.1f, z * 0.025f + 7.3f));
             int h = math::clamp(s->soilHeight + (int)math::round(n * 10.0f), 1, g.size.y - 20);
+            StartSurface[x + g.size.x * z] = math::clamp((float)s->soilHeight + n * 10.0f, 1.0f, (float)(g.size.y - 20));
             float m = math::saturate(s->startMoisture); // überall gleich feucht
             for (int y = 0; y < h; y++)
             {
@@ -367,6 +369,7 @@ namespace AntSim
         if (ChunkLayers.IsCreated()) ChunkLayers.Dispose();
         if (HeightMap.IsCreated()) HeightMap.Dispose();
         if (InitialHeight.IsCreated()) InitialHeight.Dispose();
+        if (StartSurface.IsCreated()) StartSurface.Dispose();
         if (Stats.IsCreated()) Stats.Dispose();
         if (statSum.IsCreated()) statSum.Dispose();
     }

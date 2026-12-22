@@ -25,6 +25,9 @@ namespace AntSim
         NativeArray<float> moisture;
         /// Optional: Füllstand je Zelle (Soil.Fill). Teilgefüllte Zellen werden kleiner gezeichnet.
         NativeArray<byte> fill;
+        /// Optional: genaue Starthöhe je Säule (Soil.StartSurface). Unberührte Oberfläche wird dann glatt statt in
+        /// 1-mm-Stufen gezeichnet (nur Darstellung, die Simulation bleibt auf ganzen Zellen).
+        NativeArray<float> startSurface;
 
         NativeArray<float3> vertices;
         NativeArray<float3> normals;
@@ -48,6 +51,8 @@ namespace AntSim
         bool Solid(int3 p) const;
         /// Fest oder nicht, ohne Schnitt; außerhalb: Glas wie die nächste Zelle, oben Luft.
         float Raw(int3 p) const;
+        /// Säule (x, z) oben noch wie beim Start? Dann genaue Höhe H und gerundete Höhe h.
+        bool StartTop(int x, int z, float& H, int& h) const;
         /// Dichte an einem Gitterpunkt: fest = 0,5..1, leer = 0..0,5 (Oberfläche liegt bei 0,5).
         float Density(int3 p) const;
         int DensityIndex(int3 p) const;
