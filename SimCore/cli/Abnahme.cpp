@@ -452,6 +452,9 @@ namespace
         {
             const Toilet& q = w.Hygiene.Toilets[t];
             if (q.uses == 0) continue;
+            bool same = false; // zwei auf derselben Stelle sind eine
+            for (int u = 0; u < t; u++) same = same || (w.Hygiene.Toilets[u].uses > 0 && math::cmax(math::abs(w.Hygiene.Toilets[u].cell - q.cell)) < 4);
+            if (same) continue;
             used++; if (q.walls >= 3) corner++;
         }
         Row r; r.nr = 16;

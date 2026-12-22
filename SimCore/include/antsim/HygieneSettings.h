@@ -11,6 +11,7 @@ namespace AntSim
         // Toiletten (Czaczkes 2015: 1–4 Kotflecken je Nest, fast immer in Kammerecken)
         int toiletMax = 4;              // höchstens so viele Toiletten je Nest
         float toiletSpacing = 120.0f;   // erst wenn die nächste weiter weg ist (Schritte), entsteht eine neue
+        float toiletLeave = 0.5f;       // liegt so lange (Kolonietage) Brut daneben, wird sie aufgegeben (Annahme)
         float gutMeal = 0.3f;           // nach so viel verdautem Futter (Anteil des Kropfs) muss eine Ameise
         float toiletPause = 4.0f;       // Dauer in s
         // Tote (Diez 2013, Myrmica rubra): Anteil der Leichen, die als tot erkannt werden

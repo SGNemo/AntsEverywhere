@@ -787,7 +787,7 @@ namespace AntSim
         for (int i = 0; i < n; i++)
         {
             byte s = ants[i].state;
-            if (s != AntState::Explore && s != AntState::Carry) { if (track) touched[i] = -1; continue; }
+            if (all ? s == AntState::Unborn : s != AntState::Explore && s != AntState::Carry) { if (track) touched[i] = -1; continue; }
             int k = crowdGrid.Index(ants[i].cell);
             crowd[k] = crowd[k] + 1;
             if (track) touched[i] = k;

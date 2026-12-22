@@ -331,6 +331,8 @@ namespace AntSim
         NativeArray<AntGait> Gait;
         /// Tempo-Faktor je Ameise für AntDecideJob (0 = steht, 1 = normal).
         NativeArray<float> Speed;
+        /// Alle Ameisen je 4-mm-Zelle, auch ruhende (für Begegnungen; AntSystem::Crowd zählt nur Grabende und Tragende).
+        NativeArray<int> Nearby, NearbyTouched;
         /// Verkehr: Ameisen je 2-mm-Feld (Traffic.h), einmal je Tick nach dem Gang gezählt. AntDecideJob liest es.
         AntSim::TrafficGrid TrafficGrid{};
         NativeArray<byte> Traffic;
