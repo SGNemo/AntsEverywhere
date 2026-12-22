@@ -404,6 +404,7 @@ namespace
                     "FettI", "FettS", "Wass", "rF", "Kropf", "Sätt", "Eiw", "LarvF", "Trink", "Diät", "tHu", "tDu");
         for (long long done = 0; done < total; done += every)
         {
+            if (hunger) w.Habitat.Keeper(KeeperAction::Water, 1.0f); // Hungerprobe: Wasser bleibt voll (Studien-Dokument: nur Futter fehlt)
             w.Step((int)std::min(every, total - done));
             double sum[2] = {0, 0}, fat[2] = {0, 0}, hum = 0, pupaSips = 0, water = 0, crop = 0, res = 0, prot = 0; int cnt[2] = {0, 0}, all = 0;
             for (int i = 0; i < n; i++)
@@ -425,6 +426,31 @@ namespace
                         all ? crop / all : 0.0, all ? res / all : 0.0, all ? prot / all : 0.0, nl ? lf / nl : 0.0, w.Motion.Food.Stats[FoodStat::Drinks], w.Year.DietRatio, w.Year.DeadHunger, w.Year.DeadThirst);
             (void)sum;
             pupaTotal += pupaSips;
+            if (std::getenv("ANTSIM_OUTSTATES"))
+            {
+                int st[8] = {0}, task[32] = {0};
+                for (int i = 0; i < n; i++)
+                {
+                    const Ant& a = w.Ants.Ants[i];
+                    if (a.state == AntState::Unborn || a.state == AntState::Queen || !AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell)) continue;
+                    st[a.state & 7]++;
+                    if (w.Ants.TaskState.Length() > i) task[w.Ants.TaskState[i].task & 31]++;
+                }
+                static std::vector<int> streak; streak.resize(n, 0);
+                int longE = 0, maxS = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    const Ant& a = w.Ants.Ants[i];
+                    bool e = a.state == AntState::Explore && AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell);
+                    streak[i] = e ? streak[i] + 1 : 0;
+                    if (streak[i] >= 2) longE++;
+                    maxS = std::max(maxS, streak[i]);
+                }
+                std::printf("        E draußen seit >=2 Proben: %d (längste %d Proben à 5 min)\n", longE, maxS);
+                std::printf("        draußen nach Zustand E%d C%d R%d F%d B%d L%d | Aufgabe", st[0], st[1], st[3], st[5], st[6], st[7]);
+                for (int t = 0; t < 32; t++) if (task[t]) std::printf(" %d:%d", t, task[t]);
+                std::printf("\n");
+            }
         }
         // Verbrauch je Tier und Kolonietag (nur in der Hungerprobe eindeutig: kein Zufluss)
         double days = std::max(1e-6, w.Clock.day - day0);
