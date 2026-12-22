@@ -32,7 +32,8 @@ namespace AntSim
         float foundingLay = 3.5f;      // Eier je Tag in der Gründung
         float firstEggDays = 4.0f;     // Tage vom Eingraben bis zum ersten Ei
         float queenReserve = 12.5f;    // mg Reserve in der Gründung (27,6 -> 15,1 mg)
-        float naniticCost = 0.6f;      // mg Reserve je Gründungs-Arbeiterin
+        float reserveSpread = 0.4f;    // Königinnen gründen mit verschieden viel Reserve: × exp(±das), gleichverteilt (Annahme, Kolonien streuen 18 ± 8)
+        float naniticCost = 0.85f;      // mg Reserve je Gründungs-Arbeiterin (angepasst: 18 Arbeiterinnen nach dem 1. Winter)
         float eggMeal = 0.05f;         // mg Reserve je gefressenem eigenem Ei (Notfall in der Gründung, Annahme)
         float aloneReserve = 5.0f;     // mg Reserve, mit der eine Königin ohne Arbeiterinnen wieder selbst Brut pflegt (Annahme)
         float normalWorkers = 75.0f;   // ab so vielen Arbeiterinnen schlüpfen normal große Tiere (Kramer 2016)

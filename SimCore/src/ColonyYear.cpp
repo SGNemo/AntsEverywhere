@@ -57,6 +57,12 @@ namespace AntSim
         return 0.67f * math::exp(u * math::log(1.44f / 0.67f));
     }
 
+    float YearRules::FoundingReserve(const YearSettings& s, uint seed)
+    {
+        float u = (float)(math::hash(uint2(seed, 0x2f6b1a35u)) % 10000u) / 5000.0f - 1.0f;
+        return s.queenReserve * math::exp(u * math::max(0.0f, s.reserveSpread));
+    }
+
     float YearRules::HatchSize(const YearSettings& s, float nanitic, int workers, float fed)
     {
         float colony = math::lerp(nanitic, 1.0f, math::saturate((float)workers / math::max(1.0f, s.normalWorkers)));
@@ -254,7 +260,7 @@ namespace AntSim
         {
             Q[k] = Queen();
             if (k + 2 > s.founders) continue;
-            Q[k].alive = 1; Q[k].reserve = s.queenReserve;
+            Q[k].alive = 1; Q[k].reserve = YearRules::FoundingReserve(s, seed + 7919u * (uint)(k + 1));
             Q[k].fertility = YearRules::Fertility(seed + 7919u * (uint)(k + 1));
         }
     }
@@ -315,7 +321,7 @@ namespace AntSim
         S = s;
         Clock = SeasonClock{};
         Clock.founding = 1;
-        Clock.reserve = s.queenReserve;
+        Clock.reserve = YearRules::FoundingReserve(s, seed);
         Clock.meanTemp = s.summerTemp;
         Day = flightDay;
         Fertility = s.founderFertility > 0.0f ? s.founderFertility : YearRules::Fertility(seed);
@@ -878,6 +884,15 @@ namespace AntSim
         NativeArray<byte> rest = w.Motion.Food.LarvaRest;
         bool pupate = YearRules::MayPupate(s, Clock);
         float care = Clock.founding ? (Others.Fed(Clock) ? 1.0f : 0.0f) : YearRules::LarvaCare(s, alive, larvae);
+        if (foodOn && !Clock.founding && care < 1.0f)
+        {
+            // Die Pflege reicht für larvaePerWorker Larven je Arbeiterin. Sie kommt denen zugute, die Futter haben: Hungrige
+            // wachsen ohnehin nicht, und sonst zählte der Mangel doppelt (kleine Nester zogen monatelang kaum eine Larve fertig)
+            float growing = 0.0f;
+            for (int b = 0; b < items.Length(); b++)
+                if (items[b].stage == AntSim::Brood::Larva && Brood[b].dormant == 0) growing += math::saturate(larvaFood[b] / 0.4f);
+            care = math::saturate(s.larvaePerWorker * (float)alive / math::max(1.0f, growing));
+        }
         bool eat = YearRules::EatsEgg(s, Clock, w.Ants.Stats[AntStat::Eggs], larvae, days, rng);
         for (int b = 0; b < items.Length(); b++)
         {
