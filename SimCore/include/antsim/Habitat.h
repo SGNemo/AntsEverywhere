@@ -156,13 +156,15 @@ namespace AntSim
         int shape = 0;       // DecoShape
         int3 cell;           // Mitte; y = Bodenhöhe (erste freie Zelle), auf der die Form sitzt
         float radius = 0;    // größte Ausdehnung um die Mitte (Zellen)
+        float2 slope;        // Zweige liegen am Hang an: Höhe (Zellen) je Zelle in x und z
     };
     struct DecoShape
     {
         static constexpr int StonePlate = 0, StoneGrey = 1, StoneBrown = 2;
         static constexpr int PebbleA = 3, PebbleB = 4, PebbleC = 5, PebbleD = 6;
         static constexpr int BarkA = 7, BarkB = 8;
-        static constexpr int Count = 9;
+        static constexpr int TwigA = 9, TwigB = 10, TwigC = 11, TwigD = 12, TwigE = 13;
+        static constexpr int Count = 14;
     };
 
     struct HabitatStat
@@ -203,7 +205,9 @@ namespace AntSim
         NativeArray<InsectBody> Insects;      // zu PreyItems, nur Darstellung
         float InsectTime = 0;                 // s Anzeigezeit (kleine Bewegungen)
         float PreyWanted = 1.0f;              // 0..1 Eiweißhunger der Kolonie (setzt Foraging)
-        std::vector<DecoItem> Deco;           // Steine und Rinden (decoOn), fest gesetzt
+        std::vector<DecoItem> Deco;           // Steine, Rinden und Zweige (decoOn), fest gesetzt
+        std::vector<DecoBody> DecoBodies;     // dieselben als Abstandsfeld für die Körper der Ameisen
+        int DecoVersion = 0;                  // zählt bei jedem Aufbau hoch
         /// Je Spalte (x + sizeX·z): 0 = begehbar, sonst Höhe der Flüssigkeit (erste freie Zelle darüber).
         NativeArray<int> Liquid;
         /// Bodentemperatur je Wärmezelle (hx + hs.x · (hy + hs.y · hz)).

@@ -525,6 +525,7 @@ namespace
         double antSum = 0, soilSum = 0, broodSum = 0;
         float antMax = 0, soilMax = 0, broodMax = 0;
         int nearItem = 0, itemHit = 0; double itemSum = 0; float itemMax = 0;
+        int nearDeco = 0, decoHit = 0; double decoSum = 0, decoGap = 0; float decoMax = 0;
     };
 
     void Measure(SimWorld& w, const SoilSdf& exact, Clip& c)
@@ -603,6 +604,7 @@ namespace
         {
             if (!valid[i]) continue;
             float deep = 0; bool close = false;
+            float decoDeep = -9.0f; bool onDeco = false; // Steine, Rinde, Zweige: größte Eindringtiefe, negativ = Luft darunter
             for (int k = 0; k < 3; k++)
                 for (int t = 0; t <= 4; t++)
                 {
@@ -614,7 +616,21 @@ namespace
                         if (d < 0.2f) close = true;
                         deep = std::max(deep, q.r - d);
                     }
+                    for (const DecoBody& b : w.Habitat.DecoBodies)
+                    {
+                        float d;
+                        if (!b.Distance(u, d, nq)) continue;
+                        if (d * gi.cell < 0.1f) onDeco = true;
+                        decoDeep = std::max(decoDeep, q.r - d * gi.cell);
+                    }
                 }
+            if (onDeco)
+            {
+                c.nearDeco++;
+                if (decoDeep > tol) { c.decoHit++; c.decoSum += decoDeep; }
+                c.decoGap += std::max(0.0f, -decoDeep);
+                c.decoMax = std::max(c.decoMax, decoDeep);
+            }
             if (!close) continue;
             c.nearItem++;
             if (deep > tol) { c.itemHit++; c.itemSum += deep; }
@@ -675,6 +691,7 @@ namespace
         std::printf("  im Sand/Glas:       %5.1f %% (mittel %.2f mm, max %.2f mm)\n", 100.0 * c.soilHit / na, c.soilHit ? 10.0 * c.soilSum / c.soilHit : 0.0, 10.0 * c.soilMax);
         std::printf("  in Brut:            %5.1f %% (mittel %.2f mm, max %.2f mm)\n", 100.0 * c.broodHit / na, c.broodHit ? 10.0 * c.broodSum / c.broodHit : 0.0, 10.0 * c.broodMax);
         std::printf("  in Teller/Schale/Stängel: %d von %d nahen (mittel %.2f mm, max %.2f mm)\n", c.itemHit, c.nearItem, c.itemHit ? 10.0 * c.itemSum / c.itemHit : 0.0, 10.0 * c.itemMax);
+        std::printf("  in Stein/Rinde/Zweig: %d von %d nahen (mittel %.2f mm, max %.2f mm), Luft darunter im Mittel %.2f mm\n", c.decoHit, c.nearDeco, c.decoHit ? 10.0 * c.decoSum / c.decoHit : 0.0, 10.0 * c.decoMax, c.nearDeco ? 10.0 * c.decoGap / c.nearDeco : 0.0);
         std::printf("  Zeit je Frame: Körper %.2f ms (max %.2f), Beine/Fühler (alle) %.2f ms\n", msBodies / measured, msMax, msRig / measured);
         if (o.profile) std::printf("  Abstandsfeld: %.2f Chunks je Frame neu (von %d)\n", (double)sdfChunks / measured, w.Soil.Grid.ChunkCount());
         if (o.profile)
