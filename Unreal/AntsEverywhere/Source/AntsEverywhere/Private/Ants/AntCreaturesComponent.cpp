@@ -161,7 +161,12 @@ void UAntCreaturesComponent::EnsureBuilt()
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCanEverAffectNavigation(false);
-		C->SetCastShadow(bCastShadows && Part != AntVis::Part::Honey && Part != AntVis::Part::Wings && Part != AntVis::Part::FlyWing);
+		// keine Schatten für Teile, deren Schatten man nicht sieht (unter Kopf/Körper oder flach am Boden):
+		// spart je Schatten-Kaskade einen Zeichenaufruf
+		const bool bNoShadow = Part == AntVis::Part::Honey || Part == AntVis::Part::Wings || Part == AntVis::Part::FlyWing
+			|| Part == AntVis::Part::MandibleL || Part == AntVis::Part::MandibleR || Part == AntVis::Part::Petiole
+			|| Part == AntVis::Part::Feces || Part == AntVis::Part::Mold || Part == AntVis::Part::Tiny;
+		C->SetCastShadow(bCastShadows && !bNoShadow);
 		C->NumCustomDataFloats = 4;
 		UMaterialInterface* Mat = nullptr;
 		switch (AntVis::MaterialGroup(Part))
@@ -193,6 +198,23 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	if (!C || !Frame) return;
 	const std::vector<AntVis::Inst>& L = Frame->list[PartIndex];
 	const int32 Need = (int32)L.size();
+
+	// Leere Teile ausblenden: eine Komponente mit versteckten Instanzen kostet sonst je Bild Zeichenaufrufe
+	// (Bild und jede Schatten-Kaskade) und Hochladen der Lagen. Erst nach 30 leeren Bildern, damit kurz
+	// verschwindende Teile (getragene Krümel) nicht ständig den Render-Zustand neu aufbauen.
+	if (Need == 0)
+	{
+		if (++St.EmptyFrames >= 30)
+		{
+			if (C->IsVisible()) C->SetVisibility(false);
+			return; // St.Used bleibt: beim Wiedereinblenden werden die alten Instanzen versteckt
+		}
+	}
+	else
+	{
+		St.EmptyFrames = 0;
+		if (!C->IsVisible()) C->SetVisibility(true);
+	}
 
 	// Wachsen in Stufen (×1,5), damit nicht jedes Bild Instanzen angelegt werden
 	if (Need > St.Capacity)

@@ -452,6 +452,9 @@ namespace
         {
             const Toilet& q = w.Hygiene.Toilets[t];
             if (q.uses == 0) continue;
+            bool same = false; // zwei auf derselben Stelle sind eine
+            for (int u = 0; u < t; u++) same = same || (w.Hygiene.Toilets[u].uses > 0 && math::cmax(math::abs(w.Hygiene.Toilets[u].cell - q.cell)) < 4);
+            if (same) continue;
             used++; if (q.walls >= 3) corner++;
         }
         Row r; r.nr = 16;
@@ -708,6 +711,222 @@ namespace
         return rows;
     }
 
+    // ---------------------------------------------------------------- Versuche "jahr8/9/12/13/14" (Jahrestests im laufenden Spiel)
+    // Wie bei 10 und 11: dieselbe Frage, aber in der laufenden Welt mit Ameisen statt in der Bilanz (Prüfung brut.md Nr. 6).
+    // Wärme kommt aus der festen Umgebung (roomTemp, Nachtabsenkung roomSwing, Lampe heatTemp); gemeldet wird, was die
+    // Königin tatsächlich im Mittel hatte (Year.Clock.meanTemp). Zeitraffer meist 1000 (Wachstum bis 1000 fast gleich, Paket J).
+    using KV = std::vector<std::pair<std::string, std::string>>;
+    KV Climate(double t, double swing = 0) { return {{"roomTemp", Fmt("%g", t)}, {"roomSwing", Fmt("%g", swing)}, {"heatTemp", Fmt("%g", t)}}; } // t am Tag, nachts t - swing
+    KV Join(KV a, const KV& b) { a.insert(a.end(), b.begin(), b.end()); return a; }
+
+    int Workers(const SimWorld& w)
+    {
+        int n = 0;
+        for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state != AntState::Unborn && w.Bio[i].alive != 0) n++;
+        return n;
+    }
+
+    // Test 8: Ei bis Arbeiterin. Jedes Brut-Fach wird verfolgt: neues Ei (Fach war leer) bis Puppe verschwindet = Schlupf.
+    struct BroodTime { std::vector<float> days; int eggs = 0, hatched = 0; float temp = 0; };
+
+    BroodTime BroodRun(const Opt& o, double temp, double days)
+    {
+        Lab L(o, Fmt("brut%.0f", temp).c_str(), Join({{"timeLapse", "1000"}}, Climate(temp)));
+        SimWorld& w = L.w;
+        w.Step(1);
+        BroodTime r;
+        int n = w.Ants.BroodItems.Length();
+        std::vector<byte> stage(n);
+        std::vector<double> laid(n, -1.0);
+        for (int b = 0; b < n; b++) stage[b] = w.Ants.BroodItems[b].stage;
+        double day0 = w.Clock.day, tsum = 0; long long tn = 0;
+        while (w.Clock.day - day0 < days)
+        {
+            w.Step(20);
+            tsum += w.Year.Clock.meanTemp; tn++;
+            for (int b = 0; b < n; b++)
+            {
+                byte now = w.Ants.BroodItems[b].stage;
+                if (now == stage[b]) continue;
+                // nur die Eier der ersten 15 Tage verfolgen (Kohorte), damit lange Entwicklungen nicht abgeschnitten werden
+                if (stage[b] == AntSim::Brood::None && now == AntSim::Brood::Egg) { if (w.Clock.day - day0 < 15.0) { laid[b] = w.Clock.day; r.eggs++; } }
+                else if (stage[b] == AntSim::Brood::Pupa && now == AntSim::Brood::None)
+                {
+                    r.hatched++;
+                    if (laid[b] >= 0) r.days.push_back((float)(w.Clock.day - laid[b]));
+                    laid[b] = -1;
+                }
+                else if (now == AntSim::Brood::None) laid[b] = -1; // Ei oder Larve verloren
+                stage[b] = now;
+            }
+        }
+        r.temp = tn ? (float)(tsum / tn) : 0.0f;
+        std::sort(r.days.begin(), r.days.end());
+        return r;
+    }
+
+    std::vector<Row> RunJahr8(const Opt& o, const std::vector<int>&)
+    {
+        BroodTime a = BroodRun(o, 25, 90), b = BroodRun(o, 20, 150), c = BroodRun(o, 15, 76);
+        auto med = [](const BroodTime& x) { return x.days.empty() ? -1.0f : x.days[x.days.size() / 2]; };
+        float m25 = med(a), m20 = med(b);
+        Row r; r.nr = 108;
+        auto one = [&](const BroodTime& x, float m, int d) {
+            return Fmt("von %.0f Eiern der ersten 15 d in %d d %d geschlüpft%s, Schlüpfe gesamt %d", (double)x.eggs, d, (int)x.days.size(),
+                       m >= 0 ? Fmt(" (Median %.1f d)", m).c_str() : "", x.hatched);
+        };
+        r.ist = Fmt("25 °C (Königin im Mittel %.1f °C): %s; 20 °C (%.1f °C): %s; 15 °C (%.1f °C): %d Eier, %d Schlüpfe in 76 d",
+                    a.temp, one(a, m25, 90).c_str(), b.temp, one(b, m20, 150).c_str(), c.temp, c.eggs, c.hatched);
+        r.note = "Simulation: Soll 37 / 74 d ± 10 % (Annahme), bei 15 °C kein Schlupf; Eier der ersten 15 Tage je Brut-Fach verfolgt, Z = 1000";
+        r.st = m25 >= 33.3f && m25 <= 40.7f && m20 >= 66.6f && m20 <= 81.4f && c.hatched == 0 ? St::Pass : St::Fail;
+        return {r};
+    }
+
+    // Test 9: von der Gründung bis nach dem 1. Winter (Winter wird wie im Spiel vorgespult); 2. Winter nur mit --full.
+    std::vector<Row> RunJahr9(const Opt& o, const std::vector<int>&)
+    {
+        Lab L(o, "wachstum", {{"startStage", "1"}, {"timeLapse", "1000"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        int winters = 0, need = o.full ? 2 : 1;
+        int after[2] = {-1, -1}, larvae[2] = {0, 0};
+        bool wasHib = false;
+        int skipped = w.Year.Skipped;
+        double day0 = w.Clock.day;
+        while (winters < need && w.Clock.day - day0 < 800)
+        {
+            w.Step(20);
+            bool hib = w.Year.Hibernating || w.Year.Skipped > skipped; // vorgespulter Winter liegt in einem Schritt
+            if (w.Year.Skipped > skipped) { skipped = w.Year.Skipped; wasHib = true; hib = false; }
+            if (wasHib && !hib) { after[winters] = Workers(w); larvae[winters] = w.Ants.Stats[AntStat::Larvae]; winters++; }
+            wasHib = hib;
+            if (!w.Year.QueenAlive() && Workers(w) == 0) break;
+        }
+        Row r; r.nr = 109;
+        r.ist = Fmt("nach dem 1. Winter %d Arbeiterinnen, %d Larven", after[0], larvae[0]);
+        if (o.full) r.ist += Fmt("; nach dem 2. Winter %d Arbeiterinnen", after[1]);
+        r.note = "Simulation: Gründung (startStage 1), Z = 1000, Winter vorgespult; Soll wie Bilanz 10–26 / 171–329";
+        if (!o.full) r.note += "; 2. Winter nur mit --full";
+        bool ok = after[0] >= 10 && after[0] <= 26 && (!o.full || (after[1] >= 171 && after[1] <= 329));
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
+    // Test 12 (nur --full): 200 frisch geschlüpfte Arbeiterinnen bei gutem Futter, wie lange leben sie?
+    std::vector<Row> RunJahr12(const Opt& o, const std::vector<int>&)
+    {
+        Row r; r.nr = 112;
+        if (!o.full) { r.st = St::Missing; r.ist = "–"; r.note = "Simulation nur mit --full (434 Kolonietage)"; return {r}; }
+        Lab L(o, "lebensdauer", Join({{"antCount", "200"}, {"startWorkers", "200"}, {"colonyGrows", "false"}, {"timeLapse", "1000"}}, Climate(25)));
+        SimWorld& w = L.w;
+        w.Step(1);
+        int n = w.Ants.Ants.Length();
+        std::vector<byte> cohort(n, 0);
+        int start = 0;
+        for (int i = 1; i < n; i++)
+            if (w.Ants.Ants[i].state != AntState::Unborn && w.Bio[i].alive != 0) { AntBio b = w.Bio[i]; b.ageDays = 0.0f; w.Bio[i] = b; cohort[i] = 1; start++; }
+        double day0 = w.Clock.day;
+        int at309 = -1, at434 = -1;
+        double lifeSum = 0; int deaths = 0;
+        while (w.Clock.day - day0 < 434)
+        {
+            w.Step(20);
+            for (int i = 1; i < n; i++)
+                if (cohort[i] == 1 && (w.Ants.Ants[i].state == AntState::Unborn || w.Bio[i].alive == 0)) { cohort[i] = 2; deaths++; lifeSum += w.Clock.day - day0; }
+            if (at309 < 0 && w.Clock.day - day0 >= 309) at309 = start - deaths;
+        }
+        at434 = start - deaths;
+        r.ist = Fmt("%d frische Arbeiterinnen (25 °C, Z = 1000): leben nach 309 d noch %d (%.0f %%), nach 434 d noch %d (%.0f %%)",
+                    start, at309, 100.0 * at309 / std::max(1, start), at434, 100.0 * at434 / std::max(1, start));
+        r.note = "Simulation: Median der Lebensdauer in 309–434 d, also nach 309 d ≥ 50 % am Leben, nach 434 d ≤ 50 % (Annahme Median ≈ Mittel)";
+        r.st = at309 * 2 >= start && at434 * 2 <= start ? St::Pass : St::Fail;
+        return {r};
+    }
+
+    // Test 13: 1 h bei 40 °C (Z = 1) und 2 Wochen 35/30 °C (Z = 1000), je 200 Arbeiterinnen.
+    struct HeatResult { int start = 0, dead = 0; bool queen = true; float temp = 0; };
+
+    HeatResult HeatRun(const Opt& o, const char* nm, double temp, double swing, const char* z, double days)
+    {
+        Lab L(o, nm, Join({{"antCount", "200"}, {"startWorkers", "200"}, {"colonyGrows", "false"}, {"timeLapse", z}}, Climate(temp, swing)));
+        SimWorld& w = L.w;
+        w.Step(1);
+        HeatResult r;
+        r.start = Workers(w);
+        double day0 = w.Clock.day, tsum = 0; long long tn = 0;
+        while (w.Clock.day - day0 < days) { w.Step(20); tsum += w.Year.Clock.meanTemp; tn++; }
+        r.dead = r.start - Workers(w);
+        r.queen = w.Year.QueenAlive();
+        r.temp = tn ? (float)(tsum / tn) : 0.0f;
+        return r;
+    }
+
+    std::vector<Row> RunJahr13(const Opt& o, const std::vector<int>&)
+    {
+        HeatResult a = HeatRun(o, "hitze40", 40, 0, "1", 1.0 / 24.0), b = HeatRun(o, "hitze35", 35, 5, "1000", 14);
+        double pa = 100.0 * a.dead / std::max(1, a.start), pb = 100.0 * b.dead / std::max(1, b.start);
+        Row r; r.nr = 113;
+        r.ist = Fmt("1 h Raum 40 °C (Königin im Mittel %.1f °C): %d/%d tot (%.0f %%); 2 Wochen 35/30 °C (%.1f °C): %d/%d tot (%.0f %%), Königin %s",
+                    a.temp, a.dead, a.start, pa, b.temp, b.dead, b.start, pb, b.queen ? "lebt" : "tot");
+        r.note = "Simulation: Soll wie Bilanz 17–21 % und 25–35 %; Raumtemperatur, der Boden erwärmt sich nach";
+        r.st = pa >= 17 && pa <= 21 && pb >= 25 && pb <= 35 ? St::Pass : St::Fail;
+        return {r};
+    }
+
+    // Test 14: Ende des Legeschubs; mit --full zusätzlich durchlebter Winter (skipWinter = false): neue Eier nach der
+    // Kälte und Dursttote im Winter (Prüfung brut.md Nr. 1: die Kolonie konnte im Winter ganz verdursten).
+    std::vector<Row> RunJahr14(const Opt& o, const std::vector<int>&)
+    {
+        KV sets = {{"timeLapse", "1000"}};
+        if (o.full) sets.push_back({"skipWinter", "false"});
+        Lab L(o, "jahresuhr", sets);
+        SimWorld& w = L.w;
+        w.Step(1);
+        const ColonyYear& y = w.Year;
+        int laid = y.EggsLaid, wave = -1;
+        float lastEggWaveDay = -1.0f;
+        double day0 = w.Clock.day, coldEnd = -1, firstEgg = -1;
+        int th0 = y.DeadThirst, before = -1, minWorkers = 1 << 30;
+        bool cooled = false;
+        while (w.Clock.day - day0 < (o.full ? 420 : 150))
+        {
+            w.Step(20);
+            bool egg = y.EggsLaid > laid;
+            laid = y.EggsLaid;
+            if (egg && wave < 0) wave = y.Clock.waveCount; // Schub des ersten Eis
+            if (y.Clock.waveCount == wave && egg && y.Clock.waveDay >= 0) lastEggWaveDay = y.Clock.waveDay;
+            if (!o.full)
+            {
+                if (wave >= 0 && (y.Clock.waveCount != wave || y.Clock.waveDay > w.Ants.Settings->year.layDays + 25.0f)) break;
+                continue;
+            }
+            // durchlebter Winter
+            // Startkolonie kommt gerade aus dem Winter: erst die nächste Winterruhe zählt
+            if (y.Hibernating && before < 0) before = Workers(w);
+            if (before < 0) continue;
+            minWorkers = std::min(minWorkers, Workers(w));
+            if (y.Hibernating) cooled = true;
+            if (cooled && coldEnd < 0 && !y.Hibernating && y.Clock.meanTemp > w.Ants.Settings->year.coldTemp) coldEnd = w.Clock.day;
+            if (coldEnd >= 0 && egg) { firstEgg = w.Clock.day; break; }
+            if (Workers(w) == 0) break;
+        }
+        Row r; r.nr = 114;
+        r.ist = Fmt("letztes Ei des Schubs an Schub-Tag %.0f", lastEggWaveDay);
+        bool ok = lastEggWaveDay >= 90 && lastEggWaveDay <= 135;
+        if (o.full)
+        {
+            double d = firstEgg >= 0 ? firstEgg - coldEnd : -1;
+            r.ist += Fmt("; durchlebter Winter: vorher %d Arbeiterinnen, am wenigsten %d, %d verdurstet; neue Eier %s nach der Kälte",
+                         before, minWorkers == (1 << 30) ? -1 : minWorkers, y.DeadThirst - th0, d >= 0 ? Fmt("%.0f d", d).c_str() : "keine");
+            ok = ok && d >= 7 && d <= 14;
+        }
+        r.note = "Simulation: Soll wie Bilanz, Schub-Tag 90–135";
+        r.note += o.full ? ", neue Eier 7–14 d nach Ende der Kälte (Königin über 12 °C); Winter durchlebt (skipWinter = false), Dursttote nur zur Info"
+                         : "; Winter und Neustart nur mit --full";
+        r.st = ok ? St::Pass : St::Fail;
+        return {r};
+    }
+
     // ---------------------------------------------------------------- Versuch "verkehr" (Test 17)
     // Nachbau von Dussutour 2004 als oben offener Gang: Zwischen Nesteingang und Zuckerschale steht eine Wand aus festen Zellen
     // (Solid) über die ganze Breite und Höhe des Terrariums. Durch sie führt ein Gang, der sich in zwei gleich lange Äste
@@ -840,7 +1059,7 @@ namespace
     using RunFn = std::vector<Row> (*)(const Opt&, const std::vector<int>&);
     const std::map<std::string, RunFn>& Runs()
     {
-        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}, {"verkehr", RunVerkehr}, {"quellen", RunQuellen}, {"lebend", RunLebend}};
+        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}, {"verkehr", RunVerkehr}, {"quellen", RunQuellen}, {"lebend", RunLebend}, {"jahr8", RunJahr8}, {"jahr9", RunJahr9}, {"jahr12", RunJahr12}, {"jahr13", RunJahr13}, {"jahr14", RunJahr14}};
         return r;
     }
 
@@ -945,7 +1164,9 @@ int Abnahme(int argc, char** argv)
             continue;
         }
         need[t.run].push_back(t.nr);
-        if (t.nr == 10 || t.nr == 11) need["lebend"].push_back(t.nr + 100); // zweite Messung im laufenden Spiel
+        // zweite Messung im laufenden Spiel (Ergebnis unter nr + 100, unten mit der Bilanz zusammengeführt)
+        if (t.nr == 10 || t.nr == 11) need["lebend"].push_back(t.nr + 100);
+        if (t.nr == 8 || t.nr == 9 || t.nr == 12 || t.nr == 13 || t.nr == 14) need["jahr" + std::to_string(t.nr)].push_back(t.nr + 100);
     }
 
     // Versuche als eigene Prozesse (parallel, jeder rechnet seriell); bei einem einzigen Versuch im Prozess selbst, parallel.
@@ -1028,8 +1249,8 @@ int Abnahme(int argc, char** argv)
         }
     }
     double secs = (Jobs::NowMs() - t0) / 1000.0;
-    // Tests 10, 11: Bilanz und laufende Simulation getrennt zeigen; bestanden nur, wenn beide bestehen
-    for (int nr : {10, 11})
+    // Jahrestests 8–14: Bilanz und laufende Simulation getrennt zeigen; bestanden nur, wenn beide bestehen (ohne --full fehlt 12 live)
+    for (int nr : {8, 9, 10, 11, 12, 13, 14})
     {
         if (!rows.count(nr) || !rows.count(nr + 100)) continue;
         Row& a = rows[nr];
@@ -1038,7 +1259,8 @@ int Abnahme(int argc, char** argv)
         auto word = [](St s) { return s == St::Pass ? "bestanden" : s == St::Fail ? "nicht bestanden" : "fehlt"; };
         a.ist = "Bilanz: " + a.ist + " · Simulation: " + b.ist;
         a.note = std::string("Bilanz ") + word(a.st) + ", Simulation " + word(b.st) + "; " + b.note + "; " + a.note;
-        a.st = a.st == St::Fail || b.st == St::Fail ? St::Fail : a.st == St::Missing || b.st == St::Missing ? St::Missing : St::Pass;
+        // Simulation nicht gerechnet (nur --full): Ergebnis der Bilanz bleibt
+        if (b.st != St::Missing) a.st = a.st == St::Fail || b.st == St::Fail ? St::Fail : a.st == St::Missing ? St::Missing : St::Pass;
     }
     for (auto& [nr, note] : offNote)
         if (rows.count(nr) && rows[nr].st != St::Missing)

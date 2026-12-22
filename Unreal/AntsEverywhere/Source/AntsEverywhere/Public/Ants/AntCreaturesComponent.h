@@ -85,6 +85,7 @@ private:
 		int32 Capacity = 0;   // so viele Instanzen hat die Komponente
 		int32 Used = 0;       // so viele waren im letzten Bild sichtbar
 		TArray<float> Custom; // letzte Instanz-Daten (4 je Instanz), nur Änderungen werden geschickt
+		int32 EmptyFrames = 0; // so viele Bilder in Folge ohne Instanz (ab 30 wird die Komponente ausgeblendet)
 	};
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> PartComponents;
