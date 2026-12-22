@@ -60,6 +60,7 @@ namespace AntSim
             int3 c = cell;
             if (c.x < 0) c = int3(rng.NextBool() ? 3 : g.size.x - 4, 0, rng.NextInt(3, g.size.z - 3));
             c.x = math::clamp(c.x, 1, g.size.x - 2); c.z = math::clamp(c.z, 1, g.size.z - 2);
+            if (g.Round()) c = g.PullIn(c);
             if (cell.x < 0 || !w.Soil.IsAir(c)) { c.y = 0; int top = g.size.y - 1; while (top > 0 && w.Soil.IsAir(int3(c.x, top, c.z))) top--; c.y = math::min(top + 1, g.size.y - 1); }
             Intruder in;
             in.state = Intruder::Wander;
@@ -485,7 +486,7 @@ namespace AntSim
         {
             float a = rng.NextFloat(0.0f, 6.2832f), r = rng.NextFloat(30.0f, 60.0f);
             int3 c = w.Ants.NestEntrance + int3((int)(r * math::cos(a)), 0, (int)(r * math::sin(a)));
-            if (c.x < 6 || c.z < 6 || c.x >= g.size.x - 6 || c.z >= g.size.z - 6 || g.Zone((float)c.x) != g.Zone((float)w.Ants.NestEntrance.x)) continue;
+            if (g.WallDist(c.x, c.z) < 6 || g.Zone((float)c.x) != g.Zone((float)w.Ants.NestEntrance.x)) continue;
             c.y = g.size.y - 1;
             while (c.y > 1 && walk.Air(c + int3(0, -1, 0))) c.y--;
             bool floor;

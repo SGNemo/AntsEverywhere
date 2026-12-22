@@ -29,3 +29,11 @@ die in einer anderen Ameise, im Sand/Glas oder in Brut stecken (ab 0,1 mm), und 
 `SimCore/build/antsim habitat` zeigt die Karte der festen Umgebung (Habitat.h: Zuckerwasser, Eiweiß, Wasser, Blattlauspflanze,
 Lampe, feuchte Seite, Abfallecke), den Tagesgang der Temperatur und prüft Läuse, Vorräte und die Eingriffe des Halters.
 Alles daran ist fest gesetzt (kein Seed). `--set habitatOn=0` rechnet ohne Umgebung wie früher.
+
+## Rundes Glas prüfen
+
+`--set roundGlass=1` (bei jedem Befehl) nimmt einen Glaszylinder mit gleicher Grundfläche und Höhe statt des Kastens
+(`GridInfo::CreateRound`; Spalten außerhalb gelten als Glas, wie die Lücke beim Anstecken).
+`SimCore/build/antsim rund [--seed N] [--hours H]` prüft: nichts geht durch die Wölbung, Sandbilanz, Mesh liegt glatt am
+Glas. Dazu ein Bild `rund_seedN.ppm`: abgerollte Glaswand (Mitte = vorne) und Blick von oben.
+Lagen als Anteil 0..1 rechnet `GridInfo::PlaceXZ` in Spalten um, `WallDist` gibt den Abstand zum Glas (rund und eckig).

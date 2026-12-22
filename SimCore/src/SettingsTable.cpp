@@ -17,6 +17,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "soil.sizeY") { soil.sizeY = std::atoi(v.c_str()); return true; }
     if (k == "soil.sizeZ") { soil.sizeZ = std::atoi(v.c_str()); return true; }
     if (k == "soil.soilHeight") { soil.soilHeight = std::atoi(v.c_str()); return true; }
+    if (k == "soil.roundGlass") { soil.roundGlass = B(v); return true; }
     if (k == "soil.startMoisture") { soil.startMoisture = (float)std::atof(v.c_str()); return true; }
     if (k == "soil.hillHeight") { soil.hillHeight = (float)std::atof(v.c_str()); return true; }
     if (k == "soil.collapseRate") { soil.collapseRate = (float)std::atof(v.c_str()); return true; }
@@ -551,6 +552,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "sizeY") { soil.sizeY = std::atoi(v.c_str()); return true; }
     if (k == "sizeZ") { soil.sizeZ = std::atoi(v.c_str()); return true; }
     if (k == "soilHeight") { soil.soilHeight = std::atoi(v.c_str()); return true; }
+    if (k == "roundGlass") { soil.roundGlass = B(v); return true; }
     if (k == "startMoisture") { soil.startMoisture = (float)std::atof(v.c_str()); return true; }
     if (k == "hillHeight") { soil.hillHeight = (float)std::atof(v.c_str()); return true; }
     if (k == "collapseRate") { soil.collapseRate = (float)std::atof(v.c_str()); return true; }
@@ -1086,6 +1088,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "soil.sizeY") { std::snprintf(b, sizeof b, "%d", soil.sizeY); out = b; return true; }
     if (k == "soil.sizeZ") { std::snprintf(b, sizeof b, "%d", soil.sizeZ); out = b; return true; }
     if (k == "soil.soilHeight") { std::snprintf(b, sizeof b, "%d", soil.soilHeight); out = b; return true; }
+    if (k == "soil.roundGlass") { std::snprintf(b, sizeof b, "%s", soil.roundGlass ? "true" : "false"); out = b; return true; }
     if (k == "soil.startMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.startMoisture); out = b; return true; }
     if (k == "soil.hillHeight") { std::snprintf(b, sizeof b, "%g", (double)soil.hillHeight); out = b; return true; }
     if (k == "soil.collapseRate") { std::snprintf(b, sizeof b, "%g", (double)soil.collapseRate); out = b; return true; }
@@ -1620,6 +1623,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "sizeY") { std::snprintf(b, sizeof b, "%d", soil.sizeY); out = b; return true; }
     if (k == "sizeZ") { std::snprintf(b, sizeof b, "%d", soil.sizeZ); out = b; return true; }
     if (k == "soilHeight") { std::snprintf(b, sizeof b, "%d", soil.soilHeight); out = b; return true; }
+    if (k == "roundGlass") { std::snprintf(b, sizeof b, "%s", soil.roundGlass ? "true" : "false"); out = b; return true; }
     if (k == "startMoisture") { std::snprintf(b, sizeof b, "%g", (double)soil.startMoisture); out = b; return true; }
     if (k == "hillHeight") { std::snprintf(b, sizeof b, "%g", (double)soil.hillHeight); out = b; return true; }
     if (k == "collapseRate") { std::snprintf(b, sizeof b, "%g", (double)soil.collapseRate); out = b; return true; }
@@ -2155,6 +2159,7 @@ std::vector<std::string> SettingNames()
         "soil.sizeY",
         "soil.sizeZ",
         "soil.soilHeight",
+        "soil.roundGlass",
         "soil.startMoisture",
         "soil.hillHeight",
         "soil.collapseRate",
@@ -2696,6 +2701,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "sizeY = " "%d" "\n", soil.sizeY); r += b;
     std::snprintf(b, sizeof b, "sizeZ = " "%d" "\n", soil.sizeZ); r += b;
     std::snprintf(b, sizeof b, "soilHeight = " "%d" "\n", soil.soilHeight); r += b;
+    std::snprintf(b, sizeof b, "roundGlass = " "%s" "\n", soil.roundGlass ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "startMoisture = " "%g" "\n", (double)soil.startMoisture); r += b;
     std::snprintf(b, sizeof b, "hillHeight = " "%g" "\n", (double)soil.hillHeight); r += b;
     std::snprintf(b, sizeof b, "collapseRate = " "%g" "\n", (double)soil.collapseRate); r += b;
