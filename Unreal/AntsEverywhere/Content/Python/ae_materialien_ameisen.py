@@ -203,12 +203,6 @@ def brood_material(h):
     cu.set_editor_property("additional_outputs", [_custom_output("Rough", F1), _custom_output("Sss", F1),
                                                   _custom_output("Sub", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
                                                   _custom_output("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
-    _inputs(h, m, cu, -800, False)
-    _xray(h, m, cu)
-    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(cu, "Sss", unreal.MaterialProperty.MP_OPACITY)
-    MEL.connect_material_property(h["const1"](m, 0.5, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
     try:
         lp = h["expr"](m, unreal.MaterialExpressionLocalPosition, -800, 580)
     except Exception as e:  # noqa: BLE001
@@ -216,6 +210,12 @@ def brood_material(h):
         lp = h["const3"](m, (0.0, 0.0, 0.0), -800, 580)
     if not MEL.connect_material_expressions(lp, "", cu, "LP"):
         h["warn"]("Brut-Material: Lage in der Form nicht verbunden")
+    _inputs(h, m, cu, -800, False)
+    _xray(h, m, cu)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "Sss", unreal.MaterialProperty.MP_OPACITY)
+    MEL.connect_material_property(h["const1"](m, 0.5, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.connect_material_property(cu, "Sub", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     return h["finish"](m)
 
