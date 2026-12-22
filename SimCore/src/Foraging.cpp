@@ -806,7 +806,7 @@ namespace AntSim
             {
                 // Heimgekehrt: regt Wartende in der Nähe an, mit oder ohne vorherige Fühlerkontakte (Mailleux 2010)
                 m.out = 0;
-                if (m.drank != 0 && m.want == ForageSource::Water && BroodDry > 0.0f) WetBroodRoom(w, s.waterLoad * math::max(1.0f, w.Clock.timeLapse));
+                if (m.drank != 0 && m.want == ForageSource::Water && BroodDry > 0.0f) WetBroodRoom(w, s.broodWater * math::max(1.0f, w.Clock.timeLapse));
                 if (m.drank == 0) Stats[ForageStat::Failed]++;
                 else if (m.satisfied != 0)
                     for (int j = 1; j < ants.Length(); j++)

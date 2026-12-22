@@ -216,7 +216,9 @@ namespace AntSim
             // Abnehmerin mit Futter trägt es zur Brut, auch wenn die Volle weg ist; zum Larvenfüttern braucht es Futter
             if (tk.task == Task::FoodRelay && fill >= ts.relayEmpty && distBrood[ci] != 0 && distBrood[ci] != Far) S = 1.0f;
             if (tk.task == Task::FeedLarvae && !HasFood(i, fill)) S = 0.0f;
-            if (a.rng.NextFloat() < 1.0f - math::exp(-ts.stopRate * checkSec) || (here && S <= 0.001f))
+            // Durst (Paket C): wer gräbt und durstig ist, hört auf, sobald sie nichts trägt, und geht trinken
+            bool thirsty = forage.on != 0 && forage.s.seekWater && bio.IsCreated() && bio[i].water < forage.s.thirst && a.state == AntState::Explore;
+            if (thirsty || a.rng.NextFloat() < 1.0f - math::exp(-ts.stopRate * checkSec) || (here && S <= 0.001f))
             {
                 tk.task = Task::Rest; tk.since = 0.0f;
                 if (a.state == AntState::Explore) a.state = AntState::Rest;

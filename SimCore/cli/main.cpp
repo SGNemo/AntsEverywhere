@@ -235,7 +235,7 @@ namespace
         std::vector<int> cnt(tg.Count(), 0);
         long long total = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
         long long every = (long long)(60.0 / SimWorld::TickSeconds);
-        double outside = 0, atWall = 0;
+        double outside = 0, atWall = 0, vIn = 0, vOut = 0; int vInN = 0, vOutN = 0;
         double samples = 0, over = 0, ratio = 0, tunnel = 0, tf = 0, tfN = 0, tMin = 1e9, tMax = -1e9;
         const GridInfo& g = w.Soil.Grid;
         TrafficParams tp;
@@ -255,7 +255,13 @@ namespace
                 tf += MotionParams::TempFactor(mp, t); tfN++;
                 tMin = std::min(tMin, (double)t); tMax = std::max(tMax, (double)t);
                 if (a.state == AntState::Rest) continue;
-                if (a.cell.y >= w.Soil.HeightMap[g.Column(a.cell)] - 1)
+                bool outNow = a.cell.y >= w.Soil.HeightMap[g.Column(a.cell)] - 1;
+                if (w.Motion.Speed.Length() > i && w.Motion.Speed[i] > 0.05f) // Lauftempo (laufende Tiere, ohne Sammel-Faktor)
+                {
+                    double v = 10.0 * s.ants.antSpeed * a.pace * w.Motion.Speed[i];
+                    if (outNow) { vOut += v; vOutN++; } else { vIn += v; vInN++; }
+                }
+                if (outNow)
                 {
                     outside++;
                     if (TrafficParams::AtWall(g, w.Soil.Cells, a.cell)) atWall++;
@@ -281,6 +287,7 @@ namespace
         std::printf("  in überfülltem Gangstück: %.1f %%   mittlere Belegung/Kapazität: %.2f\n", 100.0 * over / std::max(1.0, samples), ratio / std::max(1.0, samples));
         std::printf("  draußen an einer Wand: %.0f %% von %.0f Proben (Doc: einzeln 66 %%)\n", 100.0 * atWall / std::max(1.0, outside), outside);
         std::printf("  Temperatur %.1f–%.1f °C, mittlerer Tempo-Faktor %.2f\n", tMin, tMax, tf / std::max(1.0, tfN));
+        std::printf("  Lauftempo im Gang %.1f mm/s (%d Proben, Doc ruhig 7–8), draußen %.1f mm/s (%d Proben)\n", vIn / std::max(1, vInN), vInN, vOut / std::max(1, vOutN), vOutN);
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         return 0;
     }
@@ -316,8 +323,8 @@ namespace
         double day0 = w.Clock.day;
         for (int i = 0; i < n; i++) e0[i] = energy(i);
         std::printf("Ernährung, Seed %u, Z = %.0f, book = %.1f, %s\n", o.seed, s.ants.colony.timeLapse, w.Clock.book, hunger ? "Hungerprobe (kein Zucker, keine Beute, keine Läuse)" : "Futter reichlich");
-        std::printf("%7s %6s | %5s %5s %5s | %5s %5s %5s %5s | %5s %5s %5s | %6s %6s\n", "h", "Tage", "nInn", "nSam", "Lar",
-                    "FettI", "FettS", "Wass", "rF", "Kropf", "Sätt", "Eiw", "LarvF", "Trink");
+        std::printf("%7s %6s | %5s %5s %5s | %5s %5s %5s %5s | %5s %5s %5s | %6s %6s | %5s %4s %4s\n", "h", "Tage", "nInn", "nSam", "Lar",
+                    "FettI", "FettS", "Wass", "rF", "Kropf", "Sätt", "Eiw", "LarvF", "Trink", "Diät", "tHu", "tDu");
         for (long long done = 0; done < total; done += every)
         {
             w.Step((int)std::min(every, total - done));
@@ -336,9 +343,9 @@ namespace
             double lf = 0; int nl = 0;
             for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
                 if (w.Ants.BroodItems[b].stage == Brood::Larva) { lf += w.Motion.Food.LarvaFood[b]; nl++; }
-            std::printf("%7.2f %6.2f | %5d %5d %5d | %5.2f %5.2f %5.2f %5.2f | %5.2f %5.2f %5.3f | %6.2f %6d\n", w.SimulatedSeconds() / 3600.0, w.Clock.day - day0,
+            std::printf("%7.2f %6.2f | %5d %5d %5d | %5.2f %5.2f %5.2f %5.2f | %5.2f %5.2f %5.3f | %6.2f %6d | %5.2f %4d %4d\n", w.SimulatedSeconds() / 3600.0, w.Clock.day - day0,
                         cnt[0], cnt[1], nl, cnt[0] ? fat[0] / cnt[0] : 0.0, cnt[1] ? fat[1] / cnt[1] : 0.0, all ? water / all : 0.0, cnt[0] ? hum / cnt[0] : 0.0,
-                        all ? crop / all : 0.0, all ? res / all : 0.0, all ? prot / all : 0.0, nl ? lf / nl : 0.0, w.Motion.Food.Stats[FoodStat::Drinks]);
+                        all ? crop / all : 0.0, all ? res / all : 0.0, all ? prot / all : 0.0, nl ? lf / nl : 0.0, w.Motion.Food.Stats[FoodStat::Drinks], w.Year.DietRatio, w.Year.DeadHunger, w.Year.DeadThirst);
             (void)sum;
             pupaTotal += pupaSips;
         }

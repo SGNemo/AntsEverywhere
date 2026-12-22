@@ -182,7 +182,7 @@ namespace AntSim
         float digFollow = 8.0f;
         int minClearance = 12;            // so viel Platz (freie Nachbarzellen von 26) braucht eine Ameise
         float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
-        float nestVolumePerAnt = 60.0f;     // Grab-Stopp: so viele mm³ Nest pro Ameise (Toffin 2010: ca. 0,33 cm² × 2 mm; CT-Scans bis ca. 100)
+        float nestVolumePerAnt = 80.0f;     // Grab-Ziel: so viele mm³ Nest pro Ameise; erreicht werden 50–70, weil jede bei ihrem eigenen Maß aufhört (Toffin 2010: ca. 0,33 cm² × 2 mm; CT-Scans bis ca. 100)
         float crowdAvoid = 0.4f;          // Gräberinnen gehen Gedränge aus dem Weg
         float crowding = 0.6f;            // Gedränge bremst das Graben je Ameise (lässt Gänge verzweigen)
         // --- Duftstoffe (Pheromone)
