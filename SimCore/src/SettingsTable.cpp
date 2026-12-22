@@ -332,6 +332,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.heatTemp") { ants.habitat.heatTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.heatMat") { ants.habitat.heatMat = B(v); return true; }
     if (k == "habitat.matContact") { ants.habitat.matContact = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.matBottom") { ants.habitat.matBottom = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.matTop") { ants.habitat.matTop = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.lampRadius") { ants.habitat.lampRadius = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.airHumidity") { ants.habitat.airHumidity = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.broodDry") { ants.habitat.broodDry = (float)std::atof(v.c_str()); return true; }
@@ -920,6 +922,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "heatTemp") { ants.habitat.heatTemp = (float)std::atof(v.c_str()); return true; }
     if (k == "heatMat") { ants.habitat.heatMat = B(v); return true; }
     if (k == "matContact") { ants.habitat.matContact = (float)std::atof(v.c_str()); return true; }
+    if (k == "matBottom") { ants.habitat.matBottom = (float)std::atof(v.c_str()); return true; }
+    if (k == "matTop") { ants.habitat.matTop = (float)std::atof(v.c_str()); return true; }
     if (k == "lampRadius") { ants.habitat.lampRadius = (float)std::atof(v.c_str()); return true; }
     if (k == "airHumidity") { ants.habitat.airHumidity = (float)std::atof(v.c_str()); return true; }
     if (k == "broodDry") { ants.habitat.broodDry = (float)std::atof(v.c_str()); return true; }
@@ -1513,6 +1517,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.heatTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.heatTemp); out = b; return true; }
     if (k == "habitat.heatMat") { std::snprintf(b, sizeof b, "%s", ants.habitat.heatMat ? "true" : "false"); out = b; return true; }
     if (k == "habitat.matContact") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.matContact); out = b; return true; }
+    if (k == "habitat.matBottom") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.matBottom); out = b; return true; }
+    if (k == "habitat.matTop") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.matTop); out = b; return true; }
     if (k == "habitat.lampRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lampRadius); out = b; return true; }
     if (k == "habitat.airHumidity") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.airHumidity); out = b; return true; }
     if (k == "habitat.broodDry") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.broodDry); out = b; return true; }
@@ -2101,6 +2107,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "heatTemp") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.heatTemp); out = b; return true; }
     if (k == "heatMat") { std::snprintf(b, sizeof b, "%s", ants.habitat.heatMat ? "true" : "false"); out = b; return true; }
     if (k == "matContact") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.matContact); out = b; return true; }
+    if (k == "matBottom") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.matBottom); out = b; return true; }
+    if (k == "matTop") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.matTop); out = b; return true; }
     if (k == "lampRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.lampRadius); out = b; return true; }
     if (k == "airHumidity") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.airHumidity); out = b; return true; }
     if (k == "broodDry") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.broodDry); out = b; return true; }
@@ -2694,6 +2702,8 @@ std::vector<std::string> SettingNames()
         "habitat.heatTemp",
         "habitat.heatMat",
         "habitat.matContact",
+        "habitat.matBottom",
+        "habitat.matTop",
         "habitat.lampRadius",
         "habitat.airHumidity",
         "habitat.broodDry",
@@ -3294,6 +3304,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "heatTemp = " "%g" "\n", (double)ants.habitat.heatTemp); r += b;
     std::snprintf(b, sizeof b, "heatMat = " "%s" "\n", ants.habitat.heatMat ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "matContact = " "%g" "\n", (double)ants.habitat.matContact); r += b;
+    std::snprintf(b, sizeof b, "matBottom = " "%g" "\n", (double)ants.habitat.matBottom); r += b;
+    std::snprintf(b, sizeof b, "matTop = " "%g" "\n", (double)ants.habitat.matTop); r += b;
     std::snprintf(b, sizeof b, "lampRadius = " "%g" "\n", (double)ants.habitat.lampRadius); r += b;
     std::snprintf(b, sizeof b, "airHumidity = " "%g" "\n", (double)ants.habitat.airHumidity); r += b;
     std::snprintf(b, sizeof b, "broodDry = " "%g" "\n", (double)ants.habitat.broodDry); r += b;

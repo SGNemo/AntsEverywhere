@@ -17,6 +17,7 @@ namespace Deko
 		RindenkruemelA, RindenkruemelB,
 		MoosA, MoosB, MoosC, MoosD,
 		CalatheaA, CalatheaB, Farn, KleeA, KleeB, KleeC, KleeD, Blattpflanze,
+		LaubA, LaubB, LaubC, LaubD,
 		KrumeA, KrumeB,
 		MeshCount
 	};

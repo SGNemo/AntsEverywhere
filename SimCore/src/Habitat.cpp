@@ -444,7 +444,8 @@ namespace AntSim
         // Heizmatte außen an der linken Scheibe (Lage wie in Unreal gezeichnet): Tag und Nacht, ihr Regler hält die Matte auf
         // Wunschwärme. Sie heizt durch das Glas, wo der Boden kühler ist als sie. Braucht kein Licht.
         const float mat = Settings->heatMat && heatTarget > 0.0f && SeasonDrop < 10.0f ? Settings->matContact * cond : 0.0f;
-        const int my0 = (int)(0.1f * HeatSize.y), my1 = (int)(0.8f * HeatSize.y), mz0 = (int)math::round(0.15f * HeatSize.z), mz1 = HeatSize.z - 1 - mz0;
+        // Höhe: alle Wärmezellen, deren Mitte hinter der Matte liegt.
+        const int my0 = (int)math::ceil(Settings->matBottom * HeatSize.y - 0.5f), my1 = (int)math::floor(Settings->matTop * HeatSize.y - 0.5f), mz0 = (int)math::round(0.15f * HeatSize.z), mz1 = HeatSize.z - 1 - mz0;
         MatPower = 0.0f;
         // Rot-Schwarz-Verfahren im selben Feld: erst "weiße", dann "schwarze" Zellen (stabil, ohne zweites Feld)
         for (int color = 0; color < 2; color++)
