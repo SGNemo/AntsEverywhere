@@ -224,6 +224,7 @@ namespace AntSim
         NativeArray<int> cellCount, blockCount;
         int blocksX = 0;
         void UpdateSources(SimWorld& w);
+        void UpdatePrey(SimWorld& w);
         void Decay(SimWorld& w, float seconds);
         void Social(SimWorld& w, float seconds);
         void Track(SimWorld& w);

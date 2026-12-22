@@ -1163,6 +1163,7 @@ namespace AntSim
             Sdf.Update(*soil);
             if (UseShapes && colony->World != nullptr) colony->World->Habitat.Shapes(Sdf.shapes);
             else Sdf.shapes.clear();
+            if (colony->World != nullptr) colony->World->Habitat.PoseInsects(Sdf, dt);
             if (Jobs::Profile) Jobs::AddTime("BodySdfUpdate", Jobs::NowMs() - t0);
         }
         // Körper des letzten Frames sichern (Jacobi-Schritt: alle lesen den alten Stand)

@@ -258,6 +258,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.fatShed") { motion.food.fatShed = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatOldAge") { motion.food.fatOldAge = (float)std::atof(v.c_str()); return true; }
     if (k == "food.proteinEnergy") { motion.food.proteinEnergy = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.waterQ10") { motion.food.waterQ10 = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.soilWetHum") { motion.food.soilWetHum = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.soilDrink") { motion.food.soilDrink = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.soilDrinkTo") { motion.food.soilDrinkTo = (float)std::atof(v.c_str()); return true; }
     if (k == "food.insideTrips") { motion.food.insideTrips = (float)std::atof(v.c_str()); return true; }
     if (k == "food.waterLoad") { motion.food.waterLoad = (float)std::atof(v.c_str()); return true; }
     if (k == "food.fatGain") { motion.food.fatGain = (float)std::atof(v.c_str()); return true; }
@@ -386,6 +390,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foraging.waitHunger") { ants.foraging.waitHunger = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.scoutTime") { ants.foraging.scoutTime = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.smellFood") { ants.foraging.smellFood = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.sensePrey") { ants.foraging.sensePrey = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.smellWater") { ants.foraging.smellWater = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.tubeSense") { ants.foraging.tubeSense = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.tubeCurious") { ants.foraging.tubeCurious = (float)std::atof(v.c_str()); return true; }
@@ -820,6 +825,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "fatShed") { motion.food.fatShed = (float)std::atof(v.c_str()); return true; }
     if (k == "fatOldAge") { motion.food.fatOldAge = (float)std::atof(v.c_str()); return true; }
     if (k == "proteinEnergy") { motion.food.proteinEnergy = (float)std::atof(v.c_str()); return true; }
+    if (k == "waterQ10") { motion.food.waterQ10 = (float)std::atof(v.c_str()); return true; }
+    if (k == "soilWetHum") { motion.food.soilWetHum = (float)std::atof(v.c_str()); return true; }
+    if (k == "soilDrink") { motion.food.soilDrink = (float)std::atof(v.c_str()); return true; }
+    if (k == "soilDrinkTo") { motion.food.soilDrinkTo = (float)std::atof(v.c_str()); return true; }
     if (k == "insideTrips") { motion.food.insideTrips = (float)std::atof(v.c_str()); return true; }
     if (k == "waterLoad") { motion.food.waterLoad = (float)std::atof(v.c_str()); return true; }
     if (k == "fatGain") { motion.food.fatGain = (float)std::atof(v.c_str()); return true; }
@@ -947,6 +956,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "waitHunger") { ants.foraging.waitHunger = (float)std::atof(v.c_str()); return true; }
     if (k == "scoutTime") { ants.foraging.scoutTime = (float)std::atof(v.c_str()); return true; }
     if (k == "smellFood") { ants.foraging.smellFood = (float)std::atof(v.c_str()); return true; }
+    if (k == "sensePrey") { ants.foraging.sensePrey = (float)std::atof(v.c_str()); return true; }
     if (k == "smellWater") { ants.foraging.smellWater = (float)std::atof(v.c_str()); return true; }
     if (k == "tubeSense") { ants.foraging.tubeSense = (float)std::atof(v.c_str()); return true; }
     if (k == "tubeCurious") { ants.foraging.tubeCurious = (float)std::atof(v.c_str()); return true; }
@@ -1386,6 +1396,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.fatShed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatShed); out = b; return true; }
     if (k == "food.fatOldAge") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatOldAge); out = b; return true; }
     if (k == "food.proteinEnergy") { std::snprintf(b, sizeof b, "%g", (double)motion.food.proteinEnergy); out = b; return true; }
+    if (k == "food.waterQ10") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterQ10); out = b; return true; }
+    if (k == "food.soilWetHum") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilWetHum); out = b; return true; }
+    if (k == "food.soilDrink") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilDrink); out = b; return true; }
+    if (k == "food.soilDrinkTo") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilDrinkTo); out = b; return true; }
     if (k == "food.insideTrips") { std::snprintf(b, sizeof b, "%g", (double)motion.food.insideTrips); out = b; return true; }
     if (k == "food.waterLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterLoad); out = b; return true; }
     if (k == "food.fatGain") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatGain); out = b; return true; }
@@ -1514,6 +1528,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foraging.waitHunger") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.waitHunger); out = b; return true; }
     if (k == "foraging.scoutTime") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.scoutTime); out = b; return true; }
     if (k == "foraging.smellFood") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellFood); out = b; return true; }
+    if (k == "foraging.sensePrey") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.sensePrey); out = b; return true; }
     if (k == "foraging.smellWater") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellWater); out = b; return true; }
     if (k == "foraging.tubeSense") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeSense); out = b; return true; }
     if (k == "foraging.tubeCurious") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeCurious); out = b; return true; }
@@ -1948,6 +1963,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "fatShed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatShed); out = b; return true; }
     if (k == "fatOldAge") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatOldAge); out = b; return true; }
     if (k == "proteinEnergy") { std::snprintf(b, sizeof b, "%g", (double)motion.food.proteinEnergy); out = b; return true; }
+    if (k == "waterQ10") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterQ10); out = b; return true; }
+    if (k == "soilWetHum") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilWetHum); out = b; return true; }
+    if (k == "soilDrink") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilDrink); out = b; return true; }
+    if (k == "soilDrinkTo") { std::snprintf(b, sizeof b, "%g", (double)motion.food.soilDrinkTo); out = b; return true; }
     if (k == "insideTrips") { std::snprintf(b, sizeof b, "%g", (double)motion.food.insideTrips); out = b; return true; }
     if (k == "waterLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterLoad); out = b; return true; }
     if (k == "fatGain") { std::snprintf(b, sizeof b, "%g", (double)motion.food.fatGain); out = b; return true; }
@@ -2075,6 +2094,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "waitHunger") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.waitHunger); out = b; return true; }
     if (k == "scoutTime") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.scoutTime); out = b; return true; }
     if (k == "smellFood") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellFood); out = b; return true; }
+    if (k == "sensePrey") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.sensePrey); out = b; return true; }
     if (k == "smellWater") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.smellWater); out = b; return true; }
     if (k == "tubeSense") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeSense); out = b; return true; }
     if (k == "tubeCurious") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.tubeCurious); out = b; return true; }
@@ -2514,6 +2534,10 @@ std::vector<std::string> SettingNames()
         "food.fatShed",
         "food.fatOldAge",
         "food.proteinEnergy",
+        "food.waterQ10",
+        "food.soilWetHum",
+        "food.soilDrink",
+        "food.soilDrinkTo",
         "food.insideTrips",
         "food.waterLoad",
         "food.fatGain",
@@ -2642,6 +2666,7 @@ std::vector<std::string> SettingNames()
         "foraging.waitHunger",
         "foraging.scoutTime",
         "foraging.smellFood",
+        "foraging.sensePrey",
         "foraging.smellWater",
         "foraging.tubeSense",
         "foraging.tubeCurious",
@@ -3086,6 +3111,10 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "fatShed = " "%g" "\n", (double)motion.food.fatShed); r += b;
     std::snprintf(b, sizeof b, "fatOldAge = " "%g" "\n", (double)motion.food.fatOldAge); r += b;
     std::snprintf(b, sizeof b, "proteinEnergy = " "%g" "\n", (double)motion.food.proteinEnergy); r += b;
+    std::snprintf(b, sizeof b, "waterQ10 = " "%g" "\n", (double)motion.food.waterQ10); r += b;
+    std::snprintf(b, sizeof b, "soilWetHum = " "%g" "\n", (double)motion.food.soilWetHum); r += b;
+    std::snprintf(b, sizeof b, "soilDrink = " "%g" "\n", (double)motion.food.soilDrink); r += b;
+    std::snprintf(b, sizeof b, "soilDrinkTo = " "%g" "\n", (double)motion.food.soilDrinkTo); r += b;
     std::snprintf(b, sizeof b, "insideTrips = " "%g" "\n", (double)motion.food.insideTrips); r += b;
     std::snprintf(b, sizeof b, "waterLoad = " "%g" "\n", (double)motion.food.waterLoad); r += b;
     std::snprintf(b, sizeof b, "fatGain = " "%g" "\n", (double)motion.food.fatGain); r += b;
@@ -3216,6 +3245,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "waitHunger = " "%g" "\n", (double)ants.foraging.waitHunger); r += b;
     std::snprintf(b, sizeof b, "scoutTime = " "%g" "\n", (double)ants.foraging.scoutTime); r += b;
     std::snprintf(b, sizeof b, "smellFood = " "%g" "\n", (double)ants.foraging.smellFood); r += b;
+    std::snprintf(b, sizeof b, "sensePrey = " "%g" "\n", (double)ants.foraging.sensePrey); r += b;
     std::snprintf(b, sizeof b, "smellWater = " "%g" "\n", (double)ants.foraging.smellWater); r += b;
     std::snprintf(b, sizeof b, "tubeSense = " "%g" "\n", (double)ants.foraging.tubeSense); r += b;
     std::snprintf(b, sizeof b, "tubeCurious = " "%g" "\n", (double)ants.foraging.tubeCurious); r += b;

@@ -471,7 +471,7 @@ namespace AntSim
             for (int k = 0; k < w.Habitat.PreyItems.Length(); k++)
             {
                 const Prey& q = w.Habitat.PreyItems[k]; // vergessene Futterreste schimmeln auch
-                if (q.mg > 0.0f && q.ageDays > s.moldDaysMax) expose(q.cell, math::saturate((q.ageDays - s.moldDaysMax) / 2.0f));
+                if (q.mg > 0.0f && q.state == PreyState::Dead && q.ageDays > s.moldDaysMax) expose(q.cell, math::saturate((q.ageDays - s.moldDaysMax) / 2.0f));
             }
         float perSecond = w.Clock.timeLapse / ColonyClock::SecondsPerDay;
         for (int k = 0; k < w.Ants.Corpses.Length(); k++)
