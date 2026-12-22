@@ -10,15 +10,17 @@ namespace Deko
 {
 	const char* const MeshNames[MeshCount] = {
 		"SM_Stein_Platte", "SM_Stein_Grau", "SM_Stein_Braun", "SM_Kiesel_A", "SM_Kiesel_B", "SM_Kiesel_C", "SM_Kiesel_D", "SM_Rinde_A", "SM_Rinde_B",
+		"SM_Zweig_A", "SM_Zweig_B", "SM_Zweig_C", "SM_Zweig_D", "SM_Zweig_E",
 		"SM_Kies_A", "SM_Kies_B", "SM_Kies_C",
-		"SM_Rindenkruemel_A", "SM_Rindenkruemel_B", "SM_Zweig_A", "SM_Zweig_B",
+		"SM_Rindenkruemel_A", "SM_Rindenkruemel_B",
 		"SM_Moos_A", "SM_Moos_B", "SM_Moos_C", "SM_Moos_D",
 		"SM_Calathea_A", "SM_Calathea_B", "SM_Farn", "SM_Klee_A", "SM_Klee_B", "SM_Klee_C", "SM_Klee_D", "SM_Blattpflanze",
 		"SM_Krume_A", "SM_Krume_B" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
+		"zweig", "zweig", "zweig", "zweig", "zweig",
 		"steine", "felsen", "felsen",
-		"rinde", "rinde", "zweig", "zweig",
+		"rinde", "rinde",
 		"moos", "moos", "moos", "moos",
 		"calathea", "calathea", "farn", "klee", "klee", "klee", "klee", "blattpflanze",
 		"krume", "krume" };
@@ -152,13 +154,13 @@ namespace Deko
 		Rng rng{ 20261222u };
 		const float TwoPi = 6.2831853f;
 
-		// ---- feste Steine und Rinden, genau wie in der Simulation
+		// ---- feste Steine, Rinden und Zweige, genau wie in der Simulation
 		for (const AntSim::DecoItem& d : w.Habitat.Deco)
 		{
 			Inst i;
 			i.mesh = d.shape;
 			i.pos = gr.World((float)d.cell.x + 0.5f, (float)d.cell.y, (float)d.cell.z + 0.5f);
-			i.up = float3(0, 1, 0);
+			i.up = m::normalize(float3(-d.slope.x, 1.0f, -d.slope.y)); // nur Zweige liegen geneigt
 			i.tint = rng.Next();
 			out.push_back(i);
 		}
@@ -232,7 +234,7 @@ namespace Deko
 			out.push_back(Place(gr, KrumeA + (r3 > 0.5f ? 1 : 0), x, z, r4 * TwoPi, size, r5, size * 0.4f, 0.6f, size * 0.05f));
 		}
 
-		// ---- Rindenstückchen und Zweige
+		// ---- Rindenstückchen
 		for (int i = 0; i < 420; i++)
 		{
 			const float fx = rng.Next(), fz = rng.Next();
@@ -245,15 +247,6 @@ namespace Deko
 			const float size = 0.22f + 0.55f * r2 * r2;
 			if (!gr.Free(x, z, 1.5f) || gr.Edge(x, z) < size * 6.0f) continue;
 			out.push_back(Place(gr, RindenkruemelA + (r3 > 0.5f ? 1 : 0), x, z, r4 * TwoPi, size, r5, size * 0.15f, 1.0f, 0.0f));
-		}
-		static const Plant Twigs[] = {
-			{ ZweigA, 7.9f, 7.6f, 0.5f, 3.2f, 0.2f }, { ZweigB, 16.6f, 3.2f, 2.6f, 2.2f, 0.15f }, { ZweigB, 3.4f, 5.4f, 1.2f, 1.9f, 0.15f },
-			{ ZweigA, 12.4f, 2.4f, 3.9f, 1.8f, 0.15f }, { ZweigB, 9.2f, 9.9f, 5.2f, 2.6f, 0.15f } };
-		for (const Plant& p : Twigs)
-			{
-			const float2 a0 = gr.At(p.x / 20.0f, p.z / 12.0f);
-			const float2 at = gr.Keep(a0.x, a0.y, p.scale * 6.0f);
-			out.push_back(Place(gr, p.mesh, at.x, at.y, p.yaw, p.scale, rng.Next(), p.height, 1.0f, 0.0f));
 		}
 	}
 }

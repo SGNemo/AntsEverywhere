@@ -181,7 +181,7 @@ def deko_mat(key):
     return m.m
 
 
-STONE = {"rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.6)), "zweig": ((0.6, 0.52, 0.45), (0.9, 0.8, 0.7))}
+STONE = {"rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.6)), "zweig": ((0.6, 0.52, 0.45), (0.9, 0.8, 0.7)), "stiel": ((1, 1, 1), (1, 1, 1))}
 
 
 def soil_mat(name, crumb=False):
@@ -327,6 +327,7 @@ for k, n, key in (("1", "Zucker", "steine"), ("3", "Wasser", "felsen")):
 add(bpy.data.meshes["V_SM_Teller"], Matrix.Translation(B(it["2"][:3]) + Vector((0, 0, -0.1))), mats["steine"])
 pl = it["4"]
 add(bpy.data.meshes["V_SM_Laeusepflanze"], Matrix.Translation(B(pl[:3])), deko_mat("trieb"))
+add(bpy.data.meshes["V_SM_Laeusestiel"], Matrix.Translation(B(pl[:3])), deko_mat("stiel"))
 black = simple("laus", (0.02, 0.025, 0.012), 0.45)
 bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.06)
 o0 = bpy.context.object
@@ -425,6 +426,7 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "rand": ((-13.5, -9.5, 15.5), (-8.6, -4.6, 12.2), 45, 0.75),
     "nutzer3": ((3.0, -3.0, 14.6), (3.9, 0.6, 12.4), 40, 0.6),
     "schale": ((4.4, -3.4, 14.2), (5.1, -1.7, 12.3), 40, 0.7),
+    "stiel": ((-1.2, -0.2, 15.6), (-1.95, 3.3, 14.2), 50, 1.3),
     "pflanze": ((-0.6, -6.5, 17.5), (-1.9, 3.3, 15.3), 42, 1.1),
 }
 sc.render.engine = "CYCLES"

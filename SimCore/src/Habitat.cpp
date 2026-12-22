@@ -10,8 +10,12 @@ namespace AntSim
 #define DECO(a) { a, (int)(sizeof(a) / sizeof(a[0])) }
         const ShapeRef DecoShapes[DecoShape::Count] = {
             DECO(DecoPlatte), DECO(DecoGrau), DECO(DecoBraun), DECO(DecoKieselA), DECO(DecoKieselB), DECO(DecoKieselC), DECO(DecoKieselD),
-            DECO(DecoRindeA), DECO(DecoRindeB) };
+            DECO(DecoRindeA), DECO(DecoRindeB),
+            DECO(DecoZweigA), DECO(DecoZweigB), DECO(DecoZweigC), DECO(DecoZweigD), DECO(DecoZweigE) };
 #undef DECO
+        const DecoField* const DecoFields[DecoShape::Count] = {
+            &DecoInfoPlatte, &DecoInfoGrau, &DecoInfoBraun, &DecoInfoKieselA, &DecoInfoKieselB, &DecoInfoKieselC, &DecoInfoKieselD,
+            &DecoInfoRindeA, &DecoInfoRindeB, &DecoInfoZweigA, &DecoInfoZweigB, &DecoInfoZweigC, &DecoInfoZweigD, &DecoInfoZweigE };
         /// Lage der Deko als Anteil von Breite und Tiefe (z = 0 Frontscheibe). Frei bleiben: Nestmitte vorne, die Wege zu
         /// Zucker und Eiweiß, die Abfallecke hinten links, Schalen und Pflanze.
         struct DecoPlace { int shape; float fx, fz; };
@@ -21,6 +25,8 @@ namespace AntSim
             { DecoShape::PebbleA, 0.560f, 0.690f }, { DecoShape::PebbleB, 0.705f, 0.640f }, { DecoShape::PebbleC, 0.665f, 0.440f },
             { DecoShape::PebbleD, 0.075f, 0.450f }, { DecoShape::PebbleC, 0.120f, 0.120f }, { DecoShape::PebbleA, 0.760f, 0.850f },
             { DecoShape::PebbleB, 0.950f, 0.120f }, { DecoShape::PebbleD, 0.400f, 0.590f }, { DecoShape::PebbleB, 0.300f, 0.480f },
+            { DecoShape::TwigA, 0.395f, 0.633f }, { DecoShape::TwigB, 0.830f, 0.267f }, { DecoShape::TwigC, 0.170f, 0.450f },
+            { DecoShape::TwigD, 0.620f, 0.200f }, { DecoShape::TwigE, 0.460f, 0.880f },
         };
     }
 
@@ -66,6 +72,7 @@ namespace AntSim
         }
         BuildPlate(soil);
         BuildPlant(soil);
+        Deco.clear(); DecoBodies.clear(); DecoVersion++;
         if (s->decoOn) BuildDeco(soil);
         {
             HabitatItem& a = Item(HabitatItem::SugarWater); a.capacity = a.amount = s->sugarVolume; a.molar = s->sugarMolar;
@@ -216,7 +223,6 @@ namespace AntSim
 
     void Habitat::BuildDeco(SoilSystem* soil)
     {
-        Deco.clear();
         for (const DecoPlace& p : DecoPlaces)
         {
             const ShapeRef& sh = DecoShapes[p.shape];
@@ -226,6 +232,7 @@ namespace AntSim
             int cx = (int)math::round(at.x), cz = (int)math::round(at.y);
             // Sitzt auf der mittleren Bodenhöhe unter der Form; passt sie nicht ins Glas, bleibt sie weg.
             float sum = 0.0f; int n = 0; bool fits = true;
+            float2 rise(0.0f, 0.0f), wide(0.0f, 0.0f);
             for (int i = 0; i < sh.count; i++)
             {
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz;
@@ -234,18 +241,37 @@ namespace AntSim
                 d.radius = math::max(d.radius, math::length(float2((float)sh.cols[i].dx, (float)sh.cols[i].dz)));
             }
             if (!fits || n == 0) continue;
+            if (p.shape >= DecoShape::TwigA)
+            {
+                // Zweige sind dünn: der Neigung im Umkreis folgen, sonst schwebt ein Ende
+                for (int z = -8; z <= 8; z += 2)
+                    for (int x = -8; x <= 8; x += 2)
+                    {
+                        if (!Grid.ColumnFree(cx + x, cz + z) || !Grid.ColumnFree(cx - x, cz - z)) continue;
+                        const float dh = (float)(soil->InitialHeight[cx + x + Grid.size.x * (cz + z)] - soil->InitialHeight[cx - x + Grid.size.x * (cz - z)]) * 0.5f;
+                        rise += float2((float)x, (float)z) * dh;
+                        wide += float2((float)(x * x), (float)(z * z));
+                    }
+                if (wide.x > 0.0f && wide.y > 0.0f) d.slope = math::clamp(rise / wide, float2(-0.35f, -0.35f), float2(0.35f, 0.35f));
+            }
             int h = (int)math::round(sum / (float)n);
             d.cell = int3(cx, h, cz);
             for (int i = 0; i < sh.count; i++)
             {
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz, col = x + Grid.size.x * z;
-                int top = h + sh.cols[i].hi;
+                const int base = h + (int)math::round(d.slope.x * (float)sh.cols[i].dx + d.slope.y * (float)sh.cols[i].dz);
+                int top = base + sh.cols[i].hi;
                 if (top <= soil->InitialHeight[col]) continue;            // hier ganz im Boden: Erde deckt die Kante zu
                 // auch am Hang ohne Luftspalt: mindestens eine Zelle tief im Boden
-                for (int y = math::max(1, math::min(h + sh.cols[i].lo, soil->InitialHeight[col] - 1)); y < math::min(top, Grid.size.y - 8); y++) soil->SetSolid(int3(x, y, z), true);
+                for (int y = math::max(1, math::min(base + sh.cols[i].lo, soil->InitialHeight[col] - 1)); y < math::min(top, Grid.size.y - 8); y++) soil->SetSolid(int3(x, y, z), true);
                 soil->InitialHeight[col] = top;
             }
             Deco.push_back(d);
+            DecoBody b;
+            b.field = DecoFields[p.shape];
+            b.center = float3((float)cx + 0.5f, (float)h, (float)cz + 0.5f);
+            b.slope = d.slope;
+            DecoBodies.push_back(b);
         }
     }
 
@@ -264,7 +290,7 @@ namespace AntSim
             soil->SetSolid(int3(cx, y, cz - 1), true); soil->SetSolid(int3(cx, y, cz + 1), true);
         }
         it.pos.y = (float)h;
-        it.half = float3(1.5f, 0.5f * (float)height, 1.5f);
+        it.half = float3(1.1f, 0.5f * (float)height, 1.1f); // gezeichnete Dicke 2,2 mm, etwas schlanker als die Zellen
         it.reach = 3.0f;
         it.molar = Settings->honeydewMolar;
         it.capacity = Settings->honeydewDrop * Aphids.Length();

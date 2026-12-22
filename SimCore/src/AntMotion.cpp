@@ -1150,6 +1150,7 @@ namespace AntSim
             Sdf.Update(*soil);
             if (UseShapes && colony->World != nullptr) colony->World->Habitat.Shapes(Sdf.shapes);
             else Sdf.shapes.clear();
+            if (UseShapes && colony->World != nullptr) Sdf.SetDecos(colony->World->Habitat.DecoBodies, colony->World->Habitat.DecoVersion);
             if (colony->World != nullptr) colony->World->Habitat.PoseInsects(Sdf, dt);
             if (Jobs::Profile) Jobs::AddTime("BodySdfUpdate", Jobs::NowMs() - t0);
         }

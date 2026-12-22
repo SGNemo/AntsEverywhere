@@ -1,6 +1,6 @@
-// Verteilt die Deko des Terrariums (Moos, Kies, Krümel, Zweige, Pflanzen) auf dem Startgelände. Ohne Unreal-Includes:
+// Verteilt die Deko des Terrariums (Moos, Kies, Krümel, Pflanzen) auf dem Startgelände. Ohne Unreal-Includes:
 // Tools/Deko/vorschau baut dieselbe Datei und rechnet damit die Bilder in der Cloud.
-// Alles ist fest gesetzt (gleicher Startwert): das Terrarium sieht jedes Mal gleich aus. Die festen Steine und Rinden
+// Alles ist fest gesetzt (gleicher Startwert): das Terrarium sieht jedes Mal gleich aus. Die festen Steine, Rinden und Zweige
 // kommen aus der Simulation (AntSim::Habitat::Deco), alles andere hier ist nur Bild.
 #pragma once
 #include "antsim/SimWorld.h"
@@ -11,9 +11,10 @@ namespace Deko
 	/// Alle Formen; Dateinamen in MeshNames (Rohdaten/Deko/*.glb, in Unreal /Game/AntsEverywhere/Deko/*).
 	enum Mesh : int
 	{
-		SteinPlatte, SteinGrau, SteinBraun, KieselA, KieselB, KieselC, KieselD, RindeA, RindeB, // Reihenfolge = AntSim::DecoShape
+		SteinPlatte, SteinGrau, SteinBraun, KieselA, KieselB, KieselC, KieselD, RindeA, RindeB,
+		ZweigA, ZweigB, ZweigC, ZweigD, ZweigE, // bis hier Reihenfolge = AntSim::DecoShape
 		KiesA, KiesB, KiesC,
-		RindenkruemelA, RindenkruemelB, ZweigA, ZweigB,
+		RindenkruemelA, RindenkruemelB,
 		MoosA, MoosB, MoosC, MoosD,
 		CalatheaA, CalatheaB, Farn, KleeA, KleeB, KleeC, KleeD, Blattpflanze,
 		KrumeA, KrumeB,

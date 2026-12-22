@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 18  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 19  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -458,6 +458,7 @@ def tube_material():
 def heatmat_material():
     """Heizmatte außen an der Wärmeseite: dunkel, glimmt leicht (Parameter Glow 0..1, 0 im Röntgenbild)."""
     m = new_material("M_Heizmatte")
+    setp(m, "used_with_nanite", True)  # glTF-Import schaltet Nanite für die gebogene Matte ein
     MEL.connect_material_property(const3(m, (0.03, 0.03, 0.03), -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(const1(m, 0.6, -400, 100), "", unreal.MaterialProperty.MP_ROUGHNESS)
     glow = scalar_param(m, "Glow", 1.0, -700, 250)

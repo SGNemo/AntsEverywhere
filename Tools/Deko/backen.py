@@ -34,6 +34,7 @@ os.makedirs(os.path.join(HERE, "out"), exist_ok=True)
 
 manifest = {}
 solids = []
+felder = []
 
 
 def reset():
@@ -182,6 +183,19 @@ def add_solid(name, me, below):
             if top > bot and top > 0:
                 cols.append((dx, dz, bot, top))
     solids.append((name, cols))
+    # Abstandsfeld der sichtbaren Form (1-mm-Punkte, Einheit 1/40 mm, außen positiv): daran stellen sich die Körper der Ameisen
+    a0 = [math.floor(lo[0] * 10) - 3, math.floor(lo[1] * 10) - 3, -3]
+    n = [math.ceil(hi[k] * 10) + 3 - a0[k] + 1 for k in range(3)]
+    data = []
+    for y in range(n[2]):
+        for z in range(n[1]):
+            for x in range(n[0]):
+                p = Vector((a0[0] + x, a0[1] + z, a0[2] + y))
+                q = t.find_nearest(p)
+                h = t.ray_cast(Vector((p.x, p.y, 1000.0)), Vector((0, 0, -1)))
+                inside = h[0] is not None and h[0].z > p.z
+                data.append(int(max(-100, min(100, round(40 * q[3] * (-1 if inside else 1))))))
+    felder.append((name, a0, n, data))
 
 
 def textures(name, asset, size, normal_size=None, tint=None):
@@ -320,7 +334,7 @@ def umriss(base, seed, amount):
 
 
 def laeusepflanze(me, height, straight, radius):
-    """Ganze Brennnessel als Blattlauspflanze: unten senkrecht und so dick wie der feste Stängel der Simulation
+    """Gibt (Blätter, Stängel) zurück. Ganze Brennnessel als Blattlauspflanze: unten senkrecht und so dick wie der feste Stängel der Simulation
     (radius cm bis straight cm, dort sitzen die Läuse, darum ohne Blätter), darüber natürlich schlank und gebogen."""
     lo, hi = bounds(me)
     me.transform(Matrix.Scale((height + 1.0) / float(hi[2] - lo[2]), 4) @ Matrix.Translation((0, 0, -float(lo[2]))))
@@ -375,19 +389,8 @@ def laeusepflanze(me, height, straight, radius):
     def thick(z):
         t = min(1.0, max(0.0, (z - straight) / (height * 0.9 - straight)))
         return radius * (1 - t) ** 1.3 + max(0.03, float(np.interp(z, zs, rr))) * (1 - (1 - t) ** 1.3)
-    for v in stalk:
-        z = v.co.z
-        d = Vector((v.co.x, v.co.y)) - axis(z)
-        r0 = max(0.02, float(np.interp(z, zs, rr)))
-        l = d.length
-        k = thick(z) / r0
-        l2 = l * k if l < 1.6 * r0 else l + 1.6 * r0 * (k - 1)      # Blattansätze nur nach außen schieben
-        if z < 0.25:
-            l2 *= 1.0 + 0.35 * (0.25 - max(0.0, z)) / 0.25            # Wurzelhals
-        d = d * (l2 / l) if l > 1e-6 else d
-        c = bend(z)
-        v.co.x, v.co.y = c.x + d.x, c.y + d.y
-    kill = []
+    knoten = []
+    kill = list(stalk)
     for c in isl[1:]:
         q = min(c, key=lambda v: (Vector((v.co.x, v.co.y)) - axis(v.co.z)).length)
         z = q.co.z
@@ -396,6 +399,7 @@ def laeusepflanze(me, height, straight, radius):
             continue
         d = Vector((q.co.x, q.co.y)) - axis(z)
         out = d.normalized() * (thick(z) * 0.8 - d.length) if d.length > 1e-6 else Vector((0, 0))
+        knoten.append(z)
         off = bend(z) - axis(z) + out
         for v in c:
             v.co.x += off.x
@@ -404,7 +408,99 @@ def laeusepflanze(me, height, straight, radius):
     me2 = bpy.data.meshes.new("laeuse")
     bm.to_mesh(me2)
     bm.free()
-    return me2
+    top = float(zs[-1])
+    ks = [z for i, z in enumerate(sorted(knoten)) if z > straight and (i == 0 or z - sorted(knoten)[i - 1] > 0.15)]
+    return me2, stiel(lambda z: bend(z), thick, top, ks)
+
+
+def stiel(mitte, dick, top, knoten):
+    """Vierkantiger, gerillter Brennnesselstängel mit Brennhaaren. Bild: u rundum, v = Höhe (T_Deko_stiel, siehe stiel_bild)."""
+    seg, bm = 40, bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    n = 110
+    rings = []
+
+    def punkt(a, z, plus=0.0):
+        r = dick(z) * (1.0 + 0.075 * math.cos(4 * a) - 0.05 * max(0.0, math.cos(8 * a + math.pi)))
+        r *= 1.0 + 0.22 * sum(math.exp(-((z - k) / 0.05) ** 2) for k in knoten)
+        if z < 0.25:
+            r *= 1.0 + 0.45 * ((0.25 - max(0.0, z)) / 0.25) ** 2          # Wurzelhals
+        r *= 1.0 + 0.03 * noise.noise(Vector((math.cos(a), math.sin(a), z * 2.0)))
+        c = mitte(z)
+        return Vector((c.x + (r + plus) * math.cos(a), c.y + (r + plus) * math.sin(a), z))
+    hs = [-1.0 + (top + 1.0) * i / (n - 1) for i in range(n)]
+    for z in hs:
+        rings.append([bm.verts.new(punkt(2 * math.pi * i / seg, z)) for i in range(seg)])
+    V = lambda z: 0.99 * (z + 1.0) / (top + 1.0)      # die obersten Bildzeilen gehören den Haaren
+    for k in range(n - 1):
+        for i in range(seg):
+            j = (i + 1) % seg
+            fc = bm.faces.new((rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]))
+            for l, (q, w) in zip(fc.loops, ((i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1))):
+                l[uv].uv = (q / seg, V(hs[w]))
+    fc = bm.faces.new(rings[-1])
+    for l in fc.loops:
+        l[uv].uv = (0.5, 0.98)
+    rnd = random.Random(11)
+    for _ in range(520):       # Brennhaare: vor allem auf den Kanten, leicht nach unten geneigt
+        z = rnd.uniform(0.15, top - 0.1)
+        a = rnd.randrange(4) * math.pi / 2 + rnd.gauss(0, 0.28)
+        p = punkt(a, z, -0.002)
+        l = rnd.uniform(0.02, 0.055)
+        d = Vector((math.cos(a), math.sin(a), rnd.uniform(-0.5, 0.2)))
+        s1, s2 = Vector((-math.sin(a), math.cos(a), 0)) * 0.0022, Vector((0, 0, 0.0022))
+        vs = [bm.verts.new(p + s1 - s2), bm.verts.new(p - s1 - s2), bm.verts.new(p + s2 * 1.4)]
+        t = bm.verts.new(p + d * l)
+        for x, y in ((0, 1), (1, 2), (2, 0)):
+            fc = bm.faces.new((vs[y], vs[x], t))
+            for q in fc.loops:
+                q[uv].uv = (rnd.uniform(0.1, 0.9), 0.998)       # heller Streifen ganz oben im Bild
+    me = bpy.data.meshes.new("stiel")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    stiel_bild(top, knoten)
+    return me
+
+
+def stiel_bild(top, knoten, w=512, h=4096):
+    """Oberfläche des Stängels: Farben vom Scan (olivgrün, an Fuß und Knoten rotbraun), Längsfasern und Rillen gerechnet."""
+    g = np.random.default_rng(5)
+
+    def rausch(kx, ky):      # rundum und in der Höhe nahtloses Rauschen, kx/ky Perioden
+        fx, fy = np.fft.fftfreq(w) * w, np.fft.fftfreq(h) * h
+        amp = np.exp(-(fx[None, :] / kx) ** 2 - (fy[:, None] / ky) ** 2)
+        r = np.fft.ifft2(np.fft.fft2(g.standard_normal((h, w))) * amp).real
+        return (r / r.std()).astype(np.float32)
+    v = np.linspace(1, 0, h, dtype=np.float32)[:, None]        # Bildzeile 0 = oben
+    z = v * (top + 1.0) - 1.0
+    a = np.linspace(0, 2 * np.pi, w, endpoint=False, dtype=np.float32)[None, :]
+    faser, grob, fleck, korn = rausch(70, 26), rausch(16, 9), rausch(4, 14), rausch(150, 1100)
+    kante = 0.5 + 0.5 * np.cos(4 * a)
+    rot = np.exp(-np.clip(z, 0, None) / 1.3) * 0.75 + sum(np.exp(-((z - k) / 0.11) ** 2) for k in knoten) * 0.6
+    rot = np.clip(rot + 0.16 * grob + 0.12 * fleck + 0.30 * kante - 0.12, 0, 1)[..., None]
+    gruen = np.array([0.150, 0.190, 0.045], np.float32) * (1 + 0.16 * fleck[..., None])
+    hell = np.array([0.300, 0.330, 0.120], np.float32)
+    braun = np.array([0.130, 0.055, 0.040], np.float32)
+    t = np.clip(0.35 + 0.22 * faser + 0.12 * grob, 0, 1)[..., None]
+    c = gruen * (1 - t) + hell * t
+    c = c * (1 - 0.8 * rot) + braun * (1 + 0.5 * t) * 0.8 * rot
+    warzen = np.clip(rausch(60, 420) - 2.3, 0, 1)[..., None]      # helle Haaransätze
+    c = c * (1 - warzen) + np.array([0.42, 0.42, 0.24]) * warzen
+    c *= (0.70 * (1 + 0.05 * korn) * (0.72 + 0.28 * kante))[..., None]      # Rillen dunkler
+    c[:24] = (0.55, 0.57, 0.42)       # Haare
+    hoehe = 0.5 * faser + 0.35 * grob + 0.12 * korn + 1.2 * warzen[..., 0]
+    dx = (np.roll(hoehe, -1, 1) - np.roll(hoehe, 1, 1)) * 0.9
+    dy = (np.roll(hoehe, 1, 0) - np.roll(hoehe, -1, 0)) * 0.9
+    nn = np.stack((-dx, -dy, np.ones_like(dx) * 1.6), -1)
+    nn[:24] = (0, 0, 1)
+    nn /= np.linalg.norm(nn, axis=-1, keepdims=True)
+    au = np.clip(0.92 + 0.05 * faser, 0, 1)
+    ro = np.clip(0.52 - 0.05 * faser + 0.1 * rot[..., 0], 0.3, 1)
+    out = lambda x, n: Image.fromarray((np.clip(x, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Deko_stiel_" + n + ".jpg"), quality=90, subsampling=0)
+    out(np.clip(c, 0, 1) ** (1 / 2.2), "farbe")
+    out(nn * 0.5 + 0.5, "normal")
+    out(np.stack((au, ro, np.ones_like(au)), -1), "maske")
 
 
 def main():
@@ -447,11 +543,14 @@ def main():
         save("SM_Rindenkruemel_" + n, fit(decimate(bark[k].copy(), 400), 1.0, (0, 0, rnd.uniform(0, 6)), 0.3), "rinde")
     textures("T_Deko_rinde", "bark_debris_01", 2048)
     br = load("dry_branches_medium_01")
-    for n, k in (("A", "dry_branches_medium_01_a"), ("B", "dry_branches_medium_01_b")):
-        me = br[k].copy()
+    # fünf feste Stücke in Endgröße, nur wenig im Boden: die Ameisen klettern darüber (Lage in Habitat.cpp)
+    for n, k, size, yaw in (("A", "a", 3.2, 0.9), ("B", "b", 2.2, 3.0), ("C", "b", 1.9, 1.6), ("D", "a", 1.8, 4.3), ("E", "b", 2.6, 5.6)):
+        me = br["dry_branches_medium_01_" + k].copy()
         lo, hi = bounds(me)
         up = float(hi[2] - lo[2]) > float(max(hi[:2] - lo[:2]))
-        save("SM_Zweig_" + n, fit(decimate(me, 3000), 1.0, (math.pi / 2 if up else 0, 0, 0.4), 0.25), "zweig")
+        me = fit(decimate(me, 3000), size, (math.pi / 2 if up else 0, 0, yaw), 0.25)
+        save("SM_Zweig_" + n, me, "zweig")
+        add_solid("Zweig" + n, me, 2)
     textures("T_Deko_zweig", "dry_branches_medium_01", 1024)
 
     # ---- Moos: Büschel aus einzelnen Trieben (Triebe 5–9 mm, Büschel etwa 9 mm breit)
@@ -499,9 +598,11 @@ def main():
     kk = sorted(an)
     save("SM_Blattpflanze", fit(an[kk[3]].copy(), 3.8, (0, 0, 1.0), 0.0, None, True), "blattpflanze")
     textures("T_Deko_blattpflanze", "anthurium_botany_01", 1024)
-    # Blattlauspflanze: 1 cm im Boden, Läuse sitzen bis 2,5 cm (Habitat: Radius 1,5 mm)
+    # Blattlauspflanze: 1 cm im Boden, Läuse sitzen bis 2,5 cm (Habitat: Radius 1,1 mm)
     ne = load("nettle_plant")
-    save("SM_Laeusepflanze", laeusepflanze(ne["nettle_plant_tall_a_LOD0"].copy(), 6.0, 2.6, 0.15), "trieb")
+    blatt, stamm = laeusepflanze(ne["nettle_plant_tall_a_LOD0"].copy(), 6.0, 2.6, 0.11)
+    save("SM_Laeusepflanze", blatt, "trieb")
+    save("SM_Laeusestiel", stamm, "stiel")
     textures("T_Deko_trieb", "nettle_plant", 2048)
 
     # ---- Erdkrümel: unregelmäßige Klümpchen (Maß 1 = 1 cm, Material wie der Boden)
@@ -597,6 +698,13 @@ def main():
             for i in range(0, len(cols), 12):
                 f.write("    " + " ".join("{%d,%d,%d,%d}," % c for c in cols[i:i + 12]) + "\n")
             f.write("};\n")
+        f.write("// Abstand zur sichtbaren Form in 1/40 mm auf 1-mm-Punkten, Reihenfolge x, z, y (Höhe).\n")
+        for n, a0, dim, data in felder:
+            f.write("static const signed char DecoField%s[] = {\n" % n)
+            for i in range(0, len(data), 40):
+                f.write(",".join(map(str, data[i:i + 40])) + ",\n")
+            f.write("};\n")
+            f.write("static const DecoField DecoInfo%s = { DecoField%s, %d, %d, %d, %d, %d, %d };\n" % (n, n, a0[0], a0[2], a0[1], dim[0], dim[2], dim[1]))
     print({n: len(c) for n, c in solids})
 
 
