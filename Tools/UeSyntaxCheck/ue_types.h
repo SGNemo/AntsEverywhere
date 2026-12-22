@@ -129,5 +129,6 @@ struct FVector2f : UEAny { using UEAny::UEAny; FVector2f() {} double X = 0, Y = 
 struct FVector4f : UEAny { using UEAny::UEAny; FVector4f() {} double X = 0, Y = 0, Z = 0, W = 0;  };
 struct UStaticMesh : UObject { using UObject::UObject; UStaticMesh() {}  using FBuildMeshDescriptionsParams = ::FBuildMeshDescriptionsParams; };
 struct FFileHelper : UEAny { using UEAny::UEAny; FFileHelper() {}  using EEncodingOptions = ::EEncodingOptions; };
+struct AStaticMeshActor : AActor { using AActor::AActor; AStaticMeshActor() {} };
 extern UEAny GEngine; extern UEAny GWorld; extern UEAny GLog; extern bool GIsEditor; extern UEAny GFrameCounter;
 typedef FDefaultGameModuleImpl FDefaultModuleImpl;
