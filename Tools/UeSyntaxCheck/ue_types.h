@@ -18,7 +18,7 @@ struct AGameModeBase : AActor { using AActor::AActor; AGameModeBase() {}  };
 struct APawn : AActor { using AActor::AActor; APawn() {}  };
 struct APlayerController : AActor { using AActor::AActor; APlayerController() {}  };
 struct ASkyLight : AActor { using AActor::AActor; ASkyLight() {}  };
-struct ASpotLight : ALight { using ALight::ALight; ASpotLight() {}  };
+struct ASpotLight : ALight { using ALight::ALight; ASpotLight() {} void Destroy() {} };
 struct EAllowShrinking : UEAny { using UEAny::UEAny; EAllowShrinking() {} using Type = EAllowShrinking;  };
 struct EAxis : UEAny { using UEAny::UEAny; EAxis() {} using Type = EAxis;  };
 struct ECheckBoxState : UEAny { using UEAny::UEAny; ECheckBoxState() {} using Type = ECheckBoxState;  };
@@ -87,7 +87,11 @@ struct UTickableWorldSubsystem : UObject { using UObject::UObject; UTickableWorl
 struct UWorld : UObject { using UObject::UObject; UWorld() {}  };
 struct UDirectionalLightComponent : ULightComponent { using ULightComponent::ULightComponent; UDirectionalLightComponent() {}  };
 struct ULocalLightComponent : ULightComponent { using ULightComponent::ULightComponent; ULocalLightComponent() {}  };
-struct USpotLightComponent : ULocalLightComponent { using ULocalLightComponent::ULocalLightComponent; USpotLightComponent() {}  };
+struct USpotLightComponent : ULocalLightComponent { using ULocalLightComponent::ULocalLightComponent; USpotLightComponent() {}
+	UEAny IntensityUnits, OuterConeAngle, InnerConeAngle, SourceRadius, SoftSourceRadius, AttenuationRadius, Temperature, bUseTemperature, CastShadows;
+	void SetIntensityUnits(UEAny) {} void SetOuterConeAngle(UEAny) {} void SetInnerConeAngle(UEAny) {} void SetSourceRadius(UEAny) {} void SetSoftSourceRadius(UEAny) {}
+	void SetAttenuationRadius(UEAny) {} void SetTemperature(UEAny) {} void SetUseTemperature(UEAny) {} };
+struct FActorSpawnParameters { int ObjectFlags = 0; };
 struct UGameViewportClient : UEAny { using UEAny::UEAny; UGameViewportClient() {}  };
 struct UEngine : UEAny { using UEAny::UEAny; UEngine() {}  };
 struct FObjectInitializer : UEAny { using UEAny::UEAny; FObjectInitializer() {}  };

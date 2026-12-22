@@ -354,27 +354,62 @@ void AAntTerrarium::InitSimulation()
 	TickAccumulator = 0.0;
 	LastCutSide = LastCutDepth = -1;
 
+	LoadDefaultMaterials();
+	BuildStaticParts();
+	ApplyMaterials();
+	// Körper einmal anlegen (sonst hätte das erste Bild noch keine; danach bewegt LaunchSim sie im Hintergrund)
+	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
+	LastBodyMs = 0.0;
+	RebuildAllChunks(); // erstes Bild: alle Chunks sofort bauen (parallel)
+	CacheTexts();
+	TextTimer = 0.f;
+}
+
+void AAntTerrarium::RebuildAllChunks()
+{
+	FAntSimState& S = *Sim;
 	SandMesh->ClearAllMeshSections();
 	XRayMesh->ClearAllMeshSections();
 	for (UProceduralMeshComponent* C : SandChunks) if (C) C->ClearAllMeshSections();
 	for (UProceduralMeshComponent* C : XRayChunks) if (C) C->ClearAllMeshSections();
-	LoadDefaultMaterials();
-	BuildStaticParts();
-	ApplyMaterials();
 	S.World.Soil.MarkAllDirty();
-	// Körper einmal anlegen (sonst hätte das erste Bild noch keine; danach bewegt LaunchSim sie im Hintergrund)
-	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
-	LastBodyMs = 0.0;
-	// Erstes Bild: alle Chunks sofort bauen (parallel)
+	TArray<int32> All;
+	S.CollectDirty(INT32_MAX, All);
+	S.ResultsMode = CurrentMeshMode();
+	S.BuildChunks(S.ResultsMode, All, S.MeshResults, false);
+	UploadChunkMeshes();
+}
+
+bool AAntTerrarium::IsConnected() const { return Sim && Sim->bInitialized && Sim->World.Soil.Grid.Connected(); }
+
+bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
+{
+	if (!Sim || !Sim->bInitialized) { OutMessage = TEXT("Kein Terrarium aktiv."); return false; }
+	if (IsConnected()) { OutMessage = TEXT("Das zweite Terrarium ist schon angesteckt."); return false; }
+	// Das Raster der Simulation wird breiter: weder die Simulation noch der Sand-Bau dürfen dabei lesen
+	WaitForSim();
+	if (MeshTask.IsValid()) MeshTask.Wait();
+	MeshTask = UE::Tasks::FTask();
+	FAntSimState& S = *Sim;
+	S.MeshResults.Reset();
+	if (!S.World.AttachTerrarium())
 	{
-		TArray<int32> All;
-		S.CollectDirty(INT32_MAX, All);
-		S.ResultsMode = CurrentMeshMode();
-		S.BuildChunks(S.ResultsMode, All, S.MeshResults, false);
-		UploadChunkMeshes();
+		OutMessage = TEXT("Anstecken geht gerade nicht: An der rechten Scheibe liegt der Sand zu hoch.");
+		return false;
 	}
+	if (Habitat) Habitat->ResetLayout();
+	BuildStaticParts();
+	if (bXRayShown)
+	{
+		if (Table) Table->SetVisibility(false);
+		for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetVisibility(false);
+	}
+	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
+	RebuildAllChunks();
+	PheromoneFrame = 0;
 	CacheTexts();
-	TextTimer = 0.f;
+	OutMessage = TEXT("Zweites Terrarium angesteckt. Die Ameisen entdecken den Schlauch nach und nach.");
+	return true;
 }
 
 bool AAntTerrarium::ApplySimSetting(const FString& Key, const FString& Value, FString& OutError)
@@ -481,7 +516,7 @@ void AAntTerrarium::BuildStaticParts()
 	Table = nullptr;
 
 	const AntSim::SoilSettings& s = Sim->Soil;
-	const float w = s.sizeX * s.cellSize, h = s.sizeY * s.cellSize, d = s.sizeZ * s.cellSize;
+	const float h = s.sizeY * s.cellSize, d = s.sizeZ * s.cellSize;
 	const float bar = 0.35f, glass = 0.3f;
 
 	auto Box = [this](const TCHAR* Name, float3 center, float3 size, UMaterialInterface* Mat, bool bShadow) {
@@ -498,26 +533,86 @@ void AAntTerrarium::BuildStaticParts()
 	};
 
 	UMaterialInterface* Frame = Colored(FrameMaterial, FLinearColor(0.02f, 0.02f, 0.022f));
-	const float hx = w * 0.5f + bar * 0.5f, hz = d * 0.5f + bar * 0.5f;
-	for (int sx = -1; sx <= 1; sx += 2)
-		for (int sz = -1; sz <= 1; sz += 2)
-			Boxes.Add(Box(TEXT("Kante"), float3(sx * hx, h * 0.5f, sz * hz), float3(bar, h, bar), Frame, true));
-	for (float y : {-bar * 0.5f, h + bar * 0.5f})
-	{
-		Boxes.Add(Box(TEXT("Kante"), float3(0, y, -hz), float3(w + bar * 2, bar, bar), Frame, true));
-		Boxes.Add(Box(TEXT("Kante"), float3(0, y, hz), float3(w + bar * 2, bar, bar), Frame, true));
-		Boxes.Add(Box(TEXT("Kante"), float3(-hx, y, 0), float3(bar, bar, d), Frame, true));
-		Boxes.Add(Box(TEXT("Kante"), float3(hx, y, 0), float3(bar, bar, d), Frame, true));
-	}
-	Boxes.Add(Box(TEXT("Bodenplatte"), float3(0, -bar * 0.5f, 0), float3(w, bar, d), Frame, true));
-	Table = Box(TEXT("Tisch"), float3(0, -bar - 1.5f, 0), float3(w * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
+	const AntSim::GridInfo g = Sim->World.Soil.Grid;
+	const bool bTube = g.Connected();
+	// Schlauch: Mitte und Radius in cm (gleiche Zellen wie GridInfo::InTube)
+	const float TubeR = (g.tubeR + 0.6f) * g.cell;
+	const float TubeY = g.origin.y + (g.tubeY + 0.5f) * g.cell, TubeZ = g.origin.z + (g.tubeZ + 0.5f) * g.cell;
+	const float Hole = TubeR * 1.15f; // halbe Kantenlänge der Öffnung in der Scheibe, vom Anstecker verdeckt
 
-	if (GlassMaterial)
+	// Ein Glaskasten mit Mitte cx und Breite w. Open: Seite mit der Öffnung für den Schlauch (-1 links, +1 rechts, 0 keine)
+	auto Case = [&](float cx, float w, int32 Open)
 	{
-		GlassPanes.Add(Box(TEXT("Glas_Vorne"), float3(0, h / 2, -d / 2 - glass / 2), float3(w, h, glass), GlassMaterial, false));
-		GlassPanes.Add(Box(TEXT("Glas_Hinten"), float3(0, h / 2, d / 2 + glass / 2), float3(w, h, glass), GlassMaterial, false));
-		GlassPanes.Add(Box(TEXT("Glas_Links"), float3(-w / 2 - glass / 2, h / 2, 0), float3(glass, h, d), GlassMaterial, false));
-		GlassPanes.Add(Box(TEXT("Glas_Rechts"), float3(w / 2 + glass / 2, h / 2, 0), float3(glass, h, d), GlassMaterial, false));
+		const float hx = w * 0.5f + bar * 0.5f, hz = d * 0.5f + bar * 0.5f;
+		for (int sx = -1; sx <= 1; sx += 2)
+			for (int sz = -1; sz <= 1; sz += 2)
+				Boxes.Add(Box(TEXT("Kante"), float3(cx + sx * hx, h * 0.5f, sz * hz), float3(bar, h, bar), Frame, true));
+		for (float y : {-bar * 0.5f, h + bar * 0.5f})
+		{
+			Boxes.Add(Box(TEXT("Kante"), float3(cx, y, -hz), float3(w + bar * 2, bar, bar), Frame, true));
+			Boxes.Add(Box(TEXT("Kante"), float3(cx, y, hz), float3(w + bar * 2, bar, bar), Frame, true));
+			Boxes.Add(Box(TEXT("Kante"), float3(cx - hx, y, 0), float3(bar, bar, d), Frame, true));
+			Boxes.Add(Box(TEXT("Kante"), float3(cx + hx, y, 0), float3(bar, bar, d), Frame, true));
+		}
+		Boxes.Add(Box(TEXT("Bodenplatte"), float3(cx, -bar * 0.5f, 0), float3(w, bar, d), Frame, true));
+		if (!GlassMaterial) return;
+		GlassPanes.Add(Box(TEXT("Glas_Vorne"), float3(cx, h / 2, -d / 2 - glass / 2), float3(w, h, glass), GlassMaterial, false));
+		GlassPanes.Add(Box(TEXT("Glas_Hinten"), float3(cx, h / 2, d / 2 + glass / 2), float3(w, h, glass), GlassMaterial, false));
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			const float px = cx + Side * (w / 2 + glass / 2);
+			const TCHAR* Name = Side < 0 ? TEXT("Glas_Links") : TEXT("Glas_Rechts");
+			if (Side != Open)
+			{
+				GlassPanes.Add(Box(Name, float3(px, h / 2, 0), float3(glass, h, d), GlassMaterial, false));
+				continue;
+			}
+			// Scheibe mit Öffnung: unten, oben, davor, dahinter
+			const float y0 = TubeY - Hole, y1 = TubeY + Hole, z0 = TubeZ - Hole, z1 = TubeZ + Hole;
+			GlassPanes.Add(Box(Name, float3(px, y0 / 2, 0), float3(glass, y0, d), GlassMaterial, false));
+			GlassPanes.Add(Box(Name, float3(px, (y1 + h) / 2, 0), float3(glass, h - y1, d), GlassMaterial, false));
+			GlassPanes.Add(Box(Name, float3(px, TubeY, (z0 - d / 2) / 2), float3(glass, 2 * Hole, z0 + d / 2), GlassMaterial, false));
+			GlassPanes.Add(Box(Name, float3(px, TubeY, (z1 + d / 2) / 2), float3(glass, 2 * Hole, d / 2 - z1), GlassMaterial, false));
+		}
+	};
+	const float w1 = s.sizeX * s.cellSize;
+	Case(0.f, w1, bTube ? 1 : 0);
+	Table = Box(TEXT("Tisch"), float3(0, -bar - 1.5f, 0), float3(w1 * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
+
+	if (bTube)
+	{
+		const float w2 = (g.size.x - g.gapHi) * g.cell;
+		Case(g.origin.x + g.gapHi * g.cell + w2 * 0.5f, w2, -1);
+
+		// Klarer Schlauch von Scheibe zu Scheibe (Zylinder liegt entlang Sim x = Unreal Y)
+		const float a = g.origin.x + g.gapLo * g.cell, b = g.origin.x + g.gapHi * g.cell;
+		if (GlassMaterial)
+		{
+			UStaticMeshComponent* Tube = Box(TEXT("Schlauch"), float3((a + b) * 0.5f, TubeY, TubeZ), float3(1, 1, 1), GlassMaterial, false);
+			Tube->SetStaticMesh(CylinderMesh);
+			Tube->SetRelativeRotation(FRotationMatrix::MakeFromZ(FVector(0, 1, 0)).Rotator());
+			Tube->SetRelativeScale3D(FVector(2.f * TubeR, 2.f * TubeR, b - a) / BasicSize);
+			GlassPanes.Add(Tube);
+		}
+		// Anstecker: je ein Ring außen an beiden Scheiben, dazu zwei schmale Klemmringe auf dem Schlauch
+		constexpr int32 Segments = 20;
+		auto Ring = [&](float x, float Width, float Inner, float Outer)
+		{
+			const float Mid = (Inner + Outer) * 0.5f, Seg = 2.f * PI * Outer / Segments * 1.08f;
+			for (int32 k = 0; k < Segments; k++)
+			{
+				const float A = 2.f * PI * k / Segments;
+				UStaticMeshComponent* C = Box(TEXT("Anstecker"), float3(x, TubeY + FMath::Sin(A) * Mid, TubeZ + FMath::Cos(A) * Mid), float3(1, 1, 1), Frame, true);
+				// Unreal: X = Sim z, Z = Sim y; Drehung um Unreal Y, lokale X-Achse zeigt nach außen
+				C->SetRelativeRotation(FRotationMatrix::MakeFromXY(FVector(FMath::Cos(A), 0, FMath::Sin(A)), FVector(0, 1, 0)).Rotator());
+				C->SetRelativeScale3D(FVector(Outer - Inner, Width, Seg) / BasicSize);
+				Boxes.Add(C);
+			}
+		};
+		Ring(a + glass + 0.12f, 0.24f, TubeR, Hole * 1.5f);
+		Ring(b - glass - 0.12f, 0.24f, TubeR, Hole * 1.5f);
+		Ring(a + glass + 0.45f, 0.42f, TubeR, TubeR + 0.13f);
+		Ring(b - glass - 0.45f, 0.42f, TubeR, TubeR + 0.13f);
 	}
 }
 
@@ -878,7 +973,8 @@ void AAntTerrarium::WaterCenter()
 	if (!Sim) return;
 	WaitForSim();
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
-	Sim->World.Soil.WaterAt(g.size.x / 2, g.size.z / 2, 40, 0.7f);
+	Sim->World.Soil.WaterAt(g.WallHi(0) / 2, g.size.z / 2, 40, 0.7f);
+	if (g.Connected()) Sim->World.Soil.WaterAt((g.gapHi + g.size.x) / 2, g.size.z / 2, 40, 0.7f);
 }
 
 bool AAntTerrarium::KeeperAction(const FString& Action, float Value, FString& OutMessage)
@@ -965,17 +1061,34 @@ bool AAntTerrarium::WaterAtRay(const FVector& Origin, const FVector& Dir)
 double AAntTerrarium::SimulatedSeconds() const { return Sim ? Sim->World.SimulatedSeconds() : 0.0; }
 uint32 AAntTerrarium::SeedUsed() const { return Sim ? Sim->World.Seed : 0; }
 
-FVector AAntTerrarium::BlockSize() const
+int32 AAntTerrarium::BlockCells(int32 Which, int32& OutX0) const
+{
+	const AntSim::GridInfo& g = Sim->World.Soil.Grid;
+	OutX0 = Which == 1 && g.Connected() ? g.gapHi : 0;
+	return (Which == 0 || !g.Connected() ? g.WallHi(0) : g.size.x) - OutX0;
+}
+
+FVector AAntTerrarium::BlockSize(int32 Which) const
 {
 	if (!Sim) return FVector(12, 20, 18);
 	const AntSim::SoilSettings& s = Sim->Soil;
-	return SimSpace::ToUE(float3(s.sizeX * s.cellSize, s.sizeY * s.cellSize, s.sizeZ * s.cellSize));
+	int32 X0 = 0;
+	const int32 Cells = BlockCells(Which, X0);
+	return SimSpace::ToUE(float3(Cells * s.cellSize, s.sizeY * s.cellSize, s.sizeZ * s.cellSize));
 }
 
-FVector AAntTerrarium::BlockCenter() const
+FVector AAntTerrarium::BlockCenter(int32 Which) const
 {
-	const FVector Size = BlockSize();
-	return GetActorTransform().TransformPosition(FVector(0, 0, Size.Z * 0.5f));
+	const FVector Size = BlockSize(Which);
+	float Side = 0.f; // seitlich (Sim x = Unreal Y): das erste Terrarium steht in der Mitte
+	if (Sim)
+	{
+		int32 X0 = 0;
+		const int32 Cells = BlockCells(Which, X0);
+		const AntSim::GridInfo& g = Sim->World.Soil.Grid;
+		Side = g.origin.x + (X0 + Cells * 0.5f) * g.cell;
+	}
+	return GetActorTransform().TransformPosition(FVector(0, Side, Size.Z * 0.5f));
 }
 
 float AAntTerrarium::SoilTopWorldZ() const
@@ -992,9 +1105,10 @@ FString AAntTerrarium::BuildStatusText() const
 	AntSim::SoilSystem& Soil = Sim->World.Soil;
 	const int32 Total = C.Ants.Length() - 1;
 	const int32 Active = C.ActiveAnts();
+	const FString Beyond = IsConnected() ? FString::Printf(TEXT("\nim zweiten Terrarium oder im Schlauch: %d"), Sim->World.AntsBeyond()) : FString();
 	FString Line1 = Active < Total ? FString::Printf(TEXT("Ameisen: %d von %d geschlüpft"), Active, Total)
 	                               : FString::Printf(TEXT("Ameisen: %d"), Total);
-	return Line1 + FString::Printf(TEXT("\nKörner gegraben: %d   abgelegt: %d\nEinstürze: %d   Boden-Feuchte Ø: %.0f%%\nNest fertig: %.0f%%   Kammern: %d\nSimulierte Zeit: %s   Nest-Nummer: %u\nRechenzeit: %.1f ms   Tempo: %.0f×"),
+	return Line1 + Beyond + FString::Printf(TEXT("\nKörner gegraben: %d   abgelegt: %d\nEinstürze: %d   Boden-Feuchte Ø: %.0f%%\nNest fertig: %.0f%%   Kammern: %d\nSimulierte Zeit: %s   Nest-Nummer: %u\nRechenzeit: %.1f ms   Tempo: %.0f×"),
 		C.Stats[AntSim::AntStat::Dug], C.Stats[AntSim::AntStat::Dropped],
 		Soil.Stats[AntSim::SoilStat::Collapses], Soil.AverageMoisture() * 100.f,
 		C.NestProgress() * 100.f, C.Stats[AntSim::AntStat::Chambers],

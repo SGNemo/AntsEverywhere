@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
 #include "Engine/SpotLight.h"
@@ -106,6 +107,7 @@ void UAntHabitatComponent::BuildParts()
 
 	MakeDish(Sugar, TEXT("Zucker"), DishMat, SugarMat);
 	MakeDish(Water, TEXT("Wasser"), DishMat, WaterMat);
+	MakeDish(Sugar2, TEXT("Zucker2"), DishMat, SugarMat);
 	Plate = AddPart(TEXT("Teller_Eiweiss"), CylMesh, DishMat);
 	for (int32 i = 0; i < MaxPreyParts; i++) Prey.Add(AddPart(*FString::Printf(TEXT("Beute%d"), i), SphMesh, PreyMat));
 	// Blattlauspflanze: Stängel und Blätter (Blätter nur als Bild; die Läuse zeichnet die Lebewesen-Komponente)
@@ -142,7 +144,7 @@ FVector UAntHabitatComponent::SurfaceAtCell(const AntSim::SimWorld& W, float cx,
 FVector UAntHabitatComponent::SurfacePoint(const AntSim::SimWorld& W, float fx, float fz) const
 {
 	const AntSim::GridInfo g = W.Soil.Grid;
-	return SurfaceAtCell(W, fx * (g.size.x - 1), fz * (g.size.z - 1));
+	return SurfaceAtCell(W, fx * (g.WallHi(0) - 1), fz * (g.size.z - 1));
 }
 
 void UAntHabitatComponent::PlaceDish(FDish& D)
@@ -195,6 +197,7 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	PlateR = 0.6f;
 	StemR = 0.11f;
 	HeatSideSign = -1.f;
+	bSugar2 = false;
 
 	// --- Feste Umgebung (Paket H): Lagen und Maße der Simulation
 	if (bHab)
@@ -209,11 +212,13 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 			D.LiquidTop = CellToUe(W, It.pos.x, It.pos.y, It.pos.z).Z; // erste freie Zelle über der Flüssigkeit
 		};
 		const AntSim::HabitatItem& S = Hb.Item(AntSim::HabitatItem::SugarWater);
+		const AntSim::HabitatItem& S2 = Hb.Item(AntSim::HabitatItem::SugarWater2);
 		const AntSim::HabitatItem& Wt = Hb.Item(AntSim::HabitatItem::Water);
 		const AntSim::HabitatItem& P = Hb.Item(AntSim::HabitatItem::Protein);
 		const AntSim::HabitatItem& Pl = Hb.Item(AntSim::HabitatItem::Plant);
 		const AntSim::HabitatItem& L = Hb.Item(AntSim::HabitatItem::Lamp);
 		if (S.kind != AntSim::HabitatItem::None) Apply(Sugar, S, 0.2f);   // Zucker: 2 mm tief
+		if (S2.kind != AntSim::HabitatItem::None) { Apply(Sugar2, S2, 0.2f); bSugar2 = true; }
 		if (Wt.kind != AntSim::HabitatItem::None) Apply(Water, Wt, 0.3f); // Wasser: 3 mm tief
 		if (P.kind != AntSim::HabitatItem::None)
 		{
@@ -226,11 +231,13 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 			StemR = FMath::Max(0.05f, Pl.half.x * g.cell);
 			if (Pl.half.y > 0.f) PlantHeight = 2.f * Pl.half.y * g.cell;
 		}
-		if (L.kind != AntSim::HabitatItem::None) HeatSideSign = L.pos.x < g.size.x * 0.5f ? -1.f : 1.f;
+		if (L.kind != AntSim::HabitatItem::None) HeatSideSign = L.pos.x < g.WallHi(0) * 0.5f ? -1.f : 1.f;
 	}
 
 	PlaceDish(Sugar);
 	PlaceDish(Water);
+	if (bSugar2) PlaceDish(Sugar2);
+	UpdateLamp2(W);
 	if (Plate)
 	{
 		const float H = 0.1f;
@@ -256,7 +263,7 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 	if (HeatMat)
 	{
 		// außen an der Seitenscheibe der Wärmeseite (Sim ±x = Unreal ±Y), so hoch wie die Erde
-		const float Wd = g.size.x * g.cell, Dp = g.size.z * g.cell, SoilH = W.Soil.SoilTop * g.cell;
+		const float Wd = g.WallHi(0) * g.cell, Dp = g.size.z * g.cell, SoilH = W.Soil.SoilTop * g.cell;
 		HeatMat->SetRelativeLocation(SimSpace::ToUE(float3(HeatSideSign * (Wd * 0.5f + 0.55f), SoilH * 0.45f, 0.f)));
 		HeatMat->SetRelativeScale3D(FVector(Dp * 0.7f, 0.15f, SoilH * 0.7f) / BasicSize);
 	}
@@ -282,7 +289,11 @@ void UAntHabitatComponent::UpdateFill(const AntSim::SimWorld& W)
 	Water.Fill = ItemFill(AntSim::HabitatItem::Water, 1.f);
 	ProteinFill = ItemFill(AntSim::HabitatItem::Protein, 1.f);
 
-	for (FDish* D : { &Sugar, &Water })
+	Sugar2.Fill = bSugar2 ? ItemFill(AntSim::HabitatItem::SugarWater2, 1.f) : 0.f;
+	if (Sugar2.Bottom) Sugar2.Bottom->SetVisibility(bShown && bSugar2);
+	for (UStaticMeshComponent* C : Sugar2.Rim) if (C) C->SetVisibility(bShown && bSugar2);
+
+	for (FDish* D : { &Sugar, &Water, &Sugar2 })
 	{
 		if (!D->Liquid) continue;
 		const float Full = D->LiquidTop != 0.f ? FMath::Max(0.02f, D->LiquidTop - (D->Ue.Z - D->Depth) - 0.02f) : D->Depth + D->RimUp * 0.5f;
@@ -331,6 +342,48 @@ void UAntHabitatComponent::UpdatePrey(const AntSim::SimWorld& W)
 }
 
 // ---------------------------------------------------------------- Licht
+
+void UAntHabitatComponent::UpdateLamp2(const AntSim::SimWorld& W)
+{
+	UWorld* World = GetWorld();
+	const AntSim::GridInfo g = W.Soil.Grid;
+	if (!g.Connected())
+	{
+		if (ASpotLight* Old = Lamp2.Get()) Old->Destroy();
+		Lamp2.Reset();
+		return;
+	}
+	if (!World || Lamp2.IsValid()) return;
+	ASpotLight* First = nullptr;
+	for (TActorIterator<ASpotLight> It(World); It && !First; ++It) First = *It;
+	USpotLightComponent* From = First ? Cast<USpotLightComponent>(First->GetLightComponent()) : nullptr;
+	if (!From) return;
+	// Abstand der beiden Terrarien-Mitten (Sim x = Unreal Y)
+	const float Shift = (g.gapHi + (g.size.x - g.gapHi) * 0.5f - g.gapLo * 0.5f) * g.cell;
+	const FVector Move = GetComponentTransform().TransformVectorNoScale(FVector(0, Shift, 0));
+	FActorSpawnParameters Params;
+	Params.ObjectFlags |= RF_Transient;
+	ASpotLight* Lamp = World->SpawnActor<ASpotLight>(First->GetActorLocation() + Move, First->GetActorRotation(), Params);
+	USpotLightComponent* To = Lamp ? Cast<USpotLightComponent>(Lamp->GetLightComponent()) : nullptr;
+	if (!To) return;
+	To->SetMobility(EComponentMobility::Movable);
+	Lamp->SetActorLocationAndRotation(First->GetActorLocation() + Move, First->GetActorRotation());
+	To->SetIntensityUnits(From->IntensityUnits);
+	To->SetOuterConeAngle(From->OuterConeAngle);
+	To->SetInnerConeAngle(From->InnerConeAngle);
+	To->SetSourceRadius(From->SourceRadius);
+	To->SetSoftSourceRadius(From->SoftSourceRadius);
+	To->SetAttenuationRadius(From->AttenuationRadius);
+	To->SetTemperature(From->Temperature);
+	To->SetUseTemperature(From->bUseTemperature);
+	To->SetCastShadows(From->CastShadows);
+	// UpdateLights merkt sich Helligkeit und Farbe beim ersten Sehen: beides ungedimmt übernehmen
+	const float* Base = BaseLight.Find(From);
+	const FLinearColor* Col = BaseColor.Find(From);
+	To->SetIntensity(Base ? *Base : From->Intensity);
+	To->SetLightColor(Col ? *Col : From->GetLightColor());
+	Lamp2 = Lamp;
+}
 
 void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, float XRayLightScale)
 {
@@ -461,7 +514,8 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 		// Temperatur mitten im Erdblock und an beiden Seiten
 		const AntSim::GridInfo g = W.Soil.Grid;
 		auto TempAt = [&](float fx, float depthMm) {
-			const int x = FMath::Clamp((int)(fx * (g.size.x - 1)), 0, g.size.x - 1), z = g.size.z / 2;
+			const int wide = g.WallHi(0); // Breite des ersten Terrariums
+			const int x = FMath::Clamp((int)(fx * (wide - 1)), 0, wide - 1), z = g.size.z / 2;
 			const int col = x + g.size.x * z;
 			const int top = W.Soil.InitialHeight.IsCreated() ? W.Soil.InitialHeight[col] : W.Soil.SoilTop;
 			const int y = FMath::Clamp(top - (int)(depthMm / (g.cell * 10.f)), 0, g.size.y - 1);
@@ -622,7 +676,7 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 	else if (A == TEXT("wasser") || A == TEXT("befeuchten"))
 	{
 		const AntSim::GridInfo g = W.Soil.Grid;
-		const int32 x = FMath::Clamp((int32)(WaterDishPos.X * (g.size.x - 1)), 0, g.size.x - 1);
+		const int32 x = FMath::Clamp((int32)(WaterDishPos.X * (g.WallHi(0) - 1)), 0, g.WallHi(0) - 1);
 		W.Soil.WaterAt(x, g.size.z / 2, 30, 0.6f);
 		Msg = TEXT("Boden gegossen.");
 	}
