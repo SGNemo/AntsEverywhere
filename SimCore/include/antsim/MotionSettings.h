@@ -51,6 +51,9 @@ namespace AntSim
         float fatInside = 8.0f;         // Fettreserve (J), bis zu der Innendienst-Tiere aufbauen
         float fatForager = 2.5f;        // dasselbe für Sammlerinnen
         float fatShed = 0.8f;           // Sammlerin mit mehr Fett als fatForager baut so viele J je Kolonietag ab (Annahme)
+        float fatOldAge = 100.0f;       // Starttiere ab diesem Alter (Tage) sind schon Sammlerinnen: Fett wie nach 10 Gängen, voll 30 Tage später (Annahme)
+        float insideTrips = 3.0f;       // bis zu so vielen Sammelgängen gilt ein Tier als Innendienst (spart mit leerem Kropf)
+        float waterLoad = 0.5f;         // an der Wasserschale füllt eine Sammlerin den Kropf bis zu diesem Anteil des Wunschvolumens mit Wasser
         float fatGain = 1.0f;           // so viele J je Kolonietag baut ein Tier mit gut gefülltem Kropf als Fett auf (Annahme)
         float dryDays = 0.5f;           // Wasserhaushalt 1 → 0 in so vielen Kolonietagen in trockener Luft
         float nestDays = 20.0f;         // dasselbe in feuchter Nestluft
@@ -64,7 +67,7 @@ namespace AntSim
         float larvaDays = 1.5f;         // so viele Kolonietage bleibt eine satte Larve ohne Futter satt (gestoppte: 10×)
         float larvaProtein = 0.16f;     // mg Eiweiß machen eine Larve von hungrig zu satt (1 mg je Arbeiterin über 9,5 Tage)
         float larvaBite = 0.1f;        // mg Eiweiß je Fütterung (wird mit book gebucht; so groß, dass Ammen im Zeitraffer nachkommen)
-        float larvaSugarShare = 0.3f;   // Fütterung ohne Eiweiß (nur Kropfinhalt) zählt so viel wie ein Eiweißbissen (Annahme)
+        float larvaSugarShare = 0.0f;   // Fütterung ohne Eiweiß (nur Kropfinhalt) zählt so viel wie ein Eiweißbissen: 0 = Zucker hält Larven nur am Leben, Wachstum nur aus Eiweiß (Studien-Dokument)
         float larvaSip = 0.0015f;       // µl Kropfinhalt je Fütterung (1,5 nl)
         float larvaFeedBio = 11.0f;     // Larve füttern dauert so viele s (11 ± 2)
         float queenProteinFull = 0.5f;  // mg Eiweiß: Königin gilt als voll versorgt
@@ -93,7 +96,7 @@ namespace AntSim
         float speedJitter = 0.3f;       // Tempo schwankt beim Laufen so stark (0 = gleichmäßig)
         float rampTime = 0.15f;         // Beim Wiederanlaufen so viele s Beschleunigung
         float surfaceSpeed = 4.0f;      // draußen auf der Oberfläche so viel schneller als im Gang
-        float nestSpeed = 2.0f;         // im Nest so viel schneller als die Grund-Geschwindigkeit
+        float nestSpeed = 1.0f;         // im Gang: Grund-Geschwindigkeit 8 mm/s (Studien-Dokument: ruhig 7–8 mm/s; 2 war das Alarmtempo)
         float maxBoost = 1.25f;         // höchstens so viel schneller nach Pausen (Ausgleich für den Durchsatz)
         bool keepThroughput = true;     // Pausen werden durch schnelleres Laufen ausgeglichen
         bool tempSpeed = true;          // Tempo folgt der Temperatur (Studien-Dokument: ×1,33 von 20 auf 25 °C, L. flavus)
