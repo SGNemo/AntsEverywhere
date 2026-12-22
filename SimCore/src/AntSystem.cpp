@@ -187,6 +187,7 @@ namespace AntSim
         Ants = NativeArray<Ant>(count + 1);
         intents = NativeArray<AntIntent>(count + 1);
         TaskState = NativeArray<AntTask>(count + 1);
+        for (int i = 0; i < TaskState.Length(); i++) TaskState[i] = AntTask{}; // nicht 0: sonst gälten alle anfangs als eben heimgekehrte Sammlerinnen
         if (CarryLoads.IsCreated()) CarryLoads.Dispose();
         CarryLoads = NativeArray<byte>(count + 1);
         Orders = NativeArray<AntOrder>(count + 1);
@@ -378,6 +379,8 @@ namespace AntSim
             if (foodOn && World != nullptr) j.forage = World->Foraging.View(*World, tickSeconds);
             j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];
             j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks;
+            j.heapAt = Ants[0].cell;
+            j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;
             j.lapse = World != nullptr ? math::max(1.0f, World->Clock.timeLapse) : 1.0f;
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
             j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
