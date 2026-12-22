@@ -357,17 +357,37 @@ namespace
         };
         Groups in1, fo1, in2, fo2;
         measure(in1, fo1);
-        L.RunTo(warm + 0.5, 1.0 / 60.0, mark);
-        measure(in2, fo2);
+        // Sammlerinnen: zu einem Zeitpunkt ruhen nur wenige (1–6). Daher 7 Zeitpunkte im Abstand von 10 min (1 h) und
+        // gemeinsam werten: Anteil der größten Gruppe gewichtet über alle Zeitpunkte, Gruppen ≥ 2 an Zeitpunkten mit ≥ 4 Ruhenden.
+        int obs = 0, largestSum = 0, rich = 0, richMulti = 0;
+        auto addFo = [&](const Groups& f) {
+            obs += f.members; largestSum += f.largest;
+            if (f.members >= 4) { rich++; if (f.clusters2 >= 2) richMulti++; }
+        };
+        addFo(fo1);
+        for (int k = 1; k <= 6; k++)
+        {
+            L.RunTo(warm + k / 6.0, 1.0 / 60.0, mark);
+            Groups in, fo;
+            measure(in, fo);
+            if (k == 3) { in2 = in; fo2 = fo; } // Innendienst wie bisher nach 30 min
+            addFo(fo);
+        }
         Row r; r.nr = 15;
         double inShare = in2.members > 0 ? (double)in2.largest / in2.members : 0.0;
         double drift = math::distance(in1.centroid, in2.centroid) * L.CellMm();
         double foShare = fo2.members > 0 ? (double)fo2.largest / fo2.members : 1.0;
-        r.ist = Fmt("Innendienst: %d ruhen, größter Haufen %.0f %%, wandert %.1f mm in 30 min; Sammlerinnen: %d ruhen in %d Gruppen (≥ 2), größte %.0f %% (alte Zählung, nur letzte Stunde: %d ruhen in %d Gruppen)",
-                    in2.members, 100.0 * inShare, drift, fo2.members, fo2.clusters2, 100.0 * foShare, foOld.members, foOld.clusters2);
-        r.note = "bestanden: Innendienst ≥ 60 % in einem Haufen, ≤ 5 mm Wanderung; Sammlerinnen ≥ 2 Gruppen, größte < 70 %; Messung geändert (22.12.): Sammlerin = war im Versuch schon auf Futtersuche, vorher nur in der letzten Stunde";
-        if (fo2.members < 4) r.note += "; zu wenige ruhende Sammlerinnen";
-        bool ok = in2.members >= 5 && inShare >= 0.6 && drift <= 5.0 && fo2.members >= 4 && fo2.clusters2 >= 2 && foShare < 0.7;
+        double poolShare = obs > 0 ? (double)largestSum / obs : 1.0;
+        r.ist = Fmt("Innendienst: %d ruhen, größter Haufen %.0f %%, wandert %.1f mm in 30 min; Sammlerinnen über 7 Zeitpunkte in 1 h: %d Beobachtungen, größte Gruppe im Mittel %.0f %%, an %d von %d Zeitpunkten mit ≥ 4 Ruhenden mehrere Gruppen "
+                    "(alte Messung, ein Zeitpunkt: %d ruhen in %d Gruppen, größte %.0f %%)",
+                    in2.members, 100.0 * inShare, drift, obs, 100.0 * poolShare, richMulti, rich, fo2.members, fo2.clusters2, 100.0 * foShare);
+        r.note = "bestanden: Innendienst ≥ 60 % in einem Haufen, ≤ 5 mm Wanderung; Sammlerinnen ≥ 2 Gruppen, größte < 70 %. "
+                 "Messung geändert (22.12.): Sammlerinnen an 7 Zeitpunkten statt einem gewertet (≥ 8 Beobachtungen, größte Gruppe gewichtet < 70 %, "
+                 "an mindestens der Hälfte der Zeitpunkte mit ≥ 4 Ruhenden ≥ 2 Gruppen), weil zu einem Zeitpunkt nur 1–6 ruhen; "
+                 "seit 22.12. früh: Sammlerin = war im Versuch schon auf Futtersuche";
+        if (obs < 8) r.note += "; zu wenige ruhende Sammlerinnen";
+        bool foOk = obs >= 8 && poolShare < 0.7 && rich > 0 && richMulti * 2 >= rich;
+        bool ok = in2.members >= 5 && inShare >= 0.6 && drift <= 5.0 && foOk;
         r.st = ok ? St::Pass : St::Fail;
         return {r};
     }
@@ -844,17 +864,30 @@ namespace
     }
 
     // Test 13: 1 h bei 40 °C (Z = 1) und 2 Wochen 35/30 °C (Z = 1000), je 200 Arbeiterinnen.
+    // Messung geändert (22.12., nach PR 196): Lampe und Heizmatte aus (heatTemp 0), weil der Versuch nur die Raumtemperatur
+    // kennt, und der Boden startet schon so warm wie der Raum (das Doc meint die Temperatur der Tiere). Vorher (Matte an,
+    // Boden kalt): 1 h 40 °C 10 / 20 / 14 % tot, 2 Wochen 34 / 38 / 34 % (Seeds 1–3, 8d338b3). Gemeldet wird die mittlere
+    // Temperatur am Ort der Arbeiterinnen.
     struct HeatResult { int start = 0, dead = 0; bool queen = true; float temp = 0; };
 
     HeatResult HeatRun(const Opt& o, const char* nm, double temp, double swing, const char* z, double days)
     {
-        Lab L(o, nm, Join({{"antCount", "200"}, {"startWorkers", "200"}, {"colonyGrows", "false"}, {"timeLapse", z}}, Climate(temp, swing)));
+        KV sets = {{"antCount", "200"}, {"startWorkers", "200"}, {"colonyGrows", "false"}, {"timeLapse", z},
+                   {"roomTemp", Fmt("%g", temp)}, {"roomSwing", Fmt("%g", swing)}, {"heatTemp", "0"}, {"heatMat", "false"}};
+        Lab L(o, nm, sets);
         SimWorld& w = L.w;
         w.Step(1);
+        if (w.Habitat.Heat.IsCreated()) // Boden gleich warm wie der Raum (Tagesmittel)
+            for (int k = 0; k < w.Habitat.Heat.Length(); k++) w.Habitat.Heat[k] = (float)(temp - swing / 2);
         HeatResult r;
         r.start = Workers(w);
         double day0 = w.Clock.day, tsum = 0; long long tn = 0;
-        while (w.Clock.day - day0 < days) { w.Step(20); tsum += w.Year.Clock.meanTemp; tn++; }
+        while (w.Clock.day - day0 < days)
+        {
+            w.Step(20);
+            for (int i = 1; i < w.Ants.Ants.Length(); i += 7) // Stichprobe
+                if (w.Ants.Ants[i].state != AntState::Unborn && w.Bio[i].alive != 0) { tsum += w.Habitat.TemperatureAt(w, w.Ants.Ants[i].cell); tn++; }
+        }
         r.dead = r.start - Workers(w);
         r.queen = w.Year.QueenAlive();
         r.temp = tn ? (float)(tsum / tn) : 0.0f;
@@ -866,9 +899,10 @@ namespace
         HeatResult a = HeatRun(o, "hitze40", 40, 0, "1", 1.0 / 24.0), b = HeatRun(o, "hitze35", 35, 5, "1000", 14);
         double pa = 100.0 * a.dead / std::max(1, a.start), pb = 100.0 * b.dead / std::max(1, b.start);
         Row r; r.nr = 113;
-        r.ist = Fmt("1 h Raum 40 °C (Königin im Mittel %.1f °C): %d/%d tot (%.0f %%); 2 Wochen 35/30 °C (%.1f °C): %d/%d tot (%.0f %%), Königin %s",
+        r.ist = Fmt("1 h bei 40 °C (Arbeiterinnen im Mittel %.1f °C): %d/%d tot (%.0f %%); 2 Wochen 35/30 °C (%.1f °C): %d/%d tot (%.0f %%), Königin %s",
                     a.temp, a.dead, a.start, pa, b.temp, b.dead, b.start, pb, b.queen ? "lebt" : "tot");
-        r.note = "Simulation: Soll wie Bilanz 17–21 % und 25–35 %; Raumtemperatur, der Boden erwärmt sich nach";
+        r.note = "Simulation: Soll wie Bilanz 17–21 % und 25–35 %; Messung geändert 22.12.: Lampe und Matte aus, Boden startet raumwarm "
+                 "(vorher mit Matte und kaltem Boden: 10 / 20 / 14 % und 34 / 38 / 34 %, Seeds 1–3)";
         r.st = pa >= 17 && pa <= 21 && pb >= 25 && pb <= 35 ? St::Pass : St::Fail;
         return {r};
     }
