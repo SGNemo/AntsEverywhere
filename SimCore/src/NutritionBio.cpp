@@ -220,10 +220,17 @@ namespace AntSim
             habitat->Stats[HabitatStat::WaterVisits]++;
             timer = math::max(5.0f, ul / p.drinkRate) * jitter;
         }
-        // Sammlerin am Teller: Stück Beute abschneiden
-        if (kind == 0 && a.state == AntState::Forage && protein[i] < 0.5f * p.preyLoad)
+        // Sammlerin trifft auf ein Futterinsekt: packen und festhalten, bis es tot ist, dann abschneiden oder ganz mitnehmen
+        if (kind == 0 && a.state == AntState::Forage && a.foodTrip == 0 && protein[i] < 0.5f * p.preyLoad)
         {
-            int k = habitat->FindPrey(a.cell);
+            // Braucht die Kolonie kein Eiweiß, laufen sie an Insekten meist vorbei
+            int k = habitat->PreyWanted > 0.1f || f.rng.NextFloat() < 0.03f ? habitat->FindPrey(a.cell) : -1;
+            if (k >= 0 && !habitat->Grab(k, f.rng))
+            {
+                f.cooldown = 0.5f + f.rng.NextFloat(); // danebengegriffen
+                food[i] = f;
+                return true;
+            }
             if (k >= 0) { kind = HabitatItem::Protein; partner = DrinkPrey + k; timer = p.preyTime * jitter; }
         }
         if (kind == 0 && f.crop < 0.5f * desired)
@@ -294,7 +301,10 @@ namespace AntSim
         }
         else if (f.partner >= DrinkPrey)
         {
-            if (end) protein[i] += habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad);
+            int held = habitat->Hold(f.partner - DrinkPrey);
+            if (held == 0) end = true;                                                     // losgerissen
+            else if (held == 1) { end = false; f.timer = math::max(f.timer, 0.3f * p.preyTime); } // wehrt sich noch
+            else if (end) protein[i] += habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad);
         }
         else if (f.partner >= DrinkAphid)
         {
