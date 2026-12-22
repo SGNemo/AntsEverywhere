@@ -451,6 +451,16 @@ namespace AntSim
         return true;
     }
 
+    /// Die Spur führt zu ihrer gemerkten Stelle, und die ist fade: Wer heute nicht aus dem Gedächtnis dorthin ging, sucht etwas
+    /// Besseres und lässt sich auch von der Spur nicht hinführen (Annahme; Gedächtnis geht vor Duft, Grüter 2011).
+    bool ForageView::LeadsToPoor(const Ant& a, int i, int3 c, float3 dir) const
+    {
+        int k = a.foodKnown != 0 ? SourceAt(bio[i].goal) : -1;
+        if (k < 0 || sources[k].kind != ForageSource::Sugar || Taste(sources[k]) >= 0.5f) return false;
+        float3 to = float3(grid.Toward(c, float3(a.foodMem))) - float3(c); to.y = 0.0f;
+        return math::dot(math::normalizesafe(to), dir) > 0.5f;
+    }
+
     void ForageView::ChooseGuide(Ant& a, int i, int3 c)
     {
         ForagerMind m = minds[i];
@@ -473,7 +483,7 @@ namespace AntSim
         }
         else
         {
-            if (m.want == ForageSource::Sugar && exitTrail > 0.15f && a.rng.NextFloat() < ExitFollow(m) && FollowTrail(a, m, c, true)) m.guide = ForageGuide::Trail;
+            if (m.want == ForageSource::Sugar && exitTrail > 0.15f && a.rng.NextFloat() < ExitFollow(m) && FollowTrail(a, m, c, true) && !LeadsToPoor(a, i, c, m.dir)) m.guide = ForageGuide::Trail;
             if (m.guide == ForageGuide::Search) { m.dir = float3::zero(); m.commit = 0; }
         }
         // Wer auf dem Heimweg gelegt hat, legt auch auf dem nächsten Hinweg, etwa gleich oft (Beckers 1992)
@@ -515,6 +525,12 @@ namespace AntSim
             // Beute gefunden, und die Larven brauchen sie: mitnehmen
             src = SourceNear(float3(c), s.sensePrey, ForageSource::Protein);
             if (src >= 0) m.want = ForageSource::Protein;
+        }
+        if (src < 0 && m.drank == 0 && m.guide != ForageGuide::Memory && m.want == ForageSource::Protein && !CarriesProtein(i) && food[i].crop < s.goAgain * Desired(a, bio[i].desiredVolume))
+        {
+            // Auf Jagd stößt sie auf Zucker und hat noch Platz im Kropf: trinken (sie nimmt, was sie findet)
+            src = SourceNear(float3(c), s.smellFood, ForageSource::Sugar);
+            if (src >= 0) m.want = ForageSource::Sugar;
         }
         if (src >= 0)
         {
@@ -569,9 +585,9 @@ namespace AntSim
             }
             if (m.guide == ForageGuide::Search)
             {
-                // Wer beim Suchen auf eine Spur stößt, folgt ihr meist
+                // Wer beim Suchen auf eine Spur stößt, folgt ihr meist. Die Spur verrät nicht, ob sie zu Zucker oder Beute führt
                 float t = SmellAt(float3(c));
-                if (t > 0.5f && m.drank == 0 && m.want == ForageSource::Sugar && a.rng.NextFloat() < s.naiveCap * TrailResponse(s, t) && FollowTrail(a, m, c, false)) m.guide = ForageGuide::Trail;
+                if (t > 0.5f && m.drank == 0 && m.want != ForageSource::Water && a.rng.NextFloat() < s.naiveCap * TrailResponse(s, t) && FollowTrail(a, m, c, false) && !LeadsToPoor(a, i, c, m.dir)) m.guide = ForageGuide::Trail;
                 else Search(a, m, c);
             }
         }
