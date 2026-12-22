@@ -26,6 +26,11 @@ die in einer anderen Ameise, im Sand/Glas oder in Brut stecken (ab 0,1 mm), und 
 `--old` = Vergleich ohne Abstandsfeld und Kapsel-Kollision. Die Kollision stellt man mit `collideIterations`
 (0 = aus) und `collideSoft` ein.
 
+## Spielstart im Reagenzglas prüfen
+
+`SimCore/build/antsim start [--seed N]` lässt eine Königin im Reagenzglas gründen (`FoundingTube`), setzt die Kolonie mit
+`year.startStage = 1` und `year.tubeDays` ins Terrarium und prüft, dass dort genau dieselben Tiere ankommen (~5 s).
+
 ## Feste Umgebung prüfen
 
 `SimCore/build/antsim habitat` zeigt die Karte der festen Umgebung (Habitat.h: Zuckerwasser, Eiweiß, Wasser, Blattlauspflanze,

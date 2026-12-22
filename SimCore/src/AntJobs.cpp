@@ -363,6 +363,10 @@ namespace AntSim
         float bestJam = 1.0f;
         bool onTrail = trailPher[ci] > 0.05f;
         bool atSurface = AtSurface(c);
+        // Gegenverkehr: Kandidaten merken, um nach einem Zusammenstoß unter den übrigen neu zu wählen
+        bool pushOn = tp.on != 0 && tp.push > 0.0f && flow.IsCreated() && self >= 0 && !home;
+        int3 candCell[26]; float3 candDir[26]; float candW[26]; float candJam[26];
+        int candN = 0;
         // Heimweg: Ameisen merken sich, wo der Nesteingang liegt (Wegintegration) und laufen draußen dorthin zurück.
         float3 toNest = math::normalizesafe(grid.Toward(c, float3(doors.Home(grid, c, a.threshold))) - float3(c));
         // Leiche hinaustragen: draußen zum Abfallhaufen, gibt es noch keinen, weg vom Eingang.
@@ -544,11 +548,42 @@ namespace AntSim
 
             w *= math::exp(e);
             total += w;
+            if (pushOn) { candCell[candN] = n; candDir[candN] = dir; candW[candN] = w; candJam[candN] = jam; candN++; }
             if (a.rng.NextFloat() * total < w)
             {
                 best = n;
                 bestDir = dir;
                 bestJam = jam;
+            }
+        }
+
+        // Gegenverkehr (Dussutour 2004): Stößt sie im nächsten Feld auf eine Entgegenkommende, wird sie oft zur Seite gedrängt,
+        // an einer Gabel in den anderen Ast. Nur nach vorn ausweichen (Umkehren ergibt im Paper keinen symmetrischen Verkehr).
+        if (pushOn && total > 0.0f && trafficGrid.Index(best) != trafficGrid.Index(c) && TrafficPush::Oncoming(flow, trafficGrid, self, best, bestDir) &&
+            a.rng.NextFloat() < TrafficPush::Chance(tp, grid, cells, best, bestDir))
+        {
+            int blocked = trafficGrid.Index(best);
+            float3 fwd = math::normalizesafe(float3(bestDir.x, 0.0f, bestDir.z));
+            float alt = 0.0f;
+            int pick = -1;
+            for (int k = 0; k < candN; k++)
+            {
+                if (trafficGrid.Index(candCell[k]) == blocked || trafficGrid.Index(candCell[k]) == trafficGrid.Index(c)) continue;
+                if (math::dot(math::normalizesafe(float3(candDir[k].x, 0.0f, candDir[k].z)), fwd) < 0.3f) continue; // vorwärts, nicht zurück
+                if (TrafficPush::Oncoming(flow, trafficGrid, self, candCell[k], candDir[k])) continue;
+                alt += candW[k];
+                if (a.rng.NextFloat() * alt < candW[k]) pick = k;
+            }
+            if (pick >= 0)
+            {
+                best = candCell[pick]; bestDir = candDir[pick]; bestJam = candJam[pick];
+                // Sammlerin: die Richtung des neuen Asts eine Weile halten, sonst zieht die Spur sie gleich zurück
+                if (mode == ModeForage && forage.on != 0 && self < forage.minds.Length())
+                {
+                    ForagerMind& m = forage.minds[self];
+                    float3 d = math::normalizesafe(float3(bestDir.x, 0.0f, bestDir.z));
+                    if (math::lengthsq(d) > 0.25f) { m.dir = d; m.commit = math::max(m.commit, 8); m.forkCool = math::max(m.forkCool, 40); }
+                }
             }
         }
 

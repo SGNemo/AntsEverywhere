@@ -13,12 +13,12 @@ export here repo M
 ue() { local o; o="$(clang++ -std=c++20 -fsyntax-only -ferror-limit=0 -Wno-everything -Wshadow-all -Werror=shadow-all \
     -I"$here" -I"$here/inc" -I"$M/Public" -I"$M/Private" -I"$M/Private/Ants" -I"$M/Public/Ants" -I"$M/Private/Ants/Core" \
     -I"$repo/SimCore/include" "$1" 2>&1 | grep -E "error:")"; printf '=== %s\n%s\n' "$1" "$o"; }
-core() { clang++ -std=c++20 -fsyntax-only -Wshadow-all -I"$repo/SimCore/include" "$1" 2>&1 | grep -E "error|warning"; true; }
+core() { clang++ -std=c++20 -fsyntax-only -Wshadow-all -I"$M/Private" -I"$repo/SimCore/include" "$1" 2>&1 | grep -E "error|warning"; true; }
 sim() { clang++ -std=c++20 -fsyntax-only -Wno-everything -DANTSIMCORE_API= -I"$here/inc" -I"$here" -I"$repo/SimCore/include" "$1" 2>&1 | grep error; true; }
 export -f ue core sim
 printf '%s\0' "${files[@]}" | xargs -0 -P "$jobs" -I{} bash -c 'ue "$1"' _ {}
-echo "=== Ants/Core (ohne Unreal)"
-printf '%s\0' Private/Ants/Core/*.cpp Private/Deko/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'core "$1"' _ {}
+echo "=== Ants/Core und Intro/Core (ohne Unreal)"
+printf '%s\0' Private/Ants/Core/*.cpp Private/Deko/*.cpp Private/Intro/Core/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'core "$1"' _ {}
 echo "=== SimCore im Unreal-Modus (ANTSIMCORE_API gesetzt)"
 printf '%s\0' "$repo"/SimCore/src/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'sim "$1"' _ {}
 echo "=== SC_-Dateien: jede SimCore/src/*.cpp muss im Modul AntSimCore stehen (sonst Linkerfehler)"

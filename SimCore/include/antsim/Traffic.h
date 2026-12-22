@@ -33,6 +33,8 @@ namespace AntSim
         float avoid = 1.2f;
         float wait = 0.6f;
         float wall = 2.0f;
+        float push = 0.0f;       // Gegenverkehr: Chance, bei einem Zusammenstoß in den anderen Ast gedrängt zu werden
+        float pushWidth = 2.0f;  // ... volle Chance bis zu dieser Gangbreite (Zellen = mm), breiter ∝ 1/Breite
 
         /// Steht eine Wand (Erde, Stein oder Scheibe) seitlich neben Zelle n?
         static bool AtWall(const GridInfo& g, const NativeArray<byte>& cells, int3 n)
@@ -56,6 +58,27 @@ namespace AntSim
         }
     };
 
+    /// Gegenverkehr (Dussutour 2004): wer läuft in welchem Feld wohin. Vom TrafficCountJob geschrieben, in AntDecideJob gelesen.
+    struct TrafficFlow
+    {
+        NativeArray<int> who;    // je Feld: zuletzt gezählte Ameise (−1 = keine; gilt nur, wenn at[who] noch dieses Feld ist)
+        NativeArray<int> at;     // je Ameise: ihr Feld beim Zählen (−1 = keins)
+        NativeArray<float2> dir; // je Ameise: Laufrichtung waagerecht beim Zählen
+        bool IsCreated() const { return who.IsCreated() && at.IsCreated() && dir.IsCreated(); }
+    };
+
+    /// Zusammenstoß mit Entgegenkommenden an einer Gabel (Dussutour et al. 2004, Nature 428:70): Begegnet eine Ameise am
+    /// Anfang eines Astes einer entgegenkommenden, wird sie mit γ ≈ 0,57 je Begegnung in den anderen Ast gedrängt (Fig. 3d,
+    /// Steigung 0,571). Kehrt sie stattdessen um, entsteht kein symmetrischer Verkehr (Paper), also nur Ausweichen nach vorn.
+    struct ANTSIM_API TrafficPush
+    {
+        /// Läuft im Feld von n eine andere Ameise gegen die Richtung `dir`?
+        static bool Oncoming(const TrafficFlow& f, const TrafficGrid& tg, int self, int3 n, float3 dir);
+        /// Chance, gedrängt zu werden: push bis pushWidth, breiter ∝ pushWidth / Breite (Paper: Term γ·a·Φ/w; auf 10 mm
+        /// "practically never observed"). Breite = freie Zellen quer zur Laufrichtung in Höhe von n.
+        static float Chance(const TrafficParams& t, const GridInfo& g, const NativeArray<byte>& cells, int3 n, float3 dir);
+    };
+
     /// Zählt einmal je Tick, wie viele Ameisen in jedem Feld stehen (geschlüpfte, auch Königin und Ruhende).
     struct ANTSIM_API TrafficCountJob
     {
@@ -63,6 +86,8 @@ namespace AntSim
         NativeArray<Ant> ants;   // [ReadOnly]
         NativeArray<byte> count;
         NativeArray<int> at;     // Feld je Ameise vom letzten Zählen (−1 = keins); nur diese werden wieder abgezogen
+        NativeArray<int> who;    // optional: je Feld zuletzt gezählte Ameise (Gegenverkehr)
+        NativeArray<float2> dir; // optional: je Ameise Laufrichtung
 
         void Execute();
     };

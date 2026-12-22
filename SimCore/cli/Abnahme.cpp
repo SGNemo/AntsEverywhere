@@ -988,8 +988,15 @@ namespace
         // Versuchsbrücke: Eingang und Schale auf der Mittelachse der Gabel (Entscheidung Koordination 22.12.: die seitlich
         // liegende Schale zog Tiere mit Gedächtnis in Ast B, der Eingang an der Vorderscheibe Heimkehrerinnen in Ast A).
         // Das Nest liegt immer an der Vorderscheibe (z = 1), also läuft die Achse nach hinten: Schale auf gleichem x wie das Nest.
-        Lab L(o, nm.c_str(), {{"antCount", "150"}, {"startWorkers", "150"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
-                              {"sugarX", "0.46"}, {"nestX", "0.46"}, {"sugarZ", "0.86"}, {"decoOn", "false"}});
+        // Abends weiter: alles, was eine Seite anzieht, auf die Achse oder aus (Läusepflanze ohne Läuse, Eiweißteller leer,
+        // Lampe und Wasser auf der Achse; vorher lagen Pflanze, Eiweiß und Lampe bei Ast A, Wasser bei B). 600 statt 150 Tiere
+        // (abgestimmt mit dem Laufen-Thread): bei 150 kam nur etwa 1 Hinweg je Minute an die Gabel, bei 600 rund 3; der
+        // Versuch von Dussutour 2004 lebt von dichtem Verkehr und Zusammenstößen an der Gabel.
+        Lab L(o, nm.c_str(), {{"antCount", "600"}, {"startWorkers", "600"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
+                              {"sugarX", "0.46"}, {"nestX", "0.46"}, {"sugarZ", "0.86"}, {"decoOn", "false"},
+                              {"aphidStart", "0"}, {"aphidMin", "0"}, {"plantX", "0.46"}, {"plantZ", "0.70"},
+                              {"preyCount", "0"}, {"proteinX", "0.46"}, {"proteinZ", "0.96"},
+                              {"lampX", "0.46"}, {"lampZ", "0.50"}, {"waterX", "0.46"}, {"waterZ", "0.25"}});
         SimWorld& w = L.w;
         w.Step(1);
         ForkResult r;
@@ -1099,7 +1106,9 @@ namespace
 
     std::vector<Row> RunVerkehr(const Opt& o, const std::vector<int>&)
     {
-        // Messung geändert (22.12.): nur Hinwege gewertet, 3 statt 2 h (--quick 1,5 statt 1 h). Abends zusätzlich:
+        // Messung geändert (22.12.): nur Hinwege gewertet, 3 statt 2 h (--quick 1,5 statt 1 h); 600 statt 150 Tiere und
+        // Pflanze, Eiweiß, Lampe, Wasser auf der Achse oder aus (vorher 6 Seeds: schmal 76/71/72/78/51/81, breit 73/81/73/70/77/79 %,
+        // breit immer Ast A, weil Pflanze, Eiweiß und Lampe dort lagen). Abends zusätzlich:
         // Eingang und Schale auf der Mittelachse der Gabel (vorher Schale seitlich bei Ast B, Eingang an der Vorderscheibe
         // bei Ast A; Hinwege damals schmal 55/53/58, breit 66/69/68 %, Seeds 1–3). Spurfolgerinnen nur zur Info.
         double h = o.quick ? 1.5 : 3.0;
@@ -1112,7 +1121,8 @@ namespace
                     "(zur Info: Spurfolgerinnen schmal %d / %d, breit %d / %d; Heimwege schmal %d / %d, breit %d / %d; Eingang und Schale %.0f Zellen neben der Achse)",
                     n.a, n.b, 100 * sn, wd.a, wd.b, 100 * sw, n.trailA, n.trailB, wd.trailA, wd.trailB, n.homeA, n.homeB, wd.homeA, wd.homeB, std::max(n.axisOff, wd.axisOff));
         r.note = "Versuchsbrücke als Tunnel-Gabel in einer Wand, Eingang und Zuckerschale auf der Mittelachse; bestanden (Annahme): schmal ≤ 70 %, breit ≥ 80 %, je ≥ 20 Hinwege. "
-                 "Messung geändert 22.12.: nur Hinwege, 3 h; abends Eingang und Schale auf die Achse gelegt (vorher seitlich: breit 66/69/68 %)";
+                 "Messung geändert 22.12.: nur Hinwege, 3 h; Eingang, Schale, Pflanze (ohne Läuse), Eiweiß (leer), Lampe und Wasser auf der Achse, 600 Tiere für dichten Verkehr wie bei Dussutour "
+                 "(vorher 150 Tiere, Nebenquellen seitlich: breit 73/81/73/70/77/79 %, immer Ast A)";
         if (sw < 0.80) r.note += "; breit teilt sich zu gleich auf: die Spur setzt sich gegen Suche und Gedächtnis nicht genug durch";
         if (sn > 0.70) r.note += "; schmal zu einseitig: Ausweichen bei Gedränge fehlt";
         if (o.quick) r.note += "; --quick: 1,5 statt 3 h";

@@ -41,8 +41,15 @@ Im Editor-Bild siehst du zunächst nur Licht und Zimmer: Sand und Ameisen entste
 
 ## 3. Spielen
 
-Oben auf **▶ Play** (grüner Pfeil) klicken. Das Terrarium startet, die Königin gründet ihr Nest, die Ameisen
-graben live. **Esc** beendet.
+Oben auf **▶ Play** (grüner Pfeil) klicken. Es kommt das Startmenü, **Esc** beendet das Spiel (im Editor).
+
+- **Hochzeitsflug**: ein Film von gut einer Minute, danach sitzt die Königin im Reagenzglas. Leertaste überspringt den Film.
+- **Königin im Reagenzglas**: Schnellstart ohne Film. Zeit läuft mit 1 oder 4 Tagen je Sekunde. Sind die ersten Arbeiterinnen da,
+  hält sie an: **Ins Terrarium setzen** bringt genau diese Tiere ins Terrarium.
+- **Kleine Kolonie im Terrarium**: sofort loslegen.
+- Häkchen **Die Kolonie kann sterben**: ohne überleben Königin und letzte Arbeiterinnen immer.
+
+Zurück zum Startmenü geht es im Bedienfeld unter **Neustart**.
 
 | Was | Wie |
 |---|---|
@@ -119,6 +126,8 @@ Antworten stehen im **Output Log** (Zeilen mit `LogAnt`).
 | `ant.speed 100`, `ant.pause` | Zeitraffer, Pause |
 | `ant.view 0`…`4`, `ant.xray`, `ant.pher` | Seite/oben, Röntgen, Duftspuren |
 | `ant.status` | Kennzahlen der Kolonie ins Log |
+| `ant.intro menue` / `film 18` / `glas 30` / `einsetzen` / `aus` | Startmenü, Film ab Sekunde 18 (`film 18 halt` hält dort an), Reagenzglas nach 30 Tagen, umsetzen, beenden |
+| `ant.intro sonne 9` / `himmel 2.2` / `belichtung 0.26` / `glaslampe 7` | Helligkeiten von Film und Glas einstellen |
 | `ant.anstecken`, `ant.terrarium 1`…`3` | zweites Terrarium anstecken; Kamera auf das erste, zweite oder beide |
 | `ant.keeper` | Liste aller Eingriffe des Halters (wie die Knöpfe unter „Umgebung“) |
 | `ant.keeper zucker` / `wasser` / `befeuchten` / `stoeren` / `abfall` | Auffüllen, gießen, klopfen, Abfall weg (Zahl −1 nimmt Futter/Wasser weg) |

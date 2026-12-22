@@ -107,9 +107,11 @@ namespace AntSim
         if (st <= 0.0f) return false;
         float rate = a.foodKnown != 0 || thirsty ? s.knownRate : s.startRate * (1.0f + 4.0f * minds[i].excite * minds[i].hungerSeen);
         // Die Rolle kommt aus der Erfahrung: Wer noch kaum draußen war, gehört zum Innendienst und rückt nur langsam nach (Tempo ist
-        // Annahme). Eigener Durst treibt jede hinaus, ebenso im hungrigen Nest eine Heimkehrerin mit Futter.
+        // Annahme; es zählt je Kolonietag, damit bei stark geraffter Zeit nicht der Nachwuchs an
+        // Sammlerinnen fehlt; dort noch etwas öfter, weil ein einziger Gang schon Tage dauert). Eigener Durst treibt jede hinaus, ebenso im hungrigen Nest eine Heimkehrerin mit Futter.
+        // Mit leerem Kropf wird der Innendienst still und spart (Studien-Dokument), statt erschöpft loszuziehen.
         if (!thirsty && !fetch && a.foodKnown == 0 && bio[i].trips <= s.noviceTrips)
-            rate *= math::lerp(s.noviceRate, 1.0f, math::saturate(minds[i].excite * minds[i].hungerSeen / math::max(0.01f, s.waitHunger)));
+            rate *= math::lerp(math::saturate(s.noviceRate * novicePace * math::lerp(s.noviceStill, 1.0f, math::saturate(food[i].crop / 0.08f))), 1.0f, math::saturate(minds[i].excite * minds[i].hungerSeen / math::max(0.01f, s.waitHunger)));
         rate *= HeatWill(minds[i].heat);
         if (a.rng.NextFloat() >= rate * dt * st * st / (st * st + th * th)) return false;
         Begin(a, i);
@@ -982,7 +984,8 @@ namespace AntSim
         v.weather = t < 23.0f ? math::saturate((t - v.s.coldStop) / math::max(0.1f, 23.0f - v.s.coldStop)) : math::saturate((v.s.hotStop - t) / math::max(0.1f, v.s.hotStop - 23.0f));
         v.weather = math::sqrt(v.weather);
         v.aphids = w.Habitat.Aphids; v.prey = w.Habitat.PreyItems;
-        v.exitTrail = ExitTrail; v.broodDry = BroodDry;
+        v.exitTrail = ExitTrail;
+        v.novicePace = math::pow(math::max(1.0f, w.Clock.dayStep / SimWorld::TickSeconds * 864.0f), 1.5f); v.broodDry = BroodDry;
         if (w.Motion.Food.Settings != nullptr) { v.cropMax = w.Motion.Food.Settings->cropMax; v.preyLoad = w.Motion.Food.Settings->preyLoad; }
         v.protein = w.Motion.Food.Protein;
         v.heightMap = w.Soil.HeightMap; v.initialHeight = w.Soil.InitialHeight;
