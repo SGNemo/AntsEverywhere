@@ -43,6 +43,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.colonyGrows") { ants.colonyGrows = B(v); return true; }
     if (k == "ants.startWorkers") { ants.startWorkers = std::atoi(v.c_str()); return true; }
     if (k == "ants.nestStart") { ants.nestStart = NS(v); return true; }
+    if (k == "ants.roundNestAtGlass") { ants.roundNestAtGlass = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.foundAtGlass") { ants.foundAtGlass = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.hatchSeconds") { ants.hatchSeconds = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.broodRatio") { ants.broodRatio = (float)std::atof(v.c_str()); return true; }
@@ -578,6 +579,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "colonyGrows") { ants.colonyGrows = B(v); return true; }
     if (k == "startWorkers") { ants.startWorkers = std::atoi(v.c_str()); return true; }
     if (k == "nestStart") { ants.nestStart = NS(v); return true; }
+    if (k == "roundNestAtGlass") { ants.roundNestAtGlass = (float)std::atof(v.c_str()); return true; }
     if (k == "foundAtGlass") { ants.foundAtGlass = (float)std::atof(v.c_str()); return true; }
     if (k == "hatchSeconds") { ants.hatchSeconds = (float)std::atof(v.c_str()); return true; }
     if (k == "broodRatio") { ants.broodRatio = (float)std::atof(v.c_str()); return true; }
@@ -1114,6 +1116,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.colonyGrows") { std::snprintf(b, sizeof b, "%s", ants.colonyGrows ? "true" : "false"); out = b; return true; }
     if (k == "ants.startWorkers") { std::snprintf(b, sizeof b, "%d", ants.startWorkers); out = b; return true; }
     if (k == "ants.nestStart") { std::snprintf(b, sizeof b, "%d", (int)ants.nestStart); out = b; return true; }
+    if (k == "ants.roundNestAtGlass") { std::snprintf(b, sizeof b, "%g", (double)ants.roundNestAtGlass); out = b; return true; }
     if (k == "ants.foundAtGlass") { std::snprintf(b, sizeof b, "%g", (double)ants.foundAtGlass); out = b; return true; }
     if (k == "ants.hatchSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.hatchSeconds); out = b; return true; }
     if (k == "ants.broodRatio") { std::snprintf(b, sizeof b, "%g", (double)ants.broodRatio); out = b; return true; }
@@ -1649,6 +1652,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "colonyGrows") { std::snprintf(b, sizeof b, "%s", ants.colonyGrows ? "true" : "false"); out = b; return true; }
     if (k == "startWorkers") { std::snprintf(b, sizeof b, "%d", ants.startWorkers); out = b; return true; }
     if (k == "nestStart") { std::snprintf(b, sizeof b, "%d", (int)ants.nestStart); out = b; return true; }
+    if (k == "roundNestAtGlass") { std::snprintf(b, sizeof b, "%g", (double)ants.roundNestAtGlass); out = b; return true; }
     if (k == "foundAtGlass") { std::snprintf(b, sizeof b, "%g", (double)ants.foundAtGlass); out = b; return true; }
     if (k == "hatchSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.hatchSeconds); out = b; return true; }
     if (k == "broodRatio") { std::snprintf(b, sizeof b, "%g", (double)ants.broodRatio); out = b; return true; }
@@ -2185,6 +2189,7 @@ std::vector<std::string> SettingNames()
         "ants.colonyGrows",
         "ants.startWorkers",
         "ants.nestStart",
+        "ants.roundNestAtGlass",
         "ants.foundAtGlass",
         "ants.hatchSeconds",
         "ants.broodRatio",
@@ -2728,6 +2733,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "colonyGrows = " "%s" "\n", ants.colonyGrows ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "startWorkers = " "%d" "\n", ants.startWorkers); r += b;
     std::snprintf(b, sizeof b, "nestStart = " "%d" "\n", (int)ants.nestStart); r += b;
+    std::snprintf(b, sizeof b, "roundNestAtGlass = " "%g" "\n", (double)ants.roundNestAtGlass); r += b;
     std::snprintf(b, sizeof b, "foundAtGlass = " "%g" "\n", (double)ants.foundAtGlass); r += b;
     std::snprintf(b, sizeof b, "hatchSeconds = " "%g" "\n", (double)ants.hatchSeconds); r += b;
     std::snprintf(b, sizeof b, "broodRatio = " "%g" "\n", (double)ants.broodRatio); r += b;

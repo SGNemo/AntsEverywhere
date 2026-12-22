@@ -113,6 +113,7 @@ namespace AntSim
         float len = math::length(d);
         float3 side = math::normalizesafe(float3(-d.z, 0.0f, d.x));
         int steps = math::max(1, (int)(len * 2.0f));
+        const bool alongGlass = g.Round() && g.WallDist(from.x, from.z) <= 3 && g.WallDist(to.x, to.z) <= 3;
         for (int attempt = 0; attempt < 6; attempt++)
         {
             float flat = 1.0f - 0.2f * (float)attempt;
@@ -124,6 +125,7 @@ namespace AntSim
                 {
                     float t = (float)s / (float)steps;
                     float3 p = a + d * t + side * (bend * math::sin(math::PI_F * t) + wave * math::sin(3.0f * math::PI_F * t));
+                    if (alongGlass) { float2 o = g.OnRim(p.x, p.z, 1.5f); p.x = o.x; p.z = o.y; }
                     int3 c = int3(math::round(p));
                     if (pass == 0)
                     {
@@ -174,7 +176,7 @@ namespace AntSim
         int want = (int)(0.9f * s.nestVolumePerAnt * (float)workers * math::pow(mm, -3.0f));
         // nie mehr als ein Achtel der Erde aushöhlen
         long soilCells = 0;
-        for (int c = 0; c < w.Soil.InitialHeight.Length(); c++) soilCells += w.Soil.InitialHeight[c];
+        for (int c = 0; c < w.Soil.InitialHeight.Length(); c++) if (!g.Round() || g.ColumnFree(c % g.size.x, c / g.size.x)) soilCells += w.Soil.InitialHeight[c];
         want = math::min(want, (int)(soilCells / 8));
         if (want - have < 150) return;
 
@@ -209,6 +211,15 @@ namespace AntSim
             float drop = deep < s.targetDepth ? rng.NextFloat(0.2f, 0.9f) : rng.NextFloat(-0.4f, 0.2f);
             float flat = math::sqrt(math::max(0.05f, 1.0f - drop * drop));
             float3 c = float3(a) + float3(cs * flat, -drop, sn * flat) * len;
+            // Rundes Glas: Ein Teil der Kammern entsteht an der Rundung, die Gänge folgen ihr (Wandlauf wie beim Graben)
+            if (g.Round() && rng.NextFloat() < s.roundNestAtGlass)
+            {
+                float2 out = g.Outward((float)a.x, (float)a.z);
+                float at = math::atan2(out.y, out.x) + (rng.NextFloat() < 0.5f ? -1.0f : 1.0f) * len * flat / g.roundR;
+                if (g.WallDist(a.x, a.z) > 3) at = math::atan2(out.y, out.x) + rng.NextFloat(-0.25f, 0.25f); // von innen erst einmal zum Glas
+                float2 rim = g.Axis((float)a.x) + float2(math::cos(at), math::sin(at)) * (g.roundR - 1.5f);
+                if (math::length(rim - float2((float)a.x, (float)a.z)) <= 1.3f * len) { c.x = rim.x; c.z = rim.y; }
+            }
 
             float u = rng.NextFloat();
             float r = math::lerp(p.chamberRadiusMin, p.chamberRadiusMax, u * u);

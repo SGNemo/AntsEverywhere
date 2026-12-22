@@ -41,6 +41,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ameisen") bool bColonyGrows = true;
 	UPROPERTY(EditAnywhere, Category = "Ameisen") EAntNestStart NestStart = EAntNestStart::Vorne;
 
+	/// Rundes Glas (Zylinder) mit gleicher Grundfläche statt des Kastens. Gilt ab dem nächsten Neustart.
+	UPROPERTY(EditAnywhere, Category = "Ameisen") bool bRoundGlass = false;
+
 	/// 1 = Echtzeit.
 	UPROPERTY(EditAnywhere, Category = "Zeit") float TimeScale = 1.f;
 	UPROPERTY(EditAnywhere, Category = "Zeit") bool bPaused = false;
@@ -210,6 +213,11 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Boxes;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Table;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> GlassPanes;
+	/// Rundes Glas (AntRoundGlass.cpp): Wände, dazu Rand, Boden und Matte
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RoundWalls;
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RoundBases;
+	/// Scheiben ein- oder ausblenden (Röntgen)
+	void ShowGlass(bool bOn);
 
 	UPROPERTY() TObjectPtr<UStaticMesh> SphereMesh;
 	UPROPERTY() TObjectPtr<UStaticMesh> CylinderMesh;
