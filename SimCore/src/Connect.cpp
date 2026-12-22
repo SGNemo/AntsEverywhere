@@ -15,6 +15,7 @@ namespace AntSim
         k.Move(columnDirty); k.Move(HeightMap); k.Move(InitialHeight); k.Move(StartSurface);
         zone.Move(WetZone); zone.Move(SatBlock);
         brick.Move(sourceBrick); brick.Move(satChanged); brick.Move(chunkWet); brick.Move(chunkResult);
+        for (int i = 0; i < chunkWet.Length(); i++) if (chunkWet[i] != 0) chunkWet[i] = 1; // Vorgerechnetes verwerfen
         chunk.Move(ChunkDirty); chunk.Move(ChunkActive); chunk.Move(ChunkLayers); chunk.Move(chunkAirLayers);
         Grid = to;
     }

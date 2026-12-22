@@ -77,7 +77,7 @@ namespace AntSim
         NativeArray<byte> chunkResult;
         NativeArray<byte> chunkDirty;
 
-        void Execute();
+        void Execute(int b);
     };
 
     /// Nach dem Übernehmen der Feuchte: welche 4-mm-Blöcke enthalten gesättigte Zellen? (IJobParallelFor über Bricks)

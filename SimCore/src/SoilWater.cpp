@@ -6,39 +6,36 @@
 namespace AntSim
 {
     // ------------------------------------------------------------------ WaterSourceJob
-    void WaterSourceJob::Execute()
+    void WaterSourceJob::Execute(int b)
     {
-        for (int b = 0; b < sourceBrick.Length(); b++)
+        if (sourceBrick[b] == 0) return;
+        int3 lo = SoilUtil::WetCoord(grid, b) * SoilUtil::WetBrick;
+        int3 hi = math::min(lo + SoilUtil::WetBrick, grid.size);
+        bool changed = false;
+        for (int z = lo.z; z < hi.z; z++)
+        for (int y = lo.y; y < hi.y; y++)
+        for (int x = lo.x; x < hi.x; x++)
         {
-            if (sourceBrick[b] == 0) continue;
-            int3 lo = SoilUtil::WetCoord(grid, b) * SoilUtil::WetBrick;
-            int3 hi = math::min(lo + SoilUtil::WetBrick, grid.size);
-            bool changed = false;
-            for (int z = lo.z; z < hi.z; z++)
-            for (int y = lo.y; y < hi.y; y++)
-            for (int x = lo.x; x < hi.x; x++)
+            int i = grid.Index(x, y, z);
+            if (source[i] == 0) continue;
+            byte t = cells[i];
+            if (t != CellType::Soil && t != CellType::Loose) continue;
+            float level = source[i] * (1.0f / 255.0f);
+            // Fester Pegel (wie ein geregelter Wassertank): Überschuss aus Gießen oder von oben fließt ab,
+            // sonst stiege das Grundwasser unten im Block über Tage immer weiter.
+            if (moisture[i] != level)
             {
-                int i = grid.Index(x, y, z);
-                if (source[i] == 0) continue;
-                byte t = cells[i];
-                if (t != CellType::Soil && t != CellType::Loose) continue;
-                float level = source[i] * (1.0f / 255.0f);
-                // Fester Pegel (wie ein geregelter Wassertank): Überschuss aus Gießen oder von oben fließt ab,
-                // sonst stiege das Grundwasser unten im Block über Tage immer weiter.
-                if (moisture[i] != level)
-                {
-                    moisture[i] = level;
-                    changed = true;
-                }
+                moisture[i] = level;
+                changed = true;
             }
-            if (changed)
-            {
-                if (chunkResult[b] < 2) chunkResult[b] = 2;
-                chunkDirty[grid.ChunkOf(lo)] = 1;
-            }
-            // Brick bleibt im Feuchte-Schritt, solange er Quellen hat (MoistureWetJob nimmt Ergebnis >= 2 mit)
-            else if (chunkResult[b] < 2) chunkResult[b] = 2;
         }
+        if (changed)
+        {
+            if (chunkResult[b] < 2) chunkResult[b] = 2;
+            chunkDirty[grid.ChunkOf(lo)] = 1;
+        }
+        // Brick bleibt im Feuchte-Schritt, solange er Quellen hat (MoistureWetJob nimmt Ergebnis >= 2 mit)
+        else if (chunkResult[b] < 2) chunkResult[b] = 2;
     }
 
     // ------------------------------------------------------------------ WetBlockJob
