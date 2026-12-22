@@ -477,7 +477,9 @@ namespace AntSim
                 float trailSmell = trailPher[ni] + 0.5f * SmellAhead(n, d, trailPher);
                 float digSmell = digPher[ni] + 0.5f * SmellAhead(n, d, digPher);
                 w *= 1.0f + p.trailFollow * trailSmell + p.digFollow * digSmell;
-                if (atSurface) e += p.homeBias * math::dot(dir, toNest); // zurück zum Eingang
+                bool building = atSurface && tasksOn != 0 && self >= 0 && tasks[self].task == Task::Build;
+                if (building) w *= 1.0f + p.buildFollow * buildPher[ni]; // Bauende bleiben draußen, wo es frisch nach Bauduft riecht
+                else if (atSurface) e += p.homeBias * math::dot(dir, toNest); // zurück zum Eingang
                 else
                 {
                     e += -p.downBias * dy; // im Nest: leicht nach unten
@@ -771,7 +773,7 @@ namespace AntSim
             // Grabduft (Khuong 2016): gegraben wird fast nur dort, wo kürzlich schon gegraben wurde (Gang-Spitzen).
             // Alte Gangwände riechen nicht mehr, dort entsteht nur selten ein neuer Seitengang.
             // Solange das Nest noch nicht tief ist, entstehen kaum Seitengänge: erst runter, dann in die Breite.
-            float localPher = p.branchChance * (1.0f - 0.8f * deepen) + p.digPheromoneBoost * math::max(digPher[ci], digPher[ni]);
+            float localPher = p.branchChance * (dir.y < -0.3f ? 1.0f + p.deepBranch * deepen : 1.0f - 0.8f * deepen) + p.digPheromoneBoost * math::max(digPher[ci], digPher[ni]);
             float prob = p.digChance * a.eagerness * localPher * moist * crowdFactor * Demand(c);
             prob *= math::exp(p.forwardDig * facing); // genau vor dem Kopf am liebsten
             // Neigung: echte Gänge laufen meist schräg nach unten, selten senkrecht, fast nie nach oben.
@@ -816,9 +818,12 @@ namespace AntSim
         {
             if (dx == 0 && dy == 0 && dz == 0) continue;
             int3 r = q + int3(dx, dy, dz);
-            if (grid.InBounds(r) && cells[grid.Index(r)] == CellType::Loose) n++;
+            if (!grid.InBounds(r)) continue;
+            int ri = grid.Index(r);
+            // Khuong zählt Krümel, eine volle Zelle sind vier Ladungen
+            if (cells[ri] == CellType::Loose) n += p.quarterLoads != 0 && fill.IsCreated() ? math::max(1, (int)fill[ri]) : 1;
         }
-        return n;
+        return math::min(n, p.khMaxLoads);
     }
 
     bool AntDecideJob::WetAhead(int3 n, int3 d)
@@ -853,8 +858,24 @@ namespace AntSim
     bool AntDecideJob::ShouldDrop(Ant& a, int3 c, int ci)
     {
         bool belowSolid = c.y == 0 || cells[grid.Index(c + int3(0, -1, 0))] != CellType::Air;
-        if (!belowSolid) return false;
         if (c.y >= grid.size.y - 1) return false;
+        // Dach und seitlicher Anbau (Khuong 2016): ab Körperlänge über dem Boden klebt sie feuchte Krümel seitlich an,
+        // wo sie an zwei Seiten Halt haben (so hält das Bodensystem sie fest). Sonst nur auf festem Grund.
+        bool roof = false;
+        if (!belowSolid)
+        {
+            if (p.roofHeight <= 0.0f || a.carriedMoisture <= stickMoisture || !AtSurface(c)) return false;
+            int h = math::max(1, (int)math::round(p.roofHeight / (grid.cell * 10.0f)));
+            for (int k = 1; k < h; k++) if (!IsAirIn(c + int3(0, -k, 0))) return false;
+            int side = 0;
+            for (int f = 0; f < 4; f++)
+            {
+                int3 q = c + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : int3(0, 0, -1));
+                if (grid.InBounds(q) && cells[grid.Index(q)] != CellType::Air) side++;
+            }
+            if (side < 2) return false;
+            roof = true;
+        }
 
         float prob;
         bool atSurface = AtSurface(c);
@@ -892,7 +913,7 @@ namespace AntSim
                 int3 q = c + int3(dx, -1, dz);
                 if (grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air) holes++;
             }
-            if (holes > 2) return false;
+            if (holes > 2 && !roof) return false;
 
             // Khuong 2016: Ablegen je s = 0,025 + 0,11 · n (n = lose Krümel ringsum), frischer Bauduft verstärkt es.
             int looseNear = LooseAround(c);
@@ -962,7 +983,7 @@ namespace AntSim
         float r = math::lerp(p.chamberRadiusMin, p.chamberRadiusMax, u * u);
         if (rng.NextFloat() < 0.2f) r *= 1.4f;
         float soil = math::max(1.0f, (float)initialHeight[grid.Column(dug)]);
-        r *= 1.15f - 0.3f * math::saturate(depth / (0.8f * soil));
+        r *= ChamberUtil::DepthScale(depth / soil);
         // Höhe 4,4–7,6 mm (CT-Scans): größere Kammern sind auch dicker
         float halfH = math::clamp(p.chamberHeight * (0.55f + 0.05f * r) * rng.NextFloat(0.85f, 1.15f), 2.2f, 3.9f);
         float3 center = float3(dug);
