@@ -12,7 +12,7 @@ namespace AntSim
         float steepness = 2.0f;           // n in Reiz^n / (Reiz^n + Schwelle^n) (Doc: 2 bis 4)
         float thresholdBase = 0.5f;       // Grundwert der Schwelle (Reize 0..1)
         float spread = 0.15f;             // Streuung von Schwelle und Effizienz je Ameise und Aufgabe (10–20 %)
-        float diligence = 0.8f;           // Fleiß, fest je Ameise: alle Schwellen im Nest gemeinsam ÷ exp(±das), Faule schlafen auch länger und sind kürzer wach (Annahme), 0 = aus
+        float diligence = 1.0f;           // Fleiß, fest je Ameise: alle Schwellen im Nest gemeinsam ÷ exp(±das), Faule schlafen auch länger und sind kürzer wach (Annahme), 0 = aus
         float nightWake = 0.75f;          // bei Dunkelheit wachen Ruhende so viel seltener auf und sind so viel kürzer wach (Richtung: Sartoris 2025, Zahl ist Annahme), 1 = kein Tagesgang
         // Unruhe nach dem Einsetzen und nach dem Anstecken eines zweiten Terrariums (Oh 2026: klingt in 2 bis 3 Tagen ab). Stärken sind Annahmen
         float unrestDays = 1.0f;          // sinkt in so vielen Kolonietagen auf 37 %, 0 = aus
