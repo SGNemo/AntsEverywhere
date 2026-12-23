@@ -131,6 +131,7 @@ namespace Intro
 		i.up = normal;
 		i.scale = float3(sd * length, length, length);
 		i.data = float4(veil, 0, 0, 0);
+		i.key = (out.owner * 2654435761u | 1u) + out.ownerSub++; // Besitzer setzt AddAnt: Unreal kennt so die Bewegung je Flügel
 		out.list[(int)AntVis::Part::Wings].push_back(i);
 	}
 
