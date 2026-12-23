@@ -210,6 +210,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "motion.tempMin") { motion.tempMin = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.tempMax") { motion.tempMax = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.wallSpeed") { motion.wallSpeed = (float)std::atof(v.c_str()); return true; }
+    if (k == "motion.slopeSpeed") { motion.slopeSpeed = (float)std::atof(v.c_str()); return true; }
+    if (k == "motion.tapTime") { motion.tapTime = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.traffic") { motion.traffic = B(v); return true; }
     if (k == "motion.laneAir") { motion.laneAir = (float)std::atof(v.c_str()); return true; }
     if (k == "motion.trafficAvoid") { motion.trafficAvoid = (float)std::atof(v.c_str()); return true; }
@@ -862,6 +864,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tempMin") { motion.tempMin = (float)std::atof(v.c_str()); return true; }
     if (k == "tempMax") { motion.tempMax = (float)std::atof(v.c_str()); return true; }
     if (k == "wallSpeed") { motion.wallSpeed = (float)std::atof(v.c_str()); return true; }
+    if (k == "slopeSpeed") { motion.slopeSpeed = (float)std::atof(v.c_str()); return true; }
+    if (k == "tapTime") { motion.tapTime = (float)std::atof(v.c_str()); return true; }
     if (k == "traffic") { motion.traffic = B(v); return true; }
     if (k == "laneAir") { motion.laneAir = (float)std::atof(v.c_str()); return true; }
     if (k == "trafficAvoid") { motion.trafficAvoid = (float)std::atof(v.c_str()); return true; }
@@ -940,7 +944,6 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "cropDrink") { motion.food.cropDrink = (float)std::atof(v.c_str()); return true; }
     if (k == "preyLoad") { motion.food.preyLoad = (float)std::atof(v.c_str()); return true; }
     if (k == "preyTime") { motion.food.preyTime = (float)std::atof(v.c_str()); return true; }
-    if (k == "tapTime") { motion.food.tapTime = (float)std::atof(v.c_str()); return true; }
     if (k == "larvaDays") { motion.food.larvaDays = (float)std::atof(v.c_str()); return true; }
     if (k == "larvaProtein") { motion.food.larvaProtein = (float)std::atof(v.c_str()); return true; }
     if (k == "larvaBite") { motion.food.larvaBite = (float)std::atof(v.c_str()); return true; }
@@ -1517,6 +1520,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "motion.tempMin") { std::snprintf(b, sizeof b, "%g", (double)motion.tempMin); out = b; return true; }
     if (k == "motion.tempMax") { std::snprintf(b, sizeof b, "%g", (double)motion.tempMax); out = b; return true; }
     if (k == "motion.wallSpeed") { std::snprintf(b, sizeof b, "%g", (double)motion.wallSpeed); out = b; return true; }
+    if (k == "motion.slopeSpeed") { std::snprintf(b, sizeof b, "%g", (double)motion.slopeSpeed); out = b; return true; }
+    if (k == "motion.tapTime") { std::snprintf(b, sizeof b, "%g", (double)motion.tapTime); out = b; return true; }
     if (k == "motion.traffic") { std::snprintf(b, sizeof b, "%s", motion.traffic ? "true" : "false"); out = b; return true; }
     if (k == "motion.laneAir") { std::snprintf(b, sizeof b, "%g", (double)motion.laneAir); out = b; return true; }
     if (k == "motion.trafficAvoid") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficAvoid); out = b; return true; }
@@ -2169,6 +2174,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tempMin") { std::snprintf(b, sizeof b, "%g", (double)motion.tempMin); out = b; return true; }
     if (k == "tempMax") { std::snprintf(b, sizeof b, "%g", (double)motion.tempMax); out = b; return true; }
     if (k == "wallSpeed") { std::snprintf(b, sizeof b, "%g", (double)motion.wallSpeed); out = b; return true; }
+    if (k == "slopeSpeed") { std::snprintf(b, sizeof b, "%g", (double)motion.slopeSpeed); out = b; return true; }
+    if (k == "tapTime") { std::snprintf(b, sizeof b, "%g", (double)motion.tapTime); out = b; return true; }
     if (k == "traffic") { std::snprintf(b, sizeof b, "%s", motion.traffic ? "true" : "false"); out = b; return true; }
     if (k == "laneAir") { std::snprintf(b, sizeof b, "%g", (double)motion.laneAir); out = b; return true; }
     if (k == "trafficAvoid") { std::snprintf(b, sizeof b, "%g", (double)motion.trafficAvoid); out = b; return true; }
@@ -2247,7 +2254,6 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "cropDrink") { std::snprintf(b, sizeof b, "%g", (double)motion.food.cropDrink); out = b; return true; }
     if (k == "preyLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.preyLoad); out = b; return true; }
     if (k == "preyTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.preyTime); out = b; return true; }
-    if (k == "tapTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.tapTime); out = b; return true; }
     if (k == "larvaDays") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaDays); out = b; return true; }
     if (k == "larvaProtein") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaProtein); out = b; return true; }
     if (k == "larvaBite") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaBite); out = b; return true; }
@@ -2824,6 +2830,8 @@ std::vector<std::string> SettingNames()
         "motion.tempMin",
         "motion.tempMax",
         "motion.wallSpeed",
+        "motion.slopeSpeed",
+        "motion.tapTime",
         "motion.traffic",
         "motion.laneAir",
         "motion.trafficAvoid",
@@ -3485,6 +3493,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "tempMin = " "%g" "\n", (double)motion.tempMin); r += b;
     std::snprintf(b, sizeof b, "tempMax = " "%g" "\n", (double)motion.tempMax); r += b;
     std::snprintf(b, sizeof b, "wallSpeed = " "%g" "\n", (double)motion.wallSpeed); r += b;
+    std::snprintf(b, sizeof b, "slopeSpeed = " "%g" "\n", (double)motion.slopeSpeed); r += b;
+    std::snprintf(b, sizeof b, "tapTime = " "%g" "\n", (double)motion.tapTime); r += b;
     std::snprintf(b, sizeof b, "traffic = " "%s" "\n", motion.traffic ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "laneAir = " "%g" "\n", (double)motion.laneAir); r += b;
     std::snprintf(b, sizeof b, "trafficAvoid = " "%g" "\n", (double)motion.trafficAvoid); r += b;
@@ -3564,7 +3574,6 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "cropDrink = " "%g" "\n", (double)motion.food.cropDrink); r += b;
     std::snprintf(b, sizeof b, "preyLoad = " "%g" "\n", (double)motion.food.preyLoad); r += b;
     std::snprintf(b, sizeof b, "preyTime = " "%g" "\n", (double)motion.food.preyTime); r += b;
-    std::snprintf(b, sizeof b, "tapTime = " "%g" "\n", (double)motion.food.tapTime); r += b;
     std::snprintf(b, sizeof b, "larvaDays = " "%g" "\n", (double)motion.food.larvaDays); r += b;
     std::snprintf(b, sizeof b, "larvaProtein = " "%g" "\n", (double)motion.food.larvaProtein); r += b;
     std::snprintf(b, sizeof b, "larvaBite = " "%g" "\n", (double)motion.food.larvaBite); r += b;

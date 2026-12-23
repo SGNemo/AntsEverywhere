@@ -101,7 +101,6 @@ namespace AntSim
             food[i] = f;
             if (!queen) { sumReserve += f.reserve; alive++; }
         }
-        colonyHunger = alive > 0 ? 1.0f - sumReserve / alive : 0.0f;
         if (BioOn()) LarvaHunger();
         else for (int b = 0; b < brood.Length(); b++)
         {
@@ -408,13 +407,14 @@ namespace AntSim
             return false;
         }
         AntFood dnr = food[best];
-        float give = dnr.crop * GiveShare(f.reserve, dnr.reserve);
+        float give = dnr.crop * GiveShare(f, dnr);
         give = math::max(0.0f, math::min(give, capI - f.crop));
         bool preyBeg = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[best] > p.larvaBite;
         if (preyBeg) give = math::max(give, math::min(dnr.crop, 1e-3f)); // nur Beute: kurzer Kontakt
         if (give <= 1e-4f && !preyBeg) { food[i] = f; return false; }
         // Dauer: Menge / Fluss, mindestens minShareTime, mit Streuung (log-normal-artig)
         float dur = math::max(p.minShareTime, give / p.shareRate) * math::exp(0.4f * (f.rng.NextFloat() * 2.0f - 1.0f));
+        Notice(dnr, f);
         dnr.role = FoodRole::Donor; dnr.partner = i; dnr.timer = dur; dnr.rate = give / dur;
         f.role = FoodRole::Receiver; f.partner = best; f.timer = dur;
         food[best] = dnr;
@@ -531,13 +531,13 @@ namespace AntSim
         return best;
     }
 
-    /// Anteil des Geberinnen-Kropfs, der weitergegeben wird: satte Kolonie unter einem Drittel, hungrige fast alles.
-    /// Eine selbst hungrige Geberin behält mehr für sich.
-    float NutritionJob::GiveShare(float receiverReserve, float donorReserve)
+    /// Anteil des Geberinnen-Kropfs, der weitergegeben wird: unter Satten ein Drittel, unter Hungrigen fast alles.
+    /// Sie kennt nur die Empfängerin und die, denen sie zuletzt gab, nicht den Vorrat der Kolonie. Eine selbst hungrige Geberin behält mehr für sich.
+    float NutritionJob::GiveShare(const AntFood& receiver, const AntFood& donor)
     {
-        float h = 1.0f - receiverReserve;
-        float need = math::max(h * h, colonyHunger);
-        return math::lerp(p.giveFed, p.giveStarved, need) * math::saturate(0.3f + donorReserve);
+        float h = 1.0f - receiver.reserve;
+        float need = math::max(h * h, donor.seen);
+        return math::lerp(p.giveFed, p.giveStarved, need) * math::saturate(0.3f + donor.reserve);
     }
 
     /// Können sich zwei Ameisen erreichen? Nah genug (contactCells) und Luft dazwischen (nicht durch eine Erdwand).
@@ -646,11 +646,12 @@ namespace AntSim
         if (best < 0) { food[i] = f; return false; }
         AntFood r = food[best];
         float space = Capacity(ants[best]) - r.crop;
-        float give = math::min(space, f.crop * GiveShare(r.reserve, f.reserve));
+        float give = math::min(space, f.crop * GiveShare(r, f));
         bool preyOnly = BioOn() && give <= 1e-4f && protein[i] > 0.5f * p.larvaBite;
         if (preyOnly) give = math::min(f.crop, 1e-3f); // nur Beute weitergeben: kurzer Kontakt
         if (give <= 1e-4f && !preyOnly) { food[i] = f; return false; }
         float dur = math::max(p.minShareTime, give / p.shareRate) * math::exp(0.4f * (f.rng.NextFloat() * 2.0f - 1.0f));
+        Notice(f, r);
         f.role = FoodRole::Donor; f.partner = best; f.timer = dur; f.rate = give / dur;
         r.role = FoodRole::Receiver; r.partner = i; r.timer = dur;
         food[best] = r;

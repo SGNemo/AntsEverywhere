@@ -226,8 +226,15 @@ namespace AntSim
                 pitch = 0.25f + 0.5f * cp;
                 fYaw = -0.25f;
                 fPitch = -0.7f + 0.35f * math::sin(ph2 * drum + 0.9f + sd * 1.7f);
+                if (b.act != FoodRole::Receiver)
+                {
+                    // Trinken und Putzen dauern lange: Takt und Lage wandern, damit sich nichts sichtbar wiederholt
+                    const float busy = math::saturate(0.6f + AntLife::Drift(time * 0.5f, fk + 2u));
+                    yaw += 0.15f * AntLife::Drift(time * 1.1f, fk + 3u);
+                    fPitch = -0.7f + 0.35f * busy * math::sin(ph2 * drum + 0.9f + sd * 1.7f) + 0.2f * AntLife::Drift(time * 0.9f, fk + 4u);
+                }
             }
-            else if ((g.mode == GaitMode::Meet || b.meetT > 0.0f) && b.contactDist < 0.6f)
+            else if ((g.mode == GaitMode::Meet || g.tap != 0 || b.meetT > 0.0f) && b.contactDist < 0.6f)
             {
                 // zur anderen Ameise zeigen und schnell betrillern
                 float3 toC = b.contact - baseP;
