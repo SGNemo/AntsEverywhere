@@ -380,9 +380,16 @@ namespace AntSim
                     if (pj >= 0 && pj < prev.Length() && prev[pj].init != 0) target = prev[pj].head; else b.act = FoodRole::None;
                     break;
                 case FoodRole::Groomer:
-                    // putzt die Nachbarin langsam von vorne nach hinten ab
+                    // leckt die Nachbarin Stelle für Stelle ab: mal vorn, mal hinten, mal links, mal rechts, ohne festes Muster
+                    // (Putzen kann Minuten dauern, ein fester Takt fiele auf)
                     if (pj >= 0 && pj < prev.Length() && prev[pj].init != 0)
-                        target = math::lerp(prev[pj].head, prev[pj].gaster, 0.5f + 0.5f * math::sin(time * 0.5f + Hash01(i) * 6.0f));
+                    {
+                        const AntBody& q = prev[pj];
+                        const uint gk = (uint)i * 64u;
+                        const float3 across = math::normalizesafe(math::cross(q.up, q.head - q.gaster), float3(1, 0, 0));
+                        target = math::lerp(q.head, q.gaster, math::saturate(0.45f + 0.8f * AntLife::Drift(time * 0.16f, gk + 20u)))
+                               + across * (0.04f * s * AntLife::Drift(time * 0.23f, gk + 21u));
+                    }
                     else b.act = FoodRole::None;
                     break;
                 case FoodRole::FeedLarva:
@@ -469,8 +476,14 @@ namespace AntSim
         float pitch = g.mode == GaitMode::Groom ? -0.35f : carry ? 0.2f : 0.05f;
         if (b.act == FoodRole::Drink || b.act == FoodRole::FeedLarva) pitch = -0.4f;      // Kopf zum Tropfen / zur Larve gesenkt
         else if (b.act == FoodRole::Receiver) pitch = 0.12f;                              // Bettlerin hebt den Kopf leicht
-        else if (b.act == FoodRole::Groomer) pitch = -0.15f;
-        else if (b.act == FoodRole::Groomed) pitch = -0.2f;                               // wird geputzt: Kopf gesenkt, hält still
+        else if (b.act == FoodRole::Groomer)
+        {
+            // Lecken: kleine Kopfstöße in Schüben, dazwischen ruhig
+            const uint gk = (uint)i * 64u;
+            const float lick = math::saturate(0.3f + 1.4f * AntLife::Drift(time * 0.35f, gk + 22u));
+            pitch = -0.15f + 0.07f * lick * math::sin(time * 13.0f + 2.0f * AntLife::Drift(time * 0.6f, gk + 23u)) + 0.08f * AntLife::Drift(time * 0.4f, gk + 24u);
+        }
+        else if (b.act == FoodRole::Groomed) pitch = -0.2f + 0.1f * AntLife::Drift(time * 0.2f, (uint)i * 64u + 25u);                               // wird geputzt: Kopf gesenkt, hält still
         else if (b.hungry != 0 && !walking) pitch += 0.12f;                              // Hungrige heben den Kopf (Betteln)
         float3 headDir = math::normalizesafe(heading * math::cos(b.neck) + side * math::sin(b.neck), heading);
         headDir = math::normalizesafe(headDir * math::cos(pitch) + up * math::sin(pitch), headDir);
