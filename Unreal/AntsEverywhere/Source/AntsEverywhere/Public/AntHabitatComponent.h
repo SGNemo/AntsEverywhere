@@ -34,10 +34,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Umgebung") bool bDayNight = true;
 	/// Nachts bleibt so viel vom Fenster- und Zimmerlicht (0..1), damit man noch etwas sieht.
 	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightLevel = 0.12f;
-	/** Mondlicht durchs Fenster: Fensterlicht nachts als Anteil des Tagwerts (0,6 lx), etwa ein Zehntel der Lampe. */
-	UPROPERTY(EditAnywhere, Category = "Umgebung") float MoonLevel = 1.3f;
+	/** Mondlicht durchs Fenster: Fensterlicht nachts als Anteil des Tagwerts (0,6 lx), gemessen an Bild 73 aus PC-Runde 13 (1,3 war fast schwarz). */
+	UPROPERTY(EditAnywhere, Category = "Umgebung") float MoonLevel = 5.f;
 	/** Zimmer-Foto nachts als Anteil des Tagwerts. */
-	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightRoom = 0.12f;
+	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightRoom = 0.3f;
 	/// Lampe geht über so viel der Tageslänge (0..0,1) weich an und aus.
 	UPROPERTY(EditAnywhere, Category = "Umgebung") float DawnShare = 0.015f;
 	/// Uhrzeit (h), zu der die Lampe angeht (Tagesphase 0). Nur für die Anzeige.
@@ -74,6 +74,7 @@ public:
 
 	/// Anzeige fürs Bedienfeld (wird in UpdateHabitat zwischengespeichert).
 	FString HabitatText() const { return CachedText; }
+	void BuildText(const AntSim::SimWorld& World);
 	/// Letzte Meldung vergessen (nach dem Umschalten der Sprache stünde sie noch in der alten).
 	void ClearLastKeeper() { LastKeeper.Empty(); }
 	/// 0..1: Lampe an (1 = Tag).
@@ -101,7 +102,6 @@ private:
 	void PlaceParts(const AntSim::SimWorld& World);
 	void UpdateFill(const AntSim::SimWorld& World);
 	void UpdateLights(const AntSim::SimWorld& World, bool bXRay, float XRayLightScale);
-	void BuildText(const AntSim::SimWorld& World);
 	/// Unreal-Punkt (relativ) auf der ursprünglichen Sandoberfläche bei Anteil (fx, fz) bzw. bei Zelle (x, z).
 	FVector SurfacePoint(const AntSim::SimWorld& World, float fx, float fz) const;
 	FVector SurfaceAtCell(const AntSim::SimWorld& World, float cx, float cz) const;

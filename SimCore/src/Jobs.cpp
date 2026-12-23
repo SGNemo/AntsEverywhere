@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <map>
 #include <mutex>
 #include <string>
@@ -63,77 +64,103 @@ namespace Jobs
 
     namespace
     {
+        /// Ein Auftrag = ein Zettel mit fortlaufender Nummer (obere 32 Bit) und nächstem Teil (untere 32 Bit). Wer einen Teil
+        /// nimmt, zählt den Zettel in einem Schritt hoch; das gelingt nur, solange der Auftrag noch derselbe ist. Der Auftrag ist
+        /// fertig, wenn alle Teile gerechnet sind. Wer zu spät aufwacht oder vom System gerade angehalten ist, ohne einen Teil
+        /// zu haben, hält niemanden auf. Ohne Sperre, außer zum Schlafen und Wecken.
         struct Pool
         {
             std::vector<std::thread> workers;
             std::mutex m;
             std::condition_variable cv, done;
-            const std::function<void(int, int)>* body = nullptr;
-            int n = 0, batch = 0, batches = 0;
-            std::atomic<int> next{0};
-            std::atomic<int> busy{0};
-            std::atomic<long long> generation{0};
-            bool quit = false;
+            std::atomic<const std::function<void(int, int)>*> body{nullptr};
+            std::atomic<int> n{0}, batch{0}, batches{0};
+            std::atomic<uint64_t> ticket{0};
+            std::atomic<int> finished{0};   // gerechnete Teile des laufenden Auftrags
+            std::atomic<int> sleepers{0};   // Worker, die schlafen oder gleich schlafen
+            std::atomic<bool> waiting{false}; // der Auftraggeber schläft
+            std::atomic<bool> quit{false};
+            int wanted = 0; // SetWorkers, 0 = Prozessor-Fäden minus 1
+            bool started = false;
+
+            static constexpr uint64_t Closed = 0xFFFFFFFFu; // kein Teil mehr zu haben
+            static uint32_t Number(uint64_t t) { return (uint32_t)(t >> 32); }
 
             void Start()
             {
                 unsigned hc = std::thread::hardware_concurrency();
-                int count = hc > 1 ? (int)hc - 1 : 0;
+                int count = wanted > 0 ? wanted : hc > 1 ? (int)hc - 1 : 0;
+                started = true;
+                const uint32_t now = Number(ticket.load());
                 for (int i = 0; i < count; i++)
-                    workers.emplace_back([this] { Loop(); });
+                    workers.emplace_back([this, now] { Loop(now); });
             }
 
-            void Work()
+            void Work(uint32_t number)
             {
+                uint64_t t = ticket.load();
                 for (;;)
                 {
-                    int b = next.fetch_add(1);
-                    if (b >= batches) break;
-                    int begin = b * batch, end = begin + batch < n ? begin + batch : n;
-                    (*body)(begin, end);
+                    if (Number(t) != number || (t & Closed) == Closed) return;
+                    // Erst lesen, dann nehmen: gelingt das Nehmen, gehören die Werte sicher zu diesem Auftrag, denn vor dem
+                    // Ändern schließt Run den alten Zettel
+                    const std::function<void(int, int)>* f = body.load();
+                    const int count = n.load(), size = batch.load(), all = batches.load();
+                    const int b = (int)(t & Closed);
+                    if (b >= all) return;
+                    if (!ticket.compare_exchange_weak(t, t + 1)) continue;
+                    const int begin = b * size, end = begin + size < count ? begin + size : count;
+                    (*f)(begin, end);
+                    if (finished.fetch_add(1) + 1 == all && waiting.load())
+                    {
+                        { std::lock_guard<std::mutex> lk(m); }
+                        done.notify_all();
+                    }
+                    t = ticket.load();
                 }
             }
 
-            void Loop()
+            void Loop(uint32_t seen)
             {
-                long long seen = 0;
+                auto news = [&] { return quit.load() || Number(ticket.load()) != seen; };
                 for (;;)
                 {
-                    Spin([&] { return generation.load() != seen; }); // nächster Job kommt meist gleich
+                    if (!Spin(news)) // nächster Job kommt meist gleich
                     {
                         std::unique_lock<std::mutex> lk(m);
-                        cv.wait(lk, [&] { return quit || generation != seen; });
-                        if (quit) return;
-                        seen = generation;
-                        busy++;
+                        sleepers++;
+                        cv.wait(lk, news);
+                        sleepers--;
                     }
-                    Work();
-                    {
-                        std::lock_guard<std::mutex> lk(m);
-                        if (--busy == 0) done.notify_all();
-                    }
+                    if (quit.load()) return;
+                    seen = Number(ticket.load());
+                    Work(seen);
                 }
             }
 
             void Run(int count, int b, const std::function<void(int, int)>& f)
             {
-                if (workers.empty() && !quit) Start();
+                if (!started) Start();
+                const uint32_t number = Number(ticket.load()) + 1;
+                const int all = (count + b - 1) / b;
+                ticket.store(((uint64_t)(number - 1) << 32) | Closed);
+                body.store(&f); n.store(count); batch.store(b); batches.store(all);
+                finished.store(0);
+                ticket.store((uint64_t)number << 32);
+                if (sleepers.load() > 0)
                 {
-                    // Ein spät aufgewachter Worker kann noch im vorigen Auftrag stecken (der ist fertig, er holt sich nur
-                    // eine leere Nummer). Erst wenn keiner mehr drin ist, darf der neue beginnen: sonst hält er seine alte
-                    // Nummer für eine gültige des neuen Auftrags, und dieser Teil wird doppelt gerechnet.
-                    std::unique_lock<std::mutex> lk(m);
-                    done.wait(lk, [&] { return busy.load() == 0; });
-                    body = &f; n = count; batch = b; batches = (count + b - 1) / b;
-                    next.store(0);
-                    generation++;
+                    { std::lock_guard<std::mutex> lk(m); }
+                    cv.notify_all();
                 }
-                cv.notify_all();
-                Work();
-                Spin([&] { return busy.load() == 0 && next.load() >= batches; });
-                std::unique_lock<std::mutex> lk(m);
-                done.wait(lk, [&] { return busy.load() == 0 && next.load() >= batches; });
-                body = nullptr;
+                Work(number);
+                auto ready = [&] { return finished.load() >= all; };
+                if (!Spin(ready))
+                {
+                    std::unique_lock<std::mutex> lk(m);
+                    waiting.store(true);
+                    done.wait(lk, ready);
+                    waiting.store(false);
+                }
             }
 
             ~Pool() { Stop(); }
@@ -142,12 +169,13 @@ namespace Jobs
             {
                 {
                     std::lock_guard<std::mutex> lk(m);
-                    quit = true;
+                    quit.store(true);
                 }
                 cv.notify_all();
                 for (auto& t : workers) t.join();
                 workers.clear();
-                quit = false;
+                quit.store(false);
+                started = false;
             }
         };
 
@@ -159,6 +187,18 @@ namespace Jobs
     {
         std::lock_guard<std::mutex> g(runLock);
         GetPool().Run(n, batch, body);
+    }
+
+    void SetWorkers(int count)
+    {
+        static std::atomic<int> current{0};
+        count = count > 0 ? count : 0;
+        if (current.load() == count) return; // ohne Sperre: der Spiel-Thread fragt jedes Bild
+        std::lock_guard<std::mutex> g(runLock);
+        current.store(count);
+        Pool& p = GetPool();
+        p.Stop(); // startet beim nächsten Auftrag mit der neuen Zahl
+        p.wanted = count;
     }
 
     void Shutdown()

@@ -60,6 +60,8 @@ public:
 	FString LoadMessage() const;
 	/// Gibt es ein laufendes Spiel, zu dem man aus dem Menü zurück kann?
 	bool CanReturn() const { return bPlayed; }
+	/// Ein Spielstand ist gewählt und wird gleich geladen.
+	bool IsLoading() const { return !LoadId.IsEmpty(); }
 	/// Film ab Sekunde From; bHoldThere hält das Bild dort an (für Bildschirmfotos).
 	void StartFilm(float From = 0.f, bool bHoldThere = false);
 	/// Reagenzglas; Days > 0 = so viele Tage schon vergangen.

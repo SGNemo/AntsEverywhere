@@ -420,11 +420,14 @@ namespace AntVis
 
     // ------------------------------------------------------------------ eine Ameise
 
-    /// Umriss einer Larve (C-förmig) oder eines Kokons als vier Kugeln, passend zu den Formen in AntMeshKit.
+    static constexpr int BroodBalls = AntSim::PartHashJob::BroodBalls;
+
+    /// Umriss einer Larve (C-förmig) oder eines Kokons als Kugeln, passend zu den Formen in AntMeshKit.
     static const float4* AP_BroodShape(bool larva)
     {
-        static const float4 L[4] = { float4(0, 0.27f, 0.02f, 0.21f), float4(0, 0.06f, -0.28f, 0.25f), float4(0, -0.17f, 0.0f, 0.24f), float4(0, -0.10f, 0.23f, 0.12f) };
-        static const float4 C[4] = { float4(0, 0, -0.32f, 0.15f), float4(0, 0, -0.11f, 0.19f), float4(0, 0, 0.11f, 0.19f), float4(0, 0, 0.32f, 0.15f) };
+        static const float4 L[BroodBalls] = { float4(0, 0.301f, -0.057f, 0.21f), float4(0, 0.19f, -0.263f, 0.255f), float4(0, 0.004f, -0.31f, 0.27f),
+            float4(0, -0.143f, -0.206f, 0.23f), float4(0, -0.205f, 0.003f, 0.19f), float4(0, -0.14f, 0.21f, 0.125f) };
+        static const float4 C[BroodBalls] = { float4(0, 0, -0.32f, 0.15f), float4(0, 0, -0.11f, 0.19f), float4(0, 0, 0.11f, 0.19f), float4(0, 0, 0.32f, 0.15f), float4(0, 0, 0, 0), float4(0, 0, 0, 0) };
         return larva ? L : C;
     }
 
@@ -432,7 +435,7 @@ namespace AntVis
     {
         const float s = i.scale.z;
         const float4* shape = AP_BroodShape(larva);
-        for (int q = 0; q < 4; q++)
+        for (int q = 0; q < BroodBalls; q++)
         {
             const float4& b = shape[q];
             const float3 p = i.pos + i.up * (b.y * s) + i.fwd * (b.z * s);
@@ -500,7 +503,7 @@ namespace AntVis
             if (b.still < 12) continue;
             const float3 fwd(std::sin(b.yaw), 0.0f, std::cos(b.yaw));
             const float3 up = m::normalizesafe(float3(std::cos(b.yaw) * b.roll, 1.0f, -std::sin(b.yaw) * b.roll), float3(0, 1, 0));
-            for (int k = 0; k < 4; k++)
+            for (int k = 0; k < BroodBalls; k++)
             {
                 const bool egg = b.stage == AntSim::Brood::Egg;
                 if (egg && k > 0) break;
@@ -516,7 +519,7 @@ namespace AntVis
         AP_CavityField& F = *field;
         struct Ball { float3 at; float r; };
         const int count = (int)lie.size();
-        std::vector<Ball> balls((size_t)count * 4);
+        std::vector<Ball> balls((size_t)count * BroodBalls);
         std::vector<float3> push((size_t)count);
         std::vector<float> turn((size_t)count), touch((size_t)count);
         auto ballsOf = [&](int q)
@@ -524,9 +527,9 @@ namespace AntVis
             const Rest& b = R[(size_t)lie[(size_t)q]];
             const float3 fwd(std::sin(b.yaw), 0.0f, std::cos(b.yaw));
             const float3 up = m::normalizesafe(float3(std::cos(b.yaw) * b.roll, 1.0f, -std::sin(b.yaw) * b.roll), float3(0, 1, 0));
-            for (int k = 0; k < 4; k++)
+            for (int k = 0; k < BroodBalls; k++)
             {
-                Ball& o = balls[(size_t)(q * 4 + k)];
+                Ball& o = balls[(size_t)(q * BroodBalls + k)];
                 if (b.stage == AntSim::Brood::Egg) { o.at = b.pos; o.r = k == 0 ? 0.36f * b.len : 0.0f; continue; }
                 const float4& c = AP_BroodShape(b.stage == AntSim::Brood::Larva)[k];
                 o.at = b.pos + up * (c.y * b.len) + fwd * (c.z * b.len);
@@ -574,13 +577,13 @@ namespace AntVis
                 if (a.still >= 12 && b.still >= 12) continue;
                 float deep = 0.0005f;
                 float3 n(0, 0, 0), at(0, 0, 0);
-                for (int x = 0; x < 4; x++)
+                for (int x = 0; x < BroodBalls; x++)
                 {
-                    const Ball& p = balls[(size_t)(pr.first * 4 + x)];
+                    const Ball& p = balls[(size_t)(pr.first * BroodBalls + x)];
                     if (p.r <= 0.0f) continue;
-                    for (int y = 0; y < 4; y++)
+                    for (int y = 0; y < BroodBalls; y++)
                     {
-                        const Ball& o = balls[(size_t)(pr.second * 4 + y)];
+                        const Ball& o = balls[(size_t)(pr.second * BroodBalls + y)];
                         const float need = p.r + o.r;
                         const float3 d = p.at - o.at;
                         const float l2 = m::lengthsq(d);
@@ -607,9 +610,9 @@ namespace AntVis
                 if (R[(size_t)lie[(size_t)pr.q]].still >= 12) continue;
                 float deep = 0.012f;
                 float3 n(0, 0, 0);
-                for (int k = 0; k < 4; k++)
+                for (int k = 0; k < BroodBalls; k++)
                 {
-                    const Ball& o = balls[(size_t)(pr.q * 4 + k)];
+                    const Ball& o = balls[(size_t)(pr.q * BroodBalls + k)];
                     if (o.r <= 0.0f) continue;
                     float3 pa, pb;
                     const float l = AntSim::BodyParts::SegmentDistance(pr.part.a, pr.part.b, o.at, o.at, pa, pb);
@@ -643,14 +646,14 @@ namespace AntVis
                 // einer halben Sekunde, es wird ja gegraben)
                 if (b.openAge <= 0 || m::lengthsq(b.pos - b.openAt) > 0.015f * 0.015f || std::fabs(b.yaw - b.openYaw) > 0.05f)
                 { b.open = 0; b.openAge = 30; b.openAt = b.pos; b.openYaw = b.yaw; }
-                for (int k = 0; k < 4; k++)
+                for (int k = 0; k < BroodBalls; k++)
                 {
-                    const Ball& o = balls[(size_t)(q * 4 + k)];
+                    const Ball& o = balls[(size_t)(q * BroodBalls + k)];
                     if (o.r <= 0.0f) continue;
                     for (int n = 0; n < 6; n++)
                     {
                         const float3 v = dirs[n];
-                        const uint32_t bit = 1u << (k * 6 + n);
+                        const uint64_t bit = (uint64_t)1 << (k * 6 + n);
                         if (b.open & bit) continue;
                         float in = 0.0f;
                         for (float t : { 0.95f, 0.6f, 0.2f })
@@ -671,7 +674,7 @@ namespace AntVis
                         if (std::fabs(m1.z) > std::fabs(back.z)) back.z = m1.z;
                     }
                 }
-                if (m::lengthsq(back) > 0.0f) { b.pos += back * calm; ballsOf(q); }
+                if (m::lengthsq(back) > 0.0f) { b.pos += back; ballsOf(q); } // die Wand geht vor: lieber enger liegen als hinausragen
             }
         }
         for (int q = 0; q < count; q++)
@@ -679,6 +682,11 @@ namespace AntVis
             Rest& b = R[(size_t)lie[(size_t)q]];
             if (b.still >= 12) continue;
             f.broodMoving++;
+            // nie durch eine Wand vom Platz weg (sonst läge es hinter der Kammerecke im Freien): bis vor die Wand zurück
+            const float3 way = b.pos - b.home;
+            if (m::lengthsq(way) > 0.05f * 0.05f && !F.Solid(b.home))
+                for (int k = 1; k <= 8; k++)
+                    if (F.Solid(b.home + way * (k / 8.0f))) { b.pos = b.home + way * ((k - 1) / 8.0f); break; }
             b.openAge--;
             // höchstens 0,1 mm je Bild (außer beim ersten Aufbau): die Brut gleitet, sie springt nicht
             float3 d = b.pos - before[(size_t)q];
@@ -725,7 +733,7 @@ namespace AntVis
         {
             const float4& c = f.broodAt[i];
             const float R = reach + c.w;
-            if (m::lengthsq(float3(c.x, c.y, c.z) - b.thorax) < R * R) around.insert(around.end(), f.broodBalls.begin() + (std::ptrdiff_t)(i * 4), f.broodBalls.begin() + (std::ptrdiff_t)(i * 4 + 4));
+            if (m::lengthsq(float3(c.x, c.y, c.z) - b.thorax) < R * R) around.insert(around.end(), f.broodBalls.begin() + (std::ptrdiff_t)(i * BroodBalls), f.broodBalls.begin() + (std::ptrdiff_t)(i * BroodBalls + BroodBalls));
         }
         return !around.empty();
     }
@@ -737,16 +745,21 @@ namespace AntVis
     {
         const float skin = 0.006f;
         static thread_local std::vector<float4> balls;
-        float len[4] = { 0, 0, 0, 0 }, whole = 0.0f;
-        for (int k = 0; k + 1 < n; k++) { len[k] = m::distance(p[k], p[k + 1]); whole += len[k]; }
+        float len[4] = { 0, 0, 0, 0 };
+        float3 middle(0, 0, 0);
+        for (int k = 0; k < n; k++) middle += p[k] * (1.0f / (float)n);
+        float extent = 0.0f; // Umkreis des Glieds
+        for (int k = 0; k < n; k++) extent = m::max(extent, m::lengthsq(p[k] - middle));
+        extent = std::sqrt(extent) + 0.05f;
+        for (int k = 0; k + 1 < n; k++) len[k] = m::distance(p[k], p[k + 1]);
         // nur Kugeln, die das Glied überhaupt erreichen kann (die meisten Beine berühren keine Brut)
         balls.clear();
         bool touches = false;
         for (const float4& b : around)
         {
             const float3 c(b.x, b.y, b.z);
-            const float far1 = whole + b.w + skin, need = b.w + skin;
-            if (m::lengthsq(c - p[0]) > far1 * far1) continue;
+            const float need = b.w + skin;
+            if (b.w <= 0.0f || m::lengthsq(c - middle) > (extent + need) * (extent + need)) continue;
             float close = 1e9f;
             for (int k = 0; k + 1 < n; k++)
             {
@@ -759,9 +772,9 @@ namespace AntVis
         }
         if (!touches) return;
         p[n - 1] = AP_OutOfBrood(balls, p[n - 1], skin); // der Fuß steht auf der Brut
-        for (int pass = 0; pass < 10; pass++)
+        for (int pass = 0; pass < 6; pass++)
         {
-            bool hit = false;
+            float worst = 0.0f;
             for (const float4& b : balls)
             {
                 const float3 c(b.x, b.y, b.z);
@@ -774,8 +787,8 @@ namespace AntVis
                     const float3 away = p[k] + d * t - c;
                     const float l2 = m::lengthsq(away);
                     if (l2 >= need * need) continue;
-                    hit = true;
                     const float l = std::sqrt(l2);
+                    worst = m::max(worst, need - l);
                     // mitten durch: nach oben, sonst auf dem kürzesten Weg
                     const float3 dir = m::normalizesafe(away + float3(0, 0.35f * (need - l), 0), float3(0, 1, 0));
                     const float a = k == 0 ? 0.0f : 1.0f - t, w = a * a + t * t;
@@ -784,7 +797,7 @@ namespace AntVis
                     p[k + 1] = p[k + 1] + move * t;
                 }
             }
-            if (!hit) break;
+            if (worst < 0.004f) break; // unter 0,04 mm sieht man nichts
             for (int k = 0; k + 1 < n; k++)
             {
                 const float3 d = p[k + 1] - p[k];
@@ -998,7 +1011,7 @@ namespace AntVis
             }
             const float3* j = a.joints; // Schlafhaltung (angelegte Fühler, AntBody::awake) kommt schon weich aus AntRig
             static thread_local std::vector<float4> balls;
-            const bool brood = AP_BroodAround(f, b, balls);
+            const bool brood = a.dist < 14.0f && AP_BroodAround(f, b, balls); // von weitem sieht man es nicht
             for (int k = 0; k < RigLayout::Legs; k++)
             {
                 float3 hip = j[k * 3], knee = j[k * 3 + 1], foot = j[k * 3 + 2];
@@ -1377,7 +1390,9 @@ namespace AntVis
             rest.seen = true;
             lying.push_back(l);
         }
-        AP_SettleBrood(out, w, field);
+        // jedes zweite Bild genügt (die Stücke gleiten langsam), von weitem noch seltener
+        const float3 heap = lying.empty() ? cam : out.broodRest[(size_t)lying[0].bi].pos;
+        if (out.broodFresh || ++out.broodWait >= (m::lengthsq(heap - cam) < 20.0f * 20.0f ? 2 : 6)) { out.broodWait = 0; AP_SettleBrood(out, w, field); }
         for (const Lying& l : lying)
         {
             const PoseFrame::BroodRest& rest = out.broodRest[(size_t)l.bi];
@@ -1719,13 +1734,13 @@ namespace AntVis
         const size_t n = (size_t)w.Ants.BroodItems.Length();
         auto& shape = w.Motion.BroodShape;
         auto& key = w.Motion.BroodShapeKey;
-        shape.assign(n * 4, float4(0, 0, 0, 0));
+        shape.assign(n * BroodBalls, float4(0, 0, 0, 0));
         key.assign(n, -1);
         for (size_t q = 0; q < f.broodOf.size(); q++)
         {
             const size_t bi = (size_t)f.broodOf[q];
             if (bi >= n) continue;
-            for (size_t k = 0; k < 4; k++) shape[bi * 4 + k] = f.broodBalls[q * 4 + k];
+            for (size_t k = 0; k < (size_t)BroodBalls; k++) shape[bi * BroodBalls + k] = f.broodBalls[q * BroodBalls + k];
             key[bi] = f.broodRest[bi].cellKey * 4 + f.broodRest[bi].stage;
         }
     }

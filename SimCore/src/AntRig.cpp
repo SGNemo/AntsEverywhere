@@ -34,6 +34,9 @@ namespace AntSim
         for (int k2 = 0; k2 < RigLayout::Legs; k2++)
             if (legs[i * RigLayout::Legs + k2].swing == 2) { if (RigLayout::Tripod(k2) == 0) forcedA++; else forcedB++; }
 
+        Near ball;
+        Gather(b.thorax, 0.42f * s, ball);
+
         // ---------------- Beine ----------------
         for (int k = 0; k < RigLayout::Legs; k++)
         {
@@ -62,6 +65,7 @@ namespace AntSim
             restL.z += 0.03f * s * tread;
             float3 restW = b.thorax + side * restL.x + fwd * (restL.z + reach * (1.0f + 0.3f * tread)) - up * AntShape::Ride * s;
             float3 tgt = Ground(restW, up, s);
+            tgt += ball.Off(tgt); // auf die Larve treten statt hinein
 
             if (L.init == 0)
             {
@@ -147,7 +151,7 @@ namespace AntSim
             // Zwei-Gelenk: Knie zeigt nach oben und außen
             float3 pole = hip + up * 0.1f * s + side * (float)RigLayout::Side(k) * 0.05f * s;
             float3 footReach;
-            float3 knee = Knee(hip, L.foot, seg.x, seg.y, pole, footReach);
+            float3 knee = Knee(hip, L.foot + ball.Off(L.foot), seg.x, seg.y, pole, footReach);
             joints[jb + k * 3 + 0] = hip;
             joints[jb + k * 3 + 1] = knee;
             joints[jb + k * 3 + 2] = footReach;
@@ -281,6 +285,12 @@ namespace AntSim
             float3 touch = float3::zero();
             if (dTip < 0.01f) touch = nTip * (0.01f - dTip);
             else if (dTip < 0.05f * s && !grooming) touch = -nTip * (dTip - 0.01f) * math::saturate((0.05f * s - dTip) / (0.025f * s));
+            // Fühler betasten Brut von außen: Spitze und Mitte der Geißel bleiben auf der Haut
+            if (ball.count > 0)
+            {
+                touch += ball.Off(tip + touch);
+                touch += ball.Off(math::lerp(elbow, tip + touch, 0.5f));
+            }
             F.touch = fresh ? touch : math::lerp(F.touch, touch, 1.0f - math::exp(-25.0f * dt));
             tip += F.touch;
             feelers[i * 2 + sd] = F;
@@ -288,6 +298,44 @@ namespace AntSim
             joints[ab + 0] = baseP;
             joints[ab + 1] = elbow;
             joints[ab + 2] = tip;
+        }
+    }
+
+    float3 RigJob::Near::Off(float3 p) const
+    {
+        const float3 p0 = p;
+        for (int pass = 0; pass < 2; pass++)
+            for (int k = 0; k < count; k++)
+            {
+                const float3 d = p - ball[k].xyz();
+                const float l2 = math::lengthsq(d), r = ball[k].w;
+                if (l2 >= r * r) continue;
+                const float l = math::sqrt(l2);
+                p += (l > 1e-5f ? d / l : float3(0, 1, 0)) * (r - l);
+            }
+        return p - p0;
+    }
+
+    void RigJob::Gather(float3 at, float reach, Near& out) const
+    {
+        if (!brood.IsCreated() || !gridStart.IsCreated() || gridMask == 0) return;
+        const float C = PartHashJob::CellSize;
+        const int3 lo = int3(math::floor((at - reach) / C)), hi = int3(math::floor((at + reach) / C));
+        for (int z = lo.z; z <= hi.z; z++)
+        for (int y = lo.y; y <= hi.y; y++)
+        for (int x = lo.x; x <= hi.x; x++)
+        {
+            const int3 c(x, y, z);
+            const int key = BodyHash::Key(c, gridMask);
+            for (int it = gridStart[key], end = gridStart[key + 1]; it < end; it++)
+            {
+                const int id = gridItems[it] - firstBrood;
+                if (id < 0 || out.count >= Near::Max) continue;
+                const float4 q = brood[id];
+                if (q.w <= 0.0f || math::distancesq(q.xyz(), at) > (reach + q.w) * (reach + q.w)) continue;
+                if (math::any(int3(math::floor(q.xyz() / C)) != c)) continue; // andere Zelle mit gleichem Schlüssel
+                out.ball[out.count++] = q;
+            }
         }
     }
 
@@ -367,6 +415,14 @@ namespace AntSim
         job.legs = Legs;
         job.feelers = Feelers;
         job.joints = Joints;
+        if (motion->partStart.IsCreated() && motion->Settings->collideIterations > 0)
+        {
+            job.brood = motion->broodSphere;
+            job.gridStart = motion->partStart;
+            job.gridItems = motion->partItems;
+            job.gridMask = motion->partMask;
+            job.firstBrood = motion->Bodies.Length() * 3;
+        }
         ScheduleParallel(job, colony->Ants.Length(), 16, "RigJob");
     }
 

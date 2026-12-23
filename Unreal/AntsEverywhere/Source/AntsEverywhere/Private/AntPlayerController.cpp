@@ -10,6 +10,8 @@
 #include "Menu/AntSettingsMenu.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
 #include "EngineUtils.h"
@@ -262,7 +264,7 @@ public:
 								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Rundes Glas", "Round glass"), [this] { if (T()) T()->bRoundGlass = true; }, [this] { return T() && T()->bRoundGlass; })]
 							]
 							+ SScrollBox::Slot()[Label([] { return FString(AE_STR("Form gilt ab dem Neustart, beide haben gleich viel Platz.", "The shape applies after a restart. Both have the same amount of space.")); }, 8)]
-							+ SScrollBox::Slot()[Button(AE_TEXT("Terrarium neu starten (R)", "Restart terrarium (R)"), [this] {
+							+ SScrollBox::Slot()[Button(AE_TEXT("Terrarium neu starten", "Restart terrarium"), [this] {
 								if (!T()) return;
 								T()->AntCount = PC->AntCountSetting;
 								T()->NestNumber = 0;
@@ -270,7 +272,7 @@ public:
 								T()->Restart();
 								PC->LastAction = AE_FMT("Neu gestartet mit %d Ameisen.", "Restarted with %d ants.", PC->AntCountSetting);
 							})]
-							+ SScrollBox::Slot()[Button(AE_TEXT("Startmenü (Hochzeitsflug, Reagenzglas)", "Start menu (nuptial flight, test tube)"), [this] {
+							+ SScrollBox::Slot()[Button(AE_TEXT("Startmenü und Beenden (Esc)", "Start menu and quit (Esc)"), [this] {
 								if (!PC->Intro()) return;
 								if (T()) { T()->NestNumber = 0; T()->AntCount = PC->AntCountSetting; }
 								PC->Intro()->OpenMenu();
@@ -284,10 +286,10 @@ public:
 								[Label([] { return FString(AntLang::Pick(TEXT(
 									"Linke Maustaste ziehen: drehen\nRechte Maustaste ziehen: verschieben\nMausrad: näher/weiter\n"
 									"1-4: Seiten, 5: von oben, Pfeile: weiterdrehen\nLeertaste: Pause, +/-: Zeitraffer\nT: erstes, zweites oder beide Terrarien zeigen\n"
-									"P: Duftspuren, X: Röntgen, R: Ansicht zurücksetzen, Tab: Bedienfeld, O: Einstellungen\nEsc: Beenden (im Editor)"), TEXT(
+									"P: Duftspuren, X: Röntgen, R: Ansicht zurücksetzen, Tab: Bedienfeld, O: Einstellungen\nEsc: Startmenü, dort auch Beenden"), TEXT(
 									"Drag with left mouse button: rotate\nDrag with right mouse button: pan\nMouse wheel: zoom\n"
 									"1-4: sides, 5: from above, arrow keys: keep turning\nSpace: pause, +/-: time lapse\nT: show first, second or both terrariums\n"
-									"P: scent trails, X: X-ray, R: reset view, Tab: panel, O: settings\nEsc: quit (in the editor)"))); })]
+									"P: scent trails, X: X-ray, R: reset view, Tab: panel, O: settings\nEsc: start menu, also to quit"))); })]
 							]
 						]
 					]
@@ -387,6 +389,22 @@ void AAntPlayerController::AttachTerrarium()
 	LastAction = Msg;
 }
 
+void AAntPlayerController::QuitGame()
+{
+	UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+}
+
+FString AAntPlayerController::GameVersion()
+{
+	static const FString Version = []
+	{
+		FString V;
+		if (GConfig) GConfig->GetString(TEXT("/Script/EngineSettings.GeneralProjectSettings"), TEXT("ProjectVersion"), V, GGameIni);
+		return V;
+	}();
+	return Version;
+}
+
 void AAntPlayerController::SetLanguage(bool bEnglish)
 {
 	AntLang::SetEnglish(bEnglish);
@@ -459,6 +477,10 @@ void AAntPlayerController::IntroInput(AAntIntro& I)
 			if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) I.Zoom(1.f / 0.85f);
 			if (WasInputKeyJustPressed(EKeys::SpaceBar)) I.DaysPerSecond = I.DaysPerSecond > 0.f ? 0.f : 1.f;
 			break;
+		case EAntIntroPhase::Menu:
+			// Esc hat das Menü geöffnet, Esc schließt es auch wieder
+			if (I.CanReturn() && !I.IsLoading() && WasInputKeyJustPressed(EKeys::Escape)) I.Close();
+			break;
 		default: break;
 	}
 }
@@ -491,6 +513,13 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	if (bIntro)
 	{
 		IntroInput(*In);
+		bLeftWasDown = false;
+		return;
+	}
+
+	if (In && WasInputKeyJustPressed(EKeys::Escape))
+	{
+		In->OpenMenu();
 		bLeftWasDown = false;
 		return;
 	}

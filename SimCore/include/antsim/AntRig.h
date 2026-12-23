@@ -103,6 +103,22 @@ namespace AntSim
         NativeArray<LegState> legs;   // 6 je Ameise
         NativeArray<FeelerState> feelers; // 2 je Ameise
         NativeArray<float3> joints;   // JointsPerAnt je Ameise
+        // Brut als Kugeln im Raster der Körper-Kollision (PartHashJob); leer = Beine und Fühler achten nicht darauf
+        NativeArray<float4> brood;
+        NativeArray<int> gridStart, gridItems;
+        int gridMask = 0;
+        int firstBrood = 0;           // ab dieser Nummer stehen im Raster Brut-Kugeln
+
+        /// Brut-Kugeln in Reichweite der Beine und Fühler einer Ameise.
+        struct Near
+        {
+            static constexpr int Max = 64;
+            float4 ball[Max];
+            int count = 0;
+            /// Verschiebung, die p auf die Oberfläche der Kugeln setzt (0 = steckt in keiner).
+            float3 Off(float3 p) const;
+        };
+        void Gather(float3 at, float reach, Near& out) const;
 
         void Execute(int i);
 
