@@ -1,10 +1,12 @@
 #include "AntBench.h"
 #include "AntTerrarium.h"
+#include "AntUserSettings.h"
 #include "AntCameraPawn.h"
 #include "AntPlayerController.h"
 #include "Ants/AntCreaturesComponent.h"
 
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -32,6 +34,7 @@ namespace
 		float Speed;
 		int32 Cam;   // 0 Übersicht, 1 Zoomen (Scheibe ↔ weit), 2 nah an der Scheibe
 		bool bXRay;
+		int32 Level = -1; // Grafikstufe 0..3, −1 = so lassen, wie sie ist
 	};
 
 	const FPhaseDef GPhases[] = {
@@ -46,7 +49,30 @@ namespace
 		{ TEXT("Roentgen"),        12.f,  1.f, 0, true },
 		{ TEXT("Roentgen_Zoomen"), 12.f,  1.f, 1, true },
 	};
-	constexpr int32 GNumPhases = UE_ARRAY_COUNT(GPhases);
+
+	// Strecke "stufen": je Grafikstufe erst einschwingen (Lumen, Texturen), dann drei kurze Messungen
+	const FPhaseDef GLevelPhases[] = {
+		{ TEXT("Aufwaermen"),            6.f, 1.f,   0, false },
+		{ TEXT("Niedrig_Einschwingen"),  5.f, 1.f,   0, false, 0 },
+		{ TEXT("Niedrig_Normal"),        8.f, 1.f,   0, false, 0 },
+		{ TEXT("Niedrig_Nah"),           8.f, 1.f,   2, false, 0 },
+		{ TEXT("Niedrig_100x"),          8.f, 100.f, 0, false, 0 },
+		{ TEXT("Mittel_Einschwingen"),   5.f, 1.f,   0, false, 1 },
+		{ TEXT("Mittel_Normal"),         8.f, 1.f,   0, false, 1 },
+		{ TEXT("Mittel_Nah"),            8.f, 1.f,   2, false, 1 },
+		{ TEXT("Mittel_100x"),           8.f, 100.f, 0, false, 1 },
+		{ TEXT("Hoch_Einschwingen"),     5.f, 1.f,   0, false, 2 },
+		{ TEXT("Hoch_Normal"),           8.f, 1.f,   0, false, 2 },
+		{ TEXT("Hoch_Nah"),              8.f, 1.f,   2, false, 2 },
+		{ TEXT("Hoch_100x"),             8.f, 100.f, 0, false, 2 },
+		{ TEXT("SehrHoch_Einschwingen"), 5.f, 1.f,   0, false, 3 },
+		{ TEXT("SehrHoch_Normal"),       8.f, 1.f,   0, false, 3 },
+		{ TEXT("SehrHoch_Nah"),          8.f, 1.f,   2, false, 3 },
+		{ TEXT("SehrHoch_100x"),         8.f, 100.f, 0, false, 3 },
+	};
+
+	const FPhaseDef& PhaseAt(bool bLevels, int32 I) { return bLevels ? GLevelPhases[I] : GPhases[I]; }
+	int32 PhaseCount(bool bLevels) { return bLevels ? (int32)UE_ARRAY_COUNT(GLevelPhases) : (int32)UE_ARRAY_COUNT(GPhases); }
 
 	AAntTerrarium* FindTerrarium(UWorld* W)
 	{
@@ -71,14 +97,15 @@ namespace
 
 	FAutoConsoleCommandWithWorldAndArgs GBenchCmd(
 		TEXT("ant.bench"),
-		TEXT("ant.bench [ameisen=2000] [quit]: feste Mess-Strecke gegen Ruckler, Ergebnis in Saved/AntBench"),
+		TEXT("ant.bench [ameisen=2000] [stufen] [quit]: feste Mess-Strecke gegen Ruckler, mit stufen alle vier Grafikstufen, Ergebnis in Saved/AntBench"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			int32 Ants = 2000;
-			bool bQuit = false;
+			bool bQuit = false, bAllLevels = false;
 			for (const FString& A : Args)
 			{
 				if (A.Equals(TEXT("quit"), ESearchCase::IgnoreCase)) bQuit = true;
+				else if (A.Equals(TEXT("stufen"), ESearchCase::IgnoreCase)) bAllLevels = true;
 				else if (A.IsNumeric()) Ants = FCString::Atoi(*A);
 			}
 			// -ExecCmds kann vor dem Laden der Karte kommen: dann die Spielwelt nehmen, sobald es sie gibt
@@ -92,14 +119,14 @@ namespace
 			}
 			if (W)
 			{
-				if (UAntBenchSubsystem* B = W->GetSubsystem<UAntBenchSubsystem>()) { B->Arm(Ants, bQuit); return; }
+				if (UAntBenchSubsystem* B = W->GetSubsystem<UAntBenchSubsystem>()) { B->Arm(Ants, bQuit, bAllLevels); return; }
 			}
 			// noch keine Spielwelt: merken und beim ersten Spiel-Weltstart scharf schalten
 			static FDelegateHandle Handle;
-			Handle = FWorldDelegates::OnPostWorldInitialization.AddLambda([Ants, bQuit](UWorld* NewWorld, const UWorld::InitializationValues)
+			Handle = FWorldDelegates::OnPostWorldInitialization.AddLambda([Ants, bQuit, bAllLevels](UWorld* NewWorld, const UWorld::InitializationValues)
 			{
 				if (!NewWorld || !NewWorld->IsGameWorld()) return;
-				if (UAntBenchSubsystem* B = NewWorld->GetSubsystem<UAntBenchSubsystem>()) B->Arm(Ants, bQuit);
+				if (UAntBenchSubsystem* B = NewWorld->GetSubsystem<UAntBenchSubsystem>()) B->Arm(Ants, bQuit, bAllLevels);
 				FWorldDelegates::OnPostWorldInitialization.Remove(Handle);
 			});
 			UE_LOG(LogAntBench, Display, TEXT("ant.bench: startet, sobald das Terrarium läuft"));
@@ -108,8 +135,9 @@ namespace
 
 TStatId UAntBenchSubsystem::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UAntBenchSubsystem, STATGROUP_Tickables); }
 
-void UAntBenchSubsystem::Arm(int32 Ants, bool bQuitAfter)
+void UAntBenchSubsystem::Arm(int32 Ants, bool bQuitAfter, bool bAllLevels)
 {
+	bLevels = bAllLevels;
 	AntsWanted = FMath::Max(1, Ants);
 	bQuit = bQuitAfter;
 	bArmed = true;
@@ -158,9 +186,11 @@ void UAntBenchSubsystem::Begin(AAntTerrarium* T)
 
 void UAntBenchSubsystem::ApplyPhase(AAntTerrarium* T, int32 P)
 {
-	const FPhaseDef& D = GPhases[P];
+	const FPhaseDef& D = PhaseAt(bLevels, P);
 	T->TimeScale = D.Speed;
 	T->bXRay = D.bXRay;
+	if (D.Level >= 0 && (P == 0 || PhaseAt(bLevels, P - 1).Level != D.Level))
+		if (UAntUserSettings* S = UAntUserSettings::Get()) S->TestLevel(GetWorld(), D.Level);
 	CSV_EVENT_GLOBAL(TEXT("Abschnitt_%s"), D.Name);
 	UE_LOG(LogAntBench, Display, TEXT("ant.bench: Abschnitt %s (%.0f s, Tempo %.0fx)"), D.Name, D.Seconds, D.Speed);
 	if (AAntCameraPawn* C = FindCamera(GetWorld()))
@@ -196,7 +226,7 @@ void UAntBenchSubsystem::Tick(float DeltaTime)
 	}
 
 	// --- Messwerte des Bildes, das gerade fertig wurde
-	const FPhaseDef& D = GPhases[Phase];
+	const FPhaseDef& D = PhaseAt(bLevels, Phase);
 	FRow R;
 	R.Phase = Phase;
 	R.T = PhaseTime;
@@ -236,7 +266,7 @@ void UAntBenchSubsystem::Tick(float DeltaTime)
 	{
 		Phase++;
 		PhaseTime = 0.f;
-		if (Phase >= GNumPhases) { Finish(T); return; }
+		if (Phase >= PhaseCount(bLevels)) { Finish(T); return; }
 		ApplyPhase(T, Phase);
 	}
 }
@@ -257,16 +287,22 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 	FString Csv = TEXT("abschnitt,t,bild_ms,spiel_ms,render_ms,rhi_ms,gpu_ms,sim_ms,sim_warten_ms,sim_ticks,tempo,sand_hochladen_ms,sand_bauen_ms,sand_chunks,sand_offen,koerper_ms,ameisen_ms,duft_ms,nah,mittel,fern,instanzen,kamera_cm\n");
 	for (const FRow& R : Rows)
 		Csv += FString::Printf(TEXT("%s,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.1f,%.2f,%.2f,%d,%d,%.2f,%.2f,%.2f,%d,%d,%d,%d,%.2f\n"),
-			GPhases[R.Phase].Name, R.T, R.FrameMs, R.GameMs, R.RenderMs, R.RhiMs, R.GpuMs, R.SimTaskMs, R.SimWaitMs, R.SimTicks, R.Speed,
+			PhaseAt(bLevels, R.Phase).Name, R.T, R.FrameMs, R.GameMs, R.RenderMs, R.RhiMs, R.GpuMs, R.SimTaskMs, R.SimWaitMs, R.SimTicks, R.Speed,
 			R.RemeshMs, R.MeshBuildMs, R.RemeshChunks, R.DirtyLeft, R.BodyMs, R.CreaturesMs, R.PherMs, R.Near, R.Mid, R.Far, R.Instances, R.CameraDistance);
 	FFileHelper::SaveStringToFile(Csv, *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 
 	// --- je Abschnitt
 	FString Md = FString::Printf(TEXT("# ant.bench %s\n\n%d Ameisen, Nest 4242, %s\n\n"), *Stamp, AntsWanted, *FString(FPlatformMisc::GetCPUBrand()).TrimStartAndEnd());
 	Md += FString::Printf(TEXT("GPU: %s\n\n"), *GRHIAdapterName);
+	FVector2D View(0.0, 0.0);
+	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(View);
+	const UAntUserSettings* Settings = UAntUserSettings::Get();
+	const TCHAR* LevelText = bLevels ? TEXT("alle vier") : (Settings ? UAntUserSettings::LevelName(Settings->Preset()) : TEXT("unbekannt"));
+	Md += FString::Printf(TEXT("Bild %.0f × %.0f, Grafikstufe: %s, Prozessor-Threads: %d\n\n"), View.X, View.Y,
+		LevelText, FPlatformMisc::NumberOfCoresIncludingHyperthreads());
 	Md += TEXT("| Abschnitt | Bilder | FPS | Bild ms Ø | P95 | P99 | max | >33 ms | >50 ms | Spiel ms | Render ms | GPU ms | Sim ms | Warten ms | Tempo Ø | Sand hochladen ms Ø/max | Sand bauen ms (Hintergrund) | Körper ms (Hintergrund) | Ameisen ms (Spiel-Thread) | nah/mittel/fern |\n");
 	Md += TEXT("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
-	for (int32 p = 0; p < GNumPhases; p++)
+	for (int32 p = 0; p < PhaseCount(bLevels); p++)
 	{
 		TArray<float> Frame;
 		double G = 0, Rn = 0, Gpu = 0, Sm = 0, Wt = 0, Sp = 0, Rm = 0, Mb = 0, Bo = 0, Am = 0, Nn = 0, Mm = 0, Ff = 0;
@@ -285,7 +321,7 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 		double Sum = 0; float Mx = 0.f;
 		for (float F : Frame) { Sum += F; Mx = FMath::Max(Mx, F); }
 		Md += FString::Printf(TEXT("| %s | %d | %.0f | %.1f | %.1f | %.1f | %.0f | %d | %d | %.1f | %.1f | %.1f | %.1f | %.1f | %.0fx | %.1f / %.0f | %.1f | %.1f | %.1f | %.0f/%.0f/%.0f |\n"),
-			GPhases[p].Name, N, 1000.0 / (Sum / N), Sum / N, Percentile(Frame, 0.95f), Percentile(Frame, 0.99f), Mx, Over33, Over50,
+			PhaseAt(bLevels, p).Name, N, 1000.0 / (Sum / N), Sum / N, Percentile(Frame, 0.95f), Percentile(Frame, 0.99f), Mx, Over33, Over50,
 			G / N, Rn / N, Gpu / N, Sm / N, Wt / N, Sp / N, Rm / N, RmMax, Mb / N, Bo / N, Am / N, Nn / N, Mm / N, Ff / N);
 	}
 
@@ -309,6 +345,8 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 	UE_LOG(LogAntBench, Display, TEXT("%s"), *Md);
 
 	// --- wie vorher
+	if (bLevels)
+		if (UAntUserSettings* S = UAntUserSettings::Get()) S->TestLevel(GetWorld(), -1);
 	T->AntCount = OldAnts;
 	T->NestNumber = OldNest;
 	T->bColonyGrows = bOldGrows;

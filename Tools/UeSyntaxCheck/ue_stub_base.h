@@ -46,6 +46,8 @@ template<int N> struct TInlineAllocator {};
 #define RETURN_QUICK_DECLARE_CYCLE_STAT(...) return UEAny();
 #define IMPLEMENT_PRIMARY_GAME_MODULE(...)
 #define IMPLEMENT_MODULE(...)
+#define TCHAR_TO_ANSI(x) ((const char*)(x))
+#define NAME_None 0
 #define TCHAR_TO_UTF8(x) ((const char*)(x))
 #define UTF8_TO_TCHAR(x) ((const TCHAR*)(x))
 #define ANSI_TO_TCHAR(x) ((const TCHAR*)(x))
@@ -75,6 +77,10 @@ struct UEAny
 	explicit operator bool() const { return true; }
 	UEAny* begin() const { return nullptr; }
 	UEAny* end() const { return nullptr; }
+	template<class T0 = void, class... A> static UEAny Contains(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny Initialize(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny Deinitialize(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny GetWorldSettings(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetAbs(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetBounds(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny Max3(A&&...) { return UEAny(); }

@@ -5,6 +5,8 @@
 // Mittel/P95/P99/Spitzen, dazu die teuersten Simulations-Jobs). Mit "quit" beendet sich das Spiel danach,
 // so lässt sich die Strecke ohne Bedienung starten:
 //   UnrealEditor.exe AntsEverywhere.uproject -game -windowed -ResX=1920 -ResY=1080 -ExecCmds="ant.bench 2000 quit"
+// "ant.bench 2000 stufen quit" misst stattdessen alle vier Grafikstufen (je normal, nah, Zeitraffer 100), gut 2 Minuten.
+// Schwächere PCs nachstellen: Tools/SchwacherPC.
 #pragma once
 #include "CoreMinimal.h"
 #include "Subsystems/WorldSubsystem.h"
@@ -18,7 +20,7 @@ class ANTSEVERYWHERE_API UAntBenchSubsystem : public UTickableWorldSubsystem
 	GENERATED_BODY()
 public:
 	/// Strecke vormerken; sie beginnt, sobald das Terrarium läuft.
-	void Arm(int32 Ants, bool bQuitAfter);
+	void Arm(int32 Ants, bool bQuitAfter, bool bAllLevels = false);
 	bool IsRunning() const { return Phase >= 0 || bArmed; }
 
 	virtual void Tick(float DeltaTime) override;
@@ -44,6 +46,7 @@ private:
 
 	bool bArmed = false;
 	bool bQuit = false;
+	bool bLevels = false; // Strecke "stufen"
 	int32 AntsWanted = 2000;
 	int32 Phase = -1;
 	float PhaseTime = 0.f;

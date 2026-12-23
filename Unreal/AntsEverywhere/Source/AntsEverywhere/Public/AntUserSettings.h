@@ -9,6 +9,13 @@
 /// Einzelregler im Reiter Grafik. Stufen immer 0 = niedrig .. 3 = sehr hoch.
 enum class EAntGrafik : uint8 { Licht, Schatten, Texturen, Kanten, Effekte };
 
+/// Alle Regler, die eine Grafikstufe ausmachen.
+struct FAntGrafikWerte
+{
+	int32 Licht, Schatten, Texturen, Kanten, Effekte, Scale, Legs;
+	float Budget;
+};
+
 UCLASS(config = GameUserSettings, configdonotcheckdefaults)
 class ANTSEVERYWHERE_API UAntUserSettings : public UGameUserSettings
 {
@@ -36,6 +43,11 @@ public:
 	float GetSimBudget() const { return SimBudget; }
 	void SetSimBudget(float Ms) { SimBudget = Ms; bTouched = true; }
 	void MarkTouched() { bTouched = true; }
+
+	/// Misst Prozessor und Grafikkarte (einige Sekunden Stillstand) und stellt die passende Stufe ein.
+	void AutoDetect(UWorld* World);
+	/// Für Messungen (ant.bench stufen): Stufe N ohne Speichern anwenden, FPS-Grenze und VSync aus. N < 0 stellt alles zurück.
+	void TestLevel(UWorld* World, int32 N);
 
 	/// Alles auf die Vorgabe zurück (Stufe "sehr hoch", Vollbild).
 	void ResetAll();
@@ -66,6 +78,10 @@ private:
 	UPROPERTY(config) float SimBudget = 13.f; // wie AAntTerrarium::SimBudgetMs
 
 	int32* Slot(EAntGrafik What);
+	FAntGrafikWerte Values() const;
+	void SetValues(const FAntGrafikWerte& V);
+	FAntGrafikWerte BeforeTest = {};
+	bool bTesting = false, bTouchedBeforeTest = false;
 	bool bEditorSaved = false;
 	Scalability::FQualityLevels EditorLevels;
 	float EditorMaxFps = 0.f;

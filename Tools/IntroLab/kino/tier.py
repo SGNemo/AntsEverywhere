@@ -63,7 +63,7 @@ class Mat:
         return x.outputs[0]
 
 
-def panzer(name="panzer", dunkel=(.0078, .0046, .0029), hell=(.044, .0245, .0125), rand=(.088, .056, .029), skala=1.0):
+def panzer(name="panzer", dunkel=(.0135, .0068, .0036), hell=(.044, .0245, .0125), rand=(.088, .056, .029), skala=1.0):
     """Chitin: fast schwarz mit braunem Schimmer, feine Netzstruktur, wachsiger Glanz; Beine und Plattenränder rotbraun durchscheinend"""
     m = Mat(name)
     c = m.n("ShaderNodeSeparateColor")
@@ -81,17 +81,18 @@ def panzer(name="panzer", dunkel=(.0078, .0046, .0029), hell=(.044, .0245, .0125
     col = m.mix(B, col, (.09, .045, .02))
     # echte Tiere sind nie einfarbig: rötliche Stellen, wo der Panzer dünn ist, Staub und Erdkrümelchen in den Mulden
     duenn = m.math("MULTIPLY", m.math("SUBTRACT", m.noise(tc, 21 * skala, 3), .46), 2.2, clamp=True)
-    col = m.mix(m.math("MULTIPLY", duenn, .35), col, (.030, .0135, .0062))
+    col = m.mix(m.math("MULTIPLY", duenn, .35), col, (.046, .0175, .0070))
     staub = m.math("MULTIPLY", m.math("SUBTRACT", m.noise(tc, 95 * skala, 6, .72), .585), 7, clamp=True)
     staub = m.math("MULTIPLY", staub, m.math("SUBTRACT", 1, G))
     col = m.mix(m.math("MULTIPLY", staub, .22), col, (.15, .105, .065))
     m.l(col, m.b.inputs["Base Color"])
-    ra = m.math("ADD", .15, m.math("MULTIPLY", m.noise(tc, 160 * skala, 6, .75), .32))
+    ra = m.math("ADD", .27, m.math("MULTIPLY", m.noise(tc, 160 * skala, 6, .75), .30))
     ra = m.math("ADD", ra, m.math("MULTIPLY", staub, .35))
     ra = m.math("SUBTRACT", ra, m.math("MULTIPLY", m.math("ADD", G, B), .22))
     m.l(ra, m.b.inputs["Roughness"])
     m.b.inputs["IOR"].default_value = 1.50
-    m.b.inputs["Coat Weight"].default_value = .10
+    m.b.inputs["Specular IOR Level"].default_value = .30       # viel mehr, und der Panzer sieht aus wie gebürstetes Metall
+    m.b.inputs["Coat Weight"].default_value = .06
     m.b.inputs["Coat Roughness"].default_value = .22
     ss = m.math("ADD", m.math("MULTIPLY", BEIN, .10), m.math("MULTIPLY", R, .4), clamp=True)
     m.l(ss, m.b.inputs["Subsurface Weight"])
@@ -112,14 +113,14 @@ def panzer(name="panzer", dunkel=(.0078, .0046, .0029), hell=(.044, .0245, .0125
     h = m.n("ShaderNodeMix", data_type="FLOAT")
     m.l(G, h.inputs[0]); m.l(m.math("ADD", m.math("MULTIPLY", netz, .5), m.math("MULTIPLY", m.noise(tc, 130 * skala, 6, .7), 1.6)), h.inputs[2]); m.l(m.math("MULTIPLY", fac, 1.6), h.inputs[3])
     bu = m.n("ShaderNodeBump")
-    bu.inputs["Strength"].default_value = .24
-    bu.inputs["Distance"].default_value = .0012
+    bu.inputs["Strength"].default_value = .42
+    bu.inputs["Distance"].default_value = .0014
     m.l(h.outputs[0], bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
 
 
-def haar_mat(name="haar", col=(.26, .19, .11)):
+def haar_mat(name="haar", col=(.17, .128, .085)):
     m = Mat(name)
     m.b.inputs["Base Color"].default_value = (*col, 1)
     m.b.inputs["Roughness"].default_value = .33

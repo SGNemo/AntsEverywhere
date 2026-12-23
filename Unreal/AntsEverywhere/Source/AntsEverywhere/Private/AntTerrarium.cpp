@@ -3,6 +3,7 @@
 #include "AntRoundGlass.h"
 #include "Ants/AntCreaturesComponent.h"
 #include "AntHabitatComponent.h"
+#include "AntSound.h"
 #include "AntLang.h"
 #include "AntSave.h"
 #include "Deko/DekoLayout.h"
@@ -396,6 +397,7 @@ void AAntTerrarium::ShowSimulation()
 	// Körper einmal anlegen (sonst hätte das erste Bild noch keine; danach bewegt LaunchSim sie im Hintergrund)
 	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
 	LastBodyMs = 0.0;
+	if (UAntSound* Sound = UAntSound::Get()) Sound->SimChanged();
 	RebuildAllChunks(); // erstes Bild: alle Chunks sofort bauen (parallel)
 	CacheTexts();
 	TextTimer = 0.f;
@@ -443,6 +445,8 @@ bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
 	RebuildAllChunks();
 	PheromoneFrame = 0;
+	if (UAntSound* Sound = UAntSound::Get()) Sound->SimChanged();
+	UAntSound::Action(TEXT("anstecken"));
 	CacheTexts();
 	OutMessage = AE_STR("Zweites Terrarium angesteckt. Die Ameisen entdecken den Schlauch nach und nach.", "Second terrarium connected. The ants will gradually discover the tube.");
 	return true;
@@ -841,6 +845,9 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	CSV_CUSTOM_STAT(AntsEverywhere, RemeshChunks, Perf.RemeshChunks, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, CreaturesMs, Perf.CreaturesMs, ECsvCustomStatOp::Set);
 
+	// Ton: hört der Simulation zu, solange sie steht
+	if (UAntSound* Sound = UAntSound::Get()) Sound->Observe(S.World, *this, DeltaSeconds);
+
 	// Nächsten Durchlauf starten: rechnet, während der Rest des Bildes läuft
 	LaunchSim(DeltaSeconds);
 	if (CVarAntSimAsync.GetValueOnGameThread() == 0) WaitForSim();
@@ -1231,6 +1238,7 @@ void AAntTerrarium::WaterCenter()
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	Sim->World.Soil.WaterAt(g.WallHi(0) / 2, g.size.z / 2, 40, 0.7f);
 	if (g.Connected()) Sim->World.Soil.WaterAt((g.gapHi + g.size.x) / 2, g.size.z / 2, 40, 0.7f);
+	UAntSound::Action(TEXT("giessen"));
 }
 
 bool AAntTerrarium::KeeperAction(const FString& Action, float Value, FString& OutMessage)
@@ -1248,6 +1256,7 @@ bool AAntTerrarium::KeeperAction(const FString& Action, float Value, FString& Ou
 	}
 	bool bOk = true;
 	OutMessage = Habitat->Keeper(Sim->World, Action, Value, bOk);
+	if (bOk) UAntSound::Action(Action, Value);
 	return bOk;
 }
 
@@ -1309,6 +1318,7 @@ bool AAntTerrarium::WaterAtRay(const FVector& Origin, const FVector& Dir)
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	int3 c = g.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(Hit)));
 	Sim->World.Soil.WaterAt(c.x, c.z, 14, 0.6f);
+	UAntSound::Action(TEXT("giessen"));
 	return true;
 }
 
