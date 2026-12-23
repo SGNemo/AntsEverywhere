@@ -52,8 +52,9 @@ namespace AntSim
         float reserve = 0.0f;     // mg Gründungsreserve
         float eggDebt = 0.0f;     // angefangenes Ei (Bruchteil)
         float orphan = 0.0f;      // Tage seit dem Tod der Königin
+        float careless = 0.0f;    // Tage, seit zuletzt eine Arbeiterin Brut oder Königin gepflegt hat
         byte queenDead = 0;
-        byte founding = 0;        // 1 = Königin noch ohne Arbeiterinnen
+        byte founding = 0;        // 1 = Königin pflegt selbst: Gründung, oder keine Arbeiterin pflegt mehr
         byte waveCount = 0;
         byte cooled = 0;          // Kälte war lang genug, Uhr ist zurückgesetzt
     };
@@ -76,8 +77,11 @@ namespace AntSim
         static float FoundingReserve(const YearSettings& s, uint seed);
         /// Größe einer frisch geschlüpften Arbeiterin (1 = normal): kleine Kolonie und mageres Larvenfutter geben kleine Tiere.
         static float HatchSize(const YearSettings& s, float nanitic, int workers, float fed);
-        /// Königin ohne Arbeiterinnen: kehrt zur Brutpflege zurück (Le Lay 2026). true = gerade umgeschaltet.
-        static bool BackToBroodCare(const YearSettings& s, SeasonClock& c, int workers);
+        /// Pflegt niemand (cared = false) für aloneAfter Tage, kehrt die Königin zur Brutpflege zurück; sobald wieder Arbeiterinnen
+        /// pflegen, hört sie auf (Le Lay 2026, Majidifar 2024: es zählt die Pflege, nicht die Anwesenheit). true = gerade umgeschaltet.
+        static bool BackToBroodCare(const YearSettings& s, SeasonClock& c, bool cared, float days);
+        /// mg Reserve, die sie für eine Larve noch braucht: was Arbeiterinnen schon gefüttert haben (bio.fed), kostet sie nichts mehr.
+        static float RaiseCost(const YearSettings& s, const BroodBio& bio) { return s.naniticCost * (1.0f - math::saturate(bio.fed)); }
         /// Allein und ohne Reserve: frisst sie jetzt ein eigenes Ei? (je Tag bis zu zwei)
         static bool EatsEgg(const YearSettings& s, SeasonClock& c, int eggs, int larvae, float days, Random& rng);
         /// Zusätzliches Risiko je Tag für eine Königin ohne Reserve, ohne Brut und ohne Arbeiterinnen.
@@ -98,7 +102,9 @@ namespace AntSim
         /// Dasselbe mit falschem Futter (diet = DietFactor).
         static float WorkerDeathPerDay(const YearSettings& s, float ageDays, bool forager, float diet);
         /// Faktor auf das Sterberisiko durch das Verhältnis Eiweiß zu Zucker (0,2 = bestes Futter).
-        static float DietFactor(float proteinToSugar);
+        static float DietFactor(const YearSettings& s, float proteinToSugar);
+        /// Bleibender Schaden durch falsches Futter: wächst, solange diet (= DietFactor) über 1 liegt, und heilt nicht.
+        static void DietStrain(const YearSettings& s, float& strain, float diet, float days);
         /// Zusätzliches Risiko je Tag durch das Tagesmittel (Dauerhitze, zu kalte Winterruhe).
         static float ClimateDeathPerDay(float meanTemp);
         /// Dasselbe für eine laufende Ameise nach der Temperatur im Augenblick an ihrem Platz: im Mittel eines warmen Tages
@@ -152,7 +158,7 @@ namespace AntSim
     class ANTSIM_API ColonyBalance
     {
     public:
-        struct Worker { float age = 0.0f; float size = 1.0f; bool forager = false; int id = 0; }; // id: Nummer in der laufenden Welt, 0 = neu
+        struct Worker { float age = 0.0f; float size = 1.0f; bool forager = false; int id = 0; float strain = 0.0f; }; // id: Nummer in der laufenden Welt, 0 = neu
         struct Item { byte stage = 0; BroodBio bio; int id = 0; }; // id: Nummer in der laufenden Welt + 1, 0 = neu
 
         YearSettings S;
@@ -221,10 +227,12 @@ namespace AntSim
         NativeArray<BroodBio> Brood;     // Zusatzwerte je Brutstück, gleiche Nummern wie Ants.BroodItems
         NativeArray<Sexual> Sexuals;
         NativeArray<byte> Doomed;        // je Tier: stirbt, sobald sie ihre Erde abgelegt hat (Todesursache 1..4, 5 = schon gezählt)
+        NativeArray<ushort> DistStrewn;  // Weg zu Brut außerhalb der Brutkammer, solange die Königin selbst sammelt (sonst leer)
         NativeArray<float> Torpid;       // je Tier (0 = Königin): noch so viele Sekunden in Kälte- oder Hitzestarre
         double YearDay0 = 0.0;           // absoluter Tag beim Start (Tag 0 = 1. Januar im Jahr des Hochzeitsflugs)
         float TempOffset = 0.0f;         // so viel kälter als im Sommer ist es gerade (°C, <= 0): Kalender des Halters
         bool Hibernating = false;        // Winterruhe: kein Sammeln, kein Graben
+        float DietNow = 1.0f;            // DietFactor des Futters, von dem sie gerade leben (ohne Glättung)
         float DietRatio = 0.2f;          // Eiweiß zu Zucker im Futter der Arbeiterinnen (gleitendes Mittel)
         float Fertility = 1.0f;
         Rivals Others;                   // Mitgründerinnen; gezeichnet als Sexuals mit state Founder/Fight
@@ -242,6 +250,7 @@ namespace AntSim
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
         void Dispose();
+        void Regrid(const GridInfo& from, const GridInfo& to); // zweites Terrarium angesteckt (Connect.cpp)
 
         /// Arbeiterin i stirbt: Leiche bleibt liegen, Platz wird frei. false = trägt gerade etwas, später noch einmal.
         bool Kill(SimWorld& w, int i, bool corpse = true);
@@ -259,6 +268,16 @@ namespace AntSim
 
     private:
         void Step(SimWorld& w, float tickSeconds);
+        /// Hat gerade eine Arbeiterin eine Pflege-Aufgabe (Königin, Brut, Larven, Umtragen, Schlupfhilfe)?
+        bool WorkersCare(SimWorld& w) const;
+        /// Selbstpflege sichtbar: die Königin holt verstreute Brut heim und putzt sie Stück für Stück.
+        void QueenTend(SimWorld& w, float seconds);
+        void QueenCarry(SimWorld& w);
+        bool FindStrewn(SimWorld& w);
+        std::vector<int> held;           // Brut, die die Königin gerade trägt
+        std::vector<int> strewnQueue;
+        float tendPause = 0.0f, strewnWait = 0.0f; // s bis zum nächsten Stück / zur nächsten Suche
+        float careGap = 0.0f;            // s Verhalten, seit zuletzt eine Arbeiterin pflegte
         ColonyBalance ToBalance(SimWorld& w);
         /// Zieht die Königin gleich nach dem Vorspulen um, ist sie mit Eiern und Larven schon dort (dafür war Zeit genug).
         void Settle(SimWorld& w);

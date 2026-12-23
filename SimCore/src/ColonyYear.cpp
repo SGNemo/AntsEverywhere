@@ -69,11 +69,16 @@ namespace AntSim
         return colony * math::lerp(0.88f, 1.0f, math::saturate(fed)); // Futteranteil an der Größe ist Annahme
     }
 
-    bool YearRules::BackToBroodCare(const YearSettings& s, SeasonClock& c, int workers)
+    bool YearRules::BackToBroodCare(const YearSettings& s, SeasonClock& c, bool cared, float days)
     {
-        if (c.founding || c.queenDead || workers > 0) return false;
+        c.careless = cared ? 0.0f : c.careless + days;
+        if (c.queenDead) return false;
+        if (cared) c.founding = 0;
+        if (c.founding) return false;
+        // Gepflegt und gefüttert setzt sie wieder Reserve an, von der sie im Notfall zehrt
+        if (cared && c.reserve < s.aloneReserve) c.reserve = math::min(s.aloneReserve, c.reserve + s.aloneReserve * days / math::max(1.0f, s.aloneRefill));
+        if (c.careless < s.aloneAfter) return false;
         c.founding = 1;
-        c.reserve = math::max(c.reserve, s.aloneReserve);
         return true;
     }
 
@@ -201,12 +206,20 @@ namespace AntSim
         return inside * diet + (forager ? AgeDeathPerDay(s, age, true) - inside : 0.0f);
     }
 
-    float YearRules::DietFactor(float ratio)
+    float YearRules::DietFactor(const YearSettings& s, float ratio)
     {
         // 1:5 ist das beste Futter, 5:1 verkürzt das Leben auf rund ein Zehntel (Dussutour & Simpson 2012); dazwischen geometrisch (Annahme).
-        // Faktor 25 auf das Sterberisiko, weil im normalen Leben erst das Altern nach 300 Tagen das Ende bringt.
+        // dietDeath ist größer als 10, weil im normalen Leben erst das Altern nach 300 Tagen das Ende bringt.
         float u = math::saturate(math::log(math::max(ratio, 0.2f) / 0.2f) / math::log(25.0f));
-        return math::pow(25.0f, u);
+        return math::pow(math::max(1.0f, s.dietDeath), u);
+    }
+
+    void YearRules::DietStrain(const YearSettings& s, float& strain, float diet, float days)
+    {
+        // Schon ein Tag mit 5:1 kostet mindestens 20 % der Lebenszeit, auch wenn es danach wieder gutes Futter gibt (Dussutour & Simpson 2012)
+        if (diet <= 1.0f || strain >= s.dietStrainMax) return;
+        float u = math::log(diet) / math::log(math::max(1.01f, s.dietDeath));
+        strain += (s.dietStrainMax - strain) * (1.0f - math::exp(-u * s.dietStrain * days / math::max(0.01f, s.dietStrainMax)));
     }
 
     float YearRules::ClimateDeathPerDay(float t)
@@ -408,7 +421,9 @@ namespace AntSim
 
         // --- Brut
         int larvae = Count(Brood::Larva), eggs = Count(Brood::Egg);
-        YearRules::BackToBroodCare(S, Clock, workers);
+        // Hier zählt jede Arbeiterin als Pflegerin; in der laufenden Welt entscheidet, was sie tun (ColonyYear::WorkersCare)
+        if (YearRules::BackToBroodCare(S, Clock, workers > 0, dt))
+            for (Item& b : Brood) if (b.stage == Brood::Larva) b.bio.fed = math::max(b.bio.fed, b.bio.progress);
         bool eat = YearRules::EatsEgg(S, Clock, eggs, larvae, dt, Rng);
         float care = Clock.founding ? (Others.Fed(Clock) ? 1.0f : 0.0f) : YearRules::LarvaCare(S, workers, larvae) * Protein;
         bool pupate = YearRules::MayPupate(S, Clock);
@@ -440,7 +455,7 @@ namespace AntSim
             {
                 b.bio.progress -= 1.0f;
                 b.stage++;
-                if (b.stage == Brood::Pupa && Clock.founding) Others.Pay(Clock, S.naniticCost);
+                if (b.stage == Brood::Pupa && Clock.founding) Others.Pay(Clock, YearRules::RaiseCost(S, b.bio));
                 if (b.stage > Brood::Pupa)
                 {
                     if (b.bio.caste == Caste::Gyne) Gynes++;
@@ -469,7 +484,8 @@ namespace AntSim
             Worker& w = Workers[k];
             w.age += dt;
             if (!w.forager && w.age > 60.0f && Rng.NextFloat() < 0.005f * dt) w.forager = true; // wechselt nach und nach in den Außendienst
-            float r = YearRules::WorkerDeathPerDay(S, w.age, w.forager && !winter, DietFactor) + climate;
+            YearRules::DietStrain(S, w.strain, DietFactor, dt);
+            float r = YearRules::WorkerDeathPerDay(S, w.age, w.forager && !winter, DietFactor + w.strain) + climate;
             // Hunger: Sammlerinnen nach rund 10 Tagen, Innendienst nach rund 100 (Dussutour 2016)
             float limit = w.forager ? 10.0f : 100.0f;
             if (StarveDays > 0.8f * limit) r += (StarveDays - 0.8f * limit) / (0.02f * limit * limit);
@@ -512,7 +528,7 @@ namespace AntSim
         Daughters.clear();
         Clock = SeasonClock{};
         Others = Rivals{};
-        DietRatio = 0.2f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
+        DietRatio = 0.2f; DietNow = 1.0f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
         EggsLaid = EggsEaten = FlownGynes = FlownMales = Skipped = NestDug = NestPlaced = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
         int n = w.Ants.BroodItems.Length();
         Brood = NativeArray<BroodBio>(math::max(1, n));
@@ -554,6 +570,7 @@ namespace AntSim
             Clock.queenAge = (float)(YearDay0 - 200.0);
             Clock.waveCount = 1;
             Clock.cooled = 1;
+            Clock.reserve = s.aloneReserve;
             Clock.warmSum = 0.5f * s.wakeDays;
             for (int k = 0; k < s.startLarvae; k++)
             {
@@ -733,7 +750,9 @@ namespace AntSim
 
     void ColonyYear::ScheduleTick(SimWorld& w, float tickSeconds)
     {
-        if (!On || w.Tick % Every != 0) return;
+        if (!On) return;
+        if (!held.empty()) QueenCarry(w);
+        if (w.Tick % Every != 0) return;
         double t0 = Jobs::Profile ? Jobs::NowMs() : 0.0;
         Settle(w);
         Step(w, tickSeconds);
@@ -796,11 +815,13 @@ namespace AntSim
         int alive = 0;
         for (int i = 1; i <= slots; i++) if (ants[i].state != AntState::Unborn) alive++;
         UpdateDiet(w, days);
+        const float diet = YearRules::DietFactor(s, DietRatio);
         for (int i = 1; i <= slots; i++)
         {
             Ant a = ants[i];
             if (a.state == AntState::Unborn || w.Bio[i].alive == 0) continue;
             if (!s.colonyCanDie && alive <= 5) break;
+            YearRules::DietStrain(s, w.Bio[i].strain, DietNow, days);
             const AntBio& bio = w.Bio[i];
             int* cause = nullptr;
             int* const causes[5] = { &DeadAge, &DeadClimate, &DeadHunger, &DeadThirst, nullptr };
@@ -811,7 +832,7 @@ namespace AntSim
             else
             {
                 bool forager = a.state == AntState::Forage || Forager(w, i);
-                float ageRisk = YearRules::WorkerDeathPerDay(s, bio.ageDays, forager && !Hibernating, YearRules::DietFactor(DietRatio));
+                float ageRisk = YearRules::WorkerDeathPerDay(s, bio.ageDays, forager && !Hibernating, diet + bio.strain);
                 float here = w.Habitat.TemperatureAt(w, a.cell);
                 float shock = YearRules::ClimateDeathAt(here) * days + YearRules::ShockDeathPerHour(here, accl) * hours;
                 float u = rng.NextFloat();
@@ -837,7 +858,20 @@ namespace AntSim
         SetRoles(w);
         SetTorpor(w, seconds, accl);
 
-        if (YearRules::BackToBroodCare(s, Clock, alive)) for (Rivals::Queen& q : Others.Q) q.alive = 0;
+        // --- Pflegt noch jemand? In der Winterruhe pflegt niemand, das zählt nicht als Verlust
+        // Zwischen zwei Aufgaben liegen Minuten Verhalten, egal wie schnell die Tage laufen: sind Arbeiterinnen da, zählt eine
+        // Lücke erst nach carePause (Annahme; nur im schnellen Zeitraffer länger als aloneAfter)
+        bool caring = alive > 0 && (YearRules::Hibernating(Clock) || WorkersCare(w));
+        careGap = caring ? 0.0f : careGap + seconds;
+        const float carePause = 300.0f;
+        bool gap = !caring && alive > 0 && !Clock.founding && careGap < carePause;
+        if (!gap && YearRules::BackToBroodCare(s, Clock, caring, days))
+        {
+            if (alive == 0) for (Rivals::Queen& q : Others.Q) q.alive = 0;
+            for (int b = 0; b < items.Length(); b++)
+                if (items[b].stage == AntSim::Brood::Larva) Brood[b].fed = math::max(Brood[b].fed, Brood[b].progress); // so weit haben die Arbeiterinnen sie gebracht
+        }
+        QueenTend(w, seconds);
 
         // --- Neuer Schub: ruhende Larven wachen auf, in großen alten Kolonien werden einige zu Geschlechtstieren
         float queenFed = w.Motion.Food.Food.Length() > 0 && w.Motion.Food.Settings != nullptr && w.Motion.Food.Settings->enabled ? math::saturate(w.Motion.Food.ProteinLevel(0, true) / 0.3f) : 1.0f; // Eier brauchen Eiweiß
@@ -869,7 +903,9 @@ namespace AntSim
         // Spiel-Grenze antCount: wird es eng, legt sie weniger (sonst stauen sich Puppen ohne Platz)
         float room = math::saturate(((float)slots * 1.15f - (float)(alive + broodNow)) / (0.15f * (float)slots));
         Clock.eggDebt += rate * room * days;
-        for (int k = 0; k < 8 && Clock.eggDebt >= 1.0f; k++)
+        // Unterwegs zu verstreuter Brut legt sie nicht, sonst lägen die Eier wieder draußen im Gang
+        bool away = w.Ants.Orders.Length() > 0 && w.Ants.Orders[0].kind == OrderKind::QueenCare && w.Ants.Orders[0].stage < 2;
+        for (int k = 0; k < 8 && Clock.eggDebt >= 1.0f && !away; k++)
         {
             Clock.eggDebt -= 1.0f;
             BroodBio egg;
@@ -952,7 +988,7 @@ namespace AntSim
                 {
                     bio.progress -= 1.0f;
                     br.stage++;
-                    if (br.stage == AntSim::Brood::Pupa && Clock.founding) Others.Pay(Clock, s.naniticCost);
+                    if (br.stage == AntSim::Brood::Pupa && Clock.founding) Others.Pay(Clock, YearRules::RaiseCost(s, bio));
                     if (br.stage == AntSim::Brood::Larva && br.carrier == 0)
                     {
                         Random lr((w.Seed * 2246822519u + (uint)b * 3266489917u + (uint)w.Tick * 668265263u) | 1u);
@@ -966,7 +1002,6 @@ namespace AntSim
             items[b] = br;
             if (b < rest.Length()) rest[b] = (byte)(br.stage == AntSim::Brood::Larva && bio.dormant ? 1 : 0); // ruhende Larven brauchen kaum Futter
         }
-        if (Clock.founding && w.Ants.Stats[AntStat::Hatched] > 0) Clock.founding = 0;
         StepSexuals(w, days, seconds);
         Recount(w);
 
@@ -978,6 +1013,144 @@ namespace AntSim
             float d = doy > to ? 365.0f - doy + to : to - doy;
             if (d > 2.0f) FastForward(w, d);
         }
+    }
+
+    bool ColonyYear::WorkersCare(SimWorld& w) const
+    {
+        if (!w.Ants.Settings->tasks.tasksOn) return true;
+        for (int i = 1; i < w.Ants.Ants.Length(); i++)
+        {
+            const Ant& a = w.Ants.Ants[i];
+            if (a.state != AntState::Rest && a.state != AntState::BroodCarry) continue;
+            if (Torpid[i] > 0.0f) continue;
+            if (a.age < w.Ants.p.callowAge) return true; // Jungtiere wählen keine Aufgaben, sie sitzen bei der Brut und pflegen sie
+            const AntTask& tk = w.Ants.TaskState[i];
+            if (tk.asleep != 0) continue;
+            byte t = TaskRules::Doing(a, tk, w.Ants.Orders.IsCreated() ? &w.Ants.Orders[i] : nullptr, nullptr, w.Foraging.Sources);
+            if (t == Task::QueenCare || t == Task::BroodCare || t == Task::FeedLarvae || t == Task::BroodMove || t == Task::HatchHelp) return true;
+        }
+        return false;
+    }
+
+    bool ColonyYear::FindStrewn(SimWorld& w)
+    {
+        const GridInfo& g = w.Soil.Grid;
+        OrderWalker walk = w.Ants.Walker((float)SimWorld::TickSeconds);
+        std::vector<int> from;
+        for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
+        {
+            const AntSim::Brood& br = w.Ants.BroodItems[b];
+            if (br.stage == AntSim::Brood::None || br.carrier != 0 || !g.InBounds(br.cell) || walk.AtSurface(br.cell)) continue;
+            ushort home = w.Ants.DistBrood[g.Index(br.cell)];
+            if (home > 4 && home != OrderPath::Far) from.push_back(g.Index(br.cell)); // bis 4 Schritte neben der Kammer gilt als daheim
+        }
+        if (from.empty()) return false;
+        if (!DistStrewn.IsCreated())
+        {
+            DistStrewn = NativeArray<ushort>(g.CellCount());
+            for (int k = 0; k < DistStrewn.Length(); k++) DistStrewn[k] = OrderPath::Far;
+            strewnQueue.clear();
+        }
+        OrderPath::Build(walk, from, DistStrewn, strewnQueue);
+        return DistStrewn[g.Index(w.Ants.Ants[0].cell)] != OrderPath::Far;
+    }
+
+    void ColonyYear::QueenCarry(SimWorld& w)
+    {
+        // Was sie trägt, bewegt sich mit ihr (die Königin hat Nummer 0, carrier 0 heißt: niemand)
+        for (size_t k = 0; k < held.size();)
+        {
+            AntSim::Brood& br = w.Ants.BroodItems[held[k]];
+            if (br.stage == AntSim::Brood::None || br.carrier != 0) { held[k] = held.back(); held.pop_back(); continue; }
+            br.cell = w.Ants.Ants[0].cell;
+            k++;
+        }
+    }
+
+    void ColonyYear::QueenTend(SimWorld& w, float seconds)
+    {
+        if (!w.Ants.Orders.IsCreated() || w.Ants.Orders.Length() == 0) return;
+        AntOrder& o = w.Ants.Orders[0];
+        const Ant& q = w.Ants.Ants[0];
+        bool mine = o.kind == OrderKind::QueenCare;
+        const GridInfo& g = w.Soil.Grid;
+        if (!Clock.founding || Clock.queenDead || q.state != AntState::Queen || Torpid[0] > 0.0f || Clock.meanTemp < w.Ants.Settings->year.layMinTemp - 5.0f || (o.kind != OrderKind::None && !mine))
+        {
+            if (mine) o = AntOrder();
+            held.clear(); // bleibt liegen, wo sie gerade ist
+            return;
+        }
+        NativeArray<AntSim::Brood> items = w.Ants.BroodItems;
+        ushort home = w.Ants.DistBrood[g.Index(q.cell)];
+        if (mine && o.time > 600.0f) { o = AntOrder(); mine = false; held.clear(); tendPause = 30.0f; } // kommt nicht an
+        if (mine && o.stage == 1) // trägt heim
+        {
+            if (held.empty()) o = AntOrder();
+            else if (home == 0)
+            {
+                // legt sie zu der übrigen Brut
+                Random r(rng.NextUInt() | 1u);
+                for (int b : held)
+                {
+                    bool egg = items[b].stage == AntSim::Brood::Egg;
+                    items[b].cell = Placer(w).BroodCell(q.cell, r, egg ? 0.0f : 1.0f, egg ? 1.5f : 3.0f);
+                }
+                held.clear();
+                o = AntOrder(); tendPause = 2.0f;
+            }
+            return;
+        }
+        if (mine)
+        {
+            bool there = o.item >= 0 && o.item < items.Length() && items[o.item].stage != AntSim::Brood::None && items[o.item].carrier == 0;
+            if (o.stage == 0) // unterwegs zu verstreuter Brut
+            {
+                if (DistStrewn[g.Index(q.cell)] > 1) return;
+                for (int b = 0; b < items.Length() && held.size() < 10; b++) // bis zu 10 Eier kleben zusammen, sonst ein Stück
+                {
+                    if (items[b].stage == AntSim::Brood::None || items[b].carrier != 0 || math::cmax(math::abs(items[b].cell - q.cell)) > 2) continue;
+                    if (!held.empty() && (items[b].stage != AntSim::Brood::Egg || items[held[0]].stage != AntSim::Brood::Egg)) continue;
+                    held.push_back(b);
+                }
+                if (held.empty()) { o = AntOrder(); tendPause = 5.0f; return; }
+                o = AntOrder();
+                o.kind = OrderKind::QueenCare; o.stage = 1; o.item = held[0]; o.wait = 2.0f;
+                o.walk = OrderWalk::Field; o.field = OrderField::BroodRoom; o.target = q.cell;
+                return;
+            }
+            if (!there) { o = AntOrder(); return; }
+            if (o.stage == 2 && math::cmax(math::abs(items[o.item].cell - q.cell)) <= 2) { o.stage = 3; o.walk = OrderWalk::Stay; o.time = 0.0f; }
+            else if (o.stage == 2 && o.time > 20.0f) { o = AntOrder(); tendPause = 5.0f; }
+            else if (o.stage == 3 && o.time > 8.0f)
+            {
+                if (o.item < w.Hygiene.BroodSpores.Length()) w.Hygiene.BroodSpores[o.item] *= w.Ants.Settings->hygiene.groomClean;
+                o = AntOrder(); tendPause = rng.NextFloat(5.0f, 25.0f); // Dauer und Pausen sind Annahme
+            }
+            return;
+        }
+        tendPause -= seconds; strewnWait -= seconds;
+        if (tendPause > 0.0f) return;
+        AntOrder next;
+        next.kind = OrderKind::QueenCare;
+        if (strewnWait <= 0.0f)
+        {
+            if (FindStrewn(w)) { next.stage = 0; next.walk = OrderWalk::Field; next.field = OrderField::Strewn; next.target = q.cell; }
+            else strewnWait = 30.0f;
+        }
+        if (next.walk == OrderWalk::None)
+        {
+            if (home != 0) { tendPause = 5.0f; return; } // läuft erst in die Kammer
+            int seen = 0;
+            for (int b = 0; b < items.Length(); b++)
+            {
+                if (items[b].stage == AntSim::Brood::None || items[b].carrier != 0 || math::cmax(math::abs(items[b].cell - q.cell)) > 8) continue;
+                if (rng.NextInt(0, ++seen) == 0) next.item = b;
+            }
+            if (next.item < 0) { tendPause = 10.0f; return; }
+            next.stage = 2; next.walk = OrderWalk::Point; next.target = items[next.item].cell;
+        }
+        o = next;
+        if (w.Ants.TaskState.Length() > 0) { AntTask tk = w.Ants.TaskState[0]; tk.asleep = 0; tk.since = 0.0f; w.Ants.TaskState[0] = tk; }
     }
 
     void ColonyYear::RemoveQueen(SimWorld& w, bool corpse)
@@ -1079,6 +1252,7 @@ namespace AntSim
             }
             if (n > 0 && protein / (float)n > 0.02f) want = 0.2f + 4.8f * (1.0f - math::saturate(sugar / (float)n / 0.2f));
         }
+        DietNow = YearRules::DietFactor(w.Ants.Settings->year, want);
         DietRatio += (want - DietRatio) * (1.0f - math::exp(-days / 3.0f));
     }
 
@@ -1165,7 +1339,7 @@ namespace AntSim
         if (sugar) return;
         // Nur Eiweiß: davon leben sie, aber das falsche Verhältnis kostet Leben (wie UpdateDiet). Gar nichts: Fettreserven
         c.Sugar = protein ? 0.3f : 0.0f;
-        c.DietFactor = protein ? YearRules::DietFactor(5.0f) : 1.0f;
+        c.DietFactor = protein ? YearRules::DietFactor(c.S, 5.0f) : 1.0f;
     }
 
     ColonyBalance ColonyYear::ToBalance(SimWorld& w)
@@ -1183,7 +1357,7 @@ namespace AntSim
         {
             if (w.Ants.Ants[i].state == AntState::Unborn) continue;
             ColonyBalance::Worker x;
-            x.id = i; x.age = w.Bio[i].ageDays; x.size = w.Ants.Ants[i].size; x.forager = Forager(w, i);
+            x.id = i; x.age = w.Bio[i].ageDays; x.size = w.Ants.Ants[i].size; x.forager = Forager(w, i); x.strain = w.Bio[i].strain;
             c.Workers.push_back(x);
         }
         for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
@@ -1218,7 +1392,7 @@ namespace AntSim
             if (x.id > 0 && !start)
             {
                 keep[(size_t)x.id] = 1;
-                AntBio b = w.Bio[x.id]; b.ageDays = x.age; w.Bio[x.id] = b;
+                AntBio b = w.Bio[x.id]; b.ageDays = x.age; b.strain = x.strain; w.Bio[x.id] = b;
             }
         for (int i = 1; i < w.Ants.Ants.Length(); i++)
         {
@@ -1323,6 +1497,9 @@ namespace AntSim
         if (Torpid.IsCreated()) Torpid.Dispose();
         if (Doomed.IsCreated()) Doomed.Dispose();
         if (ripeWait.IsCreated()) ripeWait.Dispose();
+        if (DistStrewn.IsCreated()) DistStrewn.Dispose();
+        held.clear(); strewnQueue.clear();
+        tendPause = strewnWait = careGap = 0.0f;
         On = false;
     }
 }

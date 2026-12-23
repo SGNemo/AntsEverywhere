@@ -1,5 +1,7 @@
 #include "AntCameraPawn.h"
 #include "Camera/CameraComponent.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 
 AAntCameraPawn::AAntCameraPawn()
 {
@@ -55,6 +57,22 @@ void AAntCameraPawn::ResetView(const FVector& Center, float Dist)
 	Distance = Dist;
 	Yaw = FMath::RoundToFloat(Yaw / 90.f) * 90.f;
 	Pitch = 12.f;
+}
+
+void AAntCameraPawn::FrameBlock(const FVector& Center, const FVector& Size, float BaseZ)
+{
+	float Aspect = 16.f / 9.f;
+	if (GEngine && GEngine->GameViewport)
+	{
+		FVector2D View(0.0, 0.0);
+		GEngine->GameViewport->GetViewportSize(View);
+		if (View.X > 1.0 && View.Y > 1.0) Aspect = (float)(View.X / View.Y);
+	}
+	const float TanX = FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5f)); // FieldOfView gilt waagrecht
+	const float ForHeight = (float)Size.Z * 0.55f * Aspect / TanX; // 10 % Rand
+	const float ForWidth = (float)Size.Y * 0.55f / TanX;
+	const float Dist = FMath::Max(ForHeight, ForWidth) + (float)Size.X * 0.5f; // die vordere Scheibe steht näher
+	ResetView(FVector(Center.X, Center.Y, BaseZ + Size.Z * 0.47f), FMath::Clamp(Dist, MinDistance, MaxDistance));
 }
 
 void AAntCameraPawn::Tick(float DeltaSeconds)
