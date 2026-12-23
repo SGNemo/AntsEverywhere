@@ -102,7 +102,7 @@ int RoundCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, uin
         long long v = 0;
         for (int i = 0; i < w.Soil.Cells.Length(); i++) if (w.Soil.Cells[i] == CellType::Soil || w.Soil.Cells[i] == CellType::Loose) v += w.Soil.Fill[i];
         for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state == AntState::Carry) v += w.Ants.CarryLoads[i];
-        return v;
+        return v + (w.Habitat.On ? w.Habitat.Stats[HabitatStat::SandWiped] : 0); // aus den Schalen gewischte Körner fehlen mit Absicht
     };
     const long long sand0 = sand();
     const uint64_t solid0 = [&] { uint64_t n = 0; for (int i = 0; i < w.Soil.Cells.Length(); i++) n += w.Soil.Cells[i] == CellType::Solid; return n; }();

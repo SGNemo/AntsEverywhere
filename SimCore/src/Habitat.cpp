@@ -825,7 +825,13 @@ namespace AntSim
                 float d = math::length(float2(x - it.pos.x, z - it.pos.z));
                 if (d > it.half.x || !Grid.ColumnFree(x, z)) continue;
                 for (int y = (int)it.pos.y; y < math::min(Grid.size.y, (int)it.pos.y + 20); y++)
-                    if (soil->Cells[Grid.Index(x, y, z)] == CellType::Loose) { soil->Carve(int3(x, y, z)); Stats[HabitatStat::GrainsWiped]++; }
+                {
+                    int i = Grid.Index(x, y, z);
+                    if (soil->Cells[i] != CellType::Loose) continue;
+                    Stats[HabitatStat::SandWiped] += soil->Fill[i];
+                    Stats[HabitatStat::GrainsWiped]++;
+                    soil->Carve(int3(x, y, z));
+                }
             }
         }
     }
