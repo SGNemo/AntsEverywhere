@@ -17,12 +17,18 @@ EAL = unreal.EditorAssetLibrary
 DEKO = "/Game/AntsEverywhere/Deko"
 IMPORT = DEKO + "/_Import"
 
-# Farbe je Stück: zwischen beiden Werten nach Zufallszahl der Instanz (wie Tools/Deko/bild.py)
+# Farbe je Satz: (dunkle Stücke, helle Stücke, Sättigung, Anteil brauner Stellen); Tools/Deko/bild.py liest dieselben Zahlen
 TINT = {
-    "rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.60)),
-    "zweig": ((0.60, 0.52, 0.45), (0.90, 0.80, 0.70)),
-    "moos": ((0.40, 0.66, 0.34), (1.30, 1.45, 0.62)),
-    "laub": ((0.50, 0.45, 0.42), (1.25, 1.10, 0.95)),
+    "rinde": ((0.42, 0.39, 0.36), (0.88, 0.82, 0.74), 0.50, 0.0),
+    "zweig": ((0.55, 0.52, 0.48), (0.95, 0.90, 0.82), 0.50, 0.0),
+    "moos": ((0.36, 0.52, 0.42), (0.98, 1.08, 0.85), 0.80, 0.55),
+    "laub": ((0.50, 0.45, 0.42), (1.20, 1.10, 1.00), 0.85, 0.0),
+    "calathea": ((0.72, 0.80, 0.80), (1.05, 1.05, 0.95), 0.97, 0.30),
+    "farn": ((0.60, 0.74, 0.70), (1.00, 1.05, 0.95), 0.85, 0.45),
+    "klee": ((0.62, 0.74, 0.70), (0.98, 1.00, 0.90), 0.88, 0.30),
+    "blattpflanze": ((0.85, 0.95, 0.95), (1.20, 1.20, 1.10), 0.90, 0.25),
+    "trieb": ((0.72, 0.82, 0.80), (1.02, 1.05, 0.95), 0.95, 0.25),
+    "stiel": ((0.80, 0.86, 0.84), (1.02, 1.02, 0.95), 0.88, 0.20),
 }
 LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
 SETS = ("rinde", "zweig", "stiel") + LEAF
@@ -125,6 +131,35 @@ float weg = hit + max(0.0, -q.z);
 return stein * 0.55 * lerp(0.5, 1.0, saturate(bn.z)) * exp(-Schluck * weg);
 """
 
+FARBE_HLSL = r"""
+// Natürliche Farbe: jedes Stück etwas anders, dazu wolkige Flecken (hell/dunkel) und welke, bräunliche Stellen
+struct FWolke
+{
+    float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+    float R(float3 p)
+    {
+        float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+        return lerp(lerp(lerp(H(i), H(i + float3(1,0,0)), f.x), lerp(H(i + float3(0,1,0)), H(i + float3(1,1,0)), f.x), f.y),
+                    lerp(lerp(H(i + float3(0,0,1)), H(i + float3(1,0,1)), f.x), lerp(H(i + float3(0,1,1)), H(i + float3(1,1,1)), f.x), f.y), f.z);
+    }
+} w;
+float3 q = P + 200.0;
+float gross = w.R(q * 0.45) * 0.65 + w.R(q * 1.3) * 0.35;
+float fein = w.R(q * 2.1 + 17.0) * 0.6 + w.R(q * 5.3) * 0.4;
+float grau = dot(Foto, float3(0.30, 0.59, 0.11));
+float3 c = lerp(grau.xxx, Foto, Satt) * lerp(A, B, saturate(0.5 * Zufall + 1.6 * (gross - 0.5) + 0.25));
+return lerp(c, grau * float3(1.25, 0.86, 0.42), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
+"""
+
+KORN_HLSL = r"""
+// Sandkörner und Würzelchen: Sorte aus U (Quarz, Ocker, dunkel, Erde, Faser), Helligkeit je Korn aus V, dazu je Fleck etwas
+const float3 A[5] = { float3(0.40, 0.335, 0.25), float3(0.26, 0.165, 0.095), float3(0.075, 0.065, 0.058), float3(0.090, 0.058, 0.036), float3(0.30, 0.20, 0.105) };
+const float R[5] = { 0.30, 0.55, 0.45, 0.92, 0.75 };
+int s = clamp((int)(UV.x * 4.0 + 0.5), 0, 4);
+Rough = R[s];
+return A[s] * (0.55 + 0.75 * frac(UV.y + Zufall * 0.61));
+"""
+
 GLAS_HLSL = r"""
 // Blätter, die über die Scheibe hinausragen, legen sich von innen ans Glas (GlasMin/GlasMax in cm, rund: Radius > 0)
 float2 q = P.xy;
@@ -186,14 +221,20 @@ def deko_material(h, key, tex):
     mask = _sample(h, m, tex["maske"], S.SAMPLERTYPE_MASKS, 600)
     base = (col, "RGB")
     if key in TINT:
-        lerp = h["expr"](m, unreal.MaterialExpressionLinearInterpolate, -800, 200)
-        _connect(h, h["const3"](m, TINT[key][0], -1100, 150), "", lerp, "A")
-        _connect(h, h["const3"](m, TINT[key][1], -1100, 220), "", lerp, "B")
-        _connect(h, _random(h, m), "", lerp, "Alpha")
-        base = _mul(h, m, base, (lerp, ""), -600, -200)
-    if key == "moos":  # Eckenfarbe: Büschel unten dunkel
-        vc = h["expr"](m, unreal.MaterialExpressionVertexColor, -800, -400)
-        base = _mul(h, m, base, (vc, "R"), -450, -200)
+        dunkel, hell, satt, welk = TINT[key]
+        ecke = (h["const1"](m, 1.0, -900, -400), "")
+        if key == "moos":  # Eckenfarbe: Büschel unten dunkel
+            ecke = (h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -400), "R")
+        base = (_custom(h, m, FARBE_HLSL, "Natürliche Farbe", [
+            ("Foto", col, "RGB"),
+            ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
+            ("Zufall", _random(h, m), ""),
+            ("Ecke", ecke[0], ecke[1]),
+            ("A", h["const3"](m, dunkel, -1100, 150), ""),
+            ("B", h["const3"](m, hell, -1100, 220), ""),
+            ("Satt", h["const1"](m, satt, -1100, 290), ""),
+            ("Welk", h["const1"](m, welk, -1100, 360), ""),
+        ], [], -600, -300), "")
     MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
     MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
     MEL.connect_material_property(mask, "R", P.MP_AMBIENT_OCCLUSION)
@@ -267,6 +308,21 @@ def stein_material(h, key, tex):
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(h["const1"](m, 0.35, -400, 400), "", P.MP_SPECULAR)
+    return h["finish"](m)
+
+
+def korn_material(h):
+    P = unreal.MaterialProperty
+    m = h["new_material"]("M_Deko_korn")
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    cu = _custom(h, m, KORN_HLSL, "Sandkörner", [
+        ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
+        ("Zufall", _random(h, m), ""),
+    ], [("Rough", 1)])
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.4, -400, 400), "", P.MP_SPECULAR)
     return h["finish"](m)
 
 
@@ -397,6 +453,11 @@ def build(h):
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 5
+    try:
+        mats["korn"] = korn_material(h)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("Deko-Material korn fehlgeschlagen: %s" % e)
+    yield 3
     done = 0
     for name in sorted(info):
         try:
@@ -405,7 +466,7 @@ def build(h):
             if key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in ("rinde", "zweig", "stiel"):
+            if key in STEIN or key in ("rinde", "zweig", "stiel", "korn"):
                 _nanite(h, mesh)
             _check_size(h, name, mesh, info[name])
             done += 1
