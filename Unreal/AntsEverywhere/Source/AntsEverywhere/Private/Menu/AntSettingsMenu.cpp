@@ -2,6 +2,7 @@
 #include "Menu/AntMenuKit.h"
 #include "AntLang.h"
 #include "AntPlayerController.h"
+#include "AntSound.h"
 #include "AntUserSettings.h"
 
 #include "Widgets/Layout/SBorder.h"
@@ -117,9 +118,20 @@ public:
 			[AntMenu::Button(Str(AE_TEXT("Grafik zurücksetzen", "Reset graphics")), [this] { Change([](UAntUserSettings& U) { U.ResetAll(); }); })];
 	}
 
-	// Ton und Sprache: Inhalt hier einsetzen und den Reiter in Construct einschalten.
-	// Zeilen mit AntMenu::Row, Lautstärken mit AntMenu::Percent.
-	TSharedRef<SWidget> TonTab() { return SNew(SBox); }
+	// Sprache: Inhalt hier einsetzen und den Reiter in Construct einschalten.
+	TSharedRef<SWidget> TonTab()
+	{
+		auto Slider = [](const FAntText& Name, const FAntText& Hint, EAntVolume Which)
+		{
+			return AntMenu::Row(Str(Name), Str(Hint), AntMenu::Percent([Which] { return UAntSound::Volume(Which); }, [Which](float V) { UAntSound::SetVolume(Which, V); }));
+		};
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[Slider(AE_TEXT("Gesamtlautstärke", "Master volume"), AE_TEXT("Alles zusammen.", "Everything together."), EAntVolume::Gesamt)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(AE_TEXT("Geräusche", "Sounds"), AE_TEXT("Ameisen, Sand, Wasser und das Zimmer. Nah am Glas hört man am meisten.", "Ants, sand, water and the room. You hear the most close to the glass."), EAntVolume::Geraeusche)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(AE_TEXT("Musik", "Music"), AE_TEXT("Ruhige Stücke mit langen Pausen dazwischen.", "Calm pieces with long pauses in between."), EAntVolume::Musik)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 14, 0, 0)).HAlign(HAlign_Left)
+			[AntMenu::Button(Str(AE_TEXT("Ton zurücksetzen", "Reset sound")), [] { UAntSound::ResetVolumes(); })];
+	}
 	TSharedRef<SWidget> SpracheTab() { return SNew(SBox); }
 
 	void Construct(const FArguments& Args)
@@ -130,7 +142,7 @@ public:
 		struct FTab { FAntText Name; bool bReady; TSharedRef<SWidget> Body; };
 		const FTab Tabs[] = {
 			{ AE_TEXT("Grafik", "Graphics"), true, GrafikTab() },
-			{ AE_TEXT("Ton", "Sound"), false, TonTab() },         // einschalten, sobald es Ton gibt
+			{ AE_TEXT("Ton", "Sound"), true, TonTab() },
 			{ AE_TEXT("Sprache", "Language"), false, SpracheTab() }, // einschalten, sobald es eine zweite Sprache gibt
 		};
 		TSharedRef<SHorizontalBox> Heads = SNew(SHorizontalBox);

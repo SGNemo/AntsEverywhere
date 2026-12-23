@@ -250,6 +250,6 @@ namespace AntTon
 		else if (is("stoeren")) add(Klopfen, 0.8f);
 		else if (is("abfall") || is("laeuse")) add(Pinsel, 0.45f, is("laeuse") ? 1.15f : 1.0f);
 		else if (is("anstecken")) add(Anstecken, 0.7f);
-		else add(Tippen, 0.35f);
+		else if (is("tippen")) add(Tippen, 0.22f);
 	}
 }

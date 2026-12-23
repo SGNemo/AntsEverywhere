@@ -87,6 +87,15 @@ struct SVerticalBox : SWidget { using SWidget::SWidget; SVerticalBox() {}  };
 struct TStatId : UEAny { using UEAny::UEAny; TStatId() {}  };
 struct ULightComponent : USceneComponent { using USceneComponent::USceneComponent; ULightComponent() {}  };
 struct USkyLightComponent : USceneComponent { using USceneComponent::USceneComponent; USkyLightComponent() {}  };
+struct FVector; struct UWorld;
+struct FSubsystemCollectionBase : UEAny {};
+struct UWorldSubsystem : UObject { using UObject::UObject; UWorldSubsystem() {} };
+struct EVirtualizationMode : UEAny { using UEAny::UEAny; static UEAny PlayWhenSilent; };
+struct USoundWave : UObject { using UObject::UObject; USoundWave() {} bool bLooping; UEAny GetName() const { return {}; } UEAny VirtualizationMode; };
+struct UAudioComponent : UPrimitiveComponent { using UPrimitiveComponent::UPrimitiveComponent; UAudioComponent() {}
+	bool bAutoActivate, bAutoDestroy, bAllowSpatialization, bOverrideAttenuation; struct { bool bAttenuate, bSpatialize; } AttenuationOverrides;
+	void SetSound(USoundWave*); void Play(float = 0.f); void Stop(); bool IsPlaying() const; void SetVolumeMultiplier(float); void SetPitchMultiplier(float);
+	void RegisterComponentWithWorld(UWorld*); void SetWorldLocation(const FVector&); };
 struct UTickableWorldSubsystem : UObject { using UObject::UObject; UTickableWorldSubsystem() {}  };
 struct UWorld : UObject { using UObject::UObject; UWorld() {}  };
 struct UDirectionalLightComponent : ULightComponent { using ULightComponent::ULightComponent; UDirectionalLightComponent() {}  };

@@ -1,0 +1,29 @@
+# Herkunft und Lizenzen von Ton und Musik
+
+Alles hier darf im Spiel verkauft und im öffentlichen Repo liegen. Es sind keine fremden Aufnahmen oder Kompositionen enthalten.
+
+| Dateien | Herkunft |
+|---|---|
+| `S_*` (alle Geräusche) | Vollständig gerechnet von `Tools/TonLab/klaenge.py`, keine Aufnahmen, keine fremden Rechte. |
+| `M_*` (Musik) | Für dieses Spiel geschrieben, Noten in `Tools/TonLab/musik.py`. Gespielt mit der Klangbank MuseScore_General_HQ 0.2.1 (MIT). |
+
+Verwendete Instrumente der Klangbank laut deren Quellenliste: Klavier "Splendid Grand" (Public Domain), Streicher aus VSCO 2 Community
+Edition (CC0), Harfe aus Fluid (R3) GM (MIT), Klangfläche "Warm Pad" (MIT). Die Klangbank selbst liegt nicht im Repo.
+
+## Lizenztext der Klangbank (MIT)
+
+MuseScore_General_HQ: Copyright © 2018-2021 S. Christian Collins
+Fluid (R3) Mono GM: Copyright © 2014-2017 Michael Cowgill
+Fluid (R3) GM: Copyright © 2000-2002, 2008 Frank Wen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

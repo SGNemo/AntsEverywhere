@@ -146,7 +146,8 @@ static int Check()
 		i.stage = Stage::Tube; r.Update(i, true, o);
 		ok("nach dem Film klingt die Musik aus", o.stopMusic > 0, o.stopMusic);
 	}
-	for (const char* a : { "zucker", "insekt", "wasser", "befeuchten", "heizen", "raum", "stoeren", "winter", "abfall", "laeuse", "licht", "anstecken", "tippen" })
+	// raum, winter, vorspulen und endlos haben nur das Tippen des Knopfs
+	for (const char* a : { "zucker", "insekt", "wasser", "befeuchten", "heizen", "stoeren", "abfall", "laeuse", "licht", "anstecken", "tippen" })
 	{
 		std::vector<Play> p; Regie::Keeper(a, 1, p);
 		if (p.empty()) ok(a, false, 0);
