@@ -475,6 +475,7 @@ namespace AntSim
                 if (dist > p.contactCells || dist >= bestD) continue;
                 if (!BegCandidate(i, a, j, fillI)) continue;
                 best = j; bestD = dist;
+                if (dist == 0) return best; // näher geht nicht, und bei Gleichstand gilt die erste
             }
         }
         return best;
@@ -522,6 +523,7 @@ namespace AntSim
                 if (!preyJ && (!d.cropOk || d.fill < fillI + 0.2f)) continue;
                 if (!Reach(a.cell, d.cell)) continue;
                 best = j; bestD = dist;
+                if (dist == 0) return best; // näher geht nicht, und bei Gleichstand gilt die erste
             }
         }
         return best;
