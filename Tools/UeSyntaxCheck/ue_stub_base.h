@@ -405,6 +405,7 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny SetCanEverAffectNavigation(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetCastShadow(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetCastShadows(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetCustomPrimitiveDataFloat(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetCollisionEnabled(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetCustomData(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetFieldOfView(A&&...) { return UEAny(); }

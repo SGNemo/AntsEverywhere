@@ -100,6 +100,16 @@ namespace
 			UE_LOG(LogAnt, Display, TEXT("Tempo %g×"), T->TimeScale);
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdMirror(
+		TEXT("ant.spiegelung"), TEXT("ant.spiegelung <faktor>: Spiegelbild des Zimmers in den Scheiben (1 = normal, 0 = aus)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T || Args.Num() < 1) return;
+			T->Mirror = FMath::Clamp(FCString::Atof(*Args[0]), 0.f, 5.f);
+			T->SetRoomLight(T->RoomLight);
+			UE_LOG(LogAnt, Display, TEXT("Spiegelung %.2f"), T->Mirror);
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdPause(
 		TEXT("ant.pause"), TEXT("Pause an/aus"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
