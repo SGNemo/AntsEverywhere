@@ -11,7 +11,7 @@
 //   Ameisen: [0] Jungtier-Helligkeit 0..1 (frisch geschlüpft hell), [1] Kropf-Füllung 0..1, [2] Zufall 0..1,
 //            [3] Art: 0 Arbeiterin, 1 Königin/Jungkönigin, 2 Männchen, 3 fremde Ameise
 //   Brut:    [0] Füllung der Larve 0..1 (Darm) bzw. Zerfall, [1] Alter 0..1, [2] Zufall,
-//            [3] Art: 1 Ei, 2 Larve, 3 Puppe, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel
+//            [3] Art: 1 Ei, 2 Larve, 3 Puppe, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel, 8 Marienkäfer ([0] 1 = Deckflügel)
 //   Honig:   [0] 0 = Honig/Zuckerwasser, 1 = Wasser
 #pragma once
 
@@ -20,7 +20,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace AntSim { class SimWorld; class AntRigSystem; struct AntBody; }
+namespace AntSim { class SimWorld; class AntRigSystem; struct AntBody; struct BeetleBody; }
 
 namespace AntVis
 {
@@ -33,6 +33,20 @@ namespace AntVis
         float3 pos, fwd, up, scale;
         float4 data;
         uint64_t key = 0; // Besitzer << 16 | Teil-Nr.: gleiches Ding im nächsten Bild = gleicher Schlüssel (ohne Kollisionen)
+    };
+
+    /// Findet zu jeder Instanz ihren Platz im letzten Bild (gleicher Schlüssel). Die Reihenfolge ändert sich kaum,
+    /// darum reicht fast immer der nächste Platz; nur wer dort nicht steht, wird in einer Tabelle gesucht.
+    /// Kein TMap: der verteilt diese Schlüssel (Besitzer << 16) fast alle in dasselbe Fach und sucht dann alle durch.
+    class SlotMemory
+    {
+    public:
+        /// was[i] = Platz im letzten Bild oder -1. Merkt sich danach die neuen Schlüssel.
+        void Match(const std::vector<Inst>& now, std::vector<int>& was);
+        void Reset() { last.clear(); }
+    private:
+        std::vector<uint64_t> last;
+        std::vector<int> table; // offene Adressierung, Platz + 1, 0 = leer
     };
 
     struct PoseSettings
@@ -58,6 +72,9 @@ namespace AntVis
         struct QueenFit { bool valid = false; unsigned id = 0; float3 thorax, fwd, dir, up; float k = 1.0f, shift = 0.0f; int age = 0;
             bool shown = false; float3 sDir, sUp; float sK = 1.0f, sShift = 0.0f; }; // s*: weich nachgeführte Lage (kein Springen zwischen Passformen)
         QueenFit queenFit;
+        /// Liegende Larven und Kokons als Kugeln (Mitte, Radius), 4 je Stück; broodAt = Hüllkugel je Stück. Füße und Fühler
+        /// naher Ameisen stehen darauf statt darin.
+        std::vector<float4> broodBalls, broodAt;
         /// Uhr der kleinen Eigenbewegungen (Atmen, Kiefer, Larven) in echten Sekunden, der Aufrufer zählt sie weiter. 0 = still
         float time = 0.0f, dt = 0.0f;
         std::unordered_map<uint32_t, float> jaw; // Kieferöffnung je naher Ameise, weich nachgeführt. Bleibt über Clear() erhalten
@@ -134,6 +151,8 @@ namespace AntVis
     };
     void AddInsect(PoseFrame& out, const InsectLook& a);
     float InsectLength(int kind);   // cm
+    /// Marienkäfer auf dem Stängel (Halbmesser stem, cm) oder im Flug.
+    void AddBeetle(PoseFrame& out, const AntSim::BeetleBody& b, float time, float stem);
     /// Kotfleck (Toilettenecke) auf dem Boden, Radius radius (cm), age 0 frisch .. 1 alt/trocken.
     void AddFeces(PoseFrame& out, float3 floorPos, float3 up, float radius, unsigned id, float age);
     /// Schimmelrasen auf dem Boden (Abfallhaufen), Radius radius (cm), amount 0..1 Höhe der Hyphen, age 0..1 grünlich.

@@ -37,6 +37,7 @@ SCHNITTE = [0, 13, 25, 38, 54.5, 66.01]
 EINST = max(i for i in range(5) if SCHNITTE[i] <= VON + 1e-6)       # 0 Nest, 1 Halm, 2 Luft, 3 Landung, 4 Glas
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import ameise as A
+import natur
 import tier
 from tier import B, Bv, Mat, dot, nrm
 
@@ -58,6 +59,13 @@ CAM = np.array([k["cam"] for k in K])
 FOK = np.array([k["focus"] for k in K])
 CP, CZ = B(CAM[:, :3]), B(CAM[:, 3:])
 CD = nrm(CZ - CP)
+if EINST in (0, 3, 4):                            # scharf auf Kopf und Brust der Jungkönigin, sobald sie im Bild ist
+    _k = np.array([k["tiere"]["1"][8:14] if "1" in k["tiere"] else [np.nan] * 6 for k in K]).reshape(-1, 2, 3)
+    _p = B(_k[:, 0] * .6 + _k[:, 1] * .4) - CP; _a = (_p * CD).sum(1); _n = np.linalg.norm(_p - CD * _a[:, None], axis=1)
+    _w = np.nan_to_num(np.clip((_a * math.tan(math.radians(K[0]["fov"]) * .5) * 1.1 - _n) / 1.0, 0, 1)) * (np.nan_to_num(_a) > 1)
+    if len(_w) > 60:
+        _w = np.convolve(np.pad(_w, 24, mode="edge"), np.ones(49) / 49, "valid")
+    FOK = FOK * (1 - _w) + np.nan_to_num(_a) * _w
 FP = CP + CD * FOK[:, None]                       # scharfer Punkt
 FOV = math.radians(K[0]["fov"])
 
@@ -255,13 +263,14 @@ def korn_mat(name, farben, rau, glas=0.0, sss=0.0):
     return m.m
 
 
-SAND = [("quarz", dict(farben=[(.62, .50, .36), (.75, .66, .54), (.55, .40, .26), (.80, .74, .66)], rau=.22, glas=.45), True, 1.2, .22),
-        ("ocker", dict(farben=[(.36, .22, .11), (.45, .31, .18), (.28, .16, .08), (.52, .40, .27)], rau=.55, sss=.15), True, 1.3, .30),
-        ("dunkel", dict(farben=[(.06, .05, .045), (.13, .11, .10), (.20, .17, .15)], rau=.45), True, 1.35, .13),
-        ("krume1", dict(farben=[(.15, .095, .055), (.21, .14, .085), (.10, .062, .036)], rau=.95), False, 1.1, .20),
-        ("krume2", dict(farben=[(.13, .080, .046), (.18, .115, .068), (.24, .16, .10)], rau=.95), False, 1.3, .15)]
+SAND = [("quarz", dict(farben=[(.40, .32, .23), (.50, .43, .34), (.34, .25, .16), (.52, .47, .40)], rau=.35, glas=.3), False, 1.2, .045),
+        ("ocker", dict(farben=[(.27, .17, .09), (.34, .24, .145), (.20, .12, .065), (.38, .30, .21)], rau=.7, sss=.1), False, 1.3, .085),
+        ("dunkel", dict(farben=[(.045, .038, .034), (.09, .078, .07), (.15, .13, .115)], rau=.6), False, 1.35, .05),
+        ("erde1", None, False, 1.1, .52), ("erde2", None, False, 1.35, .30)]
 
 
+if EINST == 0:                             # Auswurf am Nest: feine, gleichmäßige, trockene Erde
+    SAND = [(n, k, e, l, w) for (n, k, e, l, _), w in zip(SAND, (.02, .05, .02, .58, .33))]
 KOERNER = []
 
 
@@ -310,6 +319,11 @@ def sand(mitte, radius, zahl, g0, g1, saat, dichte=None, tief=.30):
         for v in range(3):
             j = (art == i) & (w == v)
             if j.sum():
+                if kw is None:
+                    mat = bpy.data.materials.get(name) or natur.krume_mat(name, (1.0 if name == "erde1" else .72) * (1.55 if EINST == 0 else 1.2))
+                    fo = natur.krume_form(saat * 31 + i * 7 + v, 6 if g1 > .1 else 5, lang); fo.data.materials.append(mat)
+                    streuen(fo, p[j], g_[j], saat=saat + i * 5 + v)
+                    continue
                 mat = bpy.data.materials.get(name) or korn_mat(name, **kw)
                 streuen(korn_form(saat * 31 + i * 7 + v, eck, lang, mat), p[j], g_[j], saat=saat + i * 5 + v)
     return len(p)
@@ -389,10 +403,115 @@ def stein_mat(name, foto, tile, farbe, rau):
     return m.m
 
 
+def stoert(p, breit, hoch_):
+    """steht etwas mit Breite breit und Höhe hoch_ (cm) zwischen Kamera und Hauptdarstellerin? Am Bildrand darf Unscharfes stehen"""
+    p = np.atleast_2d(p); weg = np.zeros(len(p), bool); breit, hoch_ = np.broadcast_to(breit, len(p)), np.broadcast_to(hoch_, len(p))
+    for i in range(0, len(CP), max(1, len(CP) // 24)):
+        d = CD[i][:2] / np.linalg.norm(CD[i][:2]); v = p[:, :2] - CP[i][:2]
+        a = v @ d; q = np.abs(v[:, 0] * d[1] - v[:, 1] * d[0]); L = FOK[i] * np.linalg.norm(CD[i][:2])
+        z = CP[i][2] + (FP[i][2] - CP[i][2]) * np.clip(a / L, 0, 1)
+        weg |= (a > -.8) & (a < L + 1.2) & (q < np.maximum(a, .4) * math.tan(FOV * .36) + breit) & (p[:, 2] + hoch_ > z - .22 - .05 * np.maximum(a, 0))
+    return weg
+
+
+def verdeckt(me, M, _v={}):
+    """liegt etwas von diesem Ding irgendwann vor der Bildmitte? Punkte des Netzes in die Kamera gerechnet"""
+    if me.name not in _v:
+        c = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", c); c = c.reshape(-1, 3)
+        _v[me.name] = c[::max(1, len(c) // 500)]
+    p = _v[me.name] @ np.array(M.to_3x3()).T + np.array(M.translation); z = 0
+    for i in range(0, len(CP), max(1, len(CP) // 16)):
+        d = CD[i]; q = np.cross(d, [0, 0, 1]); q /= np.linalg.norm(q); h = np.cross(q, d); v = p - CP[i]
+        a = v @ d; k = math.tan(FOV / 2)
+        w = (a > .1) & (a < FOK[i] + .15) & (np.abs(v @ q) < a * k * .80 + .1) & (np.abs(v @ h) < a * k * .5 + .05)
+        z = max(z, w.mean())
+    return z > .004
+
+
+def scans():
+    gm = natur.scan_mat("grass_medium_02", .12)
+    return dict(gras=natur.lade("grass_medium_02", list("abcde"), gm),
+                loewenzahn=natur.lade("dandelion_01", [x + "_LOD0" for x in "abcde"], natur.scan_mat("dandelion_01", 0, .35)),
+                kraut=natur.lade("weed_plant_02", [x + "_LOD0" for x in "abcde"], natur.scan_mat("weed_plant_02", 0, .35)) + natur.lade("nettle_plant", ["small_a_LOD0", "medium_a_LOD0", "medium_b_LOD0"], natur.scan_mat("nettle_plant", .3, .38)))
+
+
+def streugut(mitte, radius, saat, menge=1.0, frei=lambda x, y: np.ones(len(x), bool)):
+    """was auf einer Wiese liegt: verwelkte Halmstücke, Blattfetzen, Rinde, dazu Moospolster und kleine Gräser"""
+    r = np.random.default_rng(saat)
+
+    def orte(n, rad, abstand):
+        a, d = r.random(n) * 2 * np.pi, rad * np.sqrt(r.random(n)); x, y = mitte[0] + d * np.cos(a), mitte[1] + d * np.sin(a)
+        dq, da = am_glas(x, y); k = ~(da & (dq < .9 + abstand)) & frei(x, y); x, y = x[k], y[k]
+        p = np.stack([x, y, hoch(x, y)], 1); return p[im_blick(p, .6)]
+
+    def lege(me, p, M, pruef=True):
+        W = Matrix.Translation(p) @ M
+        if pruef and verdeckt(me, W):
+            return
+        o = bpy.data.objects.new("streugut", me); sc.collection.objects.link(o); o.matrix_world = W
+
+    # Moos in Polstern
+    mm = natur.scan_mat("moss_01", 0, .40, .70, 1.0, (1.0, 1.15, .5))
+    moos = natur.lade("moss_01", [x + "_LOD0" for x in "abcdefgh"], mm, 0)
+    for c in orte(int(26 * menge), radius, .5):
+        R = r.uniform(.5, 1.7); n = int(150 * R * R); a, d = r.random(n) * 6.283, R * np.sqrt(r.random(n)) * (1 + .3 * np.sin(3 * r.random(n)))
+        x, y = c[0] + d * np.cos(a), c[1] + d * np.sin(a); k = frei(x, y) & ~(am_glas(x, y)[1] & (am_glas(x, y)[0] < .95)); x, y, d = x[k], y[k], d[k]
+        k = ~stoert(np.stack([x, y, hoch(x, y)], 1), .15, .55); x, y, d = x[k], y[k], d[k]
+        z = hoch(x, y) + .16 * np.maximum(1 - (d / R) ** 2, 0) * R - .10
+        for i in range(len(x)):
+            me, g = moos[r.integers(len(moos))]; t = r.normal(0, .28, 2)
+            lege(me, (x[i], y[i], z[i]), Matrix.Rotation(r.random() * 6.283, 4, "Z") @ Matrix.Rotation(t[0], 4, "X") @ Matrix.Rotation(t[1], 4, "Y") @ Matrix.Scale(r.uniform(.45, .85) / g * (1.15 - .5 * d[i] / R), 4))
+    # verwelkte Halme, flach hingeworfen
+    alt = natur.lade("grass_medium_02", list("abd"), natur.scan_mat("grass_medium_02", 1.25, .25, .75, .95, (1.1, 1.0, .7)))
+    for p in orte(int(70 * menge), radius, .2):
+        me, g = alt[r.integers(len(alt))]; h_ = r.uniform(1.6, 4.2); f = h_ / g
+        lege(me, p + [0, 0, .06], Matrix.Rotation(r.random() * 6.283, 4, "Z") @ Matrix.Rotation(r.uniform(1.25, 1.52), 4, "X") @ Matrix.Diagonal((f * 1.2, f, f * .35, 1)))
+    # Blattfetzen
+    bl = natur.lade("weed_plant_02", ["a_LOD0", "b_LOD0", "d_LOD0"], natur.scan_mat("weed_plant_02", 0, .2, .35, .55, (1.2, .9, .5)), 0)
+    # Rinde und Holzstückchen
+    ri = natur.lade("bark_debris_01", [x + "_LOD0" for x in "abcd"], natur.scan_mat("bark_debris_01", 0, 0, .7, .75), 0)
+    stuecke = []
+    for me, g in ri:
+        stuecke += teile(me, 60)
+    for p in orte(int(420 * menge), radius, .3):
+        me, g = stuecke[r.integers(len(stuecke))]
+        lege(me, p + [0, 0, .015], Matrix.Rotation(r.random() * 6.283, 4, "Z") @ Matrix.Rotation(r.normal(0, .35), 4, "X") @ Matrix.Scale(.06 * 9 ** (r.random() ** 1.8) / g, 4))
+    # junge Gräser zwischendurch
+    jung = natur.lade("grass_medium_02", list("abc"), natur.scan_mat("grass_medium_02", .2, .45, 1.0, 1.1))
+    for p in orte(int(24 * menge), radius, .9):
+        me, g = jung[r.integers(len(jung))]; h_ = r.uniform(2.0, 5.5)
+        lege(me, p - [0, 0, .05], Matrix.Rotation(r.random() * 6.283, 4, "Z") @ Matrix.Scale(h_ / g, 4))
+
+
+def teile(me, hoechstens):
+    """zerlegt einen Scan in seine einzelnen losen Stücke: [(Mesh um den Mittelpunkt, Größe)]"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    n = len(me.vertices); e = np.empty(len(me.edges) * 2, np.int32); me.edges.foreach_get("vertices", e); e = e.reshape(-1, 2)
+    zahl, L = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (n, n)), directed=False)
+    c = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", c); c = c.reshape(-1, 3)
+    li = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", li)
+    ps = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get("loop_start", ps); pt = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get("loop_total", pt)
+    uv = np.empty(len(me.loops) * 2, np.float32); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
+    fl = L[li[ps]]; r = []
+    for q in np.argsort(-np.bincount(fl, minlength=zahl))[:hoechstens]:
+        j = np.nonzero(fl == q)[0]
+        if len(j) < 40:
+            break
+        lo = np.concatenate([np.arange(ps[x], ps[x] + pt[x]) for x in j]); v, inv = np.unique(li[lo], return_inverse=True)
+        w = c[v] - c[v].mean(0); m = bpy.data.meshes.new("stueck")
+        m.vertices.add(len(v)); m.vertices.foreach_set("co", w.ravel()); m.loops.add(len(lo)); m.loops.foreach_set("vertex_index", inv.astype(np.int32))
+        m.polygons.add(len(j)); m.polygons.foreach_set("loop_start", np.r_[0, np.cumsum(pt[j])[:-1]].astype(np.int32)); m.polygons.foreach_set("use_smooth", np.ones(len(j), bool))
+        m.uv_layers.new(name="UVMap").data.foreach_set("uv", uv[lo].ravel()); m.update(calc_edges=True); m.materials.append(me.materials[0])
+        r.append((m, float(np.ptp(w, axis=0).max())))
+    return r
+
+
 def pflanzen():
     info = json.load(open(os.path.join(ROH, "Wiese", "wiese.json"))); info.update(json.load(open(os.path.join(ROH, "Deko", "deko.json"))))
     fix = Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))) @ Matrix.Scale(100, 4)
-    MA, forms, gross = {}, [], []
+    MA, forms, gross, art = {}, [], [], []
+    SC = scans()
     for name in S["meshes"]:
         folder = "Wiese" if os.path.exists(os.path.join(ROH, "Wiese", name + ".glb")) else "Deko"
         vor = set(bpy.data.objects)
@@ -400,6 +519,12 @@ def pflanzen():
         o = next(x for x in bpy.data.objects if x not in vor and x.type == "MESH"); me = o.data
         me.transform(fix @ o.matrix_world); me.materials.clear()
         k = info[name]["textur"]
+        if k in ("gras", "loewenzahn", "kraut"):
+            for x in [x for x in bpy.data.objects if x not in vor]:
+                bpy.data.objects.remove(x)
+            c = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", c)
+            forms.append(None); gross.append(float(np.abs(c).max())); art.append(k); continue
+        art.append(k)
         if k not in MA:
             MA[k] = stein_mat(k, *{"steine": ("T_Stein_hell", 2.6, (.30, .235, .165), .7), "felsen": ("T_Stein_grau", 2.6, (.24, .21, .18), .7), "krume": ("T_Erde", 1.6, (.16, .10, .06), .95)}[k]) if k in ("steine", "felsen", "krume") else blatt_mat(k)
         me.materials.append(MA[k])
@@ -415,6 +540,15 @@ def pflanzen():
     dq, da = am_glas(P[:, 0], P[:, 1]); weg |= da & (dq < .8 + np.minimum(r, .8))
     for i in np.nonzero(im_blick(P, r) & ~weg & nah)[0]:
         up = Vector((I[i, 4], I[i, 6], I[i, 5])).normalized()
+        if forms[k[i]] is None:
+            L = SC[art[k[i]]]; g = np.array([x[1] for x in L]); zu = np.random.default_rng(i)
+            me, gr = L[int(zu.choice(len(L)))] if art[k[i]] != "gras" else L[int(np.argmin(np.abs(np.log(g * .40 / max(r[i], .5))) + zu.random(len(L)) * .5))]
+            f = r[i] * 1.05 / gr
+            f = np.clip(f, .16, .62) if art[k[i]] == "gras" else f
+            W = Matrix.Translation(P[i] - np.array([0, 0, .05])) @ Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(I[i, 7], 4, "Z") @ Matrix.Scale(f, 4)
+            if not verdeckt(me, W):
+                o = bpy.data.objects.new(namen[i], me); sc.collection.objects.link(o); o.matrix_world = W
+            continue
         o = bpy.data.objects.new(namen[i], forms[k[i]]); sc.collection.objects.link(o)
         o.matrix_world = Matrix.Translation(P[i]) @ Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(I[i, 7], 4, "Z") @ Matrix.Scale(I[i, 8], 4)
 
@@ -474,10 +608,10 @@ def reagenzglas():
     lp = m.n("ShaderNodeLightPath"); tp = m.n("ShaderNodeBsdfTransparent"); mx = m.n("ShaderNodeMixShader"); lw = m.n("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .25
     c = m.ramp(lw.outputs["Facing"], [(0, (.93, .95, .94)), (.7, (.75, .79, .77)), (1, (.25, .28, .27))]); m.l(c, tp.inputs[0])
     m.l(m.math("MAXIMUM", lp.outputs["Is Shadow Ray"], lp.outputs["Is Diffuse Ray"]), mx.inputs[0]); m.l(m.b.outputs[0], mx.inputs[1]); m.l(tp.outputs[0], mx.inputs[2]); m.l(mx.outputs[0], m.out.inputs[0])
-    Ra, Ri, L = .85, .765, 14.0
+    Ra, Ri, L = .85, .80, 14.0
     ku = lambda R, x0, s: [(x0 + R - R * math.cos(a), R * math.sin(a)) for a in np.linspace(.001, math.pi / 2, 26)]
     aussen = ku(Ra, 0, 1) + [(x, Ra) for x in np.linspace(1, L - .28, 40)]
-    rand = [(L - .28 + .28 * math.sin(a) * .9, Ra + .045 * math.sin(a * 2)) for a in np.linspace(.1, math.pi / 2, 10)] + [(L + .0, (Ra + Ri) / 2)]
+    rand = [(L - .28 + .28 * math.sin(a) * .9, Ra + .022 * math.sin(a * 2)) for a in np.linspace(.1, math.pi / 2, 10)] + [(L + .0, (Ra + Ri) / 2)]
     innen = [(L - .05, Ri + .012), (L - .2, Ri)] + [(x, Ri) for x in np.linspace(L - .5, 1, 40)] + [(.085 + x, r) for x, r in reversed(ku(Ri, 0, 1))]
     dreh_mesh("glas", aussen + rand + innen, 160, m.m).matrix_world = base
     w = Mat("wasser"); w.b.inputs["Transmission Weight"].default_value = 1; w.b.inputs["Roughness"].default_value = 0; w.b.inputs["IOR"].default_value = 1.33; w.b.inputs["Base Color"].default_value = (.96, .985, .99, 1)
@@ -612,11 +746,11 @@ def kamera():
     tier.schluessel(co, ZF, [("location", ort), ("rotation_quaternion", q)])
     cam.angle = FOV; cam.clip_start, cam.clip_end = .05, 8000
     cam.dof.use_dof = True
-    blur = {0: .42, 1: .62, 2: .60, 3: .50, 4: .36}[EINST]
+    blur = {0: .27, 1: .46, 2: .50, 3: .33, 4: .27}[EINST]
     cam.dof.aperture_fstop = cam.lens * .001 / (2 * .15 * blur)
     cam.dof.aperture_blades, cam.dof.aperture_rotation = 9, .3
     tier.schluessel(cam, ZF, [("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
-    fill = K[0]["fill"] * 1.3 + (3.0 if EINST in (0, 3, 4) else 2)
+    fill = K[0]["fill"] * 1.3 + {0: 3.0, 1: 6.0, 2: 12.0, 3: 3.0, 4: 3.0}[EINST]
     li = bpy.data.lights.new("aufheller", "AREA"); li.shape, li.size = "DISK", 5.0
     lo = bpy.data.objects.new("aufheller", li); lo.parent = co; lo.location = (-3.2, 2.6, 1.0)
     f0 = float(FOK.mean()); lo.rotation_euler = (Vector((0, 0, -f0)) - lo.location).to_track_quat("-Z", "Y").to_euler()
@@ -661,11 +795,15 @@ if EINST != 2:
     gitter_mesh("boden_fern", wx, wy, E, loch=innen * .6)
     ra = float(np.max(np.linalg.norm(spur - mi[:2], axis=1)))
     if EINST == 0:
-        n = sand((0, 0), 5.6, 260000, .016, .055, 1, lambda x, y: np.clip(1.25 - np.hypot(x, y) / 6.5, 0, 1) * (np.hypot(x, y) > .75))
-        n += sand((0, 0), 11, 70000, .016, .055, 2) + sand((0, 0), 9, 260, .08, .18, 8)
+        n = sand((0, 0), 5.6, 420000, .012, .065, 1, lambda x, y: np.clip(1.25 - np.hypot(x, y) / 6.5, 0, 1) * (np.hypot(x, y) > .75))
+        n += sand((0, 0), 11, 90000, .014, .06, 2) + sand((0, 0), 9, 900, .07, .22, 8) + sand((0, 0), 12, 500, .2, .7, 18, lambda x, y: (np.hypot(x, y) > 6) * 1.0)
+        streugut((0, 0), 14, 22, 2.0, lambda x, y: np.hypot(x, y) > 5.2)
     elif EINST in (3, 4):
-        n = sand(mi[:2], ra + 6, 80000 if EINST == 3 else 60000, .018, .08, 3, lambda x, y: np.clip(.55 + .5 * np.sin(x * 1.3) * np.sin(y * 1.1 + 1), .15, 1))
-        n += sand(mi[:2], ra + 8, 700, .12, .34, 4, lambda x, y: np.hypot(x - spur[:, 0:1].mean(), y - spur[:, 1:2].mean()) > 0)
+        weg_ = lambda x, y: np.min(np.hypot(x[:, None] - spur[None, ::12, 0], y[:, None] - spur[None, ::12, 1]), 1)
+        n = sand(mi[:2], ra + 6, 170000, .014, .075, 3, lambda x, y: np.clip(.75 + .4 * np.sin(x * 1.3) * np.sin(y * 1.1 + 1), .3, 1))
+        n += sand(mi[:2], ra + 8, 14000, .06, .20, 4, lambda x, y: np.clip(.35 + .6 * np.sin(x * .9 + 2) * np.sin(y * .8), .1, 1) * (weg_(x, y) > .35) * ~(stoert(np.stack([x, y, hoch(x, y)], 1), .1, .16) & (weg_(x, y) > 9e9)))
+        n += sand(mi[:2], ra + 9, 900, .2, .75, 9, lambda x, y: (weg_(x, y) > 1.0) * ~stoert(np.stack([x, y, hoch(x, y)], 1), .5, .5) * 1.0)
+        streugut(mi[:2], ra + 8, 21, 1.6, lambda x, y: weg_(x, y) > 1.3)
     else:
         n = sand(mi[:2], 8, 6000, .04, .14, 5)
     fasern(mi[:2], ra + 7, 900, 6)
@@ -693,7 +831,7 @@ c.caustics_reflective = c.caustics_refractive = False
 c.use_animated_seed = True if hasattr(c, "use_animated_seed") else None
 c.pixel_filter_type if False else None
 sc.render.use_persistent_data = True
-sc.render.use_motion_blur, sc.render.motion_blur_shutter = "unschaerfe" not in OHNE, .42
+sc.render.use_motion_blur, sc.render.motion_blur_shutter = "unschaerfe" not in OHNE, .30
 sc.render.resolution_x, sc.render.resolution_y = BREITE, int(BREITE * 9 / 16) // 2 * 2
 sc.render.fps = RATE
 sc.render.image_settings.file_format, sc.render.image_settings.color_depth, sc.render.image_settings.color_mode = "OPEN_EXR", "16", "RGB"

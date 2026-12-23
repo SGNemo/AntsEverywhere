@@ -100,13 +100,13 @@ if (nah > 0.01)
 RELIEF
 // nach Makrofotos: warm schwarzbraun, stellenweise rotbraun durchscheinend; Beine und Fühler bernsteinbraun, an den Rändern heller
 float3 body = lerp(float3(0.0105, 0.0066, 0.0044), float3(0.034, 0.0165, 0.0080), saturate(gross * 2.0 - 0.75) * 0.6);
-float3 limb = float3(0.080, 0.036, 0.0145) * lerp(0.55, 1.25, gross) * (1.0 + 0.9 * Fr);
+float3 limb = float3(0.056, 0.0285, 0.0140) * lerp(0.55, 1.25, gross) * (1.0 - 0.25 * VR) * (1.0 + 0.9 * Fr);
 float3 c = lerp(body, limb, VA);
-c = lerp(c, float3(0.11, 0.062, 0.031), VR * VR * VR * 0.6); // dünner, heller Plattenrand und Gelenke
+c = lerp(c, float3(0.070, 0.038, 0.019), VR * VR * VR * 0.5 * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
 c *= 0.85 + 0.3 * D2;                                     // kleine Unterschiede zwischen den Tieren
 float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), VA);
 c = lerp(c, callow * lerp(0.75, 1.15, gross), smoothstep(0.0, 1.0, D0)); // frisch geschlüpft: hell graubraun, dunkelt nach
-c = lerp(c, float3(0.26, 0.20, 0.13), VR * smoothstep(0.45, 1.0, D1)); // gedehnte Gelenkhaut bei vollem Kropf
+c = lerp(c, float3(0.066, 0.042, 0.024), VR * VR * smoothstep(0.55, 1.0, D1) * (1.0 - bein)); // gedehnte Gelenkhaut bei vollem Kropf: dünn und bräunlich, keine Wespe
 c = lerp(c, lerp(float3(0.010, 0.007, 0.006), float3(0.030, 0.019, 0.014), gross), auge); // Facettenaugen
 c = lerp(c, float3(0.20, 0.142, 0.078), haar);            // Borsten und Flaum: goldbraun
 // Art des Tieres (D3): 1 Königin, 2 Männchen (noch dunkler, matter), 3 fremde Ameise (leicht rötlich-grau)
@@ -117,8 +117,8 @@ c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - auge));
 float frei = (1.0 - auge) * (1.0 - haar), flaum = lerp(0.30 * dicht, strich, nah) * frei;
 c = lerp(c, max(c * 1.4, float3(0.078, 0.057, 0.035) * lerp(1.0, 1.9, VA)), flaum * lerp(0.42, 0.85, Fr) * (1.0 - 0.5 * D0));
 // Staub in Nähten und Falten, fleckig
-float staub = saturate(VR * 1.2) * saturate(gross * 2.2 - 0.8) * frei;
-c = lerp(c, float3(0.13, 0.105, 0.075), staub * 0.35);
+float staub = saturate(VR * 1.2) * saturate(gross * 2.2 - 0.8) * frei * (1.0 - bein);
+c = lerp(c, float3(0.070, 0.054, 0.037), staub * 0.35);
 Rough = lerp(0.22 + 0.36 * gross, 0.16, auge);
 Rough = lerp(Rough, 0.50, flaum * nah);
 Rough = lerp(Rough, 0.80, staub);
@@ -138,7 +138,7 @@ return c;
 """
 
 BROOD_HLSL = r"""
-// D3 = Art: 1 Ei, 2 Larve, 3 Kokon, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel
+// D3 = Art: 1 Ei, 2 Larve, 3 Kokon, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel, 8 Marienkäfer (D0: 0 Körper, 1 Deckflügel; D1: 1 Beine)
 float3 egg = float3(0.72, 0.70, 0.60);
 float3 larva = lerp(float3(0.66, 0.63, 0.54), float3(0.42, 0.33, 0.18), VR * D0 * 0.8); // Darm schimmert durch
 larva = lerp(larva, float3(0.62, 0.55, 0.42), VA);                                     // Kopfkapsel
@@ -167,13 +167,30 @@ feces = lerp(feces, feces * 0.7, VR);
 float3 mold = lerp(float3(0.62, 0.62, 0.58), float3(0.30, 0.36, 0.22), D1);
 mold = lerp(mold, lerp(float3(0.25, 0.25, 0.22), float3(0.05, 0.07, 0.04), D1), VB);
 float3 col = D3 < 1.5 ? egg : (D3 < 2.5 ? larva : (D3 < 3.5 ? cocoon : (D3 < 4.5 ? aphid : (D3 < 5.5 ? prey : (D3 < 6.5 ? feces : mold)))));
+bool kaefer = D3 > 7.5;
+float punkt = 0.0;
+if (kaefer)
+{
+    // Siebenpunkt: schwarz mit elfenbeinweißen Ecken; Deckflügel orangerot mit sieben Punkten, der vorderste liegt auf der Naht
+    float3 e = float3(LP.x, abs(LP.y), LP.z);
+    float rand = min(min((length(e - float3(0.225, 0.0, 0.245)) - 0.066), (length((e - float3(0.09, 0.235, 0.259)) * float3(1.0, 0.85, 0.85)) - 0.050)),
+                     min((length((e - float3(-0.09, 0.135, 0.363)) * float3(1.0, 0.9, 0.9)) - 0.066), (length((e - float3(-0.27, 0.215, 0.291)) * float3(1.0, 0.85, 0.85)) - 0.060)));
+    punkt = 1.0 - smoothstep(-0.005, 0.005, rand);
+    float weiss = 1.0 - smoothstep(0.030, 0.042, length((e - float3(0.278, 0.075, 0.215)) * float3(1.0, 0.75, 0.6)));
+    float3 rot = float3(0.43, 0.034, 0.006);
+    float3 deck = lerp(lerp(rot, float3(0.60, 0.42, 0.24), weiss), float3(0.0085, 0.0075, 0.007), punkt);
+    deck = lerp(deck, float3(0.16, 0.050, 0.020), VB);       // Unterseite
+    float3 koerper = lerp(float3(0.0085, 0.0078, 0.0075), float3(0.60, 0.52, 0.37), smoothstep(0.42, 0.58, VR));
+    koerper = lerp(koerper, lerp(float3(0.060, 0.032, 0.014), float3(0.011, 0.009, 0.008), D1), VA); // Fühler und Taster braun, Beine (D1) schwarz
+    col = D0 > 0.5 ? deck : koerper;
+}
 // Feine Zeichnung (sonst glatt wie Plastik): Insekten, Fettkörper der Larve, gesponnene Seide des Kokons
 float3 q = LP;
-float dichte = D3 < 1.5 ? 4.0 : (D3 < 2.5 ? 9.0 : (D3 < 3.5 ? 24.0 : 13.0));
+float dichte = D3 < 1.5 ? 4.0 : (D3 < 2.5 ? 9.0 : (D3 < 3.5 ? 24.0 : (kaefer ? 42.0 : 13.0)));
 float3 r = q * dichte + D2 * 17.0;
 RAUSCHEN
-float grainy = (gross * 2.0 - 1.0) * (D3 > 5.5 ? 0.0 : 1.0);
-float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0007 : (D3 < 3.5 ? 0.0022 : (D3 < 5.5 ? 0.0014 : 0.0)))) * (1.0 - VG);
+float grainy = (gross * 2.0 - 1.0) * (D3 > 5.5 && !kaefer ? 0.0 : 1.0);
+float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0007 : (D3 < 3.5 ? 0.0022 : (D3 < 5.5 ? 0.0014 : (kaefer ? 0.00022 : 0.0))))) * (1.0 - VG);
 RELIEF
 if (D3 < 1.5) col *= 1.0 + 0.10 * grainy;
 else if (D3 < 2.5)
@@ -189,10 +206,15 @@ if (D3 > 3.5 && D3 < 5.5)
     col *= 1.0 + much * grainy * (1.0 - VG);
 }
 Rough = D3 < 1.5 ? 0.22 : (D3 < 2.5 ? 0.34 : (D3 < 3.5 ? 0.78 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.42, 0.22, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
+if (kaefer)
+{
+    col *= 1.0 + 0.16 * grainy * (1.0 - punkt);
+    Rough = lerp(D0 > 0.5 ? 0.20 : 0.30, 0.55, saturate(VB * D0 + VA));
+}
 Rough = saturate(Rough + 0.12 * grainy);
 // Sss geht an Opacity: 1 = deckend, kleiner = MEHR Licht scheint durch. Sub = Farbe dieses Lichts.
 // Insekten und Kot sind deckend; nur Beine und Mehlwurm lassen etwas Licht in der eigenen Farbe durch.
-bool dense = D3 > 3.5 && D3 < 6.5;
+bool dense = (D3 > 3.5 && D3 < 6.5) || kaefer;
 Sss = D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.25 : (dense ? 1.0 : 0.4));
 Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : float3(0.85, 0.70, 0.50);
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
@@ -201,6 +223,7 @@ if (X > 0.5)
     col = D3 < 3.5 ? float3(0.45, 0.06, 0.14) : (D3 < 4.5 ? float3(0.10, 0.30, 0.08) : (D3 < 5.5 ? float3(0.40, 0.18, 0.04) : float3(0.08, 0.08, 0.07)));
     Rough = 0.4; Sss = 0.1;
 }
+if (X > 0.5 && kaefer) col = float3(0.45, 0.10, 0.04);
 Glow = col * 0.05 * X;
 return col;
 """
@@ -223,7 +246,6 @@ def _relief_inputs(h, m, cu):
         if not MEL.connect_material_expressions(node, "", cu, pin):
             h["warn"]("Ameisen-Material: %s nicht verbunden" % pin)
     h["setp"](m, "tangent_space_normal", False)  # die Normale kommt fertig im Raum aus der Rechnung
-    MEL.connect_material_property(cu, "Nor", unreal.MaterialProperty.MP_NORMAL)
 
 
 def _custom_input(name):
@@ -282,6 +304,8 @@ def cuticle_material(h):
     _relief_inputs(h, m, cu)
     _inputs(h, m, cu, -800, True)
     _xray(h, m, cu)
+    # Ausgänge erst jetzt: vorher übersetzt Unreal halb verbundene Zwischenstände ("missing input" im Log)
+    MEL.connect_material_property(cu, "Nor", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(h["const1"](m, 0.5, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
@@ -305,6 +329,8 @@ def brood_material(h):
     _relief_inputs(h, m, cu)
     _inputs(h, m, cu, -800, False)
     _xray(h, m, cu)
+    # Ausgänge erst jetzt: vorher übersetzt Unreal halb verbundene Zwischenstände ("missing input" im Log)
+    MEL.connect_material_property(cu, "Nor", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "Sss", unreal.MaterialProperty.MP_OPACITY)
@@ -346,14 +372,17 @@ def honey_material(h):
 WING_HLSL = r"""
 // Flügel der Geschlechtstiere: glasklar mit Rauchstich, Adern (VR) braun. U = (quer 0 Vorderrand..1, längs 0 Gelenk..1)
 // D1 = wie stark der Flügel in der Tiefenunschärfe verblasst (Unreal zeichnet Durchsichtiges erst danach)
-float3 c = lerp(float3(0.17, 0.145, 0.112), float3(0.085, 0.046, 0.019), VR);
-Opac = lerp(0.12, 0.62, VR) * (1.0 - D1);
+// Von weitem sind die Adern schmaler als ein Bildpunkt und zerfielen in lose Striche: dort gehen sie in eine etwas dichtere Haut über
+float fern = smoothstep(0.6, 2.2, fwidth(U.x) * VR), klein = smoothstep(0.02, 0.10, fwidth(U.y));
+float ader = VR * (1.0 - fern);
+float3 c = lerp(float3(0.17, 0.145, 0.112), float3(0.085, 0.046, 0.019), ader);
+Opac = lerp(lerp(0.19, 0.27, klein), 0.48, ader) * (1.0 - D1);
 Rau = 0.4;
 Spec = 0.25;
 // D0 > 0: eine von vielen dünnen Lagen eines schlagenden Flügels (Schleier), D0 = Deckkraft. Weiche Ränder, keine Adern, kein Glanz
 if (D0 > 0.0) {
-    float weich = smoothstep(0.0, 0.40, U.x) * (1.0 - smoothstep(0.55, 1.0, U.x)) * smoothstep(0.08, 0.45, U.y) * (1.0 - smoothstep(0.70, 1.0, U.y));
-    c = float3(0.10, 0.095, 0.088); Opac = D0 * weich; Rau = 0.9; Spec = 0.0;
+    float weich = smoothstep(0.0, 0.25, U.x) * (1.0 - smoothstep(0.65, 1.0, U.x)) * smoothstep(0.02, 0.30, U.y) * (1.0 - smoothstep(0.78, 1.0, U.y));
+    c = float3(0.13, 0.122, 0.11); Opac = min(1.0, D0 * 1.35) * weich * (1.0 - VR); Rau = 0.9; Spec = 0.0;
 }
 if (X > 0.5) { c = float3(0.20, 0.20, 0.24); Opac = 0.25; }
 Glow = c * 0.05 * X;
@@ -379,6 +408,7 @@ def wing_material(h):
     if not MEL.connect_material_expressions(h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -800, 600), "", cu, "U"):
         h["warn"]("Flügel: UV nicht verbunden")
     _xray(h, m, cu)
+    # Ausgänge erst jetzt: vorher übersetzt Unreal halb verbundene Zwischenstände ("missing input" im Log)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Opac", unreal.MaterialProperty.MP_OPACITY)
     MEL.connect_material_property(cu, "Rau", unreal.MaterialProperty.MP_ROUGHNESS)

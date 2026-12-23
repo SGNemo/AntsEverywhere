@@ -212,8 +212,21 @@ namespace
         AddBrood(f, AntSim::Brood::Pupa, float3(23.3f, 0.0f, 0.1f), 1.2f, 1.0f, 0, 301u, 0.0f);
         // Schlaf (TaskState.asleep): links wach zum Vergleich, dann schlafende Arbeiterin und Königin
         ant(25.0f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 2, true, false, 0, 0);
-        ant(25.8f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
-        ant(26.9f, 0.0f, 1.8f, 0.5f, AntState::Queen, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
+        ant(25.8f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 4, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
+        ant(26.9f, 0.0f, 1.8f, 0.5f, AntState::Queen, 1e9f, 4, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
+
+        // Jungkönigin im Flug: der Flügelschlag als Schleier aus 36 dünnen Lagen (wie Intro/Core/IntroWalker.cpp)
+        ant(46.0f, 0.0f, 1.8f, 0.5f, AntState::Explore, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.sex = 1; });
+        for (int l = 0; l < 36; l++)
+            for (int sd = -1; sd <= 1; sd += 2)
+            {
+                const float lift = 0.12f + 0.95f * std::cos(3.14159265f * ((float)l + 0.5f) / 36.0f), len = 1.08f;
+                const float3 aside(sd * std::cos(lift), std::sin(lift), 0.0f), back = aside * std::sin(1.45f) - float3(0, 0, 1) * std::cos(1.45f);
+                Inst w;
+                w.pos = float3(46.0f + sd * 0.012f, 0.24f, 0.0f); w.fwd = -back; w.up = float3(-sd * std::sin(lift), std::cos(lift), 0.0f);
+                w.scale = float3(sd * len, len, len); w.data = float4(0.16f * (0.08f + 0.92f * m::saturate(1.5f * std::fabs(m::dot(w.up, m::normalize(float3(47.6f, 1.5f, 2.6f) - w.pos + w.fwd * 0.5f))))), 0, 0, 0);
+                f.list[(int)Part::Wings].push_back(w);
+            }
 
         // Lebende Futterinsekten: Fliege läuft, putzt sich, springt, ist gepackt, tot; Mehlwurm; Grille
         {
@@ -227,6 +240,18 @@ namespace
                 l.spine = spine;
                 AddInsect(f, l);
             };
+            {
+                // Marienkäfer: läuft, frisst, geduckt, startet, fliegt
+                for (int k = 0; k < 5; k++)
+                {
+                    AntSim::BeetleBody b;
+                    const float yaw = k == 0 ? 2.5f : k == 1 ? 3.6f : 2.8f;
+                    b.init = 1; b.feet = float3(36.0f + 1.4f * (float)k, k == 4 ? 0.55f : k == 3 ? 0.02f : 0.0f, 0.0f); b.fwd = float3(std::sin(yaw), 0, std::cos(yaw)); b.up = float3(0, 1, 0);
+                    b.walked = 0.13f; b.speed = k == 0 ? 0.5f : 0.0f; b.eat = k == 1 ? 1.0f : 0.0f; b.duck = k == 2 ? 1.0f : 0.0f; b.wings = k == 3 ? 0.7f : k == 4 ? 1.0f : 0.0f; b.fly = k == 4 ? 1.0f : 0.0f;
+                    f.Own(0x70000000u + (uint32_t)k);
+                    AddBeetle(f, b, 1.3f, 0.11f);
+                }
+            }
             insect(PreyKind::FruitFly, PreyState::Walk, float3(26.0f, 0, 0), 0.9f, 0, 1u);
             insect(PreyKind::FruitFly, PreyState::Groom, float3(26.45f, 0, 0.05f), 2.4f, 0, 2u);
             insect(PreyKind::FruitFly, PreyState::Rest, float3(26.9f, 0, 0.0f), 4.2f, 0, 3u);
@@ -249,6 +274,10 @@ namespace
         }
 
         std::vector<View> v = {
+            { "kaefer", float3(38.8f, 2.3f, -5.6f), float3(38.8f, 0.2f, 0.0f), 40.0f, 1800, 800 },
+            { "kaefer_nah", float3(36.45f, 0.75f, -1.35f), float3(36.0f, 0.12f, 0.0f), 32.0f, 1400, 1000 },
+            { "kaefer_flug", float3(41.9f, 1.25f, -1.9f), float3(41.4f, 0.65f, 0.0f), 40.0f, 1400, 1000 },
+            { "kaefer_kopf", float3(37.3f, 0.35f, -1.1f), float3(37.35f, 0.10f, -0.1f), 32.0f, 1400, 1000 },
             { "fliegen", float3(26.9f, 0.55f, -1.15f), float3(26.9f, 0.05f, 0.0f), 40.0f, 1800, 800 },
             { "fliege_nah", float3(26.35f, 0.20f, -0.32f), float3(26.02f, 0.05f, 0.0f), 40.0f, 1200, 900 },
             { "fliege_oben", float3(26.9f, 0.62f, -0.05f), float3(26.9f, 0.05f, 0.0f), 40.0f, 1000, 800 },
@@ -275,6 +304,8 @@ namespace
             { "schimmel_nah", float3(16.25f, 0.30f, -0.35f), float3(16.2f, 0.04f, 0.15f), 35.0f, 1200, 900 },
             { "alarm_fremd", float3(18.0f, 0.55f, -1.0f), float3(18.0f, 0.04f, 0.0f), 40.0f, 1600, 900 },
             { "alarm_seite", float3(16.75f, 0.07f, -0.02f), float3(17.4f, 0.04f, -0.02f), 35.0f, 1400, 800 },
+            { "fluegelschlag", float3(47.6f, 1.5f, 2.6f), float3(46.0f, 0.15f, 0.0f), 40.0f, 1600, 900 },
+            { "gefluegelte_fern", float3(21.0f, 5.0f, -9.0f), float3(21.2f, 0.06f, 0.0f), 30.0f, 1600, 900 },
             { "gefluegelte", float3(21.0f, 0.9f, -1.6f), float3(21.2f, 0.06f, 0.0f), 40.0f, 1600, 900 },
             { "koenigin_fluegel", float3(20.6f, 0.55f, 0.6f), float3(20.0f, 0.08f, -0.25f), 40.0f, 1400, 1000 },
             { "koenigin_oben", float3(20.0f, 1.6f, -0.2f), float3(20.0f, 0.0f, -0.25f), 35.0f, 1000, 1200 },
@@ -286,7 +317,7 @@ namespace
         return 0;
     }
 
-    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; bool noGrow = false; };
+    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; bool noGrow = false; bool beetle = false; };
 
     Opt Parse(int argc, char** argv, int start)
     {
@@ -302,6 +333,7 @@ namespace
             else if (a == "--detail-dist") o.detailDist = std::stof(next());
             else if (a == "--max-detailed") o.maxDetailed = std::stoi(next());
             else if (a == "--no-grow") o.noGrow = true; // alle Ameisen-Plätze von Anfang an erwachsen (wie ant.bench)
+            else if (a == "--kaefer") o.beetle = true; // Marienkäfer rufen und warten, bis Ameisen an ihm sind (Ansicht "marienkaefer")
             else if (a == "--year") o.year = true; // Lebenslauf (Paket J) an: Geflügelte, Brut nach Wärmesumme
             else if (o.out.empty() && a[0] != '-') o.out = a;
             else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); std::exit(2); }
@@ -324,6 +356,16 @@ namespace
         for (long long k = 0; k < ticks; k += 200) w.Step((int)std::min<long long>(200, ticks - k));
         double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         std::printf("Kolonie: %.0f min in %.1f s simuliert, %d Ameisen-Plätze\n", o.minutes, secs, w.Ants.Ants.Length());
+
+        if (o.beetle)
+        {
+            w.Habitat.Keeper(AntSim::KeeperAction::Beetle, 1.0f);
+            int s1 = 0;
+            for (; s1 < 1800 && !(w.Habitat.Ladybird.OnPlant() && (w.Habitat.Ladybird.attackers > 0 || w.Habitat.LadybirdBody.eat > 0.9f)); s1++)
+            { w.Step((int)std::lround(1.0f / AntSim::SimWorld::TickSeconds)); }
+            const auto& lb = w.Habitat.LadybirdBody;
+            std::printf("Marienkäfer: nach %d s Zustand %d, Ameisen daran %d, fressen %.2f, geduckt %.2f, init %d\n", s1, (int)w.Habitat.Ladybird.state, (int)w.Habitat.Ladybird.attackers, lb.eat, lb.duck, (int)lb.init);
+        }
 
         const AntSim::GridInfo& g = w.Soil.Grid;
         // Kamera: dichteste Stelle an der vorderen Scheibe (Ameisen bis 4 mm hinter dem Glas)
@@ -641,6 +683,24 @@ namespace
                 }
                 std::printf("Schwebe-Prüfung: %d von %d Körpern ohne Boden in 2 Zellen, davon %d auf anderen Ameisen (logische Zelle: %d)\n", floatBody, alive, onAnts, floatLogic);
             }
+            // laufen Beine und Fühler durch liegende Larven und Kokons?
+            {
+                int limbs = 0, through = 0; float deepest = 0.0f;
+                for (Part lp : { Part::Femur, Part::Tibia, Part::Tarsus, Part::Scape, Part::Funiculus })
+                    for (const Inst& li : f.list[(int)lp])
+                    {
+                        limbs++;
+                        float deep = 0.0f;
+                        for (int q = 0; q <= 6; q++)
+                        {
+                            const float3 at = li.pos + li.fwd * (li.scale.z * (q / 6.0f));
+                            for (const float4& bb : f.broodBalls) deep = m::max(deep, bb.w - m::length(at - float3(bb.x, bb.y, bb.z)));
+                        }
+                        if (deep > 0.01f) { through++; if (std::getenv("ANTVIS_DBG")) std::printf("  %s %.2f mm\n", PartName(lp), deep * 10.0f); }
+                        deepest = m::max(deepest, deep);
+                    }
+                std::printf("Glieder-Prüfung: %d von %d Gliedern naher Ameisen laufen tiefer als 0,1 mm durch Brut, höchstens %.2f mm\n", through, limbs, deepest * 10.0f);
+            }
             std::printf("Brut-Prüfung (Röntgen-Hülle): %d von %d Eier/Larven/Kokons/Königin-Hinterleib ragen heraus\n", poking, checked);
         }
         std::printf("Bild: %d nah, %d mittel, %d fern, %d Brut, %d Instanzen; Ziel %d Ameisen in 8 mm\n", f.antsNear, f.antsMid, f.antsFar, f.brood, f.Total(), bestN);
@@ -680,6 +740,13 @@ namespace
             { "scheibe_nah", target + float3(0.05f, 0.12f, -1.1f), target, 35.0f, 1600, 1000 },
             { "terrarium", float3(0.0f, g.size.y * g.cell * 0.55f, g.origin.z - 26.0f), float3(0.0f, g.size.y * g.cell * 0.4f, 0.0f), 40.0f, 1600, 1100 },
         };
+        if (o.beetle && w.Habitat.LadybirdBody.init)
+        {
+            const auto& lb = w.Habitat.LadybirdBody;
+            const float3 c = lb.feet + lb.up * 0.12f, sd = AntSim::math::normalizesafe(AntSim::math::cross(lb.up, lb.fwd), float3(1, 0, 0));
+            v.push_back({ "marienkaefer", c + lb.up * 1.1f + sd * 1.3f + lb.fwd * 0.6f, c, 38.0f, 1400, 1000 });
+            v.push_back({ "marienkaefer_seite", c + sd * 1.6f + lb.up * 0.1f, c, 38.0f, 1400, 1000 });
+        }
         if (w.Year.On) v.push_back({ "gefluegelte", sexualAt + float3(0.3f, 0.35f, -1.1f), sexualAt + float3(0.3f, 0.0f, 0.0f), 38.0f, 1400, 1000 });
         // Umgebung (Paket H): Blattläuse an der Pflanze, Beute auf dem Teller
         {
@@ -754,7 +821,11 @@ namespace
         AntSim::CutInfo cut;
         const AntSim::GridInfo& g = w.Soil.Grid;
         float3 cam(0, g.size.y * g.cell * 0.5f, g.origin.z - 8.0f);
-        double tBody = 0, tSel = 0, tRig = 0, tPose = 0;
+        double tBody = 0, tSel = 0, tRig = 0, tPose = 0, tSlot = 0;
+        SlotMemory slots[(int)Part::Count];
+        std::unordered_map<uint64_t, int> before[(int)Part::Count]; // Gegenprobe
+        std::vector<int> was;
+        int slotWrong = 0, slotTwice = 0;
         const int frames = 120;
         for (int fr = 0; fr < frames; fr++)
         {
@@ -773,11 +844,27 @@ namespace
             tSel += std::chrono::duration<double, std::milli>(c - b).count();
             tRig += std::chrono::duration<double, std::milli>(d - c).count();
             tPose += std::chrono::duration<double, std::milli>(e - d).count();
+            for (int p = 0; p < (int)Part::Count; p++)
+            {
+                auto s0 = std::chrono::steady_clock::now();
+                slots[p].Match(f.list[p], was);
+                tSlot += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s0).count();
+                for (size_t i = 0; i < was.size(); i++)
+                {
+                    auto it = before[p].find(f.list[p][i].key);
+                    if (was[i] != (it == before[p].end() ? -1 : it->second)) slotWrong++;
+                }
+                before[p].clear();
+                for (size_t i = 0; i < was.size(); i++)
+                    if (!before[p].emplace(f.list[p][i].key, (int)i).second)
+                        { slotTwice++; if (std::getenv("ANTVIS_DBG") && fr == 1) std::printf("doppelt %s %llx\n", PartName((Part)p), (unsigned long long)f.list[p][i].key); }
+            }
         }
         int alive = 0;
         for (int i = 0; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state != AntSim::AntState::Unborn) alive++;
         std::printf("%d Ameisen (%d lebend): je Bild Körper %.2f ms, Detail-Auswahl %.2f ms, Beine %.2f ms, Instanzen %.2f ms; %d Instanzen (%d nah, %d mittel, %d fern)\n",
                     w.Ants.Ants.Length(), alive, tBody / frames, tSel / frames, tRig / frames, tPose / frames, f.Total(), f.antsNear, f.antsMid, f.antsFar);
+        std::printf("Plätze wiederfinden %.3f ms je Bild, %d falsch, %d Schlüssel doppelt\n", tSlot / frames, slotWrong, slotTwice);
         w.Dispose();
         return 0;
     }

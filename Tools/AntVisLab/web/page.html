@@ -35,6 +35,7 @@ try {
   // Rechnung aus ae_materialien_ameisen.py (render.mjs übersetzt sie), Ausgänge wie die Zusatz-Ausgänge des Custom-Knotens
   const hlsl = await (await fetch('/material.json')).json();
   function fromUnreal(mat, code, extra) {
+    mat.customProgramCacheKey = () => code + extra; // sonst teilen sich Panzer und Brut ein Programm (gleiche Einstellungen, gleicher Funktionstext)
     mat.onBeforeCompile = sh => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;\nvarying vec3 vLp;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;\nvLp = vec3(-position.z, position.x, position.y);');
@@ -61,15 +62,21 @@ try {
   const waterMat = new THREE.MeshPhysicalMaterial({ color: lin(0.80, 0.86, 0.90), roughness: 0.03, transmission: 0.95, thickness: 0.05, ior: 1.33,
     clearcoat: 1.0, clearcoatRoughness: 0.02 });
   const grainMat = new THREE.MeshStandardMaterial({ color: lin(0.21, 0.13, 0.07), roughness: 0.9 });
-  function wingMaterial() { // wie M_AmeiseFluegel: durchsichtig grau, Adern (Maske R) braun
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.2, transparent: true, side: THREE.DoubleSide, depthWrite: false, specularIntensity: 0.6 });
+  function wingMaterial() { // Rechnung WING_HLSL, U = Lage im Flügel
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.4, transparent: true, side: THREE.DoubleSide, depthWrite: false, specularIntensity: 0.5 });
     mat.onBeforeCompile = sh => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nvarying vec4 vMask;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;\nvarying vec3 vLp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;\nvLp = vec3(-position.z, position.x, position.y);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec4 vMask; varying vec4 vData; varying vec3 vLp;
+          vec3 aeWing(out float Opac, out float Rau, out float Spec, out vec3 Glow) {
+            float VR = vMask.r, D0 = vData.x, D1 = vData.y, X = 0.0; vec3 outC = vec3(0.0);
+            vec2 U = vec2(clamp((0.07 - vLp.y) / 0.32, 0.0, 1.0), -vLp.x); // die Vorschau hat keine UV: aus der Lage geschätzt
+            ${hlsl.wing}
+            return outC;
+          }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          diffuseColor.rgb = mix(vec3(0.17, 0.145, 0.112), vec3(0.085, 0.046, 0.019), vMask.r);
-          diffuseColor.a = mix(0.12, 0.62, vMask.r);`);
+          { float op, ra, sp; vec3 gl; diffuseColor.rgb = aeWing(op, ra, sp, gl); diffuseColor.a = op; }`);
     };
     return mat;
   }
