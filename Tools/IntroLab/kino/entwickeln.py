@@ -32,7 +32,7 @@ def agx(x, kontrast=1.0, satt=1.0):
     return np.clip(x @ M2.T, 0, 1)
 
 
-def bild(L, nr, bel=1.0):
+def bild(L, nr, bel=1.0, licht=1.0):
     h, w = L.shape[:2]; s = w / 1280
     L = np.minimum(L * bel, 60)
     # Schein um helle Stellen: mehrere Weiten, warm (Lichthof des Films) nah, neutral weit
@@ -40,8 +40,8 @@ def bild(L, nr, bel=1.0):
     schein = 0
     for r, g in ((3, .10), (11, .065), (38, .040), (110, .026)):
         k = cv2.GaussianBlur(hell, (0, 0), r * s)
-        schein = schein + k * g * np.array([1.12, .98, .86] if r < 20 else [1, 1, 1], np.float32)
-    L = L + schein + cv2.GaussianBlur(L, (0, 0), 60 * s) * .035
+        schein = schein + k * g * licht * np.array([1.12, .98, .86] if r < 20 else [1, 1, 1], np.float32)
+    L = L + schein + cv2.GaussianBlur(L, (0, 0), 60 * s) * .035 * licht
     # Farbsäume und Schärfeabfall nach außen
     y, x = np.mgrid[0:h, 0:w].astype(np.float32); cx, cy = (x - w / 2) / (w / 2), (y - h / 2) / (w / 2); r2 = cx * cx + cy * cy
     K = [cv2.remap(L[..., c], (cx * (1 + f * r2)) * w / 2 + w / 2, (cy * (1 + f * r2)) * w / 2 + h / 2, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT) for c, f in ((0, -.0010), (1, 0), (2, .0012))]

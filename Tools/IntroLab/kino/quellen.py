@@ -22,8 +22,8 @@ for a, res, arten in TEX:
         if not os.path.exists(p):
             open(p, "wb").write(get(e[fmt]["url"]))
         print(p, os.path.getsize(p))
-for res in ("4k",):
-    p = os.path.join(ZIEL, "himmel.hdr")
+for name, asset, res in (("himmel", "meadow_2", "4k"), ("forest_slope", "forest_slope", "2k")):   # forest_slope: Hintergrund der Steam-Bilder
+    p = os.path.join(ZIEL, name + ".hdr")
     if not os.path.exists(p):
-        open(p, "wb").write(get(json.loads(get("https://api.polyhaven.com/files/meadow_2"))["hdri"][res]["hdr"]["url"]))
+        open(p, "wb").write(get(json.loads(get("https://api.polyhaven.com/files/" + asset))["hdri"][res]["hdr"]["url"]))
     print(p, os.path.getsize(p))
