@@ -11,9 +11,9 @@ AAntCameraPawn::AAntCameraPawn()
 	Camera->SetFieldOfView(40.f);
 }
 
-const TCHAR* AAntCameraPawn::SideName(int32 S)
+FAntText AAntCameraPawn::SideName(int32 S)
 {
-	static const TCHAR* Names[] = { TEXT("Vorne"), TEXT("Links"), TEXT("Hinten"), TEXT("Rechts"), TEXT("Oben") };
+	static const FAntText Names[] = { AE_TEXT("Vorne", "Front"), AE_TEXT("Links", "Left"), AE_TEXT("Hinten", "Back"), AE_TEXT("Rechts", "Right"), AE_TEXT("Oben", "Top") };
 	return Names[FMath::Clamp(S, 0, 4)];
 }
 

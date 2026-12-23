@@ -1,5 +1,6 @@
 #include "AntHabitatComponent.h"
 #include "AntDekoComponent.h"
+#include "AntLang.h"
 #include "AntTerrarium.h"
 #include "SimSpace.h"
 
@@ -42,10 +43,10 @@ namespace
 	{
 		switch (mode)
 		{
-		case AntSim::HabitatLight::On: return TEXT("immer an");
-		case AntSim::HabitatLight::Off: return TEXT("immer aus");
-		case AntSim::HabitatLight::Red: return TEXT("Rotlicht");
-		default: return TEXT("Tag/Nacht");
+		case AntSim::HabitatLight::On: return AE_STR("immer an", "always on");
+		case AntSim::HabitatLight::Off: return AE_STR("immer aus", "always off");
+		case AntSim::HabitatLight::Red: return AE_STR("Rotlicht", "red light");
+		default: return AE_STR("Tag/Nacht", "day/night");
 		}
 	}
 }
@@ -545,31 +546,31 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 	float Hour = FMath::Fmod(LampOnHour + A.DayPhase() * 24.f, 24.f);
 	if (Hb.On) Hour = FMath::Fmod(Hb.DayClock, 24.f);
 	const int32 HH = (int32)Hour, MM = (int32)((Hour - HH) * 60.f);
-	FString S = FString::Printf(TEXT("Kolonietag %d, %02d:%02d Uhr (Zeitraffer %.0fx)\n"), (int32)Days + 1, HH, MM, W.Clock.timeLapse);
-	const TCHAR* LampText = Day > 0.99f ? TEXT("an") : (Day > 0.01f ? TEXT("dämmert") : TEXT("aus"));
+	FString S = AE_FMT("Kolonietag %d, %02d:%02d Uhr (Zeitraffer %.0fx)\n", "Colony day %d, %02d:%02d (time lapse %.0fx)\n", (int32)Days + 1, HH, MM, W.Clock.timeLapse);
+	const TCHAR* LampText = Day > 0.99f ? AE_STR("an", "on") : (Day > 0.01f ? AE_STR("dämmert", "dimming") : AE_STR("aus", "off"));
 	if (Hb.On)
 	{
-		S += FString::Printf(TEXT("Licht: %s, Lampe %s, heizt %.0f %%, Heizmatte %.0f %%\n"), LightName(Hb.LightMode), bRed ? TEXT("rot") : LampText, Hb.LampPower * 100.f, Hb.MatPower * 100.f);
+		S += AE_FMT("Licht: %s, Lampe %s, heizt %.0f %%, Heizmatte %.0f %%\n", "Light: %s, lamp %s, heating %.0f %%, heat mat %.0f %%\n", LightName(Hb.LightMode), bRed ? AE_STR("rot", "red") : LampText, Hb.LampPower * 100.f, Hb.MatPower * 100.f);
 		if (!W.Year.On)
 		{
-			S += Hb.IsWinter() ? FString::Printf(TEXT("Winterruhe: noch %.0f Tage (%.1f °C kühler)\n"), Hb.WinterLeft, Hb.SeasonDrop)
-			                   : FString(TEXT("Jahreszeit: Saison (keine Winterruhe)\n"));
+			S += Hb.IsWinter() ? AE_FMT("Winterruhe: noch %.0f Tage (%.1f °C kühler)\n", "Hibernation: %.0f days left (%.1f °C cooler)\n", Hb.WinterLeft, Hb.SeasonDrop)
+			                   : FString(AE_STR("Jahreszeit: Saison (keine Winterruhe)\n", "Season: active (no hibernation)\n"));
 		}
 	}
 	else
 	{
-		S += FString::Printf(TEXT("Lampe %s\n"), LampText);
+		S += AE_FMT("Lampe %s\n", "Lamp %s\n", LampText);
 	}
 	if (W.Year.On)
 	{
 		// Jahreslauf (Paket J): Kalender, Winterruhe, Königin
-		static const TCHAR* SeasonNames[] = { TEXT("Winterruhe"), TEXT("Frühling"), TEXT("Sommer"), TEXT("Herbst") };
+		static const FAntText SeasonNames[] = { AE_TEXT("Winterruhe", "Hibernation"), AE_TEXT("Frühling", "Spring"), AE_TEXT("Sommer", "Summer"), AE_TEXT("Herbst", "Fall") };
 		const int32 Se = FMath::Clamp(W.Year.Season(W), 0, 3);
-		S += FString::Printf(TEXT("Jahreszeit: %s, Tag %.0f im Jahr, %.1f °C kühler als Sommer%s%s\n"),
-			SeasonNames[Se], W.Year.DayOfYear(W), -W.Year.TempOffset,
-			W.Year.Hibernating ? TEXT(", Kolonie ruht") : TEXT(""),
-			W.Year.QueenAlive() ? TEXT("") : TEXT(", Königin tot"));
-		S += FString::Printf(TEXT("Eier gelegt %d (gefressen %d), Schwarmflug %d Weibchen / %d Männchen\n"),
+		S += AE_FMT("Jahreszeit: %s, Tag %.0f im Jahr, %.1f °C kühler als Sommer%s%s\n", "Season: %s, day %.0f of the year, %.1f °C cooler than summer%s%s\n",
+			*SeasonNames[Se], W.Year.DayOfYear(W), -W.Year.TempOffset,
+			W.Year.Hibernating ? AE_STR(", Kolonie ruht", ", colony is resting") : TEXT(""),
+			W.Year.QueenAlive() ? TEXT("") : AE_STR(", Königin tot", ", queen dead"));
+		S += AE_FMT("Eier gelegt %d (gefressen %d), Schwarmflug %d Weibchen / %d Männchen\n", "Eggs laid %d (eaten %d), nuptial flight %d females / %d males\n",
 			W.Year.EggsLaid, W.Year.EggsEaten, W.Year.FlownGynes, W.Year.FlownMales);
 	}
 
@@ -584,10 +585,10 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 			const int y = FMath::Clamp(top - (int)(depthMm / (g.cell * 10.f)), 0, g.size.y - 1);
 			return Hb.TemperatureAt(W, int3(x, y, z));
 		};
-		if (Hb.On) S += FString::Printf(TEXT("Raum %.1f °C   "), Hb.RoomTemperature());
-		S += FString::Printf(TEXT("Erde: oben %.1f °C, 3 cm %.1f °C, 8 cm %.1f °C\n"), TempAt(0.5f, 0.f), TempAt(0.5f, 30.f), TempAt(0.5f, 80.f));
-		S += FString::Printf(TEXT("3 cm tief: links %.1f °C, rechts %.1f °C (Wärmeseite %s)\n"), TempAt(0.05f, 30.f), TempAt(0.95f, 30.f),
-			HeatSideSign < 0.f ? TEXT("links") : TEXT("rechts"));
+		if (Hb.On) S += AE_FMT("Raum %.1f °C   ", "Room %.1f °C   ", Hb.RoomTemperature());
+		S += AE_FMT("Erde: oben %.1f °C, 3 cm %.1f °C, 8 cm %.1f °C\n", "Soil: top %.1f °C, 3 cm %.1f °C, 8 cm %.1f °C\n", TempAt(0.5f, 0.f), TempAt(0.5f, 30.f), TempAt(0.5f, 80.f));
+		S += AE_FMT("3 cm tief: links %.1f °C, rechts %.1f °C (Wärmeseite %s)\n", "3 cm deep: left %.1f °C, right %.1f °C (warm side %s)\n", TempAt(0.05f, 30.f), TempAt(0.95f, 30.f),
+			HeatSideSign < 0.f ? AE_STR("links", "left") : AE_STR("rechts", "right"));
 	}
 
 	if (Hb.On && Hb.Items.IsCreated())
@@ -596,39 +597,39 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 		const AntSim::HabitatItem& Wa = Hb.Item(AntSim::HabitatItem::Water);
 		const AntSim::HabitatItem& Pr = Hb.Item(AntSim::HabitatItem::Protein);
 		const AntSim::HabitatItem& Pl = Hb.Item(AntSim::HabitatItem::Plant);
-		S += FString::Printf(TEXT("Zuckerwasser %.1f µl, Wasser %.1f µl, Eiweiß %.2f mg%s\n"), Su.amount, Wa.amount, Pr.amount,
-			Su.endless ? TEXT(" (geht nie aus)") : TEXT(""));
-		S += FString::Printf(TEXT("Blattläuse %d, Honigtau bereit %.2f µl\n"), Hb.AphidCount(), Pl.amount);
+		S += AE_FMT("Zuckerwasser %.1f µl, Wasser %.1f µl, Eiweiß %.2f mg%s\n", "Sugar water %.1f µl, water %.1f µl, protein %.2f mg%s\n", Su.amount, Wa.amount, Pr.amount,
+			Su.endless ? AE_STR(" (geht nie aus)", " (never runs out)") : TEXT(""));
+		S += AE_FMT("Blattläuse %d, Honigtau bereit %.2f µl\n", "Aphids %d, honeydew ready %.2f µl\n", Hb.AphidCount(), Pl.amount);
 		if (Hb.Stats.IsCreated() && Hb.Stats.Length() >= AntSim::HabitatStat::Count)
 		{
 			// HabitatStat::Drinks zählt jeden Schluck je Rechenschritt, das sagt dem Nutzer nichts
-			S += FString::Printf(TEXT("Läuse gemolken %d×, gefressen %d, Beute geholt %d×\n"),
+			S += AE_FMT("Läuse gemolken %d×, gefressen %d, Beute geholt %d×\n", "Aphids milked %d×, eaten %d, prey collected %d×\n",
 				Hb.Stats[AntSim::HabitatStat::Taps], Hb.Stats[AntSim::HabitatStat::AphidsEaten], Hb.Stats[AntSim::HabitatStat::PreyCuts]);
 		}
 	}
 	else if (W.Motion.Food.Sources.IsCreated() && W.Motion.Food.Sources.Length() > 0)
 	{
-		S += FString::Printf(TEXT("Zuckerwasser %.0f µl (%.0f %%), Wasser und Eiweiß voll\n"), W.Motion.Food.Sources[0].w, Sugar.Fill * 100.f);
+		S += AE_FMT("Zuckerwasser %.0f µl (%.0f %%), Wasser und Eiweiß voll\n", "Sugar water %.0f µl (%.0f %%), water and protein full\n", W.Motion.Food.Sources[0].w, Sugar.Fill * 100.f);
 	}
 	if (A.TaskCount.IsCreated() && A.TaskCount.Length() > AntSim::Task::Asleep)
 	{
 		// Arbeitsteilung (Paket B): Ameisen je Aufgabe, nur belegte
-		static const TCHAR* TaskNames[AntSim::Task::Count] = {
-			TEXT("Ruhe"), TEXT("Königin pflegen"), TEXT("Brutpflege"), TEXT("Larven füttern"), TEXT("Brut tragen"),
-			TEXT("Schlupfhilfe"), TEXT("Futter weitergeben"), TEXT("Putzen"), TEXT("Graben"), TEXT("Schutt"),
-			TEXT("Bauen"), TEXT("Wache"), TEXT("Kundschaften"), TEXT("Sammeln"), TEXT("Läuse"), TEXT("Wasser") };
+		static const FAntText TaskNames[AntSim::Task::Count] = {
+			AE_TEXT("Ruhe", "resting"), AE_TEXT("Königin pflegen", "tending the queen"), AE_TEXT("Brutpflege", "brood care"), AE_TEXT("Larven füttern", "feeding larvae"), AE_TEXT("Brut tragen", "carrying brood"),
+			AE_TEXT("Schlupfhilfe", "helping callows emerge"), AE_TEXT("Futter weitergeben", "sharing food"), AE_TEXT("Putzen", "grooming"), AE_TEXT("Graben", "digging"), AE_TEXT("Schutt", "clearing debris"),
+			AE_TEXT("Bauen", "building"), AE_TEXT("Wache", "guarding"), AE_TEXT("Kundschaften", "scouting"), AE_TEXT("Sammeln", "foraging"), AE_TEXT("Läuse", "aphids"), AE_TEXT("Wasser", "water") };
 		FString Tasks;
 		for (int32 t = 0; t < AntSim::Task::Count; t++)
 		{
 			const int32 N = A.TaskCount[t];
 			if (N <= 0) continue;
 			if (!Tasks.IsEmpty()) Tasks += TEXT(", ");
-			Tasks += FString::Printf(TEXT("%s %d"), TaskNames[t], N);
-			if (t == 0 && A.TaskCount[AntSim::Task::Asleep] > 0) Tasks += FString::Printf(TEXT(" (%d schlafen)"), A.TaskCount[AntSim::Task::Asleep]);
+			Tasks += FString::Printf(TEXT("%s %d"), *TaskNames[t], N);
+			if (t == 0 && A.TaskCount[AntSim::Task::Asleep] > 0) Tasks += AE_FMT(" (%d schlafen)", " (%d asleep)", A.TaskCount[AntSim::Task::Asleep]);
 		}
-		if (!Tasks.IsEmpty()) S += TEXT("Aufgaben: ") + Tasks + TEXT("\n");
+		if (!Tasks.IsEmpty()) S += AE_STR("Aufgaben: ", "Tasks: ") + Tasks + TEXT("\n");
 	}
-	if (!LastKeeper.IsEmpty()) S += TEXT("Zuletzt: ") + LastKeeper;
+	if (!LastKeeper.IsEmpty()) S += AE_STR("Zuletzt: ", "Last: ") + LastKeeper;
 	CachedText = S;
 }
 
@@ -636,7 +637,7 @@ void UAntHabitatComponent::BuildText(const AntSim::SimWorld& W)
 
 FString UAntHabitatComponent::KeeperHelp()
 {
-	return TEXT(
+	return TEXT( // nur Konsole
 		"zucker [-1]         Zuckerwasser auffüllen (-1 = wegnehmen)\n"
 		"insekt [0|1|2]      Fruchtfliege / Mehlwurm-Stück / kleine Grille hinlegen (-1 = Eiweiß wegnehmen)\n"
 		"wasser [-1]         Wasserschale füllen und feuchte Seite gießen (-1 = Schale leeren)\n"
@@ -677,52 +678,52 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 		// Feste Umgebung der Simulation (Paket H): alle Eingriffe wirken dort
 		int Act = -1;
 		float V = Value;
-		if (A == TEXT("zucker")) { Act = KA::Sugar; Msg = V < 0.f ? TEXT("Zuckerwasser weggenommen.") : TEXT("Zuckerwasser aufgefüllt."); }
+		if (A == TEXT("zucker")) { Act = KA::Sugar; Msg = V < 0.f ? AE_STR("Zuckerwasser weggenommen.", "Sugar water removed.") : AE_STR("Zuckerwasser aufgefüllt.", "Sugar water refilled."); }
 		else if (A == TEXT("insekt"))
 		{
 			Act = KA::Insect;
-			Msg = V < 0.f ? TEXT("Eiweiß weggenommen.") : (V >= 2.f ? TEXT("Kleine Grille hingelegt.") : V >= 1.f ? TEXT("Mehlwurm-Stück hingelegt.") : TEXT("Fruchtfliege hingelegt."));
+			Msg = V < 0.f ? AE_STR("Eiweiß weggenommen.", "Protein removed.") : (V >= 2.f ? AE_STR("Kleine Grille hingelegt.", "Small cricket placed.") : V >= 1.f ? AE_STR("Mehlwurm-Stück hingelegt.", "Mealworm piece placed.") : AE_STR("Fruchtfliege hingelegt.", "Fruit fly placed."));
 		}
-		else if (A == TEXT("wasser") || A == TEXT("befeuchten")) { Act = KA::Water; if (A == TEXT("befeuchten")) V = 1.f; Msg = V < 0.f ? TEXT("Wasserschale geleert.") : TEXT("Wasser aufgefüllt, feuchte Seite gegossen."); }
-		else if (A == TEXT("heizen")) { Act = KA::Heat; Msg = V > 0.f ? FString::Printf(TEXT("Wärmeseite auf %.0f °C."), V) : FString(TEXT("Lampe heizt nicht mehr.")); }
-		else if (A == TEXT("raum")) { Act = KA::Room; Msg = FString::Printf(TEXT("Raum am Tag %.0f °C."), V); }
-		else if (A == TEXT("stoeren")) { Act = KA::Disturb; if (V <= 0.f) V = 1.f; Msg = TEXT("Geklopft: Alarm."); }
+		else if (A == TEXT("wasser") || A == TEXT("befeuchten")) { Act = KA::Water; if (A == TEXT("befeuchten")) V = 1.f; Msg = V < 0.f ? AE_STR("Wasserschale geleert.", "Water dish emptied.") : AE_STR("Wasser aufgefüllt, feuchte Seite gegossen.", "Water refilled, moist side watered."); }
+		else if (A == TEXT("heizen")) { Act = KA::Heat; Msg = V > 0.f ? AE_FMT("Wärmeseite auf %.0f °C.", "Warm side set to %.0f °C.", V) : FString(AE_STR("Lampe heizt nicht mehr.", "The lamp no longer heats.")); }
+		else if (A == TEXT("raum")) { Act = KA::Room; Msg = AE_FMT("Raum am Tag %.0f °C.", "Room set to %.0f °C by day.", V); }
+		else if (A == TEXT("stoeren")) { Act = KA::Disturb; if (V <= 0.f) V = 1.f; Msg = AE_STR("Geklopft: Alarm.", "Knocked: alarm."); }
 		else if (A == TEXT("winter") && W.Year.On)
 		{
 			// Mit Jahreslauf springt der Kalender auf den Beginn der Abkühlung
-			if (V > 0.f) { W.Year.StartWinter(W); Msg = TEXT("Winterruhe beginnt: der Raum kühlt ab."); }
-			else { W.Year.EndWinter(W); Msg = TEXT("Winterruhe beendet: es wird wieder warm."); }
+			if (V > 0.f) { W.Year.StartWinter(W); Msg = AE_STR("Winterruhe beginnt: der Raum kühlt ab.", "Hibernation begins: the room is cooling down."); }
+			else { W.Year.EndWinter(W); Msg = AE_STR("Winterruhe beendet: es wird wieder warm.", "Hibernation over: it is getting warm again."); }
 			LastKeeper = Msg;
 			return Msg;
 		}
 		else if (A == TEXT("vorspulen"))
 		{
-			if (!W.Year.On) { bOk = false; Msg = TEXT("Vorspulen braucht den Jahreslauf (year.yearOn = 1)."); }
-			else { const float D = V > 0.f ? V : 30.f; W.Year.FastForward(W, D); Msg = FString::Printf(TEXT("%.0f Kolonietage vorgespult."), D); }
+			if (!W.Year.On) { bOk = false; Msg = AE_STR("Vorspulen braucht den Jahreslauf (year.yearOn = 1).", "Skipping days needs the yearly cycle (year.yearOn = 1)."); }
+			else { const float D = V > 0.f ? V : 30.f; W.Year.FastForward(W, D); Msg = AE_FMT("%.0f Kolonietage vorgespult.", "Skipped %.0f colony days.", D); }
 			LastKeeper = Msg;
 			return Msg;
 		}
-		else if (A == TEXT("winter")) { Act = KA::Winter; Msg = V > 0.f ? FString::Printf(TEXT("Winterruhe für %.0f Tage."), V) : FString(TEXT("Winterruhe beendet.")); }
-		else if (A == TEXT("abfall")) { Act = KA::CleanWaste; Msg = TEXT("Abfall entfernt."); }
-		else if (A == TEXT("laeuse")) { Act = KA::Aphids; Msg = V > 0.f ? TEXT("Blattläuse auf die Pflanze gesetzt.") : TEXT("Blattläuse entfernt."); }
-		else if (A == TEXT("marienkaefer")) { Act = KA::Beetle; Msg = V > 0.f ? TEXT("Ein Marienkäfer fliegt an.") : TEXT("Marienkäfer verscheucht."); }
+		else if (A == TEXT("winter")) { Act = KA::Winter; Msg = V > 0.f ? AE_FMT("Winterruhe für %.0f Tage.", "Hibernation for %.0f days.", V) : FString(AE_STR("Winterruhe beendet.", "Hibernation ended.")); }
+		else if (A == TEXT("abfall")) { Act = KA::CleanWaste; Msg = AE_STR("Abfall entfernt.", "Waste removed."); }
+		else if (A == TEXT("laeuse")) { Act = KA::Aphids; Msg = V > 0.f ? AE_STR("Blattläuse auf die Pflanze gesetzt.", "Aphids placed on the plant.") : AE_STR("Blattläuse entfernt.", "Aphids removed."); }
+		else if (A == TEXT("marienkaefer")) { Act = KA::Beetle; Msg = V > 0.f ? AE_STR("Ein Marienkäfer fliegt an.", "A ladybug is flying in.") : AE_STR("Marienkäfer verscheucht.", "Ladybug chased away."); }
 		else if (A == TEXT("licht"))
 		{
 			Act = KA::Light;
 			V = (float)FMath::Clamp((int32)V, 0, 3);
-			Msg = FString::Printf(TEXT("Licht: %s."), LightName((int)V));
+			Msg = AE_FMT("Licht: %s.", "Light: %s.", LightName((int)V));
 		}
-		else if (A == TEXT("endlos")) { Act = KA::Endless; Msg = V > 0.f ? TEXT("Vorräte gehen nie aus.") : TEXT("Vorräte können ausgehen."); }
+		else if (A == TEXT("endlos")) { Act = KA::Endless; Msg = V > 0.f ? AE_STR("Vorräte gehen nie aus.", "Supplies never run out.") : AE_STR("Vorräte können ausgehen.", "Supplies can run out."); }
 
 		if (Act < 0)
 		{
 			bOk = false;
-			Msg = TEXT("Unbekannter Eingriff. Möglich:\n") + KeeperHelp();
+			Msg = AE_STR("Unbekannter Eingriff. Möglich:\n", "Unknown action. Available:\n") + KeeperHelp();
 		}
 		else if (!Hb.Keeper(Act, V))
 		{
 			bOk = false;
-			Msg = TEXT("Geht gerade nicht: ") + Msg;
+			Msg = AE_STR("Geht gerade nicht: ", "Not possible right now: ") + Msg;
 		}
 		LastKeeper = Msg;
 		return Msg;
@@ -734,26 +735,26 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 		if (W.Motion.Food.Sources.IsCreated() && W.Motion.Food.Sources.Length() > 0 && W.Motion.Food.Settings)
 		{
 			W.Motion.Food.Sources[0].w = Value < 0.f ? 0.f : W.Motion.Food.Settings->sourceVolume;
-			Msg = Value < 0.f ? FString(TEXT("Zuckerwasser weggenommen.")) : FString::Printf(TEXT("Zuckerwasser aufgefüllt (%.0f µl)."), W.Motion.Food.Settings->sourceVolume);
+			Msg = Value < 0.f ? FString(AE_STR("Zuckerwasser weggenommen.", "Sugar water removed.")) : AE_FMT("Zuckerwasser aufgefüllt (%.0f µl).", "Sugar water refilled (%.0f µl).", W.Motion.Food.Settings->sourceVolume);
 		}
-		else { bOk = false; Msg = TEXT("Keine Futterstelle: Ernährung ist aus."); }
+		else { bOk = false; Msg = AE_STR("Keine Futterstelle: Ernährung ist aus.", "No feeding site: nutrition is off."); }
 	}
 	else if (A == TEXT("wasser") || A == TEXT("befeuchten"))
 	{
 		const AntSim::GridInfo g = W.Soil.Grid;
 		const int32 x = FMath::Clamp((int32)(WaterDishPos.X * (g.WallHi(0) - 1)), 0, g.WallHi(0) - 1);
 		W.Soil.WaterAt(x, g.size.z / 2, 30, 0.6f);
-		Msg = TEXT("Boden gegossen.");
+		Msg = AE_STR("Boden gegossen.", "Soil watered.");
 	}
 	else if (A == TEXT("heizen"))
 	{
 		// AAntTerrarium::KeeperAction setzt dafür den Simulationswert tempMean
-		Msg = FString::Printf(TEXT("Erde auf im Mittel %.1f °C."), Value);
+		Msg = AE_FMT("Erde auf im Mittel %.1f °C.", "Soil set to %.1f °C on average.", Value);
 	}
 	else
 	{
 		bOk = false;
-		Msg = FString::Printf(TEXT("'%s' braucht die feste Umgebung (Simulationswert habitatOn = 1)."), *A);
+		Msg = AE_FMT("'%s' braucht die feste Umgebung (Simulationswert habitatOn = 1).", "'%s' needs the fixed environment (simulation value habitatOn = 1).", *A);
 	}
 	LastKeeper = Msg;
 	return Msg;
