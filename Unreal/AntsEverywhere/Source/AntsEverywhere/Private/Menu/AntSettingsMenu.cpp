@@ -114,7 +114,11 @@ public:
 			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("Zeitraffer", "Time lapse")), Str(AE_TEXT("Wie viel Rechenzeit die Kolonie je Bild bekommt.", "How much computing time the colony gets per frame.")), AntMenu::Choices(Budgets))]
 
 			+ SScrollBox::Slot().Padding(FMargin(0, 14, 0, 0)).HAlign(HAlign_Left)
-			[AntMenu::Button(Str(AE_TEXT("Grafik zurücksetzen", "Reset graphics")), [this] { Change([](UAntUserSettings& U) { U.ResetAll(); }); })];
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth()[AntMenu::Button(Str(AE_TEXT("Passend zu diesem PC einstellen", "Adjust to this PC")), [this] { if (S() && PC.IsValid()) S()->AutoDetect(PC->GetWorld()); })]
+				+ SHorizontalBox::Slot().AutoWidth()[AntMenu::Button(Str(AE_TEXT("Grafik zurücksetzen", "Reset graphics")), [this] { Change([](UAntUserSettings& U) { U.ResetAll(); }); })]
+			];
 	}
 
 	// Ton: Inhalt hier einsetzen und den Reiter in Construct einschalten.
