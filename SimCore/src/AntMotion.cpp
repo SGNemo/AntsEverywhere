@@ -817,6 +817,41 @@ namespace AntSim
         return best;
     }
 
+    void BodySettleJob::Execute(int i)
+    {
+        AntBody b = bodies[i];
+        const AntBody& o = prev[i];
+        const Ant& a = ants[i];
+        if (a.state == AntState::Unborn || b.init == 0 || o.init == 0) return;
+        float3 step = b.thorax - o.thorax;
+        if (math::lengthsq(step) > Jump * Jump) return;
+        if (math::lengthsq(step) + math::distancesq(b.head, o.head) + math::distancesq(b.gaster, o.gaster) < 1e-10f) return;
+        float s = b.scale > 0.0f ? b.scale : 1.0f;
+        bool moves = (gait[i].mode == GaitMode::Walk && gait[i].speed > 0.01f) || (b.act != FoodRole::None && b.act != FoodRole::Groomed);
+        if (moves && b.contactDist > Crowd * s) return; // freier Lauf bleibt, wie er ist
+        float f = 1.0f - math::exp(-(moves ? RateMoving : Rate) * dt);
+        // Wer läuft oder an die Partnerin heranrückt, kommt voran wie gewollt; nur zur Seite, hoch und zurück geht es träge
+        float3 ahead = moves ? b.heading * math::max(0.0f, math::dot(step, b.heading)) : float3::zero();
+        b.thorax = o.thorax + ahead + (step - ahead) * f;
+        float3 h1 = math::normalizesafe(b.head - (o.thorax + step), b.heading), h0 = math::normalizesafe(o.head - o.thorax, h1);
+        float3 g1 = math::normalizesafe(b.gaster - (o.thorax + step), -b.heading), g0 = math::normalizesafe(o.gaster - o.thorax, g1);
+        b.head = b.thorax + math::normalizesafe(math::lerp(h0, h1, f), h1) * (AntShape::HeadToThorax * s);
+        b.gaster = b.thorax + math::normalizesafe(math::lerp(g0, g1, f), g1) * (AntShape::ThoraxToGaster * s);
+
+        // Nie im Sand stehen bleiben (wie am Ende der Kollision)
+        bool queen = a.state == AntState::Queen;
+        BodyCollideJob soil;
+        soil.field = field;
+        BodyPart P[3];
+        float3 n;
+        BodyParts::Of(b, queen, P);
+        b.thorax += soil.SoilPush(P[1], n);
+        BodyParts::Of(b, queen, P);
+        b.head += soil.SoilPush(P[0], n);
+        b.gaster += soil.SoilPush(P[2], n) * (queen ? AntShape::ThoraxToGaster / 0.262f : 1.0f);
+        bodies[i] = b;
+    }
+
     void BodyCollideJob::Execute(int i)
     {
         AntBody b = src[i];
@@ -861,6 +896,7 @@ namespace AntSim
         BodyParts::Of(b, queen, P);
         float3 push[3] = { float3::zero(), float3::zero(), float3::zero() };
         float3 pushAnt[3] = { float3::zero(), float3::zero(), float3::zero() }; // nur der Anteil von anderen Ameisen
+        float most[3] = { 0.0f, 0.0f, 0.0f };
         float myReach[3];
         for (int k = 0; k < 3; k++) myReach[k] = P[k].r + 0.5f * math::distance(P[k].a, P[k].b);
         // Teil k gegen Form id (Anfang qa, Ende qb, Radius qr); Mitten-Abstand ist schon grob geprüft
@@ -890,6 +926,7 @@ namespace AntSim
             // genau übereinander: deterministisch zur Seite (nach Index)
             float3 dir = d > 1e-6f ? (pa - pb) / d : math::normalizesafe(math::cross(b.up, b.heading), float3(1, 0, 0)) * (id > i * 3 ? 1.0f : -1.0f);
             push[k] += dir * ov * w;
+            most[k] = math::max(most[k], ov * w);
             if (id < nAnts * 3) pushAnt[k] += dir * ov * w;
         };
         const float C = PartHashJob::CellSize;
@@ -997,6 +1034,14 @@ namespace AntSim
                 shape(id, qa, qb, qr);
                 test(k, id, qa, qb, qr);
             }
+
+        // Im Gedränge zieht jede Nachbarin einzeln: Die Summe schösse über das Ziel hinaus und das Tier spränge Bild für Bild
+        // hin und her. Deshalb höchstens so weit wie die tiefste einzelne Überlappung.
+        for (int k = 0; k < 3; k++)
+        {
+            float len = math::length(push[k]);
+            if (len > most[k] && len > 1e-6f) { float f = most[k] / len; push[k] *= f; pushAnt[k] *= f; }
+        }
 
         // Nicht in den Boden schieben lassen, dann ganz aus Sand und Glas
         float3 oldHeadDir = math::normalizesafe(b.head - b.thorax, b.heading);
@@ -1333,6 +1378,15 @@ namespace AntSim
             ScheduleParallel(cj, n, 32, it == 0 ? "BodyCollideJob (suchen)" : "BodyCollideJob");
             std::swap(Bodies, bodiesTmp);
         }
+
+        BodySettleJob sj;
+        sj.dt = dt;
+        sj.field = job.field;
+        sj.ants = colony->Ants;
+        sj.gait = Gait;
+        sj.prev = bodiesPrev;
+        sj.bodies = Bodies;
+        ScheduleParallel(sj, n, 64, "BodySettleJob");
     }
 
     void AntMotion::Dispose()

@@ -286,6 +286,23 @@ namespace AntSim
         static float BroodRadius(const Brood& br, float larvaSeconds);
     };
 
+    /// Körper im Gedränge setzen sich träge: Haften am Boden und Wegschieben im Gedränge ziehen sonst in jedem Bild
+    /// abwechselnd, und das Tier springt bis zu 1 mm hin und her (Ruhehaufen bei der Königin).
+    struct ANTSIM_API BodySettleJob
+    {
+        static constexpr float Rate = 5.0f;  // 1/s: so schnell folgt ein stehender Körper (Annahme, Zeitkonstante 0,2 s)
+        static constexpr float RateMoving = 12.0f; // 1/s: seitlich, hoch und zurück bei Laufenden im Gedränge (Annahme)
+        static constexpr float Crowd = 0.5f; // cm: so nah ist die nächste Nachbarin (Kopf zu Kopf) im Gedränge
+        static constexpr float Jump = 0.3f;  // cm: weiter weg = neu aufgestellt, nicht dämpfen
+        float dt = 0;
+        SoilField field;
+        NativeArray<Ant> ants;       // [ReadOnly]
+        NativeArray<AntGait> gait;   // [ReadOnly]
+        NativeArray<AntBody> prev;   // [ReadOnly] fertiges letztes Bild
+        NativeArray<AntBody> bodies;
+        void Execute(int i);
+    };
+
     /// Ein Durchlauf Körper-Kollision (Jacobi: alle lesen src, jede schreibt nur sich nach dst), wie bei
     /// Verlet-/Positions-Physik: Überlappungen mit Nachbarinnen werden je zur Hälfte aufgelöst, Brut und Sand/Glas
     /// ganz (Ameisen steigen über Brut). Danach Abstände Kopf–Brust–Hinterleib wiederherstellen. Im letzten Durchlauf

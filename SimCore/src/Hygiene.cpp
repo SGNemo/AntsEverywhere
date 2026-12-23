@@ -114,17 +114,38 @@ namespace AntSim
         // die Schleife unten nicht ändert: vorab auf allen Kernen (gleiches Ergebnis, die Suche war der teuerste Teil)
         int n = ants.Length();
         meetBest.assign((size_t)n, -1);
+        // Lagen von jetzt in der Reihenfolge des Nachbarn-Gitters: die Suche liest fortlaufenden Speicher (Ungeborene: -1)
+        struct Spot { int3 cell; int ant; };
+        static thread_local std::vector<Spot> spots;
+        spots.resize(nearby.items.size());
+        for (size_t s2 = 0; s2 < spots.size(); s2++)
+        {
+            int j = nearby.items[s2];
+            spots[s2] = Spot{ ants[j].cell, ants[j].state == AntState::Unborn ? -1 : j };
+        }
+        const Spot* at = spots.data();
         auto search = [&](int begin, int end) {
             for (int i = begin; i < end; i++)
             {
                 if (ants[i].state == AntState::Unborn || w.Motion.Gait[i].mode != GaitMode::Meet || prevMode[i] == GaitMode::Meet) continue;
+                // Reihenfolge wie AntGrid::Near; ab Abstand 0 kann keine nähere mehr kommen (bei Gleichstand gilt die erste)
                 int best = -1, bestD = 4;
-                int3 c = ants[i].cell;
-                nearby.Near(c, [&](int j) {
-                    if (j == i || ants[j].state == AntState::Unborn) return;
-                    int d = math::cmax(math::abs(ants[j].cell - c));
-                    if (d < bestD) { bestD = d; best = j; }
-                });
+                int3 c = ants[i].cell, q0 = c / CrowdGrid::Cell;
+                const int3 size = nearby.grid.size;
+                for (int nb = 0; nb < 27 && bestD > 0; nb++)
+                {
+                    int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
+                    if (math::any(q < 0) || math::any(q >= size)) continue;
+                    int k = q.x + size.x * (q.y + size.y * q.z);
+                    for (int m = nearby.start[(size_t)k]; m < nearby.start[(size_t)k + 1]; m++)
+                    {
+                        const Spot& o = at[m];
+                        int d = math::cmax(math::abs(o.cell - c));
+                        if (d >= bestD || o.ant < 0 || o.ant == i) continue;
+                        bestD = d; best = o.ant;
+                        if (d == 0) break;
+                    }
+                }
                 meetBest[(size_t)i] = best;
             }
         };
@@ -387,16 +408,21 @@ namespace AntSim
                     it.cell = c;
                     bool surface = walk.AtSurface(c);
                     float4 m = w.Ants.Midden[0];
-                    float2 fromNest = float2((c - w.Ants.NestEntrance).xz());
+                    int3 door = w.Ants.Doors().Near(w.Soil.Grid, c);
+                    float2 fromNest = float2((c - door).xz());
                     bool farOut = math::length(fromNest) >= w.Ants.p.middenMinDist;
+                    // Der Haufen ist der Mittelwert der abgelegten Leichen. Liegen sie rund um den Eingang verstreut, fällt er zu nah an
+                    // den Eingang, wo nichts abgelegt werden darf: dann zählt er nicht (sonst irrt sie dort, bis sie vertrocknet)
+                    bool pile = m.w > 0.0f && math::length((m.xyz() - float3(door)).xz()) >= w.Ants.p.middenMinDist;
                     // draußen: zum Abfallhaufen, gibt es noch keinen, weg vom Eingang
-                    if (surface && m.w > 0.0f) { o.walk = OrderWalk::Point; o.target = int3(m.xyz()); }
-                    else if (surface && !farOut) { o.walk = OrderWalk::Away; o.target = w.Ants.NestEntrance; }
+                    if (surface && pile) { o.walk = OrderWalk::Point; o.target = int3(m.xyz()); }
+                    else if (surface && !farOut) { o.walk = OrderWalk::Away; o.target = door; }
                     else if (surface) o.walk = OrderWalk::Wander;
                     else { o.walk = OrderWalk::Field; o.field = OrderField::Out; }
-                    bool onPile = m.w > 0.0f && math::length((float3(c) - m.xyz()).xz()) < 6.0f;
-                    float drop = !surface || !farOut ? 0.0f : onPile ? 0.5f : m.w > 0.0f ? 0.0f : 0.1f;
+                    bool onPile = pile && math::length((float3(c) - m.xyz()).xz()) < 6.0f;
+                    float drop = !surface || !farOut ? 0.0f : onPile ? 0.5f : pile ? 0.0f : 0.1f;
                     if (o.time > 900.0f) drop = 0.2f; // Weg nicht gefunden
+                    if (surface && w.Bio[i].water < w.Ants.Settings->foraging.thirst) drop = 1.0f; // Durst geht vor: ablegen und trinken gehen
                     if (drop > 0.0f && !walk.Air(c + int3(0, -1, 0)) && rng.NextFloat() < drop * sec)
                     {
                         it.carrier = 0;
