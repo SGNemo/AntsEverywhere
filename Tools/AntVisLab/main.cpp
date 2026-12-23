@@ -302,7 +302,7 @@ namespace
         return 0;
     }
 
-    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; bool noGrow = false; };
+    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; bool noGrow = false; bool beetle = false; };
 
     Opt Parse(int argc, char** argv, int start)
     {
@@ -318,6 +318,7 @@ namespace
             else if (a == "--detail-dist") o.detailDist = std::stof(next());
             else if (a == "--max-detailed") o.maxDetailed = std::stoi(next());
             else if (a == "--no-grow") o.noGrow = true; // alle Ameisen-Plätze von Anfang an erwachsen (wie ant.bench)
+            else if (a == "--kaefer") o.beetle = true; // Marienkäfer rufen und warten, bis Ameisen an ihm sind (Ansicht "marienkaefer")
             else if (a == "--year") o.year = true; // Lebenslauf (Paket J) an: Geflügelte, Brut nach Wärmesumme
             else if (o.out.empty() && a[0] != '-') o.out = a;
             else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); std::exit(2); }
@@ -340,6 +341,16 @@ namespace
         for (long long k = 0; k < ticks; k += 200) w.Step((int)std::min<long long>(200, ticks - k));
         double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         std::printf("Kolonie: %.0f min in %.1f s simuliert, %d Ameisen-Plätze\n", o.minutes, secs, w.Ants.Ants.Length());
+
+        if (o.beetle)
+        {
+            w.Habitat.Keeper(AntSim::KeeperAction::Beetle, 1.0f);
+            int s1 = 0;
+            for (; s1 < 1800 && !(w.Habitat.Ladybird.OnPlant() && (w.Habitat.Ladybird.attackers > 0 || w.Habitat.LadybirdBody.eat > 0.9f)); s1++)
+            { w.Step((int)std::lround(1.0f / AntSim::SimWorld::TickSeconds)); }
+            const auto& lb = w.Habitat.LadybirdBody;
+            std::printf("Marienkäfer: nach %d s Zustand %d, Ameisen daran %d, fressen %.2f, geduckt %.2f, init %d\n", s1, (int)w.Habitat.Ladybird.state, (int)w.Habitat.Ladybird.attackers, lb.eat, lb.duck, (int)lb.init);
+        }
 
         const AntSim::GridInfo& g = w.Soil.Grid;
         // Kamera: dichteste Stelle an der vorderen Scheibe (Ameisen bis 4 mm hinter dem Glas)
@@ -696,6 +707,13 @@ namespace
             { "scheibe_nah", target + float3(0.05f, 0.12f, -1.1f), target, 35.0f, 1600, 1000 },
             { "terrarium", float3(0.0f, g.size.y * g.cell * 0.55f, g.origin.z - 26.0f), float3(0.0f, g.size.y * g.cell * 0.4f, 0.0f), 40.0f, 1600, 1100 },
         };
+        if (o.beetle && w.Habitat.LadybirdBody.init)
+        {
+            const auto& lb = w.Habitat.LadybirdBody;
+            const float3 c = lb.feet + lb.up * 0.12f, sd = AntSim::math::normalizesafe(AntSim::math::cross(lb.up, lb.fwd), float3(1, 0, 0));
+            v.push_back({ "marienkaefer", c + lb.up * 1.1f + sd * 1.3f + lb.fwd * 0.6f, c, 38.0f, 1400, 1000 });
+            v.push_back({ "marienkaefer_seite", c + sd * 1.6f + lb.up * 0.1f, c, 38.0f, 1400, 1000 });
+        }
         if (w.Year.On) v.push_back({ "gefluegelte", sexualAt + float3(0.3f, 0.35f, -1.1f), sexualAt + float3(0.3f, 0.0f, 0.0f), 38.0f, 1400, 1000 });
         // Umgebung (Paket H): Blattläuse an der Pflanze, Beute auf dem Teller
         {
