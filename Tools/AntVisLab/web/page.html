@@ -53,7 +53,7 @@ try {
     };
     return mat;
   }
-  const antMaterial = () => fromUnreal(new THREE.MeshPhysicalMaterial({ clearcoat: 0.18, clearcoatRoughness: 0.22, ior: 1.56 }), hlsl.cuticle, '');
+  const antMaterial = () => fromUnreal(new THREE.MeshPhysicalMaterial({ ior: 1.5 }), hlsl.cuticle, '');
   // Durchscheinen angenähert: ein Teil der Farbe unter der Oberfläche kommt als weiches Licht dazu
   const broodMaterial = () => fromUnreal(new THREE.MeshPhysicalMaterial({}), hlsl.brood, 'diffuseColor.rgb += su * (1.0 - ss) * 0.15;');
   const honeyMat = new THREE.MeshPhysicalMaterial({ color: lin(0.95, 0.55, 0.12), roughness: 0.04, transmission: 0.85, thickness: 0.05, ior: 1.49,
@@ -68,8 +68,8 @@ try {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;')
         .replace('#include <color_fragment>', `#include <color_fragment>
-          diffuseColor.rgb = mix(vec3(0.10, 0.10, 0.105), vec3(0.05, 0.035, 0.02), vMask.r);
-          diffuseColor.a = mix(0.14, 0.8, vMask.r);`);
+          diffuseColor.rgb = mix(vec3(0.13, 0.115, 0.095), vec3(0.055, 0.032, 0.016), vMask.r);
+          diffuseColor.a = mix(0.07, 0.55, vMask.r);`);
     };
     return mat;
   }

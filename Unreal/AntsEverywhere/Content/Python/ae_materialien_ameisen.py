@@ -68,28 +68,34 @@ float3 r = q * dichte + D2 * 31.0;
 RAUSCHEN
 float3 hang = steig * 0.00034 * saturate(1.4 - px / 0.0030) * (1.0 - haar) * (1.0 - auge);
 
-// Mikroskulptur: flaches Netz aus Zellen quer zum Körper (28 µm), Facetten der Augen (17 µm)
-float zelle = lerp(0.0028, 0.0017, auge);
-float nah = saturate(1.5 - px / (zelle * 0.28)) * (1.0 - haar);
+// Anliegende Behaarung (Pubeszenz): kurze Härchen dicht am Panzer, nach hinten gestrichen (60 x 13 µm Raster), dazu die Facetten der
+// Augen (17 µm). Die Härchen brechen den Glanz in feine Striche auf; ohne sie sieht der Panzer nach glattem Plastik aus.
+float nah = saturate(1.5 - px / lerp(0.0007, 0.0005, auge)) * (1.0 - haar), strich = 0.0;
+float dicht = lerp(0.62, 1.0, saturate(gross * 1.5 - 0.25)) * (1.0 - 0.5 * VR); // stellenweise abgerieben
 if (nah > 0.01)
 {
-    float3 ma = lerp(float3(1.9, 1.0, 1.0), float3(1.0, 1.0, 1.0), auge) / zelle;
-    float3 z = q * ma, z0 = floor(z - 0.5), g1 = float3(0.0, 0.0, 0.0), g2 = float3(0.0, 0.0, 0.0);
-    float d1 = 9.0, d2 = 9.0;
+    float3 ma = lerp(float3(165.0, 770.0, 770.0), float3(588.0, 588.0, 588.0), auge);
+    // leicht verwirbelt, sonst liegen alle Härchen parallel wie gebürstetes Metall
+    float3 wirbel = float3(0.0, sin(q.x * 95.0 + q.z * 60.0 + D2 * 9.0), sin(q.x * 80.0 - q.y * 70.0 + 2.0)) * 0.0016 * (1.0 - auge);
+    float3 z = (q + wirbel) * ma, z0 = floor(z - 0.5), g1 = float3(0.0, 0.0, 0.0);
+    float d1 = 9.0;
     for (int m = 0; m < 8; m++)
     {
         float3 e = z0 + float3(float(m & 1), float((m >> 1) & 1), float((m >> 2) & 1));
         float3 h = frac(sin(float3(dot(e, float3(127.1, 311.7, 74.7)), dot(e, float3(269.5, 183.3, 246.1)), dot(e, float3(113.5, 271.9, 124.6)))) * 43758.55);
         float3 v = z - (e + 0.5 + (h - 0.5) * lerp(0.8, 0.2, auge));
         float d = max(length(v), 0.0001);
-        if (d < d1) { d2 = d1; g2 = g1; d1 = d; g1 = v / d; }
-        else if (d < d2) { d2 = d; g2 = v / d; }
+        if (d < d1) { d1 = d; g1 = v / d; }
     }
-    // Netz: flache Zellen mit Rinnen dazwischen; Auge: jede Zelle eine kleine Linse
-    float rinne = saturate((d2 - d1) / 0.45);
-    float3 netz = (g2 - g1) * 6.0 * rinne * (1.0 - rinne) / 0.45 * 0.000024;
+    // Härchen: schmaler Rücken um die Mitte der Zelle; Auge: jede Zelle eine kleine Linse
+    // wo die Fläche nach vorne oder hinten zeigt, sähe man die Härchen nur als Punkte: dort zurücknehmen
+    float3 fl = cross(ddx(q), ddy(q));
+    dicht *= 1.0 - 0.8 * smoothstep(0.35, 0.95, fl.x * fl.x / max(dot(fl, fl), 1e-24)) * (1.0 - VA);
+    float w = saturate((0.52 - d1) / 0.40);
+    strich = w * w * (3.0 - 2.0 * w) * dicht * (1.0 - auge);
+    float3 rueck = -6.0 * w * (1.0 - w) / 0.40 * g1 * 0.00013 * dicht;
     float3 linse = -2.0 * d1 * g1 * 0.00016;
-    hang += nah * lerp(netz, linse, auge) * ma;
+    hang += nah * lerp(rueck, linse, auge) * ma;
 }
 RELIEF
 float3 body = float3(0.0085, 0.0056, 0.0043) * lerp(0.7, 1.7, gross);
@@ -106,12 +112,18 @@ c = lerp(c, float3(0.15, 0.112, 0.074), haar);            // Borsten und Flaum: 
 float male = saturate(1.0 - abs(D3 - 2.0) * 4.0), foreign = saturate(1.0 - abs(D3 - 3.0) * 4.0);
 c = lerp(c, c * float3(0.75, 0.75, 0.8), male);
 c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - auge));
-// feine anliegende Behaarung (Pubeszenz): nur ein Hauch Schimmer bei streifendem Blick
-c += float3(0.016, 0.013, 0.010) * Fr * (1.0 - auge) * (1.0 - haar);
-Rough = lerp(0.27 + 0.24 * gross, 0.12, auge);
+// Behaarung: seidig graubraun; von weitem (nah = 0) der Mittelwert der Härchen. Bei streifendem Blick liegen sie dichter und schimmern
+float frei = (1.0 - auge) * (1.0 - haar), flaum = lerp(0.30 * dicht, strich, nah) * frei;
+c = lerp(c, max(c * 1.4, float3(0.070, 0.056, 0.041) * lerp(1.0, 1.25, VA)), flaum * lerp(0.42, 0.85, Fr) * (1.0 - 0.5 * D0));
+// Staub in Nähten und Falten, fleckig
+float staub = saturate(VR * 1.2) * saturate(gross * 2.2 - 0.8) * frei;
+c = lerp(c, float3(0.13, 0.105, 0.075), staub * 0.35);
+Rough = lerp(0.40 + 0.20 * gross, 0.16, auge);
+Rough = lerp(Rough, 0.50, flaum * nah);
+Rough = lerp(Rough, 0.80, staub);
 Rough = lerp(Rough, 0.62, haar);
-Rough = lerp(Rough, 0.55, male * (1.0 - auge));
-Rough = saturate(Rough + 0.10 * saturate(px / 0.0012 - 0.4) * (1.0 - auge) * (1.0 - haar)); // weiter weg wirkt das Netz als Rauheit
+Rough = lerp(Rough, 0.60, male * (1.0 - auge));
+Rough = saturate(Rough + 0.12 * (1.0 - nah) * frei); // weiter weg wirkt die Behaarung als Rauheit
 // Röntgen-Ansicht (Erde ausgeblendet): hellgrau, Jungtiere gelblich, kaum selbstleuchtend
 if (X > 0.5)
 {
@@ -241,6 +253,9 @@ def _inputs(h, m, cu, x0, with_fresnel):
         fr = h["expr"](m, unreal.MaterialExpressionFresnel, x0, 350)
         h["setp"](fr, "exponent", 3.0)
         h["setp"](fr, "base_reflect_fraction", 0.0)
+        # glatte Normale: die Normale des Materials kommt aus demselben Knoten, das wäre ein Kreis
+        if not MEL.connect_material_expressions(h["expr"](m, unreal.MaterialExpressionVertexNormalWS, x0 - 250, 350), "", fr, "Normal"):
+            h["warn"]("Ameisen-Material: Fresnel ohne glatte Normale")
         MEL.connect_material_expressions(fr, "", cu, "Fr")
 
 
@@ -255,7 +270,6 @@ def _xray(h, m, cu):
 def cuticle_material(h):
     m = h["new_material"]("M_AmeisePanzer")
     h["setp"](m, "used_with_instanced_static_meshes", True)
-    h["setp"](m, "shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
     cu = h["expr"](m, unreal.MaterialExpressionCustom, -350, 0)
     cu.set_editor_property("code", _code(CUTICLE_HLSL))
     cu.set_editor_property("description", "Ameisen-Panzer (Lasius niger)")
@@ -269,13 +283,7 @@ def cuticle_material(h):
     _xray(h, m, cu)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.6, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
-    # Klarlack: dünne, leicht glänzende Wachsschicht über dem matten Panzer
-    try:
-        MEL.connect_material_property(h["const1"](m, 0.18, -350, 330), "", unreal.MaterialProperty.MP_CUSTOM_DATA0)
-        MEL.connect_material_property(h["const1"](m, 0.22, -350, 410), "", unreal.MaterialProperty.MP_CUSTOM_DATA1)
-    except Exception as e:  # noqa: BLE001
-        h["warn"]("Klarlack nicht gesetzt: %s" % e)
+    MEL.connect_material_property(h["const1"](m, 0.5, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
     return h["finish"](m)
 
 
@@ -337,7 +345,7 @@ def honey_material(h):
 WING_HLSL = r"""
 // Flügel der Geschlechtstiere: glasklar mit Rauchstich, Adern (VR) braun. U = (quer 0 Vorderrand..1, längs 0 Gelenk..1)
 // D1 = wie stark der Flügel in der Tiefenunschärfe verblasst (Unreal zeichnet Durchsichtiges erst danach)
-float3 c = lerp(float3(0.13, 0.115, 0.095), float3(0.05, 0.035, 0.02), VR);
+float3 c = lerp(float3(0.13, 0.115, 0.095), float3(0.055, 0.032, 0.016), VR);
 Opac = lerp(0.07, 0.55, VR) * (1.0 - D1);
 Rau = 0.4;
 Spec = 0.25;

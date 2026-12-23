@@ -942,43 +942,82 @@ namespace AntVis
 
     static void MK_WingsShape(MeshData& md, int detail)
     {
-        // Flügel einer Seite in Ruhe (zurückgelegt): flach in der x/z-Ebene, Gelenk im Ursprung, nach hinten (−z).
-        // Vorderrand (Costa, Ader) liegt außen (+x), der Hinterrand reicht über die Mittellinie (−x), so dass sich
-        // linker und rechter Flügel über dem Hinterleib überdecken wie bei echten Geschlechtstieren.
-        // Vorderflügel Länge 1, Hinterflügel 0,7 darunter. Eine Lage: das Material ist beidseitig (two-sided).
-        auto wing = [&](float len, float width, float y)
+        // Flügel einer Seite in Ruhe (zurückgelegt), Umriss und Adern wie die Film-Ameisen (Tools/IntroLab/kino/ameise.py,
+        // fluegel()): eine Kubitalzelle, dunkler Randfleck. Gelenk im Ursprung, nach hinten (−z), Vorderrand außen (+x). Der
+        // Hinterflügel liegt darunter. Eine Lage: das Material ist beidseitig. Punkte unten: (Länge, Seite).
+        using Line = std::vector<float2>;
+        auto along = [](const Line& l, float t) // weiche Kurve durch die Punkte (Catmull-Rom), t 0..1 über alle Punkte
         {
-            const int nl = detail == 0 ? 14 : 6, nw = detail == 0 ? 5 : 2;
-            for (int face = 0; face < 1; face++)
+            const int n = (int)l.size();
+            const float x = m::saturate(t) * (float)(n - 1);
+            const int i = m::min((int)x, n - 2);
+            const float f = x - (float)i;
+            const float2 p1 = l[(size_t)i], p2 = l[(size_t)i + 1];
+            const float2 p0 = i > 0 ? l[(size_t)i - 1] : p1 * 2.0f - p2, p3 = i + 2 < n ? l[(size_t)i + 2] : p2 * 2.0f - p1;
+            return (p1 * 2.0f + (p2 - p0) * f + (p0 * 2.0f - p1 * 5.0f + p2 * 4.0f - p3) * (f * f) + (p1 * 3.0f - p0 - p2 * 3.0f + p3) * (f * f * f)) * 0.5f;
+        };
+        auto wing = [&](const Line& front, const Line& rear, const std::vector<std::pair<Line, float>>& veins, float y0)
+        {
+            auto wave = [&](float2 p) { return y0 + 0.0045f * std::sin(p.y * 52.0f + p.x * 5.0f) * MK_Smooth(0.0f, 0.25f, p.x) + 0.020f * p.x * p.x; }; // Haut leicht gewellt
+            const int nl = detail == 0 ? 26 : 8, nw = detail == 0 ? 9 : 3;
+            const uint32_t base = (uint32_t)md.pos.size();
+            for (int i = 0; i <= nl; i++)
             {
-                uint32_t base = (uint32_t)md.pos.size();
-                for (int i = 0; i <= nl; i++)
+                const float t = (float)i / (float)nl;
+                const float2 a = along(front, t), b = along(rear, t);
+                for (int j = 0; j <= nw; j++)
                 {
-                    float t = (float)i / nl;
-                    // Umriss: schmal am Gelenk, breit hinten, abgerundete Spitze
-                    float w = width * std::sqrt(m::max(0.0f, std::sin(MK_Pi * m::min(1.0f, 0.15f + 0.85f * t)))) * (0.4f + 0.6f * std::sqrt(t));
-                    for (int j = 0; j <= nw; j++)
+                    const float v = (float)j / (float)nw;
+                    const float2 p = a + (b - a) * v;
+                    md.Add(float3(p.y, wave(p), -p.x), float2(v, t), MK_Mask(0, 0, 0, 0));
+                }
+            }
+            const uint32_t row = (uint32_t)nw + 1u;
+            for (int i = 0; i < nl; i++)
+                for (int j = 0; j < nw; j++)
+                {
+                    const uint32_t a0 = base + (uint32_t)i * row + (uint32_t)j, a1 = a0 + 1u, b0 = a0 + row, b1 = b0 + 1u;
+                    md.Tri(a0, a1, b0); md.Tri(a1, b1, b0);
+                }
+            // Adern: schmale Bänder knapp über der Haut, zum Ende hin dünner
+            for (const auto& vein : veins)
+            {
+                const int ns = detail == 0 ? (int)vein.first.size() * 5 : (int)vein.first.size();
+                const uint32_t v0 = (uint32_t)md.pos.size();
+                for (int i = 0; i <= ns; i++)
+                {
+                    const float t = (float)i / (float)ns, h = 0.02f;
+                    const float2 p = along(vein.first, t), q = along(vein.first, m::min(1.0f, t + h)) - along(vein.first, m::max(0.0f, t - h));
+                    const float l = m::max(std::sqrt(q.x * q.x + q.y * q.y), 1e-6f);
+                    const float2 side = float2(-q.y, q.x) * (vein.second * (1.0f - 0.45f * t) / l);
+                    for (int k = -1; k <= 1; k += 2)
                     {
-                        float v = (float)j / nw;
-                        float x = 0.07f * t + 0.03f - w * v;
-                        float z = -len * t + 0.06f * len * v * t;
-                        // Adern: Vorderrand, eine Längsader, eine Querader
-                        float vein = m::max(MK_Smooth(0.12f, 0.0f, v), m::max(MK_Smooth(0.08f, 0.0f, std::fabs(v - 0.45f)) * MK_Smooth(0.85f, 0.6f, t), MK_Smooth(0.05f, 0.0f, std::fabs(t - 0.45f)) * 0.8f));
-                        md.Add(float3(x, y, z), float2(v, t), MK_Mask(vein, 0, 0, 0));
+                        const float2 r = p + side * (float)k;
+                        md.Add(float3(r.y, wave(p) + 0.0012f, -r.x), float2((float)k, t), MK_Mask(1, 0, 0, 0));
                     }
                 }
-                const int row = nw + 1;
-                for (int i = 0; i < nl; i++)
-                    for (int j = 0; j < nw; j++)
-                    {
-                        uint32_t a0 = base + i * row + j, a1 = a0 + 1, b0 = a0 + row, b1 = b0 + 1;
-                        if (face == 0) { md.Tri(a0, a1, b0); md.Tri(a1, b1, b0); }
-                        else { md.Tri(a0, b0, a1); md.Tri(a1, b0, b1); }
-                    }
+                for (int i = 0; i < ns; i++)
+                {
+                    const uint32_t q = v0 + (uint32_t)i * 2u;
+                    md.Tri(q, q + 2u, q + 1u); md.Tri(q + 1u, q + 2u, q + 3u);
+                }
             }
         };
-        wing(1.0f, 0.30f, 0.01f);
-        wing(0.72f, 0.20f, -0.01f);
+        wing({ { 0, -.02f }, { .12f, -.045f }, { .30f, -.085f }, { .48f, -.120f }, { .62f, -.150f }, { .70f, -.195f }, { .69f, -.250f } },
+             { { 0, -.035f }, { .06f, -.070f }, { .18f, -.170f }, { .32f, -.265f }, { .46f, -.310f }, { .60f, -.300f }, { .685f, -.255f } },
+             { { { { 0, -.024f }, { .15f, -.055f }, { .34f, -.098f }, { .50f, -.132f }, { .66f, -.170f } }, .0030f },
+               { { { .02f, -.030f }, { .16f, -.090f }, { .30f, -.150f }, { .44f, -.205f }, { .60f, -.262f } }, .0025f },
+               { { { .34f, -.098f }, { .36f, -.172f } }, .0020f }, { { { .16f, -.090f }, { .28f, -.200f }, { .36f, -.262f } }, .0020f } }, -0.012f);
+        wing({ { 0, 0 }, { .10f, .035f }, { .30f, .058f }, { .52f, .066f }, { .72f, .068f }, { .86f, .056f }, { .95f, .020f }, { 1.0f, -.045f } },
+             { { 0, -.012f }, { .12f, -.060f }, { .28f, -.150f }, { .45f, -.225f }, { .62f, -.255f }, { .80f, -.235f }, { .93f, -.180f }, { .998f, -.060f } },
+             { { { { 0, 0 }, { .10f, .033f }, { .30f, .055f }, { .50f, .062f } }, .0052f }, { { { 0, -.004f }, { .15f, .018f }, { .33f, .034f }, { .50f, .054f } }, .0048f },
+               { { { .50f, .058f }, { .60f, .060f }, { .72f, .062f }, { .86f, .052f }, { .94f, .024f } }, .0030f },
+               { { { 0, -.010f }, { .16f, -.016f }, { .29f, -.036f }, { .42f, -.062f }, { .60f, -.085f }, { .80f, -.110f }, { .97f, -.128f } }, .0033f },
+               { { { .31f, .031f }, { .335f, -.045f } }, .0030f }, { { { .335f, -.045f }, { .44f, -.036f }, { .56f, .020f }, { .575f, .050f } }, .0030f },
+               { { { .44f, -.036f }, { .60f, -.024f }, { .78f, .010f }, { .90f, .044f } }, .0029f }, { { { .60f, -.024f }, { .62f, -.088f } }, .0024f },
+               { { { .02f, -.014f }, { .14f, -.044f }, { .27f, -.090f }, { .40f, -.140f }, { .50f, -.200f } }, .0029f }, { { { .22f, -.022f }, { .235f, -.076f } }, .0024f },
+               { { { .42f, -.062f }, { .52f, -.140f }, { .60f, -.215f } }, .0021f },
+               { { { .475f, .055f }, { .52f, .052f }, { .565f, .050f }, { .605f, .056f } }, .0125f } }, 0.012f); // zuletzt: Randfleck (Pterostigma)
     }
 
     // ------------------------------------------------------------------ öffentlich

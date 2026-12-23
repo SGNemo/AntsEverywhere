@@ -392,7 +392,7 @@ namespace AntVis
                 f.antsMid++;
             }
             if (a.winged && a.dist < ps.farDistance)
-                AddWings(f, b.thorax + up * (queen ? 0.060f : 0.045f) * s - axis * 0.03f * s, axis, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
+                AddWings(f, b.thorax + up * (queen ? 0.041f : 0.034f) * s - axis * 0.005f * s, axis, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
         }
         else
         {
@@ -565,7 +565,7 @@ namespace AntVis
                 AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(0.043f * s), data);
             }
             if (a.winged)
-                AddWings(f, b.thorax + up * (queen ? 0.060f : 0.045f) * s - fwdG * 0.03f * s, fwdG, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
+                AddWings(f, b.thorax + up * (queen ? 0.041f : 0.034f) * s - fwdG * 0.005f * s, fwdG, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
         }
 
         // Last zwischen den Mandibeln
