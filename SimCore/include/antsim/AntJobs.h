@@ -200,6 +200,8 @@ namespace AntSim
         void Arrive(Ant& a, AntIntent& intent, bool nurse, bool callow, bool feeder = false, int self = -1);
         /// Arbeitsteilung (TaskAlloc.cpp): Aufgabe beenden/wählen, schlafen/aufwachen. Etwa 1× je s je Ameise.
         void ChooseTask(Ant& a, int i, bool callow);
+        /// Zu heiß hier und anderswo kühler? cool = Richtung ins Kühle × Stärke 0..1. Überall gleich heiß: false, Flucht hilft nicht.
+        bool IsHot(int3 cell, float3& cool) const;
         bool IsCold(int3 cell) const;
         bool AtWall(int3 c);
         void QueenSleep(Ant& a, int i, bool moving);

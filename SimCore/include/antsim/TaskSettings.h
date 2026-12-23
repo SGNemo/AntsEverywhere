@@ -47,6 +47,9 @@ namespace AntSim
         float relayMinutes = 10.0f;       // so lange (min Verhaltenszeit) nach der Heimkehr ruft eine Volle Abnehmerinnen
         float relayEmpty = 0.3f;          // nur wer weniger als diesen Anteil im Kropf hat, nimmt ab; mit mehr trägt sie weiter zur Brut
         float coldCluster = 10.0f;        // unter dieser Temperatur (°C) keine Aufgaben: Traube in der Tiefe
+        // Hitze: 30 und 35 °C überstehen Arbeiterinnen eine Stunde ohne Tote, bei 40 °C sterben die ersten nach 10 min (da Silva 2026)
+        float fleeHeat = 35.0f;           // darüber lässt sie alles liegen und läuft dorthin, wo es kühler ist (Annahme zwischen 35 und 40), 0 = aus
+        float fleePull = 4.0f;            // wie straff sie das tut, voll ab 3 °C darüber (Annahme)
         // Sammeln/Kundschaften als Anteil der Kolonie (bis Paket I seine Reize liefert)
         float forageShare = 0.08f;        // satte Kolonie: so viele Arbeiterinnen draußen suchen/sammeln
         float forageHunger = 0.25f;       // ... plus so viel × Hunger der Kolonie

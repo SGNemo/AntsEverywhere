@@ -592,6 +592,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.relayMinutes") { ants.tasks.relayMinutes = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.relayEmpty") { ants.tasks.relayEmpty = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.coldCluster") { ants.tasks.coldCluster = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.fleeHeat") { ants.tasks.fleeHeat = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.fleePull") { ants.tasks.fleePull = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.forageShare") { ants.tasks.forageShare = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.forageHunger") { ants.tasks.forageHunger = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.scoutShare") { ants.tasks.scoutShare = (float)std::atof(v.c_str()); return true; }
@@ -1207,6 +1209,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "relayMinutes") { ants.tasks.relayMinutes = (float)std::atof(v.c_str()); return true; }
     if (k == "relayEmpty") { ants.tasks.relayEmpty = (float)std::atof(v.c_str()); return true; }
     if (k == "coldCluster") { ants.tasks.coldCluster = (float)std::atof(v.c_str()); return true; }
+    if (k == "fleeHeat") { ants.tasks.fleeHeat = (float)std::atof(v.c_str()); return true; }
+    if (k == "fleePull") { ants.tasks.fleePull = (float)std::atof(v.c_str()); return true; }
     if (k == "forageShare") { ants.tasks.forageShare = (float)std::atof(v.c_str()); return true; }
     if (k == "forageHunger") { ants.tasks.forageHunger = (float)std::atof(v.c_str()); return true; }
     if (k == "scoutShare") { ants.tasks.scoutShare = (float)std::atof(v.c_str()); return true; }
@@ -1835,6 +1839,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.relayMinutes") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.relayMinutes); out = b; return true; }
     if (k == "tasks.relayEmpty") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.relayEmpty); out = b; return true; }
     if (k == "tasks.coldCluster") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.coldCluster); out = b; return true; }
+    if (k == "tasks.fleeHeat") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.fleeHeat); out = b; return true; }
+    if (k == "tasks.fleePull") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.fleePull); out = b; return true; }
     if (k == "tasks.forageShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageShare); out = b; return true; }
     if (k == "tasks.forageHunger") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageHunger); out = b; return true; }
     if (k == "tasks.scoutShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.scoutShare); out = b; return true; }
@@ -2450,6 +2456,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "relayMinutes") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.relayMinutes); out = b; return true; }
     if (k == "relayEmpty") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.relayEmpty); out = b; return true; }
     if (k == "coldCluster") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.coldCluster); out = b; return true; }
+    if (k == "fleeHeat") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.fleeHeat); out = b; return true; }
+    if (k == "fleePull") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.fleePull); out = b; return true; }
     if (k == "forageShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageShare); out = b; return true; }
     if (k == "forageHunger") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageHunger); out = b; return true; }
     if (k == "scoutShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.scoutShare); out = b; return true; }
@@ -3078,6 +3086,8 @@ std::vector<std::string> SettingNames()
         "tasks.relayMinutes",
         "tasks.relayEmpty",
         "tasks.coldCluster",
+        "tasks.fleeHeat",
+        "tasks.fleePull",
         "tasks.forageShare",
         "tasks.forageHunger",
         "tasks.scoutShare",
@@ -3710,6 +3720,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "relayMinutes = " "%g" "\n", (double)ants.tasks.relayMinutes); r += b;
     std::snprintf(b, sizeof b, "relayEmpty = " "%g" "\n", (double)ants.tasks.relayEmpty); r += b;
     std::snprintf(b, sizeof b, "coldCluster = " "%g" "\n", (double)ants.tasks.coldCluster); r += b;
+    std::snprintf(b, sizeof b, "fleeHeat = " "%g" "\n", (double)ants.tasks.fleeHeat); r += b;
+    std::snprintf(b, sizeof b, "fleePull = " "%g" "\n", (double)ants.tasks.fleePull); r += b;
     std::snprintf(b, sizeof b, "forageShare = " "%g" "\n", (double)ants.tasks.forageShare); r += b;
     std::snprintf(b, sizeof b, "forageHunger = " "%g" "\n", (double)ants.tasks.forageHunger); r += b;
     std::snprintf(b, sizeof b, "scoutShare = " "%g" "\n", (double)ants.tasks.scoutShare); r += b;

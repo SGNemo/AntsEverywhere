@@ -107,8 +107,8 @@ namespace AntSim
         }
 
         /// Was tut sie gerade wirklich (Anzeige, Zähler)? Aufträge (Läuse bewachen, Abfall, Wache) und getragene Lasten zählen
-        /// als ihre Aufgabe, auch wenn sie nicht über eine Reizschwelle vergeben wurden.
-        ANTSIM_API byte Doing(const Ant& a, const AntTask& tk, const AntOrder* order, const ForagerMind* mind, const NativeArray<ForageSource>& sources);
+        /// als ihre Aufgabe (foodRole = AntFood::role: Nestgenossin putzen), auch wenn sie nicht über eine Reizschwelle vergeben wurden.
+        ANTSIM_API byte Doing(const Ant& a, const AntTask& tk, const AntOrder* order, const ForagerMind* mind, const NativeArray<ForageSource>& sources, byte foodRole);
 
         /// Altersfaktor der Schwelle (Doc: Brutpflege 0,5 beim Schlupf → 2 mit 80 Tagen, Außenarbeit umgekehrt;
         /// Graben: Junge selten (19 %), Alte oft (82 %)).
