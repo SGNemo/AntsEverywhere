@@ -689,22 +689,32 @@ namespace AntSim
     {
         Reset(distFree, queueFree, 6);
         if (!restLoad.IsCreated()) return;
-        bool full = false;
-        for (int k = 0; k < restLoad.Length() && !full; k++) full = restLoad[k] > 1.0f;
-        // Ziele: alle Zellen im Nest mit Halt (Boden, Wand, Decke), wo noch Platz ist. Dabei zählen: freie Plätze und Überschuss.
-        int n = 0;
-        float room = 0.0f, over = 0.0f, mm = grid.cell * 10.0f;
+        // Zählen: freie Plätze und Überschuss, dazu die Belegung der Brutkammer.
+        float mm = grid.cell * 10.0f, room = 0.0f, chamberRoom = 0.0f, over = 0.0f, broodLoad = 0.0f, broodPlaces = 0.0f;
+        auto seat = [&](int qi, int3 q) { return (int)distOut[qi] >= freeDoor && !AntUtil::AtSurface(grid, heightMap, initialHeight, q) && AntUtil::Holds(grid, cells, q); };
+        auto inChamber = [&](int qi) { return distRest[qi] == 0 || distBrood[qi] == 0; };
         for (int i = 0; i < queueLen[0]; i++)
         {
             int qi = queueOut[i];
             int3 q = grid.Coord(qi);
-            if ((int)distOut[qi] < freeDoor || AntUtil::AtSurface(grid, heightMap, initialHeight, q) || !AntUtil::Holds(grid, cells, q)) continue;
-            float load = restLoad[crowdGrid.Index(q)], places = restRoom * mm * mm * (distRest[qi] == 0 ? 1.0f : restRoomTunnel);
-            if (load < 1.0f) room += (1.0f - load) * places; else over += (load - 1.0f) * places;
-            if (!full || load > 0.8f || n >= queueFree.Length() || !Passable(q)) continue;
+            if (!seat(qi, q)) continue;
+            float load = restLoad[crowdGrid.Index(q)], places = restRoom * mm * mm * (inChamber(qi) ? 1.0f : restRoomTunnel);
+            if (load < 1.0f) { room += (1.0f - load) * places; if (inChamber(qi)) chamberRoom += (1.0f - load) * places; }
+            else over += (load - 1.0f) * places;
+            if (distBrood[qi] == 0) { broodLoad += load * places; broodPlaces += places; }
+        }
+        // Ziele: Plätze mit Halt (Boden, Wand, Decke), wo noch Luft ist. In Gängen nur, wenn die Kammern voll sind.
+        bool tunnels = chamberRoom < math::max(5.0f, over);
+        int n = 0;
+        for (int i = 0; i < queueLen[0] && n < queueFree.Length(); i++)
+        {
+            int qi = queueOut[i];
+            int3 q = grid.Coord(qi);
+            if ((!tunnels && !inChamber(qi)) || !seat(qi, q) || restLoad[crowdGrid.Index(q)] > 0.8f || !Passable(q)) continue;
             distFree[qi] = 0;
             queueFree[n++] = qi;
         }
+        stats[AntStat::BroodRestFull] = broodPlaces > 0.0f ? (int)(100.0f * broodLoad / broodPlaces) : 0;
         queueLen[6] = n > 0 ? Bfs(distFree, queueFree, n) : 0;
         stats[AntStat::RestPlaces] = (int)room;
         stats[AntStat::RestOver] = (int)over;

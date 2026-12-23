@@ -349,7 +349,7 @@ namespace AntSim
             j.brood = BroodItems; j.corpses = Corpses; j.food = foodOn ? Food : noFood;
             j.chambers = Chambers; j.shapes = ChamberShape; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.colonyNeed = TaskNeed; j.stim = TaskStim; j.stimOn = StimOn; j.huddle = Huddle; j.foragerRest = ForagerRest;
-            j.restLoad = RestLoad; j.cells = soil->Cells; j.distRest = DistRest;
+            j.restLoad = RestLoad; j.cells = soil->Cells; j.distRest = DistRest; j.distBrood = DistBrood;
             j.taskCount = TaskCount; j.stats = Stats;
             j.queenFed = QueenFed; j.orders = Orders;
             if (World != nullptr)
@@ -416,7 +416,7 @@ namespace AntSim
             j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;
             j.fill = soil->Fill; if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture;
             j.lapse = World != nullptr ? math::max(1.0f, World->Clock.timeLapse) : 1.0f;
-            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.distFree = DistFree; j.restPlaces = Stats[AntStat::RestPlaces]; j.restOver = Stats[AntStat::RestOver]; j.restWaiting = Stats[AntStat::RestWaiting]; j.strays = (byte)(queueLen[4] <= 0 ? 0 : queueLen[5] > 0 ? 1 : 2);
+            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.distFree = DistFree; j.broodRest = Stats[AntStat::BroodRestFull]; j.restPlaces = Stats[AntStat::RestPlaces]; j.restOver = Stats[AntStat::RestOver]; j.restWaiting = Stats[AntStat::RestWaiting]; j.strays = (byte)(queueLen[4] <= 0 ? 0 : queueLen[5] > 0 ? 1 : 2);
             j.roleAge = (byte)(World != nullptr && s->year.yearOn ? 1 : 0);
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
             if (j.digBook > 1.0f && TaskCount.IsCreated())

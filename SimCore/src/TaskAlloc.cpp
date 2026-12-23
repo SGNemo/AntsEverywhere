@@ -142,7 +142,7 @@ namespace AntSim
                 {
                     int3 q = int3(bx, by, bz) * C + int3(dx, dy, dz);
                     if (!grid.InBounds(q) || cells[grid.Index(q)] != CellType::Air) continue;
-                    if (distRest[grid.Index(q)] == 0) chamber = true;
+                    if (distRest[grid.Index(q)] == 0 || distBrood[grid.Index(q)] == 0) chamber = true;
                     if (AntUtil::Holds(grid, cells, q)) spots++;
                 }
                 float mm = grid.cell * 10.0f;
@@ -363,6 +363,7 @@ namespace AntSim
                     float chance = 1.0f - math::exp(-rate * checkSec * TaskRules::StartChance(S, th, ts.steepness));
                     // Im Zeitraffer fangen je Prüfung höchstens so viele an, wie noch fehlen (sonst graben auf einen Schlag alle)
                     if (t == Task::Dig && digBook > 1.0f) chance = math::min(chance, ts.digShareMax * digRoom);
+                    if (t == Task::Dig) chance *= TaskRules::DigAge(ts, ageD);
                     if (a.rng.NextFloat() >= chance) continue;
                     tk.task = (byte)t; tk.since = 0.0f; tk.zone = (ushort)math::min(z, 65535);
                     if (t == Task::Dig || t == Task::Haul || t == Task::Build) a.state = AntState::Explore;

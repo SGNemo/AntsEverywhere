@@ -190,7 +190,9 @@ namespace AntSim
         float digFollow = 8.0f;
         int minClearance = 12;            // so viel Platz (freie Nachbarzellen von 26) braucht eine Ameise
         float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
-        float nestVolumePerAnt = 80.0f;     // Grab-Ziel: so viele mm³ Nest pro Ameise; erreicht werden 50–70, weil jede bei ihrem eigenen Maß aufhört (Toffin 2010: ca. 0,33 cm² × 2 mm; CT-Scans bis ca. 100)
+        float nestVolumePerAnt = 130.0f;    // Grab-Ziel: so viele mm³ Nest pro Ameise bei bis zu 50 Tieren; erreicht wird weniger, weil jede bei ihrem eigenen Maß aufhört
+        float nestVolumeFade = 0.5f;        // größere Kolonien graben je Tier weniger: × (50 / Zahl)^so viel (Toffin 2009: 50 Tiere 20 cm², 300 nur 75 cm²)
+        float nestVolumeMin = 50.0f;        // ... aber nie weniger als so viele mm³ (Doc: 50–80 mm³ je Tier)
         float crowdAvoid = 0.4f;          // Gräberinnen gehen Gedränge aus dem Weg
         float crowding = 0.6f;            // Gedränge bremst das Graben je Ameise (lässt Gänge verzweigen)
         // --- Duftstoffe (Pheromone)
@@ -433,9 +435,10 @@ namespace AntSim
         static constexpr int Awake = 33;         // ruhende Ameisen, die gerade wach sind (Rundgang, Brutpflege)
         static constexpr int LarvaWarm = 34;     // 1 = Larven liegen mit den Puppen in der warmen Kammer (Brutkammer zu kalt oder zu trocken)
         static constexpr int RestPlaces = 35;    // freie Ruheplätze im Nest (Boden, Wand, Decke)
-        static constexpr int RestOver = 36;      // Ruhende ohne Platz (mehr als zwei Lagen)
+        static constexpr int RestOver = 36;      // Ruhende ohne Platz
         static constexpr int RestWaiting = 37;   // Ruhende draußen vor dem vollen Nest
-        static constexpr int Count = 38;
+        static constexpr int BroodRestFull = 38; // Belegung der Ruheplätze in der Brutkammer in % (100 = voll)
+        static constexpr int Count = 39;
     };
 
     /// Kammer-Daten. Kammern sind flache, gedrehte Ellipsoide mit Lappen; an der Scheibe liegen sie als halbes Oval direkt am Glas.
