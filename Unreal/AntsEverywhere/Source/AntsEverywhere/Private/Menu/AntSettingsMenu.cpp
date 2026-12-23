@@ -156,7 +156,7 @@ public:
 		Box->AddSlot()[Heading(AE_TEXT("Musik und Geräusche", "Music and sounds"))];
 		Line(Str(AE_TEXT("Musik: mit KI erzeugt (Google Flow Music). Geräusche: für dieses Spiel berechnet.", "Music: made with AI (Google Flow Music). Sounds: computed for this game.")));
 		Box->AddSlot()[Heading(TEXT("Unreal Engine"))];
-		// Pflichtangabe aus der Unreal-Lizenz, darum in beiden Sprachen im englischen Wortlaut
+		// Pflichtangabe aus der Unreal-Lizenz (Wortlaut vor dem Verkauf mit unrealengine.com/eula abgleichen), darum in beiden Sprachen im englischen Wortlaut
 		Line([] { return FString(TEXT("AntsEverywhere uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.")); });
 		Line([] { return FString(TEXT("Unreal® Engine, Copyright 1998 - 2026, Epic Games, Inc. All rights reserved.")); });
 		return Box;
