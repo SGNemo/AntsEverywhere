@@ -13,10 +13,9 @@ namespace AntSim
         return math::clamp(l / math::max(1e-6f, l + r), 1.0f - s.naiveCap, s.naiveCap);
     }
 
-    /// Folgt sie überhaupt einer Spur? Überproportional zur Stärke (followSteep). Darum reicht die Spur
+    /// Folgt sie überhaupt einer Spur? Überproportional zur Stärke (Exponent 2 wie an der Gabelung). Darum reicht die Spur
     /// weniger Tiere nicht für eine Massenrekrutierung (Mailleux 2003: erst ab etwa 75 Arbeiterinnen).
-    float ForageView::TrailResponse(const ForagingSettings& s, float t) { return Follows(s, t, s.trailHalf); }
-    float ForageView::Follows(const ForagingSettings& s, float t, float half) { return t <= 0.0f ? 0.0f : 1.0f / (1.0f + math::pow(half / t, s.followSteep)); }
+    float ForageView::TrailResponse(const ForagingSettings& s, float t) { return t * t / math::max(1e-6f, t * t + s.trailHalf * s.trailHalf); }
 
     /// Chance, schon am Ausgang der Spur zu folgen. Wen eine Heimkehrerin im hungrigen Nest angeregt hat, sucht gezielt nach ihr
     /// (Mailleux 2010), ebenso, wer sie eben selbst gelegt hat; im satten Nest bleibt es beim Grundwert.
@@ -26,7 +25,7 @@ namespace AntSim
         float half = math::lerp(s.trailHalf, s.exciteHalf, urge), t2 = exitTrail * exitTrail;
         // Auf eine sehr starke Spur gehen auch nicht angeregte Tiere öfter ein (zusammen rund 77 % in die richtige Richtung, Evison 2008)
         float base = math::lerp(s.trailFollow, s.strongFollow, t2 / math::max(1e-6f, t2 + s.trailStrong * s.trailStrong));
-        return math::saturate(math::lerp(base, s.exciteFollow, urge) * math::lerp(s.followDark, 1.0f, light)) * Follows(s, exitTrail, half);
+        return math::saturate(math::lerp(base, s.exciteFollow, urge) * math::lerp(s.followDark, 1.0f, light)) * t2 / math::max(1e-6f, t2 + half * half);
     }
 
     float ForageView::MemoryChance(const ForagingSettings& s, int visits)

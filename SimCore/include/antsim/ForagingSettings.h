@@ -18,12 +18,11 @@ namespace AntSim
         float forkK = 6.0f;             // k der Wahlformel (k + L)² / ((k + L)² + (k + R)²)
         float trailHalf = 18.0f;        // bei so vielen Passagen folgt die Hälfte einer einzelnen Spur: kleine Kolonien bleiben darunter, ab ~75 Tieren reicht es (Annahme zur Schwelle von Mailleux 2003)
         float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
-        float followSteep = 4.0f;       // so steil steigt die Folgebereitschaft mit der Spur: schwache Spuren kleiner Nester (bis ~50 Tiere) wirken kaum, ab ~75 deutlich (Schwelle Mailleux 2003; Zahl ist Annahme)
         float trailFollow = 0.15f;      // so oft folgt sie schon am Ausgang einer Spur; andere finden sie unterwegs
         float strongFollow = 0.42f;     // ... so oft auf einer sehr starken Spur (über 40 Startwerte auf 77 % angepasst)
         float trailStrong = 150.0f;    // ab etwa so vielen Passagen folgen am Ausgang auch nicht angeregte Tiere (Zahl ist Annahme)
         float exciteFollow = 0.8f;      // ... so oft, wenn eine Heimkehrerin sie im hungrigen Nest angeregt hat (Annahme)
-        float exciteHalf = 14.0f;       // ... und ab dieser Stärke folgt dann die Hälfte (Annahme)
+        float exciteHalf = 9.0f;        // ... und ab dieser Stärke folgt dann die Hälfte (Annahme)
         float uTurn = 0.02f;            // auf schwacher Spur: Chance je Entscheidung, umzukehren (Beckers 1992)
         float trailPull = 4.0f;         // wie straff sie der Spur folgt
         // --- Gedächtnis (Grüter 2011)

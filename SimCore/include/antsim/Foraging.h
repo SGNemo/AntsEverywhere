@@ -172,7 +172,6 @@ namespace AntSim
         /// Anteil, mit dem der erste Ast gewählt wird: (k + L)² / ((k + L)² + (k + R)²), gekappt für Unerfahrene.
         static float ForkChance(const ForagingSettings& s, float left, float right);
         /// Antwort 0..1 auf eine einzelne Spur dieser Stärke (Passagen).
-        static float Follows(const ForagingSettings& s, float t, float half); // 0..1, bei half die Hälfte
         static float TrailResponse(const ForagingSettings& s, float t);
         /// Chance, nach so vielen Besuchen dem Gedächtnis zu folgen.
         static float MemoryChance(const ForagingSettings& s, int visits);
