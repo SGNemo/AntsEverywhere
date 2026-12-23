@@ -17,6 +17,7 @@ namespace AntSim
         float trailDry = 1.0f;          // in trockener Luft verfliegt er schneller: bei 0 % Feuchte um die Hälfte gegenüber 50 % (Zahl ist Annahme)
         float forkK = 6.0f;             // k der Wahlformel (k + L)² / ((k + L)² + (k + R)²)
         float trailHalf = 18.0f;        // bei so vielen Passagen folgt die Hälfte einer einzelnen Spur: kleine Kolonien bleiben darunter, ab ~75 Tieren reicht es (Annahme zur Schwelle von Mailleux 2003)
+        float noticeTrail = 2.0f;       // ab dieser Stärke bemerkt eine Suchende eine Spur, sobald sie darauf tritt (Passagen, Annahme)
         float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
         float trailFollow = 0.15f;      // so oft folgt sie schon am Ausgang einer Spur; andere finden sie unterwegs
         float strongFollow = 0.42f;     // ... so oft auf einer sehr starken Spur (über 40 Startwerte auf 77 % angepasst)

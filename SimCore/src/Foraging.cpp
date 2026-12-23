@@ -144,7 +144,7 @@ namespace AntSim
         a.carryTime = 0.0f;
         a.foodTrip = 0;
         m.guide = ForageGuide::None; m.first = ForageGuide::None;
-        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.pushed = 0; m.lost = 0; m.spurned = 0; m.pull = 0.0f; m.source = -1;
+        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.pushed = 0; m.lost = 0; m.onTrail = 0; m.spurned = 0; m.pull = 0.0f; m.source = -1;
         m.encounters = 0.0f;
         m.visited = 0;
         m.want = ForageSource::Sugar;
@@ -616,7 +616,18 @@ namespace AntSim
                 if (!on) { m.dir = goal; m.pull = 2.5f; m.commit = 3; }
             }
         }
-        else if (--m.commit <= 0)
+        else
+        {
+            // Beim Suchen auf eine Spur getreten: Die Fühler melden sie sofort, sie entscheidet hier und nicht erst am nächsten Knick
+            if (m.guide == ForageGuide::Search && m.want != ForageSource::Water && m.drank == 0)
+            {
+                float t = SmellAt(float3(c));
+                if (t < 0.5f) m.onTrail = 0;
+                else if (m.onTrail == 0 && t > s.noticeTrail) { m.onTrail = 1; m.commit = 0; }
+            }
+            m.commit--;
+        }
+        if (m.guide != ForageGuide::Memory && m.commit <= 0)
         {
             if (m.guide == ForageGuide::Trail)
             {
