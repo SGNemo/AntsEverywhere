@@ -1,4 +1,5 @@
 #include "AntCameraPawn.h"
+#include "AntMacroLens.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -100,16 +101,16 @@ void AAntCameraPawn::Tick(float DeltaSeconds)
 
 void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 {
-	FPostProcessSettings& PP = Camera->PostProcessSettings;
-	Camera->PostProcessBlendWeight = 1.f;
-	PP.bOverride_DepthOfFieldFocalDistance = bDepthOfField;
-	PP.bOverride_DepthOfFieldFstop = bDepthOfField;
-	PP.bOverride_DepthOfFieldSensorWidth = bDepthOfField;
-	if (!bDepthOfField) return;
 	const float Want = FocusDistance > 0.f ? FocusDistance : CurDistance;
 	CurFocus = CurFocus <= 0.f ? Want : FMath::Lerp(CurFocus, Want, 1.f - FMath::Exp(-6.f * DeltaSeconds));
-	PP.DepthOfFieldFocalDistance = FMath::Max(CurFocus, 0.5f);
-	// Nah dran (wenige cm) wie ein Makro-Objektiv: geringe Schärfentiefe; weiter weg fast alles scharf
-	PP.DepthOfFieldFstop = FMath::GetMappedRangeValueClamped(FVector2f(3.f, 60.f), FVector2f(5.6f, 22.f), CurFocus);
-	PP.DepthOfFieldSensorWidth = 36.f;
+	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? MacroStrength : 0.f);
+	FPostProcessSettings& PP = Camera->PostProcessSettings;
+	Camera->PostProcessBlendWeight = 1.f;
+	PP.bOverride_DepthOfFieldFocalDistance = L.bOn;
+	PP.bOverride_DepthOfFieldFstop = L.bOn;
+	PP.bOverride_DepthOfFieldSensorWidth = L.bOn;
+	if (!L.bOn) return;
+	PP.DepthOfFieldFocalDistance = L.FocusCm;
+	PP.DepthOfFieldFstop = L.FStop;
+	PP.DepthOfFieldSensorWidth = L.SensorMm;
 }

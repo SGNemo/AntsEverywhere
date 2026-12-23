@@ -174,6 +174,7 @@ try {
 
   const cam = new THREE.PerspectiveCamera(40, 1, 0.005, 200);
   window.antvisViews = () => scene.views.map(v => v.name);
+  const makro = parseFloat(new URLSearchParams(location.search).get('makro') || '0');
   window.antvisRender = name => {
     const v = scene.views.find(x => x.name === name);
     renderer.setSize(v.w, v.h, false);
@@ -192,8 +193,29 @@ try {
     sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 0.01; sc.far = r * 10;
     sc.updateProjectionMatrix();
     sun.shadow.normalBias = r * 0.0012; sun.shadow.bias = -r * 0.00005;
-    renderer.render(world, cam);
-    return renderer.domElement.toDataURL('image/png');
+    if (!makro) { renderer.render(world, cam); return renderer.domElement.toDataURL('image/png'); }
+    // Makro-Unschärfe wie im Spiel (AntMacroLens.h): Mittel vieler Bilder von verschiedenen Stellen der Blende
+    const hit = new THREE.Raycaster(eye, tgt.clone().sub(eye).normalize()).intersectObjects(world.children, true)[0];
+    const S = hit ? hit.distance : dist, B = makro * 0.03 * (1 - THREE.MathUtils.smoothstep(S, 3, 18));
+    const focus = eye.clone().addScaledVector(tgt.clone().sub(eye).normalize(), S);
+    const R = B * S * Math.tan(THREE.MathUtils.degToRad(v.fov / 2)) * cam.aspect; // Halbmesser der Blende
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    const flat = document.createElement('canvas'); flat.width = v.w; flat.height = v.h;
+    const g2 = flat.getContext('2d', { willReadFrequently: true });
+    const sum = new Float32Array(v.w * v.h * 3), N = 24;
+    for (let i = 0; i < N; i++) {
+      const r = R * Math.sqrt((i + 0.5) / N), a = i * 2.399963;
+      cam.position.copy(eye).addScaledVector(right, r * Math.cos(a)).addScaledVector(up, r * Math.sin(a));
+      cam.lookAt(focus); renderer.render(world, cam);
+      g2.drawImage(renderer.domElement, 0, 0);
+      const d = g2.getImageData(0, 0, v.w, v.h).data;
+      for (let p = 0, q = 0; p < d.length; p += 4) { sum[q++] += (d[p] / 255) ** 2.2; sum[q++] += (d[p + 1] / 255) ** 2.2; sum[q++] += (d[p + 2] / 255) ** 2.2; }
+    }
+    const im = g2.createImageData(v.w, v.h);
+    for (let p = 0, q = 0; p < im.data.length; p += 4) { for (let c = 0; c < 3; c++) im.data[p + c] = 255 * (sum[q++] / N) ** (1 / 2.2); im.data[p + 3] = 255; }
+    g2.putImageData(im, 0, 0);
+    console.log('[antvis] Makro: scharf bei ' + S.toFixed(2) + ' cm');
+    return flat.toDataURL('image/png');
   };
   window.antvisReady = true;
 } catch (e) { window.antvisError = String(e && e.stack || e); }

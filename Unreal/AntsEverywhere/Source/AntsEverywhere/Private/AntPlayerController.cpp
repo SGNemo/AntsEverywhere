@@ -147,7 +147,7 @@ public:
 								[this] { return T() && T()->bXRay; }, [this](bool b) { if (T()) T()->bXRay = b; })]
 							+ SScrollBox::Slot()[Check(AE_TEXT("Schatten", "Shadows"),
 								[this] { return PC.IsValid() && PC->bShadows; }, [this](bool b) { if (PC.IsValid()) PC->SetShadows(b); })]
-							+ SScrollBox::Slot()[Check(AE_TEXT("Makro-Unschärfe (scharf ist die Bildmitte)", "Macro blur (the center of the view is in focus)"),
+							+ SScrollBox::Slot()[Check(AE_TEXT("Makro-Unschärfe (nah dran, scharf ist die Ameise in der Bildmitte)", "Macro blur (up close, the ant in the center is in focus)"),
 								[this] { return C() && C()->bDepthOfField; }, [this](bool b) { if (C()) C()->bDepthOfField = b; })]
 							+ SScrollBox::Slot()[Check(AE_TEXT("Realistischer Sand (aus = einfarbig, zeigt die Form deutlicher)", "Realistic sand (off = plain color, shows the shape more clearly)"),
 								[this] { return T() && T()->bRealisticSand; }, [this](bool b) { if (T()) T()->bRealisticSand = b; })]
@@ -613,8 +613,10 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 		return;
 	}
 
-	// Schärfe auf die Stelle in der Bildmitte (Erde bzw. im Röntgenbild der erste Gang), alle 4 Bilder
-	if (T && C->bDepthOfField && (FocusFrame++ & 3) == 0)
+	// Schärfe auf die Ameise in der Bildmitte, sonst auf die Erde dort (im Röntgenbild der erste Gang), alle 4 Bilder
+	if (T) T->bWantFocus = C->bDepthOfField;
+	if (T && C->bDepthOfField && T->FocusAntDepth > 0.f) C->SetFocus(T->FocusAntDepth);
+	else if (T && C->bDepthOfField && (FocusFrame++ & 3) == 0)
 	{
 		const FVector From = C->GetActorLocation(), Dir = C->GetActorForwardVector();
 		FVector Hit;

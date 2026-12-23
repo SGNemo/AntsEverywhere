@@ -34,8 +34,11 @@ public:
 	/// Ganzes Becken im Bild (Höhe und Breite), auch bei hoher Erde oder breitem Fenster. BaseZ = Unterkante.
 	void FrameBlock(const FVector& Center, const FVector& Size, float BaseZ);
 
-	/// Makro-Unschärfe wie mit einem echten Makro-Objektiv: scharf ist, was in der Bildmitte liegt.
-	bool bDepthOfField = false;
+	/// Makro-Unschärfe wie in einem Naturfilm: nah dran verschwimmt, was nicht in der Schärfe liegt; das ganze Becken
+	/// bleibt scharf. Scharf ist die Ameise in der Bildmitte, sonst der Boden dort (AntMacroLens.h).
+	bool bDepthOfField = true;
+	/// 1 = Vorgabe, 0 = aus, bis 3 (Konsole: ant.makro)
+	float MacroStrength = 1.f;
 	/// Abstand (cm) zur Stelle in der Bildmitte; 0 = unbekannt (dann Abstand zum Zielpunkt).
 	void SetFocus(float Cm) { FocusDistance = Cm; }
 
