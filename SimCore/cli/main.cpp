@@ -26,6 +26,9 @@
 //        Wärme und Feuchte: Spanne der Kammern je Tageszeit, Lage der Brut, Umzüge, Bodenprofil (cli/klima.cpp).
 //   antsim kaefer [--seed N] [--hours H]   Marienkäfer an den Läusen: 25 nacheinander, angegriffen? wie lange? Läuse mit und ohne Ameisen (cli/beetle.cpp)
 //   antsim beute [--seed N] [--minutes M]   Futtertiere: Stecken sie im Boden oder ineinander, liegt der Mehlwurm gestreckt? (cli/prey.cpp)
+//   antsim spielstand [--small] [--seed N] [--hours H] [--out DATEI] [--set ...]
+//        Speichert nach H Stunden, lädt in eine frische Welt und prüft, dass beide bitgleich weiterlaufen.
+//        --datei DATEI: lädt einen (älteren) Spielstand und rechnet H Stunden weiter (cli/spielstand.cpp)
 //   antsim params   alle einstellbaren Werte mit Standard
 #include "antsim/SimWorld.h"
 #include "antsim/Habitat.h"
@@ -59,6 +62,7 @@ namespace
         uint seed = 1;
         long long ticks = 1000, every = 100;
         double hours = 1.0;
+        std::string file, out;
         std::vector<std::pair<std::string, std::string>> sets;
     };
 
@@ -88,6 +92,8 @@ namespace
             else if (a == "--every") o.every = std::atoll(next());
             else if (a == "--hours") o.hours = std::atof(next());
             else if (a == "--minutes") o.hours = std::atof(next()) / 60.0;
+            else if (a == "--datei") o.file = next();
+            else if (a == "--out") o.out = next();
             else if (a == "--ants") o.sets.push_back({"antCount", next()});
             else if (a == "--set")
             {
@@ -291,6 +297,73 @@ namespace
         float cellMm = w.Soil.Grid.cell * 10.0f;
         std::printf("Nesttiefe: %.0f mm nach 7 Tagen, %.0f mm am Ende; Nest %.0f mm³; Aufgabe Graben %.2f %%, Bauen %.2f %% der Tiere\n", depth7 * cellMm, w.Ants.Stats[AntStat::MaxDepth] * cellMm,
                     w.Ants.Stats[AntStat::NestVolume] * cellMm * cellMm * cellMm, trapN > 0 ? 100.0 * digShare / trapN : 0.0, trapN > 0 ? 100.0 * buildShare / trapN : 0.0);
+        {
+            // Nesteingänge: getrennte Schächte, die 5 mm unter der alten Oberfläche mit dem Nest verbunden sind (Weg hinaus bekannt)
+            const GridInfo& g = w.Soil.Grid;
+            std::vector<int> seen((size_t)(g.size.x * g.size.z), 0), stack;
+            auto open = [&](int x, int z)
+            {
+                if (x < 0 || z < 0 || x >= g.size.x || z >= g.size.z) return false;
+                int y = w.Soil.InitialHeight[x + z * g.size.x] - (int)std::lround(5.0f / cellMm);
+                int c = y >= 0 && y < g.size.y ? g.Index(int3(x, y, z)) : -1;
+                return c >= 0 && w.Soil.Cells[c] == CellType::Air && w.Ants.DistOut[c] != AntSystem::Far;
+            };
+            int doors = 0;
+            for (int z = 0; z < g.size.z; z++)
+            for (int x = 0; x < g.size.x; x++)
+            {
+                if (seen[(size_t)(x + z * g.size.x)] || !open(x, z)) continue;
+                int cells = 0;
+                stack.assign(1, x + z * g.size.x); seen[(size_t)stack[0]] = 1;
+                while (!stack.empty())
+                {
+                    int k = stack.back(); stack.pop_back(); cells++;
+                    for (int d = 0; d < 9; d++)
+                    {
+                        int nx = k % g.size.x + d % 3 - 1, nz = k / g.size.x + d / 3 - 1;
+                        if (!open(nx, nz) || seen[(size_t)(nx + nz * g.size.x)]) continue;
+                        seen[(size_t)(nx + nz * g.size.x)] = 1; stack.push_back(nx + nz * g.size.x);
+                    }
+                }
+                if (cells >= 2) doors++;
+            }
+            std::printf("Schächte 5 mm unter der Oberfläche: %d\n", doors);
+        }
+        {
+            // Bauten über der alten Oberfläche: Dächer (Erde mit Luft darunter) und Säulen (frei stehend, ab Körperlänge 4 mm hoch)
+            const GridInfo& g = w.Soil.Grid;
+            auto solid = [&](int x, int y, int z) { return x >= 0 && z >= 0 && x < g.size.x && z < g.size.z && y >= 0 && y < g.size.y && w.Soil.Cells[g.Index(int3(x, y, z))] != CellType::Air; };
+            int up = (int)std::lround(4.0f / cellMm), built = 0, roofs = 0, tops = 0, high = 0;
+            std::vector<int2> pillars;
+            for (int z = 0; z < g.size.z; z++)
+            for (int x = 0; x < g.size.x; x++)
+            {
+                int h0 = w.Soil.InitialHeight[x + z * g.size.x];
+                bool covered = false;
+                for (int y = h0; y < g.size.y; y++)
+                {
+                    if (!solid(x, y, z)) continue;
+                    built++; high = std::max(high, y + 1 - h0);
+                    if (y > h0 && !solid(x, y - 1, z)) { roofs++; covered = true; }
+                }
+                tops += covered;
+                // Säule: in 4 mm Höhe Erde, im Umkreis von 3 mm aber höchstens ein Viertel der Zellen
+                if (!solid(x, h0 + up - 1, z)) continue;
+                int near = 0, all = 0, r = (int)std::lround(3.0f / cellMm);
+                for (int dz = -r; dz <= r; dz++) for (int dx = -r; dx <= r; dx++) { if (dx * dx + dz * dz > r * r) continue; all++; near += solid(x + dx, h0 + up - 1, z + dz); }
+                bool own = near * 4 <= all;
+                for (const int2& q : pillars) if (std::abs(q.x - x) + std::abs(q.y - z) <= 2 * r) own = false;
+                if (own) pillars.push_back(int2(x, z));
+            }
+            double gap = 0.0;
+            for (size_t i = 0; i < pillars.size(); i++)
+            {
+                double best = 1e9;
+                for (size_t k = 0; k < pillars.size(); k++) if (k != i) best = std::min(best, std::hypot((double)(pillars[i].x - pillars[k].x), (double)(pillars[i].y - pillars[k].y)));
+                gap += pillars.size() > 1 ? best * cellMm / (double)pillars.size() : 0.0;
+            }
+            std::printf("Bauten über der Oberfläche: %d Zellen, bis %.0f mm hoch, %d Dachzellen über %d Spalten, %d Säulen (Abstand im Mittel %.0f mm)\n", built, high * cellMm, roofs, tops, (int)pillars.size(), gap);
+        }
         std::printf("Eingeschlossen (über 1 min ohne Weg hinaus): im Mittel %.1f, höchstens %.0f, am Ende %d, längste Dauer %.0f min\n",
                     trapN > 0 ? trapSum / trapN : 0.0, trapMax, w.Ants.Stats[AntStat::Trapped], trapLong / 60.0);
         if (w.Habitat.On)
@@ -743,13 +816,14 @@ int ClimateCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::
 int YearDaughter(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 int YearLive(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 int FlowCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/fluss.cpp
+int SaveCommand(const AntSim::SoilSettings& soil, const AntSim::AntSettings& ants, const AntSim::MotionSettings& motion, uint seed, double hours, const std::string& file, const std::string& out); // cli/spielstand.cpp
 int StartCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed); // cli/start.cpp
 
 int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "antsim trace|run|bodies|forage|habitat|beute|kaefer|jahr|start|abnahme|params [Optionen]  (siehe SimCore/README.md)\n");
+        std::fprintf(stderr, "antsim trace|run|bodies|forage|habitat|beute|kaefer|jahr|start|spielstand|abnahme|params [Optionen]  (siehe SimCore/README.md)\n");
         return 2;
     }
     std::string cmd = argv[1];
@@ -776,6 +850,7 @@ int main(int argc, char** argv)
     else if (cmd == "aufgaben") { Settings s; rc = !MakeSettings(o, s) ? 2 : TasksCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "klima") { Settings s; rc = !MakeSettings(o, s) ? 2 : ClimateCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "rund") { Settings s; s.soil.roundGlass = true; rc = !MakeSettings(o, s) ? 2 : RoundCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
+    else if (cmd == "spielstand") { Settings s; rc = !MakeSettings(o, s) ? 2 : SaveCommand(s.soil, s.ants, s.motion, o.seed, o.hours, o.file, o.out); }
     else if (cmd == "start") { Settings s; rc = !MakeSettings(o, s) ? 2 : StartCommand(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "jahr") { Settings s; rc = !MakeSettings(o, s) ? 2 : o.daughter ? YearDaughter(s.soil, s.ants, s.motion, o.seed) : o.live ? YearLive(s.soil, s.ants, s.motion, o.seed) : YearCommand(s.ants.year, 40, 8); }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());

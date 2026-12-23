@@ -403,21 +403,21 @@ namespace AntSim
         TrafficFlow Flow() const;
         void DisposeTraffic();
         TrafficParams TrafficP() const;
-        NativeArray<AntBody> Bodies;
+        NativeArray<AntBody> Bodies; // [nicht speichern]
         /// Ernährung, Futter-Teilen und gegenseitiges Putzen (deterministisch im Tick).
         Nutrition Food;
         /// Schrittweite des letzten Körper-Frames (s).
-        float LastDt = 0;
+        float LastDt = 0; // [nicht speichern]
         /// Abstandsfeld der sichtbaren Sand-Oberfläche (für Körper, Füße, Fühler).
-        SoilSdf Sdf;
+        SoilSdf Sdf; // [nicht speichern]
         /// Kollision nur nahe der Kamera rechnen (weit weg sieht man 0,3 mm Überlappung nicht): Mitte (Sim-Koordinaten,
         /// cm) und Radius; Radius 0 = alle Ameisen. Weiter weg wird nur noch aus Sand/Glas geholt. Der Aufrufer setzt beides vor ScheduleBodies, z. B. jedes Bild.
-        float3 CollideFocus;
-        float CollideRadius = 0;
+        float3 CollideFocus; // [nicht speichern]
+        float CollideRadius = 0; // [nicht speichern]
         /// false = alter Kasten-Abstand zu den Zellkanten statt der sichtbaren Oberfläche (nur zum Vergleich).
-        bool UseSdf = true;
+        bool UseSdf = true; // [nicht speichern]
         /// Körper und Beine richten sich an Teller, Schalen und Stängel nach der gezeichneten Form (false nur zum Vergleich).
-        bool UseShapes = true;
+        bool UseShapes = true; // [nicht speichern]
 
         AntMotion() = default;
         AntMotion(const AntMotion&) = delete;
@@ -437,21 +437,22 @@ namespace AntSim
         void RefreshParams();
 
     private:
+        friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         std::shared_ptr<MotionSettings> ownSettings; // C#: new MotionSettings(), wenn s == null
-        NativeArray<AntBody> bodiesPrev;
-        NativeArray<int> hashStart, hashItems;
-        int hashMask = 0;
-        NativeArray<AntBody> bodiesTmp;
-        NativeArray<float4> broodSphere, partA, partB;
-        NativeArray<int> partStart, partItems, partBig, partCand, partCandCount;
-        NativeArray<float4> partCandAt;
-        NativeArray<byte> partCellMoved;
-        NativeArray<float4> partSorted;
-        NativeArray<byte> partActiveA, partActiveB;
-        int partMask = 0;
-        std::vector<int2> broodOrder;
+        NativeArray<AntBody> bodiesPrev; // [nicht speichern]
+        NativeArray<int> hashStart, hashItems; // [nicht speichern]
+        int hashMask = 0; // [nicht speichern]
+        NativeArray<AntBody> bodiesTmp; // [nicht speichern]
+        NativeArray<float4> broodSphere, partA, partB; // [nicht speichern]
+        NativeArray<int> partStart, partItems, partBig, partCand, partCandCount; // [nicht speichern]
+        NativeArray<float4> partCandAt; // [nicht speichern]
+        NativeArray<byte> partCellMoved; // [nicht speichern]
+        NativeArray<float4> partSorted; // [nicht speichern]
+        NativeArray<byte> partActiveA, partActiveB; // [nicht speichern]
+        int partMask = 0; // [nicht speichern]
+        std::vector<int2> broodOrder; // [nicht speichern]
         MotionParams mp;
-        float bodyTime = 0;
+        float bodyTime = 0; // [nicht speichern]
         uint seed = 0;
     };
 }

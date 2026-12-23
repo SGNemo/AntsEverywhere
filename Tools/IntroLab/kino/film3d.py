@@ -66,8 +66,21 @@ if EINST in (0, 3, 4):                            # scharf auf Kopf und Brust de
     if len(_w) > 60:
         _w = np.convolve(np.pad(_w, 24, mode="edge"), np.ones(49) / 49, "valid")
     FOK = FOK * (1 - _w) + np.nan_to_num(_a) * _w
-FP = CP + CD * FOK[:, None]                       # scharfer Punkt
+# Bildausschnitt: Makro-Nähe wie in einem Trailer. Sobald die Jungkönigin im Bild ist, rückt die lange Brennweite heran und die Kamera führt sie.
 FOV = math.radians(K[0]["fov"])
+_k = np.array([k["tiere"]["1"][8:17] if "1" in k["tiere"] else [np.nan] * 9 for k in K]).reshape(-1, 3, 3)
+_m = B(_k[:, 0] * .3 + _k[:, 1] * .5 + _k[:, 2] * .2) - CP; _a = (_m * CD).sum(1); _n = np.linalg.norm(_m - CD * _a[:, None], axis=1)
+_w = np.nan_to_num(np.clip((_a * math.tan(FOV * .5) * 1.15 - _n) / 1.2, 0, 1)) * (np.nan_to_num(_a) > 1)
+_g = 30 if len(_w) > 90 else 0                    # weich über gut eine Sekunde
+if _g:
+    _w = np.convolve(np.pad(_w, _g, mode="edge"), np.hanning(2 * _g + 3)[1:-1] / np.hanning(2 * _g + 3).sum(), "valid")
+_i = np.where(np.isfinite(_a), np.arange(len(_a)), 0); _i = np.maximum.accumulate(_i)
+_v = nrm(np.nan_to_num(_m[_i]) + CD * 1e-6)
+if _g:
+    _v = np.stack([np.convolve(np.pad(_v[:, c], 9, mode="edge"), np.ones(19) / 19, "valid") for c in range(3)], 1)
+CD = nrm(CD * (1 - .72 * _w[:, None]) + _v * .72 * _w[:, None])
+ZOOM = 1 + ({0: .64, 1: .92, 2: .70, 3: .62, 4: .80}[EINST] - 1) * _w
+FP = CP + CD * FOK[:, None]                       # scharfer Punkt
 
 
 def im_blick(p, r, weit=1.15):
@@ -257,6 +270,7 @@ def korn_mat(name, farben, rau, glas=0.0, sss=0.0):
     m.b.inputs["Roughness"].default_value = rau
     m.b.inputs["Transmission Weight"].default_value = glas
     m.b.inputs["Subsurface Weight"].default_value = sss
+    m.b.inputs["Subsurface Radius"].default_value = (.9, .75, .6)          # der Standard streut rot: rosa Steinchen
     m.b.inputs["Subsurface Scale"].default_value = .02
     bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .5; bu.inputs["Distance"].default_value = .06
     m.l(m.noise(tc, 9, 6, .7), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
@@ -607,7 +621,16 @@ def reagenzglas():
     # Schatten: Licht geht fast ungehindert durch (Cycles rechnet sonst schwarze Glasschatten)
     lp = m.n("ShaderNodeLightPath"); tp = m.n("ShaderNodeBsdfTransparent"); mx = m.n("ShaderNodeMixShader"); lw = m.n("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .25
     c = m.ramp(lw.outputs["Facing"], [(0, (.93, .95, .94)), (.7, (.75, .79, .77)), (1, (.25, .28, .27))]); m.l(c, tp.inputs[0])
-    m.l(m.math("MAXIMUM", lp.outputs["Is Shadow Ray"], lp.outputs["Is Diffuse Ray"]), mx.inputs[0]); m.l(m.b.outputs[0], mx.inputs[1]); m.l(tp.outputs[0], mx.inputs[2]); m.l(mx.outputs[0], m.out.inputs[0])
+    m.l(m.math("MAXIMUM", lp.outputs["Is Shadow Ray"], lp.outputs["Is Diffuse Ray"]), mx.inputs[0]); m.l(m.b.outputs[0], mx.inputs[1]); m.l(tp.outputs[0], mx.inputs[2])
+    # rundgeschmolzener Rand: sammelt Licht. Mit begrenzten Lichtwegen wäre er schwarz, darum heller Anteil
+    se = m.n("ShaderNodeSeparateXYZ"); m.l(m.n("ShaderNodeTexCoord").outputs["Object"], se.inputs[0])
+    am = m.math("MULTIPLY", m.math("SUBTRACT", se.outputs[0], 13.86), 9.0, clamp=True)
+    gz, dz_, tz = m.n("ShaderNodeBsdfAnisotropic"), m.n("ShaderNodeBsdfTranslucent"), m.n("ShaderNodeBsdfTransparent")
+    gz.inputs["Color"].default_value = (.95, .98, .97, 1); gz.inputs["Roughness"].default_value = .06; dz_.inputs[0].default_value = (.62, .72, .68, 1); tz.inputs[0].default_value = (.90, .95, .93, 1)
+    r1, r2, r3 = m.n("ShaderNodeMixShader"), m.n("ShaderNodeMixShader"), m.n("ShaderNodeMixShader")
+    r1.inputs[0].default_value = .22; m.l(tz.outputs[0], r1.inputs[1]); m.l(dz_.outputs[0], r1.inputs[2])
+    m.l(m.math("ADD", .06, m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 2), .55)), r2.inputs[0]); m.l(r1.outputs[0], r2.inputs[1]); m.l(gz.outputs[0], r2.inputs[2])
+    m.l(m.math("MULTIPLY", am, .60), r3.inputs[0]); m.l(mx.outputs[0], r3.inputs[1]); m.l(r2.outputs[0], r3.inputs[2]); m.l(r3.outputs[0], m.out.inputs[0])
     Ra, Ri, L = .85, .80, 14.0
     ku = lambda R, x0, s: [(x0 + R - R * math.cos(a), R * math.sin(a)) for a in np.linspace(.001, math.pi / 2, 26)]
     aussen = ku(Ra, 0, 1) + [(x, Ra) for x in np.linspace(1, L - .28, 40)]
@@ -640,7 +663,7 @@ def tiere(koll):
     for i, k in enumerate(K):
         for n, w in k["tiere"].items():
             ids.setdefault(n, []).append((i, w))
-    fein = grob = 0
+    fein = grob = 0; LOS = []
     for n, L in ids.items():
         D = np.array([w for _, w in L]); ix = np.array([i for i, _ in L])
         art = "AKM"[int(D[0, 0])]; G = D[0, 1]
@@ -689,20 +712,31 @@ def tiere(koll):
             for name, (o_, q_, g_) in lg:
                 g_ = np.where(an[:, None], g_, g_ * 1e-4)
                 Z.setze(name, (o_, q_, g_), zw)
+                if art == "K" and an[0] and not an[-1]:
+                    i = np.argmin(an) - 1; LOS.append((name, sd, zw[i], o_[i], q_[i], g_[i]))
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
-    # abgeworfene Flügel
-    ab = np.array([k["ab"] for k in K]).reshape(-1, 2, 2, 3)
-    for k in range(2):
-        on = np.linalg.norm(ab[:, k, 1], axis=1) > .5
-        if on.any():
-            p, u = B(ab[:, k, 0]), B(ab[:, k, 1])
-            i = np.maximum.accumulate(np.where(on, np.arange(len(on)), -1)); i = np.where(i < 0, np.argmax(on), i)
-            p, u = p[i].copy(), u[i]; p[:, 2] += relief(p[:, 0], p[:, 1]) + .05
-            sd = -1 if k == 0 else 1
-            vor = np.tile(B(np.array([.4, 0, .9 if k == 0 else -.7])), (len(p), 1)); Lw = .60 * 1.95
-            for name, d_ in (("FluegelV", 0), ("FluegelH", .22)):
-                ot, qt, gt = tier.lage(p, tier.dreh(nrm(vor), nrm(u), sd * d_), u, sd * Lw, Lw, Lw)
-                Z.setze(name, (ot, qt, np.where(on[:, None], gt, gt * 1e-4)), ZF)
+    # abgeworfene Flügel: lösen sich genau dort, wo sie saßen, kippen vom Körper weg und rutschen auf den Boden
+    from scipy.spatial.transform import Rotation as Ro
+    for name, sd, z0, o_, q_, g_ in LOS:
+        R0 = Ro.from_quat(q_[[1, 2, 3, 0]]); v0 = -R0.as_matrix()[:, 1]            # Wurzel -> Spitze
+        lang = abs(g_[1]); hinten = name == "FluegelH"
+        r_ = nrm(np.array([v0[0], v0[1], 0.])); w = sd * (.10 - .16 * hinten + .15 * (sd > 0))
+        r_ = np.array([r_[0] * math.cos(w) - r_[1] * math.sin(w), r_[0] * math.sin(w) + r_[1] * math.cos(w), 0])
+        ende = o_ + r_ * (.17 + .03 * hinten)
+        st = ende[None, :] + r_ * np.linspace(0, .95, 12)[:, None] * lang
+        bo = hoch(st[:, 0], st[:, 1]); x_ = np.linspace(0, .95, 12) * lang
+        m_ = np.polyfit(x_, bo, 1); ende[2] = m_[1] + max(0, (bo - np.polyval(m_, x_)).max()) + .075 + .008 * hinten
+        r2 = nrm(r_ + np.array([0, 0, m_[0]])); quer = nrm(np.cross(r2, [0, 0, 1.])); nor = nrm(np.cross(quer, r2) + quer * sd * .16)
+        _, q1, _ = tier.lage(np.tile(ende, (2, 1)), np.tile(-r2, (2, 1)), np.tile(nor, (2, 1)), 1, 1, 1)
+        rv = (Ro.from_quat(q1[0][[1, 2, 3, 0]]) * R0.inv()).as_rotvec()
+        zz = np.concatenate([[z0 - 60, z0], z0 + np.arange(.5, 26, .5)]); s_ = np.clip((zz - z0) / 24, 0, None)
+        dauer = .34 + .03 * hinten
+        u = np.clip(s_ / dauer, 0, 1); fall = u ** 1.8; seit = u * u * (3 - 2 * u)
+        ort = o_ + (ende - o_) * np.stack([seit, seit, fall], 1)
+        ruhe = np.clip(s_ - dauer, 0, None); wippe = np.where(ruhe > 0, .10 * np.sin(ruhe * 26) * np.exp(-ruhe * 7), 0) + .22 * np.sin(math.pi * u) * u
+        qq = (Ro.from_rotvec(r2 * (sd * wippe)[:, None]) * Ro.from_rotvec(rv * seit[:, None]) * R0).as_quat()[:, [3, 0, 1, 2]]
+        vz = np.where((qq[1:] * qq[:-1]).sum(1) < 0, -1., 1.); qq[1:] *= np.cumprod(vz)[:, None]
+        Z.setze(name, (ort, qq, np.where((zz > z0)[:, None], g_, g_ * 1e-4)), zz)
     print("Tiere: %d mit Fell, %d ohne; %d Objekte" % (fein, grob, Z.zahl), flush=True)
 
 
@@ -720,9 +754,13 @@ def licht():
     nt.links.new(env.outputs[0], lim.inputs[6])
     warm = nt.nodes.new("ShaderNodeMix"); warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"
     warm.inputs[0].default_value = 1; warm.inputs[7].default_value = (1.06, 1.0, .90, 1)
-    nt.links.new(lim.outputs[2], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = 2.3
-    s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 22, .012, (1.0, .86, .66)
-    o = bpy.data.objects.new("sonne", s); o.rotation_euler = Bv(S["sun"]).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(o)
+    nt.links.new(lim.outputs[2], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
+    s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54)
+    o = bpy.data.objects.new("sonne", s)
+    so = np.array(S["sun"], float); so /= np.linalg.norm(so)          # tief stehende Abendsonne: Streiflicht über den Boden, Lichtsaum um die Tiere
+    ho = math.radians({0: 27, 1: 24, 2: 24, 3: 30, 4: 36}[EINST]); q_ = math.hypot(so[0], so[2])
+    so = np.array([so[0] / q_ * math.cos(ho), -math.sin(ho), so[2] / q_ * math.cos(ho)])
+    o.rotation_euler = Bv(so).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(o)
 
 
 def rauschen(t, saat):
@@ -744,18 +782,24 @@ def kamera():
     q = R.as_quat()[:, [3, 0, 1, 2]]; v = np.where((q[1:] * q[:-1]).sum(1) < 0, -1.0, 1.0); q[1:] *= np.cumprod(v)[:, None]
     co.rotation_mode = "QUATERNION"; co.location, co.rotation_quaternion = ort[0], q[0]
     tier.schluessel(co, ZF, [("location", ort), ("rotation_quaternion", q)])
-    cam.angle = FOV; cam.clip_start, cam.clip_end = .05, 8000
+    cam.clip_start, cam.clip_end = .05, 8000
     cam.dof.use_dof = True
-    blur = {0: .27, 1: .46, 2: .50, 3: .33, 4: .27}[EINST]
-    cam.dof.aperture_fstop = cam.lens * .001 / (2 * .15 * blur)
+    blur = {0: .27, 1: .46, 2: .50, 3: .33, 4: .27}[EINST] * .85
+    linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
     cam.dof.aperture_blades, cam.dof.aperture_rotation = 9, .3
-    tier.schluessel(cam, ZF, [("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
-    fill = K[0]["fill"] * 1.3 + {0: 3.0, 1: 6.0, 2: 12.0, 3: 3.0, 4: 3.0}[EINST]
+    tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
+    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 4.0, 2: 8.0, 3: 2.0, 4: 2.0}[EINST]
     li = bpy.data.lights.new("aufheller", "AREA"); li.shape, li.size = "DISK", 5.0
     lo = bpy.data.objects.new("aufheller", li); lo.parent = co; lo.location = (-3.2, 2.6, 1.0)
     f0 = float(FOK.mean()); lo.rotation_euler = (Vector((0, 0, -f0)) - lo.location).to_track_quat("-Z", "Y").to_euler()
     li.energy = .55 * fill * math.pi * (f0 ** 2 + 18); li.color = (1, .95, .88)
-    lo.visible_camera = False; lo.visible_glossy = False; sc.collection.objects.link(lo)
+    li.specular_factor = .12; lo.visible_camera = False; sc.collection.objects.link(lo)
+    # Kantenlicht von hinten: zeichnet Umriss, Haare und Flügelränder nach
+    ka = bpy.data.lights.new("kante", "AREA"); ka.shape, ka.size, ka.size_y = "RECTANGLE", 3.2, 1.2
+    ko = bpy.data.objects.new("kante", ka); ko.parent = co; ko.location = (2.6, 3.0, -f0 - 3.2)
+    ko.rotation_euler = (Vector((0, 0, -f0)) - ko.location).to_track_quat("-Z", "Y").to_euler()
+    ka.energy, ka.color = {0: 900, 1: 500, 2: 700, 3: 900, 4: 500}[EINST], (1.0, .84, .62)
+    ko.visible_camera = False; sc.collection.objects.link(ko)
 
 
 def schweben():

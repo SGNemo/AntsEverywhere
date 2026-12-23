@@ -223,7 +223,7 @@ def kopf(art):
             C = np.stack([sd * (x0 + .006 * t * w), -.0125 - .010 * np.sin(t * 2.4), .036 - L * t + .006 * np.sin(t * 3)], 1)
             s.rohr(C, r * (.75 + .35 * np.abs(np.sin(t * np.pi * 5)) ** .5) * np.clip((1 - t) * 14, 0, 1) ** .5, 10, BEIN)
     s.fertig()
-    s.haare(2600, .0036, .10, .000085, wo=lambda p, n, c: (c[:, 1] + c[:, 2] + c[:, 3] < .5) * 1., richtung=(0, 0, -1), saat=3)
+    s.haare(4500, .0046, .13, .00012, wo=lambda p, n, c: (c[:, 1] + c[:, 2] + c[:, 3] < .5) * 1., richtung=(0, 0, -1), saat=3)
     s.haare(150, .0115, .95, .00025, wo=lambda p, n, c: (c[:, 1:].sum(1) < .5) * step(.0, .012, p[:, 1]), saat=4, biegen=.5)
     s.haare(60, .013, .75, .00024, wo=lambda p, n, c: (c[:, 1:].sum(1) < .5) * step(.036, .043, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=-.2)
     s.haare(60, .009, .9, .00023, wo=lambda p, n, c: (c[:, 1:].sum(1) < .5) * step(-.006, -.014, p[:, 1]), saat=6)
@@ -334,7 +334,7 @@ def brust(art):
             s.feld(d - .008, d + .008, .0005, lambda P: ell(P, d, (.0050, .0044, .0046)), (.25, 0, 0, .8))
     s.fertig()
     lm = .0047
-    s.haare(4500 if art != "a" else 2600, .0038, .10, .000085, wo=lambda p, n, c: (c[:, 3] < .7) * 1., saat=11)
+    s.haare(9000 if art != "a" else 4000, .0052, .13, .00013, wo=lambda p, n, c: (c[:, 3] < .7) * 1., saat=11)
     s.haare(260 if art != "a" else 90, .0125, 1.0, .00025, wo=lambda p, n, c: (c[:, 3] < .3) * step(.018, .034, p[:, 1]), saat=12, biegen=.55)
     s.haare(90, .008, .8, .00016, wo=lambda p, n, c: (c[:, 3] > .3) * 1., saat=13, richtung=(0, -1, 0))
     if art == "k":                                  # der Rücken der Königin ist breiter als ihr Kopf: darin sitzen die Flugmuskeln
@@ -424,7 +424,7 @@ def hinterleib(art, dehnung=0.0):
     s.add(vv, nn, f, mk.reshape(-1, 4))
     s.fertig()
     glatt = lambda p, n, c: np.where(c[:, 0] > .55, .1, 1)
-    s.haare({"k": 13000, "a": 6500, "m": 4000}[art], .0044, .09, .000085, wo=glatt, saat=31)
+    s.haare({"k": 19000, "a": 8000, "m": 4500}[art], .0070, .13, .000125, wo=glatt, saat=31, streu=.28)      # dichter anliegender Flaum: bricht den Glanz seidig auf, sonst wirkt der Hinterleib wie Metall
     s.haare({"k": 420, "a": 210, "m": 90}[art], .0135, .85, .00026, wo=lambda p, n, c: np.where(c[:, 0] > .25, 1, .22) * np.where(p[:, 1] > -.02, 1, .5), saat=32, biegen=.6)
     s.haare(46, .0085, .5, .00023, wo=lambda p, n, c: step(z1 + .010, z1 + .003, p[:, 2]), saat=33)
     return s
@@ -434,9 +434,10 @@ def hinterleib(art, dehnung=0.0):
 def schenkel(verh):
     """verh = Länge / Dicke des Teils"""
     s = Netz(); t = np.linspace(0, 1, 90)
-    r = prof(t, [(0, .30), (.03, .46), (.10, .56), (.28, .82), (.46, .84), (.72, .58), (.90, .40), (.98, .40), (1, .24)])
+    r = prof(t, [(0, .30), (.03, .46), (.10, .62), (.26, .96), (.42, 1.02), (.66, .78), (.86, .50), (.95, .46), (.985, .42), (1, .24)])
     c = np.stack([0 * t, .55 * np.sin(np.pi * t) * .5, t * verh], 1)
-    s.rohr(c, np.stack([r * .88, r], 1), 28, BEIN)
+    ton = prof(t, [(0, 1), (.10, .80), (.25, .42), (.70, .45), (.88, .80), (1, 1)])                      # Mitte dunkel, Gelenke hell
+    s.rohr(c, np.stack([r * .66, r], 1), 32, np.stack([.12 * (ton > .9), 0 * t, 0 * t, ton], 1))
     _knopf(s, (0, 0, verh), .42)
     s.fertig()
     s.haare(620, .42, .22, .009, saat=41, richtung=(0, 0, 1))
@@ -451,9 +452,10 @@ def _knopf(s, c, r, m=(.30, 0, 0, 1)):
 
 def schiene(verh):
     s = Netz(); t = np.linspace(0, 1, 90)
-    r = prof(t, [(0, .28), (.03, .38), (.08, .31), (.30, .40), (.60, .50), (.85, .54), (.97, .52), (1, .30)])
+    r = prof(t, [(0, .30), (.03, .44), (.08, .37), (.28, .52), (.55, .64), (.82, .66), (.95, .60), (1, .34)])
     c = np.stack([0 * t, .5 * np.sin(np.pi * t) * .45, t * verh], 1)
-    s.rohr(c, np.stack([r * .85, r], 1), 26, BEIN)
+    ton = prof(t, [(0, 1), (.10, .85), (.30, .62), (.75, .66), (.92, .92), (1, 1)])
+    s.rohr(c, np.stack([r * .74, r], 1), 28, np.stack([0 * t, 0 * t, 0 * t, ton], 1))
     for x in (-.18, .22):                       # Sporn
         u = np.linspace(0, 1, 12)
         s.rohr(np.stack([x + .25 * x * u, -.35 - .55 * u, verh * .985 + 1.7 * u], 1), .11 * (1 - u) + .01, 8, BEIN)
@@ -471,7 +473,7 @@ def fuss(verh):
         a, b = gl[i] * verh, gl[i + 1] * verh
         u = np.linspace(0, 1, 26)
         r0 = [.44, .40, .38, .36, .33][i]
-        r = r0 * prof(u, [(0, .42), (.08, .66), (.5, .80), (.85, 1.0), (.96, .9), (1, .5)])
+        r = r0 * prof(u, [(0, .58), (.08, .76), (.5, .84), (.84, 1.0), (.95, .92), (1, .62)])
         z = a + (b - a) * u
         y = -.9 * np.sin(np.pi * np.clip(z / verh, 0, 1)) * .30
         s.rohr(np.stack([0 * u, y, z], 1), r, 18, (.12, 0, 0, 1))
@@ -504,29 +506,82 @@ def geissel(verh):
     for i in range(11):
         u = np.linspace(0, 1, 22)
         r0 = .40 + .20 * (i / 10) ** .8
-        r = r0 * (prof(u, [(0, .36), (.10, .72), (.45, .96), (.80, 1.0), (.95, .82), (1, .42)]) if i < 10 else prof(u, [(0, .36), (.10, .74), (.40, 1.0), (.70, .82), (.92, .42), (1, .03)]))
+        r = r0 * (prof(u, [(0, .62), (.08, .84), (.40, .95), (.80, 1.0), (.94, .92), (1, .66)]) if i < 10 else prof(u, [(0, .62), (.08, .84), (.40, 1.0), (.70, .88), (.92, .48), (1, .03)]))
         zz = z[i] + (z[i + 1] - z[i]) * u
         s.rohr(np.stack([0 * u, 1.1 * np.sin(np.pi * zz) * .8, zz * verh], 1), r, 20, (.10, 0, 0, 1))
     s.fertig()
-    s.haare(1500, .34, .5, .010, saat=49, richtung=(0, 0, 1))
+    s.haare(3200, .24, .42, .0075, saat=49, richtung=(0, 0, 1))
     return s
 
 
 # ------------------------------------------------------------------ Flügel
 def fluegel():
-    """Vorder- und Hinterflügel einer Seite, Gelenk im Ursprung, Länge 1 nach -z, Vorderrand +x. Adern wie Lasius: eine Kubitalzelle,
-    keine Diskoidalzelle, dunkler Randfleck (Pterostigma). Rückgabe: Umriss-Netze mit Wellung und die Adern als Schläuche."""
+    """Vorder- und Hinterflügel einer Seite, Gelenk im Ursprung, Länge 1 nach -z, Vorderrand +x; Punkte als (Länge, quer).
+    Geäder nach Makrofotos von Lasius niger: kräftiges dunkles Band am Vorderrand, Randfleck, kleine sechseckige Zelle in der Mitte,
+    große geschlossene Zelle an der Spitze, nach außen auslaufende Längsadern. Adern: (Punkte, Dicke Anfang, Dicke Ende, Dunkelheit)."""
     V = [(0, 0), (.10, .035), (.30, .058), (.52, .066), (.72, .068), (.86, .056), (.95, .020), (1.0, -.045), (.985, -.115), (.93, -.180), (.80, -.235), (.62, -.255), (.45, -.225), (.28, -.150), (.12, -.060), (0, -.012)]
     H = [(0, -.02), (.12, -.045), (.30, -.085), (.48, -.120), (.62, -.150), (.70, -.195), (.69, -.250), (.60, -.300), (.46, -.310), (.32, -.265), (.18, -.170), (.06, -.070), (0, -.035)]
-    AV = [([(0, 0), (.10, .033), (.30, .055), (.50, .062)], .0050), ([(0, -.004), (.15, .018), (.33, .034), (.50, .054)], .0046),
-          ([(.50, .058), (.60, .060), (.72, .062), (.86, .052), (.94, .024)], .0026),
-          ([(0, -.010), (.16, -.016), (.29, -.036), (.42, -.062), (.60, -.085), (.80, -.110), (.97, -.128)], .0030),
-          ([(.31, .031), (.335, -.045)], .0028), ([(.335, -.045), (.44, -.036), (.56, .020), (.575, .050)], .0028),
-          ([(.44, -.036), (.60, -.024), (.78, .010), (.90, .044)], .0027), ([(.60, -.024), (.62, -.088)], .0022),
-          ([(.02, -.014), (.14, -.044), (.27, -.090), (.40, -.140), (.50, -.200)], .0026), ([(.22, -.022), (.235, -.076)], .0022), ([(.42, -.062), (.52, -.140), (.60, -.215)], .0018)]
-    AH = [([(0, -.024), (.15, -.055), (.34, -.098), (.50, -.132), (.66, -.170)], .0026), ([(.02, -.030), (.16, -.090), (.30, -.150), (.44, -.205), (.60, -.262)], .0022),
-          ([(.34, -.098), (.36, -.172)], .0018), ([(.16, -.090), (.28, -.200), (.36, -.262)], .0016)]
-    return dict(V=np.array(V), H=np.array(H), AV=AV, AH=AH, stigma=np.array([(.47, .060), (.505, .040), (.56, .036), (.61, .050), (.60, .064), (.52, .066)]))
+    AV = [([(0, 0), (.10, .034), (.30, .056), (.52, .063)], .0062, .0048, .9), ([(0, -.004), (.12, .017), (.32, .043), (.52, .055)], .0070, .0052, 1.0),
+          ([(.52, .062), (.62, .063), (.74, .063), (.86, .053), (.93, .030)], .0044, .0024, .55),
+          ([(.02, -.008), (.14, -.012), (.27, -.022), (.385, -.040)], .0052, .0040, .55),
+          ([(.30, .042), (.345, .018), (.40, .000)], .0040, .0036, .4), ([(.40, .000), (.385, -.040)], .0036, .0036, .3), ([(.385, -.040), (.425, -.074)], .0036, .0036, .3),
+          ([(.425, -.074), (.480, -.064)], .0034, .0034, .3), ([(.480, -.064), (.500, -.024)], .0034, .0034, .3), ([(.500, -.024), (.455, .004)], .0034, .0034, .3), ([(.455, .004), (.40, .000)], .0036, .0036, .3),
+          ([(.500, -.024), (.560, -.022), (.625, -.004)], .0036, .0036, .35), ([(.605, .050), (.612, .022), (.625, -.004)], .0042, .0036, .45),
+          ([(.625, -.004), (.72, .006), (.81, .028), (.885, .050)], .0038, .0030, .4), ([(.625, -.004), (.72, -.034), (.83, -.066), (.95, -.090)], .0034, .0008, .2),
+          ([(.425, -.074), (.52, -.112), (.63, -.150), (.76, -.186)], .0034, .0008, .2), ([(.425, -.074), (.50, -.135), (.555, -.200)], .0028, .0006, .15),
+          ([(.01, -.012), (.12, -.042), (.25, -.086), (.40, -.140), (.50, -.184)], .0050, .0016, .6), ([(.235, -.020), (.250, -.086)], .0034, .0034, .35)]
+    AH = [([(0, -.024), (.14, -.054), (.33, -.096), (.45, -.119)], .0046, .0028, .55), ([(.02, -.028), (.15, -.074), (.30, -.122), (.40, -.152)], .0036, .0030, .35), ([(.33, -.096), (.40, -.152)], .0028, .0026, .25),
+          ([(.40, -.152), (.50, -.186), (.62, -.222)], .0028, .0006, .2), ([(.40, -.152), (.45, -.215), (.50, -.275)], .0024, .0005, .15), ([(.33, -.096), (.46, -.140), (.62, -.175)], .0026, .0007, .2), ([(.04, -.036), (.17, -.110), (.28, -.190)], .0026, .0006, .25)]
+    return dict(V=np.array(V), H=np.array(H), AV=AV, AH=AH, stigma=np.array([(.515, .056), (.545, .046), (.58, .044), (.612, .050), (.640, .0615), (.60, .0650), (.55, .0650)]))
+
+
+FBILD = (3072, 1312, 1.04, -.345, .44)            # Bildgröße, Länge, unterer Rand quer, Breite quer
+
+
+def fluegel_bild(k):
+    """Bild eines Flügels (0 vorn, 1 hinten): R Ader, G Dunkelheit der Ader, B Höhe des Reliefs (Adern erhaben, Haut dazwischen gewellt)"""
+    import cv2
+    from scipy.interpolate import splprep, splev
+    os.makedirs(CACHE, exist_ok=True)
+    p = os.path.join(CACHE, "fluegel%d_%d.png" % (k, int(os.path.getmtime(__file__))))
+    if os.path.exists(p):
+        return p
+    D = fluegel(); W, Hh, LG, Q0, QB = FBILD; ss = W / LG
+    px = lambda q: np.stack([q[:, 0] * ss, (Q0 + QB - q[:, 1]) * Hh / QB], 1)
+    a, d = np.zeros((Hh, W), np.float32), np.zeros((Hh, W), np.float32)
+    r = np.random.default_rng(31 + k)
+    for q, w0, w1, dk in D["AV" if k == 0 else "AH"]:
+        q = np.array(q, float); L = np.linalg.norm(np.diff(q, axis=0), axis=1).sum()
+        if len(q) > 2:
+            tk, _ = splprep(q.T, s=0, k=min(3, len(q) - 1)); q = np.array(splev(np.linspace(0, 1, 400), tk)).T
+        else:
+            q = q[0] + (q[1] - q[0]) * np.linspace(0, 1, 200)[:, None]
+        n = len(q); u = np.linspace(0, 1, n); q = q + .0011 * np.stack([np.sin(u * L * 70 + r.uniform(0, 6)), np.sin(u * L * 55 + r.uniform(0, 6))], 1) * (np.sin(np.pi * u) ** .5)[:, None]
+        m = np.zeros((Hh, W), np.float32); P = px(q)
+        ds = (w0 + (w1 - w0) * u) * ss * (1 + .10 * np.sin(u * L * 90 + r.uniform(0, 6)))
+        for i in range(n - 1):
+            cv2.line(m, tuple(np.round(P[i] * 16).astype(int).tolist()), tuple(np.round(P[i + 1] * 16).astype(int).tolist()), 1.0, max(1, int(round(ds[i]))), cv2.LINE_AA, 4)
+        m = m * 1.0
+        if w1 < .001:                             # läuft in der Haut aus
+            for i0 in range(0, n - 1, 8):
+                pass
+            fern = np.linalg.norm(np.stack(np.meshgrid(np.arange(W), np.arange(Hh)), -1) - P[0], axis=-1) / np.linalg.norm(P[-1] - P[0])
+            m = m * np.clip(1.35 - fern, .25, 1)
+        a = np.maximum(a, m); d = np.maximum(d, m * dk)
+    if k == 0:
+        st = D["stigma"]; tk, _ = splprep(np.vstack([st, st[:1]]).T, s=0, per=True); q = np.array(splev(np.linspace(0, 1, 120), tk)).T
+        m = np.zeros((Hh, W), np.float32); cv2.fillPoly(m, [np.round(px(q) * 16).astype(np.int32)], .92, cv2.LINE_AA, 4)
+        a = np.maximum(a, m); d = np.maximum(d, m * .62)
+    # zum Gelenk hin wird der ganze Flügel derb und braun
+    wz = np.clip(1 - np.arange(W) / ss / .07, 0, 1)[None]
+    a = np.maximum(a, wz * .55); d = np.maximum(d, wz * .5)
+    a = cv2.GaussianBlur(a, (0, 0), 1.1); hof = cv2.GaussianBlur(a, (0, 0), 9)
+    w = r.normal(size=(Hh // 16, W // 64)).astype(np.float32); w = cv2.GaussianBlur(cv2.resize(w, (W, Hh), interpolation=cv2.INTER_CUBIC), (0, 0), 12); w = w / w.std()
+    fern = cv2.distanceTransform((a < .4).astype(np.uint8), cv2.DIST_L2, 5) / ss
+    hoehe = .30 + .34 * a + .10 * hof + .05 * w * np.clip(fern / .02, 0, 1) + .22 * np.clip(fern / .04, 0, 1) ** .5 * np.sin(cv2.GaussianBlur(fern, (0, 0), 8) * 160) * .35
+    a = np.clip(a + .16 * np.clip(hof - .02, 0, 1) * (1 - a), 0, 1)                     # bräunlicher Hof neben den Adern
+    cv2.imwrite(p, (np.clip(np.stack([hoehe, d / np.maximum(a, .05), a], -1), 0, 1) * 65535).astype(np.uint16))
+    return p
 
 
 TEILE = {"KopfK": lambda: kopf("k"), "KopfA": lambda: kopf("a"), "KopfM": lambda: kopf("m"), "Kiefer": kiefer, "BrustK": lambda: brust("k"), "BrustA": lambda: brust("a"),

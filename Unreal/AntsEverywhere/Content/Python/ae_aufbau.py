@@ -18,7 +18,8 @@ Alle Schritte schreiben ins Output Log (Zeilen beginnen mit "[AntsEverywhere]").
 Erweiterung durch andere Teile des Projekts: Liegt neben dieser Datei ae_materialien_ameisen.py mit einer
 Funktion build(h), wird sie nach den eigenen Materialien aufgerufen; h enthält die Hilfsfunktionen unten
 (new_material, expr, const1, const3, finish, simple_material, import_texture, log, warn, MATS, TEX).
-Die Deko (Moos, Kies, Steine, Pflanzen) importiert ae_deko.py nach /Game/AntsEverywhere/Deko, die Sommerwiese fürs Intro ae_wiese.py.
+Die Deko (Moos, Kies, Steine, Pflanzen) importiert ae_deko.py nach /Game/AntsEverywhere/Deko, die Sommerwiese fürs Intro ae_wiese.py,
+Geräusche und Musik ae_ton.py nach /Game/AntsEverywhere/Ton.
 
 Unreal-Fallen (aus dem Bildtest gelernt): nie während einer Python-Schleife speichern (Editor hängt), darum
 ist build() ein Generator, der zwischen den Schritten Frames abgibt; DirectionalLight heißt light_source_angle;
@@ -30,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 40  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 42  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -328,7 +329,7 @@ float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
 grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), 0.55);
 float3 deep = lerp(float3(0.108, 0.072, 0.046), float3(0.152, 0.106, 0.070), blotch);
 float3 humus = lerp(float3(0.044, 0.030, 0.020), float3(0.084, 0.058, 0.039), blotch);
-float top = smoothstep(9.2, 10.7, P.z + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
+float top = smoothstep(-2.8, -1.3, P.z - Oben + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
 float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
 albedo = lerp(albedo, float3(0.40, 0.34, 0.26), quarz * 0.7);
 
@@ -384,7 +385,7 @@ def sand_material(tex):
     cu.set_editor_property("code", SAND_HLSL)
     cu.set_editor_property("description", "Sand triplanar (wie Unity AntSim/Sand)")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell", "FeinA", "FeinN"]])
+    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell", "FeinA", "FeinN", "Oben"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
     cu.set_editor_property("additional_outputs", [custom_output("NormalWS", F3), custom_output("Rough", F1), custom_output("AO", F1)])
@@ -400,7 +401,8 @@ def sand_material(tex):
     tF = tex_object(m, tex["feinA"], S.SAMPLERTYPE_COLOR, -800, 800, "Fein_Farbe")
     tG = tex_object(m, tex["feinN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 950, "Fein_Relief")
     hell = scalar_param(m, "Helligkeit", 1.0, -800, 700)  # ganze Erde heller/dunkler, ohne neu zu bauen
-    for src, name in ((hell, "Hell"), (wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac"), (tF, "FeinA"), (tG, "FeinN")):
+    for src, name in ((hell, "Hell"), (wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac"), (tF, "FeinA"), (tG, "FeinN"),
+                      (const1(m, SOIL, -1300, 900), "Oben")):  # Oberkante der Erde in cm: darunter liegt die Humusschicht
         if not MEL.connect_material_expressions(src, "", cu, name):
             warn("Sand: Eingang %s nicht verbunden" % name)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -837,6 +839,13 @@ def build():
         yield from ae_wiese.build(deko_helpers)
     except Exception as e:  # noqa: BLE001
         warn("ae_deko.py/ae_wiese.py fehlgeschlagen: %s" % e)
+    try:
+        import ae_ton  # Geräusche und Musik (Rohdaten/Ton)
+        import importlib
+        importlib.reload(ae_ton)
+        yield from ae_ton.build(dict(import_file=import_file, setp=setp, log=log, warn=warn, raw_dir=raw))
+    except Exception as e:  # noqa: BLE001
+        warn("ae_ton.py fehlgeschlagen: %s" % e)
     yield 30
 
     # --- Szene ----------------------------------------------------------------------------------

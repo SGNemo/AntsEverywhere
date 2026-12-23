@@ -121,6 +121,13 @@ namespace AntSim
             return 1.0f;
         }
 
+        /// So oft fängt ein Tier dieses Alters im Vergleich zum Mittel an zu graben (Junge 19 %, Alte 82 %). Wirkt auch, wenn der Reiz satt ist.
+        inline float DigAge(const TaskSettings& s, float ageDays)
+        {
+            float f = math::saturate((ageDays - 30.0f) / 10.0f); // Ammen bis 30 Tage, Sammlerinnen ab 40
+            return math::max(0.0f, 1.0f + s.digAge * ((0.38f + 1.26f * f) - 1.0f));
+        }
+
         /// Fester Zufallswert −1..1 je Ameise und Aufgabe (Schwelle bzw. Effizienz, gleiche Nest-Nummer = gleiche Tiere).
         inline float Noise(uint seed, int i, int t, uint salt)
         {
@@ -203,6 +210,7 @@ namespace AntSim
         NativeArray<float> colonyNeed;   // [ReadOnly] Zusatz-Bedarf je Aufgabe von anderen Paketen (Habitat, Futtersuche), 0..1
         NativeArray<float> stim;         // Reiz je Zone × Aufgabe (Kolonie-Aufgaben in Zone 0)
         NativeArray<byte> stimOn;        // je Zone: irgendein Reiz ist nicht 0 (ruhige Zonen werden übersprungen)
+        NativeArray<ushort> distBrood;  // [ReadOnly] 0 = Brutkammer
         NativeArray<float> restLoad;     // Belegung der Ruheplätze je 4-mm-Block (AntSystem::RestLoad)
         NativeArray<byte> cells;         // [ReadOnly]
         NativeArray<ushort> distRest;    // [ReadOnly] 0 = Kammer

@@ -42,7 +42,7 @@ def schluessel(stand):
     """SimCore ohne Bauordner und Texte: gleiche Prüfsumme heißt gleiche Simulation und gleiche Tests."""
     h = hashlib.sha256()
     wurzel = Path(stand) / "SimCore"
-    for f in sorted(p for p in wurzel.rglob("*") if p.is_file() and p.suffix in (".cpp", ".h", ".inc", ".txt")
+    for f in sorted(p for p in wurzel.rglob("*") if p.is_file() and p.suffix in (".cpp", ".h", ".inc", ".inl", ".txt")
                     and "build" not in p.relative_to(wurzel).parts):
         h.update(str(f.relative_to(wurzel)).encode() + b"\0" + f.read_bytes() + b"\0")
     return h.hexdigest()[:20]
@@ -86,12 +86,30 @@ def dateien(alt, neu, basis, kopf):
             fehler.append("Python-Datei nicht lesbar: %s (%s)" % (f.relative_to(neu), e))
     zeilen.append("- Python-Dateien lesbar: %s" % ("nein" if kaputt else "ja"))
 
+    if (neu / "Tools/Sprache/pruefen.py").exists():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("sprache_pruefen", neu / "Tools/Sprache/pruefen.py")
+        sprache = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sprache)
+        f, h, paare = sprache.pruefen(neu)
+        fehler.extend("Texte Deutsch/Englisch: " + x for x in f)
+        if h:
+            hinweise.append("%d sichtbare Texte nur auf Deutsch (AE_TEXT/AE_STR/AE_FMT aus AntLang.h nehmen): %s" % (len(h), " | ".join(h[:5])))
+        zeilen.append("- Texte Deutsch/Englisch: %d Paare, %d Fehler, %d nur auf Deutsch" % (len(paare), len(f), len(h)))
+
     quellen = {p.name for p in (neu / "SimCore/src").glob("*.cpp")}
     huellen = {p.name[3:] for p in (neu / UNREAL / "Source/AntSimCore/Private/SimCore").glob("SC_*.cpp")}
     if quellen != huellen:
         fehler.append("SimCore und Unreal-Modul passen nicht zusammen (%s). Abhilfe: python3 SimCore/tools/sync_unreal.py"
                       % ", ".join(sorted("SC_" + n for n in quellen ^ huellen)))
     zeilen.append("- Alle SimCore-Dateien stehen im Unreal-Modul: %s" % ("ja" if quellen == huellen else "nein"))
+
+    gen = neu / "SimCore/tools/gen_save.py"
+    if gen.exists():
+        r = subprocess.run([sys.executable, str(gen), "--check"], capture_output=True, text=True)
+        if r.returncode:
+            fehler.append("Spielstand: " + (r.stderr.strip() or r.stdout.strip()))
+        zeilen.append("- Alle Felder stehen im Spielstand: %s" % ("nein" if r.returncode else "ja"))
 
     v_alt, v_neu = (version((s / AUFBAU).read_text(encoding="utf-8")) for s in (alt, neu))
     zeilen.append("- Aufbau-Nummer (ae_aufbau VERSION): %s, vorher %s" % (v_neu, v_alt))
@@ -169,6 +187,20 @@ def tempo(alt, neu):
                   "Tempo-PRs ein Fehler)"))
 
 
+def spielstand(prog, neu):
+    """Speichern und laden: läuft die Kolonie bitgleich weiter, sind alte Spielstände noch lesbar?"""
+    laeufe = [("neu gespeichert", ["--small", "--hours", 0.5]), ("zwei runde Terrarien", ["--hours", 0.05, "--set", "roundGlass=1", "--set", "connectAtStart=1"])]
+    laeufe += [("alter Spielstand " + p.name, ["--datei", p, "--hours", 0.2]) for p in sorted((neu / "SimCore/spielstaende").glob("*.antsave"))]
+    schlecht = 0
+    for name, mehr in laeufe:
+        r = subprocess.run([str(x) for x in [prog, "spielstand", *mehr]], capture_output=True, text=True, timeout=900)
+        if r.returncode:
+            schlecht += 1
+            grund = [z for z in r.stdout.splitlines() if z.startswith(("FEHLER", "Unterschied nach"))]
+            fehler.append("Spielstand (%s): %s. Hilfe: SimCore/README.md, Abschnitt Spielstand" % (name, "; ".join(grund) or "Absturz"))
+    zeilen.append("- Speichern und Laden: %d von %d Fällen gut" % (len(laeufe) - schlecht, len(laeufe)))
+
+
 def kern(o):
     alt, neu = Path(o.alt).resolve(), Path(o.neu).resolve()
     dateien(alt, neu, o.basis, o.kopf)
@@ -182,6 +214,7 @@ def kern(o):
         fehler.append("Der Simulationskern baut nicht (%s)." % e)
         return abschluss("Kern und Dateien")
     zeilen.append("- Simulationskern baut: ja")
+    spielstand(prog, neu)
     summen = {rechnen(prog, 300, 0.5)[1] for _ in range(2)}
     zeilen.append("- Gleicher Seed, gleiches Ergebnis: %s" % ("ja" if len(summen) == 1 else "nein"))
     if len(summen) != 1:

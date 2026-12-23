@@ -46,6 +46,8 @@ public:
 	static AAntIntro* Get(UWorld* World, bool bCreate = true);
 
 	EAntIntroPhase Phase() const { return CurPhase; }
+	/// Filmzeit in Sekunden (für den Ton).
+	float FilmSeconds() const { return FilmTime; }
 	bool IsActive() const { return CurPhase != EAntIntroPhase::Off; }
 	void OpenMenu();
 	/// Startmenü: fertige kleine Kolonie. Beim ersten Menü läuft sie schon, später beginnt sie neu.

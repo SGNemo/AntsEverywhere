@@ -71,6 +71,8 @@ namespace AntSim
         byte noProtein = 0;     // lässt auf diesem Gang Eiweiß liegen
         byte lost = 0;          // so oft hintereinander keine Spur gerochen
         byte pushed = 0;        // gerade von einer Entgegenkommenden abgedrängt: an der Gabel nimmt sie den anderen Ast (Schritte, so lange gilt es)
+        byte spurned = 0;       // Zuckerstelle, die sie auf diesem Gang als zu fade abgelehnt hat (Eintrag + 1, 0 = keine)
+        float expects = 0.0f;   // Süße, die sie gewohnt ist (mol/l, 0 = kennt noch keine)
         byte knowsWater = 0;    // war schon an der Wasserstelle
         int source = -1;        // Quelle, an der sie trank
         int commit = 0;         // so viele Schritte noch in dieser Richtung
@@ -173,6 +175,11 @@ namespace AntSim
         static float TrailResponse(const ForagingSettings& s, float t);
         /// Chance, nach so vielen Besuchen dem Gedächtnis zu folgen.
         static float MemoryChance(const ForagingSettings& s, int visits);
+        /// Chance, dass sie Zucker nach einem kurzen Schluck stehen lässt, weil sie süßeren gewohnt ist: 0,25 nach 1,5 mol/l 60 %
+        /// (Annahmewert 0,39 statt 0,99, Wendt 2019). Zwischenwerte nach dem Verhältnis der Süße (Annahme).
+        static float SpurnChance(const ForagingSettings& s, float expects, float molar, float leanDays);
+        /// Gewohnte Süße nach einem Schluck: Besseres prägt sich schnell ein, Schlechteres langsam (Zahlen sind Annahmen, an Wendt 2019 angepasst).
+        static float Expect(float old, float molar, bool drunk) { return old <= 0.0f ? molar : math::lerp(old, molar, molar > old ? 0.8f : drunk ? 0.3f : 0.15f); }
         static constexpr float FullCrop = 0.95f; // ab diesem Anteil des Wunschvolumens lohnt kein Schluck mehr
         /// Wunschvolumen in µl: lognormal, fest je Tier (desire), steigt mit dem Hunger (0..1 = 1..8 Tage).
         static float DesiredVolume(float desire, float hunger);
@@ -191,7 +198,7 @@ namespace AntSim
         /// Genaues Ziel an einer Quelle: Laus mit Tropfen, Beutestück oder Mitte der Schale.
         float3 Target(const ForageSource& src, int i, int3 c) const;
         int SourceAt(int goal) const;
-        int SourceNear(float3 p, float reach, byte want) const;
+        int SourceNear(float3 p, float reach, byte want, int skip = 0) const; // skip: Eintrag + 1, der nicht zählt
         void ChooseGuide(Ant& a, int i, int3 c);
         bool FollowTrail(Ant& a, ForagerMind& m, int3 c, bool atExit, float3 goal = float3(0.0f, 0.0f, 0.0f));
         void Search(Ant& a, ForagerMind& m, int3 c);
@@ -225,6 +232,7 @@ namespace AntSim
         void Deposit(const GridInfo& g, int x, int z, float amount, float longShare);
 
     private:
+        friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         NativeArray<float> smellFast, smellSlow, rawFast, rawSlow;
         NativeArray<float> cellHunger;
         NativeArray<int> cellCount, blockCount;

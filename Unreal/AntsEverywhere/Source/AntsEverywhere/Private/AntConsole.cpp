@@ -12,6 +12,7 @@
 //   ant.daynight 0|1              Lampe nach Tageszeit an/aus (0 = Lampe immer an)
 // Größen (soil.sizeX …, antCount), enabled-Schalter und Startwerte (nestStart …) wirken erst nach ant.restart.
 #include "AntTerrarium.h"
+#include "AntSound.h"
 #include "AntCameraPawn.h"
 #include "AntPlayerController.h"
 #include "AntHabitatComponent.h"
@@ -135,6 +136,13 @@ namespace
 			if (AAntPlayerController* PC = FindPC(W)) PC->ViewSide(Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 4) : 0);
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdLanguage(
+		TEXT("ant.sprache"), TEXT("ant.sprache <de|en>: Sprache der sichtbaren Texte, wird gemerkt"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntPlayerController* PC = FindPC(W);
+			if (PC && Args.Num() > 0) PC->SetLanguage(Args[0].StartsWith(TEXT("en")));
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdAttach(
 		TEXT("ant.anstecken"), TEXT("Zweites Terrarium mit dem Schlauch anstecken (bleibt bis zum Neustart)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
@@ -161,6 +169,26 @@ namespace
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 			AAntPlayerController::LeaveIntro(W);
 			if (AAntPlayerController* PC = FindPC(W)) PC->ViewTerrarium(Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 1, 3) - 1 : 0);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdSound(
+		TEXT("ant.ton"), TEXT("ant.ton: was ist gerade zu hören; ant.ton gesamt|geraeusche|musik <0-100>; ant.ton <Klang>: einen Klang anhören (z. B. S_Graben_1, M_Erde)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld*) {
+			UAntSound* Sound = UAntSound::Get();
+			if (!Sound) return;
+			if (Args.Num() == 1)
+			{
+				if (!Sound->PlayByName(Args[0])) { UE_LOG(LogAnt, Warning, TEXT("Klang %s gibt es nicht"), *Args[0]); }
+				return;
+			}
+			if (Args.Num() > 1)
+			{
+				const float V = FCString::Atof(*Args[1]) / 100.f;
+				if (Args[0].StartsWith(TEXT("ge")) && Args[0].Contains(TEXT("samt"))) UAntSound::SetVolume(EAntVolume::Gesamt, V);
+				else if (Args[0].StartsWith(TEXT("ge"))) UAntSound::SetVolume(EAntVolume::Geraeusche, V);
+				else if (Args[0].StartsWith(TEXT("mu"))) UAntSound::SetVolume(EAntVolume::Musik, V);
+			}
+			UE_LOG(LogAnt, Display, TEXT("\n%s"), *Sound->Status());
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdStatus(
