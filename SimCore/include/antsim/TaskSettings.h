@@ -59,7 +59,7 @@ namespace AntSim
         int foragerGroup = 8;             // Sammlerinnen setzen sich nur zu Gruppen bis zu dieser Größe, sonst laufen sie weiter: mehrere kleine Haufen (Annahme), 0 = aus
         float foragerGap = 6.0f;          // ... oder allein an einen Platz, der so viele Zellen von der nächsten Gruppe entfernt ist
         int foragerDoor = 8;              // ... aber nicht näher als so viele Zellen am Ausgang (der bleibt frei)
-        float restRoom = 0.5f;            // so viele Ruhende passen je mm² Boden, Wand oder Decke (4 mm² je Tier, höchstens zwei Lagen, Annahme); mehr weichen aus, 0 = aus
+        float restRoom = 0.75f;           // so viele Ruhende passen je mm² Boden, Wand oder Decke (rund 2,7 mm² je Tier bei zwei Lagen, Annahme); mehr weichen aus, 0 = aus
         float restRoomTunnel = 0.4f;      // ... im Gang nur dieser Anteil davon, damit der Weg frei bleibt
         bool restAtBrood = true;          // Innendienst ruht bei der Brut (ein Haufen); aus = Ammen bei Brut/Puppen, andere in der Ruhekammer
         float heapPull = 1.5f;            // wache Innendienst-Ameisen ohne Aufgabe rücken so stark zur Königin (Haufen um Königin und Brut), 0 = aus
