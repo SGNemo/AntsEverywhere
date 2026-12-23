@@ -521,6 +521,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "hygiene.broodClean") { ants.hygiene.broodClean = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.broodKill") { ants.hygiene.broodKill = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.dyingLeave") { ants.hygiene.dyingLeave = B(v); return true; }
+    if (k == "hygiene.dyingStay") { ants.hygiene.dyingStay = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.dyingDays") { ants.hygiene.dyingDays = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.sickSmell") { ants.hygiene.sickSmell = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.sickDays") { ants.hygiene.sickDays = (float)std::atof(v.c_str()); return true; }
@@ -1143,6 +1144,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "broodClean") { ants.hygiene.broodClean = (float)std::atof(v.c_str()); return true; }
     if (k == "broodKill") { ants.hygiene.broodKill = (float)std::atof(v.c_str()); return true; }
     if (k == "dyingLeave") { ants.hygiene.dyingLeave = B(v); return true; }
+    if (k == "dyingStay") { ants.hygiene.dyingStay = (float)std::atof(v.c_str()); return true; }
     if (k == "dyingDays") { ants.hygiene.dyingDays = (float)std::atof(v.c_str()); return true; }
     if (k == "sickSmell") { ants.hygiene.sickSmell = (float)std::atof(v.c_str()); return true; }
     if (k == "sickDays") { ants.hygiene.sickDays = (float)std::atof(v.c_str()); return true; }
@@ -1772,6 +1774,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "hygiene.broodClean") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.broodClean); out = b; return true; }
     if (k == "hygiene.broodKill") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.broodKill); out = b; return true; }
     if (k == "hygiene.dyingLeave") { std::snprintf(b, sizeof b, "%s", ants.hygiene.dyingLeave ? "true" : "false"); out = b; return true; }
+    if (k == "hygiene.dyingStay") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.dyingStay); out = b; return true; }
     if (k == "hygiene.dyingDays") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.dyingDays); out = b; return true; }
     if (k == "hygiene.sickSmell") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickSmell); out = b; return true; }
     if (k == "hygiene.sickDays") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickDays); out = b; return true; }
@@ -2394,6 +2397,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "broodClean") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.broodClean); out = b; return true; }
     if (k == "broodKill") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.broodKill); out = b; return true; }
     if (k == "dyingLeave") { std::snprintf(b, sizeof b, "%s", ants.hygiene.dyingLeave ? "true" : "false"); out = b; return true; }
+    if (k == "dyingStay") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.dyingStay); out = b; return true; }
     if (k == "dyingDays") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.dyingDays); out = b; return true; }
     if (k == "sickSmell") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickSmell); out = b; return true; }
     if (k == "sickDays") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickDays); out = b; return true; }
@@ -3023,6 +3027,7 @@ std::vector<std::string> SettingNames()
         "hygiene.broodClean",
         "hygiene.broodKill",
         "hygiene.dyingLeave",
+        "hygiene.dyingStay",
         "hygiene.dyingDays",
         "hygiene.sickSmell",
         "hygiene.sickDays",
@@ -3660,6 +3665,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "broodClean = " "%g" "\n", (double)ants.hygiene.broodClean); r += b;
     std::snprintf(b, sizeof b, "broodKill = " "%g" "\n", (double)ants.hygiene.broodKill); r += b;
     std::snprintf(b, sizeof b, "dyingLeave = " "%s" "\n", ants.hygiene.dyingLeave ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "dyingStay = " "%g" "\n", (double)ants.hygiene.dyingStay); r += b;
     std::snprintf(b, sizeof b, "dyingDays = " "%g" "\n", (double)ants.hygiene.dyingDays); r += b;
     std::snprintf(b, sizeof b, "sickSmell = " "%g" "\n", (double)ants.hygiene.sickSmell); r += b;
     std::snprintf(b, sizeof b, "sickDays = " "%g" "\n", (double)ants.hygiene.sickDays); r += b;
