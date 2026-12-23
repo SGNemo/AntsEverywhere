@@ -52,6 +52,61 @@ HLSL_KOPF = r"""
 #endif
 """
 
+# Baustein für Erde (M_Sand in ae_aufbau.py) und Krümel, eingesetzt an der Zeile //KOERNCHEN. Braucht P (cm) und n.
+KOERNCHEN_HLSL = r"""
+// Feinste Lage für die Sicht auf Ameisenhöhe, wo die Fotos schon unscharf sind: rauer Grund und darauf verstreute
+// Krümelchen von 0,05 bis 0,15 mm. Gerechnet wird nur, wo sie mehrere Bildpunkte groß sind.
+float3 kHang = float3(0.0, 0.0, 0.0);  // kippt die Normale
+float kFarbe = 1.0, kSpalt = 1.0, kNah = 0.0;
+#if PIXELSHADER && !RAYHITGROUPSHADER
+kNah = saturate(1.35 - 280.0 * length(fwidth(P)));
+BRANCH if (kNah > 0.0)
+{
+	// Rauer Grund: drei Stufen Rauschen mit Steigung
+	float kRau = 0.0, kStaerke = 0.5, kFreq = 130.0;
+	float3 kSteig = kHang;
+	for (int kj = 0; kj < 3; kj++)
+	{
+		float3 kp = P * kFreq + 311.0 + 17.0 * kStaerke, ka = floor(kp), kb = kp - ka, ku = kb * kb * (3.0 - 2.0 * kb), kd = 6.0 * kb * (1.0 - kb);
+		for (int ke = 0; ke < 8; ke++)
+		{
+			float3 kc = float3(ke & 1, (ke >> 1) & 1, (ke >> 2) & 1), kh = frac((ka + kc) * float3(0.1031, 0.1030, 0.0973));
+			kh += dot(kh, kh.yzx + 33.33);
+			float kw = frac((kh.x + kh.y) * kh.z) * kStaerke;
+			float3 kg = lerp(1.0 - ku, ku, kc), kv = kd * (2.0 * kc - 1.0);
+			kRau += kw * kg.x * kg.y * kg.z;
+			kSteig += kw * float3(kv.x * kg.y * kg.z, kg.x * kv.y * kg.z, kg.x * kg.y * kv.z);
+		}
+		kFreq *= 2.3; kStaerke *= 0.62;
+	}
+	// Krümelchen: in gut der Hälfte der Zellen eines, verschieden groß, vom Rauschen verbeult
+	float3 kq = P * 62.0 + 400.0 + 0.30 * kSteig, ki = floor(kq), kf = kq - ki, kZu = kHang;
+	float kBest = 0.0, kRand = 9.0, kTon = 0.5;
+	for (int kz = -1; kz <= 1; kz++) for (int ky = -1; ky <= 1; ky++) for (int kx = -1; kx <= 1; kx++)
+	{
+		float3 ko = float3(kx, ky, kz), kh = frac((ki + ko) * float3(0.1031, 0.1030, 0.0973));
+		kh += dot(kh, kh.yxz + 33.33);
+		kh = frac((kh.xxy + kh.yxx) * kh.zyx);
+		float kGross = frac(kh.x * 17.3 + kh.z * 5.1);
+		if (kGross < 0.42) continue;
+		kGross = 0.10 + 0.62 * (kGross - 0.42) * (kGross - 0.42) / 0.34 + 0.10 * kh.y;
+		float3 kr = ko + 0.1 + 0.8 * kh - kf;
+		kr *= 0.65 + 0.75 * kh.zxy;            // kantig und länglich statt kreisrund
+		float kl = lerp(length(kr), 0.72 * (abs(kr.x + 0.4 * kr.y) + abs(kr.y - 0.4 * kr.z) + abs(kr.z + 0.4 * kr.x)), kh.x) / kGross;
+		kRand = min(kRand, kl);
+		if (1.0 - kl > kBest) { kBest = 1.0 - kl; kZu = kr / kGross; kTon = kh.y; }
+	}
+	float kKorn = smoothstep(0.0, 0.14, kBest);
+	kSpalt = lerp(lerp(0.55, 1.0, smoothstep(1.0, 1.5, kRand)), 1.0, kKorn);   // Schatten rings um jedes Krümelchen
+	kHang = -kZu * kKorn * 1.15 - kSteig * 0.42;
+	kHang -= n * dot(kHang, n);
+	kFarbe = lerp(1.0, kSpalt * (0.62 + 0.80 * kRau) * lerp(0.98, 0.68 + 0.62 * kTon, kKorn), kNah);
+	kSpalt = lerp(1.0, kSpalt, kNah);
+	kHang *= kNah;
+}
+#endif
+"""
+
 STEIN_HLSL = HLSL_KOPF + r"""
 // Dreiseitige Projektion in cm: keine Nähte, kein Verzerren, gleiche Körnung auf Kies und Felsen
 float3 n = normalize(N);
@@ -66,6 +121,13 @@ float2 bY = (BTS(Relief, q.xz).xy * 2.0 - 1.0) + 0.8 * (BTS(Relief, f.xz).xy * 2
 float2 bZ = (BTS(Relief, q.xy).xy * 2.0 - 1.0) + 0.8 * (BTS(Relief, f.xy).xy * 2.0 - 1.0);
 // Bild-rechts = erste Achse, Bild-oben = minus zweite Achse; Relief kippt die Normale der Form
 float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + float3(bZ.x, -bZ.y, 0.0) * w.z;
+if (Fein > 6.0)                        // Erdkrümel: feinste Körnchen wie im Boden
+{
+	//KOERNCHEN
+	g += 1.1 * kHang;
+	fine *= kFarbe;
+	mask.r *= 0.5 + 0.5 * kSpalt;
+}
 NormalWS = normalize(n + 0.75 * (g - n * dot(g, n)));
 float3 col = Zufall < 0.5 ? lerp(Dunkel, Mittel, Zufall * 2.0) : lerp(Mittel, Hell, Zufall * 2.0 - 1.0);
 col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
@@ -347,7 +409,7 @@ def stein_material(h, key, tex):
     m.set_editor_property("tangent_space_normal", False)
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "used_with_nanite", True)
-    cu = _custom(h, m, STEIN_HLSL, "Stein dreiseitig", [
+    cu = _custom(h, m, STEIN_HLSL.replace("//KOERNCHEN", KOERNCHEN_HLSL), "Stein dreiseitig", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),
         ("Zufall", _random(h, m), ""),
