@@ -11,17 +11,21 @@ c = c.slice(c.indexOf('#endif') + 6).replace('#undef BTS', '').replace('#undef B
   .replace(/float([234])/g, 'vec$1').replace(/\blerp\(/g, 'mix(').replace(/saturate\(/g, 'sat(').replace(/BTS\(/g, 'texture(')
   .replace(/ddx\(/g, 'dFdx(').replace(/ddy\(/g, 'dFdy(').replace('pow(an, Sharp)', 'pow(an, vec3(Sharp))').replace(/(\w+)\.xxx/g, 'vec3($1)')
   .replace(/max\(an, 0\.05\)/, 'max(an, vec3(0.05))');
+const erde = JSON.parse(fs.readFileSync(szene + "/szene.json")).erde || 12, hoch = erde - 12;   // Ansichten sind für 12 cm Erde notiert
+const lampe = process.env.LAMPE || "-9., -5., 30.";          // LAMPE="-30.,-18.,28." = flaches Licht wie abends
 const FS = `#version 300 es
+#define LAMPE (vec3(${lampe}) + vec3(0., 0., ${hoch.toFixed(3)}))
 precision highp float;
 #define PIXELSHADER 1
 #define RAYHITGROUPSHADER 0
 #define COMPUTESHADER 0
+#define Oben ${erde.toFixed(3)}
 in vec3 vP; in vec3 vN; in vec2 vW; out vec4 o; uniform vec3 kam;
 uniform sampler2D DetA, DetN, DetARM, Mac, FeinA, FeinN;
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} vec2 sat(vec2 x){return clamp(x,0.,1.);}
 vec3 F(vec3 P, vec3 N, vec2 W, float Hell, inout vec3 NormalWS, inout float Rough, inout float AO){${c}}
 void main(){ vec3 n; float r, ao; vec3 a = F(vP, normalize(vN), vW, 1., n, r, ao);
- vec3 V = normalize(kam - vP), L = normalize(vec3(-9., -5., 30.) - vP), H = normalize(V + L); float al = r * r, nh = max(dot(n, H), 0.);
+ vec3 V = normalize(kam - vP), L = normalize(LAMPE - vP), H = normalize(V + L); float al = r * r, nh = max(dot(n, H), 0.);
  float D = al * al / max(3.14159 * pow(nh * nh * (al * al - 1.) + 1., 2.), 1e-5), nl = max(dot(n, L), 0.);
  vec3 col = a * (nl * vec3(3.1, 2.75, 2.3) + ao * mix(vec3(.45, .40, .36), vec3(.75, .78, .85), .5 + .5 * n.z)) + .02 * D * nl * .25 * vec3(3.1, 2.8, 2.4);
  col = col * (2.51 * col + .03) / (col * (2.43 * col + .59) + .14); o = vec4(pow(col, vec3(1. / 2.2)), 1.); }`;
@@ -29,7 +33,7 @@ const VS = `#version 300 es
 in vec3 p; in vec3 n; in vec2 w; uniform mat4 M; out vec3 vP; out vec3 vN; out vec2 vW;
 void main(){ vP = p.zxy; vN = n.zxy; vW = w; gl_Position = M * vec4(vP, 1.); }`;
 // Kamera, Ziel (Unreal: hinten, rechts, oben; cm), Bildhöhe in cm am Ziel
-const SICHT = { vorne: [[-40, 0, 8], [-6, 0, 7], 16], schraeg: [[-19, -9, 21], [-2, -1, 11], 9], nah: [[-6.5, 2, 14.5], [-3.5, 2.8, 11.6], 2.4],
+const SICHT = { vorne: [[-46, 0, 3], [-6, 0, 2.5], 24], schraeg: [[-19, -9, 21], [-2, -1, 11], 9], nah: [[-6.5, 2, 14.5], [-3.5, 2.8, 11.6], 2.4],
   ameise: [[-4.2, 1.2, 12.9], [-3.4, 1.5, 11.75], .75], schacht: [[-9, -.8, 9.5], [-6, -.8, 9.5], 2.2], scheibe: [[-8.5, 4, 6.5], [-6, 4, 6.5], 1.6] };
 const b64 = f => fs.readFileSync(f).toString('base64');
 (async () => {
@@ -54,7 +58,7 @@ const b64 = f => fs.readFileSync(f).toString('base64');
     g.enable(g.DEPTH_TEST);
   }, [VS, FS, tex, { p: b64(szene + '/sand_p.bin'), n: b64(szene + '/sand_n.bin'), w: b64(szene + '/sand_w.bin'), i: b64(szene + '/sand_i.bin') }]);
   for (const k of wahl.length ? wahl : Object.keys(SICHT)) {
-    const [k0, z, h] = SICHT[k];
+    const [k0, z, h] = SICHT[k]; k0[2] += hoch; z[2] += hoch;
     const url = await p.evaluate(([e, z, h]) => {
       const sub = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0), len = a => Math.sqrt(dot(a, a)), nor = a => a.map(x => x / len(a));
       const cr = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

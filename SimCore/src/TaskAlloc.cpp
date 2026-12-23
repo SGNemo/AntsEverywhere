@@ -1,4 +1,5 @@
 // Arbeitsteilung (Paket B): Reize je Zone nachführen. Erklärung siehe TaskAlloc.h.
+#include <vector>
 #include "antsim/TaskAlloc.h"
 #include "antsim/AntBio.h"
 #include "antsim/AntJobs.h"
@@ -116,39 +117,55 @@ namespace AntSim
         // Wie voll sind die Ruheplätze? Halt geben nur Boden, Wand und Decke, darüber höchstens eine zweite Lage Tiere.
         if (restLoad.IsCreated() && s.restRoom > 0.0f)
         {
+            const int C = CrowdGrid::Cell;
             for (int k = 0; k < restLoad.Length(); k++) restLoad[k] = 0.0f;
+            std::vector<int3> blocks; // belegte 4-mm-Blöcke, jeder einmal
             for (int i = 0; i < ants.Length(); i++)
             {
                 const Ant& a = ants[i];
                 if ((a.state != AntState::Rest && a.state != AntState::Queen) || !grid.InBounds(a.cell)) continue;
                 int k = crowdGrid.Index(a.cell);
+                if (restLoad[k] == 0.0f) blocks.push_back(a.cell / C);
                 restLoad[k] = restLoad[k] + (a.state == AntState::Queen ? 4.0f : 1.0f); // die Königin braucht mehr Platz
             }
             int waiting = 0;
             for (int i = 1; i < ants.Length(); i++)
                 if (ants[i].state == AntState::Rest && grid.InBounds(ants[i].cell) && AntUtil::AtSurface(grid, heightMap, initialHeight, ants[i].cell)) waiting++;
             stats[AntStat::RestWaiting] = waiting;
-            const int C = CrowdGrid::Cell;
-            for (int bz = 0; bz < crowdGrid.size.z; bz++)
-            for (int by = 0; by < crowdGrid.size.y; by++)
-            for (int bx = 0; bx < crowdGrid.size.x; bx++)
-            {
-                int k = crowdGrid.Index(int3(bx, by, bz) * C);
-                if (restLoad[k] <= 0.0f) continue;
-                int spots = 0;
-                bool chamber = false;
-                for (int dz = 0; dz < C; dz++)
-                for (int dy = 0; dy < C; dy++)
-                for (int dx = 0; dx < C; dx++)
+            // Plätze je belegtem Block zählen (jeder für sich, darum auf alle Kerne verteilt)
+            auto places = [&](int begin, int end) {
+                const int sx = grid.size.x, sxy = grid.size.x * grid.size.y;
+                for (int bi = begin; bi < end; bi++)
                 {
-                    int3 q = int3(bx, by, bz) * C + int3(dx, dy, dz);
-                    if (!grid.InBounds(q) || cells[grid.Index(q)] != CellType::Air) continue;
-                    if (distRest[grid.Index(q)] == 0) chamber = true;
-                    if (AntUtil::Holds(grid, cells, q)) spots++;
+                    const int3 lo = blocks[(size_t)bi] * C;
+                    int k = crowdGrid.Index(lo);
+                    int spots = 0;
+                    bool chamber = false;
+                    // Block mit allen Nachbarn sicher im Raster (ohne Schlauch): AntUtil::Holds ohne Rand-Prüfungen, gleiches Ergebnis
+                    const bool inner = !grid.Connected() && grid.Clear(lo + int3(1, 1, 1), 3);
+                    for (int dz = 0; dz < C; dz++)
+                    for (int dy = 0; dy < C; dy++)
+                    for (int dx = 0; dx < C; dx++)
+                    {
+                        int3 q = lo + int3(dx, dy, dz);
+                        if (!inner && !grid.InBounds(q)) continue;
+                        const int qi = grid.Index(q);
+                        if (cells[qi] != CellType::Air) continue;
+                        if (distRest[qi] == 0) chamber = true;
+                        if (inner)
+                        {
+                            const byte* m = cells.data + qi;
+                            if (m[1] != CellType::Air || m[-1] != CellType::Air || m[sx] != CellType::Air || m[-sx] != CellType::Air ||
+                                m[sxy] != CellType::Air || m[-sxy] != CellType::Air) spots++;
+                        }
+                        else if (AntUtil::Holds(grid, cells, q)) spots++;
+                    }
+                    float mm = grid.cell * 10.0f;
+                    restLoad[k] = restLoad[k] / math::max(3.0f, s.restRoom * mm * mm * (float)spots * (chamber ? 1.0f : s.restRoomTunnel));
                 }
-                float mm = grid.cell * 10.0f;
-                restLoad[k] = restLoad[k] / math::max(3.0f, s.restRoom * mm * mm * (float)spots * (chamber ? 1.0f : s.restRoomTunnel));
-            }
+            };
+            if (Jobs::Parallel && blocks.size() >= 64) Jobs::ParallelFor((int)blocks.size(), 16, places);
+            else places(0, (int)blocks.size());
         }
 
         // Plätze der ruhenden Sammlerinnen, damit sie sich in kleinen Gruppen zusammensetzen (Depickère 2004)

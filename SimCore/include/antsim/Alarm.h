@@ -56,7 +56,9 @@ namespace AntSim
         static constexpr int SafeChamber = 12;
         static constexpr int BroodReturned = 13; // nach dem Räumen des Nests wieder heimgetragen
         static constexpr int NestsLeft = 14;     // so oft hat die Kolonie das Nest geräumt
-        static constexpr int Count = 15;
+        static constexpr int Shakes = 15;        // Körperzittern (alle)
+        static constexpr int ShakesPassed = 16;  // davon von einer Nachbarin übernommen
+        static constexpr int Count = 17;
     };
 
     class ANTSIM_API Alarm
@@ -68,6 +70,8 @@ namespace AntSim
         NativeArray<Intruder> Intruders;
         /// Verletzung je Ameise (1 = tot), heilt langsam.
         NativeArray<float> Harm;
+        /// Körperzittern je Ameise: noch so viele Sekunden (0 = zittert nicht). Fürs Zeichnen.
+        NativeArray<float> Shake;
         /// Weg in die tiefste fertige Kammer (nur während einer Flucht aktuell).
         NativeArray<ushort> DistSafe;
         NativeArray<int> Stats;
@@ -85,12 +89,17 @@ namespace AntSim
         void RemoveIntruders();
         /// Duft an einer Stelle abgeben (field = Scent oder Acid).
         void Emit(NativeArray<float>& field, SimWorld& w, int3 cell, float amount);
+        /// Ameise i zittert mit dem ganzen Körper und warnt, wen sie berührt.
+        void StartShake(SimWorld& w, int i, bool passed = false);
         /// Läuft gerade eine Flucht mit Brut?
         bool Evacuating() const { return evacLeft > 0.0f || returning; }
 
     private:
         AntGrid nearby;
         std::vector<int> safeQueue;
+        std::vector<float> shakeWait; // je Ameise: s bis sie wieder zittern kann
+        int shaking = 0;              // so viele zittern gerade
+        void Shakes(SimWorld& w, const OrderWalker& walk, float dt);
         std::vector<float> adapt; // je Ameise: Duft, an den sie sich gewöhnt hat
         std::vector<float> flow, open, link[3]; // Zwischenwerte der Ausbreitung
         int3 lo, hi;                            // Bereich, in dem Duft liegt

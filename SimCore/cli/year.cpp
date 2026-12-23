@@ -166,10 +166,15 @@ int YearCommand(const YearSettings& s, int seeds, int years)
         double good = c.MeanLife();
         Row("Lebensdauer im Mittel (Tage)", good, 309, 434);
         c.Found(s, 98); c.Clock.founding = 0; c.Clock.queenDead = 1; c.UseCalendar = false; c.Temp = 25; c.Clock.meanTemp = 25;
-        c.DietFactor = YearRules::DietFactor(5.0f);
+        c.DietFactor = YearRules::DietFactor(s, 5.0f);
         for (int i = 0; i < 4000; i++) c.Workers.push_back(ColonyBalance::Worker());
         c.Advance(1500);
         Row("Lebensdauer bei Eiweiß:Zucker 5:1 (% von gut)", 100.0 * c.MeanLife() / good, 8, 25);
+        c.Found(s, 97); c.Clock.founding = 0; c.Clock.queenDead = 1; c.UseCalendar = false; c.Temp = 25; c.Clock.meanTemp = 25;
+        for (int i = 0; i < 4000; i++) c.Workers.push_back(ColonyBalance::Worker());
+        c.DietFactor = YearRules::DietFactor(s, 5.0f); c.Advance(1);
+        c.DietFactor = 1.0f; c.Advance(1499);
+        Row("Lebensdauer nach nur einem Tag 5:1 (% von gut)", 100.0 * c.MeanLife() / good, 60, 80);
     }
     bool q; int qs = 0; double sum = 0;
     for (int k = 1; k <= 200; k++) { sum += Survive(s, 32.5f, 2.5f, 14, 100, q, (uint)k); qs += q; }

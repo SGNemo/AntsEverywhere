@@ -244,7 +244,7 @@ def soil_mat(name, crumb=False):
     m.link(geo, sx.inputs[0])
     hum = m.n("ShaderNodeMapRange")          # Humus oben, nach unten Lehm
     m.link(m.math("ADD", sx.outputs[2], m.math("MULTIPLY", nz.outputs[0], 1.6)), hum.inputs[0])
-    hum.inputs[1].default_value, hum.inputs[2].default_value = 9.6, 11.1
+    hum.inputs[1].default_value, hum.inputs[2].default_value = S.get("erde", 12.0) - 2.4, S.get("erde", 12.0) - 0.9
     col = m.mix("MIX", hum.outputs[0], deep, top) if not crumb else top
     col = m.mix("MULTIPLY", 1.0, col, lum)
     if not crumb:
@@ -318,8 +318,8 @@ def korn_mat():
     uv = m.n("ShaderNodeSeparateXYZ")
     m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
     farbe, rau = m.n("ShaderNodeValToRGB"), m.n("ShaderNodeValToRGB")
-    cs = ((0.40, 0.335, 0.25), (0.26, 0.165, 0.095), (0.075, 0.065, 0.058), (0.090, 0.058, 0.036), (0.30, 0.20, 0.105))
-    for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.30, 0.55, 0.45, 0.92, 0.75)])):
+    cs = ((0.285, 0.24, 0.18), (0.23, 0.152, 0.094), (0.10, 0.09, 0.078), (0.105, 0.069, 0.043), (0.29, 0.20, 0.11))
+    for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.42, 0.68, 0.55, 0.92, 0.80)])):
         m.link(uv.outputs[0], ramp.inputs[0])
         ramp.color_ramp.interpolation = "CONSTANT"
         for _ in range(3):
@@ -330,6 +330,12 @@ def korn_mat():
             e.color = (*c, 1)
     m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55)), m.b.inputs["Base Color"])
     m.link(rau.outputs[0], m.b.inputs["Roughness"])
+    nz, bump = m.n("ShaderNodeTexNoise"), m.n("ShaderNodeBump")      # Grübchen und Rauheit, im Spiel in KORN_HLSL gerechnet
+    m.link(m.n("ShaderNodeNewGeometry").outputs["Position"], nz.inputs[0])
+    nz.inputs[2].default_value, nz.inputs[3].default_value = 110, 4
+    bump.inputs[0].default_value, bump.inputs[1].default_value = 0.6, 0.004
+    m.link(nz.outputs[0], bump.inputs["Height"])
+    m.link(bump.outputs[0], m.b.inputs["Normal"])
     return m.m
 
 
@@ -458,8 +464,9 @@ def light(typ, loc, target, energy, col, **kw):
     sc.collection.objects.link(o)
 
 
-light("SPOT", (-14, -26, 36), (0, -d / 2, 9), 130000, (1.0, 0.91, 0.80), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
-light("SUN", (-20, -40, 40), (0, 0, 6), 0.6, (0.9, 0.96, 1.0), angle=0.01)
+hoch = Vector((0, 0, S.get("erde", 12.0) - 12.0))        # Licht und Ansichten sind für 12 cm Erde notiert
+light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, 130000, (1.0, 0.91, 0.80), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
+light("SUN", Vector((-20, -40, 40)) + hoch, Vector((0, 0, 6)) + hoch, 0.6, (0.9, 0.96, 1.0), angle=0.01)
 
 cam = bpy.data.cameras.new("c")
 co = bpy.data.objects.new("c", cam)
@@ -467,7 +474,7 @@ sc.collection.objects.link(co)
 sc.camera = co
 cam.clip_start = 0.1
 VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
-    "vorne": ((0, -46, 19), (0, 0, 9.0), 50, 0.72),
+    "vorne": ((0, -58, 14), (0, 0, 4.5), 50, 0.9),
     "schraeg": ((-19, -25, 30), (0, 0, 12.0), 42, 0.8),
     "oben": ((0, -3, 48), (0, 0.2, 12), 60, 0.66),
     "nah": ((-7.5, -7.0, 17.0), (-4.2, 1.4, 12.6), 40, 0.7),
@@ -476,6 +483,7 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "rand": ((-13.5, -9.5, 15.5), (-8.6, -4.6, 12.2), 45, 0.75),
     "nutzer3": ((3.0, -3.0, 14.6), (3.9, 0.6, 12.4), 40, 0.6),
     "boden": ((-5.2, -3.6, 14.2), (-3.3, -0.6, 11.6), 50, 0.8),
+    "koerner": ((1.25, -3.75, 12.85), (1.42, -2.8, 11.97), 45, 0.62),
     "schale": ((4.4, -3.4, 14.2), (5.1, -1.7, 12.3), 40, 0.7),
     "wasser": ((7.0, 0.55, 14.2), (7.15, 2.8, 11.85), 42, 0.62),
     "schacht": ((-0.75, -9.0, 11.2), (-0.80, -6.0, 11.1), 90, 0.8),
@@ -496,6 +504,7 @@ sc.render.image_settings.quality = 92
 sc.render.use_persistent_data = True
 for v in WANT:
     loc, tgt, f, asp = VIEWS[v]
+    loc, tgt = Vector(loc) + hoch, Vector(tgt) + hoch
     co.location = loc
     co.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
     cam.lens = f

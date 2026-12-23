@@ -362,6 +362,7 @@ namespace AntSim
         static constexpr int DropBrood = 3;
         static constexpr int PickCorpse = 4;   // target = Leiche
         static constexpr int DropCorpse = 5;
+        static constexpr int HalfWay = -2;    // target bei DropCorpse: nur eine Etappe, sie liegt noch nicht auf dem Haufen
         int action = 0;
         int target = 0;  // Zellindex
         byte moved = 0;  // 1 = ist diesen Tick in eine neue Zelle angekommen
@@ -392,6 +393,10 @@ namespace AntSim
         float age = 0.0f;   // Sekunden seit dem Tod
         float size = 0.0f;  // Körpergröße der Toten
         int carrier = 0;    // Ameise, die sie gerade trägt (0 = liegt)
+        int last = 0;       // wer sie zuletzt trug: eine Weile trägt eine andere weiter
+        int moves = 0;      // so oft aufgehoben
+        float laid = 0.0f;  // age beim letzten Ablegen
+        float spores = 0.0f; // Sporenlast beim Tod
     };
 
     /// Zähler des Ameisenverhaltens (Index in AntSystem.Stats).

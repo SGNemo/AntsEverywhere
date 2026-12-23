@@ -20,6 +20,7 @@ namespace AntSim
         float excite = 0.0f;     // Erregung 0..1 (Alarm, Rekrutierung)
         float spores = 0.0f;     // Sporenlast (0 = sauber)
         float desiredVolume = 0.77f; // Wunschvolumen im Kropf in µl (0,64–0,90)
+        float strain = 0.0f;     // bleibender Schaden durch zu viel Eiweiß (Zuschlag auf das Sterberisiko, YearRules::DietStrain)
         float trips = 0.0f;      // Zahl der Sammelflüge draußen
         int3 home;               // Heimatzone (Zelle): gleitende Mitte ihres Aufenthalts im Nest, (0,0,0) = noch keine
     };
