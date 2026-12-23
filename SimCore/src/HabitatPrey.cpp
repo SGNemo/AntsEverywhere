@@ -5,6 +5,7 @@
 // Eine Sammlerin versucht zuzupacken (Grab), hält fest (Hold, jeden Tick) und mit genug Ameisen-Sekunden ist das Tier
 // tot. Eine Fliege trägt sie ganz heim, Größeres wird an Ort und Stelle zerlegt. Danach kommt ein neues Tier nach.
 // Tempo und Sprungweite sind an Drosophila und Grillen angelehnt; Fang- und Fluchtchancen sind Annahmen.
+#include "antsim/GroundCover.h"
 #include "antsim/Habitat.h"
 #include "antsim/SimWorld.h"
 
@@ -73,15 +74,48 @@ namespace AntSim
         return fromY < 0.0f || math::abs(h - fromY) <= 6.0f;
     }
 
-    /// Ist der Schritt frei? Große Tiere (Mehlwurm, Grille) klettern nur niedrige Stufen und achten auf ihre ganze Breite;
-    /// alle weichen einander aus.
+    /// Liegt hier Kies (nur Bild)? Seine Körner sind so groß wie eine Fliege, sie verschwände dazwischen.
+    bool Habitat::PreyGravel(float x, float z) const
+    {
+        if (!Settings->decoOn || (Grid.Connected() && x >= (float)Grid.gapLo)) return false;
+        const float2 f = Grid.FracXZ(x, z);
+        return GroundCover::GravelAt(f.x, f.y) > 0.35f;
+    }
+
+    /// Höchste Stufe (Zellen) im Umkreis r: so tief steckte das Tier in einem Stein, wenn es sich dreht.
+    float Habitat::PreyWall(float x, float z, float r) const
+    {
+        const float here = PreyGround(x, z);
+        float top = 0.0f;
+        for (int k = 0; k < 8; k++)
+        {
+            const float3 d = Dir(0.25f * math::PI_F * (float)k);
+            top = math::max(top, PreyGround(x + d.x * r, z + d.z * r) - here);
+        }
+        return top;
+    }
+
+    /// Guter Platz zum Hinsetzen oder Landen: kein Kies, kein Stein im Umkreis des Körpers.
+    bool Habitat::PreyClear(float x, float z, float half) const
+    {
+        return PreyMay(x, z, -1.0f) && !PreyGravel(x, z) && PreyWall(x, z, math::min(half, 4.0f) + 0.7f) < 2.2f;
+    }
+
+    /// Ist der Schritt frei? Fliegen halten ringsum Abstand von steilen Kanten, große Tiere (Mehlwurm, Grille) schauen in
+    /// voller Breite nach vorn; alle meiden Kies und weichen einander aus. Heraus darf jedes immer.
     bool Habitat::PreyPath(int i, float3 d, float step) const
     {
         const Prey& p = PreyItems[i];
         const PreyLook& k = LookOf(p);
         const float x = p.pos.x + d.x * step, z = p.pos.z + d.z * step;
         if (!PreyMay(x, z, p.pos.y) || !PreyMay(x + d.x * k.half, z + d.z * k.half, p.pos.y)) return false;
-        if (k.half > 2.0f)
+        if (PreyGravel(x + d.x * k.half, z + d.z * k.half) && !PreyGravel(p.pos.x, p.pos.z)) return false;
+        if (k.half <= 2.0f)
+        {
+            const float wall = PreyWall(x, z, k.half + 0.7f);
+            if (wall > 1.6f && wall > PreyWall(p.pos.x, p.pos.z, k.half + 0.7f)) return false;
+        }
+        else
         {
             // Steile Kante vor dem Kopf (Stein, Rinde): nicht hinein, sondern daran entlang
             const float here = PreyGround(p.pos.x + d.x * (k.half - 1.0f), p.pos.z + d.z * (k.half - 1.0f));
@@ -125,7 +159,7 @@ namespace AntSim
                 float w = (float)(Grid.Connected() ? Grid.gapLo : Grid.size.x); // immer ins erste Terrarium
                 tx = rng.NextFloat(3.0f, w - 4.0f); tz = rng.NextFloat(3.0f, (float)Grid.size.z - 4.0f);
             }
-            if (!PreyMay(tx, tz, -1.0f)) continue;
+            if (k < 50 ? !PreyClear(tx, tz, look.half) : !PreyMay(tx, tz, -1.0f)) continue;
             bool taken = false; // nicht auf ein anderes Tier fallen lassen
             for (int j = 0; j < PreyItems.Length() && k < 40; j++)
             {
@@ -167,7 +201,7 @@ namespace AntSim
         {
             float a = yaw + rng.NextFloat(-0.5f, 0.5f) * (1.0f + (float)k), s = 0.6f + 0.6f * rng.NextFloat();
             float3 d = Dir(a);
-            if (!PreyMay(p.pos.x + d.x * far * s, p.pos.z + d.z * far * s, -1.0f)) continue;
+            if (!PreyClear(p.pos.x + d.x * far * s, p.pos.z + d.z * far * s, look.half)) continue;
             p.vel = float3(d.x * look.hop * s, look.rise, d.z * look.hop * s);
             p.yaw = p.goalYaw = Wrap(a);
             p.state = PreyState::Air;
@@ -245,7 +279,8 @@ namespace AntSim
                 float fall = p.kind == PreyKind::FruitFly && p.pos.y > ground + 12.0f ? -90.0f : -400.0f; // Flattern bremst
                 p.vel.y = math::max(p.vel.y - Gravity * dt, fall);
                 float3 to = p.pos + p.vel * dt;
-                if (PreyMay(to.x, to.z, -1.0f)) { p.pos.x = to.x; p.pos.z = to.z; }
+                // An einem Stein, der höher ist als der Flug, prallt es ab und fällt davor hinunter
+                if (PreyMay(to.x, to.z, -1.0f) && PreyGround(to.x + 0.02f * p.vel.x, to.z + 0.02f * p.vel.z) < math::max(ground, p.pos.y) + 1.5f) { p.pos.x = to.x; p.pos.z = to.z; }
                 else p.vel.x = p.vel.z = 0.0f;
                 p.pos.y = to.y;
                 ground = PreyGround(p.pos.x, p.pos.z);
@@ -298,7 +333,7 @@ namespace AntSim
                 if (p.state == PreyState::Walk && warm > 0.0f)
                 {
                     if (rng.NextFloat() < 1.2f * dt) p.goalYaw = Wrap(p.goalYaw + rng.NextFloat(-0.9f, 0.9f));
-                    float turn = (p.kind == PreyKind::Mealworm ? 1.0f : 6.0f) * dt;
+                    float turn = (p.kind == PreyKind::Mealworm ? 0.5f : 6.0f) * dt; // Mehlwurm: Bogen von gut 4 mm, enger kann er nicht
                     p.yaw = Wrap(p.yaw + math::clamp(Wrap(p.goalYaw - p.yaw), -turn, turn));
                     float3 d = Dir(p.yaw);
                     float step = k.speed * warm * (p.away > 0.0f ? 1.8f : 1.0f) * dt;
@@ -423,7 +458,12 @@ namespace AntSim
                         float3 back = b.spine[k] - b.spine[k - 1];
                         back -= b.up * (math::dot(back, b.up) * 0.5f);
                         if (math::length(back) < 0.3f * link) back = -b.fwd;
-                        q = b.spine[k - 1] + math::normalizesafe(back, -b.fwd) * link;
+                        back = math::normalizesafe(back, -b.fwd);
+                        // Der Panzer lässt sich nur begrenzt biegen: höchstens gut 30° von Glied zu Glied
+                        const float3 prev = k == 1 ? -b.fwd : math::normalizesafe(b.spine[k - 1] - b.spine[k - 2], -b.fwd);
+                        const float bend = math::dot(back, prev);
+                        if (bend < 0.85f) back = math::normalizesafe(prev * 0.85f + math::normalizesafe(back - prev * bend, b.up) * 0.527f, prev);
+                        q = b.spine[k - 1] + back * link;
                     }
                     float3 nrm(0, 1, 0);
                     if (!(rigid && !jump) && sdf.IsCreated())

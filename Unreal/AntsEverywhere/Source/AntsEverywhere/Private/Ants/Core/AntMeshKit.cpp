@@ -1021,16 +1021,21 @@ namespace AntVis
             MK_Tube(md, tr, ts, [sd](float t) { return float3(0.12f * sd + 0.04f * sd * t, 0.20f + 0.12f * t, -0.30f - 0.16f * t); },
                 [](float t) { float v = 0.024f * (1.0f - 0.3f * t) * MK_Cap(t, 0.15f); return float2(v, v); }, MK_Mask(0, 0, 0, 0));
         // Cauda
-        MK_Tube(md, tr, ts, [](float t) { return float3(0.0f, 0.05f + 0.02f * t, -0.50f - 0.08f * t); },
+        MK_Tube(md, tr, ts, [](float t) { return float3(0.0f, 0.03f + 0.03f * t, -0.42f - 0.13f * t); },
             [](float t) { float v = 0.035f * MK_Cap(t, 0.3f); return float2(v, v * 0.8f); }, MK_Mask(0, 0, 0, 0));
-        // Beine: Hüfte unten an der Brust, Knie nach außen oben, Fuß am Boden (heller: Maske A)
+        // Beine: Hüfte unten an der Brust, Knie nach außen oben, Fuß am Boden. Schenkel schwarz, Schiene gelbbraun (Maske A), Fuß dunkel
         for (int k = 0; k < 3; k++)
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 float z0 = 0.22f - 0.18f * k, zf = z0 + (k == 0 ? 0.12f : k == 1 ? 0.0f : -0.16f);
                 float3 hip(0.08f * sd, -0.12f, z0), knee(0.34f * sd, 0.02f, (z0 + zf) * 0.5f), foot(0.42f * sd, -0.26f, zf);
-                MK_Tube(md, tr, ts, [&](float t) { return t < 0.5f ? m::lerp(hip, knee, t * 2.0f) : m::lerp(knee, foot, t * 2.0f - 1.0f); },
-                    [](float t) { float v = 0.022f * MK_Cap(t, 0.06f); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
+                const float3 ankle = m::lerp(knee, foot, 0.72f);
+                MK_Tube(md, tr, ts, [&](float t) { return m::lerp(hip, knee, t); },
+                    [](float t) { float v = (0.016f - 0.004f * t) * m::max(0.6f, MK_Cap(t, 0.10f)); return float2(v, v); }, MK_Mask(0, 0, 0, 0.15f));
+                MK_Tube(md, tr, ts, [&](float t) { return m::lerp(knee, ankle, t); },
+                    [](float t) { float v = (0.0105f - 0.002f * t) * m::max(0.7f, MK_Cap(t, 0.08f)); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
+                MK_Tube(md, tr, ts, [&](float t) { return m::lerp(ankle, foot, t); },
+                    [](float t) { float v = 0.0085f * m::max(0.7f, MK_Cap(t, 0.10f)); return float2(v, v); }, MK_Mask(0, 0, 0, 0.1f));
             }
         // Fühler: vom Kopf nach hinten-außen über den Rücken
         for (int sd = -1; sd <= 1; sd += 2)
@@ -1039,7 +1044,7 @@ namespace AntVis
                     float a = t * 1.9f;
                     return float3(sd * (0.06f + 0.22f * std::sin(a * 0.8f)), 0.08f + 0.14f * std::sin(a), 0.44f + 0.10f * std::cos(a) - 0.12f - 0.32f * t);
                 },
-                [](float t) { float v = 0.014f * MK_Cap(t, 0.05f); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
+                [](float t) { float v = (0.012f - 0.007f * t) * MK_Cap(t, 0.04f); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
     }
 
     // ------------------------------------------------------------------ Futterinsekten
@@ -1188,6 +1193,17 @@ namespace AntVis
             }
     }
 
+    /// Gelenkhaut: Halbkugel um das vordere Gelenk, steckt im Ring davor. In Kurven sieht man außen sie statt einer Lücke.
+    static void MK_WormJoint(MeshData& md, int detail)
+    {
+        MK_Grid(md, detail == 0 ? 10 : 4, detail == 0 ? 40 : 8, [](float t, float a)
+            {
+                const float w = 0.5f * MK_Pi * t, v = 0.955f * std::cos(w) + 0.001f;
+                return float3(v * std::cos(a), 0.92f * v * std::sin(a), 0.5f + 0.78f * std::sin(w));
+            },
+            [](float, float, float3) { return MK_Mask(0.22f, 0, 0, 0); });
+    }
+
     static void MK_WormRingShape(MeshData& md, int detail)
     {
         // Ring des Mehlwurms: glattes Rohr, Hinterrand dunkler und leicht wulstig (Maske R), Bauch heller
@@ -1197,6 +1213,7 @@ namespace AntVis
                 return float3(v * std::cos(a), 0.92f * v * std::sin(a), -0.56f + 1.12f * t);
             },
             [](float t, float a, float3) { return MK_Mask(m::saturate(MK_Smooth(0.24f, 0.09f, t) * (0.65f + 0.35f * std::sin(a))), 0, 0, 0); });
+        MK_WormJoint(md, detail);
     }
 
     static void MK_WormHeadShape(MeshData& md, int detail)
@@ -1218,6 +1235,7 @@ namespace AntVis
                 return float3(v * std::cos(a), 0.92f * v * std::sin(a) + 0.22f * (1.0f - t) * (1.0f - t), -0.70f + 1.26f * t);
             },
             [](float t, float, float3) { return MK_Mask(0.75f * MK_Smooth(0.30f, 0.02f, t), 0, 0, 0); });
+        MK_WormJoint(md, detail);
         for (int sd = -1; sd <= 1; sd += 2)
             MK_Tube(md, 5, 6, [sd](float t) { return float3(0.16f * sd, 0.24f + 0.10f * t, -0.62f - 0.18f * t); }, [](float t) { float v = 0.07f * (1.0f - 0.8f * t) * MK_Cap(t, 0.15f); return float2(v, v); }, MK_Mask(1, 0, 0, 0));
     }
