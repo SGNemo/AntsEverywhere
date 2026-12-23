@@ -47,10 +47,10 @@ def bild(L, nr, bel=1.0):
     K = [cv2.remap(L[..., c], (cx * (1 + f * r2)) * w / 2 + w / 2, (cy * (1 + f * r2)) * w / 2 + h / 2, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT) for c, f in ((0, -.0010), (1, 0), (2, .0012))]
     L = np.maximum(np.stack(K, -1), 0)
     L = L * (1 / (1 + .42 * r2) ** 2)[..., None]
-    D = agx(L, 1.10, 1.16)
+    D = agx(L, 1.22, 1.14)
     # Farbstimmung: Schatten kühl-grün, Lichter warm
     l = (D @ np.array([.2126, .7152, .0722], np.float32))[..., None]
-    D = D + (1 - l) ** 2 * np.array([-.010, .000, .008], np.float32) + l ** 1.5 * np.array([.012, .003, -.012], np.float32)
+    D = D + (1 - l) ** 2 * np.array([-.016, .000, .014], np.float32) + l ** 1.5 * np.array([.020, .004, -.018], np.float32)
     # leicht nachschärfen, dann Korn
     D = D + .35 * (D - cv2.GaussianBlur(D, (0, 0), .9 * s))
     g = np.random.default_rng(nr)
