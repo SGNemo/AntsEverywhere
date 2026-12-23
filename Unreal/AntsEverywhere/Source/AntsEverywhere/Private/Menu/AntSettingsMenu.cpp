@@ -143,6 +143,25 @@ public:
 		return AntMenu::Row(Str(AE_TEXT("Sprache", "Language")), Str(AE_TEXT("Gilt sofort für alle Texte und Untertitel.", "Applies to all text and subtitles right away.")), AntMenu::Choices(List));
 	}
 
+	/// Wer und was im Spiel steckt. Quellen: Rohdaten/Texturen/QUELLEN_*.md, Rohdaten/Ton/LIZENZEN.md; bei neuen fremden Teilen hier ergänzen.
+	TSharedRef<SWidget> UeberTab()
+	{
+		TSharedRef<SScrollBox> Box = SNew(SScrollBox);
+		auto Line = [&Box](TFunction<FString()> F, int32 Size = 10) { Box->AddSlot().Padding(FMargin(0, 3, 12, 3))[AntMenu::Text(F, Size, 0.8f)]; };
+		Line([] { return AE_FMT("AntsEverywhere, Version %s", "AntsEverywhere, version %s", *AAntPlayerController::GameVersion()); }, 12);
+		Line(Str(AE_TEXT("Ein Terrarium mit einer Kolonie der Schwarzen Wegameise (Lasius niger). Graben, Futtersuche, Brutpflege und Jahreslauf richten sich nach veröffentlichten Studien.",
+			"A terrarium with a colony of the black garden ant (Lasius niger). Digging, foraging, brood care and the yearly cycle follow published studies.")));
+		Box->AddSlot()[Heading(AE_TEXT("Pflanzen, Steine, Holz und Zimmer", "Plants, stones, wood and room"))];
+		Line(Str(AE_TEXT("Foto-Scans und Fotos von Poly Haven (polyhaven.com), Lizenz CC0.", "Photo scans and photos from Poly Haven (polyhaven.com), CC0 license.")));
+		Box->AddSlot()[Heading(AE_TEXT("Musik und Geräusche", "Music and sounds"))];
+		Line(Str(AE_TEXT("Musik: mit KI erzeugt (Google Flow Music). Geräusche: für dieses Spiel berechnet.", "Music: made with AI (Google Flow Music). Sounds: computed for this game.")));
+		Box->AddSlot()[Heading(TEXT("Unreal Engine"))];
+		// Pflichtangabe aus der Unreal-Lizenz (Wortlaut vor dem Verkauf mit unrealengine.com/eula abgleichen), darum in beiden Sprachen im englischen Wortlaut
+		Line([] { return FString(TEXT("AntsEverywhere uses Unreal® Engine. Unreal® is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.")); });
+		Line([] { return FString(TEXT("Unreal® Engine, Copyright 1998 - 2026, Epic Games, Inc. All rights reserved.")); });
+		return Box;
+	}
+
 	void Construct(const FArguments& Args)
 	{
 		PC = Args._Owner;
@@ -153,6 +172,7 @@ public:
 			{ AE_TEXT("Grafik", "Graphics"), true, GrafikTab() },
 			{ AE_TEXT("Ton", "Sound"), true, TonTab() },
 			{ TEXT("Sprache / Language"), true, SpracheTab() }, // in beiden Sprachen, damit man sie immer findet
+			{ AE_TEXT("Über das Spiel", "About"), true, UeberTab() },
 		};
 		TSharedRef<SHorizontalBox> Heads = SNew(SHorizontalBox);
 		TSharedRef<SVerticalBox> Bodies = SNew(SVerticalBox);

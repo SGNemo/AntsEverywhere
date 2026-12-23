@@ -49,6 +49,10 @@ public:
 	float Fps = 0.f;
 	bool bCollapsed = false;
 	FString LastAction;
+	/// Spiel beenden; die laufende Kolonie speichert sich dabei von selbst (AAntTerrarium::EndPlay).
+	void QuitGame();
+	/// Versionsnummer aus Config/DefaultGame.ini (ProjectVersion), steht im Startmenü und unter Einstellungen > Über das Spiel.
+	static FString GameVersion();
 	/// Sprache aller Texte umschalten (Deutsch/Englisch) und merken.
 	void SetLanguage(bool bEnglish);
 	int32 AntCountSetting = 0;

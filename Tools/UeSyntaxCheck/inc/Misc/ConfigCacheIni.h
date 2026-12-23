@@ -10,3 +10,4 @@ struct FConfigCacheIni
 };
 extern FConfigCacheIni* GConfig;
 extern FString GGameUserSettingsIni;
+extern FString GGameIni;
