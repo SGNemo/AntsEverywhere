@@ -91,6 +91,8 @@ private:
 		int32 Used = 0;       // so viele waren im letzten Bild sichtbar
 		TArray<float> Custom; // letzte Instanz-Daten (4 je Instanz), nur Änderungen werden geschickt
 		int32 EmptyFrames = 0; // so viele Bilder in Folge ohne Instanz (ab 30 wird die Komponente ausgeblendet)
+		TArray<uint32> Keys;        // Inst::key je Instanz im letzten Bild
+		TArray<FTransform> LastXf;  // Lage je Instanz im letzten Bild (Vorgänger-Lage für Bewegungsvektoren)
 	};
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> PartComponents;
@@ -101,6 +103,7 @@ private:
 	bool bXRayApplied = false;
 	TArray<FPartState> PartStates;
 	TArray<FTransform> Scratch;
+	TArray<FTransform> PrevScratch;
 	AntVis::PoseFrame* Frame = nullptr; // gehört dieser Komponente (BeginDestroy gibt frei)
 	bool bBuiltFlipped = false;
 };
