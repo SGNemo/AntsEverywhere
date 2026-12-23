@@ -227,7 +227,7 @@ namespace AntSim
                 fYaw = -0.25f;
                 fPitch = -0.7f + 0.35f * math::sin(ph2 * drum + 0.9f + sd * 1.7f);
             }
-            else if ((g.mode == GaitMode::Meet || b.meetT > 0.0f) && b.contactDist < 0.6f)
+            else if ((g.mode == GaitMode::Meet || g.tap != 0 || b.meetT > 0.0f) && b.contactDist < 0.6f)
             {
                 // zur anderen Ameise zeigen und schnell betrillern
                 float3 toC = b.contact - baseP;

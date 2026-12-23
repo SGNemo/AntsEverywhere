@@ -23,6 +23,7 @@
 #include "antsim/Nutrition.h" // Nutrition.h deklariert AntGait nur vor und bindet diesen Header nicht ein
 #include "antsim/SoilSdf.h"
 #include "antsim/Traffic.h"
+#include "antsim/Encounter.h"
 #include <vector>
 
 namespace AntSim
@@ -54,6 +55,7 @@ namespace AntSim
         float hesitate = 0;  // > 0: zögert gerade (s)
         byte onTrail = 0;    // 1 = läuft auf einer Duftspur (Fühler eng und tief)
         float mean = 0;      // gleitender Mittelwert des Tempos ohne Ausgleich (für keepThroughput)
+        byte tap = 0;        // 1 = tippt gerade eine Entgegenkommende an (Encounter.h), steht dabei
         int groomSide = 0;   // welcher Fühler geputzt wird (-1 / +1)
         Random rng;
     };
@@ -64,7 +66,7 @@ namespace AntSim
     struct ANTSIM_API MotionParams
     {
         byte enabled = 0, keepThroughput = 0, tempSpeed = 0;
-        float tempQ10 = 1, tempRef = 22, tempMin = 5, tempMax = 35, wallSpeed = 1;
+        float tempQ10 = 1, tempRef = 22, tempMin = 5, tempMax = 35, wallSpeed = 1, slopeSpeed = 1, tapTime = 0;
         float walkBout = 0, stopTime = 0, groomShare = 0, groomTime = 0, meetRate = 0, meetTime = 0, carryFocus = 0, restSlow = 0;
         float speedJitter = 0, rampTime = 0, surfaceSpeed = 0, nestSpeed = 0, maxBoost = 0, restPause = 0;
         float meander = 0, meanderWave = 0, wander = 0, follow = 0, strideBodyLengths = 0, antennaHz = 0, antennaSearchHz = 0, bodyPush = 0, maxStepHz = 0;
@@ -96,6 +98,7 @@ namespace AntSim
         float starveSlow = 0;        // Ausgehungerte laufen bis zu so viel langsamer
         const SimWorld* world = nullptr; // Wärme je Zelle (Habitat::TemperatureAt); nullptr = kein Temperatur-Tempo
         NativeArray<byte> cells;         // Boden: an Wand und Decke (keine Erde darunter) etwas langsamer; leer = aus
+        const float* tap = nullptr;      // Restdauer eines Kontakts auf der Straße (Encounters::Hold)
         NativeArray<AntGait> gait;
         NativeArray<float> speed;
 
@@ -389,6 +392,8 @@ namespace AntSim
         AntSim::TrafficGrid TrafficGrid{};
         NativeArray<byte> Traffic;
         NativeArray<int> trafficAt;
+        /// Begegnungen auf der Straße (Encounter.h).
+        Encounters Taps;
         /// Gegenverkehr: zuletzt gezählte Ameise je Feld und Laufrichtung je Ameise (Traffic.h, TrafficFlow).
         NativeArray<int> trafficSeen;
         int trafficNow = 0;

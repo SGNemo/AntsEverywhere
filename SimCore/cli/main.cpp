@@ -329,6 +329,7 @@ namespace
         long long total = (long long)(o.hours * 3600.0 / SimWorld::TickSeconds + 0.5);
         long long every = (long long)(60.0 / SimWorld::TickSeconds);
         double outside = 0, atWall = 0, vIn = 0, vOut = 0; int vInN = 0, vOutN = 0;
+        double vSlope[5] = {}; int vSlopeN[5] = {}; // Tempo je Neigung: 0–10, 10–30, 30–50, über 50°, senkrecht im engen Gang
         double samples = 0, over = 0, ratio = 0, tunnel = 0, tf = 0, tfN = 0, tMin = 1e9, tMax = -1e9;
         const GridInfo& g = w.Soil.Grid;
         TrafficParams tp;
@@ -372,6 +373,13 @@ namespace
                 {
                     double v = 10.0 * s.ants.antSpeed * a.pace * w.Motion.Speed[i];
                     if (outNow) { vOut += v; vOutN++; } else { vIn += v; vInN++; }
+                    if (AntUtil::AtSurface(g, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell))
+                    {
+                        // Faktor von 1 (eben) bis 0 (ab 60°); 2 = abgestützt im engen Gang
+                        float f = Slope::Factor(g, w.Soil.Cells, w.Soil.HeightMap, a.cell, true, 0.0f, 2.0f);
+                        int k = f > 1.0f ? 4 : f > 0.834f ? 0 : f > 0.5f ? 1 : f > 0.167f ? 2 : 3;
+                        vSlope[k] += v; vSlopeN[k]++;
+                    }
                 }
                 if (outNow)
                 {
@@ -406,6 +414,12 @@ namespace
         std::printf("  draußen ohne Aufgabe: %zu Ausflüge, Median %.0f s, 90 %% %.0f s, längster %.0f s, über 5 min %d (Zeitanteil %.0f %%), am Ende noch über 10 min draußen %d\n",
                     idleDone.size(), q(0.5), q(0.9), q(1.0), over5, 100.0 * [&]{ double l = 0; for (float t : idleDone) if (t > 300.0f) l += t; return sumT > 0 ? l / sumT : 0.0; }(), idleOpenLong);
         std::printf("  Lauftempo im Gang %.1f mm/s (%d Proben, Doc ruhig 7–8), draußen %.1f mm/s (%d Proben)\n", vIn / std::max(1, vInN), vInN, vOut / std::max(1, vOutN), vOutN);
+        std::printf("  Tempo draußen je Neigung (mm/s, Proben): 0–10° %.1f (%d), 10–30° %.1f (%d), 30–50° %.1f (%d), über 50° %.1f (%d), eng abgestützt %.1f (%d)\n",
+                    vSlope[0] / std::max(1, vSlopeN[0]), vSlopeN[0], vSlope[1] / std::max(1, vSlopeN[1]), vSlopeN[1], vSlope[2] / std::max(1, vSlopeN[2]), vSlopeN[2],
+                    vSlope[3] / std::max(1, vSlopeN[3]), vSlopeN[3], vSlope[4] / std::max(1, vSlopeN[4]), vSlopeN[4]);
+        const Encounters& tap = w.Motion.Taps;
+        for (int k = 0; k < 2; k++)
+            std::printf("  Begegnungen %s: %lld, davon mit Kontakt %.0f %% (Doc %d %%)\n", k ? "ab 10 mm Breite" : "bis 3 mm Breite", tap.Met[k], 100.0 * tap.Touched[k] / std::max(1LL, tap.Met[k]), k ? 36 : 68);
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         return 0;
     }

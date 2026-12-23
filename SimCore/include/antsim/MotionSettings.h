@@ -110,6 +110,8 @@ namespace AntSim
         float tempMin = 5.0f;           // darunter wird nicht langsamer gerechnet (°C, Kältestarre nicht nachgebildet)
         float tempMax = 35.0f;          // darüber nicht schneller (°C)
         float wallSpeed = 0.75f;        // an Wand und Decke (nichts Festes unter ihr) so viel langsamer als waagrecht
+        float slopeSpeed = 0.33f;       // an freien Flächen ab 60° Neigung (Glas, Stängel, Hang) so viel langsamer (L. niger rund dreimal, Khuong 2013); 1 = aus
+        float tapTime = 0.4f;           // Begegnung auf der Straße: beide halten im Mittel so viele s (L. niger verliert 0,43–0,48 s, Dussutour 2005); 0 = aus
         // ---- Verkehr im Gang (wirkt auf die Simulation): Platz je Gangstelle = Gangbreite / Körperbreite
         bool traffic = true;            // Aus = Ameisen drängen sich ohne Rücksicht durch enge Gänge
         float laneAir = 5.0f;           // so viele freie Nachbarzellen (von 26) braucht eine Ameise als Spur

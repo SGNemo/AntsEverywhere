@@ -25,6 +25,8 @@ namespace AntSim
         p.tempMin = s->tempMin;
         p.tempMax = math::max(s->tempMin, s->tempMax);
         p.wallSpeed = math::clamp(s->wallSpeed, 0.1f, 1.0f);
+        p.slopeSpeed = math::clamp(s->slopeSpeed, 0.1f, 1.0f);
+        p.tapTime = math::max(0.0f, s->tapTime);
         p.walkBout = math::max(0.05f, s->walkBout);
         p.stopTime = math::max(0.0f, s->stopTime);
         p.groomShare = math::saturate(s->groomShare);
@@ -191,12 +193,11 @@ namespace AntSim
         // Wärme: Ameisen sind wechselwarm, das Tempo steigt um tempQ10 je +10 °C (Studien-Dokument)
         if (m.tempSpeed != 0 && world != nullptr && v > 0.0f)
             v *= MotionParams::TempFactor(m, world->Habitat.TemperatureAt(*world, a.cell));
-        // Wand und Decke: etwas langsamer als waagrecht (Oecophylla ~75 %)
-        if (v > 0.0f && cells.Length() > 0 && m.wallSpeed < 1.0f)
-        {
-            int3 below = a.cell + int3(0, -1, 0);
-            if (grid.InBounds(below) && cells[grid.Index(below)] == CellType::Air) v *= m.wallSpeed;
-        }
+        // Steigung, Wand und Decke bremsen (Encounter.h, Slope)
+        if (v > 0.0f && cells.Length() > 0) v *= Slope::Factor(grid, cells, heightMap, a.cell, outside, m.slopeSpeed, m.wallSpeed);
+        // Begegnung auf der Straße: beide stehen kurz, danach läuft sie wieder an
+        g.tap = (byte)(tap != nullptr && tap[i] > 0.0f && g.mode == GaitMode::Walk ? 1 : 0);
+        if (g.tap != 0) { v = 0.0f; g.ramp = 0.0f; }
 
         if (world != nullptr && world->Year.On && i < world->Year.Torpid.Length() && world->Year.Torpid[i] > 0.0f) v = 0.0f; // Kälte- oder Hitzestarre
         g.speed = v;
@@ -457,7 +458,7 @@ namespace AntSim
             float3 toC = target - b.thorax;
             neckTarget = math::atan2(math::dot(toC, side), math::dot(toC, heading));
         }
-        else if ((g.mode == GaitMode::Meet || b.meetT > 0.0f) && b.contactDist < 0.5f)
+        else if ((g.mode == GaitMode::Meet || g.tap != 0 || b.meetT > 0.0f) && b.contactDist < 0.5f)
         {
             float3 toC = b.contact - b.thorax;
             neckTarget = math::atan2(math::dot(toC, side), math::dot(toC, heading));
@@ -535,6 +536,7 @@ namespace AntSim
 
         // ---- Fühler-Kontakt: kommen sich zwei Köpfe entgegen, betrillern sich beide kurz (beide sehen sich) ----
         b.meetT -= dt;
+        if (g.tap != 0) b.meetT = math::max(b.meetT, 0.1f);
         if (b.meetT < -2.0f && b.contactDist < 0.15f * s && b.contactFacing < -0.3f && Hash01(i * 977 + (int)(time * 2.0f)) < 0.5f)
             b.meetT = 0.5f + Hash01(i * 31 + (int)time) * 1.0f;
         if (social) { b.contact = target; b.contactDist = math::distance(b.head, target); b.meetT = 0.0f; }
@@ -1141,6 +1143,7 @@ namespace AntSim
         else { ownSettings = std::make_shared<MotionSettings>(); Settings = ownSettings.get(); }
         mp = MotionParams::From(Settings);
         this->seed = seed;
+        Taps = Encounters();
         Gait = NativeArray<AntGait>(antCount);
         Speed = NativeArray<float>(antCount);
         for (int i = 0; i < antCount; i++)
@@ -1190,6 +1193,11 @@ namespace AntSim
         job.starveSlow = Food.Settings != nullptr && Food.Settings->enabled ? math::saturate(Food.Settings->starveSlow) : 0.0f;
         job.world = colony->World;
         job.cells = soil->Cells;
+        if (mp.enabled != 0)
+        {
+            Taps.Tick(dt, mp.tapTime, soil->Grid, colony->CrowdGrid, colony->Ants, Gait, Food.Food, soil->Cells, soil->HeightMap, soil->InitialHeight, seed);
+            job.tap = Taps.Hold.data();
+        }
         job.gait = Gait;
         job.speed = Speed;
         ScheduleParallel(job, Gait.Length(), 64, "GaitTickJob");
