@@ -109,7 +109,7 @@ namespace AntSim
         float larvaSwitch = 0.4f;           // Larven folgen erst später als die Puppen: hin ab dem Doppelten, zurück unter diesem Unterschied (°C)
         // --- Graben
         float digDuration = 3.0f;           // (alt, nicht mehr benutzt – siehe digSeconds)
-        float digSeconds = 20.0f;           // Lockern und Pressen einer Ladung (Studien-Doc: 10–30 s, 3–7 Anläufe); kleine brauchen länger
+        float digSeconds = 15.0f;           // Lockern und Pressen einer Ladung (Studien-Doc: 10–30 s, 3–7 Anläufe); kleine brauchen länger
         float khDrop0 = 0.025f;             // Khuong 2016: Ablegen draußen, Rate je s = khDrop0 + khDropN · n (n = lose Krümel in den 26 Nachbarzellen)
         float khDropN = 0.11f;
         int khMaxLoads = 26;                // so viele Krümel zählen höchstens (Messbereich: 26 Nachbarn mit je einem Krümel)
