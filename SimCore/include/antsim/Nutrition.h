@@ -80,7 +80,8 @@ namespace AntSim
         static constexpr int ProteinLarva = 9;  // an Larven verfüttert, µg
         static constexpr int ProteinQueen = 10; // an die Königin weitergegeben, µg
         static constexpr int ProteinPupa = 11;  // aus Puppen-Flüssigkeit, µg
-        static constexpr int Count = 12;
+        static constexpr int SugarIn = 12;     // Zucker aus Schale und Läusen getrunken, 0,1 µg (ungebucht)
+        static constexpr int Count = 13;
     };
 
     /// Werte für den Job (aus FoodSettings).
