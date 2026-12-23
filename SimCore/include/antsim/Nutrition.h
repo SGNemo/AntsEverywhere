@@ -220,7 +220,7 @@ namespace AntSim
         void Init(FoodSettings* s, int antCount, int broodCount, CrowdGrid crowdGrid, uint seed);
         void ScheduleTick(float dt, NativeArray<AntGait> gait, AntSystem* colony, SoilSystem* soil);
         /// Energiebilanz: Körperzustand und Uhren der Welt (setzt SimWorld vor jedem Tick).
-        NativeArray<AntBio> Bio;
+        NativeArray<AntBio> Bio; // [nicht speichern]
         const SimWorld* World = nullptr;
         /// Kropf-Größe einer Ameise in µl (wächst mit dem Körpervolumen).
         float Capacity(float size);
@@ -229,6 +229,7 @@ namespace AntSim
         void RefreshParams();
 
     private:
+        friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         std::shared_ptr<FoodSettings> ownSettings; // C#: new FoodSettings(), wenn s == null
         NativeArray<float> sourceTimer;
         NativeArray<int> cellStart, cellItems, larvaStart, larvaItems;

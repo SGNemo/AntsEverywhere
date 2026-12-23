@@ -232,6 +232,7 @@ namespace AntSim
         void Deposit(const GridInfo& g, int x, int z, float amount, float longShare);
 
     private:
+        friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         NativeArray<float> smellFast, smellSlow, rawFast, rawSlow;
         NativeArray<float> cellHunger;
         NativeArray<int> cellCount, blockCount;
