@@ -150,3 +150,28 @@ def krume_mat(name="krume", dunkel=1.0):
     bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .8; bu.inputs["Distance"].default_value = .03
     m.l(m.noise(t, 26, 6, .75), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
+
+
+def nadeln(mitte, radius, zahl, saat, hoch, sammlung, erlaubt):
+    """braune Fichtennadeln, einzeln und unregelmäßig hingestreut (wie im Steam-Bild); erlaubt(objekt, x, y) darf eine Nadel ablehnen"""
+    r = np.random.default_rng(saat); m = Mat("nadel"); zu = m.n("ShaderNodeObjectInfo").outputs["Random"]; tc = m.n("ShaderNodeTexCoord").outputs["Object"]
+    m.l(m.mix(m.noise(tc, 9, 5, .7), m.ramp(zu, [(0, (.090, .042, .018)), (.45, (.170, .085, .036)), (.8, (.230, .135, .062)), (1, (.075, .070, .026))]), (.035, .020, .011)), m.b.inputs["Base Color"])
+    m.b.inputs["Roughness"].default_value = .48
+    u = np.linspace(0, 1, 40); seg = 14; w = np.linspace(0, 2 * np.pi, seg, endpoint=False); formen = []
+    for k in range(6):
+        ra = .026 * np.minimum(1, np.minimum(u / .05 + .35, (1 - u) / .10 + .02)); ka = 1 + .16 * np.cos(4 * w)
+        c = np.stack([(u - .5) * r.uniform(1.0, 1.7), r.uniform(.03, .14) * np.sin(np.pi * u) + .012 * np.sin(u * 23 + k), .010 * np.sin(u * 17)], 1)
+        v = c[:, None] + np.stack([0 * w[None] * ra[:, None], np.cos(w) * ka * ra[:, None], np.sin(w) * ka * ra[:, None] * .8], -1)
+        i, j = np.meshgrid(np.arange(39), np.arange(seg), indexing="ij"); a, b = i * seg + j, i * seg + (j + 1) % seg
+        me = bpy.data.meshes.new("nadel%d" % k); me.from_pydata(v.reshape(-1, 3).tolist(), [], np.stack([a, b, b + seg, a + seg], -1).reshape(-1, 4).tolist())
+        me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool)); me.materials.append(m.m); formen.append(me)
+    for k in range(zahl):
+        a, d = r.random() * 2 * np.pi, radius * np.sqrt(r.random()); x, y, dr, gr = mitte[0] + d * np.cos(a), mitte[1] + d * np.sin(a), r.uniform(0, 2 * np.pi), r.uniform(.6, 1.0)
+        dx, dy = np.cos(dr) * .4 * gr, np.sin(dr) * .4 * gr; h = lambda p, q: float(np.asarray(hoch(np.array([p]), np.array([q]))).ravel()[0])
+        z0, z1 = h(x - dx, y - dy), h(x + dx, y + dy)
+        if abs(z1 - z0) > .5:
+            continue
+        o = bpy.data.objects.new("nadel", formen[k % 6]); sammlung.objects.link(o)
+        o.matrix_world = Matrix.Translation((x, y, max((z0 + z1) / 2, h(x, y)) + .03 * gr)) @ Matrix.Rotation(dr, 4, "Z") @ Matrix.Rotation(-np.arctan2(z1 - z0, .8 * gr), 4, "Y") @ Matrix.Rotation(r.uniform(-.6, .6), 4, "X") @ Matrix.Scale(gr, 4)
+        if not erlaubt(o, x, y):
+            bpy.data.objects.remove(o)
