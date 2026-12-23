@@ -107,7 +107,9 @@ namespace
         return all > 0 ? (double)h / all : 0.0;
     }
 
-    int Test(const Sets& base)
+    /// 20 Nester je Seed (Seed 1: Nest 1 bis 20, Seed 2: 21 bis 40 ...). Mit immer denselben 10 Nestern lag die starke Spur zufällig
+    /// bei 77 %, über 40 Nester waren es 70 % (23.12.).
+    int Test(const Sets& base, uint seed = 1)
     {
         const ForagingSettings& f = base.ants.foraging;
         std::printf("| Messung | Soll | Ist | |\n|---|---|---|---|\n");
@@ -147,8 +149,26 @@ namespace
             for (int h = 0; h < 14 * 24; h++) load = load * math::exp(-1.0f / 168.0f) + ForageView::HeatRate(h % 24 < 12 ? 35.0f : 30.0f);
             Row("Sammelbereitschaft nach 2 Wochen 35/30 °C", 0.39, 0.49, ForageView::HeatWill(load));
         }
-        double a = 0, b = 0, m = 0, c = 0; const int runs = 10;
-        for (uint sd = 1; sd <= runs; sd++) { a += Find(base, sd, 500, 40, 0); b += Find(base, sd, 0, 40, 0); m += Find(base, sd, 0, 40, 3); c += Find(base, sd, 60, 40, 3, 1.2f); }
+        {
+            // Wendt 2019: 8 Gänge im Wechsel 0,25 und 1,5 mol/l. Annahme 1 = trinkt durch, 0 = lehnt ab; die 0,99 beim ersten Gang ist Grundwert
+            Random r(4711u); double first = 0, later = 0, rich = 0; const int n = 4000;
+            for (int k = 0; k < n; k++)
+            {
+                float ex = 0.0f;
+                for (int v = 0; v < 8; v++)
+                {
+                    float mol = v % 2 == 0 ? 0.25f : 1.5f;
+                    bool ok = r.NextFloat() >= ForageView::SpurnChance(base.ants.foraging, ex, mol, 0.0f);
+                    (v == 0 ? first : v % 2 == 0 ? later : rich) += ok;
+                    ex = ForageView::Expect(ex, mol, ok);
+                }
+            }
+            Row("0,25 mol/l angenommen, erster Gang", 0.95, 1.0, first / n);
+            Row("0,25 mol/l angenommen, wenn 1,5 bekannt ist", 0.34, 0.44, later / (3.0 * n));
+            Row("1,5 mol/l angenommen", 0.95, 1.0, rich / (4.0 * n));
+        }
+        double a = 0, b = 0, m = 0, c = 0; const int runs = 20; const uint first = (math::max(1u, seed) - 1) * runs;
+        for (uint sd = first + 1; sd <= first + runs; sd++) { a += Find(base, sd, 500, 40, 0); b += Find(base, sd, 0, 40, 0); m += Find(base, sd, 0, 40, 3); c += Find(base, sd, 60, 40, 3, 1.2f); }
         Row("starke Spur (500 Passagen): richtige Richtung", 0.70, 0.84, a / runs);
         Row("ohne Spur: richtige Richtung", 0.25, 0.37, b / runs);
         Row("Gedaechtnis (3 Besuche), richtige Richtung", 0.85, 1.0, m / runs);
@@ -177,7 +197,7 @@ int ForageMain(int argc, char** argv, int start)
         else if (a == "--set") { if (!Set(s, v)) return 2; i++; }
         else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); return 2; }
     }
-    if (test) return Test(s);
+    if (test) return Test(s, seed);
     SimWorld w;
     w.Init(&s.soil, &s.ants, seed, &s.motion);
     w.Step(1);
