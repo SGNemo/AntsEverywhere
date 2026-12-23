@@ -146,6 +146,10 @@ public:
 	bool WaterAtRay(const FVector& Origin, const FVector& Dir);
 	/// Erste sichtbare Bodenzelle entlang eines Strahls (im Röntgenbild: erster Gang). Gibt Weltpunkt zurück.
 	bool RaycastSoil(const FVector& Origin, const FVector& Dir, FVector& OutHit) const;
+	/// Schärfe der Kamera nachführen (setzt die Kamera). bWantFocus = Makro-Unschärfe ist an.
+	bool bWantFocus = false;
+	/// Tiefe (cm entlang der Blickachse) der Ameise in der Bildmitte, 0 = dort ist keine. Gilt für das letzte Bild.
+	float FocusAntDepth = 0.f;
 
 	// ---------------------------------------------------------------- Anzeige-Werte fürs Bedienfeld
 	/// Texte fürs Bedienfeld (werden jedes Bild zwischengespeichert, weil die Simulation nebenher weiterrechnet).
@@ -251,6 +255,8 @@ private:
 	bool bRealisticShown = true;
 	TMap<FString, FString> SettingOverrides;
 	int32 PheromoneFrame = 0;
+	int32 FocusAnt = -1, FocusFrame = 0;
+	void UpdateFocusAnt(const FVector& CamWorld, const FVector& FwdWorld, float FovDeg);
 
 	UPROPERTY() TObjectPtr<USceneComponent> Root;
 	UPROPERTY() TObjectPtr<UProceduralMeshComponent> SandMesh;

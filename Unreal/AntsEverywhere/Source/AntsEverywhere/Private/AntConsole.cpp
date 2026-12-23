@@ -160,6 +160,16 @@ namespace
 			if (AAntPlayerController* PC = FindPC(W)) PC->ViewSide(Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 4) : 0);
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdMacro(
+		TEXT("ant.makro"), TEXT("ant.makro <0..3>: Stärke der Makro-Unschärfe (0 = aus, 1 = Vorgabe)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntPlayerController* PC = FindPC(W);
+			AAntCameraPawn* Cam = PC ? Cast<AAntCameraPawn>(PC->GetPawn()) : nullptr;
+			if (!Cam) return;
+			if (Args.Num() > 0) { Cam->MacroStrength = FMath::Clamp(FCString::Atof(*Args[0]), 0.f, 3.f); Cam->bDepthOfField = Cam->MacroStrength > 0.f; }
+			UE_LOG(LogAnt, Display, TEXT("Makro-Unschärfe %s, Stärke %.2f"), Cam->bDepthOfField ? TEXT("an") : TEXT("aus"), Cam->MacroStrength);
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdLanguage(
 		TEXT("ant.sprache"), TEXT("ant.sprache <de|en>: Sprache der sichtbaren Texte, wird gemerkt"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
