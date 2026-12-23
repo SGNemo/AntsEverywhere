@@ -115,20 +115,6 @@ namespace AntSim
         return -1;
     }
 
-    /// Eine Ladung feucht andrücken: die Zelle wird fester Boden mit Füllstand (eine lose Zelle am Platz wird mit verfestigt).
-    bool Habitat::PressLoad(SoilSystem& soil, int cell, float moist)
-    {
-        SoilEdit e = soil.Edit();
-        const byte t = e.cells[cell];
-        const int f = t == CellType::Air ? 0 : (int)e.fill[cell];
-        if (t == CellType::Solid || f >= CellFill::Full) return false;
-        e.moisture[cell] = (e.moisture[cell] * (float)f + math::max(moist, PressMoisture)) / (float)(f + 1);
-        e.cells[cell] = CellType::Soil;
-        e.fill[cell] = (byte)(f + 1);
-        SoilUtil::MarkChanged(e.grid, e.grid.Coord(cell), e.chunkDirty, e.chunkActive, e.chunkLayers, e.chunkWet, e.columnDirty, e.activeTicks);
-        return true;
-    }
-
     /// Ein Schritt der Wache i am Erdmantel (einmal je Sekunde). true = sie baut gerade, false = sie soll nur wachen.
     bool Habitat::BuildMantle(SimWorld& w, int i)
     {
@@ -174,7 +160,7 @@ namespace AntSim
                 for (int k = 0; k < ants.Length() && !taken; k++)
                     taken = ants[k].state != AntState::Unborn && math::all(ants[k].cell == o.target);
                 int left = loads[i];
-                while (!taken && left > 0 && PressLoad(soil, o.item, a.carriedMoisture)) left--;
+                while (!taken && left > 0 && soil.Edit().PressLoad(o.item, math::max(a.carriedMoisture, PressMoisture))) left--;
                 loads[i] = (byte)left;
                 if (left > 0)
                 {

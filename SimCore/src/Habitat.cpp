@@ -654,7 +654,13 @@ namespace AntSim
         if (!orders.IsCreated() || orders.Length() < ants.Length()) return;
         int wanted = AphidCount() > 0 ? math::min(Settings->aphidGuards, (w.Ants.ActiveAnts() + 10) / 20) : 0, have = 0;
         int3 foot = int3((int)plant.pos.x, (int)plant.pos.y, (int)plant.pos.z);
-        for (int i = 1; i < ants.Length(); i++) if (orders[i].kind == OrderKind::Tend || orders[i].kind == OrderKind::Beetle) have++;
+        // Wer gerade am Erdmantel baut, zählt nicht als Wache: höchstens eine baut, die anderen melken und wachen weiter
+        int builders = 0;
+        for (int i = 1; i < ants.Length(); i++)
+        {
+            if (orders[i].kind == OrderKind::Tend && orders[i].stage != 0) builders++;
+            else if (orders[i].kind == OrderKind::Tend || orders[i].kind == OrderKind::Beetle) have++;
+        }
         for (int i = 1; i < ants.Length(); i++)
         {
             const Ant& a = ants[i];
@@ -663,9 +669,17 @@ namespace AntSim
             if (o.kind == OrderKind::Tend)
             {
                 const bool hauls = o.stage != 0 && a.state == AntState::Carry; // trägt gerade einen Krümel für den Erdmantel
-                if (!hauls && (a.state != AntState::Forage || have > wanted || o.time > Settings->aphidGuardTime || w.Bio[i].water < 0.4f)) { o = AntOrder(); have--; continue; }
+                if (!hauls && (a.state != AntState::Forage || have > wanted || o.time > Settings->aphidGuardTime || w.Bio[i].water < 0.4f)) { if (o.stage != 0) builders--; else have--; o = AntOrder(); continue; }
                 Care = 1.0f;
-                if (BuildMantle(w, i)) continue;
+                if (o.stage != 0 || builders == 0)
+                {
+                    const bool built = o.stage != 0;
+                    const bool builds = BuildMantle(w, i);
+                    const bool now = o.kind == OrderKind::Tend && o.stage != 0;
+                    builders += (int)now - (int)built;
+                    have += (int)(o.kind == OrderKind::Tend && o.stage == 0) - (int)!built;
+                    if (builds) continue;
+                }
                 if (dist > 7.0f) { o.walk = OrderWalk::Point; o.target = foot; }
                 else if (o.wait <= 0.0f)
                 {

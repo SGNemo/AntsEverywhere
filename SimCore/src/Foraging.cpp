@@ -963,7 +963,7 @@ namespace AntSim
             }
             bool forage = a.state == AntState::Forage;
             if (forage) { m.out = 1; outside++; }
-            else if (m.out != 0)
+            else if (m.out != 0 && !(a.state == AntState::Carry && i < w.Ants.Orders.Length() && w.Ants.Orders[i].kind == OrderKind::Tend)) // wer am Erdmantel baut, ist noch draußen
             {
                 // Heimgekehrt: regt Wartende in der Nähe an, mit oder ohne vorherige Fühlerkontakte (Mailleux 2010)
                 m.out = 0;

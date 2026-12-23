@@ -416,7 +416,6 @@ namespace AntSim
         bool BuildMantle(SimWorld& w, int i);
         int MantleSite(const SoilSystem& soil);
         int MantleSource(const SoilSystem& soil);
-        static bool PressLoad(SoilSystem& soil, int cell, float moist);
     public:
         bool InMantle(int3 q) const;
         float MantleShare(const SoilSystem& soil, bool low) const;

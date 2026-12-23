@@ -432,7 +432,7 @@ namespace AntSim
         {
             AntApplyJob j;
             j.grid = g; j.p = p; j.soil = soil->Edit();
-            j.ants = Ants; j.intents = intents;
+            if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture; j.ants = Ants; j.intents = intents;
             j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.pherBlock = PherBlocks; j.exitMark = ExitMark;
             j.stats = Stats; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.chambers = Chambers; j.shapes = ChamberShape; j.brood = BroodItems;

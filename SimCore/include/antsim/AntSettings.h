@@ -113,6 +113,7 @@ namespace AntSim
         float khDrop0 = 0.025f;             // Khuong 2016: Ablegen draußen, Rate je s = khDrop0 + khDropN · n (n = lose Krümel in den 26 Nachbarzellen)
         float khDropN = 0.11f;
         int khMaxLoads = 26;                // so viele Krümel zählen höchstens (Messbereich: 26 Nachbarn mit je einem Krümel)
+        float pressBuild = 0.3f;            // ab so viel frischem Bauduft (je Krümel 1) drücken sie feuchte Krümel draußen fest an, 0 = nie (Annahme)
         int roofHeight = 4;                 // ab dieser Höhe in mm (Körperlänge) bauen Ameisen seitlich an Wände und Pfeiler an, so entstehen Dächer (Khuong 2016)
         float khPick = 0.029f;              // Khuong 2016: lose Krümel draußen aufheben, Rate je s = khPick / n (Einzelkrümel eher, Haufen kaum)
         int maxDiggers = 2;                 // höchstens so viele Gräberinnen je 4-mm-Zone (≈ 1 je 2 mm Wand); sonst Umkehr (Aguilar 2018)
@@ -223,7 +224,7 @@ namespace AntSim
     /// Blittable Kopie der Ameisen-Einstellungen für die Jobs.
     struct AntParams
     {
-        float digSeconds = 0.0f, khDrop0 = 0.0f, khDropN = 0.0f, khPick = 0.0f, roofHeight = 0.0f, jamTurn = 0.0f, wetStop = 0.0f, wetStopDist = 0.0f, backfillChance = 0.0f, backfillDepth = 0.0f;
+        float digSeconds = 0.0f, khDrop0 = 0.0f, khDropN = 0.0f, khPick = 0.0f, roofHeight = 0.0f, pressBuild = 0.0f, jamTurn = 0.0f, wetStop = 0.0f, wetStopDist = 0.0f, backfillChance = 0.0f, backfillDepth = 0.0f;
         byte quarterLoads = 0; int bigLoadCapacity = 0; float digDryCost = 0.0f, digWetCost = 0.0f;
         int maxDiggers = 0;
         float antSpeed = 0.0f, digDuration = 0.0f, digChance = 0.0f, digPheromoneBoost = 0.0f, branchChance = 0.0f, deepBranch = 0.0f, wallBoost = 0.0f;
@@ -254,7 +255,7 @@ namespace AntSim
         static AntParams From(const AntSettings* s)
         {
             AntParams r;
-            r.digSeconds = s->digSeconds; r.quarterLoads = (byte)(s->quarterLoads ? 1 : 0); r.digDryCost = s->digDryCost; r.digWetCost = s->digWetCost; r.bigLoadCapacity = s->bigLoadCapacity; r.khDrop0 = s->khDrop0; r.khDropN = s->khDropN; r.khPick = s->khPick; r.khMaxLoads = s->khMaxLoads; r.roofHeight = (float)s->roofHeight; r.jamTurn = s->jamTurn;
+            r.pressBuild = s->pressBuild; r.digSeconds = s->digSeconds; r.quarterLoads = (byte)(s->quarterLoads ? 1 : 0); r.digDryCost = s->digDryCost; r.digWetCost = s->digWetCost; r.bigLoadCapacity = s->bigLoadCapacity; r.khDrop0 = s->khDrop0; r.khDropN = s->khDropN; r.khPick = s->khPick; r.khMaxLoads = s->khMaxLoads; r.roofHeight = (float)s->roofHeight; r.jamTurn = s->jamTurn;
             r.wetStop = s->wetStop; r.wetStopDist = s->wetStopDist; r.backfillChance = s->backfillChance; r.backfillDepth = s->backfillDepth; r.maxDiggers = s->maxDiggers;
             r.antSpeed = s->antSpeed; r.digDuration = s->digDuration; r.digChance = s->digChance;
             r.digPheromoneBoost = s->digPheromoneBoost; r.branchChance = s->branchChance; r.deepBranch = s->deepBranch; r.wallBoost = s->wallBoost;

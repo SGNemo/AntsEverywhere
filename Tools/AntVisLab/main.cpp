@@ -318,7 +318,7 @@ namespace
         return 0;
     }
 
-    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; bool noGrow = false; bool beetle = false; };
+    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; float lapse = 0.0f; bool noGrow = false; bool beetle = false; };
 
     Opt Parse(int argc, char** argv, int start)
     {
@@ -333,6 +333,7 @@ namespace
             else if (a == "--ants") o.ants = std::stoi(next());
             else if (a == "--detail-dist") o.detailDist = std::stof(next());
             else if (a == "--max-detailed") o.maxDetailed = std::stoi(next());
+            else if (a == "--zeitraffer") o.lapse = std::stof(next()); // Kolonietage laufen so viel schneller
             else if (a == "--no-grow") o.noGrow = true; // alle Ameisen-Plätze von Anfang an erwachsen (wie ant.bench)
             else if (a == "--kaefer") o.beetle = true; // Marienkäfer rufen und warten, bis Ameisen an ihm sind (Ansicht "marienkaefer")
             else if (a == "--year") o.year = true; // Lebenslauf (Paket J) an: Geflügelte, Brut nach Wärmesumme
@@ -350,6 +351,7 @@ namespace
         if (o.ants > 0) antS.antCount = o.ants;
         antS.year.yearOn = antS.year.yearOn || o.year;
         if (o.noGrow) antS.colonyGrows = false;
+        if (o.lapse > 0.0f) antS.colony.timeLapse = o.lapse;
         AntSim::SimWorld w;
         w.Init(&soil, &antS, o.seed, &mot);
         long long ticks = (long long)std::llround(o.minutes * 60.0 / AntSim::SimWorld::TickSeconds);
@@ -838,6 +840,27 @@ namespace
                 std::printf("Erdmantel: %.0f %% fertig\n", 100.0f * w.Habitat.MantleShare(w.Soil, false));
                 v.push_back({ "erdmantel", c + float3(-1.1f, 1.0f, -2.4f), c, 38.0f, 1400, 1000 });
                 v.push_back({ "erdmantel_oben", c + float3(0.5f, 2.2f, -1.0f), c, 38.0f, 1400, 1000 });
+            }
+            {
+                // Dächer: Stelle mit den meisten Dachzellen (Erde über Luft, über dem alten Boden) in 12 mm Umkreis
+                std::vector<int3> roof;
+                for (int z = 0; z < g.size.z; z++) for (int x = 0; x < g.size.x; x++)
+                    for (int y = w.Soil.InitialHeight[x + z * g.size.x] + 1; y < g.size.y - 1; y++)
+                        if (w.Soil.Cells[g.Index(int3(x, y, z))] == AntSim::CellType::Soil && w.Soil.IsAir(int3(x, y - 1, z))) roof.push_back(int3(x, y, z));
+                size_t most = 0; int3 at(0, 0, 0);
+                for (const int3& a : roof)
+                {
+                    size_t n = 0;
+                    for (const int3& b : roof) { const int3 d = a - b; if (d.x * d.x + d.y * d.y + d.z * d.z <= 144) n++; }
+                    if (n > most) { most = n; at = a; }
+                }
+                std::printf("Dächer: %d Zellen, dichteste Stelle %d bei %d/%d/%d\n", (int)roof.size(), (int)most, at.x, at.y, at.z);
+                if (most > 0)
+                {
+                    const float3 c = g.Center(at);
+                    v.push_back({ "dach", c + float3(0.9f, 0.7f, -2.2f), c, 38.0f, 1400, 1000 });
+                    v.push_back({ "dach_flach", c + float3(-1.6f, 0.25f, -1.4f), c, 38.0f, 1400, 1000 });
+                }
             }
             // Hygiene (Paket K): Toilettenecke und Abfall
             for (int k = 0; k < w.Hygiene.Spots.Length(); k++)
