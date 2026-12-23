@@ -143,6 +143,15 @@ void UAntUserSettings::TestLevel(UWorld* World, int32 N)
 	else if (!bTouched) RestoreEditor();
 }
 
+void UAntUserSettings::LimitFps(int32 QuietFps)
+{
+	if (GIsEditor || bTesting || (QuietFps <= 0 && !bFpsTaken)) return;
+	const float Own = GetFrameRateLimit();
+	const float Want = QuietFps <= 0 ? Own : Own > 0.f ? FMath::Min(Own, (float)QuietFps) : (float)QuietFps;
+	if (!FMath::IsNearlyEqual(AntGetCVar(TEXT("t.MaxFPS")), Want)) AntSetCVar(TEXT("t.MaxFPS"), Want);
+	bFpsTaken = true; // ab hier immer selbst setzen: SetByCode überstimmt, was Unreal aus dem Menü setzt
+}
+
 void UAntUserSettings::SetToDefaults()
 {
 	Super::SetToDefaults();
@@ -258,7 +267,12 @@ void UAntUserSettings::ApplyAtStart(UWorld* World)
 {
 #if UE_BUILD_SHIPPING
 	// Allererster Start des fertigen Spiels: gleich passend zum PC einstellen
-	if (!bTouched) { AutoDetect(World); return; }
+	if (!bTouched)
+	{
+		SetVSyncEnabled(true); // ohne Grenze rechnet eine starke Karte weit mehr Bilder, als der Bildschirm zeigt
+		AutoDetect(World);
+		return;
+	}
 #endif
 	if (!bTouched) return;
 	// Fenster und Auflösung hat Unreal beim Start schon gesetzt (auch -ResX/-windowed), nur den Rest anwenden
