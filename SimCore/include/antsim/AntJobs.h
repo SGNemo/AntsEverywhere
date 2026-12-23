@@ -32,6 +32,17 @@ namespace AntSim
             return c.y >= initialHeight[col] - 2;
         }
 
+        /// Gibt die Luftzelle Halt? Boden, Wand oder Decke (Erde, Stein oder Glas) direkt daneben.
+        static bool Holds(const GridInfo& grid, const NativeArray<byte>& cells, int3 c)
+        {
+            for (int f = 0; f < 6; f++)
+            {
+                int3 r = c + (f == 0 ? int3(0, -1, 0) : f == 1 ? int3(1, 0, 0) : f == 2 ? int3(-1, 0, 0) : f == 3 ? int3(0, 0, 1) : f == 4 ? int3(0, 0, -1) : int3(0, 1, 0));
+                if (grid.InBounds(r) ? cells[grid.Index(r)] != CellType::Air : grid.IsGlass(r)) return true;
+            }
+            return false;
+        }
+
         /// Richtung (eine der 26 Nachbarzellen) aus Index 0..26 (13 = keine).
         static int3 DirFromIndex(int k) { return int3(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1); }
         static int DirIndex(int3 d) { return (d.x + 1) + 3 * (d.y + 1) + 9 * (d.z + 1); }
@@ -103,6 +114,8 @@ namespace AntSim
         NativeArray<ushort> distRest;      // [ReadOnly]
         NativeArray<ushort> distBrood;     // [ReadOnly]
         NativeArray<ushort> distPupa;      // [ReadOnly]
+        int restPlaces = 0, restOver = 0, restWaiting = 0; // freie Ruheplätze im Nest, Tiere zu viel, draußen Wartende (Stats)
+        NativeArray<ushort> distFree;      // [ReadOnly] zum nächsten freien Ruheplatz; Far = keiner bekannt
         NativeArray<ushort> distStray;     // [ReadOnly] zu Brut am falschen Platz; nur gültig, wenn strays (1 = auch Eier/Larven, 2 = nur Puppen)
         byte strays = 0;
         NativeArray<byte> exitMark;        // [ReadOnly]
@@ -143,6 +156,7 @@ namespace AntSim
         TaskZones zones{};
         NativeArray<AntTask> tasks;
         NativeArray<float> taskStim;       // [ReadOnly]
+        NativeArray<float> restLoad;       // [ReadOnly] Belegung der Ruheplätze, 1 = voll (AntSystem::RestLoad)
         NativeArray<int4> foragerRest;     // [ReadOnly] ruhende Sammlerinnen (AntSystem::ForagerRest)
         NativeArray<int> huddle;           // [ReadOnly] Schlafende je 4-mm-Zelle
         NativeArray<AntBio> bio;           // [ReadOnly]
@@ -173,6 +187,8 @@ namespace AntSim
         /// Nächste hungrige Larve im Umkreis (Zellen), false = keine.
         bool HungryLarva(int3 c, int3& at) const;
 
+        /// Nest voll: Ruhende warten draußen, bis wieder Ruheplätze frei sind.
+        bool WaitsOutside(const Ant& a, int i, int3 c);
         float CropFill(int i, const Ant& a);
         /// Geht eine ruhende Arbeiterin jetzt hinaus, Futter suchen?
         bool StartForaging(Ant& a, int i, bool nurse);

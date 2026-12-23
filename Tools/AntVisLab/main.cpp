@@ -529,6 +529,39 @@ namespace
                     if (fb && std::getenv("ANTVIS_DBG") && floatBody <= 5)
                         std::printf("  schwebt: Ameise %d Zustand %d Brust %.2f %.2f %.2f, Zelle %d %d %d\n", i, (int)a.state, bd.thorax.x, bd.thorax.y, bd.thorax.z, a.cell.x, a.cell.y, a.cell.z);
                 }
+                if (std::getenv("ANTVIS_DBG"))
+                {
+                    // Gedränge: Abstand Körper–Zelle, Tiere je Zelle und im Umkreis, nur Tiere im Nest bei der Königin
+                    std::vector<int> per(w.Soil.Cells.Length(), 0);
+                    int3 qc = w.Ants.Ants[0].cell;
+                    int nearQ[4] = {0, 0, 0, 0}, wall[4] = {0, 0, 0, 0}, states[16] = {};
+                    float off = 0.0f, offMax = 0.0f; int offN = 0, offFar = 0;
+                    for (int i = 0; i < w.Ants.Ants.Length(); i++)
+                    {
+                        const auto& a = w.Ants.Ants[i];
+                        const auto& bd = w.Motion.Bodies[i];
+                        if (a.state == AntSim::AntState::Unborn || !bd.init) continue;
+                        per[(size_t)g.Index(a.cell)]++;
+                        states[(int)a.state & 15]++;
+                        float dq = m::length(float3((float)(a.cell.x - qc.x), (float)(a.cell.y - qc.y), (float)(a.cell.z - qc.z)));
+                        for (int k = 0; k < 4; k++) nearQ[k] += dq <= 5.0f * (float)(k + 1);
+                        float d = m::distance(bd.thorax, g.Center(a.cell));
+                        off += d; offN++; offMax = std::max(offMax, d); offFar += d > 0.4f;
+                    }
+                    int hist[8] = {};
+                    for (int v : per) if (v > 0) hist[std::min(v, 7)]++;
+                    for (int dz = -20; dz <= 20; dz++) for (int dy = -20; dy <= 20; dy++) for (int dx = -20; dx <= 20; dx++)
+                    {
+                        int3 c = qc + int3(dx, dy, dz);
+                        if (!g.InBounds(c) || solidCell(c)) continue;
+                        bool at = solidCell(c + int3(1,0,0)) || solidCell(c + int3(-1,0,0)) || solidCell(c + int3(0,1,0)) || solidCell(c + int3(0,-1,0)) || solidCell(c + int3(0,0,1)) || solidCell(c + int3(0,0,-1));
+                        float dq = std::sqrt((float)(dx * dx + dy * dy + dz * dz));
+                        for (int k = 0; k < 4; k++) wall[k] += at && dq <= 5.0f * (float)(k + 1);
+                    }
+                    std::printf("  Königin %d %d %d; Tiere/Wandzellen in 5/10/15/20 mm: %d/%d %d/%d %d/%d %d/%d\n", qc.x, qc.y, qc.z, nearQ[0], wall[0], nearQ[1], wall[1], nearQ[2], wall[2], nearQ[3], wall[3]);
+                    std::printf("  Abstand Körper-Zelle: Mittel %.2f, größter %.2f cm, über 4 mm: %d; Zellen mit 1/2/3/4/5/6/7+ Tieren: %d %d %d %d %d %d %d; Zustände 0..7: %d %d %d %d %d %d %d %d\n", off / (float)std::max(1, offN), offMax, offFar,
+                        hist[1], hist[2], hist[3], hist[4], hist[5], hist[6], hist[7], states[0], states[1], states[2], states[3], states[4], states[5], states[6], states[7]);
+                }
                 std::printf("Schwebe-Prüfung: %d von %d Körpern ohne Boden in 2 Zellen, davon %d auf anderen Ameisen (logische Zelle: %d)\n", floatBody, alive, onAnts, floatLogic);
             }
             std::printf("Brut-Prüfung (Röntgen-Hülle): %d von %d Eier/Larven/Kokons/Königin-Hinterleib ragen heraus\n", poking, checked);

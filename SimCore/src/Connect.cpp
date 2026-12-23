@@ -26,18 +26,19 @@ namespace AntSim
         AntSim::Regrid crowd = AntSim::Regrid::Blocks(from, to, AntSim::CrowdGrid::Cell), zone = AntSim::Regrid::Blocks(from, to, TaskZones::Cell);
         c.Move(DigPher); c.Move(TrailPher); c.Move(BuildPher); c.Move(ExitMark);
         PherBlocks.Dispose(); PherBlocks = NativeArray<byte>(to.CellCount() / PherBlock + 1); std::memset(PherBlocks.data, 1, PherBlocks.Length()); // zählt beim nächsten Verfliegen neu
-        c.Move(DistOut, (ushort)Far); c.Move(DistRest, (ushort)Far); c.Move(DistBrood, (ushort)Far); c.Move(DistPupa, (ushort)Far); c.Move(DistStray, (ushort)Far);
+        c.Move(DistOut, (ushort)Far); c.Move(DistRest, (ushort)Far); c.Move(DistBrood, (ushort)Far); c.Move(DistPupa, (ushort)Far); c.Move(DistStray, (ushort)Far); c.Move(DistFree, (ushort)Far);
         int qn = math::max(1024, to.size.x * to.size.z * math::min(to.size.y, 160));
-        NativeArray<int>* queues[5] = {&queueOut, &queueRest, &queueBrood, &queuePupa, &queueStray};
-        for (int s = 0; s < 5; s++)
+        NativeArray<int>* queues[6] = {&queueOut, &queueRest, &queueBrood, &queuePupa, &queueStray, &queueFree};
+        for (int k6 = 0; k6 < 6; k6++)
         {
+            int s = k6 < 5 ? k6 : 6; // Platz 5 zählt nur die Brut
             NativeArray<int> q(qn);
-            for (int i = 0; i < queueLen[s]; i++) q[i] = c.Index((*queues[s])[i]);
-            queues[s]->Dispose();
-            *queues[s] = q;
+            for (int i = 0; i < queueLen[s]; i++) q[i] = c.Index((*queues[k6])[i]);
+            queues[k6]->Dispose();
+            *queues[k6] = q;
         }
         if (tipRequest[0] >= 0) tipRequest[0] = c.Index(tipRequest[0]);
-        crowd.Move(Crowd); crowd.Move(Huddle);
+        crowd.Move(Crowd); crowd.Move(Huddle); crowd.Move(RestLoad);
         CrowdTouchedFor = nullptr; // beim nächsten Zählen ganz neu
         k.Move(FoodTrail);
         // Reize: je Zone nebeneinander alle Aufgaben

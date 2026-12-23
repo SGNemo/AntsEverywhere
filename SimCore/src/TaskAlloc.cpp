@@ -110,6 +110,44 @@ namespace AntSim
             }
         }
 
+        // Wie voll sind die Ruheplätze? Halt geben nur Boden, Wand und Decke, darüber höchstens eine zweite Lage Tiere.
+        if (restLoad.IsCreated() && s.restRoom > 0.0f)
+        {
+            for (int k = 0; k < restLoad.Length(); k++) restLoad[k] = 0.0f;
+            for (int i = 0; i < ants.Length(); i++)
+            {
+                const Ant& a = ants[i];
+                if ((a.state != AntState::Rest && a.state != AntState::Queen) || !grid.InBounds(a.cell)) continue;
+                int k = crowdGrid.Index(a.cell);
+                restLoad[k] = restLoad[k] + (a.state == AntState::Queen ? 4.0f : 1.0f); // die Königin braucht mehr Platz
+            }
+            int waiting = 0;
+            for (int i = 1; i < ants.Length(); i++)
+                if (ants[i].state == AntState::Rest && grid.InBounds(ants[i].cell) && AntUtil::AtSurface(grid, heightMap, initialHeight, ants[i].cell)) waiting++;
+            stats[AntStat::RestWaiting] = waiting;
+            const int C = CrowdGrid::Cell;
+            for (int bz = 0; bz < crowdGrid.size.z; bz++)
+            for (int by = 0; by < crowdGrid.size.y; by++)
+            for (int bx = 0; bx < crowdGrid.size.x; bx++)
+            {
+                int k = crowdGrid.Index(int3(bx, by, bz) * C);
+                if (restLoad[k] <= 0.0f) continue;
+                int spots = 0;
+                bool chamber = false;
+                for (int dz = 0; dz < C; dz++)
+                for (int dy = 0; dy < C; dy++)
+                for (int dx = 0; dx < C; dx++)
+                {
+                    int3 q = int3(bx, by, bz) * C + int3(dx, dy, dz);
+                    if (!grid.InBounds(q) || cells[grid.Index(q)] != CellType::Air) continue;
+                    if (distRest[grid.Index(q)] == 0) chamber = true;
+                    if (AntUtil::Holds(grid, cells, q)) spots++;
+                }
+                float mm = grid.cell * 10.0f;
+                restLoad[k] = restLoad[k] / math::max(3.0f, s.restRoom * mm * mm * (float)spots * (chamber ? 1.0f : s.restRoomTunnel));
+            }
+        }
+
         // Plätze der ruhenden Sammlerinnen, damit sie sich in kleinen Gruppen zusammensetzen (Depickère 2004)
         if (foragerRest.IsCreated())
         {
