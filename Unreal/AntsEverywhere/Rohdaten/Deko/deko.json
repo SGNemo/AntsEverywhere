@@ -266,15 +266,15 @@
   "textur": "trieb"
  },
  "SM_Laeusestiel": {
-  "dreiecke": 10318,
+  "dreiecke": 10018,
   "max": [
    0.172,
    0.174,
    5.577
   ],
   "min": [
-   -0.204,
-   -0.26,
+   -0.178,
+   -0.239,
    -1.0
   ],
   "textur": "stiel"
