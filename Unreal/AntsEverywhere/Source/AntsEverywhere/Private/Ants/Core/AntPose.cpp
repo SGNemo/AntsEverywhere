@@ -32,6 +32,9 @@ namespace AntVis
     {
         Inst i;
         i.pos = pos; i.fwd = fwd; i.up = up; i.scale = scale; i.data = data;
+        uint32_t k = f.owner * 0x9E3779B1u;
+        k ^= k >> 15;
+        i.key = k + f.ownerSub++;
         f.list[(int)p].push_back(i);
     }
 
@@ -217,6 +220,7 @@ namespace AntVis
     void PoseFrame::Clear()
     {
         for (auto& l : list) l.clear();
+        owner = ownerSub = 0;
         antsNear = antsMid = antsFar = brood = carrying = corpses = things = 0;
     }
 
@@ -359,6 +363,7 @@ namespace AntVis
 
     void AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps)
     {
+        f.Own(0x10000000u + a.id);
         using AntSim::RigLayout;
         const AntSim::AntBody& b = *a.body;
         const float s = b.scale > 0.0f ? b.scale : 1.0f;
@@ -612,6 +617,7 @@ namespace AntVis
 
     void AddBrood(PoseFrame& f, int stage, float3 floorPos, float yaw, float ageFrac, float food, unsigned id, float roll, float sizeMul, float maxLen)
     {
+        f.Own(0x20000000u + id);
         float3 fwd(std::sin(yaw), 0.0f, std::cos(yaw));
         float3 up = m::normalizesafe(float3(std::cos(yaw) * roll, 1.0f, -std::sin(yaw) * roll), float3(0, 1, 0));
         float rnd = AP_Hash01(id, 991);
@@ -646,6 +652,7 @@ namespace AntVis
 
     void AddCorpse(PoseFrame& f, float3 center, float3 fwd, float3 up, float size, unsigned id)
     {
+        f.Own(0x30000000u + id);
         // Tote Arbeiterin: ganzes Modell mit eingekrümmten Beinen; Instanz-Daten: matt, etwas heller (ausgetrocknet)
         AP_Push(f, Part::Corpse, center, fwd, up, float3(size), float4(0.05f, 0.0f, AP_Hash01(id, 91), 0.0f));
         f.corpses++;
@@ -660,6 +667,7 @@ namespace AntVis
 
     void AddAphid(PoseFrame& f, float3 floorPos, float3 fwd, float3 up, float size, unsigned id, float honeydew)
     {
+        f.Own(0x40000000u + id);
         // Form: Länge ~1 entlang z, Füße bei y = −0,26 → um 0,26·size anheben
         float rnd = AP_Hash01(id, 0xA1);
         float sz = size * (0.85f + 0.3f * rnd);

@@ -54,6 +54,8 @@ int main(int argc, char** argv)
 		Film::DomeMesh(a, 3000.0f); Mesh_(dir + "/himmel.bin", a);
 		TubeGlassMesh(a); Mesh_(dir + "/glas.bin", a);
 		TubeWaterMesh(a); Mesh_(dir + "/wasser.bin", a);
+		TubeBubbleMesh(a); Mesh_(dir + "/blase.bin", a);
+		TubeShadowMesh(a); Mesh_(dir + "/schatten.bin", a);
 		TubeCottonMesh(a, 0); Mesh_(dir + "/watte0.bin", a);
 		TubeCottonMesh(a, 1); Mesh_(dir + "/watte1.bin", a);
 		for (int k = 0; k < (int)AntVis::Part::Count; k++) Mesh_(dir + "/teil_" + std::to_string(k) + ".bin", AntVis::BuildPart((AntVis::Part)k, 0));
@@ -82,7 +84,7 @@ int main(int argc, char** argv)
 			film.At(t, fr);
 			FILE* f = std::fopen((dir + "/bild_" + argv[k] + ".json").c_str(), "w");
 			const Camera& c = fr.cam;
-			std::fprintf(f, "{\"cam\":[%g,%g,%g,%g,%g,%g],\"fov\":%g,\"focus\":%g,\"blur\":%g,\"black\":%g,\"textAlpha\":%g,", c.pos.x, c.pos.y, c.pos.z, c.target.x, c.target.y, c.target.z, c.fov, c.focus, c.blur, fr.black, fr.textAlpha);
+			std::fprintf(f, "{\"cam\":[%g,%g,%g,%g,%g,%g],\"fov\":%g,\"focus\":%g,\"blur\":%g,\"fill\":%g,\"black\":%g,\"textAlpha\":%g,", c.pos.x, c.pos.y, c.pos.z, c.target.x, c.target.y, c.target.z, c.fov, c.focus, c.blur, c.fill, fr.black, fr.textAlpha);
 			Ants(f, fr.ants);
 			std::fprintf(f, "}");
 			std::fclose(f);
@@ -100,10 +102,10 @@ int main(int argc, char** argv)
 			while (t.Days < days) { t.Advance(0.05f); v.Update(t, 1.0f / 30.0f); }
 			for (int i = 0; i < 120; i++) v.Update(t, 1.0f / 30.0f);
 			AntVis::PoseFrame p;
-			const float3 cam(8.6f, 2.6f, -9.5f);
+			const float3 cam(7.7f, 4.6f, -16.3f);
 			v.Draw(p, cam);
 			FILE* f = std::fopen((dir + "/glas_" + argv[k] + ".json").c_str(), "w");
-			std::fprintf(f, "{\"cam\":[%g,%g,%g,7.7,-0.1,0],\"fov\":36,\"focus\":9.6,\"blur\":0.5,\"black\":0,\"textAlpha\":0,", cam.x, cam.y, cam.z);
+			std::fprintf(f, "{\"cam\":[%g,%g,%g,6.6,-0.1,0],\"fov\":36,\"focus\":17,\"blur\":0.5,\"black\":0,\"textAlpha\":0,", cam.x, cam.y, cam.z);
 			Ants(f, p);
 			std::fprintf(f, "}");
 			std::fclose(f);

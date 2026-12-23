@@ -235,6 +235,16 @@ namespace
             ant(28.42f, -0.30f, 1.0f, 0.3f, AntState::Explore, 1e9f, 2, true, false, 0, 0);
             insect(PreyKind::Mealworm, PreyState::Walk, float3(29.6f, 0, 0.0f), 1.2f, 0, 7u);
             insect(PreyKind::Cricket, PreyState::Walk, float3(31.0f, 0, 0.0f), 2.2f, 0, 8u);
+            {
+                // engste Kurve, die die Simulation zulässt (gut 30° von Glied zu Glied)
+                InsectLook l;
+                l.kind = PreyKind::Mealworm; l.state = PreyState::Walk; l.feet = float3(33.0f, 0, 0); l.fwd = float3(1, 0, 0); l.up = float3(0, 1, 0);
+                l.walked = 0.4f; l.speed = 0.2f; l.id = 9u;
+                float3 q(33.35f, 0, 0.25f); float a = 0.0f;
+                for (int k = 0; k < AntSim::InsectBody::Spine; k++) { spine[k] = q; q = q - float3(std::cos(a), 0, std::sin(a)) * 0.2024f; a += k < 3 ? 0.55f : -0.55f; }
+                l.spine = spine;
+                AddInsect(f, l);
+            }
         }
 
         std::vector<View> v = {
@@ -243,6 +253,7 @@ namespace
             { "fliege_oben", float3(26.9f, 0.62f, -0.05f), float3(26.9f, 0.05f, 0.0f), 40.0f, 1000, 800 },
             { "fliege_gepackt", float3(28.0f, 0.35f, -0.65f), float3(28.35f, 0.04f, -0.05f), 40.0f, 1200, 900 },
             { "mehlwurm", float3(29.6f, 0.65f, -1.2f), float3(29.6f, 0.05f, 0.0f), 40.0f, 1400, 800 },
+            { "mehlwurm_kurve", float3(33.0f, 1.15f, -0.75f), float3(33.0f, 0.05f, 0.0f), 40.0f, 1400, 900 },
             { "grille", float3(31.5f, 0.45f, -1.1f), float3(31.0f, 0.12f, 0.0f), 40.0f, 1400, 900 },
             { "uebersicht"
 , float3(4.1f, 2.2f, -4.6f), float3(4.1f, 0.0f, 0.0f), 40.0f, 1800, 700 },
@@ -274,7 +285,7 @@ namespace
         return 0;
     }
 
-    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; };
+    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; bool noGrow = false; };
 
     Opt Parse(int argc, char** argv, int start)
     {
@@ -289,6 +300,7 @@ namespace
             else if (a == "--ants") o.ants = std::stoi(next());
             else if (a == "--detail-dist") o.detailDist = std::stof(next());
             else if (a == "--max-detailed") o.maxDetailed = std::stoi(next());
+            else if (a == "--no-grow") o.noGrow = true; // alle Ameisen-Plätze von Anfang an erwachsen (wie ant.bench)
             else if (a == "--year") o.year = true; // Lebenslauf (Paket J) an: Geflügelte, Brut nach Wärmesumme
             else if (o.out.empty() && a[0] != '-') o.out = a;
             else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); std::exit(2); }
@@ -303,6 +315,7 @@ namespace
         AntSim::MotionSettings mot;
         if (o.ants > 0) antS.antCount = o.ants;
         antS.year.yearOn = antS.year.yearOn || o.year;
+        if (o.noGrow) antS.colonyGrows = false;
         AntSim::SimWorld w;
         w.Init(&soil, &antS, o.seed, &mot);
         long long ticks = (long long)std::llround(o.minutes * 60.0 / AntSim::SimWorld::TickSeconds);
@@ -495,6 +508,40 @@ namespace
                         std::printf("\n");
                     }
                 }
+            {
+                // schwebende Ameisen: kein fester Boden/Glas innerhalb 2 Zellen um die Brust (Körper und logische Zelle)
+                auto solidCell = [&](int3 c) { if (!g.InBounds(c)) return c.y >= 0 && c.y < g.size.y + 40 ? (c.y < g.size.y) : false; return w.Soil.Cells[g.Index(c)] != AntSim::CellType::Air; };
+                int floatBody = 0, floatLogic = 0, alive = 0, onAnts = 0;
+                for (int i = 0; i < w.Ants.Ants.Length(); i++)
+                {
+                    const auto& a = w.Ants.Ants[i];
+                    const auto& bd = w.Motion.Bodies[i];
+                    if (a.state == AntSim::AntState::Unborn || !bd.init) continue;
+                    alive++;
+                    auto floating = [&](int3 c0) {
+                        for (int dz = -2; dz <= 2; dz++) for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++)
+                            if (solidCell(c0 + int3(dx, dy, dz))) return false;
+                        return true;
+                    };
+                    bool fb = floating(g.WorldToCell(bd.thorax)), fl = floating(a.cell);
+                    if (fb)
+                    {
+                        // liegt sie auf anderen Ameisen? (eine Brust 0,5–2,5 mm darunter, seitlich < 1,5 mm)
+                        bool onAnt = false;
+                        for (int j = 0; j < w.Ants.Ants.Length() && !onAnt; j++)
+                        {
+                            if (j == i || !w.Motion.Bodies[j].init || w.Ants.Ants[j].state == AntSim::AntState::Unborn) continue;
+                            float3 d = bd.thorax - w.Motion.Bodies[j].thorax;
+                            if (d.y > 0.03f && d.y < 0.25f && d.x * d.x + d.z * d.z < 0.15f * 0.15f) onAnt = true;
+                        }
+                        onAnts += onAnt;
+                    }
+                    floatBody += fb; floatLogic += fl;
+                    if (fb && std::getenv("ANTVIS_DBG") && floatBody <= 5)
+                        std::printf("  schwebt: Ameise %d Zustand %d Brust %.2f %.2f %.2f, Zelle %d %d %d\n", i, (int)a.state, bd.thorax.x, bd.thorax.y, bd.thorax.z, a.cell.x, a.cell.y, a.cell.z);
+                }
+                std::printf("Schwebe-Prüfung: %d von %d Körpern ohne Boden in 2 Zellen, davon %d auf anderen Ameisen (logische Zelle: %d)\n", floatBody, alive, onAnts, floatLogic);
+            }
             std::printf("Brut-Prüfung (Röntgen-Hülle): %d von %d Eier/Larven/Kokons/Königin-Hinterleib ragen heraus\n", poking, checked);
         }
         std::printf("Bild: %d nah, %d mittel, %d fern, %d Brut, %d Instanzen; Ziel %d Ameisen in 8 mm\n", f.antsNear, f.antsMid, f.antsFar, f.brood, f.Total(), bestN);

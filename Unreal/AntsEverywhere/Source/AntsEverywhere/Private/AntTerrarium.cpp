@@ -1016,12 +1016,15 @@ void AAntTerrarium::DrawPheromones()
 	static TArray<FTransform> Tr, Dg, Fd;
 	Tr.Reset(); Dg.Reset(); Fd.Reset();
 	const int MaxMarks = 60000;
+	// Trägerinnen laufen draußen weit umher: ihr Weg-Duft deckte schwach fast den ganzen Boden zu und verbarg die Futterspuren
+	constexpr float TrailOutside = 1.f, FoodFrom = 0.5f;
 	for (int i = 0; i < Colony.DigPher.Length(); i++)
 	{
 		float t = Colony.TrailPher[i], d = Colony.DigPher[i];
 		if (t < 0.05f && d < 0.05f) continue;
 		int3 p = g.Coord(i);
 		if (cut.IsCut(p, g.size)) continue;
+		if (t < TrailOutside && p.y >= S.World.Soil.InitialHeight[p.x + g.size.x * p.z] - 1) t = 0.f;
 		float3 c = g.Center(p);
 		if (t >= 0.05f && Tr.Num() < MaxMarks)
 		{
@@ -1037,7 +1040,7 @@ void AAntTerrarium::DrawPheromones()
 	for (int col = 0; col < Colony.FoodTrail.Length() && Fd.Num() < MaxMarks; col++)
 	{
 		float f = Colony.FoodTrail[col];
-		if (f < 0.05f) continue;
+		if (f < FoodFrom) continue;
 		int3 p(col % g.size.x, amath::clamp(S.World.Soil.HeightMap[col], 0, g.size.y - 1), col / g.size.x);
 		float s = g.cell * amath::clamp(0.25f + 0.2f * f, 0.25f, 0.8f);
 		Fd.Add(FTransform(FQuat::Identity, SimSpace::ToUE(g.Center(p)), FVector(s / BasicSize)));

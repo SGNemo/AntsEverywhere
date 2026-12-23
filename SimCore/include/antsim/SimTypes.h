@@ -122,6 +122,18 @@ namespace AntSim
             return Axis((float)lo) + float2(u * math::sqrt(1.0f - 0.5f * v * v), v * math::sqrt(1.0f - 0.5f * u * u)) * r;
         }
 
+        /// Umkehrung von PlaceXZ im ersten Terrarium: Anteil 0..1 von Breite und Tiefe.
+        float2 FracXZ(float x, float z) const
+        {
+            if (!Round()) return float2(math::saturate(x / (float)((Connected() ? gapLo : size.x) - 1)), math::saturate(z / (float)(size.z - 1)));
+            const float r = roundR - RimGap - 0.75f, k = 2.0f * math::sqrt(2.0f);
+            const float2 a = Axis(0.0f);
+            const float X = (x - a.x) / r, Z = (z - a.y) / r, d = X * X - Z * Z;
+            auto S = [](float v) { return math::sqrt(math::max(0.0f, v)); };
+            const float u = 0.5f * (S(2.0f + d + k * X) - S(2.0f + d - k * X)), v = 0.5f * (S(2.0f - d + k * Z) - S(2.0f - d - k * Z));
+            return float2(math::saturate(0.5f + 0.5f * u), math::saturate(0.5f + 0.5f * v));
+        }
+
         bool Connected() const { return gapLo != NoGap; }
         bool InGap(int x) const { return x >= gapLo && x < gapHi; }
         /// Innenraum des Schlauchs (Zellen in der Lücke)?

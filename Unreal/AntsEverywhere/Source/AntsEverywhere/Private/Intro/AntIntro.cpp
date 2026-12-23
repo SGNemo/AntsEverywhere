@@ -43,7 +43,7 @@ namespace
 {
 	const FVector IntroMeadowAt(20000.0, 0.0, 0.0);   // weit weg vom Zimmer (Kugel mit 30 m Radius um das Terrarium)
 	constexpr float IntroDomeRadius = 2500.f;
-	const FVector IntroTubeLook(0.0, 7.7, -0.1);      // Mitte der Kammer im Raum des Glases (X hinten, Y rechts, Z oben)
+	const FVector IntroTubeLook(0.0, 6.6, -0.1);      // zwischen Wasser und Kammer im Raum des Glases (X hinten, Y rechts, Z oben)
 	constexpr int32 IntroWarmFrames = 45;             // so viele Bilder steht die Wiese schwarz: Texturen und Licht kommen nach
 }
 
@@ -221,6 +221,13 @@ void AAntIntro::BuildTube()
 	{
 		return UAntCreaturesComponent::BuildMesh(this, Md, MakeUniqueObjectName(this, UStaticMesh::StaticClass(), Name), true);
 	};
+	auto Shiny = [this](const TCHAR* Name) -> UMaterialInterface*
+	{
+		UMaterialInterface* Base = Mat(Name);
+		UMaterialInstanceDynamic* Mid = Base ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
+		if (Mid) GlassMaterials.Add(Mid);
+		return Mid;
+	};
 	AntVis::MeshData Md;
 	Intro::TubeCottonMesh(Md, 0);
 	TubePieces.Add(AddMesh(TubeRoot, TEXT("Watte_nass"), Build(Md, TEXT("Watte0_Mesh")), Mat(TEXT("M_Watte_nass")), true));
@@ -229,14 +236,25 @@ void AAntIntro::BuildTube()
 	TubePlug = AddMesh(TubeRoot, TEXT("Watte_Stopfen"), Build(Md, TEXT("Watte1_Mesh")), Mat(TEXT("M_Watte")), true);
 	TubePieces.Add(TubePlug.Get());
 	Md = AntVis::MeshData();
+	Intro::TubeShadowMesh(Md);
+	TubeShadow = AddMesh(TubeRoot, TEXT("Glasschatten"), Build(Md, TEXT("Glasschatten_Mesh")), Shiny(TEXT("M_Glasschatten")), false);
+	TubeShadow->SetTranslucentSortPriority(0);
+	TubePieces.Add(TubeShadow.Get());
+	Md = AntVis::MeshData();
 	Intro::TubeWaterMesh(Md);
-	UStaticMeshComponent* Water = AddMesh(TubeRoot, TEXT("Glaswasser"), Build(Md, TEXT("Wasser_Mesh")), Mat(TEXT("M_Glaswasser")), false);
+	UStaticMeshComponent* Water = AddMesh(TubeRoot, TEXT("Glaswasser"), Build(Md, TEXT("Wasser_Mesh")), Shiny(TEXT("M_Glaswasser")), false);
 	Water->SetTranslucentSortPriority(1);
 	TubePieces.Add(Water);
 	Md = AntVis::MeshData();
+	Intro::TubeBubbleMesh(Md);
+	UMaterialInterface* GlassMat = Shiny(TEXT("M_Reagenzglas"));
+	UStaticMeshComponent* Bubble = AddMesh(TubeRoot, TEXT("Luftblase"), Build(Md, TEXT("Luftblase_Mesh")), GlassMat, false);
+	Bubble->SetTranslucentSortPriority(2);
+	TubePieces.Add(Bubble);
+	Md = AntVis::MeshData();
 	Intro::TubeGlassMesh(Md);
-	UStaticMeshComponent* Glass = AddMesh(TubeRoot, TEXT("Glas"), Build(Md, TEXT("Glas_Mesh")), Mat(TEXT("M_Reagenzglas")), false);
-	Glass->SetTranslucentSortPriority(2);
+	UStaticMeshComponent* Glass = AddMesh(TubeRoot, TEXT("Glas"), Build(Md, TEXT("Glas_Mesh")), GlassMat, false);
+	Glass->SetTranslucentSortPriority(3);
 	TubePieces.Add(Glass);
 }
 
@@ -307,7 +325,8 @@ void AAntIntro::ApplyLight()
 	if (Sky->IsVisible()) Sky->RecaptureSky();
 	// 7 lx auf 25 cm Abstand; steht als Candela im Licht
 	TubeLamp->SetIntensityUnits(ELightUnits::Candelas);
-	TubeLamp->SetIntensity(TubeLampLux * 0.25f * 0.25f);
+	if (CurPhase != EAntIntroPhase::Film && CurPhase != EAntIntroPhase::Loading) TubeLamp->SetIntensity(TubeLampLux * 0.25f * 0.25f); // im Film ist sie der Aufheller
+	for (UMaterialInstanceDynamic* Mid : GlassMaterials) if (Mid) Mid->SetScalarParameterValue(TEXT("Glanz"), GlassShine * (CurPhase == EAntIntroPhase::Tube ? 1.5f : 1.f)); // der Tisch ist hell
 }
 
 /// ApertureCm = Durchmesser der Blende. Kleiner gedachter Sensor, damit die Blendenzahl im üblichen Bereich bleibt.
@@ -414,12 +433,12 @@ void AAntIntro::StartTube(float Days)
 	ShowMeadow(false);
 	RoomLight(true);
 	ShowTube(true);
+	CurPhase = EAntIntroPhase::Tube; // vor ApplyLight: davon hängen Lampe und Glanz ab
 	ApplyLight();
-	OrbitYaw = CurYaw = -4.f; OrbitPitch = CurPitch = 16.f; OrbitDist = CurDist = 10.f;
+	OrbitYaw = CurYaw = -4.f; OrbitPitch = CurPitch = 16.f; OrbitDist = CurDist = 17.f;
 	CaptionNow = 0.f;
 	bRestarted = false;
 	Fade = 1.f; FadeWant = 0.f;
-	CurPhase = EAntIntroPhase::Tube;
 	TakeCamera(true);
 	TickTube(0.f);
 }
@@ -528,6 +547,7 @@ void AAntIntro::TickFilm(float DeltaSeconds)
 			ShowTube(true);
 			TubeLamp->SetVisibility(false);
 			if (TubePlug) TubePlug->SetVisibility(false);
+			if (TubeShadow) TubeShadow->SetVisibility(false); // gilt nur für den ebenen Tisch
 			RoomLight(false);
 			ShowMeadow(true);
 			TakeCamera(true);
@@ -549,6 +569,21 @@ void AAntIntro::TickFilm(float DeltaSeconds)
 	const FVector Pos = IntroMeadowAt + SimSpace::ToUE(F.cam.pos), Look = IntroMeadowAt + SimSpace::ToUE(F.cam.target);
 	Camera->SetWorldLocationAndRotation(Pos, FRotationMatrix::MakeFromX(Look - Pos).ToQuat());
 	SetLens(F.cam.fov, F.cam.focus, 0.3f * F.cam.blur);
+	const bool bFill = F.cam.fill * FillLight > 0.f;
+	if (TubeLamp->IsVisible() != bFill) TubeLamp->SetVisibility(bFill);
+	if (bFill)
+	{
+		// wie ein weißer Karton neben dem Objektiv: groß, weich, etwas von oben
+		const FVector Dir = (Look - Pos).GetSafeNormal(), Side = FVector::CrossProduct(FVector::UpVector, Dir).GetSafeNormal();
+		const FVector Target = Pos + Dir * F.cam.focus, At = Pos - Dir * 2.0 + Side * 3.0 + FVector(0.0, 0.0, 2.5);
+		const float Meters = (float)FVector::Dist(At, Target) * 0.01f;
+		TubeLamp->SetWorldLocationAndRotation(At, FRotationMatrix::MakeFromX(Target - At).ToQuat());
+		TubeLamp->SetAttenuationRadius(60.f);
+		TubeLamp->SetInnerConeAngle(20.f);
+		TubeLamp->SetOuterConeAngle(45.f);
+		TubeLamp->SetTemperature(5600.f);
+		TubeLamp->SetIntensity(F.cam.fill * FillLight * Meters * Meters);
+	}
 	if (F.cut)
 	{
 		APlayerController* PC = GetWorld()->GetFirstPlayerController();
@@ -631,9 +666,9 @@ FString AAntIntro::TubeStory() const
 
 namespace
 {
-	// ant.intro menue | film [sekunde] [halt] | glas [tage] | ein | aus | sonne <lx> | himmel <x> | belichtung <x> | glaslampe <lx>
+	// ant.intro menue | film [sekunde] [halt] | glas [tage] | ein | aus | sonne <lx> | himmel <x> | belichtung <x> | glaslampe <lx> | glanz <x> | aufheller <x>
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdIntro(
-		TEXT("ant.intro"), TEXT("ant.intro menue | film [sekunde] [halt] | glas [tage] | einsetzen | aus | sonne/himmel/belichtung/glaslampe <wert>"),
+		TEXT("ant.intro"), TEXT("ant.intro menue | film [sekunde] [halt] | glas [tage] | einsetzen | aus | sonne/himmel/belichtung/glaslampe/glanz/aufheller <wert>"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 			AAntIntro* I = AAntIntro::Get(W);
 			if (!I) return;
@@ -650,8 +685,10 @@ namespace
 				else if (What == TEXT("himmel")) I->SkyBrightness = V;
 				else if (What == TEXT("belichtung")) I->ExposureBias = V;
 				else if (What == TEXT("glaslampe")) I->TubeLampLux = V;
+				else if (What == TEXT("glanz")) I->GlassShine = V;
+				else if (What == TEXT("aufheller")) I->FillLight = V;
 				I->ApplyLight();
 			}
-			UE_LOG(LogAntIntro, Display, TEXT("Intro: Sonne %.2f, Himmel %.2f, Belichtung %.2f, Glaslampe %.2f, Phase %d"), I->SunLux, I->SkyBrightness, I->ExposureBias, I->TubeLampLux, (int32)I->Phase());
+			UE_LOG(LogAntIntro, Display, TEXT("Intro: Sonne %.2f, Himmel %.2f, Belichtung %.2f, Glaslampe %.2f, Glanz %.2f, Aufheller %.2f, Phase %d"), I->SunLux, I->SkyBrightness, I->ExposureBias, I->TubeLampLux, I->GlassShine, I->FillLight, (int32)I->Phase());
 		}));
 }
