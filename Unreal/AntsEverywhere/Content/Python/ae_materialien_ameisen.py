@@ -155,10 +155,15 @@ return c;
 
 BROOD_HLSL = r"""
 // D3 = Art: 1 Ei, 2 Larve, 3 Kokon, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel, 8 Marienkäfer (D0: 0 Körper, 1 Deckflügel; D1: 1 Beine)
-float3 egg = float3(0.72, 0.70, 0.60);
+float face = abs(dot(normalize(WP), NW)); // 1 = von vorn, 0 = Rand (WP ist von der Kamera aus gemessen)
+// Ei: Milchglas. Innen trüber weißlicher Dotter, am Rand nur die klare Hülle, dort grauer und dunkler
+float dotter = smoothstep(0.05, 0.85, face) * smoothstep(0.54, 0.26, length(LP * float3(1.0, 1.25, 1.25) - float3(0.05 * D2, 0.0, 0.0)) * 0.9);
+float3 egg = lerp(float3(0.255, 0.235, 0.175), float3(0.60, 0.565, 0.44), saturate(dotter * 1.15));
 float3 larva = lerp(float3(0.66, 0.63, 0.54), float3(0.42, 0.33, 0.18), VR * D0 * 0.8); // Darm schimmert durch
 larva = lerp(larva, float3(0.62, 0.55, 0.42), VA);                                     // Kopfkapsel
-float3 cocoon = lerp(float3(0.55, 0.42, 0.26), float3(0.62, 0.50, 0.33), D2);
+float3 cocoon = lerp(float3(0.50, 0.385, 0.225), float3(0.61, 0.51, 0.35), D2);
+// die Puppe schimmert dunkler durch die dünne Hülle, kurz vor dem Schlüpfen (D1) ist sie ausgefärbt
+cocoon = lerp(cocoon, cocoon * lerp(float3(0.90, 0.87, 0.80), float3(0.50, 0.44, 0.38), smoothstep(0.55, 0.95, D1)), smoothstep(0.45, 0.95, face) * smoothstep(0.46, 0.30, abs(LP.x)));
 cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                                 // Kotfleck (Mekonium)
 // Schwarze Bohnenlaus (Aphis fabae): mattschwarz, Schienen und Fühler gelbbraun, Augen rotbraun
 float3 aphid = lerp(float3(0.0060, 0.0060, 0.0062), float3(0.0105, 0.0102, 0.0095), D2);
@@ -202,26 +207,41 @@ if (kaefer)
 }
 // Feine Zeichnung (sonst glatt wie Plastik): Insekten, Fettkörper der Larve, gesponnene Seide des Kokons
 float3 q = LP;
-float dichte = D3 < 1.5 ? 4.0 : (D3 < 2.5 ? 9.0 : (D3 < 3.5 ? 24.0 : (kaefer ? 42.0 : 13.0)));
+float dichte = D3 < 1.5 ? 6.0 : (D3 < 2.5 ? 9.0 : (D3 < 3.5 ? 11.0 : (kaefer ? 42.0 : 13.0)));
 float3 r = q * dichte + D2 * 17.0;
 RAUSCHEN
 float grainy = (gross * 2.0 - 1.0) * (D3 > 5.5 && !kaefer ? 0.0 : 1.0);
-float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0007 : (D3 < 3.5 ? 0.0022 : (D3 < 5.5 ? 0.0014 : (kaefer ? 0.00022 : 0.0))))) * (1.0 - VG);
+float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0007 : (D3 < 3.5 ? 0.0012 : (D3 < 5.5 ? 0.0014 : (kaefer ? 0.00022 : 0.0))))) * (1.0 - VG);
 RELIEF
-if (D3 < 1.5) col *= 1.0 + 0.10 * grainy;
+if (D3 < 1.5) col *= 1.0 + 0.22 * grainy * dotter;
 else if (D3 < 2.5)
 {
     // Larve: unter der dünnen Haut weiße Körnchen im Fettkörper, dazwischen grauer und durchsichtiger
     col = lerp(col, col * float3(0.80, 0.78, 0.71), smoothstep(0.55, 0.25, gross) * (1.0 - VA));
     col = lerp(col, float3(0.78, 0.76, 0.69), smoothstep(0.50, 0.80, gross) * 0.6 * (1.0 - VA) * (1.0 - VR * D0));
 }
-else if (D3 < 3.5) col *= 1.0 + 0.20 * grainy;            // Kokon: Seide unterschiedlich dicht
+else if (D3 < 3.5)
+{
+    // Kokon: Gespinst aus kreuz und quer gelegten Seidenfäden, darunter die dichter gewebte Lage. Aus der Ferne verschwimmt es
+    float faden = 0.0;
+    for (int s = 0; s < 6; s++)
+    {
+        float w = float(s) * 0.52 + 0.3 + D2;
+        float3 lauf = float3(cos(w), sin(w) * 0.80, sin(w * 1.7 + 1.0) * 0.60) * (62.0 + 11.0 * float(s));
+        float p = dot(q, lauf) + 1.7 * gross + float(s) * 0.37;
+        float breit = abs(ddx(p)) + abs(ddy(p));
+        float ab = abs(frac(p) - 0.5);
+        faden = max(faden, (1.0 - smoothstep(0.02, 0.085 + breit, ab)) * smoothstep(0.9, 0.25, breit) * frac(sin(floor(p) * 12.99 + float(s) * 7.0) * 437.58));
+    }
+    col *= (0.93 + 0.14 * grainy) * (1.0 - VR * 0.5);
+    col = lerp(col, col * 1.16 + 0.018, faden * (1.0 - VR));
+}
 if (D3 > 3.5 && D3 < 5.5)
 {
     float much = D3 < 4.5 ? 0.30 : (D1 > 0.25 && D1 < 0.75 ? 0.10 : (D1 > 0.75 ? 0.42 : 0.22));
     col *= 1.0 + much * grainy * (1.0 - VG);
 }
-Rough = D3 < 1.5 ? 0.22 : (D3 < 2.5 ? 0.34 : (D3 < 3.5 ? 0.78 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.42, 0.22, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
+Rough = D3 < 1.5 ? 0.16 : (D3 < 2.5 ? 0.34 : (D3 < 3.5 ? 0.70 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.42, 0.22, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
 if (kaefer)
 {
     col *= 1.0 + 0.16 * grainy * (1.0 - punkt);
@@ -231,8 +251,8 @@ Rough = saturate(Rough + 0.12 * grainy);
 // Sss geht an Opacity: 1 = deckend, kleiner = MEHR Licht scheint durch. Sub = Farbe dieses Lichts.
 // Insekten und Kot sind deckend; nur Beine und Mehlwurm lassen etwas Licht in der eigenen Farbe durch.
 bool dense = (D3 > 3.5 && D3 < 6.5) || kaefer;
-Sss = D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.25 : (dense ? 1.0 : 0.4));
-Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : float3(0.85, 0.70, 0.50);
+Sss = D3 < 1.5 ? 0.45 : D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.35 : (dense ? 1.0 : 0.4));
+Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.85, 0.78, 0.62) : float3(0.85, 0.70, 0.50));
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
 if (X > 0.5)
 {

@@ -1,6 +1,7 @@
 // Bedienung: Maus/Tasten für Kamera und Simulation, dazu das Bedienfeld (Slate, ohne Editor-Assets).
 #pragma once
 #include "CoreMinimal.h"
+#include "AntHintFlow.h"
 #include "GameFramework/PlayerController.h"
 #include "AntPlayerController.generated.h"
 
@@ -39,7 +40,15 @@ public:
 	int32 ShownTerrarium = 0;
 	/// Zweites Terrarium mit dem Schlauch anstecken und beide zeigen.
 	void AttachTerrarium();
+	/// Übersicht der Tasten und Ansichten offen (Taste H); Kamera und Tasten des Spiels ruhen dann.
 	bool bShowHelp = false;
+	/// Kurze Hinweise beim ersten Spielen; an/aus und schon Gesehenes merkt sich GameUserSettings.ini.
+	AntHints::Flow Hints;
+	/// Gerade ist einer zu sehen (nicht unter Menü, Film, Einstellungen oder beim Messen).
+	bool bHintVisible = false;
+	void DismissHint();
+	void SetHints(bool bOn);
+	void RepeatHints();
 	/// Einstellungsmenü offen (Taste O); Kamera und Tasten des Spiels ruhen dann.
 	bool bShowSettings = false;
 	/// Schatten aller Lichter an/aus.
@@ -61,6 +70,11 @@ private:
 	TSharedPtr<SWidget> Hud;
 	TSharedPtr<SWidget> IntroHud;
 	TSharedPtr<SWidget> SettingsMenu;
+	TSharedPtr<SWidget> HelpMenu;
+	void LoadHints();
+	void SaveHints() const;
+	void TickHints(float DeltaTime, bool bFree);
+	bool bHintsAllowed = true;
 	TWeakObjectPtr<AAntIntro> IntroActor;
 	/// Tasten und Maus, solange Menü, Film oder Glas zu sehen sind.
 	void IntroInput(AAntIntro& I);

@@ -28,8 +28,10 @@ namespace AntSim
         /// Zähler für Messungen: Begegnungen und davon mit Kontakt, schmal (bis 3 mm) und breit (ab 10 mm).
         long long Met[2] = {}, Touched[2] = {};
 
+        /// Wer nach Gang und Zustand läuft, in Reihenfolge der Nummern. Vor Tick, darf neben dem Stoffwechsel laufen.
+        void Collect(const NativeArray<Ant>& ants, const NativeArray<AntGait>& gait);
         /// time = Summe der Takte in s. Ein Faden, Reihenfolge nach Nummer: gleicher Seed, gleiches Ergebnis.
-        void Tick(float dt, float hold, const GridInfo& grid, const CrowdGrid& cg, const NativeArray<Ant>& ants, const NativeArray<AntGait>& gait,
+        void Tick(float dt, float hold, const GridInfo& grid, const CrowdGrid& cg, const NativeArray<Ant>& ants,
                   const NativeArray<AntFood>& food, const NativeArray<byte>& cells, const NativeArray<int>& heightMap, const NativeArray<int>& initialHeight, uint seed);
         /// Chance auf Kontakt je Breite (mm): 0,68 bis 3 mm, 0,36 ab 10 mm, dazwischen gerade.
         static float Chance(float widthMm);
@@ -42,6 +44,7 @@ namespace AntSim
         std::vector<Last> last;
         std::vector<int> head, next, used; // [nicht speichern]
         std::vector<int> walkers;          // [nicht speichern] wer gerade läuft
+        std::vector<int> moving;           // [nicht speichern] aus Collect
         std::vector<uint64_t> busy;        // [nicht speichern] ein Bit je Feld mit Laufenden: passt in den schnellen Speicher, head nicht
         float now = 0;
         uint tick = 0;

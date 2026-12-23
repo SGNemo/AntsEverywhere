@@ -446,6 +446,11 @@ namespace AntVis
 
     /// Häufchen zurechtrücken: überlappende Stücke drücken sich auseinander, sinken ab und bleiben vor den Kammerwänden.
     /// Nur Stücke, die noch nicht ruhen (und ihre Nachbarn), werden gerechnet.
+    /// Längsachse eines Eis: sie kleben kreuz und quer aneinander, nicht alle flach
+    static float3 AP_EggFwd(float yaw, uint32_t id)
+    {
+        return m::normalizesafe(float3(std::sin(yaw), 0.9f * (AP_Hash01(id, 992) - 0.5f), std::cos(yaw)), float3(0, 0, 1));
+    }
     static void AP_SettleBrood(PoseFrame& f, const AntSim::SimWorld& w, std::unique_ptr<AP_CavityField>& field)
     {
         using Rest = PoseFrame::BroodRest;
@@ -507,7 +512,7 @@ namespace AntVis
             {
                 const bool egg = b.stage == AntSim::Brood::Egg;
                 if (egg && k > 0) break;
-                const float4 c = egg ? float4(0, 0, 0, 0.36f) : AP_BroodShape(b.stage == AntSim::Brood::Larva)[k];
+                const float4 c = egg ? float4(0, 0, 0, 0.33f) : AP_BroodShape(b.stage == AntSim::Brood::Larva)[k];
                 const float3 at = b.pos + up * (c.y * b.len) + fwd * (c.z * b.len);
                 float3 pa, pb;
                 if (AntSim::BodyParts::SegmentDistance(pr.part.a, pr.part.b, at, at, pa, pb) < pr.part.r + c.w * b.len - 0.02f) { b.still = 0; b.age = 40; break; }
@@ -521,7 +526,7 @@ namespace AntVis
         const int count = (int)lie.size();
         std::vector<Ball> balls((size_t)count * BroodBalls);
         std::vector<float3> push((size_t)count);
-        std::vector<float> turn((size_t)count), touch((size_t)count);
+        std::vector<float> turn((size_t)count), touch((size_t)count), squeeze((size_t)count);
         auto ballsOf = [&](int q)
         {
             const Rest& b = R[(size_t)lie[(size_t)q]];
@@ -530,7 +535,7 @@ namespace AntVis
             for (int k = 0; k < BroodBalls; k++)
             {
                 Ball& o = balls[(size_t)(q * BroodBalls + k)];
-                if (b.stage == AntSim::Brood::Egg) { o.at = b.pos; o.r = k == 0 ? 0.36f * b.len : 0.0f; continue; }
+                if (b.stage == AntSim::Brood::Egg) { o.at = b.pos + AP_EggFwd(b.yaw, (uint32_t)lie[(size_t)q]) * ((k == 0 ? 0.2f : -0.2f) * b.len); o.r = k < 2 ? 0.29f * b.len : 0.0f; continue; }
                 const float4& c = AP_BroodShape(b.stage == AntSim::Brood::Larva)[k];
                 o.at = b.pos + up * (c.y * b.len) + fwd * (c.z * b.len);
                 o.r = c.w * b.len;
@@ -570,7 +575,7 @@ namespace AntVis
         const int rounds = f.broodFresh ? 60 : 3;
         for (int it = 0; it < rounds; it++)
         {
-            for (int q = 0; q < count; q++) { push[(size_t)q] = float3(0, 0, 0); turn[(size_t)q] = 0.0f; touch[(size_t)q] = 0.0f; }
+            for (int q = 0; q < count; q++) { push[(size_t)q] = float3(0, 0, 0); turn[(size_t)q] = 0.0f; touch[(size_t)q] = 0.0f; squeeze[(size_t)q] = 0.0f; }
             for (const auto& pr : pairs)
             {
                 const Rest &a = R[(size_t)lie[(size_t)pr.first]], &b = R[(size_t)lie[(size_t)pr.second]];
@@ -601,6 +606,7 @@ namespace AntVis
                 const float3 pa = n * (deep * share * 0.6f), pb = n * (-deep * (1.0f - share) * 0.6f);
                 push[(size_t)pr.first] += pa; push[(size_t)pr.second] += pb;
                 touch[(size_t)pr.first] += 1.0f; touch[(size_t)pr.second] += 1.0f;
+                squeeze[(size_t)pr.first] += m::length(pa); squeeze[(size_t)pr.second] += m::length(pb);
                 const float3 ra = at - a.pos, rb = at - b.pos;
                 turn[(size_t)pr.first] += (ra.z * pa.x - ra.x * pa.z) / m::max(0.12f * ma, 1e-5f);
                 turn[(size_t)pr.second] += (rb.z * pb.x - rb.x * pb.z) / m::max(0.12f * mb, 1e-5f);
@@ -630,9 +636,12 @@ namespace AntVis
                 const float soft = 1.0f / std::sqrt(m::max(1.0f, touch[(size_t)q]));
                 const float calm = f.broodFresh ? 1.0f : 1.0f / (1.0f + b.age * 0.03f); // beruhigt sich: kein endloses Hin und Her
                 float3 d = push[(size_t)q] * (soft * calm);
+                // von mehreren Seiten eingeklemmt: seitlich hebt sich der Druck auf, das Stück weicht nach oben auf den Haufen aus
+                const float jam = squeeze[(size_t)q] - m::length(push[(size_t)q]);
+                const float lift = jam > 0.0f && (push[(size_t)q].y >= -0.2f * squeeze[(size_t)q]) ? jam * calm * (0.4f + 1.2f * AP_Hash01((uint32_t)lie[(size_t)q], 77)) : 0.0f;
                 const float lim = 0.02f, l = m::length(d);
                 if (l > lim) d = d * (lim / l);
-                b.pos += d + float3(0, -0.003f * calm, 0); // Gewicht
+                b.pos += d + float3(0, lift - m::min(0.003f, 0.012f * b.len) * calm, 0); // Gewicht (Eier leicht, sonst drückt es sie in den Boden)
                 if (b.stage != AntSim::Brood::Egg) b.yaw += m::clamp(turn[(size_t)q] * soft * calm, -0.08f, 0.08f);
                 // nicht vom Platz wegwandern: dort sucht die Pflegerin es
                 float3 h = b.pos - b.home;
@@ -1151,7 +1160,10 @@ namespace AntVis
         {
             // Ei ~0,5 mm lang (L. niger), glänzend weiß, klebt in Päckchen
             float len = 0.05f * (0.92f + 0.16f * rnd) * (0.5f + 0.5f * sizeMul); // Eier kaum größer
-            AP_Push(f, Part::Egg, floorPos + float3(0, len * 0.34f, 0), fwd, up, float3(len), data);
+            fwd = AP_EggFwd(yaw, id);
+            up = m::normalizesafe(up - fwd * m::dot(up, fwd), up);
+            const float slim = len * (0.93f + 0.14f * AP_Hash01(id, 993));
+            AP_Push(f, Part::Egg, floorPos + float3(0, len * 0.30f, 0), fwd, up, float3(slim, slim, len), data);
         }
         else if (stage == AntSim::Brood::Larva)
         {
@@ -1376,7 +1388,7 @@ namespace AntVis
             l.roll = br.stage == AntSim::Brood::Larva ? (roll < 0.0f ? -1.0f : 1.0f) * (1.3f + 1.2f * std::fabs(roll)) : roll;
             const float len = br.stage == AntSim::Brood::Egg ? 0.05f * (0.92f + 0.16f * rnd) * (0.5f + 0.5f * sizeMul)
                 : m::min(maxLen, br.stage == AntSim::Brood::Larva ? (0.06f + 0.21f * af * (0.9f + 0.2f * rnd)) * (1.0f + (sizeMul - 1.0f) * af) : 0.32f * (0.94f + 0.12f * rnd) * sizeMul);
-            l.lift = len * (br.stage == AntSim::Brood::Egg ? 0.34f : br.stage == AntSim::Brood::Larva ? 0.24f : 0.18f);
+            l.lift = len * (br.stage == AntSim::Brood::Egg ? 0.30f : br.stage == AntSim::Brood::Larva ? 0.24f : 0.18f);
             PoseFrame::BroodRest& rest = out.broodRest[(size_t)bi];
             const float3 at = pos + float3(0, l.lift, 0);
             if (!rest.init || rest.stage != br.stage || rest.cellKey != key || m::lengthsq(rest.home - at) > 0.02f * 0.02f || std::fabs(rest.len - len) > 0.04f * len)
