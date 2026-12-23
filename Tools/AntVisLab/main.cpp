@@ -158,15 +158,16 @@ namespace
         ant(5.2f, 0.0f, 1.0f, 0.2f, AntState::Explore, 1e9f, 0, false, false, 0, 10.0f);   // mittlere Form
         ant(5.8f, 0.0f, 1.0f, 0.2f, AntState::Explore, 1e9f, 2, false, false, 0, 1e9f);    // ferne Form
         // Brut-Häufchen
-        for (int k = 0; k < 14; k++)
+        for (int k = 0; k < 26; k++)
         {
-            float a = k * 2.39996f, r = 0.022f * std::sqrt((float)k);
-            AddBrood(f, AntSim::Brood::Egg, float3(6.6f + r * std::cos(a), 0.0f, 0.15f + r * std::sin(a)), a, 0.5f, 0, (unsigned)k, 0.2f);
+            const int up = k < 16 ? 0 : k < 23 ? 1 : 2, ring = k - (up == 0 ? 0 : up == 1 ? 16 : 23); // Eierpäckchen in drei Lagen
+            float a = k * 2.39996f, r = 0.018f * std::sqrt(ring + 0.4f);
+            AddBrood(f, AntSim::Brood::Egg, float3(6.6f + r * std::cos(a), 0.026f * up, 0.15f + r * std::sin(a)), a, 0.5f, 0, (unsigned)k, 0.2f);
         }
         for (int k = 0; k < 6; k++)
-            AddBrood(f, AntSim::Brood::Larva, float3(6.55f + 0.12f * (k % 3), 0.0f, -0.12f - 0.16f * (k / 3)), k * 1.7f, k / 5.0f, k / 5.0f, 100u + k, 0.9f);
+            AddBrood(f, AntSim::Brood::Larva, float3(6.35f + 0.24f * (k % 3), 0.0f, -0.12f - 0.26f * (k / 3)), k * 1.7f, k / 5.0f, k / 5.0f, 100u + k, 0.9f);
         for (int k = 0; k < 4; k++)
-            AddBrood(f, AntSim::Brood::Pupa, float3(7.15f + 0.2f * (k % 2), 0.0f, 0.1f - 0.4f * (k / 2)), 0.3f + k * 0.4f, 0.5f, 0, 200u + k, 0.1f);
+            AddBrood(f, AntSim::Brood::Pupa, float3(7.15f + 0.24f * (k % 2), 0.0f, 0.1f - 0.36f * (k / 2)), 0.3f + (k % 2) * 0.35f, k == 3 ? 0.95f : 0.4f, 0, 200u + k, 0.1f);
         AddHoney(f, float3(8.2f, 0.0f, 0.0f), 4.0f);
         // Tote: eine auf der Seite, eine auf dem Rücken
         AddCorpse(f, float3(9.2f, 0.035f, 0.0f), float3(0, 0, 1), m::normalizesafe(float3(1.0f, 0.35f, 0.0f), float3(0, 1, 0)), 1.0f, 1u);
@@ -294,7 +295,9 @@ namespace
             { "jungtier_kropf_last", float3(1.8f, 0.7f, -1.4f), float3(1.75f, 0.03f, 0.0f), 40.0f, 1600, 900 },
             { "kruemel", float3(2.22f, 0.20f, 0.42f), float3(2.1f, 0.05f, 0.15f), 32.0f, 1200, 900 },
             { "koenigin", float3(4.9f, 0.7f, 0.9f), float3(4.0f, 0.1f, -0.15f), 40.0f, 1400, 1000 },
-            { "brut", float3(6.85f, 0.55f, -0.55f), float3(6.85f, 0.02f, 0.0f), 40.0f, 1400, 1000 },
+            { "brut", float3(6.85f, 1.1f, -1.0f), float3(6.85f, 0.02f, -0.08f), 40.0f, 1400, 1000 },
+            { "eier", float3(6.6f, 0.20f, -0.10f), float3(6.6f, 0.03f, 0.15f), 40.0f, 1400, 1000 },
+            { "kokon", float3(7.25f, 0.42f, -0.52f), float3(7.25f, 0.03f, -0.08f), 48.0f, 1400, 1000 },
             { "tote", float3(9.5f, 0.5f, -0.55f), float3(9.5f, 0.02f, 0.05f), 40.0f, 1200, 800 },
             { "fern_formen", float3(5.5f, 0.35f, -0.75f), float3(5.5f, 0.03f, 0.0f), 40.0f, 1200, 700 },
             { "studie_uebersicht", float3(17.2f, 2.6f, -5.4f), float3(17.2f, 0.0f, 0.0f), 40.0f, 1800, 700 },
@@ -741,6 +744,39 @@ namespace
                         }
                     if (close > 0.1f) continue;
                     bodiesAll++; bodiesIn += deep > 0.02f; bSum += deep; bMost = m::max(bMost, deep);
+                }
+                if (std::getenv("ANTVIS_DBG"))
+                {
+                    // Platz für die Brut: Rauminhalt der Stücke gegen freie Zellen, die vom Platz aus zu erreichen sind
+                    float need = 0.0f; std::vector<int3> homes; int stages[4] = {}, homeCells = 0;
+                    std::unordered_map<int, int> seenCell;
+                    for (const auto& r : f.broodRest)
+                    {
+                        if (!r.seen) continue;
+                        stages[r.stage & 3]++;
+                        need += r.stage == AntSim::Brood::Egg ? 0.24f * r.len * r.len * r.len : r.stage == AntSim::Brood::Larva ? 0.17f * r.len * r.len * r.len : 0.10f * r.len * r.len * r.len;
+                        int3 c = g.WorldToCell(r.home);
+                        if (!seenCell[g.Index(c)]++) { homes.push_back(c); homeCells++; }
+                    }
+                    std::unordered_map<int, float> dist; std::vector<int3> open = homes;
+                    for (const int3& c : homes) dist[g.Index(c)] = 0.0f;
+                    for (size_t i = 0; i < open.size(); i++)
+                    {
+                        const int3 c = open[i]; const float at = dist[g.Index(c)];
+                        if (at > 1.2f) continue;
+                        const int3 step[6] = { int3(1, 0, 0), int3(-1, 0, 0), int3(0, 1, 0), int3(0, -1, 0), int3(0, 0, 1), int3(0, 0, -1) };
+                        for (const int3& s : step)
+                        {
+                            const int3 nb = c + s;
+                            if (!g.InBounds(nb) || dist.count(g.Index(nb)) || XRayHullSolid(w, g.Center(nb))) continue;
+                            dist[g.Index(nb)] = at + g.cell; open.push_back(nb);
+                        }
+                    }
+                    int within[4] = {};
+                    for (const auto& e : dist) for (int q = 0; q < 4; q++) within[q] += e.second <= 0.3f * (q + 1) + 1e-4f;
+                    const float v = g.cell * g.cell * g.cell;
+                    std::printf("Platz: %d Eier, %d Larven, %d Kokons in %d Zellen, %.3f cm³; frei bis 0,3/0,6/0,9/1,2 cm: %.3f %.3f %.3f %.3f cm³\n", stages[1], stages[2], stages[3], homeCells, need,
+                        within[0] * v, within[1] * v, within[2] * v, within[3] * v);
                 }
                 // liegt ein Stück hinter der Wand oder weit weg von seiner Zelle?
                 int lost = 0;
