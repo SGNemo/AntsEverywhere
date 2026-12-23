@@ -37,6 +37,11 @@ namespace AntSim
         float naniticCost = 0.85f;      // mg Reserve je Gründungs-Arbeiterin (angepasst: 18 Arbeiterinnen nach dem 1. Winter)
         float eggMeal = 0.05f;         // mg Reserve je gefressenem eigenem Ei (Notfall in der Gründung, Annahme)
         float aloneReserve = 5.0f;     // mg Reserve, mit der eine Königin ohne Arbeiterinnen wieder selbst Brut pflegt (Annahme)
+        float aloneRefill = 30.0f;     // Tage, in denen gepflegte Königinnen diese Reserve wieder auffüllen (Annahme)
+        float aloneAfter = 0.5f;       // Tage ohne pflegende Arbeiterin, bis sie selbst pflegt (gemessen: in unter 24 h, Majidifar 2024)
+        float dietDeath = 25.0f;       // Sterberisiko im Nest, solange sie nur von Eiweiß leben (5:1), als Vielfaches von gutem Futter
+        float dietStrain = 1.4f;      // Schaden, der nach dem ersten Tag davon bleibt: Zuschlag auf das Sterberisiko (angepasst: ein Tag kostet 20 % Lebenszeit)
+        float dietStrainMax = 3.0f;    // mehr bleibender Schaden sammelt sich nicht an (Annahme)
         float normalWorkers = 75.0f;   // ab so vielen Arbeiterinnen schlüpfen normal große Tiere (Kramer 2016)
         float rivalWin = 0.75f;        // Kampf der Gründerinnen: so oft siegt die fruchtbarere (Teggers 2021)
         float rivalDays = 3.0f;        // so viele Tage nach der ersten Arbeiterin beginnt im Mittel der Kampf (Annahme)

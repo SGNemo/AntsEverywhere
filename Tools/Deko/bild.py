@@ -318,8 +318,8 @@ def korn_mat():
     uv = m.n("ShaderNodeSeparateXYZ")
     m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
     farbe, rau = m.n("ShaderNodeValToRGB"), m.n("ShaderNodeValToRGB")
-    cs = ((0.40, 0.335, 0.25), (0.26, 0.165, 0.095), (0.075, 0.065, 0.058), (0.090, 0.058, 0.036), (0.30, 0.20, 0.105))
-    for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.30, 0.55, 0.45, 0.92, 0.75)])):
+    cs = ((0.285, 0.24, 0.18), (0.23, 0.152, 0.094), (0.10, 0.09, 0.078), (0.105, 0.069, 0.043), (0.29, 0.20, 0.11))
+    for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.42, 0.68, 0.55, 0.92, 0.80)])):
         m.link(uv.outputs[0], ramp.inputs[0])
         ramp.color_ramp.interpolation = "CONSTANT"
         for _ in range(3):
@@ -330,6 +330,12 @@ def korn_mat():
             e.color = (*c, 1)
     m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55)), m.b.inputs["Base Color"])
     m.link(rau.outputs[0], m.b.inputs["Roughness"])
+    nz, bump = m.n("ShaderNodeTexNoise"), m.n("ShaderNodeBump")      # Grübchen und Rauheit, im Spiel in KORN_HLSL gerechnet
+    m.link(m.n("ShaderNodeNewGeometry").outputs["Position"], nz.inputs[0])
+    nz.inputs[2].default_value, nz.inputs[3].default_value = 110, 4
+    bump.inputs[0].default_value, bump.inputs[1].default_value = 0.6, 0.004
+    m.link(nz.outputs[0], bump.inputs["Height"])
+    m.link(bump.outputs[0], m.b.inputs["Normal"])
     return m.m
 
 
@@ -476,6 +482,7 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "rand": ((-13.5, -9.5, 15.5), (-8.6, -4.6, 12.2), 45, 0.75),
     "nutzer3": ((3.0, -3.0, 14.6), (3.9, 0.6, 12.4), 40, 0.6),
     "boden": ((-5.2, -3.6, 14.2), (-3.3, -0.6, 11.6), 50, 0.8),
+    "koerner": ((1.25, -3.75, 12.85), (1.42, -2.8, 11.97), 45, 0.62),
     "schale": ((4.4, -3.4, 14.2), (5.1, -1.7, 12.3), 40, 0.7),
     "wasser": ((7.0, 0.55, 14.2), (7.15, 2.8, 11.85), 42, 0.62),
     "schacht": ((-0.75, -9.0, 11.2), (-0.80, -6.0, 11.1), 90, 0.8),

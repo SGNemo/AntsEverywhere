@@ -30,7 +30,7 @@ import re
 
 import unreal
 
-VERSION = 38  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 40  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -267,6 +267,9 @@ for (int e = 0; e < 8; e++)
 	wolke += frac((h.x + h.y) * h.z) * g.x * g.y * g.z;
 }
 wolke *= 9.0;
+// Ganz nah liegen zwei Reliefs übereinander: beide schwächer, sonst kippen die Hänge der Körnchen ganz aus dem flachen
+// Lampenlicht und der Boden zerfällt in schwarze Streifen
+float relief = NormalStrength * lerp(0.75, 0.38, micro), reliefFein = 0.32 * micro;
 float gebiet = floor(wolke), blende = smoothstep(0.38, 0.62, wolke - gebiet);
 
 float2 mo = float2(0.31, 0.83);
@@ -288,12 +291,12 @@ for (int a = 0; a < 3; a++)
 			float2 u = uv + frac(sin((gebiet + v) * float2(12.9898, 78.233)) * 43758.5453);
 			detail += BTG(DetA, u, dx, dy).rgb * wa * g;
 			arm += BTG(DetARM, u, dx, dy).rgb * wa * g;
-			bA[a] += (BTG(DetN, u, dx, dy).xy * 2.0 - 1.0) * NormalStrength * g;
+			bA[a] += (BTG(DetN, u, dx, dy).xy * 2.0 - 1.0) * relief * g;
 			BRANCH if (micro > 0.0)
 			{
 				float2 um = u * MicroScale + mo;
 				microLum += dot(BTG(FeinA, um, dx * MicroScale, dy * MicroScale).rgb, float3(0.3, 0.5, 0.2)) / 0.25 * wa * g;
-				bA[a] += (BTG(FeinN, um, dx * MicroScale, dy * MicroScale).xy * 2.0 - 1.0) * micro * g;
+				bA[a] += (BTG(FeinN, um, dx * MicroScale, dy * MicroScale).xy * 2.0 - 1.0) * reliefFein * g;
 			}
 		}
 	}

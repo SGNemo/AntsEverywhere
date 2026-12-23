@@ -27,7 +27,7 @@ namespace AntSim
         c.Move(DigPher); c.Move(TrailPher); c.Move(BuildPher); c.Move(ExitMark);
         PherBlocks.Dispose(); PherBlocks = NativeArray<byte>(to.CellCount() / PherBlock + 1); std::memset(PherBlocks.data, 1, PherBlocks.Length()); // zählt beim nächsten Verfliegen neu
         c.Move(DistOut, (ushort)Far); c.Move(DistRest, (ushort)Far); c.Move(DistBrood, (ushort)Far); c.Move(DistPupa, (ushort)Far); c.Move(DistStray, (ushort)Far); c.Move(DistFree, (ushort)Far);
-        int qn = math::max(1024, to.size.x * to.size.z * math::min(to.size.y, 160));
+        int qn = math::max(1024, to.CellCount());
         NativeArray<int>* queues[6] = {&queueOut, &queueRest, &queueBrood, &queuePupa, &queueStray, &queueFree};
         for (int k6 = 0; k6 < 6; k6++)
         {
@@ -80,6 +80,13 @@ namespace AntSim
         flow.assign(n, 0.0f); open.assign(n, 0.0f);
         for (auto& l : link) l.assign(n, 0.0f);
         if (!scentOn) lo = crowd.to;
+    }
+
+    void ColonyYear::Regrid(const GridInfo& from, const GridInfo& to)
+    {
+        AntSim::Regrid c = AntSim::Regrid::Blocks(from, to, 1);
+        c.Move(DistStrewn, (ushort)AntSystem::Far);
+        c.Numbers(strewnQueue);
     }
 
     void Habitat::Regrid(const GridInfo& from, const GridInfo& to)
@@ -269,6 +276,7 @@ namespace AntSim
         Foraging.Regrid(from, to);
         Hygiene.Regrid(from, to);
         Alarm.Regrid(from, to);
+        Year.Regrid(from, to);
         Habitat.Regrid(from, to);
         Motion.DisposeTraffic(); // wird beim nächsten Tick neu gezählt
 
@@ -337,7 +345,7 @@ namespace AntSim
         {
             const HabitatItem& w = Habitat.Item(HabitatItem::WetSide);
             float half = 0.11f * (float)width, mid = (float)gapHi + hs.wetX * (float)(width - 1);
-            Soil.SetWaterSource(int3((int)(mid - half), 5, (int)(w.pos.z - w.half.z)), int3((int)(mid + half), 25, (int)(w.pos.z + w.half.z)), hs.wetLevel);
+Habitat::WetSource(&Soil, hs, (int)(mid - half), (int)(mid + half), (int)(w.pos.z - w.half.z), (int)(w.pos.z + w.half.z));
         }
         if (s.connectNest) Ants.DigSecondNest(&Soil, gapHi + width / 3);
         for (int i = 0; i < Soil.satChanged.Length(); i++) Soil.satChanged[i] = 1;

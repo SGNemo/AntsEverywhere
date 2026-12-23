@@ -29,7 +29,7 @@ namespace AntSim
         DistStray = NewDist(g.CellCount());
         DistFree = NewDist(g.CellCount());
         ExitMark = NativeArray<byte>(g.CellCount());
-        int qn = math::max(1024, g.size.x * g.size.z * math::min(g.size.y, 160));
+        int qn = math::max(1024, g.CellCount());
         queueOut = NativeArray<int>(qn);
         queueRest = NativeArray<int>(qn);
         queueBrood = NativeArray<int>(qn);
@@ -335,6 +335,8 @@ namespace AntSim
             j.distFree = DistFree; j.queueFree = queueFree; j.crowdGrid = CrowdGrid; j.freeDoor = s->tasks.foragerDoor;
             if (s->tasks.tasksOn && s->tasks.restRoom > 0.0f) j.restLoad = RestLoad;
             j.restRoom = s->tasks.restRoom; j.restRoomTunnel = s->tasks.restRoomTunnel;
+            // Riecht es im Nest nach Pilz, lohnt sich der Umzug in eine tiefere Kammer eher (Stroeymeyt 2018: Brut tiefer)
+            if (World != nullptr && World->Hygiene.Stats.IsCreated()) j.p.queenMoveDepth *= 1.0f - 0.75f * math::saturate(World->Hygiene.Stats[HygieneStat::SickPermille] / 200.0f);
             Schedule(j, "NestFieldJob");
         }
 
@@ -411,6 +413,7 @@ namespace AntSim
             j.foodOn = (byte)(foodOn ? 1 : 0); j.cropCapacity = CropCapacity;
             if (foodOn && World != nullptr) j.forage = World->Foraging.View(*World, tickSeconds);
             j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];
+            if (World != nullptr) j.sick = World->Hygiene.Sick;
             j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks;
             j.heapAt = Ants[0].cell;
             j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;
@@ -545,6 +548,7 @@ namespace AntSim
         if (World->Habitat.On) w.liquid = World->Habitat.Liquid;
         w.fields[OrderField::Out] = DistOut; w.fields[OrderField::Rest] = DistRest; w.fields[OrderField::BroodRoom] = DistBrood;
         w.fields[OrderField::Toilet] = World->Hygiene.DistToilet; w.fields[OrderField::Safe] = World->Alarm.DistSafe;
+        w.fields[OrderField::Strewn] = World->Year.DistStrewn;
         return w;
     }
 

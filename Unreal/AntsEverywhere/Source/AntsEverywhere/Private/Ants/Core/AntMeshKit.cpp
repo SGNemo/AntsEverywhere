@@ -622,11 +622,12 @@ namespace AntVis
             {
                 // Die Läuse sitzen am runden Stängel (Radius ~0,69 Körperlängen): seitlich liegt er 0,13 tiefer als unter dem Bauch
                 float z0 = 0.22f - 0.18f * k, zf = z0 + (k == 0 ? 0.12f : k == 1 ? 0.0f : -0.16f);
-                float3 hip(0.08f * sd, -0.12f, z0), knee(0.34f * sd, -0.02f, (z0 + zf) * 0.5f), foot(0.38f * sd, -0.42f, zf);
+                const float half = k == 0 ? 0.20f : k == 1 ? 0.27f : 0.32f; // so breit ist der Körper dort: Beine liegen eng an, der Fuß unter dem Rand
+                float3 hip(0.08f * sd, -0.12f, z0), knee((half + 0.015f) * sd, -0.13f, (z0 + zf) * 0.5f), foot((half + 0.005f) * sd, -0.37f, zf);
                 const float3 ankle = m::lerp(knee, foot, 0.72f);
                 MK_Tube(md, tr, ts, [&](float t) { return m::lerp(hip, knee, t); },
                     [](float t) { float v = (0.016f - 0.004f * t) * m::max(0.6f, MK_Cap(t, 0.10f)); return float2(v, v); }, MK_Mask(0, 0, 0, 0.15f));
-                MK_Tube(md, tr, ts, [&](float t) { return m::lerp(knee, ankle, t); },
+                MK_Tube(md, tr, ts, [&](float t) { return m::lerp(knee + float3(0.0f, 0.010f, 0.0f), ankle, t); },
                     [](float t) { float v = (0.0105f - 0.002f * t) * m::max(0.7f, MK_Cap(t, 0.08f)); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
                 MK_Tube(md, tr, ts, [&](float t) { return m::lerp(ankle, foot, t); },
                     [](float t) { float v = 0.0085f * m::max(0.7f, MK_Cap(t, 0.10f)); return float2(v, v); }, MK_Mask(0, 0, 0, 0.1f));
@@ -636,7 +637,7 @@ namespace AntVis
             MK_Tube(md, detail == 0 ? 8 : 3, ts, [sd](float t)
                 {
                     float a = t * 1.9f;
-                    return float3(sd * (0.06f + 0.22f * std::sin(a * 0.8f)), 0.08f + 0.14f * std::sin(a), 0.44f + 0.10f * std::cos(a) - 0.12f - 0.32f * t);
+                    return float3(sd * (0.06f + 0.22f * std::sin(a * 0.8f)), 0.06f + 0.10f * std::sin(a), 0.44f + 0.10f * std::cos(a) - 0.12f - 0.32f * t);
                 },
                 [](float t) { float v = (0.012f - 0.007f * t) * MK_Cap(t, 0.04f); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
     }
