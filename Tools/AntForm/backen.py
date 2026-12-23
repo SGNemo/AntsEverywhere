@@ -88,7 +88,7 @@ def vereinfachen(q, zahl):
     return w, nn, g, c[j].astype(np.float64)
 
 
-def furchen_fuellen(v, anteil=.62):
+def furchen_fuellen(v, anteil=.94):
     """Geißel: Glieder sitzen dicht aneinander. Tiefe Furchen sehen mit wenig Dreiecken wie eine Perlenkette aus, darum flacher machen."""
     b = np.linspace(v[:, 2].min(), v[:, 2].max(), 221); m = (b[1:] + b[:-1]) / 2
     k = np.clip(np.digitize(v[:, 2], b) - 1, 0, 219); da = np.unique(k)
@@ -105,6 +105,7 @@ def furchen_fuellen(v, anteil=.62):
     return v
 
 
+SAUM = .034                                         # Breite des hellen Plattenrands (Anteil der Länge)
 KANTEN = [.335, .555, .735, .870]                   # Plattenränder wie hinterleib() im Film
 
 
@@ -114,9 +115,9 @@ def gitter(q, ringe, spalten, nr=520, ns=220):
     V, N, C = (q[k][:nr * ns].reshape(nr, ns, -1).astype(np.float64) for k in "vnc")
     A = np.arange(spalten) * (ns / spalten); w = A / ns * 2 * np.pi
     kk = [k + .010 * np.cos(2 * w) + .014 * np.minimum(np.sin(w), 0) + .0014 * np.sin(w * 9 + i) - .0008 * np.sin(w * 23) for i, k in enumerate(KANTEN)]
-    rand = [-.016, -.0060, -.0018, -.0004, .0004, .0035, .012] if ringe > 20 else []
+    rand = [-SAUM, -.016, -.0060, -.0018, -.0004, .0004, .0035, .012] if ringe > 20 else []
     basis = .5 - .5 * np.cos(np.pi * np.linspace(.03, .985, ringe))
-    alle = sorted([t for t in basis if not rand or min(abs(t - k) for k in KANTEN) > .020] + [k + r for k in KANTEN for r in rand])
+    alle = sorted([t for t in basis if not rand or not any(-.040 < t - k < .020 for k in KANTEN)] + [k + r for k in KANTEN for r in rand])
     st = np.array([0.0] + KANTEN + [1.0]); ver = np.stack([0 * w] + [a - k for a, k in zip(kk, KANTEN)] + [0 * w])
     T = np.array([t + np.array([np.interp(t, st, ver[:, j]) for j in range(spalten)]) for t in alle])
     I = np.arccos(1 - 2 * np.clip(T, 0, 1)) / np.pi * (nr - 1)
@@ -128,6 +129,9 @@ def gitter(q, ringe, spalten, nr=520, ns=220):
         b_ = X[i0, (j0 + 1) % ns] * (1 - fr) + X[i0 + 1, (j0 + 1) % ns] * fr
         return (a * (1 - fj) + b_ * fj).reshape(-1, X.shape[-1])
     v, n, c = lies(V), norm(lies(N)), lies(C)
+    if rand:                                        # heller, dünner Hinterrand jeder Platte: läuft weich aus, statt nur ein Strich zu sein
+        saum = np.array([max([0.0] + [1 - (k - t) / SAUM for k in KANTEN if -1e-9 < k - t < SAUM]) for t in alle])
+        c[:, 0] = np.maximum(c[:, 0], np.repeat(saum, spalten))
     a, b = len(alle), spalten
     x, y = np.meshgrid(np.arange(a - 1), np.arange(b), indexing="ij")
     p, z = (x * b + y).ravel(), (x * b + (y + 1) % b).ravel()
@@ -223,6 +227,7 @@ def main(ordner):
             q["c"] = q["c"].copy(); q["c"][:, 0] = np.clip((q["c"][:, 3] - .28) / .72, 0, 1); q["c"][:, 3] = 1
             if film == "Geissel":
                 q["v"] = furchen_fuellen(q["v"].astype(np.float64))
+                q["c"][:, 0] = q["c"][:, 0].mean() + (q["c"][:, 0] - q["c"][:, 0].mean()) * .25     # Glieder gehen auch farblich ineinander über
         elif film == "Kiefer":
             q["c"] = np.tile([.42, 0, 0, 1], (len(q["v"]), 1)) - np.clip(q["v"][:, 2:] - .55, 0, 1) * [.7, 0, 0, 0]   # rotbraun, Zähne dunkler
         if film == "KopfA" and np.ptp(q["v"][q["c"][:, 1] > .5][:, 2]) < .025:   # altes, kleines Auge: füllt den Augenrand
