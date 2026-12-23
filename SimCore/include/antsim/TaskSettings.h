@@ -21,7 +21,7 @@ namespace AntSim
         float checkSeconds = 1.0f;        // eine freie Ameise prüft etwa einmal je Sekunde Verhaltenszeit
         float startRate = 0.05f;          // Anfangen je s bei vollem Reiz (× Reiz^n/(Reiz^n+Schwelle^n)); Sammeln/Kundschaften: Raten aus Paket I
         float colonySpread = 0.8f;        // Sammeln/Kundschaften/Läuse/Wasser: Schwelle × exp(Streuung · Zufall je Ameise) – feste Sammlerinnen
-        float digStartRate = 0.0060f;      // Graben: Anfangen je s bei vollem Reiz (Gräberinnen ~15 % der Freien; Toffin 2009: halbe Fläche nach 9–12 h)
+        float digStartRate = 0.0120f;      // Graben: Anfangen je s bei vollem Reiz (Gräberinnen ~15 % der Freien; Toffin 2009: halbe Fläche nach 9–12 h)
         float digDemandGain = 2.0f;       // Platzbedarf = (1 − Nest/Ziel) × das (gekappt auf 1): klein = sanftes Auslaufen (alt ohne Aufgaben: 4)
         float digStopMin = 0.85f;         // jede Ameise hört bei einem eigenen Anteil des Ziels auf zu graben (gleichverteilt digStopMin..1)
         float digAge = 1.0f;              // Alte fangen öfter an zu graben als Junge: 1 = im Verhältnis 82 zu 19 (Doc, andere Arten), 0 = nur über die Schwelle
