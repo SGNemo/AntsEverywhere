@@ -95,13 +95,14 @@ namespace AntSim
         bool Evacuating() const { return evacLeft > 0.0f || returning; }
 
     private:
+        friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         AntGrid nearby;
         std::vector<int> safeQueue;
         std::vector<float> shakeWait; // je Ameise: s bis sie wieder zittern kann
         int shaking = 0;              // so viele zittern gerade
         void Shakes(SimWorld& w, const OrderWalker& walk, float dt);
         std::vector<float> adapt; // je Ameise: Duft, an den sie sich gewöhnt hat
-        std::vector<float> flow, open, link[3]; // Zwischenwerte der Ausbreitung
+        std::vector<float> flow, open, link[3]; // [nicht speichern] Zwischenwerte der Ausbreitung
         int3 lo, hi;                            // Bereich, in dem Duft liegt
         bool scentOn = false;
         int safe = -1;

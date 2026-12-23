@@ -136,6 +136,7 @@ namespace AntSim
         float broodDry = 0.0f;      // 0..1: Brutkammer zu trocken (Reiz "Wasser holen")
         float weather = 1.0f;       // 0..1 aus der Temperatur draußen
         float exitTrail = 0.0f;     // Spur am Ausgang (Passagen)
+        float openAge = 0.0f;       // > 0: es fehlen Sammlerinnen, ab diesem Rollenalter (s) geht auch eine Unerfahrene ungebremst hinaus
         float novicePace = 1.0f;    // Raffung gegen Z = 100 (mindestens 1): Nachrücken zählt nach Kolonietagen
         float cropMax = 1.8f;       // µl, mehr passt nicht in den Kropf (Größe 1)
         float preyLoad = 0.3f;      // mg Eiweiß je Gang
@@ -232,6 +233,7 @@ namespace AntSim
         void Deposit(const GridInfo& g, int x, int z, float amount, float longShare);
 
     private:
+        friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         NativeArray<float> smellFast, smellSlow, rawFast, rawSlow;
         NativeArray<float> cellHunger;
         NativeArray<int> cellCount, blockCount;

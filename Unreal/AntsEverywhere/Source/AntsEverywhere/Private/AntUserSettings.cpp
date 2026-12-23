@@ -14,13 +14,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogAntSettings, Log, All);
 
 namespace
 {
-	struct FAntPreset
-	{
-		int32 Licht, Schatten, Texturen, Kanten, Effekte, Scale, Legs;
-		float Budget;
-	};
 	// Sehr hoch = Werte, mit denen das Spiel gebaut ist (Lumen-Güte aus ae_aufbau.py, 150 Ameisen mit Beinen, 13 ms)
-	const FAntPreset GPresets[UAntUserSettings::NumLevels] = {
+	const FAntGrafikWerte GPresets[UAntUserSettings::NumLevels] = {
 		{ 0, 0, 0, 0, 0, 60, 40, 10.f },
 		{ 1, 1, 1, 1, 1, 75, 80, 13.f },
 		{ 2, 2, 2, 2, 2, 0, 120, 13.f },
@@ -81,7 +76,7 @@ int32 UAntUserSettings::Preset() const
 {
 	for (int32 i = 0; i < NumLevels; i++)
 	{
-		const FAntPreset& P = GPresets[i];
+		const FAntGrafikWerte& P = GPresets[i];
 		if (LevelLicht == P.Licht && LevelSchatten == P.Schatten && LevelTexturen == P.Texturen && LevelKanten == P.Kanten
 			&& LevelEffekte == P.Effekte && RenderScale == P.Scale && LegAnts == P.Legs && FMath::IsNearlyEqual(SimBudget, P.Budget)) return i;
 	}
@@ -90,16 +85,62 @@ int32 UAntUserSettings::Preset() const
 
 void UAntUserSettings::SetPreset(int32 N)
 {
-	const FAntPreset& P = GPresets[FMath::Clamp(N, 0, NumLevels - 1)];
-	LevelLicht = P.Licht;
-	LevelSchatten = P.Schatten;
-	LevelTexturen = P.Texturen;
-	LevelKanten = P.Kanten;
-	LevelEffekte = P.Effekte;
-	RenderScale = P.Scale;
-	LegAnts = P.Legs;
-	SimBudget = P.Budget;
+	SetValues(GPresets[FMath::Clamp(N, 0, NumLevels - 1)]);
 	bTouched = true;
+}
+
+FAntGrafikWerte UAntUserSettings::Values() const
+{
+	return { LevelLicht, LevelSchatten, LevelTexturen, LevelKanten, LevelEffekte, RenderScale, LegAnts, SimBudget };
+}
+
+void UAntUserSettings::SetValues(const FAntGrafikWerte& V)
+{
+	LevelLicht = V.Licht;
+	LevelSchatten = V.Schatten;
+	LevelTexturen = V.Texturen;
+	LevelKanten = V.Kanten;
+	LevelEffekte = V.Effekte;
+	RenderScale = V.Scale;
+	LegAnts = V.Legs;
+	SimBudget = V.Budget;
+}
+
+void UAntUserSettings::AutoDetect(UWorld* World)
+{
+	// Unreal misst und trägt je Gruppe eine Stufe 0..4 ein; die schwächste entscheidet über unsere Gesamtstufe
+	RunHardwareBenchmark();
+	const float Cpu = GetLastCPUBenchmarkResult(), Gpu = GetLastGPUBenchmarkResult();
+	int32 N = NumLevels - 1;
+	if (Cpu > 0.f && Gpu > 0.f) N = FMath::Min(N, FMath::Min(GetGlobalIlluminationQuality(), GetShadingQuality()));
+	UE_LOG(LogAntSettings, Display, TEXT("PC gemessen: Prozessor %.0f, Grafikkarte %.0f, Stufe %d"), Cpu, Gpu, N);
+	SetPreset(N);
+	ApplyAndSave(World);
+}
+
+void UAntUserSettings::TestLevel(UWorld* World, int32 N)
+{
+	if (N >= 0)
+	{
+		if (!bTesting) { BeforeTest = Values(); bTouchedBeforeTest = bTouched; }
+		bTesting = true;
+		SetPreset(N);
+	}
+	else
+	{
+		if (!bTesting) return;
+		bTesting = false;
+		SetValues(BeforeTest);
+		bTouched = bTouchedBeforeTest;
+	}
+	ApplyRest();
+	ApplyWorld(World);
+	if (N >= 0)
+	{
+		AntSetCVar(TEXT("t.MaxFPS"), 0.f);
+		AntSetCVar(TEXT("r.VSync"), 0.f);
+	}
+	else if (!bTouched) RestoreEditor();
 }
 
 void UAntUserSettings::SetToDefaults()
@@ -195,6 +236,10 @@ void UAntUserSettings::ApplyAndSave(UWorld* World)
 
 void UAntUserSettings::ApplyAtStart(UWorld* World)
 {
+#if UE_BUILD_SHIPPING
+	// Allererster Start des fertigen Spiels: gleich passend zum PC einstellen
+	if (!bTouched) { AutoDetect(World); return; }
+#endif
 	if (!bTouched) return;
 	// Fenster und Auflösung hat Unreal beim Start schon gesetzt (auch -ResX/-windowed), nur den Rest anwenden
 	ApplyRest();
@@ -204,7 +249,7 @@ void UAntUserSettings::ApplyAtStart(UWorld* World)
 
 // Konsole: ant.grafik [0-3]
 static FAutoConsoleCommandWithWorldAndArgs GAntCmdGrafik(
-	TEXT("ant.grafik"), TEXT("ant.grafik [0-3]: Grafikstufe niedrig, mittel, hoch, sehr hoch (ohne Angabe: Stand zeigen)"),
+	TEXT("ant.grafik"), TEXT("ant.grafik [0-3|auto]: Grafikstufe niedrig, mittel, hoch, sehr hoch oder passend zum PC (ohne Angabe: Stand zeigen)"),
 	FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 		UAntUserSettings* S = UAntUserSettings::Get();
 		if (!S) return;
@@ -213,5 +258,6 @@ static FAutoConsoleCommandWithWorldAndArgs GAntCmdGrafik(
 			S->SetPreset(FCString::Atoi(*Args[0]));
 			S->ApplyAndSave(W);
 		}
+		else if (Args.Num() > 0 && Args[0] == TEXT("auto")) S->AutoDetect(W);
 		UE_LOG(LogAntSettings, Display, TEXT("Grafikstufe: %s"), UAntUserSettings::LevelName(S->Preset()));
 	}));

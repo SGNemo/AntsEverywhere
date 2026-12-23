@@ -2,6 +2,7 @@
 #include "AntCameraPawn.h"
 #include "AntLang.h"
 #include "AntTerrarium.h"
+#include "AntSound.h"
 #include "AntHabitatComponent.h"
 #include "AntIntro.h"
 #include "Intro/AntIntroHud.h"
@@ -60,7 +61,7 @@ public:
 		[
 			SNew(SButton)
 			.ButtonColorAndOpacity_Lambda([Active] { return (Active && Active()) ? FLinearColor(0.2f, 0.5f, 1.f) : FLinearColor(0.35f, 0.35f, 0.35f); })
-			.OnClicked_Lambda([F] { F(); return FReply::Handled(); })
+			.OnClicked_Lambda([F] { UAntSound::Click(); F(); return FReply::Handled(); })
 			[SNew(STextBlock).Text_Lambda([S] { return S.Get(); }).Font(Font(9))]
 		];
 	}
@@ -122,13 +123,6 @@ public:
 							+ SScrollBox::Slot()[Label([this] { return T() ? T()->StatusText() : FString(); })]
 							+ SScrollBox::Slot()[Label([this] { return PC.IsValid() ? FString::Printf(TEXT("FPS: %.0f"), PC->Fps) : FString(); })]
 							+ SScrollBox::Slot()[Label([this] { return T() ? T()->ColonyText() : FString(); }, 8)]
-
-							+ SScrollBox::Slot()
-							[
-								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Deutsch"), [this] { PC->SetLanguage(false); }, [] { return !AntLang::IsEnglish(); })]
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("English"), [this] { PC->SetLanguage(true); }, [] { return AntLang::IsEnglish(); })]
-							]
 
 							+ SScrollBox::Slot()[Title(AE_TEXT("Zeit", "Time"))]
 							+ SScrollBox::Slot()[Speeds]

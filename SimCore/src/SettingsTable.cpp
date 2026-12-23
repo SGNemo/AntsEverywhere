@@ -429,6 +429,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foraging.knownRate") { ants.foraging.knownRate = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.noviceTrips") { ants.foraging.noviceTrips = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.noviceRate") { ants.foraging.noviceRate = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.noviceQuota") { ants.foraging.noviceQuota = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.noviceStill") { ants.foraging.noviceStill = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.exciteTime") { ants.foraging.exciteTime = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.exciteRange") { ants.foraging.exciteRange = (float)std::atof(v.c_str()); return true; }
@@ -1080,6 +1081,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "knownRate") { ants.foraging.knownRate = (float)std::atof(v.c_str()); return true; }
     if (k == "noviceTrips") { ants.foraging.noviceTrips = (float)std::atof(v.c_str()); return true; }
     if (k == "noviceRate") { ants.foraging.noviceRate = (float)std::atof(v.c_str()); return true; }
+    if (k == "noviceQuota") { ants.foraging.noviceQuota = (float)std::atof(v.c_str()); return true; }
     if (k == "noviceStill") { ants.foraging.noviceStill = (float)std::atof(v.c_str()); return true; }
     if (k == "exciteTime") { ants.foraging.exciteTime = (float)std::atof(v.c_str()); return true; }
     if (k == "exciteRange") { ants.foraging.exciteRange = (float)std::atof(v.c_str()); return true; }
@@ -1738,6 +1740,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foraging.knownRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.knownRate); out = b; return true; }
     if (k == "foraging.noviceTrips") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceTrips); out = b; return true; }
     if (k == "foraging.noviceRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceRate); out = b; return true; }
+    if (k == "foraging.noviceQuota") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceQuota); out = b; return true; }
     if (k == "foraging.noviceStill") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceStill); out = b; return true; }
     if (k == "foraging.exciteTime") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.exciteTime); out = b; return true; }
     if (k == "foraging.exciteRange") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.exciteRange); out = b; return true; }
@@ -2389,6 +2392,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "knownRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.knownRate); out = b; return true; }
     if (k == "noviceTrips") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceTrips); out = b; return true; }
     if (k == "noviceRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceRate); out = b; return true; }
+    if (k == "noviceQuota") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceQuota); out = b; return true; }
     if (k == "noviceStill") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceStill); out = b; return true; }
     if (k == "exciteTime") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.exciteTime); out = b; return true; }
     if (k == "exciteRange") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.exciteRange); out = b; return true; }
@@ -3047,6 +3051,7 @@ std::vector<std::string> SettingNames()
         "foraging.knownRate",
         "foraging.noviceTrips",
         "foraging.noviceRate",
+        "foraging.noviceQuota",
         "foraging.noviceStill",
         "foraging.exciteTime",
         "foraging.exciteRange",
@@ -3711,6 +3716,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "knownRate = " "%g" "\n", (double)ants.foraging.knownRate); r += b;
     std::snprintf(b, sizeof b, "noviceTrips = " "%g" "\n", (double)ants.foraging.noviceTrips); r += b;
     std::snprintf(b, sizeof b, "noviceRate = " "%g" "\n", (double)ants.foraging.noviceRate); r += b;
+    std::snprintf(b, sizeof b, "noviceQuota = " "%g" "\n", (double)ants.foraging.noviceQuota); r += b;
     std::snprintf(b, sizeof b, "noviceStill = " "%g" "\n", (double)ants.foraging.noviceStill); r += b;
     std::snprintf(b, sizeof b, "exciteTime = " "%g" "\n", (double)ants.foraging.exciteTime); r += b;
     std::snprintf(b, sizeof b, "exciteRange = " "%g" "\n", (double)ants.foraging.exciteRange); r += b;

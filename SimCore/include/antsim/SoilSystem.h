@@ -97,12 +97,12 @@ namespace AntSim
         int SoilTop = 0;
 
         // ---- in C# private ----
-        NativeArray<float> moistureTmp;
+        NativeArray<float> moistureTmp; // [nicht speichern] vorgerechnete Feuchte, SaveGame::Load lässt sie neu rechnen
         NativeArray<byte> chunkWet;      // je Brick (8³ Zellen, SoilUtil.WetBrick): 1 = Feuchte beim nächsten Mal neu rechnen
         NativeArray<byte> chunkResult;   // Ergebnis des letzten Feuchte-Schritts je Brick
         NativeArray<byte> columnDirty;   // 1 = Höhenkarte dieser Spalte neu bestimmen
         NativeArray<uint> chunkAirLayers; // je Chunk: Schichten, in denen beim letzten Ansehen nichts zu tun war
-        NativeArray<double> statSum;
+        NativeArray<double> statSum; // [nicht speichern]
         SoilParams p;
         uint seed = 0;
 

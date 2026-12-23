@@ -663,7 +663,7 @@ def tiere(koll):
     for i, k in enumerate(K):
         for n, w in k["tiere"].items():
             ids.setdefault(n, []).append((i, w))
-    fein = grob = 0
+    fein = grob = 0; LOS = []
     for n, L in ids.items():
         D = np.array([w for _, w in L]); ix = np.array([i for i, _ in L])
         art = "AKM"[int(D[0, 0])]; G = D[0, 1]
@@ -712,20 +712,31 @@ def tiere(koll):
             for name, (o_, q_, g_) in lg:
                 g_ = np.where(an[:, None], g_, g_ * 1e-4)
                 Z.setze(name, (o_, q_, g_), zw)
+                if art == "K" and an[0] and not an[-1]:
+                    i = np.argmin(an) - 1; LOS.append((name, sd, zw[i], o_[i], q_[i], g_[i]))
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
-    # abgeworfene Flügel
-    ab = np.array([k["ab"] for k in K]).reshape(-1, 2, 2, 3)
-    for k in range(2):
-        on = np.linalg.norm(ab[:, k, 1], axis=1) > .5
-        if on.any():
-            p, u = B(ab[:, k, 0]), B(ab[:, k, 1])
-            i = np.maximum.accumulate(np.where(on, np.arange(len(on)), -1)); i = np.where(i < 0, np.argmax(on), i)
-            p, u = p[i].copy(), u[i]; p[:, 2] += relief(p[:, 0], p[:, 1]) + .05
-            sd = -1 if k == 0 else 1
-            vor = np.tile(B(np.array([.4, 0, .9 if k == 0 else -.7])), (len(p), 1)); Lw = .60 * 1.95
-            for name, d_ in (("FluegelV", 0), ("FluegelH", .22)):
-                ot, qt, gt = tier.lage(p, tier.dreh(nrm(vor), nrm(u), sd * d_), u, sd * Lw, Lw, Lw)
-                Z.setze(name, (ot, qt, np.where(on[:, None], gt, gt * 1e-4)), ZF)
+    # abgeworfene Flügel: lösen sich genau dort, wo sie saßen, kippen vom Körper weg und rutschen auf den Boden
+    from scipy.spatial.transform import Rotation as Ro
+    for name, sd, z0, o_, q_, g_ in LOS:
+        R0 = Ro.from_quat(q_[[1, 2, 3, 0]]); v0 = -R0.as_matrix()[:, 1]            # Wurzel -> Spitze
+        lang = abs(g_[1]); hinten = name == "FluegelH"
+        r_ = nrm(np.array([v0[0], v0[1], 0.])); w = sd * (.10 - .16 * hinten + .15 * (sd > 0))
+        r_ = np.array([r_[0] * math.cos(w) - r_[1] * math.sin(w), r_[0] * math.sin(w) + r_[1] * math.cos(w), 0])
+        ende = o_ + r_ * (.17 + .03 * hinten)
+        st = ende[None, :] + r_ * np.linspace(0, .95, 12)[:, None] * lang
+        bo = hoch(st[:, 0], st[:, 1]); x_ = np.linspace(0, .95, 12) * lang
+        m_ = np.polyfit(x_, bo, 1); ende[2] = m_[1] + max(0, (bo - np.polyval(m_, x_)).max()) + .075 + .008 * hinten
+        r2 = nrm(r_ + np.array([0, 0, m_[0]])); quer = nrm(np.cross(r2, [0, 0, 1.])); nor = nrm(np.cross(quer, r2) + quer * sd * .16)
+        _, q1, _ = tier.lage(np.tile(ende, (2, 1)), np.tile(-r2, (2, 1)), np.tile(nor, (2, 1)), 1, 1, 1)
+        rv = (Ro.from_quat(q1[0][[1, 2, 3, 0]]) * R0.inv()).as_rotvec()
+        zz = np.concatenate([[z0 - 60, z0], z0 + np.arange(.5, 26, .5)]); s_ = np.clip((zz - z0) / 24, 0, None)
+        dauer = .34 + .03 * hinten
+        u = np.clip(s_ / dauer, 0, 1); fall = u ** 1.8; seit = u * u * (3 - 2 * u)
+        ort = o_ + (ende - o_) * np.stack([seit, seit, fall], 1)
+        ruhe = np.clip(s_ - dauer, 0, None); wippe = np.where(ruhe > 0, .10 * np.sin(ruhe * 26) * np.exp(-ruhe * 7), 0) + .22 * np.sin(math.pi * u) * u
+        qq = (Ro.from_rotvec(r2 * (sd * wippe)[:, None]) * Ro.from_rotvec(rv * seit[:, None]) * R0).as_quat()[:, [3, 0, 1, 2]]
+        vz = np.where((qq[1:] * qq[:-1]).sum(1) < 0, -1., 1.); qq[1:] *= np.cumprod(vz)[:, None]
+        Z.setze(name, (ort, qq, np.where((zz > z0)[:, None], g_, g_ * 1e-4)), zz)
     print("Tiere: %d mit Fell, %d ohne; %d Objekte" % (fein, grob, Z.zahl), flush=True)
 
 
