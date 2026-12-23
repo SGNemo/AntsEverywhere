@@ -52,7 +52,7 @@ namespace AntSim
     struct AntTask
     {
         byte task = Task::Rest;
-        byte asleep = 0;       // 1 = schläft in der Ruhegruppe (Fühler angelegt, nicht ansprechbar)
+        byte asleep = 0;       // 0 = wach, 1 = Nickerchen in der Ruhegruppe (Fühler angelegt), 2 = sitzt zwischen zwei Nickerchen still, aber wach
         ushort zone = 0;       // Zone, in der die Aufgabe begann (Grabstelle)
         float since = 0.0f;    // Sekunden in der jetzigen Aufgabe
         float outT = 1e9f;     // Kolonie-Sekunden seit sie zuletzt draußen suchte/sammelte (Rolle Sammlerin fürs Ruhen)

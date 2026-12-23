@@ -103,7 +103,7 @@ namespace AntSim
             AntTask tk = i < tasks.Length() ? tasks[i] : AntTask{};
             // Ruhegruppe: alle Ruhenden ohne Aufgabe zählen als Nachbarin (Depickère: jede Nachbarin in Fühlerreichweite)
             if (a.state == AntState::Rest && tk.task == Task::Rest) { int h = crowdGrid.Index(a.cell); huddle[h] = huddle[h] + 1; }
-            if (tk.asleep != 0) taskCount[Task::Asleep]++;
+            if (tk.asleep == 1) taskCount[Task::Asleep]++;
             byte doing = TaskRules::Doing(a, tk, i < orders.Length() ? &orders[i] : nullptr, i < minds.Length() ? &minds[i] : nullptr, sources, i < food.Length() ? food[i].role : FoodRole::None);
             taskCount[doing]++;
             if (tk.task != Task::Rest)
@@ -356,6 +356,14 @@ namespace AntSim
                 if (AtWall(a.cell)) leave /= math::max(1.0f, ts.sleepWall);
                 leave *= lively;
                 if (a.rng.NextFloat() < leave * checkSec) { tk.asleep = 0; tk.since = 0.0f; } // wach: eine Weile umsehen, Aufgaben prüfen
+                else
+                {
+                    // In der Ruhezeit wechseln kurze Nickerchen und stilles Sitzen. Der Zufall kommt aus Nummer und Zeit statt aus
+                    // a.rng: So ändert der Schlaf nur Haltung und Zählung, nicht wer wann aufsteht
+                    float span = tk.asleep == 1 ? ts.napSeconds * (AtWall(a.cell) ? math::max(1.0f, ts.sleepWall) : 1.0f) : ts.napGap;
+                    float roll = (float)(math::hash(uint3((uint)i, (uint)tick, seed ^ 0x4E41u)) >> 8) / 16777216.0f;
+                    if (roll < checkSec / math::max(checkSec, span)) tk.asleep = tk.asleep == 1 ? 2 : 1;
+                }
             }
             else if (!callow && !cold)
             {

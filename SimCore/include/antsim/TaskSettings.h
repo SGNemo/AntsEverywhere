@@ -58,6 +58,8 @@ namespace AntSim
         // Ruhe in Gruppen (Depickère 2004, Cassill 2009)
         float leaveInner = 0.01f;          // Ruhegruppe verlassen je s, Innendienst: geteilt durch (1 + Nachbarinnen)
         float leaveForager = 0.03f;       // ... Sammlerinnen
+        float napSeconds = 90.0f;         // so lange dauert ein Nickerchen, wenn sie nicht vorher aufsteht. Gemessen kommen damit 75 s heraus (Feuerameise: gut 1 min, rund 250 am Tag, zusammen 4,8 h)
+        float napGap = 75.0f;             // ... dazwischen sitzt sie so lange still in der Gruppe, ohne zu schlafen
         float sleepRate = 0.03f;          // einschlafen je s (wach und ohne Aufgabe), mal (1 + Nachbarinnen)
         float minAwake = 150.0f;          // nach dem Aufwachen (oder einer Aufgabe) so viele s wach, bevor sie wieder einschlafen kann
         float queenSleep = 360.0f;        // Schlaf der Königin: Nickerchen von im Mittel 6 min (Cassill 2009) ...
