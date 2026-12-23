@@ -692,7 +692,9 @@ void AAntTerrarium::BuildStaticParts()
 			UStaticMeshComponent* Tube = Box(TEXT("Schlauch"), float3((a + b) * 0.5f, TubeY, TubeZ), float3(1, 1, 1), TubeMat, false);
 			Tube->SetStaticMesh(CylinderMesh);
 			Tube->SetRelativeRotation(FRotationMatrix::MakeFromZ(FVector(0, 1, 0)).Rotator());
-			Tube->SetRelativeScale3D(FVector(2.f * TubeR, 2.f * TubeR, b - a) / BasicSize);
+			// Er endet in den Ringen: bis an die Innenseite der Scheibe schaute hinter dem Ring ein Stück hervor
+			const float End = glass + 0.04f;
+			Tube->SetRelativeScale3D(FVector(2.f * TubeR, 2.f * TubeR, b - a - 2.f * End) / BasicSize);
 			GlassPanes.Add(Tube);
 		}
 		// Anstecker: je ein Ring außen an beiden Scheiben, dazu zwei schmale Klemmringe auf dem Schlauch
