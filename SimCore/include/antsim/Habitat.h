@@ -412,6 +412,15 @@ namespace AntSim
         bool PreyClear(float x, float z, float half) const;
         float PreyGround(float x, float z) const;
         void GuardAphids(SimWorld& w);
+        // Erdmantel am Stängelfuß (HabitatMantle.cpp)
+        bool BuildMantle(SimWorld& w, int i);
+        int MantleSite(const SoilSystem& soil);
+        int MantleSource(const SoilSystem& soil);
+        static bool PressLoad(SoilSystem& soil, int cell, float moist);
+    public:
+        bool InMantle(int3 q) const;
+        float MantleShare(const SoilSystem& soil, bool low) const;
+    private:
         Random beetleRng;                     // eigene Zufallszahlen: ohne Käfer ändert sich sonst nichts
         float beetleGap = 0;                  // s bis frühestens der nächste kommt
         void ComeBeetle();

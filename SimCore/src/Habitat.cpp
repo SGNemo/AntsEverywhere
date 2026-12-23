@@ -657,8 +657,10 @@ namespace AntSim
             float dist = math::length(float2((float)a.cell.x - plant.pos.x, (float)a.cell.z - plant.pos.z));
             if (o.kind == OrderKind::Tend)
             {
-                if (a.state != AntState::Forage || have > wanted || o.time > Settings->aphidGuardTime || w.Bio[i].water < 0.4f) { o = AntOrder(); have--; continue; }
+                const bool hauls = o.stage != 0 && a.state == AntState::Carry; // trägt gerade einen Krümel für den Erdmantel
+                if (!hauls && (a.state != AntState::Forage || have > wanted || o.time > Settings->aphidGuardTime || w.Bio[i].water < 0.4f)) { o = AntOrder(); have--; continue; }
                 Care = 1.0f;
+                if (BuildMantle(w, i)) continue;
                 if (dist > 7.0f) { o.walk = OrderWalk::Point; o.target = foot; }
                 else if (o.wait <= 0.0f)
                 {

@@ -363,6 +363,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.aphidLarvaBrake") { ants.habitat.aphidLarvaBrake = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.aphidGuards") { ants.habitat.aphidGuards = std::atoi(v.c_str()); return true; }
     if (k == "habitat.aphidGuardTime") { ants.habitat.aphidGuardTime = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.mantleOn") { ants.habitat.mantleOn = B(v); return true; }
+    if (k == "habitat.mantleHeight") { ants.habitat.mantleHeight = std::atoi(v.c_str()); return true; }
+    if (k == "habitat.mantleRadius") { ants.habitat.mantleRadius = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.mantleRate") { ants.habitat.mantleRate = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.beetleOn") { ants.habitat.beetleOn = B(v); return true; }
     if (k == "habitat.beetlePerDay") { ants.habitat.beetlePerDay = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.beetleGap") { ants.habitat.beetleGap = (float)std::atof(v.c_str()); return true; }
@@ -1016,6 +1020,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "aphidLarvaBrake") { ants.habitat.aphidLarvaBrake = (float)std::atof(v.c_str()); return true; }
     if (k == "aphidGuards") { ants.habitat.aphidGuards = std::atoi(v.c_str()); return true; }
     if (k == "aphidGuardTime") { ants.habitat.aphidGuardTime = (float)std::atof(v.c_str()); return true; }
+    if (k == "mantleOn") { ants.habitat.mantleOn = B(v); return true; }
+    if (k == "mantleHeight") { ants.habitat.mantleHeight = std::atoi(v.c_str()); return true; }
+    if (k == "mantleRadius") { ants.habitat.mantleRadius = (float)std::atof(v.c_str()); return true; }
+    if (k == "mantleRate") { ants.habitat.mantleRate = (float)std::atof(v.c_str()); return true; }
     if (k == "beetleOn") { ants.habitat.beetleOn = B(v); return true; }
     if (k == "beetlePerDay") { ants.habitat.beetlePerDay = (float)std::atof(v.c_str()); return true; }
     if (k == "beetleGap") { ants.habitat.beetleGap = (float)std::atof(v.c_str()); return true; }
@@ -1674,6 +1682,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.aphidLarvaBrake") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidLarvaBrake); out = b; return true; }
     if (k == "habitat.aphidGuards") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidGuards); out = b; return true; }
     if (k == "habitat.aphidGuardTime") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidGuardTime); out = b; return true; }
+    if (k == "habitat.mantleOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.mantleOn ? "true" : "false"); out = b; return true; }
+    if (k == "habitat.mantleHeight") { std::snprintf(b, sizeof b, "%d", ants.habitat.mantleHeight); out = b; return true; }
+    if (k == "habitat.mantleRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.mantleRadius); out = b; return true; }
+    if (k == "habitat.mantleRate") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.mantleRate); out = b; return true; }
     if (k == "habitat.beetleOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.beetleOn ? "true" : "false"); out = b; return true; }
     if (k == "habitat.beetlePerDay") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.beetlePerDay); out = b; return true; }
     if (k == "habitat.beetleGap") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.beetleGap); out = b; return true; }
@@ -2327,6 +2339,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "aphidLarvaBrake") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidLarvaBrake); out = b; return true; }
     if (k == "aphidGuards") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidGuards); out = b; return true; }
     if (k == "aphidGuardTime") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidGuardTime); out = b; return true; }
+    if (k == "mantleOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.mantleOn ? "true" : "false"); out = b; return true; }
+    if (k == "mantleHeight") { std::snprintf(b, sizeof b, "%d", ants.habitat.mantleHeight); out = b; return true; }
+    if (k == "mantleRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.mantleRadius); out = b; return true; }
+    if (k == "mantleRate") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.mantleRate); out = b; return true; }
     if (k == "beetleOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.beetleOn ? "true" : "false"); out = b; return true; }
     if (k == "beetlePerDay") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.beetlePerDay); out = b; return true; }
     if (k == "beetleGap") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.beetleGap); out = b; return true; }
@@ -2985,6 +3001,10 @@ std::vector<std::string> SettingNames()
         "habitat.aphidLarvaBrake",
         "habitat.aphidGuards",
         "habitat.aphidGuardTime",
+        "habitat.mantleOn",
+        "habitat.mantleHeight",
+        "habitat.mantleRadius",
+        "habitat.mantleRate",
         "habitat.beetleOn",
         "habitat.beetlePerDay",
         "habitat.beetleGap",
@@ -3650,6 +3670,10 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "aphidLarvaBrake = " "%g" "\n", (double)ants.habitat.aphidLarvaBrake); r += b;
     std::snprintf(b, sizeof b, "aphidGuards = " "%d" "\n", ants.habitat.aphidGuards); r += b;
     std::snprintf(b, sizeof b, "aphidGuardTime = " "%g" "\n", (double)ants.habitat.aphidGuardTime); r += b;
+    std::snprintf(b, sizeof b, "mantleOn = " "%s" "\n", ants.habitat.mantleOn ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "mantleHeight = " "%d" "\n", ants.habitat.mantleHeight); r += b;
+    std::snprintf(b, sizeof b, "mantleRadius = " "%g" "\n", (double)ants.habitat.mantleRadius); r += b;
+    std::snprintf(b, sizeof b, "mantleRate = " "%g" "\n", (double)ants.habitat.mantleRate); r += b;
     std::snprintf(b, sizeof b, "beetleOn = " "%s" "\n", ants.habitat.beetleOn ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "beetlePerDay = " "%g" "\n", (double)ants.habitat.beetlePerDay); r += b;
     std::snprintf(b, sizeof b, "beetleGap = " "%g" "\n", (double)ants.habitat.beetleGap); r += b;
