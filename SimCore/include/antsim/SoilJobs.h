@@ -205,6 +205,8 @@ namespace AntSim
         NativeArray<byte> columnDirty;
         NativeArray<int> heightMap;
 
+        NativeArray<int> initialHeight;
+        float3 shelter;  // Mitte (x, z) und Halbmesser² (y) eines Schutzbaus draußen (Erdmantel): darunter gilt als draußen
         void Execute(int col);
     };
 

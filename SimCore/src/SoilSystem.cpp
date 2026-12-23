@@ -183,6 +183,7 @@ namespace AntSim
         GridInfo g = Grid;
         HeightMapJob job;
         job.grid = g; job.all = all; job.cells = Cells; job.columnDirty = columnDirty; job.heightMap = HeightMap;
+        job.initialHeight = InitialHeight; job.shelter = Shelter;
         ScheduleParallel(job, g.ColumnCount(), 256, "HeightMapJob");
     }
 

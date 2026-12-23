@@ -355,6 +355,11 @@ namespace AntSim
         AdvanceDayClock(days * 86400.0);
         DayClock = 6.0f + 24.0f * w.Clock.DayPhase(); // eine Tageszeit für alle
         if (DayClock >= 24.0f) DayClock -= 24.0f;
+        {
+            const HabitatItem& plant = Item(HabitatItem::Plant);
+            const float r = Settings->mantleRadius + 1.5f;
+            w.Soil.Shelter = Settings->mantleOn ? float3(math::floor(plant.pos.x), r * r, math::floor(plant.pos.z)) : float3(0.0f, 0.0f, 0.0f);
+        }
         GuardAphids(w);
         GrowAphids(days, dt, w.Clock.book);
         SpreadAphids(dt);

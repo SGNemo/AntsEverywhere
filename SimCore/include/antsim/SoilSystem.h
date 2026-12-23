@@ -93,6 +93,9 @@ namespace AntSim
         /// Zähler, Index siehe SoilStat.
         NativeArray<int> Stats;
 
+        /// Schutzbau draußen (x, Halbmesser², z), darunter gilt als draußen. Setzt Habitat jede Sekunde neu.
+        float3 Shelter; // [nicht speichern]
+
         /// Höchste ursprüngliche Erdoberfläche (Zelle).
         int SoilTop = 0;
 
