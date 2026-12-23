@@ -1,0 +1,90 @@
+# Prüfung vor jedem PR gegen main. Was sie tut und wie man sie lokal startet: Tools/Pruefung/README.md
+name: Prüfung
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # neuer Commit im selben PR bricht die alte Prüfung ab; auf main läuft jede zu Ende
+  group: pruefung-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  kern:
+    name: Kern und Dateien
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: neu, fetch-depth: 0 }
+      - name: Alten Stand holen (main ohne diesen PR)
+        run: git -C neu worktree add --detach "$GITHUB_WORKSPACE/alt" HEAD^1
+      - name: Prüfen
+        env:
+          KOPF: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 neu/Tools/Pruefung/pruefen.py kern --alt alt --neu neu \
+            --basis "$(git -C neu merge-base HEAD^1 "$KOPF")" --kopf "$KOPF"
+
+  tests:
+    name: 17 Tests rechnen (${{ matrix.stand }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        stand: ${{ fromJSON(github.event_name == 'pull_request' && '["alt","neu"]' || '["neu"]') }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: neu, fetch-depth: 2 }
+      - if: github.event_name == 'pull_request'
+        name: Alten Stand holen (main ohne diesen PR)
+        run: git -C neu worktree add --detach "$GITHUB_WORKSPACE/alt" HEAD^1
+      - id: s
+        run: echo "wert=$(python3 neu/Tools/Pruefung/pruefen.py schluessel --stand ${{ matrix.stand }})" >> "$GITHUB_OUTPUT"
+      # gleicher Simulationscode = gleiches Ergebnis: dann nicht noch einmal rechnen
+      - id: speicher
+        uses: actions/cache@v5
+        with:
+          path: ergebnis
+          key: tests-v1-${{ steps.s.outputs.wert }}
+      - if: steps.speicher.outputs.cache-hit != 'true'
+        name: Rechnen
+        run: |
+          mkdir -p ergebnis
+          python3 neu/Tools/Pruefung/pruefen.py messen --stand ${{ matrix.stand }} --out ergebnis/tabelle.md
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tabelle-${{ matrix.stand }}
+          path: ergebnis/tabelle.md
+          retention-days: 14
+
+  pruefung:
+    # Dieser Name steht in der Merge-Regel des Repos: nicht umbenennen
+    name: Prüfung
+    if: always() && github.event_name == 'pull_request'
+    needs: [kern, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - if: needs.tests.result != 'success'
+        run: echo "::error::Die 17 Tests konnten nicht gerechnet werden" && exit 1
+      - uses: actions/checkout@v5
+        with: { path: neu, fetch-depth: 2 }
+      - name: Alten Stand holen (main ohne diesen PR)
+        run: git -C neu worktree add --detach "$GITHUB_WORKSPACE/alt" HEAD^1
+      - uses: actions/download-artifact@v7
+        with: { path: t }
+      - name: Vergleichen
+        run: |
+          python3 neu/Tools/Pruefung/pruefen.py urteil --alt alt --neu neu \
+            --alt-tabelle t/tabelle-alt/tabelle.md --neu-tabelle t/tabelle-neu/tabelle.md
+      - if: needs.kern.result != 'success'
+        run: echo "::error::Kern und Dateien sind nicht in Ordnung, siehe dort" && exit 1
