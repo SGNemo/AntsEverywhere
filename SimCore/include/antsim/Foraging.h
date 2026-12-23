@@ -233,6 +233,9 @@ namespace AntSim
         ForageView View(SimWorld& w, float tickSeconds) const;
         /// Eine Passage Futterduft an dieser Spalte (Werkzeuge und Tests).
         void Deposit(const GridInfo& g, int x, int z, float amount, float longShare);
+        /// Sucht heraus, bei wem Track etwas zu tun hat (draußen, unterwegs, Ereignis). Liest nur Ameisen und Gedächtnis und läuft
+        /// darum neben dem Gang auf einem anderen Kern. Gilt für das nächste ScheduleTick.
+        void Collect(const SimWorld& w);
 
     private:
         friend struct SaveAccess; // Spielstand (SaveGame.cpp)
@@ -248,6 +251,8 @@ namespace AntSim
         void Decay(SimWorld& w, float seconds);
         void Social(SimWorld& w, float seconds);
         void Track(SimWorld& w);
+        std::vector<int> trackList; // [nicht speichern]
+        bool collected = false;     // [nicht speichern]
         /// Feuchtet die Wände der Brutkammer mit ul Wasser an, die trockensten zuerst.
         void WetBroodRoom(SimWorld& w, float ul);
         bool NearSource(int3 c) const;
