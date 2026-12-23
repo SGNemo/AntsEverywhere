@@ -63,7 +63,9 @@ namespace AntSim
             return;
         }
         a.age += dt;
-        if (a.state == AntState::Carry || a.state == AntState::Forage || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry) a.carryTime += dt;
+        if (a.state == AntState::Carry || a.state == AntState::Forage || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry)
+            // Riecht es im Nest nach Pilz, bleiben Sammlerinnen länger draußen (Stroeymeyt 2018)
+            a.carryTime += a.state == AntState::Forage && hygiene != nullptr && i < sick.Length() ? dt / (1.0f + hygiene->sickOut * sick[i]) : dt;
         bool nurse = a.age < p.nurseAge;
         bool callow = a.age < p.callowAge; // frisch geschlüpft: noch hell und weich, bleibt bei der Brut
 
@@ -206,7 +208,7 @@ namespace AntSim
         if (corpseCount > 0 && !callow && (a.state == AntState::Rest || a.state == AntState::Explore ||
                                            (a.state == AntState::Forage && a.foodTrip == 0)))
         {
-            int k = FindCorpse(a, c);
+            int k = FindCorpse(a, c, self);
             if (k >= 0)
             {
                 intent.action = AntIntent::PickCorpse;
@@ -255,10 +257,11 @@ namespace AntSim
         else if (a.state == AntState::Forage || a.state == AntState::Queen) { }
         else if (a.state == AntState::CorpseCarry)
         {
-            if (ShouldDropCorpse(a, c))
+            int drop = ShouldDropCorpse(a, c);
+            if (drop != 0)
             {
                 intent.action = AntIntent::DropCorpse;
-                intent.target = ci;
+                intent.target = drop == 2 ? AntIntent::HalfWay : ci;
                 a.stepLength = 2.0f;
                 return;
             }
@@ -701,7 +704,7 @@ namespace AntSim
     }
 
     /// Reife Leiche (liegt, niemand trägt sie) bis 2 mm neben der Ameise? Aufheben mit Chance ∝ Ölsäure-Geruch.
-    int AntDecideJob::FindCorpse(Ant& a, int3 c)
+    int AntDecideJob::FindCorpse(Ant& a, int3 c, int self)
     {
         for (int k = 0; k < corpses.Length(); k++)
         {
@@ -712,8 +715,12 @@ namespace AntSim
             float days = co.age / math::max(1.0f, p.corpseRipe); // mit Hygiene: corpseRipe = 1 Kolonietag
             if (hygiene != nullptr && hygiene->hygieneOn)
             {
-                if (!Hygiene::CorpseNoticed(*hygiene, co, k, days)) continue;
-                return a.rng.NextFloat() < p.corpsePick ? k : -1;
+                bool ill = days > hygiene->moldDaysMax || co.spores > 0.3f; // verpilzt riecht sie sofort
+                if (!ill && !Hygiene::CorpseNoticed(*hygiene, co, k, days)) continue;
+                if (co.last == self && self > 0 && co.age - co.laid < 60.0f) continue; // eben erst abgelegt
+                // Viele berühren sie, wenige tragen: feste Neigung je Tier
+                float chance = p.corpsePick * (ill ? hygiene->corpseSick : 1.0f) * (Hygiene::CarriesDead(*hygiene, a) ? 1.0f : hygiene->corpseOthers);
+                return a.rng.NextFloat() < chance ? k : -1;
             }
             return a.rng.NextFloat() < p.corpsePick * math::saturate(days) ? k : -1;
         }
@@ -721,24 +728,27 @@ namespace AntSim
     }
 
     /// Leiche ablegen: draußen weit genug vom Eingang, am liebsten auf dem Abfallhaufen; notfalls irgendwo.
-    bool AntDecideJob::ShouldDropCorpse(Ant& a, int3 c)
+    int AntDecideJob::ShouldDropCorpse(Ant& a, int3 c)
     {
         bool floor = c.y == 0 || cells[grid.Index(c + int3(0, -1, 0))] != CellType::Air;
-        if (!floor) return false;
+        if (!floor) return 0;
         bool atSurface = AtSurface(c);
+        float dist = math::length(float2((c - doors.Near(grid, c)).xz()));
+        // In Etappen: unterwegs ablegen, nicht bei der Brut und nicht im Eingang
+        if (hygiene != nullptr && hygiene->hygieneOn && a.carryTime > 0.5f && (atSurface ? dist > 4.0f && dist < p.middenMinDist : distBrood[grid.Index(c)] != 0 && distOut[grid.Index(c)] > 4 && distOut[grid.Index(c)] != Far) &&
+            a.rng.NextFloat() < hygiene->corpseLay) return 2;
         if (!atSurface)
         {
             // Kein Weg hinaus (oder ewig gesucht): im Nest liegen lassen
             bool stuck = distOut[grid.Index(c)] == Far && a.carryTime > p.trappedDrop;
-            return (stuck || a.carryTime > 3.0f * p.maxCarryTime) && a.rng.NextFloat() < 0.2f;
+            return (stuck || a.carryTime > 3.0f * p.maxCarryTime) && a.rng.NextFloat() < 0.2f ? 1 : 0;
         }
-        if (a.carryTime > p.maxCarryTime) return a.rng.NextFloat() < 0.2f;
-        float dist = math::length(float2((c - doors.Near(grid, c)).xz()));
-        if (dist < p.middenMinDist) return false;
+        if (a.carryTime > p.maxCarryTime) return a.rng.NextFloat() < 0.2f ? 1 : 0;
+        if (dist < p.middenMinDist) return 0;
         float prob = p.middenDrop;
         if (midden.IsCreated() && midden[0].w > 0.0f && math::length((float3(c) - midden[0].xyz()).xz()) < 8.0f)
             prob *= 1.0f + p.middenBoost;
-        return a.rng.NextFloat() < prob;
+        return a.rng.NextFloat() < prob ? 1 : 0;
     }
 
     bool AntDecideJob::AtSurface(int3 c) { return AntUtil::AtSurface(grid, heightMap, initialHeight, c); }
@@ -1382,6 +1392,7 @@ namespace AntSim
                 {
                     Corpse co = corpses[k];
                     co.carrier = i;
+                    co.moves++;
                     co.cell = a.cell;
                     corpses[k] = co;
                     a.state = AntState::CorpseCarry;
@@ -1398,7 +1409,9 @@ namespace AntSim
                     Corpse co = corpses[k];
                     co.cell = a.cell;
                     co.carrier = 0;
-                    if (AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell))
+                    co.last = i;
+                    co.laid = co.age;
+                    if (it.target != AntIntent::HalfWay && AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell))
                     {
                         co.state = Corpse::Midden;
                         co.age = 0.0f; // ab jetzt zerfällt sie auf dem Haufen

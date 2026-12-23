@@ -221,6 +221,8 @@ namespace AntSim
         NativeArray<BroodBio> Brood;     // Zusatzwerte je Brutstück, gleiche Nummern wie Ants.BroodItems
         NativeArray<Sexual> Sexuals;
         NativeArray<byte> Doomed;        // je Tier: stirbt, sobald sie ihre Erde abgelegt hat (Todesursache 1..4, 5 = schon gezählt)
+        NativeArray<float> DyingDays;    // je Tier: > 0 = stirbt in so vielen Kolonietagen und verlässt vorher das Nest (Hygiene::UpdateDying)
+        NativeArray<byte> DyingCause;    // dazu die Todesursache wie bei Doomed, 6 = Sporen
         NativeArray<float> Torpid;       // je Tier (0 = Königin): noch so viele Sekunden in Kälte- oder Hitzestarre
         double YearDay0 = 0.0;           // absoluter Tag beim Start (Tag 0 = 1. Januar im Jahr des Hochzeitsflugs)
         float TempOffset = 0.0f;         // so viel kälter als im Sommer ist es gerade (°C, <= 0): Kalender des Halters
@@ -245,6 +247,8 @@ namespace AntSim
 
         /// Arbeiterin i stirbt: Leiche bleibt liegen, Platz wird frei. false = trägt gerade etwas, später noch einmal.
         bool Kill(SimWorld& w, int i, bool corpse = true);
+        /// Arbeiterin i stirbt bald (cause wie Doomed) und zieht sich vorher zurück. false = geht nicht (Winter, kein Weg, schon draußen): dann stirbt sie an Ort und Stelle.
+        bool Fade(SimWorld& w, int i, byte cause);
         /// Vorspulen: days Kolonietage nur als Bilanz rechnen, dann alle Tiere wieder an plausible Orte setzen.
         void FastForward(SimWorld& w, float days);
         /// Halter gibt jetzt Winterruhe: der Kalender springt auf den Beginn der Abkühlung (mit year.skipWinter wird der Rest vorgespult).

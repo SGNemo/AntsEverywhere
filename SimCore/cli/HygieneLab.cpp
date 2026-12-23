@@ -170,7 +170,7 @@ int AlarmMain(int argc, char** argv)
     SimWorld& w = l.w;
     w.Init(&l.soil, &l.ants, l.seed, &l.motion);
     l.Run(l.hours * 3600.0);
-    const char* names[] = {"-", "Toilette", "Abfall", "Meiden", "Alarm", "Flucht", "Betasten", "Drohen", "Kampf", "Wache", "Brut tragen", "Brut holen", "Königin", "Brut putzen", "Umzug", "Läuse bewachen", "?", "?", "?"};
+    const char* names[] = {"-", "Toilette", "Abfall", "Meiden", "Alarm", "Flucht", "Betasten", "Drohen", "Kampf", "Wache", "Brut tragen", "Brut holen", "Königin", "Brut putzen", "Umzug", "Läuse bewachen", "Sterbende", "Brut tiefer", "Abstand"};
     auto line = [&](double t) {
         std::map<int, int> kinds;
         for (int i = 0; i < w.Ants.Orders.Length(); i++) if (w.Ants.Orders[i].kind) kinds[w.Ants.Orders[i].kind]++;
@@ -349,5 +349,137 @@ int DisturbMain(int argc, char** argv)
     line("dunkel", 60);
     w.Habitat.Keeper(KeeperAction::Light, (float)HabitatLight::On); l.Run(5.0);
     line("Licht an", 5);
+    return 0;
+}
+
+/// antsim pflege [--teil 1..4]: Putzdauer, Tote in Etappen, Sterbende, verpilzte Kolonie und Körperzittern (150 Arbeiterinnen, ohne Wachstum).
+int CareMain(int argc, char** argv)
+{
+    int part = 0; // 0 = alle; einzeln lassen sie sich nebeneinander rechnen
+    std::vector<char*> rest;
+    for (int i = 0; i < argc; i++)
+    {
+        if (std::string(argv[i]) == "--teil" && i + 1 < argc) part = std::atoi(argv[++i]);
+        else rest.push_back(argv[i]);
+    }
+    argc = (int)rest.size(); argv = rest.data();
+    auto want = [&](int p) { return part == 0 || part == p; };
+    std::setvbuf(stdout, nullptr, _IOLBF, 1 << 12);
+    auto open = [&](Lab& l) {
+        std::string err;
+        ApplySetting(l.soil, l.ants, l.motion, "colonyGrows", "false", err);
+        ApplySetting(l.soil, l.ants, l.motion, "antCount", "150", err);
+        ApplySetting(l.soil, l.ants, l.motion, "startWorkers", "150", err);
+        if (!l.Parse(argc, argv)) return false;
+        l.w.Init(&l.soil, &l.ants, l.seed, &l.motion);
+        l.Run(1080.0);
+        return true;
+    };
+    auto top = [](const SimWorld& w, int3 c) { return AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, c); };
+    auto alive = [](const SimWorld& w) { int n = 0; for (int i = 1; i < w.Ants.Ants.Length(); i++) n += w.Ants.Ants[i].state != AntState::Unborn; return n; };
+    if (want(1))
+    {
+        Lab l;
+        if (!open(l)) return 2;
+        SimWorld& w = l.w;
+        // 1. Gegenseitiges Putzen, 1 Stunde
+        int g0 = w.Hygiene.Stats[HygieneStat::SocialGrooms], l0 = w.Hygiene.Stats[HygieneStat::LongGrooms];
+        long long t0 = w.Motion.Food.Stats[FoodStat::GroomTicks];
+        l.Run(3600.0);
+        int g = w.Hygiene.Stats[HygieneStat::SocialGrooms] - g0, lg = w.Hygiene.Stats[HygieneStat::LongGrooms] - l0;
+        double sec = (w.Motion.Food.Stats[FoodStat::GroomTicks] - t0) * SimWorld::TickSeconds;
+        std::printf("Putzen: %d Vorgänge in 1 h, im Mittel %.0f s, %.1f %% über 2 min (Soll 10 %%), Zeitanteil der Putzenden %.2f %%\n", g, g ? sec / g : 0.0, g ? 100.0 * lg / g : 0.0, 100.0 * sec / 3600.0 / std::max(1, alive(w)));
+    }
+    if (want(2))
+    {
+        Lab l;
+        if (!open(l)) return 2;
+        SimWorld& w = l.w;
+        // 2. Tote: je 10 gewöhnliche (2 Tage alt) und 10 verpilzte in den Kammern
+        struct Dead { int k; bool ill; double out; int moves; };
+        std::vector<Dead> dead;
+        for (int i = 1; i < w.Ants.Ants.Length() && dead.size() < 20; i++)
+        {
+            if (w.Ants.Ants[i].state != AntState::Rest || top(w, w.Ants.Ants[i].cell)) continue;
+            for (int k = 0; k < w.Ants.Corpses.Length(); k++)
+            {
+                if (w.Ants.Corpses[k].state != Corpse::None) continue;
+                Corpse c{};
+                bool ill = dead.size() % 2 == 1;
+                c.cell = w.Ants.Ants[i].cell; c.state = Corpse::Lying; c.size = 1.0f; c.age = 2.0f * 864.0f; c.spores = ill ? 1.0f : 0.0f;
+                w.Ants.Corpses[k] = c;
+                dead.push_back({k, ill, -1.0, 0});
+                break;
+            }
+        }
+        std::vector<int> carried((size_t)w.Ants.Ants.Length(), 0);
+        std::vector<int> was(dead.size(), 0);
+        for (double t = 0; t < 7200.0; t += 1.0)
+        {
+            l.Run(1.0);
+            for (size_t d = 0; d < dead.size(); d++)
+            {
+                if (dead[d].out >= 0.0) continue;
+                const Corpse& c = w.Ants.Corpses[dead[d].k];
+                if (c.carrier > 0 && c.moves != was[d]) { carried[(size_t)c.carrier]++; was[d] = c.moves; }
+                if (c.state == Corpse::Midden) { dead[d].out = t; dead[d].moves = c.moves; }
+            }
+        }
+        double tm[2] = {0, 0}, mv[2] = {0, 0}; int n[2] = {0, 0};
+        for (const Dead& d : dead) if (d.out >= 0.0) { n[d.ill]++; tm[d.ill] += d.out; mv[d.ill] += d.moves; }
+        int who = 0; for (int c : carried) who += c > 0;
+        for (int k = 0; k < 2; k++)
+            std::printf("Tote %s: %d von 10 auf dem Haufen, im Mittel nach %.1f min, %.1f Etappen\n", k ? "verpilzt" : "normal", n[k], n[k] ? tm[k] / n[k] / 60.0 : 0.0, n[k] ? mv[k] / n[k] : 0.0);
+        std::printf("  Trägerinnen: %d von %d (%.0f %%), Soll M. rubra: 4,6 Etappen, 50 gegen 16 min, 10 %% der Tiere\n", who, alive(w), 100.0 * who / std::max(1, alive(w)));
+    }
+    if (want(3))
+    {
+        Lab l;
+        if (!open(l)) return 2;
+        SimWorld& w = l.w;
+        // 3. Sterbende: 20 Tiere im Nest
+        int f0 = w.Hygiene.Stats[HygieneStat::Faded], o0 = w.Hygiene.Stats[HygieneStat::FadedOutside], sent = 0;
+        for (int i = 1; i < w.Ants.Ants.Length() && sent < 20; i++)
+            if (w.Ants.Ants[i].state == AntState::Rest && w.Year.Fade(w, i, sent % 2 ? 6 : 1)) sent++;
+        l.Run(6.0 * 864.0);
+        int f = w.Hygiene.Stats[HygieneStat::Faded] - f0, o = w.Hygiene.Stats[HygieneStat::FadedOutside] - o0;
+        std::printf("Sterbende: %d losgeschickt, %d gestorben, davon %d draußen (%.0f %%, Soll 70–92 %%)\n", sent, f, o, f ? 100.0 * o / f : 0.0);
+    }
+    // 4. Jede zehnte Arbeiterin (Sammlerinnen zuerst) trägt Sporen, gegen die gleiche Kolonie ohne
+    for (int ill = 0; ill < 2 && want(4); ill++)
+    {
+        Lab l;
+        if (!open(l)) return 2;
+        SimWorld& w = l.w;
+        std::vector<int> old;
+        for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state != AntState::Unborn) old.push_back(i);
+        std::sort(old.begin(), old.end(), [&](int a, int b) { return w.Bio[a].ageDays > w.Bio[b].ageDays; });
+        size_t tenth = old.size() / 10, third = old.size() * 3 / 10;
+        if (ill) for (size_t k = 0; k < tenth; k++) w.Hygiene.Contaminate(w, old[k], 0.8f);
+        int s0 = w.Alarm.Stats[AlarmStat::Shakes], p0 = w.Alarm.Stats[AlarmStat::ShakesPassed], b0 = w.Hygiene.Stats[HygieneStat::BroodDeepened];
+        double outT = 0, outU = 0, way = 0, low = 0, sick = 0; long nT = 0, nU = 0, nb = 0; int m = 0;
+        for (double t = 0; t < 2.0 * 864.0; t += 2.0)
+        {
+            l.Run(2.0);
+            m++; sick += w.Hygiene.Stats[HygieneStat::SickPermille] / 1000.0;
+            for (size_t k = 0; k < third; k++)
+            {
+                const Ant& a = w.Ants.Ants[old[k]];
+                if (a.state == AntState::Unborn) continue;
+                (k < tenth ? nT : nU)++; if (top(w, a.cell)) (k < tenth ? outT : outU) += 1.0;
+            }
+            for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
+            {
+                const Brood& q = w.Ants.BroodItems[b];
+                if (q.stage == Brood::None || top(w, q.cell)) continue;
+                int d = w.Ants.DistOut[w.Soil.Grid.Index(q.cell)];
+                if (d == AntSystem::Far) continue;
+                way += d; low += w.Soil.InitialHeight[w.Soil.Grid.Column(q.cell)] - q.cell.y; nb++;
+            }
+        }
+        std::printf("%s: Zeit draußen belastete %.1f %%, übrige Sammlerinnen %.1f %%; Brut %.1f Zellen tief, Weg zum Ausgang %.1f; umgelegt %d; Krankheit gerochen %.2f; Zittern %d, davon übernommen %d\n",
+            ill ? "Verpilzt " : "Kontrolle", 100.0 * outT / std::max(1L, nT), 100.0 * outU / std::max(1L, nU), nb ? low / nb : 0.0, nb ? way / nb : 0.0,
+            w.Hygiene.Stats[HygieneStat::BroodDeepened] - b0, sick / std::max(1, m), w.Alarm.Stats[AlarmStat::Shakes] - s0, w.Alarm.Stats[AlarmStat::ShakesPassed] - p0);
+    }
     return 0;
 }

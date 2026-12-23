@@ -21,7 +21,7 @@ namespace AntSim
         r.larvaHungerTime = math::max(1.0f, s->larvaHungerTime); r.larvaMeal = math::max(0.001f, s->larvaMeal); r.larvaNeed = math::max(0.001f, s->larvaNeed);
         r.larvaFeedTime = math::max(0.5f, s->larvaFeedTime); r.larvaFeedRate = math::max(0.0f, s->larvaFeedRate); r.starveSlow = math::saturate(s->starveSlow);
         r.sourceVolume = math::max(0.0f, s->sourceVolume); r.refillTime = math::max(1.0f, s->refillTime); r.sourceRadius = math::max(0.5f, s->sourceRadius);
-        r.groomRate = math::max(0.0f, s->allogroomRate); r.groomTime = math::max(0.5f, s->allogroomTime);
+        r.groomRate = math::max(0.0f, s->allogroomRate); r.groomTime = math::max(0.5f, s->allogroomTime); r.groomSpread = math::max(0.0f, s->allogroomSpread); r.groomMax = math::max(1.0f, s->allogroomMax);
         r.contactCells = math::max(1.0f, s->contactCells);
         r.sourcePos = math::saturate(float2(s->sourceX, s->sourceZ));
         r.bioOn = (byte)(s->bioOn ? 1 : 0);
@@ -703,6 +703,11 @@ namespace AntSim
         return true;
     }
 
+    float NutritionJob::GroomSeconds(Random& rng, float median, float spread, float most)
+    {
+        return math::clamp(GaitTickJob::LogNormal(rng, median, spread), 2.0f, most);
+    }
+
     void NutritionJob::TryGroom(int i, const Ant& a, float interval)
     {
         AntFood f = food[i];
@@ -732,7 +737,7 @@ namespace AntSim
             }
         }
         if (best < 0) { food[i] = f; return; }
-        float dur = p.groomTime * math::exp(0.6f * (f.rng.NextFloat() * 2.0f - 1.0f));
+        float dur = GroomSeconds(f.rng, p.groomTime, p.groomSpread, p.groomMax);
         AntFood r = food[best];
         r.role = FoodRole::Groomed; r.partner = i; r.timer = dur;
         f.role = FoodRole::Groomer; f.partner = best; f.timer = dur;

@@ -30,6 +30,9 @@ namespace AntSim
         static constexpr byte EvacQueen = 12; // die Königin zieht in die tiefe Kammer
         // kein Alarm, nur weitergezählt
         static constexpr byte Tend = 15;      // bewacht die Blattläuse am Stängel (Habitat)
+        static constexpr byte Dying = 16;     // stirbt bald: geht hinaus und steht abseits (Hygiene)
+        static constexpr byte BroodDeep = 17; // trägt ein Stück Brut tiefer in die Kammer, weil es nach Pilz riecht (item = Brut)
+        static constexpr byte Linger = 18;   // Sammlerin bleibt noch draußen, weil es im Nest nach Pilz riecht
         static constexpr byte Settle = 14;    // zieht durch den Schlauch ins Zweignest (Connect.cpp)
     };
 

@@ -68,7 +68,12 @@ namespace AntSim
         static constexpr int BroodCleaned = 15;  // belastete Brut geputzt
         static constexpr int MixedContacts = 16; // Begegnungen zwischen einer Sammlerin und einem Tier des Innendienstes
         static constexpr int ForagerContacts = 17; // Begegnungen zweier Sammlerinnen
-        static constexpr int Count = 18;
+        static constexpr int Faded = 18;          // Sterbende, die sich zurückzogen und jetzt tot sind
+        static constexpr int FadedOutside = 19;   // davon draußen gestorben
+        static constexpr int SickPermille = 20;   // "Krankheit gerochen", Mittel der Arbeiterinnen × 1000
+        static constexpr int BroodDeepened = 21;  // Brut tiefer gelegt, weil es nach Pilz riecht
+        static constexpr int LongGrooms = 22;     // gegenseitiges Putzen über 2 min
+        static constexpr int Count = 23;
     };
 
     class ANTSIM_API Hygiene
@@ -86,6 +91,8 @@ namespace AntSim
         /// Darmfüllung je Ameise, ab 1 muss sie.
         NativeArray<float> Gut;
         NativeArray<ushort> DistToilet;
+        /// Krankheit gerochen je Ameise, 0..1 (Begegnungen mit Belasteten).
+        NativeArray<float> Sick;
         NativeArray<int> Stats;
         /// Abfallhaufen ohne Leichen (Mitte, Zahl der Stücke); leer: die Abfallecke der Umgebung.
         float4 Pile;
@@ -104,6 +111,8 @@ namespace AntSim
         void Contaminate(SimWorld& w, int ant, float load);
         /// Wird diese Leiche schon als tot erkannt? days = Tage seit dem Tod. Fest je Leiche.
         static bool CorpseNoticed(const HygieneSettings& s, const Corpse& c, int index, float days);
+        /// Gehört sie zu den wenigen, die gern Leichen tragen? Fest je Tier.
+        static bool CarriesDead(const HygieneSettings& s, const Ant& a) { return (float)((math::asuint(a.threshold) >> 7) % 1000u) < 1000.0f * s.corpseCarriers; }
         /// Arbeiterin stirbt an Sporen oder im Kampf; Brut oder Leiche in den Kiefern bleibt liegen. false = trägt Erde, später noch einmal.
         static bool KillAnt(SimWorld& w, int i);
 
@@ -115,6 +124,8 @@ namespace AntSim
         NativeArray<byte> prevMode, prevRole, prevStage;
         NativeArray<int> prevPartner;
         NativeArray<float> prevCrop;
+        std::vector<byte> lingered;    // je Ameise: ist auf diesem Gang schon draußen geblieben
+        std::vector<float> groomFor;   // je Ameise: s, die sie schon geputzt wird
         int prevFeeds = 0;
         int wasteRequests = 0;
         Random rng;
@@ -123,6 +134,9 @@ namespace AntSim
         void Second(SimWorld& w, const OrderWalker& walk, float sec);
         void UpdateToilets(SimWorld& w, const OrderWalker& walk);
         bool FoundToilet(SimWorld& w, const OrderWalker& walk, int ant);
+        void UpdateDying(SimWorld& w, const OrderWalker& walk);
+        void DeepenBrood(SimWorld& w, const OrderWalker& walk, float sec);
+        void SmellSick(SimWorld& w, int i, int from);
         void UpdateWaste(SimWorld& w, const OrderWalker& walk, float sec, float days);
         void UpdateSpores(SimWorld& w, const OrderWalker& walk, float sec, float days);
         void Share(float& a, float& b, float part) { float d = (a - b) * part; a -= d; b += d; }
