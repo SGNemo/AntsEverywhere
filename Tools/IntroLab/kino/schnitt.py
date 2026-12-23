@@ -17,7 +17,7 @@ EX, ZIEL = sys.argv[1:3]
 B = int(sys.argv[sys.argv.index("--breite") + 1]) if "--breite" in sys.argv else 1280
 H, RATE = B * 9 // 16, 24
 TEXT = "--ohne-text" not in sys.argv
-EINST = ((0, .95), (13, .78), (25, .76), (38, .78), (54.5, .78))          # Beginn in Sekunden, Belichtung
+EINST = ((0, .95), (13, .85), (25, .85), (38, .85), (54.5, .85))          # Beginn in Sekunden, Belichtung
 FONT = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", B * 30 // 1280)
 LAB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
