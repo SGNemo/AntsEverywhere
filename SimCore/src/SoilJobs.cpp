@@ -497,13 +497,14 @@ namespace AntSim
     {
         double sum = 0;
         double n = 0;
-        for (int i = 0; i < cells.Length(); i++)
+        const int from = (int)((int64_t)cells.Length() * part / Parts), until = (int)((int64_t)cells.Length() * (part + 1) / Parts);
+        for (int i = from; i < until; i++)
         {
             if (cells[i] == CellType::Air || cells[i] == CellType::Solid) continue;
             sum += moisture[i];
             n += 1;
         }
-        result[0] = sum;
-        result[1] = n;
+        result[part * 2] = sum;
+        result[part * 2 + 1] = n;
     }
 }

@@ -41,7 +41,7 @@ namespace AntSim
             for (int k = 0; k < Slots; k++) { none.who[k] = -1; none.at[k] = -1e9f; }
             last.assign((size_t)n, none);
         }
-        if ((int)head.size() != cg.Count()) { head.assign((size_t)cg.Count(), -1); used.clear(); }
+        if ((int)head.size() != cg.Count()) { head.assign((size_t)cg.Count(), -1); busy.assign((size_t)cg.Count() / 64 + 1, 0); used.clear(); }
         next.resize((size_t)n, -1); // wird je Tick neu gefüllt
         now += dt;
         tick++;
@@ -49,15 +49,18 @@ namespace AntSim
         if (hold <= 0.0f) return;
 
         // Nur wer gerade läuft und nicht ruht
-        for (int k : used) head[(size_t)k] = -1;
+        for (int k : used) { head[(size_t)k] = -1; busy[(size_t)k / 64] = 0; }
         used.clear();
+        walkers.clear();
         for (int i = 0; i < n; i++)
         {
+            if (gait[i].mode != GaitMode::Walk || Hold[(size_t)i] > 0.0f) continue;
             const Ant& a = ants[i];
             if (a.state == AntState::Unborn || a.state == AntState::Queen || a.state == AntState::Rest) continue;
-            if (gait[i].mode != GaitMode::Walk || Hold[(size_t)i] > 0.0f || (food.Length() > i && food[i].role != FoodRole::None)) continue;
+            walkers.push_back(i);
+            if (food.Length() > i && food[i].role != FoodRole::None) continue;
             const int k = cg.Index(a.cell);
-            if (head[(size_t)k] < 0) used.push_back(k);
+            if (head[(size_t)k] < 0) { used.push_back(k); busy[(size_t)k / 64] |= uint64_t(1) << (k % 64); }
             next[(size_t)i] = head[(size_t)k];
             head[(size_t)k] = i;
         }
@@ -70,19 +73,23 @@ namespace AntSim
             for (int k = 1; k < Slots; k++) if (last[(size_t)i].at[k] < last[(size_t)i].at[o]) o = k;
             last[(size_t)i].who[o] = j; last[(size_t)i].at[o] = now;
         };
-        for (int i = 0; i < n; i++)
+        for (int i : walkers)
         {
+            if (Hold[(size_t)i] > 0.0f) continue;
             const Ant& a = ants[i];
-            if (a.state == AntState::Unborn || a.state == AntState::Queen || a.state == AntState::Rest || gait[i].mode != GaitMode::Walk || Hold[(size_t)i] > 0.0f) continue;
             const float3 da = math::normalizesafe(a.heading);
             const int3 q0 = a.cell / CrowdGrid::Cell;
-            for (int nb = 0; nb < 27 && Hold[(size_t)i] <= 0.0f; nb++)
+            const int3 lo = math::max(q0 - 1, int3::zero()), hi = math::min(q0 + 1, cg.size - 1);
+            for (int qz = lo.z; qz <= hi.z; qz++)
+            for (int qy = lo.y; qy <= hi.y; qy++)
+            for (int qx = lo.x; qx <= hi.x && Hold[(size_t)i] <= 0.0f; qx++)
             {
-                const int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
-                if (math::any(q < 0) || math::any(q >= cg.size)) continue;
-                for (int j = head[(size_t)(q.x + cg.size.x * (q.y + cg.size.y * q.z))]; j >= 0; j = next[(size_t)j])
+                const int field = qx + cg.size.x * (qy + cg.size.y * qz);
+                if ((busy[(size_t)field / 64] >> (field % 64) & 1) == 0) continue;
+                // Jedes Paar einmal; die Liste je Feld läuft von der höchsten Nummer abwärts
+                for (int j = head[(size_t)field]; j > i; j = next[(size_t)j])
                 {
-                    if (j <= i || Hold[(size_t)j] > 0.0f) continue; // jedes Paar einmal
+                    if (Hold[(size_t)j] > 0.0f) continue;
                     const Ant& b = ants[j];
                     const float3 to = (float3)(b.cell - a.cell);
                     const float d2 = math::lengthsq(to);

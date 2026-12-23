@@ -1235,7 +1235,9 @@ namespace AntSim
         job.cells = soil->Cells;
         if (mp.enabled != 0)
         {
+            const double t0 = Jobs::Profile ? Jobs::NowMs() : 0.0;
             Taps.Tick(dt, mp.tapTime, soil->Grid, colony->CrowdGrid, colony->Ants, Gait, Food.Food, soil->Cells, soil->HeightMap, soil->InitialHeight, seed);
+            if (Jobs::Profile) Jobs::AddTime("Encounters", Jobs::NowMs() - t0);
             job.tap = Taps.Hold.data();
         }
         job.gait = Gait;
