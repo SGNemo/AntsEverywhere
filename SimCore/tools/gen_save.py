@@ -2,7 +2,7 @@
 """Erzeugt src/SaveFields.inl: welche Felder der Welt (ab SimWorld) in den Spielstand kommen.
 
 Gespeichert wird von selbst JEDES Feld der Klassen und Structs, die von SimWorld aus erreichbar sind. Nach einer Änderung
-an Feldern in include/antsim einfach neu starten (CMake macht es beim Bauen von selbst, compare.sh auch).
+an Feldern in include/antsim einfach neu starten (CMake macht es beim Bauen von selbst).
 Ausnahmen:
   - Zeiger, shared_ptr und Werte aus den Einstellungen (*Params, *Settings): entstehen beim Laden neu
   - Felder mit dem Vermerk  // [nicht speichern]  in derselben Zeile oder in der Zeile darüber (nur Zwischenwerte!)

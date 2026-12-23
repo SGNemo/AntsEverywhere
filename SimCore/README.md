@@ -34,6 +34,24 @@ die in einer anderen Ameise, im Sand/Glas oder in Brut stecken (ab 0,1 mm), und 
 `SimCore/build/antsim start [--seed N]` lässt eine Königin im Reagenzglas gründen (`FoundingTube`), setzt die Kolonie mit
 `year.startStage = 1` und `year.tubeDays` ins Terrarium und prüft, dass dort genau dieselben Tiere ankommen (~5 s).
 
+## Spielstand (speichern und laden)
+
+`SaveGame.h` speichert die ganze Welt. Es gibt keine Liste zum Pflegen: `tools/gen_save.py` liest die Header und nimmt jedes
+Feld, das von `SimWorld` aus erreichbar ist (läuft beim Bauen von selbst, `src/SaveFields.inl` mit einchecken).
+
+- Neues Feld: nichts zu tun. In älteren Spielständen fehlt es und behält den Wert aus `Init`.
+- Reiner Zwischenwert (wird jeden Tick neu gerechnet, nur Bild, zeigt auf fremden Speicher): `// [nicht speichern]` an das Feld.
+- Feld umbenennen heißt: alte Spielstände verlieren den Wert. Neue Zähler (`AntStat` usw.) und Arten nur hinten anhängen,
+  alte Nummern nie neu vergeben, denn im Spielstand stehen die Zahlen.
+- Zustand gehört in ein Feld, nicht in eine `static`-Variable einer .cpp, sonst fehlt er nach dem Laden.
+- Einstellungen: gespeichert werden nur Abweichungen vom Standard und die Maße des Terrariums. Neue Standardwerte gelten so auch
+  für alte Kolonien.
+
+`SimCore/build/antsim spielstand [--small] [--seed N] [--hours H] [--set ...]` speichert nach H Stunden, lädt in eine frische Welt
+und vergleicht beide 10 Minuten lang Feld für Feld. Meldet es einen Unterschied, fehlt genau dieses Feld (falsch als
+`[nicht speichern]` markiert) oder es hängt an etwas, das erst im Lauf angelegt wird.
+`--datei X.antsave` lädt einen älteren Stand. `spielstaende/` enthält je Dateiformat einen, die Prüfung lädt sie bei jedem PR.
+
 ## Feste Umgebung prüfen
 
 `SimCore/build/antsim habitat` zeigt die Karte der festen Umgebung (Habitat.h: Zuckerwasser, Eiweiß, Wasser, Blattlauspflanze,
