@@ -602,6 +602,7 @@ namespace Intro
 			c.pos.y = m::max(c.pos.y, Ground(c.pos.x, c.pos.z) + 0.6f);
 			c.target = look + float3(0.15f, 0.2f, 0.0f);
 			c.fov = 32.0f;
+			c.fill = 7.0f;
 			c.focus = m::distance(c.pos, qp);
 			c.blur = 0.8f;
 		}
@@ -614,6 +615,7 @@ namespace Intro
 			c.pos = p + float3(dist * std::sin(turn), -0.10f * dist + 0.35f * std::sin(a * 0.6f), -dist * std::cos(turn));
 			c.target = p + float3(-0.5f, 0.0f, 0.0f);
 			c.fov = 38.0f;
+			c.fill = 3.0f;
 			c.focus = m::distance(c.pos, qp);
 			c.blur = 0.7f;
 		}
@@ -664,12 +666,12 @@ namespace Intro
 		// ---- Ameisen
 		AntVis::PoseFrame& f = out.ants;
 		f.Clear();
-		for (const State::Extra& e : s.crowd) if (s.scene == 0 && t >= e.start && !e.gone) e.w.Draw(f, c.pos, t);
-		s.queen.Draw(f, c.pos, t);
+		for (const State::Extra& e : s.crowd) if (s.scene == 0 && t >= e.start && !e.gone) e.w.Draw(f, c.pos, t, c.focus, 0.3f * c.blur);
+		s.queen.Draw(f, c.pos, t, c.focus, 0.3f * c.blur);
 		if (t >= T_Air && t < T_Land)
 		{
 			const float a = t - T_Air;
-			s.mate.Draw(f, c.pos, t);
+			s.mate.Draw(f, c.pos, t, c.focus, 0.3f * c.blur);
 			// Schwarm: Männchen und andere Königinnen kreisen durcheinander, je weiter weg, desto mehr
 			for (int i = 0; i < 190; i++)
 			{
@@ -690,7 +692,7 @@ namespace Intro
 				const float3 p = at(a), v = at(a + 0.05f) - p;
 				if (m::distance(p, qp) < 2.5f) continue;
 				w.Move(p, float3(v.x, 0.05f + 0.3f * v.y, v.z), dt, nullptr);
-				w.Draw(f, c.pos, t);
+				w.Draw(f, c.pos, t, c.focus, 0.3f * c.blur);
 			}
 		}
 		if (t >= T_Touch)

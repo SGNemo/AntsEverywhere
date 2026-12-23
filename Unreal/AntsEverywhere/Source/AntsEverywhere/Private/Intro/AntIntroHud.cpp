@@ -24,10 +24,10 @@ public:
 
 	static FSlateFontInfo Font(int32 Size, bool bBold = false) { return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size); }
 
-	TSharedRef<SWidget> Text(TFunction<FString()> F, int32 Size, float Bright = 0.85f, bool bBold = false)
+	TSharedRef<SWidget> Text(TFunction<FString()> F, int32 Size, float Bright = 0.85f, bool bBold = false, bool bWrap = true)
 	{
 		return SNew(STextBlock).Text_Lambda([F] { return FText::FromString(F()); }).Font(Font(Size, bBold))
-			.ColorAndOpacity(FLinearColor(Bright, Bright, Bright)).AutoWrapText(true);
+			.ColorAndOpacity(FLinearColor(Bright, Bright, Bright)).AutoWrapText(bWrap);
 	}
 
 	/// Großer Knopf im Startmenü: Titel und eine Zeile Erklärung.
@@ -85,10 +85,16 @@ public:
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 6, 0, 0))[Small(TEXT("Zurück zum laufenden Terrarium"), [this] { if (I()) I()->Close(); }, nullptr, [this] { return I() && I()->CanReturn(); })]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 14, 0, 0))
 				[
+					// Text neben dem Kästchen statt darin: nur so bricht er an der Kastenbreite um
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(FMargin(0, 0, 8, 0))
+					[
 					SNew(SCheckBox)
 					.IsFocusable(false)
 					.IsChecked_Lambda([this] { return !I() || I()->ColonyCanDie() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 					.OnCheckStateChanged_Lambda([this](ECheckBoxState St) { if (I()) I()->SetColonyCanDie(St == ECheckBoxState::Checked); })
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 					[SNew(STextBlock).Text(FText::FromString(TEXT("Die Kolonie kann sterben (ohne Häkchen überleben Königin und letzte Arbeiterinnen immer)"))).Font(Font(10)).ColorAndOpacity(FLinearColor(0.8f, 0.8f, 0.76f)).AutoWrapText(true)]
 				]
 			]
@@ -102,10 +108,15 @@ public:
 			.BorderBackgroundColor(FLinearColor(0.01f, 0.012f, 0.008f, 0.72f))
 			.Padding(FMargin(20, 14))
 		[
-			SNew(SBox).WidthOverride(640)
+			SNew(SBox).WidthOverride(700)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[Text([this] { return I() ? FString::Printf(TEXT("Tag %d im Reagenzglas"), FMath::FloorToInt(I()->TubeDays()) + 1) : FString(); }, 15, 0.95f, true)]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.f)[Text([this] { return I() ? FString::Printf(TEXT("Tag %d im Reagenzglas"), FMath::FloorToInt(I()->TubeDays()) + 1) : FString(); }, 15, 0.95f, true)]
+					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("Zum Startmenü"), [this] { if (I()) I()->OpenMenu(); }, nullptr, nullptr)]
+				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 2, 0, 4))[Text([this] { return I() ? I()->TubeCounts() : FString(); }, 11, 0.75f)]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 0, 0, 10))[Text([this] { return I() ? I()->TubeStory() : FString(); }, 12, 0.9f)]
 				+ SVerticalBox::Slot().AutoHeight()
@@ -117,7 +128,6 @@ public:
 					+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(SBox)]
 					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("Ins Terrarium setzen"), [this] { if (I()) I()->MoveIn(); }, [this] { return I() && I()->TubeReady(); }, [this] { return I() && I()->QueenAlive(); })]
 					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("Neue Königin"), [this] { if (I()) I()->StartTube(); }, nullptr, [this] { return I() && !I()->QueenAlive(); })]
-					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("Zum Startmenü"), [this] { if (I()) I()->OpenMenu(); }, nullptr, nullptr)]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 8, 0, 0))[Text([] { return FString(TEXT("Maus ziehen: drehen, Mausrad: näher heran. Du kannst die Königin auch früher umsetzen, sie zieht ihre Brut dann im Nest groß.")); }, 9, 0.6f)]
 			]
@@ -146,7 +156,7 @@ public:
 			// Untertitel
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(40, 0, 40, 70))
 			[
-				SNew(SBox).MaxDesiredWidth(900.f)
+				SNew(SBox).WidthOverride(1000.f) // feste Breite: mit AutoWrapText und nur einer Höchstbreite bricht Slate viel zu früh um
 				.Visibility_Lambda([this] { return Phase() == EAntIntroPhase::Film ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 				[
 					SNew(STextBlock)
@@ -162,12 +172,12 @@ public:
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(FMargin(0, 0, 24, 18))
 			[
 				SNew(SBox).Visibility_Lambda([this] { return Phase() == EAntIntroPhase::Film ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-				[Text([] { return FString(TEXT("Leertaste: überspringen")); }, 10, 0.55f)]
+				[Text([] { return FString(TEXT("Leertaste: überspringen")); }, 10, 0.55f, false, false)]
 			]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[
 				SNew(SBox).Visibility_Lambda([this] { return Phase() == EAntIntroPhase::Loading && I()->Black() > 0.98f ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-				[Text([] { return FString(TEXT("Einen Moment …")); }, 13, 0.45f)]
+				[Text([] { return FString(TEXT("Einen Moment …")); }, 13, 0.45f, false, false)]
 			]
 
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).Visibility_Lambda(When(EAntIntroPhase::Menu))[Menu()]]

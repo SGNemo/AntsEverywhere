@@ -29,6 +29,7 @@ namespace Intro
 		float fov = 40.0f;       // waagerecht, Grad
 		float focus = 5.0f;      // cm bis zur scharfen Ebene
 		float blur = 1.0f;       // Unschärfe: 1 = Makro-Objektiv, 0 = alles scharf
+		float fill = 0.0f;       // Aufheller neben der Kamera (lx an der scharfen Ebene), gegen das Gegenlicht
 	};
 
 	struct Frame

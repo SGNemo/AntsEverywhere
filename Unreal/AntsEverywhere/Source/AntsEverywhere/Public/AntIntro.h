@@ -88,6 +88,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Intro") float SkyBrightness = 2.2f;
 	UPROPERTY(EditAnywhere, Category = "Intro") float ExposureBias = 0.26f;
 	UPROPERTY(EditAnywhere, Category = "Intro") float TubeLampLux = 7.f;
+	/// Spiegelungen auf Glas und Wasser (1 = normal).
+	UPROPERTY(EditAnywhere, Category = "Intro") float GlassShine = 1.f;
+	/// Aufheller im Film gegen das Gegenlicht (Faktor).
+	UPROPERTY(EditAnywhere, Category = "Intro") float FillLight = 1.f;
 	void ApplyLight();
 
 private:
@@ -120,6 +124,8 @@ private:
 	UPROPERTY() TObjectPtr<USceneComponent> Meadow;
 	UPROPERTY() TObjectPtr<USceneComponent> TubeRoot;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> TubePlug;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> TubeShadow;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> GlassMaterials;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
 	UPROPERTY() TObjectPtr<USkyLightComponent> Sky;

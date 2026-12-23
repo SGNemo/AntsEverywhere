@@ -36,7 +36,9 @@ namespace Intro
 
 		/// Neue Lage übernehmen und Beine einen Zeitschritt weiter bewegen. s darf in der Luft fehlen.
 		void Move(const float3& p, const float3& dir, float dt, const Surface* s);
-		void Draw(AntVis::PoseFrame& out, const float3& cam, float time) const;
+		/// focus, aperture (cm): schwirrende Flügel verblassen mit der Unschärfe des Objektivs. Unreal zeichnet Durchsichtiges erst nach der
+		/// Tiefenunschärfe, sonst blieben vom verschwommenen Männchen nur gestochen scharfe Flügel übrig. aperture 0 = alles scharf.
+		void Draw(AntVis::PoseFrame& out, const float3& cam, float time, float focus = 1.0f, float aperture = 0.0f) const;
 		/// Flügelgelenk und Länge (für abgeworfene Flügel).
 		float3 Hinge() const;
 		float WingLength() const { return (sex == 1 ? 0.60f : 0.50f) * size; }
@@ -53,5 +55,6 @@ namespace Intro
 	};
 
 	/// Ein Flügel, Gelenk in hinge; side = Seite nach außen, back = nach hinten; open wie Walker::open, lift = Schlagwinkel (rad).
-	void PushWing(AntVis::PoseFrame& out, const float3& hinge, const float3& fwd, const float3& up, int side, float length, float open, float lift);
+	/// veil > 0: nur eine dünne Lage des Schleiers eines schlagenden Flügels mit dieser Deckkraft.
+	void PushWing(AntVis::PoseFrame& out, const float3& hinge, const float3& fwd, const float3& up, int side, float length, float open, float lift, float veil = 0.0f);
 }

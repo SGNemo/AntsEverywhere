@@ -131,9 +131,16 @@ namespace AntSim
                     AntFood f = food[i];
                     if (a.state == AntState::Queen || !Free(i, f, a)) continue;
                     if (AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) continue; // dort zieht TryHabitat vorher Zufall
+                    // nur wer gleich wirklich bettelt (gleiche Bedingung wie unten); sonst sucht TryBeg selbst
+                    float cap = Capacity(a);
+                    bool thirsty = BioOn() && bio[i].water < 0.5f;
+                    bool beg = ((f.reserve < p.begThreshold || thirsty) && f.crop < 0.5f * cap) || f.crop < 0.12f * cap;
+                    bool begProtein = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite;
+                    if (!beg && !begProtein) continue;
+                    float iv = interval * (f.reserve < p.begThreshold || begProtein || thirsty ? 1.0f : 0.4f);
                     Random r = f.rng;
-                    if (r.NextFloat() >= p.solicitRate * interval) continue;
-                    begHint[i] = ScanBeg(i, a, f.crop / Capacity(a));
+                    if (r.NextFloat() >= p.solicitRate * iv) continue;
+                    begHint[i] = ScanBeg(i, a, f.crop / cap);
                 }
             };
             if (Jobs::Parallel && n >= 256) Jobs::ParallelFor(n, 64, pre);
@@ -411,16 +418,31 @@ namespace AntSim
         int bestD = math::INT_MAX_;
         int3 q0;
         ForNeighbours(a.cell, q0);
-        int seen[27]; int nSeen = 0; // Tabellen-Plätze schon durchsucht (Hash-Kollision), ohne gemeinsames visit
+        // Tabellen-Platz je Nachbarfeld, und ob das Feld überhaupt eine Zelle in Kontaktweite hat. Ein Platz wird (wie
+        // bisher) beim ersten Feld mit diesem Schlüssel durchsucht, aber nur, wenn eines seiner Felder in Reichweite liegt:
+        // sonst kann keine Ameise darin nah genug sein (gleiche Reihenfolge, gleiches Ergebnis, nur ohne leere Runden)
+        int keys[27]; bool near[27];
         for (int nb = 0; nb < 27; nb++)
         {
             int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
-            if (math::any(q < 0) || math::any(q >= crowdGrid.size)) continue;
-            int key = Key(q);
+            if (math::any(q < 0) || math::any(q >= crowdGrid.size)) { keys[nb] = -1; near[nb] = false; continue; }
+            keys[nb] = Key(q);
+            int3 lo = q * CrowdGrid::Cell, hi = lo + (CrowdGrid::Cell - 1);
+            int3 gap = math::max(int3(0), math::max(lo - a.cell, a.cell - hi));
+            near[nb] = !(math::cmax(gap) > p.contactCells);
+        }
+        int seen[27]; int nSeen = 0; // Tabellen-Plätze schon durchsucht (Hash-Kollision), ohne gemeinsames visit
+        for (int nb = 0; nb < 27; nb++)
+        {
+            int key = keys[nb];
+            if (key < 0) continue;
             bool dup = false;
             for (int k = 0; k < nSeen; k++) if (seen[k] == key) { dup = true; break; }
             if (dup) continue;
             seen[nSeen++] = key;
+            bool any = false;
+            for (int o = nb; o < 27 && !any; o++) any = near[o] && keys[o] == key;
+            if (!any) continue;
             for (int k = cellStart[key]; k < cellStart[key + 1]; k++)
             {
                 int j = cellItems[k];
