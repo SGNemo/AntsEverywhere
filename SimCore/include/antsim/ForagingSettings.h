@@ -63,7 +63,7 @@ namespace AntSim
         float proteinShare = 0.5f;      // Gewicht von Eiweiß gegen Zucker, wenn beides gleich fehlt (Annahme)
         float kindLoyal = 3.0f;         // so viel stärker zieht sie die Futterart ihrer gemerkten Stelle (Annahme)
         float proteinStock = 0.05f;     // so viel Eiweiß (mg) je Nestgenossin im Kropf, und niemand nimmt mehr ab: kein Reiz (Annahme)
-        float proteinMemory = 300.0f;   // so lange (s) hält, was sie über den Eiweißbedarf gehört hat (Annahme)
+        float proteinMemory = 1800.0f;  // so lange (s) hält, was sie über den Eiweißbedarf gehört hat (Annahme). Mit 300 s kam der Hunger der Larven aus einem tiefen Nest nicht bei den Sammlerinnen an
         float proteinRefuse = 0.5f;     // so viele Kundschafterinnen lassen Eiweiß liegen, solange kein Bedarf herrscht (Zahl ist Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen

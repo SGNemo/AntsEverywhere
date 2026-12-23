@@ -39,6 +39,7 @@ void FAntSaveJob::Run()
 	// Erst vollständig daneben schreiben, dann tauschen: Ein Absturz mittendrin lässt immer einen ganzen Spielstand übrig
 	const TArrayView<const uint8> View(Data.data(), (int32)Data.size());
 	bOk = FFileHelper::SaveArrayToFile(View, *Temp);
+	if (!bOk) Files.Delete(*Temp, false, true, true); // Platte voll: das halbe Stück nicht auch noch liegen lassen
 	if (bOk && Files.FileExists(*Path)) bOk = Files.Move(*BackupPath(Id), *Path, true);
 	if (bOk) bOk = Files.Move(*Path, *Temp, true);
 	if (!bOk) { UE_LOG(LogAntSave, Error, TEXT("Spielstand nicht geschrieben: %s"), *Path); }
@@ -119,6 +120,7 @@ FString AntSave::ErrorText(int32 Code)
 		case AntSim::SaveError::None: return FString();
 		case AntSim::SaveError::TooNew: return AE_STR("Dieser Spielstand stammt aus einer neueren Version des Spiels.", "This save was made with a newer version of the game.");
 		case AntSim::SaveError::NoFit: return AE_STR("Dieser Spielstand passt nicht mehr zu dieser Version des Spiels.", "This save no longer fits this version of the game.");
+		case AntSave::CannotKeep: return AE_STR("Die laufende Kolonie ließ sich nicht speichern, darum wurde nichts geladen. Ist die Festplatte voll?", "The running colony could not be saved, so nothing was loaded. Is the disk full?");
 		default: return AE_STR("Dieser Spielstand ist beschädigt und lässt sich nicht laden.", "This save is damaged and cannot be loaded.");
 	}
 }

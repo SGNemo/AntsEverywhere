@@ -8,6 +8,7 @@
 #include "Intro/AntIntroHud.h"
 #include "AntBench.h"
 #include "AntUserSettings.h"
+#include "Menu/AntHelp.h"
 #include "Menu/AntSettingsMenu.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -64,6 +65,7 @@ public:
 		return SNew(SBox).Padding(FMargin(0, 0, 3, 3))
 		[
 			SNew(SButton)
+			.IsFocusable(false) // sonst drückt die Leertaste nach einem Klick den Knopf statt anzuhalten
 			.ButtonColorAndOpacity_Lambda([Active] { return (Active && Active()) ? FLinearColor(0.2f, 0.5f, 1.f) : FLinearColor(0.35f, 0.35f, 0.35f); })
 			.OnClicked_Lambda([F] { UAntSound::Click(); F(); return FReply::Handled(); })
 			[SNew(STextBlock).Text_Lambda([S] { return S.Get(); }).Font(Font(9))]
@@ -76,7 +78,7 @@ public:
 		return Button(S, [this, Action, Value] {
 			if (!T()) return;
 			FString Msg;
-			T()->KeeperAction(Action, Value, Msg);
+			if (T()->KeeperAction(Action, Value, Msg) && Action == TEXT("insekt")) PC->Hints.Did(AntHints::Feed);
 			PC->LastAction = Msg;
 		});
 	}
@@ -84,6 +86,7 @@ public:
 	TSharedRef<SWidget> Check(const FAntText& S, TFunction<bool()> Get, TFunction<void(bool)> Set)
 	{
 		return SNew(SCheckBox)
+			.IsFocusable(false)
 			.IsChecked_Lambda([Get] { return Get() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 			.OnCheckStateChanged_Lambda([Set](ECheckBoxState St) { Set(St == ECheckBoxState::Checked); })
 			[SNew(STextBlock).Text_Lambda([S] { return S.Get(); }).Font(Font(9)).AutoWrapText(true)];
@@ -117,7 +120,12 @@ public:
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[Button(AE_TEXT("Bedienfeld ein-/ausklappen (Tab)", "Show/hide panel (Tab)"), [this] { PC->bCollapsed = !PC->bCollapsed; })]
-					+ SVerticalBox::Slot().AutoHeight()[Button(AE_TEXT("Einstellungen (O)", "Settings (O)"), [this] { PC->bShowSettings = true; })]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Einstellungen (O)", "Settings (O)"), [this] { PC->bShowSettings = true; })]
+						+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Hilfe (H)", "Help (H)"), [this] { PC->bShowHelp = true; })]
+					]
 					+ SVerticalBox::Slot().FillHeight(1.f) // höchstens bis zum Bildrand, der Rest scrollt
 					[
 						SNew(SBox).Visibility_Lambda([this] { return PC.IsValid() && PC->bCollapsed ? EVisibility::Collapsed : EVisibility::Visible; })
@@ -280,19 +288,6 @@ public:
 								PC->Intro()->OpenMenu();
 							})]
 							+ SScrollBox::Slot()[Label([this] { return PC.IsValid() ? PC->LastAction : FString(); })]
-
-							+ SScrollBox::Slot()[Check(AE_TEXT("Hilfe anzeigen (H)", "Show help (H)"), [this] { return PC.IsValid() && PC->bShowHelp; }, [this](bool b) { PC->bShowHelp = b; })]
-							+ SScrollBox::Slot()
-							[
-								SNew(SBox).Visibility_Lambda([this] { return PC.IsValid() && PC->bShowHelp ? EVisibility::Visible : EVisibility::Collapsed; })
-								[Label([] { return FString(AntLang::Pick(TEXT(
-									"Linke Maustaste ziehen: drehen\nRechte Maustaste ziehen: verschieben\nMausrad: näher/weiter\n"
-									"1-4: Seiten, 5: von oben, Pfeile: weiterdrehen\nLeertaste: Pause, +/-: Zeitraffer\nT: erstes, zweites oder beide Terrarien zeigen\n"
-									"P: Duftspuren, X: Röntgen, R: Ansicht zurücksetzen, Tab: Bedienfeld, O: Einstellungen\nEsc: Startmenü, dort auch Beenden"), TEXT(
-									"Drag with left mouse button: rotate\nDrag with right mouse button: pan\nMouse wheel: zoom\n"
-									"1-4: sides, 5: from above, arrow keys: keep turning\nSpace: pause, +/-: time lapse\nT: show first, second or both terrariums\n"
-									"P: scent trails, X: X-ray, R: reset view, Tab: panel, O: settings\nEsc: start menu, also to quit"))); })]
-							]
 						]
 					]
 				]
@@ -367,6 +362,7 @@ void AAntPlayerController::ResetCamera()
 	AAntCameraPawn* C = Cam();
 	if (!T || !C) return;
 	if (!T->IsConnected()) ShownTerrarium = 0;
+	Hints.Rebase();
 	C->FrameBlock(T->BlockCenter(ShownTerrarium), T->BlockSize(ShownTerrarium), (float)T->GetActorLocation().Z);
 }
 
@@ -389,6 +385,70 @@ void AAntPlayerController::AttachTerrarium()
 	FString Msg;
 	if (T->AttachTerrarium(Msg)) ViewTerrarium(2);
 	LastAction = Msg;
+}
+
+// ---------------------------------------------------------------- Hinweise beim ersten Spielen
+
+namespace
+{
+	const TCHAR* const HintSection = TEXT("AntsEverywhere"); // wie die Sprache (AntLang.cpp)
+	const TCHAR* const HintOnKey = TEXT("Hinweise");
+	const TCHAR* const HintSeenKey = TEXT("HinweiseGesehen");
+}
+
+void AAntPlayerController::LoadHints()
+{
+	bHintsAllowed = !FParse::Param(FCommandLine::Get(), TEXT("OhneMenue")); // Messungen, Bildschirmfotos
+	if (!GConfig) return;
+	int32 Seen = 0;
+	GConfig->GetBool(HintSection, HintOnKey, Hints.bOn, GGameUserSettingsIni);
+	if (GConfig->GetInt(HintSection, HintSeenKey, Seen, GGameUserSettingsIni)) Hints.Seen = (uint32)Seen;
+}
+
+void AAntPlayerController::SaveHints() const
+{
+	if (!GConfig) return;
+	GConfig->SetBool(HintSection, HintOnKey, Hints.bOn, GGameUserSettingsIni);
+	GConfig->SetInt(HintSection, HintSeenKey, (int32)Hints.Seen, GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+void AAntPlayerController::DismissHint()
+{
+	if (Hints.Dismiss()) SaveHints();
+}
+
+void AAntPlayerController::SetHints(bool bOn)
+{
+	// wieder angeschaltet, obwohl alle schon dran waren: dann von vorn, sonst käme nichts mehr
+	if (bOn && Hints.AllSeen()) Hints.Again();
+	else Hints.SetOn(bOn);
+	SaveHints();
+}
+
+void AAntPlayerController::RepeatHints()
+{
+	Hints.Again();
+	SaveHints();
+}
+
+void AAntPlayerController::TickHints(float DeltaTime, bool bFree)
+{
+	const AAntTerrarium* T = Terrarium();
+	const AAntCameraPawn* C = Cam();
+	const UAntBenchSubsystem* Bench = GetWorld()->GetSubsystem<UAntBenchSubsystem>();
+	bFree = bFree && bHintsAllowed && T && C && !(Bench && Bench->IsRunning());
+	AntHints::FView V;
+	if (bFree)
+	{
+		V.Yaw = C->Yaw;
+		V.Pitch = C->Pitch;
+		V.Distance = C->Distance;
+		V.TimeScale = T->TimeScale;
+		V.bXRay = T->bXRay;
+	}
+	if (Hints.Tick(DeltaTime, V, bFree)) SaveHints();
+	bHintVisible = bFree && Hints.Current() >= 0;
 }
 
 void AAntPlayerController::QuitGame()
@@ -420,6 +480,7 @@ void AAntPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 	AntLang::Load(); // vor dem Bedienfeld
+	LoadHints();
 	FInputModeGameAndUI Mode;
 	Mode.SetHideCursorDuringCapture(false);
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
@@ -439,6 +500,8 @@ void AAntPlayerController::BeginPlay()
 		GEngine->GameViewport->AddViewportWidgetContent(IntroHud.ToSharedRef(), 20);
 		SettingsMenu = MakeAntSettingsMenu(this);
 		GEngine->GameViewport->AddViewportWidgetContent(SettingsMenu.ToSharedRef(), 30);
+		HelpMenu = MakeAntHelp(this);
+		GEngine->GameViewport->AddViewportWidgetContent(HelpMenu.ToSharedRef(), 25);
 		if (IntroActor.IsValid() && !FParse::Param(FCommandLine::Get(), TEXT("OhneMenue"))) IntroActor->OpenMenu();
 	}
 }
@@ -449,6 +512,9 @@ void AAntPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 	if (SettingsMenu.IsValid() && GEngine && GEngine->GameViewport)
 		GEngine->GameViewport->RemoveViewportWidgetContent(SettingsMenu.ToSharedRef());
 	SettingsMenu.Reset();
+	if (HelpMenu.IsValid() && GEngine && GEngine->GameViewport)
+		GEngine->GameViewport->RemoveViewportWidgetContent(HelpMenu.ToSharedRef());
+	HelpMenu.Reset();
 	if (Hud.IsValid() && GEngine && GEngine->GameViewport)
 		GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
 	Hud.Reset();
@@ -481,7 +547,7 @@ void AAntPlayerController::IntroInput(AAntIntro& I)
 			break;
 		case EAntIntroPhase::Menu:
 			// Esc hat das Menü geöffnet, Esc schließt es auch wieder
-			if (I.CanReturn() && !I.IsLoading() && bEscPressed) I.Close();
+			if (bEscPressed) I.BackToColony();
 			break;
 		default: break;
 	}
@@ -517,10 +583,18 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	if (Hud.IsValid()) Hud->SetVisibility(bIntro ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible);
 	// Einstellungen: O öffnet und schließt, nur nicht mitten im Film; solange sie offen sind, ruht die übrige Bedienung
 	const bool bFilm = bIntro && In->Phase() != EAntIntroPhase::Menu && In->Phase() != EAntIntroPhase::Tube;
-	if (bFilm) bShowSettings = false;
+	if (bFilm) bShowSettings = bShowHelp = false;
 	else if (WasInputKeyJustPressed(EKeys::O)) bShowSettings = !bShowSettings;
-	else if (bShowSettings && bEscPressed) bShowSettings = false;
-	if (bShowSettings)
+	else if (WasInputKeyJustPressed(EKeys::H) && !bShowSettings) bShowHelp = !bShowHelp;
+	else if (bEscPressed && (bShowSettings || bShowHelp))
+	{
+		bShowSettings = bShowHelp = false;
+		bEscPressed = false; // schließt nur das Fenster, nicht auch noch das Startmenü dahinter
+	}
+	if (bShowSettings) bShowHelp = false; // nie beide übereinander
+	if (bShowHelp) Hints.Did(AntHints::Keys);
+	TickHints(DeltaTime, !bIntro && !bShowSettings && !bShowHelp);
+	if (bShowSettings || bShowHelp)
 	{
 		bLeftWasDown = false;
 		return;
@@ -559,7 +633,6 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::Down)) C->Rotate(0.f, -10.f);
 	if (WasInputKeyJustPressed(EKeys::R)) ResetCamera();
 	if (WasInputKeyJustPressed(EKeys::T)) ViewTerrarium((ShownTerrarium + 1) % 3);
-	if (WasInputKeyJustPressed(EKeys::H)) bShowHelp = !bShowHelp;
 	if (WasInputKeyJustPressed(EKeys::Tab)) bCollapsed = !bCollapsed;
 	if (WasInputKeyJustPressed(EKeys::Add) || WasInputKeyJustPressed(EKeys::Equals)) ChangeSpeed(+1);
 	if (WasInputKeyJustPressed(EKeys::Subtract) || WasInputKeyJustPressed(EKeys::Hyphen)) ChangeSpeed(-1);

@@ -27,6 +27,7 @@
 //        Wärme und Feuchte: Spanne der Kammern je Tageszeit, Lage der Brut, Umzüge, Bodenprofil (cli/klima.cpp).
 //   antsim kaefer [--seed N] [--hours H]   Marienkäfer an den Läusen: 25 nacheinander, angegriffen? wie lange? Läuse mit und ohne Ameisen (cli/beetle.cpp)
 //   antsim beute [--seed N] [--minutes M]   Futtertiere: Stecken sie im Boden oder ineinander, liegt der Mehlwurm gestreckt? (cli/prey.cpp)
+//   antsim belastung [--runden N] [--seed N] [--set ...]                              (Dauertest gegen Abstürze)
 //   antsim spielstand [--small] [--seed N] [--hours H] [--out DATEI] [--set ...]
 //        Speichert nach H Stunden, lädt in eine frische Welt und prüft, dass beide bitgleich weiterlaufen.
 //        --datei DATEI: lädt einen (älteren) Spielstand und rechnet H Stunden weiter (cli/spielstand.cpp)
@@ -58,6 +59,7 @@ namespace
     {
         bool small = false, profile = false, serial = false, old = false, noShapes = false, live = false, daughter = false, winter = false;
         int frames = 600;
+        int rounds = 4; // antsim belastung: gespielte Kolonien
         double focus = 0.0;
         double fps = 60.0, speed = 1.0;
         uint seed = 1;
@@ -86,6 +88,7 @@ namespace
             else if (a == "--winter") o.winter = true;
             else if (a == "--frames") o.frames = std::atoi(next());
             else if (a == "--focus") o.focus = std::atof(next());
+            else if (a == "--runden") o.rounds = std::max(1, std::atoi(next()));
             else if (a == "--fps") o.fps = std::atof(next());
             else if (a == "--speed") o.speed = std::atof(next());
             else if (a == "--seed") o.seed = (uint)std::strtoul(next(), nullptr, 10);
@@ -669,11 +672,12 @@ namespace
         ph.grid = w.Soil.Grid;
         ph.larvaSeconds = w.Ants.Settings->larvaSeconds;
         ph.bodies = w.Motion.Bodies; ph.ants = w.Ants.Ants; ph.brood = w.Ants.BroodItems;
-        ph.broodSphere = NativeArray<float4>(nb > 0 ? nb : 1);
+        const int balls = nb * PartHashJob::BroodBalls; // je Stück mehrere Kugeln
+        ph.broodSphere = NativeArray<float4>(std::max(balls, 1));
         ph.partA = NativeArray<float4>(n * 3); ph.partB = NativeArray<float4>(n * 3);
-        int size = 1; while (size < 2 * (n * 3 + nb)) size <<= 1;
+        int size = 1; while (size < 2 * (n * 3 + balls)) size <<= 1;
         ph.mask = size - 1;
-        ph.start = NativeArray<int>(size + 2); ph.items = NativeArray<int>(n * 3 + nb + 1); ph.big = NativeArray<int>(n * 3 + 1); ph.sortedMid = NativeArray<float4>(n * 3 + nb + 1);
+        ph.start = NativeArray<int>(size + 2); ph.items = NativeArray<int>(n * 3 + balls + 1); ph.big = NativeArray<int>(n * 3 + 1); ph.sortedMid = NativeArray<float4>(n * 3 + balls + 1);
         ph.Execute();
         SoilField f; f.grid = w.Soil.Grid; f.cells = w.Soil.Cells; f.sdf = &exact;
         for (int i = 0; i < n; i++)
@@ -705,7 +709,7 @@ namespace
                         worstA = std::max(worstA, p.r + q.r - d);
                     }
                 }
-                for (int bi = 0; bi < nb; bi++)
+                for (int bi = 0; bi < balls; bi++)
                 {
                     float4 bs = ph.broodSphere[bi];
                     if (bs.w <= 0) continue;
@@ -844,13 +848,14 @@ int YearDaughter(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::Mo
 int YearLive(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 int FlowCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/fluss.cpp
 int SaveCommand(const AntSim::SoilSettings& soil, const AntSim::AntSettings& ants, const AntSim::MotionSettings& motion, uint seed, double hours, const std::string& file, const std::string& out); // cli/spielstand.cpp
+int StressCommand(const AntSim::SoilSettings& soil, const AntSim::AntSettings& ants, const AntSim::MotionSettings& motion, uint seed, int rounds); // cli/belastung.cpp
 int StartCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed); // cli/start.cpp
 
 int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "antsim trace|run|bodies|forage|habitat|beute|kaefer|jahr|start|spielstand|abnahme|params [Optionen]  (siehe SimCore/README.md)\n");
+        std::fprintf(stderr, "antsim trace|run|bodies|forage|habitat|beute|kaefer|jahr|start|spielstand|belastung|abnahme|params [Optionen]  (siehe SimCore/README.md)\n");
         return 2;
     }
     std::string cmd = argv[1];
@@ -879,6 +884,7 @@ int main(int argc, char** argv)
     else if (cmd == "klima") { Settings s; rc = !MakeSettings(o, s) ? 2 : ClimateCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "rund") { Settings s; s.soil.roundGlass = true; rc = !MakeSettings(o, s) ? 2 : RoundCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "spielstand") { Settings s; rc = !MakeSettings(o, s) ? 2 : SaveCommand(s.soil, s.ants, s.motion, o.seed, o.hours, o.file, o.out); }
+    else if (cmd == "belastung") { Settings s; rc = !MakeSettings(o, s) ? 2 : StressCommand(s.soil, s.ants, s.motion, o.seed, o.rounds); }
     else if (cmd == "start") { Settings s; rc = !MakeSettings(o, s) ? 2 : StartCommand(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "jahr") { Settings s; rc = !MakeSettings(o, s) ? 2 : o.daughter ? YearDaughter(s.soil, s.ants, s.motion, o.seed) : o.live ? YearLive(s.soil, s.ants, s.motion, o.seed) : YearCommand(s.ants.year, 40, 8); }
     else std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());

@@ -204,7 +204,7 @@ private:
 	/// Ist das Schreiben fertig? Ergebnis übernehmen.
 	void FinishSave();
 	/// Vor Neustart, Laden und Beenden: die laufende Kolonie sichern, wenn sie schon so lange lebt oder gespeichert ist.
-	void KeepBeforeLeaving(double MinSimSeconds, bool bWait);
+	bool KeepBeforeLeaving(double MinSimSeconds, bool bWait);
 	void BuildStaticParts();
 	/// Alle Sand-/Röntgen-Meshes verwerfen und sofort neu bauen (Start, Anstecken). Nur ohne laufende MeshTask.
 	void RebuildAllChunks();

@@ -52,6 +52,8 @@ public:
 	void OpenMenu();
 	/// Startmenü: fertige kleine Kolonie. Beim ersten Menü läuft sie schon, später beginnt sie neu.
 	void StartColony();
+	/// Startmenü: zurück zum laufenden Terrarium.
+	void BackToColony();
 	/// Startmenü: gespeicherte Kolonie laden (erst nach dem nächsten Bild, damit "Wird geladen" zu sehen ist).
 	void ContinueColony(int32 Index);
 	/// Text zum gespeicherten Spiel Index (0 = zuletzt gespielt), leer = gibt es nicht.

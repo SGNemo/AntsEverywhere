@@ -49,28 +49,36 @@ namespace AntSim
         UpdateSource();
 
         // ---- Stoffwechsel: Vorrat sinkt, aus dem Kropf nachfüllen; Larven werden hungrig ----------------
-        float sumReserve = 0.0f; int alive = 0;
         // Stoffwechsel je Ameise (Wärme, Feuchte, Kropf, Fett) ist unabhängig: auf alle Kerne verteilen. Metabolize
         // schreibt nur food/bio/protein der eigenen Ameise; die Summe unten läuft wie bisher der Reihe nach.
         const bool bioOn = BioOn();
+        // Wer gerade etwas tut (füttern, trinken, putzen) oder noch nicht geschlüpft ist, als ein Byte je Tier: die Schleifen
+        // danach laufen auf einem Kern und müssten sonst jedes Tier neu aus dem Speicher der anderen Kerne holen.
+        // 0 = nichts zu tun, 1 = Handlung läuft (oder ungeprüft), 2 = nicht geschlüpft
+        static thread_local std::vector<byte> busyList;
+        busyList.assign((size_t)n, 1);
+        byte* busy = busyList.data();
         if (bioOn)
         {
-            auto metab = [this](int begin, int end) {
+            auto metab = [this, busy](int begin, int end) {
                 for (int i = begin; i < end; i++)
                 {
                     Ant a = ants[i];
-                    if (a.state == AntState::Unborn) continue;
+                    if (a.state == AntState::Unborn) { busy[i] = 2; continue; }
                     AntFood f = food[i];
                     Metabolize(i, a, f);
                     f.cooldown -= dt;
                     food[i] = f;
+                    busy[i] = (byte)(f.role != FoodRole::None ? 1 : 0);
                 }
             };
-            if (Jobs::Parallel && n >= 256) Jobs::ParallelFor(n, 64, metab);
-            else metab(0, n);
+            if (Jobs::Parallel && n >= 256) Jobs::ParallelBeside(n, 64, metab, *beside);
+            else { for (const auto& task : *beside) task(); metab(0, n); }
         }
+        else for (const auto& task : *beside) task();
         for (int i = 0; i < n; i++)
         {
+            if (bioOn && busy[i] != 2) continue;
             Ant a = ants[i];
             AntFood f = food[i];
             if (a.state == AntState::Unborn)
@@ -81,11 +89,6 @@ namespace AntSim
                 continue;
             }
             bool queen = a.state == AntState::Queen;
-            if (bioOn)
-            {
-                if (!queen) { sumReserve += f.reserve; alive++; }
-                continue;
-            }
             f.alive = 1;
             float cap = Capacity(a);
             float activity = queen ? 1.0f : 0.6f + 0.4f * math::saturate(gait[i].speed);
@@ -99,7 +102,6 @@ namespace AntSim
             }
             f.cooldown -= dt;
             food[i] = f;
-            if (!queen) { sumReserve += f.reserve; alive++; }
         }
         if (BioOn()) LarvaHunger();
         else for (int b = 0; b < brood.Length(); b++)
@@ -109,7 +111,7 @@ namespace AntSim
         }
 
         // ---- Laufende Handlungen weiterführen ---------------------------------------------------------------
-        for (int i = 0; i < n; i++) Continue(i);
+        for (int i = 0; i < n; i++) if (busy[i] == 1) Continue(i);
 
         // ---- Neue Handlungen (nur alle pairEvery Ticks) ----------------------------------------------------
         if (tick % pairEvery != 0) return;
@@ -137,7 +139,8 @@ namespace AntSim
                     AntFood g = food[j];
                     Donor d;
                     d.cell = o.cell;
-                    d.ok = (byte)(Free(j, g, o) && o.state != AntState::Queen ? 1 : 0);
+                    d.open = (byte)(Free(j, g, o) ? 1 : 0);
+                    d.ok = (byte)(d.open != 0 && o.state != AntState::Queen ? 1 : 0);
                     float capJ = Capacity(o);
                     d.cropOk = (byte)(g.crop < 0.15f * capJ ? 0 : 1);
                     d.fill = g.crop / capJ;
@@ -147,13 +150,18 @@ namespace AntSim
             };
             if (Jobs::Parallel && items >= 256) Jobs::ParallelFor(items, 64, pack);
             else pack(0, items);
-            auto pre = [this, interval, dn](int begin, int end) {
+            packed = dn;
+            auto pre = [this, interval, dn, busy](int begin, int end) {
                 for (int i = begin; i < end; i++)
                 {
                     begHint[i] = -2;
-                    Ant a = ants[i];
-                    AntFood f = food[i];
-                    if (a.state == AntState::Queen || !Free(i, f, a)) continue;
+                    const Ant& a = ants[i];
+                    const AntFood& f = food[i];
+                    // Wer jetzt nicht frei ist, wird es in dieser Runde auch nicht mehr (EndOf setzt eine Pause): die Schleife
+                    // unten läuft auf einem Kern und überspringt sie, ohne ihre Daten zu holen
+                    const bool open = Free(i, f, a);
+                    busy[i] = (byte)(open ? 0 : 1);
+                    if (a.state == AntState::Queen || !open) continue;
                     if (AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) continue; // dort zieht TryHabitat vorher Zufall
                     // nur wer gleich wirklich bettelt (gleiche Bedingung wie unten); sonst sucht TryBeg selbst
                     float cap = Capacity(a);
@@ -172,8 +180,9 @@ namespace AntSim
         }
         for (int i = 0; i < n; i++)
         {
+            if (packed != nullptr && busy[i] != 0) continue;
             AntFood f = food[i];
-            Ant a = ants[i];
+            const Ant& a = ants[i];
             if (!Free(i, f, a)) continue;
             // Königin: ihr Hofstaat füttert sie bevorzugt (sie bettelt nicht nur die direkt Benachbarten an)
             if (a.state == AntState::Queen) { if (f.reserve < 0.9f || QueenWantsProtein(i)) FeedQueen(i, interval); continue; }
@@ -438,37 +447,40 @@ namespace AntSim
         return Reach(a.cell, o.cell); // der Weg durch die Luft zuletzt (teuerste Prüfung)
     }
 
+    int NutritionJob::NearKeys(int3 cell, int* out)
+    {
+        // Ein Platz wird beim ersten Feld mit diesem Schlüssel durchsucht (Hash-Kollision: nur einmal), aber nur, wenn eines
+        // seiner Felder in Kontaktweite liegt: sonst kann keine Ameise darin nah genug sein
+        int3 q0;
+        ForNeighbours(cell, q0);
+        int keys[27]; bool near[27]; int m = 0;
+        for (int nb = 0; nb < 27; nb++)
+        {
+            int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
+            if (math::any(q < 0) || math::any(q >= crowdGrid.size)) continue;
+            const int key = Key(q);
+            int3 lo = q * CrowdGrid::Cell, hi = lo + (CrowdGrid::Cell - 1);
+            int3 gap = math::max(int3(0), math::max(lo - cell, cell - hi));
+            const bool isNear = !(math::cmax(gap) > p.contactCells);
+            int at = 0;
+            while (at < m && keys[at] != key) at++;
+            if (at == m) { keys[m] = key; near[m++] = isNear; }
+            else if (isNear) near[at] = true;
+        }
+        int count = 0;
+        for (int k = 0; k < m; k++) if (near[k]) out[count++] = keys[k];
+        return count;
+    }
+
     int NutritionJob::ScanBeg(int i, const Ant& a, float fillI)
     {
         int best = -1;
         int bestD = math::INT_MAX_;
-        int3 q0;
-        ForNeighbours(a.cell, q0);
-        // Tabellen-Platz je Nachbarfeld, und ob das Feld überhaupt eine Zelle in Kontaktweite hat. Ein Platz wird (wie
-        // bisher) beim ersten Feld mit diesem Schlüssel durchsucht, aber nur, wenn eines seiner Felder in Reichweite liegt:
-        // sonst kann keine Ameise darin nah genug sein (gleiche Reihenfolge, gleiches Ergebnis, nur ohne leere Runden)
-        int keys[27]; bool near[27];
-        for (int nb = 0; nb < 27; nb++)
+        int keys[27];
+        const int fields = NearKeys(a.cell, keys);
+        for (int nb = 0; nb < fields; nb++)
         {
-            int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
-            if (math::any(q < 0) || math::any(q >= crowdGrid.size)) { keys[nb] = -1; near[nb] = false; continue; }
-            keys[nb] = Key(q);
-            int3 lo = q * CrowdGrid::Cell, hi = lo + (CrowdGrid::Cell - 1);
-            int3 gap = math::max(int3(0), math::max(lo - a.cell, a.cell - hi));
-            near[nb] = !(math::cmax(gap) > p.contactCells);
-        }
-        int seen[27]; int nSeen = 0; // Tabellen-Plätze schon durchsucht (Hash-Kollision), ohne gemeinsames visit
-        for (int nb = 0; nb < 27; nb++)
-        {
-            int key = keys[nb];
-            if (key < 0) continue;
-            bool dup = false;
-            for (int k = 0; k < nSeen; k++) if (seen[k] == key) { dup = true; break; }
-            if (dup) continue;
-            seen[nSeen++] = key;
-            bool any = false;
-            for (int o = nb; o < 27 && !any; o++) any = near[o] && keys[o] == key;
-            if (!any) continue;
+            const int key = keys[nb];
             for (int k = cellStart[key]; k < cellStart[key + 1]; k++)
             {
                 int j = cellItems[k];
@@ -488,31 +500,12 @@ namespace AntSim
         // Wie ScanBeg (gleiche Felder, Reihenfolge und Gleichstand-Regel), aber mit den vorab gepackten Geberinnen-Daten
         int best = -1;
         int bestD = math::INT_MAX_;
-        int3 q0;
-        ForNeighbours(a.cell, q0);
-        int keys[27]; bool near[27];
-        for (int nb = 0; nb < 27; nb++)
-        {
-            int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
-            if (math::any(q < 0) || math::any(q >= crowdGrid.size)) { keys[nb] = -1; near[nb] = false; continue; }
-            keys[nb] = Key(q);
-            int3 lo = q * CrowdGrid::Cell, hi = lo + (CrowdGrid::Cell - 1);
-            int3 gap = math::max(int3(0), math::max(lo - a.cell, a.cell - hi));
-            near[nb] = !(math::cmax(gap) > p.contactCells);
-        }
+        int keys[27];
+        const int fields = NearKeys(a.cell, keys);
         const bool wantPrey = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite;
-        int seen[27]; int nSeen = 0;
-        for (int nb = 0; nb < 27; nb++)
+        for (int nb = 0; nb < fields; nb++)
         {
-            int key = keys[nb];
-            if (key < 0) continue;
-            bool dup = false;
-            for (int k = 0; k < nSeen; k++) if (seen[k] == key) { dup = true; break; }
-            if (dup) continue;
-            seen[nSeen++] = key;
-            bool any = false;
-            for (int o = nb; o < 27 && !any; o++) any = near[o] && keys[o] == key;
-            if (!any) continue;
+            const int key = keys[nb];
             for (int k = cellStart[key]; k < cellStart[key + 1]; k++)
             {
                 const Donor& d = dn[k];
@@ -620,21 +613,17 @@ namespace AntSim
         float fillI = f.crop / Capacity(a);
         int best = -1;
         float bestFill = fillI - 0.3f;
-        int3 q0;
-        ForNeighbours(a.cell, q0);
-        stamp++;
-        for (int nb = 0; nb < 27; nb++)
+        int keys[27];
+        const int fields = NearKeys(a.cell, keys);
+        for (int nb = 0; nb < fields; nb++)
         {
-            int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
-            if (math::any(q < 0) || math::any(q >= crowdGrid.size)) continue;
-            int key = Key(q);
-            if (visit[key] == stamp) continue; // derselbe Tabellen-Platz schon durchsucht (Hash-Kollision)
-            visit[key] = stamp;
+            const int key = keys[nb];
             for (int k = cellStart[key]; k < cellStart[key + 1]; k++)
             {
                 int j = cellItems[k];
                 if (j == i) continue;
-                if (math::cmax(math::abs(ants[j].cell - a.cell)) > p.contactCells) continue; // wie in Reach: zu weit (vorgezogen, spart die übrigen Prüfungen)
+                if (packed != nullptr ? packed[k].open == 0 || math::cmax(math::abs(packed[k].cell - a.cell)) > p.contactCells
+                                      : math::cmax(math::abs(ants[j].cell - a.cell)) > p.contactCells) continue; // wie in Reach: zu weit (vorgezogen, spart die übrigen Prüfungen)
                 Ant o = ants[j];
                 AntFood g = food[j];
                 if (!Free(j, g, o)) continue;
@@ -668,16 +657,11 @@ namespace AntSim
         if (f.rng.NextFloat() >= p.larvaFeedRate * interval) { food[i] = f; return false; }
         int best = -1;
         float bestFood = 0.6f; // nur Larven füttern, die unter 60 % satt sind
-        int3 q0;
-        ForNeighbours(a.cell, q0);
-        stamp++;
-        for (int nb = 0; nb < 27; nb++)
+        int keys[27];
+        const int fields = NearKeys(a.cell, keys);
+        for (int nb = 0; nb < fields; nb++)
         {
-            int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
-            if (math::any(q < 0) || math::any(q >= crowdGrid.size)) continue;
-            int key = Key(q);
-            if (visit[key] == stamp) continue; // derselbe Tabellen-Platz schon durchsucht (Hash-Kollision)
-            visit[key] = stamp;
+            const int key = keys[nb];
             for (int k = larvaStart[key]; k < larvaStart[key + 1]; k++)
             {
                 int b = larvaItems[k];
@@ -715,22 +699,18 @@ namespace AntSim
     {
         AntFood f = food[i];
         if (f.rng.NextFloat() >= p.groomRate * interval) { food[i] = f; return; }
-        int3 q0;
-        ForNeighbours(a.cell, q0);
-        stamp++;
         int best = -1, bestD = math::INT_MAX_;
-        for (int nb = 0; nb < 27; nb++)
+        int keys[27];
+        const int fields = NearKeys(a.cell, keys);
+        for (int nb = 0; nb < fields; nb++)
         {
-            int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
-            if (math::any(q < 0) || math::any(q >= crowdGrid.size)) continue;
-            int key = Key(q);
-            if (visit[key] == stamp) continue; // derselbe Tabellen-Platz schon durchsucht (Hash-Kollision)
-            visit[key] = stamp;
+            const int key = keys[nb];
             for (int k = cellStart[key]; k < cellStart[key + 1]; k++)
             {
                 int j = cellItems[k];
                 if (j == i) continue;
-                if (math::cmax(math::abs(ants[j].cell - a.cell)) > p.contactCells) continue; // wie in Reach: zu weit (vorgezogen, spart die übrigen Prüfungen)
+                if (packed != nullptr ? packed[k].open == 0 || math::cmax(math::abs(packed[k].cell - a.cell)) > p.contactCells
+                                      : math::cmax(math::abs(ants[j].cell - a.cell)) > p.contactCells) continue; // wie in Reach: zu weit (vorgezogen, spart die übrigen Prüfungen)
                 Ant o = ants[j];
                 if (food[j].role != FoodRole::None || !Free(j, food[j], o)) continue;
                 if (o.state != AntState::Rest && o.state != AntState::Queen && gait[j].mode != GaitMode::Stop) continue;
@@ -802,11 +782,12 @@ namespace AntSim
         tick = 0;
     }
 
-    void Nutrition::ScheduleTick(float dt, NativeArray<AntGait> gait, AntSystem* colony, SoilSystem* soil)
+    void Nutrition::ScheduleTick(float dt, NativeArray<AntGait> gait, AntSystem* colony, SoilSystem* soil, const Jobs::Tasks& beside)
     {
-        if (fp.enabled == 0) return;
+        if (fp.enabled == 0) { for (const auto& task : beside) task(); return; }
         tick++;
         NutritionJob job;
+        job.beside = &beside;
         job.p = fp; job.dt = dt; job.tick = tick; job.pairEvery = 5; job.mask = mask; job.grid = soil->Grid; job.crowdGrid = colony->CrowdGrid;
         job.ants = colony->Ants; job.brood = colony->BroodItems; job.gait = gait; job.heightMap = soil->HeightMap; job.initialHeight = soil->InitialHeight;
         job.food = Food; job.larvaFood = LarvaFood; job.sources = Sources; job.sourceTimer = sourceTimer; job.stats = Stats;
@@ -858,6 +839,7 @@ namespace AntSim
         if (begHint.IsCreated()) begHint.Dispose();
         if (stampRef.IsCreated()) stampRef.Dispose();
         if (tender.IsCreated()) tender.Dispose();
+        if (LarvaRest.IsCreated()) LarvaRest.Dispose();
     }
 
     void Nutrition::RefreshParams() { if (Settings) fp = FoodParams::From(Settings); }

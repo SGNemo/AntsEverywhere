@@ -391,7 +391,7 @@ namespace AntSim
     void Habitat::PoseInsects(const SoilSdf& sdf, float dt)
     {
         if (!On) return;
-        InsectTime += dt;
+        InsectTime = AntMotion::ShowTime(insectClock, dt);
         PoseBeetle(dt);
         const float c = Grid.cell;
         for (int i = 0; i < PreyItems.Length(); i++)

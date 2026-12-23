@@ -267,6 +267,7 @@ namespace AntSim
         Beetle Ladybird;                      // Marienkäfer an der Pflanze
         BeetleBody LadybirdBody;              // [nicht speichern] ... nur Darstellung
         float InsectTime = 0;                 // [nicht speichern] s Anzeigezeit (kleine Bewegungen)
+        double insectClock = 0;               // [nicht speichern] siehe AntMotion::ShowTime
         float PreyWanted = 1.0f;              // 0..1 Eiweißhunger der Kolonie (setzt Foraging)
         std::vector<DecoItem> Deco;           // Steine, Rinden und Zweige (decoOn), fest gesetzt
         std::vector<DecoBody> DecoBodies;     // dieselben als Abstandsfeld für die Körper der Ameisen

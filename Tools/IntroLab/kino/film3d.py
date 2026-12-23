@@ -66,7 +66,13 @@ if EINST in (0, 3, 4):                            # scharf auf Kopf und Brust de
     _w = np.nan_to_num(np.clip((_a * math.tan(math.radians(K[0]["fov"]) * .5) * 1.1 - _n) / 1.0, 0, 1)) * (np.nan_to_num(_a) > 1)
     if len(_w) > 60:
         _w = np.convolve(np.pad(_w, 24, mode="edge"), np.ones(49) / 49, "valid")
-    FOK = FOK * (1 - _w) + np.nan_to_num(_a) * _w
+    if EINST == 0:                               # davor liegt der gedachte Zielpunkt unter der Erde, das ganze Bild wäre unscharf: auf die Tiere am Boden scharf stellen
+        _x, _y = [0, 20, 48, 77, 90], [7.4, 7.2, 6.9, 6.25, 6.4]
+        _s = np.clip((ZF - 90) / 35, 0, 1); _s = _s * _s * (3 - 2 * _s)
+        FOK = FOK * (1 - _w) + np.nan_to_num(_a) * _w
+        FOK = np.interp(ZF, _x, _y) * (1 - _s) + FOK * _s
+    else:
+        FOK = FOK * (1 - _w) + np.nan_to_num(_a) * _w
 # Bildausschnitt: Makro-Nähe wie in einem Trailer. Sobald die Jungkönigin im Bild ist, rückt die lange Brennweite heran und die Kamera führt sie.
 FOV = math.radians(K[0]["fov"])
 _k = np.array([k["tiere"]["1"][8:17] if "1" in k["tiere"] else [np.nan] * 9 for k in K]).reshape(-1, 3, 3)

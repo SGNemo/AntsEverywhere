@@ -30,7 +30,18 @@ namespace AntSim
         return Span(g, cells, c, float3(-flat.z, 0.0f, flat.x));
     }
 
-    void Encounters::Tick(float dt, float hold, const GridInfo& grid, const CrowdGrid& cg, const NativeArray<Ant>& ants, const NativeArray<AntGait>& gait,
+    void Encounters::Collect(const NativeArray<Ant>& ants, const NativeArray<AntGait>& gait)
+    {
+        moving.clear();
+        for (int i = 0; i < ants.Length(); i++)
+        {
+            if (gait[i].mode != GaitMode::Walk) continue;
+            const byte state = ants[i].state;
+            if (state != AntState::Unborn && state != AntState::Queen && state != AntState::Rest) moving.push_back(i);
+        }
+    }
+
+    void Encounters::Tick(float dt, float hold, const GridInfo& grid, const CrowdGrid& cg, const NativeArray<Ant>& ants,
                           const NativeArray<AntFood>& food, const NativeArray<byte>& cells, const NativeArray<int>& heightMap, const NativeArray<int>& initialHeight, uint seed)
     {
         const int n = ants.Length();
@@ -38,12 +49,12 @@ namespace AntSim
         {
             Hold.assign((size_t)n, 0.0f);
             Last none;
-            for (int k = 0; k < Slots; k++) { none.who[k] = -1; none.at[k] = -1e9f; }
+            for (int k = 0; k < Slots; k++) { none.who[k] = -1; none.at[k] = -1e9; }
             last.assign((size_t)n, none);
         }
         if ((int)head.size() != cg.Count()) { head.assign((size_t)cg.Count(), -1); busy.assign((size_t)cg.Count() / 64 + 1, 0); used.clear(); }
         next.resize((size_t)n, -1); // wird je Tick neu gefüllt
-        now += dt;
+        now += (double)dt;
         tick++;
         for (int i = 0; i < n; i++) Hold[(size_t)i] = math::max(0.0f, Hold[(size_t)i] - dt);
         if (hold <= 0.0f) return;
@@ -52,11 +63,10 @@ namespace AntSim
         for (int k : used) { head[(size_t)k] = -1; busy[(size_t)k / 64] = 0; }
         used.clear();
         walkers.clear();
-        for (int i = 0; i < n; i++)
+        for (int i : moving)
         {
-            if (gait[i].mode != GaitMode::Walk || Hold[(size_t)i] > 0.0f) continue;
+            if (Hold[(size_t)i] > 0.0f) continue;
             const Ant& a = ants[i];
-            if (a.state == AntState::Unborn || a.state == AntState::Queen || a.state == AntState::Rest) continue;
             walkers.push_back(i);
             if (food.Length() > i && food[i].role != FoodRole::None) continue;
             const int k = cg.Index(a.cell);
