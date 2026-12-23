@@ -125,7 +125,7 @@ struct FPlane : UEAny { using UEAny::UEAny; FPlane() {}  };
 struct UGameInstance : UEAny { using UEAny::UEAny; UGameInstance() {}  };
 struct ULocalPlayer : UEAny { using UEAny::UEAny; ULocalPlayer() {}  };
 struct UInputComponent : UEAny { using UEAny::UEAny; UInputComponent() {}  };
-struct FMinimalViewInfo : UEAny { using UEAny::UEAny; FMinimalViewInfo() {}  };
+struct FMinimalViewInfo : UEAny { using UEAny::UEAny; FMinimalViewInfo() {} float FOV = 0; };
 struct APlayerCameraManager : UEAny { using UEAny::UEAny; APlayerCameraManager() {}  };
 struct FSlateApplication : UEAny { using UEAny::UEAny; FSlateApplication() {}  };
 struct FTSTicker : UEAny { using UEAny::UEAny; FTSTicker() {}  };
