@@ -100,13 +100,13 @@ if (nah > 0.01)
 RELIEF
 // nach Makrofotos: warm schwarzbraun, stellenweise rotbraun durchscheinend; Beine und Fühler bernsteinbraun, an den Rändern heller
 float3 body = lerp(float3(0.0105, 0.0066, 0.0044), float3(0.034, 0.0165, 0.0080), saturate(gross * 2.0 - 0.75) * 0.6);
-float3 limb = float3(0.080, 0.036, 0.0145) * lerp(0.55, 1.25, gross) * (1.0 + 0.9 * Fr);
+float3 limb = float3(0.056, 0.0285, 0.0140) * lerp(0.55, 1.25, gross) * (1.0 - 0.25 * VR) * (1.0 + 0.9 * Fr);
 float3 c = lerp(body, limb, VA);
-c = lerp(c, float3(0.070, 0.038, 0.019), VR * VR * VR * 0.5); // dünner, heller Plattenrand und Gelenke
+c = lerp(c, float3(0.070, 0.038, 0.019), VR * VR * VR * 0.5 * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
 c *= 0.85 + 0.3 * D2;                                     // kleine Unterschiede zwischen den Tieren
 float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), VA);
 c = lerp(c, callow * lerp(0.75, 1.15, gross), smoothstep(0.0, 1.0, D0)); // frisch geschlüpft: hell graubraun, dunkelt nach
-c = lerp(c, float3(0.066, 0.042, 0.024), VR * VR * smoothstep(0.55, 1.0, D1)); // gedehnte Gelenkhaut bei vollem Kropf: dünn und bräunlich, keine Wespe
+c = lerp(c, float3(0.066, 0.042, 0.024), VR * VR * smoothstep(0.55, 1.0, D1) * (1.0 - bein)); // gedehnte Gelenkhaut bei vollem Kropf: dünn und bräunlich, keine Wespe
 c = lerp(c, lerp(float3(0.010, 0.007, 0.006), float3(0.030, 0.019, 0.014), gross), auge); // Facettenaugen
 c = lerp(c, float3(0.20, 0.142, 0.078), haar);            // Borsten und Flaum: goldbraun
 // Art des Tieres (D3): 1 Königin, 2 Männchen (noch dunkler, matter), 3 fremde Ameise (leicht rötlich-grau)
@@ -117,8 +117,8 @@ c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - auge));
 float frei = (1.0 - auge) * (1.0 - haar), flaum = lerp(0.30 * dicht, strich, nah) * frei;
 c = lerp(c, max(c * 1.4, float3(0.078, 0.057, 0.035) * lerp(1.0, 1.9, VA)), flaum * lerp(0.42, 0.85, Fr) * (1.0 - 0.5 * D0));
 // Staub in Nähten und Falten, fleckig
-float staub = saturate(VR * 1.2) * saturate(gross * 2.2 - 0.8) * frei;
-c = lerp(c, float3(0.13, 0.105, 0.075), staub * 0.35);
+float staub = saturate(VR * 1.2) * saturate(gross * 2.2 - 0.8) * frei * (1.0 - bein);
+c = lerp(c, float3(0.070, 0.054, 0.037), staub * 0.35);
 Rough = lerp(0.22 + 0.36 * gross, 0.16, auge);
 Rough = lerp(Rough, 0.50, flaum * nah);
 Rough = lerp(Rough, 0.80, staub);
@@ -376,7 +376,7 @@ WING_HLSL = r"""
 float fern = smoothstep(0.6, 2.2, fwidth(U.x) * VR), klein = smoothstep(0.02, 0.10, fwidth(U.y));
 float ader = VR * (1.0 - fern);
 float3 c = lerp(float3(0.17, 0.145, 0.112), float3(0.085, 0.046, 0.019), ader);
-Opac = lerp(lerp(0.15, 0.26, klein), 0.62, ader) * (1.0 - D1);
+Opac = lerp(lerp(0.19, 0.27, klein), 0.48, ader) * (1.0 - D1);
 Rau = 0.4;
 Spec = 0.25;
 // D0 > 0: eine von vielen dünnen Lagen eines schlagenden Flügels (Schleier), D0 = Deckkraft. Weiche Ränder, keine Adern, kein Glanz
