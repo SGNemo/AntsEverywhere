@@ -4,6 +4,7 @@ Vorher: backen.py (Formen, Texturen), build/dekoszene out [Stunden]. Licht und Z
 import json
 import math
 import os
+import re
 import sys
 
 import bpy
@@ -141,6 +142,33 @@ def stein_mat(key, fest=False):
     return m.m
 
 
+def natur(m, key, col, tint):
+    """Wie FARBE_HLSL in ae_deko.py, mit denselben Zahlen (TINT)."""
+    quelle = open(os.path.join(ROH, "..", "Content", "Python", "ae_deko.py"), encoding="utf-8").read()
+    dunkel, hell, satt, welk = eval(re.search(r"^TINT = (\{.*?^\})", quelle, re.S | re.M).group(1))[key]
+    pos = m.n("ShaderNodeNewGeometry").outputs["Position"]
+
+    def wolke(groesse):
+        x = m.n("ShaderNodeTexNoise")
+        m.link(pos, x.inputs[0])
+        x.inputs[2].default_value, x.inputs[3].default_value = groesse, 1.5
+        return x.outputs[0]
+
+    def bereich(x, a, b):
+        r = m.n("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+        m.link(x, r.inputs[0])
+        r.inputs[1].default_value, r.inputs[2].default_value = a, b
+        return r.outputs[0]
+    bw = m.n("ShaderNodeRGBToBW")
+    m.link(col, bw.inputs[0])
+    wo = m.math("ADD", m.math("MULTIPLY", tint, 0.5), m.math("MULTIPLY", m.math("SUBTRACT", wolke(0.45), 0.5), 2.2))
+    cl = m.n("ShaderNodeClamp")
+    m.link(m.math("ADD", wo, 0.25), cl.inputs[0])
+    c = m.mix("MULTIPLY", 1.0, m.mix("MIX", satt, bw.outputs[0], col), m.mix("MIX", cl.outputs[0], dunkel, hell))
+    fleck = bereich(m.math("ADD", m.math("MULTIPLY", wolke(2.1), 0.7), m.math("MULTIPLY", tint, 0.3)), 0.56, 0.78)
+    return m.mix("MIX", m.math("MULTIPLY", fleck, welk), c, m.mix("MULTIPLY", 1.0, bw.outputs[0], (1.25, 0.86, 0.42)))
+
+
 def deko_mat(key):
     if key in ("krume", "steine", "felsen"):
         return stein_mat(key)
@@ -153,11 +181,8 @@ def deko_mat(key):
     m.link(m.tex(p + "normal.jpg", True).outputs[0], nm.inputs[1])
     tint = m.n("ShaderNodeObjectInfo").outputs["Random"]
     leaf = key in ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
-    if key == "laub":
-        col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", tint, (0.50, 0.45, 0.42), (1.25, 1.10, 0.95)))
+    col = natur(m, key, col, tint)
     if key == "moos":
-        a = m.mix("MIX", tint, (0.40, 0.66, 0.34), (1.30, 1.45, 0.62))
-        col = m.mix("MULTIPLY", 1.0, col, a)
         h = m.n("ShaderNodeTexCoord").outputs["Object"]
         sx = m.n("ShaderNodeSeparateXYZ")
         m.link(h, sx.inputs[0])
@@ -166,9 +191,6 @@ def deko_mat(key):
         for i, v in ((1, -0.05), (2, 0.4), (3, 0.35), (4, 1.0)):
             dark.inputs[i].default_value = v
         col = m.mix("MULTIPLY", 1.0, col, dark.outputs[0])
-    elif not leaf:
-        a = m.mix("MIX", tint, STONE[key][0], STONE[key][1])
-        col = m.mix("MULTIPLY", 1.0, col, a)
     m.link(col, m.b.inputs["Base Color"])
     m.link(mask.outputs[1], m.b.inputs["Roughness"])
     m.link(nm.outputs[0], m.b.inputs["Normal"])
@@ -189,9 +211,6 @@ def deko_mat(key):
         m.link(mx.outputs[0], mx2.inputs[2])
         m.link(mx2.outputs[0], out.inputs[0])
     return m.m
-
-
-STONE = {"rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.6)), "zweig": ((0.6, 0.52, 0.45), (0.9, 0.8, 0.7)), "stiel": ((1, 1, 1), (1, 1, 1))}
 
 
 def soil_mat(name, crumb=False):
@@ -293,6 +312,27 @@ mats = {}
 LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
 
 
+def korn_mat():
+    """Wie KORN_HLSL in ae_deko.py: Sorte aus U, Helligkeit aus V."""
+    m = Mat("korn")
+    uv = m.n("ShaderNodeSeparateXYZ")
+    m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
+    farbe, rau = m.n("ShaderNodeValToRGB"), m.n("ShaderNodeValToRGB")
+    cs = ((0.40, 0.335, 0.25), (0.26, 0.165, 0.095), (0.075, 0.065, 0.058), (0.090, 0.058, 0.036), (0.30, 0.20, 0.105))
+    for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.30, 0.55, 0.45, 0.92, 0.75)])):
+        m.link(uv.outputs[0], ramp.inputs[0])
+        ramp.color_ramp.interpolation = "CONSTANT"
+        for _ in range(3):
+            ramp.color_ramp.elements.new(0.5)
+        for i, e in enumerate(ramp.color_ramp.elements):
+            e.position = max(0.0, i / 4 - 0.1)
+        for e, c in zip(ramp.color_ramp.elements, werte):
+            e.color = (*c, 1)
+    m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55)), m.b.inputs["Base Color"])
+    m.link(rau.outputs[0], m.b.inputs["Roughness"])
+    return m.m
+
+
 def pressed(me, mw):
     """Blätter, die ins Glas ragen, legen sich an die Scheibe (im Spiel macht das der Eckenversatz in M_Deko_*)."""
     c = np.c_[coords(me), np.ones(len(me.vertices))] @ np.array(mw).T
@@ -320,7 +360,7 @@ def coords(me):
 for q in S["inst"]:
     name, key = S["meshes"][q[0]]
     if key not in mats:
-        mats[key] = deko_mat(key)
+        mats[key] = korn_mat() if key == "korn" else deko_mat(key)
     up = Vector((q[4], q[6], q[5])).normalized()
     rot = Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(q[7], 4, "Z")
     me, mw = bpy.data.meshes["V_" + name], Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4)
@@ -435,6 +475,7 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "teller": ((-4.6, -5.4, 14.3), (-5.95, -2.1, 12.4), 45, 0.65),
     "rand": ((-13.5, -9.5, 15.5), (-8.6, -4.6, 12.2), 45, 0.75),
     "nutzer3": ((3.0, -3.0, 14.6), (3.9, 0.6, 12.4), 40, 0.6),
+    "boden": ((-5.2, -3.6, 14.2), (-3.3, -0.6, 11.6), 50, 0.8),
     "schale": ((4.4, -3.4, 14.2), (5.1, -1.7, 12.3), 40, 0.7),
     "wasser": ((7.0, 0.55, 14.2), (7.15, 2.8, 11.85), 42, 0.62),
     "schacht": ((-0.75, -9.0, 11.2), (-0.80, -6.0, 11.1), 90, 0.8),
