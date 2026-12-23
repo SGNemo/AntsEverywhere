@@ -102,7 +102,9 @@ namespace AntSim
         /// Dasselbe mit falschem Futter (diet = DietFactor).
         static float WorkerDeathPerDay(const YearSettings& s, float ageDays, bool forager, float diet);
         /// Faktor auf das Sterberisiko durch das Verhältnis Eiweiß zu Zucker (0,2 = bestes Futter).
-        static float DietFactor(float proteinToSugar);
+        static float DietFactor(const YearSettings& s, float proteinToSugar);
+        /// Bleibender Schaden durch falsches Futter: wächst, solange diet (= DietFactor) über 1 liegt, und heilt nicht.
+        static void DietStrain(const YearSettings& s, float& strain, float diet, float days);
         /// Zusätzliches Risiko je Tag durch das Tagesmittel (Dauerhitze, zu kalte Winterruhe).
         static float ClimateDeathPerDay(float meanTemp);
         /// Dasselbe für eine laufende Ameise nach der Temperatur im Augenblick an ihrem Platz: im Mittel eines warmen Tages
@@ -156,7 +158,7 @@ namespace AntSim
     class ANTSIM_API ColonyBalance
     {
     public:
-        struct Worker { float age = 0.0f; float size = 1.0f; bool forager = false; int id = 0; }; // id: Nummer in der laufenden Welt, 0 = neu
+        struct Worker { float age = 0.0f; float size = 1.0f; bool forager = false; int id = 0; float strain = 0.0f; }; // id: Nummer in der laufenden Welt, 0 = neu
         struct Item { byte stage = 0; BroodBio bio; int id = 0; }; // id: Nummer in der laufenden Welt + 1, 0 = neu
 
         YearSettings S;
@@ -230,6 +232,7 @@ namespace AntSim
         double YearDay0 = 0.0;           // absoluter Tag beim Start (Tag 0 = 1. Januar im Jahr des Hochzeitsflugs)
         float TempOffset = 0.0f;         // so viel kälter als im Sommer ist es gerade (°C, <= 0): Kalender des Halters
         bool Hibernating = false;        // Winterruhe: kein Sammeln, kein Graben
+        float DietNow = 1.0f;            // DietFactor des Futters, von dem sie gerade leben (ohne Glättung)
         float DietRatio = 0.2f;          // Eiweiß zu Zucker im Futter der Arbeiterinnen (gleitendes Mittel)
         float Fertility = 1.0f;
         Rivals Others;                   // Mitgründerinnen; gezeichnet als Sexuals mit state Founder/Fight

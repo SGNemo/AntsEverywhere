@@ -206,12 +206,20 @@ namespace AntSim
         return inside * diet + (forager ? AgeDeathPerDay(s, age, true) - inside : 0.0f);
     }
 
-    float YearRules::DietFactor(float ratio)
+    float YearRules::DietFactor(const YearSettings& s, float ratio)
     {
         // 1:5 ist das beste Futter, 5:1 verkürzt das Leben auf rund ein Zehntel (Dussutour & Simpson 2012); dazwischen geometrisch (Annahme).
-        // Faktor 25 auf das Sterberisiko, weil im normalen Leben erst das Altern nach 300 Tagen das Ende bringt.
+        // dietDeath ist größer als 10, weil im normalen Leben erst das Altern nach 300 Tagen das Ende bringt.
         float u = math::saturate(math::log(math::max(ratio, 0.2f) / 0.2f) / math::log(25.0f));
-        return math::pow(25.0f, u);
+        return math::pow(math::max(1.0f, s.dietDeath), u);
+    }
+
+    void YearRules::DietStrain(const YearSettings& s, float& strain, float diet, float days)
+    {
+        // Schon ein Tag mit 5:1 kostet mindestens 20 % der Lebenszeit, auch wenn es danach wieder gutes Futter gibt (Dussutour & Simpson 2012)
+        if (diet <= 1.0f || strain >= s.dietStrainMax) return;
+        float u = math::log(diet) / math::log(math::max(1.01f, s.dietDeath));
+        strain += (s.dietStrainMax - strain) * (1.0f - math::exp(-u * s.dietStrain * days / math::max(0.01f, s.dietStrainMax)));
     }
 
     float YearRules::ClimateDeathPerDay(float t)
@@ -476,7 +484,8 @@ namespace AntSim
             Worker& w = Workers[k];
             w.age += dt;
             if (!w.forager && w.age > 60.0f && Rng.NextFloat() < 0.005f * dt) w.forager = true; // wechselt nach und nach in den Außendienst
-            float r = YearRules::WorkerDeathPerDay(S, w.age, w.forager && !winter, DietFactor) + climate;
+            YearRules::DietStrain(S, w.strain, DietFactor, dt);
+            float r = YearRules::WorkerDeathPerDay(S, w.age, w.forager && !winter, DietFactor + w.strain) + climate;
             // Hunger: Sammlerinnen nach rund 10 Tagen, Innendienst nach rund 100 (Dussutour 2016)
             float limit = w.forager ? 10.0f : 100.0f;
             if (StarveDays > 0.8f * limit) r += (StarveDays - 0.8f * limit) / (0.02f * limit * limit);
@@ -519,7 +528,7 @@ namespace AntSim
         Daughters.clear();
         Clock = SeasonClock{};
         Others = Rivals{};
-        DietRatio = 0.2f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
+        DietRatio = 0.2f; DietNow = 1.0f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
         EggsLaid = EggsEaten = FlownGynes = FlownMales = Skipped = NestDug = NestPlaced = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
         int n = w.Ants.BroodItems.Length();
         Brood = NativeArray<BroodBio>(math::max(1, n));
@@ -806,11 +815,13 @@ namespace AntSim
         int alive = 0;
         for (int i = 1; i <= slots; i++) if (ants[i].state != AntState::Unborn) alive++;
         UpdateDiet(w, days);
+        const float diet = YearRules::DietFactor(s, DietRatio);
         for (int i = 1; i <= slots; i++)
         {
             Ant a = ants[i];
             if (a.state == AntState::Unborn || w.Bio[i].alive == 0) continue;
             if (!s.colonyCanDie && alive <= 5) break;
+            YearRules::DietStrain(s, w.Bio[i].strain, DietNow, days);
             const AntBio& bio = w.Bio[i];
             int* cause = nullptr;
             int* const causes[5] = { &DeadAge, &DeadClimate, &DeadHunger, &DeadThirst, nullptr };
@@ -821,7 +832,7 @@ namespace AntSim
             else
             {
                 bool forager = a.state == AntState::Forage || Forager(w, i);
-                float ageRisk = YearRules::WorkerDeathPerDay(s, bio.ageDays, forager && !Hibernating, YearRules::DietFactor(DietRatio));
+                float ageRisk = YearRules::WorkerDeathPerDay(s, bio.ageDays, forager && !Hibernating, diet + bio.strain);
                 float here = w.Habitat.TemperatureAt(w, a.cell);
                 float shock = YearRules::ClimateDeathAt(here) * days + YearRules::ShockDeathPerHour(here, accl) * hours;
                 float u = rng.NextFloat();
@@ -1241,6 +1252,7 @@ namespace AntSim
             }
             if (n > 0 && protein / (float)n > 0.02f) want = 0.2f + 4.8f * (1.0f - math::saturate(sugar / (float)n / 0.2f));
         }
+        DietNow = YearRules::DietFactor(w.Ants.Settings->year, want);
         DietRatio += (want - DietRatio) * (1.0f - math::exp(-days / 3.0f));
     }
 
@@ -1327,7 +1339,7 @@ namespace AntSim
         if (sugar) return;
         // Nur Eiweiß: davon leben sie, aber das falsche Verhältnis kostet Leben (wie UpdateDiet). Gar nichts: Fettreserven
         c.Sugar = protein ? 0.3f : 0.0f;
-        c.DietFactor = protein ? YearRules::DietFactor(5.0f) : 1.0f;
+        c.DietFactor = protein ? YearRules::DietFactor(c.S, 5.0f) : 1.0f;
     }
 
     ColonyBalance ColonyYear::ToBalance(SimWorld& w)
@@ -1345,7 +1357,7 @@ namespace AntSim
         {
             if (w.Ants.Ants[i].state == AntState::Unborn) continue;
             ColonyBalance::Worker x;
-            x.id = i; x.age = w.Bio[i].ageDays; x.size = w.Ants.Ants[i].size; x.forager = Forager(w, i);
+            x.id = i; x.age = w.Bio[i].ageDays; x.size = w.Ants.Ants[i].size; x.forager = Forager(w, i); x.strain = w.Bio[i].strain;
             c.Workers.push_back(x);
         }
         for (int b = 0; b < w.Ants.BroodItems.Length(); b++)
@@ -1380,7 +1392,7 @@ namespace AntSim
             if (x.id > 0 && !start)
             {
                 keep[(size_t)x.id] = 1;
-                AntBio b = w.Bio[x.id]; b.ageDays = x.age; w.Bio[x.id] = b;
+                AntBio b = w.Bio[x.id]; b.ageDays = x.age; b.strain = x.strain; w.Bio[x.id] = b;
             }
         for (int i = 1; i < w.Ants.Ants.Length(); i++)
         {
