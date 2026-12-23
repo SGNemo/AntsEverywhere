@@ -1345,6 +1345,18 @@ namespace AntSim
                             {
                                 int nx = grid.Index(next);
                                 if (!soil.IsAir(next)) exitMark[nx] = (byte)((mark & 31) | ((up ? rem : rem - 1) << 5));
+                                // Schräg nach unten hat die nächste Zelle oft noch keine freie Fläche, dann käme niemand heran und der
+                                // Schacht bliebe stecken: die Zellen dazwischen mit vorzeichnen (ohne Fortsetzung).
+                                if (!up && dir.y < 0 && (dir.x != 0 || dir.z != 0))
+                                {
+                                    int3 step = dugCell + int3(0, dir.y, 0);
+                                    for (int h = 0; h < (dir.x != 0 && dir.z != 0 ? 2 : 1); h++)
+                                    {
+                                        if (grid.InBounds(step) && soil.cells[grid.Index(step)] == CellType::Soil && exitMark[grid.Index(step)] == 0)
+                                            exitMark[grid.Index(step)] = (byte)(mark & 31);
+                                        step.x += dir.x;
+                                    }
+                                }
                             }
                         }
                     }
