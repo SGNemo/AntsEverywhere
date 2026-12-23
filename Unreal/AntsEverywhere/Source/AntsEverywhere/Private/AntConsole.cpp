@@ -215,6 +215,16 @@ namespace
 			UE_LOG(LogAnt, Display, TEXT("\n%s"), *Sound->Status());
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdHelp(
+		TEXT("ant.hilfe"), TEXT("ant.hilfe: Übersicht der Tasten auf/zu; ant.hilfe an|aus|neu: Hinweise beim Spielen anschalten, abschalten, von vorn zeigen"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntPlayerController* PC = FindPC(W);
+			if (!PC) return;
+			if (Args.Num() == 0) PC->bShowHelp = !PC->bShowHelp;
+			else if (Args[0] == TEXT("neu")) PC->RepeatHints();
+			else PC->SetHints(Args[0] == TEXT("an"));
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdStatus(
 		TEXT("ant.status"), TEXT("Kennzahlen der Kolonie ins Log schreiben"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
