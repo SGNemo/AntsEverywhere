@@ -74,6 +74,18 @@ namespace AntSim
         byte swing = 0;  // 1 = in der Luft (Gang), 2 = schneller Nachsetz-Schritt
         byte init = 0;
         float t = 0;     // Fortschritt des Nachsetz-Schritts 0..1
+        float pace = 1;  // Dauer dieses Schritts gegen den Durchschnitt
+        uint steps = 0;  // so viele Schritte schon (jeder fällt etwas anders aus)
+    };
+
+    /// Zustand eines Fühlers: die vier Winkel laufen ihrem Ziel weich nach, kein Umschalten zwischen Haltungen.
+    struct FeelerState
+    {
+        float4 ang;      // Schaft Gier/Nick, Geißel Gier/Nick (rad)
+        float4 vel;      // rad/s
+        float3 touch;    // um so viel ist die Spitze durch Boden und Wände versetzt (weich)
+        float clock = 0; // eigene Uhr (Schwingungen), jeder Fühler hat sein Tempo
+        byte init = 0;
     };
 
     struct ANTSIM_API RigJob
@@ -89,6 +101,7 @@ namespace AntSim
         /// 1 = diese Ameise bekommt Beine und Fühler (nah an der Kamera), 0 = überspringen.
         NativeArray<byte> detail;
         NativeArray<LegState> legs;   // 6 je Ameise
+        NativeArray<FeelerState> feelers; // 2 je Ameise
         NativeArray<float3> joints;   // JointsPerAnt je Ameise
 
         void Execute(int i);
@@ -107,6 +120,7 @@ namespace AntSim
     {
     public:
         NativeArray<LegState> Legs;
+        NativeArray<FeelerState> Feelers;
         NativeArray<float3> Joints;
         NativeArray<byte> Detail;
         float Duty = 0.6f;

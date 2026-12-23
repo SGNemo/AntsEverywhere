@@ -293,6 +293,7 @@ namespace AntSim
             bodies[i] = b;
             return;
         }
+        BodyLifeJob::Remove(b);
         AntGait g = gait[i];
         GridInfo grid = field.grid;
         float s = a.size > 0.0f ? a.size : 1.0f;
@@ -321,6 +322,7 @@ namespace AntSim
         {
             logical = b.logA = b.logB = raw;
             b.logT = Tick;
+            b.pace = float3::zero();
             float3 n0;
             field.Distance(logical, n0);
             b.up = n0;
@@ -419,6 +421,7 @@ namespace AntSim
         float3 toAim = aim - b.thorax;
         toAim -= up * math::dot(toAim, up) * 0.7f; // vorwiegend in der Lauffläche
         float dist = math::length(toAim);
+        float3 pace = float3::zero(); // gewollte Geschwindigkeit
         if (!social && (walking || dist > 0.12f * s))
         {
             float3 want = dist > 1e-5f ? toAim / dist : heading;
@@ -431,8 +434,11 @@ namespace AntSim
             v = math::min(v, dist / math::max(dt, 1e-4f));
             // nicht seitwärts schieben: Bewegung entlang der Körperachse, Rest nur langsam
             float along = math::max(0.0f, math::dot(want, heading));
-            b.thorax += heading * v * dt * along + want * v * dt * (1.0f - along) * 0.3f;
+            pace = heading * v * along + want * v * (1.0f - along) * 0.3f;
         }
+        // Masse: Tempo und Richtung ändern sich weich, auch beim Anhalten (rollt etwa 0,1 s aus)
+        b.pace = math::lerp(b.pace, pace, 1.0f - math::exp(-20.0f * dt));
+        if (!social) b.thorax += b.pace * dt;
         b.heading = heading;
 
         // ---- Hals: Kopf schwenkt im Stopp und bei Begegnungen, nicht der ganze Körper -------------------
@@ -467,9 +473,11 @@ namespace AntSim
         else if (b.hungry != 0 && !walking) pitch += 0.12f;                              // Hungrige heben den Kopf (Betteln)
         float3 headDir = math::normalizesafe(heading * math::cos(b.neck) + side * math::sin(b.neck), heading);
         headDir = math::normalizesafe(headDir * math::cos(pitch) + up * math::sin(pitch), headDir);
+        const float3 headWas = math::normalizesafe(b.head - oldThorax, headDir);
         b.head = b.thorax + headDir * dHT;
 
         // ---- Hinterleib: am Stielchen, höchstens 25° abgeknickt ------------------------------------------
+        const float3 gasterWas = math::normalizesafe(b.gaster - oldThorax, -heading);
         float3 dirG = math::normalizesafe(b.thorax - b.gaster, heading);
         float cosA = math::dot(dirG, heading);
         if (cosA < math::cos(PetioleLimit))
@@ -483,8 +491,11 @@ namespace AntSim
         float3 nT, nH, nG;
         float distT, unusedH, unusedG;
         b.thorax = Surface(b.thorax, ride, nT, distT);
-        b.head = Surface(b.head, ride * 1.3f, nH, unusedH);       // vorne leicht angehoben (Formica ~20°)
-        b.gaster = Surface(b.gaster, ride * 1.05f, nG, unusedG);
+        b.head = Surface(b.head, ride * 1.3f, nH, unusedH, true); // vorne leicht angehoben (Formica ~20°)
+        // Der Kopf wird jedes Bild neu aus der Laufrichtung gesetzt: seine Richtung läuft weich nach
+        b.head = b.thorax + math::normalizesafe(math::lerp(headWas, math::normalizesafe(b.head - b.thorax, headDir), 1.0f - math::exp(-20.0f * dt)), headDir) * dHT;
+        b.gaster = Surface(b.gaster, ride * 1.05f, nG, unusedG, true);
+        b.gaster = b.thorax + math::normalizesafe(math::lerp(gasterWas, math::normalizesafe(b.gaster - b.thorax, -dirG), 1.0f - math::exp(-20.0f * dt)), -dirG) * dTG;
         b.clearance = distT;
 
         // ---- Nachbarinnen wegschieben (Kopf, Brust, Hinterleib gegen alle drei der anderen) ---------------
@@ -585,19 +596,19 @@ namespace AntSim
         return math::normalizesafe(from * math::cos(maxAngle) + perp * math::sin(maxAngle), to);
     }
 
-    float3 BodyStepJob::Surface(float3 p, float ride, float3& n, float& dist)
+    float3 BodyStepJob::Surface(float3 p, float ride, float3& n, float& dist, bool hard)
     {
         dist = field.Distance(p, n);
         float cell = field.grid.cell;
         // weich einfedern (Beine federn Unebenheiten ab), aber nie tiefer als der Körper dick ist
-        const float soft = 1.0f - math::exp(-SurfaceRate * dt);
+        const float soft = hard ? 1.0f : 1.0f - math::exp(-SurfaceRate * dt);
         if (dist < ride)
         {
             const float deep = math::max(0.0f, 0.75f * ride - dist);
             p += n * (deep + (ride - dist - deep) * soft); // aus dem Boden
         }
         else if (dist < 2.4f * cell)
-            p -= n * math::min((dist - ride) * soft, 15.0f * dt * cell); // an die Oberfläche (Ameisen haften)
+            p -= n * math::min((dist - ride) * soft, hard ? 0.5f * cell : 15.0f * dt * cell); // an die Oberfläche (Ameisen haften)
         return p;
     }
 
@@ -835,7 +846,8 @@ namespace AntSim
     void BodySettleJob::Execute(int i)
     {
         AntBody b = bodies[i];
-        const AntBody& o = prev[i];
+        AntBody o = prev[i];
+        BodyLifeJob::Remove(o);
         const Ant& a = ants[i];
         if (a.state == AntState::Unborn || b.init == 0 || o.init == 0) return;
         float3 step = b.thorax - o.thorax;
@@ -850,8 +862,13 @@ namespace AntSim
         b.thorax = o.thorax + ahead + (step - ahead) * f;
         float3 h1 = math::normalizesafe(b.head - (o.thorax + step), b.heading), h0 = math::normalizesafe(o.head - o.thorax, h1);
         float3 g1 = math::normalizesafe(b.gaster - (o.thorax + step), -b.heading), g0 = math::normalizesafe(o.gaster - o.thorax, g1);
-        b.head = b.thorax + math::normalizesafe(math::lerp(h0, h1, f), h1) * (AntShape::HeadToThorax * s);
-        b.gaster = b.thorax + math::normalizesafe(math::lerp(g0, g1, f), g1) * (AntShape::ThoraxToGaster * s);
+        // Die Länge federt mit: Wer eingeklemmt sitzt, den drückt der Sand etwas zusammen. Streckte er sich jedes Bild ganz,
+        // schöbe der Sand ihn jedes Bild woandershin zurück.
+        const float dHT = AntShape::HeadToThorax * s, dTG = AntShape::ThoraxToGaster * s;
+        const float lH = math::lerp(math::min(dHT, math::distance(o.head, o.thorax)), dHT, f);
+        const float lG = math::lerp(math::min(dTG, math::distance(o.gaster, o.thorax)), dTG, f);
+        b.head = b.thorax + math::normalizesafe(math::lerp(h0, h1, f), h1) * lH;
+        b.gaster = b.thorax + math::normalizesafe(math::lerp(g0, g1, f), g1) * lG;
 
         // Nie im Sand stehen bleiben (wie am Ende der Kollision)
         bool queen = a.state == AntState::Queen;
@@ -1402,6 +1419,14 @@ namespace AntSim
         sj.prev = bodiesPrev;
         sj.bodies = Bodies;
         ScheduleParallel(sj, n, 64, "BodySettleJob");
+
+        BodyLifeJob life;
+        life.dt = dt;
+        life.time = bodyTime;
+        life.ants = colony->Ants;
+        life.tasks = colony->TaskState;
+        life.bodies = Bodies;
+        ScheduleParallel(life, n, 64, "BodyLifeJob");
     }
 
     void AntMotion::Dispose()
