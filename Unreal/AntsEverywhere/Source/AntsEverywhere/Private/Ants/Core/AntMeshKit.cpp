@@ -327,502 +327,93 @@ namespace AntVis
 
     // ------------------------------------------------------------------ Kopf
 
-    static void MK_HeadShape(MeshData& md, int detail, bool queen)
-    {
-        // Länge 0,092 cm (z −0,046 … +0,046), breiteste Stelle hinter den Augen, Hinterrand leicht eingebuchtet,
-        // flach gedrückt (Oberseite flacher als Unterseite), vorne Clypeus mit Mittelkiel.
-        static const std::vector<MK_Key> keys = {
-            // t, Halbbreite, Höhe oben, Höhe unten, Mitte y
-            {0.00f, 0.000f, 0.000f, 0.000f, 0.000f},
-            {0.03f, 0.026f, 0.018f, 0.020f, 0.000f},
-            {0.10f, 0.038f, 0.027f, 0.029f, 0.000f},
-            {0.25f, 0.0445f, 0.031f, 0.033f, 0.000f},
-            {0.45f, 0.0455f, 0.032f, 0.034f, 0.000f},
-            {0.65f, 0.0425f, 0.030f, 0.032f, -0.001f},
-            {0.82f, 0.0360f, 0.026f, 0.027f, -0.002f},
-            {0.93f, 0.0280f, 0.020f, 0.021f, -0.003f},
-            {0.98f, 0.0180f, 0.012f, 0.013f, -0.004f},
-            {1.00f, 0.000f, 0.000f, 0.000f, -0.004f},
-        };
-        const float L = 0.092f;
-        int rings = detail == 0 ? 40 : 14, segs = detail == 0 ? 40 : 14;
-        MK_Grid(md, rings, segs,
-            [&](float t, float a)
-            {
-                float hw = MK_Profile(keys, t, 0), ht = MK_Profile(keys, t, 1), hb = MK_Profile(keys, t, 2), cy = MK_Profile(keys, t, 3);
-                float ca = std::cos(a), sa = std::sin(a);
-                float x = hw * MK_SPow(ca, 2.0f / 2.25f);
-                float y = cy + (sa > 0.0f ? ht : hb) * MK_SPow(sa, 2.0f / 2.3f);
-                float z = -0.5f * L + L * t;
-                // Hinterrand eingebuchtet: Mitte hinten nach vorne gedrückt
-                float xr = hw > 1e-5f ? x / hw : 0.0f;
-                z += 0.009f * (1.0f - xr * xr) * MK_Smooth(0.22f, 0.0f, t);
-                // Clypeus: Wölbung vorne oben in der Mitte, mit feinem Kiel
-                float front = std::exp(-((t - 0.87f) / 0.07f) * ((t - 0.87f) / 0.07f));
-                if (sa > 0.0f) y += (0.004f * std::exp(-(x / 0.018f) * (x / 0.018f)) + 0.0012f * std::exp(-(x / 0.003f) * (x / 0.003f))) * front * sa;
-                // Fühlergruben: leichte Mulden seitlich vor den Augen
-                float pit = std::exp(-((t - 0.78f) / 0.05f) * ((t - 0.78f) / 0.05f)) * std::exp(-((std::fabs(x) - 0.020f) / 0.006f) * ((std::fabs(x) - 0.020f) / 0.006f));
-                if (sa > 0.2f) y -= 0.003f * pit;
-                return float3(x, y, z);
-            },
-            [&](float, float, float3) { return MK_Mask(0, 0, 0, 0); });
-
-        // Facettenaugen: flache Ovale seitlich, etwas vor der Mitte (L. niger: mittelgroß, ~0,2 mm)
-        for (int sd = -1; sd <= 1; sd += 2)
-        {
-            float3 c((float)sd * 0.0395f, 0.007f, 0.004f);
-            MK_Ellipsoid(md, c, float3(0.0072f, 0.0105f, 0.0140f), detail == 0 ? 12 : 6, detail == 0 ? 16 : 8, MK_Mask(0, 1, 0, 0),
-                         float3((float)sd * 0.25f, 0.0f, 1.0f), float3(0, 1, 0));
-        }
-        // Mundteile (Oberlippe, Taster als kleine Wülste) unten vorne
-        MK_Ellipsoid(md, float3(0.0f, -0.013f, 0.040f), float3(0.012f, 0.006f, 0.008f), 6, 10, MK_Mask(0, 0, 0, 1));
-        if (queen)
-        {
-            // drei Punktaugen (Ocellen) auf dem Scheitel
-            const float3 oc[3] = { float3(0.0f, 0.032f, -0.004f), float3(-0.006f, 0.0305f, -0.012f), float3(0.006f, 0.0305f, -0.012f) };
-            for (const float3& c : oc) MK_Ellipsoid(md, c, float3(0.0028f), 5, 8, MK_Mask(0, 1, 0, 0));
-        }
-        if (detail == 0)
-        {
-            // Borsten: einige auf dem Clypeus nach vorne, wenige auf dem Scheitel nach oben-hinten
-            for (int k = 0; k < 8; k++)
-            {
-                float x = -0.012f + 0.024f * MK_Hash01(11, k);
-                float3 root(x, 0.020f + 0.002f * MK_Hash01(12, k), 0.030f + 0.010f * MK_Hash01(13, k));
-                MK_Hair(md, root, float3(x * 4.0f, 0.6f, 1.0f), 0.006f + 0.003f * MK_Hash01(14, k), 0.0005f, 0.4f, float3(0, -1, 0));
-            }
-            for (int k = 0; k < 6; k++)
-            {
-                float x = -0.025f + 0.05f * MK_Hash01(21, k);
-                float3 root(x, 0.030f, -0.030f + 0.03f * MK_Hash01(22, k));
-                MK_Hair(md, root, float3(x * 3.0f, 1.0f, -0.4f), 0.006f + 0.003f * MK_Hash01(23, k), 0.0005f, 0.3f, float3(0, 0, -1));
-            }
-        }
-    }
-
     // ------------------------------------------------------------------ Brust (Mesosoma)
-
-    static void MK_Coxae(MeshData& md, int detail, float s)
-    {
-        // Hüften aller 6 Beine unter der Brust, bis zum Hüftgelenk aus RigLayout::Hip (dort beginnt der Oberschenkel)
-        for (int k = 0; k < AntSim::RigLayout::Legs; k++)
-        {
-            float3 hip = AntSim::RigLayout::Hip(k) * s;
-            float sd = (float)AntSim::RigLayout::Side(k);
-            int pair = AntSim::RigLayout::Pair(k);
-            float3 inner(sd * 0.007f * s, -0.006f * s, hip.z + (pair == 0 ? 0.006f : -0.002f) * s);
-            float3 outer = hip + float3(sd * 0.002f * s, -0.002f * s, 0.0f);
-            float r = (pair == 0 ? 0.0105f : 0.0085f) * s;
-            MK_Tube(md, detail == 0 ? 8 : 4, detail == 0 ? 10 : 6,
-                [&](float t) { return m::lerp(inner, outer, t); },
-                [&](float t) { float c = MK_Cap(t, 0.3f); return float2(r * c, r * 0.9f * c); },
-                MK_Mask(0, 0, 0, 1));
-        }
-    }
-
-    static void MK_MesosomaShape(MeshData& md, int detail)
-    {
-        // Länge 0,13 cm (z −0,060 … +0,070): vorne Pronotum (höchste, breiteste Stelle), Mesonotum, Einsattelung
-        // (Metanotum), Propodeum mit abfallender Rückseite. Ursprung = Brustpunkt der Simulation.
-        static const std::vector<MK_Key> keys = {
-            {0.00f, 0.000f, 0.000f, 0.000f, 0.004f},
-            {0.04f, 0.013f, 0.010f, 0.011f, 0.004f},
-            {0.12f, 0.0205f, 0.019f, 0.019f, 0.006f},
-            {0.25f, 0.0235f, 0.025f, 0.021f, 0.008f},
-            {0.40f, 0.0195f, 0.019f, 0.021f, 0.006f},
-            {0.52f, 0.0240f, 0.029f, 0.023f, 0.008f},
-            {0.68f, 0.0300f, 0.035f, 0.025f, 0.008f},
-            {0.82f, 0.0295f, 0.031f, 0.023f, 0.006f},
-            {0.92f, 0.0200f, 0.019f, 0.015f, 0.003f},
-            {0.98f, 0.0115f, 0.010f, 0.009f, 0.002f},
-            {1.00f, 0.000f, 0.000f, 0.000f, 0.002f},
-        };
-        const float z0 = -0.060f, L = 0.130f;
-        int rings = detail == 0 ? 44 : 14, segs = detail == 0 ? 36 : 12;
-        MK_Grid(md, rings, segs,
-            [&](float t, float a)
-            {
-                float hw = MK_Profile(keys, t, 0), ht = MK_Profile(keys, t, 1), hb = MK_Profile(keys, t, 2), cy = MK_Profile(keys, t, 3);
-                float ca = std::cos(a), sa = std::sin(a);
-                float x = hw * MK_SPow(ca, 2.0f / 2.4f);
-                float y = cy + (sa > 0.0f ? ht : hb) * MK_SPow(sa, 2.0f / 2.2f);
-                // Naht zwischen Pronotum und Mesonotum (feine Furche oben)
-                float suture = std::exp(-((t - 0.60f) / 0.015f) * ((t - 0.60f) / 0.015f));
-                if (sa > 0.3f) y -= 0.0015f * suture * sa;
-                return float3(x, y, z0 + L * t);
-            },
-            [&](float, float, float3) { return MK_Mask(0, 0, 0, 0); });
-        MK_Coxae(md, detail, 1.0f);
-        if (detail == 0)
-        {
-            // einige abstehende Borsten auf Pronotum und Mesonotum
-            for (int k = 0; k < 10; k++)
-            {
-                float t = 0.45f + 0.35f * MK_Hash01(31, k);
-                float x = (-0.016f + 0.032f * MK_Hash01(32, k));
-                float y = 0.008f + MK_Profile(keys, t, 1) * 0.95f;
-                MK_Hair(md, float3(x, y, z0 + L * t), float3(x * 3.0f, 1.0f, -0.25f), 0.007f + 0.004f * MK_Hash01(33, k), 0.0005f, 0.35f, float3(0, 0, -1));
-            }
-        }
-    }
 
     // ------------------------------------------------------------------ Stielchen
 
-    static void MK_PetioleShape(MeshData& md, int detail)
-    {
-        // Aufrechte Schuppe, von vorne breit, von der Seite dünn, Oberrand leicht ausgerandet; unten der Stiel,
-        // der Brust und Hinterleib verbindet. Ursprung: Mitte des Stiels.
-        static const std::vector<MK_Key> keys = {
-            {0.00f, 0.010f, 0.0080f, 0, 0},
-            {0.30f, 0.018f, 0.0070f, 0, 0},
-            {0.70f, 0.0215f, 0.0050f, 0, 0},
-            {0.90f, 0.0200f, 0.0040f, 0, 0},
-            {1.00f, 0.000f, 0.0000f, 0, 0},
-        };
-        const float y0 = -0.006f, H = 0.040f;
-        int rings = detail == 0 ? 20 : 8, segs = detail == 0 ? 20 : 10;
-        // Achse t = +y: Winkel von +z (vorne) nach +x, damit die Außenseite stimmt (Rechtssystem x, y, z → z, x, y)
-        MK_Grid(md, rings, segs,
-            [&](float t, float a)
-            {
-                float hw = MK_Profile(keys, t, 0), th = MK_Profile(keys, t, 1);
-                float x = hw * MK_SPow(std::sin(a), 2.0f / 2.2f);
-                float z = th * std::cos(a);
-                float y = y0 + H * t;
-                float xr = hw > 1e-5f ? x / hw : 0.0f;
-                y -= 0.004f * std::exp(-(xr * 2.2f) * (xr * 2.2f)) * MK_Smooth(0.75f, 1.0f, t);
-                z += 0.004f * t; // leicht nach vorne geneigt
-                return float3(x, y, z);
-            },
-            [&](float, float, float3) { return MK_Mask(0, 0, 0, 0); });
-        MK_Tube(md, detail == 0 ? 10 : 4, detail == 0 ? 10 : 6,
-            [&](float t) { return float3(0.0f, -0.010f, -0.017f + 0.034f * t); },
-            [&](float t) { float c = MK_Cap(t, 0.25f); return float2(0.0065f * c, 0.0055f * c); },
-            MK_Mask(0, 0, 0, 0));
-    }
-
     // ------------------------------------------------------------------ Hinterleib (Gaster)
 
-    static const float MK_GasterBounds[4] = { 0.80f, 0.60f, 0.41f, 0.24f }; // Plattengrenzen (t, 1 = vorne)
-
-    static void MK_GasterShape(MeshData& md, int detail, float lengthScale, float widthScale, float hairScale)
-    {
-        // Länge 0,186 cm (z −0,093 … +0,093), 5 Platten (Tergite), jede hinten etwas über die nächste geschoben.
-        static const std::vector<MK_Key> keys = {
-            {0.00f, 0.000f, 0.000f, 0.000f, -0.005f},
-            {0.04f, 0.012f, 0.010f, 0.010f, -0.004f},
-            {0.12f, 0.030f, 0.026f, 0.022f, -0.002f},
-            {0.25f, 0.048f, 0.040f, 0.036f, 0.000f},
-            {0.45f, 0.058f, 0.050f, 0.044f, 0.002f},
-            {0.62f, 0.060f, 0.052f, 0.046f, 0.003f},
-            {0.78f, 0.056f, 0.050f, 0.042f, 0.003f},
-            {0.90f, 0.044f, 0.042f, 0.034f, 0.002f},
-            {0.96f, 0.030f, 0.030f, 0.024f, 0.000f},
-            {1.00f, 0.000f, 0.000f, 0.000f, 0.000f},
-        };
-        const float L = 0.168f * lengthScale;
-        const float zShift = 0.010f * lengthScale; // Platz zum Stielchen schließen
-        auto step = [&](float t) -> float
-        {
-            // Plattenstufe: hinten an jeder Platte (kurz vor ihrer Grenze nach hinten) etwas dicker
-            float mul = 1.0f;
-            for (float b : MK_GasterBounds)
-            {
-                // die Platte vor der Grenze b reicht von b bis b + ~0,2; ihr Hinterrand liegt bei b
-                float d = t - b; // > 0: vor der Grenze (auf der Platte), < 0: dahinter
-                if (d > 0.0f && d < 0.2f) mul += 0.032f * MK_Smooth(0.2f, 0.01f, d) * MK_Smooth(0.0f, 0.006f, d);
-            }
-            return mul;
-        };
-        auto membrane = [&](float t) -> float
-        {
-            float r = 0.0f;
-            for (float b : MK_GasterBounds) { float d = b - t; if (d > 0.0f && d < 0.04f) r = m::max(r, MK_Smooth(0.04f, 0.015f, d)); }
-            return r;
-        };
-        int rings = detail == 0 ? 80 : 18, segs = detail == 0 ? 40 : 14;
-        MK_Grid(md, rings, segs,
-            [&](float t, float a)
-            {
-                float hw = MK_Profile(keys, t, 0) * widthScale, ht = MK_Profile(keys, t, 1) * widthScale, hb = MK_Profile(keys, t, 2) * widthScale;
-                float cy = MK_Profile(keys, t, 3);
-                float k = step(t);
-                float ca = std::cos(a), sa = std::sin(a);
-                float x = hw * k * MK_SPow(ca, 2.0f / 2.1f);
-                float y = cy + (sa > 0.0f ? ht : hb * 0.96f) * k * MK_SPow(sa, 2.0f / 2.1f);
-                float z = -0.5f * L + L * t + zShift;
-                // Vorderseite des 1. Tergits senkrecht, unten Kerbe für den Stiel
-                float xr = hw > 1e-5f ? x / (hw * k) : 0.0f;
-                z -= 0.010f * lengthScale * (1.0f - xr * xr) * MK_Smooth(0.9f, 1.0f, t) * (sa < 0.2f ? 1.0f : 0.4f);
-                return float3(x, y, z);
-            },
-            [&](float t, float, float3) { return MK_Mask(detail == 0 ? membrane(t) : 0.0f, 0, 0, 0); });
-
-        if (detail == 0)
-        {
-            // Borstenreihen an den Hinterrändern der Platten (Oberseite) und ein Kranz um den Säureporus
-            for (int bi = 0; bi < 4; bi++)
-            {
-                float t = MK_GasterBounds[bi] + 0.012f;
-                float hw = MK_Profile(keys, t, 0) * widthScale * 1.03f, ht = MK_Profile(keys, t, 1) * widthScale * 1.03f, hb = MK_Profile(keys, t, 2) * widthScale;
-                float cy = MK_Profile(keys, t, 3);
-                int n = 11;
-                for (int k = 0; k < n; k++)
-                {
-                    float a = 0.15f * MK_Pi + 0.7f * MK_Pi * (k + 0.5f * MK_Hash01(41 + bi, k)) / n;
-                    float ca = std::cos(a), sa = std::sin(a);
-                    float3 root(hw * MK_SPow(ca, 2.0f / 2.1f), cy + ht * MK_SPow(sa, 2.0f / 2.1f), -0.5f * L + L * t + zShift);
-                    float3 nrm = m::normalizesafe(float3(ca / m::max(hw, 1e-4f), sa / m::max(ht, 1e-4f), 0.0f), float3(0, 1, 0));
-                    float3 dir = m::normalizesafe(nrm * 0.75f + float3(0, 0, -0.65f), nrm);
-                    MK_Hair(md, root, dir, (0.008f + 0.004f * MK_Hash01(51 + bi, k)) * hairScale, 0.0005f, 0.5f, float3(0, 0, -1));
-                }
-                // Unterseite: wenige
-                for (int k = 0; k < 4; k++)
-                {
-                    float a = 1.25f * MK_Pi + 0.5f * MK_Pi * (k + 0.5f) / 4.0f;
-                    float3 root(hw * std::cos(a), cy + hb * std::sin(a), -0.5f * L + L * t + zShift);
-                    MK_Hair(md, root, float3(std::cos(a) * 0.4f, -0.8f, -0.6f), 0.007f * hairScale, 0.0005f, 0.4f, float3(0, 0, -1));
-                }
-            }
-            for (int k = 0; k < 7; k++)
-            {
-                float a = 2.0f * MK_Pi * k / 7.0f;
-                float3 root(0.004f * std::cos(a), -0.005f + 0.004f * std::sin(a), -0.5f * L + 0.004f + zShift);
-                MK_Hair(md, root, float3(std::cos(a) * 0.5f, std::sin(a) * 0.5f - 0.2f, -1.0f), 0.008f * hairScale, 0.0005f, 0.2f, float3(0, -1, 0));
-            }
-        }
-    }
 
     // ------------------------------------------------------------------ Beine, Fühler, Mandibeln (Einheitslänge)
 
-    static void MK_FemurShape(MeshData& md, int detail)
-    {
-        static const std::vector<MK_Key> r = { {0.0f, 0.32f, 0, 0, 0}, {0.08f, 0.42f, 0, 0, 0}, {0.30f, 0.46f, 0, 0, 0}, {0.70f, 0.42f, 0, 0, 0}, {0.95f, 0.43f, 0, 0, 0}, {1.0f, 0.42f, 0, 0, 0} };
-        MK_Tube(md, detail == 0 ? 18 : 5, detail == 0 ? 10 : 5,
-            [](float t) { return float3(0.0f, 0.0f, -0.03f + 1.06f * t); },
-            [&](float t) { float c = MK_Cap(t, 0.06f); float v = MK_Profile(r, t, 0) * c; return float2(v, v * 0.88f); },
-            MK_Mask(0, 0, 0, 1));
-        if (detail == 0)
-            for (int k = 0; k < 4; k++)
-                MK_Hair(md, float3(0.0f, 0.40f, 0.2f + 0.18f * k), float3(0.6f * (MK_Hash01(61, k) - 0.5f), 1.0f, 0.5f), 0.55f, 0.04f, 0.2f, float3(0, 0, 1), 7.0f);
-    }
-
-    static void MK_TibiaShape(MeshData& md, int detail)
-    {
-        // Schiene (0 … 0,52), Sporn, dann 5 Fußglieder (Basitarsus lang), am Ende zwei Krallen
-        const float4 mk = MK_Mask(0, 0, 0, 1);
-        int ringsMain = detail == 0 ? 14 : 4, segs = detail == 0 ? 8 : 5;
-        MK_Tube(md, ringsMain, segs,
-            [](float t) { return float3(0.0f, 0.0f, -0.02f + 0.56f * t); },
-            [&](float t) { float c = MK_Cap(t, 0.08f); float v = (0.36f + 0.10f * t) * c; return float2(v, v); }, mk);
-        const float segStart[5] = { 0.54f, 0.765f, 0.85f, 0.905f, 0.95f };
-        const float segEnd[5] = { 0.76f, 0.845f, 0.90f, 0.945f, 0.995f };
-        const float segR[5] = { 0.27f, 0.24f, 0.22f, 0.21f, 0.19f };
-        if (detail != 0)
-        {
-            // grob: Fuß als eine durchgehende, schlanker werdende Röhre (einzelne Glieder zerfallen sonst in Perlen)
-            MK_Tube(md, 4, 4,
-                [](float t) { return float3(0.0f, -0.05f * (0.45f * t), 0.53f + 0.465f * t); },
-                [](float t) { float c = MK_Cap(t, 0.08f); float v = (0.27f - 0.08f * t) * c; return float2(v, v); }, mk);
-            return;
-        }
-        for (int k = 0; k < 5; k++)
-        {
-            float a = segStart[k], b = segEnd[k], rr = segR[k];
-            MK_Tube(md, detail == 0 ? 8 : 3, detail == 0 ? 7 : 4,
-                [&](float t) { return float3(0.0f, -0.05f * (a + (b - a) * t - 0.54f), a + (b - a) * t); },
-                [&](float t) { float c = MK_Cap(t, 0.12f); float v = rr * (1.0f + 0.2f * t) * c; return float2(v, v); }, mk);
-        }
-        if (detail == 0)
-        {
-            // Sporn am Schienenende (kammförmig am Vorderbein, hier einfach)
-            MK_Hair(md, float3(0.0f, -0.3f, 0.52f), float3(0.0f, -0.4f, 1.0f), 0.6f, 0.06f, 0.0f, float3(0, 1, 0), 12.0f);
-            // Krallen
-            for (int sd = -1; sd <= 1; sd += 2)
-                MK_Hair(md, float3(0.05f * sd, -0.03f, 0.985f), float3(0.5f * sd, -0.6f, 0.6f), 0.4f, 0.05f, 1.0f, float3(0, -1, 0), 12.0f);
-            // abstehende Borsten auf der Schiene (bei L. niger typisch)
-            for (int k = 0; k < 6; k++)
-            {
-                float a = 2.0f * MK_Pi * MK_Hash01(71, k);
-                float3 o = MK_Around(a);
-                MK_Hair(md, float3(o.x * 0.38f, o.y * 0.38f, 0.08f + 0.07f * k), float3(o.x, o.y, 0.6f), 0.55f, 0.035f, 0.25f, float3(0, 0, 1), 12.0f);
-            }
-            // feine Borsten unter den Fußgliedern
-            for (int k = 0; k < 5; k++)
-                MK_Hair(md, float3(0.0f, -0.2f, segStart[k] + 0.03f), float3(0.0f, -1.0f, 0.6f), 0.25f, 0.03f, 0.0f, float3(0, 1, 0), 12.0f);
-        }
-    }
-
-    static void MK_ScapeShape(MeshData& md, int detail)
-    {
-        static const std::vector<MK_Key> r = { {0.0f, 0.46f, 0, 0, 0}, {0.05f, 0.42f, 0, 0, 0}, {0.09f, 0.28f, 0, 0, 0}, {0.14f, 0.36f, 0, 0, 0}, {0.85f, 0.40f, 0, 0, 0}, {1.0f, 0.47f, 0, 0, 0} };
-        MK_Tube(md, detail == 0 ? 18 : 5, detail == 0 ? 8 : 5,
-            [](float t) { return float3(0.0f, 0.0f, -0.03f + 1.06f * t); },
-            [&](float t) { float c = MK_Cap(t, 0.05f); float v = MK_Profile(r, t, 0) * c; return float2(v, v); },
-            MK_Mask(0, 0, 0, 1));
-        if (detail == 0)
-            for (int k = 0; k < 6; k++)
-            {
-                float a = 2.0f * MK_Pi * MK_Hash01(81, k);
-                float3 o = MK_Around(a);
-                MK_Hair(md, float3(o.x * 0.36f, o.y * 0.36f, 0.2f + 0.12f * k), float3(o.x, o.y, 0.6f), 0.65f, 0.04f, 0.3f, float3(0, 0, 1), 9.0f);
-            }
-    }
-
-    static void MK_FuniculusShape(MeshData& md, int detail)
-    {
-        // 11 Glieder: Pedicellus etwas länger, dann zur Spitze allmählich dicker, Endglied länger und spitz
-        float len[11] = { 1.5f, 0.95f, 0.9f, 0.9f, 0.9f, 0.92f, 0.95f, 0.98f, 1.0f, 1.05f, 1.6f };
-        if (detail != 0)
-        {
-            // grob: eine durchgehende Röhre, zur Spitze dicker, Spitze abgerundet
-            MK_Tube(md, 6, 5, [](float t) { return float3(0.0f, 0.0f, t); },
-                [](float t) { float v = (0.38f + 0.18f * t) * MK_Cap(t, 0.06f) * (t > 0.85f ? std::sqrt(m::max(0.0f, 1.0f - std::pow((t - 0.85f) / 0.15f, 2.0f))) : 1.0f); return float2(v, v); },
-                MK_Mask(0, 0, 0, 1));
-            return;
-        }
-        float total = 0.0f;
-        for (float l : len) total += l;
-        float z = 0.0f;
-        for (int k = 0; k < 11; k++)
-        {
-            float a = z / total, b = (z + len[k]) / total;
-            z += len[k];
-            float rr = 0.36f + 0.20f * k / 10.0f;
-            bool last = k == 10;
-            if (detail != 0 && k % 2 == 1 && !last) continue; // grob: jedes zweite Glied reicht
-            float bb = detail != 0 && !last ? m::min(1.0f, b + len[k] / total) : b;
-            MK_Tube(md, detail == 0 ? 7 : 3, detail == 0 ? 8 : 5,
-                [&](float t) { return float3(0.0f, 0.0f, a - 0.012f + (bb - a + 0.024f) * t); },
-                [&](float t)
-                {
-                    float c = last ? std::sqrt(m::max(0.0f, 1.0f - std::pow(m::saturate((t - 0.3f) / 0.7f), 2.0f))) * MK_Cap(t, 0.1f) : MK_Cap(t, 0.07f);
-                    float v = rr * (0.93f + 0.07f * std::sin(MK_Pi * t)) * c;
-                    return float2(v, v);
-                },
-                MK_Mask(0, 0, 0, 1));
-        }
-    }
-
-    static void MK_MandibleShape(MeshData& md, int detail, bool left)
-    {
-        // Dreieckige Klinge in der x-z-Ebene: Außenrand gebogen, Innenrand mit 7 Zähnen, Spitze nach innen.
-        // Rechte Mandibel: innen = −x. Linke = gespiegelt.
-        std::vector<float2> outline; // (x, z), gegen den Uhrzeigersinn von oben (y) gesehen
-        const int nOuter = detail == 0 ? 10 : 4;
-        // Außenrand: von der Basis außen (x 0,24, z 0) zur Spitze (x −0,30, z 1,0)
-        for (int k = 0; k <= nOuter; k++)
-        {
-            float t = (float)k / nOuter;
-            float x = 0.24f - 0.54f * t * t;
-            float zz = std::sin(t * MK_Pi * 0.5f) * 1.0f;
-            outline.push_back(float2(x, zz));
-        }
-        // Innenrand mit Zähnen zurück von der Spitze zur Basis innen (x −0,18, z 0,12)
-        const int teeth = 7;
-        float2 tip = outline.back();
-        float2 baseIn(-0.18f, 0.12f);
-        for (int k = 1; k <= teeth * 2; k++)
-        {
-            float t = (float)k / (teeth * 2);
-            float2 p = tip + (baseIn - tip) * t;
-            if (detail == 0 && k % 2 == 1)
-            {
-                // Zahn: ein Stück nach innen (−x) und zur Spitze hin
-                p = p + float2(-0.06f * (1.0f - 0.5f * t), 0.02f);
-            }
-            outline.push_back(p);
-        }
-        outline.push_back(float2(0.03f, -0.02f)); // Gelenk
-        const float th = 0.07f; // halbe Dicke
-        const float4 mk = MK_Mask(0, 0, 0, 1);
-        const float sx = left ? -1.0f : 1.0f;
-        const int n = (int)outline.size();
-        float2 c(0.0f, 0.0f);
-        for (const float2& p : outline) c = c + p;
-        c = c / (float)n;
-        c = float2(0.0f, 0.35f); // Fächer-Mitte (Klinge ist um diesen Punkt sternförmig)
-        uint32_t base = (uint32_t)md.pos.size();
-        // obere Fläche (y = +th), untere (y = −th); Außenrand dünner zur Spitze
-        for (int side = 0; side < 2; side++)
-        {
-            float y = side == 0 ? th : -th;
-            uint32_t ci = md.Add(float3(c.x * sx, y * 0.8f, c.y), float2(0.5f, 0.5f), mk);
-            uint32_t s0 = (uint32_t)md.pos.size();
-            for (int k = 0; k < n; k++)
-            {
-                float taper = 1.0f - 0.6f * m::saturate(outline[k].y);
-                md.Add(float3(outline[k].x * sx, y * taper, outline[k].y), float2(outline[k].x + 0.5f, outline[k].y), mk);
-            }
-            for (int k = 0; k < n; k++)
-            {
-                uint32_t a = s0 + k, b = s0 + (k + 1) % n;
-                // Umriss läuft (von oben gesehen, Rechtssystem x/z) – Umlauf je nach Seite und Spiegelung
-                bool up = side == 0;
-                if (left) up = !up;
-                if (up) md.Tri(ci, b, a); else md.Tri(ci, a, b);
-            }
-        }
-        // Rand
-        uint32_t top0 = base + 1, bot0 = base + 1 + n + 1;
-        for (int k = 0; k < n; k++)
-        {
-            uint32_t a = top0 + k, b = top0 + (k + 1) % n, a2 = bot0 + k, b2 = bot0 + (k + 1) % n;
-            if (!left) { md.Tri(a, b, a2); md.Tri(b, b2, a2); }
-            else { md.Tri(a, a2, b); md.Tri(b, a2, b2); }
-        }
-    }
-
     // ------------------------------------------------------------------ Königin
 
-    static void MK_QueenMesosomaShape(MeshData& md, int detail)
+    // ------------------------------------------------------------------ Ameisen-Teile aus den Film-Modellen
+
+#include "AntFormen.inl"
+
+    /// Base64-Text aus AntFormen.inl einmal auspacken.
+    static const std::vector<uint8_t>& MK_FormData()
     {
-        // Länge 0,175 (× Größe 1,8 ≈ 3,2 mm): kleiner Pronotum-Kragen, großes gewölbtes Mesoscutum (Flugmuskeln),
-        // Scutellum als Buckel, Propodeum fällt steil ab. Seitlich die Ansätze der abgeworfenen Flügel.
-        static const std::vector<MK_Key> keys = {
-            {0.00f, 0.000f, 0.000f, 0.000f, 0.004f},
-            {0.04f, 0.016f, 0.012f, 0.014f, 0.004f},
-            {0.13f, 0.030f, 0.026f, 0.026f, 0.006f},
-            {0.25f, 0.038f, 0.036f, 0.030f, 0.008f},
-            {0.36f, 0.042f, 0.044f, 0.032f, 0.010f},  // Scutellum
-            {0.44f, 0.044f, 0.040f, 0.033f, 0.010f},
-            {0.62f, 0.047f, 0.050f, 0.034f, 0.010f},  // Mesoscutum
-            {0.80f, 0.042f, 0.044f, 0.032f, 0.008f},
-            {0.90f, 0.030f, 0.026f, 0.022f, 0.004f},  // Pronotum-Kragen
-            {0.97f, 0.016f, 0.013f, 0.012f, 0.002f},
-            {1.00f, 0.000f, 0.000f, 0.000f, 0.002f},
-        };
-        const float z0 = -0.105f, L = 0.175f;
-        int rings = detail == 0 ? 50 : 14, segs = detail == 0 ? 40 : 12;
-        MK_Grid(md, rings, segs,
-            [&](float t, float a)
+        static const std::vector<uint8_t> data = []
+        {
+            int8_t val[256];
+            for (int i = 0; i < 256; i++) val[i] = -1;
+            const char* abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            for (int i = 0; i < 64; i++) val[(uint8_t)abc[i]] = (int8_t)i;
+            std::vector<uint8_t> out;
+            out.reserve((size_t)AF_Bytes + 3);
+            uint32_t acc = 0; int bits = 0;
+            for (const char* line : AF_Text)
+                for (const char* q = line; *q; q++)
+                {
+                    int v = val[(uint8_t)*q];
+                    if (v < 0) continue;
+                    acc = (acc << 6) | (uint32_t)v; bits += 6;
+                    if (bits >= 8) { bits -= 8; out.push_back((uint8_t)((acc >> bits) & 0xFFu)); }
+                }
+            return out;
+        }();
+        return data;
+    }
+
+    /// Gebackene Form (Tools/AntForm/backen.py): stufe 0 nah, 1 grob; mirror = linke Seite (Kiefer).
+    static MeshData MK_Baked(Part part, int stufe, bool mirror = false)
+    {
+        MeshData md;
+        const std::vector<uint8_t>& d = MK_FormData();
+        for (const AF_Teil& t : AF_Teile)
+        {
+            if (t.part != part || t.stufe != stufe) continue;
+            if ((size_t)t.ab + (size_t)t.ecken * 12 + (size_t)t.dreiecke * 6 > d.size()) return md;
+            const uint8_t* q = d.data() + t.ab;
+            auto u16 = [](const uint8_t* b) { return (uint32_t)b[0] | ((uint32_t)b[1] << 8); };
+            for (int i = 0; i < t.ecken; i++, q += 12)
             {
-                float hw = MK_Profile(keys, t, 0), ht = MK_Profile(keys, t, 1), hb = MK_Profile(keys, t, 2), cy = MK_Profile(keys, t, 3);
-                float ca = std::cos(a), sa = std::sin(a);
-                float x = hw * MK_SPow(ca, 2.0f / 2.3f);
-                float y = cy + (sa > 0.0f ? ht : hb) * MK_SPow(sa, 2.0f / 2.2f);
-                float groove = std::exp(-((t - 0.40f) / 0.012f) * ((t - 0.40f) / 0.012f)) + 0.7f * std::exp(-((t - 0.84f) / 0.012f) * ((t - 0.84f) / 0.012f));
-                if (sa > 0.2f) y -= 0.0025f * groove * sa;
-                return float3(x, y, z0 + L * t);
-            },
-            [&](float, float, float3) { return MK_Mask(0, 0, 0, 0); });
-        // Flügelstummel: kleine flache Lappen, nach hinten gerichtet
-        for (int sd = -1; sd <= 1; sd += 2)
-            for (int w = 0; w < 2; w++)
-            {
-                float3 c((float)sd * 0.043f, 0.030f - 0.008f * w, (w == 0 ? 0.012f : -0.022f));
-                MK_Ellipsoid(md, c, float3(0.007f, 0.0035f, 0.012f), detail == 0 ? 8 : 4, detail == 0 ? 10 : 6, MK_Mask(0, 0, 0, 1),
-                             float3((float)sd * 0.5f, -0.1f, -1.0f), float3(0, 1, 0));
+                float3 pp(t.lo[0] + t.sp[0] * (float)u16(q) / 65535.0f, t.lo[1] + t.sp[1] * (float)u16(q + 2) / 65535.0f, t.lo[2] + t.sp[2] * (float)u16(q + 4) / 65535.0f);
+                float nx = (float)q[6] / 127.5f - 1.0f, ny = (float)q[7] / 127.5f - 1.0f, nz = 1.0f - std::fabs(nx) - std::fabs(ny);
+                if (nz < 0.0f)
+                {
+                    float ox = nx;
+                    nx = (1.0f - std::fabs(ny)) * (ox >= 0.0f ? 1.0f : -1.0f);
+                    ny = (1.0f - std::fabs(ox)) * (ny >= 0.0f ? 1.0f : -1.0f);
+                }
+                float3 nn = m::normalizesafe(float3(nx, ny, nz), float3(0, 1, 0));
+                if (mirror) { pp.x = -pp.x; nn.x = -nn.x; }
+                md.Add(pp, float2(pp.x, pp.z), float4((float)q[8], (float)q[9], (float)q[10], (float)q[11]) / 255.0f);
+                md.nrm.back() = nn;
+                float3 tt = m::normalizesafe(m::cross(std::fabs(nn.y) < 0.9f ? float3(0, 1, 0) : float3(1, 0, 0), nn), float3(1, 0, 0));
+                md.tan.back() = float4(tt.x, tt.y, tt.z, 1.0f);
             }
-        MK_Coxae(md, detail, 1.0f);
-        if (detail == 0)
-            for (int k = 0; k < 14; k++)
-            {
-                float t = 0.3f + 0.55f * MK_Hash01(91, k);
-                float x = -0.03f + 0.06f * MK_Hash01(92, k);
-                float y = 0.010f + MK_Profile(keys, t, 1) * 0.95f;
-                MK_Hair(md, float3(x, y, z0 + L * t), float3(x * 2.0f, 1.0f, -0.3f), 0.008f + 0.004f * MK_Hash01(93, k), 0.0006f, 0.35f, float3(0, 0, -1));
-            }
+            for (int k = 0; k < t.dreiecke; k++, q += 6)
+                if (mirror) md.Tri(u16(q), u16(q + 4), u16(q + 2));
+                else md.Tri(u16(q), u16(q + 2), u16(q + 4));
+        }
+        return md;
+    }
+
+    float3 AnkleOf(float3 knee, float3 foot, float3 up)
+    {
+        const float3 c = foot - knee;
+        const float L = m::length(c);
+        if (L < 1e-5f) return knee;
+        const float3 e = c / L;
+        float3 down = up * -1.0f + e * m::dot(up, e);
+        const float dl = m::length(down);
+        const float3 mid = knee + c * 0.505f;
+        // nur so weit durchhängen, dass der Knöchel über der Fußspitze bleibt
+        const float height = m::max(m::dot(mid - foot, up), 0.0f);
+        return dl < 1e-4f ? mid : mid + down * (m::min(0.15f * L, 0.45f * height) / dl);
     }
 
     // ------------------------------------------------------------------ Ganze Ameise (Ferne)
@@ -854,20 +445,18 @@ namespace AntVis
         }
         else
         {
-            MeshData head, meso, pet, gas;
-            MK_HeadShape(head, d, false); MK_MesosomaShape(meso, d); MK_PetioleShape(pet, d); MK_GasterShape(gas, d, 1.0f, 0.9f, 1.0f);
-            out.Append(head, float3(0, 0, AntSim::AntShape::HeadToThorax), fwd, up, float3(1.0f));
-            out.Append(meso, float3(0.0f), fwd, up, float3(1.0f));
-            out.Append(pet, float3(0.0f, 0.004f, -0.068f), fwd, up, float3(1.0f));
-            out.Append(gas, float3(0, 0, -AntSim::AntShape::ThoraxToGaster), fwd, up, float3(1.0f));
+            out.Append(MK_Baked(Part::Head, d), float3(0, 0, AntSim::AntShape::HeadToThorax), fwd, up, float3(1.0f));
+            out.Append(MK_Baked(Part::Mesosoma, d), float3(0.0f), fwd, up, float3(1.0f));
+            out.Append(MK_Baked(Part::Petiole, d), float3(0.0f, -0.002f, -0.5f * (0.062f + AntSim::AntShape::ThoraxToGaster - 0.078f)), fwd, up, float3(1.0f));
+            out.Append(MK_Baked(Part::Gaster, d), float3(0, 0, -AntSim::AntShape::ThoraxToGaster), fwd, up, float3(1.0f));
         }
-        MeshData femur, tibia, scape, funic, mandL, mandR;
-        MK_FemurShape(femur, 1); MK_TibiaShape(tibia, 1); MK_ScapeShape(scape, 1); MK_FuniculusShape(funic, 1);
-        MK_MandibleShape(mandL, 1, true); MK_MandibleShape(mandR, 1, false);
+        MeshData femur = MK_Baked(Part::Femur, d), tibia = MK_Baked(Part::Tibia, d), tarsus = MK_Baked(Part::Tarsus, d);
+        MeshData scape = MK_Baked(Part::Scape, d), funic = MK_Baked(Part::Funiculus, d);
+        MeshData mandR = MK_Baked(Part::MandibleR, d), mandL = MK_Baked(Part::MandibleR, d, true);
         if (detail >= 2)
         {
             // noch gröber: Stäbe als 3-seitige Röhren
-            femur = MeshData(); tibia = MeshData(); scape = MeshData(); funic = MeshData();
+            femur = MeshData(); tibia = MeshData(); tarsus = MeshData(); scape = MeshData(); funic = MeshData();
             auto thin = [](MeshData& md) { MK_Tube(md, 1, 3, [](float t) { return float3(0, 0, t); }, [](float) { return float2(0.5f, 0.5f); }, MK_Mask(0, 0, 0, 1)); };
             thin(femur); thin(tibia); thin(scape); thin(funic);
         }
@@ -876,21 +465,25 @@ namespace AntVis
         for (int k = 0; k < RigLayout::Legs; k++)
         {
             MK_Rod(out, femur, j[k * 3], j[k * 3 + 1], 0.016f, up);
-            MK_Rod(out, tibia, j[k * 3 + 1], j[k * 3 + 2], 0.011f, up);
+            if (detail >= 2) { MK_Rod(out, tibia, j[k * 3 + 1], j[k * 3 + 2], 0.011f, up); continue; }
+            const float3 ankle = AnkleOf(j[k * 3 + 1], j[k * 3 + 2], up);
+            MK_Rod(out, tibia, j[k * 3 + 1], ankle, 0.011f, up);
+            MK_Rod(out, tarsus, ankle, j[k * 3 + 2], 0.011f, up);
         }
         for (int sd = 0; sd < 2; sd++)
         {
             int ab = RigLayout::Legs * 3 + sd * 3;
-            MK_Rod(out, scape, j[ab], j[ab + 1], 0.010f, up);
+            const float3 socket(j[ab].x < 0.0f ? -0.0174f : 0.0174f, 0.0215f, AntSim::AntShape::HeadToThorax + 0.0172f);
+            MK_Rod(out, scape, detail < 2 ? socket : j[ab], j[ab + 1], 0.010f, up);
             MK_Rod(out, funic, j[ab + 1], j[ab + 2], 0.011f, up);
         }
         const float3 headC(0, 0, AntSim::AntShape::HeadToThorax);
         if (detail < 2)
             for (int sd = -1; sd <= 1; sd += 2)
             {
-                float3 root = headC + fwd * 0.036f + float3((float)sd * 0.020f, 0, 0) - up * 0.012f;
-                float3 dir = m::normalizesafe(fwd - up * 0.15f, fwd);
-                out.Append(sd < 0 ? mandL : mandR, root, dir, up, float3(0.038f));
+                float3 root = headC + fwd * 0.0389f + float3((float)sd * 0.0215f, 0, 0) - up * 0.0042f;
+                float3 dir = m::normalizesafe(fwd * 0.936f - float3((float)sd * 0.352f, 0, 0), fwd);
+                out.Append(sd < 0 ? mandL : mandR, root, dir, up, float3(0.043f));
             }
         return out;
     }
@@ -1029,11 +622,12 @@ namespace AntVis
             {
                 // Die Läuse sitzen am runden Stängel (Radius ~0,69 Körperlängen): seitlich liegt er 0,13 tiefer als unter dem Bauch
                 float z0 = 0.22f - 0.18f * k, zf = z0 + (k == 0 ? 0.12f : k == 1 ? 0.0f : -0.16f);
-                float3 hip(0.08f * sd, -0.12f, z0), knee(0.34f * sd, -0.02f, (z0 + zf) * 0.5f), foot(0.38f * sd, -0.42f, zf);
+                const float half = k == 0 ? 0.20f : k == 1 ? 0.27f : 0.32f; // so breit ist der Körper dort: Beine liegen eng an, der Fuß unter dem Rand
+                float3 hip(0.08f * sd, -0.12f, z0), knee((half + 0.015f) * sd, -0.13f, (z0 + zf) * 0.5f), foot((half + 0.005f) * sd, -0.37f, zf);
                 const float3 ankle = m::lerp(knee, foot, 0.72f);
                 MK_Tube(md, tr, ts, [&](float t) { return m::lerp(hip, knee, t); },
                     [](float t) { float v = (0.016f - 0.004f * t) * m::max(0.6f, MK_Cap(t, 0.10f)); return float2(v, v); }, MK_Mask(0, 0, 0, 0.15f));
-                MK_Tube(md, tr, ts, [&](float t) { return m::lerp(knee, ankle, t); },
+                MK_Tube(md, tr, ts, [&](float t) { return m::lerp(knee + float3(0.0f, 0.010f, 0.0f), ankle, t); },
                     [](float t) { float v = (0.0105f - 0.002f * t) * m::max(0.7f, MK_Cap(t, 0.08f)); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
                 MK_Tube(md, tr, ts, [&](float t) { return m::lerp(ankle, foot, t); },
                     [](float t) { float v = 0.0085f * m::max(0.7f, MK_Cap(t, 0.10f)); return float2(v, v); }, MK_Mask(0, 0, 0, 0.1f));
@@ -1043,7 +637,7 @@ namespace AntVis
             MK_Tube(md, detail == 0 ? 8 : 3, ts, [sd](float t)
                 {
                     float a = t * 1.9f;
-                    return float3(sd * (0.06f + 0.22f * std::sin(a * 0.8f)), 0.08f + 0.14f * std::sin(a), 0.44f + 0.10f * std::cos(a) - 0.12f - 0.32f * t);
+                    return float3(sd * (0.06f + 0.22f * std::sin(a * 0.8f)), 0.06f + 0.10f * std::sin(a), 0.44f + 0.10f * std::cos(a) - 0.12f - 0.32f * t);
                 },
                 [](float t) { float v = (0.012f - 0.007f * t) * MK_Cap(t, 0.04f); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
     }
@@ -1283,6 +877,97 @@ namespace AntVis
             });
     }
 
+    // ---- Marienkäfer (Coccinella septempunctata, 7 mm lang, 5,5 mm breit), Einheit = Körperlänge. Maske: R = weiße Zeichnung (weicher Verlauf, Kante bei 0,5 zieht das Material), G = Auge, A = Beine/Fühler
+
+    /// Wölbung des Deckflügels: z entlang des Körpers, v = 0 Naht .. 1 Außenrand
+    static float3 MK_ElytronAt(float z, float v, float grow)
+    {
+        const float q = m::clamp((z + 0.105f) / 0.395f, -1.0f, 1.0f);
+        const float k = std::pow(m::max(0.0f, 1.0f - q * q), 0.46f), a = v * 1.62f;
+        const float flange = 0.012f * MK_Smooth(0.86f, 1.0f, v); // schmal aufgebogener Rand
+        return float3((0.375f * k + grow) * std::sin(a) + flange, 0.055f + (0.330f * k + grow) * std::cos(a) + 0.5f * flange, z);
+    }
+
+    static void MK_ElytronShape(MeshData& md, int detail, float sd)
+    {
+        const int nz = detail == 0 ? 40 : 14, nv = detail == 0 ? 22 : 8, row = 2 * nv + 2;
+        const uint32_t base = (uint32_t)md.pos.size();
+        for (int i = 0; i <= nz; i++)
+        {
+            const float z = -0.105f - 0.3949f * std::cos(MK_Pi * (float)i / (float)nz);
+            for (int j = 0; j < row; j++) // außen von der Naht zum Rand, innen zurück: eine dünne Schale
+            {
+                const bool in = j > nv;
+                const float v = (float)(in ? 2 * nv + 1 - j : j) / (float)nv;
+                float3 p = MK_ElytronAt(z, v, in ? -0.012f : 0.0f);
+                p.x = (p.x + 0.0012f) * sd; // haarfeine Naht in der Mitte
+                md.Add(p, float2(v, (float)i / (float)nz), MK_Mask(0, 0, in ? 1.0f : 0.0f, 0));
+            }
+        }
+        for (int i = 0; i < nz; i++)
+            for (int j = 0; j < row; j++)
+            {
+                const uint32_t a0 = base + (uint32_t)(i * row + j), a1 = base + (uint32_t)(i * row + (j + 1) % row), b0 = a0 + (uint32_t)row, b1 = a1 + (uint32_t)row;
+                if (sd < 0.0f) { md.Tri(a0, a1, b0); md.Tri(a1, b1, b0); }
+                else { md.Tri(a0, b0, a1); md.Tri(a1, b0, b1); }
+            }
+    }
+
+    static void MK_BeetleBodyShape(MeshData& md, int detail)
+    {
+        const int rings = detail == 0 ? 26 : 10, segs = detail == 0 ? 36 : 12;
+        const float4 plain = MK_Mask(0, 0, 0, 0);
+        // Bauch und Rücken unter den Deckflügeln, flach, mit Ringen
+        MK_Grid(md, detail == 0 ? 44 : 14, segs, [](float t, float a)
+            {
+                const float z = -1.0f + 2.0f * t, r = std::sqrt(m::max(0.0f, 1.0f - z * z)) * (1.0f + 0.018f * std::sin(t * 44.0f));
+                return float3(0.335f * r * std::cos(a), 0.085f + (std::sin(a) > 0.0f ? 0.150f : 0.085f) * r * std::sin(a), -0.10f + 0.370f * z);
+            }, [&](float, float, float3) { return plain; });
+        // Halsschild: quer, vorne ausgerandet, helle Vorderecken
+        MK_Grid(md, rings, segs, [](float t, float a)
+            {
+                const float z = -1.0f + 2.0f * t, r = std::pow(m::max(0.0f, 1.0f - z * z), 0.42f), c = std::cos(a), s = std::sin(a);
+                const float x = (0.268f - 0.050f * t) * r * MK_SPow(c, 0.9f);
+                return float3(x, 0.115f + (s > 0.0f ? 0.165f - 0.055f * t : 0.080f) * r * MK_SPow(s, 0.9f), 0.325f + 0.095f * z + 0.55f * x * x);
+            },
+            [](float, float a, float3 p)
+            {
+                const float dx = std::fabs(p.x) - 0.200f, dz = p.z - 0.400f;
+                return MK_Mask(std::sin(a) > -0.35f ? m::saturate(1.5f - std::sqrt(dx * dx / (0.044f * 0.044f) + dz * dz / (0.050f * 0.050f))) : 0.0f, 0, 0, 0);
+            });
+        // Hüften
+        for (int k = 0; k < 6; k++)
+            MK_Ellipsoid(md, float3((k & 1 ? 0.105f : -0.105f) * (1.0f + 0.12f * (float)(k / 2)), 0.030f, 0.255f - 0.165f * (float)(k / 2)), float3(0.075f, 0.040f, 0.048f), detail == 0 ? 10 : 5, detail == 0 ? 12 : 6, plain);
+    }
+
+    static void MK_BeetleHeadShape(MeshData& md, int detail)
+    {
+        const int rings = detail == 0 ? 24 : 9, segs = detail == 0 ? 28 : 10;
+        MK_Grid(md, rings, segs, [](float t, float a)
+            {
+                const float z = -1.0f + 2.0f * t, r = std::pow(m::max(0.0f, 1.0f - z * z), 0.45f);
+                return float3(0.128f * r * std::cos(a), 0.085f * r * std::sin(a) - 0.020f * t, 0.035f + 0.090f * z);
+            },
+            [](float, float a, float3 p) // zwei helle Flecken neben den Augen
+            {
+                const float dx = std::fabs(p.x) - 0.070f, dz = p.z - 0.070f;
+                return MK_Mask(std::sin(a) > 0.1f ? m::saturate(1.5f - std::sqrt(dx * dx + dz * dz) / 0.017f) : 0.0f, 0, 0, 0);
+            });
+        for (int sd = -1; sd <= 1; sd += 2)
+        {
+            const float s = (float)sd;
+            MK_Ellipsoid(md, float3(0.108f * s, 0.018f, 0.050f), float3(0.027f, 0.034f, 0.040f), detail == 0 ? 14 : 6, detail == 0 ? 16 : 8, MK_Mask(0, 1, 0, 0));
+            // Fühler: kurz, mit Keule; darunter die beilförmigen Taster
+            const float3 a0(0.066f * s, 0.000f, 0.108f), a1(0.150f * s, 0.028f, 0.195f), a2(0.215f * s, 0.000f, 0.250f);
+            MK_Tube(md, detail == 0 ? 26 : 8, detail == 0 ? 9 : 5,
+                [&](float t) { return a0 * ((1.0f - t) * (1.0f - t)) + a1 * (2.0f * t * (1.0f - t)) + a2 * (t * t); },
+                [](float t) { const float v = (0.0085f + 0.0110f * MK_Smooth(0.68f, 0.88f, t)) * (0.90f + 0.10f * std::sin(t * 60.0f)) * MK_Cap(t, 0.05f); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
+            const float3 b0(0.040f * s, -0.060f, 0.095f), b1(0.062f * s, -0.082f, 0.165f);
+            MK_Tube(md, detail == 0 ? 12 : 5, detail == 0 ? 8 : 5, [&](float t) { return b0 + (b1 - b0) * t; },
+                [](float t) { const float v = (0.009f + 0.012f * MK_Smooth(0.5f, 0.9f, t)) * MK_Cap(t, 0.12f); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
+        }
+    }
+
     static void MK_PreyShape(MeshData& md, int detail)
     {
         // Tote Fruchtfliege im Kiefer einer Ameise: gleicher Körper, die Beine sind über dem Bauch angezogen
@@ -1349,43 +1034,82 @@ namespace AntVis
 
     static void MK_WingsShape(MeshData& md, int detail)
     {
-        // Flügel einer Seite in Ruhe (zurückgelegt): flach in der x/z-Ebene, Gelenk im Ursprung, nach hinten (−z).
-        // Vorderrand (Costa, Ader) liegt außen (+x), der Hinterrand reicht über die Mittellinie (−x), so dass sich
-        // linker und rechter Flügel über dem Hinterleib überdecken wie bei echten Geschlechtstieren.
-        // Vorderflügel Länge 1, Hinterflügel 0,7 darunter. Eine Lage: das Material ist beidseitig (two-sided).
-        auto wing = [&](float len, float width, float y)
+        // Flügel einer Seite in Ruhe (zurückgelegt), Umriss und Adern wie die Film-Ameisen (Tools/IntroLab/kino/ameise.py,
+        // fluegel()): eine Kubitalzelle, dunkler Randfleck. Gelenk im Ursprung, nach hinten (−z), Vorderrand außen (+x). Der
+        // Hinterflügel liegt darunter. Eine Lage: das Material ist beidseitig. Punkte unten: (Länge, Seite).
+        using Line = std::vector<float2>;
+        auto along = [](const Line& l, float t) // weiche Kurve durch die Punkte (Catmull-Rom), t 0..1 über alle Punkte
         {
-            const int nl = detail == 0 ? 14 : 6, nw = detail == 0 ? 5 : 2;
-            for (int face = 0; face < 1; face++)
+            const int n = (int)l.size();
+            const float x = m::saturate(t) * (float)(n - 1);
+            const int i = m::min((int)x, n - 2);
+            const float f = x - (float)i;
+            const float2 p1 = l[(size_t)i], p2 = l[(size_t)i + 1];
+            const float2 p0 = i > 0 ? l[(size_t)i - 1] : p1 * 2.0f - p2, p3 = i + 2 < n ? l[(size_t)i + 2] : p2 * 2.0f - p1;
+            return (p1 * 2.0f + (p2 - p0) * f + (p0 * 2.0f - p1 * 5.0f + p2 * 4.0f - p3) * (f * f) + (p1 * 3.0f - p0 - p2 * 3.0f + p3) * (f * f * f)) * 0.5f;
+        };
+        auto wing = [&](const Line& front, const Line& rear, const std::vector<std::pair<Line, float>>& veins, float y0)
+        {
+            auto wave = [&](float2 p) { return y0 + 0.0045f * std::sin(p.y * 52.0f + p.x * 5.0f) * MK_Smooth(0.0f, 0.25f, p.x) + 0.020f * p.x * p.x; }; // Haut leicht gewellt
+            const int nl = detail == 0 ? 26 : 8, nw = detail == 0 ? 9 : 3;
+            const uint32_t base = (uint32_t)md.pos.size();
+            for (int i = 0; i <= nl; i++)
             {
-                uint32_t base = (uint32_t)md.pos.size();
-                for (int i = 0; i <= nl; i++)
+                const float t = (float)i / (float)nl;
+                const float2 a = along(front, t), b = along(rear, t);
+                for (int j = 0; j <= nw; j++)
                 {
-                    float t = (float)i / nl;
-                    // Umriss: schmal am Gelenk, breit hinten, abgerundete Spitze
-                    float w = width * std::sqrt(m::max(0.0f, std::sin(MK_Pi * m::min(1.0f, 0.15f + 0.85f * t)))) * (0.4f + 0.6f * std::sqrt(t));
-                    for (int j = 0; j <= nw; j++)
+                    const float v = (float)j / (float)nw;
+                    const float2 p = a + (b - a) * v;
+                    md.Add(float3(p.y, wave(p), -p.x), float2(v, t), MK_Mask(0, 0, 0, 0));
+                }
+            }
+            const uint32_t row = (uint32_t)nw + 1u;
+            for (int i = 0; i < nl; i++)
+                for (int j = 0; j < nw; j++)
+                {
+                    const uint32_t a0 = base + (uint32_t)i * row + (uint32_t)j, a1 = a0 + 1u, b0 = a0 + row, b1 = b0 + 1u;
+                    md.Tri(a0, a1, b0); md.Tri(a1, b1, b0);
+                }
+            // Adern: schmale Bänder knapp über der Haut, zum Ende hin dünner
+            for (const auto& vein : veins)
+            {
+                const int ns = detail == 0 ? (int)vein.first.size() * 5 : (int)vein.first.size();
+                const uint32_t v0 = (uint32_t)md.pos.size();
+                for (int i = 0; i <= ns; i++)
+                {
+                    const float t = (float)i / (float)ns, h = 0.02f;
+                    const float2 p = along(vein.first, t), q = along(vein.first, m::min(1.0f, t + h)) - along(vein.first, m::max(0.0f, t - h));
+                    const float l = m::max(std::sqrt(q.x * q.x + q.y * q.y), 1e-6f);
+                    const float2 side = float2(-q.y, q.x) * (vein.second * (1.0f - 0.45f * t) / l);
+                    for (int k = -1; k <= 1; k += 2)
                     {
-                        float v = (float)j / nw;
-                        float x = 0.07f * t + 0.03f - w * v;
-                        float z = -len * t + 0.06f * len * v * t;
-                        // Adern: Vorderrand, eine Längsader, eine Querader
-                        float vein = m::max(MK_Smooth(0.12f, 0.0f, v), m::max(MK_Smooth(0.08f, 0.0f, std::fabs(v - 0.45f)) * MK_Smooth(0.85f, 0.6f, t), MK_Smooth(0.05f, 0.0f, std::fabs(t - 0.45f)) * 0.8f));
-                        md.Add(float3(x, y, z), float2(v, t), MK_Mask(vein, 0, 0, 0));
+                        const float2 r = p + side * (float)k;
+                        md.Add(float3(r.y, wave(p) + 0.0012f, -r.x), float2((float)k, t), MK_Mask(1, 0, 0, 0));
                     }
                 }
-                const int row = nw + 1;
-                for (int i = 0; i < nl; i++)
-                    for (int j = 0; j < nw; j++)
-                    {
-                        uint32_t a0 = base + i * row + j, a1 = a0 + 1, b0 = a0 + row, b1 = b0 + 1;
-                        if (face == 0) { md.Tri(a0, a1, b0); md.Tri(a1, b1, b0); }
-                        else { md.Tri(a0, b0, a1); md.Tri(a1, b0, b1); }
-                    }
+                for (int i = 0; i < ns; i++)
+                {
+                    const uint32_t q = v0 + (uint32_t)i * 2u;
+                    md.Tri(q, q + 2u, q + 1u); md.Tri(q + 1u, q + 2u, q + 3u);
+                }
             }
         };
-        wing(1.0f, 0.30f, 0.01f);
-        wing(0.72f, 0.20f, -0.01f);
+        wing({ { 0, -.02f }, { .12f, -.045f }, { .30f, -.085f }, { .48f, -.120f }, { .62f, -.150f }, { .70f, -.195f }, { .69f, -.250f } },
+             { { 0, -.035f }, { .06f, -.070f }, { .18f, -.170f }, { .32f, -.265f }, { .46f, -.310f }, { .60f, -.300f }, { .685f, -.255f } },
+             { { { { 0, -.024f }, { .15f, -.055f }, { .34f, -.098f }, { .50f, -.132f }, { .66f, -.170f } }, .0030f },
+               { { { .02f, -.030f }, { .16f, -.090f }, { .30f, -.150f }, { .44f, -.205f }, { .60f, -.262f } }, .0025f },
+               { { { .34f, -.098f }, { .36f, -.172f } }, .0020f }, { { { .16f, -.090f }, { .28f, -.200f }, { .36f, -.262f } }, .0020f } }, -0.012f);
+        wing({ { 0, 0 }, { .10f, .035f }, { .30f, .058f }, { .52f, .066f }, { .72f, .068f }, { .86f, .056f }, { .95f, .020f }, { 1.0f, -.045f } },
+             { { 0, -.012f }, { .12f, -.060f }, { .28f, -.150f }, { .45f, -.225f }, { .62f, -.255f }, { .80f, -.235f }, { .93f, -.180f }, { .998f, -.060f } },
+             { { { { 0, 0 }, { .10f, .033f }, { .30f, .055f }, { .50f, .062f } }, .0052f }, { { { 0, -.004f }, { .15f, .018f }, { .33f, .034f }, { .50f, .054f } }, .0048f },
+               { { { .50f, .058f }, { .60f, .060f }, { .72f, .062f }, { .86f, .052f }, { .94f, .024f } }, .0030f },
+               { { { 0, -.010f }, { .16f, -.016f }, { .29f, -.036f }, { .42f, -.062f }, { .60f, -.085f }, { .80f, -.110f }, { .97f, -.128f } }, .0033f },
+               { { { .31f, .031f }, { .335f, -.045f } }, .0030f }, { { { .335f, -.045f }, { .44f, -.036f }, { .56f, .020f }, { .575f, .050f } }, .0030f },
+               { { { .44f, -.036f }, { .60f, -.024f }, { .78f, .010f }, { .90f, .044f } }, .0029f }, { { { .60f, -.024f }, { .62f, -.088f } }, .0024f },
+               { { { .02f, -.014f }, { .14f, -.044f }, { .27f, -.090f }, { .40f, -.140f }, { .50f, -.200f } }, .0029f }, { { { .22f, -.022f }, { .235f, -.076f } }, .0024f },
+               { { { .42f, -.062f }, { .52f, -.140f }, { .60f, -.215f } }, .0021f },
+               { { { .475f, .055f }, { .52f, .052f }, { .565f, .050f }, { .605f, .056f } }, .0125f } }, 0.012f); // zuletzt: Randfleck (Pterostigma)
     }
 
     // ------------------------------------------------------------------ öffentlich
@@ -1436,6 +1160,11 @@ namespace AntVis
             case Part::WormHead: return "MehlwurmKopf";
             case Part::WormTail: return "MehlwurmEnde";
             case Part::CricketBody: return "GrilleKoerper";
+            case Part::Tarsus: return "Fuss";
+            case Part::BeetleBody: return "KaeferKoerper";
+            case Part::BeetleHead: return "KaeferKopf";
+            case Part::BeetleElytronL: return "KaeferDeckfluegelLinks";
+            case Part::BeetleElytronR: return "KaeferDeckfluegelRechts";
             default: return "?";
         }
     }
@@ -1446,7 +1175,8 @@ namespace AntVis
         {
             case Part::Egg: case Part::Larva: case Part::Cocoon:
             case Part::Aphid: case Part::Prey: case Part::Feces: case Part::Mold:
-            case Part::FlyBody: case Part::InsectFemur: case Part::InsectTibia: case Part::WormRing: case Part::WormHead: case Part::WormTail: case Part::CricketBody: return 1;
+            case Part::FlyBody: case Part::InsectFemur: case Part::InsectTibia: case Part::WormRing: case Part::WormHead: case Part::WormTail: case Part::CricketBody:
+            case Part::BeetleBody: case Part::BeetleHead: case Part::BeetleElytronL: case Part::BeetleElytronR: return 1;
             case Part::Honey: return 2;
             case Part::Grain: return 3;
             case Part::Wings: case Part::FlyWing: return 4;
@@ -1459,25 +1189,16 @@ namespace AntVis
         MeshData md;
         switch (p)
         {
-            case Part::Head: MK_HeadShape(md, detail, false); break;
-            case Part::Mesosoma: MK_MesosomaShape(md, detail); break;
-            case Part::Petiole: MK_PetioleShape(md, detail); break;
-            case Part::Gaster: MK_GasterShape(md, detail, 1.0f, 0.9f, 1.0f); break;
-            case Part::Femur: MK_FemurShape(md, detail); break;
-            case Part::Tibia: MK_TibiaShape(md, detail); break;
-            case Part::Scape: MK_ScapeShape(md, detail); break;
-            case Part::Funiculus: MK_FuniculusShape(md, detail); break;
-            case Part::MandibleL: MK_MandibleShape(md, detail, true); break;
-            case Part::MandibleR: MK_MandibleShape(md, detail, false); break;
-            case Part::QueenHead: MK_HeadShape(md, detail, true); break;
-            case Part::QueenMesosoma: MK_QueenMesosomaShape(md, detail); break;
-            // Königin-Hinterleib: länger (0,24) und breiter, Borsten etwas kürzer im Verhältnis
-            case Part::QueenGaster: MK_GasterShape(md, detail, 1.45f, 1.12f, 0.8f); break;
+            case Part::Head: case Part::Mesosoma: case Part::Petiole: case Part::Gaster: case Part::Femur: case Part::Tibia:
+            case Part::Tarsus: case Part::Scape: case Part::Funiculus: case Part::MandibleR:
+            case Part::QueenHead: case Part::QueenMesosoma: case Part::QueenGaster:
+                return MK_Baked(p, detail); // Normalen kommen aus dem feinen Film-Netz, nicht neu rechnen
+            case Part::MandibleL: return MK_Baked(Part::MandibleR, detail, true);
             case Part::FarWalk0: case Part::FarWalk1: case Part::FarWalk2: case Part::FarWalk3:
             case Part::FarWalk4: case Part::FarWalk5: case Part::FarWalk6: case Part::FarWalk7:
-                md = MK_WholeAnt(10 + ((int)p - (int)Part::FarWalk0), 1); break;
-            case Part::FarStand: md = MK_WholeAnt(2, 1); break;
-            case Part::Corpse: md = MK_WholeAnt(3, 1); break;
+                return MK_WholeAnt(10 + ((int)p - (int)Part::FarWalk0), 1);
+            case Part::FarStand: return MK_WholeAnt(2, 1);
+            case Part::Corpse: return MK_WholeAnt(3, 0); // wenige Tiere, oft nah zu sehen: feine Teile
             case Part::Tiny: md = MK_WholeAnt(2, 2); break;
             case Part::Egg: MK_Ellipsoid(md, float3(0.0f), float3(0.36f, 0.34f, 0.5f), detail == 0 ? 16 : 8, detail == 0 ? 20 : 10, MK_Mask(0, 0, 0, 0)); break;
             case Part::Larva: MK_LarvaShape(md, detail); break;
@@ -1497,6 +1218,10 @@ namespace AntVis
             case Part::WormHead: MK_WormHeadShape(md, detail); break;
             case Part::WormTail: MK_WormTailShape(md, detail); break;
             case Part::CricketBody: MK_CricketBodyShape(md, detail); break;
+            case Part::BeetleBody: MK_BeetleBodyShape(md, detail); break;
+            case Part::BeetleHead: MK_BeetleHeadShape(md, detail); break;
+            case Part::BeetleElytronL: MK_ElytronShape(md, detail, -1.0f); break;
+            case Part::BeetleElytronR: MK_ElytronShape(md, detail, 1.0f); break;
             default: break;
         }
         md.Finish();

@@ -145,6 +145,7 @@ namespace AntSim
         float cropCapacity = 0.0f;
 
         NativeArray<Corpse> corpses;       // [ReadOnly]
+        NativeArray<float> sick;           // [ReadOnly] je Ameise: Krankheit gerochen 0..1 (Hygiene), leer = nie
         NativeArray<float4> midden;        // [ReadOnly]
         int corpseCount = 0;               // liegende Leichen (Stats), 0 = nicht suchen
 
@@ -235,8 +236,9 @@ namespace AntSim
         float TunnelWidthTarget(const Ant& a, int3 c);
         bool InChamber(int3 q, int4 nearK, int count);
         bool ShouldDrop(Ant& a, int3 c, int ci);
-        int FindCorpse(Ant& a, int3 c);
-        bool ShouldDropCorpse(Ant& a, int3 c);
+        int FindCorpse(Ant& a, int3 c, int self);
+        /// 0 = weiter, 1 = ablegen, 2 = unterwegs ablegen, die nächste trägt sie weiter.
+        int ShouldDropCorpse(Ant& a, int3 c);
     };
 
     /// Führt die Grab- und Ablege-Wünsche nacheinander aus, legt Duftspuren, plant neue Kammern

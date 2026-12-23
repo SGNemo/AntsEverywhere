@@ -91,7 +91,7 @@ void UAntDekoComponent::PlaceAll(const AntSim::SimWorld& W)
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->NumCustomDataFloats = 1;
 			const bool bTiny = i >= Deko::KrumeA || (i >= Deko::KiesA && i <= Deko::RindenkruemelB);
-			C->SetCastShadow(i < Deko::KrumeA);
+			C->SetCastShadow(i < Deko::KoernerA); // Krümel ohne Schatten sahen aufgelegt aus
 			C->bAffectDistanceFieldLighting = !bTiny;
 			const bool bMoss = (i >= Deko::MoosA && i <= Deko::MoosD) || (i >= Deko::LaubA && i <= Deko::LaubD);
 			if (bTiny || bMoss) C->SetVisibleInRayTracing(false); // tausende Kleinteile: fürs Abprall-Licht ohne Bedeutung, kosten nur

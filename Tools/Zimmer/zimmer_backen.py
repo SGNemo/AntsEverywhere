@@ -1,0 +1,91 @@
+# -*- coding: utf-8 -*-
+"""Zimmer im Hintergrund des Terrariums: Foto (Poly Haven, CC0) laden, drehen, unscharf rechnen, Helligkeit angleichen.
+
+  python zimmer_backen.py [Zwischenordner]     (braucht das Paket bpy zum Lesen und Schreiben von .hdr)
+
+Ein Foto aus 45 cm Abstand mit 50 mm bei Blende 4 zeichnet ein fernes Zimmer als Scheibchen von 1,6 Grad. Das steckt
+hier fest im Bild: kostet im Spiel nichts und gilt auch für die Spiegelung in den Scheiben, denn die liegt genauso weit weg."""
+import os
+import sys
+import urllib.request
+
+import bpy
+import numpy as np
+
+NAME, GRAD, RADIUS, BREITE = "reading_room", 50.0, 0.8, 1024   # Drehung (Blick von vorn = 3/4 der Bildbreite), Unschärfe in Grad
+MITTEL = 0.72   # mittlere Leuchtdichte wie beim früheren Foto: Die Einstellungen des Himmelslichts passen weiter
+HERE = os.path.dirname(os.path.abspath(__file__))
+TEX = os.path.normpath(os.path.join(HERE, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Texturen"))
+URL = "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/%s_2k.hdr"
+
+
+def laden(p):
+    im = bpy.data.images.load(os.path.abspath(p))
+    w, h = im.size
+    a = np.empty(w * h * 4, np.float32)
+    im.pixels.foreach_get(a)
+    return a.reshape(h, w, 4)[:, :, :3]    # Zeile 0 = unten
+
+
+def mittel(a):
+    h = a.shape[0]
+    g = np.cos((np.arange(h) + 0.5) / h * np.pi - np.pi / 2)
+    return float(((a @ [0.2126, 0.7152, 0.0722]).mean(1) * g).sum() / g.sum())
+
+
+def lampe_an(a):
+    """Die Stehlampe im Foto ist aus. Abends brennt sie: Schirm leuchtet warm, ein weicher Schein liegt auf der Wand."""
+    H, W = a.shape[:2]
+    y, x = np.mgrid[0:H, 0:W]
+    u, v = (x + 0.5) / W, 1.0 - (y + 0.5) / H          # v von oben
+    oben, unten, mitte = 0.409, 0.487, 0.845
+    t = np.clip((v - oben) / (unten - oben), 0, 1)
+    rand = 0.019 + 0.017 * t                            # Schirm wird nach unten breiter
+    weich = lambda e: np.clip(e * 400 + 0.5, 0, 1)
+    schirm = weich(rand - abs(u - mitte)) * weich(v - oben) * weich(unten - v)
+    wa = np.exp(-(((u - mitte) * 2) ** 2 + (v - 0.44) ** 2) / 0.012)
+    warm = np.array([1.0, 0.62, 0.30])
+    hell = 5.0 + 5.0 * np.exp(-((t - 0.55) / 0.35) ** 2)   # Birne etwa in der Mitte
+    return a * (1 + (schirm * hell)[..., None] * warm + (0.9 * wa * (1 - schirm))[..., None] * warm)
+
+
+def main():
+    tmp = sys.argv[1] if len(sys.argv) > 1 else HERE
+    p = os.path.join(tmp, NAME + "_2k.hdr")
+    if not os.path.exists(p):
+        r = urllib.request.Request(URL % NAME, headers={"User-Agent": "asset-fetch/1.0"})
+        open(p, "wb").write(urllib.request.urlopen(r, timeout=180).read())
+    a = lampe_an(laden(p))
+    H, W = a.shape[:2]
+    h, w = BREITE // 2, BREITE
+    la = (np.arange(h) + 0.5) / h * np.pi - np.pi / 2
+    lo = (np.arange(w) + 0.5) / w * 2 * np.pi
+    lo, la = np.meshgrid(lo, la)
+    d = np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], -1)
+    t1 = np.stack([-np.sin(lo), np.cos(lo), 0 * lo], -1)
+    t2 = np.cross(d, t1)
+    out = np.zeros((h, w, 3))
+    n = 96
+    for k in range(n):       # Kreisscheibe, gleichmäßig belegt (Sonnenblume)
+        r, f = np.sqrt((k + 0.5) / n) * np.radians(RADIUS), k * 2.39996323
+        q = d + r * (np.cos(f) * t1 + np.sin(f) * t2)
+        q /= np.linalg.norm(q, axis=-1, keepdims=True)
+        u = (np.arctan2(q[..., 1], q[..., 0]) / (2 * np.pi) + GRAD / 360.0) % 1.0 * W - 0.5
+        v = np.clip((np.arcsin(np.clip(q[..., 2], -1, 1)) / np.pi + 0.5) * H - 0.5, 0, H - 1.001)
+        u0, v0 = np.floor(u).astype(int), np.floor(v).astype(int)
+        fu, fv = (u - u0)[..., None], (v - v0)[..., None]
+        for dv, gv in ((0, 1 - fv), (1, fv)):
+            for du, gu in ((0, 1 - fu), (1, fu)):
+                out += a[v0 + dv, (u0 + du) % W] * gv * gu
+    out /= n
+    out *= MITTEL / mittel(out)
+    im = bpy.data.images.new("zimmer", w, h, float_buffer=True)
+    im.pixels.foreach_set(np.concatenate([out, np.ones((h, w, 1))], -1).astype(np.float32).ravel())
+    im.filepath_raw = os.path.join(TEX, "zimmer_1k.hdr")
+    im.file_format = "HDR"
+    im.save()
+    print("Zimmer", im.filepath_raw, "mittlere Leuchtdichte", round(mittel(out), 3))
+
+
+if __name__ == "__main__":
+    main()

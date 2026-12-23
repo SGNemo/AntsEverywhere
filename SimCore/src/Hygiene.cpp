@@ -15,6 +15,9 @@ namespace AntSim
         Spots = NativeArray<float4>(MaxSpots);
         BroodSpores = NativeArray<float>(math::max(1, nb));
         Gut = NativeArray<float>(n);
+        Sick = NativeArray<float>(n);
+        groomFor.assign((size_t)n, 0.0f);
+        lingered.assign((size_t)n, 0);
         DistToilet = AntSystem::NewDist(w.Soil.Grid.CellCount());
         Stats = NativeArray<int>(HygieneStat::Count);
         prevMode = NativeArray<byte>(n);
@@ -32,7 +35,7 @@ namespace AntSim
     void Hygiene::Dispose()
     {
         if (!Waste.IsCreated()) return;
-        Waste.Dispose(); Toilets.Dispose(); Spots.Dispose(); BroodSpores.Dispose(); Gut.Dispose(); DistToilet.Dispose(); if (reach.IsCreated()) reach.Dispose(); reachQueue.clear(); Stats.Dispose();
+        Waste.Dispose(); Toilets.Dispose(); Spots.Dispose(); BroodSpores.Dispose(); Gut.Dispose(); Sick.Dispose(); DistToilet.Dispose(); if (reach.IsCreated()) reach.Dispose(); reachQueue.clear(); Stats.Dispose();
         prevMode.Dispose(); prevRole.Dispose(); prevPartner.Dispose(); prevCrop.Dispose(); prevStage.Dispose();
     }
 
@@ -162,6 +165,7 @@ namespace AntSim
             if (mode == GaitMode::Meet && prevMode[i] != GaitMode::Meet)
             {
                 int best = meetBest[(size_t)i];
+                if (best >= 0) { SmellSick(w, i, best); SmellSick(w, best, i); }
                 // Abschottung (Stroeymeyt 2018): riecht eine von beiden nach Pilz, brechen Außen- und Innendienst die Begegnung meist ab
                 if (best >= 0 && (ants[i].foodKnown != 0) != (ants[best].foodKnown != 0) && math::max(me.spores, w.Bio[best].spores) > s.keepOut && rng.NextFloat() < s.avoidMixed)
                 {
@@ -176,6 +180,7 @@ namespace AntSim
                 }
             }
             if (prevMode[i] == GaitMode::Groom && mode != GaitMode::Groom) { me.spores *= s.groomClean; Stats[HygieneStat::SelfGrooms]++; }
+            if (role == FoodRole::Groomed) groomFor[(size_t)i] += 5.0f * (float)SimWorld::TickSeconds;
             if (role != prevRole[i])
             {
                 bool other = partner >= 0 && partner < ants.Length();
@@ -188,7 +193,10 @@ namespace AntSim
                 }
                 if (prevRole[i] == FoodRole::Groomed)
                 {
-                    float off = me.spores * (1.0f - s.groomClean);
+                    float took = groomFor[(size_t)i];
+                    groomFor[(size_t)i] = 0.0f;
+                    if (took > 120.0f) Stats[HygieneStat::LongGrooms]++;
+                    float off = me.spores * (1.0f - math::pow(s.groomClean, took / math::max(0.1f, s.groomUnit)));
                     me.spores -= off;
                     int g = prevPartner[i];
                     if (g >= 0 && g < ants.Length()) w.Bio[g].spores = math::saturate(w.Bio[g].spores + 0.1f * off); // wenig bleibt an der Putzerin
@@ -199,6 +207,148 @@ namespace AntSim
             if (role == FoodRole::None && prevRole[i] == FoodRole::None && crop < prevCrop[i])
                 Gut[i] = math::min(2.0f, Gut[i] + (prevCrop[i] - crop) / math::max(1e-4f, s.gutMeal * w.Motion.Food.Capacity(ants[i].size)));
             prevMode[i] = mode; prevRole[i] = role; prevPartner[i] = partner; prevCrop[i] = crop;
+        }
+    }
+
+    void Hygiene::SmellSick(SimWorld& w, int i, int from)
+    {
+        const HygieneSettings& s = w.Ants.Settings->hygiene;
+        if (w.Bio[from].spores <= s.sickLoad) return;
+        Sick[i] += (1.0f - Sick[i]) * s.sickSmell;
+        if (rng.NextFloat() < w.Ants.Settings->alarm.shakeSpore) w.Alarm.StartShake(w, i); // Warnung vor dem Pilz
+    }
+
+    /// Die wenigen Trägerinnen riechen eine Leiche schon auf ein paar Millimeter und gehen hin.
+    void Hygiene::SeekCorpses(SimWorld& w, const OrderWalker& walk, float sec)
+    {
+        const HygieneSettings& s = w.Ants.Settings->hygiene;
+        NativeArray<Ant> ants = w.Ants.Ants;
+        NativeArray<AntOrder> orders = w.Ants.Orders;
+        NativeArray<Corpse> dead = w.Ants.Corpses;
+        const float perDay = w.Clock.timeLapse / ColonyClock::SecondsPerDay;
+        for (int i = 1; i < ants.Length(); i++)
+        {
+            AntOrder& o = orders[i];
+            if (o.kind != OrderKind::Fetch) continue;
+            Ant& a = ants[i];
+            const int k = o.item;
+            if (dead[k].state != Corpse::Lying || dead[k].carrier != 0 || o.time > 20.0f || (a.state != AntState::Rest && a.state != AntState::Explore)) { o = AntOrder(); continue; }
+            if (math::cmax(math::abs(a.cell - dead[k].cell)) > 2) continue;
+            dead[k].carrier = i; dead[k].moves++; dead[k].cell = a.cell;
+            a.state = AntState::CorpseCarry; a.broodItem = k; a.carryTime = 0.0f; a.surfaceSteps = 0;
+            o = AntOrder();
+        }
+        for (int k = 0; k < dead.Length(); k++)
+        {
+            const Corpse& c = dead[k];
+            if (c.state != Corpse::Lying || c.carrier != 0) continue;
+            const float days = c.age * perDay;
+            const bool ill = days > s.moldDaysMax || c.spores > 0.3f;
+            if (!ill && !CorpseNoticed(s, c, k, days)) continue;
+            int by = -1;
+            nearby.Near(c.cell, [&](int i) {
+                if (by >= 0 || i == 0 || orders[i].kind != OrderKind::None || (ants[i].state != AntState::Rest && ants[i].state != AntState::Explore)) return;
+                if (!CarriesDead(s, ants[i]) || ants[i].age < w.Ants.p.callowAge || (c.last == i && c.age - c.laid < 60.0f)) return;
+                if (w.Motion.Food.Food.IsCreated() && w.Motion.Food.Food[i].role != FoodRole::None) return;
+                if (!walk.Reach(ants[i].cell, c.cell, 8)) return;
+                if (rng.NextFloat() < s.corpseSeek * (ill ? s.corpseSick : 1.0f) * sec) by = i;
+            });
+            if (by < 0) continue;
+            orders[by] = AntOrder();
+            orders[by].kind = OrderKind::Fetch; orders[by].walk = OrderWalk::Point; orders[by].target = c.cell; orders[by].item = k;
+        }
+    }
+
+    /// Wer bald stirbt, geht hinaus und steht abseits der anderen (Temnothorax unifasciatus, Heinze und Walter 2010).
+    void Hygiene::UpdateDying(SimWorld& w, const OrderWalker& walk)
+    {
+        NativeArray<Ant> ants = w.Ants.Ants;
+        for (int i = 1; i < ants.Length() && i < w.Year.DyingDays.Length(); i++)
+        {
+            AntOrder& o = w.Ants.Orders[i];
+            if (w.Year.DyingDays[i] <= 0.0f) { if (o.kind == OrderKind::Dying) o = AntOrder(); continue; }
+            Ant& a = ants[i];
+            if (a.state != AntState::Rest && a.state != AntState::Explore && a.state != AntState::Forage) continue; // legt erst ab, was sie trägt
+            if (o.kind != OrderKind::Dying)
+            {
+                o = AntOrder();
+                o.kind = OrderKind::Dying;
+                a.state = AntState::Rest; a.foodTrip = 0; a.carryTime = 0.0f;
+                if (w.Ants.TaskState.IsCreated()) { w.Ants.TaskState[i].task = Task::Rest; w.Ants.TaskState[i].asleep = 0; }
+            }
+            if (!walk.AtSurface(a.cell)) { o.walk = OrderWalk::Field; o.field = OrderField::Out; o.target = w.Ants.Doors().Near(w.Soil.Grid, a.cell); o.stage = 0; continue; }
+            if (o.stage == 0) { o.stage = 1; o.time = 0.0f; }
+            int3 door = w.Ants.Doors().Near(w.Soil.Grid, a.cell);
+            float apart = 20.0f + (float)(math::hash(uint2((uint)i, w.Seed)) % 30u); // mm vom Eingang (Annahme)
+            bool company = false;
+            nearby.Near(a.cell, [&](int j) { company = company || (j != i && ants[j].state != AntState::Unborn && math::cmax(math::abs(ants[j].cell - a.cell)) <= 4); });
+            bool floor = !walk.Air(a.cell + int3(0, -1, 0));
+            if (o.time < 300.0f && math::length(float2((a.cell - door).xz())) < apart) { o.walk = OrderWalk::Away; o.target = door; }
+            else if (!floor || (company && o.time < 600.0f)) o.walk = OrderWalk::Wander;
+            else o.walk = OrderWalk::Stay;
+        }
+    }
+
+    /// Riecht es nach Pilz, tragen Ammen die Brut in den hintersten, tiefsten Teil der Brutkammer (Stroeymeyt 2018).
+    void Hygiene::DeepenBrood(SimWorld& w, const OrderWalker& walk, float sec)
+    {
+        const HygieneSettings& s = w.Ants.Settings->hygiene;
+        NativeArray<Ant> ants = w.Ants.Ants;
+        NativeArray<AntOrder> orders = w.Ants.Orders;
+        NativeArray<Brood> brood = w.Ants.BroodItems;
+        const GridInfo& g = walk.grid;
+        // Wer trägt, legt am Ziel ab
+        for (int i = 1; i < ants.Length(); i++)
+        {
+            AntOrder& o = orders[i];
+            if (o.kind != OrderKind::BroodDeep) continue;
+            Ant& a = ants[i];
+            if (a.state != AntState::BroodCarry || a.broodItem != o.item) { o = AntOrder(); continue; }
+            bool floor = !walk.Air(a.cell + int3(0, -1, 0));
+            bool there = math::cmax(math::abs(a.cell - o.target)) <= 1;
+            if (!floor || (!there && o.time < 40.0f)) continue;
+            brood[o.item].cell = a.cell;
+            brood[o.item].carrier = 0;
+            if (there) Stats[HygieneStat::BroodDeepened]++;
+            a.state = AntState::Rest; a.broodItem = -1; a.carryTime = 0.0f;
+            o = AntOrder();
+        }
+        if (Stats[HygieneStat::SickPermille] < 20 || w.Alarm.Evacuating()) return;
+        float4 ch = w.Ants.Chambers[0], sh = w.Ants.ChamberShape[0];
+        if (ch.w <= 0.0f) return;
+        int3 lo, hi;
+        ChamberUtil::Bounds(g, ch, sh, lo, hi);
+        // Tiefe = Weg bis zum Ausgang und Höhe; Ziel: die beste von einigen zufälligen Stellen am Boden
+        auto depth = [&](int3 c) { ushort d = w.Ants.DistOut[g.Index(c)]; return d == OrderPath::Far ? -1 : (int)d + 2 * (hi.y - c.y); };
+        int3 spot;
+        int best = -1;
+        for (int n = 0; n < 60; n++)
+        {
+            int3 q(rng.NextInt(lo.x, hi.x + 1), rng.NextInt(lo.y, hi.y + 1), rng.NextInt(lo.z, hi.z + 1));
+            bool floor;
+            if (!walk.Air(q) || !ChamberUtil::Inside(q, ch, sh) || !walk.Standable(q, floor) || walk.Air(q + int3(0, -1, 0))) continue;
+            int d = depth(q);
+            if (d > best) { best = d; spot = q; }
+        }
+        if (best < 0) return;
+        for (int b = 0; b < brood.Length(); b++)
+        {
+            if (brood[b].stage == Brood::None || brood[b].carrier != 0 || !ChamberUtil::Inside(brood[b].cell, ch, sh)) continue;
+            int d = depth(brood[b].cell);
+            if (d < 0 || d + 3 > best) continue; // liegt schon tief genug
+            int by = -1;
+            nearby.Near(brood[b].cell, [&](int i) {
+                if (by >= 0 || i == 0 || ants[i].state != AntState::Rest || orders[i].kind != OrderKind::None || w.Bio[i].ageDays >= 80.0f || ants[i].age < w.Ants.p.callowAge) return;
+                if (w.Motion.Food.Food.IsCreated() && w.Motion.Food.Food[i].role != FoodRole::None) return;
+                if (!walk.Reach(ants[i].cell, brood[b].cell, 2)) return;
+                if (rng.NextFloat() < s.sickDeep * Sick[i] * sec) by = i;
+            });
+            if (by < 0) continue;
+            brood[b].carrier = by; brood[b].cell = ants[by].cell;
+            ants[by].state = AntState::BroodCarry; ants[by].broodItem = b; ants[by].carryTime = 0.0f;
+            AntOrder o;
+            o.kind = OrderKind::BroodDeep; o.walk = OrderWalk::Point; o.target = spot; o.item = b; o.wait = 0.5f;
+            orders[by] = o;
         }
     }
 
@@ -231,6 +381,9 @@ namespace AntSim
 
         UpdateWaste(w, walk, sec, days);
         UpdateSpores(w, walk, sec, days);
+        UpdateDying(w, walk);
+        SeekCorpses(w, walk, sec);
+        DeepenBrood(w, walk, sec);
 
         // Toilette
         for (int i = 1; i < ants.Length(); i++)
@@ -525,7 +678,8 @@ namespace AntSim
             Stats[HygieneStat::Moldy]++;
         }
 
-        float sum = 0.0f, top = 0.0f;
+        float sum = 0.0f, top = 0.0f, smelled = 0.0f;
+        const float forget = math::exp(-days / math::max(0.01f, s.sickDays));
         int alive = 0;
         for (int i = 0; i < ants.Length(); i++)
         {
@@ -535,22 +689,44 @@ namespace AntSim
             bool outside = walk.grid.InBounds(a.cell) && walk.AtSurface(a.cell);
             if (outside) me.spores = math::saturate(me.spores + s.sporeOutside * sec); // Sammlerinnen fangen sich Keime draußen ein
             if (me.spores < 1e-5f) me.spores = 0.0f;
+            Sick[i] = Sick[i] < 1e-3f ? 0.0f : Sick[i] * forget;
+            if (me.spores > s.sickLoad) Sick[i] += (1.0f - Sick[i]) * 0.05f * sec; // die eigene Last riecht sie auch
             if (i == 0) continue;
             sum += me.spores; alive++;
+            smelled += Sick[i];
+            if (w.Year.DyingDays[i] > 0.0f) continue; // zieht sich zurück, der Jahreslauf zählt die Tage
             top = math::max(top, me.spores);
             if (orders[i].kind == OrderKind::BroodClean && orders[i].time > 5.0f) orders[i] = AntOrder();
+            // Sammlerinnen bleiben nach dem Fund noch eine Weile draußen (Stroeymeyt 2018). Durst und Alarm gehen vor.
+            if (orders[i].kind == OrderKind::Linger)
+            {
+                if (orders[i].time > s.sickLinger * Sick[i] || !outside || me.water < w.Ants.Settings->foraging.thirst) orders[i] = AntOrder();
+            }
+            else if (!outside) lingered[(size_t)i] = 0;
+            else if (lingered[(size_t)i] == 0 && Sick[i] > 0.05f && a.state == AntState::Forage && a.foodTrip == 1 && orders[i].kind == OrderKind::None)
+            {
+                lingered[(size_t)i] = 1;
+                orders[i] = AntOrder();
+                orders[i].kind = OrderKind::Linger; orders[i].walk = OrderWalk::Wander;
+            }
             if (me.spores <= 0.0f) continue;
             // Zusätzliches Sterberisiko durch Sporen (das Grundrisiko rechnet der Jahreslauf)
             float base = YearRules::AgeDeathPerDay(w.Ants.Settings->year, me.ageDays, a.state == AntState::Forage || a.foodKnown != 0);
-            if (rng.NextFloat() < base * s.sporeDeath * me.spores * days && KillAnt(w, i)) { Stats[HygieneStat::SporeDeaths]++; continue; }
+            if (rng.NextFloat() < base * s.sporeDeath * me.spores * days)
+            {
+                if (w.Year.Fade(w, i, 6)) continue;
+                if (KillAnt(w, i)) { Stats[HygieneStat::SporeDeaths]++; continue; }
+            }
             // Putzreiz: je mehr Sporen, desto eher putzt sie sich oder eine Nachbarin putzt sie
             AntGait& g = w.Motion.Gait[i];
             bool busy = w.Motion.Food.Food.IsCreated() && w.Motion.Food.Food[i].role != FoodRole::None;
             float urge = s.groomUrge * me.spores / (me.spores + 0.1f) * sec;
             if (!busy && orders[i].kind < OrderKind::Alarmed && (g.mode == GaitMode::Walk || g.mode == GaitMode::Stop) && rng.NextFloat() < urge)
             {
+                // Hälfte der Zeit putzt eine andere sie. Das dauert länger als sich selbst zu putzen, kommt also seltener vor.
                 if (a.state == AntState::Rest && rng.NextFloat() < 0.5f && w.Motion.Food.Food.IsCreated())
                 {
+                    if (rng.NextFloat() > 0.18f) continue;
                     int helper = -1;
                     nearby.Near(a.cell, [&](int j) {
                         if (helper >= 0 || j == i || j == 0 || ants[j].state != AntState::Rest || orders[j].kind != OrderKind::None) return;
@@ -559,7 +735,8 @@ namespace AntSim
                     });
                     if (helper > 0)
                     {
-                        float t = rng.NextFloat(5.0f, 12.0f);
+                        const FoodSettings& fs = *w.Motion.Food.Settings;
+                        float t = NutritionJob::GroomSeconds(rng, fs.allogroomTime, fs.allogroomSpread, fs.allogroomMax);
                         AntFood& f = w.Motion.Food.Food[helper];
                         AntFood& r = w.Motion.Food.Food[i];
                         f.role = FoodRole::Groomer; f.partner = i; f.timer = t;
@@ -615,6 +792,7 @@ namespace AntSim
             Stats[HygieneStat::BroodKilled]++;
         }
         Stats[HygieneStat::SporePermille] = alive > 0 ? (int)math::round(1000.0f * sum / (float)alive) : 0;
+        Stats[HygieneStat::SickPermille] = alive > 0 ? (int)math::round(1000.0f * smelled / (float)alive) : 0;
         Stats[HygieneStat::SporeMaxPermille] = (int)math::round(1000.0f * top);
     }
 }

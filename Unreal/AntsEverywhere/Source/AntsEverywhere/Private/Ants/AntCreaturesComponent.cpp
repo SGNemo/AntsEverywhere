@@ -96,6 +96,12 @@ UAntCreaturesComponent::UAntCreaturesComponent()
 	SetMobility(EComponentMobility::Movable);
 }
 
+struct UAntCreaturesComponent::FSlotMemories
+{
+	AntVis::SlotMemory Slots[(int32)AntVis::Part::Count];
+	std::vector<int> Was; // Zwischenspeicher je Teil
+};
+
 void UAntCreaturesComponent::OnRegister()
 {
 	Super::OnRegister();
@@ -106,6 +112,8 @@ void UAntCreaturesComponent::BeginDestroy()
 {
 	delete Frame;
 	Frame = nullptr;
+	delete Memory;
+	Memory = nullptr;
 	Super::BeginDestroy();
 }
 
@@ -140,6 +148,8 @@ void UAntCreaturesComponent::EnsureBuilt()
 	PartComponents.Reset();
 	PartMeshes.Reset();
 	PartStates.Reset();
+	delete Memory;
+	Memory = nullptr;
 	LoadMaterials();
 	// Röntgen-Ansicht schaltet über den Parameter "Roentgen" (Ameisen weiß, Brut rosa); dafür eigene Instanzen
 	CuticleInstance = CuticleMaterial ? UMaterialInstanceDynamic::Create(CuticleMaterial, this) : nullptr;
@@ -226,7 +236,7 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 			if (C->IsVisible())
 			{
 				C->SetVisibility(false);
-				St.LastIndex.Reset(); // beim Wiedereinblenden keine alten Vorgänger-Lagen
+				if (Memory) Memory->Slots[PartIndex].Reset(); // beim Wiedereinblenden keine alten Vorgänger-Lagen
 			}
 			return; // St.Used bleibt: beim Wiedereinblenden werden die alten Instanzen versteckt
 		}
@@ -258,14 +268,16 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 
 	Scratch.SetNumUninitialized(Touch, EAllowShrinking::No);
 	PrevScratch.SetNumUninitialized(Touch, EAllowShrinking::No);
+	if (!Memory) Memory = new FSlotMemories();
+	Memory->Slots[PartIndex].Match(L, Memory->Was);
 	for (int32 i = 0; i < Need; i++)
 	{
 		const AntVis::Inst& I = L[i];
 		Scratch[i] = AC_ToTransform(I);
 		// Vorgänger-Lage: wo dasselbe Ding (Schlüssel) im letzten Bild war, auch wenn es seinen Platz gewechselt hat;
 		// neu aufgetaucht: ruhend (kein falscher Schweif)
-		const int32* Was = St.LastIndex.Find(I.key);
-		PrevScratch[i] = Was ? St.LastXf[*Was] : Scratch[i];
+		const int32 Was = Memory->Was[i];
+		PrevScratch[i] = Was >= 0 ? St.LastXf[Was] : Scratch[i];
 		// Instanz-Daten nur schicken, wenn sie sich spürbar geändert haben
 		float* Last = &St.Custom[i * 4];
 		const float D[4] = { I.data.x, I.data.y, I.data.z, I.data.w };
@@ -277,8 +289,7 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	}
 	for (int32 i = Need; i < Touch; i++) { Scratch[i] = AC_Hidden; PrevScratch[i] = AC_Hidden; }
 	// für das nächste Bild merken
-	St.LastIndex.Reset();
-	for (int32 i = 0; i < Need; i++) { St.LastIndex.Add(L[i].key, i); St.LastXf[i] = Scratch[i]; }
+	for (int32 i = 0; i < Need; i++) St.LastXf[i] = Scratch[i];
 	// mit Vorgänger-Lagen: Unreal kennt so die Bewegung je Instanz (TSR ohne halb durchsichtige Schlieren)
 	C->BatchUpdateInstancesTransforms(0, Scratch, PrevScratch, false, true, true);
 	St.Used = Need;
@@ -332,6 +343,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	Ps.larvaSeconds = LarvaSeconds;
 	Ps.pupaSeconds = PupaSeconds;
 	Ps.queenParts = bQueenParts;
+	Frame->Tick(FMath::Min(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f, 0.1f)); // Atmen, Kiefer, Larven: echte Zeit, auch im Zeitraffer ruhig
 	AntVis::BuildFrame(*Frame, World, Rig, Cut, CameraSim, Ps);
 
 	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);

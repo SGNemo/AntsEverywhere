@@ -14,6 +14,17 @@ const only = process.argv[3] || '';
 
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
+  if (url === '/material.json') {
+    // Material-Rechnungen von Unreal lesen (HLSL) und nach GLSL übersetzen, damit es nur eine Fassung gibt
+    const py = fs.readFileSync(path.join(here, '../../../Unreal/AntsEverywhere/Content/Python/ae_materialien_ameisen.py'), 'utf8');
+    const raw = n => py.split('\n' + n + ' = r"""')[1].split('"""')[0];
+    const get = n => raw(n).replace('\nRAUSCHEN\n', '\n' + raw('RAUSCHEN')).replace('\nRELIEF\n', '\n' + raw('RELIEF'))
+      .replace(/\bfloat([234])\b/g, 'vec$1').replace(/\blerp\b/g, 'mix').replace(/\bfrac\b/g, 'fract').replace(/\bsaturate\(/g, 'saturate(')
+      .replace(/\bddx\b/g, 'dFdx').replace(/\bddy\b/g, 'dFdy').replace(/return (\w+);\s*$/, 'outC = $1;');
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ cuticle: get('CUTICLE_HLSL'), brood: get('BROOD_HLSL'), wing: get('WING_HLSL') }));
+    return;
+  }
   let file;
   if (url.startsWith('/three/')) file = path.join(here, 'node_modules/three', url.slice(7));
   else if (url.startsWith('/scene/')) file = path.join(outDir, url.slice(7));

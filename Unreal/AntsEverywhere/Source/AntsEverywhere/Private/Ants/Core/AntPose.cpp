@@ -215,10 +215,54 @@ namespace AntVis
         return F.Solid(p);
     }
 
+    static size_t AP_MixKey(uint64_t k)
+    {
+        k ^= k >> 33; k *= 0xff51afd7ed558ccdULL;
+        k ^= k >> 33; k *= 0xc4ceb9fe1a85ec53ULL;
+        return (size_t)(k ^ (k >> 33));
+    }
+
+    void SlotMemory::Match(const std::vector<Inst>& now, std::vector<int>& was)
+    {
+        const int n = (int)now.size(), m = (int)last.size();
+        was.resize((size_t)n);
+        bool built = false;
+        size_t mask = 0;
+        int next = 0; // hier steht der Gesuchte, wenn die Reihenfolge gleich blieb
+        for (int i = 0; i < n; i++)
+        {
+            const uint64_t key = now[(size_t)i].key;
+            if (next < m && last[(size_t)next] == key) { was[(size_t)i] = next++; continue; }
+            if (!built)
+            {
+                built = true;
+                size_t size = 16;
+                while (size < (size_t)m * 2) size *= 2;
+                mask = size - 1;
+                table.assign(size, 0);
+                for (int j = 0; j < m; j++)
+                {
+                    size_t h = AP_MixKey(last[(size_t)j]) & mask;
+                    while (table[h]) h = (h + 1) & mask;
+                    table[h] = j + 1;
+                }
+            }
+            int found = -1;
+            for (size_t h = AP_MixKey(key) & mask; table[h]; h = (h + 1) & mask)
+                if (last[(size_t)(table[h] - 1)] == key) { found = table[h] - 1; break; }
+            was[(size_t)i] = found;
+            if (found >= 0) next = found + 1;
+        }
+        last.resize((size_t)n);
+        for (int i = 0; i < n; i++) last[(size_t)i] = now[(size_t)i].key;
+    }
+
     void PoseFrame::Clear()
     {
         for (auto& l : list) l.clear();
         owner = ownerSub = 0;
+        broodBalls.clear();
+        broodAt.clear();
         antsNear = antsMid = antsFar = brood = carrying = corpses = things = 0;
     }
 
@@ -357,7 +401,129 @@ namespace AntVis
         }
     }
 
+    /// Ruhiges Zufallsschwanken −1..1 für kleine Eigenbewegungen: weich, wiederholt sich nicht sichtbar, je Tier (id) anders
+    static float AP_Drift(float t, uint32_t id, uint32_t salt)
+    {
+        const float x = t + 97.0f * AP_Hash01(id, salt), fl = std::floor(x), k = x - fl;
+        const uint32_t c = (uint32_t)(int)fl;
+        const float h0 = AP_Hash01(id * 31u + c, salt), h1 = AP_Hash01(id * 31u + c + 1u, salt);
+        return (h0 + (h1 - h0) * (k * k * (3.0f - 2.0f * k))) * 2.0f - 1.0f;
+    }
+
+    /// Pumpen des Hinterleibs (Atmen) −1..1: in Schüben mit Pausen dazwischen, Takt je Tier etwas anders
+    static float AP_Breath(float t, uint32_t id)
+    {
+        const float hub = m::saturate(AP_Drift(t * 0.16f, id, 0xB1) * 1.6f + 0.45f);
+        return hub * std::sin(6.2831853f * (t * (0.55f + 0.3f * AP_Hash01(id, 0xB2)) + AP_Hash01(id, 0xB3)));
+    }
+
     // ------------------------------------------------------------------ eine Ameise
+
+    /// Umriss einer Larve (C-förmig) oder eines Kokons als vier Kugeln, passend zu den Formen in AntMeshKit.
+    static void AP_BroodBalls(PoseFrame& f, const Inst& i, bool larva)
+    {
+        static const float4 L[4] = { float4(0, 0.27f, 0.02f, 0.21f), float4(0, 0.06f, -0.28f, 0.25f), float4(0, -0.17f, 0.0f, 0.24f), float4(0, -0.10f, 0.23f, 0.12f) };
+        static const float4 C[4] = { float4(0, 0, -0.32f, 0.15f), float4(0, 0, -0.11f, 0.19f), float4(0, 0, 0.11f, 0.19f), float4(0, 0, 0.32f, 0.15f) };
+        const float s = i.scale.z;
+        for (const float4& b : larva ? L : C)
+        {
+            const float3 p = i.pos + i.up * (b.y * s) + i.fwd * (b.z * s);
+            f.broodBalls.push_back(float4(p.x, p.y, p.z, b.w * s));
+        }
+        f.broodAt.push_back(float4(i.pos.x, i.pos.y, i.pos.z, 0.56f * s));
+    }
+
+    /// Schiebt p aus den Kugeln heraus (nach oben bevorzugt: eine Ameise steht auf der Brut).
+    static float3 AP_OutOfBrood(const std::vector<float4>& balls, float3 p, float skin)
+    {
+        for (int pass = 0; pass < 3; pass++)
+        {
+            bool hit = false;
+            for (const float4& b : balls)
+            {
+                const float3 d = p - float3(b.x, b.y, b.z);
+                const float need = b.w + skin, l2 = m::lengthsq(d);
+                if (l2 >= need * need) continue;
+                // Weg entlang der bevorzugten Richtung bis zur Oberfläche: am Rand 0, also ohne Sprung. Nie nach unten (in den
+                // Boden); wer unter die Rundung gerät, wird mit der Tiefe zunehmend nach oben geholt
+                const float3 dir = m::normalizesafe(float3(d.x, m::max(d.y, 0.0f) + 0.6f * need, d.z), float3(0, 1, 0));
+                const float along = m::dot(d, dir);
+                float way = std::sqrt(m::max(0.0f, along * along + need * need - l2)) - along;
+                if (along < 0.0f) way *= m::saturate((need - std::sqrt(l2)) / (0.25f * need));
+                p = p + dir * way;
+                hit = true;
+            }
+            if (!hit) break;
+        }
+        return p;
+    }
+
+    /// Kommt die Strecke root–mid–tip einer Kugel näher als skin?
+    static bool AP_TouchesBrood(const std::vector<float4>& balls, float3 root, float3 mid, float3 tip, float skin)
+    {
+        for (const float4& b : balls)
+        {
+            const float3 c(b.x, b.y, b.z);
+            const float need = (b.w + skin) * (b.w + skin);
+            for (int part = 0; part < 2; part++)
+            {
+                const float3 from = part == 0 ? root : mid, d = (part == 0 ? mid : tip) - from;
+                const float t = m::saturate(m::dot(c - from, d) / m::max(m::lengthsq(d), 1e-9f));
+                if (m::lengthsq(from + d * t - c) < need) return true;
+            }
+        }
+        return false;
+    }
+
+    /// Beine und Fühler einer nahen Ameise auf die Brut stellen statt hinein. Gibt false zurück, wenn keine in Reichweite liegt.
+    static bool AP_StandOnBrood(const PoseFrame& f, const AntSim::AntBody& b, const float3* in, float3* out, std::vector<float4>& around)
+    {
+        using AntSim::RigLayout;
+        around.clear();
+        const float reach = 0.42f * m::max(b.scale, 0.5f);
+        for (size_t i = 0; i < f.broodAt.size(); i++)
+        {
+            const float4& c = f.broodAt[i];
+            const float R = reach + c.w;
+            if (m::lengthsq(float3(c.x, c.y, c.z) - b.thorax) < R * R) around.insert(around.end(), f.broodBalls.begin() + (std::ptrdiff_t)(i * 4), f.broodBalls.begin() + (std::ptrdiff_t)(i * 4 + 4));
+        }
+        if (around.empty()) return false;
+        const float skin = 0.006f;
+        static thread_local std::vector<float4> limb;
+        bool moved = false;
+        for (int k = 0; k < RigLayout::JointsPerAnt; k += 3)
+        {
+            float3 root = in[k], mid = in[k + 1], tip = in[k + 2];
+            // nur Kugeln, die dieses Glied überhaupt erreichen kann (die meisten Beine berühren keine Brut)
+            limb.clear();
+            const float r2 = m::max(m::lengthsq(root - mid), m::lengthsq(tip - mid)), r1 = std::sqrt(r2) + skin;
+            for (const float4& c : around)
+                if (m::lengthsq(float3(c.x, c.y, c.z) - mid) < (r1 + c.w) * (r1 + c.w)) limb.push_back(c);
+            if (limb.empty() || !AP_TouchesBrood(limb, root, mid, tip, skin)) { out[k] = root; out[k + 1] = mid; out[k + 2] = tip; continue; }
+            moved = true;
+            tip = AP_OutOfBrood(limb, tip, skin);
+            // läuft das Glied dazwischen noch durch die Brut, hebt sich das Knie (bzw. der Fühlerknick)
+            for (int pass = 0; pass < 3; pass++)
+            {
+                mid = AP_OutOfBrood(limb, mid, skin);
+                for (float t : { 0.3f, 0.6f, 0.85f })
+                {
+                    const float3 q = m::lerp(mid, tip, t);
+                    mid = mid + (AP_OutOfBrood(limb, q, skin) - q) * (1.0f / m::max(1.0f - t, 0.4f));
+                }
+                for (float t : { 0.5f, 0.8f }) // Schenkel bzw. Schaft: das körpernahe Ende sitzt fest
+                {
+                    const float3 q = m::lerp(root, mid, t);
+                    mid = mid + (AP_OutOfBrood(limb, q, skin) - q) * (1.0f / t);
+                }
+            }
+            const float3 d = mid - in[k + 1];
+            const float l = m::length(d), most = 0.09f * m::max(b.scale, 0.5f);
+            if (l > most) mid = in[k + 1] + d * (most / l);
+            out[k] = root; out[k + 1] = mid; out[k + 2] = tip;
+        }
+        return moved;
+    }
 
     void AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps)
     {
@@ -392,27 +558,36 @@ namespace AntVis
                 f.antsMid++;
             }
             if (a.winged && a.dist < ps.farDistance)
-                AddWings(f, b.thorax + up * (queen ? 0.060f : 0.045f) * s - axis * 0.03f * s, axis, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
+                AddWings(f, b.thorax + up * (queen ? 0.041f : 0.034f) * s - axis * 0.005f * s, axis, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
         }
         else
         {
             f.antsNear++;
-            const float sw = 1.0f + 0.3f * b.fill, sl = 1.0f + 0.12f * b.fill; // voller Kropf dehnt den Hinterleib
+            // Atmen: die Platten des Hinterleibs schieben sich leicht ineinander, im Schlaf flacher
+            const float puls = f.time > 0.0f ? AP_Breath(f.time, a.id) * (0.5f + 0.5f * m::saturate(b.awake) + alarm) : 0.0f;
+            const float sw = 1.0f + 0.3f * b.fill + 0.008f * puls, sl = 1.0f + 0.12f * b.fill + 0.014f * puls; // voller Kropf dehnt den Hinterleib
             // Alarm (Formicinae): Hinterleib am Stielchen nach vorne unten gekrümmt (Säure-Spritzhaltung), bis 35°
             const float curl = -0.61f * alarm; // negativ: Spitze nach unten (um side gedreht)
             const float cc = std::cos(curl), cs = std::sin(curl);
             auto bend = [&](float3 v) { return v * cc + m::cross(side, v) * cs + side * m::dot(side, v) * (1.0f - cc); }; // Drehung um side
-            const float3 pivot = b.thorax - fwdG * (queen ? 0.13f : 0.08f) * s;
+            const float3 pivot = b.thorax - fwdG * (queen ? 0.108f : 0.08f) * s;
+            // Stielchen zwischen Brust-Ende und Hinterleib-Anfang einhängen, auch wenn der Hinterleib knickt
+            auto petiole = [&](float3 from, float3 to, float ps1)
+            {
+                const float3 d = from - to;
+                const float len = m::length(d);
+                const float3 dir = m::dot(d, fwdG) > 0.25f * len ? m::normalizesafe(d, fwdG) : fwdG;
+                AP_Push(f, Part::Petiole, (from + to) * 0.5f - up * (0.002f * ps1), dir, up, float3(ps1, ps1, ps1 * m::clamp(len / (0.030f * ps1), 0.85f, 1.6f)), data);
+            };
             const float3 fwdGa = m::normalizesafe(bend(fwdG), fwdG), upGa = m::normalizesafe(bend(up), up);
             if (queen && ps.queenParts)
             {
                 AP_Push(f, Part::QueenHead, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::QueenMesosoma, b.thorax, fwdG, up, float3(s), data);
-                AP_Push(f, Part::Petiole, b.thorax - fwdG * 0.115f * s + up * 0.006f * s, fwdG, up, float3(s * 1.15f), data);
                 // Hinterleib der Königin: ohne Kropf-Dehnung und etwas kleiner/tiefer, damit er in engen Kammern nicht
                 // durch die Wand ragt (Kollision rechnet mit dem Arbeiterinnen-Körper, Ride 0,05·s)
                 const float qg = 0.88f;
-                float3 gq = b.thorax - fwdG * (0.262f * s * (0.5f + 0.5f * qg)) - up * 0.010f * s;
+                float3 gq = b.thorax - fwdG * (0.225f * s * (0.5f + 0.5f * qg)) - up * 0.010f * s;
                 float3 gPos = pivot + bend(gq - pivot), gFwd = fwdGa, upQ = upGa;
                 float gScale = 1.0f;
                 if (a.world != nullptr)
@@ -495,43 +670,39 @@ namespace AntVis
                     gPos = pivot + fwdG * (bestSh * s) - bestDir * (relLen * (0.6f + 0.4f * bestK));
                     gScale = bestK;
                 }
-                AP_Push(f, Part::QueenGaster, gPos, gFwd, upQ, float3(s * qg * gScale), data);
+                petiole(b.thorax - fwdG * 0.092f * s, gPos + gFwd * (0.086f * s * qg * gScale), s * 1.15f);
+                AP_Push(f, Part::QueenGaster, gPos, gFwd, upQ, float3(s * qg * gScale, s * qg * gScale * (1.0f + 0.005f * puls), s * qg * gScale), data);
             }
             else
             {
                 AP_Push(f, Part::Head, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::Mesosoma, b.thorax, fwdG, up, float3(s), data);
-                AP_Push(f, Part::Petiole, b.thorax - fwdG * 0.068f * s + up * 0.004f * s, fwdG, up, float3(s), data);
                 float3 gw = b.gaster - fwdG * 0.168f * s * (sl - 1.0f) * 0.5f;
-                AP_Push(f, Part::Gaster, pivot + bend(gw - pivot), fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
+                const float3 ga = pivot + bend(gw - pivot);
+                petiole(b.thorax - fwdG * 0.060f * s, ga + fwdGa * (0.077f * s * sl), s);
+                AP_Push(f, Part::Gaster, ga, fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
             }
-            const float3* j = a.joints;
-            float3 js[RigLayout::JointsPerAnt];
-            if (a.asleep)
-            {
-                // schläft: Fühler angelegt; putzt/läuft der Körper (Bewegungsschicht) trotzdem, Beine ruhig stellen
-                float3 jr[RigLayout::JointsPerAnt];
-                RestJoints(4, s, jr);
-                const float3 headOff = b.head - (b.thorax + fwdT * (AntSim::AntShape::HeadToThorax * s));
-                const bool stillLegs = a.gaitMode == AntSim::GaitMode::Still;
-                for (int q = 0; q < RigLayout::JointsPerAnt; q++)
-                {
-                    bool antenna = q >= RigLayout::Legs * 3;
-                    float3 wv = b.thorax + side * jr[q].x + up * jr[q].y + fwdT * jr[q].z + (antenna ? headOff : float3(0, 0, 0));
-                    js[q] = antenna || !stillLegs ? wv : j[q];
-                }
-                j = js;
-            }
+            const float3* j = a.joints; // Schlafhaltung (angelegte Fühler, AntBody::awake) kommt schon weich aus AntRig
+            float3 onBrood[RigLayout::JointsPerAnt];
+            static thread_local std::vector<float4> balls;
+            const bool stand = AP_StandOnBrood(f, b, j, onBrood, balls);
+            if (stand) j = onBrood;
             for (int k = 0; k < RigLayout::Legs; k++)
             {
                 float3 hip = j[k * 3], knee = j[k * 3 + 1], foot = j[k * 3 + 2];
                 AP_Rod(f, Part::Femur, hip, knee, 0.016f * s, up, data);
-                AP_Rod(f, Part::Tibia, knee, foot, 0.011f * s, up, data);
+                float3 ankle = AnkleOf(knee, foot, up); // Fuß liegt flacher am Boden als die Schiene
+                if (stand) ankle = AP_OutOfBrood(balls, ankle, 0.006f);
+                AP_Rod(f, Part::Tibia, knee, ankle, 0.011f * s, up, data);
+                AP_Rod(f, Part::Tarsus, ankle, foot, 0.011f * s, up, data);
             }
             for (int sd = 0; sd < 2; sd++)
             {
                 int ab = RigLayout::Legs * 3 + sd * 3;
-                AP_Rod(f, Part::Scape, j[ab], j[ab + 1], 0.010f * s, up, data);
+                // Schaft sitzt in der Fühlergrube des Kopfs (das Gelenk der Simulation liegt etwas davor)
+                const float out = m::dot(j[ab] - b.head, side) < 0.0f ? -1.0f : 1.0f;
+                const float3 socket = b.head + (fwdT * 0.0172f + side * (out * 0.0174f) + up * 0.0215f) * s;
+                AP_Rod(f, Part::Scape, socket, j[ab + 1], 0.010f * s, up, data);
                 AP_Rod(f, Part::Funiculus, j[ab + 1], j[ab + 2], 0.011f * s, up, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,
@@ -543,14 +714,23 @@ namespace AntVis
             else if (b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva || a.drinkWater) open = 0.55f;
             if (a.carryPreySize > 0.0f || a.carryWaste) open = m::max(open, 0.5f);
             open = m::max(open, 0.25f + 0.75f * alarm); // drohen: Mandibeln weit auf
+            if (f.time > 0.0f)
+            {
+                // Kiefer: ab und zu ein kleines Öffnen oder Nachgreifen, und nie sprunghaft von einer Stellung in die andere
+                if (!a.asleep) open += 0.10f * m::saturate(AP_Drift(f.time * 0.9f, a.id, 0xB4) * 2.2f - 0.9f) + 0.02f * AP_Drift(f.time * 2.3f, a.id, 0xB5);
+                auto it = f.jaw.emplace(a.id, open).first;
+                it->second += (open - it->second) * (1.0f - std::exp(-f.dt * 9.0f));
+                open = it->second;
+            }
             for (int sd = -1; sd <= 1; sd += 2)
             {
-                float3 root = b.head + fwdT * 0.036f * s + side * ((float)sd * 0.020f * s) - up * 0.012f * s;
-                float3 dir = m::normalizesafe(fwdT + side * ((float)sd * (open - 0.25f) * 1.3f) - up * 0.15f, fwdT);
-                AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(0.038f * s), data);
+                float3 root = b.head + fwdT * 0.0389f * s + side * ((float)sd * 0.0215f * s) - up * 0.0042f * s;
+                const float ma = -0.36f + (open - 0.25f) * 1.3f; // geschlossen kreuzen sich die Spitzen vorne
+                float3 dir = m::normalizesafe(fwdT * std::cos(ma) + side * ((float)sd * std::sin(ma)), fwdT);
+                AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(0.043f * s), data);
             }
             if (a.winged)
-                AddWings(f, b.thorax + up * (queen ? 0.060f : 0.045f) * s - fwdG * 0.03f * s, fwdG, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
+                AddWings(f, b.thorax + up * (queen ? 0.041f : 0.034f) * s - fwdG * 0.005f * s, fwdG, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
         }
 
         // Last zwischen den Mandibeln
@@ -645,6 +825,15 @@ namespace AntVis
         {
             // wächst vom Schlüpfen (~0,6 mm) bis zur Verpuppung (~3 mm)
             float len = m::min(maxLen, (0.06f + 0.21f * m::saturate(ageFrac) * (0.9f + 0.2f * rnd)) * (1.0f + (sizeMul - 1.0f) * m::saturate(ageFrac)));
+            if (f.time > 0.0f)
+            {
+                // Larven haben keine Beine: sie winden sich nur langsam, hungrige heben suchend den Kopf
+                const float hunger = 1.0f - m::saturate(food), wind = m::saturate(AP_Drift(f.time * 0.21f, id, 0xB6) * 1.5f + 0.3f);
+                const float3 sd = m::normalizesafe(m::cross(up, fwd), float3(1, 0, 0));
+                fwd = m::normalizesafe(fwd + sd * (0.09f * wind * AP_Drift(f.time * 0.7f, id, 0xB7)) + up * (0.13f * hunger * m::saturate(AP_Drift(f.time * 0.5f, id, 0xB8))), fwd);
+                up = m::normalizesafe(up + sd * (0.10f * wind * AP_Drift(f.time * 0.6f, id, 0xB9)), up);
+                up = m::normalizesafe(up - fwd * m::dot(up, fwd), up);
+            }
             AP_Push(f, Part::Larva, floorPos + float3(0, len * 0.24f, 0), fwd, up, float3(len), data);
         }
         else if (stage == AntSim::Brood::Pupa)
@@ -704,6 +893,7 @@ namespace AntVis
 
     void AddFeces(PoseFrame& f, float3 floorPos, float3 up, float radius, unsigned id, float age)
     {
+        f.Own(0x51000000u + id);
         float yaw = AP_Hash01(id, 0xC1) * 6.283f;
         float3 u = m::normalizesafe(up, float3(0, 1, 0));
         float3 fw = m::normalizesafe(m::cross(u, float3(std::cos(yaw), 0.0f, std::sin(yaw))), float3(0, 0, 1));
@@ -714,6 +904,7 @@ namespace AntVis
 
     void AddMold(PoseFrame& f, float3 floorPos, float3 up, float radius, float amount, unsigned id, float age)
     {
+        f.Own(0x52000000u + id);
         float yaw = AP_Hash01(id, 0xD1) * 6.283f;
         float3 u = m::normalizesafe(up, float3(0, 1, 0));
         float3 fw = m::normalizesafe(m::cross(u, float3(std::cos(yaw), 0.0f, std::sin(yaw))), float3(0, 0, 1));
@@ -786,6 +977,67 @@ namespace AntVis
         const int n = m::min(ants.Length(), bodies.Length());
         const bool haveRig = rig.Detail.Length() >= n && rig.Joints.Length() >= n * AntSim::RigLayout::JointsPerAnt;
 
+        // Brut: liegt in Häufchen. Mehrere Stücke in derselben Zelle rücken spiralförmig auseinander und
+        // stapeln sich (echte Brut liegt in Paketen, Eier kleben zusammen).
+        std::unordered_map<int, int> perCell;
+        perCell.reserve((size_t)brood.Length());
+        std::unique_ptr<AP_CavityField> field; // erst anlegen, wenn eine Einpassung neu zu rechnen ist
+        out.fitCount = 0;
+        const auto& larvaFood = w.Motion.Food.LarvaFood;
+        for (int bi = 0; bi < brood.Length(); bi++)
+        {
+            const AntSim::Brood& br = brood[bi];
+            if (br.stage == AntSim::Brood::None) continue;
+            if (br.carrier > 0 && br.carrier < n && ants[br.carrier].state == AntSim::AntState::BroodCarry && ants[br.carrier].broodItem == bi)
+                continue; // wird getragen: oben bei der Trägerin gezeichnet
+            if (cut.IsCut(br.cell, g.size)) continue;
+            int key = g.Index(br.cell);
+            int k = perCell[key]++;
+            // Lage im Häufchen: dieselbe Formel wie die Körper-Kollision (AntMotion, PartHashJob::BroodPos),
+            // damit Ameisen genau dort an der Brut anstoßen, wo sie gezeichnet wird
+            float3 pos = AntSim::PartHashJob::BroodPos(g, br.cell, k, br.stage);
+            float dur = br.stage == AntSim::Brood::Egg ? ps.eggSeconds : br.stage == AntSim::Brood::Larva ? ps.larvaSeconds : ps.pupaSeconds;
+            float food = larvaFood.Length() > bi ? larvaFood[bi] : 0.5f;
+            float roll = (AP_Hash01((uint32_t)bi, 5) - 0.5f) * 1.6f;
+            float ageFrac = br.age / m::max(dur, 1.0f), sizeMul = 1.0f;
+            if (w.Year.On && w.Year.Brood.Length() > bi)
+            {
+                // Jahreslauf (Paket J): Fortschritt nach Wärmesumme; Geschlechtstier-Brut ist deutlich größer
+                const AntSim::BroodBio& bb = w.Year.Brood[bi];
+                ageFrac = bb.progress;
+                // größer, aber gedeckelt: Brut liegt in Häufchen dicht an der Kammerwand (sonst ragt sie im Röntgen heraus)
+                sizeMul = bb.caste == AntSim::Caste::Gyne ? 1.5f : bb.caste == AntSim::Caste::Male ? 1.2f : 1.0f;
+            }
+            // In die Kammer einpassen (gegen die Röntgen-Hülle, nicht die Zellgrenzen): freien Platz in der Nähe
+            // suchen, auf den sichtbaren Boden legen, Längsachse in die längste freie Richtung, Länge/Dicke auf den
+            // Platz begrenzen. Teuer, daher je Brutstück gemerkt (PoseFrame::broodFit).
+            float yaw = bi * 2.39996f, maxLen = 1e9f;
+            {
+                float rnd = AP_Hash01((uint32_t)bi, 991), af = m::saturate(ageFrac);
+                float len = br.stage == AntSim::Brood::Egg ? 0.05f
+                          : br.stage == AntSim::Brood::Larva ? (0.06f + 0.21f * af * (0.9f + 0.2f * rnd)) * (1.0f + (sizeMul - 1.0f) * af)
+                          : 0.32f * (0.94f + 0.12f * rnd) * sizeMul;
+                int fitKey = (key * 4 + k % 4) * 64 + br.stage * 16 + m::min(15, (int)(len * 40.0f));
+                if ((int)out.broodFit.size() < brood.Length()) out.broodFit.resize((size_t)brood.Length());
+                PoseFrame::BroodFit& bf = out.broodFit[(size_t)bi];
+                if (bf.key != fitKey || ++bf.age > 90 + (bi % 30))
+                {
+                    if (!field) field.reset(new AP_CavityField(w));
+                    FitBrood(*field, br.stage, br.cell, pos, len, yaw, bf);
+                    bf.key = fitKey;
+                    bf.age = 0;
+                    out.fitCount++;
+                }
+                pos = pos + bf.offset;
+                yaw = bf.yaw;
+                maxLen = bf.maxLen;
+            }
+            const Part shape = br.stage == AntSim::Brood::Larva ? Part::Larva : Part::Cocoon;
+            const size_t before = out.list[(int)shape].size();
+            AddBrood(out, br.stage, pos, yaw, ageFrac, food, (unsigned)bi, roll, sizeMul, maxLen);
+            if (br.stage != AntSim::Brood::Egg && out.list[(int)shape].size() > before) AP_BroodBalls(out, out.list[(int)shape][before], shape == Part::Larva);
+        }
+
         for (int i = 0; i < n; i++)
         {
             const AntSim::Ant& a = ants[i];
@@ -843,6 +1095,7 @@ namespace AntVis
             {
                 const AntSim::AntOrder& od = w.Ants.Orders[i];
                 if (od.kind == AntSim::OrderKind::Threat || od.kind == AntSim::OrderKind::Fight) look.alarm = 1.0f;
+                else if (od.kind == AntSim::OrderKind::Beetle) look.alarm = m::max(look.alarm, od.stage >= 1 ? 1.0f : 0.4f); // Marienkäfer: betasten, dann beißen und spritzen
                 else if (od.kind == AntSim::OrderKind::Alarmed || od.kind == AntSim::OrderKind::Inspect) look.alarm = m::max(look.alarm, 0.5f);
                 else if (od.kind == AntSim::OrderKind::Guard) look.alarm = m::max(look.alarm, 0.25f);
                 if (od.kind == AntSim::OrderKind::WasteCarry && od.item >= 0 && od.item < w.Hygiene.Waste.Length()
@@ -850,64 +1103,6 @@ namespace AntVis
                     look.carryWaste = true;
             }
             AddAnt(out, look, ps);
-        }
-
-        // Brut: liegt in Häufchen. Mehrere Stücke in derselben Zelle rücken spiralförmig auseinander und
-        // stapeln sich (echte Brut liegt in Paketen, Eier kleben zusammen).
-        std::unordered_map<int, int> perCell;
-        perCell.reserve((size_t)brood.Length());
-        std::unique_ptr<AP_CavityField> field; // erst anlegen, wenn eine Einpassung neu zu rechnen ist
-        out.fitCount = 0;
-        const auto& larvaFood = w.Motion.Food.LarvaFood;
-        for (int bi = 0; bi < brood.Length(); bi++)
-        {
-            const AntSim::Brood& br = brood[bi];
-            if (br.stage == AntSim::Brood::None) continue;
-            if (br.carrier > 0 && br.carrier < n && ants[br.carrier].state == AntSim::AntState::BroodCarry && ants[br.carrier].broodItem == bi)
-                continue; // wird getragen: oben bei der Trägerin gezeichnet
-            if (cut.IsCut(br.cell, g.size)) continue;
-            int key = g.Index(br.cell);
-            int k = perCell[key]++;
-            // Lage im Häufchen: dieselbe Formel wie die Körper-Kollision (AntMotion, PartHashJob::BroodPos),
-            // damit Ameisen genau dort an der Brut anstoßen, wo sie gezeichnet wird
-            float3 pos = AntSim::PartHashJob::BroodPos(g, br.cell, k, br.stage);
-            float dur = br.stage == AntSim::Brood::Egg ? ps.eggSeconds : br.stage == AntSim::Brood::Larva ? ps.larvaSeconds : ps.pupaSeconds;
-            float food = larvaFood.Length() > bi ? larvaFood[bi] : 0.5f;
-            float roll = (AP_Hash01((uint32_t)bi, 5) - 0.5f) * 1.6f;
-            float ageFrac = br.age / m::max(dur, 1.0f), sizeMul = 1.0f;
-            if (w.Year.On && w.Year.Brood.Length() > bi)
-            {
-                // Jahreslauf (Paket J): Fortschritt nach Wärmesumme; Geschlechtstier-Brut ist deutlich größer
-                const AntSim::BroodBio& bb = w.Year.Brood[bi];
-                ageFrac = bb.progress;
-                // größer, aber gedeckelt: Brut liegt in Häufchen dicht an der Kammerwand (sonst ragt sie im Röntgen heraus)
-                sizeMul = bb.caste == AntSim::Caste::Gyne ? 1.5f : bb.caste == AntSim::Caste::Male ? 1.2f : 1.0f;
-            }
-            // In die Kammer einpassen (gegen die Röntgen-Hülle, nicht die Zellgrenzen): freien Platz in der Nähe
-            // suchen, auf den sichtbaren Boden legen, Längsachse in die längste freie Richtung, Länge/Dicke auf den
-            // Platz begrenzen. Teuer, daher je Brutstück gemerkt (PoseFrame::broodFit).
-            float yaw = bi * 2.39996f, maxLen = 1e9f;
-            {
-                float rnd = AP_Hash01((uint32_t)bi, 991), af = m::saturate(ageFrac);
-                float len = br.stage == AntSim::Brood::Egg ? 0.05f
-                          : br.stage == AntSim::Brood::Larva ? (0.06f + 0.21f * af * (0.9f + 0.2f * rnd)) * (1.0f + (sizeMul - 1.0f) * af)
-                          : 0.32f * (0.94f + 0.12f * rnd) * sizeMul;
-                int fitKey = (key * 4 + k % 4) * 64 + br.stage * 16 + m::min(15, (int)(len * 40.0f));
-                if ((int)out.broodFit.size() < brood.Length()) out.broodFit.resize((size_t)brood.Length());
-                PoseFrame::BroodFit& bf = out.broodFit[(size_t)bi];
-                if (bf.key != fitKey || ++bf.age > 90 + (bi % 30))
-                {
-                    if (!field) field.reset(new AP_CavityField(w));
-                    FitBrood(*field, br.stage, br.cell, pos, len, yaw, bf);
-                    bf.key = fitKey;
-                    bf.age = 0;
-                    out.fitCount++;
-                }
-                pos = pos + bf.offset;
-                yaw = bf.yaw;
-                maxLen = bf.maxLen;
-            }
-            AddBrood(out, br.stage, pos, yaw, ageFrac, food, (unsigned)bi, roll, sizeMul, maxLen);
         }
 
         // Tote: liegen auf der Seite, auf dem Abfallhaufen eng beieinander (Spirale je Zelle)
@@ -983,6 +1178,7 @@ namespace AntVis
         {
             const AntSim::WasteItem& wi = waste[k];
             if (wi.kind == AntSim::WasteItem::None || wi.carrier > 0 || cut.IsCut(wi.cell, g.size)) continue;
+            out.Own(0x50000000u + (unsigned)k);
             int q = wastePerCell[g.Index(wi.cell)]++;
             float a = q * 2.39996f + AP_Hash01((uint32_t)k, 0x111) * 6.283f, r = g.cell * 0.3f * std::sqrt((float)q);
             float3 base = g.Center(wi.cell) + float3(std::cos(a) * r, -0.5f * g.cell + (float)(q / 6) * 0.02f, std::sin(a) * r);
@@ -1036,6 +1232,7 @@ namespace AntVis
             float vol = src[k].w;
             if (vol <= 0.05f) continue;
             float3 c = g.Center(int3(src[k].xyz())) - float3(0.0f, 0.5f * g.cell, 0.0f);
+            out.Own(0x53000000u + (unsigned)k);
             AddHoney(out, c, vol);
         }
 
@@ -1135,6 +1332,9 @@ namespace AntVis
             const bool shows = ap.tapped < 5.0f || AP_Hash01((uint32_t)k, 0xA9) < 0.15f;
             AddAphid(out, seat, fwd, nrm, size, (unsigned)k, shows ? m::saturate(ap.drop / 0.15f) : 0.0f);
         }
+
+        // Marienkäfer an der Läusepflanze (gezeichneter Stängelradius 1,1 Zellen wie in HabitatBeetle.cpp)
+        AddBeetle(out, w.Habitat.LadybirdBody, w.Habitat.InsectTime, 1.1f * g.cell);
 
         // Futterinsekten: laufen, putzen sich, zappeln gepackt oder liegen tot; auf alten Resten wächst Schimmel
         const auto& prey = w.Habitat.PreyItems;

@@ -17,12 +17,18 @@ EAL = unreal.EditorAssetLibrary
 DEKO = "/Game/AntsEverywhere/Deko"
 IMPORT = DEKO + "/_Import"
 
-# Farbe je Stück: zwischen beiden Werten nach Zufallszahl der Instanz (wie Tools/Deko/bild.py)
+# Farbe je Satz: (dunkle Stücke, helle Stücke, Sättigung, Anteil brauner Stellen); Tools/Deko/bild.py liest dieselben Zahlen
 TINT = {
-    "rinde": ((0.45, 0.38, 0.32), (0.85, 0.72, 0.60)),
-    "zweig": ((0.60, 0.52, 0.45), (0.90, 0.80, 0.70)),
-    "moos": ((0.40, 0.66, 0.34), (1.30, 1.45, 0.62)),
-    "laub": ((0.50, 0.45, 0.42), (1.25, 1.10, 0.95)),
+    "rinde": ((0.42, 0.39, 0.36), (0.88, 0.82, 0.74), 0.50, 0.0),
+    "zweig": ((0.55, 0.52, 0.48), (0.95, 0.90, 0.82), 0.50, 0.0),
+    "moos": ((0.36, 0.52, 0.42), (0.98, 1.08, 0.85), 0.80, 0.55),
+    "laub": ((0.50, 0.45, 0.42), (1.20, 1.10, 1.00), 0.85, 0.0),
+    "calathea": ((0.72, 0.80, 0.80), (1.05, 1.05, 0.95), 0.97, 0.30),
+    "farn": ((0.60, 0.74, 0.70), (1.00, 1.05, 0.95), 0.85, 0.45),
+    "klee": ((0.62, 0.74, 0.70), (0.98, 1.00, 0.90), 0.88, 0.30),
+    "blattpflanze": ((0.85, 0.95, 0.95), (1.20, 1.20, 1.10), 0.90, 0.25),
+    "trieb": ((0.72, 0.82, 0.80), (1.02, 1.05, 0.95), 0.95, 0.25),
+    "stiel": ((0.80, 0.86, 0.84), (1.02, 1.02, 0.95), 0.88, 0.20),
 }
 LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
 SETS = ("rinde", "zweig", "stiel") + LEAF
@@ -34,7 +40,7 @@ STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindes
 }
 # Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
-    "wasser": ("felsen", 0.72, 0.32, (0.85, 0.55, 0.62), 0.022, 0.8),
+    "wasser": ("felsen", 0.72, 0.32, (0.80, 0.50, 0.74), 0.022, 0.8),
     "zucker": ("steine", 0.31, 0.20, (0.35, 1.5, 6.0), 0.006, 0.0),
 }
 
@@ -51,7 +57,7 @@ STEIN_HLSL = HLSL_KOPF + r"""
 float3 n = normalize(N);
 float3 w = pow(abs(n), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
 float3 q = P / Kachel + Zufall * float3(5.3, 7.1, 3.7);
-float3 f = q * 4.3 + float3(0.31, 0.77, 0.13);
+float3 f = q * Fein + float3(0.31, 0.77, 0.13);
 float3 big = BTS(Foto, q.yz).rgb * w.x + BTS(Foto, q.xz).rgb * w.y + BTS(Foto, q.xy).rgb * w.z;
 float3 fine = BTS(Foto, f.yz).rgb * w.x + BTS(Foto, f.xz).rgb * w.y + BTS(Foto, f.xy).rgb * w.z;
 float3 mask = BTS(Maske, q.yz).rgb * w.x + BTS(Maske, q.xz).rgb * w.y + BTS(Maske, q.xy).rgb * w.z;
@@ -108,13 +114,13 @@ q = rel + T * hit;
 float rr = saturate(dot(q.xy, q.xy) / (Radius * Radius));
 float3 bn = normalize(float3(q.xy / Radius * 4.0 * rr * Tiefe / Radius, 1.0) * float3(-1.0, -1.0, 1.0));
 float3 wq = (Mitte + q) / 3.4 + 0.5 * float3(5.3, 7.1, 3.7);
-float3 w = pow(abs(bn) * float3(1.0, 1.0, 2.4), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
+float3 w = pow(abs(bn) + 1e-3, 8.0); w /= max(w.x + w.y + w.z, 1e-5);
 // Bildschärfe aus dem Abstand der Kamera statt aus Nachbarpunkten (die springen an Kanten im Wasser)
 float mip = log2(max(1.0, 0.7 * distance(Kamera, P)));
 float3 foto = Texture2DSampleLevel(Foto, FotoSampler, wq.yz, mip).rgb * w.x + Texture2DSampleLevel(Foto, FotoSampler, wq.xz, mip).rgb * w.y + Texture2DSampleLevel(Foto, FotoSampler, wq.xy, mip).rgb * w.z;
-float3 stein = foto / 0.35 * Mittel;
+float3 stein = lerp(foto / 0.35, 1.0, Schlamm > 0.0 ? 0.15 : 0.5) * Mittel; // glatt geschliffene Mulde: ruhiger als außen
 // Feiner Schlamm sammelt sich in der Mitte am Grund
-float schlamm = Schlamm * smoothstep(-0.55, -0.95, q.z / Tiefe + 0.5 * (foto.g / 0.35 - 1.0));
+float schlamm = Schlamm * smoothstep(-0.30, -1.05, q.z / Tiefe + 0.28 * (foto.g / 0.35 - 1.0));
 stein = lerp(stein, float3(0.095, 0.070, 0.040) * lerp(1.0, foto.g / 0.35, 0.5), schlamm);
 // Lichtnetz auf dem Grund: die Wellen bündeln das Lampenlicht
 float2 c1 = q.xy * 13.0 + 0.9 * sin(q.yx * 9.0 + float2(0.4, 2.1)), c2 = q.yx * 17.0 + 1.1 * sin(q.xy * 11.0 + float2(3.0, 1.2));
@@ -122,7 +128,94 @@ float netz = pow(1.0 - abs(sin(c1.x) * cos(c1.y)), 6.0) + pow(1.0 - abs(sin(c2.x
 stein *= 0.85 + 0.35 * netz * saturate(Welle * 40.0);
 // Licht fällt durch die Tiefe hinein und denselben Weg heraus; nasser Stein ist dunkler
 float weg = hit + max(0.0, -q.z);
-return stein * 0.55 * lerp(0.5, 1.0, saturate(bn.z)) * exp(-Schluck * weg);
+float3 bild = stein * 0.55 * lerp(0.5, 1.0, saturate(bn.z)) * exp(-Schluck * weg);
+// Auf dem Wasser treibt immer etwas: Staub und Pollen, zum Rand hin mehr; im Zuckerwasser kleine Blasen am Rand.
+// Erst der Schatten am Grund (l = 0), dann die Teilchen selbst (l = 1)
+Rough = 0.03;
+for (int l = 0; l < 2; l++)
+{
+	float2 u = (l == 0 ? q.xy + float2(0.02, 0.012) : rel.xy) * (Schlamm > 0.0 ? 13.0 : 24.0);
+	float2 zelle = floor(u), f = frac(u) - 0.5;
+	float3 z = frac(sin(float3(dot(zelle, float2(127.1, 311.7)), dot(zelle, float2(269.5, 183.3)), dot(zelle, float2(419.2, 371.9)))) * 43758.5453);
+	float rand = length(zelle + 0.5) / (Radius * (Schlamm > 0.0 ? 13.0 : 24.0));
+	if (z.x > (Schlamm > 0.0 ? 0.05 + 0.40 * pow(saturate(rand), 6.0) : 0.55 * smoothstep(0.80, 0.93, rand)) || rand > 0.96) continue;
+	f -= (z.yz - 0.5) * 0.5;
+	float dreh = z.y * 40.0, gross = lerp(0.05, 0.19, z.z * z.z * z.z);
+	f = float2(f.x * cos(dreh) + f.y * sin(dreh), (f.y * cos(dreh) - f.x * sin(dreh)) * (Schlamm > 0.0 ? 1.0 + 2.0 * z.y : 1.0));
+	float d = length(f) / (Schlamm > 0.0 ? gross : 0.08 + 1.1 * gross);
+	if (l == 0) bild *= 1.0 - (Schlamm > 0.0 ? 0.45 : 0.22) * smoothstep(1.7, 0.4, d);
+	else if (Schlamm > 0.0)
+	{
+		float da = smoothstep(1.15, 0.85, d);
+		bild = lerp(bild, lerp(float3(0.10, 0.07, 0.04), float3(0.42, 0.34, 0.18), z.y), da);
+		Rough = lerp(Rough, 0.8, da);
+	}
+	else if (d < 1.0)
+	{   // Blase: gewölbte Haut spiegelt, der Rand ist dunkel
+		float2 dir = f / max(length(f), 1e-4);
+		n = normalize(float3(dir * d * 1.1, 1.0));
+		NormalWS = n;
+		bild *= lerp(1.15, 0.45, smoothstep(0.55, 0.95, d));
+	}
+}
+return bild;
+"""
+
+FARBE_HLSL = r"""
+// Natürliche Farbe: jedes Stück etwas anders, dazu wolkige Flecken (hell/dunkel) und welke, bräunliche Stellen
+struct FWolke
+{
+    float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+    float R(float3 p)
+    {
+        float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+        return lerp(lerp(lerp(H(i), H(i + float3(1,0,0)), f.x), lerp(H(i + float3(0,1,0)), H(i + float3(1,1,0)), f.x), f.y),
+                    lerp(lerp(H(i + float3(0,0,1)), H(i + float3(1,0,1)), f.x), lerp(H(i + float3(0,1,1)), H(i + float3(1,1,1)), f.x), f.y), f.z);
+    }
+} w;
+float3 q = P + 200.0;
+float gross = w.R(q * 0.45) * 0.65 + w.R(q * 1.3) * 0.35;
+float fein = w.R(q * 2.1 + 17.0) * 0.6 + w.R(q * 5.3) * 0.4;
+float grau = dot(Foto, float3(0.30, 0.59, 0.11));
+float3 c = lerp(grau.xxx, Foto, Satt) * lerp(A, B, saturate(0.5 * Zufall + 1.6 * (gross - 0.5) + 0.25));
+return lerp(c, grau * float3(1.25, 0.86, 0.42), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
+"""
+
+KORN_HLSL = r"""
+// Sandkörner und Würzelchen: Sorte aus U (Quarz, Ocker, dunkel, Erde, Faser), Helligkeit je Korn aus V, dazu je Fleck etwas
+const float3 A[5] = { float3(0.24, 0.19, 0.135), float3(0.20, 0.125, 0.078), float3(0.075, 0.065, 0.058), float3(0.090, 0.058, 0.036), float3(0.25, 0.165, 0.085) };
+const float3 B[5] = { float3(0.33, 0.29, 0.23), float3(0.26, 0.18, 0.11), float3(0.13, 0.115, 0.10), float3(0.125, 0.083, 0.052), float3(0.34, 0.25, 0.14) };
+const float R[5] = { 0.42, 0.68, 0.55, 0.92, 0.8 }, Relief[5] = { 0.35, 0.6, 0.45, 0.9, 0.25 };
+struct FKornRauschen
+{
+	float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+	// Rauschen (x) und seine Steigung (yzw)
+	float4 R(float3 p)
+	{
+		float3 i = floor(p), f = p - i, u = f * f * (3.0 - 2.0 * f), d = 6.0 * f * (1.0 - f);
+		float a = H(i), b = H(i + float3(1,0,0)), c = H(i + float3(0,1,0)), e = H(i + float3(1,1,0));
+		float g = H(i + float3(0,0,1)), h = H(i + float3(1,0,1)), k = H(i + float3(0,1,1)), l = H(i + float3(1,1,1));
+		float x0 = lerp(lerp(a, b, u.x), lerp(c, e, u.x), u.y), x1 = lerp(lerp(g, h, u.x), lerp(k, l, u.x), u.y);
+		return float4(lerp(x0, x1, u.z), d.x * lerp(lerp(b - a, e - c, u.y), lerp(h - g, l - k, u.y), u.z),
+			d.y * lerp(lerp(c - a, e - b, u.x), lerp(k - g, l - h, u.x), u.z), d.z * (x1 - x0));
+	}
+} k;
+int s = clamp((int)(UV.x * 4.0 + 0.5), 0, 4);
+float3 n = normalize(N), q = P + 100.0;
+// Flecken, Grübchen und feine Rauheit; aus der Ferne ausgeblendet, dort flimmerten sie nur
+float nah = 1.0;
+#if PIXELSHADER && !RAYHITGROUPSHADER
+nah = saturate(1.3 - 150.0 * length(fwidth(P)));
+#endif
+float4 grob = k.R(q * 75.0), mittel = k.R(q * 210.0 + 7.0), fein = k.R(q * 520.0 + 3.0);
+float3 g = (grob.yzw * 0.5 + mittel.yzw * 0.5 + fein.yzw * 0.35) * Relief[s] * nah;
+NormalWS = normalize(n - 0.8 * (g - n * dot(g, n)));
+float hell = frac(UV.y + Zufall * 0.61);
+float3 c = lerp(A[s], B[s], saturate(hell + 0.9 * (grob.x - 0.5) * nah)) * (0.65 + 0.5 * hell);
+c *= lerp(1.0, 0.60 + 0.55 * mittel.x + 0.25 * fein.x, nah);
+c = lerp(c, float3(0.085, 0.054, 0.033), 0.6 * nah * smoothstep(0.58, 0.80, 0.6 * grob.x + 0.4 * mittel.x)); // anhaftende Erde
+Rough = saturate(R[s] + 0.25 * nah * (mittel.x - 0.4));
+return c;
 """
 
 GLAS_HLSL = r"""
@@ -186,14 +279,20 @@ def deko_material(h, key, tex):
     mask = _sample(h, m, tex["maske"], S.SAMPLERTYPE_MASKS, 600)
     base = (col, "RGB")
     if key in TINT:
-        lerp = h["expr"](m, unreal.MaterialExpressionLinearInterpolate, -800, 200)
-        _connect(h, h["const3"](m, TINT[key][0], -1100, 150), "", lerp, "A")
-        _connect(h, h["const3"](m, TINT[key][1], -1100, 220), "", lerp, "B")
-        _connect(h, _random(h, m), "", lerp, "Alpha")
-        base = _mul(h, m, base, (lerp, ""), -600, -200)
-    if key == "moos":  # Eckenfarbe: Büschel unten dunkel
-        vc = h["expr"](m, unreal.MaterialExpressionVertexColor, -800, -400)
-        base = _mul(h, m, base, (vc, "R"), -450, -200)
+        dunkel, hell, satt, welk = TINT[key]
+        ecke = (h["const1"](m, 1.0, -900, -400), "")
+        if key == "moos":  # Eckenfarbe: Büschel unten dunkel
+            ecke = (h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -400), "R")
+        base = (_custom(h, m, FARBE_HLSL, "Natürliche Farbe", [
+            ("Foto", col, "RGB"),
+            ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
+            ("Zufall", _random(h, m), ""),
+            ("Ecke", ecke[0], ecke[1]),
+            ("A", h["const3"](m, dunkel, -1100, 150), ""),
+            ("B", h["const3"](m, hell, -1100, 220), ""),
+            ("Satt", h["const1"](m, satt, -1100, 290), ""),
+            ("Welk", h["const1"](m, welk, -1100, 360), ""),
+        ], [], -600, -300), "")
     MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
     MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
     MEL.connect_material_property(mask, "R", P.MP_AMBIENT_OCCLUSION)
@@ -258,6 +357,7 @@ def stein_material(h, key, tex):
         ("Mittel", h["const3"](m, mid, -900, 190), ""),
         ("Hell", h["const3"](m, light, -900, 260), ""),
         ("RauMin", h["const1"](m, rough, -900, 330), ""),
+        ("Fein", h["const1"](m, 9.0 if key == "krume" else 4.3, -900, 360), ""),  # Krümel sieht man auf Ameisenhöhe
         ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 400), ""),
         ("Relief", _tex_object(h, m, tex["normal"], S.SAMPLERTYPE_LINEAR_COLOR, "Relief", 550), ""),
         ("Maske", _tex_object(h, m, tex["maske"], S.SAMPLERTYPE_MASKS, "Maske", 700), ""),
@@ -267,6 +367,25 @@ def stein_material(h, key, tex):
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(h["const1"](m, 0.35, -400, 400), "", P.MP_SPECULAR)
+    return h["finish"](m)
+
+
+def korn_material(h):
+    P = unreal.MaterialProperty
+    m = h["new_material"]("M_Deko_korn")
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    m.set_editor_property("tangent_space_normal", False)
+    cu = _custom(h, m, KORN_HLSL, "Sandkörner", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -400), ""),
+        ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -300), ""),
+        ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
+        ("Zufall", _random(h, m), ""),
+    ], [("NormalWS", 3), ("Rough", 1)])
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.4, -400, 400), "", P.MP_SPECULAR)
     return h["finish"](m)
 
 
@@ -289,10 +408,10 @@ def wasser_material(h, key, tex):
         ("Welle", h["const1"](m, wave, -900, 560), ""),
         ("Schlamm", h["const1"](m, silt, -900, 630), ""),
         ("Kamera", h["expr"](m, unreal.MaterialExpressionCameraPositionWS, -900, 700), ""),
-    ], [("NormalWS", 3)])
+    ], [("NormalWS", 3), ("Rough", 1)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
-    MEL.connect_material_property(h["const1"](m, 0.03, -400, 300), "", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
     MEL.connect_material_property(h["const1"](m, 0.5, -400, 400), "", P.MP_SPECULAR)
     return h["finish"](m)
 
@@ -397,6 +516,11 @@ def build(h):
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 5
+    try:
+        mats["korn"] = korn_material(h)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("Deko-Material korn fehlgeschlagen: %s" % e)
+    yield 3
     done = 0
     for name in sorted(info):
         try:
@@ -405,7 +529,7 @@ def build(h):
             if key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in ("rinde", "zweig", "stiel"):
+            if key in STEIN or key in ("rinde", "zweig", "stiel", "korn"):
                 _nanite(h, mesh)
             _check_size(h, name, mesh, info[name])
             done += 1

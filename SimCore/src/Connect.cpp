@@ -82,9 +82,17 @@ namespace AntSim
         if (!scentOn) lo = crowd.to;
     }
 
+    void ColonyYear::Regrid(const GridInfo& from, const GridInfo& to)
+    {
+        AntSim::Regrid c = AntSim::Regrid::Blocks(from, to, 1);
+        c.Move(DistStrewn, (ushort)AntSystem::Far);
+        c.Numbers(strewnQueue);
+    }
+
     void Habitat::Regrid(const GridInfo& from, const GridInfo& to)
     {
         AntSim::Regrid::Columns(from, to).Move(Liquid);
+        LadybirdBody.init = 0; // der Ursprung in cm hat sich verschoben
         Grid = to; // Wärmegitter bleibt: rechts davon gilt die Temperatur der rechten Seite (Raum)
     }
 
@@ -268,6 +276,7 @@ namespace AntSim
         Foraging.Regrid(from, to);
         Hygiene.Regrid(from, to);
         Alarm.Regrid(from, to);
+        Year.Regrid(from, to);
         Habitat.Regrid(from, to);
         Motion.DisposeTraffic(); // wird beim nächsten Tick neu gezählt
 

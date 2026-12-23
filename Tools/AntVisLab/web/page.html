@@ -32,117 +32,56 @@ try {
 
   // ---------------------------------------------------------------- Materialien (wie Unreal)
   const lin = (r, g, b) => new THREE.Color(r, g, b); // Werte sind linear
-  function antMaterial() {
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.0, clearcoat: 0.35, clearcoatRoughness: 0.35,
-      sheen: 0.55, sheenRoughness: 0.55, sheenColor: lin(0.10, 0.085, 0.065), specularIntensity: 0.5 });
-    mat.onBeforeCompile = sh => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;\nvarying vec4 vData;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          vec3 body = vec3(0.0105, 0.0085, 0.0068);          // schwarzbraun (Kopf, Brust, Hinterleib)
-          vec3 limb = vec3(0.030, 0.019, 0.011);             // Beine, Fühler, Mandibeln: etwas heller, rötlich
-          vec3 c = mix(body, limb, vMask.a);
-          c *= 0.85 + 0.3 * vData.z;                         // leichte Unterschiede je Tier
-          vec3 callow = mix(vec3(0.30, 0.20, 0.12), vec3(0.42, 0.30, 0.18), vMask.a);
-          c = mix(c, callow, smoothstep(0.0, 1.0, vData.x)); // frisch geschlüpft: hell graubraun
-          vec3 membrane = vec3(0.16, 0.14, 0.11);            // Gelenkhaut zwischen den Platten
-          c = mix(c, membrane, vMask.r * smoothstep(0.45, 1.0, vData.y));
-          c = mix(c, vec3(0.006, 0.006, 0.006), vMask.g);    // Facettenaugen
-          c = mix(c, vec3(0.22, 0.17, 0.11), vMask.b);       // Borsten: hell goldbraun
-          float male = clamp(1.0 - abs(vData.w - 2.0) * 4.0, 0.0, 1.0), foreign = clamp(1.0 - abs(vData.w - 3.0) * 4.0, 0.0, 1.0);
-          c = mix(c, c * vec3(0.75, 0.75, 0.8), male);      // Männchen: dunkler, matter
-          c = mix(c, c * vec3(1.9, 1.35, 1.05), foreign * (1.0 - vMask.g)); // fremde Ameise: leicht rötlich
-          diffuseColor.rgb = c;`)
-        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-          roughnessFactor = mix(roughnessFactor, 0.2, vMask.g);
-          roughnessFactor = mix(roughnessFactor, 0.32, vMask.r * vData.y);
-          roughnessFactor = mix(roughnessFactor, 0.65, vMask.b);
-          roughnessFactor = mix(roughnessFactor, 0.62, clamp(1.0 - abs(vData.w - 2.0) * 4.0, 0.0, 1.0) * (1.0 - vMask.g));`);
-    };
-    return mat;
-  }
-  function broodMaterial() {
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.35, sheen: 0.4, sheenColor: lin(0.5, 0.48, 0.42) }); // wie Unreal: ohne Klarlack (Subsurface)
+  // Rechnung aus ae_materialien_ameisen.py (render.mjs übersetzt sie), Ausgänge wie die Zusatz-Ausgänge des Custom-Knotens
+  const hlsl = await (await fetch('/material.json')).json();
+  function fromUnreal(mat, code, extra) {
+    mat.customProgramCacheKey = () => code + extra; // sonst teilen sich Panzer und Brut ein Programm (gleiche Einstellungen, gleicher Funktionstext)
     mat.onBeforeCompile = sh => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;\nvarying vec3 vLp;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;\nvLp = position;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;\nvarying vec4 vData;\nvarying vec3 vLp;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          float stage = vData.w;
-          vec3 egg = vec3(0.72, 0.70, 0.60);
-          vec3 larva = mix(vec3(0.66, 0.63, 0.54), vec3(0.42, 0.33, 0.18), vMask.r * vData.x * 0.8); // Darm schimmert durch
-          larva = mix(larva, vec3(0.62, 0.55, 0.42), vMask.a);   // Kopfkapsel
-          vec3 cocoon = mix(vec3(0.55, 0.42, 0.26), vec3(0.62, 0.50, 0.33), vData.z);
-          cocoon = mix(cocoon, vec3(0.05, 0.035, 0.025), vMask.r); // Kotfleck (Mekonium)
-          vec3 aphid = mix(vec3(0.0060, 0.0060, 0.0062), vec3(0.0105, 0.0102, 0.0095), vData.z); // Bohnenlaus
-          aphid = mix(aphid, vec3(0.120, 0.080, 0.036), vMask.a);
-          aphid = mix(aphid, vec3(0.09, 0.02, 0.01), vMask.g);
-          vec3 prey = mix(vec3(0.27, 0.145, 0.060), vec3(0.030, 0.019, 0.012), vMask.r); // Fruchtfliege
-          prey = mix(prey, vec3(0.24, 0.018, 0.010), vMask.g);
-          prey = mix(prey, vec3(0.23, 0.135, 0.060), vMask.a);
-          prey = mix(prey, vec3(0.030, 0.018, 0.010), vMask.b);
-          vec3 worm = mix(mix(vec3(0.30, 0.125, 0.030), vec3(0.075, 0.026, 0.009), vMask.r), vec3(0.28, 0.125, 0.036), vMask.a);
-          vec3 cricket = mix(mix(vec3(0.175, 0.102, 0.050), vec3(0.026, 0.016, 0.010), vMask.r), vec3(0.140, 0.080, 0.038), vMask.a);
-          cricket = mix(cricket, vec3(0.010, 0.008, 0.006), vMask.g);
-          prey = vData.y > 0.75 ? cricket : vData.y > 0.25 ? worm : prey;
-          prey *= 0.88 + 0.24 * vData.z;
-          prey = mix(prey, vec3(0.07, 0.055, 0.04) + prey * 0.2, vData.x); // zerkaut/alt: graubraun
-          vec3 feces = mix(vec3(0.018, 0.012, 0.008), vec3(0.035, 0.026, 0.018), vData.y);
-          feces = mix(feces, feces * 0.7, vMask.r);
-          vec3 mold = mix(vec3(0.62, 0.62, 0.58), vec3(0.30, 0.36, 0.22), vData.y);
-          mold = mix(mold, mix(vec3(0.25, 0.25, 0.22), vec3(0.05, 0.07, 0.04), vData.y), vMask.b);
-          diffuseColor.rgb = stage < 1.5 ? egg : stage < 2.5 ? larva : stage < 3.5 ? cocoon : stage < 4.5 ? aphid : stage < 5.5 ? prey : stage < 6.5 ? feces : mold;
-// Feine Zeichnung der Insekten: zwei Lagen weiches Rauschen im Raum der Form (sonst glatt wie Plastik)
-float grainy = 0.0;
-if (vData.w > 3.5 && vData.w < 5.5)
-{
-    float amp = 0.62;
-    vec3 q = vLp * 13.0 + vData.z * 17.0;
-    for (int o = 0; o < 2; o++)
-    {
-        vec3 c0 = floor(q), t = q - c0;
-        t = t * t * (3.0 - 2.0 * t);
-        float n = 0.0;
-        for (int k = 0; k < 8; k++)
-        {
-            vec3 e = vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
-            vec3 w = mix(1.0 - t, t, e);
-            n += w.x * w.y * w.z * fract(sin(dot(c0 + e, vec3(12.99, 78.23, 37.72))) * 4375.85);
-        }
-        grainy += amp * (n * 2.0 - 1.0);
-        q = q * 2.9 + 5.3; amp *= 0.62;
-    }
-    float much = vData.w < 4.5 ? 0.30 : (vData.y > 0.25 && vData.y < 0.75 ? 0.10 : (vData.y > 0.75 ? 0.42 : 0.22));
-    diffuseColor.rgb *= 1.0 + much * grainy * (1.0 - vMask.g);
-}
-`)
-        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-          float st = vData.w;
-          roughnessFactor = st < 1.5 ? 0.3 : st < 2.5 ? 0.45 : st < 3.5 ? 0.85 : st < 4.5 ? 0.62 : st < 5.5 ? 0.5 : st < 6.5 ? mix(0.25, 0.9, vData.y) : 0.95;
-          roughnessFactor = clamp(roughnessFactor + 0.12 * grainy, 0.0, 1.0);`);
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;\nvLp = vec3(-position.z, position.x, position.y);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec4 vMask; varying vec4 vData; varying vec3 vLp;
+          vec3 aeMat(vec3 LP, vec3 WP, vec3 NW, float Fr, out float Rough, out vec3 Nor, out float Sss, out vec3 Sub, out vec3 Glow) {
+            float VR = vMask.r, VG = vMask.g, VB = vMask.b, VA = vMask.a, D0 = vData.x, D1 = vData.y, D2 = vData.z, D3 = vData.w, X = 0.0;
+            vec3 outC = vec3(0.0); Nor = NW; Sss = 0.0; Sub = vec3(0.0);
+            ${code}
+            return outC;
+          }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { float ro, ss; vec3 no, su, gl; vec3 vv = normalize(vViewPosition);
+            diffuseColor.rgb = aeMat(vLp, -vViewPosition, normal, pow(1.0 - saturate(dot(normal, vv)), 3.0), ro, no, ss, su, gl);
+            roughnessFactor = ro; normal = no; ${extra} }`);
     };
     return mat;
   }
+  const antMaterial = () => fromUnreal(new THREE.MeshPhysicalMaterial({ ior: 1.5 }), hlsl.cuticle, '');
+  // Durchscheinen angenähert: ein Teil der Farbe unter der Oberfläche kommt als weiches Licht dazu
+  const broodMaterial = () => fromUnreal(new THREE.MeshPhysicalMaterial({}), hlsl.brood, 'diffuseColor.rgb += su * (1.0 - ss) * 0.15;');
   const honeyMat = new THREE.MeshPhysicalMaterial({ color: lin(0.95, 0.55, 0.12), roughness: 0.04, transmission: 0.85, thickness: 0.05, ior: 1.49,
     attenuationColor: lin(0.75, 0.32, 0.03), attenuationDistance: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.02 });
   const waterMat = new THREE.MeshPhysicalMaterial({ color: lin(0.80, 0.86, 0.90), roughness: 0.03, transmission: 0.95, thickness: 0.05, ior: 1.33,
     clearcoat: 1.0, clearcoatRoughness: 0.02 });
   const grainMat = new THREE.MeshStandardMaterial({ color: lin(0.21, 0.13, 0.07), roughness: 0.9 });
-  function wingMaterial() { // wie M_AmeiseFluegel: durchsichtig grau, Adern (Maske R) braun
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.2, transparent: true, side: THREE.DoubleSide, depthWrite: false, specularIntensity: 0.6 });
+  function wingMaterial() { // Rechnung WING_HLSL, U = Lage im Flügel
+    const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.4, transparent: true, side: THREE.DoubleSide, depthWrite: false, specularIntensity: 0.5 });
     mat.onBeforeCompile = sh => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nvarying vec4 vMask;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;\nvarying vec3 vLp;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;\nvLp = vec3(-position.z, position.x, position.y);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+          varying vec4 vMask; varying vec4 vData; varying vec3 vLp;
+          vec3 aeWing(out float Opac, out float Rau, out float Spec, out vec3 Glow) {
+            float VR = vMask.r, D0 = vData.x, D1 = vData.y, X = 0.0; vec3 outC = vec3(0.0);
+            vec2 U = vec2(clamp((0.07 - vLp.y) / 0.32, 0.0, 1.0), -vLp.x); // die Vorschau hat keine UV: aus der Lage geschätzt
+            ${hlsl.wing}
+            return outC;
+          }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          diffuseColor.rgb = mix(vec3(0.10, 0.10, 0.105), vec3(0.05, 0.035, 0.02), vMask.r);
-          diffuseColor.a = mix(0.14, 0.8, vMask.r);`);
+          { float op, ra, sp; vec3 gl; diffuseColor.rgb = aeWing(op, ra, sp, gl); diffuseColor.a = op; }`);
     };
     return mat;
   }
   const mats = [antMaterial(), broodMaterial(), honeyMat, grainMat, wingMaterial()];
-  const organicMat = broodMaterial(); organicMat.sheen = 0.0;
+  const organicMat = broodMaterial();
 
   // ---------------------------------------------------------------- Formen
   const geoms = scene.meshes.map(md => {

@@ -59,7 +59,7 @@ public:
 	void ResetLayout();
 
 	/// Eingriff des Halters. Action: zucker, insekt (Value 0 Fliege, 1 Mehlwurm, 2 Grille), wasser, befeuchten,
-	/// heizen (Value = °C, 0 = aus), raum (°C), stoeren, winter (Tage, 0 = beenden), abfall, laeuse, licht
+	/// heizen (Value = °C, 0 = aus), raum (°C), stoeren, winter (Tage, 0 = beenden), abfall, laeuse, marienkaefer (0 = verscheuchen), licht
 	/// (0 auto, 1 an, 2 aus, 3 rot), endlos (1/0); Negativwert bei zucker/insekt/wasser nimmt weg. Rückgabe: Text für Bedienfeld/Konsole. bOk = false: (noch) nicht möglich. World muss beschreibbar
 	/// sein (vorher AAntTerrarium::WaitForSim).
 	FString Keeper(AntSim::SimWorld& World, const FString& Action, float Value, bool& bOk);

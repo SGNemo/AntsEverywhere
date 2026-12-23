@@ -5,7 +5,7 @@
 //   ant.overrides                 alle gesetzten Werte zeigen     ant.reset   alle wieder auf Standard (mit Neustart)
 //   ant.restart [nest]            neu starten (optional mit Nest-Nummer = Seed)
 //   ant.speed 100 | ant.pause | ant.view 0-4 | ant.xray | ant.pher | ant.status
-//   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | licht [0-3] | endlos [1|0]   Eingriffe des Halters
+//   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [0-3] | endlos [1|0]   Eingriffe des Halters
 //   ant.habitat                   Umgebung (Kolonietag, Uhrzeit, Temperatur, Vorräte) ins Log
 //   ant.anstecken | ant.terrarium 1-3   zweites Terrarium mit Schlauch anstecken / Kamera auf 1, 2 oder beide (3)
 //   ant.intro menue | film [sekunde] [halt] | glas [tage] | einsetzen | aus   Startmenü, Hochzeitsflug, Reagenzglas (AntIntro.cpp)
@@ -98,6 +98,16 @@ namespace
 			T->TimeScale = FMath::Max(0.f, FCString::Atof(*Args[0]));
 			T->bPaused = false;
 			UE_LOG(LogAnt, Display, TEXT("Tempo %g×"), T->TimeScale);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdMirror(
+		TEXT("ant.spiegelung"), TEXT("ant.spiegelung <faktor>: Spiegelbild des Zimmers in den Scheiben (1 = normal, 0 = aus)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T || Args.Num() < 1) return;
+			T->Mirror = FMath::Clamp(FCString::Atof(*Args[0]), 0.f, 5.f);
+			T->SetRoomLight(T->RoomLight);
+			UE_LOG(LogAnt, Display, TEXT("Spiegelung %.2f"), T->Mirror);
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdPause(
