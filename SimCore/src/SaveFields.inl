@@ -566,9 +566,7 @@ template <typename V> static void Walk(ColonyYear& o, V& v)
     v("Foragers", o.Foragers);
     v("ForagersLost", o.ForagersLost);
     v("AteSugar", o.AteSugar);
-    v("AteProtein", o.AteProtein);
     v("SeenSugar", o.SeenSugar);
-    v("SeenProtein", o.SeenProtein);
     v("DietNow", o.DietNow);
     v("DietRatio", o.DietRatio);
     v("Fertility", o.Fertility);
