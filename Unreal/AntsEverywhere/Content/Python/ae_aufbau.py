@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 54  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 56  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -894,12 +894,13 @@ def build():
     if hdri is None:
         spawn(unreal.SkyAtmosphere, V(0, 0, 0), None, "Himmel")
 
-    # Sim-Richtung (0,45; -0,57; 0,68) = Unreal (z, x, y)
-    sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.68, 0.45, -0.57)), "Licht_Fenster")
+    # Zwei Lichtfarben: warme Lampe von links, kühles Fenster streift von rechts vorn über Erde und Tiere. Vorher kamen
+    # beide von links, aus der Nähe war alles orange-braun. Nacht und Rotlicht gleichen die Stärke aus (AntHabitatComponent).
+    sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.57, -0.74, -0.35)), "Licht_Fenster")
     lc = sun.light_component
-    setp(lc, "intensity", 0.6)  # Fenster nur noch als schwaches Fülllicht
+    setp(lc, "intensity", 1.7)  # rund ein Viertel der Lampe
     setp(lc, "light_source_angle", 8.0)  # Fensterfläche statt Sonnenscheibe: weiche Schatten
-    setp(lc, "light_color", unreal.Color(242, 250, 255, 255))
+    setp(lc, "light_color", unreal.Color(214, 235, 255, 255))
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
         setp(lc, "atmosphere_sun_light", hdri is None)
@@ -914,13 +915,13 @@ def build():
     pc = lamp.light_component
     setp(pc, "intensity_units", unreal.LightUnits.CANDELAS)
     dist_m = math.dist((lamp_pos.x, lamp_pos.y, lamp_pos.z), (lamp_target.x, lamp_target.y, lamp_target.z)) / 100.0
-    setp(pc, "intensity", 7.5 * dist_m * dist_m)  # ~7,5 lx auf der Scheibe: die Lampe ist das Hauptlicht
+    setp(pc, "intensity", 6.5 * dist_m * dist_m)  # ~6,5 lx auf der Scheibe: die Lampe ist das Hauptlicht
     setp(pc, "outer_cone_angle", 38.0)
     setp(pc, "inner_cone_angle", 20.0)
     setp(pc, "source_radius", 3.5)  # Schreibtischlampe mit 7 cm Öffnung
     setp(pc, "soft_source_radius", 3.0)
     setp(pc, "attenuation_radius", 300.0)
-    setp(pc, "temperature", 4500.0)
+    setp(pc, "temperature", 5600.0)
     setp(pc, "use_temperature", True)
     setp(pc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:

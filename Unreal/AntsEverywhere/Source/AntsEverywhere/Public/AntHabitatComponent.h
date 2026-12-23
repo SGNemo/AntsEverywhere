@@ -34,8 +34,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Umgebung") bool bDayNight = true;
 	/// Nachts bleibt so viel vom Fenster- und Zimmerlicht (0..1), damit man noch etwas sieht.
 	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightLevel = 0.12f;
-	/** Mondlicht durchs Fenster: Fensterlicht nachts als Anteil des Tagwerts (0,6 lx), gemessen an Bild 73 aus PC-Runde 13 (1,3 war fast schwarz). */
-	UPROPERTY(EditAnywhere, Category = "Umgebung") float MoonLevel = 5.f;
+	/** Mondlicht durchs Fenster: Fensterlicht nachts als Vielfaches des Tagwerts (1,7 lx), zusammen rund 3 lx wie in PR 305. */
+	UPROPERTY(EditAnywhere, Category = "Umgebung") float MoonLevel = 1.76f;
 	/** Zimmer-Foto nachts als Anteil des Tagwerts. */
 	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightRoom = 0.3f;
 	/// Lampe geht über so viel der Tageslänge (0..0,1) weich an und aus.
