@@ -204,7 +204,7 @@ int main(int argc, char** argv)
 		Check("Rechenzeit, 99 von 100 Bildern (ms)", usual < 5.0, usual);
 		std::printf("   langsamstes Bild %.1f ms bei %.2f s\n", worstMs, slowAt);
 		Check("Rechenzeit je Bild, Mittel (ms)", sum / frames < 3.0, sum / frames);
-		Check("Teile höchstens", most < 6000, most);
+		Check("Teile höchstens", most < 6500, most);   // seit den feineren Ameisen aus PR 248 gut 6100
 		Check("Zurückspringen gibt dasselbe Bild", same, same);
 		return bad ? 3 : 0;
 	}

@@ -30,6 +30,7 @@ def opt(name, d):
 
 OHNE = opt("--ohne", "")                # Teile weglassen, um Rechenzeit zu messen: fell, unschaerfe
 BREITE, PROBEN, SCHRITT = opt("--breite", 1280), opt("--proben", 24), opt("--schritt", 1)
+BLEND = opt("--blend", "")              # statt zu rechnen alles in EINE .blend-Datei packen (für rechnen.py auf einem Rechner mit Grafikkarte)
 TEIL, TEILE, FAEDEN = opt("--teil", 0), opt("--teile", 1), opt("--faeden", 0)
 ZIEL, VON, BIS = os.path.abspath(arg[0]), float(arg[1]), float(arg[2])
 RATE = 24
@@ -883,6 +884,14 @@ sc.render.image_settings.exr_codec = "DWAA"
 if FAEDEN:
     sc.render.threads_mode, sc.render.threads = "FIXED", FAEDEN
 sc.frame_start, sc.frame_end = 0, 2000
+if BLEND:
+    sc.frame_start, sc.frame_end = F0, max(F0, F1 - 1)
+    bpy.ops.file.pack_all()
+    fehlt = [i.name for i in bpy.data.images if i.source == "FILE" and not i.packed_file]
+    assert not fehlt, "nicht eingepackt: %s" % fehlt
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(BLEND), compress=True)
+    print("gespeichert", BLEND, os.path.getsize(BLEND) // 1000000, "MB", flush=True)
+    sys.exit()
 import time
 alle = list(range(F0, max(F0 + 1, F1), SCHRITT))
 for f in alle[TEIL::TEILE]:
