@@ -213,55 +213,36 @@ def panzer():
     return m.m
 
 
-def fluegel():
-    m = Mat("fluegel")
-    s = m.n("ShaderNodeSeparateColor")
-    m.link(m.n("ShaderNodeVertexColor").outputs[0], s.inputs[0])
-    a = m.n("ShaderNodeMapRange")
-    m.link(s.outputs[0], a.inputs[0])
-    a.inputs[3].default_value, a.inputs[4].default_value = 0.10, 0.6
-    schl = m.n("ShaderNodeAttribute", attribute_type="OBJECT", attribute_name="d0").outputs["Fac"]   # Lage eines Schleiers
-    wahl, ab = m.n("ShaderNodeMix", data_type="FLOAT"), m.n("ShaderNodeMath", operation="GREATER_THAN")
-    m.link(schl, ab.inputs[0])
-    ab.inputs[1].default_value = 0.0
-    m.link(ab.outputs[0], wahl.inputs[0])
-    m.link(a.outputs[0], wahl.inputs[2])
-    m.link(schl, wahl.inputs[3])
-    m.link(wahl.outputs[0], m.b.inputs["Alpha"])
-    farbe = m.n("ShaderNodeMix", data_type="RGBA")
-    m.link(ab.outputs[0], farbe.inputs[0])
-    farbe.inputs[6].default_value, farbe.inputs[7].default_value = (0.30, 0.24, 0.17, 1), (0.09, 0.085, 0.08, 1)
-    m.link(farbe.outputs[2], m.b.inputs["Base Color"])
-    m.b.inputs["Roughness"].default_value = 0.16
-    return m.m
+sc.render.engine = "CYCLES"
+sc.cycles.shading_system = True      # OSL
 
 
-AMEISE = {0: panzer(), 1: simple("brut", (0.86, 0.80, 0.66), 0.4, Subsurface_Weight=0.5, Subsurface_Radius=(0.05, 0.04, 0.03)),
-          2: simple("honig", (0.95, 0.55, 0.12), 0.03, Transmission_Weight=0.9, IOR=1.48), 3: simple("korn", (0.10, 0.065, 0.04), 0.9), 4: fluegel()}
-
-
-def glas_mat(name, konst, hell):
+def glas_mat(name, konst, hell, achse=(1, 0, 0)):
     """Glas, Wasser, Schatten: dieselbe Rechnung wie in Unreal (Texte aus ae_wiese.py), als OSL. hell = Maßstab der Helligkeit."""
     import re
-    src = open(os.path.join(ROH, "..", "Content", "Python", "ae_wiese.py"), encoding="utf-8").read()
+    flug = konst == "WING_HLSL"
+    src = open(os.path.join(ROH, "..", "Content", "Python", "ae_materialien_ameisen.py" if flug else "ae_wiese.py"), encoding="utf-8").read()
     code = re.search(konst + r' = r"""(.*?)"""', src, re.S).group(1)
     code = re.sub(r"\breturn (.*?);", r"vector Base = \1;", code).replace("float3(", "vector(").replace("float3 ", "vector ").replace("saturate(", "sat(").replace("lerp(", "mix(")
     if konst == "SCHATTEN_HLSL":
         kopf = "float Q = UVW[0]; float L = UVW[1];"
+    elif flug:
+        kopf = "vector U = UVW; float X = 0; float Rau = 0; float Spec = 0;"
     else:                            # Blender (x rechts, y hinten, z oben) -> Unreal (X hinten, Y rechts, Z oben)
-        kopf = "normal Nb = N; vector V = vector(I[1], I[0], I[2]); vector Nu = vector(Nb[1], Nb[0], Nb[2]);"
+        kopf = "normal Nb = N; vector V = vector(I[1], I[0], I[2]); vector Nu = vector(Nb[1], Nb[0], Nb[2]); vector A = vector(Achse[1], Achse[0], Achse[2]);"
         code = re.sub(r"\bN\b", "Nu", code)
     osl = """float sat(float x) { return clamp(x, 0.0, 1.0); }
-shader %s(vector UVW = 0, float Glanz = 1.0, float Hell = 1.0, output closure color C = 0) {
+shader %s(vector UVW = 0, float Glanz = 1.0, float Hell = 1.0, float Licht = 1.0, vector Achse = 0, float VR = 0, float D0 = 0, float D1 = 0, output closure color C = 0) {
 float Opac = 0; vector Glow = 0;
 %s
 %s
-C = color(Glow[0], Glow[1], Glow[2]) * Hell * emission() + color(Base[0], Base[1], Base[2]) * diffuse(N) + (1.0 - Opac) * transparent();
+C = color(Glow[0], Glow[1], Glow[2]) * Hell * emission() + color(Base[0], Base[1], Base[2]) * %s + (1.0 - Opac) * transparent();
 %s
-}""" % (name, kopf, code, "" if konst == "SCHATTEN_HLSL" else "C += 0.04 * microfacet(\"ggx\", N, 0.05, 1.5, 0);")
+}""" % (name, kopf, code, "Opac * (diffuse(N) + 0.5 * translucent(N))" if flug else "Licht * Hell * emission()",
+             "C += 0.08 * Spec * Opac * microfacet(\"ggx\", N, 0.4, 1.5, 0);" if flug else "")
     # bpy aus pip bringt oslquery nicht mit: selbst übersetzen und die Ein- und Ausgänge von Hand anlegen
     from cycles.osl import update_internal_script
-    if konst != "SCHATTEN_HLSL":     # in Unreal einseitig
+    if konst in ("GLAS_HLSL", "WASSER_HLSL"):     # in Unreal einseitig
         osl = osl[:-1] + "if (backfacing()) C = transparent();\n}"
     t = bpy.data.texts.new(name + ".osl")
     t.write(osl)
@@ -272,22 +253,33 @@ C = color(Glow[0], Glow[1], Glow[2]) * Hell * emission() + color(Base[0], Base[1
     if not ok:
         raise RuntimeError("OSL nicht übersetzt: " + name)
     s.bytecode, s.bytecode_hash = code, pruef
-    for art, n in (("NodeSocketVector", "UVW"), ("NodeSocketFloat", "Glanz"), ("NodeSocketFloat", "Hell")):
+    for art, n in (("NodeSocketVector", "UVW"), ("NodeSocketFloat", "Glanz"), ("NodeSocketFloat", "Hell"), ("NodeSocketFloat", "Licht"), ("NodeSocketVector", "Achse"), ("NodeSocketFloat", "VR"), ("NodeSocketFloat", "D0"), ("NodeSocketFloat", "D1")):
         s.inputs.new(type=art, name=n, identifier=n)
     s.outputs.new(type="NodeSocketShader", name="C", identifier="C")
-    s.inputs["Glanz"].default_value = 1.0
+    s.inputs["Glanz"].default_value = 1.5 if GLAS else 1.0      # Werte wie AAntIntro::ApplyLight
+    s.inputs["Licht"].default_value = 3.0 if GLAS else 2.4
+    if flug:
+        c = m.n("ShaderNodeSeparateColor")
+        m.link(m.n("ShaderNodeVertexColor").outputs[0], c.inputs[0])
+        m.link(c.outputs[0], s.inputs["VR"])
+        for d in ("D0", "D1"):
+            m.link(m.n("ShaderNodeAttribute", attribute_type="OBJECT", attribute_name=d.lower()).outputs["Fac"], s.inputs[d])
     s.inputs["Hell"].default_value = hell
+    s.inputs["Achse"].default_value = achse
     m.link(m.n("ShaderNodeUVMap").outputs[0], s.inputs["UVW"])
     m.link(s.outputs[0], next(n for n in m.t.nodes if n.type == "OUTPUT_MATERIAL").inputs[0])
     return m.m
 
 
+AMEISE = {0: panzer(), 1: simple("brut", (0.86, 0.80, 0.66), 0.4, Subsurface_Weight=0.5, Subsurface_Radius=(0.05, 0.04, 0.03)),
+          2: simple("honig", (0.95, 0.55, 0.12), 0.03, Transmission_Weight=0.9, IOR=1.48), 3: simple("korn", (0.10, 0.065, 0.04), 0.9), 4: glas_mat("fluegel", "WING_HLSL", 1.0)}
+
+
 def glas_teile(base):
-    sc.render.engine = "CYCLES"
-    sc.cycles.shading_system = True
     hell = 0.4 if GLAS else 1.0      # weiße Fläche: Unreal 7 lx / pi = 2,2, hier 0,9 (Holztisch); Wiese etwa gleich
-    g = glas_mat("glas", "GLAS_HLSL", hell)
-    klar = [("wasser", glas_mat("wasser", "WASSER_HLSL", hell)), ("blase", g), ("glas", g)]
+    achse = base.to_3x3() @ Vector((1, 0, 0))
+    g = glas_mat("glas", "GLAS_HLSL", hell, achse)
+    klar = [("wasser", glas_mat("wasser", "WASSER_HLSL", hell, achse)), ("blase", g), ("glas", g)]
     if GLAS:
         klar.append(("schatten", glas_mat("schatten", "SCHATTEN_HLSL", hell)))
     for n, m in klar:
@@ -399,7 +391,7 @@ sc.camera = co
 cam.clip_start, cam.clip_end, cam.sensor_width = 0.05, 10000, 36
 sc.render.engine = "CYCLES"
 sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.max_bounces = PROBEN, True, 8
-sc.cycles.transparent_max_bounces = 40
+sc.cycles.transparent_max_bounces = 250
 sc.render.resolution_x, sc.render.resolution_y = BREITE, BREITE * 9 // 16
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
@@ -420,7 +412,7 @@ for path in BILDER:
         m = Matrix((sd * q[10], fwd * q[12], up * q[11])).transposed().to_4x4()
         m.translation = B(q[1:4])
         objs.append(add(teile[k], m))
-        objs[-1]["d0"] = float(q[13])
+        objs[-1]["d0"], objs[-1]["d1"] = float(q[13]), float(q[14])
     c = F["cam"]
     if F.get("fill", 0) > 0:         # Aufheller neben der Kamera wie AAntIntro::TickFilm (weiße Fläche: lx / pi)
         P_, Z_ = B(c[:3]), B(c[3:])

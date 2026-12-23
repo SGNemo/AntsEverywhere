@@ -510,9 +510,25 @@ namespace AntSim
         // dann den Boden in den sechs Richtungen suchen (bis 8 Zellen) statt Raumluft anzunehmen.
         const GridInfo& g = soil.Grid;
         auto wall = [&](int3 c) { if (!g.InBounds(c)) return false; byte t = soil.Cells[g.Index(c)]; return t == CellType::Soil || t == CellType::Loose; };
-        bool close = false;
-        for (int dz = -1; dz <= 1 && !close; dz++) for (int dy = -1; dy <= 1 && !close; dy++) for (int dx = -1; dx <= 1 && !close; dx++) close = wall(cell + int3(dx, dy, dz));
-        if (close) return math::max(air, soil.Humidity(cell));
+        // Wand in den 26 Nachbarn? Dieselbe Schleife wie SoilWater::Humidity (gleiche Reihenfolge, gleiche Summe):
+        // gibt es dort Boden, ist das gleich die Feuchte, sonst ist keine Wand nah
+        {
+            float sum = 0.0f;
+            int n = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int3 c = cell + int3(dx, dy, dz);
+                if (!g.InBounds(c)) continue;
+                int i = g.Index(c);
+                byte t = soil.Cells[i];
+                if (t != CellType::Soil && t != CellType::Loose) continue;
+                sum += soil.Moisture[i];
+                n++;
+            }
+            if (n > 0) return math::max(air, math::saturate(0.4f + 3.0f * (sum / n)));
+        }
         static const int3 dirs[6] = { int3(1, 0, 0), int3(-1, 0, 0), int3(0, 1, 0), int3(0, -1, 0), int3(0, 0, 1), int3(0, 0, -1) };
         float best = air;
         for (const int3& d : dirs)

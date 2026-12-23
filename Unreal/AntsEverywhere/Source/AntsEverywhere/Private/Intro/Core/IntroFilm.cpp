@@ -602,7 +602,7 @@ namespace Intro
 			c.pos.y = m::max(c.pos.y, Ground(c.pos.x, c.pos.z) + 0.6f);
 			c.target = look + float3(0.15f, 0.2f, 0.0f);
 			c.fov = 32.0f;
-			c.fill = 7.0f;
+			c.fill = 10.0f;
 			c.focus = m::distance(c.pos, qp);
 			c.blur = 0.8f;
 		}
@@ -615,7 +615,7 @@ namespace Intro
 			c.pos = p + float3(dist * std::sin(turn), -0.10f * dist + 0.35f * std::sin(a * 0.6f), -dist * std::cos(turn));
 			c.target = p + float3(-0.5f, 0.0f, 0.0f);
 			c.fov = 38.0f;
-			c.fill = 3.0f;
+			c.fill = 5.0f;
 			c.focus = m::distance(c.pos, qp);
 			c.blur = 0.7f;
 		}

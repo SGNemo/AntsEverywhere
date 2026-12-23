@@ -66,31 +66,36 @@ def himmel_material(h, tex):
 # Tools/IntroLab/bild.py liest dieselben Texte für die Vorschau (OSL): nur Skalare, float3, .x/.y/.z und die Funktionen hier benutzen.
 GLAS_HLSL = r"""
 float nv = saturate(dot(N, V));
-float f = 1.0 - nv;
+// quer zur Achse gemessen: sonst wird das Glas milchig oder grün, sobald man schräg an ihm entlang schaut (Ende des Films)
+float3 Vq = V - A * dot(V, A);
+float f = 1.0 - saturate(dot(N, Vq) / max(length(Vq), 0.05));
 float3 R = 2.0 * nv * N - V;
 // zum Rand hin dunkelgrün (dort schaut man lange durch die Wand), davor ein heller Saum
-float rand = smoothstep(0.40, 0.82, f);
-float saum = smoothstep(0.16, 0.30, f) * (1.0 - smoothstep(0.34, 0.48, f));
+float rand = smoothstep(0.30, 0.66, f);
+float saum = smoothstep(0.10, 0.20, f) * (1.0 - smoothstep(0.24, 0.36, f));
 // Spiegelung eines Fensters mit Sprosse vorne oben und ein schmaler Streifen von hinten
 float vorn = 1.0 - smoothstep(-0.1, 0.1, R.x);
 float quer = abs(R.y);
 float fenster = smoothstep(0.62, 0.72, R.z) * (1.0 - smoothstep(0.78, 0.88, R.z)) * vorn * (1.0 - smoothstep(0.30, 0.44, quer)) * smoothstep(0.004, 0.035, quer);
 float hinten = smoothstep(0.74, 0.79, R.z) * (1.0 - smoothstep(0.86, 0.90, R.z)) * (1.0 - vorn);
 float raum = f * f * saturate(0.5 + 0.5 * R.z);
-Opac = saturate(0.05 + 0.62 * rand + 0.06 * saum + 0.12 * fenster);
-Glow = (float3(1.00, 0.96, 0.90) * (0.62 * fenster + 0.35 * hinten) + float3(0.80, 0.90, 0.92) * (0.16 * saum + 0.13 * raum)) * Glanz;
-return lerp(float3(0.62, 0.74, 0.72), float3(0.05, 0.11, 0.10), rand) * Opac;
+float kante = smoothstep(0.55, 0.9, abs(dot(N, A)));   // rund geschmolzener Rand der Öffnung: hell
+Opac = saturate(0.05 + 0.80 * rand + 0.03 * saum + 0.12 * fenster) * (1.0 - 0.6 * kante);
+Glow = (float3(1.00, 0.96, 0.90) * (0.62 * fenster + 0.35 * hinten) + float3(0.80, 0.90, 0.92) * (0.03 * saum + 0.05 * raum * (1.0 - rand) + 0.05 * kante)) * Glanz;
+return lerp(float3(0.22, 0.30, 0.28), float3(0.004, 0.034, 0.023), saturate(4.0 * rand)) * Opac;
 """
 
 WASSER_HLSL = r"""
 float nv = saturate(dot(N, V));
-float f = 1.0 - nv;
+// quer zur Achse gemessen: sonst wird das Glas milchig oder grün, sobald man schräg an ihm entlang schaut (Ende des Films)
+float3 Vq = V - A * dot(V, A);
+float f = 1.0 - saturate(dot(N, Vq) / max(length(Vq), 0.05));
 float rand = smoothstep(0.30, 0.85, f);
 // Wasser im Glas ist eine Linse: unten sammelt es das Licht zu einem hellen Band, am Rand wird es dunkel
 float band = smoothstep(-0.62, -0.42, N.z) * (1.0 - smoothstep(-0.36, -0.14, N.z));
-Opac = saturate(0.38 + 0.42 * rand);
+Opac = saturate(0.50 + 0.36 * rand);
 Glow = float3(0.70, 0.92, 1.00) * (0.42 * band * (1.0 - rand) + 0.05) * Glanz;
-return lerp(float3(0.10, 0.33, 0.40), float3(0.02, 0.07, 0.09), rand) * Opac;
+return lerp(float3(0.045, 0.22, 0.28), float3(0.005, 0.04, 0.055), saturate(1.6 * rand)) * Opac;
 """
 
 SCHATTEN_HLSL = r"""
@@ -106,17 +111,33 @@ return float3(0.0, 0.0, 0.0);
 """
 
 
-def glas_material(h, name, code, beleuchtet=True):
+def _achse(m, h):
+    """Achse des Glases im Raum (Parameter "Achse", setzt AAntIntro); nur RGB weitergeben."""
+    v = h["expr"](m, unreal.MaterialExpressionVectorParameter, -1100, 600)
+    v.set_editor_property("parameter_name", "Achse")
+    v.set_editor_property("default_value", unreal.LinearColor(0.0, 1.0, 0.0, 0.0))
+    ma = h["expr"](m, unreal.MaterialExpressionComponentMask, -900, 600)
+    for ch in ("r", "g", "b", "a"):
+        ma.set_editor_property(ch, ch != "a")
+    MEL.connect_material_expressions(v, "", ma, "")
+    return ma
+
+
+def glas_material(h, name, code, flach=False):
+    """Alles unbeleuchtet: Unreals eigene Spiegelung hellt den streifend gesehenen Rand auf, dann bleibt er nicht dunkelgrün (Runde 10).
+    Licht = Leuchtdichte einer weißen Fläche am Ort des Glases, damit färbt der Farbwert wie ein beleuchteter Stoff."""
     P = unreal.MaterialProperty
     m = h["new_material"](name)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
     glanz = ("Glanz", h["scalar_param"](m, "Glanz", 1.0, -900, 400), "")
-    if beleuchtet:
-        h["setp"](m, "translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    if not flach:
+        code = code.replace("return ", "Glow += Licht * ")  # Farbe als Leuchten
+        code += "return Glow;\n"
         ins = [("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, 0), ""),
-               ("V", h["expr"](m, unreal.MaterialExpressionCameraVectorWS, -900, 150), ""), glanz]
+               ("V", h["expr"](m, unreal.MaterialExpressionCameraVectorWS, -900, 150), ""), glanz,
+               ("Licht", h["scalar_param"](m, "Licht", 2.5, -900, 500), ""), ("A", _achse(m, h), "")]
     else:
-        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
         m.set_editor_property("two_sided", True)
         uv = h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
         ins = []
@@ -128,10 +149,6 @@ def glas_material(h, name, code, beleuchtet=True):
             ins.append((n, ma, ""))
         ins.append(glanz)
     cu = deko._custom(h, m, code, name, ins, [("Opac", 1), ("Glow", 3)])
-    if beleuchtet:
-        MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
-        MEL.connect_material_property(h["const1"](m, 0.05, -400, 350), "", P.MP_ROUGHNESS)
-        MEL.connect_material_property(h["const1"](m, 0.5, -400, 450), "", P.MP_SPECULAR)
     MEL.connect_material_property(cu, "Opac", P.MP_OPACITY)
     MEL.connect_material_property(cu, "Glow", P.MP_EMISSIVE_COLOR)
     return h["finish"](m)
@@ -152,7 +169,7 @@ def build(h):
     h["simple_material"]("M_Watte_nass", (0.60, 0.62, 0.60), 0.45, 0.4, subsurface=(0.6, 0.62, 0.6), instanced=False)
     glas_material(h, "M_Reagenzglas", GLAS_HLSL)
     glas_material(h, "M_Glaswasser", WASSER_HLSL)
-    glas_material(h, "M_Glasschatten", SCHATTEN_HLSL, beleuchtet=False)
+    glas_material(h, "M_Glasschatten", SCHATTEN_HLSL, flach=True)
     yield 5
 
     try:

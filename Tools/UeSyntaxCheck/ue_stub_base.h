@@ -130,6 +130,7 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny SetWorldRotation(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetWorldLocationAndRotation(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetComponentLocation(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny GetRightVector(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetLightSourceAngle(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny RecaptureSky(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetTranslucentSortPriority(A&&...) { return UEAny(); }
@@ -725,6 +726,7 @@ struct UEAny
 	static UEAny Unchecked;
 	static UEAny Up;
 	static UEAny UpVector;
+	static UEAny RightVector;
 	static UEAny Used;
 	static UEAny Uvs;
 	static UEAny Value;
