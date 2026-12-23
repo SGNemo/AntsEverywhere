@@ -10,6 +10,7 @@ Materialien der Lebewesen (Thread "Ameisen in Unreal darstellen"). Wird von ae_a
                   Kokons (beige-braun, matt, schwarzer Kotfleck an einem Ende) – durchscheinend (Subsurface).
                   Dieselbe Rechnung zeigt (Stadium 4..7) Blattläuse, Beutestücke, Kotflecken und Schimmel.
   M_AmeiseHonig   Honigtropfen: bernsteinfarben, glasklar glänzend, durchscheinend; mit Instanz-Daten 0 = 1 Wasser.
+  M_AmeiseKruemel Getragener Erdkrümel: Körner in Erdfarben, einzelne helle Quarzkörner, dunkle Fugen.
   M_AmeiseFluegel Flügel der Jungköniginnen und Männchen: durchsichtig grau, braune Adern.
 
 Eingänge aus C++ (UAntCreaturesComponent, Formen aus AntMeshKit):
@@ -53,6 +54,21 @@ RELIEF = r"""
 float3 px1 = ddx(WP), px2 = ddy(WP), r1 = cross(px2, NW), r2 = cross(NW, px1);
 float det = dot(px1, r1);
 Nor = normalize(abs(det) * NW - (dot(hang, ddx(q)) * r1 + dot(hang, ddy(q)) * r2) * (det < 0.0 ? -1.0 : 1.0) + NW * 1e-12);
+"""
+
+KRUEMEL_HLSL = r"""
+// Getragener Krümel: feuchte Erde. VR = Farbe des Korns, VG = Fuge, D2 = Zufall je Krümel
+float3 q = LP * 40.0 + D2 * 17.0;
+float3 r = q; float dichte = 1.0;
+RAUSCHEN
+float hell = smoothstep(0.62, 0.95, VR) * smoothstep(0.38, 0.56, gross); // einzelne Quarzkörner
+float3 erde = lerp(float3(0.030, 0.018, 0.010), float3(0.115, 0.070, 0.036), saturate(VR * 0.7 + gross * 0.6 - 0.15));
+float3 c = lerp(erde, float3(0.27, 0.21, 0.14), hell * 0.8) * (0.85 + 0.3 * D2);
+c *= (1.0 - 0.55 * VG) * (0.65 + 0.6 * gross);
+Rough = lerp(0.94, 0.55, hell) - 0.10 * VG;
+float3 hang = steig * 0.0016 * (1.0 - 0.6 * hell);
+RELIEF
+return c;
 """
 
 # Die Wörter RAUSCHEN und RELIEF im Text unten werden durch die Stücke oben ersetzt (_code, in der Vorschau render.mjs).
@@ -416,10 +432,29 @@ def wing_material(h):
     return h["finish"](m)
 
 
+def crumb_material(h):
+    m = h["new_material"]("M_AmeiseKruemel")
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    cu = h["expr"](m, unreal.MaterialExpressionCustom, -350, 0)
+    cu.set_editor_property("code", _code(KRUEMEL_HLSL))
+    cu.set_editor_property("description", "Getragener Erdkrümel")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "LP", "WP", "NW"]])
+    cu.set_editor_property("additional_outputs", [_custom_output("Rough", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+                                                  _custom_output("Nor", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
+    _relief_inputs(h, m, cu)
+    _inputs(h, m, cu, -800, False)
+    MEL.connect_material_property(cu, "Nor", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.4, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
+    return h["finish"](m)
+
+
 def build(h):
-    for f in (cuticle_material, brood_material, honey_material, wing_material):
+    for f in (cuticle_material, brood_material, crumb_material, honey_material, wing_material):
         try:
             f(h)
         except Exception as e:  # noqa: BLE001  (ein fehlendes Material soll die anderen nicht verhindern)
             h["warn"]("%s fehlgeschlagen: %s" % (f.__name__, e))
-    h["log"]("Ameisen-Materialien: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig, M_AmeiseFluegel")
+    h["log"]("Ameisen-Materialien: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseKruemel, M_AmeiseHonig, M_AmeiseFluegel")

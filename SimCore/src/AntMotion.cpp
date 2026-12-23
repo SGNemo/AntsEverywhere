@@ -767,9 +767,12 @@ namespace AntSim
         std::vector<int2> own;
         std::vector<int2>& ord = order != nullptr ? *order : own;
         ord.clear();
+        std::vector<float4> old((size_t)broodSphere.Length());
+        for (int q = 0; q < broodSphere.Length(); q++) old[(size_t)q] = broodSphere[q];
+        const bool shaped = broodShape != nullptr && broodShapeKey != nullptr && (int)broodShape->size() == nb * 4 && (int)broodShapeKey->size() == nb;
         for (int bi = 0; bi < nb; bi++)
         {
-            broodSphere[bi] = float4::zero();
+            for (int q = 0; q < 4; q++) broodSphere[bi * 4 + q] = float4::zero();
             const Brood& br = brood[bi];
             if (br.stage == Brood::None) continue;
             if (br.carrier > 0 && br.carrier < ants.Length() && ants[br.carrier].state == AntState::BroodCarry && ants[br.carrier].broodItem == bi)
@@ -784,7 +787,10 @@ namespace AntSim
             const Brood& br = brood[ord[q].y];
             float r = BroodRadius(br, larvaSeconds);
             float3 c = BroodPos(grid, br.cell, (int)k, br.stage) + float3(0.0f, r * 0.9f, 0.0f);
-            broodSphere[ord[q].y] = float4(c, r);
+            const int bi = ord[q].y;
+            if (shaped && (*broodShapeKey)[(size_t)bi] == ord[q].x * 4 + (int)br.stage)
+                for (int s = 0; s < 4; s++) broodSphere[bi * 4 + s] = (*broodShape)[(size_t)(bi * 4 + s)];
+            else broodSphere[bi * 4] = float4(c, r);
         }
 
         for (int k = 0; k < start.Length(); k++) start[k] = 0;
@@ -803,7 +809,7 @@ namespace AntSim
                 else start[Key(p[k].Mid(), mask) + 1]++;
             }
         }
-        for (int bi = 0; bi < nb; bi++)
+        for (int bi = 0; bi < broodSphere.Length(); bi++)
             if (broodSphere[bi].w > 0.0f) start[Key(broodSphere[bi].xyz(), mask) + 1]++;
         // Zellen markieren, in denen sich ein Teil seit seiner letzten Nachbarsuche weit bewegt hat (oder neu ist):
         // dort suchen alle Teile in Reichweite neu, sonst nehmen sie ihre gemerkte Liste
@@ -811,6 +817,10 @@ namespace AntSim
         {
             cellMoved.Clear();
             float lim = 0.25f * BodyCollideJob::CandMargin * BodyCollideJob::CandMargin;
+            // verrückte oder neue Brut: gemerkte Nachbarlisten dort neu suchen
+            for (int q = 0; q < broodSphere.Length(); q++)
+                if (broodSphere[q].w > 0.0f && (old[(size_t)q].w <= 0.0f || math::distancesq(old[(size_t)q].xyz(), broodSphere[q].xyz()) > 1e-8f))
+                    cellMoved[Key(broodSphere[q].xyz(), mask)] = 1;
             for (int id = 0; id < n * 3; id++)
             {
                 if (partA[id].w <= 0.0f) continue;
@@ -830,7 +840,7 @@ namespace AntSim
             float3 mid = (partA[id].xyz() + partB[id].xyz()) * 0.5f;
             items[start[Key(mid, mask)]++] = id;
         }
-        for (int bi = 0; bi < nb; bi++)
+        for (int bi = 0; bi < broodSphere.Length(); bi++)
             if (broodSphere[bi].w > 0.0f) items[start[Key(broodSphere[bi].xyz(), mask)]++] = n * 3 + bi;
         for (int k = start.Length() - 1; k > 0; k--) start[k] = start[k - 1];
         start[0] = 0;
@@ -983,6 +993,12 @@ namespace AntSim
             if (ov <= 0.0f) return;
             // genau übereinander: deterministisch zur Seite (nach Index)
             float3 dir = d > 1e-6f ? (pa - pb) / d : math::normalizesafe(math::cross(b.up, b.heading), float3(1, 0, 0)) * (id > i * 3 ? 1.0f : -1.0f);
+            if (id >= nAnts * 3)
+            {
+                // Kugeln eines Brutstücks überlappen sich: nur herausschieben, was die anderen noch nicht geschafft haben
+                ov -= math::max(0.0f, math::dot(push[k] - pushAnt[k], dir));
+                if (ov <= 0.0f) return;
+            }
             push[k] += dir * ov * w;
             most[k] = math::max(most[k], ov * w);
             if (id < nAnts * 3) pushAnt[k] += dir * ov * w;
@@ -1219,7 +1235,9 @@ namespace AntSim
         job.cells = soil->Cells;
         if (mp.enabled != 0)
         {
+            const double t0 = Jobs::Profile ? Jobs::NowMs() : 0.0;
             Taps.Tick(dt, mp.tapTime, soil->Grid, colony->CrowdGrid, colony->Ants, Gait, Food.Food, soil->Cells, soil->HeightMap, soil->InitialHeight, seed);
+            if (Jobs::Profile) Jobs::AddTime("Encounters", Jobs::NowMs() - t0);
             job.tap = Taps.Hold.data();
         }
         job.gait = Gait;
@@ -1346,7 +1364,7 @@ namespace AntSim
         int iters = Settings->collideIterations;
         if (iters <= 0) return;
         int nb = colony->BroodItems.Length();
-        int parts = n * 3 + nb;
+        int parts = n * 3 + nb * 4;
         if (!bodiesTmp.IsCreated() || bodiesTmp.Length() != n)
         {
             if (bodiesTmp.IsCreated()) bodiesTmp.Dispose();
@@ -1371,10 +1389,10 @@ namespace AntSim
             if (partCandAt.IsCreated()) partCandAt.Dispose();
             partCandAt = NativeArray<float4>(n * 3);
         }
-        if (!broodSphere.IsCreated() || broodSphere.Length() != math::max(nb, 1))
+        if (!broodSphere.IsCreated() || broodSphere.Length() != math::max(nb * 4, 1))
         {
             if (broodSphere.IsCreated()) broodSphere.Dispose();
-            broodSphere = NativeArray<float4>(math::max(nb, 1));
+            broodSphere = NativeArray<float4>(math::max(nb * 4, 1));
             for (int q = 0; q < partCandAt.Length(); q++) partCandAt[q] = float4::zero(); // gemerkte Nachbarn zeigen auf alte Brut-Nummern
         }
         if (!partItems.IsCreated() || partItems.Length() < parts)
@@ -1403,6 +1421,8 @@ namespace AntSim
             ph.ants = colony->Ants;
             ph.brood = colony->BroodItems;
             ph.broodSphere = broodSphere;
+            ph.broodShape = &BroodShape;
+            ph.broodShapeKey = &BroodShapeKey;
             ph.partA = partA;
             ph.partB = partB;
             ph.start = partStart;

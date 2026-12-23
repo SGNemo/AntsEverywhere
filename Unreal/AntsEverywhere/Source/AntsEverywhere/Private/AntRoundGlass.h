@@ -24,4 +24,8 @@ struct FAntRoundGlass
 
 	/// Wall (im Röntgen ausgeblendet) = Glaswand mit rundem Rand, feine Kantenlinie. Base = Boden, Matte.
 	void Build(UProceduralMeshComponent* Wall, UProceduralMeshComponent* Base) const;
+
+	/// Ring um eine Achse entlang Unreal Y (Anstecker und Klemmringe am Schlauch), Außenkanten leicht gerundet.
+	/// At = Mitte, Width = Länge entlang der Achse, Inner/Outer = Radien.
+	static void BuildRing(UProceduralMeshComponent* Mesh, const FVector& At, float Width, float Inner, float Outer, UMaterialInterface* Mat);
 };

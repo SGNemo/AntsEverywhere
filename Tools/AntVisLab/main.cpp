@@ -292,6 +292,7 @@ namespace
             { "arbeiterin_oben", float3(0.0f, 0.85f, -0.05f), float3(0.0f, 0.0f, -0.03f), 35.0f, 1000, 1200 },
             { "kopf_nah", float3(0.16f, 0.12f, 0.33f), float3(0.0f, 0.05f, 0.12f), 30.0f, 1200, 900 },
             { "jungtier_kropf_last", float3(1.8f, 0.7f, -1.4f), float3(1.75f, 0.03f, 0.0f), 40.0f, 1600, 900 },
+            { "kruemel", float3(2.22f, 0.20f, 0.42f), float3(2.1f, 0.05f, 0.15f), 32.0f, 1200, 900 },
             { "koenigin", float3(4.9f, 0.7f, 0.9f), float3(4.0f, 0.1f, -0.15f), 40.0f, 1400, 1000 },
             { "brut", float3(6.85f, 0.55f, -0.55f), float3(6.85f, 0.02f, 0.0f), 40.0f, 1400, 1000 },
             { "tote", float3(9.5f, 0.5f, -0.55f), float3(9.5f, 0.02f, 0.05f), 40.0f, 1200, 800 },
@@ -406,6 +407,15 @@ namespace
             PoseFrame zf;
             std::unordered_map<uint32_t, std::vector<float3>> track; // Besitzer -> Lage des ersten Teils je Bild
             const int frames = 60;
+            // erst einschwingen: die Brut rückt sich zurecht, die Körper stoßen an ihrer gezeichneten Lage an
+            for (int fr = 0; fr < 180; fr++)
+            {
+                if (fr % 2 == 0) w.Step(1);
+                w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
+                zf.Tick(dt);
+                BuildFrame(zf, w, rig, cut, cam, ps);
+                ShareBrood(zf, w);
+            }
             for (int fr = 0; fr < frames; fr++)
             {
                 if (fr % 2 == 0) w.Step(1);
@@ -414,6 +424,7 @@ namespace
                 rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
                 zf.Tick(dt);
                 BuildFrame(zf, w, rig, cut, cam, ps);
+                ShareBrood(zf, w);
                 std::unordered_map<uint32_t, bool> seen;
                 for (int pt = 0; pt < (int)Part::Count; pt++)
                     for (const Inst& in : zf.list[pt])
@@ -425,6 +436,7 @@ namespace
                         if ((int)t.size() == fr) t.push_back(in.pos);
                     }
             }
+            f = zf; // Brut weiter von hier (sonst läge sie in den Prüfungen unten anders als beim Einschwingen)
             float3 qpos(0, 0, 0);
             if (w.Ants.Ants.Length() > 0) qpos = w.Motion.Bodies[0].thorax;
             struct Z { uint32_t o; float back, path, net; float3 at; };
@@ -683,6 +695,47 @@ namespace
                 }
                 std::printf("Schwebe-Prüfung: %d von %d Körpern ohne Boden in 2 Zellen, davon %d auf anderen Ameisen (logische Zelle: %d)\n", floatBody, alive, onAnts, floatLogic);
             }
+            // stecken Brutstücke ineinander, stecken Körper in Brut? (Tiefe = Überlappung der Kugeln/Kapseln)
+            {
+                const auto& bb = f.broodBalls;
+                const int np = (int)bb.size() / 4;
+                int inBrood = 0; float sum = 0.0f, most = 0.0f;
+                for (int i = 0; i < np; i++)
+                {
+                    float deep = 0.0f;
+                    for (int j = 0; j < np; j++)
+                    {
+                        if (i == j) continue;
+                        for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++)
+                        {
+                            const float4 &p = bb[(size_t)(i * 4 + x)], &q = bb[(size_t)(j * 4 + y)];
+                            deep = m::max(deep, p.w + q.w - m::distance(float3(p.x, p.y, p.z), float3(q.x, q.y, q.z)));
+                        }
+                    }
+                    inBrood += deep > 0.02f; sum += deep; most = m::max(most, deep);
+                }
+                int bodiesIn = 0, bodiesAll = 0; float bSum = 0.0f, bMost = 0.0f;
+                for (int i = 0; i < w.Ants.Ants.Length(); i++)
+                {
+                    const auto& bd = w.Motion.Bodies[i];
+                    if (w.Ants.Ants[i].state == AntSim::AntState::Unborn || !bd.init) continue;
+                    AntSim::BodyPart bp[3];
+                    AntSim::BodyParts::Of(bd, w.Ants.Ants[i].state == AntSim::AntState::Queen, bp);
+                    float deep = 0.0f, close = 1e9f;
+                    for (const float4& q : bb)
+                        for (int x = 0; x < 3; x++)
+                        {
+                            float3 pa, pb;
+                            const float3 c(q.x, q.y, q.z);
+                            const float d = AntSim::BodyParts::SegmentDistance(bp[x].a, bp[x].b, c, c, pa, pb) - bp[x].r - q.w;
+                            deep = m::max(deep, -d); close = m::min(close, d);
+                        }
+                    if (close > 0.1f) continue;
+                    bodiesAll++; bodiesIn += deep > 0.02f; bSum += deep; bMost = m::max(bMost, deep);
+                }
+                std::printf("Gedränge-Prüfung: %d von %d Larven/Kokons stecken über 0,2 mm in anderen (Mittel %.2f, höchstens %.2f mm); %d von %d Ameisen bei der Brut stecken in ihr (Mittel %.2f, höchstens %.2f mm)\n",
+                    inBrood, np, np ? sum / np * 10.0f : 0.0f, most * 10.0f, bodiesIn, bodiesAll, bodiesAll ? bSum / bodiesAll * 10.0f : 0.0f, bMost * 10.0f);
+            }
             // laufen Beine und Fühler durch liegende Larven und Kokons?
             {
                 int limbs = 0, through = 0; float deepest = 0.0f;
@@ -839,6 +892,7 @@ namespace
             rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
             auto d = std::chrono::steady_clock::now();
             BuildFrame(f, w, rig, cut, cam, ps);
+            ShareBrood(f, w);
             auto e = std::chrono::steady_clock::now();
             tBody += std::chrono::duration<double, std::milli>(b - a).count();
             tSel += std::chrono::duration<double, std::milli>(c - b).count();

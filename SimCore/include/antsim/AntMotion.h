@@ -277,7 +277,9 @@ namespace AntSim
         NativeArray<AntBody> bodies;
         NativeArray<Ant> ants;
         NativeArray<Brood> brood;
-        NativeArray<float4> broodSphere; // je Brutstück: Mitte, Radius (0 = keins, wird getragen oder Teil eines Häufchens)
+        NativeArray<float4> broodSphere; // 4 je Brutstück: Mitte, Radius (0 = keins, wird getragen)
+        const std::vector<float4>* broodShape = nullptr; // AntMotion::BroodShape (gezeichnete Lage) oder leer
+        const std::vector<int>* broodShapeKey = nullptr;
         NativeArray<float4> partA;       // je Teil (3 je Ameise): Anfang, Radius (0 = ungültig)
         NativeArray<float4> partB;       // je Teil: Ende
         NativeArray<int> start;          // mask+2
@@ -404,6 +406,11 @@ namespace AntSim
         void DisposeTraffic();
         TrafficParams TrafficP() const;
         NativeArray<AntBody> Bodies; // [nicht speichern]
+        /// Gezeichnete Lage der liegenden Brut für die Körper-Kollision: 4 Kugeln je Stück (Mitte, Radius; 0 = keine), dazu
+        /// Zellnummer * 4 + Stadium. Setzt die Darstellung nach jedem Bild; passt der Schlüssel nicht (umgelagert, ohne
+        /// Darstellung), gilt PartHashJob::BroodPos mit einer Kugel. Nur fürs Zeichnen der Körper, kein Einfluss auf den Takt.
+        std::vector<float4> BroodShape; // [nicht speichern]
+        std::vector<int> BroodShapeKey; // [nicht speichern]
         /// Ernährung, Futter-Teilen und gegenseitiges Putzen (deterministisch im Tick).
         Nutrition Food;
         /// Schrittweite des letzten Körper-Frames (s).

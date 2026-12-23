@@ -98,8 +98,7 @@ namespace
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T) return;
-			T->SaveColony(true);
-			UE_LOG(LogAnt, Display, TEXT("Spielstand %s in %s: %s"), *T->ColonySave(), *AntSave::Folder(), *T->SaveText());
+			T->RequestSave(); // Name und Ordner stehen im Log, sobald die Datei fertig ist
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdLoad(

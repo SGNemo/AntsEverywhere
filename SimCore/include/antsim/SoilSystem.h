@@ -103,6 +103,7 @@ namespace AntSim
         NativeArray<byte> columnDirty;   // 1 = Höhenkarte dieser Spalte neu bestimmen
         NativeArray<uint> chunkAirLayers; // je Chunk: Schichten, in denen beim letzten Ansehen nichts zu tun war
         NativeArray<double> statSum; // [nicht speichern]
+        int statPart = -1;           // [nicht speichern] zuletzt gemessener Teil, -1 = noch keiner
         SoilParams p;
         uint seed = 0;
 
@@ -185,7 +186,8 @@ namespace AntSim
             int n = 0; for (int i = 0; i < chunkWet.Length(); i++) n += chunkWet[i] != 0 ? 1 : 0; return n;
         }
 
-        /// Durchschnittliche Feuchte aller Bodenzellen.
+        /// Durchschnittliche Feuchte aller Bodenzellen. Der erste Aufruf misst alles, danach jeder Aufruf ein Achtel: alle Zellen
+        /// auf einmal hielten das Bild bei 20 cm Erde viermal je Sekunde 4 ms an (PC-Runde 12). Läuft höchstens 8 Aufrufe nach.
         float AverageMoisture();
 
         /// Gießt Wasser auf die Erde um eine Spalte (x, z) herum.

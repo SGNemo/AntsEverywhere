@@ -153,7 +153,7 @@ void UAntUserSettings::SetToDefaults()
 void UAntUserSettings::ResetAll()
 {
 	SetToDefaults();
-	bTouched = true; // damit die Vorgabe auch wirklich angewendet wird
+	MarkWindow(); // damit die Vorgabe auch wirklich angewendet wird
 }
 
 void UAntUserSettings::RememberEditor()
@@ -162,6 +162,7 @@ void UAntUserSettings::RememberEditor()
 	EditorLevels = Scalability::GetQualityLevels();
 	EditorMaxFps = AntGetCVar(TEXT("t.MaxFPS"));
 	EditorVSync = (int32)AntGetCVar(TEXT("r.VSync"));
+	EditorMegaLights = AntGetCVar(TEXT("r.MegaLights.Allowed"));
 	bEditorSaved = true;
 }
 
@@ -172,7 +173,7 @@ void UAntUserSettings::RestoreEditor()
 	Scalability::SetQualityLevels(EditorLevels);
 	AntSetCVar(TEXT("t.MaxFPS"), EditorMaxFps);
 	AntSetCVar(TEXT("r.VSync"), (float)EditorVSync);
-	AntSetCVar(TEXT("r.MegaLights.Allow"), 1.f);
+	AntSetCVar(TEXT("r.MegaLights.Allowed"), EditorMegaLights);
 }
 
 void UAntUserSettings::FillEngine()
@@ -198,7 +199,7 @@ void UAntUserSettings::ApplyRest()
 	FillEngine();
 	ApplyNonResolutionSettings();
 	// MegaLights rechnet Schatten mit Strahlen; bei nur drei Lampen sind normale Schattenkarten für schwache Karten leichter
-	AntSetCVar(TEXT("r.MegaLights.Allow"), Level(EAntGrafik::Schatten) >= 2 ? 1.f : 0.f);
+	AntSetCVar(TEXT("r.MegaLights.Allowed"), Level(EAntGrafik::Schatten) >= 2 ? 1.f : 0.f);
 }
 
 void UAntUserSettings::ApplyWorld(UWorld* World) const
@@ -226,12 +227,31 @@ void UAntUserSettings::ApplyWorld(UWorld* World) const
 
 void UAntUserSettings::ApplyAndSave(UWorld* World)
 {
-	if (!GIsEditor) ApplyResolutionSettings(false); // im Editor gehört das Fenster dem Editor
+	// Nur wenn das Fenster verstellt wurde: sonst spränge es bei jedem Stufenwechsel auf die gespeicherte Größe zurück,
+	// auch wenn das Spiel mit -ResX/-ResY gestartet wurde. Im Editor gehört das Fenster dem Editor.
+	if (bWindowChanged && !GIsEditor) ApplyResolutionSettings(false);
+	bWindowChanged = false;
 	ApplyRest();
 	ApplyWorld(World);
 	// SaveSettings schriebe im Editor unsere Stufen in dessen eigene Einstellungen; dort nur die Werte dieser Klasse ablegen
 	if (GIsEditor) SaveConfig(CPF_Config, *GGameUserSettingsIni);
 	else SaveSettings();
+}
+
+FString UAntUserSettings::EngineState()
+{
+	static const TCHAR* Names[] = {
+		TEXT("sg.GlobalIlluminationQuality"), TEXT("sg.ReflectionQuality"), TEXT("sg.ShadowQuality"), TEXT("sg.TextureQuality"),
+		TEXT("sg.AntiAliasingQuality"), TEXT("sg.PostProcessQuality"), TEXT("sg.EffectsQuality"), TEXT("sg.ShadingQuality"), TEXT("sg.ResolutionQuality"),
+		TEXT("r.ScreenPercentage"), TEXT("r.Lumen.DiffuseIndirect.Allow"), TEXT("r.Lumen.Reflections.Allow"), TEXT("r.MegaLights.Allowed"),
+	};
+	FString Out;
+	for (const TCHAR* Name : Names)
+	{
+		const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name);
+		Out += FString::Printf(TEXT(" %s=%s"), Name, V ? *V->GetString() : TEXT("fehlt"));
+	}
+	return Out;
 }
 
 void UAntUserSettings::ApplyAtStart(UWorld* World)
@@ -259,5 +279,5 @@ static FAutoConsoleCommandWithWorldAndArgs GAntCmdGrafik(
 			S->ApplyAndSave(W);
 		}
 		else if (Args.Num() > 0 && Args[0] == TEXT("auto")) S->AutoDetect(W);
-		UE_LOG(LogAntSettings, Display, TEXT("Grafikstufe: %s"), UAntUserSettings::LevelName(S->Preset()));
+		UE_LOG(LogAntSettings, Display, TEXT("Grafikstufe: %s, in Unreal:%s"), UAntUserSettings::LevelName(S->Preset()), *UAntUserSettings::EngineState());
 	}));
