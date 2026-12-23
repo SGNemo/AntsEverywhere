@@ -89,16 +89,17 @@ def chitin(name, glied, skala=1.0):
 
 
 def augen(Z):
-    """Facettenaugen als echte Linsen: kleine Kuppeln, gleichmäßig auf beide Augen gepackt; ein Netz in den Achsen des Kopfteils"""
+    """Facettenaugen als echte Linsen: kleine Kuppeln, gleichmäßig auf beide Augen gepackt; ein Netz in den Achsen des Kopfteils (x Seite, y vorne, z oben)"""
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1); o = bpy.context.object; k = np.array([x.co for x in o.data.vertices]); f = np.array([p.vertices for p in o.data.polygons]); bpy.data.objects.remove(o)
+    import ameise as ameise_teile
     V, F = [], []
-    for sd in (-1, 1):                                        # Netz-Achsen: x Seite, y vorne, z oben (Gesicht)
-        mi, r = np.array([sd * .0308, -.0125, .0172]) * 1.05, np.array([.0066, .0118, .0088]) * 1.05
+    for sd in (-1, 1):                                        # genau über den Augen aus ameise.kopf("a"): gleiche Mitte, Achsen und Drehung, etwas größer
+        mi, r = np.array([sd * .0378, .0060, -.004]) * 1.05, np.array([.0050, .0080, .0105]) * 1.05 * 1.12; R = ameise_teile.roty(sd * -.10) @ ameise_teile.rotz(sd * .28)
         N = 420; i = np.arange(N) + .5; ph = np.arccos(1 - 2 * i / N); th = np.pi * (1 + 5 ** .5) * i
-        q = np.stack([np.sin(ph) * np.cos(th), np.sin(ph) * np.sin(th), np.cos(ph)], 1); c, d = math.cos(sd * .55), math.sin(sd * .55); R = np.array([[c, 0, d], [0, 1, 0], [-d, 0, c]])
+        q = np.stack([np.sin(ph) * np.cos(th), np.sin(ph) * np.sin(th), np.cos(ph)], 1)
         ort = q * r; nr = q / r; nr /= np.linalg.norm(nr, axis=1, keepdims=True); gr = np.sqrt(4 * np.pi / N) * np.cbrt(np.prod(r)) * .60
         for p in [k * r * .985] + [ort[a] - nr[a] * gr * .55 + k * gr for a in range(N)]:
-            F.append(f + sum(len(x) for x in V)); V.append(p @ R.T + mi)
+            F.append(f[:, ::-1] + sum(len(x) for x in V)); V.append((p @ R.T + mi)[:, [0, 2, 1]])
     m = Mat("linse"); m.b.inputs["Base Color"].default_value = (.0035, .0028, .0030, 1); m.b.inputs["Roughness"].default_value = .06; m.b.inputs["Coat Weight"].default_value = .6; m.b.inputs["Coat Roughness"].default_value = .03
     e = bpy.data.meshes.new("linsen"); e.from_pydata(np.concatenate(V).tolist(), [], np.concatenate(F).tolist()); e.polygons.foreach_set("use_smooth", np.ones(len(e.polygons), bool)); e.materials.append(m.m)
     return e
