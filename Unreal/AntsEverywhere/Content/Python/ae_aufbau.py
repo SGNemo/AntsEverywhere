@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 30  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 34  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -204,9 +204,10 @@ SAND_HLSL = r"""
 #else
 #define BTS(T, uv) Texture2DSample(T, T##Sampler, uv)
 #endif
-const float DetailTile = 3.5, MicroScale = 7.3, MicroStrength = 0.45, MacroTile = 23.0;
-const float3 DetailMean = float3(0.3156, 0.2556, 0.165);
-const float GrainColor = 0.35, NormalStrength = 1.0, AOStrength = 1.0;
+// Kachel des Krümel-Fotos in cm und wie viel kleiner das zweite Foto für die Nahsicht liegt (krumm: keine Wiederholung)
+const float DetailTile = 5.0, MicroScale = 4.37, MicroStrength = 1.0, MacroTile = 23.0;
+const float3 DetailMean = float3(0.25, 0.25, 0.25);
+const float GrainColor = 0.6, NormalStrength = 1.0, AOStrength = 1.0;
 const float WetDarken = 0.5, WetSmooth = 0.55, Sharp = 6.0;
 
 float3 n = normalize(N);
@@ -217,6 +218,7 @@ float3 an = abs(n);
 float3 ng = cross(ddx(P), ddy(P));
 ng = abs(ng) / max(length(ng), 1e-9);
 an = max(an, 0.05) * smoothstep(0.25, 0.55, ng);
+an /= max(max(an.x, an.y), max(an.z, 1e-5));  // sonst bleibt nach der Potenz nichts übrig: schwarze Splitter
 #endif
 float3 w = pow(an, Sharp); w /= max(w.x + w.y + w.z, 1e-5);
 float3 pd = P / DetailTile;
@@ -229,21 +231,23 @@ float3 arm = BTS(DetARM, uvX).rgb * w.x + BTS(DetARM, uvY).rgb * w.y + BTS(DetAR
 
 float micro = 0.0;
 #if PIXELSHADER && !RAYHITGROUPSHADER
-float tpp = length(fwidth(pd)) * 2048.0;
-micro = saturate(1.5 - tpp) * MicroStrength;
+float tpp = length(fwidth(pd)) * 2048.0 * MicroScale;
+micro = saturate(1.6 - tpp * 0.18) * MicroStrength;
 #endif
 float2 mo = float2(0.31, 0.83);
-float3 microAlb = BTS(DetA, uvX * MicroScale + mo).rgb * w.x + BTS(DetA, uvY * MicroScale + mo).rgb * w.y + BTS(DetA, uvZ * MicroScale + mo).rgb * w.z;
-float microLum = dot(microAlb, float3(0.3, 0.5, 0.2)) / max(dot(DetailMean, float3(0.3, 0.5, 0.2)), 1e-3);
-detail *= lerp(1.0, microLum, micro);
+float3 microAlb = BTS(FeinA, uvX * MicroScale + mo).rgb * w.x + BTS(FeinA, uvY * MicroScale + mo).rgb * w.y + BTS(FeinA, uvZ * MicroScale + mo).rgb * w.z;
+float microLum = dot(microAlb, float3(0.3, 0.5, 0.2)) / 0.25;
+detail *= lerp(1.0, microLum, 0.75 * micro);
+// Einzelne helle Quarzkörnchen, wie sie in jeder Erde glitzern
+float quarz = smoothstep(1.9, 2.6, microLum) * micro;
 
 // Relief: Normal-Map (OpenGL, Grün = Bild oben) je Projektion, "Whiteout"-Mischung
 float2 bX = (BTS(DetN, uvX).xy * 2.0 - 1.0) * NormalStrength; float zX = sqrt(1.0 - saturate(dot(bX, bX)));
 float2 bY = (BTS(DetN, uvY).xy * 2.0 - 1.0) * NormalStrength; float zY = sqrt(1.0 - saturate(dot(bY, bY)));
 float2 bZ = (BTS(DetN, uvZ).xy * 2.0 - 1.0) * NormalStrength; float zZ = sqrt(1.0 - saturate(dot(bZ, bZ)));
-bX += (BTS(DetN, uvX * MicroScale + mo).xy * 2.0 - 1.0) * micro;
-bY += (BTS(DetN, uvY * MicroScale + mo).xy * 2.0 - 1.0) * micro;
-bZ += (BTS(DetN, uvZ * MicroScale + mo).xy * 2.0 - 1.0) * micro;
+bX += (BTS(FeinN, uvX * MicroScale + mo).xy * 2.0 - 1.0) * micro;
+bY += (BTS(FeinN, uvY * MicroScale + mo).xy * 2.0 - 1.0) * micro;
+bZ += (BTS(FeinN, uvZ * MicroScale + mo).xy * 2.0 - 1.0) * micro;
 // Bild-rechts = +u-Achse, Bild-oben = -v-Achse (Unreal-UVs laufen nach unten)
 float3 tX = float3(bX.x + n.y, bX.y - n.z, abs(zX) * n.x);
 float3 tY = float3(bY.x + n.x, bY.y - n.z, abs(zY) * n.y);
@@ -263,11 +267,12 @@ float edge = dot(BTS(Mac, pe.yz).rgb * w.x + BTS(Mac, pe.xz).rgb * w.y + BTS(Mac
 edge = smoothstep(0.16, 0.24, edge);
 float3 grainRel = detail / max(DetailMean, 1e-3);
 float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
-grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), 0.25);
-float3 deep = lerp(float3(0.135, 0.082, 0.048), float3(0.190, 0.120, 0.072), blotch);
-float3 humus = lerp(float3(0.055, 0.034, 0.021), float3(0.105, 0.066, 0.040), blotch);
+grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), 0.55);
+float3 deep = lerp(float3(0.108, 0.072, 0.046), float3(0.152, 0.106, 0.070), blotch);
+float3 humus = lerp(float3(0.044, 0.030, 0.020), float3(0.084, 0.058, 0.039), blotch);
 float top = smoothstep(9.2, 10.7, P.z + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
 float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
+albedo = lerp(albedo, float3(0.40, 0.34, 0.26), quarz * 0.7);
 
 // Feuchte und lose Krümel aus UV 0 (aus der Simulation)
 float moist = saturate(W.x);
@@ -278,7 +283,7 @@ albedo = lerp(albedo, albedo * albedo / max(dot(albedo, float3(0.33, 0.33, 0.34)
 albedo *= lerp(1.0, 1.08, loose * (1.0 - wet));
 
 float occlusion = lerp(1.0, arm.r, AOStrength) * lerp(1.0, 0.85, loose);
-float smoothness = saturate((1.0 - arm.g) + WetSmooth * wet * wet);
+float smoothness = saturate((1.0 - arm.g) * 0.5 + WetSmooth * wet * wet + 0.45 * quarz);
 
 NormalWS = nb;
 Rough = saturate(1.0 - smoothness);
@@ -320,7 +325,7 @@ def sand_material(tex):
     cu.set_editor_property("code", SAND_HLSL)
     cu.set_editor_property("description", "Sand triplanar (wie Unity AntSim/Sand)")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell"]])
+    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell", "FeinA", "FeinN"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
     cu.set_editor_property("additional_outputs", [custom_output("NormalWS", F3), custom_output("Rough", F1), custom_output("AO", F1)])
@@ -333,15 +338,17 @@ def sand_material(tex):
     tN = tex_object(m, tex["detN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 250, "Koerner_Relief")
     tR = tex_object(m, tex["detARM"], S.SAMPLERTYPE_MASKS, -800, 400, "Koerner_AO_Rauheit")
     tM = tex_object(m, tex["mac"], S.SAMPLERTYPE_COLOR, -800, 550, "Sandfarbe")
+    tF = tex_object(m, tex["feinA"], S.SAMPLERTYPE_COLOR, -800, 800, "Fein_Farbe")
+    tG = tex_object(m, tex["feinN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 950, "Fein_Relief")
     hell = scalar_param(m, "Helligkeit", 1.0, -800, 700)  # ganze Erde heller/dunkler, ohne neu zu bauen
-    for src, name in ((hell, "Hell"), (wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac")):
+    for src, name in ((hell, "Hell"), (wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac"), (tF, "FeinA"), (tG, "FeinN")):
         if not MEL.connect_material_expressions(src, "", cu, name):
             warn("Sand: Eingang %s nicht verbunden" % name)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "AO", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    MEL.connect_material_property(const1(m, 0.5, -300, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.connect_material_property(const1(m, 0.25, -300, 300), "", unreal.MaterialProperty.MP_SPECULAR)
     return finish(m)
 
 
@@ -391,6 +398,84 @@ def glow_material():
     mul.set_editor_property("const_b", 4.0)
     MEL.connect_material_expressions(col, "", mul, "A")
     MEL.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    return finish(m)
+
+
+PANE_HLSL = r"""
+// Glasscheibe: klar von vorn, streifend spiegelt sie das Zimmer. N = Normale, V = Richtung zur Kamera, D = Abstand (cm),
+// Bild = Zimmer in Spiegelrichtung, Raum = seine Helligkeit (folgt der Tageszeit), Spiegel = Stärke der Spiegelung.
+float nv = saturate(abs(dot(normalize(N), normalize(V))));
+float q = 1.0 - nv;
+float f = min(0.08 + 0.92 * q * q * q * q * q, 0.45);   // vorderer und hinterer Übergang zusammen
+float nah = saturate((D - 1.0) / 7.0);                  // nah an der Kamera verschwindet die Scheibe, wie direkt am Glas
+Opac = nah * (0.015 + 0.10 * q * q * q);
+float3 bild = min(Bild, float3(3.0, 3.0, 3.0));         // helle Fenster und Lampen blenden nicht
+return (bild * f * Spiegel + float3(0.10, 0.22, 0.18) * Opac) * Raum * nah;
+"""
+
+
+def pane_material(cube):
+    """Ebene Scheiben. Unbeleuchtet und vormultipliziert: Bei normalem durchsichtigem Glas schwächt Unreal die Spiegelung
+    mit der Deckkraft (3 %) ab, dann sieht man gar kein Glas. Die Spiegelung kommt aus demselben Foto wie der Hintergrund."""
+    m = new_material("M_Glas")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    try:
+        m.set_editor_property("translucency_pass", unreal.MaterialTranslucencyPass.MTP_AFTER_DOF)
+    except Exception as e:  # noqa: BLE001
+        warn("Glas nach Unschärfe: %s" % e)
+    ts = expr(m, unreal.MaterialExpressionTextureSample, -900, -300)
+    ts.set_editor_property("texture", cube)
+    setp(ts, "sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionReflectionVectorWS, -1100, -300), "", ts, "UVs")
+    raum = scalar_param(m, "Raum", ROOM_BRIGHTNESS, -900, 300)
+    setp(raum, "use_custom_primitive_data", True)       # AAntTerrarium::SetRoomLight
+    setp(raum, "primitive_data_index", 0)
+    cu = expr(m, unreal.MaterialExpressionCustom, -400, 0)
+    cu.set_editor_property("code", PANE_HLSL)
+    cu.set_editor_property("description", "Glasscheibe")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    ins = (("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 0), ""),
+           ("V", expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 100), ""),
+           ("D", expr(m, unreal.MaterialExpressionPixelDepth, -900, 200), ""),
+           ("Bild", ts, "RGB"), ("Raum", raum, ""),
+           ("Spiegel", scalar_param(m, "Spiegelung", 0.8, -900, 400), ""))
+    cu.set_editor_property("inputs", [custom_input(n) for n, _, _ in ins])
+    cu.set_editor_property("additional_outputs", [custom_output("Opac", unreal.CustomMaterialOutputType.CMOT_FLOAT1)])
+    for n, src, out in ins:
+        if not MEL.connect_material_expressions(src, out, cu, n):
+            warn("Glas: Eingang %s nicht verbunden" % n)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.connect_material_property(cu, "Opac", unreal.MaterialProperty.MP_OPACITY)
+    return finish(m)
+
+
+EDGE_HLSL = r"""
+// Schnittkante: Man schaut tief ins Glas hinein. Gerade darauf fast schwarzgrün, schräg heller; das Grün schwankt leicht.
+float nv = saturate(abs(dot(normalize(N), normalize(V))));
+float q = 1.0 - nv;
+float w = sin(P.x * 1.9 + P.y * 2.7 + P.z * 1.3) * sin(P.x * 0.7 - P.y * 1.1 + P.z * 3.1);
+return lerp(float3(0.005, 0.024, 0.018), float3(0.030, 0.095, 0.072), q * q) * (1.0 + 0.35 * w);
+"""
+
+
+def edge_material():
+    """Deckend und nicht spiegelglatt: Durchsichtig und glatt funkelten die schmalen Flächen bunt."""
+    m = new_material("M_Glaskante")
+    cu = expr(m, unreal.MaterialExpressionCustom, -400, 0)
+    cu.set_editor_property("code", EDGE_HLSL)
+    cu.set_editor_property("description", "Glaskante")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    ins = (("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 0)),
+           ("V", expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 100)),
+           ("P", expr(m, unreal.MaterialExpressionWorldPosition, -900, 200)))
+    cu.set_editor_property("inputs", [custom_input(n) for n, _ in ins])
+    for n, src in ins:
+        if not MEL.connect_material_expressions(src, "", cu, n):
+            warn("Glaskante: Eingang %s nicht verbunden" % n)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(const1(m, 0.14, -400, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(const1(m, 0.5, -400, 300), "", unreal.MaterialProperty.MP_SPECULAR)
     return finish(m)
 
 
@@ -527,7 +612,7 @@ def wood_material(tex):
     mask.set_editor_property("b", False)
     mask.set_editor_property("a", False)
     div = expr(m, unreal.MaterialExpressionDivide, -600, 0)
-    div.set_editor_property("const_b", 40.0)  # eine Holz-Kachel = 40 cm
+    div.set_editor_property("const_b", 120.0)  # wirkliche Größe des Fotos
     MEL.connect_material_expressions(wp, "", mask, "")
     MEL.connect_material_expressions(mask, "", div, "A")
     S = unreal.MaterialSamplerType
@@ -538,11 +623,21 @@ def wood_material(tex):
         ts.set_editor_property("sampler_type", sampler)
         MEL.connect_material_expressions(div, "", ts, "UVs")
         outs.append(ts)
-    MEL.connect_material_property(outs[0], "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    ton = expr(m, unreal.MaterialExpressionMultiply, -150, 0)  # geölte Eiche: etwas dunkler und wärmer als das Foto
+    MEL.connect_material_expressions(outs[0], "RGB", ton, "A")
+    MEL.connect_material_expressions(const3(m, (0.80, 0.73, 0.64), -400, 950), "", ton, "B")
+    MEL.connect_material_property(ton, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(outs[1], "RGB", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(outs[2], "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    MEL.connect_material_property(const1(m, 0.6, -400, 800), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    # Rauheit aus dem Foto, etwas glatter: Tischplatte spiegelt streifend das Zimmer
+    glatt = expr(m, unreal.MaterialExpressionMultiply, -150, 600)
+    glatt.set_editor_property("const_b", 0.85)
+    MEL.connect_material_expressions(outs[2], "G", glatt, "A")
+    MEL.connect_material_property(glatt, "", unreal.MaterialProperty.MP_ROUGHNESS)
     return finish(m)
+
+
+ROOM_BRIGHTNESS = 0.12  # Zimmer gedimmt: abends, nur die Lampe strahlt das Terrarium an
 
 
 def backdrop_material(cube):
@@ -564,7 +659,7 @@ def backdrop_material(cube):
     # Zimmer gedimmt: abends, nur die Lampe strahlt das Terrarium an
     dim = expr(m, unreal.MaterialExpressionMultiply, -250, 0)
     MEL.connect_material_expressions(ts, "RGB", dim, "A")
-    MEL.connect_material_expressions(scalar_param(m, "Brightness", 0.1, -450, 250), "", dim, "B")
+    MEL.connect_material_expressions(scalar_param(m, "Brightness", ROOM_BRIGHTNESS, -450, 250), "", dim, "B")
     MEL.connect_material_property(dim, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return finish(m)
 
@@ -602,15 +697,17 @@ def build():
         "detA": import_texture(os.path.join(raw, "SandDetail_Albedo.jpg"), "T_SandDetail_Albedo", "color"),
         "detN": import_texture(os.path.join(raw, "SandDetail_Normal.jpg"), "T_SandDetail_Normal", "vector"),
         "detARM": import_texture(os.path.join(raw, "SandDetail_ARM.jpg"), "T_SandDetail_ARM", "linear"),
+        "feinA": import_texture(os.path.join(raw, "ErdeFein_Albedo.jpg"), "T_ErdeFein_Albedo", "color"),
+        "feinN": import_texture(os.path.join(raw, "ErdeFein_Normal.jpg"), "T_ErdeFein_Normal", "vector"),
         "mac": import_texture(os.path.join(raw, "SandMacro_Albedo.jpg"), "T_SandMacro_Albedo", "color"),
-        "diff": import_texture(os.path.join(raw, "oak_veneer_01_diff_1k.jpg"), "T_Holz_Farbe", "color"),
-        "nor": import_texture(os.path.join(raw, "oak_veneer_01_nor_gl_1k.jpg"), "T_Holz_Normal", "normal"),
-        "arm": import_texture(os.path.join(raw, "oak_veneer_01_arm_1k.jpg"), "T_Holz_ARM", "linear"),
+        "diff": import_texture(os.path.join(raw, "oak_wood_planks_diff_2k.jpg"), "T_Holz_Farbe", "color"),
+        "nor": import_texture(os.path.join(raw, "oak_wood_planks_nor_gl_2k.jpg"), "T_Holz_Normal", "normal"),
+        "arm": import_texture(os.path.join(raw, "oak_wood_planks_arm_1k.jpg"), "T_Holz_ARM", "linear"),
     }
     yield 10
     hdri = None
     try:
-        for x in import_file(os.path.join(raw, "lebombo_2k.hdr"), TEX, "T_Zimmer_HDRI"):
+        for x in import_file(os.path.join(raw, "zimmer_1k.hdr"), TEX, "T_Zimmer_HDRI"):
             if isinstance(x, unreal.TextureCube):
                 hdri = x
         if hdri is None:
@@ -627,7 +724,10 @@ def build():
     sand_material(tex)
     xray_material()
     glow_material()
-    glass_material()
+    if hdri is not None:
+        pane_material(hdri)
+    else:
+        glass_material()
     glass_material("M_GlasRund", curved=True)
     wood_material(tex)
     # Farben wie im Unity-Prototyp/Bildtest (linear)
@@ -645,8 +745,7 @@ def build():
     simple_material("M_Wasser", (0.1, 0.22, 0.28), 0.03, 0.6, instanced=False)
     tube_material()
     # Rahmenloses Glasbecken: grünliche Schnittkanten, milchige Silikonfugen (AAntTerrarium::BuildStaticParts)
-    # Deckend und nicht ganz glatt: durchsichtig und spiegelglatt funkelten die schmalen Flächen bunt.
-    simple_material("M_Glaskante", (0.012, 0.06, 0.047), 0.18, 0.5, instanced=False)
+    edge_material()
     simple_material("M_Silikon", (0.10, 0.13, 0.125), 0.4, 0.4, instanced=False)
     heatmat_material()
     m_zimmer = backdrop_material(hdri) if hdri is not None else None
@@ -725,7 +824,7 @@ def build():
     sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.68, 0.45, -0.57)), "Licht_Fenster")
     lc = sun.light_component
     setp(lc, "intensity", 0.6)  # Fenster nur noch als schwaches Fülllicht
-    setp(lc, "light_source_angle", 0.53)
+    setp(lc, "light_source_angle", 8.0)  # Fensterfläche statt Sonnenscheibe: weiche Schatten
     setp(lc, "light_color", unreal.Color(242, 250, 255, 255))
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
@@ -742,8 +841,8 @@ def build():
     setp(pc, "intensity", 7.5 * dist_m * dist_m)  # ~7,5 lx auf der Scheibe: die Lampe ist das Hauptlicht
     setp(pc, "outer_cone_angle", 38.0)
     setp(pc, "inner_cone_angle", 20.0)
-    setp(pc, "source_radius", 2.0)
-    setp(pc, "soft_source_radius", 2.0)
+    setp(pc, "source_radius", 3.5)  # Schreibtischlampe mit 7 cm Öffnung
+    setp(pc, "soft_source_radius", 3.0)
     setp(pc, "attenuation_radius", 300.0)
     setp(pc, "temperature", 4500.0)
     setp(pc, "use_temperature", True)
@@ -792,8 +891,14 @@ def build():
         ("auto_exposure_apply_physical_camera_exposure", False),
         ("auto_exposure_bias", 0.26),
         ("bloom_intensity", 0.3),
-        ("vignette_intensity", 0.25),
-        ("film_grain_intensity", 0.0),
+        ("vignette_intensity", 0.35),
+        # Wie eine Kamera: Hauch von Korn und Farbsaum, etwas mehr Kontrast, Schatten kühl, Lichter warm.
+        # Der Film im Spielstart erbt diese Werte.
+        ("film_grain_intensity", 0.12),
+        ("scene_fringe_intensity", 0.15),
+        ("color_contrast", unreal.Vector4(1.0, 1.0, 1.0, 1.05)),
+        ("color_gain_shadows", unreal.Vector4(0.98, 1.0, 1.03, 1.0)),
+        ("color_gain_highlights", unreal.Vector4(1.02, 1.0, 0.97, 1.0)),
     ]
     for prop, val in pairs:
         if val is None:
