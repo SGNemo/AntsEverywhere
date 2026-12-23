@@ -306,7 +306,8 @@ namespace AntSim
                 }
                 else if (old >= 0 && sources[old].kind == src.kind && Taste(src) > Taste(sources[old]) + 0.3f) { a.foodKnown = 0; b.visits = 0; b.goal = 0; }
                 m.lay = DecideLaying(a, m, src, float3(a.cell)) ? 1 : 0;
-                m.layNext = m.lay;
+                // Für den nächsten Hinweg entscheidet sie noch einmal: gelegt wird dort etwa gleich oft (29 % der Wege gegen 34 % heim, Beckers 1992)
+                m.layNext = m.lay != 0 || DecideLaying(a, m, src, float3(a.cell)) ? 1 : 0;
                 m.ev |= m.lay != 0 ? ForagerMind::EvLayHome : ForagerMind::EvNoLay;
             }
             // Wunschvolumen erreicht: heim. Sonst ohne Spur heim oder weitersuchen.
@@ -954,6 +955,8 @@ namespace AntSim
                     }
                 m.lay = 0;
             }
+            // Begegnungen auf der Straße zählen nur unter Sammlerinnen (Czaczkes 2013), nicht mit Tieren, die vor dem Nest warten
+            if (!forage && m.block >= 0) { blockCount[m.block]--; m.block = -1; }
             if (!math::any(a.cell != m.last)) continue;
             int3 d = a.cell - m.last;
             int steps = math::max(math::abs(d.x), math::abs(d.z));
@@ -978,11 +981,11 @@ namespace AntSim
                 }
                 m.encounters *= math::exp(-(float)steps * g.cell * 10.0f / 200.0f);
                 int block = a.cell.x / 4 + blocksX * (a.cell.z / 4);
-                if (block != m.block)
+                if (forage && block != m.block)
                 {
                     if (m.block >= 0) blockCount[m.block]--;
                     // am Tropfen selbst zählt das Gedränge getrennt (ForageSource::drinkers)
-                    if (forage && !NearSource(a.cell)) m.encounters += (float)blockCount[block];
+                    if (!NearSource(a.cell)) m.encounters += (float)blockCount[block];
                     blockCount[block]++;
                     m.block = block;
                 }
