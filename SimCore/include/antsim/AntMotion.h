@@ -449,6 +449,7 @@ namespace AntSim
 
     private:
         friend struct SaveAccess; // Spielstand (SaveGame.cpp)
+        friend class AntRigSystem; // liest das Raster der Brut für Beine und Fühler
         std::shared_ptr<MotionSettings> ownSettings; // C#: new MotionSettings(), wenn s == null
         NativeArray<AntBody> bodiesPrev; // [nicht speichern]
         NativeArray<int> hashStart, hashItems; // [nicht speichern]
