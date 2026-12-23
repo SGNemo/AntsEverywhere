@@ -26,10 +26,11 @@ Nahgrenze 2 mm (DefaultEngine.ini NearClipPlane=0.2).
 """
 import math
 import os
+import re
 
 import unreal
 
-VERSION = 35  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 38  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -39,9 +40,26 @@ TEX = ROOT + "/Texturen"
 MEL = unreal.MaterialEditingLibrary
 EAL = unreal.EditorAssetLibrary
 
-# Maße wie SoilSettings (Standard): 20 cm breit (Unreal Y), 12 cm tief (Unreal X), 18 cm hoch (Z), 12 cm Erde.
-# Der Terrarium-Actor steht im Ursprung; Innenraum X -6..6, Y -10..10, Z 0..18 (siehe SimSpace.h).
-WIDTH, DEPTH, HEIGHT, SOIL = 20.0, 12.0, 18.0, 12.0
+
+def _soil_size():
+    """Innenmaße in cm aus SimCore/include/antsim/SoilSettings.h, damit Licht und Kamera zum Kern passen:
+    (Breite = Unreal Y, Tiefe = Unreal X, Höhe = Z, Erde). Ist die Datei nicht lesbar, gelten die Standardmaße."""
+    default = (20.0, 12.0, 26.0, 20.0)
+    path = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()),
+                        "..", "..", "SimCore", "include", "antsim", "SoilSettings.h")
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        cell = float(re.search(r"\bcellSize\s*=\s*([0-9.]+)", text).group(1))
+        return tuple(int(re.search(r"\b%s\s*=\s*(\d+)" % n, text).group(1)) * cell
+                     for n in ("sizeX", "sizeZ", "sizeY", "soilHeight"))
+    except Exception as e:  # noqa: BLE001
+        unreal.log_warning("AntsEverywhere: Maße aus SoilSettings.h nicht lesbar (%s), nehme %s" % (e, default))
+        return default
+
+
+# Der Terrarium-Actor steht im Ursprung; Innenraum X -DEPTH/2..DEPTH/2, Y -WIDTH/2..WIDTH/2, Z 0..HEIGHT (siehe SimSpace.h).
+WIDTH, DEPTH, HEIGHT, SOIL = _soil_size()
 
 
 def done_marker():
@@ -201,14 +219,16 @@ def simple_material(name, color, rough, specular=0.5, metallic=0.0, subsurface=N
 SAND_HLSL = r"""
 #if RAYHITGROUPSHADER || COMPUTESHADER
 #define BTS(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, 0)
+#define BTG(T, uv, dx, dy) Texture2DSampleLevel(T, T##Sampler, uv, 0)
 #else
 #define BTS(T, uv) Texture2DSample(T, T##Sampler, uv)
+#define BTG(T, uv, dx, dy) T.SampleGrad(T##Sampler, uv, dx, dy)
 #endif
 // Kachel des Krümel-Fotos in cm und wie viel kleiner das zweite Foto für die Nahsicht liegt (krumm: keine Wiederholung)
-const float DetailTile = 5.0, MicroScale = 4.37, MicroStrength = 1.0, MacroTile = 23.0;
+const float DetailTile = 5.0, MicroScale = 4.37, MicroStrength = 1.0, MacroTile = 23.0, Wechsel = 0.42;
 const float3 DetailMean = float3(0.25, 0.25, 0.25);
 const float GrainColor = 0.6, NormalStrength = 1.0, AOStrength = 1.0;
-const float WetDarken = 0.5, WetSmooth = 0.55, Sharp = 6.0;
+const float WetDarken = 0.5, WetSmooth = 0.55, Sharp = 10.0;
 
 float3 n = normalize(N);
 float3 an = abs(n);
@@ -217,7 +237,7 @@ float3 an = abs(n);
 // Foto dort in dünne Streifen: solche Projektionen weglassen, die übrigen teilen sich das Gewicht
 float3 ng = cross(ddx(P), ddy(P));
 ng = abs(ng) / max(length(ng), 1e-9);
-an = max(an, 0.05) * smoothstep(0.25, 0.55, ng);
+an = max(an, 0.05) * smoothstep(0.50, 0.74, ng);
 an /= max(max(an.x, an.y), max(an.z, 1e-5));  // sonst bleibt nach der Potenz nichts übrig: schwarze Splitter
 #endif
 float3 w = pow(an, Sharp); w /= max(w.x + w.y + w.z, 1e-5);
@@ -226,28 +246,63 @@ float2 uvX = pd.yz;
 float2 uvY = pd.xz + float2(0.37, 0.71);
 float2 uvZ = pd.xy + float2(0.53, 0.19);
 
-float3 detail = BTS(DetA, uvX).rgb * w.x + BTS(DetA, uvY).rgb * w.y + BTS(DetA, uvZ).rgb * w.z;
-float3 arm = BTS(DetARM, uvX).rgb * w.x + BTS(DetARM, uvY).rgb * w.y + BTS(DetARM, uvZ).rgb * w.z;
-
 float micro = 0.0;
+float3 pdx = 0.0, pdy = 0.0;
 #if PIXELSHADER && !RAYHITGROUPSHADER
+pdx = ddx(pd); pdy = ddy(pd);
 float tpp = length(fwidth(pd)) * 2048.0 * MicroScale;
 micro = saturate(1.6 - tpp * 0.18) * MicroStrength;
 #endif
+
+// Gegen das Kachelmuster: Weiche Wolken teilen die Erde in Gebiete, jedes zeigt eine andere Stelle des Fotos; an den
+// Grenzen wird kurz übergeblendet. Gelesen wird nur, was Gewicht hat (auf der Scheibe meist eine Richtung, ein Gebiet).
+float3 wp = P * Wechsel + 57.3, wi = floor(wp), wf = wp - wi;
+wf = wf * wf * (3.0 - 2.0 * wf);
+float wolke = 0.0;
+for (int e = 0; e < 8; e++)
+{
+	float3 ec = float3(e & 1, (e >> 1) & 1, (e >> 2) & 1), h = frac((wi + ec) * float3(0.1031, 0.1030, 0.0973));
+	h += dot(h, h.yzx + 33.33);
+	float3 g = lerp(1.0 - wf, wf, ec);
+	wolke += frac((h.x + h.y) * h.z) * g.x * g.y * g.z;
+}
+wolke *= 9.0;
+float gebiet = floor(wolke), blende = smoothstep(0.38, 0.62, wolke - gebiet);
+
 float2 mo = float2(0.31, 0.83);
-float3 microAlb = BTS(FeinA, uvX * MicroScale + mo).rgb * w.x + BTS(FeinA, uvY * MicroScale + mo).rgb * w.y + BTS(FeinA, uvZ * MicroScale + mo).rgb * w.z;
-float microLum = dot(microAlb, float3(0.3, 0.5, 0.2)) / 0.25;
+float3 detail = 0.0, arm = 0.0;
+float microLum = 0.0;
+// Relief: Normal-Map (OpenGL, Grün = Bild oben) je Projektion, "Whiteout"-Mischung
+float2 bA[3]; float zA[3];
+for (int a = 0; a < 3; a++)
+{
+	bA[a] = 0.0;
+	float wa = a == 0 ? w.x : (a == 1 ? w.y : w.z);
+	float2 uv = a == 0 ? uvX : (a == 1 ? uvY : uvZ);
+	float2 dx = a == 0 ? pdx.yz : (a == 1 ? pdx.xz : pdx.xy), dy = a == 0 ? pdy.yz : (a == 1 ? pdy.xz : pdy.xy);
+	for (int v = 0; v < 2; v++)
+	{
+		float g = v == 0 ? 1.0 - blende : blende;
+		BRANCH if (wa * g > 0.004)
+		{
+			float2 u = uv + frac(sin((gebiet + v) * float2(12.9898, 78.233)) * 43758.5453);
+			detail += BTG(DetA, u, dx, dy).rgb * wa * g;
+			arm += BTG(DetARM, u, dx, dy).rgb * wa * g;
+			bA[a] += (BTG(DetN, u, dx, dy).xy * 2.0 - 1.0) * NormalStrength * g;
+			BRANCH if (micro > 0.0)
+			{
+				float2 um = u * MicroScale + mo;
+				microLum += dot(BTG(FeinA, um, dx * MicroScale, dy * MicroScale).rgb, float3(0.3, 0.5, 0.2)) / 0.25 * wa * g;
+				bA[a] += (BTG(FeinN, um, dx * MicroScale, dy * MicroScale).xy * 2.0 - 1.0) * micro * g;
+			}
+		}
+	}
+	zA[a] = sqrt(1.0 - saturate(dot(bA[a], bA[a]) * 0.5));
+}
+float2 bX = bA[0], bY = bA[1], bZ = bA[2]; float zX = zA[0], zY = zA[1], zZ = zA[2];
 detail *= lerp(1.0, microLum, 0.75 * micro);
 // Einzelne helle Quarzkörnchen, wie sie in jeder Erde glitzern
 float quarz = smoothstep(1.9, 2.6, microLum) * micro;
-
-// Relief: Normal-Map (OpenGL, Grün = Bild oben) je Projektion, "Whiteout"-Mischung
-float2 bX = (BTS(DetN, uvX).xy * 2.0 - 1.0) * NormalStrength; float zX = sqrt(1.0 - saturate(dot(bX, bX)));
-float2 bY = (BTS(DetN, uvY).xy * 2.0 - 1.0) * NormalStrength; float zY = sqrt(1.0 - saturate(dot(bY, bY)));
-float2 bZ = (BTS(DetN, uvZ).xy * 2.0 - 1.0) * NormalStrength; float zZ = sqrt(1.0 - saturate(dot(bZ, bZ)));
-bX += (BTS(FeinN, uvX * MicroScale + mo).xy * 2.0 - 1.0) * micro;
-bY += (BTS(FeinN, uvY * MicroScale + mo).xy * 2.0 - 1.0) * micro;
-bZ += (BTS(FeinN, uvZ * MicroScale + mo).xy * 2.0 - 1.0) * micro;
 // Bild-rechts = +u-Achse, Bild-oben = -v-Achse (Unreal-UVs laufen nach unten)
 float3 tX = float3(bX.x + n.y, bX.y - n.z, abs(zX) * n.x);
 float3 tY = float3(bY.x + n.x, bY.y - n.z, abs(zY) * n.y);
@@ -289,6 +344,7 @@ NormalWS = nb;
 Rough = saturate(1.0 - smoothness);
 AO = occlusion;
 #undef BTS
+#undef BTG
 return albedo;
 """
 
@@ -832,7 +888,9 @@ def build():
     except Exception:  # noqa: BLE001
         pass
 
-    lamp_pos = V(-26.0, -14.0, 36.0)          # vorne links über dem Terrarium
+    # Vorne links über dem Terrarium. Bei höherem Becken rückt sie auch nach vorn, sonst bliebe die tiefe Erde dunkel.
+    grow = HEIGHT - 18.0
+    lamp_pos = V(-26.0 - grow, -14.0 - 0.4 * grow, 36.0 + 1.25 * grow)
     lamp_target = V(-DEPTH / 2, 0.0, SOIL * 0.6)  # Mitte der vorderen Scheibe, Nesthöhe
     lamp = spawn(unreal.SpotLight, lamp_pos, look(lamp_pos, lamp_target), "Licht_Lampe")
     pc = lamp.light_component
@@ -849,6 +907,29 @@ def build():
     setp(pc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
         setp(pc, "allow_mega_lights", True)
+    except Exception:  # noqa: BLE001
+        pass
+
+    # Zweite, schwache Lampe hinten rechts (Raumlicht): sonst ist die Erde von hinten und rechts fast schwarz.
+    # Dimmt wie die Hauptlampe mit Tag/Nacht und Röntgen (AntHabitatComponent erkennt sie am Tag).
+    back_pos = V(30.0 + grow, 22.0 + 0.4 * grow, 30.0 + 1.25 * grow)
+    back_target = V(DEPTH / 2, 0.0, SOIL * 0.5)
+    back = spawn(unreal.SpotLight, back_pos, look(back_pos, back_target), "Licht_Hinten")
+    back.set_editor_property("tags", [unreal.Name("AE_Aufhellung")])
+    bc = back.light_component
+    setp(bc, "intensity_units", unreal.LightUnits.CANDELAS)
+    back_m = math.dist((back_pos.x, back_pos.y, back_pos.z), (back_target.x, back_target.y, back_target.z)) / 100.0
+    setp(bc, "intensity", 2.2 * back_m * back_m)  # ~2,2 lx: knapp ein Drittel der Hauptlampe
+    setp(bc, "outer_cone_angle", 40.0)
+    setp(bc, "inner_cone_angle", 22.0)
+    setp(bc, "source_radius", 8.0)  # große, weiche Fläche
+    setp(bc, "soft_source_radius", 6.0)
+    setp(bc, "attenuation_radius", 300.0)
+    setp(bc, "temperature", 5200.0)
+    setp(bc, "use_temperature", True)
+    setp(bc, "mobility", unreal.ComponentMobility.MOVABLE)
+    try:
+        setp(bc, "allow_mega_lights", True)
     except Exception:  # noqa: BLE001
         pass
 
@@ -915,8 +996,8 @@ def build():
 
     # Editor-Ansicht vor die vordere Scheibe
     try:
-        cam = V(-45.0, 0.0, 14.0)
-        unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(cam, look(cam, V(0, 0, 8)))
+        cam = V(-2.9 * HEIGHT, 0.0, HEIGHT * 0.75)
+        unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(cam, look(cam, V(0, 0, HEIGHT * 0.47)))
     except Exception:  # noqa: BLE001
         pass
 

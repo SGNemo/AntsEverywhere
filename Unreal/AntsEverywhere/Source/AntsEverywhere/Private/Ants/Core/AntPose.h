@@ -11,7 +11,7 @@
 //   Ameisen: [0] Jungtier-Helligkeit 0..1 (frisch geschlüpft hell), [1] Kropf-Füllung 0..1, [2] Zufall 0..1,
 //            [3] Art: 0 Arbeiterin, 1 Königin/Jungkönigin, 2 Männchen, 3 fremde Ameise
 //   Brut:    [0] Füllung der Larve 0..1 (Darm) bzw. Zerfall, [1] Alter 0..1, [2] Zufall,
-//            [3] Art: 1 Ei, 2 Larve, 3 Puppe, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel
+//            [3] Art: 1 Ei, 2 Larve, 3 Puppe, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel, 8 Marienkäfer ([0] 1 = Deckflügel)
 //   Honig:   [0] 0 = Honig/Zuckerwasser, 1 = Wasser
 #pragma once
 
@@ -20,7 +20,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace AntSim { class SimWorld; class AntRigSystem; struct AntBody; }
+namespace AntSim { class SimWorld; class AntRigSystem; struct AntBody; struct BeetleBody; }
 
 namespace AntVis
 {
@@ -134,6 +134,8 @@ namespace AntVis
     };
     void AddInsect(PoseFrame& out, const InsectLook& a);
     float InsectLength(int kind);   // cm
+    /// Marienkäfer auf dem Stängel (Halbmesser stem, cm) oder im Flug.
+    void AddBeetle(PoseFrame& out, const AntSim::BeetleBody& b, float time, float stem);
     /// Kotfleck (Toilettenecke) auf dem Boden, Radius radius (cm), age 0 frisch .. 1 alt/trocken.
     void AddFeces(PoseFrame& out, float3 floorPos, float3 up, float radius, unsigned id, float age);
     /// Schimmelrasen auf dem Boden (Abfallhaufen), Radius radius (cm), amount 0..1 Höhe der Hyphen, age 0..1 grünlich.

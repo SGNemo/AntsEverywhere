@@ -39,6 +39,8 @@ def farbe(a, sigma, staerke, hell):
     l = np.maximum(a @ LUM / (a @ LUM).mean(), 1e-3)
     h = np.clip((l - hell) / hell, 0, 1)[..., None]
     a = a * (np.minimum(l, hell + 0.25 * (l - hell)) / l)[..., None] * (1 - h * np.array([0.0, 0.18, 0.40], np.float32))
+    a = a / a.mean((0, 1))
+    a[..., 2] = np.minimum(a[..., 2], 1.12 * (a[..., 0] + a[..., 1]) / 2)     # bläuliche Splitter gibt es in Terrarienerde nicht
     return (a / a.mean((0, 1)) * 0.25).clip(0, 1) ** (1 / 2.2)
 
 
@@ -52,7 +54,19 @@ def eben(n, sigma):
     return v / np.linalg.norm(v, axis=-1, keepdims=True) * 0.5 + 0.5
 
 
-schreib(farbe(lies("farm_soil", "_diff_", 4096), 0.012, 0.95, 1.5), "SandDetail_Albedo.jpg", 86)
+def flicken(a, x, y, dx, dy, r=46):
+    """Auffällige Einzelstücke (weiße Steinchen mit schwarzem Kern sahen aus wie Augen) mit Erde von nebenan überdecken."""
+    n = 2 * r
+    v, u = np.mgrid[-r:r, -r:r]
+    m = np.clip((r - np.hypot(u, v)) / 14, 0, 1)[..., None]
+    q = a[y + dy - r:y + dy - r + n, x + dx - r:x + dx - r + n].copy()
+    a[y - r:y - r + n, x - r:x - r + n] = a[y - r:y - r + n, x - r:x - r + n] * (1 - m) + q * m
+
+
+erde = lies("farm_soil", "_diff_", 4096)
+flicken(erde, 128, 2009, 0, 100)
+flicken(erde, 985, 2943, 0, 100)
+schreib(farbe(erde, 0.012, 0.95, 1.5), "SandDetail_Albedo.jpg", 86)
 schreib(eben(lies("farm_soil", "_nor_gl_", 4096), 0.03), "SandDetail_Normal.jpg", 86)
 b = lies("farm_soil", "_arm_", 2048)
 for c in (0, 1):

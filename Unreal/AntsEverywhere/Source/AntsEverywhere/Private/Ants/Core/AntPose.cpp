@@ -414,7 +414,7 @@ namespace AntVis
         {
             f.antsNear++;
             // Atmen: die Platten des Hinterleibs schieben sich leicht ineinander, im Schlaf flacher
-            const float puls = f.time > 0.0f ? AP_Breath(f.time, a.id) * (a.asleep ? 0.5f : 1.0f + alarm) : 0.0f;
+            const float puls = f.time > 0.0f ? AP_Breath(f.time, a.id) * (0.5f + 0.5f * m::saturate(b.awake) + alarm) : 0.0f;
             const float sw = 1.0f + 0.3f * b.fill + 0.008f * puls, sl = 1.0f + 0.12f * b.fill + 0.014f * puls; // voller Kropf dehnt den Hinterleib
             // Alarm (Formicinae): Hinterleib am Stielchen nach vorne unten gekrümmt (Säure-Spritzhaltung), bis 35°
             const float curl = -0.61f * alarm; // negativ: Spitze nach unten (um side gedreht)
@@ -532,23 +532,7 @@ namespace AntVis
                 petiole(b.thorax - fwdG * 0.060f * s, ga + fwdGa * (0.077f * s * sl), s);
                 AP_Push(f, Part::Gaster, ga, fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
             }
-            const float3* j = a.joints;
-            float3 js[RigLayout::JointsPerAnt];
-            if (a.asleep)
-            {
-                // schläft: Fühler angelegt; putzt/läuft der Körper (Bewegungsschicht) trotzdem, Beine ruhig stellen
-                float3 jr[RigLayout::JointsPerAnt];
-                RestJoints(4, s, jr);
-                const float3 headOff = b.head - (b.thorax + fwdT * (AntSim::AntShape::HeadToThorax * s));
-                const bool stillLegs = a.gaitMode == AntSim::GaitMode::Still;
-                for (int q = 0; q < RigLayout::JointsPerAnt; q++)
-                {
-                    bool antenna = q >= RigLayout::Legs * 3;
-                    float3 wv = b.thorax + side * jr[q].x + up * jr[q].y + fwdT * jr[q].z + (antenna ? headOff : float3(0, 0, 0));
-                    js[q] = antenna || !stillLegs ? wv : j[q];
-                }
-                j = js;
-            }
+            const float3* j = a.joints; // Schlafhaltung (angelegte Fühler, AntBody::awake) kommt schon weich aus AntRig
             for (int k = 0; k < RigLayout::Legs; k++)
             {
                 float3 hip = j[k * 3], knee = j[k * 3 + 1], foot = j[k * 3 + 2];
@@ -893,6 +877,7 @@ namespace AntVis
             {
                 const AntSim::AntOrder& od = w.Ants.Orders[i];
                 if (od.kind == AntSim::OrderKind::Threat || od.kind == AntSim::OrderKind::Fight) look.alarm = 1.0f;
+                else if (od.kind == AntSim::OrderKind::Beetle) look.alarm = m::max(look.alarm, od.stage >= 1 ? 1.0f : 0.4f); // Marienkäfer: betasten, dann beißen und spritzen
                 else if (od.kind == AntSim::OrderKind::Alarmed || od.kind == AntSim::OrderKind::Inspect) look.alarm = m::max(look.alarm, 0.5f);
                 else if (od.kind == AntSim::OrderKind::Guard) look.alarm = m::max(look.alarm, 0.25f);
                 if (od.kind == AntSim::OrderKind::WasteCarry && od.item >= 0 && od.item < w.Hygiene.Waste.Length()
@@ -1185,6 +1170,9 @@ namespace AntVis
             const bool shows = ap.tapped < 5.0f || AP_Hash01((uint32_t)k, 0xA9) < 0.15f;
             AddAphid(out, seat, fwd, nrm, size, (unsigned)k, shows ? m::saturate(ap.drop / 0.15f) : 0.0f);
         }
+
+        // Marienkäfer an der Läusepflanze (gezeichneter Stängelradius 1,1 Zellen wie in HabitatBeetle.cpp)
+        AddBeetle(out, w.Habitat.LadybirdBody, w.Habitat.InsectTime, 1.1f * g.cell);
 
         // Futterinsekten: laufen, putzen sich, zappeln gepackt oder liegen tot; auf alten Resten wächst Schimmel
         const auto& prey = w.Habitat.PreyItems;

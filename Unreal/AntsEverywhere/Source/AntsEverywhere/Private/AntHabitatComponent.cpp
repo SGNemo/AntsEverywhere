@@ -393,7 +393,10 @@ void UAntHabitatComponent::UpdateLamp2(const AntSim::SimWorld& W)
 	}
 	if (!World || Lamp2.IsValid()) return;
 	ASpotLight* First = nullptr;
-	for (TActorIterator<ASpotLight> It(World); It && !First; ++It) First = *It;
+	for (TActorIterator<ASpotLight> It(World); It && !First; ++It)
+	{
+		if (!It->ActorHasTag(TEXT("AE_Aufhellung"))) First = *It; // nicht das schwache Licht hinten
+	}
 	USpotLightComponent* From = First ? Cast<USpotLightComponent>(First->GetLightComponent()) : nullptr;
 	if (!From) return;
 	// Abstand der beiden Terrarien-Mitten (Sim x = Unreal Y)
