@@ -47,6 +47,8 @@ public:
 	float Fps = 0.f;
 	bool bCollapsed = false;
 	FString LastAction;
+	/// Sprache aller Texte umschalten (Deutsch/Englisch) und merken.
+	void SetLanguage(bool bEnglish);
 	int32 AntCountSetting = 0;
 
 private:

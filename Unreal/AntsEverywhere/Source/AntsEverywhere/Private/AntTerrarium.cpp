@@ -3,6 +3,7 @@
 #include "AntRoundGlass.h"
 #include "Ants/AntCreaturesComponent.h"
 #include "AntHabitatComponent.h"
+#include "AntLang.h"
 #include "Deko/DekoLayout.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
@@ -404,8 +405,8 @@ bool AAntTerrarium::IsConnected() const { return Sim && Sim->bInitialized && Sim
 
 bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 {
-	if (!Sim || !Sim->bInitialized) { OutMessage = TEXT("Kein Terrarium aktiv."); return false; }
-	if (IsConnected()) { OutMessage = TEXT("Das zweite Terrarium ist schon angesteckt."); return false; }
+	if (!Sim || !Sim->bInitialized) { OutMessage = AE_STR("Kein Terrarium aktiv.", "No active terrarium."); return false; }
+	if (IsConnected()) { OutMessage = AE_STR("Das zweite Terrarium ist schon angesteckt.", "The second terrarium is already connected."); return false; }
 	// Das Raster der Simulation wird breiter: weder die Simulation noch der Sand-Bau dürfen dabei lesen
 	WaitForSim();
 	if (MeshTask.IsValid()) MeshTask.Wait();
@@ -414,7 +415,7 @@ bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 	S.MeshResults.Reset();
 	if (!S.World.AttachTerrarium())
 	{
-		OutMessage = TEXT("Anstecken geht gerade nicht: An der rechten Scheibe liegt der Sand zu hoch.");
+		OutMessage = AE_STR("Anstecken geht gerade nicht: An der rechten Scheibe liegt der Sand zu hoch.", "Cannot connect right now: the sand is piled too high at the right-hand glass.");
 		return false;
 	}
 	if (Habitat) Habitat->ResetLayout();
@@ -428,7 +429,7 @@ bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 	RebuildAllChunks();
 	PheromoneFrame = 0;
 	CacheTexts();
-	OutMessage = TEXT("Zweites Terrarium angesteckt. Die Ameisen entdecken den Schlauch nach und nach.");
+	OutMessage = AE_STR("Zweites Terrarium angesteckt. Die Ameisen entdecken den Schlauch nach und nach.", "Second terrarium connected. The ants will gradually discover the tube.");
 	return true;
 }
 
@@ -457,7 +458,7 @@ bool AAntTerrarium::ApplySimSetting(const FString& Key, const FString& Value, FS
 
 bool AAntTerrarium::GetSimSetting(const FString& Key, FString& OutValue) const
 {
-	if (!Sim) { OutValue = TEXT("Simulation läuft nicht"); return false; }
+	if (!Sim) { OutValue = TEXT("Simulation läuft nicht"); return false; } // nur Konsole
 	WaitForSim();
 	std::string V, Err;
 	const bool bOk = ::GetSetting(Sim->Soil, Sim->Ants, Sim->Motion, TCHAR_TO_UTF8(*Key), V, Err);
@@ -1072,7 +1073,7 @@ void AAntTerrarium::WaterCenter()
 
 bool AAntTerrarium::KeeperAction(const FString& Action, float Value, FString& OutMessage)
 {
-	if (!Sim || !Habitat) { OutMessage = TEXT("Kein Terrarium aktiv."); return false; }
+	if (!Sim || !Habitat) { OutMessage = AE_STR("Kein Terrarium aktiv.", "No active terrarium."); return false; }
 	WaitForSim();
 	if (!Sim->World.Habitat.On && Action.Equals(TEXT("heizen"), ESearchCase::IgnoreCase))
 	{
@@ -1203,14 +1204,14 @@ FString AAntTerrarium::BuildStatusText() const
 	AntSim::SoilSystem& Soil = Sim->World.Soil;
 	const int32 Total = C.Ants.Length() - 1;
 	const int32 Active = C.ActiveAnts();
-	const FString Beyond = IsConnected() ? FString::Printf(TEXT("\nim zweiten Terrarium oder im Schlauch: %d"), Sim->World.AntsBeyond()) : FString();
-	FString Line1 = Active < Total ? FString::Printf(TEXT("Ameisen: %d von %d geschlüpft"), Active, Total)
-	                               : FString::Printf(TEXT("Ameisen: %d"), Total);
-	return Line1 + Beyond + FString::Printf(TEXT("\nKörner gegraben: %d   abgelegt: %d\nEinstürze: %d   Boden-Feuchte Ø: %.0f%%\nNest fertig: %.0f%%   Kammern: %d\nSimulierte Zeit: %s   Nest-Nummer: %u\nRechenzeit: %.1f ms   Tempo: %.0f×"),
+	const FString Beyond = IsConnected() ? AE_FMT("\nim zweiten Terrarium oder im Schlauch: %d", "\nin the second terrarium or the tube: %d", Sim->World.AntsBeyond()) : FString();
+	FString Line1 = Active < Total ? AE_FMT("Ameisen: %d von %d geschlüpft", "Ants: %d of %d emerged", Active, Total)
+	                               : AE_FMT("Ameisen: %d", "Ants: %d", Total);
+	return Line1 + Beyond + AE_FMT("\nKörner gegraben: %d   abgelegt: %d\nEinstürze: %d   Boden-Feuchte Ø: %.0f%%\nNest fertig: %.0f%%   Kammern: %d\nSimulierte Zeit: %s   Nest-Nummer: %u\nRechenzeit: %.1f ms   Tempo: %.0f×", "\nGrains dug: %d   dropped: %d\nCollapses: %d   average soil moisture: %.0f%%\nNest complete: %.0f%%   chambers: %d\nSimulated time: %s   nest number: %u\nCompute time: %.1f ms   speed: %.0f×",
 		C.Stats[AntSim::AntStat::Dug], C.Stats[AntSim::AntStat::Dropped],
 		Soil.Stats[AntSim::SoilStat::Collapses], Soil.AverageMoisture() * 100.f,
 		C.NestProgress() * 100.f, C.Stats[AntSim::AntStat::Chambers],
-		*FTimespan::FromSeconds(SimulatedSeconds()).ToString(TEXT("%d T %h:%m:%s")), SeedUsed(),
+		*FTimespan::FromSeconds(SimulatedSeconds()).ToString(AE_STR("%d T %h:%m:%s", "%d d %h:%m:%s")), SeedUsed(),
 		SimMilliseconds, EffectiveSpeed);
 }
 
@@ -1219,7 +1220,7 @@ FString AAntTerrarium::BuildColonyText() const
 	if (!Sim) return FString();
 	const auto& St = Sim->World.Ants.Stats;
 	using AntSim::AntStat;
-	return FString::Printf(TEXT("Königin 1   Brut: %d Eier, %d Larven, %d Puppen\nArbeiterinnen: %d Jungtiere, %d Ammen, %d Innendienst, %d Außendienst\ngerade: ruhen %d   graben %d   tragen %d   draußen %d   eingeschlossen %d\nFutter: satt %d %%   hungrig %d   kennen Futterstelle %d"),
+	return AE_FMT("Königin 1   Brut: %d Eier, %d Larven, %d Puppen\nArbeiterinnen: %d Jungtiere, %d Ammen, %d Innendienst, %d Außendienst\ngerade: ruhen %d   graben %d   tragen %d   draußen %d   eingeschlossen %d\nFutter: satt %d %%   hungrig %d   kennen Futterstelle %d", "Queen 1   Brood: %d eggs, %d larvae, %d pupae\nWorkers: %d callows, %d nurses, %d nest workers, %d foragers\nright now: resting %d   digging %d   carrying %d   outside %d   trapped %d\nFood: fed %d %%   hungry %d   know the feeding site %d",
 		St[AntStat::Eggs], St[AntStat::Larvae], St[AntStat::Pupae],
 		St[AntStat::Callows], St[AntStat::Nurses], St[AntStat::NestWorkers], St[AntStat::Foragers],
 		St[AntStat::Resting], St[AntStat::Digging], St[AntStat::Carrying], St[AntStat::Outside], St[AntStat::Trapped],
