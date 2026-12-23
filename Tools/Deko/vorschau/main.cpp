@@ -28,6 +28,9 @@ int main(int argc, char** argv)
 	w.Init(&soil, &ants, 1, &mot);
 	std::vector<Deko::Inst> inst;
 	Deko::Build(w, inst);
+	std::vector<AntSim::GroundGrain> grains;
+	Deko::Grains(inst, grains);
+	w.Motion.Sdf.grainMap.Set(grains, w.Soil);
 	for (long long k = 0, n = (long long)(hours * 3600.0 * 20.0); k < n; k += 200) w.Step((int)std::min<long long>(200, n - k));
 
 	const AntSim::GridInfo g = w.Soil.Grid;

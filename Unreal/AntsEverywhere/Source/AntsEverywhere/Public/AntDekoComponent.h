@@ -20,7 +20,7 @@ public:
 	UAntDekoComponent();
 
 	/// Einmal pro Bild, solange die Simulation steht: aufstellen, dem Boden folgen (verschütten, nachrutschen).
-	void UpdateDeko(const AntSim::SimWorld& World, bool bShow, float DeltaSeconds);
+	void UpdateDeko(AntSim::SimWorld& World, bool bShow, float DeltaSeconds);
 	/// Nach einem Neustart der Simulation neu verteilen.
 	void ResetLayout() { bPlaced = false; }
 
@@ -42,7 +42,7 @@ private:
 		FTransform T;
 	};
 	void ReadMarker();
-	void PlaceAll(const AntSim::SimWorld& World);
+	void PlaceAll(AntSim::SimWorld& World);
 	void FollowGround(const AntSim::SimWorld& World);
 
 	bool bMarkerRead = false;

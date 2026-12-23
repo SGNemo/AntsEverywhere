@@ -54,7 +54,7 @@ public:
 
 	/// Einmal pro Bild: Teile anlegen/verschieben, Füllstände, Licht, Anzeige-Texte. bXRay = Röntgen-Ansicht an
 	/// (Gegenstände aus, Raumlicht gedimmt auf XRayLightScale).
-	void UpdateHabitat(const AntSim::SimWorld& World, bool bXRay, float XRayLightScale, float DeltaSeconds);
+	void UpdateHabitat(AntSim::SimWorld& World, bool bXRay, float XRayLightScale, float DeltaSeconds);
 	/// Nach einem Neustart der Simulation: Lage neu bestimmen (Sand kann anders liegen).
 	void ResetLayout();
 

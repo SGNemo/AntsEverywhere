@@ -496,7 +496,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 
 // ---------------------------------------------------------------- Bild
 
-void UAntHabitatComponent::UpdateHabitat(const AntSim::SimWorld& W, bool bXRay, float XRayLightScale, float DeltaSeconds)
+void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float XRayLightScale, float DeltaSeconds)
 {
 	if (!bBuilt) BuildParts();
 	if (!W.Soil.Grid.size.x) return;
