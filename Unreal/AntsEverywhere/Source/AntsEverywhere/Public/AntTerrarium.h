@@ -91,6 +91,12 @@ public:
 
 	/// Ordner, in dem das Aufbau-Skript (Content/Python/ae_aufbau.py) die Materialien anlegt. Leere Felder oben
 	/// werden beim Start von dort geladen (M_Sand, M_Roentgen, M_Glas, ...).
+	/// Helligkeit des Zimmers für sein Spiegelbild in den Scheiben (UAntHabitatComponent, folgt der Tageszeit)
+	void SetRoomLight(float Brightness);
+	float RoomLight = 0.12f;
+	/// Stärke der Spiegelung in den Scheiben (ant.spiegelung, 0 = aus)
+	float Mirror = 1.f;
+
 	static constexpr const TCHAR* MaterialFolder = TEXT("/Game/AntsEverywhere/Materialien");
 
 	// ---------------------------------------------------------------- Aktionen
