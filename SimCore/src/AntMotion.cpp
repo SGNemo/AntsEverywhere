@@ -303,14 +303,24 @@ namespace AntSim
 
         // Logische Lage: zwischen prev und cell (die Brust soll dort sein)
         float t = math::saturate(a.progress);
-        float3 logical = math::lerp(grid.Center(a.prev), grid.Center(a.cell), t);
+        const float3 raw = math::lerp(grid.Center(a.prev), grid.Center(a.cell), t);
+        float3 logical = raw;
+        if (b.init != 0)
+        {
+            // Zwischen zwei Takten gleiten: sonst springt der Körper alle 0,05 s ein Stück und steht dazwischen
+            if (math::distancesq(raw, b.logB) > 1e-10f) { b.logA = b.logPrev; b.logB = raw; b.logT = 0.0f; }
+            b.logT += dt;
+            logical = math::lerp(b.logA, b.logB, math::saturate(b.logT / Tick));
+        }
         float3 moveDir = (float3)(a.cell - a.prev);
         if (math::lengthsq(moveDir) < 1e-4f) moveDir = a.heading;
         moveDir = math::normalizesafe(moveDir, float3(0, 0, 1));
 
         // Neu aufstellen: beim ersten Mal und wenn der Körper weit weg ist (Zeitraffer, Sprung)
-        if (b.init == 0 || math::distance(b.thorax, logical) > 0.6f * s + 0.3f)
+        if (b.init == 0 || math::distance(b.thorax, raw) > 0.6f * s + 0.3f)
         {
+            logical = b.logA = b.logB = raw;
+            b.logT = Tick;
             float3 n0;
             field.Distance(logical, n0);
             b.up = n0;
@@ -579,10 +589,15 @@ namespace AntSim
     {
         dist = field.Distance(p, n);
         float cell = field.grid.cell;
+        // weich einfedern (Beine federn Unebenheiten ab), aber nie tiefer als der Körper dick ist
+        const float soft = 1.0f - math::exp(-SurfaceRate * dt);
         if (dist < ride)
-            p += n * (ride - dist);                 // aus dem Boden
+        {
+            const float deep = math::max(0.0f, 0.75f * ride - dist);
+            p += n * (deep + (ride - dist - deep) * soft); // aus dem Boden
+        }
         else if (dist < 2.4f * cell)
-            p -= n * math::min(dist - ride, 0.5f * cell); // an die Oberfläche (Ameisen haften)
+            p -= n * math::min((dist - ride) * soft, 15.0f * dt * cell); // an die Oberfläche (Ameisen haften)
         return p;
     }
 

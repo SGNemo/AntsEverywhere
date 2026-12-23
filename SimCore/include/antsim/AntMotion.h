@@ -134,6 +134,8 @@ namespace AntSim
         float fill = 0;          // Kropf-Füllung 0..1 (voller Kropf = dicker Hinterleib)
         uint frame = 0;
         int init = 0;            // 0 = noch nicht aufgestellt
+        float3 logA, logB;       // logische Lage: von wo nach wo sie gerade gleitet (die Simulation rechnet nur 20 Takte je s)
+        float logT = 0;          // s seit dem letzten Takt, der sie bewegt hat
     };
 
     /// Körpermaße einer Arbeiterin (cm), werden mit AntBody.scale multipliziert.
@@ -228,6 +230,8 @@ namespace AntSim
         static void Add(float3 p, float r, float3 q, float rq, float3& push);
         static float3 NoInto(float3 push, float3 n);
         static float3 RotateToward(float3 from, float3 to, float maxAngle);
+        static constexpr float Tick = 0.05f;        // s, SimWorld::TickSeconds
+        static constexpr float SurfaceRate = 25.0f; // 1/s: so schnell federt der Körper auf seine Höhe über dem Boden (Annahme)
         float3 Surface(float3 p, float ride, float3& n, float& dist);
         static float Hash01(int i);
         /// Zufallszahl ungefähr normalverteilt (Mittel 0, Streuung 1) je Ameise und Frame.
