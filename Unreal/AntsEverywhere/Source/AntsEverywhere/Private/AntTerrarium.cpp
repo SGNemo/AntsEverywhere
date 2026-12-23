@@ -382,7 +382,6 @@ void AAntTerrarium::InitSimulation()
 	// Körper einmal anlegen (sonst hätte das erste Bild noch keine; danach bewegt LaunchSim sie im Hintergrund)
 	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
 	LastBodyMs = 0.0;
-	if (UAntSound* Sound = UAntSound::Get()) Sound->SimChanged();
 	RebuildAllChunks(); // erstes Bild: alle Chunks sofort bauen (parallel)
 	CacheTexts();
 	TextTimer = 0.f;
@@ -430,7 +429,6 @@ bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
 	RebuildAllChunks();
 	PheromoneFrame = 0;
-	if (UAntSound* Sound = UAntSound::Get()) Sound->SimChanged();
 	UAntSound::Action(TEXT("anstecken"));
 	CacheTexts();
 	OutMessage = AE_STR("Zweites Terrarium angesteckt. Die Ameisen entdecken den Schlauch nach und nach.", "Second terrarium connected. The ants will gradually discover the tube.");
@@ -829,7 +827,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	CSV_CUSTOM_STAT(AntsEverywhere, CreaturesMs, Perf.CreaturesMs, ECsvCustomStatOp::Set);
 
 	// Ton: hört der Simulation zu, solange sie steht
-	if (UAntSound* Sound = UAntSound::Get()) Sound->Observe(S.World, *this, DeltaSeconds);
+	if (UAntSound* Sound = UAntSound::Get()) Sound->Observe(S.World, DeltaSeconds);
 
 	// Nächsten Durchlauf starten: rechnet, während der Rest des Bildes läuft
 	LaunchSim(DeltaSeconds);
