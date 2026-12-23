@@ -127,6 +127,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.bottomMargin") { ants.bottomMargin = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepBranch") { ants.deepBranch = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.targetDepth") { ants.targetDepth = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.deepFirst") { ants.deepFirst = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.deepFocus") { ants.deepFocus = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepSlope") { ants.deepSlope = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberRadiusMax") { ants.chamberRadiusMax = (float)std::atof(v.c_str()); return true; }
@@ -429,6 +431,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foraging.proteinRefuse") { ants.foraging.proteinRefuse = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.startRate") { ants.foraging.startRate = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.goAgain") { ants.foraging.goAgain = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.knownSated") { ants.foraging.knownSated = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.knownRate") { ants.foraging.knownRate = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.noviceTrips") { ants.foraging.noviceTrips = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.noviceRate") { ants.foraging.noviceRate = (float)std::atof(v.c_str()); return true; }
@@ -797,6 +800,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "bottomMargin") { ants.bottomMargin = (float)std::atof(v.c_str()); return true; }
     if (k == "deepBranch") { ants.deepBranch = (float)std::atof(v.c_str()); return true; }
     if (k == "targetDepth") { ants.targetDepth = (float)std::atof(v.c_str()); return true; }
+    if (k == "deepFirst") { ants.deepFirst = (float)std::atof(v.c_str()); return true; }
+    if (k == "deepFocus") { ants.deepFocus = (float)std::atof(v.c_str()); return true; }
     if (k == "deepSlope") { ants.deepSlope = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberRadiusMax") { ants.chamberRadiusMax = (float)std::atof(v.c_str()); return true; }
@@ -1095,6 +1100,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "proteinRefuse") { ants.foraging.proteinRefuse = (float)std::atof(v.c_str()); return true; }
     if (k == "startRate") { ants.foraging.startRate = (float)std::atof(v.c_str()); return true; }
     if (k == "goAgain") { ants.foraging.goAgain = (float)std::atof(v.c_str()); return true; }
+    if (k == "knownSated") { ants.foraging.knownSated = (float)std::atof(v.c_str()); return true; }
     if (k == "knownRate") { ants.foraging.knownRate = (float)std::atof(v.c_str()); return true; }
     if (k == "noviceTrips") { ants.foraging.noviceTrips = (float)std::atof(v.c_str()); return true; }
     if (k == "noviceRate") { ants.foraging.noviceRate = (float)std::atof(v.c_str()); return true; }
@@ -1467,6 +1473,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.bottomMargin") { std::snprintf(b, sizeof b, "%g", (double)ants.bottomMargin); out = b; return true; }
     if (k == "ants.deepBranch") { std::snprintf(b, sizeof b, "%g", (double)ants.deepBranch); out = b; return true; }
     if (k == "ants.targetDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.targetDepth); out = b; return true; }
+    if (k == "ants.deepFirst") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirst); out = b; return true; }
+    if (k == "ants.deepFocus") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFocus); out = b; return true; }
     if (k == "ants.deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
     if (k == "ants.chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
     if (k == "ants.chamberRadiusMax") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMax); out = b; return true; }
@@ -1769,6 +1777,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foraging.proteinRefuse") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.proteinRefuse); out = b; return true; }
     if (k == "foraging.startRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.startRate); out = b; return true; }
     if (k == "foraging.goAgain") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.goAgain); out = b; return true; }
+    if (k == "foraging.knownSated") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.knownSated); out = b; return true; }
     if (k == "foraging.knownRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.knownRate); out = b; return true; }
     if (k == "foraging.noviceTrips") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceTrips); out = b; return true; }
     if (k == "foraging.noviceRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceRate); out = b; return true; }
@@ -2137,6 +2146,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "bottomMargin") { std::snprintf(b, sizeof b, "%g", (double)ants.bottomMargin); out = b; return true; }
     if (k == "deepBranch") { std::snprintf(b, sizeof b, "%g", (double)ants.deepBranch); out = b; return true; }
     if (k == "targetDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.targetDepth); out = b; return true; }
+    if (k == "deepFirst") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirst); out = b; return true; }
+    if (k == "deepFocus") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFocus); out = b; return true; }
     if (k == "deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
     if (k == "chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
     if (k == "chamberRadiusMax") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMax); out = b; return true; }
@@ -2435,6 +2446,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "proteinRefuse") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.proteinRefuse); out = b; return true; }
     if (k == "startRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.startRate); out = b; return true; }
     if (k == "goAgain") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.goAgain); out = b; return true; }
+    if (k == "knownSated") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.knownSated); out = b; return true; }
     if (k == "knownRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.knownRate); out = b; return true; }
     if (k == "noviceTrips") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceTrips); out = b; return true; }
     if (k == "noviceRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceRate); out = b; return true; }
@@ -2807,6 +2819,8 @@ std::vector<std::string> SettingNames()
         "ants.bottomMargin",
         "ants.deepBranch",
         "ants.targetDepth",
+        "ants.deepFirst",
+        "ants.deepFocus",
         "ants.deepSlope",
         "ants.chamberRadiusMin",
         "ants.chamberRadiusMax",
@@ -3109,6 +3123,7 @@ std::vector<std::string> SettingNames()
         "foraging.proteinRefuse",
         "foraging.startRate",
         "foraging.goAgain",
+        "foraging.knownSated",
         "foraging.knownRate",
         "foraging.noviceTrips",
         "foraging.noviceRate",
@@ -3485,6 +3500,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "bottomMargin = " "%g" "\n", (double)ants.bottomMargin); r += b;
     std::snprintf(b, sizeof b, "deepBranch = " "%g" "\n", (double)ants.deepBranch); r += b;
     std::snprintf(b, sizeof b, "targetDepth = " "%g" "\n", (double)ants.targetDepth); r += b;
+    std::snprintf(b, sizeof b, "deepFirst = " "%g" "\n", (double)ants.deepFirst); r += b;
+    std::snprintf(b, sizeof b, "deepFocus = " "%g" "\n", (double)ants.deepFocus); r += b;
     std::snprintf(b, sizeof b, "deepSlope = " "%g" "\n", (double)ants.deepSlope); r += b;
     std::snprintf(b, sizeof b, "chamberRadiusMin = " "%g" "\n", (double)ants.chamberRadiusMin); r += b;
     std::snprintf(b, sizeof b, "chamberRadiusMax = " "%g" "\n", (double)ants.chamberRadiusMax); r += b;
@@ -3788,6 +3805,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "proteinRefuse = " "%g" "\n", (double)ants.foraging.proteinRefuse); r += b;
     std::snprintf(b, sizeof b, "startRate = " "%g" "\n", (double)ants.foraging.startRate); r += b;
     std::snprintf(b, sizeof b, "goAgain = " "%g" "\n", (double)ants.foraging.goAgain); r += b;
+    std::snprintf(b, sizeof b, "knownSated = " "%g" "\n", (double)ants.foraging.knownSated); r += b;
     std::snprintf(b, sizeof b, "knownRate = " "%g" "\n", (double)ants.foraging.knownRate); r += b;
     std::snprintf(b, sizeof b, "noviceTrips = " "%g" "\n", (double)ants.foraging.noviceTrips); r += b;
     std::snprintf(b, sizeof b, "noviceRate = " "%g" "\n", (double)ants.foraging.noviceRate); r += b;

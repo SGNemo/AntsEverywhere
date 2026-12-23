@@ -82,6 +82,7 @@ namespace AntSim
         NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueFree, queueLen;
         NativeArray<float> restLoad;      // [ReadOnly] Belegung der Ruheplätze (AntSystem::RestLoad)
         CrowdGrid crowdGrid{};
+        float deepen = 0.0f;             // 1 = Nest noch ganz flach, 0 = tief genug (AntSystem::Deepen)
         float restRoom = 0.0f, restRoomTunnel = 0.0f; // Plätze je mm² (TaskSettings)
         int freeDoor = 0;                 // so weit vom Ausgang bleibt der Weg frei (TaskSettings.foragerDoor)
         NativeArray<int> stats;
@@ -104,7 +105,7 @@ namespace AntSim
         void FreePlaces();
         int Bfs(NativeArray<ushort> dist, NativeArray<int> queue, int n);
         /// Neuer Ausgang aus einer fertigen Kammer (ExitMark + Grabduft).
-        bool MakeExit(int k, float4 ch, float4 sh, Random& rng);
+        bool MakeExit(int k, float4 ch, float4 sh, Random& rng, bool shaft = false);
     };
 
     /// Zählt, wie viele arbeitende Ameisen in jeder 4-mm-Zelle stehen (für das Gedränge beim Graben).
