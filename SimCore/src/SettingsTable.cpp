@@ -255,6 +255,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.sourceRadius") { motion.food.sourceRadius = (float)std::atof(v.c_str()); return true; }
     if (k == "food.allogroomRate") { motion.food.allogroomRate = (float)std::atof(v.c_str()); return true; }
     if (k == "food.allogroomTime") { motion.food.allogroomTime = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.allogroomSpread") { motion.food.allogroomSpread = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.allogroomMax") { motion.food.allogroomMax = (float)std::atof(v.c_str()); return true; }
     if (k == "food.contactCells") { motion.food.contactCells = (float)std::atof(v.c_str()); return true; }
     if (k == "food.bioOn") { motion.food.bioOn = B(v); return true; }
     if (k == "food.cropMax") { motion.food.cropMax = (float)std::atof(v.c_str()); return true; }
@@ -320,6 +322,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.wetX") { ants.habitat.wetX = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.wetZ") { ants.habitat.wetZ = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.wetLevel") { ants.habitat.wetLevel = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.wetDepth") { ants.habitat.wetDepth = std::atoi(v.c_str()); return true; }
+    if (k == "habitat.wetUpper") { ants.habitat.wetUpper = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.middenX") { ants.habitat.middenX = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.middenZ") { ants.habitat.middenZ = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.sugarMolar") { ants.habitat.sugarMolar = (float)std::atof(v.c_str()); return true; }
@@ -462,6 +466,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "year.aloneReserve") { ants.year.aloneReserve = (float)std::atof(v.c_str()); return true; }
     if (k == "year.aloneRefill") { ants.year.aloneRefill = (float)std::atof(v.c_str()); return true; }
     if (k == "year.aloneAfter") { ants.year.aloneAfter = (float)std::atof(v.c_str()); return true; }
+    if (k == "year.dietDeath") { ants.year.dietDeath = (float)std::atof(v.c_str()); return true; }
+    if (k == "year.dietStrain") { ants.year.dietStrain = (float)std::atof(v.c_str()); return true; }
+    if (k == "year.dietStrainMax") { ants.year.dietStrainMax = (float)std::atof(v.c_str()); return true; }
     if (k == "year.normalWorkers") { ants.year.normalWorkers = (float)std::atof(v.c_str()); return true; }
     if (k == "year.rivalWin") { ants.year.rivalWin = (float)std::atof(v.c_str()); return true; }
     if (k == "year.rivalDays") { ants.year.rivalDays = (float)std::atof(v.c_str()); return true; }
@@ -510,6 +517,11 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "hygiene.corpseFresh") { ants.hygiene.corpseFresh = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.corpseOld") { ants.hygiene.corpseOld = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.corpsePickStep") { ants.hygiene.corpsePickStep = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.corpseCarriers") { ants.hygiene.corpseCarriers = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.corpseOthers") { ants.hygiene.corpseOthers = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.corpseSeek") { ants.hygiene.corpseSeek = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.corpseLay") { ants.hygiene.corpseLay = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.corpseSick") { ants.hygiene.corpseSick = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.corpseDecayDays") { ants.hygiene.corpseDecayDays = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.scrapPerFeed") { ants.hygiene.scrapPerFeed = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.wastePick") { ants.hygiene.wastePick = (float)std::atof(v.c_str()); return true; }
@@ -523,12 +535,22 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "hygiene.sporeShare") { ants.hygiene.sporeShare = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.acidGuard") { ants.hygiene.acidGuard = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.groomClean") { ants.hygiene.groomClean = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.groomUnit") { ants.hygiene.groomUnit = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.groomUrge") { ants.hygiene.groomUrge = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.sporeDeath") { ants.hygiene.sporeDeath = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.keepOut") { ants.hygiene.keepOut = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.avoidMixed") { ants.hygiene.avoidMixed = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.broodClean") { ants.hygiene.broodClean = (float)std::atof(v.c_str()); return true; }
     if (k == "hygiene.broodKill") { ants.hygiene.broodKill = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.dyingLeave") { ants.hygiene.dyingLeave = B(v); return true; }
+    if (k == "hygiene.dyingStay") { ants.hygiene.dyingStay = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.dyingDays") { ants.hygiene.dyingDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.sickSmell") { ants.hygiene.sickSmell = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.sickDays") { ants.hygiene.sickDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.sickLoad") { ants.hygiene.sickLoad = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.sickOut") { ants.hygiene.sickOut = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.sickLinger") { ants.hygiene.sickLinger = (float)std::atof(v.c_str()); return true; }
+    if (k == "hygiene.sickDeep") { ants.hygiene.sickDeep = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.alarmOn") { ants.alarm.alarmOn = B(v); return true; }
     if (k == "alarm.scentLife") { ants.alarm.scentLife = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.scentSpread") { ants.alarm.scentSpread = (float)std::atof(v.c_str()); return true; }
@@ -541,6 +563,12 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "alarm.alarmPaceMin") { ants.alarm.alarmPaceMin = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.alarmPaceMax") { ants.alarm.alarmPaceMax = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.alarmPaceOut") { ants.alarm.alarmPaceOut = (float)std::atof(v.c_str()); return true; }
+    if (k == "alarm.shakeTime") { ants.alarm.shakeTime = (float)std::atof(v.c_str()); return true; }
+    if (k == "alarm.shakeRate") { ants.alarm.shakeRate = (float)std::atof(v.c_str()); return true; }
+    if (k == "alarm.shakeSpore") { ants.alarm.shakeSpore = (float)std::atof(v.c_str()); return true; }
+    if (k == "alarm.shakePass") { ants.alarm.shakePass = (float)std::atof(v.c_str()); return true; }
+    if (k == "alarm.shakeExcite") { ants.alarm.shakeExcite = (float)std::atof(v.c_str()); return true; }
+    if (k == "alarm.shakeRest") { ants.alarm.shakeRest = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.recognize") { ants.alarm.recognize = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.boldColony") { ants.alarm.boldColony = (float)std::atof(v.c_str()); return true; }
     if (k == "alarm.scentBold") { ants.alarm.scentBold = (float)std::atof(v.c_str()); return true; }
@@ -880,6 +908,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "sourceRadius") { motion.food.sourceRadius = (float)std::atof(v.c_str()); return true; }
     if (k == "allogroomRate") { motion.food.allogroomRate = (float)std::atof(v.c_str()); return true; }
     if (k == "allogroomTime") { motion.food.allogroomTime = (float)std::atof(v.c_str()); return true; }
+    if (k == "allogroomSpread") { motion.food.allogroomSpread = (float)std::atof(v.c_str()); return true; }
+    if (k == "allogroomMax") { motion.food.allogroomMax = (float)std::atof(v.c_str()); return true; }
     if (k == "contactCells") { motion.food.contactCells = (float)std::atof(v.c_str()); return true; }
     if (k == "bioOn") { motion.food.bioOn = B(v); return true; }
     if (k == "cropMax") { motion.food.cropMax = (float)std::atof(v.c_str()); return true; }
@@ -945,6 +975,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "wetX") { ants.habitat.wetX = (float)std::atof(v.c_str()); return true; }
     if (k == "wetZ") { ants.habitat.wetZ = (float)std::atof(v.c_str()); return true; }
     if (k == "wetLevel") { ants.habitat.wetLevel = (float)std::atof(v.c_str()); return true; }
+    if (k == "wetDepth") { ants.habitat.wetDepth = std::atoi(v.c_str()); return true; }
+    if (k == "wetUpper") { ants.habitat.wetUpper = (float)std::atof(v.c_str()); return true; }
     if (k == "middenX") { ants.habitat.middenX = (float)std::atof(v.c_str()); return true; }
     if (k == "middenZ") { ants.habitat.middenZ = (float)std::atof(v.c_str()); return true; }
     if (k == "sugarMolar") { ants.habitat.sugarMolar = (float)std::atof(v.c_str()); return true; }
@@ -1086,6 +1118,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "aloneReserve") { ants.year.aloneReserve = (float)std::atof(v.c_str()); return true; }
     if (k == "aloneRefill") { ants.year.aloneRefill = (float)std::atof(v.c_str()); return true; }
     if (k == "aloneAfter") { ants.year.aloneAfter = (float)std::atof(v.c_str()); return true; }
+    if (k == "dietDeath") { ants.year.dietDeath = (float)std::atof(v.c_str()); return true; }
+    if (k == "dietStrain") { ants.year.dietStrain = (float)std::atof(v.c_str()); return true; }
+    if (k == "dietStrainMax") { ants.year.dietStrainMax = (float)std::atof(v.c_str()); return true; }
     if (k == "normalWorkers") { ants.year.normalWorkers = (float)std::atof(v.c_str()); return true; }
     if (k == "rivalWin") { ants.year.rivalWin = (float)std::atof(v.c_str()); return true; }
     if (k == "rivalDays") { ants.year.rivalDays = (float)std::atof(v.c_str()); return true; }
@@ -1134,6 +1169,11 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "corpseFresh") { ants.hygiene.corpseFresh = (float)std::atof(v.c_str()); return true; }
     if (k == "corpseOld") { ants.hygiene.corpseOld = (float)std::atof(v.c_str()); return true; }
     if (k == "corpsePickStep") { ants.hygiene.corpsePickStep = (float)std::atof(v.c_str()); return true; }
+    if (k == "corpseCarriers") { ants.hygiene.corpseCarriers = (float)std::atof(v.c_str()); return true; }
+    if (k == "corpseOthers") { ants.hygiene.corpseOthers = (float)std::atof(v.c_str()); return true; }
+    if (k == "corpseSeek") { ants.hygiene.corpseSeek = (float)std::atof(v.c_str()); return true; }
+    if (k == "corpseLay") { ants.hygiene.corpseLay = (float)std::atof(v.c_str()); return true; }
+    if (k == "corpseSick") { ants.hygiene.corpseSick = (float)std::atof(v.c_str()); return true; }
     if (k == "corpseDecayDays") { ants.hygiene.corpseDecayDays = (float)std::atof(v.c_str()); return true; }
     if (k == "scrapPerFeed") { ants.hygiene.scrapPerFeed = (float)std::atof(v.c_str()); return true; }
     if (k == "wastePick") { ants.hygiene.wastePick = (float)std::atof(v.c_str()); return true; }
@@ -1147,12 +1187,22 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "sporeShare") { ants.hygiene.sporeShare = (float)std::atof(v.c_str()); return true; }
     if (k == "acidGuard") { ants.hygiene.acidGuard = (float)std::atof(v.c_str()); return true; }
     if (k == "groomClean") { ants.hygiene.groomClean = (float)std::atof(v.c_str()); return true; }
+    if (k == "groomUnit") { ants.hygiene.groomUnit = (float)std::atof(v.c_str()); return true; }
     if (k == "groomUrge") { ants.hygiene.groomUrge = (float)std::atof(v.c_str()); return true; }
     if (k == "sporeDeath") { ants.hygiene.sporeDeath = (float)std::atof(v.c_str()); return true; }
     if (k == "keepOut") { ants.hygiene.keepOut = (float)std::atof(v.c_str()); return true; }
     if (k == "avoidMixed") { ants.hygiene.avoidMixed = (float)std::atof(v.c_str()); return true; }
     if (k == "broodClean") { ants.hygiene.broodClean = (float)std::atof(v.c_str()); return true; }
     if (k == "broodKill") { ants.hygiene.broodKill = (float)std::atof(v.c_str()); return true; }
+    if (k == "dyingLeave") { ants.hygiene.dyingLeave = B(v); return true; }
+    if (k == "dyingStay") { ants.hygiene.dyingStay = (float)std::atof(v.c_str()); return true; }
+    if (k == "dyingDays") { ants.hygiene.dyingDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "sickSmell") { ants.hygiene.sickSmell = (float)std::atof(v.c_str()); return true; }
+    if (k == "sickDays") { ants.hygiene.sickDays = (float)std::atof(v.c_str()); return true; }
+    if (k == "sickLoad") { ants.hygiene.sickLoad = (float)std::atof(v.c_str()); return true; }
+    if (k == "sickOut") { ants.hygiene.sickOut = (float)std::atof(v.c_str()); return true; }
+    if (k == "sickLinger") { ants.hygiene.sickLinger = (float)std::atof(v.c_str()); return true; }
+    if (k == "sickDeep") { ants.hygiene.sickDeep = (float)std::atof(v.c_str()); return true; }
     if (k == "alarmOn") { ants.alarm.alarmOn = B(v); return true; }
     if (k == "scentLife") { ants.alarm.scentLife = (float)std::atof(v.c_str()); return true; }
     if (k == "scentSpread") { ants.alarm.scentSpread = (float)std::atof(v.c_str()); return true; }
@@ -1165,6 +1215,12 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "alarmPaceMin") { ants.alarm.alarmPaceMin = (float)std::atof(v.c_str()); return true; }
     if (k == "alarmPaceMax") { ants.alarm.alarmPaceMax = (float)std::atof(v.c_str()); return true; }
     if (k == "alarmPaceOut") { ants.alarm.alarmPaceOut = (float)std::atof(v.c_str()); return true; }
+    if (k == "shakeTime") { ants.alarm.shakeTime = (float)std::atof(v.c_str()); return true; }
+    if (k == "shakeRate") { ants.alarm.shakeRate = (float)std::atof(v.c_str()); return true; }
+    if (k == "shakeSpore") { ants.alarm.shakeSpore = (float)std::atof(v.c_str()); return true; }
+    if (k == "shakePass") { ants.alarm.shakePass = (float)std::atof(v.c_str()); return true; }
+    if (k == "shakeExcite") { ants.alarm.shakeExcite = (float)std::atof(v.c_str()); return true; }
+    if (k == "shakeRest") { ants.alarm.shakeRest = (float)std::atof(v.c_str()); return true; }
     if (k == "recognize") { ants.alarm.recognize = (float)std::atof(v.c_str()); return true; }
     if (k == "boldColony") { ants.alarm.boldColony = (float)std::atof(v.c_str()); return true; }
     if (k == "scentBold") { ants.alarm.scentBold = (float)std::atof(v.c_str()); return true; }
@@ -1510,6 +1566,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.sourceRadius") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sourceRadius); out = b; return true; }
     if (k == "food.allogroomRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomRate); out = b; return true; }
     if (k == "food.allogroomTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomTime); out = b; return true; }
+    if (k == "food.allogroomSpread") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomSpread); out = b; return true; }
+    if (k == "food.allogroomMax") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomMax); out = b; return true; }
     if (k == "food.contactCells") { std::snprintf(b, sizeof b, "%g", (double)motion.food.contactCells); out = b; return true; }
     if (k == "food.bioOn") { std::snprintf(b, sizeof b, "%s", motion.food.bioOn ? "true" : "false"); out = b; return true; }
     if (k == "food.cropMax") { std::snprintf(b, sizeof b, "%g", (double)motion.food.cropMax); out = b; return true; }
@@ -1575,6 +1633,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.wetX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetX); out = b; return true; }
     if (k == "habitat.wetZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetZ); out = b; return true; }
     if (k == "habitat.wetLevel") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetLevel); out = b; return true; }
+    if (k == "habitat.wetDepth") { std::snprintf(b, sizeof b, "%d", ants.habitat.wetDepth); out = b; return true; }
+    if (k == "habitat.wetUpper") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetUpper); out = b; return true; }
     if (k == "habitat.middenX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenX); out = b; return true; }
     if (k == "habitat.middenZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenZ); out = b; return true; }
     if (k == "habitat.sugarMolar") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarMolar); out = b; return true; }
@@ -1717,6 +1777,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "year.aloneReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneReserve); out = b; return true; }
     if (k == "year.aloneRefill") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneRefill); out = b; return true; }
     if (k == "year.aloneAfter") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneAfter); out = b; return true; }
+    if (k == "year.dietDeath") { std::snprintf(b, sizeof b, "%g", (double)ants.year.dietDeath); out = b; return true; }
+    if (k == "year.dietStrain") { std::snprintf(b, sizeof b, "%g", (double)ants.year.dietStrain); out = b; return true; }
+    if (k == "year.dietStrainMax") { std::snprintf(b, sizeof b, "%g", (double)ants.year.dietStrainMax); out = b; return true; }
     if (k == "year.normalWorkers") { std::snprintf(b, sizeof b, "%g", (double)ants.year.normalWorkers); out = b; return true; }
     if (k == "year.rivalWin") { std::snprintf(b, sizeof b, "%g", (double)ants.year.rivalWin); out = b; return true; }
     if (k == "year.rivalDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.rivalDays); out = b; return true; }
@@ -1765,6 +1828,11 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "hygiene.corpseFresh") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseFresh); out = b; return true; }
     if (k == "hygiene.corpseOld") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseOld); out = b; return true; }
     if (k == "hygiene.corpsePickStep") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpsePickStep); out = b; return true; }
+    if (k == "hygiene.corpseCarriers") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseCarriers); out = b; return true; }
+    if (k == "hygiene.corpseOthers") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseOthers); out = b; return true; }
+    if (k == "hygiene.corpseSeek") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseSeek); out = b; return true; }
+    if (k == "hygiene.corpseLay") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseLay); out = b; return true; }
+    if (k == "hygiene.corpseSick") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseSick); out = b; return true; }
     if (k == "hygiene.corpseDecayDays") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseDecayDays); out = b; return true; }
     if (k == "hygiene.scrapPerFeed") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.scrapPerFeed); out = b; return true; }
     if (k == "hygiene.wastePick") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.wastePick); out = b; return true; }
@@ -1778,12 +1846,22 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "hygiene.sporeShare") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sporeShare); out = b; return true; }
     if (k == "hygiene.acidGuard") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.acidGuard); out = b; return true; }
     if (k == "hygiene.groomClean") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.groomClean); out = b; return true; }
+    if (k == "hygiene.groomUnit") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.groomUnit); out = b; return true; }
     if (k == "hygiene.groomUrge") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.groomUrge); out = b; return true; }
     if (k == "hygiene.sporeDeath") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sporeDeath); out = b; return true; }
     if (k == "hygiene.keepOut") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.keepOut); out = b; return true; }
     if (k == "hygiene.avoidMixed") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.avoidMixed); out = b; return true; }
     if (k == "hygiene.broodClean") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.broodClean); out = b; return true; }
     if (k == "hygiene.broodKill") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.broodKill); out = b; return true; }
+    if (k == "hygiene.dyingLeave") { std::snprintf(b, sizeof b, "%s", ants.hygiene.dyingLeave ? "true" : "false"); out = b; return true; }
+    if (k == "hygiene.dyingStay") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.dyingStay); out = b; return true; }
+    if (k == "hygiene.dyingDays") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.dyingDays); out = b; return true; }
+    if (k == "hygiene.sickSmell") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickSmell); out = b; return true; }
+    if (k == "hygiene.sickDays") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickDays); out = b; return true; }
+    if (k == "hygiene.sickLoad") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickLoad); out = b; return true; }
+    if (k == "hygiene.sickOut") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickOut); out = b; return true; }
+    if (k == "hygiene.sickLinger") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickLinger); out = b; return true; }
+    if (k == "hygiene.sickDeep") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickDeep); out = b; return true; }
     if (k == "alarm.alarmOn") { std::snprintf(b, sizeof b, "%s", ants.alarm.alarmOn ? "true" : "false"); out = b; return true; }
     if (k == "alarm.scentLife") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.scentLife); out = b; return true; }
     if (k == "alarm.scentSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.scentSpread); out = b; return true; }
@@ -1796,6 +1874,12 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "alarm.alarmPaceMin") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.alarmPaceMin); out = b; return true; }
     if (k == "alarm.alarmPaceMax") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.alarmPaceMax); out = b; return true; }
     if (k == "alarm.alarmPaceOut") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.alarmPaceOut); out = b; return true; }
+    if (k == "alarm.shakeTime") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakeTime); out = b; return true; }
+    if (k == "alarm.shakeRate") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakeRate); out = b; return true; }
+    if (k == "alarm.shakeSpore") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakeSpore); out = b; return true; }
+    if (k == "alarm.shakePass") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakePass); out = b; return true; }
+    if (k == "alarm.shakeExcite") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakeExcite); out = b; return true; }
+    if (k == "alarm.shakeRest") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakeRest); out = b; return true; }
     if (k == "alarm.recognize") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.recognize); out = b; return true; }
     if (k == "alarm.boldColony") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.boldColony); out = b; return true; }
     if (k == "alarm.scentBold") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.scentBold); out = b; return true; }
@@ -2135,6 +2219,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "sourceRadius") { std::snprintf(b, sizeof b, "%g", (double)motion.food.sourceRadius); out = b; return true; }
     if (k == "allogroomRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomRate); out = b; return true; }
     if (k == "allogroomTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomTime); out = b; return true; }
+    if (k == "allogroomSpread") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomSpread); out = b; return true; }
+    if (k == "allogroomMax") { std::snprintf(b, sizeof b, "%g", (double)motion.food.allogroomMax); out = b; return true; }
     if (k == "contactCells") { std::snprintf(b, sizeof b, "%g", (double)motion.food.contactCells); out = b; return true; }
     if (k == "bioOn") { std::snprintf(b, sizeof b, "%s", motion.food.bioOn ? "true" : "false"); out = b; return true; }
     if (k == "cropMax") { std::snprintf(b, sizeof b, "%g", (double)motion.food.cropMax); out = b; return true; }
@@ -2200,6 +2286,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "wetX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetX); out = b; return true; }
     if (k == "wetZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetZ); out = b; return true; }
     if (k == "wetLevel") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetLevel); out = b; return true; }
+    if (k == "wetDepth") { std::snprintf(b, sizeof b, "%d", ants.habitat.wetDepth); out = b; return true; }
+    if (k == "wetUpper") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetUpper); out = b; return true; }
     if (k == "middenX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenX); out = b; return true; }
     if (k == "middenZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenZ); out = b; return true; }
     if (k == "sugarMolar") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarMolar); out = b; return true; }
@@ -2341,6 +2429,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "aloneReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneReserve); out = b; return true; }
     if (k == "aloneRefill") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneRefill); out = b; return true; }
     if (k == "aloneAfter") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneAfter); out = b; return true; }
+    if (k == "dietDeath") { std::snprintf(b, sizeof b, "%g", (double)ants.year.dietDeath); out = b; return true; }
+    if (k == "dietStrain") { std::snprintf(b, sizeof b, "%g", (double)ants.year.dietStrain); out = b; return true; }
+    if (k == "dietStrainMax") { std::snprintf(b, sizeof b, "%g", (double)ants.year.dietStrainMax); out = b; return true; }
     if (k == "normalWorkers") { std::snprintf(b, sizeof b, "%g", (double)ants.year.normalWorkers); out = b; return true; }
     if (k == "rivalWin") { std::snprintf(b, sizeof b, "%g", (double)ants.year.rivalWin); out = b; return true; }
     if (k == "rivalDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.rivalDays); out = b; return true; }
@@ -2389,6 +2480,11 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "corpseFresh") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseFresh); out = b; return true; }
     if (k == "corpseOld") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseOld); out = b; return true; }
     if (k == "corpsePickStep") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpsePickStep); out = b; return true; }
+    if (k == "corpseCarriers") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseCarriers); out = b; return true; }
+    if (k == "corpseOthers") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseOthers); out = b; return true; }
+    if (k == "corpseSeek") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseSeek); out = b; return true; }
+    if (k == "corpseLay") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseLay); out = b; return true; }
+    if (k == "corpseSick") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseSick); out = b; return true; }
     if (k == "corpseDecayDays") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.corpseDecayDays); out = b; return true; }
     if (k == "scrapPerFeed") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.scrapPerFeed); out = b; return true; }
     if (k == "wastePick") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.wastePick); out = b; return true; }
@@ -2402,12 +2498,22 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "sporeShare") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sporeShare); out = b; return true; }
     if (k == "acidGuard") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.acidGuard); out = b; return true; }
     if (k == "groomClean") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.groomClean); out = b; return true; }
+    if (k == "groomUnit") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.groomUnit); out = b; return true; }
     if (k == "groomUrge") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.groomUrge); out = b; return true; }
     if (k == "sporeDeath") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sporeDeath); out = b; return true; }
     if (k == "keepOut") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.keepOut); out = b; return true; }
     if (k == "avoidMixed") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.avoidMixed); out = b; return true; }
     if (k == "broodClean") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.broodClean); out = b; return true; }
     if (k == "broodKill") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.broodKill); out = b; return true; }
+    if (k == "dyingLeave") { std::snprintf(b, sizeof b, "%s", ants.hygiene.dyingLeave ? "true" : "false"); out = b; return true; }
+    if (k == "dyingStay") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.dyingStay); out = b; return true; }
+    if (k == "dyingDays") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.dyingDays); out = b; return true; }
+    if (k == "sickSmell") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickSmell); out = b; return true; }
+    if (k == "sickDays") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickDays); out = b; return true; }
+    if (k == "sickLoad") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickLoad); out = b; return true; }
+    if (k == "sickOut") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickOut); out = b; return true; }
+    if (k == "sickLinger") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickLinger); out = b; return true; }
+    if (k == "sickDeep") { std::snprintf(b, sizeof b, "%g", (double)ants.hygiene.sickDeep); out = b; return true; }
     if (k == "alarmOn") { std::snprintf(b, sizeof b, "%s", ants.alarm.alarmOn ? "true" : "false"); out = b; return true; }
     if (k == "scentLife") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.scentLife); out = b; return true; }
     if (k == "scentSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.scentSpread); out = b; return true; }
@@ -2420,6 +2526,12 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "alarmPaceMin") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.alarmPaceMin); out = b; return true; }
     if (k == "alarmPaceMax") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.alarmPaceMax); out = b; return true; }
     if (k == "alarmPaceOut") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.alarmPaceOut); out = b; return true; }
+    if (k == "shakeTime") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakeTime); out = b; return true; }
+    if (k == "shakeRate") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakeRate); out = b; return true; }
+    if (k == "shakeSpore") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakeSpore); out = b; return true; }
+    if (k == "shakePass") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakePass); out = b; return true; }
+    if (k == "shakeExcite") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakeExcite); out = b; return true; }
+    if (k == "shakeRest") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.shakeRest); out = b; return true; }
     if (k == "recognize") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.recognize); out = b; return true; }
     if (k == "boldColony") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.boldColony); out = b; return true; }
     if (k == "scentBold") { std::snprintf(b, sizeof b, "%g", (double)ants.alarm.scentBold); out = b; return true; }
@@ -2765,6 +2877,8 @@ std::vector<std::string> SettingNames()
         "food.sourceRadius",
         "food.allogroomRate",
         "food.allogroomTime",
+        "food.allogroomSpread",
+        "food.allogroomMax",
         "food.contactCells",
         "food.bioOn",
         "food.cropMax",
@@ -2830,6 +2944,8 @@ std::vector<std::string> SettingNames()
         "habitat.wetX",
         "habitat.wetZ",
         "habitat.wetLevel",
+        "habitat.wetDepth",
+        "habitat.wetUpper",
         "habitat.middenX",
         "habitat.middenZ",
         "habitat.sugarMolar",
@@ -2972,6 +3088,9 @@ std::vector<std::string> SettingNames()
         "year.aloneReserve",
         "year.aloneRefill",
         "year.aloneAfter",
+        "year.dietDeath",
+        "year.dietStrain",
+        "year.dietStrainMax",
         "year.normalWorkers",
         "year.rivalWin",
         "year.rivalDays",
@@ -3020,6 +3139,11 @@ std::vector<std::string> SettingNames()
         "hygiene.corpseFresh",
         "hygiene.corpseOld",
         "hygiene.corpsePickStep",
+        "hygiene.corpseCarriers",
+        "hygiene.corpseOthers",
+        "hygiene.corpseSeek",
+        "hygiene.corpseLay",
+        "hygiene.corpseSick",
         "hygiene.corpseDecayDays",
         "hygiene.scrapPerFeed",
         "hygiene.wastePick",
@@ -3033,12 +3157,22 @@ std::vector<std::string> SettingNames()
         "hygiene.sporeShare",
         "hygiene.acidGuard",
         "hygiene.groomClean",
+        "hygiene.groomUnit",
         "hygiene.groomUrge",
         "hygiene.sporeDeath",
         "hygiene.keepOut",
         "hygiene.avoidMixed",
         "hygiene.broodClean",
         "hygiene.broodKill",
+        "hygiene.dyingLeave",
+        "hygiene.dyingStay",
+        "hygiene.dyingDays",
+        "hygiene.sickSmell",
+        "hygiene.sickDays",
+        "hygiene.sickLoad",
+        "hygiene.sickOut",
+        "hygiene.sickLinger",
+        "hygiene.sickDeep",
         "alarm.alarmOn",
         "alarm.scentLife",
         "alarm.scentSpread",
@@ -3051,6 +3185,12 @@ std::vector<std::string> SettingNames()
         "alarm.alarmPaceMin",
         "alarm.alarmPaceMax",
         "alarm.alarmPaceOut",
+        "alarm.shakeTime",
+        "alarm.shakeRate",
+        "alarm.shakeSpore",
+        "alarm.shakePass",
+        "alarm.shakeExcite",
+        "alarm.shakeRest",
         "alarm.recognize",
         "alarm.boldColony",
         "alarm.scentBold",
@@ -3400,6 +3540,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "sourceRadius = " "%g" "\n", (double)motion.food.sourceRadius); r += b;
     std::snprintf(b, sizeof b, "allogroomRate = " "%g" "\n", (double)motion.food.allogroomRate); r += b;
     std::snprintf(b, sizeof b, "allogroomTime = " "%g" "\n", (double)motion.food.allogroomTime); r += b;
+    std::snprintf(b, sizeof b, "allogroomSpread = " "%g" "\n", (double)motion.food.allogroomSpread); r += b;
+    std::snprintf(b, sizeof b, "allogroomMax = " "%g" "\n", (double)motion.food.allogroomMax); r += b;
     std::snprintf(b, sizeof b, "contactCells = " "%g" "\n", (double)motion.food.contactCells); r += b;
     std::snprintf(b, sizeof b, "bioOn = " "%s" "\n", motion.food.bioOn ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "cropMax = " "%g" "\n", (double)motion.food.cropMax); r += b;
@@ -3467,6 +3609,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "wetX = " "%g" "\n", (double)ants.habitat.wetX); r += b;
     std::snprintf(b, sizeof b, "wetZ = " "%g" "\n", (double)ants.habitat.wetZ); r += b;
     std::snprintf(b, sizeof b, "wetLevel = " "%g" "\n", (double)ants.habitat.wetLevel); r += b;
+    std::snprintf(b, sizeof b, "wetDepth = " "%d" "\n", ants.habitat.wetDepth); r += b;
+    std::snprintf(b, sizeof b, "wetUpper = " "%g" "\n", (double)ants.habitat.wetUpper); r += b;
     std::snprintf(b, sizeof b, "middenX = " "%g" "\n", (double)ants.habitat.middenX); r += b;
     std::snprintf(b, sizeof b, "middenZ = " "%g" "\n", (double)ants.habitat.middenZ); r += b;
     std::snprintf(b, sizeof b, "sugarMolar = " "%g" "\n", (double)ants.habitat.sugarMolar); r += b;
@@ -3610,6 +3754,9 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "aloneReserve = " "%g" "\n", (double)ants.year.aloneReserve); r += b;
     std::snprintf(b, sizeof b, "aloneRefill = " "%g" "\n", (double)ants.year.aloneRefill); r += b;
     std::snprintf(b, sizeof b, "aloneAfter = " "%g" "\n", (double)ants.year.aloneAfter); r += b;
+    std::snprintf(b, sizeof b, "dietDeath = " "%g" "\n", (double)ants.year.dietDeath); r += b;
+    std::snprintf(b, sizeof b, "dietStrain = " "%g" "\n", (double)ants.year.dietStrain); r += b;
+    std::snprintf(b, sizeof b, "dietStrainMax = " "%g" "\n", (double)ants.year.dietStrainMax); r += b;
     std::snprintf(b, sizeof b, "normalWorkers = " "%g" "\n", (double)ants.year.normalWorkers); r += b;
     std::snprintf(b, sizeof b, "rivalWin = " "%g" "\n", (double)ants.year.rivalWin); r += b;
     std::snprintf(b, sizeof b, "rivalDays = " "%g" "\n", (double)ants.year.rivalDays); r += b;
@@ -3659,6 +3806,11 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "corpseFresh = " "%g" "\n", (double)ants.hygiene.corpseFresh); r += b;
     std::snprintf(b, sizeof b, "corpseOld = " "%g" "\n", (double)ants.hygiene.corpseOld); r += b;
     std::snprintf(b, sizeof b, "corpsePickStep = " "%g" "\n", (double)ants.hygiene.corpsePickStep); r += b;
+    std::snprintf(b, sizeof b, "corpseCarriers = " "%g" "\n", (double)ants.hygiene.corpseCarriers); r += b;
+    std::snprintf(b, sizeof b, "corpseOthers = " "%g" "\n", (double)ants.hygiene.corpseOthers); r += b;
+    std::snprintf(b, sizeof b, "corpseSeek = " "%g" "\n", (double)ants.hygiene.corpseSeek); r += b;
+    std::snprintf(b, sizeof b, "corpseLay = " "%g" "\n", (double)ants.hygiene.corpseLay); r += b;
+    std::snprintf(b, sizeof b, "corpseSick = " "%g" "\n", (double)ants.hygiene.corpseSick); r += b;
     std::snprintf(b, sizeof b, "corpseDecayDays = " "%g" "\n", (double)ants.hygiene.corpseDecayDays); r += b;
     std::snprintf(b, sizeof b, "scrapPerFeed = " "%g" "\n", (double)ants.hygiene.scrapPerFeed); r += b;
     std::snprintf(b, sizeof b, "wastePick = " "%g" "\n", (double)ants.hygiene.wastePick); r += b;
@@ -3672,12 +3824,22 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "sporeShare = " "%g" "\n", (double)ants.hygiene.sporeShare); r += b;
     std::snprintf(b, sizeof b, "acidGuard = " "%g" "\n", (double)ants.hygiene.acidGuard); r += b;
     std::snprintf(b, sizeof b, "groomClean = " "%g" "\n", (double)ants.hygiene.groomClean); r += b;
+    std::snprintf(b, sizeof b, "groomUnit = " "%g" "\n", (double)ants.hygiene.groomUnit); r += b;
     std::snprintf(b, sizeof b, "groomUrge = " "%g" "\n", (double)ants.hygiene.groomUrge); r += b;
     std::snprintf(b, sizeof b, "sporeDeath = " "%g" "\n", (double)ants.hygiene.sporeDeath); r += b;
     std::snprintf(b, sizeof b, "keepOut = " "%g" "\n", (double)ants.hygiene.keepOut); r += b;
     std::snprintf(b, sizeof b, "avoidMixed = " "%g" "\n", (double)ants.hygiene.avoidMixed); r += b;
     std::snprintf(b, sizeof b, "broodClean = " "%g" "\n", (double)ants.hygiene.broodClean); r += b;
     std::snprintf(b, sizeof b, "broodKill = " "%g" "\n", (double)ants.hygiene.broodKill); r += b;
+    std::snprintf(b, sizeof b, "dyingLeave = " "%s" "\n", ants.hygiene.dyingLeave ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "dyingStay = " "%g" "\n", (double)ants.hygiene.dyingStay); r += b;
+    std::snprintf(b, sizeof b, "dyingDays = " "%g" "\n", (double)ants.hygiene.dyingDays); r += b;
+    std::snprintf(b, sizeof b, "sickSmell = " "%g" "\n", (double)ants.hygiene.sickSmell); r += b;
+    std::snprintf(b, sizeof b, "sickDays = " "%g" "\n", (double)ants.hygiene.sickDays); r += b;
+    std::snprintf(b, sizeof b, "sickLoad = " "%g" "\n", (double)ants.hygiene.sickLoad); r += b;
+    std::snprintf(b, sizeof b, "sickOut = " "%g" "\n", (double)ants.hygiene.sickOut); r += b;
+    std::snprintf(b, sizeof b, "sickLinger = " "%g" "\n", (double)ants.hygiene.sickLinger); r += b;
+    std::snprintf(b, sizeof b, "sickDeep = " "%g" "\n", (double)ants.hygiene.sickDeep); r += b;
     r += "# AlarmSettings\n";
     std::snprintf(b, sizeof b, "alarmOn = " "%s" "\n", ants.alarm.alarmOn ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "scentLife = " "%g" "\n", (double)ants.alarm.scentLife); r += b;
@@ -3691,6 +3853,12 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "alarmPaceMin = " "%g" "\n", (double)ants.alarm.alarmPaceMin); r += b;
     std::snprintf(b, sizeof b, "alarmPaceMax = " "%g" "\n", (double)ants.alarm.alarmPaceMax); r += b;
     std::snprintf(b, sizeof b, "alarmPaceOut = " "%g" "\n", (double)ants.alarm.alarmPaceOut); r += b;
+    std::snprintf(b, sizeof b, "shakeTime = " "%g" "\n", (double)ants.alarm.shakeTime); r += b;
+    std::snprintf(b, sizeof b, "shakeRate = " "%g" "\n", (double)ants.alarm.shakeRate); r += b;
+    std::snprintf(b, sizeof b, "shakeSpore = " "%g" "\n", (double)ants.alarm.shakeSpore); r += b;
+    std::snprintf(b, sizeof b, "shakePass = " "%g" "\n", (double)ants.alarm.shakePass); r += b;
+    std::snprintf(b, sizeof b, "shakeExcite = " "%g" "\n", (double)ants.alarm.shakeExcite); r += b;
+    std::snprintf(b, sizeof b, "shakeRest = " "%g" "\n", (double)ants.alarm.shakeRest); r += b;
     std::snprintf(b, sizeof b, "recognize = " "%g" "\n", (double)ants.alarm.recognize); r += b;
     std::snprintf(b, sizeof b, "boldColony = " "%g" "\n", (double)ants.alarm.boldColony); r += b;
     std::snprintf(b, sizeof b, "scentBold = " "%g" "\n", (double)ants.alarm.scentBold); r += b;
