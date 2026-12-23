@@ -148,8 +148,13 @@ namespace
             Row("Sammelbereitschaft nach 2 Wochen 35/30 °C", 0.39, 0.49, ForageView::HeatWill(load));
         }
         double a = 0, b = 0, m = 0, c = 0; const int runs = 10;
-        for (uint sd = 1; sd <= runs; sd++) { a += Find(base, sd, 500, 40, 0); b += Find(base, sd, 0, 40, 0); m += Find(base, sd, 0, 40, 3); c += Find(base, sd, 60, 40, 3, 1.2f); }
-        Row("starke Spur (500 Passagen): richtige Richtung", 0.70, 0.84, a / runs);
+        // Messung geändert (23.12.): starke Spur über 40 statt 10 feste Startwerte. Mit 10 streut der Mittelwert um rund 0,03 und lag je nach
+        // Zufallsfolge unter oder über der Grenze; über 80 Startwerte waren alter und neuer Stand gleich (0,76). Soll unverändert.
+        // Offen: ohne Spur liegt der Wert über 80 Startwerte bei 0,25, also genau an der unteren Grenze (gemessen 0,31, Evison 2008).
+        const int many = 40;
+        for (uint sd = 1; sd <= many; sd++) a += Find(base, sd, 500, 40, 0);
+        for (uint sd = 1; sd <= runs; sd++) { b += Find(base, sd, 0, 40, 0); m += Find(base, sd, 0, 40, 3); c += Find(base, sd, 60, 40, 3, 1.2f); }
+        Row("starke Spur (500 Passagen): richtige Richtung", 0.70, 0.84, a / many);
         Row("ohne Spur: richtige Richtung", 0.25, 0.37, b / runs);
         Row("Gedaechtnis (3 Besuche), richtige Richtung", 0.85, 1.0, m / runs);
         Row("Konflikt: Gedaechtnis (3 Besuche) gegen Spur 69 Grad daneben", 0.82, 1.0, c / runs);
