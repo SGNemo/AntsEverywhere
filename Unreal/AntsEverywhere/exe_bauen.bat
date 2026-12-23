@@ -6,6 +6,9 @@ rem   Zusatz "still"         wartet am Ende nicht auf eine Taste (fuer Claude)
 rem Dauert beim ersten Mal 20-60 Minuten (laeuft mit niedriger Prioritaet, der PC bleibt benutzbar).
 rem Vorher das Projekt einmal im Editor geoeffnet haben (dann sind Materialien und Szene angelegt), Editor schliessen.
 setlocal
+echo Hinweis: Diese Datei BAUT das Spiel, sie startet es nicht.
+echo Zum Spielen: Verknuepfung "AntsEverywhere" auf dem Desktop oder AntsEverywhere-Spiel\Windows\AntsEverywhere.exe
+echo.
 set "WARTEN=pause"
 set "ART=Shipping"
 set "NAME=AntsEverywhere-Spiel"
