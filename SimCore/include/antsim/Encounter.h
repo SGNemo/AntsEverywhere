@@ -41,6 +41,8 @@ namespace AntSim
         struct Last { int who[Slots]; float at[Slots]; };
         std::vector<Last> last;
         std::vector<int> head, next, used; // [nicht speichern]
+        std::vector<int> walkers;          // [nicht speichern] wer gerade läuft
+        std::vector<uint64_t> busy;        // [nicht speichern] ein Bit je Feld mit Laufenden: passt in den schnellen Speicher, head nicht
         float now = 0;
         uint tick = 0;
     };
