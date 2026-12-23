@@ -68,6 +68,9 @@ namespace AntSim
         float exciteTime = 300.0f;      // so lange (s) wirkt eine Heimkehrerin nach
         float exciteRange = 20.0f;      // ... auf Wartende in diesem Umkreis (Zellen)
         float waitHunger = 0.35f;       // ab diesem Hunger im Umfeld rücken Ruhende zum Eingang vor (Mailleux 2011)
+        float nightStart = 0.75f;       // im Dunkeln rücken sie so viel seltener aus, außer bei Durst (Richtung: Sartoris 2025, Zahl ist Annahme)
+        float unrestScout = 0.25f;      // Reiz zum Kundschaften gleich nach dem Einsetzen (Annahme), klingt mit tasks.unrestDays ab
+        float unrestSearch = 0.5f;      // ... und um diesen Anteil kürzer sind die ersten Suchgänge (Annahme)
         float scoutTime = 420.0f;       // so lange (s) sucht sie ohne Fund
         float smellFood = 18.0f;        // aus so vielen Zellen riecht sie Futter
         float sensePrey = 12.0f;        // ... und bemerkt ein Insekt (Geruch, Erschütterung, Bewegung; Annahme)

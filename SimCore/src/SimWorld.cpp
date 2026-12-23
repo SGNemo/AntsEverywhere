@@ -17,6 +17,7 @@ namespace AntSim
         Ants.World = this;
         if (Habitat.On) Motion.Food.UseHabitat(&Habitat);
         Clock = ColonyClock();
+        SettledDay = 0.0;
         Bio = NativeArray<AntBio>(Ants.Ants.Length());
         for (int i = 0; i < Bio.Length(); i++)
         {
@@ -35,6 +36,12 @@ namespace AntSim
         Alarm.Init(*this);
         Initialized = true;
         if (antSettings->connect.connectAtStart) AttachTerrarium();
+    }
+
+    float SimWorld::Unrest() const
+    {
+        const float days = Ants.Settings->tasks.unrestDays;
+        return days > 0.0f ? math::exp(-(float)(Clock.day - SettledDay) / days) : 0.0f;
     }
 
     void SimWorld::ScheduleTicks(int ticks)

@@ -269,6 +269,7 @@ namespace AntSim
         Hygiene.Regrid(from, to);
         Alarm.Regrid(from, to);
         Habitat.Regrid(from, to);
+        SettledDay = Clock.day; // neue Umgebung: wieder unruhig
         Motion.DisposeTraffic(); // wird beim nächsten Tick neu gezählt
 
         // Feuchte drüben wie im ersten Terrarium: Mittel der Bodenzellen über die Tiefe, je Spalte x und Höhe

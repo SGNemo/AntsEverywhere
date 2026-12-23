@@ -128,11 +128,16 @@ namespace AntSim
             return (float)(h % 2001u) / 1000.0f - 1.0f;
         }
 
+        /// Fleiß: ein fester Faktor je Ameise um 1, gleich für alle Aufgaben im Nest (über 1 = fleißig).
+        inline float Diligence(const TaskSettings& s, uint seed, int i) { return s.diligence > 0.0f ? math::exp(s.diligence * Noise(seed, i, 0, 0xF1E1u)) : 1.0f; }
+
         inline float Threshold(const TaskSettings& s, uint seed, int i, int t, float ageDays, float size)
         {
             float th = s.thresholdBase * (1.0f + s.spread * Noise(seed, i, t, 0x7A5Bu)) * AgeFactor(s, t, ageDays);
             // Draußen-Arbeit: eine feste Neigung je Ameise (gleich für alle Außenaufgaben), breit gestreut
             if (ColonyTask(t)) th *= math::exp(s.colonySpread * Noise(seed, i, 0, 0x0D7Fu));
+            // Graben ausgenommen: Seine Menge ist an den Studien eingestellt und hängt an der Streuung der Schwelle
+            else if (t != Task::Dig) th /= Diligence(s, seed, i);
             float sz = size > 0.0f ? size : 1.0f;
             // Größere bleiben eher im Nest (Ulrich 2021), kleinere gehen eher hinaus
             if (OutsideTask(t)) th *= 1.0f + s.sizeEffect * (sz - 1.0f);

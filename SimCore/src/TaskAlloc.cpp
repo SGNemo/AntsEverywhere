@@ -284,6 +284,9 @@ namespace AntSim
             if (a.state == AntState::Explore) a.state = AntState::Rest;
         }
 
+        const float dil = TaskRules::Diligence(ts, seed, i);
+        // Wachheit: Fleißige schlafen kürzer und bleiben länger wach, im Dunkeln alle umgekehrt, in ungewohnter Umgebung sind alle munterer
+        const float lively = dil * math::lerp(ts.nightWake, 1.0f, forage.light) * (1.0f + ts.unrestWake * forage.unrest);
         // Aufhören: feste Rate, oder sofort, wenn der Reiz am Ort weg ist
         if (tk.task != Task::Rest && TaskRules::Mine(tk.task))
         {
@@ -296,7 +299,7 @@ namespace AntSim
             if (tk.task == Task::BroodMove && strays != 0 && distStray[ci] != Far) S = 1.0f;
             // Durst (Paket C): wer gräbt und durstig ist, hört auf, sobald sie nichts trägt, und geht trinken
             bool thirsty = forage.on != 0 && forage.s.seekWater && bio.IsCreated() && bio[i].water < forage.s.thirst && a.state == AntState::Explore;
-            if (thirsty || a.rng.NextFloat() < 1.0f - math::exp(-ts.stopRate * checkSec) || (here && S <= 0.001f))
+            if (thirsty || a.rng.NextFloat() < 1.0f - math::exp(-ts.stopRate * (tk.task == Task::Dig || TaskRules::ColonyTask(tk.task) ? 1.0f : 1.0f / dil) * checkSec) || (here && S <= 0.001f))
             {
                 tk.task = Task::Rest; tk.since = 0.0f;
                 if (a.state == AntState::Explore) a.state = AntState::Rest;
@@ -329,6 +332,7 @@ namespace AntSim
                 // Ruhegruppe verlassen: je mehr Nachbarinnen, desto seltener (Depickère 2004)
                 float leave = (restForager ? ts.leaveForager : ts.leaveInner) / (1.0f + 0.5f * (float)math::min(n, 10));
                 if (AtWall(a.cell)) leave /= math::max(1.0f, ts.sleepWall);
+                leave *= lively;
                 if (a.rng.NextFloat() < leave * checkSec) { tk.asleep = 0; tk.since = 0.0f; } // wach: eine Weile umsehen, Aufgaben prüfen
             }
             else if (!callow && !cold)
@@ -379,8 +383,10 @@ namespace AntSim
                     tk.task = (byte)(a.foodKnown != 0 ? Task::Forage : Task::Scout);
                     tk.since = 0.0f;
                 }
+                // Ungewohnte Umgebung: ohne Aufgabe umherlaufen (endet wie jedes ziellose Laufen mit idleStop)
+                if (tk.task == Task::Rest && forage.unrest > 0.01f && a.state == AntState::Rest && !queued && a.rng.NextFloat() < ts.unrestWalk * forage.unrest * checkSec) a.state = AntState::Explore;
                 // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen, und in der eigenen Zone
-                if (tk.task == Task::Rest && tk.since >= ts.minAwake && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec / HomeFactor(i, a.cell)) tk.asleep = 1;
+                if (tk.task == Task::Rest && tk.since >= ts.minAwake * lively && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec / HomeFactor(i, a.cell)) tk.asleep = 1;
             }
             else if (cold && distBrood[ci] <= 15 && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
         }

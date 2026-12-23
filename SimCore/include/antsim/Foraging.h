@@ -131,6 +131,7 @@ namespace AntSim
         NestDoors doors;
         float dt = 0.0f;
         float light = 1.0f;         // 0 = dunkel, 1 = hell (Wegelernen)
+        float unrest = 0.0f;        // 1 = gerade eingesetzt, klingt ab (SimWorld::Unrest)
         float broodDry = 0.0f;      // 0..1: Brutkammer zu trocken (Reiz "Wasser holen")
         float weather = 1.0f;       // 0..1 aus der Temperatur draußen
         float exitTrail = 0.0f;     // Spur am Ausgang (Passagen)
