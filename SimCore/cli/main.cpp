@@ -382,6 +382,13 @@ namespace
         if (trapN > 0)
             std::printf("Ruheplätze im Mittel: %.0f frei, %.0f Ruhende ohne Platz, davon warten %.0f draußen; draußen sind insgesamt %.0f\n",
                         placeSum / trapN, overSum / trapN, waitSum / trapN, outSum / trapN);
+        {
+            const auto& fs = w.Foraging.Stats;
+            std::printf("Futtergänge: %d begonnen (%d nach Spur, %d nach Gedächtnis, %d suchend), Besuche: %d Zucker, %d Pflanze, %d Eiweiß, %d Wasser; %d ohne Fund\n", fs[ForageStat::Trips],
+                        fs[ForageStat::StartTrail], fs[ForageStat::StartMemory], fs[ForageStat::StartSearch],
+                        fs[ForageStat::Visits] - fs[ForageStat::VisitWater] - fs[ForageStat::VisitProtein] - fs[ForageStat::VisitPlant], fs[ForageStat::VisitPlant],
+                        fs[ForageStat::VisitProtein], fs[ForageStat::VisitWater], fs[ForageStat::Failed]);
+        }
         std::printf("Eingeschlossen (über 1 min ohne Weg hinaus): im Mittel %.1f, höchstens %.0f, am Ende %d, längste Dauer %.0f min\n",
                     trapN > 0 ? trapSum / trapN : 0.0, trapMax, w.Ants.Stats[AntStat::Trapped], trapLong / 60.0);
         if (w.Habitat.On)
