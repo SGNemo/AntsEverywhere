@@ -185,6 +185,7 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny AutoWrapText(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny AverageMoisture(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny BatchUpdateInstancesTransforms(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetHasPerInstancePrevTransforms(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny Begin(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny BeginDestroy(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny BeginPlay(A&&...) { return UEAny(); }

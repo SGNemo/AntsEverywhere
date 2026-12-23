@@ -299,6 +299,7 @@ namespace AntSim
         int collect = 1;    // 1 = Nachbarn im Raster suchen, wo das Teil sich bewegt hat (1. Durchlauf), 0 = gemerkte nehmen
         int last = 0;
         float soft = 0.5f;
+        float stackLayer = 0.07f;      // eine Lage übereinander (cm, Körperhöhe einer Arbeiterin ~0,7 mm; Annahme): darüber schieben Ameisen nicht weiter nach oben
         SoilField field;
         NativeArray<Ant> ants;
         NativeArray<AntFood> food;
