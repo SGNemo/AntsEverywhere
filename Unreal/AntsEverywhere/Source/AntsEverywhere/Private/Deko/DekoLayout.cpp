@@ -1,4 +1,5 @@
 #include "DekoLayout.h"
+#include "antsim/GroundCover.h"
 #include <cmath>
 
 using AntSim::float2;
@@ -35,30 +36,6 @@ namespace Deko
 			float Next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (float)(s >> 8) * (1.0f / 16777216.0f); }
 			float Range(float a, float b) { return a + (b - a) * Next(); }
 		};
-		/// Fleck in cm auf der Fläche 20 x 12: Mitte, Halbachsen.
-		struct Blob { float x, z, rx, rz; };
-		const Blob MossBlobs[] = {
-			{ 3.6f, 9.9f, 2.4f, 1.3f }, { 6.6f, 9.0f, 1.5f, 1.7f }, { 5.6f, 6.2f, 1.7f, 0.9f }, { 2.0f, 6.9f, 1.2f, 1.2f },
-			{ 9.7f, 10.6f, 2.6f, 1.1f }, { 14.6f, 10.3f, 2.2f, 1.2f }, { 18.6f, 10.9f, 1.3f, 0.9f }, { 18.6f, 1.3f, 1.5f, 1.4f },
-			{ 0.9f, 2.6f, 0.9f, 1.8f }, { 13.9f, 0.6f, 1.6f, 0.6f }, { 10.9f, 8.6f, 1.0f, 0.8f }, { 19.3f, 6.5f, 0.6f, 1.3f } };
-		const Blob GravelBlobs[] = {
-			{ 15.8f, 6.4f, 2.4f, 1.1f }, { 13.0f, 7.7f, 1.7f, 0.8f }, { 18.0f, 5.0f, 1.4f, 1.3f }, { 12.6f, 5.2f, 1.1f, 0.8f },
-			{ 2.3f, 4.6f, 1.2f, 0.8f }, { 17.0f, 7.4f, 1.6f, 0.8f }, { 1.9f, 1.0f, 1.6f, 0.7f } };
-
-		template <int N> float Field(const Blob (&b)[N], float fx, float fz, float seed)
-		{
-			const float x = fx * 20.0f, z = fz * 12.0f;
-			float best = -1.0f;
-			for (const Blob& q : b)
-			{
-				const float dx = (x - q.x) / q.rx, dz = (z - q.z) / q.rz;
-				best = m::max(best, 1.0f - std::sqrt(dx * dx + dz * dz));
-			}
-			// ausgefranster Rand in zwei Größen
-			best += 0.34f * AntSim::noise::cnoise(float2(x * 0.75f + seed, z * 0.75f)) + 0.2f * AntSim::noise::cnoise(float2(x * 2.3f, z * 2.3f + seed));
-			return m::saturate(best * 3.2f + 0.45f);
-		}
-
 		struct Ground
 		{
 			const AntSim::SimWorld& w;
@@ -144,8 +121,8 @@ namespace Deko
 		}
 	}
 
-	float MossAt(float fx, float fz) { return Field(MossBlobs, fx, fz, 4.7f); }
-	float GravelAt(float fx, float fz) { return Field(GravelBlobs, fx, fz, 19.3f) * (1.0f - MossAt(fx, fz)); }
+	float MossAt(float fx, float fz) { return AntSim::GroundCover::MossAt(fx, fz); }
+	float GravelAt(float fx, float fz) { return AntSim::GroundCover::GravelAt(fx, fz); }
 
 	void Build(const AntSim::SimWorld& w, std::vector<Inst>& out)
 	{

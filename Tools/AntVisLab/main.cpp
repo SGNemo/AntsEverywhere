@@ -235,6 +235,16 @@ namespace
             ant(28.42f, -0.30f, 1.0f, 0.3f, AntState::Explore, 1e9f, 2, true, false, 0, 0);
             insect(PreyKind::Mealworm, PreyState::Walk, float3(29.6f, 0, 0.0f), 1.2f, 0, 7u);
             insect(PreyKind::Cricket, PreyState::Walk, float3(31.0f, 0, 0.0f), 2.2f, 0, 8u);
+            {
+                // engste Kurve, die die Simulation zulässt (gut 30° von Glied zu Glied)
+                InsectLook l;
+                l.kind = PreyKind::Mealworm; l.state = PreyState::Walk; l.feet = float3(33.0f, 0, 0); l.fwd = float3(1, 0, 0); l.up = float3(0, 1, 0);
+                l.walked = 0.4f; l.speed = 0.2f; l.id = 9u;
+                float3 q(33.35f, 0, 0.25f); float a = 0.0f;
+                for (int k = 0; k < AntSim::InsectBody::Spine; k++) { spine[k] = q; q = q - float3(std::cos(a), 0, std::sin(a)) * 0.2024f; a += k < 3 ? 0.55f : -0.55f; }
+                l.spine = spine;
+                AddInsect(f, l);
+            }
         }
 
         std::vector<View> v = {
@@ -243,6 +253,7 @@ namespace
             { "fliege_oben", float3(26.9f, 0.62f, -0.05f), float3(26.9f, 0.05f, 0.0f), 40.0f, 1000, 800 },
             { "fliege_gepackt", float3(28.0f, 0.35f, -0.65f), float3(28.35f, 0.04f, -0.05f), 40.0f, 1200, 900 },
             { "mehlwurm", float3(29.6f, 0.65f, -1.2f), float3(29.6f, 0.05f, 0.0f), 40.0f, 1400, 800 },
+            { "mehlwurm_kurve", float3(33.0f, 1.15f, -0.75f), float3(33.0f, 0.05f, 0.0f), 40.0f, 1400, 900 },
             { "grille", float3(31.5f, 0.45f, -1.1f), float3(31.0f, 0.12f, 0.0f), 40.0f, 1400, 900 },
             { "uebersicht"
 , float3(4.1f, 2.2f, -4.6f), float3(4.1f, 0.0f, 0.0f), 40.0f, 1800, 700 },
