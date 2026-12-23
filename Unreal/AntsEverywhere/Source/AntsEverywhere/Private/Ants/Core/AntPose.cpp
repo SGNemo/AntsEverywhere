@@ -32,9 +32,7 @@ namespace AntVis
     {
         Inst i;
         i.pos = pos; i.fwd = fwd; i.up = up; i.scale = scale; i.data = data;
-        uint32_t k = f.owner * 0x9E3779B1u;
-        k ^= k >> 15;
-        i.key = k + f.ownerSub++;
+        i.key = ((uint64_t)f.owner << 16) | (uint64_t)(f.ownerSub++ & 0xFFFFu);
         f.list[(int)p].push_back(i);
     }
 
@@ -477,6 +475,21 @@ namespace AntVis
                         qf.valid = true; qf.id = a.id; qf.thorax = b.thorax; qf.fwd = gFwd; qf.age = 0;
                         qf.dir = bestDir; qf.up = bestUp; qf.k = bestK; qf.shift = bestSh;
                     }
+                    // neue Passform weich anfahren statt springen (springende Lage = Schliere bei TSR)
+                    if (!qf.shown || qf.id != a.id || m::distance(qf.thorax, b.thorax) > 0.05f)
+                    {
+                        qf.shown = true; qf.sDir = bestDir; qf.sUp = bestUp; qf.sK = bestK; qf.sShift = bestSh;
+                    }
+                    else
+                    {
+                        const float t = 0.12f;
+                        qf.sDir = m::normalizesafe(m::lerp(qf.sDir, bestDir, t), bestDir);
+                        qf.sUp = m::normalizesafe(m::lerp(qf.sUp, bestUp, t), bestUp);
+                        qf.sK += (bestK - qf.sK) * t;
+                        qf.sShift += (bestSh - qf.sShift) * t;
+                    }
+                    bestDir = qf.sDir; bestUp = m::normalizesafe(qf.sUp - bestDir * m::dot(qf.sUp, bestDir), upQ);
+                    bestK = qf.sK; bestSh = qf.sShift;
                     gFwd = bestDir;
                     upQ = bestUp;
                     gPos = pivot + fwdG * (bestSh * s) - bestDir * (relLen * (0.6f + 0.4f * bestK));
