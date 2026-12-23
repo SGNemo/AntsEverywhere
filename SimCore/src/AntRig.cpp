@@ -180,7 +180,12 @@ namespace AntSim
             float3 hUp = math::cross(headFwd, hSide);
             float3 baseP = b.head + headFwd * 0.03f * s + hSide * sideSign * 0.013f * s + hUp * 0.016f * s;
             // Grundhaltung: Schaft schräg nach vorne-außen-oben, Geißel nach vorne-unten
-            float yaw = 0.55f, pitch = 0.45f, fYaw = 0.15f, fPitch = -0.8f;
+            float yaw = 0.55f, pitch = 0.45f, fYaw = 0.10f, fPitch = -0.95f;
+            // Jede Seite hält ihren Fühler anders (einer weiter außen und hoch, der andere vorn und tief) und tauscht
+            // langsam, über etwa 5 bis 10 s: gemeinsame Neigung gegengleich plus eigene Abweichung je Seite
+            const float lean = AntLife::Drift(time * 0.17f, (uint)i * 64u + 60u);
+            auto own = [&](float rate, uint k) { return 0.8f * sideSign * lean + 0.6f * AntLife::Drift(time * rate, fk + 0x40000000u + k); };
+            const float ownYaw = 0.45f * own(0.21f, 0u), ownPitch = 0.32f * own(0.19f, 1u), ownBend = 0.30f * own(0.26f, 2u);
             float nYaw = sd == 0 ? nz.x : nz.y, nPitch = sd == 0 ? nz.z : nz.w;
             if (walking)
             {
@@ -190,8 +195,10 @@ namespace AntSim
                 float sweep = math::sin(ph2 + sd * math::PI_F);
                 yaw += ampY * vigor * (0.45f * sweep + 0.3f * nYaw + 0.5f * AntLife::Drift(time * 1.1f, fk));
                 fYaw += 0.15f * sweep;
-                fPitch += (trail ? -0.3f : -0.1f) - 0.2f * math::max(0.0f, math::sin(2.0f * ph2 + sd * 1.3f)) + 0.1f * nPitch + 0.2f * AntLife::Drift(time * 1.3f, fk + 1u);
+                fPitch += (trail ? -0.18f : -0.05f) - 0.2f * math::max(0.0f, math::sin(2.0f * ph2 + sd * 1.3f)) + 0.1f * nPitch + 0.2f * AntLife::Drift(time * 1.3f, fk + 1u);
                 pitch += 0.12f * AntLife::Drift(time * 0.9f, fk + 2u);
+                const float hold = trail ? 0.65f : 1.0f; // auf der Spur bleiben beide näher am Boden
+                yaw += hold * ownYaw; pitch += hold * ownPitch; fPitch += hold * ownBend;
                 if (carry) { pitch += 0.25f; fPitch += 0.3f; } // mit Last: Fühler höher
             }
             else if (g.mode == GaitMode::Stop && b.hungry != 0 && b.contactDist < 0.4f)
@@ -212,6 +219,7 @@ namespace AntSim
                 yaw += 0.55f * urge * n1;
                 pitch += 0.2f * urge * n2;
                 fPitch += -0.35f * (0.5f + 0.5f * n2);
+                yaw += 0.8f * ownYaw; pitch += 0.8f * ownPitch; fPitch += 0.8f * ownBend;
             }
             else if (b.act == FoodRole::Donor)
             {
@@ -259,7 +267,8 @@ namespace AntSim
                 yaw += 0.10f * busy * math::sin(ph2 * 0.3f + sd * 2.1f) + 0.35f * busy * AntLife::Drift(time * 0.7f, fk) + 0.03f * awake * nYaw;
                 pitch += -0.15f + 0.22f * busy * AntLife::Drift(time * 0.6f, fk + 1u);
                 fYaw += 0.15f * busy * AntLife::Drift(time * 0.9f, fk + 2u);
-                fPitch += -0.35f + 0.25f * busy * AntLife::Drift(time * 0.8f, fk + 4u) + 0.02f * awake * nPitch;
+                fPitch += -0.20f + 0.25f * busy * AntLife::Drift(time * 0.8f, fk + 4u) + 0.02f * awake * nPitch;
+                yaw += ownYaw; pitch += ownPitch; fPitch += ownBend;
                 const float fold = 1.0f - b.awake;
                 yaw = math::lerp(yaw, 0.95f, fold); pitch = math::lerp(pitch, -0.1f, fold); fYaw = math::lerp(fYaw, 0.45f, fold);
                 fPitch = math::lerp(fPitch, -0.75f, fold) + 0.35f * fold * math::saturate(6.0f * AntLife::Drift(time * 0.25f, fk + 5u) - 5.0f);

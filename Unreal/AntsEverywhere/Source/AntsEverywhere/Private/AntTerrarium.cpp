@@ -1,6 +1,7 @@
 #include "AntTerrarium.h"
 #include "SimSpace.h"
 #include "AntRoundGlass.h"
+#include "AntMacroLens.h"
 #include "Ants/AntCreaturesComponent.h"
 #include "AntHabitatComponent.h"
 #include "AntSound.h"
@@ -1056,6 +1057,32 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	Creatures->DetailDistance = DetailDistance;
 	Creatures->bXRay = bXRay;
 	Creatures->UpdateCreatures(W, S.Rig, cut, BodyDt, cam, S.Ants.callowAge, S.Ants.eggSeconds, S.Ants.larvaSeconds, S.Ants.pupaSeconds);
+
+	// Hier und nicht in der Steuerung: Die Körper darf nur lesen, wer gerade nicht neben der Simulation läuft
+	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+		if (PC->PlayerCameraManager)
+			UpdateFocusAnt(PC->PlayerCameraManager->GetCameraLocation(), PC->PlayerCameraManager->GetCameraRotation().Vector(), PC->PlayerCameraManager->GetFOVAngle());
+}
+
+void AAntTerrarium::UpdateFocusAnt(const FVector& CamWorld, const FVector& FwdWorld, float FovDeg)
+{
+	if (!bWantFocus) { FocusAnt = -1; FocusAntDepth = 0.f; return; }
+	if ((FocusFrame++ & 3) != 0) return;
+	const FTransform& T = GetActorTransform();
+	const float3 Cam = SimSpace::ToSim(T.InverseTransformPosition(CamWorld));
+	const float3 Fwd = SimSpace::ToSim(T.InverseTransformVectorNoScale(FwdWorld).GetSafeNormal());
+	// Verdeckt, wenn die Erde deutlich vor der Ameise liegt. Im Röntgenbild ist die Erde ausgeblendet.
+	auto Visible = [&](const float3& P) {
+		if (bXRay) return true;
+		const FVector To = T.TransformPosition(SimSpace::ToUE(P));
+		FVector Hit;
+		return !RaycastSoil(CamWorld, To - CamWorld, Hit) || FVector::Dist(CamWorld, Hit) > FVector::Dist(CamWorld, To) - 0.1f;
+	};
+	float Depth = 0.f;
+	const auto& Bodies = Sim->World.Motion.Bodies;
+	FocusAnt = AntMacro::PickAnt(Bodies, FMath::Min(Bodies.Length(), Sim->World.Ants.Ants.Length()), Cam, Fwd,
+	                             FMath::Tan(FMath::DegreesToRadians(FovDeg * 0.5f)), AntMacro::NoneCm, FocusAnt, Visible, Depth);
+	FocusAntDepth = FocusAnt >= 0 ? Depth : 0.f;
 }
 
 void AAntTerrarium::DrawPheromones()

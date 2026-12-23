@@ -62,7 +62,7 @@ Zurück zum Startmenü geht es im Bedienfeld unter **Neustart**.
 | Röntgen | **X**: nur Gänge und Kammern, Farbe = Tiefe (orange flach, grün, blau tief) |
 | Schnitt | Regler im Bedienfeld: blendet von deiner Blickseite her Erde aus |
 | Gießen | Knopf im Bedienfeld oder **Shift + Linksklick** auf die Erde |
-| Bedienfeld | **Tab** ein-/ausklappen, **H** Hilfe, **R** Ansicht zurücksetzen. Dort auch: Schatten, Makro-Unschärfe, realistischer Sand an/aus, FPS |
+| Bedienfeld | **Tab** ein-/ausklappen, **H** Hilfe, **R** Ansicht zurücksetzen. Dort auch: Schatten, Makro-Unschärfe (von Anfang an ein, wirkt nur nah dran; Stärke: Konsole `ant.makro 0..3`), realistischer Sand an/aus, FPS |
 | Neues Nest | Bedienfeld → Neustart (Koloniegröße, „Kolonie wächst", Nestlage vorne/zufällig) |
 
 Zeitraffer: Schafft der PC das gewählte Tempo nicht, rechnet das Spiel so schnell es geht (Anzeige „Tempo").

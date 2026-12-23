@@ -1,6 +1,6 @@
 // Rendert eine Szene von antvis (scene.json + scene.bin) mit three.js im Chromium zu PNG-Bildern.
 // Das Material ist eine Nachbildung des Unreal-Materials M_AmeisePanzer (Masken in den Ecken-Farben,
-// Instanz-Daten wie PerInstanceCustomData). Aufruf: node web/render.mjs OUTDIR [nurAnsicht]
+// Instanz-Daten wie PerInstanceCustomData). Aufruf: node web/render.mjs OUTDIR [nurAnsicht] [Makro-Unschärfe 0..3]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,7 @@ const { chromium } = createRequire(import.meta.url)('playwright'); // vorinstall
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outDir = path.resolve(process.argv[2] || 'out/studio');
 const only = process.argv[3] || '';
+const makro = Number(process.argv[4] || 0);
 
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent(req.url.split('?')[0]);
@@ -43,7 +44,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const page = await browser.newPage();
 page.on('console', m => { if (m.type() === 'error' || m.text().startsWith('[antvis]')) console.log(m.text()); });
 page.on('pageerror', e => console.log('Seitenfehler:', e.message));
-await page.goto(`http://127.0.0.1:${port}/`);
+await page.goto(`http://127.0.0.1:${port}/?makro=${makro}`);
 await page.waitForFunction(() => window.antvisReady === true || window.antvisError, null, { timeout: 120000 });
 const err = await page.evaluate(() => window.antvisError);
 if (err) { console.log('Fehler:', err); process.exit(1); }
@@ -53,7 +54,7 @@ for (const v of views) {
   const t0 = Date.now();
   const data = await page.evaluate(name => window.antvisRender(name), v);
   const png = Buffer.from(data.split(',')[1], 'base64');
-  const file = path.join(outDir, v + '.png');
+  const file = path.join(outDir, v + (makro ? '_makro' : '') + '.png');
   fs.writeFileSync(file, png);
   console.log(`${file} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 }

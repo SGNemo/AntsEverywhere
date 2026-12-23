@@ -5,9 +5,10 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
 const [szene, ziel, ...wahl] = process.argv.slice(2);
 const AE = path.join(__dirname, '../../Unreal/AntsEverywhere/');
 const py = fs.readFileSync(AE + 'Content/Python/ae_aufbau.py', 'utf8');
-let c = py.match(/SAND_HLSL = r"""([\s\S]*?)"""/)[1];
+let c = py.match(/SAND_HLSL = r"""([\s\S]*?)"""/)[1]
+  .replace('//KOERNCHEN', fs.readFileSync(AE + 'Content/Python/ae_deko.py', 'utf8').match(/KOERNCHEN_HLSL = r"""([\s\S]*?)"""/)[1]);
 c = c.slice(c.indexOf('#endif') + 6).replace('#undef BTS', '').replace('#undef BTG', '').replace(/BTG\(/g, 'textureGrad(').replace(/BRANCH /g, '').replace(/frac\(/g, 'fract(').replace(/float2 bA\[3\]; float zA/, 'vec2 bA[3]; float zA').replace(/(float[23] [^;]*?) = 0\.0, (\w+) = 0\.0;/g, (m, a, b) => `${a} = ${a.split(' ')[0]}(0.), ${b} = ${a.split(' ')[0]}(0.);`).replace('bA[a] = 0.0', 'bA[a] = vec2(0.)')
-  .replace(/float3\(e & 1, \(e >> 1\) & 1, \(e >> 2\) & 1\)/, 'vec3(e & 1, (e >> 1) & 1, (e >> 2) & 1)').replace('(gebiet + v)', '(gebiet + float(v))')
+  .replace(/float3\(e & 1, \(e >> 1\) & 1, \(e >> 2\) & 1\)/, 'vec3(e & 1, (e >> 1) & 1, (e >> 2) & 1)').replace(/lerp\(1\.0 - ku, ku, kc\)/, 'mix(1.0 - ku, ku, kc)').replace('(gebiet + v)', '(gebiet + float(v))')
   .replace(/sincos\((.*), q\.x, q\.y\);/, 'q = float2(sin($1), cos($1));')
   .replace(/float([234])/g, 'vec$1').replace(/\blerp\(/g, 'mix(').replace(/saturate\(/g, 'sat(').replace(/BTS\(/g, 'texture(')
   .replace(/ddx\(/g, 'dFdx(').replace(/ddy\(/g, 'dFdy(').replace('pow(an, Sharp)', 'pow(an, vec3(Sharp))').replace(/(\w+)\.xxx/g, 'vec3($1)')
@@ -35,7 +36,8 @@ in vec3 p; in vec3 n; in vec2 w; uniform mat4 M; out vec3 vP; out vec3 vN; out v
 void main(){ vP = p.zxy; vN = n.zxy; vW = w; gl_Position = M * vec4(vP, 1.); }`;
 // Kamera, Ziel (Unreal: hinten, rechts, oben; cm), Bildhöhe in cm am Ziel
 const SICHT = { vorne: [[-46, 0, 3], [-6, 0, 2.5], 24], schraeg: [[-19, -9, 21], [-2, -1, 11], 9], nah: [[-6.5, 2, 14.5], [-3.5, 2.8, 11.6], 2.4],
-  ameise: [[-4.2, 1.2, 12.9], [-3.4, 1.5, 11.75], .75], schacht: [[-9, -.8, 9.5], [-6, -.8, 9.5], 2.2], scheibe: [[-8.5, 4, 6.5], [-6, 4, 6.5], 1.6] };
+  ameise: [[-4.2, 1.2, 12.9], [-3.4, 1.5, 11.75], .75], schacht: [[-9, -.8, 9.5], [-6, -.8, 9.5], 2.2], scheibe: [[-8.5, 4, 6.5], [-6, 4, 6.5], 1.6],
+  makro: [[-4.2, 1.2, 12.9], [-3.4, 1.5, 11.75], .4], glas: [[-8.5, 4, 6.5], [-6, 4, 6.5], .6] };
 const b64 = f => fs.readFileSync(f).toString('base64');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage();
