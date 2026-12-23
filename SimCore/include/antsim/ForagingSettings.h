@@ -66,6 +66,7 @@ namespace AntSim
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
         float noviceTrips = 3.0f;       // bis zu so vielen Sammelgängen gehört sie zum Innendienst (wie food.insideTrips)
         float noviceRate = 0.04f;       // ... und beginnt nur so oft einen Gang wie eine erfahrene Sammlerin (Annahme; bei Z = 100, darüber entsprechend öfter)
+        float noviceQuota = 0.2f;       // ... außer es gibt weniger erfahrene Sammlerinnen als diesen Anteil: dann rücken die Ältesten sofort nach (junge Gründungsnester; Annahme)
         float noviceStill = 0.2f;       // ... mit leerem Kropf noch so viel davon: sie bleibt still und spart (Zahl ist Annahme)
         float exciteTime = 300.0f;      // so lange (s) wirkt eine Heimkehrerin nach
         float exciteRange = 20.0f;      // ... auf Wartende in diesem Umkreis (Zellen)

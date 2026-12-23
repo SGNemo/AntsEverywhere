@@ -234,6 +234,8 @@ namespace AntSim
         double YearDay0 = 0.0;           // absoluter Tag beim Start (Tag 0 = 1. Januar im Jahr des Hochzeitsflugs)
         float TempOffset = 0.0f;         // so viel kälter als im Sommer ist es gerade (°C, <= 0): Kalender des Halters
         bool Hibernating = false;        // Winterruhe: kein Sammeln, kein Graben
+        float Foragers = 0.0f;           // erfahrene Sammlerinnen jetzt, dazu die in den letzten Monaten gestorbenen (klingt ab)
+        float ForagersLost = 0.0f;
         float DietNow = 1.0f;            // DietFactor des Futters, von dem sie gerade leben (ohne Glättung)
         float DietRatio = 0.2f;          // Eiweiß zu Zucker im Futter der Arbeiterinnen (gleitendes Mittel)
         float Fertility = 1.0f;
@@ -268,6 +270,9 @@ namespace AntSim
         float DayOfYear(const SimWorld& w) const { double d = AbsoluteDay(w); return (float)(d - 365.0 * math::floor(d / 365.0)); }
         /// 0 = Winterruhe, 1 = Frühling, 2 = Sommer, 3 = Herbst (für die Anzeige).
         int Season(const SimWorld& w) const;
+        /// Fehlen der Kolonie erfahrene Sammlerinnen, weil sie noch nie genug hatte? Gestorbene zählen eine Weile mit: ein Nest, dem
+        /// draußen alle umkommen, schickt nicht gleich die nächsten hinterher (Innendienst hungert still, Dussutour 2016).
+        bool ForagersMissing(const SimWorld& w) const;
         bool QueenAlive() const { return !On || Clock.queenDead == 0; }
 
     private:
