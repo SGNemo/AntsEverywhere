@@ -651,19 +651,19 @@ namespace Intro
 		// ---- Blende und Text
 		out.black = m::max(1.0f - Smooth(0.0f, 2.0f, t), Smooth(T_End - 1.6f, T_End - 0.1f, t));
 		for (float at : { T_Air, T_Land }) out.black = m::max(out.black, 1.0f - Smooth(0.0f, 0.45f, m::abs(t - at)));
-		struct Line { float a, b; const char* s; };
+		struct Line { float a, b; const char* s; const char* en; };
 		static const Line lines[] = {
-			{ 2.2f, 6.6f, "Ein schwüler Nachmittag im Juli." },
-			{ 7.4f, 12.6f, "Auf dieses Wetter haben sie gewartet: Heute fliegen alle Nester der Umgebung zugleich." },
-			{ 14.2f, 20.0f, "Die Jungkönigin fliegt nur ein einziges Mal in ihrem Leben." },
-			{ 27.0f, 31.0f, "Hoch in der Luft paart sie sich." },
-			{ 31.8f, 37.2f, "Der Samenvorrat reicht für ihr ganzes Leben. Das können über zwanzig Jahre sein." },
-			{ 45.2f, 51.5f, "Am Boden wirft sie die Flügel ab. Sie braucht sie nie wieder." },
-			{ 56.0f, 63.6f, "Jetzt sucht sie einen dunklen, feuchten Platz. Du hast einen für sie." },
+			{ 2.2f, 6.6f, "Ein schwüler Nachmittag im Juli.", "A muggy afternoon in July." },
+			{ 7.4f, 12.6f, "Auf dieses Wetter haben sie gewartet: Heute fliegen alle Nester der Umgebung zugleich.", "This is the weather they have been waiting for: today every nest around takes flight at once." },
+			{ 14.2f, 20.0f, "Die Jungkönigin fliegt nur ein einziges Mal in ihrem Leben.", "The young queen flies only once in her life." },
+			{ 27.0f, 31.0f, "Hoch in der Luft paart sie sich.", "High up in the air, she mates." },
+			{ 31.8f, 37.2f, "Der Samenvorrat reicht für ihr ganzes Leben. Das können über zwanzig Jahre sein.", "The sperm she stores lasts for the rest of her life. That can be more than twenty years." },
+			{ 45.2f, 51.5f, "Am Boden wirft sie die Flügel ab. Sie braucht sie nie wieder.", "Back on the ground, she sheds her wings. She will never need them again." },
+			{ 56.0f, 63.6f, "Jetzt sucht sie einen dunklen, feuchten Platz. Du hast einen für sie.", "Now she is looking for a dark, damp place. You have one for her." },
 		};
-		out.text = ""; out.textAlpha = 0.0f;
+		out.text = out.textEn = ""; out.textAlpha = 0.0f;
 		for (const Line& l : lines)
-			if (t > l.a && t < l.b) { out.text = l.s; out.textAlpha = m::min(Smooth(l.a, l.a + 0.7f, t), 1.0f - Smooth(l.b - 0.7f, l.b, t)); }
+			if (t > l.a && t < l.b) { out.text = l.s; out.textEn = l.en; out.textAlpha = m::min(Smooth(l.a, l.a + 0.7f, t), 1.0f - Smooth(l.b - 0.7f, l.b, t)); }
 
 		// ---- Ameisen
 		AntVis::PoseFrame& f = out.ants;

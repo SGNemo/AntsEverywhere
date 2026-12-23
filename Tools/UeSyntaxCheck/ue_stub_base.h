@@ -141,6 +141,7 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny GetEmpty(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny MakeFromYZ(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetIntensityUnits(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny HeightOverride(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny FillHeight(A&&...) { return UEAny(); }
 	static UEAny VAlign_Bottom;
 	static UEAny bAffectDynamicIndirectLighting;

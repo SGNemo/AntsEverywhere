@@ -2,6 +2,7 @@
 // Seiten: 0 vorne, 1 links, 2 hinten, 3 rechts, 4 von oben.
 #pragma once
 #include "CoreMinimal.h"
+#include "AntLang.h"
 #include "GameFramework/Pawn.h"
 #include "AntCameraPawn.generated.h"
 
@@ -41,7 +42,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	UCameraComponent* GetCamera() const { return Camera; }
 
-	static const TCHAR* SideName(int32 S);
+	static FAntText SideName(int32 S);
 
 private:
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;

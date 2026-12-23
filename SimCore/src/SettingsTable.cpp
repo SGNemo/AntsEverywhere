@@ -395,8 +395,12 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foraging.followDark") { ants.foraging.followDark = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.avoidBusy") { ants.foraging.avoidBusy = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.learnDark") { ants.foraging.learnDark = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.homeSpeed") { ants.foraging.homeSpeed = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.turnAway") { ants.foraging.turnAway = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.turnBack") { ants.foraging.turnBack = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.memorySpeed") { ants.foraging.memorySpeed = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.layChance") { ants.foraging.layChance = (float)std::atof(v.c_str()); return true; }
+    if (k == "foraging.spurn") { ants.foraging.spurn = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.layPoor") { ants.foraging.layPoor = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.layProtein") { ants.foraging.layProtein = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.layOnTrail") { ants.foraging.layOnTrail = (float)std::atof(v.c_str()); return true; }
@@ -1042,8 +1046,12 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "followDark") { ants.foraging.followDark = (float)std::atof(v.c_str()); return true; }
     if (k == "avoidBusy") { ants.foraging.avoidBusy = (float)std::atof(v.c_str()); return true; }
     if (k == "learnDark") { ants.foraging.learnDark = (float)std::atof(v.c_str()); return true; }
+    if (k == "homeSpeed") { ants.foraging.homeSpeed = (float)std::atof(v.c_str()); return true; }
+    if (k == "turnAway") { ants.foraging.turnAway = (float)std::atof(v.c_str()); return true; }
+    if (k == "turnBack") { ants.foraging.turnBack = (float)std::atof(v.c_str()); return true; }
     if (k == "memorySpeed") { ants.foraging.memorySpeed = (float)std::atof(v.c_str()); return true; }
     if (k == "layChance") { ants.foraging.layChance = (float)std::atof(v.c_str()); return true; }
+    if (k == "spurn") { ants.foraging.spurn = (float)std::atof(v.c_str()); return true; }
     if (k == "layPoor") { ants.foraging.layPoor = (float)std::atof(v.c_str()); return true; }
     if (k == "layProtein") { ants.foraging.layProtein = (float)std::atof(v.c_str()); return true; }
     if (k == "layOnTrail") { ants.foraging.layOnTrail = (float)std::atof(v.c_str()); return true; }
@@ -1696,8 +1704,12 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foraging.followDark") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.followDark); out = b; return true; }
     if (k == "foraging.avoidBusy") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.avoidBusy); out = b; return true; }
     if (k == "foraging.learnDark") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.learnDark); out = b; return true; }
+    if (k == "foraging.homeSpeed") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.homeSpeed); out = b; return true; }
+    if (k == "foraging.turnAway") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.turnAway); out = b; return true; }
+    if (k == "foraging.turnBack") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.turnBack); out = b; return true; }
     if (k == "foraging.memorySpeed") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.memorySpeed); out = b; return true; }
     if (k == "foraging.layChance") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.layChance); out = b; return true; }
+    if (k == "foraging.spurn") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.spurn); out = b; return true; }
     if (k == "foraging.layPoor") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.layPoor); out = b; return true; }
     if (k == "foraging.layProtein") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.layProtein); out = b; return true; }
     if (k == "foraging.layOnTrail") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.layOnTrail); out = b; return true; }
@@ -2343,8 +2355,12 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "followDark") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.followDark); out = b; return true; }
     if (k == "avoidBusy") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.avoidBusy); out = b; return true; }
     if (k == "learnDark") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.learnDark); out = b; return true; }
+    if (k == "homeSpeed") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.homeSpeed); out = b; return true; }
+    if (k == "turnAway") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.turnAway); out = b; return true; }
+    if (k == "turnBack") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.turnBack); out = b; return true; }
     if (k == "memorySpeed") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.memorySpeed); out = b; return true; }
     if (k == "layChance") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.layChance); out = b; return true; }
+    if (k == "spurn") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.spurn); out = b; return true; }
     if (k == "layPoor") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.layPoor); out = b; return true; }
     if (k == "layProtein") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.layProtein); out = b; return true; }
     if (k == "layOnTrail") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.layOnTrail); out = b; return true; }
@@ -2997,8 +3013,12 @@ std::vector<std::string> SettingNames()
         "foraging.followDark",
         "foraging.avoidBusy",
         "foraging.learnDark",
+        "foraging.homeSpeed",
+        "foraging.turnAway",
+        "foraging.turnBack",
         "foraging.memorySpeed",
         "foraging.layChance",
+        "foraging.spurn",
         "foraging.layPoor",
         "foraging.layProtein",
         "foraging.layOnTrail",
@@ -3657,8 +3677,12 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "followDark = " "%g" "\n", (double)ants.foraging.followDark); r += b;
     std::snprintf(b, sizeof b, "avoidBusy = " "%g" "\n", (double)ants.foraging.avoidBusy); r += b;
     std::snprintf(b, sizeof b, "learnDark = " "%g" "\n", (double)ants.foraging.learnDark); r += b;
+    std::snprintf(b, sizeof b, "homeSpeed = " "%g" "\n", (double)ants.foraging.homeSpeed); r += b;
+    std::snprintf(b, sizeof b, "turnAway = " "%g" "\n", (double)ants.foraging.turnAway); r += b;
+    std::snprintf(b, sizeof b, "turnBack = " "%g" "\n", (double)ants.foraging.turnBack); r += b;
     std::snprintf(b, sizeof b, "memorySpeed = " "%g" "\n", (double)ants.foraging.memorySpeed); r += b;
     std::snprintf(b, sizeof b, "layChance = " "%g" "\n", (double)ants.foraging.layChance); r += b;
+    std::snprintf(b, sizeof b, "spurn = " "%g" "\n", (double)ants.foraging.spurn); r += b;
     std::snprintf(b, sizeof b, "layPoor = " "%g" "\n", (double)ants.foraging.layPoor); r += b;
     std::snprintf(b, sizeof b, "layProtein = " "%g" "\n", (double)ants.foraging.layProtein); r += b;
     std::snprintf(b, sizeof b, "layOnTrail = " "%g" "\n", (double)ants.foraging.layOnTrail); r += b;

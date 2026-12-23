@@ -131,6 +131,7 @@ Antworten stehen im **Output Log** (Zeilen mit `LogAnt`).
 | `ant.spiegelung 1` | Spiegelbild des Zimmers in den Scheiben (0 = aus, 2 = doppelt) |
 | `ant.intro glanz 1` / `aufheller 1` | Spiegelungen auf Glas und Wasser, Aufheller gegen das Gegenlicht im Film (Faktoren) |
 | `ant.anstecken`, `ant.terrarium 1`…`3` | zweites Terrarium anstecken; Kamera auf das erste, zweite oder beide |
+| `ant.sprache de`, `ant.sprache en` | Sprache der sichtbaren Texte (auch im Startmenü und Bedienfeld, beim Start `-Sprache=en`) |
 | `ant.keeper` | Liste aller Eingriffe des Halters (wie die Knöpfe unter „Umgebung“) |
 | `ant.keeper zucker` / `wasser` / `befeuchten` / `stoeren` / `abfall` | Auffüllen, gießen, klopfen, Abfall weg (Zahl −1 nimmt Futter/Wasser weg) |
 | `ant.keeper insekt 0` / `1` / `2` | Fruchtfliege, Mehlwurm-Stück, kleine Grille |

@@ -1,5 +1,6 @@
 #include "AntIntro.h"
 #include "AntDekoComponent.h"
+#include "AntLang.h"
 #include "AntTerrarium.h"
 #include "Ants/AntCreaturesComponent.h"
 #include "SimSpace.h"
@@ -597,7 +598,7 @@ void AAntIntro::TickFilm(float DeltaSeconds)
 		APlayerController* PC = GetWorld()->GetFirstPlayerController();
 		if (PC && PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
 	}
-	const FString Said = UTF8_TO_TCHAR(F.text);
+	const FString Said = UTF8_TO_TCHAR(AntLang::IsEnglish() ? F.textEn : F.text);
 	if (!Said.IsEmpty()) CaptionText = Said;
 	CaptionNow = Said.IsEmpty() || CurPhase == EAntIntroPhase::Loading ? 0.f : F.textAlpha;
 	if (CurPhase == EAntIntroPhase::Film && !bHold && FilmTime >= Intro::Film::Duration()) StartTube();
@@ -653,21 +654,21 @@ FString AAntIntro::TubeCounts() const
 {
 	if (!State) return FString();
 	const int32 Eggs = State->Tube.Colony.Count(1), Larvae = State->Tube.Colony.Count(2), Pupae = State->Tube.Colony.Count(3), W = State->Tube.Workers();
-	return FString::Printf(TEXT("%d %s, %d %s, %d %s, %d %s"), Eggs, Eggs == 1 ? TEXT("Ei") : TEXT("Eier"), Larvae, Larvae == 1 ? TEXT("Larve") : TEXT("Larven"),
-		Pupae, Pupae == 1 ? TEXT("Puppe") : TEXT("Puppen"), W, W == 1 ? TEXT("Arbeiterin") : TEXT("Arbeiterinnen"));
+	return FString::Printf(TEXT("%d %s, %d %s, %d %s, %d %s"), Eggs, Eggs == 1 ? AE_STR("Ei", "egg") : AE_STR("Eier", "eggs"), Larvae, Larvae == 1 ? AE_STR("Larve", "larva") : AE_STR("Larven", "larvae"),
+		Pupae, Pupae == 1 ? AE_STR("Puppe", "pupa") : AE_STR("Puppen", "pupae"), W, W == 1 ? AE_STR("Arbeiterin", "worker") : AE_STR("Arbeiterinnen", "workers"));
 }
 
 FString AAntIntro::TubeStory() const
 {
 	if (!State) return FString();
 	const AntSim::FoundingTube& Tube = State->Tube;
-	if (!Tube.QueenAlive()) return TEXT("Die Königin ist gestorben. Das passiert auch in der Natur den meisten Gründerinnen.");
-	if (Tube.Ready()) return TEXT("Die ersten Arbeiterinnen sind da. Die kleine Kolonie ist bereit für ihr Terrarium.");
-	if (Tube.Workers() > 0) return TEXT("Die ersten Arbeiterinnen schlüpfen. Sie bleiben kleiner als alle, die nach ihnen kommen.");
-	if (Tube.Colony.Count(3) > 0) return TEXT("Die ersten Larven haben sich eingesponnen. Im Kokon werden sie zu Arbeiterinnen.");
-	if (Tube.Colony.Count(2) > 0) return TEXT("Die Larven sind geschlüpft. Die Königin füttert sie aus ihren eigenen Reserven, dafür baut sie ihre Flugmuskeln ab.");
-	if (Tube.Colony.Count(1) > 0) return TEXT("Die ersten Eier. Bis die Arbeiterinnen da sind, frisst die Königin nichts.");
-	return TEXT("Dunkel, feucht und ruhig: Hier gründet sie ihre Kolonie.");
+	if (!Tube.QueenAlive()) return AE_STR("Die Königin ist gestorben. Das passiert auch in der Natur den meisten Gründerinnen.", "The queen has died. In nature, too, this happens to most founding queens.");
+	if (Tube.Ready()) return AE_STR("Die ersten Arbeiterinnen sind da. Die kleine Kolonie ist bereit für ihr Terrarium.", "The first workers are here. The small colony is ready for its terrarium.");
+	if (Tube.Workers() > 0) return AE_STR("Die ersten Arbeiterinnen schlüpfen. Sie bleiben kleiner als alle, die nach ihnen kommen.", "The first workers are emerging. They stay smaller than all who come after them.");
+	if (Tube.Colony.Count(3) > 0) return AE_STR("Die ersten Larven haben sich eingesponnen. Im Kokon werden sie zu Arbeiterinnen.", "The first larvae have spun their cocoons. Inside, they turn into workers.");
+	if (Tube.Colony.Count(2) > 0) return AE_STR("Die Larven sind geschlüpft. Die Königin füttert sie aus ihren eigenen Reserven, dafür baut sie ihre Flugmuskeln ab.", "The larvae have hatched. The queen feeds them from her own reserves by breaking down her flight muscles.");
+	if (Tube.Colony.Count(1) > 0) return AE_STR("Die ersten Eier. Bis die Arbeiterinnen da sind, frisst die Königin nichts.", "The first eggs. The queen eats nothing until the workers arrive.");
+	return AE_STR("Dunkel, feucht und ruhig: Hier gründet sie ihre Kolonie.", "Dark, damp and quiet: this is where she founds her colony.");
 }
 
 // ------------------------------------------------------------------------------------------------ Konsole
