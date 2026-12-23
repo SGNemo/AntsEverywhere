@@ -633,9 +633,9 @@ namespace AntSim
         return On && r.NextFloat() < math::min(0.5f, Settings->aphidEat * math::max(1.0f, book) * (otherSugar ? Settings->aphidEatSugar : 1.0f));
     }
 
-    float Habitat::BroodDryness(int3 cell) const
+    float Habitat::BroodDryness(int3 cell, bool pupa) const
     {
-        return On ? Settings->broodDry * (1.0f - NestHumidity(*soilRef, cell, Settings->airHumidity)) : 0.0f;
+        return On ? Settings->broodDry * math::max(0.0f, (pupa ? Settings->pupaDryFrom : 1.0f) - NestHumidity(*soilRef, cell, Settings->airHumidity)) : 0.0f;
     }
 
     /// Wache an den Läusen: Wer gerade gemolken hat, bleibt mit etwas Glück eine Weile am Stängel. Solange jemand da ist,

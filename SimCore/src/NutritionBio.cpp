@@ -184,7 +184,10 @@ namespace AntSim
             b.water += ul * book * p.waterPerUl;
             b.fat = math::min(fatMax, b.fat + ul * jPerUl);
         }
-        if (queen && !(world != nullptr && world->Year.Hibernating)) protein[i] = math::max(0.0f, protein[i] - p.queenProteinUse * dayStep / book); // in der Winterruhe legt sie nicht
+        // Während der Gründung zahlt sie Eier und Brut vor allem aus der Körperreserve (SeasonClock.reserve), von hier nur einen Teil:
+        // sonst stand sie bei den ersten Arbeiterinnen leer da, legte im Herbst kaum und es überwinterten zu wenige Larven
+        float share = world != nullptr && world->Year.On && world->Year.Clock.founding != 0 ? p.queenFoundingUse : 1.0f;
+        if (queen && !(world != nullptr && world->Year.Hibernating)) protein[i] = math::max(0.0f, protein[i] - share * p.queenProteinUse * dayStep / book); // in der Winterruhe legt sie nicht
 
         // Sättigung für Betteln, Rekrutierung und Tempo: vor allem der Kropf, dazu das Fett
         // (Wasser im Kropf sättigt nicht: der Kropf zählt nach seinem Zuckergehalt)
