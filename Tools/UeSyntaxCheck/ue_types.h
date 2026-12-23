@@ -106,7 +106,7 @@ struct FKeyEvent : UEAny { using UEAny::UEAny; FKeyEvent() {}  };
 struct FHitResult : UEAny { using UEAny::UEAny; FHitResult() {}  };
 struct FCollisionQueryParams : UEAny { using UEAny::UEAny; FCollisionQueryParams() {}  };
 struct FColor : UEAny { using UEAny::UEAny; FColor() {}  };
-struct FIntPoint : UEAny { using UEAny::UEAny; FIntPoint() {}  };
+struct FIntPoint { int32 X = 0, Y = 0; FIntPoint() {} FIntPoint(int32 x, int32 y) : X(x), Y(y) {} bool operator==(const FIntPoint& O) const { return X == O.X && Y == O.Y; } };
 struct FIntVector : UEAny { using UEAny::UEAny; FIntVector() {}  };
 struct FBox : UEAny { using UEAny::UEAny; FBox() {}  };
 struct FBoxSphereBounds : UEAny { using UEAny::UEAny; FBoxSphereBounds() {}  };
