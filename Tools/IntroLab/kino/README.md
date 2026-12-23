@@ -17,3 +17,5 @@ Kern wie im Spiel (`introlab ... kino`), Ameisen, Boden, Pflanzenmaterial, Glas 
 - `--ohne tempo` nähert weiteres Umgebungslicht an (schneller, fast gleiches Bild).
 - `natur.py` baut Erdkrumen und lädt die Pflanzenscans, `film3d.py` streut sie und hält den Blick auf die Königin frei.
 - `studio.py` rechnet ein Standbild einer einzelnen Ameise.
+- Auf einem PC mit Grafikkarte: `film3d.py EXR 38 54.5 --breite 1920 --proben 32 --blend landung.blend` packt die Einstellung in eine Datei,
+  `blender -b landung.blend -P rechnen.py -- ZIEL` rechnet sie dort (braucht nur Blender). Datei `STOPP` im Zielordner hält an.

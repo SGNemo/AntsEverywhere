@@ -58,12 +58,12 @@ public:
 				[i](UAntUserSettings& U) { return U.Preset() == i; }, [i](UAntUserSettings& U) { U.SetPreset(i); }));
 
 		Window.Add(Pick(Str(AE_TEXT("Vollbild", "Full screen")), [](UAntUserSettings& U) { return U.GetFullscreenMode() != EWindowMode::Windowed; },
-			[](UAntUserSettings& U) { U.SetFullscreenMode(EWindowMode::WindowedFullscreen); U.SetScreenResolution(U.GetDesktopResolution()); U.MarkTouched(); }));
+			[](UAntUserSettings& U) { U.SetFullscreenMode(EWindowMode::WindowedFullscreen); U.SetScreenResolution(U.GetDesktopResolution()); U.MarkWindow(); }));
 		static const FIntPoint Sizes[] = { FIntPoint(1280, 720), FIntPoint(1600, 900), FIntPoint(1920, 1080) };
 		for (const FIntPoint& Size : Sizes)
 			Window.Add(Pick([Size] { return FString::Printf(TEXT("%d × %d"), Size.X, Size.Y); },
 				[Size](UAntUserSettings& U) { return U.GetFullscreenMode() == EWindowMode::Windowed && U.GetScreenResolution() == Size; },
-				[Size](UAntUserSettings& U) { U.SetFullscreenMode(EWindowMode::Windowed); U.SetScreenResolution(Size); U.MarkTouched(); }));
+				[Size](UAntUserSettings& U) { U.SetFullscreenMode(EWindowMode::Windowed); U.SetScreenResolution(Size); U.MarkWindow(); }));
 
 		static const int32 Fps[] = { 30, 60, 120, 0 };
 		for (const int32 N : Fps)

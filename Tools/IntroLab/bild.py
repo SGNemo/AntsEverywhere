@@ -227,7 +227,7 @@ def glas_mat(name, konst, hell, achse=(1, 0, 0)):
     flug = konst == "WING_HLSL"
     src = open(os.path.join(ROH, "..", "Content", "Python", "ae_materialien_ameisen.py" if flug else "ae_wiese.py"), encoding="utf-8").read()
     code = re.search(konst + r' = r"""(.*?)"""', src, re.S).group(1)
-    code = re.sub(r"\breturn (.*?);", r"vector Base = \1;", code).replace("float3(", "vector(").replace("float3 ", "vector ").replace("saturate(", "sat(").replace("lerp(", "mix(")
+    code = re.sub(r"\breturn (.*?);", r"vector Base = \1;", code).replace("float3(", "vector(").replace("float3 ", "vector ").replace("saturate(", "sat(").replace("lerp(", "mix(").replace("fwidth(", "filterwidth(")
     if konst == "SCHATTEN_HLSL":
         kopf = "float Q = UVW[0]; float L = UVW[1];"
     elif flug:
