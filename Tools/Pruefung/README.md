@@ -13,6 +13,7 @@ main ohne den PR (alt) mit main samt PR (neu).
 | Start im Reagenzglas (`antsim start`) | er fehlschlägt | |
 | SC_-Dateien im Unreal-Modul | eine fehlt oder übrig ist | |
 | Aufbau-Nummer (`VERSION` in ae_aufbau.py) | der PR eine schon vergebene Nummer setzt | Materialien geändert sind, die Nummer aber nicht |
+| Texte Deutsch/Englisch (`Tools/Sprache/pruefen.py`) | Platzhalter eines Paars nicht zusammenpassen | ein sichtbarer Text nur auf Deutsch da ist |
 | Unreal-Probe (`Tools/UeSyntaxCheck`) | SimCore oder Ants/Core neue Meldungen haben | andere Dateien neue Meldungen haben |
 
 Den Bericht zeigt GitHub unter dem PR bei „Checks“ → „Prüfung“ → „Summary“. Ist der Simulationscode unverändert, wird

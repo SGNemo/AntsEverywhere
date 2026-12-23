@@ -70,6 +70,8 @@ public:
 
 	/// Anzeige fürs Bedienfeld (wird in UpdateHabitat zwischengespeichert).
 	FString HabitatText() const { return CachedText; }
+	/// Letzte Meldung vergessen (nach dem Umschalten der Sprache stünde sie noch in der alten).
+	void ClearLastKeeper() { LastKeeper.Empty(); }
 	/// 0..1: Lampe an (1 = Tag).
 	float LampLevel() const { return Day; }
 
