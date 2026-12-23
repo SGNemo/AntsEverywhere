@@ -89,7 +89,7 @@ public:
 		for (int32 i = 0; i < AAntPlayerController::NumSpeeds; i++)
 		{
 			FString L = FString::Printf(TEXT("%g×"), AAntPlayerController::SpeedValue(i));
-			Speeds->AddSlot().AutoWidth()[Button(L, [this, i] { PC->SetSpeed(i); }, [this, i] { return PC.IsValid() && PC->SpeedIndex == i && T() && !T()->bPaused; })];
+			Speeds->AddSlot().AutoWidth()[Button(L, [this, i] { PC->SetSpeed(i); }, [this, i] { return T() && !T()->bPaused && FMath::IsNearlyEqual(T()->TimeScale, AAntPlayerController::SpeedValue(i)); })];
 		}
 		TSharedRef<SHorizontalBox> Sides = SNew(SHorizontalBox);
 		for (int32 s = 0; s < 5; s++)
@@ -308,12 +308,23 @@ AAntCameraPawn* AAntPlayerController::Cam() const { return Cast<AAntCameraPawn>(
 
 void AAntPlayerController::SetSpeed(int32 I)
 {
-	SpeedIndex = I;
 	if (AAntTerrarium* T = Terrarium())
 	{
 		T->TimeScale = SpeedValue(I);
 		T->bPaused = false;
 	}
+}
+
+void AAntPlayerController::ChangeSpeed(int32 D)
+{
+	const AAntTerrarium* T = Terrarium();
+	if (!T || D == 0) return;
+	int32 I = D > 0 ? 0 : NumSpeeds - 1;
+	if (D > 0)
+		while (I < NumSpeeds - 1 && SpeedValue(I) <= T->TimeScale) I++;
+	else
+		while (I > 0 && SpeedValue(I) >= T->TimeScale) I--;
+	SetSpeed(I);
 }
 
 void AAntPlayerController::SetShadows(bool bOn)
