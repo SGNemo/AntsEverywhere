@@ -126,6 +126,27 @@ namespace Deko
 	float MossAt(float fx, float fz) { return AntSim::GroundCover::MossAt(fx, fz); }
 	float GravelAt(float fx, float fz) { return AntSim::GroundCover::GravelAt(fx, fz); }
 
+	void Grains(const std::vector<Inst>& all, std::vector<AntSim::GroundGrain>& out)
+	{
+		// Maße der Formen bei Größe 1 (cm): halbe Breite, halbe Höhe, Mitte über dem Fuß (deko.json, min/max)
+		struct Shape { float half, flat, mid; };
+		static const Shape Kies[] = { { 0.49f, 0.35f, 0.17f }, { 0.47f, 0.33f, 0.16f }, { 0.46f, 0.41f, 0.20f } };
+		static const Shape Krume[] = { { 0.40f, 0.27f, 0.21f }, { 0.45f, 0.32f, 0.17f } };
+		out.clear();
+		for (const Inst& q : all)
+		{
+			if (q.column < 0) continue;
+			const Shape* s = q.mesh >= KiesA && q.mesh <= KiesC ? &Kies[q.mesh - KiesA] : q.mesh == KrumeA || q.mesh == KrumeB ? &Krume[q.mesh - KrumeA] : nullptr;
+			if (!s || (s->mid + s->flat) * q.scale < 0.03f) continue; // niedriger als 0,3 mm merkt eine Ameise nicht
+			AntSim::GroundGrain g;
+			g.up = q.up;
+			g.center = q.pos + q.up * (s->mid * q.scale);
+			g.half = s->half * q.scale; g.flat = s->flat * q.scale;
+			g.column = q.column; g.ground = q.ground; g.bury = q.height;
+			out.push_back(g);
+		}
+	}
+
 	void Build(const AntSim::SimWorld& w, std::vector<Inst>& out)
 	{
 		out.clear();

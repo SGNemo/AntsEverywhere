@@ -173,7 +173,8 @@ namespace AntSim
 
         /// Abstand von p zur nächsten festen Zelle (Kasten-Abstand) im Umkreis von 2 Zellen und die Richtung weg von ihr.
         /// Kein fester Untergrund in Reichweite: dist = 2,5 Zellen, normal = (0,1,0).
-        float Distance(float3 p, float3& normal) const;
+        /// body: Rumpf, Kieskörner zählen geglättet (SoilSdf::Distance).
+        float Distance(float3 p, float3& normal, bool body = false) const;
     };
 
     /// Räumliches Raster für Nachbarsuche der Körper (Zählsortierung, deterministisch).
@@ -215,8 +216,11 @@ namespace AntSim
         static constexpr float PetioleLimit = 0.45f; // rad, ±25°
 
         MotionParams m;
-        float dt = 0;          // simulierte Sekunden seit dem letzten Frame
+        float frameDt = 0;     // simulierte Sekunden seit dem letzten Frame
         float time = 0;        // simulierte Zeit (für Schwingungen)
+        float4 focus;          // Kamera und Umkreis (cm) wie in BodyCollideJob
+        uint step = 0;         // zählt die Bilder
+        byte halfRate = 0;     // 1 = außerhalb des Umkreises nur jedes zweite Bild rechnen
         int mask = 0;
         SoilField field;
         NativeArray<Ant> ants;
@@ -240,7 +244,7 @@ namespace AntSim
         static float3 RotateToward(float3 from, float3 to, float maxAngle);
         static constexpr float Tick = 0.05f;        // s, SimWorld::TickSeconds
         static constexpr float SurfaceRate = 25.0f; // 1/s: so schnell federt der Körper auf seine Höhe über dem Boden (Annahme)
-        float3 Surface(float3 p, float ride, float3& n, float& dist, bool hard = false);
+        float3 Surface(float3 p, float ride, float3& n, float& dist, float dt, bool hard = false);
         static float Hash01(int i);
         /// Zufallszahl ungefähr normalverteilt (Mittel 0, Streuung 1) je Ameise und Frame.
         static float Gauss(int i, uint frame);
@@ -358,7 +362,7 @@ namespace AntSim
         int collect = 1;    // 1 = Nachbarn im Raster suchen, wo das Teil sich bewegt hat (1. Durchlauf), 0 = gemerkte nehmen
         int last = 0;
         float soft = 0.5f;
-        float stackLayer = 0.07f;      // eine Lage übereinander (cm, Körperhöhe einer Arbeiterin ~0,7 mm; Annahme): darüber schieben Ameisen nicht weiter nach oben
+        float stackLayer = 0.2f;       // so hoch über dem Boden (cm) dürfen sie liegen: zwei Hinterleiber dick (je 1 mm), sonst stecken sie ineinander (Annahme)
         SoilField field;
         NativeArray<Ant> ants;
         NativeArray<AntFood> food;
@@ -460,6 +464,7 @@ namespace AntSim
         std::vector<int2> broodOrder; // [nicht speichern]
         MotionParams mp;
         float bodyTime = 0; // [nicht speichern]
+        uint bodyStep = 0;  // [nicht speichern]
         uint seed = 0;
     };
 }
