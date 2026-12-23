@@ -82,12 +82,12 @@ float px = max(length(ddx(q)), length(ddy(q)));                     // cm je Bil
 float dichte = 52.0;
 float3 r = q * dichte + D2 * 31.0;
 RAUSCHEN
-float3 hang = steig * 0.00034 * saturate(1.4 - px / 0.0030) * (1.0 - haar) * (1.0 - auge);
+float3 hang = steig * 0.00016 * saturate(1.4 - px / 0.0030) * (1.0 - haar) * (1.0 - auge);
 
 // Anliegende Behaarung (Pubeszenz): kurze Härchen dicht am Panzer, nach hinten gestrichen (60 x 13 µm Raster), dazu die Facetten der
 // Augen (17 µm). Die Härchen brechen den Glanz in feine Striche auf; ohne sie sieht der Panzer nach glattem Plastik aus.
 float nah = saturate(1.5 - px / lerp(0.0007, 0.0005, auge)) * (1.0 - haar), strich = 0.0;
-float dicht = lerp(0.62, 1.0, saturate(gross * 1.5 - 0.25)) * (1.0 - 0.5 * VR); // stellenweise abgerieben
+float dicht = lerp(0.62, 1.0, saturate(gross * 1.5 - 0.25)) * (1.0 - 0.5 * VR * (1.0 - bein)); // stellenweise abgerieben
 if (nah > 0.01)
 {
     float3 ma = lerp(float3(165.0, 770.0, 770.0), float3(588.0, 588.0, 588.0), auge);
@@ -109,14 +109,16 @@ if (nah > 0.01)
     dicht *= 1.0 - 0.8 * smoothstep(0.35, 0.95, fl.x * fl.x / max(dot(fl, fl), 1e-24)) * (1.0 - VA);
     float w = saturate((0.52 - d1) / 0.40);
     strich = w * w * (3.0 - 2.0 * w) * dicht * (1.0 - auge);
-    float3 rueck = -6.0 * w * (1.0 - w) / 0.40 * g1 * 0.00013 * dicht;
+    float3 rueck = -6.0 * w * (1.0 - w) / 0.40 * g1 * 0.00008 * dicht;
     float3 linse = -2.0 * d1 * g1 * 0.00016;
     hang += nah * lerp(rueck, linse, auge) * ma;
 }
 RELIEF
-// nach Makrofotos: warm schwarzbraun, stellenweise rotbraun durchscheinend; Beine und Fühler bernsteinbraun, an den Rändern heller
+// nach Makrofotos: warm schwarzbraun, stellenweise rotbraun durchscheinend. Beine zweifarbig: VR ist dort die
+// Helligkeit (Tools/AntForm/backen.py), 0 = schwarzbraune Mitte von Schenkel und Schiene, 1 = gelbbraunes Gelenk und Fuß
 float3 body = lerp(float3(0.0105, 0.0066, 0.0044), float3(0.034, 0.0165, 0.0080), saturate(gross * 2.0 - 0.75) * 0.6);
-float3 limb = float3(0.056, 0.0285, 0.0140) * lerp(0.55, 1.25, gross) * (1.0 - 0.25 * VR) * (1.0 + 0.9 * Fr);
+float3 limb = lerp(float3(0.0105, 0.0060, 0.0038), float3(0.034, 0.0180, 0.0085), smoothstep(0.0, 0.42, VR));
+limb = lerp(limb, float3(0.150, 0.084, 0.037), smoothstep(0.30, 1.0, VR)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
 float3 c = lerp(body, limb, VA);
 c = lerp(c, float3(0.070, 0.038, 0.019), VR * VR * VR * 0.5 * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
 c *= 0.85 + 0.3 * D2;                                     // kleine Unterschiede zwischen den Tieren
@@ -135,7 +137,7 @@ c = lerp(c, max(c * 1.4, float3(0.078, 0.057, 0.035) * lerp(1.0, 1.9, VA)), flau
 // Staub in Nähten und Falten, fleckig
 float staub = saturate(VR * 1.2) * saturate(gross * 2.2 - 0.8) * frei * (1.0 - bein);
 c = lerp(c, float3(0.070, 0.054, 0.037), staub * 0.35);
-Rough = lerp(0.22 + 0.36 * gross, 0.16, auge);
+Rough = lerp(0.24 + 0.34 * gross, 0.30, auge);
 Rough = lerp(Rough, 0.50, flaum * nah);
 Rough = lerp(Rough, 0.80, staub);
 Rough = lerp(Rough, 0.62, haar);
