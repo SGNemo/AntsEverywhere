@@ -1027,8 +1027,9 @@ namespace AntVis
         for (int k = 0; k < 3; k++)
             for (int sd = -1; sd <= 1; sd += 2)
             {
+                // Die Läuse sitzen am runden Stängel (Radius ~0,69 Körperlängen): seitlich liegt er 0,13 tiefer als unter dem Bauch
                 float z0 = 0.22f - 0.18f * k, zf = z0 + (k == 0 ? 0.12f : k == 1 ? 0.0f : -0.16f);
-                float3 hip(0.08f * sd, -0.12f, z0), knee(0.34f * sd, 0.02f, (z0 + zf) * 0.5f), foot(0.42f * sd, -0.26f, zf);
+                float3 hip(0.08f * sd, -0.12f, z0), knee(0.34f * sd, -0.02f, (z0 + zf) * 0.5f), foot(0.38f * sd, -0.42f, zf);
                 const float3 ankle = m::lerp(knee, foot, 0.72f);
                 MK_Tube(md, tr, ts, [&](float t) { return m::lerp(hip, knee, t); },
                     [](float t) { float v = (0.016f - 0.004f * t) * m::max(0.6f, MK_Cap(t, 0.10f)); return float2(v, v); }, MK_Mask(0, 0, 0, 0.15f));
