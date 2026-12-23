@@ -388,8 +388,9 @@ namespace AntSim
                     tk.task = (byte)(a.foodKnown != 0 ? Task::Forage : Task::Scout);
                     tk.since = 0.0f;
                 }
-                // Ungewohnte Umgebung: ohne Aufgabe umherlaufen (endet wie jedes ziellose Laufen mit idleStop)
-                if (tk.task == Task::Rest && forage.unrest > 0.01f && a.state == AntState::Rest && !queued && a.rng.NextFloat() < ts.unrestWalk * forage.unrest * checkSec) a.state = AntState::Explore;
+                // Ungewohnte Umgebung: ohne Aufgabe umherlaufen (endet wie jedes ziellose Laufen mit idleStop). Wer in einer Gruppe sitzt,
+                // bleibt: Auch frisch umgesetzte Tiere bilden Ruhehaufen (Depickère 2004)
+                if (tk.task == Task::Rest && forage.unrest > 0.01f && n < 2 && a.state == AntState::Rest && !queued && a.rng.NextFloat() < ts.unrestWalk * forage.unrest * checkSec) a.state = AntState::Explore;
                 // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen, und in der eigenen Zone
                 if (tk.task == Task::Rest && tk.since >= ts.minAwake * lively && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec / HomeFactor(i, a.cell)) tk.asleep = 1;
             }
