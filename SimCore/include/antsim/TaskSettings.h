@@ -12,6 +12,12 @@ namespace AntSim
         float steepness = 2.0f;           // n in Reiz^n / (Reiz^n + Schwelle^n) (Doc: 2 bis 4)
         float thresholdBase = 0.5f;       // Grundwert der Schwelle (Reize 0..1)
         float spread = 0.15f;             // Streuung von Schwelle und Effizienz je Ameise und Aufgabe (10–20 %)
+        float diligence = 1.0f;           // Fleiß, fest je Ameise: alle Schwellen im Nest gemeinsam ÷ exp(±das), Faule schlafen auch länger und sind kürzer wach (Annahme), 0 = aus
+        float nightWake = 0.75f;          // bei Dunkelheit wachen Ruhende so viel seltener auf und sind so viel kürzer wach (Richtung: Sartoris 2025, Zahl ist Annahme), 1 = kein Tagesgang
+        // Unruhe nach dem Einsetzen und nach dem Anstecken eines zweiten Terrariums (Oh 2026: klingt in 2 bis 3 Tagen ab). Stärken sind Annahmen
+        float unrestDays = 1.0f;          // sinkt in so vielen Kolonietagen auf 37 %, 0 = aus
+        float unrestWake = 0.5f;          // so viel öfter wachen Ruhende auf (0,5 = anderthalbmal so oft). Mehr treibt das Graben an: Wache zählen als Gedränge
+        float unrestWalk = 0.02f;         // wache Tiere ohne Aufgabe laufen je s so oft los und erkunden das Nest
         float checkSeconds = 1.0f;        // eine freie Ameise prüft etwa einmal je Sekunde Verhaltenszeit
         float startRate = 0.05f;          // Anfangen je s bei vollem Reiz (× Reiz^n/(Reiz^n+Schwelle^n)); Sammeln/Kundschaften: Raten aus Paket I
         float colonySpread = 0.8f;        // Sammeln/Kundschaften/Läuse/Wasser: Schwelle × exp(Streuung · Zufall je Ameise) – feste Sammlerinnen
@@ -42,6 +48,9 @@ namespace AntSim
         float relayMinutes = 10.0f;       // so lange (min Verhaltenszeit) nach der Heimkehr ruft eine Volle Abnehmerinnen
         float relayEmpty = 0.3f;          // nur wer weniger als diesen Anteil im Kropf hat, nimmt ab; mit mehr trägt sie weiter zur Brut
         float coldCluster = 10.0f;        // unter dieser Temperatur (°C) keine Aufgaben: Traube in der Tiefe
+        // Hitze: 30 und 35 °C überstehen Arbeiterinnen eine Stunde ohne Tote, bei 40 °C sterben die ersten nach 10 min (da Silva 2026)
+        float fleeHeat = 35.0f;           // darüber lässt sie alles liegen und läuft dorthin, wo es kühler ist (Annahme zwischen 35 und 40), 0 = aus
+        float fleePull = 4.0f;            // wie straff sie das tut, voll ab 3 °C darüber (Annahme)
         // Sammeln/Kundschaften als Anteil der Kolonie (bis Paket I seine Reize liefert)
         float forageShare = 0.08f;        // satte Kolonie: so viele Arbeiterinnen draußen suchen/sammeln
         float forageHunger = 0.25f;       // ... plus so viel × Hunger der Kolonie
@@ -49,6 +58,8 @@ namespace AntSim
         // Ruhe in Gruppen (Depickère 2004, Cassill 2009)
         float leaveInner = 0.01f;          // Ruhegruppe verlassen je s, Innendienst: geteilt durch (1 + Nachbarinnen)
         float leaveForager = 0.03f;       // ... Sammlerinnen
+        float napSeconds = 90.0f;         // so lange dauert ein Nickerchen, wenn sie nicht vorher aufsteht. Gemessen kommen damit 75 s heraus (Feuerameise: gut 1 min, rund 250 am Tag, zusammen 4,8 h)
+        float napGap = 75.0f;             // ... dazwischen sitzt sie so lange still in der Gruppe, ohne zu schlafen
         float sleepRate = 0.03f;          // einschlafen je s (wach und ohne Aufgabe), mal (1 + Nachbarinnen)
         float minAwake = 150.0f;          // nach dem Aufwachen (oder einer Aufgabe) so viele s wach, bevor sie wieder einschlafen kann
         float queenSleep = 360.0f;        // Schlaf der Königin: Nickerchen von im Mittel 6 min (Cassill 2009) ...

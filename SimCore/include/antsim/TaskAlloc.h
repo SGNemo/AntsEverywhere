@@ -52,7 +52,7 @@ namespace AntSim
     struct AntTask
     {
         byte task = Task::Rest;
-        byte asleep = 0;       // 1 = schläft in der Ruhegruppe (Fühler angelegt, nicht ansprechbar)
+        byte asleep = 0;       // 0 = wach, 1 = Nickerchen in der Ruhegruppe (Fühler angelegt), 2 = sitzt zwischen zwei Nickerchen still, aber wach
         ushort zone = 0;       // Zone, in der die Aufgabe begann (Grabstelle)
         float since = 0.0f;    // Sekunden in der jetzigen Aufgabe
         float outT = 1e9f;     // Kolonie-Sekunden seit sie zuletzt draußen suchte/sammelte (Rolle Sammlerin fürs Ruhen)
@@ -107,8 +107,8 @@ namespace AntSim
         }
 
         /// Was tut sie gerade wirklich (Anzeige, Zähler)? Aufträge (Läuse bewachen, Abfall, Wache) und getragene Lasten zählen
-        /// als ihre Aufgabe, auch wenn sie nicht über eine Reizschwelle vergeben wurden.
-        ANTSIM_API byte Doing(const Ant& a, const AntTask& tk, const AntOrder* order, const ForagerMind* mind, const NativeArray<ForageSource>& sources);
+        /// als ihre Aufgabe (foodRole = AntFood::role: Nestgenossin putzen), auch wenn sie nicht über eine Reizschwelle vergeben wurden.
+        ANTSIM_API byte Doing(const Ant& a, const AntTask& tk, const AntOrder* order, const ForagerMind* mind, const NativeArray<ForageSource>& sources, byte foodRole = 0);
 
         /// Altersfaktor der Schwelle (Doc: Brutpflege 0,5 beim Schlupf → 2 mit 80 Tagen, Außenarbeit umgekehrt;
         /// Graben: Junge selten (19 %), Alte oft (82 %)).
@@ -135,11 +135,21 @@ namespace AntSim
             return (float)(h % 2001u) / 1000.0f - 1.0f;
         }
 
+        /// Fleiß: ein fester Faktor je Ameise, gleich für alle Aufgaben im Nest (über 1 = fleißig). Im Mittel der Kolonie 1, sonst wären
+        /// insgesamt mehr Tiere wach, und die zählen als Gedränge und treiben das Graben an.
+        inline float Diligence(const TaskSettings& s, uint seed, int i)
+        {
+            const float d = s.diligence;
+            return d > 0.01f ? math::exp(d * Noise(seed, i, 0, 0xF1E1u)) * 2.0f * d / (math::exp(d) - math::exp(-d)) : 1.0f;
+        }
+
         inline float Threshold(const TaskSettings& s, uint seed, int i, int t, float ageDays, float size)
         {
             float th = s.thresholdBase * (1.0f + s.spread * Noise(seed, i, t, 0x7A5Bu)) * AgeFactor(s, t, ageDays);
             // Draußen-Arbeit: eine feste Neigung je Ameise (gleich für alle Außenaufgaben), breit gestreut
             if (ColonyTask(t)) th *= math::exp(s.colonySpread * Noise(seed, i, 0, 0x0D7Fu));
+            // Graben ausgenommen: Seine Menge ist an den Studien eingestellt und hängt an der Streuung der Schwelle
+            else if (t != Task::Dig) th /= Diligence(s, seed, i);
             float sz = size > 0.0f ? size : 1.0f;
             // Größere bleiben eher im Nest (Ulrich 2021), kleinere gehen eher hinaus
             if (OutsideTask(t)) th *= 1.0f + s.sizeEffect * (sz - 1.0f);

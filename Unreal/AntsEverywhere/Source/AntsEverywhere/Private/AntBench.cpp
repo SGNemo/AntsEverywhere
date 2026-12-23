@@ -160,7 +160,8 @@ void UAntBenchSubsystem::Begin(AAntTerrarium* T)
 	T->NestNumber = 4242;    // immer dasselbe Nest
 	T->bPaused = false;
 	T->bXRay = false;
-	T->Restart();
+	T->Restart();            // speichert vorher die Kolonie des Spielers
+	T->bKeepColony = false;  // das Mess-Nest nicht
 
 	const FVector Size = T->BlockSize();
 	FrontCenter = T->BlockCenter() - FVector(Size.X * 0.5f, 0.f, Size.Z * 0.15f);

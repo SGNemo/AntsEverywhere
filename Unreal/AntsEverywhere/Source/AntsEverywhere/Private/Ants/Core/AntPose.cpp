@@ -1118,7 +1118,7 @@ namespace AntVis
             look.shaking = w.Alarm.Shake.Length() > i && w.Alarm.Shake[i] > 0.0f;
             if (w.Bio.Length() > i) look.alarm = m::saturate((w.Bio[i].excite - 0.3f) * 2.0f);
             // Schlaf (Aufgabenwahl, TaskState.asleep): Fühler angelegt, still; Königin hält ~90 Nickerchen am Tag
-            if (w.Ants.TaskState.Length() > i && w.Ants.TaskState[i].asleep != 0) look.asleep = true;
+            if (w.Ants.TaskState.Length() > i && w.Ants.TaskState[i].asleep == 1) look.asleep = true;
             // Trinken an der Wasserschale (Ernährung: role Drink, partner 3 = Wasserschale): klarer Tropfen am Mund
             const auto& foodState = w.Motion.Food.Food;
             if (foodState.Length() > i && foodState[i].role == AntSim::FoodRole::Drink && foodState[i].partner == 3) look.drinkWater = true;

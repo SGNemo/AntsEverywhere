@@ -32,18 +32,19 @@ namespace AntSim
 
     void BodyLifeJob::Execute(int i)
     {
-        AntBody b = bodies[i];
+        AntBody& b = bodies[i];
         if (ants[i].state == AntState::Unborn || b.init == 0) return;
         const float s = b.scale > 0.0f ? b.scale : 1.0f;
         const uint key = (uint)i * 64u;
         const bool queen = ants[i].state == AntState::Queen;
-        const bool asleep = tasks.IsCreated() && i < tasks.Length() && tasks[i].asleep != 0;
+        const bool asleep = tasks.IsCreated() && i < tasks.Length() && tasks[i].asleep == 1;
         const bool social = b.act != FoodRole::None;
         const float go = math::saturate(b.speed / (0.5f * s));
 
         // Wach oder schlafend, langsam wechselnd
         const float calmTo = asleep ? 0.0f : 1.0f;
         b.awake += (calmTo - b.awake) * (1.0f - math::exp(-1.5f * dt));
+        if (focus.w > 0.0f && math::distancesq(b.thorax, focus.xyz()) > focus.w * focus.w) return;
         const float vigor = AntLife::Vigor(i, time);
         const float idle = (1.0f - go) * (0.06f + 0.94f * b.awake) * vigor * (social ? 0.4f : 1.0f) * (queen ? 0.6f : 1.0f);
 
@@ -73,7 +74,6 @@ namespace AntSim
         b.head += b.swayH;
         b.gaster += b.swayG;
         b.swayed = 1;
-        bodies[i] = b;
     }
 
     void BodyLifeJob::Remove(AntBody& b)

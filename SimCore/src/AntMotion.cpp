@@ -25,6 +25,8 @@ namespace AntSim
         p.tempMin = s->tempMin;
         p.tempMax = math::max(s->tempMin, s->tempMax);
         p.wallSpeed = math::clamp(s->wallSpeed, 0.1f, 1.0f);
+        p.slopeSpeed = math::clamp(s->slopeSpeed, 0.1f, 1.0f);
+        p.tapTime = math::max(0.0f, s->tapTime);
         p.walkBout = math::max(0.05f, s->walkBout);
         p.stopTime = math::max(0.0f, s->stopTime);
         p.groomShare = math::saturate(s->groomShare);
@@ -118,7 +120,7 @@ namespace AntSim
         g.onTrail = (byte)(onTrail ? 1 : 0);
         bool searching = !carry && !rest && !onTrail && (outside || a.state == AntState::Forage);
 
-        float bout = m.walkBout, pause = m.stopTime, pauseSigma = 0.8f;
+        float bout = m.walkBout, pause = m.stopTime, pauseSigma = 1.1f; // wenige lange Pausen: Mittel 1,3 s bei Median 0,7 s
         if (carry) bout *= m.carryFocus;
         if (rest) { bout /= m.restSlow; pause = m.restPause; pauseSigma = 1.5f; } // Ruhende: lange Pausen mit langem Schwanz
         if (searching) { bout = math::min(bout, 1.7f); pause = math::min(pause, 0.4f); }
@@ -191,12 +193,11 @@ namespace AntSim
         // Wärme: Ameisen sind wechselwarm, das Tempo steigt um tempQ10 je +10 °C (Studien-Dokument)
         if (m.tempSpeed != 0 && world != nullptr && v > 0.0f)
             v *= MotionParams::TempFactor(m, world->Habitat.TemperatureAt(*world, a.cell));
-        // Wand und Decke: etwas langsamer als waagrecht (Oecophylla ~75 %)
-        if (v > 0.0f && cells.Length() > 0 && m.wallSpeed < 1.0f)
-        {
-            int3 below = a.cell + int3(0, -1, 0);
-            if (grid.InBounds(below) && cells[grid.Index(below)] == CellType::Air) v *= m.wallSpeed;
-        }
+        // Steigung, Wand und Decke bremsen (Encounter.h, Slope)
+        if (v > 0.0f && cells.Length() > 0) v *= Slope::Factor(grid, cells, heightMap, a.cell, outside, m.slopeSpeed, m.wallSpeed);
+        // Begegnung auf der Straße: beide stehen kurz, danach läuft sie wieder an
+        g.tap = (byte)(tap != nullptr && tap[i] > 0.0f && g.mode == GaitMode::Walk ? 1 : 0);
+        if (g.tap != 0) { v = 0.0f; g.ramp = 0.0f; }
 
         if (world != nullptr && world->Year.On && i < world->Year.Torpid.Length() && world->Year.Torpid[i] > 0.0f) v = 0.0f; // Kälte- oder Hitzestarre
         g.speed = v;
@@ -379,9 +380,16 @@ namespace AntSim
                     if (pj >= 0 && pj < prev.Length() && prev[pj].init != 0) target = prev[pj].head; else b.act = FoodRole::None;
                     break;
                 case FoodRole::Groomer:
-                    // putzt die Nachbarin langsam von vorne nach hinten ab
+                    // leckt die Nachbarin Stelle für Stelle ab: mal vorn, mal hinten, mal links, mal rechts, ohne festes Muster
+                    // (Putzen kann Minuten dauern, ein fester Takt fiele auf)
                     if (pj >= 0 && pj < prev.Length() && prev[pj].init != 0)
-                        target = math::lerp(prev[pj].head, prev[pj].gaster, 0.5f + 0.5f * math::sin(time * 0.5f + Hash01(i) * 6.0f));
+                    {
+                        const AntBody& q = prev[pj];
+                        const uint gk = (uint)i * 64u;
+                        const float3 across = math::normalizesafe(math::cross(q.up, q.head - q.gaster), float3(1, 0, 0));
+                        target = math::lerp(q.head, q.gaster, math::saturate(0.45f + 0.8f * AntLife::Drift(time * 0.16f, gk + 20u)))
+                               + across * (0.04f * s * AntLife::Drift(time * 0.23f, gk + 21u));
+                    }
                     else b.act = FoodRole::None;
                     break;
                 case FoodRole::FeedLarva:
@@ -457,7 +465,7 @@ namespace AntSim
             float3 toC = target - b.thorax;
             neckTarget = math::atan2(math::dot(toC, side), math::dot(toC, heading));
         }
-        else if ((g.mode == GaitMode::Meet || b.meetT > 0.0f) && b.contactDist < 0.5f)
+        else if ((g.mode == GaitMode::Meet || g.tap != 0 || b.meetT > 0.0f) && b.contactDist < 0.5f)
         {
             float3 toC = b.contact - b.thorax;
             neckTarget = math::atan2(math::dot(toC, side), math::dot(toC, heading));
@@ -468,8 +476,14 @@ namespace AntSim
         float pitch = g.mode == GaitMode::Groom ? -0.35f : carry ? 0.2f : 0.05f;
         if (b.act == FoodRole::Drink || b.act == FoodRole::FeedLarva) pitch = -0.4f;      // Kopf zum Tropfen / zur Larve gesenkt
         else if (b.act == FoodRole::Receiver) pitch = 0.12f;                              // Bettlerin hebt den Kopf leicht
-        else if (b.act == FoodRole::Groomer) pitch = -0.15f;
-        else if (b.act == FoodRole::Groomed) pitch = -0.2f;                               // wird geputzt: Kopf gesenkt, hält still
+        else if (b.act == FoodRole::Groomer)
+        {
+            // Lecken: kleine Kopfstöße in Schüben, dazwischen ruhig
+            const uint gk = (uint)i * 64u;
+            const float lick = math::saturate(0.3f + 1.4f * AntLife::Drift(time * 0.35f, gk + 22u));
+            pitch = -0.15f + 0.07f * lick * math::sin(time * 13.0f + 2.0f * AntLife::Drift(time * 0.6f, gk + 23u)) + 0.08f * AntLife::Drift(time * 0.4f, gk + 24u);
+        }
+        else if (b.act == FoodRole::Groomed) pitch = -0.2f + 0.1f * AntLife::Drift(time * 0.2f, (uint)i * 64u + 25u);                               // wird geputzt: Kopf gesenkt, hält still
         else if (b.hungry != 0 && !walking) pitch += 0.12f;                              // Hungrige heben den Kopf (Betteln)
         float3 headDir = math::normalizesafe(heading * math::cos(b.neck) + side * math::sin(b.neck), heading);
         headDir = math::normalizesafe(headDir * math::cos(pitch) + up * math::sin(pitch), headDir);
@@ -491,6 +505,14 @@ namespace AntSim
         float3 nT, nH, nG;
         float distT, unusedH, unusedG;
         b.thorax = Surface(b.thorax, ride, nT, distT);
+        // Das Feld reicht nur etwa 1 mm weit. Steht ihre Zelle eine Stufe über der sichtbaren Fläche, schwebte sie dort:
+        // unter den Füßen nachsehen und absinken (im Haufen nicht, da liegt sie auf anderen)
+        if (distT >= 2.4f * field.grid.cell && b.contactDist > 0.3f * s)
+        {
+            float3 nb;
+            const float under = field.Distance(b.thorax - b.up * field.grid.cell, nb);
+            if (under < 2.0f * field.grid.cell) b.thorax -= b.up * math::min(math::max(0.0f, under + field.grid.cell - ride), 15.0f * dt * field.grid.cell);
+        }
         b.head = Surface(b.head, ride * 1.3f, nH, unusedH, true); // vorne leicht angehoben (Formica ~20°)
         // Der Kopf wird jedes Bild neu aus der Laufrichtung gesetzt: seine Richtung läuft weich nach
         b.head = b.thorax + math::normalizesafe(math::lerp(headWas, math::normalizesafe(b.head - b.thorax, headDir), 1.0f - math::exp(-20.0f * dt)), headDir) * dHT;
@@ -535,6 +557,7 @@ namespace AntSim
 
         // ---- Fühler-Kontakt: kommen sich zwei Köpfe entgegen, betrillern sich beide kurz (beide sehen sich) ----
         b.meetT -= dt;
+        if (g.tap != 0) b.meetT = math::max(b.meetT, 0.1f);
         if (b.meetT < -2.0f && b.contactDist < 0.15f * s && b.contactFacing < -0.3f && Hash01(i * 977 + (int)(time * 2.0f)) < 0.5f)
             b.meetT = 0.5f + Hash01(i * 31 + (int)time) * 1.0f;
         if (social) { b.contact = target; b.contactDist = math::distance(b.head, target); b.meetT = 0.0f; }
@@ -845,11 +868,13 @@ namespace AntSim
 
     void BodySettleJob::Execute(int i)
     {
-        AntBody b = bodies[i];
-        AntBody o = prev[i];
-        BodyLifeJob::Remove(o);
         const Ant& a = ants[i];
-        if (a.state == AntState::Unborn || b.init == 0 || o.init == 0) return;
+        AntBody& b = bodies[i]; // ohne Kopie: der Körper ist groß, die meisten Tiere brauchen hier nichts
+        const AntBody& was = prev[i];
+        if (a.state == AntState::Unborn || b.init == 0 || was.init == 0) return;
+        if (focus.w > 0.0f && math::distancesq(b.thorax, focus.xyz()) > focus.w * focus.w) return;
+        struct { float3 head, thorax, gaster; } o = { was.head, was.thorax, was.gaster };
+        if (was.swayed != 0) { o.head -= was.swayH; o.thorax -= was.swayT; o.gaster -= was.swayG; }
         float3 step = b.thorax - o.thorax;
         if (math::lengthsq(step) > Jump * Jump) return;
         if (math::lengthsq(step) + math::distancesq(b.head, o.head) + math::distancesq(b.gaster, o.gaster) < 1e-10f) return;
@@ -859,6 +884,7 @@ namespace AntSim
         float f = 1.0f - math::exp(-(moves ? RateMoving : Rate) * dt);
         // Wer läuft oder an die Partnerin heranrückt, kommt voran wie gewollt; nur zur Seite, hoch und zurück geht es träge
         float3 ahead = moves ? b.heading * math::max(0.0f, math::dot(step, b.heading)) : float3::zero();
+        const float3 cH = b.head, cT = b.thorax, cG = b.gaster; // aus der Kollision: steckt nirgends
         b.thorax = o.thorax + ahead + (step - ahead) * f;
         float3 h1 = math::normalizesafe(b.head - (o.thorax + step), b.heading), h0 = math::normalizesafe(o.head - o.thorax, h1);
         float3 g1 = math::normalizesafe(b.gaster - (o.thorax + step), -b.heading), g0 = math::normalizesafe(o.gaster - o.thorax, g1);
@@ -870,7 +896,8 @@ namespace AntSim
         b.head = b.thorax + math::normalizesafe(math::lerp(h0, h1, f), h1) * lH;
         b.gaster = b.thorax + math::normalizesafe(math::lerp(g0, g1, f), g1) * lG;
 
-        // Nie im Sand stehen bleiben (wie am Ende der Kollision)
+        // Nie im Sand stehen bleiben (wie am Ende der Kollision); kaum verschoben: nichts zu prüfen
+        if (math::max(math::distancesq(b.thorax, cT), math::max(math::distancesq(b.head, cH), math::distancesq(b.gaster, cG))) < Near * Near) return;
         bool queen = a.state == AntState::Queen;
         BodyCollideJob soil;
         soil.field = field;
@@ -881,7 +908,6 @@ namespace AntSim
         BodyParts::Of(b, queen, P);
         b.head += soil.SoilPush(P[0], n);
         b.gaster += soil.SoilPush(P[2], n) * (queen ? AntShape::ThoraxToGaster / 0.262f : 1.0f);
-        bodies[i] = b;
     }
 
     void BodyCollideJob::Execute(int i)
@@ -1141,6 +1167,7 @@ namespace AntSim
         else { ownSettings = std::make_shared<MotionSettings>(); Settings = ownSettings.get(); }
         mp = MotionParams::From(Settings);
         this->seed = seed;
+        Taps = Encounters();
         Gait = NativeArray<AntGait>(antCount);
         Speed = NativeArray<float>(antCount);
         for (int i = 0; i < antCount; i++)
@@ -1190,6 +1217,11 @@ namespace AntSim
         job.starveSlow = Food.Settings != nullptr && Food.Settings->enabled ? math::saturate(Food.Settings->starveSlow) : 0.0f;
         job.world = colony->World;
         job.cells = soil->Cells;
+        if (mp.enabled != 0)
+        {
+            Taps.Tick(dt, mp.tapTime, soil->Grid, colony->CrowdGrid, colony->Ants, Gait, Food.Food, soil->Cells, soil->HeightMap, soil->InitialHeight, seed);
+            job.tap = Taps.Hold.data();
+        }
         job.gait = Gait;
         job.speed = Speed;
         ScheduleParallel(job, Gait.Length(), 64, "GaitTickJob");
@@ -1413,6 +1445,7 @@ namespace AntSim
 
         BodySettleJob sj;
         sj.dt = dt;
+        sj.focus = float4(CollideFocus, math::max(0.0f, CollideRadius));
         sj.field = job.field;
         sj.ants = colony->Ants;
         sj.gait = Gait;
@@ -1422,6 +1455,7 @@ namespace AntSim
 
         BodyLifeJob life;
         life.dt = dt;
+        life.focus = sj.focus;
         life.time = bodyTime;
         life.ants = colony->Ants;
         life.tasks = colony->TaskState;
