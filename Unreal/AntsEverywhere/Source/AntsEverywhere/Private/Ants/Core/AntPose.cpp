@@ -525,7 +525,49 @@ namespace AntVis
         return moved;
     }
 
+    /// Körperzittern: Lasius zittert auf der Stelle mit dem ganzen Körper, wenn sie Pilzsporen bemerkt (Alarm::Shake).
+    /// ANNAHME: Ausschlag (0,06 mm) und Takt (rund 9 je Sekunde) sind geschätzt, die Quelle nennt keine Zahlen.
+    static float3 AP_Shake(PoseFrame& f, const AntLook& a)
+    {
+        auto it = f.shake.find(a.id);
+        if (it == f.shake.end())
+        {
+            if (!a.shaking || f.time <= 0.0f) return float3(0, 0, 0);
+            it = f.shake.emplace(a.id, 0.0f).first;
+        }
+        it->second = m::lerp(a.shaking ? 1.0f : 0.0f, it->second, std::exp(-f.dt * 12.0f));
+        const float k = it->second;
+        if (!a.shaking && k < 0.02f) { f.shake.erase(it); return float3(0, 0, 0); }
+        const AntSim::AntBody& b = *a.body;
+        const float3 fwd = m::normalizesafe(b.head - b.gaster, float3(0, 0, 1)), side = m::normalizesafe(m::cross(b.up, fwd), float3(1, 0, 0));
+        // kein reiner Sinus: Takt und Richtung schwanken, und jede Ameise zittert anders
+        const float w = 6.283f * (f.time * 9.0f + 0.35f * AP_Drift(f.time * 3.0f, a.id, 0xC5)) + 6.283f * AP_Hash01(a.id, 0xC6);
+        return (fwd * std::sin(w) + side * (0.45f * std::sin(w * 1.37f + 1.0f))) * (0.006f * m::max(b.scale, 0.5f) * k * (0.8f + 0.2f * AP_Drift(f.time * 4.0f, a.id, 0xC7)));
+    }
+
+    static void AP_AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps);
+
     void AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps)
+    {
+        const float3 d = AP_Shake(f, a);
+        if (m::lengthsq(d) == 0.0f) { AP_AddAnt(f, a, ps); return; }
+        using AntSim::RigLayout;
+        AntSim::AntBody b = *a.body;
+        b.head = b.head + d; b.thorax = b.thorax + d; b.gaster = b.gaster - d * 0.4f; // der Hinterleib schwingt gegen
+        AntLook look = a;
+        look.body = &b;
+        float3 j[RigLayout::JointsPerAnt];
+        if (a.joints != nullptr)
+        {
+            // die Füße bleiben stehen, Hüften und Fühler gehen mit dem Körper, die Knie halb
+            for (int k = 0; k < RigLayout::JointsPerAnt; k++)
+                j[k] = a.joints[k] + d * (k >= RigLayout::Legs * 3 || k % 3 == 0 ? 1.0f : k % 3 == 1 ? 0.5f : 0.0f);
+            look.joints = j;
+        }
+        AP_AddAnt(f, look, ps);
+    }
+
+    static void AP_AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps)
     {
         f.Own(0x10000000u + a.id);
         using AntSim::RigLayout;
@@ -1073,6 +1115,7 @@ namespace AntVis
                 if (co.state != AntSim::Corpse::None && co.carrier == i) look.carryCorpseSize = co.size > 0.0f ? co.size : 1.0f;
             }
             // Erregung (AntBio::excite, Alarm/Rekrutierung): erst ab 0,3 sichtbar, voll ab 0,8
+            look.shaking = w.Alarm.Shake.Length() > i && w.Alarm.Shake[i] > 0.0f;
             if (w.Bio.Length() > i) look.alarm = m::saturate((w.Bio[i].excite - 0.3f) * 2.0f);
             // Schlaf (Aufgabenwahl, TaskState.asleep): Fühler angelegt, still; Königin hält ~90 Nickerchen am Tag
             if (w.Ants.TaskState.Length() > i && w.Ants.TaskState[i].asleep != 0) look.asleep = true;
