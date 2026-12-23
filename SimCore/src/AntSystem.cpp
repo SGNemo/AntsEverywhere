@@ -548,6 +548,7 @@ namespace AntSim
         if (World->Habitat.On) w.liquid = World->Habitat.Liquid;
         w.fields[OrderField::Out] = DistOut; w.fields[OrderField::Rest] = DistRest; w.fields[OrderField::BroodRoom] = DistBrood;
         w.fields[OrderField::Toilet] = World->Hygiene.DistToilet; w.fields[OrderField::Safe] = World->Alarm.DistSafe;
+        w.fields[OrderField::Strewn] = World->Year.DistStrewn;
         return w;
     }
 

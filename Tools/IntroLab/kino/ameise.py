@@ -164,7 +164,7 @@ BODY, AUGE, OCEL, BEIN = (0, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)
 # ------------------------------------------------------------------ Kopf
 def kopf(art):
     s = Netz()
-    m = {"k": 1.0, "a": 1.05, "m": 0.62}[art]       # Königin, Arbeiterin, Männchen: Größe
+    m = {"k": .92, "a": 1.05, "m": 0.62}[art]       # Königin, Arbeiterin, Männchen: Größe
     B = [(-.047, 0), (-.044, .022), (-.038, .0345), (-.026, .0415), (-.010, .0425), (.006, .0405), (.020, .0365), (.031, .0315), (.039, .025), (.045, .015), (.048, 0)]
     if art == "m":
         B = [(-.047, 0), (-.042, .024), (-.030, .037), (-.010, .041), (.006, .036), (.020, .029), (.031, .024), (.039, .018), (.045, .010), (.048, 0)]
@@ -223,7 +223,7 @@ def kopf(art):
             C = np.stack([sd * (x0 + .006 * t * w), -.0125 - .010 * np.sin(t * 2.4), .036 - L * t + .006 * np.sin(t * 3)], 1)
             s.rohr(C, r * (.75 + .35 * np.abs(np.sin(t * np.pi * 5)) ** .5) * np.clip((1 - t) * 14, 0, 1) ** .5, 10, BEIN)
     s.fertig()
-    s.haare(5200, .0036, .13, .00013, wo=lambda p, n, c: (c[:, 1] + c[:, 2] + c[:, 3] < .5) * 1., richtung=(0, 0, -1), saat=3)
+    s.haare(2600, .0036, .10, .000085, wo=lambda p, n, c: (c[:, 1] + c[:, 2] + c[:, 3] < .5) * 1., richtung=(0, 0, -1), saat=3)
     s.haare(150, .0115, .95, .00025, wo=lambda p, n, c: (c[:, 1:].sum(1) < .5) * step(.0, .012, p[:, 1]), saat=4, biegen=.5)
     s.haare(60, .013, .75, .00024, wo=lambda p, n, c: (c[:, 1:].sum(1) < .5) * step(.036, .043, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=-.2)
     s.haare(60, .009, .9, .00023, wo=lambda p, n, c: (c[:, 1:].sum(1) < .5) * step(-.006, -.014, p[:, 1]), saat=6)
@@ -293,13 +293,14 @@ def brust(art):
             scut = smax(scut, y - .0505 - .10 * (z - .01), .010)           # Rückenschild oben abgeflacht
             seite = ell(P, (0, .006, .004), (.0385, .0280, .0430))
             unten = ell(P, (0, -.006, .006), (.0260, .0150, .0400))
-            schild = ell(P, (0, .0290, -.0400), (.0235, .0195, .0170), rotx(-.15))
-            prop = ell(P, (0, .008, -.054), (.0300, .0275, .0290), rotx(-.55))
+            schild = ell(P, (0, .0290, -.0400), (.0290, .0195, .0190), rotx(-.15))
+            prop = ell(P, (0, .008, -.054), (.0335, .0290, .0310), rotx(-.55))
             d = smin(smin(pro, hals, .008), seite, .004)
             d = smin(d, unten, .008)
             d = smin(d, scut, .0022)
-            d = smin(d, prop, .0040)
-            d = smin(d, schild, .0016)
+            d = smin(d, prop, .0085)
+            d = smin(d, ell(P, (0, .0170, -.0240), (.0365, .0255, .0370)), .0075)
+            d = smin(d, schild, .0030)
             # Nähte: Mittellinie und Seitenlinien des Rückenschilds, Naht vor dem Schildchen, Seitenplatten
             ob = step(.034, .042, y)
             d = d + ob * (.0006 * g(ax, .0007) * step(.010, .025, z) + .0007 * g(ax - .0165 - .05 * z, .0008) * step(.028, .0, z) * step(-.028, -.018, z))
@@ -333,9 +334,12 @@ def brust(art):
             s.feld(d - .008, d + .008, .0005, lambda P: ell(P, d, (.0050, .0044, .0046)), (.25, 0, 0, .8))
     s.fertig()
     lm = .0047
-    s.haare(8500 if art != "a" else 4500, .0038, .13, .00013, wo=lambda p, n, c: (c[:, 3] < .7) * 1., saat=11)
+    s.haare(4500 if art != "a" else 2600, .0038, .10, .000085, wo=lambda p, n, c: (c[:, 3] < .7) * 1., saat=11)
     s.haare(260 if art != "a" else 90, .0125, 1.0, .00025, wo=lambda p, n, c: (c[:, 3] < .3) * step(.018, .034, p[:, 1]), saat=12, biegen=.55)
     s.haare(90, .008, .8, .00016, wo=lambda p, n, c: (c[:, 3] > .3) * 1., saat=13, richtung=(0, -1, 0))
+    if art == "k":                                  # der Rücken der Königin ist breiter als ihr Kopf: darin sitzen die Flugmuskeln
+        q = lambda p: p * np.stack([1 + .20 * step(-.006, .014, p[..., 1]), 1 + .10 * step(0, .02, p[..., 1]), 0 * p[..., 0] + 1], -1)
+        s.v = q(s.v); s.haar = [(q(h), w) for h, w in s.haar]
     if art == "m":
         s.v = s.v * k; s.haar = [(h * k, w * .85) for h, w in s.haar]
     return s
@@ -384,8 +388,8 @@ def hinterleib(art, dehnung=0.0):
     for i, k in enumerate(kanten):
         kk = k + .010 * np.cos(2 * A) + .014 * np.minimum(sa, 0) + .0014 * np.sin(A * 9 + i) - .0008 * np.sin(A * 23)
         u = T - kk
-        stufe += np.where(u < 0, 1, 0) * .0021 * np.exp(u / .050) - np.where(u >= 0, 1, 0) * .0021 * np.exp(-u / .018)
-        rand = np.maximum(rand, np.where(u < 0, np.exp(u / .0065), np.exp(-u / .010) * .9))
+        stufe += np.where(u < 0, 1, 0) * .0034 * np.exp(u / .055) - np.where(u >= 0, 1, 0) * .0034 * np.exp(-u / .012)
+        rand = np.maximum(rand, np.where(u < 0, np.exp(u / .0034), np.exp(-u / .0050) * .85))
     e = 2.12
     sp = lambda v: np.sign(v) * np.abs(v) ** (2 / e)
     X = W * F * sp(ca)
@@ -420,7 +424,7 @@ def hinterleib(art, dehnung=0.0):
     s.add(vv, nn, f, mk.reshape(-1, 4))
     s.fertig()
     glatt = lambda p, n, c: np.where(c[:, 0] > .55, .1, 1)
-    s.haare({"k": 21000, "a": 10000, "m": 6000}[art], .0044, .12, .00013, wo=glatt, saat=31)
+    s.haare({"k": 13000, "a": 6500, "m": 4000}[art], .0044, .09, .000085, wo=glatt, saat=31)
     s.haare({"k": 420, "a": 210, "m": 90}[art], .0135, .85, .00026, wo=lambda p, n, c: np.where(c[:, 0] > .25, 1, .22) * np.where(p[:, 1] > -.02, 1, .5), saat=32, biegen=.6)
     s.haare(46, .0085, .5, .00023, wo=lambda p, n, c: step(z1 + .010, z1 + .003, p[:, 2]), saat=33)
     return s
@@ -430,10 +434,10 @@ def hinterleib(art, dehnung=0.0):
 def schenkel(verh):
     """verh = Länge / Dicke des Teils"""
     s = Netz(); t = np.linspace(0, 1, 90)
-    r = prof(t, [(0, .30), (.03, .46), (.10, .60), (.30, .80), (.50, .82), (.75, .66), (.93, .52), (.98, .50), (1, .28)])
+    r = prof(t, [(0, .30), (.03, .46), (.10, .56), (.28, .82), (.46, .84), (.72, .58), (.90, .40), (.98, .40), (1, .24)])
     c = np.stack([0 * t, .55 * np.sin(np.pi * t) * .5, t * verh], 1)
     s.rohr(c, np.stack([r * .88, r], 1), 28, BEIN)
-    _knopf(s, (0, 0, verh), .50)
+    _knopf(s, (0, 0, verh), .42)
     s.fertig()
     s.haare(620, .42, .22, .009, saat=41, richtung=(0, 0, 1))
     s.haare(26, 1.0, .9, .016, saat=42, richtung=(0, 0, 1))
@@ -447,7 +451,7 @@ def _knopf(s, c, r, m=(.30, 0, 0, 1)):
 
 def schiene(verh):
     s = Netz(); t = np.linspace(0, 1, 90)
-    r = prof(t, [(0, .34), (.03, .46), (.08, .40), (.30, .50), (.60, .60), (.85, .62), (.97, .60), (1, .34)])
+    r = prof(t, [(0, .28), (.03, .38), (.08, .31), (.30, .40), (.60, .50), (.85, .54), (.97, .52), (1, .30)])
     c = np.stack([0 * t, .5 * np.sin(np.pi * t) * .45, t * verh], 1)
     s.rohr(c, np.stack([r * .85, r], 1), 26, BEIN)
     for x in (-.18, .22):                       # Sporn

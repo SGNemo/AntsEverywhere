@@ -35,6 +35,7 @@ namespace AntSim
         static constexpr byte Linger = 19;   // Sammlerin bleibt noch draußen, weil es im Nest nach Pilz riecht
         static constexpr byte Fetch = 20;    // riecht eine Leiche und geht hin (item = Leiche)
         static constexpr byte Beetle = 16;    // Marienkäfer an den Läusen: stage 0 hingehen und betasten, 1 beißen, 2 Säure spritzen
+        static constexpr byte QueenCare = 17; // Königin ohne pflegende Arbeiterinnen: sammelt und putzt ihre Brut selbst (item = Brut)
         static constexpr byte Settle = 14;    // zieht durch den Schlauch ins Zweignest (Connect.cpp)
     };
 
@@ -58,7 +59,8 @@ namespace AntSim
         static constexpr byte BroodRoom = 2;
         static constexpr byte Toilet = 3;
         static constexpr byte Safe = 4;
-        static constexpr byte Count = 5;
+        static constexpr byte Strewn = 5;    // zu Brut außerhalb der Brutkammer (nur für die Königin, ColonyYear)
+        static constexpr byte Count = 6;
     };
 
     struct AntOrder

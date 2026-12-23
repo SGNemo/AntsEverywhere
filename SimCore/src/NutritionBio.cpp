@@ -242,7 +242,12 @@ namespace AntSim
             }
             if (k >= 0) { kind = HabitatItem::Protein; partner = DrinkPrey + k; timer = p.preyTime * jitter; }
         }
-        if (kind == 0 && f.crop < 0.5f * desired)
+        // Sammlerin, die Zucker holen will, füllt an der Quelle bis zum Wunschvolumen auf, auch wenn sie halb voll ankommt (sie geht
+        // schon unter goAgain los oder wurde am Eingang noch gefüttert). Sonst stand sie dort, bis die Suchzeit um war
+        bool seeks = world != nullptr && a.state == AntState::Forage && a.foodTrip == 0 && i < world->Foraging.Minds.Length() &&
+                     world->Foraging.Minds[i].want == ForageSource::Sugar && world->Foraging.Minds[i].drank == 0;
+        float room = seeks ? ForageView::FullCrop : 0.5f;
+        if (kind == 0 && f.crop < room * desired)
         {
             if (int dish = habitat->SugarAt(a.cell); dish != 0)
             {

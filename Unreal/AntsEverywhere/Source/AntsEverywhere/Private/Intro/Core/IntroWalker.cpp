@@ -267,13 +267,17 @@ namespace Intro
 			const float clear = wide / (wide + circle);
 			if (beat < 0.05f) { PushWing(out, hinge, fwd, up, sg, WingLength(), open, 0.04f * open, 0.0f, 1.0f - clear); continue; }
 			// Über 100 Schläge je Sekunde sieht man nur als Schleier: viele dünne Lagen quer durch den Schlagbogen, an den Umkehrpunkten dichter
-			const int layers = look.dist < 9.0f ? 24 : isNear ? 10 : 4;
-			const float veil = clear * (layers == 24 ? 0.20f : layers == 10 ? 0.30f : 0.36f);
+			const int layers = look.dist < 9.0f ? 36 : isNear ? 14 : 6;
+			const float veil = clear * (layers == 36 ? 0.16f : layers == 14 ? 0.28f : 0.36f);
 			if (veil < 0.012f) continue;
 			for (int l = 0; l < layers; l++)
 			{
 				const float a = 3.14159265f * ((float)l + 0.5f) / (float)layers;
 				PushWing(out, hinge, fwd, up, sg, WingLength(), open, beat * (0.12f + 0.95f * std::cos(a)), veil);
+				// Lagen, die man fast von der Kante sieht, stünden sonst als lose Striche nebeneinander: dort wird der Schleier dünner
+				AntVis::Inst& w = out.list[(int)AntVis::Part::Wings].back();
+				const float3 middle = w.pos - w.fwd * (0.5f * WingLength());
+				w.data.x *= 0.08f + 0.92f * m::saturate(1.5f * m::abs(m::dot(w.up, m::normalizesafe(cam - middle, up))));
 			}
 		}
 	}

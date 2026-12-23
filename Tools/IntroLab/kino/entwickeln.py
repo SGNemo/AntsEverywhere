@@ -50,7 +50,7 @@ def bild(L, nr, bel=1.0):
     D = agx(L, 1.10, 1.16)
     # Farbstimmung: Schatten kühl-grün, Lichter warm
     l = (D @ np.array([.2126, .7152, .0722], np.float32))[..., None]
-    D = D + (1 - l) ** 2 * np.array([-.010, .000, .008], np.float32) + l ** 1.5 * np.array([.022, .006, -.024], np.float32)
+    D = D + (1 - l) ** 2 * np.array([-.010, .000, .008], np.float32) + l ** 1.5 * np.array([.012, .003, -.012], np.float32)
     # leicht nachschärfen, dann Korn
     D = D + .35 * (D - cv2.GaussianBlur(D, (0, 0), .9 * s))
     g = np.random.default_rng(nr)
