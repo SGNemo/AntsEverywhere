@@ -127,6 +127,7 @@ public:
 				[
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Einstellungen (O)", "Settings (O)"), [this] { if (PC.IsValid()) PC->bShowSettings = true; }, nullptr, nullptr)]
+					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Hilfe (H)", "Help (H)"), [this] { if (PC.IsValid()) PC->bShowHelp = true; }, nullptr, nullptr)]
 					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Spiel beenden", "Quit game"), [this] { if (PC.IsValid()) PC->QuitGame(); }, nullptr, nullptr)]
 					+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Right).VAlign(VAlign_Center)[Text([] { return AE_FMT("Version %s", "Version %s", *AAntPlayerController::GameVersion()); }, 9, 0.5f, false, false)]
 				]
@@ -227,7 +228,7 @@ public:
 				[Text([] { return FString(AE_STR("Einen Moment …", "One moment …")); }, 13, 0.45f, false, false)]
 			]
 
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).Visibility_Lambda([this] { return Phase() == EAntIntroPhase::Menu && !PC->bShowSettings ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })[Menu()]]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).Visibility_Lambda([this] { return Phase() == EAntIntroPhase::Menu && !PC->bShowSettings && !PC->bShowHelp ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })[Menu()]]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(0, 0, 0, 26))[SNew(SBox).Visibility_Lambda(When(EAntIntroPhase::Tube))[TubePanel()]]
 		];
 	}
