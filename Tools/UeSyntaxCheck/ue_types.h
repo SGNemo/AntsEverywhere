@@ -57,7 +57,7 @@ struct FReply : UEAny { using UEAny::UEAny; FReply() {}  };
 struct FRotationMatrix : UEAny { using UEAny::UEAny; FRotationMatrix() {}  };
 struct FRotator : UEAny { using UEAny::UEAny; FRotator() {}  };
 struct FSlateFontInfo : UEAny { using UEAny::UEAny; FSlateFontInfo() {}  };
-struct FStaticMaterial : UEAny { using UEAny::UEAny; FStaticMaterial() {}  };
+struct FStaticMaterial : UEAny { FStaticMaterial() {} FStaticMaterial(const UEAny&, FName) {} UEAny ImportedMaterialSlotName; }; // dritter Name im Konstruktor nur im Editor
 struct FStaticMeshAttributes : UEAny { using UEAny::UEAny; FStaticMeshAttributes() {}  };
 struct FString : UEAny { using UEAny::UEAny; FString() {} FString(const TCHAR*) {}  };
 struct FPlatformMisc : UEAny { using UEAny::UEAny; FPlatformMisc() {} static FString GetDefaultLanguage(); };

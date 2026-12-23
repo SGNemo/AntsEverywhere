@@ -27,6 +27,8 @@ if not exist "%UE%\Engine\Build\BatchFiles\RunUAT.bat" (
 )
 set "PROJ=%~dp0AntsEverywhere.uproject"
 set "PY=%UE%\Engine\Binaries\ThirdParty\Python3\Win64\python.exe"
+rem Unreal 5.9 legt Python in einen Unterordner mit der Versionsnummer (z. B. Python3\3.13\Win64)
+if not exist "%PY%" for /d %%D in ("%UE%\Engine\Binaries\ThirdParty\Python3\*") do if exist "%%~D\Win64\python.exe" set "PY=%%~D\Win64\python.exe"
 for %%I in ("%~dp0..\..") do set "OUT=%%~fI\%NAME%"
 "%PY%" "%~dp0exe_pruefen.py" vorher
 if errorlevel 1 (
@@ -34,7 +36,7 @@ if errorlevel 1 (
   exit /b 1
 )
 echo Baue AntsEverywhere.exe (%ART%) nach %OUT% ...
-start "" /low /wait /b cmd /c call "%UE%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="%PROJ%" -platform=Win64 -clientconfig=%ART% -build -cook -stage -pak -iostore -prereqs -nodebuginfo -archive -archivedirectory="%OUT%" -nop4 -utf8output -unattended
+start "" /low /wait /b cmd /c call "%UE%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="%PROJ%" -platform=Win64 -clientconfig=%ART% -build -cook -stage -pak -iostore -prereqs -nodebuginfo -archive -archivedirectory="%OUT%" -nop4 -utf8output -unattended -UbtArgs="-NoUBA -MaxParallelActions=6"
 if errorlevel 1 (
   echo.
   echo FEHLER beim Bauen. Bitte das Fenster abfotografieren oder die Datei
