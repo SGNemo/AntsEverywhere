@@ -115,6 +115,13 @@ namespace AntSim
         if (fetch) st = math::max(st, broodDry * weather);
         if (st <= 0.0f) return false;
         float rate = a.foodKnown != 0 || thirsty ? s.knownRate : s.startRate * (1.0f + 4.0f * minds[i].excite * minds[i].hungerSeen);
+        // Je mehr sie noch im Kropf hat, desto seltener geht sie wieder los (Greenwald 2018, Tab. 1: logistisch, Anstieg -3,1 je voller Kropf).
+        // Im satten Nest wird sie ihr Futter langsamer los und bleibt darum länger drin. Für Durst und Beute gilt das nicht.
+        if (a.foodKnown != 0 && !thirsty && !fetch)
+        {
+            float load = math::saturate(food[i].crop / math::max(0.01f, Desired(a, need)));
+            rate *= math::lerp((1.0f + math::exp(0.09f)) / (1.0f + math::exp(0.09f + s.cropHold * load)), 1.0f, math::saturate(ProteinStimulus(i)));
+        }
         // Die Rolle kommt aus der Erfahrung: Wer noch kaum draußen war, gehört zum Innendienst und rückt nur langsam nach (Tempo ist
         // Annahme; es zählt je Kolonietag, damit bei stark geraffter Zeit nicht der Nachwuchs an
         // Sammlerinnen fehlt; dort noch etwas öfter, weil ein einziger Gang schon Tage dauert). Eigener Durst treibt jede hinaus, ebenso im hungrigen Nest eine Heimkehrerin mit Futter.
