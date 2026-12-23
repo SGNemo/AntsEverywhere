@@ -915,7 +915,7 @@ namespace AntSim
         float total = 0.0f, chamberTotal = 0.0f, exitTotal = 0.0f;
         int chosen = -1, chamberChosen = -1, exitChosen = -1;
 
-        // Erst in die Tiefe: solange das Nest flach ist, wächst vor allem das tiefste Gang-Ende (García Ibarra 2023)
+        // Erst in die Tiefe: solange das Nest flach ist, wächst vor allem das tiefste Gang-Ende (García Ibarra 2023).
         float front = 1.0f;
         if (p.deepFocus > 0.0f && deepen > 0.0f && !outside)
         {

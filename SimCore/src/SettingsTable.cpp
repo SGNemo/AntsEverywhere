@@ -130,6 +130,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.targetDepth") { ants.targetDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepFirst") { ants.deepFirst = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepFocus") { ants.deepFocus = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.deepCrowd") { ants.deepCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepSlope") { ants.deepSlope = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberRadiusMax") { ants.chamberRadiusMax = (float)std::atof(v.c_str()); return true; }
@@ -808,6 +809,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "targetDepth") { ants.targetDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "deepFirst") { ants.deepFirst = (float)std::atof(v.c_str()); return true; }
     if (k == "deepFocus") { ants.deepFocus = (float)std::atof(v.c_str()); return true; }
+    if (k == "deepCrowd") { ants.deepCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "deepSlope") { ants.deepSlope = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberRadiusMax") { ants.chamberRadiusMax = (float)std::atof(v.c_str()); return true; }
@@ -1486,6 +1488,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.targetDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.targetDepth); out = b; return true; }
     if (k == "ants.deepFirst") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirst); out = b; return true; }
     if (k == "ants.deepFocus") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFocus); out = b; return true; }
+    if (k == "ants.deepCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepCrowd); out = b; return true; }
     if (k == "ants.deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
     if (k == "ants.chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
     if (k == "ants.chamberRadiusMax") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMax); out = b; return true; }
@@ -2164,6 +2167,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "targetDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.targetDepth); out = b; return true; }
     if (k == "deepFirst") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirst); out = b; return true; }
     if (k == "deepFocus") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFocus); out = b; return true; }
+    if (k == "deepCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepCrowd); out = b; return true; }
     if (k == "deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
     if (k == "chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
     if (k == "chamberRadiusMax") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMax); out = b; return true; }
@@ -2842,6 +2846,7 @@ std::vector<std::string> SettingNames()
         "ants.targetDepth",
         "ants.deepFirst",
         "ants.deepFocus",
+        "ants.deepCrowd",
         "ants.deepSlope",
         "ants.chamberRadiusMin",
         "ants.chamberRadiusMax",
@@ -3528,6 +3533,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "targetDepth = " "%g" "\n", (double)ants.targetDepth); r += b;
     std::snprintf(b, sizeof b, "deepFirst = " "%g" "\n", (double)ants.deepFirst); r += b;
     std::snprintf(b, sizeof b, "deepFocus = " "%g" "\n", (double)ants.deepFocus); r += b;
+    std::snprintf(b, sizeof b, "deepCrowd = " "%g" "\n", (double)ants.deepCrowd); r += b;
     std::snprintf(b, sizeof b, "deepSlope = " "%g" "\n", (double)ants.deepSlope); r += b;
     std::snprintf(b, sizeof b, "chamberRadiusMin = " "%g" "\n", (double)ants.chamberRadiusMin); r += b;
     std::snprintf(b, sizeof b, "chamberRadiusMax = " "%g" "\n", (double)ants.chamberRadiusMax); r += b;

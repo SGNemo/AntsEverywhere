@@ -383,6 +383,12 @@ namespace AntSim
         {
             AntDecideJob j;
             j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.doors = Doors();
+            // An einem Schacht-Ende haben nur wenige Platz. Stehen mehr an, graben sie auch an anderen Stellen, sonst bremst der Schacht große Gruppen.
+            if (s->deepCrowd > 0.0f && TaskCount.IsCreated())
+            {
+                const float book = World != nullptr ? math::clamp(World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom), 1.0f, 4.0f) : 1.0f;
+                j.p.deepFocus *= math::exp(-(float)TaskCount[Task::Dig] / (s->deepCrowd * book * math::sqrt(book)));
+            }
             j.digDemand = DigDemand; j.digDemand2 = SecondDemand; j.deepen = Deepen; j.brood = BroodItems; j.crowdGrid = CrowdGrid; j.crowd = Crowd; j.chambers = Chambers; j.shapes = ChamberShape;
             j.cells = soil->Cells; j.moisture = soil->Moisture; j.wetZone = soil->WetZone; j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher;
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark;
