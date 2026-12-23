@@ -59,6 +59,7 @@ UAntHabitatComponent::UAntHabitatComponent()
 void UAntHabitatComponent::ResetLayout()
 {
 	bLayoutDone = false;
+	TextTimer = 0.f; // Texte gleich neu, nicht die der vorigen Kolonie
 	if (Deko) Deko->ResetLayout();
 }
 
