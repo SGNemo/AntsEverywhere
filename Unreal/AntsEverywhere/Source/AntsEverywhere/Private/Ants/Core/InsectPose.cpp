@@ -267,16 +267,16 @@ namespace AntVis
         const float phase = b.walked / (0.42f * len), lift = 0.085f * (1.0f - 0.85f * b.duck);
         const float rock = 0.004f * std::sin(IP_Pi * 4.0f * phase) * walk + 0.0025f * std::sin(1.9f * time) * still;
         q.at = b.feet + q.up * ((lift + rock) * len);
-        const float4 body(0.0f, 0.0f, 0.5f, 8.0f), shell(1.0f, 0.0f, 0.5f, 8.0f);
+        const float4 body(0.0f, 0.0f, 0.5f, 8.0f), shell(1.0f, 0.0f, 0.5f, 8.0f), bein(0.0f, 1.0f, 0.5f, 8.0f);
         IP_Push(out, Part::BeetleBody, q.at, q.fwd, q.up, float3(len, len, len), body);
 
         // Kopf: nickt beim Fressen an die Laus, geduckt unter den Halsschild gezogen
         {
             const float nod = 0.25f + b.eat * (0.45f + 0.10f * std::sin(9.0f * time)) + 0.05f * std::sin(2.3f * time) * still;
             const float turn = 0.10f * std::sin(0.9f * time) * still;
-            const float3 n = q.P(float3(0.0f, 0.105f - 0.025f * b.duck, 0.395f - 0.055f * b.duck));
+            const float3 n = q.P(float3(0.0f, 0.115f - 0.025f * b.duck, 0.385f - 0.055f * b.duck));
             const float3 fw = m::normalizesafe(q.D(float3(std::sin(turn), -std::sin(nod), std::cos(nod))), q.fwd);
-            IP_Push(out, Part::BeetleHead, n, fw, m::normalizesafe(q.up - fw * m::dot(q.up, fw), q.up), float3(len, len, len), body);
+            IP_Push(out, Part::BeetleHead, n, fw, m::normalizesafe(q.up - fw * m::dot(q.up, fw), q.up), float3(len, len, len) * 0.86f, body);
         }
 
         // Deckflügel: drehen um die Schulter nach außen und oben
@@ -296,7 +296,7 @@ namespace AntVis
         if (b.wings > 0.35f)
         {
             const float show = m::saturate((b.wings - 0.35f) / 0.4f);
-            const int layers = 9;
+            const int layers = 16;
             for (int sd = -1; sd <= 1; sd += 2)
                 for (int l = 0; l < layers; l++)
                 {
@@ -305,7 +305,7 @@ namespace AntVis
                     const float3 back(s * std::sin(yaw) * std::cos(beat), std::sin(beat), -std::cos(yaw) * std::cos(beat)); // Gelenk -> Spitze
                     const float3 n = m::normalizesafe(float3(-s * std::sin(beat), std::cos(beat), 0.0f), float3(0, 1, 0));
                     const float w = 1.15f * len * (0.4f + 0.6f * show);
-                    IP_Push(out, Part::Wings, q.P(float3(0.13f * s, 0.215f, 0.17f)), q.D(back * -1.0f), q.D(m::normalizesafe(n - back * m::dot(n, back), n)), float3(s * w, w, w), float4(0.30f * show, 0.0f, 0.0f, 0.0f));
+                    IP_Push(out, Part::Wings, q.P(float3(0.13f * s, 0.215f, 0.17f)), q.D(back * -1.0f), q.D(m::normalizesafe(n - back * m::dot(n, back), n)), float3(s * w, w, w), float4(0.17f * show, 0.0f, 0.0f, 0.0f));
                 }
         }
 
@@ -326,8 +326,8 @@ namespace AntVis
             foot = m::lerp(foot, float3(0.170f * s, -lift * 0.6f, hipZ[pair] + 0.02f), b.duck * 0.9f);
             foot = m::lerp(foot, float3(0.235f * s, -0.115f, footZ[pair] * 0.75f - 0.09f), b.fly);
             const float3 knee = IP_Knee(hip, foot, 0.175f, 0.205f, float3(1.0f * s, 0.55f, pair == 0 ? 0.35f : pair == 2 ? -0.35f : 0.0f));
-            IP_Rod(out, Part::InsectFemur, q.P(hip), q.P(knee), 0.060f * len, q.up, body);
-            IP_Rod(out, Part::InsectTibia, q.P(knee), q.P(foot), 0.045f * len, q.up, body);
+            IP_Rod(out, Part::InsectFemur, q.P(hip), q.P(knee), 0.060f * len, q.up, bein);
+            IP_Rod(out, Part::InsectTibia, q.P(knee), q.P(foot), 0.045f * len, q.up, bein);
         }
     }
 

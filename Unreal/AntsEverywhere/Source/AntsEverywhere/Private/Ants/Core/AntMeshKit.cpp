@@ -876,7 +876,7 @@ namespace AntVis
             });
     }
 
-    // ---- Marienkäfer (Coccinella septempunctata, 7 mm lang, 5,5 mm breit), Einheit = Körperlänge. Maske: R = weiße Zeichnung, G = Auge, A = Beine/Fühler
+    // ---- Marienkäfer (Coccinella septempunctata, 7 mm lang, 5,5 mm breit), Einheit = Körperlänge. Maske: R = weiße Zeichnung (weicher Verlauf, Kante bei 0,5 zieht das Material), G = Auge, A = Beine/Fühler
 
     /// Wölbung des Deckflügels: z entlang des Körpers, v = 0 Naht .. 1 Außenrand
     static float3 MK_ElytronAt(float z, float v, float grow)
@@ -931,8 +931,8 @@ namespace AntVis
             },
             [](float, float a, float3 p)
             {
-                const float dx = std::fabs(p.x) - 0.190f, dz = p.z - 0.392f;
-                return MK_Mask(std::sin(a) > -0.35f ? MK_Smooth(1.15f, 0.85f, std::sqrt(dx * dx / (0.052f * 0.052f) + dz * dz / (0.060f * 0.060f))) : 0.0f, 0, 0, 0);
+                const float dx = std::fabs(p.x) - 0.200f, dz = p.z - 0.400f;
+                return MK_Mask(std::sin(a) > -0.35f ? m::saturate(1.5f - std::sqrt(dx * dx / (0.044f * 0.044f) + dz * dz / (0.050f * 0.050f))) : 0.0f, 0, 0, 0);
             });
         // Hüften
         for (int k = 0; k < 6; k++)
@@ -950,7 +950,7 @@ namespace AntVis
             [](float, float a, float3 p) // zwei helle Flecken neben den Augen
             {
                 const float dx = std::fabs(p.x) - 0.070f, dz = p.z - 0.070f;
-                return MK_Mask(std::sin(a) > 0.1f ? MK_Smooth(1.15f, 0.8f, std::sqrt(dx * dx + dz * dz) / 0.021f) : 0.0f, 0, 0, 0);
+                return MK_Mask(std::sin(a) > 0.1f ? m::saturate(1.5f - std::sqrt(dx * dx + dz * dz) / 0.017f) : 0.0f, 0, 0, 0);
             });
         for (int sd = -1; sd <= 1; sd += 2)
         {

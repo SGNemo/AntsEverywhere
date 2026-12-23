@@ -212,8 +212,8 @@ namespace
         AddBrood(f, AntSim::Brood::Pupa, float3(23.3f, 0.0f, 0.1f), 1.2f, 1.0f, 0, 301u, 0.0f);
         // Schlaf (TaskState.asleep): links wach zum Vergleich, dann schlafende Arbeiterin und Königin
         ant(25.0f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 2, true, false, 0, 0);
-        ant(25.8f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
-        ant(26.9f, 0.0f, 1.8f, 0.5f, AntState::Queen, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
+        ant(25.8f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 4, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
+        ant(26.9f, 0.0f, 1.8f, 0.5f, AntState::Queen, 1e9f, 4, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
 
         // Lebende Futterinsekten: Fliege läuft, putzt sich, springt, ist gepackt, tot; Mehlwurm; Grille
         {
@@ -227,6 +227,18 @@ namespace
                 l.spine = spine;
                 AddInsect(f, l);
             };
+            {
+                // Marienkäfer: läuft, frisst, geduckt, startet, fliegt
+                for (int k = 0; k < 5; k++)
+                {
+                    AntSim::BeetleBody b;
+                    const float yaw = k == 0 ? 2.5f : k == 1 ? 3.6f : 2.8f;
+                    b.init = 1; b.feet = float3(36.0f + 1.4f * (float)k, k == 4 ? 0.55f : k == 3 ? 0.02f : 0.0f, 0.0f); b.fwd = float3(std::sin(yaw), 0, std::cos(yaw)); b.up = float3(0, 1, 0);
+                    b.walked = 0.13f; b.speed = k == 0 ? 0.5f : 0.0f; b.eat = k == 1 ? 1.0f : 0.0f; b.duck = k == 2 ? 1.0f : 0.0f; b.wings = k == 3 ? 0.7f : k == 4 ? 1.0f : 0.0f; b.fly = k == 4 ? 1.0f : 0.0f;
+                    f.Own(0x70000000u + (uint32_t)k);
+                    AddBeetle(f, b, 1.3f, 0.11f);
+                }
+            }
             insect(PreyKind::FruitFly, PreyState::Walk, float3(26.0f, 0, 0), 0.9f, 0, 1u);
             insect(PreyKind::FruitFly, PreyState::Groom, float3(26.45f, 0, 0.05f), 2.4f, 0, 2u);
             insect(PreyKind::FruitFly, PreyState::Rest, float3(26.9f, 0, 0.0f), 4.2f, 0, 3u);
@@ -249,6 +261,10 @@ namespace
         }
 
         std::vector<View> v = {
+            { "kaefer", float3(38.8f, 2.3f, -5.6f), float3(38.8f, 0.2f, 0.0f), 40.0f, 1800, 800 },
+            { "kaefer_nah", float3(36.45f, 0.75f, -1.35f), float3(36.0f, 0.12f, 0.0f), 32.0f, 1400, 1000 },
+            { "kaefer_flug", float3(41.9f, 1.25f, -1.9f), float3(41.4f, 0.65f, 0.0f), 40.0f, 1400, 1000 },
+            { "kaefer_kopf", float3(37.3f, 0.35f, -1.1f), float3(37.35f, 0.10f, -0.1f), 32.0f, 1400, 1000 },
             { "fliegen", float3(26.9f, 0.55f, -1.15f), float3(26.9f, 0.05f, 0.0f), 40.0f, 1800, 800 },
             { "fliege_nah", float3(26.35f, 0.20f, -0.32f), float3(26.02f, 0.05f, 0.0f), 40.0f, 1200, 900 },
             { "fliege_oben", float3(26.9f, 0.62f, -0.05f), float3(26.9f, 0.05f, 0.0f), 40.0f, 1000, 800 },
