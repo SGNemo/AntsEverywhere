@@ -2,6 +2,7 @@
 #include "Menu/AntMenuKit.h"
 #include "AntLang.h"
 #include "AntPlayerController.h"
+#include "AntSound.h"
 #include "AntUserSettings.h"
 
 #include "Widgets/Layout/SBorder.h"
@@ -84,7 +85,7 @@ public:
 				[N](UAntUserSettings& U) { return U.GetLegAnts() == N; }, [N](UAntUserSettings& U) { U.SetLegAnts(N); }));
 
 		struct FBudget { FAntText Name; float Ms; };
-		static const FBudget Work[] = { { AE_TEXT("Flüssiges Bild", "Smooth picture"), 10.f }, { AE_TEXT("Ausgewogen", "Balanced"), 13.f }, { AE_TEXT("Mehr Tempo", "More speed"), 20.f } };
+		static const FBudget Work[] = { { AE_TEXT("Flüssiges Bild", "Smooth image"), 10.f }, { AE_TEXT("Ausgewogen", "Balanced"), 13.f }, { AE_TEXT("Mehr Tempo", "More speed"), 20.f } };
 		for (const FBudget& B : Work)
 		{
 			const float Ms = B.Ms;
@@ -92,18 +93,18 @@ public:
 		}
 
 		return SNew(SScrollBox)
-			+ SScrollBox::Slot()[AntMenu::Row([] { return S() && S()->Preset() < 0 ? FString(AE_STR("Gesamtstufe: eigene", "Overall level: custom")) : FString(AE_STR("Gesamtstufe", "Overall level")); },
-				Str(AE_TEXT("Stellt alles unter „Bild“ und „Ameisen“ auf einmal. Niedrig ist für schwache Grafikkarten.", "Sets everything under Picture and Ants at once. Low is for weak graphics cards.")), AntMenu::Choices(Presets))]
+			+ SScrollBox::Slot()[AntMenu::Row([] { return S() && S()->Preset() < 0 ? FString(AE_STR("Gesamtstufe: eigene", "Overall quality: custom")) : FString(AE_STR("Gesamtstufe", "Overall quality")); },
+				Str(AE_TEXT("Stellt alles unter „Bild“ und „Ameisen“ auf einmal. Niedrig ist für schwache Grafikkarten.", "Sets everything under Image and Ants at once. Low is for weak graphics cards.")), AntMenu::Choices(Presets))]
 			+ SScrollBox::Slot()[AntMenu::Text([this] { return PC.IsValid() ? AE_FMT("Gerade: %.0f Bilder pro Sekunde", "Right now: %.0f frames per second", PC->Fps) : FString(); }, 10, 0.7f)]
 
 			+ SScrollBox::Slot()[Heading(AE_TEXT("Anzeige", "Display"))]
 			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("Fenster", "Window")), Str(AE_TEXT("Wirkt nur im fertigen Spiel, nicht im Editor.", "Only works in the finished game, not in the editor.")), AntMenu::Choices(Window))]
 			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("Höchstens Bilder pro Sekunde", "Frame rate limit")), Str(AE_TEXT("Eine Grenze hält den PC leiser und kühler.", "A limit keeps your PC quieter and cooler.")), AntMenu::Choices(Limits))]
-			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("VSync", "VSync")), Str(AE_TEXT("Verhindert zerrissene Bilder bei Bewegung.", "Prevents torn pictures in motion.")), AntMenu::Choices(Sync))]
+			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("VSync", "VSync")), Str(AE_TEXT("Verhindert zerrissene Bilder bei Bewegung.", "Prevents screen tearing in motion.")), AntMenu::Choices(Sync))]
 
-			+ SScrollBox::Slot()[Heading(AE_TEXT("Bild", "Picture"))]
-			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("Innere Auflösung", "Render resolution")), Str(AE_TEXT("Weniger bringt viel Tempo, das Bild wird etwas weicher.", "Lower is much faster, the picture gets a little softer.")), AntMenu::Choices(Scales))]
-			+ SScrollBox::Slot()[LevelRow(AE_TEXT("Licht und Spiegelungen", "Light and reflections"), AE_TEXT("Niedrig schaltet das indirekte Licht ab, dunkle Stellen sehen dann flacher aus.", "Low turns off indirect light, dark areas then look flatter."), EAntGrafik::Licht)]
+			+ SScrollBox::Slot()[Heading(AE_TEXT("Bild", "Image"))]
+			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("Innere Auflösung", "Render resolution")), Str(AE_TEXT("Weniger bringt viel Tempo, das Bild wird etwas weicher.", "Lower is much faster, the image gets a little softer.")), AntMenu::Choices(Scales))]
+			+ SScrollBox::Slot()[LevelRow(AE_TEXT("Licht und Spiegelungen", "Lighting and reflections"), AE_TEXT("Niedrig schaltet das indirekte Licht ab, dunkle Stellen sehen dann flacher aus.", "Low turns off indirect lighting, which makes dark areas look flatter."), EAntGrafik::Licht)]
 			+ SScrollBox::Slot()[LevelRow(AE_TEXT("Schatten", "Shadows"), AE_TEXT("Schärfe und Weichheit der Schatten.", "How sharp and soft shadows are."), EAntGrafik::Schatten)]
 			+ SScrollBox::Slot()[LevelRow(AE_TEXT("Texturen", "Textures"), AE_TEXT("Braucht vor allem Speicher der Grafikkarte.", "Mainly uses graphics card memory."), EAntGrafik::Texturen)]
 			+ SScrollBox::Slot()[LevelRow(AE_TEXT("Kantenglättung", "Anti-aliasing"), AE_TEXT("Höher flimmert weniger, vor allem an Beinen und Fühlern.", "Higher flickers less, especially on legs and antennae."), EAntGrafik::Kanten)]
@@ -114,13 +115,33 @@ public:
 			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("Zeitraffer", "Time lapse")), Str(AE_TEXT("Wie viel Rechenzeit die Kolonie je Bild bekommt.", "How much computing time the colony gets per frame.")), AntMenu::Choices(Budgets))]
 
 			+ SScrollBox::Slot().Padding(FMargin(0, 14, 0, 0)).HAlign(HAlign_Left)
-			[AntMenu::Button(Str(AE_TEXT("Grafik zurücksetzen", "Reset graphics")), [this] { Change([](UAntUserSettings& U) { U.ResetAll(); }); })];
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth()[AntMenu::Button(Str(AE_TEXT("Passend zu diesem PC einstellen", "Adjust to this PC")), [this] { if (S() && PC.IsValid()) S()->AutoDetect(PC->GetWorld()); })]
+				+ SHorizontalBox::Slot().AutoWidth()[AntMenu::Button(Str(AE_TEXT("Grafik zurücksetzen", "Reset graphics")), [this] { Change([](UAntUserSettings& U) { U.ResetAll(); }); })]
+			];
 	}
 
-	// Ton und Sprache: Inhalt hier einsetzen und den Reiter in Construct einschalten.
-	// Zeilen mit AntMenu::Row, Lautstärken mit AntMenu::Percent.
-	TSharedRef<SWidget> TonTab() { return SNew(SBox); }
-	TSharedRef<SWidget> SpracheTab() { return SNew(SBox); }
+	TSharedRef<SWidget> TonTab()
+	{
+		auto Slider = [](const FAntText& Name, const FAntText& Hint, EAntVolume Which)
+		{
+			return AntMenu::Row(Str(Name), Str(Hint), AntMenu::Percent([Which] { return UAntSound::Volume(Which); }, [Which](float V) { UAntSound::SetVolume(Which, V); }));
+		};
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[Slider(AE_TEXT("Gesamtlautstärke", "Master volume"), AE_TEXT("Alles zusammen.", "Everything together."), EAntVolume::Gesamt)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(AE_TEXT("Geräusche", "Sounds"), AE_TEXT("Ameisen, Sand, Wasser und das Zimmer. Nah am Glas hört man am meisten.", "Ants, sand, water and the room. You hear the most close to the glass."), EAntVolume::Geraeusche)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(AE_TEXT("Musik", "Music"), AE_TEXT("Ruhige Stücke mit langen Pausen dazwischen.", "Calm pieces with long pauses in between."), EAntVolume::Musik)]
+			+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 14, 0, 0)).HAlign(HAlign_Left)
+			[AntMenu::Button(Str(AE_TEXT("Ton zurücksetzen", "Reset sound")), [] { UAntSound::ResetVolumes(); })];
+	}
+	TSharedRef<SWidget> SpracheTab()
+	{
+		TArray<AntMenu::FChoice> List;
+		List.Add({ [] { return FString(TEXT("Deutsch")); }, [] { return !AntLang::IsEnglish(); }, [this] { if (PC.IsValid()) PC->SetLanguage(false); } });
+		List.Add({ [] { return FString(TEXT("English")); }, [] { return AntLang::IsEnglish(); }, [this] { if (PC.IsValid()) PC->SetLanguage(true); } });
+		return AntMenu::Row(Str(AE_TEXT("Sprache", "Language")), Str(AE_TEXT("Gilt sofort für alle Texte und Untertitel.", "Applies to all text and subtitles right away.")), AntMenu::Choices(List));
+	}
 
 	void Construct(const FArguments& Args)
 	{
@@ -130,8 +151,8 @@ public:
 		struct FTab { FAntText Name; bool bReady; TSharedRef<SWidget> Body; };
 		const FTab Tabs[] = {
 			{ AE_TEXT("Grafik", "Graphics"), true, GrafikTab() },
-			{ AE_TEXT("Ton", "Sound"), false, TonTab() },         // einschalten, sobald es Ton gibt
-			{ AE_TEXT("Sprache", "Language"), false, SpracheTab() }, // einschalten, sobald es eine zweite Sprache gibt
+			{ AE_TEXT("Ton", "Sound"), true, TonTab() },
+			{ TEXT("Sprache / Language"), true, SpracheTab() }, // in beiden Sprachen, damit man sie immer findet
 		};
 		TSharedRef<SHorizontalBox> Heads = SNew(SHorizontalBox);
 		TSharedRef<SVerticalBox> Bodies = SNew(SVerticalBox);

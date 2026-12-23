@@ -1,3 +1,4 @@
+#include "AntSound.h"
 #include "Intro/AntIntroHud.h"
 #include "AntIntro.h"
 #include "AntLang.h"
@@ -40,7 +41,7 @@ public:
 			.IsFocusable(false)
 			.ButtonColorAndOpacity(FLinearColor(0.16f, 0.18f, 0.15f, 0.95f))
 			.ContentPadding(FMargin(14, 10))
-			.OnClicked_Lambda([F] { F(); return FReply::Handled(); })
+			.OnClicked_Lambda([F] { UAntSound::Click(); F(); return FReply::Handled(); })
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([Name] { return Name.Get(); }).Font(Font(15, true)).ColorAndOpacity(FLinearColor(0.95f, 0.93f, 0.85f))]
@@ -58,7 +59,7 @@ public:
 			.IsFocusable(false)
 			.ContentPadding(FMargin(9, 5))
 			.ButtonColorAndOpacity_Lambda([Active] { return (Active && Active()) ? FLinearColor(0.25f, 0.5f, 0.2f) : FLinearColor(0.2f, 0.2f, 0.2f, 0.95f); })
-			.OnClicked_Lambda([F] { F(); return FReply::Handled(); })
+			.OnClicked_Lambda([F] { UAntSound::Click(); F(); return FReply::Handled(); })
 			[SNew(STextBlock).Text_Lambda([Name] { return Name.Get(); }).Font(Font(11))]
 		];
 	}

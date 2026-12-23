@@ -117,6 +117,7 @@ namespace AntSim
         static bool KillAnt(SimWorld& w, int i);
 
     private:
+        friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         AntGrid nearby;
         std::vector<int> meetBest;     // je Ameise: nächste Nachbarin beim Beginn einer Begegnung (Contacts, vorab parallel)
         std::vector<int> toiletQueue, reachQueue;

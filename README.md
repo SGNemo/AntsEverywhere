@@ -10,6 +10,7 @@ eigener C++-Kern ohne Engine-Abhängigkeit, den die Claude-Threads auch in der C
 | `Unreal/AntsEverywhere/` | das Spiel: Unreal-Projekt, Anleitung zum Öffnen und Bauen in [`ANLEITUNG.md`](Unreal/AntsEverywhere/ANLEITUNG.md) |
 | `SimCore/` | Simulations-Kern in C++ (Quelle der Regeln), Regeln für Änderungen in [`PORTING.md`](SimCore/PORTING.md) |
 | `Tools/ColonyLab/` | Kolonie ohne Engine simulieren: Bilder, Kennzahlen, Befunde, Bewegungs-Filme ([`README.md`](Tools/ColonyLab/README.md)) |
+| `Tools/TonLab/` | Geräusche und Musik erzeugen, Hörprobe ohne Unreal ([`README.md`](Tools/TonLab/README.md)) |
 | `Tools/AntVisLab/` | Vorschau der Ameisen-Modelle ohne Unreal |
 
 Der frühere Unity-Prototyp und der Bildtest Unity/Unreal wurden am 21.12.2026 entfernt (in der Git-Geschichte

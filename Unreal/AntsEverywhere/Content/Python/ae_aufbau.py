@@ -18,7 +18,8 @@ Alle Schritte schreiben ins Output Log (Zeilen beginnen mit "[AntsEverywhere]").
 Erweiterung durch andere Teile des Projekts: Liegt neben dieser Datei ae_materialien_ameisen.py mit einer
 Funktion build(h), wird sie nach den eigenen Materialien aufgerufen; h enthält die Hilfsfunktionen unten
 (new_material, expr, const1, const3, finish, simple_material, import_texture, log, warn, MATS, TEX).
-Die Deko (Moos, Kies, Steine, Pflanzen) importiert ae_deko.py nach /Game/AntsEverywhere/Deko, die Sommerwiese fürs Intro ae_wiese.py.
+Die Deko (Moos, Kies, Steine, Pflanzen) importiert ae_deko.py nach /Game/AntsEverywhere/Deko, die Sommerwiese fürs Intro ae_wiese.py,
+Geräusche und Musik ae_ton.py nach /Game/AntsEverywhere/Ton.
 
 Unreal-Fallen (aus dem Bildtest gelernt): nie während einer Python-Schleife speichern (Editor hängt), darum
 ist build() ein Generator, der zwischen den Schritten Frames abgibt; DirectionalLight heißt light_source_angle;
@@ -30,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 41  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 42  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -838,6 +839,13 @@ def build():
         yield from ae_wiese.build(deko_helpers)
     except Exception as e:  # noqa: BLE001
         warn("ae_deko.py/ae_wiese.py fehlgeschlagen: %s" % e)
+    try:
+        import ae_ton  # Geräusche und Musik (Rohdaten/Ton)
+        import importlib
+        importlib.reload(ae_ton)
+        yield from ae_ton.build(dict(import_file=import_file, setp=setp, log=log, warn=warn, raw_dir=raw))
+    except Exception as e:  # noqa: BLE001
+        warn("ae_ton.py fehlgeschlagen: %s" % e)
     yield 30
 
     # --- Szene ----------------------------------------------------------------------------------
