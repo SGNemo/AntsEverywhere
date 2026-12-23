@@ -528,7 +528,7 @@ namespace AntSim
         Daughters.clear();
         Clock = SeasonClock{};
         Others = Rivals{};
-        DietRatio = 0.2f; DietNow = 1.0f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
+        DietRatio = 0.2f; DietNow = 1.0f; Foragers = ForagersLost = 0.0f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
         EggsLaid = EggsEaten = FlownGynes = FlownMales = Skipped = NestDug = NestPlaced = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
         int n = w.Ants.BroodItems.Length();
         Brood = NativeArray<BroodBio>(math::max(1, n));
@@ -613,8 +613,13 @@ namespace AntSim
         NativeArray<Ant> ants = w.Ants.Ants;
         const AntParams& p = w.Ants.p;
         std::vector<std::pair<float, int>> order;
+        Foragers = ForagersLost;
         for (int i = 1; i < ants.Length(); i++)
-            if (ants[i].state != AntState::Unborn) order.push_back({w.Bio[i].ageDays, i});
+        {
+            if (ants[i].state == AntState::Unborn) continue;
+            order.push_back({w.Bio[i].ageDays, i});
+            Foragers += Forager(w, i) ? 1.0f : 0.0f;
+        }
         std::sort(order.begin(), order.end());
         for (size_t r = 0; r < order.size(); r++)
         {
@@ -629,6 +634,11 @@ namespace AntSim
             a.age = sec;
             ants[order[r].second] = a;
         }
+    }
+
+    bool ColonyYear::ForagersMissing(const SimWorld& w) const
+    {
+        return Foragers < w.Ants.Settings->foraging.noviceQuota * (float)w.Ants.Stats[AntStat::Hatched];
     }
 
     void ColonyYear::SetTorpor(SimWorld& w, float seconds, bool acclimated)
@@ -681,6 +691,7 @@ namespace AntSim
             DyingDays[i] = 0.0f; DyingCause[i] = 0;
         }
         if (i < Doomed.Length()) Doomed[i] = 0;
+        if (Forager(w, i)) ForagersLost += 1.0f;
         if (corpse)
             for (int k = 0; k < w.Ants.Corpses.Length(); k++)
             {
@@ -892,6 +903,7 @@ namespace AntSim
             else if (i < Doomed.Length())
                 for (int k = 0; k < 4; k++) if (causes[k] == cause) Doomed[i] = (byte)(k + 1);
         }
+        ForagersLost *= math::exp(-days / 60.0f); // Annahme
         SetRoles(w);
         SetTorpor(w, seconds, accl);
 
@@ -1287,7 +1299,10 @@ namespace AntSim
                 sugar += w.Motion.Food.Settings->bioOn ? w.Motion.Food.SugarLevel(i, w.Ants.Ants[i].size) : food[i].reserve;
                 protein += w.Motion.Food.ProteinLevel(i, false); n++;
             }
-            if (n > 0 && protein / (float)n > 0.02f) want = 0.2f + 4.8f * (1.0f - math::saturate(sugar / (float)n / 0.2f));
+            // Sie leben nur davon, wenn sie reichlich davon tragen (im Versuch "nur Eiweiß" 0,2 bis 0,3). Kleine Mengen sind für die
+            // Larven; ein junges Nest mit leeren Kröpfen hungert dann, statt an falschem Futter zu sterben (Schwellen sind Annahmen).
+            if (n > 0)
+                want = 0.2f + 4.8f * (1.0f - math::saturate(sugar / (float)n / 0.2f)) * math::saturate((protein / (float)n - 0.1f) / 0.1f);
         }
         DietNow = YearRules::DietFactor(w.Ants.Settings->year, want);
         DietRatio += (want - DietRatio) * (1.0f - math::exp(-days / 3.0f));
