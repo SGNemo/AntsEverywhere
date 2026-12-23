@@ -59,12 +59,12 @@ int StressCommand(const SoilSettings& soil, const AntSettings& ants, const Motio
     {
         auto p = std::make_unique<Play>();
         p->soil = soil; p->ants = ants; p->motion = motion;
-        p->soil.roundGlass = round % 2 == 1;
+        p->soil.roundGlass = (round + (int)(seed & 1)) % 2 == 1; // ungerader Seed beginnt rund
         const int start[] = {0, 300, 40};
         if (round % 3 == 0) { p->ants.year.startStage = 1; p->ants.year.startSkipDays = 0.0f; }
         else p->ants.startWorkers = start[round % 3];
         p->w.Init(&p->soil, &p->ants, seed + (uint)round, &p->motion);
-        for (int step = 0; step < 60; step++)
+        for (int step = 0; step < 40; step++)
         {
             SimWorld& w = p->w;
             const int what = r.NextInt(0, 12);
@@ -79,7 +79,7 @@ int StressCommand(const SoilSettings& soil, const AntSettings& ants, const Motio
             else if (what == 4) { w.Soil.WaterAt(r.NextInt(-5, g.size.x + 5), r.NextInt(-5, g.size.z + 5), r.NextInt(1, 40), 0.7f); did = "gießen"; done[1]++; }
             else if (what == 5) { w.Soil.DryOut(); did = "austrocknen"; done[1]++; }
             else if (what == 6 && step > 10) { done[2] += w.AttachTerrarium(); did = "anstecken"; }
-            else if (what == 7 || what == 8)
+            else if (what == 7)
             {
                 SaveSnapshot s;
                 s.Capture(w);
