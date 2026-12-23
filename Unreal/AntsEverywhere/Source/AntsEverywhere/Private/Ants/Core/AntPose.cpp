@@ -357,6 +357,22 @@ namespace AntVis
         }
     }
 
+    /// Ruhiges Zufallsschwanken −1..1 für kleine Eigenbewegungen: weich, wiederholt sich nicht sichtbar, je Tier (id) anders
+    static float AP_Drift(float t, uint32_t id, uint32_t salt)
+    {
+        const float x = t + 97.0f * AP_Hash01(id, salt), fl = std::floor(x), k = x - fl;
+        const uint32_t c = (uint32_t)(int)fl;
+        const float h0 = AP_Hash01(id * 31u + c, salt), h1 = AP_Hash01(id * 31u + c + 1u, salt);
+        return (h0 + (h1 - h0) * (k * k * (3.0f - 2.0f * k))) * 2.0f - 1.0f;
+    }
+
+    /// Pumpen des Hinterleibs (Atmen) −1..1: in Schüben mit Pausen dazwischen, Takt je Tier etwas anders
+    static float AP_Breath(float t, uint32_t id)
+    {
+        const float hub = m::saturate(AP_Drift(t * 0.16f, id, 0xB1) * 1.6f + 0.45f);
+        return hub * std::sin(6.2831853f * (t * (0.55f + 0.3f * AP_Hash01(id, 0xB2)) + AP_Hash01(id, 0xB3)));
+    }
+
     // ------------------------------------------------------------------ eine Ameise
 
     void AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps)
@@ -397,7 +413,9 @@ namespace AntVis
         else
         {
             f.antsNear++;
-            const float sw = 1.0f + 0.3f * b.fill, sl = 1.0f + 0.12f * b.fill; // voller Kropf dehnt den Hinterleib
+            // Atmen: die Platten des Hinterleibs schieben sich leicht ineinander, im Schlaf flacher
+            const float puls = f.time > 0.0f ? AP_Breath(f.time, a.id) * (a.asleep ? 0.5f : 1.0f + alarm) : 0.0f;
+            const float sw = 1.0f + 0.3f * b.fill + 0.008f * puls, sl = 1.0f + 0.12f * b.fill + 0.014f * puls; // voller Kropf dehnt den Hinterleib
             // Alarm (Formicinae): Hinterleib am Stielchen nach vorne unten gekrümmt (Säure-Spritzhaltung), bis 35°
             const float curl = -0.61f * alarm; // negativ: Spitze nach unten (um side gedreht)
             const float cc = std::cos(curl), cs = std::sin(curl);
@@ -503,7 +521,7 @@ namespace AntVis
                     gScale = bestK;
                 }
                 petiole(b.thorax - fwdG * 0.092f * s, gPos + gFwd * (0.086f * s * qg * gScale), s * 1.15f);
-                AP_Push(f, Part::QueenGaster, gPos, gFwd, upQ, float3(s * qg * gScale), data);
+                AP_Push(f, Part::QueenGaster, gPos, gFwd, upQ, float3(s * qg * gScale, s * qg * gScale * (1.0f + 0.005f * puls), s * qg * gScale), data);
             }
             else
             {
@@ -557,6 +575,14 @@ namespace AntVis
             else if (b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva || a.drinkWater) open = 0.55f;
             if (a.carryPreySize > 0.0f || a.carryWaste) open = m::max(open, 0.5f);
             open = m::max(open, 0.25f + 0.75f * alarm); // drohen: Mandibeln weit auf
+            if (f.time > 0.0f)
+            {
+                // Kiefer: ab und zu ein kleines Öffnen oder Nachgreifen, und nie sprunghaft von einer Stellung in die andere
+                if (!a.asleep) open += 0.10f * m::saturate(AP_Drift(f.time * 0.9f, a.id, 0xB4) * 2.2f - 0.9f) + 0.02f * AP_Drift(f.time * 2.3f, a.id, 0xB5);
+                auto it = f.jaw.emplace(a.id, open).first;
+                it->second += (open - it->second) * (1.0f - std::exp(-f.dt * 9.0f));
+                open = it->second;
+            }
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 float3 root = b.head + fwdT * 0.0389f * s + side * ((float)sd * 0.0215f * s) - up * 0.0042f * s;
@@ -660,6 +686,15 @@ namespace AntVis
         {
             // wächst vom Schlüpfen (~0,6 mm) bis zur Verpuppung (~3 mm)
             float len = m::min(maxLen, (0.06f + 0.21f * m::saturate(ageFrac) * (0.9f + 0.2f * rnd)) * (1.0f + (sizeMul - 1.0f) * m::saturate(ageFrac)));
+            if (f.time > 0.0f)
+            {
+                // Larven haben keine Beine: sie winden sich nur langsam, hungrige heben suchend den Kopf
+                const float hunger = 1.0f - m::saturate(food), wind = m::saturate(AP_Drift(f.time * 0.21f, id, 0xB6) * 1.5f + 0.3f);
+                const float3 sd = m::normalizesafe(m::cross(up, fwd), float3(1, 0, 0));
+                fwd = m::normalizesafe(fwd + sd * (0.09f * wind * AP_Drift(f.time * 0.7f, id, 0xB7)) + up * (0.13f * hunger * m::saturate(AP_Drift(f.time * 0.5f, id, 0xB8))), fwd);
+                up = m::normalizesafe(up + sd * (0.10f * wind * AP_Drift(f.time * 0.6f, id, 0xB9)), up);
+                up = m::normalizesafe(up - fwd * m::dot(up, fwd), up);
+            }
             AP_Push(f, Part::Larva, floorPos + float3(0, len * 0.24f, 0), fwd, up, float3(len), data);
         }
         else if (stage == AntSim::Brood::Pupa)

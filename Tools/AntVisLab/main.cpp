@@ -370,6 +370,7 @@ namespace
                 w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
                 SelectDetail(w, rig, cam, mot.detailDistance, mot.maxDetailed);
                 rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
+                zf.Tick(dt);
                 BuildFrame(zf, w, rig, cut, cam, ps);
                 std::unordered_map<uint32_t, bool> seen;
                 for (int pt = 0; pt < (int)Part::Count; pt++)

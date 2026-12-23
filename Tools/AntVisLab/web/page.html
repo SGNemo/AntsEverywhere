@@ -68,8 +68,8 @@ try {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMask;')
         .replace('#include <color_fragment>', `#include <color_fragment>
-          diffuseColor.rgb = mix(vec3(0.13, 0.115, 0.095), vec3(0.055, 0.032, 0.016), vMask.r);
-          diffuseColor.a = mix(0.07, 0.55, vMask.r);`);
+          diffuseColor.rgb = mix(vec3(0.17, 0.145, 0.112), vec3(0.085, 0.046, 0.019), vMask.r);
+          diffuseColor.a = mix(0.12, 0.62, vMask.r);`);
     };
     return mat;
   }
