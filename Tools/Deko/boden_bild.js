@@ -8,6 +8,7 @@ const py = fs.readFileSync(AE + 'Content/Python/ae_aufbau.py', 'utf8');
 let c = py.match(/SAND_HLSL = r"""([\s\S]*?)"""/)[1];
 c = c.slice(c.indexOf('#endif') + 6).replace('#undef BTS', '').replace('#undef BTG', '').replace(/BTG\(/g, 'textureGrad(').replace(/BRANCH /g, '').replace(/frac\(/g, 'fract(').replace(/float2 bA\[3\]; float zA/, 'vec2 bA[3]; float zA').replace(/(float[23] [^;]*?) = 0\.0, (\w+) = 0\.0;/g, (m, a, b) => `${a} = ${a.split(' ')[0]}(0.), ${b} = ${a.split(' ')[0]}(0.);`).replace('bA[a] = 0.0', 'bA[a] = vec2(0.)')
   .replace(/float3\(e & 1, \(e >> 1\) & 1, \(e >> 2\) & 1\)/, 'vec3(e & 1, (e >> 1) & 1, (e >> 2) & 1)').replace('(gebiet + v)', '(gebiet + float(v))')
+  .replace(/sincos\((.*), q\.x, q\.y\);/, 'q = float2(sin($1), cos($1));')
   .replace(/float([234])/g, 'vec$1').replace(/\blerp\(/g, 'mix(').replace(/saturate\(/g, 'sat(').replace(/BTS\(/g, 'texture(')
   .replace(/ddx\(/g, 'dFdx(').replace(/ddy\(/g, 'dFdy(').replace('pow(an, Sharp)', 'pow(an, vec3(Sharp))').replace(/(\w+)\.xxx/g, 'vec3($1)')
   .replace(/max\(an, 0\.05\)/, 'max(an, vec3(0.05))');
