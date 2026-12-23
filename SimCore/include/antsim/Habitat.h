@@ -263,14 +263,14 @@ namespace AntSim
         NativeArray<HabitatItem> Items;       // Platz kind - 1, kind None = frei
         NativeArray<Aphid> Aphids;
         NativeArray<Prey> PreyItems;
-        NativeArray<InsectBody> Insects;      // zu PreyItems, nur Darstellung
+        NativeArray<InsectBody> Insects;      // [nicht speichern] zu PreyItems, nur Darstellung
         Beetle Ladybird;                      // Marienkäfer an der Pflanze
-        BeetleBody LadybirdBody;              // ... nur Darstellung
-        float InsectTime = 0;                 // s Anzeigezeit (kleine Bewegungen)
+        BeetleBody LadybirdBody;              // [nicht speichern] ... nur Darstellung
+        float InsectTime = 0;                 // [nicht speichern] s Anzeigezeit (kleine Bewegungen)
         float PreyWanted = 1.0f;              // 0..1 Eiweißhunger der Kolonie (setzt Foraging)
         std::vector<DecoItem> Deco;           // Steine, Rinden und Zweige (decoOn), fest gesetzt
         std::vector<DecoBody> DecoBodies;     // dieselben als Abstandsfeld für die Körper der Ameisen
-        int DecoVersion = 0;                  // zählt bei jedem Aufbau hoch
+        int DecoVersion = 0;                  // [nicht speichern] zählt bei jedem Aufbau hoch
         /// Je Spalte (x + sizeX·z): 0 = begehbar, sonst Höhe der Flüssigkeit (erste freie Zelle darüber).
         NativeArray<int> Liquid;
         /// Bodentemperatur je Wärmezelle (hx + hs.x · (hy + hs.y · hz)).
@@ -375,6 +375,7 @@ namespace AntSim
         }
 
     private:
+        friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         SoilSystem* soilRef = nullptr;
         SimWorld* world = nullptr;
         bool winterStop = false;              // Halter hat den Winter beendet (mit Jahreslauf: Kalender springt aufs Frühjahr)

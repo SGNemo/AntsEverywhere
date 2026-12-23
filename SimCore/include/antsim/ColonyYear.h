@@ -271,6 +271,7 @@ namespace AntSim
         bool QueenAlive() const { return !On || Clock.queenDead == 0; }
 
     private:
+        friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         void Step(SimWorld& w, float tickSeconds);
         /// Hat gerade eine Arbeiterin eine Pflege-Aufgabe (Königin, Brut, Larven, Umtragen, Schlupfhilfe)?
         bool WorkersCare(SimWorld& w) const;

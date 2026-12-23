@@ -67,12 +67,12 @@ namespace AntSim
         /// Zähler, Index siehe AntStat.
         NativeArray<int> Stats;
         /// Tempo-Faktor je Ameise aus der Bewegungsschicht (AntMotion): 0 = steht gerade (Stopp, Putzen, Begegnung).
-        NativeArray<float> GaitSpeed;
+        NativeArray<float> GaitSpeed; // [nicht speichern]
         /// Verkehr im Gang aus der Bewegungsschicht (Traffic.h); SimWorld setzt sie vor jedem Tick. traffic.on = 0: aus.
-        NativeArray<byte> Traffic;
-        AntSim::TrafficGrid TrafficGrid{};
+        NativeArray<byte> Traffic; // [nicht speichern]
+        AntSim::TrafficGrid TrafficGrid{}; // [nicht speichern]
         TrafficParams TrafficP{};
-        TrafficFlow TrafficF{};
+        TrafficFlow TrafficF{}; // [nicht speichern]
         /// Futterspur auf der Oberfläche, je Spalte (x + Breite · z).
         NativeArray<float> FoodTrail;
         /// [0] = Anregung durch heimgekehrte Sammlerinnen, [1] = Hunger der Kolonie 0..1.
@@ -103,15 +103,15 @@ namespace AntSim
         /// Laufschritt nach Auftrag mit dem jetzigen Boden und Weg-Wissen.
         OrderWalker Walker(float dt) const;
         /// Ernährung aus der Bewegungsschicht (Nutrition); SimWorld setzt sie vor jedem Tick. Leer = ohne Hunger.
-        NativeArray<AntFood> Food;
-        NativeArray<float4> FoodSources;
+        NativeArray<AntFood> Food; // [nicht speichern]
+        NativeArray<float4> FoodSources; // [nicht speichern]
         bool FoodOn = false;
         float CropCapacity = 0.6f;
 
         // (in C# privat)
         NativeArray<int> tipRequest;
-        NativeArray<AntFood> noFood;
-        NativeArray<float4> noSources;
+        NativeArray<AntFood> noFood; // [nicht speichern]
+        NativeArray<float4> noSources; // [nicht speichern]
 
         AntSim::CrowdGrid CrowdGrid{};
         int3 NestEntrance;
@@ -140,7 +140,7 @@ namespace AntSim
 
         // (in C# privat)
         int soilTop = 0;
-        NativeArray<AntIntent> intents;
+        NativeArray<AntIntent> intents; // [nicht speichern]
         NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueFree, queueLen;
         AntParams p{};
         GridInfo grid{};
