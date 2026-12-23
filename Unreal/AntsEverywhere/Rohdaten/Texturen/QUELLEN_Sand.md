@@ -1,15 +1,15 @@
-# Sand-Texturen
+# Erd-Texturen
 
 Fotografierte Materialien von [Poly Haven](https://polyhaven.com), Lizenz **CC0** (gemeinfrei, frei nutzbar ohne Namensnennung).
 
-| Datei | Poly-Haven-Material | Auflösung | Original-Größe |
-|---|---|---|---|
-| SandDetail_Albedo.jpg | floor_pebbles_01 (Diffuse) | 2k | 3 m × 3 m |
-| SandDetail_Normal.jpg | floor_pebbles_01 (nor_gl, OpenGL) | 2k | 3 m × 3 m |
-| SandDetail_ARM.jpg | floor_pebbles_01 (arm: R = AO, G = Rauheit, B = Metall) | 2k | 3 m × 3 m |
-| SandMacro_Albedo.jpg | sandy_gravel_02 (Diffuse) | 1k | 2,5 m × 2,5 m |
+| Datei | Poly-Haven-Material | Auflösung |
+|---|---|---|
+| SandDetail_Albedo.jpg, SandDetail_Normal.jpg | farm_soil (Diffuse, nor_gl) | 4k |
+| SandDetail_ARM.jpg | farm_soil (arm: R = AO, G = Rauheit) | 2k |
+| ErdeFein_Albedo.jpg, ErdeFein_Normal.jpg | brown_mud_03 (Diffuse, nor_gl) | 2k |
+| SandMacro_Albedo.jpg | sandy_gravel_02 (Diffuse) | 1k |
 
-Trick: Ein Kieselboden, stark verkleinert (Kachel 6 cm statt 3 m), sieht aus wie Sand unter der Lupe –
-aus 1–2 cm großen Kieseln werden 0,1–0,4 mm große Körner. Der zweite Sand liefert nur großflächige Farbflecken.
-Der Sand-Shader (früher Unity, jetzt Material M_Sand aus ae_aufbau.py) legt die Fotos in Weltkoordinaten von drei Seiten auf
-(triplanar), daher gibt es keine verzogenen Stellen an schrägen Gangwänden.
+Gebacken von `Tools/Deko/erde_backen.py`. Trick: Ackerboden, stark verkleinert (Kachel 5 cm statt etwa 3 m): aus Erdklumpen
+werden Krümel von 0,3 bis 1,5 mm. ErdeFein liegt noch einmal 4,4-mal kleiner darüber und erscheint nur in der Nahsicht.
+SandMacro liefert nur großflächige Farbflecken. M_Sand (ae_aufbau.py) legt die Fotos in Weltkoordinaten von drei Seiten auf.
+Bild ohne Unreal: `node Tools/Deko/boden_bild.js SZENE ZIEL`.
