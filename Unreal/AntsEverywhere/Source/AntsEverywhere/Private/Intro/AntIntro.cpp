@@ -1,4 +1,5 @@
 #include "AntIntro.h"
+#include "AntSave.h"
 #include "AntDekoComponent.h"
 #include "AntLang.h"
 #include "AntTerrarium.h"
@@ -31,6 +32,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogAntIntro, Log, All);
 
 struct FAntIntroState
 {
+	TArray<FAntSaveEntry> Saves; // fürs Startmenü, ohne die laufende Kolonie
 	Intro::Film Film;
 	Intro::Frame Frame;
 	AntSim::FoundingTube Tube;
@@ -360,6 +362,30 @@ void AAntIntro::OpenMenu()
 {
 	if (CurPhase == EAntIntroPhase::Film || CurPhase == EAntIntroPhase::Loading || CurPhase == EAntIntroPhase::Tube) Close();
 	CurPhase = EAntIntroPhase::Menu;
+	FindSaves();
+}
+
+void AAntIntro::FindSaves()
+{
+	LoadId.Empty();
+	LoadError = 0;
+	if (!State) State = new FAntIntroState();
+	State->Saves = AntSave::List();
+	if (const AAntTerrarium* T = Terrarium()) State->Saves.RemoveAll([T](const FAntSaveEntry& E) { return E.Id == T->ColonySave(); });
+}
+
+FString AAntIntro::SavedLabel(int32 Index) const { return State && State->Saves.IsValidIndex(Index) ? State->Saves[Index].Label() : FString(); }
+
+FString AAntIntro::LoadMessage() const
+{
+	return LoadId.IsEmpty() ? AntSave::ErrorText(LoadError) : FString(AE_STR("Wird geladen ...", "Loading ..."));
+}
+
+void AAntIntro::ContinueColony(int32 Index)
+{
+	if (CurPhase != EAntIntroPhase::Menu || !LoadId.IsEmpty() || !State || !State->Saves.IsValidIndex(Index)) return;
+	LoadId = State->Saves[Index].Id;
+	LoadWait = 3;
 }
 
 void AAntIntro::StartColony()
@@ -367,7 +393,9 @@ void AAntIntro::StartColony()
 	const bool bAgain = bPlayed;
 	Close();
 	AAntTerrarium* T = Terrarium();
-	if (!T || !bAgain) return;
+	if (!T) return;
+	T->bKeepColony = true;
+	if (!bAgain) return;
 	T->bFoundingStart = false;
 	T->NestNumber = 0;
 	T->Restart();
@@ -505,6 +533,17 @@ void AAntIntro::Tick(float DeltaSeconds)
 	Fade = FMath::FInterpConstantTo(Fade, FadeWant, FMath::Min(DeltaSeconds, 0.05f), FadeWant > Fade ? 1.8f : 1.1f);
 	switch (CurPhase)
 	{
+		case EAntIntroPhase::Menu:
+			if (!LoadId.IsEmpty() && --LoadWait <= 0)
+			{
+				AAntTerrarium* T = Terrarium();
+				const FString Id = LoadId;
+				const int32 Error = T ? T->LoadColony(Id) : 0;
+				FindSaves();
+				LoadError = Error;
+				if (T && Error == 0) Close();
+			}
+			break;
 		case EAntIntroPhase::Loading:
 		case EAntIntroPhase::Film: TickFilm(DeltaSeconds); break;
 		case EAntIntroPhase::Tube: TickTube(DeltaSeconds); break;
@@ -519,6 +558,7 @@ void AAntIntro::Tick(float DeltaSeconds)
 					T->bFoundingStart = true;
 					T->FoundingDays = State->Tube.Days;
 					T->Restart();
+					T->bKeepColony = true;
 				}
 				bPausedByUs = true;
 				Close();
