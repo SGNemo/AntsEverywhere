@@ -892,6 +892,7 @@ namespace
             rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
             auto d = std::chrono::steady_clock::now();
             BuildFrame(f, w, rig, cut, cam, ps);
+            ShareBrood(f, w);
             auto e = std::chrono::steady_clock::now();
             tBody += std::chrono::duration<double, std::milli>(b - a).count();
             tSel += std::chrono::duration<double, std::milli>(c - b).count();

@@ -457,17 +457,22 @@ namespace AntVis
         const float C = 0.45f;
         auto cellOf = [&](float x) { return (int64_t)std::floor(x / C) + 100000; };
         auto id = [](int64_t x, int64_t y, int64_t z) { return (x << 42) ^ (y << 21) ^ z; };
+        float3 lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f);
         for (int i = 0; i < (int)R.size(); i++)
             if (R[(size_t)i].seen && R[(size_t)i].init)
             {
                 const float3 at = R[(size_t)i].pos;
                 grid[id(cellOf(at.x), cellOf(at.y), cellOf(at.z))].push_back((int)lie.size());
+                lo = m::min(lo, at); hi = m::max(hi, at);
                 lie.push_back(i);
             }
+        lo = lo - float3(C, C, C); hi = hi + float3(C, C, C);
         for (int i = 0; i < w.Ants.Ants.Length() && !lie.empty(); i++)
         {
             const AntSim::AntBody& bd = w.Motion.Bodies[i];
             if (w.Ants.Ants[i].state == AntSim::AntState::Unborn || !bd.init) continue;
+            const float3 th = bd.thorax;
+            if (th.x < lo.x || th.y < lo.y || th.z < lo.z || th.x > hi.x || th.y > hi.y || th.z > hi.z) continue;
             AntSim::BodyPart bp[3];
             AntSim::BodyParts::Of(bd, w.Ants.Ants[i].state == AntSim::AntState::Queen, bp);
             const int64_t cx = cellOf(bd.thorax.x), cy = cellOf(bd.thorax.y), cz = cellOf(bd.thorax.z);
@@ -634,16 +639,28 @@ namespace AntVis
                 ballsOf(q);
                 static const float3 dirs[6] = { float3(1, 0, 0), float3(-1, 0, 0), float3(0, 1, 0), float3(0, -1, 0), float3(0, 0, 1), float3(0, 0, -1) };
                 float3 back(0, 0, 0);
+                // Richtungen, in denen auch mit etwas Luft keine Wand war, erst wieder prüfen, wenn das Stück gerückt ist (oder nach
+                // einer halben Sekunde, es wird ja gegraben)
+                if (b.openAge <= 0 || m::lengthsq(b.pos - b.openAt) > 0.015f * 0.015f || std::fabs(b.yaw - b.openYaw) > 0.05f)
+                { b.open = 0; b.openAge = 30; b.openAt = b.pos; b.openYaw = b.yaw; }
                 for (int k = 0; k < 4; k++)
                 {
                     const Ball& o = balls[(size_t)(q * 4 + k)];
                     if (o.r <= 0.0f) continue;
-                    for (const float3& v : dirs)
+                    for (int n = 0; n < 6; n++)
                     {
+                        const float3 v = dirs[n];
+                        const uint32_t bit = 1u << (k * 6 + n);
+                        if (b.open & bit) continue;
                         float in = 0.0f;
                         for (float t : { 0.95f, 0.6f, 0.2f })
                         {
-                            if (!F.Solid(o.at + v * (o.r * t))) break; // außen frei: innen auch
+                            if (!F.Solid(o.at + v * (o.r * t)))
+                                {
+                                    // außen frei: innen auch
+                                    if (t > 0.9f && !F.Solid(o.at + v * (o.r * t + 0.03f))) b.open |= bit;
+                                    break;
+                                }
                             in = 1.0f - t + 0.05f;
                         }
                         if (in <= 0.0f) continue;
@@ -662,6 +679,7 @@ namespace AntVis
             Rest& b = R[(size_t)lie[(size_t)q]];
             if (b.still >= 12) continue;
             f.broodMoving++;
+            b.openAge--;
             // höchstens 0,1 mm je Bild (außer beim ersten Aufbau): die Brut gleitet, sie springt nicht
             float3 d = b.pos - before[(size_t)q];
             const float l = m::length(d);
