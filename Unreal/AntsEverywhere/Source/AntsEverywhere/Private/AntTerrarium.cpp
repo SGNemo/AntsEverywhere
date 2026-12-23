@@ -644,17 +644,17 @@ void AAntTerrarium::BuildStaticParts()
 			GlassPanes.Add(Box(Name, float3(px, TubeY, (z1 + d / 2) / 2), float3(glass, 2 * Hole, d / 2 - z1), GlassMaterial, false));
 		}
 	};
+	auto NewMesh = [this](const TCHAR* Name, bool bShadow) {
+		UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), Name), RF_Transient);
+		C->SetupAttachment(Root);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(bShadow);
+		C->RegisterComponent();
+		return C;
+	};
 	// Runder Glaszylinder mit Achse bei Sim x = cx (eigenes Mesh, siehe AntRoundGlass.cpp)
 	auto Cylinder = [&](float cx, int32 Open)
 	{
-		auto NewMesh = [this](const TCHAR* Name, bool bShadow) {
-			UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), Name), RF_Transient);
-			C->SetupAttachment(Root);
-			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetCastShadow(bShadow);
-			C->RegisterComponent();
-			return C;
-		};
 		FAntRoundGlass R;
 		R.Center = FVector2D(0.f, cx); // Unreal (X, Y) = Sim (z, x)
 		R.Radius = g.roundR * g.cell;
@@ -700,19 +700,11 @@ void AAntTerrarium::BuildStaticParts()
 			GlassPanes.Add(Tube);
 		}
 		// Anstecker: je ein Ring außen an beiden Scheiben, dazu zwei schmale Klemmringe auf dem Schlauch
-		constexpr int32 Segments = 20;
 		auto Ring = [&](float x, float Width, float Inner, float Outer)
 		{
-			const float Mid = (Inner + Outer) * 0.5f, Seg = 2.f * PI * Outer / Segments * 1.08f;
-			for (int32 k = 0; k < Segments; k++)
-			{
-				const float A = 2.f * PI * k / Segments;
-				UStaticMeshComponent* C = Box(TEXT("Anstecker"), float3(x, TubeY + FMath::Sin(A) * Mid, TubeZ + FMath::Cos(A) * Mid), float3(1, 1, 1), Frame, true);
-				// Unreal: X = Sim z, Z = Sim y; Drehung um Unreal Y, lokale X-Achse zeigt nach außen
-				C->SetRelativeRotation(FRotationMatrix::MakeFromXY(FVector(FMath::Cos(A), 0, FMath::Sin(A)), FVector(0, 1, 0)).Rotator());
-				C->SetRelativeScale3D(FVector(Outer - Inner, Width, Seg) / BasicSize);
-				Boxes.Add(C);
-			}
+			UProceduralMeshComponent* C = NewMesh(TEXT("Anstecker"), true);
+			FAntRoundGlass::BuildRing(C, SimSpace::ToUE(float3(x, TubeY, TubeZ)), Width, Inner, Outer, Frame);
+			RoundBases.Add(C); // bleibt wie der Boden auch im Röntgen sichtbar
 		};
 		// An der Wölbung reicht der große Ring etwas tiefer, sonst bliebe seitlich ein Spalt zum Glas
 		const float Sink = bRound ? 0.16f : 0.f;
