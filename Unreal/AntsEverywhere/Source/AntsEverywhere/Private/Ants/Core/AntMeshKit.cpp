@@ -457,7 +457,7 @@ namespace AntVis
         {
             // noch gröber: Stäbe als 3-seitige Röhren
             femur = MeshData(); tibia = MeshData(); tarsus = MeshData(); scape = MeshData(); funic = MeshData();
-            auto thin = [](MeshData& md) { MK_Tube(md, 1, 3, [](float t) { return float3(0, 0, t); }, [](float) { return float2(0.5f, 0.5f); }, MK_Mask(0, 0, 0, 1)); };
+            auto thin = [](MeshData& md) { MK_Tube(md, 1, 3, [](float t) { return float3(0, 0, t); }, [](float) { return float2(0.5f, 0.5f); }, MK_Mask(0.35f, 0, 0, 1)); };
             thin(femur); thin(tibia); thin(scape); thin(funic);
         }
         float3 j[AntSim::RigLayout::JointsPerAnt];
