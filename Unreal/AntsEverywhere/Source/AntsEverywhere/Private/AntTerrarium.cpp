@@ -3,6 +3,7 @@
 #include "AntRoundGlass.h"
 #include "Ants/AntCreaturesComponent.h"
 #include "AntHabitatComponent.h"
+#include "Deko/DekoLayout.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -221,6 +222,7 @@ struct FAntSimState
 		R.V.SetNumUninitialized(vc); R.N.SetNumUninitialized(vc); R.UV.SetNumUninitialized(vc);
 		for (int i = 0; i < vc; i++)
 		{
+			if (!Mode.bXRay) Deko::RoughGlassEdge(g, B.Vertices[i]);
 			R.V[i] = SimSpace::ToUE(B.Vertices[i]);
 			R.N[i] = SimSpace::ToUE(B.Normals[i]);
 			// Sand: UV0 = (Feuchte, lose Krümel) wie im Bildtest; Röntgen: UV wie geliefert
