@@ -49,6 +49,29 @@ public:
 		];
 	}
 
+	/// Gespeichertes Spiel: das zuletzt gespielte groß, die davor als kleine Zeilen.
+	TSharedRef<SWidget> Saved(int32 Index)
+	{
+		return SNew(SBox).Padding(FMargin(0, Index == 0 ? 5 : 2))
+			.Visibility_Lambda([this, Index] { return I() && !I()->SavedLabel(Index).IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+		[
+			SNew(SButton)
+			.IsFocusable(false)
+			.ButtonColorAndOpacity(Index == 0 ? FLinearColor(0.2f, 0.36f, 0.16f, 0.95f) : FLinearColor(0.16f, 0.18f, 0.15f, 0.95f))
+			.ContentPadding(Index == 0 ? FMargin(14, 10) : FMargin(14, 4))
+			.OnClicked_Lambda([this, Index] { if (I()) I()->ContinueColony(Index); return FReply::Handled(); })
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Text_Lambda([] { return FText::FromString(AE_STR("Weiterspielen", "Continue")); }).Font(Font(15, true)).ColorAndOpacity(FLinearColor(0.95f, 0.93f, 0.85f))
+					.Visibility(Index == 0 ? EVisibility::Visible : EVisibility::Collapsed)
+				]
+				+ SVerticalBox::Slot().AutoHeight()[Text([this, Index] { return I() ? I()->SavedLabel(Index) : FString(); }, 10, 0.75f)]
+			]
+		];
+	}
+
 	TSharedRef<SWidget> Small(const FAntText& Name, TFunction<void()> F, TFunction<bool()> Active, TFunction<bool()> Shown)
 	{
 		return SNew(SBox).Padding(FMargin(0, 0, 5, 0))
@@ -85,6 +108,15 @@ public:
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("Deutsch"), [this] { PC->SetLanguage(false); }, [] { return !AntLang::IsEnglish(); }, nullptr)]
 					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("English"), [this] { PC->SetLanguage(true); }, [] { return AntLang::IsEnglish(); }, nullptr)]
+				]
+				+ SVerticalBox::Slot().AutoHeight()[Saved(0)]
+				+ SVerticalBox::Slot().AutoHeight()[Saved(1)]
+				+ SVerticalBox::Slot().AutoHeight()[Saved(2)]
+				+ SVerticalBox::Slot().AutoHeight()[Saved(3)]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SBox).Visibility_Lambda([this] { return I() && !I()->LoadMessage().IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+					[Text([this] { return I() ? I()->LoadMessage() : FString(); }, 11, 0.95f)]
 				]
 				+ SVerticalBox::Slot().AutoHeight()[Choice(AE_TEXT("Hochzeitsflug", "Nuptial flight"), AE_TEXT("Von Anfang an: der Flug der Jungkönigin, danach die Gründung im Reagenzglas. Der Film dauert gut eine Minute.", "From the very beginning: the young queen's flight, then founding the colony in a test tube. The film takes a little over a minute."), [this] { if (I()) I()->StartFilm(); })]
 				+ SVerticalBox::Slot().AutoHeight()[Choice(AE_TEXT("Königin im Reagenzglas", "Queen in a test tube"), AE_TEXT("Schnellstart: Die Königin sitzt schon im Glas. Nach etwa sechs Wochen (im Zeitraffer unter einer Minute) kommen ihre ersten Arbeiterinnen.", "Quick start: the queen is already in the tube. Her first workers arrive after about six weeks (less than a minute in time lapse)."), [this] { if (I()) I()->StartTube(); })]

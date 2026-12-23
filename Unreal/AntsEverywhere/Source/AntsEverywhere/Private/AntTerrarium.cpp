@@ -4,6 +4,7 @@
 #include "Ants/AntCreaturesComponent.h"
 #include "AntHabitatComponent.h"
 #include "AntLang.h"
+#include "AntSave.h"
 #include "Deko/DekoLayout.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
@@ -319,6 +320,7 @@ void AAntTerrarium::FreeSim()
 	MeshTask = UE::Tasks::FTask();
 	SimTask = UE::Tasks::FTask();
 	PendingTicks = 0;
+	CaptureJob.Reset();
 	delete Sim;
 	Sim = nullptr;
 }
@@ -331,6 +333,8 @@ void AAntTerrarium::BeginPlay()
 
 void AAntTerrarium::EndPlay(const EEndPlayReason::Type Reason)
 {
+	KeepBeforeLeaving(30.0, true);
+	if (SaveTask.IsValid()) SaveTask.Wait();
 	FreeSim();
 	Super::EndPlay(Reason);
 }
@@ -371,7 +375,18 @@ void AAntTerrarium::InitSimulation()
 
 	uint32 Seed = NestNumber != 0 ? (uint32)NestNumber : (uint32)FMath::RandRange(1, 999999);
 	S.World.Init(&S.Soil, &S.Ants, Seed, &S.Motion);
+	ColonyId.Empty();
+	SavedSimSeconds = -1.0;
+	SavedAt = 0.0;
+	ShowSimulation();
+}
+
+void AAntTerrarium::ShowSimulation()
+{
+	FAntSimState& S = *Sim;
 	S.bInitialized = true;
+	AutoSaveClock = 0.0;
+	bSaveFailed = false;
 	TickAccumulator = 0.0;
 	LastCutSide = LastCutDepth = -1;
 
@@ -726,6 +741,8 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	// liest und ändert nur der Spiel-Thread die Simulation (Sand-Meshes, Ameisen zeichnen, Bedienfeld-Texte).
 	const double T0 = FPlatformTime::Seconds();
 	WaitForSim();
+	if (CaptureJob) { WriteSave(CaptureJob); CaptureJob.Reset(); }
+	FinishSave();
 	Perf.SimWaitMs = (float)((FPlatformTime::Seconds() - T0) * 1000.0);
 	const int32 Ticks = PendingTicks;
 	PendingTicks = 0;
@@ -846,9 +863,22 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 	const double BudgetMs = FMath::Max(2.0, (double)SimBudgetMs - LastBodyMs);
 	const float WallDt = bPaused ? 0.f : DeltaSeconds * TimeScale;
 	FAntSimState* St = Sim;
-	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs, WallDt, TickSeconds]()
+	// Automatisch speichern: Dieser Durchlauf kopiert die Kolonie, statt zu rechnen; die Ticks holt der nächste nach
+	AutoSaveClock += DeltaSeconds;
+	if (bKeepColony && AutoSaveClock >= AutoSaveSeconds && !WriteJob)
+	{
+		AutoSaveClock = 0.0;
+		if (St->World.SimulatedSeconds() != SavedSimSeconds)
+		{
+			CaptureJob = NewSaveJob();
+			TickAccumulator += Want;
+			Want = 0;
+		}
+	}
+	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs, WallDt, TickSeconds, Job = CaptureJob]()
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Ticks);
+		if (Job) Job->Snap.Capture(St->World);
 		const double T0 = FPlatformTime::Seconds();
 		int32 Done = 0;
 		while (Done < Want)
@@ -1060,7 +1090,139 @@ void AAntTerrarium::DrawPheromones()
 
 // ---------------------------------------------------------------- Aktionen
 
-void AAntTerrarium::Restart() { InitSimulation(); }
+void AAntTerrarium::Restart()
+{
+	KeepBeforeLeaving(600.0, false);
+	InitSimulation();
+}
+
+// ---------------------------------------------------------------- Spielstand
+
+TSharedPtr<FAntSaveJob> AAntTerrarium::NewSaveJob()
+{
+	if (ColonyId.IsEmpty()) ColonyId = AntSave::NewId();
+	TSharedPtr<FAntSaveJob> Job = MakeShared<FAntSaveJob>();
+	Job->Id = ColonyId;
+	Job->SimSeconds = Sim->World.SimulatedSeconds();
+	return Job;
+}
+
+void AAntTerrarium::WriteSave(TSharedPtr<FAntSaveJob> Job)
+{
+	if (SaveTask.IsValid()) SaveTask.Wait(); // nie zwei zugleich
+	FinishSave();
+	auto Add = [&Job](const FString& Key, const FString& Value) { Job->Snap.Info.extra.push_back({ TCHAR_TO_UTF8(*Key), TCHAR_TO_UTF8(*Value) }); };
+	Add(TEXT("zeit"), LexToString(FDateTime::UtcNow().GetTicks()));
+	Add(TEXT("tempo"), FString::SanitizeFloat(TimeScale));
+	for (const TPair<FString, FString>& KV : SettingOverrides) Add(TEXT("set.") + KV.Key, KV.Value);
+	WriteJob = Job;
+	SaveTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [Job]() { Job->Run(); }, UE::Tasks::ETaskPriority::BackgroundNormal);
+}
+
+void AAntTerrarium::FinishSave()
+{
+	if (!WriteJob || !SaveTask.IsCompleted()) return;
+	if (WriteJob->Id == ColonyId)
+	{
+		bSaveFailed = !WriteJob->bOk;
+		if (WriteJob->bOk)
+		{
+			SavedSimSeconds = WriteJob->SimSeconds;
+			SavedAt = FPlatformTime::Seconds();
+		}
+	}
+	WriteJob.Reset();
+	SaveTask = UE::Tasks::FTask();
+}
+
+void AAntTerrarium::SaveColony(bool bWait)
+{
+	if (!Sim || !Sim->bInitialized) return;
+	WaitForSim();
+	CaptureJob.Reset(); // diese Aufnahme ist neuer
+	TSharedPtr<FAntSaveJob> Job = NewSaveJob();
+	Job->Snap.Capture(Sim->World);
+	bKeepColony = true;
+	AutoSaveClock = 0.0;
+	WriteSave(Job);
+	if (!bWait) return;
+	SaveTask.Wait();
+	FinishSave();
+}
+
+void AAntTerrarium::KeepBeforeLeaving(double MinSimSeconds, bool bWait)
+{
+	if (!bKeepColony || !Sim || !Sim->bInitialized) return;
+	if (ColonyId.IsEmpty() && SimulatedSeconds() < MinSimSeconds) return;
+	SaveColony(bWait);
+}
+
+int32 AAntTerrarium::LoadColony(const FString& Id)
+{
+	if (Id != ColonyId) KeepBeforeLeaving(600.0, true);
+	WaitForSim();
+	if (SaveTask.IsValid()) SaveTask.Wait();
+	FinishSave();
+
+	// In einen neuen Zustand laden: Klappt es nicht, läuft die bisherige Kolonie weiter
+	FAntSimState* New = nullptr;
+	AntSim::SaveInfo Info;
+	std::string Note;
+	const int32 Error = AntSave::Read(Id, [&New, &Info, &Note](const uint8* Data, int64 Size)
+	{
+		delete New;
+		New = new FAntSimState();
+		Info = AntSim::SaveInfo();
+		Note.clear();
+		AntSim::SaveGame::ReadInfo(Data, (size_t)Size, Info);
+		return AntSim::SaveGame::Load(Data, (size_t)Size, New->World, &New->Soil, &New->Ants, &New->Motion, &Note);
+	});
+	if (Error != AntSim::SaveError::None)
+	{
+		delete New;
+		UE_LOG(LogTemp, Warning, TEXT("[AntsEverywhere] Spielstand %s nicht geladen (Fehler %d)"), *Id, Error);
+		return Error;
+	}
+	if (!Note.empty()) { UE_LOG(LogTemp, Display, TEXT("[AntsEverywhere] Spielstand %s aus einer anderen Version:\n%s"), *Id, UTF8_TO_TCHAR(Note.c_str())); }
+
+	FreeSim();
+	if (Habitat) Habitat->ResetLayout();
+	Sim = New;
+
+	// Bedienfeld auf diese Kolonie stellen
+	const AntSim::AntSettings& A = Sim->Ants;
+	AntCount = A.antCount;
+	bColonyGrows = A.colonyGrows;
+	NestStart = A.nestStart == AntSim::NestStart::Zufaellig ? EAntNestStart::Zufaellig : EAntNestStart::Vorne;
+	bColonyCanDie = A.year.colonyCanDie;
+	bRoundGlass = Sim->Soil.roundGlass;
+	bFoundingStart = false; // gilt nur für den nächsten Neustart
+	SettingOverrides.Reset();
+	for (const auto& E : Info.extra)
+	{
+		const FString Key = UTF8_TO_TCHAR(E.first.c_str());
+		if (Key.StartsWith(TEXT("set."))) SettingOverrides.Add(Key.Mid(4), UTF8_TO_TCHAR(E.second.c_str()));
+	}
+	TimeScale = FMath::Max(0.f, FCString::Atof(UTF8_TO_TCHAR(Info.Extra("tempo", "1").c_str())));
+	bPaused = false;
+
+	ColonyId = Id;
+	SavedSimSeconds = SimulatedSeconds();
+	SavedAt = 0.0;
+	bKeepColony = true;
+	LoadCount++;
+	ShowSimulation();
+	return Error;
+}
+
+FString AAntTerrarium::SaveText() const
+{
+	if (bSaveFailed) return AE_STR("Speichern hat nicht geklappt. Ist die Festplatte voll?", "Saving failed. Is the disk full?");
+	if (WriteJob) return AE_STR("Speichert ...", "Saving ...");
+	if (SavedAt <= 0.0) return bKeepColony ? AE_STR("Speichert von selbst, auch beim Beenden.", "Saves automatically, also when you quit.") : AE_STR("Noch nicht gespeichert.", "Not saved yet.");
+	const int32 Minutes = FMath::FloorToInt((FPlatformTime::Seconds() - SavedAt) / 60.0);
+	return Minutes < 1 ? FString(AE_STR("Gerade gespeichert.", "Just saved.")) : AE_FMT("Zuletzt gespeichert vor %d min.", "Last saved %d min ago.", Minutes);
+}
 
 void AAntTerrarium::WaterCenter()
 {

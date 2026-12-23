@@ -16,6 +16,7 @@ class UMaterialInterface;
 class UMaterialInstanceDynamic;
 struct FAntSimState;
 struct FMeshMode;
+struct FAntSaveJob;
 namespace AntSim { struct SoilSettings; struct AntSettings; struct MotionSettings; }
 
 UENUM(BlueprintType)
@@ -100,7 +101,24 @@ public:
 	static constexpr const TCHAR* MaterialFolder = TEXT("/Game/AntsEverywhere/Materialien");
 
 	// ---------------------------------------------------------------- Aktionen
+	/// Neu anlegen. Die bisherige Kolonie wird vorher gespeichert (bKeepColony).
 	UFUNCTION(BlueprintCallable, Category = "Ameisen") void Restart();
+
+	// ---------------------------------------------------------------- Spielstand (Dateien: Private/AntSave)
+	/// Kolonie von selbst speichern: alle AutoSaveSeconds, vor einem Neustart und beim Beenden. Das Startmenü schaltet
+	/// es ein; Messungen und Bildschirmfotos ohne Menü lassen so keine Spielstände liegen.
+	bool bKeepColony = false;
+	UPROPERTY(EditAnywhere, Category = "Spielstand") float AutoSaveSeconds = 300.f;
+	/// Jetzt speichern. Das Schreiben läuft im Hintergrund weiter, bWait wartet darauf.
+	void SaveColony(bool bWait = false);
+	/// Gespeicherte Kolonie laden. Ergebnis: AntSim::SaveError; bei einem Fehler läuft die bisherige weiter.
+	int32 LoadColony(const FString& Id);
+	/// Name des Spielstands der laufenden Kolonie, leer = noch nie gespeichert.
+	const FString& ColonySave() const { return ColonyId; }
+	/// "Zuletzt gespeichert vor 3 Minuten" fürs Bedienfeld.
+	FString SaveText() const;
+	/// Zählt geladene Kolonien (Bedienfeld und Kamera richten sich danach neu aus).
+	int32 LoadCount = 0;
 
 	/// Einstellungen, mit denen InitSimulation die Simulation anlegt (Bedienfeld und ant.set).
 	void FillSettings(AntSim::SoilSettings& Soil, AntSim::AntSettings& Ants, AntSim::MotionSettings& Motion) const;
@@ -175,6 +193,14 @@ protected:
 
 private:
 	void InitSimulation();
+	/// Sim ist neu (angelegt oder geladen): Glas, Tisch und Sand passend dazu aufbauen.
+	void ShowSimulation();
+	TSharedPtr<FAntSaveJob> NewSaveJob();
+	void WriteSave(TSharedPtr<FAntSaveJob> Job);
+	/// Ist das Schreiben fertig? Ergebnis übernehmen.
+	void FinishSave();
+	/// Vor Neustart, Laden und Beenden: die laufende Kolonie sichern, wenn sie schon so lange lebt oder gespeichert ist.
+	void KeepBeforeLeaving(double MinSimSeconds, bool bWait);
 	void BuildStaticParts();
 	/// Alle Sand-/Röntgen-Meshes verwerfen und sofort neu bauen (Start, Anstecken). Nur ohne laufende MeshTask.
 	void RebuildAllChunks();
@@ -200,6 +226,13 @@ private:
 	FAntSimState* Sim = nullptr;
 	void FreeSim();
 	double TickAccumulator = 0.0;
+	FString ColonyId;
+	TSharedPtr<FAntSaveJob> CaptureJob; // Momentaufnahme im laufenden SimTask
+	TSharedPtr<FAntSaveJob> WriteJob;   // wird gerade geschrieben
+	UE::Tasks::FTask SaveTask;
+	double AutoSaveClock = 0.0, SavedSimSeconds = -1.0;
+	double SavedAt = 0.0; // FPlatformTime::Seconds, 0 = noch nicht gespeichert
+	bool bSaveFailed = false;
 	mutable UE::Tasks::FTask SimTask;
 	UE::Tasks::FTask MeshTask;        // Sand-Chunks bauen (eigene Aufgabe, darf über mehrere Bilder laufen)
 	int32 PendingTicks = 0;        // vom laufenden Durchlauf gerechnete Ticks (gilt nach WaitForSim)

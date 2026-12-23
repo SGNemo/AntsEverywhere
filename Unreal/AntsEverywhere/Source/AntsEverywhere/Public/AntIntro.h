@@ -50,6 +50,12 @@ public:
 	void OpenMenu();
 	/// Startmenü: fertige kleine Kolonie. Beim ersten Menü läuft sie schon, später beginnt sie neu.
 	void StartColony();
+	/// Startmenü: gespeicherte Kolonie laden (erst nach dem nächsten Bild, damit "Wird geladen" zu sehen ist).
+	void ContinueColony(int32 Index);
+	/// Text zum gespeicherten Spiel Index (0 = zuletzt gespielt), leer = gibt es nicht.
+	FString SavedLabel(int32 Index) const;
+	/// "Wird geladen" oder warum es nicht ging, sonst leer.
+	FString LoadMessage() const;
 	/// Gibt es ein laufendes Spiel, zu dem man aus dem Menü zurück kann?
 	bool CanReturn() const { return bPlayed; }
 	/// Film ab Sekunde From; bHoldThere hält das Bild dort an (für Bildschirmfotos).
@@ -105,12 +111,15 @@ private:
 	void TickFilm(float DeltaSeconds);
 	void TickTube(float DeltaSeconds);
 	void PauseTerrarium(bool bPause);
+	void FindSaves();
 	AAntTerrarium* Terrarium() const;
 	UStaticMeshComponent* AddMesh(USceneComponent* Parent, const TCHAR* Name, UStaticMesh* Mesh, UMaterialInterface* Mat, bool bShadow);
 	UMaterialInterface* Mat(const TCHAR* Name) const;
 	void SetLens(float Fov, float FocusCm, float ApertureCm);
 
 	EAntIntroPhase CurPhase = EAntIntroPhase::Off;
+	FString LoadId;
+	int32 LoadWait = 0, LoadError = 0;
 	FAntIntroState* State = nullptr; // Film, Glas (ohne Unreal-Typen im Kopf)
 	float FilmTime = 0.f, FilmFrom = 0.f;
 	int32 LoadFrames = 0;

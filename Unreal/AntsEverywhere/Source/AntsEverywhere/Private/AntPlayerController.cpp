@@ -240,6 +240,10 @@ public:
 							]
 							+ SScrollBox::Slot()[Label([] { return FString(AE_STR("Shift + Linksklick auf die Erde: dort gießen", "Shift + left click on the soil: water that spot")); }, 8)]
 
+							+ SScrollBox::Slot()[Title(AE_TEXT("Spielstand", "Saved game"))]
+							+ SScrollBox::Slot()[Button(AE_TEXT("Jetzt speichern", "Save now"), [this] { if (T()) T()->SaveColony(); })]
+							+ SScrollBox::Slot()[Label([this] { return T() ? T()->SaveText() : FString(); })]
+
 							+ SScrollBox::Slot()[Title(AE_TEXT("Neustart", "Restart"))]
 							+ SScrollBox::Slot()[Label([this] {
 								if (!T()) return FString();
@@ -472,6 +476,7 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	AAntCameraPawn* C = Cam();
 	if (!C) return;
 	if (T && ShownTerrarium != 0 && !T->IsConnected()) ResetCamera(); // nach einem Neustart steht nur noch das erste da
+	if (T && SeenLoads != T->LoadCount) { SeenLoads = T->LoadCount; AntCountSetting = 0; } // Kolonie geladen: Regler und Kamera neu
 	if (T && AntCountSetting == 0) { AntCountSetting = T->AntCount; ResetCamera(); }
 	if (DeltaTime > 0.f) Fps = Fps <= 0.f ? 1.f / DeltaTime : FMath::Lerp(Fps, 1.f / DeltaTime, 0.05f);
 
