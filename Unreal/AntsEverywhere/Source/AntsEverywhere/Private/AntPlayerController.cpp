@@ -124,13 +124,6 @@ public:
 							+ SScrollBox::Slot()[Label([this] { return PC.IsValid() ? FString::Printf(TEXT("FPS: %.0f"), PC->Fps) : FString(); })]
 							+ SScrollBox::Slot()[Label([this] { return T() ? T()->ColonyText() : FString(); }, 8)]
 
-							+ SScrollBox::Slot()
-							[
-								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Deutsch"), [this] { PC->SetLanguage(false); }, [] { return !AntLang::IsEnglish(); })]
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("English"), [this] { PC->SetLanguage(true); }, [] { return AntLang::IsEnglish(); })]
-							]
-
 							+ SScrollBox::Slot()[Title(AE_TEXT("Zeit", "Time"))]
 							+ SScrollBox::Slot()[Speeds]
 
