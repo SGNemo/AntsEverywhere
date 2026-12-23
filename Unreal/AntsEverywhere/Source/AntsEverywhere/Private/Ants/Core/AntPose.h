@@ -70,10 +70,11 @@ namespace AntVis
         /// Brut-Häufchen: jedes Stück schiebt sich von den anderen weg, sinkt auf Boden oder Nachbarn und bleibt in der Kammer.
         /// Bleibt über Clear() erhalten. home = eingepasster Platz, pos = wo es liegt (Mitte), still = Bilder ohne Bewegung (ruhende
         /// Stücke kosten nichts), seen = in diesem Bild gezeichnet.
-        struct BroodRest { bool init = false, seen = false; int stage = 0, still = 0, age = 0, cellKey = -1; float3 home, pos; float yaw = 0.0f, roll = 0.0f, len = 0.0f;   uint32_t open = 0; int openAge = 0; float3 openAt = float3(0, 0, 0); float openYaw = 0.0f; // freie Wand-Richtungen (Merker)
+        struct BroodRest { bool init = false, seen = false; int stage = 0, still = 0, age = 0, cellKey = -1; float3 home, pos; float yaw = 0.0f, roll = 0.0f, len = 0.0f;   uint64_t open = 0; int openAge = 0; float3 openAt = float3(0, 0, 0); float openYaw = 0.0f; // freie Wand-Richtungen (Merker)
         };
         std::vector<BroodRest> broodRest;
         bool broodFresh = true; // erstes Bild: gleich fertig zurechtrücken
+        int broodWait = 0; // Bilder seit dem letzten Rücken (weit weg)
         int broodMoving = 0; // so viele Stücke rücken gerade (Messung)
         int fitCount = 0; // neu gerechnete Einpassungen im letzten Bild (Messung)
         /// Einpassung des Königin-Hinterleibs, gemerkt solange sie still steht (sie bewegt sich selten)

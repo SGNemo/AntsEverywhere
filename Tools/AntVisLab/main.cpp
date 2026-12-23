@@ -704,7 +704,7 @@ namespace
             // stecken Brutstücke ineinander, stecken Körper in Brut? (Tiefe = Überlappung der Kugeln/Kapseln)
             {
                 const auto& bb = f.broodBalls;
-                const int np = (int)bb.size() / 4;
+                const int np = (int)bb.size() / AntSim::PartHashJob::BroodBalls;
                 int inBrood = 0; float sum = 0.0f, most = 0.0f;
                 for (int i = 0; i < np; i++)
                 {
@@ -712,9 +712,10 @@ namespace
                     for (int j = 0; j < np; j++)
                     {
                         if (i == j) continue;
-                        for (int x = 0; x < 4; x++) for (int y = 0; y < 4; y++)
+                        for (int x = 0; x < AntSim::PartHashJob::BroodBalls; x++) for (int y = 0; y < AntSim::PartHashJob::BroodBalls; y++)
                         {
-                            const float4 &p = bb[(size_t)(i * 4 + x)], &q = bb[(size_t)(j * 4 + y)];
+                            const float4 &p = bb[(size_t)(i * AntSim::PartHashJob::BroodBalls + x)], &q = bb[(size_t)(j * AntSim::PartHashJob::BroodBalls + y)];
+                            if (p.w <= 0.0f || q.w <= 0.0f) continue;
                             deep = m::max(deep, p.w + q.w - m::distance(float3(p.x, p.y, p.z), float3(q.x, q.y, q.z)));
                         }
                     }
@@ -739,6 +740,20 @@ namespace
                     if (close > 0.1f) continue;
                     bodiesAll++; bodiesIn += deep > 0.02f; bSum += deep; bMost = m::max(bMost, deep);
                 }
+                // liegt ein Stück hinter der Wand oder weit weg von seiner Zelle?
+                int lost = 0;
+                for (const auto& r : f.broodRest)
+                {
+                    if (!r.seen) continue;
+                    const float3 d = r.pos - r.home;
+                    int wall = 0;
+                    for (int q = 1; q <= 10; q++) wall += XRayHullSolid(w, r.home + d * (q / 10.0f));
+                    const bool homeBad = XRayHullSolid(w, r.home), posBad = XRayHullSolid(w, r.pos);
+                    if (!posBad && wall == 0) continue;
+                    lost++;
+                    if (std::getenv("ANTVIS_DBG")) std::printf("  Stück Stadium %d: Länge %.2f, %.2f cm vom Platz, Platz in Wand %d, Lage in Wand %d, Weg in Wand %d/10, Höhe %.2f (Oberfläche %.2f)\n", r.stage, r.len, m::length(d), homeBad, posBad, wall, r.pos.y, w.Soil.SoilTop);
+                }
+                std::printf("Lage-Prüfung: %d Stück Brut in der Wand oder hinter ihr\n", lost);
                 std::printf("Gedränge-Prüfung: %d von %d Larven/Kokons stecken über 0,2 mm in anderen (Mittel %.2f, höchstens %.2f mm); %d von %d Ameisen bei der Brut stecken in ihr (Mittel %.2f, höchstens %.2f mm)\n",
                     inBrood, np, np ? sum / np * 10.0f : 0.0f, most * 10.0f, bodiesIn, bodiesAll, bodiesAll ? bSum / bodiesAll * 10.0f : 0.0f, bMost * 10.0f);
             }
