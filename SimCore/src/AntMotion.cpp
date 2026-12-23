@@ -1221,7 +1221,9 @@ namespace AntSim
     {
         if (!Food.Food.IsCreated())
             Food.Init(&Settings->food, colony->Ants.Length(), colony->BroodItems.Length(), colony->CrowdGrid, seed);
-        Food.ScheduleTick(dt, Gait, colony, soil);
+        // Zählen, wer wo steht: braucht nur die Ameisen, die sich bis AntDecideJob nicht mehr bewegen. Läuft neben dem
+        // Stoffwechsel auf den anderen Kernen
+        CrowdCountJob meet;
         {
             bool fresh = !Nearby.IsCreated() || Nearby.Length() != colony->CrowdGrid.Count();
             if (fresh)
@@ -1230,10 +1232,35 @@ namespace AntSim
                 Nearby = NativeArray<int>(colony->CrowdGrid.Count());
                 NearbyTouched = NativeArray<int>(colony->Ants.Length());
             }
-            CrowdCountJob c;
-            c.crowdGrid = colony->CrowdGrid; c.ants = colony->Ants; c.crowd = Nearby; c.touched = NearbyTouched; c.fullClear = fresh; c.all = true;
-            Schedule(c, "MeetCountJob");
+            meet.crowdGrid = colony->CrowdGrid; meet.ants = colony->Ants; meet.crowd = Nearby; meet.touched = NearbyTouched; meet.fullClear = fresh; meet.all = true;
         }
+        Jobs::Tasks beside;
+        beside.push_back([&meet] { CrowdCountJob j = meet; j.Execute(); });
+        // Verkehr: Belegung der Gänge für die Wegwahl in AntDecideJob
+        TrafficCountJob tj;
+        if (Settings->traffic)
+        {
+            if (!Traffic.IsCreated())
+            {
+                TrafficGrid.Init(soil->Grid);
+                Traffic = NativeArray<byte>(TrafficGrid.Count());
+                for (int k = 0; k < Traffic.Length(); k++) Traffic[k] = 0;
+                trafficAt = NativeArray<int>(colony->Ants.Length());
+                for (int k = 0; k < trafficAt.Length(); k++) trafficAt[k] = -1;
+                trafficSeen = NativeArray<int>(TrafficGrid.Count() * TrafficFlow::Dirs);
+                for (int k = 0; k < trafficSeen.Length(); k++) trafficSeen[k] = -1000000;
+                trafficNow = 0;
+            }
+            tj.tg = TrafficGrid;
+            tj.ants = colony->Ants;
+            tj.count = Traffic;
+            tj.at = trafficAt;
+            tj.seen = trafficSeen;
+            tj.now = ++trafficNow;
+            beside.push_back([&tj] { TrafficCountJob j = tj; j.Execute(); });
+        }
+        if (mp.enabled != 0) beside.push_back([this, colony] { Taps.Collect(colony->Ants, Gait); }); // Gang und Ameisen ändert der Stoffwechsel nicht
+        Food.ScheduleTick(dt, Gait, colony, soil, beside);
         GaitTickJob job;
         job.m = mp;
         job.dt = dt;
@@ -1251,37 +1278,15 @@ namespace AntSim
         if (mp.enabled != 0)
         {
             const double t0 = Jobs::Profile ? Jobs::NowMs() : 0.0;
-            Taps.Tick(dt, mp.tapTime, soil->Grid, colony->CrowdGrid, colony->Ants, Gait, Food.Food, soil->Cells, soil->HeightMap, soil->InitialHeight, seed);
+            Taps.Tick(dt, mp.tapTime, soil->Grid, colony->CrowdGrid, colony->Ants, Food.Food, soil->Cells, soil->HeightMap, soil->InitialHeight, seed);
             if (Jobs::Profile) Jobs::AddTime("Encounters", Jobs::NowMs() - t0);
             job.tap = Taps.Hold.data();
         }
         job.gait = Gait;
         job.speed = Speed;
-        ScheduleParallel(job, Gait.Length(), 64, "GaitTickJob");
-
-        // Verkehr: Belegung der Gänge für die Wegwahl in AntDecideJob
-        if (Settings->traffic)
-        {
-            if (!Traffic.IsCreated())
-            {
-                TrafficGrid.Init(soil->Grid);
-                Traffic = NativeArray<byte>(TrafficGrid.Count());
-                for (int k = 0; k < Traffic.Length(); k++) Traffic[k] = 0;
-                trafficAt = NativeArray<int>(colony->Ants.Length());
-                for (int k = 0; k < trafficAt.Length(); k++) trafficAt[k] = -1;
-                trafficSeen = NativeArray<int>(TrafficGrid.Count() * TrafficFlow::Dirs);
-                for (int k = 0; k < trafficSeen.Length(); k++) trafficSeen[k] = -1000000;
-                trafficNow = 0;
-            }
-            TrafficCountJob tj;
-            tj.tg = TrafficGrid;
-            tj.ants = colony->Ants;
-            tj.count = Traffic;
-            tj.at = trafficAt;
-            tj.seen = trafficSeen;
-            tj.now = ++trafficNow;
-            Schedule(tj, "TrafficCountJob");
-        }
+        Jobs::Tasks track;
+        if (colony->World != nullptr) track.push_back([colony] { colony->World->Foraging.Collect(*colony->World); }); // liest nur Ameisen und Gedächtnis
+        ScheduleParallel(job, Gait.Length(), 64, "GaitTickJob", track);
     }
 
     TrafficParams AntMotion::TrafficP() const

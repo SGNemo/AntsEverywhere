@@ -14,7 +14,9 @@
 // Zeitmaßstab: Fressen, Teilen und Putzen laufen in echter Zeit, der Hunger aber im Zeitraffer der Kolonie.
 #pragma once
 #include "antsim/Api.h"
+#include <functional>
 #include <memory>
+#include <vector>
 #include "antsim/umath.h"
 #include "antsim/Native.h"
 #include "antsim/SimTypes.h"
@@ -126,6 +128,9 @@ namespace AntSim
         NativeArray<int> cellItems;    // ants.Length
         NativeArray<int> larvaStart;   // mask + 2
         NativeArray<int> larvaItems;   // brood.Length
+        /// Fremde kleine Aufträge (lesen nur Ameisen, schreiben nichts von hier), die neben dem Stoffwechsel auf den anderen
+        /// Kernen laufen statt einzeln auf einem.
+        const Jobs::Tasks* beside = nullptr;
         NativeArray<int> visit;        // mask + 1: zuletzt durchsucht bei Suche Nr. stamp
         NativeArray<int> begHint;      // je Ameise: vorab (parallel) gefundene Geberin beim Betteln, -1 keine, -2 nicht gesucht
         NativeArray<int> stampRef;     // [0] = laufende Suchnummer (bleibt zwischen Ticks)
@@ -162,7 +167,11 @@ namespace AntSim
         /// Beste Geberin für Bettlerin i (nächste, bei Gleichstand die zuerst gefundene). Ändert nichts (läuft parallel).
         int ScanBeg(int i, const Ant& a, float fillI);
         /// Geberinnen-Daten je Platz der Zellen-Tabelle (vorab gepackt für die parallele Bettel-Vorsuche)
-        struct Donor { int3 cell; float fill; byte ok, cropOk, prey; };
+        struct Donor { int3 cell; float fill; byte ok, cropOk, prey, open; }; // open: ok, aber auch für die Königin
+        /// Donor-Daten dieser Runde in der Reihenfolge von cellItems (nullptr = ohne Vorsuche).
+        const Donor* packed = nullptr;
+        /// Tabellen-Plätze der 27 Felder um cell, in denen jemand in Kontaktweite sein kann: jeder einmal, in Suchreihenfolge.
+        int NearKeys(int3 cell, int* keys);
         int ScanBegPacked(int i, const Ant& a, float fillI, const Donor* dn);
         /// Kommt j gerade als Geberin für Bettlerin i in Frage?
         bool BegCandidate(int i, const Ant& a, int j, float fillI);
@@ -220,7 +229,7 @@ namespace AntSim
         /// Zuckerwasser kommt aus der festen Umgebung (Lage, Reichweite, Vorrat) statt aus sourceX/sourceZ. nullptr = wie früher.
         void UseHabitat(Habitat* h) { habitat = h; }
         void Init(FoodSettings* s, int antCount, int broodCount, CrowdGrid crowdGrid, uint seed);
-        void ScheduleTick(float dt, NativeArray<AntGait> gait, AntSystem* colony, SoilSystem* soil);
+        void ScheduleTick(float dt, NativeArray<AntGait> gait, AntSystem* colony, SoilSystem* soil, const Jobs::Tasks& beside);
         /// Energiebilanz: Körperzustand und Uhren der Welt (setzt SimWorld vor jedem Tick).
         NativeArray<AntBio> Bio; // [nicht speichern]
         const SimWorld* World = nullptr;
