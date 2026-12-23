@@ -876,6 +876,97 @@ namespace AntVis
             });
     }
 
+    // ---- Marienkäfer (Coccinella septempunctata, 7 mm lang, 5,5 mm breit), Einheit = Körperlänge. Maske: R = weiße Zeichnung (weicher Verlauf, Kante bei 0,5 zieht das Material), G = Auge, A = Beine/Fühler
+
+    /// Wölbung des Deckflügels: z entlang des Körpers, v = 0 Naht .. 1 Außenrand
+    static float3 MK_ElytronAt(float z, float v, float grow)
+    {
+        const float q = m::clamp((z + 0.105f) / 0.395f, -1.0f, 1.0f);
+        const float k = std::pow(m::max(0.0f, 1.0f - q * q), 0.46f), a = v * 1.62f;
+        const float flange = 0.012f * MK_Smooth(0.86f, 1.0f, v); // schmal aufgebogener Rand
+        return float3((0.375f * k + grow) * std::sin(a) + flange, 0.055f + (0.330f * k + grow) * std::cos(a) + 0.5f * flange, z);
+    }
+
+    static void MK_ElytronShape(MeshData& md, int detail, float sd)
+    {
+        const int nz = detail == 0 ? 40 : 14, nv = detail == 0 ? 22 : 8, row = 2 * nv + 2;
+        const uint32_t base = (uint32_t)md.pos.size();
+        for (int i = 0; i <= nz; i++)
+        {
+            const float z = -0.105f - 0.3949f * std::cos(MK_Pi * (float)i / (float)nz);
+            for (int j = 0; j < row; j++) // außen von der Naht zum Rand, innen zurück: eine dünne Schale
+            {
+                const bool in = j > nv;
+                const float v = (float)(in ? 2 * nv + 1 - j : j) / (float)nv;
+                float3 p = MK_ElytronAt(z, v, in ? -0.012f : 0.0f);
+                p.x = (p.x + 0.0012f) * sd; // haarfeine Naht in der Mitte
+                md.Add(p, float2(v, (float)i / (float)nz), MK_Mask(0, 0, in ? 1.0f : 0.0f, 0));
+            }
+        }
+        for (int i = 0; i < nz; i++)
+            for (int j = 0; j < row; j++)
+            {
+                const uint32_t a0 = base + (uint32_t)(i * row + j), a1 = base + (uint32_t)(i * row + (j + 1) % row), b0 = a0 + (uint32_t)row, b1 = a1 + (uint32_t)row;
+                if (sd < 0.0f) { md.Tri(a0, a1, b0); md.Tri(a1, b1, b0); }
+                else { md.Tri(a0, b0, a1); md.Tri(a1, b0, b1); }
+            }
+    }
+
+    static void MK_BeetleBodyShape(MeshData& md, int detail)
+    {
+        const int rings = detail == 0 ? 26 : 10, segs = detail == 0 ? 36 : 12;
+        const float4 plain = MK_Mask(0, 0, 0, 0);
+        // Bauch und Rücken unter den Deckflügeln, flach, mit Ringen
+        MK_Grid(md, detail == 0 ? 44 : 14, segs, [](float t, float a)
+            {
+                const float z = -1.0f + 2.0f * t, r = std::sqrt(m::max(0.0f, 1.0f - z * z)) * (1.0f + 0.018f * std::sin(t * 44.0f));
+                return float3(0.335f * r * std::cos(a), 0.085f + (std::sin(a) > 0.0f ? 0.150f : 0.085f) * r * std::sin(a), -0.10f + 0.370f * z);
+            }, [&](float, float, float3) { return plain; });
+        // Halsschild: quer, vorne ausgerandet, helle Vorderecken
+        MK_Grid(md, rings, segs, [](float t, float a)
+            {
+                const float z = -1.0f + 2.0f * t, r = std::pow(m::max(0.0f, 1.0f - z * z), 0.42f), c = std::cos(a), s = std::sin(a);
+                const float x = (0.268f - 0.050f * t) * r * MK_SPow(c, 0.9f);
+                return float3(x, 0.115f + (s > 0.0f ? 0.165f - 0.055f * t : 0.080f) * r * MK_SPow(s, 0.9f), 0.325f + 0.095f * z + 0.55f * x * x);
+            },
+            [](float, float a, float3 p)
+            {
+                const float dx = std::fabs(p.x) - 0.200f, dz = p.z - 0.400f;
+                return MK_Mask(std::sin(a) > -0.35f ? m::saturate(1.5f - std::sqrt(dx * dx / (0.044f * 0.044f) + dz * dz / (0.050f * 0.050f))) : 0.0f, 0, 0, 0);
+            });
+        // Hüften
+        for (int k = 0; k < 6; k++)
+            MK_Ellipsoid(md, float3((k & 1 ? 0.105f : -0.105f) * (1.0f + 0.12f * (float)(k / 2)), 0.030f, 0.255f - 0.165f * (float)(k / 2)), float3(0.075f, 0.040f, 0.048f), detail == 0 ? 10 : 5, detail == 0 ? 12 : 6, plain);
+    }
+
+    static void MK_BeetleHeadShape(MeshData& md, int detail)
+    {
+        const int rings = detail == 0 ? 24 : 9, segs = detail == 0 ? 28 : 10;
+        MK_Grid(md, rings, segs, [](float t, float a)
+            {
+                const float z = -1.0f + 2.0f * t, r = std::pow(m::max(0.0f, 1.0f - z * z), 0.45f);
+                return float3(0.128f * r * std::cos(a), 0.085f * r * std::sin(a) - 0.020f * t, 0.035f + 0.090f * z);
+            },
+            [](float, float a, float3 p) // zwei helle Flecken neben den Augen
+            {
+                const float dx = std::fabs(p.x) - 0.070f, dz = p.z - 0.070f;
+                return MK_Mask(std::sin(a) > 0.1f ? m::saturate(1.5f - std::sqrt(dx * dx + dz * dz) / 0.017f) : 0.0f, 0, 0, 0);
+            });
+        for (int sd = -1; sd <= 1; sd += 2)
+        {
+            const float s = (float)sd;
+            MK_Ellipsoid(md, float3(0.108f * s, 0.018f, 0.050f), float3(0.027f, 0.034f, 0.040f), detail == 0 ? 14 : 6, detail == 0 ? 16 : 8, MK_Mask(0, 1, 0, 0));
+            // Fühler: kurz, mit Keule; darunter die beilförmigen Taster
+            const float3 a0(0.066f * s, 0.000f, 0.108f), a1(0.150f * s, 0.028f, 0.195f), a2(0.215f * s, 0.000f, 0.250f);
+            MK_Tube(md, detail == 0 ? 26 : 8, detail == 0 ? 9 : 5,
+                [&](float t) { return a0 * ((1.0f - t) * (1.0f - t)) + a1 * (2.0f * t * (1.0f - t)) + a2 * (t * t); },
+                [](float t) { const float v = (0.0085f + 0.0110f * MK_Smooth(0.68f, 0.88f, t)) * (0.90f + 0.10f * std::sin(t * 60.0f)) * MK_Cap(t, 0.05f); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
+            const float3 b0(0.040f * s, -0.060f, 0.095f), b1(0.062f * s, -0.082f, 0.165f);
+            MK_Tube(md, detail == 0 ? 12 : 5, detail == 0 ? 8 : 5, [&](float t) { return b0 + (b1 - b0) * t; },
+                [](float t) { const float v = (0.009f + 0.012f * MK_Smooth(0.5f, 0.9f, t)) * MK_Cap(t, 0.12f); return float2(v, v); }, MK_Mask(0, 0, 0, 1));
+        }
+    }
+
     static void MK_PreyShape(MeshData& md, int detail)
     {
         // Tote Fruchtfliege im Kiefer einer Ameise: gleicher Körper, die Beine sind über dem Bauch angezogen
@@ -1069,6 +1160,10 @@ namespace AntVis
             case Part::WormTail: return "MehlwurmEnde";
             case Part::CricketBody: return "GrilleKoerper";
             case Part::Tarsus: return "Fuss";
+            case Part::BeetleBody: return "KaeferKoerper";
+            case Part::BeetleHead: return "KaeferKopf";
+            case Part::BeetleElytronL: return "KaeferDeckfluegelLinks";
+            case Part::BeetleElytronR: return "KaeferDeckfluegelRechts";
             default: return "?";
         }
     }
@@ -1079,7 +1174,8 @@ namespace AntVis
         {
             case Part::Egg: case Part::Larva: case Part::Cocoon:
             case Part::Aphid: case Part::Prey: case Part::Feces: case Part::Mold:
-            case Part::FlyBody: case Part::InsectFemur: case Part::InsectTibia: case Part::WormRing: case Part::WormHead: case Part::WormTail: case Part::CricketBody: return 1;
+            case Part::FlyBody: case Part::InsectFemur: case Part::InsectTibia: case Part::WormRing: case Part::WormHead: case Part::WormTail: case Part::CricketBody:
+            case Part::BeetleBody: case Part::BeetleHead: case Part::BeetleElytronL: case Part::BeetleElytronR: return 1;
             case Part::Honey: return 2;
             case Part::Grain: return 3;
             case Part::Wings: case Part::FlyWing: return 4;
@@ -1121,6 +1217,10 @@ namespace AntVis
             case Part::WormHead: MK_WormHeadShape(md, detail); break;
             case Part::WormTail: MK_WormTailShape(md, detail); break;
             case Part::CricketBody: MK_CricketBodyShape(md, detail); break;
+            case Part::BeetleBody: MK_BeetleBodyShape(md, detail); break;
+            case Part::BeetleHead: MK_BeetleHeadShape(md, detail); break;
+            case Part::BeetleElytronL: MK_ElytronShape(md, detail, -1.0f); break;
+            case Part::BeetleElytronR: MK_ElytronShape(md, detail, 1.0f); break;
             default: break;
         }
         md.Finish();
