@@ -367,20 +367,27 @@ def naturstein(outline, rows, seed, rough, seg=112):
 
 
 def klumpen(seed, sub=2):
-    """Erdklümpchen, Durchmesser etwa 1: rundlich mit einigen stumpfen Bruchflächen, keine Spitzen."""
+    """Erdklümpchen, Durchmesser etwa 0,9: viele Bröckchen zusammengebacken, mit Kerben dazwischen, einigen Bruchflächen und
+    rauer Haut. sub = Feinheit der Kugel, aus der es geformt wird; grobe bekommen weniger, größere Bröckchen."""
     r = np.random.default_rng(int(seed * 100))
-    ebenen = [(Vector(v / np.linalg.norm(v)), float(d)) for v, d in zip(r.normal(size=(11, 3)), r.uniform(0.20, 0.42, 11))]
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=0.5)
-    for v in bm.verts:
-        d = v.co.normalized()
-        l = 0.46 + 0.10 * noise.noise(d * 1.3 + Vector((seed, 0, 0)))
-        for e, a in ebenen:
-            k = d.dot(e)
-            if k > 0.05:
-                l = min(l, a / k)
-        v.co = d * (l + 0.10 * noise.noise(d * 2.7 + Vector((0, seed, 0))) + 0.07 * noise.noise(d * 6.0 + Vector((seed, seed, 0))))
-        v.co.z *= 0.74
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    e = np.array([v.co.normalized()[:] for v in bm.verts])
+    n = {1: 5, 2: 8, 3: 16}.get(sub, 34)
+    c = r.normal(size=(n, 3))
+    c /= np.linalg.norm(c, axis=1, keepdims=True)
+    c *= r.uniform(0.20, 0.36, (n, 1)) * [1.15, 0.95, 0.75]
+    R = r.uniform(0.55, 1.0, n) * 0.62 / n ** 0.36
+    ce = e @ c.T
+    w = R ** 2 - (c ** 2).sum(1) + ce ** 2
+    l = np.maximum(np.where(w > 0, ce + np.sqrt(np.maximum(w, 0)), 0).max(1), 0.24)
+    p = r.normal(size=(6, 3))                              # Bruchflächen
+    p /= np.linalg.norm(p, axis=1, keepdims=True)
+    l = np.minimum(l, (r.uniform(0.30, 0.44, 6) / np.maximum(e @ p.T, 0.05)).min(1))
+    for v, q, a in zip(bm.verts, e, l):
+        d = Vector(q)
+        rau = sum(g * abs(noise.noise(d * f + Vector((seed, f, 0)))) for f, g in ((3.0, 0.10), (7.0, 0.07), (13.0, 0.04))[:max(1, sub - 1)])
+        v.co = d * (a + 0.05 - rau)
     me = bpy.data.meshes.new("klumpen")
     bm.to_mesh(me)
     bm.free()
@@ -405,9 +412,9 @@ def mit_erdrand(me, rand, n, seed):
     return join(teile), slice(vorher, None)
 
 
-def koerner(seed, n, fasern):
-    """Fleck von 3 mm Breite mit n Sandkörnern und Krümelchen (0,15 bis 0,5 mm) und ein paar Würzelchen, halb in der Erde.
-    Sorten und Formen nach dem Kinofilm (Tools/IntroLab). UV: u = Sorte (0 Quarz, 1 Ocker, 2 dunkel, 3 Erde, 4 Faser) / 4,
+def koerner(seed, n, fasern, fein):
+    """Fleck von 3 mm Breite mit n Sandkörnern und Krümelchen (0,15 bis 0,5 mm), feinsten Krümeln und ein paar Würzelchen.
+    Sorten und Formen nach dem Kinofilm (Tools/IntroLab). UV: u = Sorte (0 Quarz, 1 Ocker, 2 dunkel, 3 Erde, 4 Faser, 5 Nadel) / 5,
     v = Helligkeit; die Farben stehen im Material (M_Deko_korn)."""
     r = np.random.default_rng(seed)
     bm = bmesh.new()
@@ -417,37 +424,50 @@ def koerner(seed, n, fasern):
         h = float(r.random())
         for f in faces:
             for l in f.loops:
-                l[uv].uv = (sorte / 4, h)
+                l[uv].uv = (sorte / 5, h)
     for _ in range(n):
         a, d = r.uniform(0, 2 * math.pi), 0.17 * math.sqrt(r.random())
         g = 0.016 + 0.034 * r.random() ** 2.5
-        sorte = int(r.choice(4, p=(0.14, 0.26, 0.15, 0.45)))
+        sorte = int(r.choice(4, p=(0.07, 0.13, 0.16, 0.64)))
         lage = Matrix.Translation((d * math.cos(a), d * math.sin(a), 0.14 * g)) @ Matrix.Rotation(r.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(r.uniform(-0.6, 0.6), 4, "X")
         if sorte < 3:            # gebrochenes Mineral: Hülle aus wenigen Punkten
             # stumpfe Bruchflächen mit abgeriebenen Kanten: Kugel, von Ebenen weich beschnitten
-            ebenen = r.normal(size=(9, 3))
+            ebenen = r.normal(size=(12, 3))
             ebenen /= np.linalg.norm(ebenen, axis=1, keepdims=True)
-            tief, vor = r.uniform(0.27, 0.43, 9), len(bm.faces)
-            kugel = bmesh.ops.create_icosphere(bm, subdivisions=3 if g > 0.03 else 2, radius=1.0)["verts"]
+            tief, vor = r.uniform(0.27, 0.45, 12), len(bm.faces)
+            kugel = bmesh.ops.create_icosphere(bm, subdivisions=3 if g > 0.037 else 2, radius=1.0)["verts"]
             for v in kugel:
                 d = np.array(v.co.normalized())
                 a = tief / np.maximum(ebenen @ d, 0.05)
-                l = min(0.52, float((np.append(a, 0.52) ** -16.0).sum() ** (-1 / 16)))
-                l += 0.035 * noise.noise(Vector(d) * 2.3 + Vector((seed, g * 300, 0)))
+                l = min(0.52, float((np.append(a, 0.52) ** -30.0).sum() ** (-1 / 30)))
+                l += 0.035 * noise.noise(Vector(d) * 2.3 + Vector((seed, g * 300, 0))) + 0.022 * noise.noise(Vector(d) * 7.0 + Vector((g * 300, seed, 0)))
                 v.co = lage @ (Vector(d * l * (1.25, 1.0, 0.82)) * g)
             bm.faces.ensure_lookup_table()
             faerben(bm.faces[vor:], sorte)
         else:
-            k = klumpen(seed + r.uniform(0, 50), 2)
+            k = klumpen(seed + r.uniform(0, 50), 3 if g > 0.03 else 2)
             k.transform(lage @ Matrix.Scale(g, 4))
             vor = len(bm.faces)
             bm.from_mesh(k)
             bm.faces.ensure_lookup_table()
             faerben(bm.faces[vor:], sorte)
             bpy.data.meshes.remove(k)
+    for _ in range(fein):        # feinste Krümel (0,07 bis 0,13 mm), in Häufchen; noch kleinere zeigt das Bodenmaterial
+        if _ % 7 == 0:
+            a, d = r.uniform(0, 2 * math.pi), 0.16 * math.sqrt(r.random())
+            hx, hy = d * math.cos(a), d * math.sin(a)
+        g = 0.0045 + 0.004 * r.random() ** 2
+        vor = len(bm.faces)
+        for v in bmesh.ops.create_icosphere(bm, subdivisions=1, radius=g * 0.75)["verts"]:
+            v.co *= 1 + 0.35 * noise.noise(v.co * 180 + Vector((_ * 3.1, seed, 0)))
+        bm.faces.ensure_lookup_table()
+        weg = Vector((hx + r.normal(0, 0.022), hy + r.normal(0, 0.022), 0.25 * g))
+        for v in {v for f in bm.faces[vor:] for v in f.verts}:
+            v.co += weg
+        faerben(bm.faces[vor:], int(r.choice(4, p=(0.05, 0.12, 0.13, 0.70))))
     for _ in range(fasern):      # Würzelchen: dreikantige, gebogene Röhrchen
         m = 8
-        l, w, kr, dick = 0.10 * 3.0 ** r.random(), r.uniform(0, 6.28), r.normal(0, 0.9), 0.0016 * 2.2 ** r.random()
+        l, w, kr, dick = 0.10 * 3.0 ** r.random(), r.uniform(0, 6.28), r.normal(0, 0.9), 0.0015 * 1.6 ** r.random()
         p = Vector((r.uniform(-0.08, 0.08), r.uniform(-0.08, 0.08), 0))
         bogen, ringe = 0.02 * r.random(), []
         for j in range(m):
@@ -462,6 +482,38 @@ def koerner(seed, n, fasern):
         faerben(fs, 4)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new("koerner")
+    bm.to_mesh(me)
+    bm.free()
+    return me
+
+
+def nadel(seed, l):
+    """Trockene Fichtennadel, l cm lang, gut einen halben Millimeter dick: vierkantig, leicht krumm, vorn spitz, am Ansatz schmaler."""
+    r = np.random.default_rng(seed)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    ringe, m = [], 18
+    knick, bogen, dreh = r.uniform(0.02, 0.05), r.uniform(0.02, 0.05), r.uniform(-0.5, 0.5)
+    for j in range(m):
+        t = j / (m - 1)
+        w = 0.029 * min(1.0, 0.55 + 3.0 * t) * (1 - t ** 5) ** 0.6 * (1 + 0.07 * noise.noise(Vector((t * 9, seed, 0)))) + 0.008
+        mitte = Vector(((t - 0.5) * l, knick * l * (4 * t * (1 - t)) ** 1.4 + 0.01 * noise.noise(Vector((t * 3, 0, seed))), 0.026 + bogen * 0.4 * t * t))
+        ring = []
+        for k in range(8):       # Raute mit gebrochenen Kanten
+            a = math.pi / 4 * k + dreh * t
+            q = w * (1.0 if k % 2 == 0 else 0.80)
+            ring.append(bm.verts.new(mitte + Vector((0, math.cos(a) * q, math.sin(a) * q * 0.80))))
+        ringe.append(ring)
+    for j in range(m - 1):
+        for i in range(8):
+            bm.faces.new((ringe[j][i], ringe[j + 1][i], ringe[j + 1][(i + 1) % 8], ringe[j][(i + 1) % 8]))
+    bm.faces.new(ringe[0])
+    bm.faces.new(ringe[-1][::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces:
+        for lo in f.loops:
+            lo[uv].uv = (1.0, 0.5)
+    me = bpy.data.meshes.new("nadel")
     bm.to_mesh(me)
     bm.free()
     return me
@@ -775,15 +827,15 @@ def main():
         mo[k].transform(Matrix.Translation((-float(foot[0]), -float(foot[1]), -float(lo[2]))))
     for n in range(4):
         parts = []
-        count = 26
+        count = 34
         for i in range(count):
             a = 2.399963 * i + rnd.uniform(-0.4, 0.4)
-            r = 0.46 * math.sqrt((i + 0.5) / count)
+            r = 0.44 * math.sqrt((i + 0.5) / count)
             k = names[rnd.randrange(len(names))]
             lo, hi = bounds(mo[k])
-            h = rnd.uniform(0.42, 0.72) * (1.0 - 0.35 * (r / 0.46) ** 2)
+            h = rnd.uniform(0.50, 0.74) * (1.0 - 0.55 * (r / 0.44) ** 2)      # gewölbtes Polster
             s = h / max(0.016, float(hi[2]))
-            tilt = 0.15 + 0.75 * (r / 0.46) + rnd.uniform(-0.15, 0.25)
+            tilt = 0.10 + 0.85 * (r / 0.44) + rnd.uniform(-0.15, 0.25)
             m = (Matrix.Translation((r * math.cos(a), r * math.sin(a), -0.07)) @ Matrix.Rotation(a, 4, "Z")
                  @ Matrix.Rotation(tilt, 4, "Y") @ Matrix.Rotation(rnd.uniform(0, 6.28), 4, "Z") @ Matrix.Scale(s, 4))
             parts.append((mo[k], m))
@@ -820,12 +872,14 @@ def main():
 
     # ---- Erdkrümel: unregelmäßige Klümpchen (Maß 1 = 1 cm, Material wie der Boden)
     for n, seed in (("A", 3.0), ("B", 8.4)):
-        me = klumpen(seed, 3)
+        me = klumpen(seed, 5)
         me.transform(Matrix.Translation((0, 0, 0.17)))
-        save("SM_Krume_" + n, decimate(me, 360), "krume")
+        save("SM_Krume_" + n, decimate(me, 900), "krume")
 
-    for n, seed, zahl, fasern in (("A", 5, 14, 0), ("B", 6, 12, 1), ("C", 7, 9, 0), ("D", 8, 7, 2)):
-        save("SM_Koerner_" + n, koerner(seed, zahl, fasern), "korn")
+    for n, seed, zahl, fasern in (("A", 5, 14, 0), ("B", 6, 12, 1), ("C", 7, 9, 0), ("D", 8, 7, 1)):
+        save("SM_Koerner_" + n, koerner(seed, zahl, fasern, 35), "korn")
+    for n, seed, l in (("A", 11, 1.35), ("B", 12, 1.05)):
+        save("SM_Nadel_" + n, nadel(seed, l), "korn")
 
     # ---- Schalen: Natursteine mit ausgehöhlter Mulde. Maße wie Habitat::BuildDish (Rand 1 mm über dem Boden, Innenradius
     # fest); weiter außen fällt der Stein unregelmäßig unter die Erde ab
