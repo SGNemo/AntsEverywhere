@@ -74,6 +74,7 @@ public:
 
 	/// Anzeige fürs Bedienfeld (wird in UpdateHabitat zwischengespeichert).
 	FString HabitatText() const { return CachedText; }
+	void BuildText(const AntSim::SimWorld& World);
 	/// Letzte Meldung vergessen (nach dem Umschalten der Sprache stünde sie noch in der alten).
 	void ClearLastKeeper() { LastKeeper.Empty(); }
 	/// 0..1: Lampe an (1 = Tag).
@@ -101,7 +102,6 @@ private:
 	void PlaceParts(const AntSim::SimWorld& World);
 	void UpdateFill(const AntSim::SimWorld& World);
 	void UpdateLights(const AntSim::SimWorld& World, bool bXRay, float XRayLightScale);
-	void BuildText(const AntSim::SimWorld& World);
 	/// Unreal-Punkt (relativ) auf der ursprünglichen Sandoberfläche bei Anteil (fx, fz) bzw. bei Zelle (x, z).
 	FVector SurfacePoint(const AntSim::SimWorld& World, float fx, float fz) const;
 	FVector SurfaceAtCell(const AntSim::SimWorld& World, float cx, float cz) const;

@@ -399,6 +399,7 @@ void AAntTerrarium::ShowSimulation()
 	LastBodyMs = 0.0;
 	RebuildAllChunks(); // erstes Bild: alle Chunks sofort bauen (parallel)
 	CacheTexts();
+	if (Habitat) Habitat->BuildText(S.World); // sonst stünden bis zum nächsten Bild die Werte der vorigen Kolonie da
 	TextTimer = 0.f;
 }
 
@@ -732,6 +733,9 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	// am Ende dieses Ticks). Hier wird der Durchlauf abgeholt; meist ist er schon fertig. Zwischen hier und LaunchSim
 	// liest und ändert nur der Spiel-Thread die Simulation (Sand-Meshes, Ameisen zeichnen, Bedienfeld-Texte).
 	const double T0 = FPlatformTime::Seconds();
+	// Wird gerade fürs Speichern kopiert (beim ersten Mal bis 0,1 s), wartet das Bild nicht darauf: Kamera und
+	// Bedienfeld laufen weiter, die Ameisen stehen so lange. Die Kopie liest nur, Lesen nebenher ist also erlaubt.
+	if (CaptureJob && SimTask.IsValid() && !SimTask.IsCompleted()) return;
 	WaitForSim();
 	if (CaptureJob) { WriteSave(CaptureJob); CaptureJob.Reset(); }
 	FinishSave();
@@ -867,15 +871,19 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 		bSaveNow = false;
 		if (bChanged)
 		{
-			CaptureJob = NewSaveJob();
 			TickAccumulator += Want;
-			Want = 0;
+			CaptureJob = NewSaveJob();
+			SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [St, Job = CaptureJob]()
+			{
+				TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_SpeichernKopie);
+				Job->Snap.Capture(St->World);
+			});
+			return;
 		}
 	}
-	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs, WallDt, TickSeconds, Job = CaptureJob]()
+	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs, WallDt, TickSeconds]()
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Ticks);
-		if (Job) Job->Snap.Capture(St->World);
 		const double T0 = FPlatformTime::Seconds();
 		int32 Done = 0;
 		while (Done < Want)
