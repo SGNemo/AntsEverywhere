@@ -21,7 +21,7 @@ namespace AntSim
         float corpseCarriers = 0.1f;    // Anteil der Kolonie, der gern Leichen trägt (Myrmica rubra: 10,4 % bewegten je eine, 78 % berührten sie nur, PMC11632371)
         float corpseOthers = 0.012f;    // alle anderen heben so viel seltener auf (Annahme)
         float corpseSeek = 0.6f;        // Chance je s, dass eine Trägerin zu einer Leiche in bis zu 8 mm Entfernung geht (Annahme)
-        float corpseLay = 0.28f;        // Chance je Schritt, sie unterwegs abzulegen; die nächste trägt weiter (Soll: 4,6 Umlagerungen je Leiche, M. rubra)
+        float corpseLay = 0.36f;        // Chance je Schritt, sie unterwegs abzulegen; die nächste trägt weiter (Soll: 4,6 Umlagerungen je Leiche, M. rubra)
         float corpseSick = 2.0f;        // verpilzte Leichen werden so viel eher aufgehoben (M. rubra: hinaus nach 16 statt 50 min)
         float corpseDecayDays = 30.0f;  // so lange (Kolonietage) bleibt sie auf dem Abfallhaufen erkennbar
         // Abfall
