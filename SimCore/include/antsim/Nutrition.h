@@ -161,6 +161,9 @@ namespace AntSim
         bool TryBeg(int i, float interval);
         /// Beste Geberin für Bettlerin i (nächste, bei Gleichstand die zuerst gefundene). Ändert nichts (läuft parallel).
         int ScanBeg(int i, const Ant& a, float fillI);
+        /// Geberinnen-Daten je Platz der Zellen-Tabelle (vorab gepackt für die parallele Bettel-Vorsuche)
+        struct Donor { int3 cell; float fill; byte ok, cropOk, prey; };
+        int ScanBegPacked(int i, const Ant& a, float fillI, const Donor* dn);
         /// Kommt j gerade als Geberin für Bettlerin i in Frage?
         bool BegCandidate(int i, const Ant& a, int j, float fillI);
         float GiveShare(float receiverReserve, float donorReserve);

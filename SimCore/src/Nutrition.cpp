@@ -123,7 +123,32 @@ namespace AntSim
         // von der Kernzahl ab; TryBeg prüft die Geberin später noch einmal.
         if (begHint.Length() == n)
         {
-            auto pre = [this, interval](int begin, int end) {
+            // Geberinnen-Daten einmal je Runde, in der Reihenfolge der Zellen-Tabelle (cellItems): die Suche liest dann
+            // fortlaufenden Speicher statt Ameise, Futter und Gang einzeln. Gleiche Prüfungen wie BegCandidate, am Stand
+            // dieses Augenblicks (die Vorsuche lief schon immer auf diesem Stand)
+            static thread_local std::vector<Donor> donors;
+            donors.resize((size_t)cellItems.Length());
+            const int items = cellStart[mask + 1];
+            Donor* dn = donors.data();
+            auto pack = [this, dn](int begin, int end) {
+                for (int k = begin; k < end; k++)
+                {
+                    int j = cellItems[k];
+                    const Ant& o = ants[j];
+                    AntFood g = food[j];
+                    Donor d;
+                    d.cell = o.cell;
+                    d.ok = (byte)(Free(j, g, o) && o.state != AntState::Queen ? 1 : 0);
+                    float capJ = Capacity(o);
+                    d.cropOk = (byte)(g.crop < 0.15f * capJ ? 0 : 1);
+                    d.fill = g.crop / capJ;
+                    d.prey = (byte)(BioOn() && protein[j] > (o.state != AntState::Rest ? 1.0f : 2.0f) * p.larvaBite ? 1 : 0);
+                    dn[k] = d;
+                }
+            };
+            if (Jobs::Parallel && items >= 256) Jobs::ParallelFor(items, 64, pack);
+            else pack(0, items);
+            auto pre = [this, interval, dn](int begin, int end) {
                 for (int i = begin; i < end; i++)
                 {
                     begHint[i] = -2;
@@ -140,7 +165,7 @@ namespace AntSim
                     float iv = interval * (f.reserve < p.begThreshold || begProtein || thirsty ? 1.0f : 0.4f);
                     Random r = f.rng;
                     if (r.NextFloat() >= p.solicitRate * iv) continue;
-                    begHint[i] = ScanBeg(i, a, f.crop / cap);
+                    begHint[i] = ScanBegPacked(i, a, f.crop / cap, dn);
                 }
             };
             if (Jobs::Parallel && n >= 256) Jobs::ParallelFor(n, 64, pre);
@@ -405,11 +430,10 @@ namespace AntSim
         if (math::cmax(math::abs(o.cell - a.cell)) > p.contactCells) return false; // wie in Reach: zu weit
         AntFood g = food[j];
         if (!Free(j, g, o) || o.state == AntState::Queen) return false;
-        if (!Reach(a.cell, o.cell)) return false;
         float capJ = Capacity(o);
         bool preyJ = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[j] > (o.state != AntState::Rest ? 1.0f : 2.0f) * p.larvaBite; // ruhende Halterin teilt ab zwei Bissen
         if (!preyJ && (g.crop < 0.15f * capJ || g.crop / capJ < fillI + 0.2f)) return false;
-        return true;
+        return Reach(a.cell, o.cell); // der Weg durch die Luft zuletzt (teuerste Prüfung)
     }
 
     int NutritionJob::ScanBeg(int i, const Ant& a, float fillI)
@@ -450,6 +474,53 @@ namespace AntSim
                 int dist = math::cmax(math::abs(ants[j].cell - a.cell));
                 if (dist > p.contactCells || dist >= bestD) continue;
                 if (!BegCandidate(i, a, j, fillI)) continue;
+                best = j; bestD = dist;
+            }
+        }
+        return best;
+    }
+
+    int NutritionJob::ScanBegPacked(int i, const Ant& a, float fillI, const Donor* dn)
+    {
+        // Wie ScanBeg (gleiche Felder, Reihenfolge und Gleichstand-Regel), aber mit den vorab gepackten Geberinnen-Daten
+        int best = -1;
+        int bestD = math::INT_MAX_;
+        int3 q0;
+        ForNeighbours(a.cell, q0);
+        int keys[27]; bool near[27];
+        for (int nb = 0; nb < 27; nb++)
+        {
+            int3 q = q0 + int3(nb % 3 - 1, (nb / 3) % 3 - 1, nb / 9 - 1);
+            if (math::any(q < 0) || math::any(q >= crowdGrid.size)) { keys[nb] = -1; near[nb] = false; continue; }
+            keys[nb] = Key(q);
+            int3 lo = q * CrowdGrid::Cell, hi = lo + (CrowdGrid::Cell - 1);
+            int3 gap = math::max(int3(0), math::max(lo - a.cell, a.cell - hi));
+            near[nb] = !(math::cmax(gap) > p.contactCells);
+        }
+        const bool wantPrey = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite;
+        int seen[27]; int nSeen = 0;
+        for (int nb = 0; nb < 27; nb++)
+        {
+            int key = keys[nb];
+            if (key < 0) continue;
+            bool dup = false;
+            for (int k = 0; k < nSeen; k++) if (seen[k] == key) { dup = true; break; }
+            if (dup) continue;
+            seen[nSeen++] = key;
+            bool any = false;
+            for (int o = nb; o < 27 && !any; o++) any = near[o] && keys[o] == key;
+            if (!any) continue;
+            for (int k = cellStart[key]; k < cellStart[key + 1]; k++)
+            {
+                const Donor& d = dn[k];
+                if (!d.ok) continue;
+                int dist = math::cmax(math::abs(d.cell - a.cell));
+                if (dist > p.contactCells || dist >= bestD) continue;
+                int j = cellItems[k];
+                if (j == i) continue;
+                bool preyJ = wantPrey && d.prey;
+                if (!preyJ && (!d.cropOk || d.fill < fillI + 0.2f)) continue;
+                if (!Reach(a.cell, d.cell)) continue;
                 best = j; bestD = dist;
             }
         }
