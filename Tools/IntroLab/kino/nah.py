@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Körperteile der Arbeiterin für extreme Nahaufnahmen (Steam-Bilder), nach Makrofotos von Lasius niger neu geformt.
-Ersetzt beim Einlesen die Teile in ameise.TEILE; der Introfilm benutzt weiter die Teile aus ameise.py. Achsen: x Seite, y Gesicht/oben, z vorne."""
+Ersetzt beim Einlesen die Teile in ameise.TEILE; seit dem 24.12. benutzt sie auch der Introfilm (über tier.py). Achsen: x Seite, y Gesicht/oben, z vorne."""
 import os
 
 import numpy as np
@@ -65,6 +65,17 @@ def kopf():
     s.haare(46, .0080, .75, .00032, wo=lambda p, n, c: haut(c) * step(.040, .044, p[:, 2]), saat=6, richtung=(0, 0, 1), biegen=-.2)
     s.haare(60, .0065, .9, .00032, wo=lambda p, n, c: haut(c) * step(.028, .034, np.abs(p[:, 0])), saat=7, biegen=.5)
     s.v = s.v * M; s.haar = [(k * M, w) for k, w in s.haar]
+    return s
+
+
+def kopf_koenigin():
+    """gleiches Gesicht, etwas kleiner im Verhältnis zum Körper, dazu die drei Punktaugen auf dem Scheitel"""
+    s = kopf(); p = A.Netz(); k = .94 / M
+    for x, y, z in ((0, .0262, -.0115), (.0078, .0246, -.0205), (-.0078, .0246, -.0205)):
+        mi = np.array([x, y, z]) * M; p.feld(mi - .006, mi + .006, .0004, lambda P: ell(P, mi, np.array([.0031, .0027, .0031])), A.OCEL)
+    p.fertig(); n = len(s.v)
+    s.v, s.n, s.f, s.c = np.concatenate([s.v, p.v]) * k, np.concatenate([s.n, p.n]), np.concatenate([s.f, p.f + n]), np.concatenate([s.c, p.c])
+    s.haar = [(h * k, w) for h, w in s.haar]
     return s
 
 
@@ -148,4 +159,4 @@ def rumpf():
 
 
 A.VERSION = int(os.path.getmtime(os.path.abspath(__file__))) % 10 ** 9      # eigener Zwischenspeicher, unabhängig von den Film-Teilen
-A.TEILE.update(KopfA=kopf, Kiefer=kiefer, Schenkel=schenkel, Schiene=schiene, Fuss=fuss, Schaft=schaft, Geissel=geissel, BrustA=rumpf)
+A.TEILE.update(KopfA=kopf, KopfK=kopf_koenigin, Kiefer=kiefer, Schenkel=schenkel, Schiene=schiene, Fuss=fuss, Schaft=schaft, Geissel=geissel, BrustA=rumpf)

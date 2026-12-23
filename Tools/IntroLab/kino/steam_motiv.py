@@ -267,8 +267,6 @@ gruen()
 DE = Decke(); Z = tier.Zoo(sc.collection)
 Z.pan, Z.panL = chitin("chitin", False), chitin("chitin_glied", True, .05)
 Z.ha = tier.haar_mat(col=(.130, .090, .052)); LINSEN = augen(Z)
-for n_ in ("KopfA", "BrustA", "LeibA", "Stiel", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel", "Kiefer"):
-    r_ = Z.teil(n_)[1].attributes["radius"]; w_ = np.empty(len(r_.data), np.float32); r_.data.foreach_get("value", w_); r_.data.foreach_set("value", w_ * (.42 if n_ in ("KopfA", "BrustA", "LeibA") else .42))
 def kiefer_nah():
     """Kiefer für die Nahaufnahme: rotbraun, zur Kaukante dunkel"""
     me = Z.teil("Kiefer")[0]
