@@ -75,11 +75,15 @@ namespace AntSim
         NativeArray<float4> chambers;
         NativeArray<float4> shapes;
         NativeArray<float4> info;
-        NativeArray<ushort> distOut, distRest, distBrood, distPupa, distStray;
+        NativeArray<ushort> distOut, distRest, distBrood, distPupa, distStray, distFree;
         NativeArray<byte> exitMark;
         NativeArray<float> digPher;
         NativeArray<byte> pherBlock;       // wer Duft setzt, markiert hier den Block (PherBlock Zellen)
-        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueLen;
+        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueFree, queueLen;
+        NativeArray<float> restLoad;      // [ReadOnly] Belegung der Ruheplätze (AntSystem::RestLoad)
+        CrowdGrid crowdGrid{};
+        float restRoom = 0.0f, restRoomTunnel = 0.0f; // Plätze je mm² (TaskSettings)
+        int freeDoor = 0;                 // so weit vom Ausgang bleibt der Weg frei (TaskSettings.foragerDoor)
         NativeArray<int> stats;
         NativeArray<int> tipRequest;
 
@@ -96,6 +100,8 @@ namespace AntSim
         void FindNiche(int count);
         void Reset(NativeArray<ushort> dist, NativeArray<int> queue, int slot);
         int Seed(int k, NativeArray<ushort> dist, NativeArray<int> queue, int n);
+        /// Wege zu den nächsten freien Ruheplätzen (nur, wenn irgendwo zu viele Tiere liegen).
+        void FreePlaces();
         int Bfs(NativeArray<ushort> dist, NativeArray<int> queue, int n);
         /// Neuer Ausgang aus einer fertigen Kammer (ExitMark + Grabduft).
         bool MakeExit(int k, float4 ch, float4 sh, Random& rng);

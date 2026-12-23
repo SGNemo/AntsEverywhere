@@ -432,7 +432,10 @@ namespace AntSim
         static constexpr int CorpsesOut = 32;    // so viele wurden schon hinausgetragen
         static constexpr int Awake = 33;         // ruhende Ameisen, die gerade wach sind (Rundgang, Brutpflege)
         static constexpr int LarvaWarm = 34;     // 1 = Larven liegen mit den Puppen in der warmen Kammer (Brutkammer zu kalt oder zu trocken)
-        static constexpr int Count = 35;
+        static constexpr int RestPlaces = 35;    // freie Ruheplätze im Nest (Boden, Wand, Decke)
+        static constexpr int RestOver = 36;      // Ruhende ohne Platz (mehr als zwei Lagen)
+        static constexpr int RestWaiting = 37;   // Ruhende draußen vor dem vollen Nest
+        static constexpr int Count = 38;
     };
 
     /// Kammer-Daten. Kammern sind flache, gedrehte Ellipsoide mit Lappen; an der Scheibe liegen sie als halbes Oval direkt am Glas.

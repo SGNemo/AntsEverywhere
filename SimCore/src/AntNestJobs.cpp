@@ -591,6 +591,7 @@ namespace AntSim
         };
         if (Jobs::Parallel) Jobs::ParallelFor(5, 1, [&](int b, int e) { for (int w = b; w < e; w++) field(w); });
         else for (int w = 0; w < 5; w++) field(w);
+        FreePlaces();
 
         // Eingeschlossene Ameisen zählen (im Nest, aber kein Weg nach draußen)
         int trappedAnts = 0;
@@ -682,6 +683,31 @@ namespace AntSim
         int len = queueLen[slot];
         for (int i = 0; i < len; i++) dist[queue[i]] = AntSystem::Far;
         queueLen[slot] = 0;
+    }
+
+    void NestFieldJob::FreePlaces()
+    {
+        Reset(distFree, queueFree, 6);
+        if (!restLoad.IsCreated()) return;
+        bool full = false;
+        for (int k = 0; k < restLoad.Length() && !full; k++) full = restLoad[k] > 1.0f;
+        // Ziele: alle Zellen im Nest mit Halt (Boden, Wand, Decke), wo noch Platz ist. Dabei zählen: freie Plätze und Überschuss.
+        int n = 0;
+        float room = 0.0f, over = 0.0f, mm = grid.cell * 10.0f;
+        for (int i = 0; i < queueLen[0]; i++)
+        {
+            int qi = queueOut[i];
+            int3 q = grid.Coord(qi);
+            if ((int)distOut[qi] < freeDoor || AntUtil::AtSurface(grid, heightMap, initialHeight, q) || !AntUtil::Holds(grid, cells, q)) continue;
+            float load = restLoad[crowdGrid.Index(q)], places = restRoom * mm * mm * (distRest[qi] == 0 ? 1.0f : restRoomTunnel);
+            if (load < 1.0f) room += (1.0f - load) * places; else over += (load - 1.0f) * places;
+            if (!full || load > 0.8f || n >= queueFree.Length() || !Passable(q)) continue;
+            distFree[qi] = 0;
+            queueFree[n++] = qi;
+        }
+        queueLen[6] = n > 0 ? Bfs(distFree, queueFree, n) : 0;
+        stats[AntStat::RestPlaces] = (int)room;
+        stats[AntStat::RestOver] = (int)over;
     }
 
     int NestFieldJob::Seed(int k, NativeArray<ushort> dist, NativeArray<int> queue, int n)
