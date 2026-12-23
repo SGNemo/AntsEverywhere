@@ -34,9 +34,9 @@ namespace AntSim
         float refillTime = 600.0f;      // Futterstelle wird alle so viele s wieder aufgefüllt
         float sourceRadius = 2.5f;      // Futterstelle: Radius in Zellen (mm)
         float allogroomRate = 0.0007f;  // Ruhende putzen eine Nachbarin mit dieser Chance je s (Zeitanteil wie früher mit 0,004 und 8 s)
-        float allogroomTime = 25.0f;    // mittlere (Median) Dauer des Putzens einer Nestgenossin in s (Annahme)
+        float allogroomTime = 40.0f;    // mittlere (Median) Dauer des Putzens einer Nestgenossin in s, ohne Unterbrechung (Annahme)
         float allogroomSpread = 1.22f;  // Streuung (Lognormal): jeder zehnte Vorgang dauert über 2 min (Lasius neglectus, Nat. Commun. 2023)
-        float allogroomMax = 300.0f;    // höchstens so lange in s (Annahme)
+        float allogroomMax = 600.0f;    // höchstens so lange in s (Annahme)
         float contactCells = 2.0f;      // Köpfe gelten in diesem Abstand (Zellen = mm) als in Reichweite
 
         // ---- Energiebilanz nach dem Studien-Dokument (Abschnitt "Ernährung je Tier"), Kolonieuhr statt hungerTime

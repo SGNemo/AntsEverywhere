@@ -170,7 +170,7 @@ int AlarmMain(int argc, char** argv)
     SimWorld& w = l.w;
     w.Init(&l.soil, &l.ants, l.seed, &l.motion);
     l.Run(l.hours * 3600.0);
-    const char* names[] = {"-", "Toilette", "Abfall", "Meiden", "Alarm", "Flucht", "Betasten", "Drohen", "Kampf", "Wache", "Brut tragen", "Brut holen", "Königin", "Brut putzen", "Umzug", "Läuse bewachen", "Sterbende", "Brut tiefer", "Abstand"};
+    const char* names[] = {"-", "Toilette", "Abfall", "Meiden", "Alarm", "Flucht", "Betasten", "Drohen", "Kampf", "Wache", "Brut tragen", "Brut holen", "Königin", "Brut putzen", "Umzug", "Läuse bewachen", "Sterbende", "Brut tiefer", "Abstand", "zur Leiche"};
     auto line = [&](double t) {
         std::map<int, int> kinds;
         for (int i = 0; i < w.Ants.Orders.Length(); i++) if (w.Ants.Orders[i].kind) kinds[w.Ants.Orders[i].kind]++;

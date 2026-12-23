@@ -218,6 +218,47 @@ namespace AntSim
         if (rng.NextFloat() < w.Ants.Settings->alarm.shakeSpore) w.Alarm.StartShake(w, i); // Warnung vor dem Pilz
     }
 
+    /// Die wenigen Trägerinnen riechen eine Leiche schon auf ein paar Millimeter und gehen hin.
+    void Hygiene::SeekCorpses(SimWorld& w, const OrderWalker& walk, float sec)
+    {
+        const HygieneSettings& s = w.Ants.Settings->hygiene;
+        NativeArray<Ant> ants = w.Ants.Ants;
+        NativeArray<AntOrder> orders = w.Ants.Orders;
+        NativeArray<Corpse> dead = w.Ants.Corpses;
+        const float perDay = w.Clock.timeLapse / ColonyClock::SecondsPerDay;
+        for (int i = 1; i < ants.Length(); i++)
+        {
+            AntOrder& o = orders[i];
+            if (o.kind != OrderKind::Fetch) continue;
+            Ant& a = ants[i];
+            const int k = o.item;
+            if (dead[k].state != Corpse::Lying || dead[k].carrier != 0 || o.time > 20.0f || (a.state != AntState::Rest && a.state != AntState::Explore)) { o = AntOrder(); continue; }
+            if (math::cmax(math::abs(a.cell - dead[k].cell)) > 2) continue;
+            dead[k].carrier = i; dead[k].moves++; dead[k].cell = a.cell;
+            a.state = AntState::CorpseCarry; a.broodItem = k; a.carryTime = 0.0f; a.surfaceSteps = 0;
+            o = AntOrder();
+        }
+        for (int k = 0; k < dead.Length(); k++)
+        {
+            const Corpse& c = dead[k];
+            if (c.state != Corpse::Lying || c.carrier != 0) continue;
+            const float days = c.age * perDay;
+            const bool ill = days > s.moldDaysMax || c.spores > 0.3f;
+            if (!ill && !CorpseNoticed(s, c, k, days)) continue;
+            int by = -1;
+            nearby.Near(c.cell, [&](int i) {
+                if (by >= 0 || i == 0 || orders[i].kind != OrderKind::None || (ants[i].state != AntState::Rest && ants[i].state != AntState::Explore)) return;
+                if (!CarriesDead(s, ants[i]) || ants[i].age < w.Ants.p.callowAge || (c.last == i && c.age - c.laid < 60.0f)) return;
+                if (w.Motion.Food.Food.IsCreated() && w.Motion.Food.Food[i].role != FoodRole::None) return;
+                if (!walk.Reach(ants[i].cell, c.cell, 8)) return;
+                if (rng.NextFloat() < s.corpseSeek * (ill ? s.corpseSick : 1.0f) * sec) by = i;
+            });
+            if (by < 0) continue;
+            orders[by] = AntOrder();
+            orders[by].kind = OrderKind::Fetch; orders[by].walk = OrderWalk::Point; orders[by].target = c.cell; orders[by].item = k;
+        }
+    }
+
     /// Wer bald stirbt, geht hinaus und steht abseits der anderen (Temnothorax unifasciatus, Heinze und Walter 2010).
     void Hygiene::UpdateDying(SimWorld& w, const OrderWalker& walk)
     {
@@ -341,6 +382,7 @@ namespace AntSim
         UpdateWaste(w, walk, sec, days);
         UpdateSpores(w, walk, sec, days);
         UpdateDying(w, walk);
+        SeekCorpses(w, walk, sec);
         DeepenBrood(w, walk, sec);
 
         // Toilette

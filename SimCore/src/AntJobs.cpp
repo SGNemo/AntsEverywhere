@@ -736,7 +736,7 @@ namespace AntSim
         float dist = math::length(float2((c - doors.Near(grid, c)).xz()));
         // In Etappen: unterwegs ablegen, nicht bei der Brut und nicht im Eingang
         if (hygiene != nullptr && hygiene->hygieneOn && a.carryTime > 0.5f && (atSurface ? dist > 4.0f && dist < p.middenMinDist : distBrood[grid.Index(c)] != 0 && distOut[grid.Index(c)] > 4 && distOut[grid.Index(c)] != Far) &&
-            a.rng.NextFloat() < hygiene->corpseLay) return 2;
+            a.rng.NextFloat() < hygiene->corpseLay * (atSurface ? 0.3f : 1.0f)) return 2; // draußen kommt selten eine zweite vorbei
         if (!atSurface)
         {
             // Kein Weg hinaus (oder ewig gesucht): im Nest liegen lassen

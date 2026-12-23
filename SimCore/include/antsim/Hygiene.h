@@ -134,6 +134,7 @@ namespace AntSim
         void Second(SimWorld& w, const OrderWalker& walk, float sec);
         void UpdateToilets(SimWorld& w, const OrderWalker& walk);
         bool FoundToilet(SimWorld& w, const OrderWalker& walk, int ant);
+        void SeekCorpses(SimWorld& w, const OrderWalker& walk, float sec);
         void UpdateDying(SimWorld& w, const OrderWalker& walk);
         void DeepenBrood(SimWorld& w, const OrderWalker& walk, float sec);
         void SmellSick(SimWorld& w, int i, int from);
