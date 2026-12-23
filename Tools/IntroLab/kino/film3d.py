@@ -49,7 +49,7 @@ rng = np.random.default_rng(5 + EINST)
 
 # ------------------------------------------------------------------ Bewegungsdaten (2 Zeilen je Bild, ein Bild Rand)
 F0, F1 = int(round(VON * RATE)), int(round(BIS * RATE))
-t0 = max(SCHNITTE[EINST] + .001, (F0 - 1) / RATE); t1 = min(SCHNITTE[EINST + 1] - .02, (F1 + 1) / RATE)
+t0, t1 = SCHNITTE[EINST] + .001, SCHNITTE[EINST + 1] - .02          # immer die ganze Einstellung: sonst liegt in einer Probe anderes am Boden als im Film
 tmp = os.path.join(ZIEL, "daten_%d_%d_%d" % (F0, F1, TEIL)); os.makedirs(tmp, exist_ok=True)
 subprocess.run([os.path.join(LAB, "build", "introlab"), tmp, "kino", str(t0), str(t1), str(RATE * 2)], check=True)
 K = json.load(open(os.path.join(tmp, "kino.json")))
@@ -421,7 +421,7 @@ def stein_mat(name, foto, tile, farbe, rau):
 def stoert(p, breit, hoch_):
     """steht etwas mit Breite breit und Höhe hoch_ (cm) zwischen Kamera und Hauptdarstellerin? Am Bildrand darf Unscharfes stehen"""
     p = np.atleast_2d(p); weg = np.zeros(len(p), bool); breit, hoch_ = np.broadcast_to(breit, len(p)), np.broadcast_to(hoch_, len(p))
-    for i in range(0, len(CP), max(1, len(CP) // 24)):
+    for i in range(0, len(CP), max(1, len(CP) // 40)):
         d = CD[i][:2] / np.linalg.norm(CD[i][:2]); v = p[:, :2] - CP[i][:2]
         a = v @ d; q = np.abs(v[:, 0] * d[1] - v[:, 1] * d[0]); L = FOK[i] * np.linalg.norm(CD[i][:2])
         z = CP[i][2] + (FP[i][2] - CP[i][2]) * np.clip(a / L, 0, 1)
@@ -825,7 +825,8 @@ def schweben():
 
 # ------------------------------------------------------------------ Aufbau
 licht()
-mi = FP.mean(0); spur = FP[:, :2]
+_n = FOK < 15                           # am Anfang der Landung ist sie noch hoch am Himmel und scharf auf 170 cm: das zählt nicht für den Boden
+mi = FP[_n].mean(0) if _n.any() else FP.mean(0); spur = FP[_n if _n.any() else slice(None), :2]
 if EINST != 2:
     E = erde()
     x0, y0 = spur.min(0) - 5.5; x1, y1 = spur.max(0) + 5.5

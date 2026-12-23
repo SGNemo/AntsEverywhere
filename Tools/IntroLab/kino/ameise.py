@@ -556,9 +556,9 @@ def fluegel_bild(k):
             tk, _ = splprep(q.T, s=0, k=min(3, len(q) - 1)); q = np.array(splev(np.linspace(0, 1, 400), tk)).T
         else:
             q = q[0] + (q[1] - q[0]) * np.linspace(0, 1, 200)[:, None]
-        n = len(q); u = np.linspace(0, 1, n); q = q + .0011 * np.stack([np.sin(u * L * 70 + r.uniform(0, 6)), np.sin(u * L * 55 + r.uniform(0, 6))], 1) * (np.sin(np.pi * u) ** .5)[:, None]
+        n = len(q); u = np.linspace(0, 1, n); q = q + .0004 * np.stack([np.sin(u * L * 70 + r.uniform(0, 6)), np.sin(u * L * 55 + r.uniform(0, 6))], 1) * (np.sin(np.pi * u) ** .5)[:, None]
         m = np.zeros((Hh, W), np.float32); P = px(q)
-        ds = (w0 + (w1 - w0) * u) * ss * (1 + .10 * np.sin(u * L * 90 + r.uniform(0, 6)))
+        ds = np.maximum(.62 * (w0 + (w1 - w0) * u), .0011) * ss * (1 + .08 * np.sin(u * L * 60 + r.uniform(0, 6)))      # echte Adern sind 15 bis 50 µm breit
         for i in range(n - 1):
             cv2.line(m, tuple(np.round(P[i] * 16).astype(int).tolist()), tuple(np.round(P[i + 1] * 16).astype(int).tolist()), 1.0, max(1, int(round(ds[i]))), cv2.LINE_AA, 4)
         m = m * 1.0
@@ -575,10 +575,10 @@ def fluegel_bild(k):
     # zum Gelenk hin wird der ganze Flügel derb und braun
     wz = np.clip(1 - np.arange(W) / ss / .07, 0, 1)[None]
     a = np.maximum(a, wz * .55); d = np.maximum(d, wz * .5)
-    a = cv2.GaussianBlur(a, (0, 0), 1.1); hof = cv2.GaussianBlur(a, (0, 0), 9)
+    a = cv2.GaussianBlur(a, (0, 0), 1.6); hof = cv2.GaussianBlur(a, (0, 0), 9)
     w = r.normal(size=(Hh // 16, W // 64)).astype(np.float32); w = cv2.GaussianBlur(cv2.resize(w, (W, Hh), interpolation=cv2.INTER_CUBIC), (0, 0), 12); w = w / w.std()
     fern = cv2.distanceTransform((a < .4).astype(np.uint8), cv2.DIST_L2, 5) / ss
-    hoehe = .30 + .34 * a + .10 * hof + .05 * w * np.clip(fern / .02, 0, 1) + .22 * np.clip(fern / .04, 0, 1) ** .5 * np.sin(cv2.GaussianBlur(fern, (0, 0), 8) * 160) * .35
+    hoehe = .30 + .24 * a + .10 * hof + .05 * w * np.clip(fern / .02, 0, 1) + .22 * np.clip(fern / .04, 0, 1) ** .5 * np.sin(cv2.GaussianBlur(fern, (0, 0), 8) * 160) * .35
     a = np.clip(a + .16 * np.clip(hof - .02, 0, 1) * (1 - a), 0, 1)                     # bräunlicher Hof neben den Adern
     cv2.imwrite(p, (np.clip(np.stack([hoehe, d / np.maximum(a, .05), a], -1), 0, 1) * 65535).astype(np.uint16))
     return p
