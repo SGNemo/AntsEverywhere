@@ -34,6 +34,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Umgebung") bool bDayNight = true;
 	/// Nachts bleibt so viel vom Fenster- und Zimmerlicht (0..1), damit man noch etwas sieht.
 	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightLevel = 0.12f;
+	/** Mondlicht durchs Fenster: Fensterlicht nachts als Anteil des Tagwerts (0,6 lx), etwa ein Zehntel der Lampe. */
+	UPROPERTY(EditAnywhere, Category = "Umgebung") float MoonLevel = 1.3f;
+	/** Zimmer-Foto nachts als Anteil des Tagwerts. */
+	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightRoom = 0.12f;
 	/// Lampe geht über so viel der Tageslänge (0..0,1) weich an und aus.
 	UPROPERTY(EditAnywhere, Category = "Umgebung") float DawnShare = 0.015f;
 	/// Uhrzeit (h), zu der die Lampe angeht (Tagesphase 0). Nur für die Anzeige.
