@@ -223,7 +223,11 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	{
 		if (++St.EmptyFrames >= 30)
 		{
-			if (C->IsVisible()) C->SetVisibility(false);
+			if (C->IsVisible())
+			{
+				C->SetVisibility(false);
+				for (int32 i = 0; i < St.Keys.Num(); i++) St.Keys[i] = 0; // beim Wiedereinblenden keine alten Vorgänger-Lagen
+			}
 			return; // St.Used bleibt: beim Wiedereinblenden werden die alten Instanzen versteckt
 		}
 	}
@@ -240,7 +244,13 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 		TArray<FTransform> Add;
 		Add.Init(AC_Hidden, NewCap - St.Capacity);
 		C->AddInstances(Add, false);
+		// Bewegungsvektoren je Instanz (sonst zieht TSR/TAA bewegte Ameisen halb durchsichtig nach): erst NACH
+		// AddInstances einschalten, AddInstances füllt die Vorgänger-Lagen nicht (UE-356699)
+		C->SetHasPerInstancePrevTransforms(true);
 		St.Custom.SetNumZeroed(NewCap * 4);
+		St.Keys.SetNumZeroed(NewCap);
+		St.LastXf.SetNum(NewCap);
+		for (int32 i = St.Capacity; i < NewCap; i++) St.LastXf[i] = AC_Hidden;
 		for (int32 i = St.Capacity; i < NewCap; i++) St.Custom[i * 4] = -1.f; // erzwingt erstes Setzen
 		St.Capacity = NewCap;
 	}
@@ -248,10 +258,15 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	if (Touch == 0) return;
 
 	Scratch.SetNumUninitialized(Touch, EAllowShrinking::No);
+	PrevScratch.SetNumUninitialized(Touch, EAllowShrinking::No);
 	for (int32 i = 0; i < Need; i++)
 	{
 		const AntVis::Inst& I = L[i];
 		Scratch[i] = AC_ToTransform(I);
+		// Vorgänger-Lage nur, wenn an diesem Platz dasselbe Ding war; sonst ruhend (kein falscher Schweif)
+		PrevScratch[i] = (St.Keys[i] == I.key && i < St.Used) ? St.LastXf[i] : Scratch[i];
+		St.Keys[i] = I.key;
+		St.LastXf[i] = Scratch[i];
 		// Instanz-Daten nur schicken, wenn sie sich spürbar geändert haben
 		float* Last = &St.Custom[i * 4];
 		const float D[4] = { I.data.x, I.data.y, I.data.z, I.data.w };
@@ -261,9 +276,9 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 			C->SetCustomData(i, MakeArrayView(D, 4), false);
 		}
 	}
-	for (int32 i = Need; i < Touch; i++) Scratch[i] = AC_Hidden;
-	// bTeleport = false: Unreal kennt so die Bewegung (Bewegungsunschärfe/TSR ohne Schlieren)
-	C->BatchUpdateInstancesTransforms(0, Scratch, false, true, false);
+	for (int32 i = Need; i < Touch; i++) { Scratch[i] = AC_Hidden; PrevScratch[i] = AC_Hidden; St.Keys[i] = 0; St.LastXf[i] = AC_Hidden; }
+	// mit Vorgänger-Lagen: Unreal kennt so die Bewegung je Instanz (TSR ohne halb durchsichtige Schlieren)
+	C->BatchUpdateInstancesTransforms(0, Scratch, PrevScratch, false, true, true);
 	St.Used = Need;
 }
 

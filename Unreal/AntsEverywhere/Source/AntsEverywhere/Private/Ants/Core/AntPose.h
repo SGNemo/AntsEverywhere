@@ -31,6 +31,7 @@ namespace AntVis
     {
         float3 pos, fwd, up, scale;
         float4 data;
+        uint32_t key = 0; // wer (Tier/Brutstück) und welches Teil: gleiches Ding im nächsten Bild = gleicher Schlüssel
     };
 
     struct PoseSettings
@@ -55,6 +56,9 @@ namespace AntVis
         /// Einpassung des Königin-Hinterleibs, gemerkt solange sie still steht (sie bewegt sich selten)
         struct QueenFit { bool valid = false; unsigned id = 0; float3 thorax, fwd, dir, up; float k = 1.0f, shift = 0.0f; int age = 0; };
         QueenFit queenFit;
+        /// Besitzer der folgenden Teile (für Inst::key, Bewegungsvektoren in Unreal)
+        uint32_t owner = 0, ownerSub = 0;
+        void Own(uint32_t o) { owner = o; ownerSub = 0; }
         void Clear();
         int Total() const;
     };
