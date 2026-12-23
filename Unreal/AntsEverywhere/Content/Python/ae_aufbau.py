@@ -26,6 +26,7 @@ Nahgrenze 2 mm (DefaultEngine.ini NearClipPlane=0.2).
 """
 import math
 import os
+import re
 
 import unreal
 
@@ -39,9 +40,26 @@ TEX = ROOT + "/Texturen"
 MEL = unreal.MaterialEditingLibrary
 EAL = unreal.EditorAssetLibrary
 
-# Maße wie SoilSettings (Standard): 20 cm breit (Unreal Y), 12 cm tief (Unreal X), 18 cm hoch (Z), 12 cm Erde.
-# Der Terrarium-Actor steht im Ursprung; Innenraum X -6..6, Y -10..10, Z 0..18 (siehe SimSpace.h).
-WIDTH, DEPTH, HEIGHT, SOIL = 20.0, 12.0, 18.0, 12.0
+
+def _soil_size():
+    """Innenmaße in cm aus SimCore/include/antsim/SoilSettings.h, damit Licht und Kamera zum Kern passen:
+    (Breite = Unreal Y, Tiefe = Unreal X, Höhe = Z, Erde). Ist die Datei nicht lesbar, gelten die Standardmaße."""
+    default = (20.0, 12.0, 26.0, 20.0)
+    path = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()),
+                        "..", "..", "SimCore", "include", "antsim", "SoilSettings.h")
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        cell = float(re.search(r"\bcellSize\s*=\s*([0-9.]+)", text).group(1))
+        return tuple(int(re.search(r"\b%s\s*=\s*(\d+)" % n, text).group(1)) * cell
+                     for n in ("sizeX", "sizeZ", "sizeY", "soilHeight"))
+    except Exception as e:  # noqa: BLE001
+        unreal.log_warning("AntsEverywhere: Maße aus SoilSettings.h nicht lesbar (%s), nehme %s" % (e, default))
+        return default
+
+
+# Der Terrarium-Actor steht im Ursprung; Innenraum X -DEPTH/2..DEPTH/2, Y -WIDTH/2..WIDTH/2, Z 0..HEIGHT (siehe SimSpace.h).
+WIDTH, DEPTH, HEIGHT, SOIL = _soil_size()
 
 
 def done_marker():
@@ -870,7 +888,9 @@ def build():
     except Exception:  # noqa: BLE001
         pass
 
-    lamp_pos = V(-26.0, -14.0, 36.0)          # vorne links über dem Terrarium
+    # Vorne links über dem Terrarium. Bei höherem Becken rückt sie auch nach vorn, sonst bliebe die tiefe Erde dunkel.
+    grow = HEIGHT - 18.0
+    lamp_pos = V(-26.0 - grow, -14.0 - 0.4 * grow, 36.0 + 1.25 * grow)
     lamp_target = V(-DEPTH / 2, 0.0, SOIL * 0.6)  # Mitte der vorderen Scheibe, Nesthöhe
     lamp = spawn(unreal.SpotLight, lamp_pos, look(lamp_pos, lamp_target), "Licht_Lampe")
     pc = lamp.light_component
@@ -887,6 +907,29 @@ def build():
     setp(pc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
         setp(pc, "allow_mega_lights", True)
+    except Exception:  # noqa: BLE001
+        pass
+
+    # Zweite, schwache Lampe hinten rechts (Raumlicht): sonst ist die Erde von hinten und rechts fast schwarz.
+    # Dimmt wie die Hauptlampe mit Tag/Nacht und Röntgen (AntHabitatComponent erkennt sie am Tag).
+    back_pos = V(30.0 + grow, 22.0 + 0.4 * grow, 30.0 + 1.25 * grow)
+    back_target = V(DEPTH / 2, 0.0, SOIL * 0.5)
+    back = spawn(unreal.SpotLight, back_pos, look(back_pos, back_target), "Licht_Hinten")
+    back.set_editor_property("tags", [unreal.Name("AE_Aufhellung")])
+    bc = back.light_component
+    setp(bc, "intensity_units", unreal.LightUnits.CANDELAS)
+    back_m = math.dist((back_pos.x, back_pos.y, back_pos.z), (back_target.x, back_target.y, back_target.z)) / 100.0
+    setp(bc, "intensity", 2.2 * back_m * back_m)  # ~2,2 lx: knapp ein Drittel der Hauptlampe
+    setp(bc, "outer_cone_angle", 40.0)
+    setp(bc, "inner_cone_angle", 22.0)
+    setp(bc, "source_radius", 8.0)  # große, weiche Fläche
+    setp(bc, "soft_source_radius", 6.0)
+    setp(bc, "attenuation_radius", 300.0)
+    setp(bc, "temperature", 5200.0)
+    setp(bc, "use_temperature", True)
+    setp(bc, "mobility", unreal.ComponentMobility.MOVABLE)
+    try:
+        setp(bc, "allow_mega_lights", True)
     except Exception:  # noqa: BLE001
         pass
 
@@ -953,8 +996,8 @@ def build():
 
     # Editor-Ansicht vor die vordere Scheibe
     try:
-        cam = V(-45.0, 0.0, 14.0)
-        unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(cam, look(cam, V(0, 0, 8)))
+        cam = V(-2.9 * HEIGHT, 0.0, HEIGHT * 0.75)
+        unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(cam, look(cam, V(0, 0, HEIGHT * 0.47)))
     except Exception:  # noqa: BLE001
         pass
 

@@ -351,10 +351,7 @@ void AAntPlayerController::ResetCamera()
 	AAntCameraPawn* C = Cam();
 	if (!T || !C) return;
 	if (!T->IsConnected()) ShownTerrarium = 0;
-	const FVector Size = T->BlockSize(ShownTerrarium);
-	FVector Center = T->BlockCenter(ShownTerrarium);
-	Center.Z = T->GetActorLocation().Z + Size.Z * 0.35f;
-	C->ResetView(Center, FMath::Max(Size.X, Size.Y) * (ShownTerrarium == 2 ? 1.6f : 2.2f));
+	C->FrameBlock(T->BlockCenter(ShownTerrarium), T->BlockSize(ShownTerrarium), (float)T->GetActorLocation().Z);
 }
 
 void AAntPlayerController::ViewTerrarium(int32 Which)
