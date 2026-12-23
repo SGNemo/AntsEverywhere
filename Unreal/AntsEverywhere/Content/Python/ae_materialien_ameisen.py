@@ -382,7 +382,7 @@ Spec = 0.25;
 // D0 > 0: eine von vielen dünnen Lagen eines schlagenden Flügels (Schleier), D0 = Deckkraft. Weiche Ränder, keine Adern, kein Glanz
 if (D0 > 0.0) {
     float weich = smoothstep(0.0, 0.25, U.x) * (1.0 - smoothstep(0.65, 1.0, U.x)) * smoothstep(0.02, 0.30, U.y) * (1.0 - smoothstep(0.78, 1.0, U.y));
-    c = float3(0.13, 0.122, 0.11); Opac = min(1.0, D0 * 1.35) * weich * (1.0 - VR); Rau = 0.9; Spec = 0.0;
+    c = float3(0.075, 0.069, 0.061); Opac = min(1.0, D0 * 1.35) * weich * (1.0 - VR); Rau = 0.9; Spec = 0.0;
 }
 if (X > 0.5) { c = float3(0.20, 0.20, 0.24); Opac = 0.25; }
 Glow = c * 0.05 * X;
