@@ -127,7 +127,8 @@ namespace AntSim
         InitialHeight = NativeArray<int>(g.ColumnCount());
         StartSurface = NativeArray<float>(g.ColumnCount());
         Stats = NativeArray<int>(SoilStat::Count);
-        statSum = NativeArray<double>(2);
+        statSum = NativeArray<double>(MoistureStatsJob::Parts * 2);
+        statPart = -1;
         Generate();
         UpdateHeightMapNow();
         MarkAllDirty();
@@ -358,8 +359,16 @@ namespace AntSim
     {
         MoistureStatsJob job;
         job.cells = Cells; job.moisture = Moisture; job.result = statSum;
-        Schedule(job, "MoistureStatsJob");
-        return statSum[1] > 0 ? (float)(statSum[0] / statSum[1]) : 0.0f;
+        const bool first = statPart < 0;
+        for (int k = 0; k < (first ? MoistureStatsJob::Parts : 1); k++)
+        {
+            statPart = (statPart + 1) % MoistureStatsJob::Parts;
+            job.part = statPart;
+            Schedule(job, "MoistureStatsJob");
+        }
+        double sum = 0.0, count = 0.0;
+        for (int k = 0; k < MoistureStatsJob::Parts; k++) { sum += statSum[k * 2]; count += statSum[k * 2 + 1]; }
+        return count > 0.0 ? (float)(sum / count) : 0.0f;
     }
 
     void SoilSystem::WaterAt(int cx, int cz, int radius, float amount)

@@ -91,7 +91,7 @@ namespace AntSim
             // Brut umlagern: Puppen in die Puppenkammer, Eier und Larven zur Königin in die Brutkammer
             // (zieht die Brutkammer um, wandert die Brut mit).
             else if (!hold && moveRng.NextFloat() < p.broodMoveRate * dt &&
-                     TaskRules::BroodMisplaced(br.stage, br.cell, stats[AntStat::LarvaWarm] != 0, chambers, shapes, pk))
+                     TaskRules::BroodMisplaced(br, stats[AntStat::LarvaWarm] != 0, p, chambers, shapes, pk))
             {
                 int carrier = FindNurse(br.cell);
                 if (carrier > 0)
@@ -486,7 +486,7 @@ namespace AntSim
             if (((!done || !room) && k != pk) || depth < p.chamberMinDepth) continue;
             // gleich warm: lieber die tiefere (sicherer, feuchter)
             float miss = math::abs((habitat != nullptr ? habitat->GroundTemperature(int3(ch.xyz())) : AntUtil::Temperature(p, depth, time)) - p.pupaTemp) - 0.002f * depth;
-            if (habitat != nullptr) miss += habitat->BroodDryness(int3(ch.xyz())); // ins Feuchte
+            if (habitat != nullptr) miss += habitat->BroodDryness(int3(ch.xyz()), true); // nicht ins Trockene
             if (k == pk) curMiss = miss;
             if (miss < bestMiss) { bestMiss = miss; bestK = k; }
         }
@@ -525,7 +525,9 @@ namespace AntSim
             auto miss = [&](int k) { int3 c = int3(chambers[k].xyz()); return math::abs(habitat->GroundTemperature(c) - p.pupaTemp) + habitat->BroodDryness(c); };
             bool now = stats[AntStat::LarvaWarm] != 0;
             float gain = miss(0) - miss(pk);
-            bool room = now || info[pk].z + stats[AntStat::Larvae] * p.broodVolume <= info[pk].y;
+            int grown = 0;
+            for (int b = 0; b < brood.Length(); b++) grown += brood[b].stage == Brood::Larva && TaskRules::Follows(brood[b], true, p);
+            bool room = now || info[pk].z + grown * p.broodVolume <= info[pk].y;
             warm = room && gain > (now ? 1.0f : 2.0f) * p.larvaSwitch ? 1 : 0;
         }
         stats[AntStat::LarvaWarm] = warm;
@@ -607,7 +609,7 @@ namespace AntSim
                 {
                     const Brood& br = brood[b];
                     if (br.stage == Brood::None || br.carrier != 0 || !grid.InBounds(br.cell)) continue;
-                    if (!TaskRules::BroodMisplaced(br.stage, br.cell, warm != 0, chambers, shapes, pk) || !Air(br.cell)) continue;
+                    if (!TaskRules::BroodMisplaced(br, warm != 0, p, chambers, shapes, pk) || !Air(br.cell)) continue;
                     if (br.stage == Brood::Pupa && ChamberUtil::Inside(br.cell, chambers[0], shapes[0])) continue;
                     young += br.stage != Brood::Pupa;
                     int qi = grid.Index(br.cell);

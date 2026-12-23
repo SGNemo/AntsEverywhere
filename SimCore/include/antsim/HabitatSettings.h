@@ -43,6 +43,7 @@ namespace AntSim
         float matBottom = 0.1f, matTop = 0.42f; // ... Unter- und Oberkante, Anteil der Bodenhöhe. Nur unten: tags ist es oben unter der Lampe am wärmsten, nachts unten (Annahme)
         float lampRadius = 38.0f;       // Lichtkegel (Zellen)
         float airHumidity = 0.5f;       // Raumluft
+        float pupaDryFrom = 0.95f;      // Puppen mögen es trockener als Eier und Larven (Studien-Dokument): für sie zählt Trockenheit erst unter dieser Feuchte (Zahl ist Annahme)
         float broodDry = 25.0f;         // trockene Kammer zählt für die Brut wie so viele °C daneben (je 1 = ganz trocken, Annahme)
         // ---- Blattläuse (Aphis fabae)
         int aphidStart = 70;

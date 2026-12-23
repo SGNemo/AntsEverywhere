@@ -213,7 +213,7 @@ namespace AntSim
         return out + math::min(math::max(dx, dy), 0.0f) - round;
     }
 
-    float SoilSdf::Distance(float3 p, float3& normal) const
+    float SoilSdf::Distance(float3 p, float3& normal, bool body) const
     {
         float c = grid.cell;
         float3 g;
@@ -254,6 +254,11 @@ namespace AntSim
                     float dq; float3 nq;
                     if (decos[(size_t)(k - 1)].Distance(u, dq, nq) && dq * c < d) { d = dq * c; normal = nq; }
                 }
+        }
+        if (!grainMap.Empty())
+        {
+            float dq; float3 nq;
+            if (grainMap.Distance((p - grid.origin) / c, body, dq, nq) && dq * c < d) { d = dq * c; normal = nq; }
         }
         // Glasscheiben (Seiten und Boden; oben offen)
         float3 lo = grid.origin, hi = grid.origin + float3(grid.size) * c;

@@ -45,6 +45,9 @@ namespace Deko
 
 	void Build(const AntSim::SimWorld& w, std::vector<Inst>& out);
 
+	/// Kies und größere Erdkrümel als Körner für die Ameisenkörper (AntSim::GrainMap): Sie klettern darüber statt hindurch.
+	void Grains(const std::vector<Inst>& all, std::vector<AntSim::GroundGrain>& out);
+
 	/// Schacht und Gänge an der Scheibe bekommen krümelige Ränder statt schnurgerader: Sand-Ecken bis 4 mm hinter dem Glas
 	/// rücken entlang der Scheibe um höchstens 0,7 mm, direkt am Glas auch etwas auf und ab. Nur aus der Lage gerechnet,
 	/// passt also über Chunks hinweg. Weiter innen bleibt die Höhe unverändert: Dort laufen Ameisen auf der Fläche.

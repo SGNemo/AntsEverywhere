@@ -67,6 +67,7 @@ namespace AntSim
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
         float goAgain = 0.6f;          // erst wieder hinaus, wenn der Kropf unter diesen Anteil des Wunschvolumens geleert ist (Annahme)
+        float knownSated = 0.2f;       // so viel vom Reiz bleibt im satten Nest, wenn sie eine Futterstelle kennt (Annahme)
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
         float noviceTrips = 3.0f;       // bis zu so vielen Sammelgängen gehört sie zum Innendienst (wie food.insideTrips)
         float noviceRate = 0.04f;       // ... und beginnt nur so oft einen Gang wie eine erfahrene Sammlerin (Annahme; bei Z = 100, darüber entsprechend öfter)

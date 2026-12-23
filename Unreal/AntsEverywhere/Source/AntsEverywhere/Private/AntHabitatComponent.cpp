@@ -59,6 +59,7 @@ UAntHabitatComponent::UAntHabitatComponent()
 void UAntHabitatComponent::ResetLayout()
 {
 	bLayoutDone = false;
+	TextTimer = 0.f; // Texte gleich neu, nicht die der vorigen Kolonie
 	if (Deko) Deko->ResetLayout();
 }
 
@@ -459,7 +460,13 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 	{
 		if (ULightComponent* L = It->GetLightComponent())
 		{
-			Apply(L, L->Intensity, (bDayNight ? Room : 1.f) * Xr, [L](float v) { L->SetIntensity(v); });
+			// Nachts scheint der Mond durchs Fenster: schwach und bläulich, sonst sähe man gar nichts. Bei Rotlicht bleibt es rot.
+			const FLinearColor* Col = BaseColor.Find(L);
+			if (!Col) Col = &BaseColor.Add(L, L->GetLightColor());
+			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(FLinearColor(0.42f, 0.6f, 1.f), *Col, Day) : *Col;
+			if (!L->GetLightColor().Equals(Blue, 0.01f)) L->SetLightColor(Blue);
+			const float Window = bRed ? Room : FMath::Lerp(MoonLevel, 1.f, Day);
+			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr, [L](float v) { L->SetIntensity(v); });
 		}
 	}
 	for (TActorIterator<ASkyLight> It(World); It; ++It)
@@ -480,7 +487,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			if (RoomMid) RoomBase = RoomMid->K2_GetScalarParameterValue(TEXT("Brightness"));
 		}
 	}
-	const float RoomWant = RoomBase * (bDayNight ? FMath::Lerp(NightLevel * 0.2f, 1.f, Day) : 1.f); // Fenster nachts fast schwarz
+	const float RoomWant = RoomBase * (bDayNight ? FMath::Lerp(NightRoom, 1.f, Day) : 1.f); // nachts nur noch zu ahnen
 	if (RoomMid && !FMath::IsNearlyEqual(RoomWant, RoomLast, 0.0005f))
 	{
 		RoomLast = RoomWant;
@@ -496,7 +503,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 
 // ---------------------------------------------------------------- Bild
 
-void UAntHabitatComponent::UpdateHabitat(const AntSim::SimWorld& W, bool bXRay, float XRayLightScale, float DeltaSeconds)
+void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float XRayLightScale, float DeltaSeconds)
 {
 	if (!bBuilt) BuildParts();
 	if (!W.Soil.Grid.size.x) return;

@@ -30,6 +30,7 @@ def opt(name, d):
 
 OHNE = opt("--ohne", "")                # Teile weglassen, um Rechenzeit zu messen: fell, unschaerfe
 BREITE, PROBEN, SCHRITT = opt("--breite", 1280), opt("--proben", 24), opt("--schritt", 1)
+BLEND = opt("--blend", "")              # statt zu rechnen alles in EINE .blend-Datei packen (für rechnen.py auf einem Rechner mit Grafikkarte)
 TEIL, TEILE, FAEDEN = opt("--teil", 0), opt("--teile", 1), opt("--faeden", 0)
 ZIEL, VON, BIS = os.path.abspath(arg[0]), float(arg[1]), float(arg[2])
 RATE = 24
@@ -48,7 +49,7 @@ rng = np.random.default_rng(5 + EINST)
 
 # ------------------------------------------------------------------ Bewegungsdaten (2 Zeilen je Bild, ein Bild Rand)
 F0, F1 = int(round(VON * RATE)), int(round(BIS * RATE))
-t0 = max(SCHNITTE[EINST] + .001, (F0 - 1) / RATE); t1 = min(SCHNITTE[EINST + 1] - .02, (F1 + 1) / RATE)
+t0, t1 = SCHNITTE[EINST] + .001, SCHNITTE[EINST + 1] - .02          # immer die ganze Einstellung: sonst liegt in einer Probe anderes am Boden als im Film
 tmp = os.path.join(ZIEL, "daten_%d_%d_%d" % (F0, F1, TEIL)); os.makedirs(tmp, exist_ok=True)
 subprocess.run([os.path.join(LAB, "build", "introlab"), tmp, "kino", str(t0), str(t1), str(RATE * 2)], check=True)
 K = json.load(open(os.path.join(tmp, "kino.json")))
@@ -420,7 +421,7 @@ def stein_mat(name, foto, tile, farbe, rau):
 def stoert(p, breit, hoch_):
     """steht etwas mit Breite breit und Höhe hoch_ (cm) zwischen Kamera und Hauptdarstellerin? Am Bildrand darf Unscharfes stehen"""
     p = np.atleast_2d(p); weg = np.zeros(len(p), bool); breit, hoch_ = np.broadcast_to(breit, len(p)), np.broadcast_to(hoch_, len(p))
-    for i in range(0, len(CP), max(1, len(CP) // 24)):
+    for i in range(0, len(CP), max(1, len(CP) // 40)):
         d = CD[i][:2] / np.linalg.norm(CD[i][:2]); v = p[:, :2] - CP[i][:2]
         a = v @ d; q = np.abs(v[:, 0] * d[1] - v[:, 1] * d[0]); L = FOK[i] * np.linalg.norm(CD[i][:2])
         z = CP[i][2] + (FP[i][2] - CP[i][2]) * np.clip(a / L, 0, 1)
@@ -642,15 +643,17 @@ def reagenzglas():
     dreh_mesh("wasser", [(.10 + x, r) for x, r in ku(Ri - .006, 0, 1)] + [(x, Ri - .006) for x in np.linspace(1, 4.7, 12)] + [(4.66, .5), (4.62, .001)], 96, w.m).matrix_world = base
     # Watte: Kern + viele Fasern
     r = np.random.default_rng(3)
-    wm = Mat("watte"); wm.b.inputs["Base Color"].default_value = (.88, .88, .86, 1); wm.b.inputs["Roughness"].default_value = 1; wm.b.inputs["Subsurface Weight"].default_value = .6; wm.b.inputs["Subsurface Scale"].default_value = .12
+    wm = Mat("watte"); wm.b.inputs["Base Color"].default_value = (.90, .90, .885, 1); wm.b.inputs["Roughness"].default_value = 1; wm.b.inputs["Specular IOR Level"].default_value = 0
+    tl_, mx_ = wm.n("ShaderNodeBsdfTranslucent"), wm.n("ShaderNodeMixShader"); tl_.inputs[0].default_value = (.92, .92, .91, 1); mx_.inputs[0].default_value = .5      # Licht geht durch die Fasern; Subsurface streut im Standard rot
+    wm.l(wm.b.outputs[0], mx_.inputs[1]); wm.l(tl_.outputs[0], mx_.inputs[2]); wm.l(mx_.outputs[0], wm.out.inputs[0])
     dreh_mesh("wattekern", [(4.7, .001), (4.72, .6), (4.85, .70), (5.4, .71), (5.75, .62), (5.92, .35), (5.98, .001)], 60, wm.m).matrix_world = base
-    n = 9000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.0 + .95 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
+    n = 34000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.0 + .95 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
     p = np.stack([x, rr * np.cos(a), rr * np.sin(a)], 1); d = nrm(r.normal(size=(n, 3)) * [.45, 1, 1]); Q = np.empty((n, 8, 3), np.float32)
     for j in range(8):
         Q[:, j] = p; d = nrm(d + r.normal(0, .55, (n, 3))); p = p + d * .055
         q_ = np.linalg.norm(p[:, 1:], axis=1, keepdims=True); p[:, 1:] *= np.minimum(1, .755 / q_)
     cu = bpy.data.hair_curves.new("watte"); cu.add_curves([8] * n); cu.points.foreach_set("position", Q.ravel())
-    at = cu.attributes.get("radius") or cu.attributes.new("radius", "FLOAT", "POINT"); at.data.foreach_set("value", np.full(n * 8, .0016, np.float32)); cu.materials.append(wm.m)
+    at = cu.attributes.get("radius") or cu.attributes.new("radius", "FLOAT", "POINT"); at.data.foreach_set("value", np.full(n * 8, .0011, np.float32)); cu.materials.append(wm.m)
     o = bpy.data.objects.new("watte", cu); sc.collection.objects.link(o); o.matrix_world = base
     return base
 
@@ -824,7 +827,8 @@ def schweben():
 
 # ------------------------------------------------------------------ Aufbau
 licht()
-mi = FP.mean(0); spur = FP[:, :2]
+_n = FOK < 15                           # am Anfang der Landung ist sie noch hoch am Himmel und scharf auf 170 cm: das zählt nicht für den Boden
+mi = FP[_n].mean(0) if _n.any() else FP.mean(0); spur = FP[_n if _n.any() else slice(None), :2]
 if EINST != 2:
     E = erde()
     x0, y0 = spur.min(0) - 5.5; x1, y1 = spur.max(0) + 5.5
@@ -844,9 +848,10 @@ if EINST != 2:
         streugut((0, 0), 14, 22, 2.0, lambda x, y: np.hypot(x, y) > 5.2)
     elif EINST in (3, 4):
         weg_ = lambda x, y: np.min(np.hypot(x[:, None] - spur[None, ::12, 0], y[:, None] - spur[None, ::12, 1]), 1)
-        n = sand(mi[:2], ra + 6, 170000, .014, .075, 3, lambda x, y: np.clip(.75 + .4 * np.sin(x * 1.3) * np.sin(y * 1.1 + 1), .3, 1))
-        n += sand(mi[:2], ra + 8, 14000, .06, .20, 4, lambda x, y: np.clip(.35 + .6 * np.sin(x * .9 + 2) * np.sin(y * .8), .1, 1) * (weg_(x, y) > .35) * ~(stoert(np.stack([x, y, hoch(x, y)], 1), .1, .16) & (weg_(x, y) > 9e9)))
-        n += sand(mi[:2], ra + 9, 900, .2, .75, 9, lambda x, y: (weg_(x, y) > 1.0) * ~stoert(np.stack([x, y, hoch(x, y)], 1), .5, .5) * 1.0)
+        fl_ = lambda r: ((ra + r) / (.8 + r)) ** 2 if EINST == 3 else 1.0          # gleiche Dichte wie in der abgenommenen Probe (Weg 0,8 cm)
+        n = sand(mi[:2], ra + 6, int(170000 * fl_(6)), .014, .075, 3, lambda x, y: np.clip(.75 + .4 * np.sin(x * 1.3) * np.sin(y * 1.1 + 1), .3, 1))
+        n += sand(mi[:2], ra + 8, int(14000 * fl_(8)), .06, .20, 4, lambda x, y: np.clip(.35 + .6 * np.sin(x * .9 + 2) * np.sin(y * .8), .1, 1) * (weg_(x, y) > .35) * ~(stoert(np.stack([x, y, hoch(x, y)], 1), .1, .16) & (weg_(x, y) > 9e9)))
+        n += sand(mi[:2], ra + 9, int(900 * fl_(9)), .2, .75, 9, lambda x, y: (weg_(x, y) > 1.0) * ~stoert(np.stack([x, y, hoch(x, y)], 1), .5, .5) * 1.0)
         streugut(mi[:2], ra + 8, 21, 1.6, lambda x, y: weg_(x, y) > 1.3)
     else:
         n = sand(mi[:2], 8, 6000, .04, .14, 5)
@@ -883,6 +888,14 @@ sc.render.image_settings.exr_codec = "DWAA"
 if FAEDEN:
     sc.render.threads_mode, sc.render.threads = "FIXED", FAEDEN
 sc.frame_start, sc.frame_end = 0, 2000
+if BLEND:
+    sc.frame_start, sc.frame_end = F0, max(F0, F1 - 1)
+    bpy.ops.file.pack_all()
+    fehlt = [i.name for i in bpy.data.images if i.source == "FILE" and not i.packed_file]
+    assert not fehlt, "nicht eingepackt: %s" % fehlt
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(BLEND), compress=True)
+    print("gespeichert", BLEND, os.path.getsize(BLEND) // 1000000, "MB", flush=True)
+    sys.exit()
 import time
 alle = list(range(F0, max(F0 + 1, F1), SCHRITT))
 for f in alle[TEIL::TEILE]:

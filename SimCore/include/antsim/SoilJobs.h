@@ -320,12 +320,14 @@ namespace AntSim
         void Wet(int3 c, int3 n);
     };
 
-    /// Durchschnittliche Feuchte aller Bodenzellen (für die Anzeige). (IJob)
+    /// Durchschnittliche Feuchte aller Bodenzellen (für die Anzeige), je Aufruf ein Achtel der Zellen. (IJob)
     struct ANTSIM_API MoistureStatsJob
     {
         NativeArray<byte> cells;
         NativeArray<float> moisture;
-        NativeArray<double> result; // [0] Summe, [1] Anzahl
+        static constexpr int Parts = 8;
+        NativeArray<double> result; // je Teil Summe und Anzahl
+        int part = 0;
 
         void Execute();
     };

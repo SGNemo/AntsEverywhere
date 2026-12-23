@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Die Musik des Spiels: fünf ruhige Stücke, eigens für das Spiel geschrieben (Noten stehen unten in dieser Datei).
+"""Die Musik des Spiels: vier ruhige Stücke und ein schneller Walzer für den Film, eigens für das Spiel geschrieben (Noten stehen unten in dieser Datei).
 
     python3 Tools/TonLab/musik.py KLANGBANK.sf2 [ZIEL] [stück ...]
 
@@ -7,7 +7,7 @@ KLANGBANK: MuseScore_General_Full.sf2 (MIT-Lizenz, siehe Rohdaten/Ton/LIZENZEN.m
     apt-get download musescore-general-soundfont-lossless && dpkg -x musescore-general-*.deb bank
 Braucht fluidsynth sowie numpy, scipy, soundfile, mido aus pip.
 
-Klang: weiches Klavier (oben abgedämpft wie mit Filz), leise Streicher, wenig Harfe, viel Raum. Kein Schlagzeug, keine Loops:
+Klang: weiches Klavier (oben abgedämpft wie mit Filz), leise Streicher, wenig Harfe, viel Raum. Keine Loops:
 das Spiel lässt zwischen zwei Stücken Stille (Private/Ton/Core/TonRegie).
 """
 import os
@@ -24,8 +24,11 @@ SR = 48000
 HIER = os.path.dirname(os.path.abspath(__file__))
 ZIEL = os.path.join(HIER, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Ton")
 TPB = 480
-KLAVIER, STREICHER, HARFE, FLAECHE = 0, 1, 2, 3
-PROGRAMM = {KLAVIER: (8, 0), STREICHER: (0, 49), HARFE: (0, 46), FLAECHE: (0, 89)}  # Bank, Programm
+KLAVIER, STREICHER, HARFE, FLAECHE, GEIGEN, ZUPF, BASS, HORN, FLOETE, GLOCKEN, PAUKE, BECKEN = range(12)
+GETRETEN = (KLAVIER, HARFE)
+SCHLAG = (KLAVIER, HARFE, ZUPF, BASS, GLOCKEN, PAUKE, BECKEN)  # klingen von selbst aus, keine Schweller
+PROGRAMM = {KLAVIER: (8, 0), STREICHER: (0, 49), HARFE: (0, 46), FLAECHE: (0, 89),
+            GEIGEN: (20, 48), ZUPF: (0, 45), BASS: (50, 45), HORN: (0, 60), FLOETE: (0, 73), GLOCKEN: (0, 9), PAUKE: (0, 47), BECKEN: (128, 48)}  # Bank, Programm
 
 TON = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "h": 11}
 
@@ -50,6 +53,9 @@ class Stueck:
         self.pedal = []   # Schläge, an denen neu getreten wird
         self.laut = []    # (Schlag, Wert) Schweller der Streicher
         self.ende = 0.0
+        self.frei = 0.010   # s, wie ungenau gespielt wird
+        self.mischung = MISCHUNG
+        self.pegel = -24.0  # dB
 
     def ton(self, schlag, laenge, stimme, note, staerke):
         self.noten.append((schlag, laenge, stimme, nr(note) if isinstance(note, str) else note, staerke))
@@ -92,23 +98,24 @@ class Stueck:
 
     def midi(self, stimme, pfad):
         ev = []
+        kanal = 9 if stimme == BECKEN else 0  # Kanal 10 ist Schlagzeug
         v = self.zeit
         for schlag, l, st, n, vel in self.noten:
             if st != stimme:
                 continue
-            frei = self.rng.normal(0, 0.010) if stimme in (KLAVIER, HARFE) else self.rng.uniform(0, 0.03)
+            frei = self.rng.normal(0, self.frei) if stimme in SCHLAG else self.rng.uniform(0, 3 * self.frei)
             a = max(0, v(schlag) + 0.05 + frei)
             b = max(a + 0.1, v(schlag + l * 0.98) + 0.05)
-            ev.append((a, 2, mido.Message("note_on", note=n, velocity=int(np.clip(vel + self.rng.normal(0, 2.2), 12, 95)), channel=0)))
-            ev.append((b, 0, mido.Message("note_off", note=n, channel=0)))
+            ev.append((a, 2, mido.Message("note_on", note=n, velocity=int(np.clip(vel + self.rng.normal(0, 2.2), 12, 118)), channel=kanal)))
+            ev.append((b, 0, mido.Message("note_off", note=n, channel=kanal)))
         if not ev:
             return False
-        if stimme in (KLAVIER, HARFE):
+        if stimme in GETRETEN:
             for p in sorted(set(self.pedal)):
                 t = v(p) + 0.05
                 ev.append((max(0, t - 0.02), 1, mido.Message("control_change", control=64, value=0, channel=0)))
                 ev.append((t + 0.07, 1, mido.Message("control_change", control=64, value=110, channel=0)))
-        elif self.laut:
+        elif self.laut and stimme not in SCHLAG:
             pk = sorted(self.laut)
             for s in np.arange(0, self.ende, 0.25):
                 w = np.interp(s, [p[0] for p in pk], [p[1] for p in pk])
@@ -118,8 +125,9 @@ class Stueck:
         tr = mido.MidiTrack()
         mid.tracks.append(tr)
         bank, prog = PROGRAMM[stimme]
-        tr.append(mido.Message("control_change", control=0, value=bank, channel=0))
-        tr.append(mido.Message("program_change", program=prog, channel=0))
+        if kanal == 0:
+            tr.append(mido.Message("control_change", control=0, value=bank, channel=0))
+        tr.append(mido.Message("program_change", program=prog, channel=kanal))
         je = TPB / 0.5  # 120 Schläge/min im MIDI: die Zeiten sind schon ausgerechnet
         jetzt = 0
         for a, _, m in ev:
@@ -128,6 +136,9 @@ class Stueck:
             jetzt = max(jetzt, k)
         mid.save(pfad)
         return True
+
+
+MISCHUNG = {KLAVIER: (0.0, 0.30, 3200), STREICHER: (-3.0, 0.45, 3800), HARFE: (-3.0, 0.55, 5000), FLAECHE: (-13.0, 0.4, 1800)}  # dB, Hall, Höhen bis
 
 
 # ------------------------------------------------------------------------------------------------ Die Stücke
@@ -156,7 +167,22 @@ def erde():
                  16: "d3 a3 e4", 17: "e3 h3 g#4", 18: "g3 d4 f#4", 19: "a2 e3 c#4", 20: "e3 h3 g4", 21: "f#3 c#4 a4", 22: "g3 d4 h4", 23: "a3 e4 d4", 24: "d3 a3 f#4", 25: "g2 d3 h3"}
     for t, x in streicher.items():
         s.flaeche(t, 1, x.split(), staerke=42)
-    s.schweller([(0, 0), (8, 25), (12, 62), (17, 84), (20, 66), (24, 48), (26, 10)])
+    # Fülle: tiefe Celli und ein warmer Teppich tragen, der Bass zupft einen ruhigen Puls
+    for i, akk in enumerate([a for teil in folge for a in teil]):
+        a, k = 4 * i, float(np.interp(i, [0, 4, 12, 18, 24, 27], [22, 32, 42, 46, 40, 28]))
+        tief = nr(akk[0])
+        s.flaeche(i, 1, [nr(akk[1]), nr(akk[2]), nr(akk[3])], FLAECHE, 60)
+        s.ton(a, 3.95, STREICHER, tief + 12 if tief < 36 else tief, 44)
+        if i >= 2:
+            s.ton(a, 2.4, BASS, tief, k + 14)
+            if i % 28 < 26:
+                s.ton(a + 2.5, 1.4, BASS, nr(akk[1]) if nr(akk[1]) < 48 else tief, k)
+        if 8 <= i < 26:  # Bratschen tupfen sehr leise die Mitte
+            for x, n in ((1, 2), (2, 3), (3, 2)):
+                s.ton(a + x, 0.8, ZUPF, akk[n], k - 6)
+    s.mischung = {KLAVIER: (0.0, 0.32, 3400), STREICHER: (-0.5, 0.45, 3800), FLAECHE: (-5.0, 0.4, 1800), BASS: (-2.5, 0.25, 2500), ZUPF: (-10.0, 0.5, 3500)}
+    s.pegel = -22.5
+    s.schweller([(0, 30), (4, 45), (8, 58), (12, 76), (17, 92), (20, 80), (24, 66), (27, 30), (28, 0)])
     s.ton(28 * 4, 6, KLAVIER, "d2", 32), s.ton(28 * 4 + 0.1, 6, KLAVIER, "a3", 30), s.ton(28 * 4 + 0.2, 6, KLAVIER, "f#4", 32)
     s.pedal.append(112)
     return s
@@ -216,35 +242,112 @@ def nacht():
 
 
 def hochzeitsflug():
-    """Startmenü und Hochzeitsflug: 66 s wie der Film (Nest 0, Halm 13, Abflug 25, Landung 38, Glas 54,5)."""
-    s = Stueck(60, 4)  # ein Schlag = eine Sekunde
-    s.zeit = lambda schlag: np.asarray(schlag, float)
-    # (Beginn, Länge, Bass+Akkord, Streicher)
-    teile = [(0, 4, "g2 d3 h3 d4", ""), (4, 4, "e2 h2 g3 d4", ""), (8, 5, "c2 g2 e3 h3", "e3 h3 g4"),
-             (13, 4, "g2 d3 a3 h3", "d3 h3 g4"), (17, 4, "d2 a2 f#3 e4", "d3 a3 f#4"), (21, 4, "c2 g2 e3 d4", "e3 g3 d4"),
-             (25, 3, "g2 d3 h3 g4", "g3 d4 h4"), (28, 3, "d2 a2 f#3 d4", "f#3 d4 a4"), (31, 3.5, "e2 h2 g3 e4", "g3 e4 h4"), (34.5, 3.5, "c2 g2 e3 c4", "g3 e4 c5"),
-             (38, 4, "a2 e3 c4 g4", "e3 c4 g4"), (42, 4, "h1 f#2 d3 a3", "d3 a3 f#4"), (46, 4, "c2 g2 e3 h3", "e3 h3 g4"), (50, 4.5, "d2 a2 g3 a3", "d3 a3 g4"),
-             (54.5, 5, "g2 d3 h3 d4", "d3 h3"), (59.5, 6.5, "g1 d2 a3 h3", "d3 g3")]
-    for a, l, klang, st in teile:
-        t = klang.split()
-        s.pedal.append(a)
-        schnell = 25 <= a < 38
-        folge = [0, 1, 2, 3, 2, 1] if schnell else [0, 1, 2, 3]
-        schritt = 0.5 if schnell else 1.0
-        x, k = 0.0, 0
-        while x < l - 0.25 and (schnell or k < 4):
-            s.ton(a + x, l - x, KLAVIER, t[folge[k % len(folge)]], (40 if schnell else 33) - (4 if k % len(folge) else 0))
-            x += schritt
-            k += 1
-        for n in st.split():
-            s.ton(a, l, STREICHER, n, 48)
-    s.melodie(1, "-:3 h4:1 d5:2 e5:2 d5:4", 42)
-    s.melodie(3.25, "h4:2 d5:2 a5:3 g5:1 e5:2 f#5:2", 48)
-    s.melodie(6.25, "h5:2 g5:1 a5:3 h5:2 d6:1.5 c6:1 h5:1.5 g5:1", 60)
-    s.melodie(9.5, "g5:3 e5:1 f#5:3 d5:1 e5:2 g5:2 a5:2 g5:2.5", 49)
-    s.melodie(13.75, "d5:3 h4:4 g4:4", 38)
-    s.laut = [(0, 0), (8, 20), (13, 45), (21, 62), (25, 92), (31, 104), (37.5, 88), (42, 58), (50, 60), (54.5, 40), (62, 22), (66, 0)]
-    s.ende = 66
+    """Hochzeitsflug: schneller Walzer, ein Takt = eine Sekunde, auf den 66-s-Film gelegt
+    (Nest 0, Halm 13, Abheben 23, in der Luft 25, Sturz 38, am Boden 41, Flügel ab 46, Glas 54,5)."""
+    s = Stueck(180, 4, 3)
+    s.zeit = lambda schlag: np.asarray(schlag, float) / 3
+    s.frei, s.pegel = 0.006, -21.0
+    s.mischung = {KLAVIER: (-5, 0.30, 6000), GEIGEN: (0, 0.40, 7500), STREICHER: (-5, 0.45, 5000), ZUPF: (-5, 0.35, 6500), BASS: (-4, 0.25, 3500),
+                  HORN: (-5, 0.50, 3500), FLOETE: (-7, 0.45, 8000), HARFE: (-8, 0.45, 8000), GLOCKEN: (-15, 0.5, 9000), PAUKE: (-4, 0.35, 3000),
+                  BECKEN: (-9, 0.4, 11000)}
+
+    #        Takt 0                         6 Ameisen am Nest                  13 den Halm hinauf, jede Stufe höher
+    folge = ("G G G G Em Em C C D7 D7 G Em D7 " "Em Em F#m F#m G G A A Hm E7 E7 E7 "
+             # 25 Flug, einen Ton höher                    38 Sturz    41 Boden, 46 Flügel ab
+             "A A F#m F#m D D A E F#m C#m D D D7 " "G Em D7 G G Em C D7 " "G G Em Em C C Am D7 D7 "
+             # 55 Glas
+             "G G Em Em C D7 G C D7 G G").split()
+    AKK = {"G": "g2 h3 d4 g4", "Em": "e2 h3 e4 g4", "C": "c3 c4 e4 g4", "D7": "d2 c4 d4 f#4", "F#m": "f#2 a3 c#4 f#4", "A": "a2 a3 c#4 e4", "Hm": "h2 h3 d4 f#4",
+           "E7": "e2 g#3 d4 e4", "D": "d2 a3 d4 f#4", "E": "e2 g#3 h3 e4", "C#m": "c#3 g#3 c#4 e4", "Am": "a2 a3 c4 e4"}
+
+    # Stärke je Abschnitt
+    def kraft(t):
+        return float(np.interp(t, [0, 2, 12, 13, 22, 25, 37, 40, 41, 45, 46, 53, 54.5, 55, 63], [66, 74, 80, 80, 94, 104, 102, 92, 78, 80, 84, 98, 92, 78, 84]))
+
+    for t, name in enumerate(folge):
+        tief, *hoch = AKK[name].split()
+        k = kraft(t)
+        voll, still = 25 <= t < 38, t in (41, 64, 65)
+        if t == 65:
+            continue
+        s.ton(3 * t, 1.6, BASS, tief, k)
+        if voll or 46 <= t < 54 or t < 25:
+            s.ton(3 * t, 1.5, KLAVIER, nr(tief) - 12 if nr(tief) > 40 else tief, k - 14)
+        if still:
+            continue
+        # Wiener Walzer: die Zwei kommt eine Spur zu früh
+        for schlag, d in ((0.93, 0), (2.0, -7)):
+            for n in hoch:
+                s.ton(3 * t + schlag, 0.7, ZUPF, n, k - 8 + d)
+                s.ton(3 * t + schlag, 0.6, KLAVIER, n, k - 26 + d)
+        s.pedal.append(3 * t)
+
+    def lied(takt, text, *stimmen):
+        """stimmen = (Stimme, Oktaven, Unterschied in der Stärke)"""
+        for st, okt, d in stimmen:
+            x = 3 * takt
+            for teil in text.split():
+                n, l = teil.split(":")
+                l = float(l)
+                if n != "-":
+                    betont = 6 if abs(x % 3) < 0.01 else 0
+                    s.ton(x, l * (0.97 if l >= 1 else 0.85), st, nr(n) + 12 * okt, kraft(x / 3) + d + betont)
+                x += l
+
+    # Nest: Zupfen und Flöte, neugierig, vorwärts
+    thema = "d5:2 h4:1 d5:2 g5:1 f#5:1 g5:1 e5:1 h4:3 c5:1 e5:1 g5:1 a5:2 g5:1 f#5:1 e5:1 d5:1 a5:3 h5:2 g5:1 "
+    lied(0, "d4:1 g4:1 h4:1 d5:1 g5:1 h5:1", (HARFE, 0, 4))
+    lied(2, thema + "e5:1 f#5:1 g5:1 a5:1.5 h5:0.5 c6:0.5 d6:0.5", (FLOETE, 0, 6), (ZUPF, 0, 4))
+    lied(6, "c5:1 e5:1 g5:1 a5:2 g5:1 f#5:1 e5:1 d5:1 a5:3 h5:2 g5:1 e5:1 f#5:1 g5:1 a5:3", (GEIGEN, 0, 0))
+    # Halm hinauf: dasselbe Motiv, jedes Mal eine Stufe höher
+    for t, (a, b, c, d, e) in zip((13, 15, 17, 19), [x.split() for x in ("e5 f#5 g5 h5 g5", "f#5 g#5 a5 c#6 a5", "g5 a5 h5 d6 h5", "a5 h5 c#6 e6 c#6")]):
+        lied(t, f"{a}:0.5 {b}:0.5 {c}:1 {d}:1 {e}:1 {c}:0.5 {b}:0.5 {c}:0.5 {b}:0.5", (GEIGEN, 0, 0), (FLOETE, 0, -4))
+    lied(21, "h5:1 c#6:1 d6:1 e5:0.5 g#5:0.5 h5:0.5 d6:0.5 h5:0.5 g#5:0.5 e5:0.5 g#5:0.5 h5:0.5 d6:0.5 e6:0.5 d6:0.5 "
+             "e5:0.5 f#5:0.5 g#5:0.5 h5:0.5 d6:0.5 g#6:0.5", (GEIGEN, 0, 2), (FLOETE, 0, 0))
+    # Flug: weit und hell, Geigen in Oktaven, Hörner darunter
+    flug = ("a6:2 e6:1 c#6:2 e6:1 f#6:2 c#6:1 a5:1 c#6:1 f#6:1 a6:2 f#6:1 d6:1 e6:1 f#6:1 e6:2 c#6:1 h5:3 "
+            "a5:1 c#6:1 f#6:1 g#6:2 e6:1 f#6:1 g6:1 a6:1 h6:2 a6:1 f#6:0.5 e6:0.5 d6:0.5 c6:0.5 a5:0.5 f#5:0.5")
+    lied(25, flug, (GEIGEN, 0, 2), (GEIGEN, -1, -4), (FLOETE, 0, -4))
+    lied(25, "a3:3 c#4:3 f#4:3 c#4:3 d4:3 f#4:2 a4:1 e4:3 g#4:3 f#4:3 e4:3 d4:3 f#4:3 c4:3", (HORN, 0, -4))
+    lied(25, "e4:3 e4:3 a4:3 a4:3 a4:3 d4:3 c#4:3 h3:3 c#4:3 g#4:3 a4:3 a4:3 a4:3", (HORN, 0, -8))
+    # Sturz: Läufe abwärts, dann der Boden
+    lied(38, "g6:0.5 f#6:0.5 e6:0.5 d6:0.5 h5:0.5 g5:0.5 g6:0.5 e6:0.5 d6:0.5 h5:0.5 g5:0.5 e5:0.5 d6:0.5 c6:0.5 a5:0.5 f#5:0.5 d5:0.5 c5:0.5",
+         (GEIGEN, 0, 0), (FLOETE, 0, -4))
+    lied(41, "h4:1", (GEIGEN, 0, 6), (GEIGEN, -1, 2))
+    # Am Boden: nur Zupfen und Flöte, wie Tasten mit den Fühlern
+    lied(42, "-:1 d5:1 g5:1 h4:1 e5:1 g5:1 c5:1 e5:1 c6:1 a5:1 f#5:1 d5:1", (FLOETE, 0, 2), (ZUPF, 0, 6))
+    # Flügel ab, das Thema kommt voll zurück
+    lied(46, "d5:2 h4:1 d5:2 g5:1 f#5:1 g5:1 e5:1 h4:3 c5:1 e5:1 g5:1 a5:2 g5:1 c6:1 h5:1 a5:1 f#5:1 a5:1 c6:1 d6:3", (GEIGEN, 0, 2), (GEIGEN, 1, -10), (FLOETE, 1, -8))
+    lied(46, "g3:3 h3:3 h3:3 g3:3 c4:3 e4:3 e4:3 d4:3 c4:3", (HORN, 0, -6))
+    # Glas: das Thema noch einmal wie eine Spieluhr, heller Schluss
+    lied(55, "d5:2 h4:1 d5:2 g5:1 f#5:1 g5:1 e5:1 h4:3 c5:1 e5:1 g5:1 f#5:1 a5:1 d6:1 h5:2 g5:1 e5:1 g5:1 c6:1 a5:1 h5:1 f#5:1 g5:4",
+         (GLOCKEN, 1, 0), (HARFE, 0, 2), (GEIGEN, 0, -10))
+    for k, n in enumerate("g2 d3 h3 d4 g4 h4 d5 g5".split()):
+        s.ton(64 * 3 + 0.12 * k, 5, HARFE, n, 60)
+    s.pedal.append(64 * 3)
+
+    # Harfe rauscht in den Flug und ins Glas hinein
+    for t, l, a in ((24, 3, "e4 g#4 h4 d5"), (54.5, 1.5, "d4 f#4 a4 c5")):
+        toene = [nr(n) + 12 * o for o in range(2) for n in a.split()] + [nr(a.split()[0]) + 24]
+        for k, n in enumerate(toene):
+            s.ton(3 * t + l * k / len(toene), 2, HARFE, n, 62 + 3 * k)
+    # liegende Streicher
+    for a, b in ((6, 13), (13, 41), (46, 64)):
+        for t in range(a, b):
+            for n in AKK[folge[t]].split()[1:]:
+                s.ton(3 * t, 2.95, STREICHER, n, 58)
+    # Pauke: Wirbel vor dem Abheben, dann die schweren Takte
+    for a, b, n in ((21.0, 23.0, "h2"), (23.0, 25.0, "e2"), (40.0, 41.0, "d2"), (53.0, 54.5, "d2")):
+        x = 3 * a
+        while x < 3 * b - 0.05:
+            s.ton(x, 0.3, PAUKE, n, 28 + 62 * (x / 3 - a) / (b - a) * (0.6 if a == 21.0 else 1))
+            x += 0.25
+    for t, n in ((25, "a2"), (27, "f#2"), (29, "d2"), (31, "a2"), (33, "f#2"), (35, "d2"), (36, "d2"), (38, "g2"), (41, "g2"), (46, "g2"), (50, "c3"), (64, "g2")):
+        s.ton(3 * t, 2, PAUKE, n, 100 if t in (25, 41) else 78 if t < 60 else 55)
+    for t, v in ((25, 104), (33, 80), (41, 92), (46, 70)):
+        s.ton(3 * t, 9, BECKEN, 59, v)
+    s.laut = [(3 * t, w) for t, w in ((0, 70), (6, 84), (13, 88), (22, 106), (25, 118), (37, 116), (40, 108), (41, 94), (46, 98), (53, 114), (55, 88), (63, 88), (66, 0))]
+    s.ende = 66 * 3
     return s
 
 
@@ -301,10 +404,9 @@ def hall(x, sekunden, seed=5):
 
 def rendern(stueck, bank):
     """Jede Stimme einzeln rechnen, dann mischen."""
-    MISCHUNG = {KLAVIER: (0.0, 0.30, 3200), STREICHER: (-3.0, 0.45, 3800), HARFE: (-3.0, 0.55, 5000), FLAECHE: (-13.0, 0.4, 1800)}  # dB, Hall, Höhen bis
     spuren = {}
     with tempfile.TemporaryDirectory() as tmp:
-        for st in MISCHUNG:
+        for st in stueck.mischung:
             mid, wav = os.path.join(tmp, "a.mid"), os.path.join(tmp, "a.wav")
             if not stueck.midi(st, mid):
                 continue
@@ -315,7 +417,7 @@ def rendern(stueck, bank):
     ref = None
     out = np.zeros((n + int(SR * 4.2), 2))
     for st, x in spuren.items():
-        db, nass, hoehen = MISCHUNG[st]
+        db, nass, hoehen = stueck.mischung[st]
         x = np.pad(x, ((0, n - len(x)), (0, 0)))
         x = filt(filt(x, "low", hoehen), "high", 45, 2)
         # auf gleiche Lautheit bringen, dann nach MISCHUNG
@@ -337,14 +439,15 @@ def main():
     ziel = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else ZIEL)
     os.makedirs(ziel, exist_ok=True)
     for name in sys.argv[3:] or STUECKE:
-        x = rendern(STUECKE[name](), bank)
+        stueck = STUECKE[name]()
+        x = rendern(stueck, bank)
         if name == "M_Hochzeitsflug":
             x = x[: int(SR * 71)]
         laut = np.where(np.abs(x).max(1) > 10 ** (-70 / 20) * np.abs(x).max())[0][-1]
         x = x[: min(len(x), laut + SR // 2)]
         n = SR * 2
         x[-n:] *= np.cos(np.linspace(0, np.pi / 2, n))[:, None]
-        x *= 10 ** (-24 / 20) / np.sqrt(np.mean(x ** 2))  # alle Stücke gleich laut, mit viel Luft nach oben
+        x *= 10 ** (stueck.pegel / 20) / np.sqrt(np.mean(x ** 2))  # ruhige Stücke gleich laut, der Film etwas lauter
         spitze = np.abs(x).max()
         if spitze > 0.9:
             x *= 0.9 / spitze
