@@ -149,10 +149,17 @@ namespace AntSim
         /// Schon geschlüpfte Arbeiterinnen (ohne Königin).
         int ActiveAnts() const { return Stats.IsCreated() ? Stats[AntStat::Hatched] : 0; }
 
+        /// Grab-Ziel in mm³ je Ameise: Die Fläche wächst langsamer als die Zahl der Tiere (Toffin 2009).
+        static float NestPerAnt(const AntSettings& s, int ants)
+        {
+            float v = s.nestVolumePerAnt * math::pow(50.0f / (float)math::max(50, ants), math::max(0.0f, s.nestVolumeFade));
+            return math::max(v, math::min(s.nestVolumeMin, s.nestVolumePerAnt));
+        }
+
         /// Ziel-Nestvolumen in Zellen für die jetzige Koloniegröße.
         float NestTarget() const
         {
-            return math::max(1.0f, Settings->nestVolumePerAnt * ActiveAnts() * math::pow(grid.cell * 10.0f, -3.0f));
+            return math::max(1.0f, NestPerAnt(*Settings, ActiveAnts()) * ActiveAnts() * math::pow(grid.cell * 10.0f, -3.0f));
         }
 
         /// 0..1: Wie weit ist das Nest für die jetzige Koloniegröße fertig gegraben?

@@ -18,6 +18,7 @@ namespace AntSim
         float digStartRate = 0.0060f;      // Graben: Anfangen je s bei vollem Reiz (Gräberinnen ~15 % der Freien; Toffin 2009: halbe Fläche nach 9–12 h)
         float digDemandGain = 2.0f;       // Platzbedarf = (1 − Nest/Ziel) × das (gekappt auf 1): klein = sanftes Auslaufen (alt ohne Aufgaben: 4)
         float digStopMin = 0.85f;         // jede Ameise hört bei einem eigenen Anteil des Ziels auf zu graben (gleichverteilt digStopMin..1)
+        float digAge = 1.0f;              // Alte fangen öfter an zu graben als Junge: 1 = im Verhältnis 82 zu 19 (Doc, andere Arten), 0 = nur über die Schwelle
         float digFreshShare = 0.7f;        // Grab-Reiz: so viel Anteil kommt von frischen Grabstellen (Rest: Gedränge)
         float digBookFrom = 25.0f;        // Zeitraffer Z: eine Grabhandlung zählt Z / digBookFrom Ladungen (Z = 100 → 4 = eine ganze Zelle)
         float digBookStart = 1.5f;        // ... und so viel häufiger fangen Gräberinnen an: Faktor (Z / digBookFrom) hoch das (Doc: Z-fach verbuchen)
@@ -59,7 +60,7 @@ namespace AntSim
         int foragerGroup = 8;             // Sammlerinnen setzen sich nur zu Gruppen bis zu dieser Größe, sonst laufen sie weiter: mehrere kleine Haufen (Annahme), 0 = aus
         float foragerGap = 6.0f;          // ... oder allein an einen Platz, der so viele Zellen von der nächsten Gruppe entfernt ist
         int foragerDoor = 8;              // ... aber nicht näher als so viele Zellen am Ausgang (der bleibt frei)
-        float restRoom = 0.75f;           // so viele Ruhende passen je mm² Boden, Wand oder Decke (rund 2,7 mm² je Tier bei zwei Lagen, Annahme); mehr weichen aus, 0 = aus
+        float restRoom = 0.25f;           // so viele Ruhende passen je mm² Boden, Wand oder Decke in Kammern (ein Leib ist 4 × 1 mm: eine Lage, Körper an Körper); mehr weichen aus, 0 = aus
         float restRoomTunnel = 0.4f;      // ... im Gang nur dieser Anteil davon, damit der Weg frei bleibt
         bool restAtBrood = true;          // Innendienst ruht bei der Brut (ein Haufen); aus = Ammen bei Brut/Puppen, andere in der Ruhekammer
         float heapPull = 1.5f;            // wache Innendienst-Ameisen ohne Aufgabe rücken so stark zur Königin (Haufen um Königin und Brut), 0 = aus
