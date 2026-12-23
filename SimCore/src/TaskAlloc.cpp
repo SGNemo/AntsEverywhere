@@ -18,7 +18,8 @@ namespace AntSim
                 case OrderKind::Tend: return Task::Aphids;
                 case OrderKind::WasteCarry: return Task::Haul;
                 case OrderKind::Guard: return Task::Guard;
-                case OrderKind::BroodClean: return Task::BroodCare;
+                case OrderKind::BroodClean:
+                case OrderKind::QueenCare: return Task::BroodCare;
                 default: break;
             }
         if (a.state == AntState::Carry || a.state == AntState::CorpseCarry) return Task::Haul;
