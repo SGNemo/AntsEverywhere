@@ -8,3 +8,4 @@
 # .NET-Bauordner (ColonyLab)
 bin/
 obj/
+__pycache__/

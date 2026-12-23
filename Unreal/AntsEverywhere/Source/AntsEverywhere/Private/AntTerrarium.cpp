@@ -532,6 +532,12 @@ void AAntTerrarium::ShowGlass(bool bOn)
 	for (UProceduralMeshComponent* C : RoundWalls) if (C) C->SetVisibility(bOn);
 }
 
+void AAntTerrarium::SetRoomLight(float Brightness)
+{
+	RoomLight = Brightness;
+	for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetCustomPrimitiveDataFloat(0, RoomLight * Mirror);
+}
+
 void AAntTerrarium::BuildStaticParts()
 {
 	for (UProceduralMeshComponent* C : RoundWalls) if (C) C->DestroyComponent();
@@ -581,9 +587,9 @@ void AAntTerrarium::BuildStaticParts()
 		// Rahmenloses, geklebtes Becken: grünliche Schnittkanten, Silikonfugen an den Ecken, Glasboden auf dunkler Matte.
 		// Vorder- und Rückscheibe laufen über die Seitenscheiben. Alles liegt außerhalb der Erde (Sim-Zellen bleiben frei).
 		const float ox = w * 0.5f + glass, oz = d * 0.5f + glass; // Außenmaß
-		// Schnittkanten: deckende Leisten, 1 mm tief in der Scheibe, die nur minimal überstehen. Hauchdünne
+		// Schnittkanten: deckende Leisten, 0,6 mm tief in der Scheibe, die nur minimal überstehen. Hauchdünne
 		// durchsichtige Quader an dieser Stelle funkelten bunt; die Breite bleibt hinter der Scheibenfläche zurück.
-		constexpr float Cut = 0.1f, Over = 0.005f, Slim = glass - 0.02f;
+		constexpr float Cut = 0.06f, Over = 0.005f, Slim = glass - 0.02f;
 		for (int32 sz = -1; sz <= 1; sz += 2)
 		{
 			const float pz = sz * (d * 0.5f + glass * 0.5f);
@@ -697,6 +703,7 @@ void AAntTerrarium::BuildStaticParts()
 		Ring(a + glass + 0.45f, 0.42f, TubeR, TubeR + 0.13f);
 		Ring(b - glass - 0.45f, 0.42f, TubeR, TubeR + 0.13f);
 	}
+	SetRoomLight(RoomLight); // neue Scheiben kennen die Helligkeit noch nicht
 }
 
 CSV_DEFINE_CATEGORY(AntsEverywhere, true);

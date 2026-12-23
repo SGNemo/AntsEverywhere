@@ -1,2 +1,5 @@
 build/
 out/
+kino/quellen/
+kino/zwischen/
+__pycache__/

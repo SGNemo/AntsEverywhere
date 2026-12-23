@@ -19,6 +19,7 @@ namespace Deko
 		CalatheaA, CalatheaB, Farn, KleeA, KleeB, KleeC, KleeD, Blattpflanze,
 		LaubA, LaubB, LaubC, LaubD,
 		KrumeA, KrumeB,
+		KoernerA, KoernerB, KoernerC, KoernerD, // Flecken von 3 mm mit Sandkörnern und Würzelchen
 		MeshCount
 	};
 	extern const char* const MeshNames[MeshCount];

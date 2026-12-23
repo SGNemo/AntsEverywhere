@@ -13,6 +13,7 @@ ASSETS = ["moss_01", "namaqualand_stones_01", "namaqualand_rocks_01", "stone_01"
 WIESE = ["grass_medium_01", "dandelion_01", "weed_plant_02"]
 HIMMEL = "meadow_2"   # Rundum-Foto einer Sommerwiese mit Sonne (HDR)
 KACHELN = ["rock_boulder_dry", "rock_08", "brown_mud_03"]
+ERDE = "farm_soil"    # Krümel des Bodens in 4k (erde_backen.py)
 UA = {"User-Agent": "asset-fetch/1.0"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -58,6 +59,7 @@ if __name__ == "__main__":
             print("ok", name)
         for name in ex.map(kachel, KACHELN):
             print("ok", name)
+    print("ok", kachel(ERDE, "4k"))
     e = json.loads(get("https://api.polyhaven.com/files/" + HIMMEL))["hdri"]["2k"]["hdr"]
     with open(os.path.join(HERE, "quellen", HIMMEL + ".hdr"), "wb") as f:
         f.write(get(e["url"]))

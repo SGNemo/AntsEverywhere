@@ -392,6 +392,7 @@ namespace AntSim
     {
         if (!On) return;
         InsectTime += dt;
+        PoseBeetle(dt);
         const float c = Grid.cell;
         for (int i = 0; i < PreyItems.Length(); i++)
         {
@@ -524,6 +525,13 @@ namespace AntSim
                     a.turn = a.turn + 0.4f * Wrap(math::atan2(dx, -dy) - a.turn);
                 }
             }
+            // Unter dem Marienkäfer weichen sie zur Seite (die Laus, die er frisst, hält er fest)
+            if (Ladybird.OnPlant() && i != Ladybird.prey)
+            {
+                float dx = SeatR * Wrap(a.ang - Ladybird.ang), dy = a.h - Ladybird.h;
+                if (math::abs(dy) < Beetle::Half + 0.5f && math::abs(dx) < 3.2f) a.va += dx < 0.0f ? -0.8f : 0.8f;
+            }
+            if (Ladybird.state == BeetleState::Eat && i == Ladybird.prey) { a.va = a.vh = a.walk = 0.0f; continue; }
             // Nachbarinnen rücken auseinander, bis die Körper nebeneinander passen (0,76 Längen breit, längs mehr)
             float la = a.Length();
             for (int j = 0; j < Aphids.Length(); j++)
