@@ -860,6 +860,7 @@ namespace AntSim
         BodyPart P[3];
         BodyParts::Of(b, queen, P);
         float3 push[3] = { float3::zero(), float3::zero(), float3::zero() };
+        float3 pushAnt[3] = { float3::zero(), float3::zero(), float3::zero() }; // nur der Anteil von anderen Ameisen
         float myReach[3];
         for (int k = 0; k < 3; k++) myReach[k] = P[k].r + 0.5f * math::distance(P[k].a, P[k].b);
         // Teil k gegen Form id (Anfang qa, Ende qb, Radius qr); Mitten-Abstand ist schon grob geprüft
@@ -889,6 +890,7 @@ namespace AntSim
             // genau übereinander: deterministisch zur Seite (nach Index)
             float3 dir = d > 1e-6f ? (pa - pb) / d : math::normalizesafe(math::cross(b.up, b.heading), float3(1, 0, 0)) * (id > i * 3 ? 1.0f : -1.0f);
             push[k] += dir * ov * w;
+            if (id < nAnts * 3) pushAnt[k] += dir * ov * w;
         };
         const float C = PartHashJob::CellSize;
         auto shape = [&](int id, float3& qa, float3& qb, float& qr)
@@ -1003,6 +1005,15 @@ namespace AntSim
             BodyPart q = P[k];
             float3 n;
             float dn = field.Distance(q.Mid(), n);
+            // Höchstens eine Lage: Wer schon auf einer Ameise liegt, wird von anderen nicht weiter nach oben geschoben,
+            // nur zur Seite (sonst stapeln sich bei 2000 Tieren Türme am Eingang). Eine Lage = Boden + eine Körperdicke.
+            float up = math::dot(pushAnt[k], n);
+            if (up > 0.0f && dn > q.r + stackLayer * s) push[k] -= n * up;
+            // dasselbe senkrecht (im Gang ist die nächste Fläche oft die Wand): liegt eine Körperhöhe unter ihr noch Luft, nicht höher
+            float upY = push[k].y;
+            float3 n2;
+            if (upY > 0.0f && pushAnt[k].y > 0.0f && field.Distance(q.Mid() - float3(0.0f, q.r + stackLayer * s, 0.0f), n2) > q.r)
+                push[k].y -= math::min(upY, pushAnt[k].y);
             float into = math::dot(push[k], n);
             if (into < 0.0f && dn < q.r + field.grid.cell) push[k] -= n * into;
             q.a += push[k]; q.b += push[k];
