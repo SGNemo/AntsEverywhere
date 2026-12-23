@@ -98,8 +98,9 @@ if (nah > 0.01)
     hang += nah * lerp(rueck, linse, auge) * ma;
 }
 RELIEF
-float3 body = float3(0.0085, 0.0056, 0.0043) * lerp(0.7, 1.7, gross);
-float3 limb = float3(0.046, 0.023, 0.012) * lerp(0.6, 1.1, gross);
+// nach Makrofotos: warm schwarzbraun, stellenweise rotbraun durchscheinend; Beine und Fühler bernsteinbraun, an den Rändern heller
+float3 body = lerp(float3(0.0105, 0.0066, 0.0044), float3(0.034, 0.0165, 0.0080), saturate(gross * 2.0 - 0.75) * 0.6);
+float3 limb = float3(0.080, 0.036, 0.0145) * lerp(0.55, 1.25, gross) * (1.0 + 0.9 * Fr);
 float3 c = lerp(body, limb, VA);
 c = lerp(c, float3(0.11, 0.062, 0.031), VR * VR * VR * 0.6); // dünner, heller Plattenrand und Gelenke
 c *= 0.85 + 0.3 * D2;                                     // kleine Unterschiede zwischen den Tieren
@@ -107,18 +108,18 @@ float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), VA);
 c = lerp(c, callow * lerp(0.75, 1.15, gross), smoothstep(0.0, 1.0, D0)); // frisch geschlüpft: hell graubraun, dunkelt nach
 c = lerp(c, float3(0.26, 0.20, 0.13), VR * smoothstep(0.45, 1.0, D1)); // gedehnte Gelenkhaut bei vollem Kropf
 c = lerp(c, lerp(float3(0.010, 0.007, 0.006), float3(0.030, 0.019, 0.014), gross), auge); // Facettenaugen
-c = lerp(c, float3(0.15, 0.112, 0.074), haar);            // Borsten und Flaum: matt goldbraun, nicht zu hell
+c = lerp(c, float3(0.20, 0.142, 0.078), haar);            // Borsten und Flaum: goldbraun
 // Art des Tieres (D3): 1 Königin, 2 Männchen (noch dunkler, matter), 3 fremde Ameise (leicht rötlich-grau)
 float male = saturate(1.0 - abs(D3 - 2.0) * 4.0), foreign = saturate(1.0 - abs(D3 - 3.0) * 4.0);
 c = lerp(c, c * float3(0.75, 0.75, 0.8), male);
 c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - auge));
-// Behaarung: seidig graubraun; von weitem (nah = 0) der Mittelwert der Härchen. Bei streifendem Blick liegen sie dichter und schimmern
+// Behaarung: seidig goldbraun; von weitem (nah = 0) der Mittelwert der Härchen. Bei streifendem Blick liegen sie dichter und schimmern
 float frei = (1.0 - auge) * (1.0 - haar), flaum = lerp(0.30 * dicht, strich, nah) * frei;
-c = lerp(c, max(c * 1.4, float3(0.070, 0.056, 0.041) * lerp(1.0, 1.25, VA)), flaum * lerp(0.42, 0.85, Fr) * (1.0 - 0.5 * D0));
+c = lerp(c, max(c * 1.4, float3(0.078, 0.057, 0.035) * lerp(1.0, 1.9, VA)), flaum * lerp(0.42, 0.85, Fr) * (1.0 - 0.5 * D0));
 // Staub in Nähten und Falten, fleckig
 float staub = saturate(VR * 1.2) * saturate(gross * 2.2 - 0.8) * frei;
 c = lerp(c, float3(0.13, 0.105, 0.075), staub * 0.35);
-Rough = lerp(0.40 + 0.20 * gross, 0.16, auge);
+Rough = lerp(0.22 + 0.36 * gross, 0.16, auge);
 Rough = lerp(Rough, 0.50, flaum * nah);
 Rough = lerp(Rough, 0.80, staub);
 Rough = lerp(Rough, 0.62, haar);
@@ -345,8 +346,8 @@ def honey_material(h):
 WING_HLSL = r"""
 // Flügel der Geschlechtstiere: glasklar mit Rauchstich, Adern (VR) braun. U = (quer 0 Vorderrand..1, längs 0 Gelenk..1)
 // D1 = wie stark der Flügel in der Tiefenunschärfe verblasst (Unreal zeichnet Durchsichtiges erst danach)
-float3 c = lerp(float3(0.13, 0.115, 0.095), float3(0.055, 0.032, 0.016), VR);
-Opac = lerp(0.07, 0.55, VR) * (1.0 - D1);
+float3 c = lerp(float3(0.17, 0.145, 0.112), float3(0.085, 0.046, 0.019), VR);
+Opac = lerp(0.12, 0.62, VR) * (1.0 - D1);
 Rau = 0.4;
 Spec = 0.25;
 // D0 > 0: eine von vielen dünnen Lagen eines schlagenden Flügels (Schleier), D0 = Deckkraft. Weiche Ränder, keine Adern, kein Glanz
