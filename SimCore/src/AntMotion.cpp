@@ -222,9 +222,9 @@ namespace AntSim
     // Körper (nur Darstellung)
     // =====================================================================
 
-    float SoilField::Distance(float3 p, float3& normal) const
+    float SoilField::Distance(float3 p, float3& normal, bool body) const
     {
-        if (sdf != nullptr && sdf->IsCreated()) return sdf->Distance(p, normal);
+        if (sdf != nullptr && sdf->IsCreated()) return sdf->Distance(p, normal, body);
         float c = grid.cell;
         float3 local = (p - grid.origin) / c;
         int3 b = int3(math::floor(local));
@@ -286,7 +286,11 @@ namespace AntSim
 
     void BodyStepJob::Execute(int i)
     {
-        Ant a = ants[i];
+        const Ant& a = ants[i];
+        // Weit von der Kamera reicht jedes zweite Bild (abwechselnd, dafür doppelt so lang)
+        const bool rare = halfRate != 0 && prev[i].init != 0 && a.state != AntState::Unborn && math::distancesq(prev[i].thorax, focus.xyz()) > focus.w * focus.w;
+        if (rare && (((uint)i + step) & 1u) != 0) { bodies[i] = prev[i]; return; }
+        const float dt = rare ? 2.0f * frameDt : frameDt;
         AntBody b = prev[i];
         if (a.state == AntState::Unborn)
         {
@@ -325,7 +329,7 @@ namespace AntSim
             b.logT = Tick;
             b.pace = float3::zero();
             float3 n0;
-            field.Distance(logical, n0);
+            field.Distance(logical, n0, true);
             b.up = n0;
             float3 fwd0 = math::normalizesafe(moveDir - n0 * math::dot(moveDir, n0), math::cross(n0, float3(1, 0, 0)));
             b.thorax = logical;
@@ -504,19 +508,19 @@ namespace AntSim
         // ---- Boden: rausschieben und an die Oberfläche ziehen (Haften) -----------------------------------
         float3 nT, nH, nG;
         float distT, unusedH, unusedG;
-        b.thorax = Surface(b.thorax, ride, nT, distT);
+        b.thorax = Surface(b.thorax, ride, nT, distT, dt);
         // Das Feld reicht nur etwa 1 mm weit. Steht ihre Zelle eine Stufe über der sichtbaren Fläche, schwebte sie dort:
         // unter den Füßen nachsehen und absinken (im Haufen nicht, da liegt sie auf anderen)
         if (distT >= 2.4f * field.grid.cell && b.contactDist > 0.3f * s)
         {
             float3 nb;
-            const float under = field.Distance(b.thorax - b.up * field.grid.cell, nb);
+            const float under = field.Distance(b.thorax - b.up * field.grid.cell, nb, true);
             if (under < 2.0f * field.grid.cell) b.thorax -= b.up * math::min(math::max(0.0f, under + field.grid.cell - ride), 15.0f * dt * field.grid.cell);
         }
-        b.head = Surface(b.head, ride * 1.3f, nH, unusedH, true); // vorne leicht angehoben (Formica ~20°)
+        b.head = Surface(b.head, ride * 1.3f, nH, unusedH, dt, true); // vorne leicht angehoben (Formica ~20°)
         // Der Kopf wird jedes Bild neu aus der Laufrichtung gesetzt: seine Richtung läuft weich nach
         b.head = b.thorax + math::normalizesafe(math::lerp(headWas, math::normalizesafe(b.head - b.thorax, headDir), 1.0f - math::exp(-20.0f * dt)), headDir) * dHT;
-        b.gaster = Surface(b.gaster, ride * 1.05f, nG, unusedG, true);
+        b.gaster = Surface(b.gaster, ride * 1.05f, nG, unusedG, dt, true);
         b.gaster = b.thorax + math::normalizesafe(math::lerp(gasterWas, math::normalizesafe(b.gaster - b.thorax, -dirG), 1.0f - math::exp(-20.0f * dt)), -dirG) * dTG;
         b.clearance = distT;
 
@@ -619,9 +623,9 @@ namespace AntSim
         return math::normalizesafe(from * math::cos(maxAngle) + perp * math::sin(maxAngle), to);
     }
 
-    float3 BodyStepJob::Surface(float3 p, float ride, float3& n, float& dist, bool hard)
+    float3 BodyStepJob::Surface(float3 p, float ride, float3& n, float& dist, float dt, bool hard)
     {
-        dist = field.Distance(p, n);
+        dist = field.Distance(p, n, true);
         float cell = field.grid.cell;
         // weich einfedern (Beine federn Unebenheiten ab), aber nie tiefer als der Körper dick ist
         const float soft = hard ? 1.0f : 1.0f - math::exp(-SurfaceRate * dt);
@@ -868,7 +872,7 @@ namespace AntSim
         {
             float3 q = k == 0 ? p.Mid() : k == 1 ? p.a : p.b;
             float3 nq;
-            float d = field.Distance(q, nq);
+            float d = field.Distance(q, nq, true);
             if (k == 0) n = nq;
             float pen = p.r - d;
             if (pen > worst) { worst = pen; best = nq * pen; }
@@ -1123,15 +1127,15 @@ namespace AntSim
         {
             BodyPart q = P[k];
             float3 n;
-            float dn = field.Distance(q.Mid(), n);
-            // Höchstens eine Lage: Wer schon auf einer Ameise liegt, wird von anderen nicht weiter nach oben geschoben,
-            // nur zur Seite (sonst stapeln sich bei 2000 Tieren Türme am Eingang). Eine Lage = Boden + eine Körperdicke.
+            float dn = field.Distance(q.Mid(), n, true);
+            // Höchstens stackLayer über dem Boden: Wer schon so hoch liegt, wird von anderen nicht weiter nach oben geschoben,
+            // nur zur Seite (sonst stapeln sich bei 2000 Tieren Türme am Eingang).
             float up = math::dot(pushAnt[k], n);
             if (up > 0.0f && dn > q.r + stackLayer * s) push[k] -= n * up;
             // dasselbe senkrecht (im Gang ist die nächste Fläche oft die Wand): liegt eine Körperhöhe unter ihr noch Luft, nicht höher
             float upY = push[k].y;
             float3 n2;
-            if (upY > 0.0f && pushAnt[k].y > 0.0f && field.Distance(q.Mid() - float3(0.0f, q.r + stackLayer * s, 0.0f), n2) > q.r)
+            if (upY > 0.0f && pushAnt[k].y > 0.0f && field.Distance(q.Mid() - float3(0.0f, q.r + stackLayer * s, 0.0f), n2, true) > q.r)
                 push[k].y -= math::min(upY, pushAnt[k].y);
             float into = math::dot(push[k], n);
             if (into < 0.0f && dn < q.r + field.grid.cell) push[k] -= n * into;
@@ -1142,6 +1146,12 @@ namespace AntSim
         b.thorax += push[1];
         b.gaster += push[2] * gLever;
 
+        // Schub längs der Achse nimmt die Brust zur Hälfte mit: Mit ihr als festem Anker ginge er ganz verloren und
+        // Hinterleib an Hinterleib bliebe ineinander stecken
+        {
+            const float3 aH = math::normalizesafe(b.head - b.thorax, b.heading), aG = math::normalizesafe(b.gaster - b.thorax, -b.heading);
+            b.thorax += (aG * (math::distance(b.gaster, b.thorax) - dTG) + aH * (math::distance(b.head, b.thorax) - dHT)) * 0.5f;
+        }
         // Abstandsregeln wie bei der Kette: Brust ist der Anker
         b.head = b.thorax + math::normalizesafe(b.head - b.thorax, b.heading) * dHT;
         b.gaster = b.thorax + math::normalizesafe(b.gaster - b.thorax, -b.heading) * dTG;
@@ -1321,6 +1331,7 @@ namespace AntSim
         {
             double t0 = Jobs::Profile ? Jobs::NowMs() : 0.0;
             Sdf.Update(*soil);
+            Sdf.grainMap.Update(*soil);
             if (UseShapes && colony->World != nullptr) colony->World->Habitat.Shapes(Sdf.shapes);
             else Sdf.shapes.clear();
             if (UseShapes && colony->World != nullptr) Sdf.SetDecos(colony->World->Habitat.DecoBodies, colony->World->Habitat.DecoVersion);
@@ -1340,7 +1351,10 @@ namespace AntSim
 
         BodyStepJob job;
         job.m = mp;
-        job.dt = dt;
+        job.frameDt = dt;
+        job.focus = float4(CollideFocus, math::max(0.0f, CollideRadius));
+        job.step = bodyStep++;
+        job.halfRate = (byte)(job.focus.w > 0.0f && dt < 1.0f / 70.0f ? 1 : 0); // bei wenig Bildern je s sähe man es
         job.time = bodyTime;
         job.mask = hashMask;
         job.field.grid = soil->Grid;
