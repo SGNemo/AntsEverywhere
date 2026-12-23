@@ -284,6 +284,7 @@ namespace AntSim
         TaskZones zones{};
         NativeArray<float> zoneDig;        // frisch gegrabene Ladungen je Zone (Reiz Graben)
         NativeArray<float> zoneBuild;      // frisch abgelegte Krümel draußen je Zone (Reiz Bauen)
+        float stickMoisture = 0.25f;       // ab dieser Feuchte kleben lose Krümel (Bodensystem)
         NativeArray<byte> carryLoads;      // Viertel-Ladungen, die jede Ameise gerade trägt
         float book = 1.0f;                 // Zeitraffer-Verbuchung: so viele Ladungen zählt eine Grabhandlung (ColonyClock)
 

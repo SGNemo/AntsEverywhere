@@ -443,7 +443,8 @@ namespace AntSim
     void Hygiene::UpdateToilets(SimWorld& w, const OrderWalker& walk)
     {
         std::vector<int> src;
-        int n = 0;
+        int n = 0, rooms = 0; // solange es nur die Brutkammer gibt, können sie nicht ausweichen und behalten die Stelle
+        for (int k = 1; k < w.Ants.Chambers.Length(); k++) if (w.Ants.Chambers[k].w > 0.0f && w.Ants.ChamberInfo[k].y > 100.0f) rooms++;
         for (int t = 0; t < Toilets.Length(); t++)
         {
             Toilet& q = Toilets[t];
@@ -456,7 +457,7 @@ namespace AntSim
             for (int b = 0; b < w.Ants.BroodItems.Length() && !brood; b++)
                 brood = w.Ants.BroodItems[b].stage != Brood::None && w.Ants.BroodItems[b].carrier == 0 && math::cmax(math::abs(w.Ants.BroodItems[b].cell - q.cell)) <= 2;
             q.crowded = brood ? q.crowded + 200.0f * w.Clock.dayStep : 0.0f;
-            if (q.crowded > w.Ants.Settings->hygiene.toiletLeave) { q = Toilet(); continue; }
+            if (rooms > 0 && q.crowded > w.Ants.Settings->hygiene.toiletLeave) { q = Toilet(); continue; }
             src.push_back(walk.grid.Index(q.cell));
             n++;
         }
@@ -488,7 +489,7 @@ namespace AntSim
             reachQueue.clear();
         }
         OrderPath::Build(walk, std::vector<int>{walk.grid.Index(c)}, reach, reachQueue);
-        float best = 0.0f;
+        float best = -100.0f; // auch eine Ecke neben Brut (Abzug unten) ist besser als keine
         int3 bestCell;
         int bestWalls = 0;
         for (int k = 0; k < w.Ants.Chambers.Length(); k++)
@@ -530,7 +531,7 @@ namespace AntSim
                 if (score > best) { best = score; bestCell = q; bestWalls = walls; }
             }
         }
-        if (best <= 0.0f) return false;
+        if (best <= -100.0f) return false;
         Toilet t{};
         t.cell = bestCell; t.uses = 1; t.walls = bestWalls; t.foundDay = (float)w.Clock.day;
         Toilets[freeT] = t;

@@ -19,6 +19,14 @@ namespace AntSim
         int h = -1;
         // Schlauch zwischen zwei Terrarien: innen gilt als draußen, obwohl Glas darüber ist
         if (grid.TubeColumn(x, z)) { heightMap[col] = grid.tubeY - grid.tubeR - 1; return; }
+        // Unter dem Erdmantel am Stängel ist man draußen, nicht im Nest: dort zählt der Boden statt des Dachs
+        const float sx = (float)x - shelter.x, sz = (float)z - shelter.z;
+        if (shelter.y > 0.0f && sx * sx + sz * sz <= shelter.y)
+        {
+            for (h = math::max(-1, initialHeight[col] - 4); h + 1 < grid.size.y && cells[grid.Index(x, h + 1, z)] != CellType::Air; h++) {}
+            heightMap[col] = h;
+            return;
+        }
         for (int y = grid.size.y - 1; y >= 0; y--)
         {
             if (cells[grid.Index(x, y, z)] != CellType::Air)
@@ -26,6 +34,18 @@ namespace AntSim
                 h = y;
                 break;
             }
+        }
+        // Unter einem angedrückten Dach über dem alten Boden ist man draußen, nicht im Nest (sonst ruhen und graben sie dort).
+        // Lose Hügel zählen weiter ganz.
+        const int ground = initialHeight[col];
+        while (h > ground && cells[grid.Index(x, h, z)] == CellType::Soil)
+        {
+            int y = h;
+            while (y >= ground && cells[grid.Index(x, y, z)] != CellType::Air) y--;
+            if (y < ground) break; // steht auf dem Boden: kein Dach
+            while (y >= 0 && cells[grid.Index(x, y, z)] == CellType::Air) y--;
+            if (y < ground - 4) break; // darunter liegt ein Schacht
+            h = y;
         }
         heightMap[col] = h;
     }

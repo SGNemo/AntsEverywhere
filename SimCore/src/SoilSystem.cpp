@@ -77,6 +77,18 @@ namespace AntSim
         return true;
     }
 
+    bool SoilEdit::PressLoad(int index, float m)
+    {
+        const byte t = cells[index];
+        const int f = t == CellType::Air ? 0 : fill.IsCreated() ? (int)fill[index] : (int)CellFill::Full;
+        if (t == CellType::Solid || f >= CellFill::Full || !fill.IsCreated()) return false;
+        moisture[index] = (moisture[index] * (float)f + m) / (float)(f + 1);
+        cells[index] = CellType::Soil;
+        fill[index] = (byte)(f + 1);
+        SoilUtil::MarkChanged(grid, grid.Coord(index), chunkDirty, chunkActive, chunkLayers, chunkWet, columnDirty, activeTicks);
+        return true;
+    }
+
     void SoilEdit::LoosenCrumbs(int3 dug)
     {
         for (int dz = -1; dz <= 1; dz++)
@@ -184,6 +196,7 @@ namespace AntSim
         GridInfo g = Grid;
         HeightMapJob job;
         job.grid = g; job.all = all; job.cells = Cells; job.columnDirty = columnDirty; job.heightMap = HeightMap;
+        job.initialHeight = InitialHeight; job.shelter = Shelter;
         ScheduleParallel(job, g.ColumnCount(), 256, "HeightMapJob");
     }
 

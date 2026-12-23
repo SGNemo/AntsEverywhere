@@ -60,6 +60,11 @@ namespace AntSim
         float aphidLarvaBrake = 0.2f;   // Ameisenlarven im Nest bremsen das Wachstum der Läuse um bis zu so viel (Richtung gemessen, Zahl ist Annahme)
         int aphidGuards = 2;            // so viele Sammlerinnen bleiben höchstens als Wache am Stängel, eine je 20 Tiere (Annahme)
         float aphidGuardTime = 600.0f;  // ... so lange (s, Annahme)
+        // ---- Erdmantel um die Läuse am Stängelfuß (L. niger baut ihn, Völkl 1995; Größe und Bauzeit unbelegt, alles Annahmen)
+        bool mantleOn = true;
+        int mantleHeight = 10;          // Zellen über dem Boden
+        float mantleRadius = 4.9f;      // Zellen von der Stängelmitte bis außen (im Mittel)
+        float mantleRate = 0.1f;        // Chance je s, dass eine Wache den nächsten Krümel holt, solange etwas fehlt
         // ---- Marienkäfer an den Läusen (Coccinella septempunctata)
         bool beetleOn = true;           // kommt ab und zu von selbst (der Halter-Knopf geht immer)
         float beetlePerDay = 0.2f;      // Besuche je Kolonietag, nur bei Licht und Wärme (keine Zahl gefunden, Annahme)
