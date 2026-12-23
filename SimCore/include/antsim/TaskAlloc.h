@@ -128,8 +128,13 @@ namespace AntSim
             return (float)(h % 2001u) / 1000.0f - 1.0f;
         }
 
-        /// Fleiß: ein fester Faktor je Ameise um 1, gleich für alle Aufgaben im Nest (über 1 = fleißig).
-        inline float Diligence(const TaskSettings& s, uint seed, int i) { return s.diligence > 0.0f ? math::exp(s.diligence * Noise(seed, i, 0, 0xF1E1u)) : 1.0f; }
+        /// Fleiß: ein fester Faktor je Ameise, gleich für alle Aufgaben im Nest (über 1 = fleißig). Im Mittel der Kolonie 1, sonst wären
+        /// insgesamt mehr Tiere wach, und die zählen als Gedränge und treiben das Graben an.
+        inline float Diligence(const TaskSettings& s, uint seed, int i)
+        {
+            const float d = s.diligence;
+            return d > 0.01f ? math::exp(d * Noise(seed, i, 0, 0xF1E1u)) * 2.0f * d / (math::exp(d) - math::exp(-d)) : 1.0f;
+        }
 
         inline float Threshold(const TaskSettings& s, uint seed, int i, int t, float ageDays, float size)
         {
