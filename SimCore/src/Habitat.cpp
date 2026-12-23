@@ -51,6 +51,7 @@ namespace AntSim
 
         rng = Random(20261221u); // fester Startwert: die Umgebung ist in jedem Terrarium gleich
         DayClock = 6.0f; Vibration = 0; Stress = 0; Care = 1; SeasonDrop = 0; WinterLeft = 0; winterStop = false; LampPower = MatPower = 0;
+        Ladybird = Beetle(); LadybirdBody = BeetleBody(); beetleRng = Random(20261223u); beetleGap = 0.0f;
         LightMode = HabitatLight::Auto; WasteRequests = 0; heatDebt = 0; births = losses = 0;
         endless = s->endless; heatTarget = s->heatTemp; roomDay = s->roomTemp;
 
@@ -85,7 +86,7 @@ namespace AntSim
         if (s->wetLevel > 0.0f) // Quelle unten rechts: von dort zieht das Wasser zur warmen, trockeneren Seite
         {
             const HabitatItem& w = Item(HabitatItem::WetSide);
-            soil->SetWaterSource(int3((int)(w.pos.x - w.half.x), 5, (int)(w.pos.z - w.half.z)), int3((int)(w.pos.x + w.half.x), 25, (int)(w.pos.z + w.half.z)), s->wetLevel);
+            WetSource(soil, *s, (int)(w.pos.x - w.half.x), (int)(w.pos.x + w.half.x), (int)(w.pos.z - w.half.z), (int)(w.pos.z + w.half.z));
             soil->SettleMoisture(); // Feuchte-Gefälle von Anfang an wie nach Wochen: rechts nass, links trockener
         }
         Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, 1);
@@ -108,6 +109,14 @@ namespace AntSim
                 if (Grid.ColumnFree(math::min(x * HeatCell + HeatCell / 2, Grid.size.x - 1), math::min(z * HeatCell + HeatCell / 2, Grid.size.z - 1))) { matX[z] = x; break; }
         HeatRun(4 * 86400.0);
         soil->UpdateHeightMapNow();
+    }
+
+    void Habitat::WetSource(SoilSystem* soil, const HabitatSettings& s, int x0, int x1, int z0, int z1)
+    {
+        soil->SetWaterSource(int3(x0, 5, z0), int3(x1, 25, z1), s.wetLevel);
+        // Von oben gemessen: So ist es in tiefer Erde oben rechts genauso feucht wie in flacher
+        const int upper = soil->Settings->soilHeight - s.wetDepth;
+        if (upper > 45 && s.wetUpper > 0.0f) soil->SetWaterSource(int3(x0, 26, z0), int3(x1, upper, z1), s.wetUpper);
     }
 
     void Habitat::Place(SoilSystem* soil, int kind, float fx, float fz)
@@ -308,7 +317,7 @@ namespace AntSim
         GrowAphids(0.0, 0.0, 1.0);
     }
 
-    void Habitat::Init(SimWorld& w) { world = &w; }
+    void Habitat::Init(SimWorld& w) { world = &w; beetleRng = Random((w.Seed * 2654435761u ^ 20261223u) | 1u); }
 
     void Habitat::Dispose()
     {
@@ -330,6 +339,7 @@ namespace AntSim
         if (!On) return;
         MovePrey(w, tickSeconds);
         MoveAphids(tickSeconds);
+        MoveBeetle(w, tickSeconds);
         constexpr int Every = 20; // einmal je Sekunde Verhaltenszeit
         if (w.Tick % Every != 0) return;
         bool profile = Jobs::Profile;
@@ -348,6 +358,7 @@ namespace AntSim
         GuardAphids(w);
         GrowAphids(days, dt, w.Clock.book);
         SpreadAphids(dt);
+        VisitBeetle(dt, days);
         Restock(dt, days);
         if (w.Tick % (Every * 10) == 0) Wipe(&w.Soil);
         if (profile) Jobs::AddTime("Habitat", Jobs::NowMs() - t0);
@@ -638,7 +649,7 @@ namespace AntSim
         if (!orders.IsCreated() || orders.Length() < ants.Length()) return;
         int wanted = AphidCount() > 0 ? math::min(Settings->aphidGuards, (w.Ants.ActiveAnts() + 10) / 20) : 0, have = 0;
         int3 foot = int3((int)plant.pos.x, (int)plant.pos.y, (int)plant.pos.z);
-        for (int i = 1; i < ants.Length(); i++) if (orders[i].kind == OrderKind::Tend) have++;
+        for (int i = 1; i < ants.Length(); i++) if (orders[i].kind == OrderKind::Tend || orders[i].kind == OrderKind::Beetle) have++;
         for (int i = 1; i < ants.Length(); i++)
         {
             const Ant& a = ants[i];
@@ -917,6 +928,11 @@ namespace AntSim
                 break;
             case KeeperAction::Light: LightMode = math::clamp((int)value, 0, 3); break; // die Störung durch plötzliches Licht macht Alarm
             case KeeperAction::Endless: endless = value > 0.0f; break;
+            case KeeperAction::Beetle:
+                if (value <= 0.0f) { LeaveBeetle(); break; }
+                if (Ladybird.There() || Item(HabitatItem::Plant).kind == HabitatItem::None) return false;
+                ComeBeetle();
+                break;
             default: return false;
         }
         Item(HabitatItem::SugarWater).endless = Item(HabitatItem::Water).endless = Item(HabitatItem::Protein).endless = Item(HabitatItem::Plant).endless = endless;

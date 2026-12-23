@@ -63,7 +63,7 @@ class Mat:
         return x.outputs[0]
 
 
-def panzer(name="panzer", dunkel=(.0085, .0055, .0042), hell=(.046, .023, .012), rand=(.20, .11, .05), skala=1.0):
+def panzer(name="panzer", dunkel=(.0078, .0046, .0029), hell=(.050, .0255, .0115), rand=(.095, .056, .029), skala=1.0):
     """Chitin: fast schwarz mit braunem Schimmer, feine Netzstruktur, wachsiger Glanz; Beine und Plattenränder rotbraun durchscheinend"""
     m = Mat(name)
     c = m.n("ShaderNodeSeparateColor")
@@ -76,20 +76,27 @@ def panzer(name="panzer", dunkel=(.0085, .0055, .0042), hell=(.046, .023, .012),
     f2 = m.mix(gross, tuple(x * .62 for x in hell), hell)
     col = m.mix(BEIN, f1, f2)
     col = m.mix(m.math("MULTIPLY", R, .85), col, rand)
-    auge = m.mix(m.noise(tc, 300 * skala, 1), (.010, .007, .006), (.035, .022, .016))
+    auge = m.mix(m.noise(tc, 300 * skala, 1), (.0035, .0028, .0025), (.010, .0075, .006))
     col = m.mix(G, col, auge)
     col = m.mix(B, col, (.09, .045, .02))
+    # echte Tiere sind nie einfarbig: rötliche Stellen, wo der Panzer dünn ist, Staub und Erdkrümelchen in den Mulden
+    duenn = m.math("MULTIPLY", m.math("SUBTRACT", m.noise(tc, 21 * skala, 3), .46), 2.2, clamp=True)
+    col = m.mix(m.math("MULTIPLY", duenn, .35), col, (.030, .0135, .0062))
+    staub = m.math("MULTIPLY", m.math("SUBTRACT", m.noise(tc, 95 * skala, 6, .72), .585), 7, clamp=True)
+    staub = m.math("MULTIPLY", staub, m.math("SUBTRACT", 1, G))
+    col = m.mix(m.math("MULTIPLY", staub, .22), col, (.15, .105, .065))
     m.l(col, m.b.inputs["Base Color"])
-    ra = m.math("ADD", .27, m.math("MULTIPLY", m.noise(tc, 210 * skala, 5, .7), .22))
+    ra = m.math("ADD", .10, m.math("MULTIPLY", m.noise(tc, 160 * skala, 6, .75), .30))
+    ra = m.math("ADD", ra, m.math("MULTIPLY", staub, .35))
     ra = m.math("SUBTRACT", ra, m.math("MULTIPLY", m.math("ADD", G, B), .22))
     m.l(ra, m.b.inputs["Roughness"])
-    m.b.inputs["IOR"].default_value = 1.56
-    m.b.inputs["Coat Weight"].default_value = .18
+    m.b.inputs["IOR"].default_value = 1.50
+    m.b.inputs["Coat Weight"].default_value = .10
     m.b.inputs["Coat Roughness"].default_value = .22
-    ss = m.math("ADD", m.math("MULTIPLY", BEIN, .16), m.math("MULTIPLY", R, .4), clamp=True)
+    ss = m.math("ADD", m.math("MULTIPLY", BEIN, .22), m.math("MULTIPLY", R, .4), clamp=True)
     m.l(ss, m.b.inputs["Subsurface Weight"])
     m.b.inputs["Subsurface Radius"].default_value = (1, .55, .30)
-    m.b.inputs["Subsurface Scale"].default_value = .012
+    m.b.inputs["Subsurface Scale"].default_value = .016
     # Netzstruktur (Mikroskulptur) quer zum Körper + feine Runzeln
     mp = m.n("ShaderNodeMapping")
     mp.inputs["Scale"].default_value = (1, 1, 2.3)
@@ -105,14 +112,14 @@ def panzer(name="panzer", dunkel=(.0085, .0055, .0042), hell=(.046, .023, .012),
     h = m.n("ShaderNodeMix", data_type="FLOAT")
     m.l(G, h.inputs[0]); m.l(m.math("ADD", m.math("MULTIPLY", netz, .5), m.math("MULTIPLY", m.noise(tc, 130 * skala, 6, .7), 1.6)), h.inputs[2]); m.l(m.math("MULTIPLY", fac, 1.6), h.inputs[3])
     bu = m.n("ShaderNodeBump")
-    bu.inputs["Strength"].default_value = .32
+    bu.inputs["Strength"].default_value = .24
     bu.inputs["Distance"].default_value = .0012
     m.l(h.outputs[0], bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
 
 
-def haar_mat(name="haar", col=(.13, .10, .068)):
+def haar_mat(name="haar", col=(.18, .125, .066)):
     m = Mat(name)
     m.b.inputs["Base Color"].default_value = (*col, 1)
     m.b.inputs["Roughness"].default_value = .33
@@ -133,16 +140,21 @@ def haut_mat():
     dick = m.math("ADD", m.math("MULTIPLY", m.noise(tc, 5.0, 2), 1.5), m.math("MULTIPLY", lw.outputs["Facing"], .9))
     schiller = m.ramp(m.math("FRACT", m.math("MULTIPLY", dick, 1.7)), [(0, (.95, .55, .75)), (.2, (.95, .85, .45)), (.42, (.45, .95, .60)), (.62, (.40, .70, 1.0)), (.82, (.80, .50, .95)), (1, (.95, .55, .75))])
     gl = m.n("ShaderNodeBsdfAnisotropic")
-    m.l(m.mix(.30, (.9, .9, .9), schiller), gl.inputs["Color"])
-    gl.inputs["Roughness"].default_value = .15
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .22; bu.inputs["Distance"].default_value = .004
+    m.l(m.mix(.16, (.9, .9, .88), schiller), gl.inputs["Color"])
+    gl.inputs["Roughness"].default_value = .13
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .05; bu.inputs["Distance"].default_value = .004
     m.l(m.noise(tc, 26, 4, .6), bu.inputs["Height"]); m.l(bu.outputs[0], gl.inputs["Normal"])
-    klar = m.n("ShaderNodeBsdfTransparent"); klar.inputs[0].default_value = (.93, .90, .84, 1)
-    trueb = m.n("ShaderNodeBsdfTranslucent"); trueb.inputs[0].default_value = (.60, .50, .36, 1)
+    klar = m.n("ShaderNodeBsdfTransparent"); klar.inputs[0].default_value = (.90, .855, .775, 1)
+    # Tausende winzige Härchen streuen das Licht: rauchig-weiß, zur Wurzel hin bräunlich
+    se = m.n("ShaderNodeSeparateXYZ"); m.l(tc, se.inputs[0])
+    wurzel = m.math("ADD", 1, m.math("MULTIPLY", se.outputs[1], 2.2), clamp=True)
+    f_ = m.mix(wurzel, (.80, .77, .71), (.62, .47, .27))
+    di, tl = m.n("ShaderNodeBsdfDiffuse"), m.n("ShaderNodeBsdfTranslucent"); m.l(f_, di.inputs[0]); m.l(f_, tl.inputs[0])
+    trueb = m.n("ShaderNodeMixShader"); trueb.inputs[0].default_value = .5; m.l(di.outputs[0], trueb.inputs[1]); m.l(tl.outputs[0], trueb.inputs[2])
     a, b = m.n("ShaderNodeMixShader"), m.n("ShaderNodeMixShader")
-    a.inputs[0].default_value = .035
+    m.l(m.math("ADD", .004, m.math("ADD", m.math("MULTIPLY", m.noise(tc, 9, 4, .6), .012), m.math("MULTIPLY", wurzel, .05))), a.inputs[0])
     m.l(klar.outputs[0], a.inputs[1]); m.l(trueb.outputs[0], a.inputs[2])
-    f = m.math("ADD", .02, m.math("MULTIPLY", lw.outputs["Fresnel"], .07), clamp=True)
+    f = m.math("ADD", .0008, m.math("MULTIPLY", lw.outputs["Fresnel"], .005), clamp=True)
     m.l(f, b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2]); m.l(b.outputs[0], m.out.inputs[0])
     return m.m
 
@@ -186,7 +198,7 @@ def fluegel_netze(haut, ader):
     r = []
 
     def welle(x, z):
-        return .010 * np.sin(x * 46 + z * 5) * np.exp(-z * 1.1) + .012 * np.sin(z * 5 + 1) * x * 4 - .028 * z ** 2 + .006 * np.sin(x * 25 - z * 14) * z
+        return .0035 * np.sin(x * 46 + z * 5) * np.exp(-z * 1.1) + .003 * np.sin(z * 5 + 1) * x * 4 - .028 * z ** 2 + .0012 * np.sin(x * 25 - z * 14) * z
     for um, av in ((D["V"], D["AV"]), (D["H"], D["AH"])):
         tck, _ = splprep(np.vstack([um, um[:1]]).T, s=0, per=True)
         R = np.array(splev(np.linspace(0, 1, 260, endpoint=False), tck)).T          # (Länge, quer)
@@ -208,7 +220,7 @@ def fluegel_netze(haut, ader):
                 tk, _ = splprep(q.T, s=0, k=min(3, len(q) - 1)); q = np.array(splev(np.linspace(0, 1, 60), tk)).T
             else:
                 q = q[0] + (q[1] - q[0]) * np.linspace(0, 1, 12)[:, None]
-            s.rohr(np.stack([q[:, 1], welle(q[:, 1], q[:, 0]), -q[:, 0]], 1), 1.35 * d * np.linspace(1, .62, len(q)), 7, (0, 0, 0, 1))
+            s.rohr(np.stack([q[:, 1], welle(q[:, 1], q[:, 0]), -q[:, 0]], 1), .55 * d * np.linspace(1, .62, len(q)), 7, (0, 0, 0, 1))
         C = np.vstack([R, R[:1]])
         s.rohr(np.stack([C[:, 1], welle(C[:, 1], C[:, 0]), -C[:, 0]], 1), np.full(len(C), .0009), 5, (0, 0, 0, 1))
         if um is D["V"]:
@@ -280,7 +292,7 @@ def ameise_teile(t):
     ln = np.linalg.norm(a - b, axis=-1, keepdims=True)
     ri = np.where(dot(a - b, fwd) > .25 * ln, nrm(a - b), fwd)
     r.append(("Stiel", lage((a + b) * .5 - up * .002 * G, ri, up, G * .98, G * .98, G * np.clip(ln / (.030 * G), .85, 1.6))))
-    gm = {"K": 1.0, "A": 1.05, "M": .62}[art]
+    gm = {"K": .92, "A": 1.05, "M": .62}[art]
     kl = .041 * G * {"K": 1.0, "A": 1.05, "M": .5}[art]
     ks = np.cross(kf, ka)
     auf_ = t.get("kiefer", 0.0)
@@ -313,7 +325,7 @@ def fluegel_teile(T, fwd, up, G, art, sd, offen, schlag, phase):
     fwd = nrm(fwd); up = nrm(up - fwd * dot(up, fwd)); sv = np.cross(fwd, up)
     LW = {"K": .60, "M": .50}[art] * G
     k = {"K": 1.0, "M": .8}[art]
-    at = T + up * (.0325 * k * G) + fwd * (.003 * k * G) + sv * (sd * .0345 * k * G)
+    at = T + up * (.0325 * k * G) + fwd * (.003 * k * G) + sv * (sd * (.0410 if art == "K" else .0345) * k * G)
     yaw = 1.45 * offen + .22 * schlag * np.sin(phase) + .10
     lift = .04 * offen + schlag * (.10 + .92 * np.cos(phase)) + (1 - np.clip(offen * 3, 0, 1)) * (.02)
     back = -fwd * np.cos(yaw) + sv * (sd * np.sin(yaw))
@@ -342,7 +354,7 @@ class Zoo:
     def teil(s, name):
         if name.startswith("Fluegel"):
             if s.wing is None:
-                s.wing = fluegel_netze(haut_mat(), panzer("ader", hell=(.05, .026, .012), rand=(.05, .026, .012), skala=.4))
+                s.wing = fluegel_netze(haut_mat(), panzer("ader", hell=(.040, .021, .010), rand=(.040, .021, .010), skala=.4))
             return s.wing[0 if name == "FluegelV" else 1]
         if name not in s.dat:
             q = A.teil(name)

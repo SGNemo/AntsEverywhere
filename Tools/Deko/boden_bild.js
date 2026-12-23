@@ -6,11 +6,14 @@ const [szene, ziel, ...wahl] = process.argv.slice(2);
 const AE = path.join(__dirname, '../../Unreal/AntsEverywhere/');
 const py = fs.readFileSync(AE + 'Content/Python/ae_aufbau.py', 'utf8');
 let c = py.match(/SAND_HLSL = r"""([\s\S]*?)"""/)[1];
-c = c.slice(c.indexOf('#endif') + 6).replace('#undef BTS', '')
+c = c.slice(c.indexOf('#endif') + 6).replace('#undef BTS', '').replace('#undef BTG', '').replace(/BTG\(/g, 'textureGrad(').replace(/BRANCH /g, '').replace(/frac\(/g, 'fract(').replace(/float2 bA\[3\]; float zA/, 'vec2 bA[3]; float zA').replace(/(float[23] [^;]*?) = 0\.0, (\w+) = 0\.0;/g, (m, a, b) => `${a} = ${a.split(' ')[0]}(0.), ${b} = ${a.split(' ')[0]}(0.);`).replace('bA[a] = 0.0', 'bA[a] = vec2(0.)')
+  .replace(/float3\(e & 1, \(e >> 1\) & 1, \(e >> 2\) & 1\)/, 'vec3(e & 1, (e >> 1) & 1, (e >> 2) & 1)').replace('(gebiet + v)', '(gebiet + float(v))')
   .replace(/float([234])/g, 'vec$1').replace(/\blerp\(/g, 'mix(').replace(/saturate\(/g, 'sat(').replace(/BTS\(/g, 'texture(')
   .replace(/ddx\(/g, 'dFdx(').replace(/ddy\(/g, 'dFdy(').replace('pow(an, Sharp)', 'pow(an, vec3(Sharp))').replace(/(\w+)\.xxx/g, 'vec3($1)')
   .replace(/max\(an, 0\.05\)/, 'max(an, vec3(0.05))');
+const lampe = process.env.LAMPE || "-9., -5., 30.";          // LAMPE="-30.,-18.,28." = flaches Licht wie abends
 const FS = `#version 300 es
+#define LAMPE vec3(${lampe})
 precision highp float;
 #define PIXELSHADER 1
 #define RAYHITGROUPSHADER 0
@@ -20,7 +23,7 @@ uniform sampler2D DetA, DetN, DetARM, Mac, FeinA, FeinN;
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} vec2 sat(vec2 x){return clamp(x,0.,1.);}
 vec3 F(vec3 P, vec3 N, vec2 W, float Hell, inout vec3 NormalWS, inout float Rough, inout float AO){${c}}
 void main(){ vec3 n; float r, ao; vec3 a = F(vP, normalize(vN), vW, 1., n, r, ao);
- vec3 V = normalize(kam - vP), L = normalize(vec3(-9., -5., 30.) - vP), H = normalize(V + L); float al = r * r, nh = max(dot(n, H), 0.);
+ vec3 V = normalize(kam - vP), L = normalize(LAMPE - vP), H = normalize(V + L); float al = r * r, nh = max(dot(n, H), 0.);
  float D = al * al / max(3.14159 * pow(nh * nh * (al * al - 1.) + 1., 2.), 1e-5), nl = max(dot(n, L), 0.);
  vec3 col = a * (nl * vec3(3.1, 2.75, 2.3) + ao * mix(vec3(.45, .40, .36), vec3(.75, .78, .85), .5 + .5 * n.z)) + .02 * D * nl * .25 * vec3(3.1, 2.8, 2.4);
  col = col * (2.51 * col + .03) / (col * (2.43 * col + .59) + .14); o = vec4(pow(col, vec3(1. / 2.2)), 1.); }`;

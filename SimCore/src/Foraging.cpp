@@ -23,7 +23,9 @@ namespace AntSim
     {
         float urge = math::max(m.excite * math::saturate(m.hungerSeen / math::max(0.01f, s.waitHunger)), m.layNext != 0 ? 1.0f : 0.0f);
         float half = math::lerp(s.trailHalf, s.exciteHalf, urge), t2 = exitTrail * exitTrail;
-        return math::saturate(math::lerp(s.trailFollow, s.exciteFollow, urge) * math::lerp(s.followDark, 1.0f, light)) * t2 / math::max(1e-6f, t2 + half * half);
+        // Auf eine sehr starke Spur gehen auch nicht angeregte Tiere öfter ein (zusammen rund 77 % in die richtige Richtung, Evison 2008)
+        float base = math::lerp(s.trailFollow, s.strongFollow, t2 / math::max(1e-6f, t2 + s.trailStrong * s.trailStrong));
+        return math::saturate(math::lerp(base, s.exciteFollow, urge) * math::lerp(s.followDark, 1.0f, light)) * t2 / math::max(1e-6f, t2 + half * half);
     }
 
     float ForageView::MemoryChance(const ForagingSettings& s, int visits)
@@ -250,6 +252,11 @@ namespace AntSim
                 m.visited = 1;
                 minds[i] = m;
             }
+            return;
+        }
+        if (m.drank == 0 && a.foodTrip == 0 && m.want == ForageSource::Sugar && food[i].crop >= FullCrop * Desired(a, b.desiredVolume))
+        {
+            a.foodTrip = 1; // unterwegs satt geworden (gefüttert): ohne Spur heim
             return;
         }
         if (m.drank == 1 && a.foodTrip == 0 && m.want == ForageSource::Protein && !CarriesProtein(i))

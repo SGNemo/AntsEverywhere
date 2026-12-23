@@ -21,6 +21,8 @@ namespace AntSim
         float lampX = 0.37f, lampZ = 0.30f;     // Wärmeseite links, feuchte Seite rechts
         float wetX = 0.88f, wetZ = 0.50f;
         float wetLevel = 0.75f;         // feuchte Seite: Boden (5–25 mm über dem Grund) wird auf dieser Feuchte gehalten (≈ 19 % Wasser; ab 0,9 graben sie nicht)
+        int wetDepth = 75;              // ... darüber steht das Wasser kapillar bis so viele mm unter die Oberfläche (nur in tiefer Erde, Annahme: sonst käme oben rechts nichts davon an)
+        float wetUpper = 0.5f;          // ... mit dieser Feuchte (Feldkapazität: mehr würde nach links unten laufen und dort den Boden fluten)
         float middenX = 0.07f, middenZ = 0.90f;
         // ---- Vorräte
         float sugarMolar = 1.0f;        // 1 mol/l = 5,6 J je µl
@@ -57,6 +59,16 @@ namespace AntSim
         float aphidLarvaBrake = 0.2f;   // Ameisenlarven im Nest bremsen das Wachstum der Läuse um bis zu so viel (Richtung gemessen, Zahl ist Annahme)
         int aphidGuards = 2;            // so viele Sammlerinnen bleiben höchstens als Wache am Stängel, eine je 20 Tiere (Annahme)
         float aphidGuardTime = 600.0f;  // ... so lange (s, Annahme)
+        // ---- Marienkäfer an den Läusen (Coccinella septempunctata)
+        bool beetleOn = true;           // kommt ab und zu von selbst (der Halter-Knopf geht immer)
+        float beetlePerDay = 0.2f;      // Besuche je Kolonietag, nur bei Licht und Wärme (keine Zahl gefunden, Annahme)
+        float beetleGap = 600.0f;       // ... aber nie öfter als alle so viele s (Annahme)
+        float beetleStay = 900.0f;      // so lange (s) bleibt er etwa, wenn ihn niemand stört (Annahme)
+        float beetleEatTime = 83.0f;    // s je Laus bei 25 °C (0,023 h, Altaf 2025), bei 15 °C viermal so lange
+        float beetleAttack = 0.95f;     // Chance, dass eine Ameise nach dem Betasten angreift (25 von 25 Käfern angegriffen, Novgorodova 2005)
+        float beetleBout = 47.0f;       // so lange (s) wird er im Mittel gebissen und bespritzt, bis er flieht (47 ± 30 s, Völkl 1995)
+        float beetleBoutDev = 30.0f;    // ... Streuung
+        int beetleAttackers = 4;        // so viele greifen höchstens zugleich an (Platz am Stängel, Annahme)
         float aphidProtein = 0.12f;     // mg Trockenmasse je Laus (Annahme)
     };
 }

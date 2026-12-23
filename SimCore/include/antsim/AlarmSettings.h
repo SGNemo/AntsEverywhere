@@ -21,6 +21,13 @@ namespace AntSim
         float alarmPaceMin = 4.0f;      // Tempo im Gang in Körperlängen je s bei schwacher Erregung ...
         float alarmPaceMax = 7.0f;      // ... und bei voller (Solenopsis invicta: 4–7 statt 2)
         float alarmPaceOut = 10.0f;     // draußen höchstens
+        // Körperzittern (Lasius niger, Dissertation Brown, Bristol 2025: wandert von Tier zu Tier, macht aktiver, auch bei Pilz; ohne Zahlen, alles Annahmen)
+        float shakeTime = 1.0f;         // Dauer in s
+        float shakeRate = 0.1f;         // je s bei einer Erregten, solange die Gefahr da ist
+        float shakeSpore = 0.5f;        // Chance, wenn sie eine Belastete betastet
+        float shakePass = 0.04f;        // Chance, dass eine Berührte mitzittert
+        float shakeExcite = 0.15f;      // so weit steigt die Erregung einer Berührten (unter exciteAct: wacher, aber keine Flucht)
+        float shakeRest = 30.0f;        // so lange (s) zittert sie danach nicht wieder
         // Fremde
         float recognize = 0.95f;        // Chance, eine Fremde beim Betasten zu erkennen
         float boldColony = 100.0f;      // Kolonie dieser Größe greift in der Hälfte der Fälle an, kleinere fliehen eher

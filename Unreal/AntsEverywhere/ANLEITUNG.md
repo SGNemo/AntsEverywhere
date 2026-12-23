@@ -138,6 +138,7 @@ Antworten stehen im **Output Log** (Zeilen mit `LogAnt`).
 | `ant.keeper licht 0` … `3` | Licht Auto, an, aus, rot |
 | `ant.keeper winter 90` / `winter 0` | Winterruhe für so viele Tage, 0 beendet sie |
 | `ant.keeper laeuse 1` / `endlos 1` | Blattläuse setzen (0 = weg), Vorräte gehen nie aus (0 = können ausgehen) |
+| `ant.keeper marienkaefer 1` | Marienkäfer an die Läuse fliegen lassen (0 = verscheuchen). `ant.set habitat.beetleOn 0`: es kommt keiner mehr von selbst |
 | `ant.keeper vorspulen 30` | Mit Jahreslauf: so viele Kolonietage als Bilanz vorspulen |
 | `ant.habitat` | Kolonietag, Uhrzeit, Temperatur und Vorräte ins Log |
 | `ant.daynight 0` oder `1` | Lampe bleibt an (0) oder folgt der Tageszeit (1) |

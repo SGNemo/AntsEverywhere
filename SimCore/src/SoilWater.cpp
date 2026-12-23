@@ -143,8 +143,9 @@ namespace AntSim
             for (size_t k = 0; k < m.size(); k++) if (lf[k] >= 0.0f) m[k] = lf[k];
             // Je Zellgröße h: Ausgleich D/h², Versickern G/h, Verdunstung e/h
             const float D = p.diffusion / (float)(h * h), G = p.gravityFlow / (float)h, fc = p.fieldCapacity;
-            const float e = p.evaporation / (float)h, w = 1.8f;
-            for (int sweep = 0; sweep < 6000; sweep++)
+            const float e = p.evaporation / (float)h;
+            const float w = 2.0f / (1.0f + math::sin(math::PI_F / (0.5f * (float)math::max(lw, lh)))); // Über-Relaxation passend zur Gittergröße (stärker schwingt an der Feldkapazität)
+            for (int sweep = 0; sweep < 1000; sweep++)
             {
                 float maxDelta = 0.0f;
                 for (int y = 0; y < lh; y++)

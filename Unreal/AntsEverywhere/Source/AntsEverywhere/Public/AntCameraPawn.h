@@ -30,6 +30,8 @@ public:
 	void Zoom(float Factor);
 	void Pan(const FVector& WorldDelta) { Target += WorldDelta; }
 	void ResetView(const FVector& Center, float Dist);
+	/// Ganzes Becken im Bild (Höhe und Breite), auch bei hoher Erde oder breitem Fenster. BaseZ = Unterkante.
+	void FrameBlock(const FVector& Center, const FVector& Size, float BaseZ);
 
 	/// Makro-Unschärfe wie mit einem echten Makro-Objektiv: scharf ist, was in der Bildmitte liegt.
 	bool bDepthOfField = false;

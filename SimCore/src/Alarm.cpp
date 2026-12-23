@@ -13,6 +13,10 @@ namespace AntSim
         Acid = NativeArray<float>(c);
         Intruders = NativeArray<Intruder>(MaxIntruders);
         Harm = NativeArray<float>(n);
+        Shake = NativeArray<float>(n);
+        shakeWait.assign((size_t)n, 0.0f);
+        shaking = 0;
+        nearby.Build(w.Ants.CrowdGrid, w.Ants.Ants);
         DistSafe = AntSystem::NewDist(w.Soil.Grid.CellCount());
         Stats = NativeArray<int>(AlarmStat::Count);
         Stats[AlarmStat::SafeChamber] = -1;
@@ -35,7 +39,7 @@ namespace AntSim
     void Alarm::Dispose()
     {
         if (!Scent.IsCreated()) return;
-        Scent.Dispose(); Acid.Dispose(); Intruders.Dispose(); Harm.Dispose(); DistSafe.Dispose(); Stats.Dispose();
+        Scent.Dispose(); Acid.Dispose(); Intruders.Dispose(); Harm.Dispose(); Shake.Dispose(); DistSafe.Dispose(); Stats.Dispose();
         evacLeft = 0.0f;
     }
 
@@ -113,6 +117,7 @@ namespace AntSim
         {
             float dt = 5.0f * tickSeconds;
             Excite(w, walk, dt);
+            Shakes(w, walk, dt);
             Meetings(w, walk, dt);
         }
         if (w.Tick % 10 == 2 && scentOn) Diffuse(w, 10.0f * tickSeconds);
@@ -253,10 +258,50 @@ namespace AntSim
             byte kind = w.Ants.Orders[i].kind;
             if (!trigger || kind == OrderKind::Inspect) continue;
             emitting++;
+            if (rng.NextFloat() < s.shakeRate * dt) StartShake(w, i);
             Emit(Scent, w, c, s.emit * e * (1.0f - sense) * dt); // wo es schon stark riecht, legt sie kaum nach
         }
         Stats[AlarmStat::Excited] = excited;
         Stats[AlarmStat::Emitting] = emitting;
+    }
+
+    void Alarm::StartShake(SimWorld& w, int i, bool passed)
+    {
+        const AlarmSettings& s = w.Ants.Settings->alarm;
+        if (!s.alarmOn || i <= 0 || i >= Shake.Length() || Shake[i] > 0.0f || shakeWait[(size_t)i] > 0.0f || w.Ants.Ants[i].state == AntState::Unborn) return;
+        if (w.Year.On && w.Year.Torpid[i] > 0.0f) return;
+        Shake[i] = s.shakeTime;
+        shakeWait[(size_t)i] = s.shakeTime + s.shakeRest;
+        shaking++;
+        Stats[AlarmStat::Shakes]++;
+        if (passed) Stats[AlarmStat::ShakesPassed]++;
+        AntGait& g = w.Motion.Gait[i];
+        if (g.mode == GaitMode::Walk) { g.mode = GaitMode::Stop; g.timer = s.shakeTime; g.ramp = 0.0f; } // sie bleibt dabei stehen
+    }
+
+    /// Zitternde warnen, wen sie berühren: etwas Erregung, Schlafende wachen auf, manche zittern mit.
+    void Alarm::Shakes(SimWorld& w, const OrderWalker& walk, float dt)
+    {
+        const AlarmSettings& s = w.Ants.Settings->alarm;
+        for (float& t : shakeWait) if (t > 0.0f) t = math::max(0.0f, t - dt);
+        if (shaking == 0) return;
+        NativeArray<Ant> ants = w.Ants.Ants;
+        std::vector<int> next;
+        shaking = 0;
+        for (int i = 1; i < Shake.Length(); i++)
+        {
+            if (Shake[i] <= 0.0f) continue;
+            Shake[i] = ants[i].state == AntState::Unborn ? 0.0f : math::max(0.0f, Shake[i] - dt);
+            if (Shake[i] > 0.0f) { shaking++; continue; }
+            // am Ende des Zitterns, einmal je Zittern
+            nearby.Near(ants[i].cell, [&](int j) {
+                if (j == i || j == 0 || ants[j].state == AntState::Unborn || !walk.Reach(ants[i].cell, ants[j].cell, 2)) return;
+                w.Bio[j].excite = math::max(w.Bio[j].excite, s.shakeExcite);
+                if (w.Ants.TaskState.IsCreated() && w.Ants.TaskState[j].asleep != 0) { w.Ants.TaskState[j].asleep = 0; w.Ants.TaskState[j].since = 0.0f; }
+                if (rng.NextFloat() < s.shakePass) next.push_back(j);
+            });
+        }
+        for (int j : next) StartShake(w, j, true);
     }
 
     /// Mut 0..1: Tiere in der Gruppe und in großen Kolonien greifen eher an, ältere eher als junge.
@@ -411,6 +456,7 @@ namespace AntSim
             Ant& a = ants[i];
             AntOrder& o = orders[i];
             if (a.state == AntState::Unborn) { o = AntOrder(); continue; }
+            if (o.kind == OrderKind::Dying) continue; // Sterbende reagieren nicht mehr
             float e = w.Bio[i].excite;
             bool outside = walk.AtSurface(a.cell);
             bool free = a.state == AntState::Rest || a.state == AntState::Explore || a.state == AntState::Forage;
@@ -419,6 +465,7 @@ namespace AntSim
                 if (o.item < 0 || o.item >= Intruders.Length() || Intruders[o.item].state == Intruder::None) o = AntOrder();
                 continue;
             }
+            if (o.kind == OrderKind::Beetle) continue; // siehe Habitat::MeetBeetle
             if (o.kind == OrderKind::EvacCarry || o.kind == OrderKind::EvacReturn) continue; // siehe Evacuate
             if (o.kind == OrderKind::Alarmed || o.kind == OrderKind::Flee)
             {
@@ -698,6 +745,7 @@ namespace AntSim
                 v = outside ? math::min(math::max(v, body * s.alarmPaceOut / unit), v * (1.0f + e)) : aim;
                 w.Motion.Speed[i] = math::lerp(w.Motion.Speed[i], v, math::saturate(e / math::max(0.01f, s.exciteAct)));
             }
+            if (o.kind == OrderKind::Dying) w.Motion.Speed[i] *= 0.5f; // schleppt sich (Annahme)
             g.speed = w.Motion.Speed[i];
         }
     }

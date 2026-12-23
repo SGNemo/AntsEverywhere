@@ -164,12 +164,9 @@ void UAntBenchSubsystem::ApplyPhase(AAntTerrarium* T, int32 P)
 	UE_LOG(LogAntBench, Display, TEXT("ant.bench: Abschnitt %s (%.0f s, Tempo %.0fx)"), D.Name, D.Seconds, D.Speed);
 	if (AAntCameraPawn* C = FindCamera(GetWorld()))
 	{
-		const FVector Size = T->BlockSize();
 		if (D.Cam == 0)
 		{
-			FVector Center = T->BlockCenter();
-			Center.Z = T->GetActorLocation().Z + Size.Z * 0.35f;
-			C->ResetView(Center, FMath::Max(Size.X, Size.Y) * 2.2f);
+			C->FrameBlock(T->BlockCenter(), T->BlockSize(), (float)T->GetActorLocation().Z);
 		}
 		else
 		{
