@@ -534,11 +534,7 @@ void AAntTerrarium::ApplyMaterials()
 	}
 
 	// Farben wie im Unity-Prototyp/Bildtest (linear)
-	// Ameisen-Materialien setzt UAntCreaturesComponent selbst (M_AmeisePanzer usw., Rückfall M_Ameise/M_Brut/M_Honig/M_Korn)
-	if (Creatures)
-	{
-		if (!Creatures->GrainMaterial) Creatures->GrainMaterial = GrainMaterial ? GrainMaterial.Get() : SandMaterial.Get();
-	}
+	// Ameisen-Materialien setzt UAntCreaturesComponent selbst (M_AmeisePanzer usw., getragene Krümel M_AmeiseKruemel, Rückfall M_Ameise/M_Brut/M_Honig/M_Korn)
 	TrailMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.1f, 0.35f, 1.f), true));
 	DigMarks->SetMaterial(0, Colored(nullptr, FLinearColor(1.f, 0.45f, 0.05f), true));
 	FoodMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.15f, 0.9f, 0.2f), true));

@@ -67,6 +67,13 @@ namespace AntVis
         /// Zelle/Platz/Stadium/Größe wechselt oder nach ~1,5 s (Boden kann sich ändern). Bleibt über Clear() erhalten.
         struct BroodFit { int key = -1; float3 offset; float yaw = 0.0f, maxLen = 1e9f; int age = 0; };
         std::vector<BroodFit> broodFit;
+        /// Brut-Häufchen: jedes Stück schiebt sich von den anderen weg, sinkt auf Boden oder Nachbarn und bleibt in der Kammer.
+        /// Bleibt über Clear() erhalten. home = eingepasster Platz, pos = wo es liegt (Mitte), still = Bilder ohne Bewegung (ruhende
+        /// Stücke kosten nichts), seen = in diesem Bild gezeichnet.
+        struct BroodRest { bool init = false, seen = false; int stage = 0, still = 0, age = 0, cellKey = -1; float3 home, pos; float yaw = 0.0f, roll = 0.0f, len = 0.0f; };
+        std::vector<BroodRest> broodRest;
+        bool broodFresh = true; // erstes Bild: gleich fertig zurechtrücken
+        int broodMoving = 0; // so viele Stücke rücken gerade (Messung)
         int fitCount = 0; // neu gerechnete Einpassungen im letzten Bild (Messung)
         /// Einpassung des Königin-Hinterleibs, gemerkt solange sie still steht (sie bewegt sich selten)
         struct QueenFit { bool valid = false; unsigned id = 0; float3 thorax, fwd, dir, up; float k = 1.0f, shift = 0.0f; int age = 0;
@@ -75,6 +82,7 @@ namespace AntVis
         /// Liegende Larven und Kokons als Kugeln (Mitte, Radius), 4 je Stück; broodAt = Hüllkugel je Stück. Füße und Fühler
         /// naher Ameisen stehen darauf statt darin.
         std::vector<float4> broodBalls, broodAt;
+        std::vector<int> broodOf; // Nummer des Brutstücks dazu
         /// Uhr der kleinen Eigenbewegungen (Atmen, Kiefer, Larven) in echten Sekunden, der Aufrufer zählt sie weiter. 0 = still
         float time = 0.0f, dt = 0.0f;
         std::unordered_map<uint32_t, float> jaw; // Kieferöffnung je naher Ameise, weich nachgeführt. Bleibt über Clear() erhalten
@@ -97,6 +105,10 @@ namespace AntVis
     /// Alle Lebewesen eines Bildes. rig muss für die Detail-Ameisen schon gerechnet sein (rig.Schedule).
     void BuildFrame(PoseFrame& out, const AntSim::SimWorld& w, const AntSim::AntRigSystem& rig, const AntSim::CutInfo& cut,
                     float3 cameraSim, const PoseSettings& ps);
+
+    /// Gezeichnete Lage der Brut an die Körper-Kollision geben (AntMotion::BroodShape), nach BuildFrame aufrufen: Ameisen
+    /// stoßen dann dort an, wo die Brut zu sehen ist.
+    void ShareBrood(const PoseFrame& f, AntSim::SimWorld& w);
 
     /// Eine Ameise in den Frame legen (auch für Testbilder ohne Simulation). joints = 24 Gelenkpunkte oder nullptr
     /// (dann mittlere/ferne Form je nach dist). state wie AntState, gaitMode wie GaitMode.
