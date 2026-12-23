@@ -434,6 +434,7 @@ template <typename V> static void Walk(ForagerMind& o, V& v)
     v("ev", o.ev);
     v("want", o.want);
     v("noProtein", o.noProtein);
+    v("onTrail", o.onTrail);
     v("lost", o.lost);
     v("pushed", o.pushed);
     v("spurned", o.spurned);

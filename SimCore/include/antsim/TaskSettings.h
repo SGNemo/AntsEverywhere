@@ -73,6 +73,7 @@ namespace AntSim
         int foragerDoor = 8;              // ... aber nicht näher als so viele Zellen am Ausgang (der bleibt frei)
         float restRoom = 0.25f;           // so viele Ruhende passen je mm² Boden, Wand oder Decke in Kammern (ein Leib ist 4 × 1 mm: eine Lage, Körper an Körper); mehr weichen aus, 0 = aus
         float restRoomTunnel = 0.4f;      // ... im Gang nur dieser Anteil davon, damit der Weg frei bleibt
+        float waitTrail = 6.0f;           // wer draußen wartet, setzt sich nur dorthin, wo die Futterspur höchstens so stark ist (Passagen, Annahme), und hält enge Durchgänge frei
         bool restAtBrood = true;          // Innendienst ruht bei der Brut (ein Haufen); aus = Ammen bei Brut/Puppen, andere in der Ruhekammer
         float heapPull = 1.5f;            // wache Innendienst-Ameisen ohne Aufgabe rücken so stark zur Königin (Haufen um Königin und Brut), 0 = aus
         float heapSpace = 0.8f;           // Radius dieses Haufens in mm je Wurzel aus der Zahl der Ameisen: wer darin sitzt, bleibt
