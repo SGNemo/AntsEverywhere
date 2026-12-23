@@ -102,11 +102,11 @@ RELIEF
 float3 body = lerp(float3(0.0105, 0.0066, 0.0044), float3(0.034, 0.0165, 0.0080), saturate(gross * 2.0 - 0.75) * 0.6);
 float3 limb = float3(0.080, 0.036, 0.0145) * lerp(0.55, 1.25, gross) * (1.0 + 0.9 * Fr);
 float3 c = lerp(body, limb, VA);
-c = lerp(c, float3(0.11, 0.062, 0.031), VR * VR * VR * 0.6); // dünner, heller Plattenrand und Gelenke
+c = lerp(c, float3(0.070, 0.038, 0.019), VR * VR * VR * 0.5); // dünner, heller Plattenrand und Gelenke
 c *= 0.85 + 0.3 * D2;                                     // kleine Unterschiede zwischen den Tieren
 float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), VA);
 c = lerp(c, callow * lerp(0.75, 1.15, gross), smoothstep(0.0, 1.0, D0)); // frisch geschlüpft: hell graubraun, dunkelt nach
-c = lerp(c, float3(0.26, 0.20, 0.13), VR * smoothstep(0.45, 1.0, D1)); // gedehnte Gelenkhaut bei vollem Kropf
+c = lerp(c, float3(0.066, 0.042, 0.024), VR * VR * smoothstep(0.55, 1.0, D1)); // gedehnte Gelenkhaut bei vollem Kropf: dünn und bräunlich, keine Wespe
 c = lerp(c, lerp(float3(0.010, 0.007, 0.006), float3(0.030, 0.019, 0.014), gross), auge); // Facettenaugen
 c = lerp(c, float3(0.20, 0.142, 0.078), haar);            // Borsten und Flaum: goldbraun
 // Art des Tieres (D3): 1 Königin, 2 Männchen (noch dunkler, matter), 3 fremde Ameise (leicht rötlich-grau)
@@ -246,7 +246,6 @@ def _relief_inputs(h, m, cu):
         if not MEL.connect_material_expressions(node, "", cu, pin):
             h["warn"]("Ameisen-Material: %s nicht verbunden" % pin)
     h["setp"](m, "tangent_space_normal", False)  # die Normale kommt fertig im Raum aus der Rechnung
-    MEL.connect_material_property(cu, "Nor", unreal.MaterialProperty.MP_NORMAL)
 
 
 def _custom_input(name):
@@ -305,6 +304,8 @@ def cuticle_material(h):
     _relief_inputs(h, m, cu)
     _inputs(h, m, cu, -800, True)
     _xray(h, m, cu)
+    # Ausgänge erst jetzt: vorher übersetzt Unreal halb verbundene Zwischenstände ("missing input" im Log)
+    MEL.connect_material_property(cu, "Nor", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(h["const1"](m, 0.5, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
@@ -328,6 +329,8 @@ def brood_material(h):
     _relief_inputs(h, m, cu)
     _inputs(h, m, cu, -800, False)
     _xray(h, m, cu)
+    # Ausgänge erst jetzt: vorher übersetzt Unreal halb verbundene Zwischenstände ("missing input" im Log)
+    MEL.connect_material_property(cu, "Nor", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "Sss", unreal.MaterialProperty.MP_OPACITY)
@@ -369,14 +372,17 @@ def honey_material(h):
 WING_HLSL = r"""
 // Flügel der Geschlechtstiere: glasklar mit Rauchstich, Adern (VR) braun. U = (quer 0 Vorderrand..1, längs 0 Gelenk..1)
 // D1 = wie stark der Flügel in der Tiefenunschärfe verblasst (Unreal zeichnet Durchsichtiges erst danach)
-float3 c = lerp(float3(0.17, 0.145, 0.112), float3(0.085, 0.046, 0.019), VR);
-Opac = lerp(0.12, 0.62, VR) * (1.0 - D1);
+// Von weitem sind die Adern schmaler als ein Bildpunkt und zerfielen in lose Striche: dort gehen sie in eine etwas dichtere Haut über
+float fern = smoothstep(0.6, 2.2, fwidth(U.x) * VR), klein = smoothstep(0.02, 0.10, fwidth(U.y));
+float ader = VR * (1.0 - fern);
+float3 c = lerp(float3(0.17, 0.145, 0.112), float3(0.085, 0.046, 0.019), ader);
+Opac = lerp(lerp(0.15, 0.26, klein), 0.62, ader) * (1.0 - D1);
 Rau = 0.4;
 Spec = 0.25;
 // D0 > 0: eine von vielen dünnen Lagen eines schlagenden Flügels (Schleier), D0 = Deckkraft. Weiche Ränder, keine Adern, kein Glanz
 if (D0 > 0.0) {
-    float weich = smoothstep(0.0, 0.40, U.x) * (1.0 - smoothstep(0.55, 1.0, U.x)) * smoothstep(0.08, 0.45, U.y) * (1.0 - smoothstep(0.70, 1.0, U.y));
-    c = float3(0.10, 0.095, 0.088); Opac = D0 * weich; Rau = 0.9; Spec = 0.0;
+    float weich = smoothstep(0.0, 0.25, U.x) * (1.0 - smoothstep(0.65, 1.0, U.x)) * smoothstep(0.02, 0.30, U.y) * (1.0 - smoothstep(0.78, 1.0, U.y));
+    c = float3(0.13, 0.122, 0.11); Opac = min(1.0, D0 * 1.35) * weich * (1.0 - VR); Rau = 0.9; Spec = 0.0;
 }
 if (X > 0.5) { c = float3(0.20, 0.20, 0.24); Opac = 0.25; }
 Glow = c * 0.05 * X;
@@ -402,6 +408,7 @@ def wing_material(h):
     if not MEL.connect_material_expressions(h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -800, 600), "", cu, "U"):
         h["warn"]("Flügel: UV nicht verbunden")
     _xray(h, m, cu)
+    # Ausgänge erst jetzt: vorher übersetzt Unreal halb verbundene Zwischenstände ("missing input" im Log)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Opac", unreal.MaterialProperty.MP_OPACITY)
     MEL.connect_material_property(cu, "Rau", unreal.MaterialProperty.MP_ROUGHNESS)
