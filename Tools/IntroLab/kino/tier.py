@@ -1,0 +1,386 @@
+# -*- coding: utf-8 -*-
+"""Film-Ameisen in Blender: Material, Haare, Flügel und das Zusammensetzen einer Ameise aus den Gelenken des Films."""
+import math
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+import ameise as A
+
+
+class Mat:
+    def __init__(s, name):
+        s.m = bpy.data.materials.new(name)
+        s.m.use_nodes = True
+        s.t = s.m.node_tree
+        s.b = next(n for n in s.t.nodes if n.type == "BSDF_PRINCIPLED")
+        s.out = next(n for n in s.t.nodes if n.type == "OUTPUT_MATERIAL")
+
+    def n(s, typ, **kw):
+        x = s.t.nodes.new(typ)
+        for k, v in kw.items():
+            setattr(x, k, v)
+        return x
+
+    def l(s, a, b):
+        s.t.links.new(a, b)
+
+    def math(s, op, a, b=None, c=None, clamp=False):
+        x = s.n("ShaderNodeMath", operation=op, use_clamp=clamp)
+        for i, v in enumerate((a, b, c)):
+            if v is None:
+                continue
+            if hasattr(v, "links") or hasattr(v, "is_linked"):
+                s.l(v, x.inputs[i])
+            else:
+                x.inputs[i].default_value = v
+        return x.outputs[0]
+
+    def mix(s, f, a, b, blend="MIX"):
+        x = s.n("ShaderNodeMix", data_type="RGBA", blend_type=blend)
+        for i, v in ((0, f), (6, a), (7, b)):
+            if hasattr(v, "is_linked"):
+                s.l(v, x.inputs[i])
+            else:
+                x.inputs[i].default_value = v if i == 0 else (*v, 1)[:4]
+        return x.outputs[2]
+
+    def noise(s, co, scale, detail=3.0, rough=.55):
+        x = s.n("ShaderNodeTexNoise")
+        s.l(co, x.inputs["Vector"])
+        x.inputs["Scale"].default_value, x.inputs["Detail"].default_value, x.inputs["Roughness"].default_value = scale, detail, rough
+        return x.outputs["Fac"] if "Fac" in x.outputs else x.outputs[0]
+
+    def ramp(s, f, stops):
+        x = s.n("ShaderNodeValToRGB")
+        s.l(f, x.inputs[0])
+        e = x.color_ramp.elements
+        while len(e) < len(stops):
+            e.new(.5)
+        for q, (p, c) in zip(e, stops):
+            q.position, q.color = p, (*c, 1) if len(c) == 3 else c
+        return x.outputs[0]
+
+
+def panzer(name="panzer", dunkel=(.0085, .0055, .0042), hell=(.046, .023, .012), rand=(.20, .11, .05), skala=1.0):
+    """Chitin: fast schwarz mit braunem Schimmer, feine Netzstruktur, wachsiger Glanz; Beine und Plattenränder rotbraun durchscheinend"""
+    m = Mat(name)
+    c = m.n("ShaderNodeSeparateColor")
+    at = m.n("ShaderNodeAttribute", attribute_name="Maske")
+    m.l(at.outputs["Color"], c.inputs[0])
+    R, G, B, BEIN = c.outputs[0], c.outputs[1], c.outputs[2], at.outputs["Alpha"]
+    tc = m.n("ShaderNodeTexCoord").outputs["Object"]
+    gross = m.noise(tc, 55 * skala, 4)
+    f1 = m.mix(gross, tuple(x * .7 for x in dunkel), tuple(x * 1.7 for x in (dunkel[0], dunkel[1] * .95, dunkel[2] * .9)))
+    f2 = m.mix(gross, tuple(x * .62 for x in hell), hell)
+    col = m.mix(BEIN, f1, f2)
+    col = m.mix(m.math("MULTIPLY", R, .85), col, rand)
+    auge = m.mix(m.noise(tc, 300 * skala, 1), (.010, .007, .006), (.035, .022, .016))
+    col = m.mix(G, col, auge)
+    col = m.mix(B, col, (.09, .045, .02))
+    m.l(col, m.b.inputs["Base Color"])
+    ra = m.math("ADD", .27, m.math("MULTIPLY", m.noise(tc, 210 * skala, 5, .7), .22))
+    ra = m.math("SUBTRACT", ra, m.math("MULTIPLY", m.math("ADD", G, B), .22))
+    m.l(ra, m.b.inputs["Roughness"])
+    m.b.inputs["IOR"].default_value = 1.56
+    m.b.inputs["Coat Weight"].default_value = .18
+    m.b.inputs["Coat Roughness"].default_value = .22
+    ss = m.math("ADD", m.math("MULTIPLY", BEIN, .16), m.math("MULTIPLY", R, .4), clamp=True)
+    m.l(ss, m.b.inputs["Subsurface Weight"])
+    m.b.inputs["Subsurface Radius"].default_value = (1, .55, .30)
+    m.b.inputs["Subsurface Scale"].default_value = .012
+    # Netzstruktur (Mikroskulptur) quer zum Körper + feine Runzeln
+    mp = m.n("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1, 1, 2.3)
+    m.l(tc, mp.inputs[0])
+    vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE")
+    m.l(mp.outputs[0], vo.inputs["Vector"])
+    vo.inputs["Scale"].default_value = 420 * skala
+    netz = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 5), 1)
+    va = m.n("ShaderNodeTexVoronoi", feature="F1")            # Facetten der Augen
+    m.l(tc, va.inputs["Vector"])
+    va.inputs["Scale"].default_value = 900 * skala
+    fac = m.math("SUBTRACT", 1, m.math("POWER", va.outputs["Distance"], 2.0))
+    h = m.n("ShaderNodeMix", data_type="FLOAT")
+    m.l(G, h.inputs[0]); m.l(m.math("ADD", m.math("MULTIPLY", netz, .5), m.math("MULTIPLY", m.noise(tc, 130 * skala, 6, .7), 1.6)), h.inputs[2]); m.l(m.math("MULTIPLY", fac, 1.6), h.inputs[3])
+    bu = m.n("ShaderNodeBump")
+    bu.inputs["Strength"].default_value = .32
+    bu.inputs["Distance"].default_value = .0012
+    m.l(h.outputs[0], bu.inputs["Height"])
+    m.l(bu.outputs[0], m.b.inputs["Normal"])
+    return m.m
+
+
+def haar_mat(name="haar", col=(.13, .10, .068)):
+    m = Mat(name)
+    m.b.inputs["Base Color"].default_value = (*col, 1)
+    m.b.inputs["Roughness"].default_value = .33
+    m.b.inputs["Specular IOR Level"].default_value = .8
+    m.b.inputs["Transmission Weight"].default_value = 0
+    tr, mx = m.n("ShaderNodeBsdfTranslucent"), m.n("ShaderNodeMixShader")
+    tr.inputs[0].default_value = (*[min(1, x * 1.6) for x in col], 1)
+    mx.inputs[0].default_value = .35
+    m.l(m.b.outputs[0], mx.inputs[1]); m.l(tr.outputs[0], mx.inputs[2]); m.l(mx.outputs[0], m.out.inputs[0])
+    return m.m
+
+
+def haut_mat():
+    """Flügelhaut: fast klar, schillert in Öl-Farben, feine Härchen als Trübung"""
+    m = Mat("fluegelhaut")
+    tc = m.n("ShaderNodeTexCoord").outputs["Object"]
+    lw = m.n("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .42
+    dick = m.math("ADD", m.math("MULTIPLY", m.noise(tc, 5.0, 2), 1.5), m.math("MULTIPLY", lw.outputs["Facing"], .9))
+    schiller = m.ramp(m.math("FRACT", m.math("MULTIPLY", dick, 1.7)), [(0, (.95, .55, .75)), (.2, (.95, .85, .45)), (.42, (.45, .95, .60)), (.62, (.40, .70, 1.0)), (.82, (.80, .50, .95)), (1, (.95, .55, .75))])
+    gl = m.n("ShaderNodeBsdfAnisotropic")
+    m.l(m.mix(.30, (.9, .9, .9), schiller), gl.inputs["Color"])
+    gl.inputs["Roughness"].default_value = .15
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .22; bu.inputs["Distance"].default_value = .004
+    m.l(m.noise(tc, 26, 4, .6), bu.inputs["Height"]); m.l(bu.outputs[0], gl.inputs["Normal"])
+    klar = m.n("ShaderNodeBsdfTransparent"); klar.inputs[0].default_value = (.93, .90, .84, 1)
+    trueb = m.n("ShaderNodeBsdfTranslucent"); trueb.inputs[0].default_value = (.60, .50, .36, 1)
+    a, b = m.n("ShaderNodeMixShader"), m.n("ShaderNodeMixShader")
+    a.inputs[0].default_value = .035
+    m.l(klar.outputs[0], a.inputs[1]); m.l(trueb.outputs[0], a.inputs[2])
+    f = m.math("ADD", .02, m.math("MULTIPLY", lw.outputs["Fresnel"], .07), clamp=True)
+    m.l(f, b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2]); m.l(b.outputs[0], m.out.inputs[0])
+    return m.m
+
+
+def netz(name, v, f, n=None, c=None, mats=(), glatt=True):
+    """v, n in Teil-Achsen (x Seite, y oben, z vorne) -> Blender-Mesh (x, z, y): gespiegelt, darum Umlauf drehen"""
+    me = bpy.data.meshes.new(name)
+    v = np.asarray(v, np.float32)[:, [0, 2, 1]]; f = np.asarray(f)[:, ::-1]
+    me.vertices.add(len(v)); me.vertices.foreach_set("co", v.ravel())
+    me.loops.add(f.size); me.loops.foreach_set("vertex_index", np.ascontiguousarray(f, np.int32).ravel())
+    me.polygons.add(len(f)); me.polygons.foreach_set("loop_start", np.arange(len(f), dtype=np.int32) * 3)
+    me.polygons.foreach_set("use_smooth", np.full(len(f), glatt))
+    if c is not None:
+        a = me.color_attributes.new("Maske", "FLOAT_COLOR", "POINT")
+        a.data.foreach_set("color", np.asarray(c, np.float32).ravel())
+    me.update()
+    if n is not None:
+        me.normals_split_custom_set_from_vertices(np.asarray(n)[:, [0, 2, 1]].tolist())
+    for m in mats:
+        me.materials.append(m)
+    return me
+
+
+def fell(name, h, w, mat):
+    """h (k, 5, 3) in Blender-Achsen des Teils"""
+    cu = bpy.data.hair_curves.new(name)
+    cu.add_curves([h.shape[1]] * len(h))
+    cu.points.foreach_set("position", np.ascontiguousarray(h[..., [0, 2, 1]], np.float32).ravel())
+    r = cu.attributes.get("radius") or cu.attributes.new("radius", "FLOAT", "POINT")
+    r.data.foreach_set("value", np.ascontiguousarray(w, np.float32).ravel())
+    cu.materials.append(mat)
+    return cu
+
+
+def fluegel_netze(haut, ader):
+    """[(Vorderflügel, Adern), (Hinterflügel, Adern)] als Meshes; Teil-Achsen, Länge 1 nach -z, Vorderrand +x"""
+    from scipy.interpolate import splprep, splev
+    from scipy.spatial import Delaunay
+    from matplotlib.path import Path
+    D = A.fluegel()
+    r = []
+
+    def welle(x, z):
+        return .010 * np.sin(x * 46 + z * 5) * np.exp(-z * 1.1) + .012 * np.sin(z * 5 + 1) * x * 4 - .028 * z ** 2 + .006 * np.sin(x * 25 - z * 14) * z
+    for um, av in ((D["V"], D["AV"]), (D["H"], D["AH"])):
+        tck, _ = splprep(np.vstack([um, um[:1]]).T, s=0, per=True)
+        R = np.array(splev(np.linspace(0, 1, 260, endpoint=False), tck)).T          # (Länge, quer)
+        gx, gz = np.meshgrid(np.arange(-.34, .1, .0075), np.arange(0, 1.02, .0095))
+        P = np.stack([gz.ravel(), gx.ravel()], 1)
+        pa = Path(R)
+        P = np.vstack([R, P[pa.contains_points(P, radius=-.004)]])
+        T = Delaunay(P).simplices
+        T = T[pa.contains_points(P[T].mean(1))]
+        # einheitlicher Umlauf
+        a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+        k = (b - a)[:, 0] * (c - a)[:, 1] - (b - a)[:, 1] * (c - a)[:, 0] < 0
+        T[k] = T[k][:, ::-1]
+        me = netz("haut", np.stack([P[:, 1], welle(P[:, 1], P[:, 0]), -P[:, 0]], 1), T, mats=[haut])
+        s = A.Netz()
+        for q, d in av:
+            q = np.array(q, float)
+            if len(q) > 2:
+                tk, _ = splprep(q.T, s=0, k=min(3, len(q) - 1)); q = np.array(splev(np.linspace(0, 1, 60), tk)).T
+            else:
+                q = q[0] + (q[1] - q[0]) * np.linspace(0, 1, 12)[:, None]
+            s.rohr(np.stack([q[:, 1], welle(q[:, 1], q[:, 0]), -q[:, 0]], 1), 1.35 * d * np.linspace(1, .62, len(q)), 7, (0, 0, 0, 1))
+        C = np.vstack([R, R[:1]])
+        s.rohr(np.stack([C[:, 1], welle(C[:, 1], C[:, 0]), -C[:, 0]], 1), np.full(len(C), .0009), 5, (0, 0, 0, 1))
+        if um is D["V"]:
+            st = D["stigma"]
+            tk, _ = splprep(np.vstack([st, st[:1]]).T, s=0, per=True); q = np.array(splev(np.linspace(0, 1, 40, endpoint=False), tk)).T
+            m_ = q.mean(0); o = np.vstack([m_, q])
+            for h_ in (.0022, -.0022):
+                v = np.stack([o[:, 1], welle(o[:, 1], o[:, 0]) + np.r_[h_ * 1.6, np.full(40, h_ * .3)], -o[:, 0]], 1)
+                t_ = np.stack([np.zeros(40, int), 1 + np.arange(40), 1 + (np.arange(40) + 1) % 40], 1)
+                if np.cross(v[t_[0, 1]] - v[0], v[t_[0, 2]] - v[0])[1] * h_ < 0:
+                    t_ = t_[:, ::-1]
+                s.add(v, np.tile([0, np.sign(h_), 0], (41, 1)), t_, (0, 0, 0, .8))
+        s.fertig()
+        r.append((me, netz("adern", s.v, s.f, s.n, s.c, [ader])))
+    return r
+
+
+def nrm(v):
+    return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
+
+
+def dot(a, b):
+    return (a * b).sum(-1, keepdims=True)
+
+
+def B(p):
+    """Sim (x rechts, y oben, z hinten) -> Blender (x, z, y)"""
+    return np.asarray(p, float)[..., [0, 2, 1]]
+
+
+def Bv(p):
+    return Vector((p[0], p[2], p[1]))
+
+
+def dreh(v, k, a):
+    """v um Einheitsachse k drehen, a (T, 1) oder Zahl"""
+    return v * np.cos(a) + np.cross(k, v) * np.sin(a) + k * dot(k, v) * (1 - np.cos(a))
+
+
+def lage(at, fwd, up, sx, sy, sz):
+    """Zeitreihen (T, 3) in Blender-Achsen -> (Ort, Quaternion wxyz, Größe); Teile liegen als (Seite, vorne, oben)"""
+    from scipy.spatial.transform import Rotation
+    f = nrm(fwd)
+    u = up - f * dot(up, f)
+    u = np.where(np.linalg.norm(u, axis=-1, keepdims=True) > 1e-6, u, np.cross(f, [1.0, .3, .2]))
+    u = nrm(u)
+    M = np.stack([np.cross(f, u), f, u], -1)
+    q = Rotation.from_matrix(M).as_quat()[:, [3, 0, 1, 2]]
+    v = np.where((q[1:] * q[:-1]).sum(1) < 0, -1.0, 1.0)
+    q[1:] *= np.cumprod(v)[:, None]
+    n = len(f)
+    g = np.stack([np.broadcast_to(np.asarray(x, float).reshape(-1), (n,)) for x in (sx, sz, sy)], 1)
+    return np.broadcast_to(at, f.shape), q, g
+
+
+def ameise_teile(t):
+    """t: Zeitreihen in Blender-Achsen, je (T, 3): kopf, brust, leib, auf, vor, kopfvor, kopfauf; gelenke (T, 24, 3); art 'K'/'A'/'M', g Größe,
+    luft (T, 1) 0/1. Rückgabe: Liste (Teilname, Lage)"""
+    art, G = t["art"], t["g"]
+    H, T, L, up, fwd = t["kopf"], t["brust"], t["leib"], nrm(t["auf"]), nrm(t["vor"])
+    if art == "M":
+        H = T + (H - T) * .84
+    kf = nrm(t["kopfvor"]); ka = nrm(t["kopfauf"] - kf * dot(t["kopfauf"], kf))
+    r = [("Kopf" + art, lage(H, kf, ka, G, G, G)), ("Brust" + art, lage(T, fwd, up, G, G, G))]
+    L = L - nrm(T - L) * ({"K": .014, "A": .0, "M": .0}[art] * G)
+    gv = nrm(T - L)
+    r.append(("Leib" + art, lage(L, gv, up, G, G, G)))
+    a, b = T - fwd * ({"K": .094, "A": .062, "M": .075}[art] * G), L + gv * ({"K": .088, "A": .078, "M": .066}[art] * G)
+    ln = np.linalg.norm(a - b, axis=-1, keepdims=True)
+    ri = np.where(dot(a - b, fwd) > .25 * ln, nrm(a - b), fwd)
+    r.append(("Stiel", lage((a + b) * .5 - up * .002 * G, ri, up, G * .98, G * .98, G * np.clip(ln / (.030 * G), .85, 1.6))))
+    gm = {"K": 1.0, "A": 1.05, "M": .62}[art]
+    kl = .041 * G * {"K": 1.0, "A": 1.05, "M": .5}[art]
+    ks = np.cross(kf, ka)
+    auf_ = t.get("kiefer", 0.0)
+    for sd in (1, -1):
+        an = H + kf * (.0370 * gm * G) + ks * (sd * .0205 * gm * G) - ka * (.0040 * gm * G)
+        w = sd * (-.36 + auf_)
+        r.append(("Kiefer", lage(an, kf * np.cos(w) + ks * np.sin(w), ka, sd * kl, kl, kl)))
+    J = t["gelenke"]
+    dk = G * {"K": .0092, "A": .0100, "M": .0074}[art]
+    for k in range(6):
+        h, kn, fu = J[:, k * 3], J[:, k * 3 + 1], J[:, k * 3 + 2]
+        r.append(("Schenkel", lage(h, kn - h, up, dk, dk, np.linalg.norm(kn - h, axis=1) / 9.0)))
+        # Schiene und Fuß: der Fuß liegt am Boden flacher als die Schiene, im Flug hängt er nach
+        c = fu - kn; Lg = np.linalg.norm(c, axis=1, keepdims=True); e = nrm(c)
+        l1, l2 = Lg * .53, Lg * .52
+        x = (l1 * l1 - l2 * l2 + Lg * Lg) / (2 * Lg); hh = np.sqrt(np.maximum(0, l1 * l1 - x * x))
+        q = nrm(-up + e * dot(up, e)) * (1 - 2 * t["luft"])
+        fg = kn + e * x + q * hh
+        r.append(("Schiene", lage(kn, fg - kn, up, dk * .82, dk * .82, np.linalg.norm(fg - kn, axis=1) / 9.5)))
+        r.append(("Fuss", lage(fg, fu - fg, up, dk * .62, dk * .62, np.linalg.norm(fu - fg, axis=1) / 13.0)))
+    for k in range(2):
+        b_, e_, sp = J[:, 18 + k * 3], J[:, 19 + k * 3], J[:, 20 + k * 3]
+        r.append(("Schaft", lage(b_, e_ - b_, up, dk * .60, dk * .60, np.linalg.norm(e_ - b_, axis=1) / 11.0)))
+        r.append(("Geissel", lage(e_, sp - e_, up, dk * .72, dk * .72, np.linalg.norm(sp - e_, axis=1) / 11.0)))
+    return r
+
+
+def fluegel_teile(T, fwd, up, G, art, sd, offen, schlag, phase):
+    """Vorder- und Hinterflügel einer Seite (sd = -1 links, 1 rechts); offen, schlag, phase (T, 1)"""
+    fwd = nrm(fwd); up = nrm(up - fwd * dot(up, fwd)); sv = np.cross(fwd, up)
+    LW = {"K": .60, "M": .50}[art] * G
+    k = {"K": 1.0, "M": .8}[art]
+    at = T + up * (.0325 * k * G) + fwd * (.003 * k * G) + sv * (sd * .0345 * k * G)
+    yaw = 1.45 * offen + .22 * schlag * np.sin(phase) + .10
+    lift = .04 * offen + schlag * (.10 + .92 * np.cos(phase)) + (1 - np.clip(offen * 3, 0, 1)) * (.02)
+    back = -fwd * np.cos(yaw) + sv * (sd * np.sin(yaw))
+    nor = up * 1.0 + sv * (sd * .30 * (1 - np.clip(offen * 2, 0, 1)))
+    # gefaltet liegen die Flügel dachartig über dem Hinterleib
+    back = back + up * ((1 - np.clip(offen * 2, 0, 1)) * .10)
+    back = dreh(back, fwd, -sd * lift); nor = dreh(nor, fwd, -sd * lift)
+    back = nrm(back); nor = nrm(nor - back * dot(nor, back))
+    twist = sd * schlag * .65 * np.sin(phase)
+    nor = nrm(dreh(nor, back, twist))
+    w2 = sd * (.20 * np.clip(offen, 0, 1) + .02)
+    b2 = nrm(dreh(back, nor, w2))
+    return [("FluegelV", lage(at + nor * (.004 * LW), -back, nor, sd * LW, LW, LW)), ("FluegelH", lage(at - nor * (.004 * LW) - fwd * (.012 * G), -b2, nor, sd * LW * .98, LW * .98, LW * .98))]
+
+
+class Zoo:
+    """Bringt Körperteile als Objekte in die Szene; Bewegung als Schlüsselbilder"""
+
+    def __init__(s, sammlung):
+        s.co = sammlung
+        s.pan, s.ha = panzer(), haar_mat()
+        s.panL = panzer("panzer_glied", skala=.05)
+        s.dat, s.zahl = {}, 0
+        s.wing = None
+
+    def teil(s, name):
+        if name.startswith("Fluegel"):
+            if s.wing is None:
+                s.wing = fluegel_netze(haut_mat(), panzer("ader", hell=(.05, .026, .012), rand=(.05, .026, .012), skala=.4))
+            return s.wing[0 if name == "FluegelV" else 1]
+        if name not in s.dat:
+            q = A.teil(name)
+            glied = name in ("Kiefer", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
+            s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panL if glied else s.pan]), fell(name + "_haar", q["h"], q["w"], s.ha))
+        return s.dat[name]
+
+    def setze(s, name, lg, zeiten=None, haar=True):
+        """zeiten: Bildnummern zu den Zeilen von lg (None = steht still)"""
+        ort, q, g = lg
+        o = None
+        for i, d in enumerate(s.teil(name)):
+            if i == 1 and not haar and not name.startswith("Fluegel"):
+                break
+            x = bpy.data.objects.new(name, d); s.co.objects.link(x)
+            s.zahl += 1
+            if o is not None:
+                x.parent = o
+                continue
+            o = x
+            o.rotation_mode = "QUATERNION"
+            o.location, o.rotation_quaternion, o.scale = ort[0], q[0], g[0]
+            if zeiten is not None:
+                schluessel(o, zeiten, [("location", ort), ("rotation_quaternion", q)] + ([("scale", g)] if np.ptp(g, axis=0).max() > 1e-5 else []))
+        return o
+
+
+def schluessel(o, zeiten, bahnen):
+    """gerade Schlüsselbilder für viele Zeiten auf einmal"""
+    ac = bpy.data.actions.new(o.name)
+    o.animation_data_create().action = ac
+    n = len(zeiten)
+    for pfad, w in bahnen:
+        w = np.asarray(w, float).reshape(n, -1)
+        for i in range(w.shape[1]):
+            f = ac.fcurve_ensure_for_datablock(o, pfad, index=i)
+            f.keyframe_points.add(n)
+            co = np.empty((n, 2), np.float32); co[:, 0] = zeiten; co[:, 1] = w[:, i]
+            f.keyframe_points.foreach_set("co", co.ravel())
+            f.keyframe_points.foreach_set("interpolation", np.ones(n, np.int32))       # 1 = LINEAR
+            f.update()
