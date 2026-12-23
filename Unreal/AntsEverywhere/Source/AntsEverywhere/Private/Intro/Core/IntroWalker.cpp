@@ -275,14 +275,28 @@ namespace Intro
 			if (isNear)
 				for (int l = 0; l < 4; l++)
 					PushWing(out, hinge, fwd, up, sg, WingLength(), open, beat * (0.12f + 0.95f * std::cos(FlapPhase(time - 0.0035f * (float)l))), 0.0f, 1.0f - clear * (l == 0 ? 0.85f : 0.40f));
+			// An den Umkehrpunkten und von oben gesehen liegen viele Lagen übereinander und würden zusammen schwarz (PC-Runde 13, Sekunde 31).
+			// Darum je Lage: wie viele andere decken sie im Bild (Winkelabstand gegen Flügelbreite)? Der Stapel bleibt so durchscheinend.
+			const float3 sv = m::normalizesafe(m::cross(up, fwd), float3(1, 0, 0)), eye = m::normalizesafe(cam - hinge, up);
+			const float3 r0 = m::normalizesafe(m::cross(eye, fwd), sv), r1 = m::cross(eye, r0);
+			float turn[32];
+			for (int l = 0; l < layers; l++)
+			{
+				const float lift = beat * (0.12f + 0.95f * std::cos(3.14159265f * ((float)l + 0.5f) / (float)layers)), yaw = 1.45f * open;
+				const float3 d = IW_Turn(sv * ((float)sg * std::sin(yaw)) - fwd * std::cos(yaw), fwd, (float)sg * lift);
+				turn[l] = std::atan2(m::dot(d, r1), m::dot(d, r0));
+			}
 			for (int l = 0; l < layers; l++)
 			{
 				const float a = 3.14159265f * ((float)l + 0.5f) / (float)layers;
 				PushWing(out, hinge, fwd, up, sg, WingLength(), open, beat * (0.12f + 0.95f * std::cos(a)), veil);
+				float over = 0.0f;
+				for (int o = 0; o < layers; o++) over += m::saturate(1.0f - m::abs(std::remainder(turn[o] - turn[l], 6.2831853f)) / 0.45f);
+				const float thin = m::min(veil, (1.0f - std::pow(1.0f - 0.74f * clear, 1.0f / m::max(over, 1.0f))) / 1.35f);
 				// Lagen, die man fast von der Kante sieht, stünden sonst als lose Striche nebeneinander: dort wird der Schleier dünner
 				AntVis::Inst& w = out.list[(int)AntVis::Part::Wings].back();
 				const float3 middle = w.pos - w.fwd * (0.5f * WingLength());
-				w.data.x *= 0.08f + 0.92f * m::saturate(1.5f * m::abs(m::dot(w.up, m::normalizesafe(cam - middle, up))));
+				w.data.x = thin * (0.08f + 0.92f * m::saturate(1.5f * m::abs(m::dot(w.up, m::normalizesafe(cam - middle, up)))));
 			}
 		}
 	}
