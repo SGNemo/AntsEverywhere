@@ -8,7 +8,7 @@ import soundfile as sf
 
 SR = 48000
 TON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Ton")
-LOOPS = ["Krabbeln", "Gewimmel", "Zimmer", "Tag", "Nacht", "Wiese", "Fliege", "Kaefer", "Koenigin"]  # wie AntTon::Loop
+LOOPS = ["Zimmer", "Tag", "Nacht", "Wiese", "Koenigin"]  # wie AntTon::Loop
 MUSIK = 0.55  # wie AntTon::MusicGain
 
 
@@ -29,12 +29,10 @@ for k, name in enumerate(LOOPS):
         out += x[np.arange(n) % len(x)] * np.interp(t, bilder[:, 0], bilder[:, k + 1])[:, None]
 for z in zeilen:
     if z[0] == "K":
-        at, name, gain, pitch, pan = float(z[1]), z[2], float(z[3]), float(z[4]), float(z[5])
+        at, name, gain, pitch = float(z[1]), z[2], float(z[3]), float(z[4])
         x = laden(name)
         g = np.arange(0, len(x) - 1, pitch)
-        x = np.stack([np.interp(g, np.arange(len(x)), x[:, c]) for c in range(2)], 1)
-        a = (pan + 1) * np.pi / 4
-        x = x * gain * np.array([np.cos(a), np.sin(a)]) * 1.41
+        x = gain * np.stack([np.interp(g, np.arange(len(x)), x[:, c]) for c in range(2)], 1)
     elif z[0] == "M" and "--ohne-musik" not in sys.argv:
         at, x = float(z[1]), laden(z[2]) * MUSIK
     else:
