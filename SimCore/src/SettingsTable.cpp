@@ -322,6 +322,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.wetX") { ants.habitat.wetX = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.wetZ") { ants.habitat.wetZ = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.wetLevel") { ants.habitat.wetLevel = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.wetDepth") { ants.habitat.wetDepth = std::atoi(v.c_str()); return true; }
+    if (k == "habitat.wetUpper") { ants.habitat.wetUpper = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.middenX") { ants.habitat.middenX = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.middenZ") { ants.habitat.middenZ = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.sugarMolar") { ants.habitat.sugarMolar = (float)std::atof(v.c_str()); return true; }
@@ -963,6 +965,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "wetX") { ants.habitat.wetX = (float)std::atof(v.c_str()); return true; }
     if (k == "wetZ") { ants.habitat.wetZ = (float)std::atof(v.c_str()); return true; }
     if (k == "wetLevel") { ants.habitat.wetLevel = (float)std::atof(v.c_str()); return true; }
+    if (k == "wetDepth") { ants.habitat.wetDepth = std::atoi(v.c_str()); return true; }
+    if (k == "wetUpper") { ants.habitat.wetUpper = (float)std::atof(v.c_str()); return true; }
     if (k == "middenX") { ants.habitat.middenX = (float)std::atof(v.c_str()); return true; }
     if (k == "middenZ") { ants.habitat.middenZ = (float)std::atof(v.c_str()); return true; }
     if (k == "sugarMolar") { ants.habitat.sugarMolar = (float)std::atof(v.c_str()); return true; }
@@ -1609,6 +1613,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.wetX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetX); out = b; return true; }
     if (k == "habitat.wetZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetZ); out = b; return true; }
     if (k == "habitat.wetLevel") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetLevel); out = b; return true; }
+    if (k == "habitat.wetDepth") { std::snprintf(b, sizeof b, "%d", ants.habitat.wetDepth); out = b; return true; }
+    if (k == "habitat.wetUpper") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetUpper); out = b; return true; }
     if (k == "habitat.middenX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenX); out = b; return true; }
     if (k == "habitat.middenZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenZ); out = b; return true; }
     if (k == "habitat.sugarMolar") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarMolar); out = b; return true; }
@@ -2250,6 +2256,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "wetX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetX); out = b; return true; }
     if (k == "wetZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetZ); out = b; return true; }
     if (k == "wetLevel") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetLevel); out = b; return true; }
+    if (k == "wetDepth") { std::snprintf(b, sizeof b, "%d", ants.habitat.wetDepth); out = b; return true; }
+    if (k == "wetUpper") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.wetUpper); out = b; return true; }
     if (k == "middenX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenX); out = b; return true; }
     if (k == "middenZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.middenZ); out = b; return true; }
     if (k == "sugarMolar") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarMolar); out = b; return true; }
@@ -2896,6 +2904,8 @@ std::vector<std::string> SettingNames()
         "habitat.wetX",
         "habitat.wetZ",
         "habitat.wetLevel",
+        "habitat.wetDepth",
+        "habitat.wetUpper",
         "habitat.middenX",
         "habitat.middenZ",
         "habitat.sugarMolar",
@@ -3549,6 +3559,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "wetX = " "%g" "\n", (double)ants.habitat.wetX); r += b;
     std::snprintf(b, sizeof b, "wetZ = " "%g" "\n", (double)ants.habitat.wetZ); r += b;
     std::snprintf(b, sizeof b, "wetLevel = " "%g" "\n", (double)ants.habitat.wetLevel); r += b;
+    std::snprintf(b, sizeof b, "wetDepth = " "%d" "\n", ants.habitat.wetDepth); r += b;
+    std::snprintf(b, sizeof b, "wetUpper = " "%g" "\n", (double)ants.habitat.wetUpper); r += b;
     std::snprintf(b, sizeof b, "middenX = " "%g" "\n", (double)ants.habitat.middenX); r += b;
     std::snprintf(b, sizeof b, "middenZ = " "%g" "\n", (double)ants.habitat.middenZ); r += b;
     std::snprintf(b, sizeof b, "sugarMolar = " "%g" "\n", (double)ants.habitat.sugarMolar); r += b;
