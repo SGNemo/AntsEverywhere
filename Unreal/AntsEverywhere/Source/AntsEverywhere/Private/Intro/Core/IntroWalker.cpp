@@ -113,7 +113,7 @@ namespace Intro
 		ready = true;
 	}
 
-	void PushWing(AntVis::PoseFrame& out, const float3& hinge, const float3& fwd, const float3& up, int side, float length, float open, float lift)
+	void PushWing(AntVis::PoseFrame& out, const float3& hinge, const float3& fwd, const float3& up, int side, float length, float open, float lift, float veil)
 	{
 		const float sd = (float)side;
 		const float3 u0 = m::normalizesafe(up, float3(0, 1, 0));
@@ -130,11 +130,11 @@ namespace Intro
 		i.fwd = -back;
 		i.up = normal;
 		i.scale = float3(sd * length, length, length);
-		i.data = float4(0, 0, 0, 0);
+		i.data = float4(veil, 0, 0, 0);
 		out.list[(int)AntVis::Part::Wings].push_back(i);
 	}
 
-	void Walker::Draw(AntVis::PoseFrame& out, const float3& cam, float time) const
+	void Walker::Draw(AntVis::PoseFrame& out, const float3& cam, float time, float focus, float aperture) const
 	{
 		AntVis::PoseSettings ps;
 		ps.farDistance = 220.0f;
@@ -203,12 +203,16 @@ namespace Intro
 			if (!wing[sd]) continue;
 			const int sg = sd == 0 ? -1 : 1;
 			if (beat < 0.05f) { PushWing(out, hinge, fwd, up, sg, WingLength(), open, 0.04f * open); continue; }
-			// Über 100 Schläge je Sekunde sieht man nur als Schleier: mehrere Lagen quer durch den Schlagbogen
-			const int layers = isNear ? 5 : 2;
+			// Über 100 Schläge je Sekunde sieht man nur als Schleier: viele dünne Lagen quer durch den Schlagbogen, an den Umkehrpunkten dichter
+			const int layers = isNear ? 16 : 4;
+			const float circle = aperture * m::abs(look.dist - focus) / m::max(focus, 0.1f), wide = 0.3f * WingLength();
+			const float clear = wide / (wide + circle);
 			for (int l = 0; l < layers; l++)
 			{
-				const float a = 3.14159265f * ((float)l + Hash(id * 31u + (unsigned)l, (unsigned)(time * 60.0f))) / (float)layers;
-				PushWing(out, hinge, fwd, up, sg, WingLength(), open, beat * (0.12f + 0.95f * std::cos(a)));
+				const float veil = clear * (isNear ? (l == 0 || l == layers - 1 ? 0.16f : 0.065f) : 0.12f);
+				if (veil < 0.008f) continue;
+				const float a = 3.14159265f * ((float)l + 0.5f) / (float)layers;
+				PushWing(out, hinge, fwd, up, sg, WingLength(), open, beat * (0.12f + 0.95f * std::cos(a)), veil);
 			}
 		}
 	}

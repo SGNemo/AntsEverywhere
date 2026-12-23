@@ -61,25 +61,79 @@ def himmel_material(h, tex):
     return h["finish"](m)
 
 
-def glas_material(h, name, color, rand, mitte, rough):
-    """Klares Glas oder Wasser: in der Mitte fast unsichtbar, am Rand sichtbar (Fresnel), mit Glanzlichtern."""
+# Glas, Wasser, Schatten des Reagenzglases. Vormultipliziert (Alpha Composite): Glow kommt ungeschwächt dazu, so bleiben Spiegelungen
+# auch auf fast durchsichtigem Glas sichtbar. N = Normale, V = Richtung zur Kamera, Glanz = Helligkeit der Spiegelungen.
+# Tools/IntroLab/bild.py liest dieselben Texte für die Vorschau (OSL): nur Skalare, float3, .x/.y/.z und die Funktionen hier benutzen.
+GLAS_HLSL = r"""
+float nv = saturate(dot(N, V));
+float f = 1.0 - nv;
+float3 R = 2.0 * nv * N - V;
+// zum Rand hin dunkelgrün (dort schaut man lange durch die Wand), davor ein heller Saum
+float rand = smoothstep(0.40, 0.82, f);
+float saum = smoothstep(0.16, 0.30, f) * (1.0 - smoothstep(0.34, 0.48, f));
+// Spiegelung eines Fensters mit Sprosse vorne oben und ein schmaler Streifen von hinten
+float vorn = 1.0 - smoothstep(-0.1, 0.1, R.x);
+float quer = abs(R.y);
+float fenster = smoothstep(0.62, 0.72, R.z) * (1.0 - smoothstep(0.78, 0.88, R.z)) * vorn * (1.0 - smoothstep(0.30, 0.44, quer)) * smoothstep(0.004, 0.035, quer);
+float hinten = smoothstep(0.74, 0.79, R.z) * (1.0 - smoothstep(0.86, 0.90, R.z)) * (1.0 - vorn);
+float raum = f * f * saturate(0.5 + 0.5 * R.z);
+Opac = saturate(0.05 + 0.62 * rand + 0.06 * saum + 0.12 * fenster);
+Glow = (float3(1.00, 0.96, 0.90) * (0.62 * fenster + 0.35 * hinten) + float3(0.80, 0.90, 0.92) * (0.16 * saum + 0.13 * raum)) * Glanz;
+return lerp(float3(0.62, 0.74, 0.72), float3(0.05, 0.11, 0.10), rand) * Opac;
+"""
+
+WASSER_HLSL = r"""
+float nv = saturate(dot(N, V));
+float f = 1.0 - nv;
+float rand = smoothstep(0.30, 0.85, f);
+// Wasser im Glas ist eine Linse: unten sammelt es das Licht zu einem hellen Band, am Rand wird es dunkel
+float band = smoothstep(-0.62, -0.42, N.z) * (1.0 - smoothstep(-0.36, -0.14, N.z));
+Opac = saturate(0.38 + 0.42 * rand);
+Glow = float3(0.70, 0.92, 1.00) * (0.42 * band * (1.0 - rand) + 0.05) * Glanz;
+return lerp(float3(0.10, 0.33, 0.40), float3(0.02, 0.07, 0.09), rand) * Opac;
+"""
+
+SCHATTEN_HLSL = r"""
+// Schatten und Lichtlinie unter dem Glas: Q = quer (cm, nach hinten), L = längs (cm ab dem geschlossenen Ende)
+float ende = smoothstep(-0.1, 0.7, L) * (1.0 - smoothstep(13.6, 14.4, L));
+float wasser = 1.0 - smoothstep(4.3, 4.9, L);
+float halb = 1.0 - smoothstep(0.35, 1.05, abs(Q - 0.45));
+float kante = exp(-Q * Q / 0.05);
+float licht = exp(-(Q - 0.62) * (Q - 0.62) / (0.012 + 0.012 * wasser));
+Opac = saturate((halb * (0.30 + 0.18 * wasser) + 0.45 * kante) * (1.0 - 0.7 * licht)) * ende;
+Glow = float3(1.00, 0.72, 0.42) * licht * (0.16 + 0.34 * wasser) * ende * Glanz;
+return float3(0.0, 0.0, 0.0);
+"""
+
+
+def glas_material(h, name, code, beleuchtet=True):
     P = unreal.MaterialProperty
     m = h["new_material"](name)
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    h["setp"](m, "translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
-    fr = h["expr"](m, unreal.MaterialExpressionFresnel, -700, 100)
-    h["setp"](fr, "exponent", 3.0)
-    h["setp"](fr, "base_reflect_fraction", 0.0)
-    mul = h["expr"](m, unreal.MaterialExpressionMultiply, -500, 100)
-    mul.set_editor_property("const_b", rand)
-    MEL.connect_material_expressions(fr, "", mul, "A")
-    add = h["expr"](m, unreal.MaterialExpressionAdd, -350, 100)
-    add.set_editor_property("const_b", mitte)
-    MEL.connect_material_expressions(mul, "", add, "A")
-    MEL.connect_material_property(h["const3"](m, color, -400, 0), "", P.MP_BASE_COLOR)
-    MEL.connect_material_property(add, "", P.MP_OPACITY)
-    MEL.connect_material_property(h["const1"](m, rough, -400, 250), "", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.5, -400, 350), "", P.MP_SPECULAR)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
+    glanz = ("Glanz", h["scalar_param"](m, "Glanz", 1.0, -900, 400), "")
+    if beleuchtet:
+        h["setp"](m, "translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+        ins = [("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, 0), ""),
+               ("V", h["expr"](m, unreal.MaterialExpressionCameraVectorWS, -900, 150), ""), glanz]
+    else:
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        m.set_editor_property("two_sided", True)
+        uv = h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -1100, 0)
+        ins = []
+        for n, r in (("Q", True), ("L", False)):
+            ma = h["expr"](m, unreal.MaterialExpressionComponentMask, -900, 0 if r else 150)
+            for ch in ("r", "g", "b", "a"):
+                ma.set_editor_property(ch, ch == ("r" if r else "g"))
+            MEL.connect_material_expressions(uv, "", ma, "")
+            ins.append((n, ma, ""))
+        ins.append(glanz)
+    cu = deko._custom(h, m, code, name, ins, [("Opac", 1), ("Glow", 3)])
+    if beleuchtet:
+        MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+        MEL.connect_material_property(h["const1"](m, 0.05, -400, 350), "", P.MP_ROUGHNESS)
+        MEL.connect_material_property(h["const1"](m, 0.5, -400, 450), "", P.MP_SPECULAR)
+    MEL.connect_material_property(cu, "Opac", P.MP_OPACITY)
+    MEL.connect_material_property(cu, "Glow", P.MP_EMISSIVE_COLOR)
     return h["finish"](m)
 
 
@@ -96,8 +150,9 @@ def build(h):
     h["simple_material"]("M_Wiesenhalm", (0.16, 0.24, 0.05), 0.5, 0.4, subsurface=(0.35, 0.5, 0.12), instanced=False)
     h["simple_material"]("M_Watte", (0.86, 0.86, 0.84), 0.95, 0.15, subsurface=(0.85, 0.85, 0.82), instanced=False)
     h["simple_material"]("M_Watte_nass", (0.60, 0.62, 0.60), 0.45, 0.4, subsurface=(0.6, 0.62, 0.6), instanced=False)
-    glas_material(h, "M_Reagenzglas", (0.70, 0.78, 0.78), 0.5, 0.03, 0.04)
-    glas_material(h, "M_Glaswasser", (0.55, 0.70, 0.74), 0.3, 0.10, 0.02)
+    glas_material(h, "M_Reagenzglas", GLAS_HLSL)
+    glas_material(h, "M_Glaswasser", WASSER_HLSL)
+    glas_material(h, "M_Glasschatten", SCHATTEN_HLSL, beleuchtet=False)
     yield 5
 
     try:

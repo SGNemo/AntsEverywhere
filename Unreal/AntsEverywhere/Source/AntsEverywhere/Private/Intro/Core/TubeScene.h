@@ -21,6 +21,10 @@ namespace Intro
 	/// Formen im eigenen Raum des Glases: Achse = +x, oben = +y, geschlossenes Ende bei x = 0, Mitte der Achse im Ursprung.
 	void TubeGlassMesh(AntVis::MeshData& out);
 	void TubeWaterMesh(AntVis::MeshData& out);
+	/// Luftblase, die oben im Wasser schwimmt.
+	void TubeBubbleMesh(AntVis::MeshData& out);
+	/// Fläche auf dem Tisch für Schatten und Lichtlinie des Glases; uv = (cm nach hinten, cm längs)
+	void TubeShadowMesh(AntVis::MeshData& out);
 	/// which 0 = nasse Watte am Wasser, 1 = Stopfen
 	void TubeCottonMesh(AntVis::MeshData& out, int which);
 

@@ -254,6 +254,8 @@ WING_HLSL = r"""
 // Flügel der Geschlechtstiere: glasklar mit leichtem Graustich, Adern (VR) braun und deckend
 float3 c = lerp(float3(0.10, 0.10, 0.105), float3(0.05, 0.035, 0.02), VR);
 Opac = lerp(0.14, 0.8, VR);
+// D0 > 0: eine von vielen dünnen Lagen eines schlagenden Flügels (Schleier), D0 = Deckkraft der Lage
+if (D0 > 0.0) { c = lerp(float3(0.09, 0.085, 0.08), c, 0.5 * VR); Opac = D0 * (1.0 + 0.6 * VR); }
 if (X > 0.5) { c = float3(0.20, 0.20, 0.24); Opac = 0.25; }
 Glow = c * 0.05 * X;
 return c;

@@ -220,8 +220,18 @@ def fluegel():
     a = m.n("ShaderNodeMapRange")
     m.link(s.outputs[0], a.inputs[0])
     a.inputs[3].default_value, a.inputs[4].default_value = 0.10, 0.6
-    m.link(a.outputs[0], m.b.inputs["Alpha"])
-    m.b.inputs["Base Color"].default_value = (0.30, 0.24, 0.17, 1)
+    schl = m.n("ShaderNodeAttribute", attribute_type="OBJECT", attribute_name="d0").outputs["Fac"]   # Lage eines Schleiers
+    wahl, ab = m.n("ShaderNodeMix", data_type="FLOAT"), m.n("ShaderNodeMath", operation="GREATER_THAN")
+    m.link(schl, ab.inputs[0])
+    ab.inputs[1].default_value = 0.0
+    m.link(ab.outputs[0], wahl.inputs[0])
+    m.link(a.outputs[0], wahl.inputs[2])
+    m.link(schl, wahl.inputs[3])
+    m.link(wahl.outputs[0], m.b.inputs["Alpha"])
+    farbe = m.n("ShaderNodeMix", data_type="RGBA")
+    m.link(ab.outputs[0], farbe.inputs[0])
+    farbe.inputs[6].default_value, farbe.inputs[7].default_value = (0.30, 0.24, 0.17, 1), (0.09, 0.085, 0.08, 1)
+    m.link(farbe.outputs[2], m.b.inputs["Base Color"])
     m.b.inputs["Roughness"].default_value = 0.16
     return m.m
 
@@ -230,20 +240,59 @@ AMEISE = {0: panzer(), 1: simple("brut", (0.86, 0.80, 0.66), 0.4, Subsurface_Wei
           2: simple("honig", (0.95, 0.55, 0.12), 0.03, Transmission_Weight=0.9, IOR=1.48), 3: simple("korn", (0.10, 0.065, 0.04), 0.9), 4: fluegel()}
 
 
+def glas_mat(name, konst, hell):
+    """Glas, Wasser, Schatten: dieselbe Rechnung wie in Unreal (Texte aus ae_wiese.py), als OSL. hell = Maßstab der Helligkeit."""
+    import re
+    src = open(os.path.join(ROH, "..", "Content", "Python", "ae_wiese.py"), encoding="utf-8").read()
+    code = re.search(konst + r' = r"""(.*?)"""', src, re.S).group(1)
+    code = re.sub(r"\breturn (.*?);", r"vector Base = \1;", code).replace("float3(", "vector(").replace("float3 ", "vector ").replace("saturate(", "sat(").replace("lerp(", "mix(")
+    if konst == "SCHATTEN_HLSL":
+        kopf = "float Q = UVW[0]; float L = UVW[1];"
+    else:                            # Blender (x rechts, y hinten, z oben) -> Unreal (X hinten, Y rechts, Z oben)
+        kopf = "normal Nb = N; vector V = vector(I[1], I[0], I[2]); vector Nu = vector(Nb[1], Nb[0], Nb[2]);"
+        code = re.sub(r"\bN\b", "Nu", code)
+    osl = """float sat(float x) { return clamp(x, 0.0, 1.0); }
+shader %s(vector UVW = 0, float Glanz = 1.0, float Hell = 1.0, output closure color C = 0) {
+float Opac = 0; vector Glow = 0;
+%s
+%s
+C = color(Glow[0], Glow[1], Glow[2]) * Hell * emission() + color(Base[0], Base[1], Base[2]) * diffuse(N) + (1.0 - Opac) * transparent();
+%s
+}""" % (name, kopf, code, "" if konst == "SCHATTEN_HLSL" else "C += 0.04 * microfacet(\"ggx\", N, 0.05, 1.5, 0);")
+    # bpy aus pip bringt oslquery nicht mit: selbst übersetzen und die Ein- und Ausgänge von Hand anlegen
+    from cycles.osl import update_internal_script
+    if konst != "SCHATTEN_HLSL":     # in Unreal einseitig
+        osl = osl[:-1] + "if (backfacing()) C = transparent();\n}"
+    t = bpy.data.texts.new(name + ".osl")
+    t.write(osl)
+    m = Mat(name)
+    s = m.n("ShaderNodeScript", mode="INTERNAL")
+    s.script = t
+    ok, _, code, pruef = update_internal_script(lambda art, text: print("OSL", name, art, text), t)
+    if not ok:
+        raise RuntimeError("OSL nicht übersetzt: " + name)
+    s.bytecode, s.bytecode_hash = code, pruef
+    for art, n in (("NodeSocketVector", "UVW"), ("NodeSocketFloat", "Glanz"), ("NodeSocketFloat", "Hell")):
+        s.inputs.new(type=art, name=n, identifier=n)
+    s.outputs.new(type="NodeSocketShader", name="C", identifier="C")
+    s.inputs["Glanz"].default_value = 1.0
+    s.inputs["Hell"].default_value = hell
+    m.link(m.n("ShaderNodeUVMap").outputs[0], s.inputs["UVW"])
+    m.link(s.outputs[0], next(n for n in m.t.nodes if n.type == "OUTPUT_MATERIAL").inputs[0])
+    return m.m
+
+
 def glas_teile(base):
-    g = Mat("glas")
-    out = next(n for n in g.t.nodes if n.type == "OUTPUT_MATERIAL")
-    fr, gl, tp, mx = g.n("ShaderNodeLayerWeight"), g.n("ShaderNodeBsdfGlossy"), g.n("ShaderNodeBsdfTransparent"), g.n("ShaderNodeMixShader")
-    gl.inputs[1].default_value = 0.02
-    tp.inputs[0].default_value = (0.97, 0.99, 0.985, 1)
-    fr.inputs[0].default_value = 0.18
-    g.link(fr.outputs[0], mx.inputs[0])
-    g.link(tp.outputs[0], mx.inputs[1])
-    g.link(gl.outputs[0], mx.inputs[2])
-    g.link(mx.outputs[0], out.inputs[0])
+    sc.render.engine = "CYCLES"
+    sc.cycles.shading_system = True
+    hell = 0.4 if GLAS else 1.0      # weiße Fläche: Unreal 7 lx / pi = 2,2, hier 0,9 (Holztisch); Wiese etwa gleich
+    g = glas_mat("glas", "GLAS_HLSL", hell)
+    klar = [("wasser", glas_mat("wasser", "WASSER_HLSL", hell)), ("blase", g), ("glas", g)]
+    if GLAS:
+        klar.append(("schatten", glas_mat("schatten", "SCHATTEN_HLSL", hell)))
+    for n, m in klar:
+        add(mesh(n, n + ".bin", m), base).visible_shadow = False      # wie in Unreal: Glas wirft keinen Schatten
     watte = simple("watte", (0.86, 0.86, 0.84), 1.0, Subsurface_Weight=0.4, Sheen_Weight=0.6)
-    add(mesh("glas", "glas.bin", g.m), base)
-    add(mesh("wasser", "wasser.bin", simple("wasser", (0.96, 0.99, 1.0), 0.0, Transmission_Weight=1.0, IOR=1.33)), base)
     add(mesh("watte0", "watte0.bin", simple("nass", (0.62, 0.64, 0.62), 0.55, Subsurface_Weight=0.4)), base)
     if GLAS:
         add(mesh("watte1", "watte1.bin", watte), base)
@@ -371,7 +420,19 @@ for path in BILDER:
         m = Matrix((sd * q[10], fwd * q[12], up * q[11])).transposed().to_4x4()
         m.translation = B(q[1:4])
         objs.append(add(teile[k], m))
+        objs[-1]["d0"] = float(q[13])
     c = F["cam"]
+    if F.get("fill", 0) > 0:         # Aufheller neben der Kamera wie AAntIntro::TickFilm (weiße Fläche: lx / pi)
+        P_, Z_ = B(c[:3]), B(c[3:])
+        d = (Z_ - P_).normalized()
+        ziel = P_ + d * F["focus"]
+        li = bpy.data.lights.new("aufheller", "POINT")
+        lo = bpy.data.objects.new("aufheller", li)
+        lo.location = P_ - d * 2 + d.cross(Vector((0, 0, 1))).normalized() * 3 + Vector((0, 0, 2.5))
+        li.shadow_soft_size = 1.5
+        li.energy = 1.6 * F["fill"] / math.pi * 4 * math.pi ** 2 * (lo.location - ziel).length_squared   # Sonne hier 16 statt 9 lx
+        sc.collection.objects.link(lo)
+        objs.append(lo)
     co.location = B(c[:3])
     co.rotation_euler = (B(c[3:]) - B(c[:3])).to_track_quat("-Z", "Y").to_euler()
     cam.angle = math.radians(F["fov"])
