@@ -30,6 +30,7 @@ namespace
 
 int HabitatCheck(SoilSettings& soil, AntSettings& ants, MotionSettings& motion, uint seed)
 {
+    ants.habitat.beetlePerDay = 0.0f; // hier zählt nur das Wachstum der Läuse, den Käfer prüft antsim kaefer
     SimWorld w;
     w.Init(&soil, &ants, seed, &motion);
     Habitat& h = w.Habitat;

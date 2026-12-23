@@ -38,7 +38,8 @@ namespace AntSim
         static constexpr int Aphids = 8;     // Blattlauspflanze: > 0 besetzen, <= 0 alle Läuse entfernen
         static constexpr int Light = 9;      // HabitatLight
         static constexpr int Endless = 10;   // Vorräte gehen nie aus: 1 an, 0 aus
-        static constexpr int Count = 11;
+        static constexpr int Beetle = 11;    // Marienkäfer: > 0 einen anfliegen lassen, <= 0 verscheuchen
+        static constexpr int Count = 12;
     };
 
     struct HabitatLight
@@ -148,6 +149,60 @@ namespace AntSim
         byte init = 0;
     };
 
+    struct BeetleState
+    {
+        static constexpr byte Away = 0;   // keiner da
+        static constexpr byte FlyIn = 1;  // fliegt an
+        static constexpr byte Walk = 2;   // läuft am Stängel, sucht Läuse
+        static constexpr byte Eat = 3;    // frisst Laus prey (eaten 0..1)
+        static constexpr byte Duck = 4;   // wird angegriffen: an den Stängel gedrückt, Beine und Fühler unter dem Panzer
+        static constexpr byte Flee = 5;   // läuft den Stängel hinauf
+        static constexpr byte FlyOff = 6; // öffnet die Deckflügel (time < OpenTime) und fliegt weg
+    };
+
+    /// Der Marienkäfer an der Läusepflanze (Coccinella septempunctata, 7 mm), höchstens einer (HabitatBeetle.cpp).
+    /// Er frisst Läuse, tut den Ameisen nichts und gilt nicht als Fremde.
+    struct Beetle
+    {
+        static constexpr float Half = 3.5f;      // halbe Länge (Zellen)
+        static constexpr float OpenTime = 0.7f;  // s, bis die Flügel zum Abflug offen sind (Annahme)
+        byte state = BeetleState::Away;
+        float3 pos;            // Fußpunkt unter der Körpermitte (Zellen, ganze Zahl = Zellmitte)
+        float3 fwd, up;        // Kopfrichtung und Rücken
+        float ang = 0, h = 0;  // Platz am Stängel wie bei Aphid
+        float turn = 0;        // Kopf gegen "nach oben" gedreht (rad, + = zu größerem ang)
+        float time = 0;        // s in diesem Zustand
+        float stay = 0;        // s, die er noch bleibt
+        float bout = 0;        // s Angriff, nach denen er flieht
+        float contact = 0;     // s, die er schon gebissen wurde
+        float calm = 0;        // s seit dem letzten Biss
+        float search = 0;      // s ohne Laus
+        float eatTime = 0;
+        float eaten = 0;       // 0..1 von der Laus prey weg
+        float wings = 0;       // 0 zu, 1 offen und in der Luft
+        float pause = 0;       // s, die er stehen bleibt
+        float wobble = 0;
+        int prey = -1;         // Laus, auf die er zuläuft oder die er frisst
+        int attackers = 0;     // Ameisen, die gerade beißen oder spritzen
+        float3 from, to, v0, v1; // Flugbahn
+        float flight = 1;      // Flugdauer (s)
+        bool OnPlant() const { return state >= BeetleState::Walk && (state < BeetleState::FlyOff || time < OpenTime); }
+        bool There() const { return state != BeetleState::Away; }
+    };
+
+    /// Der Käfer, wie man ihn sieht (cm, Sim-Achsen, weich zwischen den Ticks). Rechnet PoseInsects.
+    struct BeetleBody
+    {
+        float3 feet, fwd, up;  // feet = Fußpunkt unter der Mitte, up = Rücken
+        float walked = 0;      // cm Weg am Stängel (Beintakt)
+        float speed = 0;       // cm/s
+        float wings = 0;       // 0..1 Deckflügel offen
+        float fly = 0;         // 0..1 in der Luft (Hautflügel schlagen)
+        float duck = 0;        // 0..1 geduckt
+        float eat = 0;         // 0..1 Kopf an der Laus
+        byte init = 0;         // 0 = keiner da
+    };
+
     /// Eine Säule eines festen Deko-Teils: Lage zur Mitte, erste feste und erste freie Zelle relativ zur Bodenhöhe.
     struct DecoColumn { signed char dx, dz, lo, hi; };
 
@@ -187,7 +242,11 @@ namespace AntSim
         static constexpr int PreyEscapes = 14; // hat sich wieder losgerissen
         static constexpr int PreyKills = 15;
         static constexpr int SandWiped = 16;  // dabei entfernter Sand in Viertel-Ladungen (fehlt sonst in der Sandbilanz)
-        static constexpr int Count = 17;
+        static constexpr int BeetleVisits = 17;    // Marienkäfer, die an der Pflanze gelandet sind
+        static constexpr int BeetleAttacked = 18;  // ... davon von Ameisen gebissen
+        static constexpr int BeetleAte = 19;       // Läuse, die Marienkäfer gefressen haben
+        static constexpr int BeetleContact = 20;   // s, in denen einer gebissen oder bespritzt wurde
+        static constexpr int Count = 21;
     };
 
     class ANTSIM_API Habitat
@@ -205,6 +264,8 @@ namespace AntSim
         NativeArray<Aphid> Aphids;
         NativeArray<Prey> PreyItems;
         NativeArray<InsectBody> Insects;      // zu PreyItems, nur Darstellung
+        Beetle Ladybird;                      // Marienkäfer an der Pflanze
+        BeetleBody LadybirdBody;              // ... nur Darstellung
         float InsectTime = 0;                 // s Anzeigezeit (kleine Bewegungen)
         float PreyWanted = 1.0f;              // 0..1 Eiweißhunger der Kolonie (setzt Foraging)
         std::vector<DecoItem> Deco;           // Steine, Rinden und Zweige (decoOn), fest gesetzt
@@ -348,6 +409,16 @@ namespace AntSim
         bool PreyClear(float x, float z, float half) const;
         float PreyGround(float x, float z) const;
         void GuardAphids(SimWorld& w);
+        Random beetleRng;                     // eigene Zufallszahlen: ohne Käfer ändert sich sonst nichts
+        float beetleGap = 0;                  // s bis frühestens der nächste kommt
+        void ComeBeetle();
+        void LeaveBeetle();
+        void VisitBeetle(float dt, double days);  // einmal je s: kommt einer?
+        void MoveBeetle(SimWorld& w, float dt);
+        void MeetBeetle(SimWorld& w, float dt);   // Ameisen am Käfer
+        void SeatBeetle(float3& pos, float3& fwd, float3& up) const;
+        bool BeetleMayEat() const { return !endless || AphidCount() > Settings->aphidMin; }
+        void PoseBeetle(float dt);
         float LarvaBrake() const;
         void Restock(float dt, double days);
         void Wipe(SoilSystem* soil);
