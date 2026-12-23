@@ -135,6 +135,20 @@ namespace AntSim
         return (float)(math::hash(uint2((uint)i ^ 0x0a17u, (uint)(time / 30.0f))) % 1000u) >= 1000.0f * enter;
     }
 
+    /// Enger Durchgang draußen: links und rechts steigt es binnen 6 mm wandhoch an.
+    bool AntDecideJob::InPassage(int3 c) const
+    {
+        auto wall = [&](int dx, int dz) {
+            for (int k = 1; k <= 6; k++)
+            {
+                int3 q = int3(c.x + dx * k, c.y, c.z + dz * k);
+                if (!grid.InBounds(q) || heightMap[grid.Column(q)] > c.y + 3) return true;
+            }
+            return false;
+        };
+        return (wall(1, 0) && wall(-1, 0)) || (wall(0, 1) && wall(0, -1));
+    }
+
     float AntDecideJob::CropFill(int i, const Ant& a)
     {
         if (foodOn == 0 || i >= food.Length()) return 0.0f;
@@ -392,9 +406,11 @@ namespace AntSim
             }
         }
         bool waits = !flee && a.state == AntState::Rest && WaitsOutside(a, self, c);
+        bool passage = false; // steht wartend in einem engen Durchgang
         if (waits)
         {
-            if (restLoad[crowdGrid.Index(c)] <= 1.0f && math::length(float2((c - doors.Near(grid, c)).xz())) >= (float)ts.foragerDoor) { a.stepLength = p.restPause; return; }
+            passage = InPassage(c);
+            if (!passage && (forage.on == 0 || forage.SmellAt(float3(c)) <= ts.waitTrail) && restLoad[crowdGrid.Index(c)] <= 1.0f && math::length(float2((c - doors.Near(grid, c)).xz())) >= (float)ts.foragerDoor) { a.stepLength = p.restPause; return; }
             awake = true;
         }
         int dHere = field[ci];
@@ -605,9 +621,16 @@ namespace AntSim
             }
             else if (mode == ModeRest || mode == ModeBrood)
             {
-                if (waits) e -= 2.0f * p.homeBias * math::dot(dir, toNest) + math::min(2.0f, restLoad[crowdGrid.Index(math::clamp(c + d * 4, int3(0, 0, 0), grid.size - 1))]); // Nest voll: vor dem Eingang verteilen
+                if (waits && passage) e += 2.0f * p.homeBias * math::dot(dir, toNest); // nicht im Durchgang warten: zurück auf den freien Platz
+                else if (waits) e -= 2.0f * p.homeBias * math::dot(dir, toNest) + math::min(2.0f, restLoad[crowdGrid.Index(math::clamp(c + d * 4, int3(0, 0, 0), grid.size - 1))]); // Nest voll: vor dem Eingang verteilen
                 else if (atSurface) e += 2.0f * p.homeBias * math::dot(dir, toNest); // nach Hause
                 else if (!known) e += -0.5f * dy;                                 // Weg unbekannt: nicht absteigen
+                if (waits)
+                {
+                    // Neben die Spur setzen, nicht darauf, und nicht in einen engen Durchgang hinein
+                    if (forage.on != 0 && !passage) { float t = forage.SmellAt(float3(c) + dir * 5.0f); e -= 3.0f * t / (t + ts.waitTrail); }
+                    if (!passage && InPassage(math::clamp(c + d * 3, int3(0, 0, 0), grid.size - 1))) w *= 0.05f;
+                }
                 if (offHeap) e += ts.heapPull * math::dot(dir, toHeap);
                 e += math::dot(dir, toHome);
                 // Wo schon viel zu viele sind, drängt keine Ruhende mehr hinein

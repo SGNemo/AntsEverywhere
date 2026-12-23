@@ -688,7 +688,8 @@ namespace AntSim
             if (a.state == AntState::Unborn) continue;
             AntBio& me = w.Bio[i];
             bool outside = walk.grid.InBounds(a.cell) && walk.AtSurface(a.cell);
-            if (outside) me.spores = math::saturate(me.spores + s.sporeOutside * sec); // Sammlerinnen fangen sich Keime draußen ein
+            // Sammlerinnen fangen sich unterwegs Keime ein (Stroeymeyt 2018); wer vor dem vollen Nest nur wartet, sammelt nichts
+            if (outside && a.state != AntState::Rest) me.spores = math::saturate(me.spores + s.sporeOutside * sec);
             if (me.spores < 1e-5f) me.spores = 0.0f;
             Sick[i] = Sick[i] < 1e-3f ? 0.0f : Sick[i] * forget;
             if (me.spores > s.sickLoad) Sick[i] += (1.0f - Sick[i]) * 0.05f * sec; // die eigene Last riecht sie auch

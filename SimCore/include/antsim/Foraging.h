@@ -69,6 +69,7 @@ namespace AntSim
         byte ev = 0;            // Ereignisse seit dem letzten Tick (Ev*), zählt Foraging::ScheduleTick
         byte want = 0;          // was sie sucht (ForageSource::Sugar ...)
         byte noProtein = 0;     // lässt auf diesem Gang Eiweiß liegen
+        byte onTrail = 0;       // steht beim Suchen auf einer Spur, auf die sie schon geachtet hat
         byte lost = 0;          // so oft hintereinander keine Spur gerochen
         byte pushed = 0;        // gerade von einer Entgegenkommenden abgedrängt: an der Gabel nimmt sie den anderen Ast (Schritte, so lange gilt es)
         byte spurned = 0;       // Zuckerstelle, die sie auf diesem Gang als zu fade abgelehnt hat (Eintrag + 1, 0 = keine)
