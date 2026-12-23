@@ -923,14 +923,7 @@ namespace AntSim
             front = math::exp(-p.deepFocus * math::saturate(6.0f * deepen) * math::max(0.0f, above) / 10.0f);
         }
 
-        // Kammern warten, bis der Schacht tiefer ist; solange er noch gar nicht begonnen ist, wird in der Kammer normal gegraben
-        float chamberWait = p.deepFirst * math::saturate(6.0f * deepen);
-        if (nearCount > 0 && chamberWait > 0.0f && chambers[0].w > 0.0f)
-        {
-            const float4 ch = chambers[0];
-            const float ground = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y + shapes[0].y;
-            if ((float)maxDepth <= ground + 3.0f / (grid.cell * 10.0f)) chamberWait = 0.0f;
-        }
+        const float chamberWait = p.deepFirst * math::saturate(6.0f * deepen); // Kammern warten, bis der Schacht tiefer ist
 
         for (int dz = -1; dz <= 1; dz++)
         for (int dy = -1; dy <= 1; dy++)

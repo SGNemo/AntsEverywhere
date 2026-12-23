@@ -259,7 +259,7 @@ namespace
         long long next = 0;
         // Eingeschlossene (kein Weg nach draußen): Anteil über die Zeit und längste Dauer je Ameise
         double buildShare = 0, digShare = 0; int depth7 = 0;
-        double trapSum = 0, trapMax = 0, trapN = 0, trapLong = 0;
+        double trapSum = 0, trapMax = 0, trapN = 0, trapLong = 0, waitSum = 0, outSum = 0, overSum = 0, placeSum = 0;
         std::vector<double> trapFor(w.Ants.Ants.Length(), 0.0);
         for (long long done = 0; done < total;)
         {
@@ -285,6 +285,7 @@ namespace
             }
             double day = w.Clock.day;
             if (day <= 7.0) depth7 = w.Ants.Stats[AntStat::MaxDepth];
+            waitSum += w.Ants.Stats[AntStat::RestWaiting]; outSum += w.Ants.Stats[AntStat::Outside]; overSum += w.Ants.Stats[AntStat::RestOver]; placeSum += w.Ants.Stats[AntStat::RestPlaces];
             trapSum += inTrap; trapN++; trapMax = std::max(trapMax, (double)inTrap);
             if (done >= next)
             {
@@ -378,6 +379,9 @@ namespace
             }
             std::printf("Bauten über der Oberfläche: %d Zellen, bis %.0f mm hoch, %d Dachzellen über %d Spalten, %d Säulen (Abstand im Mittel %.0f mm)\n", built, high * cellMm, roofs, tops, (int)pillars.size(), gap);
         }
+        if (trapN > 0)
+            std::printf("Ruheplätze im Mittel: %.0f frei, %.0f Ruhende ohne Platz, davon warten %.0f draußen; draußen sind insgesamt %.0f\n",
+                        placeSum / trapN, overSum / trapN, waitSum / trapN, outSum / trapN);
         std::printf("Eingeschlossen (über 1 min ohne Weg hinaus): im Mittel %.1f, höchstens %.0f, am Ende %d, längste Dauer %.0f min\n",
                     trapN > 0 ? trapSum / trapN : 0.0, trapMax, w.Ants.Stats[AntStat::Trapped], trapLong / 60.0);
         if (w.Habitat.On)
