@@ -26,6 +26,7 @@ namespace AntVis
         {
             Inst i;
             i.pos = pos; i.fwd = fwd; i.up = up; i.scale = scale; i.data = data;
+            i.key = ((uint64_t)f.owner << 16) | (uint64_t)(f.ownerSub++ & 0xFFFFu); // Bewegungsvektoren in Unreal
             f.list[(int)p].push_back(i);
         }
 
@@ -335,6 +336,7 @@ namespace AntVis
 
     void AddInsect(PoseFrame& out, const InsectLook& a)
     {
+        out.Own(0x60000000u + a.id);
         const float size = 0.94f + 0.12f * IP_Hash(a.id, 2u);
         if (a.kind == PreyKind::Mealworm) { if (a.spine) IP_Worm(out, a); }
         else if (a.kind == PreyKind::Cricket) IP_Cricket(out, a, InsectLength(a.kind) * size * m::max(0.6f, std::cbrt(m::saturate(a.left))));
