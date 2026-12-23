@@ -930,14 +930,34 @@ namespace AntSim
     }
 
     /// Jeden Tick: Wer hat sich draußen bewegt? Marken legen, Begegnungen zählen, Heimkehr erkennen.
+    void Foraging::Collect(const SimWorld& w)
+    {
+        const NativeArray<Ant>& ants = w.Ants.Ants;
+        trackList.clear();
+        collected = w.Ants.Settings->foraging.foragingOn && Minds.IsCreated() && Minds.Length() == ants.Length();
+        if (!collected || w.Tick % 20 == 1) return;
+        for (int i = 1; i < ants.Length(); i++)
+        {
+            const Ant& a = ants[i];
+            if (a.state == AntState::Unborn) continue;
+            const ForagerMind& m = Minds[i];
+            // Bei allen anderen ändert Track nichts
+            if (a.state == AntState::Forage || m.desire == 0.0f || m.ev != 0 || m.out != 0 || m.block >= 0 || math::any(a.cell != m.last)) trackList.push_back(i);
+        }
+    }
+
     void Foraging::Track(SimWorld& w)
     {
         const ForagingSettings& s = w.Ants.Settings->foraging;
         const GridInfo& g = w.Soil.Grid;
         const NativeArray<Ant>& ants = w.Ants.Ants;
         int outside = 0;
-        for (int i = 1; i < ants.Length(); i++)
+        // Social fasst alle Tiere an, dann gilt die Liste nicht
+        const bool listed = collected && w.Tick % 20 != 1;
+        const int count = listed ? (int)trackList.size() : ants.Length() - 1;
+        for (int at = 0; at < count; at++)
         {
+            const int i = listed ? trackList[(size_t)at] : at + 1;
             const Ant& a = ants[i];
             if (a.state == AntState::Unborn) continue;
             ForagerMind& m = Minds[i];
@@ -1027,6 +1047,7 @@ namespace AntSim
             m.last = a.cell;
         }
         Stats[ForageStat::Outside] = outside;
+        collected = false;
     }
 
     void Foraging::ScheduleTick(SimWorld& w, float tickSeconds)

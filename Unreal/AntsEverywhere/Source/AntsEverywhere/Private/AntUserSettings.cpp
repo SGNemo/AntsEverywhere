@@ -33,6 +33,35 @@ namespace
 		const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name);
 		return V ? V->GetFloat() : 0.f;
 	}
+
+	/// Teures, das in DefaultEngine.ini fest eingeschaltet ist: Unreals eigene Stufen fassen es deshalb nicht an.
+	/// Sparsame Stufen überschreiben es hier; sonst gilt wieder der gemerkte Wert, "Sehr hoch" bleibt also unberührt.
+	struct FAntSparWert
+	{
+		const TCHAR* Name;
+		float Before = 0.f;
+		bool bTaken = false;
+
+		void Save(bool bSparen, float Value)
+		{
+			if (!bSparen) { Restore(); return; }
+			if (!bTaken)
+			{
+				if (!IConsoleManager::Get().FindConsoleVariable(Name)) { UE_LOG(LogAntSettings, Warning, TEXT("Konsolenvariable %s gibt es nicht"), Name); return; }
+				Before = AntGetCVar(Name);
+				bTaken = true;
+			}
+			if (!FMath::IsNearlyEqual(AntGetCVar(Name), Value)) AntSetCVar(Name, Value);
+		}
+		void Restore()
+		{
+			if (bTaken) AntSetCVar(Name, Before);
+			bTaken = false;
+		}
+	};
+	FAntSparWert GSparKanten{ TEXT("r.AntiAliasingMethod") };
+	FAntSparWert GSparDreiecke{ TEXT("r.Nanite.MaxPixelsPerEdge") };
+	FAntSparWert GSparStrahlen{ TEXT("r.RayTracing.Enable") };
 }
 
 UAntUserSettings* UAntUserSettings::Get()
@@ -183,6 +212,9 @@ void UAntUserSettings::RestoreEditor()
 	AntSetCVar(TEXT("t.MaxFPS"), EditorMaxFps);
 	AntSetCVar(TEXT("r.VSync"), (float)EditorVSync);
 	AntSetCVar(TEXT("r.MegaLights.Allowed"), EditorMegaLights);
+	GSparKanten.Restore();
+	GSparDreiecke.Restore();
+	GSparStrahlen.Restore();
 }
 
 void UAntUserSettings::FillEngine()
@@ -209,6 +241,13 @@ void UAntUserSettings::ApplyRest()
 	ApplyNonResolutionSettings();
 	// MegaLights rechnet Schatten mit Strahlen; bei nur drei Lampen sind normale Schattenkarten für schwache Karten leichter
 	AntSetCVar(TEXT("r.MegaLights.Allowed"), Level(EAntGrafik::Schatten) >= 2 ? 1.f : 0.f);
+	// 2 = einfache zeitliche Glättung statt TSR, das auf schwachen Karten mehrere ms je Bild kostet
+	GSparKanten.Save(Level(EAntGrafik::Kanten) == 0, 2.f);
+	// Nanite (Deko, Möbel): Dreiecke dürfen am Bildschirm größer werden
+	const int32 Effekte = Level(EAntGrafik::Effekte);
+	GSparDreiecke.Save(Effekte <= 1, Effekte == 0 ? 2.f : 1.5f);
+	// Ohne Lumen und MegaLights braucht niemand die Strahlen-Szene; sonst baut Unreal sie trotzdem jedes Bild neu
+	GSparStrahlen.Save(Level(EAntGrafik::Licht) == 0 && Level(EAntGrafik::Schatten) < 2, 0.f);
 }
 
 void UAntUserSettings::ApplyWorld(UWorld* World) const
@@ -221,6 +260,9 @@ void UAntUserSettings::ApplyWorld(UWorld* World) const
 	{
 		FPostProcessSettings& S = It->Settings;
 		if (!S.bOverride_LumenFinalGatherQuality) continue; // nicht unser Volumen
+		// Die Szene verlangt Lumen ausdrücklich; bei Niedrig muss es auch hier aus sein
+		S.DynamicGlobalIlluminationMethod = Licht == 0 ? EDynamicGlobalIlluminationMethod::None : EDynamicGlobalIlluminationMethod::Lumen;
+		S.ReflectionMethod = Licht == 0 ? EReflectionMethod::None : EReflectionMethod::Lumen;
 		S.LumenSceneLightingQuality = Quality[Licht];
 		S.LumenSceneDetail = Quality[Licht];
 		S.LumenFinalGatherQuality = Quality[Licht];
@@ -230,7 +272,13 @@ void UAntUserSettings::ApplyWorld(UWorld* World) const
 	for (TActorIterator<AAntTerrarium> It(World); It; ++It)
 	{
 		It->SimBudgetMs = FMath::Clamp(SimBudget, 4.f, 40.f);
-		if (UAntCreaturesComponent* C = It->GetCreatures()) C->MaxDetailed = FMath::Clamp(LegAnts, 0, 1000);
+		if (UAntCreaturesComponent* C = It->GetCreatures())
+		{
+			C->MaxDetailed = FMath::Clamp(LegAnts, 0, 1000);
+			// Ab hier (cm) die ganz einfache Ameise ohne Schatten; 2000 Ameisen in der mittleren Form sind fast 8 Mio. Dreiecke
+			static const float Far[NumLevels] = { 35.f, 45.f, 60.f, 60.f };
+			C->FarDistance = Far[Level(EAntGrafik::Effekte)];
+		}
 	}
 }
 
@@ -253,6 +301,8 @@ FString UAntUserSettings::EngineState()
 		TEXT("sg.GlobalIlluminationQuality"), TEXT("sg.ReflectionQuality"), TEXT("sg.ShadowQuality"), TEXT("sg.TextureQuality"),
 		TEXT("sg.AntiAliasingQuality"), TEXT("sg.PostProcessQuality"), TEXT("sg.EffectsQuality"), TEXT("sg.ShadingQuality"), TEXT("sg.ResolutionQuality"),
 		TEXT("r.ScreenPercentage"), TEXT("r.Lumen.DiffuseIndirect.Allow"), TEXT("r.Lumen.Reflections.Allow"), TEXT("r.MegaLights.Allowed"),
+		TEXT("r.AntiAliasingMethod"), TEXT("r.Nanite.MaxPixelsPerEdge"), TEXT("r.RayTracing.Enable"),
+		TEXT("r.Shadow.Virtual.SMRT.RayCountLocal"), TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"), TEXT("r.VolumetricFog"),
 	};
 	FString Out;
 	for (const TCHAR* Name : Names)

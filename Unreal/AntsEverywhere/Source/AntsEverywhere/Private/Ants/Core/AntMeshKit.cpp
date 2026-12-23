@@ -533,20 +533,37 @@ namespace AntVis
             }
     }
 
+    /// Ei: länglich, ein Ende stumpfer, ganz leicht gebogen (Länge 1, z -0,5 … 0,5)
+    static void MK_EggShape(MeshData& md, int detail)
+    {
+        MK_Grid(md, detail == 0 ? 16 : 8, detail == 0 ? 20 : 10,
+            [&](float t, float a)
+            {
+                const float z = -0.5f + t; // MK_Grid legt die Ringe schon zu den Polen hin enger
+                const float r = 0.30f * std::pow(m::max(0.0f, 1.0f - 4.0f * z * z), 0.47f) * (1.0f + 0.16f * z);
+                return float3(r * std::cos(a), r * std::sin(a) * 0.97f + 0.03f * (1.0f - 4.0f * z * z), z);
+            },
+            [&](float, float, float3) { return MK_Mask(0, 0, 0, 0); });
+    }
+
     static void MK_CocoonShape(MeshData& md, int detail)
     {
         // Länge 1 (z −0,5 … 0,5), Durchmesser ~0,38, Seidenhülle leicht unregelmäßig; Kotfleck hinten (z < 0).
-        const int rings = detail == 0 ? 36 : 12, segs = detail == 0 ? 28 : 10;
+        const int rings = detail == 0 ? 36 : 12, segs = detail == 0 ? 32 : 10;
         MK_Grid(md, rings, segs,
             [&](float t, float a)
             {
-                float z = -0.5f + t;
-                float prof = std::sqrt(m::max(0.0f, 1.0f - std::pow(std::fabs(2.0f * z), 2.4f)));
-                float r = 0.19f * prof * (1.0f + 0.04f * (t - 0.5f));
-                float bump = 1.0f + 0.010f * std::sin(a * 5.0f + t * 17.0f) * std::sin(t * 23.0f + a * 3.0f); // Seide: nur leicht uneben
-                return float3(r * bump * std::cos(a), r * bump * std::sin(a) * 0.96f, z);
+                const float z = -0.5f + t; // MK_Grid legt die Ringe schon zu den Polen hin enger
+                const float prof = std::sqrt(m::max(0.0f, 1.0f - std::pow(std::fabs(2.0f * z), 2.25f)));
+                const float r = 0.19f * prof * (1.0f + 0.10f * z); // Kopfende etwas dicker
+                // dünne Hülle: sie liegt nicht prall an, sondern hat flache Dellen und ein paar Längsfalten
+                const float mid = 1.0f - 4.0f * z * z;
+                const float bump = 1.0f + 0.016f * std::sin(a * 2.0f + z * 5.0f + 0.7f) * mid + 0.007f * std::sin(a * 7.0f + z * 6.0f) * std::sin(z * 9.0f + a) * mid
+                    + 0.004f * std::sin(a * 13.0f - z * 11.0f) * mid;
+                return float3(r * bump * std::cos(a), r * bump * std::sin(a) * 0.95f + 0.012f * mid, z);
             },
-            [&](float t, float a, float3) { float spot = MK_Smooth(0.1f, 0.03f, t) * (0.6f + 0.4f * std::cos(a * 2.0f + 1.0f)); return MK_Mask(spot, 0, 0, 0); });
+            // Kotfleck (Mekonium): schwarzer Punkt innen am Hinterende, Rand unregelmäßig
+            [&](float, float a, float3 p) { return MK_Mask(MK_Smooth(-0.480f, -0.489f, p.z + 0.004f * std::sin(a * 3.0f + 1.0f)), 0, 0, 0); });
     }
 
     static void MK_HoneyShape(MeshData& md, int detail)
@@ -1228,7 +1245,7 @@ namespace AntVis
             case Part::FarStand: return MK_WholeAnt(2, 1);
             case Part::Corpse: return MK_WholeAnt(3, 0); // wenige Tiere, oft nah zu sehen: feine Teile
             case Part::Tiny: md = MK_WholeAnt(2, 2); break;
-            case Part::Egg: MK_Ellipsoid(md, float3(0.0f), float3(0.36f, 0.34f, 0.5f), detail == 0 ? 16 : 8, detail == 0 ? 20 : 10, MK_Mask(0, 0, 0, 0)); break;
+            case Part::Egg: MK_EggShape(md, detail); break;
             case Part::Larva: MK_LarvaShape(md, detail); break;
             case Part::Cocoon: MK_CocoonShape(md, detail); break;
             case Part::Honey: MK_HoneyShape(md, detail); break;

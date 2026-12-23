@@ -141,6 +141,7 @@ namespace AntSim
         // (in C# privat)
         int soilTop = 0;
         NativeArray<AntIntent> intents; // [nicht speichern]
+        std::vector<AntNote> notes;     // [nicht speichern] zwischen Entscheiden und Anwenden
         NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueFree, queueLen;
         AntParams p{};
         GridInfo grid{};

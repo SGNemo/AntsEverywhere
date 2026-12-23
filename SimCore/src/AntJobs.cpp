@@ -1276,6 +1276,29 @@ namespace AntSim
         if (atTip) stats[AntStat::TipChambers] = stats[AntStat::TipChambers] + 1;
     }
 
+    void AntDecideNoteJob::Execute(int i)
+    {
+        decide.Execute(i);
+        const Ant& a = decide.ants[i];
+        AntNote note;
+        if (a.state != AntState::Unborn)
+        {
+            const AntIntent& it = decide.intents[i];
+            note.flags = AntNote::Alive;
+            if (foodOn != 0 && a.state != AntState::Queen)
+            {
+                note.reserve = decide.food[i].reserve;
+                note.flags |= AntNote::Fed;
+                if (a.state == AntState::Forage && a.age < foragerAge) note.flags |= AntNote::Recruit;
+                if (a.foodKnown != 0) note.flags |= AntNote::Knows;
+            }
+            const bool trail = it.moved == 1 && (a.state == AntState::Carry || (forageOn == 0 && a.state == AntState::Forage && a.foodTrip == 1));
+            if (it.action != AntIntent::None || a.foodTrip == 2 || trail || a.state == AntState::CorpseCarry || a.state == AntState::BroodCarry || !soil.IsAir(a.cell))
+                note.flags |= AntNote::Work;
+        }
+        notes[i] = note;
+    }
+
     void AntApplyJob::Execute()
     {
         float excite = recruit[0] * math::exp(-dt / math::max(1.0f, p.recruitTime));
@@ -1297,8 +1320,23 @@ namespace AntSim
                 if (v != 0.0f) foodTrail[k] = v * f < 0.01f ? 0.0f : v * f;
             }
         }
+        bool filled = false; // hat in diesem Tick schon jemand abgelegt? Dann kann eine verschüttet sein, die beim Notieren noch frei stand
         for (int i = 0; i < ants.Length(); i++)
         {
+            if (notes != nullptr)
+            {
+                const AntNote note = notes[i];
+                if ((note.flags & AntNote::Alive) == 0) continue;
+                if ((note.flags & AntNote::Work) == 0 && !(filled && !soil.IsAir(ants[i].cell)))
+                {
+                    if ((note.flags & AntNote::Fed) == 0) continue;
+                    hungerSum += 1.0f - note.reserve; fed++;
+                    if (note.reserve < 0.25f) hungry++;
+                    if ((note.flags & AntNote::Recruit) != 0) recruits++;
+                    if ((note.flags & AntNote::Knows) != 0) know++;
+                    continue;
+                }
+            }
             Ant a = ants[i];
             if (a.state == AntState::Unborn) continue;
             AntIntent it = intents[i];
@@ -1404,6 +1442,7 @@ namespace AntSim
             }
             else if (it.action == AntIntent::Drop)
             {
+                filled = true;
                 int3 up = a.cell + int3(0, 1, 0);
                 bool canStepUp = soil.IsAir(up);
                 // Kein Platz über ihr? Dann zur Seite ausweichen.

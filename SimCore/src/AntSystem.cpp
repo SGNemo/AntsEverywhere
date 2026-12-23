@@ -432,13 +432,18 @@ namespace AntSim
             if (j.digBook > 1.0f && TaskCount.IsCreated())
                 j.digRoom = math::saturate(1.0f - (float)(TaskCount[Task::Dig] + TaskCount[Task::Haul] + TaskCount[Task::Build]) / math::max(1.0f, s->tasks.digShareMax * (float)ActiveAnts()));
             j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.restLoad = RestLoad; j.foragerRest = ForagerRest; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
-            ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
+            AntDecideNoteJob nj;
+            nj.decide = j; nj.soil = soil->Edit(); nj.foragerAge = p.foragerAge; nj.foodOn = (byte)(foodOn ? 1 : 0);
+            nj.forageOn = (byte)(foodOn && World != nullptr && World->Ants.Settings->foraging.foragingOn ? 1 : 0);
+            notes.resize((size_t)Ants.Length());
+            nj.notes = notes.data();
+            ScheduleParallel(nj, Ants.Length(), 64, "AntDecideJob");
         }
 
         {
             AntApplyJob j;
             j.grid = g; j.p = p; j.soil = soil->Edit();
-            if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture; j.ants = Ants; j.intents = intents;
+            if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture; j.ants = Ants; j.intents = intents; j.notes = notes.data();
             j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.pherBlock = PherBlocks; j.exitMark = ExitMark;
             j.stats = Stats; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.chambers = Chambers; j.shapes = ChamberShape; j.brood = BroodItems;

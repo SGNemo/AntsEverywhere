@@ -70,6 +70,11 @@ namespace AntSim
         ANTSIM_API double NowMs();
         /// Führt body(begin, end) für Teilbereiche von [0, n) aus, verteilt auf einen festen Thread-Pool.
         ANTSIM_API void ParallelFor(int n, int batch, const std::function<void(int, int)>& body);
+        /// Kleine Aufträge, die je auf einem Kern laufen.
+        using Tasks = std::vector<std::function<void()>>;
+        /// Wie ParallelFor, dazu laufen die Aufträge aus beside auf den anderen Kernen mit, statt vorher oder nachher einzeln auf
+        /// einem. Sie dürfen nichts lesen, was body schreibt, und umgekehrt. Fertig, wenn alles fertig ist.
+        ANTSIM_API void ParallelBeside(int n, int batch, const std::function<void(int, int)>& body, const Tasks& beside);
         /// Thread-Pool beenden (am Programmende, optional).
         ANTSIM_API void Shutdown();
         /// Gemessene Zeiten je Job-Name: (Millisekunden gesamt, Anzahl).
@@ -89,21 +94,22 @@ namespace AntSim
 
     /// Wie job.Schedule(length, batch) bei IJobParallelFor: Execute(i) für alle i (über Kerne verteilt).
     template <typename J>
-    inline void ScheduleParallel(const J& job, int length, int batch = 64, const char* name = nullptr)
+    inline void ScheduleParallel(const J& job, int length, int batch = 64, const char* name = nullptr, const Jobs::Tasks& beside = {})
     {
         double t0 = (Jobs::Profile && name) ? Jobs::NowMs() : 0.0;
         if (!Jobs::Parallel || length < 256)
         {
+            for (const auto& task : beside) task();
             J j = job;
             for (int i = 0; i < length; i++) j.Execute(i);
         }
         else
         {
             int b = batch < 64 ? 64 : batch;
-            Jobs::ParallelFor(length, b, [&job](int begin, int end) {
+            Jobs::ParallelBeside(length, b, [&job](int begin, int end) {
                 J j = job; // jede Teilmenge bekommt ihre eigene Kopie (wie Unity-Worker)
                 for (int i = begin; i < end; i++) j.Execute(i);
-            });
+            }, beside);
         }
         if (Jobs::Profile && name) Jobs::AddTime(name, Jobs::NowMs() - t0);
     }

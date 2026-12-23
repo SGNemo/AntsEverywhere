@@ -245,6 +245,30 @@ namespace AntSim
         int ShouldDropCorpse(Ant& a, int3 c);
     };
 
+    /// Was AntApplyJob von einer Ameise wissen muss, gleich nach ihrer Entscheidung notiert (auf dem Kern, der ihre Daten gerade
+    /// hat). Bei den meisten gibt es nichts anzuwenden, dann reicht dieser Zettel.
+    struct AntNote
+    {
+        static constexpr byte Alive = 1;   // geschlüpft
+        static constexpr byte Work = 2;    // AntApplyJob muss sie ganz ansehen
+        static constexpr byte Fed = 4;     // zählt für den Hunger der Kolonie
+        static constexpr byte Recruit = 8; // junge Sammlerin
+        static constexpr byte Knows = 16;  // kennt eine Futterstelle
+        float reserve = 0.0f;
+        byte flags = 0;
+    };
+
+    /// AntDecideJob, danach je Ameise ihr Zettel.
+    struct ANTSIM_API AntDecideNoteJob
+    {
+        AntDecideJob decide;
+        SoilEdit soil{};                   // [ReadOnly]
+        AntNote* notes = nullptr;
+        float foragerAge = 0.0f;
+        byte foodOn = 0, forageOn = 0;
+        void Execute(int i);
+    };
+
     /// Führt die Grab- und Ablege-Wünsche nacheinander aus, legt Duftspuren, plant neue Kammern
     /// und befreit verschüttete Ameisen.
     struct ANTSIM_API AntApplyJob
@@ -257,6 +281,7 @@ namespace AntSim
         SoilEdit soil{};
         NativeArray<Ant> ants;
         NativeArray<AntIntent> intents;    // [ReadOnly]
+        const AntNote* notes = nullptr;    // je Ameise, nullptr = alle ganz ansehen
         NativeArray<float> digPher;
         NativeArray<float> trailPher;
         NativeArray<float> buildPher;
