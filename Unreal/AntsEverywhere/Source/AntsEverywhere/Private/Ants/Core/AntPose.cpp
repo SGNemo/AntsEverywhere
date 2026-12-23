@@ -10,7 +10,6 @@
 #include "antsim/Alarm.h"
 #include "antsim/AntOrders.h"
 
-#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 #include <vector>
