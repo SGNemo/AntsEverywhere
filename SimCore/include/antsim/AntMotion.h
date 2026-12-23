@@ -443,6 +443,10 @@ namespace AntSim
         void ScheduleBodies(float dt, AntSystem* colony, SoilSystem* soil);
 
         float BodyTime() const { return bodyTime; }
+        /// So lange läuft eine Anzeige-Uhr, dann beginnt sie neu (s). Endlos gezählt würde float nach Stunden zu grob: Die
+        /// kleinen Bewegungen ruckten erst und blieben dann stehen.
+        static constexpr double ShowClock = 16384.0;
+        static float ShowTime(double& clock, float dt) { clock += (double)dt; if (clock >= ShowClock) clock -= ShowClock; return (float)clock; }
 
         void Dispose();
         /// Einstellungen neu einlesen, ohne Neustart (Werte, die nur Größen festlegen, wirken erst bei Init).
@@ -465,7 +469,8 @@ namespace AntSim
         int partMask = 0; // [nicht speichern]
         std::vector<int2> broodOrder; // [nicht speichern]
         MotionParams mp;
-        float bodyTime = 0; // [nicht speichern]
+        float bodyTime = 0; // [nicht speichern] bodyClock, alle ShowClock Sekunden wieder von vorn
+        double bodyClock = 0; // [nicht speichern]
         uint bodyStep = 0;  // [nicht speichern]
         uint seed = 0;
     };

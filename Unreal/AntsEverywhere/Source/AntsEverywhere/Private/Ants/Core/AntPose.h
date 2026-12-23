@@ -87,9 +87,10 @@ namespace AntVis
         std::vector<int> broodOf; // Nummer des Brutstücks dazu
         /// Uhr der kleinen Eigenbewegungen (Atmen, Kiefer, Larven) in echten Sekunden, der Aufrufer zählt sie weiter. 0 = still
         float time = 0.0f, dt = 0.0f;
+        double clock = 0.0; // dahinter: beginnt nach 4,5 Stunden neu, sonst würde time in langen Sitzungen zu grob
         std::unordered_map<uint32_t, float> jaw; // Kieferöffnung je naher Ameise, weich nachgeführt. Bleibt über Clear() erhalten
         std::unordered_map<uint32_t, float> shake; // Stärke des Körperzitterns 0..1 je Ameise, weich an und aus
-        void Tick(float seconds) { dt = seconds; time += seconds; if (jaw.size() > 4096) jaw.clear(); if (shake.size() > 4096) shake.clear(); }
+        void Tick(float seconds) { dt = seconds; clock += (double)seconds; if (clock >= 16384.0) clock -= 16384.0; time = (float)clock; if (jaw.size() > 4096) jaw.clear(); if (shake.size() > 4096) shake.clear(); }
         /// Besitzer der folgenden Teile (für Inst::key, Bewegungsvektoren in Unreal)
         uint32_t owner = 0, ownerSub = 0;
         void Own(uint32_t o) { owner = o; ownerSub = 0; }

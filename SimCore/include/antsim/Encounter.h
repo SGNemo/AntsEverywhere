@@ -38,12 +38,12 @@ namespace AntSim
 
     private:
         friend struct SaveAccess; // Spielstand (SaveGame.cpp)
-        struct Last { int who[Slots]; float at[Slots]; };
+        struct Last { int who[Slots]; double at[Slots]; };
         std::vector<Last> last;
         std::vector<int> head, next, used; // [nicht speichern]
         std::vector<int> walkers;          // [nicht speichern] wer gerade läuft
         std::vector<uint64_t> busy;        // [nicht speichern] ein Bit je Feld mit Laufenden: passt in den schnellen Speicher, head nicht
-        float now = 0;
+        double now = 0; // double: als float bliebe die Uhr nach 1 Mio. s stehen, dann gälte jede Partnerin für immer als bekannt
         uint tick = 0;
     };
 

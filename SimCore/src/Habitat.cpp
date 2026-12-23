@@ -45,7 +45,7 @@ namespace AntSim
         Aphids = NativeArray<Aphid>(On ? math::max(0, s->aphidMax) : 0);
         PreyItems = NativeArray<Prey>(On ? MaxPrey : 0);
         Insects = NativeArray<InsectBody>(On ? MaxPrey : 0);
-        InsectTime = 0.0f; PreyWanted = 1.0f;
+        InsectTime = 0.0f; insectClock = 0.0; PreyWanted = 1.0f;
         Liquid = NativeArray<int>(On ? Grid.ColumnCount() : 0);
         if (!On) return;
 

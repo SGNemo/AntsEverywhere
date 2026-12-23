@@ -1057,6 +1057,7 @@ struct IFileManager
 	FArchive* CreateFileReader(const TCHAR*, unsigned = 0);
 	bool MakeDirectory(const TCHAR*, bool = false);
 	bool FileExists(const TCHAR*);
+	bool Delete(const TCHAR*, bool = false, bool = false, bool = false);
 	bool Move(const TCHAR* Dest, const TCHAR* Src, bool = true);
 	template<class A> void FindFiles(A&, const TCHAR*, bool, bool);
 };

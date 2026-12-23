@@ -388,6 +388,14 @@ void AAntIntro::ContinueColony(int32 Index)
 	LoadWait = 3;
 }
 
+void AAntIntro::BackToColony()
+{
+	if (CurPhase != EAntIntroPhase::Menu || !bPlayed || !LoadId.IsEmpty()) return;
+	// Wer hierher zurückgeht, spielt diese Kolonie, auch wenn sie bisher nur hinter dem Menü lief: ab jetzt speichern
+	if (AAntTerrarium* T = Terrarium()) T->bKeepColony = true;
+	Close();
+}
+
 void AAntIntro::StartColony()
 {
 	const bool bAgain = bPlayed;
@@ -398,12 +406,14 @@ void AAntIntro::StartColony()
 	if (!bAgain) return;
 	T->bFoundingStart = false;
 	T->NestNumber = 0;
+	T->bPaused = false; // die neue Kolonie soll nicht stehen, weil die vorige angehalten war
 	T->Restart();
 }
 
 void AAntIntro::StartFilm(float From, bool bHoldThere)
 {
 	if (!State) State = new FAntIntroState();
+	if (AAntTerrarium* T = Terrarium()) T->bXRay = false;
 	ShowTube(false);
 	PauseTerrarium(true);
 	FilmFrom = FMath::Clamp(From, 0.f, Intro::Film::Duration() - 0.05f);
@@ -419,6 +429,7 @@ void AAntIntro::StartTube(float Days)
 {
 	if (!State) State = new FAntIntroState();
 	AAntTerrarium* T = Terrarium();
+	if (T) T->bXRay = false; // im Röntgenbild fehlen Tisch und Zimmer, das Glas schwebte
 	PauseTerrarium(true);
 	if (!bTubeBuilt) BuildTube();
 	if (!Ants)
@@ -559,6 +570,9 @@ void AAntIntro::Tick(float DeltaSeconds)
 					T->FoundingDays = State->Tube.Days;
 					T->Restart();
 					T->bKeepColony = true;
+					// Beides galt nur für diesen Start: sonst wäre jede spätere Königin wieder genau dieselbe
+					T->NestNumber = 0;
+					T->bFoundingStart = false;
 				}
 				bPausedByUs = true;
 				Close();

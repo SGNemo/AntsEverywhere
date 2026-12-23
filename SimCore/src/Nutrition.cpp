@@ -858,6 +858,7 @@ namespace AntSim
         if (begHint.IsCreated()) begHint.Dispose();
         if (stampRef.IsCreated()) stampRef.Dispose();
         if (tender.IsCreated()) tender.Dispose();
+        if (LarvaRest.IsCreated()) LarvaRest.Dispose();
     }
 
     void Nutrition::RefreshParams() { if (Settings) fp = FoodParams::From(Settings); }

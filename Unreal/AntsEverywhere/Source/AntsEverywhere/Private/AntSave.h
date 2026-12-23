@@ -36,6 +36,8 @@ namespace AntSave
 	TArray<FAntSaveEntry> List();
 	/// Datei lesen und an Load geben (Ergebnis: AntSim::SaveError). Ist sie beschädigt, kommt die Sicherung dran.
 	int32 Read(const FString& Id, TFunctionRef<int32(const uint8*, int64)> Load);
-	/// Meldung zu einem AntSim::SaveError.
+	/// Ergebnis von AAntTerrarium::LoadColony neben AntSim::SaveError: Die laufende Kolonie ließ sich nicht sichern.
+	constexpr int32 CannotKeep = 100;
+	/// Meldung zu einem AntSim::SaveError oder CannotKeep.
 	FString ErrorText(int32 Code);
 }

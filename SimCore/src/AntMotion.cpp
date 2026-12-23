@@ -1329,7 +1329,7 @@ namespace AntSim
             hashItems = NativeArray<int>(n);
         }
         dt = math::clamp(dt, 0.0f, 0.1f);
-        bodyTime += dt;
+        bodyTime = ShowTime(bodyClock, dt);
         LastDt = dt;
         // Abstandsfeld der sichtbaren Oberfläche nachführen (nur geänderte Chunks)
         if (UseSdf)
@@ -1528,7 +1528,7 @@ namespace AntSim
         if (partSorted.IsCreated()) partSorted.Dispose();
         Sdf.Dispose();
         Food.Dispose();
-        bodyTime = 0.0f;
+        bodyTime = 0.0f; bodyClock = 0.0;
     }
 
     void AntMotion::RefreshParams() { if (Settings) mp = MotionParams::From(Settings); Food.RefreshParams(); }

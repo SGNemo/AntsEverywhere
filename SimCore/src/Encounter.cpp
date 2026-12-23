@@ -38,12 +38,12 @@ namespace AntSim
         {
             Hold.assign((size_t)n, 0.0f);
             Last none;
-            for (int k = 0; k < Slots; k++) { none.who[k] = -1; none.at[k] = -1e9f; }
+            for (int k = 0; k < Slots; k++) { none.who[k] = -1; none.at[k] = -1e9; }
             last.assign((size_t)n, none);
         }
         if ((int)head.size() != cg.Count()) { head.assign((size_t)cg.Count(), -1); busy.assign((size_t)cg.Count() / 64 + 1, 0); used.clear(); }
         next.resize((size_t)n, -1); // wird je Tick neu gefüllt
-        now += dt;
+        now += (double)dt;
         tick++;
         for (int i = 0; i < n; i++) Hold[(size_t)i] = math::max(0.0f, Hold[(size_t)i] - dt);
         if (hold <= 0.0f) return;
