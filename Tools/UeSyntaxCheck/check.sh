@@ -24,3 +24,9 @@ printf '%s\0' "$repo"/SimCore/src/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'sim 
 echo "=== SC_-Dateien: jede SimCore/src/*.cpp muss im Modul AntSimCore stehen (sonst Linkerfehler)"
 diff <(ls "$repo"/SimCore/src/*.cpp | xargs -n1 basename) <(ls "$repo"/Unreal/AntsEverywhere/Source/AntSimCore/Private/SimCore/ | sed 's/^SC_//') \
   | sed -n 's/^< /error: fehlt im Modul: SC_/p; s/^> /error: ohne SimCore-Quelle: SC_/p'
+echo "=== Erste #include-Zeile: gibt es Name.h zu Name.cpp, muss sie zuerst kommen (sonst bricht Unreal ab)"
+find Private -name "*.cpp" | sort | while read -r f; do
+  b="$(basename "$f" .cpp)"; [ -n "$(find Public Private -name "$b.h" -print -quit)" ] || continue
+  i="$(grep -m1 '^#include' "$f" | sed 's/.*["<]\(.*\)[">].*/\1/')"
+  [ "$(basename "$i")" = "$b.h" ] || echo "$f: error: $b.h muss die erste #include-Zeile sein, nicht $i"
+done
