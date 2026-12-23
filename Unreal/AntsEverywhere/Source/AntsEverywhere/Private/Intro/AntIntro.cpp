@@ -326,7 +326,15 @@ void AAntIntro::ApplyLight()
 	// 7 lx auf 25 cm Abstand; steht als Candela im Licht
 	TubeLamp->SetIntensityUnits(ELightUnits::Candelas);
 	if (CurPhase != EAntIntroPhase::Film && CurPhase != EAntIntroPhase::Loading) TubeLamp->SetIntensity(TubeLampLux * 0.25f * 0.25f); // im Film ist sie der Aufheller
-	for (UMaterialInstanceDynamic* Mid : GlassMaterials) if (Mid) Mid->SetScalarParameterValue(TEXT("Glanz"), GlassShine * (CurPhase == EAntIntroPhase::Tube ? 1.5f : 1.f)); // der Tisch ist hell
+	const bool bTable = CurPhase == EAntIntroPhase::Tube;
+	for (UMaterialInstanceDynamic* Mid : GlassMaterials)
+	{
+		if (!Mid) continue;
+		Mid->SetScalarParameterValue(TEXT("Glanz"), GlassShine * (bTable ? 1.5f : 1.f)); // der Tisch ist hell
+		const FVector Axis = TubeRoot ? TubeRoot->GetRightVector() : FVector::RightVector; // Achse des Glases (Unreal Y)
+		Mid->SetVectorParameterValue(TEXT("Achse"), FLinearColor((float)Axis.X, (float)Axis.Y, (float)Axis.Z, 0.f));
+		Mid->SetScalarParameterValue(TEXT("Licht"), bTable ? TubeLampLux / PI + 0.8f : (SunLux * 0.6f + SkyBrightness) / PI); // weiße Fläche dort
+	}
 }
 
 /// ApertureCm = Durchmesser der Blende. Kleiner gedachter Sensor, damit die Blendenzahl im üblichen Bereich bleibt.
