@@ -306,7 +306,9 @@ namespace AntSim
         static constexpr float RateMoving = 12.0f; // 1/s: seitlich, hoch und zurück bei Laufenden im Gedränge (Annahme)
         static constexpr float Crowd = 0.5f; // cm: so nah ist die nächste Nachbarin (Kopf zu Kopf) im Gedränge
         static constexpr float Jump = 0.3f;  // cm: weiter weg = neu aufgestellt, nicht dämpfen
+        static constexpr float Near = 0.01f; // cm: so wenig verschoben steckt nichts neu im Sand, nicht nachsehen (teuer)
         float dt = 0;
+        float4 focus;                // wie BodyCollideJob: weiter weg schiebt niemand, also nichts zu dämpfen
         SoilField field;
         NativeArray<Ant> ants;       // [ReadOnly]
         NativeArray<AntGait> gait;   // [ReadOnly]
@@ -331,6 +333,7 @@ namespace AntSim
     /// nächsten Bild zuerst wieder weg, Laufen und Kollision rechnen also ohne sie.
     struct ANTSIM_API BodyLifeJob
     {
+        float4 focus;                // w > 0: weiter weg von der Kamera sieht man das Schwanken (0,05 mm) nicht
         float dt = 0;
         float time = 0;
         NativeArray<Ant> ants;       // [ReadOnly]

@@ -855,11 +855,13 @@ namespace AntSim
 
     void BodySettleJob::Execute(int i)
     {
-        AntBody b = bodies[i];
-        AntBody o = prev[i];
-        BodyLifeJob::Remove(o);
         const Ant& a = ants[i];
-        if (a.state == AntState::Unborn || b.init == 0 || o.init == 0) return;
+        AntBody& b = bodies[i]; // ohne Kopie: der Körper ist groß, die meisten Tiere brauchen hier nichts
+        const AntBody& was = prev[i];
+        if (a.state == AntState::Unborn || b.init == 0 || was.init == 0) return;
+        if (focus.w > 0.0f && math::distancesq(b.thorax, focus.xyz()) > focus.w * focus.w) return;
+        struct { float3 head, thorax, gaster; } o = { was.head, was.thorax, was.gaster };
+        if (was.swayed != 0) { o.head -= was.swayH; o.thorax -= was.swayT; o.gaster -= was.swayG; }
         float3 step = b.thorax - o.thorax;
         if (math::lengthsq(step) > Jump * Jump) return;
         if (math::lengthsq(step) + math::distancesq(b.head, o.head) + math::distancesq(b.gaster, o.gaster) < 1e-10f) return;
@@ -869,6 +871,7 @@ namespace AntSim
         float f = 1.0f - math::exp(-(moves ? RateMoving : Rate) * dt);
         // Wer läuft oder an die Partnerin heranrückt, kommt voran wie gewollt; nur zur Seite, hoch und zurück geht es träge
         float3 ahead = moves ? b.heading * math::max(0.0f, math::dot(step, b.heading)) : float3::zero();
+        const float3 cH = b.head, cT = b.thorax, cG = b.gaster; // aus der Kollision: steckt nirgends
         b.thorax = o.thorax + ahead + (step - ahead) * f;
         float3 h1 = math::normalizesafe(b.head - (o.thorax + step), b.heading), h0 = math::normalizesafe(o.head - o.thorax, h1);
         float3 g1 = math::normalizesafe(b.gaster - (o.thorax + step), -b.heading), g0 = math::normalizesafe(o.gaster - o.thorax, g1);
@@ -880,7 +883,8 @@ namespace AntSim
         b.head = b.thorax + math::normalizesafe(math::lerp(h0, h1, f), h1) * lH;
         b.gaster = b.thorax + math::normalizesafe(math::lerp(g0, g1, f), g1) * lG;
 
-        // Nie im Sand stehen bleiben (wie am Ende der Kollision)
+        // Nie im Sand stehen bleiben (wie am Ende der Kollision); kaum verschoben: nichts zu prüfen
+        if (math::max(math::distancesq(b.thorax, cT), math::max(math::distancesq(b.head, cH), math::distancesq(b.gaster, cG))) < Near * Near) return;
         bool queen = a.state == AntState::Queen;
         BodyCollideJob soil;
         soil.field = field;
@@ -891,7 +895,6 @@ namespace AntSim
         BodyParts::Of(b, queen, P);
         b.head += soil.SoilPush(P[0], n);
         b.gaster += soil.SoilPush(P[2], n) * (queen ? AntShape::ThoraxToGaster / 0.262f : 1.0f);
-        bodies[i] = b;
     }
 
     void BodyCollideJob::Execute(int i)
@@ -1429,6 +1432,7 @@ namespace AntSim
 
         BodySettleJob sj;
         sj.dt = dt;
+        sj.focus = float4(CollideFocus, math::max(0.0f, CollideRadius));
         sj.field = job.field;
         sj.ants = colony->Ants;
         sj.gait = Gait;
@@ -1438,6 +1442,7 @@ namespace AntSim
 
         BodyLifeJob life;
         life.dt = dt;
+        life.focus = sj.focus;
         life.time = bodyTime;
         life.ants = colony->Ants;
         life.tasks = colony->TaskState;
