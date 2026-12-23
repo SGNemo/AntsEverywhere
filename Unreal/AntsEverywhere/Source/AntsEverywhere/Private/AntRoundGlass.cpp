@@ -142,7 +142,7 @@ void FAntRoundGlass::Build(UProceduralMeshComponent* Wall, UProceduralMeshCompon
 void FAntRoundGlass::BuildRing(UProceduralMeshComponent* Mesh, const FVector& At, float Width, float Inner, float Outer, UMaterialInterface* Mat)
 {
 	const auto Whole = [](float) { return false; };
-	const float Half = Width * 0.5f, Soft = FMath::Min3(0.05f, Width * 0.25f, (Outer - Inner) * 0.4f);
+	const float Half = Width * 0.5f, Soft = FMath::Min(0.05f, FMath::Min(Width * 0.25f, (Outer - Inner) * 0.4f));
 	const FVector2D In(-1.f, 0.f), Out(1.f, 0.f), Up(0.f, 1.f), Down(0.f, -1.f);
 	FLathe L;
 	L.Center = FVector2D::ZeroVector;
