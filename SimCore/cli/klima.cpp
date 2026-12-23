@@ -125,7 +125,7 @@ int ClimateCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
     // Profil im Boden unter der Lampe, in der Mitte und auf der feuchten Seite
     const GridInfo& g = w.Soil.Grid;
     std::printf("Boden jetzt (Uhr %.1f): Tiefe mm  Lampe  Mitte  feuchte Seite\n", w.Habitat.DayClock);
-    for (int d : {2, 10, 20, 35, 50, 70, 90, 110})
+    for (int d : {2, 10, 20, 35, 50, 70, 90, 110, 140, 170, 190})
     {
         auto at = [&](float fx, float fz) { int x = (int)(fx * g.size.x), z = (int)(fz * g.size.z); return w.Habitat.GroundTemperature(int3(x, w.Soil.InitialHeight[g.Column(int3(x, 0, z))] - d, z)); };
         std::printf("   %3d  %.1f  %.1f  %.1f\n", d, at(ants.habitat.lampX, ants.habitat.lampZ), at(0.6f, 0.4f), at(ants.habitat.wetX, ants.habitat.wetZ));

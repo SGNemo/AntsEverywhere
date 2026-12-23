@@ -86,7 +86,7 @@ namespace AntSim
         if (s->wetLevel > 0.0f) // Quelle unten rechts: von dort zieht das Wasser zur warmen, trockeneren Seite
         {
             const HabitatItem& w = Item(HabitatItem::WetSide);
-            soil->SetWaterSource(int3((int)(w.pos.x - w.half.x), 5, (int)(w.pos.z - w.half.z)), int3((int)(w.pos.x + w.half.x), 25, (int)(w.pos.z + w.half.z)), s->wetLevel);
+            WetSource(soil, *s, (int)(w.pos.x - w.half.x), (int)(w.pos.x + w.half.x), (int)(w.pos.z - w.half.z), (int)(w.pos.z + w.half.z));
             soil->SettleMoisture(); // Feuchte-Gefälle von Anfang an wie nach Wochen: rechts nass, links trockener
         }
         Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, 1);
@@ -109,6 +109,14 @@ namespace AntSim
                 if (Grid.ColumnFree(math::min(x * HeatCell + HeatCell / 2, Grid.size.x - 1), math::min(z * HeatCell + HeatCell / 2, Grid.size.z - 1))) { matX[z] = x; break; }
         HeatRun(4 * 86400.0);
         soil->UpdateHeightMapNow();
+    }
+
+    void Habitat::WetSource(SoilSystem* soil, const HabitatSettings& s, int x0, int x1, int z0, int z1)
+    {
+        soil->SetWaterSource(int3(x0, 5, z0), int3(x1, 25, z1), s.wetLevel);
+        // Von oben gemessen: So ist es in tiefer Erde oben rechts genauso feucht wie in flacher
+        const int upper = soil->Settings->soilHeight - s.wetDepth;
+        if (upper > 45 && s.wetUpper > 0.0f) soil->SetWaterSource(int3(x0, 26, z0), int3(x1, upper, z1), s.wetUpper);
     }
 
     void Habitat::Place(SoilSystem* soil, int kind, float fx, float fz)
