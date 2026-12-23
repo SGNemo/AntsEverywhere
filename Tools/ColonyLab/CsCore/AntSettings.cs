@@ -142,7 +142,7 @@ namespace AntSim
         public float digFollow = 8f;
         public int minClearance = 12;            // so viel Platz (freie Nachbarzellen von 26) braucht eine Ameise
         public float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
-        public float nestVolumePerAnt = 80f;     // Grab-Stopp: so viele mm³ Nest pro Ameise (Toffin 2010: ca. 0,33 cm² × 2 mm; CT-Scans bis ca. 100)
+        public float nestVolumePerAnt = 130f;    // Grab-Ziel bis 50 Tiere, SimCore senkt es für größere Kolonien (nestVolumeFade)
         public float crowdAvoid = 0.4f;          // Gräberinnen gehen Gedränge aus dem Weg
         public float crowding = 0.6f;            // Gedränge bremst das Graben je Ameise (lässt Gänge verzweigen)
 

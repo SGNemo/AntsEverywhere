@@ -244,7 +244,7 @@ def soil_mat(name, crumb=False):
     m.link(geo, sx.inputs[0])
     hum = m.n("ShaderNodeMapRange")          # Humus oben, nach unten Lehm
     m.link(m.math("ADD", sx.outputs[2], m.math("MULTIPLY", nz.outputs[0], 1.6)), hum.inputs[0])
-    hum.inputs[1].default_value, hum.inputs[2].default_value = 9.6, 11.1
+    hum.inputs[1].default_value, hum.inputs[2].default_value = S.get("erde", 12.0) - 2.4, S.get("erde", 12.0) - 0.9
     col = m.mix("MIX", hum.outputs[0], deep, top) if not crumb else top
     col = m.mix("MULTIPLY", 1.0, col, lum)
     if not crumb:
@@ -464,8 +464,9 @@ def light(typ, loc, target, energy, col, **kw):
     sc.collection.objects.link(o)
 
 
-light("SPOT", (-14, -26, 36), (0, -d / 2, 9), 130000, (1.0, 0.91, 0.80), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
-light("SUN", (-20, -40, 40), (0, 0, 6), 0.6, (0.9, 0.96, 1.0), angle=0.01)
+hoch = Vector((0, 0, S.get("erde", 12.0) - 12.0))        # Licht und Ansichten sind für 12 cm Erde notiert
+light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, 130000, (1.0, 0.91, 0.80), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
+light("SUN", Vector((-20, -40, 40)) + hoch, Vector((0, 0, 6)) + hoch, 0.6, (0.9, 0.96, 1.0), angle=0.01)
 
 cam = bpy.data.cameras.new("c")
 co = bpy.data.objects.new("c", cam)
@@ -473,7 +474,7 @@ sc.collection.objects.link(co)
 sc.camera = co
 cam.clip_start = 0.1
 VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
-    "vorne": ((0, -46, 19), (0, 0, 9.0), 50, 0.72),
+    "vorne": ((0, -58, 14), (0, 0, 4.5), 50, 0.9),
     "schraeg": ((-19, -25, 30), (0, 0, 12.0), 42, 0.8),
     "oben": ((0, -3, 48), (0, 0.2, 12), 60, 0.66),
     "nah": ((-7.5, -7.0, 17.0), (-4.2, 1.4, 12.6), 40, 0.7),
@@ -503,6 +504,7 @@ sc.render.image_settings.quality = 92
 sc.render.use_persistent_data = True
 for v in WANT:
     loc, tgt, f, asp = VIEWS[v]
+    loc, tgt = Vector(loc) + hoch, Vector(tgt) + hoch
     co.location = loc
     co.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
     cam.lens = f

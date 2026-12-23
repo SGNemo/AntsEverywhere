@@ -78,7 +78,8 @@ namespace AntVis
         /// Uhr der kleinen Eigenbewegungen (Atmen, Kiefer, Larven) in echten Sekunden, der Aufrufer zählt sie weiter. 0 = still
         float time = 0.0f, dt = 0.0f;
         std::unordered_map<uint32_t, float> jaw; // Kieferöffnung je naher Ameise, weich nachgeführt. Bleibt über Clear() erhalten
-        void Tick(float seconds) { dt = seconds; time += seconds; if (jaw.size() > 4096) jaw.clear(); }
+        std::unordered_map<uint32_t, float> shake; // Stärke des Körperzitterns 0..1 je Ameise, weich an und aus
+        void Tick(float seconds) { dt = seconds; time += seconds; if (jaw.size() > 4096) jaw.clear(); if (shake.size() > 4096) shake.clear(); }
         /// Besitzer der folgenden Teile (für Inst::key, Bewegungsvektoren in Unreal)
         uint32_t owner = 0, ownerSub = 0;
         void Own(uint32_t o) { owner = o; ownerSub = 0; }
@@ -120,6 +121,7 @@ namespace AntVis
         unsigned char sex = 0;      // 0 Arbeiterin, 1 Jungkönigin (geflügelt, Königinnen-Formen), 2 Männchen (geflügelt)
         bool winged = false;        // Flügel noch dran (Geschlechtstiere vor dem Hochzeitsflug)
         bool foreign = false;       // Ameise einer fremden Kolonie (leicht anders getönt)
+        bool shaking = false;       // zittert mit dem ganzen Körper auf der Stelle (Pilzsporen bemerkt, Alarm::Shake)
         float alarm = 0.0f;         // 0..1 Erregung: Mandibeln auf, Hinterleib nach vorne unten gekrümmt
         const AntSim::SimWorld* world = nullptr; // gesetzt: Hinterleib der Königin in freie Zellen einpassen
     };

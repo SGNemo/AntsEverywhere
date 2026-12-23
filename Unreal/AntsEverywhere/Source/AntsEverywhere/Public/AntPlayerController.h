@@ -40,6 +40,8 @@ public:
 	/// Zweites Terrarium mit dem Schlauch anstecken und beide zeigen.
 	void AttachTerrarium();
 	bool bShowHelp = false;
+	/// Einstellungsmenü offen (Taste O); Kamera und Tasten des Spiels ruhen dann.
+	bool bShowSettings = false;
 	/// Schatten aller Lichter an/aus.
 	bool bShadows = true;
 	void SetShadows(bool bOn);
@@ -47,11 +49,14 @@ public:
 	float Fps = 0.f;
 	bool bCollapsed = false;
 	FString LastAction;
+	/// Sprache aller Texte umschalten (Deutsch/Englisch) und merken.
+	void SetLanguage(bool bEnglish);
 	int32 AntCountSetting = 0;
 
 private:
 	TSharedPtr<SWidget> Hud;
 	TSharedPtr<SWidget> IntroHud;
+	TSharedPtr<SWidget> SettingsMenu;
 	TWeakObjectPtr<AAntIntro> IntroActor;
 	/// Tasten und Maus, solange Menü, Film oder Glas zu sehen sind.
 	void IntroInput(AAntIntro& I);

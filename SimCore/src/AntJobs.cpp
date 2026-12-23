@@ -204,6 +204,15 @@ namespace AntSim
         int3 c = a.cell;
         int ci = grid.Index(c);
 
+        // Ohne jeden Halt mitten in der Luft (Start in der Kammermitte, Boden weggegraben): Sie fällt auf den Boden darunter
+        int faces, panes;
+        Contacts(c, faces, panes);
+        if (faces + panes == 0)
+        {
+            while (a.cell.y > 0 && cells[grid.Index(a.cell + int3(0, -1, 0))] == CellType::Air) a.cell.y--;
+            return;
+        }
+
         // Nekrophorese: Wer an einer Leiche vorbeikommt, die schon "nach Tod riecht", hebt sie auf (Jungtiere nicht).
         if (corpseCount > 0 && !callow && (a.state == AntState::Rest || a.state == AntState::Explore ||
                                            (a.state == AntState::Forage && a.foodTrip == 0)))
@@ -347,16 +356,23 @@ namespace AntSim
             bool outward = math::hash(uint2((uint)self ^ 0x5eedu, (uint)(time / 120.0f))) % 2u == 0u && room;
             if (!foragerSits) field = outward ? distOut : distRest;
         }
-        // Volle Ruheplätze: Wer keinen Halt mehr fände (mehr als zwei Lagen), weicht an den Rand oder in die nächste Kammer aus.
+        // Volle Ruheplätze: Wer auf anderen liegen müsste, weicht an den Rand oder in die nächste Kammer aus.
         // Nur der Überschuss geht, je Ameise für 10 s gleich entschieden.
         bool spill = false, parked = false;
+        // Brutkammer voll: Wer noch nicht dort ist, stellt sich nicht im Gang an, sondern ruht in der nächsten Kammer mit Platz
+        if (!flee && ts.restRoom > 0.0f && broodRest >= 90 && useTasks && !callow && !feeder && !toStray && !foragerRests && mode == ModeRest && tasks[self].task == Task::Rest &&
+            !AtSurface(c) && !IsCold(c) && field.data == distBrood.data && distBrood[ci] > 0 && distFree[ci] != Far)
+        {
+            field = distFree;
+            foragerSits = false;
+        }
         if (!flee && ts.restRoom > 0.0f && restLoad.IsCreated() && useTasks && !callow && !toStray && a.state == AntState::Rest && mode == ModeRest &&
             (tasks[self].task == Task::Rest || tasks[self].task == Task::FoodRelay) && !AtSurface(c) && !IsCold(c))
         {
             float load = restLoad[crowdGrid.Index(c)];
             if (load > 1.3f) // etwas Spiel, sonst zerfällt der Haufen, sobald jemand vorbeiläuft
                 spill = (float)(math::hash(uint2((uint)self ^ 0x9111u, (uint)(time / 10.0f))) % 1000u) < 1000.0f * (1.0f - 1.3f / load);
-            else if (load <= 1.0f && tasks[self].task == Task::Rest && field[ci] != 0 && field[ci] != Far)
+            else if (load <= 1.0f && tasks[self].task == Task::Rest && field[ci] != 0 && field[ci] != Far && (field[ci] <= 6 || distFree[ci] == Far))
             {
                 // Hier ist Platz, der nächste Schritt zum Ziel aber voll: hier sitzen bleiben
                 for (int k = 0; k < 27 && !parked; k++)

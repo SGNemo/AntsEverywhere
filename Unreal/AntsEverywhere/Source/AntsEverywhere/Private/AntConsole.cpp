@@ -135,6 +135,13 @@ namespace
 			if (AAntPlayerController* PC = FindPC(W)) PC->ViewSide(Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 4) : 0);
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdLanguage(
+		TEXT("ant.sprache"), TEXT("ant.sprache <de|en>: Sprache der sichtbaren Texte, wird gemerkt"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntPlayerController* PC = FindPC(W);
+			if (PC && Args.Num() > 0) PC->SetLanguage(Args[0].StartsWith(TEXT("en")));
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdAttach(
 		TEXT("ant.anstecken"), TEXT("Zweites Terrarium mit dem Schlauch anstecken (bleibt bis zum Neustart)"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {

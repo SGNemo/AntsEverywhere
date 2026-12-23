@@ -1,9 +1,12 @@
 #include "AntPlayerController.h"
 #include "AntCameraPawn.h"
+#include "AntLang.h"
 #include "AntTerrarium.h"
 #include "AntHabitatComponent.h"
 #include "AntIntro.h"
 #include "Intro/AntIntroHud.h"
+#include "AntUserSettings.h"
+#include "Menu/AntSettingsMenu.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Engine/GameViewportClient.h"
@@ -41,9 +44,9 @@ public:
 		return FCoreStyle::GetDefaultFontStyle(bBold ? "Bold" : "Regular", Size);
 	}
 
-	TSharedRef<SWidget> Title(const FString& S)
+	TSharedRef<SWidget> Title(const FAntText& S)
 	{
-		return SNew(SBox).Padding(FMargin(0, 8, 0, 2))[SNew(STextBlock).Text(FText::FromString(S)).Font(Font(12, true))];
+		return SNew(SBox).Padding(FMargin(0, 8, 0, 2))[SNew(STextBlock).Text_Lambda([S] { return S.Get(); }).Font(Font(12, true))];
 	}
 
 	TSharedRef<SWidget> Label(TFunction<FString()> F, int32 Size = 9)
@@ -51,19 +54,19 @@ public:
 		return SNew(STextBlock).Text_Lambda([F] { return FText::FromString(F()); }).Font(Font(Size)).AutoWrapText(true);
 	}
 
-	TSharedRef<SWidget> Button(const FString& S, TFunction<void()> F, TFunction<bool()> Active = nullptr)
+	TSharedRef<SWidget> Button(const FAntText& S, TFunction<void()> F, TFunction<bool()> Active = nullptr)
 	{
 		return SNew(SBox).Padding(FMargin(0, 0, 3, 3))
 		[
 			SNew(SButton)
 			.ButtonColorAndOpacity_Lambda([Active] { return (Active && Active()) ? FLinearColor(0.2f, 0.5f, 1.f) : FLinearColor(0.35f, 0.35f, 0.35f); })
 			.OnClicked_Lambda([F] { F(); return FReply::Handled(); })
-			[SNew(STextBlock).Text(FText::FromString(S)).Font(Font(9))]
+			[SNew(STextBlock).Text_Lambda([S] { return S.Get(); }).Font(Font(9))]
 		];
 	}
 
 	/// Knopf für einen Eingriff des Halters (UAntHabitatComponent::Keeper); Ergebnis unten im Bedienfeld.
-	TSharedRef<SWidget> Keep(const FString& S, const FString& Action, float Value = 0.f)
+	TSharedRef<SWidget> Keep(const FAntText& S, const FString& Action, float Value = 0.f)
 	{
 		return Button(S, [this, Action, Value] {
 			if (!T()) return;
@@ -73,19 +76,19 @@ public:
 		});
 	}
 
-	TSharedRef<SWidget> Check(const FString& S, TFunction<bool()> Get, TFunction<void(bool)> Set)
+	TSharedRef<SWidget> Check(const FAntText& S, TFunction<bool()> Get, TFunction<void(bool)> Set)
 	{
 		return SNew(SCheckBox)
 			.IsChecked_Lambda([Get] { return Get() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 			.OnCheckStateChanged_Lambda([Set](ECheckBoxState St) { Set(St == ECheckBoxState::Checked); })
-			[SNew(STextBlock).Text(FText::FromString(S)).Font(Font(9)).AutoWrapText(true)];
+			[SNew(STextBlock).Text_Lambda([S] { return S.Get(); }).Font(Font(9)).AutoWrapText(true)];
 	}
 
 	void Construct(const FArguments& Args)
 	{
 		PC = Args._Owner;
 		TSharedRef<SHorizontalBox> Speeds = SNew(SHorizontalBox);
-		Speeds->AddSlot().AutoWidth()[Button(TEXT("Pause"), [this] { if (T()) T()->bPaused = !T()->bPaused; }, [this] { return T() && T()->bPaused; })];
+		Speeds->AddSlot().AutoWidth()[Button(AE_TEXT("Pause", "Pause"), [this] { if (T()) T()->bPaused = !T()->bPaused; }, [this] { return T() && T()->bPaused; })];
 		for (int32 i = 0; i < AAntPlayerController::NumSpeeds; i++)
 		{
 			FString L = FString::Printf(TEXT("%g×"), AAntPlayerController::SpeedValue(i));
@@ -93,7 +96,7 @@ public:
 		}
 		TSharedRef<SHorizontalBox> Sides = SNew(SHorizontalBox);
 		for (int32 s = 0; s < 5; s++)
-			Sides->AddSlot().AutoWidth()[Button(FString::Printf(TEXT("%d %s"), s + 1, AAntCameraPawn::SideName(s)), [this, s] { PC->ViewSide(s); }, [this, s] { return C() && C()->Side() == s; })];
+			Sides->AddSlot().AutoWidth()[Button(FAntText(FString::Printf(TEXT("%d %s"), s + 1, *AAntCameraPawn::SideName(s).De.ToString()), FString::Printf(TEXT("%d %s"), s + 1, *AAntCameraPawn::SideName(s).En.ToString())), [this, s] { PC->ViewSide(s); }, [this, s] { return C() && C()->Side() == s; })];
 
 		ChildSlot
 		.HAlign(HAlign_Left)
@@ -108,36 +111,44 @@ public:
 				SNew(SBox).WidthOverride(430)
 				[
 					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()[Button(TEXT("Bedienfeld ein-/ausklappen (Tab)"), [this] { PC->bCollapsed = !PC->bCollapsed; })]
+					+ SVerticalBox::Slot().AutoHeight()[Button(AE_TEXT("Bedienfeld ein-/ausklappen (Tab)", "Show/hide panel (Tab)"), [this] { PC->bCollapsed = !PC->bCollapsed; })]
+					+ SVerticalBox::Slot().AutoHeight()[Button(AE_TEXT("Einstellungen (O)", "Settings (O)"), [this] { PC->bShowSettings = true; })]
 					+ SVerticalBox::Slot().FillHeight(1.f) // höchstens bis zum Bildrand, der Rest scrollt
 					[
 						SNew(SBox).Visibility_Lambda([this] { return PC.IsValid() && PC->bCollapsed ? EVisibility::Collapsed : EVisibility::Visible; })
 						[
 							SNew(SScrollBox)
-							+ SScrollBox::Slot()[Title(TEXT("Kolonie"))]
+							+ SScrollBox::Slot()[Title(AE_TEXT("Kolonie", "Colony"))]
 							+ SScrollBox::Slot()[Label([this] { return T() ? T()->StatusText() : FString(); })]
 							+ SScrollBox::Slot()[Label([this] { return PC.IsValid() ? FString::Printf(TEXT("FPS: %.0f"), PC->Fps) : FString(); })]
 							+ SScrollBox::Slot()[Label([this] { return T() ? T()->ColonyText() : FString(); }, 8)]
 
-							+ SScrollBox::Slot()[Title(TEXT("Zeit"))]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Deutsch"), [this] { PC->SetLanguage(false); }, [] { return !AntLang::IsEnglish(); })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("English"), [this] { PC->SetLanguage(true); }, [] { return AntLang::IsEnglish(); })]
+							]
+
+							+ SScrollBox::Slot()[Title(AE_TEXT("Zeit", "Time"))]
 							+ SScrollBox::Slot()[Speeds]
 
-							+ SScrollBox::Slot()[Title(TEXT("Ansicht"))]
+							+ SScrollBox::Slot()[Title(AE_TEXT("Ansicht", "View"))]
 							+ SScrollBox::Slot()[Sides]
-							+ SScrollBox::Slot()[Check(TEXT("Duftspuren zeigen (P): blau = Weg, orange = Grabstelle, grün = Futterspur"),
+							+ SScrollBox::Slot()[Check(AE_TEXT("Duftspuren zeigen (P): blau = Weg, orange = Grabstelle, grün = Futterspur", "Show scent trails (P): blue = path, orange = dig site, green = food trail"),
 								[this] { return T() && T()->bShowPheromones; }, [this](bool b) { if (T()) T()->bShowPheromones = b; })]
-							+ SScrollBox::Slot()[Check(TEXT("Röntgen (X): nur Gänge und Kammern, Erde ausgeblendet"),
+							+ SScrollBox::Slot()[Check(AE_TEXT("Röntgen (X): nur Gänge und Kammern, Erde ausgeblendet", "X-ray (X): tunnels and chambers only, soil hidden"),
 								[this] { return T() && T()->bXRay; }, [this](bool b) { if (T()) T()->bXRay = b; })]
-							+ SScrollBox::Slot()[Check(TEXT("Schatten"),
+							+ SScrollBox::Slot()[Check(AE_TEXT("Schatten", "Shadows"),
 								[this] { return PC.IsValid() && PC->bShadows; }, [this](bool b) { if (PC.IsValid()) PC->SetShadows(b); })]
-							+ SScrollBox::Slot()[Check(TEXT("Makro-Unschärfe (scharf ist die Bildmitte)"),
+							+ SScrollBox::Slot()[Check(AE_TEXT("Makro-Unschärfe (scharf ist die Bildmitte)", "Macro blur (the center of the view is in focus)"),
 								[this] { return C() && C()->bDepthOfField; }, [this](bool b) { if (C()) C()->bDepthOfField = b; })]
-							+ SScrollBox::Slot()[Check(TEXT("Realistischer Sand (aus = einfarbig, zeigt die Form deutlicher)"),
+							+ SScrollBox::Slot()[Check(AE_TEXT("Realistischer Sand (aus = einfarbig, zeigt die Form deutlicher)", "Realistic sand (off = plain color, shows the shape more clearly)"),
 								[this] { return T() && T()->bRealisticSand; }, [this](bool b) { if (T()) T()->bRealisticSand = b; })]
 							+ SScrollBox::Slot()[Label([this] {
 								if (!T()) return FString();
-								return T()->CutSide == 4 ? FString::Printf(TEXT("Schnitt von oben: %d mm"), T()->CutDepth)
-								                         : FString::Printf(TEXT("Schnitt von der Kameraseite: %d mm"), T()->CutDepth);
+								return T()->CutSide == 4 ? AE_FMT("Schnitt von oben: %d mm", "Cut from above: %d mm", T()->CutDepth)
+								                         : AE_FMT("Schnitt von der Kameraseite: %d mm", "Cut from the camera side: %d mm", T()->CutDepth);
 							})]
 							+ SScrollBox::Slot()
 							[
@@ -146,94 +157,94 @@ public:
 								.OnValueChanged_Lambda([this](float V) { if (T()) T()->CutDepth = FMath::RoundToInt(V * 150.f); })
 							]
 
-							+ SScrollBox::Slot()[Title(TEXT("Umgebung"))]
+							+ SScrollBox::Slot()[Title(AE_TEXT("Umgebung", "Environment"))]
 							+ SScrollBox::Slot()[Label([this] { return T() && T()->GetHabitat() ? T()->GetHabitat()->HabitatText() : FString(); }, 8)]
-							+ SScrollBox::Slot()[Check(TEXT("Tag und Nacht (Lampe folgt der Tageszeit)"),
+							+ SScrollBox::Slot()[Check(AE_TEXT("Tag und Nacht (Lampe folgt der Tageszeit)", "Day and night (lamp follows the time of day)"),
 								[this] { return T() && T()->GetHabitat() && T()->GetHabitat()->bDayNight; },
 								[this](bool b) { if (T() && T()->GetHabitat()) T()->GetHabitat()->bDayNight = b; })]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Zucker auffüllen"), TEXT("zucker"))]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Wasser auffüllen"), TEXT("wasser"))]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Befeuchten"), TEXT("befeuchten"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Zucker auffüllen", "Refill sugar"), TEXT("zucker"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Wasser auffüllen", "Refill water"), TEXT("wasser"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Befeuchten", "Moisten"), TEXT("befeuchten"))]
 							]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Fruchtfliege"), TEXT("insekt"), 0.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Mehlwurm-Stück"), TEXT("insekt"), 1.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Kleine Grille"), TEXT("insekt"), 2.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Blattläuse"), TEXT("laeuse"), 1.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Marienkäfer"), TEXT("marienkaefer"), 1.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Fruchtfliege", "Fruit fly"), TEXT("insekt"), 0.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Mehlwurm-Stück", "Mealworm piece"), TEXT("insekt"), 1.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Kleine Grille", "Small cricket"), TEXT("insekt"), 2.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Blattläuse", "Aphids"), TEXT("laeuse"), 1.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Marienkäfer", "Ladybug"), TEXT("marienkaefer"), 1.f)]
 							]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Wärme 25 °C"), TEXT("heizen"), 25.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Wärme 25 °C", "Heat 25 °C"), TEXT("heizen"), 25.f)]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("28 °C"), TEXT("heizen"), 28.f)]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("30 °C"), TEXT("heizen"), 30.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Heizen aus"), TEXT("heizen"), 0.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Heizen aus", "Heating off"), TEXT("heizen"), 0.f)]
 							]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Raum 22 °C"), TEXT("raum"), 22.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("24,5 °C"), TEXT("raum"), 24.5f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Licht Auto"), TEXT("licht"), 0.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("An"), TEXT("licht"), 1.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Aus"), TEXT("licht"), 2.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Rot"), TEXT("licht"), 3.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Raum 22 °C", "Room 22 °C"), TEXT("raum"), 22.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("24,5 °C", "24.5 °C"), TEXT("raum"), 24.5f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Licht Auto", "Light auto"), TEXT("licht"), 0.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("An", "On"), TEXT("licht"), 1.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Aus", "Off"), TEXT("licht"), 2.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Rot", "Red"), TEXT("licht"), 3.f)]
 							]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Stören (Klopfen)"), TEXT("stoeren"))]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Winterruhe geben"), TEXT("winter"), 90.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Stören (Klopfen)", "Disturb (knock)"), TEXT("stoeren"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Winterruhe geben", "Start hibernation"), TEXT("winter"), 90.f)]
 							]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Winter beenden"), TEXT("winter"), 0.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Abfall entfernen"), TEXT("abfall"))]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Winter beenden", "End winter"), TEXT("winter"), 0.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Abfall entfernen", "Remove waste"), TEXT("abfall"))]
 							]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Vorräte endlos"), TEXT("endlos"), 1.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Vorräte können ausgehen"), TEXT("endlos"), 0.f)]
-								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("30 Tage vorspulen"), TEXT("vorspulen"), 30.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Vorräte endlos", "Endless supplies"), TEXT("endlos"), 1.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("Vorräte können ausgehen", "Supplies can run out"), TEXT("endlos"), 0.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(AE_TEXT("30 Tage vorspulen", "Skip 30 days"), TEXT("vorspulen"), 30.f)]
 							]
 
-							+ SScrollBox::Slot()[Title(TEXT("Zweites Terrarium"))]
+							+ SScrollBox::Slot()[Title(AE_TEXT("Zweites Terrarium", "Second terrarium"))]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Anstecken (Schlauch)"), [this] { PC->AttachTerrarium(); }, [this] { return T() && T()->IsConnected(); })]
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Erstes"), [this] { PC->ViewTerrarium(0); }, [this] { return PC.IsValid() && PC->ShownTerrarium == 0; })]
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Zweites"), [this] { PC->ViewTerrarium(1); }, [this] { return PC.IsValid() && PC->ShownTerrarium == 1; })]
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Beide"), [this] { PC->ViewTerrarium(2); }, [this] { return PC.IsValid() && PC->ShownTerrarium == 2; })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Anstecken (Schlauch)", "Connect (tube)"), [this] { PC->AttachTerrarium(); }, [this] { return T() && T()->IsConnected(); })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Erstes", "First"), [this] { PC->ViewTerrarium(0); }, [this] { return PC.IsValid() && PC->ShownTerrarium == 0; })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Zweites", "Second"), [this] { PC->ViewTerrarium(1); }, [this] { return PC.IsValid() && PC->ShownTerrarium == 1; })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Beide", "Both"), [this] { PC->ViewTerrarium(2); }, [this] { return PC.IsValid() && PC->ShownTerrarium == 2; })]
 							]
 							+ SScrollBox::Slot()[Label([this] {
 								if (!T()) return FString();
-								return T()->IsConnected() ? FString(TEXT("Dieselbe Kolonie in beiden Terrarien. T wechselt die Ansicht. Ein Neustart steckt es wieder ab."))
-								                          : FString(TEXT("Steckt rechts ein zweites Terrarium an. Deine Ameisen laufen durch den Schlauch und breiten sich aus."));
+								return T()->IsConnected() ? FString(AE_STR("Dieselbe Kolonie in beiden Terrarien. T wechselt die Ansicht. Ein Neustart steckt es wieder ab.", "The same colony lives in both terrariums. T switches the view. A restart disconnects it again."))
+								                          : FString(AE_STR("Steckt rechts ein zweites Terrarium an. Deine Ameisen laufen durch den Schlauch und breiten sich aus.", "Connects a second terrarium on the right. Your ants walk through the tube and spread out."));
 							}, 8)]
 
-							+ SScrollBox::Slot()[Title(TEXT("Boden"))]
+							+ SScrollBox::Slot()[Title(AE_TEXT("Boden", "Soil"))]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Gießen (Mitte)"), [this] { if (T()) { T()->WaterCenter(); PC->LastAction = TEXT("Gegossen."); } })]
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Austrocknen"), [this] { if (T()) { T()->DryOut(); PC->LastAction = TEXT("Boden ausgetrocknet: Gänge können einstürzen."); } })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Gießen (Mitte)", "Water (center)"), [this] { if (T()) { T()->WaterCenter(); PC->LastAction = AE_STR("Gegossen.", "Watered."); } })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Austrocknen", "Dry out"), [this] { if (T()) { T()->DryOut(); PC->LastAction = AE_STR("Boden ausgetrocknet: Gänge können einstürzen.", "Soil dried out: tunnels may collapse."); } })]
 							]
-							+ SScrollBox::Slot()[Label([] { return FString(TEXT("Shift + Linksklick auf die Erde: dort gießen")); }, 8)]
+							+ SScrollBox::Slot()[Label([] { return FString(AE_STR("Shift + Linksklick auf die Erde: dort gießen", "Shift + left click on the soil: water that spot")); }, 8)]
 
-							+ SScrollBox::Slot()[Title(TEXT("Neustart"))]
+							+ SScrollBox::Slot()[Title(AE_TEXT("Neustart", "Restart"))]
 							+ SScrollBox::Slot()[Label([this] {
 								if (!T()) return FString();
-								return T()->bColonyGrows ? FString::Printf(TEXT("Koloniegröße (Ziel): %d"), PC->AntCountSetting)
-								                         : FString::Printf(TEXT("Anzahl Ameisen: %d"), PC->AntCountSetting);
+								return T()->bColonyGrows ? AE_FMT("Koloniegröße (Ziel): %d", "Colony size (target): %d", PC->AntCountSetting)
+								                         : AE_FMT("Anzahl Ameisen: %d", "Number of ants: %d", PC->AntCountSetting);
 							})]
 							+ SScrollBox::Slot()
 							[
@@ -241,41 +252,44 @@ public:
 								.Value_Lambda([this] { return PC.IsValid() ? (PC->AntCountSetting - 10) / 9990.f : 0.f; })
 								.OnValueChanged_Lambda([this](float V) { PC->AntCountSetting = FMath::RoundToInt((10.f + V * 9990.f) / 10.f) * 10; })
 							]
-							+ SScrollBox::Slot()[Check(TEXT("Kolonie wächst (Königin legt Eier, Arbeiterinnen schlüpfen nach)"),
+							+ SScrollBox::Slot()[Check(AE_TEXT("Kolonie wächst (Königin legt Eier, Arbeiterinnen schlüpfen nach)", "Colony grows (the queen lays eggs, new workers emerge)"),
 								[this] { return T() && T()->bColonyGrows; }, [this](bool b) { if (T()) T()->bColonyGrows = b; })]
-							+ SScrollBox::Slot()[Check(TEXT("Nest an zufälliger Stelle gründen (sonst vorne an der Scheibe)"),
+							+ SScrollBox::Slot()[Check(AE_TEXT("Nest an zufälliger Stelle gründen (sonst vorne an der Scheibe)", "Found the nest in a random spot (otherwise at the front glass)"),
 								[this] { return T() && T()->NestStart == EAntNestStart::Zufaellig; },
 								[this](bool b) { if (T()) T()->NestStart = b ? EAntNestStart::Zufaellig : EAntNestStart::Vorne; })]
 							+ SScrollBox::Slot()
 							[
 								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Eckiges Glas"), [this] { if (T()) T()->bRoundGlass = false; }, [this] { return T() && !T()->bRoundGlass; })]
-								+ SHorizontalBox::Slot().AutoWidth()[Button(TEXT("Rundes Glas"), [this] { if (T()) T()->bRoundGlass = true; }, [this] { return T() && T()->bRoundGlass; })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Eckiges Glas", "Square glass"), [this] { if (T()) T()->bRoundGlass = false; }, [this] { return T() && !T()->bRoundGlass; })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Rundes Glas", "Round glass"), [this] { if (T()) T()->bRoundGlass = true; }, [this] { return T() && T()->bRoundGlass; })]
 							]
-							+ SScrollBox::Slot()[Label([] { return FString(TEXT("Form gilt ab dem Neustart, beide haben gleich viel Platz.")); }, 8)]
-							+ SScrollBox::Slot()[Button(TEXT("Terrarium neu starten (R)"), [this] {
+							+ SScrollBox::Slot()[Label([] { return FString(AE_STR("Form gilt ab dem Neustart, beide haben gleich viel Platz.", "The shape applies after a restart. Both have the same amount of space.")); }, 8)]
+							+ SScrollBox::Slot()[Button(AE_TEXT("Terrarium neu starten (R)", "Restart terrarium (R)"), [this] {
 								if (!T()) return;
 								T()->AntCount = PC->AntCountSetting;
 								T()->NestNumber = 0;
 								T()->bFoundingStart = false; // fertige kleine Kolonie; neu gründen geht über das Startmenü
 								T()->Restart();
-								PC->LastAction = FString::Printf(TEXT("Neu gestartet mit %d Ameisen."), PC->AntCountSetting);
+								PC->LastAction = AE_FMT("Neu gestartet mit %d Ameisen.", "Restarted with %d ants.", PC->AntCountSetting);
 							})]
-							+ SScrollBox::Slot()[Button(TEXT("Startmenü (Hochzeitsflug, Reagenzglas)"), [this] {
+							+ SScrollBox::Slot()[Button(AE_TEXT("Startmenü (Hochzeitsflug, Reagenzglas)", "Start menu (nuptial flight, test tube)"), [this] {
 								if (!PC->Intro()) return;
 								if (T()) { T()->NestNumber = 0; T()->AntCount = PC->AntCountSetting; }
 								PC->Intro()->OpenMenu();
 							})]
 							+ SScrollBox::Slot()[Label([this] { return PC.IsValid() ? PC->LastAction : FString(); })]
 
-							+ SScrollBox::Slot()[Check(TEXT("Hilfe anzeigen (H)"), [this] { return PC.IsValid() && PC->bShowHelp; }, [this](bool b) { PC->bShowHelp = b; })]
+							+ SScrollBox::Slot()[Check(AE_TEXT("Hilfe anzeigen (H)", "Show help (H)"), [this] { return PC.IsValid() && PC->bShowHelp; }, [this](bool b) { PC->bShowHelp = b; })]
 							+ SScrollBox::Slot()
 							[
 								SNew(SBox).Visibility_Lambda([this] { return PC.IsValid() && PC->bShowHelp ? EVisibility::Visible : EVisibility::Collapsed; })
-								[Label([] { return FString(TEXT(
+								[Label([] { return FString(AntLang::Pick(TEXT(
 									"Linke Maustaste ziehen: drehen\nRechte Maustaste ziehen: verschieben\nMausrad: näher/weiter\n"
 									"1-4: Seiten, 5: von oben, Pfeile: weiterdrehen\nLeertaste: Pause, +/-: Zeitraffer\nT: erstes, zweites oder beide Terrarien zeigen\n"
-									"P: Duftspuren, X: Röntgen, R: Ansicht zurücksetzen, Tab: Bedienfeld\nEsc: Beenden (im Editor)")); })]
+									"P: Duftspuren, X: Röntgen, R: Ansicht zurücksetzen, Tab: Bedienfeld, O: Einstellungen\nEsc: Beenden (im Editor)"), TEXT(
+									"Drag with left mouse button: rotate\nDrag with right mouse button: pan\nMouse wheel: zoom\n"
+									"1-4: sides, 5: from above, arrow keys: keep turning\nSpace: pause, +/-: time lapse\nT: show first, second or both terrariums\n"
+									"P: scent trails, X: X-ray, R: reset view, Tab: panel, O: settings\nEsc: quit (in the editor)"))); })]
 							]
 						]
 					]
@@ -359,7 +373,7 @@ void AAntPlayerController::ViewTerrarium(int32 Which)
 	const AAntTerrarium* T = Terrarium();
 	if (Which != 0 && (!T || !T->IsConnected()))
 	{
-		LastAction = TEXT("Erst das zweite Terrarium anstecken.");
+		LastAction = AE_STR("Erst das zweite Terrarium anstecken.", "Connect the second terrarium first.");
 		return;
 	}
 	ShownTerrarium = FMath::Clamp(Which, 0, 2);
@@ -375,13 +389,24 @@ void AAntPlayerController::AttachTerrarium()
 	LastAction = Msg;
 }
 
+void AAntPlayerController::SetLanguage(bool bEnglish)
+{
+	AntLang::SetEnglish(bEnglish);
+	// fertige Meldungen stünden sonst noch in der alten Sprache da; alles andere wird laufend neu geschrieben
+	LastAction.Empty();
+	if (AAntTerrarium* T = Terrarium())
+		if (UAntHabitatComponent* H = T->GetHabitat()) H->ClearLastKeeper();
+}
+
 void AAntPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+	AntLang::Load(); // vor dem Bedienfeld
 	FInputModeGameAndUI Mode;
 	Mode.SetHideCursorDuringCapture(false);
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(Mode);
+	if (UAntUserSettings* S = UAntUserSettings::Get()) S->ApplyAtStart(GetWorld());
 
 	if (AAntTerrarium* T = Terrarium()) AntCountSetting = T->AntCount;
 	ResetCamera();
@@ -394,12 +419,18 @@ void AAntPlayerController::BeginPlay()
 		IntroActor = AAntIntro::Get(GetWorld());
 		IntroHud = MakeAntIntroHud(this);
 		GEngine->GameViewport->AddViewportWidgetContent(IntroHud.ToSharedRef(), 20);
+		SettingsMenu = MakeAntSettingsMenu(this);
+		GEngine->GameViewport->AddViewportWidgetContent(SettingsMenu.ToSharedRef(), 30);
 		if (IntroActor.IsValid() && !FParse::Param(FCommandLine::Get(), TEXT("OhneMenue"))) IntroActor->OpenMenu();
 	}
 }
 
 void AAntPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (UAntUserSettings* S = UAntUserSettings::Get()) S->RestoreEditor();
+	if (SettingsMenu.IsValid() && GEngine && GEngine->GameViewport)
+		GEngine->GameViewport->RemoveViewportWidgetContent(SettingsMenu.ToSharedRef());
+	SettingsMenu.Reset();
 	if (Hud.IsValid() && GEngine && GEngine->GameViewport)
 		GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
 	Hud.Reset();
@@ -448,6 +479,16 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	AAntIntro* In = Intro();
 	const bool bIntro = In && In->IsActive();
 	if (Hud.IsValid()) Hud->SetVisibility(bIntro ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible);
+	// Einstellungen: O öffnet und schließt, nur nicht mitten im Film; solange sie offen sind, ruht die übrige Bedienung
+	const bool bFilm = bIntro && In->Phase() != EAntIntroPhase::Menu && In->Phase() != EAntIntroPhase::Tube;
+	if (bFilm) bShowSettings = false;
+	else if (WasInputKeyJustPressed(EKeys::O)) bShowSettings = !bShowSettings;
+	else if (bShowSettings && WasInputKeyJustPressed(EKeys::Escape)) bShowSettings = false;
+	if (bShowSettings)
+	{
+		bLeftWasDown = false;
+		return;
+	}
 	if (bIntro)
 	{
 		IntroInput(*In);
@@ -522,7 +563,7 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	{
 		FVector Origin, Dir;
 		if (DeprojectMousePositionToWorld(Origin, Dir))
-			LastAction = T->WaterAtRay(Origin, Dir) ? TEXT("Dort gegossen.") : TEXT("Keine Erde getroffen.");
+			LastAction = T->WaterAtRay(Origin, Dir) ? AE_STR("Dort gegossen.", "Watered there.") : AE_STR("Keine Erde getroffen.", "No soil hit.");
 	}
 	bLeftWasDown = bLeft;
 }
