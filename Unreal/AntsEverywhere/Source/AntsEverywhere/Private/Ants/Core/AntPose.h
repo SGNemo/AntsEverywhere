@@ -31,7 +31,7 @@ namespace AntVis
     {
         float3 pos, fwd, up, scale;
         float4 data;
-        uint32_t key = 0; // wer (Tier/Brutstück) und welches Teil: gleiches Ding im nächsten Bild = gleicher Schlüssel
+        uint64_t key = 0; // Besitzer << 16 | Teil-Nr.: gleiches Ding im nächsten Bild = gleicher Schlüssel (ohne Kollisionen)
     };
 
     struct PoseSettings
@@ -54,7 +54,8 @@ namespace AntVis
         std::vector<BroodFit> broodFit;
         int fitCount = 0; // neu gerechnete Einpassungen im letzten Bild (Messung)
         /// Einpassung des Königin-Hinterleibs, gemerkt solange sie still steht (sie bewegt sich selten)
-        struct QueenFit { bool valid = false; unsigned id = 0; float3 thorax, fwd, dir, up; float k = 1.0f, shift = 0.0f; int age = 0; };
+        struct QueenFit { bool valid = false; unsigned id = 0; float3 thorax, fwd, dir, up; float k = 1.0f, shift = 0.0f; int age = 0;
+            bool shown = false; float3 sDir, sUp; float sK = 1.0f, sShift = 0.0f; }; // s*: weich nachgeführte Lage (kein Springen zwischen Passformen)
         QueenFit queenFit;
         /// Besitzer der folgenden Teile (für Inst::key, Bewegungsvektoren in Unreal)
         uint32_t owner = 0, ownerSub = 0;

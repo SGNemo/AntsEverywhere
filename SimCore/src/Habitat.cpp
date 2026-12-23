@@ -755,7 +755,7 @@ namespace AntSim
         Aphid a;
         a.ang = mother < 0 ? 4.4f : Aphids[mother].ang + rng.NextFloat(-0.7f, 0.7f);
         a.h = mother < 0 ? 12.0f : Aphids[mother].h + rng.NextFloat(-1.0f, 1.0f);
-        a.turn = rng.NextFloat(-0.7f, 0.7f);
+        a.turn = rng.NextFloat(-0.4f, 0.4f);
         a.alive = 1; a.tapped = 1e6f;
         SeatAphid(a);
         Aphids[slot] = a;
