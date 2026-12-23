@@ -402,17 +402,24 @@ namespace AntVis
             const float curl = -0.61f * alarm; // negativ: Spitze nach unten (um side gedreht)
             const float cc = std::cos(curl), cs = std::sin(curl);
             auto bend = [&](float3 v) { return v * cc + m::cross(side, v) * cs + side * m::dot(side, v) * (1.0f - cc); }; // Drehung um side
-            const float3 pivot = b.thorax - fwdG * (queen ? 0.13f : 0.08f) * s;
+            const float3 pivot = b.thorax - fwdG * (queen ? 0.108f : 0.08f) * s;
+            // Stielchen zwischen Brust-Ende und Hinterleib-Anfang einhängen, auch wenn der Hinterleib knickt
+            auto petiole = [&](float3 from, float3 to, float ps1)
+            {
+                const float3 d = from - to;
+                const float len = m::length(d);
+                const float3 dir = m::dot(d, fwdG) > 0.25f * len ? m::normalizesafe(d, fwdG) : fwdG;
+                AP_Push(f, Part::Petiole, (from + to) * 0.5f - up * (0.002f * ps1), dir, up, float3(ps1, ps1, ps1 * m::clamp(len / (0.030f * ps1), 0.85f, 1.6f)), data);
+            };
             const float3 fwdGa = m::normalizesafe(bend(fwdG), fwdG), upGa = m::normalizesafe(bend(up), up);
             if (queen && ps.queenParts)
             {
                 AP_Push(f, Part::QueenHead, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::QueenMesosoma, b.thorax, fwdG, up, float3(s), data);
-                AP_Push(f, Part::Petiole, b.thorax - fwdG * 0.115f * s + up * 0.006f * s, fwdG, up, float3(s * 1.15f), data);
                 // Hinterleib der Königin: ohne Kropf-Dehnung und etwas kleiner/tiefer, damit er in engen Kammern nicht
                 // durch die Wand ragt (Kollision rechnet mit dem Arbeiterinnen-Körper, Ride 0,05·s)
                 const float qg = 0.88f;
-                float3 gq = b.thorax - fwdG * (0.262f * s * (0.5f + 0.5f * qg)) - up * 0.010f * s;
+                float3 gq = b.thorax - fwdG * (0.225f * s * (0.5f + 0.5f * qg)) - up * 0.010f * s;
                 float3 gPos = pivot + bend(gq - pivot), gFwd = fwdGa, upQ = upGa;
                 float gScale = 1.0f;
                 if (a.world != nullptr)
@@ -495,15 +502,17 @@ namespace AntVis
                     gPos = pivot + fwdG * (bestSh * s) - bestDir * (relLen * (0.6f + 0.4f * bestK));
                     gScale = bestK;
                 }
+                petiole(b.thorax - fwdG * 0.092f * s, gPos + gFwd * (0.086f * s * qg * gScale), s * 1.15f);
                 AP_Push(f, Part::QueenGaster, gPos, gFwd, upQ, float3(s * qg * gScale), data);
             }
             else
             {
                 AP_Push(f, Part::Head, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::Mesosoma, b.thorax, fwdG, up, float3(s), data);
-                AP_Push(f, Part::Petiole, b.thorax - fwdG * 0.068f * s + up * 0.004f * s, fwdG, up, float3(s), data);
                 float3 gw = b.gaster - fwdG * 0.168f * s * (sl - 1.0f) * 0.5f;
-                AP_Push(f, Part::Gaster, pivot + bend(gw - pivot), fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
+                const float3 ga = pivot + bend(gw - pivot);
+                petiole(b.thorax - fwdG * 0.060f * s, ga + fwdGa * (0.077f * s * sl), s);
+                AP_Push(f, Part::Gaster, ga, fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
             }
             const float3* j = a.joints;
             float3 js[RigLayout::JointsPerAnt];
@@ -526,12 +535,17 @@ namespace AntVis
             {
                 float3 hip = j[k * 3], knee = j[k * 3 + 1], foot = j[k * 3 + 2];
                 AP_Rod(f, Part::Femur, hip, knee, 0.016f * s, up, data);
-                AP_Rod(f, Part::Tibia, knee, foot, 0.011f * s, up, data);
+                const float3 ankle = AnkleOf(knee, foot, up); // Fuß liegt flacher am Boden als die Schiene
+                AP_Rod(f, Part::Tibia, knee, ankle, 0.011f * s, up, data);
+                AP_Rod(f, Part::Tarsus, ankle, foot, 0.011f * s, up, data);
             }
             for (int sd = 0; sd < 2; sd++)
             {
                 int ab = RigLayout::Legs * 3 + sd * 3;
-                AP_Rod(f, Part::Scape, j[ab], j[ab + 1], 0.010f * s, up, data);
+                // Schaft sitzt in der Fühlergrube des Kopfs (das Gelenk der Simulation liegt etwas davor)
+                const float out = m::dot(j[ab] - b.head, side) < 0.0f ? -1.0f : 1.0f;
+                const float3 socket = b.head + (fwdT * 0.0172f + side * (out * 0.0174f) + up * 0.0215f) * s;
+                AP_Rod(f, Part::Scape, socket, j[ab + 1], 0.010f * s, up, data);
                 AP_Rod(f, Part::Funiculus, j[ab + 1], j[ab + 2], 0.011f * s, up, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,
@@ -545,9 +559,10 @@ namespace AntVis
             open = m::max(open, 0.25f + 0.75f * alarm); // drohen: Mandibeln weit auf
             for (int sd = -1; sd <= 1; sd += 2)
             {
-                float3 root = b.head + fwdT * 0.036f * s + side * ((float)sd * 0.020f * s) - up * 0.012f * s;
-                float3 dir = m::normalizesafe(fwdT + side * ((float)sd * (open - 0.25f) * 1.3f) - up * 0.15f, fwdT);
-                AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(0.038f * s), data);
+                float3 root = b.head + fwdT * 0.0389f * s + side * ((float)sd * 0.0215f * s) - up * 0.0042f * s;
+                const float ma = -0.36f + (open - 0.25f) * 1.3f; // geschlossen kreuzen sich die Spitzen vorne
+                float3 dir = m::normalizesafe(fwdT * std::cos(ma) + side * ((float)sd * std::sin(ma)), fwdT);
+                AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(0.043f * s), data);
             }
             if (a.winged)
                 AddWings(f, b.thorax + up * (queen ? 0.060f : 0.045f) * s - fwdG * 0.03f * s, fwdG, up, (queen ? 0.60f : 0.50f) * s, 0.0f);

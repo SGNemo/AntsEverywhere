@@ -24,25 +24,94 @@ import unreal
 
 MEL = unreal.MaterialEditingLibrary
 
+# Hinweis: AntVisLab (web/page.html) liest CUTICLE_HLSL und BROOD_HLSL aus dieser Datei und übersetzt sie nach GLSL. Darum nur einfache
+# Ausdrücke: Kommazahlen immer mit Punkt (2.0 statt 2), keine eigenen Funktionen, keine Unreal-Befehle.
+RAUSCHEN = r"""
+// weiches Rauschen in zwei Größen (gross, 0..1) mit seiner Steigung (steig, je Einheit von q); Eingang r = q * dichte
+float gross = 0.0, amp = 0.62;
+float3 steig = float3(0.0, 0.0, 0.0);
+for (int o = 0; o < 2; o++)
+{
+    float3 c0 = floor(r), t = r - c0;
+    float3 dt = 6.0 * t * (1.0 - t) * dichte;
+    t = t * t * (3.0 - 2.0 * t);
+    for (int k = 0; k < 8; k++)
+    {
+        float3 e = float3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1));
+        float3 w = lerp(1.0 - t, t, e), dw = (e * 2.0 - 1.0) * dt;
+        float zahl = amp * frac(sin(dot(c0 + e, float3(12.99, 78.23, 37.72))) * 4375.85);
+        gross += zahl * w.x * w.y * w.z;
+        steig += zahl * float3(dw.x * w.y * w.z, w.x * dw.y * w.z, w.x * w.y * dw.z);
+    }
+    r = r * 3.7 + 5.3; dichte *= 3.7; amp = 0.38;
+}
+"""
+
+RELIEF = r"""
+// Steigung der Höhe (hang, je Einheit von q) -> Normale im Raum. Nur q und die Lage werden über den Bildschirm abgeleitet, beide sind
+// glatt; die Höhe selbst abzuleiten gäbe ein Muster aus 2x2 Bildpunkten.
+float3 px1 = ddx(WP), px2 = ddy(WP), r1 = cross(px2, NW), r2 = cross(NW, px1);
+float det = dot(px1, r1);
+Nor = normalize(abs(det) * NW - (dot(hang, ddx(q)) * r1 + dot(hang, ddy(q)) * r2) * (det < 0.0 ? -1.0 : 1.0) + NW * 1e-12);
+"""
+
+# Die Wörter RAUSCHEN und RELIEF im Text unten werden durch die Stücke oben ersetzt (_code, in der Vorschau render.mjs).
 CUTICLE_HLSL = r"""
-// Lasius niger: schwarzbraun; Beine, Fühler, Mandibeln etwas heller und rötlicher
-float3 body = float3(0.0105, 0.0085, 0.0068);
-float3 limb = float3(0.030, 0.019, 0.011);
+// Lasius niger: schwarzbraun; Beine, Fühler, Mandibeln rotbraun. Farben, Glanz und Struktur wie die Film-Ameisen (Tools/IntroLab/kino)
+float bein = smoothstep(0.35, 0.65, VA), haar = smoothstep(0.3, 0.6, VB), auge = smoothstep(0.4, 0.6, VG);
+float3 q = lerp(LP, LP * float3(0.16, 0.013, 0.013), step(0.5, VA)); // Stab-Teile haben Länge 1: zurück auf ungefähr cm
+float px = max(length(ddx(q)), length(ddy(q)));                     // cm je Bildpunkt: feine Struktur nur, wo man sie auflöst
+
+// Farbwolken, Wachs und leichte Unebenheit des Panzers
+float dichte = 52.0;
+float3 r = q * dichte + D2 * 31.0;
+RAUSCHEN
+float3 hang = steig * 0.00034 * saturate(1.4 - px / 0.0030) * (1.0 - haar) * (1.0 - auge);
+
+// Mikroskulptur: flaches Netz aus Zellen quer zum Körper (28 µm), Facetten der Augen (17 µm)
+float zelle = lerp(0.0028, 0.0017, auge);
+float nah = saturate(1.5 - px / (zelle * 0.28)) * (1.0 - haar);
+if (nah > 0.01)
+{
+    float3 ma = lerp(float3(1.9, 1.0, 1.0), float3(1.0, 1.0, 1.0), auge) / zelle;
+    float3 z = q * ma, z0 = floor(z - 0.5), g1 = float3(0.0, 0.0, 0.0), g2 = float3(0.0, 0.0, 0.0);
+    float d1 = 9.0, d2 = 9.0;
+    for (int m = 0; m < 8; m++)
+    {
+        float3 e = z0 + float3(float(m & 1), float((m >> 1) & 1), float((m >> 2) & 1));
+        float3 h = frac(sin(float3(dot(e, float3(127.1, 311.7, 74.7)), dot(e, float3(269.5, 183.3, 246.1)), dot(e, float3(113.5, 271.9, 124.6)))) * 43758.55);
+        float3 v = z - (e + 0.5 + (h - 0.5) * lerp(0.8, 0.2, auge));
+        float d = max(length(v), 0.0001);
+        if (d < d1) { d2 = d1; g2 = g1; d1 = d; g1 = v / d; }
+        else if (d < d2) { d2 = d; g2 = v / d; }
+    }
+    // Netz: flache Zellen mit Rinnen dazwischen; Auge: jede Zelle eine kleine Linse
+    float rinne = saturate((d2 - d1) / 0.45);
+    float3 netz = (g2 - g1) * 6.0 * rinne * (1.0 - rinne) / 0.45 * 0.000024;
+    float3 linse = -2.0 * d1 * g1 * 0.00016;
+    hang += nah * lerp(netz, linse, auge) * ma;
+}
+RELIEF
+float3 body = float3(0.0085, 0.0056, 0.0043) * lerp(0.7, 1.7, gross);
+float3 limb = float3(0.046, 0.023, 0.012) * lerp(0.6, 1.1, gross);
 float3 c = lerp(body, limb, VA);
+c = lerp(c, float3(0.11, 0.062, 0.031), VR * VR * VR * 0.6); // dünner, heller Plattenrand und Gelenke
 c *= 0.85 + 0.3 * D2;                                     // kleine Unterschiede zwischen den Tieren
 float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), VA);
-c = lerp(c, callow, smoothstep(0.0, 1.0, D0));            // frisch geschlüpft: hell graubraun, dunkelt nach
-c = lerp(c, float3(0.16, 0.14, 0.11), VR * smoothstep(0.45, 1.0, D1)); // gedehnte Gelenkhaut bei vollem Kropf
-c = lerp(c, float3(0.006, 0.006, 0.006), VG);             // Facettenaugen
-c = lerp(c, float3(0.22, 0.17, 0.11), VB);                // Borsten
+c = lerp(c, callow * lerp(0.75, 1.15, gross), smoothstep(0.0, 1.0, D0)); // frisch geschlüpft: hell graubraun, dunkelt nach
+c = lerp(c, float3(0.26, 0.20, 0.13), VR * smoothstep(0.45, 1.0, D1)); // gedehnte Gelenkhaut bei vollem Kropf
+c = lerp(c, lerp(float3(0.010, 0.007, 0.006), float3(0.030, 0.019, 0.014), gross), auge); // Facettenaugen
+c = lerp(c, float3(0.15, 0.112, 0.074), haar);            // Borsten und Flaum: matt goldbraun, nicht zu hell
 // Art des Tieres (D3): 1 Königin, 2 Männchen (noch dunkler, matter), 3 fremde Ameise (leicht rötlich-grau)
 float male = saturate(1.0 - abs(D3 - 2.0) * 4.0), foreign = saturate(1.0 - abs(D3 - 3.0) * 4.0);
 c = lerp(c, c * float3(0.75, 0.75, 0.8), male);
-c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - VG));
-// feine anliegende Behaarung (Pubeszenz): seidiger, heller Schimmer bei streifendem Blick
-c += float3(0.05, 0.042, 0.032) * Fr * (1.0 - VG) * (1.0 - VB) * (1.0 - 0.6 * VA);
-Rough = lerp(lerp(lerp(0.5, 0.2, VG), 0.32, VR * D1), 0.65, VB);
-Rough = lerp(Rough, 0.62, male * (1.0 - VG));
+c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - auge));
+// feine anliegende Behaarung (Pubeszenz): nur ein Hauch Schimmer bei streifendem Blick
+c += float3(0.016, 0.013, 0.010) * Fr * (1.0 - auge) * (1.0 - haar);
+Rough = lerp(0.27 + 0.24 * gross, 0.12, auge);
+Rough = lerp(Rough, 0.62, haar);
+Rough = lerp(Rough, 0.55, male * (1.0 - auge));
+Rough = saturate(Rough + 0.10 * saturate(px / 0.0012 - 0.4) * (1.0 - auge) * (1.0 - haar)); // weiter weg wirkt das Netz als Rauheit
 // Röntgen-Ansicht (Erde ausgeblendet): hellgrau, Jungtiere gelblich, kaum selbstleuchtend
 if (X > 0.5)
 {
@@ -85,30 +154,28 @@ feces = lerp(feces, feces * 0.7, VR);
 float3 mold = lerp(float3(0.62, 0.62, 0.58), float3(0.30, 0.36, 0.22), D1);
 mold = lerp(mold, lerp(float3(0.25, 0.25, 0.22), float3(0.05, 0.07, 0.04), D1), VB);
 float3 col = D3 < 1.5 ? egg : (D3 < 2.5 ? larva : (D3 < 3.5 ? cocoon : (D3 < 4.5 ? aphid : (D3 < 5.5 ? prey : (D3 < 6.5 ? feces : mold)))));
-// Feine Zeichnung der Insekten: zwei Lagen weiches Rauschen im Raum der Form (sonst glatt wie Plastik)
-float grainy = 0.0;
+// Feine Zeichnung (sonst glatt wie Plastik): Insekten, Fettkörper der Larve, gesponnene Seide des Kokons
+float3 q = LP;
+float dichte = D3 < 1.5 ? 4.0 : (D3 < 2.5 ? 9.0 : (D3 < 3.5 ? 24.0 : 13.0));
+float3 r = q * dichte + D2 * 17.0;
+RAUSCHEN
+float grainy = (gross * 2.0 - 1.0) * (D3 > 5.5 ? 0.0 : 1.0);
+float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0007 : (D3 < 3.5 ? 0.0022 : (D3 < 5.5 ? 0.0014 : 0.0)))) * (1.0 - VG);
+RELIEF
+if (D3 < 1.5) col *= 1.0 + 0.10 * grainy;
+else if (D3 < 2.5)
+{
+    // Larve: unter der dünnen Haut weiße Körnchen im Fettkörper, dazwischen grauer und durchsichtiger
+    col = lerp(col, col * float3(0.80, 0.78, 0.71), smoothstep(0.55, 0.25, gross) * (1.0 - VA));
+    col = lerp(col, float3(0.78, 0.76, 0.69), smoothstep(0.50, 0.80, gross) * 0.6 * (1.0 - VA) * (1.0 - VR * D0));
+}
+else if (D3 < 3.5) col *= 1.0 + 0.20 * grainy;            // Kokon: Seide unterschiedlich dicht
 if (D3 > 3.5 && D3 < 5.5)
 {
-    float amp = 0.62;
-    float3 q = LP * 13.0 + D2 * 17.0;
-    for (int o = 0; o < 2; o++)
-    {
-        float3 c0 = floor(q), t = q - c0;
-        t = t * t * (3.0 - 2.0 * t);
-        float n = 0.0;
-        for (int k = 0; k < 8; k++)
-        {
-            float3 e = float3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
-            float3 w = lerp(1.0 - t, t, e);
-            n += w.x * w.y * w.z * frac(sin(dot(c0 + e, float3(12.99, 78.23, 37.72))) * 4375.85);
-        }
-        grainy += amp * (n * 2.0 - 1.0);
-        q = q * 2.9 + 5.3; amp *= 0.62;
-    }
     float much = D3 < 4.5 ? 0.30 : (D1 > 0.25 && D1 < 0.75 ? 0.10 : (D1 > 0.75 ? 0.42 : 0.22));
     col *= 1.0 + much * grainy * (1.0 - VG);
 }
-Rough = D3 < 1.5 ? 0.3 : (D3 < 2.5 ? 0.45 : (D3 < 3.5 ? 0.85 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.42, 0.22, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
+Rough = D3 < 1.5 ? 0.22 : (D3 < 2.5 ? 0.34 : (D3 < 3.5 ? 0.78 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.42, 0.22, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
 Rough = saturate(Rough + 0.12 * grainy);
 // Sss geht an Opacity: 1 = deckend, kleiner = MEHR Licht scheint durch. Sub = Farbe dieses Lichts.
 // Insekten und Kot sind deckend; nur Beine und Mehlwurm lassen etwas Licht in der eigenen Farbe durch.
@@ -124,6 +191,26 @@ if (X > 0.5)
 Glow = col * 0.05 * X;
 return col;
 """
+
+
+def _code(text):
+    return text.replace("\nRAUSCHEN\n", "\n" + RAUSCHEN).replace("\nRELIEF\n", "\n" + RELIEF)
+
+
+def _relief_inputs(h, m, cu):
+    """Lage in der Form (LP), Lage im Raum (WP) und glatte Normale (NW) an den Knoten, Ausgang Nor an die Normale."""
+    # von der Kamera aus gemessen, sonst fehlen weit weg vom Ursprung Nachkommastellen
+    wp = h["expr"](m, unreal.MaterialExpressionWorldPosition, -800, 690)
+    try:
+        wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("Ameisen-Material: Lage nicht von der Kamera aus: %s" % e)
+    for node, pin in ((h["expr"](m, unreal.MaterialExpressionLocalPosition, -800, 580), "LP"), (wp, "WP"),
+                      (h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -800, 800), "NW")):
+        if not MEL.connect_material_expressions(node, "", cu, pin):
+            h["warn"]("Ameisen-Material: %s nicht verbunden" % pin)
+    h["setp"](m, "tangent_space_normal", False)  # die Normale kommt fertig im Raum aus der Rechnung
+    MEL.connect_material_property(cu, "Nor", unreal.MaterialProperty.MP_NORMAL)
 
 
 def _custom_input(name):
@@ -170,21 +257,23 @@ def cuticle_material(h):
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
     cu = h["expr"](m, unreal.MaterialExpressionCustom, -350, 0)
-    cu.set_editor_property("code", CUTICLE_HLSL)
+    cu.set_editor_property("code", _code(CUTICLE_HLSL))
     cu.set_editor_property("description", "Ameisen-Panzer (Lasius niger)")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "Fr", "X"]])
+    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "Fr", "X", "LP", "WP", "NW"]])
     cu.set_editor_property("additional_outputs", [_custom_output("Rough", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+                                                  _custom_output("Nor", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
                                                   _custom_output("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
+    _relief_inputs(h, m, cu)
     _inputs(h, m, cu, -800, True)
     _xray(h, m, cu)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.5, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.connect_material_property(h["const1"](m, 0.6, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
     # Klarlack: dünne, leicht glänzende Wachsschicht über dem matten Panzer
     try:
-        MEL.connect_material_property(h["const1"](m, 0.35, -350, 330), "", unreal.MaterialProperty.MP_CUSTOM_DATA0)
-        MEL.connect_material_property(h["const1"](m, 0.35, -350, 410), "", unreal.MaterialProperty.MP_CUSTOM_DATA1)
+        MEL.connect_material_property(h["const1"](m, 0.18, -350, 330), "", unreal.MaterialProperty.MP_CUSTOM_DATA0)
+        MEL.connect_material_property(h["const1"](m, 0.22, -350, 410), "", unreal.MaterialProperty.MP_CUSTOM_DATA1)
     except Exception as e:  # noqa: BLE001
         h["warn"]("Klarlack nicht gesetzt: %s" % e)
     return h["finish"](m)
@@ -195,21 +284,16 @@ def brood_material(h):
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE)
     cu = h["expr"](m, unreal.MaterialExpressionCustom, -350, 0)
-    cu.set_editor_property("code", BROOD_HLSL)
+    cu.set_editor_property("code", _code(BROOD_HLSL))
     cu.set_editor_property("description", "Brut: Ei, Larve, Kokon")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X", "LP"]])
+    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X", "LP", "WP", "NW"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     cu.set_editor_property("additional_outputs", [_custom_output("Rough", F1), _custom_output("Sss", F1),
+                                                  _custom_output("Nor", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
                                                   _custom_output("Sub", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
                                                   _custom_output("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
-    try:
-        lp = h["expr"](m, unreal.MaterialExpressionLocalPosition, -800, 580)
-    except Exception as e:  # noqa: BLE001
-        h["warn"]("Brut-Material ohne Zeichnung: %s" % e)
-        lp = h["const3"](m, (0.0, 0.0, 0.0), -800, 580)
-    if not MEL.connect_material_expressions(lp, "", cu, "LP"):
-        h["warn"]("Brut-Material: Lage in der Form nicht verbunden")
+    _relief_inputs(h, m, cu)
     _inputs(h, m, cu, -800, False)
     _xray(h, m, cu)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
