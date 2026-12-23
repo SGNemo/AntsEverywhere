@@ -235,6 +235,8 @@ namespace AntSim
 
         /// Baut Schalen und Stängel in den frischen Boden und legt die Nestlage fest (nach SoilSystem::Init, vor AntSystem::Init).
         void Build(const HabitatSettings* s, SoilSystem* soil);
+        /// Feuchte Seite: Wasserquelle im Boden zwischen x0..x1 und z0..z1 (auch für das zweite Terrarium).
+        static void WetSource(SoilSystem* soil, const HabitatSettings& s, int x0, int x1, int z0, int z1);
         void Init(SimWorld& w);
         void ScheduleTick(SimWorld& w, float tickSeconds);
         /// Raster wurde größer (zweites Terrarium): Felder umziehen.

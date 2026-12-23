@@ -11,9 +11,9 @@ namespace AntSim
         // Terrarium (Innenmaß in Zellen, 1 Zelle = cellSize cm)
         float cellSize = 0.1f;          // 1 mm
         int sizeX = 200;     // 20 cm breit
-        int sizeY = 180;     // 18 cm hoch
+        int sizeY = 260;     // 26 cm hoch (6 cm Luft über der Erde)
         int sizeZ = 120;     // 12 cm tief
-        int soilHeight = 120; // 12 cm Erde
+        int soilHeight = 200; // 20 cm Erde: echte Nester gehen 14 bis 19 cm tief
         bool roundGlass = false; // rundes Glas (Zylinder) mit gleicher Grundfläche und Höhe statt des Kastens
         float startMoisture = 0.45f;   // [0..1]
         float hillHeight = 11.0f;      // Hügel im Startgelände: hinten links höher, zur Frontscheibe flach (Zellen; 0 = nur sanfte Wellen)

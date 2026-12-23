@@ -29,7 +29,7 @@ namespace AntSim
         DistStray = NewDist(g.CellCount());
         DistFree = NewDist(g.CellCount());
         ExitMark = NativeArray<byte>(g.CellCount());
-        int qn = math::max(1024, g.size.x * g.size.z * math::min(g.size.y, 160));
+        int qn = math::max(1024, g.CellCount());
         queueOut = NativeArray<int>(qn);
         queueRest = NativeArray<int>(qn);
         queueBrood = NativeArray<int>(qn);
