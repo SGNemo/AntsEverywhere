@@ -716,27 +716,9 @@ namespace AntVis
         return p;
     }
 
-    /// Kommt die Strecke root–mid–tip einer Kugel näher als skin?
-    static bool AP_TouchesBrood(const std::vector<float4>& balls, float3 root, float3 mid, float3 tip, float skin)
+    /// Kugeln der Brut in Reichweite einer Ameise. Gibt false zurück, wenn keine da ist.
+    static bool AP_BroodAround(const PoseFrame& f, const AntSim::AntBody& b, std::vector<float4>& around)
     {
-        for (const float4& b : balls)
-        {
-            const float3 c(b.x, b.y, b.z);
-            const float need = (b.w + skin) * (b.w + skin);
-            for (int part = 0; part < 2; part++)
-            {
-                const float3 from = part == 0 ? root : mid, d = (part == 0 ? mid : tip) - from;
-                const float t = m::saturate(m::dot(c - from, d) / m::max(m::lengthsq(d), 1e-9f));
-                if (m::lengthsq(from + d * t - c) < need) return true;
-            }
-        }
-        return false;
-    }
-
-    /// Beine und Fühler einer nahen Ameise auf die Brut stellen statt hinein. Gibt false zurück, wenn keine in Reichweite liegt.
-    static bool AP_StandOnBrood(const PoseFrame& f, const AntSim::AntBody& b, const float3* in, float3* out, std::vector<float4>& around)
-    {
-        using AntSim::RigLayout;
         around.clear();
         const float reach = 0.42f * m::max(b.scale, 0.5f);
         for (size_t i = 0; i < f.broodAt.size(); i++)
@@ -745,42 +727,74 @@ namespace AntVis
             const float R = reach + c.w;
             if (m::lengthsq(float3(c.x, c.y, c.z) - b.thorax) < R * R) around.insert(around.end(), f.broodBalls.begin() + (std::ptrdiff_t)(i * 4), f.broodBalls.begin() + (std::ptrdiff_t)(i * 4 + 4));
         }
-        if (around.empty()) return false;
+        return !around.empty();
+    }
+
+    /// Bein oder Fühler (Kette aus n Punkten, p[0] sitzt am Körper fest) um die Brut herumführen: Jede Strecke wird an ihrer
+    /// tiefsten Stelle aus jeder Kugel geschoben, dabei bleiben die Glieder ungefähr gleich lang. Beginnt jedes Bild bei der
+    /// Haltung aus der Simulation, darum folgt das Glied ihr weich und merkt sich nichts.
+    static void AP_LimbOutOfBrood(const std::vector<float4>& around, float3* p, int n)
+    {
         const float skin = 0.006f;
-        static thread_local std::vector<float4> limb;
-        bool moved = false;
-        for (int k = 0; k < RigLayout::JointsPerAnt; k += 3)
+        static thread_local std::vector<float4> balls;
+        float len[4] = { 0, 0, 0, 0 }, whole = 0.0f;
+        for (int k = 0; k + 1 < n; k++) { len[k] = m::distance(p[k], p[k + 1]); whole += len[k]; }
+        // nur Kugeln, die das Glied überhaupt erreichen kann (die meisten Beine berühren keine Brut)
+        balls.clear();
+        bool touches = false;
+        for (const float4& b : around)
         {
-            float3 root = in[k], mid = in[k + 1], tip = in[k + 2];
-            // nur Kugeln, die dieses Glied überhaupt erreichen kann (die meisten Beine berühren keine Brut)
-            limb.clear();
-            const float r2 = m::max(m::lengthsq(root - mid), m::lengthsq(tip - mid)), r1 = std::sqrt(r2) + skin;
-            for (const float4& c : around)
-                if (m::lengthsq(float3(c.x, c.y, c.z) - mid) < (r1 + c.w) * (r1 + c.w)) limb.push_back(c);
-            if (limb.empty() || !AP_TouchesBrood(limb, root, mid, tip, skin)) { out[k] = root; out[k + 1] = mid; out[k + 2] = tip; continue; }
-            moved = true;
-            tip = AP_OutOfBrood(limb, tip, skin);
-            // läuft das Glied dazwischen noch durch die Brut, hebt sich das Knie (bzw. der Fühlerknick)
-            for (int pass = 0; pass < 3; pass++)
+            const float3 c(b.x, b.y, b.z);
+            const float far1 = whole + b.w + skin, need = b.w + skin;
+            if (m::lengthsq(c - p[0]) > far1 * far1) continue;
+            float close = 1e9f;
+            for (int k = 0; k + 1 < n; k++)
             {
-                mid = AP_OutOfBrood(limb, mid, skin);
-                for (float t : { 0.3f, 0.6f, 0.85f })
+                const float3 d = p[k + 1] - p[k];
+                const float t = m::saturate(m::dot(c - p[k], d) / m::max(m::lengthsq(d), 1e-9f));
+                close = m::min(close, m::lengthsq(p[k] + d * t - c));
+            }
+            touches = touches || close < need * need;
+            if (close < (need + 0.05f) * (need + 0.05f)) balls.push_back(b); // etwas Luft: das Glied weicht ja aus
+        }
+        if (!touches) return;
+        p[n - 1] = AP_OutOfBrood(balls, p[n - 1], skin); // der Fuß steht auf der Brut
+        for (int pass = 0; pass < 10; pass++)
+        {
+            bool hit = false;
+            for (const float4& b : balls)
+            {
+                const float3 c(b.x, b.y, b.z);
+                const float need = b.w + skin;
+                for (int k = 0; k + 1 < n; k++)
                 {
-                    const float3 q = m::lerp(mid, tip, t);
-                    mid = mid + (AP_OutOfBrood(limb, q, skin) - q) * (1.0f / m::max(1.0f - t, 0.4f));
-                }
-                for (float t : { 0.5f, 0.8f }) // Schenkel bzw. Schaft: das körpernahe Ende sitzt fest
-                {
-                    const float3 q = m::lerp(root, mid, t);
-                    mid = mid + (AP_OutOfBrood(limb, q, skin) - q) * (1.0f / t);
+                    const float3 d = p[k + 1] - p[k];
+                    float t = m::saturate(m::dot(c - p[k], d) / m::max(m::lengthsq(d), 1e-9f));
+                    if (k == 0) t = m::max(t, 0.25f); // das Ende am Körper kann nicht weichen
+                    const float3 away = p[k] + d * t - c;
+                    const float l2 = m::lengthsq(away);
+                    if (l2 >= need * need) continue;
+                    hit = true;
+                    const float l = std::sqrt(l2);
+                    // mitten durch: nach oben, sonst auf dem kürzesten Weg
+                    const float3 dir = m::normalizesafe(away + float3(0, 0.35f * (need - l), 0), float3(0, 1, 0));
+                    const float a = k == 0 ? 0.0f : 1.0f - t, w = a * a + t * t;
+                    const float3 move = dir * ((need - l) / m::max(w, 0.15f));
+                    if (k > 0) p[k] = p[k] + move * a;
+                    p[k + 1] = p[k + 1] + move * t;
                 }
             }
-            const float3 d = mid - in[k + 1];
-            const float l = m::length(d), most = 0.13f * m::max(b.scale, 0.5f);
-            if (l > most) mid = in[k + 1] + d * (most / l);
-            out[k] = root; out[k + 1] = mid; out[k + 2] = tip;
+            if (!hit) break;
+            for (int k = 0; k + 1 < n; k++)
+            {
+                const float3 d = p[k + 1] - p[k];
+                const float l = m::length(d), want = m::clamp(l, 0.88f * len[k], 1.12f * len[k]);
+                if (l < 1e-6f || l == want) continue;
+                const float3 fix = d * ((want - l) / l);
+                if (k == 0) p[1] = p[1] + fix;
+                else { p[k] = p[k] - fix * 0.5f; p[k + 1] = p[k + 1] + fix * 0.5f; }
+            }
         }
-        return moved;
     }
 
     /// Körperzittern: Lasius zittert auf der Stelle mit dem ganzen Körper, wenn sie Pilzsporen bemerkt (Alarm::Shake).
@@ -983,16 +997,19 @@ namespace AntVis
                 AP_Push(f, Part::Gaster, ga, fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
             }
             const float3* j = a.joints; // Schlafhaltung (angelegte Fühler, AntBody::awake) kommt schon weich aus AntRig
-            float3 onBrood[RigLayout::JointsPerAnt];
             static thread_local std::vector<float4> balls;
-            const bool stand = AP_StandOnBrood(f, b, j, onBrood, balls);
-            if (stand) j = onBrood;
+            const bool brood = AP_BroodAround(f, b, balls);
             for (int k = 0; k < RigLayout::Legs; k++)
             {
                 float3 hip = j[k * 3], knee = j[k * 3 + 1], foot = j[k * 3 + 2];
-                AP_Rod(f, Part::Femur, hip, knee, 0.016f * s, up, data);
                 float3 ankle = AnkleOf(knee, foot, up); // Fuß liegt flacher am Boden als die Schiene
-                if (stand) ankle = AP_OutOfBrood(balls, ankle, 0.006f);
+                if (brood)
+                {
+                    float3 p[4] = { hip, knee, ankle, foot };
+                    AP_LimbOutOfBrood(balls, p, 4);
+                    knee = p[1]; ankle = p[2]; foot = p[3];
+                }
+                AP_Rod(f, Part::Femur, hip, knee, 0.016f * s, up, data);
                 AP_Rod(f, Part::Tibia, knee, ankle, 0.011f * s, up, data);
                 AP_Rod(f, Part::Tarsus, ankle, foot, 0.011f * s, up, data);
             }
@@ -1002,8 +1019,10 @@ namespace AntVis
                 // Schaft sitzt in der Fühlergrube des Kopfs (das Gelenk der Simulation liegt etwas davor)
                 const float out = m::dot(j[ab] - b.head, side) < 0.0f ? -1.0f : 1.0f;
                 const float3 socket = b.head + (fwdT * 0.0172f + side * (out * 0.0174f) + up * 0.0215f) * s;
-                AP_Rod(f, Part::Scape, socket, j[ab + 1], 0.010f * s, up, data);
-                AP_Rod(f, Part::Funiculus, j[ab + 1], j[ab + 2], 0.011f * s, up, data);
+                float3 p[3] = { socket, j[ab + 1], j[ab + 2] };
+                if (brood) AP_LimbOutOfBrood(balls, p, 3);
+                AP_Rod(f, Part::Scape, p[0], p[1], 0.010f * s, up, data);
+                AP_Rod(f, Part::Funiculus, p[1], p[2], 0.011f * s, up, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,
             // Geberin beim Füttern weit offen
