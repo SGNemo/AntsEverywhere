@@ -421,18 +421,24 @@ def koerner(seed, n, fasern):
     for _ in range(n):
         a, d = r.uniform(0, 2 * math.pi), 0.17 * math.sqrt(r.random())
         g = 0.016 + 0.034 * r.random() ** 2.5
-        sorte = int(r.choice(4, p=(0.22, 0.27, 0.13, 0.38)))
+        sorte = int(r.choice(4, p=(0.14, 0.26, 0.15, 0.45)))
         lage = Matrix.Translation((d * math.cos(a), d * math.sin(a), 0.14 * g)) @ Matrix.Rotation(r.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(r.uniform(-0.6, 0.6), 4, "X")
         if sorte < 3:            # gebrochenes Mineral: Hülle aus wenigen Punkten
-            q = r.normal(size=(14, 3))
-            q = q / np.linalg.norm(q, axis=1, keepdims=True) * r.uniform(0.8, 1.05, (14, 1)) * (1.25, 1.0, 0.8) * 0.5 * g
-            vs = [bm.verts.new(lage @ Vector(p)) for p in q]
-            geom = bmesh.ops.convex_hull(bm, input=vs)
-            weg = [v for v in vs if not v.link_faces]
-            faerben([f for f in geom["geom"] if isinstance(f, bmesh.types.BMFace)], sorte)
-            bmesh.ops.delete(bm, geom=weg, context="VERTS")
+            # stumpfe Bruchflächen mit abgeriebenen Kanten: Kugel, von Ebenen weich beschnitten
+            ebenen = r.normal(size=(9, 3))
+            ebenen /= np.linalg.norm(ebenen, axis=1, keepdims=True)
+            tief, vor = r.uniform(0.27, 0.43, 9), len(bm.faces)
+            kugel = bmesh.ops.create_icosphere(bm, subdivisions=3 if g > 0.03 else 2, radius=1.0)["verts"]
+            for v in kugel:
+                d = np.array(v.co.normalized())
+                a = tief / np.maximum(ebenen @ d, 0.05)
+                l = min(0.52, float((np.append(a, 0.52) ** -16.0).sum() ** (-1 / 16)))
+                l += 0.035 * noise.noise(Vector(d) * 2.3 + Vector((seed, g * 300, 0)))
+                v.co = lage @ (Vector(d * l * (1.25, 1.0, 0.82)) * g)
+            bm.faces.ensure_lookup_table()
+            faerben(bm.faces[vor:], sorte)
         else:
-            k = klumpen(seed + r.uniform(0, 50), 1)
+            k = klumpen(seed + r.uniform(0, 50), 2)
             k.transform(lage @ Matrix.Scale(g, 4))
             vor = len(bm.faces)
             bm.from_mesh(k)
@@ -816,7 +822,7 @@ def main():
     for n, seed in (("A", 3.0), ("B", 8.4)):
         me = klumpen(seed, 3)
         me.transform(Matrix.Translation((0, 0, 0.17)))
-        save("SM_Krume_" + n, decimate(me, 160), "krume")
+        save("SM_Krume_" + n, decimate(me, 360), "krume")
 
     for n, seed, zahl, fasern in (("A", 5, 14, 0), ("B", 6, 12, 1), ("C", 7, 9, 0), ("D", 8, 7, 2)):
         save("SM_Koerner_" + n, koerner(seed, zahl, fasern), "korn")
