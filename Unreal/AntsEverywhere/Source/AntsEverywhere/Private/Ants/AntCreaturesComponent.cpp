@@ -134,7 +134,7 @@ void UAntCreaturesComponent::LoadMaterials()
 	Load(CuticleMaterial, TEXT("M_AmeisePanzer"), TEXT("M_Ameise"));
 	Load(BroodMaterial, TEXT("M_AmeiseBrut"), TEXT("M_Brut"));
 	Load(HoneyMaterial, TEXT("M_AmeiseHonig"), TEXT("M_Honig"));
-	Load(GrainMaterial, TEXT("M_Korn"), TEXT("M_Sand"));
+	Load(GrainMaterial, TEXT("M_AmeiseKruemel"), TEXT("M_Korn"));
 	Load(WingMaterial, TEXT("M_AmeiseFluegel"), nullptr);
 }
 
@@ -345,6 +345,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	Ps.queenParts = bQueenParts;
 	Frame->Tick(FMath::Min(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f, 0.1f)); // Atmen, Kiefer, Larven: echte Zeit, auch im Zeitraffer ruhig
 	AntVis::BuildFrame(*Frame, World, Rig, Cut, CameraSim, Ps);
+	AntVis::ShareBrood(*Frame, World); // Körper-Kollision nimmt die gezeichnete Lage der Brut
 
 	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);
 

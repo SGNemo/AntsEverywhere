@@ -22,7 +22,7 @@ const server = http.createServer((req, res) => {
       .replace(/\bfloat([234])\b/g, 'vec$1').replace(/\blerp\b/g, 'mix').replace(/\bfrac\b/g, 'fract').replace(/\bsaturate\(/g, 'saturate(')
       .replace(/\bddx\b/g, 'dFdx').replace(/\bddy\b/g, 'dFdy').replace(/return (\w+);\s*$/, 'outC = $1;');
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ cuticle: get('CUTICLE_HLSL'), brood: get('BROOD_HLSL'), wing: get('WING_HLSL') }));
+    res.end(JSON.stringify({ cuticle: get('CUTICLE_HLSL'), brood: get('BROOD_HLSL'), wing: get('WING_HLSL'), crumb: get('KRUEMEL_HLSL') }));
     return;
   }
   let file;
