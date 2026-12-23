@@ -689,6 +689,7 @@ namespace AntSim
     {
         Reset(distFree, queueFree, 6);
         if (!restLoad.IsCreated()) return;
+        std::vector<int> seats;
         // Zählen: freie Plätze und Überschuss, dazu die Belegung der Brutkammer.
         float mm = grid.cell * 10.0f, room = 0.0f, chamberRoom = 0.0f, over = 0.0f, broodLoad = 0.0f, broodPlaces = 0.0f;
         auto seat = [&](int qi, int3 q) { return (int)distOut[qi] >= freeDoor && !AntUtil::AtSurface(grid, heightMap, initialHeight, q) && AntUtil::Holds(grid, cells, q); };
@@ -698,6 +699,7 @@ namespace AntSim
             int qi = queueOut[i];
             int3 q = grid.Coord(qi);
             if (!seat(qi, q)) continue;
+            seats.push_back(qi);
             float load = restLoad[crowdGrid.Index(q)], places = restRoom * mm * mm * (inChamber(qi) ? 1.0f : restRoomTunnel);
             if (load < 1.0f) { room += (1.0f - load) * places; if (inChamber(qi)) chamberRoom += (1.0f - load) * places; }
             else over += (load - 1.0f) * places;
@@ -706,11 +708,11 @@ namespace AntSim
         // Ziele: Plätze mit Halt (Boden, Wand, Decke), wo noch Luft ist. In Gängen nur, wenn die Kammern voll sind.
         bool tunnels = chamberRoom < math::max(5.0f, over);
         int n = 0;
-        for (int i = 0; i < queueLen[0] && n < queueFree.Length(); i++)
+        for (int qi : seats)
         {
-            int qi = queueOut[i];
             int3 q = grid.Coord(qi);
-            if ((!tunnels && !inChamber(qi)) || !seat(qi, q) || restLoad[crowdGrid.Index(q)] > 0.8f || !Passable(q)) continue;
+            if (n >= queueFree.Length()) break;
+            if ((!tunnels && !inChamber(qi)) || restLoad[crowdGrid.Index(q)] > 0.8f || !Passable(q)) continue;
             distFree[qi] = 0;
             queueFree[n++] = qi;
         }
