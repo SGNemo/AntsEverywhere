@@ -21,7 +21,7 @@ namespace AntSim
         r.larvaHungerTime = math::max(1.0f, s->larvaHungerTime); r.larvaMeal = math::max(0.001f, s->larvaMeal); r.larvaNeed = math::max(0.001f, s->larvaNeed);
         r.larvaFeedTime = math::max(0.5f, s->larvaFeedTime); r.larvaFeedRate = math::max(0.0f, s->larvaFeedRate); r.starveSlow = math::saturate(s->starveSlow);
         r.sourceVolume = math::max(0.0f, s->sourceVolume); r.refillTime = math::max(1.0f, s->refillTime); r.sourceRadius = math::max(0.5f, s->sourceRadius);
-        r.groomRate = math::max(0.0f, s->allogroomRate); r.groomTime = math::max(0.5f, s->allogroomTime);
+        r.groomRate = math::max(0.0f, s->allogroomRate); r.groomTime = math::max(0.5f, s->allogroomTime); r.groomSpread = math::max(0.0f, s->allogroomSpread); r.groomMax = math::max(1.0f, s->allogroomMax);
         r.contactCells = math::max(1.0f, s->contactCells);
         r.sourcePos = math::saturate(float2(s->sourceX, s->sourceZ));
         r.bioOn = (byte)(s->bioOn ? 1 : 0);
@@ -195,7 +195,7 @@ namespace AntSim
                                    : a.state == AntState::Rest && f.crop >= 0.5f * p.larvaMeal;
             if (canFeed && TryFeedLarva(i, a, interval)) continue;
             if (BioOn() && a.state == AntState::Rest && f.crop < cap && TryPupaFluid(i, a, interval)) continue;
-            if (a.state == AntState::Rest || gait[i].mode == GaitMode::Stop) TryGroom(i, a, interval);
+            if (food[i].role == FoodRole::None && (a.state == AntState::Rest || gait[i].mode == GaitMode::Stop)) TryGroom(i, a, interval);
         }
         stampRef[0] = stamp;
     }
@@ -214,7 +214,8 @@ namespace AntSim
 
     bool NutritionJob::Free(int i, const AntFood& f, const Ant& a)
     {
-        if (f.role != FoodRole::None || f.cooldown > 0.0f) return false;
+        // Füttern geht vor: wer putzt oder geputzt wird, lässt sich dafür unterbrechen (die andere merkt es am Wechsel der Rolle)
+        if ((f.role != FoodRole::None && f.role != FoodRole::Groomer && f.role != FoodRole::Groomed) || f.cooldown > 0.0f) return false;
         if (a.state == AntState::Unborn || a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry) return false;
         byte gm = gait[i].mode;
         return gm != GaitMode::Groom;
@@ -313,7 +314,8 @@ namespace AntSim
                 AntFood r = food[j];
                 if (r.role != FoodRole::Groomed || r.partner != i || ants[j].state == AntState::Unborn) { end = true; break; }
                 stats[FoodStat::GroomTicks]++;
-                if (f.timer <= 0.0f || Far(a.cell, ants[j].cell, p.contactCells + 2.0f)) { end = true; r = EndOf(r); food[j] = r; }
+                bool leaves = f.timer > 10.0f && (a.state != AntState::Rest || ants[j].state == AntState::Forage); // eine bricht auf
+                if (f.timer <= 0.0f || leaves || Far(a.cell, ants[j].cell, p.contactCells + 2.0f)) { end = true; r = EndOf(r); food[j] = r; }
                 break;
             }
         }
@@ -703,6 +705,11 @@ namespace AntSim
         return true;
     }
 
+    float NutritionJob::GroomSeconds(Random& rng, float median, float spread, float most)
+    {
+        return math::clamp(GaitTickJob::LogNormal(rng, median, spread), 2.0f, most);
+    }
+
     void NutritionJob::TryGroom(int i, const Ant& a, float interval)
     {
         AntFood f = food[i];
@@ -724,7 +731,7 @@ namespace AntSim
                 if (j == i) continue;
                 if (math::cmax(math::abs(ants[j].cell - a.cell)) > p.contactCells) continue; // wie in Reach: zu weit (vorgezogen, spart die übrigen Prüfungen)
                 Ant o = ants[j];
-                if (!Free(j, food[j], o)) continue;
+                if (food[j].role != FoodRole::None || !Free(j, food[j], o)) continue;
                 if (o.state != AntState::Rest && o.state != AntState::Queen && gait[j].mode != GaitMode::Stop) continue;
                 int dist = math::cmax(math::abs(o.cell - a.cell));
                 if (dist >= bestD || !Reach(a.cell, o.cell)) continue;
@@ -732,7 +739,8 @@ namespace AntSim
             }
         }
         if (best < 0) { food[i] = f; return; }
-        float dur = p.groomTime * math::exp(0.6f * (f.rng.NextFloat() * 2.0f - 1.0f));
+        float dur = GroomSeconds(f.rng, p.groomTime, p.groomSpread, p.groomMax);
+        if (a.state != AntState::Rest || ants[best].state == AntState::Forage) dur = math::min(dur, 10.0f); // wer unterwegs ist, lässt sich nicht aufhalten
         AntFood r = food[best];
         r.role = FoodRole::Groomed; r.partner = i; r.timer = dur;
         f.role = FoodRole::Groomer; f.partner = best; f.timer = dur;

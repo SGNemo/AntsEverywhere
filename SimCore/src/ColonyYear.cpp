@@ -538,6 +538,9 @@ namespace AntSim
         for (int i = 0; i < Torpid.Length(); i++) Torpid[i] = 0.0f;
         Doomed = NativeArray<byte>(Torpid.Length());
         for (int i = 0; i < Doomed.Length(); i++) Doomed[i] = 0;
+        DyingDays = NativeArray<float>(Torpid.Length());
+        DyingCause = NativeArray<byte>(Torpid.Length());
+        for (int i = 0; i < DyingDays.Length(); i++) { DyingDays[i] = 0.0f; DyingCause[i] = 0; }
         for (int b = 0; b < Brood.Length(); b++) Brood[b] = BroodBio();
         for (int k = 0; k < MaxSexuals; k++) Sexuals[k] = Sexual();
         if (!On) return;
@@ -645,6 +648,20 @@ namespace AntSim
         }
     }
 
+    bool ColonyYear::Fade(SimWorld& w, int i, byte cause)
+    {
+        const HygieneSettings& h = w.Ants.Settings->hygiene;
+        if (!On || !h.hygieneOn || !h.dyingLeave || Hibernating || i <= 0 || i >= DyingDays.Length() || Torpid[i] > 0.0f) return false;
+        if (DyingDays[i] > 0.0f) return true;
+        const Ant& a = w.Ants.Ants[i];
+        if (!w.Soil.Grid.InBounds(a.cell) || AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell)) return false;
+        if (w.Ants.DistOut[w.Soil.Grid.Index(a.cell)] == AntSystem::Far) return false;
+        if (rng.NextFloat() < h.dyingStay) return false;
+        DyingDays[i] = h.dyingDays * (cause == 6 ? 0.33f : 1.0f) * rng.NextFloat(0.4f, 1.6f);
+        DyingCause[i] = cause;
+        return true;
+    }
+
     bool ColonyYear::Kill(SimWorld& w, int i, bool corpse)
     {
         if (i <= 0 || i >= w.Ants.Ants.Length()) return false;
@@ -653,13 +670,23 @@ namespace AntSim
         if (a.state == AntState::BroodCarry && a.broodItem >= 0 && a.broodItem < w.Ants.BroodItems.Length()) { w.Ants.BroodItems[a.broodItem].carrier = 0; a.state = AntState::Rest; }
         if (a.state == AntState::CorpseCarry && a.broodItem >= 0 && a.broodItem < w.Ants.Corpses.Length()) { w.Ants.Corpses[a.broodItem].carrier = 0; a.state = AntState::Rest; }
         if (a.state != AntState::Rest && a.state != AntState::Explore && a.state != AntState::Forage) return false;
+        if (i < DyingDays.Length())
+        {
+            byte c = DyingDays[i] != 0.0f ? DyingCause[i] : (byte)0;
+            if (c != 0 && w.Hygiene.Stats.IsCreated())
+            {
+                w.Hygiene.Stats[HygieneStat::Faded]++;
+                if (AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, a.cell)) w.Hygiene.Stats[HygieneStat::FadedOutside]++;
+            }
+            DyingDays[i] = 0.0f; DyingCause[i] = 0;
+        }
         if (i < Doomed.Length()) Doomed[i] = 0;
         if (corpse)
             for (int k = 0; k < w.Ants.Corpses.Length(); k++)
             {
                 if (w.Ants.Corpses[k].state != Corpse::None) continue;
                 Corpse c{};
-                c.cell = a.cell; c.state = Corpse::Lying; c.size = a.size > 0.0f ? a.size : 1.0f;
+                c.cell = a.cell; c.state = Corpse::Lying; c.size = a.size > 0.0f ? a.size : 1.0f; c.spores = w.Bio[i].spores;
                 w.Ants.Corpses[k] = c;
                 break;
             }
@@ -824,9 +851,18 @@ namespace AntSim
             YearRules::DietStrain(s, w.Bio[i].strain, DietNow, days);
             const AntBio& bio = w.Bio[i];
             int* cause = nullptr;
-            int* const causes[5] = { &DeadAge, &DeadClimate, &DeadHunger, &DeadThirst, nullptr };
+            int* const causes[6] = { &DeadAge, &DeadClimate, &DeadHunger, &DeadThirst, nullptr, &w.Hygiene.Stats[HygieneStat::SporeDeaths] };
             const byte doom = i < Doomed.Length() ? Doomed[i] : (byte)0;
             if (doom != 0) { if (Kill(w, i)) { if (causes[doom - 1] != nullptr) (*causes[doom - 1])++; alive--; } continue; }
+            // Sterbende fressen und trinken nicht mehr: geht ihr vorher etwas aus, zählt trotzdem die eigentliche Ursache
+            if (i < DyingDays.Length() && DyingDays[i] > 0.0f)
+            {
+                DyingDays[i] = math::max(1e-6f, DyingDays[i] - days);
+                if (DyingDays[i] > 1e-6f && bio.fat > 0.0f && bio.water > 0.0f) continue;
+                const byte c = DyingCause[i];
+                if (Kill(w, i)) { if (causes[c - 1] != nullptr) (*causes[c - 1])++; alive--; }
+                continue;
+            }
             if (bio.fat <= 0.0f) cause = &DeadHunger;
             else if (bio.water <= 0.0f) cause = &DeadThirst;
             else
@@ -851,6 +887,7 @@ namespace AntSim
                     cause == &DeadThirst ? "DURST" : "HUNGER", w.Clock.day, i, (int)a.state, (int)fd.role, out?1:0, a.cell.x, a.cell.y, a.cell.z, w.Habitat.HumidityAt(w, a.cell, out), fd.crop, bio.fat, bio.trips, bio.ageDays, bio.excite, (int)bio.goal, a.size);
             }
             if (cause == nullptr) continue;
+            if (cause == &DeadAge && Fade(w, i, 1)) continue;
             if (Kill(w, i)) { (*cause)++; alive--; }
             else if (i < Doomed.Length())
                 for (int k = 0; k < 4; k++) if (causes[k] == cause) Doomed[i] = (byte)(k + 1);
@@ -1495,7 +1532,7 @@ namespace AntSim
         if (Brood.IsCreated()) Brood.Dispose();
         if (Sexuals.IsCreated()) Sexuals.Dispose();
         if (Torpid.IsCreated()) Torpid.Dispose();
-        if (Doomed.IsCreated()) Doomed.Dispose();
+        if (Doomed.IsCreated()) { Doomed.Dispose(); DyingDays.Dispose(); DyingCause.Dispose(); }
         if (ripeWait.IsCreated()) ripeWait.Dispose();
         if (DistStrewn.IsCreated()) DistStrewn.Dispose();
         held.clear(); strewnQueue.clear();
