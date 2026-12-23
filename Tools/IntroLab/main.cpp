@@ -84,7 +84,7 @@ int main(int argc, char** argv)
 			film.At(t, fr);
 			FILE* f = std::fopen((dir + "/bild_" + argv[k] + ".json").c_str(), "w");
 			const Camera& c = fr.cam;
-			std::fprintf(f, "{\"cam\":[%g,%g,%g,%g,%g,%g],\"fov\":%g,\"focus\":%g,\"blur\":%g,\"fill\":%g,\"black\":%g,\"textAlpha\":%g,", c.pos.x, c.pos.y, c.pos.z, c.target.x, c.target.y, c.target.z, c.fov, c.focus, c.blur, c.fill, fr.black, fr.textAlpha);
+			std::fprintf(f, "{\"cam\":[%g,%g,%g,%g,%g,%g],\"fov\":%g,\"focus\":%g,\"blur\":%g,\"fill\":%g,\"black\":%g,\"textAlpha\":%g,\"text\":\"%s\",", c.pos.x, c.pos.y, c.pos.z, c.target.x, c.target.y, c.target.z, c.fov, c.focus, c.blur, c.fill, fr.black, fr.textAlpha, fr.text);
 			Ants(f, fr.ants);
 			std::fprintf(f, "}");
 			std::fclose(f);

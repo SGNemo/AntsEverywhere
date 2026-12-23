@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """Vorschaubilder des Spielstarts ohne Unreal (Blender Cycles), braucht nur die Rohdaten im Repo (pip install bpy numpy pillow).
   build/introlab out wiese; build/introlab out film 6 18; python3 bild.py ZIEL out/bild_6.json out/bild_18.json [--breite 960] [--proben 48]
-  build/introlab out glas 30;  python3 bild.py ZIEL out/glas_30.json      (Reagenzglas auf Holz statt Wiese)"""
+  build/introlab out glas 30;  python3 bild.py ZIEL out/glas_30.json      (Reagenzglas auf Holz statt Wiese)
+  Ganzer Film: introlab mit allen Sekunden (i/12), je Szene vier Prozesse mit --breite 640 --proben 4 --faeden 1 --teil 0..3 --teile 4,
+  dann film.py (rund 90 min auf 4 Kernen; vorhandene Bilder werden übersprungen)"""
 import json
 import math
 import os
@@ -26,6 +28,8 @@ def opt(name, default):
 
 
 BREITE, PROBEN = opt("--breite", 960), opt("--proben", 48)
+TEIL, TEILE = opt("--teil", 0), opt("--teile", 1)     # nur jedes TEILE-te Bild ab TEIL rechnen
+FAEDEN = opt("--faeden", 0)          # > 0: mehrere Prozesse nebeneinander; lässt weg, was keines der Bilder zeigt
 ZIEL, BILDER = args[0], args[1:]
 OUT = os.path.dirname(os.path.abspath(BILDER[0]))
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -378,12 +382,40 @@ else:
         for x in [x for x in bpy.data.objects if x not in before]:
             bpy.data.objects.remove(x)
         forms.append(me)
+    kams = []
+    if FAEDEN:
+        for p_ in BILDER[::5] + BILDER[-1:]:
+            F = json.load(open(p_))
+            a_, b_ = np.array(F["cam"][:3]), np.array(F["cam"][3:])
+            d_ = (b_ - a_) / np.linalg.norm(b_ - a_)
+            kams.append((a_, d_, a_ + d_ * F["focus"], math.radians(F["fov"]) * 0.5 * 1.2))
+
+    def sichtbar(q):
+        p, r = np.array(q[1:4]), 9.0 if json_gross(q) else 1.5
+        for a_, d_, z_, w_ in kams:
+            v = p - a_
+            l = np.linalg.norm(v)
+            if np.linalg.norm(p - z_) < 5 + 2 * r or l < 2 * r or math.acos(max(-1, min(1, v @ d_ / l))) < w_ + math.atan2(r, l):
+                return True
+        return not kams
+
+    def json_gross(q):
+        return forms[q[0]]["groesse"] * q[8] > 1.5
+
+    for me in forms:
+        co_ = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", co_)
+        me["groesse"] = float(np.abs(co_).max())
     for q in S["inst"]:
+        if not sichtbar(q):
+            continue
         up = Vector((q[4], q[6], q[5])).normalized()
         rot = Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(q[7], 4, "Z")
         add(forms[q[0]], Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4))
 
-teile = {}
+teile, vorrat = {}, {}
+if FAEDEN:
+    sc.render.threads_mode, sc.render.threads = "FIXED", FAEDEN
 cam = bpy.data.cameras.new("cam")
 co = bpy.data.objects.new("cam", cam)
 sc.collection.objects.link(co)
@@ -398,9 +430,13 @@ sc.view_settings.look = "AgX - Medium High Contrast"
 sc.render.use_persistent_data = True
 sc.render.image_settings.file_format = "JPEG"
 sc.render.image_settings.quality = 92
-for path in BILDER:
+for path in BILDER[TEIL::TEILE]:
     F = json.load(open(path))
+    ziel_jpg = os.path.join(os.path.abspath(ZIEL), os.path.splitext(os.path.basename(path))[0] + ".jpg")
+    if FAEDEN and (os.path.exists(ziel_jpg) or F["black"] > 0.985):
+        continue
     objs = []
+    benutzt = {}
     for q in F["ants"]:
         k = q[0]
         if k not in teile:
@@ -411,8 +447,18 @@ for path in BILDER:
         # Mesh-Achsen (x Seite, y oben, z vorne) liegen im Blender-Mesh als (x, z, y)
         m = Matrix((sd * q[10], fwd * q[12], up * q[11])).transposed().to_4x4()
         m.translation = B(q[1:4])
-        objs.append(add(teile[k], m))
-        objs[-1]["d0"], objs[-1]["d1"] = float(q[13]), float(q[14])
+        n_ = benutzt[k] = benutzt.get(k, 0) + 1     # Objekte wiederverwenden: Anlegen und Löschen ist teuer
+        lager = vorrat.setdefault(k, [])
+        if len(lager) < n_:
+            lager.append(add(teile[k], m))
+        o = lager[n_ - 1]
+        o.matrix_world = m
+        o.hide_render = False
+        o["d0"], o["d1"] = float(q[13]), float(q[14])
+        o.update_tag()
+    for k, lager in vorrat.items():
+        for o in lager[benutzt.get(k, 0):]:
+            o.hide_render = True
     c = F["cam"]
     if F.get("fill", 0) > 0:         # Aufheller neben der Kamera wie AAntIntro::TickFilm (weiße Fläche: lx / pi)
         P_, Z_ = B(c[:3]), B(c[3:])
@@ -432,8 +478,8 @@ for path in BILDER:
     cam.dof.focus_distance = F["focus"]
     # Zerstreuungskreis: blur 1 = Öffnung mit 0,3 cm Durchmesser (Brennweite rechnet Blender in mm, Szene in cm)
     cam.dof.aperture_fstop = cam.lens * 0.001 / (2 * 0.15 * max(F["blur"], 0.01)) 
-    sc.render.filepath = os.path.join(os.path.abspath(ZIEL), os.path.splitext(os.path.basename(path))[0] + ".jpg")
+    sc.render.filepath = ziel_jpg
     bpy.ops.render.render(write_still=True)
-    print("Bild", sc.render.filepath, len(F["ants"]))
+    print("Bild", sc.render.filepath, len(F["ants"]), flush=True)
     for o in objs:
         bpy.data.objects.remove(o)
