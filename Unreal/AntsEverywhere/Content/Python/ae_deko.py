@@ -32,10 +32,10 @@ STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindes
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
     "krume": ("T_Erde", 1.6, (0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046), 0.85),
 }
-# Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau)
+# Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
-    "wasser": ("felsen", 0.70, 0.30, (0.45, 0.16, 0.12)),
-    "zucker": ("steine", 0.30, 0.20, (0.35, 1.5, 6.0)),
+    "wasser": ("felsen", 0.72, 0.32, (0.85, 0.55, 0.62), 0.022, 0.8),
+    "zucker": ("steine", 0.31, 0.20, (0.35, 1.5, 6.0), 0.006, 0.0),
 }
 
 HLSL_KOPF = r"""
@@ -63,41 +63,81 @@ float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + flo
 NormalWS = normalize(n + 0.75 * (g - n * dot(g, n)));
 float3 col = Zufall < 0.5 ? lerp(Dunkel, Mittel, Zufall * 2.0) : lerp(Mittel, Hell, Zufall * 2.0 - 1.0);
 col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
-col = lerp(float3(0.070, 0.044, 0.027) * fine / 0.35, col, saturate(Sauber)); // am Fuß klebt Erde
-Rough = clamp(mask.g, RauMin, 1.0);
+col = lerp(float3(0.070, 0.044, 0.027) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
+float nass = 1.0 - saturate(Sauber.g); // benetzter Rand der Schalen: dunkel und glänzend
+col *= lerp(1.0, 0.42, nass);
+Rough = lerp(clamp(mask.g, RauMin, 1.0), 0.16, nass);
+NormalWS = normalize(lerp(NormalWS, n, 0.5 * nass));
 AO = mask.r;
 #undef BTS
 return col;
 """
 
-WASSER_HLSL = HLSL_KOPF + r"""
+WASSER_HLSL = r"""
 // Klares Wasser ohne Durchsichtigkeit: Der Blick wird an der Oberfläche gebrochen, trifft in der gerechneten Mulde auf
 // den Stein und verliert unterwegs Farbe. Deckend gezeichnet, darum volle Spiegelung und Schatten von Lumen.
 float3 V = normalize(Blick);
 float3 n = normalize(N);
-float3 T = refract(-V, n.z < 0.0 ? -n : n, 1.0 / 1.33);
+if (n.z < 0.0) n = -n;
+// Ganz flache Wellen: das Spiegelbild von Lampe und Fenster verzieht sich, statt wie auf Glas zu liegen
+float2 k1 = P.xy * 5.1, k2 = P.yx * 8.3 + 1.7;
+n = normalize(n + Welle * float3(sin(k1.x + 1.3 * sin(k1.y * 0.7)) + 0.6 * sin(k2.x + k2.y), cos(k1.y + 1.1 * sin(k1.x * 0.8)) + 0.6 * cos(k2.x - k2.y), 0.0));
+NormalWS = n;
+float3 T = refract(-V, n, 1.0 / 1.33);
 if (dot(T, T) < 0.01 || T.z > -0.05) T = float3(0.0, 0.0, -1.0);
 float3 rel = float3(P.xy - Mitte.xy, 0.0);
-float hit = 0.0;
-float stepLen = Tiefe / 14.0;
 float3 q = rel;
-for (int i = 0; i < 40; i++)
+float hit = 0.0, davor = 0.0;
+for (int i = 0; i < 24; i++)
 {
 	float r2 = saturate(dot(q.xy, q.xy) / (Radius * Radius));
-	if (q.z <= -Tiefe * (1.0 - r2 * r2 * r2)) break;
-	hit += stepLen;
+	if (q.z <= -Tiefe * (1.0 - r2 * r2)) break;
+	davor = hit;
+	hit += Tiefe / 12.0;
 	q = rel + T * hit;
 }
-float2 slopeDir = q.xy / Radius;
-float rr = saturate(dot(slopeDir, slopeDir));
-float3 bn = normalize(float3(-slopeDir * 6.0 * rr * rr * Tiefe / Radius, 1.0));
-float3 wq = (P + T * hit) / 3.4 + 0.5 * float3(5.3, 7.1, 3.7);
-float3 w = pow(abs(bn), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
-float3 stein = (BTS(Foto, wq.yz).rgb * w.x + BTS(Foto, wq.xz).rgb * w.y + BTS(Foto, wq.xy).rgb * w.z) / 0.35 * Mittel;
+// genau auf den Grund: ohne das springt das Bild am Rand in Stufen
+for (int b = 0; b < 6; b++)
+{
+	float m = 0.5 * (davor + hit);
+	q = rel + T * m;
+	float r2 = saturate(dot(q.xy, q.xy) / (Radius * Radius));
+	if (q.z <= -Tiefe * (1.0 - r2 * r2)) hit = m; else davor = m;
+}
+q = rel + T * hit;
+float rr = saturate(dot(q.xy, q.xy) / (Radius * Radius));
+float3 bn = normalize(float3(q.xy / Radius * 4.0 * rr * Tiefe / Radius, 1.0) * float3(-1.0, -1.0, 1.0));
+float3 farbe = Mittel;
+float schatten = 1.0;
+// Steinchen, die aus dem Wasser ragen, gehen darunter weiter (Plätze wie in DekoLayout.cpp; x hinten, y rechts)
+if (Radius > 0.5)
+{
+	const float4 Kiesel[3] = { float4(0.24, 0.26, -0.05, 0.19), float4(0.36, -0.04, -0.05, 0.145), float4(-0.06, 0.37, -0.05, 0.13) };
+	for (int s = 0; s < 3; s++)
+	{
+		float3 o = rel - Kiesel[s].xyz;
+		float bb = dot(o, T), cc = dot(o, o) - Kiesel[s].w * Kiesel[s].w, dd = bb * bb - cc;
+		float t0 = -bb - sqrt(max(dd, 0.0));
+		if (dd > 0.0 && t0 > 0.0 && t0 < hit) { hit = t0; q = rel + T * hit; bn = normalize(q - Kiesel[s].xyz); farbe = Mittel * 1.5; schatten = 1.0; }
+		else schatten *= lerp(0.35, 1.0, smoothstep(Kiesel[s].w * 0.75, Kiesel[s].w * 1.5, length(q.xy - Kiesel[s].xy)));
+	}
+}
+float3 wq = (Mitte + q) / 3.4 + 0.5 * float3(5.3, 7.1, 3.7);
+float3 w = pow(abs(bn) * float3(1.0, 1.0, 2.4), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
+// Bildschärfe aus dem Abstand der Kamera statt aus Nachbarpunkten (die springen an Kanten im Wasser)
+float mip = log2(max(1.0, 0.7 * distance(Kamera, P)));
+float3 foto = Texture2DSampleLevel(Foto, FotoSampler, wq.yz, mip).rgb * w.x + Texture2DSampleLevel(Foto, FotoSampler, wq.xz, mip).rgb * w.y + Texture2DSampleLevel(Foto, FotoSampler, wq.xy, mip).rgb * w.z;
+float3 stein = foto / 0.35 * farbe;
+// Feiner Schlamm sammelt sich in der Mitte am Grund
+float schlamm = Schlamm * smoothstep(-0.55, -0.95, q.z / Tiefe + 0.5 * (foto.g / 0.35 - 1.0));
+stein = lerp(stein, float3(0.095, 0.070, 0.040) * lerp(1.0, foto.g / 0.35, 0.5), schlamm);
+// Lichtnetz auf dem Grund: die Wellen bündeln das Lampenlicht
+float2 c1 = q.xy * 13.0 + 0.9 * sin(q.yx * 9.0 + float2(0.4, 2.1)), c2 = q.yx * 17.0 + 1.1 * sin(q.xy * 11.0 + float2(3.0, 1.2));
+float netz = pow(1.0 - abs(sin(c1.x) * cos(c1.y)), 6.0) + pow(1.0 - abs(sin(c2.x) * cos(c2.y)), 6.0);
+stein *= 0.85 + 0.35 * netz * saturate(Welle * 40.0);
 // Licht fällt durch die Tiefe hinein und denselben Weg heraus; nasser Stein ist dunkler
 float weg = hit + max(0.0, -q.z);
-#undef BTS
-return stein * 0.72 * lerp(0.6, 1.0, bn.z * bn.z) * exp(-Schluck * weg);
+return stein * 0.55 * schatten * lerp(0.5, 1.0, saturate(bn.z)) * exp(-Schluck * weg);
 """
 
 GLAS_HLSL = r"""
@@ -227,7 +267,7 @@ def stein_material(h, key, tex):
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),
         ("Zufall", _random(h, m), ""),
-        ("Sauber", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -20), "R"),
+        ("Sauber", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -20), ""),
         ("Kachel", h["const1"](m, tile, -900, 50), ""),
         ("Dunkel", h["const3"](m, dark, -900, 120), ""),
         ("Mittel", h["const3"](m, mid, -900, 190), ""),
@@ -247,9 +287,10 @@ def stein_material(h, key, tex):
 
 def wasser_material(h, key, tex):
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
-    stone, radius, depth, absorb = WASSER[key]
+    stone, radius, depth, absorb, wave, silt = WASSER[key]
     m = h["new_material"]("M_Deko_" + key)
     h["setp"](m, "used_with_nanite", True)  # der glTF-Import schaltet Nanite ein; ohne das fehlt das Material in der .exe
+    m.set_editor_property("tangent_space_normal", False)
     cu = _custom(h, m, WASSER_HLSL, "Wasser in der Steinmulde", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("Mitte", h["expr"](m, unreal.MaterialExpressionObjectPositionWS, -900, -200), ""),
@@ -260,10 +301,14 @@ def wasser_material(h, key, tex):
         ("Schluck", h["vector_param"](m, "Schluck", absorb, -900, 220), ""),
         ("Mittel", h["const3"](m, STEIN[stone][3], -900, 330), ""),
         ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 420), ""),
-    ], [])
+        ("Welle", h["const1"](m, wave, -900, 560), ""),
+        ("Schlamm", h["const1"](m, silt, -900, 630), ""),
+        ("Kamera", h["expr"](m, unreal.MaterialExpressionCameraPositionWS, -900, 700), ""),
+    ], [("NormalWS", 3)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
     MEL.connect_material_property(h["const1"](m, 0.03, -400, 300), "", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
+    MEL.connect_material_property(h["const1"](m, 0.5, -400, 400), "", P.MP_SPECULAR)
     return h["finish"](m)
 
 
