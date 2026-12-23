@@ -35,6 +35,20 @@ namespace AntVis
         uint64_t key = 0; // Besitzer << 16 | Teil-Nr.: gleiches Ding im nächsten Bild = gleicher Schlüssel (ohne Kollisionen)
     };
 
+    /// Findet zu jeder Instanz ihren Platz im letzten Bild (gleicher Schlüssel). Die Reihenfolge ändert sich kaum,
+    /// darum reicht fast immer der nächste Platz; nur wer dort nicht steht, wird in einer Tabelle gesucht.
+    /// Kein TMap: der verteilt diese Schlüssel (Besitzer << 16) fast alle in dasselbe Fach und sucht dann alle durch.
+    class SlotMemory
+    {
+    public:
+        /// was[i] = Platz im letzten Bild oder -1. Merkt sich danach die neuen Schlüssel.
+        void Match(const std::vector<Inst>& now, std::vector<int>& was);
+        void Reset() { last.clear(); }
+    private:
+        std::vector<uint64_t> last;
+        std::vector<int> table; // offene Adressierung, Platz + 1, 0 = leer
+    };
+
     struct PoseSettings
     {
         float callowAge = 600.0f;     // so lange (s) ist eine frisch geschlüpfte Arbeiterin noch hell
@@ -58,6 +72,9 @@ namespace AntVis
         struct QueenFit { bool valid = false; unsigned id = 0; float3 thorax, fwd, dir, up; float k = 1.0f, shift = 0.0f; int age = 0;
             bool shown = false; float3 sDir, sUp; float sK = 1.0f, sShift = 0.0f; }; // s*: weich nachgeführte Lage (kein Springen zwischen Passformen)
         QueenFit queenFit;
+        /// Liegende Larven und Kokons als Kugeln (Mitte, Radius), 4 je Stück; broodAt = Hüllkugel je Stück. Füße und Fühler
+        /// naher Ameisen stehen darauf statt darin.
+        std::vector<float4> broodBalls, broodAt;
         /// Uhr der kleinen Eigenbewegungen (Atmen, Kiefer, Larven) in echten Sekunden, der Aufrufer zählt sie weiter. 0 = still
         float time = 0.0f, dt = 0.0f;
         std::unordered_map<uint32_t, float> jaw; // Kieferöffnung je naher Ameise, weich nachgeführt. Bleibt über Clear() erhalten

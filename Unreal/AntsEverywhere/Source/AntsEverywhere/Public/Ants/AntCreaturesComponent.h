@@ -92,7 +92,6 @@ private:
 		TArray<float> Custom; // letzte Instanz-Daten (4 je Instanz), nur Änderungen werden geschickt
 		int32 EmptyFrames = 0; // so viele Bilder in Folge ohne Instanz (ab 30 wird die Komponente ausgeblendet)
 		TArray<FTransform> LastXf;  // Lage je Instanz im letzten Bild (Vorgänger-Lage für Bewegungsvektoren)
-		TMap<uint64, int32> LastIndex; // Schlüssel -> Platz im letzten Bild (Plätze verschieben sich, wenn Tiere dazukommen)
 	};
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> PartComponents;
@@ -104,6 +103,8 @@ private:
 	TArray<FPartState> PartStates;
 	TArray<FTransform> Scratch;
 	TArray<FTransform> PrevScratch;
+	struct FSlotMemories; // welcher Platz gehörte im letzten Bild demselben Ding (für LastXf)
+	FSlotMemories* Memory = nullptr; // gehört dieser Komponente
 	AntVis::PoseFrame* Frame = nullptr; // gehört dieser Komponente (BeginDestroy gibt frei)
 	bool bBuiltFlipped = false;
 };
