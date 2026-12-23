@@ -469,7 +469,7 @@ void AAntPlayerController::IntroInput(AAntIntro& I)
 	{
 		case EAntIntroPhase::Loading:
 		case EAntIntroPhase::Film:
-			if (WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter) || WasInputKeyJustPressed(EKeys::Escape)) I.SkipFilm();
+			if (WasInputKeyJustPressed(EKeys::SpaceBar) || WasInputKeyJustPressed(EKeys::Enter) || bEscPressed) I.SkipFilm();
 			break;
 		case EAntIntroPhase::Tube:
 			if (IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::RightMouseButton)) I.Orbit(DX * 3.f, -DY * 3.f);
@@ -479,7 +479,7 @@ void AAntPlayerController::IntroInput(AAntIntro& I)
 			break;
 		case EAntIntroPhase::Menu:
 			// Esc hat das Menü geöffnet, Esc schließt es auch wieder
-			if (I.CanReturn() && !I.IsLoading() && WasInputKeyJustPressed(EKeys::Escape)) I.Close();
+			if (I.CanReturn() && !I.IsLoading() && bEscPressed) I.Close();
 			break;
 		default: break;
 	}
@@ -488,6 +488,9 @@ void AAntPlayerController::IntroInput(AAntIntro& I)
 void AAntPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	// Esc öffnet und schließt: zählt nur einmal je Druck, die Tastenwiederholung einer gehaltenen Taste nicht
+	bEscPressed = !bEscHeld && WasInputKeyJustPressed(EKeys::Escape);
+	bEscHeld = IsInputKeyDown(EKeys::Escape);
 	AAntTerrarium* T = Terrarium();
 	AAntCameraPawn* C = Cam();
 	if (!C) return;
@@ -504,7 +507,7 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	const bool bFilm = bIntro && In->Phase() != EAntIntroPhase::Menu && In->Phase() != EAntIntroPhase::Tube;
 	if (bFilm) bShowSettings = false;
 	else if (WasInputKeyJustPressed(EKeys::O)) bShowSettings = !bShowSettings;
-	else if (bShowSettings && WasInputKeyJustPressed(EKeys::Escape)) bShowSettings = false;
+	else if (bShowSettings && bEscPressed) bShowSettings = false;
 	if (bShowSettings)
 	{
 		bLeftWasDown = false;
@@ -517,7 +520,7 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 		return;
 	}
 
-	if (In && WasInputKeyJustPressed(EKeys::Escape))
+	if (In && bEscPressed)
 	{
 		In->OpenMenu();
 		bLeftWasDown = false;

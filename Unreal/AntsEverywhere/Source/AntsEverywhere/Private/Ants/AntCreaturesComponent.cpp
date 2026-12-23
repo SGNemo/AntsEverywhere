@@ -77,7 +77,11 @@ namespace
 		}
 
 		UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer, Name, RF_Transient);
-		Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, FName(TEXT("Material")), FName(TEXT("Material"))));
+		// Der dritte Name im Konstruktor existiert nur im Editor, das Feld selbst auch in der .exe
+		FStaticMaterial Slot(nullptr, FName(TEXT("Material")));
+		Slot.ImportedMaterialSlotName = FName(TEXT("Material"));
+		Slot.UVChannelData = FMeshUVChannelInfo(1.f); // sonst meldet die .exe beim Start einen Fehler (Textur-Streaming, UVChannelData.bInitialized)
+		Mesh->GetStaticMaterials().Add(Slot);
 		UStaticMesh::FBuildMeshDescriptionsParams Params;
 		Params.bBuildSimpleCollision = false;
 		Params.bFastBuild = true;

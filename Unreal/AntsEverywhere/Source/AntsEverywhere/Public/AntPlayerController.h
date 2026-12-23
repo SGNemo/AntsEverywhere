@@ -66,6 +66,8 @@ private:
 	void IntroInput(AAntIntro& I);
 	float DragTravel = 0.f;
 	bool bLeftWasDown = false;
+	bool bEscPressed = false; // in diesem Bild neu gedrückt
+	bool bEscHeld = false;
 	int32 FocusFrame = 0;
 	int32 SeenLoads = 0;
 };
