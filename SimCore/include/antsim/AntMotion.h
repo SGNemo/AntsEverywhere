@@ -134,6 +134,13 @@ namespace AntSim
         float fill = 0;          // Kropf-Füllung 0..1 (voller Kropf = dicker Hinterleib)
         uint frame = 0;
         int init = 0;            // 0 = noch nicht aufgestellt
+        float3 logA, logB;       // logische Lage: von wo nach wo sie gerade gleitet (die Simulation rechnet nur 20 Takte je s)
+        float logT = 0;          // s seit dem letzten Takt, der sie bewegt hat
+        float3 pace;             // Geschwindigkeit der Brust beim Laufen (cm/s, weich)
+        float3 swayT, swayH, swayG; // feine Eigenbewegung von Brust, Kopf, Hinterleib (steckt in thorax, head, gaster; BodyLifeJob)
+        float3 upBase;           // Körper-Oben ohne Eigenbewegung
+        float awake = 1;         // 0 = schläft, 1 = wach (weich)
+        byte swayed = 0;         // 1 = Eigenbewegung ist aufgelegt
     };
 
     /// Körpermaße einer Arbeiterin (cm), werden mit AntBody.scale multipliziert.
@@ -228,7 +235,9 @@ namespace AntSim
         static void Add(float3 p, float r, float3 q, float rq, float3& push);
         static float3 NoInto(float3 push, float3 n);
         static float3 RotateToward(float3 from, float3 to, float maxAngle);
-        float3 Surface(float3 p, float ride, float3& n, float& dist);
+        static constexpr float Tick = 0.05f;        // s, SimWorld::TickSeconds
+        static constexpr float SurfaceRate = 25.0f; // 1/s: so schnell federt der Körper auf seine Höhe über dem Boden (Annahme)
+        float3 Surface(float3 p, float ride, float3& n, float& dist, bool hard = false);
         static float Hash01(int i);
         /// Zufallszahl ungefähr normalverteilt (Mittel 0, Streuung 1) je Ameise und Frame.
         static float Gauss(int i, uint frame);
@@ -301,6 +310,31 @@ namespace AntSim
         NativeArray<AntBody> prev;   // [ReadOnly] fertiges letztes Bild
         NativeArray<AntBody> bodies;
         void Execute(int i);
+    };
+
+    struct AntTask; // antsim/TaskAlloc.h
+
+    /// Zufall für die Darstellung: folgt nur aus Nummer und Zeit, gleiche Zeit = gleiche Lage.
+    struct ANTSIM_API AntLife
+    {
+        static float Hash01(uint a, uint b);
+        /// Weicher Zufall −1..1, etwa ein Richtungswechsel je Einheit von t.
+        static float Drift(float t, uint key);
+        /// Wie lebhaft Ameise i gerade ist (~0,4 bis 1,8, im Mittel 1).
+        static float Vigor(int i, float time);
+    };
+
+    /// Letzter Schritt: legt die feine Eigenbewegung auf die fertige Körperlage (AntLife.cpp). BodyStepJob nimmt sie im
+    /// nächsten Bild zuerst wieder weg, Laufen und Kollision rechnen also ohne sie.
+    struct ANTSIM_API BodyLifeJob
+    {
+        float dt = 0;
+        float time = 0;
+        NativeArray<Ant> ants;       // [ReadOnly]
+        NativeArray<AntTask> tasks;  // [ReadOnly] schläft sie?
+        NativeArray<AntBody> bodies;
+        void Execute(int i);
+        static void Remove(AntBody& b);
     };
 
     /// Ein Durchlauf Körper-Kollision (Jacobi: alle lesen src, jede schreibt nur sich nach dst), wie bei

@@ -727,6 +727,7 @@ int TasksCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::Mo
 int ClimateCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/klima.cpp
 int YearDaughter(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 int YearLive(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
+int FlowCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/fluss.cpp
 int StartCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed); // cli/start.cpp
 
 int main(int argc, char** argv)
@@ -749,6 +750,7 @@ int main(int argc, char** argv)
     else if (cmd == "run") rc = Run(o);
     else if (cmd == "gleich") rc = Gleich(o);
     else if (cmd == "bodies") rc = Bodies(o);
+    else if (cmd == "fluss") { Settings s; rc = !MakeSettings(o, s) ? 2 : FlowCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "habitat") { Settings s; if (MakeSettings(o, s)) rc = HabitatCheck(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "verkehr") rc = Verkehr(o);
     else if (cmd == "ernaehrung") rc = Ernaehrung(o);

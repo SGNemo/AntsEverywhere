@@ -34,6 +34,8 @@ namespace Intro
 		return AntShape::Ride * size * (sex == 1 ? 1.45f : 1.1f) * (1.0f - 0.45f * crouch);
 	}
 
+	float Walker::FlapPhase(float time) const { return 6.2831853f * (time * (sex == 1 ? 7.3f : 9.1f) + Hash(id, 77u)); }
+
 	float3 Walker::Hinge() const
 	{
 		return thorax + up * ((sex == 1 ? 0.060f : 0.045f) * size) - fwd * (0.03f * size);
@@ -135,13 +137,115 @@ namespace Intro
 		out.list[(int)AntVis::Part::Wings].push_back(i);
 	}
 
+	float Drift(float t, unsigned seed)
+	{
+		const float f = std::floor(t);
+		const unsigned i = (unsigned)(int)f;
+		return m::lerp(Hash(i, seed), Hash(i + 1u, seed), Smooth(0.0f, 1.0f, t - f)) * 2.0f - 1.0f;
+	}
+
+	void Walker::Bones(float time, Skeleton& o) const
+	{
+		const unsigned sd0 = id * 64u;
+		const float go = air ? 0.0f : m::saturate(moving);
+		const float3 side0 = m::normalizesafe(m::cross(up, fwd), float3(1, 0, 0));
+		// Beim Gehen schwankt der Körper leicht über das stehende Dreibein, der Hinterleib schwingt nach
+		const float step = phase * 6.2831853f, sway = 0.0055f * size * go * std::sin(step);
+		o.up = m::normalizesafe(up + side0 * (0.045f * go * std::sin(step + 0.6f) + 0.02f * Drift(time * 0.7f, sd0 + 1u)), up);
+		o.fwd = m::normalizesafe(fwd - o.up * m::dot(fwd, o.up) + side0 * (0.02f * go * std::cos(step)), fwd);
+		const float3 side = m::normalizesafe(m::cross(o.up, o.fwd), side0);
+		o.thorax = thorax + side0 * sway;
+		o.head = head + side0 * (sway * 0.4f);
+		o.gaster = gaster + side0 * (0.010f * size * (go * std::sin(step - 0.9f) + 0.5f * Drift(time * 0.8f, sd0 + 2u))) + up * (0.006f * size * Drift(time * 1.1f, sd0 + 3u));
+		if (air)
+		{
+			// im Takt des (verlangsamt gezeigten) Flügelschlags hebt und senkt sich der Körper
+			const float lift = 0.014f * size * beat * std::cos(FlapPhase(time));
+			o.thorax = o.thorax + up * lift; o.head = o.head + up * (lift * 0.8f); o.gaster = o.gaster + up * (lift * 1.5f);
+		}
+		const float look = air ? 0.35f : 1.0f - 0.45f * go;
+		const float yaw = 0.24f * look * Drift(time * 1.3f, sd0 + 4u), pitch = 0.10f * look * Drift(time * 1.1f, sd0 + 5u) - 0.10f - 0.25f * groom;
+		const float3 hf0 = m::normalizesafe(o.head - o.thorax, o.fwd);
+		o.headFwd = m::normalizesafe((hf0 * std::cos(yaw) + side * std::sin(yaw)) * std::cos(pitch) + o.up * std::sin(pitch), hf0);
+		o.headUp = m::normalizesafe(o.up - o.headFwd * m::dot(o.up, o.headFwd) + side * (0.10f * look * Drift(time * 0.9f, sd0 + 6u) + 0.25f * groom), o.up);
+		const float3 hside = m::normalizesafe(m::cross(o.headUp, o.headFwd), side);
+
+		float3* j = o.joint;
+		// ---- Fühler: Schaft und Geißel wie ein Knie, die Spitze tastet dicht über dem Boden, beide unabhängig
+		const float male = sex == 2 ? 1.12f : 1.0f, ls = RigLayout::Scape * size * male, lf = RigLayout::Funiculus * size * male;
+		for (int sd = 0; sd < 2; sd++)
+		{
+			const float3 outv = hside * (sd == 0 ? -1.0f : 1.0f);
+			const float3 base = o.head + o.headFwd * (0.0165f * size) + outv * (0.0165f * size) + o.headUp * (0.021f * size);
+			const unsigned q = sd0 + 10u + (unsigned)sd * 8u;
+			const float speed = air ? 1.2f : 2.2f + 2.2f * busy;
+			const float n1 = Drift(time * speed, q), n2 = Drift(time * speed * 0.8f, q + 1u), n3 = Drift(time * speed * 1.5f, q + 2u);
+			float3 tip, pole;
+			if (air)
+			{
+				tip = base + o.headFwd * ((0.150f + 0.012f * n1) * size) + outv * ((0.070f + 0.018f * n2) * size) + o.headUp * ((0.030f + 0.018f * n3) * size);
+				pole = base + o.headUp * (0.2f * size) + outv * (0.05f * size);
+			}
+			else
+			{
+				const float3 low = base - o.up * m::dot(base - pos, o.up);
+				tip = low + o.fwd * ((0.128f + 0.032f * n1) * size) + outv * ((0.050f + 0.045f * n2) * size) + o.up * ((0.010f + 0.055f * m::saturate(n3 * 1.3f) * (0.4f + 0.6f * busy)) * size);
+				pole = base + o.headUp * (0.2f * size) + outv * (0.12f * size) + o.headFwd * (0.04f * size);
+			}
+			if (sd == 1 && groom > 0.0f)
+			{
+				const float3 g = o.head + o.headFwd * (0.085f * size) + outv * (0.030f * size) - o.up * (0.055f * size);
+				tip = m::lerp(tip, g, groom);
+				pole = m::lerp(pole, base + outv * (0.2f * size) + o.headFwd * (0.06f * size), groom);
+			}
+			float3 fo;
+			j[18 + sd * 3] = base;
+			j[19 + sd * 3] = AntSim::RigJob::Knee(base, tip, ls, lf, pole, fo);
+			j[20 + sd * 3] = fo;
+		}
+		// ---- Beine
+		for (int k = 0; k < 6; k++)
+		{
+			const float3 hr = RigLayout::Hip(k) * size;
+			const float2 seg = RigLayout::Segments(k) * size;
+			const float3 hip = o.thorax + side * hr.x + o.up * hr.y + o.fwd * hr.z;
+			const float s1 = (float)RigLayout::Side(k);
+			const int pair = RigLayout::Pair(k);
+			float3 f = foot[k], pole = hip + o.up * (0.1f * size) + side * (s1 * 0.05f * size);
+			if (air)
+			{
+				// im Flug: Vorderbeine angezogen, Hinterbeine lang nach hinten, alles pendelt für sich
+				const float d1 = 0.016f * size * Drift(time * 2.1f, sd0 + 30u + (unsigned)k), d2 = 0.014f * size * Drift(time * 1.7f, sd0 + 40u + (unsigned)k);
+				const float z = pair == 0 ? 0.095f : pair == 1 ? -0.075f : -0.235f;
+				const float x = pair == 0 ? 0.050f : pair == 1 ? 0.105f : 0.075f;
+				const float y = pair == 0 ? 0.075f : pair == 1 ? 0.110f : 0.105f;
+				f = o.thorax + side * (s1 * x * size + d1) - o.up * (y * size + d2) + o.fwd * (z * size + d2);
+			}
+			else if (pair == 0 && s1 > 0.0f && groom > 0.0f)
+			{
+				// Putzen: Sporn am Vorderbein fährt den Fühler entlang zur Spitze, danach kurz zum Mund
+				const float u = m::frac(time * 0.95f), along = Smooth(0.0f, 0.62f, u);
+				const float3 on = m::lerp(j[22], j[23], 0.1f + 0.9f * along), mouth = o.head + o.headFwd * (0.055f * size) - o.up * (0.03f * size) + side * (0.01f * size);
+				const float back = Smooth(0.62f, 0.78f, u) * (1.0f - Smooth(0.86f, 1.0f, u));
+				f = m::lerp(f, m::lerp(on, mouth, back) - side * (0.006f * size), groom);
+				pole = m::lerp(pole, hip + side * (0.12f * size) + o.fwd * (0.05f * size), groom);
+			}
+			float3 fo;
+			j[k * 3] = hip;
+			j[k * 3 + 1] = AntSim::RigJob::Knee(hip, f, seg.x, seg.y, pole, fo);
+			j[k * 3 + 2] = fo;
+		}
+	}
+
 	void Walker::Draw(AntVis::PoseFrame& out, const float3& cam, float time, float focus, float aperture) const
 	{
 		AntVis::PoseSettings ps;
 		ps.farDistance = 220.0f;
+		Skeleton sk;
+		Bones(time, sk);
 		AntSim::AntBody b{};
-		b.head = head; b.thorax = thorax; b.gaster = gaster;
-		b.up = up; b.scale = size; b.init = 1;
+		b.head = sk.head; b.thorax = sk.thorax; b.gaster = sk.gaster;
+		b.up = sk.up; b.scale = size; b.init = 1;
 		b.gaitPhase = phase; b.speed = moving > 0.05f ? size : 0.0f;
 		AntVis::AntLook look;
 		look.body = &b;
@@ -150,52 +254,8 @@ namespace Intro
 		look.age = age;
 		look.gaitMode = moving > 0.05f ? AntSim::GaitMode::Walk : AntSim::GaitMode::Still;
 		look.dist = m::distance(thorax, cam);
-		float3 j[RigLayout::JointsPerAnt];
 		const bool isNear = look.dist < (air ? 25.0f : 16.0f);
-		if (isNear)
-		{
-			const float3 side = m::normalizesafe(m::cross(up, fwd), float3(1, 0, 0));
-			const float3 hf = m::normalizesafe(head - thorax, fwd);
-			for (int k = 0; k < 6; k++)
-			{
-				const float3 hr = RigLayout::Hip(k) * size;
-				const float2 seg = RigLayout::Segments(k) * size;
-				const float3 hip = thorax + side * hr.x + up * hr.y + fwd * hr.z;
-				float3 f = foot[k];
-				if (air)
-				{
-					// im Flug: Beine angezogen, Hinterbeine lang nach hinten, alles schwingt leicht mit
-					const float sway = 0.012f * size * std::sin(time * 9.0f + (float)k * 1.3f + (float)id);
-					const float sd = (float)RigLayout::Side(k);
-					const int pair = RigLayout::Pair(k);
-					const float z = pair == 0 ? 0.075f : pair == 1 ? -0.06f : -0.20f;
-					const float x = pair == 0 ? 0.055f : pair == 1 ? 0.085f : 0.075f;
-					f = thorax + side * (sd * (x * size + sway)) - up * ((pair == 2 ? 0.075f : 0.095f) * size + sway) + fwd * (z * size);
-				}
-				const float3 pole = hip + up * (0.1f * size) + side * ((float)RigLayout::Side(k) * 0.05f * size);
-				float3 fo;
-				j[k * 3] = hip;
-				j[k * 3 + 1] = AntSim::RigJob::Knee(hip, f, seg.x, seg.y, pole, fo);
-				j[k * 3 + 2] = fo;
-			}
-			for (int sd = 0; sd < 2; sd++)
-			{
-				const float3 outv = side * (sd == 0 ? -1.0f : 1.0f);
-				const float3 base = head + hf * (0.03f * size) + outv * (0.013f * size) + up * (0.016f * size);
-				const float w = time * (air ? 3.0f : 5.5f) + (float)id * 1.7f + (sd == 0 ? 0.0f : 2.6f);
-				const float amp = air ? 0.05f : 0.05f + 0.22f * busy;
-				const float sweep = amp * std::sin(w) + 0.5f * amp * std::sin(w * 2.3f + 1.0f);
-				const float dip = amp * std::cos(w * 1.3f);
-				auto dirf = [&](float yaw, float pitch) {
-					return m::normalizesafe((hf * std::cos(yaw) + outv * std::sin(yaw)) * std::cos(pitch) + up * std::sin(pitch), hf);
-				};
-				const float male = sex == 2 ? 1.15f : 1.0f;
-				const float3 elbow = base + dirf(0.55f + sweep, (air ? 0.5f : 0.38f) - 0.4f * dip) * (RigLayout::Scape * size * male);
-				const float3 tip = elbow + dirf(0.15f + 0.6f * sweep, (air ? -0.15f : -0.85f) - dip) * (RigLayout::Funiculus * size * male);
-				j[18 + sd * 3] = base; j[19 + sd * 3] = elbow; j[20 + sd * 3] = tip;
-			}
-			look.joints = j;
-		}
+		if (isNear) look.joints = sk.joint;
 		AntVis::AddAnt(out, look, ps);
 
 		const float3 hinge = Hinge();
