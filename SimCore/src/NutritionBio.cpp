@@ -315,6 +315,7 @@ namespace AntSim
             float got = habitat->Drink(f.partner, want);
             float m = habitat->Item(f.partner).molar;
             if (got > 0.0f) cropMolar[i] = (f.crop * cropMolar[i] + got * m) / (f.crop + got);
+            stats[FoodStat::SugarIn] += (int)(3420.0f * got * m + 0.5f); // 342 g je mol
             f.crop += got;
             if (got < 0.5f * want || f.crop >= desired - 1e-4f) end = true;
         }
@@ -344,6 +345,7 @@ namespace AntSim
                 float got = habitat->TapAphid(f.partner - DrinkAphid, math::min(0.15f, space));
                 float m = habitat->Item(HabitatItem::Plant).molar;
                 if (got > 0.0f) cropMolar[i] = (f.crop * cropMolar[i] + got * m) / (f.crop + got);
+                stats[FoodStat::SugarIn] += (int)(3420.0f * got * m + 0.5f); // 342 g je mol
                 f.crop += got;
             }
         }

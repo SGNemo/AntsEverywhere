@@ -528,7 +528,7 @@ namespace AntSim
         Daughters.clear();
         Clock = SeasonClock{};
         Others = Rivals{};
-        DietRatio = 0.2f; DietNow = 1.0f; Foragers = ForagersLost = 0.0f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
+        DietRatio = 0.2f; DietNow = 1.0f; AteSugar = AteProtein = 0.0f; SeenSugar = SeenProtein = 0; Foragers = ForagersLost = 0.0f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
         EggsLaid = EggsEaten = FlownGynes = FlownMales = Skipped = NestDug = NestPlaced = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
         int n = w.Ants.BroodItems.Length();
         Brood = NativeArray<BroodBio>(math::max(1, n));
@@ -1303,6 +1303,17 @@ namespace AntSim
             // Larven; ein junges Nest mit leeren Kröpfen hungert dann, statt an falschem Futter zu sterben (Schwellen sind Annahmen).
             if (n > 0)
                 want = 0.2f + 4.8f * (1.0f - math::saturate(sugar / (float)n / 0.2f)) * math::saturate((protein / (float)n - 0.1f) / 0.1f);
+        }
+        // Was sie wirklich holen, begrenzt das: Ein junges Nest trägt oft Beute und hat trotzdem leere Kröpfe, weil jeder Tropfen Zucker
+        // sofort verbraucht wird. Davon leben sie ja, also kein falsches Futter. Gerechnet über rund einen Tag (Annahme)
+        if (const NativeArray<int>& st = w.Motion.Food.Stats; st.Length() > FoodStat::SugarIn)
+        {
+            int sugar = st[FoodStat::SugarIn], protein = st[FoodStat::ProteinIn] - st[FoodStat::ProteinLarva] - st[FoodStat::ProteinQueen];
+            float keep = math::exp(-days);
+            AteSugar = AteSugar * keep + 1e-4f * (float)math::max(0, sugar - SeenSugar);
+            AteProtein = math::max(0.0f, AteProtein * keep + 1e-3f * (float)(protein - SeenProtein));
+            SeenSugar = sugar; SeenProtein = protein;
+            want = math::min(want, math::clamp(AteProtein / math::max(1e-4f, AteSugar), 0.2f, 5.0f));
         }
         DietNow = YearRules::DietFactor(w.Ants.Settings->year, want);
         DietRatio += (want - DietRatio) * (1.0f - math::exp(-days / 3.0f));

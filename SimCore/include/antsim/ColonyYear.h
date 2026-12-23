@@ -236,6 +236,8 @@ namespace AntSim
         bool Hibernating = false;        // Winterruhe: kein Sammeln, kein Graben
         float Foragers = 0.0f;           // erfahrene Sammlerinnen jetzt, dazu die in den letzten Monaten gestorbenen (klingt ab)
         float ForagersLost = 0.0f;
+        float AteSugar = 0.0f, AteProtein = 0.0f; // was die Arbeiterinnen am letzten Tag für sich geholt haben (mg, klingt ab; Eiweiß ohne Larven und Königin)
+        int SeenSugar = 0, SeenProtein = 0;       // Zählerstände beim letzten Mal
         float DietNow = 1.0f;            // DietFactor des Futters, von dem sie gerade leben (ohne Glättung)
         float DietRatio = 0.2f;          // Eiweiß zu Zucker im Futter der Arbeiterinnen (gleitendes Mittel)
         float Fertility = 1.0f;
