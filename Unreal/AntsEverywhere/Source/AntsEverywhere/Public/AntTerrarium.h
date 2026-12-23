@@ -109,7 +109,9 @@ public:
 	/// es ein; Messungen und Bildschirmfotos ohne Menü lassen so keine Spielstände liegen.
 	bool bKeepColony = false;
 	UPROPERTY(EditAnywhere, Category = "Spielstand") float AutoSaveSeconds = 300.f;
-	/// Jetzt speichern. Das Schreiben läuft im Hintergrund weiter, bWait wartet darauf.
+	/// Beim nächsten Durchlauf speichern, ganz im Hintergrund (Knopf, Konsole).
+	void RequestSave() { bSaveNow = bKeepColony = true; }
+	/// Sofort speichern (hält das Bild an). Das Schreiben läuft im Hintergrund weiter, bWait wartet darauf.
 	void SaveColony(bool bWait = false);
 	/// Gespeicherte Kolonie laden. Ergebnis: AntSim::SaveError; bei einem Fehler läuft die bisherige weiter.
 	int32 LoadColony(const FString& Id);
@@ -232,7 +234,7 @@ private:
 	UE::Tasks::FTask SaveTask;
 	double AutoSaveClock = 0.0, SavedSimSeconds = -1.0;
 	double SavedAt = 0.0; // FPlatformTime::Seconds, 0 = noch nicht gespeichert
-	bool bSaveFailed = false;
+	bool bSaveFailed = false, bSaveNow = false;
 	mutable UE::Tasks::FTask SimTask;
 	UE::Tasks::FTask MeshTask;        // Sand-Chunks bauen (eigene Aufgabe, darf über mehrere Bilder laufen)
 	int32 PendingTicks = 0;        // vom laufenden Durchlauf gerechnete Ticks (gilt nach WaitForSim)
