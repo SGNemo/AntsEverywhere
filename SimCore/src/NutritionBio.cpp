@@ -249,11 +249,24 @@ namespace AntSim
         float room = seeks ? ForageView::FullCrop : 0.5f;
         if (kind == 0 && f.crop < room * desired)
         {
-            if (int dish = habitat->SugarAt(a.cell); dish != 0)
+            int dish = habitat->SugarAt(a.cell);
+            if (seeks && dish != 0 && world->Foraging.Minds[i].spurned == dish) dish = 0; // eben erst als zu fade abgelehnt
+            if (dish != 0)
             {
                 kind = dish; partner = dish;
                 habitat->Stats[dish == HabitatItem::SugarWater ? HabitatStat::SugarVisits : HabitatStat::Sugar2Visits]++;
                 timer = (desired - f.crop) / p.drinkRate * jitter; // großer Tropfen: 70–94 s für 0,75 µl
+                if (seeks)
+                {
+                    // Gewohnt ist sie, was sie zuletzt trank; wer noch nirgends war, kennt die Süße aus dem Kropf (von Nestgenossinnen)
+                    ForagerMind& m = world->Foraging.Minds[i];
+                    if (m.expects <= 0.0f && f.crop > 0.02f) m.expects = cropMolar[i];
+                    if (f.rng.NextFloat() < ForageView::SpurnChance(world->Ants.Settings->foraging, m.expects, habitat->Item(dish).molar, m.lean))
+                    {
+                        m.spurned = (byte)dish;
+                        timer = 1.0f + 2.0f * f.rng.NextFloat(); // Abbruch binnen 3 s (Wendt 2019)
+                    }
+                }
             }
             else
             {

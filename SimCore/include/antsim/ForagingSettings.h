@@ -18,11 +18,12 @@ namespace AntSim
         float forkK = 6.0f;             // k der Wahlformel (k + L)² / ((k + L)² + (k + R)²)
         float trailHalf = 18.0f;        // bei so vielen Passagen folgt die Hälfte einer einzelnen Spur: kleine Kolonien bleiben darunter, ab ~75 Tieren reicht es (Annahme zur Schwelle von Mailleux 2003)
         float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
+        float followSteep = 4.0f;       // so steil steigt die Folgebereitschaft mit der Spur: schwache Spuren kleiner Nester (bis ~50 Tiere) wirken kaum, ab ~75 deutlich (Schwelle Mailleux 2003; Zahl ist Annahme)
         float trailFollow = 0.15f;      // so oft folgt sie schon am Ausgang einer Spur; andere finden sie unterwegs
         float strongFollow = 0.42f;     // ... so oft auf einer sehr starken Spur (über 40 Startwerte auf 77 % angepasst)
         float trailStrong = 150.0f;    // ab etwa so vielen Passagen folgen am Ausgang auch nicht angeregte Tiere (Zahl ist Annahme)
         float exciteFollow = 0.8f;      // ... so oft, wenn eine Heimkehrerin sie im hungrigen Nest angeregt hat (Annahme)
-        float exciteHalf = 9.0f;        // ... und ab dieser Stärke folgt dann die Hälfte (Annahme)
+        float exciteHalf = 14.0f;       // ... und ab dieser Stärke folgt dann die Hälfte (Annahme)
         float uTurn = 0.02f;            // auf schwacher Spur: Chance je Entscheidung, umzukehren (Beckers 1992)
         float trailPull = 4.0f;         // wie straff sie der Spur folgt
         // --- Gedächtnis (Grüter 2011)
@@ -32,9 +33,13 @@ namespace AntSim
         float followDark = 1.3f;        // im Dunkeln folgt sie der Spur öfter (Jones 2019, Zahl ist Annahme)
         float avoidBusy = 0.5f;         // je Trinkender zählt eine Stelle so viele Zellen weiter weg (Annahme)
         float learnDark = 0.2f;         // Chance, im Dunkeln etwas zu lernen (Jones 2019)
+        float homeSpeed = 1.25f;       // Tempo auf markiertem Boden gegen fremden (Devigne und Detrain 2002: 29,9 gegen 24,0 mm/s)
+        float turnAway = 2.2f;         // Knicke beim Suchen vom Nest weg (Faktor, gemessen: Stücke 11 mm, mittlerer Kosinus 0,59; Studie 10–12 mm, 0,44)
+        float turnBack = 0.7f;         // ... und zurück (gemessen 0,69, Studie 0,69)
         float memorySpeed = 1.3f;       // Tempo mit Gedächtnis plus Spur (Czaczkes 2011)
         // --- Spurlegen: ja oder nein
         float layChance = 0.9f;         // hat ihr Wunschvolumen bekommen (87–93 %, Mailleux 2006)
+        float spurn = 0.65f;            // so oft lässt sie 6-mal faderen Zucker stehen, als sie gewohnt ist (Wendt 2019: 0,25 nach 1,5 mol/l)
         float layPoor = 0.7f;           // Faktor bei 0,1-molarem gegen 1-molaren Zucker (+43 %, Beckers 1993)
         float layProtein = 0.5f;        // Faktor bei Eiweiß (Kolonie verteilt sich, Portha 2002; Annahme)
         float layOnTrail = 0.59f;       // so viel weniger, wenn schon eine starke Spur da ist (Czaczkes 2011)
