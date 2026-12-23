@@ -22,6 +22,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <unordered_map>
 #include <functional>
 #include <filesystem>
 
@@ -358,6 +359,70 @@ namespace
         ps.eggSeconds = antS.eggSeconds; ps.larvaSeconds = antS.larvaSeconds; ps.pupaSeconds = antS.pupaSeconds;
         AntSim::CutInfo cut;
         cut.topY = w.Soil.SoilTop;
+        // Zitter-Prüfung: springt ein Tier Bild für Bild hin und her (TSR verwirft dann die Vorgeschichte -> Rauschen)?
+        {
+            PoseFrame zf;
+            std::unordered_map<uint32_t, std::vector<float3>> track; // Besitzer -> Lage des ersten Teils je Bild
+            const int frames = 60;
+            for (int fr = 0; fr < frames; fr++)
+            {
+                if (fr % 2 == 0) w.Step(1);
+                w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
+                SelectDetail(w, rig, cam, mot.detailDistance, mot.maxDetailed);
+                rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
+                BuildFrame(zf, w, rig, cut, cam, ps);
+                std::unordered_map<uint32_t, bool> seen;
+                for (int pt = 0; pt < (int)Part::Count; pt++)
+                    for (const Inst& in : zf.list[pt])
+                    {
+                        uint32_t ow = (uint32_t)(in.key >> 16);
+                        if ((in.key & 0xFFFF) != 0 || seen[ow]) continue;
+                        seen[ow] = true;
+                        auto& t = track[ow];
+                        if ((int)t.size() == fr) t.push_back(in.pos);
+                    }
+            }
+            float3 qpos(0, 0, 0);
+            if (w.Ants.Ants.Length() > 0) qpos = w.Motion.Bodies[0].thorax;
+            struct Z { uint32_t o; float back, path, net; float3 at; };
+            std::vector<Z> zs;
+            for (auto& kv : track)
+            {
+                const auto& t = kv.second;
+                if ((int)t.size() < frames) continue;
+                float back = 0, path = 0;
+                for (int k = 1; k < frames; k++)
+                {
+                    float3 d = t[k] - t[k - 1];
+                    path += m::length(d);
+                    if (k >= 2 && m::dot(d, t[k - 1] - t[k - 2]) < 0.0f) back += m::length(d);
+                }
+                zs.push_back({ kv.first, back, path, m::distance(t[0], t[frames - 1]), t[frames - 1] });
+            }
+            std::sort(zs.begin(), zs.end(), [](const Z& a, const Z& b) { return a.back > b.back; });
+            int jit = 0;
+            for (const Z& z : zs) if (z.back > 0.02f) jit++; // > 0,2 mm Rückwärts-Sprünge in 2 s
+            std::printf("Zitter-Prüfung: %d von %d Tieren springen hin und her (Rückwärts-Weg > 0,2 mm in 2 s)\n", jit, (int)zs.size());
+            for (int k = 0; k < (int)zs.size() && k < 5; k++)
+                std::printf("  Besitzer %08x: rückwärts %.3f cm, Weg %.3f cm, netto %.3f cm, %.2f cm von der Königin\n",
+                    zs[k].o, zs[k].back, zs[k].path, zs[k].net, m::distance(zs[k].at, qpos));
+            int nearQ = 0; float nearBack = 0, nearMax = 0;
+            for (const Z& z : zs)
+                if (m::distance(z.at, qpos) < 1.0f && (z.o & 0xF0000000u) == 0x10000000u) { nearQ++; nearBack += z.back; nearMax = std::max(nearMax, z.back); }
+            std::printf("  bei der Königin (< 1 cm): %d Ameisen, rückwärts zusammen %.3f cm, höchstens %.3f cm\n", nearQ, nearBack, nearMax);
+            if (std::getenv("ANTVIS_DBG") && !zs.empty())
+            {
+                uint32_t pick = zs[0].o;
+                for (const Z& z : zs) if (m::distance(z.at, qpos) < 1.0f && (z.o & 0xF0000000u) == 0x10000000u) { pick = z.o; break; }
+                std::printf("    Verlauf von %08x:\n", pick);
+                const auto& t = track[pick];
+                for (int k = 1; k < frames; k++)
+                {
+                    float3 d = t[k] - t[k - 1];
+                    std::printf("    Bild %2d: %+.3f %+.3f %+.3f\n", k, d.x, d.y, d.z);
+                }
+            }
+        }
         // Vorschau der Geflügelten (Paket J): gibt es zu dieser Jahreszeit keine, zwei Probe-Tiere an die Scheibe setzen
         int sexualsShown = 0;
         float3 sexualAt(0, 0, 0);

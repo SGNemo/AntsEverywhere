@@ -251,11 +251,17 @@ def honey_material(h):
 
 
 WING_HLSL = r"""
-// Flügel der Geschlechtstiere: glasklar mit leichtem Graustich, Adern (VR) braun und deckend
-float3 c = lerp(float3(0.10, 0.10, 0.105), float3(0.05, 0.035, 0.02), VR);
-Opac = lerp(0.14, 0.8, VR);
-// D0 > 0: eine von vielen dünnen Lagen eines schlagenden Flügels (Schleier), D0 = Deckkraft der Lage
-if (D0 > 0.0) { c = lerp(float3(0.09, 0.085, 0.08), c, 0.5 * VR); Opac = D0 * (1.0 + 0.6 * VR); }
+// Flügel der Geschlechtstiere: glasklar mit Rauchstich, Adern (VR) braun. U = (quer 0 Vorderrand..1, längs 0 Gelenk..1)
+// D1 = wie stark der Flügel in der Tiefenunschärfe verblasst (Unreal zeichnet Durchsichtiges erst danach)
+float3 c = lerp(float3(0.13, 0.115, 0.095), float3(0.05, 0.035, 0.02), VR);
+Opac = lerp(0.07, 0.55, VR) * (1.0 - D1);
+Rau = 0.4;
+Spec = 0.25;
+// D0 > 0: eine von vielen dünnen Lagen eines schlagenden Flügels (Schleier), D0 = Deckkraft. Weiche Ränder, keine Adern, kein Glanz
+if (D0 > 0.0) {
+    float weich = smoothstep(0.0, 0.40, U.x) * (1.0 - smoothstep(0.55, 1.0, U.x)) * smoothstep(0.08, 0.45, U.y) * (1.0 - smoothstep(0.70, 1.0, U.y));
+    c = float3(0.10, 0.095, 0.088); Opac = D0 * weich; Rau = 0.9; Spec = 0.0;
+}
 if (X > 0.5) { c = float3(0.20, 0.20, 0.24); Opac = 0.25; }
 Glow = c * 0.05 * X;
 return c;
@@ -272,16 +278,18 @@ def wing_material(h):
     cu.set_editor_property("code", WING_HLSL)
     cu.set_editor_property("description", "Flügel: durchsichtig mit Adern")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X"]])
+    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X", "U"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
-    cu.set_editor_property("additional_outputs", [_custom_output("Opac", F1),
+    cu.set_editor_property("additional_outputs", [_custom_output("Opac", F1), _custom_output("Rau", F1), _custom_output("Spec", F1),
                                                   _custom_output("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
     _inputs(h, m, cu, -800, False)
+    if not MEL.connect_material_expressions(h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -800, 600), "", cu, "U"):
+        h["warn"]("Flügel: UV nicht verbunden")
     _xray(h, m, cu)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Opac", unreal.MaterialProperty.MP_OPACITY)
-    MEL.connect_material_property(h["const1"](m, 0.2, -350, 250), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.6, -350, 330), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.connect_material_property(cu, "Rau", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "Spec", unreal.MaterialProperty.MP_SPECULAR)
     return h["finish"](m)
 
 

@@ -107,27 +107,12 @@ for (int b = 0; b < 6; b++)
 q = rel + T * hit;
 float rr = saturate(dot(q.xy, q.xy) / (Radius * Radius));
 float3 bn = normalize(float3(q.xy / Radius * 4.0 * rr * Tiefe / Radius, 1.0) * float3(-1.0, -1.0, 1.0));
-float3 farbe = Mittel;
-float schatten = 1.0;
-// Steinchen, die aus dem Wasser ragen, gehen darunter weiter (Plätze wie in DekoLayout.cpp; x hinten, y rechts)
-if (Radius > 0.5)
-{
-	const float4 Kiesel[3] = { float4(0.24, 0.26, -0.05, 0.19), float4(0.36, -0.04, -0.05, 0.145), float4(-0.06, 0.37, -0.05, 0.13) };
-	for (int s = 0; s < 3; s++)
-	{
-		float3 o = rel - Kiesel[s].xyz;
-		float bb = dot(o, T), cc = dot(o, o) - Kiesel[s].w * Kiesel[s].w, dd = bb * bb - cc;
-		float t0 = -bb - sqrt(max(dd, 0.0));
-		if (dd > 0.0 && t0 > 0.0 && t0 < hit) { hit = t0; q = rel + T * hit; bn = normalize(q - Kiesel[s].xyz); farbe = Mittel * 1.5; schatten = 1.0; }
-		else schatten *= lerp(0.35, 1.0, smoothstep(Kiesel[s].w * 0.75, Kiesel[s].w * 1.5, length(q.xy - Kiesel[s].xy)));
-	}
-}
 float3 wq = (Mitte + q) / 3.4 + 0.5 * float3(5.3, 7.1, 3.7);
 float3 w = pow(abs(bn) * float3(1.0, 1.0, 2.4), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
 // Bildschärfe aus dem Abstand der Kamera statt aus Nachbarpunkten (die springen an Kanten im Wasser)
 float mip = log2(max(1.0, 0.7 * distance(Kamera, P)));
 float3 foto = Texture2DSampleLevel(Foto, FotoSampler, wq.yz, mip).rgb * w.x + Texture2DSampleLevel(Foto, FotoSampler, wq.xz, mip).rgb * w.y + Texture2DSampleLevel(Foto, FotoSampler, wq.xy, mip).rgb * w.z;
-float3 stein = foto / 0.35 * farbe;
+float3 stein = foto / 0.35 * Mittel;
 // Feiner Schlamm sammelt sich in der Mitte am Grund
 float schlamm = Schlamm * smoothstep(-0.55, -0.95, q.z / Tiefe + 0.5 * (foto.g / 0.35 - 1.0));
 stein = lerp(stein, float3(0.095, 0.070, 0.040) * lerp(1.0, foto.g / 0.35, 0.5), schlamm);
@@ -137,7 +122,7 @@ float netz = pow(1.0 - abs(sin(c1.x) * cos(c1.y)), 6.0) + pow(1.0 - abs(sin(c2.x
 stein *= 0.85 + 0.35 * netz * saturate(Welle * 40.0);
 // Licht fällt durch die Tiefe hinein und denselben Weg heraus; nasser Stein ist dunkler
 float weg = hit + max(0.0, -q.z);
-return stein * 0.55 * schatten * lerp(0.5, 1.0, saturate(bn.z)) * exp(-Schluck * weg);
+return stein * 0.55 * lerp(0.5, 1.0, saturate(bn.z)) * exp(-Schluck * weg);
 """
 
 GLAS_HLSL = r"""
@@ -358,10 +343,22 @@ def _check_size(h, name, mesh, info):
         h["warn"]("Deko %s: Maß %s statt %s cm" % (name, [round(v, 3) for v in got], [round(v, 3) for v in want]))
 
 
+def _keep_tiny_triangles(h, mesh):
+    """Unreal wirft beim Bauen winzige Dreiecke weg ("Remove Degenerates"): Krümel unter 1 mm bekämen Löcher."""
+    try:
+        sub = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        b = sub.get_lod_build_settings(mesh, 0)
+        b.set_editor_property("remove_degenerates", False)
+        sub.set_lod_build_settings(mesh, 0, b)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("Kleine Dreiecke von %s nicht gesichert: %s" % (mesh.get_name(), e))
+
+
 def _nanite(h, mesh):
     try:
         s = mesh.get_editor_property("nanite_settings")
         s.set_editor_property("enabled", True)
+        s.set_editor_property("position_precision", 11)  # 1/2048 cm, sonst werden kleine Krümel zackig
         unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, s, True)
     except Exception as e:  # noqa: BLE001
         h["warn"]("Nanite für %s nicht gesetzt: %s" % (mesh.get_name(), e))
@@ -407,6 +404,7 @@ def build(h):
             key = info[name]["textur"]
             if key in mats:
                 mesh.set_material(0, mats[key])
+            _keep_tiny_triangles(h, mesh)
             if key in STEIN or key in ("rinde", "zweig", "stiel"):
                 _nanite(h, mesh)
             _check_size(h, name, mesh, info[name])

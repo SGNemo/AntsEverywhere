@@ -390,15 +390,16 @@ def klumpen(seed, sub=2):
 def mit_erdrand(me, rand, n, seed):
     """Legt n Krümel an den sichtbaren Rand eines Steins, halb darunter geklemmt. Gibt (Form, Punkte der Krümel)."""
     r = np.random.default_rng(int(seed * 100))
-    sorten = [decimate(klumpen(seed + 1.3 * k, 3), 110) for k in range(6)]
+    # Keine Dreiecke mit Kanten unter etwa 0,05 mm: die verliert Unreal beim Bauen, dann haben die Krümel Löcher
+    fein, grob = ([klumpen(seed + 1.3 * k, sub) for k in range(6)] for sub in (2, 1))
     teile = [(me, Matrix())]
     for i in range(n):
         a = r.uniform(0, 2 * math.pi)
         if noise.noise(Vector((math.cos(a) * 1.6 + seed, math.sin(a) * 1.6, 0))) < r.uniform(-0.55, 0.15):
             continue                                       # Häufchen statt gleichmäßigem Kranz
-        g = 0.022 + 0.10 * r.random() ** 3
+        g = 0.032 + 0.09 * r.random() ** 3
         q = rand(a) * (0.97 + 0.10 * r.random()) + 0.3 * g
-        teile.append((sorten[i % 6], Matrix.Translation((q * math.cos(a), q * math.sin(a), 0.02 + 0.18 * g)) @
+        teile.append(((fein if g > 0.06 else grob)[i % 6], Matrix.Translation((q * math.cos(a), q * math.sin(a), 0.02 + 0.18 * g)) @
                       Matrix.Rotation(r.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(r.uniform(-0.5, 0.5), 4, "X") @ Matrix.Scale(g, 4)))
     vorher = len(me.vertices)
     return join(teile), slice(vorher, None)
@@ -522,13 +523,13 @@ def stiel(mitte, dick, top, knoten):
     for l in fc.loops:
         l[uv].uv = (0.5, 0.98)
     rnd = random.Random(11)
-    for _ in range(520):       # Brennhaare: vor allem auf den Kanten, leicht nach unten geneigt
+    for _ in range(420):       # Brennhaare: kurz und fein, sonst wirken sie nah wie Stacheln
         z = rnd.uniform(0.15, top - 0.1)
         a = rnd.randrange(4) * math.pi / 2 + rnd.gauss(0, 0.28)
         p = punkt(a, z, -0.002)
-        l = rnd.uniform(0.02, 0.055)
+        l = 0.010 + 0.018 * rnd.random() ** 2
         d = Vector((math.cos(a), math.sin(a), rnd.uniform(-0.5, 0.2)))
-        s1, s2 = Vector((-math.sin(a), math.cos(a), 0)) * 0.0022, Vector((0, 0, 0.0022))
+        s1, s2 = Vector((-math.sin(a), math.cos(a), 0)) * 0.0013, Vector((0, 0, 0.0013))
         vs = [bm.verts.new(p + s1 - s2), bm.verts.new(p - s1 - s2), bm.verts.new(p + s2 * 1.4)]
         t = bm.verts.new(p + d * l)
         for x, y in ((0, 1), (1, 2), (2, 0)):
@@ -568,7 +569,7 @@ def stiel_bild(top, knoten, w=512, h=4096):
     warzen = np.clip(rausch(60, 420) - 2.3, 0, 1)[..., None]      # helle Haaransätze
     c = c * (1 - warzen) + np.array([0.42, 0.42, 0.24]) * warzen
     c *= (0.70 * (1 + 0.05 * korn) * (0.72 + 0.28 * kante))[..., None]      # Rillen dunkler
-    c[:24] = (0.55, 0.57, 0.42)       # Haare
+    c[:24] = (0.34, 0.37, 0.18)       # Haare
     hoehe = 0.5 * faser + 0.35 * grob + 0.12 * korn + 1.2 * warzen[..., 0]
     dx = (np.roll(hoehe, -1, 1) - np.roll(hoehe, 1, 1)) * 0.9
     dy = (np.roll(hoehe, 1, 0) - np.roll(hoehe, -1, 0)) * 0.9

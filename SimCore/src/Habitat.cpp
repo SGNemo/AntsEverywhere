@@ -510,9 +510,25 @@ namespace AntSim
         // dann den Boden in den sechs Richtungen suchen (bis 8 Zellen) statt Raumluft anzunehmen.
         const GridInfo& g = soil.Grid;
         auto wall = [&](int3 c) { if (!g.InBounds(c)) return false; byte t = soil.Cells[g.Index(c)]; return t == CellType::Soil || t == CellType::Loose; };
-        bool close = false;
-        for (int dz = -1; dz <= 1 && !close; dz++) for (int dy = -1; dy <= 1 && !close; dy++) for (int dx = -1; dx <= 1 && !close; dx++) close = wall(cell + int3(dx, dy, dz));
-        if (close) return math::max(air, soil.Humidity(cell));
+        // Wand in den 26 Nachbarn? Dieselbe Schleife wie SoilWater::Humidity (gleiche Reihenfolge, gleiche Summe):
+        // gibt es dort Boden, ist das gleich die Feuchte, sonst ist keine Wand nah
+        {
+            float sum = 0.0f;
+            int n = 0;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int3 c = cell + int3(dx, dy, dz);
+                if (!g.InBounds(c)) continue;
+                int i = g.Index(c);
+                byte t = soil.Cells[i];
+                if (t != CellType::Soil && t != CellType::Loose) continue;
+                sum += soil.Moisture[i];
+                n++;
+            }
+            if (n > 0) return math::max(air, math::saturate(0.4f + 3.0f * (sum / n)));
+        }
         static const int3 dirs[6] = { int3(1, 0, 0), int3(-1, 0, 0), int3(0, 1, 0), int3(0, -1, 0), int3(0, 0, 1), int3(0, 0, -1) };
         float best = air;
         for (const int3& d : dirs)
@@ -755,7 +771,7 @@ namespace AntSim
         Aphid a;
         a.ang = mother < 0 ? 4.4f : Aphids[mother].ang + rng.NextFloat(-0.7f, 0.7f);
         a.h = mother < 0 ? 12.0f : Aphids[mother].h + rng.NextFloat(-1.0f, 1.0f);
-        a.turn = rng.NextFloat(-0.7f, 0.7f);
+        a.turn = rng.NextFloat(-0.4f, 0.4f);
         a.alive = 1; a.tapped = 1e6f;
         SeatAphid(a);
         Aphids[slot] = a;
@@ -825,7 +841,13 @@ namespace AntSim
                 float d = math::length(float2(x - it.pos.x, z - it.pos.z));
                 if (d > it.half.x || !Grid.ColumnFree(x, z)) continue;
                 for (int y = (int)it.pos.y; y < math::min(Grid.size.y, (int)it.pos.y + 20); y++)
-                    if (soil->Cells[Grid.Index(x, y, z)] == CellType::Loose) { soil->Carve(int3(x, y, z)); Stats[HabitatStat::GrainsWiped]++; }
+                {
+                    int i = Grid.Index(x, y, z);
+                    if (soil->Cells[i] != CellType::Loose) continue;
+                    Stats[HabitatStat::SandWiped] += soil->Fill[i];
+                    Stats[HabitatStat::GrainsWiped]++;
+                    soil->Carve(int3(x, y, z));
+                }
             }
         }
     }

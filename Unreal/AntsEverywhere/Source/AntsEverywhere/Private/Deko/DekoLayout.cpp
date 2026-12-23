@@ -270,19 +270,6 @@ namespace Deko
 			}
 		};
 		// (Schalen und Futterstein bringen ihren Erdrand mit, siehe mit_erdrand in Tools/Deko/backen.py)
-		// Steinchen im Wasser, die oben herausschauen; ihren Teil unter Wasser rechnet WASSER_HLSL (gleiche Plätze)
-		if (w.Habitat.Item(AntSim::HabitatItem::Water).kind == AntSim::HabitatItem::Water)
-		{
-			const AntSim::HabitatItem& it = w.Habitat.Item(AntSim::HabitatItem::Water);
-			static const float Stones[3][4] = { { 2.6f, 2.4f, 0.36f, 0.3f }, { -0.4f, 3.6f, 0.27f, 2.0f }, { 3.7f, -0.6f, 0.24f, 4.1f } }; // rechts, hinten (mm), Maß (cm), Drehung
-			for (int i = 0; i < 3; i++)
-			{
-				const float x = it.pos.x + 0.5f + Stones[i][0], z = it.pos.z + 0.5f + Stones[i][1], s = Stones[i][2];
-				Inst q = Place(gr, i == 1 ? KiesA : KiesB, x, z, Stones[i][3], s, 0.35f + 0.25f * (float)i, 1.0f, 0.0f, 0.0f);
-				q.pos = gr.World(x, it.pos.y, z) - float3(0, 0.22f * s, 0);
-				out.push_back(q);
-			}
-		}
 		for (size_t k = 0; k < w.Habitat.Deco.size(); k++)
 		{
 			const AntSim::DecoItem& d = w.Habitat.Deco[k];

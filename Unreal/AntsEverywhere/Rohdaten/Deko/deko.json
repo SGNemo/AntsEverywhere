@@ -266,15 +266,15 @@
   "textur": "trieb"
  },
  "SM_Laeusestiel": {
-  "dreiecke": 10318,
+  "dreiecke": 10018,
   "max": [
    0.172,
    0.174,
    5.577
   ],
   "min": [
-   -0.204,
-   -0.26,
+   -0.178,
+   -0.239,
    -1.0
   ],
   "textur": "stiel"
@@ -462,29 +462,29 @@
   "textur": "rinde"
  },
  "SM_Schale_Wasser": {
-  "dreiecke": 26930,
+  "dreiecke": 16640,
   "max": [
-   1.248,
-   1.285,
+   1.251,
+   1.277,
    0.12
   ],
   "min": [
-   -1.362,
-   -1.215,
+   -1.363,
+   -1.22,
    -0.461
   ],
   "textur": "felsen"
  },
  "SM_Schale_Zucker": {
-  "dreiecke": 22200,
+  "dreiecke": 15300,
   "max": [
-   0.726,
-   0.637,
+   0.728,
+   0.635,
    0.101
   ],
   "min": [
-   -0.681,
-   -0.77,
+   -0.68,
+   -0.771,
    -0.36
   ],
   "textur": "steine"
@@ -560,15 +560,15 @@
   "textur": "steine"
  },
  "SM_Teller": {
-  "dreiecke": 18836,
+  "dreiecke": 12176,
   "max": [
    0.816,
-   0.84,
+   0.843,
    0.118
   ],
   "min": [
-   -0.827,
-   -0.832,
+   -0.83,
+   -0.833,
    -0.159
   ],
   "textur": "steine"
