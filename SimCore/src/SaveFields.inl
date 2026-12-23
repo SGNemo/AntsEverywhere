@@ -190,12 +190,27 @@ template <typename V> static void Walk(AntGait& o, V& v)
     v("hesitate", o.hesitate);
     v("onTrail", o.onTrail);
     v("mean", o.mean);
+    v("tap", o.tap);
     v("groomSide", o.groomSide);
     v("rng", o.rng);
 }
 template <typename V> static void Walk(TrafficGrid& o, V& v)
 {
     v("size", o.size);
+}
+template <typename V> static void Walk(Encounters::Last& o, V& v)
+{
+    v("who", o.who);
+    v("at", o.at);
+}
+template <typename V> static void Walk(Encounters& o, V& v)
+{
+    v("Hold", o.Hold);
+    v("Met", o.Met);
+    v("Touched", o.Touched);
+    v("last", o.last);
+    v("now", o.now);
+    v("tick", o.tick);
 }
 template <typename V> static void Walk(AntFood& o, V& v)
 {
@@ -211,6 +226,7 @@ template <typename V> static void Walk(AntFood& o, V& v)
     v("climHeat", o.climHeat);
     v("climDays", o.climDays);
     v("climSoil", o.climSoil);
+    v("seen", o.seen);
     v("rng", o.rng);
 }
 template <typename V> static void Walk(Nutrition& o, V& v)
@@ -243,6 +259,7 @@ template <typename V> static void Walk(AntMotion& o, V& v)
     v("TrafficGrid", o.TrafficGrid);
     v("Traffic", o.Traffic);
     v("trafficAt", o.trafficAt);
+    v("Taps", o.Taps);
     v("trafficSeen", o.trafficSeen);
     v("trafficNow", o.trafficNow);
     v("Food", o.Food);

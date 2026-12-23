@@ -37,9 +37,10 @@ namespace AntSim
         static int Width(const GridInfo& g, const NativeArray<byte>& cells, int3 c, float3 dir);
 
     private:
+        friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         struct Last { int who[Slots]; float at[Slots]; };
         std::vector<Last> last;
-        std::vector<int> head, next, used;
+        std::vector<int> head, next, used; // [nicht speichern]
         float now = 0;
         uint tick = 0;
     };
