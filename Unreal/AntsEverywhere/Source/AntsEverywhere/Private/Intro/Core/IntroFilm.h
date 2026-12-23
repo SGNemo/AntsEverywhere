@@ -40,6 +40,9 @@ namespace Intro
 		float textAlpha = 0.0f;
 		bool cut = false;                // neue Einstellung: keine Bewegungsunschärfe zum letzten Bild
 		AntVis::PoseFrame ants;
+		std::vector<Walker>* animals = nullptr;   // nur für den vorgerechneten Film (Tools/IntroLab/kino): alle Tiere des Bilds
+		float3 dropped[2];                        // abgeworfene Flügel, up = 0 solange sie noch dran sind
+		float3 droppedUp[2];
 	};
 
 	/// Lage des Reagenzglases (Achse vom geschlossenen Ende zur Öffnung).
