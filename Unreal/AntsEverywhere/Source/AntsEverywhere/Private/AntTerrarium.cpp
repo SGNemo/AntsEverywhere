@@ -721,6 +721,17 @@ CSV_DEFINE_CATEGORY(AntsEverywhere, true);
 static TAutoConsoleVariable<int32> CVarAntSimAsync(TEXT("ant.simasync"), 1,
 	TEXT("1 = Simulation rechnet im Hintergrund parallel zum Bild, 0 = wie früher im Spiel-Thread (Vergleich)"));
 
+/// Helfer-Fäden der Simulation. Unreal braucht selbst mehrere (Spiel, Zeichnen, Grafikkarte, Sand-Netze). Belegt die Simulation
+/// alle, warten beide aufeinander.
+static TAutoConsoleVariable<int32> CVarAntThreads(TEXT("ant.faeden"), 0,
+	TEXT("Helfer-Fäden der Simulation, 0 = automatisch (halb so viele wie der Prozessor hat, höchstens 8)"));
+
+static int32 SimWorkers(int32 Forced)
+{
+	const int32 Set = Forced > 0 ? Forced : CVarAntThreads.GetValueOnGameThread();
+	return Set > 0 ? FMath::Min(Set, 64) : FMath::Clamp(FPlatformMisc::NumberOfCoresIncludingHyperthreads() / 2, 1, 8);
+}
+
 void AAntTerrarium::Tick(float DeltaSeconds)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Tick);
@@ -848,6 +859,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 void AAntTerrarium::LaunchSim(float DeltaSeconds)
 {
 	if (!Sim || !Sim->bInitialized) return;
+	AntSim::Jobs::SetWorkers(SimWorkers(SimThreads)); // tut nur etwas, wenn sich die Zahl ändert
 	const float TickSeconds = AntSim::SimWorld::TickSeconds;
 	int32 Want = 0;
 	if (!bPaused)

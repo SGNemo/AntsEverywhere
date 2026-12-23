@@ -62,6 +62,10 @@ namespace AntSim
         extern ANTSIM_API bool Profile;
         /// Wie lange Worker nach einem Parallel-Job aktiv auf den nächsten warten, bevor sie schlafen (µs, 0 = sofort schlafen).
         extern ANTSIM_API int SpinMicros;
+        /// So viele Worker (zusätzlich zum rufenden Faden) hat der Pool. 0 = so viele wie Prozessor-Fäden minus 1. Mehr als
+        /// gerade frei sind bremst stark: die wartenden Worker nehmen dem rechnenden Faden Zeit weg (4 Kerne mit 11 Workern:
+        /// 1,65× langsamer). Im Spiel laufen Bild, Zeichnen und Ton mit, darum setzt AAntTerrarium weniger.
+        ANTSIM_API void SetWorkers(int count);
         ANTSIM_API void AddTime(const char* name, double ms);
         ANTSIM_API double NowMs();
         /// Führt body(begin, end) für Teilbereiche von [0, n) aus, verteilt auf einen festen Thread-Pool.
