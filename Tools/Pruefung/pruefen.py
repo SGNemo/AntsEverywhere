@@ -86,6 +86,17 @@ def dateien(alt, neu, basis, kopf):
             fehler.append("Python-Datei nicht lesbar: %s (%s)" % (f.relative_to(neu), e))
     zeilen.append("- Python-Dateien lesbar: %s" % ("nein" if kaputt else "ja"))
 
+    if (neu / "Tools/Sprache/pruefen.py").exists():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("sprache_pruefen", neu / "Tools/Sprache/pruefen.py")
+        sprache = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(sprache)
+        f, h, paare = sprache.pruefen(neu)
+        fehler.extend("Texte Deutsch/Englisch: " + x for x in f)
+        if h:
+            hinweise.append("%d sichtbare Texte nur auf Deutsch (AE_TEXT/AE_STR/AE_FMT aus AntLang.h nehmen): %s" % (len(h), " | ".join(h[:5])))
+        zeilen.append("- Texte Deutsch/Englisch: %d Paare, %d Fehler, %d nur auf Deutsch" % (len(paare), len(f), len(h)))
+
     quellen = {p.name for p in (neu / "SimCore/src").glob("*.cpp")}
     huellen = {p.name[3:] for p in (neu / UNREAL / "Source/AntSimCore/Private/SimCore").glob("SC_*.cpp")}
     if quellen != huellen:

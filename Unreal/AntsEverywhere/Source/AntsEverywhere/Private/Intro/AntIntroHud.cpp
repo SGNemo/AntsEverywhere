@@ -1,5 +1,6 @@
 #include "Intro/AntIntroHud.h"
 #include "AntIntro.h"
+#include "AntLang.h"
 #include "AntPlayerController.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
@@ -31,7 +32,7 @@ public:
 	}
 
 	/// Großer Knopf im Startmenü: Titel und eine Zeile Erklärung.
-	TSharedRef<SWidget> Choice(const FString& Name, const FString& What, TFunction<void()> F)
+	TSharedRef<SWidget> Choice(const FAntText& Name, const FAntText& What, TFunction<void()> F)
 	{
 		return SNew(SBox).Padding(FMargin(0, 5))
 		[
@@ -42,13 +43,13 @@ public:
 			.OnClicked_Lambda([F] { F(); return FReply::Handled(); })
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(15, true)).ColorAndOpacity(FLinearColor(0.95f, 0.93f, 0.85f))]
-				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 3, 0, 0))[SNew(STextBlock).Text(FText::FromString(What)).Font(Font(10)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.66f)).AutoWrapText(true)]
+				+ SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([Name] { return Name.Get(); }).Font(Font(15, true)).ColorAndOpacity(FLinearColor(0.95f, 0.93f, 0.85f))]
+				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 3, 0, 0))[SNew(STextBlock).Text_Lambda([What] { return What.Get(); }).Font(Font(10)).ColorAndOpacity(FLinearColor(0.7f, 0.7f, 0.66f)).AutoWrapText(true)]
 			]
 		];
 	}
 
-	TSharedRef<SWidget> Small(const FString& Name, TFunction<void()> F, TFunction<bool()> Active, TFunction<bool()> Shown)
+	TSharedRef<SWidget> Small(const FAntText& Name, TFunction<void()> F, TFunction<bool()> Active, TFunction<bool()> Shown)
 	{
 		return SNew(SBox).Padding(FMargin(0, 0, 5, 0))
 			.Visibility_Lambda([Shown] { return !Shown || Shown() ? EVisibility::Visible : EVisibility::Collapsed; })
@@ -58,11 +59,11 @@ public:
 			.ContentPadding(FMargin(9, 5))
 			.ButtonColorAndOpacity_Lambda([Active] { return (Active && Active()) ? FLinearColor(0.25f, 0.5f, 0.2f) : FLinearColor(0.2f, 0.2f, 0.2f, 0.95f); })
 			.OnClicked_Lambda([F] { F(); return FReply::Handled(); })
-			[SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(11))]
+			[SNew(STextBlock).Text_Lambda([Name] { return Name.Get(); }).Font(Font(11))]
 		];
 	}
 
-	TSharedRef<SWidget> Speed(const FString& Name, float Days)
+	TSharedRef<SWidget> Speed(const FAntText& Name, float Days)
 	{
 		return Small(Name, [this, Days] { if (I()) I()->DaysPerSecond = Days; }, [this, Days] { return I() && I()->DaysPerSecond == Days; }, [this] { return I() && I()->QueenAlive(); });
 	}
@@ -78,11 +79,17 @@ public:
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[Text([] { return FString(TEXT("Lasius niger")); }, 26, 0.95f, true)]
-				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 2, 0, 14))[Text([] { return FString(TEXT("Wie soll deine Kolonie beginnen?")); }, 12, 0.7f)]
-				+ SVerticalBox::Slot().AutoHeight()[Choice(TEXT("Hochzeitsflug"), TEXT("Von Anfang an: der Flug der Jungkönigin, danach die Gründung im Reagenzglas. Der Film dauert gut eine Minute."), [this] { if (I()) I()->StartFilm(); })]
-				+ SVerticalBox::Slot().AutoHeight()[Choice(TEXT("Königin im Reagenzglas"), TEXT("Schnellstart: Die Königin sitzt schon im Glas. Nach etwa sechs Wochen (im Zeitraffer unter einer Minute) kommen ihre ersten Arbeiterinnen."), [this] { if (I()) I()->StartTube(); })]
-				+ SVerticalBox::Slot().AutoHeight()[Choice(TEXT("Kleine Kolonie im Terrarium"), TEXT("Sofort loslegen: Die Kolonie hat ihren ersten Winter schon hinter sich."), [this] { if (I()) I()->StartColony(); })]
-				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 6, 0, 0))[Small(TEXT("Zurück zum laufenden Terrarium"), [this] { if (I()) I()->Close(); }, nullptr, [this] { return I() && I()->CanReturn(); })]
+				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 2, 0, 14))[Text([] { return FString(AE_STR("Wie soll deine Kolonie beginnen?", "How should your colony begin?")); }, 12, 0.7f)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 0, 0, 8))
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("Deutsch"), [this] { PC->SetLanguage(false); }, [] { return !AntLang::IsEnglish(); }, nullptr)]
+					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("English"), [this] { PC->SetLanguage(true); }, [] { return AntLang::IsEnglish(); }, nullptr)]
+				]
+				+ SVerticalBox::Slot().AutoHeight()[Choice(AE_TEXT("Hochzeitsflug", "Nuptial flight"), AE_TEXT("Von Anfang an: der Flug der Jungkönigin, danach die Gründung im Reagenzglas. Der Film dauert gut eine Minute.", "From the very beginning: the young queen's flight, then founding the colony in a test tube. The film takes a little over a minute."), [this] { if (I()) I()->StartFilm(); })]
+				+ SVerticalBox::Slot().AutoHeight()[Choice(AE_TEXT("Königin im Reagenzglas", "Queen in a test tube"), AE_TEXT("Schnellstart: Die Königin sitzt schon im Glas. Nach etwa sechs Wochen (im Zeitraffer unter einer Minute) kommen ihre ersten Arbeiterinnen.", "Quick start: the queen is already in the tube. Her first workers arrive after about six weeks (less than a minute in time lapse)."), [this] { if (I()) I()->StartTube(); })]
+				+ SVerticalBox::Slot().AutoHeight()[Choice(AE_TEXT("Kleine Kolonie im Terrarium", "Small colony in the terrarium"), AE_TEXT("Sofort loslegen: Die Kolonie hat ihren ersten Winter schon hinter sich.", "Start right away: the colony has already survived its first winter."), [this] { if (I()) I()->StartColony(); })]
+				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 6, 0, 0))[Small(AE_TEXT("Zurück zum laufenden Terrarium", "Back to the running terrarium"), [this] { if (I()) I()->Close(); }, nullptr, [this] { return I() && I()->CanReturn(); })]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 14, 0, 0))
 				[
 					// Text neben dem Kästchen statt darin: nur so bricht er an der Kastenbreite um
@@ -95,7 +102,7 @@ public:
 					.OnCheckStateChanged_Lambda([this](ECheckBoxState St) { if (I()) I()->SetColonyCanDie(St == ECheckBoxState::Checked); })
 					]
 					+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
-					[SNew(STextBlock).Text(FText::FromString(TEXT("Die Kolonie kann sterben (ohne Häkchen überleben Königin und letzte Arbeiterinnen immer)"))).Font(Font(10)).ColorAndOpacity(FLinearColor(0.8f, 0.8f, 0.76f)).AutoWrapText(true)]
+					[SNew(STextBlock).Text_Lambda([] { return FText::FromString(AE_STR("Die Kolonie kann sterben (ohne Häkchen überleben Königin und letzte Arbeiterinnen immer)", "The colony can die (if unchecked, the queen and the last workers always survive)")); }).Font(Font(10)).ColorAndOpacity(FLinearColor(0.8f, 0.8f, 0.76f)).AutoWrapText(true)]
 				]
 			]
 		];
@@ -114,22 +121,22 @@ public:
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().FillWidth(1.f)[Text([this] { return I() ? FString::Printf(TEXT("Tag %d im Reagenzglas"), FMath::FloorToInt(I()->TubeDays()) + 1) : FString(); }, 15, 0.95f, true)]
-					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("Zum Startmenü"), [this] { if (I()) I()->OpenMenu(); }, nullptr, nullptr)]
+					+ SHorizontalBox::Slot().FillWidth(1.f)[Text([this] { return I() ? AE_FMT("Tag %d im Reagenzglas", "Day %d in the test tube", FMath::FloorToInt(I()->TubeDays()) + 1) : FString(); }, 15, 0.95f, true)]
+					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Zum Startmenü", "To the start menu"), [this] { if (I()) I()->OpenMenu(); }, nullptr, nullptr)]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 2, 0, 4))[Text([this] { return I() ? I()->TubeCounts() : FString(); }, 11, 0.75f)]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 0, 0, 10))[Text([this] { return I() ? I()->TubeStory() : FString(); }, 12, 0.9f)]
 				+ SVerticalBox::Slot().AutoHeight()
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth()[Speed(TEXT("Anhalten"), 0.f)]
-					+ SHorizontalBox::Slot().AutoWidth()[Speed(TEXT("1 Tag je Sekunde"), 1.f)]
-					+ SHorizontalBox::Slot().AutoWidth()[Speed(TEXT("4 Tage"), 4.f)]
+					+ SHorizontalBox::Slot().AutoWidth()[Speed(AE_TEXT("Anhalten", "Pause"), 0.f)]
+					+ SHorizontalBox::Slot().AutoWidth()[Speed(AE_TEXT("1 Tag je Sekunde", "1 day per second"), 1.f)]
+					+ SHorizontalBox::Slot().AutoWidth()[Speed(AE_TEXT("4 Tage", "4 days"), 4.f)]
 					+ SHorizontalBox::Slot().FillWidth(1.f)[SNew(SBox)]
-					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("Ins Terrarium setzen"), [this] { if (I()) I()->MoveIn(); }, [this] { return I() && I()->TubeReady(); }, [this] { return I() && I()->QueenAlive(); })]
-					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("Neue Königin"), [this] { if (I()) I()->StartTube(); }, nullptr, [this] { return I() && !I()->QueenAlive(); })]
+					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Ins Terrarium setzen", "Move to the terrarium"), [this] { if (I()) I()->MoveIn(); }, [this] { return I() && I()->TubeReady(); }, [this] { return I() && I()->QueenAlive(); })]
+					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Neue Königin", "New queen"), [this] { if (I()) I()->StartTube(); }, nullptr, [this] { return I() && !I()->QueenAlive(); })]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 8, 0, 0))[Text([] { return FString(TEXT("Maus ziehen: drehen, Mausrad: näher heran. Du kannst die Königin auch früher umsetzen, sie zieht ihre Brut dann im Nest groß.")); }, 9, 0.6f)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 8, 0, 0))[Text([] { return FString(AE_STR("Maus ziehen: drehen, Mausrad: näher heran. Du kannst die Königin auch früher umsetzen, sie zieht ihre Brut dann im Nest groß.", "Drag the mouse to rotate, use the wheel to zoom. You can also move the queen earlier, she will then raise her brood in the nest.")); }, 9, 0.6f)]
 			]
 		];
 	}
@@ -172,12 +179,12 @@ public:
 			+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(FMargin(0, 0, 24, 18))
 			[
 				SNew(SBox).Visibility_Lambda([this] { return Phase() == EAntIntroPhase::Film ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-				[Text([] { return FString(TEXT("Leertaste: überspringen")); }, 10, 0.55f, false, false)]
+				[Text([] { return FString(AE_STR("Leertaste: überspringen", "Space: skip")); }, 10, 0.55f, false, false)]
 			]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[
 				SNew(SBox).Visibility_Lambda([this] { return Phase() == EAntIntroPhase::Loading && I()->Black() > 0.98f ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-				[Text([] { return FString(TEXT("Einen Moment …")); }, 13, 0.45f, false, false)]
+				[Text([] { return FString(AE_STR("Einen Moment …", "One moment …")); }, 13, 0.45f, false, false)]
 			]
 
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).Visibility_Lambda(When(EAntIntroPhase::Menu))[Menu()]]

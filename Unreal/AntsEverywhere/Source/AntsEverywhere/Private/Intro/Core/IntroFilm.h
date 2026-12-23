@@ -36,7 +36,8 @@ namespace Intro
 	{
 		Camera cam;
 		float black = 0.0f;              // 0 Bild, 1 schwarz
-		const char* text = "";           // UTF-8
+		const char* text = "";           // Untertitel deutsch, UTF-8
+		const char* textEn = "";         // derselbe auf Englisch
 		float textAlpha = 0.0f;
 		bool cut = false;                // neue Einstellung: keine Bewegungsunschärfe zum letzten Bild
 		AntVis::PoseFrame ants;
