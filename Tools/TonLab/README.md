@@ -5,7 +5,7 @@ Alles, was im Spiel zu hören ist, entsteht hier. Herkunft und Lizenzen: `Unreal
 | Datei | Zweck |
 |---|---|
 | `klaenge.py` | rechnet alle Geräusche (`S_*`) nach `Rohdaten/Ton`, 10 s |
-| `musik.py BANK.sf2` | spielt die fünf Stücke (`M_*`) ein, Noten stehen in der Datei; Klangbank und Pakete siehe Kopf |
+| `musik.py BANK.sf2 ZIEL` | spielt fünf eigene Stücke (Ersatz) nach ZIEL ein, Noten stehen in der Datei; Klangbank und Pakete siehe Kopf |
 | `main.cpp` (`tonlab`) | `pruefen` = Prüfungen der Tonregie, `probe > ton.txt` = 70 s Terrarium (Tag, dann Nacht), `probe film` = der Film |
 | `mischen.py ton.txt aus.wav` | macht aus der Probe eine Tondatei, `--ohne-musik` nur Geräusche |
 
@@ -21,7 +21,8 @@ Alles, was im Spiel zu hören ist, entsteht hier. Herkunft und Lizenzen: `Unreal
 - `UAntSound` (`Public/AntSound.h`) spielt das ab, dazu Eingriffe (`UAntSound::Action`), Knöpfe (`Click`) und Musik.
 - Musik: nach Tageszeit und Jahreszeit, zwischen zwei Stücken 70 bis 160 s Stille. Der Hochzeitsflug ist ein schneller Walzer (ein Takt = eine Sekunde),
   auf die Szenen des 66-s-Films gelegt.
-- `M_Moos` stammt nicht aus `musik.py`, sondern vom Nutzer (Musik-KI). Fremde Stücke auf -20 LUFS bringen, 48 kHz, OGG, Herkunft in `LIZENZEN.md`.
+- Die sechs Stücke im Spiel stammen vom Nutzer (Google Flow Music). `musik.py` spielt die früheren eigenen Fassungen ein, als Ersatz ohne offene Rechte.
+  Fremde Stücke auf -20 LUFS bringen (Film -18), 48 kHz, OGG, Herkunft in `LIZENZEN.md`.
 - Import: `Content/Python/ae_ton.py`. Neue oder geänderte Dateien brauchen eine höhere `VERSION` in `ae_aufbau.py`.
 - Regler: Einstellungen, Reiter "Ton". Konsole: `ant.ton`, `ant.ton musik 50`, `ant.ton S_Klopfen`.
 
