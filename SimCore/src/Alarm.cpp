@@ -419,6 +419,7 @@ namespace AntSim
                 if (o.item < 0 || o.item >= Intruders.Length() || Intruders[o.item].state == Intruder::None) o = AntOrder();
                 continue;
             }
+            if (o.kind == OrderKind::Beetle) continue; // siehe Habitat::MeetBeetle
             if (o.kind == OrderKind::EvacCarry || o.kind == OrderKind::EvacReturn) continue; // siehe Evacuate
             if (o.kind == OrderKind::Alarmed || o.kind == OrderKind::Flee)
             {

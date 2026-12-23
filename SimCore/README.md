@@ -40,6 +40,12 @@ die in einer anderen Ameise, im Sand/Glas oder in Brut stecken (ab 0,1 mm), und 
 Lampe, feuchte Seite, Abfallecke), den Tagesgang der Temperatur und prüft Läuse, Vorräte und die Eingriffe des Halters.
 Alles daran ist fest gesetzt (kein Seed). `--set habitatOn=0` rechnet ohne Umgebung wie früher.
 
+## Marienkäfer prüfen
+
+`SimCore/build/antsim kaefer --hours 1 --seed 1` lässt 25 Marienkäfer nacheinander an der Läusepflanze landen (HabitatBeetle.cpp):
+Wie viele werden angegriffen (Studie 25 von 25), wie lange (47 ± 30 s), was fressen sie mit und ohne Ameisen, bleibt bei
+endlosen Vorräten die Untergrenze `aphidMin`? `--set beetleOn=0` schaltet Besuche aus, `beetlePerDay` ist die Häufigkeit.
+
 ## Rundes Glas prüfen
 
 `--set roundGlass=1` (bei jedem Befehl) nimmt einen Glaszylinder mit gleicher Grundfläche und Höhe statt des Kastens

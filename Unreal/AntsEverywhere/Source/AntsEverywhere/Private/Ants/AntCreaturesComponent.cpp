@@ -332,6 +332,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	Ps.larvaSeconds = LarvaSeconds;
 	Ps.pupaSeconds = PupaSeconds;
 	Ps.queenParts = bQueenParts;
+	Frame->Tick(FMath::Min(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f, 0.1f)); // Atmen, Kiefer, Larven: echte Zeit, auch im Zeitraffer ruhig
 	AntVis::BuildFrame(*Frame, World, Rig, Cut, CameraSim, Ps);
 
 	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);

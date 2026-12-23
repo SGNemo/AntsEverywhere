@@ -25,6 +25,7 @@
 //        Aufgabenwahl: Zeitanteil je Aufgabe und Rolle, Larvenhunger, Kälteverhalten (cli/tasks.cpp).
 //   antsim klima [--seed N] [--hours H] [--set ...]
 //        Wärme und Feuchte: Spanne der Kammern je Tageszeit, Lage der Brut, Umzüge, Bodenprofil (cli/klima.cpp).
+//   antsim kaefer [--seed N] [--hours H]   Marienkäfer an den Läusen: 25 nacheinander, angegriffen? wie lange? Läuse mit und ohne Ameisen (cli/beetle.cpp)
 //   antsim beute [--seed N] [--minutes M]   Futtertiere: Stecken sie im Boden oder ineinander, liegt der Mehlwurm gestreckt? (cli/prey.cpp)
 //   antsim params   alle einstellbaren Werte mit Standard
 #include "antsim/SimWorld.h"
@@ -305,6 +306,11 @@ namespace
             std::printf("Besuche: Zuckerschale %d, zweite %d, Wasserschale %d; Läuse gefressen %d, Wachen an den Läusen %d; Wasserstand Mittel %.2f, kleinster %.2f\n",
                         hs[HabitatStat::SugarVisits], hs[HabitatStat::Sugar2Visits], hs[HabitatStat::WaterVisits], hs[HabitatStat::AphidsEaten],
                         hs[HabitatStat::GuardShifts], nw > 0 ? wet / nw : 0.0, dry);
+        }
+        if (w.Habitat.On)
+        {
+            const auto& hs = w.Habitat.Stats;
+            std::printf("Marienkäfer: %d gelandet, %d angegriffen (%d s gebissen), %d Läuse gefressen\n", hs[HabitatStat::BeetleVisits], hs[HabitatStat::BeetleAttacked], hs[HabitatStat::BeetleContact], hs[HabitatStat::BeetleAte]);
         }
         std::printf("Prüfsumme %016llX\n", StateHash(w));
         if (o.profile)
@@ -717,18 +723,20 @@ int YearCommand(const AntSim::YearSettings& s, int seeds, int years); // cli/yea
 int ConnectCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours, bool winter);
 int RoundCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/round.cpp
 int PreyCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/prey.cpp
+int BeetleCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/beetle.cpp
 int TasksCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/tasks.cpp
 int ActivityCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours, int mode); // cli/activity.cpp
 int ClimateCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/klima.cpp
 int YearDaughter(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 int YearLive(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
+int FlowCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/fluss.cpp
 int StartCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed); // cli/start.cpp
 
 int main(int argc, char** argv)
 {
     if (argc < 2)
     {
-        std::fprintf(stderr, "antsim trace|run|bodies|forage|habitat|beute|jahr|start|abnahme|params [Optionen]  (siehe SimCore/README.md)\n");
+        std::fprintf(stderr, "antsim trace|run|bodies|forage|habitat|beute|kaefer|jahr|start|abnahme|params [Optionen]  (siehe SimCore/README.md)\n");
         return 2;
     }
     std::string cmd = argv[1];
@@ -744,10 +752,12 @@ int main(int argc, char** argv)
     else if (cmd == "run") rc = Run(o);
     else if (cmd == "gleich") rc = Gleich(o);
     else if (cmd == "bodies") rc = Bodies(o);
+    else if (cmd == "fluss") { Settings s; rc = !MakeSettings(o, s) ? 2 : FlowCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "habitat") { Settings s; if (MakeSettings(o, s)) rc = HabitatCheck(s.soil, s.ants, s.motion, o.seed); }
     else if (cmd == "verkehr") rc = Verkehr(o);
     else if (cmd == "ernaehrung") rc = Ernaehrung(o);
     else if (cmd == "schlauch") { Settings s; rc = !MakeSettings(o, s) ? 2 : ConnectCommand(s.soil, s.ants, s.motion, o.seed, o.hours, o.winter); }
+    else if (cmd == "kaefer") { Settings s; rc = !MakeSettings(o, s) ? 2 : BeetleCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "beute") { Settings s; rc = !MakeSettings(o, s) ? 2 : PreyCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "aufgaben") { Settings s; rc = !MakeSettings(o, s) ? 2 : TasksCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "aktiv" || cmd == "aktiv-weg" || cmd == "aktiv-futter") { Settings s; rc = !MakeSettings(o, s) ? 2 : ActivityCommand(s.soil, s.ants, s.motion, o.seed, o.hours, cmd == "aktiv-weg" ? 1 : cmd == "aktiv-futter" ? 2 : 0); }

@@ -17,7 +17,8 @@ namespace Deko
 		"SM_Moos_A", "SM_Moos_B", "SM_Moos_C", "SM_Moos_D",
 		"SM_Calathea_A", "SM_Calathea_B", "SM_Farn", "SM_Klee_A", "SM_Klee_B", "SM_Klee_C", "SM_Klee_D", "SM_Blattpflanze",
 		"SM_Laub_A", "SM_Laub_B", "SM_Laub_C", "SM_Laub_D",
-		"SM_Krume_A", "SM_Krume_B" };
+		"SM_Krume_A", "SM_Krume_B",
+		"SM_Koerner_A", "SM_Koerner_B", "SM_Koerner_C", "SM_Koerner_D" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
 		"zweig", "zweig", "zweig", "zweig", "zweig",
@@ -26,7 +27,8 @@ namespace Deko
 		"moos", "moos", "moos", "moos",
 		"calathea", "calathea", "farn", "klee", "klee", "klee", "klee", "blattpflanze",
 		"laub", "laub", "laub", "laub",
-		"krume", "krume" };
+		"krume", "krume",
+		"korn", "korn", "korn", "korn" };
 
 	namespace
 	{
@@ -216,6 +218,25 @@ namespace Deko
 			const float size = 0.05f + 0.045f * r2 + 0.13f * r2 * r2 * r2 * r2 * r2 * r2;
 			if (gr.Edge(x, z) < size * 7.0f) continue;
 			out.push_back(Place(gr, KrumeA + (r3 > 0.5f ? 1 : 0), x, z, r4 * TwoPi, size, r5, size * 0.4f, 0.6f, size * 0.05f));
+		}
+
+		// ---- Sandkörner und Würzelchen auf der offenen Erde, mal dicht, mal fast keine (eigene Zufallsfolge: der Rest bleibt gleich)
+		{
+			Rng kr{ 77003u };
+			for (float cz = 1.2f; cz < D; cz += 2.6f)
+				for (float cx = 1.2f; cx < W; cx += 2.6f)
+				{
+					const float fx = (cx + kr.Range(-1.3f, 1.3f)) / W, fz = (cz + kr.Range(-1.3f, 1.3f)) / D;
+					const float r1 = kr.Next(), r2 = kr.Next(), r3 = kr.Next(), r4 = kr.Next(), r5 = kr.Next();
+					const float2 at = gr.At(fx, fz);
+					const float x = at.x, z = at.y;
+					const float clump = 0.5f + 0.5f * AntSim::noise::cnoise(float2(x * 0.055f + 31.0f, z * 0.055f + 13.0f));
+					if (r1 > 0.25f + 0.85f * clump || MossAt(fx, fz) > 0.35f || GravelAt(fx, fz) > 0.6f || NestDist(x, z) < 7.0f) continue;
+					if (!gr.Free(x, z, 1.8f)) continue;
+					const float s = 0.8f + 0.4f * r2;
+					if (gr.Edge(x, z) < 2.1f * s) continue;
+					out.push_back(Place(gr, KoernerA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, r5, 0.05f, 1.0f, 0.002f));
+				}
 		}
 
 		// ---- Rindenstückchen
