@@ -204,14 +204,14 @@ def soil_mat(name, crumb=False):
         v.inputs[3].default_value = s
         return v.outputs[0]
     T = os.path.join(ROH, "Texturen")
-    det = m.tex(os.path.join(T, "SandDetail_Albedo.jpg"), False, scaled(1 / 3.5), True).outputs[0]
-    det2 = m.tex(os.path.join(T, "SandDetail_Albedo.jpg"), False, scaled(1 / 1.1), True).outputs[0]
+    det = m.tex(os.path.join(T, "SandDetail_Albedo.jpg"), False, scaled(1 / 5.0), True).outputs[0]
+    det2 = m.tex(os.path.join(T, "ErdeFein_Albedo.jpg"), False, scaled(1 / 1.144), True).outputs[0]
     bw = m.n("ShaderNodeRGBToBW")
     m.link(det, bw.inputs[0])
-    lum = m.math("DIVIDE", bw.outputs[0], 0.26)
+    lum = m.math("DIVIDE", bw.outputs[0], 0.25)
     bw2 = m.n("ShaderNodeRGBToBW")
     m.link(det2, bw2.inputs[0])
-    lum = m.math("MULTIPLY", m.math("POWER", lum, 1.25), m.math("ADD", m.math("MULTIPLY", bw2.outputs[0], 1.6), 0.55))
+    lum = m.math("MULTIPLY", m.math("POWER", lum, 1.25), m.math("ADD", m.math("MULTIPLY", bw2.outputs[0], 2.6), 0.35))
     # große Flecken: hellere, sandige und dunklere, humose Stellen
     nz = m.n("ShaderNodeTexNoise")
     m.link(scaled(0.35), nz.inputs[0])
@@ -219,8 +219,8 @@ def soil_mat(name, crumb=False):
     ramp = m.n("ShaderNodeMapRange")
     m.link(nz.outputs[0], ramp.inputs[0])
     ramp.inputs[1].default_value, ramp.inputs[2].default_value = 0.35, 0.65
-    deep = m.mix("MIX", ramp.outputs[0], (0.135, 0.082, 0.048), (0.190, 0.120, 0.072))
-    top = m.mix("MIX", ramp.outputs[0], (0.055, 0.034, 0.021), (0.105, 0.066, 0.040))
+    deep = m.mix("MIX", ramp.outputs[0], (0.108, 0.072, 0.046), (0.152, 0.106, 0.070))
+    top = m.mix("MIX", ramp.outputs[0], (0.044, 0.030, 0.020), (0.084, 0.058, 0.039))
     sx = m.n("ShaderNodeSeparateXYZ")
     m.link(geo, sx.inputs[0])
     hum = m.n("ShaderNodeMapRange")          # Humus oben, nach unten Lehm
