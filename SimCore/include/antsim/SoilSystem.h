@@ -43,6 +43,10 @@ namespace AntSim
         /// False, wenn kein Platz ist.
         bool PlaceLoad(int index, float m);
 
+        /// Drückt eine feuchte Ladung fest an: Die Zelle wird fester Boden mit Füllstand (loser Sand darin wird mit fest).
+        /// Zum Bauen von Hüllen, Pfeilern und Dächern. False, wenn die Zelle voll oder ein fester Gegenstand ist.
+        bool PressLoad(int index, float m);
+
         /// Löst das Korn in Zelle index (Erde oder loser Sand). Gibt false zurück, wenn dort nichts liegt.
         /// grainMoisture ist die Feuchte des Korns (die Ameise trägt sie mit). (C#: out float)
         bool TakeGrain(int index, float& grainMoisture);
@@ -92,6 +96,9 @@ namespace AntSim
         NativeArray<uint> ChunkLayers;
         /// Zähler, Index siehe SoilStat.
         NativeArray<int> Stats;
+
+        /// Schutzbau draußen (x, Halbmesser², z), darunter gilt als draußen. Setzt Habitat jede Sekunde neu.
+        float3 Shelter; // [nicht speichern]
 
         /// Höchste ursprüngliche Erdoberfläche (Zelle).
         int SoilTop = 0;

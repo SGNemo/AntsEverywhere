@@ -938,7 +938,7 @@ namespace AntSim
         float total = 0.0f, chamberTotal = 0.0f, exitTotal = 0.0f;
         int chosen = -1, chamberChosen = -1, exitChosen = -1;
 
-        // Erst in die Tiefe: solange das Nest flach ist, wächst vor allem das tiefste Gang-Ende (García Ibarra 2023)
+        // Erst in die Tiefe: solange das Nest flach ist, wächst vor allem das tiefste Gang-Ende (García Ibarra 2023).
         float front = 1.0f;
         if (p.deepFocus > 0.0f && deepen > 0.0f && !outside)
         {
@@ -1059,7 +1059,8 @@ namespace AntSim
             if (!grid.InBounds(r)) continue;
             int ri = grid.Index(r);
             // Khuong zählt Krümel, eine volle Zelle sind vier Ladungen
-            if (cells[ri] == CellType::Loose) n += p.quarterLoads != 0 && fill.IsCreated() ? math::max(1, (int)fill[ri]) : 1;
+            const bool pressed = p.pressBuild > 0.0f && cells[ri] == CellType::Soil && r.y >= initialHeight[grid.Column(r)]; // festgedrückter Bau
+            if (cells[ri] == CellType::Loose || pressed) n += p.quarterLoads != 0 && fill.IsCreated() ? math::max(1, (int)fill[ri]) : 1;
         }
         return math::min(n, p.khMaxLoads);
     }
@@ -1111,7 +1112,7 @@ namespace AntSim
                 int3 q = c + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : int3(0, 0, -1));
                 if (grid.InBounds(q) && cells[grid.Index(q)] != CellType::Air) side++;
             }
-            if (side < 2) return false;
+            if (side < (p.pressBuild > 0.0f && buildPher[ci] >= p.pressBuild ? 1 : 2)) return false;
             roof = true;
         }
 
@@ -1151,7 +1152,8 @@ namespace AntSim
                 int3 q = c + int3(dx, -1, dz);
                 if (grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air) holes++;
             }
-            if (holes > 2 && !roof) return false;
+            const bool press = p.pressBuild > 0.0f && a.carriedMoisture > stickMoisture && buildPher[ci] >= p.pressBuild; // drückt den Krümel fest: hält auch auf einer schmalen Säule
+            if (holes > 2 && !roof && !press) return false;
 
             // Khuong 2016: Ablegen je s = 0,025 + 0,11 · n (n = lose Krümel ringsum), frischer Bauduft verstärkt es.
             int looseNear = LooseAround(c);
@@ -1414,6 +1416,17 @@ namespace AntSim
                 if (canStepUp && p.quarterLoads != 0 && soil.fill.IsCreated() && i < carryLoads.Length() && carryLoads[i] > 0)
                 {
                     int left = carryLoads[i];
+                    // Feuchte Krümel an einer frischen Baustelle draußen (Bauduft) drückt sie fest an: so entstehen steile
+                    // Pfeiler und Dächer (Khuong 2016). Eine angefangene Zelle darunter wird zuerst voll.
+                    if (p.pressBuild > 0.0f && a.carriedMoisture > stickMoisture && buildPher[it.target] >= p.pressBuild &&
+                        AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell) && a.cell.y >= initialHeight[grid.Column(a.cell)] &&
+                        a.cell.y < initialHeight[grid.Column(a.cell)] + (int)math::round(2.0f * p.roofHeight / (grid.cell * 10.0f))) // höher wird nichts angedrückt, sonst wachsen Türme
+                    {
+                        const int3 below = a.cell + int3(0, -1, 0);
+                        if (below.y >= initialHeight[grid.Column(below)])
+                            while (left > 0 && !soil.IsAir(below) && soil.PressLoad(grid.Index(below), a.carriedMoisture)) left--;
+                        while (left > 0 && soil.PressLoad(it.target, a.carriedMoisture)) left--;
+                    }
                     while (left > 0 && soil.PlaceLoad(it.target, a.carriedMoisture)) left--;
                     placed = left == 0;
                     carryLoads[i] = (byte)left;

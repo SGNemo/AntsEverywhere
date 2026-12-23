@@ -6,8 +6,10 @@
 #include "AntHabitatComponent.h"
 #include "AntIntro.h"
 #include "Intro/AntIntroHud.h"
+#include "AntBench.h"
 #include "AntUserSettings.h"
 #include "Menu/AntSettingsMenu.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/ConfigCacheIni.h"
@@ -502,6 +504,16 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	// Startmenü, Hochzeitsflug, Reagenzglas: eigene Bedienung, das Bedienfeld des Terrariums wartet
 	AAntIntro* In = Intro();
 	const bool bIntro = In && In->IsActive();
+	// Strom sparen: Startmenü höchstens 60 Bilder, Fenster im Hintergrund 30 (im Zeitraffer 60, sonst käme er nicht nach)
+	if (UAntUserSettings* S = UAntUserSettings::Get())
+	{
+		int32 Quiet = bIntro && In->Phase() == EAntIntroPhase::Menu ? 60 : 0;
+#if UE_BUILD_SHIPPING // Testfassungen laufen für Messungen und Bilder oft ohne Fokus
+		if (!FApp::HasFocus()) Quiet = T && !T->bPaused && T->TimeScale > 10.f ? 60 : 30;
+#endif
+		const UAntBenchSubsystem* Bench = GetWorld()->GetSubsystem<UAntBenchSubsystem>();
+		S->LimitFps(Bench && Bench->IsRunning() ? 0 : Quiet);
+	}
 	if (Hud.IsValid()) Hud->SetVisibility(bIntro ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible);
 	// Einstellungen: O öffnet und schließt, nur nicht mitten im Film; solange sie offen sind, ruht die übrige Bedienung
 	const bool bFilm = bIntro && In->Phase() != EAntIntroPhase::Menu && In->Phase() != EAntIntroPhase::Tube;

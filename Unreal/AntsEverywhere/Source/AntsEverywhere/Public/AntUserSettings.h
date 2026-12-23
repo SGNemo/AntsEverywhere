@@ -62,6 +62,10 @@ public:
 	/// Beim Spielende: im Editor dessen eigene Grafikstufe zurückgeben.
 	void RestoreEditor();
 
+	/// Jedes Bild: höchstens QuietFps Bilder je Sekunde, solange es ruhig zugeht (Startmenü, Fenster im Hintergrund);
+	/// 0 = wieder die eigene Grenze des Spielers. Wird nicht gespeichert, im Editor und bei Messungen ohne Wirkung.
+	void LimitFps(int32 QuietFps);
+
 	virtual void SetToDefaults() override;
 
 private:
@@ -87,6 +91,7 @@ private:
 	FAntGrafikWerte BeforeTest = {};
 	bool bTesting = false, bTouchedBeforeTest = false;
 	bool bWindowChanged = false;
+	bool bFpsTaken = false;
 	bool bEditorSaved = false;
 	Scalability::FQualityLevels EditorLevels;
 	float EditorMaxFps = 0.f;

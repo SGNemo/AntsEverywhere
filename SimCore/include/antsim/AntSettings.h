@@ -113,6 +113,7 @@ namespace AntSim
         float khDrop0 = 0.025f;             // Khuong 2016: Ablegen draußen, Rate je s = khDrop0 + khDropN · n (n = lose Krümel in den 26 Nachbarzellen)
         float khDropN = 0.11f;
         int khMaxLoads = 26;                // so viele Krümel zählen höchstens (Messbereich: 26 Nachbarn mit je einem Krümel)
+        float pressBuild = 0.3f;            // ab so viel frischem Bauduft (je Krümel 1) drücken sie feuchte Krümel draußen fest an, 0 = nie (Annahme)
         int roofHeight = 4;                 // ab dieser Höhe in mm (Körperlänge) bauen Ameisen seitlich an Wände und Pfeiler an, so entstehen Dächer (Khuong 2016)
         float khPick = 0.029f;              // Khuong 2016: lose Krümel draußen aufheben, Rate je s = khPick / n (Einzelkrümel eher, Haufen kaum)
         int maxDiggers = 2;                 // höchstens so viele Gräberinnen je 4-mm-Zone (≈ 1 je 2 mm Wand); sonst Umkehr (Aguilar 2018)
@@ -137,10 +138,11 @@ namespace AntSim
         float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
         float glassStick = 1.5f;          // Gänge an der Scheibe bleiben eher an der Scheibe (Wandvorliebe, echt nur schwach: 66 %)
         float bottomMargin = 12.0f;         // so viele mm über dem Glasboden wird nicht mehr nach unten gegraben
-        float deepBranch = 4.0f;   // junges, noch flaches Nest: neue Gänge nach unten um diesen Faktor häufiger (erst ein Schacht, dann Kammern)
+        float deepBranch = 0.0f;   // junges, noch flaches Nest: neue Gänge nach unten um diesen Faktor häufiger; 0, seit deepFocus einen einzigen Schacht zieht (viele Gänge nebeneinander machen das Nest flacher)
         float targetDepth = 0.85f; // erst tief: bis das Nest so tief ist (Anteil der Erdhöhe), gehen Gänge steiler runter
         float deepFirst = 1.0f;           // solange das Nest noch flach ist, werden Kammern um so viel seltener erweitert (erst Schacht, dann Kammern; García Ibarra 2023), 0 = aus
-        float deepFocus = 6.0f;           // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
+        float deepFocus = 10.0f;          // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
+        float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)
         float chamberRadiusMin = 5.0f;      // halbe Länge einer Kammer in mm: von ...
@@ -223,7 +225,7 @@ namespace AntSim
     /// Blittable Kopie der Ameisen-Einstellungen für die Jobs.
     struct AntParams
     {
-        float digSeconds = 0.0f, khDrop0 = 0.0f, khDropN = 0.0f, khPick = 0.0f, roofHeight = 0.0f, jamTurn = 0.0f, wetStop = 0.0f, wetStopDist = 0.0f, backfillChance = 0.0f, backfillDepth = 0.0f;
+        float digSeconds = 0.0f, khDrop0 = 0.0f, khDropN = 0.0f, khPick = 0.0f, roofHeight = 0.0f, pressBuild = 0.0f, jamTurn = 0.0f, wetStop = 0.0f, wetStopDist = 0.0f, backfillChance = 0.0f, backfillDepth = 0.0f;
         byte quarterLoads = 0; int bigLoadCapacity = 0; float digDryCost = 0.0f, digWetCost = 0.0f;
         int maxDiggers = 0;
         float antSpeed = 0.0f, digDuration = 0.0f, digChance = 0.0f, digPheromoneBoost = 0.0f, branchChance = 0.0f, deepBranch = 0.0f, wallBoost = 0.0f;
@@ -254,7 +256,7 @@ namespace AntSim
         static AntParams From(const AntSettings* s)
         {
             AntParams r;
-            r.digSeconds = s->digSeconds; r.quarterLoads = (byte)(s->quarterLoads ? 1 : 0); r.digDryCost = s->digDryCost; r.digWetCost = s->digWetCost; r.bigLoadCapacity = s->bigLoadCapacity; r.khDrop0 = s->khDrop0; r.khDropN = s->khDropN; r.khPick = s->khPick; r.khMaxLoads = s->khMaxLoads; r.roofHeight = (float)s->roofHeight; r.jamTurn = s->jamTurn;
+            r.pressBuild = s->pressBuild; r.digSeconds = s->digSeconds; r.quarterLoads = (byte)(s->quarterLoads ? 1 : 0); r.digDryCost = s->digDryCost; r.digWetCost = s->digWetCost; r.bigLoadCapacity = s->bigLoadCapacity; r.khDrop0 = s->khDrop0; r.khDropN = s->khDropN; r.khPick = s->khPick; r.khMaxLoads = s->khMaxLoads; r.roofHeight = (float)s->roofHeight; r.jamTurn = s->jamTurn;
             r.wetStop = s->wetStop; r.wetStopDist = s->wetStopDist; r.backfillChance = s->backfillChance; r.backfillDepth = s->backfillDepth; r.maxDiggers = s->maxDiggers;
             r.antSpeed = s->antSpeed; r.digDuration = s->digDuration; r.digChance = s->digChance;
             r.digPheromoneBoost = s->digPheromoneBoost; r.branchChance = s->branchChance; r.deepBranch = s->deepBranch; r.wallBoost = s->wallBoost;
