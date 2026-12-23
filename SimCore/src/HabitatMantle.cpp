@@ -23,12 +23,16 @@ namespace AntSim
         const int high = Settings->mantleHeight, y = q.y - (int)plant.pos.y;
         if (y < -2 || y >= high) return false;
         const float dx = (float)(q.x - (int)plant.pos.x), dz = (float)(q.z - (int)plant.pos.z), r = math::sqrt(dx * dx + dz * dz);
-        if (r > Settings->mantleRadius + 1.0f || r < 1.1f) return false;
-        const float ang = math::atan2(dz, dx);
-        float outer = Settings->mantleRadius + 0.3f * math::sin(2.0f * ang + 0.7f) + 0.2f * math::sin(5.0f * ang);
-        const int bend = high - 4;
-        if (y > bend) outer = math::max(2.2f, outer - 0.8f * (float)(y - bend));
-        if (r > outer || r <= outer - 1.1f) return false;
+        if (r > Settings->mantleRadius + 3.0f || r < 1.1f) return false;
+        const float ang = math::atan2(dz, dx), h = (float)math::max(0, y);
+        // Unruhige Form statt Vase: Umriss und Dicke schwanken mit Winkel und Höhe, unten ist die Wand breiter
+        float outer = Settings->mantleRadius + 0.8f * math::sin(2.0f * ang + 0.7f) + 0.5f * math::sin(3.0f * ang + 0.6f * h + 1.9f) + 0.35f * math::sin(5.0f * ang - 0.9f * h);
+        float thick = 1.2f + 0.5f * math::sin(4.0f * ang + 0.5f * h + 1.3f);
+        const float foot = math::max(0.0f, 1.0f - h / 4.0f);
+        outer += 1.2f * foot; thick += 1.2f * foot;
+        const float bend = (float)(high - 4) + 1.2f * math::sin(3.0f * ang + 2.1f);
+        if (h > bend) { outer = math::max(2.2f, outer - 0.9f * (h - bend)); thick = math::max(thick, 1.4f); }
+        if (r > outer || r <= math::max(h > bend ? 1.0f : 2.6f, outer - math::max(1.1f, thick))) return false;
         if (y >= OpenHigh) return true;
         const float to = math::atan2((float)Nest.z - plant.pos.z, (float)Nest.x - plant.pos.x);
         float off = math::abs(ang - to);
@@ -41,7 +45,7 @@ namespace AntSim
     {
         if (!On) return 0.0f;
         const HabitatItem& plant = Item(HabitatItem::Plant);
-        const int R = (int)Settings->mantleRadius + 1, y0 = (int)plant.pos.y, y1 = low ? math::min(5, Settings->mantleHeight) : Settings->mantleHeight;
+        const int R = (int)Settings->mantleRadius + 3, y0 = (int)plant.pos.y, y1 = low ? math::min(5, Settings->mantleHeight) : Settings->mantleHeight;
         int all = 0, set = 0;
         for (int y = 0; y < y1; y++)
         for (int z = -R; z <= R; z++)
@@ -58,7 +62,7 @@ namespace AntSim
     int Habitat::MantleSite(const SoilSystem& soil)
     {
         const HabitatItem& plant = Item(HabitatItem::Plant);
-        const int R = (int)Settings->mantleRadius + 1;
+        const int R = (int)Settings->mantleRadius + 3;
         int best = -1; float least = 1e9f;
         for (int y = -2; y < Settings->mantleHeight; y++)
         {
@@ -96,7 +100,7 @@ namespace AntSim
         {
             const bool inside = k < 8;
             const float a = rng.NextFloat(0.0f, 2.0f * math::PI_F), R = Settings->mantleRadius;
-            const float r = inside ? rng.NextFloat(1.5f, R - 1.2f) : rng.NextFloat(R + 2.0f, R + 9.0f);
+            const float r = inside ? rng.NextFloat(1.5f, R - 1.5f) : rng.NextFloat(R + 3.5f, R + 11.0f);
             const int x = (int)math::floor(plant.pos.x + r * math::cos(a)), z = (int)math::floor(plant.pos.z + r * math::sin(a));
             int3 q(x, (int)plant.pos.y + (inside ? 3 : 6), z);
             if (!soil.Grid.InBounds(q)) continue;

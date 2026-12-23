@@ -357,7 +357,7 @@ namespace AntSim
         if (DayClock >= 24.0f) DayClock -= 24.0f;
         {
             const HabitatItem& plant = Item(HabitatItem::Plant);
-            const float r = Settings->mantleRadius + 1.5f;
+            const float r = Settings->mantleRadius + 3.0f;
             w.Soil.Shelter = Settings->mantleOn ? float3(math::floor(plant.pos.x), r * r, math::floor(plant.pos.z)) : float3(0.0f, 0.0f, 0.0f);
         }
         GuardAphids(w);

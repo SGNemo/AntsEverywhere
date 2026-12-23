@@ -62,7 +62,7 @@ namespace AntSim
         // ---- Erdmantel um die Läuse am Stängelfuß (L. niger baut ihn, Völkl 1995; Größe und Bauzeit unbelegt, alles Annahmen)
         bool mantleOn = true;
         int mantleHeight = 10;          // Zellen über dem Boden
-        float mantleRadius = 4.6f;      // Zellen von der Stängelmitte bis außen
+        float mantleRadius = 4.9f;      // Zellen von der Stängelmitte bis außen (im Mittel)
         float mantleRate = 0.1f;        // Chance je s, dass eine Wache den nächsten Krümel holt, solange etwas fehlt
         // ---- Marienkäfer an den Läusen (Coccinella septempunctata)
         bool beetleOn = true;           // kommt ab und zu von selbst (der Halter-Knopf geht immer)

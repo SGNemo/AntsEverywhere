@@ -763,6 +763,14 @@ namespace
                 v.push_back({ "pflanze", c + float3(0.6f, 0.5f, -2.2f), c, 38.0f, 1400, 1000 });
                 v.push_back({ "pflanze_nah", c + float3(0.2f, 0.15f, -0.8f), c, 35.0f, 1400, 1000 });
             }
+            if (w.Habitat.On)
+            {
+                const float3 at = w.Habitat.Item(AntSim::HabitatItem::Plant).pos;
+                const float3 c = g.Center(int3((int)at.x, (int)at.y + 5, (int)at.z));
+                std::printf("Erdmantel: %.0f %% fertig\n", 100.0f * w.Habitat.MantleShare(w.Soil, false));
+                v.push_back({ "erdmantel", c + float3(-1.1f, 1.0f, -2.4f), c, 38.0f, 1400, 1000 });
+                v.push_back({ "erdmantel_oben", c + float3(0.5f, 2.2f, -1.0f), c, 38.0f, 1400, 1000 });
+            }
             // Hygiene (Paket K): Toilettenecke und Abfall
             for (int k = 0; k < w.Hygiene.Spots.Length(); k++)
                 if (w.Hygiene.Spots[k].w > 0.0f)
