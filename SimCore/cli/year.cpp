@@ -284,6 +284,32 @@ int YearLive(SoilSettings soil, AntSettings ants, MotionSettings motion, uint se
         Row("Ammen im Frühling, nur alte Tiere (%)", 100.0 * nurse / n, 20, 45);
         Row("Sammlerinnen-Alter (%)", 100.0 * old / n, 25, 80);
     }
+    {
+        // Alle Arbeiterinnen weg: die Königin pflegt nach 12 Stunden selbst, bis die ersten neuen Arbeiterinnen da sind
+        SimWorld w; w.Init(&soil, &ants, seed, &motion);
+        w.Step(2400);
+        for (int left = 1; left > 0; w.Step(ColonyYear::Every))
+        {
+            left = 0;
+            for (int i = 1; i < w.Ants.Ants.Length(); i++) left += w.Ants.Ants[i].state != AntState::Unborn && !w.Year.Kill(w, i, false);
+        }
+        double gone = w.Clock.day, start = -1, first = -1, end = -1;
+        int visits = 0; byte stage = 0;
+        while (w.Clock.day < gone + 30.0 && end < 0)
+        {
+            w.Step(ColonyYear::Every);
+            const AntOrder& o = w.Ants.Orders[0];
+            byte now = o.kind == OrderKind::QueenCare ? o.stage : (byte)0;
+            visits += now == 3 && stage != 3; stage = now;
+            if (start < 0 && w.Year.Clock.founding) start = w.Clock.day;
+            if (first < 0 && w.Ants.Stats[AntStat::Hatched] > 0) first = w.Clock.day;
+            if (first >= 0 && !w.Year.Clock.founding) end = w.Clock.day;
+        }
+        Row("ohne Arbeiterinnen: Königin pflegt nach (Stunden)", start < 0 ? -1 : 24.0 * (start - gone), 0, 24);
+        Row("  geputzte Brutstücke bis zur ersten Arbeiterin", visits, 5, 1000);
+        Row("  erste neue Arbeiterin nach (Tage)", first < 0 ? -1 : first - gone, 5, 30);
+        Row("  Königin hört danach auf nach (Stunden)", end < 0 ? -1 : 24.0 * (end - first), 0, 24);
+    }
     // Winter: 5. November, Kolonie in der Traube
     ants.year.startSkipDays = 225; ants.colony.timeLapse = 100;
     SimWorld w; w.Init(&soil, &ants, seed, &motion);
