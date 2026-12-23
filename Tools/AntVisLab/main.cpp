@@ -574,6 +574,8 @@ namespace
                 // Probe: 8 Ameisen mitten in die Läuse setzen (am Stängel hinauf laufend), Bild neu bauen, nochmals zählen
                 std::vector<float3> seats;
                 for (const Inst& in : f.list[(int)Part::Aphid]) seats.push_back(in.pos);
+                std::vector<AntSim::AntBody> real;
+                for (int i = 0; i < w.Ants.Ants.Length(); i++) real.push_back(w.Motion.Bodies[i]);
                 int moved = 0;
                 for (int i = 1; i < w.Ants.Ants.Length() && moved < 8; i++)
                 {
@@ -601,6 +603,10 @@ namespace
                         }
                     }
                 std::printf("Läuse-Probe: %d Ameisen mitten in die Läuse gesetzt, danach stecken %d Läuse in einer Ameise\n", moved, hit2);
+                // zurück: sonst messen die Prüfungen unten (und die Bilder) versetzte Körper mit den Beinen am alten Platz
+                for (int i = 0; i < w.Ants.Ants.Length(); i++) w.Motion.Bodies[i] = real[(size_t)i];
+                f.broodFit.clear();
+                BuildFrame(f, w, rig, cut, cam, ps);
             }
             if (std::getenv("ANTVIS_DBG"))
                 for (const Inst& in : f.list[(int)Part::QueenGaster])
@@ -749,7 +755,16 @@ namespace
                             const float3 at = li.pos + li.fwd * (li.scale.z * (q / 6.0f));
                             for (const float4& bb : f.broodBalls) deep = m::max(deep, bb.w - m::length(at - float3(bb.x, bb.y, bb.z)));
                         }
-                        if (deep > 0.01f) { through++; if (std::getenv("ANTVIS_DBG")) std::printf("  %s %.2f mm\n", PartName(lp), deep * 10.0f); }
+                        if (deep > 0.01f) { through++; if (std::getenv("ANTVIS_DBG"))
+                        {
+                            float e0 = 0.0f, e1 = 0.0f;
+                            for (const float4& bb : f.broodBalls)
+                            {
+                                e0 = m::max(e0, bb.w - m::length(li.pos - float3(bb.x, bb.y, bb.z)));
+                                e1 = m::max(e1, bb.w - m::length(li.pos + li.fwd * li.scale.z - float3(bb.x, bb.y, bb.z)));
+                            }
+                            std::printf("  %s %.2f mm, Anfang %.2f, Ende %.2f, Tier %08x, Zustand %d\n", PartName(lp), deep * 10.0f, e0 * 10.0f, e1 * 10.0f, (uint32_t)(li.key >> 16), (int)((li.key >> 16 & 0xFFFFFF) < (uint64_t)w.Ants.Ants.Length() ? w.Ants.Ants[(int)(li.key >> 16 & 0xFFFFFF)].state : 255));
+                        } }
                         deepest = m::max(deepest, deep);
                     }
                 std::printf("Glieder-Prüfung: %d von %d Gliedern naher Ameisen laufen tiefer als 0,1 mm durch Brut, höchstens %.2f mm\n", through, limbs, deepest * 10.0f);
