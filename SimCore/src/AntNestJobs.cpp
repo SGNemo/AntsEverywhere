@@ -91,7 +91,7 @@ namespace AntSim
             // Brut umlagern: Puppen in die Puppenkammer, Eier und Larven zur Königin in die Brutkammer
             // (zieht die Brutkammer um, wandert die Brut mit).
             else if (!hold && moveRng.NextFloat() < p.broodMoveRate * dt &&
-                     TaskRules::BroodMisplaced(br.stage, br.cell, stats[AntStat::LarvaWarm] != 0, chambers, shapes, pk))
+                     TaskRules::BroodMisplaced(br, stats[AntStat::LarvaWarm] != 0, p, chambers, shapes, pk))
             {
                 int carrier = FindNurse(br.cell);
                 if (carrier > 0)
@@ -416,6 +416,43 @@ namespace AntSim
             if (sh.w < 1.0f) anyGrowableAt[side(ch)] = true;
             if (k > 0 && inf.y > 0.0f && inf.z + p.restVolume <= inf.y) anyFreeAt[side(ch)] = true;
             int planned = (int)ch.w - 1;
+            // Junges, flaches Nest: Aus der Gründungskammer geht sofort ein Schacht nach unten weiter, erst danach wird in die Breite gebaut
+            if (k == 0 && p.deepFirst > 0.0f && deepen > 0.25f && digDemand > p.exitDemand)
+            {
+                // Wenige Gräberinnen finden die Stelle oft nicht gleich: bis der Schacht begonnen ist, riecht sie immer wieder frisch
+                float floor = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y + sh.y;
+                bool begun = (float)stats[AntStat::MaxDepth] > floor + 6.0f / (grid.cell * 10.0f);
+                if (!begun)
+                {
+                    int3 lo, hi;
+                    ChamberUtil::Bounds(grid, ch, sh, lo, hi);
+                    lo = math::max(lo - 2, int3(0, 0, 0)); hi = math::min(hi + 2, grid.size - 1);
+                    float3 mid = float3(0.0f, 0.0f, 0.0f);
+                    int marks = 0;
+                    for (int z = lo.z; z <= hi.z; z++) for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++)
+                    {
+                        int q = grid.Index(x, y, z);
+                        if (exitMark[q] == 0) continue;
+                        digPher[q] = math::max(digPher[q], 3.0f);
+                        pherBlock[q / PherBlock] = 1;
+                        mid += float3((float)x, (float)y, (float)z); marks++;
+                    }
+                    // Der Duft reicht in die Kammer hinein und wird zur Mündung hin stärker, so finden die Gräberinnen hin
+                    constexpr float Reach = 9.0f;
+                    if (marks > 0) mid = mid / (float)marks;
+                    for (int z = lo.z; marks > 0 && z <= hi.z; z++) for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++)
+                    {
+                        const int q = grid.Index(x, y, z);
+                        if (cells[q] != CellType::Air) continue;
+                        const float smell = 3.0f * (1.0f - math::length(float3((float)x, (float)y, (float)z) - mid) / Reach);
+                        if (smell <= digPher[q]) continue;
+                        digPher[q] = smell;
+                        pherBlock[q / PherBlock] = 1;
+                    }
+                }
+                if (inf.w < 1.0f && MakeExit(k, ch, sh, rng, true)) { inf.w += 1.0f; info[k] = inf; }
+                continue;
+            }
             // Neue Ausgänge nur, solange das Nest noch deutlich wachsen soll: kurz vor dem Grab-Stopp begonnene
             // Gänge würden sonst als blinde Stummel enden.
             if (done && sh.w >= 0.75f && inf.w < (float)planned && digDemand > p.exitDemand)
@@ -449,7 +486,7 @@ namespace AntSim
             if (((!done || !room) && k != pk) || depth < p.chamberMinDepth) continue;
             // gleich warm: lieber die tiefere (sicherer, feuchter)
             float miss = math::abs((habitat != nullptr ? habitat->GroundTemperature(int3(ch.xyz())) : AntUtil::Temperature(p, depth, time)) - p.pupaTemp) - 0.002f * depth;
-            if (habitat != nullptr) miss += habitat->BroodDryness(int3(ch.xyz())); // ins Feuchte
+            if (habitat != nullptr) miss += habitat->BroodDryness(int3(ch.xyz()), true); // nicht ins Trockene
             if (k == pk) curMiss = miss;
             if (miss < bestMiss) { bestMiss = miss; bestK = k; }
         }
@@ -488,7 +525,9 @@ namespace AntSim
             auto miss = [&](int k) { int3 c = int3(chambers[k].xyz()); return math::abs(habitat->GroundTemperature(c) - p.pupaTemp) + habitat->BroodDryness(c); };
             bool now = stats[AntStat::LarvaWarm] != 0;
             float gain = miss(0) - miss(pk);
-            bool room = now || info[pk].z + stats[AntStat::Larvae] * p.broodVolume <= info[pk].y;
+            int grown = 0;
+            for (int b = 0; b < brood.Length(); b++) grown += brood[b].stage == Brood::Larva && TaskRules::Follows(brood[b], true, p);
+            bool room = now || info[pk].z + grown * p.broodVolume <= info[pk].y;
             warm = room && gain > (now ? 1.0f : 2.0f) * p.larvaSwitch ? 1 : 0;
         }
         stats[AntStat::LarvaWarm] = warm;
@@ -570,7 +609,7 @@ namespace AntSim
                 {
                     const Brood& br = brood[b];
                     if (br.stage == Brood::None || br.carrier != 0 || !grid.InBounds(br.cell)) continue;
-                    if (!TaskRules::BroodMisplaced(br.stage, br.cell, warm != 0, chambers, shapes, pk) || !Air(br.cell)) continue;
+                    if (!TaskRules::BroodMisplaced(br, warm != 0, p, chambers, shapes, pk) || !Air(br.cell)) continue;
                     if (br.stage == Brood::Pupa && ChamberUtil::Inside(br.cell, chambers[0], shapes[0])) continue;
                     young += br.stage != Brood::Pupa;
                     int qi = grid.Index(br.cell);
@@ -787,7 +826,7 @@ namespace AntSim
         return n;
     }
 
-    bool NestFieldJob::MakeExit(int k, float4 ch, float4 sh, Random& rng)
+    bool NestFieldJob::MakeExit(int k, float4 ch, float4 sh, Random& rng, bool shaft)
     {
         bool frontBack = ch.z <= 2.0f || ch.z >= (float)(grid.size.z - 3);
         bool leftRight = ch.x <= grid.WallLo((int)ch.x) + 2.0f || ch.x >= (float)(grid.WallHi((int)ch.x) - 3);
@@ -798,7 +837,7 @@ namespace AntSim
         for (int tries = 0; tries < 8; tries++)
         {
             int sx = rng.NextFloat() < 0.5f ? -1 : 1;
-            int dy = upExit && tries < 4 ? 1 : rng.NextFloat() < 0.6f ? -1 : 0;
+            int dy = shaft ? -1 : upExit && tries < 4 ? 1 : rng.NextFloat() < 0.6f ? -1 : 0;
             int3 d;
             // An der Scheibe gehen Ausgänge meist am Glas entlang, aber oft auch weg vom Glas in den Erdblock
             // (echte Nester liegen nur zum kleinen Teil an einer Scheibe).
@@ -839,7 +878,7 @@ namespace AntSim
             if (d.y < 0 && ch.y - sh.y < p.bottomMargin + 4.0f) d.y = 0;
 
             // Vom Rand der Kammer aus: erste Erdzelle in Richtung d (auf Bodenhöhe der Kammer)
-            float3 pos = ch.xyz() + float3(0.0f, -sh.y * 0.4f, 0.0f);
+            float3 pos = ch.xyz() + float3(0.0f, shaft ? 0.0f : -sh.y * 0.4f, 0.0f);
             if (!grid.Round() && frontBack) pos.z = ch.z <= 2.0f ? 1.0f : (float)grid.size.z - 2.0f;
             if (!grid.Round() && leftRight) pos.x = ch.x <= grid.WallLo((int)ch.x) + 2.0f ? grid.WallLo((int)ch.x) + 1.0f : (float)grid.WallHi((int)ch.x) - 2.0f;
             int3 q = int3(math::round(pos));
@@ -850,14 +889,47 @@ namespace AntSim
                 q += d;
                 if (grid.Round() && q.y >= 0 && q.y < grid.size.y) q = grid.PullIn(math::clamp(q, int3::zero(), grid.size - 1)); // der Rundung folgen
                 if (!grid.InBounds(q)) break;
-                if (cells[grid.Index(q)] != CellType::Air && !ChamberUtil::Inside(q, ch, sh)) { found = true; break; }
+                if (cells[grid.Index(q)] != CellType::Air && (shaft ? grid.InBounds(last) && cells[grid.Index(last)] == CellType::Air : !ChamberUtil::Inside(q, ch, sh))) { found = true; break; }
                 last = q;
             }
             if (!found) continue;
+            if (shaft)
+            {
+                // Der Schacht führt den Eingang nach unten weiter: am Kammerboden unter der Stelle, an der man von draußen hereinkommt.
+                // Weiter hinten in der Kammer kommen die Gräberinnen kaum vorbei.
+                int3 lo, hi;
+                ChamberUtil::Bounds(grid, ch, sh, lo, hi);
+                ushort near = OrderPath::Far;
+                for (int z = lo.z; z <= hi.z; z++) for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++)
+                {
+                    const int3 c = int3(x, y, z);
+                    const int ci = grid.Index(c);
+                    if (cells[ci] != CellType::Air || distOut[ci] >= near || !ChamberUtil::Inside(c, ch, sh)) continue;
+                    near = distOut[ci]; last = c;
+                }
+                if (near == OrderPath::Far) return false; // Weg nach draußen noch nicht bekannt: später nochmal
+                while (last.y > 1 && cells[grid.Index(last + int3(0, -1, 0))] == CellType::Air) last.y--;
+                if (last.y > 0) q = last + int3(0, -1, 0);
+            }
             int qi = grid.Index(q);
             if (exitMark[qi] != 0) continue;
             int len = math::clamp(p.exitLength, 1, 7);
             exitMark[qi] = (byte)((AntUtil::DirIndex(d) + 1) | ((len - 1) << 5));
+            if (shaft) // Mündung 4 bis 5 mm breit: eine einzelne Zelle finden die Gräberinnen im Gedränge oft stundenlang nicht
+                for (int oz = -2; oz <= 2; oz++)
+                for (int ox = -2; ox <= 2; ox++)
+                {
+                    int3 m = q + int3(ox, 0, oz);
+                    if (ox * ox + oz * oz > 5 || !grid.InBounds(m) || !grid.InBounds(m + int3(0, 1, 0))) continue;
+                    if (cells[grid.Index(m)] == CellType::Air) m.y--;                                        // der Boden ist gewölbt
+                    else if (cells[grid.Index(m + int3(0, 1, 0))] != CellType::Air) m.y++;
+                    if (!grid.InBounds(m) || !grid.InBounds(m + int3(0, 1, 0)) || cells[grid.Index(m)] != CellType::Soil ||
+                        cells[grid.Index(m + int3(0, 1, 0))] != CellType::Air) continue;
+                    const int mi = grid.Index(m), up = grid.Index(m + int3(0, 1, 0));
+                    if (exitMark[mi] == 0) exitMark[mi] = (byte)(AntUtil::DirIndex(d) + 1);
+                    digPher[up] = math::max(digPher[up], 3.0f);
+                    pherBlock[up / PherBlock] = 1;
+                }
             if (grid.InBounds(last))
             {
                 digPher[grid.Index(last)] = math::max(digPher[grid.Index(last)], 3.0f);

@@ -95,7 +95,7 @@ namespace AntSim
         // Spur und Heimkehrerinnen wirken nur im hungrigen Nest (Mailleux 2010); wer eine Stelle kennt, geht auch ohne.
         float trail = TrailResponse(s, exitTrail);
         float signal = math::max(m.excite, trail);
-        float own = a.foodKnown != 0 ? 0.25f + 0.75f * math::max(m.hungerSeen, ProteinStimulus(i)) : 0.0f;
+        float own = a.foodKnown != 0 ? s.knownSated + (1.0f - s.knownSated) * math::max(m.hungerSeen, ProteinStimulus(i)) : 0.0f;
         return math::saturate(math::max(own, signal * m.hungerSeen)) * weather;
     }
 

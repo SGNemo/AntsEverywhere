@@ -235,7 +235,7 @@ public:
 							+ SScrollBox::Slot()[Label([] { return FString(AE_STR("Shift + Linksklick auf die Erde: dort gießen", "Shift + left click on the soil: water that spot")); }, 8)]
 
 							+ SScrollBox::Slot()[Title(AE_TEXT("Spielstand", "Saved game"))]
-							+ SScrollBox::Slot()[Button(AE_TEXT("Jetzt speichern", "Save now"), [this] { if (T()) T()->SaveColony(); })]
+							+ SScrollBox::Slot()[Button(AE_TEXT("Jetzt speichern", "Save now"), [this] { if (T()) T()->RequestSave(); })]
 							+ SScrollBox::Slot()[Label([this] { return T() ? T()->SaveText() : FString(); })]
 
 							+ SScrollBox::Slot()[Title(AE_TEXT("Neustart", "Restart"))]

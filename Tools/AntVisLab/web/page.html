@@ -43,7 +43,7 @@ try {
           varying vec4 vMask; varying vec4 vData; varying vec3 vLp;
           vec3 aeMat(vec3 LP, vec3 WP, vec3 NW, float Fr, out float Rough, out vec3 Nor, out float Sss, out vec3 Sub, out vec3 Glow) {
             float VR = vMask.r, VG = vMask.g, VB = vMask.b, VA = vMask.a, D0 = vData.x, D1 = vData.y, D2 = vData.z, D3 = vData.w, X = 0.0;
-            vec3 outC = vec3(0.0); Nor = NW; Sss = 0.0; Sub = vec3(0.0);
+            vec3 outC = vec3(0.0); Nor = NW; Sss = 0.0; Sub = vec3(0.0); Glow = vec3(0.0);
             ${code}
             return outC;
           }`)
@@ -61,7 +61,7 @@ try {
     attenuationColor: lin(0.75, 0.32, 0.03), attenuationDistance: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.02 });
   const waterMat = new THREE.MeshPhysicalMaterial({ color: lin(0.80, 0.86, 0.90), roughness: 0.03, transmission: 0.95, thickness: 0.05, ior: 1.33,
     clearcoat: 1.0, clearcoatRoughness: 0.02 });
-  const grainMat = new THREE.MeshStandardMaterial({ color: lin(0.21, 0.13, 0.07), roughness: 0.9 });
+  const grainMat = fromUnreal(new THREE.MeshPhysicalMaterial({}), hlsl.crumb, '');
   function wingMaterial() { // Rechnung WING_HLSL, U = Lage im Flügel
     const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.4, transparent: true, side: THREE.DoubleSide, depthWrite: false, specularIntensity: 0.5 });
     mat.onBeforeCompile = sh => {

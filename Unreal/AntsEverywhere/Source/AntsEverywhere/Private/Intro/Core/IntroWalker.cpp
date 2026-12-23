@@ -267,9 +267,14 @@ namespace Intro
 			const float clear = wide / (wide + circle);
 			if (beat < 0.05f) { PushWing(out, hinge, fwd, up, sg, WingLength(), open, 0.04f * open, 0.0f, 1.0f - clear); continue; }
 			// Über 100 Schläge je Sekunde sieht man nur als Schleier: viele dünne Lagen quer durch den Schlagbogen, an den Umkehrpunkten dichter
-			const int layers = look.dist < 9.0f ? 36 : isNear ? 14 : 6;
-			const float veil = clear * (layers == 36 ? 0.16f : layers == 14 ? 0.28f : 0.36f);
+			const int layers = look.dist < 9.0f ? 32 : isNear ? 10 : 6;
+			const float veil = clear * (layers == 32 ? 0.18f : layers == 10 ? 0.36f : 0.36f);
 			if (veil < 0.012f) continue;
+			// Vor hellem Himmel verschwindet ein reiner Schleier (PC-Runde 12, Sekunde 33). Aus der Nähe steht darum der verlangsamt gezeigte Flügel
+			// selbst mit im Schleier, mit Adern, über eine halbe Bildzeit verwischt und im Takt des Körpers (FlapPhase)
+			if (isNear)
+				for (int l = 0; l < 4; l++)
+					PushWing(out, hinge, fwd, up, sg, WingLength(), open, beat * (0.12f + 0.95f * std::cos(FlapPhase(time - 0.0035f * (float)l))), 0.0f, 1.0f - clear * (l == 0 ? 0.85f : 0.40f));
 			for (int l = 0; l < layers; l++)
 			{
 				const float a = 3.14159265f * ((float)l + 0.5f) / (float)layers;

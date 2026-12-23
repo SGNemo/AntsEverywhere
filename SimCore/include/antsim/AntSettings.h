@@ -105,6 +105,7 @@ namespace AntSim
         float tempDepth = 30.0f;            // nach so vielen mm Tiefe ist die Schwankung auf ein Drittel gedämpft
         float pupaTemp = 27.0f;             // Wunsch-Wärme der Puppen (Lasius: warm, 25–30 °C)
         float tempSwitch = 0.15f;           // Puppen ziehen erst um, wenn eine Kammer um so viel °C besser passt (Annahme; nachts sind tiefe Kammern nur 0,3–0,7 °C wärmer als flache)
+        float larvaGrown = 0.4f;            // Anteil ihrer Entwicklung, ab dem Larven der Wärme folgen; kleinere bleiben bei der Königin (Annahme)
         float larvaSwitch = 0.4f;           // Larven folgen erst später als die Puppen: hin ab dem Doppelten, zurück unter diesem Unterschied (°C)
         // --- Graben
         float digDuration = 3.0f;           // (alt, nicht mehr benutzt – siehe digSeconds)
@@ -137,8 +138,10 @@ namespace AntSim
         float glassStick = 1.5f;          // Gänge an der Scheibe bleiben eher an der Scheibe (Wandvorliebe, echt nur schwach: 66 %)
         float bottomMargin = 12.0f;         // so viele mm über dem Glasboden wird nicht mehr nach unten gegraben
         float deepBranch = 4.0f;   // junges, noch flaches Nest: neue Gänge nach unten um diesen Faktor häufiger (erst ein Schacht, dann Kammern)
-        float targetDepth = 0.75f; // erst tief: bis das Nest so tief ist (Anteil der Erdhöhe), gehen Gänge steiler runter
-        float deepSlope = -0.8f;          // Neigung der Gänge, solange das Nest noch nicht tief genug ist
+        float targetDepth = 0.85f; // erst tief: bis das Nest so tief ist (Anteil der Erdhöhe), gehen Gänge steiler runter
+        float deepFirst = 1.0f;           // solange das Nest noch flach ist, werden Kammern um so viel seltener erweitert (erst Schacht, dann Kammern; García Ibarra 2023), 0 = aus
+        float deepFocus = 6.0f;           // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
+        float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)
         float chamberRadiusMin = 5.0f;      // halbe Länge einer Kammer in mm: von ...
         float chamberRadiusMax = 10.0f;     // ... bis (selten auch 40 % größer)
@@ -237,11 +240,11 @@ namespace AntSim
         int exitLength = 0;
         int minClearance = 0;
         float trailDeposit = 0.0f, digDeposit = 0.0f;
-        float slope = 0.0f, slopeWidth = 0.0f, deepSlope = 0.0f, queenMoveDepth = 0.0f, mergeAvoid = 0.0f, glassStick = 0.0f, bottomMargin = 0.0f, navigate = 0.0f, restPause = 0.0f;
+        float deepFirst = 0.0f, deepFocus = 0.0f, slope = 0.0f, slopeWidth = 0.0f, deepSlope = 0.0f, queenMoveDepth = 0.0f, mergeAvoid = 0.0f, glassStick = 0.0f, bottomMargin = 0.0f, navigate = 0.0f, restPause = 0.0f;
         float nurseAge = 0.0f, workRate = 0.0f, stopRate = 0.0f, nurseThreshold = 0.0f, callowAge = 0.0f, foragerAge = 0.0f, forageRate = 0.0f, forageTime = 0.0f;
         float sleepBout = 0.0f, awakeShare = 0.0f, nurseAwake = 0.0f;
         float hungerForage = 0.0f, recruitRate = 0.0f, recruitTime = 0.0f, fidelityRate = 0.0f, memoryFollow = 0.0f, foodSmell = 0.0f, foodTrailDeposit = 0.0f, foodTrailFollow = 0.0f, foodTrailHalfLife = 0.0f;
-        float dayLength = 0.0f, tempMean = 0.0f, tempSwing = 0.0f, tempDepth = 0.0f, pupaTemp = 0.0f, tempSwitch = 0.0f, larvaSwitch = 0.0f;
+        float dayLength = 0.0f, tempMean = 0.0f, tempSwing = 0.0f, tempDepth = 0.0f, pupaTemp = 0.0f, tempSwitch = 0.0f, larvaSwitch = 0.0f, larvaGrown = 0.0f;
         float broodMoveRate = 0.0f, pupaChamberSwitch = 0.0f, workerLifespan = 0.0f, lifeSpread = 0.0f, naniticSize = 0.0f, sizeSpread = 0.0f;
         int naniticWorkers = 0, baseCapacity = 0, queenMoveWorkers = 0;
         float broodRatio = 0.0f;
@@ -272,7 +275,7 @@ namespace AntSim
             r.middenDrop = s->middenDrop; r.middenBoost = s->middenBoost; r.corpseDecay = s->corpseDecay;
             r.tipChamberChance = s->tipChamberChance; r.exitDig = s->exitDig; r.exitDemand = s->exitDemand;
             r.entranceDepth = s->entranceDepth; r.entranceChance = s->entranceChance; r.exitLength = s->exitLength;
-            r.slope = s->slope; r.slopeWidth = s->slopeWidth; r.deepSlope = s->deepSlope; r.queenMoveDepth = s->queenMoveDepth;
+            r.slope = s->slope; r.slopeWidth = s->slopeWidth; r.deepSlope = s->deepSlope; r.deepFirst = s->deepFirst; r.deepFocus = s->deepFocus; r.queenMoveDepth = s->queenMoveDepth;
             r.queenMoveWorkers = s->queenMoveWorkers; r.mergeAvoid = s->mergeAvoid; r.glassStick = s->glassStick;
             r.bottomMargin = s->bottomMargin; r.navigate = s->navigate; r.restPause = s->restPause; r.nurseAge = s->nurseAge;
             r.workRate = s->workRate; r.stopRate = s->stopRate; r.nurseThreshold = s->nurseThreshold; r.callowAge = s->callowAge;
@@ -283,7 +286,7 @@ namespace AntSim
             r.foodTrailDeposit = s->foodTrailDeposit; r.foodTrailFollow = s->foodTrailFollow;
             r.foodTrailHalfLife = s->foodTrailHalfLife; r.broodMoveRate = s->broodMoveRate;
             r.pupaChamberSwitch = s->pupaChamberSwitch;
-            r.dayLength = s->dayLength; r.tempMean = s->tempMean; r.tempSwing = s->tempSwing; r.tempDepth = s->tempDepth; r.pupaTemp = s->pupaTemp; r.tempSwitch = s->tempSwitch; r.larvaSwitch = s->larvaSwitch;
+            r.dayLength = s->dayLength; r.tempMean = s->tempMean; r.tempSwing = s->tempSwing; r.tempDepth = s->tempDepth; r.pupaTemp = s->pupaTemp; r.tempSwitch = s->tempSwitch; r.larvaSwitch = s->larvaSwitch; r.larvaGrown = s->larvaGrown;
             r.workerLifespan = s->workerLifespan; r.lifeSpread = s->lifeSpread;
             r.naniticSize = s->naniticSize; r.sizeSpread = s->sizeSpread; r.naniticWorkers = s->naniticWorkers;
             r.broodRatio = s->broodRatio; r.broodMin = s->broodMin;

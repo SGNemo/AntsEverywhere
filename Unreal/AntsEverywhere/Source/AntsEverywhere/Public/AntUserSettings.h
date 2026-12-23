@@ -43,6 +43,10 @@ public:
 	float GetSimBudget() const { return SimBudget; }
 	void SetSimBudget(float Ms) { SimBudget = Ms; bTouched = true; }
 	void MarkTouched() { bTouched = true; }
+	/// Fenster oder Auflösung wurden verstellt: nur dann fasst das nächste Anwenden das Fenster an.
+	void MarkWindow() { bTouched = true; bWindowChanged = true; }
+	/// Was Unreal gerade wirklich eingestellt hat (fürs Log, damit man sieht, ob eine Stufe ankommt).
+	static FString EngineState();
 
 	/// Misst Prozessor und Grafikkarte (einige Sekunden Stillstand) und stellt die passende Stufe ein.
 	void AutoDetect(UWorld* World);
@@ -82,8 +86,10 @@ private:
 	void SetValues(const FAntGrafikWerte& V);
 	FAntGrafikWerte BeforeTest = {};
 	bool bTesting = false, bTouchedBeforeTest = false;
+	bool bWindowChanged = false;
 	bool bEditorSaved = false;
 	Scalability::FQualityLevels EditorLevels;
 	float EditorMaxFps = 0.f;
 	int32 EditorVSync = 0;
+	float EditorMegaLights = 1.f;
 };

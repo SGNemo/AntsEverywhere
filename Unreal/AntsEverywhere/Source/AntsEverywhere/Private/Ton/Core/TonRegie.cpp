@@ -9,7 +9,7 @@ namespace AntTon
 
 	const char* const LoopNames[LoopCount] = { "S_Schleife_Zimmer", "S_Schleife_Tag", "S_Schleife_Nacht", "S_Schleife_Wiese", "S_Schleife_Koenigin" };
 	const char* const ShotNames[ShotCount] = { "S_Klopfen", "S_Ablegen", "S_Schalter", "S_Anstecken", "S_Tippen", "S_Pinsel" };
-	const char* const MusicNames[MusicCount] = { "M_Erde", "M_Sandkorn", "M_Nacht", "M_Hochzeitsflug", "M_Winter" };
+	const char* const MusicNames[MusicCount] = { "M_Erde", "M_Sandkorn", "M_Nacht", "M_Hochzeitsflug", "M_Winter", "M_Moos" };
 
 	void Regie::Background(const Input& in, float* want)
 	{
@@ -55,7 +55,7 @@ namespace AntTon
 		if (in.stage == Stage::Film) return;
 		musicWait -= in.dt;
 		if (musicWait > 0.0f) return;
-		int next = lastMusic == Erde ? Sandkorn : Erde;
+		int next = lastMusic == Erde ? Moos : lastMusic == Moos ? Sandkorn : Erde; // Tagstücke reihum
 		if (in.stage == Stage::Terrarium && in.colony)
 		{
 			if (in.cold > 0.75f && lastMusic != Winter) next = Winter;

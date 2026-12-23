@@ -49,7 +49,7 @@ public:
 	/// Röntgen-Ansicht (Erde ausgeblendet): Ameisen hell weiß, Jungtiere gelblich, Brut rosa (wie im Unity-Prototyp).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bXRay = false;
 
-	/// Materialien (leer = aus /Game/AntsEverywhere/Materialien laden: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig, M_Korn, M_AmeiseFluegel).
+	/// Materialien (leer = aus /Game/AntsEverywhere/Materialien laden: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig, M_AmeiseKruemel, M_AmeiseFluegel).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> CuticleMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> BroodMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> HoneyMaterial;

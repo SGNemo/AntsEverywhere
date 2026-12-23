@@ -334,7 +334,7 @@ namespace AntSim
             j.tipRequest = tipRequest;
             j.distFree = DistFree; j.queueFree = queueFree; j.crowdGrid = CrowdGrid; j.freeDoor = s->tasks.foragerDoor;
             if (s->tasks.tasksOn && s->tasks.restRoom > 0.0f) j.restLoad = RestLoad;
-            j.restRoom = s->tasks.restRoom; j.restRoomTunnel = s->tasks.restRoomTunnel;
+            j.deepen = Deepen; j.restRoom = s->tasks.restRoom; j.restRoomTunnel = s->tasks.restRoomTunnel;
             // Riecht es im Nest nach Pilz, lohnt sich der Umzug in eine tiefere Kammer eher (Stroeymeyt 2018: Brut tiefer)
             if (World != nullptr && World->Hygiene.Stats.IsCreated()) j.p.queenMoveDepth *= 1.0f - 0.75f * math::saturate(World->Hygiene.Stats[HygieneStat::SickPermille] / 200.0f);
             Schedule(j, "NestFieldJob");
@@ -416,6 +416,7 @@ namespace AntSim
             if (World != nullptr) j.sick = World->Hygiene.Sick;
             j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks;
             j.heapAt = Ants[0].cell;
+            j.maxDepth = Stats[AntStat::MaxDepth];
             j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;
             j.fill = soil->Fill; if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture;
             j.lapse = World != nullptr ? math::max(1.0f, World->Clock.timeLapse) : 1.0f;
@@ -437,7 +438,7 @@ namespace AntSim
             j.chambers = Chambers; j.shapes = ChamberShape; j.brood = BroodItems;
             j.forageOn = (byte)(foodOn && World != nullptr && World->Ants.Settings->foraging.foragingOn ? 1 : 0);
             j.dt = tickSeconds; j.tick = tick; j.foodOn = (byte)(foodOn ? 1 : 0); j.food = foodOn ? Food : noFood; j.foodTrail = FoodTrail; j.recruit = Recruit;
-            j.tipRequest = tipRequest;
+            j.tipRequest = tipRequest; j.deepen = Deepen;
             j.corpses = Corpses;
             j.zones = Zones; j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.carryLoads = CarryLoads;
             // Graben: Zeitraffer-Verbuchung mit eigener Schwelle (Doc: Ladungen Z-fach; hier Z / digBookFrom, höchstens eine Zelle je Handlung)

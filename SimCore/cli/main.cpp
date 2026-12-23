@@ -259,7 +259,7 @@ namespace
         long long next = 0;
         // Eingeschlossene (kein Weg nach draußen): Anteil über die Zeit und längste Dauer je Ameise
         double buildShare = 0, digShare = 0; int depth7 = 0;
-        double trapSum = 0, trapMax = 0, trapN = 0, trapLong = 0;
+        double trapSum = 0, trapMax = 0, trapN = 0, trapLong = 0, waitSum = 0, outSum = 0, overSum = 0, placeSum = 0;
         std::vector<double> trapFor(w.Ants.Ants.Length(), 0.0);
         for (long long done = 0; done < total;)
         {
@@ -285,6 +285,7 @@ namespace
             }
             double day = w.Clock.day;
             if (day <= 7.0) depth7 = w.Ants.Stats[AntStat::MaxDepth];
+            waitSum += w.Ants.Stats[AntStat::RestWaiting]; outSum += w.Ants.Stats[AntStat::Outside]; overSum += w.Ants.Stats[AntStat::RestOver]; placeSum += w.Ants.Stats[AntStat::RestPlaces];
             trapSum += inTrap; trapN++; trapMax = std::max(trapMax, (double)inTrap);
             if (done >= next)
             {
@@ -309,6 +310,19 @@ namespace
                 int c = y >= 0 && y < g.size.y ? g.Index(int3(x, y, z)) : -1;
                 return c >= 0 && w.Soil.Cells[c] == CellType::Air && w.Ants.DistOut[c] != AntSystem::Far;
             };
+            // Nest je 10 mm Tiefe: Hohlraum in mm³
+            std::vector<int> deep(40, 0);
+            for (int i = 0; i < w.Ants.DistOut.Length(); i++)
+            {
+                if (w.Ants.DistOut[i] == AntSystem::Far || w.Soil.Cells[i] != CellType::Air) continue;
+                int3 q = g.Coord(i);
+                int d = w.Soil.InitialHeight[q.x + q.z * g.size.x] - 1 - q.y;
+                if (d >= 0) deep[(size_t)std::min(39, (int)(d * cellMm / 10.0f))]++;
+            }
+            while (deep.size() > 1 && deep.back() == 0) deep.pop_back();
+            std::printf("Hohlraum je 10 mm Tiefe (mm³):");
+            for (int v : deep) std::printf(" %.0f", v * cellMm * cellMm * cellMm);
+            std::printf("\n");
             int doors = 0;
             for (int z = 0; z < g.size.z; z++)
             for (int x = 0; x < g.size.x; x++)
@@ -364,6 +378,16 @@ namespace
                 gap += pillars.size() > 1 ? best * cellMm / (double)pillars.size() : 0.0;
             }
             std::printf("Bauten über der Oberfläche: %d Zellen, bis %.0f mm hoch, %d Dachzellen über %d Spalten, %d Säulen (Abstand im Mittel %.0f mm)\n", built, high * cellMm, roofs, tops, (int)pillars.size(), gap);
+        }
+        if (trapN > 0)
+            std::printf("Ruheplätze im Mittel: %.0f frei, %.0f Ruhende ohne Platz, davon warten %.0f draußen; draußen sind insgesamt %.0f\n",
+                        placeSum / trapN, overSum / trapN, waitSum / trapN, outSum / trapN);
+        {
+            const auto& fs = w.Foraging.Stats;
+            std::printf("Futtergänge: %d begonnen (%d nach Spur, %d nach Gedächtnis, %d suchend), Besuche: %d Zucker, %d Pflanze, %d Eiweiß, %d Wasser; %d ohne Fund\n", fs[ForageStat::Trips],
+                        fs[ForageStat::StartTrail], fs[ForageStat::StartMemory], fs[ForageStat::StartSearch],
+                        fs[ForageStat::Visits] - fs[ForageStat::VisitWater] - fs[ForageStat::VisitProtein] - fs[ForageStat::VisitPlant], fs[ForageStat::VisitPlant],
+                        fs[ForageStat::VisitProtein], fs[ForageStat::VisitWater], fs[ForageStat::Failed]);
         }
         std::printf("Eingeschlossen (über 1 min ohne Weg hinaus): im Mittel %.1f, höchstens %.0f, am Ende %d, längste Dauer %.0f min\n",
                     trapN > 0 ? trapSum / trapN : 0.0, trapMax, w.Ants.Stats[AntStat::Trapped], trapLong / 60.0);

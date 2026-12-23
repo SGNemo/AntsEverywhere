@@ -138,3 +138,32 @@ void FAntRoundGlass::Build(UProceduralMeshComponent* Wall, UProceduralMeshCompon
 	Mat.Band(FVector2D(Rp, -Floor), FVector2D(Rp, -Floor - Pad), FVector2D(1.f, 0.f), FVector2D(1.f, 0.f), Whole);
 	Mat.Commit(Base, 1, PadMat);
 }
+
+void FAntRoundGlass::BuildRing(UProceduralMeshComponent* Mesh, const FVector& At, float Width, float Inner, float Outer, UMaterialInterface* Mat)
+{
+	const auto Whole = [](float) { return false; };
+	const float Half = Width * 0.5f, Soft = FMath::Min(0.05f, FMath::Min(Width * 0.25f, (Outer - Inner) * 0.4f));
+	const FVector2D In(-1.f, 0.f), Out(1.f, 0.f), Up(0.f, 1.f), Down(0.f, -1.f);
+	FLathe L;
+	L.Center = FVector2D::ZeroVector;
+	L.Band(FVector2D(Inner, -Half), FVector2D(Inner, Half), In, In, Whole);
+	L.Band(FVector2D(Inner, Half), FVector2D(Outer - Soft, Half), Up, Up, Whole);
+	L.Band(FVector2D(Outer, Half - Soft), FVector2D(Outer, Soft - Half), Out, Out, Whole);
+	L.Band(FVector2D(Outer - Soft, -Half), FVector2D(Inner, -Half), Down, Down, Whole);
+	constexpr int32 Arc = 5;
+	for (int32 i = 0; i < Arc; i++)
+	{
+		const float a0 = PI * 0.5f * i / Arc, a1 = PI * 0.5f * (i + 1) / Arc;
+		for (int32 Side = -1; Side <= 1; Side += 2)
+		{
+			const FVector2D n0(FMath::Cos(a0), Side * FMath::Sin(a0)), n1(FMath::Cos(a1), Side * FMath::Sin(a1));
+			const FVector2D C(Outer - Soft, Side * (Half - Soft));
+			L.Band(C + n0 * Soft, C + n1 * Soft, n0, n1, Whole);
+		}
+	}
+	// Von der Hochachse auf Unreal Y legen. Y und Z zu tauschen spiegelt, darum die Dreiecke umdrehen.
+	for (FVector& P : L.V) P = At + FVector(P.X, P.Z, P.Y);
+	for (FVector& P : L.N) P = FVector(P.X, P.Z, P.Y);
+	for (int32 i = 0; i + 2 < L.Tri.Num(); i += 3) Swap(L.Tri[i + 1], L.Tri[i + 2]);
+	L.Commit(Mesh, 0, Mat);
+}
