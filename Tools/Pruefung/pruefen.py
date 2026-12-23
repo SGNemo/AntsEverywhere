@@ -108,7 +108,13 @@ def dateien(alt, neu, basis, kopf):
     if gen.exists():
         r = subprocess.run([sys.executable, str(gen), "--check"], capture_output=True, text=True)
         if r.returncode:
-            fehler.append("Spielstand: " + (r.stderr.strip() or r.stdout.strip()))
+            # Zwei PRs nebeneinander können main veralten lassen, ohne dass einer etwas falsch macht: dann nicht diesen PR anhalten
+            gen_alt = alt / "SimCore/tools/gen_save.py"
+            schon = gen_alt.exists() and subprocess.run([sys.executable, str(gen_alt), "--check"], capture_output=True).returncode
+            if schon:
+                zeilen.append("- Hinweis: SaveFields.inl ist schon in main veraltet, bitte mit einchecken (python3 SimCore/tools/gen_save.py)")
+            else:
+                fehler.append("Spielstand: " + (r.stderr.strip() or r.stdout.strip()))
         zeilen.append("- Alle Felder stehen im Spielstand: %s" % ("nein" if r.returncode else "ja"))
 
     v_alt, v_neu = (version((s / AUFBAU).read_text(encoding="utf-8")) for s in (alt, neu))

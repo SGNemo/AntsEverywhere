@@ -52,6 +52,10 @@ und vergleicht beide 10 Minuten lang Feld für Feld. Meldet es einen Unterschied
 `[nicht speichern]` markiert) oder es hängt an etwas, das erst im Lauf angelegt wird.
 `--datei X.antsave` lädt einen älteren Stand. `spielstaende/` enthält je Dateiformat einen, die Prüfung lädt sie bei jedem PR.
 
+Im Spiel: `Private/AntSave` (Dateien, eine je Kolonie mit Sicherung, in `%LOCALAPPDATA%/AntsEverywhere/Kolonien`) und
+`AAntTerrarium::SaveColony`/`LoadColony` (alle 5 Minuten, vor Neustart, beim Beenden). Konsole: `ant.speichern`, `ant.laden`.
+Eigene Angaben des Spiels (Kamera, Schalter) gehören in `SaveInfo::extra`, nie fertige Texte (Sprache kann wechseln).
+
 ## Feste Umgebung prüfen
 
 `SimCore/build/antsim habitat` zeigt die Karte der festen Umgebung (Habitat.h: Zuckerwasser, Eiweiß, Wasser, Blattlauspflanze,
@@ -70,6 +74,11 @@ endlosen Vorräten die Untergrenze `aphidMin`? `--set beetleOn=0` schaltet Besuc
 (`GridInfo::CreateRound`; Spalten außerhalb gelten als Glas, wie die Lücke beim Anstecken).
 `SimCore/build/antsim aufgaben [--seed N] [--hours H]` misst die Aufgabenwahl: Zeitanteil je Aufgabe und Rolle, Hunger der
 Larven, Verhalten bei Kälte (Kälteprobe: `--set startWorkers=80 --set roomTemp=6 --set heatTemp=6 --set skipWinter=0`).
+
+`SimCore/build/antsim aktiv [--seed N] [--hours H]` misst, wer wann wie aktiv ist: Verlauf nach dem Einsetzen, Tag gegen Nacht,
+Fleiß je Tier (Rangkorrelation erste gegen zweite Hälfte). `aktiv-weg` entfernt nach der halben Zeit die aktivsten 10 %,
+`aktiv-futter` misst 90 min nach einer Hungerzeit, wer wie viel Futter weitergibt. Fleiß braucht mindestens 14 Kolonietage (3,4 h),
+der Tagesgang einen langsamen Zeitraffer (`--set timeLapse=10 --set unrestDays=0 --hours 7.2`), sonst überwiegt der Zufall.
 
 `SimCore/build/antsim rund [--seed N] [--hours H]` prüft: nichts geht durch die Wölbung, Sandbilanz, Mesh liegt glatt am
 Glas. Dazu ein Bild `rund_seedN.ppm`: abgerollte Glaswand (Mitte = vorne) und Blick von oben.

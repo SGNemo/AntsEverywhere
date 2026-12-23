@@ -59,6 +59,7 @@ namespace AntSim
         float climHeat = 1.0f;  // Umsatz-Faktor aus der Temperatur (Q10)
         float climDays = 0.0f;  // Tage bis zum Verdursten bei der Luftfeuchte hier, 0 = noch nicht bestimmt
         float climSoil = 0.0f;  // Wasseraufnahme aus feuchter Kammerwand hier (Anteil je Kolonietag)
+        float seen = 0.0f;      // Hunger der Nestgenossinnen, denen sie zuletzt Futter gab (0..1, gleitendes Mittel)
         Random rng;
     };
 
@@ -131,7 +132,6 @@ namespace AntSim
         NativeArray<int> tender;       // je Brutplatz: Amme, die gerade füttert (-1 = keine)
         NativeArray<byte> cells;       // Bodenzellen: Kontakt nur durch Luft, nicht durch Erdwände
         int stamp = 0;
-        float colonyHunger = 0;
 
         // ---- Energiebilanz (p.bioOn, NutritionBio.cpp)
         NativeArray<AntBio> bio;         // Fett (J), Wasser 0..1, Wunschvolumen; leer = alter Hunger
@@ -166,7 +166,9 @@ namespace AntSim
         int ScanBegPacked(int i, const Ant& a, float fillI, const Donor* dn);
         /// Kommt j gerade als Geberin für Bettlerin i in Frage?
         bool BegCandidate(int i, const Ant& a, int j, float fillI);
-        float GiveShare(float receiverReserve, float donorReserve);
+        float GiveShare(const AntFood& receiver, const AntFood& donor);
+        /// Geberin merkt sich, wie hungrig die Empfängerin war (rund die letzten 6 Fütterungen).
+        static void Notice(AntFood& donor, const AntFood& receiver) { donor.seen += (math::saturate(1.0f - receiver.reserve) - donor.seen) * 0.15f; }
         bool Reach(int3 a, int3 b);
         bool Reach(int3 a, int3 b, float range);
         void FeedQueen(int q, float interval);

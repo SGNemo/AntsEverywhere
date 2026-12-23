@@ -86,7 +86,7 @@ namespace AntSim
     float ForageView::ScoutStimulus(int i, const Ant& a) const
     {
         if (a.foodKnown != 0) return 0.0f;
-        return math::max(math::max(0.05f, ProteinStimulus(i)), math::saturate(minds[i].hungerSeen)) * weather; // auch im satten Nest geht ab und zu eine
+        return math::max(math::max(0.05f + s.unrestScout * unrest, ProteinStimulus(i)), math::saturate(minds[i].hungerSeen)) * weather; // auch im satten Nest geht ab und zu eine
     }
 
     float ForageView::CollectStimulus(int i, const Ant& a) const
@@ -123,6 +123,7 @@ namespace AntSim
         if (!thirsty && !fetch && !open && a.foodKnown == 0 && bio[i].trips <= s.noviceTrips)
             rate *= math::lerp(math::saturate(s.noviceRate * novicePace * math::lerp(s.noviceStill, 1.0f, math::saturate(food[i].crop / 0.08f))), 1.0f, math::saturate(minds[i].excite * minds[i].hungerSeen / math::max(0.01f, s.waitHunger)));
         rate *= HeatWill(minds[i].heat);
+        if (!thirsty) rate *= math::lerp(s.nightStart, 1.0f, light);
         if (a.rng.NextFloat() >= rate * dt * st * st / (st * st + th * th)) return false;
         Begin(a, i);
         return true;
@@ -1037,6 +1038,7 @@ namespace AntSim
         if (v.on == 0) return v;
         v.grid = w.Soil.Grid; v.doors = w.Ants.Doors(); v.dt = tickSeconds;
         v.light = w.Habitat.On ? w.Habitat.LampOn() : w.Clock.DayPhase() < 0.5f ? 1.0f : 0.0f;
+        v.unrest = w.Unrest();
         float t = w.Habitat.TemperatureAt(w, w.Ants.NestEntrance);
         // 23 °C am besten, 20 und 26 °C etwas schlechter (Blanchard 2021), Kälte und Hitze stoppen
         v.weather = t < 23.0f ? math::saturate((t - v.s.coldStop) / math::max(0.1f, 23.0f - v.s.coldStop)) : math::saturate((v.s.hotStop - t) / math::max(0.1f, v.s.hotStop - 23.0f));

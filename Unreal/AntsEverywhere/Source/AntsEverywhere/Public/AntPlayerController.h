@@ -63,4 +63,5 @@ private:
 	float DragTravel = 0.f;
 	bool bLeftWasDown = false;
 	int32 FocusFrame = 0;
+	int32 SeenLoads = 0;
 };
