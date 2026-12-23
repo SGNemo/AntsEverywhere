@@ -427,11 +427,26 @@ namespace AntSim
                     int3 lo, hi;
                     ChamberUtil::Bounds(grid, ch, sh, lo, hi);
                     lo = math::max(lo - 2, int3(0, 0, 0)); hi = math::min(hi + 2, grid.size - 1);
+                    float3 mid = float3(0.0f, 0.0f, 0.0f);
+                    int marks = 0;
                     for (int z = lo.z; z <= hi.z; z++) for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++)
                     {
                         int q = grid.Index(x, y, z);
                         if (exitMark[q] == 0) continue;
                         digPher[q] = math::max(digPher[q], 3.0f);
+                        pherBlock[q / PherBlock] = 1;
+                        mid += float3((float)x, (float)y, (float)z); marks++;
+                    }
+                    // Der Duft reicht in die Kammer hinein und wird zur Mündung hin stärker, so finden die Gräberinnen hin
+                    constexpr float Reach = 9.0f;
+                    if (marks > 0) mid = mid / (float)marks;
+                    for (int z = lo.z; marks > 0 && z <= hi.z; z++) for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++)
+                    {
+                        const int q = grid.Index(x, y, z);
+                        if (cells[q] != CellType::Air) continue;
+                        const float smell = 3.0f * (1.0f - math::length(float3((float)x, (float)y, (float)z) - mid) / Reach);
+                        if (smell <= digPher[q]) continue;
+                        digPher[q] = smell;
                         pherBlock[q / PherBlock] = 1;
                     }
                 }
@@ -876,12 +891,43 @@ namespace AntSim
                 last = q;
             }
             if (!found) continue;
-            // Schacht: direkt unter der letzten freien Zelle beginnen (die schräg dahinter hat oft keine freie Fläche, dort käme niemand heran)
-            if (shaft && last.y > 0 && cells[grid.Index(last + int3(0, -1, 0))] != CellType::Air) q = last + int3(0, -1, 0);
+            if (shaft)
+            {
+                // Der Schacht führt den Eingang nach unten weiter: am Kammerboden unter der Stelle, an der man von draußen hereinkommt.
+                // Weiter hinten in der Kammer kommen die Gräberinnen kaum vorbei.
+                int3 lo, hi;
+                ChamberUtil::Bounds(grid, ch, sh, lo, hi);
+                ushort near = OrderPath::Far;
+                for (int z = lo.z; z <= hi.z; z++) for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++)
+                {
+                    const int3 c = int3(x, y, z);
+                    const int ci = grid.Index(c);
+                    if (cells[ci] != CellType::Air || distOut[ci] >= near || !ChamberUtil::Inside(c, ch, sh)) continue;
+                    near = distOut[ci]; last = c;
+                }
+                if (near == OrderPath::Far) return false; // Weg nach draußen noch nicht bekannt: später nochmal
+                while (last.y > 1 && cells[grid.Index(last + int3(0, -1, 0))] == CellType::Air) last.y--;
+                if (last.y > 0) q = last + int3(0, -1, 0);
+            }
             int qi = grid.Index(q);
             if (exitMark[qi] != 0) continue;
             int len = math::clamp(p.exitLength, 1, 7);
             exitMark[qi] = (byte)((AntUtil::DirIndex(d) + 1) | ((len - 1) << 5));
+            if (shaft) // Mündung 4 bis 5 mm breit: eine einzelne Zelle finden die Gräberinnen im Gedränge oft stundenlang nicht
+                for (int oz = -2; oz <= 2; oz++)
+                for (int ox = -2; ox <= 2; ox++)
+                {
+                    int3 m = q + int3(ox, 0, oz);
+                    if (ox * ox + oz * oz > 5 || !grid.InBounds(m) || !grid.InBounds(m + int3(0, 1, 0))) continue;
+                    if (cells[grid.Index(m)] == CellType::Air) m.y--;                                        // der Boden ist gewölbt
+                    else if (cells[grid.Index(m + int3(0, 1, 0))] != CellType::Air) m.y++;
+                    if (!grid.InBounds(m) || !grid.InBounds(m + int3(0, 1, 0)) || cells[grid.Index(m)] != CellType::Soil ||
+                        cells[grid.Index(m + int3(0, 1, 0))] != CellType::Air) continue;
+                    const int mi = grid.Index(m), up = grid.Index(m + int3(0, 1, 0));
+                    if (exitMark[mi] == 0) exitMark[mi] = (byte)(AntUtil::DirIndex(d) + 1);
+                    digPher[up] = math::max(digPher[up], 3.0f);
+                    pherBlock[up / PherBlock] = 1;
+                }
             if (grid.InBounds(last))
             {
                 digPher[grid.Index(last)] = math::max(digPher[grid.Index(last)], 3.0f);
