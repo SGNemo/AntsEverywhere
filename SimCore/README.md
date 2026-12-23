@@ -75,6 +75,11 @@ endlosen Vorräten die Untergrenze `aphidMin`? `--set beetleOn=0` schaltet Besuc
 `SimCore/build/antsim aufgaben [--seed N] [--hours H]` misst die Aufgabenwahl: Zeitanteil je Aufgabe und Rolle, Hunger der
 Larven, Verhalten bei Kälte (Kälteprobe: `--set startWorkers=80 --set roomTemp=6 --set heatTemp=6 --set skipWinter=0`).
 
+`SimCore/build/antsim aktiv [--seed N] [--hours H]` misst, wer wann wie aktiv ist: Verlauf nach dem Einsetzen, Tag gegen Nacht,
+Fleiß je Tier (Rangkorrelation erste gegen zweite Hälfte). `aktiv-weg` entfernt nach der halben Zeit die aktivsten 10 %,
+`aktiv-futter` misst 90 min nach einer Hungerzeit, wer wie viel Futter weitergibt. Fleiß braucht mindestens 14 Kolonietage (3,4 h),
+der Tagesgang einen langsamen Zeitraffer (`--set timeLapse=10 --set unrestDays=0 --hours 7.2`), sonst überwiegt der Zufall.
+
 `SimCore/build/antsim rund [--seed N] [--hours H]` prüft: nichts geht durch die Wölbung, Sandbilanz, Mesh liegt glatt am
 Glas. Dazu ein Bild `rund_seedN.ppm`: abgerollte Glaswand (Mitte = vorne) und Blick von oben.
 Lagen als Anteil 0..1 rechnet `GridInfo::PlaceXZ` in Spalten um, `WallDist` gibt den Abstand zum Glas (rund und eckig).

@@ -37,7 +37,7 @@ namespace AntSim
         const float s = b.scale > 0.0f ? b.scale : 1.0f;
         const uint key = (uint)i * 64u;
         const bool queen = ants[i].state == AntState::Queen;
-        const bool asleep = tasks.IsCreated() && i < tasks.Length() && tasks[i].asleep != 0;
+        const bool asleep = tasks.IsCreated() && i < tasks.Length() && tasks[i].asleep == 1;
         const bool social = b.act != FoodRole::None;
         const float go = math::saturate(b.speed / (0.5f * s));
 

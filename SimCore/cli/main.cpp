@@ -21,6 +21,7 @@
 //        Reproduzierbarkeit: zwei Welten mit gleichem Seed im Gleichschritt; meldet den ersten Zeitpunkt, an dem sich
 //        Zustands-Felder unterscheiden, und welche. --serial: die zweite Welt rechnet ohne Parallelität.
 //   antsim aufgaben [--seed N] [--hours H] [--set ...]
+//   antsim aktiv | aktiv-weg | aktiv-futter [--seed N] [--hours H] [--set ...]   (Verlauf, Tag/Nacht, Fleiß je Tier; cli/activity.cpp)
 //        Aufgabenwahl: Zeitanteil je Aufgabe und Rolle, Larvenhunger, Kälteverhalten (cli/tasks.cpp).
 //   antsim klima [--seed N] [--hours H] [--set ...]
 //        Wärme und Feuchte: Spanne der Kammern je Tageszeit, Lage der Brut, Umzüge, Bodenprofil (cli/klima.cpp).
@@ -812,6 +813,7 @@ int RoundCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::Mo
 int PreyCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/prey.cpp
 int BeetleCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/beetle.cpp
 int TasksCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/tasks.cpp
+int ActivityCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours, int mode); // cli/activity.cpp
 int ClimateCommand(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed, double hours); // cli/klima.cpp
 int YearDaughter(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
 int YearLive(AntSim::SoilSettings soil, AntSim::AntSettings ants, AntSim::MotionSettings motion, uint seed);
@@ -848,6 +850,7 @@ int main(int argc, char** argv)
     else if (cmd == "kaefer") { Settings s; rc = !MakeSettings(o, s) ? 2 : BeetleCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "beute") { Settings s; rc = !MakeSettings(o, s) ? 2 : PreyCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "aufgaben") { Settings s; rc = !MakeSettings(o, s) ? 2 : TasksCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
+    else if (cmd == "aktiv" || cmd == "aktiv-weg" || cmd == "aktiv-futter") { Settings s; rc = !MakeSettings(o, s) ? 2 : ActivityCommand(s.soil, s.ants, s.motion, o.seed, o.hours, cmd == "aktiv-weg" ? 1 : cmd == "aktiv-futter" ? 2 : 0); }
     else if (cmd == "klima") { Settings s; rc = !MakeSettings(o, s) ? 2 : ClimateCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "rund") { Settings s; s.soil.roundGlass = true; rc = !MakeSettings(o, s) ? 2 : RoundCommand(s.soil, s.ants, s.motion, o.seed, o.hours); }
     else if (cmd == "spielstand") { Settings s; rc = !MakeSettings(o, s) ? 2 : SaveCommand(s.soil, s.ants, s.motion, o.seed, o.hours, o.file, o.out); }

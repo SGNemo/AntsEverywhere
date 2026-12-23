@@ -11,7 +11,7 @@
 
 namespace AntSim
 {
-    byte TaskRules::Doing(const Ant& a, const AntTask& tk, const AntOrder* order, const ForagerMind* mind, const NativeArray<ForageSource>& sources)
+    byte TaskRules::Doing(const Ant& a, const AntTask& tk, const AntOrder* order, const ForagerMind* mind, const NativeArray<ForageSource>& sources, byte foodRole)
     {
         if (order != nullptr)
             switch (order->kind)
@@ -30,6 +30,7 @@ namespace AntSim
             if (mind->want == ForageSource::Water) return Task::Water;
             if (mind->source >= 0 && mind->source < sources.Length() && sources[mind->source].plant != 0) return Task::Aphids;
         }
+        if (foodRole == FoodRole::Groomer) return Task::Groom;
         return tk.task;
     }
 
@@ -102,8 +103,8 @@ namespace AntSim
             AntTask tk = i < tasks.Length() ? tasks[i] : AntTask{};
             // Ruhegruppe: alle Ruhenden ohne Aufgabe zählen als Nachbarin (Depickère: jede Nachbarin in Fühlerreichweite)
             if (a.state == AntState::Rest && tk.task == Task::Rest) { int h = crowdGrid.Index(a.cell); huddle[h] = huddle[h] + 1; }
-            if (tk.asleep != 0) taskCount[Task::Asleep]++;
-            byte doing = TaskRules::Doing(a, tk, i < orders.Length() ? &orders[i] : nullptr, i < minds.Length() ? &minds[i] : nullptr, sources);
+            if (tk.asleep == 1) taskCount[Task::Asleep]++;
+            byte doing = TaskRules::Doing(a, tk, i < orders.Length() ? &orders[i] : nullptr, i < minds.Length() ? &minds[i] : nullptr, sources, i < food.Length() ? food[i].role : FoodRole::None);
             taskCount[doing]++;
             if (tk.task != Task::Rest)
             {
@@ -292,7 +293,10 @@ namespace AntSim
 
         // Vorrang (Doc): Flucht/Alarm macht Paket K vor diesem Aufruf; dann eigener Hunger oder Durst, dann Kälte (unter
         // coldCluster keine Aufgaben, die Ameisen sammeln sich zur Traube in der Tiefe), erst dann Aufgaben.
-        bool cold = IsCold(a.cell);
+        float3 cool;
+        bool hot = IsHot(a.cell, cool); // Flucht vor Hitze (AntJobs, Decide) geht allem vor
+        if (hot) tk.asleep = 0;
+        bool cold = IsCold(a.cell) || hot;
         float fill = CropFill(i, a);
         bool hungry = foodOn != 0 && i < food.Length() &&
                       (NutritionJob::Hunger(food[i]) > ts.hungerStop || (bio.IsCreated() && i < bio.Length() && bio[i].water < ts.thirstStop));
@@ -302,6 +306,9 @@ namespace AntSim
             if (a.state == AntState::Explore) a.state = AntState::Rest;
         }
 
+        const float dil = TaskRules::Diligence(ts, seed, i);
+        // Wachheit: Fleißige schlafen kürzer und bleiben länger wach, im Dunkeln alle umgekehrt, in ungewohnter Umgebung sind alle munterer
+        const float lively = dil * math::lerp(ts.nightWake, 1.0f, forage.light) * (1.0f + ts.unrestWake * forage.unrest);
         // Aufhören: feste Rate, oder sofort, wenn der Reiz am Ort weg ist
         if (tk.task != Task::Rest && TaskRules::Mine(tk.task))
         {
@@ -314,7 +321,7 @@ namespace AntSim
             if (tk.task == Task::BroodMove && strays != 0 && distStray[ci] != Far) S = 1.0f;
             // Durst (Paket C): wer gräbt und durstig ist, hört auf, sobald sie nichts trägt, und geht trinken
             bool thirsty = forage.on != 0 && forage.s.seekWater && bio.IsCreated() && bio[i].water < forage.s.thirst && a.state == AntState::Explore;
-            if (thirsty || a.rng.NextFloat() < 1.0f - math::exp(-ts.stopRate * checkSec) || (here && S <= 0.001f))
+            if (thirsty || a.rng.NextFloat() < 1.0f - math::exp(-ts.stopRate * (tk.task == Task::Dig || TaskRules::ColonyTask(tk.task) ? 1.0f : 1.0f / dil) * checkSec) || (here && S <= 0.001f))
             {
                 tk.task = Task::Rest; tk.since = 0.0f;
                 if (a.state == AntState::Explore) a.state = AntState::Rest;
@@ -347,7 +354,16 @@ namespace AntSim
                 // Ruhegruppe verlassen: je mehr Nachbarinnen, desto seltener (Depickère 2004)
                 float leave = (restForager ? ts.leaveForager : ts.leaveInner) / (1.0f + 0.5f * (float)math::min(n, 10));
                 if (AtWall(a.cell)) leave /= math::max(1.0f, ts.sleepWall);
+                leave *= lively;
                 if (a.rng.NextFloat() < leave * checkSec) { tk.asleep = 0; tk.since = 0.0f; } // wach: eine Weile umsehen, Aufgaben prüfen
+                else
+                {
+                    // In der Ruhezeit wechseln kurze Nickerchen und stilles Sitzen. Der Zufall kommt aus Nummer und Zeit statt aus
+                    // a.rng: So ändert der Schlaf nur Haltung und Zählung, nicht wer wann aufsteht
+                    float span = tk.asleep == 1 ? ts.napSeconds * (AtWall(a.cell) ? math::max(1.0f, ts.sleepWall) : 1.0f) : ts.napGap;
+                    float roll = (float)(math::hash(uint3((uint)i, (uint)tick, seed ^ 0x4E41u)) >> 8) / 16777216.0f;
+                    if (roll < checkSec / math::max(checkSec, span)) tk.asleep = tk.asleep == 1 ? 2 : 1;
+                }
             }
             else if (!callow && !cold)
             {
@@ -398,10 +414,13 @@ namespace AntSim
                     tk.task = (byte)(a.foodKnown != 0 ? Task::Forage : Task::Scout);
                     tk.since = 0.0f;
                 }
+                // Ungewohnte Umgebung: ohne Aufgabe umherlaufen (endet wie jedes ziellose Laufen mit idleStop). Wer in einer Gruppe sitzt,
+                // bleibt: Auch frisch umgesetzte Tiere bilden Ruhehaufen (Depickère 2004)
+                if (tk.task == Task::Rest && forage.unrest > 0.01f && n < 2 && a.state == AntState::Rest && !queued && a.rng.NextFloat() < ts.unrestWalk * forage.unrest * checkSec) a.state = AntState::Explore;
                 // nichts zu tun: einschlafen, lieber dort, wo schon andere schlafen, und in der eigenen Zone
-                if (tk.task == Task::Rest && tk.since >= ts.minAwake && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec / HomeFactor(i, a.cell)) tk.asleep = 1;
+                if (tk.task == Task::Rest && tk.since >= ts.minAwake * lively && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec / HomeFactor(i, a.cell)) tk.asleep = 1;
             }
-            else if (cold && distBrood[ci] <= 15 && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
+            else if (cold && !hot && distBrood[ci] <= 15 && a.rng.NextFloat() < ts.sleepRate * (ts.sleepAlone + (float)math::min(n, 20)) * checkSec) tk.asleep = 1;
         }
         tasks[i] = tk;
     }
@@ -411,6 +430,22 @@ namespace AntSim
         if (ts.homeDays <= 0.0f || !bio.IsCreated() || i >= bio.Length() || math::all(bio[i].home == int3(0, 0, 0))) return 1.0f;
         float d = math::length(float3(cell - bio[i].home)) / math::max(1.0f, ts.homeRadius);
         return 1.0f + ts.homeTask * math::clamp(d - 1.0f, -1.0f, 1.0f); // Mitte 1 − homeTask, Rand 1, ab zwei Radien 1 + homeTask
+    }
+
+    bool AntDecideJob::IsHot(int3 cell, float3& cool) const
+    {
+        cool = float3::zero();
+        if (ts.fleeHeat <= 0.0f || habitat == nullptr) return false;
+        const float t = habitat->GroundTemperature(cell);
+        if (t <= ts.fleeHeat) return false;
+        const int H = Habitat::HeatCell;
+        const float3 g = float3(habitat->GroundTemperature(cell + int3(H, 0, 0)) - habitat->GroundTemperature(cell - int3(H, 0, 0)),
+                                habitat->GroundTemperature(cell + int3(0, H, 0)) - habitat->GroundTemperature(cell - int3(0, H, 0)),
+                                habitat->GroundTemperature(cell + int3(0, 0, H)) - habitat->GroundTemperature(cell - int3(0, 0, H)));
+        const float len = math::length(g);
+        if (len < 0.1f) return false; // kein spürbares Gefälle auf 2 cm
+        cool = g * (-(0.3f + 0.7f * math::saturate((t - ts.fleeHeat) / 3.0f)) / len);
+        return true;
     }
 
     /// Unter coldCluster am Ort der Ameise (Wärmefeld der Umgebung, ohne sie die alte Jahresformel)?

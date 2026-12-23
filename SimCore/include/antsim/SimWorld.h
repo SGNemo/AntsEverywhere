@@ -47,6 +47,10 @@ namespace AntSim
         long long Tick = 0;
         bool Initialized = false;
 
+        double SettledDay = 0.0; // Kolonietag, an dem sie zuletzt in ein neues Becken kam (Start, zweites Terrarium)
+        /// Unruhe in ungewohnter Umgebung: 1 gleich nach dem Einsetzen, klingt mit TaskSettings::unrestDays ab.
+        float Unrest() const;
+
         double SimulatedSeconds() const { return Tick * (double)TickSeconds; }
 
         /// Die Einstellungen gehören dem Aufrufer und müssen leben, solange die Welt läuft.
