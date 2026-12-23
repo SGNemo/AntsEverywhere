@@ -21,7 +21,7 @@ IMPORT = DEKO + "/_Import"
 TINT = {
     "rinde": ((0.42, 0.39, 0.36), (0.88, 0.82, 0.74), 0.50, 0.0),
     "zweig": ((0.55, 0.52, 0.48), (0.95, 0.90, 0.82), 0.50, 0.0),
-    "moos": ((0.36, 0.52, 0.42), (0.98, 1.08, 0.85), 0.80, 0.55),
+    "moos": ((0.28, 0.43, 0.34), (0.76, 0.92, 0.70), 0.78, 0.40),
     "laub": ((0.50, 0.45, 0.42), (1.20, 1.10, 1.00), 0.85, 0.0),
     "calathea": ((0.72, 0.80, 0.80), (1.05, 1.05, 0.95), 0.97, 0.30),
     "farn": ((0.60, 0.74, 0.70), (1.00, 1.05, 0.95), 0.85, 0.45),
@@ -182,10 +182,10 @@ return lerp(c, grau * float3(1.25, 0.86, 0.42), Welk * smoothstep(0.56, 0.78, fe
 """
 
 KORN_HLSL = r"""
-// Sandkörner und Würzelchen: Sorte aus U (Quarz, Ocker, dunkel, Erde, Faser), Helligkeit je Korn aus V, dazu je Fleck etwas
-const float3 A[5] = { float3(0.24, 0.19, 0.135), float3(0.20, 0.125, 0.078), float3(0.075, 0.065, 0.058), float3(0.090, 0.058, 0.036), float3(0.25, 0.165, 0.085) };
-const float3 B[5] = { float3(0.33, 0.29, 0.23), float3(0.26, 0.18, 0.11), float3(0.13, 0.115, 0.10), float3(0.125, 0.083, 0.052), float3(0.34, 0.25, 0.14) };
-const float R[5] = { 0.42, 0.68, 0.55, 0.92, 0.8 }, Relief[5] = { 0.35, 0.6, 0.45, 0.9, 0.25 };
+// Sandkörner, Würzelchen, Fichtennadeln: Sorte aus U (Quarz, Ocker, dunkel, Erde, Faser, Nadel), Helligkeit je Korn aus V, dazu je Fleck etwas
+const float3 A[6] = { float3(0.17, 0.135, 0.096), float3(0.12, 0.076, 0.047), float3(0.070, 0.060, 0.053), float3(0.050, 0.032, 0.020), float3(0.105, 0.066, 0.037), float3(0.040, 0.020, 0.010) };
+const float3 B[6] = { float3(0.27, 0.23, 0.175), float3(0.175, 0.118, 0.073), float3(0.12, 0.105, 0.092), float3(0.085, 0.055, 0.035), float3(0.18, 0.120, 0.067), float3(0.110, 0.058, 0.026) };
+const float R[6] = { 0.46, 0.70, 0.58, 0.92, 0.8, 0.55 }, Relief[6] = { 0.55, 0.75, 0.6, 0.9, 0.25, 0.22 };
 struct FKornRauschen
 {
 	float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
@@ -200,7 +200,7 @@ struct FKornRauschen
 			d.y * lerp(lerp(c - a, e - b, u.x), lerp(k - g, l - h, u.x), u.z), d.z * (x1 - x0));
 	}
 } k;
-int s = clamp((int)(UV.x * 4.0 + 0.5), 0, 4);
+int s = clamp((int)(UV.x * 5.0 + 0.5), 0, 5);
 float3 n = normalize(N), q = P + 100.0;
 // Flecken, Grübchen und feine Rauheit; aus der Ferne ausgeblendet, dort flimmerten sie nur
 float nah = 1.0;

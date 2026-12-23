@@ -318,14 +318,14 @@ def korn_mat():
     uv = m.n("ShaderNodeSeparateXYZ")
     m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
     farbe, rau = m.n("ShaderNodeValToRGB"), m.n("ShaderNodeValToRGB")
-    cs = ((0.285, 0.24, 0.18), (0.23, 0.152, 0.094), (0.10, 0.09, 0.078), (0.105, 0.069, 0.043), (0.29, 0.20, 0.11))
-    for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.42, 0.68, 0.55, 0.92, 0.80)])):
+    cs = ((0.22, 0.183, 0.135), (0.147, 0.097, 0.06), (0.095, 0.083, 0.072), (0.067, 0.043, 0.027), (0.142, 0.093, 0.052), (0.075, 0.039, 0.018))
+    for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.46, 0.70, 0.58, 0.92, 0.80, 0.55)])):
         m.link(uv.outputs[0], ramp.inputs[0])
         ramp.color_ramp.interpolation = "CONSTANT"
-        for _ in range(3):
+        for _ in range(4):
             ramp.color_ramp.elements.new(0.5)
         for i, e in enumerate(ramp.color_ramp.elements):
-            e.position = max(0.0, i / 4 - 0.1)
+            e.position = max(0.0, i / 5 - 0.1)
         for e, c in zip(ramp.color_ramp.elements, werte):
             e.color = (*c, 1)
     m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55)), m.b.inputs["Base Color"])
