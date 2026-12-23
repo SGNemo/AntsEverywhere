@@ -30,7 +30,8 @@ namespace AntSim
         static constexpr byte EvacQueen = 12; // die Königin zieht in die tiefe Kammer
         // kein Alarm, nur weitergezählt
         static constexpr byte Tend = 15;      // bewacht die Blattläuse am Stängel (Habitat)
-        static constexpr byte QueenCare = 16; // Königin ohne pflegende Arbeiterinnen: sammelt und putzt ihre Brut selbst (item = Brut)
+        static constexpr byte Beetle = 16;    // Marienkäfer an den Läusen: stage 0 hingehen und betasten, 1 beißen, 2 Säure spritzen
+        static constexpr byte QueenCare = 17; // Königin ohne pflegende Arbeiterinnen: sammelt und putzt ihre Brut selbst (item = Brut)
         static constexpr byte Settle = 14;    // zieht durch den Schlauch ins Zweignest (Connect.cpp)
     };
 

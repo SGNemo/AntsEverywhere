@@ -405,6 +405,62 @@ def mit_erdrand(me, rand, n, seed):
     return join(teile), slice(vorher, None)
 
 
+def koerner(seed, n, fasern):
+    """Fleck von 3 mm Breite mit n Sandkörnern und Krümelchen (0,15 bis 0,5 mm) und ein paar Würzelchen, halb in der Erde.
+    Sorten und Formen nach dem Kinofilm (Tools/IntroLab). UV: u = Sorte (0 Quarz, 1 Ocker, 2 dunkel, 3 Erde, 4 Faser) / 4,
+    v = Helligkeit; die Farben stehen im Material (M_Deko_korn)."""
+    r = np.random.default_rng(seed)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+
+    def faerben(faces, sorte):
+        h = float(r.random())
+        for f in faces:
+            for l in f.loops:
+                l[uv].uv = (sorte / 4, h)
+    for _ in range(n):
+        a, d = r.uniform(0, 2 * math.pi), 0.17 * math.sqrt(r.random())
+        g = 0.016 + 0.034 * r.random() ** 2.5
+        sorte = int(r.choice(4, p=(0.22, 0.27, 0.13, 0.38)))
+        lage = Matrix.Translation((d * math.cos(a), d * math.sin(a), 0.14 * g)) @ Matrix.Rotation(r.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(r.uniform(-0.6, 0.6), 4, "X")
+        if sorte < 3:            # gebrochenes Mineral: Hülle aus wenigen Punkten
+            q = r.normal(size=(14, 3))
+            q = q / np.linalg.norm(q, axis=1, keepdims=True) * r.uniform(0.8, 1.05, (14, 1)) * (1.25, 1.0, 0.8) * 0.5 * g
+            vs = [bm.verts.new(lage @ Vector(p)) for p in q]
+            geom = bmesh.ops.convex_hull(bm, input=vs)
+            weg = [v for v in vs if not v.link_faces]
+            faerben([f for f in geom["geom"] if isinstance(f, bmesh.types.BMFace)], sorte)
+            bmesh.ops.delete(bm, geom=weg, context="VERTS")
+        else:
+            k = klumpen(seed + r.uniform(0, 50), 1)
+            k.transform(lage @ Matrix.Scale(g, 4))
+            vor = len(bm.faces)
+            bm.from_mesh(k)
+            bm.faces.ensure_lookup_table()
+            faerben(bm.faces[vor:], sorte)
+            bpy.data.meshes.remove(k)
+    for _ in range(fasern):      # Würzelchen: dreikantige, gebogene Röhrchen
+        m = 8
+        l, w, kr, dick = 0.10 * 3.0 ** r.random(), r.uniform(0, 6.28), r.normal(0, 0.9), 0.0016 * 2.2 ** r.random()
+        p = Vector((r.uniform(-0.08, 0.08), r.uniform(-0.08, 0.08), 0))
+        bogen, ringe = 0.02 * r.random(), []
+        for j in range(m):
+            q = p + Vector((0, 0, 0.004 + bogen * math.sin(j / (m - 1) * math.pi)))
+            seite = Vector((-math.sin(w), math.cos(w), 0))
+            rad = dick * (1 - 0.5 * j / (m - 1))
+            ringe.append([bm.verts.new(q + (seite * math.cos(t) + Vector((0, 0, math.sin(t)))) * rad) for t in (0.5, 2.6, 4.7)])
+            p = p + Vector((math.cos(w), math.sin(w), 0)) * (l / m)
+            w += kr / m + r.normal(0, 0.15)
+        fs = [bm.faces.new((ringe[j][i], ringe[j + 1][i], ringe[j + 1][(i + 1) % 3], ringe[j][(i + 1) % 3])) for j in range(m - 1) for i in range(3)]
+        fs += [bm.faces.new(ringe[0]), bm.faces.new(ringe[-1][::-1])]
+        faerben(fs, 4)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("koerner")
+    bm.to_mesh(me)
+    bm.free()
+    return me
+
+
 def umriss(base, seed, amount):
     """Unrunder, leicht eckiger Umriss wie bei einem Bruchstein."""
     def f(a):
@@ -761,6 +817,9 @@ def main():
         me = klumpen(seed, 3)
         me.transform(Matrix.Translation((0, 0, 0.17)))
         save("SM_Krume_" + n, decimate(me, 160), "krume")
+
+    for n, seed, zahl, fasern in (("A", 5, 14, 0), ("B", 6, 12, 1), ("C", 7, 9, 0), ("D", 8, 7, 2)):
+        save("SM_Koerner_" + n, koerner(seed, zahl, fasern), "korn")
 
     # ---- Schalen: Natursteine mit ausgehöhlter Mulde. Maße wie Habitat::BuildDish (Rand 1 mm über dem Boden, Innenradius
     # fest); weiter außen fällt der Stein unregelmäßig unter die Erde ab

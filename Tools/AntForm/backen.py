@@ -1,0 +1,254 @@
+# -*- coding: utf-8 -*-
+"""Macht aus den Film-Ameisen (Tools/IntroLab/kino/ameise.py, Teile als npz) spieltaugliche Formen mit wenig Dreiecken.
+
+    pip install numpy scipy fast-simplification
+    python3 Tools/AntForm/backen.py ORDNER_MIT_NPZ
+
+Schreibt Private/Ants/Core/AntFormen.inl (Formen als Text, gelesen von AntMeshKit.cpp). Je Teil eine nahe Form (0) und eine
+grobe (1) für die ganze Ameise in mittlerer Entfernung. Achsen: x Seite, y oben, z vorne, cm bei Größe 1. Stab-Teile (Beine, Fühler,
+Kiefer) werden auf Länge 1 entlang +z gebracht, ihre Dicke passt zu den Stabdicken in AntPose (AP_Rod).
+Maske: R Gelenkhaut/Plattenrand, G Auge, B Haar, A Beine/Fühler/Kiefer.
+"""
+import base64
+import glob
+import os
+import sys
+
+import fast_simplification
+import numpy as np
+from scipy.spatial import cKDTree
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+ZIEL = os.path.join(HIER, "../../Unreal/AntsEverywhere/Source/AntsEverywhere/Private/Ants/Core/AntFormen.inl")
+
+# Name im Spiel: (Film-Teil, Dreiecke nah, Dreiecke grob, Länge des Films, Dicke Film / Dicke AP_Rod, Borsten nah, Flaum-Härchen nah)
+D = .0100                                           # Beindicke der Arbeiterin im Film
+TEILE = {
+    "Head":          ("KopfA", 6000, 420, None, None, 150, 420),
+    "Mesosoma":      ("BrustA", 3600, 420, None, None, 80, 380),
+    "Petiole":       ("Stiel", 500, 60, None, None, 20, 60),
+    "Gaster":        ("LeibA", 4400, 420, None, None, 170, 700),
+    "QueenHead":     ("KopfK", 6400, 0, None, None, 200, 420),
+    "QueenMesosoma": ("BrustK", 6400, 0, None, None, 200, 600),
+    "QueenGaster":   ("LeibK", 5600, 0, None, None, 330, 1000),
+    "Femur":         ("Schenkel", 280, 40, 9.0, D / .016, 14, 40),
+    "Tibia":         ("Schiene", 280, 30, 9.5, D * .82 / .011, 22, 44),
+    "Tarsus":        ("Fuss", 380, 30, 13.0, D * .62 / .011, 18, 24),
+    "Scape":         ("Schaft", 220, 30, 11.0, D * .60 / .010, 8, 40),
+    "Funiculus":     ("Geissel", 900, 40, 11.0, D * .72 / .011, 0, 100),
+    "Mandible":      ("Kiefer", 360, 24, None, None, 24, 0),
+}
+
+
+def norm(v):
+    return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-20)
+
+
+def eckennormalen(v, f):
+    x = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    n = np.zeros_like(v)
+    for k in range(3):
+        np.add.at(n, f[:, k], x)
+    return norm(n)
+
+
+def verschweissen(v, f, *attr):
+    """gleiche Punkte zusammenlegen, sonst reißt das Vereinfachen die Naht auf"""
+    _, i, inv = np.unique(np.round(v / (np.ptp(v, axis=0).max() * 1e-6)).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    f = inv.reshape(-1)[f]
+    f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+    return (v[i], f, *[a[i] for a in attr])
+
+
+def vereinfachen(q, zahl):
+    v, f, n, c = verschweissen(q["v"].astype(np.float64), q["f"].astype(np.int64), q["n"], q["c"])
+    x = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    if (x * n[f[:, 0]]).sum() < 0:
+        f = f[:, ::-1]
+    m = 1.0 / np.ptp(v, axis=0).max()               # das Werkzeug rechnet in Einfachgenauigkeit
+    w, g = (v * m).astype(np.float32), f.astype(np.int32)
+    for agg in (2, 4, 6, 8, 10):
+        if len(g) > zahl * 1.03:
+            w, g = fast_simplification.simplify(w, g, target_count=zahl, agg=agg)
+    w = w / m
+    g = g.astype(np.int64)
+    benutzt = np.unique(g)
+    neu = np.full(len(w), -1); neu[benutzt] = np.arange(len(benutzt))
+    w, g = w[benutzt], neu[g]
+    en = eckennormalen(w, g)
+    # Normale und Maske vom feinen Netz, aber nur von Punkten, die in die gleiche Richtung zeigen
+    _, i = cKDTree(v).query(w, k=12)
+    passt = (n[i] * en[:, None]).sum(-1)
+    k = np.argmax(passt > .5, axis=1)
+    j = i[np.arange(len(w)), k]
+    gut = passt.max(1) > .5
+    nn = np.where(gut[:, None], norm(n[j]), en)
+    return w, nn, g, c[j].astype(np.float64)
+
+
+KANTEN = [.335, .555, .735, .870]                   # Plattenränder wie hinterleib() im Film
+
+
+def gitter(q, ringe, spalten, nr=520, ns=220):
+    """Hinterleib: der Film hat ihn als Gitter (Ringe längs, Spalten rundum). Neue Ringe laufen genau an den gewellten Plattenrändern
+    entlang, damit die Ränder auch mit wenig Dreiecken scharf bleiben."""
+    V, N, C = (q[k][:nr * ns].reshape(nr, ns, -1).astype(np.float64) for k in "vnc")
+    A = np.arange(spalten) * (ns / spalten); w = A / ns * 2 * np.pi
+    kk = [k + .010 * np.cos(2 * w) + .014 * np.minimum(np.sin(w), 0) + .0014 * np.sin(w * 9 + i) - .0008 * np.sin(w * 23) for i, k in enumerate(KANTEN)]
+    rand = [-.016, -.0060, -.0018, -.0004, .0004, .0035, .012] if ringe > 20 else []
+    basis = .5 - .5 * np.cos(np.pi * np.linspace(.03, .985, ringe))
+    alle = sorted([t for t in basis if not rand or min(abs(t - k) for k in KANTEN) > .020] + [k + r for k in KANTEN for r in rand])
+    st = np.array([0.0] + KANTEN + [1.0]); ver = np.stack([0 * w] + [a - k for a, k in zip(kk, KANTEN)] + [0 * w])
+    T = np.array([t + np.array([np.interp(t, st, ver[:, j]) for j in range(spalten)]) for t in alle])
+    I = np.arccos(1 - 2 * np.clip(T, 0, 1)) / np.pi * (nr - 1)
+    i0 = np.clip(I.astype(int), 0, nr - 2); fr = (I - i0)[..., None]
+    j0 = A.astype(int) % ns; fj = (A - A.astype(int))[None, :, None]
+
+    def lies(X):
+        a = X[i0, j0] * (1 - fr) + X[i0 + 1, j0] * fr
+        b_ = X[i0, (j0 + 1) % ns] * (1 - fr) + X[i0 + 1, (j0 + 1) % ns] * fr
+        return (a * (1 - fj) + b_ * fj).reshape(-1, X.shape[-1])
+    v, n, c = lies(V), norm(lies(N)), lies(C)
+    a, b = len(alle), spalten
+    x, y = np.meshgrid(np.arange(a - 1), np.arange(b), indexing="ij")
+    p, z = (x * b + y).ravel(), (x * b + (y + 1) % b).ravel()
+    v = np.concatenate([v, V[0].mean(0)[None], V[-1].mean(0)[None]]); n = np.concatenate([n, [[0, 0, 1.0]], [[0, 0, -1.0]]]); c = np.concatenate([c, [c[0]], [c[-1]]])
+    f = np.concatenate([np.stack([p, z, z + b], -1), np.stack([p, z + b, p + b], -1)] + [[[a * b + e, r * b + j, r * b + (j + 1) % b] for j in range(b)] for e, r in ((0, 0), (1, a - 1))])
+    k = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    um = (k * n[f].sum(1)).sum(1) < 0
+    f[um] = f[um][:, ::-1]
+    return v, n, f, c
+
+
+def stange(q, ringe, seiten, lang):
+    """grober Stab: Röhre um die Mittellinie des Film-Teils"""
+    v, c = q["v"].astype(np.float64), q["c"].astype(np.float64)
+    z = np.linspace(0, lang, ringe); h = lang / (ringe - 1) * .5
+    mitte, rad = np.zeros((ringe, 2)), np.zeros(ringe)
+    for i, x in enumerate(z):
+        m = np.abs(v[:, 2] - x) < max(h * .35, lang * .02)
+        p = v[m][:, :2] if m.any() else np.zeros((1, 2))
+        lo, hi = np.percentile(p, 5, axis=0), np.percentile(p, 95, axis=0)
+        mitte[i] = (lo + hi) / 2; rad[i] = max((hi - lo).mean() / 2, .12)
+    a = np.arange(seiten) * 2 * np.pi / seiten; k = np.stack([np.cos(a), np.sin(a)], 1)
+    P = np.concatenate([(mitte[:, None] + rad[:, None, None] * k).reshape(-1, 2), np.repeat(z, seiten)[:, None]], 1)
+    n = np.tile(np.concatenate([k, 0 * k[:, :1]], 1), (ringe, 1))
+    f = []
+    for i in range(ringe - 1):
+        for j in range(seiten):
+            l = (j + 1) % seiten; o = i * seiten
+            f += [(o + j, o + l, o + seiten + l), (o + j, o + seiten + l, o + seiten + j)]
+    return P, n, np.array(f), np.tile([0, 0, 0, 1.0], (len(P), 1))
+
+
+class Form:
+    def __init__(s):
+        s.v, s.n, s.c, s.f, s.z = [], [], [], [], 0
+
+    def add(s, v, n, c, f):
+        s.v.append(v); s.n.append(n); s.c.append(np.broadcast_to(c, (len(v), 4))); s.f.append(np.asarray(f) + s.z); s.z += len(v)
+
+    def alles(s):
+        return np.concatenate(s.v), np.concatenate(s.n), np.concatenate(s.c), np.concatenate(s.f)
+
+
+def haare(form, q, borstenzahl, flaum, stab, saat):
+    """abstehende Borsten als dreiseitige Spitzen (9 Dreiecke), anliegender Flaum als einzelne schmale Dreiecke"""
+    h, w = q["h"].astype(np.float64), q["w"].astype(np.float64)
+    if not len(h):
+        return
+    grenze = .013 if stab else .0002
+    borste = w[:, 0] > grenze if stab != "kiefer" else np.ones(len(h), bool)
+    HAAR = (0, 0, 1, 0)
+    borsten = np.flatnonzero(borste)
+    borsten = np.random.default_rng(saat + 100).permutation(borsten)[:borstenzahl]
+    for p, d in zip(h[borsten], w[borsten]):
+        r0, r1, sp = p[0], p[2], p[4]
+        t = norm(r1 - r0); a = norm(np.cross(t, [.31, .77, .55])); b = np.cross(t, a)
+        e = [a * np.cos(k * 2.0944) + b * np.sin(k * 2.0944) for k in range(3)]
+        v = np.array([r0 + x * d[0] * 1.15 for x in e] + [r1 + x * d[0] * .85 for x in e] + [sp])
+        n = np.array(e + e + [t])
+        f = []
+        for k in range(3):
+            l = (k + 1) % 3
+            f += [(k, l, 3 + l), (k, 3 + l, 3 + k), (3 + k, 3 + l, 6)]
+        form.add(v, n, HAAR, f)
+    rest = np.flatnonzero(~borste)
+    rest = np.random.default_rng(saat).permutation(rest)[:flaum]
+    if len(rest):
+        baum = cKDTree(q["v"]); _, i = baum.query(h[rest, 0]); nn = norm(q["n"][i].astype(np.float64))
+        for p, d, n in zip(h[rest], w[rest], nn):
+            t = p[4] - p[0]; s = norm(np.cross(n, t)) * d[0] * 1.7
+            v = np.array([p[1] * .5 + p[0] * .5 - s, p[1] * .5 + p[0] * .5 + s, p[4]])
+            nz = np.cross(v[1] - v[0], v[2] - v[0])
+            f = [(0, 1, 2)] if nz @ n > 0 else [(0, 2, 1)]
+            if stab:
+                f.append(f[0][::-1])                # an Beinen sieht man den Flaum auch von der Seite
+            form.add(v, np.array([n, n, n]), HAAR, f)
+
+
+def oktaeder(n):
+    n = np.nan_to_num(n, nan=0.0); n = np.where(np.abs(n).sum(-1, keepdims=True) < 1e-6, [0.0, 1.0, 0.0], n)
+    n = n / np.abs(n).sum(-1, keepdims=True)
+    x, y, z = n.T
+    u, w = np.where(z < 0, (1 - np.abs(y)) * np.where(x >= 0, 1, -1), x), np.where(z < 0, (1 - np.abs(x)) * np.where(y >= 0, 1, -1), y)
+    return np.clip(np.round((np.stack([u, w], -1) * .5 + .5) * 255), 0, 255).astype(np.uint8)
+
+
+def main(ordner):
+    teile, daten = [], bytearray()
+    for name, (film, nah, grob, lang, dicke, borsten, flaum) in TEILE.items():
+        q = dict(np.load(sorted(glob.glob(os.path.join(ordner, film + "_*.npz")))[-1]))
+        stab = "kiefer" if film == "Kiefer" else lang is not None
+        if film == "KopfA":                         # Auge füllt den Augenrand
+            q["v"] = q["v"].copy()
+            for sd in (-1, 1):
+                m = (q["c"][:, 1] > .5) & (q["v"][:, 0] * sd > 0)
+                z = q["v"][m].mean(0); q["v"][m] = z + (q["v"][m] - z) * [1.05, 1.22, 1.25]
+        for stufe, zahl in ((0, nah), (1, grob)):
+            if not zahl:
+                continue
+            F = Form()
+            if film.startswith("Leib"):
+                v, n, f, c = gitter(q, 13, 14) if stufe else gitter(q, 30, zahl // 100)
+            elif stufe and lang:
+                v, n, f, c = stange(q, zahl // 10, 5, lang)
+            else:
+                v, n, f, c = vereinfachen(q, zahl)
+            # Film-Maske -> Spiel: Punktaugen (B) sind Augen, B gehört im Spiel den Haaren
+            c = np.stack([c[:, 0], np.maximum(c[:, 1], c[:, 2]), 0 * c[:, 0], c[:, 3]], -1)
+            F.add(v, n, c, f)
+            if stufe == 0:
+                haare(F, q, borsten, flaum, stab, len(teile))
+            v, n, c, f = F.alles()
+            if lang:
+                g = np.array([dicke, dicke, 1 / lang])
+                v = v * g; n = norm(n / g)
+            assert len(v) < 65536
+            lo, hi = v.min(0), v.max(0); sp = np.maximum(hi - lo, 1e-9)
+            p = np.round((v - lo) / sp * 65535).astype("<u2")
+            r = np.zeros(len(v), dtype=[("p", "<u2", 3), ("n", "u1", 2), ("c", "u1", 4)])
+            r["p"], r["n"], r["c"] = p, oktaeder(n), np.clip(np.round(c * 255), 0, 255)
+            teile.append((name, stufe, len(v), len(f), len(daten), lo, sp))
+            daten += r.tobytes() + f.astype("<u2").tobytes()
+            print("%-14s %d  %5d Dreiecke (%d Haut)  %5d Ecken" % (name, stufe, len(f), zahl, len(v)))
+    text = base64.b64encode(bytes(daten)).decode()
+    Z = 4000
+    with open(ZIEL, "w", encoding="utf-8", newline="\n") as o:
+        o.write("// Erzeugt von Tools/AntForm/backen.py aus den Film-Ameisen (Tools/IntroLab/kino/ameise.py). Nicht von Hand ändern.\n")
+        o.write("// Je Ecke 12 Byte: Lage 3 × 16 Bit, Normale (Oktaeder) 2 × 8 Bit, Maske RGBA 4 × 8 Bit; danach je Dreieck 3 × 16 Bit.\n")
+        o.write("struct AF_Teil { Part part; int stufe; int ecken; int dreiecke; int ab; float lo[3]; float sp[3]; };\n")
+        o.write("static const int AF_Bytes = %d;\n" % len(daten))
+        o.write("static const AF_Teil AF_Teile[] = {\n")
+        for n, st, a, b, ab, lo, sp in teile:
+            o.write("    { Part::%s, %d, %d, %d, %d, { %s }, { %s } },\n" % ("MandibleR" if n == "Mandible" else n, st, a, b, ab,
+                    ", ".join("%.7ff" % x for x in lo), ", ".join("%.7ff" % x for x in sp)))
+        o.write("};\nstatic const char* const AF_Text[] = {\n")
+        for i in range(0, len(text), Z):
+            o.write('"%s",\n' % text[i:i + Z])
+        o.write("};\n")
+    print("%d Teile, %.0f KB Daten, %.0f KB Datei" % (len(teile), len(daten) / 1024, os.path.getsize(ZIEL) / 1024))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

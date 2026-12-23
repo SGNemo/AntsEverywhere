@@ -15,7 +15,7 @@ namespace AntSim
         if (order != nullptr)
             switch (order->kind)
             {
-                case OrderKind::Tend: return Task::Aphids;
+                case OrderKind::Tend: case OrderKind::Beetle: return Task::Aphids;
                 case OrderKind::WasteCarry: return Task::Haul;
                 case OrderKind::Guard: return Task::Guard;
                 case OrderKind::BroodClean:
