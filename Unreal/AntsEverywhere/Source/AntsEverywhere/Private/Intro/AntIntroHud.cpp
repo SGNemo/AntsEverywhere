@@ -90,6 +90,7 @@ public:
 				+ SVerticalBox::Slot().AutoHeight()[Choice(AE_TEXT("Königin im Reagenzglas", "Queen in a test tube"), AE_TEXT("Schnellstart: Die Königin sitzt schon im Glas. Nach etwa sechs Wochen (im Zeitraffer unter einer Minute) kommen ihre ersten Arbeiterinnen.", "Quick start: the queen is already in the tube. Her first workers arrive after about six weeks (less than a minute in time lapse)."), [this] { if (I()) I()->StartTube(); })]
 				+ SVerticalBox::Slot().AutoHeight()[Choice(AE_TEXT("Kleine Kolonie im Terrarium", "Small colony in the terrarium"), AE_TEXT("Sofort loslegen: Die Kolonie hat ihren ersten Winter schon hinter sich.", "Start right away: the colony has already survived its first winter."), [this] { if (I()) I()->StartColony(); })]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 6, 0, 0))[Small(AE_TEXT("Zurück zum laufenden Terrarium", "Back to the running terrarium"), [this] { if (I()) I()->Close(); }, nullptr, [this] { return I() && I()->CanReturn(); })]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(FMargin(0, 6, 0, 0))[Small(AE_TEXT("Einstellungen (O)", "Settings (O)"), [this] { if (PC.IsValid()) PC->bShowSettings = true; }, nullptr, nullptr)]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 14, 0, 0))
 				[
 					// Text neben dem Kästchen statt darin: nur so bricht er an der Kastenbreite um
@@ -187,7 +188,7 @@ public:
 				[Text([] { return FString(AE_STR("Einen Moment …", "One moment …")); }, 13, 0.45f, false, false)]
 			]
 
-			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).Visibility_Lambda(When(EAntIntroPhase::Menu))[Menu()]]
+			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).Visibility_Lambda([this] { return Phase() == EAntIntroPhase::Menu && !PC->bShowSettings ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })[Menu()]]
 			+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(0, 0, 0, 26))[SNew(SBox).Visibility_Lambda(When(EAntIntroPhase::Tube))[TubePanel()]]
 		];
 	}

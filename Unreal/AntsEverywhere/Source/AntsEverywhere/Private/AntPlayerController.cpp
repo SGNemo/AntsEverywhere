@@ -5,6 +5,8 @@
 #include "AntHabitatComponent.h"
 #include "AntIntro.h"
 #include "Intro/AntIntroHud.h"
+#include "AntUserSettings.h"
+#include "Menu/AntSettingsMenu.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Engine/GameViewportClient.h"
@@ -110,6 +112,7 @@ public:
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight()[Button(AE_TEXT("Bedienfeld ein-/ausklappen (Tab)", "Show/hide panel (Tab)"), [this] { PC->bCollapsed = !PC->bCollapsed; })]
+					+ SVerticalBox::Slot().AutoHeight()[Button(AE_TEXT("Einstellungen (O)", "Settings (O)"), [this] { PC->bShowSettings = true; })]
 					+ SVerticalBox::Slot().FillHeight(1.f) // höchstens bis zum Bildrand, der Rest scrollt
 					[
 						SNew(SBox).Visibility_Lambda([this] { return PC.IsValid() && PC->bCollapsed ? EVisibility::Collapsed : EVisibility::Visible; })
@@ -283,10 +286,10 @@ public:
 								[Label([] { return FString(AntLang::Pick(TEXT(
 									"Linke Maustaste ziehen: drehen\nRechte Maustaste ziehen: verschieben\nMausrad: näher/weiter\n"
 									"1-4: Seiten, 5: von oben, Pfeile: weiterdrehen\nLeertaste: Pause, +/-: Zeitraffer\nT: erstes, zweites oder beide Terrarien zeigen\n"
-									"P: Duftspuren, X: Röntgen, R: Ansicht zurücksetzen, Tab: Bedienfeld\nEsc: Beenden (im Editor)"), TEXT(
+									"P: Duftspuren, X: Röntgen, R: Ansicht zurücksetzen, Tab: Bedienfeld, O: Einstellungen\nEsc: Beenden (im Editor)"), TEXT(
 									"Drag with left mouse button: rotate\nDrag with right mouse button: pan\nMouse wheel: zoom\n"
 									"1-4: sides, 5: from above, arrow keys: keep turning\nSpace: pause, +/-: time lapse\nT: show first, second or both terrariums\n"
-									"P: scent trails, X: X-ray, R: reset view, Tab: panel\nEsc: quit (in the editor)"))); })]
+									"P: scent trails, X: X-ray, R: reset view, Tab: panel, O: settings\nEsc: quit (in the editor)"))); })]
 							]
 						]
 					]
@@ -403,6 +406,7 @@ void AAntPlayerController::BeginPlay()
 	Mode.SetHideCursorDuringCapture(false);
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(Mode);
+	if (UAntUserSettings* S = UAntUserSettings::Get()) S->ApplyAtStart(GetWorld());
 
 	if (AAntTerrarium* T = Terrarium()) AntCountSetting = T->AntCount;
 	ResetCamera();
@@ -415,12 +419,18 @@ void AAntPlayerController::BeginPlay()
 		IntroActor = AAntIntro::Get(GetWorld());
 		IntroHud = MakeAntIntroHud(this);
 		GEngine->GameViewport->AddViewportWidgetContent(IntroHud.ToSharedRef(), 20);
+		SettingsMenu = MakeAntSettingsMenu(this);
+		GEngine->GameViewport->AddViewportWidgetContent(SettingsMenu.ToSharedRef(), 30);
 		if (IntroActor.IsValid() && !FParse::Param(FCommandLine::Get(), TEXT("OhneMenue"))) IntroActor->OpenMenu();
 	}
 }
 
 void AAntPlayerController::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (UAntUserSettings* S = UAntUserSettings::Get()) S->RestoreEditor();
+	if (SettingsMenu.IsValid() && GEngine && GEngine->GameViewport)
+		GEngine->GameViewport->RemoveViewportWidgetContent(SettingsMenu.ToSharedRef());
+	SettingsMenu.Reset();
 	if (Hud.IsValid() && GEngine && GEngine->GameViewport)
 		GEngine->GameViewport->RemoveViewportWidgetContent(Hud.ToSharedRef());
 	Hud.Reset();
@@ -469,6 +479,16 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	AAntIntro* In = Intro();
 	const bool bIntro = In && In->IsActive();
 	if (Hud.IsValid()) Hud->SetVisibility(bIntro ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible);
+	// Einstellungen: O öffnet und schließt, nur nicht mitten im Film; solange sie offen sind, ruht die übrige Bedienung
+	const bool bFilm = bIntro && In->Phase() != EAntIntroPhase::Menu && In->Phase() != EAntIntroPhase::Tube;
+	if (bFilm) bShowSettings = false;
+	else if (WasInputKeyJustPressed(EKeys::O)) bShowSettings = !bShowSettings;
+	else if (bShowSettings && WasInputKeyJustPressed(EKeys::Escape)) bShowSettings = false;
+	if (bShowSettings)
+	{
+		bLeftWasDown = false;
+		return;
+	}
 	if (bIntro)
 	{
 		IntroInput(*In);
