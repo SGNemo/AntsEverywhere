@@ -1754,6 +1754,18 @@ namespace AntVis
         }
     }
 
+    void FadeWings(PoseFrame& f, float3 cam, float focusCm, float blurFar)
+    {
+        if (blurFar <= 0.0f || focusCm <= 0.0f) return;
+        for (const Part p : { Part::Wings, Part::FlyWing })
+            for (Inst& i : f.list[(int)p])
+            {
+                const float d = m::max(m::distance(i.pos - i.fwd * (0.5f * i.scale.z), cam), 0.1f);
+                const float blur = blurFar * std::fabs(d - focusCm) / d;
+                i.data.y = m::max(i.data.y, 0.8f * m::saturate((blur - 0.002f) / 0.013f)); // ab rund 4 Bildpunkten in Full HD
+            }
+    }
+
     void ShareBrood(const PoseFrame& f, AntSim::SimWorld& w)
     {
         const size_t n = (size_t)w.Ants.BroodItems.Length();

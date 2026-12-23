@@ -69,14 +69,14 @@ try {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;\nvLp = vec3(-position.z, position.x, position.y);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
           varying vec4 vMask; varying vec4 vData; varying vec3 vLp;
-          vec3 aeWing(out float Opac, out float Rau, out float Spec, out vec3 Glow) {
+          vec3 aeWing(vec3 WP, vec3 NW, out float Opac, out float Rau, out float Spec, out vec3 Glow) {
             float VR = vMask.r, D0 = vData.x, D1 = vData.y, X = 0.0; vec3 outC = vec3(0.0);
             vec2 U = vec2(clamp((0.07 - vLp.y) / 0.32, 0.0, 1.0), -vLp.x); // die Vorschau hat keine UV: aus der Lage geschätzt
             ${hlsl.wing}
             return outC;
           }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          { float op, ra, sp; vec3 gl; diffuseColor.rgb = aeWing(op, ra, sp, gl); diffuseColor.a = op; }`);
+          { float op, ra, sp; vec3 gl; diffuseColor.rgb = aeWing(-vViewPosition, normalize(vNormal), op, ra, sp, gl); diffuseColor.a = op; }`);
     };
     return mat;
   }
