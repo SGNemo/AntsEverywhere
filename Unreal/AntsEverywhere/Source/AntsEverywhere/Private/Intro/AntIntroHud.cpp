@@ -123,7 +123,13 @@ public:
 				+ SVerticalBox::Slot().AutoHeight()[Choice(AE_TEXT("Königin im Reagenzglas", "Queen in a test tube"), AE_TEXT("Schnellstart: Die Königin sitzt schon im Glas. Nach etwa sechs Wochen (im Zeitraffer unter einer Minute) kommen ihre ersten Arbeiterinnen.", "Quick start: the queen is already in the tube. Her first workers arrive after about six weeks (less than a minute in time lapse)."), [this] { if (I()) I()->StartTube(); })]
 				+ SVerticalBox::Slot().AutoHeight()[Choice(AE_TEXT("Kleine Kolonie im Terrarium", "Small colony in the terrarium"), AE_TEXT("Sofort loslegen: Die Kolonie hat ihren ersten Winter schon hinter sich.", "Start right away: the colony has already survived its first winter."), [this] { if (I()) I()->StartColony(); })]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 6, 0, 0))[Small(AE_TEXT("Zurück zum laufenden Terrarium", "Back to the running terrarium"), [this] { if (I()) I()->Close(); }, nullptr, [this] { return I() && I()->CanReturn(); })]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(FMargin(0, 6, 0, 0))[Small(AE_TEXT("Einstellungen (O)", "Settings (O)"), [this] { if (PC.IsValid()) PC->bShowSettings = true; }, nullptr, nullptr)]
+				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 6, 0, 0))
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Einstellungen (O)", "Settings (O)"), [this] { if (PC.IsValid()) PC->bShowSettings = true; }, nullptr, nullptr)]
+					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Spiel beenden", "Quit game"), [this] { if (PC.IsValid()) PC->QuitGame(); }, nullptr, nullptr)]
+					+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Right).VAlign(VAlign_Center)[Text([] { return AE_FMT("Version %s", "Version %s", *AAntPlayerController::GameVersion()); }, 9, 0.5f, false, false)]
+				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 14, 0, 0))
 				[
 					// Text neben dem Kästchen statt darin: nur so bricht er an der Kastenbreite um
