@@ -575,18 +575,46 @@ namespace AntVis
         for (int s = 0; s < segs; s++) md.Tri(c, s0 + (s + 1) % segs, s0 + s);
     }
 
+    /// Getragener Krümel: ein Klümpchen feuchter Erde aus vielen Körnern. Strahl aus der Mitte bis zur äußersten Kornkugel, mit
+    /// weichen Übergängen und Kittmasse dazwischen. Maske R = Farbe des Korns 0..1, G = Fuge zwischen Körnern.
     static void MK_GrainShape(MeshData& md, int detail)
     {
-        AntSim::SandVisuals::MeshData cr = AntSim::SandVisuals::Crumb(3, detail == 0 ? 20 : 8);
-        uint32_t base = (uint32_t)md.pos.size();
-        for (int i = 0; i < cr.VertexCount(); i++)
+        constexpr int Count = 26;
+        float4 ball[Count]; float tone[Count];
+        for (int k = 0; k < Count; k++)
         {
-            float3 p(cr.positions[i * 3], cr.positions[i * 3 + 1], cr.positions[i * 3 + 2]);
-            float2 t = cr.uvs.size() >= (size_t)(i * 2 + 2) ? float2(cr.uvs[i * 2], cr.uvs[i * 2 + 1]) : float2(0, 0);
-            md.Add(p, t, MK_Mask(0, 0, 0, 0));
+            auto U = [&](int n) { const float v = std::sin(k * 78.233f + n * 37.719f + 1.7f) * 43758.547f; return v - std::floor(v); };
+            // gleichmäßig verteilte Richtungen (goldener Winkel), leicht verschoben; dicke und feine Körner gemischt
+            const float y = 1.0f - 2.0f * (k + 0.5f) / Count, a = k * 2.39996f + 0.9f * (U(1) - 0.5f), q = std::sqrt(1.0f - y * y);
+            const float r = 0.075f + 0.11f * U(2) * U(2) + 0.03f * U(3), out = 0.40f - r * (0.75f + 0.35f * U(4)) + 0.05f * (U(5) - 0.5f);
+            ball[k] = float4(q * std::cos(a) * out * 1.06f, y * out * 0.86f, q * std::sin(a) * out, r);
+            tone[k] = U(6);
         }
-        for (size_t k = 0; k + 2 < cr.triangles.size(); k += 3)
-            md.Tri(base + (uint32_t)cr.triangles[k], base + (uint32_t)cr.triangles[k + 1], base + (uint32_t)cr.triangles[k + 2]);
+        auto dirOf = [](float t, float a)
+        {
+            const float z = -1.0f + 2.0f * t, q = std::sqrt(m::max(0.0f, 1.0f - z * z));
+            return float3(q * std::cos(a), q * std::sin(a), z);
+        };
+        auto ray = [&](float3 d, float& shade, float& gap)
+        {
+            float best = 0.265f + 0.018f * std::sin(d.x * 7.0f + 1.0f) * std::sin(d.y * 6.0f + d.z * 8.0f), next = 0.0f; // Kittmasse
+            shade = 0.35f;
+            for (int k = 0; k < Count; k++)
+            {
+                const float3 c(ball[k].x, ball[k].y, ball[k].z);
+                const float along = m::dot(c, d), off = ball[k].w * ball[k].w - (m::lengthsq(c) - along * along);
+                if (off <= 0.0f) continue;
+                const float r = along + std::sqrt(off);
+                if (r > best) { next = best; best = r; shade = tone[k]; }
+                else next = m::max(next, r);
+            }
+            const float e = m::saturate(1.0f - (best - next) / 0.035f);
+            gap = e * e;
+            return best - 0.008f * gap;
+        };
+        MK_Grid(md, detail == 0 ? 36 : 10, detail == 0 ? 48 : 14,
+            [&](float t, float a) { float x, y; const float3 d = dirOf(t, a); return d * ray(d, x, y); },
+            [&](float t, float a, float3) { float x, y; ray(dirOf(t, a), x, y); return MK_Mask(x, y, 0, 0); });
     }
 
     // ------------------------------------------------------------------ Umgebung: Läuse, Beute, Kot, Schimmel, Flügel

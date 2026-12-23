@@ -150,7 +150,7 @@ def haut_mat(k):
     # Relief: Adern stehen vor, Haut wellt sich, darauf tausende Härchen
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, .38, 1); m.l(tc, mp.inputs[0])
     haerchen = m.noise(mp.outputs[0], 420, 2, .6)
-    b1 = m.n("ShaderNodeBump"); b1.inputs["Strength"].default_value = .55; b1.inputs["Distance"].default_value = .012; m.l(hoehe, b1.inputs["Height"])
+    b1 = m.n("ShaderNodeBump"); b1.inputs["Strength"].default_value = .20; b1.inputs["Distance"].default_value = .012; m.l(hoehe, b1.inputs["Height"])
     b2 = m.n("ShaderNodeBump"); b2.inputs["Strength"].default_value = .22; b2.inputs["Distance"].default_value = .0012; m.l(haerchen, b2.inputs["Height"]); m.l(b1.outputs[0], b2.inputs["Normal"])
     # Haut
     klar = m.n("ShaderNodeBsdfTransparent"); klar.inputs[0].default_value = (.90, .85, .765, 1)
@@ -168,9 +168,9 @@ def haut_mat(k):
     gl = m.n("ShaderNodeBsdfAnisotropic"); m.l(m.mix(.34, (.92, .90, .86), schiller), gl.inputs["Color"]); gl.inputs["Roughness"].default_value = .24; m.l(b2.outputs[0], gl.inputs["Normal"])
     b = m.n("ShaderNodeMixShader"); m.l(m.math("ADD", .045, m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 2.5), .30), clamp=True), b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2])
     # Adern: durchscheinendes Chitin
-    vf = m.mix(dunkel, (.22, .100, .030), (.030, .019, .0085))
-    m.l(vf, m.b.inputs["Base Color"]); m.b.inputs["Roughness"].default_value = .50; m.b.inputs["Specular IOR Level"].default_value = .08; m.l(b1.outputs[0], m.b.inputs["Normal"])
-    vt = m.n("ShaderNodeBsdfTranslucent"); m.l(m.mix(dunkel, (.24, .095, .024), (.05, .022, .008)), vt.inputs[0])
+    vf = m.mix(dunkel, (.034, .016, .0065), (.012, .007, .0035))
+    m.l(vf, m.b.inputs["Base Color"]); m.b.inputs["Roughness"].default_value = .60; m.b.inputs["Specular IOR Level"].default_value = .03; m.l(b1.outputs[0], m.b.inputs["Normal"])
+    vt = m.n("ShaderNodeBsdfTranslucent"); m.l(m.mix(dunkel, (.050, .019, .006), (.016, .007, .003)), vt.inputs[0])
     v = m.n("ShaderNodeMixShader"); v.inputs[0].default_value = .45; m.l(m.b.outputs[0], v.inputs[1]); m.l(vt.outputs[0], v.inputs[2])
     e = m.n("ShaderNodeMixShader"); m.l(m.math("MULTIPLY", ader, .94), e.inputs[0]); m.l(b.outputs[0], e.inputs[1]); m.l(v.outputs[0], e.inputs[2]); m.l(e.outputs[0], m.out.inputs[0])
     return m.m

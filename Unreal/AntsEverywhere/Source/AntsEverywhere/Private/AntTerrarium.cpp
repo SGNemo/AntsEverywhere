@@ -387,7 +387,7 @@ void AAntTerrarium::ShowSimulation()
 	FAntSimState& S = *Sim;
 	S.bInitialized = true;
 	AutoSaveClock = 0.0;
-	bSaveFailed = false;
+	bSaveFailed = bSaveNow = false;
 	TickAccumulator = 0.0;
 	LastCutSide = LastCutDepth = -1;
 
@@ -397,7 +397,6 @@ void AAntTerrarium::ShowSimulation()
 	// Körper einmal anlegen (sonst hätte das erste Bild noch keine; danach bewegt LaunchSim sie im Hintergrund)
 	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
 	LastBodyMs = 0.0;
-	if (UAntSound* Sound = UAntSound::Get()) Sound->SimChanged();
 	RebuildAllChunks(); // erstes Bild: alle Chunks sofort bauen (parallel)
 	CacheTexts();
 	TextTimer = 0.f;
@@ -445,7 +444,6 @@ bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
 	RebuildAllChunks();
 	PheromoneFrame = 0;
-	if (UAntSound* Sound = UAntSound::Get()) Sound->SimChanged();
 	UAntSound::Action(TEXT("anstecken"));
 	CacheTexts();
 	OutMessage = AE_STR("Zweites Terrarium angesteckt. Die Ameisen entdecken den Schlauch nach und nach.", "Second terrarium connected. The ants will gradually discover the tube.");
@@ -536,11 +534,7 @@ void AAntTerrarium::ApplyMaterials()
 	}
 
 	// Farben wie im Unity-Prototyp/Bildtest (linear)
-	// Ameisen-Materialien setzt UAntCreaturesComponent selbst (M_AmeisePanzer usw., Rückfall M_Ameise/M_Brut/M_Honig/M_Korn)
-	if (Creatures)
-	{
-		if (!Creatures->GrainMaterial) Creatures->GrainMaterial = GrainMaterial ? GrainMaterial.Get() : SandMaterial.Get();
-	}
+	// Ameisen-Materialien setzt UAntCreaturesComponent selbst (M_AmeisePanzer usw., getragene Krümel M_AmeiseKruemel, Rückfall M_Ameise/M_Brut/M_Honig/M_Korn)
 	TrailMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.1f, 0.35f, 1.f), true));
 	DigMarks->SetMaterial(0, Colored(nullptr, FLinearColor(1.f, 0.45f, 0.05f), true));
 	FoodMarks->SetMaterial(0, Colored(nullptr, FLinearColor(0.15f, 0.9f, 0.2f), true));
@@ -646,17 +640,17 @@ void AAntTerrarium::BuildStaticParts()
 			GlassPanes.Add(Box(Name, float3(px, TubeY, (z1 + d / 2) / 2), float3(glass, 2 * Hole, d / 2 - z1), GlassMaterial, false));
 		}
 	};
+	auto NewMesh = [this](const TCHAR* Name, bool bShadow) {
+		UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), Name), RF_Transient);
+		C->SetupAttachment(Root);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(bShadow);
+		C->RegisterComponent();
+		return C;
+	};
 	// Runder Glaszylinder mit Achse bei Sim x = cx (eigenes Mesh, siehe AntRoundGlass.cpp)
 	auto Cylinder = [&](float cx, int32 Open)
 	{
-		auto NewMesh = [this](const TCHAR* Name, bool bShadow) {
-			UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), Name), RF_Transient);
-			C->SetupAttachment(Root);
-			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetCastShadow(bShadow);
-			C->RegisterComponent();
-			return C;
-		};
 		FAntRoundGlass R;
 		R.Center = FVector2D(0.f, cx); // Unreal (X, Y) = Sim (z, x)
 		R.Radius = g.roundR * g.cell;
@@ -702,19 +696,11 @@ void AAntTerrarium::BuildStaticParts()
 			GlassPanes.Add(Tube);
 		}
 		// Anstecker: je ein Ring außen an beiden Scheiben, dazu zwei schmale Klemmringe auf dem Schlauch
-		constexpr int32 Segments = 20;
 		auto Ring = [&](float x, float Width, float Inner, float Outer)
 		{
-			const float Mid = (Inner + Outer) * 0.5f, Seg = 2.f * PI * Outer / Segments * 1.08f;
-			for (int32 k = 0; k < Segments; k++)
-			{
-				const float A = 2.f * PI * k / Segments;
-				UStaticMeshComponent* C = Box(TEXT("Anstecker"), float3(x, TubeY + FMath::Sin(A) * Mid, TubeZ + FMath::Cos(A) * Mid), float3(1, 1, 1), Frame, true);
-				// Unreal: X = Sim z, Z = Sim y; Drehung um Unreal Y, lokale X-Achse zeigt nach außen
-				C->SetRelativeRotation(FRotationMatrix::MakeFromXY(FVector(FMath::Cos(A), 0, FMath::Sin(A)), FVector(0, 1, 0)).Rotator());
-				C->SetRelativeScale3D(FVector(Outer - Inner, Width, Seg) / BasicSize);
-				Boxes.Add(C);
-			}
+			UProceduralMeshComponent* C = NewMesh(TEXT("Anstecker"), true);
+			FAntRoundGlass::BuildRing(C, SimSpace::ToUE(float3(x, TubeY, TubeZ)), Width, Inner, Outer, Frame);
+			RoundBases.Add(C); // bleibt wie der Boden auch im Röntgen sichtbar
 		};
 		// An der Wölbung reicht der große Ring etwas tiefer, sonst bliebe seitlich ein Spalt zum Glas
 		const float Sink = bRound ? 0.16f : 0.f;
@@ -846,7 +832,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	CSV_CUSTOM_STAT(AntsEverywhere, CreaturesMs, Perf.CreaturesMs, ECsvCustomStatOp::Set);
 
 	// Ton: hört der Simulation zu, solange sie steht
-	if (UAntSound* Sound = UAntSound::Get()) Sound->Observe(S.World, *this, DeltaSeconds);
+	if (UAntSound* Sound = UAntSound::Get()) Sound->Observe(S.World, DeltaSeconds);
 
 	// Nächsten Durchlauf starten: rechnet, während der Rest des Bildes läuft
 	LaunchSim(DeltaSeconds);
@@ -872,10 +858,12 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 	FAntSimState* St = Sim;
 	// Automatisch speichern: Dieser Durchlauf kopiert die Kolonie, statt zu rechnen; die Ticks holt der nächste nach
 	AutoSaveClock += DeltaSeconds;
-	if (bKeepColony && AutoSaveClock >= AutoSaveSeconds && !WriteJob)
+	if (bKeepColony && (bSaveNow || AutoSaveClock >= AutoSaveSeconds) && !WriteJob)
 	{
 		AutoSaveClock = 0.0;
-		if (St->World.SimulatedSeconds() != SavedSimSeconds)
+		const bool bChanged = bSaveNow || St->World.SimulatedSeconds() != SavedSimSeconds;
+		bSaveNow = false;
+		if (bChanged)
 		{
 			CaptureJob = NewSaveJob();
 			TickAccumulator += Want;
@@ -1136,6 +1124,7 @@ void AAntTerrarium::FinishSave()
 		{
 			SavedSimSeconds = WriteJob->SimSeconds;
 			SavedAt = FPlatformTime::Seconds();
+			UE_LOG(LogTemp, Display, TEXT("[AntsEverywhere] Spielstand %s gespeichert in %s"), *WriteJob->Id, *AntSave::Folder());
 		}
 	}
 	WriteJob.Reset();
@@ -1225,7 +1214,7 @@ int32 AAntTerrarium::LoadColony(const FString& Id)
 FString AAntTerrarium::SaveText() const
 {
 	if (bSaveFailed) return AE_STR("Speichern hat nicht geklappt. Ist die Festplatte voll?", "Saving failed. Is the disk full?");
-	if (WriteJob) return AE_STR("Speichert ...", "Saving ...");
+	if (WriteJob || bSaveNow) return AE_STR("Speichert ...", "Saving ...");
 	if (SavedAt <= 0.0) return bKeepColony ? AE_STR("Speichert von selbst, auch beim Beenden.", "Saves automatically, also when you quit.") : AE_STR("Noch nicht gespeichert.", "Not saved yet.");
 	const int32 Minutes = FMath::FloorToInt((FPlatformTime::Seconds() - SavedAt) / 60.0);
 	return Minutes < 1 ? FString(AE_STR("Gerade gespeichert.", "Just saved.")) : AE_FMT("Zuletzt gespeichert vor %d min.", "Last saved %d min ago.", Minutes);
@@ -1238,7 +1227,6 @@ void AAntTerrarium::WaterCenter()
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	Sim->World.Soil.WaterAt(g.WallHi(0) / 2, g.size.z / 2, 40, 0.7f);
 	if (g.Connected()) Sim->World.Soil.WaterAt((g.gapHi + g.size.x) / 2, g.size.z / 2, 40, 0.7f);
-	UAntSound::Action(TEXT("giessen"));
 }
 
 bool AAntTerrarium::KeeperAction(const FString& Action, float Value, FString& OutMessage)
@@ -1318,7 +1306,6 @@ bool AAntTerrarium::WaterAtRay(const FVector& Origin, const FVector& Dir)
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	int3 c = g.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(Hit)));
 	Sim->World.Soil.WaterAt(c.x, c.z, 14, 0.6f);
-	UAntSound::Action(TEXT("giessen"));
 	return true;
 }
 

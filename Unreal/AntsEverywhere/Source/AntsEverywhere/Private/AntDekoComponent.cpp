@@ -68,13 +68,17 @@ FTransform UAntDekoComponent::Place(const FQuat& Rot, const FVector& At, const F
 	return FTransform(Rot * ImportRot, At, S);
 }
 
-void UAntDekoComponent::PlaceAll(const AntSim::SimWorld& W)
+void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 {
 	bPlaced = true;
 	Pieces.Reset();
 	NextPiece = 0;
 	std::vector<Deko::Inst> All;
 	Deko::Build(W, All);
+	// Kies und Krümel auch für die Körper der Ameisen: Sie klettern darüber statt hindurch (AntSim::GrainMap)
+	std::vector<AntSim::GroundGrain> Grains;
+	Deko::Grains(All, Grains);
+	W.Motion.Sdf.grainMap.Set(Grains, W.Soil);
 
 	if (Parts.Num() == 0)
 	{
@@ -179,7 +183,7 @@ void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W)
 	for (UInstancedStaticMeshComponent* C : Dirty) C->MarkRenderStateDirty();
 }
 
-void UAntDekoComponent::UpdateDeko(const AntSim::SimWorld& W, bool bShow, float DeltaSeconds)
+void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaSeconds)
 {
 	if (!W.Soil.Grid.size.x) return;
 	if (!bPlaced) PlaceAll(W);

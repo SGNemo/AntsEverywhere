@@ -98,12 +98,18 @@ namespace AntSim
             return 40.0f + (age - p.foragerAge) / 864.0f;
         }
 
-        /// Liegt dieses Stück Brut am falschen Platz? Puppen (und bei larvaWarm die Larven) gehören in die Puppenkammer pk,
-        /// Eier und sonst auch Larven zur Königin in Kammer 0.
-        inline bool BroodMisplaced(byte stage, int3 cell, bool larvaWarm, const NativeArray<float4>& chambers, const NativeArray<float4>& shapes, int pk)
+        /// Folgt dieses Stück der Wärme? Puppen immer, Larven bei larvaWarm, aber nur halb gewachsene:
+        /// Eier und kleine Larven bleiben feucht und nah an der Königin (Doc: "Sortieren").
+        inline bool Follows(const Brood& b, bool larvaWarm, const AntParams& p)
         {
-            if (stage == Brood::Pupa || (stage == Brood::Larva && larvaWarm)) return chambers[pk].w > 0.0f && !ChamberUtil::Inside(cell, chambers[pk], shapes[pk]);
-            return !ChamberUtil::Inside(cell, chambers[0], shapes[0]);
+            return b.stage == Brood::Pupa || (b.stage == Brood::Larva && larvaWarm && b.age >= p.larvaGrown * p.larvaSeconds);
+        }
+
+        /// Liegt dieses Stück Brut am falschen Platz? Was der Wärme folgt, gehört in die Puppenkammer pk, der Rest zur Königin in Kammer 0.
+        inline bool BroodMisplaced(const Brood& b, bool larvaWarm, const AntParams& p, const NativeArray<float4>& chambers, const NativeArray<float4>& shapes, int pk)
+        {
+            if (Follows(b, larvaWarm, p)) return chambers[pk].w > 0.0f && !ChamberUtil::Inside(b.cell, chambers[pk], shapes[pk]);
+            return !ChamberUtil::Inside(b.cell, chambers[0], shapes[0]);
         }
 
         /// Was tut sie gerade wirklich (Anzeige, Zähler)? Aufträge (Läuse bewachen, Abfall, Wache) und getragene Lasten zählen

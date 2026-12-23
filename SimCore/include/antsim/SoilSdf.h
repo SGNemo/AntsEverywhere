@@ -45,6 +45,37 @@ namespace AntSim
         bool Distance(float3 u, float& d, float3& normal) const;
     };
 
+    /// Kieskorn oder Erdkrümel, nur Bild (Deko/DekoLayout): gedrehtes Ellipsoid, das auf dem Boden liegt.
+    struct ANTSIM_API GroundGrain
+    {
+        float3 center, up;          // cm; Achse der kurzen Seite
+        float half = 0, flat = 0;   // halbe Breite quer zu up, halbe Höhe längs up (cm)
+        int column = 0;             // Säule, deren Höhe es folgt
+        float ground = 0;           // Bodenhöhe (cm) dieser Säule beim Aufstellen
+        float bury = 0;             // steigt der Boden um mehr (cm), ist es verschüttet
+    };
+
+    /// Oberseite aller Körner als Höhenkarte (halbes Zellmaß): Ameisen klettern darüber statt hindurch.
+    struct ANTSIM_API GrainMap
+    {
+        static constexpr int Tile = 16;                     // Säulen je Kachel
+        void Set(const std::vector<GroundGrain>& list, const SoilSystem& soil);
+        /// Kacheln, deren Boden sich geändert hat, neu rechnen (je Aufruf wenige Kacheln).
+        void Update(const SoilSystem& soil);
+        bool Empty() const { return grains.empty(); }
+        /// Abstand (Zellen) von u (Zellen ab Rasterecke); body = geglättet, für den Rumpf. false = hier liegt nichts.
+        bool Distance(float3 u, bool body, float& d, float3& normal) const;
+
+    private:
+        void Build(const SoilSystem& soil, int tile);
+        std::vector<GroundGrain> grains;
+        std::vector<std::vector<int>> at;                   // Körner je Kachel (mit Rand)
+        std::vector<int> ground;                            // Bodenhöhe je Säule beim letzten Rechnen
+        std::vector<float> top, soft;                       // Höhe (Zellen) für Füße und für den Rumpf
+        int3 size; int tx = 0, tz = 0, next = 0;
+        std::vector<float> tmp;
+    };
+
     struct ANTSIM_API SoilSdf
     {
         GridInfo grid;
@@ -57,6 +88,7 @@ namespace AntSim
         std::vector<DecoBody> decos;       // Steine, Rinde, Zweige (SetDecos)
         std::vector<byte> decoAt;          // je Säule: 1 + Nummer des Teils, 0 = keins
         int decoVersion = -1;
+        GrainMap grainMap;                 // Kies und Krümel (AntMotion::Sdf.grainMap.Set, von der Deko gefüllt)
         void SetDecos(const std::vector<DecoBody>& list, int version);
         int updatedChunks = 0;    // im letzten Update neu berechnete Chunks (für Messungen)
 
@@ -73,7 +105,8 @@ namespace AntSim
 
         /// Abstand (cm) von p zur sichtbaren Oberfläche oder Glasscheibe; positiv in der Luft, negativ im Sand.
         /// normal zeigt in die Luft. Weit weg von allem: 2,5 Zellen und normal = oben.
-        float Distance(float3 p, float3& normal) const;
+        /// body: Kieskörner zählen geglättet (Rumpf), sonst genau (Füße, Fühler).
+        float Distance(float3 p, float3& normal, bool body = false) const;
 
     private:
         void Recompute(const NativeArray<byte>& cells, int3 lo, int3 hi, std::vector<float>& tmpA, std::vector<float>& tmpB);

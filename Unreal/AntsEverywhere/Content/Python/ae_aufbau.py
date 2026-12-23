@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 42  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 48  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -289,16 +289,22 @@ for (int a = 0; a < 3; a++)
 		float g = v == 0 ? 1.0 - blende : blende;
 		BRANCH if (wa * g > 0.004)
 		{
-			float2 u = uv + frac(sin((gebiet + v) * float2(12.9898, 78.233)) * 43758.5453);
-			detail += BTG(DetA, u, dx, dy).rgb * wa * g;
-			arm += BTG(DetARM, u, dx, dy).rgb * wa * g;
-			bA[a] += (BTG(DetN, u, dx, dy).xy * 2.0 - 1.0) * relief * g;
+			// Jedes Gebiet dreht das Foto auch: Seine Furchen liegen sonst überall waagrecht und senkrecht und sehen von weitem
+			// wie Gewebe aus. Das Relief dreht sich mit zurück (Grün = Bild oben, darum das Minus)
+			float2 z = frac(sin((gebiet + v) * float2(12.9898, 78.233)) * 43758.5453), q;
+			sincos((z.x + z.y * 7.0) * 6.2831853, q.x, q.y);
+			float2 u = float2(q.y * uv.x - q.x * uv.y, q.x * uv.x + q.y * uv.y) + z;
+			float2 gx = float2(q.y * dx.x - q.x * dx.y, q.x * dx.x + q.y * dx.y), gy = float2(q.y * dy.x - q.x * dy.y, q.x * dy.x + q.y * dy.y);
+			detail += BTG(DetA, u, gx, gy).rgb * wa * g;
+			arm += BTG(DetARM, u, gx, gy).rgb * wa * g;
+			float2 b = (BTG(DetN, u, gx, gy).xy * 2.0 - 1.0) * relief;
 			BRANCH if (micro > 0.0)
 			{
 				float2 um = u * MicroScale + mo;
-				microLum += dot(BTG(FeinA, um, dx * MicroScale, dy * MicroScale).rgb, float3(0.3, 0.5, 0.2)) / 0.25 * wa * g;
-				bA[a] += (BTG(FeinN, um, dx * MicroScale, dy * MicroScale).xy * 2.0 - 1.0) * reliefFein * g;
+				microLum += dot(BTG(FeinA, um, gx * MicroScale, gy * MicroScale).rgb, float3(0.3, 0.5, 0.2)) / 0.25 * wa * g;
+				b += (BTG(FeinN, um, gx * MicroScale, gy * MicroScale).xy * 2.0 - 1.0) * reliefFein;
 			}
+			bA[a] += float2(q.y * b.x - q.x * b.y, q.x * b.x + q.y * b.y) * g;
 		}
 	}
 	zA[a] = sqrt(1.0 - saturate(dot(bA[a], bA[a]) * 0.5));

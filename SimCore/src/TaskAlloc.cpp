@@ -1,4 +1,5 @@
 // Arbeitsteilung (Paket B): Reize je Zone nachführen. Erklärung siehe TaskAlloc.h.
+#include <algorithm>
 #include <vector>
 #include "antsim/TaskAlloc.h"
 #include "antsim/AntBio.h"
@@ -42,7 +43,7 @@ namespace AntSim
         NativeArray<float> need(nz * T);
         NativeArray<float> work(nz * T);
         NativeArray<int> antsIn(nz);
-        for (int k = 0; k < huddle.Length(); k++) huddle[k] = 0;
+        std::fill_n(huddle.data, huddle.Length(), 0);
         for (int t = 0; t < taskCount.Length(); t++) taskCount[t] = 0;
 
         int pk = math::clamp(pupaChamber, 0, chambers.Length() - 1);
@@ -64,7 +65,7 @@ namespace AntSim
                 if (br.age >= 0.9f * p.pupaSeconds) need[z * T + Task::HatchHelp] += 0.5f;
             }
             // Wärme oder Feuchte passt am Platz nicht (die passende Kammer wählt NestFieldJob)
-            if (TaskRules::BroodMisplaced(br.stage, br.cell, larvaWarm, chambers, shapes, pk)) need[z * T + Task::BroodMove] += 0.25f;
+            if (TaskRules::BroodMisplaced(br, larvaWarm, p, chambers, shapes, pk)) need[z * T + Task::BroodMove] += 0.25f;
         }
         // Leichen und Abfall vergibt Paket K als Auftrag, den Aushub tragen die Gräberinnen: Haul hat keinen eigenen Bedarf,
         // wird aber gezählt (TaskRules::Doing).
@@ -119,7 +120,7 @@ namespace AntSim
         if (restLoad.IsCreated() && s.restRoom > 0.0f)
         {
             const int C = CrowdGrid::Cell;
-            for (int k = 0; k < restLoad.Length(); k++) restLoad[k] = 0.0f;
+            std::fill_n(restLoad.data, restLoad.Length(), 0.0f);
             std::vector<int3> blocks; // belegte 4-mm-Blöcke, jeder einmal
             for (int i = 0; i < ants.Length(); i++)
             {
