@@ -4,6 +4,7 @@
 //   ant.get <name> | ant.list    Wert zeigen / alle Werte ins Log
 //   ant.overrides                 alle gesetzten Werte zeigen     ant.reset   alle wieder auf Standard (mit Neustart)
 //   ant.restart [nest]            neu starten (optional mit Nest-Nummer = Seed)
+//   ant.speichern | ant.laden [name]   Kolonie speichern / laden (ohne Namen: zuletzt gespielte; Liste im Log)
 //   ant.speed 100 | ant.pause | ant.view 0-4 | ant.xray | ant.pher | ant.status
 //   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [0-3] | endlos [1|0]   Eingriffe des Halters
 //   ant.habitat                   Umgebung (Kolonietag, Uhrzeit, Temperatur, Vorräte) ins Log
@@ -12,6 +13,7 @@
 //   ant.daynight 0|1              Lampe nach Tageszeit an/aus (0 = Lampe immer an)
 // Größen (soil.sizeX …, antCount), enabled-Schalter und Startwerte (nestStart …) wirken erst nach ant.restart.
 #include "AntTerrarium.h"
+#include "AntSave.h"
 #include "AntSound.h"
 #include "AntCameraPawn.h"
 #include "AntPlayerController.h"
@@ -89,6 +91,29 @@ namespace
 			T->NestNumber = Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 0;
 			T->Restart();
 			UE_LOG(LogAnt, Display, TEXT("neu gestartet, Nest-Nummer %u"), T->SeedUsed());
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdSave(
+		TEXT("ant.speichern"), TEXT("Kolonie jetzt speichern (danach auch von selbst)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T) return;
+			T->SaveColony(true);
+			UE_LOG(LogAnt, Display, TEXT("Spielstand %s in %s: %s"), *T->ColonySave(), *AntSave::Folder(), *T->SaveText());
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdLoad(
+		TEXT("ant.laden"), TEXT("ant.laden [name]: gespeicherte Kolonie laden, ohne Namen die zuletzt gespielte"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T) return;
+			const TArray<FAntSaveEntry> All = AntSave::List();
+			for (const FAntSaveEntry& E : All) { UE_LOG(LogAnt, Display, TEXT("%s: %s"), *E.Id, *E.Label()); }
+			if (Args.Num() < 1 && All.Num() == 0) { UE_LOG(LogAnt, Warning, TEXT("Keine Spielstände in %s"), *AntSave::Folder()); return; }
+			AAntPlayerController::LeaveIntro(W);
+			const FString Id = Args.Num() > 0 ? Args[0] : All[0].Id;
+			const int32 Error = T->LoadColony(Id);
+			UE_LOG(LogAnt, Display, TEXT("Laden %s: %s"), *Id, Error == 0 ? TEXT("gut") : *AntSave::ErrorText(Error));
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdSpeed(

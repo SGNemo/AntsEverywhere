@@ -1021,7 +1021,7 @@ template<class T> struct TVertexAttributesRef : UEAny { using UEAny::UEAny; };
 template<class T> struct TVertexInstanceAttributesRef : UEAny { using UEAny::UEAny; };
 template<class T> struct TSubclassOf : UEAny { using UEAny::UEAny; };
 struct ConstructorHelpers { template<class T> struct FObjectFinder { FObjectFinder(const TCHAR*) {} T* Object = nullptr; bool Succeeded() const { return true; } }; };
-namespace UE { namespace Tasks { struct FTask : UEAny { using UEAny::UEAny; }; template<class F, class... A> FTask Launch(A&&...); template<class... A> FTask Launch(A&&...); } }
+namespace UE { namespace Tasks { enum class ETaskPriority { High, Normal, BackgroundHigh, BackgroundNormal, BackgroundLow }; struct FTask : UEAny { using UEAny::UEAny; }; template<class F, class... A> FTask Launch(A&&...); template<class... A> FTask Launch(A&&...); } }
 template<class... A> void ParallelFor(A&&...);
 template<class T> constexpr T* GetTypedOuter();
 
@@ -1045,4 +1045,19 @@ extern uint32 GRenderThreadTime, GRHIThreadTime, GGameThreadTime, GGPUFrameTime;
 extern UEAny GRHIAdapterName;
 template<class T> void Swap(T& a, T& b) { T t = a; a = b; b = t; }
 template<class T, class... A> TUniquePtr<T> MakeUnique(A&&...);
+template<class T> struct TArrayView { TArrayView(T*, int); };
+template<class T> struct TSet : TArray<T> {};
+struct FGuid { static FGuid NewGuid(); UEAny ToString() const; };
+struct FArchive { long long TotalSize(); void Serialize(void*, long long); bool IsError() const; };
+inline UEAny LexToString(long long);
+enum EFileRead { FILEREAD_None = 0, FILEREAD_Silent = 2 };
+struct IFileManager
+{
+	static IFileManager& Get();
+	FArchive* CreateFileReader(const TCHAR*, unsigned = 0);
+	bool MakeDirectory(const TCHAR*, bool = false);
+	bool FileExists(const TCHAR*);
+	bool Move(const TCHAR* Dest, const TCHAR* Src, bool = true);
+	template<class A> void FindFiles(A&, const TCHAR*, bool, bool);
+};
 extern UEAny LogTemp;

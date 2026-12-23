@@ -52,6 +52,10 @@ und vergleicht beide 10 Minuten lang Feld für Feld. Meldet es einen Unterschied
 `[nicht speichern]` markiert) oder es hängt an etwas, das erst im Lauf angelegt wird.
 `--datei X.antsave` lädt einen älteren Stand. `spielstaende/` enthält je Dateiformat einen, die Prüfung lädt sie bei jedem PR.
 
+Im Spiel: `Private/AntSave` (Dateien, eine je Kolonie mit Sicherung, in `%LOCALAPPDATA%/AntsEverywhere/Kolonien`) und
+`AAntTerrarium::SaveColony`/`LoadColony` (alle 5 Minuten, vor Neustart, beim Beenden). Konsole: `ant.speichern`, `ant.laden`.
+Eigene Angaben des Spiels (Kamera, Schalter) gehören in `SaveInfo::extra`, nie fertige Texte (Sprache kann wechseln).
+
 ## Feste Umgebung prüfen
 
 `SimCore/build/antsim habitat` zeigt die Karte der festen Umgebung (Habitat.h: Zuckerwasser, Eiweiß, Wasser, Blattlauspflanze,
