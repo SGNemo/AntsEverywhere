@@ -27,6 +27,7 @@ namespace AntSim
         DistBrood = NewDist(g.CellCount());
         DistPupa = NewDist(g.CellCount());
         DistStray = NewDist(g.CellCount());
+        DistFree = NewDist(g.CellCount());
         ExitMark = NativeArray<byte>(g.CellCount());
         int qn = math::max(1024, g.size.x * g.size.z * math::min(g.size.y, 160));
         queueOut = NativeArray<int>(qn);
@@ -34,7 +35,8 @@ namespace AntSim
         queueBrood = NativeArray<int>(qn);
         queuePupa = NativeArray<int>(qn);
         queueStray = NativeArray<int>(qn);
-        queueLen = NativeArray<int>(6); // 5 Schlangen, dann Zahl der Eier und Larven unter der verstreuten Brut
+        queueFree = NativeArray<int>(qn);
+        queueLen = NativeArray<int>(7); // 5 Schlangen, dann Zahl der Eier und Larven unter der verstreuten Brut, dann die Schlange der freien Ruheplätze
         CrowdGrid = AntSim::CrowdGrid::Create(g);
         Crowd = NativeArray<int>(CrowdGrid.Count());
         Chambers = NativeArray<float4>(MaxChambers);
@@ -49,6 +51,7 @@ namespace AntSim
         StimOn = NativeArray<byte>(Zones.Count());
         Huddle = NativeArray<int>(CrowdGrid.Count());
         ForagerRest = NativeArray<int4>(257);
+        RestLoad = NativeArray<float>(CrowdGrid.Count());
         TaskCount = NativeArray<int>(Task::CountWithSleep);
         ZoneDig = NativeArray<float>(Zones.Count());
         ZoneBuild = NativeArray<float>(Zones.Count());
@@ -329,6 +332,9 @@ namespace AntSim
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark; j.digPher = DigPher; j.pherBlock = PherBlocks;
             j.queueOut = queueOut; j.queueRest = queueRest; j.queueBrood = queueBrood; j.queuePupa = queuePupa; j.queueStray = queueStray; j.distStray = DistStray; j.queueLen = queueLen; j.stats = Stats;
             j.tipRequest = tipRequest;
+            j.distFree = DistFree; j.queueFree = queueFree; j.crowdGrid = CrowdGrid; j.freeDoor = s->tasks.foragerDoor;
+            if (s->tasks.tasksOn && s->tasks.restRoom > 0.0f) j.restLoad = RestLoad;
+            j.restRoom = s->tasks.restRoom; j.restRoomTunnel = s->tasks.restRoomTunnel;
             Schedule(j, "NestFieldJob");
         }
 
@@ -343,6 +349,7 @@ namespace AntSim
             j.brood = BroodItems; j.corpses = Corpses; j.food = foodOn ? Food : noFood;
             j.chambers = Chambers; j.shapes = ChamberShape; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.colonyNeed = TaskNeed; j.stim = TaskStim; j.stimOn = StimOn; j.huddle = Huddle; j.foragerRest = ForagerRest;
+            j.restLoad = RestLoad; j.cells = soil->Cells; j.distRest = DistRest;
             j.taskCount = TaskCount; j.stats = Stats;
             j.queenFed = QueenFed; j.orders = Orders;
             if (World != nullptr)
@@ -409,12 +416,12 @@ namespace AntSim
             j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;
             j.fill = soil->Fill; if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture;
             j.lapse = World != nullptr ? math::max(1.0f, World->Clock.timeLapse) : 1.0f;
-            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.strays = (byte)(queueLen[4] <= 0 ? 0 : queueLen[5] > 0 ? 1 : 2);
+            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.distFree = DistFree; j.restPlaces = Stats[AntStat::RestPlaces]; j.restOver = Stats[AntStat::RestOver]; j.restWaiting = Stats[AntStat::RestWaiting]; j.strays = (byte)(queueLen[4] <= 0 ? 0 : queueLen[5] > 0 ? 1 : 2);
             j.roleAge = (byte)(World != nullptr && s->year.yearOn ? 1 : 0);
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
             if (j.digBook > 1.0f && TaskCount.IsCreated())
                 j.digRoom = math::saturate(1.0f - (float)(TaskCount[Task::Dig] + TaskCount[Task::Haul] + TaskCount[Task::Build]) / math::max(1.0f, s->tasks.digShareMax * (float)ActiveAnts()));
-            j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.foragerRest = ForagerRest; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
+            j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.restLoad = RestLoad; j.foragerRest = ForagerRest; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             ScheduleParallel(j, Ants.Length(), 64, "AntDecideJob");
         }
 
@@ -491,12 +498,14 @@ namespace AntSim
         if (DistBrood.IsCreated()) DistBrood.Dispose();
         if (DistPupa.IsCreated()) DistPupa.Dispose();
         if (DistStray.IsCreated()) DistStray.Dispose();
+        if (DistFree.IsCreated()) DistFree.Dispose();
         if (ExitMark.IsCreated()) ExitMark.Dispose();
         if (queueOut.IsCreated()) queueOut.Dispose();
         if (queueRest.IsCreated()) queueRest.Dispose();
         if (queueBrood.IsCreated()) queueBrood.Dispose();
         if (queuePupa.IsCreated()) queuePupa.Dispose();
         if (queueStray.IsCreated()) queueStray.Dispose();
+        if (queueFree.IsCreated()) queueFree.Dispose();
         if (queueLen.IsCreated()) queueLen.Dispose();
         if (Chambers.IsCreated()) Chambers.Dispose();
         if (ChamberShape.IsCreated()) ChamberShape.Dispose();
@@ -514,6 +523,7 @@ namespace AntSim
         if (StimOn.IsCreated()) StimOn.Dispose();
         if (Huddle.IsCreated()) Huddle.Dispose();
         if (ForagerRest.IsCreated()) ForagerRest.Dispose();
+        if (RestLoad.IsCreated()) RestLoad.Dispose();
         if (TaskCount.IsCreated()) TaskCount.Dispose();
         if (ZoneDig.IsCreated()) ZoneDig.Dispose();
         if (ZoneBuild.IsCreated()) ZoneBuild.Dispose();

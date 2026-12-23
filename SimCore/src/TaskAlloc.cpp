@@ -86,7 +86,9 @@ namespace AntSim
             }
             alive++;
             // Enge = Begegnungen: nur wache Tiere zählen (Schlafende im Haufen laufen niemandem über den Weg)
-            if (!(i < tasks.Length() && tasks[i].asleep != 0)) antsIn[z] = antsIn[z] + 1;
+            // Wer draußen vor dem vollen Nest wartet, macht es drinnen nicht enger
+            bool waitsOut = a.state == AntState::Rest && AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
+            if (!(i < tasks.Length() && tasks[i].asleep != 0) && !waitsOut) antsIn[z] = antsIn[z] + 1;
             if (foodOn != 0 && i < food.Length() && cropCapacity > 0.0f)
             {
                 float sz = a.size > 0.0f ? a.size : 1.0f;
@@ -107,6 +109,44 @@ namespace AntSim
                 bool site = tk.task == Task::Dig || tk.task == Task::Haul || tk.task == Task::Build;
                 int zz = TaskRules::ColonyTask(tk.task) ? 0 : (site && tk.zone < nz ? (int)tk.zone : z);
                 work[zz * T + tk.task] += TaskRules::Efficiency(s, seed, i, tk.task);
+            }
+        }
+
+        // Wie voll sind die Ruheplätze? Halt geben nur Boden, Wand und Decke, darüber höchstens eine zweite Lage Tiere.
+        if (restLoad.IsCreated() && s.restRoom > 0.0f)
+        {
+            for (int k = 0; k < restLoad.Length(); k++) restLoad[k] = 0.0f;
+            for (int i = 0; i < ants.Length(); i++)
+            {
+                const Ant& a = ants[i];
+                if ((a.state != AntState::Rest && a.state != AntState::Queen) || !grid.InBounds(a.cell)) continue;
+                int k = crowdGrid.Index(a.cell);
+                restLoad[k] = restLoad[k] + (a.state == AntState::Queen ? 4.0f : 1.0f); // die Königin braucht mehr Platz
+            }
+            int waiting = 0;
+            for (int i = 1; i < ants.Length(); i++)
+                if (ants[i].state == AntState::Rest && grid.InBounds(ants[i].cell) && AntUtil::AtSurface(grid, heightMap, initialHeight, ants[i].cell)) waiting++;
+            stats[AntStat::RestWaiting] = waiting;
+            const int C = CrowdGrid::Cell;
+            for (int bz = 0; bz < crowdGrid.size.z; bz++)
+            for (int by = 0; by < crowdGrid.size.y; by++)
+            for (int bx = 0; bx < crowdGrid.size.x; bx++)
+            {
+                int k = crowdGrid.Index(int3(bx, by, bz) * C);
+                if (restLoad[k] <= 0.0f) continue;
+                int spots = 0;
+                bool chamber = false;
+                for (int dz = 0; dz < C; dz++)
+                for (int dy = 0; dy < C; dy++)
+                for (int dx = 0; dx < C; dx++)
+                {
+                    int3 q = int3(bx, by, bz) * C + int3(dx, dy, dz);
+                    if (!grid.InBounds(q) || cells[grid.Index(q)] != CellType::Air) continue;
+                    if (distRest[grid.Index(q)] == 0) chamber = true;
+                    if (AntUtil::Holds(grid, cells, q)) spots++;
+                }
+                float mm = grid.cell * 10.0f;
+                restLoad[k] = restLoad[k] / math::max(3.0f, s.restRoom * mm * mm * (float)spots * (chamber ? 1.0f : s.restRoomTunnel));
             }
         }
 
@@ -295,16 +335,21 @@ namespace AntSim
             {
                 // Aufgaben in zufälliger Reihenfolge prüfen; nur Reize, die hier messbar sind
                 int start = a.rng.NextInt(1, T);
+                // Vor dem überfüllten Nest warten: Drinnen sind genug zum Graben, wer draußen sitzt, drängt nicht auch noch hinein.
+                // Der Platz draußen macht sie auch nicht zur Sammlerin.
+                bool queued = 2 * restOver > restPlaces && WaitsOutside(a, i, a.cell);
+                bool atDoor = distOut[ci] <= 25 && !queued;
                 for (int k = 0; k < T - 1; k++)
                 {
                     int t = 1 + (start - 1 + k) % (T - 1);
                     if (!TaskRules::Mine(t) || hungry) continue; // hungrig: nur Futtersuche (unten) und Betteln (Ernährung)
                     if (t == Task::FoodRelay && fill >= ts.relayEmpty) continue; // Wunschvolumen schon im Kropf
                     if (t == Task::FeedLarvae && !HasFood(i, fill)) continue;
+                    if (t == Task::Dig && queued) continue;
                     if (t == Task::BroodMove && restForager) continue; // Brut tragen Junge und Mittlere, nicht die Sammlerinnen
                     bool colonyT = TaskRules::ColonyTask(t);
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
-                    if (colonyT && !(forager || distOut[ci] <= 25)) continue;
+                    if (colonyT && !(forager || atDoor)) continue;
                     float S = taskStim[(colonyT ? 0 : z) * T + t];
                     float rate = t == Task::Dig ? ts.digStartRate * math::pow(digBook, ts.digBookStart) : t == Task::FoodRelay ? ts.relayRate : ts.startRate;
                     // Kundschaften/Sammeln mit Paket I: dessen eigene Regel (Hunger, Durst, Eiweiß, Kropf) entscheidet, siehe unten
@@ -329,7 +374,7 @@ namespace AntSim
                     }
                     break;
                 }
-                if (tk.task == Task::Rest && forage.on != 0 && (forager || distOut[ci] <= 25 || (forage.s.seekWater && bio[i].water < 0.6f * forage.s.thirst)) && ForageStart(a, i, checkSec))
+                if (tk.task == Task::Rest && forage.on != 0 && (forager || atDoor || (forage.s.seekWater && bio[i].water < 0.6f * forage.s.thirst)) && ForageStart(a, i, checkSec))
                 {
                     tk.task = (byte)(a.foodKnown != 0 ? Task::Forage : Task::Scout);
                     tk.since = 0.0f;

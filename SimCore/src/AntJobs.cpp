@@ -95,7 +95,7 @@ namespace AntSim
         if (a.state == AntState::Rest && distOut[grid.Index(a.cell)] == Far && distRest[grid.Index(a.cell)] == Far &&
             !AtSurface(a.cell) && a.rng.NextFloat() < (tasksOn != 0 ? ts.trappedRate : 0.2f) * dt)
             a.state = AntState::Explore; // eingeschlossen: freigraben statt ausruhen
-        else if (a.state == AntState::Rest && AtSurface(a.cell) && a.rng.NextFloat() < 0.5f * dt &&
+        else if (a.state == AntState::Rest && AtSurface(a.cell) && a.rng.NextFloat() < 0.5f * dt && !WaitsOutside(a, i, a.cell) &&
                  !(tasksOn != 0 && distBrood[grid.Index(a.cell)] != Far && IsCold(a.cell))) // Kälte: geradewegs zur Traube
             a.state = AntState::Explore; // draußen wird nicht geruht: zurück ins Nest, notfalls den Eingang freiräumen
         else if (a.state == AntState::Explore && (tasksOn == 0 || tasks[i].task == Task::Rest))
@@ -105,6 +105,8 @@ namespace AntSim
             // außer sie ist eingeschlossen und muss sich freigraben
             int ei = grid.Index(a.cell);
             if (tasksOn != 0) stop = math::max(stop, ts.idleStop * ((distOut[ei] == Far && distRest[ei] == Far) ? 0.2f : 1.0f));
+            // Draußen vor dem vollen Nest setzt sie sich bald hin, statt weiter umherzulaufen
+            if (tasksOn != 0 && WaitsOutside(a, i, a.cell)) stop = math::max(stop, 1.0f);
             if (a.rng.NextFloat() < stop * dt) a.state = AntState::Rest;
         }
 
@@ -121,6 +123,14 @@ namespace AntSim
         if (a.progress >= 1.0f) a.progress = 0.99f;
         ants[i] = a;
         intents[i] = intent;
+    }
+
+    bool AntDecideJob::WaitsOutside(const Ant& a, int i, int3 c)
+    {
+        if (tasksOn == 0 || ts.restRoom <= 0.0f || !restLoad.IsCreated() || i < 0 || (a.state != AntState::Rest && a.state != AntState::Explore) || tasks[i].task != Task::Rest || a.age < p.callowAge ||
+            restWaiting <= restPlaces - restOver || restWaiting <= 0 || !AtSurface(c) || IsCold(c)) return false;
+        float enter = math::max(0.0f, (float)(restPlaces - restOver)) / (float)restWaiting;
+        return (float)(math::hash(uint2((uint)i ^ 0x0a17u, (uint)(time / 30.0f))) % 1000u) >= 1000.0f * enter;
     }
 
     float AntDecideJob::CropFill(int i, const Ant& a)
@@ -332,12 +342,55 @@ namespace AntSim
             bool outward = math::hash(uint2((uint)self ^ 0x5eedu, (uint)(time / 120.0f))) % 2u == 0u && room;
             if (!foragerSits) field = outward ? distOut : distRest;
         }
+        // Volle Ruheplätze: Wer keinen Halt mehr fände (mehr als zwei Lagen), weicht an den Rand oder in die nächste Kammer aus.
+        // Nur der Überschuss geht, je Ameise für 10 s gleich entschieden.
+        bool spill = false, parked = false;
+        if (ts.restRoom > 0.0f && restLoad.IsCreated() && useTasks && !callow && !toStray && a.state == AntState::Rest && mode == ModeRest &&
+            (tasks[self].task == Task::Rest || tasks[self].task == Task::FoodRelay) && !AtSurface(c) && !IsCold(c))
+        {
+            float load = restLoad[crowdGrid.Index(c)];
+            if (load > 1.3f) // etwas Spiel, sonst zerfällt der Haufen, sobald jemand vorbeiläuft
+                spill = (float)(math::hash(uint2((uint)self ^ 0x9111u, (uint)(time / 10.0f))) % 1000u) < 1000.0f * (1.0f - 1.3f / load);
+            else if (load <= 1.0f && tasks[self].task == Task::Rest && field[ci] != 0 && field[ci] != Far)
+            {
+                // Hier ist Platz, der nächste Schritt zum Ziel aber voll: hier sitzen bleiben
+                for (int k = 0; k < 27 && !parked; k++)
+                {
+                    int3 d = int3(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1), n = c + d;
+                    if (!grid.InBounds(n) || field[grid.Index(n)] >= field[ci]) continue;
+                    parked = crowdGrid.Index(n) != crowdGrid.Index(c) && restLoad[crowdGrid.Index(n)] >= 1.0f;
+                }
+            }
+            if (spill)
+            {
+                awake = true;
+                foragerSits = false;
+                // Reichen die freien Plätze im Nest nicht für alle, geht der Rest hinaus und wartet dort, bis genug gegraben ist
+                bool leave = restOver > restPlaces && math::hash(uint2((uint)self ^ 0x0077u, (uint)(time / 30.0f))) % 1000u >= (uint)(1000.0f * (float)restPlaces / (float)restOver);
+                field = distFree[ci] != Far && !leave ? distFree : distOut;
+            }
+        }
+        bool waits = a.state == AntState::Rest && WaitsOutside(a, self, c);
+        if (waits)
+        {
+            if (restLoad[crowdGrid.Index(c)] <= 1.0f && math::length(float2((c - doors.Near(grid, c)).xz())) >= (float)ts.foragerDoor) { a.stepLength = p.restPause; return; }
+            awake = true;
+        }
         int dHere = field[ci];
         bool home = mode == ModeRest && ((dHere == 0 && !awake) || taskHome || foragerSits); // ruht (schläft) schon in ihrer Kammer
+        if (waits) spill = true;
+        if (spill) home = false;
+        if (parked && !home)
+        {
+            // Hier sitzt sie gut: schläft ein wie im Haufen (sonst zählte sie weiter als Gedränge und triebe das Graben an)
+            if (!awake || tasks[self].since >= ts.minAwake) { AntTask tk = tasks[self]; if (tk.asleep == 0) { tk.asleep = 1; tk.since = 0.0f; tasks[self] = tk; } }
+            a.stepLength = p.restPause;
+            return;
+        }
         // Der Ruhehaufen des Innendiensts liegt um die Königin: wer in der Brutkammer abseits steht, rückt dorthin
         float3 toHeap = float3::zero();
         bool offHeap = false;
-        if (heapR > 0.0f && mode == ModeRest && useTasks && awake && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && dHere == 0 &&
+        if (heapR > 0.0f && mode == ModeRest && useTasks && awake && !spill && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && dHere == 0 &&
             !TaskRules::RestsAsForager(ts, tasks[self]))
         {
             float3 v = float3(heapAt) - float3(c);
@@ -356,14 +409,14 @@ namespace AntSim
             offHeap = true; toHeap = v / far; home = false; awake = true; toLarva = true;
         }
         // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
-        if (mode == ModeRest && useTasks && awake && !home && !offHeap && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated() &&
+        if (mode == ModeRest && useTasks && awake && !home && !spill && !offHeap && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated() &&
             huddle[crowdGrid.Index(c)] >= (TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleStayForager : ts.huddleStay) &&
             (!ts.restAtBrood || dHere == 0 || dHere == Far) && // ein Haufen anderswo soll sich nicht festsetzen: erst zur Brut gehen
             math::hash(uint2((uint)self, (uint)(time / 60.0f))) % 10u < 8u)
             home = true;
         // Ruhegruppen: wache Ruhende rücken zu schlafenden Nestgenossinnen (Innendienst stark, Sammlerinnen schwach)
         float huddlePull = 0.0f;
-        if (useTasks && awake && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated())
+        if (useTasks && awake && !spill && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated())
         {
             float ageD = bio.IsCreated() && self < bio.Length() ? bio[self].ageDays : a.age / 40.0f;
             huddlePull = TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleForager : ts.huddleInner;
@@ -371,7 +424,7 @@ namespace AntSim
 
         // Raumtreue: wache Ruhende rücken in ihrer Kammer zur eigenen Heimatzone zurück
         float3 toHome = float3::zero();
-        if (useTasks && awake && !toLarva && tasks[self].task == Task::Rest && dHere == 0 && ts.homeDays > 0.0f && bio.IsCreated() && self < bio.Length() &&
+        if (useTasks && awake && !spill && !toLarva && tasks[self].task == Task::Rest && dHere == 0 && ts.homeDays > 0.0f && bio.IsCreated() && self < bio.Length() &&
             math::any(bio[self].home != int3(0, 0, 0)))
         {
             float3 v = float3(bio[self].home) - float3(c);
@@ -531,10 +584,22 @@ namespace AntSim
             }
             else if (mode == ModeRest || mode == ModeBrood)
             {
-                if (atSurface) e += 2.0f * p.homeBias * math::dot(dir, toNest); // nach Hause
+                if (waits) e -= 2.0f * p.homeBias * math::dot(dir, toNest) + math::min(2.0f, restLoad[crowdGrid.Index(math::clamp(c + d * 4, int3(0, 0, 0), grid.size - 1))]); // Nest voll: vor dem Eingang verteilen
+                else if (atSurface) e += 2.0f * p.homeBias * math::dot(dir, toNest); // nach Hause
                 else if (!known) e += -0.5f * dy;                                 // Weg unbekannt: nicht absteigen
                 if (offHeap) e += ts.heapPull * math::dot(dir, toHeap);
                 e += math::dot(dir, toHome);
+                // Wo schon viel zu viele sind, drängt keine Ruhende mehr hinein
+                if (ts.restRoom > 0.0f && restLoad.IsCreated())
+                {
+                    float there = restLoad[crowdGrid.Index(n)];
+                    if (there > 2.0f && there > restLoad[crowdGrid.Index(c)]) w *= 0.02f;
+                }
+                if (spill && !waits)
+                {
+                    int3 far = math::clamp(c + d * 4, int3(0, 0, 0), grid.size - 1);
+                    e -= 2.0f * math::min(2.0f, restLoad[crowdGrid.Index(far)]);
+                }
                 if (huddlePull > 0.0f)
                 {
                     // Schlafende riechen/ertasten: Nachbarzelle und etwa 4 mm voraus
@@ -618,7 +683,7 @@ namespace AntSim
         }
 
         // Verkehr: Ist das gewählte Stück voll, wartet sie oft lieber, bis es frei wird
-        if (total > 0.0f && bestJam < 1.0f && !home && a.rng.NextFloat() < tp.wait * (1.0f - bestJam)) return;
+        if (total > 0.0f && bestJam < 1.0f && !home && !spill && a.rng.NextFloat() < tp.wait * (1.0f - bestJam)) return;
 
         if (total > 0.0f)
         {

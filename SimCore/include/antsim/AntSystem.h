@@ -54,6 +54,7 @@ namespace AntSim
         /// Weg-Wissen der Ameisen (Schritte bis): nach draußen, zur nächsten Kammer mit Platz, zur Brutkammer.
         NativeArray<ushort> DistOut, DistRest, DistBrood;
         /// Weg zur Puppenkammer (Ammen tragen Puppen dorthin).
+        NativeArray<ushort> DistFree;    // zum nächsten freien Ruheplatz (leer, solange alle Platz haben)
         NativeArray<ushort> DistStray;   // zu Eiern und Larven am falschen Platz (leer, wenn keine)
         NativeArray<ushort> DistPupa;
         /// Vorgezeichnete Ausgänge aus Kammern (Richtung + Restlänge je Erdzelle, 0 = keiner).
@@ -88,6 +89,7 @@ namespace AntSim
         NativeArray<float> TaskStim;
         NativeArray<byte> StimOn;     // je Zone: irgendein Reiz ist nicht 0
         NativeArray<int4> ForagerRest;       // Plätze ruhender Sammlerinnen: [0].x = Anzahl, danach Zelle und Zahl der Nachbarinnen (≤ 3 Zellen)
+        NativeArray<float> RestLoad;        // Ruhende je Ruheplatz im 4-mm-Block (1 = voll)
         NativeArray<int> Huddle;
         std::vector<int3> hungryLarvae;    // Zellen der Larven, die gefüttert werden wollen
         NativeArray<int> TaskCount;
@@ -139,7 +141,7 @@ namespace AntSim
         // (in C# privat)
         int soilTop = 0;
         NativeArray<AntIntent> intents;
-        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueLen;
+        NativeArray<int> queueOut, queueRest, queueBrood, queuePupa, queueStray, queueFree, queueLen;
         AntParams p{};
         GridInfo grid{};
         uint seed = 0;
