@@ -55,6 +55,6 @@ namespace Intro
 	};
 
 	/// Ein Flügel, Gelenk in hinge; side = Seite nach außen, back = nach hinten; open wie Walker::open, lift = Schlagwinkel (rad).
-	/// veil > 0: nur eine dünne Lage des Schleiers eines schlagenden Flügels mit dieser Deckkraft.
-	void PushWing(AntVis::PoseFrame& out, const float3& hinge, const float3& fwd, const float3& up, int side, float length, float open, float lift, float veil = 0.0f);
+	/// veil > 0: nur eine dünne Lage des Schleiers eines schlagenden Flügels mit dieser Deckkraft. fade 0..1: ruhender Flügel verblasst.
+	void PushWing(AntVis::PoseFrame& out, const float3& hinge, const float3& fwd, const float3& up, int side, float length, float open, float lift, float veil = 0.0f, float fade = 0.0f);
 }
