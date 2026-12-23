@@ -393,7 +393,8 @@ namespace AntSim
         // Heimweg: Ameisen merken sich, wo der Nesteingang liegt (Wegintegration) und laufen draußen dorthin zurück.
         float3 toNest = math::normalizesafe(grid.Toward(c, float3(doors.Home(grid, c, a.threshold))) - float3(c));
         // Leiche hinaustragen: draußen zum Abfallhaufen, gibt es noch keinen, weg vom Eingang.
-        bool hasMidden = mode == ModeCorpse && midden.IsCreated() && midden[0].w > 0.0f;
+        bool hasMidden = mode == ModeCorpse && midden.IsCreated() && midden[0].w > 0.0f &&
+                         math::length((midden[0].xyz() - float3(doors.Near(grid, c))).xz()) >= p.middenMinDist; // zu nah am Eingang darf sie nicht ablegen
         float3 toMidden = hasMidden ? math::normalizesafe(grid.Toward(c, midden[0].xyz()) - float3(c)) : float3::zero();
         bool farEnough = math::length(float2((c - doors.Near(grid, c)).xz())) >= p.middenMinDist;
         // Futtersuche: Ziel ist die gemerkte Futterstelle, sonst das Futter, wenn sie es schon riecht.
