@@ -99,8 +99,8 @@ namespace AntSim
         public float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
         public float glassStick = 1.5f;          // Gänge an der Scheibe bleiben eher an der Scheibe (Wandvorliebe, echt nur schwach: 66 %)
         public float bottomMargin = 12f;         // so viele mm über dem Glasboden wird nicht mehr nach unten gegraben
-        [Range(0.2f, 0.95f)] public float targetDepth = 0.75f; // erst tief: bis das Nest so tief ist (Anteil der Erdhöhe), gehen Gänge steiler runter
-        public float deepSlope = -0.8f;          // Neigung der Gänge, solange das Nest noch nicht tief genug ist
+        [Range(0.2f, 0.95f)] public float targetDepth = 0.85f; // erst tief: bis das Nest so tief ist (Anteil der Erdhöhe), gehen Gänge steiler runter
+        public float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
 
         [Header("Kammern (Brut, Ruhe, Vorräte)")]
         public float chamberRadiusMin = 5f;      // halbe Länge einer Kammer in mm: von ...

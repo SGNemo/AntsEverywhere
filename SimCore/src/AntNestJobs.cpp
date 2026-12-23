@@ -416,6 +416,28 @@ namespace AntSim
             if (sh.w < 1.0f) anyGrowableAt[side(ch)] = true;
             if (k > 0 && inf.y > 0.0f && inf.z + p.restVolume <= inf.y) anyFreeAt[side(ch)] = true;
             int planned = (int)ch.w - 1;
+            // Junges, flaches Nest: Aus der Gründungskammer geht sofort ein Schacht nach unten weiter, erst danach wird in die Breite gebaut
+            if (k == 0 && p.deepFirst > 0.0f && deepen > 0.25f && digDemand > p.exitDemand)
+            {
+                // Wenige Gräberinnen finden die Stelle oft nicht gleich: bis der Schacht begonnen ist, riecht sie immer wieder frisch
+                float floor = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y + sh.y;
+                bool begun = (float)stats[AntStat::MaxDepth] > floor + 6.0f / (grid.cell * 10.0f);
+                if (!begun)
+                {
+                    int3 lo, hi;
+                    ChamberUtil::Bounds(grid, ch, sh, lo, hi);
+                    lo = math::max(lo - 2, int3(0, 0, 0)); hi = math::min(hi + 2, grid.size - 1);
+                    for (int z = lo.z; z <= hi.z; z++) for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++)
+                    {
+                        int q = grid.Index(x, y, z);
+                        if (exitMark[q] == 0) continue;
+                        digPher[q] = math::max(digPher[q], 3.0f);
+                        pherBlock[q / PherBlock] = 1;
+                    }
+                }
+                if (inf.w < 1.0f && MakeExit(k, ch, sh, rng, true)) { inf.w += 1.0f; info[k] = inf; }
+                continue;
+            }
             // Neue Ausgänge nur, solange das Nest noch deutlich wachsen soll: kurz vor dem Grab-Stopp begonnene
             // Gänge würden sonst als blinde Stummel enden.
             if (done && sh.w >= 0.75f && inf.w < (float)planned && digDemand > p.exitDemand)
@@ -787,7 +809,7 @@ namespace AntSim
         return n;
     }
 
-    bool NestFieldJob::MakeExit(int k, float4 ch, float4 sh, Random& rng)
+    bool NestFieldJob::MakeExit(int k, float4 ch, float4 sh, Random& rng, bool shaft)
     {
         bool frontBack = ch.z <= 2.0f || ch.z >= (float)(grid.size.z - 3);
         bool leftRight = ch.x <= grid.WallLo((int)ch.x) + 2.0f || ch.x >= (float)(grid.WallHi((int)ch.x) - 3);
@@ -798,7 +820,7 @@ namespace AntSim
         for (int tries = 0; tries < 8; tries++)
         {
             int sx = rng.NextFloat() < 0.5f ? -1 : 1;
-            int dy = upExit && tries < 4 ? 1 : rng.NextFloat() < 0.6f ? -1 : 0;
+            int dy = shaft ? -1 : upExit && tries < 4 ? 1 : rng.NextFloat() < 0.6f ? -1 : 0;
             int3 d;
             // An der Scheibe gehen Ausgänge meist am Glas entlang, aber oft auch weg vom Glas in den Erdblock
             // (echte Nester liegen nur zum kleinen Teil an einer Scheibe).
@@ -839,7 +861,7 @@ namespace AntSim
             if (d.y < 0 && ch.y - sh.y < p.bottomMargin + 4.0f) d.y = 0;
 
             // Vom Rand der Kammer aus: erste Erdzelle in Richtung d (auf Bodenhöhe der Kammer)
-            float3 pos = ch.xyz() + float3(0.0f, -sh.y * 0.4f, 0.0f);
+            float3 pos = ch.xyz() + float3(0.0f, shaft ? 0.0f : -sh.y * 0.4f, 0.0f);
             if (!grid.Round() && frontBack) pos.z = ch.z <= 2.0f ? 1.0f : (float)grid.size.z - 2.0f;
             if (!grid.Round() && leftRight) pos.x = ch.x <= grid.WallLo((int)ch.x) + 2.0f ? grid.WallLo((int)ch.x) + 1.0f : (float)grid.WallHi((int)ch.x) - 2.0f;
             int3 q = int3(math::round(pos));
@@ -850,10 +872,12 @@ namespace AntSim
                 q += d;
                 if (grid.Round() && q.y >= 0 && q.y < grid.size.y) q = grid.PullIn(math::clamp(q, int3::zero(), grid.size - 1)); // der Rundung folgen
                 if (!grid.InBounds(q)) break;
-                if (cells[grid.Index(q)] != CellType::Air && !ChamberUtil::Inside(q, ch, sh)) { found = true; break; }
+                if (cells[grid.Index(q)] != CellType::Air && (shaft ? grid.InBounds(last) && cells[grid.Index(last)] == CellType::Air : !ChamberUtil::Inside(q, ch, sh))) { found = true; break; }
                 last = q;
             }
             if (!found) continue;
+            // Schacht: direkt unter der letzten freien Zelle beginnen (die schräg dahinter hat oft keine freie Fläche, dort käme niemand heran)
+            if (shaft && last.y > 0 && cells[grid.Index(last + int3(0, -1, 0))] != CellType::Air) q = last + int3(0, -1, 0);
             int qi = grid.Index(q);
             if (exitMark[qi] != 0) continue;
             int len = math::clamp(p.exitLength, 1, 7);

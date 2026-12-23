@@ -302,6 +302,19 @@ namespace
                 int c = y >= 0 && y < g.size.y ? g.Index(int3(x, y, z)) : -1;
                 return c >= 0 && w.Soil.Cells[c] == CellType::Air && w.Ants.DistOut[c] != AntSystem::Far;
             };
+            // Nest je 10 mm Tiefe: Hohlraum in mm³
+            std::vector<int> deep(40, 0);
+            for (int i = 0; i < w.Ants.DistOut.Length(); i++)
+            {
+                if (w.Ants.DistOut[i] == AntSystem::Far || w.Soil.Cells[i] != CellType::Air) continue;
+                int3 q = g.Coord(i);
+                int d = w.Soil.InitialHeight[q.x + q.z * g.size.x] - 1 - q.y;
+                if (d >= 0) deep[(size_t)std::min(39, (int)(d * cellMm / 10.0f))]++;
+            }
+            while (deep.size() > 1 && deep.back() == 0) deep.pop_back();
+            std::printf("Hohlraum je 10 mm Tiefe (mm³):");
+            for (int v : deep) std::printf(" %.0f", v * cellMm * cellMm * cellMm);
+            std::printf("\n");
             int doors = 0;
             for (int z = 0; z < g.size.z; z++)
             for (int x = 0; x < g.size.x; x++)

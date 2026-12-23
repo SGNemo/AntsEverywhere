@@ -93,6 +93,7 @@ namespace AntSim
         float digDemand2 = 0.0f; // dasselbe fürs Zweignest
         float Demand(int3 c) const { return grid.Zone((float)c.x) == 2 ? digDemand2 : digDemand; }
         /// 0..1: Wie viel Tiefe fehlt dem Nest noch?
+        int maxDepth = 0;                  // tiefste Stelle des Nests (Zellen unter der Oberfläche)
         float deepen = 0.0f;
         NativeArray<int> liquid;           // [ReadOnly] Habitat::Liquid: Flüssigkeit in Schalen, leer = keine
         float foodReach = 2.5f;            // so nah (Zellen) an der Mitte der Zuckerquelle kann sie trinken
@@ -247,6 +248,7 @@ namespace AntSim
     {
         GridInfo grid{};
         AntParams p{};
+        float deepen = 0.0f;               // 1 = Nest noch ganz flach, 0 = tief genug
 
         /// Einziger Schreibzugriff auf den Boden: Korn nehmen / Korn ablegen.
         SoilEdit soil{};

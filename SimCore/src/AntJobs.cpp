@@ -247,7 +247,7 @@ namespace AntSim
                 // Feuchte: mittlere gräbt sich am leichtesten, trockene rieselt (langsamer), sehr nasse klebt (Doc, Pielström 2014)
                 float wm = moisture.IsCreated() ? moisture[digTarget] : 0.3f;
                 float wetF = 1.0f + p.digDryCost * math::saturate((0.2f - wm) / 0.2f) + p.digWetCost * math::saturate((wm - 0.5f) / 0.3f);
-                a.stepLength = p.digSeconds * wetF * math::sqrt(8.0f / math::max(1, a.capacity)) * p.antSpeed * a.pace / grid.cell;
+                a.stepLength = p.digSeconds / math::clamp(digBook, 1.0f, 4.0f) * wetF * math::sqrt(8.0f / math::max(1, a.capacity)) * p.antSpeed * a.pace / grid.cell;
                 return;
             }
         }
@@ -898,7 +898,8 @@ namespace AntSim
         if (!worker && nearCount == 0) return -1;
 
         // Gedränge (Toffin et al. 2009): Wo viele arbeiten, gräbt jede einzelne weniger.
-        int crowdCount = crowd[crowdGrid.Index(c)];
+        // Im Zeitraffer drängt sich vor Ort die Arbeit vieler Stunden: dann zählt das Gedränge nur mit der Wurzel daraus.
+        int crowdCount = (int)math::ceil((float)crowd[crowdGrid.Index(c)] / math::sqrt(math::clamp(digBook, 1.0f, 4.0f)));
         float crowdFactor = 1.0f / (1.0f + p.crowding * math::max(0, crowdCount - 1));
         // Höchstens eine Gräberin je 2 mm Wand: Ist die Zone voll, wird hier kein Gang gegraben; wer auf den Stau trifft,
         // kehrt oft um, statt zu warten (Aguilar 2018).
@@ -909,6 +910,14 @@ namespace AntSim
 
         float total = 0.0f, chamberTotal = 0.0f, exitTotal = 0.0f;
         int chosen = -1, chamberChosen = -1, exitChosen = -1;
+
+        // Erst in die Tiefe: solange das Nest flach ist, wächst vor allem das tiefste Gang-Ende (García Ibarra 2023)
+        float front = 1.0f;
+        if (p.deepFocus > 0.0f && deepen > 0.0f && !outside)
+        {
+            float above = (float)(maxDepth - (initialHeight[grid.Column(c)] - c.y)) * grid.cell * 10.0f - 5.0f;
+            front = math::exp(-p.deepFocus * math::saturate(6.0f * deepen) * math::max(0.0f, above) / 10.0f);
+        }
 
         for (int dz = -1; dz <= 1; dz++)
         for (int dy = -1; dy <= 1; dy++)
@@ -959,7 +968,7 @@ namespace AntSim
             }
             if (nearCount > 0 && InChamber(n, nearChambers, nearCount))
             {
-                float w = p.chamberDig * moist * (dy > 0 ? 0.6f : 1.0f) * (worker ? a.eagerness : 0.3f);
+                float w = p.chamberDig * moist * (dy > 0 ? 0.6f : 1.0f) * (worker ? a.eagerness : 0.3f) * (1.0f - p.deepFirst * math::saturate(6.0f * deepen));
                 chamberTotal += w;
                 if (a.rng.NextFloat() * chamberTotal < w) chamberChosen = ni;
                 continue;
@@ -974,7 +983,7 @@ namespace AntSim
             // Alte Gangwände riechen nicht mehr, dort entsteht nur selten ein neuer Seitengang.
             // Solange das Nest noch nicht tief ist, entstehen kaum Seitengänge: erst runter, dann in die Breite.
             float localPher = p.branchChance * (dir.y < -0.3f ? 1.0f + p.deepBranch * deepen : 1.0f - 0.8f * deepen) + p.digPheromoneBoost * math::max(digPher[ci], digPher[ni]);
-            float prob = p.digChance * a.eagerness * localPher * moist * crowdFactor * Demand(c);
+            float prob = p.digChance * front * a.eagerness * localPher * moist * crowdFactor * Demand(c);
             prob *= math::exp(p.forwardDig * facing); // genau vor dem Kopf am liebsten
             // Neigung: echte Gänge laufen meist schräg nach unten, selten senkrecht, fast nie nach oben.
             float sl = dir.y - math::lerp(p.slope, p.deepSlope, deepen);
@@ -1163,7 +1172,7 @@ namespace AntSim
         int depth = initialHeight[grid.Column(dug)] - dug.y;
         // Kammern eher in der Tiefe (dort liegt bei echten Nestern der meiste Hohlraum)
         float depthFrac = math::saturate(depth / math::max(1.0f, 0.8f * initialHeight[grid.Column(dug)]));
-        if (!atTip && rng.NextFloat() >= p.chamberChance * need * (0.4f + 1.2f * depthFrac)) return;
+        if (!atTip && rng.NextFloat() >= p.chamberChance * need * (0.4f + 1.2f * depthFrac) * (1.0f - p.deepFirst * math::saturate(6.0f * deepen))) return;
         if (depth < p.chamberMinDepth) return;
         if (dug.y < p.bottomMargin * 0.5f + p.chamberHeight + 1) return;
         int free = -1;
