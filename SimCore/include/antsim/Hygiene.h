@@ -109,6 +109,7 @@ namespace AntSim
 
     private:
         AntGrid nearby;
+        std::vector<int> meetBest;     // je Ameise: nächste Nachbarin beim Beginn einer Begegnung (Contacts, vorab parallel)
         std::vector<int> toiletQueue, reachQueue;
         NativeArray<ushort> reach; // Wege ab der Gründerin einer neuen Toilette
         NativeArray<byte> prevMode, prevRole, prevStage;

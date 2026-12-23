@@ -110,7 +110,27 @@ namespace AntSim
         const HygieneSettings& s = w.Ants.Settings->hygiene;
         NativeArray<Ant> ants = w.Ants.Ants;
         NativeArray<AntFood> food = w.Motion.Food.Food;
-        for (int i = 0; i < ants.Length(); i++)
+        // Wer gerade eine Begegnung beginnt, sucht die nächste Nachbarin. Die Suche liest nur Lagen und Zustände, die
+        // die Schleife unten nicht ändert: vorab auf allen Kernen (gleiches Ergebnis, die Suche war der teuerste Teil)
+        int n = ants.Length();
+        meetBest.assign((size_t)n, -1);
+        auto search = [&](int begin, int end) {
+            for (int i = begin; i < end; i++)
+            {
+                if (ants[i].state == AntState::Unborn || w.Motion.Gait[i].mode != GaitMode::Meet || prevMode[i] == GaitMode::Meet) continue;
+                int best = -1, bestD = 4;
+                int3 c = ants[i].cell;
+                nearby.Near(c, [&](int j) {
+                    if (j == i || ants[j].state == AntState::Unborn) return;
+                    int d = math::cmax(math::abs(ants[j].cell - c));
+                    if (d < bestD) { bestD = d; best = j; }
+                });
+                meetBest[(size_t)i] = best;
+            }
+        };
+        if (Jobs::Parallel && n >= 256) Jobs::ParallelFor(n, 64, search);
+        else search(0, n);
+        for (int i = 0; i < n; i++)
         {
             byte mode = w.Motion.Gait[i].mode;
             byte role = food.IsCreated() ? food[i].role : FoodRole::None;
@@ -120,12 +140,7 @@ namespace AntSim
             AntBio& me = w.Bio[i];
             if (mode == GaitMode::Meet && prevMode[i] != GaitMode::Meet)
             {
-                int best = -1, bestD = 4;
-                nearby.Near(ants[i].cell, [&](int j) {
-                    if (j == i || ants[j].state == AntState::Unborn) return;
-                    int d = math::cmax(math::abs(ants[j].cell - ants[i].cell));
-                    if (d < bestD) { bestD = d; best = j; }
-                });
+                int best = meetBest[(size_t)i];
                 // Abschottung (Stroeymeyt 2018): riecht eine von beiden nach Pilz, brechen Außen- und Innendienst die Begegnung meist ab
                 if (best >= 0 && (ants[i].foodKnown != 0) != (ants[best].foodKnown != 0) && math::max(me.spores, w.Bio[best].spores) > s.keepOut && rng.NextFloat() < s.avoidMixed)
                 {
