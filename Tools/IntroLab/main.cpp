@@ -75,6 +75,54 @@ int main(int argc, char** argv)
 		std::printf("%zu Pflanzen und Steine\n", s.size());
 		return 0;
 	}
+	if (what == "kino" && argc == 6)
+	{
+		// introlab AUSGABE kino VON BIS RATE : Gelenke aller Tiere und Kamera als Zeitreihe für den vorgerechneten Film (kino/film3d.py)
+		Film film; Frame fr;
+		std::vector<Walker> tiere;
+		fr.animals = &tiere;
+		const double t0 = std::atof(argv[3]), t1 = std::atof(argv[4]), rate = std::atof(argv[5]);
+		FILE* f = std::fopen((dir + "/kino.json").c_str(), "w");
+		if (!f) { std::perror("kino.json"); return 1; }
+		auto v3 = [&](const float3& v) { std::fprintf(f, "%.5f,%.5f,%.5f", v.x, v.y, v.z); };
+		std::fprintf(f, "[");
+		for (int i = 0; t0 + i / rate <= t1 + 1e-6; i++)
+		{
+			const float t = (float)(t0 + i / rate);
+			film.At(t, fr);
+			const Camera& c = fr.cam;
+			std::fprintf(f, "%s{\"t\":%.5f,\"cam\":[", i ? ",\n" : "", t); v3(c.pos); std::fprintf(f, ","); v3(c.target);
+			std::fprintf(f, "],\"fov\":%g,\"focus\":%g,\"blur\":%g,\"fill\":%g,\"black\":%g,\"textAlpha\":%g,\"text\":\"%s\",\"ab\":[", c.fov, c.focus, c.blur, c.fill, fr.black, fr.textAlpha, fr.text);
+			for (int k = 0; k < 2; k++) { std::fprintf(f, k ? "," : ""); v3(fr.dropped[k]); std::fprintf(f, ","); v3(fr.droppedUp[k]); }
+			std::fprintf(f, "],\"tiere\":{");
+			for (size_t k = 0; k < tiere.size(); k++)
+			{
+				// id: art, Größe, luft, offen, Schlag, Schlagphase, Flügel links/rechts, dann Kopf, Brust, Leib, auf, vor, Kopf vor, Kopf auf, 24 Gelenke
+				const Walker& w = tiere[k];
+				Skeleton o;
+				w.Bones(t, o);
+				std::fprintf(f, "%s\"%u\":[%d,%.4f,%d,%.4f,%.4f,%.4f,%d,%d", k ? "," : "", w.id, (int)w.sex, w.size, w.air ? 1 : 0, w.open, w.beat, w.FlapPhase(t), w.wing[0] ? 1 : 0, w.wing[1] ? 1 : 0);
+				for (const float3& v : { o.head, o.thorax, o.gaster, o.up, o.fwd, o.headFwd, o.headUp }) { std::fprintf(f, ","); v3(v); }
+				for (const float3& v : o.joint) { std::fprintf(f, ","); v3(v); }
+				std::fprintf(f, "]");
+			}
+			std::fprintf(f, "}}");
+		}
+		std::fprintf(f, "]\n");
+		std::fclose(f);
+		return 0;
+	}
+	if (what == "hoehe" && argc == 8)
+	{
+		// introlab AUSGABE hoehe X0 Z0 X1 Z1 SCHRITT : Bodenhöhen als float32-Gitter (Zeilen = z)
+		const double x0 = std::atof(argv[3]), z0 = std::atof(argv[4]), x1 = std::atof(argv[5]), z1 = std::atof(argv[6]), d = std::atof(argv[7]);
+		FILE* f = std::fopen((dir + "/hoehe.bin").c_str(), "wb");
+		if (!f) { std::perror("hoehe.bin"); return 1; }
+		for (int k = 0; z0 + k * d <= z1 + 1e-6; k++)
+			for (int i = 0; x0 + i * d <= x1 + 1e-6; i++) { const float h = Film::Ground((float)(x0 + i * d), (float)(z0 + k * d)); std::fwrite(&h, 4, 1, f); }
+		std::fclose(f);
+		return 0;
+	}
 	if (what == "film")
 	{
 		Film film; Frame fr;

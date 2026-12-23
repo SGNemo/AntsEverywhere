@@ -212,8 +212,8 @@ namespace
         AddBrood(f, AntSim::Brood::Pupa, float3(23.3f, 0.0f, 0.1f), 1.2f, 1.0f, 0, 301u, 0.0f);
         // Schlaf (TaskState.asleep): links wach zum Vergleich, dann schlafende Arbeiterin und Königin
         ant(25.0f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 2, true, false, 0, 0);
-        ant(25.8f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
-        ant(26.9f, 0.0f, 1.8f, 0.5f, AntState::Queen, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
+        ant(25.8f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 4, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
+        ant(26.9f, 0.0f, 1.8f, 0.5f, AntState::Queen, 1e9f, 4, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
 
         // Lebende Futterinsekten: Fliege läuft, putzt sich, springt, ist gepackt, tot; Mehlwurm; Grille
         {
@@ -227,6 +227,18 @@ namespace
                 l.spine = spine;
                 AddInsect(f, l);
             };
+            {
+                // Marienkäfer: läuft, frisst, geduckt, startet, fliegt
+                for (int k = 0; k < 5; k++)
+                {
+                    AntSim::BeetleBody b;
+                    const float yaw = k == 0 ? 2.5f : k == 1 ? 3.6f : 2.8f;
+                    b.init = 1; b.feet = float3(36.0f + 1.4f * (float)k, k == 4 ? 0.55f : k == 3 ? 0.02f : 0.0f, 0.0f); b.fwd = float3(std::sin(yaw), 0, std::cos(yaw)); b.up = float3(0, 1, 0);
+                    b.walked = 0.13f; b.speed = k == 0 ? 0.5f : 0.0f; b.eat = k == 1 ? 1.0f : 0.0f; b.duck = k == 2 ? 1.0f : 0.0f; b.wings = k == 3 ? 0.7f : k == 4 ? 1.0f : 0.0f; b.fly = k == 4 ? 1.0f : 0.0f;
+                    f.Own(0x70000000u + (uint32_t)k);
+                    AddBeetle(f, b, 1.3f, 0.11f);
+                }
+            }
             insect(PreyKind::FruitFly, PreyState::Walk, float3(26.0f, 0, 0), 0.9f, 0, 1u);
             insect(PreyKind::FruitFly, PreyState::Groom, float3(26.45f, 0, 0.05f), 2.4f, 0, 2u);
             insect(PreyKind::FruitFly, PreyState::Rest, float3(26.9f, 0, 0.0f), 4.2f, 0, 3u);
@@ -249,6 +261,10 @@ namespace
         }
 
         std::vector<View> v = {
+            { "kaefer", float3(38.8f, 2.3f, -5.6f), float3(38.8f, 0.2f, 0.0f), 40.0f, 1800, 800 },
+            { "kaefer_nah", float3(36.45f, 0.75f, -1.35f), float3(36.0f, 0.12f, 0.0f), 32.0f, 1400, 1000 },
+            { "kaefer_flug", float3(41.9f, 1.25f, -1.9f), float3(41.4f, 0.65f, 0.0f), 40.0f, 1400, 1000 },
+            { "kaefer_kopf", float3(37.3f, 0.35f, -1.1f), float3(37.35f, 0.10f, -0.1f), 32.0f, 1400, 1000 },
             { "fliegen", float3(26.9f, 0.55f, -1.15f), float3(26.9f, 0.05f, 0.0f), 40.0f, 1800, 800 },
             { "fliege_nah", float3(26.35f, 0.20f, -0.32f), float3(26.02f, 0.05f, 0.0f), 40.0f, 1200, 900 },
             { "fliege_oben", float3(26.9f, 0.62f, -0.05f), float3(26.9f, 0.05f, 0.0f), 40.0f, 1000, 800 },
@@ -286,7 +302,7 @@ namespace
         return 0;
     }
 
-    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; bool noGrow = false; };
+    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; bool noGrow = false; bool beetle = false; };
 
     Opt Parse(int argc, char** argv, int start)
     {
@@ -302,6 +318,7 @@ namespace
             else if (a == "--detail-dist") o.detailDist = std::stof(next());
             else if (a == "--max-detailed") o.maxDetailed = std::stoi(next());
             else if (a == "--no-grow") o.noGrow = true; // alle Ameisen-Plätze von Anfang an erwachsen (wie ant.bench)
+            else if (a == "--kaefer") o.beetle = true; // Marienkäfer rufen und warten, bis Ameisen an ihm sind (Ansicht "marienkaefer")
             else if (a == "--year") o.year = true; // Lebenslauf (Paket J) an: Geflügelte, Brut nach Wärmesumme
             else if (o.out.empty() && a[0] != '-') o.out = a;
             else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); std::exit(2); }
@@ -324,6 +341,16 @@ namespace
         for (long long k = 0; k < ticks; k += 200) w.Step((int)std::min<long long>(200, ticks - k));
         double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         std::printf("Kolonie: %.0f min in %.1f s simuliert, %d Ameisen-Plätze\n", o.minutes, secs, w.Ants.Ants.Length());
+
+        if (o.beetle)
+        {
+            w.Habitat.Keeper(AntSim::KeeperAction::Beetle, 1.0f);
+            int s1 = 0;
+            for (; s1 < 1800 && !(w.Habitat.Ladybird.OnPlant() && (w.Habitat.Ladybird.attackers > 0 || w.Habitat.LadybirdBody.eat > 0.9f)); s1++)
+            { w.Step((int)std::lround(1.0f / AntSim::SimWorld::TickSeconds)); }
+            const auto& lb = w.Habitat.LadybirdBody;
+            std::printf("Marienkäfer: nach %d s Zustand %d, Ameisen daran %d, fressen %.2f, geduckt %.2f, init %d\n", s1, (int)w.Habitat.Ladybird.state, (int)w.Habitat.Ladybird.attackers, lb.eat, lb.duck, (int)lb.init);
+        }
 
         const AntSim::GridInfo& g = w.Soil.Grid;
         // Kamera: dichteste Stelle an der vorderen Scheibe (Ameisen bis 4 mm hinter dem Glas)
@@ -680,6 +707,13 @@ namespace
             { "scheibe_nah", target + float3(0.05f, 0.12f, -1.1f), target, 35.0f, 1600, 1000 },
             { "terrarium", float3(0.0f, g.size.y * g.cell * 0.55f, g.origin.z - 26.0f), float3(0.0f, g.size.y * g.cell * 0.4f, 0.0f), 40.0f, 1600, 1100 },
         };
+        if (o.beetle && w.Habitat.LadybirdBody.init)
+        {
+            const auto& lb = w.Habitat.LadybirdBody;
+            const float3 c = lb.feet + lb.up * 0.12f, sd = AntSim::math::normalizesafe(AntSim::math::cross(lb.up, lb.fwd), float3(1, 0, 0));
+            v.push_back({ "marienkaefer", c + lb.up * 1.1f + sd * 1.3f + lb.fwd * 0.6f, c, 38.0f, 1400, 1000 });
+            v.push_back({ "marienkaefer_seite", c + sd * 1.6f + lb.up * 0.1f, c, 38.0f, 1400, 1000 });
+        }
         if (w.Year.On) v.push_back({ "gefluegelte", sexualAt + float3(0.3f, 0.35f, -1.1f), sexualAt + float3(0.3f, 0.0f, 0.0f), 38.0f, 1400, 1000 });
         // Umgebung (Paket H): Blattläuse an der Pflanze, Beute auf dem Teller
         {

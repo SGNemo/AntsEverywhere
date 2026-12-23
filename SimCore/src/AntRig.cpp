@@ -48,14 +48,19 @@ namespace AntSim
             // Sehr langsam, beim Anlaufen und bei der Königin: Wellengang von hinten nach vorne (L3 → L2 → L1).
             float tripodOff = RigLayout::Tripod(k) == 0 ? 0.0f : 0.5f;
             float waveOff = (RigLayout::Pair(k) == 2 ? 0.0f : RigLayout::Pair(k) == 1 ? 1.0f / 3.0f : 2.0f / 3.0f) + (RigLayout::Side(k) > 0 ? 0.5f : 0.0f);
-            float ph = math::frac(b.gaitPhase + math::lerp(waveOff, tripodOff, tripodW) + (Hash01(i * 6 + k) - 0.5f) * 0.1f);
+            float ph = math::frac(b.gaitPhase + math::lerp(waveOff, tripodOff, tripodW) + (Hash01(i * 6 + k) - 0.5f) * 0.1f + 0.04f * AntLife::Drift(time * 0.8f, (uint)i * 64u + 20u + (uint)k));
             float swingShare = 1.0f - math::lerp(0.8f, duty, tripodW);
             bool inSwing = ph < swingShare;
             float sw = inSwing ? ph / swingShare : 0.0f;
 
             // Zielpunkt: Ruhelage plus halber Schritt nach vorne, auf die nächste Oberfläche gesetzt
+            // (jeder Tritt fällt etwas anders aus: kürzer, weiter, breiter; jede Ameise steht etwas breiter oder schmaler)
             float reach = stride * duty * 0.5f;
-            float3 restW = b.thorax + side * restL.x + fwd * (restL.z + reach) - up * AntShape::Ride * s;
+            const uint stepKey = (uint)(i * 6 + k) * 7919u + L.steps;
+            const float tread = AntLife::Hash01(stepKey, 1u) - 0.5f, wide = AntLife::Hash01(stepKey, 2u) - 0.5f;
+            restL.x *= 0.92f + 0.16f * AntLife::Hash01((uint)i, 12u) + 0.14f * wide;
+            restL.z += 0.03f * s * tread;
+            float3 restW = b.thorax + side * restL.x + fwd * (restL.z + reach * (1.0f + 0.3f * tread)) - up * AntShape::Ride * s;
             float3 tgt = Ground(restW, up, s);
 
             if (L.init == 0)
@@ -70,9 +75,15 @@ namespace AntSim
             float maxR = (seg.x + seg.y) * 0.95f;
             if (groomLeg)
             {
-                // Vorderbein zieht den Fühler durch die Putzscharte: Fuß kreist vor dem Kopf
-                float c = math::sin(time * 9.0f + i);
-                L.foot = b.head + headFwd * (0.03f + 0.02f * c) * s + side * (g.groomSide * 0.025f) * s - upB * 0.01f * s;
+                // Vorderbein zieht den Fühler durch die Putzscharte: vom Knick zur Spitze, danach kurz zum Mund.
+                // Tempo und Pausen wechseln; der Fuß läuft weich nach (auch beim Anheben vom Boden).
+                const int ab = jb + RigLayout::Legs * 3 + (g.groomSide > 0 ? 3 : 0);
+                const float u = math::frac(time * 0.95f * (0.8f + 0.4f * Hash01(i * 13 + 5)) + 0.25f * AntLife::Drift(time * 0.4f, (uint)i * 64u + 30u));
+                auto ease = [](float x0, float x1, float x) { float t = math::saturate((x - x0) / (x1 - x0)); return t * t * (3.0f - 2.0f * t); };
+                const float3 on = math::lerp(joints[ab + 1], joints[ab + 2], 0.1f + 0.85f * ease(0.0f, 0.62f, u));
+                const float3 mouth = b.head + headFwd * 0.05f * s - upB * 0.03f * s + side * (g.groomSide * 0.01f) * s;
+                const float3 want = math::lerp(on, mouth, ease(0.62f, 0.78f, u) * (1.0f - ease(0.86f, 1.0f, u)));
+                L.foot = math::lerp(L.foot, want, 1.0f - math::exp(-16.0f * dt));
                 L.swing = 2;
                 L.t = 0.0f;
                 L.planted = L.foot;
@@ -81,24 +92,25 @@ namespace AntSim
             else if (L.swing == 2)
             {
                 // Nachsetz-Schritt (nach dem Putzen, beim Drehen auf der Stelle, wenn der Körper geschoben wurde)
-                L.t += dt / 0.08f;
+                L.t += dt / (0.08f * L.pace);
                 L.target = tgt;
                 float e = math::saturate(L.t);
                 L.foot = math::lerp(L.planted, L.target, e * e * (3.0f - 2.0f * e)) + up * RigLayout::LegLift * s * math::sin(math::PI_F * e);
-                if (L.t >= 1.0f) { L.swing = 0; L.planted = L.foot = L.target; }
+                if (L.t >= 1.0f) { L.swing = 0; L.planted = L.foot = L.target; L.steps++; }
             }
             else if (L.swing == 1 && !moving)
             {
                 // angehalten mitten im Schritt: Fuß in ~80 ms fertig aufsetzen statt in der Luft zu bleiben
                 L.swing = 2;
                 L.t = 0.0f;
+                L.pace = 1.0f + 0.6f * AntLife::Hash01(stepKey, 4u);
                 L.planted = L.foot;
             }
             else if (inSwing && !still && moving)
             {
                 if (L.swing == 0) { L.swing = 1; L.planted = L.foot; } // abheben
                 L.target = tgt;
-                float lift = RigLayout::LegLift * s * math::sin(math::PI_F * sw);
+                float lift = RigLayout::LegLift * s * (0.75f + 0.5f * AntLife::Hash01(stepKey, 3u)) * math::sin(math::PI_F * sw);
                 float e = sw * sw * (3.0f - 2.0f * sw); // weich
                 L.foot = math::lerp(L.planted, L.target, e) + up * lift;
             }
@@ -110,15 +122,22 @@ namespace AntSim
                     L.swing = 0;
                     L.planted = L.target;
                     L.foot = L.planted;
+                    L.steps++;
                 }
                 // Fuß zu weit weg (Körper geschoben, gedreht, Untergrund weggebrochen): schnell nachsetzen,
                 // höchstens ein Bein je Dreifuß-Gruppe gleichzeitig
                 bool groupFree = RigLayout::Tripod(k) == 0 ? forcedA == 0 : forcedB == 0;
                 bool tooFar = math::distance(hip, L.foot) > maxR || math::distance(L.foot, tgt) > math::max(stride * 0.6f + stride * duty * 0.5f, 0.1f * s);
-                if (tooFar && (groupFree || math::distance(hip, L.foot) > maxR))
+                // Im Stehen setzt ab und zu ein Bein um (wach etwa alle 10 s eines), Schlafende nicht
+                const float beat = time * 0.6f + 97.0f * Hash01(i * 6 + k);
+                const bool shift = !moving && !still && b.awake > 0.5f && groupFree && math::frac(beat) < 0.6f * dt &&
+                                   AntLife::Hash01((uint)(int)math::floor(beat), (uint)(i * 6 + k) + 5000u) < 0.028f * AntLife::Vigor(i, time);
+                if (shift) L.steps++;
+                if (shift || tooFar && (groupFree || math::distance(hip, L.foot) > maxR))
                 {
                     L.swing = 2;
                     L.t = 0.0f;
+                    L.pace = shift ? 1.6f + 1.2f * AntLife::Hash01(stepKey, 4u) : 0.9f + 0.7f * AntLife::Hash01(stepKey, 4u);
                     L.planted = L.foot;
                     if (RigLayout::Tripod(k) == 0) forcedA++; else forcedB++;
                 }
@@ -138,9 +157,20 @@ namespace AntSim
         bool walking = g.mode == GaitMode::Walk && g.speed > 0.01f;
         bool carry = a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry;
         float4 nz = b.antennaNoise;
-        float ph2 = b.antennaPhase * 6.2832f;
+        const float vigor = AntLife::Vigor(i, time);
+        const float awake = 0.12f + 0.88f * b.awake;
         for (int sd = 0; sd < 2; sd++)
         {
+            FeelerState F = feelers[i * 2 + sd];
+            const uint fk = (uint)i * 64u + 40u + (uint)sd * 8u;
+            const bool fresh = F.init == 0;
+            if (fresh) F.clock = 1000.0f * AntLife::Hash01(fk, 3u);
+            // Tasten kommt in Schüben: mal lebhaft, mal kurz innehalten
+            const float urge = math::saturate(0.75f + 0.65f * AntLife::Drift(time * 0.6f, fk + 3u));
+            const float hz = walking ? m.antennaHz : grooming ? 1.5f : g.mode == GaitMode::Stop ? 0.5f * m.antennaSearchHz : 0.6f * m.antennaSearchHz;
+            F.clock += dt * hz * (0.9f + 0.2f * AntLife::Hash01(fk, 4u)) * math::clamp(vigor, 0.6f, 1.4f) * awake;
+            if (F.clock > 1000.0f) F.clock -= 1000.0f; // alle Vielfachen unten haben eine Nachkommastelle: die Schwingung läuft nahtlos weiter
+            const float ph2 = F.clock * 6.2831853f;
             float sideSign = sd == 0 ? -1.0f : 1.0f;
             float3 hSide = math::normalizesafe(math::cross(up, headFwd), side);
             float3 hUp = math::cross(headFwd, hSide);
@@ -154,9 +184,10 @@ namespace AntSim
                 bool trail = g.onTrail != 0 || carry;
                 float ampY = trail ? 0.2f : 0.55f;
                 float sweep = math::sin(ph2 + sd * math::PI_F);
-                yaw += ampY * (0.6f * sweep + 0.6f * nYaw);
+                yaw += ampY * vigor * (0.45f * sweep + 0.3f * nYaw + 0.5f * AntLife::Drift(time * 1.1f, fk));
                 fYaw += 0.15f * sweep;
-                fPitch += (trail ? -0.3f : -0.1f) - 0.2f * math::max(0.0f, math::sin(2.0f * ph2 + sd * 1.3f)) + 0.1f * nPitch;
+                fPitch += (trail ? -0.3f : -0.1f) - 0.2f * math::max(0.0f, math::sin(2.0f * ph2 + sd * 1.3f)) + 0.1f * nPitch + 0.2f * AntLife::Drift(time * 1.3f, fk + 1u);
+                pitch += 0.12f * AntLife::Drift(time * 0.9f, fk + 2u);
                 if (carry) { pitch += 0.25f; fPitch += 0.3f; } // mit Last: Fühler höher
             }
             else if (g.mode == GaitMode::Stop && b.hungry != 0 && b.contactDist < 0.4f)
@@ -164,18 +195,18 @@ namespace AntSim
                 // Hungrige bettelt: Fühler trommeln schnell auf die nächste Nestgenossin
                 float3 toC = b.contact - baseP;
                 float cy = math::atan2(math::dot(toC, hSide), math::dot(toC, headFwd));
-                yaw = sideSign * cy + 0.3f + 0.15f * math::sin(ph2 * 4.0f + sd * 2.2f);
+                yaw = sideSign * cy + 0.3f + 0.15f * math::sin(ph2 * 2.4f + sd * 2.2f);
                 pitch = 0.3f;
                 fYaw = -0.2f;
-                fPitch = -0.6f + 0.35f * math::sin(ph2 * 5.0f + sd * 1.7f);
+                fPitch = -0.6f + 0.35f * math::sin(ph2 * 3.0f + sd * 1.7f);
             }
             else if (g.mode == GaitMode::Stop)
             {
                 // Tasten: weite, unabhängige Bewegungen, schnell
-                float n1 = 0.5f * math::sin(ph2 * (1.0f + 0.3f * sd) + sd * 2.0f) + 0.8f * nYaw;
-                float n2 = 0.5f * math::sin(ph2 * 1.7f + sd) + 0.7f * nPitch;
-                yaw += 0.55f * n1;
-                pitch += 0.15f * n2;
+                float n1 = 0.5f * math::sin(ph2 * (1.0f + 0.3f * sd) + sd * 2.0f) + 0.3f * nYaw + 0.6f * AntLife::Drift(time * 1.6f, fk);
+                float n2 = 0.5f * math::sin(ph2 * 1.7f + sd) + 0.3f * nPitch + 0.6f * AntLife::Drift(time * 1.9f, fk + 1u);
+                yaw += 0.55f * urge * n1;
+                pitch += 0.2f * urge * n2;
                 fPitch += -0.35f * (0.5f + 0.5f * n2);
             }
             else if (b.act == FoodRole::Donor)
@@ -190,33 +221,47 @@ namespace AntSim
                 float3 toC = b.contact - baseP;
                 float cy = math::atan2(math::dot(toC, hSide), math::dot(toC, headFwd));
                 float cp = math::atan2(math::dot(toC, hUp), math::length(toC - hUp * math::dot(toC, hUp)));
-                float hz = b.act == FoodRole::Receiver ? 4.0f : 1.2f;
-                yaw = sideSign * cy + 0.35f + 0.12f * math::sin(ph2 * hz + sd * 2.2f);
+                float drum = b.act == FoodRole::Receiver ? 2.4f : 0.8f;
+                yaw = sideSign * cy + 0.35f + 0.12f * math::sin(ph2 * drum + sd * 2.2f);
                 pitch = 0.25f + 0.5f * cp;
                 fYaw = -0.25f;
-                fPitch = -0.7f + 0.35f * math::sin(ph2 * hz * 1.3f + sd * 1.7f);
+                fPitch = -0.7f + 0.35f * math::sin(ph2 * drum + 0.9f + sd * 1.7f);
             }
             else if ((g.mode == GaitMode::Meet || b.meetT > 0.0f) && b.contactDist < 0.6f)
             {
                 // zur anderen Ameise zeigen und schnell betrillern
                 float3 toC = b.contact - baseP;
                 float cy = math::atan2(math::dot(toC, hSide), math::dot(toC, headFwd));
-                yaw = sideSign * cy + 0.15f * math::sin(ph2 * 2.0f + sd);
+                yaw = sideSign * cy + 0.15f * math::sin(ph2 * 1.8f + sd);
                 fYaw = 0.05f;
-                fPitch = -0.3f + 0.25f * math::sin(ph2 * 3.0f + sd * 1.5f);
+                fPitch = -0.3f + 0.25f * math::sin(ph2 * 2.6f + sd * 1.5f);
             }
             else if (grooming && (sideSign > 0.0f) == (g.groomSide > 0))
             {
                 // dieser Fühler wird geputzt: nach unten zum Vorderbein gezogen
-                yaw = 0.25f; pitch = -0.2f; fYaw = 0.0f; fPitch = -1.1f + 0.15f * math::sin(time * 9.0f + i);
+                yaw = 0.25f; pitch = -0.2f; fYaw = 0.0f; fPitch = -1.0f + 0.12f * AntLife::Drift(time * 2.0f, fk);
             }
             else
             {
-                // Ruhe: kleine, langsame Bewegungen
-                yaw += 0.08f * math::sin(ph2 * 0.3f + sd * 2.1f) + 0.06f * nYaw;
-                pitch -= 0.15f;
-                fPitch += -0.35f + 0.04f * nPitch;
+                // Ruhe: ab und zu tasten, dazwischen fast still. Schlafende legen die Fühler an, sie zucken nur selten.
+                const float busy = awake * vigor * (0.25f + 0.75f * urge * urge);
+                yaw += 0.10f * busy * math::sin(ph2 * 0.3f + sd * 2.1f) + 0.35f * busy * AntLife::Drift(time * 0.7f, fk) + 0.03f * awake * nYaw;
+                pitch += -0.15f + 0.22f * busy * AntLife::Drift(time * 0.6f, fk + 1u);
+                fYaw += 0.15f * busy * AntLife::Drift(time * 0.9f, fk + 2u);
+                fPitch += -0.35f + 0.25f * busy * AntLife::Drift(time * 0.8f, fk + 4u) + 0.02f * awake * nPitch;
+                const float fold = 1.0f - b.awake;
+                yaw = math::lerp(yaw, 0.95f, fold); pitch = math::lerp(pitch, -0.1f, fold); fYaw = math::lerp(fYaw, 0.45f, fold);
+                fPitch = math::lerp(fPitch, -0.75f, fold) + 0.35f * fold * math::saturate(6.0f * AntLife::Drift(time * 0.25f, fk + 5u) - 5.0f);
             }
+
+            // Den Zielwinkeln weich nachlaufen (kritisch gedämpfte Feder): Wechsel der Haltung ohne Sprung
+            const float4 want(math::clamp(yaw, -0.7f, 1.9f), math::clamp(pitch, -0.9f, 1.2f), fYaw, fPitch);
+            if (F.init == 0) { F.ang = want; F.vel = float4::zero(); F.init = 1; }
+            const float w = 28.0f, ex = math::exp(-w * dt);
+            const float4 off = F.ang - want, tmp = (F.vel + off * w) * dt;
+            F.vel = (F.vel - tmp * w) * ex;
+            F.ang = want + (off + tmp) * ex;
+            yaw = F.ang.x; pitch = F.ang.y; fYaw = F.ang.z; fPitch = F.ang.w;
 
             float3 dirS = Dir(headFwd, hSide * sideSign, hUp, yaw, pitch);
             float3 elbow = baseP + dirS * RigLayout::Scape * s;
@@ -226,8 +271,12 @@ namespace AntSim
             // Spitze nicht in den Boden stecken; ist sie nah an einer Fläche, liegt sie auf (Tasten, Kontakt)
             float3 nTip;
             float dTip = field.Distance(tip, nTip);
-            if (dTip < 0.01f) tip += nTip * (0.01f - dTip);
-            else if (dTip < 0.04f * s && !grooming) tip -= nTip * (dTip - 0.008f);
+            float3 touch = float3::zero();
+            if (dTip < 0.01f) touch = nTip * (0.01f - dTip);
+            else if (dTip < 0.05f * s && !grooming) touch = -nTip * (dTip - 0.01f) * math::saturate((0.05f * s - dTip) / (0.025f * s));
+            F.touch = fresh ? touch : math::lerp(F.touch, touch, 1.0f - math::exp(-25.0f * dt));
+            tip += F.touch;
+            feelers[i * 2 + sd] = F;
             int ab = jb + RigLayout::Legs * 3 + sd * 3;
             joints[ab + 0] = baseP;
             joints[ab + 1] = elbow;
@@ -244,6 +293,7 @@ namespace AntSim
             L.init = 0;
             legs[li] = L;
         }
+        for (int sd = 0; sd < 2; sd++) feelers[i * 2 + sd].init = 0;
     }
 
     float RigJob::Hash01(int i)
@@ -287,6 +337,7 @@ namespace AntSim
         if (Legs.IsCreated() && Legs.Length() == antCount * RigLayout::Legs) return;
         Dispose();
         Legs = NativeArray<LegState>(antCount * RigLayout::Legs);
+        Feelers = NativeArray<FeelerState>(antCount * 2);
         Joints = NativeArray<float3>(antCount * RigLayout::JointsPerAnt);
         Detail = NativeArray<byte>(antCount);
     }
@@ -307,6 +358,7 @@ namespace AntSim
         job.bodies = motion->Bodies;
         job.detail = Detail;
         job.legs = Legs;
+        job.feelers = Feelers;
         job.joints = Joints;
         ScheduleParallel(job, colony->Ants.Length(), 16, "RigJob");
     }
@@ -314,6 +366,7 @@ namespace AntSim
     void AntRigSystem::Dispose()
     {
         if (Legs.IsCreated()) Legs.Dispose();
+        if (Feelers.IsCreated()) Feelers.Dispose();
         if (Joints.IsCreated()) Joints.Dispose();
         if (Detail.IsCreated()) Detail.Dispose();
     }

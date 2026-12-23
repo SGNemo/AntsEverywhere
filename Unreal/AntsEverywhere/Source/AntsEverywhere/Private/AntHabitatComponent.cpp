@@ -393,7 +393,10 @@ void UAntHabitatComponent::UpdateLamp2(const AntSim::SimWorld& W)
 	}
 	if (!World || Lamp2.IsValid()) return;
 	ASpotLight* First = nullptr;
-	for (TActorIterator<ASpotLight> It(World); It && !First; ++It) First = *It;
+	for (TActorIterator<ASpotLight> It(World); It && !First; ++It)
+	{
+		if (!It->ActorHasTag(TEXT("AE_Aufhellung"))) First = *It; // nicht das schwache Licht hinten
+	}
 	USpotLightComponent* From = First ? Cast<USpotLightComponent>(First->GetLightComponent()) : nullptr;
 	if (!From) return;
 	// Abstand der beiden Terrarien-Mitten (Sim x = Unreal Y)
@@ -644,6 +647,7 @@ FString UAntHabitatComponent::KeeperHelp()
 		"winter [0]          Winterruhe geben, Dauer nach dem Jahreskalender (0 = beenden)\n"
 		"abfall              Abfall entfernen\n"
 		"laeuse [0]          Blattläuse auf die Pflanze setzen (0 = alle entfernen)\n"
+		"marienkaefer [0]    Marienkäfer an die Läuse fliegen lassen (0 = verscheuchen)\n"
 		"licht <0..3>        0 Tag/Nacht, 1 immer an, 2 immer aus, 3 Rotlicht\n"
 		"endlos <1|0>        Vorräte gehen nie aus (an/aus)\n"
 		"vorspulen <tage>    Kolonietage als Bilanz vorspulen (Jahreslauf)");
@@ -656,7 +660,7 @@ float UAntHabitatComponent::KeeperDefault(const FString& Action)
 	if (A == TEXT("raum")) return 24.5f;
 	if (A == TEXT("winter")) return 90.f;
 	if (A == TEXT("vorspulen")) return 30.f;
-	if (A == TEXT("laeuse") || A == TEXT("endlos")) return 1.f;
+	if (A == TEXT("laeuse") || A == TEXT("marienkaefer") || A == TEXT("endlos")) return 1.f;
 	return 0.f;
 }
 
@@ -701,6 +705,7 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 		else if (A == TEXT("winter")) { Act = KA::Winter; Msg = V > 0.f ? FString::Printf(TEXT("Winterruhe für %.0f Tage."), V) : FString(TEXT("Winterruhe beendet.")); }
 		else if (A == TEXT("abfall")) { Act = KA::CleanWaste; Msg = TEXT("Abfall entfernt."); }
 		else if (A == TEXT("laeuse")) { Act = KA::Aphids; Msg = V > 0.f ? TEXT("Blattläuse auf die Pflanze gesetzt.") : TEXT("Blattläuse entfernt."); }
+		else if (A == TEXT("marienkaefer")) { Act = KA::Beetle; Msg = V > 0.f ? TEXT("Ein Marienkäfer fliegt an.") : TEXT("Marienkäfer verscheucht."); }
 		else if (A == TEXT("licht"))
 		{
 			Act = KA::Light;

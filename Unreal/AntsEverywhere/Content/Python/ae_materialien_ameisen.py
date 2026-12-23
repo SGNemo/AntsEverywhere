@@ -138,7 +138,7 @@ return c;
 """
 
 BROOD_HLSL = r"""
-// D3 = Art: 1 Ei, 2 Larve, 3 Kokon, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel
+// D3 = Art: 1 Ei, 2 Larve, 3 Kokon, 4 Blattlaus, 5 Beutestück, 6 Kotfleck, 7 Schimmel, 8 Marienkäfer (D0: 0 Körper, 1 Deckflügel; D1: 1 Beine)
 float3 egg = float3(0.72, 0.70, 0.60);
 float3 larva = lerp(float3(0.66, 0.63, 0.54), float3(0.42, 0.33, 0.18), VR * D0 * 0.8); // Darm schimmert durch
 larva = lerp(larva, float3(0.62, 0.55, 0.42), VA);                                     // Kopfkapsel
@@ -167,13 +167,30 @@ feces = lerp(feces, feces * 0.7, VR);
 float3 mold = lerp(float3(0.62, 0.62, 0.58), float3(0.30, 0.36, 0.22), D1);
 mold = lerp(mold, lerp(float3(0.25, 0.25, 0.22), float3(0.05, 0.07, 0.04), D1), VB);
 float3 col = D3 < 1.5 ? egg : (D3 < 2.5 ? larva : (D3 < 3.5 ? cocoon : (D3 < 4.5 ? aphid : (D3 < 5.5 ? prey : (D3 < 6.5 ? feces : mold)))));
+bool kaefer = D3 > 7.5;
+float punkt = 0.0;
+if (kaefer)
+{
+    // Siebenpunkt: schwarz mit elfenbeinweißen Ecken; Deckflügel orangerot mit sieben Punkten, der vorderste liegt auf der Naht
+    float3 e = float3(LP.x, abs(LP.y), LP.z);
+    float rand = min(min((length(e - float3(0.225, 0.0, 0.245)) - 0.066), (length((e - float3(0.09, 0.235, 0.259)) * float3(1.0, 0.85, 0.85)) - 0.050)),
+                     min((length((e - float3(-0.09, 0.135, 0.363)) * float3(1.0, 0.9, 0.9)) - 0.066), (length((e - float3(-0.27, 0.215, 0.291)) * float3(1.0, 0.85, 0.85)) - 0.060)));
+    punkt = 1.0 - smoothstep(-0.005, 0.005, rand);
+    float weiss = 1.0 - smoothstep(0.030, 0.042, length((e - float3(0.278, 0.075, 0.215)) * float3(1.0, 0.75, 0.6)));
+    float3 rot = float3(0.43, 0.034, 0.006);
+    float3 deck = lerp(lerp(rot, float3(0.60, 0.42, 0.24), weiss), float3(0.0085, 0.0075, 0.007), punkt);
+    deck = lerp(deck, float3(0.16, 0.050, 0.020), VB);       // Unterseite
+    float3 koerper = lerp(float3(0.0085, 0.0078, 0.0075), float3(0.60, 0.52, 0.37), smoothstep(0.42, 0.58, VR));
+    koerper = lerp(koerper, lerp(float3(0.060, 0.032, 0.014), float3(0.011, 0.009, 0.008), D1), VA); // Fühler und Taster braun, Beine (D1) schwarz
+    col = D0 > 0.5 ? deck : koerper;
+}
 // Feine Zeichnung (sonst glatt wie Plastik): Insekten, Fettkörper der Larve, gesponnene Seide des Kokons
 float3 q = LP;
-float dichte = D3 < 1.5 ? 4.0 : (D3 < 2.5 ? 9.0 : (D3 < 3.5 ? 24.0 : 13.0));
+float dichte = D3 < 1.5 ? 4.0 : (D3 < 2.5 ? 9.0 : (D3 < 3.5 ? 24.0 : (kaefer ? 42.0 : 13.0)));
 float3 r = q * dichte + D2 * 17.0;
 RAUSCHEN
-float grainy = (gross * 2.0 - 1.0) * (D3 > 5.5 ? 0.0 : 1.0);
-float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0007 : (D3 < 3.5 ? 0.0022 : (D3 < 5.5 ? 0.0014 : 0.0)))) * (1.0 - VG);
+float grainy = (gross * 2.0 - 1.0) * (D3 > 5.5 && !kaefer ? 0.0 : 1.0);
+float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0007 : (D3 < 3.5 ? 0.0022 : (D3 < 5.5 ? 0.0014 : (kaefer ? 0.00022 : 0.0))))) * (1.0 - VG);
 RELIEF
 if (D3 < 1.5) col *= 1.0 + 0.10 * grainy;
 else if (D3 < 2.5)
@@ -189,10 +206,15 @@ if (D3 > 3.5 && D3 < 5.5)
     col *= 1.0 + much * grainy * (1.0 - VG);
 }
 Rough = D3 < 1.5 ? 0.22 : (D3 < 2.5 ? 0.34 : (D3 < 3.5 ? 0.78 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.42, 0.22, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
+if (kaefer)
+{
+    col *= 1.0 + 0.16 * grainy * (1.0 - punkt);
+    Rough = lerp(D0 > 0.5 ? 0.20 : 0.30, 0.55, saturate(VB * D0 + VA));
+}
 Rough = saturate(Rough + 0.12 * grainy);
 // Sss geht an Opacity: 1 = deckend, kleiner = MEHR Licht scheint durch. Sub = Farbe dieses Lichts.
 // Insekten und Kot sind deckend; nur Beine und Mehlwurm lassen etwas Licht in der eigenen Farbe durch.
-bool dense = D3 > 3.5 && D3 < 6.5;
+bool dense = (D3 > 3.5 && D3 < 6.5) || kaefer;
 Sss = D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.25 : (dense ? 1.0 : 0.4));
 Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : float3(0.85, 0.70, 0.50);
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
@@ -201,6 +223,7 @@ if (X > 0.5)
     col = D3 < 3.5 ? float3(0.45, 0.06, 0.14) : (D3 < 4.5 ? float3(0.10, 0.30, 0.08) : (D3 < 5.5 ? float3(0.40, 0.18, 0.04) : float3(0.08, 0.08, 0.07)));
     Rough = 0.4; Sss = 0.1;
 }
+if (X > 0.5 && kaefer) col = float3(0.45, 0.10, 0.04);
 Glow = col * 0.05 * X;
 return col;
 """

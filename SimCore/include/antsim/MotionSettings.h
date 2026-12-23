@@ -128,7 +128,7 @@ namespace AntSim
         float wander = 0.025f;          // Zufälliges seitliches Abweichen in cm
         float follow = 14.0f;           // wie schnell der Kopf dem Weg folgt (1/s)
         float strideBodyLengths = 0.8f; // (alt, ungenutzt) Schrittlänge in Körperlängen
-        float maxStepHz = 12.0f;        // höchste sichtbare Schrittfrequenz in Hz
+        float maxStepHz = 10.0f;        // höchste sichtbare Schrittfrequenz in Hz (bei 12 dauert ein Schwung nur 2 Bilder)
         float antennaHz = 3.0f;         // Fühler-Schwingen beim Laufen in Hz
         float antennaSearchHz = 5.0f;   // Fühler-Schwingen beim Stopp/Tasten in Hz
         float bodyPush = 0.6f;          // Ameisen schieben sich gegenseitig weg (0 = durchdringen)

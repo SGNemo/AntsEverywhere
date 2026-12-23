@@ -17,6 +17,16 @@ namespace Intro
 	float Hash(unsigned a, unsigned b);                 // 0..1
 	float Smooth(float a, float b, float x);            // 0..1, weich
 
+	/// weiches Rauschen -1..1 über der Zeit, je seed eine andere Kurve
+	float Drift(float t, unsigned seed);
+
+	/// Alle Gelenke einer Ameise in einem Augenblick (aus Walker::Bones).
+	struct Skeleton
+	{
+		float3 head, thorax, gaster, up, fwd, headFwd, headUp;
+		float3 joint[AntSim::RigLayout::JointsPerAnt];
+	};
+
 	struct Walker
 	{
 		float3 pos;                 // Punkt am Boden unter der Brust (in der Luft: Mitte der Brust)
@@ -32,6 +42,7 @@ namespace Intro
 		float busy = 1.0f;          // Fühler: 0 ruhig, 1 tasten eifrig
 		float crouch = 0.0f;        // 0..1 Körper abgesenkt
 		float curl = 0.0f;          // 0..1 Hinterleib nach unten gekrümmt
+		float groom = 0.0f;         // 0..1 zieht den rechten Fühler durch das Putzbein (Vorderbein)
 		float age = 1e9f;
 
 		/// Neue Lage übernehmen und Beine einen Zeitschritt weiter bewegen. s darf in der Luft fehlen.
@@ -39,9 +50,13 @@ namespace Intro
 		/// focus, aperture (cm): schwirrende Flügel verblassen mit der Unschärfe des Objektivs. Unreal zeichnet Durchsichtiges erst nach der
 		/// Tiefenunschärfe, sonst blieben vom verschwommenen Männchen nur gestochen scharfe Flügel übrig. aperture 0 = alles scharf.
 		void Draw(AntVis::PoseFrame& out, const float3& cam, float time, float focus = 1.0f, float aperture = 0.0f) const;
+		/// Haltung in diesem Augenblick: Gang mit Schwanken, suchender Kopf, tastende Fühler, Putzen, hängende Beine im Flug
+		void Bones(float time, Skeleton& out) const;
 		/// Flügelgelenk und Länge (für abgeworfene Flügel).
 		float3 Hinge() const;
 		float WingLength() const { return (sex == 1 ? 0.60f : 0.50f) * size; }
+		/// Schlagwinkel (rad) in Zeitlupe: über 100 Schläge je Sekunde wären nur ein Schleier, der Film zeigt sie verlangsamt
+		float FlapPhase(float time) const;
 		void Snap() { ready = false; }  // Beine beim nächsten Move neu aufsetzen
 		float Ride() const;
 
