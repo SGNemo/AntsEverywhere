@@ -85,7 +85,7 @@ def block(breite):
 
 
 if __name__ == "__main__":
-    plakat(1232, 706, ("f_breit",), .60, .055, .66, .955, namen=("main_capsule_1232x706",))
+    plakat(1232, 706, ("f_breit", .5, 1, .92), .58, .045, .46, .978, .20, namen=("main_capsule_1232x706",))
     plakat(748, 896, ("f_hoch",), .86, .055, .86, .955, namen=("vertical_capsule_748x896",))
     plakat(600, 900, ("f_hoch",), .88, .075, .88, .950, namen=("library_capsule_600x900",))
     seitlich(920, 430, ("f_quer",), .385, .575, None, ("header_capsule_920x430", "library_header_920x430"))
