@@ -89,16 +89,16 @@ def chitin(name, glied, skala=1.0):
     m = Mat(name); at = m.n("ShaderNodeAttribute", attribute_name="Maske"); c = m.n("ShaderNodeSeparateColor"); m.l(at.outputs["Color"], c.inputs[0])
     R, G, BEIN = c.outputs[0], c.outputs[1], at.outputs["Alpha"]; tc = m.n("ShaderNodeTexCoord").outputs["Object"]
     gross, fein = m.noise(tc, 34 * skala, 5, .6), m.noise(tc, 420 * skala, 4, .7)
-    k = m.ramp(gross, [(.30, (.0045, .0030, .0024)), (.55, (.0072, .0043, .0031)), (.78, (.0120, .0064, .0040))])
+    k = m.ramp(gross, [(.30, (.0022, .0015, .0013)), (.55, (.0036, .0022, .0017)), (.78, (.0080, .0040, .0026))])
     # Beine: Mitte schwarzbraun, zu den Gelenken und Füßen gelbbraun durchscheinend (Alpha = Helligkeit aus nah.py)
-    b = m.ramp(BEIN, [(.20, (.0085, .0050, .0032)), (.45, (.0200, .0110, .0058)), (.75, (.0440, .0245, .0120)), (1.0, (.0760, .0450, .0220))])
+    b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0095, .0052, .0031)), (.75, (.0150, .0078, .0042)), (1.0, (.0230, .0120, .0062))])
     b = m.mix(m.math("MULTIPLY", fein, .55), b, (.010, .006, .004))
-    col = m.mix(m.math("MINIMUM", m.math("MULTIPLY", BEIN, 8), 1), k, b); col = m.mix(m.math("MULTIPLY", R, .6), col, (.120, .064, .028)); col = m.mix(G, col, (.0016, .0014, .0016))
+    col = m.mix(m.math("MINIMUM", m.math("MULTIPLY", BEIN, 8), 1), k, b); col = m.mix(m.math("MULTIPLY", R, .6), col, (.060, .030, .014)); col = m.mix(G, col, (.0016, .0014, .0016))
     m.l(col, m.b.inputs["Base Color"])
-    ra = m.math("ADD", .17, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .20)); ra = m.math("ADD", ra, m.math("MULTIPLY", BEIN, .10)); ra = m.math("SUBTRACT", ra, m.math("MULTIPLY", G, .16))
-    m.l(ra, m.b.inputs["Roughness"]); m.b.inputs["IOR"].default_value = 1.56
+    ra = m.math("ADD", .06, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .24)); ra = m.math("ADD", ra, m.math("MULTIPLY", BEIN, .08)); ra = m.math("SUBTRACT", ra, m.math("MULTIPLY", G, .16))
+    m.l(ra, m.b.inputs["Roughness"]); m.b.inputs["IOR"].default_value = 1.56; m.b.inputs["Specular IOR Level"].default_value = .30
     m.b.inputs["Coat Weight"].default_value = .0
-    m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .16), m.b.inputs["Subsurface Weight"]); m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
+    m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .09), m.b.inputs["Subsurface Weight"]); m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
     # Mikroskulptur: feines Netz (Schuppenmuster), Haarpunkte, flache Dellen; im Auge sechseckige Linsen
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, 2.6); m.l(tc, mp.inputs[0])
     vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 950 * skala
@@ -120,7 +120,7 @@ def augen(Z):
         ort = q * r; nr = q / r; nr /= np.linalg.norm(nr, axis=1, keepdims=True); gr = np.sqrt(4 * np.pi / N) * np.cbrt(np.prod(r)) * .60
         for p in [k * r * .985] + [ort[a] - nr[a] * gr * .55 + k * gr for a in range(N)]:
             F.append(f[:, ::-1] + sum(len(x) for x in V)); V.append((p @ R.T + mi)[:, [0, 2, 1]])
-    m = Mat("linse"); m.b.inputs["Base Color"].default_value = (.0035, .0028, .0030, 1); m.b.inputs["Roughness"].default_value = .20
+    m = Mat("linse"); m.b.inputs["Base Color"].default_value = (.0035, .0028, .0030, 1); m.b.inputs["Roughness"].default_value = .32
     e = bpy.data.meshes.new("linsen"); e.from_pydata(np.concatenate(V).tolist(), [], np.concatenate(F).tolist()); e.polygons.foreach_set("use_smooth", np.ones(len(e.polygons), bool)); e.materials.append(m.m)
     return e
 
@@ -266,9 +266,12 @@ print("Körner", n, "Höhe", hoch(0, 0), hoch(.3, -.7), flush=True)
 gruen()
 DE = Decke(); Z = tier.Zoo(sc.collection)
 Z.pan, Z.panL = chitin("chitin", False), chitin("chitin_glied", True, .05)
-Z.ha = tier.haar_mat(col=(.130, .090, .052)); LINSEN = augen(Z)
+Z.ha = tier.haar_mat(col=(.085, .058, .034)); LINSEN = augen(Z)
 for n_ in ("KopfA", "BrustA", "LeibA", "Stiel", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel", "Kiefer"):
-    r_ = Z.teil(n_)[1].attributes["radius"]; w_ = np.empty(len(r_.data), np.float32); r_.data.foreach_get("value", w_); r_.data.foreach_set("value", w_ * (.42 if n_ in ("KopfA", "BrustA", "LeibA") else .42))
+    r_ = Z.teil(n_)[1].attributes["radius"]; w_ = np.empty(len(r_.data), np.float32); r_.data.foreach_get("value", w_); w_ *= .42
+    if n_ in ("LeibA", "BrustA"):                              # nur wenige Härchen: sonst wird der blanke Hinterleib zu braunem Filz
+        w_ = w_.reshape(-1, 5); w_[np.random.default_rng(3).random(len(w_)) > np.where(w_[:, 0] > .00009, 1, .22)] = 0
+    r_.data.foreach_set("value", w_.ravel())
 def kiefer_nah():
     """Kiefer für die Nahaufnahme: rotbraun, zur Kaukante dunkel"""
     me = Z.teil("Kiefer")[0]
