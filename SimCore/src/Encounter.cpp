@@ -121,7 +121,8 @@ namespace AntSim
                 int3 q = c + int3(dx, 0, dz);
                 q.x = math::clamp(q.x, 0, g.size.x - 1);
                 q.z = math::clamp(q.z, 0, g.size.z - 1);
-                return (float)math::clamp(heightMap[g.Column(q)], c.y - 5, c.y + 5); // Gangöffnung und Wand nicht als Hang zählen
+                const int y = heightMap[g.Column(q)];
+                return (float)(math::abs(y - c.y) > 4 ? c.y : y); // Gangöffnung, Stein oder Glas ist kein Hang
             };
             const float gx = (h(2, 0) - h(-2, 0)) / 4.0f, gz = (h(0, 2) - h(0, -2)) / 4.0f;
             const float angle = math::atan2(math::sqrt(gx * gx + gz * gz), 1.0f);
