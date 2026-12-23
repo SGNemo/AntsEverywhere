@@ -1236,7 +1236,6 @@ void AAntTerrarium::WaterCenter()
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	Sim->World.Soil.WaterAt(g.WallHi(0) / 2, g.size.z / 2, 40, 0.7f);
 	if (g.Connected()) Sim->World.Soil.WaterAt((g.gapHi + g.size.x) / 2, g.size.z / 2, 40, 0.7f);
-	UAntSound::Action(TEXT("giessen"));
 }
 
 bool AAntTerrarium::KeeperAction(const FString& Action, float Value, FString& OutMessage)
@@ -1316,7 +1315,6 @@ bool AAntTerrarium::WaterAtRay(const FVector& Origin, const FVector& Dir)
 	const AntSim::GridInfo g = Sim->World.Soil.Grid;
 	int3 c = g.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(Hit)));
 	Sim->World.Soil.WaterAt(c.x, c.z, 14, 0.6f);
-	UAntSound::Action(TEXT("giessen"));
 	return true;
 }
 

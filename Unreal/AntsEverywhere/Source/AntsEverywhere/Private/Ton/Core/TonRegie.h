@@ -3,7 +3,7 @@
 // der Cloud (Tools/TonLab). Reines C++ ohne Unreal und ohne Simulation.
 //
 // Klangbild (Entscheidung des Nutzers, 23.12.2026): nur, was man auch vor einem echten Terrarium hören würde.
-// Schritte, Graben und fallende Körner der Ameisen gehören deshalb NICHT dazu.
+// Schritte, Graben und fallende Körner der Ameisen gehören deshalb NICHT dazu. Wasser hat er vorerst auch abgewählt.
 #pragma once
 #include <random>
 #include <vector>
@@ -11,7 +11,7 @@
 namespace AntTon
 {
 	enum Loop : int { Zimmer, Tag, Nacht, Wiese, Koenigin, LoopCount };
-	enum Shot : int { Wasserschale, Giessen, Klopfen, Ablegen, Schalter, Anstecken, Tippen, Pinsel, ShotCount };
+	enum Shot : int { Klopfen, Ablegen, Schalter, Anstecken, Tippen, Pinsel, ShotCount };
 	enum Music : int { Erde, Sandkorn, MusikNacht, Hochzeitsflug, Winter, MusicCount };
 
 	/// Dateinamen in Rohdaten/Ton und /Game/AntsEverywhere/Ton
@@ -54,7 +54,7 @@ namespace AntTon
 		explicit Regie(unsigned seed = 1) : rng(seed) {}
 		/// Ein Bild. musicPlaying = läuft gerade ein Stück?
 		void Update(const Input& in, bool musicPlaying, Out& out);
-		/// Klänge zu einem Eingriff des Halters (Namen wie UAntHabitatComponent::Keeper, dazu giessen, anstecken, tippen).
+		/// Klänge zu einem Eingriff des Halters (Namen wie UAntHabitatComponent::Keeper, dazu anstecken, tippen). Andere Namen bleiben still.
 		static void Keeper(const char* action, float value, std::vector<Play>& out);
 
 	private:

@@ -36,7 +36,7 @@ public:
 
 	/// Leises Tippen für Knöpfe.
 	static void Click() { Action(TEXT("tippen")); }
-	/// Klang zu einem Eingriff (Namen wie UAntHabitatComponent::Keeper, dazu giessen, anstecken, tippen); andere Namen bleiben still.
+	/// Klang zu einem Eingriff (Namen wie UAntHabitatComponent::Keeper, dazu anstecken, tippen); andere Namen bleiben still.
 	static void Action(const FString& Name, float Value = 1.f);
 	/// Einen Klang direkt abspielen, zum Anhören (Konsole: ant.ton <Name>). false = gibt es nicht.
 	bool PlayByName(const FString& Name);

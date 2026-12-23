@@ -130,7 +130,7 @@ public:
 		};
 		return SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[Slider(AE_TEXT("Gesamtlautstärke", "Master volume"), AE_TEXT("Alles zusammen.", "Everything together."), EAntVolume::Gesamt)]
-			+ SVerticalBox::Slot().AutoHeight()[Slider(AE_TEXT("Geräusche", "Sounds"), AE_TEXT("Zimmer, Wind, Grillen in warmen Nächten und Wasser.", "The room, wind, crickets on warm nights and water."), EAntVolume::Geraeusche)]
+			+ SVerticalBox::Slot().AutoHeight()[Slider(AE_TEXT("Geräusche", "Sounds"), AE_TEXT("Zimmer, Wind und Grillen in warmen Nächten.", "The room, wind and crickets on warm nights."), EAntVolume::Geraeusche)]
 			+ SVerticalBox::Slot().AutoHeight()[Slider(AE_TEXT("Musik", "Music"), AE_TEXT("Ruhige Stücke mit langen Pausen dazwischen.", "Calm pieces with long pauses in between."), EAntVolume::Musik)]
 			+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 14, 0, 0)).HAlign(HAlign_Left)
 			[AntMenu::Button(Str(AE_TEXT("Ton zurücksetzen", "Reset sound")), [] { UAntSound::ResetVolumes(); })];

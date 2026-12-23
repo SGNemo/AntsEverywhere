@@ -16,11 +16,12 @@ Alles, was im Spiel zu hören ist, entsteht hier. Herkunft und Lizenzen: `Unreal
 ## So hängt es im Spiel zusammen
 
 - `Private/Ton/Core/TonRegie` (ohne Unreal) entscheidet, was man hört: Zimmer, Wind am Tag, Grillen in warmen Nächten, Eingriffe, Musik.
-- Nur, was man auch vor einem echten Terrarium hören würde: Schritte, Graben und fallende Körner hat der Nutzer am 23.12.2026 abgelehnt.
+- Nur, was man auch vor einem echten Terrarium hören würde: Schritte, Graben und fallende Körner hat der Nutzer am 23.12.2026 abgelehnt,
+  Wasser vorerst auch (gerechnet klang es wie unter Wasser; falls es wiederkommt, besser echte Aufnahmen mit CC0).
 - `UAntSound` (`Public/AntSound.h`) spielt das ab, dazu Eingriffe (`UAntSound::Action`), Knöpfe (`Click`) und Musik.
 - Musik: nach Tageszeit und Jahreszeit, zwischen zwei Stücken 70 bis 160 s Stille. Der Hochzeitsflug ist ein schneller Walzer (ein Takt = eine Sekunde),
   auf die Szenen des 66-s-Films gelegt.
 - Import: `Content/Python/ae_ton.py`. Neue oder geänderte Dateien brauchen eine höhere `VERSION` in `ae_aufbau.py`.
-- Regler: Einstellungen, Reiter "Ton". Konsole: `ant.ton`, `ant.ton musik 50`, `ant.ton S_Giessen`.
+- Regler: Einstellungen, Reiter "Ton". Konsole: `ant.ton`, `ant.ton musik 50`, `ant.ton S_Klopfen`.
 
 Neuer Klang: Datei erzeugen, in `TonRegie.h` (Aufzählung) und `TonRegie.cpp` (Name) eintragen, auslösen.

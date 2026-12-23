@@ -12,7 +12,7 @@ static int Probe(bool film)
 	Out o;
 	float musicEnd = -1;
 	const float dt = 1.0f / 30.0f;
-	const struct { float at; const char* action; } hand[] = { { 14, "befeuchten" }, { 21, "wasser" }, { 27, "licht" }, { 60, "befeuchten" } };
+	const struct { float at; const char* action; } hand[] = { { 27, "licht" } };
 	for (int f = 0; (float)f * dt < (film ? 66.0f : 70.0f); f++)
 	{
 		const float t = (float)f * dt;
@@ -80,8 +80,8 @@ static int Check()
 		i.stage = Stage::Tube; r.Update(i, true, o);
 		ok("nach dem Film klingt die Musik aus", o.stopMusic > 0, o.stopMusic);
 	}
-	// raum, winter, vorspulen und endlos haben nur das Tippen des Knopfs
-	for (const char* a : { "zucker", "insekt", "wasser", "befeuchten", "heizen", "stoeren", "abfall", "laeuse", "licht", "anstecken", "tippen" })
+	// befeuchten, raum, winter, vorspulen und endlos haben nur das Tippen des Knopfs
+	for (const char* a : { "zucker", "insekt", "wasser", "heizen", "stoeren", "abfall", "laeuse", "licht", "anstecken", "tippen" })
 	{
 		std::vector<Play> p; Regie::Keeper(a, 1, p);
 		if (p.empty()) ok(a, false, 0);

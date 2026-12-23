@@ -167,7 +167,22 @@ def erde():
                  16: "d3 a3 e4", 17: "e3 h3 g#4", 18: "g3 d4 f#4", 19: "a2 e3 c#4", 20: "e3 h3 g4", 21: "f#3 c#4 a4", 22: "g3 d4 h4", 23: "a3 e4 d4", 24: "d3 a3 f#4", 25: "g2 d3 h3"}
     for t, x in streicher.items():
         s.flaeche(t, 1, x.split(), staerke=42)
-    s.schweller([(0, 0), (8, 25), (12, 62), (17, 84), (20, 66), (24, 48), (26, 10)])
+    # Fülle: tiefe Celli und ein warmer Teppich tragen, der Bass zupft einen ruhigen Puls
+    for i, akk in enumerate([a for teil in folge for a in teil]):
+        a, k = 4 * i, float(np.interp(i, [0, 4, 12, 18, 24, 27], [22, 32, 42, 46, 40, 28]))
+        tief = nr(akk[0])
+        s.flaeche(i, 1, [nr(akk[1]), nr(akk[2]), nr(akk[3])], FLAECHE, 60)
+        s.ton(a, 3.95, STREICHER, tief + 12 if tief < 36 else tief, 44)
+        if i >= 2:
+            s.ton(a, 2.4, BASS, tief, k + 14)
+            if i % 28 < 26:
+                s.ton(a + 2.5, 1.4, BASS, nr(akk[1]) if nr(akk[1]) < 48 else tief, k)
+        if 8 <= i < 26:  # Bratschen tupfen sehr leise die Mitte
+            for x, n in ((1, 2), (2, 3), (3, 2)):
+                s.ton(a + x, 0.8, ZUPF, akk[n], k - 6)
+    s.mischung = {KLAVIER: (0.0, 0.32, 3400), STREICHER: (-0.5, 0.45, 3800), FLAECHE: (-5.0, 0.4, 1800), BASS: (-2.5, 0.25, 2500), ZUPF: (-10.0, 0.5, 3500)}
+    s.pegel = -22.5
+    s.schweller([(0, 30), (4, 45), (8, 58), (12, 76), (17, 92), (20, 80), (24, 66), (27, 30), (28, 0)])
     s.ton(28 * 4, 6, KLAVIER, "d2", 32), s.ton(28 * 4 + 0.1, 6, KLAVIER, "a3", 30), s.ton(28 * 4 + 0.2, 6, KLAVIER, "f#4", 32)
     s.pedal.append(112)
     return s

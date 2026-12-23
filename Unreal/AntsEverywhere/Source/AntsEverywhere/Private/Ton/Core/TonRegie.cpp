@@ -8,7 +8,7 @@ namespace AntTon
 	static float Saturate(float x) { return std::clamp(x, 0.0f, 1.0f); }
 
 	const char* const LoopNames[LoopCount] = { "S_Schleife_Zimmer", "S_Schleife_Tag", "S_Schleife_Nacht", "S_Schleife_Wiese", "S_Schleife_Koenigin" };
-	const char* const ShotNames[ShotCount] = { "S_Wasserschale", "S_Giessen", "S_Klopfen", "S_Ablegen", "S_Schalter", "S_Anstecken", "S_Tippen", "S_Pinsel" };
+	const char* const ShotNames[ShotCount] = { "S_Klopfen", "S_Ablegen", "S_Schalter", "S_Anstecken", "S_Tippen", "S_Pinsel" };
 	const char* const MusicNames[MusicCount] = { "M_Erde", "M_Sandkorn", "M_Nacht", "M_Hochzeitsflug", "M_Winter" };
 
 	void Regie::Background(const Input& in, float* want)
@@ -84,9 +84,7 @@ namespace AntTon
 	{
 		auto is = [action](const char* s) { return std::strcmp(action, s) == 0; };
 		auto add = [&out](Shot s, float gain, float pitch = 1.0f) { Play p; p.shot = s; p.gain = gain; p.pitch = pitch; out.push_back(p); };
-		if (is("wasser")) { if (value >= 0.0f) add(Wasserschale, 0.38f); else add(Ablegen, 0.4f, 0.8f); }
-		else if (is("befeuchten") || is("giessen")) add(Giessen, 0.38f);
-		else if (is("zucker")) { if (value >= 0.0f) add(Wasserschale, 0.26f, 0.86f); else add(Ablegen, 0.4f, 0.8f); } // dickflüssiger
+		if (is("wasser") || is("zucker")) add(Ablegen, 0.4f, 0.8f); // Schale hinstellen oder wegnehmen
 		else if (is("insekt")) add(Ablegen, value >= 0.0f ? 0.45f : 0.35f, value >= 1.5f ? 0.85f : value >= 0.5f ? 0.95f : 1.2f);
 		else if (is("licht") || is("heizen")) add(Schalter, 0.45f, is("heizen") ? 0.9f : 1.0f);
 		else if (is("stoeren")) add(Klopfen, 0.8f);

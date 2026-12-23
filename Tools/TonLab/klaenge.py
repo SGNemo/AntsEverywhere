@@ -7,7 +7,6 @@ Braucht numpy, scipy, soundfile. Fester Zufall: gleicher Aufruf = gleiche Kläng
 Idee: nur, was man vor einem echten Terrarium auch hört. Schritte und Graben der Ameisen gibt es deshalb nicht.
 
 - Kratzen und Tupfen: kurze Stöße aus gefiltertem Rauschen.
-- Wasser: Luftblasen, jede ein kurzer Ton, dessen Höhe aus der Blasengröße folgt (Minnaert).
 - Glas, Schalter, Schlauch: abklingende Eigentöne plus Aufschlag.
 - Schleifen sind nahtlos: Rauschen wird im Kreis gerechnet, Ereignisse laufen über das Ende in den Anfang.
 """
@@ -89,17 +88,6 @@ def eigentoene(freqs, taus, gains, sekunden):
     return sum(g * np.sin(2 * np.pi * f * t) * np.exp(-t / d) for f, d, g in zip(freqs, taus, gains))
 
 
-def blase(rng, f, tau=None, steigt=0.1):
-    """Luftblase im Wasser: Ton f, der beim Aufsteigen etwas höher wird."""
-    tau = tau or 0.13 * (300 / f) ** 0.7 * 0.6
-    n = int(SR * min(0.25, tau * 7))
-    t = np.arange(n) / SR
-    ph = 2 * np.pi * f * (t + steigt * t * t / (2 * tau * 4))
-    x = np.sin(ph) * np.exp(-t / tau)
-    x[:24] *= np.linspace(0, 1, 24)
-    return x
-
-
 def raum(x, sekunden=0.35, anteil=0.15, dunkel=5000, seed=9):
     """Kleiner Zimmerhall, damit nichts künstlich trocken klingt."""
     rng = np.random.default_rng(seed)
@@ -132,48 +120,6 @@ def ausklang(x, sekunden=0.03):
 
 
 # ------------------------------------------------------------------------------------------------ Einzelklänge (nah am Glas)
-
-def plaetschern(rng, d, mitte, dicht, nach):
-    """Dünner Wasserfaden: Blasen in kleinen, unregelmäßigen Schüben statt eines Strahls. Beginnt weich, wird nach d Sekunden
-    immer spärlicher und endet mit einzelnen Tropfen (nach Sekunden lang). mitte = Hz, dicht = Blasen je Sekunde."""
-    ende = d + nach
-    out = np.zeros((int(SR * (ende + 0.4)), 2))
-
-    def verlauf(t):  # 0..1
-        return (0.08 + 0.92 * np.clip(t / 0.8, 0, 1) ** 1.5) * np.where(t < d, 1.0, np.clip(1 - (t - d) / nach, 0, 1) ** 2.2)
-
-    schub, lage, t = 1.0, 0.0, 0.05
-    naechster = 0.0
-    while t < ende:
-        if t >= naechster:  # neuer Schub: mal mehr, mal fast nichts, die Stelle wandert etwas
-            schub, lage = rng.choice([0.45, 0.8, 1.0, 1.4]), 0.6 * lage + rng.normal(0, 0.15)
-            naechster = t + rng.uniform(0.12, 0.42)
-        v = float(verlauf(t))
-        if rng.random() < v:
-            f = np.clip(mitte * np.exp(rng.normal(0, 0.42)), 260, 2600)
-            g = 0.30 * rng.random() ** 1.8 * (0.45 + 0.55 * v) * (mitte / f) ** 0.5
-            x = blase(rng, f, 0.030 * (700 / f) ** 0.6, rng.uniform(0.05, 0.35))
-            n = int(SR * 0.0025)
-            x[:n] *= np.sin(np.linspace(0, np.pi / 2, n)) ** 2  # runder Einsatz
-            dazu(out, x, t * SR, g, np.clip(lage + rng.normal(0, 0.2), -0.7, 0.7))
-        t += rng.exponential(1 / (dicht * schub))
-    for k in range(3):  # die letzten Tropfen
-        dazu(out, blase(rng, mitte * rng.uniform(1.0, 1.5), 0.035, 0.4), (d + nach * (0.55 + 0.17 * k + rng.uniform(-0.04, 0.04))) * SR,
-             0.10 * 0.6 ** k, rng.uniform(-0.2, 0.2))
-    for c in range(2):
-        out[:, c] = band(out[:, c], None, 3200, 1)
-    return ausklang(raum(out, 0.7, 0.22, 3500), 0.5)
-
-
-def wasser_schale(rng):
-    """Schale nachfüllen: helles, leises Plätschern."""
-    return plaetschern(rng, 2.6, 880, 105, 2.0)
-
-
-def giessen(rng):
-    """Wasser auf Erde: wie die Schale, nur dumpfer und spärlicher."""
-    return plaetschern(rng, 2.6, 560, 75, 2.2)
-
 
 def glas_klopfen(rng):
     """Zweimal mit der Fingerkuppe an die Scheibe; die Erde dahinter dämpft."""
@@ -374,8 +320,6 @@ def main():
     ziel = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ZIEL)
     os.makedirs(ziel, exist_ok=True)
     r = lambda k: np.random.default_rng(1000 + k)
-    speichern(ziel, "S_Wasserschale", wasser_schale(r(60)), -6)
-    speichern(ziel, "S_Giessen", giessen(r(61)), -6)
     speichern(ziel, "S_Klopfen", glas_klopfen(r(62)), -6)
     speichern(ziel, "S_Ablegen", ablegen(r(63)), -6)
     speichern(ziel, "S_Schalter", schalter(r(64)), -6)
