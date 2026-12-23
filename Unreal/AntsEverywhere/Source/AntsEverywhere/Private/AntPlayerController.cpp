@@ -547,7 +547,7 @@ void AAntPlayerController::IntroInput(AAntIntro& I)
 			break;
 		case EAntIntroPhase::Menu:
 			// Esc hat das Menü geöffnet, Esc schließt es auch wieder
-			if (I.CanReturn() && !I.IsLoading() && bEscPressed) I.Close();
+			if (bEscPressed) I.BackToColony();
 			break;
 		default: break;
 	}

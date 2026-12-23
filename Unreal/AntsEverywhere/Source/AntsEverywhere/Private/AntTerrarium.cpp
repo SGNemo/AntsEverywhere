@@ -429,6 +429,7 @@ bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 	if (MeshTask.IsValid()) MeshTask.Wait();
 	MeshTask = UE::Tasks::FTask();
 	FAntSimState& S = *Sim;
+	for (const FChunkMesh& R : S.MeshResults) S.World.Soil.ChunkDirty[R.Chunk] = 1; // klappt es nicht, fehlte dieser Sand sonst im Bild
 	S.MeshResults.Reset();
 	if (!S.World.AttachTerrarium())
 	{
@@ -437,11 +438,6 @@ bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 	}
 	if (Habitat) Habitat->ResetLayout();
 	BuildStaticParts();
-	if (bXRayShown)
-	{
-		if (Table) Table->SetVisibility(false);
-		ShowGlass(false);
-	}
 	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
 	RebuildAllChunks();
 	PheromoneFrame = 0;
@@ -713,6 +709,11 @@ void AAntTerrarium::BuildStaticParts()
 		Ring(b - glass - 0.45f, 0.42f, TubeR, TubeR + 0.13f);
 	}
 	SetRoomLight(RoomLight); // neue Scheiben kennen die Helligkeit noch nicht
+	if (bXRayShown) // Neustart, Laden und Anstecken bei eingeschaltetem Röntgen
+	{
+		if (Table) Table->SetVisibility(false);
+		ShowGlass(false);
+	}
 }
 
 CSV_DEFINE_CATEGORY(AntsEverywhere, true);
@@ -1139,15 +1140,13 @@ void AAntTerrarium::WriteSave(TSharedPtr<FAntSaveJob> Job)
 void AAntTerrarium::FinishSave()
 {
 	if (!WriteJob || !SaveTask.IsCompleted()) return;
-	if (WriteJob->Id == ColonyId)
+	if (!WriteJob->bOk) bSaveFailed = true; // auch die Kolonie vor einem Neustart: sonst ginge ihr Ende unbemerkt verloren
+	else if (WriteJob->Id == ColonyId)
 	{
-		bSaveFailed = !WriteJob->bOk;
-		if (WriteJob->bOk)
-		{
-			SavedSimSeconds = WriteJob->SimSeconds;
-			SavedAt = FPlatformTime::Seconds();
-			UE_LOG(LogTemp, Display, TEXT("[AntsEverywhere] Spielstand %s gespeichert in %s"), *WriteJob->Id, *AntSave::Folder());
-		}
+		bSaveFailed = false;
+		SavedSimSeconds = WriteJob->SimSeconds;
+		SavedAt = FPlatformTime::Seconds();
+		UE_LOG(LogTemp, Display, TEXT("[AntsEverywhere] Spielstand %s gespeichert in %s"), *WriteJob->Id, *AntSave::Folder());
 	}
 	WriteJob.Reset();
 	SaveTask = UE::Tasks::FTask();
@@ -1168,16 +1167,18 @@ void AAntTerrarium::SaveColony(bool bWait)
 	FinishSave();
 }
 
-void AAntTerrarium::KeepBeforeLeaving(double MinSimSeconds, bool bWait)
+bool AAntTerrarium::KeepBeforeLeaving(double MinSimSeconds, bool bWait)
 {
-	if (!bKeepColony || !Sim || !Sim->bInitialized) return;
-	if (ColonyId.IsEmpty() && SimulatedSeconds() < MinSimSeconds) return;
+	if (!bKeepColony || !Sim || !Sim->bInitialized) return true;
+	if (ColonyId.IsEmpty() && SimulatedSeconds() < MinSimSeconds) return true;
 	SaveColony(bWait);
+	return !bWait || !bSaveFailed;
 }
 
 int32 AAntTerrarium::LoadColony(const FString& Id)
 {
-	if (Id != ColonyId) KeepBeforeLeaving(600.0, true);
+	// Lässt sich die laufende nicht speichern, bleibt sie da: Laden würde sie sonst löschen
+	if (Id != ColonyId && !KeepBeforeLeaving(600.0, true)) return AntSave::CannotKeep;
 	WaitForSim();
 	if (SaveTask.IsValid()) SaveTask.Wait();
 	FinishSave();

@@ -52,6 +52,11 @@ und vergleicht beide 10 Minuten lang Feld für Feld. Meldet es einen Unterschied
 `[nicht speichern]` markiert) oder es hängt an etwas, das erst im Lauf angelegt wird.
 `--datei X.antsave` lädt einen älteren Stand. `spielstaende/` enthält je Dateiformat einen, die Prüfung lädt sie bei jedem PR.
 
+`SimCore/build/antsim belastung [--runden N] [--seed N]` spielt wie ein ungeduldiger Halter (gießen, Eingriffe, Winter, anstecken,
+speichern, laden, vorspulen) und prüft danach, ob die Welt noch stimmt. Falsche Speicherzugriffe findet er nur in einem eigenen Bau mit
+`-DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O1 -g1" -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF`
+`-DCMAKE_CXX_FLAGS="-fsanitize=address,undefined"` (mit -O2 braucht eine Datei viele Minuten).
+
 Im Spiel: `Private/AntSave` (Dateien, eine je Kolonie mit Sicherung, in `%LOCALAPPDATA%/AntsEverywhere/Kolonien`) und
 `AAntTerrarium::SaveColony`/`LoadColony` (alle 5 Minuten, vor Neustart, beim Beenden). Konsole: `ant.speichern`, `ant.laden`.
 Eigene Angaben des Spiels (Kamera, Schalter) gehören in `SaveInfo::extra`, nie fertige Texte (Sprache kann wechseln).

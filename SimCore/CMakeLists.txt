@@ -14,7 +14,7 @@ if(ANTSIM_NATIVE)
 endif()
 include(CheckIPOSupported)
 check_ipo_supported(RESULT ipo_ok OUTPUT ipo_msg)
-if(ipo_ok)
+if(ipo_ok AND NOT DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION) # mit -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=OFF abschaltbar (Prüfbau)
   set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)
 endif()
 
