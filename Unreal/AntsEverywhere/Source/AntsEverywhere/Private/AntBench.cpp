@@ -35,6 +35,7 @@ namespace
 		int32 Cam;   // 0 Übersicht, 1 Zoomen (Scheibe ↔ weit), 2 nah an der Scheibe
 		bool bXRay;
 		int32 Level = -1; // Grafikstufe 0..3, −1 = so lassen, wie sie ist
+		int32 Threads = 0; // Helfer-Fäden der Simulation, 0 = Einstellung ant.faeden
 	};
 
 	const FPhaseDef GPhases[] = {
@@ -48,6 +49,11 @@ namespace
 		{ TEXT("Zoomen_100"),      18.f,  100.f, 1, false },
 		{ TEXT("Roentgen"),        12.f,  1.f, 0, true },
 		{ TEXT("Roentgen_Zoomen"), 12.f,  1.f, 1, true },
+		// Wie viele Helfer-Fäden sind auf diesem PC am besten?
+		{ TEXT("Faeden_3_100x"),   7.f,   100.f, 0, false, -1, 3 },
+		{ TEXT("Faeden_5_100x"),   7.f,   100.f, 0, false, -1, 5 },
+		{ TEXT("Faeden_8_100x"),   7.f,   100.f, 0, false, -1, 8 },
+		{ TEXT("Faeden_11_100x"),  7.f,   100.f, 0, false, -1, 11 },
 	};
 
 	// Strecke "stufen": je Grafikstufe erst einschwingen (Lumen, Texturen), dann drei kurze Messungen
@@ -189,6 +195,7 @@ void UAntBenchSubsystem::ApplyPhase(AAntTerrarium* T, int32 P)
 	const FPhaseDef& D = PhaseAt(bLevels, P);
 	T->TimeScale = D.Speed;
 	T->bXRay = D.bXRay;
+	T->SimThreads = D.Threads;
 	if (D.Level >= 0 && (P == 0 || PhaseAt(bLevels, P - 1).Level != D.Level))
 		if (UAntUserSettings* S = UAntUserSettings::Get()) S->TestLevel(GetWorld(), D.Level);
 	CSV_EVENT_GLOBAL(TEXT("Abschnitt_%s"), D.Name);
@@ -274,6 +281,7 @@ void UAntBenchSubsystem::Tick(float DeltaTime)
 void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 {
 	Phase = -1;
+	T->SimThreads = 0;
 	T->WaitForSim();
 	AntSim::Jobs::Profile = false;
 	if (GEngine) GEngine->Exec(GetWorld(), TEXT("csvprofile stop"));

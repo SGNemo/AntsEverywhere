@@ -59,6 +59,8 @@ public:
 	/// So viel Rechenzeit (ms) bekommen Simulation und Sand-Neubau pro Bild. Beide laufen auf Hintergrund-Threads,
 	/// während Unreal das Bild zeichnet; reicht die Zeit nicht, wird der Zeitraffer gedeckelt statt die Bildrate.
 	UPROPERTY(EditAnywhere, Category = "Zeit") float SimBudgetMs = 13.f;
+	/// Helfer-Fäden der Simulation, 0 = Einstellung ant.faeden (nur ant.bench ändert das).
+	int32 SimThreads = 0;
 	/// Höchstens so viele geänderte Sand-Chunks werden je Durchlauf neu gebaut (parallel im Hintergrund).
 	UPROPERTY(EditAnywhere, Category = "Zeit") int32 MaxChunksPerFrame = 16;
 

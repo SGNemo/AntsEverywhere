@@ -1,6 +1,6 @@
 // Mess-Strecke für Ruckler: Konsolenbefehl "ant.bench [ameisen] [quit]".
 // Startet das Terrarium mit fester Nest-Nummer und fester Ameisenzahl neu und fährt eine feste Strecke ab
-// (Normal, Zoomen, nah an der Scheibe, Zeitraffer 10/100/500, Röntgen, Zoomen im Zeitraffer). Jedes Bild wird
+// (Normal, Zoomen, nah an der Scheibe, Zeitraffer 10/100/500, Röntgen, Zoomen im Zeitraffer, dazu Zeitraffer 100 mit 3, 5, 8 und 11 Helfer-Fäden). Jedes Bild wird
 // gemessen; Ergebnis in Saved/AntBench/: bench_<zeit>.csv (je Bild) und bench_<zeit>.md (je Abschnitt,
 // Mittel/P95/P99/Spitzen, dazu die teuersten Simulations-Jobs). Mit "quit" beendet sich das Spiel danach,
 // so lässt sich die Strecke ohne Bedienung starten:
