@@ -35,7 +35,7 @@ namespace AntSim
         r.preyLoad = math::max(0.001f, s->preyLoad); r.preyTime = math::max(0.5f, s->preyTime); r.tapTime = math::max(0.5f, s->tapTime);
         r.larvaDays = math::max(0.01f, s->larvaDays); r.larvaProtein = math::max(1e-4f, s->larvaProtein); r.larvaBite = math::max(1e-5f, s->larvaBite);
         r.larvaSip = math::max(1e-5f, s->larvaSip); r.larvaFeedBio = math::max(0.5f, s->larvaFeedBio); r.larvaSugarShare = math::saturate(s->larvaSugarShare);
-        r.queenProteinFull = math::max(0.01f, s->queenProteinFull); r.queenProteinUse = math::max(0.0f, s->queenProteinUse);
+        r.queenProteinFull = math::max(0.01f, s->queenProteinFull); r.queenProteinUse = math::max(0.0f, s->queenProteinUse); r.queenFoundingUse = math::max(0.0f, s->queenFoundingUse);
         r.pupaFluidFrom = math::saturate(s->pupaFluidFrom); r.pupaFluid = math::max(0.0f, s->pupaFluid);
         r.pupaFluidProtein = math::max(0.0f, s->pupaFluidProtein); r.pupaFluidRate = math::max(0.0f, s->pupaFluidRate);
         return r;

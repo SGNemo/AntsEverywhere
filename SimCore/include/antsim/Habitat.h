@@ -345,7 +345,7 @@ namespace AntSim
         /// Frisst die Ameise die Laus statt sie zu melken? Mit anderem Zucker viel öfter (Offenberg 2001).
         bool WantsToEat(Random& rng, bool otherSugar, float book = 1.0f) const;
         /// Wie schlecht passt die Kammer für Brut, weil sie zu trocken ist (in °C Abweichung).
-        float BroodDryness(int3 cell) const;
+        float BroodDryness(int3 cell, bool pupa = false) const;
         /// Laus fressen: gibt mg Trockenmasse Eiweiß zurück.
         float EatAphid(int i);
         /// Nächstes Beutestück in Reichweite, -1 = keines.

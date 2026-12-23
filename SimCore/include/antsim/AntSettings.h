@@ -105,6 +105,7 @@ namespace AntSim
         float tempDepth = 30.0f;            // nach so vielen mm Tiefe ist die Schwankung auf ein Drittel gedämpft
         float pupaTemp = 27.0f;             // Wunsch-Wärme der Puppen (Lasius: warm, 25–30 °C)
         float tempSwitch = 0.15f;           // Puppen ziehen erst um, wenn eine Kammer um so viel °C besser passt (Annahme; nachts sind tiefe Kammern nur 0,3–0,7 °C wärmer als flache)
+        float larvaGrown = 0.4f;            // Anteil ihrer Entwicklung, ab dem Larven der Wärme folgen; kleinere bleiben bei der Königin (Annahme)
         float larvaSwitch = 0.4f;           // Larven folgen erst später als die Puppen: hin ab dem Doppelten, zurück unter diesem Unterschied (°C)
         // --- Graben
         float digDuration = 3.0f;           // (alt, nicht mehr benutzt – siehe digSeconds)
@@ -241,7 +242,7 @@ namespace AntSim
         float nurseAge = 0.0f, workRate = 0.0f, stopRate = 0.0f, nurseThreshold = 0.0f, callowAge = 0.0f, foragerAge = 0.0f, forageRate = 0.0f, forageTime = 0.0f;
         float sleepBout = 0.0f, awakeShare = 0.0f, nurseAwake = 0.0f;
         float hungerForage = 0.0f, recruitRate = 0.0f, recruitTime = 0.0f, fidelityRate = 0.0f, memoryFollow = 0.0f, foodSmell = 0.0f, foodTrailDeposit = 0.0f, foodTrailFollow = 0.0f, foodTrailHalfLife = 0.0f;
-        float dayLength = 0.0f, tempMean = 0.0f, tempSwing = 0.0f, tempDepth = 0.0f, pupaTemp = 0.0f, tempSwitch = 0.0f, larvaSwitch = 0.0f;
+        float dayLength = 0.0f, tempMean = 0.0f, tempSwing = 0.0f, tempDepth = 0.0f, pupaTemp = 0.0f, tempSwitch = 0.0f, larvaSwitch = 0.0f, larvaGrown = 0.0f;
         float broodMoveRate = 0.0f, pupaChamberSwitch = 0.0f, workerLifespan = 0.0f, lifeSpread = 0.0f, naniticSize = 0.0f, sizeSpread = 0.0f;
         int naniticWorkers = 0, baseCapacity = 0, queenMoveWorkers = 0;
         float broodRatio = 0.0f;
@@ -283,7 +284,7 @@ namespace AntSim
             r.foodTrailDeposit = s->foodTrailDeposit; r.foodTrailFollow = s->foodTrailFollow;
             r.foodTrailHalfLife = s->foodTrailHalfLife; r.broodMoveRate = s->broodMoveRate;
             r.pupaChamberSwitch = s->pupaChamberSwitch;
-            r.dayLength = s->dayLength; r.tempMean = s->tempMean; r.tempSwing = s->tempSwing; r.tempDepth = s->tempDepth; r.pupaTemp = s->pupaTemp; r.tempSwitch = s->tempSwitch; r.larvaSwitch = s->larvaSwitch;
+            r.dayLength = s->dayLength; r.tempMean = s->tempMean; r.tempSwing = s->tempSwing; r.tempDepth = s->tempDepth; r.pupaTemp = s->pupaTemp; r.tempSwitch = s->tempSwitch; r.larvaSwitch = s->larvaSwitch; r.larvaGrown = s->larvaGrown;
             r.workerLifespan = s->workerLifespan; r.lifeSpread = s->lifeSpread;
             r.naniticSize = s->naniticSize; r.sizeSpread = s->sizeSpread; r.naniticWorkers = s->naniticWorkers;
             r.broodRatio = s->broodRatio; r.broodMin = s->broodMin;

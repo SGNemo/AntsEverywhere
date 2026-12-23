@@ -78,6 +78,7 @@ namespace AntSim
         float larvaSip = 0.0015f;       // µl Kropfinhalt je Fütterung (1,5 nl)
         float larvaFeedBio = 11.0f;     // Larve füttern dauert so viele s (11 ± 2)
         float queenProteinFull = 0.5f;  // mg Eiweiß: Königin gilt als voll versorgt
+        float queenFoundingUse = 0.85f; // ... während der Gründung nur dieser Anteil, den Rest zahlt die Körperreserve (angepasst: 13 bis 38 Larven nach dem 1. Winter)
         float queenProteinUse = 0.2f;   // mg Eiweiß je Kolonietag für Eier (Annahme)
         float pupaFluidFrom = 0.6f;     // Puppen geben im letzten Teil ihrer Zeit Flüssigkeit ab (ab diesem Anteil; ~6 Tage, Snir 2022)
         float pupaFluid = 0.002f;       // µl je Aufnahme (Annahme), Zucker 0,1 mol/l

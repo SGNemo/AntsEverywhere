@@ -771,7 +771,7 @@ namespace AntSim
 
     NativeArray<ushort> AntDecideJob::BroodField(const Ant& a)
     {
-        return a.broodItem >= 0 && a.broodItem < brood.Length() && brood[a.broodItem].stage != Brood::Pupa && !(larvaWarm != 0 && brood[a.broodItem].stage == Brood::Larva) ? distBrood : distPupa;
+        return a.broodItem >= 0 && a.broodItem < brood.Length() && !TaskRules::Follows(brood[a.broodItem], larvaWarm != 0, p) ? distBrood : distPupa;
     }
 
     float AntDecideJob::Openness(int3 c, int r, float glassWeight)

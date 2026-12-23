@@ -63,7 +63,7 @@ namespace AntSim
                 if (br.age >= 0.9f * p.pupaSeconds) need[z * T + Task::HatchHelp] += 0.5f;
             }
             // Wärme oder Feuchte passt am Platz nicht (die passende Kammer wählt NestFieldJob)
-            if (TaskRules::BroodMisplaced(br.stage, br.cell, larvaWarm, chambers, shapes, pk)) need[z * T + Task::BroodMove] += 0.25f;
+            if (TaskRules::BroodMisplaced(br, larvaWarm, p, chambers, shapes, pk)) need[z * T + Task::BroodMove] += 0.25f;
         }
         // Leichen und Abfall vergibt Paket K als Auftrag, den Aushub tragen die Gräberinnen: Haul hat keinen eigenen Bedarf,
         // wird aber gezählt (TaskRules::Doing).
