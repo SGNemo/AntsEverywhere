@@ -893,6 +893,7 @@ namespace AntVis
             {
                 const AntSim::AntOrder& od = w.Ants.Orders[i];
                 if (od.kind == AntSim::OrderKind::Threat || od.kind == AntSim::OrderKind::Fight) look.alarm = 1.0f;
+                else if (od.kind == AntSim::OrderKind::Beetle) look.alarm = m::max(look.alarm, od.stage >= 1 ? 1.0f : 0.4f); // Marienkäfer: betasten, dann beißen und spritzen
                 else if (od.kind == AntSim::OrderKind::Alarmed || od.kind == AntSim::OrderKind::Inspect) look.alarm = m::max(look.alarm, 0.5f);
                 else if (od.kind == AntSim::OrderKind::Guard) look.alarm = m::max(look.alarm, 0.25f);
                 if (od.kind == AntSim::OrderKind::WasteCarry && od.item >= 0 && od.item < w.Hygiene.Waste.Length()

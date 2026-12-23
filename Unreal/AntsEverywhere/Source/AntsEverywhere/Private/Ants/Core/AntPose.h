@@ -134,6 +134,8 @@ namespace AntVis
     };
     void AddInsect(PoseFrame& out, const InsectLook& a);
     float InsectLength(int kind);   // cm
+    /// Marienkäfer auf dem Stängel (Halbmesser stem, cm) oder im Flug.
+    void AddBeetle(PoseFrame& out, const AntSim::BeetleBody& b, float time, float stem);
     /// Kotfleck (Toilettenecke) auf dem Boden, Radius radius (cm), age 0 frisch .. 1 alt/trocken.
     void AddFeces(PoseFrame& out, float3 floorPos, float3 up, float radius, unsigned id, float age);
     /// Schimmelrasen auf dem Boden (Abfallhaufen), Radius radius (cm), amount 0..1 Höhe der Hyphen, age 0..1 grünlich.

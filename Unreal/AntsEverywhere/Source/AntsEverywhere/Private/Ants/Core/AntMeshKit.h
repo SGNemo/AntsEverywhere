@@ -85,6 +85,10 @@ namespace AntVis
         WormTail,       // letzter Ring des Mehlwurms: läuft nach −z spitz zu, Länge 1, Radius 1 vorne
         CricketBody,    // kleine Grille (Nymphe) ohne Beine und Fühler
         Tarsus,         // Fuß der Ameise: 5 Glieder, Krallen, Haftlappen: Länge 1 entlang +z, Dicke 1 (Tibia = nur Schiene)
+        BeetleBody,     // Marienkäfer (Siebenpunkt): Halsschild, Bauch, Hüften; Länge 1 (−0,5..0,5), Bauch auf y = 0. Material: Art 8
+        BeetleHead,     // Kopf mit Augen, Fühlern und Tastern: Ursprung = Hals
+        BeetleElytronL, // Deckflügel in Körper-Koordinaten (Punkte rechnet das Material aus der Lage)
+        BeetleElytronR,
         Count
     };
 
