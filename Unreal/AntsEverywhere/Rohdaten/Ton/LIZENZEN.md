@@ -1,13 +1,17 @@
 # Herkunft und Lizenzen von Ton und Musik
 
-Alles hier darf im Spiel verkauft werden und im öffentlichen Repo liegen, bei `M_Moos` ist der Verkauf noch zu bestätigen. Fremde Aufnahmen sind nicht enthalten; ein Stück
-stammt aus einer Musik-KI, siehe Tabelle.
+Die Geräusche (`S_*`) sind selbst gerechnet und dürfen verkauft werden. Die Musik (`M_*`) stammt aus einer Musik-KI:
+VOR DEM VERKAUF Rechte bestätigen oder ersetzen (Entscheidung des Projektinhabers, 23.12.2026).
 
 | Dateien | Herkunft |
 |---|---|
 | `S_*` (alle Geräusche) | Vollständig gerechnet von `Tools/TonLab/klaenge.py`, keine Aufnahmen, keine fremden Rechte. |
-| `M_Moos` ("Sunlight on Moss") | Vom Projektinhaber mit einer Musik-KI von Google erzeugt (C2PA-Signatur von Google in der Originaldatei, dazu das unhörbare Wasserzeichen SynthID). Laut Google (flowmusic.app/pricing, Gemini API Additional Terms, gelesen am 23.12.2026) beansprucht Google kein Eigentum an den erzeugten Stücken, verantwortlich für die Nutzung ist der Ersteller. Erzeugt in der Gemini-App; deren Hilfeseite erlaubt Teilen, sagt zum Verkauf nichts. VOR DEM VERKAUF bestätigen oder ersetzen (Entscheidung des Projektinhabers, 23.12.2026). Hier nur leiser gestellt und als OGG gespeichert. |
-| alle anderen `M_*` (Musik) | Für dieses Spiel geschrieben, Noten in `Tools/TonLab/musik.py`. Gespielt mit der Klangbank MuseScore_General_HQ 0.2.1 (MIT). |
+| `M_Erde` ("Whispering Canopy"), `M_Sandkorn` ("Sandgrains"), `M_Moos` ("Sunlit Trail"), `M_Nacht` ("Night Nest"), `M_Winter` ("Winter Stillness"), `M_Hochzeitsflug` ("Viennese Flight") | Vom Projektinhaber mit Google Flow Music (früher Producer.ai) erzeugt, laut C2PA-Signatur der Originaldateien, dazu das unhörbare Wasserzeichen SynthID. Google beansprucht kein Eigentum an den Stücken, verantwortlich für die Nutzung ist der Ersteller (flowmusic.app/pricing, policies.google.com/terms). "Commercial use rights" nennt Google nur beim Tarif Starter / Google AI Plus (support.google.com/googleone/answer/16882689), zum Gratis-Tarif steht nichts. Der Projektinhaber hat ein Flow-Music-Abo (Angabe vom 23.12.2026, Stufe nicht genannt). Vor dem Verkauf: Abo-Beleg aufheben, Bedingungen neu lesen. Gelesen am 23.12.2026. Hier nur leiser gestellt, am Rand gekürzt und als OGG gespeichert. |
+
+## Ersatz ohne offene Rechte
+
+`Tools/TonLab/musik.py` spielt fünf eigene Stücke ein (alle außer `M_Moos`), für dieses Spiel geschrieben und mit der Klangbank
+MuseScore_General_HQ 0.2.1 (MIT) gespielt. Sie waren bis VERSION 48 im Spiel und dürfen verkauft werden.
 
 Verwendete Instrumente der Klangbank laut deren Quellenliste: Klavier "Splendid Grand" (Public Domain), Streicher (gestrichen und gezupft) aus
 VSCO 2 Community Edition (CC0), Harfe, Flöte, Hörner, Glockenspiel, Pauke und Becken aus Fluid (R3) GM (MIT), Klangfläche "Warm Pad" (MIT). Die Klangbank selbst liegt nicht im Repo.
