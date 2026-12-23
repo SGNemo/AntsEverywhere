@@ -191,6 +191,7 @@ namespace AntSim
 
         /// Nest voll: Ruhende warten draußen, bis wieder Ruheplätze frei sind.
         bool WaitsOutside(const Ant& a, int i, int3 c);
+        bool InPassage(int3 c) const;
         float CropFill(int i, const Ant& a);
         /// Geht eine ruhende Arbeiterin jetzt hinaus, Futter suchen?
         bool StartForaging(Ant& a, int i, bool nurse);

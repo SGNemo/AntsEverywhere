@@ -20,7 +20,7 @@ namespace AntSim
         float noticeTrail = 2.0f;       // ab dieser Stärke bemerkt eine Suchende eine Spur, sobald sie darauf tritt (Passagen, Annahme)
         float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
         float trailFollow = 0.15f;      // so oft folgt sie schon am Ausgang einer Spur; andere finden sie unterwegs
-        float strongFollow = 0.42f;     // ... so oft auf einer sehr starken Spur (über 40 Startwerte auf 77 % angepasst)
+        float strongFollow = 0.15f;     // ... so oft auf einer sehr starken Spur (über 40 Startwerte auf rund 79 % in der richtigen Richtung angepasst)
         float trailStrong = 150.0f;    // ab etwa so vielen Passagen folgen am Ausgang auch nicht angeregte Tiere (Zahl ist Annahme)
         float exciteFollow = 0.8f;      // ... so oft, wenn eine Heimkehrerin sie im hungrigen Nest angeregt hat (Annahme)
         float exciteHalf = 9.0f;        // ... und ab dieser Stärke folgt dann die Hälfte (Annahme)

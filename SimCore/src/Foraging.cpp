@@ -639,7 +639,7 @@ namespace AntSim
             {
                 // Wer beim Suchen auf eine Spur stößt, folgt ihr meist. Die Spur verrät nicht, ob sie zu Zucker oder Beute führt
                 float t = SmellAt(float3(c));
-                if (t > 0.5f && m.drank == 0 && m.want != ForageSource::Water && a.rng.NextFloat() < s.naiveCap * TrailResponse(s, t) && FollowTrail(a, m, c, false) && !LeadsToPoor(a, i, c, m.dir)) m.guide = ForageGuide::Trail;
+                if (t > 0.5f && m.drank == 0 && m.want != ForageSource::Water && a.rng.NextFloat() < TrailResponse(s, t) && FollowTrail(a, m, c, false) && !LeadsToPoor(a, i, c, m.dir)) m.guide = ForageGuide::Trail;
                 else Search(a, m, c);
             }
         }
