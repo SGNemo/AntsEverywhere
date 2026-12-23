@@ -437,13 +437,18 @@ int CareMain(int argc, char** argv)
         Lab l;
         if (!open(l)) return 2;
         SimWorld& w = l.w;
-        // 3. Sterbende: 20 Tiere im Nest
-        int f0 = w.Hygiene.Stats[HygieneStat::Faded], o0 = w.Hygiene.Stats[HygieneStat::FadedOutside], sent = 0;
-        for (int i = 1; i < w.Ants.Ants.Length() && sent < 20; i++)
-            if (w.Ants.Ants[i].state == AntState::Rest && w.Year.Fade(w, i, sent % 2 ? 6 : 1)) sent++;
+        // 3. Sterbende: 40 Tiere im Nest. Wer nicht losgeht (dyingStay, kein Weg), stirbt an Ort und Stelle und zählt als drinnen
+        int f0 = w.Hygiene.Stats[HygieneStat::Faded], o0 = w.Hygiene.Stats[HygieneStat::FadedOutside], sent = 0, stay = 0;
+        for (int i = 1; i < w.Ants.Ants.Length() && sent + stay < 40; i++)
+        {
+            if (w.Ants.Ants[i].state != AntState::Rest || top(w, w.Ants.Ants[i].cell)) continue;
+            if (w.Year.Fade(w, i, (sent + stay) % 2 ? 6 : 1)) sent++;
+            else stay++;
+        }
         l.Run(6.0 * 864.0);
         int f = w.Hygiene.Stats[HygieneStat::Faded] - f0, o = w.Hygiene.Stats[HygieneStat::FadedOutside] - o0;
-        std::printf("Sterbende: %d losgeschickt, %d gestorben, davon %d draußen (%.0f %%, Soll 70–92 %%)\n", sent, f, o, f ? 100.0 * o / f : 0.0);
+        std::printf("Sterbende: %d losgeschickt, %d blieben; %d der Losgeschickten gestorben, davon %d draußen. Von allen draußen %.0f %% (Soll 70–92 %%)\n",
+                    sent, stay, f, o, f + stay ? 100.0 * o / (f + stay) : 0.0);
     }
     // 4. Jede zehnte Arbeiterin (Sammlerinnen zuerst) trägt Sporen, gegen die gleiche Kolonie ohne
     for (int ill = 0; ill < 2 && want(4); ill++)
