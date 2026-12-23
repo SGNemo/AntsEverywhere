@@ -679,4 +679,5 @@ template <typename V> static void Walk(SimWorld& o, V& v)
     v("Seed", o.Seed);
     v("Tick", o.Tick);
     v("Initialized", o.Initialized);
+    v("SettledDay", o.SettledDay);
 }
