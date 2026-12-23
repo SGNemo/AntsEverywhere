@@ -17,6 +17,7 @@ int PreyCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, uint
     w.Step(1);
     Habitat& h = w.Habitat;
     double n[3] = {}, hit[3] = {}, deep[3] = {}, way[3] = {}, walkS[3] = {}, pairs = 0, pairHit = 0;
+    double gravel[3] = {}, wall[3] = {};
     float wormMin = 1e9f; int landed = 0;
     float3 last[Habitat::MaxPrey]; float air[Habitat::MaxPrey] = {}; int lastKind[Habitat::MaxPrey];
     for (int& k : lastKind) k = -1;
@@ -52,6 +53,8 @@ int PreyCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, uint
                 float3 nrm, at = p.kind == PreyKind::Mealworm ? q.spine[std::min(k, InsectBody::Spine - 1)] + q.up * (r[i] * 1.2f) : math::lerp(a[i], b[i], 0.25f * (float)k);
                 worst = std::max(worst, -w.Motion.Sdf.Distance(at, nrm));
             }
+            gravel[p.kind] += h.PreyGravel(p.pos.x, p.pos.z);
+            wall[p.kind] += h.PreyWall(p.pos.x, p.pos.z, 1.9f) > 2.2f;
             n[p.kind]++; if (worst > 0.0f) { hit[p.kind]++; deep[p.kind] = std::max(deep[p.kind], (double)worst); }
         }
         if (t % 10 != 0) continue;
@@ -67,6 +70,8 @@ int PreyCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, uint
     }
     for (int k = 0; k < 3; k++)
         std::printf("%-9s %6.0f Proben, Körperachse im Boden/Stein/Rinde %5.2f %% (tiefste %.2f mm), Lauftempo %.1f mm/s\n", Names[k], n[k], n[k] > 0 ? 100.0 * hit[k] / n[k] : 0.0, 10.0 * deep[k], walkS[k] > 0 ? 10.0 * way[k] / walkS[k] : 0.0);
+    for (int k = 0; k < 3; k++)
+        std::printf("%-9s im Kies %5.2f %%, dicht an einer steilen Kante %5.2f %%\n", Names[k], n[k] > 0 ? 100.0 * gravel[k] / n[k] : 0.0, n[k] > 0 ? 100.0 * wall[k] / n[k] : 0.0);
     std::printf("Tiere ineinander: %.2f %% von %.0f nahen Paaren (< 1 cm)\n", pairs > 0 ? 100.0 * pairHit / pairs : 0.0, pairs);
     std::printf("Mehlwurm 0,3 s nach der Landung: kürzeste Länge Kopf-Ende %.1f mm (gestreckt 11,0), %d Proben\n", landed ? 10.0 * wormMin : 0.0, landed);
     w.Dispose();

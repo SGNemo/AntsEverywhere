@@ -62,9 +62,9 @@ float3 larva = lerp(float3(0.66, 0.63, 0.54), float3(0.42, 0.33, 0.18), VR * D0 
 larva = lerp(larva, float3(0.62, 0.55, 0.42), VA);                                     // Kopfkapsel
 float3 cocoon = lerp(float3(0.55, 0.42, 0.26), float3(0.62, 0.50, 0.33), D2);
 cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                                 // Kotfleck (Mekonium)
-// Schwarze Bohnenlaus (Aphis fabae): matt olivschwarz, Beine und Fühler hell, Augen rotbraun
-float3 aphid = lerp(float3(0.020, 0.022, 0.014), float3(0.030, 0.034, 0.020), D2);
-aphid = lerp(aphid, float3(0.30, 0.28, 0.20), VA);
+// Schwarze Bohnenlaus (Aphis fabae): mattschwarz, Schienen und Fühler gelbbraun, Augen rotbraun
+float3 aphid = lerp(float3(0.0060, 0.0060, 0.0062), float3(0.0105, 0.0102, 0.0095), D2);
+aphid = lerp(aphid, float3(0.120, 0.080, 0.036), VA);
 aphid = lerp(aphid, float3(0.09, 0.02, 0.01), VG);
 // Beutestück (Fruchtfliege): gelbbraune Brust, dunkle Binden, rote Augen; zerkaut/alt (D0) dunkler, grauer
 float3 prey = lerp(float3(0.27, 0.145, 0.060), float3(0.030, 0.019, 0.012), VR);
