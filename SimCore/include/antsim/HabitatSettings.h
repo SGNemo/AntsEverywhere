@@ -59,6 +59,16 @@ namespace AntSim
         float aphidLarvaBrake = 0.2f;   // Ameisenlarven im Nest bremsen das Wachstum der Läuse um bis zu so viel (Richtung gemessen, Zahl ist Annahme)
         int aphidGuards = 2;            // so viele Sammlerinnen bleiben höchstens als Wache am Stängel, eine je 20 Tiere (Annahme)
         float aphidGuardTime = 600.0f;  // ... so lange (s, Annahme)
+        // ---- Marienkäfer an den Läusen (Coccinella septempunctata)
+        bool beetleOn = true;           // kommt ab und zu von selbst (der Halter-Knopf geht immer)
+        float beetlePerDay = 0.2f;      // Besuche je Kolonietag, nur bei Licht und Wärme (keine Zahl gefunden, Annahme)
+        float beetleGap = 600.0f;       // ... aber nie öfter als alle so viele s (Annahme)
+        float beetleStay = 900.0f;      // so lange (s) bleibt er etwa, wenn ihn niemand stört (Annahme)
+        float beetleEatTime = 83.0f;    // s je Laus bei 25 °C (0,023 h, Altaf 2025), bei 15 °C viermal so lange
+        float beetleAttack = 0.95f;     // Chance, dass eine Ameise nach dem Betasten angreift (25 von 25 Käfern angegriffen, Novgorodova 2005)
+        float beetleBout = 47.0f;       // so lange (s) wird er im Mittel gebissen und bespritzt, bis er flieht (47 ± 30 s, Völkl 1995)
+        float beetleBoutDev = 30.0f;    // ... Streuung
+        int beetleAttackers = 4;        // so viele greifen höchstens zugleich an (Platz am Stängel, Annahme)
         float aphidProtein = 0.12f;     // mg Trockenmasse je Laus (Annahme)
     };
 }
