@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 30  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 31  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -204,9 +204,10 @@ SAND_HLSL = r"""
 #else
 #define BTS(T, uv) Texture2DSample(T, T##Sampler, uv)
 #endif
-const float DetailTile = 3.5, MicroScale = 7.3, MicroStrength = 0.45, MacroTile = 23.0;
-const float3 DetailMean = float3(0.3156, 0.2556, 0.165);
-const float GrainColor = 0.35, NormalStrength = 1.0, AOStrength = 1.0;
+// Kachel des Krümel-Fotos in cm und wie viel kleiner das zweite Foto für die Nahsicht liegt (krumm: keine Wiederholung)
+const float DetailTile = 5.0, MicroScale = 4.37, MicroStrength = 1.0, MacroTile = 23.0;
+const float3 DetailMean = float3(0.25, 0.25, 0.25);
+const float GrainColor = 0.6, NormalStrength = 1.0, AOStrength = 1.0;
 const float WetDarken = 0.5, WetSmooth = 0.55, Sharp = 6.0;
 
 float3 n = normalize(N);
@@ -217,6 +218,7 @@ float3 an = abs(n);
 float3 ng = cross(ddx(P), ddy(P));
 ng = abs(ng) / max(length(ng), 1e-9);
 an = max(an, 0.05) * smoothstep(0.25, 0.55, ng);
+an /= max(max(an.x, an.y), max(an.z, 1e-5));  // sonst bleibt nach der Potenz nichts übrig: schwarze Splitter
 #endif
 float3 w = pow(an, Sharp); w /= max(w.x + w.y + w.z, 1e-5);
 float3 pd = P / DetailTile;
@@ -229,21 +231,23 @@ float3 arm = BTS(DetARM, uvX).rgb * w.x + BTS(DetARM, uvY).rgb * w.y + BTS(DetAR
 
 float micro = 0.0;
 #if PIXELSHADER && !RAYHITGROUPSHADER
-float tpp = length(fwidth(pd)) * 2048.0;
-micro = saturate(1.5 - tpp) * MicroStrength;
+float tpp = length(fwidth(pd)) * 2048.0 * MicroScale;
+micro = saturate(1.6 - tpp * 0.18) * MicroStrength;
 #endif
 float2 mo = float2(0.31, 0.83);
-float3 microAlb = BTS(DetA, uvX * MicroScale + mo).rgb * w.x + BTS(DetA, uvY * MicroScale + mo).rgb * w.y + BTS(DetA, uvZ * MicroScale + mo).rgb * w.z;
-float microLum = dot(microAlb, float3(0.3, 0.5, 0.2)) / max(dot(DetailMean, float3(0.3, 0.5, 0.2)), 1e-3);
-detail *= lerp(1.0, microLum, micro);
+float3 microAlb = BTS(FeinA, uvX * MicroScale + mo).rgb * w.x + BTS(FeinA, uvY * MicroScale + mo).rgb * w.y + BTS(FeinA, uvZ * MicroScale + mo).rgb * w.z;
+float microLum = dot(microAlb, float3(0.3, 0.5, 0.2)) / 0.25;
+detail *= lerp(1.0, microLum, 0.75 * micro);
+// Einzelne helle Quarzkörnchen, wie sie in jeder Erde glitzern
+float quarz = smoothstep(1.9, 2.6, microLum) * micro;
 
 // Relief: Normal-Map (OpenGL, Grün = Bild oben) je Projektion, "Whiteout"-Mischung
 float2 bX = (BTS(DetN, uvX).xy * 2.0 - 1.0) * NormalStrength; float zX = sqrt(1.0 - saturate(dot(bX, bX)));
 float2 bY = (BTS(DetN, uvY).xy * 2.0 - 1.0) * NormalStrength; float zY = sqrt(1.0 - saturate(dot(bY, bY)));
 float2 bZ = (BTS(DetN, uvZ).xy * 2.0 - 1.0) * NormalStrength; float zZ = sqrt(1.0 - saturate(dot(bZ, bZ)));
-bX += (BTS(DetN, uvX * MicroScale + mo).xy * 2.0 - 1.0) * micro;
-bY += (BTS(DetN, uvY * MicroScale + mo).xy * 2.0 - 1.0) * micro;
-bZ += (BTS(DetN, uvZ * MicroScale + mo).xy * 2.0 - 1.0) * micro;
+bX += (BTS(FeinN, uvX * MicroScale + mo).xy * 2.0 - 1.0) * micro;
+bY += (BTS(FeinN, uvY * MicroScale + mo).xy * 2.0 - 1.0) * micro;
+bZ += (BTS(FeinN, uvZ * MicroScale + mo).xy * 2.0 - 1.0) * micro;
 // Bild-rechts = +u-Achse, Bild-oben = -v-Achse (Unreal-UVs laufen nach unten)
 float3 tX = float3(bX.x + n.y, bX.y - n.z, abs(zX) * n.x);
 float3 tY = float3(bY.x + n.x, bY.y - n.z, abs(zY) * n.y);
@@ -263,11 +267,12 @@ float edge = dot(BTS(Mac, pe.yz).rgb * w.x + BTS(Mac, pe.xz).rgb * w.y + BTS(Mac
 edge = smoothstep(0.16, 0.24, edge);
 float3 grainRel = detail / max(DetailMean, 1e-3);
 float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
-grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), 0.25);
-float3 deep = lerp(float3(0.135, 0.082, 0.048), float3(0.190, 0.120, 0.072), blotch);
-float3 humus = lerp(float3(0.055, 0.034, 0.021), float3(0.105, 0.066, 0.040), blotch);
+grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), 0.55);
+float3 deep = lerp(float3(0.108, 0.072, 0.046), float3(0.152, 0.106, 0.070), blotch);
+float3 humus = lerp(float3(0.044, 0.030, 0.020), float3(0.084, 0.058, 0.039), blotch);
 float top = smoothstep(9.2, 10.7, P.z + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
 float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
+albedo = lerp(albedo, float3(0.40, 0.34, 0.26), quarz * 0.7);
 
 // Feuchte und lose Krümel aus UV 0 (aus der Simulation)
 float moist = saturate(W.x);
@@ -278,7 +283,7 @@ albedo = lerp(albedo, albedo * albedo / max(dot(albedo, float3(0.33, 0.33, 0.34)
 albedo *= lerp(1.0, 1.08, loose * (1.0 - wet));
 
 float occlusion = lerp(1.0, arm.r, AOStrength) * lerp(1.0, 0.85, loose);
-float smoothness = saturate((1.0 - arm.g) + WetSmooth * wet * wet);
+float smoothness = saturate((1.0 - arm.g) * 0.5 + WetSmooth * wet * wet + 0.45 * quarz);
 
 NormalWS = nb;
 Rough = saturate(1.0 - smoothness);
@@ -320,7 +325,7 @@ def sand_material(tex):
     cu.set_editor_property("code", SAND_HLSL)
     cu.set_editor_property("description", "Sand triplanar (wie Unity AntSim/Sand)")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell"]])
+    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell", "FeinA", "FeinN"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
     cu.set_editor_property("additional_outputs", [custom_output("NormalWS", F3), custom_output("Rough", F1), custom_output("AO", F1)])
@@ -333,15 +338,17 @@ def sand_material(tex):
     tN = tex_object(m, tex["detN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 250, "Koerner_Relief")
     tR = tex_object(m, tex["detARM"], S.SAMPLERTYPE_MASKS, -800, 400, "Koerner_AO_Rauheit")
     tM = tex_object(m, tex["mac"], S.SAMPLERTYPE_COLOR, -800, 550, "Sandfarbe")
+    tF = tex_object(m, tex["feinA"], S.SAMPLERTYPE_COLOR, -800, 800, "Fein_Farbe")
+    tG = tex_object(m, tex["feinN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 950, "Fein_Relief")
     hell = scalar_param(m, "Helligkeit", 1.0, -800, 700)  # ganze Erde heller/dunkler, ohne neu zu bauen
-    for src, name in ((hell, "Hell"), (wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac")):
+    for src, name in ((hell, "Hell"), (wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac"), (tF, "FeinA"), (tG, "FeinN")):
         if not MEL.connect_material_expressions(src, "", cu, name):
             warn("Sand: Eingang %s nicht verbunden" % name)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "AO", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    MEL.connect_material_property(const1(m, 0.5, -300, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.connect_material_property(const1(m, 0.25, -300, 300), "", unreal.MaterialProperty.MP_SPECULAR)
     return finish(m)
 
 
@@ -602,6 +609,8 @@ def build():
         "detA": import_texture(os.path.join(raw, "SandDetail_Albedo.jpg"), "T_SandDetail_Albedo", "color"),
         "detN": import_texture(os.path.join(raw, "SandDetail_Normal.jpg"), "T_SandDetail_Normal", "vector"),
         "detARM": import_texture(os.path.join(raw, "SandDetail_ARM.jpg"), "T_SandDetail_ARM", "linear"),
+        "feinA": import_texture(os.path.join(raw, "ErdeFein_Albedo.jpg"), "T_ErdeFein_Albedo", "color"),
+        "feinN": import_texture(os.path.join(raw, "ErdeFein_Normal.jpg"), "T_ErdeFein_Normal", "vector"),
         "mac": import_texture(os.path.join(raw, "SandMacro_Albedo.jpg"), "T_SandMacro_Albedo", "color"),
         "diff": import_texture(os.path.join(raw, "oak_veneer_01_diff_1k.jpg"), "T_Holz_Farbe", "color"),
         "nor": import_texture(os.path.join(raw, "oak_veneer_01_nor_gl_1k.jpg"), "T_Holz_Normal", "normal"),
