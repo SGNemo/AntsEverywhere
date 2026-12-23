@@ -43,4 +43,36 @@ namespace Deko
 	float GravelAt(float fx, float fz);
 
 	void Build(const AntSim::SimWorld& w, std::vector<Inst>& out);
+
+	/// Schacht und Gänge an der Scheibe bekommen krümelige Ränder statt schnurgerader: Sand-Ecken bis 4 mm hinter dem Glas
+	/// rücken entlang der Scheibe um höchstens 0,7 mm, direkt am Glas auch etwas auf und ab. Nur aus der Lage gerechnet,
+	/// passt also über Chunks hinweg. Weiter innen bleibt die Höhe unverändert: Dort laufen Ameisen auf der Fläche.
+	inline void RoughGlassEdge(const AntSim::GridInfo& g, AntSim::float3& p)
+	{
+		const AntSim::float3 q = (p - g.origin) / g.cell;
+		if (q.y < 1.0f || q.x > (float)g.WallHi(0) + 0.02f) return;
+		const float Depth = 4.0f;
+		float dist;
+		AntSim::float3 along(0, 0, 0);
+		if (g.Round())
+		{
+			const AntSim::float2 d = AntSim::float2(q.x, q.z) - g.Axis(q.x) - AntSim::float2(0.5f, 0.5f);
+			const float l = AntSim::math::length(d);
+			dist = g.roundR - l;
+			if (dist > Depth || l < 1.0f) return;
+			along = AntSim::float3(-d.y / l, 0, d.x / l);
+		}
+		else
+		{
+			const float dz = AntSim::math::min(q.z, (float)g.size.z - q.z), dx = AntSim::math::min(q.x, (float)g.WallHi(0) - q.x);
+			dist = AntSim::math::min(dx, dz);
+			if (dist > Depth) return;
+			const float corner = AntSim::math::saturate((AntSim::math::max(dx, dz) - Depth) / Depth); // in der Glasecke stehen bleiben
+			along = dz < dx ? AntSim::float3(corner, 0, 0) : AntSim::float3(0, 0, corner);
+		}
+		const float u = p.x + 1.7f * p.z, v = p.y, fade = AntSim::math::saturate((Depth - dist) / 2.5f);
+		auto n = [&](float s, float o) { return AntSim::noise::cnoise(AntSim::float2(u * s + o, v * s - o)); };
+		p += along * (fade * (0.050f * n(3.7f, 5.0f) + 0.020f * n(11.0f, 17.0f)));
+		if (dist < 0.02f) p.y += 0.030f * n(3.7f, 31.0f) + 0.013f * n(11.0f, 47.0f);
+	}
 }

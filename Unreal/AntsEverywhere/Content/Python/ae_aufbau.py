@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 24  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 27  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -210,7 +210,14 @@ const float GrainColor = 0.35, NormalStrength = 1.0, AOStrength = 1.0;
 const float WetDarken = 0.5, WetSmooth = 0.55, Sharp = 6.0;
 
 float3 n = normalize(N);
-float3 w = pow(abs(n), Sharp); w /= max(w.x + w.y + w.z, 1e-5);
+float3 an = abs(n);
+#if PIXELSHADER && !RAYHITGROUPSHADER
+// Wo die weiche Normale stark von der echten Fläche abweicht (steile Stufen im Boden), zöge sich das Foto in Streifen
+float3 ng = cross(ddx(P), ddy(P));
+ng /= max(length(ng), 1e-9);
+an = lerp(abs(ng), an, smoothstep(0.55, 0.85, abs(dot(n, ng))));
+#endif
+float3 w = pow(an, Sharp); w /= max(w.x + w.y + w.z, 1e-5);
 float3 pd = P / DetailTile;
 float2 uvX = pd.yz;
 float2 uvY = pd.xz + float2(0.37, 0.71);
@@ -464,17 +471,49 @@ def tube_material():
     return finish(m)
 
 
+HEAT_HLSL = r"""
+// Heizfolie für Terrarien: schwarzer Kunststoff mit waagerechten Kohlestreifen, zwei Kupferbahnen und verschweißtem Rand.
+// Liegt an der Seitenscheibe (Unreal ±Y), darum u = X und v = Z in cm.
+float u = P.x, v = P.z;
+float rand = min(Halb - abs(u), min(v - Unten, Oben - v));
+float kern = smoothstep(0.26, 0.30, rand);
+float fw = max(0.02, 0.0012 * distance(Kamera, P));
+float s = abs(frac((v - Unten) / 0.95) - 0.5) * 0.95;
+float streifen = kern * (1.0 - smoothstep(0.38 - fw, 0.38 + fw, s));
+float bahn = kern * (1.0 - smoothstep(0.17 - fw, 0.17 + fw, abs(abs(u) - (Halb - 0.62))));
+// feines Gewebe der Trägerfolie, aus der Ferne ausgeblendet
+float web = 0.5 + 0.5 * sin(u * 95.0) * sin(v * 95.0);
+web = lerp(web, 0.5, saturate(distance(Kamera, P) / 25.0 - 0.2));
+float3 col = lerp(float3(0.030, 0.030, 0.032), float3(0.050, 0.050, 0.053), kern) * lerp(0.8, 1.2, web);
+col = lerp(col, float3(0.014, 0.014, 0.015) * lerp(0.9, 1.1, web), streifen);
+col = lerp(col, float3(0.24, 0.115, 0.060), bahn);
+Rough = lerp(lerp(0.34, 0.42, kern), 0.50, streifen) + 0.06 * (web - 0.5);
+Leucht = Glow * float3(0.020, 0.0030, 0.0006) * streifen; // warm, aber sie leuchtet nicht
+return col;
+"""
+
+
 def heatmat_material():
-    """Heizmatte außen an der Wärmeseite: dunkel, glimmt leicht (Parameter Glow 0..1, 0 im Röntgenbild)."""
+    """Heizmatte außen an der Wärmeseite. Glow 0..1 (0 im Röntgenbild); Unten, Oben, Halb = Maße in cm (AntHabitatComponent)."""
     m = new_material("M_Heizmatte")
     setp(m, "used_with_nanite", True)  # glTF-Import schaltet Nanite für die gebogene Matte ein
-    MEL.connect_material_property(const3(m, (0.03, 0.03, 0.03), -400, 0), "", unreal.MaterialProperty.MP_BASE_COLOR)
-    MEL.connect_material_property(const1(m, 0.6, -400, 100), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    glow = scalar_param(m, "Glow", 1.0, -700, 250)
-    mul = expr(m, unreal.MaterialExpressionMultiply, -450, 250)
-    MEL.connect_material_expressions(const3(m, (0.35, 0.06, 0.015), -700, 350), "", mul, "A")
-    MEL.connect_material_expressions(glow, "", mul, "B")
-    MEL.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    cu = expr(m, unreal.MaterialExpressionCustom, -300, 0)
+    cu.set_editor_property("code", HEAT_HLSL)
+    cu.set_editor_property("description", "Heizfolie")
+    T = unreal.CustomMaterialOutputType
+    cu.set_editor_property("output_type", T.CMOT_FLOAT3)
+    srcs = (("P", expr(m, unreal.MaterialExpressionWorldPosition, -800, -200)),
+            ("Kamera", expr(m, unreal.MaterialExpressionCameraPositionWS, -800, -100)),
+            ("Unten", scalar_param(m, "Unten", 1.2, -800, 0)), ("Oben", scalar_param(m, "Oben", 5.04, -800, 100)),
+            ("Halb", scalar_param(m, "Halb", 4.2, -800, 200)), ("Glow", scalar_param(m, "Glow", 1.0, -800, 300)))
+    cu.set_editor_property("inputs", [custom_input(n) for n, _ in srcs])
+    cu.set_editor_property("additional_outputs", [custom_output("Rough", T.CMOT_FLOAT1), custom_output("Leucht", T.CMOT_FLOAT3)])
+    for name, src in srcs:
+        if not MEL.connect_material_expressions(src, "", cu, name):
+            warn("Heizmatte: Eingang %s nicht verbunden" % name)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "Leucht", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return finish(m)
 
 

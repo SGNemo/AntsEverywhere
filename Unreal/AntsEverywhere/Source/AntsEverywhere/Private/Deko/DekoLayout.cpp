@@ -1,4 +1,5 @@
 #include "DekoLayout.h"
+#include "antsim/GroundCover.h"
 #include <cmath>
 
 using AntSim::float2;
@@ -35,30 +36,6 @@ namespace Deko
 			float Next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (float)(s >> 8) * (1.0f / 16777216.0f); }
 			float Range(float a, float b) { return a + (b - a) * Next(); }
 		};
-		/// Fleck in cm auf der Fläche 20 x 12: Mitte, Halbachsen.
-		struct Blob { float x, z, rx, rz; };
-		const Blob MossBlobs[] = {
-			{ 3.6f, 9.9f, 2.4f, 1.3f }, { 6.6f, 9.0f, 1.5f, 1.7f }, { 5.6f, 6.2f, 1.7f, 0.9f }, { 2.0f, 6.9f, 1.2f, 1.2f },
-			{ 9.7f, 10.6f, 2.6f, 1.1f }, { 14.6f, 10.3f, 2.2f, 1.2f }, { 18.6f, 10.9f, 1.3f, 0.9f }, { 18.6f, 1.3f, 1.5f, 1.4f },
-			{ 0.9f, 2.6f, 0.9f, 1.8f }, { 13.9f, 0.6f, 1.6f, 0.6f }, { 10.9f, 8.6f, 1.0f, 0.8f }, { 19.3f, 6.5f, 0.6f, 1.3f } };
-		const Blob GravelBlobs[] = {
-			{ 15.8f, 6.4f, 2.4f, 1.1f }, { 13.0f, 7.7f, 1.7f, 0.8f }, { 18.0f, 5.0f, 1.4f, 1.3f }, { 12.6f, 5.2f, 1.1f, 0.8f },
-			{ 2.3f, 4.6f, 1.2f, 0.8f }, { 17.0f, 7.4f, 1.6f, 0.8f }, { 1.9f, 1.0f, 1.6f, 0.7f } };
-
-		template <int N> float Field(const Blob (&b)[N], float fx, float fz, float seed)
-		{
-			const float x = fx * 20.0f, z = fz * 12.0f;
-			float best = -1.0f;
-			for (const Blob& q : b)
-			{
-				const float dx = (x - q.x) / q.rx, dz = (z - q.z) / q.rz;
-				best = m::max(best, 1.0f - std::sqrt(dx * dx + dz * dz));
-			}
-			// ausgefranster Rand in zwei Größen
-			best += 0.34f * AntSim::noise::cnoise(float2(x * 0.75f + seed, z * 0.75f)) + 0.2f * AntSim::noise::cnoise(float2(x * 2.3f, z * 2.3f + seed));
-			return m::saturate(best * 3.2f + 0.45f);
-		}
-
 		struct Ground
 		{
 			const AntSim::SimWorld& w;
@@ -144,8 +121,8 @@ namespace Deko
 		}
 	}
 
-	float MossAt(float fx, float fz) { return Field(MossBlobs, fx, fz, 4.7f); }
-	float GravelAt(float fx, float fz) { return Field(GravelBlobs, fx, fz, 19.3f) * (1.0f - MossAt(fx, fz)); }
+	float MossAt(float fx, float fz) { return AntSim::GroundCover::MossAt(fx, fz); }
+	float GravelAt(float fx, float fz) { return AntSim::GroundCover::GravelAt(fx, fz); }
 
 	void Build(const AntSim::SimWorld& w, std::vector<Inst>& out)
 	{
@@ -257,7 +234,8 @@ namespace Deko
 			const int mesh = r3 < 0.12f ? ZweigC : r3 < 0.56f ? RindenkruemelA : RindenkruemelB;
 			const float scale = mesh == ZweigC ? 0.16f + 0.2f * r2 : size;
 			if (gr.Edge(x, z) < scale * (mesh == ZweigC ? 11.0f : 6.0f)) continue;
-			out.push_back(Place(gr, mesh, x, z, r4 * TwoPi, scale, r5, size * 0.15f, 1.0f, 0.0f));
+			// Die Fasern stecken bis auf 0,25 mm in der Erde: Sie sind nur Bild, Ameisen laufen sonst durch sie hindurch
+			out.push_back(Place(gr, mesh, x, z, r4 * TwoPi, scale, r5, size * 0.15f, 1.0f, mesh == ZweigC ? m::max(0.0f, 0.195f * scale - 0.025f) : 0.0f));
 		}
 
 		// ---- Falllaub: trockene Blätter unter und neben den Pflanzen, flach auf der Erde
@@ -291,8 +269,20 @@ namespace Deko
 				out.push_back(Place(gr, KrumeA + (r4 > 0.5f ? 1 : 0), x, z, r5 * TwoPi, size, r3, size * 0.4f, 0.6f, 0.0f));
 			}
 		};
-		for (int kind : { AntSim::HabitatItem::SugarWater, AntSim::HabitatItem::Water, AntSim::HabitatItem::Protein })
-			if (w.Habitat.Item(kind).kind == kind) Ring(w.Habitat.Item(kind).pos.x + 0.5f, w.Habitat.Item(kind).pos.z + 0.5f, w.Habitat.Item(kind).half.x + 1.0f);
+		// (Schalen und Futterstein bringen ihren Erdrand mit, siehe mit_erdrand in Tools/Deko/backen.py)
+		// Steinchen im Wasser, die oben herausschauen; ihren Teil unter Wasser rechnet WASSER_HLSL (gleiche Plätze)
+		if (w.Habitat.Item(AntSim::HabitatItem::Water).kind == AntSim::HabitatItem::Water)
+		{
+			const AntSim::HabitatItem& it = w.Habitat.Item(AntSim::HabitatItem::Water);
+			static const float Stones[3][4] = { { 2.6f, 2.4f, 0.36f, 0.3f }, { -0.4f, 3.6f, 0.27f, 2.0f }, { 3.7f, -0.6f, 0.24f, 4.1f } }; // rechts, hinten (mm), Maß (cm), Drehung
+			for (int i = 0; i < 3; i++)
+			{
+				const float x = it.pos.x + 0.5f + Stones[i][0], z = it.pos.z + 0.5f + Stones[i][1], s = Stones[i][2];
+				Inst q = Place(gr, i == 1 ? KiesA : KiesB, x, z, Stones[i][3], s, 0.35f + 0.25f * (float)i, 1.0f, 0.0f, 0.0f);
+				q.pos = gr.World(x, it.pos.y, z) - float3(0, 0.22f * s, 0);
+				out.push_back(q);
+			}
+		}
 		for (size_t k = 0; k < w.Habitat.Deco.size(); k++)
 		{
 			const AntSim::DecoItem& d = w.Habitat.Deco[k];

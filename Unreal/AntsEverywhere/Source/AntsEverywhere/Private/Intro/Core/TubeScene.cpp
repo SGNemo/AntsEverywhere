@@ -102,6 +102,47 @@ namespace Intro
 		md.Finish();
 	}
 
+	void TubeBubbleMesh(AntVis::MeshData& md)
+	{
+		// flach an die Glaswand gedrückt: oben folgt sie der Rundung, unten der Wasserspiegel
+		md = AntVis::MeshData();
+		const float half = 0.95f, wide = 0.36f, deep = 0.17f, r = TubeShape::Inner - 0.012f, at = 2.35f;
+		const int rows = 20, seg = 32;
+		for (int i = 0; i <= rows; i++)
+		{
+			const float u = 0.5f * TwoPi * (float)i / rows, c = std::sin(u);
+			for (int k = 0; k <= seg; k++)
+			{
+				const float a = TwoPi * (float)(k % seg) / seg;
+				const float z = wide * c * std::cos(a), s = std::sin(a);
+				const float roof = std::sqrt(r * r - z * z), mid = roof - 0.5f * deep;
+				md.Add(float3(at - half * std::cos(u), mid + 0.5f * deep * c * s, z), float2((float)k / seg, (float)i / rows), float4(1, 1, 1, 1));
+			}
+		}
+		for (int i = 0; i < rows; i++)
+			for (int k = 0; k < seg; k++)
+			{
+				const uint32_t a = (uint32_t)(i * (seg + 1) + k), b = a + 1, c = a + (uint32_t)seg + 1, d = c + 1;
+				md.Tri(a, c, b);
+				md.Tri(b, c, d);
+			}
+		md.Finish();
+	}
+
+	void TubeShadowMesh(AntVis::MeshData& md)
+	{
+		md = AntVis::MeshData();
+		const float y = -TubeShape::Outer + 0.012f, z0 = -1.0f, z1 = 1.8f, x0 = -0.3f, x1 = TubeShape::Length + 0.5f;
+		for (int i = 0; i < 4; i++)
+		{
+			const float x = i & 1 ? x1 : x0, z = i & 2 ? z1 : z0;
+			md.Add(float3(x, y, z), float2(z, x), float4(1, 1, 1, 1));
+		}
+		md.Tri(0, 2, 1);
+		md.Tri(1, 2, 3);
+		md.Finish();
+	}
+
 	void TubeCottonMesh(AntVis::MeshData& md, int which)
 	{
 		md = AntVis::MeshData();

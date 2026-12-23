@@ -313,6 +313,10 @@ void UAntHabitatComponent::PlaceParts(const AntSim::SimWorld& W)
 			HeatMat->SetStaticMesh(Shape);
 			HeatMat->SetMaterial(0, HeatGlow);
 		}
+		// Maße für die Zeichnung der Folie (M_Heizmatte): Unter- und Oberkante, halbe Breite
+		HeatGlow->SetScalarParameterValue(TEXT("Unten"), MatLo * SoilH);
+		HeatGlow->SetScalarParameterValue(TEXT("Oben"), MatHi * SoilH);
+		HeatGlow->SetScalarParameterValue(TEXT("Halb"), Shape != BoxMesh ? 4.34f * g.roundR * g.cell / 8.77f : Dp * (g.Round() ? 0.125f : 0.35f));
 		if (Shape != BoxMesh)
 		{
 			// rundes Glas: Matte folgt der Wölbung (gebacken links, Mitte = Achse des Glases, Innenradius 8,77 cm)

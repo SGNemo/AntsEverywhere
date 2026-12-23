@@ -49,7 +49,7 @@ int main(int argc, char** argv)
 				int ic = 0;
 				for (int s = 0; s < AntSim::SurfaceNetsJob::Submeshes; s++) ic = std::max(ic, C[1 + s] + C[7 + s]);
 				const int base = (int)P.size();
-				for (int k = 0; k < C[0]; k++) { P.push_back(V[k]); N.push_back(Nn[k]); S.push_back(WET[k]); }
+				for (int k = 0; k < C[0]; k++) { Deko::RoughGlassEdge(g, V[k]); P.push_back(V[k]); N.push_back(Nn[k]); S.push_back(WET[k]); }
 				for (int k = 0; k < ic; k++) T.push_back(base + I[k]);
 			}
 	Dump(dir + "/sand_p.bin", P); Dump(dir + "/sand_n.bin", N); Dump(dir + "/sand_w.bin", S); Dump(dir + "/sand_i.bin", T);

@@ -127,8 +127,9 @@ def stein_mat(key, fest=False):
     sp = m.n("ShaderNodeSeparateColor")
     m.link(vc.outputs[0], sp.inputs[0])
     col = m.mix("MIX", sp.outputs[0], m.mix("MULTIPLY", 1.0, fine, (0.2, 0.126, 0.077)), col)
+    col = m.mix("MULTIPLY", 1.0, col, m.math("ADD", m.math("MULTIPLY", sp.outputs[1], 0.58), 0.42))      # nasser Rand der Schalen
     m.link(col, m.b.inputs["Base Color"])
-    m.b.inputs["Roughness"].default_value = 0.8
+    m.link(m.math("ADD", m.math("MULTIPLY", sp.outputs[1], 0.64), 0.16), m.b.inputs["Roughness"])
     m.b.inputs["Specular IOR Level"].default_value = 0.35
     bw = m.n("ShaderNodeRGBToBW")
     m.link(m.mix("MIX", 0.5, big, fine), bw.inputs[0])
@@ -435,6 +436,8 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "rand": ((-13.5, -9.5, 15.5), (-8.6, -4.6, 12.2), 45, 0.75),
     "nutzer3": ((3.0, -3.0, 14.6), (3.9, 0.6, 12.4), 40, 0.6),
     "schale": ((4.4, -3.4, 14.2), (5.1, -1.7, 12.3), 40, 0.7),
+    "wasser": ((7.0, 0.55, 14.2), (7.15, 2.8, 11.85), 42, 0.62),
+    "schacht": ((-0.75, -9.0, 11.2), (-0.80, -6.0, 11.1), 90, 0.8),
     "stein": ((3.1, -3.6, 14.4), (2.5, 0.6, 12.6), 50, 0.65),
     "platte": ((-5.0, -4.2, 16.0), (-5.3, 1.7, 12.9), 45, 0.65),
     "stiel": ((-1.2, -0.2, 15.6), (-1.95, 3.3, 14.2), 50, 1.3),

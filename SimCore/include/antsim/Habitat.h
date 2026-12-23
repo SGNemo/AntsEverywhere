@@ -290,6 +290,8 @@ namespace AntSim
         bool Grab(int i, Random& r);
         /// Festhalten, jeden Tick aufrufen: 0 = entwischt oder weg, 1 = lebt noch, 2 = tot.
         int Hold(int i);
+        bool PreyGravel(float x, float z) const;
+        float PreyWall(float x, float z, float r) const;
         /// Futterinsekten für das Bild nachführen (nach dem Abstandsfeld des Bodens, dt = Bildzeit).
         void PoseInsects(const SoilSdf& sdf, float dt);
         /// Mitte (Zellen) der Laus auf der Stängelachse in ihrer Höhe und Richtung nach außen.
@@ -342,6 +344,7 @@ namespace AntSim
         bool Hop(Prey& p, float yaw);
         bool PreyMay(float x, float z, float fromY) const;
         bool PreyPath(int i, float3 d, float step) const;
+        bool PreyClear(float x, float z, float half) const;
         float PreyGround(float x, float z) const;
         void GuardAphids(SimWorld& w);
         float LarvaBrake() const;

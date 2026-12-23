@@ -124,9 +124,9 @@ def decimate(me, target):
     return modify(me, ("DECIMATE", {"ratio": target / t}))
 
 
-def save(name, me, tex):
+def save(name, me, tex, krumen=slice(0, 0)):
     """GLB schreiben. Unreal liest glTF (x, y, z) als (x, z, y) · 100; die Form wird so gedreht, dass in Unreal
-    X = hinten, Y = rechts, Z = oben herauskommt (Achsen des Terrariums)."""
+    X = hinten, Y = rechts, Z = oben herauskommt (Achsen des Terrariums). krumen: Punkte, die ganz Erde sind."""
     smooth_shade(me)
     if tex in ("steine", "felsen", "krume"):     # Eckenfarbe: am Fuß großer Steine klebt Erde, unregelmäßig hoch
         c = coords(me)
@@ -136,14 +136,28 @@ def save(name, me, tex):
             ns = np.array([noise.noise(Vector(p) * 1.6) + 0.5 * noise.noise(Vector(p) * 6.0) for p in c])
             t = np.clip((c[:, 2] / h + 0.75 * ns - 0.05) / 0.9, 0, 1)
             g = (t * t * (3 - 2 * t)).astype(np.float32)
-        if name.startswith(("SM_Schale_", "SM_Teller")):     # außen herum angespülte Erde, Mulde und Rand bleiben sauber
-            r = np.hypot(c[:, 0], c[:, 1])
-            aussen = {"SM_Schale_Zucker": 0.40, "SM_Schale_Wasser": 0.82}.get(name, 0.5)
-            ns = np.array([noise.noise(Vector(p) * 2.5) + 0.5 * noise.noise(Vector(p) * 9.0) for p in c])
-            t = np.clip((c[:, 2] / 0.09 + 0.7 * ns - 0.05) / 0.8, 0, 1)
-            g = np.where(r > aussen, t * t * (3 - 2 * t), 1.0).astype(np.float32)
+        nass = np.ones(len(c), np.float32)       # G: 1 = trocken, 0 = nass
+        if name.startswith(("SM_Schale_", "SM_Teller")):
+            # Außen herum klebt angespülte Erde und zieht in Zungen auf den Stein; Mulde und Lauffläche bleiben sauberer.
+            # Der Rand ist unregelmäßig, darum je Richtung am äußersten Punkt der Form messen.
+            r, w = np.hypot(c[:, 0], c[:, 1]), np.arctan2(c[:, 1], c[:, 0])
+            fach = ((w + math.pi) / (2 * math.pi) * 48).astype(int) % 48
+            oben = (c[:, 2] > -0.02) & (np.arange(len(c)) < (krumen.start or len(c)))
+            rand = np.array([r[(fach == k) & oben].max() for k in range(48)])
+            rel = r / np.interp((w + math.pi) / (2 * math.pi) * 48, np.arange(-1, 50) + 0.5, rand[np.arange(-1, 50) % 48])
+            ns = np.array([noise.noise(Vector(p) * 2.2) + 0.5 * noise.noise(Vector(p) * 7.0) + 0.3 * noise.noise(Vector(p) * 19.0) for p in c])
+            t = np.clip((0.97 - rel + 0.30 * ns) / 0.22, 0, 1)
+            g = (t * t * (3 - 2 * t)).astype(np.float32)
+            fleck = np.clip(0.5 + 1.6 * np.array([noise.noise(Vector(p) * 1.3 + Vector((9, 0, 0))) + 0.4 * noise.noise(Vector(p) * 5.0) for p in c]), 0, 1)
+            g = np.minimum(g, 1.0 - 0.38 * fleck * np.clip((rel - 0.35) / 0.4, 0, 1)).astype(np.float32)
+            inner = {"SM_Schale_Zucker": 0.30, "SM_Schale_Wasser": 0.70}.get(name)
+            if inner:            # Benetzter Rand: dunkel und glänzend, zieht unregelmäßig hoch
+                t = np.clip((r - inner - 0.035 - 0.05 * ns) / 0.05, 0, 1)
+                nass = (t * t * (3 - 2 * t)).astype(np.float32)
+                g = np.where(r < inner, 1.0, g).astype(np.float32)
+            g[krumen] = 0.0
         a = me.color_attributes.new("Sauber", "FLOAT_COLOR", "POINT")
-        a.data.foreach_set("color", np.c_[g, g, g, np.ones(len(g))].astype(np.float32).ravel())
+        a.data.foreach_set("color", np.c_[g, nass, g, np.ones(len(g))].astype(np.float32).ravel())
         me.color_attributes.active_color = a
     ex = me.copy()
     ex.transform(Matrix.Scale(0.01, 4) @ Matrix(((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))
@@ -200,7 +214,8 @@ def add_solid(name, me, below):
             if top > bot and top > 0:
                 cols.append((dx, dz, bot, top))
     solids.append((name, cols))
-    # Abstandsfeld der sichtbaren Form (1-mm-Punkte, Einheit 1/40 mm, außen positiv): daran stellen sich die Körper der Ameisen
+    # Abstandsfeld der sichtbaren Form (1-mm-Punkte, Einheit 1/40 mm, außen positiv): daran stellen sich die Körper der Ameisen.
+    # Unter einer Form ist außen, wenn sie dort eine Unterseite hat (sonst zöge das Feld Ameisen von unten durch den Zweig).
     a0 = [math.floor(lo[0] * 10) - 3, math.floor(lo[1] * 10) - 3, -3]
     n = [math.ceil(hi[k] * 10) + 3 - a0[k] + 1 for k in range(3)]
     data = []
@@ -209,10 +224,20 @@ def add_solid(name, me, below):
             for x in range(n[0]):
                 p = Vector((a0[0] + x, a0[1] + z, a0[2] + y))
                 q = t.find_nearest(p)
-                h = t.ray_cast(Vector((p.x, p.y, 1000.0)), Vector((0, 0, -1)))
-                inside = h[0] is not None and h[0].z > p.z
-                data.append(int(max(-100, min(100, round(40 * q[3] * (-1 if inside else 1))))))
-    felder.append((name, a0, n, data))
+                h = t.ray_cast(p, Vector((0, 0, 1)))
+                inside = h[0] is not None and h[1].z > 0
+                data.append(q[3] * (-1 if inside else 1))
+    # Zwischen den Punkten wird gemittelt, dünne Zweige kommen dabei zu schmal heraus: um den mittleren Fehler dicker machen
+    f = np.array(data).reshape(n[2], n[1], n[0])
+    pts = np.array(v) - np.array(a0)
+    pts = pts[np.array(v)[:, 2] > 0.3]
+    i = np.clip(np.floor(pts).astype(int), 0, np.array(n) - 2)
+    w = pts - i
+    err = sum(f[i[:, 2] + (k >> 2 & 1), i[:, 1] + (k >> 1 & 1), i[:, 0] + (k & 1)] *
+              np.prod([w[:, j] if k >> j & 1 else 1 - w[:, j] for j in range(3)], axis=0) for k in range(8))
+    dicker = min(0.35, max(0.0, float(err.mean())))
+    print("Feld %-10s Fehler an der Oberfläche %.2f mm, ausgeglichen %.2f mm" % (name, err.mean(), dicker))
+    felder.append((name, a0, n, [int(max(-100, min(100, round(40 * (d - dicker))))) for d in data]))
 
 
 def textures(name, asset, size, normal_size=None, tint=None):
@@ -339,6 +364,44 @@ def naturstein(outline, rows, seed, rough, seg=112):
     bm.to_mesh(me)
     bm.free()
     return me
+
+
+def klumpen(seed, sub=2):
+    """Erdklümpchen, Durchmesser etwa 1: rundlich mit einigen stumpfen Bruchflächen, keine Spitzen."""
+    r = np.random.default_rng(int(seed * 100))
+    ebenen = [(Vector(v / np.linalg.norm(v)), float(d)) for v, d in zip(r.normal(size=(11, 3)), r.uniform(0.20, 0.42, 11))]
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=0.5)
+    for v in bm.verts:
+        d = v.co.normalized()
+        l = 0.46 + 0.10 * noise.noise(d * 1.3 + Vector((seed, 0, 0)))
+        for e, a in ebenen:
+            k = d.dot(e)
+            if k > 0.05:
+                l = min(l, a / k)
+        v.co = d * (l + 0.10 * noise.noise(d * 2.7 + Vector((0, seed, 0))) + 0.07 * noise.noise(d * 6.0 + Vector((seed, seed, 0))))
+        v.co.z *= 0.74
+    me = bpy.data.meshes.new("klumpen")
+    bm.to_mesh(me)
+    bm.free()
+    return me
+
+
+def mit_erdrand(me, rand, n, seed):
+    """Legt n Krümel an den sichtbaren Rand eines Steins, halb darunter geklemmt. Gibt (Form, Punkte der Krümel)."""
+    r = np.random.default_rng(int(seed * 100))
+    sorten = [decimate(klumpen(seed + 1.3 * k, 3), 110) for k in range(6)]
+    teile = [(me, Matrix())]
+    for i in range(n):
+        a = r.uniform(0, 2 * math.pi)
+        if noise.noise(Vector((math.cos(a) * 1.6 + seed, math.sin(a) * 1.6, 0))) < r.uniform(-0.55, 0.15):
+            continue                                       # Häufchen statt gleichmäßigem Kranz
+        g = 0.022 + 0.10 * r.random() ** 3
+        q = rand(a) * (0.97 + 0.10 * r.random()) + 0.3 * g
+        teile.append((sorten[i % 6], Matrix.Translation((q * math.cos(a), q * math.sin(a), 0.02 + 0.18 * g)) @
+                      Matrix.Rotation(r.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(r.uniform(-0.5, 0.5), 4, "X") @ Matrix.Scale(g, 4)))
+    vorher = len(me.vertices)
+    return join(teile), slice(vorher, None)
 
 
 def umriss(base, seed, amount):
@@ -564,7 +627,7 @@ def laub():
         for i in range(n + 1):
             for j in range(n + 1):
                 px, py = j / n - 0.5, i / n - 0.5
-                z = 0.05 + 0.05 * noise.noise(Vector((px * 3 + 7 * k, py * 3, 1))) + 0.22 * (px * px + py * py) * (0.6 + noise.noise(Vector((px * 2, py * 2 + 5 * k, 3))))
+                z = 0.03 + 0.03 * noise.noise(Vector((px * 3 + 7 * k, py * 3, 1))) + 0.12 * (px * px + py * py) * (0.6 + noise.noise(Vector((px * 2, py * 2 + 5 * k, 3))))
                 grid[i][j] = bm.verts.new((px, py, z))
         for i in range(n):
             for j in range(n):
@@ -694,18 +757,9 @@ def main():
 
     # ---- Erdkrümel: unregelmäßige Klümpchen (Maß 1 = 1 cm, Material wie der Boden)
     for n, seed in (("A", 3.0), ("B", 8.4)):
-        bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.5)
-        for v in bm.verts:
-            d = v.co.normalized()
-            cell = noise.cell_vector(d * 1.9 + Vector((seed, seed, 0)))      # kantige Bruchflächen statt Kugeln
-            v.co = d * (0.36 + 0.34 * noise.noise(d * 1.4 + Vector((seed, 0, 0))) + 0.16 * noise.noise(d * 3.3 + Vector((0, seed, 0)))) + cell * 0.09
-            v.co.z *= 0.68
-        me = bpy.data.meshes.new("krume")
-        bm.to_mesh(me)
-        bm.free()
+        me = klumpen(seed, 3)
         me.transform(Matrix.Translation((0, 0, 0.17)))
-        save("SM_Krume_" + n, decimate(me, 120), "krume")
+        save("SM_Krume_" + n, decimate(me, 160), "krume")
 
     # ---- Schalen: Natursteine mit ausgehöhlter Mulde. Maße wie Habitat::BuildDish (Rand 1 mm über dem Boden, Innenradius
     # fest); weiter außen fällt der Stein unregelmäßig unter die Erde ab
@@ -720,14 +774,15 @@ def main():
                 (lambda a: hole(a) + 0.012, lambda a: 0.055, 0), (lambda a: hole(a), lambda a: -0.02, 0),
                 (lambda a: hole(a) * 0.93, lambda a: -depth * 0.40, 0), (lambda a: hole(a) * 0.80, lambda a: -depth * 0.78, 0),
                 (lambda a: hole(a) * 0.55, lambda a: -depth * 0.97, 0), (lambda a: hole(a) * 0.22, lambda a: -depth, 0)]
-        save("SM_Schale_" + n, naturstein(inner, rows, seed, 0.014 if n == "Zucker" else 0.028), "felsen" if n == "Wasser" else "steine")
+        me, erde = mit_erdrand(naturstein(inner, rows, seed, 0.014 if n == "Zucker" else 0.028), u, 120 if n == "Zucker" else 190, seed)
+        save("SM_Schale_" + n, me, "felsen" if n == "Wasser" else "steine", erde)
         # Wasserspiegel: Höhe 0 = Pegel, am Rand zieht die Oberfläche an der Wand hoch (Meniskus)
         bm = bmesh.new()
         rings = []
         R = inner * 1.07
         for k in range(1, 25):
             q = R * (1 - (1 - k / 24) ** 1.8)
-            z = 0.035 * math.exp(-max(0.0, inner * 1.0 - q) / 0.045)
+            z = 0.035 * math.exp(-max(0.0, inner * 1.0 - q) / (0.045 if n == "Zucker" else 0.075))
             rings.append([bm.verts.new((q * math.cos(2 * math.pi * i / 72), q * math.sin(2 * math.pi * i / 72), z)) for i in range(72)])
         bm.faces.new(rings[0])
         for k in range(len(rings) - 1):
@@ -745,7 +800,8 @@ def main():
             (lambda a: u(a) * 1.0, lambda a: 0.045 + lip(a, 0), 0), (lambda a: u(a) * 0.965, lambda a: 0.088 + lip(a, 0), 0),
             (lambda a: u(a) * 0.90, lambda a: 0.10 + lip(a, 0), 0), (lambda a: u(a) * 0.65, lambda a: 0.10 + 0.6 * lip(a, 2), 0),
             (lambda a: u(a) * 0.35, lambda a: 0.10, 0), (lambda a: u(a) * 0.12, lambda a: 0.10, 0)]
-    save("SM_Teller", naturstein(0.45, rows, 9.3, 0.022), "steine")
+    me, erde = mit_erdrand(naturstein(0.45, rows, 9.3, 0.022), u, 150, 9.3)
+    save("SM_Teller", me, "steine", erde)
 
     # ---- Heizmatte fürs runde Glas: Bogen außen am Zylinder (Innenradius 8,77 cm + Glas), Mitte der Achse = Ursprung
     bm = bmesh.new()
