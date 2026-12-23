@@ -4,7 +4,7 @@ Misst zwei **fertig gebaute** Projektordner abwechselnd mit `ant.bench`, macht v
 `bericht.html` (zum Ansehen) und `bericht.md`. Baut nichts, ändert nichts am Projekt außer `Saved/`.
 
 ```
-"G:\UnrealEngine\UE_5.9\Engine\Binaries\ThirdParty\Python3\Win64\python.exe" Tools\PcVergleich\vergleich.py ^
+"G:\UnrealEngine\UE_5.9\Engine\Binaries\ThirdParty\Python3\3.13\Win64\python.exe" Tools\PcVergleich\vergleich.py ^
   --alt "E:\...-backup-...\Unreal\AntsEverywhere" --neu "E:\AntsEverywhere-Unreal\Unreal\AntsEverywhere" --ziel "E:\AntsEverywhere-Vergleich"
 ```
 

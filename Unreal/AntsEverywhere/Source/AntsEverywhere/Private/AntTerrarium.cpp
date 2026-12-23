@@ -399,6 +399,7 @@ void AAntTerrarium::ShowSimulation()
 	LastBodyMs = 0.0;
 	RebuildAllChunks(); // erstes Bild: alle Chunks sofort bauen (parallel)
 	CacheTexts();
+	if (Habitat) Habitat->BuildText(S.World); // sonst stünden bis zum nächsten Bild die Werte der vorigen Kolonie da
 	TextTimer = 0.f;
 }
 
@@ -692,7 +693,9 @@ void AAntTerrarium::BuildStaticParts()
 			UStaticMeshComponent* Tube = Box(TEXT("Schlauch"), float3((a + b) * 0.5f, TubeY, TubeZ), float3(1, 1, 1), TubeMat, false);
 			Tube->SetStaticMesh(CylinderMesh);
 			Tube->SetRelativeRotation(FRotationMatrix::MakeFromZ(FVector(0, 1, 0)).Rotator());
-			Tube->SetRelativeScale3D(FVector(2.f * TubeR, 2.f * TubeR, b - a) / BasicSize);
+			// Er endet in den Ringen: bis an die Innenseite der Scheibe schaute hinter dem Ring ein Stück hervor
+			const float End = glass + 0.04f;
+			Tube->SetRelativeScale3D(FVector(2.f * TubeR, 2.f * TubeR, b - a - 2.f * End) / BasicSize);
 			GlassPanes.Add(Tube);
 		}
 		// Anstecker: je ein Ring außen an beiden Scheiben, dazu zwei schmale Klemmringe auf dem Schlauch
@@ -718,6 +721,17 @@ CSV_DEFINE_CATEGORY(AntsEverywhere, true);
 static TAutoConsoleVariable<int32> CVarAntSimAsync(TEXT("ant.simasync"), 1,
 	TEXT("1 = Simulation rechnet im Hintergrund parallel zum Bild, 0 = wie früher im Spiel-Thread (Vergleich)"));
 
+/// Helfer-Fäden der Simulation. Unreal braucht selbst mehrere (Spiel, Zeichnen, Grafikkarte, Sand-Netze). Belegt die Simulation
+/// alle, warten beide aufeinander.
+static TAutoConsoleVariable<int32> CVarAntThreads(TEXT("ant.faeden"), 0,
+	TEXT("Helfer-Fäden der Simulation, 0 = automatisch (halb so viele wie der Prozessor hat, höchstens 8)"));
+
+static int32 SimWorkers(int32 Forced)
+{
+	const int32 Set = Forced > 0 ? Forced : CVarAntThreads.GetValueOnGameThread();
+	return Set > 0 ? FMath::Min(Set, 64) : FMath::Clamp(FPlatformMisc::NumberOfCoresIncludingHyperthreads() / 2, 1, 8);
+}
+
 void AAntTerrarium::Tick(float DeltaSeconds)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Tick);
@@ -730,6 +744,9 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	// am Ende dieses Ticks). Hier wird der Durchlauf abgeholt; meist ist er schon fertig. Zwischen hier und LaunchSim
 	// liest und ändert nur der Spiel-Thread die Simulation (Sand-Meshes, Ameisen zeichnen, Bedienfeld-Texte).
 	const double T0 = FPlatformTime::Seconds();
+	// Wird gerade fürs Speichern kopiert (beim ersten Mal bis 0,1 s), wartet das Bild nicht darauf: Kamera und
+	// Bedienfeld laufen weiter, die Ameisen stehen so lange. Die Kopie liest nur, Lesen nebenher ist also erlaubt.
+	if (CaptureJob && SimTask.IsValid() && !SimTask.IsCompleted()) return;
 	WaitForSim();
 	if (CaptureJob) { WriteSave(CaptureJob); CaptureJob.Reset(); }
 	FinishSave();
@@ -842,6 +859,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 void AAntTerrarium::LaunchSim(float DeltaSeconds)
 {
 	if (!Sim || !Sim->bInitialized) return;
+	AntSim::Jobs::SetWorkers(SimWorkers(SimThreads)); // tut nur etwas, wenn sich die Zahl ändert
 	const float TickSeconds = AntSim::SimWorld::TickSeconds;
 	int32 Want = 0;
 	if (!bPaused)
@@ -865,15 +883,19 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 		bSaveNow = false;
 		if (bChanged)
 		{
-			CaptureJob = NewSaveJob();
 			TickAccumulator += Want;
-			Want = 0;
+			CaptureJob = NewSaveJob();
+			SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [St, Job = CaptureJob]()
+			{
+				TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_SpeichernKopie);
+				Job->Snap.Capture(St->World);
+			});
+			return;
 		}
 	}
-	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs, WallDt, TickSeconds, Job = CaptureJob]()
+	SimTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [this, St, Want, BudgetMs, WallDt, TickSeconds]()
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Ticks);
-		if (Job) Job->Snap.Capture(St->World);
 		const double T0 = FPlatformTime::Seconds();
 		int32 Done = 0;
 		while (Done < Want)

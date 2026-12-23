@@ -5,6 +5,7 @@
 namespace EWindowMode { enum Type { Fullscreen, WindowedFullscreen, Windowed }; }
 enum EPropertyFlagsStub { CPF_Config };
 extern FString GGameUserSettingsIni;
+extern FString GGameIni;
 struct UGameUserSettings : UObject
 {
 	UGameUserSettings() {}

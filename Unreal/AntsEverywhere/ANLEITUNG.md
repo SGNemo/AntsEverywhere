@@ -104,11 +104,18 @@ Gut zu wissen:
 
 ## 4b. Als eigenes Spiel (.exe) bauen
 
-1. Das Projekt vorher einmal im Editor geöffnet haben (dann sind Materialien und Szene angelegt), Editor schließen.
+1. Das Projekt einmal im Editor öffnen und warten, bis „Die Szene ist aufgebaut" kommt. Editor schließen.
+   Ist die Szene älter als der Code, bricht der Bau gleich am Anfang mit einem Hinweis ab.
 2. Im Ordner `Unreal\AntsEverywhere` Doppelklick auf **exe_bauen.bat**. Es öffnet sich ein schwarzes Fenster.
    Beim ersten Mal dauert es 20–60 Minuten (läuft mit niedriger Priorität, der PC bleibt benutzbar).
 3. Fertig: im Ordner `AntsEverywhere-Spiel\Windows` neben dem Ordner `Unreal` liegt **AntsEverywhere.exe**.
-   Den Ordner `AntsEverywhere-Spiel` kannst du überallhin kopieren. Selbst-Update kommt später.
+   Zum Weitergeben den ganzen Ordner `Windows` kopieren, die .exe allein genügt nicht.
+
+`exe_bauen.bat test` baut dagegen eine Testfassung nach `AntsEverywhere-Test`: Sie schreibt ein Log
+(`Windows\AntsEverywhere\Saved\Logs`) und hat die Konsole. Damit findet man Fehler, die nur in der .exe auftreten.
+
+Die Versionsnummer (Startmenü unten rechts) steht in `Config\DefaultGame.ini` bei `ProjectVersion`, vor jeder
+weitergegebenen Fassung erhöhen. Programmsymbol und Startbild zeichnet `Tools/Release/symbol.py`.
 
 Liegt Unreal nicht unter `G:\UnrealEngine\UE_5.9`, oben in `exe_bauen.bat` die Zeile `set "UE=..."` anpassen.
 

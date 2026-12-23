@@ -27,7 +27,7 @@ void AAntsGameMode::StartPlay()
 	{
 		// Leere Karte: wenigstens Licht, damit man etwas sieht (die richtige Szene baut das Aufbau-Skript)
 		ADirectionalLight* Sun = W->SpawnActor<ADirectionalLight>(ADirectionalLight::StaticClass(), FTransform(FRotator(-40.f, 35.f, 0.f), FVector(0, 0, 50)));
-		if (Sun) Sun->GetComponent()->SetIntensity(5.f);
+		if (Sun && Sun->GetLightComponent()) Sun->GetLightComponent()->SetIntensity(5.f); // GetComponent() gibt es nur im Editor
 		ASkyLight* Sky = W->SpawnActor<ASkyLight>(ASkyLight::StaticClass(), FTransform(FVector(0, 0, 60)));
 		if (Sky && Sky->GetLightComponent())
 		{

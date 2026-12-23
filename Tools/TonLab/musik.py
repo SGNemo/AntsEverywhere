@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Die Musik des Spiels: vier ruhige Stücke und ein schneller Walzer für den Film, eigens für das Spiel geschrieben (Noten stehen unten in dieser Datei).
+"""Eigene Musik, Ersatz für die KI-Stücke im Spiel (gleiche Namen): vier ruhige Stücke und ein schneller Walzer für den Film, eigens für das Spiel geschrieben (Noten stehen unten in dieser Datei).
 
-    python3 Tools/TonLab/musik.py KLANGBANK.sf2 [ZIEL] [stück ...]
+    python3 Tools/TonLab/musik.py KLANGBANK.sf2 ZIEL [stück ...]
 
 KLANGBANK: MuseScore_General_Full.sf2 (MIT-Lizenz, siehe Rohdaten/Ton/LIZENZEN.md), aus dem Ubuntu/Debian-Paket
     apt-get download musescore-general-soundfont-lossless && dpkg -x musescore-general-*.deb bank
@@ -21,8 +21,6 @@ import soundfile as sf
 from scipy.signal import butter, sosfilt, sosfiltfilt
 
 SR = 48000
-HIER = os.path.dirname(os.path.abspath(__file__))
-ZIEL = os.path.join(HIER, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Ton")
 TPB = 480
 KLAVIER, STREICHER, HARFE, FLAECHE, GEIGEN, ZUPF, BASS, HORN, FLOETE, GLOCKEN, PAUKE, BECKEN = range(12)
 GETRETEN = (KLAVIER, HARFE)
@@ -433,10 +431,10 @@ def rendern(stueck, bank):
 
 
 def main():
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 3:  # Ziel immer nennen: Rohdaten/Ton hält die Stücke des Nutzers
         sys.exit(__doc__)
     bank = sys.argv[1]
-    ziel = os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else ZIEL)
+    ziel = os.path.abspath(sys.argv[2])
     os.makedirs(ziel, exist_ok=True)
     for name in sys.argv[3:] or STUECKE:
         stueck = STUECKE[name]()
