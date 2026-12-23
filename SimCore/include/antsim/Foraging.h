@@ -174,6 +174,7 @@ namespace AntSim
         static float TrailResponse(const ForagingSettings& s, float t);
         /// Chance, nach so vielen Besuchen dem Gedächtnis zu folgen.
         static float MemoryChance(const ForagingSettings& s, int visits);
+        static constexpr float FullCrop = 0.95f; // ab diesem Anteil des Wunschvolumens lohnt kein Schluck mehr
         /// Wunschvolumen in µl: lognormal, fest je Tier (desire), steigt mit dem Hunger (0..1 = 1..8 Tage).
         static float DesiredVolume(float desire, float hunger);
         float Hunger(int i) const;

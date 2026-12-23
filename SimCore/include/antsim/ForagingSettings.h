@@ -18,7 +18,9 @@ namespace AntSim
         float forkK = 6.0f;             // k der Wahlformel (k + L)² / ((k + L)² + (k + R)²)
         float trailHalf = 18.0f;        // bei so vielen Passagen folgt die Hälfte einer einzelnen Spur: kleine Kolonien bleiben darunter, ab ~75 Tieren reicht es (Annahme zur Schwelle von Mailleux 2003)
         float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
-        float trailFollow = 0.15f;      // so oft folgt sie schon am Ausgang einer starken Spur; andere finden sie unterwegs, zusammen rund 76 % richtig (Evison 2008: 77 %)
+        float trailFollow = 0.15f;      // so oft folgt sie schon am Ausgang einer Spur; andere finden sie unterwegs
+        float strongFollow = 0.42f;     // ... so oft auf einer sehr starken Spur (über 40 Startwerte auf 77 % angepasst)
+        float trailStrong = 150.0f;    // ab etwa so vielen Passagen folgen am Ausgang auch nicht angeregte Tiere (Zahl ist Annahme)
         float exciteFollow = 0.8f;      // ... so oft, wenn eine Heimkehrerin sie im hungrigen Nest angeregt hat (Annahme)
         float exciteHalf = 9.0f;        // ... und ab dieser Stärke folgt dann die Hälfte (Annahme)
         float uTurn = 0.02f;            // auf schwacher Spur: Chance je Entscheidung, umzukehren (Beckers 1992)
@@ -60,7 +62,7 @@ namespace AntSim
         float proteinRefuse = 0.5f;     // so viele Kundschafterinnen lassen Eiweiß liegen, solange kein Bedarf herrscht (Zahl ist Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
-        float goAgain = 0.85f;         // erst wieder hinaus, wenn der Kropf unter diesen Anteil des Wunschvolumens geleert ist (Annahme)
+        float goAgain = 0.6f;          // erst wieder hinaus, wenn der Kropf unter diesen Anteil des Wunschvolumens geleert ist (Annahme)
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
         float noviceTrips = 3.0f;       // bis zu so vielen Sammelgängen gehört sie zum Innendienst (wie food.insideTrips)
         float noviceRate = 0.04f;       // ... und beginnt nur so oft einen Gang wie eine erfahrene Sammlerin (Annahme; bei Z = 100, darüber entsprechend öfter)
