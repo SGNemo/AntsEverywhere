@@ -165,6 +165,7 @@ public:
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Mehlwurm-Stück"), TEXT("insekt"), 1.f)]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Kleine Grille"), TEXT("insekt"), 2.f)]
 								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Blattläuse"), TEXT("laeuse"), 1.f)]
+								+ SHorizontalBox::Slot().AutoWidth()[Keep(TEXT("Marienkäfer"), TEXT("marienkaefer"), 1.f)]
 							]
 							+ SScrollBox::Slot()
 							[
