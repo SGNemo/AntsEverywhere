@@ -89,8 +89,8 @@ namespace AntSim
     {
         // ---- Gang (wirkt auf die Simulation)
         bool enabled = true;            // Aus = Ameisen laufen gleichmäßig wie früher
-        float walkBout = 6.0f;          // typische Dauer einer Laufphase in s (Median, log-normal)
-        float stopTime = 0.7f;          // typische Dauer eines Stopps in s (Median; meist unter 1 s)
+        float walkBout = 9.0f;          // typische Dauer einer Laufphase in s (Median = geometrisches Mittel, log-normal; Doc 8–10 s)
+        float stopTime = 0.7f;          // typische Dauer eines Stopps in s (Median; meist unter 0,8 s, im Mittel 1,3 s wie im Doc)
         float groomShare = 0.12f;       // Anteil der Stopps, die eine Putzpause werden
         float groomTime = 4.0f;         // typische Dauer einer Putzpause in s
         float meetRate = 0.025f;        // Begegnungen je s und Nachbarin im 4-mm-Umkreis

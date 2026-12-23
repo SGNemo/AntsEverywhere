@@ -120,7 +120,7 @@ namespace AntSim
         g.onTrail = (byte)(onTrail ? 1 : 0);
         bool searching = !carry && !rest && !onTrail && (outside || a.state == AntState::Forage);
 
-        float bout = m.walkBout, pause = m.stopTime, pauseSigma = 0.8f;
+        float bout = m.walkBout, pause = m.stopTime, pauseSigma = 1.1f; // wenige lange Pausen: Mittel 1,3 s bei Median 0,7 s
         if (carry) bout *= m.carryFocus;
         if (rest) { bout /= m.restSlow; pause = m.restPause; pauseSigma = 1.5f; } // Ruhende: lange Pausen mit langem Schwanz
         if (searching) { bout = math::min(bout, 1.7f); pause = math::min(pause, 0.4f); }
@@ -492,6 +492,14 @@ namespace AntSim
         float3 nT, nH, nG;
         float distT, unusedH, unusedG;
         b.thorax = Surface(b.thorax, ride, nT, distT);
+        // Das Feld reicht nur etwa 1 mm weit. Steht ihre Zelle eine Stufe über der sichtbaren Fläche, schwebte sie dort:
+        // unter den Füßen nachsehen und absinken (im Haufen nicht, da liegt sie auf anderen)
+        if (distT >= 2.4f * field.grid.cell && b.contactDist > 0.3f * s)
+        {
+            float3 nb;
+            const float under = field.Distance(b.thorax - b.up * field.grid.cell, nb);
+            if (under < 2.0f * field.grid.cell) b.thorax -= b.up * math::min(math::max(0.0f, under + field.grid.cell - ride), 15.0f * dt * field.grid.cell);
+        }
         b.head = Surface(b.head, ride * 1.3f, nH, unusedH, true); // vorne leicht angehoben (Formica ~20°)
         // Der Kopf wird jedes Bild neu aus der Laufrichtung gesetzt: seine Richtung läuft weich nach
         b.head = b.thorax + math::normalizesafe(math::lerp(headWas, math::normalizesafe(b.head - b.thorax, headDir), 1.0f - math::exp(-20.0f * dt)), headDir) * dHT;
