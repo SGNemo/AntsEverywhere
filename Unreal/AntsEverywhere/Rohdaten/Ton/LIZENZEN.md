@@ -1,11 +1,13 @@
 # Herkunft und Lizenzen von Ton und Musik
 
-Alles hier darf im Spiel verkauft und im öffentlichen Repo liegen. Es sind keine fremden Aufnahmen oder Kompositionen enthalten.
+Alles hier darf im Spiel verkauft werden und im öffentlichen Repo liegen, bei `M_Moos` ist der Tarif noch zu bestätigen. Fremde Aufnahmen sind nicht enthalten; ein Stück
+stammt aus einer Musik-KI, siehe Tabelle.
 
 | Dateien | Herkunft |
 |---|---|
 | `S_*` (alle Geräusche) | Vollständig gerechnet von `Tools/TonLab/klaenge.py`, keine Aufnahmen, keine fremden Rechte. |
-| `M_*` (Musik) | Für dieses Spiel geschrieben, Noten in `Tools/TonLab/musik.py`. Gespielt mit der Klangbank MuseScore_General_HQ 0.2.1 (MIT). |
+| `M_Moos` ("Sunlight on Moss") | Vom Projektinhaber mit einer Musik-KI von Google erzeugt (C2PA-Signatur von Google in der Originaldatei, dazu das unhörbare Wasserzeichen SynthID). Laut Google (flowmusic.app/pricing, Gemini API Additional Terms, gelesen am 23.12.2026) beansprucht Google kein Eigentum an den erzeugten Stücken, verantwortlich für die Nutzung ist der Ersteller. Genaues Produkt und Tarif vor dem Verkauf festhalten. Hier nur leiser gestellt und als OGG gespeichert. |
+| alle anderen `M_*` (Musik) | Für dieses Spiel geschrieben, Noten in `Tools/TonLab/musik.py`. Gespielt mit der Klangbank MuseScore_General_HQ 0.2.1 (MIT). |
 
 Verwendete Instrumente der Klangbank laut deren Quellenliste: Klavier "Splendid Grand" (Public Domain), Streicher (gestrichen und gezupft) aus
 VSCO 2 Community Edition (CC0), Harfe, Flöte, Hörner, Glockenspiel, Pauke und Becken aus Fluid (R3) GM (MIT), Klangfläche "Warm Pad" (MIT). Die Klangbank selbst liegt nicht im Repo.

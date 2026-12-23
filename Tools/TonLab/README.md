@@ -21,6 +21,7 @@ Alles, was im Spiel zu hören ist, entsteht hier. Herkunft und Lizenzen: `Unreal
 - `UAntSound` (`Public/AntSound.h`) spielt das ab, dazu Eingriffe (`UAntSound::Action`), Knöpfe (`Click`) und Musik.
 - Musik: nach Tageszeit und Jahreszeit, zwischen zwei Stücken 70 bis 160 s Stille. Der Hochzeitsflug ist ein schneller Walzer (ein Takt = eine Sekunde),
   auf die Szenen des 66-s-Films gelegt.
+- `M_Moos` stammt nicht aus `musik.py`, sondern vom Nutzer (Musik-KI). Fremde Stücke auf -20 LUFS bringen, 48 kHz, OGG, Herkunft in `LIZENZEN.md`.
 - Import: `Content/Python/ae_ton.py`. Neue oder geänderte Dateien brauchen eine höhere `VERSION` in `ae_aufbau.py`.
 - Regler: Einstellungen, Reiter "Ton". Konsole: `ant.ton`, `ant.ton musik 50`, `ant.ton S_Klopfen`.
 

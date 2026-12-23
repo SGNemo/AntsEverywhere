@@ -12,7 +12,7 @@ namespace AntTon
 {
 	enum Loop : int { Zimmer, Tag, Nacht, Wiese, Koenigin, LoopCount };
 	enum Shot : int { Klopfen, Ablegen, Schalter, Anstecken, Tippen, Pinsel, ShotCount };
-	enum Music : int { Erde, Sandkorn, MusikNacht, Hochzeitsflug, Winter, MusicCount };
+	enum Music : int { Erde, Sandkorn, MusikNacht, Hochzeitsflug, Winter, Moos, MusicCount };
 
 	/// Dateinamen in Rohdaten/Ton und /Game/AntsEverywhere/Ton
 	extern const char* const LoopNames[LoopCount];
