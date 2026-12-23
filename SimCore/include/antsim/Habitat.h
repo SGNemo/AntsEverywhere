@@ -186,7 +186,8 @@ namespace AntSim
         static constexpr int PreyTries = 13;   // Fangversuche an lebender Beute
         static constexpr int PreyEscapes = 14; // hat sich wieder losgerissen
         static constexpr int PreyKills = 15;
-        static constexpr int Count = 16;
+        static constexpr int SandWiped = 16;  // dabei entfernter Sand in Viertel-Ladungen (fehlt sonst in der Sandbilanz)
+        static constexpr int Count = 17;
     };
 
     class ANTSIM_API Habitat

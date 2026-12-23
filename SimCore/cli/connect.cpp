@@ -58,7 +58,7 @@ int ConnectCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
         long long v = 0;
         for (int i = 0; i < w.Soil.Cells.Length(); i++) if (w.Soil.Cells[i] == CellType::Soil || w.Soil.Cells[i] == CellType::Loose) v += w.Soil.Fill[i];
         for (int i = 1; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state == AntState::Carry) v += w.Ants.CarryLoads[i];
-        return v;
+        return v + (w.Habitat.On ? w.Habitat.Stats[HabitatStat::SandWiped] : 0); // aus den Schalen gewischte Körner fehlen mit Absicht
     };
     const long long sand0 = sandAll();
     const int dug0 = w.Ants.Stats[AntStat::Dug], put0 = w.Ants.Stats[AntStat::Dropped];
@@ -118,7 +118,7 @@ int ConnectCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, u
     for (int i = 1; i < n; i++) carrying += w.Ants.Ants[i].state == AntState::Carry;
     std::printf("  Sand: gegraben %d, abgelegt %d (vorher %d, %d), %d tragen gerade\n", w.Ants.Stats[AntStat::Dug], w.Ants.Stats[AntStat::Dropped], dug0, put0, carrying);
     const long long more = sandAll() - sand0;
-    check("Sand dazugekommen (Viertel-Ladungen)", more <= 0, (double)more);
+    check("Sand dazugekommen (Viertel-Ladungen)", more == 0, (double)more);
     check("Sandzellen im Schlauch", sand == 0, sand);
     std::printf("  höchstens zugleich drüben %d, längster Ausflug %.0f min, gegraben drüben %d mm³, Königin %s, %d Arbeiterinnen, %.1f s Rechenzeit\n",
                 most, longest / 60.0, air2, w.Year.QueenAlive() ? "lebt" : "tot", w.Ants.Stats[AntStat::Hatched], secs);
