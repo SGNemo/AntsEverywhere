@@ -1,6 +1,7 @@
 // Bausteine für Menüs (Slate): Zeile mit Beschriftung, Auswahlknöpfe, Schieber, Häkchen.
 #pragma once
 #include "CoreMinimal.h"
+#include "AntSound.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
@@ -27,7 +28,7 @@ namespace AntMenu
 			.IsFocusable(false) // sonst landen Tasten nach einem Klick beim Knopf statt im Spiel
 			.ContentPadding(FMargin(9, 4))
 			.ButtonColorAndOpacity_Lambda([Active] { return (Active && Active()) ? FLinearColor(0.25f, 0.5f, 0.2f) : FLinearColor(0.2f, 0.2f, 0.2f, 0.95f); })
-			.OnClicked_Lambda([F] { F(); return FReply::Handled(); })
+			.OnClicked_Lambda([F] { UAntSound::Click(); F(); return FReply::Handled(); })
 			[SNew(STextBlock).Text_Lambda([Name] { return FText::FromString(Name()); }).Font(Font(10))]
 		];
 	}

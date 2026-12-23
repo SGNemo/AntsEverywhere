@@ -18,7 +18,7 @@ sim() { clang++ -std=c++20 -fsyntax-only -Wno-everything -DANTSIMCORE_API= -I"$h
 export -f ue core sim
 printf '%s\0' "${files[@]}" | xargs -0 -P "$jobs" -I{} bash -c 'ue "$1"' _ {}
 echo "=== Ants/Core und Intro/Core (ohne Unreal)"
-printf '%s\0' Private/Ants/Core/*.cpp Private/Deko/*.cpp Private/Intro/Core/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'core "$1"' _ {}
+printf '%s\0' Private/Ants/Core/*.cpp Private/Deko/*.cpp Private/Intro/Core/*.cpp Private/Ton/Core/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'core "$1"' _ {}
 echo "=== SimCore im Unreal-Modus (ANTSIMCORE_API gesetzt)"
 printf '%s\0' "$repo"/SimCore/src/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'sim "$1"' _ {}
 echo "=== SC_-Dateien: jede SimCore/src/*.cpp muss im Modul AntSimCore stehen (sonst Linkerfehler)"
