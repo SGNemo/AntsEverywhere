@@ -51,7 +51,7 @@ namespace AntVis
         Petiole,        // Stielchen-Schuppe (Formicinae: eine aufrechte Schuppe)
         Gaster,         // Hinterleib mit 5 Platten, Borstenreihen, Säureporus; Ursprung = AntBody.gaster
         Femur,          // Oberschenkel: Länge 1 entlang +z, Dicke 1
-        Tibia,          // Schiene + 5 Fußglieder + Krallen: Länge 1 entlang +z, Dicke 1
+        Tibia,          // Schiene mit Sporn: Länge 1 entlang +z, Dicke 1 (Fuß = Tarsus, ganz unten)
         Scape,          // Fühlerschaft: Länge 1 entlang +z
         Funiculus,      // Geißel (11 Glieder, zur Spitze dicker): Länge 1 entlang +z
         MandibleL,      // Oberkiefer links: Länge 1 entlang +z (Zähne innen)
@@ -84,8 +84,12 @@ namespace AntVis
         WormHead,       // Kopf des Mehlwurms: Länge 1 nach +z, Radius 1
         WormTail,       // letzter Ring des Mehlwurms: läuft nach −z spitz zu, Länge 1, Radius 1 vorne
         CricketBody,    // kleine Grille (Nymphe) ohne Beine und Fühler
+        Tarsus,         // Fuß der Ameise: 5 Glieder, Krallen, Haftlappen: Länge 1 entlang +z, Dicke 1 (Tibia = nur Schiene)
         Count
     };
+
+    /// Knöchel zwischen Knie und Fußspitze: der Fuß liegt flacher am Boden als die Schiene (AntPose und ferne Form gleich).
+    float3 AnkleOf(float3 knee, float3 foot, float3 up);
 
     const char* PartName(Part p);
     /// Baut eine Form. detail 0 = fein (nah), 1 = gröber.

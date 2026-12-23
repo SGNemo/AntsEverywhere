@@ -17,6 +17,7 @@
 
 #include "AntMeshKit.h"
 #include "antsim/SimTypes.h"
+#include <unordered_map>
 #include <vector>
 
 namespace AntSim { class SimWorld; class AntRigSystem; struct AntBody; }
@@ -57,6 +58,10 @@ namespace AntVis
         struct QueenFit { bool valid = false; unsigned id = 0; float3 thorax, fwd, dir, up; float k = 1.0f, shift = 0.0f; int age = 0;
             bool shown = false; float3 sDir, sUp; float sK = 1.0f, sShift = 0.0f; }; // s*: weich nachgeführte Lage (kein Springen zwischen Passformen)
         QueenFit queenFit;
+        /// Uhr der kleinen Eigenbewegungen (Atmen, Kiefer, Larven) in echten Sekunden, der Aufrufer zählt sie weiter. 0 = still
+        float time = 0.0f, dt = 0.0f;
+        std::unordered_map<uint32_t, float> jaw; // Kieferöffnung je naher Ameise, weich nachgeführt. Bleibt über Clear() erhalten
+        void Tick(float seconds) { dt = seconds; time += seconds; if (jaw.size() > 4096) jaw.clear(); }
         /// Besitzer der folgenden Teile (für Inst::key, Bewegungsvektoren in Unreal)
         uint32_t owner = 0, ownerSub = 0;
         void Own(uint32_t o) { owner = o; ownerSub = 0; }

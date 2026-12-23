@@ -522,7 +522,7 @@ namespace Intro
 			const TubePose T = Tube();
 			const float3 mouth = T.pos + T.axis * (TubeShape::Length + 0.3f);
 			const float3 way[4] = { float3(LandAt.x + 2.0f, 0, LandAt.z - 0.2f), float3(LandAt.x + 0.2f, 0, LandAt.z - 0.5f), float3(LandAt.x - 1.7f, 0, LandAt.z + 0.3f), float3(mouth.x, 0, mouth.z) };
-			const float u = 0.95f * Smooth(T_Touch + 0.6f, T_Shed - 0.6f, t) + 1.25f * Smooth(T_Shed + 4.6f, T_Tube + 1.0f, t);
+			const float u = 0.95f * Smooth(T_Touch + 0.6f, T_Shed - 0.6f, t) + 1.25f * Smooth(T_Shed + 5.3f, T_Tube + 1.0f, t);
 			const float3 a = Spline(way, 4, u), b = Spline(way, 4, u + 0.05f);
 			const float shed = Smooth(T_Shed - 0.5f, T_Shed + 0.4f, t);
 			q.beat = 1.0f - Smooth(T_Touch, T_Touch + 0.5f, t);
@@ -530,6 +530,7 @@ namespace Intro
 			q.open = m::max(1.0f - Smooth(T_Touch + 0.3f, T_Touch + 1.3f, t), 1.15f * shed);
 			q.crouch = 0.8f * shed * (1.0f - Smooth(T_Shed + 2.6f, T_Shed + 3.4f, t));
 			q.curl = 0.6f * q.crouch;
+			q.groom = Smooth(T_Shed + 2.7f, T_Shed + 3.2f, t) * (1.0f - Smooth(T_Shed + 5.0f, T_Shed + 5.5f, t));
 			q.busy = 0.8f;
 			for (int k = 0; k < 2; k++)
 			{
@@ -551,7 +552,7 @@ namespace Intro
 			const TubePose T = Tube();
 			const float a = TubeShape::Length + 0.9f - 6.6f * Smooth(T_Tube - 1.0f, T_End + 1.0f, t);
 			q.wing[0] = q.wing[1] = false;
-			q.air = false; q.open = q.beat = q.crouch = q.curl = 0.0f;
+			q.air = false; q.open = q.beat = q.crouch = q.curl = q.groom = 0.0f;
 			q.busy = 1.0f;
 			const float3 p = T.pos + T.axis * a - float3(0, TubeShape::Inner, 0);
 			if (t - dt < T_Tube) { q.pos = p; q.Snap(); }
@@ -587,7 +588,8 @@ namespace Intro
 		if (t < T_Climb)
 		{
 			const float a = t / T_Climb, e = Smooth(0.0f, 1.0f, a);
-			c.pos = m::lerp(float3(-3.6f, 2.7f, -10.5f), float3(-1.2f, 2.0f, -6.4f), e);
+			c.pos = m::lerp(float3(-3.4f, 2.3f, -8.8f), float3(qp.x + 2.2f, 0.0f, qp.z - 3.3f), e);
+			c.pos.y = m::lerp(2.3f, m::max(qp.y, Ground(c.pos.x, c.pos.z)) + 1.05f, e);
 			c.target = m::lerp(float3(-0.4f, 1.0f, 0.4f), qp + float3(0.0f, 0.25f, 0.0f), Smooth(0.25f, 0.8f, a));
 			c.fov = 34.0f;
 			c.focus = m::distance(c.pos, m::lerp(float3(0, 1.1f, -0.6f), qp, Smooth(0.2f, 0.5f, a)));
@@ -639,7 +641,7 @@ namespace Intro
 			const float3 look = m::lerp(mouth + float3(0, 0.2f, 0), qp + float3(0, 0.15f, 0), 0.35f + 0.4f * Smooth(0.0f, 0.9f, a));
 			const float3 side = m::normalizesafe(m::cross(float3(0, 1, 0), T.axis));   // quer zum Glas, zur Kamera hin
 			const float turn = side.z < 0.0f ? 1.0f : -1.0f;
-			c.pos = mouth + m::lerp(T.axis * 5.2f + side * (3.9f * turn) + float3(0, 1.5f, 0), T.axis * 2.2f + side * (3.9f * turn) + float3(0, 0.95f, 0), Smooth(0.0f, 1.0f, a));
+			c.pos = mouth + m::lerp(T.axis * 5.2f + side * (3.9f * turn) + float3(0, 1.5f, 0), T.axis * 4.7f + side * (0.45f * turn) + float3(0, 0.75f, 0), Smooth(0.0f, 1.0f, a));
 			c.target = look;
 			c.fov = 36.0f;
 			c.focus = m::distance(c.pos, qp);
@@ -668,10 +670,17 @@ namespace Intro
 		f.Clear();
 		for (const State::Extra& e : s.crowd) if (s.scene == 0 && t >= e.start && !e.gone) e.w.Draw(f, c.pos, t, c.focus, 0.3f * c.blur);
 		s.queen.Draw(f, c.pos, t, c.focus, 0.3f * c.blur);
+		if (out.animals)
+		{
+			out.animals->clear();
+			for (const State::Extra& e : s.crowd) if (s.scene == 0 && t >= e.start && !e.gone) out.animals->push_back(e.w);
+			out.animals->push_back(s.queen);
+		}
 		if (t >= T_Air && t < T_Land)
 		{
 			const float a = t - T_Air;
 			s.mate.Draw(f, c.pos, t, c.focus, 0.3f * c.blur);
+			if (out.animals) out.animals->push_back(s.mate);
 			// Schwarm: Männchen und andere Königinnen kreisen durcheinander, je weiter weg, desto mehr
 			for (int i = 0; i < 190; i++)
 			{
@@ -693,8 +702,10 @@ namespace Intro
 				if (m::distance(p, qp) < 2.5f) continue;
 				w.Move(p, float3(v.x, 0.05f + 0.3f * v.y, v.z), dt, nullptr);
 				w.Draw(f, c.pos, t, c.focus, 0.3f * c.blur);
+				if (out.animals) out.animals->push_back(w);
 			}
 		}
+		out.droppedUp[0] = out.droppedUp[1] = float3();
 		if (t >= T_Touch)
 			for (int k = 0; k < 2; k++)
 			{
@@ -702,6 +713,8 @@ namespace Intro
 				if (t < drop) continue;
 				const float fall = 1.0f - Smooth(0.0f, 0.45f, t - drop);
 				const float3 n = Normal(s.dropped[k].x, s.dropped[k].z);
+				out.dropped[k] = s.dropped[k] + n * (0.03f + 0.27f * fall);
+				out.droppedUp[k] = m::normalizesafe(n + float3(0.25f, 0, 0.1f));
 				PushWing(f, s.dropped[k] + n * (0.05f + 0.25f * fall), float3(0.4f, 0, k == 0 ? 0.9f : -0.7f), n + float3(0.25f, 0, 0.1f), k == 0 ? -1 : 1, 1.15f, 0.7f, 0.5f * fall);
 			}
 	}
