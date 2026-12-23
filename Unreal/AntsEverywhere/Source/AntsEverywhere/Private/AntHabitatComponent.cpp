@@ -481,6 +481,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 	{
 		RoomLast = RoomWant;
 		RoomMid->SetScalarParameterValue(TEXT("Brightness"), RoomWant);
+		if (AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner())) T->SetRoomLight(RoomWant); // Spiegelbild des Zimmers in den Scheiben
 	}
 	if (HeatGlow)
 	{

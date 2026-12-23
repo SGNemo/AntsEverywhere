@@ -431,8 +431,8 @@ bpy.ops.mesh.primitive_plane_add(size=160, location=(0, 0, -0.3))
 hz = Mat("holz")
 hv = hz.n("ShaderNodeVectorMath", operation="SCALE")
 hz.link(hz.n("ShaderNodeNewGeometry").outputs[0], hv.inputs[0])
-hv.inputs[3].default_value = 1 / 90
-hz.link(hz.tex(os.path.join(ROH, "Texturen", "oak_veneer_01_diff_1k.jpg"), False, hv.outputs[0]).outputs[0], hz.b.inputs["Base Color"])
+hv.inputs[3].default_value = 1 / 120
+hz.link(hz.tex(os.path.join(ROH, "Texturen", "oak_wood_planks_diff_2k.jpg"), False, hv.outputs[0]).outputs[0], hz.b.inputs["Base Color"])
 hz.b.inputs["Roughness"].default_value = 0.45
 bpy.context.object.data.materials.append(hz.m)
 
@@ -441,7 +441,7 @@ wd = bpy.data.worlds.new("w")
 sc.world = wd
 wd.use_nodes = True
 env = wd.node_tree.nodes.new("ShaderNodeTexEnvironment")
-env.image = bpy.data.images.load(os.path.join(ROH, "Texturen", "lebombo_2k.hdr"))
+env.image = bpy.data.images.load(os.path.join(ROH, "Texturen", "zimmer_1k.hdr"))
 bgn = next(n for n in wd.node_tree.nodes if n.type == "BACKGROUND")
 wd.node_tree.links.new(env.outputs[0], bgn.inputs[0])
 bgn.inputs[1].default_value = 0.8
