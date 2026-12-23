@@ -133,38 +133,46 @@ def ausklang(x, sekunden=0.03):
 
 # ------------------------------------------------------------------------------------------------ Einzelklänge (nah am Glas)
 
+def plaetschern(rng, d, mitte, dicht, nach):
+    """Dünner Wasserfaden: Blasen in kleinen, unregelmäßigen Schüben statt eines Strahls. Beginnt weich, wird nach d Sekunden
+    immer spärlicher und endet mit einzelnen Tropfen (nach Sekunden lang). mitte = Hz, dicht = Blasen je Sekunde."""
+    ende = d + nach
+    out = np.zeros((int(SR * (ende + 0.4)), 2))
+
+    def verlauf(t):  # 0..1
+        return (0.08 + 0.92 * np.clip(t / 0.8, 0, 1) ** 1.5) * np.where(t < d, 1.0, np.clip(1 - (t - d) / nach, 0, 1) ** 2.2)
+
+    schub, lage, t = 1.0, 0.0, 0.05
+    naechster = 0.0
+    while t < ende:
+        if t >= naechster:  # neuer Schub: mal mehr, mal fast nichts, die Stelle wandert etwas
+            schub, lage = rng.choice([0.45, 0.8, 1.0, 1.4]), 0.6 * lage + rng.normal(0, 0.15)
+            naechster = t + rng.uniform(0.12, 0.42)
+        v = float(verlauf(t))
+        if rng.random() < v:
+            f = np.clip(mitte * np.exp(rng.normal(0, 0.42)), 260, 2600)
+            g = 0.30 * rng.random() ** 1.8 * (0.45 + 0.55 * v) * (mitte / f) ** 0.5
+            x = blase(rng, f, 0.030 * (700 / f) ** 0.6, rng.uniform(0.05, 0.35))
+            n = int(SR * 0.0025)
+            x[:n] *= np.sin(np.linspace(0, np.pi / 2, n)) ** 2  # runder Einsatz
+            dazu(out, x, t * SR, g, np.clip(lage + rng.normal(0, 0.2), -0.7, 0.7))
+        t += rng.exponential(1 / (dicht * schub))
+    for k in range(3):  # die letzten Tropfen
+        dazu(out, blase(rng, mitte * rng.uniform(1.0, 1.5), 0.035, 0.4), (d + nach * (0.55 + 0.17 * k + rng.uniform(-0.04, 0.04))) * SR,
+             0.10 * 0.6 ** k, rng.uniform(-0.2, 0.2))
+    for c in range(2):
+        out[:, c] = band(out[:, c], None, 3200, 1)
+    return ausklang(raum(out, 0.7, 0.22, 3500), 0.5)
+
+
 def wasser_schale(rng):
-    """Wasser läuft in eine kleine Schale: viele Blasen, erst einzelne, dann dicht, tröpfelt aus."""
-    d = 2.4
-    out = np.zeros((int(SR * (d + 0.6)), 2))
-    for _ in range(420):
-        t = d * rng.beta(1.8, 2.2)
-        f = np.clip(1500 * np.exp(rng.normal(0, 0.5)) * (0.85 + 0.3 * t / d), 450, 7000)
-        dazu(out, blase(rng, f, steigt=rng.uniform(0.05, 0.5)), t * SR, 0.35 * rng.random() ** 2.2 * (1000 / f) ** 0.3, rng.uniform(-0.35, 0.35))
-    k = len(out)
-    t = np.arange(k) / SR
-    rausch = band(rng.normal(0, 1, k), 1200, 6000) * np.clip(np.sin(np.pi * np.clip(t / d, 0, 1)), 0, 1) ** 1.5 * 0.016
-    out += rausch[:, None]
-    for k2 in range(3):
-        dazu(out, blase(rng, rng.uniform(900, 1500), 0.018, 0.5), (d + 0.05 + 0.13 * k2) * SR, 0.3 / (k2 + 1))
-    return raum(out, 0.3, 0.12)
+    """Schale nachfüllen: helles, leises Plätschern."""
+    return plaetschern(rng, 2.6, 880, 105, 2.0)
 
 
 def giessen(rng):
-    """Wasser auf Erde: weiches Plätschern, das versickert, dumpfer als in der Schale."""
-    d = 2.0
-    out = np.zeros((int(SR * (d + 1.0)), 2))
-    k = len(out)
-    t = np.arange(k) / SR
-    env = np.clip(t / 0.15, 0, 1) * np.where(t < d, 1, np.exp(-(t - d) / 0.22))
-    for c in range(2):
-        out[:, c] += band(rng.normal(0, 1, k), 300, 2600) * env * 0.05 * (1 + 0.5 * band(rng.normal(0, 1, k), None, 9) * 40).clip(0.3, 2)
-    for _ in range(320):
-        at = rng.uniform(0.03, d + 0.1)
-        dazu(out, blase(rng, np.clip(900 * np.exp(rng.normal(0, 0.45)), 300, 3500), 0.006, 0.2), at * SR, 0.22 * rng.random() ** 2, rng.uniform(-0.5, 0.5))
-    for _ in range(50):  # Erde nimmt das Wasser auf, winzige Bläschen
-        dazu(out, blase(rng, rng.uniform(2500, 6000), 0.002, 0.2), (d + rng.exponential(0.3)) * SR, 0.05 * rng.random(), rng.uniform(-0.5, 0.5))
-    return raum(out, 0.3, 0.1)
+    """Wasser auf Erde: wie die Schale, nur dumpfer und spärlicher."""
+    return plaetschern(rng, 2.6, 560, 75, 2.2)
 
 
 def glas_klopfen(rng):
