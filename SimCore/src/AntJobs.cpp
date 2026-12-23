@@ -923,6 +923,15 @@ namespace AntSim
             front = math::exp(-p.deepFocus * math::saturate(6.0f * deepen) * math::max(0.0f, above) / 10.0f);
         }
 
+        // Kammern warten, bis der Schacht tiefer ist; solange er noch gar nicht begonnen ist, wird in der Kammer normal gegraben
+        float chamberWait = p.deepFirst * math::saturate(6.0f * deepen);
+        if (nearCount > 0 && chamberWait > 0.0f && chambers[0].w > 0.0f)
+        {
+            const float4 ch = chambers[0];
+            const float ground = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y + shapes[0].y;
+            if ((float)maxDepth <= ground + 3.0f / (grid.cell * 10.0f)) chamberWait = 0.0f;
+        }
+
         for (int dz = -1; dz <= 1; dz++)
         for (int dy = -1; dy <= 1; dy++)
         for (int dx = -1; dx <= 1; dx++)
@@ -972,7 +981,7 @@ namespace AntSim
             }
             if (nearCount > 0 && InChamber(n, nearChambers, nearCount))
             {
-                float w = p.chamberDig * moist * (dy > 0 ? 0.6f : 1.0f) * (worker ? a.eagerness : 0.3f) * (1.0f - p.deepFirst * math::saturate(6.0f * deepen));
+                float w = p.chamberDig * moist * (dy > 0 ? 0.6f : 1.0f) * (worker ? a.eagerness : 0.3f) * (1.0f - chamberWait);
                 chamberTotal += w;
                 if (a.rng.NextFloat() * chamberTotal < w) chamberChosen = ni;
                 continue;
@@ -1334,7 +1343,10 @@ namespace AntSim
                     digPher[it.target] = math::min(digPher[it.target] + p.digDeposit, 5.0f);
                     digPher[ci] = math::min(digPher[ci] + 0.5f * p.digDeposit, 5.0f);
                     pherBlock[it.target / PherBlock] = 1; pherBlock[ci / PherBlock] = 1;
-                    if (mark != 0)
+                    // Viertel-Ladungen: solange die Zelle noch nicht leer ist, bleibt sie vorgezeichnet (sonst rückte die Marke
+                    // hinter eine noch feste Zelle, und niemand käme mehr heran)
+                    if (mark != 0 && !soil.IsAir(dugCell)) { }
+                    else if (mark != 0)
                     {
                         // Vorgezeichneten Ausgang ein Stück weiterführen
                         exitMark[it.target] = 0;
@@ -1349,16 +1361,17 @@ namespace AntSim
                             {
                                 int nx = grid.Index(next);
                                 if (!soil.IsAir(next)) exitMark[nx] = (byte)((mark & 31) | ((up ? rem : rem - 1) << 5));
-                                // Schräg nach unten hat die nächste Zelle oft noch keine freie Fläche, dann käme niemand heran und der
-                                // Schacht bliebe stecken: die Zellen dazwischen mit vorzeichnen (ohne Fortsetzung).
-                                if (!up && dir.y < 0 && (dir.x != 0 || dir.z != 0))
+                                // Schräg nach unten hat die nächste Zelle oft noch keine freie Fläche, und in ein 1 mm enges Loch
+                                // passt keine Ameise: der Schacht bliebe stecken. Darum 2 bis 3 mm breit vorzeichnen (die
+                                // Zellen daneben ohne Fortsetzung).
+                                if (!up && dir.y < 0 && deepen > 0.25f)
                                 {
-                                    int3 step = dugCell + int3(0, dir.y, 0);
-                                    for (int h = 0; h < (dir.x != 0 && dir.z != 0 ? 2 : 1); h++)
+                                    const int ox = dir.x != 0 ? -dir.x : (dugCell.y & 1) != 0 ? 1 : -1, oz = dir.z != 0 ? -dir.z : 1;
+                                    for (int h = 0; h < 4; h++)
                                     {
-                                        if (grid.InBounds(step) && soil.cells[grid.Index(step)] == CellType::Soil && exitMark[grid.Index(step)] == 0)
-                                            exitMark[grid.Index(step)] = (byte)(mark & 31);
-                                        step.x += dir.x;
+                                        const int3 side = next + int3((h & 1) != 0 ? ox : 0, 0, (h & 2) != 0 ? oz : 0);
+                                        if (grid.InBounds(side) && soil.cells[grid.Index(side)] == CellType::Soil && exitMark[grid.Index(side)] == 0)
+                                            exitMark[grid.Index(side)] = (byte)(mark & 31);
                                     }
                                 }
                             }
