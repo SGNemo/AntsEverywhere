@@ -1060,7 +1060,8 @@ namespace AntSim
             float doy = DayOfYear(w);
             float to = s.warmDay + (s.summerTemp - s.winterTemp) * 0.5f;
             float d = doy > to ? 365.0f - doy + to : to - doy;
-            if (d > 2.0f) FastForward(w, d);
+            // Nur den Winter des Kalenders. Hält der Halter den Raum im Sommer kalt, ruht die Kolonie einfach, sonst spränge sie je Tick ein Jahr.
+            if (d > 2.0f && (doy >= s.coolDay || doy < to)) FastForward(w, d);
         }
     }
 
