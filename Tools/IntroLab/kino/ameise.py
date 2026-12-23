@@ -223,7 +223,7 @@ def kopf(art):
             C = np.stack([sd * (x0 + .006 * t * w), -.0125 - .010 * np.sin(t * 2.4), .036 - L * t + .006 * np.sin(t * 3)], 1)
             s.rohr(C, r * (.75 + .35 * np.abs(np.sin(t * np.pi * 5)) ** .5) * np.clip((1 - t) * 14, 0, 1) ** .5, 10, BEIN)
     s.fertig()
-    s.haare(2600, .0036, .10, .000085, wo=lambda p, n, c: (c[:, 1] + c[:, 2] + c[:, 3] < .5) * 1., richtung=(0, 0, -1), saat=3)
+    s.haare(4500, .0046, .13, .00012, wo=lambda p, n, c: (c[:, 1] + c[:, 2] + c[:, 3] < .5) * 1., richtung=(0, 0, -1), saat=3)
     s.haare(150, .0115, .95, .00025, wo=lambda p, n, c: (c[:, 1:].sum(1) < .5) * step(.0, .012, p[:, 1]), saat=4, biegen=.5)
     s.haare(60, .013, .75, .00024, wo=lambda p, n, c: (c[:, 1:].sum(1) < .5) * step(.036, .043, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=-.2)
     s.haare(60, .009, .9, .00023, wo=lambda p, n, c: (c[:, 1:].sum(1) < .5) * step(-.006, -.014, p[:, 1]), saat=6)
@@ -334,7 +334,7 @@ def brust(art):
             s.feld(d - .008, d + .008, .0005, lambda P: ell(P, d, (.0050, .0044, .0046)), (.25, 0, 0, .8))
     s.fertig()
     lm = .0047
-    s.haare(4500 if art != "a" else 2600, .0038, .10, .000085, wo=lambda p, n, c: (c[:, 3] < .7) * 1., saat=11)
+    s.haare(9000 if art != "a" else 4000, .0052, .13, .00013, wo=lambda p, n, c: (c[:, 3] < .7) * 1., saat=11)
     s.haare(260 if art != "a" else 90, .0125, 1.0, .00025, wo=lambda p, n, c: (c[:, 3] < .3) * step(.018, .034, p[:, 1]), saat=12, biegen=.55)
     s.haare(90, .008, .8, .00016, wo=lambda p, n, c: (c[:, 3] > .3) * 1., saat=13, richtung=(0, -1, 0))
     if art == "k":                                  # der Rücken der Königin ist breiter als ihr Kopf: darin sitzen die Flugmuskeln
@@ -424,7 +424,7 @@ def hinterleib(art, dehnung=0.0):
     s.add(vv, nn, f, mk.reshape(-1, 4))
     s.fertig()
     glatt = lambda p, n, c: np.where(c[:, 0] > .55, .1, 1)
-    s.haare({"k": 13000, "a": 6500, "m": 4000}[art], .0044, .09, .000085, wo=glatt, saat=31)
+    s.haare({"k": 19000, "a": 8000, "m": 4500}[art], .0070, .13, .000125, wo=glatt, saat=31, streu=.28)      # dichter anliegender Flaum: bricht den Glanz seidig auf, sonst wirkt der Hinterleib wie Metall
     s.haare({"k": 420, "a": 210, "m": 90}[art], .0135, .85, .00026, wo=lambda p, n, c: np.where(c[:, 0] > .25, 1, .22) * np.where(p[:, 1] > -.02, 1, .5), saat=32, biegen=.6)
     s.haare(46, .0085, .5, .00023, wo=lambda p, n, c: step(z1 + .010, z1 + .003, p[:, 2]), saat=33)
     return s
