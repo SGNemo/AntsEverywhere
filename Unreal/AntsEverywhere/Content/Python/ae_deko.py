@@ -343,10 +343,22 @@ def _check_size(h, name, mesh, info):
         h["warn"]("Deko %s: Maß %s statt %s cm" % (name, [round(v, 3) for v in got], [round(v, 3) for v in want]))
 
 
+def _keep_tiny_triangles(h, mesh):
+    """Unreal wirft beim Bauen winzige Dreiecke weg ("Remove Degenerates"): Krümel unter 1 mm bekämen Löcher."""
+    try:
+        sub = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        b = sub.get_lod_build_settings(mesh, 0)
+        b.set_editor_property("remove_degenerates", False)
+        sub.set_lod_build_settings(mesh, 0, b)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("Kleine Dreiecke von %s nicht gesichert: %s" % (mesh.get_name(), e))
+
+
 def _nanite(h, mesh):
     try:
         s = mesh.get_editor_property("nanite_settings")
         s.set_editor_property("enabled", True)
+        s.set_editor_property("position_precision", 11)  # 1/2048 cm, sonst werden kleine Krümel zackig
         unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, s, True)
     except Exception as e:  # noqa: BLE001
         h["warn"]("Nanite für %s nicht gesetzt: %s" % (mesh.get_name(), e))
@@ -392,6 +404,7 @@ def build(h):
             key = info[name]["textur"]
             if key in mats:
                 mesh.set_material(0, mats[key])
+            _keep_tiny_triangles(h, mesh)
             if key in STEIN or key in ("rinde", "zweig", "stiel"):
                 _nanite(h, mesh)
             _check_size(h, name, mesh, info[name])

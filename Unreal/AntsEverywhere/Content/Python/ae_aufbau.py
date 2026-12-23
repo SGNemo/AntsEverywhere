@@ -29,7 +29,7 @@ import os
 
 import unreal
 
-VERSION = 28  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 29  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -212,10 +212,11 @@ const float WetDarken = 0.5, WetSmooth = 0.55, Sharp = 6.0;
 float3 n = normalize(N);
 float3 an = abs(n);
 #if PIXELSHADER && !RAYHITGROUPSHADER
-// Wo die weiche Normale stark von der echten Fläche abweicht (steile Stufen im Boden), zöge sich das Foto in Streifen
+// Steht eine Projektion fast quer zur echten Fläche (Kante zwischen Scheibe und Schacht, steile Stufen), zöge sich das
+// Foto dort in dünne Streifen: solche Projektionen weglassen, die übrigen teilen sich das Gewicht
 float3 ng = cross(ddx(P), ddy(P));
-ng /= max(length(ng), 1e-9);
-an = lerp(abs(ng), an, smoothstep(0.55, 0.85, abs(dot(n, ng))));
+ng = abs(ng) / max(length(ng), 1e-9);
+an = max(an, 0.05) * smoothstep(0.25, 0.55, ng);
 #endif
 float3 w = pow(an, Sharp); w /= max(w.x + w.y + w.z, 1e-5);
 float3 pd = P / DetailTile;

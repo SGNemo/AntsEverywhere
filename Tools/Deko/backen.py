@@ -390,15 +390,16 @@ def klumpen(seed, sub=2):
 def mit_erdrand(me, rand, n, seed):
     """Legt n Krümel an den sichtbaren Rand eines Steins, halb darunter geklemmt. Gibt (Form, Punkte der Krümel)."""
     r = np.random.default_rng(int(seed * 100))
-    sorten = [decimate(klumpen(seed + 1.3 * k, 3), 110) for k in range(6)]
+    # Keine Dreiecke mit Kanten unter etwa 0,05 mm: die verliert Unreal beim Bauen, dann haben die Krümel Löcher
+    fein, grob = ([klumpen(seed + 1.3 * k, sub) for k in range(6)] for sub in (2, 1))
     teile = [(me, Matrix())]
     for i in range(n):
         a = r.uniform(0, 2 * math.pi)
         if noise.noise(Vector((math.cos(a) * 1.6 + seed, math.sin(a) * 1.6, 0))) < r.uniform(-0.55, 0.15):
             continue                                       # Häufchen statt gleichmäßigem Kranz
-        g = 0.022 + 0.10 * r.random() ** 3
+        g = 0.032 + 0.09 * r.random() ** 3
         q = rand(a) * (0.97 + 0.10 * r.random()) + 0.3 * g
-        teile.append((sorten[i % 6], Matrix.Translation((q * math.cos(a), q * math.sin(a), 0.02 + 0.18 * g)) @
+        teile.append(((fein if g > 0.06 else grob)[i % 6], Matrix.Translation((q * math.cos(a), q * math.sin(a), 0.02 + 0.18 * g)) @
                       Matrix.Rotation(r.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(r.uniform(-0.5, 0.5), 4, "X") @ Matrix.Scale(g, 4)))
     vorher = len(me.vertices)
     return join(teile), slice(vorher, None)
