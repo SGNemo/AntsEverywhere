@@ -175,6 +175,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.minClearance") { ants.minClearance = std::atoi(v.c_str()); return true; }
     if (k == "ants.glassWalk") { ants.glassWalk = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.nestVolumePerAnt") { ants.nestVolumePerAnt = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.nestVolumeFade") { ants.nestVolumeFade = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.nestVolumeMin") { ants.nestVolumeMin = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.crowdAvoid") { ants.crowdAvoid = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.crowding") { ants.crowding = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.trailDeposit") { ants.trailDeposit = (float)std::atof(v.c_str()); return true; }
@@ -593,6 +595,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.digStartRate") { ants.tasks.digStartRate = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digDemandGain") { ants.tasks.digDemandGain = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digStopMin") { ants.tasks.digStopMin = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.digAge") { ants.tasks.digAge = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digFreshShare") { ants.tasks.digFreshShare = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digBookFrom") { ants.tasks.digBookFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digBookStart") { ants.tasks.digBookStart = (float)std::atof(v.c_str()); return true; }
@@ -820,6 +823,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "minClearance") { ants.minClearance = std::atoi(v.c_str()); return true; }
     if (k == "glassWalk") { ants.glassWalk = (float)std::atof(v.c_str()); return true; }
     if (k == "nestVolumePerAnt") { ants.nestVolumePerAnt = (float)std::atof(v.c_str()); return true; }
+    if (k == "nestVolumeFade") { ants.nestVolumeFade = (float)std::atof(v.c_str()); return true; }
+    if (k == "nestVolumeMin") { ants.nestVolumeMin = (float)std::atof(v.c_str()); return true; }
     if (k == "crowdAvoid") { ants.crowdAvoid = (float)std::atof(v.c_str()); return true; }
     if (k == "crowding") { ants.crowding = (float)std::atof(v.c_str()); return true; }
     if (k == "trailDeposit") { ants.trailDeposit = (float)std::atof(v.c_str()); return true; }
@@ -1234,6 +1239,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "digStartRate") { ants.tasks.digStartRate = (float)std::atof(v.c_str()); return true; }
     if (k == "digDemandGain") { ants.tasks.digDemandGain = (float)std::atof(v.c_str()); return true; }
     if (k == "digStopMin") { ants.tasks.digStopMin = (float)std::atof(v.c_str()); return true; }
+    if (k == "digAge") { ants.tasks.digAge = (float)std::atof(v.c_str()); return true; }
     if (k == "digFreshShare") { ants.tasks.digFreshShare = (float)std::atof(v.c_str()); return true; }
     if (k == "digBookFrom") { ants.tasks.digBookFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "digBookStart") { ants.tasks.digBookStart = (float)std::atof(v.c_str()); return true; }
@@ -1466,6 +1472,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.minClearance") { std::snprintf(b, sizeof b, "%d", ants.minClearance); out = b; return true; }
     if (k == "ants.glassWalk") { std::snprintf(b, sizeof b, "%g", (double)ants.glassWalk); out = b; return true; }
     if (k == "ants.nestVolumePerAnt") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumePerAnt); out = b; return true; }
+    if (k == "ants.nestVolumeFade") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumeFade); out = b; return true; }
+    if (k == "ants.nestVolumeMin") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumeMin); out = b; return true; }
     if (k == "ants.crowdAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.crowdAvoid); out = b; return true; }
     if (k == "ants.crowding") { std::snprintf(b, sizeof b, "%g", (double)ants.crowding); out = b; return true; }
     if (k == "ants.trailDeposit") { std::snprintf(b, sizeof b, "%g", (double)ants.trailDeposit); out = b; return true; }
@@ -1884,6 +1892,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.digStartRate") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digStartRate); out = b; return true; }
     if (k == "tasks.digDemandGain") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digDemandGain); out = b; return true; }
     if (k == "tasks.digStopMin") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digStopMin); out = b; return true; }
+    if (k == "tasks.digAge") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digAge); out = b; return true; }
     if (k == "tasks.digFreshShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digFreshShare); out = b; return true; }
     if (k == "tasks.digBookFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookFrom); out = b; return true; }
     if (k == "tasks.digBookStart") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookStart); out = b; return true; }
@@ -2111,6 +2120,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "minClearance") { std::snprintf(b, sizeof b, "%d", ants.minClearance); out = b; return true; }
     if (k == "glassWalk") { std::snprintf(b, sizeof b, "%g", (double)ants.glassWalk); out = b; return true; }
     if (k == "nestVolumePerAnt") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumePerAnt); out = b; return true; }
+    if (k == "nestVolumeFade") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumeFade); out = b; return true; }
+    if (k == "nestVolumeMin") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumeMin); out = b; return true; }
     if (k == "crowdAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.crowdAvoid); out = b; return true; }
     if (k == "crowding") { std::snprintf(b, sizeof b, "%g", (double)ants.crowding); out = b; return true; }
     if (k == "trailDeposit") { std::snprintf(b, sizeof b, "%g", (double)ants.trailDeposit); out = b; return true; }
@@ -2525,6 +2536,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "digStartRate") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digStartRate); out = b; return true; }
     if (k == "digDemandGain") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digDemandGain); out = b; return true; }
     if (k == "digStopMin") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digStopMin); out = b; return true; }
+    if (k == "digAge") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digAge); out = b; return true; }
     if (k == "digFreshShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digFreshShare); out = b; return true; }
     if (k == "digBookFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookFrom); out = b; return true; }
     if (k == "digBookStart") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookStart); out = b; return true; }
@@ -2757,6 +2769,8 @@ std::vector<std::string> SettingNames()
         "ants.minClearance",
         "ants.glassWalk",
         "ants.nestVolumePerAnt",
+        "ants.nestVolumeFade",
+        "ants.nestVolumeMin",
         "ants.crowdAvoid",
         "ants.crowding",
         "ants.trailDeposit",
@@ -3175,6 +3189,7 @@ std::vector<std::string> SettingNames()
         "tasks.digStartRate",
         "tasks.digDemandGain",
         "tasks.digStopMin",
+        "tasks.digAge",
         "tasks.digFreshShare",
         "tasks.digBookFrom",
         "tasks.digBookStart",
@@ -3410,6 +3425,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "minClearance = " "%d" "\n", ants.minClearance); r += b;
     std::snprintf(b, sizeof b, "glassWalk = " "%g" "\n", (double)ants.glassWalk); r += b;
     std::snprintf(b, sizeof b, "nestVolumePerAnt = " "%g" "\n", (double)ants.nestVolumePerAnt); r += b;
+    std::snprintf(b, sizeof b, "nestVolumeFade = " "%g" "\n", (double)ants.nestVolumeFade); r += b;
+    std::snprintf(b, sizeof b, "nestVolumeMin = " "%g" "\n", (double)ants.nestVolumeMin); r += b;
     std::snprintf(b, sizeof b, "crowdAvoid = " "%g" "\n", (double)ants.crowdAvoid); r += b;
     std::snprintf(b, sizeof b, "crowding = " "%g" "\n", (double)ants.crowding); r += b;
     std::snprintf(b, sizeof b, "trailDeposit = " "%g" "\n", (double)ants.trailDeposit); r += b;
@@ -3833,6 +3850,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "digStartRate = " "%g" "\n", (double)ants.tasks.digStartRate); r += b;
     std::snprintf(b, sizeof b, "digDemandGain = " "%g" "\n", (double)ants.tasks.digDemandGain); r += b;
     std::snprintf(b, sizeof b, "digStopMin = " "%g" "\n", (double)ants.tasks.digStopMin); r += b;
+    std::snprintf(b, sizeof b, "digAge = " "%g" "\n", (double)ants.tasks.digAge); r += b;
     std::snprintf(b, sizeof b, "digFreshShare = " "%g" "\n", (double)ants.tasks.digFreshShare); r += b;
     std::snprintf(b, sizeof b, "digBookFrom = " "%g" "\n", (double)ants.tasks.digBookFrom); r += b;
     std::snprintf(b, sizeof b, "digBookStart = " "%g" "\n", (double)ants.tasks.digBookStart); r += b;
