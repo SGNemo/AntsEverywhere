@@ -46,7 +46,7 @@ sc.render.engine = "CYCLES"
 c = sc.cycles
 c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = PR, True, 6, 40
 w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
-env = w.node_tree.nodes.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load(HIER + "/../../Deko/quellen/meadow_2.hdr")
+env = w.node_tree.nodes.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load(HIER + "/quellen/himmel.hdr")
 bg = next(n for n in w.node_tree.nodes if n.type == "BACKGROUND")
 w.node_tree.links.new(env.outputs[0], bg.inputs[0]); bg.inputs[1].default_value = .8
 s = bpy.data.lights.new("s", "SUN"); s.energy, s.angle, s.color = 5, .03, (1, .93, .82)
