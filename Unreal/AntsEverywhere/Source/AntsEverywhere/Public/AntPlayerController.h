@@ -29,9 +29,9 @@ public:
 	// vom Bedienfeld benutzt
 	static constexpr int32 NumSpeeds = 5;
 	static float SpeedValue(int32 I);
-	int32 SpeedIndex = 0;
 	void SetSpeed(int32 I);
-	void ChangeSpeed(int32 D) { SetSpeed(FMath::Clamp(SpeedIndex + D, 0, NumSpeeds - 1)); }
+	/// Eine Stufe schneller (D > 0) oder langsamer, ausgehend vom wirklichen Tempo (auch nach ant.speed).
+	void ChangeSpeed(int32 D);
 	void ViewSide(int32 S);
 	void ResetCamera();
 	/// Welches Terrarium die Kamera zeigt: 0 = erstes, 1 = zweites (angestecktes), 2 = beide.
