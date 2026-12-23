@@ -422,7 +422,11 @@ namespace AntSim
             {
                 float3 dir = to / d;
                 heading = RotateToward(heading, dir, 2.5f * dt);
-                float reach = dHT + (b.act == FoodRole::Groomer ? 0.05f : b.act == FoodRole::Donor || b.act == FoodRole::Receiver ? 0.08f : 0.06f) * s;
+                // Kopf an Kopf bzw. Mund auf der Haut: eigener Kopf plus der Körper der Partnerin (die Königin ist fast doppelt so groß)
+                const bool pair = b.act == FoodRole::Groomer || b.act == FoodRole::Donor || b.act == FoodRole::Receiver;
+                const int pj = food[i].partner;
+                const float so = pair && prev[pj].scale > 0.0f ? prev[pj].scale : s;
+                float reach = dHT + (pair ? 0.04f * s + (b.act == FoodRole::Groomer ? 0.045f : 0.04f) * so : 0.06f * s);
                 float3 np = b.thorax + dir * math::clamp(d - reach, -0.3f * dt, 0.3f * dt);
                 if (math::distance(np, logical) < 0.35f * s) b.thorax = np;
             }
@@ -978,6 +982,7 @@ namespace AntSim
         auto test = [&](int k, int id, float3 qa, float3 qb, float qr)
         {
             float w = 1.0f; // Brut gibt nicht nach: die Ameise steigt darüber
+            float allow = 0.0f;
             if (id < nAnts * 3)
             {
                 int j = id / 3, pk = id - j * 3;
@@ -987,13 +992,13 @@ namespace AntSim
                     float dh = math::distance(P[0].a, qa);
                     if (dh < bestHead) { bestHead = dh; bestJ = j; }
                 }
-                // Füttern/Putzen: Kopf an Kopf bzw. Kopf an Körper ist gewollt
-                if ((k == 0 || pk == 0) && touching && (myPartner == j || (food.Length() > j && food[j].partner == i))) return;
+                // Füttern/Putzen: Kopf an Kopf bzw. Kopf an Körper ist gewollt, aber nur auf der Oberfläche
+                if ((k == 0 || pk == 0) && touching && (myPartner == j || (food.Length() > j && food[j].partner == i))) allow = 0.012f * s;
                 w = soft;
             }
             float3 pa, pb;
             float d = BodyParts::SegmentDistance(P[k].a, P[k].b, qa, qb, pa, pb);
-            float ov = P[k].r + qr - d;
+            float ov = P[k].r + qr - d - allow;
             if (ov <= 0.0f) return;
             // genau übereinander: deterministisch zur Seite (nach Index)
             float3 dir = d > 1e-6f ? (pa - pb) / d : math::normalizesafe(math::cross(b.up, b.heading), float3(1, 0, 0)) * (id > i * 3 ? 1.0f : -1.0f);
