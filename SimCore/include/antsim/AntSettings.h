@@ -138,10 +138,10 @@ namespace AntSim
         float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
         float glassStick = 1.5f;          // Gänge an der Scheibe bleiben eher an der Scheibe (Wandvorliebe, echt nur schwach: 66 %)
         float bottomMargin = 12.0f;         // so viele mm über dem Glasboden wird nicht mehr nach unten gegraben
-        float deepBranch = 4.0f;   // junges, noch flaches Nest: neue Gänge nach unten um diesen Faktor häufiger (erst ein Schacht, dann Kammern)
+        float deepBranch = 0.0f;   // junges, noch flaches Nest: neue Gänge nach unten um diesen Faktor häufiger; 0, seit deepFocus einen einzigen Schacht zieht (viele Gänge nebeneinander machen das Nest flacher)
         float targetDepth = 0.85f; // erst tief: bis das Nest so tief ist (Anteil der Erdhöhe), gehen Gänge steiler runter
         float deepFirst = 1.0f;           // solange das Nest noch flach ist, werden Kammern um so viel seltener erweitert (erst Schacht, dann Kammern; García Ibarra 2023), 0 = aus
-        float deepFocus = 6.0f;           // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
+        float deepFocus = 10.0f;          // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)

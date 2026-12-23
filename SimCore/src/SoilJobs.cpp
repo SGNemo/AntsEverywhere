@@ -35,6 +35,18 @@ namespace AntSim
                 break;
             }
         }
+        // Unter einem angedrückten Dach über dem alten Boden ist man draußen, nicht im Nest (sonst ruhen und graben sie dort).
+        // Lose Hügel zählen weiter ganz.
+        const int ground = initialHeight[col];
+        while (h > ground && cells[grid.Index(x, h, z)] == CellType::Soil)
+        {
+            int y = h;
+            while (y >= ground && cells[grid.Index(x, y, z)] != CellType::Air) y--;
+            if (y < ground) break; // steht auf dem Boden: kein Dach
+            while (y >= 0 && cells[grid.Index(x, y, z)] == CellType::Air) y--;
+            if (y < ground - 4) break; // darunter liegt ein Schacht
+            h = y;
+        }
         heightMap[col] = h;
     }
 
