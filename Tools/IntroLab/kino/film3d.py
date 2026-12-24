@@ -777,9 +777,9 @@ def am_blatt(V, J, luft, G):
 
 def tiere(koll):
     tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .8, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .85}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
-    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .040, 1: .050, 2: .02, 3: .032}.get(EINST, .022); tier.AUGE = (.5 if EINST < 4 else .25, .13, 1.40); tier.RANDGLANZ = {3: .03, 1: .08}.get(EINST, .15); tier.AUGENFARBE = (.0075, .0062, .0056)
+    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .026, 1: .022, 2: .02, 3: .032}.get(EINST, .022); tier.AUGE = ({1: .9, 2: .9, 4: .25}.get(EINST, .5), .13, 1.45); tier.RANDGLANZ = {3: .03, 1: .08}.get(EINST, .15); tier.AUGENFARBE = (.0075, .0062, .0056)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
-    tier.RAND = (.45, (.070, .044, .026)) if EINST != 2 else (.75, (.095, .064, .040)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .07}.get(EINST, 0.0); tier.HAARHELL = {1: .46, 2: .22, 4: .40, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .85, 2: .45, 4: .6, 0: .30}.get(EINST, .55)
+    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.75, (.095, .064, .040)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02}.get(EINST, 0.0); tier.HAARHELL = {1: .58, 2: .45, 4: .55, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .30, 2: .25, 4: .45, 0: .30}.get(EINST, .55)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -862,7 +862,7 @@ def tiere(koll):
                     for z in np.arange(math.floor(zf[0]), math.ceil(zf[-1]) + 1):
                         u = float(np.clip(np.interp(z, zf, D[:, 4]) * 2, 0, 1))
                         if u != letzt or z == math.ceil(zf[-1]):
-                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ({1: .17, 2: .036}.get(EINST, .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46) if EINST != 2 else (.27, .21, .15))] + [1]
+                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ({1: .17, 2: .060}.get(EINST, .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46) if EINST != 2 else (.27, .21, .15))] + [1]
                             tr_.keyframe_insert("default_value", frame=z); kl_.keyframe_insert("default_value", frame=z)
                         letzt = u
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
@@ -955,7 +955,7 @@ def kamera():
     lo = bpy.data.objects.new("aufheller", li); lo.parent = co; lo.location = (-3.2, 2.6, 1.0)
     f0 = float(FOK.mean()); lo.rotation_euler = (Vector((0, 0, -f0)) - lo.location).to_track_quat("-Z", "Y").to_euler()
     li.energy = .55 * fill * math.pi * (f0 ** 2 + 18); li.color = (1, .95, .88)
-    li.specular_factor = 0; lo.visible_camera = False; sc.collection.objects.link(lo)
+    li.specular_factor = .35 if EINST == 2 else 0; lo.visible_camera = False; sc.collection.objects.link(lo)
     # Kantenlicht von hinten: zeichnet Umriss, Haare und Flügelränder nach
     ka = bpy.data.lights.new("kante", "AREA"); ka.shape, ka.size, ka.size_y = "RECTANGLE", 3.2, 1.2
     if EINST in (1, 2):                              # weiche große Fläche: der Glanz läuft aus wie unter hellem Himmel, statt als Kästchen auf dem Hinterleib zu stehen
