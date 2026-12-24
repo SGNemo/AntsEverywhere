@@ -441,7 +441,7 @@ def polster(seed, triebe=46):
     r = np.random.default_rng(seed)
     V, F, UV, C = [], [], [], []
     REIHEN = (0.0, 0.30, 0.68, 1.0)
-    BREITE = (0.80, 1.0, 0.50, 0.03)
+    BREITE = (0.62, 1.0, 0.42, 0.02)
 
     def vek(*a):
         return np.array(a, np.float64)
@@ -493,7 +493,7 @@ def polster(seed, triebe=46):
         for k in range(n):
             for q in range(3):
                 F.append((n0 + 3 * k + q, n0 + 3 * k + (q + 1) % 3, n0 + 3 * k + 3 + (q + 1) % 3, n0 + 3 * k + 3 + q))
-        zahl, dreh = int(laenge / 0.0062), r.uniform(0, 6.28)
+        zahl, dreh = int(laenge / 0.0056), r.uniform(0, 6.28)
         sichel = eins(r.normal(0, 1, 3) + vek(0, 0, -0.8)) * r.uniform(0.1, 0.45)
         for j in range(zahl):
             t = (j + 0.5) / zahl
@@ -503,11 +503,11 @@ def polster(seed, triebe=46):
             w = 2.399963 * j + dreh + r.uniform(-0.3, 0.3)
             e1 = eins(np.cross(achse, vek(0.3, 0.9, 0.1)))
             aussen = e1 * math.cos(w) + np.cross(achse, e1) * math.sin(w)
-            l = gross * r.uniform(0.042, 0.064) * (1.0 - 0.55 * t ** 3)
+            l = gross * r.uniform(0.046, 0.074) * (1.0 - 0.55 * t ** 3)
             braun = float(np.clip(braun0 * (1.0 - 1.6 * t) + r.normal(0, 0.10), 0, 1))
             if r.random() < 0.03:
                 braun = r.uniform(0.5, 1.0)                             # einzelne welke Blättchen
-            blatt(p, achse, aussen, l, l * r.uniform(0.30, 0.42), 0.38 + r.normal(0, 0.12) - 0.2 * t, 0.95 + r.normal(0, 0.28) - 0.6 * t ** 2, sichel,
+            blatt(p, achse, aussen, l, l * r.uniform(0.20, 0.30), 0.38 + r.normal(0, 0.12) - 0.2 * t, 0.95 + r.normal(0, 0.28) - 0.6 * t ** 2, sichel,
                   float(np.clip(ton + r.normal(0, 0.10), 0, 1)), braun)
         return punkte, richt
 
@@ -718,32 +718,57 @@ def koerner(seed, n, fasern, fein):
     return me
 
 
-def nadel(seed, l):
-    """Trockene Fichtennadel, l cm lang, gut einen halben Millimeter dick: vierkantig, leicht krumm, vorn spitz, am Ansatz schmaler."""
+def nadel(seed, l, paar=False):
+    """Trockene Kiefernnadel, l cm lang und knapp einen halben Millimeter breit: unten flach mit Rinne, oben gewölbt mit feinen
+    Längsriefen, in sich gedreht, vorn stechend spitz. paar: zwei Nadeln aus einer dunklen Scheide, wie sie vom Zweig fallen.
+    UV v bleibt unter 0,39: M_Deko_korn zählt den Zufall je Stück dazu, darüber gäbe es einen Farbsprung."""
     r = np.random.default_rng(seed)
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
-    ringe, m = [], 18
-    knick, bogen, dreh = r.uniform(0.02, 0.05), r.uniform(0.02, 0.05), r.uniform(-0.5, 0.5)
-    for j in range(m):
-        t = j / (m - 1)
-        w = 0.029 * min(1.0, 0.55 + 3.0 * t) * (1 - t ** 5) ** 0.6 * (1 + 0.07 * noise.noise(Vector((t * 9, seed, 0)))) + 0.008
-        mitte = Vector(((t - 0.5) * l, knick * l * (4 * t * (1 - t)) ** 1.4 + 0.01 * noise.noise(Vector((t * 3, 0, seed))), 0.026 + bogen * 0.4 * t * t))
-        ring = []
-        for k in range(8):       # Raute mit gebrochenen Kanten
-            a = math.pi / 4 * k + dreh * t
-            q = w * (1.0 if k % 2 == 0 else 0.80)
-            ring.append(bm.verts.new(mitte + Vector((0, math.cos(a) * q, math.sin(a) * q * 0.80))))
-        ringe.append(ring)
-    for j in range(m - 1):
-        for i in range(8):
-            bm.faces.new((ringe[j][i], ringe[j + 1][i], ringe[j + 1][(i + 1) % 8], ringe[j][(i + 1) % 8]))
-    bm.faces.new(ringe[0])
-    bm.faces.new(ringe[-1][::-1])
+    # Querschnitt (quer, hoch) bei halber Breite 1
+    schnitt = [(-1.0, 0.10), (-0.86, 0.46), (-0.62, 0.70), (-0.40, 0.90), (-0.20, 0.94), (0.0, 1.05), (0.20, 0.94), (0.40, 0.90), (0.62, 0.70), (0.86, 0.46),
+               (1.0, 0.10), (0.55, 0.0), (0.0, 0.16), (-0.55, 0.0)]
+    m, n = 34, len(schnitt)
+
+    def rohr(punkte, breite, drehung, ton):
+        ringe = []
+        for j, p in enumerate(punkte):
+            d = (punkte[min(j + 1, len(punkte) - 1)] - punkte[max(j - 1, 0)]).normalized()
+            e1 = d.cross(Vector((0, 0, 1))).normalized()
+            e2 = e1.cross(d)
+            w = drehung[j]
+            x, y = e1 * math.cos(w) + e2 * math.sin(w), e2 * math.cos(w) - e1 * math.sin(w)
+            ringe.append([bm.verts.new(p + (x * q + y * (h - 0.5) * 1.15) * breite[j]) for q, h in schnitt])
+        fl = []
+        for j in range(len(punkte) - 1):
+            for i in range(n):
+                f = bm.faces.new((ringe[j][i], ringe[j + 1][i], ringe[j + 1][(i + 1) % n], ringe[j][(i + 1) % n]))
+                for lo, jj in zip(f.loops, (j, j + 1, j + 1, j)):
+                    lo[uv].uv = (1.0, ton(jj / (len(punkte) - 1)))
+                fl.append(f)
+        for f in (bm.faces.new(ringe[0]), bm.faces.new(ringe[-1][::-1])):
+            for lo in f.loops:
+                lo[uv].uv = (1.0, ton(0.0))
+
+    for i in range(2 if paar else 1):
+        seite = (1 if i else -1) if paar else 0
+        bogen, haken, auf = r.uniform(0.05, 0.14) * (1 if r.random() < 0.5 else -1), r.uniform(-0.05, 0.05), r.uniform(0.0, 0.035)
+        oeffnung, lang = seite * r.uniform(0.05, 0.13), l * r.uniform(0.86, 1.0)
+        pk, bk, wk = [], [], []
+        dreh0, dreh1 = r.uniform(-0.3, 0.3), r.uniform(-0.9, 0.9)
+        for j in range(m):
+            t = j / (m - 1)
+            pk.append(Vector((-0.5 * l + t * lang, seite * 0.010 + oeffnung * l * t ** 0.8 + bogen * l * 4 * t * (1 - t) * 0.6 + haken * l * t ** 3
+                              + 0.004 * noise.noise(Vector((t * 4, seed, i))), 0.012 + auf * 4 * t * (1 - t) + 0.006 * noise.noise(Vector((t * 3, i, seed))))))
+            bk.append(0.0155 * min(1.0, 0.72 + 1.6 * t) * max(0.10, 1 - t ** 9) * (1 + 0.05 * noise.noise(Vector((t * 11, seed, i)))))
+            wk.append(dreh0 + dreh1 * t)
+        g = r.uniform(0.10, 0.24)
+        rohr(pk, bk, wk, lambda t, g=g: max(0.02, g + 0.12 * math.sin(2.2 * t) - 0.16 * max(0.0, t - 0.88) / 0.12))
+    if paar:                                            # Scheide: kurze, dunkle, runzlige Hülse
+        z = 9
+        pk = [Vector((-0.5 * l - 0.03 + 0.13 * j / (z - 1), 0.0, 0.013)) for j in range(z)]
+        rohr(pk, [0.021 * (0.75 + 0.35 * math.sin(math.pi * min(1.0, 0.2 + j / (z - 1)))) * (1.0 + 0.10 * (j % 2)) for j in range(z)], [0.3] * z, lambda t: 0.0)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    for f in bm.faces:
-        for lo in f.loops:
-            lo[uv].uv = (1.0, 0.5)
     me = bpy.data.meshes.new("nadel")
     bm.to_mesh(me)
     bm.free()
@@ -1115,7 +1140,7 @@ def main():
     for n, seed in (("A", 21), ("B", 22), ("C", 23)):
         save("SM_Teppich_" + n, teppich(seed), "korn")
     for n, seed, l in (("A", 11, 1.35), ("B", 12, 1.05)):
-        save("SM_Nadel_" + n, nadel(seed, l), "korn")
+        save("SM_Nadel_" + n, nadel(seed, l, n == "A"), "korn")
 
     # ---- Schalen: Natursteine mit ausgehöhlter Mulde. Maße wie Habitat::BuildDish (Rand 1 mm über dem Boden, Innenradius
     # fest); weiter außen fällt der Stein unregelmäßig unter die Erde ab
@@ -1211,5 +1236,23 @@ def main():
     print({n: len(c) for n, c in solids})
 
 
+def nur(teil):
+    """`backen.py polster|nadel`: nur das Moos oder nur die Nadeln neu, alles andere kommt aus out/teile.blend und deko.json."""
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, "out", "teile.blend"))
+    neu = {"SM_Nadel_A": lambda: (nadel(11, 1.35, True), "korn"), "SM_Nadel_B": lambda: (nadel(12, 1.05), "korn")} if teil == "nadel" else {
+        "SM_Polster_" + "ABCD"[n]: (lambda n=n: (polster(300 + n), "polster")) for n in range(4)}
+    for name, form in neu.items():
+        for me in [m for m in bpy.data.meshes if m.name.startswith("V_" + name)]:
+            bpy.data.meshes.remove(me)
+        save(name, *form())
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "out", "teile.blend"))
+    p = os.path.join(OUT, "deko.json")
+    with open(p, encoding="utf-8") as f:
+        alt = json.load(f)
+    alt.update(manifest)
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(alt, f, indent=1, sort_keys=True)
+
+
 if __name__ == "__main__":
-    main()
+    nur(sys.argv[1]) if sys.argv[1:] else main()

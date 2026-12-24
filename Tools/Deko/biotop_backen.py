@@ -134,9 +134,9 @@ def baeume():
                                    ("SM_Tanne_A", T["fir_sapling_c"], 4.3, "tannenholz", "tanne")):
         schreiben(n, t.pflanze(groesse(me, hoch, True, 0.01), steif=0.4, holz=2), tex, tex2)
     bilder("T_Deko_kiefer", "pine_sapling_small", "_twig_", 1024)
-    bilder("T_Deko_borke", "pine_sapling_small", "_bark_", 1024)
+    bilder("T_Deko_borke", "pine_sapling_small", "_bark_", 2048, 1024)
     bilder("T_Deko_tanne", "fir_sapling", "_twigs_", 1024)
-    bilder("T_Deko_tannenholz", "fir_sapling", "_branches_", 1024)
+    bilder("T_Deko_tannenholz", "fir_sapling", "_branches_", 2048, 1024)
 
 
 def kraeuter():
@@ -147,7 +147,7 @@ def kraeuter():
         S = b.load(asset)
         al, _ = t.lies_blattbilder(os.path.join(b.SRC, asset))
         for n, k, h, gras in liste:
-            schreiben(n, t.pflanze(groesse(S[k], h, True, 0.02), al, 1, gras=gras), tex)
+            schreiben(n, t.pflanze(groesse(S[k], h, True, 0.02), al, 2 if tex == "halm" else 1, gras=gras), tex)
         b.textures("T_Deko_" + tex, asset, mass, 1024)
     for asset, tex, liste in (("fern_02", "wedel", None), ("celandine_01", "kraut", [("SM_Kraut_" + n, "celandine_01_%s_LOD0" % n.lower(), 1.9) for n in "ABCDE"]),
                               ("dandelion_01", "loewenzahn", [("SM_Loewenzahn_A", "dandelion_01_c_LOD0", 1.5), ("SM_Loewenzahn_B", "dandelion_01_d_LOD0", 1.3)])):

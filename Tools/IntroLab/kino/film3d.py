@@ -832,7 +832,7 @@ def am_blatt(V, J, luft, G):
 def tiere(koll):
     tier.FILM, tier.SCHLIEREN = True, .16; tier.NICK, tier.KIEFERHANG = {0: ((14, 26), 20), 1: ((float(os.environ.get("NICK", 2)), 24), 6), 2: ((12, 14), 26)}.get(EINST, ((22, 26), 28))
     tier.AMBODEN = EINST in (0, 3); tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
-    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .034}.get(EINST, .022); tier.AUGE = (.05, .20, 1.35); tier.RANDGLANZ = {3: .17, 1: .08, 0: .05, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0060, .0052, .0050)
+    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .034}.get(EINST, .022); tier.AUGE = (.05, .20, 1.35); tier.AUGENFARBE = (.0085, .0088, .0105); tier.RANDGLANZ = {3: .17, 1: .08, 0: .05, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0060, .0052, .0050)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
     tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.80, (.085, .055, .034)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02, 0: .10, 3: .07}.get(EINST, 0.0); tier.HAARHELL = {1: .58, 2: .60, 4: .55, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .30, 2: .25, 4: .45, 0: .55}.get(EINST, .75)
     Z = tier.Zoo(koll)
