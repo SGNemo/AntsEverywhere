@@ -378,7 +378,7 @@ def hinterleib(art, dehnung=0.0):
     nr, ns = 520, 220
     t = np.linspace(0, 1, nr)
     t = .5 - .5 * np.cos(np.pi * t)
-    form = prof(t, [(0, .0), (.012, .20), (.04, .42), (.10, .66), (.20, .86), (.34, .98), (.46, 1.0), (.60, .955), (.73, .82), (.84, .60), (.92, .37), (.97, .20), (1, .0)])
+    form = np.sin(np.pi * t ** .85) ** .62                          # glattes Ei: Stützpunkte ergaben im Gegenlicht einen eckigen Umriss
     kanten = [.335, .555, .735, .870]
     a = np.linspace(0, 2 * np.pi, ns, endpoint=False)
     A, T = np.meshgrid(a, t)
@@ -388,7 +388,7 @@ def hinterleib(art, dehnung=0.0):
     for i, k in enumerate(kanten):
         kk = k + .010 * np.cos(2 * A) + .014 * np.minimum(sa, 0) + .0014 * np.sin(A * 9 + i) - .0008 * np.sin(A * 23)
         u = T - kk
-        stufe += np.where(u < 0, 1, 0) * .0034 * np.exp(u / .055) - np.where(u >= 0, 1, 0) * .0034 * np.exp(-u / .012)
+        stufe += (np.where(u < 0, 1, 0) * .0015 * np.exp(u / .030) - np.where(u >= 0, 1, 0) * .0013 * np.exp(-u / .014)) * W / .072
         rand = np.maximum(rand, np.where(u < 0, np.exp(u / .0034), np.exp(-u / .0050) * .85))
     e = 2.12
     sp = lambda v: np.sign(v) * np.abs(v) ** (2 / e)

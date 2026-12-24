@@ -155,7 +155,7 @@ def hoch(x, z):
     """Bodenhöhe; unter dem Glas drückt es die Erde weg"""
     h = GRUND(x, z) + relief(x, z)
     d, da = am_glas(x, z)
-    return np.where(da & (d < .86), np.minimum(h, _ta[1] - np.sqrt(np.maximum(.875 ** 2 - d * d, 0)) - .008), h)
+    return np.where(da & (d < .86), np.minimum(h, _ta[1] - np.sqrt(np.maximum(.875 ** 2 - d * d, 0)) - .030), h)
 
 
 def gitter_mesh(name, x, z, mat, loch=None):
@@ -203,12 +203,12 @@ def erde(name="erde"):
     cc = m.n("ShaderNodeCombineColor"); [m.l(gf, cc.inputs[k]) for k in range(3)]
     col = m.mix(.75, col, cc.outputs[0], "MULTIPLY")
     feucht = m.noise(pos, .16, 4)
-    col = m.mix(1.0, col, m.ramp(feucht, [(.35, (.50, .43, .37)), (.65, (.95, .88, .80))]), "MULTIPLY")
+    col = m.mix(1.0, col, m.ramp(feucht, [(.35, (.200, .174, .152)), (.65, (.370, .335, .300))]), "MULTIPLY")
     m.l(col, m.b.inputs["Base Color"])
     ro = kasten("Rough.jpg", True, v.outputs[0])
     m.l(m.math("ADD", m.math("MULTIPLY", ro, .5), .42), m.b.inputs["Roughness"])
-    m.b.inputs["Specular IOR Level"].default_value = .28
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .75; bu.inputs["Distance"].default_value = .022
+    m.b.inputs["Specular IOR Level"].default_value = .12
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45; bu.inputs["Distance"].default_value = .012
     m.l(m.math("ADD", fg.outputs[0], m.math("MULTIPLY", m.noise(pos, 60, 5, .7), .35)), bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
@@ -237,18 +237,15 @@ def streuen(form, p, groesse, auf=None, saat=0):
 
 def korn_form(saat, eckig, lang, mat):
     """Sandkorn/Krümel, Größe ~1"""
-    from scipy.spatial import ConvexHull
     r = np.random.default_rng(saat)
-    if eckig:                                        # gebrochenes Mineral: Hülle aus wenigen Punkten, Kanten gerundet
-        q = nrm(r.normal(size=(17, 3))) * r.uniform(.8, 1.05, (17, 1)) * [lang, 1, .8]
-        h = ConvexHull(q); f = h.simplices.copy(); c = q.mean(0)
-        a, b_, d = q[f[:, 0]], q[f[:, 1]], q[f[:, 2]]
-        k = (np.cross(b_ - a, d - a) * (a - c)).sum(1) < 0; f[k] = f[k][:, ::-1]
-        me = bpy.data.meshes.new("korn"); me.from_pydata((q * .5).tolist(), [], f.tolist())
-        o = bpy.data.objects.new("korn", me); sc.collection.objects.link(o)
-        bpy.context.view_layer.objects.active = o
-        x = o.modifiers.new("b", "BEVEL"); x.width, x.segments, x.limit_method = .045, 2, "ANGLE"
-        x = o.modifiers.new("s", "SUBSURF"); x.levels = x.render_levels = 1; x.subdivision_type = "SIMPLE"
+    if eckig:                                        # Bruchstück: verschnittene Flächen mit abgeriebenen Kanten, flachen Muschelbrüchen und Grübchen
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=1); o = bpy.context.object; me = o.data; n = len(me.vertices)
+        v = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", v); e = nrm(v.reshape(-1, 3))
+        fl = nrm(r.normal(size=(15, 3))); ab = r.uniform(.66, 1.0, 15)
+        rad = ((np.maximum(e @ fl.T, 1e-3) / ab) ** 30).sum(1); rad = (rad + .88 ** 30) ** (-1 / 30)
+        for k, a, br in ((9, -.05, 5), (40, .022, 30), (170, -.012, 130), (420, .006, 380)):
+            c = nrm(r.normal(size=(k, 3))); rad = rad + a * (np.exp(-((e[:, None] - c[None]) ** 2).sum(-1) * br) * r.uniform(.3, 1, k)).sum(1)
+        me.vertices.foreach_set("co", (e * rad[:, None] * [lang * .44, .44, .37]).astype(np.float32).ravel()); me.update()
     else:                                            # Erdkrümel: knubbelig
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=.5); o = bpy.context.object
         me = o.data; n = len(me.vertices); v = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", v); v = v.reshape(-1, 3)
@@ -259,7 +256,7 @@ def korn_form(saat, eckig, lang, mat):
         v = e * (.45 * (1 + d))[:, None] * [lang, 1, .85]
         me.vertices.foreach_set("co", v.astype(np.float32).ravel()); me.update()
     for f in o.data.polygons:
-        f.use_smooth = not eckig
+        f.use_smooth = True
     o.data.materials.append(mat)
     return o
 
@@ -284,14 +281,14 @@ def korn_mat(name, farben, rau, glas=0.0, sss=0.0):
     return m.m
 
 
-SAND = [("quarz", dict(farben=[(.40, .32, .23), (.50, .43, .34), (.34, .25, .16), (.52, .47, .40)], rau=.35, glas=.3), False, 1.2, .045),
-        ("ocker", dict(farben=[(.27, .17, .09), (.34, .24, .145), (.20, .12, .065), (.38, .30, .21)], rau=.7, sss=.1), False, 1.3, .085),
-        ("dunkel", dict(farben=[(.045, .038, .034), (.09, .078, .07), (.15, .13, .115)], rau=.6), False, 1.35, .05),
-        ("erde1", None, False, 1.1, .52), ("erde2", None, False, 1.35, .30)]
+SAND = [("quarz", dict(farben=[(.36, .285, .20), (.43, .355, .265), (.31, .23, .15), (.42, .36, .29)], rau=.36, glas=.45), True, 1.2, .03),
+        ("ocker", dict(farben=[(.27, .17, .09), (.34, .24, .145), (.20, .12, .065), (.38, .30, .21)], rau=.7, sss=.1), True, 1.3, .06),
+        ("dunkel", dict(farben=[(.045, .038, .034), (.09, .078, .07), (.15, .13, .115)], rau=.6), True, 1.35, .05),
+        ("erde1", None, False, 1.1, .54), ("erde2", None, False, 1.35, .32)]
 
 
 if EINST == 0:                             # Auswurf am Nest: feine, gleichmäßige, trockene Erde
-    SAND = [(n, k, e, l, w) for (n, k, e, l, _), w in zip(SAND, (.02, .05, .02, .58, .33))]
+    SAND = [(n, k, e, l, w) for (n, k, e, l, _), w in zip(SAND, (.018, .037, .025, .58, .34))]
 KOERNER = []
 
 
@@ -330,9 +327,10 @@ def sand(mitte, radius, zahl, g0, g1, saat, dichte=None, tief=.30):
     if dichte is not None:
         k = r.random(zahl) < dichte(x, y); x, y = x[k], y[k]
     g_ = g0 * (g1 / g0) ** (r.random(len(x)) ** 2.2)
-    dq, da = am_glas(x, y); k = ~(da & (dq < .84 + g_)); x, y, g_ = x[k], y[k], g_[k]
     p = np.stack([x, y, hoch(x, y) + g_ * (.5 - tief) * .75], 1)
-    k = im_blick(p, g_); p, g_ = p[k], g_[k]
+    dq, da = am_glas(x, y); da = da & (g_ < .12)                            # das Glas drückt die Krumen unter sich in die Erde
+    p[:, 2] = np.where(da & (dq < .86), np.minimum(p[:, 2], _ta[1] - np.sqrt(np.maximum(.86 ** 2 - dq * dq, 0)) - g_ * .42), p[:, 2])
+    k = im_blick(p, g_) & ~(am_glas(x, y)[1] & (np.hypot(dq, p[:, 2] - _ta[1]) < .855 + g_ * .40)); p, g_ = p[k], g_[k]
     KOERNER.append(np.column_stack([p, g_]))
     art = r.choice(len(SAND), len(p), p=[s[4] for s in SAND])
     for i, (name, kw, eck, lang, _) in enumerate(SAND):
@@ -472,7 +470,7 @@ def streugut(mitte, radius, saat, menge=1.0, frei=lambda x, y: np.ones(len(x), b
         o = bpy.data.objects.new("streugut", me); sc.collection.objects.link(o); o.matrix_world = W
 
     # Moos in Polstern
-    mm = natur.scan_mat("moss_01", 0, .40, .70, 1.0, (1.0, 1.15, .5))
+    mm = natur.scan_mat("moss_01", 0, .30, .66, .62, (.88, 1.0, .52))
     moos = natur.lade("moss_01", [x + "_LOD0" for x in "abcdefgh"], mm, 0)
     for c in orte(int(26 * menge), radius, .5):
         R = r.uniform(.5, 1.7); n = int(150 * R * R); a, d = r.random(n) * 6.283, R * np.sqrt(r.random(n)) * (1 + .3 * np.sin(3 * r.random(n)))
@@ -587,7 +585,7 @@ def halm():
     ri = m.noise(mp.outputs[0], 1.0, 4, .6)
     pos = m.n("ShaderNodeNewGeometry").outputs["Position"]
     fl = m.noise(pos, 3.5, 5, .65)
-    c = m.ramp(ri, [(.3, (.085, .150, .025)), (.5, (.17, .26, .055)), (.7, (.30, .38, .11))])
+    c = m.ramp(ri, [(.3, (.046, .070, .022)), (.5, (.088, .120, .040)), (.7, (.180, .205, .085))])
     c = m.mix(m.math("MULTIPLY", m.math("GREATER_THAN", fl, .62), .5), c, (.33, .23, .09))
     m.l(c, m.b.inputs["Base Color"]); m.b.inputs["Roughness"].default_value = .42
     m.b.inputs["Subsurface Weight"].default_value = .35; m.b.inputs["Subsurface Radius"].default_value = (.6, 1, .2); m.b.inputs["Subsurface Scale"].default_value = .05
@@ -795,7 +793,7 @@ def kamera():
     cam.dof.use_dof = True
     blur = {0: .27, 1: .46, 2: .50, 3: .33, 4: .27}[EINST] * .85
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
-    cam.dof.aperture_blades, cam.dof.aperture_rotation = 9, .3
+    cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
     fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 4.0, 2: 8.0, 3: 2.0, 4: 2.0}[EINST]
     li = bpy.data.lights.new("aufheller", "AREA"); li.shape, li.size = "DISK", 5.0
@@ -851,13 +849,17 @@ if EINST != 2:
     if EINST == 0:
         n = sand((0, 0), 5.6, 420000, .012, .065, 1, lambda x, y: np.clip(1.25 - np.hypot(x, y) / 6.5, 0, 1) * (np.hypot(x, y) > .75))
         n += sand((0, 0), 11, 90000, .014, .06, 2) + sand((0, 0), 9, 900, .07, .22, 8) + sand((0, 0), 12, 500, .2, .7, 18, lambda x, y: (np.hypot(x, y) > 6) * 1.0)
+        n += sand((0, 0), 4.6, 620000, .0035, .012, 31)                        # Staub und feinste Krümel zwischen den Brocken
+        natur.nadeln((0, 0), 9, 70, 41, hoch, sc.collection, lambda o, x, y: np.hypot(x, y) > 1.6 and not verdeckt(o.data, o.matrix_world))
         streugut((0, 0), 14, 22, 2.0, lambda x, y: np.hypot(x, y) > 5.2)
     elif EINST in (3, 4):
         weg_ = lambda x, y: np.min(np.hypot(x[:, None] - spur[None, ::12, 0], y[:, None] - spur[None, ::12, 1]), 1)
-        fl_ = lambda r: ((ra + r) / (.8 + r)) ** 2 if EINST == 3 else 1.0          # gleiche Dichte wie in der abgenommenen Probe (Weg 0,8 cm)
+        fl_ = lambda r: ((ra + r) / (.8 + r)) ** 2 if EINST == 3 else (4.2 if r < 7 else 2.6)          # gleiche Dichte wie in der abgenommenen Probe (Weg 0,8 cm)
         n = sand(mi[:2], ra + 6, int(170000 * fl_(6)), .014, .075, 3, lambda x, y: np.clip(.75 + .4 * np.sin(x * 1.3) * np.sin(y * 1.1 + 1), .3, 1))
         n += sand(mi[:2], ra + 8, int(14000 * fl_(8)), .06, .20, 4, lambda x, y: np.clip(.35 + .6 * np.sin(x * .9 + 2) * np.sin(y * .8), .1, 1) * (weg_(x, y) > .35) * ~(stoert(np.stack([x, y, hoch(x, y)], 1), .1, .16) & (weg_(x, y) > 9e9)))
         n += sand(mi[:2], ra + 9, int(900 * fl_(9)), .2, .75, 9, lambda x, y: (weg_(x, y) > 1.0) * ~stoert(np.stack([x, y, hoch(x, y)], 1), .5, .5) * 1.0)
+        n += sand(mi[:2], ra + 2.6, int(300000 * fl_(2.6)), .0035, .012, 31)
+        natur.nadeln(mi[:2], ra + 7, 60, 41, hoch, sc.collection, lambda o, x, y: weg_(np.array([x]), np.array([y]))[0] > 1.0 and not am_glas(np.array([x]), np.array([y]))[1][0] and not verdeckt(o.data, o.matrix_world))
         streugut(mi[:2], ra + 8, 21, 1.6, lambda x, y: weg_(x, y) > 1.3)
     else:
         n = sand(mi[:2], 8, 6000, .04, .14, 5)

@@ -3,6 +3,8 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MeshDescription.h"
@@ -349,6 +351,19 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	Ps.queenParts = bQueenParts;
 	Frame->Tick(FMath::Min(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f, 0.1f)); // Atmen, Kiefer, Larven: echte Zeit, auch im Zeitraffer ruhig
 	AntVis::BuildFrame(*Frame, World, Rig, Cut, CameraSim, Ps);
+	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+		if (PC->PlayerCameraManager)
+		{
+			const FMinimalViewInfo& View = PC->PlayerCameraManager->GetCameraCacheView();
+			const auto& PP = View.PostProcessSettings;
+			if (PP.bOverride_DepthOfFieldSensorWidth && PP.bOverride_DepthOfFieldFocalDistance && PP.DepthOfFieldSensorWidth > 0.f)
+			{
+				const float FocalMm = PP.DepthOfFieldSensorWidth * 0.5f / FMath::Tan(FMath::DegreesToRadians(View.FOV * 0.5f));
+				const float RestMm = FMath::Max(PP.DepthOfFieldFocalDistance * 10.f - FocalMm, 0.01f);
+				AntVis::FadeWings(*Frame, CameraSim, PP.DepthOfFieldFocalDistance,
+				                  FocalMm * FocalMm / (FMath::Max(PP.DepthOfFieldFstop, 0.1f) * RestMm * PP.DepthOfFieldSensorWidth));
+			}
+		}
 	AntVis::ShareBrood(*Frame, World); // Körper-Kollision nimmt die gezeichnete Lage der Brut
 
 	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);

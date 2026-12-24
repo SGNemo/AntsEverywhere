@@ -6,7 +6,7 @@
 //   ant.restart [nest]            neu starten (optional mit Nest-Nummer = Seed)
 //   ant.speichern | ant.laden [name]   Kolonie speichern / laden (ohne Namen: zuletzt gespielte; Liste im Log)
 //   ant.speed 100 | ant.pause | ant.view 0-4 | ant.xray | ant.pher | ant.status
-//   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [0-3] | endlos [1|0]   Eingriffe des Halters
+//   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [auto|an|aus|rot] | endlos [1|0]   Eingriffe des Halters
 //   ant.habitat                   Umgebung (Kolonietag, Uhrzeit, Temperatur, Vorräte) ins Log
 //   ant.anstecken | ant.terrarium 1-3   zweites Terrarium mit Schlauch anstecken / Kamera auf 1, 2 oder beide (3)
 //   ant.intro menue | film [sekunde] [halt] | glas [tage] | einsetzen | aus   Startmenü, Hochzeitsflug, Reagenzglas (AntIntro.cpp)
@@ -160,6 +160,16 @@ namespace
 			if (AAntPlayerController* PC = FindPC(W)) PC->ViewSide(Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 4) : 0);
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdMacro(
+		TEXT("ant.makro"), TEXT("ant.makro <0..3>: Stärke der Makro-Unschärfe (0 = aus, 1 = Vorgabe)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntPlayerController* PC = FindPC(W);
+			AAntCameraPawn* Cam = PC ? Cast<AAntCameraPawn>(PC->GetPawn()) : nullptr;
+			if (!Cam) return;
+			if (Args.Num() > 0) { Cam->MacroStrength = FMath::Clamp(FCString::Atof(*Args[0]), 0.f, 3.f); Cam->bDepthOfField = Cam->MacroStrength > 0.f; }
+			UE_LOG(LogAnt, Display, TEXT("Makro-Unschärfe %s, Stärke %.2f"), Cam->bDepthOfField ? TEXT("an") : TEXT("aus"), Cam->MacroStrength);
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdLanguage(
 		TEXT("ant.sprache"), TEXT("ant.sprache <de|en>: Sprache der sichtbaren Texte, wird gemerkt"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
@@ -244,7 +254,16 @@ namespace
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T) return;
 			FString Msg;
-			const float V = Args.Num() > 1 ? FCString::Atof(*Args[1]) : UAntHabitatComponent::KeeperDefault(Args[0]);
+			float V = Args.Num() > 1 ? FCString::Atof(*Args[1]) : UAntHabitatComponent::KeeperDefault(Args[0]);
+			if (Args.Num() > 1 && Args[0].ToLower() == TEXT("licht"))
+			{
+				// Auch als Wort: "aus" ergäbe als Zahl 0, also Auto
+				static const TCHAR* const Words[] = { TEXT("auto"), TEXT("an"), TEXT("aus"), TEXT("rot") };
+				for (int32 i = 0; i < 4; i++)
+				{
+					if (Args[1].ToLower() == Words[i]) V = (float)i;
+				}
+			}
 			if (T->KeeperAction(Args[0], V, Msg)) { UE_LOG(LogAnt, Display, TEXT("%s"), *Msg); }
 			else { UE_LOG(LogAnt, Warning, TEXT("%s"), *Msg); }
 		}));

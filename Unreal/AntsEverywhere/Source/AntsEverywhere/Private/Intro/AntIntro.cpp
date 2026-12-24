@@ -451,6 +451,7 @@ void AAntIntro::StartTube(float Days)
 	}
 	State->Tube = AntSim::FoundingTube();
 	State->Tube.Init(AntS.year, State->Seed, AntS.antCount);
+	State->View.SetColony(State->Seed);
 	State->View.Reset();
 	if (Days > 0.f) State->Tube.Advance(Days);
 	State->bTubeRunning = true;

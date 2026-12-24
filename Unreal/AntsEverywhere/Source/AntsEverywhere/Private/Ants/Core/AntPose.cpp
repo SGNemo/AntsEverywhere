@@ -841,6 +841,15 @@ namespace AntVis
 
     static void AP_AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps);
 
+    /// Winkel des Kiefers nach außen (Bogenmaß) aus der Öffnung 0,25 (geschlossen, Spitzen kreuzen sich) … 1
+    static float AP_JawAngle(float open) { return -0.36f + (open - 0.25f) * 1.3f; }
+    /// Öffnung, bei der die Spitzen seitlich an einem Korn dieser Kantenlänge liegen
+    static float AP_GrainJaw(float size, float s)
+    {
+        const float x = (0.42f * size - 0.0215f * s) / (0.043f * s);
+        return 0.25f + (m::clamp(std::asin(m::clamp(x, -0.3f, 0.7f)), -0.2f, 0.65f) + 0.36f) / 1.3f;
+    }
+
     void AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps)
     {
         const float3 d = AP_Shake(f, a);
@@ -870,7 +879,8 @@ namespace AntVis
         const bool queen = a.state == AntSim::AntState::Queen || a.sex == 1;
         const bool male = a.sex == 2;
         const float callow = queen || male ? 0.0f : m::saturate(1.0f - a.age / m::max(ps.callowAge, 1.0f));
-        const float rnd = AP_Hash01(a.id, 77);
+        // Zufall des Tieres; eine Königin sieht in jeder Kolonie etwas anders aus, im selben Spielstand immer gleich
+        const float rnd = queen && a.colony != 0 ? AP_Hash01(a.colony, 0x0E16) : AP_Hash01(a.id, 77);
         const float kind = queen ? 1.0f : male ? 2.0f : a.foreign ? 3.0f : 0.0f;
         const float4 data(callow, m::saturate(b.fill), rnd, kind);
         const float alarm = a.asleep ? 0.0f : m::saturate(a.alarm);
@@ -922,7 +932,7 @@ namespace AntVis
                 AP_Push(f, Part::QueenMesosoma, b.thorax, fwdG, up, float3(s), data);
                 // Hinterleib der Königin: ohne Kropf-Dehnung und etwas kleiner/tiefer, damit er in engen Kammern nicht
                 // durch die Wand ragt (Kollision rechnet mit dem Arbeiterinnen-Körper, Ride 0,05·s)
-                const float qg = 0.88f;
+                const float qg = 0.88f * (0.95f + 0.10f * m::frac(rnd * 61.7f)); // ±5 % Umfang (Annahme), je Königin
                 float3 gq = b.thorax - fwdG * (0.225f * s * (0.5f + 0.5f * qg)) - up * 0.010f * s;
                 float3 gPos = pivot + bend(gq - pivot), gFwd = fwdGa, upQ = upGa;
                 float gScale = 1.0f;
@@ -1051,6 +1061,7 @@ namespace AntVis
             const AntSim::byte mode = a.gaitMode;
             float open = mode == AntSim::GaitMode::Meet || b.meetT > 0.0f ? 0.6f
                 : (a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry) ? 0.45f : 0.25f;
+            if (a.carryGrain) open = AP_GrainJaw(a.grainSize, s); // so weit, dass die Spitzen seitlich am Korn liegen
             if (b.act == AntSim::FoodRole::Donor) open = 0.85f;
             else if (b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva || a.drinkWater) open = 0.55f;
             if (a.carryPreySize > 0.0f || a.carryWaste) open = m::max(open, 0.5f);
@@ -1058,7 +1069,7 @@ namespace AntVis
             if (f.time > 0.0f)
             {
                 // Kiefer: ab und zu ein kleines Öffnen oder Nachgreifen, und nie sprunghaft von einer Stellung in die andere
-                if (!a.asleep) open += 0.10f * m::saturate(AP_Drift(f.time * 0.9f, a.id, 0xB4) * 2.2f - 0.9f) + 0.02f * AP_Drift(f.time * 2.3f, a.id, 0xB5);
+                if (!a.asleep && !a.carryGrain) open += 0.10f * m::saturate(AP_Drift(f.time * 0.9f, a.id, 0xB4) * 2.2f - 0.9f) + 0.02f * AP_Drift(f.time * 2.3f, a.id, 0xB5);
                 auto it = f.jaw.emplace(a.id, open).first;
                 it->second += (open - it->second) * (1.0f - std::exp(-f.dt * 9.0f));
                 open = it->second;
@@ -1066,7 +1077,7 @@ namespace AntVis
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 float3 root = b.head + fwdT * 0.0389f * s + side * ((float)sd * 0.0215f * s) - up * 0.0042f * s;
-                const float ma = -0.36f + (open - 0.25f) * 1.3f; // geschlossen kreuzen sich die Spitzen vorne
+                const float ma = AP_JawAngle(open); // geschlossen kreuzen sich die Spitzen vorne
                 float3 dir = m::normalizesafe(fwdT * std::cos(ma) + side * ((float)sd * std::sin(ma)), fwdT);
                 AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(0.043f * s), data);
             }
@@ -1077,7 +1088,10 @@ namespace AntVis
         // Last zwischen den Mandibeln
         if (a.carryGrain)
         {
-            float3 gp = b.head + fwdT * 0.075f * s - up * 0.006f * s;
+            // sitzt zwischen den Kieferspitzen, nicht davor, und stößt nicht an den Kopf
+            const float half = 0.5f * a.grainSize;
+            const float reach = m::max(0.0389f * s + 0.043f * s * std::cos(AP_JawAngle(AP_GrainJaw(a.grainSize, s))) + 0.15f * half, 0.052f * s + 0.9f * half);
+            float3 gp = b.head + fwdT * reach - up * 0.006f * s;
             float h1 = AP_Hash01(a.id, 0x5A17), h2 = AP_Hash01(a.id, 0x5A18), h3 = AP_Hash01(a.id, 0x5A19);
             float3 rf = m::normalizesafe(float3(h1 - 0.5f, h2 - 0.5f, h3 - 0.5f), float3(0, 0, 1));
             float3 ru = m::normalizesafe(m::cross(rf, float3(h3 - 0.5f, 1.0f, h1 - 0.5f)), float3(0, 1, 0));
@@ -1433,6 +1447,7 @@ namespace AntVis
             look.age = a.age;
             look.dist = m::distance(b.thorax, cam);
             look.id = (unsigned)i;
+            if (a.state == AntSim::AntState::Queen) look.colony = (unsigned)w.Seed;
             look.carryGrain = a.state == AntSim::AntState::Carry;
             // Krümel-Kante ∝ Tragkraft (Achtel-Zellen, 8 = normale Arbeiterin): Kante ∝ Kubikwurzel
             float cap = a.capacity > 0 ? (float)a.capacity : 8.0f;
@@ -1739,6 +1754,18 @@ namespace AntVis
                 AddMold(out, ib.feet, ib.up, InsectLength(pr.kind) * m::max(0.35f, std::cbrt(look.left)) * (0.4f + 0.5f * amount), amount, (unsigned)k + 4000u, amount);
             }
         }
+    }
+
+    void FadeWings(PoseFrame& f, float3 cam, float focusCm, float blurFar)
+    {
+        if (blurFar <= 0.0f || focusCm <= 0.0f) return;
+        for (const Part p : { Part::Wings, Part::FlyWing })
+            for (Inst& i : f.list[(int)p])
+            {
+                const float d = m::max(m::distance(i.pos - i.fwd * (0.5f * i.scale.z), cam), 0.1f);
+                const float blur = blurFar * std::fabs(d - focusCm) / d;
+                i.data.y = m::max(i.data.y, 0.8f * m::saturate((blur - 0.002f) / 0.013f)); // ab rund 4 Bildpunkten in Full HD
+            }
     }
 
     void ShareBrood(const PoseFrame& f, AntSim::SimWorld& w)

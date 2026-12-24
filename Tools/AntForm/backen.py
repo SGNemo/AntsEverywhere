@@ -7,7 +7,9 @@
 Schreibt Private/Ants/Core/AntFormen.inl (Formen als Text, gelesen von AntMeshKit.cpp). Je Teil eine nahe Form (0) und eine
 grobe (1) für die ganze Ameise in mittlerer Entfernung. Achsen: x Seite, y oben, z vorne, cm bei Größe 1. Stab-Teile (Beine, Fühler,
 Kiefer) werden auf Länge 1 entlang +z gebracht, ihre Dicke passt zu den Stabdicken in AntPose (AP_Rod).
-Maske: R Gelenkhaut/Plattenrand, G Auge, B Haar, A Beine/Fühler/Kiefer.
+Maske: R Gelenkhaut/Plattenrand (an Stab-Teilen: Helligkeit, 0 schwarzbraune Mitte … 1 gelbbraunes Gelenk), G Auge, B Haar,
+A Beine/Fühler/Kiefer. KopfA, BrustA, Kiefer und die Stab-Teile kommen aus Tools/IntroLab/kino/nah.py (Steam-Bilder), der Rest aus
+ameise.py; einfach alle npz in einen Ordner legen, bei gleichem Namen gilt die neueste.
 """
 import base64
 import glob
@@ -35,8 +37,8 @@ TEILE = {
     "Tibia":         ("Schiene", 280, 30, 9.5, D * .82 / .011, 22, 44),
     "Tarsus":        ("Fuss", 380, 30, 13.0, D * .62 / .011, 18, 24),
     "Scape":         ("Schaft", 220, 30, 11.0, D * .60 / .010, 8, 40),
-    "Funiculus":     ("Geissel", 900, 40, 11.0, D * .72 / .011, 0, 100),
-    "Mandible":      ("Kiefer", 360, 24, None, None, 24, 0),
+    "Funiculus":     ("Geissel", 1150, 40, 11.0, D * .72 / .011, 0, 100),
+    "Mandible":      ("Kiefer", 640, 24, None, None, 24, 0),
 }
 
 
@@ -86,6 +88,24 @@ def vereinfachen(q, zahl):
     return w, nn, g, c[j].astype(np.float64)
 
 
+def furchen_fuellen(v, anteil=.94):
+    """Geißel: Glieder sitzen dicht aneinander. Tiefe Furchen sehen mit wenig Dreiecken wie eine Perlenkette aus, darum flacher machen."""
+    b = np.linspace(v[:, 2].min(), v[:, 2].max(), 221); m = (b[1:] + b[:-1]) / 2
+    k = np.clip(np.digitize(v[:, 2], b) - 1, 0, 219); da = np.unique(k)
+    mitte = np.stack([np.interp(m, m[da], [(v[k == i, a].min() + v[k == i, a].max()) / 2 for i in da]) for a in (0, 1)], 1)
+    glatt = np.stack([np.convolve(np.pad(mitte[:, a], 12, "edge"), np.ones(25) / 25, "valid") for a in (0, 1)], 1)
+    c = np.stack([np.interp(v[:, 2], m, glatt[:, a]) for a in (0, 1)], 1)
+    r = np.linalg.norm(v[:, :2] - c, axis=1)
+    voll = np.interp(m, m[da], [r[k == i].max() for i in da])
+    huelle = np.array([voll[max(0, i - 12):i + 13].max() for i in range(220)])   # breiteste Stelle der Nachbarschaft (gut ein halbes Glied)
+    huelle = np.convolve(np.pad(huelle, 5, "edge"), np.ones(11) / 11, "valid")
+    ziel = np.interp(v[:, 2], m, huelle) / np.maximum(np.interp(v[:, 2], m, voll), 1e-6)
+    innen = np.clip((v[:, 2] - .4) / .3, 0, 1) * np.clip((10.4 - v[:, 2]) / .3, 0, 1)      # Enden bleiben rund
+    v = v.copy(); v[:, :2] = c + (v[:, :2] - c) * (1 + (np.clip(ziel, 1, 2.5) - 1) * anteil * innen)[:, None]
+    return v
+
+
+SAUM = .034                                         # Breite des hellen Plattenrands (Anteil der Länge)
 KANTEN = [.335, .555, .735, .870]                   # Plattenränder wie hinterleib() im Film
 
 
@@ -95,9 +115,9 @@ def gitter(q, ringe, spalten, nr=520, ns=220):
     V, N, C = (q[k][:nr * ns].reshape(nr, ns, -1).astype(np.float64) for k in "vnc")
     A = np.arange(spalten) * (ns / spalten); w = A / ns * 2 * np.pi
     kk = [k + .010 * np.cos(2 * w) + .014 * np.minimum(np.sin(w), 0) + .0014 * np.sin(w * 9 + i) - .0008 * np.sin(w * 23) for i, k in enumerate(KANTEN)]
-    rand = [-.016, -.0060, -.0018, -.0004, .0004, .0035, .012] if ringe > 20 else []
+    rand = [-SAUM, -.016, -.0060, -.0018, -.0004, .0004, .0035, .012] if ringe > 20 else []
     basis = .5 - .5 * np.cos(np.pi * np.linspace(.03, .985, ringe))
-    alle = sorted([t for t in basis if not rand or min(abs(t - k) for k in KANTEN) > .020] + [k + r for k in KANTEN for r in rand])
+    alle = sorted([t for t in basis if not rand or not any(-.040 < t - k < .020 for k in KANTEN)] + [k + r for k in KANTEN for r in rand])
     st = np.array([0.0] + KANTEN + [1.0]); ver = np.stack([0 * w] + [a - k for a, k in zip(kk, KANTEN)] + [0 * w])
     T = np.array([t + np.array([np.interp(t, st, ver[:, j]) for j in range(spalten)]) for t in alle])
     I = np.arccos(1 - 2 * np.clip(T, 0, 1)) / np.pi * (nr - 1)
@@ -109,6 +129,9 @@ def gitter(q, ringe, spalten, nr=520, ns=220):
         b_ = X[i0, (j0 + 1) % ns] * (1 - fr) + X[i0 + 1, (j0 + 1) % ns] * fr
         return (a * (1 - fj) + b_ * fj).reshape(-1, X.shape[-1])
     v, n, c = lies(V), norm(lies(N)), lies(C)
+    if rand:                                        # heller, dünner Hinterrand jeder Platte: läuft weich aus, statt nur ein Strich zu sein
+        saum = np.array([max([0.0] + [1 - (k - t) / SAUM for k in KANTEN if -1e-9 < k - t < SAUM]) for t in alle])
+        c[:, 0] = np.maximum(c[:, 0], np.repeat(saum, spalten))
     a, b = len(alle), spalten
     x, y = np.meshgrid(np.arange(a - 1), np.arange(b), indexing="ij")
     p, z = (x * b + y).ravel(), (x * b + (y + 1) % b).ravel()
@@ -124,12 +147,12 @@ def stange(q, ringe, seiten, lang):
     """grober Stab: Röhre um die Mittellinie des Film-Teils"""
     v, c = q["v"].astype(np.float64), q["c"].astype(np.float64)
     z = np.linspace(0, lang, ringe); h = lang / (ringe - 1) * .5
-    mitte, rad = np.zeros((ringe, 2)), np.zeros(ringe)
+    mitte, rad, hell = np.zeros((ringe, 2)), np.zeros(ringe), np.zeros(ringe)
     for i, x in enumerate(z):
         m = np.abs(v[:, 2] - x) < max(h * .35, lang * .02)
         p = v[m][:, :2] if m.any() else np.zeros((1, 2))
         lo, hi = np.percentile(p, 5, axis=0), np.percentile(p, 95, axis=0)
-        mitte[i] = (lo + hi) / 2; rad[i] = max((hi - lo).mean() / 2, .12)
+        mitte[i] = (lo + hi) / 2; rad[i] = max((hi - lo).mean() / 2, .12); hell[i] = c[m][:, 0].mean() if m.any() else 0
     a = np.arange(seiten) * 2 * np.pi / seiten; k = np.stack([np.cos(a), np.sin(a)], 1)
     P = np.concatenate([(mitte[:, None] + rad[:, None, None] * k).reshape(-1, 2), np.repeat(z, seiten)[:, None]], 1)
     n = np.tile(np.concatenate([k, 0 * k[:, :1]], 1), (ringe, 1))
@@ -138,7 +161,8 @@ def stange(q, ringe, seiten, lang):
         for j in range(seiten):
             l = (j + 1) % seiten; o = i * seiten
             f += [(o + j, o + l, o + seiten + l), (o + j, o + seiten + l, o + seiten + j)]
-    return P, n, np.array(f), np.tile([0, 0, 0, 1.0], (len(P), 1))
+    C = np.zeros((len(P), 4)); C[:, 0], C[:, 3] = np.repeat(hell, seiten), 1
+    return P, n, np.array(f), C
 
 
 class Form:
@@ -157,8 +181,7 @@ def haare(form, q, borstenzahl, flaum, stab, saat):
     h, w = q["h"].astype(np.float64), q["w"].astype(np.float64)
     if not len(h):
         return
-    grenze = .013 if stab else .0002
-    borste = w[:, 0] > grenze if stab != "kiefer" else np.ones(len(h), bool)
+    borste = w[:, 0] > np.median(w[:, 0]) * 1.15 if stab != "kiefer" else np.ones(len(h), bool)
     HAAR = (0, 0, 1, 0)
     borsten = np.flatnonzero(borste)
     borsten = np.random.default_rng(saat + 100).permutation(borsten)[:borstenzahl]
@@ -200,7 +223,14 @@ def main(ordner):
     for name, (film, nah, grob, lang, dicke, borsten, flaum) in TEILE.items():
         q = dict(np.load(sorted(glob.glob(os.path.join(ordner, film + "_*.npz")))[-1]))
         stab = "kiefer" if film == "Kiefer" else lang is not None
-        if film == "KopfA":                         # Auge füllt den Augenrand
+        if lang is not None:                        # nah.py legt die Helligkeit der Beine in Alpha, im Spiel heißt Alpha "ist Bein"
+            q["c"] = q["c"].copy(); q["c"][:, 0] = np.clip((q["c"][:, 3] - .28) / .72, 0, 1); q["c"][:, 3] = 1
+            if film == "Geissel":
+                q["v"] = furchen_fuellen(q["v"].astype(np.float64))
+                q["c"][:, 0] = q["c"][:, 0].mean() + (q["c"][:, 0] - q["c"][:, 0].mean()) * .25     # Glieder gehen auch farblich ineinander über
+        elif film == "Kiefer":
+            q["c"] = np.tile([.42, 0, 0, 1], (len(q["v"]), 1)) - np.clip(q["v"][:, 2:] - .55, 0, 1) * [.7, 0, 0, 0]   # rotbraun, Zähne dunkler
+        if film == "KopfA" and np.ptp(q["v"][q["c"][:, 1] > .5][:, 2]) < .025:   # altes, kleines Auge: füllt den Augenrand
             q["v"] = q["v"].copy()
             for sd in (-1, 1):
                 m = (q["c"][:, 1] > .5) & (q["v"][:, 0] * sd > 0)

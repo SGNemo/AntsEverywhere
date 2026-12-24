@@ -35,6 +35,7 @@ namespace Intro
 		float size = 1.0f;          // 1 = Arbeiterin (4,3 mm)
 		unsigned char sex = 0;      // 0 Arbeiterin, 1 Königin, 2 Männchen
 		unsigned id = 0;
+		unsigned colony = 0;      // Königin: Startwert der Kolonie (AntLook::colony), damit sie im Glas und im Terrarium gleich aussieht
 		bool air = false;           // fliegt: Beine hängen, Körper frei im Raum
 		float open = 0.0f;          // Flügel: 0 gefaltet auf dem Rücken, 1 seitlich ausgestellt
 		float beat = 0.0f;          // 0..1 Flügelschlag (als Bewegungsunschärfe gezeichnet)
