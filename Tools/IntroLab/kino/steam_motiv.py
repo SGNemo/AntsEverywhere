@@ -126,10 +126,10 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         v = .045 * takt * (1 if (k in (0, 2, 4)) else -1) + r.normal(0, .008)
         q = o + s * sd * (FUSS[p][0] + r.normal(0, .018)) * G + f0 * (FUSS[p][1] + v) * G
         q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
-        if korn and k == 2:                                   # sonst steht dieses Bein genau hinter dem Korn und sieht aus wie dessen Stiel
-            q[0] += .060 * G; q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
+        if saat == 1 and k == 2:                                   # sonst steht dieses Bein genau hinter dem Korn und sieht aus wie dessen Stiel
+            q[0] += (.060 if korn else .078) * G; q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
         if G == 1 and np.hypot(*(q[:2] - o[:2])) < .5 and np.hypot(*o[:2]) < .1:      # Hauptdarstellerin steht mit den Krallen auf Kuppen, nicht dahinter
-            q = obenauf(q[0], q[1], .035) + [0, 0, .006 if p < 2 else -.006]
+            q = obenauf(q[0], q[1], .035) + [0, 0, .0025 if p < 2 else -.006]
         fu.append(q)
     fu = np.array(fu)
     vorn, hint = fu[[0, 3]].mean(0), fu[[2, 5]].mean(0)
@@ -152,13 +152,12 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
     for sd in (-1, 1):                                        # Schaft seitlich nach oben; die Geißel knickt am Ellbogen nach vorn unten, eine tastet höher
         w = fuehler * sd + r.normal(0, .05); hoeh = .62 + .38 * sd
         an = H + (ks * sd * .0165 + ka * .0245 + kf * .0165) * G
-        kn = an + nrm(ks * sd * (.80 + .10 * w) + ka * (.46 + .05 * hoeh) + kf * .44) * .100 * G
-        sp = kn + (nrm(-ks * .74 + ka * .35 + kf * .42) if sd < 0 else nrm(ks * .80 + ka * .30 - kf * .42)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
+        kn = an + nrm(ks * sd * (.70 + .10 * w) + ka * ((.96 if sd < 0 else .66) + .05 * hoeh) + kf * .40) * .100 * G
+        sp = kn + (nrm(-ks * .86 + ka * .06 + kf * .42) if sd < 0 else nrm(ks * .80 - ka * .46 + kf * .20)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
         gel += [an, kn, sp]
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
-    if korn:
-        t["kiefer"] = .42
+    t["kiefer" if korn else "spalt"] = .42 if korn else float(os.environ.get("AE_KIEFER", ".065")) if saat == 1 else 0.      # Spalt: Zähne und Trennfuge lesbar
     for n, l in tier.ameise_teile(t):
         Z.setze(n, l)
     if korn:
@@ -330,7 +329,7 @@ for _n in _leib.node_tree.nodes:
         _n.inputs["Specular IOR Level"].default_value = .11
 # Panzer, Kiefer und Haare kommen aus tier.py, gleich wie im Film
 VORHER = set(sc.collection.objects)
-KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=.030, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
+KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=float(os.environ.get("AE_KORNGROESSE", "0")) or None, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
 HELD = set(sc.collection.objects) - VORHER
 if WAHL != "kopf":
     for i, (ort, kurs, takt) in enumerate((((.86, .34), -112, -1), ((-1.0, .62), -40, 1), ((1.7, .5), 215, 1))):
