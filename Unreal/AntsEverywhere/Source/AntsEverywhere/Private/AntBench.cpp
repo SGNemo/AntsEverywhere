@@ -23,6 +23,12 @@
 
 #include "antsim/Native.h"
 
+#if PLATFORM_WINDOWS
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include "Windows/WindowsHWrapper.h"
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
+
 DEFINE_LOG_CATEGORY_STATIC(LogAntBench, Log, All);
 
 namespace
@@ -91,6 +97,18 @@ namespace
 		if (APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr)
 			return Cast<AAntCameraPawn>(PC->GetPawn());
 		return nullptr;
+	}
+
+	/// Prozessorzeit seit dem Start in 100 ns, über alle Prozessor-Fäden: X = alles, X − Y = belegt, Z = davon dieses Spiel.
+	FVector CpuTimes()
+	{
+#if PLATFORM_WINDOWS
+		auto Num = [](const ::FILETIME& F) { return (double)(((uint64)F.dwHighDateTime << 32) | F.dwLowDateTime); };
+		::FILETIME Idle, Kernel, User, Made, Gone, OwnKernel, OwnUser;
+		if (::GetSystemTimes(&Idle, &Kernel, &User) && ::GetProcessTimes(::GetCurrentProcess(), &Made, &Gone, &OwnKernel, &OwnUser))
+			return FVector(Num(Kernel) + Num(User), Num(Idle), Num(OwnKernel) + Num(OwnUser)); // Kernel enthält Idle
+#endif
+		return FVector::ZeroVector;
 	}
 
 	float Percentile(TArray<float> V, float P)
@@ -185,6 +203,7 @@ void UAntBenchSubsystem::Begin(AAntTerrarium* T)
 	}
 	Rows.Reset();
 	Rows.Reserve(20000);
+	CpuLoad.Init(FVector2f(-1.f, -1.f), PhaseCount(bLevels));
 	Phase = 0;
 	PhaseTime = 0.f;
 	ApplyPhase(T, 0);
@@ -193,6 +212,7 @@ void UAntBenchSubsystem::Begin(AAntTerrarium* T)
 void UAntBenchSubsystem::ApplyPhase(AAntTerrarium* T, int32 P)
 {
 	const FPhaseDef& D = PhaseAt(bLevels, P);
+	CpuAtPhase = CpuTimes();
 	T->TimeScale = D.Speed;
 	T->bXRay = D.bXRay;
 	T->SimThreads = D.Threads;
@@ -271,6 +291,10 @@ void UAntBenchSubsystem::Tick(float DeltaTime)
 
 	if (PhaseTime >= D.Seconds)
 	{
+		// Wie viel Prozessor nahm das Spiel, wie viel nahmen andere Programme? Ohne das sieht Fremdlast wie ein Fehler im Spiel aus
+		const FVector Used = CpuTimes() - CpuAtPhase;
+		if (Used.X > 0.0 && CpuLoad.IsValidIndex(Phase))
+			CpuLoad[Phase] = FVector2f((float)(100.0 * Used.Z / Used.X), (float)FMath::Max(0.0, 100.0 * (Used.X - Used.Y - Used.Z) / Used.X));
 		Phase++;
 		PhaseTime = 0.f;
 		if (Phase >= PhaseCount(bLevels)) { Finish(T); return; }
@@ -308,8 +332,12 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 	const TCHAR* LevelText = bLevels ? TEXT("alle vier") : (Settings ? UAntUserSettings::LevelName(Settings->Preset()) : TEXT("unbekannt"));
 	Md += FString::Printf(TEXT("Bild %.0f × %.0f, Grafikstufe: %s, Prozessor-Threads: %d\n\n"), View.X, View.Y,
 		LevelText, FPlatformMisc::NumberOfCoresIncludingHyperthreads());
-	Md += TEXT("| Abschnitt | Bilder | FPS | Bild ms Ø | P95 | P99 | max | >33 ms | >50 ms | Spiel ms | Render ms | GPU ms | Sim ms | Warten ms | Tempo Ø | Sand hochladen ms Ø/max | Sand bauen ms (Hintergrund) | Körper ms (Hintergrund) | Ameisen ms (Spiel-Thread) | nah/mittel/fern |\n");
-	Md += TEXT("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+	float Foreign = 0.f;
+	for (const FVector2f& L : CpuLoad) Foreign = FMath::Max(Foreign, L.Y);
+	if (Foreign > 15.f)
+		Md += FString::Printf(TEXT("**ACHTUNG: Andere Programme belegten bis zu %.0f %% des Prozessors (letzte Spalte). Diese Zahlen taugen nicht zum Vergleich.**\n\n"), Foreign);
+	Md += TEXT("| Abschnitt | Bilder | FPS | Bild ms Ø | P95 | P99 | max | >33 ms | >50 ms | Spiel ms | Render ms | GPU ms | Sim ms | Warten ms | Tempo Ø | Sand hochladen ms Ø/max | Sand bauen ms (Hintergrund) | Körper ms (Hintergrund) | Ameisen ms (Spiel-Thread) | nah/mittel/fern | Prozessor % Spiel / andere |\n");
+	Md += TEXT("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
 	for (int32 p = 0; p < PhaseCount(bLevels); p++)
 	{
 		TArray<float> Frame;
@@ -328,9 +356,9 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 		if (N == 0) continue;
 		double Sum = 0; float Mx = 0.f;
 		for (float F : Frame) { Sum += F; Mx = FMath::Max(Mx, F); }
-		Md += FString::Printf(TEXT("| %s | %d | %.0f | %.1f | %.1f | %.1f | %.0f | %d | %d | %.1f | %.1f | %.1f | %.1f | %.1f | %.0fx | %.1f / %.0f | %.1f | %.1f | %.1f | %.0f/%.0f/%.0f |\n"),
+		Md += FString::Printf(TEXT("| %s | %d | %.0f | %.1f | %.1f | %.1f | %.0f | %d | %d | %.1f | %.1f | %.1f | %.1f | %.1f | %.0fx | %.1f / %.0f | %.1f | %.1f | %.1f | %.0f/%.0f/%.0f | %.0f / %.0f |\n"),
 			PhaseAt(bLevels, p).Name, N, 1000.0 / (Sum / N), Sum / N, Percentile(Frame, 0.95f), Percentile(Frame, 0.99f), Mx, Over33, Over50,
-			G / N, Rn / N, Gpu / N, Sm / N, Wt / N, Sp / N, Rm / N, RmMax, Mb / N, Bo / N, Am / N, Nn / N, Mm / N, Ff / N);
+			G / N, Rn / N, Gpu / N, Sm / N, Wt / N, Sp / N, Rm / N, RmMax, Mb / N, Bo / N, Am / N, Nn / N, Mm / N, Ff / N, CpuLoad[p].X, CpuLoad[p].Y);
 	}
 
 	// --- teuerste Simulations-Jobs während der Strecke
