@@ -223,18 +223,18 @@ namespace Deko
 		auto Tuft = [](float cx, float cz) { return m::saturate(0.5f + 0.9f * AntSim::noise::cnoise(float2(cx * 0.16f + 71.0f, cz * 0.16f + 23.0f))); };
 		// Kuppen und Senken im Polster: Höhe und Farbe wechseln weich über 2–4 cm, wie bei gewachsenem Moos
 		auto Hummock = [](float cx, float cz) { return 0.5f + 0.5f * AntSim::noise::cnoise(float2(cx * 0.075f + 11.0f, cz * 0.075f + 5.0f)); };
-		const float Step = 2.7f;
+		const float Step = 2.4f;
 		for (float cz = 1.5f; cz < D; cz += Step)
 			for (float cx = 1.5f; cx < W; cx += Step)
 			{
 				const float fx = (cx + rng.Range(-1.6f, 1.6f)) / W, fz = (cz + rng.Range(-1.6f, 1.6f)) / D;
 				const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
 				const float f = MossAt(fx, fz);
-				const float s = (0.24f + 0.40f * f) * (0.75f + 0.4f * r2) * (0.75f + 0.6f * Hummock(cx, cz)) * (0.62f + 0.68f * Tuft(cx, cz));
+				const float s = (0.28f + 0.44f * f) * (0.75f + 0.4f * r2) * (0.75f + 0.6f * Hummock(cx, cz)) * (0.62f + 0.68f * Tuft(cx, cz));
 				// am Glas nur die Triebspitzen: die drückt das Material an die Scheibe (M_Deko_polster)
 				const float2 a0 = gr.At(fx, fz), at = gr.Keep(a0.x, a0.y, 5.0f * s);
 				const float x = at.x, z = at.y;
-				if (f < 0.04f + 0.55f * r1 * r1 || NestDist(x, z) < 24.0f) continue;
+				if (f < 0.03f + 0.40f * r1 * r1 || NestDist(x, z) < 24.0f) continue;
 				if (!gr.Free(x, z, 1.2f)) continue;
 				if (m::length(float2(x - Stem.pos.x, z - Stem.pos.z)) < 5.0f) continue;
 				out.push_back(Place(gr, MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, m::saturate(0.42f + 0.65f * AntSim::noise::cnoise(float2(x * 0.06f, z * 0.06f + 40.0f)) + 0.5f * (r2 - 0.5f)), 0.45f * s, 0.8f, 0.02f));

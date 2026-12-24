@@ -290,8 +290,10 @@ float quer = abs(UV.x - 0.5);
 float nah = saturate(1.35 - 280.0 * kPixel);       // Rippe und Zellreihen erst zeigen, wo sie größer als ein Bildpunkt sind
 c *= 1.0 + 0.25 * nah * saturate(1.0 - 9.0 * quer);
 c *= 1.0 + 0.16 * nah * (w.R(float3(UV.x * 16.0, UV.y * 34.0, Ecke.g * 90.0)) - 0.5) * 2.0;
-float licht = lerp(0.10, 1.0, Ecke.r);
-AO = lerp(0.2, 1.0, Ecke.r);
+// Aus der Ferne mittelt sich die Tiefe zwischen den Blättchen zu einem fast schwarzen Fleck: dort heller, nah bleibt es wie es ist
+float fern = smoothstep(0.006, 0.024, kPixel);
+float licht = lerp(lerp(0.10, 0.45, fern), 1.0, Ecke.r) * (1.0 + 0.30 * fern);
+AO = lerp(lerp(0.2, 0.6, fern), 1.0, Ecke.r);
 Rough = lerp(0.50, 0.68, w.R(float3(UV * 5.0, Ecke.g * 50.0))) + 0.15 * Ecke.b;
 Durch = c * float3(0.75, 0.80, 0.28) * licht * (1.0 - 0.7 * Ecke.b);
 return c * licht;
