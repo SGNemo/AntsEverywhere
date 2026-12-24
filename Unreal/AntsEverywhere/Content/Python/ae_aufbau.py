@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 79  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 80  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -526,13 +526,19 @@ def glow_material():
 PANE_HLSL = r"""
 // Glasscheibe: klar von vorn, streifend spiegelt sie das Zimmer. N = Normale, V = Richtung zur Kamera, D = Abstand (cm),
 // Bild = Zimmer in Spiegelrichtung, Raum = seine Helligkeit (folgt der Tageszeit), Spiegel = Stärke der Spiegelung.
+// R = Spiegelrichtung, Fenster = Helligkeit des Zimmerfensters, aus dem die Sonne kommt (rechts vorn, 0 = aus).
 float nv = saturate(abs(dot(normalize(N), normalize(V))));
 float q = 1.0 - nv;
 float f = min(0.08 + 0.92 * q * q * q * q * q, 0.45);   // vorderer und hinterer Übergang zusammen
 float nah = saturate((D - 1.0) / 7.0);                  // nah an der Kamera verschwindet die Scheibe, wie direkt am Glas
 Opac = nah * (0.015 + 0.10 * q * q * q);
 float3 bild = min(Bild, float3(3.0, 3.0, 3.0));         // helle Fenster und Lampen blenden nicht
-return (bild * f * Spiegel + float3(0.10, 0.22, 0.18) * Opac) * Raum * nah;
+// Fenster mit Sprossen: im Zimmerfoto liegt dort nur eine graue Wand. Weiche Ränder, bei streifendem Blick gedeckelt.
+float2 w = float2(atan2(R.y, -R.x), asin(clamp(R.z, -1.0, 1.0))) * 57.2958 - float2(12.0, 8.0);  // Grad ab Fenstermitte
+float2 rand = smoothstep(float2(10.0, 21.0), float2(8.0, 19.0), abs(w));
+float2 sprosse = smoothstep(0.4, 1.2, abs(w - float2(0.0, 5.0)));
+float3 scheibe = float3(1.0, 0.93, 0.82) * (Fenster * rand.x * rand.y * sprosse.x * sprosse.y);
+return ((bild * f + scheibe * min(f, 0.14)) * Spiegel + float3(0.10, 0.22, 0.18) * Opac) * Raum * nah;
 """
 
 
@@ -549,7 +555,8 @@ def pane_material(cube):
     ts = expr(m, unreal.MaterialExpressionTextureSample, -900, -300)
     ts.set_editor_property("texture", cube)
     setp(ts, "sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
-    MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionReflectionVectorWS, -1100, -300), "", ts, "UVs")
+    refl = expr(m, unreal.MaterialExpressionReflectionVectorWS, -1100, -300)
+    MEL.connect_material_expressions(refl, "", ts, "UVs")
     raum = scalar_param(m, "Raum", ROOM_BRIGHTNESS, -900, 300)
     setp(raum, "use_custom_primitive_data", True)       # AAntTerrarium::SetRoomLight
     setp(raum, "primitive_data_index", 0)
@@ -561,7 +568,8 @@ def pane_material(cube):
            ("V", expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 100), ""),
            ("D", expr(m, unreal.MaterialExpressionPixelDepth, -900, 200), ""),
            ("Bild", ts, "RGB"), ("Raum", raum, ""),
-           ("Spiegel", scalar_param(m, "Spiegelung", 0.8, -900, 400), ""))
+           ("Spiegel", scalar_param(m, "Spiegelung", 0.8, -900, 400), ""), ("R", refl, ""),
+           ("Fenster", scalar_param(m, "Fenster", 4.5, -900, 500), ""))  # von vorn rund 3,5 % Weiß
     cu.set_editor_property("inputs", [custom_input(n) for n, _, _ in ins])
     cu.set_editor_property("additional_outputs", [custom_output("Opac", unreal.CustomMaterialOutputType.CMOT_FLOAT1)])
     for n, src, out in ins:
@@ -725,10 +733,49 @@ def heatmat_material():
     return finish(m)
 
 
-HOLZ_HLSL = "return lerp(Foto, dot(Foto, float3(0.2126, 0.7152, 0.0722)).xxx, 0.30) * float3(0.70, 0.73, 0.68);"
+HOLZ_HLSL = r"""
+// Tischplatte. Matt geölte Eiche: Das Foto ist unter der Lampe kräftig orange (PC-Runde 14: 147/92/49), darum Farbe
+// zurücknehmen und abdunkeln. Dazu Tiefenunschärfe nur für den Tisch: Was hinter dem Becken liegt, wird weich, und an den
+// hinteren Kanten geht das Holz über die Breite dieser Unschärfe in das Zimmerfoto über. Die Kamera selbst rechnet in der
+// Gesamtansicht keine Unschärfe, darum stand die Kante vorher messerscharf vor dem weichen Zimmer.
+// Mitte/Halb = Lage und halbe Größe der Platte (cm, AAntTerrarium::SetRoomLight), Halb 0 = kein Übergang.
+float3 zumPunkt = P - Kamera;
+float weg = max(length(zumPunkt), 0.1);
+float3 d = zumPunkt / weg;
+float scharf = length(Kamera - float3(MitteX, MitteY, P.z + 10.0));   // scharf gestellt ist auf das Becken
+float breite = 0.04 * saturate(1.0 - scharf / weg);                  // Unschärfe im Bogenmaß
+float weich = 0.0;
+if (HalbX > 0.0 && HalbY > 0.0)
+{
+	for (int i = 0; i < 4; i++)
+	{
+		float2 n = i == 0 ? float2(1.0, 0.0) : i == 1 ? float2(-1.0, 0.0) : i == 2 ? float2(0.0, 1.0) : float2(0.0, -1.0);
+		float halb = i < 2 ? HalbX : HalbY;
+		float2 mitte = float2(MitteX, MitteY);
+		if (halb - dot(Kamera.xy - mitte, n) <= 0.0) continue;       // vordere Kante: dahinter liegt nur Tisch
+		float3 a = zumPunkt + float3(n * (halb - dot(P.xy - mitte, n)), 0.0);
+		float3 e = cross(a, float3(-n.y, n.x, 0.0));                 // Ebene durch Kamera und Kante
+		float winkel = abs(dot(e, d)) / max(length(e), 1e-4);
+		weich = max(weich, 1.0 - smoothstep(0.0, max(breite, 1e-4), winkel));
+	}
+}
+float stufe = log2(max(1.0, breite / 0.001));                        // 0.001 = zwei Bildpunkte
+float2 uv = P.xy / 120.0;                                            // wirkliche Größe des Fotos
+#if PIXELSHADER && !RAYHITGROUPSHADER
+float3 foto = Texture2DSampleBias(Foto, FotoSampler, uv, stufe).rgb;
+#else
+float3 foto = Texture2DSample(Foto, FotoSampler, uv).rgb;
+#endif
+foto = lerp(foto, dot(foto, float3(0.2126, 0.7152, 0.0722)).xxx, 0.30) * float3(0.70, 0.73, 0.68);
+Normale = normalize(lerp(Nor, float3(0.0, 0.0, 1.0), saturate(stufe / 4.0)));
+Leucht = Bild * float3(1.10, 1.0, 0.86) * (Raum * weich);            // wie M_Zimmer
+Rauh = lerp(saturate(Rau * 0.85), 1.0, weich);                       // etwas glatter als im Foto: spiegelt streifend das Zimmer
+Glanz = 0.5 * (1.0 - weich);
+return foto * (1.0 - weich);
+"""
 
 
-def wood_material(tex):
+def wood_material(tex, cube=None):
     m = new_material("M_Holz")
     wp = expr(m, unreal.MaterialExpressionWorldPosition, -900, 0)
     mask = expr(m, unreal.MaterialExpressionComponentMask, -750, 0)
@@ -737,33 +784,57 @@ def wood_material(tex):
     mask.set_editor_property("b", False)
     mask.set_editor_property("a", False)
     div = expr(m, unreal.MaterialExpressionDivide, -600, 0)
-    div.set_editor_property("const_b", 120.0)  # wirkliche Größe des Fotos
+    div.set_editor_property("const_b", 120.0)  # wie uv in HOLZ_HLSL
     MEL.connect_material_expressions(wp, "", mask, "")
     MEL.connect_material_expressions(mask, "", div, "A")
     S = unreal.MaterialSamplerType
     outs = []
-    for i, (key, sampler) in enumerate((("diff", S.SAMPLERTYPE_COLOR), ("nor", S.SAMPLERTYPE_NORMAL), ("arm", S.SAMPLERTYPE_MASKS))):
-        ts = expr(m, unreal.MaterialExpressionTextureSample, -400, i * 250)
+    for i, (key, sampler) in enumerate((("nor", S.SAMPLERTYPE_NORMAL), ("arm", S.SAMPLERTYPE_MASKS))):
+        ts = expr(m, unreal.MaterialExpressionTextureSample, -400, 250 + i * 250)
         ts.set_editor_property("texture", tex[key])
         ts.set_editor_property("sampler_type", sampler)
         MEL.connect_material_expressions(div, "", ts, "UVs")
         outs.append(ts)
-    # Matt geölte Eiche: Das Foto ist unter der Lampe kräftig orange (PC-Runde 14: 147/92/49), darum Farbe zurücknehmen und abdunkeln.
-    ton = expr(m, unreal.MaterialExpressionCustom, -150, 0)
-    ton.set_editor_property("code", HOLZ_HLSL)
-    ton.set_editor_property("description", "Eiche entsättigt")
-    ton.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    ton.set_editor_property("inputs", [custom_input("Foto")])
-    if not MEL.connect_material_expressions(outs[0], "RGB", ton, "Foto"):
-        warn("Holz: Eingang Foto nicht verbunden")
-    MEL.connect_material_property(ton, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    MEL.connect_material_property(outs[1], "RGB", unreal.MaterialProperty.MP_NORMAL)
-    MEL.connect_material_property(outs[2], "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    # Rauheit aus dem Foto, etwas glatter: Tischplatte spiegelt streifend das Zimmer
-    glatt = expr(m, unreal.MaterialExpressionMultiply, -150, 600)
-    glatt.set_editor_property("const_b", 0.85)
-    MEL.connect_material_expressions(outs[2], "G", glatt, "A")
-    MEL.connect_material_property(glatt, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    def vom_spiel(name, index, y):  # Werte aus AAntTerrarium::SetRoomLight
+        p = scalar_param(m, name, 0.0, -400, y)
+        setp(p, "use_custom_primitive_data", True)
+        setp(p, "primitive_data_index", index)
+        return p
+
+    cu = expr(m, unreal.MaterialExpressionCustom, 0, 0)
+    cu.set_editor_property("code", HOLZ_HLSL)
+    cu.set_editor_property("description", "Tischplatte mit weicher Hinterkante")
+    F1, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
+    cu.set_editor_property("output_type", F3)
+    ins = [("P", wp, ""), ("Kamera", expr(m, unreal.MaterialExpressionCameraPositionWS, -900, 200), ""),
+           ("Foto", tex_object(m, tex["diff"], S.SAMPLERTYPE_COLOR, -400, 0, "Foto"), ""),
+           ("Nor", outs[0], "RGB"), ("Rau", outs[1], "G"),
+           ("Raum", vom_spiel("Raum", 0, 800), ""), ("MitteX", vom_spiel("MitteX", 1, 880), ""),
+           ("MitteY", vom_spiel("MitteY", 2, 960), ""), ("HalbX", vom_spiel("HalbX", 3, 1040), ""),
+           ("HalbY", vom_spiel("HalbY", 4, 1120), "")]
+    if cube is not None:
+        neg = expr(m, unreal.MaterialExpressionMultiply, -650, 1250)
+        neg.set_editor_property("const_b", -1.0)
+        MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionCameraVectorWS, -800, 1250), "", neg, "A")
+        bild = expr(m, unreal.MaterialExpressionTextureSample, -400, 1250)
+        bild.set_editor_property("texture", cube)
+        setp(bild, "sampler_type", S.SAMPLERTYPE_LINEAR_COLOR)
+        MEL.connect_material_expressions(neg, "", bild, "UVs")
+        ins.append(("Bild", bild, "RGB"))
+    else:
+        ins.append(("Bild", const3(m, (0.0, 0.0, 0.0), -400, 1250), ""))
+    cu.set_editor_property("inputs", [custom_input(n) for n, _, _ in ins])
+    cu.set_editor_property("additional_outputs", [custom_output("Normale", F3), custom_output("Leucht", F3),
+                                                  custom_output("Rauh", F1), custom_output("Glanz", F1)])
+    for n, src, out in ins:
+        if not MEL.connect_material_expressions(src, out, cu, n):
+            warn("Holz: Eingang %s nicht verbunden" % n)
+    P = unreal.MaterialProperty
+    for out, ziel in (("", P.MP_BASE_COLOR), ("Normale", P.MP_NORMAL), ("Leucht", P.MP_EMISSIVE_COLOR),
+                      ("Rauh", P.MP_ROUGHNESS), ("Glanz", P.MP_SPECULAR)):
+        MEL.connect_material_property(cu, out, ziel)
+    MEL.connect_material_property(outs[1], "R", P.MP_AMBIENT_OCCLUSION)
     return finish(m)
 
 
@@ -867,7 +938,7 @@ def build():
     else:
         glass_material()
     glass_material("M_GlasRund", curved=True)
-    wood_material(tex)
+    wood_material(tex, hdri)
     # Farben wie im Unity-Prototyp/Bildtest (linear)
     simple_material("M_Ameise", (0.0039, 0.0035, 0.0031), 0.35, 0.5)
     simple_material("M_Jungtier", (0.147, 0.089, 0.055), 0.45, 0.5)
@@ -971,10 +1042,15 @@ def build():
     # Nacht und Rotlicht gleichen die Stärke aus (AntHabitatComponent).
     sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.45, -0.60, -0.66)), "Licht_Fenster")
     lc = sun.light_component
-    setp(lc, "intensity", 4.0)
-    setp(lc, "light_source_angle", 5.0)  # etwas weicher als die echte Sonne (0,5 Grad)
+    # VERSION 80: Sonne stärker, Lampen schwächer (vorher 4,0 / 5,6 / 2,2): die Richtung wird klarer, die Helligkeit bleibt
+    setp(lc, "intensity", 5.5)
+    setp(lc, "light_source_angle", 3.0)  # etwas weicher als die echte Sonne (0,5 Grad)
     setp(lc, "light_color", unreal.Color(r=255, g=229, b=196, a=255))  # etwa so warm wie die Lampe: dann bekommen Schatten keine eigene Farbe
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
+    # Kurze Schatten aus dem fertigen Bild (8 mm): Halme, Steinchen und Füße stehen sonst ohne Schatten auf der Erde.
+    # Gilt nur für die Sonne: Die Lampen rechnet MegaLights, dort fehlt das Gras in der Strahlen-Szene (ant.gras.strahlen 0).
+    setp(lc, "contact_shadow_length", 0.8)
+    setp(lc, "contact_shadow_length_in_ws", True)
     try:
         setp(lc, "atmosphere_sun_light", hdri is None)
     except Exception:  # noqa: BLE001
@@ -988,7 +1064,7 @@ def build():
     pc = lamp.light_component
     setp(pc, "intensity_units", unreal.LightUnits.CANDELAS)
     dist_m = math.dist((lamp_pos.x, lamp_pos.y, lamp_pos.z), (lamp_target.x, lamp_target.y, lamp_target.z)) / 100.0
-    setp(pc, "intensity", 5.6 * dist_m * dist_m)  # ~5,6 lx auf der Scheibe: mit der Sonne so hell wie vorher
+    setp(pc, "intensity", 4.5 * dist_m * dist_m)  # ~4,5 lx auf der Scheibe: mit der Sonne so hell wie vorher
     setp(pc, "outer_cone_angle", 38.0)
     setp(pc, "inner_cone_angle", 20.0)
     setp(pc, "source_radius", 3.5)  # Schreibtischlampe mit 7 cm Öffnung
@@ -1011,7 +1087,7 @@ def build():
     bc = back.light_component
     setp(bc, "intensity_units", unreal.LightUnits.CANDELAS)
     back_m = math.dist((back_pos.x, back_pos.y, back_pos.z), (back_target.x, back_target.y, back_target.z)) / 100.0
-    setp(bc, "intensity", 2.2 * back_m * back_m)  # ~2,2 lx: weniger als die Hälfte der Hauptlampe
+    setp(bc, "intensity", 1.6 * back_m * back_m)  # ~1,6 lx: weniger als die Hälfte der Hauptlampe
     setp(bc, "outer_cone_angle", 40.0)
     setp(bc, "inner_cone_angle", 22.0)
     setp(bc, "source_radius", 8.0)  # große, weiche Fläche

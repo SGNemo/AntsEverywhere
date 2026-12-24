@@ -551,6 +551,15 @@ void AAntTerrarium::SetRoomLight(float Brightness)
 {
 	RoomLight = Brightness;
 	for (UPrimitiveComponent* C : GlassPanes) if (C) C->SetCustomPrimitiveDataFloat(0, RoomLight * Mirror * 0.6f); // 0,6: das Zimmer ist seit VERSION 67 heller, die Scheiben sollen nicht mehr blenden
+	if (!Table) return;
+	// Der Tisch blendet an den hinteren Kanten weich ins Zimmerfoto über (M_Holz): Helligkeit, Mitte und halbe Größe
+	const FBox Bounds = Table->CalcBounds(Table->GetComponentTransform()).GetBox();
+	const FVector Mid = Bounds.GetCenter(), Half = Bounds.GetExtent();
+	Table->SetCustomPrimitiveDataFloat(0, RoomLight);
+	Table->SetCustomPrimitiveDataFloat(1, (float)Mid.X);
+	Table->SetCustomPrimitiveDataFloat(2, (float)Mid.Y);
+	Table->SetCustomPrimitiveDataFloat(3, (float)Half.X);
+	Table->SetCustomPrimitiveDataFloat(4, (float)Half.Y);
 }
 
 void AAntTerrarium::BuildStaticParts()
