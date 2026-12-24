@@ -1046,7 +1046,7 @@ namespace AntVis
             for (int sg = 0; sg < segs; sg++)
             {
                 float a = 2.0f * MK_Pi * sg / segs;
-                float wob = 0.86f + 0.10f * std::sin(2.0f * a + 1.3f) + 0.06f * std::cos(3.0f * a + 0.4f) + 0.03f * MK_Hash01(31, (uint32_t)sg);
+                float wob = 0.78f + 0.07f * std::sin(2.0f * a + 1.3f) + 0.10f * std::cos(3.0f * a + 0.4f) + 0.07f * std::sin(5.0f * a + 2.1f) + 0.08f * MK_Hash01(31, (uint32_t)sg);
                 float rr = t * wob;
                 float y = 0.08f * (1.0f - t * t);
                 cur.push_back(md.Add(float3(rr * std::sin(a), y, rr * std::cos(a)), float2(0.5f + 0.5f * rr * std::sin(a), 0.5f + 0.5f * rr * std::cos(a)), MK_Mask(1.0f - t * 0.6f, 0, 0, 0)));
