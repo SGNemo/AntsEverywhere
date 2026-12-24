@@ -129,7 +129,7 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         if korn and k == 2:                                   # sonst steht dieses Bein genau hinter dem Korn und sieht aus wie dessen Stiel
             q[0] += .060 * G; q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
         if G == 1 and np.hypot(*(q[:2] - o[:2])) < .5 and np.hypot(*o[:2]) < .1:      # Hauptdarstellerin steht mit den Krallen auf Kuppen, nicht dahinter
-            q = obenauf(q[0], q[1], .035) + [0, 0, .002]
+            q = obenauf(q[0], q[1], .035) + [0, 0, .002 if p < 2 else -.008]
         fu.append(q)
     fu = np.array(fu)
     vorn, hint = fu[[0, 3]].mean(0), fu[[2, 5]].mean(0)
@@ -158,12 +158,12 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
     if korn:
-        t["kiefer"] = .44
+        t["kiefer"] = .42
     for n, l in tier.ameise_teile(t):
         Z.setze(n, l)
     if korn:
         ko = korn_form(int(os.environ.get("AE_KORN", "5")), True, 1.0, fein=6, mat=korn_mat("getragen", farben=[(.86, .70, .50), (.92, .80, .62)], rau=.28, glas=.85))
-        ko.location = H + (kf * (.0705 + korn * .12) - ka * .0125) * G
+        ko.location = H + (kf * (.0635 + korn * .12) - ka * .0145) * G
         ko.scale = [korn * G] * 3; ko.rotation_euler = (.4, .9, 2.1)
     return H
 
@@ -213,7 +213,7 @@ def licht():
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
     for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), 15000, .90, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-1.8, -5, .9), 110, (3, 2), (1, .86, .70), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
+                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-1.6, -5, 1.0), 100, (1.1, .5), (1, .86, .70), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
         else:                                                 # enger Lichtkegel: der Hintergrund bleibt dunkel, dort steht der Schriftzug
@@ -238,6 +238,8 @@ def gruen():
 
 #            Kamera-Ort            Blickpunkt           Bildbreite in Grad
 KAMERA = {"auge": ((.22, -1.35, .80), (.075, -.10, .715), 8),
+          "auge2": ((.30, -1.35, .76), (.074, -.041, .739), 4),
+          "mund": ((.30, -1.35, .76), (.046, -.047, .668), 5),
           "kopf": ((.30, -1.35, .76), (.03, -.05, .700), 19),
           "breit": ((.30, -1.35, .76), (.030, -.05, .728), 21.5),
           "sehrbreit": ((.30, -1.35, .76), (.130, -.05, .705), 36),
@@ -297,7 +299,7 @@ def blickbild(px=2600):
     return P
 
 
-def bestaeuben(oben=60000, blick=600000):
+def bestaeuben(oben=60000, blick=950000):
     """feiner Sand auf Krumen und Klumpen: verbackene Erde besteht außen aus lauter winzigen, zum Teil glitzernden Körnchen"""
     global OBEN
     r = np.random.default_rng(77); P = OBEN = hoehenbild(); z = P[..., 2]; stei = np.hypot(np.gradient(z, axis=0), np.gradient(z, axis=1)) / (2.4 / 2400)
@@ -305,7 +307,7 @@ def bestaeuben(oben=60000, blick=600000):
     Q = blickbild().astype(float); nq = np.cross(np.gradient(Q, axis=0), np.gradient(Q, axis=1)).reshape(-1, 3); fl = np.linalg.norm(nq, axis=1); q = Q.reshape(-1, 3); nq = nrm(nq + 1e-15); nq = nq * np.sign(((np.array(KAMERA[WAHL][0]) - q) * nq).sum(1))[:, None]
     ab = np.linalg.norm(q - KAMERA[WAHL][0], axis=1); ok = (np.abs(q).sum(1) > 0) & (ab < 3.2) & (q[:, 1] < 2.0) & (fl < 4e-5); q, fl = q[ok], np.minimum(fl[ok], 8e-6)
     w_ = r.choice(len(q), min(blick, len(q)), replace=False, p=fl / fl.sum()); q = q[w_]; nn = np.concatenate([np.tile([0., 0., 1.], (len(p), 1)), nq[ok][w_]]); p = np.concatenate([p, q]); p += r.normal(0, .0006, p.shape)
-    kl = r.choice(4, len(p), p=[.68, .27, .046, .004]); lo, hi = np.array([.0014, .0034, .0070, .0150]), np.array([.0032, .0062, .0110, .0220])      # vier Größenklassen: Staub, Feinsand, Sand, Steinchen
+    kl = r.choice(4, len(p), p=[.835, .152, .0122, .0008]); lo, hi = np.array([.0014, .0034, .0070, .0150]), np.array([.0032, .0062, .0110, .0220])      # vier Größenklassen: Staub, Feinsand, Sand, Steinchen
     g_ = r.uniform(lo[kl], hi[kl]); p += nn * (.30 * g_)[:, None]; wahl = r.choice(9, len(p), p=[.16] * 3 + [.08] * 3 + [.28 / 3] * 3)
     for i in range(9):
         name, kw = (("quarz", {}), ("ocker", SAND[1][1]), ("dunkel", SAND[2][1]))[i // 3]; j = wahl == i
@@ -328,7 +330,7 @@ for _n in _leib.node_tree.nodes:
         _n.inputs["Specular IOR Level"].default_value = .11
 # Panzer, Kiefer und Haare kommen aus tier.py, gleich wie im Film
 VORHER = set(sc.collection.objects)
-KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=.031, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
+KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=.030, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
 HELD = set(sc.collection.objects) - VORHER
 if WAHL != "kopf":
     for i, (ort, kurs, takt) in enumerate((((.86, .34), -112, -1), ((-1.0, .62), -40, 1), ((1.7, .5), 215, 1))):

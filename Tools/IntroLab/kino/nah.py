@@ -9,7 +9,7 @@ import ameise as A
 from ameise import BEIN, AUGE, BODY, caps, ell, g, prof, rotz, roty, smax, smin, step
 
 M = 1.05                                                       # Größe des Kopfes wie in ameise.kopf("a")
-AUGE_M, AUGE_R = np.array([.0322, .0128, -.0030]), np.array([.0062, .0118, .0162])
+AUGE_M, AUGE_R = np.array([.0299, .0107, -.0030]), np.array([.0094, .0116, .0160])         # Kuppel, die Mitte sitzt tief im Kopf: sonst sieht man die scharfe Kante der Linse
 
 
 def auge_dreh(sd):
@@ -45,10 +45,10 @@ def kopf():
         # Clypeus: sanft gewölbtes Schild, feine Naht, Vorderrand als dünne Lippe über den Kiefern
         cl = z - (.0205 + .42 * np.maximum(ax - .004, 0)); rand = .0200 + .10 * (.045 - z)
         innen = step(-.005, .015, cl) * step(rand + .003, rand - .003, ax)
-        d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00045 * g(ax, .0016)) + oben * .00050 * g(cl, .0008) * step(rand + .003, rand - .002, ax)
+        d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00045 * g(ax, .0016)) + oben * .00034 * g(cl, .0011) * step(rand + .003, rand - .002, ax)
         # Stirnleisten und Fühlergruben, dicht beieinander wie bei Lasius
-        d = d - oben * .0009 * g(ax - .0125 - .10 * (.020 - z) + .0012, .0016) * step(.003, .010, z) * step(.0230, .0175, z)
-        d = d + oben * .0022 * g(np.sqrt((ax - .0165) ** 2 + ((z - .0165) / 1.15) ** 2), .0032)
+        d = d - oben * .0008 * g(ax - .0125 - .10 * (.020 - z) + .0012, .0026) * step(.003, .010, z) * step(.0230, .0175, z)
+        d = d + oben * .0030 * g(np.sqrt((ax - .0165) ** 2 + ((z - .0165) / 1.15) ** 2), .0032)
         d = d + oben * .00012 * g(ax, .0006) * step(-.010, .002, z) * step(.018, .012, z)
         # Wangen, Kiefergelenk
         d = smin(d, ell(np.stack([ax, y, z], -1), (.0215, -.001, .0345), (.0085, .0095, .0080)), .007)
@@ -95,7 +95,7 @@ def kiefer():
         x, y, z = P[..., 0], P[..., 1], P[..., 2]
         aussen = .21 - .16 * step(.0, .3, z) * .2 - .74 * np.clip(z - .30, 0, 1) ** 1.9
         k = (z - .42) / .095; phase = np.abs((k % 1) - .5) * 2                    # Zahnspitzen
-        zahn = (.120 + .07 * step(.80, .98, z)) * phase ** .9 * (.72 + .28 * np.sin(np.floor(k) * 2.4 + 1)) * step(.38, .44, z)
+        zahn = (.150 + .07 * step(.80, .98, z)) * phase ** 1.1 * (.72 + .28 * np.sin(np.floor(k) * 2.4 + 1)) * step(.38, .44, z)
         innen = -.09 - .47 * step(.16, .46, z) + .24 * step(.50, 1.05, z); glatt = innen; innen = innen + zahn          # Dicke aus der glatten Kante, sonst laufen die Zähne als Wellen über den ganzen Kiefer
         d = np.maximum(np.maximum(x - aussen, innen - x), np.maximum(-z - .05, z - 1.05))
         mi, ha = (aussen + glatt) / 2, np.maximum((aussen - glatt) / 2, .03)
