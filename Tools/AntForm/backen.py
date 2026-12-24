@@ -225,6 +225,8 @@ def main(ordner):
         stab = "kiefer" if film == "Kiefer" else lang is not None
         if lang is not None:                        # nah.py legt die Helligkeit der Beine in Alpha, im Spiel heißt Alpha "ist Bein"
             q["c"] = q["c"].copy(); q["c"][:, 0] = np.clip((q["c"][:, 3] - .28) / .72, 0, 1); q["c"][:, 3] = 1
+            if film == "Schenkel":                  # der Ansatz an der Hüfte ist dunkel wie sie, nur das Knie ist hell
+                q["c"][:, 0] *= np.clip((q["v"][:, 2] - .5) / 2.0, .12, 1)
             if film == "Geissel":
                 q["v"] = furchen_fuellen(q["v"].astype(np.float64))
                 q["c"][:, 0] = q["c"][:, 0].mean() + (q["c"][:, 0] - q["c"][:, 0].mean()) * .25     # Glieder gehen auch farblich ineinander über
