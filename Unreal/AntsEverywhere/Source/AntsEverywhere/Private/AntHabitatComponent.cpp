@@ -130,9 +130,11 @@ void UAntHabitatComponent::BuildParts()
 	bStonePlate = Slate != nullptr;
 	Plate = AddPart(TEXT("Teller_Eiweiss"), Slate ? Slate : CylMesh.Get(), Slate ? nullptr : DishMat);
 	// Blattlauspflanze: Stängel und Blätter (Blätter nur als Bild; die Läuse zeichnet die Lebewesen-Komponente)
-	UStaticMesh* Nettle = Deko->LoadPart(TEXT("SM_Laeusepflanze")); // ganze Brennnessel, unten gerader Stängel für die Läuse
+	UStaticMesh* Nettle = Deko->LoadPart(TEXT("SM_Laeuseblatt")); // Blätter der Brennnessel mit echter Dicke
+	if (!Nettle) Nettle = Deko->LoadPart(TEXT("SM_Laeusepflanze"));
 	bRealPlant = Nettle != nullptr;
 	PlantStem = AddPart(TEXT("Pflanze_Staengel"), bRealPlant ? Nettle : CylMesh.Get(), bRealPlant ? nullptr : PlantMat);
+	if (bRealPlant) Deko->AddLeaves(PlantStem.Get());                    // Blätter zittern im Luftzug, der Stängel mit den Läusen steht still
 	if (UStaticMesh* Stalk = Deko->LoadPart(TEXT("SM_Laeusestiel"))) PlantStalk = AddPart(TEXT("Pflanze_Stiel"), Stalk, nullptr);
 	if (!bRealPlant) PlantTip = AddPart(TEXT("Pflanze_Spitze"), SphMesh, PlantMat);
 	for (int32 i = 0; i < (bRealPlant ? 0 : 6); i++) PlantLeaves.Add(AddPart(*FString::Printf(TEXT("Pflanze_Blatt%d"), i), SphMesh, PlantMat));
@@ -362,12 +364,17 @@ void UAntHabitatComponent::UpdateFill(const AntSim::SimWorld& W)
 	if (Sugar2.Bottom) Sugar2.Bottom->SetVisibility(bShown && bSugar2);
 	for (UStaticMeshComponent* C : Sugar2.Rim) if (C) C->SetVisibility(bShown && bSugar2);
 
+	// Mit Bach (UAntDekoComponent::PlaceStream) gibt es keine Wasserschale
+	const bool bDish = bShown && !W.Habitat.HasStream();
+	if (Water.Bottom) Water.Bottom->SetVisibility(bDish);
+	for (UStaticMeshComponent* C : Water.Rim) if (C) C->SetVisibility(bDish);
+
 	for (FDish* D : { &Sugar, &Water, &Sugar2 })
 	{
 		if (!D->Liquid) continue;
 		const float Full = FMath::Max(0.02f, D->Depth - 0.05f + (D->bLevel ? 0.f : D->RimUp * 0.5f)); // ab Schalenboden (0,5 mm dick)
 		const float H = FMath::Max(0.01f, Full * D->Fill);
-		D->Liquid->SetVisibility(bShown && D->Fill > 0.005f);
+		D->Liquid->SetVisibility(bShown && D->Fill > 0.005f && !(D == &Water && W.Habitat.HasStream()));
 		if (D->bMirror)
 		{
 			// Spiegel in Höhe des Pegels; die Mulde wird nach unten enger
@@ -453,7 +460,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 		if (!Col) Col = &BaseColor.Add(L, L->GetLightColor());
 		const FLinearColor Want = bRed ? FLinearColor(1.f, 0.08f, 0.03f) : *Col;
 		if (!L->GetLightColor().Equals(Want, 0.01f)) L->SetLightColor(Want);
-		const float Lamp = bDayNight ? (bRed ? 0.7f : Day) : 1.f;
+		const float Lamp = bDayNight ? (bRed ? 0.78f : Day) : 1.f;
 		Apply(L, L->Intensity, Lamp * Xr, [L](float v) { L->SetIntensity(v); });
 	}
 	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
@@ -691,7 +698,7 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 			Act = KA::Insect;
 			Msg = V < 0.f ? AE_STR("Eiweiß weggenommen.", "Protein removed.") : (V >= 2.f ? AE_STR("Kleine Grille hingelegt.", "Small cricket placed.") : V >= 1.f ? AE_STR("Mehlwurm-Stück hingelegt.", "Mealworm piece placed.") : AE_STR("Fruchtfliege hingelegt.", "Fruit fly placed."));
 		}
-		else if (A == TEXT("wasser") || A == TEXT("befeuchten")) { Act = KA::Water; if (A == TEXT("befeuchten")) V = 1.f; Msg = V < 0.f ? AE_STR("Wasserschale geleert.", "Water dish emptied.") : AE_STR("Wasser aufgefüllt, feuchte Seite gegossen.", "Water refilled, moist side watered."); }
+		else if (A == TEXT("wasser") || A == TEXT("befeuchten")) { Act = KA::Water; if (A == TEXT("befeuchten")) V = 1.f; Msg = V < 0.f ? AE_STR("Wasser weggenommen (der Bach fließt immer weiter).", "Water removed (the stream always keeps flowing).") : AE_STR("Wasser aufgefüllt, feuchte Seite gegossen.", "Water refilled, moist side watered."); }
 		else if (A == TEXT("heizen")) { Act = KA::Heat; Msg = V > 0.f ? AE_FMT("Wärmeseite auf %.0f °C.", "Warm side set to %.0f °C.", V) : FString(AE_STR("Lampe heizt nicht mehr.", "The lamp no longer heats.")); }
 		else if (A == TEXT("raum")) { Act = KA::Room; Msg = AE_FMT("Raum am Tag %.0f °C.", "Room set to %.0f °C by day.", V); }
 		else if (A == TEXT("stoeren")) { Act = KA::Disturb; if (V <= 0.f) V = 1.f; Msg = AE_STR("Geklopft: Alarm.", "Knocked: alarm."); }

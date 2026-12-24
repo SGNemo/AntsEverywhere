@@ -1,13 +1,17 @@
 #include "AntDekoComponent.h"
 #include "AntTerrarium.h"
 #include "SimSpace.h"
+#include "Deko/BachForm.h"
 #include "Deko/DekoLayout.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/MeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
 
 #include "antsim/SimWorld.h"
 
@@ -21,6 +25,19 @@ const TCHAR* const UAntDekoComponent::MeshFolder = TEXT("/Game/AntsEverywhere/De
 
 static TAutoConsoleVariable<int32> CVarAntTeppich(TEXT("ant.teppich"), 1,
 	TEXT("Loser Kruemelboden aus echten Formen: 1 = an, 0 = aus (zum Messen der Bildrate)"));
+
+static TAutoConsoleVariable<float> CVarAntWind(TEXT("ant.wind"), 1.f,
+	TEXT("Luftzug fuer Pflanzen und Moos: 0 = aus, 1 = normal, 2 = kraeftig"));
+
+static TAutoConsoleVariable<float> CVarAntGras(TEXT("ant.gras"), 1.f,
+	TEXT("Dichte von Gras und Kraeutern im Biotop: 0 = keine, 1 = normal, 2 = doppelt (wirkt sofort)"));
+
+// Nah am Gras kosten Schatten und Strahlen am meisten (PC-Runde 17: 62 statt 130 FPS). Beide Schalter wirken sofort.
+static TAutoConsoleVariable<int32> CVarAntGrasSchatten(TEXT("ant.gras.schatten"), 2,
+	TEXT("Schatten der Pflanzen: 0 = keine, 1 = bleiben stehen (Schattenkarte wird behalten), 2 = wehen mit"));
+
+static TAutoConsoleVariable<int32> CVarAntGrasStrahlen(TEXT("ant.gras.strahlen"), 0,
+	TEXT("Gras und Kraeuter in der Strahlen-Szene (Lampenschatten, Abprall-Licht): 1 = ja, 0 = nein (nah am Gras 28 % schneller)"));
 
 UAntDekoComponent::UAntDekoComponent()
 {
@@ -72,13 +89,89 @@ FTransform UAntDekoComponent::Place(const FQuat& Rot, const FVector& At, const F
 	return FTransform(Rot * ImportRot, At, S);
 }
 
+void UAntDekoComponent::PlaceStream(const AntSim::SimWorld& W)
+{
+	Deko::Bach B;
+	bStream = Deko::BuildBach(W, B);
+	if (StreamWater) StreamWater->ClearAllMeshSections();
+	auto Show = [&](UStaticMeshComponent* C) { if (C) C->SetVisibility(bStream && bVisibleNow); };
+	Show(StreamRock);
+	Show(StreamFall);
+	if (!bStream) return;
+
+	if (!StreamWater)
+	{
+		StreamWater = NewObject<UProceduralMeshComponent>(GetOwner(), TEXT("Bach_Wasser"), RF_Transient);
+		StreamWater->SetupAttachment(this);
+		StreamWater->SetMobility(EComponentMobility::Movable);
+		StreamWater->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		StreamWater->SetCastShadow(false); // liegt im Bett, darunter ist nichts
+		StreamWater->RegisterComponent();
+	}
+	const int32 n = (int32)B.pos.size();
+	TArray<FVector> V, N;
+	TArray<FVector2D> Tief, Fluss;
+	TArray<int32> Tri;
+	V.Reserve(n); N.Reserve(n); Tief.Reserve(n); Fluss.Reserve(n);
+	for (int32 i = 0; i < n; i++)
+	{
+		V.Add(SimSpace::ToUE(B.pos[i]));
+		N.Add(SimSpace::ToUE(B.normal[i]));
+		Tief.Add(FVector2D(B.tief[i].x, B.tief[i].y));
+		Fluss.Add(FVector2D(B.fluss[i].y, B.fluss[i].x)); // Unreal X = nach hinten (Sim z), Y = nach rechts (Sim x)
+	}
+	// In Unreal zeigt Cross(B - A, C - A) bei sichtbarer Vorderseite gegen die Normale
+	Tri.Reserve((int32)B.tri.size());
+	for (size_t k = 0; k + 2 < B.tri.size(); k += 3)
+	{
+		const int32 a = B.tri[k], b = B.tri[k + 1], c = B.tri[k + 2];
+		const bool bTurn = FVector::CrossProduct(V[b] - V[a], V[c] - V[a]).Z > 0.0;
+		Tri.Add(a); Tri.Add(bTurn ? c : b); Tri.Add(bTurn ? b : c);
+	}
+	static const TArray<FVector2D> NoUv;
+	static const TArray<FLinearColor> NoColors;
+	static const TArray<FProcMeshTangent> NoTangents;
+	StreamWater->CreateMeshSection_LinearColor(0, V, Tri, N, Tief, Fluss, NoUv, NoUv, NoColors, NoTangents, false);
+	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Deko_bach.M_Deko_bach"), AAntTerrarium::MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(M, this);
+		const FVector F = SimSpace::ToUE(B.fall);
+		Mid->SetVectorParameterValue(TEXT("Fall"), FLinearColor(F.X, F.Y, F.Z));
+		StreamWater->SetMaterial(0, Mid);
+	}
+	StreamWater->SetVisibility(bVisibleNow);
+
+	auto Make = [&](const TCHAR* Name, bool bShadow) -> UStaticMeshComponent*
+	{
+		UStaticMesh* Mesh = LoadPart(Name);
+		if (!Mesh) return nullptr;
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(GetOwner(), FName(*(FString(TEXT("Bach_")) + Name)), RF_Transient);
+		C->SetupAttachment(this);
+		C->SetStaticMesh(Mesh);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(bShadow);
+		C->RegisterComponent();
+		return C;
+	};
+	if (!StreamRock) StreamRock = Make(TEXT("SM_Bachfels"), true);
+	if (!StreamFall) StreamFall = Make(TEXT("SM_Wasserfall"), false);
+	const FTransform T = Place(FQuat::Identity, SimSpace::ToUE(B.fels), FVector(1.0));
+	for (UStaticMeshComponent* C : { StreamRock.Get(), StreamFall.Get() }) if (C) C->SetRelativeTransform(T);
+	Show(StreamRock);
+	Show(StreamFall);
+	UE_LOG(LogTemp, Log, TEXT("[AntsEverywhere] Bach: %d Dreiecke, Felsstufe %s, Wasserfall %s"), Tri.Num() / 3, StreamRock ? TEXT("da") : TEXT("fehlt"), StreamFall ? TEXT("da") : TEXT("fehlt"));
+}
+
 void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 {
 	bPlaced = true;
+	PlaceStream(W);
 	Pieces.Reset();
 	NextPiece = 0;
 	std::vector<Deko::Inst> All;
-	Deko::Build(W, All);
+	GrassNow = FMath::Clamp(CVarAntGras.GetValueOnGameThread(), 0.f, 2.f);
+	Deko::Build(W, All, GrassNow);
 	// Kies und Krümel auch für die Körper der Ameisen: Sie klettern darüber statt hindurch (AntSim::GrainMap)
 	std::vector<AntSim::GroundGrain> Grains;
 	Deko::Grains(All, Grains);
@@ -98,8 +191,8 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 			C->SetMobility(EComponentMobility::Movable);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->NumCustomDataFloats = 1;
-			const bool bTiny = i >= Deko::KrumeA || (i >= Deko::KiesA && i <= Deko::RindenkruemelB);
-			C->SetCastShadow(i < Deko::KoernerA); // Krümel ohne Schatten sahen aufgelegt aus
+			const bool bTiny = Deko::IsTiny(i);
+			C->SetCastShadow(!Deko::IsFlat(i)); // Krümel ohne Schatten sahen aufgelegt aus
 			C->bAffectDistanceFieldLighting = !bTiny;
 			const bool bMoss = (i >= Deko::MoosA && i <= Deko::MoosD) || (i >= Deko::LaubA && i <= Deko::LaubD);
 			if (bTiny || bMoss) C->SetVisibleInRayTracing(false); // tausende Kleinteile: fürs Abprall-Licht ohne Bedeutung, kosten nur
@@ -113,16 +206,19 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 		const AntSim::GridInfo q = W.Soil.Grid;
 		const FVector Lo = SimSpace::ToUE(AntSim::float3(q.origin.x, 0.f, q.origin.z));
 		const FVector Hi = SimSpace::ToUE(AntSim::float3(q.origin.x + q.WallHi(0) * q.cell, 0.f, q.origin.z + q.size.z * q.cell));
-		for (int32 i = Deko::MoosA; i <= Deko::LaubD; i++)
+		for (int32 i = 0; i < Deko::MeshCount; i++) if (Deko::IsLeaf(i)) AddLeaves(Parts[i].Get());
+		for (const TObjectPtr<UMeshComponent>& C : Leaves)
 		{
-			UInstancedStaticMeshComponent* C = Parts[i];
-			if (!C) continue;
-			UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(0);
-			if (!Mid) continue;
-			Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(Lo.X, Lo.Y, 0.f));
-			Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(Hi.X, Hi.Y, 0.f));
-			Mid->SetScalarParameterValue(TEXT("GlasR"), q.Round() ? q.roundR * q.cell : 0.f);
+			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
+			{
+				UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(k);
+				if (!Mid) continue;
+				Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(Lo.X, Lo.Y, 0.f));
+				Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(Hi.X, Hi.Y, 0.f));
+				Mid->SetScalarParameterValue(TEXT("GlasR"), q.Round() ? q.roundR * q.cell : 0.f);
+			}
 		}
+		WindNow = -1.f;
 	}
 
 	TArray<TArray<FTransform>> T;
@@ -190,6 +286,7 @@ void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W)
 void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaSeconds)
 {
 	if (!W.Soil.Grid.size.x) return;
+	if (bPlaced && GrassNow != FMath::Clamp(CVarAntGras.GetValueOnGameThread(), 0.f, 2.f)) bPlaced = false;
 	if (!bPlaced) PlaceAll(W);
 	const bool bCarpet = CVarAntTeppich.GetValueOnGameThread() != 0;
 	if (bShow != bVisibleNow || bCarpet != bCarpetNow)
@@ -197,7 +294,36 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 		bVisibleNow = bShow;
 		bCarpetNow = bCarpet;
 		for (UInstancedStaticMeshComponent* C : Parts) if (C) C->SetVisibility(bShow);
+		if (StreamWater) StreamWater->SetVisibility(bShow && bStream);
+		if (StreamRock) StreamRock->SetVisibility(bShow && bStream);
+		if (StreamFall) StreamFall->SetVisibility(bShow && bStream);
 		for (int32 i = Deko::TeppichA; i <= Deko::TeppichC && i < Parts.Num(); i++) if (Parts[i]) Parts[i]->SetVisibility(bShow && bCarpet);
+	}
+	const float Wind = FMath::Clamp(CVarAntWind.GetValueOnGameThread(), 0.f, 3.f);
+	if (Wind != WindNow)
+	{
+		WindNow = Wind;
+		for (const TObjectPtr<UMeshComponent>& C : Leaves)
+			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
+				if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(C->GetMaterial(k))) Mid->SetScalarParameterValue(TEXT("Wind"), Wind);
+	}
+	// Was sich im Wind nicht sichtbar bewegt, muss seine Schattenkarte nicht in jedem Bild neu bekommen. Das Moos (Tausende
+	// Blättchen je Polster) zittert nur um Zehntelmillimeter, sein Schatten bleibt deshalb immer stehen.
+	const int32 Shadow = FMath::Clamp(CVarAntGrasSchatten.GetValueOnGameThread(), 0, 2), Rays = CVarAntGrasStrahlen.GetValueOnGameThread() != 0 ? 1 : 0;
+	const int32 Mode = (Wind <= 0.f ? 8 : 0) + Shadow * 2 + Rays;
+	if (Mode != ShadowMode)
+	{
+		ShadowMode = Mode;
+		for (int32 i = 0; i < Parts.Num(); i++)
+		{
+			UInstancedStaticMeshComponent* C = Parts[i];
+			if (!C || !Deko::IsLeaf(i)) continue;
+			const bool bMoss = i >= Deko::MoosA && i <= Deko::MoosD;
+			C->ShadowCacheInvalidationBehavior = bMoss || Shadow < 2 || Wind <= 0.f ? EShadowCacheInvalidationBehavior::Rigid : EShadowCacheInvalidationBehavior::Auto;
+			if (i >= Deko::HalmA) C->SetCastShadow(Shadow > 0);
+			if (i >= Deko::HalmA) C->SetVisibleInRayTracing(Rays != 0);
+			C->MarkRenderStateDirty();
+		}
 	}
 	if (bShow) FollowGround(W);
 }

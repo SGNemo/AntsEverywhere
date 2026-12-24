@@ -115,6 +115,9 @@ namespace
 
         Lab(const Opt& o, const char* n, std::vector<std::pair<std::string, std::string>> own) : name(n)
         {
+            // Die Versuche sind für ein Nest an der Vorderscheibe aufgebaut (Abstände zu den Schalen, freier Halbkreis). Im Spiel liegt
+            // es seit dem 24.12. in der Mitte; der Versuchsaufbau bleibt, wie er war.
+            Set("nestX", "0.46"); Set("nestZ", "0");
             for (auto& kv : o.sets) Set(kv.first, kv.second);
             for (auto& kv : own) Set(kv.first, kv.second);
             w.Init(&soil, &ants, std::max(1u, o.seed), &motion);
@@ -712,7 +715,9 @@ namespace
         // Messung geändert (22.12. abends): mehrere Unterseeds je Nestgröße zusammengezählt (Funde und Gänge summiert), weil
         // das Ergebnis stark am einzelnen Nest hängt. Vorher ein Lauf je Nest, z. B. Seeds 1–3 teils bestanden.
         double h = o.quick ? 1.0 : 2.0;
-        int reps = o.quick ? 2 : o.full ? 6 : 3;
+        // 24.12.: --quick 4 statt 2 Nester. Mit 2 schwankte das Verhältnis je Seed zwischen 1,1 und 11 (30 Tiere finden nur 25–40 Tropfen je Nest),
+        // auf main fiel ebenfalls jeder dritte Seed durch. Die Grenzen sind unverändert.
+        int reps = o.quick ? 4 : o.full ? 6 : 3;
         auto res = Repeat(o, reps, [&](const Opt& q) {
             RecruitResult a = RecruitRun(q, 30, true, h), b = RecruitRun(q, 150, true, h), c = RecruitRun(q, 150, false, h);
             return std::vector<double>{(double)a.byTrail, (double)a.found, (double)b.byTrail, (double)b.found, (double)b.trips, (double)c.trips};
@@ -1194,8 +1199,9 @@ namespace
         // Versuch von Dussutour 2004 lebt von dichtem Verkehr und Zusammenstößen an der Gabel.
         // 22.12. spät: 1500 statt 600 (Entscheidung Koordination nach Dussutour 2004, a·γ·Φ/w > 1/3: bei 2 mm nutzen die Tiere erst ab
         // etwa 12 Hinwegen je Minute beide Äste, bei 5 mm bleibt es bis etwa 29 einseitig; 600 Tiere brachten nur 7–9).
+        // 24.12.: Der Bach ist aus wie die Deko. Er liegt rechts neben der Achse und zöge Durstige in einen Ast; Wasser gibt es hier in der Schale auf der Achse.
         Lab L(o, nm.c_str(), {{"antCount", "1500"}, {"startWorkers", "1500"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
-                              {"sugarX", "0.46"}, {"nestX", "0.46"}, {"sugarZ", "0.86"}, {"decoOn", "false"},
+                              {"sugarX", "0.46"}, {"nestX", "0.46"}, {"sugarZ", "0.86"}, {"decoOn", "false"}, {"streamOn", "false"},
                               {"aphidStart", "0"}, {"aphidMin", "0"}, {"plantX", "0.46"}, {"plantZ", "0.70"},
                               {"preyCount", "0"}, {"proteinX", "0.46"}, {"proteinZ", "0.96"},
                               {"lampX", "0.46"}, {"lampZ", "0.50"}, {"waterX", "0.46"}, {"waterZ", "0.25"}});

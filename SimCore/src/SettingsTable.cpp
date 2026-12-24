@@ -128,6 +128,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.bottomMargin") { ants.bottomMargin = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepBranch") { ants.deepBranch = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.targetDepth") { ants.targetDepth = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.depthPerSize") { ants.depthPerSize = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.depthPower") { ants.depthPower = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.depthLead") { ants.depthLead = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.depthPerVolume") { ants.depthPerVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepFirst") { ants.deepFirst = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepFocus") { ants.deepFocus = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepCrowd") { ants.deepCrowd = (float)std::atof(v.c_str()); return true; }
@@ -135,7 +139,14 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberRadiusMax") { ants.chamberRadiusMax = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberHeight") { ants.chamberHeight = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.shaftBook") { ants.shaftBook = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.shaftHold") { ants.shaftHold = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.branchHold") { ants.branchHold = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.roomCrew") { ants.roomCrew = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.chamberStart") { ants.chamberStart = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.chamberSide") { ants.chamberSide = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberSpacing") { ants.chamberSpacing = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.chamberLow") { ants.chamberLow = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberMinDepth") { ants.chamberMinDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberChance") { ants.chamberChance = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.corpseRipe") { ants.corpseRipe = (float)std::atof(v.c_str()); return true; }
@@ -150,6 +161,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.nicheMinDepth") { ants.nicheMinDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.nicheFrom") { ants.nicheFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberDig") { ants.chamberDig = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.chamberBook") { ants.chamberBook = std::atoi(v.c_str()); return true; }
     if (k == "ants.restVolume") { ants.restVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.exitDig") { ants.exitDig = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.exitDemand") { ants.exitDemand = (float)std::atof(v.c_str()); return true; }
@@ -316,9 +328,15 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "colony.startWorkerAgeMax") { ants.colony.startWorkerAgeMax = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.habitatOn") { ants.habitat.habitatOn = B(v); return true; }
     if (k == "habitat.decoOn") { ants.habitat.decoOn = B(v); return true; }
+    if (k == "habitat.streamOn") { ants.habitat.streamOn = B(v); return true; }
+    if (k == "habitat.streamSlip") { ants.habitat.streamSlip = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.streamPaddle") { ants.habitat.streamPaddle = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.biotope") { ants.habitat.biotope = B(v); return true; }
     if (k == "habitat.endless") { ants.habitat.endless = B(v); return true; }
     if (k == "habitat.nestX") { ants.habitat.nestX = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.nestZ") { ants.habitat.nestZ = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.nestDepth") { ants.habitat.nestDepth = std::atoi(v.c_str()); return true; }
+    if (k == "habitat.startHollow") { ants.habitat.startHollow = std::atoi(v.c_str()); return true; }
     if (k == "habitat.sugarX") { ants.habitat.sugarX = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.sugarZ") { ants.habitat.sugarZ = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.proteinX") { ants.habitat.proteinX = (float)std::atof(v.c_str()); return true; }
@@ -811,6 +829,10 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "bottomMargin") { ants.bottomMargin = (float)std::atof(v.c_str()); return true; }
     if (k == "deepBranch") { ants.deepBranch = (float)std::atof(v.c_str()); return true; }
     if (k == "targetDepth") { ants.targetDepth = (float)std::atof(v.c_str()); return true; }
+    if (k == "depthPerSize") { ants.depthPerSize = (float)std::atof(v.c_str()); return true; }
+    if (k == "depthPower") { ants.depthPower = (float)std::atof(v.c_str()); return true; }
+    if (k == "depthLead") { ants.depthLead = (float)std::atof(v.c_str()); return true; }
+    if (k == "depthPerVolume") { ants.depthPerVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "deepFirst") { ants.deepFirst = (float)std::atof(v.c_str()); return true; }
     if (k == "deepFocus") { ants.deepFocus = (float)std::atof(v.c_str()); return true; }
     if (k == "deepCrowd") { ants.deepCrowd = (float)std::atof(v.c_str()); return true; }
@@ -818,7 +840,14 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberRadiusMax") { ants.chamberRadiusMax = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberHeight") { ants.chamberHeight = (float)std::atof(v.c_str()); return true; }
+    if (k == "shaftBook") { ants.shaftBook = (float)std::atof(v.c_str()); return true; }
+    if (k == "shaftHold") { ants.shaftHold = (float)std::atof(v.c_str()); return true; }
+    if (k == "branchHold") { ants.branchHold = (float)std::atof(v.c_str()); return true; }
+    if (k == "roomCrew") { ants.roomCrew = (float)std::atof(v.c_str()); return true; }
+    if (k == "chamberStart") { ants.chamberStart = (float)std::atof(v.c_str()); return true; }
+    if (k == "chamberSide") { ants.chamberSide = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberSpacing") { ants.chamberSpacing = (float)std::atof(v.c_str()); return true; }
+    if (k == "chamberLow") { ants.chamberLow = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberMinDepth") { ants.chamberMinDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberChance") { ants.chamberChance = (float)std::atof(v.c_str()); return true; }
     if (k == "corpseRipe") { ants.corpseRipe = (float)std::atof(v.c_str()); return true; }
@@ -833,6 +862,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "nicheMinDepth") { ants.nicheMinDepth = (float)std::atof(v.c_str()); return true; }
     if (k == "nicheFrom") { ants.nicheFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberDig") { ants.chamberDig = (float)std::atof(v.c_str()); return true; }
+    if (k == "chamberBook") { ants.chamberBook = std::atoi(v.c_str()); return true; }
     if (k == "restVolume") { ants.restVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "exitDig") { ants.exitDig = (float)std::atof(v.c_str()); return true; }
     if (k == "exitDemand") { ants.exitDemand = (float)std::atof(v.c_str()); return true; }
@@ -996,9 +1026,15 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "startWorkerAgeMax") { ants.colony.startWorkerAgeMax = (float)std::atof(v.c_str()); return true; }
     if (k == "habitatOn") { ants.habitat.habitatOn = B(v); return true; }
     if (k == "decoOn") { ants.habitat.decoOn = B(v); return true; }
+    if (k == "streamOn") { ants.habitat.streamOn = B(v); return true; }
+    if (k == "streamSlip") { ants.habitat.streamSlip = (float)std::atof(v.c_str()); return true; }
+    if (k == "streamPaddle") { ants.habitat.streamPaddle = (float)std::atof(v.c_str()); return true; }
+    if (k == "biotope") { ants.habitat.biotope = B(v); return true; }
     if (k == "endless") { ants.habitat.endless = B(v); return true; }
     if (k == "nestX") { ants.habitat.nestX = (float)std::atof(v.c_str()); return true; }
+    if (k == "nestZ") { ants.habitat.nestZ = (float)std::atof(v.c_str()); return true; }
     if (k == "nestDepth") { ants.habitat.nestDepth = std::atoi(v.c_str()); return true; }
+    if (k == "startHollow") { ants.habitat.startHollow = std::atoi(v.c_str()); return true; }
     if (k == "sugarX") { ants.habitat.sugarX = (float)std::atof(v.c_str()); return true; }
     if (k == "sugarZ") { ants.habitat.sugarZ = (float)std::atof(v.c_str()); return true; }
     if (k == "proteinX") { ants.habitat.proteinX = (float)std::atof(v.c_str()); return true; }
@@ -1494,6 +1530,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.bottomMargin") { std::snprintf(b, sizeof b, "%g", (double)ants.bottomMargin); out = b; return true; }
     if (k == "ants.deepBranch") { std::snprintf(b, sizeof b, "%g", (double)ants.deepBranch); out = b; return true; }
     if (k == "ants.targetDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.targetDepth); out = b; return true; }
+    if (k == "ants.depthPerSize") { std::snprintf(b, sizeof b, "%g", (double)ants.depthPerSize); out = b; return true; }
+    if (k == "ants.depthPower") { std::snprintf(b, sizeof b, "%g", (double)ants.depthPower); out = b; return true; }
+    if (k == "ants.depthLead") { std::snprintf(b, sizeof b, "%g", (double)ants.depthLead); out = b; return true; }
+    if (k == "ants.depthPerVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.depthPerVolume); out = b; return true; }
     if (k == "ants.deepFirst") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirst); out = b; return true; }
     if (k == "ants.deepFocus") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFocus); out = b; return true; }
     if (k == "ants.deepCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepCrowd); out = b; return true; }
@@ -1501,7 +1541,14 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
     if (k == "ants.chamberRadiusMax") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMax); out = b; return true; }
     if (k == "ants.chamberHeight") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberHeight); out = b; return true; }
+    if (k == "ants.shaftBook") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftBook); out = b; return true; }
+    if (k == "ants.shaftHold") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftHold); out = b; return true; }
+    if (k == "ants.branchHold") { std::snprintf(b, sizeof b, "%g", (double)ants.branchHold); out = b; return true; }
+    if (k == "ants.roomCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.roomCrew); out = b; return true; }
+    if (k == "ants.chamberStart") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberStart); out = b; return true; }
+    if (k == "ants.chamberSide") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSide); out = b; return true; }
     if (k == "ants.chamberSpacing") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSpacing); out = b; return true; }
+    if (k == "ants.chamberLow") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberLow); out = b; return true; }
     if (k == "ants.chamberMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberMinDepth); out = b; return true; }
     if (k == "ants.chamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberChance); out = b; return true; }
     if (k == "ants.corpseRipe") { std::snprintf(b, sizeof b, "%g", (double)ants.corpseRipe); out = b; return true; }
@@ -1516,6 +1563,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.nicheMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheMinDepth); out = b; return true; }
     if (k == "ants.nicheFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheFrom); out = b; return true; }
     if (k == "ants.chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
+    if (k == "ants.chamberBook") { std::snprintf(b, sizeof b, "%d", ants.chamberBook); out = b; return true; }
     if (k == "ants.restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
     if (k == "ants.exitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDig); out = b; return true; }
     if (k == "ants.exitDemand") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDemand); out = b; return true; }
@@ -1682,9 +1730,15 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "colony.startWorkerAgeMax") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.startWorkerAgeMax); out = b; return true; }
     if (k == "habitat.habitatOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.habitatOn ? "true" : "false"); out = b; return true; }
     if (k == "habitat.decoOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.decoOn ? "true" : "false"); out = b; return true; }
+    if (k == "habitat.streamOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.streamOn ? "true" : "false"); out = b; return true; }
+    if (k == "habitat.streamSlip") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamSlip); out = b; return true; }
+    if (k == "habitat.streamPaddle") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamPaddle); out = b; return true; }
+    if (k == "habitat.biotope") { std::snprintf(b, sizeof b, "%s", ants.habitat.biotope ? "true" : "false"); out = b; return true; }
     if (k == "habitat.endless") { std::snprintf(b, sizeof b, "%s", ants.habitat.endless ? "true" : "false"); out = b; return true; }
     if (k == "habitat.nestX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestX); out = b; return true; }
+    if (k == "habitat.nestZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestZ); out = b; return true; }
     if (k == "habitat.nestDepth") { std::snprintf(b, sizeof b, "%d", ants.habitat.nestDepth); out = b; return true; }
+    if (k == "habitat.startHollow") { std::snprintf(b, sizeof b, "%d", ants.habitat.startHollow); out = b; return true; }
     if (k == "habitat.sugarX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarX); out = b; return true; }
     if (k == "habitat.sugarZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarZ); out = b; return true; }
     if (k == "habitat.proteinX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.proteinX); out = b; return true; }
@@ -2177,6 +2231,10 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "bottomMargin") { std::snprintf(b, sizeof b, "%g", (double)ants.bottomMargin); out = b; return true; }
     if (k == "deepBranch") { std::snprintf(b, sizeof b, "%g", (double)ants.deepBranch); out = b; return true; }
     if (k == "targetDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.targetDepth); out = b; return true; }
+    if (k == "depthPerSize") { std::snprintf(b, sizeof b, "%g", (double)ants.depthPerSize); out = b; return true; }
+    if (k == "depthPower") { std::snprintf(b, sizeof b, "%g", (double)ants.depthPower); out = b; return true; }
+    if (k == "depthLead") { std::snprintf(b, sizeof b, "%g", (double)ants.depthLead); out = b; return true; }
+    if (k == "depthPerVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.depthPerVolume); out = b; return true; }
     if (k == "deepFirst") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirst); out = b; return true; }
     if (k == "deepFocus") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFocus); out = b; return true; }
     if (k == "deepCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepCrowd); out = b; return true; }
@@ -2184,7 +2242,14 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
     if (k == "chamberRadiusMax") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMax); out = b; return true; }
     if (k == "chamberHeight") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberHeight); out = b; return true; }
+    if (k == "shaftBook") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftBook); out = b; return true; }
+    if (k == "shaftHold") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftHold); out = b; return true; }
+    if (k == "branchHold") { std::snprintf(b, sizeof b, "%g", (double)ants.branchHold); out = b; return true; }
+    if (k == "roomCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.roomCrew); out = b; return true; }
+    if (k == "chamberStart") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberStart); out = b; return true; }
+    if (k == "chamberSide") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSide); out = b; return true; }
     if (k == "chamberSpacing") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSpacing); out = b; return true; }
+    if (k == "chamberLow") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberLow); out = b; return true; }
     if (k == "chamberMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberMinDepth); out = b; return true; }
     if (k == "chamberChance") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberChance); out = b; return true; }
     if (k == "corpseRipe") { std::snprintf(b, sizeof b, "%g", (double)ants.corpseRipe); out = b; return true; }
@@ -2199,6 +2264,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "nicheMinDepth") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheMinDepth); out = b; return true; }
     if (k == "nicheFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheFrom); out = b; return true; }
     if (k == "chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
+    if (k == "chamberBook") { std::snprintf(b, sizeof b, "%d", ants.chamberBook); out = b; return true; }
     if (k == "restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
     if (k == "exitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDig); out = b; return true; }
     if (k == "exitDemand") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDemand); out = b; return true; }
@@ -2362,9 +2428,15 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "startWorkerAgeMax") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.startWorkerAgeMax); out = b; return true; }
     if (k == "habitatOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.habitatOn ? "true" : "false"); out = b; return true; }
     if (k == "decoOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.decoOn ? "true" : "false"); out = b; return true; }
+    if (k == "streamOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.streamOn ? "true" : "false"); out = b; return true; }
+    if (k == "streamSlip") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamSlip); out = b; return true; }
+    if (k == "streamPaddle") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamPaddle); out = b; return true; }
+    if (k == "biotope") { std::snprintf(b, sizeof b, "%s", ants.habitat.biotope ? "true" : "false"); out = b; return true; }
     if (k == "endless") { std::snprintf(b, sizeof b, "%s", ants.habitat.endless ? "true" : "false"); out = b; return true; }
     if (k == "nestX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestX); out = b; return true; }
+    if (k == "nestZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestZ); out = b; return true; }
     if (k == "nestDepth") { std::snprintf(b, sizeof b, "%d", ants.habitat.nestDepth); out = b; return true; }
+    if (k == "startHollow") { std::snprintf(b, sizeof b, "%d", ants.habitat.startHollow); out = b; return true; }
     if (k == "sugarX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarX); out = b; return true; }
     if (k == "sugarZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarZ); out = b; return true; }
     if (k == "proteinX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.proteinX); out = b; return true; }
@@ -2860,6 +2932,10 @@ std::vector<std::string> SettingNames()
         "ants.bottomMargin",
         "ants.deepBranch",
         "ants.targetDepth",
+        "ants.depthPerSize",
+        "ants.depthPower",
+        "ants.depthLead",
+        "ants.depthPerVolume",
         "ants.deepFirst",
         "ants.deepFocus",
         "ants.deepCrowd",
@@ -2867,7 +2943,14 @@ std::vector<std::string> SettingNames()
         "ants.chamberRadiusMin",
         "ants.chamberRadiusMax",
         "ants.chamberHeight",
+        "ants.shaftBook",
+        "ants.shaftHold",
+        "ants.branchHold",
+        "ants.roomCrew",
+        "ants.chamberStart",
+        "ants.chamberSide",
         "ants.chamberSpacing",
+        "ants.chamberLow",
         "ants.chamberMinDepth",
         "ants.chamberChance",
         "ants.corpseRipe",
@@ -2882,6 +2965,7 @@ std::vector<std::string> SettingNames()
         "ants.nicheMinDepth",
         "ants.nicheFrom",
         "ants.chamberDig",
+        "ants.chamberBook",
         "ants.restVolume",
         "ants.exitDig",
         "ants.exitDemand",
@@ -3048,9 +3132,15 @@ std::vector<std::string> SettingNames()
         "colony.startWorkerAgeMax",
         "habitat.habitatOn",
         "habitat.decoOn",
+        "habitat.streamOn",
+        "habitat.streamSlip",
+        "habitat.streamPaddle",
+        "habitat.biotope",
         "habitat.endless",
         "habitat.nestX",
+        "habitat.nestZ",
         "habitat.nestDepth",
+        "habitat.startHollow",
         "habitat.sugarX",
         "habitat.sugarZ",
         "habitat.proteinX",
@@ -3551,6 +3641,10 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "bottomMargin = " "%g" "\n", (double)ants.bottomMargin); r += b;
     std::snprintf(b, sizeof b, "deepBranch = " "%g" "\n", (double)ants.deepBranch); r += b;
     std::snprintf(b, sizeof b, "targetDepth = " "%g" "\n", (double)ants.targetDepth); r += b;
+    std::snprintf(b, sizeof b, "depthPerSize = " "%g" "\n", (double)ants.depthPerSize); r += b;
+    std::snprintf(b, sizeof b, "depthPower = " "%g" "\n", (double)ants.depthPower); r += b;
+    std::snprintf(b, sizeof b, "depthLead = " "%g" "\n", (double)ants.depthLead); r += b;
+    std::snprintf(b, sizeof b, "depthPerVolume = " "%g" "\n", (double)ants.depthPerVolume); r += b;
     std::snprintf(b, sizeof b, "deepFirst = " "%g" "\n", (double)ants.deepFirst); r += b;
     std::snprintf(b, sizeof b, "deepFocus = " "%g" "\n", (double)ants.deepFocus); r += b;
     std::snprintf(b, sizeof b, "deepCrowd = " "%g" "\n", (double)ants.deepCrowd); r += b;
@@ -3558,7 +3652,14 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "chamberRadiusMin = " "%g" "\n", (double)ants.chamberRadiusMin); r += b;
     std::snprintf(b, sizeof b, "chamberRadiusMax = " "%g" "\n", (double)ants.chamberRadiusMax); r += b;
     std::snprintf(b, sizeof b, "chamberHeight = " "%g" "\n", (double)ants.chamberHeight); r += b;
+    std::snprintf(b, sizeof b, "shaftBook = " "%g" "\n", (double)ants.shaftBook); r += b;
+    std::snprintf(b, sizeof b, "shaftHold = " "%g" "\n", (double)ants.shaftHold); r += b;
+    std::snprintf(b, sizeof b, "branchHold = " "%g" "\n", (double)ants.branchHold); r += b;
+    std::snprintf(b, sizeof b, "roomCrew = " "%g" "\n", (double)ants.roomCrew); r += b;
+    std::snprintf(b, sizeof b, "chamberStart = " "%g" "\n", (double)ants.chamberStart); r += b;
+    std::snprintf(b, sizeof b, "chamberSide = " "%g" "\n", (double)ants.chamberSide); r += b;
     std::snprintf(b, sizeof b, "chamberSpacing = " "%g" "\n", (double)ants.chamberSpacing); r += b;
+    std::snprintf(b, sizeof b, "chamberLow = " "%g" "\n", (double)ants.chamberLow); r += b;
     std::snprintf(b, sizeof b, "chamberMinDepth = " "%g" "\n", (double)ants.chamberMinDepth); r += b;
     std::snprintf(b, sizeof b, "chamberChance = " "%g" "\n", (double)ants.chamberChance); r += b;
     std::snprintf(b, sizeof b, "corpseRipe = " "%g" "\n", (double)ants.corpseRipe); r += b;
@@ -3573,6 +3674,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "nicheMinDepth = " "%g" "\n", (double)ants.nicheMinDepth); r += b;
     std::snprintf(b, sizeof b, "nicheFrom = " "%g" "\n", (double)ants.nicheFrom); r += b;
     std::snprintf(b, sizeof b, "chamberDig = " "%g" "\n", (double)ants.chamberDig); r += b;
+    std::snprintf(b, sizeof b, "chamberBook = " "%d" "\n", ants.chamberBook); r += b;
     std::snprintf(b, sizeof b, "restVolume = " "%g" "\n", (double)ants.restVolume); r += b;
     std::snprintf(b, sizeof b, "exitDig = " "%g" "\n", (double)ants.exitDig); r += b;
     std::snprintf(b, sizeof b, "exitDemand = " "%g" "\n", (double)ants.exitDemand); r += b;
@@ -3740,9 +3842,15 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     r += "# HabitatSettings\n";
     std::snprintf(b, sizeof b, "habitatOn = " "%s" "\n", ants.habitat.habitatOn ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "decoOn = " "%s" "\n", ants.habitat.decoOn ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "streamOn = " "%s" "\n", ants.habitat.streamOn ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "streamSlip = " "%g" "\n", (double)ants.habitat.streamSlip); r += b;
+    std::snprintf(b, sizeof b, "streamPaddle = " "%g" "\n", (double)ants.habitat.streamPaddle); r += b;
+    std::snprintf(b, sizeof b, "biotope = " "%s" "\n", ants.habitat.biotope ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "endless = " "%s" "\n", ants.habitat.endless ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "nestX = " "%g" "\n", (double)ants.habitat.nestX); r += b;
+    std::snprintf(b, sizeof b, "nestZ = " "%g" "\n", (double)ants.habitat.nestZ); r += b;
     std::snprintf(b, sizeof b, "nestDepth = " "%d" "\n", ants.habitat.nestDepth); r += b;
+    std::snprintf(b, sizeof b, "startHollow = " "%d" "\n", ants.habitat.startHollow); r += b;
     std::snprintf(b, sizeof b, "sugarX = " "%g" "\n", (double)ants.habitat.sugarX); r += b;
     std::snprintf(b, sizeof b, "sugarZ = " "%g" "\n", (double)ants.habitat.sugarZ); r += b;
     std::snprintf(b, sizeof b, "proteinX = " "%g" "\n", (double)ants.habitat.proteinX); r += b;

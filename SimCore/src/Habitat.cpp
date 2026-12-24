@@ -6,16 +6,21 @@ namespace AntSim
     namespace
     {
 #include "antsim/DecoShapes.inc"
+#include "antsim/RockShapes.inc"
         struct ShapeRef { const DecoColumn* cols; int count; };
 #define DECO(a) { a, (int)(sizeof(a) / sizeof(a[0])) }
         const ShapeRef DecoShapes[DecoShape::Count] = {
             DECO(DecoPlatte), DECO(DecoGrau), DECO(DecoBraun), DECO(DecoKieselA), DECO(DecoKieselB), DECO(DecoKieselC), DECO(DecoKieselD),
             DECO(DecoRindeA), DECO(DecoRindeB),
-            DECO(DecoZweigA), DECO(DecoZweigB), DECO(DecoZweigC), DECO(DecoZweigD), DECO(DecoZweigE) };
+            DECO(DecoZweigA), DECO(DecoZweigB), DECO(DecoZweigC), DECO(DecoZweigD), DECO(DecoZweigE),
+            DECO(DecoFelsA), DECO(DecoFelsB), DECO(DecoFelsC), DECO(DecoFelsD), DECO(DecoFelsE), DECO(DecoFelsF),
+            DECO(DecoAstA), DECO(DecoAstB) };
 #undef DECO
         const DecoField* const DecoFields[DecoShape::Count] = {
             &DecoInfoPlatte, &DecoInfoGrau, &DecoInfoBraun, &DecoInfoKieselA, &DecoInfoKieselB, &DecoInfoKieselC, &DecoInfoKieselD,
-            &DecoInfoRindeA, &DecoInfoRindeB, &DecoInfoZweigA, &DecoInfoZweigB, &DecoInfoZweigC, &DecoInfoZweigD, &DecoInfoZweigE };
+            &DecoInfoRindeA, &DecoInfoRindeB, &DecoInfoZweigA, &DecoInfoZweigB, &DecoInfoZweigC, &DecoInfoZweigD, &DecoInfoZweigE,
+            &DecoInfoFelsA, &DecoInfoFelsB, &DecoInfoFelsC, &DecoInfoFelsD, &DecoInfoFelsE, &DecoInfoFelsF,
+            &DecoInfoAstA, &DecoInfoAstB };
         /// Lage der Deko als Anteil von Breite und Tiefe (z = 0 Frontscheibe). Frei bleiben: Nestmitte vorne, die Wege zu
         /// Zucker und Eiweiß, die Abfallecke hinten links, Schalen und Pflanze.
         struct DecoPlace { int shape; float fx, fz; };
@@ -27,6 +32,15 @@ namespace AntSim
             { DecoShape::PebbleB, 0.950f, 0.120f }, { DecoShape::PebbleD, 0.400f, 0.590f }, { DecoShape::PebbleB, 0.300f, 0.480f },
             { DecoShape::TwigA, 0.395f, 0.633f }, { DecoShape::TwigB, 0.830f, 0.267f }, { DecoShape::TwigC, 0.170f, 0.450f },
             { DecoShape::TwigD, 0.620f, 0.200f }, { DecoShape::TwigE, 0.460f, 0.880f },
+        };
+        /// Biotop: Felsgruppe hinten links, einzelner Fels hinten rechts der Mitte, dazwischen ein paar Zweige. Steht ein Teil
+        /// über den Rand oder in einem anderen, rückt es zur Mitte des Glases (rundes Glas).
+        const DecoPlace BiotopePlaces[] = {
+            { DecoShape::RockA, 0.190f, 0.750f }, { DecoShape::RockB, 0.320f, 0.867f }, { DecoShape::RockC, 0.090f, 0.517f },
+            { DecoShape::RockD, 0.315f, 0.575f }, { DecoShape::RockE, 0.610f, 0.867f }, { DecoShape::RockF, 0.055f, 0.117f },
+            { DecoShape::BranchA, 0.380f, 0.467f }, { DecoShape::BranchB, 0.660f, 0.742f },
+            { DecoShape::TwigA, 0.360f, 0.180f }, { DecoShape::TwigB, 0.830f, 0.110f }, { DecoShape::TwigC, 0.170f, 0.300f },
+            { DecoShape::TwigD, 0.620f, 0.160f }, { DecoShape::TwigE, 0.480f, 0.900f },
         };
     }
 
@@ -47,6 +61,7 @@ namespace AntSim
         Insects = NativeArray<InsectBody>(On ? MaxPrey : 0);
         InsectTime = 0.0f; insectClock = 0.0; PreyWanted = 1.0f;
         Liquid = NativeArray<int>(On ? Grid.ColumnCount() : 0);
+        Stream.clear(); Swimmers.clear(); streamRock.clear();
         if (!On) return;
 
         rng = Random(20261221u); // fester Startwert: die Umgebung ist in jedem Terrarium gleich
@@ -63,8 +78,9 @@ namespace AntSim
         Place(soil, HabitatItem::WetSide, s->wetX, s->wetZ);
         Place(soil, HabitatItem::Midden, s->middenX, s->middenZ);
 
+        if (StreamFits()) BuildStream(soil); // zuerst: danach ebnet die Zuckerschale ihren Platz am Ufer
+        else BuildDish(soil, HabitatItem::Water, 7.0f, 3);
         BuildDish(soil, HabitatItem::SugarWater, 3.0f, 2);
-        BuildDish(soil, HabitatItem::Water, 7.0f, 3);
         if (s->sugar2On)
         {
             Place(soil, HabitatItem::SugarWater2, s->sugar2X, s->sugar2Z);
@@ -75,6 +91,13 @@ namespace AntSim
         BuildPlant(soil);
         Deco.clear(); DecoBodies.clear(); DecoVersion++;
         if (s->decoOn) BuildDeco(soil);
+        if (HasStream()) // hinter der Deko, damit deren Nummern gleich bleiben
+        {
+            DecoBody b;
+            b.field = StreamRock();
+            b.center = streamAt;
+            DecoBodies.push_back(b);
+        }
         {
             HabitatItem& a = Item(HabitatItem::SugarWater); a.capacity = a.amount = s->sugarVolume; a.molar = s->sugarMolar;
             HabitatItem& b = Item(HabitatItem::Water); b.capacity = b.amount = s->waterVolume;
@@ -89,11 +112,12 @@ namespace AntSim
             WetSource(soil, *s, (int)(w.pos.x - w.half.x), (int)(w.pos.x + w.half.x), (int)(w.pos.z - w.half.z), (int)(w.pos.z + w.half.z));
             soil->SettleMoisture(); // Feuchte-Gefälle von Anfang an wie nach Wochen: rechts nass, links trockener
         }
-        Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, 1);
+        const bool atGlass = s->nestZ <= 0.02f;
+        Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, atGlass ? 1 : (int)(s->nestZ * (Grid.size.z - 1)));
         if (Grid.Round())
         {
-            float2 at = Grid.PlaceXZ(s->nestX, 0.0f);
-            at = Grid.OnRim(at.x, at.y, 1.5f);
+            float2 at = Grid.PlaceXZ(s->nestX, atGlass ? 0.0f : s->nestZ);
+            if (atGlass) at = Grid.OnRim(at.x, at.y, 1.5f);
             Nest = int3((int)math::round(at.x), s->nestDepth, (int)math::round(at.y));
         }
 
@@ -222,7 +246,7 @@ namespace AntSim
         for (int kind : { HabitatItem::SugarWater, HabitatItem::SugarWater2, HabitatItem::Water, HabitatItem::Protein, HabitatItem::Plant })
         {
             const HabitatItem& it = Item(kind);
-            if (it.kind != kind) continue;
+            if (it.kind != kind || (kind == HabitatItem::Water && HasStream())) continue;
             SolidShape s;
             s.center = float2(it.pos.x + 0.5f, it.pos.z + 0.5f);
             s.outer = it.half.x;
@@ -236,13 +260,45 @@ namespace AntSim
 
     void Habitat::BuildDeco(SoilSystem* soil)
     {
-        for (const DecoPlace& p : DecoPlaces)
+        const bool bio = Settings->biotope;
+        const DecoPlace* const first = bio ? BiotopePlaces : DecoPlaces;
+        const int count = bio ? (int)(sizeof(BiotopePlaces) / sizeof(DecoPlace)) : (int)(sizeof(DecoPlaces) / sizeof(DecoPlace));
+        std::vector<byte> rock(bio ? (size_t)Grid.ColumnCount() : 0, (byte)0); // Spalten unter schon gesetzten Felsen
+        // Frei für eine Form: im Glas, nicht im Bach, nicht in Schale oder Pflanze. Felsen lehnen aneinander, Äste auf ihnen, höchstens mit
+        // einem Fünftel der Fläche übereinander.
+        auto Room = [&](const ShapeRef& sh, bool lean, int cx, int cz)
         {
+            int over = 0;
+            for (int i = 0; i < sh.count; i++)
+            {
+                const int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz;
+                if (!Grid.ColumnFree(x, z)) return false;
+                const int c = x + Grid.size.x * z, h = soil->InitialHeight[c];
+                if (HasStream() && (StreamEdge[c] < 1.0f || streamRock[c] != 0)) return false;
+                if (lean && rock[(size_t)c]) { over++; continue; }
+                if (h > 0 && soil->Cells[Grid.Index(x, h - 1, z)] == CellType::Solid) return false;
+            }
+            return over * 5 <= sh.count;
+        };
+        for (int k = 0; k < count; k++)
+        {
+            const DecoPlace& p = first[k];
             const ShapeRef& sh = DecoShapes[p.shape];
             DecoItem d;
             d.shape = p.shape;
             const float2 at = Grid.PlaceXZ(p.fx, p.fz);
             int cx = (int)math::round(at.x), cz = (int)math::round(at.y);
+            const bool lean = p.shape >= DecoShape::RockA;
+            if (bio)
+            {
+                const float2 mid = Grid.PlaceXZ(0.5f, 0.5f), to = math::normalizesafe(mid - at, float2(0.0f, -1.0f));
+                for (int step = 1; step <= 12 && !Room(sh, lean, cx, cz); step++)
+                {
+                    cx = (int)math::round(at.x + to.x * (float)step);
+                    cz = (int)math::round(at.y + to.y * (float)step);
+                }
+                if (!Room(sh, lean, cx, cz)) continue;
+            }
             // Sitzt auf der mittleren Bodenhöhe unter der Form; passt sie nicht ins Glas, bleibt sie weg.
             float sum = 0.0f; int n = 0; bool fits = true;
             float2 rise(0.0f, 0.0f), wide(0.0f, 0.0f);
@@ -250,11 +306,12 @@ namespace AntSim
             {
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz;
                 if (!Grid.ColumnFree(x, z)) { fits = false; break; }
-                sum += (float)soil->InitialHeight[x + Grid.size.x * z]; n++;
+                if (HasStream() && (StreamEdge[x + Grid.size.x * z] < 1.0f || streamRock[x + Grid.size.x * z] != 0)) { fits = false; break; } // liegt im Bach
+                if (!lean || !rock[(size_t)(x + Grid.size.x * z)]) { sum += (float)soil->InitialHeight[x + Grid.size.x * z]; n++; }
                 d.radius = math::max(d.radius, math::length(float2((float)sh.cols[i].dx, (float)sh.cols[i].dz)));
             }
             if (!fits || n == 0) continue;
-            if (p.shape >= DecoShape::TwigA)
+            if ((p.shape >= DecoShape::TwigA && p.shape <= DecoShape::TwigE) || p.shape >= DecoShape::BranchA)
             {
                 // Zweige sind dünn: der Neigung im Umkreis folgen, sonst schwebt ein Ende
                 for (int z = -8; z <= 8; z += 2)
@@ -274,6 +331,7 @@ namespace AntSim
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz, col = x + Grid.size.x * z;
                 const int base = h + (int)math::round(d.slope.x * (float)sh.cols[i].dx + d.slope.y * (float)sh.cols[i].dz);
                 int top = base + sh.cols[i].hi;
+                if (lean && p.shape <= DecoShape::RockF) rock[(size_t)col] = 1;
                 if (top <= soil->InitialHeight[col]) continue;            // hier ganz im Boden: Erde deckt die Kante zu
                 // auch am Hang ohne Luftspalt: mindestens eine Zelle tief im Boden
                 for (int y = math::max(1, math::min(base + sh.cols[i].lo, soil->InitialHeight[col] - 1)); y < math::min(top, Grid.size.y - 8); y++) soil->SetSolid(int3(x, y, z), true);
@@ -286,6 +344,15 @@ namespace AntSim
             b.slope = d.slope;
             DecoBodies.push_back(b);
         }
+    }
+
+    void Habitat::AfterLoad()
+    {
+        if (!On) return;
+        if (Item(HabitatItem::Water).inner > 0.0f) { Stream.clear(); Swimmers.clear(); if (StreamEdge.IsCreated()) StreamEdge.Dispose(); }
+        // Welche Form zu welchem Teil gehört, steht nicht im Spielstand; hinter der Deko kommt nur noch die Felsstufe
+        for (size_t i = 0; i < DecoBodies.size(); i++) DecoBodies[i].field = i < Deco.size() ? DecoFields[Deco[i].shape] : StreamRock();
+        DecoVersion++;
     }
 
     /// Stängel (3 mm dick, Kreuzquerschnitt), steckt 12 mm im Boden. Läuse sitzen 4–30 mm über dem Boden dicht an dicht.
@@ -317,7 +384,7 @@ namespace AntSim
         GrowAphids(0.0, 0.0, 1.0);
     }
 
-    void Habitat::Init(SimWorld& w) { world = &w; beetleRng = Random((w.Seed * 2654435761u ^ 20261223u) | 1u); }
+    void Habitat::Init(SimWorld& w) { world = &w; beetleRng = Random((w.Seed * 2654435761u ^ 20261223u) | 1u); swimRng = Random((w.Seed * 2654435761u ^ 20261224u) | 1u); }
 
     void Habitat::Dispose()
     {
@@ -328,6 +395,7 @@ namespace AntSim
         if (PreyItems.IsCreated()) PreyItems.Dispose();
         if (Insects.IsCreated()) Insects.Dispose();
         if (Liquid.IsCreated()) Liquid.Dispose();
+        if (StreamEdge.IsCreated()) StreamEdge.Dispose();
         if (Heat.IsCreated()) Heat.Dispose();
         if (Stats.IsCreated()) Stats.Dispose();
     }
@@ -340,6 +408,7 @@ namespace AntSim
         MovePrey(w, tickSeconds);
         MoveAphids(tickSeconds);
         MoveBeetle(w, tickSeconds);
+        SwimAnts(w, tickSeconds);
         constexpr int Every = 20; // einmal je Sekunde Verhaltenszeit
         if (w.Tick % Every != 0) return;
         bool profile = Jobs::Profile;
@@ -365,7 +434,7 @@ namespace AntSim
         SpreadAphids(dt);
         VisitBeetle(dt, days);
         Restock(dt, days);
-        if (w.Tick % (Every * 10) == 0) Wipe(&w.Soil);
+        if (w.Tick % (Every * 10) == 0) { Wipe(&w.Soil); WipeStream(&w.Soil); }
         if (profile) Jobs::AddTime("Habitat", Jobs::NowMs() - t0);
     }
 
@@ -580,6 +649,12 @@ namespace AntSim
     {
         if (!On || kind < 1 || kind > MaxItems || Item(kind).kind != kind) return false;
         const HabitatItem& it = Item(kind);
+        if (kind == HabitatItem::Water && HasStream()) // überall am Ufer, nicht im Wasser
+        {
+            if (!Grid.ColumnFree(c.x, c.z)) return false;
+            const int col = c.x + Grid.size.x * c.z;
+            return StreamEdge[col] >= 0.0f && StreamEdge[col] <= 1.8f && Liquid[col] == 0 && math::abs(c.y - soilRef->InitialHeight[col]) <= 3;
+        }
         float dx = (float)c.x - it.pos.x, dz = (float)c.z - it.pos.z;
         float up = kind == HabitatItem::Plant ? 2.0f * it.half.y + 2.0f : 4.0f;
         return dx * dx + dz * dz <= it.reach * it.reach && c.y >= it.pos.y - 2.0f && c.y <= it.pos.y + up;
@@ -864,7 +939,7 @@ namespace AntSim
     {
         for (int kind : { HabitatItem::SugarWater, HabitatItem::Protein, HabitatItem::Water, HabitatItem::SugarWater2 })
         {
-            if (Item(kind).kind == HabitatItem::None) continue;
+            if (Item(kind).kind == HabitatItem::None || (kind == HabitatItem::Water && HasStream())) continue;
             const HabitatItem& it = Item(kind);
             int r = (int)it.half.x + 1;
             for (int z = (int)it.pos.z - r; z <= (int)it.pos.z + r; z++)
@@ -919,6 +994,7 @@ namespace AntSim
             case KeeperAction::Water:
             {
                 HabitatItem& it = Item(HabitatItem::Water);
+                if (value < 0.0f && HasStream()) return false; // der Bach fließt immer
                 if (value < 0.0f) { it.amount = 0.0f; endless = false; break; }
                 it.amount = it.capacity;
                 const HabitatItem& wet = Item(HabitatItem::WetSide);

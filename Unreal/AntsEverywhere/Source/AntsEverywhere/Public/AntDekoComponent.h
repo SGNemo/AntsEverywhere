@@ -7,8 +7,11 @@
 #include "AntDekoComponent.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UMeshComponent;
 class UMaterialInterface;
+class UProceduralMeshComponent;
 class UStaticMesh;
+class UStaticMeshComponent;
 namespace AntSim { class SimWorld; }
 
 UCLASS(ClassGroup = (AntsEverywhere))
@@ -29,6 +32,9 @@ public:
 	/// Lage einer Form mit Ausgleich für die Achsen und Einheiten des glTF-Imports (aus SM_Marker abgelesen).
 	FTransform Place(const FQuat& Rot, const FVector& At, const FVector& Scale) const;
 
+	/// Pflanze, die im Luftzug (ant.wind) mitgeht und im Glas bleibt; vor dem Aufstellen melden.
+	void AddLeaves(UMeshComponent* Plant) { if (Plant) Leaves.AddUnique(Plant); }
+
 	static const TCHAR* const MeshFolder;
 
 private:
@@ -43,6 +49,8 @@ private:
 	};
 	void ReadMarker();
 	void PlaceAll(AntSim::SimWorld& World);
+	/// Bach mit Wasserfall (AntSim::Habitat::Stream); ohne Bach verschwindet alles.
+	void PlaceStream(const AntSim::SimWorld& World);
 	void FollowGround(const AntSim::SimWorld& World);
 
 	bool bMarkerRead = false;
@@ -51,7 +59,15 @@ private:
 	bool bCarpetNow = true;          // Krümelboden (ant.teppich)
 	FQuat ImportRot = FQuat::Identity;
 	float ImportScale = 1.f;
+	float WindNow = -1.f;            // zuletzt gesetzter Luftzug (ant.wind)
+	int32 ShadowMode = -1;   // zuletzt gesetzte Schalter ant.gras.schatten und ant.gras.strahlen
+	float GrassNow = 1.f;             // Grasdichte beim letzten Aufstellen (ant.gras)
 	int32 NextPiece = 0;
 	TArray<FPiece> Pieces;           // nur Teile, die dem Boden folgen
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMeshComponent>> Leaves; // alles mit Glas- und Windmaterial
+	bool bStream = false;
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> StreamWater;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StreamRock;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StreamFall;
 };

@@ -25,13 +25,19 @@ def opt(name, default):
     return default
 
 
-LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "vorher" = kühles Fenster bis VERSION 66
+LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "vorher" = VERSION 67 bis 70
 BREITE, PROBEN, SZENE = opt("--breite", 1200), opt("--proben", 48), opt("--szene", os.path.join(HERE, "out"))
+FILM, AB, HELL = opt("--film", 0), opt("--ab", 0), opt("--hell", 0.0)      # Bilder einer Schleife mit Luftzug; Belichtung in Blenden
+EXTRA = opt("--extra", "")               # Python-Dateien (mit Komma), die nach der Deko in dieser Szene laufen, etwa biotop.py
 OUT, WANT = os.path.abspath(args[0]), args[1:] or ["vorne", "schraeg", "oben", "nah"]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 with bpy.data.libraries.load(os.path.join(HERE, "out", "teile.blend")) as (src, dst):
     dst.meshes = [n for n in src.meshes if n.startswith("V_")]
+_bio = os.path.join(HERE, "out", "biotop.blend")            # Formen aus biotop_backen.py
+if os.path.exists(_bio):
+    with bpy.data.libraries.load(_bio) as (src, dst):
+        dst.meshes = [n for n in src.meshes if n.startswith("V_")]
 sc = bpy.context.scene
 S = json.load(open(os.path.join(SZENE, "szene.json")))
 
@@ -93,7 +99,7 @@ class Mat:
         return x
 
 
-def tri(m, name, tile, off=(0, 0, 0)):
+def tri(m, name, tile, off=(0, 0, 0), maske=True):
     """Kachelbares Foto dreiseitig projiziert, wie STEIN_HLSL in ae_deko.py. Gibt (Farbe relativ, Maske, Normale)."""
     geo = m.n("ShaderNodeNewGeometry").outputs["Position"]
     v = m.n("ShaderNodeVectorMath", operation="MULTIPLY_ADD")
@@ -101,7 +107,7 @@ def tri(m, name, tile, off=(0, 0, 0)):
     v.inputs[1].default_value = (1 / tile,) * 3
     v.inputs[2].default_value = off
     p = os.path.join(ROH, "Deko", name + "_")
-    return (m.tex(p + "farbe.jpg", False, v.outputs[0], True).outputs[0], m.tex(p + "maske.jpg", True, v.outputs[0], True).outputs[0])
+    return (m.tex(p + "farbe.jpg", False, v.outputs[0], True).outputs[0], m.tex(p + "maske.jpg", True, v.outputs[0], True).outputs[0] if maske else None)
 
 
 def stein_mat(key, fest=False):
@@ -112,13 +118,14 @@ def stein_mat(key, fest=False):
         ramp.inputs[0].default_value = 0.5
     else:
         m.link(tint, ramp.inputs[0])
-    cs = {"steine": ((0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385)),
+    cs = {"steine": ((0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155)),
           "felsen": ((0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40)),
+          "bachfels": ((0.088, 0.080, 0.067), (0.170, 0.154, 0.128), (0.290, 0.264, 0.220)),
           "krume": ((0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046))}[key]
     ramp.color_ramp.elements.new(0.5)
     for e, c in zip(ramp.color_ramp.elements, cs):
         e.color = (*c, 1)
-    t = {"steine": "T_Stein_hell", "felsen": "T_Stein_grau", "krume": "T_Erde"}[key]
+    t = {"steine": "T_Stein_hell", "felsen": "T_Stein_grau", "bachfels": "T_Stein_grau", "krume": "T_Erde"}[key]
     tile = 1.6 if key == "krume" else 3.4
     big, mask = tri(m, t, tile)
     fine, _ = tri(m, t, tile / 4.3, (0.31, 0.77, 0.13))
@@ -146,7 +153,7 @@ def stein_mat(key, fest=False):
 def natur(m, key, col, tint):
     """Wie FARBE_HLSL in ae_deko.py, mit denselben Zahlen (TINT)."""
     quelle = open(os.path.join(ROH, "..", "Content", "Python", "ae_deko.py"), encoding="utf-8").read()
-    dunkel, hell, satt, welk = eval(re.search(r"^TINT = (\{.*?^\})", quelle, re.S | re.M).group(1))[key]
+    dunkel, hell, satt, welk = (PFLANZE[key][0] if key in PFLANZE else eval(re.search(r"^TINT = (\{.*?^\})", quelle, re.S | re.M).group(1))[key])
     pos = m.n("ShaderNodeNewGeometry").outputs["Position"]
 
     def wolke(groesse):
@@ -170,8 +177,67 @@ def natur(m, key, col, tint):
     return m.mix("MIX", m.math("MULTIPLY", fleck, welk), c, m.mix("MULTIPLY", 1.0, bw.outputs[0], (1.25, 0.86, 0.42)))
 
 
+def aus_deko(name, muster):
+    q = open(os.path.join(ROH, "..", "Content", "Python", "ae_deko.py"), encoding="utf-8").read()
+    return eval(re.search(r"^%s = (\{%s\})" % (name, muster), q, re.S | re.M).group(1))
+
+
+PFLANZE, FELS = aus_deko("PFLANZE", ".*?^"), aus_deko("FELS", ".*?")
+FELS_NAH = 0.85 if "nah" in " ".join(sys.argv) else 0.0
+HOLZ = {"kiefer": "borke", "tanne": "tannenholz"}
+
+
+def biotop_mat(key):
+    """Pflanzen (Licht zwischen den Blättern in der Eckenfarbe rot) und Felsen (Schatten in Spalten, Erde am Fuß) des Biotops."""
+    m = Mat("D_" + key)
+    p = os.path.join(ROH, "Deko", "T_Deko_%s_" % key)
+    col = m.tex(p + "farbe.jpg", False).outputs[0]
+    mask, ecke = m.n("ShaderNodeSeparateColor"), m.n("ShaderNodeSeparateColor")
+    m.link(m.tex(p + "maske.jpg", True).outputs[0], mask.inputs[0])
+    m.link(m.n("ShaderNodeVertexColor").outputs[0], ecke.inputs[0])
+    nm = m.n("ShaderNodeNormalMap")
+    m.link(m.tex(p + "normal.jpg", True).outputs[0], nm.inputs[1])
+    m.link(nm.outputs[0], m.b.inputs["Normal"])
+    if key in ("halm", "gras"):
+        nm.inputs[0].default_value = 0.3
+    m.link(mask.outputs[1], m.b.inputs["Roughness"])
+    if key in FELS:
+        nm.inputs[0].default_value = 1.0 - 0.9 * FELS_NAH
+        weich = m.n("ShaderNodeTexImage")            # ganz nah nur noch die Tönung des Fotos, wie das gröbere Mip in Unreal
+        weich.image = bpy.data.images.load(p + "farbe.jpg").copy()
+        weich.image.scale(256, 256)
+        col, blass = m.mix("MIX", FELS_NAH, col, weich.outputs[0]), m.n("ShaderNodeRGBToBW")
+        m.link(col, blass.inputs[0])
+        col = m.mix("MULTIPLY", 1.0, m.mix("MIX", 0.65, blass.outputs[0], col), FELS[key])
+        gross, klein = (m.mix("MULTIPLY", 1.0, tri(m, "T_Stein_fels", k, o, False)[0], (2.857,) * 3) for k, o in ((2.6, (0.17, 0.53, 0.29)), (0.8, (0.31, 0.77, 0.13))))
+        col = m.mix("MULTIPLY", 0.95, m.mix("MULTIPLY", 0.95, col, gross), klein)
+        bw, bump = m.n("ShaderNodeRGBToBW"), m.n("ShaderNodeBump")
+        m.link(m.mix("MIX", 0.35, gross, klein), bw.inputs[0])
+        bump.inputs[0].default_value, bump.inputs[1].default_value = 0.9, 0.05
+        m.link(bw.outputs[0], bump.inputs["Height"])
+        m.link(nm.outputs[0], bump.inputs["Normal"])
+        m.link(bump.outputs[0], m.b.inputs["Normal"])
+        tief = m.math("POWER", m.math("ADD", m.math("MULTIPLY", ecke.outputs[0], 0.8), 0.2), 1.5)
+        col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", tief, (0.34, 0.29, 0.25), (1.1, 1.1, 1.1)))
+        col = m.mix("MIX", ecke.outputs[1], (0.06, 0.038, 0.024), col)
+    else:
+        col = natur(m, key, col, m.n("ShaderNodeObjectInfo").outputs["Random"])
+        col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[0], (0.25, 0.25, 0.25), (1.0, 1.0, 1.0)))
+    m.link(col, m.b.inputs["Base Color"])
+    if key in PFLANZE and PFLANZE[key][1] > 0:
+        tr, mx = m.n("ShaderNodeBsdfTranslucent"), m.n("ShaderNodeMixShader")
+        m.link(m.mix("MULTIPLY", 1.0, col, (1.25, 1.35, 0.55)), tr.inputs[0])
+        mx.inputs[0].default_value = 0.35 * PFLANZE[key][1]
+        m.link(m.b.outputs[0], mx.inputs[1])
+        m.link(tr.outputs[0], mx.inputs[2])
+        m.link(mx.outputs[0], next(n for n in m.t.nodes if n.type == "OUTPUT_MATERIAL").inputs[0])
+    return m.m
+
+
 def deko_mat(key):
-    if key in ("krume", "steine", "felsen"):
+    if key in PFLANZE or key in FELS:
+        return biotop_mat(key)
+    if key in ("krume", "steine", "felsen", "bachfels"):
         return stein_mat(key)
     m = Mat("D_" + key)
     p = os.path.join(ROH, "Deko", "T_Deko_%s_" % key)
@@ -310,7 +376,7 @@ add(me, Matrix(), soil_mat("boden"))
 
 # ---- Deko
 mats = {}
-LEAF = ("moos", "polster", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
+LEAF = ("moos", "polster", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub", *PFLANZE)
 
 
 def korn_mat():
@@ -414,6 +480,13 @@ for q in S["inst"]:
     me, mw = bpy.data.meshes["V_" + name], Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4)
     if key in LEAF:
         me, mw = pressed(me, mw)
+    if key in HOLZ:                    # erster Stoff Holz, zweiter Nadeln
+        mats.setdefault(HOLZ[key], None)
+        mats[HOLZ[key]] = mats[HOLZ[key]] or deko_mat(HOLZ[key])
+        while len(me.materials) < 2:
+            me.materials.append(None)
+        me.materials[1] = mats[key]
+        key = HOLZ[key]
     add(me, mw, mats[key])
 
 # ---- Schalen, Teller, Läusepflanze
@@ -484,6 +557,9 @@ hz.link(hz.tex(os.path.join(ROH, "Texturen", "oak_wood_planks_diff_2k.jpg"), Fal
 hz.b.inputs["Roughness"].default_value = 0.45
 bpy.context.object.data.materials.append(hz.m)
 
+for extra in filter(None, EXTRA.split(",")):
+    exec(compile(open(extra, encoding="utf-8").read(), extra, "exec"))
+
 # ---- Licht wie ae_aufbau.py (Unreal X hinten, Y rechts, Z oben)
 wd = bpy.data.worlds.new("w")
 sc.world = wd
@@ -509,13 +585,13 @@ def light(typ, loc, target, energy, col, **kw):
 hoch = Vector((0, 0, S.get("erde", 12.0) - 12.0))        # Licht und Ansichten sind für 12 cm Erde notiert
 # Lichtfarben sind lineare Werte schwarzer Körper gegenüber Weiß 6500 K, auf gleiche Helligkeit gebracht
 LAMPE, LAMPE_F, FENSTER, SONNE, VON, WEICH, ZIMMER, WAND, TON = {
-    # 4900 K, warme Sonne von rechts vorn, helleres Zimmer (VERSION 67)
-    "spiel": (90000, (1.35, 0.95, 0.63), 4.8, (1.0, 0.76, 0.515), (27, -36, 40), 2.5, 1.2, 0.8, (1.10, 1.0, 0.86)),
-    # 5600 K, kühles Fenster streift flach von rechts (VERSION 56 bis 66)
-    "vorher": (112000, (1.17, 0.98, 0.80), 1.7, (0.68, 0.84, 1.16), (34, -26, 22), 8.0, 0.8, 0.48, (1.0, 1.0, 1.0)),
+    # 5100 K, warme Sonne von rechts vorn, helleres Zimmer (ab VERSION 71)
+    "spiel": (97000, (1.29, 0.96, 0.69), 4.0, (1.0, 0.78, 0.55), (27, -36, 40), 5.0, 1.2, 0.8, (1.10, 1.0, 0.86)),
+    # VERSION 67 bis 70: die Sonne kam in Unreal wegen vertauschter Farbwerte blau an
+    "vorher": (90000, (1.35, 0.95, 0.63), 4.8, (0.515, 0.76, 1.0), (27, -36, 40), 2.5, 1.2, 0.8, (1.10, 1.0, 0.86)),
 }[LICHT]
 light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, LAMPE, LAMPE_F, spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
-light("SUN", Vector(VON) + hoch, Vector((0, 0, 6)) + hoch if LICHT == "vorher" else hoch, FENSTER, SONNE, angle=math.radians(WEICH))
+light("SUN", Vector(VON) + hoch, hoch, FENSTER, SONNE, angle=math.radians(WEICH))
 nt = wd.node_tree      # Kamera sieht das gedimmte Foto (M_Zimmer), beleuchtet wird mit dem Himmelslicht
 lp, mr, ton = nt.nodes.new("ShaderNodeLightPath"), nt.nodes.new("ShaderNodeMapRange"), nt.nodes.new("ShaderNodeVectorMath")
 mr.inputs[3].default_value, mr.inputs[4].default_value = ZIMMER, WAND
@@ -535,6 +611,14 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "vorne": ((0, -58, 14), (0, 0, 4.5), 50, 0.9),
     "schraeg": ((-19, -25, 30), (0, 0, 12.0), 42, 0.8),
     "oben": ((0, -3, 48), (0, 0.2, 12), 60, 0.66),
+    "ganz": ((2.5, -38, 24.0), (0.3, 0, 12.9), 60, 0.60),
+    "ueber": ((-9.0, -27, 26), (0.2, 0.2, 12.4), 48, 0.62),
+    "drin": ((-3.6, -5.2, 13.7), (-2.6, 2.0, 13.3), 30, 0.62),
+    "bach": ((5.0, -5.4, 15.2), (7.2, 2.4, 12.6), 32, 0.66),
+    "fels": ((-5.2, -3.2, 14.6), (-4.6, 2.2, 13.4), 38, 0.66),
+    "felsnah": ((-4.6, -3.2, 15.2), (-4.7, 2.2, 13.5), 48, 0.5625),
+    "grasnah": ((-7.6, -7.4, 15.0), (-7.9, -3.4, 12.6), 48, 0.5625),
+    "blume": ((-9.6, -1.6, 14.9), (-8.6, 3.2, 13.2), 60, 0.5625),
     "nah": ((-7.5, -7.0, 17.0), (-4.2, 1.4, 12.6), 40, 0.7),
     "nah2": ((3.0, -8.5, 16.5), (5.6, 0.8, 12.3), 38, 0.7),
     "teller": ((-4.6, -5.4, 14.3), (-5.95, -2.1, 12.4), 45, 0.65),
@@ -560,6 +644,8 @@ sc.cycles.transparent_max_bounces = 24
 sc.cycles.max_bounces = 6
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
+sc.view_settings.exposure += HELL
+SCHARF = {"drin": (9.5, 5.0), "fels": (4.6, 11.0), "felsnah": (5.0, 16.0), "grasnah": (4.6, 16.0), "blume": (4.9, 16.0)}         # Schärfe-Abstand, Blende
 sc.render.image_settings.file_format = "JPEG"
 sc.render.image_settings.quality = 92
 sc.render.use_persistent_data = True
@@ -569,7 +655,17 @@ for v in WANT:
     co.location = loc
     co.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
     cam.lens = f
+    cam.dof.use_dof = v in SCHARF
+    if v in SCHARF:
+        cam.dof.focus_distance, cam.dof.aperture_fstop = SCHARF[v][0], SCHARF[v][1] * 0.1      # Maß 1 = 1 cm statt 1 m
     sc.render.resolution_x, sc.render.resolution_y = BREITE, int(BREITE * asp)
+    if FILM:
+        for i in range(AB, FILM):         # --ab N: abgebrochenen Lauf fortsetzen
+            sc.render.filepath = "%s_%s_%03d.jpg" % (OUT, v, i)
+            if not os.path.exists(sc.render.filepath):
+                wind(i / FILM)
+                bpy.ops.render.render(write_still=True)
+        continue
     sc.render.filepath = OUT + "_" + v + ".jpg"
     bpy.ops.render.render(write_still=True)
     print("Bild", sc.render.filepath)

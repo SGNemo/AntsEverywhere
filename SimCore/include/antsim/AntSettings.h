@@ -140,15 +140,26 @@ namespace AntSim
         float bottomMargin = 12.0f;         // so viele mm über dem Glasboden wird nicht mehr nach unten gegraben
         float deepBranch = 0.0f;   // junges, noch flaches Nest: neue Gänge nach unten um diesen Faktor häufiger; 0, seit deepFocus einen einzigen Schacht zieht (viele Gänge nebeneinander machen das Nest flacher)
         float targetDepth = 0.85f; // erst tief: bis das Nest so tief ist (Anteil der Erdhöhe), gehen Gänge steiler runter
+        float depthPerSize = 170.0f;      // so tief (mm) soll das Nest von 150 Arbeiterinnen werden (García Ibarra 2023: 140–190 mm), 0 = immer targetDepth ...
+        float depthPower = 0.4f;          // ... kleinere Kolonien flacher, Tiefe ∝ Zahl hoch das (Annahme; bei gleicher Form wäre es 1/3)
+        float depthLead = 45.0f;          // ... und höchstens so viele mm unter die tiefste ausgebaute Kammer: dann ist erst wieder eine Kammer dran (Annahme), 0 = aus
+        float depthPerVolume = 30.0f;     // ... es sei denn, das Nest hat schon viel Raum: so viele mm × (Hohlraum in cm³) hoch 0,65 sind immer erlaubt (Annahme)
         float deepFirst = 1.0f;           // solange das Nest noch flach ist, werden Kammern um so viel seltener erweitert (erst Schacht, dann Kammern; García Ibarra 2023), 0 = aus
         float deepFocus = 10.0f;          // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)
-        float chamberRadiusMin = 5.0f;      // halbe Länge einer Kammer in mm: von ...
+        float chamberRadiusMin = 6.5f;      // halbe Länge einer Kammer in mm: von ...
         float chamberRadiusMax = 10.0f;     // ... bis (selten auch 40 % größer)
         float chamberHeight = 3.5f;       // halbe Höhe in mm → ca. 7 mm hoch (flach wie bei echten Lasius-Nestern)
+        float shaftBook = 1.0f;            // im Zeitraffer nimmt eine Gräberin am tiefsten Ende so oft auch die Zelle darunter mit (Annahme), 0 = aus
+        float shaftHold = 0.003f;           // Schacht tief genug: am tiefsten Ende wird nur noch so viel weitergegraben, bis die Kammern dort fertig sind (Annahme), 1 = aus
+        float branchHold = 0.15f;          // solange dort Kammern angefangen sind, entstehen auch anderswo kaum neue Gänge: nur noch so viel davon (Annahme), 1 = aus ...
+        float roomCrew = 150.0f;           // ... voll, wenn auf so viele Arbeiterinnen mindestens eine angefangene Kammer kommt, sonst entsprechend schwächer (Annahme)
+        float chamberStart = 0.75f;         // so weit (Anteil der vollen Breite) wird eine neue Kammer sofort ausgebaut, den Rest erst bei Gedränge
+        float chamberSide = 0.8f;           // so weit neben dem Gang liegt ihre Mitte (Anteil der halben Breite), 0 = der Gang geht mitten hindurch
         float chamberSpacing = 22.0f;       // Mindestabstand zwischen Kammermitten (mm)
+        float chamberLow = 40.0f;           // solange das Nest noch keine 2,5-mal so tief ist, entstehen Kammern erst ab dieser Tiefe (mm): die meisten Hohlräume liegen in 7,6–13 cm (García Ibarra 2023)
         float chamberMinDepth = 12.0f;      // erst ab 1,2 cm Tiefe
         float chamberChance = 0.025f;     // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
         // Tote und Abfallhaufen (Nekrophorese; Czaczkes 2015: alle L.-niger-Kolonien legen draußen einen Abfallhaufen an,
@@ -161,10 +172,11 @@ namespace AntSim
         float corpseDecay = 3600.0f;        // so lange (s) liegt eine Leiche auf dem Haufen, dann ist sie zerfallen
         float tipChamberChance = 0.3f; // so oft (je 5 s) wird ein verlassenes Gang-Ende zur Kammer (weniger blinde Gänge)
         float nicheChance = 0.3f;           // so oft (je 5 s) beginnt am Schacht eine Kammer als Nische (Tschinkel 2004), solange das Nest wachsen soll ...
-        float chamberGap = 10.0f;           // ... dort, wo auf so vielen mm Höhe darüber und darunter noch keine Kammer liegt
+        float chamberGap = 14.0f;           // ... dort, wo auf so vielen mm Höhe darüber und darunter noch keine Kammer liegt
         float nicheMinDepth = 20.0f;        // ... und erst so tief (mm): darüber trocknet die Erde aus, dort legen die Ammen keine Brut hin
-        float nicheFrom = 0.5f;             // ... und erst, wenn das Nest so tief ist (Anteil der Erdhöhe): zuerst in die Tiefe, dann Kammern
+        float nicheFrom = 0.0f;             // ... und erst, wenn das Nest so tief ist (Anteil der Erdhöhe): zuerst in die Tiefe, dann Kammern
         float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
+        int chamberBook = 6;              // im Zeitraffer: so viele Zellen schält eine Handlung beim Ausbau einer Kammer höchstens ab (steht für viele Ladungen), 1 = aus
         float restVolume = 50.0f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
         float exitDig = 0.15f;
         float exitDemand = 0.35f; // neue Kammer-Ausgänge nur, solange so viel Nest noch fehlt (Grab-Reiz 0..1)            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben
@@ -236,7 +248,7 @@ namespace AntSim
         float crowding = 0.0f, crowdAvoid = 0.0f, tipSharpness = 0.0f, forwardDig = 0.0f, glassOpenness = 0.0f;
         int khMaxLoads = 26;
         float buildDeposit = 0.0f, buildBoost = 0.0f, buildFollow = 0.0f;
-        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, nicheChance = 0.0f, chamberGap = 0.0f, nicheMinDepth = 0.0f, nicheFrom = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
+        float chamberRadiusMin = 0.0f, chamberRadiusMax = 0.0f, chamberHeight = 0.0f, chamberSpacing = 0.0f, nicheChance = 0.0f, chamberGap = 0.0f, chamberSide = 0.0f, chamberStart = 0.0f, shaftHold = 1.0f, branchHold = 1.0f, shaftBook = 0.0f, chamberBook = 1.0f, nicheMinDepth = 0.0f, nicheFrom = 0.0f, chamberLow = 0.0f, chamberMinDepth = 0.0f, chamberChance = 0.0f, chamberDig = 0.0f;
         float restVolume = 0.0f, exitDig = 0.0f, exitDemand = 0.0f, entranceDepth = 0.0f, entranceChance = 0.0f, tipChamberChance = 0.0f;
         float corpseRipe = 0.0f, corpsePick = 0.0f, middenMinDist = 0.0f, middenDrop = 0.0f, middenBoost = 0.0f, corpseDecay = 0.0f;
         int exitLength = 0;
@@ -271,7 +283,7 @@ namespace AntSim
             r.tipSharpness = s->tipSharpness; r.tunnelWidth = s->tunnelWidth; r.tunnelSizeWidth = s->tunnelSizeWidth;
             r.tunnelWidthSpread = s->tunnelWidthSpread; r.forwardDig = s->forwardDig; r.glassOpenness = s->glassOpenness;
             r.chamberRadiusMin = s->chamberRadiusMin; r.chamberRadiusMax = s->chamberRadiusMax;
-            r.chamberHeight = s->chamberHeight; r.chamberSpacing = s->chamberSpacing; r.nicheChance = s->nicheChance; r.chamberGap = s->chamberGap; r.nicheMinDepth = s->nicheMinDepth; r.nicheFrom = s->nicheFrom; r.chamberMinDepth = s->chamberMinDepth;
+            r.chamberHeight = s->chamberHeight; r.chamberSpacing = s->chamberSpacing; r.nicheChance = s->nicheChance; r.chamberGap = s->chamberGap; r.chamberSide = s->chamberSide; r.chamberStart = s->chamberStart; r.shaftHold = s->shaftHold; r.branchHold = s->branchHold; r.shaftBook = s->shaftBook; r.chamberBook = (float)s->chamberBook; r.nicheMinDepth = s->nicheMinDepth; r.nicheFrom = s->nicheFrom; r.chamberMinDepth = s->chamberMinDepth; r.chamberLow = s->chamberLow;
             r.chamberChance = s->chamberChance; r.chamberDig = s->chamberDig; r.restVolume = s->restVolume;
             r.corpseRipe = s->corpseRipe; r.corpsePick = s->corpsePick; r.middenMinDist = s->middenMinDist;
             r.middenDrop = s->middenDrop; r.middenBoost = s->middenBoost; r.corpseDecay = s->corpseDecay;
@@ -455,8 +467,9 @@ namespace AntSim
     /// Kammer-Mitte w = 1 + geplante Ausgänge, + 0,5 wenn sie an einer Scheibe liegt.
     struct ChamberUtil
     {
-        /// Größe nach Tiefe: oben etwa 5,5-mal so viel Fläche wie unten (Doc, Dezember 2026). deep = Tiefe / Erdhöhe.
-        static float DepthScale(float deep) { return 1.5f - 0.86f * math::saturate(deep / 0.8f); }
+        /// Größe nach Tiefe: am größten in der Mitte der Erde (García Ibarra 2023, Lasius niger im CT: am meisten Hohlraum in 8 bis
+        /// 13 cm bei 24 cm Erde), oben und ganz unten kleiner. deep = Tiefe / Erdhöhe.
+        static float DepthScale(float deep) { const float d = (deep - 0.5f) / 0.22f; return 0.85f + 0.35f * math::exp(-d * d); }
 
         /// Liegt q in Kammer (center, shape)? shape = Halbachsen x, y, z und w = Ausbaustufe (0..1).
         /// Drehung und Lappen ergeben sich fest aus der Lage der Kammer (Tschinkel 2004).
@@ -474,6 +487,7 @@ namespace AntSim
             if (atGlass) ang += (math::frac(center.w) - 0.5f) * (math::PI_F / 0.4f); // rundes Glas: Richtung der Wand (GlassW)
             float sa, ca;
             math::sincos(ang, sa, ca);
+            if (d.y < -0.6f * r.y) return false; // ebener Boden, gewölbte Decke (Tschinkel 2004)
             float3 e = float3(ca * d.x + sa * d.z, d.y, -sa * d.x + ca * d.z) / r;
             if (math::dot(e, e) <= 1.0f) return true;
             // Lappen: 1–3 kleinere Ausbuchtungen am Rand

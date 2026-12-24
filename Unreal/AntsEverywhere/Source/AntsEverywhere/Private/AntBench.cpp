@@ -5,6 +5,7 @@
 #include "AntPlayerController.h"
 #include "Ants/AntCreaturesComponent.h"
 
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
@@ -38,10 +39,14 @@ namespace
 		const TCHAR* Name;
 		float Seconds;
 		float Speed;
-		int32 Cam;   // 0 Übersicht, 1 Zoomen (Scheibe ↔ weit), 2 nah an der Scheibe
+		int32 Cam;   // 0 Übersicht, 1 Zoomen (Scheibe ↔ weit), 2 nah an der Scheibe (fährt entlang),
+	             // 3 Ameise an der Scheibe (immer dieselbe Stelle), 4 nah am Gras, 5 wie 3, aber die Ameise, die jetzt vorn sitzt,
+	             // 6 die zuletzt gewählte Ameisen-Stelle, 7 feste Stelle rechts am Glas (Nest 4242, PC-Runde 18: 20 ms Grafikkarte)
 		bool bXRay;
 		int32 Level = -1; // Grafikstufe 0..3, −1 = so lassen, wie sie ist
 		int32 Threads = 0; // Helfer-Fäden der Simulation, 0 = Einstellung ant.faeden
+		const TCHAR* Cmd = nullptr;  // Konsolenbefehl am Anfang des Abschnitts
+		const TCHAR* Undo = nullptr; // und an seinem Ende
 	};
 
 	const FPhaseDef GPhases[] = {
@@ -83,8 +88,69 @@ namespace
 		{ TEXT("SehrHoch_100x"),         8.f, 100.f, 0, false, 3 },
 	};
 
-	const FPhaseDef& PhaseAt(bool bLevels, int32 I) { return bLevels ? GLevelPhases[I] : GPhases[I]; }
-	int32 PhaseCount(bool bLevels) { return bLevels ? (int32)UE_ARRAY_COUNT(GLevelPhases) : (int32)UE_ARRAY_COUNT(GPhases); }
+	// Strecke "gras": Wird es an der Scheibe langsam, weil die Kamera beim Gras war, weil Zeit vergangen ist oder weil
+	// eine andere Ameise vorn sitzt? (PC-Runde 17: 117 FPS, nach dem Gras 40.) Alles andere bleibt gleich.
+	const FPhaseDef GGrassPhases[] = {
+		{ TEXT("Aufwaermen"),             8.f,  1.f, 0, false, -1, 0, TEXT("ant.makro 0") },
+		{ TEXT("Scheibe_frisch"),         8.f,  1.f, 3, false },
+		{ TEXT("Scheibe_warten"),         45.f, 1.f, 3, false },
+		{ TEXT("Scheibe_nach_Warten"),    8.f,  1.f, 3, false },
+		{ TEXT("Neue_Ameise_vor_Gras"),   8.f,  1.f, 5, false },
+		{ TEXT("Gras"),                   15.f, 1.f, 4, false },
+		{ TEXT("Scheibe_nach_Gras"),      8.f,  1.f, 3, false },
+		{ TEXT("Neue_Ameise_nach_Gras"),  8.f,  1.f, 5, false },
+		// Ist es jetzt langsam, zeigt der Abschnitt, in dem es wieder schnell wird, woran es liegt
+		// (Kamera 6 bleibt auf derselben Ameise: In Runde 18 sprang sie bei "ohne_Lumen_Licht" an eine andere Stelle, 47 FPS sagten nichts)
+		{ TEXT("ohne_Schatten"),          5.f,  1.f, 6, false, -1, 0, TEXT("ShowFlag.DynamicShadows 0"), TEXT("ShowFlag.DynamicShadows 2") },
+		{ TEXT("ohne_Lumen_Licht"),       5.f,  1.f, 6, false, -1, 0, TEXT("ShowFlag.LumenGlobalIllumination 0"), TEXT("ShowFlag.LumenGlobalIllumination 2") },
+		{ TEXT("ohne_Beine"),             5.f,  1.f, 6, false, -1, 0, TEXT("ant.beine 0"), TEXT("ant.beine -1") },
+		{ TEXT("ohne_Wind"),              5.f,  1.f, 6, false, -1, 0, TEXT("ant.wind 0"), TEXT("ant.wind 1") },
+		{ TEXT("ohne_Gras"),              6.f,  1.f, 6, false, -1, 0, TEXT("ant.gras 0"), TEXT("ant.gras 1") },
+		{ TEXT("Ameisen_ohne_Strahlen"),  5.f,  1.f, 6, false, -1, 0, TEXT("ant.strahlen 0"), TEXT("ant.strahlen 2") },
+		{ TEXT("Vergleich_danach"),       5.f,  1.f, 6, false },
+		// die langsame Stelle aus Runde 18, mit und ohne Lumen
+		{ TEXT("Stelle_rechts"),          6.f,  1.f, 7, false },
+		{ TEXT("Stelle_rechts_ohne_Lumen"), 5.f, 1.f, 7, false, -1, 0, TEXT("ShowFlag.LumenGlobalIllumination 0"), TEXT("ShowFlag.LumenGlobalIllumination 2") },
+		{ TEXT("Stelle_rechts_ohne_Strahlen"), 5.f, 1.f, 7, false, -1, 0, TEXT("ant.strahlen 0"), TEXT("ant.strahlen 2") },
+		{ TEXT("Normal_danach"),          6.f,  1.f, 0, false },
+		{ TEXT("Scheibe_zuletzt"),        8.f,  1.f, 3, false, -1, 0, nullptr, TEXT("ant.makro 1") },
+	};
+
+	TConstArrayView<FPhaseDef> Phases(EAntBenchRoute Route)
+	{
+		if (Route == EAntBenchRoute::Levels) return MakeArrayView(GLevelPhases);
+		if (Route == EAntBenchRoute::Grass) return MakeArrayView(GGrassPhases);
+		return MakeArrayView(GPhases);
+	}
+	const FPhaseDef& PhaseAt(EAntBenchRoute Route, int32 I) { return Phases(Route)[I]; }
+	int32 PhaseCount(EAntBenchRoute Route) { return Phases(Route).Num(); }
+
+	/// Mitte des dichtesten Grasbüschels in der vorderen linken Ecke (Unreal: X und Y kleiner als die Mitte des Erdblocks).
+	bool DenseGrass(const AAntTerrarium* T, FVector& Out)
+	{
+		const FVector Mid = T->BlockCenter();
+		TArray<FVector> At;
+		TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(T);
+		for (const UInstancedStaticMeshComponent* C : Parts)
+		{
+			if (!C->GetName().StartsWith(TEXT("Deko_SM_Gras"))) continue;
+			for (int32 i = 0; i < C->GetInstanceCount(); i++)
+			{
+				FTransform X;
+				if (!C->GetInstanceTransform(i, X, true)) continue;
+				const FVector L = X.GetLocation();
+				if (L.X < Mid.X && L.Y < Mid.Y) At.Add(L);
+			}
+		}
+		int32 Best = 0;
+		for (const FVector& A : At)
+		{
+			int32 N = 0;
+			for (const FVector& B : At) N += FVector::DistSquared(A, B) < 1.5 * 1.5;
+			if (N > Best) { Best = N; Out = A; }
+		}
+		return Best > 0;
+	}
 
 	AAntTerrarium* FindTerrarium(UWorld* W)
 	{
@@ -121,15 +187,17 @@ namespace
 
 	FAutoConsoleCommandWithWorldAndArgs GBenchCmd(
 		TEXT("ant.bench"),
-		TEXT("ant.bench [ameisen=2000] [stufen] [quit]: feste Mess-Strecke gegen Ruckler, mit stufen alle vier Grafikstufen, Ergebnis in Saved/AntBench"),
+		TEXT("ant.bench [ameisen=2000] [stufen|gras] [quit]: feste Mess-Strecke gegen Ruckler, mit stufen alle vier Grafikstufen, mit gras die Scheibe vor und nach dem Gras, Ergebnis in Saved/AntBench"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			int32 Ants = 2000;
-			bool bQuit = false, bAllLevels = false;
+			bool bQuit = false;
+			EAntBenchRoute NewRoute = EAntBenchRoute::Normal;
 			for (const FString& A : Args)
 			{
 				if (A.Equals(TEXT("quit"), ESearchCase::IgnoreCase)) bQuit = true;
-				else if (A.Equals(TEXT("stufen"), ESearchCase::IgnoreCase)) bAllLevels = true;
+				else if (A.Equals(TEXT("stufen"), ESearchCase::IgnoreCase)) NewRoute = EAntBenchRoute::Levels;
+				else if (A.Equals(TEXT("gras"), ESearchCase::IgnoreCase)) NewRoute = EAntBenchRoute::Grass;
 				else if (A.IsNumeric()) Ants = FCString::Atoi(*A);
 			}
 			// -ExecCmds kann vor dem Laden der Karte kommen: dann die Spielwelt nehmen, sobald es sie gibt
@@ -143,14 +211,14 @@ namespace
 			}
 			if (W)
 			{
-				if (UAntBenchSubsystem* B = W->GetSubsystem<UAntBenchSubsystem>()) { B->Arm(Ants, bQuit, bAllLevels); return; }
+				if (UAntBenchSubsystem* B = W->GetSubsystem<UAntBenchSubsystem>()) { B->Arm(Ants, bQuit, NewRoute); return; }
 			}
 			// noch keine Spielwelt: merken und beim ersten Spiel-Weltstart scharf schalten
 			static FDelegateHandle Handle;
-			Handle = FWorldDelegates::OnPostWorldInitialization.AddLambda([Ants, bQuit, bAllLevels](UWorld* NewWorld, const UWorld::InitializationValues)
+			Handle = FWorldDelegates::OnPostWorldInitialization.AddLambda([Ants, bQuit, NewRoute](UWorld* NewWorld, const UWorld::InitializationValues)
 			{
 				if (!NewWorld || !NewWorld->IsGameWorld()) return;
-				if (UAntBenchSubsystem* B = NewWorld->GetSubsystem<UAntBenchSubsystem>()) B->Arm(Ants, bQuit, bAllLevels);
+				if (UAntBenchSubsystem* B = NewWorld->GetSubsystem<UAntBenchSubsystem>()) B->Arm(Ants, bQuit, NewRoute);
 				FWorldDelegates::OnPostWorldInitialization.Remove(Handle);
 			});
 			UE_LOG(LogAntBench, Display, TEXT("ant.bench: startet, sobald das Terrarium läuft"));
@@ -159,9 +227,9 @@ namespace
 
 TStatId UAntBenchSubsystem::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UAntBenchSubsystem, STATGROUP_Tickables); }
 
-void UAntBenchSubsystem::Arm(int32 Ants, bool bQuitAfter, bool bAllLevels)
+void UAntBenchSubsystem::Arm(int32 Ants, bool bQuitAfter, EAntBenchRoute NewRoute)
 {
-	bLevels = bAllLevels;
+	Route = NewRoute;
 	AntsWanted = FMath::Max(1, Ants);
 	bQuit = bQuitAfter;
 	bArmed = true;
@@ -203,7 +271,8 @@ void UAntBenchSubsystem::Begin(AAntTerrarium* T)
 	}
 	Rows.Reset();
 	Rows.Reserve(20000);
-	CpuLoad.Init(FVector2f(-1.f, -1.f), PhaseCount(bLevels));
+	CpuLoad.Init(FVector2f(-1.f, -1.f), PhaseCount(Route));
+	GlassAnt = NewAnt = FVector::ZeroVector;
 	Phase = 0;
 	PhaseTime = 0.f;
 	ApplyPhase(T, 0);
@@ -211,17 +280,37 @@ void UAntBenchSubsystem::Begin(AAntTerrarium* T)
 
 void UAntBenchSubsystem::ApplyPhase(AAntTerrarium* T, int32 P)
 {
-	const FPhaseDef& D = PhaseAt(bLevels, P);
+	const FPhaseDef& D = PhaseAt(Route, P);
 	CpuAtPhase = CpuTimes();
 	T->TimeScale = D.Speed;
 	T->bXRay = D.bXRay;
 	T->SimThreads = D.Threads;
-	if (D.Level >= 0 && (P == 0 || PhaseAt(bLevels, P - 1).Level != D.Level))
+	if (D.Level >= 0 && (P == 0 || PhaseAt(Route, P - 1).Level != D.Level))
 		if (UAntUserSettings* S = UAntUserSettings::Get()) S->TestLevel(GetWorld(), D.Level);
 	CSV_EVENT_GLOBAL(TEXT("Abschnitt_%s"), D.Name);
 	UE_LOG(LogAntBench, Display, TEXT("ant.bench: Abschnitt %s (%.0f s, Tempo %.0fx)"), D.Name, D.Seconds, D.Speed);
+	if (D.Cmd && GEngine) GEngine->Exec(GetWorld(), D.Cmd);
 	if (AAntCameraPawn* C = FindCamera(GetWorld()))
 	{
+		if (D.Cam >= 3)
+		{
+			// Blick wie in PC-Runde 17: Ameise aus 2,34 cm, Gras aus 4,56 cm, beide schräg von links oben
+			const bool bGrass = D.Cam == 4;
+			if (D.Cam == 5 || GlassAnt.IsZero())
+			{
+				T->WaitForSim();
+				FVector At;
+				if (T->FrontAnt(At)) { NewAnt = At; if (GlassAnt.IsZero()) GlassAnt = At; }
+			}
+			FVector Grass = FrontCenter;
+			if (bGrass && !DenseGrass(T, Grass)) { UE_LOG(LogAntBench, Warning, TEXT("ant.bench: kein Gras gefunden")); }
+			const FVector RightSpot(-5.958, 6.044, 22.752);
+			C->ResetView(bGrass ? Grass : D.Cam == 7 ? RightSpot : D.Cam == 3 ? GlassAnt : NewAnt, bGrass ? 4.56f : 2.34f);
+			C->Yaw = bGrass ? 20.6f : 15.3f;
+			C->Pitch = bGrass ? 20.5f : 12.3f;
+			UE_LOG(LogAntBench, Display, TEXT("ant.bench: Kamera auf %s"), *C->Target.ToString());
+			return;
+		}
 		if (D.Cam == 0)
 		{
 			C->FrameBlock(T->BlockCenter(), T->BlockSize(), (float)T->GetActorLocation().Z);
@@ -253,7 +342,7 @@ void UAntBenchSubsystem::Tick(float DeltaTime)
 	}
 
 	// --- Messwerte des Bildes, das gerade fertig wurde
-	const FPhaseDef& D = PhaseAt(bLevels, Phase);
+	const FPhaseDef& D = PhaseAt(Route, Phase);
 	FRow R;
 	R.Phase = Phase;
 	R.T = PhaseTime;
@@ -295,9 +384,10 @@ void UAntBenchSubsystem::Tick(float DeltaTime)
 		const FVector Used = CpuTimes() - CpuAtPhase;
 		if (Used.X > 0.0 && CpuLoad.IsValidIndex(Phase))
 			CpuLoad[Phase] = FVector2f((float)(100.0 * Used.Z / Used.X), (float)FMath::Max(0.0, 100.0 * (Used.X - Used.Y - Used.Z) / Used.X));
+		if (D.Undo && GEngine) GEngine->Exec(W, D.Undo);
 		Phase++;
 		PhaseTime = 0.f;
-		if (Phase >= PhaseCount(bLevels)) { Finish(T); return; }
+		if (Phase >= PhaseCount(Route)) { Finish(T); return; }
 		ApplyPhase(T, Phase);
 	}
 }
@@ -319,7 +409,7 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 	FString Csv = TEXT("abschnitt,t,bild_ms,spiel_ms,render_ms,rhi_ms,gpu_ms,sim_ms,sim_warten_ms,sim_ticks,tempo,sand_hochladen_ms,sand_bauen_ms,sand_chunks,sand_offen,koerper_ms,ameisen_ms,duft_ms,nah,mittel,fern,instanzen,kamera_cm\n");
 	for (const FRow& R : Rows)
 		Csv += FString::Printf(TEXT("%s,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.1f,%.2f,%.2f,%d,%d,%.2f,%.2f,%.2f,%d,%d,%d,%d,%.2f\n"),
-			PhaseAt(bLevels, R.Phase).Name, R.T, R.FrameMs, R.GameMs, R.RenderMs, R.RhiMs, R.GpuMs, R.SimTaskMs, R.SimWaitMs, R.SimTicks, R.Speed,
+			PhaseAt(Route, R.Phase).Name, R.T, R.FrameMs, R.GameMs, R.RenderMs, R.RhiMs, R.GpuMs, R.SimTaskMs, R.SimWaitMs, R.SimTicks, R.Speed,
 			R.RemeshMs, R.MeshBuildMs, R.RemeshChunks, R.DirtyLeft, R.BodyMs, R.CreaturesMs, R.PherMs, R.Near, R.Mid, R.Far, R.Instances, R.CameraDistance);
 	FFileHelper::SaveStringToFile(Csv, *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 
@@ -329,7 +419,7 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 	FVector2D View(0.0, 0.0);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(View);
 	const UAntUserSettings* Settings = UAntUserSettings::Get();
-	const TCHAR* LevelText = bLevels ? TEXT("alle vier") : (Settings ? UAntUserSettings::LevelName(Settings->Preset()) : TEXT("unbekannt"));
+	const TCHAR* LevelText = Route == EAntBenchRoute::Levels ? TEXT("alle vier") : (Settings ? UAntUserSettings::LevelName(Settings->Preset()) : TEXT("unbekannt"));
 	Md += FString::Printf(TEXT("Bild %.0f × %.0f, Grafikstufe: %s, Prozessor-Threads: %d\n\n"), View.X, View.Y,
 		LevelText, FPlatformMisc::NumberOfCoresIncludingHyperthreads());
 	float Foreign = 0.f;
@@ -338,7 +428,7 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 		Md += FString::Printf(TEXT("**ACHTUNG: Andere Programme belegten bis zu %.0f %% des Prozessors (letzte Spalte). Diese Zahlen taugen nicht zum Vergleich.**\n\n"), Foreign);
 	Md += TEXT("| Abschnitt | Bilder | FPS | Bild ms Ø | P95 | P99 | max | >33 ms | >50 ms | Spiel ms | Render ms | GPU ms | Sim ms | Warten ms | Tempo Ø | Sand hochladen ms Ø/max | Sand bauen ms (Hintergrund) | Körper ms (Hintergrund) | Ameisen ms (Spiel-Thread) | nah/mittel/fern | Prozessor % Spiel / andere |\n");
 	Md += TEXT("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
-	for (int32 p = 0; p < PhaseCount(bLevels); p++)
+	for (int32 p = 0; p < PhaseCount(Route); p++)
 	{
 		TArray<float> Frame;
 		double G = 0, Rn = 0, Gpu = 0, Sm = 0, Wt = 0, Sp = 0, Rm = 0, Mb = 0, Bo = 0, Am = 0, Nn = 0, Mm = 0, Ff = 0;
@@ -357,7 +447,7 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 		double Sum = 0; float Mx = 0.f;
 		for (float F : Frame) { Sum += F; Mx = FMath::Max(Mx, F); }
 		Md += FString::Printf(TEXT("| %s | %d | %.0f | %.1f | %.1f | %.1f | %.0f | %d | %d | %.1f | %.1f | %.1f | %.1f | %.1f | %.0fx | %.1f / %.0f | %.1f | %.1f | %.1f | %.0f/%.0f/%.0f | %.0f / %.0f |\n"),
-			PhaseAt(bLevels, p).Name, N, 1000.0 / (Sum / N), Sum / N, Percentile(Frame, 0.95f), Percentile(Frame, 0.99f), Mx, Over33, Over50,
+			PhaseAt(Route, p).Name, N, 1000.0 / (Sum / N), Sum / N, Percentile(Frame, 0.95f), Percentile(Frame, 0.99f), Mx, Over33, Over50,
 			G / N, Rn / N, Gpu / N, Sm / N, Wt / N, Sp / N, Rm / N, RmMax, Mb / N, Bo / N, Am / N, Nn / N, Mm / N, Ff / N, CpuLoad[p].X, CpuLoad[p].Y);
 	}
 
@@ -381,7 +471,7 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 	UE_LOG(LogAntBench, Display, TEXT("%s"), *Md);
 
 	// --- wie vorher
-	if (bLevels)
+	if (Route == EAntBenchRoute::Levels)
 		if (UAntUserSettings* S = UAntUserSettings::Get()) S->TestLevel(GetWorld(), -1);
 	T->AntCount = OldAnts;
 	T->NestNumber = OldNest;

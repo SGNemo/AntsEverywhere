@@ -33,11 +33,28 @@ TINT = {
 LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
 SETS = ("rinde", "zweig", "stiel") + LEAF
 # Steine und Erdkrümel: kachelbares Foto (Mittelwert 0,35), dreiseitig projiziert, Farbe je Stück aus drei Stufen
+# Pflanzen aus Tools/Deko/biotop_backen.py, voll deckend geschnitten: (Farbe wie TINT, Durchscheinen, Biegung im Wind, Flattern in cm)
+PFLANZE = {
+    "halm": (((0.50, 0.66, 0.36), (0.72, 0.86, 0.46), 0.95, 0.22), 1.0, 0.24, 0.070),
+    "gras": (((0.52, 0.68, 0.40), (0.76, 0.90, 0.52), 0.95, 0.15), 1.0, 0.24, 0.060),
+    "wedel": (((0.46, 0.62, 0.42), (0.68, 0.84, 0.52), 0.90, 0.20), 0.8, 0.12, 0.050),
+    "kraut": (((0.48, 0.62, 0.44), (0.70, 0.84, 0.52), 0.92, 0.12), 0.9, 0.16, 0.050),
+    "loewenzahn": (((0.48, 0.60, 0.44), (0.68, 0.80, 0.52), 0.92, 0.12), 0.9, 0.12, 0.040),
+    "triebblatt": (((0.56, 0.66, 0.60), (0.80, 0.86, 0.72), 0.95, 0.15), 0.9, 0.0, 0.080),
+    "kiefer": (((0.62, 0.74, 0.60), (0.86, 0.98, 0.78), 0.95, 0.08), 0.3, 0.16, 0.030),
+    "tanne": (((0.60, 0.74, 0.56), (0.84, 0.98, 0.74), 0.95, 0.08), 0.4, 0.16, 0.030),
+    "borke": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
+    "tannenholz": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
+}
+FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72)}   # Felsen mit eigenem Foto: Tönung
+
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
-    "steine": ("T_Stein_hell", 3.4, (0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385), 0.55),
+    "steine": ("T_Stein_hell", 3.4, (0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155), 0.55),
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
     "krume": ("T_Erde", 1.6, (0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046), 0.85),
 }
+# Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
+BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.170, 0.154, 0.128), (0.290, 0.264, 0.220), 0.55)
 # Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
     "wasser": ("felsen", 0.72, 0.32, (0.80, 0.50, 0.74), 0.022, 0.8),
@@ -229,6 +246,149 @@ for (int l = 0; l < 2; l++)
 return bild;
 """
 
+# Bach: wie WASSER_HLSL deckend gezeichnet, der Blick wird gebrochen und trifft auf ein gerechnetes Bett aus runden Kieseln.
+# Tief = (Tiefe cm, Abstand zum Ufer cm, negativ im Wasser), Fluss = Strömung cm/s, Fall = hier trifft der Wasserfall auf (cm).
+BACH_HLSL = r"""
+float3 V = normalize(Blick);
+float3 n = normalize(N);
+if (n.z < 0.0) n = -n;
+float v = length(Fluss);
+// Wellen treiben mit der Strömung: zwei versetzte Durchläufe, die sich überblenden, sonst zieht es sich in die Länge
+float2 g = 0.0;
+float rau = 0.0;
+for (int ph = 0; ph < 2; ph++)
+{
+	float t = frac(Zeit * 0.4 + 0.5 * ph), w = 1.0 - abs(2.0 * t - 1.0);
+	float2 p = P.xy - Fluss * ((t - 0.5) * 2.5) + 3.7 * ph;
+	float f = 4.3, a = 0.5;
+	for (int k = 0; k < 6; k++)
+	{
+		float2 d = float2(cos(a), sin(a)), q = float2(-d.y, d.x);
+		g += w * d * cos(dot(d, p) * f + 1.6 * sin(dot(q, p) * f * 0.57 + 2.0 * k) + Zeit * 1.1 * sqrt(f)) / (1.0 + 0.35 * k);
+		a += 2.4; f *= 1.47;
+	}
+}
+g *= 0.044 + 0.040 * saturate(v / 1.4); // auch im ruhigen Stück so bewegt, dass sich ein Fenster nicht als heller Fleck spiegelt, sondern in Glitzern zerfällt
+// Ringe vom Wasserfall
+float2 weg2 = P.xy - Fall.xy;
+weg2.y -= clamp(weg2.y, -0.55, 0.55);      // der Fall trifft als Vorhang auf, nicht als Punkt
+float fern = max(length(weg2), 0.02);
+g += weg2 / fern * cos(fern * 24.0 - Zeit * 21.0 + 0.8 * sin(weg2.x * 9.0) + 0.6 * sin(weg2.y * 13.0)) * 0.20 * exp(-fern / 0.75);
+g *= saturate(Tief.x / 0.05);
+n = normalize(n + float3(-g, 0.0));
+NormalWS = n;
+float3 T = refract(-V, n, 1.0 / 1.33);
+if (dot(T, T) < 0.01 || T.z > -0.15) T = normalize(float3(T.xy, -0.15));
+T.xy *= 0.7; // etwas flacherer Blick ins Bett: sonst ziehen sich die Kiesel, wo der Grund am Ufer schräg ansteigt
+// Strahl bis auf die Kiesel (Höhe über dem Grund, höchstens 0,8 der Tiefe). Unterwegs zählen nur die größeren Kiesel, der feine
+// Splitt dazwischen kommt einmal am Ende dazu (18 Zellen je Schritt kosteten nah am Bach zu viele Bilder je Sekunde).
+float abstand = distance(Kamera, P);
+int schritte = abstand > 28.0 ? 4 : 7;
+float tiefe = max(Tief.x, 0.004), schritt = tiefe / (float(schritte) - 1.5) / -T.z, hit = 0.0, stein = 0.0, hoch = 0.0;
+float3 bn = float3(0.0, 0.0, 1.0);
+float2 q0 = P.xy;
+bool fertig = false;
+for (int i = 0; i <= schritte; i++)
+{
+	bool splitt = fertig || i == schritte;
+	q0 = P.xy + T.xy * hit;
+	if (!splitt) { hoch = 0.0; stein = 0.0; bn = float3(0.0, 0.0, 1.0); }
+	float kachel = splitt ? 0.095 : 0.27;
+	float2 u = q0 / kachel + 0.35 * sin(q0.yx * 2.3) + (splitt ? 5.3 : 0.0);
+	for (int jj = 0; jj < 9; jj++)
+	{
+		float2 c = floor(u) + float2(jj % 3 - 1, jj / 3 - 1);
+		float3 r = frac(sin(float3(dot(c, float2(127.1, 311.7)), dot(c, float2(269.5, 183.3)), dot(c, float2(419.2, 371.9)))) * 43758.5453);
+		if (!splitt && r.y > 0.72) continue;
+		float2 d = u - c - 0.15 - 0.7 * r.xy;
+		float gross = splitt ? lerp(0.40, 0.75, r.z) : lerp(0.30, 0.78, r.z * r.z);
+		if (dot(d, d) > 1.8 * gross * gross) continue;
+		float dc = cos(r.x * 26.0), ds = sin(r.x * 26.0);
+		d = float2(d.x * dc + d.y * ds, (d.y * dc - d.x * ds) * (1.0 + 0.7 * r.y)) / gross;
+		// nicht ganz rund: jeder Stein ist anders verbeult (drei Beulen: Sinus und Kosinus des dreifachen Winkels)
+		float2 e = d / max(length(d), 1e-4);
+		float l = dot(d, d) * (1.0 + 0.28 * ((3.0 * e.y - 4.0 * e.y * e.y * e.y) * cos(40.0 * r.z) + (4.0 * e.x * e.x * e.x - 3.0 * e.x) * sin(40.0 * r.z)) + 0.12 * sin(5.0 * d.x + 60.0 * r.x));
+		float h = l < 1.0 ? pow(1.0 - l, 0.6) * gross * kachel * 0.55 : 0.0;
+		if (h > hoch) { hoch = h; stein = r.x + 0.001; bn = normalize(float3((d.x * dc - d.y * ds) * 0.9, (d.y * dc + d.x * ds) * 0.9, 1.05 - 0.75 * l)); }
+	}
+	if (splitt) break;
+	float z = T.z * hit, boden = -tiefe + min(hoch, 0.8 * tiefe);
+	if (z <= boden || i == schritte - 1) { fertig = true; continue; }
+	hit += min(schritt, max(0.35 * schritt, (z - boden) / -T.z));
+}
+float2 wq = q0 / 3.4 + 0.5 * float2(5.3, 7.1);
+float mip = log2(max(1.0, 0.7 * abstand));
+float foto = Texture2DSampleLevel(Foto, FotoSampler, wq, mip).g / 0.35, fein = Texture2DSampleLevel(Foto, FotoSampler, wq * 4.7, mip + 2.2).g / 0.35;
+// nasse Kiesel: braun, grau, einzelne helle; dazwischen dunkler Schlamm
+float3 kiesel = stein < 0.45 ? float3(0.150, 0.112, 0.072) : stein < 0.86 ? float3(0.125, 0.118, 0.105) : float3(0.30, 0.265, 0.205);
+kiesel *= 0.65 + 0.7 * frac(stein * 37.0);
+float3 schlamm = float3(0.060, 0.042, 0.026);
+float3 grund = lerp(schlamm, kiesel, stein > 0.0 ? smoothstep(0.0, 0.022, hoch) : 0.0) * lerp(foto, 1.0, 0.35) * lerp(fein, 1.0, 0.5);
+grund *= 0.30 + 0.95 * saturate(dot(bn, float3(-0.30, -0.42, 0.856))) * lerp(0.6, 1.0, saturate(hoch / 0.03)); // Lampe steht links vorn
+// am Rand läuft das Bett in die nasse Erde des Ufers aus; einzelne Kiesel bleiben bis zuletzt liegen
+grund = lerp(grund, float3(0.058, 0.034, 0.021) * lerp(foto, 1.0, 0.3) * fein, smoothstep(-0.13, -0.02, Tief.y + 0.05 * (foto - 1.0) - 0.9 * hoch));
+// grüner Belag, wo das Wasser steht
+grund = lerp(grund, float3(0.045, 0.058, 0.020) * foto, 0.45 * saturate(1.0 - v / 0.5) * smoothstep(0.7, 1.5, foto + 0.5 * sin(q0.x * 1.7) * sin(q0.y * 1.3)));
+// Lichtnetz: dieselben Wellen bündeln das Lampenlicht
+float2 c1 = q0 * 9.0 + 1.1 * sin(q0.yx * 6.0 + Zeit * float2(1.1, 0.8)), c2 = q0.yx * 12.0 + 1.2 * sin(q0.xy * 7.0 - Zeit * float2(0.7, 1.3));
+float netz = pow(1.0 - abs(sin(c1.x) * cos(c1.y)), 6.0) + pow(1.0 - abs(sin(c2.x) * cos(c2.y)), 6.0);
+grund *= 0.85 + 0.38 * netz * saturate(tiefe / 0.1);
+float weg = hit + tiefe;
+float3 bild = grund * exp(-Schluck * weg);
+Rough = 0.04;
+// Schaum und Blasen, wo der Fall auftrifft; einzelne treiben ab
+float2 b0 = (P.xy - Fluss * 0.15 * sin(Zeit * 3.0)) / 0.055;
+float2 bz = floor(b0);
+float takt = frac(sin(dot(bz, float2(12.9898, 78.233))) * 43758.5453);
+float leben = frac(Zeit * (1.2 + takt) + takt * 7.0);
+float bd = length(frac(b0) - 0.5 - 0.22 * float2(sin(takt * 40.0), cos(takt * 31.0))) / (0.16 + 0.26 * leben);
+float viel = 1.2 * exp(-fern * fern / 0.05) + 0.30 * exp(-fern / 0.45);
+float blase = step(frac(takt * 13.7 + floor(Zeit * (1.2 + takt) + takt * 7.0) * 0.37), viel) * smoothstep(1.0, 0.8, bd) * (1.0 - leben * leben);
+bild = lerp(bild, float3(0.62, 0.64, 0.63), 0.75 * blase);
+Rough = lerp(Rough, 0.25, blase);
+// direkt am Fall quirlt weißer Schaum
+float2 sp = P.xy * 17.0 + float2(sin(Zeit * 5.0 + P.y * 7.0), cos(Zeit * 4.0 + P.x * 8.0)) * 0.7;
+float quirl = 0.5 + 0.25 * (sin(sp.x + 1.7 * sin(sp.y * 1.3 - Zeit * 6.0)) + sin(sp.y * 1.9 + 1.5 * sin(sp.x * 1.6 + Zeit * 7.0)));
+float schaum = smoothstep(0.35, 1.05, 1.15 * exp(-fern * fern / 0.05) * (0.25 + 0.95 * quirl));
+bild = lerp(bild, float3(0.55, 0.58, 0.57), 0.7 * schaum);
+Rough = lerp(Rough, 0.4, schaum);
+return bild;
+"""
+
+# Wasserfall: dünner Film und Strahl. UV = (quer cm, Weg nach unten cm).
+FALL_HLSL = r"""
+// Kleiner Wasserfall: unten klarer Film auf dem nassen Fels, darüber weiße, von Luft durchsetzte Strähnen, die nach unten schießen.
+// Eckenfarbe: R = Abstand zum Rand des Films (0 bis 1 = 0,15 cm), G = 1 wo das Wasser frei vor dem Fels fällt, B = 1 wo es aufschlägt.
+struct FFallRauschen
+{
+	float H(float2 p) { float3 q = frac(p.xyx * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+	float R(float2 p)
+	{
+		float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f);
+		return lerp(lerp(H(i), H(i + float2(1.0, 0.0)), f.x), lerp(H(i + float2(0.0, 1.0)), H(i + float2(1.0, 1.0)), f.x), f.y);
+	}
+} w;
+float Rand = Farbe.r, Frei = Farbe.g, Auf = Farbe.b;
+// V wächst in der glTF-Datei nach oben, darum + Zeit: so läuft das Wasser hinunter
+float2 p = float2(Uv.x + 0.03 * sin(Uv.y * 4.0) + 20.0, Uv.y + 40.0);
+float lauf1 = p.y + Zeit * 13.0, lauf2 = p.y + Zeit * 17.0;
+// Strähnen: quer fein, längs lang gezogen; zwei Lagen verschieden schnell
+float a = w.R(float2(p.x * 7.0, lauf1 * 0.55)), b = w.R(float2(p.x * 17.0 + 3.1, lauf2 * 1.1)), c = w.R(float2(p.x * 41.0, lauf2 * 2.6)), d = w.R(float2(p.x * 24.0, lauf1 * 7.0));
+float s = 0.42 * a + 0.32 * b + 0.18 * c + 0.08 * d;
+float3 n = normalize(N);
+float3 quer = normalize(cross(float3(0.0, 0.0, 1.0), n) + float3(1e-4, 0.0, 0.0)), ab = cross(n, quer);
+float2 g = float2(w.R(float2(p.x * 17.0 + 3.6, lauf2 * 1.1)) - w.R(float2(p.x * 17.0 + 2.6, lauf2 * 1.1)) + 0.7 * (w.R(float2(p.x * 41.0 + 0.5, lauf2 * 2.6)) - w.R(float2(p.x * 41.0 - 0.5, lauf2 * 2.6))), 0.6 * (d - 0.5));
+NormalWS = normalize(n + 0.55 * (quer * g.x + ab * g.y));
+float rand = 1.0 - saturate(abs(dot(n, normalize(Blick)))), steil = smoothstep(0.85, 0.35, abs(n.z));
+float da = smoothstep(0.0, 1.0, Rand * 1.3 + 0.5 * (s - 0.5) * Rand);
+// feste Bahnen, in denen mehr Wasser kommt
+float zug = smoothstep(0.30, 0.70, w.R(float2(p.x * 3.1 + 0.4, p.y * 0.35)));
+float hell = 0.20 * steil + 0.15 * Frei + 0.22 * Auf + 0.17 * zug;
+float weiss = smoothstep(0.86 - hell, 1.20 - hell, s + 0.20 + 0.10 * (c - 0.5));
+Deckung = da * saturate(0.16 + 0.30 * rand * rand * rand + 0.66 * weiss);
+return lerp(float3(0.060, 0.066, 0.062), float3(0.62, 0.66, 0.66) * (0.55 + 0.75 * c), weiss);
+"""
+
 FARBE_HLSL = r"""
 // Natürliche Farbe: jedes Stück etwas anders, dazu wolkige Flecken (hell/dunkel) und welke, bräunliche Stellen
 struct FWolke
@@ -275,8 +435,10 @@ float quer = abs(UV.x - 0.5);
 float nah = saturate(1.35 - 280.0 * kPixel);       // Rippe und Zellreihen erst zeigen, wo sie größer als ein Bildpunkt sind
 c *= 1.0 + 0.25 * nah * saturate(1.0 - 9.0 * quer);
 c *= 1.0 + 0.16 * nah * (w.R(float3(UV.x * 16.0, UV.y * 34.0, Ecke.g * 90.0)) - 0.5) * 2.0;
-float licht = lerp(0.10, 1.0, Ecke.r);
-AO = lerp(0.2, 1.0, Ecke.r);
+// Aus der Ferne mittelt sich die Tiefe zwischen den Blättchen zu einem fast schwarzen Fleck: dort heller, nah bleibt es wie es ist
+float fern = smoothstep(0.006, 0.024, kPixel);
+float licht = lerp(lerp(0.10, 0.45, fern), 1.0, Ecke.r) * (1.0 + 0.30 * fern);
+AO = lerp(lerp(0.2, 0.6, fern), 1.0, Ecke.r);
 Rough = lerp(0.50, 0.68, w.R(float3(UV * 5.0, Ecke.g * 50.0))) + 0.15 * Ecke.b;
 Durch = c * float3(0.75, 0.80, 0.28) * licht * (1.0 - 0.7 * Ecke.b);
 return c * licht;
@@ -339,6 +501,83 @@ else
 return float3(q - P.xy, 0.0);
 """
 
+WIND_HLSL = r"""
+// Luftzug wie von einem langsam schwenkenden Ventilator, danach bleibt alles im Glas (GLAS_HLSL). Ecke: G Flattern, B Biegung
+// (1 = 8 cm hoher biegsamer Halm). Biege = seitlicher Weg je cm Höhe bei voller Böe, Flatter in cm.
+float2 Hin = float2(0.35, -0.94);
+float w = dot(P.xy, Hin), k = dot(P.xy, float2(Hin.y, -Hin.x));
+float schwenk = 0.62 + 0.38 * sin(Zeit * 0.41);
+float boe = 0.50 + 0.28 * sin(Zeit * 1.27 - w * 0.33 + 0.8 * sin(Zeit * 0.31)) + 0.22 * sin(Zeit * 2.13 - w * 0.61 + k * 0.37);
+boe = saturate(boe) * schwenk;
+float ph = w * 1.9 + k * 2.7 + P.z * 0.8;
+float zitter = 0.6 * sin(Zeit * 6.3 - ph) + 0.4 * sin(Zeit * 9.7 - ph * 1.7);
+float quer = sin(Zeit * 5.1 - ph * 1.3);
+float weg = 8.0 * Ecke.b * Biege * (0.12 + boe * boe + 0.10 * boe * zitter);
+float3 off = float3(Hin * weg, -weg * weg * 0.12);
+off += float3(Hin * zitter * 0.7 + float2(Hin.y, -Hin.x) * quer * 0.5, zitter * 0.6) * (Flatter * Ecke.g * (0.25 + boe));
+off *= Wind;
+float3 Q = P + off;
+//GLAS
+return float3(q - Q.xy, 0.0) + off;
+"""
+
+FELS_HLSL = r"""
+// Fels mit eigenem Foto: Schatten in Rissen (Ecke.r), Erde am Fuß (Ecke.g = 0), dazu Flechten und Moosanflug.
+// Ganz nah sind Foto und Relief des Scans verzogen (Haare statt Stein). Dort bleibt vom Foto nur die grobe Tönung, und das
+// Korn kommt aus einem echten Felsfoto in Weltmaßen (T_Stein_fels, dreiseitig, zwei Größen). Nah = Normale des eigenen Fotos.
+struct FFels
+{
+	float H(float3 p) { p = frac(p * 0.3183099 + float3(0.71, 0.113, 0.419)); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+	float N(float3 x)
+	{
+		float3 i = floor(x), f = frac(x);
+		f = f * f * (3.0 - 2.0 * f);
+		return lerp(lerp(lerp(H(i), H(i + float3(1, 0, 0)), f.x), lerp(H(i + float3(0, 1, 0)), H(i + float3(1, 1, 0)), f.x), f.y),
+			lerp(lerp(H(i + float3(0, 0, 1)), H(i + float3(1, 0, 1)), f.x), lerp(H(i + float3(0, 1, 1)), H(i + float3(1, 1, 1)), f.x), f.y), f.z);
+	}
+	float W(float3 p, float px)   // vier Lagen, jede blendet aus, bevor sie feiner als ein Bildpunkt wird
+	{
+		float s = 0.0, a = 0.5, f = 1.0;
+		for (int i = 0; i < 4; i++) { s += a * lerp(0.5, N(p * f), saturate(1.0 - px * f * 1.5)); a *= 0.5; f *= 2.13; }
+		return s / 0.9375;
+	}
+} f;
+//PIXEL
+float px = kPixel;
+float nahe = 1.0 - smoothstep(0.004, 0.013, px);
+float3 n = normalize(lerp(Nah, normalize(N), 0.9 * nahe));
+float3 foto = Texture2DSampleLevel(Foto, FotoSampler, UV, 4.0).rgb;
+foto = lerp(Scharf, foto, 0.85 * nahe);
+foto = lerp(dot(foto, float3(0.30, 0.59, 0.11)).xxx, foto, 0.65);      // Kalkgrau statt Lehmbraun
+float3 w = pow(abs(normalize(N)), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
+float3 q = P / 2.6 + float3(0.17, 0.53, 0.29), z = P / 0.8 + float3(0.31, 0.77, 0.13);
+float lodQ = max(log2(px * 2048.0 / 2.6) - 0.5, 0.0), lodZ = max(log2(px * 2048.0 / 0.8) - 0.5, 0.0);
+#define FTQ(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodQ)
+#define FTZ(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodZ)
+float gross = dot(FTQ(Stein, q.yz).rgb * w.x + FTQ(Stein, q.xz).rgb * w.y + FTQ(Stein, q.xy).rgb * w.z, 1.0 / 3.0) / 0.35;
+float klein = dot(FTZ(Stein, z.yz).rgb * w.x + FTZ(Stein, z.xz).rgb * w.y + FTZ(Stein, z.xy).rgb * w.z, 1.0 / 3.0) / 0.35;
+float2 bX = (FTQ(Relief, q.yz).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.yz).xy * 2.0 - 1.0);
+float2 bY = (FTQ(Relief, q.xz).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.xz).xy * 2.0 - 1.0);
+float2 bZ = (FTQ(Relief, q.xy).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.xy).xy * 2.0 - 1.0);
+#undef FTQ
+#undef FTZ
+float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + float3(bZ.x, -bZ.y, 0.0) * w.z;
+NormalWS = normalize(n + 0.8 * (g - n * dot(g, n)));
+float fein = f.W(P * 26.0, px * 26.0);
+float korn = saturate(0.5 * klein);
+float3 c = foto * Ton * lerp(1.0, gross, 0.95) * lerp(1.0, klein, 0.8);
+float flechte = smoothstep(0.55, 0.63, f.W(P * 2.3 + 3.0, px * 2.3)) * smoothstep(0.38, 0.55, f.W(P * 15.0, px * 15.0));
+c = lerp(c, float3(0.27, 0.29, 0.21) * (0.6 + 0.8 * korn), flechte * saturate(0.55 * gross - 0.15) * Ecke.g);
+float moos = smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2) * saturate(N.z * 1.4 - 0.2);
+c = lerp(c, float3(0.030, 0.045, 0.012) * (0.5 + fein), moos * 0.65);
+c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
+float tief = pow(0.2 + 0.8 * Ecke.r, 1.5);
+c *= lerp(float3(0.34, 0.29, 0.25), 1.08, tief);
+Rough = saturate(0.72 + 0.2 * fein + 0.1 * moos);
+AO = lerp(0.4, 1.0, Ecke.r);
+return c;
+"""
+
 
 def _connect(h, a, out, b, inp):
     if not MEL.connect_material_expressions(a, out, b, inp):
@@ -366,10 +605,10 @@ def _sample(h, m, tex, sampler, y):
     return e
 
 
-def deko_material(h, key, tex):
+def deko_material(h, key, tex, name=None):
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
     leaf = key in LEAF
-    m = h["new_material"]("M_Deko_" + key)
+    m = h["new_material"](name or "M_Deko_" + key)
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "used_with_nanite", True)
     if leaf:
@@ -445,7 +684,7 @@ def _tex_object(h, m, tex, sampler, name, y):
 
 def stein_material(h, key, tex):
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
-    _, tile, dark, mid, light, rough = STEIN[key]
+    _, tile, dark, mid, light, rough = BACHFELS if key == "bachfels" else STEIN[key]
     m = h["new_material"]("M_Deko_" + key)
     m.set_editor_property("tangent_space_normal", False)
     h["setp"](m, "used_with_instanced_static_meshes", True)
@@ -504,19 +743,22 @@ def polster_material(h):
     h["setp"](m, "used_with_nanite", True)
     m.set_editor_property("two_sided", True)          # bewusst ohne Maske: voll deckend ist für Nanite am billigsten
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    vc = h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600)
     cu = _custom(h, m, POLSTER_HLSL.replace("//PIXEL", PIXEL_HLSL), "Moosblättchen", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -400), ""),
         ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
         ("Zufall", _random(h, m), ""),
         ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -500), ""),
-        ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
+        ("Ecke", vc, ""),
     ], [("Durch", 3), ("Rough", 1), ("AO", 1)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Durch", P.MP_SUBSURFACE_COLOR)
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
-    _pressed_to_glass(h, m)
+    # Nur die Spitzen (R nahe 1) zittern ein wenig
+    spitze = _custom(h, m, "return float3(0.0, Ecke.r * Ecke.r, 0.0);", "Moosspitzen", [("Ecke", vc, "")], [], -750, 900)
+    _wind_im_glas(h, m, (spitze, ""), 0.0, 0.014)
     return h["finish"](m)
 
 
@@ -547,12 +789,58 @@ def wasser_material(h, key, tex):
     return h["finish"](m)
 
 
+def bach_material(h, tex):
+    P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
+    m = h["new_material"]("M_Deko_bach")
+    m.set_editor_property("tangent_space_normal", False)
+    cu = _custom(h, m, BACH_HLSL, "Bach", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
+        ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),
+        ("Blick", h["expr"](m, unreal.MaterialExpressionCameraVectorWS, -900, -100), ""),
+        ("Tief", _uv(h, m, 0, 0), ""),
+        ("Fluss", _uv(h, m, 1, 80), ""),
+        ("Zeit", h["expr"](m, unreal.MaterialExpressionTime, -900, 160), ""),
+        ("Fall", h["vector_param"](m, "Fall", (3.6, 7.5, 0.0), -900, 230), ""),
+        ("Schluck", h["vector_param"](m, "Schluck", (0.75, 0.42, 0.62), -900, 330), ""),
+        ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 430), ""),
+        ("Kamera", h["expr"](m, unreal.MaterialExpressionCameraPositionWS, -900, 580), ""),
+    ], [("NormalWS", 3), ("Rough", 1)])
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.09, -400, 400), "", P.MP_SPECULAR)  # Wasser spiegelt 2 % (0,25); weniger, weil das Fenster sonst als milchiger Fleck auf dem Bach liegt
+    return h["finish"](m)
+
+
+def fall_material(h):
+    P = unreal.MaterialProperty
+    m = h["new_material"]("M_Deko_wasserfall")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    h["setp"](m, "translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    m.set_editor_property("tangent_space_normal", False)
+    cu = _custom(h, m, FALL_HLSL, "Wasserfall", [
+        ("Uv", _uv(h, m, 0, -300), ""),
+        ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),
+        ("Blick", h["expr"](m, unreal.MaterialExpressionCameraVectorWS, -900, -100), ""),
+        ("Zeit", h["expr"](m, unreal.MaterialExpressionTime, -900, 0), ""),
+        ("Farbe", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, 100), ""),
+    ], [("NormalWS", 3), ("Deckung", 1)])
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
+    MEL.connect_material_property(cu, "Deckung", P.MP_OPACITY)
+    MEL.connect_material_property(h["const1"](m, 0.08, -400, 400), "", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.255, -400, 480), "", P.MP_SPECULAR)
+    return h["finish"](m)
+
+
+def _uv(h, m, index, y):
+    t = h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, y)
+    t.set_editor_property("coordinate_index", index)
+    return t
+
+
 def _pressed_to_glass(h, m):
-    wp = h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, 900)
-    try:
-        wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
-    except Exception as e:  # noqa: BLE001
-        h["warn"]("Weltposition ohne Versatz nicht gesetzt: %s" % e)
+    wp = _weltort(h, m)
     # Vorgabe = eckiges Becken; das Spiel setzt die echten Maße (UAntDekoComponent)
     cu = _custom(h, m, GLAS_HLSL, "Blätter bleiben im Glas", [
         ("P", wp, ""),
@@ -561,6 +849,111 @@ def _pressed_to_glass(h, m):
         ("GlasR", h["scalar_param"](m, "GlasR", 0.0, -900, 1200), ""),
     ], [], -500, 950)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+
+def _weltort(h, m):
+    wp = h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, 900)
+    try:
+        wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("Weltposition ohne Versatz nicht gesetzt: %s" % e)
+    return wp
+
+
+def _wind_im_glas(h, m, ecke, biege, flatter):
+    """Luftzug und Glas in einem Versatz. Das Spiel setzt Wind (0 = aus) und die Glasmaße (UAntDekoComponent)."""
+    glas = GLAS_HLSL.replace("return float3(q - P.xy, 0.0);", "").replace("P.xy", "Q.xy")
+    cu = _custom(h, m, WIND_HLSL.replace("//GLAS", glas), "Luftzug, im Glas", [
+        ("P", _weltort(h, m), ""),
+        ("Ecke", ecke[0], ecke[1]),
+        ("Zeit", h["expr"](m, unreal.MaterialExpressionTime, -900, 1300), ""),
+        ("Wind", h["scalar_param"](m, "Wind", 1.0, -900, 1350), ""),
+        ("Biege", h["const1"](m, biege, -900, 1400), ""),
+        ("Flatter", h["const1"](m, flatter, -900, 1450), ""),
+        ("GlasMin", h["vector_param"](m, "GlasMin", (-6.0, -10.0, 0.0), -900, 1000), ""),
+        ("GlasMax", h["vector_param"](m, "GlasMax", (6.0, 10.0, 0.0), -900, 1100), ""),
+        ("GlasR", h["scalar_param"](m, "GlasR", 0.0, -900, 1200), ""),
+    ], [], -500, 950)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    # Nanite blendet Gruppen von Dreiecken einzeln aus und muss wissen, wie weit sie sich höchstens bewegen
+    h["setp"](m, "max_world_position_offset_displacement", 3.0)
+
+
+def pflanzen_material(h, key, tex):
+    """Voll deckend geschnittene Pflanze (biotop_backen.py): Foto, gebackenes Licht zwischen den Halmen, Gegenlicht, Luftzug."""
+    P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
+    (dunkel, hell, satt, welk), durch, biege, flatter = PFLANZE[key]
+    m = h["new_material"]("M_Deko_" + key)
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    if durch > 0:
+        m.set_editor_property("two_sided", True)
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    col = _sample(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, -300)
+    nor = _sample(h, m, tex["normal"], S.SAMPLERTYPE_NORMAL, 0)
+    mask = _sample(h, m, tex["maske"], S.SAMPLERTYPE_MASKS, 600)
+    vc = h["expr"](m, unreal.MaterialExpressionVertexColor, -1300, -400)
+    ecke = (vc, "R")
+    if durch > 0.5:      # niedrige Pflanzen fehlen in der Strahlen-Szene (ant.gras.strahlen 0), darum unten etwas dunkler
+        ecke = (_custom(h, m, "return pow(saturate(E), 1.35);", "Schatten im Büschel", [("E", vc, "R")], [], -900, -420), "")
+    base = (_custom(h, m, FARBE_HLSL, "Natürliche Farbe", [
+        ("Foto", col, "RGB"),
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
+        ("Zufall", _random(h, m), ""),
+        ("Ecke",) + ecke,
+        ("A", h["const3"](m, dunkel, -1100, 150), ""),
+        ("B", h["const3"](m, hell, -1100, 220), ""),
+        ("Satt", h["const1"](m, satt, -1100, 290), ""),
+        ("Welk", h["const1"](m, welk, -1100, 360), ""),
+    ], [], -600, -300), "")
+    MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
+    if key in ("halm", "gras"):      # volle Stärke riffelt die schmalen Halme quer wie Raupen
+        flach = _custom(h, m, "return normalize(float3(N.xy * 0.3, max(N.z, 0.2)));", "Halme glatter", [("N", nor, "RGB")], [], -600, 0)
+        MEL.connect_material_property(flach, "", P.MP_NORMAL)
+    else:
+        MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
+    MEL.connect_material_property(vc, "R", P.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
+    if durch > 0:
+        thru = _mul(h, m, base, (h["const3"](m, (0.68 * durch, 0.82 * durch, 0.32 * durch), -600, 700), ""), -400, 650)
+        MEL.connect_material_property(thru[0], thru[1], P.MP_SUBSURFACE_COLOR)
+    _wind_im_glas(h, m, (vc, ""), biege, flatter)
+    return h["finish"](m)
+
+
+def fels_material(h, key, tex, stein):
+    """stein = Bilder von T_Stein_fels für die feine Struktur ganz nah."""
+    P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
+    m = h["new_material"]("M_Deko_" + key)
+    m.set_editor_property("tangent_space_normal", False)
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    col = _sample(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, -300)
+    nor = _sample(h, m, tex["normal"], S.SAMPLERTYPE_NORMAL, 0)
+    welt = h["expr"](m, unreal.MaterialExpressionTransform, -900, 0)      # Vorgabe: von der Tangente in die Welt
+    welt.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT)
+    welt.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    _connect(h, nor, "RGB", welt, "")
+    cu = _custom(h, m, FELS_HLSL.replace("//PIXEL", PIXEL_HLSL), "Fels", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
+        ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -450), ""),
+        ("Scharf", col, "RGB"),
+        ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 700), ""),
+        ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -350), ""),
+        ("Ton", h["const3"](m, FELS[key], -1100, 150), ""),
+        ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
+        ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -400), ""),
+        ("Nah", welt, ""),
+        ("Stein", _tex_object(h, m, stein["farbe"], S.SAMPLERTYPE_COLOR, "Stein", 400), ""),
+        ("Relief", _tex_object(h, m, stein["normal"], S.SAMPLERTYPE_LINEAR_COLOR, "Relief", 550), ""),
+    ], [("NormalWS", 3), ("Rough", 1), ("AO", 1)], -600, -300)
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
+    MEL.connect_material_property(h["const1"](m, 0.35, -400, 400), "", P.MP_SPECULAR)
+    return h["finish"](m)
 
 
 def import_mesh(h, path, name):
@@ -604,10 +997,10 @@ def _keep_tiny_triangles(h, mesh):
         h["warn"]("Kleine Dreiecke von %s nicht gesichert: %s" % (mesh.get_name(), e))
 
 
-def _nanite(h, mesh, duenn=False):
+def _nanite(h, mesh, duenn=False, an=True):
     try:
         s = mesh.get_editor_property("nanite_settings")
-        s.set_editor_property("enabled", True)
+        s.set_editor_property("enabled", an)
         s.set_editor_property("position_precision", 11)  # 1/2048 cm, sonst werden kleine Krümel zackig
         if duenn:  # Blättchen: beim Vereinfachen Fläche erhalten, sonst wird Moos aus der Entfernung schütter
             try:
@@ -626,15 +1019,32 @@ def build(h):
         return
     with open(os.path.join(raw, "deko.json"), "r", encoding="utf-8") as f:
         info = json.load(f)
+    extra = os.path.join(raw, "bach.json")  # Felsstufe und Wasserfall (Tools/Deko/bach_backen.py)
+    if os.path.isfile(extra):
+        with open(extra, "r", encoding="utf-8") as f:
+            info.update(json.load(f))
     if not EAL.does_directory_exist(DEKO):
         EAL.make_directory(DEKO)
-    mats = {}
-    for key in SETS:
-        try:
+    mats, fotos = {}, {}
+
+    def foto(satz):
+        """Jeden Satz nur einmal holen: ein zweiter Import löscht den ersten, und dessen Material verliert seine Bilder."""
+        if satz not in fotos:
+            # Altes Material zuerst weg: Hängt es schon an einer geladenen Pflanze, rechnet Unreal es sonst noch einmal ohne
+            # Bilder ("Missing input texture" bei M_Deko_trieb)
+            for alt in ("M_Deko_" + satz,) + (("M_Deko_triebblatt",) if satz == "trieb" else ()):
+                if EAL.does_asset_exist(h["MATS"] + "/" + alt):
+                    EAL.delete_asset(h["MATS"] + "/" + alt)
             tex = {}
             for part, kind in (("farbe", "color"), ("normal", "normal"), ("maske", "linear")):
-                n = "T_Deko_%s_%s" % (key, part)
+                n = "T_Deko_%s_%s" % (satz, part)
                 tex[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+            fotos[satz] = tex
+        return fotos[satz]
+
+    for key in SETS:
+        try:
+            tex = foto(key)
             mats[key] = deko_material(h, key, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
@@ -652,10 +1062,31 @@ def build(h):
             for w, ws in WASSER.items():
                 if ws[0] == key:
                     mats[w] = wasser_material(h, w, tex)
+            if key == "felsen":
+                mats["bachfels"] = stein_material(h, "bachfels", tex)
+                mats["bach"] = bach_material(h, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 5
-    for key, bauen in (("korn", korn_material), ("polster", polster_material)):
+    korn = {}
+    for key in list(PFLANZE) + list(FELS):
+        try:
+            if key in FELS and not korn:
+                for part, kind in (("farbe", "color"), ("normal", "vector")):
+                    n = "T_Stein_fels_" + part
+                    korn[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+                    h["setp"](korn[part], "never_stream", True)
+            tex = foto("trieb" if key == "triebblatt" else key)
+            if key in FELS:
+                for t in tex.values():
+                    h["setp"](t, "never_stream", True)
+                mats[key] = fels_material(h, key, tex, korn)
+            else:
+                mats[key] = pflanzen_material(h, key, tex)
+        except Exception as e:  # noqa: BLE001
+            h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
+        yield 2
+    for key, bauen in (("korn", korn_material), ("polster", polster_material), ("wasserfall", fall_material)):
         try:
             mats[key] = bauen(h)
         except Exception as e:  # noqa: BLE001
@@ -666,11 +1097,19 @@ def build(h):
         try:
             mesh = import_mesh(h, os.path.join(raw, name + ".glb"), name)
             key = info[name]["textur"]
-            if key in mats:
+            zwei = info[name].get("textur2")      # zweiter Stoff (Nadeln), am Namen des Platzhalters "Deko2" erkannt
+            if zwei:
+                namen = [str(x.get_editor_property("material_slot_name")) for x in mesh.get_editor_property("static_materials")]
+                b = next((i for i, x in enumerate(namen) if "Deko2" in x), 1)
+                mesh.set_material(b, mats[zwei])
+                mesh.set_material(1 - b, mats[key])
+            elif key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in ("rinde", "zweig", "stiel", "korn", "polster"):
-                _nanite(h, mesh, key == "polster")
+            if key in STEIN or key in PFLANZE or key in FELS or key in ("bachfels", "rinde", "zweig", "stiel", "korn", "polster"):
+                _nanite(h, mesh, key == "polster" or key in PFLANZE)
+            elif key == "wasserfall":
+                _nanite(h, mesh, an=False)      # durchscheinend geht mit Nanite nicht, der Import schaltet es sonst von selbst ein
             _check_size(h, name, mesh, info[name])
             done += 1
         except Exception as e:  # noqa: BLE001

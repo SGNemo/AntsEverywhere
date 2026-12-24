@@ -378,6 +378,21 @@ template <typename V> static void Walk(DecoBody& o, V& v)
     v("center", o.center);
     v("slope", o.slope);
 }
+template <typename V> static void Walk(StreamPoint& o, V& v)
+{
+    v("pos", o.pos);
+    v("half", o.half);
+    v("depth", o.depth);
+    v("way", o.way);
+}
+template <typename V> static void Walk(Swimmer& o, V& v)
+{
+    v("ant", o.ant);
+    v("pos", o.pos);
+    v("time", o.time);
+    v("rest", o.rest);
+    v("ashore", o.ashore);
+}
 template <typename V> static void Walk(Habitat& o, V& v)
 {
     v("On", o.On);
@@ -390,6 +405,9 @@ template <typename V> static void Walk(Habitat& o, V& v)
     v("Deco", o.Deco);
     v("DecoBodies", o.DecoBodies);
     v("Liquid", o.Liquid);
+    v("Stream", o.Stream);
+    v("StreamEdge", o.StreamEdge);
+    v("Swimmers", o.Swimmers);
     v("Heat", o.Heat);
     v("HeatSize", o.HeatSize);
     v("HeatGround", o.HeatGround);
@@ -414,6 +432,7 @@ template <typename V> static void Walk(Habitat& o, V& v)
     v("endless", o.endless);
     v("heatTarget", o.heatTarget);
     v("roomDay", o.roomDay);
+    v("swimRng", o.swimRng);
     v("matX", o.matX);
     v("beetleRng", o.beetleRng);
     v("beetleGap", o.beetleGap);

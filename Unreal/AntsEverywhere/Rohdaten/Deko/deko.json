@@ -1,4 +1,34 @@
 {
+ "SM_Ast_A": {
+  "dreiecke": 5933,
+  "max": [
+   4.807,
+   0.849,
+   1.524
+  ],
+  "min": [
+   -1.606,
+   -2.381,
+   -0.208
+  ],
+  "quelle": "biotop",
+  "textur": "zweig"
+ },
+ "SM_Ast_B": {
+  "dreiecke": 5616,
+  "max": [
+   0.39,
+   0.852,
+   0.649
+  ],
+  "min": [
+   -1.189,
+   -2.917,
+   -0.088
+  ],
+  "quelle": "biotop",
+  "textur": "zweig"
+ },
  "SM_Blattpflanze": {
   "dreiecke": 10360,
   "max": [
@@ -55,6 +85,291 @@
   ],
   "textur": "farn"
  },
+ "SM_Fels_A": {
+  "dreiecke": 264768,
+  "max": [
+   3.074,
+   2.955,
+   2.055
+  ],
+  "min": [
+   -3.231,
+   -1.334,
+   -0.514
+  ],
+  "quelle": "biotop",
+  "textur": "fels1"
+ },
+ "SM_Fels_B": {
+  "dreiecke": 175936,
+  "max": [
+   1.113,
+   2.696,
+   1.199
+  ],
+  "min": [
+   -0.991,
+   -2.015,
+   -0.479
+  ],
+  "quelle": "biotop",
+  "textur": "fels1"
+ },
+ "SM_Fels_C": {
+  "dreiecke": 31576,
+  "max": [
+   1.36,
+   0.779,
+   0.738
+  ],
+  "min": [
+   -1.082,
+   -1.514,
+   -0.332
+  ],
+  "quelle": "biotop",
+  "textur": "fels2"
+ },
+ "SM_Fels_D": {
+  "dreiecke": 31996,
+  "max": [
+   1.246,
+   1.159,
+   0.708
+  ],
+  "min": [
+   -1.128,
+   -0.885,
+   -0.389
+  ],
+  "quelle": "biotop",
+  "textur": "fels2"
+ },
+ "SM_Fels_E": {
+  "dreiecke": 157216,
+  "max": [
+   0.898,
+   2.044,
+   1.005
+  ],
+  "min": [
+   -1.786,
+   -1.285,
+   -0.429
+  ],
+  "quelle": "biotop",
+  "textur": "fels2"
+ },
+ "SM_Fels_F": {
+  "dreiecke": 32000,
+  "max": [
+   0.435,
+   1.012,
+   0.471
+  ],
+  "min": [
+   -1.171,
+   -0.893,
+   -0.279
+  ],
+  "quelle": "biotop",
+  "textur": "fels2"
+ },
+ "SM_Gras_A": {
+  "dreiecke": 4436,
+  "max": [
+   0.893,
+   0.958,
+   1.447
+  ],
+  "min": [
+   -0.725,
+   -0.813,
+   -0.018
+  ],
+  "quelle": "biotop",
+  "textur": "gras"
+ },
+ "SM_Gras_B": {
+  "dreiecke": 3452,
+  "max": [
+   1.175,
+   1.364,
+   1.102
+  ],
+  "min": [
+   -0.9,
+   -0.551,
+   -0.013
+  ],
+  "quelle": "biotop",
+  "textur": "gras"
+ },
+ "SM_Gras_C": {
+  "dreiecke": 12078,
+  "max": [
+   0.274,
+   1.688,
+   1.321
+  ],
+  "min": [
+   -1.456,
+   0.0,
+   0.007
+  ],
+  "quelle": "biotop",
+  "textur": "gras"
+ },
+ "SM_Gras_D": {
+  "dreiecke": 6505,
+  "max": [
+   0.829,
+   1.005,
+   1.309
+  ],
+  "min": [
+   -1.036,
+   -0.74,
+   -0.034
+  ],
+  "quelle": "biotop",
+  "textur": "gras"
+ },
+ "SM_Gras_E": {
+  "dreiecke": 7987,
+  "max": [
+   1.641,
+   1.013,
+   1.423
+  ],
+  "min": [
+   -0.375,
+   -0.889,
+   -0.017
+  ],
+  "quelle": "biotop",
+  "textur": "gras"
+ },
+ "SM_Gras_F": {
+  "dreiecke": 438,
+  "max": [
+   0.593,
+   0.521,
+   1.334
+  ],
+  "min": [
+   -0.263,
+   -0.264,
+   -0.028
+  ],
+  "quelle": "biotop",
+  "textur": "gras"
+ },
+ "SM_Gras_G": {
+  "dreiecke": 155,
+  "max": [
+   0.569,
+   0.322,
+   1.05
+  ],
+  "min": [
+   -0.0,
+   -0.076,
+   -0.022
+  ],
+  "quelle": "biotop",
+  "textur": "gras"
+ },
+ "SM_Gras_H": {
+  "dreiecke": 361,
+  "max": [
+   0.415,
+   1.134,
+   0.972
+  ],
+  "min": [
+   -1.008,
+   -0.498,
+   0.004
+  ],
+  "quelle": "biotop",
+  "textur": "gras"
+ },
+ "SM_Halm_A": {
+  "dreiecke": 3628,
+  "max": [
+   0.695,
+   0.803,
+   2.154
+  ],
+  "min": [
+   -0.835,
+   -0.856,
+   -0.041
+  ],
+  "quelle": "biotop",
+  "textur": "halm"
+ },
+ "SM_Halm_B": {
+  "dreiecke": 9110,
+  "max": [
+   1.167,
+   1.23,
+   1.958
+  ],
+  "min": [
+   -1.021,
+   -0.725,
+   -0.035
+  ],
+  "quelle": "biotop",
+  "textur": "halm"
+ },
+ "SM_Halm_C": {
+  "dreiecke": 5785,
+  "max": [
+   1.421,
+   0.993,
+   2.126
+  ],
+  "min": [
+   -0.555,
+   -0.884,
+   -0.022
+  ],
+  "quelle": "biotop",
+  "textur": "halm"
+ },
+ "SM_Halm_D": {
+  "dreiecke": 11774,
+  "max": [
+   1.917,
+   1.467,
+   3.278
+  ],
+  "min": [
+   -1.607,
+   -1.552,
+   -0.045
+  ],
+  "quelle": "biotop",
+  "textur": "halm"
+ },
+ "SM_Halm_E": {
+  "dreiecke": 7562,
+  "max": [
+   1.237,
+   1.2,
+   3.106
+  ],
+  "min": [
+   -1.553,
+   -1.414,
+   -0.086
+  ],
+  "quelle": "biotop",
+  "textur": "halm"
+ },
  "SM_Heizmatte_rund": {
   "dreiecke": 324,
   "max": [
@@ -69,6 +384,38 @@
   ],
   "textur": ""
  },
+ "SM_Kiefer_A": {
+  "dreiecke": 129525,
+  "max": [
+   2.222,
+   1.746,
+   6.93
+  ],
+  "min": [
+   -2.667,
+   -1.793,
+   -0.07
+  ],
+  "quelle": "biotop",
+  "textur": "borke",
+  "textur2": "kiefer"
+ },
+ "SM_Kiefer_B": {
+  "dreiecke": 141323,
+  "max": [
+   1.54,
+   1.346,
+   4.554
+  ],
+  "min": [
+   -1.235,
+   -1.108,
+   -0.046
+  ],
+  "quelle": "biotop",
+  "textur": "borke",
+  "textur2": "kiefer"
+ },
  "SM_Kies_A": {
   "dreiecke": 640,
   "max": [
@@ -81,7 +428,7 @@
    -0.475,
    -0.174
   ],
-  "textur": "steine"
+  "textur": "bachfels"
  },
  "SM_Kies_B": {
   "dreiecke": 640,
@@ -95,7 +442,7 @@
    -0.5,
    -0.162
   ],
-  "textur": "felsen"
+  "textur": "bachfels"
  },
  "SM_Kies_C": {
   "dreiecke": 640,
@@ -109,7 +456,7 @@
    -0.5,
    -0.204
   ],
-  "textur": "felsen"
+  "textur": "bachfels"
  },
  "SM_Kiesel_A": {
   "dreiecke": 1500,
@@ -279,6 +626,81 @@
   ],
   "textur": "korn"
  },
+ "SM_Kraut_A": {
+  "dreiecke": 8284,
+  "max": [
+   0.816,
+   0.881,
+   1.242
+  ],
+  "min": [
+   -0.699,
+   -0.988,
+   -0.016
+  ],
+  "quelle": "biotop",
+  "textur": "kraut"
+ },
+ "SM_Kraut_B": {
+  "dreiecke": 7836,
+  "max": [
+   0.985,
+   0.697,
+   0.869
+  ],
+  "min": [
+   -0.898,
+   -0.825,
+   -0.003
+  ],
+  "quelle": "biotop",
+  "textur": "kraut"
+ },
+ "SM_Kraut_C": {
+  "dreiecke": 53128,
+  "max": [
+   0.744,
+   0.972,
+   1.269
+  ],
+  "min": [
+   -0.586,
+   -0.883,
+   -0.002
+  ],
+  "quelle": "biotop",
+  "textur": "kraut"
+ },
+ "SM_Kraut_D": {
+  "dreiecke": 37296,
+  "max": [
+   0.759,
+   0.839,
+   1.244
+  ],
+  "min": [
+   -1.1,
+   -0.737,
+   -0.016
+  ],
+  "quelle": "biotop",
+  "textur": "kraut"
+ },
+ "SM_Kraut_E": {
+  "dreiecke": 5988,
+  "max": [
+   1.129,
+   0.806,
+   1.029
+  ],
+  "min": [
+   -0.699,
+   -0.835,
+   -0.009
+  ],
+  "quelle": "biotop",
+  "textur": "kraut"
+ },
  "SM_Krume_A": {
   "dreiecke": 6000,
   "max": [
@@ -306,6 +728,21 @@
    -0.266
   ],
   "textur": "krume"
+ },
+ "SM_Laeuseblatt": {
+  "dreiecke": 68988,
+  "max": [
+   1.389,
+   1.562,
+   5.987
+  ],
+  "min": [
+   -1.548,
+   -1.753,
+   2.688
+  ],
+  "quelle": "biotop",
+  "textur": "triebblatt"
  },
  "SM_Laeusepflanze": {
   "dreiecke": 2016,
@@ -390,6 +827,36 @@
    0.01
   ],
   "textur": "laub"
+ },
+ "SM_Loewenzahn_A": {
+  "dreiecke": 46832,
+  "max": [
+   0.631,
+   0.772,
+   0.873
+  ],
+  "min": [
+   -0.83,
+   -0.719,
+   -0.025
+  ],
+  "quelle": "biotop",
+  "textur": "loewenzahn"
+ },
+ "SM_Loewenzahn_B": {
+  "dreiecke": 22480,
+  "max": [
+   0.709,
+   0.648,
+   0.493
+  ],
+  "min": [
+   -0.578,
+   -0.459,
+   -0.02
+  ],
+  "quelle": "biotop",
+  "textur": "loewenzahn"
  },
  "SM_Marker": {
   "dreiecke": 12,
@@ -657,6 +1124,81 @@
   ],
   "textur": "zucker"
  },
+ "SM_Splitt_A": {
+  "dreiecke": 1200,
+  "max": [
+   0.267,
+   0.497,
+   0.301
+  ],
+  "min": [
+   -0.546,
+   -0.503,
+   -0.129
+  ],
+  "quelle": "biotop",
+  "textur": "fels2"
+ },
+ "SM_Splitt_B": {
+  "dreiecke": 1200,
+  "max": [
+   0.453,
+   0.587,
+   0.262
+  ],
+  "min": [
+   -0.172,
+   -0.413,
+   -0.112
+  ],
+  "quelle": "biotop",
+  "textur": "fels2"
+ },
+ "SM_Splitt_C": {
+  "dreiecke": 1199,
+  "max": [
+   0.511,
+   0.574,
+   0.327
+  ],
+  "min": [
+   -0.41,
+   -0.426,
+   -0.14
+  ],
+  "quelle": "biotop",
+  "textur": "fels2"
+ },
+ "SM_Splitt_D": {
+  "dreiecke": 1200,
+  "max": [
+   0.509,
+   0.522,
+   0.245
+  ],
+  "min": [
+   -0.195,
+   -0.478,
+   -0.105
+  ],
+  "quelle": "biotop",
+  "textur": "fels2"
+ },
+ "SM_Splitt_E": {
+  "dreiecke": 1200,
+  "max": [
+   0.253,
+   0.34,
+   0.467
+  ],
+  "min": [
+   -0.528,
+   -0.66,
+   -0.2
+  ],
+  "quelle": "biotop",
+  "textur": "fels2"
+ },
  "SM_Stein_Braun": {
   "dreiecke": 7000,
   "max": [
@@ -698,6 +1240,22 @@
    -0.648
   ],
   "textur": "steine"
+ },
+ "SM_Tanne_A": {
+  "dreiecke": 130503,
+  "max": [
+   2.109,
+   0.905,
+   4.257
+  ],
+  "min": [
+   -1.597,
+   -2.732,
+   -0.043
+  ],
+  "quelle": "biotop",
+  "textur": "tannenholz",
+  "textur2": "tanne"
  },
  "SM_Teller": {
   "dreiecke": 22976,
@@ -754,6 +1312,51 @@
    -0.023
   ],
   "textur": "korn"
+ },
+ "SM_Wedel_A": {
+  "dreiecke": 30908,
+  "max": [
+   1.668,
+   1.59,
+   1.804
+  ],
+  "min": [
+   -2.166,
+   -1.903,
+   0.047
+  ],
+  "quelle": "biotop",
+  "textur": "wedel"
+ },
+ "SM_Wedel_B": {
+  "dreiecke": 93408,
+  "max": [
+   1.7,
+   2.086,
+   1.586
+  ],
+  "min": [
+   -1.651,
+   -1.623,
+   0.006
+  ],
+  "quelle": "biotop",
+  "textur": "wedel"
+ },
+ "SM_Wedel_C": {
+  "dreiecke": 87688,
+  "max": [
+   1.934,
+   2.073,
+   1.624
+  ],
+  "min": [
+   -1.669,
+   -2.061,
+   0.028
+  ],
+  "quelle": "biotop",
+  "textur": "wedel"
  },
  "SM_Zweig_A": {
   "dreiecke": 2999,

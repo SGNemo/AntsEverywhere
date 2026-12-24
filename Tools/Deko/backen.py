@@ -128,7 +128,7 @@ def save(name, me, tex, krumen=slice(0, 0)):
     """GLB schreiben. Unreal liest glTF (x, y, z) als (x, z, y) · 100; die Form wird so gedreht, dass in Unreal
     X = hinten, Y = rechts, Z = oben herauskommt (Achsen des Terrariums). krumen: Punkte, die ganz Erde sind."""
     smooth_shade(me)
-    if tex in ("steine", "felsen", "krume"):     # Eckenfarbe: am Fuß großer Steine klebt Erde, unregelmäßig hoch
+    if tex in ("steine", "felsen", "bachfels", "krume") and not me.color_attributes:     # Eckenfarbe: am Fuß großer Steine klebt Erde, unregelmäßig hoch
         c = coords(me)
         g = np.ones(len(c), np.float32)
         if name.startswith(("SM_Stein_", "SM_Kiesel_")):
@@ -1020,7 +1020,7 @@ def main():
         save("SM_Kiesel_" + n, k, tex)
         add_solid("Kiesel" + n, k, 3)
     # Kies: kleine Körner (2–3 mm), Größe 1 cm = Maß 1, das Spiel verkleinert sie
-    for n, me, tex in (("A", st["namaqualand_stones_01_e"], "steine"), ("B", ro["namaqualand_rocks_02_d"], "felsen"), ("C", ro["namaqualand_rocks_02_a"], "felsen")):
+    for n, me, tex in (("A", st["namaqualand_stones_01_e"], "bachfels"), ("B", ro["namaqualand_rocks_02_d"], "bachfels"), ("C", ro["namaqualand_rocks_02_a"], "bachfels")):
         save("SM_Kies_" + n, pebble(me, 1.0, (0.3, 0.2, rnd.uniform(0, 6)), 1.0, 640, 0.25), tex)
     kachel("T_Stein_hell", "rock_boulder_dry", 2048, 0.6)
     kachel("T_Stein_grau", "rock_08", 2048, 0.8)
@@ -1186,7 +1186,11 @@ def main():
     save("SM_Marker", me, "")
 
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "out", "teile.blend"))
-    with open(os.path.join(OUT, "deko.json"), "w", encoding="utf-8") as f:
+    alt = os.path.join(OUT, "deko.json")
+    if os.path.exists(alt):                  # Formen aus biotop_backen.py stehen in derselben Liste
+        with open(alt, encoding="utf-8") as f:
+            manifest.update({k: v for k, v in json.load(f).items() if v.get("quelle") == "biotop"})
+    with open(alt, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=1, sort_keys=True)
     with open(INC, "w", encoding="utf-8") as f:
         f.write("// Erzeugt von Tools/Deko/backen.py – nicht von Hand ändern.\n"

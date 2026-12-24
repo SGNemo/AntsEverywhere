@@ -175,7 +175,9 @@ void AAntIntro::BuildMeadow()
 	{
 		if (T[i].Num() == 0) continue;
 		const FString Name(Intro::MeshNames[i]);
-		UStaticMesh* Mesh = Parts->LoadPart(*Name);
+		// Löwenzahn und Kraut der Wiese heißen anders als die gleichnamigen im Terrarium (ae_wiese.py)
+		const bool bOwn = i >= Intro::LoewenzahnA && i <= Intro::KrautA;
+		UStaticMesh* Mesh = Parts->LoadPart(bOwn ? *Name.Replace(TEXT("SM_"), TEXT("SM_Wiese_")) : *Name);
 		if (!Mesh) { Missing++; continue; }
 		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, FName(*(TEXT("Wiese_") + Name)), RF_Transient);
 		C->SetupAttachment(Meadow);
@@ -354,6 +356,12 @@ void AAntIntro::SetLens(float Fov, float FocusCm, float ApertureCm)
 	PP.DepthOfFieldFocalDistance = FMath::Max(FocusCm, 0.5f);
 	PP.DepthOfFieldSensorWidth = SensorMm;
 	PP.DepthOfFieldFstop = FMath::Clamp(FocalMm / FMath::Max(ApertureCm * 10.f, 0.05f), 0.7f, 64.f);
+	// Außerhalb des Flugs wie im Terrarium (AntCameraPawn): Tiere ganz nah nicht zu Schlieren verwischen
+	const bool bStill = CurPhase != EAntIntroPhase::Film && CurPhase != EAntIntroPhase::Loading;
+	PP.bOverride_MotionBlurAmount = PP.bOverride_MotionBlurMax = PP.bOverride_MotionBlurTargetFPS = bStill;
+	PP.MotionBlurAmount = 0.2f;
+	PP.MotionBlurMax = 0.5f;
+	PP.MotionBlurTargetFPS = 60;
 	PP.bOverride_AutoExposureBias = CurPhase == EAntIntroPhase::Film || CurPhase == EAntIntroPhase::Loading;
 	PP.AutoExposureBias = ExposureBias;
 }

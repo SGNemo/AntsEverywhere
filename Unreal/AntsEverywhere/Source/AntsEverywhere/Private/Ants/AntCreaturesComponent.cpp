@@ -199,6 +199,7 @@ void UAntCreaturesComponent::EnsureBuilt()
 		PartComponents.Add(C);
 		PartStates.AddDefaulted();
 	}
+	RaysApplied = 2; // neue Teile sind für Strahlen sichtbar
 	bBuiltFlipped = bFlipWinding;
 }
 
@@ -223,6 +224,9 @@ void UAntCreaturesComponent::HideAll()
 	if (Frame) Frame->Clear();
 	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);
 }
+
+static TAutoConsoleVariable<int32> CVarAntVektoren(TEXT("ant.vektoren"), 1,
+	TEXT("1 = Bewegung der Ameisen sicher an die Kantenglättung melden (keine durchsichtigen Läuferinnen), 0 = alter Weg zum Vergleich"));
 
 void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 {
@@ -276,14 +280,21 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	PrevScratch.SetNumUninitialized(Touch, EAllowShrinking::No);
 	if (!Memory) Memory = new FSlotMemories();
 	Memory->Slots[PartIndex].Match(L, Memory->Was);
+	// Unreal schreibt Bewegungsvektoren vermutlich nur für Komponenten, die sich selbst bewegt haben (PC-Runde 17: Läuferinnen
+	// lösten sich in Flecken auf, durch die man die Erde sah). Darum springt die Komponente jedes Bild 0,02 mm hin und her, und
+	// die Instanzen gleichen das genau aus: Die Lage am Schirm bleibt gleich. LastXf gilt immer zur Komponenten-Lage seines Bildes.
+	St.bNudge = CVarAntVektoren.GetValueOnGameThread() != 0 && !St.bNudge;
+	const FVector Nudge(0.0, 0.0, St.bNudge ? 0.002 : 0.0);
+	if (!C->GetRelativeLocation().Equals(Nudge, 0.0001)) C->SetRelativeLocation(Nudge);
 	for (int32 i = 0; i < Need; i++)
 	{
 		const AntVis::Inst& I = L[i];
 		Scratch[i] = AC_ToTransform(I);
+		Scratch[i].AddToTranslation(-Nudge);
 		// Vorgänger-Lage: wo dasselbe Ding (Schlüssel) im letzten Bild war, auch wenn es seinen Platz gewechselt hat;
 		// neu aufgetaucht: ruhend (kein falscher Schweif)
 		const int32 Was = Memory->Was[i];
-		PrevScratch[i] = Was >= 0 ? St.LastXf[Was] : Scratch[i];
+		PrevScratch[i] = Was >= 0 ? St.LastXf[Was] : Scratch[i]; // (neu: 0,02 mm Versatz, unsichtbar)
 		// Instanz-Daten nur schicken, wenn sie sich spürbar geändert haben
 		float* Last = &St.Custom[i * 4];
 		const float D[4] = { I.data.x, I.data.y, I.data.z, I.data.w };
@@ -300,6 +311,9 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	C->BatchUpdateInstancesTransforms(0, Scratch, PrevScratch, false, true, true);
 	St.Used = Need;
 }
+
+static TAutoConsoleVariable<int32> CVarAntStrahlen(TEXT("ant.strahlen"), 2,
+	TEXT("Ameisen und Brut in der Strahlen-Szene (Lampenschatten, Spiegelung, Abprall-Licht): 2 = alles, 1 = ohne Beine, Fuehler und Kleinteile, 0 = nichts (zum Messen)"));
 
 static TAutoConsoleVariable<int32> CVarAntBeine(TEXT("ant.beine"), -1,
 	TEXT("ant.beine <n>: höchstens so viele Ameisen nah an der Kamera mit Beinen und Fühlern (-1 = MaxDetailed der Komponente, 0 = keine)"));
@@ -366,6 +380,19 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 		}
 	AntVis::ShareBrood(*Frame, World); // Körper-Kollision nimmt die gezeichnete Lage der Brut
 
+	const int32 Rays = FMath::Clamp(CVarAntStrahlen.GetValueOnGameThread(), 0, 2);
+	if (Rays != RaysApplied)
+	{
+		RaysApplied = Rays;
+		for (int32 p = 0; p < PartComponents.Num(); p++)
+		{
+			const AntVis::Part Part = (AntVis::Part)p;
+			const bool bSmall = Part == AntVis::Part::Femur || Part == AntVis::Part::Tibia || Part == AntVis::Part::Tarsus
+				|| Part == AntVis::Part::Scape || Part == AntVis::Part::Funiculus || Part == AntVis::Part::MandibleL
+				|| Part == AntVis::Part::MandibleR || Part == AntVis::Part::Petiole || Part == AntVis::Part::Feces || Part == AntVis::Part::Mold;
+			if (PartComponents[p]) PartComponents[p]->SetVisibleInRayTracing(Rays == 2 || (Rays == 1 && !bSmall));
+		}
+	}
 	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);
 
 	LastNear = Frame->antsNear;

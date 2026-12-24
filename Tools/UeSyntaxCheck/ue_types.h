@@ -6,8 +6,10 @@ struct UActorComponent : UObject { using UObject::UObject; UActorComponent() {} 
 struct USceneComponent : UActorComponent { using UActorComponent::UActorComponent; USceneComponent() {}  };
 struct UCameraComponent : USceneComponent { using USceneComponent::USceneComponent; UCameraComponent() {}  };
 struct UPrimitiveComponent : USceneComponent { using USceneComponent::USceneComponent; UPrimitiveComponent() {}  };
-struct UStaticMeshComponent : UPrimitiveComponent { using UPrimitiveComponent::UPrimitiveComponent; UStaticMeshComponent() {}  };
-struct UInstancedStaticMeshComponent : UStaticMeshComponent { using UStaticMeshComponent::UStaticMeshComponent; UInstancedStaticMeshComponent() {}  };
+struct UMeshComponent : UPrimitiveComponent { using UPrimitiveComponent::UPrimitiveComponent; UMeshComponent() {} int GetNumMaterials() const { return 1; }  };
+struct UStaticMeshComponent : UMeshComponent { using UMeshComponent::UMeshComponent; UStaticMeshComponent() {}  };
+struct UInstancedStaticMeshComponent : UStaticMeshComponent { using UStaticMeshComponent::UStaticMeshComponent; UInstancedStaticMeshComponent() {} UEAny ShadowCacheInvalidationBehavior; };
+enum class EShadowCacheInvalidationBehavior : unsigned char { Auto, Always, Rigid, Static };
 struct UMaterialInterface : UObject { using UObject::UObject; UMaterialInterface() {}  };
 struct UMaterialInstanceDynamic : UMaterialInterface { using UMaterialInterface::UMaterialInterface; UMaterialInstanceDynamic() {}  };
 struct UProceduralMeshComponent : UPrimitiveComponent { using UPrimitiveComponent::UPrimitiveComponent; UProceduralMeshComponent() {}  };
@@ -60,7 +62,7 @@ struct FSlateFontInfo : UEAny { using UEAny::UEAny; FSlateFontInfo() {}  };
 struct FMeshUVChannelInfo : UEAny { explicit FMeshUVChannelInfo(float) {} };
 struct FStaticMaterial : UEAny { FStaticMaterial() {} FStaticMaterial(std::nullptr_t, FName) {} UEAny ImportedMaterialSlotName, UVChannelData; }; // dritter Name im Konstruktor nur im Editor
 struct FStaticMeshAttributes : UEAny { using UEAny::UEAny; FStaticMeshAttributes() {}  };
-struct FString : UEAny { using UEAny::UEAny; FString() {} FString(const TCHAR*) {}  };
+struct FString : UEAny { using UEAny::UEAny; FString() {} FString(const TCHAR*) {} FString Replace(const TCHAR*, const TCHAR*) const { return FString(); } };
 struct FPlatformMisc : UEAny { using UEAny::UEAny; FPlatformMisc() {} static FString GetDefaultLanguage(); };
 struct FText : UEAny { using UEAny::UEAny; FText() {} FText(const FString&) {} static FText FromString(const FString&) { return FText(); } const FString& ToString() const { static FString S; return S; } };
 struct FTimespan : UEAny { using UEAny::UEAny; FTimespan() {}  };

@@ -91,6 +91,7 @@ private:
 		int32 Used = 0;       // so viele waren im letzten Bild sichtbar
 		TArray<float> Custom; // letzte Instanz-Daten (4 je Instanz), nur Änderungen werden geschickt
 		int32 EmptyFrames = 0; // so viele Bilder in Folge ohne Instanz (ab 30 wird die Komponente ausgeblendet)
+		bool bNudge = false;  // Komponente steht dieses Bild 0,02 mm höher (siehe UpdatePart, Bewegungsvektoren)
 		TArray<FTransform> LastXf;  // Lage je Instanz im letzten Bild (Vorgänger-Lage für Bewegungsvektoren)
 	};
 
@@ -100,6 +101,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BroodInstance;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> WingInstance;
 	bool bXRayApplied = false;
+	int32 RaysApplied = 2;         // zuletzt gesetzter Wert von ant.strahlen
 	TArray<FPartState> PartStates;
 	TArray<FTransform> Scratch;
 	TArray<FTransform> PrevScratch;

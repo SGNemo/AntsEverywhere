@@ -8,6 +8,7 @@
 #include "AntLang.h"
 #include "AntSave.h"
 #include "Deko/DekoLayout.h"
+#include "Deko/BachForm.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -223,6 +224,7 @@ struct FAntSimState
 			R.V.Reset(); R.N.Reset(); R.UV.Reset(); R.Tri.Reset();
 			return;
 		}
+		const bool bStream = World.Habitat.HasStream();
 		R.V.SetNumUninitialized(vc); R.N.SetNumUninitialized(vc); R.UV.SetNumUninitialized(vc);
 		for (int i = 0; i < vc; i++)
 		{
@@ -231,6 +233,7 @@ struct FAntSimState
 			R.N[i] = SimSpace::ToUE(B.Normals[i]);
 			// Sand: UV0 = (Feuchte, lose Krümel) wie im Bildtest; Röntgen: UV wie geliefert
 			R.UV[i] = Mode.bXRay ? FVector2D(B.Uvs[i].x, B.Uvs[i].y) : FVector2D(B.Wetness[i].x, B.Wetness[i].y);
+			if (bStream && !Mode.bXRay) R.UV[i].X = FMath::Max(R.UV[i].X, (double)Deko::BankWet(World.Habitat, B.Vertices[i])); // nasses Ufer
 		}
 		R.Tri.SetNumUninitialized(ic);
 		FMemory::Memcpy(R.Tri.GetData(), &B.Indices[0], sizeof(int32) * ic);
@@ -1082,6 +1085,18 @@ void AAntTerrarium::UpdateFocusAnt(const FVector& CamWorld, const FVector& FwdWo
 	FocusAnt = AntMacro::PickAnt(Bodies, FMath::Min(Bodies.Length(), Sim->World.Ants.Ants.Length()), Cam, Fwd,
 	                             FMath::Tan(FMath::DegreesToRadians(FovDeg * 0.5f)), AntMacro::NoneCm, FocusAnt, Visible, Depth);
 	FocusAntDepth = FocusAnt >= 0 ? Depth : 0.f;
+}
+
+bool AAntTerrarium::FrontAnt(FVector& OutWorld) const
+{
+	if (!Sim) return false;
+	const auto& Bodies = Sim->World.Motion.Bodies;
+	int32 Best = -1;
+	for (int32 i = 0; i < Bodies.Length(); i++)
+		if (Bodies[i].init && Bodies[i].thorax.y < Sim->World.Soil.SoilTop - 0.5f && (Best < 0 || Bodies[i].thorax.z < Bodies[Best].thorax.z)) Best = i;
+	if (Best < 0) return false;
+	OutWorld = GetActorTransform().TransformPosition(SimSpace::ToUE(Bodies[Best].thorax));
+	return true;
 }
 
 void AAntTerrarium::DrawPheromones()

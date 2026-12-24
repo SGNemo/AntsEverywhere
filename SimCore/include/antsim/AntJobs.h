@@ -95,6 +95,7 @@ namespace AntSim
         /// 0..1: Wie viel Tiefe fehlt dem Nest noch?
         int maxDepth = 0;                  // tiefste Stelle des Nests (Zellen unter der Oberfläche)
         float deepen = 0.0f;
+        float roomWork = 0.0f;             // 1 = genug angefangene Kammern für alle Gräberinnen, 0 = keine (AntSystem::RoomWork)
         NativeArray<int> liquid;           // [ReadOnly] Habitat::Liquid: Flüssigkeit in Schalen, leer = keine
         float foodReach = 2.5f;            // so nah (Zellen) an der Mitte der Zuckerquelle kann sie trinken
         CrowdGrid crowdGrid{};
@@ -241,6 +242,7 @@ namespace AntSim
         float TunnelWidthTarget(const Ant& a, int3 c);
         bool InChamber(int3 q, int4 nearK, int count);
         bool ShouldDrop(Ant& a, int3 c, int ci);
+        bool NearLiquid(int3 c);
         int FindCorpse(Ant& a, int3 c, int self);
         /// 0 = weiter, 1 = ablegen, 2 = unterwegs ablegen, die nächste trägt sie weiter.
         int ShouldDropCorpse(Ant& a, int3 c);

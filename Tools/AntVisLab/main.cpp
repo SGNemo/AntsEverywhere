@@ -886,6 +886,19 @@ namespace
                         }
                         all++; crossing += deep > 0.01f; worst = m::max(worst, deep);
                     }
+                int feelers = 0, inWall = 0;
+                for (const Inst& li : f.list[(int)Part::Funiculus])
+                {
+                    feelers++;
+                    bool hit = false;
+                    for (float t : { 0.0f, 0.35f, 0.7f })
+                    {
+                        const int3 c = g.WorldToCell(li.pos + li.fwd * (li.scale.z * t));
+                        hit = hit || (g.InBounds(c) && c.y < w.Soil.InitialHeight[c.x + g.size.x * c.z] && w.Soil.Cells[g.Index(c)] != AntSim::CellType::Air);
+                    }
+                    inWall += hit;
+                }
+                std::printf("Fühler-Prüfung: %d von %d Fühlern stecken mit der Mitte in der Erdwand; %d Kotflecken gezeichnet\n", inWall, feelers, (int)f.list[(int)Part::Feces].size());
                 std::printf("Nachbar-Prüfung: %d von %d Gliedern laufen tiefer als 0,1 mm durch den Körper einer anderen Ameise, höchstens %.2f mm\n", crossing, all, worst * 10.0f);
                 std::printf("Glieder-Prüfung: %d von %d Gliedern naher Ameisen laufen tiefer als 0,1 mm durch Brut, höchstens %.2f mm\n", through, limbs, deepest * 10.0f);
             }
@@ -922,6 +935,30 @@ namespace
                     for (int k = 0; k < ic; k++) si.push_back(base + (uint32_t)I[k]);
                 }
         V.Dispose(); N.Dispose(); UV.Dispose(); WET.Dispose(); VM.Dispose(); I.Dispose(); C.Dispose(); D.Dispose();
+        {
+            // Kotflecken: Abstand der Mitte zur gezeichneten Sandfläche
+            int n = 0, off = 0; float worst = 0.0f;
+            for (const auto& sf : f.spotFit)
+            {
+                if (sf.key < 0 || !sf.ok) continue;
+                float gap = 1e9f; float3 bp(0, 0, 0);
+                for (size_t k = 0; k + 2 < si.size(); k += 3)
+                {
+                    const float3 A = sp[si[k]], Q1 = sp[si[k + 1]], Q2 = sp[si[k + 2]];
+                    if (AntSim::math::lengthsq(A - sf.pos) > 0.36f) continue;
+                    for (int u = 0; u <= 6; u++)
+                        for (int t = 0; u + t <= 6; t++)
+                        {
+                            const float3 q = A + (Q1 - A) * (u / 6.0f) + (Q2 - A) * (t / 6.0f);
+                            const float d = AntSim::math::distance(q, sf.pos);
+                            if (d < gap) { gap = d; bp = q; }
+                        }
+                }
+                n++; off += gap > 0.03f; worst = std::max(worst, gap);
+                if (std::getenv("ANTVIS_DBG")) std::printf("  Fleck %.2f %.2f %.2f (Scheibe %.2f) up %.2f %.2f %.2f Abstand %.3f cm, Sand unter %.3f\n", sf.pos.x, sf.pos.y, sf.pos.z, sf.pos.z - g.origin.z, sf.up.x, sf.up.y, sf.up.z, gap, sf.pos.y - bp.y);
+            }
+            std::printf("Flecken-Prüfung: %d Kotflecken, %d mehr als 0,3 mm neben der Sandfläche (größter Abstand %.2f mm)\n", n, off, worst * 10.0f);
+        }
 
         std::vector<View> v = {
             { "scheibe", cam, target, 38.0f, 1600, 1000 },
