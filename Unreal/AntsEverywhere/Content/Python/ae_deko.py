@@ -268,9 +268,10 @@ for (int ph = 0; ph < 2; ph++)
 		a += 2.4; f *= 1.47;
 	}
 }
-g *= 0.026 + 0.046 * saturate(v / 1.4);
+g *= 0.044 + 0.040 * saturate(v / 1.4); // auch im ruhigen Stück so bewegt, dass sich ein Fenster nicht als heller Fleck spiegelt, sondern in Glitzern zerfällt
 // Ringe vom Wasserfall
 float2 weg2 = P.xy - Fall.xy;
+weg2.y -= clamp(weg2.y, -0.55, 0.55);      // der Fall trifft als Vorhang auf, nicht als Punkt
 float fern = max(length(weg2), 0.02);
 g += weg2 / fern * cos(fern * 24.0 - Zeit * 21.0 + 0.8 * sin(weg2.x * 9.0) + 0.6 * sin(weg2.y * 13.0)) * 0.20 * exp(-fern / 0.75);
 g *= saturate(Tief.x / 0.05);
@@ -278,6 +279,7 @@ n = normalize(n + float3(-g, 0.0));
 NormalWS = n;
 float3 T = refract(-V, n, 1.0 / 1.33);
 if (dot(T, T) < 0.01 || T.z > -0.15) T = normalize(float3(T.xy, -0.15));
+T.xy *= 0.7; // etwas flacherer Blick ins Bett: sonst ziehen sich die Kiesel, wo der Grund am Ufer schräg ansteigt
 // Strahl bis auf die Kiesel (Höhe über dem Grund, höchstens 0,8 der Tiefe). Unterwegs zählen nur die größeren Kiesel, der feine
 // Splitt dazwischen kommt einmal am Ende dazu (18 Zellen je Schritt kosteten nah am Bach zu viele Bilder je Sekunde).
 float abstand = distance(Kamera, P);
@@ -340,38 +342,51 @@ float2 bz = floor(b0);
 float takt = frac(sin(dot(bz, float2(12.9898, 78.233))) * 43758.5453);
 float leben = frac(Zeit * (1.2 + takt) + takt * 7.0);
 float bd = length(frac(b0) - 0.5 - 0.22 * float2(sin(takt * 40.0), cos(takt * 31.0))) / (0.16 + 0.26 * leben);
-float viel = 1.2 * exp(-fern * fern / 0.10) + 0.30 * exp(-fern / 0.55);
+float viel = 1.2 * exp(-fern * fern / 0.05) + 0.30 * exp(-fern / 0.45);
 float blase = step(frac(takt * 13.7 + floor(Zeit * (1.2 + takt) + takt * 7.0) * 0.37), viel) * smoothstep(1.0, 0.8, bd) * (1.0 - leben * leben);
 bild = lerp(bild, float3(0.62, 0.64, 0.63), 0.75 * blase);
 Rough = lerp(Rough, 0.25, blase);
+// direkt am Fall quirlt weißer Schaum
+float2 sp = P.xy * 17.0 + float2(sin(Zeit * 5.0 + P.y * 7.0), cos(Zeit * 4.0 + P.x * 8.0)) * 0.7;
+float quirl = 0.5 + 0.25 * (sin(sp.x + 1.7 * sin(sp.y * 1.3 - Zeit * 6.0)) + sin(sp.y * 1.9 + 1.5 * sin(sp.x * 1.6 + Zeit * 7.0)));
+float schaum = smoothstep(0.35, 1.05, 1.15 * exp(-fern * fern / 0.05) * (0.25 + 0.95 * quirl));
+bild = lerp(bild, float3(0.55, 0.58, 0.57), 0.7 * schaum);
+Rough = lerp(Rough, 0.4, schaum);
 return bild;
 """
 
 # Wasserfall: dünner Film und Strahl. UV = (quer cm, Weg nach unten cm).
 FALL_HLSL = r"""
-// Klarer Film: Man sieht den nassen Fels hindurch, hell sind nur Glanz und wenige dünne, abreißende Strähnen.
-// Eckenfarbe: Abstand zum Rand des Films (0 bis 1 = 0,15 cm), dort läuft er weich aus.
-float Rand = Farbe.r;
-// V wächst in der glTF-Datei nach oben, darum + Zeit: so läuft das Wasser hinunter
-float2 p = float2(Uv.x + 0.02 * sin(Uv.y * 5.0), Uv.y + Zeit * 11.0);
-float s = 0.0, f = 9.0;
-float2 g = 0.0;
-for (int k = 0; k < 5; k++)
+// Kleiner Wasserfall: unten klarer Film auf dem nassen Fels, darüber weiße, von Luft durchsetzte Strähnen, die nach unten schießen.
+// Eckenfarbe: R = Abstand zum Rand des Films (0 bis 1 = 0,15 cm), G = 1 wo das Wasser frei vor dem Fels fällt, B = 1 wo es aufschlägt.
+struct FFallRauschen
 {
-	float a = p.x * f + 1.3 * sin(p.y * f * 0.13 + 1.7 * k) + 2.1 * k, b = p.y * f * 0.21 + 1.1 * sin(p.x * f * 0.7 + k);
-	s += sin(a) * cos(b) / (1.0 + 0.25 * k);
-	g += float2(cos(a) * cos(b), -0.21 * sin(a) * sin(b)) / (1.0 + 0.2 * k);
-	f *= 1.71;
-}
+	float H(float2 p) { float3 q = frac(p.xyx * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+	float R(float2 p)
+	{
+		float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f);
+		return lerp(lerp(H(i), H(i + float2(1.0, 0.0)), f.x), lerp(H(i + float2(0.0, 1.0)), H(i + float2(1.0, 1.0)), f.x), f.y);
+	}
+} w;
+float Rand = Farbe.r, Frei = Farbe.g, Auf = Farbe.b;
+// V wächst in der glTF-Datei nach oben, darum + Zeit: so läuft das Wasser hinunter
+float2 p = float2(Uv.x + 0.03 * sin(Uv.y * 4.0) + 20.0, Uv.y + 40.0);
+float lauf1 = p.y + Zeit * 13.0, lauf2 = p.y + Zeit * 17.0;
+// Strähnen: quer fein, längs lang gezogen; zwei Lagen verschieden schnell
+float a = w.R(float2(p.x * 7.0, lauf1 * 0.55)), b = w.R(float2(p.x * 17.0 + 3.1, lauf2 * 1.1)), c = w.R(float2(p.x * 41.0, lauf2 * 2.6)), d = w.R(float2(p.x * 24.0, lauf1 * 7.0));
+float s = 0.42 * a + 0.32 * b + 0.18 * c + 0.08 * d;
 float3 n = normalize(N);
 float3 quer = normalize(cross(float3(0.0, 0.0, 1.0), n) + float3(1e-4, 0.0, 0.0)), ab = cross(n, quer);
-NormalWS = normalize(n + 0.24 * (quer * g.x + ab * g.y));
-float rand = 1.0 - saturate(abs(dot(n, normalize(Blick)))), steil = smoothstep(0.75, 0.25, abs(n.z));
-float da = smoothstep(0.0, 1.0, Rand * 1.25 + 0.18 * s * Rand - 0.05);
-float zug = smoothstep(0.1, 0.9, sin(Uv.x * 11.0 + 1.6 * sin(Uv.y * 2.1)) * 0.6 + 0.5 * sin(Uv.x * 23.0 + 2.0));
-float weiss = smoothstep(0.35, 1.7, s) * (0.25 + 0.75 * zug) * steil;
-Deckung = da * saturate(0.12 + 0.30 * rand * rand * rand + 0.45 * weiss);
-return lerp(float3(0.045, 0.048, 0.042), float3(0.66, 0.69, 0.68), weiss);
+float2 g = float2(w.R(float2(p.x * 17.0 + 3.6, lauf2 * 1.1)) - w.R(float2(p.x * 17.0 + 2.6, lauf2 * 1.1)) + 0.7 * (w.R(float2(p.x * 41.0 + 0.5, lauf2 * 2.6)) - w.R(float2(p.x * 41.0 - 0.5, lauf2 * 2.6))), 0.6 * (d - 0.5));
+NormalWS = normalize(n + 0.55 * (quer * g.x + ab * g.y));
+float rand = 1.0 - saturate(abs(dot(n, normalize(Blick)))), steil = smoothstep(0.85, 0.35, abs(n.z));
+float da = smoothstep(0.0, 1.0, Rand * 1.3 + 0.5 * (s - 0.5) * Rand);
+// feste Bahnen, in denen mehr Wasser kommt
+float zug = smoothstep(0.30, 0.70, w.R(float2(p.x * 3.1 + 0.4, p.y * 0.35)));
+float hell = 0.20 * steil + 0.15 * Frei + 0.22 * Auf + 0.17 * zug;
+float weiss = smoothstep(0.86 - hell, 1.20 - hell, s + 0.20 + 0.10 * (c - 0.5));
+Deckung = da * saturate(0.16 + 0.30 * rand * rand * rand + 0.66 * weiss);
+return lerp(float3(0.060, 0.066, 0.062), float3(0.62, 0.66, 0.66) * (0.55 + 0.75 * c), weiss);
 """
 
 FARBE_HLSL = r"""
@@ -789,7 +804,7 @@ def bach_material(h, tex):
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.17, -400, 400), "", P.MP_SPECULAR)  # Wasser spiegelt 2 % (0,25); weniger, weil das Fenster sonst als milchiger Fleck auf dem Bach liegt
+    MEL.connect_material_property(h["const1"](m, 0.09, -400, 400), "", P.MP_SPECULAR)  # Wasser spiegelt 2 % (0,25); weniger, weil das Fenster sonst als milchiger Fleck auf dem Bach liegt
     return h["finish"](m)
 
 

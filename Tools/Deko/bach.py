@@ -274,7 +274,7 @@ FB = BVHTree.FromPolygons(fv.tolist(), ff)
 # ---- Wasserfall: im Bild von schräg vorn oben (45°) liegt der Film auf dem Fels und fällt frei, wo er zurückspringt
 RI, AB = Vector((0, -math.sin(math.radians(45)), math.cos(math.radians(45)))), Vector((0, -math.cos(math.radians(45)), -math.sin(math.radians(45))))
 U0 = np.array([7.5, 4.85, 22.2])
-nu, na, st = 170, 400, .013
+nu, na, st = 230, 400, .013
 u = (np.arange(nu) - nu / 2) * st
 a_ = np.arange(na) * st
 N = np.full((nu, na), np.nan)
@@ -287,13 +287,13 @@ for i in range(nu):
 bodenlinie = float(karte(PEGEL, np.array([[7.45, 3.1]]))[0])
 N = np.where(np.isnan(N), -9, N)
 roh = N.copy()
-huelle = nd.grey_closing(N, size=(5, 31))
+huelle = nd.grey_closing(N, size=(9, 71))          # springt der Fels zurück, fällt das Wasser frei von der Kante
 huelle = nd.gaussian_filter(huelle, (2.2, 5))
 aa, uu = np.meshgrid(a_, u)
 s_ = aa
 mitte = .10 * np.sin(s_ * 1.7 + .6) + .04 * np.sin(s_ * 5.1)
 dicke = np.zeros_like(uu)
-for v0, br, st_, ph in ((-.27, .16, .052, 0), (.02, .19, .064, 1.3), (.33, .12, .048, 2.4), (.62, .05, .034, 4.0)):       # Strähnen: Oberflächenspannung zieht das Wasser zusammen
+for v0, br, st_, ph in ((-.56, .20, .060, 0), (-.20, .27, .085, 1.3), (.22, .28, .080, 2.4), (.60, .19, .060, 4.0), (.92, .07, .036, 5.1)):       # Strähnen: Oberflächenspannung zieht das Wasser zusammen
     m_ = mitte + v0 * (1 - .20 * np.clip(s_ - .8, 0, 2)) + .035 * np.sin(s_ * 3.3 + ph * 2)
     b_ = br * (1 + .18 * np.sin(s_ * 4.2 + ph))
     dicke = np.maximum(dicke, st_ * np.clip(1 - ((uu - m_) / b_) ** 2, -1, 1))
