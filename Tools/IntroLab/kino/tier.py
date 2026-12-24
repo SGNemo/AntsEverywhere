@@ -146,7 +146,7 @@ def chitin(name="chitin", glied=False, skala=1.0):
         ms = m.n("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (1, 1, .16); ms.inputs["Rotation"].default_value = (.15, .22, 0); m.l(tc, ms.inputs[0])
         ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, .16)), .05)
-    ar, asp = (.38, .10) if FILM else (.33, .22)          # im Film mattes, graues Auge auf blankem Kopf: sonst findet man es nicht
+    ar, asp = (.40, .10) if FILM else (.33, .22)          # im Film mattes, graues Auge auf blankem Kopf: sonst findet man es nicht
     m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
     m.l(m.mix(G, (.30, .30, .30), (asp, asp, asp)), m.b.inputs["Specular IOR Level"])
     m.l(m.math("MULTIPLY", G, AUGE[0]), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = AUGE[1]; m.b.inputs["Coat IOR"].default_value = AUGE[2]      # Auge: schwarz, nur kleine scharfe Glanzpunkte
@@ -201,6 +201,7 @@ KNITTER = .032                                     # wie knittrig die Haut ist
 RANDGLANZ = .15                                    # Spiegelung im flachen Blickwinkel
 TRUEB = 1.0                                        # Anteil des Belags auf der Haut
 HEBEN = .10                                        # wie steil gefaltete Flügel über dem Hinterleib stehen
+KOPFHAAR, KOPFRAU = .20, .045                     # Dichte des Flaums am Kopf der Königin, zusätzliche Rauheit dort
 AMBODEN = False                                    # am Boden schlagen die Flügel nur nach oben, sonst fahren sie durch die Erde
 HAUTGLANZ = .019                                   # Spiegelung der Haut bei senkrechtem Blick
 SCHLEIER = 0.0                                     # im Flug mehr: der schlagende Flügel verteilt sich über den ganzen Fächer
@@ -421,7 +422,7 @@ def ameise_teile(t):
         r.append(("Schenkel", lage(h, kn - h, up, dk, dk, np.linalg.norm(kn - h, axis=1) / 9.0)))
         # Schiene und Fuß: der Fuß liegt am Boden flacher als die Schiene, im Flug hängt er nach
         c = fu - kn; Lg = np.linalg.norm(c, axis=1, keepdims=True); e = nrm(c)
-        l1, l2 = Lg * .53, Lg * .52
+        fl = 1 - t["luft"] if FILM else 0.0; l1, l2 = Lg * (.53 + .02 * fl), Lg * (.52 + .05 * fl)          # am Boden liegen die Fußglieder flacher auf
         x = (l1 * l1 - l2 * l2 + Lg * Lg) / (2 * Lg); hh = np.sqrt(np.maximum(0, l1 * l1 - x * x))
         q = nrm(-up + e * dot(up, e)) * (1 - 2 * t["luft"])
         fg = kn + e * x + q * hh
@@ -465,7 +466,11 @@ class Zoo:
     def __init__(s, sammlung):
         s.co = sammlung
         s.pan, s.ha = chitin(), haar_mat(col=tuple(c * HAARHELL for c in (.115, .078, .045)))
-        s.panL, s.panK = chitin("chitin_glied", True, .05), kiefer_mat()
+        global RAUH
+        s.panL, s.panK, alt = chitin("chitin_glied", True, .05), kiefer_mat(), RAUH
+        if FILM:                                             # der Kopf ist matter als der Rumpf: das Licht zeichnet Flächen statt einer Glaskugel
+            RAUH = alt + KOPFRAU
+        s.panH = chitin("chitin_kopf") if FILM else s.pan; RAUH = alt
         s.dat, s.zahl = {}, 0
         s.wing = None
 
@@ -479,8 +484,8 @@ class Zoo:
             glied = name in ("Kiefer", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
             w = q["w"] * HAARDICKE.get(name, .42)
             if name in KAHL:                                 # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
-                w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else LEIBHAAR if name == "LeibK" else .20 if name == "KopfK" else .22))[:, None]
-            s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panL if glied else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
+                w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else LEIBHAAR if name == "LeibK" else KOPFHAAR if name == "KopfK" else .22))[:, None]
+            s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panL if glied else s.panH if name == "KopfK" else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
         return s.dat[name]
 
     def setze(s, name, lg, zeiten=None, haar=True):

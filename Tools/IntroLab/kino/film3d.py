@@ -16,7 +16,7 @@ from mathutils import Matrix, Vector
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 LAB = os.path.join(HIER, "..")
-ROH = os.path.join(LAB, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten")
+ROH = os.environ.get("AE_ROHDATEN") or os.path.join(LAB, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten")          # der freigegebene Film steht auf den Pflanzen aus f0c0f8e
 QU = os.path.join(HIER, "quellen")
 arg = sys.argv[1:]
 
@@ -756,8 +756,8 @@ def reagenzglas():
     o = bpy.data.objects.new("streif", me); sc.collection.objects.link(o); o.matrix_world = base @ Matrix.Translation((0, -4.0, 9.0)) @ Matrix.Diagonal((1, 2.4, 1, 1))
     # zweiter Schein hinter der Kamera: zeichnet die vordere Rohrwand nach, sonst liest sich das Rohr als Erdrinne
     o2 = bpy.data.objects.new("streif2", me.copy()); m2 = lm.m.copy(); o2.data.materials.clear(); o2.data.materials.append(m2); sc.collection.objects.link(o2)
-    next(q for q in m2.node_tree.nodes if q.type == "MATH" and abs(q.inputs[1].default_value - 8) < 1e-6 and not q.inputs[1].is_linked and q.operation == "MULTIPLY").inputs[1].default_value = float(os.environ.get("STREIF2", 16))
-    o2.matrix_world = base @ Matrix.Translation((0, -9.0, float(os.environ.get("STREIFH", 2.6)))) @ Matrix.Rotation(math.radians(75), 4, "X") @ Matrix.Diagonal((1, 3.4, 1, 1))
+    next(q for q in m2.node_tree.nodes if q.type == "MATH" and abs(q.inputs[1].default_value - 8) < 1e-6 and not q.inputs[1].is_linked and q.operation == "MULTIPLY").inputs[1].default_value = float(os.environ.get("STREIF2", 12))
+    o2.matrix_world = base @ Matrix.Translation((0, -9.0, float(os.environ.get("STREIFH", 4.6)))) @ Matrix.Rotation(math.radians(75), 4, "X") @ Matrix.Diagonal((1, 3.4, 1, 1))
     for o in (o, o2):
         o.visible_camera = o.visible_diffuse = o.visible_shadow = o.visible_transmission = o.visible_volume_scatter = False
     return base
@@ -831,8 +831,8 @@ def am_blatt(V, J, luft, G):
 
 def tiere(koll):
     tier.FILM, tier.SCHLIEREN = True, .16; tier.NICK, tier.KIEFERHANG = {0: ((14, 26), 20), 1: ((float(os.environ.get("NICK", 2)), 24), 6), 2: ((12, 14), 26)}.get(EINST, ((22, 26), 28))
-    tier.AMBODEN = EINST in (0, 3); tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
-    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .034}.get(EINST, .022); tier.AUGE = (.05, .20, 1.35); tier.RANDGLANZ = {3: .17, 1: .08, 0: .05, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0060, .0052, .0050)
+    tier.AMBODEN = EINST in (0, 3); tier.KOPFHAAR = {1: .22, 2: .22}.get(EINST, .32); tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
+    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .034}.get(EINST, .022); tier.AUGE = (.24, .11, 1.35); tier.RANDGLANZ = {3: .17, 1: .08, 0: .05, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0036, .0030, .0028)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
     tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.80, (.085, .055, .034)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02, 0: .10, 3: .07}.get(EINST, 0.0); tier.HAARHELL = {1: .58, 2: .60, 4: .55, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .30, 2: .25, 4: .45, 0: .55}.get(EINST, .75)
     Z = tier.Zoo(koll)
@@ -862,6 +862,12 @@ def tiere(koll):
         boden = (EINST in (0, 3) or (EINST == 4 and n != "1")) * (1 - luft) if n != "1" or EINST != 1 else 0 * luft
         if EINST == 1 and n != "1":
             boden = 1 - luft
+        if n == "1" and np.any(boden):               # im Spiel stehen die Beine eng unter der Königin; echte stehen breit, vorn nach vorn, hinten nach hinten. Feste Zugabe je Bein, darum rutscht kein Fuß
+            vo_ = V[:, 4] * [1, 0, 1]; vo_ = vo_ / np.linalg.norm(vo_, axis=1, keepdims=True); se_ = np.stack([-vo_[:, 2], 0 * vo_[:, 0], vo_[:, 0]], 1); br_ = float(os.environ.get("BREIT", 1)) * G * boden
+            for k_ in range(6):
+                c_ = J[:, k_ * 3] - V[:, 1]; sd_ = np.sign(np.median((c_ * se_).sum(1))); la_ = np.median((c_ * vo_).sum(1)) / G; rg_ = 1 if la_ > .015 else -1 if la_ < -.015 else 0
+                zu_ = se_ * sd_ * {1: .038, 0: .040, -1: .034}[rg_] + vo_ * {1: .040, 0: .004, -1: -.046}[rg_]
+                J[:, k_ * 3 + 2] += zu_ * br_; J[:, k_ * 3 + 1] += (zu_ * .45 + np.array([0, .012, 0])) * br_
         if np.any(boden):
             fu = [2, 5, 8, 11, 14, 17]
             dz = DE(DE.fuss, J[:, fu, 0], J[:, fu, 2]) - GRUND(J[:, fu, 0], J[:, fu, 2]) + .004
@@ -903,6 +909,11 @@ def tiere(koll):
         haar = nah < (11 if EINST != 2 else 16 if n == "1" else 9) and "fell" not in OHNE
         fein += haar; grob += not haar
         zf = ZF[ix]
+        if os.environ.get("BEINZAHLEN") and n == "1":
+            i_ = len(zf) // 2; Jb = tier.beine(t["gelenke"], t["brust"], nrm(t["vor"]), nrm(t["auf"]), G, art, t["luft"])[i_]; vo = nrm(t["vor"])[i_]; au = nrm(t["auf"])[i_]; sv = np.cross(vo, au); T_ = t["brust"][i_]; dk_ = lambda q: np.round([np.dot(q - T_, sv) / G, np.dot(q - T_, vo) / G, (q[2] - float(hoch(q[None, 0], q[None, 1])[0])) / G], 3)
+            print("G", G, "Brust über Boden", dk_(T_), "Kopf", dk_(t["kopf"][i_]), "Leib", dk_(t["leib"][i_]))
+            for k_ in range(6): print("BEIN", k_, "Hüfte", dk_(Jb[k_ * 3]), "Knie", dk_(Jb[k_ * 3 + 1]), "Fuß", dk_(Jb[k_ * 3 + 2]))
+            sys.exit()
         for name, lg in tier.ameise_teile(t):
             if not haar and nah > 30 and name in ("Kiefer",):
                 continue
