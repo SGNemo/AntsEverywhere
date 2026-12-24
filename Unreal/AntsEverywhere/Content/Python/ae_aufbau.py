@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 68  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 72  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -924,7 +924,7 @@ def build():
         setp(sc, "source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
         setp(sc, "cubemap", hdri)
     setp(sc, "intensity", 0.3)  # Zimmer schwach: Schatten bleiben zart gefüllt
-    setp(sc, "light_color", unreal.Color(255, 244, 228, 255))
+    setp(sc, "light_color", unreal.Color(r=255, g=244, b=228, a=255))  # immer mit Namen: ohne ist die Reihenfolge b, g, r
     try:
         sc.recapture_sky()
     except Exception:  # noqa: BLE001
@@ -933,13 +933,13 @@ def build():
         spawn(unreal.SkyAtmosphere, V(0, 0, 0), None, "Himmel")
 
     # Warme Nachmittagssonne von rechts vorn, 41 Grad hoch, wie draußen: klare Schatten auf Erde und Moos, von der anderen
-    # Seite füllt die Lampe. Das kühle Fenster davor (VERSION 56 bis 66) wirkte kalt.
+    # Seite füllt die Lampe. In VERSION 67 bis 70 kam sie blau an, weil unreal.Color ohne Namen b, g, r erwartet.
     # Nacht und Rotlicht gleichen die Stärke aus (AntHabitatComponent).
     sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.45, -0.60, -0.66)), "Licht_Fenster")
     lc = sun.light_component
-    setp(lc, "intensity", 4.8)
-    setp(lc, "light_source_angle", 2.5)  # etwas weicher als die echte Sonne (0,5 Grad)
-    setp(lc, "light_color", unreal.Color(255, 226, 190, 255))
+    setp(lc, "intensity", 4.0)
+    setp(lc, "light_source_angle", 5.0)  # etwas weicher als die echte Sonne (0,5 Grad)
+    setp(lc, "light_color", unreal.Color(r=255, g=229, b=196, a=255))  # etwa so warm wie die Lampe: dann bekommen Schatten keine eigene Farbe
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
         setp(lc, "atmosphere_sun_light", hdri is None)
@@ -954,13 +954,13 @@ def build():
     pc = lamp.light_component
     setp(pc, "intensity_units", unreal.LightUnits.CANDELAS)
     dist_m = math.dist((lamp_pos.x, lamp_pos.y, lamp_pos.z), (lamp_target.x, lamp_target.y, lamp_target.z)) / 100.0
-    setp(pc, "intensity", 5.2 * dist_m * dist_m)  # ~5,2 lx auf der Scheibe: mit der Sonne so hell wie vorher
+    setp(pc, "intensity", 5.6 * dist_m * dist_m)  # ~5,6 lx auf der Scheibe: mit der Sonne so hell wie vorher
     setp(pc, "outer_cone_angle", 38.0)
     setp(pc, "inner_cone_angle", 20.0)
     setp(pc, "source_radius", 3.5)  # Schreibtischlampe mit 7 cm Öffnung
     setp(pc, "soft_source_radius", 3.0)
     setp(pc, "attenuation_radius", 300.0)
-    setp(pc, "temperature", 4900.0)
+    setp(pc, "temperature", 5100.0)
     setp(pc, "use_temperature", True)
     setp(pc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
@@ -983,7 +983,7 @@ def build():
     setp(bc, "source_radius", 8.0)  # große, weiche Fläche
     setp(bc, "soft_source_radius", 6.0)
     setp(bc, "attenuation_radius", 300.0)
-    setp(bc, "temperature", 4900.0)
+    setp(bc, "temperature", 5100.0)
     setp(bc, "use_temperature", True)
     setp(bc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:

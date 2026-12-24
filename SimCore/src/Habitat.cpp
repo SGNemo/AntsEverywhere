@@ -47,6 +47,7 @@ namespace AntSim
         Insects = NativeArray<InsectBody>(On ? MaxPrey : 0);
         InsectTime = 0.0f; insectClock = 0.0; PreyWanted = 1.0f;
         Liquid = NativeArray<int>(On ? Grid.ColumnCount() : 0);
+        Stream.clear(); Swimmers.clear(); streamRock.clear();
         if (!On) return;
 
         rng = Random(20261221u); // fester Startwert: die Umgebung ist in jedem Terrarium gleich
@@ -63,8 +64,9 @@ namespace AntSim
         Place(soil, HabitatItem::WetSide, s->wetX, s->wetZ);
         Place(soil, HabitatItem::Midden, s->middenX, s->middenZ);
 
+        if (StreamFits()) BuildStream(soil); // zuerst: danach ebnet die Zuckerschale ihren Platz am Ufer
+        else BuildDish(soil, HabitatItem::Water, 7.0f, 3);
         BuildDish(soil, HabitatItem::SugarWater, 3.0f, 2);
-        BuildDish(soil, HabitatItem::Water, 7.0f, 3);
         if (s->sugar2On)
         {
             Place(soil, HabitatItem::SugarWater2, s->sugar2X, s->sugar2Z);
@@ -75,6 +77,13 @@ namespace AntSim
         BuildPlant(soil);
         Deco.clear(); DecoBodies.clear(); DecoVersion++;
         if (s->decoOn) BuildDeco(soil);
+        if (HasStream()) // hinter der Deko, damit deren Nummern gleich bleiben
+        {
+            DecoBody b;
+            b.field = StreamRock();
+            b.center = streamAt;
+            DecoBodies.push_back(b);
+        }
         {
             HabitatItem& a = Item(HabitatItem::SugarWater); a.capacity = a.amount = s->sugarVolume; a.molar = s->sugarMolar;
             HabitatItem& b = Item(HabitatItem::Water); b.capacity = b.amount = s->waterVolume;
@@ -223,7 +232,7 @@ namespace AntSim
         for (int kind : { HabitatItem::SugarWater, HabitatItem::SugarWater2, HabitatItem::Water, HabitatItem::Protein, HabitatItem::Plant })
         {
             const HabitatItem& it = Item(kind);
-            if (it.kind != kind) continue;
+            if (it.kind != kind || (kind == HabitatItem::Water && HasStream())) continue;
             SolidShape s;
             s.center = float2(it.pos.x + 0.5f, it.pos.z + 0.5f);
             s.outer = it.half.x;
@@ -251,6 +260,7 @@ namespace AntSim
             {
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz;
                 if (!Grid.ColumnFree(x, z)) { fits = false; break; }
+                if (HasStream() && (StreamEdge[x + Grid.size.x * z] < 1.0f || streamRock[x + Grid.size.x * z] != 0)) { fits = false; break; } // liegt im Bach
                 sum += (float)soil->InitialHeight[x + Grid.size.x * z]; n++;
                 d.radius = math::max(d.radius, math::length(float2((float)sh.cols[i].dx, (float)sh.cols[i].dz)));
             }
@@ -289,6 +299,15 @@ namespace AntSim
         }
     }
 
+    void Habitat::AfterLoad()
+    {
+        if (!On) return;
+        if (Item(HabitatItem::Water).inner > 0.0f) { Stream.clear(); Swimmers.clear(); if (StreamEdge.IsCreated()) StreamEdge.Dispose(); }
+        // Welche Form zu welchem Teil gehört, steht nicht im Spielstand; hinter der Deko kommt nur noch die Felsstufe
+        for (size_t i = 0; i < DecoBodies.size(); i++) DecoBodies[i].field = i < Deco.size() ? DecoFields[Deco[i].shape] : StreamRock();
+        DecoVersion++;
+    }
+
     /// Stängel (3 mm dick, Kreuzquerschnitt), steckt 12 mm im Boden. Läuse sitzen 4–30 mm über dem Boden dicht an dicht.
     /// Blätter sind nur Darstellung: sie würden den Boden darunter für die Ameisen zum "Nest" machen.
     void Habitat::BuildPlant(SoilSystem* soil)
@@ -318,7 +337,7 @@ namespace AntSim
         GrowAphids(0.0, 0.0, 1.0);
     }
 
-    void Habitat::Init(SimWorld& w) { world = &w; beetleRng = Random((w.Seed * 2654435761u ^ 20261223u) | 1u); }
+    void Habitat::Init(SimWorld& w) { world = &w; beetleRng = Random((w.Seed * 2654435761u ^ 20261223u) | 1u); swimRng = Random((w.Seed * 2654435761u ^ 20261224u) | 1u); }
 
     void Habitat::Dispose()
     {
@@ -329,6 +348,7 @@ namespace AntSim
         if (PreyItems.IsCreated()) PreyItems.Dispose();
         if (Insects.IsCreated()) Insects.Dispose();
         if (Liquid.IsCreated()) Liquid.Dispose();
+        if (StreamEdge.IsCreated()) StreamEdge.Dispose();
         if (Heat.IsCreated()) Heat.Dispose();
         if (Stats.IsCreated()) Stats.Dispose();
     }
@@ -341,6 +361,7 @@ namespace AntSim
         MovePrey(w, tickSeconds);
         MoveAphids(tickSeconds);
         MoveBeetle(w, tickSeconds);
+        SwimAnts(w, tickSeconds);
         constexpr int Every = 20; // einmal je Sekunde Verhaltenszeit
         if (w.Tick % Every != 0) return;
         bool profile = Jobs::Profile;
@@ -366,7 +387,7 @@ namespace AntSim
         SpreadAphids(dt);
         VisitBeetle(dt, days);
         Restock(dt, days);
-        if (w.Tick % (Every * 10) == 0) Wipe(&w.Soil);
+        if (w.Tick % (Every * 10) == 0) { Wipe(&w.Soil); WipeStream(&w.Soil); }
         if (profile) Jobs::AddTime("Habitat", Jobs::NowMs() - t0);
     }
 
@@ -581,6 +602,12 @@ namespace AntSim
     {
         if (!On || kind < 1 || kind > MaxItems || Item(kind).kind != kind) return false;
         const HabitatItem& it = Item(kind);
+        if (kind == HabitatItem::Water && HasStream()) // überall am Ufer, nicht im Wasser
+        {
+            if (!Grid.ColumnFree(c.x, c.z)) return false;
+            const int col = c.x + Grid.size.x * c.z;
+            return StreamEdge[col] >= 0.0f && StreamEdge[col] <= 1.8f && Liquid[col] == 0 && math::abs(c.y - soilRef->InitialHeight[col]) <= 3;
+        }
         float dx = (float)c.x - it.pos.x, dz = (float)c.z - it.pos.z;
         float up = kind == HabitatItem::Plant ? 2.0f * it.half.y + 2.0f : 4.0f;
         return dx * dx + dz * dz <= it.reach * it.reach && c.y >= it.pos.y - 2.0f && c.y <= it.pos.y + up;
@@ -865,7 +892,7 @@ namespace AntSim
     {
         for (int kind : { HabitatItem::SugarWater, HabitatItem::Protein, HabitatItem::Water, HabitatItem::SugarWater2 })
         {
-            if (Item(kind).kind == HabitatItem::None) continue;
+            if (Item(kind).kind == HabitatItem::None || (kind == HabitatItem::Water && HasStream())) continue;
             const HabitatItem& it = Item(kind);
             int r = (int)it.half.x + 1;
             for (int z = (int)it.pos.z - r; z <= (int)it.pos.z + r; z++)
@@ -920,6 +947,7 @@ namespace AntSim
             case KeeperAction::Water:
             {
                 HabitatItem& it = Item(HabitatItem::Water);
+                if (value < 0.0f && HasStream()) return false; // der Bach fließt immer
                 if (value < 0.0f) { it.amount = 0.0f; endless = false; break; }
                 it.amount = it.capacity;
                 const HabitatItem& wet = Item(HabitatItem::WetSide);

@@ -18,6 +18,7 @@ import sys
 
 import fast_simplification
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -63,7 +64,8 @@ def verschweissen(v, f, *attr):
 
 
 def vereinfachen(q, zahl):
-    v, f, n, c = verschweissen(q["v"].astype(np.float64), q["f"].astype(np.int64), q["n"], q["c"])
+    da, f = np.unique(q["f"], return_inverse=True)  # nur benutzte Punkte, sonst kommen Farbe und Normale von weggelassenen Flächen
+    v, f, n, c = verschweissen(q["v"][da].astype(np.float64), f.reshape(-1, 3), q["n"][da], q["c"][da])
     x = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
     if (x * n[f[:, 0]]).sum() < 0:
         f = f[:, ::-1]
@@ -121,11 +123,13 @@ def gitter(q, ringe, spalten, nr=520, ns=220):
     """Hinterleib: der Film hat ihn als Gitter (Ringe längs, Spalten rundum). Neue Ringe laufen genau an den gewellten Plattenrändern
     entlang, damit die Ränder auch mit wenig Dreiecken scharf bleiben."""
     V, N, C = (q[k][:nr * ns].reshape(nr, ns, -1).astype(np.float64) for k in "vnc")
+    if ringe > 20:                                  # Platten liegen flacher aufeinander: halbe Stufenhöhe, sonst ist der Umriss gezackt
+        V = V + .5 * (gaussian_filter1d(V, 16, axis=0, mode="nearest") - V) * np.clip(np.minimum(np.arange(nr), nr - 1 - np.arange(nr)) / 40, 0, 1)[:, None, None]
     A = np.arange(spalten) * (ns / spalten); w = A / ns * 2 * np.pi
     kk = [k + .010 * np.cos(2 * w) + .014 * np.minimum(np.sin(w), 0) + .0014 * np.sin(w * 9 + i) - .0008 * np.sin(w * 23) for i, k in enumerate(KANTEN)]
-    rand = [-SAUM, -.016, -.0060, -.0018, -.0004, .0004, .0035, .012] if ringe > 20 else []
+    rand = [-SAUM, -.012, -.0030, -.0004, .0004, .0060] if ringe > 20 else []
     basis = .5 - .5 * np.cos(np.pi * np.linspace(.03, .985, ringe))
-    alle = sorted([t for t in basis if not rand or not any(-.040 < t - k < .020 for k in KANTEN)] + [k + r for k in KANTEN for r in rand])
+    alle = sorted([t for t in basis if not rand or not any(-.036 < t - k < .016 for k in KANTEN)] + [k + r for k in KANTEN for r in rand])
     st = np.array([0.0] + KANTEN + [1.0]); ver = np.stack([0 * w] + [a - k for a, k in zip(kk, KANTEN)] + [0 * w])
     T = np.array([t + np.array([np.interp(t, st, ver[:, j]) for j in range(spalten)]) for t in alle])
     I = np.arccos(1 - 2 * np.clip(T, 0, 1)) / np.pi * (nr - 1)
@@ -189,7 +193,10 @@ def haare(form, q, borstenzahl, flaum, stab, saat):
     h, w = q["h"].astype(np.float64), q["w"].astype(np.float64)
     if not len(h):
         return
-    borste = w[:, 0] > np.median(w[:, 0]) * 1.15 if stab != "kiefer" else np.ones(len(h), bool)
+    grenze = np.median(w[:, 0]) * 1.15              # Köpfe seit Steam-Fassung 8: Flaum in vier Dicken bis .00014, Borsten ab .00018
+    if w[:, 0].min() < .000085:
+        grenze = .00016
+    borste = w[:, 0] > grenze if stab != "kiefer" else np.ones(len(h), bool)
     HAAR = (0, 0, 1, 0)
     borsten = np.flatnonzero(borste)
     borsten = np.random.default_rng(saat + 100).permutation(borsten)[:borstenzahl]
@@ -249,14 +256,25 @@ def main(ordner):
             # feine Riefen kann das grobe Netz nicht zeigen, ihre Normalen sähen nur zerknittert aus: über die Nachbarschaft mitteln
             fein = q["n"].astype(np.float64); _, nb = cKDTree(q["v"]).query(q["v"], k=60)
             q["n"] = norm((fein[nb] * ((fein[nb] * fein[:, None]).sum(-1, keepdims=True) > .4)).sum(1))
+        augen = None
         if film.startswith("Kopf"):
             q["c"] = q["c"].copy(); q["c"][:, 0] = 0  # Rot heißt in nah.py Kopfschild, im Spiel wäre es Gelenkhaut
             # Waben der Augen (Abstand .001 bis .0017) macht das Material; im groben Netz gäben sie nur Dellen
-            m = np.flatnonzero(q["c"][:, 1] > .5)
+            m = np.flatnonzero(q["c"][:, 1] > .01)          # auch der weiche Rand
             if len(m) > 20000:
                 q["v"], q["n"] = q["v"].copy(), q["n"].copy()
                 _, nb = cKDTree(q["v"][m]).query(q["v"][m], k=150)
                 q["v"][m], q["n"][m] = q["v"][m][nb].mean(1), norm(q["n"][m][nb].mean(1))
+                # der Teil des Augapfels tief im Kopf ist nie zu sehen und fräße die Hälfte der Dreiecke
+                if q["c"][m, 1].min() < .1:
+                    augen = np.zeros(len(q["v"]), bool); augen[m] = True
+                    da = m[q["c"][m, 1] > .021]; ab, _ = cKDTree(q["v"][da]).query(q["v"][m])
+                    weg = np.zeros(len(q["v"]), bool); weg[m[ab > .0045]] = True
+                    q["f"] = q["f"][~weg[q["f"]].any(1)]
+                    # Farbe und Glanz über 20 µm vom Rand her einblenden: das grobe Netz schneidet dort unruhig, das darf man nicht sehen
+                    rand = q["v"][m[(q["c"][m, 1] > .021) & (q["c"][m, 1] < .12)]]; ab, _ = cKDTree(rand).query(q["v"][da])
+                    q["c"][m, 1] = 0; q["c"][da, 1] = np.clip(ab / .0020, 0, 1)
+                    q["v"][da] += q["n"][da] * .0004 * np.clip(ab / .002, 0, 1)[:, None]
         if film == "KopfA" and np.ptp(q["v"][q["c"][:, 1] > .5][:, 2]) < .025:   # altes, kleines Auge: füllt den Augenrand
             q["v"] = q["v"].copy()
             for sd in (-1, 1):
@@ -267,11 +285,15 @@ def main(ordner):
                 continue
             F = Form()
             if film.startswith("Leib"):
-                v, n, f, c = gitter(q, 13, 14) if stufe else gitter(q, 30, zahl // 100)
+                v, n, f, c = gitter(q, 13, 14) if stufe else gitter(q, 40, zahl // 100)
             elif stufe and lang:
                 v, n, f, c = stange(q, zahl // 10, 5, lang)
             elif film == "Geissel":
                 v, n, f, c = geissel(q)
+            elif augen is not None:                 # Augen für sich, sonst nehmen ihre Randpunkte Farbe und Normale der Haut daneben
+                am_auge = augen[q["f"]].any(1); za = 700 if stufe == 0 else 60
+                (v, n, f, c), (v2, n2, f2, c2) = (vereinfachen(dict(q, f=q["f"][k]), z) for k, z in ((~am_auge, zahl - za), (am_auge, za)))
+                v, n, f, c = np.concatenate([v, v2]), np.concatenate([n, n2]), np.concatenate([f, f2 + len(v)]), np.concatenate([c, c2])
             else:
                 v, n, f, c = vereinfachen(q, zahl)
             # Film-Maske -> Spiel: Punktaugen (B) sind Augen, B gehört im Spiel den Haaren
