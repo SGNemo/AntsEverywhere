@@ -25,7 +25,7 @@ def opt(name, default):
     return default
 
 
-LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "neu" = Probe mit zwei Lichtfarben
+LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "vorher" = kühles Fenster bis VERSION 66
 BREITE, PROBEN, SZENE = opt("--breite", 1200), opt("--proben", 48), opt("--szene", os.path.join(HERE, "out"))
 EXTRA = opt("--extra", "")               # Python-Dateien (mit Komma), die nach der Deko in dieser Szene laufen, etwa biotop.py
 OUT, WANT = os.path.abspath(args[0]), args[1:] or ["vorne", "schraeg", "oben", "nah"]
@@ -512,13 +512,23 @@ def light(typ, loc, target, energy, col, **kw):
 
 hoch = Vector((0, 0, S.get("erde", 12.0) - 12.0))        # Licht und Ansichten sind für 12 cm Erde notiert
 # Lichtfarben sind lineare Werte schwarzer Körper gegenüber Weiß 6500 K, auf gleiche Helligkeit gebracht
-LAMPE, FENSTER, SONNE, VON = {
-    "spiel": (130000, 0.6, (0.9, 0.96, 1.0), (-20, -40, 40)),                 # 4500 K, Fenster von derselben Seite
-    "neu": (112000, 1.7, (0.68, 0.84, 1.16), (34, -26, 22)),                 # 5600 K, kühles Fenster streift von rechts
-    "warm": (110000, 4.2, (1.16, 0.98, 0.76), (-30, -20, 34)),                 # Entwurf: Sonne von links vorne, warm
+LAMPE, LAMPE_F, FENSTER, SONNE, VON, WEICH, ZIMMER, WAND, TON = {
+    # 4900 K, warme Sonne von rechts vorn, helleres Zimmer (VERSION 67)
+    "spiel": (90000, (1.35, 0.95, 0.63), 4.8, (1.0, 0.76, 0.515), (27, -36, 40), 2.5, 1.2, 0.8, (1.10, 1.0, 0.86)),
+    # 5600 K, kühles Fenster streift flach von rechts (VERSION 56 bis 66)
+    "vorher": (112000, (1.17, 0.98, 0.80), 1.7, (0.68, 0.84, 1.16), (34, -26, 22), 8.0, 0.8, 0.48, (1.0, 1.0, 1.0)),
 }[LICHT]
-light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, LAMPE, {"spiel": (1.47, 0.93, 0.52), "neu": (1.17, 0.98, 0.80), "warm": (1.33, 0.95, 0.64)}[LICHT], spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
-light("SUN", Vector(VON) + hoch, Vector((0, 0, 6)) + hoch, FENSTER, SONNE, angle=math.radians(8))
+light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, LAMPE, LAMPE_F, spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
+light("SUN", Vector(VON) + hoch, Vector((0, 0, 6)) + hoch if LICHT == "vorher" else hoch, FENSTER, SONNE, angle=math.radians(WEICH))
+nt = wd.node_tree      # Kamera sieht das gedimmte Foto (M_Zimmer), beleuchtet wird mit dem Himmelslicht
+lp, mr, ton = nt.nodes.new("ShaderNodeLightPath"), nt.nodes.new("ShaderNodeMapRange"), nt.nodes.new("ShaderNodeVectorMath")
+mr.inputs[3].default_value, mr.inputs[4].default_value = ZIMMER, WAND
+ton.operation = "MULTIPLY"
+ton.inputs[1].default_value = TON
+nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs[0])
+nt.links.new(mr.outputs[0], bgn.inputs[1])
+nt.links.new(env.outputs[0], ton.inputs[0])
+nt.links.new(ton.outputs[0], bgn.inputs[0])
 
 cam = bpy.data.cameras.new("c")
 co = bpy.data.objects.new("c", cam)
@@ -559,7 +569,6 @@ sc.cycles.max_bounces = 6
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
 SCHARF = {"drin": (9.5, 5.0), "fels": (4.6, 11.0)}         # Schärfe-Abstand, Blende
-sc.view_settings.exposure = 0.35 if LICHT == "warm" else 0.0
 sc.render.image_settings.file_format = "JPEG"
 sc.render.image_settings.quality = 92
 sc.render.use_persistent_data = True

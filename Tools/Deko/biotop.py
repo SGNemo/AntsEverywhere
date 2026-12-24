@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Gesamtentwurf „ein Stück Natur im Zimmer“. Läuft in bild.py:
-bild.py AUSGABE ganz --licht warm --extra biotop.py[,bach.py]
+bild.py AUSGABE ganz --extra biotop.py[,bach.py]
 Eine Gesteinsart, wenige Pflanzenarten, eine freie Mitte für das Nest. Maße: 1 = 1 cm, x rechts, y hinten."""
 from mathutils import noise as _noise
 sys.path.insert(0, HERE)
