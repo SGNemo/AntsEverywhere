@@ -660,13 +660,13 @@ def reagenzglas():
     c = m.ramp(lw.outputs["Facing"], [(0, (.93, .95, .94)), (.7, (.75, .79, .77)), (1, (.25, .28, .27))]); m.l(c, tp.inputs[0])
     m.l(m.math("MAXIMUM", lp.outputs["Is Shadow Ray"], lp.outputs["Is Diffuse Ray"]), mx.inputs[0]); # Brechung und Spiegelung getrennt: unten spiegelt das Glas bei flachem Blick sonst Gras und Himmel wie eine trübe Pfütze
     so_ = m.n("ShaderNodeSeparateXYZ"); m.l(m.n("ShaderNodeTexCoord").outputs["Object"], so_.inputs[0]); rf, gl_, fr, gm_ = m.n("ShaderNodeBsdfRefraction"), m.n("ShaderNodeBsdfAnisotropic"), m.n("ShaderNodeFresnel"), m.n("ShaderNodeMixShader")
-    rf.inputs["IOR"].default_value = float(os.environ.get("GLASIOR", 1.2)); rf.inputs["Roughness"].default_value = gl_.inputs["Roughness"].default_value = 0; rf.inputs["Color"].default_value = (.985, .995, .99, 1); fr.inputs["IOR"].default_value = 1.45
+    rf.inputs["IOR"].default_value = float(os.environ.get("GLASIOR", 1.2)); m.l(m.math("ADD", 1.015, m.math("MULTIPLY", m.math("MULTIPLY", m.math("ADD", so_.outputs[2], .45), 3, clamp=True), .185)), rf.inputs["IOR"]); rf.inputs["Roughness"].default_value = gl_.inputs["Roughness"].default_value = 0; rf.inputs["Color"].default_value = (.985, .995, .99, 1); fr.inputs["IOR"].default_value = 1.45
     aus_ = m.math("SUBTRACT", 1, m.n("ShaderNodeNewGeometry").outputs["Backfacing"])          # von innen keine Spiegelung, der Strahl bliebe sonst im Glas gefangen (schwarze Balken)
     m.l(m.math("MULTIPLY", m.math("MULTIPLY", fr.outputs[0], aus_), m.math("ADD", float(os.environ.get("BODENGLANZ", .12)), m.math("MULTIPLY", m.math("ADD", so_.outputs[2], .25), 2.2, clamp=True), clamp=True)), gm_.inputs[0]); m.l(rf.outputs[0], gm_.inputs[1]); m.l(gl_.outputs[0], gm_.inputs[2])
     # Totalreflexion im Glas gäbe schwarze Kanten: dort geht der Strahl gerade durch
-    fg_, td, ed = m.n("ShaderNodeFresnel"), m.n("ShaderNodeBsdfTransparent"), m.n("ShaderNodeMixShader"); fg_.inputs["IOR"].default_value = rf.inputs["IOR"].default_value; td.inputs[0].default_value = (.93, .96, .945, 1)
+    fg_, td, ed = m.n("ShaderNodeFresnel"), m.n("ShaderNodeBsdfTransparent"), m.n("ShaderNodeMixShader"); m.l(rf.inputs["IOR"].links[0].from_socket, fg_.inputs["IOR"]); td.inputs[0].default_value = (.93, .96, .945, 1)
     m.l(m.math("GREATER_THAN", fg_.outputs[0], .97), ed.inputs[0]); m.l(gm_.outputs[0], ed.inputs[1]); m.l(td.outputs[0], ed.inputs[2])
-    rx = m.n("ShaderNodeMixShader"); m.l(m.math("GREATER_THAN", so_.outputs[0], 13.66), rx.inputs[0]); m.l(ed.outputs[0], rx.inputs[1]); m.l(m.b.outputs[0], rx.inputs[2])          # der runde Rand bricht wie echtes Glas: dunkle und helle Linien
+    rx = m.n("ShaderNodeMixShader"); m.l(m.math("GREATER_THAN", so_.outputs[0], 13.90), rx.inputs[0]); m.l(ed.outputs[0], rx.inputs[1]); m.l(m.b.outputs[0], rx.inputs[2])          # der runde Rand bricht wie echtes Glas: dunkle und helle Linien
     m.l(rx.outputs[0], mx.inputs[1]); m.l(tp.outputs[0], mx.inputs[2])
     # rundgeschmolzener Rand: sammelt Licht. Mit begrenzten Lichtwegen wäre er schwarz, darum heller Anteil
     se = m.n("ShaderNodeSeparateXYZ"); m.l(m.n("ShaderNodeTexCoord").outputs["Object"], se.inputs[0])
@@ -679,9 +679,9 @@ def reagenzglas():
     m.l(m.math("MULTIPLY", am, float(os.environ.get("RANDGLAS", .06))), r3.inputs[0]); m.l(mx.outputs[0], r3.inputs[1]); m.l(r2.outputs[0], r3.inputs[2]); m.l(r3.outputs[0], m.out.inputs[0])
     Ra, Ri, L = .85, .80, 14.0
     ku = lambda R, x0, s: [(x0 + R - R * math.cos(a), R * math.sin(a)) for a in np.linspace(.001, math.pi / 2, 26)]
-    aussen = ku(Ra, 0, 1) + [(x, Ra) for x in np.linspace(1, L - .34, 40)] + [(L - .31, Ra), (L - .29, Ra)]
-    rand = [(L - .28 + .28 * math.sin(a) * .9, Ra + .022 * math.sin(a * 2)) for a in np.linspace(.1, math.pi / 2, 10)] + [(L + .0, (Ra + Ri) / 2)]
-    innen = [(L - .05, Ri + .012), (L - .16, Ri), (L - .18, Ri), (L - .22, Ri)] + [(x, Ri) for x in np.linspace(L - .5, 1, 40)] + [(.085 + x, r) for x, r in reversed(ku(Ri, 0, 1))]
+    aussen = ku(Ra, 0, 1) + [(x, Ra) for x in np.linspace(1, L - .14, 40)] + [(L - .11, Ra), (L - .085, Ra)]
+    rand = [(L - .07 + .07 * math.sin(a) * .9, Ra + .010 * math.sin(a * 2)) for a in np.linspace(.1, math.pi / 2, 10)] + [(L + .0, (Ra + Ri) / 2)]
+    innen = [(L - .02, Ri + .010), (L - .06, Ri), (L - .08, Ri), (L - .12, Ri)] + [(x, Ri) for x in np.linspace(L - .5, 1, 40)] + [(.085 + x, r) for x, r in reversed(ku(Ri, 0, 1))]
     dreh_mesh("glas", aussen + rand + innen, 160, m.m).matrix_world = base
     w = Mat("wasser"); w.b.inputs["Transmission Weight"].default_value = 1; w.b.inputs["Roughness"].default_value = 0; w.b.inputs["IOR"].default_value = 1.33; w.b.inputs["Base Color"].default_value = (.96, .985, .99, 1)
     lp = w.n("ShaderNodeLightPath"); tp = w.n("ShaderNodeBsdfTransparent"); mx = w.n("ShaderNodeMixShader"); w.l(lp.outputs["Is Shadow Ray"], mx.inputs[0]); w.l(w.b.outputs[0], mx.inputs[1]); w.l(tp.outputs[0], mx.inputs[2]); w.l(mx.outputs[0], w.out.inputs[0])
@@ -776,10 +776,10 @@ def am_blatt(V, J, luft, G):
 
 
 def tiere(koll):
-    tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .2, 1: .25, 2: .8, 3: .45}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .85}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
+    tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .8, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .85}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
     tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .040, 1: .050, 2: .02, 3: .032}.get(EINST, .022); tier.AUGE = (.5 if EINST < 4 else .25, .13, 1.40); tier.RANDGLANZ = {3: .03, 1: .08}.get(EINST, .15); tier.AUGENFARBE = (.0075, .0062, .0056)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
-    tier.RAND = (.45, (.070, .044, .026)) if EINST != 2 else (.55, (.085, .056, .034)); tier.KNIE = {1: -.20}.get(EINST, .16); tier.RAUH = {1: .07}.get(EINST, 0.0); tier.HAARHELL = {1: .36, 2: .22, 4: .40}.get(EINST, 1.0); tier.LEIBHAAR = {1: .85, 2: .45, 4: .6}.get(EINST, .75)
+    tier.RAND = (.45, (.070, .044, .026)) if EINST != 2 else (.75, (.095, .064, .040)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .07}.get(EINST, 0.0); tier.HAARHELL = {1: .46, 2: .22, 4: .40, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .85, 2: .45, 4: .6, 0: .30}.get(EINST, .55)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -845,6 +845,8 @@ def tiere(koll):
             f = lambda y: np.stack([np.interp(zw, zf, y[:, c]) for c in range(y.shape[1])], 1)
             sch = f(D[:, 4:5])
             pha = 2 * np.pi * (1.37 * np.cumsum(np.gradient(zw)[:, None] * np.clip(sch * 1.3, 0, 1), axis=0) + (sum(map(ord, n)) * .37 % 1))      # je Bild knapp ein halber Schlag wie bei kurzer Belichtung: als Flügel zu erkennen, zur Spitze hin verwischt
+            if EINST == 1:                           # beim Klettern liegen die Flügel schräg nach hinten, zum Abflug hin gehen sie auf
+                u_ = np.clip((zw / RATE - 16.6) / 3.8, 0, 1)[:, None]; tier.SPREIZ = .58 + .42 * u_ * u_ * (3 - 2 * u_)
             lg = tier.fluegel_teile(f(t["brust"]), f(t["vor"]), f(t["auf"]), G, art, sd, f(D[:, 3:4]), sch, pha)
             an = np.interp(zw, zf, D[:, s_]) > .5
             for name, (o_, q_, g_) in lg:
@@ -860,7 +862,7 @@ def tiere(koll):
                     for z in np.arange(math.floor(zf[0]), math.ceil(zf[-1]) + 1):
                         u = float(np.clip(np.interp(z, zf, D[:, 4]) * 2, 0, 1))
                         if u != letzt or z == math.ceil(zf[-1]):
-                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ({1: .17, 2: .095}.get(EINST, .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46))] + [1]
+                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ({1: .17, 2: .036}.get(EINST, .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46) if EINST != 2 else (.27, .21, .15))] + [1]
                             tr_.keyframe_insert("default_value", frame=z); kl_.keyframe_insert("default_value", frame=z)
                         letzt = u
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
@@ -909,7 +911,7 @@ def licht():
         lp = nt.nodes.new("ShaderNodeLightPath"); om = nt.nodes.new("ShaderNodeMath"); om.operation = "SUBTRACT"; om.inputs[0].default_value = 1; nt.links.new(lp.outputs["Is Camera Ray"], om.inputs[1]); nt.links.new(om.outputs[0], hs.inputs["Fac"])
     nt.links.new(hs.outputs[0], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
     if EINST in (1, 2):                              # im Panzer spiegeln sich Himmel und Wiese statt einer Lampe, dafür kräftiger
-        lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = float(os.environ.get("HIMMEL", 1.6 if EINST == 1 else .4)); mu.inputs[2].default_value = 1.9; nt.links.new(mu.outputs[0], bg.inputs[1])
+        lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = float(os.environ.get("HIMMEL", 1.0 if EINST == 1 else .4)); mu.inputs[2].default_value = 1.9; nt.links.new(mu.outputs[0], bg.inputs[1])
     if EINST == 4:                                   # Himmelslücken zwischen dem Gras spiegelten sich als weiße Papierfetzen im Glas
         lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = -.95; mu.inputs[2].default_value = 1.7; nt.links.new(mu.outputs[0], bg.inputs[1])
     s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54)
@@ -948,7 +950,7 @@ def kamera():
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
     cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
-    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 1.4, 2: 1.0, 3: 2.0, 4: 1.7}[EINST]
+    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 1.4, 2: 1.0, 3: 2.0, 4: 3.2}[EINST]
     li = bpy.data.lights.new("aufheller", "AREA"); li.shape, li.size = "DISK", 5.0
     lo = bpy.data.objects.new("aufheller", li); lo.parent = co; lo.location = (-3.2, 2.6, 1.0)
     f0 = float(FOK.mean()); lo.rotation_euler = (Vector((0, 0, -f0)) - lo.location).to_track_quat("-Z", "Y").to_euler()

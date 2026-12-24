@@ -231,7 +231,7 @@ def haut_mat(k):
     dick = m.math("ADD", m.math("MULTIPLY", hoehe, 2.2), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 4.0, 2), 1.6), m.math("MULTIPLY", lw.outputs["Facing"], 1.0)))
     schiller = m.ramp(m.math("FRACT", dick), [(0, (.95, .55, .70)), (.2, (.95, .82, .42)), (.42, (.48, .92, .60)), (.62, (.42, .70, 1.0)), (.82, (.78, .52, .95)), (1, (.95, .55, .70))])
     gl = m.n("ShaderNodeBsdfAnisotropic"); m.l(m.mix(.13, (.92, .91, .88), schiller), gl.inputs["Color"]); gl.inputs["Roughness"].default_value = HAUTRAU; m.l(b2.outputs[0], gl.inputs["Normal"])
-    b = m.n("ShaderNodeMixShader"); m.l(m.math("ADD", m.math("ADD", HAUTGLANZ * .12, m.math("MULTIPLY", HAUTGLANZ * 22, m.math("SUBTRACT", m.noise(tc, 4.2, 3, .55), .55, clamp=True), clamp=True)), m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 3.0), RANDGLANZ), clamp=True), b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2])
+    b = m.n("ShaderNodeMixShader"); m.l(m.math("ADD", m.math("ADD", HAUTGLANZ * .5, m.math("MULTIPLY", HAUTGLANZ * 6, m.math("SUBTRACT", m.noise(tc, 4.2, 2, .5), .42, clamp=True), clamp=True)), m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 3.0), RANDGLANZ), clamp=True), b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2])
     # Adern: durchscheinendes Chitin
     vf = m.mix(dunkel, (.027, .013, .0055), (.010, .006, .003))
     vd = m.n("ShaderNodeBsdfDiffuse"); m.l(vf, vd.inputs[0])                          # matt ohne Glanz: im Streiflicht wurden die Adern sonst zu weißen Streifen
@@ -310,6 +310,8 @@ def fluegel_netze(ader):
             tk, _ = splprep(np.array(q, float).T, s=0, k=3); q = np.array(splev(np.linspace(0, 1, 60), tk)).T
             d_ = np.linspace(w0, w1, 60) * .25 * np.sqrt(np.clip((1.002 - np.linspace(0, 1, 60)) / .55, 0, 1))      # läuft in die gezeichnete Ader aus, sonst sieht das Ende abgeschnitten aus
             s.rohr(np.stack([q[:, 1], welle(q[:, 1], q[:, 0]), -q[:, 0]], 1), np.stack([d_, d_ * .62], 1), 9, (0, 0, 0, .55))
+        q = np.vstack([R, R[:1]]); u_ = np.clip(q[:, 0] / .12, .25, 1)          # feiner dunkler Saum rundherum: ohne ihn hat die klare Haut keinen Rand
+        s.rohr(np.stack([q[:, 1], welle(q[:, 1], q[:, 0]), -q[:, 0]], 1), np.stack([.0017 * u_, .0012 * u_], 1), 7, (0, 0, 0, .55))
         s.fertig()
         r.append((me, netz("adern", s.v, s.f, s.n, s.c, [ader])))
     return r
