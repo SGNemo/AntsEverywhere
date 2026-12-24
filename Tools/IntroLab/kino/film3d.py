@@ -155,7 +155,7 @@ def hoch(x, z):
     """Bodenhöhe; unter dem Glas drückt es die Erde weg"""
     h = GRUND(x, z) + relief(x, z)
     d, da = am_glas(x, z)
-    return np.where(da & (d < .86), np.minimum(h, _ta[1] - np.sqrt(np.maximum(.875 ** 2 - d * d, 0)) - .008), h)
+    return np.where(da & (d < .86), np.minimum(h, _ta[1] - np.sqrt(np.maximum(.875 ** 2 - d * d, 0)) - .030), h)
 
 
 def gitter_mesh(name, x, z, mat, loch=None):
@@ -203,7 +203,7 @@ def erde(name="erde"):
     cc = m.n("ShaderNodeCombineColor"); [m.l(gf, cc.inputs[k]) for k in range(3)]
     col = m.mix(.75, col, cc.outputs[0], "MULTIPLY")
     feucht = m.noise(pos, .16, 4)
-    col = m.mix(1.0, col, m.ramp(feucht, [(.35, (.24, .20, .165)), (.65, (.46, .405, .35))]), "MULTIPLY")
+    col = m.mix(1.0, col, m.ramp(feucht, [(.35, (.200, .174, .152)), (.65, (.370, .335, .300))]), "MULTIPLY")
     m.l(col, m.b.inputs["Base Color"])
     ro = kasten("Rough.jpg", True, v.outputs[0])
     m.l(m.math("ADD", m.math("MULTIPLY", ro, .5), .42), m.b.inputs["Roughness"])
@@ -327,9 +327,10 @@ def sand(mitte, radius, zahl, g0, g1, saat, dichte=None, tief=.30):
     if dichte is not None:
         k = r.random(zahl) < dichte(x, y); x, y = x[k], y[k]
     g_ = g0 * (g1 / g0) ** (r.random(len(x)) ** 2.2)
-    dq, da = am_glas(x, y); k = ~(da & (dq < .84 + g_)); x, y, g_ = x[k], y[k], g_[k]
     p = np.stack([x, y, hoch(x, y) + g_ * (.5 - tief) * .75], 1)
-    k = im_blick(p, g_); p, g_ = p[k], g_[k]
+    dq, da = am_glas(x, y); da = da & (g_ < .12)                            # das Glas drückt die Krumen unter sich in die Erde
+    p[:, 2] = np.where(da & (dq < .86), np.minimum(p[:, 2], _ta[1] - np.sqrt(np.maximum(.86 ** 2 - dq * dq, 0)) - g_ * .42), p[:, 2])
+    k = im_blick(p, g_) & ~(am_glas(x, y)[1] & (np.hypot(dq, p[:, 2] - _ta[1]) < .855 + g_ * .40)); p, g_ = p[k], g_[k]
     KOERNER.append(np.column_stack([p, g_]))
     art = r.choice(len(SAND), len(p), p=[s[4] for s in SAND])
     for i, (name, kw, eck, lang, _) in enumerate(SAND):
@@ -584,7 +585,7 @@ def halm():
     ri = m.noise(mp.outputs[0], 1.0, 4, .6)
     pos = m.n("ShaderNodeNewGeometry").outputs["Position"]
     fl = m.noise(pos, 3.5, 5, .65)
-    c = m.ramp(ri, [(.3, (.085, .150, .025)), (.5, (.17, .26, .055)), (.7, (.30, .38, .11))])
+    c = m.ramp(ri, [(.3, (.046, .070, .022)), (.5, (.088, .120, .040)), (.7, (.180, .205, .085))])
     c = m.mix(m.math("MULTIPLY", m.math("GREATER_THAN", fl, .62), .5), c, (.33, .23, .09))
     m.l(c, m.b.inputs["Base Color"]); m.b.inputs["Roughness"].default_value = .42
     m.b.inputs["Subsurface Weight"].default_value = .35; m.b.inputs["Subsurface Radius"].default_value = (.6, 1, .2); m.b.inputs["Subsurface Scale"].default_value = .05
@@ -792,7 +793,7 @@ def kamera():
     cam.dof.use_dof = True
     blur = {0: .27, 1: .46, 2: .50, 3: .33, 4: .27}[EINST] * .85
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
-    cam.dof.aperture_blades, cam.dof.aperture_rotation = 9, .3
+    cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
     fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 4.0, 2: 8.0, 3: 2.0, 4: 2.0}[EINST]
     li = bpy.data.lights.new("aufheller", "AREA"); li.shape, li.size = "DISK", 5.0
@@ -853,7 +854,7 @@ if EINST != 2:
         streugut((0, 0), 14, 22, 2.0, lambda x, y: np.hypot(x, y) > 5.2)
     elif EINST in (3, 4):
         weg_ = lambda x, y: np.min(np.hypot(x[:, None] - spur[None, ::12, 0], y[:, None] - spur[None, ::12, 1]), 1)
-        fl_ = lambda r: ((ra + r) / (.8 + r)) ** 2 if EINST == 3 else 2.3          # gleiche Dichte wie in der abgenommenen Probe (Weg 0,8 cm)
+        fl_ = lambda r: ((ra + r) / (.8 + r)) ** 2 if EINST == 3 else (4.2 if r < 7 else 2.6)          # gleiche Dichte wie in der abgenommenen Probe (Weg 0,8 cm)
         n = sand(mi[:2], ra + 6, int(170000 * fl_(6)), .014, .075, 3, lambda x, y: np.clip(.75 + .4 * np.sin(x * 1.3) * np.sin(y * 1.1 + 1), .3, 1))
         n += sand(mi[:2], ra + 8, int(14000 * fl_(8)), .06, .20, 4, lambda x, y: np.clip(.35 + .6 * np.sin(x * .9 + 2) * np.sin(y * .8), .1, 1) * (weg_(x, y) > .35) * ~(stoert(np.stack([x, y, hoch(x, y)], 1), .1, .16) & (weg_(x, y) > 9e9)))
         n += sand(mi[:2], ra + 9, int(900 * fl_(9)), .2, .75, 9, lambda x, y: (weg_(x, y) > 1.0) * ~stoert(np.stack([x, y, hoch(x, y)], 1), .5, .5) * 1.0)
