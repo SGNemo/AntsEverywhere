@@ -9,7 +9,7 @@ import ameise as A
 from ameise import BEIN, AUGE, BODY, caps, ell, g, prof, rotz, roty, smax, smin, step
 
 M = 1.05                                                       # Größe des Kopfes wie in ameise.kopf("a")
-AUGE_M, AUGE_R = np.array([.0352, .0108, -.0095]), np.array([.0062, .0098, .0138])
+AUGE_M, AUGE_R = np.array([.0352, .0108, -.0095]), np.array([.0050, .0098, .0138])
 
 
 def auge_dreh(sd):
@@ -46,9 +46,9 @@ def kopf():
         d = smin(d, ell(np.stack([ax, y, z], -1), (.0215, -.001, .0345), (.0085, .0095, .0080)), .007)
         d = d + step(0, -.008, y) * .0010 * g(ax, .0010) * step(.02, .0, z) + step(0, -.006, y) * .0030 * g(ax, .010) * g(z - .030, .010)
         # leichte Dellen, damit das Glanzlicht nicht wie poliert läuft
-        d = d + .00022 * np.sin(x * 310 + 1.3) * np.sin(z * 270 + .4) + .00016 * np.sin(x * 620 + z * 410)
+        d = d + .00010 * np.sin(x * 310 + 1.3 + 2 * np.sin(z * 90)) * np.sin(z * 270 + .4 + 2 * np.sin(x * 110)) + .00005 * np.sin(x * 620 + z * 410 + 3 * np.sin(z * 130 - x * 70))
         q = (np.stack([ax, y, z], -1) - AUGE_M) @ auge_dreh(1); au = np.sqrt(((q / AUGE_R)[..., 1:] ** 2).sum(-1))
-        return d + .0011 * g(au - 1.06, .09) * step(.022, .030, ax)
+        return d + .00035 * g(au - 1.05, .06) * step(.022, .030, ax)
     s.feld((-.050, -.030, -.050), (.050, .034, .052), .00062, f)
     for sd in (-1, 1):
         mi = AUGE_M * [sd, 1, 1]; s.feld(mi - .02, mi + .02, .0005, lambda P: ell(P, mi, AUGE_R, auge_dreh(sd)), AUGE)
@@ -92,12 +92,12 @@ def kiefer():
         d = np.maximum(np.maximum(x - aussen, innen - x), np.maximum(-z - .05, z - 1.05))
         mi, ha = (aussen + innen) / 2, np.maximum((aussen - innen) / 2, .03)
         wo = np.sqrt(np.clip(1 - ((x - mi) / (ha * 1.12)) ** 2, .03, 1))
-        dick = (.165 - .085 * step(.1, .95, z)) * wo
-        rief = .0030 * np.sin((x * .80 + z * .35) * 190 + 2.2 * np.sin(z * 7)) * step(.10, .25, z)
+        dick = (.185 - .075 * step(.1, .95, z)) * wo
+        rief = .0026 * np.sin((x * .80 + z * .35) * 120 + 2.2 * np.sin(z * 7) + 1.6 * np.sin(x * 23 + z * 17)) * (.5 + .5 * np.sin(x * 31 - z * 13 + 1)) * step(.10, .25, z)
         return smax(d, np.abs(y + .12 * (z - .3) ** 2) - dick + rief * step(-.02, .03, y), .035)
     s.feld((-.68, -.3, -.1), (.35, .3, 1.12), .0065, f, lambda v, n: np.stack([0 * v[:, 0], 0 * v[:, 0], 0 * v[:, 0], 1 - .0 * v[:, 0]], 1))
     s.fertig()
-    s.haare(420, .11, .35, .0046, saat=9, richtung=(-.5, 0, 1), wo=lambda p, n, c: step(-.42, -.2, p[:, 0]))
+    s.haare(110, .11, .35, .0040, saat=9, richtung=(-.5, 0, 1), wo=lambda p, n, c: step(-.42, -.2, p[:, 0]))
     s.haare(26, .20, .8, .0070, saat=10, richtung=(0, 0, 1), wo=lambda p, n, c: step(-.1, .1, p[:, 0]))
     return s
 
