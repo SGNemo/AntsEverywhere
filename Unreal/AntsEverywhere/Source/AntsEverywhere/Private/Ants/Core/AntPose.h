@@ -127,6 +127,7 @@ namespace AntVis
         float age = 1e9f;
         float dist = 0.0f;
         unsigned id = 0;
+        unsigned colony = 0;        // Königin: Startwert der Kolonie. Daraus folgt ihr Aussehen (Farbe, Ränder, Beine, Glanz, Umfang); 0 = aus id
         bool carryGrain = false;
         float grainSize = 0.09f;    // Kantenlänge des Krümels (cm)
         int carryBroodStage = 0;    // 1..3: trägt dieses Stück Brut zwischen den Mandibeln

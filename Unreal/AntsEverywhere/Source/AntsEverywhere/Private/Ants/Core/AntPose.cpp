@@ -879,7 +879,8 @@ namespace AntVis
         const bool queen = a.state == AntSim::AntState::Queen || a.sex == 1;
         const bool male = a.sex == 2;
         const float callow = queen || male ? 0.0f : m::saturate(1.0f - a.age / m::max(ps.callowAge, 1.0f));
-        const float rnd = AP_Hash01(a.id, 77);
+        // Zufall des Tieres; eine Königin sieht in jeder Kolonie etwas anders aus, im selben Spielstand immer gleich
+        const float rnd = queen && a.colony != 0 ? AP_Hash01(a.colony, 0x0E16) : AP_Hash01(a.id, 77);
         const float kind = queen ? 1.0f : male ? 2.0f : a.foreign ? 3.0f : 0.0f;
         const float4 data(callow, m::saturate(b.fill), rnd, kind);
         const float alarm = a.asleep ? 0.0f : m::saturate(a.alarm);
@@ -931,7 +932,7 @@ namespace AntVis
                 AP_Push(f, Part::QueenMesosoma, b.thorax, fwdG, up, float3(s), data);
                 // Hinterleib der Königin: ohne Kropf-Dehnung und etwas kleiner/tiefer, damit er in engen Kammern nicht
                 // durch die Wand ragt (Kollision rechnet mit dem Arbeiterinnen-Körper, Ride 0,05·s)
-                const float qg = 0.88f;
+                const float qg = 0.88f * (0.95f + 0.10f * m::frac(rnd * 61.7f)); // ±5 % Umfang (Annahme), je Königin
                 float3 gq = b.thorax - fwdG * (0.225f * s * (0.5f + 0.5f * qg)) - up * 0.010f * s;
                 float3 gPos = pivot + bend(gq - pivot), gFwd = fwdGa, upQ = upGa;
                 float gScale = 1.0f;
@@ -1446,6 +1447,7 @@ namespace AntVis
             look.age = a.age;
             look.dist = m::distance(b.thorax, cam);
             look.id = (unsigned)i;
+            if (a.state == AntSim::AntState::Queen) look.colony = (unsigned)w.Seed;
             look.carryGrain = a.state == AntSim::AntState::Carry;
             // Krümel-Kante ∝ Tragkraft (Achtel-Zellen, 8 = normale Arbeiterin): Kante ∝ Kubikwurzel
             float cap = a.capacity > 0 ? (float)a.capacity : 8.0f;
