@@ -710,8 +710,8 @@ def am_blatt(V, J, luft, G):
 
 
 def tiere(koll):
-    tier.SCHLEIER = {1: 0.0, 2: .085}.get(EINST, 0.0)
-    tier.TOENUNG = {1: (.89, .85, .77), 2: (.80, .74, .63)}.get(EINST, (.91, .865, .79)); tier.AUGE = (.9, .16, 1.42)
+    tier.SCHLEIER = {1: 0.0, 2: .11}.get(EINST, 0.0)
+    tier.TOENUNG = {1: (.89, .85, .77), 2: (.60, .52, .40)}.get(EINST, (.91, .865, .79)); tier.AUGE = (.9, .16, 1.42)
     tier.RAND = (.70, (.078, .050, .030))
     Z = tier.Zoo(koll)
     DE = Decke()
@@ -752,6 +752,14 @@ def tiere(koll):
         if EINST == 1 and n == "1":
             am_blatt(V, J, luft, G)
         t = dict(art=art, g=G, kopf=B(V[:, 0]), brust=B(V[:, 1]), leib=B(V[:, 2]), auf=B(V[:, 3]), vor=B(V[:, 4]), kopfvor=B(V[:, 5]), kopfauf=B(V[:, 6]), gelenke=B(J), luft=luft)
+        if EINST == 2 and art != "A":                # in der Luft kippen sie mit dem Rücken etwas zur Kamera: man sieht die Flügel auf beiden Seiten
+            ax = nrm(t["vor"]); u_ = nrm(t["auf"] - ax * dot(t["auf"], ax)); zk = CP[ix] - t["brust"]; zk = nrm(zk - ax * dot(zk, ax))
+            wi = np.arctan2(dot(np.cross(u_, zk), ax), dot(u_, zk)); wi = 1.05 * np.sin(wi) * t["luft"] * (1 if n == "1" else .7)
+            for q in ("auf", "vor", "kopfvor", "kopfauf"):
+                t[q] = tier.dreh(t[q], ax, wi)
+            for q in ("kopf", "leib"):
+                t[q] = t["brust"] + tier.dreh(t[q] - t["brust"], ax, wi)
+            t["gelenke"] = np.stack([t["brust"] + tier.dreh(t["gelenke"][:, j] - t["brust"], ax, wi) for j in range(t["gelenke"].shape[1])], 1)
         nah = l[da].min() if da.any() else 1
         haar = nah < (11 if EINST != 2 else 9) and "fell" not in OHNE
         fein += haar; grob += not haar
@@ -766,7 +774,7 @@ def tiere(koll):
             zw = np.arange(zf[0], zf[-1] + 1e-6, (.025 if n == "1" or haar else .125) if D[:, 4].max() > .02 else .5)       # Flügelschlag feiner abtasten
             f = lambda y: np.stack([np.interp(zw, zf, y[:, c]) for c in range(y.shape[1])], 1)
             sch = f(D[:, 4:5])
-            pha = 2 * np.pi * (2.37 * np.cumsum(np.gradient(zw)[:, None] * np.clip(sch * 1.3, 0, 1), axis=0) + (sum(map(ord, n)) * .37 % 1))      # je Bild gut zwei Drittel eines Schlags: ein weicher Fächer, an den Umkehrpunkten dichter
+            pha = 2 * np.pi * (1.37 * np.cumsum(np.gradient(zw)[:, None] * np.clip(sch * 1.3, 0, 1), axis=0) + (sum(map(ord, n)) * .37 % 1))      # je Bild knapp ein halber Schlag wie bei kurzer Belichtung: als Flügel zu erkennen, zur Spitze hin verwischt
             lg = tier.fluegel_teile(f(t["brust"]), f(t["vor"]), f(t["auf"]), G, art, sd, f(D[:, 3:4]), sch, pha)
             an = np.interp(zw, zf, D[:, s_]) > .5
             for name, (o_, q_, g_) in lg:
