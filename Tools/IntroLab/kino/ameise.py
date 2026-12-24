@@ -389,7 +389,7 @@ def hinterleib(art, dehnung=0.0):
         kk = k + .010 * np.cos(2 * A) + .014 * np.minimum(sa, 0) + .0014 * np.sin(A * 9 + i) - .0008 * np.sin(A * 23)
         u = T - kk
         stufe += (np.where(u < 0, 1, 0) * .0015 * np.exp(u / .030) - np.where(u >= 0, 1, 0) * .0013 * np.exp(-u / .014)) * W / .072
-        rand = np.maximum(rand, np.where(u < 0, np.exp(u / .0034), np.exp(-u / .0050) * .85))
+        rand = np.maximum(rand, np.where(u < 0, np.exp(u / .0048), np.exp(-u / .0050) * .85))
     e = 2.12
     sp = lambda v: np.sign(v) * np.abs(v) ** (2 / e)
     X = W * F * sp(ca)
@@ -425,7 +425,7 @@ def hinterleib(art, dehnung=0.0):
     s.fertig()
     glatt = lambda p, n, c: np.where(c[:, 0] > .55, .1, 1)
     s.haare({"k": 19000, "a": 8000, "m": 4500}[art], .0070, .13, .000125, wo=glatt, saat=31, streu=.28)      # dichter anliegender Flaum: bricht den Glanz seidig auf, sonst wirkt der Hinterleib wie Metall
-    s.haare({"k": 420, "a": 210, "m": 90}[art], .0135, .85, .00026, wo=lambda p, n, c: np.where(c[:, 0] > .25, 1, .22) * np.where(p[:, 1] > -.02, 1, .5), saat=32, biegen=.6)
+    s.haare({"k": 760, "a": 210, "m": 90}[art], .0135, .85, .00026, wo=lambda p, n, c: np.where(c[:, 0] > .25, 1, .22) * np.where(p[:, 1] > -.02, 1, .5), saat=32, biegen=.6)
     s.haare(46, .0085, .5, .00023, wo=lambda p, n, c: step(z1 + .010, z1 + .003, p[:, 2]), saat=33)
     return s
 
@@ -558,7 +558,7 @@ def fluegel_bild(k):
             q = q[0] + (q[1] - q[0]) * np.linspace(0, 1, 200)[:, None]
         n = len(q); u = np.linspace(0, 1, n); q = q + .0004 * np.stack([np.sin(u * L * 70 + r.uniform(0, 6)), np.sin(u * L * 55 + r.uniform(0, 6))], 1) * (np.sin(np.pi * u) ** .5)[:, None]
         m = np.zeros((Hh, W), np.float32); P = px(q)
-        ds = np.maximum(.62 * (w0 + (w1 - w0) * u), .0011) * ss * (1 + .08 * np.sin(u * L * 60 + r.uniform(0, 6)))      # echte Adern sind 15 bis 50 µm breit
+        ds = np.maximum(.80 * (w0 + (w1 - w0) * u), .0011) * ss * (1 + .08 * np.sin(u * L * 60 + r.uniform(0, 6)))      # echte Adern sind 15 bis 50 µm breit
         for i in range(n - 1):
             cv2.line(m, tuple(np.round(P[i] * 16).astype(int).tolist()), tuple(np.round(P[i + 1] * 16).astype(int).tolist()), 1.0, max(1, int(round(ds[i]))), cv2.LINE_AA, 4)
         m = m * 1.0
@@ -579,7 +579,7 @@ def fluegel_bild(k):
     w = r.normal(size=(Hh // 16, W // 64)).astype(np.float32); w = cv2.GaussianBlur(cv2.resize(w, (W, Hh), interpolation=cv2.INTER_CUBIC), (0, 0), 12); w = w / w.std()
     fern = cv2.distanceTransform((a < .4).astype(np.uint8), cv2.DIST_L2, 5) / ss
     hoehe = .30 + .24 * a + .10 * hof + .05 * w * np.clip(fern / .02, 0, 1) + .22 * np.clip(fern / .04, 0, 1) ** .5 * np.sin(cv2.GaussianBlur(fern, (0, 0), 8) * 160) * .35
-    a = np.clip(a + .16 * np.clip(hof - .02, 0, 1) * (1 - a), 0, 1)                     # bräunlicher Hof neben den Adern
+    a = np.clip(a + .06 * np.clip(hof - .02, 0, 1) * (1 - a), 0, 1)                     # bräunlicher Hof neben den Adern
     cv2.imwrite(p, (np.clip(np.stack([hoehe, d / np.maximum(a, .05), a], -1), 0, 1) * 65535).astype(np.uint16))
     return p
 

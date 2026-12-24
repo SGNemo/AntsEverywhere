@@ -572,11 +572,29 @@ def pflanzen():
         o.matrix_world = Matrix.Translation(P[i]) @ Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(I[i, 7], 4, "Z") @ Matrix.Scale(I[i, 8], 4)
 
 
+def am_halm():
+    """Verlauf des Halms (Spiel-Achsen): Mitte je Reihe, Halbmesser, Querrichtung und Blattnormale (zur Königin hin). Im Spiel ein runder Stängel, im Film ein Blatt"""
+    b = open(os.path.join(OUT, "halm.bin"), "rb").read(); nv = int(np.frombuffer(b, np.int32, 2)[0])
+    v = np.frombuffer(b, np.float32, nv * 3, 8).reshape(-1, 15, 3).astype(float); c = v[:, :14].mean(1); t = nrm(np.gradient(c, axis=0))
+    u = np.linspace(0, 1, len(c)); ra = (.185 - .045 * u) * np.sqrt(np.clip((1.004 - u) / .10, 0, 1))         # halbe Blattbreite in cm, zur Spitze hin schmal
+    V = np.array([k["tiere"]["1"][8:23] for k in K if "1" in k["tiere"] and k["tiere"]["1"][2] < .5]).reshape(-1, 5, 3)
+    V = V[V[:, 3, 1] < .5]; V = V[np.argsort(V[:, 1, 1])]                       # nur wenn sie am Halm sitzt, nach Höhe
+    auf = np.stack([np.interp(c[:, 1], V[:, 1, 1], V[:, 3, i]) for i in range(3)], 1)
+    from scipy.ndimage import gaussian_filter1d
+    auf = gaussian_filter1d(auf, 5, axis=0, mode="nearest"); auf = nrm(auf - t * dot(auf, t))
+    return v, c, ra, np.cross(t, auf), auf
+
+
 def halm():
     b = open(os.path.join(OUT, "halm.bin"), "rb").read(); nv, ni = np.frombuffer(b, np.int32, 2); o = 8; q = []
     for k in (3, 3, 2, 4):
         q.append(np.frombuffer(b, np.float32, nv * k, o).reshape(-1, k)); o += nv * k * 4
     f = np.frombuffer(b, np.int32, ni, o).reshape(-1, 3)
+    v, c, ra, qu, au = am_halm(); d = v - c[:, None]; a_ = np.arctan2((d * au[:, None]).sum(2), (d * qu[:, None]).sum(2)); r_ = ra[:, None]
+    v = c[:, None] + qu[:, None] * (np.cos(a_) * r_)[..., None] + au[:, None] * (.040 + r_ * .16 * np.cos(a_) ** 2)[..., None]      # flaches Blatt mit leichter Rinne
+    n_ = nrm(qu[:, None] * (np.cos(a_) * .25 - .45 * np.cos(a_) * np.sin(a_))[..., None] + au[:, None] * np.sin(a_)[..., None])
+    f = f[(np.sin(a_).ravel()[f] > -.05).all(1)][:, ::-1]                # nur die Oberseite, Umlauf nach außen: ein dünnes Blatt, durch das die Sonne scheint
+    q[0], q[1] = v.reshape(-1, 3).astype(np.float32), n_.reshape(-1, 3).astype(np.float32)
     m = Mat("halm")
     me = tier.netz("halm", q[0], f, q[1], mats=[m.m])
     uv = me.uv_layers.new(name="UVMap"); uv.data.foreach_set("uv", q[2][f[:, ::-1].ravel()].ravel())
@@ -588,9 +606,11 @@ def halm():
     c = m.ramp(ri, [(.3, (.046, .070, .022)), (.5, (.088, .120, .040)), (.7, (.180, .205, .085))])
     c = m.mix(m.math("MULTIPLY", m.math("GREATER_THAN", fl, .62), .5), c, (.33, .23, .09))
     m.l(c, m.b.inputs["Base Color"]); m.b.inputs["Roughness"].default_value = .42
+    tl = m.n("ShaderNodeBsdfTranslucent"); m.l(m.mix(.6, c, (.17, .24, .040)), tl.inputs[0]); mx = m.n("ShaderNodeMixShader"); mx.inputs[0].default_value = .38
+    m.l(m.b.outputs[0], mx.inputs[1]); m.l(tl.outputs[0], mx.inputs[2]); m.l(mx.outputs[0], m.out.inputs[0])
     m.b.inputs["Subsurface Weight"].default_value = .35; m.b.inputs["Subsurface Radius"].default_value = (.6, 1, .2); m.b.inputs["Subsurface Scale"].default_value = .05
     wv = m.math("SINE", m.math("MULTIPLY", se.outputs[0], 2 * math.pi * 22))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .7; bu.inputs["Distance"].default_value = .006
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .8; bu.inputs["Distance"].default_value = .007
     m.l(m.math("ADD", wv, m.math("MULTIPLY", m.noise(pos, 90, 4, .7), .8)), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
     ob = bpy.data.objects.new("halm", me); sc.collection.objects.link(ob)
     # feine Härchen am Halm
@@ -663,7 +683,29 @@ def reagenzglas():
 
 
 # ------------------------------------------------------------------ Tiere
+def am_blatt(V, J, luft, G):
+    """Füße der Königin auf die beiden Blattränder setzen, damit man sie greifen sieht; Fühler tasten nach vorn (ändert J)"""
+    v_, c, ra, qu, au = am_halm(); rs = np.linalg.norm(v_[:, :14] - c[:, None], axis=2).mean(1); T, up, f = V[:, 1], nrm(V[:, 3]), nrm(V[:, 4]); up = nrm(up - f * dot(up, f)); sv = np.cross(f, up)
+    w = np.clip((.75 - up[:, 1:2]) / .4, 0, 1) * (1 - luft); w = w * w * (3 - 2 * w)
+    an = lambda y, a: np.stack([np.interp(y, c[:, 1], a[:, i]) for i in range(a.shape[1])], 1)
+    i0 = np.argmax(w[:, 0] > .9); rang = np.argsort([-float(((J[i0, k * 3] - T[i0]) * f[i0]).sum()) for k in range(6)])
+    for r_, k in enumerate(rang):
+        p = r_ // 2; h, fu = J[:, k * 3], J[:, k * 3 + 2]; sd = np.sign(np.median(((h - T) * sv).sum(1)))
+        s = dot(fu - T, f) + (.10, .02, -.07)[p] * G; y = (T + f * s)[:, 1]
+        m_, ha, q_, a_ = an(y, c), an(y, ra[:, None]), an(y, qu), an(y, au); sq = np.sign(dot(q_, sv)) * sd
+        y0 = fu[:, 1]; hub = np.clip(np.linalg.norm(fu - an(y0, c), axis=1, keepdims=True) - an(y0, rs[:, None]) - .006, 0, .12)
+        neu = m_ + q_ * sq * np.minimum(ha * .88, .070 * G) + a_ * (.040 + ha * .11 + hub + .003 * G)
+        kn = (h + neu) * .5 + up * (.050, .058, .052)[p] * G + sv * sd * (.040, .055, .045)[p] * G + f * (.018, 0, -.022)[p] * G
+        J[:, k * 3 + 2] = fu * (1 - w) + neu * w; J[:, k * 3 + 1] = J[:, k * 3 + 1] * (1 - w) + kn * w
+    for k in (18, 21):
+        b_, e_, sp = J[:, k], J[:, k + 1], J[:, k + 2]; sd = np.sign(np.median(((e_ - V[:, 0]) * sv).sum(1)))
+        ta = nrm(sp - e_); ta = ta - ta.mean(0)                                     # vom Tasten bleibt die Bewegung, nicht die eingerollte Haltung
+        zi = e_ + nrm(f * .80 + sv * sd * .42 - up * .30 + ta * .45) * .150 * G
+        J[:, k + 2] = sp * (1 - w) + zi * w
+
+
 def tiere(koll):
+    tier.SCHLEIER = {1: .05, 2: .26}.get(EINST, 0.0)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -700,6 +742,8 @@ def tiere(koll):
                 J[:, f - 2, 1] += mi[:, 0]; J[:, f - 1, 1] += mi[:, 0] * .6 + dz[:, q] * .4; J[:, f, 1] += dz[:, q]
             for q in (20, 23):
                 J[:, q, 1] = np.maximum(J[:, q, 1], np.where(boden[:, 0] > 0, hoch(J[:, q, 0], J[:, q, 2]) + .012 * G, -99))
+        if EINST == 1 and n == "1":
+            am_blatt(V, J, luft, G)
         t = dict(art=art, g=G, kopf=B(V[:, 0]), brust=B(V[:, 1]), leib=B(V[:, 2]), auf=B(V[:, 3]), vor=B(V[:, 4]), kopfvor=B(V[:, 5]), kopfauf=B(V[:, 6]), gelenke=B(J), luft=luft)
         nah = l[da].min() if da.any() else 1
         haar = nah < (11 if EINST != 2 else 9) and "fell" not in OHNE
@@ -712,13 +756,17 @@ def tiere(koll):
         for sd, s_ in ((-1, 6), (1, 7)):
             if art == "A" or not D[:, s_].any():
                 continue
-            zw = np.arange(zf[0], zf[-1] + 1e-6, .125 if D[:, 4].max() > .02 else .5)       # Flügelschlag feiner abtasten
+            zw = np.arange(zf[0], zf[-1] + 1e-6, (.025 if n == "1" or haar else .125) if D[:, 4].max() > .02 else .5)       # Flügelschlag feiner abtasten
             f = lambda y: np.stack([np.interp(zw, zf, y[:, c]) for c in range(y.shape[1])], 1)
-            lg = tier.fluegel_teile(f(t["brust"]), f(t["vor"]), f(t["auf"]), G, art, sd, f(D[:, 3:4]), f(D[:, 4:5]), f(np.unwrap(D[:, 5:6], axis=0)))
+            sch = f(D[:, 4:5])
+            pha = 2 * np.pi * (4.13 * np.cumsum(np.gradient(zw)[:, None] * np.clip(sch * 1.3, 0, 1), axis=0) + (sum(map(ord, n)) * .37 % 1))      # rund 100 Schläge in der Sekunde: jedes Bild zeigt einen ganzen Schlag als Schleier
+            lg = tier.fluegel_teile(f(t["brust"]), f(t["vor"]), f(t["auf"]), G, art, sd, f(D[:, 3:4]), sch, pha)
             an = np.interp(zw, zf, D[:, s_]) > .5
             for name, (o_, q_, g_) in lg:
                 g_ = np.where(an[:, None], g_, g_ * 1e-4)
-                Z.setze(name, (o_, q_, g_), zw)
+                ob_ = Z.setze(name, (o_, q_, g_), zw)
+                if D[:, 4].max() > .02:
+                    ob_.cycles.motion_steps = 5
                 if art == "K" and an[0] and not an[-1]:
                     i = np.argmin(an) - 1; LOS.append((name, sd, zw[i], o_[i], q_[i], g_[i]))
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
@@ -791,7 +839,7 @@ def kamera():
     tier.schluessel(co, ZF, [("location", ort), ("rotation_quaternion", q)])
     cam.clip_start, cam.clip_end = .05, 8000
     cam.dof.use_dof = True
-    blur = {0: .27, 1: .46, 2: .50, 3: .33, 4: .27}[EINST] * .85
+    blur = {0: .27, 1: .25, 2: .30, 3: .33, 4: .27}[EINST] * .85
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
     cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
