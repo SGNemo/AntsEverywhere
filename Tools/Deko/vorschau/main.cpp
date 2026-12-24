@@ -1,4 +1,4 @@
-// dekoszene AUSGABE-ORDNER [Stunden] [Ameisen]: rechnet das Terrarium, schreibt Sandoberfläche und Deko für bild.py
+// dekoszene AUSGABE-ORDNER [Stunden] [Ameisen] [rund] [bach] [alt]: rechnet das Terrarium, schreibt Sandoberfläche und Deko für bild.py
 #include "BachForm.h"
 #include "DekoLayout.h"
 #include "antsim/SurfaceNetsJob.h"
@@ -24,7 +24,13 @@ int main(int argc, char** argv)
 	const double hours = argc > 2 ? std::atof(argv[2]) : 0.0;
 	AntSim::SoilSettings soil; AntSim::AntSettings ants; AntSim::MotionSettings mot;
 	if (argc > 3) ants.startWorkers = std::atoi(argv[3]);
-	if (argc > 4 && std::string(argv[4]) == "rund") soil.roundGlass = true;
+	for (int i = 4; i < argc; i++)
+	{
+		const std::string a = argv[i];
+		if (a == "rund") soil.roundGlass = true;
+		if (a == "bach") ants.habitat.streamOn = true;
+		if (a == "alt") ants.habitat.biotope = false;
+	}
 	AntSim::SimWorld w;
 	w.Init(&soil, &ants, 1, &mot);
 	std::vector<Deko::Inst> inst;

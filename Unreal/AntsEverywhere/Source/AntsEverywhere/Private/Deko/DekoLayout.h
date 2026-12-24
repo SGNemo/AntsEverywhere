@@ -22,8 +22,24 @@ namespace Deko
 		NadelA, NadelB, // trockene Fichtennadeln
 		KoernerA, KoernerB, KoernerC, KoernerD, // Flecken von 3 mm mit Sandkörnern und Würzelchen
 		TeppichA, TeppichB, TeppichC, // Flecken von 7 mm, dicht mit losen Krümeln bedeckt
+		// Biotop (biotop_backen.py)
+		FelsA, FelsB, FelsC, FelsD, FelsE, FelsF, // Reihenfolge = AntSim::DecoShape::RockA..BranchB
+		AstA, AstB,
+		SplittA, SplittB, SplittC, SplittD, SplittE,
+		KieferA, KieferB, TanneA,
+		HalmA, HalmB, HalmC, HalmD, HalmE,
+		GrasA, GrasB, GrasC, GrasD, GrasE, GrasF, GrasG, GrasH,
+		WedelA, WedelB, WedelC,
+		KrautA, KrautB, KrautC, KrautD, KrautE,
+		LoewenzahnA, LoewenzahnB,
 		MeshCount
 	};
+	/// Kleinteile: tausende, für Abprall-Licht ohne Bedeutung
+	inline bool IsTiny(int i) { return (i >= KrumeA && i <= TeppichC) || (i >= KiesA && i <= RindenkruemelB) || (i >= SplittA && i <= SplittE); }
+	/// Körnchen und Krümelboden werfen keinen eigenen Schatten
+	inline bool IsFlat(int i) { return i >= KoernerA && i <= TeppichC; }
+	/// Moos, Blätter, Bäumchen: bewegen sich im Luftzug und bleiben vor der Scheibe
+	inline bool IsLeaf(int i) { return (i >= MoosA && i <= LaubD) || i >= KieferA; }
 	extern const char* const MeshNames[MeshCount];
 	/// Textursatz/Material je Form: "steine" -> M_Deko_steine
 	extern const char* const MeshMaterials[MeshCount];
@@ -45,7 +61,9 @@ namespace Deko
 	float MossAt(float fx, float fz);
 	float GravelAt(float fx, float fz);
 
-	void Build(const AntSim::SimWorld& w, std::vector<Inst>& out);
+	/// grass: Dichte von Gras und Kräutern im Biotop, 0 = keine, 1 = normal, 2 = doppelt. Mehr Dichte setzt nur weitere Büschel
+	/// dazwischen, die anderen bleiben stehen.
+	void Build(const AntSim::SimWorld& w, std::vector<Inst>& out, float grass = 1.0f);
 
 	/// Kies und größere Erdkrümel als Körner für die Ameisenkörper (AntSim::GrainMap): Sie klettern darüber statt hindurch.
 	void Grains(const std::vector<Inst>& all, std::vector<AntSim::GroundGrain>& out);

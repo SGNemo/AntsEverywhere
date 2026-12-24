@@ -175,7 +175,9 @@ void AAntIntro::BuildMeadow()
 	{
 		if (T[i].Num() == 0) continue;
 		const FString Name(Intro::MeshNames[i]);
-		UStaticMesh* Mesh = Parts->LoadPart(*Name);
+		// Löwenzahn und Kraut der Wiese heißen anders als die gleichnamigen im Terrarium (ae_wiese.py)
+		const bool bOwn = i >= Intro::LoewenzahnA && i <= Intro::KrautA;
+		UStaticMesh* Mesh = Parts->LoadPart(bOwn ? *Name.Replace(TEXT("SM_"), TEXT("SM_Wiese_")) : *Name);
 		if (!Mesh) { Missing++; continue; }
 		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, FName(*(TEXT("Wiese_") + Name)), RF_Transient);
 		C->SetupAttachment(Meadow);
