@@ -489,6 +489,62 @@
   ],
   "textur": "korn"
  },
+ "SM_Polster_A": {
+  "dreiecke": 51880,
+  "max": [
+   0.6,
+   0.624,
+   0.626
+  ],
+  "min": [
+   -0.605,
+   -0.589,
+   -0.076
+  ],
+  "textur": "polster"
+ },
+ "SM_Polster_B": {
+  "dreiecke": 51440,
+  "max": [
+   0.605,
+   0.642,
+   0.706
+  ],
+  "min": [
+   -0.625,
+   -0.606,
+   -0.077
+  ],
+  "textur": "polster"
+ },
+ "SM_Polster_C": {
+  "dreiecke": 51300,
+  "max": [
+   0.652,
+   0.63,
+   0.751
+  ],
+  "min": [
+   -0.611,
+   -0.652,
+   -0.077
+  ],
+  "textur": "polster"
+ },
+ "SM_Polster_D": {
+  "dreiecke": 51760,
+  "max": [
+   0.645,
+   0.644,
+   0.692
+  ],
+  "min": [
+   -0.649,
+   -0.658,
+   -0.076
+  ],
+  "textur": "polster"
+ },
  "SM_Rinde_A": {
   "dreiecke": 9000,
   "max": [
