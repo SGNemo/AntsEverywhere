@@ -178,6 +178,8 @@ public:
 	FFramePerf Perf;
 	/// Wartet, bis der Hintergrund-Durchlauf der Simulation fertig ist. Vor jedem Schreiben in die Simulation aufrufen.
 	void WaitForSim() const;
+	/// Ameise unter der Erde, die am dichtesten an der vorderen Scheibe ist (Welt). Nur, solange die Simulation steht (WaitForSim).
+	bool FrontAnt(FVector& OutWorld) const;
 	UAntCreaturesComponent* GetCreatures() const { return Creatures; }
 	UAntHabitatComponent* GetHabitat() const { return Habitat; }
 	/// Mittelpunkt und Größe des Erdblocks in Weltkoordinaten (für die Kamera).
