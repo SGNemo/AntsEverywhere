@@ -174,7 +174,7 @@ def natur(m, key, col, tint):
     m.link(m.math("ADD", wo, 0.25), cl.inputs[0])
     c = m.mix("MULTIPLY", 1.0, m.mix("MIX", satt, bw.outputs[0], col), m.mix("MIX", cl.outputs[0], dunkel, hell))
     fleck = bereich(m.math("ADD", m.math("MULTIPLY", wolke(2.1), 0.7), m.math("MULTIPLY", tint, 0.3)), 0.56, 0.78)
-    return m.mix("MIX", m.math("MULTIPLY", fleck, welk), c, m.mix("MULTIPLY", 1.0, bw.outputs[0], (1.25, 0.86, 0.42)))
+    return m.mix("MIX", m.math("MULTIPLY", fleck, welk), c, m.mix("MULTIPLY", 1.0, bw.outputs[0], (1.12, 0.88, 0.56)))
 
 
 def aus_deko(name, muster):
@@ -385,7 +385,7 @@ def korn_mat():
     uv = m.n("ShaderNodeSeparateXYZ")
     m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
     farbe, rau = m.n("ShaderNodeValToRGB"), m.n("ShaderNodeValToRGB")
-    cs = ((0.22, 0.183, 0.135), (0.147, 0.097, 0.06), (0.095, 0.083, 0.072), (0.067, 0.043, 0.027), (0.142, 0.093, 0.052), (0.075, 0.039, 0.018))
+    cs = ((0.22, 0.183, 0.135), (0.147, 0.097, 0.06), (0.095, 0.083, 0.072), (0.067, 0.043, 0.027), (0.142, 0.093, 0.052), (0.105, 0.068, 0.038))
     for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.46, 0.70, 0.58, 0.92, 0.80, 0.55)])):
         m.link(uv.outputs[0], ramp.inputs[0])
         ramp.color_ramp.interpolation = "CONSTANT"
@@ -397,7 +397,8 @@ def korn_mat():
             e.color = (*c, 1)
     licht = m.n("ShaderNodeSeparateColor")
     m.link(m.n("ShaderNodeAttribute", attribute_name="Licht").outputs[0], licht.inputs[0])
-    hell = m.math("MULTIPLY", m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55), m.math("ADD", m.math("MULTIPLY", licht.outputs[0], 0.55), 0.45))
+    stueck = m.math("FRACT", m.math("ADD", uv.outputs[1], m.math("MULTIPLY", m.n("ShaderNodeObjectInfo").outputs["Random"], 0.61)), 0.0)
+    hell = m.math("MULTIPLY", m.math("ADD", m.math("MULTIPLY", stueck, 0.75), 0.55), m.math("ADD", m.math("MULTIPLY", licht.outputs[0], 0.55), 0.45))
     m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], hell), m.b.inputs["Base Color"])
     m.link(rau.outputs[0], m.b.inputs["Roughness"])
     nz, bump = m.n("ShaderNodeTexNoise"), m.n("ShaderNodeBump")      # Grübchen und Rauheit, im Spiel in KORN_HLSL gerechnet

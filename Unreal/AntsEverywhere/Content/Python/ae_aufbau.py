@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 80  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 81  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -334,7 +334,7 @@ kHang *= 1.0 - 0.75 * beruehrt;
 nb = normalize(lerp(nb, n, 0.55 * beruehrt));
 #endif
 nb = normalize(nb + 0.75 * kHang);
-detail *= kFarbe * lerp(1.0, lerp(0.62, 0.94, beruehrt), glas);
+detail *= kFarbe * lerp(1.0, lerp(lerp(0.62, 0.82, smoothstep(0.006, 0.030, kPixel)), 0.94, beruehrt), glas);
 arm.r *= (0.5 + 0.5 * kSpalt) * lerp(1.0, lerp(0.7, 1.0, beruehrt), glas);
 
 // Farbe: dunkle Terrarienerde. Unten lehmbraun (Gänge und Ameisen bleiben gut sichtbar), oben eine dunkle, humose
@@ -348,13 +348,47 @@ blotch = smoothstep(0.15, 0.25, blotch);
 float3 pe = P / 61.0 + 0.37;
 float edge = dot(BTS(Mac, pe.yz).rgb * w.x + BTS(Mac, pe.xz).rgb * w.y + BTS(Mac, pe.xy).rgb * w.z, LumW);
 edge = smoothstep(0.16, 0.24, edge);
+// Von weitem bleiben von den Krümeln sonst nur gleichmäßig verteilte dunkle Tupfen übrig, wie bei einer Korkplatte
+float fern = smoothstep(0.006, 0.030, kPixel);
 float3 grainRel = detail / max(DetailMean, 1e-3);
 float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
-grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), 0.55);
+grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), lerp(0.55, 0.25, fern));
 float3 deep = lerp(float3(0.108, 0.072, 0.046), float3(0.152, 0.106, 0.070), blotch);
 float3 humus = lerp(float3(0.044, 0.030, 0.020), float3(0.084, 0.058, 0.039), blotch);
 float top = smoothstep(-2.8, -1.3, P.z - Oben + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
+// Gewachsene Schichten: Humus zieht in Zungen nach unten, darunter ockerfarbener Lehm, eine unterbrochene Linse aus hellem
+// Sand, unten feuchter und dunkler. Flecken und Grenzen kommen aus dem Sandfoto, waagrecht gestreckt.
+float2 sp = float2(P.x + P.y, P.z);
+float unter = Oben - P.z;
+float weit = smoothstep(0.14, 0.26, dot(BTS(Mac, sp / float2(47.0, 21.0) + float2(0.21, 0.64)).rgb, LumW));
+float eng = smoothstep(0.14, 0.26, dot(BTS(Mac, sp / float2(15.0, 8.5) + float2(0.63, 0.12)).rgb, LumW));
+deep *= lerp(float3(0.78, 0.76, 0.75), float3(1.24, 1.17, 1.04), weit) * lerp(0.86, 1.12, eng);
+float linse = abs(unter - 7.2 - 4.5 * (weit - 0.5) - 1.2 * (eng - 0.5)) / (0.25 + 0.75 * eng);
+linse = smoothstep(1.0, 0.55, linse) * smoothstep(0.30, 0.55, eng);
+deep = lerp(deep, float3(0.205, 0.162, 0.115), 0.65 * linse);
+deep *= lerp(1.0, 0.62, smoothstep(10.0, 19.0, unter + 7.0 * (weit - 0.5)));
+top = saturate(top + 0.55 * smoothstep(9.0, 1.5, unter) * smoothstep(0.62, 0.30, eng) * (1.0 - 0.75 * saturate(W.y)));
 float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
+// Steinchen in der Erde: in jeder dritten Zelle eines, 1 bis 6 mm, schräg liegend und verbeult. Nur an Schnittflächen.
+float steil = smoothstep(0.65, 0.35, abs(n.z));
+BRANCH if (steil > 0.0)
+{
+	float3 sq = P / 1.05 + 91.0, si = floor(sq), sf = sq - si, sh = frac(si * float3(0.1031, 0.1030, 0.0973));
+	sh += dot(sh, sh.yxz + 33.33);
+	sh = frac((sh.xxy + sh.yxx) * sh.zyx);
+	float sGross = frac(sh.x * 13.7 + sh.y * 7.3), sTon = frac(sh.z * 19.1 + sh.x * 3.7);
+	sGross = sGross > 0.66 ? 0.05 + 0.24 * (sGross - 0.66) * (sGross - 0.66) / 0.1156 : 0.0;
+	float3 sr = sf - (0.32 + 0.36 * sh);
+	sr.z += 0.5 * (sh.y - 0.5) * (sr.x + sr.y);
+	sr *= float3(0.85, 0.85, 1.05 + 0.9 * sh.x);
+	sr += 0.028 * sin(sr.yzx * 21.0 + sh * 40.0) + 0.011 * sin(sr.zxy * 53.0 + sh * 90.0);
+	float sl = lerp(length(sr), 0.75 * (abs(sr.x + 0.3 * sr.z) + abs(sr.y - 0.3 * sr.x) + abs(sr.z)), 0.22) + 0.012 * (grainLum - 1.0);
+	float sw = max(kPixel / 1.05, 0.006), sDrin = smoothstep(sGross + sw, sGross - sw, sl) * step(0.01, sGross) * steil;
+	float sRand = smoothstep(sGross + 0.05, sGross, sl) * step(0.01, sGross) * steil * (1.0 - sDrin);
+	float3 sFarbe = lerp(lerp(float3(0.110, 0.098, 0.082), float3(0.215, 0.172, 0.120), sTon), float3(0.245, 0.215, 0.170), smoothstep(0.80, 0.95, sTon));
+	albedo = lerp(albedo, sFarbe * lerp(0.8, 1.2, eng) * lerp(1.0, grainLum, 0.6) * Hell, 0.9 * sDrin) * (1.0 - 0.45 * sRand);
+	nb = normalize(lerp(nb, n, 0.6 * sDrin));
+}
 albedo = lerp(albedo, float3(0.40, 0.34, 0.26), quarz * 0.7);
 
 // Feuchte und lose Krümel aus UV 0 (aus der Simulation)
