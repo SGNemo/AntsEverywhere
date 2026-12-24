@@ -706,7 +706,7 @@ def reagenzglas():
     ns_ = 3200; js = r.integers(0, ns_, n); bs = (r.random(n) < .72) & k_; ps = p[k_][r.integers(0, k_.sum(), ns_)]; ds = nrm(r.normal(size=(ns_, 3)) * [.8, 1, 1])          # gezupfte Strähnen statt gleichmäßigem Fell
     p[bs] = (ps[js] + ds[js] * r.normal(0, .10, (n, 1)) + r.normal(0, .016, (n, 3)))[bs]; d[bs] = nrm(ds[js] + r.normal(0, .22, (n, 3)))[bs]; Q = np.empty((n, 8, 3), np.float32)
     for j in range(8):
-        Q[:, j] = p; d = nrm(d + r.normal(0, .42, (n, 3))); p = p + d * .046
+        Q[:, j] = p; d = nrm(d + r.normal(0, .30, (n, 3))); p = p + d * .072
         q_ = np.linalg.norm(p[:, 1:], axis=1, keepdims=True); p[:, 1:] *= np.minimum(1, .755 / q_)
     al_ = np.arctan2(Q[..., 2], Q[..., 1]); lx_ = Q[..., 0]          # gestopfte Watte liegt in Falten, nur die Kuppen berühren das Glas
     falte = sum(np.sin(al_ * f_ + lx_ * h_ + p_) * g__ for f_, h_, p_, g__ in ((2, 5.1, .4, .30), (5, -8.3, 2.1, .28), (9, 13.0, 4.0, .24), (14, -21.0, 1.2, .18)))
@@ -751,10 +751,15 @@ def reagenzglas():
     for v_ in range(3):
         fo = natur.krume_form(9100 + v_, 5, 1.0 + .25 * v_); fo.data.materials.append(bpy.data.materials.get("erde1") or natur.krume_mat("erde1", 1.2)); streuen(fo, P_[w == v_], g_[w == v_], saat=9200 + v_)
     # heller Himmelsstreifen, nur in Spiegelungen: gibt dem Rohr seine durchgehenden Glanzkanten
-    lm = Mat("streif"); em = lm.n("ShaderNodeEmission"); em.inputs[0].default_value = (1, .97, .92, 1); lx = lm.n("ShaderNodeSeparateXYZ"); lo_ = lm.n("ShaderNodeTexCoord").outputs["Object"]; lm.l(lo_, lx.inputs[0]); lg = lm.math("POWER", lm.math("SUBTRACT", 1, lm.math("ABSOLUTE", lx.outputs[1]), clamp=True), 2.6); lm.l(lm.math("MULTIPLY", lm.math("MULTIPLY", lg, float(os.environ.get("STREIF", 15))), lm.math("ADD", .25, lm.math("MULTIPLY", lm.noise(lo_, .55, 3, .6), 1.5))), em.inputs[1]); lm.l(em.outputs[0], lm.out.inputs[0])
+    lm = Mat("streif"); em = lm.n("ShaderNodeEmission"); em.inputs[0].default_value = (1, .97, .92, 1); lx = lm.n("ShaderNodeSeparateXYZ"); lo_ = lm.n("ShaderNodeTexCoord").outputs["Object"]; lm.l(lo_, lx.inputs[0]); lg = lm.math("POWER", lm.math("SUBTRACT", 1, lm.math("ABSOLUTE", lx.outputs[1]), clamp=True), 2.6); lm.l(lm.math("MULTIPLY", lm.math("MULTIPLY", lg, float(os.environ.get("STREIF", 8))), lm.math("ADD", .06, lm.math("MULTIPLY", lm.math("SUBTRACT", lm.noise(lo_, .55, 4, .65), .44, clamp=True), 7))), em.inputs[1]); lm.l(em.outputs[0], lm.out.inputs[0])
     me = bpy.data.meshes.new("streif"); me.from_pydata([(-4, -1, 0), (22, -1, 0), (22, 1, 0), (-4, 1, 0)], [], [(0, 1, 2, 3)]); me.materials.append(lm.m)
-    o = bpy.data.objects.new("streif", me); sc.collection.objects.link(o); o.matrix_world = base @ Matrix.Translation((0, -4.0, 9.0)) @ Matrix.Diagonal((1, 1.3, 1, 1))
-    o.visible_camera = o.visible_diffuse = o.visible_shadow = o.visible_transmission = o.visible_volume_scatter = False
+    o = bpy.data.objects.new("streif", me); sc.collection.objects.link(o); o.matrix_world = base @ Matrix.Translation((0, -4.0, 9.0)) @ Matrix.Diagonal((1, 2.4, 1, 1))
+    # zweiter Schein hinter der Kamera: zeichnet die vordere Rohrwand nach, sonst liest sich das Rohr als Erdrinne
+    o2 = bpy.data.objects.new("streif2", me.copy()); m2 = lm.m.copy(); o2.data.materials.clear(); o2.data.materials.append(m2); sc.collection.objects.link(o2)
+    next(q for q in m2.node_tree.nodes if q.type == "MATH" and abs(q.inputs[1].default_value - 8) < 1e-6 and not q.inputs[1].is_linked and q.operation == "MULTIPLY").inputs[1].default_value = float(os.environ.get("STREIF2", 16))
+    o2.matrix_world = base @ Matrix.Translation((0, -9.0, float(os.environ.get("STREIFH", 2.6)))) @ Matrix.Rotation(math.radians(75), 4, "X") @ Matrix.Diagonal((1, 3.4, 1, 1))
+    for o in (o, o2):
+        o.visible_camera = o.visible_diffuse = o.visible_shadow = o.visible_transmission = o.visible_volume_scatter = False
     return base
 
 
@@ -826,10 +831,10 @@ def am_blatt(V, J, luft, G):
 
 def tiere(koll):
     tier.FILM, tier.SCHLIEREN = True, .16; tier.NICK, tier.KIEFERHANG = {0: ((14, 26), 20), 1: ((float(os.environ.get("NICK", 2)), 24), 6), 2: ((12, 14), 26)}.get(EINST, ((22, 26), 28))
-    tier.SCHLEIER = {1: 0.0, 2: .020}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .8, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
-    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .016, 1: .022, 2: .02, 3: .024}.get(EINST, .022); tier.AUGE = (.10, .20, 1.35); tier.RANDGLANZ = {3: .03, 1: .08, 0: .05}.get(EINST, .15); tier.AUGENFARBE = (.012, .0105, .0098)
+    tier.AMBODEN = EINST in (0, 3); tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
+    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .034}.get(EINST, .022); tier.AUGE = (.05, .20, 1.35); tier.RANDGLANZ = {3: .17, 1: .08, 0: .05, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0060, .0052, .0050)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
-    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.80, (.085, .055, .034)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02}.get(EINST, 0.0); tier.HAARHELL = {1: .58, 2: .60, 4: .55, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .30, 2: .25, 4: .45, 0: .30}.get(EINST, .55)
+    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.80, (.085, .055, .034)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02, 0: .10, 3: .07}.get(EINST, 0.0); tier.HAARHELL = {1: .58, 2: .60, 4: .55, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .30, 2: .25, 4: .45, 0: .55}.get(EINST, .75)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -926,7 +931,7 @@ def tiere(koll):
                     for z in np.arange(math.floor(zf[0]), math.ceil(zf[-1]) + 1):
                         u = float(np.clip(np.interp(z, zf, D[:, 4]) * 2, 0, 1))
                         if u != letzt or EINST == 1 or z == math.ceil(zf[-1]):
-                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ({1: .17 + .13 * float(np.interp(z, zf, luft[:, 0])), 2: .050}.get(EINST, .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46) if EINST != 2 else (.27, .21, .15))] + [1]
+                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ({1: .17 + .13 * float(np.interp(z, zf, luft[:, 0])), 2: .036, 3: .05, 0: .05}.get(EINST, .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46) if EINST != 2 else (.60, .51, .40))] + [1]
                             tr_.keyframe_insert("default_value", frame=z); kl_.keyframe_insert("default_value", frame=z)
                         letzt = u
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert

@@ -146,7 +146,7 @@ def chitin(name="chitin", glied=False, skala=1.0):
         ms = m.n("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (1, 1, .16); ms.inputs["Rotation"].default_value = (.15, .22, 0); m.l(tc, ms.inputs[0])
         ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, .16)), .05)
-    ar, asp = (.40, .15) if FILM else (.33, .22)          # im Film mattes, graues Auge auf blankem Kopf: sonst findet man es nicht
+    ar, asp = (.38, .10) if FILM else (.33, .22)          # im Film mattes, graues Auge auf blankem Kopf: sonst findet man es nicht
     m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
     m.l(m.mix(G, (.30, .30, .30), (asp, asp, asp)), m.b.inputs["Specular IOR Level"])
     m.l(m.math("MULTIPLY", G, AUGE[0]), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = AUGE[1]; m.b.inputs["Coat IOR"].default_value = AUGE[2]      # Auge: schwarz, nur kleine scharfe Glanzpunkte
@@ -201,6 +201,7 @@ KNITTER = .032                                     # wie knittrig die Haut ist
 RANDGLANZ = .15                                    # Spiegelung im flachen Blickwinkel
 TRUEB = 1.0                                        # Anteil des Belags auf der Haut
 HEBEN = .10                                        # wie steil gefaltete Flügel über dem Hinterleib stehen
+AMBODEN = False                                    # am Boden schlagen die Flügel nur nach oben, sonst fahren sie durch die Erde
 HAUTGLANZ = .019                                   # Spiegelung der Haut bei senkrechtem Blick
 SCHLEIER = 0.0                                     # im Flug mehr: der schlagende Flügel verteilt sich über den ganzen Fächer
 
@@ -241,9 +242,9 @@ def haut_mat(k):
     gl = m.n("ShaderNodeBsdfAnisotropic"); m.l(m.mix(.07, (.95, .92, .85), schiller), gl.inputs["Color"]); gl.inputs["Roughness"].default_value = HAUTRAU; m.l(b2.outputs[0], gl.inputs["Normal"])
     b = m.n("ShaderNodeMixShader"); m.l(m.math("ADD", m.math("ADD", HAUTGLANZ * .32, m.math("MULTIPLY", HAUTGLANZ * 11, m.math("SUBTRACT", m.noise(tc, 3.4, 2, .5), .50, clamp=True), clamp=True)), m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 3.0), RANDGLANZ), clamp=True), b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2])
     # Adern: durchscheinendes Chitin
-    vf = m.mix(dunkel, (.027, .013, .0055), (.010, .006, .003))
+    vf = m.mix(dunkel, (.019, .0115, .0065), (.008, .0050, .0030))
     vd = m.n("ShaderNodeBsdfDiffuse"); m.l(vf, vd.inputs[0])                          # matt ohne Glanz: im Streiflicht wurden die Adern sonst zu weißen Streifen
-    vt = m.n("ShaderNodeBsdfTranslucent"); m.l(m.mix(dunkel, (.045, .019, .006), (.010, .0045, .002)), vt.inputs[0])
+    vt = m.n("ShaderNodeBsdfTranslucent"); m.l(m.mix(dunkel, (.026, .0135, .0065), (.008, .0042, .0022)), vt.inputs[0])
     v = m.n("ShaderNodeMixShader"); v.inputs[0].default_value = .45; m.l(vd.outputs[0], v.inputs[1]); m.l(vt.outputs[0], v.inputs[2])
     e = m.n("ShaderNodeMixShader"); m.l(m.math("MULTIPLY", m.math("SUBTRACT", m.math("MULTIPLY", ader, 1.09), .09, clamp=True), ADER), e.inputs[0]); m.l(b.outputs[0], e.inputs[1]); m.l(v.outputs[0], e.inputs[2]); m.l(e.outputs[0], m.out.inputs[0])
     return m.m
@@ -440,7 +441,7 @@ def fluegel_teile(T, fwd, up, G, art, sd, offen, schlag, phase):
     k = {"K": 1.0, "M": .8}[art]
     at = T + up * (.0325 * k * G) + fwd * (.003 * k * G) + sv * (sd * (.0410 if art == "K" else .0345) * k * G)
     yaw = 1.45 * offen + .22 * schlag * np.sin(phase) + SPREIZ * (1 - np.clip(offen, 0, 1)) + .10 * np.clip(offen, 0, 1)
-    lift = .04 * offen + schlag * (.10 + .92 * np.cos(phase)) + (1 - np.clip(offen * 3, 0, 1)) * (.02)
+    lift = (.34 if AMBODEN else .04) * offen + schlag * ((.52 + .46 * np.cos(phase)) if AMBODEN else (.10 + .92 * np.cos(phase))) + (1 - np.clip(offen * 3, 0, 1)) * (.02)
     back = -fwd * np.cos(yaw) + sv * (sd * np.sin(yaw))
     nor = up * 1.0 + sv * (sd * .30 * (1 - np.clip(offen * 2, 0, 1)))
     # gefaltet liegen die Flügel dachartig über dem Hinterleib
