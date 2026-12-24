@@ -228,6 +228,8 @@ namespace AntSim
                 if (!Grid.ColumnFree(x, z)) continue;
                 const int col = x + Grid.size.x * z;
                 if (Liquid[col] == 0 || StreamEdge[col] > -1.0f || math::abs(Liquid[col] - a.cell.y) > 4) continue;
+                float d0; float2 along;
+                if ((float)Liquid[col] > Stream[StreamNear((float)x, (float)z, d0, along)].pos.y + 2.0f) continue; // Wasserfilm auf dem Fels
                 if (soilRef->Cells[Grid.Index(x, Liquid[col], z)] != CellType::Air) continue;
                 const float d = (float)(dx * dx + dz * dz);
                 if (d < bd) { bd = d; best = int3(x, Liquid[col], z); }
