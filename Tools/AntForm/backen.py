@@ -18,6 +18,7 @@ import sys
 
 import fast_simplification
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 
 HIER = os.path.dirname(os.path.abspath(__file__))
@@ -122,11 +123,13 @@ def gitter(q, ringe, spalten, nr=520, ns=220):
     """Hinterleib: der Film hat ihn als Gitter (Ringe längs, Spalten rundum). Neue Ringe laufen genau an den gewellten Plattenrändern
     entlang, damit die Ränder auch mit wenig Dreiecken scharf bleiben."""
     V, N, C = (q[k][:nr * ns].reshape(nr, ns, -1).astype(np.float64) for k in "vnc")
+    if ringe > 20:                                  # Platten liegen flacher aufeinander: halbe Stufenhöhe, sonst ist der Umriss gezackt
+        V = V + .5 * (gaussian_filter1d(V, 16, axis=0, mode="nearest") - V) * np.clip(np.minimum(np.arange(nr), nr - 1 - np.arange(nr)) / 40, 0, 1)[:, None, None]
     A = np.arange(spalten) * (ns / spalten); w = A / ns * 2 * np.pi
     kk = [k + .010 * np.cos(2 * w) + .014 * np.minimum(np.sin(w), 0) + .0014 * np.sin(w * 9 + i) - .0008 * np.sin(w * 23) for i, k in enumerate(KANTEN)]
-    rand = [-SAUM, -.016, -.0060, -.0018, -.0004, .0004, .0035, .012] if ringe > 20 else []
+    rand = [-SAUM, -.012, -.0030, -.0004, .0004, .0060] if ringe > 20 else []
     basis = .5 - .5 * np.cos(np.pi * np.linspace(.03, .985, ringe))
-    alle = sorted([t for t in basis if not rand or not any(-.040 < t - k < .020 for k in KANTEN)] + [k + r for k in KANTEN for r in rand])
+    alle = sorted([t for t in basis if not rand or not any(-.036 < t - k < .016 for k in KANTEN)] + [k + r for k in KANTEN for r in rand])
     st = np.array([0.0] + KANTEN + [1.0]); ver = np.stack([0 * w] + [a - k for a, k in zip(kk, KANTEN)] + [0 * w])
     T = np.array([t + np.array([np.interp(t, st, ver[:, j]) for j in range(spalten)]) for t in alle])
     I = np.arccos(1 - 2 * np.clip(T, 0, 1)) / np.pi * (nr - 1)
@@ -282,7 +285,7 @@ def main(ordner):
                 continue
             F = Form()
             if film.startswith("Leib"):
-                v, n, f, c = gitter(q, 13, 14) if stufe else gitter(q, 30, zahl // 100)
+                v, n, f, c = gitter(q, 13, 14) if stufe else gitter(q, 40, zahl // 100)
             elif stufe and lang:
                 v, n, f, c = stange(q, zahl // 10, 5, lang)
             elif film == "Geissel":

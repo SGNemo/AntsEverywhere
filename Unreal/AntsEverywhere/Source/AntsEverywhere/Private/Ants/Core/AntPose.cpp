@@ -114,6 +114,32 @@ namespace AntVis
         }
     };
 
+    /// Punkt nahe p auf den sichtbaren Boden legen, dazu die Neigung. Falsch, wenn dort keiner ist (sonst schwebte ein Fleck vor der Wand).
+    static bool AP_OnFloor(AP_CavityField& F, float3 p, float3& at, float3& up)
+    {
+        const float cell = F.g.cell;
+        const int3 c = F.g.WorldToCell(p + float3(0, 0.5f * cell, 0));
+        const float3 mid = F.g.Center(c);
+        float3 s(p.x, mid.y + 0.3f * cell, p.z);
+        for (int k = 0; k < 4 && F.Solid(s); k++) s = s + (mid - s) * 0.4f; // im Freien beginnen
+        if (F.Solid(s)) return false;
+        float down = 0.0f;
+        while (down < 1.6f * cell && !F.Solid(s - float3(0, down, 0))) down += 0.02f;
+        if (down >= 1.6f * cell) return false;
+        float a = m::max(0.0f, down - 0.02f), b = down;
+        for (int k = 0; k < 4; k++) { const float t = 0.5f * (a + b); if (F.Solid(s - float3(0, t, 0))) b = t; else a = t; }
+        at = s - float3(0, b, 0);
+        up = float3(0, 1, 0);
+        const int3 h = F.g.WorldToCell(at);
+        if (h.x < 0 || h.z < 0 || h.x >= F.g.size.x || h.z >= F.g.size.z || h.y >= F.w.Soil.InitialHeight[h.x + F.g.size.x * h.z]) return true; // draußen: flach
+        const float e = 0.35f * cell;
+        up = m::normalizesafe(float3(F.At(at + float3(e, 0, 0)) - F.At(at - float3(e, 0, 0)), F.At(at + float3(0, e, 0)) - F.At(at - float3(0, e, 0)),
+                                     F.At(at + float3(0, 0, e)) - F.At(at - float3(0, 0, e))), float3(0, 1, 0));
+        for (int k = 0; k < 4; k++) // dicht an der Scheibe fällt der gezeichnete Sand zum Glas hin ab, dort schwebte der Fleck
+            if (!F.g.InBounds(F.g.WorldToCell(at + float3(k == 0 ? e * 1.7f : k == 1 ? -e * 1.7f : 0.0f, 0.0f, k == 2 ? e * 1.7f : k == 3 ? -e * 1.7f : 0.0f)))) return false;
+        return up.y > 0.55f; // an steilen Wänden hält kein Fleck
+    }
+
     /// Brutstück in die Kammer einpassen (siehe BuildFrame). base = Lage im Häufchen (Boden der Zelle), len = Länge.
     static void FitBrood(AP_CavityField& F, int stage, int3 cell, float3 base, float len, float baseYaw, PoseFrame::BroodFit& bf)
     {
@@ -832,6 +858,33 @@ namespace AntVis
         }
     }
 
+    /// Fühler nicht durch die Erdwand stecken: läuft er mitten hindurch, faltet er sich so weit wie nötig an den Kopf, wie es Ameisen in
+    /// engen Gängen tun (Schaft nach hinten, Geißel nach vorn). Mit der Spitze die Wand betasten ist erlaubt.
+    static void AP_FeelerOutOfWall(const AntSim::SimWorld& w, float3* p, float3 back, float3 fold)
+    {
+        const AntSim::GridInfo& g = w.Soil.Grid;
+        auto solid = [&](float3 q)
+        {
+            const int3 c = g.WorldToCell(q);
+            return g.InBounds(c) && c.y < w.Soil.InitialHeight[c.x + g.size.x * c.z] && w.Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
+        };
+        auto bad = [&](const float3* q) { return solid(q[1]) || solid(q[1] + (q[2] - q[1]) * 0.35f) || solid(q[1] + (q[2] - q[1]) * 0.7f); };
+        if (!bad(p)) return;
+        const float l0 = m::distance(p[0], p[1]), l1 = m::distance(p[1], p[2]);
+        const float3 d0 = m::normalizesafe(p[1] - p[0], back), d1 = m::normalizesafe(p[2] - p[1], fold);
+        float3 q[3] = { p[0], p[1], p[2] };
+        auto pose = [&](float t)
+        {
+            q[1] = q[0] + m::normalizesafe(d0 + (back - d0) * t, back) * l0;
+            q[2] = q[1] + m::normalizesafe(d1 + (fold - d1) * t, fold) * l1;
+        };
+        float lo = 0.0f, hi = 1.0f;
+        for (int k = 1; k <= 8; k++) { hi = 0.125f * (float)k; pose(hi); if (!bad(q)) break; lo = hi; }
+        for (int k = 0; k < 4 && lo < hi; k++) { const float t = 0.5f * (lo + hi); pose(t); if (bad(q)) lo = t; else hi = t; }
+        pose(hi);
+        p[1] = q[1]; p[2] = q[2];
+    }
+
     /// Bein oder Fühler (Kette aus n Punkten, p[0] sitzt am Körper fest) um die Brut herumführen: Jede Strecke wird an ihrer
     /// tiefsten Stelle aus jeder Kugel geschoben, dabei bleiben die Glieder ungefähr gleich lang. Beginnt jedes Bild bei der
     /// Haltung aus der Simulation, darum folgt das Glied ihr weich und merkt sich nichts. thick = halbe Dicke je Strecke.
@@ -1156,6 +1209,7 @@ namespace AntVis
                 const float3 socket = b.head + (fwdT * 0.0172f + side * (out * 0.0174f) + up * 0.0215f) * s;
                 float3 p[3] = { socket, j[ab + 1], j[ab + 2] };
                 if (brood) around(p, 3);
+                if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));
                 AP_Rod(f, Part::Scape, p[0], p[1], 0.010f * s, up, data);
                 AP_Rod(f, Part::Funiculus, p[1], p[2], 0.011f * s, up, data);
             }
@@ -1432,6 +1486,8 @@ namespace AntVis
                     float3 cam, const PoseSettings& ps)
     {
         out.Clear();
+        struct WorldGuard { PoseFrame& f; ~WorldGuard() { f.world = nullptr; } } guard{ out };
+        out.world = &w;
         const AntSim::GridInfo& g = w.Soil.Grid;
         const auto& ants = w.Ants.Ants;
         const auto& bodies = w.Motion.Bodies;
@@ -1675,6 +1731,7 @@ namespace AntVis
 
         // Kotflecken in den Toilettenecken (Paket K): je Stelle mehrere Flecken, mehr Besuche = mehr Flecken
         const auto& spots = w.Hygiene.Spots;
+        if ((int)out.spotFit.size() != spots.Length() * 6) out.spotFit.assign((size_t)spots.Length() * 6, PoseFrame::SpotFit());
         for (int k = 0; k < spots.Length(); k++)
         {
             const float4 sp = spots[k];
@@ -1687,8 +1744,16 @@ namespace AntVis
             {
                 float a = AP_Hash01((uint32_t)k, 0xF0 + q) * 6.283f, r = g.cell * 0.45f * std::sqrt(AP_Hash01((uint32_t)k, 0xF8 + q));
                 float age = m::saturate(AP_Hash01((uint32_t)k, 0x100 + q) * 0.8f + (q == blots - 1 ? 0.0f : 0.2f));
-                AddFeces(out, base + float3(std::cos(a) * r, 0.0f, std::sin(a) * r), float3(0, 1, 0), 0.022f + 0.014f * AP_Hash01((uint32_t)k, 0x108 + q),
-                         (unsigned)(k * 8 + q), age);
+                PoseFrame::SpotFit& sf = out.spotFit[(size_t)(k * 6 + q)];
+                if (sf.key != g.Index(c) || --sf.age <= 0)
+                {
+                    if (!field) field.reset(new AP_CavityField(w));
+                    sf.key = g.Index(c); sf.age = 90 + (k * 7 + q * 13) % 60;
+                    sf.ok = false;
+                    for (int t = 0; t < 4 && !sf.ok; t++) // sonst näher zur Mitte der Zelle
+                        sf.ok = AP_OnFloor(*field, base + float3(std::cos(a) * r, 0.0f, std::sin(a) * r) * (1.0f - 0.3f * (float)t), sf.pos, sf.up);
+                }
+                if (sf.ok) AddFeces(out, sf.pos, sf.up, 0.018f + 0.012f * AP_Hash01((uint32_t)k, 0x108 + q), (unsigned)(k * 8 + q), 0.45f + 0.55f * age); // nie ganz frisch: nass spiegelte der Fleck den Himmel
             }
         }
 
