@@ -27,6 +27,7 @@ def opt(name, default):
 
 LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "neu" = Probe mit zwei Lichtfarben
 BREITE, PROBEN, SZENE = opt("--breite", 1200), opt("--proben", 48), opt("--szene", os.path.join(HERE, "out"))
+EXTRA = opt("--extra", "")               # Python-Dateien (mit Komma), die nach der Deko in dieser Szene laufen, etwa biotop.py
 OUT, WANT = os.path.abspath(args[0]), args[1:] or ["vorne", "schraeg", "oben", "nah"]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -484,6 +485,9 @@ hz.link(hz.tex(os.path.join(ROH, "Texturen", "oak_wood_planks_diff_2k.jpg"), Fal
 hz.b.inputs["Roughness"].default_value = 0.45
 bpy.context.object.data.materials.append(hz.m)
 
+for extra in filter(None, EXTRA.split(",")):
+    exec(compile(open(extra, encoding="utf-8").read(), extra, "exec"))
+
 # ---- Licht wie ae_aufbau.py (Unreal X hinten, Y rechts, Z oben)
 wd = bpy.data.worlds.new("w")
 sc.world = wd
@@ -511,8 +515,9 @@ hoch = Vector((0, 0, S.get("erde", 12.0) - 12.0))        # Licht und Ansichten s
 LAMPE, FENSTER, SONNE, VON = {
     "spiel": (130000, 0.6, (0.9, 0.96, 1.0), (-20, -40, 40)),                 # 4500 K, Fenster von derselben Seite
     "neu": (112000, 1.7, (0.68, 0.84, 1.16), (34, -26, 22)),                 # 5600 K, kühles Fenster streift von rechts
+    "warm": (110000, 4.2, (1.16, 0.98, 0.76), (-30, -20, 34)),                 # Entwurf: Sonne von links vorne, warm
 }[LICHT]
-light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, LAMPE, (1.47, 0.93, 0.52) if LICHT == "spiel" else (1.17, 0.98, 0.80), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
+light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, LAMPE, {"spiel": (1.47, 0.93, 0.52), "neu": (1.17, 0.98, 0.80), "warm": (1.33, 0.95, 0.64)}[LICHT], spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
 light("SUN", Vector(VON) + hoch, Vector((0, 0, 6)) + hoch, FENSTER, SONNE, angle=math.radians(8))
 
 cam = bpy.data.cameras.new("c")
@@ -524,6 +529,10 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "vorne": ((0, -58, 14), (0, 0, 4.5), 50, 0.9),
     "schraeg": ((-19, -25, 30), (0, 0, 12.0), 42, 0.8),
     "oben": ((0, -3, 48), (0, 0.2, 12), 60, 0.66),
+    "ganz": ((-3.0, -40, 21.5), (0.2, 0, 13.6), 62, 0.60),
+    "ueber": ((-9.0, -27, 26), (0.2, 0.2, 12.4), 48, 0.62),
+    "drin": ((-3.6, -5.2, 13.7), (-2.6, 2.0, 13.3), 30, 0.62),
+    "fels": ((-5.2, -3.2, 14.6), (-4.6, 2.2, 13.4), 38, 0.66),
     "nah": ((-7.5, -7.0, 17.0), (-4.2, 1.4, 12.6), 40, 0.7),
     "nah2": ((3.0, -8.5, 16.5), (5.6, 0.8, 12.3), 38, 0.7),
     "teller": ((-4.6, -5.4, 14.3), (-5.95, -2.1, 12.4), 45, 0.65),
@@ -549,6 +558,8 @@ sc.cycles.transparent_max_bounces = 24
 sc.cycles.max_bounces = 6
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
+SCHARF = {"drin": (9.5, 5.0), "fels": (4.6, 11.0)}         # Schärfe-Abstand, Blende
+sc.view_settings.exposure = 0.35 if LICHT == "warm" else 0.0
 sc.render.image_settings.file_format = "JPEG"
 sc.render.image_settings.quality = 92
 sc.render.use_persistent_data = True
@@ -558,6 +569,9 @@ for v in WANT:
     co.location = loc
     co.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
     cam.lens = f
+    cam.dof.use_dof = v in SCHARF
+    if v in SCHARF:
+        cam.dof.focus_distance, cam.dof.aperture_fstop = SCHARF[v][0], SCHARF[v][1] * 0.1      # Maß 1 = 1 cm statt 1 m
     sc.render.resolution_x, sc.render.resolution_y = BREITE, int(BREITE * asp)
     sc.render.filepath = OUT + "_" + v + ".jpg"
     bpy.ops.render.render(write_still=True)
