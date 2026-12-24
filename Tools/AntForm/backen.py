@@ -235,18 +235,26 @@ def main(ordner):
             q["c"] = q["c"].copy(); q["c"][:, 0] = np.clip((q["c"][:, 3] - .28) / .72, 0, 1); q["c"][:, 3] = 1
             if film == "Schenkel":                  # der Ansatz an der Hüfte ist dunkel wie sie, nur das Knie ist hell
                 q["c"][:, 0] *= np.clip((q["v"][:, 2] - .5) / 2.0, .12, 1)
+            if film == "Fuss":                      # Krallen etwas zierlicher, aus der Ferne sähen sie sonst wie Haken aus
+                q["v"] = q["v"].astype(np.float64); t = np.clip(q["v"][:, 2] - 12.2, 0, 1)
+                q["v"][:, 0] *= 1 - .28 * t; q["v"][:, 2] -= .3 * t * (q["v"][:, 2] - 12.2)
             if film == "Geissel":
                 q["c"][:, 0] = q["c"][:, 0].mean() + (q["c"][:, 0] - q["c"][:, 0].mean()) * .25     # Glieder gehen auch farblich ineinander über
         elif film == "Kiefer":
             q["c"] = np.tile([.42, 0, 0, 1], (len(q["v"]), 1)) - np.clip(q["v"][:, 2:] - .55, 0, 1) * [.7, 0, 0, 0]   # rotbraun, Zähne dunkler
+            q["h"] = q["h"].astype(np.float64)      # einzelne überlange Borsten kürzen, im Spiel stehen nur wenige und sie fallen auf
+            lang_h = np.linalg.norm(q["h"][:, 4] - q["h"][:, 0], axis=1)
+            q["h"] = q["h"][:, :1] + (q["h"] - q["h"][:, :1]) * np.minimum(1, .19 / np.maximum(lang_h, 1e-6))[:, None, None]
             # feine Riefen kann das grobe Netz nicht zeigen, ihre Normalen sähen nur zerknittert aus: über die Nachbarschaft mitteln
             fein = q["n"].astype(np.float64); _, nb = cKDTree(q["v"]).query(q["v"], k=60)
             q["n"] = norm((fein[nb] * ((fein[nb] * fein[:, None]).sum(-1, keepdims=True) > .4)).sum(1))
-        if film.startswith("Kopf"):                 # Waben der Augen (Abstand .0017) macht das Material; im groben Netz gäben sie nur Dellen
+        if film.startswith("Kopf"):
+            q["c"] = q["c"].copy(); q["c"][:, 0] = 0  # Rot heißt in nah.py Kopfschild, im Spiel wäre es Gelenkhaut
+            # Waben der Augen (Abstand .001 bis .0017) macht das Material; im groben Netz gäben sie nur Dellen
             m = np.flatnonzero(q["c"][:, 1] > .5)
             if len(m) > 20000:
                 q["v"], q["n"] = q["v"].copy(), q["n"].copy()
-                _, nb = cKDTree(q["v"][m]).query(q["v"][m], k=90)
+                _, nb = cKDTree(q["v"][m]).query(q["v"][m], k=150)
                 q["v"][m], q["n"][m] = q["v"][m][nb].mean(1), norm(q["n"][m][nb].mean(1))
         if film == "KopfA" and np.ptp(q["v"][q["c"][:, 1] > .5][:, 2]) < .025:   # altes, kleines Auge: füllt den Augenrand
             q["v"] = q["v"].copy()
