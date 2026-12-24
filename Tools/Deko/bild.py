@@ -357,7 +357,7 @@ def polster_mat():
     m.link(m.n("ShaderNodeNewGeometry").outputs["Position"], nz.inputs[0])
     nz.inputs[2].default_value, nz.inputs[3].default_value = 0.7, 1.5
     cl = m.n("ShaderNodeClamp")
-    m.link(m.math("ADD", m.math("ADD", m.math("MULTIPLY", zufall, 0.35), m.math("MULTIPLY", sp.outputs[1], 0.3)), m.math("MULTIPLY", m.math("SUBTRACT", nz.outputs[0], 0.4), 1.6)), cl.inputs[0])
+    m.link(m.math("ADD", m.math("ADD", m.math("MULTIPLY", zufall, 0.25), m.math("MULTIPLY", sp.outputs[1], 0.65)), m.math("MULTIPLY", m.math("SUBTRACT", nz.outputs[0], 0.5), 1.6)), cl.inputs[0])
     c = m.mix("MIX", cl.outputs[0], satt, hell)
     c = m.mix("MIX", m.math("MULTIPLY", m.math("POWER", uv.outputs[1], 2.0), 0.55), c, spitze)
     c = m.mix("MIX", sp.outputs[2], c, braun)
@@ -365,7 +365,7 @@ def polster_mat():
     rp = m.n("ShaderNodeClamp")
     m.link(rippe, rp.inputs[0])
     c = m.mix("MULTIPLY", 1.0, c, m.math("ADD", m.math("MULTIPLY", rp.outputs[0], 0.25), 1.0))
-    c = m.mix("MULTIPLY", 1.0, c, m.math("ADD", m.math("MULTIPLY", sp.outputs[0], 0.75), 0.25))
+    c = m.mix("MULTIPLY", 1.0, c, m.math("ADD", m.math("MULTIPLY", sp.outputs[0], 0.9), 0.1))
     m.link(c, m.b.inputs["Base Color"])
     m.b.inputs["Roughness"].default_value = 0.55
     m.b.inputs["Specular IOR Level"].default_value = 0.3
@@ -381,12 +381,15 @@ def polster_mat():
 def pressed(me, mw):
     """Blätter, die ins Glas ragen, legen sich an die Scheibe (im Spiel macht das der Eckenversatz in M_Deko_*)."""
     c = np.c_[coords(me), np.ones(len(me.vertices))] @ np.array(mw).T
-    q, lim = c[:, :2].copy(), np.array([S["size"][0] / 2, S["size"][2] / 2]) - 0.03
+    q, lim = c[:, :2].copy(), np.array([S["size"][0] / 2, S["size"][2] / 2]) - 0.02
+
+    def rand(e):          # wie GLAS_HLSL
+        return np.where(e < 0.1, 0.1 * np.exp((np.maximum(e, -0.8) - 0.1) / 0.1), e)
     if S.get("rund"):
-        l = np.linalg.norm(q, axis=1)
-        q *= np.minimum(1.0, (S["rund"] - 0.03) / np.maximum(l, 1e-6))[:, None]
+        l = np.maximum(np.linalg.norm(q, axis=1), 1e-3)
+        q *= ((S["rund"] - 0.02 - rand(S["rund"] - 0.02 - l)) / l)[:, None]
     else:
-        q = q.clip(-lim, lim)
+        q = lim - rand(lim - (rand(q + lim) - lim))
     if np.abs(q - c[:, :2]).max() < 1e-5:
         return me, mw
     c[:, :2] = q

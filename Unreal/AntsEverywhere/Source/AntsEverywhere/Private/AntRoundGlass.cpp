@@ -139,6 +139,37 @@ void FAntRoundGlass::Build(UProceduralMeshComponent* Wall, UProceduralMeshCompon
 	Mat.Commit(Base, 1, PadMat);
 }
 
+void FAntRoundGlass::BuildPane(UProceduralMeshComponent* Mesh, const FVector& Low, const FVector& High, float HoleX, float HoleZ, float HoleHalf, UMaterialInterface* Mat)
+{
+	FLathe L; // hier nur als Sammler für Ecken und Dreiecke
+	const auto Face = [&L](const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Normal) {
+		const int32 First = L.V.Num();
+		for (const FVector& P : {A, B, C, D})
+		{
+			L.V.Add(P);
+			L.N.Add(Normal);
+			L.Uv.Add(FVector2D(P.X, P.Z));
+		}
+		L.Quad(First);
+	};
+	// Beide Seiten als Gitter 3 x 3 ohne die Mitte. Die Öffnung selbst bleibt ohne Rand, der Ring verdeckt ihn.
+	const float X[4] = {(float)Low.X, HoleX - HoleHalf, HoleX + HoleHalf, (float)High.X};
+	const float Z[4] = {(float)Low.Z, HoleZ - HoleHalf, HoleZ + HoleHalf, (float)High.Z};
+	for (int32 Side = -1; Side <= 1; Side += 2)
+	{
+		const float Y = (float)(Side < 0 ? Low.Y : High.Y);
+		for (int32 i = 0; i < 3; i++)
+		for (int32 k = 0; k < 3; k++)
+		{
+			if (i == 1 && k == 1) continue;
+			Face(FVector(X[i], Y, Z[k]), FVector(X[i + 1], Y, Z[k]), FVector(X[i], Y, Z[k + 1]), FVector(X[i + 1], Y, Z[k + 1]), FVector(0.f, Side, 0.f));
+		}
+	}
+	// Oberkante. Vorn, hinten und unten stößt die Scheibe an Glas, dort sieht man keine Fläche.
+	Face(FVector(Low.X, Low.Y, High.Z), FVector(High.X, Low.Y, High.Z), FVector(Low.X, High.Y, High.Z), FVector(High.X, High.Y, High.Z), FVector(0.f, 0.f, 1.f));
+	L.Commit(Mesh, 0, Mat);
+}
+
 void FAntRoundGlass::BuildRing(UProceduralMeshComponent* Mesh, const FVector& At, float Width, float Inner, float Outer, UMaterialInterface* Mat)
 {
 	const auto Whole = [](float) { return false; };
