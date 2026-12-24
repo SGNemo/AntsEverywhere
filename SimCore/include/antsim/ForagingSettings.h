@@ -64,11 +64,11 @@ namespace AntSim
         float kindLoyal = 3.0f;         // so viel stärker zieht sie die Futterart ihrer gemerkten Stelle (Annahme)
         float proteinStock = 0.05f;     // so viel Eiweiß (mg) je Nestgenossin im Kropf, und niemand nimmt mehr ab: kein Reiz (Annahme)
         float proteinMemory = 1800.0f;  // so lange (s) hält, was sie über den Eiweißbedarf gehört hat (Annahme). Mit 300 s kam der Hunger der Larven aus einem tiefen Nest nicht bei den Sammlerinnen an
+        float vainHunt = 0.5f;          // so viel der Jagdlust bleibt nach jeder vergeblichen Jagd (Ravary 2007: Erfolglose gehen immer seltener; Zahl ist Annahme)
         float proteinRefuse = 0.5f;     // so viele Kundschafterinnen lassen Eiweiß liegen, solange kein Bedarf herrscht (Zahl ist Annahme)
         // --- Hinausgehen
         float startRate = 0.004f;       // je s bei vollem Reiz: Kundschaften oder Sammeln beginnen
         float goAgain = 0.6f;          // erst wieder hinaus, wenn der Kropf unter diesen Anteil des Wunschvolumens geleert ist (Annahme)
-        float cropHold = 3.1f;         // so stark hält ein voller Kropf sie im Nest (Greenwald 2018); 0 = gar nicht
         float knownSated = 0.1f;       // so viel vom Reiz bleibt im satten Nest, wenn sie eine Futterstelle kennt (Greenwald 2018: dort rund 1/5 der Gänge)
         float knownRate = 0.02f;        // je s bei vollem Reiz: zur eigenen Futterstelle zurück
         float noviceTrips = 3.0f;       // bis zu so vielen Sammelgängen gehört sie zum Innendienst (wie food.insideTrips)
