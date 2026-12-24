@@ -214,6 +214,25 @@ namespace AntSim
         float radius = 0;    // größte Ausdehnung um die Mitte (Zellen)
         float2 slope;        // Zweige liegen am Hang an: Höhe (Zellen) je Zelle in x und z
     };
+    /// Ein Punkt der Bachmitte, vom Wasserfall zum Tümpel (Zellen).
+    struct StreamPoint
+    {
+        float3 pos;          // y = Wasserspiegel
+        float half = 0;      // halbe Breite
+        float depth = 0;     // Tiefe in der Mitte
+        float way = 0;       // Weg vom Wasserfall
+    };
+
+    /// Eine Ameise im Bach (oder gerade wieder an Land).
+    struct Swimmer
+    {
+        int ant = 0;
+        float2 pos;          // Zellen (x, z)
+        float time = 0;      // s im Wasser, danach s an Land
+        float rest = 0;      // so lange putzt sie sich an Land
+        byte ashore = 0;
+    };
+
     struct DecoShape
     {
         static constexpr int StonePlate = 0, StoneGrey = 1, StoneBrown = 2;
@@ -246,7 +265,9 @@ namespace AntSim
         static constexpr int BeetleAttacked = 18;  // ... davon von Ameisen gebissen
         static constexpr int BeetleAte = 19;       // Läuse, die Marienkäfer gefressen haben
         static constexpr int BeetleContact = 20;   // s, in denen einer gebissen oder bespritzt wurde
-        static constexpr int Count = 21;
+        static constexpr int Swims = 21;           // Ameisen, die in den Bach gerutscht sind
+        static constexpr int SwamAshore = 22;      // ... davon wieder an Land
+        static constexpr int Count = 23;
     };
 
     class ANTSIM_API Habitat
@@ -274,6 +295,16 @@ namespace AntSim
         int DecoVersion = 0;                  // [nicht speichern] zählt bei jedem Aufbau hoch
         /// Je Spalte (x + sizeX·z): 0 = begehbar, sonst Höhe der Flüssigkeit (erste freie Zelle darüber).
         NativeArray<int> Liquid;
+        std::vector<StreamPoint> Stream;      // Bachlauf (streamOn), leer = Wasserschale
+        NativeArray<float> StreamEdge;        // je Spalte: Zellen bis zum Wasser, negativ = im Wasser (nur mit Bach)
+        std::vector<Swimmer> Swimmers;
+        bool HasStream() const { return !Stream.empty() && StreamEdge.IsCreated(); }
+        /// Lässt Ameise i ins Wasser neben ihr fallen (Prüfung und Zufall). false = keines da.
+        bool Swim(SimWorld& w, int i);
+        /// Nächste Stelle der Bachmitte: Nummer in Stream, Abstand (Zellen) und Fließrichtung (x, z).
+        int StreamNear(float x, float z, float& dist, float2& along) const;
+        /// Nach dem Laden: alte Spielstände haben noch die Wasserschale.
+        void AfterLoad();
         /// Bodentemperatur je Wärmezelle (hx + hs.x · (hy + hs.y · hz)).
         NativeArray<float> Heat;
         int3 HeatSize;
@@ -391,6 +422,15 @@ namespace AntSim
         void Place(SoilSystem* soil, int kind, float fx, float fz);
         void BuildDish(SoilSystem* soil, int kind, float inner, int depth);
         void BuildPlate(SoilSystem* soil);
+        // Bach (HabitatStream.cpp)
+        static const DecoField* StreamRock();
+        bool StreamFits() const;
+        void BuildStream(SoilSystem* soil);
+        void SwimAnts(SimWorld& w, float dt);
+        void WipeStream(SoilSystem* soil);
+        float3 streamAt;                      // [nicht speichern] Platz der Felsstufe, nur beim Aufbau
+        std::vector<byte> streamRock;         // [nicht speichern] Spalten der Felsstufe, nur beim Aufbau
+        Random swimRng;                       // eigene Zufallszahlen: ohne Bach ändert sich nichts
         void BuildPlant(SoilSystem* soil);
         void BuildDeco(SoilSystem* soil);
         int Level(SoilSystem* soil, float3 pos, float radius);

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Entwurf: Bach mit kleinem Wasserfall im Terrarium, Vorschaubild ohne Unreal (Blender Cycles).
   python3 bach.py boden                 nur das Bett in out/bach schreiben (für bach_extra.py)
+  python3 bach.py stufe                 nur Felsstufe und Wasserfilm nach out/bach/stufe.npz (für bach_backen.py)
   python3 bach.py AUSGABE [bach|fall|ufer|ganz ...] [--breite 1600] [--proben 64] [--ameisen 1]
 Vorher wie bei bild.py: quellen_laden.py, backen.py, build/dekoszene out. Die Simulation bleibt unverändert: Bett und Felsstufe
 werden nur in die fertige Sandoberfläche gedrückt. Achsen hier wie in Blender: x rechts, y nach hinten, z oben, cm von der Mitte."""
@@ -265,6 +266,8 @@ for name, ort, gr, dr in STUFE:
     ff += [tuple(basis + i for i in p) for p in t]
     basis += len(c)
     o["von"] = basis - len(c)
+    if len([1 for x in sc.objects if "von" in x.keys()]) == 8:
+        STUFE_ENDE = (basis, len(ff))                                          # bis hier die Felsstufe, danach einzelne Ufersteine
 fv = np.concatenate(fv)
 FB = BVHTree.FromPolygons(fv.tolist(), ff)
 
@@ -353,10 +356,17 @@ def wasser_mat(name, unruhe):
 
 wmat = wasser_mat("wasser", .25)
 v, f = matte(vorn, hint, da)
+# Felsstufe und Wasserfilm fürs Spiel (bach_backen.py), Nullpunkt = Spalte (175, 104) auf dem Wasserspiegel des Beckens
+_n0 = np.array([7.55, 4.45, bodenlinie])
+np.savez(os.path.join(NEU, "stufe.npz"), fv=fv[:STUFE_ENDE[0]] - _n0, ff=np.array(sum(([(p[0], p[k], p[k + 1]) for k in range(1, len(p) - 1)] for p in ff[:STUFE_ENDE[1]]), [])),
+         wv=v - _n0, wf=f, lauf=LAUF)
 neu("wasserfall", v, f, wmat)
 unten = vorn[da & (vorn[..., 2] < bodenlinie + .05)]
 EIN = unten.mean(0) if len(unten) else np.array([7.5, 3.1, bodenlinie])
 print("Wasserfall trifft bei", EIN.round(2), "Fallhöhe", round(vorn[da][:, 2].max() - bodenlinie, 2))
+
+if ZIEL.endswith("stufe"):
+    sys.exit()
 
 # ---- Bach: Höhenfeld mit Kringeln unter dem Fall und Strömungswellen
 st = .02

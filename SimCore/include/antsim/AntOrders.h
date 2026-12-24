@@ -34,6 +34,7 @@ namespace AntSim
         static constexpr byte BroodDeep = 18; // trägt ein Stück Brut tiefer in die Kammer, weil es nach Pilz riecht (item = Brut)
         static constexpr byte Linger = 19;   // Sammlerin bleibt noch draußen, weil es im Nest nach Pilz riecht
         static constexpr byte Fetch = 20;    // riecht eine Leiche und geht hin (item = Leiche)
+        static constexpr byte Swim = 21;     // im Bach: stage 0 treibt und rudert, 1 ist an Land und putzt sich (Habitat)
         static constexpr byte Beetle = 16;    // Marienkäfer an den Läusen: stage 0 hingehen und betasten, 1 beißen, 2 Säure spritzen
         static constexpr byte QueenCare = 17; // Königin ohne pflegende Arbeiterinnen: sammelt und putzt ihre Brut selbst (item = Brut)
         static constexpr byte Settle = 14;    // zieht durch den Schlauch ins Zweignest (Connect.cpp)
