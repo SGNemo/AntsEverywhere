@@ -48,15 +48,15 @@ def kopf():
         d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00045 * g(ax, .0016)) + oben * .00034 * g(cl, .0011) * step(rand + .003, rand - .002, ax)
         # Stirnleisten und Fühlergruben, dicht beieinander wie bei Lasius
         d = d - oben * .0008 * g(ax - .0125 - .10 * (.020 - z) + .0012, .0026) * step(.003, .010, z) * step(.0230, .0175, z)
-        d = d + oben * .0030 * g(np.sqrt((ax - .0165) ** 2 + ((z - .0165) / 1.15) ** 2), .0032)
+        d = d + oben * .0027 * g(np.sqrt((ax - .0165) ** 2 + ((z - .0165) / 1.15) ** 2), .0040)
         d = d + oben * .00012 * g(ax, .0006) * step(-.010, .002, z) * step(.018, .012, z)
         # Wangen, Kiefergelenk
         d = smin(d, ell(np.stack([ax, y, z], -1), (.0215, -.001, .0345), (.0085, .0095, .0080)), .007)
         d = d + step(0, -.008, y) * .0010 * g(ax, .0010) * step(.02, .0, z) + step(0, -.006, y) * .0030 * g(ax, .010) * g(z - .030, .010)
         q = (np.stack([ax, y, z], -1) - AUGE_M) @ auge_dreh(1); au = np.sqrt(((q / AUGE_R)[..., 1:] ** 2).sum(-1))
-        d = smin(d, ell(np.stack([ax, y, z], -1), (0, -.0045, .0480), (.0190, .0055, .0140)), .004)          # Mundteile hinter den Kiefern: kein Loch, durch das man den Wald sieht
+        d = smin(d, ell(np.stack([ax, y, z], -1), (0, -.0055, .0470), (.0175, .0050, .0125)), .004)          # Mundteile hinter den Kiefern: kein Loch, durch das man den Wald sieht
         return d + .00008 * g(au - 1.03, .05) * step(.022, .030, ax)
-    s.feld((-.050, -.030, -.050), (.050, .034, .052), .00062, f)
+    s.feld((-.050, -.030, -.050), (.050, .034, .0625), .00062, f)          # Kasten bis hinter die Mundteile, sonst schneidet er sie als eckiges Plättchen ab
     for sd in (-1, 1):
         mi = AUGE_M * [sd, 1, 1]; s.feld(mi - .0185, mi + .0185, .00021, lambda P: waben(P, mi, sd), AUGE)
     t = np.linspace(0, 1, 28)
@@ -95,13 +95,13 @@ def kiefer():
         x, y, z = P[..., 0], P[..., 1], P[..., 2]
         aussen = .19 - .075 * step(.05, .40, z) - .74 * np.clip(z - .34, 0, 1) ** 1.9
         k = (z - .42) / .095; phase = np.abs((k % 1) - .5) * 2                    # Zahnspitzen
-        zahn = (.150 + .07 * step(.80, .98, z)) * phase ** 1.1 * (.72 + .28 * np.sin(np.floor(k) * 2.4 + 1)) * step(.38, .44, z)
+        zahn = (.150 + .07 * step(.80, .98, z)) * phase ** 1.1 * (.72 + .28 * np.sin(np.floor(k) * 2.4 + 1)) * step(.38, .44, z) * (1 - step(.85, .93, z))          # vorn ein durchgehender Spitzenzahn, sonst löst sich seine Spitze als Klümpchen ab
         innen = -.09 - .47 * step(.16, .46, z) + .24 * step(.50, 1.05, z); glatt = innen; innen = innen + zahn          # Dicke aus der glatten Kante, sonst laufen die Zähne als Wellen über den ganzen Kiefer
         d = np.maximum(np.maximum(x - aussen, innen - x), np.maximum(-z - .05, z - 1.05))
         mi, ha = (aussen + glatt) / 2, np.maximum((aussen - glatt) / 2, .03)
         wo = np.sqrt(np.clip(1 - ((x - mi) / (ha * 1.12)) ** 2, .03, 1))
         dick = (.165 - .070 * step(.1, .95, z)) * wo
-        rief = .0030 * np.sin((x * .80 + z * .35) * 88 + 2.2 * np.sin(z * 7) + 1.6 * np.sin(x * 23 + z * 17)) * (.5 + .5 * np.sin(x * 31 - z * 13 + 1)) * step(.10, .25, z)
+        rief = .0018 * np.sin((x * .80 + z * .35) * 88 + 2.2 * np.sin(z * 7) + 1.6 * np.sin(x * 23 + z * 17)) * (.5 + .5 * np.sin(x * 31 - z * 13 + 1)) * step(.10, .25, z)
         return smax(d, np.abs(y + .12 * (z - .3) ** 2) - dick + rief * step(-.02, .03, y), .016)
     s.feld((-.68, -.3, -.1), (.35, .3, 1.12), .0065, f, lambda v, n: np.stack([0 * v[:, 0], 0 * v[:, 0], 0 * v[:, 0], 1 - .0 * v[:, 0]], 1))
     s.fertig()
