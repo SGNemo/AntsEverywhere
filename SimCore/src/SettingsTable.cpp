@@ -141,6 +141,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.chamberHeight") { ants.chamberHeight = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.shaftBook") { ants.shaftBook = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.shaftHold") { ants.shaftHold = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.branchHold") { ants.branchHold = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.roomCrew") { ants.roomCrew = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberStart") { ants.chamberStart = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberSide") { ants.chamberSide = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberSpacing") { ants.chamberSpacing = (float)std::atof(v.c_str()); return true; }
@@ -840,6 +842,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "chamberHeight") { ants.chamberHeight = (float)std::atof(v.c_str()); return true; }
     if (k == "shaftBook") { ants.shaftBook = (float)std::atof(v.c_str()); return true; }
     if (k == "shaftHold") { ants.shaftHold = (float)std::atof(v.c_str()); return true; }
+    if (k == "branchHold") { ants.branchHold = (float)std::atof(v.c_str()); return true; }
+    if (k == "roomCrew") { ants.roomCrew = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberStart") { ants.chamberStart = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberSide") { ants.chamberSide = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberSpacing") { ants.chamberSpacing = (float)std::atof(v.c_str()); return true; }
@@ -1539,6 +1543,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.chamberHeight") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberHeight); out = b; return true; }
     if (k == "ants.shaftBook") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftBook); out = b; return true; }
     if (k == "ants.shaftHold") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftHold); out = b; return true; }
+    if (k == "ants.branchHold") { std::snprintf(b, sizeof b, "%g", (double)ants.branchHold); out = b; return true; }
+    if (k == "ants.roomCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.roomCrew); out = b; return true; }
     if (k == "ants.chamberStart") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberStart); out = b; return true; }
     if (k == "ants.chamberSide") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSide); out = b; return true; }
     if (k == "ants.chamberSpacing") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSpacing); out = b; return true; }
@@ -2238,6 +2244,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "chamberHeight") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberHeight); out = b; return true; }
     if (k == "shaftBook") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftBook); out = b; return true; }
     if (k == "shaftHold") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftHold); out = b; return true; }
+    if (k == "branchHold") { std::snprintf(b, sizeof b, "%g", (double)ants.branchHold); out = b; return true; }
+    if (k == "roomCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.roomCrew); out = b; return true; }
     if (k == "chamberStart") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberStart); out = b; return true; }
     if (k == "chamberSide") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSide); out = b; return true; }
     if (k == "chamberSpacing") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberSpacing); out = b; return true; }
@@ -2937,6 +2945,8 @@ std::vector<std::string> SettingNames()
         "ants.chamberHeight",
         "ants.shaftBook",
         "ants.shaftHold",
+        "ants.branchHold",
+        "ants.roomCrew",
         "ants.chamberStart",
         "ants.chamberSide",
         "ants.chamberSpacing",
@@ -3644,6 +3654,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "chamberHeight = " "%g" "\n", (double)ants.chamberHeight); r += b;
     std::snprintf(b, sizeof b, "shaftBook = " "%g" "\n", (double)ants.shaftBook); r += b;
     std::snprintf(b, sizeof b, "shaftHold = " "%g" "\n", (double)ants.shaftHold); r += b;
+    std::snprintf(b, sizeof b, "branchHold = " "%g" "\n", (double)ants.branchHold); r += b;
+    std::snprintf(b, sizeof b, "roomCrew = " "%g" "\n", (double)ants.roomCrew); r += b;
     std::snprintf(b, sizeof b, "chamberStart = " "%g" "\n", (double)ants.chamberStart); r += b;
     std::snprintf(b, sizeof b, "chamberSide = " "%g" "\n", (double)ants.chamberSide); r += b;
     std::snprintf(b, sizeof b, "chamberSpacing = " "%g" "\n", (double)ants.chamberSpacing); r += b;

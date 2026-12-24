@@ -136,6 +136,7 @@ namespace AntSim
         /// Lebensdauer des Bauduftes in s bei der Luft am Eingang.
         float BuildLife() const;
         /// 0..1: Wie viel Tiefe fehlt dem Nest noch? (erst tief, dann breit)
+        float RoomWork() const; // 0..1: wie viel Arbeit angefangene Kammern bieten
         float Deepen = 1.0f;
 
         // (in C# privat)

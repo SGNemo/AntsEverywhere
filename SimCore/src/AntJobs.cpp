@@ -1039,6 +1039,8 @@ namespace AntSim
             if ((float)maxDepth < 2.5f * p.chamberLow && initialHeight[grid.Column(n)] - n.y < math::min(p.chamberLow, (float)maxDepth - 10.0f) && distBrood[ci] > 12) prob *= p.shaftHold;
             // Schacht tief genug für jetzt: Am tiefsten Ende geht es kaum weiter, erst sind die Kammern dran
             if (p.shaftHold < 1.0f && deepen <= 0.0f && initialHeight[grid.Column(n)] - n.y >= maxDepth - 8) prob *= p.shaftHold;
+            // Angefangene Kammern: Wer graben will, baut sie erst fertig, statt anderswo neue Gänge zu beginnen
+            else prob *= math::lerp(1.0f, p.branchHold, roomWork * (1.0f - chamberWait));
             if (dy < 0 && n.y < p.bottomMargin) prob *= 0.05f; // nicht bis auf den Glasboden
             if (t == CellType::Loose) prob *= 1.5f;
             // Nicht in einen anderen Gang durchbrechen: Liegt kurz dahinter schon Hohlraum, wird selten weitergegraben
@@ -1422,7 +1424,8 @@ namespace AntSim
                     while (got < want && soil.TakeLoad(it.target, m)) { mSum += m; got++; }
                     // Im Zeitraffer steht eine Handlung für viele Ladungen: beim Ausbau einer Kammer schält sie auch die Zellen daneben ab.
                     // Im Gang nicht, dort würde er zu weit. Nur am tiefsten Ende nimmt sie die Zelle darunter mit, solange das Nest zu flach ist.
-                    for (int f = 0, cells = 1; chamberCell && got == 4 && book >= 2.0f && soil.IsAir(dugCell) && f < 6 && cells < p.chamberBook; f++)
+                    const bool emptied = got == 4; // die ganze Zelle ist weg
+                    for (int f = 0, cells = 1; chamberCell && emptied && book >= 2.0f && soil.IsAir(dugCell) && f < 6 && cells < p.chamberBook; f++)
                     {
                         const int3 q = dugCell + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : f == 3 ? int3(0, 0, -1) : f == 4 ? int3(0, -1, 0) : int3(0, 1, 0));
                         if (!grid.InBounds(q) || soil.cells[grid.Index(q)] != CellType::Soil || exitMark[grid.Index(q)] != 0 || !InAnyChamber(q)) continue;
@@ -1430,7 +1433,7 @@ namespace AntSim
                         while (n < 4 && soil.TakeLoad(grid.Index(q), m)) { mSum += m; got++; n++; }
                         if (n > 0) cells++;
                     }
-                    if (!chamberCell && got == 4 && book >= 2.0f && deepen > 0.0f && soil.IsAir(dugCell) && a.rng.NextFloat() < p.shaftBook &&
+                    if (!chamberCell && emptied && book >= 2.0f && deepen > 0.0f && soil.IsAir(dugCell) && a.rng.NextFloat() < p.shaftBook &&
                         initialHeight[grid.Column(dugCell)] - dugCell.y >= stats[AntStat::MaxDepth] - 3 && (float)dugCell.y > p.bottomMargin)
                     {
                         const int q = grid.Index(dugCell + int3(0, -1, 0));
