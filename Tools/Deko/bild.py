@@ -25,8 +25,10 @@ def opt(name, default):
     return default
 
 
-LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "neu" = Probe mit zwei Lichtfarben
+LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "vorher" = kühles Fenster bis VERSION 66
 BREITE, PROBEN, SZENE = opt("--breite", 1200), opt("--proben", 48), opt("--szene", os.path.join(HERE, "out"))
+FILM, HELL = opt("--film", 0), opt("--hell", 0.0)      # Bilder einer Schleife mit Luftzug; Belichtung in Blenden
+EXTRA = opt("--extra", "")               # Python-Dateien (mit Komma), die nach der Deko in dieser Szene laufen, etwa biotop.py
 OUT, WANT = os.path.abspath(args[0]), args[1:] or ["vorne", "schraeg", "oben", "nah"]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -357,7 +359,7 @@ def polster_mat():
     m.link(m.n("ShaderNodeNewGeometry").outputs["Position"], nz.inputs[0])
     nz.inputs[2].default_value, nz.inputs[3].default_value = 0.7, 1.5
     cl = m.n("ShaderNodeClamp")
-    m.link(m.math("ADD", m.math("ADD", m.math("MULTIPLY", zufall, 0.35), m.math("MULTIPLY", sp.outputs[1], 0.3)), m.math("MULTIPLY", m.math("SUBTRACT", nz.outputs[0], 0.4), 1.6)), cl.inputs[0])
+    m.link(m.math("ADD", m.math("ADD", m.math("MULTIPLY", zufall, 0.25), m.math("MULTIPLY", sp.outputs[1], 0.65)), m.math("MULTIPLY", m.math("SUBTRACT", nz.outputs[0], 0.5), 1.6)), cl.inputs[0])
     c = m.mix("MIX", cl.outputs[0], satt, hell)
     c = m.mix("MIX", m.math("MULTIPLY", m.math("POWER", uv.outputs[1], 2.0), 0.55), c, spitze)
     c = m.mix("MIX", sp.outputs[2], c, braun)
@@ -365,7 +367,7 @@ def polster_mat():
     rp = m.n("ShaderNodeClamp")
     m.link(rippe, rp.inputs[0])
     c = m.mix("MULTIPLY", 1.0, c, m.math("ADD", m.math("MULTIPLY", rp.outputs[0], 0.25), 1.0))
-    c = m.mix("MULTIPLY", 1.0, c, m.math("ADD", m.math("MULTIPLY", sp.outputs[0], 0.75), 0.25))
+    c = m.mix("MULTIPLY", 1.0, c, m.math("ADD", m.math("MULTIPLY", sp.outputs[0], 0.9), 0.1))
     m.link(c, m.b.inputs["Base Color"])
     m.b.inputs["Roughness"].default_value = 0.55
     m.b.inputs["Specular IOR Level"].default_value = 0.3
@@ -381,12 +383,15 @@ def polster_mat():
 def pressed(me, mw):
     """Blätter, die ins Glas ragen, legen sich an die Scheibe (im Spiel macht das der Eckenversatz in M_Deko_*)."""
     c = np.c_[coords(me), np.ones(len(me.vertices))] @ np.array(mw).T
-    q, lim = c[:, :2].copy(), np.array([S["size"][0] / 2, S["size"][2] / 2]) - 0.03
+    q, lim = c[:, :2].copy(), np.array([S["size"][0] / 2, S["size"][2] / 2]) - 0.02
+
+    def rand(e):          # wie GLAS_HLSL
+        return np.where(e < 0.1, 0.1 * np.exp((np.maximum(e, -0.8) - 0.1) / 0.1), e)
     if S.get("rund"):
-        l = np.linalg.norm(q, axis=1)
-        q *= np.minimum(1.0, (S["rund"] - 0.03) / np.maximum(l, 1e-6))[:, None]
+        l = np.maximum(np.linalg.norm(q, axis=1), 1e-3)
+        q *= ((S["rund"] - 0.02 - rand(S["rund"] - 0.02 - l)) / l)[:, None]
     else:
-        q = q.clip(-lim, lim)
+        q = lim - rand(lim - (rand(q + lim) - lim))
     if np.abs(q - c[:, :2]).max() < 1e-5:
         return me, mw
     c[:, :2] = q
@@ -481,6 +486,9 @@ hz.link(hz.tex(os.path.join(ROH, "Texturen", "oak_wood_planks_diff_2k.jpg"), Fal
 hz.b.inputs["Roughness"].default_value = 0.45
 bpy.context.object.data.materials.append(hz.m)
 
+for extra in filter(None, EXTRA.split(",")):
+    exec(compile(open(extra, encoding="utf-8").read(), extra, "exec"))
+
 # ---- Licht wie ae_aufbau.py (Unreal X hinten, Y rechts, Z oben)
 wd = bpy.data.worlds.new("w")
 sc.world = wd
@@ -505,12 +513,23 @@ def light(typ, loc, target, energy, col, **kw):
 
 hoch = Vector((0, 0, S.get("erde", 12.0) - 12.0))        # Licht und Ansichten sind für 12 cm Erde notiert
 # Lichtfarben sind lineare Werte schwarzer Körper gegenüber Weiß 6500 K, auf gleiche Helligkeit gebracht
-LAMPE, FENSTER, SONNE, VON = {
-    "spiel": (130000, 0.6, (0.9, 0.96, 1.0), (-20, -40, 40)),                 # 4500 K, Fenster von derselben Seite
-    "neu": (112000, 1.7, (0.68, 0.84, 1.16), (34, -26, 22)),                 # 5600 K, kühles Fenster streift von rechts
+LAMPE, LAMPE_F, FENSTER, SONNE, VON, WEICH, ZIMMER, WAND, TON = {
+    # 4900 K, warme Sonne von rechts vorn, helleres Zimmer (VERSION 67)
+    "spiel": (90000, (1.35, 0.95, 0.63), 4.8, (1.0, 0.76, 0.515), (27, -36, 40), 2.5, 1.2, 0.8, (1.10, 1.0, 0.86)),
+    # 5600 K, kühles Fenster streift flach von rechts (VERSION 56 bis 66)
+    "vorher": (112000, (1.17, 0.98, 0.80), 1.7, (0.68, 0.84, 1.16), (34, -26, 22), 8.0, 0.8, 0.48, (1.0, 1.0, 1.0)),
 }[LICHT]
-light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, LAMPE, (1.47, 0.93, 0.52) if LICHT == "spiel" else (1.17, 0.98, 0.80), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
-light("SUN", Vector(VON) + hoch, Vector((0, 0, 6)) + hoch, FENSTER, SONNE, angle=math.radians(8))
+light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, LAMPE, LAMPE_F, spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
+light("SUN", Vector(VON) + hoch, Vector((0, 0, 6)) + hoch if LICHT == "vorher" else hoch, FENSTER, SONNE, angle=math.radians(WEICH))
+nt = wd.node_tree      # Kamera sieht das gedimmte Foto (M_Zimmer), beleuchtet wird mit dem Himmelslicht
+lp, mr, ton = nt.nodes.new("ShaderNodeLightPath"), nt.nodes.new("ShaderNodeMapRange"), nt.nodes.new("ShaderNodeVectorMath")
+mr.inputs[3].default_value, mr.inputs[4].default_value = ZIMMER, WAND
+ton.operation = "MULTIPLY"
+ton.inputs[1].default_value = TON
+nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs[0])
+nt.links.new(mr.outputs[0], bgn.inputs[1])
+nt.links.new(env.outputs[0], ton.inputs[0])
+nt.links.new(ton.outputs[0], bgn.inputs[0])
 
 cam = bpy.data.cameras.new("c")
 co = bpy.data.objects.new("c", cam)
@@ -521,6 +540,11 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "vorne": ((0, -58, 14), (0, 0, 4.5), 50, 0.9),
     "schraeg": ((-19, -25, 30), (0, 0, 12.0), 42, 0.8),
     "oben": ((0, -3, 48), (0, 0.2, 12), 60, 0.66),
+    "ganz": ((2.5, -38, 24.0), (0.3, 0, 12.9), 60, 0.60),
+    "ueber": ((-9.0, -27, 26), (0.2, 0.2, 12.4), 48, 0.62),
+    "drin": ((-3.6, -5.2, 13.7), (-2.6, 2.0, 13.3), 30, 0.62),
+    "bach": ((5.0, -5.4, 15.2), (7.2, 2.4, 12.6), 32, 0.66),
+    "fels": ((-5.2, -3.2, 14.6), (-4.6, 2.2, 13.4), 38, 0.66),
     "nah": ((-7.5, -7.0, 17.0), (-4.2, 1.4, 12.6), 40, 0.7),
     "nah2": ((3.0, -8.5, 16.5), (5.6, 0.8, 12.3), 38, 0.7),
     "teller": ((-4.6, -5.4, 14.3), (-5.95, -2.1, 12.4), 45, 0.65),
@@ -546,6 +570,8 @@ sc.cycles.transparent_max_bounces = 24
 sc.cycles.max_bounces = 6
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
+sc.view_settings.exposure += HELL
+SCHARF = {"drin": (9.5, 5.0), "fels": (4.6, 11.0)}         # Schärfe-Abstand, Blende
 sc.render.image_settings.file_format = "JPEG"
 sc.render.image_settings.quality = 92
 sc.render.use_persistent_data = True
@@ -555,7 +581,17 @@ for v in WANT:
     co.location = loc
     co.rotation_euler = (Vector(tgt) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
     cam.lens = f
+    cam.dof.use_dof = v in SCHARF
+    if v in SCHARF:
+        cam.dof.focus_distance, cam.dof.aperture_fstop = SCHARF[v][0], SCHARF[v][1] * 0.1      # Maß 1 = 1 cm statt 1 m
     sc.render.resolution_x, sc.render.resolution_y = BREITE, int(BREITE * asp)
+    if FILM:
+        for i in range(FILM):
+            sc.render.filepath = "%s_%s_%03d.jpg" % (OUT, v, i)
+            if not os.path.exists(sc.render.filepath):
+                wind(i / FILM)
+                bpy.ops.render.render(write_still=True)
+        continue
     sc.render.filepath = OUT + "_" + v + ".jpg"
     bpy.ops.render.render(write_still=True)
     print("Bild", sc.render.filepath)

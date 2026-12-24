@@ -205,7 +205,7 @@ namespace Deko
 				const float f = MossAt(fx, fz);
 				const float s = (0.24f + 0.40f * f) * (0.75f + 0.4f * r2) * (0.75f + 0.6f * Hummock(cx, cz)) * (0.62f + 0.68f * Tuft(cx, cz));
 				// am Glas nur die Triebspitzen: die drückt das Material an die Scheibe (M_Deko_polster)
-				const float2 a0 = gr.At(fx, fz), at = gr.Keep(a0.x, a0.y, 3.6f * s);
+				const float2 a0 = gr.At(fx, fz), at = gr.Keep(a0.x, a0.y, 5.0f * s);
 				const float x = at.x, z = at.y;
 				if (f < 0.04f + 0.55f * r1 * r1 || NestDist(x, z) < 24.0f) continue;
 				if (!gr.Free(x, z, 1.2f)) continue;

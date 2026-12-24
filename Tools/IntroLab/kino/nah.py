@@ -16,7 +16,7 @@ def auge_dreh(sd):
     return roty(sd * -.12) @ rotz(sd * .74)
 
 
-def waben(P, mi, sd, a=.00105, h=.00017):
+def waben(P, mi, sd, a=.00088, h=.00011):
     """Auge aus Facetten: Ellipsoid mit kleinen Kuppeln im Sechseckgitter, von außen gesehen gleichmäßig"""
     R = auge_dreh(sd); q = (P - mi) @ R; u, v = q[..., 1] / a, q[..., 2] / (a * 3 ** .5)
     d1 = (u - np.round(u)) ** 2 + 3 * (v - np.round(v)) ** 2
@@ -27,6 +27,17 @@ def waben(P, mi, sd, a=.00105, h=.00017):
 def wellig(t, saat, a, n=5):
     """kleine Unregelmäßigkeit entlang eines Glieds"""
     r = np.random.default_rng(saat); return sum(a / (k + 1) ** .7 * np.sin(2 * np.pi * (k + 1) * t * r.uniform(.6, 1.4) + r.uniform(0, 6.3)) for k in range(n))
+
+
+_WELLEN = [(np.random.default_rng(700 + i).normal(0, 1, 3), 2 * np.pi / w, np.random.default_rng(800 + i).uniform(0, 6.3)) for i, w in enumerate(np.geomspace(.006, .026, 14))]
+
+
+def feldrauschen(P, ab=0, bis=14):
+    """weiches räumliches Rauschen (etwa -1..1) für flache Dellen, Haarwirbel und kahle Flecken"""
+    s = 0
+    for v, k, ph in _WELLEN[ab:bis]:
+        v = v / np.linalg.norm(v); s = s + np.sin(k * (P[..., 0] * v[0] + P[..., 1] * v[1] + P[..., 2] * v[2]) + ph)
+    return s / np.sqrt((bis - ab) / 2) / 1.6
 
 
 def kopf():
@@ -45,17 +56,19 @@ def kopf():
         # Clypeus: sanft gewölbtes Schild, feine Naht, Vorderrand als dünne Lippe über den Kiefern
         cl = z - (.0205 + .42 * np.maximum(ax - .004, 0)); rand = .0200 + .10 * (.045 - z)
         innen = step(-.005, .015, cl) * step(rand + .003, rand - .003, ax)
-        d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00045 * g(ax, .0016)) + oben * .00012 * g(cl, .0018) * step(rand + .003, rand - .002, ax)
+        d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00028 * g(ax, .0032)) + oben * .00020 * g(cl, .0015) * step(rand + .003, rand - .002, ax)
         # Stirnleisten und Fühlergruben, dicht beieinander wie bei Lasius
-        d = d - oben * .0003 * g(ax - .0125 - .10 * (.020 - z) + .0012, .0026) * step(.003, .010, z) * step(.0230, .0175, z)
-        d = d + oben * .0012 * g(np.sqrt((ax - .0165) ** 2 + ((z - .0165) / 1.15) ** 2), .0056)
-        d = d + oben * .00005 * g(ax, .0010) * step(-.010, .002, z) * step(.018, .012, z)
+        d = d - oben * .0006 * g(ax - .0125 - .10 * (.020 - z) + .0012, .0026) * step(.003, .010, z) * step(.0230, .0175, z)
+        d = d + oben * .0019 * g(np.sqrt((ax - .0165) ** 2 + ((z - .0165) / 1.15) ** 2), .0056)
+        d = d + oben * .00005 * np.clip(.7 + .9 * feldrauschen(P, 0, 7), 0, 1.6) * g(ax + .0005 * feldrauschen(P, 3, 10), .0010) * step(-.010, .002, z) * step(.018, .012, z)
         # Wangen, Kiefergelenk
         d = smin(d, ell(np.stack([ax, y, z], -1), (.0215, -.001, .0345), (.0085, .0095, .0080)), .007)
         d = d + step(0, -.008, y) * .0010 * g(ax, .0010) * step(.02, .0, z) + step(0, -.006, y) * .0030 * g(ax, .010) * g(z - .030, .010)
         q = (np.stack([ax, y, z], -1) - AUGE_M) @ auge_dreh(1); au = np.sqrt(((q / AUGE_R)[..., 1:] ** 2).sum(-1))
         d = smin(d, ell(np.stack([ax, y, z], -1), (0, -.0055, .0470), (.0175, .0050, .0125)), .004)          # Mundteile hinter den Kiefern: kein Loch, durch das man den Wald sieht
-        return d + .00003 * g(au - 1.03, .05) * step(.022, .030, ax)
+        d = d + .000055 * feldrauschen(P)          # echter Panzer ist nie glatt wie eine Kugel: flache Dellen
+        e = q / (AUGE_R - .0014); en = np.sqrt((e ** 2).sum(-1)); d = smin(d, (en - 1) * AUGE_R.min(), .0020)          # der Panzer läuft weich an die Augenkuppel heran, keine Schnittkante
+        return d
     s.feld((-.050, -.030, -.050), (.050, .034, .0625), .00062, f)          # Kasten bis hinter die Mundteile, sonst schneidet er sie als eckiges Plättchen ab
     for sd in (-1, 1):
         mi = AUGE_M * [sd, 1, 1]; s.feld(mi - .0185, mi + .0185, .00021, lambda P: waben(P, mi, sd), AUGE)
@@ -65,12 +78,20 @@ def kopf():
             C = np.stack([sd * (x0 + .006 * t * w), -.0125 - .010 * np.sin(t * 2.4), .036 - L * t + .006 * np.sin(t * 3)], 1)
             s.rohr(C, r * (.75 + .35 * np.abs(np.sin(t * np.pi * 5)) ** .5) * np.clip((1 - t) * 14, 0, 1) ** .5, 10, BEIN)
     s.fertig(); haut = lambda c: (c[:, 1:].sum(1) < .5) * 1.
+    augen = np.flatnonzero(s.c[:, 1] > .5); rand = step(-.0001, .0013, f(s.v[augen]))          # Augenrand: Farbe und Glanz gehen weich in den Panzer über
     strich = lambda p: np.stack([p[:, 0] * .5, 0 * p[:, 0], -.03 - .0 * p[:, 0]], 1)
-    s.haare(52000, .0038, .15, .00009, wo=lambda p, n, c: haut(c) * (1 - .55 * g(p[:, 0], .012) * step(.012, .022, p[:, 2])), wohin=strich, saat=3, streu=.16, biegen=.12)
+    # Flaum wie im Makrofoto: wellig, in Büscheln, mit dünnen Stellen, verschieden lang und dick
+    def wirbel(p):
+        w = .42 * feldrauschen(p, 3, 10) + .22 * feldrauschen(p * 2.3 + .01, 0, 5); d = strich(p); return np.stack([d[:, 0] * np.cos(w) - d[:, 2] * np.sin(w), d[:, 1], d[:, 0] * np.sin(w) + d[:, 2] * np.cos(w)], 1)
+    def dicht(p, a, sch):
+        return np.clip(.5 + sch * (feldrauschen(p * 1.7 + a, 0, 7)), .04, 1) * (1 - .6 * g(p[:, 0], .013) * step(.0, .012, p[:, 2]))
+    for i, (z, l, he, di, st, bi, sch) in enumerate(((34000, .0028, .12, .000080, .20, .20, .35), (17000, .0040, .14, .000100, .18, -.20, .55), (5000, .0050, .20, .000115, .24, .40, .8), (420, .0070, .42, .000140, .30, .50, .8))):
+        s.haare(z, l, he, di, wo=lambda p, n, c: haut(c) * dicht(p, .013 * i, sch), wohin=wirbel, saat=3 + 40 * i, streu=st, biegen=bi)
     s.haare(44, .0135, .95, .00025, wo=lambda p, n, c: haut(c) * step(-.024, -.040, p[:, 2]), saat=4, biegen=.5)
     s.haare(46, .0105, .75, .00018, wo=lambda p, n, c: haut(c) * step(.002, .008, p[:, 1]) * step(.004, .028, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=.4)
     s.haare(30, .0130, .60, .00028, wo=lambda p, n, c: haut(c) * step(.040, .044, p[:, 2]), saat=6, richtung=(0, 0, 1), biegen=-.2)
     s.haare(60, .0065, .9, .00032, wo=lambda p, n, c: haut(c) * step(.028, .034, np.abs(p[:, 0])), saat=7, biegen=.5)
+    s.c = s.c.copy(); s.c[augen, 1] = np.maximum(rand, .02)
     s.c[:, 0] = np.maximum(s.c[:, 0], haut(s.c) * step(.032, .049, s.v[:, 2] + .25 * np.abs(s.v[:, 0])))      # zum Mund hin rotbraun
     s.v = s.v * M; s.haar = [(k * M, w) for k, w in s.haar]
     return s

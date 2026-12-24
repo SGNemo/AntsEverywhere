@@ -540,14 +540,14 @@ void AAntTerrarium::ApplyMaterials()
 
 void AAntTerrarium::ShowGlass(bool bOn)
 {
-	for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetVisibility(bOn);
+	for (UPrimitiveComponent* C : GlassPanes) if (C) C->SetVisibility(bOn);
 	for (UProceduralMeshComponent* C : RoundWalls) if (C) C->SetVisibility(bOn);
 }
 
 void AAntTerrarium::SetRoomLight(float Brightness)
 {
 	RoomLight = Brightness;
-	for (UStaticMeshComponent* C : GlassPanes) if (C) C->SetCustomPrimitiveDataFloat(0, RoomLight * Mirror);
+	for (UPrimitiveComponent* C : GlassPanes) if (C) C->SetCustomPrimitiveDataFloat(0, RoomLight * Mirror * 0.6f); // 0,6: das Zimmer ist seit VERSION 67 heller, die Scheiben sollen nicht mehr blenden
 }
 
 void AAntTerrarium::BuildStaticParts()
@@ -557,7 +557,7 @@ void AAntTerrarium::BuildStaticParts()
 	RoundWalls.Reset();
 	RoundBases.Reset();
 	for (UStaticMeshComponent* C : Boxes) if (C) C->DestroyComponent();
-	for (UStaticMeshComponent* C : GlassPanes) if (C) C->DestroyComponent();
+	for (UPrimitiveComponent* C : GlassPanes) if (C) C->DestroyComponent();
 	if (Table) Table->DestroyComponent();
 	Boxes.Reset();
 	GlassPanes.Reset();
@@ -593,6 +593,14 @@ void AAntTerrarium::BuildStaticParts()
 	const float TubeY = g.origin.y + (g.tubeY + 0.5f) * g.cell, TubeZ = g.origin.z + (g.tubeZ + 0.5f) * g.cell;
 	const float Hole = TubeR * 1.15f; // halbe Kantenlänge der Öffnung in der Scheibe, vom Anstecker verdeckt
 
+	auto NewMesh = [this](const TCHAR* Name, bool bShadow) {
+		UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), Name), RF_Transient);
+		C->SetupAttachment(Root);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(bShadow);
+		C->RegisterComponent();
+		return C;
+	};
 	// Ein Glaskasten mit Mitte cx und Breite w. Open: Seite mit der Öffnung für den Schlauch (-1 links, +1 rechts, 0 keine)
 	auto Case = [&](float cx, float w, int32 Open)
 	{
@@ -630,21 +638,10 @@ void AAntTerrarium::BuildStaticParts()
 				GlassPanes.Add(Box(Name, float3(px, h / 2, 0), float3(glass, h, d), GlassMaterial, false));
 				continue;
 			}
-			// Scheibe mit Öffnung: unten, oben, davor, dahinter
-			const float y0 = TubeY - Hole, y1 = TubeY + Hole, z0 = TubeZ - Hole, z1 = TubeZ + Hole;
-			GlassPanes.Add(Box(Name, float3(px, y0 / 2, 0), float3(glass, y0, d), GlassMaterial, false));
-			GlassPanes.Add(Box(Name, float3(px, (y1 + h) / 2, 0), float3(glass, h - y1, d), GlassMaterial, false));
-			GlassPanes.Add(Box(Name, float3(px, TubeY, (z0 - d / 2) / 2), float3(glass, 2 * Hole, z0 + d / 2), GlassMaterial, false));
-			GlassPanes.Add(Box(Name, float3(px, TubeY, (z1 + d / 2) / 2), float3(glass, 2 * Hole, d / 2 - z1), GlassMaterial, false));
+			UProceduralMeshComponent* Pane = NewMesh(Name, false);
+			FAntRoundGlass::BuildPane(Pane, SimSpace::ToUE(float3(px - glass * 0.5f, 0, -d * 0.5f)), SimSpace::ToUE(float3(px + glass * 0.5f, h, d * 0.5f)), TubeZ, TubeY, Hole, GlassMaterial);
+			GlassPanes.Add(Pane);
 		}
-	};
-	auto NewMesh = [this](const TCHAR* Name, bool bShadow) {
-		UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), Name), RF_Transient);
-		C->SetupAttachment(Root);
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->SetCastShadow(bShadow);
-		C->RegisterComponent();
-		return C;
 	};
 	// Runder Glaszylinder mit Achse bei Sim x = cx (eigenes Mesh, siehe AntRoundGlass.cpp)
 	auto Cylinder = [&](float cx, int32 Open)
@@ -706,8 +703,10 @@ void AAntTerrarium::BuildStaticParts()
 		const float Sink = bRound ? 0.16f : 0.f;
 		Ring(a + glass + 0.12f - Sink * 0.5f, 0.24f + Sink, TubeR, Hole * 1.5f);
 		Ring(b - glass - 0.12f + Sink * 0.5f, 0.24f + Sink, TubeR, Hole * 1.5f);
-		Ring(a + glass + 0.45f, 0.42f, TubeR, TubeR + 0.13f);
-		Ring(b - glass - 0.45f, 0.42f, TubeR, TubeR + 0.13f);
+		// Die Klemmringe stecken 1 mm tief im großen Ring: Stießen sie mit ihrer gerundeten Kante nur an, blieb eine
+		// feine Rille, in der die Schattenkante gezackt war
+		Ring(a + glass + 0.4f, 0.52f, TubeR, TubeR + 0.13f);
+		Ring(b - glass - 0.4f, 0.52f, TubeR, TubeR + 0.13f);
 	}
 	SetRoomLight(RoomLight); // neue Scheiben kennen die Helligkeit noch nicht
 	if (bXRayShown) // Neustart, Laden und Anstecken bei eingeschaltetem Röntgen

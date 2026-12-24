@@ -130,9 +130,11 @@ void UAntHabitatComponent::BuildParts()
 	bStonePlate = Slate != nullptr;
 	Plate = AddPart(TEXT("Teller_Eiweiss"), Slate ? Slate : CylMesh.Get(), Slate ? nullptr : DishMat);
 	// Blattlauspflanze: Stängel und Blätter (Blätter nur als Bild; die Läuse zeichnet die Lebewesen-Komponente)
-	UStaticMesh* Nettle = Deko->LoadPart(TEXT("SM_Laeusepflanze")); // ganze Brennnessel, unten gerader Stängel für die Läuse
+	UStaticMesh* Nettle = Deko->LoadPart(TEXT("SM_Laeuseblatt")); // Blätter der Brennnessel mit echter Dicke
+	if (!Nettle) Nettle = Deko->LoadPart(TEXT("SM_Laeusepflanze"));
 	bRealPlant = Nettle != nullptr;
 	PlantStem = AddPart(TEXT("Pflanze_Staengel"), bRealPlant ? Nettle : CylMesh.Get(), bRealPlant ? nullptr : PlantMat);
+	if (bRealPlant) Deko->AddLeaves(PlantStem.Get());                    // Blätter zittern im Luftzug, der Stängel mit den Läusen steht still
 	if (UStaticMesh* Stalk = Deko->LoadPart(TEXT("SM_Laeusestiel"))) PlantStalk = AddPart(TEXT("Pflanze_Stiel"), Stalk, nullptr);
 	if (!bRealPlant) PlantTip = AddPart(TEXT("Pflanze_Spitze"), SphMesh, PlantMat);
 	for (int32 i = 0; i < (bRealPlant ? 0 : 6); i++) PlantLeaves.Add(AddPart(*FString::Printf(TEXT("Pflanze_Blatt%d"), i), SphMesh, PlantMat));
@@ -465,7 +467,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			if (!Col) Col = &BaseColor.Add(L, L->GetLightColor());
 			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(FLinearColor(0.34f, 0.54f, 1.f), *Col, Day) : *Col;
 			if (!L->GetLightColor().Equals(Blue, 0.01f)) L->SetLightColor(Blue);
-			const float Window = bRed ? Room * 0.35f : FMath::Lerp(MoonLevel, 1.f, Day); // 0,35: das Fenster ist kühl und stark, es soll das Rot nicht verwässern; nur die Lampe wurde nach PC-Runde 14 heller (war 18 von 255)
+			const float Window = bRed ? Room * 0.2f : FMath::Lerp(MoonLevel, 1.f, Day); // 0,2: das Fenster ist stark, es soll das Rot nicht verwässern; nur die Lampe wurde nach PC-Runde 14 heller (war 18 von 255)
 			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr, [L](float v) { L->SetIntensity(v); });
 		}
 	}

@@ -33,6 +33,21 @@ TINT = {
 LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
 SETS = ("rinde", "zweig", "stiel") + LEAF
 # Steine und Erdkrümel: kachelbares Foto (Mittelwert 0,35), dreiseitig projiziert, Farbe je Stück aus drei Stufen
+# Pflanzen aus Tools/Deko/biotop_backen.py, voll deckend geschnitten: (Farbe wie TINT, Durchscheinen, Biegung im Wind, Flattern in cm)
+PFLANZE = {
+    "halm": (((0.50, 0.66, 0.36), (0.72, 0.86, 0.46), 0.95, 0.22), 1.0, 0.24, 0.070),
+    "gras": (((0.52, 0.68, 0.40), (0.76, 0.90, 0.52), 0.95, 0.15), 1.0, 0.24, 0.060),
+    "wedel": (((0.46, 0.62, 0.42), (0.68, 0.84, 0.52), 0.90, 0.20), 0.8, 0.12, 0.050),
+    "kraut": (((0.48, 0.62, 0.44), (0.70, 0.84, 0.52), 0.92, 0.12), 0.9, 0.16, 0.050),
+    "loewenzahn": (((0.48, 0.60, 0.44), (0.68, 0.80, 0.52), 0.92, 0.12), 0.9, 0.12, 0.040),
+    "triebblatt": (((0.56, 0.66, 0.60), (0.80, 0.86, 0.72), 0.95, 0.15), 0.9, 0.0, 0.080),
+    "kiefer": (((0.62, 0.74, 0.60), (0.86, 0.98, 0.78), 0.95, 0.08), 0.3, 0.16, 0.030),
+    "tanne": (((0.60, 0.74, 0.56), (0.84, 0.98, 0.74), 0.95, 0.08), 0.4, 0.16, 0.030),
+    "borke": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
+    "tannenholz": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
+}
+FELS = {"fels1": (0.62, 0.68, 0.74), "fels2": (0.74, 0.72, 0.68)}   # Felsen mit eigenem Foto: Tönung
+
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
     "steine": ("T_Stein_hell", 3.4, (0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385), 0.55),
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
@@ -252,10 +267,10 @@ return lerp(c, grau * float3(1.25, 0.86, 0.42), Welk * smoothstep(0.56, 0.78, fe
 POLSTER_HLSL = r"""
 // Moosblättchen (SM_Polster): UV = quer/längs; Eckenfarbe: Licht im Polster, Zufall je Blättchen, Anteil braun.
 // Kein Foto und keine Maske: jedes Blättchen ist echte Form, darum auch ganz nah scharf. Tools/Deko/bild.py liest die Farben mit.
-const float3 Satt = float3(0.034, 0.062, 0.018);
-const float3 Hell = float3(0.118, 0.168, 0.040);
-const float3 Spitze = float3(0.205, 0.245, 0.080);
-const float3 Braun = float3(0.060, 0.034, 0.014);
+const float3 Satt = float3(0.020, 0.038, 0.009);
+const float3 Hell = float3(0.072, 0.098, 0.020);
+const float3 Spitze = float3(0.130, 0.148, 0.038);
+const float3 Braun = float3(0.050, 0.030, 0.013);
 struct FMoosRauschen
 {
 	float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
@@ -268,17 +283,17 @@ struct FMoosRauschen
 } w;
 //PIXEL
 float gross = w.R((P + 200.0) * 0.55) * 0.7 + w.R((P + 200.0) * 1.7) * 0.3;
-float3 c = lerp(Satt, Hell, saturate(0.35 * Zufall + 0.30 * Ecke.g + 1.6 * (gross - 0.40)));
+float3 c = lerp(Satt, Hell, saturate(0.25 * Zufall + 0.65 * Ecke.g + 1.6 * (gross - 0.50)));
 c = lerp(c, Spitze, 0.55 * UV.y * UV.y);
 c = lerp(c, Braun, saturate(Ecke.b));
 float quer = abs(UV.x - 0.5);
 float nah = saturate(1.35 - 280.0 * kPixel);       // Rippe und Zellreihen erst zeigen, wo sie größer als ein Bildpunkt sind
 c *= 1.0 + 0.25 * nah * saturate(1.0 - 9.0 * quer);
 c *= 1.0 + 0.16 * nah * (w.R(float3(UV.x * 16.0, UV.y * 34.0, Ecke.g * 90.0)) - 0.5) * 2.0;
-float licht = lerp(0.25, 1.0, Ecke.r);
-AO = lerp(0.35, 1.0, Ecke.r);
+float licht = lerp(0.10, 1.0, Ecke.r);
+AO = lerp(0.2, 1.0, Ecke.r);
 Rough = lerp(0.50, 0.68, w.R(float3(UV * 5.0, Ecke.g * 50.0))) + 0.15 * Ecke.b;
-Durch = c * float3(1.3, 1.4, 0.5) * licht * (1.0 - 0.7 * Ecke.b);
+Durch = c * float3(0.75, 0.80, 0.28) * licht * (1.0 - 0.7 * Ecke.b);
 return c * licht;
 """
 
@@ -319,21 +334,81 @@ return c * lerp(0.22, 1.0, AO);
 """
 
 GLAS_HLSL = r"""
-// Blätter, die über die Scheibe hinausragen, legen sich von innen ans Glas (GlasMin/GlasMax in cm, rund: Radius > 0)
+// Blätter, die über die Scheibe hinausragen, schmiegen sich von innen ans Glas (GlasMin/GlasMax in cm, rund: Radius > 0).
+// Der letzte Millimeter wird gestaucht statt abgeschnitten: lägen alle in einer Ebene, flimmerten sie ineinander.
+struct FGlas { float R(float e) { const float m = 0.10; return e < m ? m * exp((max(e, -0.8) - m) / m) : e; } } g;
 float2 q = P.xy;
 float2 mid = 0.5 * (GlasMin.xy + GlasMax.xy);
 if (GlasR > 0.0)
 {
 	float2 d = q - mid;
-	float l = length(d);
-	float most = GlasR - 0.03;
-	if (l > most) q = mid + d * (most / l);
+	float l = max(length(d), 0.001), innen = GlasR - 0.02;
+	q = mid + d * ((innen - g.R(innen - l)) / l);
 }
 else
 {
-	q = clamp(q, GlasMin.xy + 0.03, GlasMax.xy - 0.03);
+	float2 lo = GlasMin.xy + 0.02, hi = GlasMax.xy - 0.02;
+	q = lo + float2(g.R(q.x - lo.x), g.R(q.y - lo.y));
+	q = hi - float2(g.R(hi.x - q.x), g.R(hi.y - q.y));
 }
 return float3(q - P.xy, 0.0);
+"""
+
+WIND_HLSL = r"""
+// Luftzug wie von einem langsam schwenkenden Ventilator, danach bleibt alles im Glas (GLAS_HLSL). Ecke: G Flattern, B Biegung
+// (1 = 8 cm hoher biegsamer Halm). Biege = seitlicher Weg je cm Höhe bei voller Böe, Flatter in cm.
+float2 Hin = float2(0.35, -0.94);
+float w = dot(P.xy, Hin), k = dot(P.xy, float2(Hin.y, -Hin.x));
+float schwenk = 0.62 + 0.38 * sin(Zeit * 0.41);
+float boe = 0.50 + 0.28 * sin(Zeit * 1.27 - w * 0.33 + 0.8 * sin(Zeit * 0.31)) + 0.22 * sin(Zeit * 2.13 - w * 0.61 + k * 0.37);
+boe = saturate(boe) * schwenk;
+float ph = w * 1.9 + k * 2.7 + P.z * 0.8;
+float zitter = 0.6 * sin(Zeit * 6.3 - ph) + 0.4 * sin(Zeit * 9.7 - ph * 1.7);
+float quer = sin(Zeit * 5.1 - ph * 1.3);
+float weg = 8.0 * Ecke.b * Biege * (0.12 + boe * boe + 0.10 * boe * zitter);
+float3 off = float3(Hin * weg, -weg * weg * 0.12);
+off += float3(Hin * zitter * 0.7 + float2(Hin.y, -Hin.x) * quer * 0.5, zitter * 0.6) * (Flatter * Ecke.g * (0.25 + boe));
+off *= Wind;
+float3 Q = P + off;
+//GLAS
+return float3(q - Q.xy, 0.0) + off;
+"""
+
+FELS_HLSL = r"""
+// Fels mit eigenem Foto: Schatten in Rissen (Ecke.r), Erde am Fuß (Ecke.g = 0), dazu feines Korn, Flechten und Moosanflug,
+// damit er auch auf Ameisenhöhe scharf bleibt.
+struct FFels
+{
+	float H(float3 p) { p = frac(p * 0.3183099 + float3(0.71, 0.113, 0.419)); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+	float N(float3 x)
+	{
+		float3 i = floor(x), f = frac(x);
+		f = f * f * (3.0 - 2.0 * f);
+		return lerp(lerp(lerp(H(i), H(i + float3(1, 0, 0)), f.x), lerp(H(i + float3(0, 1, 0)), H(i + float3(1, 1, 0)), f.x), f.y),
+			lerp(lerp(H(i + float3(0, 0, 1)), H(i + float3(1, 0, 1)), f.x), lerp(H(i + float3(0, 1, 1)), H(i + float3(1, 1, 1)), f.x), f.y), f.z);
+	}
+	float W(float3 p, float px)   // vier Lagen, jede blendet aus, bevor sie feiner als ein Bildpunkt wird
+	{
+		float s = 0.0, a = 0.5, f = 1.0;
+		for (int i = 0; i < 4; i++) { s += a * lerp(0.5, N(p * f), saturate(1.0 - px * f * 1.5)); a *= 0.5; f *= 2.13; }
+		return s / 0.9375;
+	}
+} f;
+//PIXEL
+float px = kPixel;
+float fein = f.W(P * 26.0, px * 26.0);
+float korn = f.W(P * 90.0 + 7.0, px * 90.0);
+float3 c = Foto * Ton * (0.55 + 0.9 * fein) * (0.75 + 0.5 * korn);
+float flechte = smoothstep(0.55, 0.63, f.W(P * 2.3 + 3.0, px * 2.3)) * smoothstep(0.38, 0.55, f.W(P * 15.0, px * 15.0));
+c = lerp(c, float3(0.27, 0.29, 0.21) * (0.6 + 0.8 * korn), flechte * 0.5 * Ecke.g);
+float moos = smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2) * saturate(N.z * 1.4 - 0.2);
+c = lerp(c, float3(0.030, 0.045, 0.012) * (0.5 + fein), moos * 0.65);
+c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
+float tief = pow(0.2 + 0.8 * Ecke.r, 1.5);
+c *= lerp(float3(0.12, 0.09, 0.07), 1.08, tief);
+Rough = saturate(0.72 + 0.2 * fein + 0.1 * moos);
+AO = lerp(0.25, 1.0, Ecke.r);
+return c;
 """
 
 
@@ -501,19 +576,22 @@ def polster_material(h):
     h["setp"](m, "used_with_nanite", True)
     m.set_editor_property("two_sided", True)          # bewusst ohne Maske: voll deckend ist für Nanite am billigsten
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    vc = h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600)
     cu = _custom(h, m, POLSTER_HLSL.replace("//PIXEL", PIXEL_HLSL), "Moosblättchen", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -400), ""),
         ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
         ("Zufall", _random(h, m), ""),
         ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -500), ""),
-        ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
+        ("Ecke", vc, ""),
     ], [("Durch", 3), ("Rough", 1), ("AO", 1)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Durch", P.MP_SUBSURFACE_COLOR)
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
-    _pressed_to_glass(h, m)
+    # Nur die Spitzen (R nahe 1) zittern ein wenig
+    spitze = _custom(h, m, "return float3(0.0, Ecke.r * Ecke.r, 0.0);", "Moosspitzen", [("Ecke", vc, "")], [], -750, 900)
+    _wind_im_glas(h, m, (spitze, ""), 0.0, 0.014)
     return h["finish"](m)
 
 
@@ -545,11 +623,7 @@ def wasser_material(h, key, tex):
 
 
 def _pressed_to_glass(h, m):
-    wp = h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, 900)
-    try:
-        wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
-    except Exception as e:  # noqa: BLE001
-        h["warn"]("Weltposition ohne Versatz nicht gesetzt: %s" % e)
+    wp = _weltort(h, m)
     # Vorgabe = eckiges Becken; das Spiel setzt die echten Maße (UAntDekoComponent)
     cu = _custom(h, m, GLAS_HLSL, "Blätter bleiben im Glas", [
         ("P", wp, ""),
@@ -558,6 +632,93 @@ def _pressed_to_glass(h, m):
         ("GlasR", h["scalar_param"](m, "GlasR", 0.0, -900, 1200), ""),
     ], [], -500, 950)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+
+def _weltort(h, m):
+    wp = h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, 900)
+    try:
+        wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("Weltposition ohne Versatz nicht gesetzt: %s" % e)
+    return wp
+
+
+def _wind_im_glas(h, m, ecke, biege, flatter):
+    """Luftzug und Glas in einem Versatz. Das Spiel setzt Wind (0 = aus) und die Glasmaße (UAntDekoComponent)."""
+    glas = GLAS_HLSL.replace("return float3(q - P.xy, 0.0);", "").replace("P.xy", "Q.xy")
+    cu = _custom(h, m, WIND_HLSL.replace("//GLAS", glas), "Luftzug, im Glas", [
+        ("P", _weltort(h, m), ""),
+        ("Ecke", ecke[0], ecke[1]),
+        ("Zeit", h["expr"](m, unreal.MaterialExpressionTime, -900, 1300), ""),
+        ("Wind", h["scalar_param"](m, "Wind", 1.0, -900, 1350), ""),
+        ("Biege", h["const1"](m, biege, -900, 1400), ""),
+        ("Flatter", h["const1"](m, flatter, -900, 1450), ""),
+        ("GlasMin", h["vector_param"](m, "GlasMin", (-6.0, -10.0, 0.0), -900, 1000), ""),
+        ("GlasMax", h["vector_param"](m, "GlasMax", (6.0, 10.0, 0.0), -900, 1100), ""),
+        ("GlasR", h["scalar_param"](m, "GlasR", 0.0, -900, 1200), ""),
+    ], [], -500, 950)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    # Nanite blendet Gruppen von Dreiecken einzeln aus und muss wissen, wie weit sie sich höchstens bewegen
+    h["setp"](m, "max_world_position_offset_displacement", 3.0)
+
+
+def pflanzen_material(h, key, tex):
+    """Voll deckend geschnittene Pflanze (biotop_backen.py): Foto, gebackenes Licht zwischen den Halmen, Gegenlicht, Luftzug."""
+    P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
+    (dunkel, hell, satt, welk), durch, biege, flatter = PFLANZE[key]
+    m = h["new_material"]("M_Deko_" + key)
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    if durch > 0:
+        m.set_editor_property("two_sided", True)
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    col = _sample(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, -300)
+    nor = _sample(h, m, tex["normal"], S.SAMPLERTYPE_NORMAL, 0)
+    mask = _sample(h, m, tex["maske"], S.SAMPLERTYPE_MASKS, 600)
+    vc = h["expr"](m, unreal.MaterialExpressionVertexColor, -1300, -400)
+    base = (_custom(h, m, FARBE_HLSL, "Natürliche Farbe", [
+        ("Foto", col, "RGB"),
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
+        ("Zufall", _random(h, m), ""),
+        ("Ecke", vc, "R"),
+        ("A", h["const3"](m, dunkel, -1100, 150), ""),
+        ("B", h["const3"](m, hell, -1100, 220), ""),
+        ("Satt", h["const1"](m, satt, -1100, 290), ""),
+        ("Welk", h["const1"](m, welk, -1100, 360), ""),
+    ], [], -600, -300), "")
+    MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
+    MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
+    MEL.connect_material_property(vc, "R", P.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
+    if durch > 0:
+        thru = _mul(h, m, base, (h["const3"](m, (0.80 * durch, 0.92 * durch, 0.32 * durch), -600, 700), ""), -400, 650)
+        MEL.connect_material_property(thru[0], thru[1], P.MP_SUBSURFACE_COLOR)
+    _wind_im_glas(h, m, (vc, ""), biege, flatter)
+    return h["finish"](m)
+
+
+def fels_material(h, key, tex):
+    P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
+    m = h["new_material"]("M_Deko_" + key)
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    col = _sample(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, -300)
+    nor = _sample(h, m, tex["normal"], S.SAMPLERTYPE_NORMAL, 0)
+    cu = _custom(h, m, FELS_HLSL.replace("//PIXEL", PIXEL_HLSL), "Fels", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
+        ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -450), ""),
+        ("Foto", col, "RGB"),
+        ("Ton", h["const3"](m, FELS[key], -1100, 150), ""),
+        ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
+        ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -400), ""),
+    ], [("Rough", 1), ("AO", 1)], -600, -300)
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
+    MEL.connect_material_property(h["const1"](m, 0.35, -400, 400), "", P.MP_SPECULAR)
+    return h["finish"](m)
 
 
 def import_mesh(h, path, name):
@@ -636,6 +797,17 @@ def build(h):
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 3
+    for key in list(PFLANZE) + list(FELS):
+        try:
+            satz = "trieb" if key == "triebblatt" else key
+            tex = {}
+            for part, kind in (("farbe", "color"), ("normal", "normal"), ("maske", "linear")):
+                n = "T_Deko_%s_%s" % (satz, part)
+                tex[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+            mats[key] = (pflanzen_material if key in PFLANZE else fels_material)(h, key, tex)
+        except Exception as e:  # noqa: BLE001
+            h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
+        yield 2
     for key, spec in STEIN.items():
         try:
             tex = {}
@@ -663,11 +835,17 @@ def build(h):
         try:
             mesh = import_mesh(h, os.path.join(raw, name + ".glb"), name)
             key = info[name]["textur"]
-            if key in mats:
+            zwei = info[name].get("textur2")      # zweiter Stoff (Nadeln), am Namen des Platzhalters "Deko2" erkannt
+            if zwei:
+                namen = [str(x.get_editor_property("material_slot_name")) for x in mesh.get_editor_property("static_materials")]
+                b = next((i for i, x in enumerate(namen) if "Deko2" in x), 1)
+                mesh.set_material(b, mats[zwei])
+                mesh.set_material(1 - b, mats[key])
+            elif key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in ("rinde", "zweig", "stiel", "korn", "polster"):
-                _nanite(h, mesh, key == "polster")
+            if key in STEIN or key in PFLANZE or key in FELS or key in ("rinde", "zweig", "stiel", "korn", "polster"):
+                _nanite(h, mesh, key == "polster" or key in PFLANZE)
             _check_size(h, name, mesh, info[name])
             done += 1
         except Exception as e:  # noqa: BLE001

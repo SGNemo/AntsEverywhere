@@ -103,7 +103,7 @@ if __name__ == "__main__":
     plakat(1232, 706, ("f_breit", .5, 1, 1), .50, .040, .46, .978, .20, namen=("main_capsule_1232x706",))
     plakat(748, 896, ("f_hoch",), .86, .055, .86, .955, namen=("vertical_capsule_748x896",))
     plakat(600, 900, ("f_hoch",), .88, .075, .88, .950, namen=("library_capsule_600x900",))
-    seitlich(920, 430, ("f_quer",), .385, .575, None, ("header_capsule_920x430", "library_header_920x430"))
+    seitlich(920, 430, ("f_quer",), .385, .580, .275, ("header_capsule_920x430", "library_header_920x430"))
     seitlich(462, 174, ("f_quer", .5, .56, 1), .37, .59, None, ("small_capsule_462x174",))
     fertig(stimmung(schnitt("f_hero", 3840, 1240)[0], .15, .25), "library_hero_3840x1240")
     m = block(1240); b = Image.new("RGBA", (1280, m.height + 40), (0, 0, 0, 0)); v = Image.new("L", b.size, 0); v.paste(m, (20, 20))

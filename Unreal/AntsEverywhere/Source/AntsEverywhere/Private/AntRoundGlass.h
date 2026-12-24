@@ -25,6 +25,10 @@ struct FAntRoundGlass
 	/// Wall (im Röntgen ausgeblendet) = Glaswand mit rundem Rand, feine Kantenlinie. Base = Boden, Matte.
 	void Build(UProceduralMeshComponent* Wall, UProceduralMeshComponent* Base) const;
 
+	/// Ebene Seitenscheibe (Flächen quer zu Unreal Y) mit quadratischer Öffnung, aus einem Stück: Aus vier Quadern
+	/// gebaut, sah man deren Stoßflächen als schräge helle Streifen im Glas. Low/High = Ecken der Scheibe.
+	static void BuildPane(UProceduralMeshComponent* Mesh, const FVector& Low, const FVector& High, float HoleX, float HoleZ, float HoleHalf, UMaterialInterface* Mat);
+
 	/// Ring um eine Achse entlang Unreal Y (Anstecker und Klemmringe am Schlauch), Außenkanten leicht gerundet.
 	/// At = Mitte, Width = Länge entlang der Achse, Inner/Outer = Radien.
 	static void BuildRing(UProceduralMeshComponent* Mesh, const FVector& At, float Width, float Inner, float Outer, UMaterialInterface* Mat);

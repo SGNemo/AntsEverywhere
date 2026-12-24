@@ -10,6 +10,7 @@ class UProceduralMeshComponent;
 class UInstancedStaticMeshComponent;
 class UAntCreaturesComponent;
 class UAntHabitatComponent;
+class UPrimitiveComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
@@ -96,7 +97,7 @@ public:
 	/// werden beim Start von dort geladen (M_Sand, M_Roentgen, M_Glas, ...).
 	/// Helligkeit des Zimmers für sein Spiegelbild in den Scheiben (UAntHabitatComponent, folgt der Tageszeit)
 	void SetRoomLight(float Brightness);
-	float RoomLight = 0.12f;
+	float RoomLight = 0.2f;
 	/// Stärke der Spiegelung in den Scheiben (ant.spiegelung, 0 = aus)
 	float Mirror = 1.f;
 
@@ -274,7 +275,7 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Boxes;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Table;
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> GlassPanes;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> GlassPanes;
 	/// Rundes Glas (AntRoundGlass.cpp): Wände, dazu Rand, Boden und Matte
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RoundWalls;
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RoundBases;

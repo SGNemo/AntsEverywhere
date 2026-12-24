@@ -433,14 +433,15 @@ def krume(seed, sub=6, rau=0.0):
     return me
 
 
-def polster(seed, triebe=44):
-    """Moospolster aus echten Blättchen (kein Foto mit Maske): Triebe mit spiralig sitzenden, gekielten Blättchen, die sich
-    nach außen biegen, an der Spitze eng stehen und unten braun werden. UV = (quer 0..1, längs 0..1). Eckenfarbe:
-    R = Licht im Polster, G = Zufall je Blättchen, B = Anteil braun."""
+def polster(seed, triebe=46):
+    """Moospolster aus echten Blättchen (kein Foto mit Maske), nach Art von Schlafmoos: niedrige, bogige, gefiederte Triebe,
+    die kreuz und quer übereinander liegen; winzige Blättchen decken sich wie Schuppen und krümmen sich zur Spitze, der
+    Stängel ist kaum zu sehen. UV = (quer 0..1, längs 0..1). Eckenfarbe: R = Licht im Polster (gerechnet), G = Farbton je
+    Trieb und Blättchen, B = Anteil braun."""
     r = np.random.default_rng(seed)
     V, F, UV, C = [], [], [], []
-    REIHEN = (0.0, 0.16, 0.38, 0.62, 0.84, 1.0)
-    BREITE = (0.55, 0.92, 1.0, 0.72, 0.34, 0.03)
+    REIHEN = (0.0, 0.30, 0.68, 1.0)
+    BREITE = (0.80, 1.0, 0.50, 0.03)
 
     def vek(*a):
         return np.array(a, np.float64)
@@ -448,81 +449,100 @@ def polster(seed, triebe=44):
     def eins(a):
         return a / max(1e-9, float(np.linalg.norm(a)))
 
-    def blatt(fuss, achse, aussen, laenge, breite, auf, ab, licht, zufall, braun):
-        """Blättchen: startet im Winkel auf zur Achse, biegt sich bis ab nach außen; V-Querschnitt mit Mittelrippe."""
-        quer = np.cross(achse, aussen)
-        dreh = r.normal(0, 0.35)
-        quer = eins(quer + dreh * achse * 0.6)
+    def blatt(fuss, achse, aussen, laenge, breite, auf, ab, seite, ton, braun):
+        """Blättchen: startet im Winkel auf zur Achse, biegt sich bis ab nach außen, Spitze sichelt zur Seite; gewölbt."""
+        quer = eins(np.cross(achse, aussen))
         p, n0 = fuss.copy(), len(V)
         for k, t in enumerate(REIHEN):
             if k:
-                w = auf + (ab - auf) * (0.5 * (t + REIHEN[k - 1])) ** 1.3
-                p = p + (math.cos(w) * achse + math.sin(w) * aussen) * laenge * (t - REIHEN[k - 1])
-            w = auf + (ab - auf) * t ** 1.3
-            hoch = math.cos(w) * aussen - math.sin(w) * achse           # Unterseite zeigt nach außen
+                w = auf + (ab - auf) * 0.5 * (t + REIHEN[k - 1])
+                p = p + (math.cos(w) * achse + math.sin(w) * aussen + seite * t) * laenge * (t - REIHEN[k - 1])
+            w = auf + (ab - auf) * t
+            hoch = math.cos(w) * aussen - math.sin(w) * achse
             b = 0.5 * breite * BREITE[k]
             for q, u in ((-1, 0.0), (0, 0.5), (1, 1.0)):
-                V.append(p + quer * b * q + hoch * (0.32 * b if q == 0 else 0.0))
-                C.append((min(1.0, licht * (0.72 + 0.38 * t)), zufall, braun))
+                V.append(p + quer * b * q + hoch * (0.45 * b if q == 0 else 0.0))
+                C.append((1.0, ton, braun))
                 UV.append((u, t))
         for k in range(len(REIHEN) - 1):
             for q in (0, 1):
-                a = n0 + 3 * k + q
-                F.append((a, a + 1, a + 4, a + 3))
+                x = n0 + 3 * k + q
+                F.append((x, x + 1, x + 4, x + 3))
 
-    for i in range(triebe):
-        a = 2.399963 * i + r.uniform(-0.4, 0.4)
-        d = 0.42 * math.sqrt((i + 0.5) / triebe)
-        rand = d / 0.42
-        hoch = (0.40 + 0.40 * r.random() ** 1.4) * (1.0 - 0.45 * rand ** 2)
-        neig = 0.06 + 0.60 * rand + r.uniform(-0.12, 0.2)
-        raus = vek(math.cos(a), math.sin(a), 0.0)
-        kurve = r.normal(0, 0.22, 2)
-        punkte, richt = [vek(d * math.cos(a), d * math.sin(a), -0.07)], []
-        for k in range(8):                                              # Stängel leicht gebogen, Spitze richtet sich auf
-            w = neig * (1.1 - 0.7 * k / 7)
-            t = eins(vek(0, 0, math.cos(w)) + raus * math.sin(w) + vek(kurve[0], kurve[1], 0) * (0.5 - k / 7) * 0.9)
-            richt.append(t)
-            punkte.append(punkte[-1] + t * hoch / 8)
-        zz = r.random()
-
-        def ort(t):
-            x = min(7.999, max(0.0, t * 8))
-            k = int(x)
-            return punkte[k] + (punkte[k + 1] - punkte[k]) * (x - k), richt[k]
-
-        def hell(z):
-            return float(np.clip(0.16 + 0.95 * (z + 0.02) / 0.52, 0.16, 1.0))
-        # Stängel, fünfkantig
+    def zweig(start, richtung, laenge, dick, gross, ton, braun0, sinkt):
+        """Beblätterter Zweig: biegt sich, hängt zur Spitze hin über (sinkt). Gibt Punkte und Richtungen zurück."""
+        n = max(4, int(laenge / 0.035))
+        punkte, richt = [start], []
+        d, biegen = eins(richtung), r.normal(0, 0.16, 3)
+        for k in range(n):
+            d = eins(d + biegen * 0.5 + r.normal(0, 0.05, 3) + vek(0, 0, -sinkt / n))
+            if punkte[-1][2] < 0.02:
+                d = eins(d + vek(0, 0, 0.35))                           # nicht in die Erde wachsen
+            richt.append(d)
+            punkte.append(punkte[-1] + d * laenge / n)
         n0 = len(V)
-        for k in range(9):
-            p, t = punkte[k], richt[min(k, 7)]
+        for k in range(n + 1):
+            p, t = punkte[k], richt[min(k, n - 1)]
             e1 = eins(np.cross(t, vek(0.3, 0.9, 0.1)))
             e2 = np.cross(t, e1)
-            for q in range(5):
-                w = q * 2 * math.pi / 5
-                V.append(p + (e1 * math.cos(w) + e2 * math.sin(w)) * (0.0085 - 0.0055 * k / 8))
-                C.append((hell(p[2]) * 0.8, zz, 1.0 - 0.6 * k / 8))
-                UV.append((0.5, k / 8))
-        for k in range(8):
-            for q in range(5):
-                F.append((n0 + 5 * k + q, n0 + 5 * k + (q + 1) % 5, n0 + 5 * k + 5 + (q + 1) % 5, n0 + 5 * k + 5 + q))
-        zahl = int(r.integers(48, 62))
-        gross = r.uniform(0.85, 1.15)
+            for q in range(3):
+                w = q * 2 * math.pi / 3
+                V.append(p + (e1 * math.cos(w) + e2 * math.sin(w)) * dick * (1 - 0.7 * k / n))
+                C.append((1.0, ton, 0.9))
+                UV.append((0.5, 0.0))
+        for k in range(n):
+            for q in range(3):
+                F.append((n0 + 3 * k + q, n0 + 3 * k + (q + 1) % 3, n0 + 3 * k + 3 + (q + 1) % 3, n0 + 3 * k + 3 + q))
+        zahl, dreh = int(laenge / 0.0062), r.uniform(0, 6.28)
+        sichel = eins(r.normal(0, 1, 3) + vek(0, 0, -0.8)) * r.uniform(0.1, 0.45)
         for j in range(zahl):
-            t = 0.12 + 0.88 * ((j + 0.5) / zahl) ** 0.85
-            p, achse = ort(t)
-            w = 2.399963 * j + a + r.uniform(-0.25, 0.25)
+            t = (j + 0.5) / zahl
+            x = t * n
+            k = min(n - 1, int(x))
+            p, achse = punkte[k] + (punkte[k + 1] - punkte[k]) * (x - k), richt[k]
+            w = 2.399963 * j + dreh + r.uniform(-0.3, 0.3)
             e1 = eins(np.cross(achse, vek(0.3, 0.9, 0.1)))
             aussen = e1 * math.cos(w) + np.cross(achse, e1) * math.sin(w)
-            spitze = max(0.0, (t - 0.80) / 0.20)                        # oberste Blättchen kleiner und steiler: Knospe
-            laenge = gross * r.uniform(0.100, 0.135) * (1.0 - 0.45 * spitze) * (0.65 + 0.35 * min(1.0, t / 0.35))
-            auf = 0.45 - 0.33 * spitze + r.normal(0, 0.08)
-            ab = 1.35 - 0.75 * spitze + r.normal(0, 0.18)
-            braun = float(np.clip(1.0 - (t - 0.10) / 0.38 + r.normal(0, 0.12), 0, 1))
-            if r.random() < 0.025:
-                braun = 0.9                                             # einzelne welke Blättchen
-            blatt(p, achse, aussen, laenge, laenge * r.uniform(0.19, 0.26), auf, ab, hell(p[2]), r.random(), braun)
+            l = gross * r.uniform(0.042, 0.064) * (1.0 - 0.55 * t ** 3)
+            braun = float(np.clip(braun0 * (1.0 - 1.6 * t) + r.normal(0, 0.10), 0, 1))
+            if r.random() < 0.03:
+                braun = r.uniform(0.5, 1.0)                             # einzelne welke Blättchen
+            blatt(p, achse, aussen, l, l * r.uniform(0.30, 0.42), 0.38 + r.normal(0, 0.12) - 0.2 * t, 0.95 + r.normal(0, 0.28) - 0.6 * t ** 2, sichel,
+                  float(np.clip(ton + r.normal(0, 0.10), 0, 1)), braun)
+        return punkte, richt
+
+    for i in range(triebe):
+        a = 2.399963 * i + r.uniform(-0.6, 0.6)
+        d = 0.50 * math.sqrt((i + 0.5) / triebe)
+        rand = d / 0.50
+        kurs = a + r.normal(0, 1.1)                                     # am Rand eher nach außen, sonst kreuz und quer
+        steil = r.uniform(0.35, 1.25) * (1.0 - 0.35 * rand)
+        laenge = r.uniform(0.26, 0.50)
+        ton, braun0 = r.random(), r.uniform(0.5, 1.3)
+        gross = r.uniform(0.8, 1.25)
+        ps, ds = zweig(vek(d * math.cos(a), d * math.sin(a), -0.04), vek(math.cos(kurs) * math.cos(steil), math.sin(kurs) * math.cos(steil), math.sin(steil)),
+                       laenge, 0.0055, gross, ton, braun0, 0.9)
+        seite = eins(np.cross(ds[0], vek(0.05, 0.02, 1.0)))
+        aeste = int(r.integers(3, 8))
+        for j in range(aeste):                                          # Fiedern abwechselnd links und rechts, zur Spitze kürzer
+            t = 0.22 + 0.66 * (j + r.uniform(0, 0.6)) / aeste
+            k = min(len(ds) - 1, int(t * len(ds)))
+            ri = eins(ds[k] * r.uniform(0.5, 0.9) + seite * (1 if j % 2 else -1) * r.uniform(0.6, 1.0) + vek(0, 0, r.uniform(-0.1, 0.35)))
+            zweig(ps[k], ri, laenge * r.uniform(0.22, 0.50) * (1.15 - 0.7 * t), 0.0035, gross * 0.82, float(np.clip(ton + r.normal(0, 0.08), 0, 1)), braun0 * 0.45, 0.5)
+
+    # Licht im Polster: Unreal rechnet den Schatten zwischen den Blättchen nicht, darum steckt er in der Eckenfarbe
+    VA = np.array(V)
+    baum = BVHTree.FromPolygons([tuple(v) for v in V], F)
+    strahlen = []
+    for k in range(18):
+        z, w = (k + 0.5) / 18, k * 2.39996
+        strahlen.append(Vector((math.sqrt(1 - z * z) * math.cos(w), math.sqrt(1 - z * z) * math.sin(w), z)))
+    oben = float(np.quantile(VA[:, 2], 0.98))
+    for i in range(len(V)):
+        p = Vector(V[i])
+        frei = sum(1.0 for s in strahlen if baum.ray_cast(p + s * 0.004, s, 0.5)[0] is None) / len(strahlen)
+        tief = float(np.clip((V[i][2] + 0.02) / oben, 0, 1))            # daneben steht im Spiel das nächste Polster
+        C[i] = (min(1.0, 0.06 + 1.45 * frei * (0.30 + 0.70 * tief)), C[i][1], C[i][2])
     me = bpy.data.meshes.new("polster")
     me.from_pydata([tuple(v) for v in V], [], F)
     uv = me.uv_layers.new(name="UVMap")
@@ -1166,7 +1186,11 @@ def main():
     save("SM_Marker", me, "")
 
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "out", "teile.blend"))
-    with open(os.path.join(OUT, "deko.json"), "w", encoding="utf-8") as f:
+    alt = os.path.join(OUT, "deko.json")
+    if os.path.exists(alt):                  # Formen aus biotop_backen.py stehen in derselben Liste
+        with open(alt, encoding="utf-8") as f:
+            manifest.update({k: v for k, v in json.load(f).items() if v.get("quelle") == "biotop"})
+    with open(alt, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=1, sort_keys=True)
     with open(INC, "w", encoding="utf-8") as f:
         f.write("// Erzeugt von Tools/Deko/backen.py – nicht von Hand ändern.\n"
