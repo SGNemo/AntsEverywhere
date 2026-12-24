@@ -111,6 +111,10 @@ namespace AntVis
 
     /// Gezeichnete Lage der Brut an die Körper-Kollision geben (AntMotion::BroodShape), nach BuildFrame aufrufen: Ameisen
     /// stoßen dann dort an, wo die Brut zu sehen ist.
+    /// Unreal zeichnet Durchsichtiges erst nach der Tiefenunschärfe, Flügel blieben also vor verschwommenem Hintergrund scharf: sie
+    /// verblassen dort. focusCm = Schärfeabstand, blurFar = Unschärfe eines unendlich fernen Punkts (Anteil der Bildbreite)
+    void FadeWings(PoseFrame& frame, float3 cam, float focusCm, float blurFar);
+
     void ShareBrood(const PoseFrame& f, AntSim::SimWorld& w);
 
     /// Eine Ameise in den Frame legen (auch für Testbilder ohne Simulation). joints = 24 Gelenkpunkte oder nullptr
@@ -123,6 +127,7 @@ namespace AntVis
         float age = 1e9f;
         float dist = 0.0f;
         unsigned id = 0;
+        unsigned colony = 0;        // Königin: Startwert der Kolonie. Daraus folgt ihr Aussehen (Farbe, Ränder, Beine, Glanz, Umfang); 0 = aus id
         bool carryGrain = false;
         float grainSize = 0.09f;    // Kantenlänge des Krümels (cm)
         int carryBroodStage = 0;    // 1..3: trägt dieses Stück Brut zwischen den Mandibeln

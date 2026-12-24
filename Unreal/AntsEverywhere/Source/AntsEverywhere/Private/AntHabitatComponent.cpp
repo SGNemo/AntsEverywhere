@@ -465,7 +465,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			if (!Col) Col = &BaseColor.Add(L, L->GetLightColor());
 			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(FLinearColor(0.34f, 0.54f, 1.f), *Col, Day) : *Col;
 			if (!L->GetLightColor().Equals(Blue, 0.01f)) L->SetLightColor(Blue);
-			const float Window = bRed ? Room : FMath::Lerp(MoonLevel, 1.f, Day);
+			const float Window = bRed ? Room * 0.35f : FMath::Lerp(MoonLevel, 1.f, Day); // 0,35: das Fenster ist kühl und stark, es soll das Rot nicht verwässern
 			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr, [L](float v) { L->SetIntensity(v); });
 		}
 	}

@@ -251,6 +251,7 @@ namespace Intro
 		look.body = &b;
 		look.sex = sex;
 		look.id = id;
+		look.colony = colony;
 		look.age = age;
 		look.gaitMode = moving > 0.05f ? AntSim::GaitMode::Walk : AntSim::GaitMode::Still;
 		look.dist = m::distance(thorax, cam);

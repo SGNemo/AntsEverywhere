@@ -2,8 +2,8 @@
 """
 Materialien der Lebewesen (Thread "Ameisen in Unreal darstellen"). Wird von ae_aufbau.py aufgerufen: build(h).
 
-  M_AmeisePanzer  Ameisen (Arbeiterin, Königin, Jungtiere, ferne Formen): schwarzbraun, matt-seidig mit leichtem
-                  Glanz (Klarlack), Beine/Fühler/Mandibeln etwas heller rötlich, Facettenaugen glänzend schwarz,
+  M_AmeisePanzer  Ameisen (Arbeiterin, Königin, Jungtiere, ferne Formen): schwarzbraun, blank mit kleinen scharfen
+                  Glanzlichtern, die Härchen, Nähte und Staub unterbrechen, Beine/Fühler/Mandibeln etwas heller rötlich, Facettenaugen glänzend schwarz,
                   Borsten hell goldbraun, frisch geschlüpfte Tiere hell graubraun, voller Kropf zeigt die hellen
                   Gelenkhäute zwischen den Hinterleibsplatten.
   M_AmeiseBrut    Eier (glänzend weißlich), Larven (weiß, Darm schimmert durch, wenn sie gefüttert sind),
@@ -14,7 +14,7 @@ Materialien der Lebewesen (Thread "Ameisen in Unreal darstellen"). Wird von ae_a
   M_AmeiseFluegel Flügel der Jungköniginnen und Männchen: durchsichtig grau, braune Adern.
 
 Eingänge aus C++ (UAntCreaturesComponent, Formen aus AntMeshKit):
-  Ecken-Farbe   R = Gelenkhaut / Darm / Kotfleck, G = Auge, B = Borste, A = Beine/Fühler/Mandibeln (Brut: Kopfkapsel)
+  Ecken-Farbe   R = Gelenkhaut / Darm / Kotfleck, G = Auge, B = Borste, A = Körperteil: 0 Hinterleib, 0.1 Brust, 0.2 Kopf, 0.7 Kiefer, 0.8 Geißel, 1 Beine/Schaft (Brut: Kopfkapsel)
   Instanz-Daten (PerInstanceCustomData)
      Ameisen  0 = Jungtier 0..1, 1 = Kropf 0..1, 2 = Zufall 0..1, 3 = Art (0 Arbeiterin, 1 Königin, 2 Männchen, 3 fremd)
      Brut     0 = Futter der Larve / Zerfall 0..1, 1 = Alter, 2 = Zufall,
@@ -72,9 +72,15 @@ return c;
 """
 
 # Die Wörter RAUSCHEN und RELIEF im Text unten werden durch die Stücke oben ersetzt (_code, in der Vorschau render.mjs).
+# Panzer mit zweiter Glanzschicht (Clear Coat) für die blanken Stellen. Falls sie am PC falsch aussieht oder zu viel kostet: False, dann
+# übernimmt die einfache Oberfläche den Glanz (eine Rauheit, etwas weniger echt).
+ZWEITER_GLANZ = True
+
 CUTICLE_HLSL = r"""
 // Lasius niger: schwarzbraun; Beine, Fühler, Mandibeln rotbraun. Farben, Glanz und Struktur wie die Film-Ameisen (Tools/IntroLab/kino)
 float bein = smoothstep(0.35, 0.65, VA), haar = smoothstep(0.3, 0.6, VB), auge = smoothstep(0.4, 0.6, VG);
+// Körperteil aus Alpha (MK_Baked): 0 Hinterleib, 0.1 Brust, 0.2 Kopf, 0.7 Kiefer, 0.8 Geißel, 1 Bein
+float brust = step(0.05, VA) * step(VA, 0.15), kopf = step(0.15, VA) * step(VA, 0.35), kiefer = step(0.6, VA) * step(VA, 0.75), geissel = step(0.75, VA) * step(VA, 0.9);
 float3 q = lerp(LP, LP * float3(0.16, 0.013, 0.013), step(0.5, VA)); // Stab-Teile haben Länge 1: zurück auf ungefähr cm
 float px = max(length(ddx(q)), length(ddy(q)));                     // cm je Bildpunkt: feine Struktur nur, wo man sie auflöst
 
@@ -84,13 +90,13 @@ float3 r = q * dichte + D2 * 31.0;
 RAUSCHEN
 float3 hang = steig * 0.00016 * saturate(1.4 - px / 0.0030) * (1.0 - haar) * (1.0 - auge);
 
-// Anliegende Behaarung (Pubeszenz): kurze Härchen dicht am Panzer, nach hinten gestrichen (60 x 13 µm Raster), dazu die Facetten der
+// Anliegende Behaarung (Pubeszenz): kurze Härchen dicht am Panzer, nach hinten gestrichen (90 x 12 µm Raster), dazu die Facetten der
 // Augen (17 µm). Die Härchen brechen den Glanz in feine Striche auf; ohne sie sieht der Panzer nach glattem Plastik aus.
 float nah = saturate(1.5 - px / lerp(0.0007, 0.0005, auge)) * (1.0 - haar), strich = 0.0;
 float dicht = lerp(0.62, 1.0, saturate(gross * 1.5 - 0.25)) * (1.0 - 0.5 * VR * (1.0 - bein)); // stellenweise abgerieben
 if (nah > 0.01)
 {
-    float3 ma = lerp(float3(165.0, 770.0, 770.0), float3(588.0, 588.0, 588.0), auge);
+    float3 ma = lerp(float3(110.0, 860.0, 860.0), float3(588.0, 588.0, 588.0), auge);
     // leicht verwirbelt, sonst liegen alle Härchen parallel wie gebürstetes Metall
     float3 wirbel = float3(0.0, sin(q.x * 95.0 + q.z * 60.0 + D2 * 9.0), sin(q.x * 80.0 - q.y * 70.0 + 2.0)) * 0.0016 * (1.0 - auge);
     float3 z = (q + wirbel) * ma, z0 = floor(z - 0.5), g1 = float3(0.0, 0.0, 0.0);
@@ -106,7 +112,7 @@ if (nah > 0.01)
     // Härchen: schmaler Rücken um die Mitte der Zelle; Auge: jede Zelle eine kleine Linse
     // wo die Fläche nach vorne oder hinten zeigt, sähe man die Härchen nur als Punkte: dort zurücknehmen
     float3 fl = cross(ddx(q), ddy(q));
-    dicht *= 1.0 - 0.8 * smoothstep(0.35, 0.95, fl.x * fl.x / max(dot(fl, fl), 1e-24)) * (1.0 - VA);
+    dicht *= 1.0 - 0.9 * smoothstep(0.12, 0.70, fl.x * fl.x / max(dot(fl, fl), 1e-24)) * (1.0 - bein);
     float w = saturate((0.52 - d1) / 0.40);
     strich = w * w * (3.0 - 2.0 * w) * dicht * (1.0 - auge);
     float3 rueck = -6.0 * w * (1.0 - w) / 0.40 * g1 * 0.00008 * dicht;
@@ -117,12 +123,19 @@ RELIEF
 // nach Makrofotos: warm schwarzbraun, stellenweise rotbraun durchscheinend. Beine zweifarbig: VR ist dort die
 // Helligkeit (Tools/AntForm/backen.py), 0 = schwarzbraune Mitte von Schenkel und Schiene, 1 = gelbbraunes Gelenk und Fuß
 float3 body = lerp(float3(0.0105, 0.0066, 0.0044), float3(0.034, 0.0165, 0.0080), saturate(gross * 2.0 - 0.75) * 0.6);
-float3 limb = lerp(float3(0.0105, 0.0060, 0.0038), float3(0.034, 0.0180, 0.0085), smoothstep(0.0, 0.42, VR));
-limb = lerp(limb, float3(0.150, 0.084, 0.037), smoothstep(0.30, 1.0, VR)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
-float3 c = lerp(body, limb, VA);
-c = lerp(c, float3(0.070, 0.038, 0.019), VR * VR * VR * 0.5 * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
-c *= 0.85 + 0.3 * D2;                                     // kleine Unterschiede zwischen den Tieren
-float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), VA);
+// Königin (D3 = 1): jede etwas anders, alles aus ihrem Zufall D2: fast schwarz bis warm braun, Plattenränder schmal und dunkel bis breit
+// und honigbraun, Beine dunkel bis bernstein, mehr oder weniger blank
+float fem = saturate(1.0 - abs(D3 - 1.0) * 4.0) * (1.0 - auge) * (1.0 - haar);
+float kTon = D2, kRand = frac(D2 * 7.31 + 0.23), kBein = saturate(0.6 * D2 + 0.4 * frac(D2 * 17.7)), kGlanz = frac(D2 * 41.3);
+body = lerp(body, lerp(float3(0.0095, 0.0064, 0.0045), float3(0.034, 0.0165, 0.0082), kTon) * lerp(0.75, 1.30, gross), fem);
+float3 limb = lerp(float3(0.0105, 0.0060, 0.0038), float3(0.022, 0.0120, 0.0062), smoothstep(0.0, 0.42, VR));
+limb = lerp(limb, float3(0.105, 0.061, 0.029), smoothstep(0.30, 1.0, VR)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
+limb *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.75, 0.75, 0.80), lerp(float3(3.2, 2.4, 1.7), float3(1.8, 1.7, 1.4), smoothstep(0.0, 0.8, VR)), kBein), fem);
+float3 c = lerp(body, limb, bein);
+c = lerp(c, float3(0.070, 0.038, 0.019), VR * VR * 0.6 * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
+c = lerp(c, lerp(float3(0.040, 0.022, 0.012), float3(0.150, 0.092, 0.042), kRand), smoothstep(lerp(0.70, 0.15, kRand), 0.95, VR) * lerp(0.45, 0.85, kRand) * fem * (1.0 - bein));
+c *= lerp(0.85 + 0.3 * D2, 1.0, fem);                                     // kleine Unterschiede zwischen den Tieren
+float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), bein);
 c = lerp(c, callow * lerp(0.75, 1.15, gross), smoothstep(0.0, 1.0, D0)); // frisch geschlüpft: hell graubraun, dunkelt nach
 c = lerp(c, float3(0.066, 0.042, 0.024), VR * VR * smoothstep(0.55, 1.0, D1) * (1.0 - bein)); // gedehnte Gelenkhaut bei vollem Kropf: dünn und bräunlich, keine Wespe
 c = lerp(c, lerp(float3(0.010, 0.007, 0.006), float3(0.030, 0.019, 0.014), gross), auge); // Facettenaugen
@@ -133,23 +146,41 @@ c = lerp(c, c * float3(0.75, 0.75, 0.8), male);
 c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - auge));
 // Behaarung: seidig goldbraun; von weitem (nah = 0) der Mittelwert der Härchen. Bei streifendem Blick liegen sie dichter und schimmern
 float frei = (1.0 - auge) * (1.0 - haar), flaum = lerp(0.30 * dicht, strich, nah) * frei;
-c = lerp(c, max(c * 1.4, float3(0.078, 0.057, 0.035) * lerp(1.0, 1.9, VA)), flaum * lerp(0.42, 0.85, Fr) * (1.0 - 0.5 * D0));
+c = lerp(c, max(c * 1.4, float3(0.078, 0.057, 0.035) * lerp(1.0, 1.9, bein)), flaum * lerp(0.42, 0.85, Fr) * (1.0 - 0.5 * D0));
 // Staub in Nähten und Falten, fleckig
 float staub = saturate(VR * 1.2) * saturate(gross * 2.2 - 0.8) * frei * (1.0 - bein);
 c = lerp(c, float3(0.070, 0.054, 0.037), staub * 0.35);
-Rough = lerp(0.24 + 0.34 * gross, 0.30, auge);
-Rough = lerp(Rough, 0.50, flaum * nah);
+Rough = lerp(0.42 + 0.20 * gross, 0.34, auge);
+Rough = lerp(Rough, 0.55, flaum * nah);
 Rough = lerp(Rough, 0.80, staub);
 Rough = lerp(Rough, 0.62, haar);
 Rough = lerp(Rough, 0.60, male * (1.0 - auge));
-Rough = saturate(Rough + 0.12 * (1.0 - nah) * frei); // weiter weg wirkt die Behaarung als Rauheit
+Rough = saturate(Rough + 0.06 * (1.0 - nah) * frei); // weiter weg wirkt die Behaarung als Rauheit
+// Blanker Panzer zwischen den Härchen: kleine scharfe Glanzlichter statt einer Lackschicht. Coat = Anteil der blanken Fläche. Jedes
+// Härchen, Staub, Naht und abgeriebene Stelle unterbricht ihn; die Unebenheit (Nor) zerteilt die Lichter weiter
+// darunter spiegeln nur noch Härchen und Staub breit (Spec), sonst legt sich ein grauer Plastikschleier über das Schwarz
+Spec = lerp(0.10, 0.50, saturate(flaum * 1.6 + staub + haar + auge * 0.4 + male * 0.4 + 0.5 * bein + 0.5 * D0));
+float blank = 0.86 - 0.36 * brust * (1.0 - fem) - 0.16 * kopf, rauh = 0.13 + 0.09 * brust * (1.0 - fem) + 0.03 * kopf;
+blank = lerp(blank, 0.42 + 0.14 * kiefer - 0.27 * geissel, bein); rauh = lerp(rauh, 0.27 - 0.07 * kiefer + 0.15 * geissel, bein);
+Coat = blank * lerp(1.0, 0.55, smoothstep(0.45, 0.75, gross)) * (1.0 - 0.75 * VR * (1.0 - bein));
+Coat *= lerp(1.0 - 0.45 * dicht, 1.0 - strich, nah) * (1.0 - 0.9 * staub) * (1.0 - 0.5 * D0) * (1.0 - 0.5 * male);
+// auch weiter weg nie eine glatte Schicht: Büschel der Behaarung machen das Licht fleckig
+Coat *= 1.0 - 0.55 * smoothstep(-0.2, 0.9, steig.y * 0.010) * saturate(1.6 - px / 0.0040);
+Coat *= lerp(1.0, lerp(0.70, 1.05, kGlanz), fem);
+Coat = lerp(Coat, 0.75, auge) * (1.0 - haar);
+CoatR = lerp(rauh + 0.16 * gross, 0.16, auge);
+// Glanz auf Flächen, die sich innerhalb eines Bildpunkts krümmen, verteilt sich: sonst flimmern ferne Tiere (Tokuyoshi/Kaplanyan)
+float3 kr1 = ddx(NW), kr2 = ddy(NW);
+float streu = min(0.5 * (dot(kr1, kr1) + dot(kr2, kr2)), 0.18);
+Rough = pow(pow(Rough, 4.0) + streu, 0.25);
+CoatR = pow(pow(CoatR, 4.0) + streu, 0.25);
 // Röntgen-Ansicht (Erde ausgeblendet): hellgrau, Jungtiere gelblich, kaum selbstleuchtend
 if (X > 0.5)
 {
     c = lerp(float3(0.30, 0.30, 0.33), float3(0.22, 0.19, 0.10), smoothstep(0.0, 1.0, D0)); // gedämpft (Nutzer: zu hell)
     c = lerp(c, float3(0.08, 0.08, 0.09), VG);
     c = lerp(c, float3(0.36, 0.16, 0.12), foreign);       // Fremde im Röntgenbild rötlich
-    Rough = 0.4;
+    Rough = 0.4; Coat = 0.0; Spec = 0.5;
 }
 Glow = c * 0.05 * X;
 return c;
@@ -160,10 +191,12 @@ BROOD_HLSL = r"""
 float face = abs(dot(normalize(WP), NW)); // 1 = von vorn, 0 = Rand (WP ist von der Kamera aus gemessen)
 // Ei: Milchglas. Innen trüber weißlicher Dotter, am Rand nur die klare Hülle, dort grauer und dunkler
 float dotter = smoothstep(0.05, 0.85, face) * smoothstep(0.54, 0.26, length(LP * float3(1.0, 1.25, 1.25) - float3(0.05 * D2, 0.0, 0.0)) * 0.9);
-float3 egg = lerp(float3(0.255, 0.235, 0.175), float3(0.60, 0.565, 0.44), saturate(dotter * 1.15));
-float3 larva = lerp(float3(0.66, 0.63, 0.54), float3(0.42, 0.33, 0.18), VR * D0 * 0.8); // Darm schimmert durch
-larva = lerp(larva, float3(0.62, 0.55, 0.42), VA);                                     // Kopfkapsel
-float3 cocoon = lerp(float3(0.50, 0.385, 0.225), float3(0.61, 0.51, 0.35), D2);
+float3 egg = lerp(float3(0.20, 0.185, 0.135), float3(0.46, 0.43, 0.33), saturate(dotter * 1.15));
+// Larve: cremig und wässrig statt Kreide; wo sie dünn ist (Rand), sieht man in sie hinein: grauer und dunkler
+float3 larva = lerp(float3(0.265, 0.235, 0.165), float3(0.455, 0.415, 0.315), smoothstep(0.08, 0.70, face));
+larva = lerp(larva, float3(0.285, 0.205, 0.095), VR * D0 * 0.8 * smoothstep(0.10, 0.60, face)); // Darm schimmert durch
+larva = lerp(larva, float3(0.42, 0.345, 0.225), VA);                                     // Kopfkapsel
+float3 cocoon = lerp(float3(0.37, 0.275, 0.155), float3(0.46, 0.375, 0.245), D2);
 // die Puppe schimmert dunkler durch die dünne Hülle, kurz vor dem Schlüpfen (D1) ist sie ausgefärbt
 cocoon = lerp(cocoon, cocoon * lerp(float3(0.90, 0.87, 0.80), float3(0.50, 0.44, 0.38), smoothstep(0.55, 0.95, D1)), smoothstep(0.45, 0.95, face) * smoothstep(0.46, 0.30, abs(LP.x)));
 cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                                 // Kotfleck (Mekonium)
@@ -220,7 +253,7 @@ else if (D3 < 2.5)
 {
     // Larve: unter der dünnen Haut weiße Körnchen im Fettkörper, dazwischen grauer und durchsichtiger
     col = lerp(col, col * float3(0.80, 0.78, 0.71), smoothstep(0.55, 0.25, gross) * (1.0 - VA));
-    col = lerp(col, float3(0.78, 0.76, 0.69), smoothstep(0.50, 0.80, gross) * 0.6 * (1.0 - VA) * (1.0 - VR * D0));
+    col = lerp(col, float3(0.54, 0.51, 0.42), smoothstep(0.50, 0.80, gross) * 0.6 * (1.0 - VA) * (1.0 - VR * D0));
 }
 else if (D3 < 3.5)
 {
@@ -250,11 +283,14 @@ if (kaefer)
     Rough = lerp(D0 > 0.5 ? 0.20 : 0.30, 0.55, saturate(VB * D0 + VA));
 }
 Rough = saturate(Rough + 0.12 * grainy);
+// Glanz auf Flächen, die sich innerhalb eines Bildpunkts krümmen, verteilt sich: sonst flimmern ferne Tiere (Tokuyoshi/Kaplanyan)
+float3 kr1 = ddx(NW), kr2 = ddy(NW);
+Rough = pow(pow(Rough, 4.0) + min(0.5 * (dot(kr1, kr1) + dot(kr2, kr2)), 0.18), 0.25);
 // Sss geht an Opacity: 1 = deckend, kleiner = MEHR Licht scheint durch. Sub = Farbe dieses Lichts.
 // Insekten und Kot sind deckend; nur Beine und Mehlwurm lassen etwas Licht in der eigenen Farbe durch.
 bool dense = (D3 > 3.5 && D3 < 6.5) || kaefer;
-Sss = D3 < 1.5 ? 0.45 : D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.35 : (dense ? 1.0 : 0.4));
-Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.85, 0.78, 0.62) : float3(0.85, 0.70, 0.50));
+Sss = D3 < 1.5 ? 0.45 : D3 < 2.5 ? lerp(0.40, 0.72, face) : (D3 < 3.5 ? 0.35 : (dense ? 1.0 : 0.4));
+Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.62, 0.56, 0.43) : (D3 < 2.5 ? float3(0.62, 0.47, 0.30) : float3(0.60, 0.45, 0.28)));
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
 if (X > 0.5)
 {
@@ -271,18 +307,24 @@ def _code(text):
     return text.replace("\nRAUSCHEN\n", "\n" + RAUSCHEN).replace("\nRELIEF\n", "\n" + RELIEF)
 
 
-def _relief_inputs(h, m, cu):
-    """Lage in der Form (LP), Lage im Raum (WP) und glatte Normale (NW) an den Knoten, Ausgang Nor an die Normale."""
+def _lage_im_raum(h, m, cu):
+    """Lage im Raum von der Kamera aus (WP) und glatte Normale (NW) an den Knoten."""
     # von der Kamera aus gemessen, sonst fehlen weit weg vom Ursprung Nachkommastellen
     wp = h["expr"](m, unreal.MaterialExpressionWorldPosition, -800, 690)
     try:
         wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
     except Exception as e:  # noqa: BLE001
         h["warn"]("Ameisen-Material: Lage nicht von der Kamera aus: %s" % e)
-    for node, pin in ((h["expr"](m, unreal.MaterialExpressionLocalPosition, -800, 580), "LP"), (wp, "WP"),
-                      (h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -800, 800), "NW")):
+    for node, pin in ((wp, "WP"), (h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -800, 800), "NW")):
         if not MEL.connect_material_expressions(node, "", cu, pin):
             h["warn"]("Ameisen-Material: %s nicht verbunden" % pin)
+
+
+def _relief_inputs(h, m, cu):
+    """Lage in der Form (LP) und im Raum (WP), glatte Normale (NW) an den Knoten; die Normale des Materials kommt fertig aus Nor."""
+    _lage_im_raum(h, m, cu)
+    if not MEL.connect_material_expressions(h["expr"](m, unreal.MaterialExpressionLocalPosition, -800, 580), "", cu, "LP"):
+        h["warn"]("Ameisen-Material: LP nicht verbunden")
     h["setp"](m, "tangent_space_normal", False)  # die Normale kommt fertig im Raum aus der Rechnung
 
 
@@ -331,12 +373,18 @@ def _xray(h, m, cu):
 def cuticle_material(h):
     m = h["new_material"]("M_AmeisePanzer")
     h["setp"](m, "used_with_instanced_static_meshes", True)
+    if ZWEITER_GLANZ:
+        h["setp"](m, "shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
     cu = h["expr"](m, unreal.MaterialExpressionCustom, -350, 0)
-    cu.set_editor_property("code", _code(CUTICLE_HLSL))
+    einfach = "" if ZWEITER_GLANZ else "Rough = lerp(Rough, CoatR, 0.8 * Coat); Spec = lerp(Spec, 0.5, Coat);\n"
+    cu.set_editor_property("code", _code(CUTICLE_HLSL.replace("Glow = c *", einfach + "Glow = c *")))
     cu.set_editor_property("description", "Ameisen-Panzer (Lasius niger)")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "Fr", "X", "LP", "WP", "NW"]])
     cu.set_editor_property("additional_outputs", [_custom_output("Rough", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+                                                  _custom_output("Coat", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+                                                  _custom_output("Spec", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
+                                                  _custom_output("CoatR", unreal.CustomMaterialOutputType.CMOT_FLOAT1),
                                                   _custom_output("Nor", unreal.CustomMaterialOutputType.CMOT_FLOAT3),
                                                   _custom_output("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
     _relief_inputs(h, m, cu)
@@ -346,7 +394,12 @@ def cuticle_material(h):
     MEL.connect_material_property(cu, "Nor", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.5, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
+    # zweite Glanzschicht: Anteil und Rauheit des blanken Panzers (Namen der Eingänge bei Clear Coat: Custom Data 0 und 1)
+    for name, nr in (("Coat", 0), ("CoatR", 1)) if ZWEITER_GLANZ else ():
+        ziel = getattr(unreal.MaterialProperty, "MP_CUSTOM_DATA_%d" % nr, None) or getattr(unreal.MaterialProperty, "MP_CUSTOM_DATA%d" % nr, None)
+        if ziel is None or not MEL.connect_material_property(cu, name, ziel):
+            h["warn"]("Ameisen-Material: %s (Clear Coat) nicht verbunden" % name)
+    MEL.connect_material_property(cu, "Spec", unreal.MaterialProperty.MP_SPECULAR)
     return h["finish"](m)
 
 
@@ -414,6 +467,11 @@ WING_HLSL = r"""
 float fern = smoothstep(0.6, 2.2, fwidth(U.x) * VR), klein = smoothstep(0.02, 0.10, fwidth(U.y));
 float ader = VR * (1.0 - fern);
 float3 c = lerp(float3(0.17, 0.145, 0.112), float3(0.085, 0.046, 0.019), ader);
+// Zartes Schillern: Licht aus Ober- und Unterseite der Haut (rund 0,3 bis 0,6 µm dick) überlagert sich je nach Blickwinkel
+float quer = dot(normalize(WP), normalize(NW)), innen = sqrt(1.0 - (1.0 - quer * quer) / 2.43);
+float dick = 0.32 + 0.20 * U.y + 0.06 * sin(U.x * 9.0 + U.y * 14.0);
+float3 farbe = 0.5 - 0.5 * cos(6.2832 * 3.12 * dick * innen / float3(0.61, 0.55, 0.465));
+c *= lerp(float3(1.0, 1.0, 1.0), 0.62 + 0.76 * farbe, 0.55 * (1.0 - ader) * (1.0 - klein) * (1.0 - 0.6 * abs(quer)));
 Opac = lerp(lerp(0.19, 0.27, klein), 0.48, ader) * (1.0 - D1);
 Rau = 0.4;
 Spec = 0.25;
@@ -438,13 +496,14 @@ def wing_material(h):
     cu.set_editor_property("code", WING_HLSL)
     cu.set_editor_property("description", "Flügel: durchsichtig mit Adern")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X", "U"]])
+    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X", "U", "WP", "NW"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     cu.set_editor_property("additional_outputs", [_custom_output("Opac", F1), _custom_output("Rau", F1), _custom_output("Spec", F1),
                                                   _custom_output("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
     _inputs(h, m, cu, -800, False)
     if not MEL.connect_material_expressions(h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -800, 600), "", cu, "U"):
         h["warn"]("Flügel: UV nicht verbunden")
+    _lage_im_raum(h, m, cu)
     _xray(h, m, cu)
     # Ausgänge erst jetzt: vorher übersetzt Unreal halb verbundene Zwischenstände ("missing input" im Log)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)

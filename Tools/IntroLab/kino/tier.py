@@ -136,7 +136,7 @@ def chitin(name="chitin", glied=False, skala=1.0):
     col = m.mix(m.math("MULTIPLY", R, .42), col, (.060, .030, .014)); col = m.mix(G, col, (.0020, .0017, .0018)); col = m.mix(B, col, (.07, .036, .016))
     m.l(col, m.b.inputs["Base Color"])
     # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
-    ra = m.math("ADD", .06, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .24)); ra = m.math("ADD", ra, m.math("MULTIPLY", BEIN, .08))
+    ra = m.math("ADD", .11, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .24)); ra = m.math("ADD", ra, m.math("MULTIPLY", BEIN, .08))
     m.l(m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", m.math("ADD", G, B), .16)), .05), m.b.inputs["Roughness"]); m.b.inputs["IOR"].default_value = 1.56
     m.b.inputs["Specular IOR Level"].default_value = .30
     m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .09), m.b.inputs["Subsurface Weight"])
@@ -408,7 +408,7 @@ def fluegel_teile(T, fwd, up, G, art, sd, offen, schlag, phase):
     return [("FluegelV", lage(at + nor * (.004 * LW), -back, nor, sd * LW, LW, LW)), ("FluegelH", lage(at - nor * (.004 * LW) - fwd * (.012 * G), -b2, nor, sd * LW * .98, LW * .98, LW * .98))]
 
 
-KAHL = dict(LeibA=.0002, BrustA=.00022, LeibK=.0002, BrustK=.0002, LeibM=.0002)      # Dicke in cm, ab der eine Borste stehen bleibt
+KAHL = dict(KopfA=.0003, LeibA=.0002, BrustA=.00022, LeibK=.0002, BrustK=.0002, LeibM=.0002)      # Dicke in cm, ab der eine Borste stehen bleibt
 HAARDICKE = dict(KopfM=1, BrustM=1, LeibM=1, BrustK=1, LeibK=1)          # die Teile aus nah.py sind für die Nähe zu grob behaart
 
 
@@ -432,7 +432,7 @@ class Zoo:
             glied = name in ("Kiefer", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
             w = q["w"] * HAARDICKE.get(name, .42)
             if name in KAHL:                                 # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
-                w = w * (np.random.default_rng(3).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .22))[:, None]
+                w = w * (np.random.default_rng(3).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .45 if name == "KopfA" else .22))[:, None]
             s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panL if glied else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
         return s.dat[name]
 

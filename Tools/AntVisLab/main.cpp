@@ -216,6 +216,10 @@ namespace
         ant(25.8f, 0.0f, 1.0f, 0.3f, AntState::Rest, 1e9f, 4, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
         ant(26.9f, 0.0f, 1.8f, 0.5f, AntState::Queen, 1e9f, 4, true, false, 0, 0, [](AntLook& a) { a.asleep = true; });
 
+        // Vier Königinnen aus verschiedenen Kolonien: Farbe, Plattenränder, Beine, Glanz und Umfang folgen aus dem Startwert
+        for (int k = 0; k < 4; k++)
+            ant(60.0f + 0.62f * (float)k, 0.0f, 1.8f, 0.5f, AntState::Queen, 1e9f, 2, true, false, 0, 0, [k](AntLook& a) { static const unsigned seeds[4] = { 7u, 19u, 9u, 26u }; a.colony = seeds[k]; });
+
         // Jungkönigin im Flug: der Flügelschlag als Schleier aus 36 dünnen Lagen (wie Intro/Core/IntroWalker.cpp)
         ant(46.0f, 0.0f, 1.8f, 0.5f, AntState::Explore, 1e9f, 2, true, false, 0, 0, [](AntLook& a) { a.sex = 1; });
         for (int l = 0; l < 36; l++)
@@ -312,6 +316,9 @@ namespace
             { "fluegelschlag", float3(47.6f, 1.5f, 2.6f), float3(46.0f, 0.15f, 0.0f), 40.0f, 1600, 900 },
             { "gefluegelte_fern", float3(21.0f, 5.0f, -9.0f), float3(21.2f, 0.06f, 0.0f), 30.0f, 1600, 900 },
             { "gefluegelte", float3(21.0f, 0.9f, -1.6f), float3(21.2f, 0.06f, 0.0f), 40.0f, 1600, 900 },
+            { "koeniginnen", float3(60.95f, 1.75f, 0.35f), float3(60.93f, 0.0f, -0.10f), 60.0f, 1400, 1000 },
+            { "hinterleib", float3(0.52f, 0.30f, -0.05f), float3(0.0f, 0.05f, -0.22f), 30.0f, 1400, 1000 },
+            { "fluegel_nah", float3(20.45f, 0.42f, -0.85f), float3(20.0f, 0.07f, -0.35f), 32.0f, 1400, 1000 },
             { "koenigin_fluegel", float3(20.6f, 0.55f, 0.6f), float3(20.0f, 0.08f, -0.25f), 40.0f, 1400, 1000 },
             { "koenigin_oben", float3(20.0f, 1.6f, -0.2f), float3(20.0f, 0.0f, -0.25f), 35.0f, 1000, 1200 },
             { "schlupf", float3(23.1f, 0.35f, -0.5f), float3(23.1f, 0.03f, 0.05f), 35.0f, 1200, 900 },
