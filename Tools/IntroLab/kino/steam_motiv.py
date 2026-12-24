@@ -105,7 +105,7 @@ def quarz_mat(name, rost=.5, klar=.80, erde=.50, hell=0., rauh=1.1):
 
 
 def korn_mat(name, **kw):
-    return quarz_mat(name, *((.22, 1.45, .58, .50, .35) if name == "getragen" else ())) if name in ("quarz", "getragen") else _korn_mat(name, **kw)
+    return quarz_mat(name, *((.22, 1.45, .58, .50, .22) if name == "getragen" else ())) if name in ("quarz", "getragen") else _korn_mat(name, **kw)
 
 
 SAND = [("quarz", dict(farben=[(.40, .32, .23), (.46, .38, .29), (.34, .25, .16), (.44, .38, .31)], rau=.30, glas=.75), True, 1.2, .045),
@@ -129,7 +129,7 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         if korn and k == 2:                                   # sonst steht dieses Bein genau hinter dem Korn und sieht aus wie dessen Stiel
             q[0] += .060 * G; q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
         if G == 1 and np.hypot(*(q[:2] - o[:2])) < .5 and np.hypot(*o[:2]) < .1:      # Hauptdarstellerin steht mit den Krallen auf Kuppen, nicht dahinter
-            q = obenauf(q[0], q[1], .035) + [0, 0, .002 if p < 2 else -.008]
+            q = obenauf(q[0], q[1], .035) + [0, 0, .006 if p < 2 else -.006]
         fu.append(q)
     fu = np.array(fu)
     vorn, hint = fu[[0, 3]].mean(0), fu[[2, 5]].mean(0)
