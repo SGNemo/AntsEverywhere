@@ -45,7 +45,7 @@ def kopf():
         # Clypeus: sanft gewölbtes Schild, feine Naht, Vorderrand als dünne Lippe über den Kiefern
         cl = z - (.0205 + .42 * np.maximum(ax - .004, 0)); rand = .0200 + .10 * (.045 - z)
         innen = step(-.005, .015, cl) * step(rand + .003, rand - .003, ax)
-        d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00012 * g(ax, .0014)) + oben * .00022 * g(cl, .0007) * step(rand + .003, rand - .002, ax)
+        d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00045 * g(ax, .0016)) + oben * .00050 * g(cl, .0008) * step(rand + .003, rand - .002, ax)
         # Stirnleisten und Fühlergruben, dicht beieinander wie bei Lasius
         d = d - oben * .0009 * g(ax - .0125 - .10 * (.020 - z) + .0012, .0016) * step(.003, .010, z) * step(.0230, .0175, z)
         d = d + oben * .0022 * g(np.sqrt((ax - .0165) ** 2 + ((z - .0165) / 1.15) ** 2), .0032)
@@ -54,7 +54,7 @@ def kopf():
         d = smin(d, ell(np.stack([ax, y, z], -1), (.0215, -.001, .0345), (.0085, .0095, .0080)), .007)
         d = d + step(0, -.008, y) * .0010 * g(ax, .0010) * step(.02, .0, z) + step(0, -.006, y) * .0030 * g(ax, .010) * g(z - .030, .010)
         q = (np.stack([ax, y, z], -1) - AUGE_M) @ auge_dreh(1); au = np.sqrt(((q / AUGE_R)[..., 1:] ** 2).sum(-1))
-        d = smin(d, ell(np.stack([ax, y, z], -1), (0, -.0030, .0440), (.0150, .0062, .0090)), .004)          # Mundteile hinter den Kiefern: kein Loch, durch das man den Wald sieht
+        d = smin(d, ell(np.stack([ax, y, z], -1), (0, -.0045, .0480), (.0135, .0055, .0150)), .004)          # Mundteile hinter den Kiefern: kein Loch, durch das man den Wald sieht
         return d + .00008 * g(au - 1.03, .05) * step(.022, .030, ax)
     s.feld((-.050, -.030, -.050), (.050, .034, .052), .00062, f)
     for sd in (-1, 1):
@@ -69,9 +69,9 @@ def kopf():
     s.haare(30000, .0044, .16, .00012, wo=lambda p, n, c: haut(c) * (1 - .55 * g(p[:, 0], .012) * step(.012, .022, p[:, 2])), wohin=strich, saat=3, streu=.16, biegen=.12)
     s.haare(44, .0135, .95, .00025, wo=lambda p, n, c: haut(c) * step(-.024, -.040, p[:, 2]), saat=4, biegen=.5)
     s.haare(46, .0105, .75, .00018, wo=lambda p, n, c: haut(c) * step(.002, .008, p[:, 1]) * step(.004, .028, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=.4)
-    s.haare(24, .0110, .65, .00021, wo=lambda p, n, c: haut(c) * step(.040, .044, p[:, 2]), saat=6, richtung=(0, 0, 1), biegen=-.2)
+    s.haare(30, .0130, .60, .00028, wo=lambda p, n, c: haut(c) * step(.040, .044, p[:, 2]), saat=6, richtung=(0, 0, 1), biegen=-.2)
     s.haare(60, .0065, .9, .00032, wo=lambda p, n, c: haut(c) * step(.028, .034, np.abs(p[:, 0])), saat=7, biegen=.5)
-    s.c[:, 0] = np.maximum(s.c[:, 0], haut(s.c) * step(.022, .047, s.v[:, 2] + .25 * np.abs(s.v[:, 0])))      # zum Mund hin rotbraun
+    s.c[:, 0] = np.maximum(s.c[:, 0], haut(s.c) * step(.032, .049, s.v[:, 2] + .25 * np.abs(s.v[:, 0])))      # zum Mund hin rotbraun
     s.v = s.v * M; s.haar = [(k * M, w) for k, w in s.haar]
     return s
 
@@ -121,7 +121,7 @@ def schenkel():
     r = prof(t, [(0, .30), (.03, .47), (.10, .66), (.24, 1.02), (.40, 1.06), (.64, .80), (.84, .52), (.93, .46), (.975, .50), (1, .26)])
     _bein(s, t, verh, r, .70, prof(t, [(0, 1), (.06, .85), (.18, .30), (.70, .28), (.86, .62), (.94, 1), (1, 1)]), .30, 60)
     A._knopf(s, (0, 0, verh), .42); s.fertig()
-    s.haare(3000, .30, .30, .0120, saat=41, richtung=(0, 0, 1), streu=.45, biegen=.25); s.haare(16, .62, .8, .020, saat=42, richtung=(0, 0, 1))
+    s.haare(1500, .26, .26, .0085, saat=41, richtung=(0, 0, 1), streu=.45, biegen=.25); s.haare(46, .52, .8, .016, saat=42, richtung=(0, 0, 1))
     return s
 
 
@@ -131,14 +131,18 @@ def schiene():
     _bein(s, t, verh, r, .78, prof(t, [(0, 1), (.07, 1), (.20, .50), (.62, .36), (.84, .58), (.95, 1), (1, 1)]), .24, 70)
     A._knopf(s, (0, 0, verh), .27)                            # Gelenkhaut zum Fuß statt abgesägtem Rohr
     for x in (.20,):
-        u = np.linspace(0, 1, 12); s.rohr(np.stack([x + .25 * x * u, -.35 - .55 * u, verh * .985 + 1.5 * u], 1), .065 * (1 - u) + .008, 8, BEIN)
+        u = np.linspace(0, 1, 12); s.rohr(np.stack([.06 + .12 * u, -.16 - .62 * u, verh * .955 + 1.5 * u], 1), .065 * (1 - u) + .008, 8, BEIN)
     s.fertig()
-    s.haare(3400, .32, .34, .0120, saat=43, richtung=(0, 0, 1), streu=.45, biegen=.25, wo=lambda p, n, c: step(verh * .985, verh * .96, p[:, 2])); s.haare(34, .60, .7, .021, saat=44, richtung=(0, 0, 1), wo=lambda p, n, c: step(0, -.3, p[:, 1]))
+    s.haare(1700, .28, .30, .0085, saat=43, richtung=(0, 0, 1), streu=.45, biegen=.25, wo=lambda p, n, c: step(verh * .985, verh * .96, p[:, 2])); s.haare(60, .55, .7, .017, saat=44, richtung=(0, 0, 1), wo=lambda p, n, c: step(0, -.3, p[:, 1]))
     return s
 
 
 def fuss():
-    s = A.fuss(13.0); s.v[:, :2] *= .80; s.haar = [(h * [.80, .80, 1], w) for h, w in s.haar]; s.haare(900, .34, .30, .0135, saat=52, richtung=(0, 0, 1), streu=.25)
+    s = A.fuss(13.0); s.v[:, :2] *= .80; s.haar = [(h * [.80, .80, 1], w) for h, w in s.haar]
+    def bieg(v):                                              # die letzten Glieder legen sich flach auf, der Fuß sticht nicht in den Boden
+        t = np.clip((v[..., 2] / 13 - .50) / .50, 0, 1.2); v[..., 1] += 1.9 * t ** 2; v[..., 2] -= .6 * t ** 2
+        return v
+    bieg(s.v); s.haar = [(bieg(h.copy()), w) for h, w in s.haar]; s.haare(700, .34, .30, .0135, saat=52, richtung=(0, 0, 1), streu=.25)
     return s
 
 
@@ -146,7 +150,7 @@ def schaft():
     s = A.Netz(); t = np.linspace(0, 1, 140); verh = 11.0
     r = prof(t, [(0, .55), (.015, .62), (.035, .50), (.055, .32), (.09, .38), (.30, .50), (.65, .62), (.90, .70), (.97, .62), (1, .3)])
     _bein(s, t, verh, r, .95, prof(t, [(0, .9), (.10, .80), (.5, .62), (.9, .75), (1, 1)]), -.62, 80); s.fertig()
-    s.haare(5200, .32, .60, .0095, saat=47, richtung=(0, 0, 1), streu=.45, biegen=.25); s.haare(80, .62, 1.0, .016, saat=48, richtung=(0, 0, 1))
+    s.haare(3200, .28, .55, .0080, saat=47, richtung=(0, 0, 1), streu=.45, biegen=.25); s.haare(80, .62, 1.0, .016, saat=48, richtung=(0, 0, 1))
     return s
 
 

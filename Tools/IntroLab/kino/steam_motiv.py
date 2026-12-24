@@ -108,7 +108,7 @@ def korn_mat(name, **kw):
 
 
 SAND = [("quarz", dict(farben=[(.40, .32, .23), (.46, .38, .29), (.34, .25, .16), (.44, .38, .31)], rau=.30, glas=.75), True, 1.2, .045),
-        ("ocker", dict(farben=[(.15, .085, .042), (.27, .18, .10), (.10, .058, .030), (.33, .25, .17)], rau=.7, sss=.1), True, 1.25, .10),
+        ("ocker", dict(farben=[(.15, .085, .042), (.27, .18, .10), (.10, .058, .030), (.33, .25, .17)], rau=.85), True, 1.25, .10),
         ("dunkel", dict(farben=[(.045, .038, .034), (.09, .078, .07), (.15, .13, .115)], rau=.6), True, 1.3, .10),
         ("erde1", None, False, 1.1, .42), ("erde2", None, False, 1.35, .335)]
 
@@ -122,13 +122,13 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
     fu = []
     for k in range(6):
         sd, p = (-1 if k < 3 else 1), k % 3
-        v = .030 * takt * (1 if (k in (0, 2, 4)) else -1) + r.normal(0, .008)
-        q = o + s * sd * (FUSS[p][0] + r.normal(0, .006)) * G + f0 * (FUSS[p][1] + v) * G
+        v = .045 * takt * (1 if (k in (0, 2, 4)) else -1) + r.normal(0, .008)
+        q = o + s * sd * (FUSS[p][0] + r.normal(0, .018)) * G + f0 * (FUSS[p][1] + v) * G
         q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
         if korn and k == 2:                                   # sonst steht dieses Bein genau hinter dem Korn und sieht aus wie dessen Stiel
             q[0] += .060 * G; q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
         if G == 1 and np.hypot(*(q[:2] - o[:2])) < .5 and np.hypot(*o[:2]) < .1:      # Hauptdarstellerin steht mit den Krallen auf Kuppen, nicht dahinter
-            q = obenauf(q[0], q[1], .035) + [0, 0, .012]
+            q = obenauf(q[0], q[1], .035) + [0, 0, -.008]
         fu.append(q)
     fu = np.array(fu)
     vorn, hint = fu[[0, 3]].mean(0), fu[[2, 5]].mean(0)
@@ -151,8 +151,8 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
     for sd in (-1, 1):                                        # Schaft seitlich nach oben; die Geißel knickt am Ellbogen nach vorn unten, eine tastet höher
         w = fuehler * sd + r.normal(0, .05); hoeh = .62 + .38 * sd
         an = H + (ks * sd * .0165 + ka * .0245 + kf * .0165) * G
-        kn = an + nrm(ks * sd * (.80 + .10 * w) + ka * (.46 + .10 * hoeh) + kf * (.10 + .12 * hoeh)) * .100 * G
-        sp = kn + (nrm(-ks * .86 + ka * .56 + kf * .13) if sd < 0 else nrm(ks * .93 + ka * .16 + kf * .30)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
+        kn = an + nrm(ks * sd * (.80 + .10 * w) + ka * (.44 + .50 * (hoeh > .8)) + kf * (.10 + .06 * hoeh)) * .100 * G
+        sp = kn + (nrm(-ks * .62 + ka * .22 + kf * .75) if sd < 0 else nrm(ks * .80 + ka * .60 - kf * .05)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
         gel += [an, kn, sp]
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
@@ -212,7 +212,7 @@ def licht():
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
     for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, .38, (1, .70, .40), None), ("saum", (8, 6, 4.5), 15000, .32, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-5, -4.5, 3.5), 45, (3, 3), (1, .86, .70), None), ("oben", (0, 1.5, 7), 170, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
+                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-5, -4.5, 3.5), 45, (3, 3), (1, .86, .70), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
         else:                                                 # enger Lichtkegel: der Hintergrund bleibt dunkel, dort steht der Schriftzug
@@ -296,7 +296,7 @@ def blickbild(px=2600):
     return P
 
 
-def bestaeuben(oben=60000, blick=330000):
+def bestaeuben(oben=60000, blick=600000):
     """feiner Sand auf Krumen und Klumpen: verbackene Erde besteht außen aus lauter winzigen, zum Teil glitzernden Körnchen"""
     global OBEN
     r = np.random.default_rng(77); P = OBEN = hoehenbild(); z = P[..., 2]; stei = np.hypot(np.gradient(z, axis=0), np.gradient(z, axis=1)) / (2.4 / 2400)
@@ -304,7 +304,7 @@ def bestaeuben(oben=60000, blick=330000):
     Q = blickbild().astype(float); fl = np.linalg.norm(np.cross(np.gradient(Q, axis=0), np.gradient(Q, axis=1)), axis=-1).ravel(); q = Q.reshape(-1, 3)
     ab = np.linalg.norm(q - KAMERA[WAHL][0], axis=1); ok = (np.abs(q).sum(1) > 0) & (ab < 3.2) & (q[:, 1] < 2.0) & (fl < 4e-5); q, fl = q[ok], np.minimum(fl[ok], 8e-6)
     q = q[r.choice(len(q), min(blick, len(q)), replace=False, p=fl / fl.sum())]; p = np.concatenate([p, q]); p += r.normal(0, .0006, p.shape)
-    g_ = .0020 * (.024 / .0020) ** (r.random(len(p)) ** 2.7); wahl = r.choice(9, len(p), p=[.16] * 3 + [.08] * 3 + [.28 / 3] * 3)
+    g_ = .0013 * (.021 / .0013) ** (r.random(len(p)) ** 3.3); wahl = r.choice(9, len(p), p=[.16] * 3 + [.08] * 3 + [.28 / 3] * 3)
     for i in range(9):
         name, kw = (("quarz", {}), ("ocker", SAND[1][1]), ("dunkel", SAND[2][1]))[i // 3]; j = wahl == i
         if j.any():
