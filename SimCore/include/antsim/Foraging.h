@@ -87,6 +87,8 @@ namespace AntSim
         float proteinSeen = 0.0f;// Eiweißbedarf der Larven, wie sie ihn an ihrem Ort erfährt (0..1)
         float lean = 0.0f;      // so viele Tage hungert sie schon (kaum Fett, leerer Kropf)
         float excite = 0.0f;    // Anregung durch Heimkehrerinnen (0..1)
+        byte hunt = 0;          // zog los, um Beute zu holen
+        float vain = 0.0f;      // vergebliche Jagden der letzten Zeit
         float heat = 0.0f;      // Hitzebelastung (1 = eine Stunde bei 40 °C)
         int3 last;              // Zelle beim letzten Tick
         int block = -1;         // 4-mm-Block (Begegnungen)
@@ -155,12 +157,12 @@ namespace AntSim
         NativeArray<AntBio> bio;
 
         /// Reize für die Aufgabenwahl (0..1), nur aus dem, was die Ameise an ihrem Ort erlebt.
-        float ScoutStimulus(int i, const Ant& a) const;
-        float CollectStimulus(int i, const Ant& a) const;
+        float ScoutStimulus(int i, const Ant& a, float protein) const;
+        float CollectStimulus(int i, const Ant& a, float protein) const;
         /// Geht eine ruhende Arbeiterin jetzt hinaus?
         bool Start(Ant& a, int i, bool nurse);
         /// Beginnt einen Gang (auch für die Aufgabenwahl, wenn sie Kundschaften oder Sammeln startet).
-        void Begin(Ant& a, int i);
+        void Begin(Ant& a, int i, bool forPrey = false);
         /// Hungrige Ruhende rücken aus der Tiefe zum Eingang vor und warten dort. Liefert den Abstand (Schritte), 0 = nein.
         int WaitDistance(int i, const Ant& a) const;
         /// Vor jedem Schritt draußen: getrunken? satt? Stelle leer?
