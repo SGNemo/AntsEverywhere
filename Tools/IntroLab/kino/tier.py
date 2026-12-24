@@ -139,7 +139,7 @@ def chitin(name="chitin", glied=False, skala=1.0):
     col = m.mix(m.math("MULTIPLY", R, RAND[0]), col, RAND[1]); col = m.mix(G, col, AUGENFARBE); col = m.mix(B, col, (.024, .0125, .0065))
     m.l(col, m.b.inputs["Base Color"])
     # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
-    ra = m.math("ADD", .09, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), .05 if glied else .08)))
+    ra = m.math("ADD", .09 + RAUH, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), .05 if glied else .08)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, .16)), .05)
     m.l(m.mix(G, ra, (.10, .10, .10)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel; m.b.inputs["IOR"].default_value = 1.56
     m.l(m.mix(G, (.30, .30, .30), (0, 0, 0)), m.b.inputs["Specular IOR Level"])
@@ -185,6 +185,8 @@ AUGE = (.36, .14, 1.22)                             # Glanz auf dem Auge: Stärk
 REGLER = []                                       # (Nodes, Trübung, Durchlass) je Flügelhaut: der Film macht den schlagenden Flügel dichter als den ruhenden
 ADER = .94                                         # Deckung der Adern; im Schlag weniger, sonst stehen sie als Borsten am Gelenk
 HAUTRAU = .07
+KNIE = .16                                          # wie weit die Knie der Königin nach außen stehen (von oben gesehen verschwindet die Schiene sonst)
+RAUH = 0.0                                          # Zuschlag auf die Rauheit des Panzers
 HAARHELL, LEIBHAAR = 1.0, .85                       # Helligkeit der Härchen, Dichte am Hinterleib der Königin
 SPREIZ = .10                                        # wie weit gefaltete Flügel zur Seite stehen
 KNITTER = .032                                     # wie knittrig die Haut ist
@@ -361,7 +363,7 @@ def beine(J, T, fwd, up, G, art, luft):
         h, kn, fu = J[:, k * 3].copy(), J[:, k * 3 + 1].copy(), J[:, k * 3 + 2].copy()
         sd = np.sign(dot(h - T, sv)); c = kn - h
         hoch = np.maximum(dot(c, up), 0); quer = c - up * dot(c, up)
-        b = kn - up * hoch * (.42 if art == "K" else .30) + quer * .16
+        b = kn - up * hoch * (.42 if art == "K" else .30) + quer * (KNIE if art == "K" else .16)
         a_, f_ = np.array(ruhe[rang // 2]) + wank[rang]
         w = lambda q: (sv * sd * q[0] + up * q[1] + fwd * q[2]) * G
         k_ = h + w(a_); u_ = k_ + w(f_)
@@ -466,7 +468,7 @@ class Zoo:
             glied = name in ("Kiefer", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
             w = q["w"] * HAARDICKE.get(name, .42)
             if name in KAHL:                                 # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
-                w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else LEIBHAAR if name == "LeibK" else .24 if name == "KopfK" else .22))[:, None]
+                w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else LEIBHAAR if name == "LeibK" else .45 if name == "KopfK" else .22))[:, None]
             s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panL if glied else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
         return s.dat[name]
 
