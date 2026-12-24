@@ -45,7 +45,7 @@ def kopf():
         # Clypeus: sanft gewölbtes Schild, feine Naht, Vorderrand als dünne Lippe über den Kiefern
         cl = z - (.0205 + .42 * np.maximum(ax - .004, 0)); rand = .0200 + .10 * (.045 - z)
         innen = step(-.005, .015, cl) * step(rand + .003, rand - .003, ax)
-        d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00045 * g(ax, .0016)) + oben * .00020 * g(cl, .0015) * step(rand + .003, rand - .002, ax)
+        d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00028 * g(ax, .0032)) + oben * .00020 * g(cl, .0015) * step(rand + .003, rand - .002, ax)
         # Stirnleisten und Fühlergruben, dicht beieinander wie bei Lasius
         d = d - oben * .0003 * g(ax - .0125 - .10 * (.020 - z) + .0012, .0026) * step(.003, .010, z) * step(.0230, .0175, z)
         d = d + oben * .0012 * g(np.sqrt((ax - .0165) ** 2 + ((z - .0165) / 1.15) ** 2), .0056)
