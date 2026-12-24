@@ -45,11 +45,11 @@ def kopf():
         # Clypeus: sanft gewölbtes Schild, feine Naht, Vorderrand als dünne Lippe über den Kiefern
         cl = z - (.0205 + .42 * np.maximum(ax - .004, 0)); rand = .0200 + .10 * (.045 - z)
         innen = step(-.005, .015, cl) * step(rand + .003, rand - .003, ax)
-        d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00045 * g(ax, .0016)) + oben * .00012 * g(cl, .0018) * step(rand + .003, rand - .002, ax)
+        d = d - oben * innen * (.0004 + .0040 * g(ax, .0125) * step(.016, .032, z) + .00045 * g(ax, .0016)) + oben * .00020 * g(cl, .0015) * step(rand + .003, rand - .002, ax)
         # Stirnleisten und Fühlergruben, dicht beieinander wie bei Lasius
         d = d - oben * .0003 * g(ax - .0125 - .10 * (.020 - z) + .0012, .0026) * step(.003, .010, z) * step(.0230, .0175, z)
         d = d + oben * .0012 * g(np.sqrt((ax - .0165) ** 2 + ((z - .0165) / 1.15) ** 2), .0056)
-        d = d + oben * .00005 * g(ax, .0010) * step(-.010, .002, z) * step(.018, .012, z)
+        d = d + oben * .00008 * g(ax, .0008) * step(-.010, .002, z) * step(.018, .012, z)
         # Wangen, Kiefergelenk
         d = smin(d, ell(np.stack([ax, y, z], -1), (.0215, -.001, .0345), (.0085, .0095, .0080)), .007)
         d = d + step(0, -.008, y) * .0010 * g(ax, .0010) * step(.02, .0, z) + step(0, -.006, y) * .0030 * g(ax, .010) * g(z - .030, .010)
@@ -66,7 +66,7 @@ def kopf():
             s.rohr(C, r * (.75 + .35 * np.abs(np.sin(t * np.pi * 5)) ** .5) * np.clip((1 - t) * 14, 0, 1) ** .5, 10, BEIN)
     s.fertig(); haut = lambda c: (c[:, 1:].sum(1) < .5) * 1.
     strich = lambda p: np.stack([p[:, 0] * .5, 0 * p[:, 0], -.03 - .0 * p[:, 0]], 1)
-    s.haare(52000, .0038, .15, .00009, wo=lambda p, n, c: haut(c) * (1 - .55 * g(p[:, 0], .012) * step(.012, .022, p[:, 2])), wohin=strich, saat=3, streu=.16, biegen=.12)
+    s.haare(44000, .0040, .15, .000105, wo=lambda p, n, c: haut(c) * (1 - .55 * g(p[:, 0], .012) * step(.012, .022, p[:, 2])), wohin=strich, saat=3, streu=.16, biegen=.12)
     s.haare(44, .0135, .95, .00025, wo=lambda p, n, c: haut(c) * step(-.024, -.040, p[:, 2]), saat=4, biegen=.5)
     s.haare(46, .0105, .75, .00018, wo=lambda p, n, c: haut(c) * step(.002, .008, p[:, 1]) * step(.004, .028, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=.4)
     s.haare(30, .0130, .60, .00028, wo=lambda p, n, c: haut(c) * step(.040, .044, p[:, 2]), saat=6, richtung=(0, 0, 1), biegen=-.2)

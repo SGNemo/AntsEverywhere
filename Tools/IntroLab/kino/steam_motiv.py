@@ -212,7 +212,7 @@ def licht():
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
     for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), 6500, .90, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-3.6, -4.2, 2.6), float(os.environ.get("AE_STREIFEN", "110")), (3.4, 2.6), (1, .88, .74), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
+                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-1.7, -5, 1.15), float(os.environ.get("AE_STREIFEN", "58")), (1.6, .60), (1, .88, .74), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
         else:                                                 # enger Lichtkegel: der Hintergrund bleibt dunkel, dort steht der Schriftzug
@@ -240,6 +240,7 @@ KAMERA = {"auge": ((.22, -1.35, .80), (.075, -.10, .715), 8),
           "auge2": ((.30, -1.35, .76), (.074, -.041, .739), 4),
           "mund": ((.30, -1.35, .76), (.046, -.047, .668), 5),
           "kopf": ((.30, -1.35, .76), (.03, -.05, .700), 19),
+          "gesicht": ((.30, -1.35, .76), (.045, -.05, .715), 10.5),
           "breit": ((.30, -1.35, .76), (.030, -.05, .728), 21.5),
           "sehrbreit": ((.30, -1.35, .76), (.130, -.05, .705), 36),
           "quer": ((.30, -1.35, .76), (.165, -.05, .705), 27),
@@ -342,14 +343,14 @@ co.location = ort; ri = Vector(ziel) - co.location; co.rotation_euler = ri.to_tr
 cam.sensor_fit, cam.angle, cam.clip_start = "HORIZONTAL", math.radians(grad), .02
 cam.dof.use_dof = True; cam.dof.focus_distance = (Vector(KOPF) - co.location).dot(ri.normalized())
 # Schärfentiefe wie beim Makro: Öffnung in cm fest, unabhängig vom Bildausschnitt
-oeff = float(os.environ.get("AE_OEFFNUNG", ".031"))
+oeff = float(os.environ.get("AE_OEFFNUNG", ".013"))
 cam.dof.aperture_fstop = (cam.lens / 1000) / (oeff)
 cam.dof.aperture_blades = 9
 
 sc.render.engine = "CYCLES"; c = sc.cycles
 c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = PROBEN, True, 7, 40
 c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces = 3, 3, 8
-c.use_adaptive_sampling, c.adaptive_threshold, c.sample_clamp_indirect = True, .015, 6
+c.use_adaptive_sampling, c.adaptive_threshold, c.sample_clamp_indirect = True, .008, 6
 c.caustics_reflective = c.caustics_refractive = False
 sc.render.resolution_x, sc.render.resolution_y = BR, HO
 f = sc.render.image_settings; f.file_format, f.color_depth, f.color_mode, f.exr_codec = "OPEN_EXR", "16", "RGB", "DWAA"
