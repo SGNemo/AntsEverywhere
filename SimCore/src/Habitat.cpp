@@ -89,11 +89,12 @@ namespace AntSim
             WetSource(soil, *s, (int)(w.pos.x - w.half.x), (int)(w.pos.x + w.half.x), (int)(w.pos.z - w.half.z), (int)(w.pos.z + w.half.z));
             soil->SettleMoisture(); // Feuchte-Gefälle von Anfang an wie nach Wochen: rechts nass, links trockener
         }
-        Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, 1);
+        const bool atGlass = s->nestZ <= 0.02f;
+        Nest = int3((int)(s->nestX * (Grid.size.x - 1)), s->nestDepth, atGlass ? 1 : (int)(s->nestZ * (Grid.size.z - 1)));
         if (Grid.Round())
         {
-            float2 at = Grid.PlaceXZ(s->nestX, 0.0f);
-            at = Grid.OnRim(at.x, at.y, 1.5f);
+            float2 at = Grid.PlaceXZ(s->nestX, atGlass ? 0.0f : s->nestZ);
+            if (atGlass) at = Grid.OnRim(at.x, at.y, 1.5f);
             Nest = int3((int)math::round(at.x), s->nestDepth, (int)math::round(at.y));
         }
 

@@ -1035,6 +1035,10 @@ namespace AntSim
             // Neigung: echte Gänge laufen meist schräg nach unten, selten senkrecht, fast nie nach oben.
             float sl = dir.y - math::lerp(p.slope, p.deepSlope, deepen);
             prob *= math::exp(-sl * sl / p.slopeWidth);
+            // Junges Nest: oben bleibt es bei einem Schacht, neue Gänge entstehen erst weiter unten
+            if ((float)maxDepth < 2.5f * p.chamberLow && initialHeight[grid.Column(n)] - n.y < p.chamberLow && distBrood[ci] > 12) prob *= p.shaftHold;
+            // Schacht tief genug für jetzt: Am tiefsten Ende geht es kaum weiter, erst sind die Kammern dran
+            if (p.shaftHold < 1.0f && deepen <= 0.0f && initialHeight[grid.Column(n)] - n.y >= maxDepth - 8) prob *= p.shaftHold;
             if (dy < 0 && n.y < p.bottomMargin) prob *= 0.05f; // nicht bis auf den Glasboden
             if (t == CellType::Loose) prob *= 1.5f;
             // Nicht in einen anderen Gang durchbrechen: Liegt kurz dahinter schon Hohlraum, wird selten weitergegraben
@@ -1222,7 +1226,7 @@ namespace AntSim
         // Kammern eher in der Tiefe (dort liegt bei echten Nestern der meiste Hohlraum)
         float depthFrac = math::saturate(depth / math::max(1.0f, 0.8f * initialHeight[grid.Column(dug)]));
         if (!atTip && rng.NextFloat() >= p.chamberChance * need * (0.4f + 1.2f * depthFrac) * (1.0f - p.deepFirst * math::saturate(6.0f * deepen))) return;
-        if (depth < p.chamberMinDepth) return;
+        if (depth < p.chamberMinDepth || (depth < p.chamberLow && stats[AntStat::MaxDepth] < 2.5f * p.chamberLow)) return;
         if (dug.y < p.bottomMargin * 0.5f + p.chamberHeight + 1) return;
         int free = -1;
         for (int k = 0; k < chambers.Length(); k++)
@@ -1254,7 +1258,7 @@ namespace AntSim
             glass = true;
             float2 at = grid.OnRim((float)dug.x, (float)dug.z, 1.5f);
             center.x = at.x; center.z = at.y;
-            shape = float4(r * rng.NextFloat(1.0f, 1.4f), halfH, r * 0.7f, 0.5f);
+            shape = float4(r * rng.NextFloat(1.0f, 1.4f), halfH, r * 0.7f, p.chamberStart);
         }
         else if (!grid.Round() && math::min(gx, gz) <= 3)
         {
@@ -1262,12 +1266,12 @@ namespace AntSim
             if (gz <= gx)
             {
                 center.z = dug.z < grid.size.z / 2 ? 1.0f : grid.size.z - 2.0f;
-                shape = float4(r * rng.NextFloat(1.0f, 1.4f), halfH, r * 0.7f, 0.5f);
+                shape = float4(r * rng.NextFloat(1.0f, 1.4f), halfH, r * 0.7f, p.chamberStart);
             }
             else
             {
                 center.x = dug.x < (grid.WallLo(dug.x) + grid.WallHi(dug.x)) / 2 ? grid.WallLo(dug.x) + 1.0f : grid.WallHi(dug.x) - 2.0f;
-                shape = float4(r * 0.7f, halfH, r * rng.NextFloat(1.0f, 1.4f), 0.5f);
+                shape = float4(r * 0.7f, halfH, r * rng.NextFloat(1.0f, 1.4f), p.chamberStart);
             }
         }
         else
@@ -1275,7 +1279,13 @@ namespace AntSim
             // C# wertet die Argumente von links nach rechts aus: erst x, dann z
             float sx = r * rng.NextFloat(1.0f, 1.4f);
             float sz = r * rng.NextFloat(0.65f, 0.95f);
-            shape = float4(sx, halfH, sz, 0.5f);
+            shape = float4(sx, halfH, sz, p.chamberStart);
+            // Kammern liegen neben dem Gang, er läuft an ihrem Rand vorbei (Tschinkel 2004)
+            {
+                float sn, cs;
+                math::sincos(rng.NextFloat(0.0f, 2.0f * math::PI_F), sn, cs);
+                center.x += cs * p.chamberSide * sz; center.z += sn * p.chamberSide * sz;
+            }
         }
         if (!grid.Round()) center.x = math::clamp(center.x, grid.WallLo(dug.x) + 1.0f, grid.WallHi(dug.x) - 2.0f);
         if (!grid.Round()) center.z = math::clamp(center.z, 1.0f, grid.size.z - 2.0f);
@@ -1401,6 +1411,22 @@ namespace AntSim
                     want = math::min(want, 250);
                     float mSum = 0.0f, m = 0.0f;
                     while (got < want && soil.TakeLoad(it.target, m)) { mSum += m; got++; }
+                    // Im Zeitraffer steht eine Handlung für viele Ladungen: beim Ausbau einer Kammer schält sie auch die Zellen daneben ab.
+                    // Im Gang nicht, dort würde er zu weit. Nur am tiefsten Ende nimmt sie die Zelle darunter mit, solange das Nest zu flach ist.
+                    for (int f = 0, cells = 1; chamberCell && got == 4 && book >= 2.0f && soil.IsAir(dugCell) && f < 6 && cells < p.chamberBook; f++)
+                    {
+                        const int3 q = dugCell + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : f == 3 ? int3(0, 0, -1) : f == 4 ? int3(0, -1, 0) : int3(0, 1, 0));
+                        if (!grid.InBounds(q) || soil.cells[grid.Index(q)] != CellType::Soil || exitMark[grid.Index(q)] != 0 || !InAnyChamber(q)) continue;
+                        int n = 0;
+                        while (n < 4 && soil.TakeLoad(grid.Index(q), m)) { mSum += m; got++; n++; }
+                        if (n > 0) cells++;
+                    }
+                    if (!chamberCell && got == 4 && book >= 2.0f && deepen > 0.0f && soil.IsAir(dugCell) && a.rng.NextFloat() < p.shaftBook &&
+                        initialHeight[grid.Column(dugCell)] - dugCell.y >= stats[AntStat::MaxDepth] - 3 && (float)dugCell.y > p.bottomMargin)
+                    {
+                        const int q = grid.Index(dugCell + int3(0, -1, 0));
+                        if (soil.cells[q] == CellType::Soil && exitMark[q] == 0) for (int n = 0; n < 4 && soil.TakeLoad(q, m); n++) { mSum += m; got++; }
+                    }
                     if (got > 0) grainMoisture = mSum / (float)got;
                 }
                 if (useLoads ? got > 0 : soil.TakeGrain(it.target, grainMoisture))

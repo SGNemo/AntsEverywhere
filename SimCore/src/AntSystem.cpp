@@ -109,7 +109,12 @@ namespace AntSim
         if (wall == 2) cx = 1;
         if (wall == 3) cx = g.size.x - 2;
         bool atGlass = wall >= 0;
-        if (FixedNest) { wall = 0; cx = NestAt.x; cz = NestAt.z; atGlass = true; } // feste Umgebung: Nestlage gesetzt
+        if (FixedNest) // feste Umgebung: Nestlage gesetzt
+        {
+            cx = NestAt.x; cz = NestAt.z;
+            atGlass = g.Round() ? g.WallDist(cx, cz) <= 3 : cz <= 2;
+            wall = atGlass ? 0 : -1;
+        }
         if (g.Round())
         {
             // gleiche Lage wie im eckigen Glas, auf den Kreis übertragen; an der Scheibe folgt die Kammer der Rundung
@@ -121,12 +126,27 @@ namespace AntSim
         while (top > 0 && soil->IsAir(int3(cx, top, cz))) top--;
         int depth = math::min((int)placeRng.NextFloat(25.0f, 40.0f), top - 6);
         if (FixedNest) depth = math::clamp(NestAt.y, 10, math::max(10, top - 6));
-        // 3 geplante Ausgänge (Lasius: 2–4 Gänge ab der Gründungskammer)
-        float4 center = float4((float)cx, (float)(top - depth), (float)cz, 1.0f + 3.0f + (atGlass ? ChamberUtil::GlassW(g, (float)cx, (float)cz) : 0.0f));
         float rLong = p.chamberRadiusMax + 2.0f;
         float4 shape = wall == 0 || wall == 1 ? float4(rLong, p.chamberHeight + 0.5f, 7.0f, 0.5f)
                      : wall >= 2 ? float4(7.0f, p.chamberHeight + 0.5f, rLong, 0.5f)
-                     : float4(p.chamberRadiusMax, p.chamberHeight + 0.5f, p.chamberRadiusMax * 0.8f, 0.5f);
+                     : float4(0.8f * p.chamberRadiusMax, p.chamberHeight + 0.2f, 0.65f * p.chamberRadiusMax, 0.7f);
+        // Der Gang kommt seitlich in die Kammer, nicht mitten durchs Dach, und läuft leicht geschwungen (kein gerades Bohrloch).
+        // Mitte der Kammer: so weit neben dem Eingang, dass der Gang an ihrem Rand ankommt.
+        float ang = wall == 0 || wall == 1 ? (placeRng.NextFloat() < 0.5f ? 0.0f : math::PI_F)
+                  : wall >= 2 ? (placeRng.NextFloat() < 0.5f ? 0.5f : 1.5f) * math::PI_F : placeRng.NextFloat(0.0f, 2.0f * math::PI_F);
+        float sn, cs;
+        math::sincos(ang, sn, cs);
+        const float bow = placeRng.NextFloat(2.0f, 4.0f) * (placeRng.NextFloat() < 0.5f ? -1.0f : 1.0f), turn = placeRng.NextFloat(0.8f, 1.3f);
+        const float side = placeRng.NextFloat(5.0f, 9.0f);
+        float2 mid = float2((float)cx + cs * side, (float)cz + sn * side);
+        if (g.Round())
+        {
+            const int3 in = g.PullIn(int3((int)math::round(mid.x), 0, (int)math::round(mid.y)));
+            mid = atGlass ? g.OnRim((float)in.x, (float)in.z, 1.5f) : float2((float)in.x, (float)in.z);
+        }
+        else mid = float2(math::clamp(mid.x, 1.0f, (float)g.size.x - 2.0f), math::clamp(mid.y, 1.0f, (float)g.size.z - 2.0f));
+        // 3 geplante Ausgänge (Lasius: 2–4 Gänge ab der Gründungskammer)
+        float4 center = float4(math::round(mid.x), (float)(top - depth), math::round(mid.y), 1.0f + 3.0f + (atGlass ? ChamberUtil::GlassW(g, mid.x, mid.y) : 0.0f));
         Chambers[0] = center;
         ChamberShape[0] = shape;
         Stats[AntStat::Chambers] = 1;
@@ -137,17 +157,25 @@ namespace AntSim
         for (int y = lo.y; y <= hi.y; y++)
         for (int x = lo.x; x <= hi.x; x++)
             if (ChamberUtil::Inside(int3(x, y, z), center, shape)) soil->Carve(int3(x, y, z));
-        // Schacht (3 × 3 mm) von der Kammer bis nach oben (an einer Scheibe direkt am Glas)
-        int x0 = math::max(0, cx - 1), x1 = math::min(g.size.x - 1, x0 + 2);
-        int z0 = math::max(0, cz - 1), z1 = math::min(g.size.z - 1, z0 + 2);
-        x0 = x1 - 2; z0 = z1 - 2;
+        // Gang (3 × 3 mm) von der Kammer bis nach oben (an einer Scheibe direkt am Glas)
         for (int y = (int)center.y; y <= top; y++)
-        for (int z = z0; z <= z1; z++)
-        for (int x = x0; x <= x1; x++)
-            soil->Carve(int3(x, y, z));
-        for (int z = math::max(0, z0 - 2); z <= math::min(g.size.z - 1, z1 + 2); z++)
-        for (int x = math::max(0, x0 - 2); x <= math::min(g.size.x - 1, x1 + 2); x++)
-            if (g.ColumnFree(x, z)) DigPher[g.Index(x, (int)center.y, z)] = 2.0f;
+        {
+            const float t = (float)(y - (int)center.y) / (float)math::max(1, top - (int)center.y);           // 0 = Kammer, 1 = Eingang
+            const float in = 0.7f * (1.0f - math::smoothstep(0.0f, 1.0f, t));                                  // Anteil des Wegs zur Kammermitte
+            const float wave = bow * math::sin(math::PI_F * turn * t) * math::smoothstep(0.0f, 0.25f, 1.0f - t);
+            float px = math::lerp((float)cx, center.x, in) - (atGlass ? 0.0f : sn * wave) + (wall == 0 || wall == 1 ? wave : 0.0f);
+            float pz = math::lerp((float)cz, center.z, in) + (atGlass ? 0.0f : cs * wave) + (wall >= 2 ? wave : 0.0f);
+            int x1 = math::clamp((int)math::round(px) + 1, 2, g.size.x - 1), z1 = math::clamp((int)math::round(pz) + 1, 2, g.size.z - 1);
+            for (int z = z1 - 2; z <= z1; z++)
+            for (int x = x1 - 2; x <= x1; x++)
+                if (g.ColumnFree(x, z)) soil->Carve(int3(x, y, z));
+        }
+        {
+            const int x1 = math::clamp((int)center.x + 1, 2, g.size.x - 1), z1 = math::clamp((int)center.z + 1, 2, g.size.z - 1);
+            for (int z = math::max(0, z1 - 4); z <= math::min(g.size.z - 1, z1 + 2); z++)
+            for (int x = math::max(0, x1 - 4); x <= math::min(g.size.x - 1, x1 + 2); x++)
+                if (g.ColumnFree(x, z)) DigPher[g.Index(x, (int)center.y, z)] = 2.0f;
+        }
         NestEntrance = int3(cx, top + 1, cz);
     }
 
@@ -495,7 +523,29 @@ namespace AntSim
             DigDemand = math::saturate((1.0f - (float)(volume - SecondVolume) / (NestTarget() * (1.0f - share))) * gain);
             SecondDemand = SecondAnts > 0 ? math::saturate((1.0f - (float)SecondVolume / math::max(1.0f, NestTarget() * share)) * gain) : 0.0f;
         }
-        Deepen = math::saturate(1.0f - Stats[AntStat::MaxDepth] / (Settings->targetDepth * soilTop));
+        // Wie tief das Nest gerade werden soll: mit der Zahl der Arbeiterinnen, höchstens ein fester Anteil der Erdhöhe. So wachsen
+        // Schacht und Kammern zusammen, und ein kleines Nest ist ein kleines Nest (Tschinkel 2004), kein langes Bohrloch.
+        const float mm = grid.cell * 10.0f;
+        float want = Settings->targetDepth * soilTop;
+        if (Settings->depthPerSize > 0.0f)
+            want = math::min(want, Settings->depthPerSize * math::pow((float)math::max(1, ActiveAnts()) / 150.0f, Settings->depthPower) / mm);
+        // Schacht und Kammern wachsen im Wechsel: Der Schacht läuft der tiefsten ausgebauten Kammer nur ein Stück voraus, dann wird erst
+        // dort eine Kammer gebaut. So hat das Nest in jedem Alter Kammern in Abständen (Tschinkel 2004). Findet sich dort kein Platz
+        // für eine Kammer, geht es trotzdem weiter, sobald genug Hohlraum da ist.
+        if (Settings->depthLead > 0.0f)
+        {
+            float low = 0.0f;
+            const float lead = Settings->depthLead * math::pow(math::saturate((float)math::max(1, ActiveAnts()) / 150.0f), 0.6f); // wenige Tiere: kürzere Abstände, sonst nur Schacht
+            for (int k = 0; k < Chambers.Length(); k++)
+            {
+                const float4 ch = Chambers[k];
+                if (ch.w <= 0.0f || ChamberInfo[k].x < 1.0f || ChamberInfo[k].y < 0.7f * ChamberInfo[k].x) continue;
+                const int3 c = int3((int)ch.x, (int)ch.y, (int)ch.z);
+                low = math::max(low, (float)((World != nullptr ? World->Soil.InitialHeight[grid.Column(c)] : soilTop) - c.y));
+            }
+            want = math::min(want, math::max(low + lead / mm, Settings->depthPerVolume * math::pow((float)volume * mm * mm * mm / 1000.0f, 0.65f) / mm));
+        }
+        Deepen = math::saturate(1.0f - Stats[AntStat::MaxDepth] / math::max(1.0f, want));
     }
 
     void AntSystem::Dispose()

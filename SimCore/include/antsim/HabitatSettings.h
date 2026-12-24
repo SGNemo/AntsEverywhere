@@ -12,7 +12,7 @@ namespace AntSim
         bool decoOn = true;             // Steine, Kiesel und Rinde als feste Gegenstände (Lage in Habitat.cpp, Formen in DecoShapes.inc)
         bool endless = true;            // Zucker, Eiweiß, Wasser und Läuse gehen nie aus
         // ---- Lage
-        float nestX = 0.46f;            // Schacht der Gründungskammer, direkt an der Frontscheibe
+        float nestX = 0.5f, nestZ = 0.5f; // Eingang der Gründungskammer: mitten im Terrarium (Nutzer 24.12.); nestZ 0 = direkt an der Frontscheibe wie früher (nestX 0,46)
         int nestDepth = 34;             // Tiefe der Gründungskammer (Zellen)
         float sugarX = 0.76f, sugarZ = 0.36f;
         float proteinX = 0.20f, proteinZ = 0.32f;
