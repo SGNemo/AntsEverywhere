@@ -454,7 +454,7 @@ namespace AntSim
                 const float book = World != nullptr ? math::clamp(World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom), 1.0f, 4.0f) : 1.0f;
                 j.p.deepFocus *= math::exp(-(float)TaskCount[Task::Dig] / (s->deepCrowd * book * math::sqrt(book)));
             }
-            j.digDemand = DigDemand; j.digDemand2 = SecondDemand; j.deepen = Deepen; j.brood = BroodItems; j.crowdGrid = CrowdGrid; j.crowd = Crowd; j.chambers = Chambers; j.shapes = ChamberShape;
+            j.digDemand = DigDemand; j.digDemand2 = SecondDemand; j.deepen = Deepen; j.roomWork = RoomWork(); j.brood = BroodItems; j.crowdGrid = CrowdGrid; j.crowd = Crowd; j.chambers = Chambers; j.shapes = ChamberShape;
             j.cells = soil->Cells; j.moisture = soil->Moisture; j.wetZone = soil->WetZone; j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher;
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark;
             j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight; j.ants = Ants; j.intents = intents;
@@ -547,6 +547,14 @@ namespace AntSim
 
     /// Nach den Ticks (Jobs fertig): Grab-Stopp nachführen (Toffin et al. 2009). Die Kolonie gräbt Gänge, bis das
     /// Nest etwa nestVolumePerAnt mm³ pro Ameise groß ist. Kurz davor wird das Graben langsamer (S-Kurve).
+    float AntSystem::RoomWork() const
+    {
+        int open = 0;
+        for (int k = 0; k < Chambers.Length(); k++)
+            if (Chambers[k].w > 0.0f && ChamberInfo[k].x >= 1.0f && ChamberInfo[k].y < 0.7f * ChamberInfo[k].x) open++;
+        return math::saturate(open * Settings->roomCrew / (float)math::max(1, ActiveAnts()));
+    }
+
     void AntSystem::AfterTicks()
     {
         int volume = Stats[AntStat::NestVolume];
@@ -572,7 +580,7 @@ namespace AntSim
         if (Settings->depthLead > 0.0f)
         {
             float low = 0.0f;
-            const float lead = Settings->depthLead * math::pow(math::saturate((float)math::max(1, ActiveAnts()) / 150.0f), 0.6f); // wenige Tiere: kürzere Abstände, sonst nur Schacht
+            const float lead = Settings->depthLead * math::pow(math::saturate((float)math::max(1, ActiveAnts()) / 150.0f), 0.25f); // wenige Tiere: kürzere Abstände, sonst nur Schacht
             for (int k = 0; k < Chambers.Length(); k++)
             {
                 const float4 ch = Chambers[k];
