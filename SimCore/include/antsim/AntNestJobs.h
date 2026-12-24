@@ -83,7 +83,7 @@ namespace AntSim
         NativeArray<float> restLoad;      // [ReadOnly] Belegung der Ruheplätze (AntSystem::RestLoad)
         CrowdGrid crowdGrid{};
         float deepen = 0.0f;             // 1 = Nest noch ganz flach, 0 = tief genug (AntSystem::Deepen)
-        float restRoom = 0.0f, restRoomTunnel = 0.0f; // Plätze je mm² (TaskSettings)
+        float restRoom = 0.0f, restRoomTunnel = 0.0f, restAir = 0.0f; // Plätze je mm² (TaskSettings)
         int freeDoor = 0;                 // so weit vom Ausgang bleibt der Weg frei (TaskSettings.foragerDoor)
         NativeArray<int> stats;
         NativeArray<int> tipRequest;

@@ -141,7 +141,7 @@ namespace AntSim
                 {
                     const int3 lo = blocks[(size_t)bi] * C;
                     int k = crowdGrid.Index(lo);
-                    int spots = 0;
+                    int spots = 0, air = 0;
                     bool chamber = false;
                     // Block mit allen Nachbarn sicher im Raster (ohne Schlauch): AntUtil::Holds ohne Rand-Prüfungen, gleiches Ergebnis
                     const bool inner = !grid.Connected() && grid.Clear(lo + int3(1, 1, 1), 3);
@@ -153,6 +153,7 @@ namespace AntSim
                         if (!inner && !grid.InBounds(q)) continue;
                         const int qi = grid.Index(q);
                         if (cells[qi] != CellType::Air) continue;
+                        air++;
                         if (distRest[qi] == 0 || distBrood[qi] == 0) chamber = true;
                         if (inner)
                         {
@@ -163,7 +164,7 @@ namespace AntSim
                         else if (AntUtil::Holds(grid, cells, q)) spots++;
                     }
                     float mm = grid.cell * 10.0f;
-                    restLoad[k] = restLoad[k] / math::max(3.0f, s.restRoom * mm * mm * (float)spots * (chamber ? 1.0f : s.restRoomTunnel));
+                    restLoad[k] = restLoad[k] / TaskRules::RestPlaces(s.restRoom * (chamber ? 1.0f : s.restRoomTunnel), s.restAir, spots, air, mm);
                 }
             };
             if (Jobs::Parallel && blocks.size() >= 64) Jobs::ParallelFor((int)blocks.size(), 16, places);

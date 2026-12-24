@@ -334,7 +334,7 @@ namespace AntSim
             j.tipRequest = tipRequest;
             j.distFree = DistFree; j.queueFree = queueFree; j.crowdGrid = CrowdGrid; j.freeDoor = s->tasks.foragerDoor;
             if (s->tasks.tasksOn && s->tasks.restRoom > 0.0f) j.restLoad = RestLoad;
-            j.deepen = Deepen; j.restRoom = s->tasks.restRoom; j.restRoomTunnel = s->tasks.restRoomTunnel;
+            j.deepen = Deepen; j.restRoom = s->tasks.restRoom; j.restRoomTunnel = s->tasks.restRoomTunnel; j.restAir = s->tasks.restAir;
             // Riecht es im Nest nach Pilz, lohnt sich der Umzug in eine tiefere Kammer eher (Stroeymeyt 2018: Brut tiefer)
             if (World != nullptr && World->Hygiene.Stats.IsCreated()) j.p.queenMoveDepth *= 1.0f - 0.75f * math::saturate(World->Hygiene.Stats[HygieneStat::SickPermille] / 200.0f);
             Schedule(j, "NestFieldJob");

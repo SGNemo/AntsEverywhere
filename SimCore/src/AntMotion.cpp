@@ -114,6 +114,9 @@ namespace AntSim
 
         bool carry = a.state == AntState::Carry || a.state == AntState::BroodCarry || a.state == AntState::CorpseCarry;
         bool rest = a.state == AntState::Rest;
+        // Muss sie aus einem überfüllten Ruheplatz weg, läuft sie zügig, statt wie eine Ruhende alle paar Schritte lange stehen zu bleiben
+        const bool moves = rest && world != nullptr && i < world->Ants.TaskState.Length() && world->Ants.TaskState[i].moves != 0;
+        if (moves) { rest = false; if (g.mode == GaitMode::Stop) g.timer = math::min(g.timer, 2.0f); }
         bool outside = AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
         bool onTrail = trailPher[grid.Index(a.cell)] > 0.05f;
         // Suchen draußen ohne Spur: oft kurz anhalten und tasten (Melophorus: alle ~1,7 s für ~0,4 s)
@@ -151,7 +154,7 @@ namespace AntSim
         }
 
         // Begegnung: je mehr Nestgenossinnen nah sind, desto eher ein kurzer Fühler-Kontakt (nicht beim Tragen).
-        if (g.mode == GaitMode::Walk && !carry && m.meetRate > 0.0f)
+        if (g.mode == GaitMode::Walk && !carry && !moves && m.meetRate > 0.0f)
         {
             int n = crowd[crowdGrid.Index(a.cell)] - 1;
             if (n > 0 && g.rng.NextFloat() < m.meetRate * n * dt)
@@ -1387,6 +1390,9 @@ namespace AntSim
         // ---- Körper-Kollision: Kapseln gegen Kapseln, Brut und Sand/Glas, mehrere Durchläufe -------------
         int iters = Settings->collideIterations;
         if (iters <= 0) return;
+        // Kleine Kolonien: mehr Durchläufe, sie trennen Haufen besser und kosten bei wenigen Tieren kaum Zeit
+        const int alive = colony->ActiveAnts();
+        if (iters > 1 && alive > 0) iters += math::clamp(1800 / alive - 1, 0, 5);
         int nb = colony->BroodItems.Length();
         int parts = n * 3 + nb * PartHashJob::BroodBalls;
         if (!bodiesTmp.IsCreated() || bodiesTmp.Length() != n)
