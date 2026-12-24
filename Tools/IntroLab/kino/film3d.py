@@ -695,11 +695,11 @@ def am_blatt(V, J, luft, G):
     i0 = np.argmax(w[:, 0] > .9); rang = np.argsort([-float(((J[i0, k * 3] - T[i0]) * f[i0]).sum()) for k in range(6)])
     for r_, k in enumerate(rang):
         p = r_ // 2; h, fu = J[:, k * 3], J[:, k * 3 + 2]; sd = np.sign(np.median(((h - T) * sv).sum(1)))
-        s = dot(fu - T, f) + (.17, -.05, -.17)[p] * G; y = (T + f * s)[:, 1]
+        s = dot(fu - T, f) + (.11, -.05, -.17)[p] * G; y = (T + f * s)[:, 1]
         m_, ha, q_, a_ = an(y, c), an(y, ra[:, None]), an(y, qu), an(y, au); sq = np.sign(dot(q_, sv)) * sd
         y0 = fu[:, 1]; hub = np.clip(np.linalg.norm(fu - an(y0, c), axis=1, keepdims=True) - an(y0, rs[:, None]) - .006, 0, .12)
         neu = m_ + q_ * sq * np.minimum(ha * .86, (.115, .150, .135)[p] * G) + a_ * (.040 + ha * .11 + hub + .003 * G)
-        kn = (h + neu) * .5 + up * (.034, .036, .036)[p] * G + sv * sd * (.022, .034, .024)[p] * G + f * (.012, 0, -.014)[p] * G
+        kn = (h + neu) * .5 + up * (.034, .036, .036)[p] * G + sv * sd * (.046, .036, .026)[p] * G + f * (.012, 0, -.014)[p] * G
         J[:, k * 3 + 2] = fu * (1 - w) + neu * w; J[:, k * 3 + 1] = J[:, k * 3 + 1] * (1 - w) + kn * w
     for k in (18, 21):
         b_, e_, sp = J[:, k], J[:, k + 1], J[:, k + 2]; sd = np.sign(np.median(((e_ - V[:, 0]) * sv).sum(1)))
@@ -710,7 +710,8 @@ def am_blatt(V, J, luft, G):
 
 
 def tiere(koll):
-    tier.SCHLEIER = {1: 0.0, 2: .09}.get(EINST, 0.0)
+    tier.SCHLEIER = {1: 0.0, 2: .085}.get(EINST, 0.0)
+    tier.TOENUNG = {1: (.89, .85, .77), 2: (.80, .74, .63)}.get(EINST, (.91, .865, .79)); tier.AUGE = (.9, .16, 1.42)
     tier.RAND = (.70, (.078, .050, .030))
     Z = tier.Zoo(koll)
     DE = Decke()
@@ -765,7 +766,7 @@ def tiere(koll):
             zw = np.arange(zf[0], zf[-1] + 1e-6, (.025 if n == "1" or haar else .125) if D[:, 4].max() > .02 else .5)       # Flügelschlag feiner abtasten
             f = lambda y: np.stack([np.interp(zw, zf, y[:, c]) for c in range(y.shape[1])], 1)
             sch = f(D[:, 4:5])
-            pha = 2 * np.pi * (1.37 * np.cumsum(np.gradient(zw)[:, None] * np.clip(sch * 1.3, 0, 1), axis=0) + (sum(map(ord, n)) * .37 % 1))      # je Bild rund ein Drittel Schlag wie bei kurzer Belichtung: der Flügel bleibt als Flügel zu erkennen, nur die Spitze verwischt
+            pha = 2 * np.pi * (2.37 * np.cumsum(np.gradient(zw)[:, None] * np.clip(sch * 1.3, 0, 1), axis=0) + (sum(map(ord, n)) * .37 % 1))      # je Bild gut zwei Drittel eines Schlags: ein weicher Fächer, an den Umkehrpunkten dichter
             lg = tier.fluegel_teile(f(t["brust"]), f(t["vor"]), f(t["auf"]), G, art, sd, f(D[:, 3:4]), sch, pha)
             an = np.interp(zw, zf, D[:, s_]) > .5
             for name, (o_, q_, g_) in lg:
@@ -781,7 +782,7 @@ def tiere(koll):
     for name, sd, z0, o_, q_, g_ in LOS:
         R0 = Ro.from_quat(q_[[1, 2, 3, 0]]); v0 = -R0.as_matrix()[:, 1]            # Wurzel -> Spitze
         lang = abs(g_[1]); hinten = name == "FluegelH"
-        r_ = nrm(np.array([v0[0], v0[1], 0.])); w = sd * (.10 - .16 * hinten + .15 * (sd > 0))
+        r_ = nrm(np.array([v0[0], v0[1], 0.])); w = sd * (float(os.environ.get("KIPP", .75)) - .16 * hinten + .15 * (sd > 0))
         r_ = np.array([r_[0] * math.cos(w) - r_[1] * math.sin(w), r_[0] * math.sin(w) + r_[1] * math.cos(w), 0])
         ende = o_ + r_ * (.17 + .03 * hinten)
         st = ende[None, :] + r_ * np.linspace(0, .95, 12)[:, None] * lang
@@ -820,6 +821,8 @@ def licht():
     if EINST != 4:
         lp = nt.nodes.new("ShaderNodeLightPath"); om = nt.nodes.new("ShaderNodeMath"); om.operation = "SUBTRACT"; om.inputs[0].default_value = 1; nt.links.new(lp.outputs["Is Camera Ray"], om.inputs[1]); nt.links.new(om.outputs[0], hs.inputs["Fac"])
     nt.links.new(hs.outputs[0], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
+    if EINST == 4:                                   # Himmelslücken zwischen dem Gras spiegelten sich als weiße Papierfetzen im Glas
+        lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = -1.15; mu.inputs[2].default_value = 1.7; nt.links.new(mu.outputs[0], bg.inputs[1])
     s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54)
     o = bpy.data.objects.new("sonne", s)
     so = np.array(S["sun"], float); so /= np.linalg.norm(so)          # tief stehende Abendsonne: Streiflicht über den Boden, Lichtsaum um die Tiere
@@ -853,7 +856,7 @@ def kamera():
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
     cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
-    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 2.6, 2: 6.0, 3: 2.0, 4: 2.0}[EINST]
+    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 1.4, 2: 5.0, 3: 2.0, 4: 2.0}[EINST]
     li = bpy.data.lights.new("aufheller", "AREA"); li.shape, li.size = "DISK", 5.0
     lo = bpy.data.objects.new("aufheller", li); lo.parent = co; lo.location = (-3.2, 2.6, 1.0)
     f0 = float(FOK.mean()); lo.rotation_euler = (Vector((0, 0, -f0)) - lo.location).to_track_quat("-Z", "Y").to_euler()
@@ -946,7 +949,7 @@ c.caustics_reflective = c.caustics_refractive = False
 c.use_animated_seed = True if hasattr(c, "use_animated_seed") else None
 c.pixel_filter_type if False else None
 sc.render.use_persistent_data = True
-sc.render.use_motion_blur, sc.render.motion_blur_shutter = "unschaerfe" not in OHNE, .30
+sc.render.use_motion_blur, sc.render.motion_blur_shutter = "unschaerfe" not in OHNE, {0: .16, 3: .18, 4: .18}.get(EINST, .30)          # am Boden kürzer belichtet, sonst verwischt der Kameraschwenk die Krumen zu Schuppen
 sc.render.resolution_x, sc.render.resolution_y = BREITE, int(BREITE * 9 / 16) // 2 * 2
 sc.render.fps = RATE
 sc.render.image_settings.file_format, sc.render.image_settings.color_depth, sc.render.image_settings.color_mode = "OPEN_EXR", "16", "RGB"
@@ -971,5 +974,10 @@ for f in alle[TEIL::TEILE]:
     t_ = time.time()
     sc.frame_set(f)
     sc.render.filepath = p
+    if os.environ.get("VERSTECK"):
+        import re
+        print(sorted({re.sub("[0-9.]+$", "", o.name) for o in bpy.data.objects}))
+        for o in bpy.data.objects:
+            o.hide_render = o.hide_render or bool(re.search(os.environ["VERSTECK"], o.name))
     bpy.ops.render.render(write_still=True)
     print("Bild %d %.1f s" % (f, time.time() - t_), flush=True)
