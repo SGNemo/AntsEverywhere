@@ -701,6 +701,18 @@ def am_blatt(V, J, luft, G):
         neu = m_ + q_ * sq * np.minimum(ha * .86, (.115, .150, .135)[p] * G) + a_ * (.040 + ha * .11 + hub + .003 * G)
         kn = (h + neu) * .5 + up * (.034, .036, .036)[p] * G + sv * sd * (.046, .036, .026)[p] * G + f * (.012, 0, -.014)[p] * G
         J[:, k * 3 + 2] = fu * (1 - w) + neu * w; J[:, k * 3 + 1] = J[:, k * 3 + 1] * (1 - w) + kn * w
+    if os.environ.get("ZAHLEN"):
+        y = T[:, 1]; m_, a_, q_ = an(y, c), an(y, au), an(y, qu); d_ = dot(T - m_, a_)[:, 0]; l_ = dot(T - m_, q_)[:, 0]
+        print("G", G, "Spitze", c[-1], "ra", ra[::8])
+        for i in range(0, len(T), 6):
+            print("%6.1f y %.2f vor %.3f quer %.3f luft %.2f w %.2f  Fuesse %s" % (ZF[0] + i * (ZF[-1] - ZF[0]) / (len(ZF) - 1), y[i], d_[i], l_[i], luft[i, 0], w[i, 0], " ".join("%.3f" % dot(J[i, k * 3 + 2] - T[i], f[i])[0] for k in range(6))))
+        sys.exit()
+    # Abflug: im Spiel führt der Weg durch den Halm. Solange sie neben oder unter der Blattspitze ist, bleibt sie davor
+    st = lambda x, a, b: (lambda t_: t_ * t_ * (3 - 2 * t_))(np.clip((x - a) / (b - a), 0, 1))
+    y = T[:, 1]; m_, a_, q_ = an(y, c), an(y, au), an(y, qu); d_ = dot(T - m_, a_); l_ = np.abs(dot(T - m_, q_))
+    vor = np.maximum(0, .32 - d_) * (1 - st(l_, .5, 2.4)) * (1 - st(y[:, None], c[-1, 1] + .2, c[-1, 1] + 1.5)) * (luft > .5)
+    from scipy.ndimage import gaussian_filter1d
+    vor = gaussian_filter1d(vor, 2.0, axis=0, mode="nearest") * a_; V[:, 0:3] += vor[:, None]; J += vor[:, None]
     for k in (18, 21):
         b_, e_, sp = J[:, k], J[:, k + 1], J[:, k + 2]; sd = np.sign(np.median(((e_ - V[:, 0]) * sv).sum(1)))
         ta = nrm(sp - e_); ta = ta - ta.mean(0)                                     # vom Tasten bleibt die Bewegung, nicht die eingerollte Haltung
@@ -784,6 +796,15 @@ def tiere(koll):
                     ob_.cycles.motion_steps = 5
                 if art == "K" and an[0] and not an[-1]:
                     i = np.argmin(an) - 1; LOS.append((name, sd, zw[i], o_[i], q_[i], g_[i]))
+            if n == "1" and sd == 1:                 # schlagende Flügel stehen als Schleier im Bild, ruhende sind klar
+                for nt, tr_, kl_ in tier.REGLER:
+                    letzt = None
+                    for z in np.arange(math.floor(zf[0]), math.ceil(zf[-1]) + 1):
+                        u = float(np.clip(np.interp(z, zf, D[:, 4]) * 2, 0, 1))
+                        if u != letzt or z == math.ceil(zf[-1]):
+                            tr_.default_value = .004 + tier.SCHLEIER + u * (.115 - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.60, .52, .40))] + [1]
+                            tr_.keyframe_insert("default_value", frame=z); kl_.keyframe_insert("default_value", frame=z)
+                        letzt = u
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
     # abgeworfene Flügel: lösen sich genau dort, wo sie saßen, kippen vom Körper weg und rutschen auf den Boden
     from scipy.spatial.transform import Rotation as Ro
@@ -872,9 +893,11 @@ def kamera():
     li.specular_factor = 0; lo.visible_camera = False; sc.collection.objects.link(lo)
     # Kantenlicht von hinten: zeichnet Umriss, Haare und Flügelränder nach
     ka = bpy.data.lights.new("kante", "AREA"); ka.shape, ka.size, ka.size_y = "RECTANGLE", 3.2, 1.2
+    if EINST in (1, 2):                              # weiche große Fläche: der Glanz läuft aus wie unter hellem Himmel, statt als Kästchen auf dem Hinterleib zu stehen
+        ka.shape, ka.size, ka.size_y = "ELLIPSE", 4.4, 1.7
     ko = bpy.data.objects.new("kante", ka); ko.parent = co; ko.location = (2.6, 3.0, -f0 - 3.2)
     ko.rotation_euler = (Vector((0, 0, -f0)) - ko.location).to_track_quat("-Z", "Y").to_euler()
-    ka.energy, ka.color = {0: 900, 1: 500, 2: 700, 3: 900, 4: 500}[EINST], (1.0, .84, .62)
+    ka.energy, ka.color = {0: 900, 1: 850, 2: 1100, 3: 900, 4: 500}[EINST], (1.0, .84, .62)
     ko.visible_camera = False; sc.collection.objects.link(ko)
 
 
@@ -964,6 +987,10 @@ sc.render.image_settings.file_format, sc.render.image_settings.color_depth, sc.r
 sc.render.image_settings.exr_codec = "DWAA"
 if FAEDEN:
     sc.render.threads_mode, sc.render.threads = "FIXED", FAEDEN
+for n_ in ("aufheller", "kante"):         # Lampen nie als eckige oder runde Fläche spiegeln: im Panzer sah das nach Studio aus, im Glas nach Papierfetzen
+    o_ = bpy.data.objects.get(n_)
+    if o_ and EINST == 4:
+        o_.visible_glossy = o_.visible_transmission = False
 sc.frame_start, sc.frame_end = 0, 2000
 if BLEND:
     sc.frame_start, sc.frame_end = F0, max(F0, F1 - 1)

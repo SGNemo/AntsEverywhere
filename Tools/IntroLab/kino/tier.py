@@ -181,6 +181,7 @@ def haar_mat(name="haar", col=(.17, .128, .085)):
 
 TOENUNG = (.90, .855, .78)                          # Durchlass der Flügelhaut: rauchig bernsteinfarben, der Film stellt sie je Szene
 AUGE = (.36, .14, 1.22)                             # Glanz auf dem Auge: Stärke, Rauheit, Brechung
+REGLER = []                                       # (Nodes, Trübung, Durchlass) je Flügelhaut: der Film macht den schlagenden Flügel dichter als den ruhenden
 SCHLEIER = 0.0                                     # im Flug mehr: der schlagende Flügel verteilt sich über den ganzen Fächer
 
 
@@ -212,7 +213,7 @@ def haut_mat(k):
         m.l(f_, q.inputs[0]); m.l(b2.outputs[0], q.inputs["Normal"])
     trueb = m.n("ShaderNodeMixShader"); trueb.inputs[0].default_value = .45; m.l(di.outputs[0], trueb.inputs[1]); m.l(tl.outputs[0], trueb.inputs[2])
     a = m.n("ShaderNodeMixShader")
-    m.l(m.math("ADD", .004 + SCHLEIER, m.math("ADD", m.math("MULTIPLY", m.noise(tc, 7, 4, .6), .018), m.math("MULTIPLY", wurzel, .07)), clamp=True), a.inputs[0])
+    tr_ = m.math("ADD", .004 + SCHLEIER, m.math("ADD", m.math("MULTIPLY", m.noise(tc, 7, 4, .6), .018), m.math("MULTIPLY", wurzel, .07)), clamp=True); m.l(tr_, a.inputs[0]); REGLER.append((m.m.node_tree, tr_.node.inputs[0], klar.inputs[0]))
     m.l(klar.outputs[0], a.inputs[1]); m.l(trueb.outputs[0], a.inputs[2])
     lw = m.n("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .35; m.l(b1.outputs[0], lw.inputs["Normal"])
     dick = m.math("ADD", m.math("MULTIPLY", hoehe, 2.2), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 4.0, 2), 1.6), m.math("MULTIPLY", lw.outputs["Facing"], 1.0)))
