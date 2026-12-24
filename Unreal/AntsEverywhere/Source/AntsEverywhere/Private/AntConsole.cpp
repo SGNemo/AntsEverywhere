@@ -6,7 +6,7 @@
 //   ant.restart [nest]            neu starten (optional mit Nest-Nummer = Seed)
 //   ant.speichern | ant.laden [name]   Kolonie speichern / laden (ohne Namen: zuletzt gespielte; Liste im Log)
 //   ant.speed 100 | ant.pause | ant.view 0-4 | ant.xray | ant.pher | ant.status
-//   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [0-3] | endlos [1|0]   Eingriffe des Halters
+//   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [auto|an|aus|rot] | endlos [1|0]   Eingriffe des Halters
 //   ant.habitat                   Umgebung (Kolonietag, Uhrzeit, Temperatur, Vorräte) ins Log
 //   ant.anstecken | ant.terrarium 1-3   zweites Terrarium mit Schlauch anstecken / Kamera auf 1, 2 oder beide (3)
 //   ant.intro menue | film [sekunde] [halt] | glas [tage] | einsetzen | aus   Startmenü, Hochzeitsflug, Reagenzglas (AntIntro.cpp)
@@ -254,7 +254,16 @@ namespace
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T) return;
 			FString Msg;
-			const float V = Args.Num() > 1 ? FCString::Atof(*Args[1]) : UAntHabitatComponent::KeeperDefault(Args[0]);
+			float V = Args.Num() > 1 ? FCString::Atof(*Args[1]) : UAntHabitatComponent::KeeperDefault(Args[0]);
+			if (Args.Num() > 1 && Args[0].ToLower() == TEXT("licht"))
+			{
+				// Auch als Wort: "aus" ergäbe als Zahl 0, also Auto
+				static const TCHAR* const Words[] = { TEXT("auto"), TEXT("an"), TEXT("aus"), TEXT("rot") };
+				for (int32 i = 0; i < 4; i++)
+				{
+					if (Args[1].ToLower() == Words[i]) V = (float)i;
+				}
+			}
 			if (T->KeeperAction(Args[0], V, Msg)) { UE_LOG(LogAnt, Display, TEXT("%s"), *Msg); }
 			else { UE_LOG(LogAnt, Warning, TEXT("%s"), *Msg); }
 		}));

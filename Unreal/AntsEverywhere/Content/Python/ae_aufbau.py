@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 57  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 58  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -687,6 +687,9 @@ def heatmat_material():
     return finish(m)
 
 
+HOLZ_HLSL = "return lerp(Foto, dot(Foto, float3(0.2126, 0.7152, 0.0722)).xxx, 0.30) * float3(0.70, 0.73, 0.68);"
+
+
 def wood_material(tex):
     m = new_material("M_Holz")
     wp = expr(m, unreal.MaterialExpressionWorldPosition, -900, 0)
@@ -707,9 +710,14 @@ def wood_material(tex):
         ts.set_editor_property("sampler_type", sampler)
         MEL.connect_material_expressions(div, "", ts, "UVs")
         outs.append(ts)
-    ton = expr(m, unreal.MaterialExpressionMultiply, -150, 0)  # geölte Eiche: etwas dunkler und wärmer als das Foto
-    MEL.connect_material_expressions(outs[0], "RGB", ton, "A")
-    MEL.connect_material_expressions(const3(m, (0.80, 0.73, 0.64), -400, 950), "", ton, "B")
+    # Matt geölte Eiche: Das Foto ist unter der Lampe kräftig orange (PC-Runde 14: 147/92/49), darum Farbe zurücknehmen und abdunkeln.
+    ton = expr(m, unreal.MaterialExpressionCustom, -150, 0)
+    ton.set_editor_property("code", HOLZ_HLSL)
+    ton.set_editor_property("description", "Eiche entsättigt")
+    ton.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    ton.set_editor_property("inputs", [custom_input("Foto")])
+    if not MEL.connect_material_expressions(outs[0], "RGB", ton, "Foto"):
+        warn("Holz: Eingang Foto nicht verbunden")
     MEL.connect_material_property(ton, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(outs[1], "RGB", unreal.MaterialProperty.MP_NORMAL)
     MEL.connect_material_property(outs[2], "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
