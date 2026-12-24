@@ -259,18 +259,22 @@ namespace AntSim
         const bool bio = Settings->biotope;
         const DecoPlace* const first = bio ? BiotopePlaces : DecoPlaces;
         const int count = bio ? (int)(sizeof(BiotopePlaces) / sizeof(DecoPlace)) : (int)(sizeof(DecoPlaces) / sizeof(DecoPlace));
-        // Frei für eine Form: im Glas, nicht im Bach, nicht in Schale, Pflanze oder einem anderen Stein
-        auto Room = [&](const ShapeRef& sh, int cx, int cz)
+        std::vector<byte> rock(bio ? (size_t)Grid.ColumnCount() : 0, (byte)0); // Spalten unter schon gesetzten Felsen
+        // Frei für eine Form: im Glas, nicht im Bach, nicht in Schale oder Pflanze. Felsen lehnen aneinander, höchstens mit
+        // einem Fünftel der Fläche übereinander.
+        auto Room = [&](const ShapeRef& sh, bool lean, int cx, int cz)
         {
+            int over = 0;
             for (int i = 0; i < sh.count; i++)
             {
                 const int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz;
                 if (!Grid.ColumnFree(x, z)) return false;
                 const int c = x + Grid.size.x * z, h = soil->InitialHeight[c];
                 if (HasStream() && (StreamEdge[c] < 1.0f || streamRock[c] != 0)) return false;
+                if (lean && rock[(size_t)c]) { over++; continue; }
                 if (h > 0 && soil->Cells[Grid.Index(x, h - 1, z)] == CellType::Solid) return false;
             }
-            return true;
+            return over * 5 <= sh.count;
         };
         for (int k = 0; k < count; k++)
         {
@@ -280,15 +284,16 @@ namespace AntSim
             d.shape = p.shape;
             const float2 at = Grid.PlaceXZ(p.fx, p.fz);
             int cx = (int)math::round(at.x), cz = (int)math::round(at.y);
+            const bool lean = p.shape >= DecoShape::RockA;
             if (bio)
             {
                 const float2 mid = Grid.PlaceXZ(0.5f, 0.5f), to = math::normalizesafe(mid - at, float2(0.0f, -1.0f));
-                for (int step = 1; step <= 12 && !Room(sh, cx, cz); step++)
+                for (int step = 1; step <= 12 && !Room(sh, lean, cx, cz); step++)
                 {
                     cx = (int)math::round(at.x + to.x * (float)step);
                     cz = (int)math::round(at.y + to.y * (float)step);
                 }
-                if (!Room(sh, cx, cz)) continue;
+                if (!Room(sh, lean, cx, cz)) continue;
             }
             // Sitzt auf der mittleren Bodenhöhe unter der Form; passt sie nicht ins Glas, bleibt sie weg.
             float sum = 0.0f; int n = 0; bool fits = true;
@@ -298,7 +303,7 @@ namespace AntSim
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz;
                 if (!Grid.ColumnFree(x, z)) { fits = false; break; }
                 if (HasStream() && (StreamEdge[x + Grid.size.x * z] < 1.0f || streamRock[x + Grid.size.x * z] != 0)) { fits = false; break; } // liegt im Bach
-                sum += (float)soil->InitialHeight[x + Grid.size.x * z]; n++;
+                if (!lean || !rock[(size_t)(x + Grid.size.x * z)]) { sum += (float)soil->InitialHeight[x + Grid.size.x * z]; n++; }
                 d.radius = math::max(d.radius, math::length(float2((float)sh.cols[i].dx, (float)sh.cols[i].dz)));
             }
             if (!fits || n == 0) continue;
@@ -322,6 +327,7 @@ namespace AntSim
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz, col = x + Grid.size.x * z;
                 const int base = h + (int)math::round(d.slope.x * (float)sh.cols[i].dx + d.slope.y * (float)sh.cols[i].dz);
                 int top = base + sh.cols[i].hi;
+                if (lean) rock[(size_t)col] = 1;
                 if (top <= soil->InitialHeight[col]) continue;            // hier ganz im Boden: Erde deckt die Kante zu
                 // auch am Hang ohne Luftspalt: mindestens eine Zelle tief im Boden
                 for (int y = math::max(1, math::min(base + sh.cols[i].lo, soil->InitialHeight[col] - 1)); y < math::min(top, Grid.size.y - 8); y++) soil->SetSolid(int3(x, y, z), true);

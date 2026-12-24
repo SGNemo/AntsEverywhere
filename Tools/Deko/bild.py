@@ -27,13 +27,17 @@ def opt(name, default):
 
 LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "vorher" = kühles Fenster bis VERSION 66
 BREITE, PROBEN, SZENE = opt("--breite", 1200), opt("--proben", 48), opt("--szene", os.path.join(HERE, "out"))
-FILM, HELL = opt("--film", 0), opt("--hell", 0.0)      # Bilder einer Schleife mit Luftzug; Belichtung in Blenden
+FILM, AB, HELL = opt("--film", 0), opt("--ab", 0), opt("--hell", 0.0)      # Bilder einer Schleife mit Luftzug; Belichtung in Blenden
 EXTRA = opt("--extra", "")               # Python-Dateien (mit Komma), die nach der Deko in dieser Szene laufen, etwa biotop.py
 OUT, WANT = os.path.abspath(args[0]), args[1:] or ["vorne", "schraeg", "oben", "nah"]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 with bpy.data.libraries.load(os.path.join(HERE, "out", "teile.blend")) as (src, dst):
     dst.meshes = [n for n in src.meshes if n.startswith("V_")]
+_bio = os.path.join(HERE, "out", "biotop.blend")            # Formen aus biotop_backen.py
+if os.path.exists(_bio):
+    with bpy.data.libraries.load(_bio) as (src, dst):
+        dst.meshes = [n for n in src.meshes if n.startswith("V_")]
 sc = bpy.context.scene
 S = json.load(open(os.path.join(SZENE, "szene.json")))
 
@@ -148,7 +152,7 @@ def stein_mat(key, fest=False):
 def natur(m, key, col, tint):
     """Wie FARBE_HLSL in ae_deko.py, mit denselben Zahlen (TINT)."""
     quelle = open(os.path.join(ROH, "..", "Content", "Python", "ae_deko.py"), encoding="utf-8").read()
-    dunkel, hell, satt, welk = eval(re.search(r"^TINT = (\{.*?^\})", quelle, re.S | re.M).group(1))[key]
+    dunkel, hell, satt, welk = (PFLANZE[key][0] if key in PFLANZE else eval(re.search(r"^TINT = (\{.*?^\})", quelle, re.S | re.M).group(1))[key])
     pos = m.n("ShaderNodeNewGeometry").outputs["Position"]
 
     def wolke(groesse):
@@ -172,7 +176,49 @@ def natur(m, key, col, tint):
     return m.mix("MIX", m.math("MULTIPLY", fleck, welk), c, m.mix("MULTIPLY", 1.0, bw.outputs[0], (1.25, 0.86, 0.42)))
 
 
+def aus_deko(name, muster):
+    q = open(os.path.join(ROH, "..", "Content", "Python", "ae_deko.py"), encoding="utf-8").read()
+    return eval(re.search(r"^%s = (\{%s\})" % (name, muster), q, re.S | re.M).group(1))
+
+
+PFLANZE, FELS = aus_deko("PFLANZE", ".*?^"), aus_deko("FELS", ".*?")
+HOLZ = {"kiefer": "borke", "tanne": "tannenholz"}
+
+
+def biotop_mat(key):
+    """Pflanzen (Licht zwischen den Blättern in der Eckenfarbe rot) und Felsen (Schatten in Spalten, Erde am Fuß) des Biotops."""
+    m = Mat("D_" + key)
+    p = os.path.join(ROH, "Deko", "T_Deko_%s_" % key)
+    col = m.tex(p + "farbe.jpg", False).outputs[0]
+    mask, ecke = m.n("ShaderNodeSeparateColor"), m.n("ShaderNodeSeparateColor")
+    m.link(m.tex(p + "maske.jpg", True).outputs[0], mask.inputs[0])
+    m.link(m.n("ShaderNodeVertexColor").outputs[0], ecke.inputs[0])
+    nm = m.n("ShaderNodeNormalMap")
+    m.link(m.tex(p + "normal.jpg", True).outputs[0], nm.inputs[1])
+    m.link(nm.outputs[0], m.b.inputs["Normal"])
+    m.link(mask.outputs[1], m.b.inputs["Roughness"])
+    if key in FELS:
+        col = m.mix("MULTIPLY", 1.0, col, FELS[key])
+        tief = m.math("POWER", m.math("ADD", m.math("MULTIPLY", ecke.outputs[0], 0.8), 0.2), 1.5)
+        col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", tief, (0.12, 0.09, 0.07), (1.1, 1.1, 1.1)))
+        col = m.mix("MIX", ecke.outputs[1], (0.06, 0.038, 0.024), col)
+    else:
+        col = natur(m, key, col, m.n("ShaderNodeObjectInfo").outputs["Random"])
+        col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[0], (0.25, 0.25, 0.25), (1.0, 1.0, 1.0)))
+    m.link(col, m.b.inputs["Base Color"])
+    if key in PFLANZE and PFLANZE[key][1] > 0:
+        tr, mx = m.n("ShaderNodeBsdfTranslucent"), m.n("ShaderNodeMixShader")
+        m.link(m.mix("MULTIPLY", 1.0, col, (1.25, 1.35, 0.55)), tr.inputs[0])
+        mx.inputs[0].default_value = 0.35 * PFLANZE[key][1]
+        m.link(m.b.outputs[0], mx.inputs[1])
+        m.link(tr.outputs[0], mx.inputs[2])
+        m.link(mx.outputs[0], next(n for n in m.t.nodes if n.type == "OUTPUT_MATERIAL").inputs[0])
+    return m.m
+
+
 def deko_mat(key):
+    if key in PFLANZE or key in FELS:
+        return biotop_mat(key)
     if key in ("krume", "steine", "felsen"):
         return stein_mat(key)
     m = Mat("D_" + key)
@@ -312,7 +358,7 @@ add(me, Matrix(), soil_mat("boden"))
 
 # ---- Deko
 mats = {}
-LEAF = ("moos", "polster", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
+LEAF = ("moos", "polster", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub", *PFLANZE)
 
 
 def korn_mat():
@@ -416,6 +462,13 @@ for q in S["inst"]:
     me, mw = bpy.data.meshes["V_" + name], Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4)
     if key in LEAF:
         me, mw = pressed(me, mw)
+    if key in HOLZ:                    # erster Stoff Holz, zweiter Nadeln
+        mats.setdefault(HOLZ[key], None)
+        mats[HOLZ[key]] = mats[HOLZ[key]] or deko_mat(HOLZ[key])
+        while len(me.materials) < 2:
+            me.materials.append(None)
+        me.materials[1] = mats[key]
+        key = HOLZ[key]
     add(me, mw, mats[key])
 
 # ---- Schalen, Teller, Läusepflanze
@@ -586,7 +639,7 @@ for v in WANT:
         cam.dof.focus_distance, cam.dof.aperture_fstop = SCHARF[v][0], SCHARF[v][1] * 0.1      # Maß 1 = 1 cm statt 1 m
     sc.render.resolution_x, sc.render.resolution_y = BREITE, int(BREITE * asp)
     if FILM:
-        for i in range(FILM):
+        for i in range(AB, FILM):         # --ab N: abgebrochenen Lauf fortsetzen
             sc.render.filepath = "%s_%s_%03d.jpg" % (OUT, v, i)
             if not os.path.exists(sc.render.filepath):
                 wind(i / FILM)

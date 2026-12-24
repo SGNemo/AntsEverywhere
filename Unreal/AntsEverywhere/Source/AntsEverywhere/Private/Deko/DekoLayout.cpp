@@ -435,6 +435,19 @@ namespace Deko
 			auto Shore = [&](float x, float z) { return hb.HasStream() ? hb.StreamEdge[gr.Column(x, z)] : 99.0f; };
 			auto Nest = [&](float x, float z) { return m::length(float2(x - (float)hb.Nest.x, z - (float)hb.Nest.z)); };
 			auto Stem = [&](float x, float z) { return m::length(float2(x - stem.pos.x, z - stem.pos.z)); };
+			/// Abstand zum Rand der Futterstellen: dort bleibt es niedrig, sonst sieht man die trinkenden Ameisen nicht
+			auto Dish = [&](float x, float z)
+			{
+				float d = 99.0f;
+				for (int kind : { AntSim::HabitatItem::SugarWater, AntSim::HabitatItem::SugarWater2, AntSim::HabitatItem::Water, AntSim::HabitatItem::Protein })
+				{
+					const AntSim::HabitatItem& it = hb.Item(kind);
+					if (it.kind != kind || (kind == AntSim::HabitatItem::Water && hb.HasStream())) continue;
+					const float front = z < it.pos.z ? 1.6f : 1.0f; // vor der Schale (zur Kamera hin) mehr
+					d = m::min(d, m::length(float2(x - it.pos.x, z - it.pos.z)) / front - it.half.x);
+				}
+				return d;
+			};
 			auto At = [&](float x, float y) { return gr.At((x + 10.0f) / 20.0f, (y + 6.0f) / 12.0f); };
 			auto Put = [&](int mesh, float x, float z, float yaw, float scale, float tint, float height, float tilt, float dir, float sink)
 			{
@@ -489,7 +502,7 @@ namespace Deko
 					if (r1 > want) continue;
 					const float2 at = At(x, y);
 					const float shore = Shore(at.x, at.y);
-					if (Nest(at.x, at.y) < 26.0f || Stem(at.x, at.y) < 6.0f || shore < 5.0f || !gr.Free(at.x, at.y, 1.7f)) continue;
+					if (Nest(at.x, at.y) < 26.0f || Stem(at.x, at.y) < 6.0f || shore < 5.0f || Dish(at.x, at.y) < 5.0f || !gr.Free(at.x, at.y, 1.7f)) continue;
 					int mesh; float scale, room, height;
 					if (kind < 0.70f || (kind < 0.86f && shore < 22.0f)) // am Bach bleibt das Gras kurz
 					{
