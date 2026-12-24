@@ -10,6 +10,7 @@ import sys
 
 import bpy
 import numpy as np
+from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -27,6 +28,37 @@ def netz(name, v, f):
     return me
 
 
+def erdfuellung(v, f, st=.03, tief=.30):
+    """Erde hinten in den Spalten zwischen den Felsen, sonst sieht man von vorn in ein schwarzes Loch. Nur fürs Auge: Im Kern sind
+    diese Säulen ohnehin fest. Tiefenkarte von vorn (y klein = vorn); wo über einer Lücke noch Fels ist, steht tief cm dahinter Erde."""
+    x0, z0 = v[:, 0].min(), v[:, 2].min()
+    nx, nz = int(np.ptp(v[:, 0]) / st) + 2, int(np.ptp(v[:, 2]) / st) + 2
+    d, t = np.full((nx, nz), 9.), v[f]
+    for a in range(0, 9):
+        for b in range(0, 9 - a):
+            p = t[:, 0] * (8 - a - b) / 8 + t[:, 1] * a / 8 + t[:, 2] * b / 8
+            np.minimum.at(d, (((p[:, 0] - x0) / st).astype(int), ((p[:, 2] - z0) / st).astype(int)), p[:, 1])
+    zu = d < 9
+    oben = np.flip(np.maximum.accumulate(np.flip(zu, 1), 1), 1)                       # Fels darüber
+    seite = nd.binary_closing(np.pad(zu, 40), iterations=26)[40:-40, 40:-40] | zu     # nicht über den Umriss hinaus
+    vorn = nd.maximum_filter(nd.minimum_filter(np.where(zu, d, 3.), size=25), size=25) # Tiefe der Felsen ringsum, schmale Spalten geschlossen
+    y = nd.gaussian_filter(np.minimum(vorn, 2.), 5) + tief
+    x, z = np.meshgrid(x0 + st * np.arange(nx), z0 + st * np.arange(nz), indexing="ij")
+    rng = np.random.default_rng(8)
+    for k, fr in enumerate((4, 7, 12, 21, 36)):                                       # krümelig
+        w = rng.uniform(0, 6, 4)
+        y += .045 / (1 + k) * np.sin(x * fr + w[0] + 1.7 * np.sin(z * fr * .8 + w[1])) * np.cos(z * fr * 1.1 + w[2] + 1.3 * np.sin(x * fr * .7 + w[3]))
+    da = nd.binary_dilation(nd.binary_opening(oben & seite & (d > y + .05) & (z < 1.35) & (np.abs(x) < 1.75) & (y < .9)), iterations=4)
+    y = np.where(d < y + .05, np.maximum(y, d + .04), y)                                # am Rand hinter den Fels
+    zelle = da[:-1, :-1] & da[1:, :-1] & da[1:, 1:] & da[:-1, 1:]
+    ix = np.arange(nx * nz).reshape(nx, nz)
+    i, j = np.nonzero(zelle)
+    a, b, c, e = ix[i, j], ix[i + 1, j], ix[i + 1, j + 1], ix[i, j + 1]
+    g = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, e], 1)])              # zeigt nach vorn (-y)
+    n, inv = np.unique(g, return_inverse=True)
+    return np.stack([x, y, z], 2).reshape(-1, 3)[n], inv.reshape(-1, 3)
+
+
 fels = netz("bachfels", q["fv"], q["ff"])
 if "nur-kern" not in sys.argv:
     # Eckenfarbe wie bei den anderen Steinen: R = 1 sauber, 0 Erde; G = 1 trocken, 0 nass (STEIN_HLSL)
@@ -37,18 +69,34 @@ if "nur-kern" not in sys.argv:
     trocken = np.clip((d - .10 - .07 * ns) / .16, 0, 1)
     trocken = np.minimum(trocken, np.clip((c[:, 2] - .10 - .06 * ns) / .12, 0, 1))          # am Becken zieht das Wasser hoch
     sauber = np.clip((c[:, 2] + .15 + .18 * ns) / .35, .0, 1)
-    K.save("SM_Bachfels", fels, "bachfels")
-    # save() setzt Eckenfarben nur für seine eigenen Steinarten, darum hier von Hand und noch einmal
-    a = fels.color_attributes.new("Sauber", "FLOAT_COLOR", "POINT")
-    a.data.foreach_set("color", np.c_[sauber, trocken, sauber, np.ones(len(c))].astype(np.float32).ravel())
-    fels.color_attributes.active_color = a
-    K.save("SM_Bachfels", fels, "bachfels")
-    w = netz("wasserfall", q["wv"], q["wf"])
+    ev, ef = erdfuellung(q["fv"], q["ff"])
+    print("Erde in den Spalten:", len(ef), "Dreiecke")
+    voll = netz("bachfels_voll", np.r_[q["fv"], ev], np.r_[q["ff"], ef + len(q["fv"])])
+    sauber, trocken = np.r_[sauber, np.zeros(len(ev))], np.r_[trocken, np.full(len(ev), .75)]
+    a = voll.color_attributes.new("Sauber", "FLOAT_COLOR", "POINT")
+    a.data.foreach_set("color", np.c_[sauber, trocken, sauber, np.ones(len(sauber))].astype(np.float32).ravel())
+    voll.color_attributes.active_color = a
+    K.save("SM_Bachfels", voll, "bachfels")
+    # Nur die Vorderseite: Die Form ist durchscheinend und einseitig gezeichnet, Rückseite und Randkante sähe man als harten Streifen.
+    # Vorder- und Rückseite haben eigene Punkte, erst alle vorderen; Randvierecke sind die, die beide verbinden.
+    halb = len(q["wv"]) // 2
+    g = q["wf"] < halb
+    rand = np.unique(q["wf"][g.any(1) & ~g.all(1)])
+    rand = rand[rand < halb]
+    wv = q["wv"][:halb]
+    w = netz("wasserfall", wv, q["wf"][g.all(1)])
     uv = w.uv_layers.new(name="UVMap")                    # U = quer in cm, V = Weg nach unten in cm: daran fließt das Material
     li = np.empty(len(w.loops), np.int64)
     w.loops.foreach_get("vertex_index", li)
-    p = q["wv"][li]
+    p = wv[li]
     uv.data.foreach_set("uv", np.c_[p[:, 0], (-p[:, 1] - p[:, 2]) / math.sqrt(2)].astype(np.float32).ravel())
+    # Eckenfarbe R = Abstand zum Rand des Films (1 = 0,15 cm), dort läuft er weich aus (FALL_HLSL)
+    d, _ = cKDTree(wv[rand]).query(wv)
+    r_ = np.clip(d / .15, 0, 1)
+    a = w.color_attributes.new("Rand", "FLOAT_COLOR", "POINT")
+    a.data.foreach_set("color", np.c_[r_, r_, r_, np.ones(len(r_))].astype(np.float32).ravel())
+    w.color_attributes.active_color = a
+    print("Randpunkte des Wasserfalls:", len(rand), "von", halb)
     K.save("SM_Wasserfall", w, "wasserfall")
     with open(os.path.join(K.OUT, "bach.json"), "w", encoding="utf-8") as f:
         json.dump({k: v for k, v in K.manifest.items()}, f, indent=1, sort_keys=True)
