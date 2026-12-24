@@ -1194,8 +1194,9 @@ namespace
         // Versuch von Dussutour 2004 lebt von dichtem Verkehr und Zusammenstößen an der Gabel.
         // 22.12. spät: 1500 statt 600 (Entscheidung Koordination nach Dussutour 2004, a·γ·Φ/w > 1/3: bei 2 mm nutzen die Tiere erst ab
         // etwa 12 Hinwegen je Minute beide Äste, bei 5 mm bleibt es bis etwa 29 einseitig; 600 Tiere brachten nur 7–9).
+        // 24.12.: Der Bach ist aus wie die Deko. Er liegt rechts neben der Achse und zöge Durstige in einen Ast; Wasser gibt es hier in der Schale auf der Achse.
         Lab L(o, nm.c_str(), {{"antCount", "1500"}, {"startWorkers", "1500"}, {"colonyGrows", "false"}, {"timeLapse", "1"},
-                              {"sugarX", "0.46"}, {"nestX", "0.46"}, {"sugarZ", "0.86"}, {"decoOn", "false"},
+                              {"sugarX", "0.46"}, {"nestX", "0.46"}, {"sugarZ", "0.86"}, {"decoOn", "false"}, {"streamOn", "false"},
                               {"aphidStart", "0"}, {"aphidMin", "0"}, {"plantX", "0.46"}, {"plantZ", "0.70"},
                               {"preyCount", "0"}, {"proteinX", "0.46"}, {"proteinZ", "0.96"},
                               {"lampX", "0.46"}, {"lampZ", "0.50"}, {"waterX", "0.46"}, {"waterZ", "0.25"}});

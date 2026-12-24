@@ -1,4 +1,5 @@
 // dekoszene AUSGABE-ORDNER [Stunden] [Ameisen] [rund] [bach] [alt]: rechnet das Terrarium, schreibt Sandoberfläche und Deko für bild.py
+#include "BachForm.h"
 #include "DekoLayout.h"
 #include "antsim/SurfaceNetsJob.h"
 #include <cstdio>
@@ -58,10 +59,14 @@ int main(int argc, char** argv)
 				int ic = 0;
 				for (int s = 0; s < AntSim::SurfaceNetsJob::Submeshes; s++) ic = std::max(ic, C[1 + s] + C[7 + s]);
 				const int base = (int)P.size();
-				for (int k = 0; k < C[0]; k++) { Deko::RoughGlassEdge(g, V[k]); P.push_back(V[k]); N.push_back(Nn[k]); S.push_back(WET[k]); }
+				for (int k = 0; k < C[0]; k++) { Deko::RoughGlassEdge(g, V[k]); P.push_back(V[k]); N.push_back(Nn[k]); WET[k].x = std::max(WET[k].x, Deko::BankWet(w.Habitat, V[k])); S.push_back(WET[k]); }
 				for (int k = 0; k < ic; k++) T.push_back(base + I[k]);
 			}
 	Dump(dir + "/sand_p.bin", P); Dump(dir + "/sand_n.bin", N); Dump(dir + "/sand_w.bin", S); Dump(dir + "/sand_i.bin", T);
+
+	Deko::Bach bach;
+	const bool mitBach = Deko::BuildBach(w, bach);
+	if (mitBach) { Dump(dir + "/bach_p.bin", bach.pos); Dump(dir + "/bach_n.bin", bach.normal); Dump(dir + "/bach_t.bin", bach.tief); Dump(dir + "/bach_f.bin", bach.fluss); Dump(dir + "/bach_i.bin", bach.tri); }
 
 	FILE* f = std::fopen((dir + "/szene.json").c_str(), "w");
 	std::fprintf(f, "{\"erde\":%g,\"rund\":%g,\"size\":[%g,%g,%g],\"origin\":[%g,%g,%g],\n\"items\":{", soil.soilHeight * g.cell, g.roundR * g.cell, g.size.x * g.cell, g.size.y * g.cell, g.size.z * g.cell, g.origin.x, g.origin.y, g.origin.z);
@@ -70,7 +75,7 @@ int main(int argc, char** argv)
 		const AntSim::HabitatItem& it = w.Habitat.Item(k);
 		std::fprintf(f, "%s\"%d\":[%g,%g,%g,%g,%g]", k > 1 ? "," : "", k, g.origin.x + (it.pos.x + 0.5f) * g.cell, g.origin.y + it.pos.y * g.cell, g.origin.z + (it.pos.z + 0.5f) * g.cell, it.half.x * g.cell, it.half.y * 2 * g.cell);
 	}
-	std::fprintf(f, "},\n\"aphids\":[");
+	std::fprintf(f, "},\n\"bach\":[%g,%g,%g,%g,%g,%g],\n\"aphids\":[", bach.fels.x, bach.fels.y, bach.fels.z, bach.fall.x, bach.fall.y, bach.fall.z);
 	for (int k = 0, c = 0; k < w.Habitat.Aphids.Length(); k++)
 		if (w.Habitat.Aphids[k].alive) { const float3 p = g.Center(w.Habitat.Aphids[k].cell); std::fprintf(f, "%s[%g,%g,%g]", c++ ? "," : "", p.x, p.y, p.z); }
 	std::fprintf(f, "],\n\"ants\":[");
@@ -97,6 +102,6 @@ int main(int argc, char** argv)
 	std::fprintf(f, "]}\n");
 	std::fclose(f);
 	for (int k = 0; k < Deko::MeshCount; k++) std::printf("%s %d; ", Deko::MeshNames[k], cnt[k]);
-	std::printf("\nzusammen %d, verschüttet %d, Sand %d Dreiecke\n", (int)inst.size(), buried, (int)T.size() / 3);
+	std::printf("\nBach: %d Dreiecke; zusammen %d, verschüttet %d, Sand %d Dreiecke\n", (int)bach.tri.size() / 3, (int)inst.size(), buried, (int)T.size() / 3);
 	return 0;
 }

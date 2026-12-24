@@ -9,7 +9,9 @@
 class UInstancedStaticMeshComponent;
 class UMeshComponent;
 class UMaterialInterface;
+class UProceduralMeshComponent;
 class UStaticMesh;
+class UStaticMeshComponent;
 namespace AntSim { class SimWorld; }
 
 UCLASS(ClassGroup = (AntsEverywhere))
@@ -47,6 +49,8 @@ private:
 	};
 	void ReadMarker();
 	void PlaceAll(AntSim::SimWorld& World);
+	/// Bach mit Wasserfall (AntSim::Habitat::Stream); ohne Bach verschwindet alles.
+	void PlaceStream(const AntSim::SimWorld& World);
 	void FollowGround(const AntSim::SimWorld& World);
 
 	bool bMarkerRead = false;
@@ -61,4 +65,8 @@ private:
 	TArray<FPiece> Pieces;           // nur Teile, die dem Boden folgen
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
 	UPROPERTY(Transient) TArray<TObjectPtr<UMeshComponent>> Leaves; // alles mit Glas- und Windmaterial
+	bool bStream = false;
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> StreamWater;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StreamRock;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StreamFall;
 };

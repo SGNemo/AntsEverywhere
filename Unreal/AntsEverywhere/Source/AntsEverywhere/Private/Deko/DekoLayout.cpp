@@ -145,6 +145,69 @@ namespace Deko
 		}
 	}
 
+	/// Kiesel am Ufer, halb im Wasser, und Moos auf der Felsstufe, wo kein Wasser läuft (eigene Zufallsfolge).
+	static void AlongStream(const AntSim::SimWorld& w, const Ground& gr, std::vector<Inst>& out)
+	{
+		const AntSim::Habitat& h = w.Habitat;
+		Rng rng{ 41207u };
+		const float TwoPi = 6.2831853f;
+		for (int i = 0; i < 3400; i++)
+		{
+			const AntSim::StreamPoint& p = h.Stream[(size_t)(rng.Next() * (float)(h.Stream.size() - 1))];
+			const float a = TwoPi * rng.Next(), r = p.half * 0.75f + 9.0f * rng.Next();
+			const float x = p.pos.x + 0.5f + r * std::cos(a), z = p.pos.z + 0.5f + r * std::sin(a);
+			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
+			if (!gr.Inside(x, z)) continue;
+			const int col = gr.Column(x, z);
+			const float e = h.StreamEdge[col];
+			// Nester statt gleichmäßig gestreut, am dichtesten an der Wasserlinie
+			const float nest = m::saturate(0.45f + 1.1f * AntSim::noise::cnoise(float2(x * 0.09f + 51.0f, z * 0.09f + 17.0f)));
+			if (e < -2.2f || e > 6.0f || r1 > nest * (e < 0.0f ? 0.55f : m::exp(-e / 2.6f))) continue;
+			if (gr.solid[(size_t)col] && h.Liquid[col] == 0) continue; // Fels, Schale
+			const float size = 0.09f + 0.30f * r2 * r2 * r2;
+			if (gr.Edge(x, z) < size * 5.5f) continue;
+			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.34f * r5 * r5, size * 0.6f, 0.6f, size * (e < 0.0f ? 0.16f : 0.10f));
+			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.7f);
+			out.push_back(q);
+		}
+		if (h.DecoBodies.size() != h.Deco.size() + 1) return;
+		const AntSim::DecoBody& rock = h.DecoBodies.back();
+		for (int i = 0; i < 9000; i++)
+		{
+			const float dx = rng.Range(-30.0f, 22.0f), dz = rng.Range(-21.0f, 14.0f);
+			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
+			const float x = rock.center.x + dx, z = rock.center.z + dz;
+			if (!gr.Inside(x, z)) continue;
+			// große, zusammenhängende Polster mit ausgefranstem Rand, nach hinten mehr
+			const float f = 0.75f * AntSim::noise::cnoise(float2(x * 0.075f + 8.0f, z * 0.075f + 33.0f)) + 0.35f * AntSim::noise::cnoise(float2(x * 0.23f, z * 0.23f)) + dz / 60.0f + 0.02f;
+			if (f < 0.10f + 0.22f * r1) continue;
+			bool wet = false;
+			for (int k = 0; k < 12 && !wet; k++)
+			{
+				const float a = TwoPi * (float)k / 12.0f, q = k % 2 ? 3.5f : 1.8f;
+				wet = h.Liquid[gr.Column(x + q * std::cos(a), z + q * std::sin(a))] != 0;
+			}
+			if (wet || h.Liquid[gr.Column(x, z)] != 0) continue;
+			float y = rock.center.y + 28.0f, dist = 1.0f; float3 nrm(0, 1, 0);
+			bool hit = false;
+			for (int q = 0; q < 70 && !hit && y > rock.center.y; q++)
+			{
+				if (rock.Distance(float3(x, y, z), dist, nrm)) { if (dist < 0.06f) { hit = true; break; } y -= m::max(0.05f, 0.7f * dist); }
+				else y -= 1.0f;
+			}
+			if (!hit || nrm.y < 0.45f || y < gr.Height(x, z) - 2.0f) continue;
+			Inst q;
+			const bool moos = r2 < 0.35f + 1.2f * f;
+			q.mesh = moos ? MoosA + (int)(r3 * 3.999f) : KrumeA + (r3 > 0.5f ? 1 : 0);
+			q.scale = moos ? 0.16f + 0.26f * m::saturate(f) + 0.08f * r4 : 0.05f + 0.07f * r4;
+			if (gr.Edge(x, z) < q.scale * 6.0f) continue;
+			q.pos = gr.World(x, y, z) - float3(0, 0.1f * q.scale, 0);
+			q.up = m::normalize(m::lerp(float3(0, 1, 0), nrm, 0.7f));
+			q.yaw = r4 * 37.0f; q.tint = 0.7f * r1;
+			out.push_back(q);
+		}
+	}
+
 	float MossAt(float fx, float fz) { return AntSim::GroundCover::MossAt(fx, fz); }
 	float GravelAt(float fx, float fz) { return AntSim::GroundCover::GravelAt(fx, fz); }
 
@@ -212,6 +275,7 @@ namespace Deko
 		{
 			const float2 a0 = gr.At(p.x / 20.0f, p.z / 12.0f);
 			const float2 at = gr.Keep(a0.x, a0.y, PlantR[p.mesh - CalatheaA] * p.scale * 10.0f * 0.92f);
+			if (w.Habitat.HasStream() && (w.Habitat.StreamEdge[gr.Column(at.x, at.y)] < 2.0f || !gr.Free(at.x, at.y, 1.5f))) continue; // steht im Bach oder im Fels
 			out.push_back(Place(gr, p.mesh, at.x, at.y, p.yaw, p.scale, rng.Next(), p.height, 0.25f, 0.05f));
 		}
 
@@ -249,6 +313,7 @@ namespace Deko
 			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
 			const float f = GravelAt(fx, fz);
 			if (r1 > f * f * 0.9f + 0.006f || NestDist(x, z) < 18.0f) continue;
+			if (w.Habitat.HasStream() && w.Habitat.StreamEdge[gr.Column(x, z)] < 11.0f + 5.0f * r2) continue; // am Bach liegen eigene, dunklere Kiesel
 			if (!gr.Free(x, z, 0.8f)) continue;
 			const float size = 0.10f + 0.13f * r2 * r2 * r2 + 0.05f * f;
 			if (gr.Edge(x, z) < size * 5.5f) continue;
@@ -422,6 +487,7 @@ namespace Deko
 				out.push_back(q);
 			}
 		}
+		if (w.Habitat.HasStream()) AlongStream(w, gr, out);
 		if (bio) Wild(w, gr, grass, out);
 	}
 
