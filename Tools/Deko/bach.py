@@ -106,7 +106,7 @@ def boden(p, alt):
     d, s, w, t, m = fluss(p)
     pg = karte(PEGEL, p)
     bett = pg - t * np.clip(1 - (m / w) ** 2, 0, 1) ** .7 + .035 * rauschen(p, 9, 5)
-    kuppe = 1.15 * np.exp(-(((p[:, 0] - 7.7) / 1.9) ** 2 + ((p[:, 1] - 5.1) / 1.15) ** 2) ** 1.4)
+    kuppe = 1.75 * np.exp(-(((p[:, 0] - 7.7) / 1.9) ** 2 + ((p[:, 1] - 5.1) / 1.15) ** 2) ** 1.4)
     land = np.maximum(alt + kuppe, pg + .05)
     k = np.clip(d / 1.15, 0, 1)
     ufer = pg + .03 + (land - pg - .03) * (k * k * (3 - 2 * k))
@@ -242,7 +242,7 @@ for m in {m for me in FELS.values() for m in me.materials}:
 
 STUFE = [   # Fels, Ort, Größe, Drehung (Grad)
     ("rock10", (7.55, 4.55, 21.05), 3.3, (8, 0, 4)), ("rock11", (5.75, 4.55, 20.85), 2.5, (0, 6, 28)), ("rock08", (8.8, 4.3, 20.95), 2.1, (4, 0, -30)),
-    ("rock13", (7.0, 5.15, 21.78), 2.1, (0, 0, 15)), ("rock09", (8.75, 5.2, 21.75), 2.0, (0, -8, 160)), ("rock07", (6.15, 3.45, 20.15), 1.35, (0, 0, 50)),
+    ("rock13", (6.75, 5.25, 21.35), 2.0, (0, 10, 15)), ("rock09", (8.6, 5.25, 21.45), 2.0, (0, -8, 160)), ("rock07", (6.15, 3.45, 20.15), 1.35, (0, 0, 50)),
     ("rock12", (8.85, 3.0, 20.05), 1.3, (0, 0, -70)), ("rock11", (7.7, 4.15, 19.9), 2.3, (0, 0, 185)), ("rock12", (5.6, 1.55, 19.95), .8, (0, 0, 80)),
     ("rock08", (7.75, .75, 19.95), 1.0, (0, 0, 20)), ("rock07", (5.45, -.75, 19.95), .75, (0, 0, 120)), ("rock11", (8.55, -1.75, 19.95), .95, (0, 0, 200)),
     ("rock13", (6.15, -2.75, 19.9), .9, (0, 0, 100))]
@@ -290,12 +290,14 @@ aa, uu = np.meshgrid(a_, u)
 s_ = aa
 mitte = .10 * np.sin(s_ * 1.7 + .6) + .04 * np.sin(s_ * 5.1)
 dicke = np.zeros_like(uu)
-for v0, br, st_, ph in ((-.27, .17, .080, 0), (.02, .20, .095, 1.3), (.33, .13, .070, 2.4), (.62, .055, .045, 4.0)):       # Strähnen: Oberflächenspannung zieht das Wasser zusammen
+for v0, br, st_, ph in ((-.27, .16, .052, 0), (.02, .19, .064, 1.3), (.33, .12, .048, 2.4), (.62, .05, .034, 4.0)):       # Strähnen: Oberflächenspannung zieht das Wasser zusammen
     m_ = mitte + v0 * (1 - .20 * np.clip(s_ - .8, 0, 2)) + .035 * np.sin(s_ * 3.3 + ph * 2)
     b_ = br * (1 + .18 * np.sin(s_ * 4.2 + ph))
     dicke = np.maximum(dicke, st_ * np.clip(1 - ((uu - m_) / b_) ** 2, -1, 1))
 dicke = nd.gaussian_filter(np.maximum(dicke, -.02), (1.6, 1.5))
 dicke = dicke + np.where(dicke > .004, .009 * np.sin(s_ * 30 + 3 * np.sin(uu * 9) + 2 * np.sin(s_ * 7)) * np.clip(s_ - .5, 0, 1), 0)
+anfang = np.argmax(roh > -8, axis=1).min() * st
+dicke = np.where(dicke > 0, dicke * np.clip((aa - anfang - .15) / .7, 0, 1), dicke)            # oben sickert es aus der Spalte, statt als Kante zu beginnen
 da = dicke > .004
 wn = huelle + dicke
 ort = U0[None, None] + uu[..., None] * np.array([1, 0, 0]) + aa[..., None] * np.array(AB)
@@ -370,7 +372,7 @@ fern = np.hypot(g2[:, 0] - EIN[0], g2[:, 1] - EIN[1])
 z = karte(PEGEL, g2)
 z += .007 * np.sin(fern * 26 + .5 * rauschen(g2, 4, 9)) * np.exp(-fern / .55) + .02 * np.exp(-(fern / .22) ** 2) * rauschen(g2, 22, 12)
 strom = np.clip(.62 / np.maximum(w_, .3), .3, 1.2) ** 2
-z += .0085 * strom * rauschen(np.stack([s * 3.2, quer * 8], 1), 1.0, 13)
+z += .012 * strom * rauschen(np.stack([s * 3.2, quer * 8], 1), 1.0, 13)
 for ort_, _s in ((2.6, .07), (5.0, .08)):                                       # hinter den Schwellen stehen kleine Wellen
     q_ = s - ort_
     z += .009 * (.6 + .7 * rauschen(g2, 5, 15)) * np.sin(q_ * 21 + 2.6 * np.cos(quer * 4) + 1.5 * rauschen(g2, 3, 16)) * np.exp(-np.clip(q_, 0, 9) / .38) * (q_ > -.05) * np.clip(1 - np.abs(quer) / w_, 0, 1)
