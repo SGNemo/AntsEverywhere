@@ -109,8 +109,9 @@ namespace
 
     /// 20 Nester je Seed (Seed 1: Nest 1 bis 20, Seed 2: 21 bis 40 ...). Mit immer denselben 10 Nestern lag die starke Spur zufällig
     /// bei 77 %, über 40 Nester waren es 70 % (23.12.).
-    int Test(const Sets& base, uint seed = 1)
+    int Test(Sets base, uint seed = 1)
     {
+        base.ants.habitat.nestX = 0.46f; base.ants.habitat.nestZ = 0.0f; // Aufbau an der Vorderscheibe, siehe Find
         const ForagingSettings& f = base.ants.foraging;
         std::printf("| Messung | Soll | Ist | |\n|---|---|---|---|\n");
         ForagingSettings open = f; open.naiveCap = 1.0f;

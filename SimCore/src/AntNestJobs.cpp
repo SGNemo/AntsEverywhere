@@ -402,6 +402,13 @@ namespace AntSim
         // Freie und wachsende Kammern je Terrarium: ins andere führt kein Weg durch die Erde
         bool anyFreeAt[3] = {false, false, false}, anyGrowableAt[3] = {false, false, false};
         auto side = [&](float4 ch) { return grid.Zone(ch.x); };
+        auto floorOf = [&](int k) { return (float)initialHeight[grid.Column(int3(chambers[k].xyz()))] - chambers[k].y + shapes[k].y; };
+        // Die tiefste ausgebaute Kammer: von ihr aus geht der Schacht weiter (Kammern reihen sich an einem Schacht auf, Tschinkel 2004)
+        int last = 0, built = 0;
+        for (int k = 0; k < chambers.Length(); k++) built += chambers[k].w > 0.0f && info[k].x >= 1.0f && info[k].y >= 0.6f * info[k].x;
+        stats[AntStat::Chambers] = math::max(1, built); // gezählt werden nur ausgebaute Kammern, nicht die eben erst begonnenen
+        for (int k = 1; k < chambers.Length(); k++)
+            if (chambers[k].w > 0.0f && info[k].x >= 1.0f && info[k].y >= 0.7f * info[k].x && floorOf(k) > floorOf(last)) last = k;
         for (int k = 0; k < chambers.Length(); k++)
         {
             float4 ch = chambers[k];
@@ -418,18 +425,17 @@ namespace AntSim
             if (k > 0 && inf.y > 0.0f && inf.z + p.restVolume <= inf.y) anyFreeAt[side(ch)] = true;
             int planned = (int)ch.w - 1;
             // Junges, flaches Nest: Aus der Gründungskammer geht sofort ein Schacht nach unten weiter, erst danach wird in die Breite gebaut
-            if (k == 0 && p.deepFirst > 0.0f && deepen > 0.25f && digDemand > p.exitDemand)
+            const bool begun = (float)stats[AntStat::MaxDepth] > floorOf(k) + 6.0f / (grid.cell * 10.0f);
+            if (((k == 0 && (deepen > 0.25f || inf.w < 1.0f)) || (k == last && !begun && deepen > 0.1f)) && p.deepFirst > 0.0f && digDemand > p.exitDemand)
             {
+                int marks = 0;
                 // Wenige Gräberinnen finden die Stelle oft nicht gleich: bis der Schacht begonnen ist, riecht sie immer wieder frisch
-                float floor = (float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y + sh.y;
-                bool begun = (float)stats[AntStat::MaxDepth] > floor + 6.0f / (grid.cell * 10.0f);
                 if (!begun)
                 {
                     int3 lo, hi;
                     ChamberUtil::Bounds(grid, ch, sh, lo, hi);
                     lo = math::max(lo - 2, int3(0, 0, 0)); hi = math::min(hi + 2, grid.size - 1);
                     float3 mid = float3(0.0f, 0.0f, 0.0f);
-                    int marks = 0;
                     for (int z = lo.z; z <= hi.z; z++) for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++)
                     {
                         int q = grid.Index(x, y, z);
@@ -451,7 +457,7 @@ namespace AntSim
                         pherBlock[q / PherBlock] = 1;
                     }
                 }
-                if (inf.w < 1.0f && MakeExit(k, ch, sh, rng, true)) { inf.w += 1.0f; info[k] = inf; }
+                if ((inf.w < 1.0f || (!begun && marks == 0)) && MakeExit(k, ch, sh, rng, true)) { inf.w += 1.0f; info[k] = inf; }
                 continue;
             }
             // Neue Ausgänge nur, solange das Nest noch deutlich wachsen soll: kurz vor dem Grab-Stopp begonnene
@@ -693,6 +699,7 @@ namespace AntSim
         Random rng(math::hash(uint2((uint)tick, seed ^ 0x71c4eu)) | 1u);
         if (rng.NextFloat() >= p.nicheChance) return;
         if ((float)stats[AntStat::MaxDepth] < p.nicheFrom * (float)initialHeight[grid.Column(grid.Coord(queueOut[0]))]) return;
+        const float from = (float)stats[AntStat::MaxDepth] < 2.5f * p.chamberLow ? math::max(p.chamberLow, p.nicheMinDepth) : p.nicheMinDepth;
         float bestGap = p.chamberGap;
         int best = -1;
         for (int t = 0; t < 64; t++)
@@ -700,7 +707,7 @@ namespace AntSim
             int qi = queueOut[rng.NextInt(0, count)];
             int3 q = grid.Coord(qi);
             float depth = (float)(initialHeight[grid.Column(q)] - q.y);
-            if (distOut[qi] < 8 || depth < p.nicheMinDepth || (float)q.y < p.bottomMargin * 0.5f + p.chamberHeight + 1.0f) continue;
+            if (distOut[qi] < 8 || depth < from || (float)q.y < p.bottomMargin * 0.5f + p.chamberHeight + 1.0f) continue;
             float gap = math::FLOAT_MAX;
             bool far = true;
             for (int k = 0; k < chambers.Length() && far; k++)
