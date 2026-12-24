@@ -49,7 +49,7 @@ PFLANZE = {
 FELS = {"fels1": (0.50, 0.57, 0.66), "fels2": (0.63, 0.65, 0.65)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
-    "steine": ("T_Stein_hell", 3.4, (0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385), 0.55),
+    "steine": ("T_Stein_hell", 3.4, (0.15, 0.123, 0.093), (0.25, 0.217, 0.170), (0.36, 0.328, 0.275), 0.55),
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
     "krume": ("T_Erde", 1.6, (0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046), 0.85),
 }
@@ -493,8 +493,9 @@ return float3(q - Q.xy, 0.0) + off;
 """
 
 FELS_HLSL = r"""
-// Fels mit eigenem Foto: Schatten in Rissen (Ecke.r), Erde am Fuß (Ecke.g = 0), dazu feines Korn, Flechten und Moosanflug,
-// damit er auch auf Ameisenhöhe scharf bleibt.
+// Fels mit eigenem Foto: Schatten in Rissen (Ecke.r), Erde am Fuß (Ecke.g = 0), dazu Flechten und Moosanflug. Das eigene Foto
+// ist ganz nah weich wie Knete, darum liegen Korn und Grübchen eines feinen Steinfotos darüber (dreiseitig, zwei Größen).
+// Nah = Normale des eigenen Fotos in Weltrichtung.
 struct FFels
 {
 	float H(float3 p) { p = frac(p * 0.3183099 + float3(0.71, 0.113, 0.419)); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -514,9 +515,24 @@ struct FFels
 } f;
 //PIXEL
 float px = kPixel;
+float3 n = normalize(Nah);
+float3 w = pow(abs(normalize(N)), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
+float3 q = P / 2.3 + float3(0.17, 0.53, 0.29), z = P / 0.62 + float3(0.31, 0.77, 0.13);
+float lodQ = max(log2(px * 2048.0 / 2.3) - 0.5, 0.0), lodZ = max(log2(px * 2048.0 / 0.62) - 0.5, 0.0);
+#define FTQ(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodQ)
+#define FTZ(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodZ)
+float gross = dot(FTQ(Stein, q.yz).rgb * w.x + FTQ(Stein, q.xz).rgb * w.y + FTQ(Stein, q.xy).rgb * w.z, 1.0 / 3.0) / 0.35;
+float klein = dot(FTZ(Stein, z.yz).rgb * w.x + FTZ(Stein, z.xz).rgb * w.y + FTZ(Stein, z.xy).rgb * w.z, 1.0 / 3.0) / 0.35;
+float2 bX = (FTQ(Relief, q.yz).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.yz).xy * 2.0 - 1.0);
+float2 bY = (FTQ(Relief, q.xz).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.xz).xy * 2.0 - 1.0);
+float2 bZ = (FTQ(Relief, q.xy).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.xy).xy * 2.0 - 1.0);
+#undef FTQ
+#undef FTZ
+float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + float3(bZ.x, -bZ.y, 0.0) * w.z;
+NormalWS = normalize(n + 0.8 * (g - n * dot(g, n)));
 float fein = f.W(P * 26.0, px * 26.0);
-float korn = f.W(P * 90.0 + 7.0, px * 90.0);
-float3 c = Foto * Ton * (0.55 + 0.9 * fein) * (0.75 + 0.5 * korn);
+float korn = saturate(0.5 * klein);
+float3 c = Foto * Ton * lerp(1.0, gross, 0.75) * lerp(1.0, klein, 0.75);
 float flechte = smoothstep(0.55, 0.63, f.W(P * 2.3 + 3.0, px * 2.3)) * smoothstep(0.38, 0.55, f.W(P * 15.0, px * 15.0));
 c = lerp(c, float3(0.27, 0.29, 0.21) * (0.6 + 0.8 * korn), flechte * 0.5 * Ecke.g);
 float moos = smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2) * saturate(N.z * 1.4 - 0.2);
@@ -854,24 +870,34 @@ def pflanzen_material(h, key, tex):
         ("Welk", h["const1"](m, welk, -1100, 360), ""),
     ], [], -600, -300), "")
     MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
-    MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
+    if key in ("halm", "gras"):      # volle Stärke riffelt die schmalen Halme quer wie Raupen
+        flach = _custom(h, m, "return normalize(float3(N.xy * 0.3, max(N.z, 0.2)));", "Halme glatter", [("N", nor, "RGB")], [], -600, 0)
+        MEL.connect_material_property(flach, "", P.MP_NORMAL)
+    else:
+        MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
     MEL.connect_material_property(vc, "R", P.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
     MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
     if durch > 0:
-        thru = _mul(h, m, base, (h["const3"](m, (0.80 * durch, 0.92 * durch, 0.32 * durch), -600, 700), ""), -400, 650)
+        thru = _mul(h, m, base, (h["const3"](m, (0.68 * durch, 0.82 * durch, 0.32 * durch), -600, 700), ""), -400, 650)
         MEL.connect_material_property(thru[0], thru[1], P.MP_SUBSURFACE_COLOR)
     _wind_im_glas(h, m, (vc, ""), biege, flatter)
     return h["finish"](m)
 
 
-def fels_material(h, key, tex):
+def fels_material(h, key, tex, stein):
+    """stein = Bilder von T_Stein_grau für die feine Struktur ganz nah."""
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
     m = h["new_material"]("M_Deko_" + key)
+    m.set_editor_property("tangent_space_normal", False)
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "used_with_nanite", True)
     col = _sample(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, -300)
     nor = _sample(h, m, tex["normal"], S.SAMPLERTYPE_NORMAL, 0)
+    welt = h["expr"](m, unreal.MaterialExpressionTransform, -900, 0)      # Vorgabe: von der Tangente in die Welt
+    welt.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT)
+    welt.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    _connect(h, nor, "RGB", welt, "")
     cu = _custom(h, m, FELS_HLSL.replace("//PIXEL", PIXEL_HLSL), "Fels", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -450), ""),
@@ -879,11 +905,14 @@ def fels_material(h, key, tex):
         ("Ton", h["const3"](m, FELS[key], -1100, 150), ""),
         ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
         ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -400), ""),
-    ], [("Rough", 1), ("AO", 1)], -600, -300)
+        ("Nah", welt, ""),
+        ("Stein", _tex_object(h, m, stein["farbe"], S.SAMPLERTYPE_COLOR, "Stein", 400), ""),
+        ("Relief", _tex_object(h, m, stein["normal"], S.SAMPLERTYPE_LINEAR_COLOR, "Relief", 550), ""),
+    ], [("NormalWS", 3), ("Rough", 1), ("AO", 1)], -600, -300)
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
-    MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
+    MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
     MEL.connect_material_property(h["const1"](m, 0.35, -400, 400), "", P.MP_SPECULAR)
     return h["finish"](m)
 
@@ -944,6 +973,16 @@ def _nanite(h, mesh, duenn=False):
         h["warn"]("Nanite für %s nicht gesetzt: %s" % (mesh.get_name(), e))
 
 
+def _ohne_nanite(h, mesh):
+    try:
+        s = mesh.get_editor_property("nanite_settings")
+        if s.get_editor_property("enabled"):
+            s.set_editor_property("enabled", False)
+            unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, s, True)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("Nanite für %s nicht abgeschaltet: %s" % (mesh.get_name(), e))
+
+
 def build(h):
     raw = os.path.join(os.path.dirname(h["raw_dir"]), "Deko")
     if not os.path.isdir(raw):
@@ -957,11 +996,16 @@ def build(h):
             info.update(json.load(f))
     if not EAL.does_directory_exist(DEKO):
         EAL.make_directory(DEKO)
-    mats, fotos = {}, {}
+    mats, fotos, grau = {}, {}, {}
 
     def foto(satz):
         """Jeden Satz nur einmal holen: ein zweiter Import löscht den ersten, und dessen Material verliert seine Bilder."""
         if satz not in fotos:
+            # Altes Material zuerst weg: Hängt es schon an einer geladenen Pflanze, rechnet Unreal es sonst noch einmal ohne
+            # Bilder ("Missing input texture" bei M_Deko_trieb)
+            for alt in ("M_Deko_" + satz,) + (("M_Deko_triebblatt",) if satz == "trieb" else ()):
+                if EAL.does_asset_exist(h["MATS"] + "/" + alt):
+                    EAL.delete_asset(h["MATS"] + "/" + alt)
             tex = {}
             for part, kind in (("farbe", "color"), ("normal", "normal"), ("maske", "linear")):
                 n = "T_Deko_%s_%s" % (satz, part)
@@ -976,13 +1020,6 @@ def build(h):
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 3
-    for key in list(PFLANZE) + list(FELS):
-        try:
-            tex = foto("trieb" if key == "triebblatt" else key)
-            mats[key] = (pflanzen_material if key in PFLANZE else fels_material)(h, key, tex)
-        except Exception as e:  # noqa: BLE001
-            h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
-        yield 2
     for key, spec in STEIN.items():
         try:
             tex = {}
@@ -997,11 +1034,24 @@ def build(h):
                 if ws[0] == key:
                     mats[w] = wasser_material(h, w, tex)
             if key == "felsen":
+                grau.update(tex)
                 mats["bachfels"] = stein_material(h, "bachfels", tex)
                 mats["bach"] = bach_material(h, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 5
+    for key in list(PFLANZE) + list(FELS):         # Felsen brauchen das feine Steinfoto von oben
+        try:
+            tex = foto("trieb" if key == "triebblatt" else key)
+            if key in FELS:
+                for t in tex.values():
+                    h["setp"](t, "never_stream", True)
+                mats[key] = fels_material(h, key, tex, grau)
+            else:
+                mats[key] = pflanzen_material(h, key, tex)
+        except Exception as e:  # noqa: BLE001
+            h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
+        yield 2
     for key, bauen in (("korn", korn_material), ("polster", polster_material), ("wasserfall", fall_material)):
         try:
             mats[key] = bauen(h)
@@ -1024,6 +1074,8 @@ def build(h):
             _keep_tiny_triangles(h, mesh)
             if key in STEIN or key in PFLANZE or key in FELS or key in ("bachfels", "rinde", "zweig", "stiel", "korn", "polster"):
                 _nanite(h, mesh, key == "polster" or key in PFLANZE)
+            elif key in WASSER or key == "wasserfall":       # durchscheinend geht nicht mit Nanite, der Import schaltet es aber ein
+                _ohne_nanite(h, mesh)
             _check_size(h, name, mesh, info[name])
             done += 1
         except Exception as e:  # noqa: BLE001

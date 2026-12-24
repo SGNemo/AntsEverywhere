@@ -118,7 +118,7 @@ def stein_mat(key, fest=False):
         ramp.inputs[0].default_value = 0.5
     else:
         m.link(tint, ramp.inputs[0])
-    cs = {"steine": ((0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385)),
+    cs = {"steine": ((0.15, 0.123, 0.093), (0.25, 0.217, 0.170), (0.36, 0.328, 0.275)),
           "felsen": ((0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40)),
           "bachfels": ((0.088, 0.080, 0.067), (0.170, 0.154, 0.128), (0.290, 0.264, 0.220)),
           "krume": ((0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046))}[key]
@@ -197,9 +197,19 @@ def biotop_mat(key):
     nm = m.n("ShaderNodeNormalMap")
     m.link(m.tex(p + "normal.jpg", True).outputs[0], nm.inputs[1])
     m.link(nm.outputs[0], m.b.inputs["Normal"])
+    if key in ("halm", "gras"):
+        nm.inputs[0].default_value = 0.3
     m.link(mask.outputs[1], m.b.inputs["Roughness"])
     if key in FELS:
         col = m.mix("MULTIPLY", 1.0, col, FELS[key])
+        gross, klein = (m.mix("MULTIPLY", 1.0, tri(m, "T_Stein_grau", k, o)[0], (2.857,) * 3) for k, o in ((2.3, (0.17, 0.53, 0.29)), (0.62, (0.31, 0.77, 0.13))))
+        col = m.mix("MULTIPLY", 0.75, m.mix("MULTIPLY", 0.75, col, gross), klein)
+        bw, bump = m.n("ShaderNodeRGBToBW"), m.n("ShaderNodeBump")
+        m.link(m.mix("MIX", 0.35, gross, klein), bw.inputs[0])
+        bump.inputs[0].default_value, bump.inputs[1].default_value = 0.6, 0.02
+        m.link(bw.outputs[0], bump.inputs["Height"])
+        m.link(nm.outputs[0], bump.inputs["Normal"])
+        m.link(bump.outputs[0], m.b.inputs["Normal"])
         tief = m.math("POWER", m.math("ADD", m.math("MULTIPLY", ecke.outputs[0], 0.8), 0.2), 1.5)
         col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", tief, (0.12, 0.09, 0.07), (1.1, 1.1, 1.1)))
         col = m.mix("MIX", ecke.outputs[1], (0.06, 0.038, 0.024), col)
@@ -599,6 +609,9 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "drin": ((-3.6, -5.2, 13.7), (-2.6, 2.0, 13.3), 30, 0.62),
     "bach": ((5.0, -5.4, 15.2), (7.2, 2.4, 12.6), 32, 0.66),
     "fels": ((-5.2, -3.2, 14.6), (-4.6, 2.2, 13.4), 38, 0.66),
+    "felsnah": ((-6.4, -4.6, 14.9), (-5.2, 1.6, 13.4), 48, 0.5625),
+    "grasnah": ((-7.6, -7.4, 15.0), (-7.9, -3.4, 12.6), 48, 0.5625),
+    "blume": ((-9.6, -1.6, 14.9), (-8.6, 3.2, 13.2), 60, 0.5625),
     "nah": ((-7.5, -7.0, 17.0), (-4.2, 1.4, 12.6), 40, 0.7),
     "nah2": ((3.0, -8.5, 16.5), (5.6, 0.8, 12.3), 38, 0.7),
     "teller": ((-4.6, -5.4, 14.3), (-5.95, -2.1, 12.4), 45, 0.65),
@@ -625,7 +638,7 @@ sc.cycles.max_bounces = 6
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
 sc.view_settings.exposure += HELL
-SCHARF = {"drin": (9.5, 5.0), "fels": (4.6, 11.0)}         # Schärfe-Abstand, Blende
+SCHARF = {"drin": (9.5, 5.0), "fels": (4.6, 11.0), "felsnah": (5.0, 16.0), "grasnah": (4.6, 16.0), "blume": (4.9, 16.0)}         # Schärfe-Abstand, Blende
 sc.render.image_settings.file_format = "JPEG"
 sc.render.image_settings.quality = 92
 sc.render.use_persistent_data = True

@@ -60,6 +60,7 @@ private:
 	FQuat ImportRot = FQuat::Identity;
 	float ImportScale = 1.f;
 	float WindNow = -1.f;            // zuletzt gesetzter Luftzug (ant.wind)
+	int32 ShadowMode = -1;   // zuletzt gesetzte Schalter ant.gras.schatten und ant.gras.strahlen
 	float GrassNow = 1.f;             // Grasdichte beim letzten Aufstellen (ant.gras)
 	int32 NextPiece = 0;
 	TArray<FPiece> Pieces;           // nur Teile, die dem Boden folgen

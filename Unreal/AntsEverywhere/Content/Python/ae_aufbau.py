@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 73  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 75  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -874,7 +874,7 @@ def build():
         deko_helpers = dict(new_material=new_material, expr=expr, const1=const1, const3=const3, finish=finish,
                             import_texture=import_texture, import_file=import_file, setp=setp, log=log, warn=warn,
                             raw_dir=raw, scalar_param=scalar_param, vector_param=vector_param,
-                            simple_material=simple_material, TEX=TEX)
+                            simple_material=simple_material, TEX=TEX, MATS=MATS)
         yield from ae_deko.build(deko_helpers)
         yield 10
         import ae_wiese  # Sommerwiese und Reagenzglas für den Spielstart (Rohdaten/Wiese)

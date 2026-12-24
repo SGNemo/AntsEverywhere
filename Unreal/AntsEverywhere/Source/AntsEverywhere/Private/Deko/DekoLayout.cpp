@@ -585,6 +585,43 @@ namespace Deko
 				}
 			}
 
+			// ---- Offene Erde um das Nest: nicht kahl, aber niedrig. Inselchen aus Moos, Keimlingen, Steinchen und Laubstücken,
+			// dazwischen bleibt Erde frei zum Graben und Laufen
+			{
+				Rng rng{ 60611u };
+				for (int i = 0; i < 26; i++)
+				{
+					const float2 mid = At(rng.Range(-6.6f, 6.6f), rng.Range(-5.2f, 2.6f));
+					const float kind = rng.Next(), wide = rng.Range(2.5f, 7.0f);
+					const int n = 4 + (int)(rng.Next() * 7.0f);
+					for (int k = 0; k < n; k++)
+					{
+						const float a = TwoPi * rng.Next(), l = wide * std::sqrt(rng.Next());
+						const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
+						const float x = mid.x + l * std::cos(a), z = mid.y + l * std::sin(a);
+						if (!gr.Inside(x, z)) continue;
+						const float nest = Nest(x, z);
+						if (nest < 15.0f || Shore(x, z) < 4.0f || Dish(x, z) < 5.0f || Stem(x, z) < 6.0f) continue;
+						int mesh; float s, room, height, sink = 0.02f;
+						if (kind < 0.45f && r1 < 0.62f) { mesh = MoosA + (int)(r2 * 3.999f); s = 0.16f + 0.26f * r3; room = 5.0f * s; height = 0.45f * s; }
+						else if (r1 < 0.34f) // Keimlinge: einzelne kurze Halme und Blättchen
+						{
+							if (nest < 19.0f || grass <= 0.0f) continue;
+							mesh = r2 < 0.75f ? GrasF + (int)(r2 * 3.999f) : KrautA + (int)(r3 * 1.999f);
+							s = r2 < 0.75f ? 0.40f + 0.35f * r3 : 0.26f + 0.16f * r5; room = 5.0f * s; height = 0.8f * s;
+						}
+						else if (r1 < 0.92f) { mesh = SplittA + (int)(r2 * 4.999f); s = 0.07f + 0.30f * r3 * r3 * r3; room = 1.0f + 3.0f * s; height = 0.25f * s; }
+						else
+						{
+							if (nest < 24.0f) continue;
+							mesh = LaubA + (int)(r2 * 3.999f); s = 0.35f + 0.30f * r3; room = 5.0f * s; height = 0.08f; sink = -0.015f;
+						}
+						if (!gr.Free(x, z, room) || gr.Edge(x, z) < 7.0f * s) continue;
+						Put(mesh, x, z, r4 * TwoPi, s, r5, height, mesh >= SplittA && mesh <= SplittE ? 0.5f * r5 : 0.0f, r1 * 77.0f, sink);
+					}
+				}
+			}
+
 			// ---- Am Fuß der Felsen: abgewitterter Splitt und Moos, das in den Ritzen Halt findet
 			Rng rng{ 81239u };
 			for (const AntSim::DecoItem& d : hb.Deco)

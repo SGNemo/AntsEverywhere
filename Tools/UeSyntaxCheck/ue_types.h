@@ -8,7 +8,8 @@ struct UCameraComponent : USceneComponent { using USceneComponent::USceneCompone
 struct UPrimitiveComponent : USceneComponent { using USceneComponent::USceneComponent; UPrimitiveComponent() {}  };
 struct UMeshComponent : UPrimitiveComponent { using UPrimitiveComponent::UPrimitiveComponent; UMeshComponent() {} int GetNumMaterials() const { return 1; }  };
 struct UStaticMeshComponent : UMeshComponent { using UMeshComponent::UMeshComponent; UStaticMeshComponent() {}  };
-struct UInstancedStaticMeshComponent : UStaticMeshComponent { using UStaticMeshComponent::UStaticMeshComponent; UInstancedStaticMeshComponent() {}  };
+struct UInstancedStaticMeshComponent : UStaticMeshComponent { using UStaticMeshComponent::UStaticMeshComponent; UInstancedStaticMeshComponent() {} UEAny ShadowCacheInvalidationBehavior; };
+enum class EShadowCacheInvalidationBehavior : unsigned char { Auto, Always, Rigid, Static };
 struct UMaterialInterface : UObject { using UObject::UObject; UMaterialInterface() {}  };
 struct UMaterialInstanceDynamic : UMaterialInterface { using UMaterialInterface::UMaterialInterface; UMaterialInstanceDynamic() {}  };
 struct UProceduralMeshComponent : UPrimitiveComponent { using UPrimitiveComponent::UPrimitiveComponent; UProceduralMeshComponent() {}  };

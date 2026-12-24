@@ -65,7 +65,8 @@ if __name__ == "__main__":
             print("ok", name)
     with open(os.path.join(HERE, "quellen", "rock_08", "textures", "rock_08_disp_2k.jpg"), "wb") as f:
         f.write(get(HOEHE))
-    print("ok", kachel(ERDE, "4k"))
+    for a in (ERDE, "rock_moss_set_01", "rock_moss_set_02"):    # mehrere Felsen teilen sich ein Foto
+        print("ok", kachel(a, "4k"))
     e = json.loads(get("https://api.polyhaven.com/files/" + HIMMEL))["hdri"]["2k"]["hdr"]
     with open(os.path.join(HERE, "quellen", HIMMEL + ".hdr"), "wb") as f:
         f.write(get(e["url"]))
