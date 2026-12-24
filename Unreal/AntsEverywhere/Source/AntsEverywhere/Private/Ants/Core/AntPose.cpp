@@ -1148,9 +1148,9 @@ namespace AntVis
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 float3 root = b.head + fwdT * 0.0389f * s + side * ((float)sd * 0.0215f * s) - up * 0.0042f * s;
-                // geschlossen kreuzen sich die Spitzen vorne: der linke Kiefer liegt etwas weiter außen und über dem rechten
-                const float zu = sd < 0 ? m::saturate(1.0f - (open - 0.25f) * 4.0f) : 0.0f, ma = AP_JawAngle(open) + 0.06f * zu;
-                root = root + up * (0.0022f * s * zu);
+                // geschlossen kreuzen sich die Spitzen vorne: der linke Kiefer liegt über dem rechten, man sieht seine Zahnreihe
+                const float zu = m::saturate(1.0f - (open - 0.25f) * 4.0f), ma = AP_JawAngle(open) + (sd < 0 ? 0.06f * zu : 0.0f);
+                root = root - up * (0.0021f * (float)sd * s * zu);
                 float3 dir = m::normalizesafe(fwdT * std::cos(ma) + side * ((float)sd * std::sin(ma)), fwdT);
                 AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(AP_JawLength * s), data);
             }
