@@ -66,7 +66,7 @@ def kopf():
             s.rohr(C, r * (.75 + .35 * np.abs(np.sin(t * np.pi * 5)) ** .5) * np.clip((1 - t) * 14, 0, 1) ** .5, 10, BEIN)
     s.fertig(); haut = lambda c: (c[:, 1:].sum(1) < .5) * 1.
     strich = lambda p: np.stack([p[:, 0] * .5, 0 * p[:, 0], -.03 - .0 * p[:, 0]], 1)
-    s.haare(42000, .0044, .16, .00012, wo=lambda p, n, c: haut(c) * (1 - .55 * g(p[:, 0], .012) * step(.012, .022, p[:, 2])), wohin=strich, saat=3, streu=.16, biegen=.12)
+    s.haare(30000, .0044, .16, .00012, wo=lambda p, n, c: haut(c) * (1 - .55 * g(p[:, 0], .012) * step(.012, .022, p[:, 2])), wohin=strich, saat=3, streu=.16, biegen=.12)
     s.haare(44, .0135, .95, .00025, wo=lambda p, n, c: haut(c) * step(-.024, -.040, p[:, 2]), saat=4, biegen=.5)
     s.haare(46, .0105, .75, .00018, wo=lambda p, n, c: haut(c) * step(.002, .008, p[:, 1]) * step(.004, .028, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=.4)
     s.haare(24, .0110, .65, .00021, wo=lambda p, n, c: haut(c) * step(.040, .044, p[:, 2]), saat=6, richtung=(0, 0, 1), biegen=-.2)
@@ -121,7 +121,7 @@ def schenkel():
     r = prof(t, [(0, .30), (.03, .47), (.10, .66), (.24, 1.02), (.40, 1.06), (.64, .80), (.84, .52), (.93, .46), (.975, .50), (1, .26)])
     _bein(s, t, verh, r, .70, prof(t, [(0, 1), (.06, .85), (.18, .30), (.70, .28), (.86, .62), (.94, 1), (1, 1)]), .30, 60)
     A._knopf(s, (0, 0, verh), .42); s.fertig()
-    s.haare(5200, .30, .34, .0120, saat=41, richtung=(0, 0, 1), streu=.45, biegen=.25); s.haare(16, .62, .8, .020, saat=42, richtung=(0, 0, 1))
+    s.haare(3000, .30, .30, .0120, saat=41, richtung=(0, 0, 1), streu=.45, biegen=.25); s.haare(16, .62, .8, .020, saat=42, richtung=(0, 0, 1))
     return s
 
 
@@ -133,12 +133,12 @@ def schiene():
     for x in (.20,):
         u = np.linspace(0, 1, 12); s.rohr(np.stack([x + .25 * x * u, -.35 - .55 * u, verh * .985 + 1.5 * u], 1), .065 * (1 - u) + .008, 8, BEIN)
     s.fertig()
-    s.haare(6000, .32, .42, .0120, saat=43, richtung=(0, 0, 1), streu=.45, biegen=.25, wo=lambda p, n, c: step(verh * .985, verh * .96, p[:, 2])); s.haare(34, .60, .7, .021, saat=44, richtung=(0, 0, 1), wo=lambda p, n, c: step(0, -.3, p[:, 1]))
+    s.haare(3400, .32, .34, .0120, saat=43, richtung=(0, 0, 1), streu=.45, biegen=.25, wo=lambda p, n, c: step(verh * .985, verh * .96, p[:, 2])); s.haare(34, .60, .7, .021, saat=44, richtung=(0, 0, 1), wo=lambda p, n, c: step(0, -.3, p[:, 1]))
     return s
 
 
 def fuss():
-    s = A.fuss(13.0); s.haare(2200, .34, .30, .0135, saat=52, richtung=(0, 0, 1), streu=.25)
+    s = A.fuss(13.0); s.v[:, :2] *= .80; s.haar = [(h * [.80, .80, 1], w) for h, w in s.haar]; s.haare(900, .34, .30, .0135, saat=52, richtung=(0, 0, 1), streu=.25)
     return s
 
 
@@ -146,7 +146,7 @@ def schaft():
     s = A.Netz(); t = np.linspace(0, 1, 140); verh = 11.0
     r = prof(t, [(0, .55), (.015, .62), (.035, .50), (.055, .32), (.09, .38), (.30, .50), (.65, .62), (.90, .70), (.97, .62), (1, .3)])
     _bein(s, t, verh, r, .95, prof(t, [(0, .9), (.10, .80), (.5, .62), (.9, .75), (1, 1)]), -.62, 80); s.fertig()
-    s.haare(11000, .36, .70, .0110, saat=47, richtung=(0, 0, 1), streu=.45, biegen=.25); s.haare(40, .50, .9, .016, saat=48, richtung=(0, 0, 1))
+    s.haare(5200, .32, .60, .0095, saat=47, richtung=(0, 0, 1), streu=.45, biegen=.25); s.haare(80, .62, 1.0, .016, saat=48, richtung=(0, 0, 1))
     return s
 
 
@@ -156,10 +156,10 @@ def geissel():
     lg = np.array([1.55, 1.0, .95, .95, .97, 1.0, 1.02, 1.05, 1.08, 1.12, 1.85]); z = np.concatenate([[0], np.cumsum(lg)]) / lg.sum()
     for i in range(11):
         u = np.linspace(0, 1, 26); r0 = .37 + .16 * (i / 10) ** .8
-        r = r0 * (prof(u, [(0, .36), (.07, .68), (.30, .93), (.74, 1.02), (.92, .82), (1, .36)]) if i < 10 else prof(u, [(0, .44), (.08, .80), (.35, 1.0), (.70, .95), (.88, .72), (.96, .45), (1, .03)]))
+        r = r0 * (prof(u, [(0, .42), (.07, .74), (.30, .94), (.74, 1.0), (.93, .84), (1, .42)]) if i < 10 else prof(u, [(0, .44), (.08, .80), (.35, 1.0), (.70, .95), (.88, .72), (.96, .45), (1, .03)]))
         zz = z[i] + (z[i + 1] - z[i]) * u; ton = prof(u, [(0, 1), (.12, .85), (.5, .60), (.88, .70), (1, 1)])
         s.rohr(np.stack([wellig(zz, 90, .05), 1.5 * np.sin(np.pi * zz) + wellig(zz, 91, .04), zz * verh], 1), r, 24, np.stack([0 * u, 0 * u, 0 * u, ton], 1))
-    s.fertig(); s.haare(16000, .25, .65, .0105, saat=49, richtung=(0, 0, 1), streu=.3); s.haare(60, .36, .9, .016, saat=50, richtung=(0, 0, 1))
+    s.fertig(); s.haare(7000, .24, .60, .0090, saat=49, richtung=(0, 0, 1), streu=.3); s.haare(60, .36, .9, .016, saat=50, richtung=(0, 0, 1))
     return s
 
 
