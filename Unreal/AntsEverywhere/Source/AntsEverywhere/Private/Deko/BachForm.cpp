@@ -72,11 +72,13 @@ namespace Deko
 				const float e = Edge(h, cx, cz);
 				if (e > Under) continue;
 				const Spot s = Near(h, cx, cz);
-				const float in = m::saturate(-e / m::max(0.5f, s.half)); // 0 am Ufer, 1 in der Mitte
-				const float r = 1.0f - in;
-				const float depth = s.depth * m::pow(m::max(0.0f, 1.0f - r * r), 0.7f) * g.cell;
+				// Das Bett fällt vom Rand her flach ab, höchstens 0,5 je Zelle: an einer steilen Wand zöge sich das Kieselbild in die Länge
+				const float flat = 0.5f * m::max(0.0f, -e) / m::max(0.5f, s.depth);
+				const float depth = s.depth * flat / m::pow(1.0f + flat * flat * flat, 1.0f / 3.0f) * g.cell;
 				id[(size_t)(ix + nx * iz)] = (int)out.pos.size();
-				const float rise = 0.16f * m::exp(-m::max(0.0f, -e) / 0.7f); // Randbogen, 0,16 mm
+				// Randbogen, 0,16 mm; dahinter taucht die Fläche in die Böschung ab, damit nirgends ihre Schnittkante zu sehen ist
+				const float over = m::max(0.0f, e - 0.2f);
+				const float rise = 0.16f * m::exp(-m::max(0.0f, -e) / 0.7f) - 0.9f * over * over / (over + 0.5f);
 				out.pos.push_back(g.origin + float3(cx, s.level + rise, cz) * g.cell);
 				out.normal.push_back(float3(0, 0, 0));
 				out.tief.push_back(float2(depth, e * g.cell));

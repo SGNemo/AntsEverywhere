@@ -1,8 +1,8 @@
 {
  "SM_Bachfels": {
-  "dreiecke": 65647,
+  "dreiecke": 68111,
   "max": [
-   1.381,
+   1.535,
    2.171,
    2.555
   ],
@@ -14,16 +14,16 @@
   "textur": "bachfels"
  },
  "SM_Wasserfall": {
-  "dreiecke": 52184,
+  "dreiecke": 24914,
   "max": [
-   0.779,
+   0.767,
    0.743,
    2.356
   ],
   "min": [
    -1.204,
    -0.531,
-   -0.12
+   -0.059
   ],
   "textur": "wasserfall"
  }

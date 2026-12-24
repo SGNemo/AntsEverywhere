@@ -128,7 +128,7 @@ def save(name, me, tex, krumen=slice(0, 0)):
     """GLB schreiben. Unreal liest glTF (x, y, z) als (x, z, y) · 100; die Form wird so gedreht, dass in Unreal
     X = hinten, Y = rechts, Z = oben herauskommt (Achsen des Terrariums). krumen: Punkte, die ganz Erde sind."""
     smooth_shade(me)
-    if tex in ("steine", "felsen", "bachfels", "krume"):     # Eckenfarbe: am Fuß großer Steine klebt Erde, unregelmäßig hoch
+    if tex in ("steine", "felsen", "bachfels", "krume") and not me.color_attributes:     # Eckenfarbe: am Fuß großer Steine klebt Erde, unregelmäßig hoch
         c = coords(me)
         g = np.ones(len(c), np.float32)
         if name.startswith(("SM_Stein_", "SM_Kiesel_")):

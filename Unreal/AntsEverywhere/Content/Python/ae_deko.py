@@ -201,7 +201,7 @@ float3 bn = normalize(float3(q.xy / Radius * 4.0 * rr * Tiefe / Radius, 1.0) * f
 float3 wq = (Mitte + q) / 3.4 + 0.5 * float3(5.3, 7.1, 3.7);
 float3 w = pow(abs(bn) + 1e-3, 8.0); w /= max(w.x + w.y + w.z, 1e-5);
 // Bildschärfe aus dem Abstand der Kamera statt aus Nachbarpunkten (die springen an Kanten im Wasser)
-float mip = log2(max(1.0, 0.7 * distance(Kamera, P)));
+float mip = log2(max(1.0, 0.7 * abstand));
 float3 foto = Texture2DSampleLevel(Foto, FotoSampler, wq.yz, mip).rgb * w.x + Texture2DSampleLevel(Foto, FotoSampler, wq.xz, mip).rgb * w.y + Texture2DSampleLevel(Foto, FotoSampler, wq.xy, mip).rgb * w.z;
 float3 stein = lerp(foto / 0.35, 1.0, Schlamm > 0.0 ? 0.15 : 0.5) * Mittel; // glatt geschliffene Mulde: ruhiger als außen
 // Feiner Schlamm sammelt sich in der Mitte am Grund
@@ -268,7 +268,7 @@ for (int ph = 0; ph < 2; ph++)
 		a += 2.4; f *= 1.47;
 	}
 }
-g *= 0.018 + 0.050 * saturate(v / 1.4);
+g *= 0.026 + 0.046 * saturate(v / 1.4);
 // Ringe vom Wasserfall
 float2 weg2 = P.xy - Fall.xy;
 float fern = max(length(weg2), 0.02);
@@ -278,38 +278,44 @@ n = normalize(n + float3(-g, 0.0));
 NormalWS = n;
 float3 T = refract(-V, n, 1.0 / 1.33);
 if (dot(T, T) < 0.01 || T.z > -0.15) T = normalize(float3(T.xy, -0.15));
-// Strahl bis auf die Kiesel (Höhe über dem Grund, höchstens 0,8 der Tiefe)
-float tiefe = max(Tief.x, 0.004), schritt = tiefe / 7.0 / -T.z, hit = 0.0, stein = 0.0, hoch = 0.0;
+// Strahl bis auf die Kiesel (Höhe über dem Grund, höchstens 0,8 der Tiefe). Unterwegs zählen nur die größeren Kiesel, der feine
+// Splitt dazwischen kommt einmal am Ende dazu (18 Zellen je Schritt kosteten nah am Bach zu viele Bilder je Sekunde).
+float abstand = distance(Kamera, P);
+int schritte = abstand > 28.0 ? 4 : 7;
+float tiefe = max(Tief.x, 0.004), schritt = tiefe / (float(schritte) - 1.5) / -T.z, hit = 0.0, stein = 0.0, hoch = 0.0;
 float3 bn = float3(0.0, 0.0, 1.0);
 float2 q0 = P.xy;
-for (int i = 0; i < 9; i++)
+bool fertig = false;
+for (int i = 0; i <= schritte; i++)
 {
+	bool splitt = fertig || i == schritte;
 	q0 = P.xy + T.xy * hit;
-	float z = T.z * hit;
-	hoch = 0.0; stein = 0.0; bn = float3(0.0, 0.0, 1.0);
-	// zwei Lagen: j < 9 größere Kiesel mit Lücken, danach feiner Splitt dazwischen
-	for (int j = 0; j < 18; j++)
+	if (!splitt) { hoch = 0.0; stein = 0.0; bn = float3(0.0, 0.0, 1.0); }
+	float kachel = splitt ? 0.095 : 0.27;
+	float2 u = q0 / kachel + 0.35 * sin(q0.yx * 2.3) + (splitt ? 5.3 : 0.0);
+	for (int jj = 0; jj < 9; jj++)
 	{
-		float kachel = j < 9 ? 0.27 : 0.095;
-		float2 u = q0 / kachel + 0.35 * sin(q0.yx * 2.3) + (j < 9 ? 0.0 : 5.3);
-		int jj = j < 9 ? j : j - 9;
 		float2 c = floor(u) + float2(jj % 3 - 1, jj / 3 - 1);
 		float3 r = frac(sin(float3(dot(c, float2(127.1, 311.7)), dot(c, float2(269.5, 183.3)), dot(c, float2(419.2, 371.9)))) * 43758.5453);
-		if (j < 9 && r.y > 0.72) continue;
+		if (!splitt && r.y > 0.72) continue;
 		float2 d = u - c - 0.15 - 0.7 * r.xy;
-		float dreh = r.x * 26.0, gross = j < 9 ? lerp(0.30, 0.78, r.z * r.z) : lerp(0.40, 0.75, r.z);
-		d = float2(d.x * cos(dreh) + d.y * sin(dreh), (d.y * cos(dreh) - d.x * sin(dreh)) * (1.0 + 0.7 * r.y)) / gross;
-		// nicht ganz rund: jeder Stein ist anders verbeult
-		float l = dot(d, d) * (1.0 + 0.28 * sin(3.0 * atan2(d.y, d.x + 1e-5) + 40.0 * r.z) + 0.12 * sin(5.0 * d.x + 60.0 * r.x));
+		float gross = splitt ? lerp(0.40, 0.75, r.z) : lerp(0.30, 0.78, r.z * r.z);
+		if (dot(d, d) > 1.8 * gross * gross) continue;
+		float dc = cos(r.x * 26.0), ds = sin(r.x * 26.0);
+		d = float2(d.x * dc + d.y * ds, (d.y * dc - d.x * ds) * (1.0 + 0.7 * r.y)) / gross;
+		// nicht ganz rund: jeder Stein ist anders verbeult (drei Beulen: Sinus und Kosinus des dreifachen Winkels)
+		float2 e = d / max(length(d), 1e-4);
+		float l = dot(d, d) * (1.0 + 0.28 * ((3.0 * e.y - 4.0 * e.y * e.y * e.y) * cos(40.0 * r.z) + (4.0 * e.x * e.x * e.x - 3.0 * e.x) * sin(40.0 * r.z)) + 0.12 * sin(5.0 * d.x + 60.0 * r.x));
 		float h = l < 1.0 ? pow(1.0 - l, 0.6) * gross * kachel * 0.55 : 0.0;
-		if (h > hoch) { hoch = h; stein = r.x + 0.001; bn = normalize(float3((d.x * cos(dreh) - d.y * sin(dreh)) * 0.9, (d.y * cos(dreh) + d.x * sin(dreh)) * 0.9, 1.05 - 0.75 * l)); }
+		if (h > hoch) { hoch = h; stein = r.x + 0.001; bn = normalize(float3((d.x * dc - d.y * ds) * 0.9, (d.y * dc + d.x * ds) * 0.9, 1.05 - 0.75 * l)); }
 	}
-	float boden = -tiefe + min(hoch, 0.8 * tiefe);
-	if (z <= boden || i == 8) break;
+	if (splitt) break;
+	float z = T.z * hit, boden = -tiefe + min(hoch, 0.8 * tiefe);
+	if (z <= boden || i == schritte - 1) { fertig = true; continue; }
 	hit += min(schritt, max(0.35 * schritt, (z - boden) / -T.z));
 }
 float2 wq = q0 / 3.4 + 0.5 * float2(5.3, 7.1);
-float mip = log2(max(1.0, 0.7 * distance(Kamera, P)));
+float mip = log2(max(1.0, 0.7 * abstand));
 float foto = Texture2DSampleLevel(Foto, FotoSampler, wq, mip).g / 0.35, fein = Texture2DSampleLevel(Foto, FotoSampler, wq * 4.7, mip + 2.2).g / 0.35;
 // nasse Kiesel: braun, grau, einzelne helle; dazwischen dunkler Schlamm
 float3 kiesel = stein < 0.45 ? float3(0.150, 0.112, 0.072) : stein < 0.86 ? float3(0.125, 0.118, 0.105) : float3(0.30, 0.265, 0.205);
@@ -317,6 +323,8 @@ kiesel *= 0.65 + 0.7 * frac(stein * 37.0);
 float3 schlamm = float3(0.060, 0.042, 0.026);
 float3 grund = lerp(schlamm, kiesel, stein > 0.0 ? smoothstep(0.0, 0.022, hoch) : 0.0) * lerp(foto, 1.0, 0.35) * lerp(fein, 1.0, 0.5);
 grund *= 0.30 + 0.95 * saturate(dot(bn, float3(-0.30, -0.42, 0.856))) * lerp(0.6, 1.0, saturate(hoch / 0.03)); // Lampe steht links vorn
+// am Rand läuft das Bett in die nasse Erde des Ufers aus; einzelne Kiesel bleiben bis zuletzt liegen
+grund = lerp(grund, float3(0.058, 0.034, 0.021) * lerp(foto, 1.0, 0.3) * fein, smoothstep(-0.13, -0.02, Tief.y + 0.05 * (foto - 1.0) - 0.9 * hoch));
 // grüner Belag, wo das Wasser steht
 grund = lerp(grund, float3(0.045, 0.058, 0.020) * foto, 0.45 * saturate(1.0 - v / 0.5) * smoothstep(0.7, 1.5, foto + 0.5 * sin(q0.x * 1.7) * sin(q0.y * 1.3)));
 // Lichtnetz: dieselben Wellen bündeln das Lampenlicht
@@ -341,23 +349,29 @@ return bild;
 
 # Wasserfall: dünner Film und Strahl. UV = (quer cm, Weg nach unten cm).
 FALL_HLSL = r"""
-float2 p = float2(Uv.x, Uv.y - Zeit * 26.0);
-float s = 0.0, f = 7.0;
+// Klarer Film: Man sieht den nassen Fels hindurch, hell sind nur Glanz und wenige dünne, abreißende Strähnen.
+// Eckenfarbe: Abstand zum Rand des Films (0 bis 1 = 0,15 cm), dort läuft er weich aus.
+float Rand = Farbe.r;
+// V wächst in der glTF-Datei nach oben, darum + Zeit: so läuft das Wasser hinunter
+float2 p = float2(Uv.x + 0.02 * sin(Uv.y * 5.0), Uv.y + Zeit * 11.0);
+float s = 0.0, f = 9.0;
 float2 g = 0.0;
 for (int k = 0; k < 5; k++)
 {
-	float a = p.x * f + 1.3 * sin(p.y * f * 0.11 + 1.7 * k) + 2.1 * k, b = p.y * f * 0.16 + 1.1 * sin(p.x * f * 0.7 + k);
-	s += sin(a) * cos(b) / (1.0 + 0.4 * k);
-	g += float2(cos(a) * cos(b), -0.16 * sin(a) * sin(b)) / (1.0 + 0.3 * k);
-	f *= 1.63;
+	float a = p.x * f + 1.3 * sin(p.y * f * 0.13 + 1.7 * k) + 2.1 * k, b = p.y * f * 0.21 + 1.1 * sin(p.x * f * 0.7 + k);
+	s += sin(a) * cos(b) / (1.0 + 0.25 * k);
+	g += float2(cos(a) * cos(b), -0.21 * sin(a) * sin(b)) / (1.0 + 0.2 * k);
+	f *= 1.71;
 }
 float3 n = normalize(N);
 float3 quer = normalize(cross(float3(0.0, 0.0, 1.0), n) + float3(1e-4, 0.0, 0.0)), ab = cross(n, quer);
-NormalWS = normalize(n + 0.30 * (quer * g.x + ab * g.y));
-float rand = 1.0 - saturate(abs(dot(n, normalize(Blick))));
-float weiss = smoothstep(0.15, 1.5, s + 0.5 * smoothstep(0.3, 2.0, Uv.y));
-Deckung = saturate(0.20 + 0.45 * rand * rand + 0.60 * weiss);
-return lerp(float3(0.16, 0.18, 0.17), float3(0.80, 0.84, 0.84), weiss);
+NormalWS = normalize(n + 0.24 * (quer * g.x + ab * g.y));
+float rand = 1.0 - saturate(abs(dot(n, normalize(Blick)))), steil = smoothstep(0.75, 0.25, abs(n.z));
+float da = smoothstep(0.0, 1.0, Rand * 1.25 + 0.18 * s * Rand - 0.05);
+float zug = smoothstep(0.1, 0.9, sin(Uv.x * 11.0 + 1.6 * sin(Uv.y * 2.1)) * 0.6 + 0.5 * sin(Uv.x * 23.0 + 2.0));
+float weiss = smoothstep(0.35, 1.7, s) * (0.25 + 0.75 * zug) * steil;
+Deckung = da * saturate(0.12 + 0.30 * rand * rand * rand + 0.45 * weiss);
+return lerp(float3(0.045, 0.048, 0.042), float3(0.66, 0.69, 0.68), weiss);
 """
 
 FARBE_HLSL = r"""
@@ -759,7 +773,7 @@ def bach_material(h, tex):
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.255, -400, 400), "", P.MP_SPECULAR)  # Wasser spiegelt 2 %, nicht 4 % wie Stein
+    MEL.connect_material_property(h["const1"](m, 0.17, -400, 400), "", P.MP_SPECULAR)  # Wasser spiegelt 2 % (0,25); weniger, weil das Fenster sonst als milchiger Fleck auf dem Bach liegt
     return h["finish"](m)
 
 
@@ -774,6 +788,7 @@ def fall_material(h):
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),
         ("Blick", h["expr"](m, unreal.MaterialExpressionCameraVectorWS, -900, -100), ""),
         ("Zeit", h["expr"](m, unreal.MaterialExpressionTime, -900, 0), ""),
+        ("Farbe", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, 100), ""),
     ], [("NormalWS", 3), ("Deckung", 1)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
@@ -929,10 +944,10 @@ def _keep_tiny_triangles(h, mesh):
         h["warn"]("Kleine Dreiecke von %s nicht gesichert: %s" % (mesh.get_name(), e))
 
 
-def _nanite(h, mesh, duenn=False):
+def _nanite(h, mesh, duenn=False, an=True):
     try:
         s = mesh.get_editor_property("nanite_settings")
-        s.set_editor_property("enabled", True)
+        s.set_editor_property("enabled", an)
         s.set_editor_property("position_precision", 11)  # 1/2048 cm, sonst werden kleine Krümel zackig
         if duenn:  # Blättchen: beim Vereinfachen Fläche erhalten, sonst wird Moos aus der Entfernung schütter
             try:
@@ -1024,6 +1039,8 @@ def build(h):
             _keep_tiny_triangles(h, mesh)
             if key in STEIN or key in PFLANZE or key in FELS or key in ("bachfels", "rinde", "zweig", "stiel", "korn", "polster"):
                 _nanite(h, mesh, key == "polster" or key in PFLANZE)
+            elif key == "wasserfall":
+                _nanite(h, mesh, an=False)      # durchscheinend geht mit Nanite nicht, der Import schaltet es sonst von selbst ein
             _check_size(h, name, mesh, info[name])
             done += 1
         except Exception as e:  # noqa: BLE001
