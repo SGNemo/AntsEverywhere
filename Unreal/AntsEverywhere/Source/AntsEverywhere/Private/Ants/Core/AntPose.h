@@ -51,6 +51,7 @@ namespace AntVis
 
     struct PoseSettings
     {
+        int avoidAnts = 12; // so viele Ameisen nah an der Kamera führen Beine und Fühler an Nachbarinnen vorbei (0 = keine)
         float callowAge = 600.0f;     // so lange (s) ist eine frisch geschlüpfte Arbeiterin noch hell
         float farDistance = 60.0f;    // ab hier (cm) die ganz einfache Ameise
         float sexualDetail = 6.0f;    // Geflügelte (ohne eigene Bewegungsschicht) bis hier (cm) mit Beinen in Ruhehaltung
@@ -90,7 +91,7 @@ namespace AntVis
         std::vector<float4> antBalls, antAt;
         std::vector<unsigned> antOf;
         std::vector<int> antGrid, antNext;
-        float antRange = 0.0f; // bis zu diesem Abstand von der Kamera weichen Glieder den Nachbarinnen aus: höchstens die 24 nächsten Tiere
+        float antRange = 0.0f; // bis zu diesem Abstand von der Kamera weichen Glieder den Nachbarinnen aus: höchstens die nächsten PoseSettings::avoidAnts Tiere
         std::vector<float> antDist;
         std::vector<int> broodOf; // Nummer des Brutstücks dazu
         /// Uhr der kleinen Eigenbewegungen (Atmen, Kiefer, Larven) in echten Sekunden, der Aufrufer zählt sie weiter. 0 = still

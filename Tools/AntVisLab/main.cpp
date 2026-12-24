@@ -526,6 +526,21 @@ namespace
             std::printf("Bild bauen: erstes %.2f ms (%d Einpassungen), danach %.2f ms (%d)\n",
                 std::chrono::duration<double, std::milli>(tB - tA).count(), fitFirst,
                 std::chrono::duration<double, std::milli>(tC - tB).count(), f.fitCount);
+            // Preis des Ausweichens: abwechselnd mit verschieden vielen ausweichenden Tieren, je ein schneller von 60 Läufen
+            const int many[] = { 0, 6, 12, 16, 24 };
+            std::vector<double> ms[5]; // ungerade Zahl: Häufchen rücken nur jedes zweite Bild
+            for (int r = 0; r < 60; r++)
+                for (int k = 0; k < 5; k++)
+                {
+                    PoseSettings p2 = ps; p2.avoidAnts = many[k];
+                    auto vor = std::chrono::steady_clock::now();
+                    BuildFrame(f, w, rig, cut, cam, p2);
+                    ms[k].push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - vor).count());
+                }
+            std::printf("Ausweichen:");
+            for (int k = 0; k < 5; k++) { std::sort(ms[k].begin(), ms[k].end()); std::printf(" %d Tiere %.2f ms,", many[k], ms[k][10]); }
+            std::printf("\n");
+            BuildFrame(f, w, rig, cut, cam, ps);
         }
         // Prüfung fürs Röntgen: ragen Larven/Kokons (Enden, Flanken, Unterseite) in festen Boden?
         {

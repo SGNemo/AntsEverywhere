@@ -805,7 +805,7 @@ namespace AntVis
     /// Bein oder Fühler (Kette aus n Punkten, p[0] sitzt am Körper fest) um die Brut herumführen: Jede Strecke wird an ihrer
     /// tiefsten Stelle aus jeder Kugel geschoben, dabei bleiben die Glieder ungefähr gleich lang. Beginnt jedes Bild bei der
     /// Haltung aus der Simulation, darum folgt das Glied ihr weich und merkt sich nichts.
-    static void AP_LimbOutOfBrood(const std::vector<float4>& around, float3* p, int n, int passes = 6)
+    static void AP_LimbOutOfBrood(const std::vector<float4>& around, float3* p, int n, int passes = 6, size_t most = 1000)
     {
         const float skin = 0.006f;
         static thread_local std::vector<float4> balls;
@@ -835,7 +835,9 @@ namespace AntVis
                 close = m::min(close, m::lengthsq(p[k] + d * t - c));
             }
             touches = touches || close < need * need;
-            if (close < (need + 0.05f) * (need + 0.05f)) balls.push_back(b); // etwas Luft: das Glied weicht ja aus
+            if (close >= (need + 0.05f) * (need + 0.05f)) continue; // etwas Luft: das Glied weicht ja aus
+            if (balls.size() >= most) return; // so eingeklemmt findet das Glied ohnehin keinen Platz
+            balls.push_back(b);
         }
         if (!touches) return;
         p[n - 1] = AP_OutOfBrood(balls, p[n - 1], skin); // der Fuß steht auf der Brut
@@ -1095,7 +1097,7 @@ namespace AntVis
             if (a.dist < AP_LimbRange) { if (a.dist < f.antRange) AP_AntsAround(f, b, a.id, others); AP_BroodAround(f, b, balls); } // von weitem sieht man es nicht
             const bool brood = !balls.empty() || !others.empty();
             // erst an den Nachbarinnen vorbei, zuletzt aus der Brut: im Gedränge geht beides nicht immer, helle Brut fällt mehr auf
-            auto around = [&](float3* p, int n) { AP_LimbOutOfBrood(others, p, n, 2); AP_LimbOutOfBrood(balls, p, n); };
+            auto around = [&](float3* p, int n) { AP_LimbOutOfBrood(others, p, n, 2, 10); AP_LimbOutOfBrood(balls, p, n); };
             const float3 sideG = m::normalizesafe(m::cross(up, fwdG), side), upG = m::cross(fwdG, sideG);
             for (int k = 0; k < RigLayout::Legs; k++)
             {
@@ -1503,22 +1505,25 @@ namespace AntVis
             }
         }
 
-        // Körper aller Tiere nahe der Kamera, bevor das erste Bein gezeichnet wird
+        // Wer weicht aus (die nächsten avoidAnts Tiere)? Danach die Körper in deren Nähe merken, bevor das erste Bein gezeichnet wird
         std::fill(out.antGrid.begin(), out.antGrid.end(), -1);
         out.antDist.clear();
-        for (int i = 0; i < n; i++)
+        out.antRange = ps.avoidAnts > 0 ? AP_AntRange : 0.0f;
+        for (int i = 0; i < n && ps.avoidAnts > 0; i++)
         {
-            const AntSim::AntBody& b = bodies[i];
-            const float R = AP_AntRange + 1.0f;
-            if (ants[i].state == AntSim::AntState::Unborn || b.init == 0 || m::distancesq(b.thorax, cam) > R * R) continue;
-            AP_KeepBody(out, b, (unsigned)i, ants[i].state == AntSim::AntState::Queen);
-            out.antDist.push_back(m::distance(b.thorax, cam));
+            const float d2 = m::distancesq(bodies[i].thorax, cam);
+            if (ants[i].state != AntSim::AntState::Unborn && bodies[i].init != 0 && d2 < AP_AntRange * AP_AntRange) out.antDist.push_back(std::sqrt(d2));
         }
-        out.antRange = AP_AntRange;
-        if (out.antDist.size() > 24)
+        if ((int)out.antDist.size() > ps.avoidAnts)
         {
-            std::nth_element(out.antDist.begin(), out.antDist.begin() + 24, out.antDist.end());
-            out.antRange = m::min(out.antRange, out.antDist[24]);
+            std::nth_element(out.antDist.begin(), out.antDist.begin() + ps.avoidAnts, out.antDist.end());
+            out.antRange = m::min(out.antRange, out.antDist[(size_t)ps.avoidAnts]);
+        }
+        for (int i = 0; i < n && !out.antDist.empty(); i++)
+        {
+            const float R = out.antRange + 0.65f; // Reichweite der Beine und halbe Körperlänge der Nachbarin
+            if (ants[i].state == AntSim::AntState::Unborn || bodies[i].init == 0 || m::distancesq(bodies[i].thorax, cam) > R * R) continue;
+            AP_KeepBody(out, bodies[i], (unsigned)i, ants[i].state == AntSim::AntState::Queen);
         }
 
         for (int i = 0; i < n; i++)
