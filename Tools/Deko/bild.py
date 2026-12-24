@@ -174,7 +174,7 @@ def natur(m, key, col, tint):
     m.link(m.math("ADD", wo, 0.25), cl.inputs[0])
     c = m.mix("MULTIPLY", 1.0, m.mix("MIX", satt, bw.outputs[0], col), m.mix("MIX", cl.outputs[0], dunkel, hell))
     fleck = bereich(m.math("ADD", m.math("MULTIPLY", wolke(2.1), 0.7), m.math("MULTIPLY", tint, 0.3)), 0.56, 0.78)
-    return m.mix("MIX", m.math("MULTIPLY", fleck, welk), c, m.mix("MULTIPLY", 1.0, bw.outputs[0], (1.25, 0.86, 0.42)))
+    return m.mix("MIX", m.math("MULTIPLY", fleck, welk), c, m.mix("MULTIPLY", 1.0, bw.outputs[0], (1.12, 0.88, 0.56)))
 
 
 def aus_deko(name, muster):
