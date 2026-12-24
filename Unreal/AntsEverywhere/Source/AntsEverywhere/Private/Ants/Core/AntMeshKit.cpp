@@ -512,7 +512,7 @@ namespace AntVis
             [&](float t)
             {
                 float c = MK_Cap(t, 0.06f);
-                float ring = 1.0f - 0.07f * std::pow(std::fabs(std::cos(13.0f * MK_Pi * t)), 5.0f); // Segmentfurchen
+                float ring = 1.0f - 0.11f * std::pow(std::fabs(std::cos(13.0f * MK_Pi * t)), 4.0f); // Segmentfurchen
                 float v = MK_Profile(r, t, 0) * c * ring;
                 return float2(v, v * 0.95f);
             },
@@ -528,13 +528,14 @@ namespace AntVis
         float3 hd = m::normalizesafe(center(1.0f) - center(0.96f), float3(0, -1, 0));
         MK_Ellipsoid(md, hc + hd * 0.02f, float3(0.075f, 0.07f, 0.06f), detail == 0 ? 8 : 4, detail == 0 ? 12 : 6, MK_Mask(0, 0, 0, 1), hd, float3(1, 0, 0));
         if (detail == 0)
-            for (int k = 0; k < 14; k++)
+            for (int k = 0; k < 64; k++) // kurze feine Borsten auf den Ringen, Rücken und Seiten
             {
-                float t = 0.15f + 0.7f * MK_Hash01(101, k);
+                float t = (0.5f + std::floor(1.0f + 11.0f * MK_Hash01(101, k)) + 0.5f * (MK_Hash01(103, k) - 0.5f)) / 13.0f;
                 float3 c = center(t);
                 float3 n = m::normalizesafe(c - float3(0.0f, 0.1f, 0.0f), float3(0, 1, 0));
-                float3 o = m::normalizesafe(n + float3((MK_Hash01(102, k) - 0.5f) * 1.2f, 0, 0), n);
-                MK_Hair(md, c + o * MK_Profile(r, t, 0) * 0.95f, o, 0.07f, 0.006f, 1.2f, float3(0, 0, 1));
+                float w = (MK_Hash01(102, k) - 0.5f) * 3.6f;
+                float3 o = n * std::cos(w) + float3(std::sin(w), 0, 0);
+                MK_Hair(md, c + o * MK_Profile(r, t, 0) * 0.95f, o, 0.045f + 0.03f * MK_Hash01(104, k), 0.0035f, 1.2f, float3(0, 0, 1));
             }
     }
 

@@ -49,7 +49,7 @@ PFLANZE = {
 FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
-    "steine": ("T_Stein_hell", 3.4, (0.15, 0.123, 0.093), (0.25, 0.217, 0.170), (0.36, 0.328, 0.275), 0.55),
+    "steine": ("T_Stein_hell", 3.4, (0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155), 0.55),
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
     "krume": ("T_Erde", 1.6, (0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046), 0.85),
 }
@@ -268,9 +268,10 @@ for (int ph = 0; ph < 2; ph++)
 		a += 2.4; f *= 1.47;
 	}
 }
-g *= 0.026 + 0.046 * saturate(v / 1.4);
+g *= 0.044 + 0.040 * saturate(v / 1.4); // auch im ruhigen Stück so bewegt, dass sich ein Fenster nicht als heller Fleck spiegelt, sondern in Glitzern zerfällt
 // Ringe vom Wasserfall
 float2 weg2 = P.xy - Fall.xy;
+weg2.y -= clamp(weg2.y, -0.55, 0.55);      // der Fall trifft als Vorhang auf, nicht als Punkt
 float fern = max(length(weg2), 0.02);
 g += weg2 / fern * cos(fern * 24.0 - Zeit * 21.0 + 0.8 * sin(weg2.x * 9.0) + 0.6 * sin(weg2.y * 13.0)) * 0.20 * exp(-fern / 0.75);
 g *= saturate(Tief.x / 0.05);
@@ -278,6 +279,7 @@ n = normalize(n + float3(-g, 0.0));
 NormalWS = n;
 float3 T = refract(-V, n, 1.0 / 1.33);
 if (dot(T, T) < 0.01 || T.z > -0.15) T = normalize(float3(T.xy, -0.15));
+T.xy *= 0.7; // etwas flacherer Blick ins Bett: sonst ziehen sich die Kiesel, wo der Grund am Ufer schräg ansteigt
 // Strahl bis auf die Kiesel (Höhe über dem Grund, höchstens 0,8 der Tiefe). Unterwegs zählen nur die größeren Kiesel, der feine
 // Splitt dazwischen kommt einmal am Ende dazu (18 Zellen je Schritt kosteten nah am Bach zu viele Bilder je Sekunde).
 float abstand = distance(Kamera, P);
@@ -340,38 +342,51 @@ float2 bz = floor(b0);
 float takt = frac(sin(dot(bz, float2(12.9898, 78.233))) * 43758.5453);
 float leben = frac(Zeit * (1.2 + takt) + takt * 7.0);
 float bd = length(frac(b0) - 0.5 - 0.22 * float2(sin(takt * 40.0), cos(takt * 31.0))) / (0.16 + 0.26 * leben);
-float viel = 1.2 * exp(-fern * fern / 0.10) + 0.30 * exp(-fern / 0.55);
+float viel = 1.2 * exp(-fern * fern / 0.05) + 0.30 * exp(-fern / 0.45);
 float blase = step(frac(takt * 13.7 + floor(Zeit * (1.2 + takt) + takt * 7.0) * 0.37), viel) * smoothstep(1.0, 0.8, bd) * (1.0 - leben * leben);
 bild = lerp(bild, float3(0.62, 0.64, 0.63), 0.75 * blase);
 Rough = lerp(Rough, 0.25, blase);
+// direkt am Fall quirlt weißer Schaum
+float2 sp = P.xy * 17.0 + float2(sin(Zeit * 5.0 + P.y * 7.0), cos(Zeit * 4.0 + P.x * 8.0)) * 0.7;
+float quirl = 0.5 + 0.25 * (sin(sp.x + 1.7 * sin(sp.y * 1.3 - Zeit * 6.0)) + sin(sp.y * 1.9 + 1.5 * sin(sp.x * 1.6 + Zeit * 7.0)));
+float schaum = smoothstep(0.35, 1.05, 1.15 * exp(-fern * fern / 0.05) * (0.25 + 0.95 * quirl));
+bild = lerp(bild, float3(0.55, 0.58, 0.57), 0.7 * schaum);
+Rough = lerp(Rough, 0.4, schaum);
 return bild;
 """
 
 # Wasserfall: dünner Film und Strahl. UV = (quer cm, Weg nach unten cm).
 FALL_HLSL = r"""
-// Klarer Film: Man sieht den nassen Fels hindurch, hell sind nur Glanz und wenige dünne, abreißende Strähnen.
-// Eckenfarbe: Abstand zum Rand des Films (0 bis 1 = 0,15 cm), dort läuft er weich aus.
-float Rand = Farbe.r;
-// V wächst in der glTF-Datei nach oben, darum + Zeit: so läuft das Wasser hinunter
-float2 p = float2(Uv.x + 0.02 * sin(Uv.y * 5.0), Uv.y + Zeit * 11.0);
-float s = 0.0, f = 9.0;
-float2 g = 0.0;
-for (int k = 0; k < 5; k++)
+// Kleiner Wasserfall: unten klarer Film auf dem nassen Fels, darüber weiße, von Luft durchsetzte Strähnen, die nach unten schießen.
+// Eckenfarbe: R = Abstand zum Rand des Films (0 bis 1 = 0,15 cm), G = 1 wo das Wasser frei vor dem Fels fällt, B = 1 wo es aufschlägt.
+struct FFallRauschen
 {
-	float a = p.x * f + 1.3 * sin(p.y * f * 0.13 + 1.7 * k) + 2.1 * k, b = p.y * f * 0.21 + 1.1 * sin(p.x * f * 0.7 + k);
-	s += sin(a) * cos(b) / (1.0 + 0.25 * k);
-	g += float2(cos(a) * cos(b), -0.21 * sin(a) * sin(b)) / (1.0 + 0.2 * k);
-	f *= 1.71;
-}
+	float H(float2 p) { float3 q = frac(p.xyx * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+	float R(float2 p)
+	{
+		float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f);
+		return lerp(lerp(H(i), H(i + float2(1.0, 0.0)), f.x), lerp(H(i + float2(0.0, 1.0)), H(i + float2(1.0, 1.0)), f.x), f.y);
+	}
+} w;
+float Rand = Farbe.r, Frei = Farbe.g, Auf = Farbe.b;
+// V wächst in der glTF-Datei nach oben, darum + Zeit: so läuft das Wasser hinunter
+float2 p = float2(Uv.x + 0.03 * sin(Uv.y * 4.0) + 20.0, Uv.y + 40.0);
+float lauf1 = p.y + Zeit * 13.0, lauf2 = p.y + Zeit * 17.0;
+// Strähnen: quer fein, längs lang gezogen; zwei Lagen verschieden schnell
+float a = w.R(float2(p.x * 7.0, lauf1 * 0.55)), b = w.R(float2(p.x * 17.0 + 3.1, lauf2 * 1.1)), c = w.R(float2(p.x * 41.0, lauf2 * 2.6)), d = w.R(float2(p.x * 24.0, lauf1 * 7.0));
+float s = 0.42 * a + 0.32 * b + 0.18 * c + 0.08 * d;
 float3 n = normalize(N);
 float3 quer = normalize(cross(float3(0.0, 0.0, 1.0), n) + float3(1e-4, 0.0, 0.0)), ab = cross(n, quer);
-NormalWS = normalize(n + 0.24 * (quer * g.x + ab * g.y));
-float rand = 1.0 - saturate(abs(dot(n, normalize(Blick)))), steil = smoothstep(0.75, 0.25, abs(n.z));
-float da = smoothstep(0.0, 1.0, Rand * 1.25 + 0.18 * s * Rand - 0.05);
-float zug = smoothstep(0.1, 0.9, sin(Uv.x * 11.0 + 1.6 * sin(Uv.y * 2.1)) * 0.6 + 0.5 * sin(Uv.x * 23.0 + 2.0));
-float weiss = smoothstep(0.35, 1.7, s) * (0.25 + 0.75 * zug) * steil;
-Deckung = da * saturate(0.12 + 0.30 * rand * rand * rand + 0.45 * weiss);
-return lerp(float3(0.045, 0.048, 0.042), float3(0.66, 0.69, 0.68), weiss);
+float2 g = float2(w.R(float2(p.x * 17.0 + 3.6, lauf2 * 1.1)) - w.R(float2(p.x * 17.0 + 2.6, lauf2 * 1.1)) + 0.7 * (w.R(float2(p.x * 41.0 + 0.5, lauf2 * 2.6)) - w.R(float2(p.x * 41.0 - 0.5, lauf2 * 2.6))), 0.6 * (d - 0.5));
+NormalWS = normalize(n + 0.55 * (quer * g.x + ab * g.y));
+float rand = 1.0 - saturate(abs(dot(n, normalize(Blick)))), steil = smoothstep(0.85, 0.35, abs(n.z));
+float da = smoothstep(0.0, 1.0, Rand * 1.3 + 0.5 * (s - 0.5) * Rand);
+// feste Bahnen, in denen mehr Wasser kommt
+float zug = smoothstep(0.30, 0.70, w.R(float2(p.x * 3.1 + 0.4, p.y * 0.35)));
+float hell = 0.20 * steil + 0.15 * Frei + 0.22 * Auf + 0.17 * zug;
+float weiss = smoothstep(0.86 - hell, 1.20 - hell, s + 0.20 + 0.10 * (c - 0.5));
+Deckung = da * saturate(0.16 + 0.30 * rand * rand * rand + 0.66 * weiss);
+return lerp(float3(0.060, 0.066, 0.062), float3(0.62, 0.66, 0.66) * (0.55 + 0.75 * c), weiss);
 """
 
 FARBE_HLSL = r"""
@@ -507,9 +522,9 @@ return float3(q - Q.xy, 0.0) + off;
 """
 
 FELS_HLSL = r"""
-// Fels mit eigenem Foto: Schatten in Rissen (Ecke.r), Erde am Fuß (Ecke.g = 0), dazu Flechten und Moosanflug. Das eigene Foto
-// ist ganz nah weich wie Knete, darum liegen Korn und Grübchen eines feinen Steinfotos darüber (dreiseitig, zwei Größen).
-// Nah = Normale des eigenen Fotos in Weltrichtung.
+// Fels mit eigenem Foto: Schatten in Rissen (Ecke.r), Erde am Fuß (Ecke.g = 0), dazu Flechten und Moosanflug.
+// Ganz nah sind Foto und Relief des Scans verzogen (Haare statt Stein). Dort bleibt vom Foto nur die grobe Tönung, und das
+// Korn kommt aus einem echten Felsfoto in Weltmaßen (T_Stein_fels, dreiseitig, zwei Größen). Nah = Normale des eigenen Fotos.
 struct FFels
 {
 	float H(float3 p) { p = frac(p * 0.3183099 + float3(0.71, 0.113, 0.419)); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -529,10 +544,14 @@ struct FFels
 } f;
 //PIXEL
 float px = kPixel;
-float3 n = normalize(Nah);
+float nahe = 1.0 - smoothstep(0.004, 0.013, px);
+float3 n = normalize(lerp(Nah, normalize(N), 0.9 * nahe));
+float3 foto = Texture2DSampleLevel(Foto, FotoSampler, UV, 4.0).rgb;
+foto = lerp(Scharf, foto, 0.85 * nahe);
+foto = lerp(dot(foto, float3(0.30, 0.59, 0.11)).xxx, foto, 0.65);      // Kalkgrau statt Lehmbraun
 float3 w = pow(abs(normalize(N)), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
-float3 q = P / 2.3 + float3(0.17, 0.53, 0.29), z = P / 0.62 + float3(0.31, 0.77, 0.13);
-float lodQ = max(log2(px * 2048.0 / 2.3) - 0.5, 0.0), lodZ = max(log2(px * 2048.0 / 0.62) - 0.5, 0.0);
+float3 q = P / 2.6 + float3(0.17, 0.53, 0.29), z = P / 0.8 + float3(0.31, 0.77, 0.13);
+float lodQ = max(log2(px * 2048.0 / 2.6) - 0.5, 0.0), lodZ = max(log2(px * 2048.0 / 0.8) - 0.5, 0.0);
 #define FTQ(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodQ)
 #define FTZ(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodZ)
 float gross = dot(FTQ(Stein, q.yz).rgb * w.x + FTQ(Stein, q.xz).rgb * w.y + FTQ(Stein, q.xy).rgb * w.z, 1.0 / 3.0) / 0.35;
@@ -546,16 +565,16 @@ float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + flo
 NormalWS = normalize(n + 0.8 * (g - n * dot(g, n)));
 float fein = f.W(P * 26.0, px * 26.0);
 float korn = saturate(0.5 * klein);
-float3 c = Foto * Ton * lerp(1.0, gross, 0.95) * lerp(1.0, klein, 0.95);
+float3 c = foto * Ton * lerp(1.0, gross, 0.95) * lerp(1.0, klein, 0.8);
 float flechte = smoothstep(0.55, 0.63, f.W(P * 2.3 + 3.0, px * 2.3)) * smoothstep(0.38, 0.55, f.W(P * 15.0, px * 15.0));
 c = lerp(c, float3(0.27, 0.29, 0.21) * (0.6 + 0.8 * korn), flechte * saturate(0.55 * gross - 0.15) * Ecke.g);
 float moos = smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2) * saturate(N.z * 1.4 - 0.2);
 c = lerp(c, float3(0.030, 0.045, 0.012) * (0.5 + fein), moos * 0.65);
 c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
 float tief = pow(0.2 + 0.8 * Ecke.r, 1.5);
-c *= lerp(float3(0.12, 0.09, 0.07), 1.08, tief);
+c *= lerp(float3(0.34, 0.29, 0.25), 1.08, tief);
 Rough = saturate(0.72 + 0.2 * fein + 0.1 * moos);
-AO = lerp(0.25, 1.0, Ecke.r);
+AO = lerp(0.4, 1.0, Ecke.r);
 return c;
 """
 
@@ -789,7 +808,7 @@ def bach_material(h, tex):
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.17, -400, 400), "", P.MP_SPECULAR)  # Wasser spiegelt 2 % (0,25); weniger, weil das Fenster sonst als milchiger Fleck auf dem Bach liegt
+    MEL.connect_material_property(h["const1"](m, 0.09, -400, 400), "", P.MP_SPECULAR)  # Wasser spiegelt 2 % (0,25); weniger, weil das Fenster sonst als milchiger Fleck auf dem Bach liegt
     return h["finish"](m)
 
 
@@ -874,11 +893,14 @@ def pflanzen_material(h, key, tex):
     nor = _sample(h, m, tex["normal"], S.SAMPLERTYPE_NORMAL, 0)
     mask = _sample(h, m, tex["maske"], S.SAMPLERTYPE_MASKS, 600)
     vc = h["expr"](m, unreal.MaterialExpressionVertexColor, -1300, -400)
+    ecke = (vc, "R")
+    if durch > 0.5:      # niedrige Pflanzen fehlen in der Strahlen-Szene (ant.gras.strahlen 0), darum unten etwas dunkler
+        ecke = (_custom(h, m, "return pow(saturate(E), 1.35);", "Schatten im Büschel", [("E", vc, "R")], [], -900, -420), "")
     base = (_custom(h, m, FARBE_HLSL, "Natürliche Farbe", [
         ("Foto", col, "RGB"),
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
         ("Zufall", _random(h, m), ""),
-        ("Ecke", vc, "R"),
+        ("Ecke",) + ecke,
         ("A", h["const3"](m, dunkel, -1100, 150), ""),
         ("B", h["const3"](m, hell, -1100, 220), ""),
         ("Satt", h["const1"](m, satt, -1100, 290), ""),
@@ -901,7 +923,7 @@ def pflanzen_material(h, key, tex):
 
 
 def fels_material(h, key, tex, stein):
-    """stein = Bilder von T_Stein_grau für die feine Struktur ganz nah."""
+    """stein = Bilder von T_Stein_fels für die feine Struktur ganz nah."""
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
     m = h["new_material"]("M_Deko_" + key)
     m.set_editor_property("tangent_space_normal", False)
@@ -916,7 +938,9 @@ def fels_material(h, key, tex, stein):
     cu = _custom(h, m, FELS_HLSL.replace("//PIXEL", PIXEL_HLSL), "Fels", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -450), ""),
-        ("Foto", col, "RGB"),
+        ("Scharf", col, "RGB"),
+        ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 700), ""),
+        ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -350), ""),
         ("Ton", h["const3"](m, FELS[key], -1100, 150), ""),
         ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
         ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -400), ""),
@@ -1001,7 +1025,7 @@ def build(h):
             info.update(json.load(f))
     if not EAL.does_directory_exist(DEKO):
         EAL.make_directory(DEKO)
-    mats, fotos, grau = {}, {}, {}
+    mats, fotos = {}, {}
 
     def foto(satz):
         """Jeden Satz nur einmal holen: ein zweiter Import löscht den ersten, und dessen Material verliert seine Bilder."""
@@ -1039,19 +1063,24 @@ def build(h):
                 if ws[0] == key:
                     mats[w] = wasser_material(h, w, tex)
             if key == "felsen":
-                grau.update(tex)
                 mats["bachfels"] = stein_material(h, "bachfels", tex)
                 mats["bach"] = bach_material(h, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 5
-    for key in list(PFLANZE) + list(FELS):         # Felsen brauchen das feine Steinfoto von oben
+    korn = {}
+    for key in list(PFLANZE) + list(FELS):
         try:
+            if key in FELS and not korn:
+                for part, kind in (("farbe", "color"), ("normal", "vector")):
+                    n = "T_Stein_fels_" + part
+                    korn[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+                    h["setp"](korn[part], "never_stream", True)
             tex = foto("trieb" if key == "triebblatt" else key)
             if key in FELS:
                 for t in tex.values():
                     h["setp"](t, "never_stream", True)
-                mats[key] = fels_material(h, key, tex, grau)
+                mats[key] = fels_material(h, key, tex, korn)
             else:
                 mats[key] = pflanzen_material(h, key, tex)
         except Exception as e:  # noqa: BLE001

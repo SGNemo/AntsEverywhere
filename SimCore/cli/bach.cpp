@@ -122,7 +122,9 @@ int StreamCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, ui
         a.cell = a.prev = at; a.progress = 0.0f; put.push_back(i); dropped++;
     }
     w.Step(60 * 20);
-    for (int i : put) { const int3 c = w.Ants.Ants[i].cell; if (Habitat::Blocked(h.Liquid, g.Column(c), c.y)) { if (stuck++ < 5) std::printf("    Nr. %d hängt bei %d|%d|%d, Rand %.1f\n", i, c.x, c.y, c.z, h.StreamEdge[g.Column(c)]); } }
+    // Wer erst eben am Ufer abgerutscht ist, treibt zu Recht noch
+    auto fresh = [&](int i) { for (const auto& q : h.Swimmers) if (q.ant == i) return !q.ashore && q.time < 30.0f; return false; };
+    for (int i : put) { const int3 c = w.Ants.Ants[i].cell; if (Habitat::Blocked(h.Liquid, g.Column(c), c.y) && !fresh(i)) { if (stuck++ < 5) std::printf("    Nr. %d hängt bei %d|%d|%d, Rand %.1f\n", i, c.x, c.y, c.z, h.StreamEdge[g.Column(c)]); } }
     Check(dropped > 100, "hineingefallen", dropped);
     Check(stuck == 0, "... nach 1 min noch im Wasser", stuck);
 
@@ -143,6 +145,17 @@ int StreamCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, ui
     for (int i = 0; i < s.Cells.Length(); i++) soaked += s.Cells[i] == CellType::Air && s.Moisture[i] > 1.0f;
     Check(onWater == 0, "Ameisen auf dem Wasser, die nicht schwimmen", onWater);
     Check(soaked == 0, "Wasser in Gängen", soaked);
+    // Aushub am Ufer: Wo das Wasser keine Erde trägt, bricht ein Haufen als senkrechte Wand ab
+    int heap = 0, tallest = 0;
+    for (int c = 0; c < g.ColumnCount(); c++)
+    {
+        if (h.StreamEdge[c] < 0.0f || h.StreamEdge[c] > 6.0f || h.Liquid[c] != 0) continue;
+        const int rise = s.HeightMap[c] - s.InitialHeight[c];
+        tallest = math::max(tallest, rise);
+        if (rise > 2) heap++;
+    }
+    Check(heap == 0, "Uferzellen mit mehr als 2 mm Aushub", heap);
+    std::printf("  höchster Aushub am Ufer %d mm\n", tallest);
     std::printf("  %d-mal getrunken, %d hineingerutscht, %d wieder an Land, %d gerade im Wasser\n", h.Stats[HabitatStat::WaterVisits], h.Stats[HabitatStat::Swims] - swims0, h.Stats[HabitatStat::SwamAshore], (int)h.Swimmers.size());
 
     std::printf(bad == 0 ? "Bach: alles ok\n" : "Bach: %d Punkte falsch\n", bad);
