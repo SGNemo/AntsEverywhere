@@ -159,6 +159,10 @@ def save(name, me, tex, krumen=slice(0, 0)):
         a = me.color_attributes.new("Sauber", "FLOAT_COLOR", "POINT")
         a.data.foreach_set("color", np.c_[g, nass, g, np.ones(len(g))].astype(np.float32).ravel())
         me.color_attributes.active_color = a
+    if tex == "korn" and not me.color_attributes:   # M_Deko_korn liest dort das Licht zwischen den Krümeln (teppich)
+        a = me.color_attributes.new("Licht", "FLOAT_COLOR", "POINT")
+        a.data.foreach_set("color", np.ones(len(me.vertices) * 4, np.float32))
+        me.color_attributes.active_color = a
     ex = me.copy()
     ex.transform(Matrix.Scale(0.01, 4) @ Matrix(((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))
     if not ex.uv_layers:
@@ -380,7 +384,7 @@ def klumpen(seed, sub=2):
     R = r.uniform(0.55, 1.0, n) * 0.62 / n ** 0.36
     ce = e @ c.T
     w = R ** 2 - (c ** 2).sum(1) + ce ** 2
-    l = np.maximum(np.where(w > 0, ce + np.sqrt(np.maximum(w, 0)), 0).max(1), 0.24)
+    l = np.maximum(np.where(w > 0, ce + np.sqrt(np.maximum(w, 0)), 0).max(1), 0.31)   # nicht tiefer: sonst sieht die Kerbe wie ein Loch aus
     p = r.normal(size=(6, 3))                              # Bruchflächen
     p /= np.linalg.norm(p, axis=1, keepdims=True)
     l = np.minimum(l, (r.uniform(0.30, 0.44, 6) / np.maximum(e @ p.T, 0.05)).min(1))
@@ -394,11 +398,114 @@ def klumpen(seed, sub=2):
     return me
 
 
+def krume(seed, sub=6, rau=0.0):
+    """Große Erdkrume, Durchmesser etwa 1, die man auf Ameisenhöhe bildfüllend sieht: unregelmäßiger, kantig gebrochener
+    Brocken, dicht mit Körnern in drei Größen besetzt. Keine tiefen Kerben: die sahen im Spiel wie Löcher in Knete aus."""
+    r = np.random.default_rng(int(seed * 100))
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    e = np.array([v.co.normalized()[:] for v in bm.verts])
+
+    def richtungen(n):
+        c = r.normal(size=(n, 3))
+        return c / np.linalg.norm(c, axis=1, keepdims=True)
+    l = np.array([0.47 + 0.16 * noise.noise(Vector(q) * 1.5 + Vector((seed, 0, 0))) + 0.10 * noise.noise(Vector(q) * 3.4 + Vector((0, seed, 0))) for q in e])
+    ebenen = richtungen(9)                                 # Bruchflächen, an den Kanten abgerieben
+    a = r.uniform(0.36, 0.47, 9) / np.maximum(e @ ebenen.T, 0.05)
+    l = (np.c_[a, l] ** -14.0).sum(1) ** (-1 / 14)
+    if rau:                                                # kleine Krümel: zerklüftet statt rund wie Kartoffeln
+        for f, h in ((2.2, 0.085), (4.6, 0.045))[:max(1, sub - 2)]:
+            l += rau * h * (np.array([abs(noise.noise(Vector(q) * f + Vector((seed * 3.1, f, 0)))) for q in e]) * 2.6 - 0.5)
+    warp = np.array([noise.noise_vector(Vector(q) * 5.0 + Vector((seed, seed, 0)))[:] for q in e])
+    for n, hoch, anteil in ((60, 0.075 - 0.030 * rau, 0.75), (330, 0.040 - 0.018 * rau, 0.8), (1500, 0.018, 0.75))[:max(0, sub - 3)]:      # Körner: jedes verschieden groß
+        c, gr = richtungen(n), r.uniform(0.45, 1.0, n) * (r.random(n) < anteil)
+        q = e + warp * 0.9 / n ** 0.5
+        q /= np.linalg.norm(q, axis=1, keepdims=True)
+        w2 = 2.0 * (1.0 - q @ c.T) * n / 9.0               # Abstand zum Korn, 1 = Rand
+        h = np.where(gr > 0, gr * np.sqrt(np.maximum(1.0 - w2 / np.maximum(gr, 0.1) ** 2, 0)), 0).max(1)
+        l += hoch * (h - 0.45)
+    for v, q, d in zip(bm.verts, e, l):
+        v.co = Vector(q * d) * 1.0
+        v.co.z *= 0.86
+    me = bpy.data.meshes.new("krume")
+    bm.to_mesh(me)
+    bm.free()
+    return me
+
+
+def teppich(seed, n=520):
+    """Fleck von 7 mm Breite, dicht mit Krümeln (0,15 bis 0,9 mm) und einigen Sandkörnern bedeckt, wie auf den Steam-Bildern:
+    lauter lose Bröckchen statt glatter Fläche. Sie stecken gut zur Hälfte in der Erde, darunter ist nichts. UV wie
+    koerner(); Eckenfarbe = wie viel Licht zwischen die Krümel fällt (die Kleinteile werfen im Spiel keine Schatten)."""
+    r = np.random.default_rng(seed)
+    gross = [decimate(krume(seed + 1.7 * k, 5, 0.6), 2600) for k in range(7)]
+    mittel = [decimate(krume(seed + 40 + 1.7 * k, 4, 0.8), 800) for k in range(8)]
+    klein = [krume(seed + 80 + 1.7 * k, 2, 1.0) for k in range(8)]
+    steine = []
+    for k in range(5):
+        me = krume(seed + 120 + k, 3)                      # abgeriebene Bruchstücke: Bruchflächen ohne Körner darauf
+        steine.append(decimate(me, 420))
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    liegt = []
+    for i in range(n):
+        d = (0.018 + 0.072 * r.random() ** 2.6) if i > 14 else r.uniform(0.055, 0.09)
+        for _ in range(30):                                # Platz suchen: Krümel berühren sich, stecken aber nicht ineinander
+            w, a = r.uniform(0, 2 * math.pi), math.sqrt(r.random())
+            rand = 0.33 + 0.06 * noise.noise(Vector((math.cos(w) * 1.4, math.sin(w) * 1.4, seed)))
+            x, y = a * rand * math.cos(w), a * rand * math.sin(w)
+            if a > 0.8 and d > 0.05:
+                continue                                   # am Rand nur kleine: die Flecken gehen ineinander über
+            if all((x - u) ** 2 + (y - v) ** 2 > (0.37 * (d + e)) ** 2 for u, v, e in liegt):
+                break
+        else:
+            continue
+        liegt.append((x, y, d))
+        sorte = int(r.choice(4, p=(0.025, 0.03, 0.025, 0.92)))
+        form = steine if sorte < 3 else gross if d > 0.05 else mittel if d > 0.027 else klein
+        me = form[r.integers(len(form))].copy()
+        me.transform(Matrix.Translation((x, y, 0.10 * d)) @ Matrix.Rotation(r.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(r.uniform(-0.7, 0.7), 4, "X") @
+                     Matrix.Diagonal((d, d * r.uniform(0.75, 1.0), d * r.uniform(0.7, 0.95), 1)))
+        vor = len(bm.faces)
+        bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+        bm.faces.ensure_lookup_table()
+        h = float(r.random())
+        for f in bm.faces[vor:]:
+            for l in f.loops:
+                l[uv].uv = (sorte / 5, h)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if max(v.co.z for v in f.verts) < -0.014], context="FACES")
+    bm.normal_update()
+    baum, richt = BVHTree.FromBMesh(bm), []
+    for k in range(28):                                    # Himmel von allen Seiten, Fibonacci-Verteilung
+        z, w = (k + 0.5) / 28, k * 2.39996
+        richt.append(Vector((math.sqrt(1 - z * z) * math.cos(w), math.sqrt(1 - z * z) * math.sin(w), z)))
+    licht = []
+    for v in bm.verts:
+        p, voll, frei = v.co + v.normal * 0.0008, 1e-6, 0.0
+        if p.z < 0:
+            licht.append(0.12)
+            continue
+        for d in richt:
+            c = max(0.0, 0.35 + 0.65 * v.normal.dot(d))
+            voll += c
+            if v.normal.dot(d) > 0 and baum.ray_cast(p, d, 0.12)[0] is None:
+                frei += c
+        licht.append(0.12 + 0.88 * min(1.0, 1.25 * frei / voll))
+    me = bpy.data.meshes.new("teppich")
+    bm.to_mesh(me)
+    bm.free()
+    col = me.color_attributes.new("Licht", "FLOAT_COLOR", "POINT")
+    col.data.foreach_set("color", np.repeat(np.c_[licht], 4, 1).astype(np.float32).ravel())
+    me.color_attributes.active_color = col
+    return me
+
+
 def mit_erdrand(me, rand, n, seed):
     """Legt n Krümel an den sichtbaren Rand eines Steins, halb darunter geklemmt. Gibt (Form, Punkte der Krümel)."""
     r = np.random.default_rng(int(seed * 100))
     # Keine Dreiecke mit Kanten unter etwa 0,05 mm: die verliert Unreal beim Bauen, dann haben die Krümel Löcher
-    fein, grob = ([klumpen(seed + 1.3 * k, sub) for k in range(6)] for sub in (2, 1))
+    fein, grob = ([klumpen(seed + 1.3 * k, sub) for k in range(6)] for sub in (3, 2))
     teile = [(me, Matrix())]
     for i in range(n):
         a = r.uniform(0, 2 * math.pi)
@@ -406,7 +513,7 @@ def mit_erdrand(me, rand, n, seed):
             continue                                       # Häufchen statt gleichmäßigem Kranz
         g = 0.032 + 0.09 * r.random() ** 3
         q = rand(a) * (0.97 + 0.10 * r.random()) + 0.3 * g
-        teile.append(((fein if g > 0.06 else grob)[i % 6], Matrix.Translation((q * math.cos(a), q * math.sin(a), 0.02 + 0.18 * g)) @
+        teile.append(((fein if g > 0.075 else grob)[i % 6], Matrix.Translation((q * math.cos(a), q * math.sin(a), 0.02 + 0.18 * g)) @
                       Matrix.Rotation(r.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(r.uniform(-0.5, 0.5), 4, "X") @ Matrix.Scale(g, 4)))
     vorher = len(me.vertices)
     return join(teile), slice(vorher, None)
@@ -872,12 +979,14 @@ def main():
 
     # ---- Erdkrümel: unregelmäßige Klümpchen (Maß 1 = 1 cm, Material wie der Boden)
     for n, seed in (("A", 3.0), ("B", 8.4)):
-        me = klumpen(seed, 5)
+        me = krume(seed)
         me.transform(Matrix.Translation((0, 0, 0.17)))
-        save("SM_Krume_" + n, decimate(me, 900), "krume")
+        save("SM_Krume_" + n, decimate(me, 6000), "krume")
 
     for n, seed, zahl, fasern in (("A", 5, 14, 0), ("B", 6, 12, 1), ("C", 7, 9, 0), ("D", 8, 7, 1)):
         save("SM_Koerner_" + n, koerner(seed, zahl, fasern, 35), "korn")
+    for n, seed in (("A", 21), ("B", 22), ("C", 23)):
+        save("SM_Teppich_" + n, teppich(seed), "korn")
     for n, seed, l in (("A", 11, 1.35), ("B", 12, 1.05)):
         save("SM_Nadel_" + n, nadel(seed, l), "korn")
 

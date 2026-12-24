@@ -329,7 +329,10 @@ def korn_mat():
             e.position = max(0.0, i / 5 - 0.1)
         for e, c in zip(ramp.color_ramp.elements, werte):
             e.color = (*c, 1)
-    m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55)), m.b.inputs["Base Color"])
+    licht = m.n("ShaderNodeSeparateColor")
+    m.link(m.n("ShaderNodeAttribute", attribute_name="Licht").outputs[0], licht.inputs[0])
+    hell = m.math("MULTIPLY", m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55), m.math("ADD", m.math("MULTIPLY", licht.outputs[0], 0.55), 0.45))
+    m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], hell), m.b.inputs["Base Color"])
     m.link(rau.outputs[0], m.b.inputs["Roughness"])
     nz, bump = m.n("ShaderNodeTexNoise"), m.n("ShaderNodeBump")      # Grübchen und Rauheit, im Spiel in KORN_HLSL gerechnet
     m.link(m.n("ShaderNodeNewGeometry").outputs["Position"], nz.inputs[0])
@@ -490,6 +493,7 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "nutzer3": ((3.0, -3.0, 14.6), (3.9, 0.6, 12.4), 40, 0.6),
     "boden": ((-5.2, -3.6, 14.2), (-3.3, -0.6, 11.6), 50, 0.8),
     "koerner": ((1.25, -3.75, 12.85), (1.42, -2.8, 11.97), 45, 0.62),
+    "flach": ((1.55, -3.95, 12.22), (1.42, -2.8, 11.98), 60, 0.5),
     "schale": ((4.4, -3.4, 14.2), (5.1, -1.7, 12.3), 40, 0.7),
     "wasser": ((7.0, 0.55, 14.2), (7.15, 2.8, 11.85), 42, 0.62),
     "schacht": ((-0.75, -9.0, 11.2), (-0.80, -6.0, 11.1), 90, 0.8),

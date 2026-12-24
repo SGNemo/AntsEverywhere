@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 58  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 61  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -319,6 +319,10 @@ float3 tY = float3(bY.x + n.x, bY.y - n.z, abs(zY) * n.y);
 float3 tZ = float3(bZ.x + n.x, bZ.y - n.y, abs(zZ) * n.z);
 float3 nb = normalize(float3(tX.z, tX.x, -tX.y) * w.x + float3(tY.x, tY.z, -tY.y) * w.y + float3(tZ.x, -tZ.y, tZ.z) * w.z);
 
+float kPixel = 1.0;
+#if PIXELSHADER && !RAYHITGROUPSHADER
+kPixel = length(fwidth(P));
+#endif
 //KOERNCHEN
 // Erde am Glas: Die Fläche ist dort ganz eben und senkrecht (auch am runden Glas). Was die Scheibe berührt, ist flach
 // gedrückt und etwas dunkler, Vertiefungen dazwischen liegen im Schatten.
