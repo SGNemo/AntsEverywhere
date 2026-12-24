@@ -204,9 +204,9 @@ def build(h):
             try:
                 tex = {}
                 for part, kind in (("farbe", "color"), ("normal", "normal"), ("maske", "linear")):
-                    n = "T_Deko_%s_%s" % (key, part)
-                    tex[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
-                mats[key] = deko.deko_material(h, key, tex)
+                    datei = os.path.join(raw, "T_Deko_%s_%s.jpg" % (key, part))
+                    tex[part] = h["import_texture"](datei, "T_Wiese_%s_%s" % (key, part), kind)   # im Terrarium gibt es gleichnamige
+                mats[key] = deko.deko_material(h, key, tex, "M_Wiese_" + key)
             except Exception as e:  # noqa: BLE001
                 h["warn"]("Wiesen-Material %s fehlgeschlagen: %s" % (key, e))
             yield 3
@@ -216,7 +216,9 @@ def build(h):
     done = 0
     for name in sorted(info):
         try:
-            mesh = deko.import_mesh(h, os.path.join(raw, name + ".glb"), name)
+            # Löwenzahn und Scharbockskraut gibt es auch im Terrarium (andere Form): eigener Name, siehe AntIntro.cpp
+            doppelt = os.path.exists(os.path.join(os.path.dirname(raw), "Deko", name + ".glb"))
+            mesh = deko.import_mesh(h, os.path.join(raw, name + ".glb"), name.replace("SM_", "SM_Wiese_", 1) if doppelt else name)
             if info[name]["textur"] in mats:
                 mesh.set_material(0, mats[info[name]["textur"]])
             deko._check_size(h, name, mesh, info[name])

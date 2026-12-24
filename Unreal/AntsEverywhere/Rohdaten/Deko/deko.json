@@ -1,4 +1,34 @@
 {
+ "SM_Ast_A": {
+  "dreiecke": 5933,
+  "max": [
+   4.807,
+   0.849,
+   1.524
+  ],
+  "min": [
+   -1.606,
+   -2.381,
+   -0.208
+  ],
+  "quelle": "biotop",
+  "textur": "zweig"
+ },
+ "SM_Ast_B": {
+  "dreiecke": 5616,
+  "max": [
+   0.39,
+   0.852,
+   0.649
+  ],
+  "min": [
+   -1.189,
+   -2.917,
+   -0.088
+  ],
+  "quelle": "biotop",
+  "textur": "zweig"
+ },
  "SM_Blattpflanze": {
   "dreiecke": 10360,
   "max": [
@@ -398,7 +428,7 @@
    -0.475,
    -0.174
   ],
-  "textur": "steine"
+  "textur": "bachfels"
  },
  "SM_Kies_B": {
   "dreiecke": 640,
@@ -412,7 +442,7 @@
    -0.5,
    -0.162
   ],
-  "textur": "felsen"
+  "textur": "bachfels"
  },
  "SM_Kies_C": {
   "dreiecke": 640,
@@ -426,7 +456,7 @@
    -0.5,
    -0.204
   ],
-  "textur": "felsen"
+  "textur": "bachfels"
  },
  "SM_Kiesel_A": {
   "dreiecke": 1500,

@@ -77,7 +77,7 @@ namespace AntSim
     /// Liegt hier Kies (nur Bild)? Seine Körner sind so groß wie eine Fliege, sie verschwände dazwischen.
     bool Habitat::PreyGravel(float x, float z) const
     {
-        if (!Settings->decoOn || (Grid.Connected() && x >= (float)Grid.gapLo)) return false;
+        if (!Settings->decoOn || Settings->biotope || (Grid.Connected() && x >= (float)Grid.gapLo)) return false;
         const float2 f = Grid.FracXZ(x, z);
         return GroundCover::GravelAt(f.x, f.y) > 0.35f;
     }

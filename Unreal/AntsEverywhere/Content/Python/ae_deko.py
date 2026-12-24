@@ -46,13 +46,15 @@ PFLANZE = {
     "borke": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
     "tannenholz": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
 }
-FELS = {"fels1": (0.62, 0.68, 0.74), "fels2": (0.74, 0.72, 0.68)}   # Felsen mit eigenem Foto: Tönung
+FELS = {"fels1": (0.50, 0.57, 0.66), "fels2": (0.63, 0.65, 0.65)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
     "steine": ("T_Stein_hell", 3.4, (0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385), 0.55),
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
     "krume": ("T_Erde", 1.6, (0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046), 0.85),
 }
+# Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
+BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.170, 0.154, 0.128), (0.290, 0.264, 0.220), 0.55)
 # Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
     "wasser": ("felsen", 0.72, 0.32, (0.80, 0.50, 0.74), 0.022, 0.8),
@@ -404,8 +406,10 @@ float quer = abs(UV.x - 0.5);
 float nah = saturate(1.35 - 280.0 * kPixel);       // Rippe und Zellreihen erst zeigen, wo sie größer als ein Bildpunkt sind
 c *= 1.0 + 0.25 * nah * saturate(1.0 - 9.0 * quer);
 c *= 1.0 + 0.16 * nah * (w.R(float3(UV.x * 16.0, UV.y * 34.0, Ecke.g * 90.0)) - 0.5) * 2.0;
-float licht = lerp(0.10, 1.0, Ecke.r);
-AO = lerp(0.2, 1.0, Ecke.r);
+// Aus der Ferne mittelt sich die Tiefe zwischen den Blättchen zu einem fast schwarzen Fleck: dort heller, nah bleibt es wie es ist
+float fern = smoothstep(0.006, 0.024, kPixel);
+float licht = lerp(lerp(0.10, 0.45, fern), 1.0, Ecke.r) * (1.0 + 0.30 * fern);
+AO = lerp(lerp(0.2, 0.6, fern), 1.0, Ecke.r);
 Rough = lerp(0.50, 0.68, w.R(float3(UV * 5.0, Ecke.g * 50.0))) + 0.15 * Ecke.b;
 Durch = c * float3(0.75, 0.80, 0.28) * licht * (1.0 - 0.7 * Ecke.b);
 return c * licht;
@@ -552,10 +556,10 @@ def _sample(h, m, tex, sampler, y):
     return e
 
 
-def deko_material(h, key, tex):
+def deko_material(h, key, tex, name=None):
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
     leaf = key in LEAF
-    m = h["new_material"]("M_Deko_" + key)
+    m = h["new_material"](name or "M_Deko_" + key)
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "used_with_nanite", True)
     if leaf:
@@ -631,7 +635,7 @@ def _tex_object(h, m, tex, sampler, name, y):
 
 def stein_material(h, key, tex):
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
-    _, tile, dark, mid, light, rough = STEIN[key]
+    _, tile, dark, mid, light, rough = BACHFELS if key == "bachfels" else STEIN[key]
     m = h["new_material"]("M_Deko_" + key)
     m.set_editor_property("tangent_space_normal", False)
     h["setp"](m, "used_with_instanced_static_meshes", True)
@@ -953,24 +957,28 @@ def build(h):
             info.update(json.load(f))
     if not EAL.does_directory_exist(DEKO):
         EAL.make_directory(DEKO)
-    mats = {}
-    for key in SETS:
-        try:
+    mats, fotos = {}, {}
+
+    def foto(satz):
+        """Jeden Satz nur einmal holen: ein zweiter Import löscht den ersten, und dessen Material verliert seine Bilder."""
+        if satz not in fotos:
             tex = {}
             for part, kind in (("farbe", "color"), ("normal", "normal"), ("maske", "linear")):
-                n = "T_Deko_%s_%s" % (key, part)
+                n = "T_Deko_%s_%s" % (satz, part)
                 tex[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+            fotos[satz] = tex
+        return fotos[satz]
+
+    for key in SETS:
+        try:
+            tex = foto(key)
             mats[key] = deko_material(h, key, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 3
     for key in list(PFLANZE) + list(FELS):
         try:
-            satz = "trieb" if key == "triebblatt" else key
-            tex = {}
-            for part, kind in (("farbe", "color"), ("normal", "normal"), ("maske", "linear")):
-                n = "T_Deko_%s_%s" % (satz, part)
-                tex[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+            tex = foto("trieb" if key == "triebblatt" else key)
             mats[key] = (pflanzen_material if key in PFLANZE else fels_material)(h, key, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
@@ -989,7 +997,7 @@ def build(h):
                 if ws[0] == key:
                     mats[w] = wasser_material(h, w, tex)
             if key == "felsen":
-                mats["bachfels"] = mats[key]
+                mats["bachfels"] = stein_material(h, "bachfels", tex)
                 mats["bach"] = bach_material(h, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))

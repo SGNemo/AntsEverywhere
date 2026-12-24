@@ -61,7 +61,7 @@ struct FSlateFontInfo : UEAny { using UEAny::UEAny; FSlateFontInfo() {}  };
 struct FMeshUVChannelInfo : UEAny { explicit FMeshUVChannelInfo(float) {} };
 struct FStaticMaterial : UEAny { FStaticMaterial() {} FStaticMaterial(std::nullptr_t, FName) {} UEAny ImportedMaterialSlotName, UVChannelData; }; // dritter Name im Konstruktor nur im Editor
 struct FStaticMeshAttributes : UEAny { using UEAny::UEAny; FStaticMeshAttributes() {}  };
-struct FString : UEAny { using UEAny::UEAny; FString() {} FString(const TCHAR*) {}  };
+struct FString : UEAny { using UEAny::UEAny; FString() {} FString(const TCHAR*) {} FString Replace(const TCHAR*, const TCHAR*) const { return FString(); } };
 struct FPlatformMisc : UEAny { using UEAny::UEAny; FPlatformMisc() {} static FString GetDefaultLanguage(); };
 struct FText : UEAny { using UEAny::UEAny; FText() {} FText(const FString&) {} static FText FromString(const FString&) { return FText(); } const FString& ToString() const { static FString S; return S; } };
 struct FTimespan : UEAny { using UEAny::UEAny; FTimespan() {}  };

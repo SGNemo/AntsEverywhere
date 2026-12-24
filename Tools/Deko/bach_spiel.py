@@ -101,7 +101,7 @@ for o in set(bpy.data.objects) - vorher:                 # Eckenfarben (nass, sa
         _, i = cKDTree(w).query(q["fv"])
         FARBE = c[i]
     bpy.data.objects.remove(o)
-neu("fels", q["fv"] + null, q["ff"], g["stein_mat"]("felsen", True), FARBE)
+neu("fels", q["fv"] + null, q["ff"], g["stein_mat"]("bachfels", True), FARBE)
 neu("fall", q["wv"] + null, q["wf"], wasser("w2", .03, .5))
 z0 = b[1]
 sicht = ", ".join('"%s": ((%g, %g, %g), (%g, %g, %g), %g, %g)' % (n, *(np.array(o) + (0, 0, z0)), *(np.array(z) + (0, 0, z0)), f, a) for n, o, z, f, a in (
