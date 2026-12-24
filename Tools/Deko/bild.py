@@ -25,7 +25,7 @@ def opt(name, default):
     return default
 
 
-LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "vorher" = kühles Fenster bis VERSION 66
+LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "vorher" = VERSION 67 bis 70
 BREITE, PROBEN, SZENE = opt("--breite", 1200), opt("--proben", 48), opt("--szene", os.path.join(HERE, "out"))
 FILM, AB, HELL = opt("--film", 0), opt("--ab", 0), opt("--hell", 0.0)      # Bilder einer Schleife mit Luftzug; Belichtung in Blenden
 EXTRA = opt("--extra", "")               # Python-Dateien (mit Komma), die nach der Deko in dieser Szene laufen, etwa biotop.py
@@ -567,13 +567,13 @@ def light(typ, loc, target, energy, col, **kw):
 hoch = Vector((0, 0, S.get("erde", 12.0) - 12.0))        # Licht und Ansichten sind für 12 cm Erde notiert
 # Lichtfarben sind lineare Werte schwarzer Körper gegenüber Weiß 6500 K, auf gleiche Helligkeit gebracht
 LAMPE, LAMPE_F, FENSTER, SONNE, VON, WEICH, ZIMMER, WAND, TON = {
-    # 4900 K, warme Sonne von rechts vorn, helleres Zimmer (VERSION 67)
-    "spiel": (90000, (1.35, 0.95, 0.63), 4.8, (1.0, 0.76, 0.515), (27, -36, 40), 2.5, 1.2, 0.8, (1.10, 1.0, 0.86)),
-    # 5600 K, kühles Fenster streift flach von rechts (VERSION 56 bis 66)
-    "vorher": (112000, (1.17, 0.98, 0.80), 1.7, (0.68, 0.84, 1.16), (34, -26, 22), 8.0, 0.8, 0.48, (1.0, 1.0, 1.0)),
+    # 5100 K, warme Sonne von rechts vorn, helleres Zimmer (ab VERSION 71)
+    "spiel": (97000, (1.29, 0.96, 0.69), 4.0, (1.0, 0.78, 0.55), (27, -36, 40), 5.0, 1.2, 0.8, (1.10, 1.0, 0.86)),
+    # VERSION 67 bis 70: die Sonne kam in Unreal wegen vertauschter Farbwerte blau an
+    "vorher": (90000, (1.35, 0.95, 0.63), 4.8, (0.515, 0.76, 1.0), (27, -36, 40), 2.5, 1.2, 0.8, (1.10, 1.0, 0.86)),
 }[LICHT]
 light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, LAMPE, LAMPE_F, spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
-light("SUN", Vector(VON) + hoch, Vector((0, 0, 6)) + hoch if LICHT == "vorher" else hoch, FENSTER, SONNE, angle=math.radians(WEICH))
+light("SUN", Vector(VON) + hoch, hoch, FENSTER, SONNE, angle=math.radians(WEICH))
 nt = wd.node_tree      # Kamera sieht das gedimmte Foto (M_Zimmer), beleuchtet wird mit dem Himmelslicht
 lp, mr, ton = nt.nodes.new("ShaderNodeLightPath"), nt.nodes.new("ShaderNodeMapRange"), nt.nodes.new("ShaderNodeVectorMath")
 mr.inputs[3].default_value, mr.inputs[4].default_value = ZIMMER, WAND
