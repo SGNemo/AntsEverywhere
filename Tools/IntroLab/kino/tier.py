@@ -133,13 +133,13 @@ def chitin(name="chitin", glied=False, skala=1.0):
     k = m.ramp(gross, [(.30, (.0022, .0015, .0013)), (.55, (.0036, .0022, .0017)), (.78, (.0080, .0040, .0026))])
     if not glied:                                    # am Rumpf heißt Alpha nur "Hüfte, Taster": nicht so hell wie ein Gelenk
         BEIN = m.math("MULTIPLY", BEIN, .55)
-    b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0095, .0052, .0031)), (.75, (.0240, .0115, .0050)), (1.0, (.0380, .0180, .0074))])
-    b = m.mix(m.math("MULTIPLY", fein, .55), b, (.010, .006, .004))
+    b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0070, .0040, .0026)), (.75, (.0170, .0085, .0040)), (1.0, (.0380, .0180, .0074))])
+    b = m.mix(m.math("MULTIPLY", fein, .25), b, (.010, .006, .004))
     col = m.mix(m.math("MULTIPLY", BEIN, 8, clamp=True), k, b)
-    col = m.mix(m.math("MULTIPLY", R, RAND[0]), col, RAND[1]); col = m.mix(G, col, AUGENFARBE); col = m.mix(B, col, (.07, .036, .016))
+    col = m.mix(m.math("MULTIPLY", R, RAND[0]), col, RAND[1]); col = m.mix(G, col, AUGENFARBE); col = m.mix(B, col, (.024, .0125, .0065))
     m.l(col, m.b.inputs["Base Color"])
     # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
-    ra = m.math("ADD", .09, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), .13 if glied else .08)))
+    ra = m.math("ADD", .09, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), .05 if glied else .08)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, .16)), .05)
     m.l(m.mix(G, ra, (.10, .10, .10)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel; m.b.inputs["IOR"].default_value = 1.56
     m.l(m.mix(G, (.30, .30, .30), (0, 0, 0)), m.b.inputs["Specular IOR Level"])
@@ -150,7 +150,7 @@ def chitin(name="chitin", glied=False, skala=1.0):
     vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 950 * skala
     netz_ = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 6), 1)
     h = m.math("ADD", m.math("MULTIPLY", netz_, .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = .0004 if glied else .00016
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = .00018 if glied else .00016
     m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
@@ -185,6 +185,7 @@ AUGE = (.36, .14, 1.22)                             # Glanz auf dem Auge: Stärk
 REGLER = []                                       # (Nodes, Trübung, Durchlass) je Flügelhaut: der Film macht den schlagenden Flügel dichter als den ruhenden
 ADER = .94                                         # Deckung der Adern; im Schlag weniger, sonst stehen sie als Borsten am Gelenk
 HAUTRAU = .07
+HAARHELL, LEIBHAAR = 1.0, .85                       # Helligkeit der Härchen, Dichte am Hinterleib der Königin
 SPREIZ = .10                                        # wie weit gefaltete Flügel zur Seite stehen
 KNITTER = .032                                     # wie knittrig die Haut ist
 RANDGLANZ = .15                                    # Spiegelung im flachen Blickwinkel
@@ -442,7 +443,7 @@ def fluegel_teile(T, fwd, up, G, art, sd, offen, schlag, phase):
 
 
 KAHL = dict(Schenkel=9.0, Schiene=9.0, Schaft=9.0, KopfA=.0003, KopfK=.0003, LeibA=.0002, BrustA=.00022, LeibK=.0002, BrustK=.0002, LeibM=.0002)      # Dicke in cm, ab der eine Borste stehen bleibt
-HAARDICKE = dict(Schenkel=.48, Schiene=.50, Schaft=.45, KopfK=.36, BrustA=.26, KopfM=1, BrustM=1, LeibM=1, BrustK=.45, LeibK=.6)          # die Teile aus nah.py sind für die Nähe zu grob behaart
+HAARDICKE = dict(Schenkel=.48, Schiene=.50, Schaft=.45, KopfK=.36, BrustA=.26, KopfM=1, BrustM=1, LeibM=1, BrustK=.45, LeibK=.7)          # die Teile aus nah.py sind für die Nähe zu grob behaart
 
 
 class Zoo:
@@ -450,7 +451,7 @@ class Zoo:
 
     def __init__(s, sammlung):
         s.co = sammlung
-        s.pan, s.ha = chitin(), haar_mat(col=(.115, .078, .045))
+        s.pan, s.ha = chitin(), haar_mat(col=tuple(c * HAARHELL for c in (.115, .078, .045)))
         s.panL, s.panK = chitin("chitin_glied", True, .05), kiefer_mat()
         s.dat, s.zahl = {}, 0
         s.wing = None
@@ -465,7 +466,7 @@ class Zoo:
             glied = name in ("Kiefer", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
             w = q["w"] * HAARDICKE.get(name, .42)
             if name in KAHL:                                 # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
-                w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else .45 if name == "LeibK" else .17 if name == "KopfK" else .22))[:, None]
+                w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else LEIBHAAR if name == "LeibK" else .24 if name == "KopfK" else .22))[:, None]
             s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panL if glied else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
         return s.dat[name]
 

@@ -654,7 +654,7 @@ def reagenzglas():
     T = S["tube"]; Ax = Bv(T[3:6]).normalized(); sd = Vector((0, 0, 1)).cross(Ax).normalized()
     mund = np.array(T[:3]) + np.array(T[3:6]) * 14
     base = Matrix.Translation(Bv(T[:3]) + Vector((0, 0, .0))) @ Matrix((Ax, sd, Ax.cross(sd))).transposed().to_4x4()
-    m = Mat("glas"); m.b.inputs["Base Color"].default_value = (.975, .99, .98, 1); m.b.inputs["Transmission Weight"].default_value = 1; m.b.inputs["Roughness"].default_value = .0; m.b.inputs["IOR"].default_value = 1.50
+    m = Mat("glas"); m.b.inputs["Base Color"].default_value = (.975, .99, .98, 1); m.b.inputs["Transmission Weight"].default_value = 1; m.b.inputs["Roughness"].default_value = .0; m.b.inputs["IOR"].default_value = float(os.environ.get("GLASIOR", 1.2))
     # Schatten: Licht geht fast ungehindert durch (Cycles rechnet sonst schwarze Glasschatten)
     lp = m.n("ShaderNodeLightPath"); tp = m.n("ShaderNodeBsdfTransparent"); mx = m.n("ShaderNodeMixShader"); lw = m.n("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .25
     c = m.ramp(lw.outputs["Facing"], [(0, (.93, .95, .94)), (.7, (.75, .79, .77)), (1, (.25, .28, .27))]); m.l(c, tp.inputs[0])
@@ -682,15 +682,19 @@ def reagenzglas():
     wm = Mat("watte"); wm.b.inputs["Base Color"].default_value = (.90, .90, .885, 1); wm.b.inputs["Roughness"].default_value = 1; wm.b.inputs["Specular IOR Level"].default_value = 0
     tl_, mx_ = wm.n("ShaderNodeBsdfTranslucent"), wm.n("ShaderNodeMixShader"); tl_.inputs[0].default_value = (.92, .92, .91, 1); mx_.inputs[0].default_value = .5      # Licht geht durch die Fasern; Subsurface streut im Standard rot
     wm.l(wm.b.outputs[0], mx_.inputs[1]); wm.l(tl_.outputs[0], mx_.inputs[2]); wm.l(mx_.outputs[0], wm.out.inputs[0])
-    dreh_mesh("wattekern", [(4.7, .001), (4.72, .6), (4.85, .70), (5.4, .73), (5.68, .71), (5.79, .5), (5.82, .001)], 60, wm.m).matrix_world = base
-    n = 34000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.62 + .24 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
-    k_ = r.random(n) < .42; x[k_] = r.uniform(4.78, 5.75, k_.sum()); rr[k_] = r.uniform(.66, .755, k_.sum())          # auch der Mantel des Pfropfens ist faserig
+    dreh_mesh("wattekern", [(4.7, .001), (4.74, .5), (4.88, .55), (5.1, .58), (5.4, .57), (5.60, .54), (5.70, .42), (5.72, .001)], 60, wm.m).matrix_world = base
+    n = 95000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.62 + .24 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
+    k_ = r.random(n) < .58; x[k_] = r.uniform(4.78, 5.75, k_.sum()); rr[k_] = r.uniform(.56, .755, k_.sum())          # auch der Mantel des Pfropfens ist faserig
+    x = x + .05 * np.sin(a * 3 + 1.1 + 5 * rr) * rr + .035 * np.sin(a * 7 + 9 * rr) * rr - .05 * r.random(n) ** 3          # ungleich gestopft
     p = np.stack([x, rr * np.cos(a), rr * np.sin(a)], 1); d = nrm(r.normal(size=(n, 3)) * [.45, 1, 1]); Q = np.empty((n, 8, 3), np.float32)
     for j in range(8):
-        Q[:, j] = p; d = nrm(d + r.normal(0, .55, (n, 3))); p = p + d * .034
+        Q[:, j] = p; d = nrm(d + r.normal(0, .42, (n, 3))); p = p + d * .046
         q_ = np.linalg.norm(p[:, 1:], axis=1, keepdims=True); p[:, 1:] *= np.minimum(1, .755 / q_)
+    al_ = np.arctan2(Q[..., 2], Q[..., 1]); lx_ = Q[..., 0]          # gestopfte Watte liegt in Falten, nur die Kuppen berühren das Glas
+    falte = sum(np.sin(al_ * f_ + lx_ * h_ + p_) * g__ for f_, h_, p_, g__ in ((2, 5.1, .4, .30), (5, -8.3, 2.1, .28), (9, 13.0, 4.0, .24), (14, -21.0, 1.2, .18)))
+    Q[..., 1:] *= (1 - .17 * np.clip(.30 - falte, 0, 1))[..., None]
     cu = bpy.data.hair_curves.new("watte"); cu.add_curves([8] * n); cu.points.foreach_set("position", Q.ravel())
-    at = cu.attributes.get("radius") or cu.attributes.new("radius", "FLOAT", "POINT"); at.data.foreach_set("value", np.full(n * 8, .0011, np.float32)); cu.materials.append(wm.m)
+    at = cu.attributes.get("radius") or cu.attributes.new("radius", "FLOAT", "POINT"); at.data.foreach_set("value", np.full(n * 8, .0009, np.float32)); cu.materials.append(wm.m)
     o = bpy.data.objects.new("watte", cu); sc.collection.objects.link(o); o.matrix_world = base
     # Erdstaub auf dem Glasboden: darauf fällt der Schatten der Königin, sonst schwebt sie über durchsichtigem Glas
     a = np.linspace(-1.0, 1.0, 40); xx = np.linspace(5.9, L - .05, 260); X_, A_ = np.meshgrid(xx, a); R_ = Ri - .0025
@@ -699,12 +703,17 @@ def reagenzglas():
     me = bpy.data.meshes.new("staub"); me.from_pydata(v.tolist(), [], np.stack([p, p + 1, p + m_ + 1, p + m_], 1).tolist())
     st = Mat("staub"); tc = st.n("ShaderNodeTexCoord").outputs["Object"]; se = st.n("ShaderNodeSeparateXYZ"); st.l(tc, se.inputs[0])
     di, tr = st.n("ShaderNodeBsdfDiffuse"), st.n("ShaderNodeBsdfTransparent"); di.inputs[0].default_value = (.30, .235, .165, 1); mx = st.n("ShaderNodeMixShader")
-    fl = st.math("MULTIPLY", st.math("SUBTRACT", st.noise(tc, 70, 6, .75), .47), 5, clamp=True); wo = st.math("ADD", .10, st.math("MULTIPLY", st.noise(tc, 1.6, 3), .55))
+    fl = st.math("MULTIPLY", st.math("SUBTRACT", st.noise(tc, 130, 4, .7), .575), 14, clamp=True); wo = st.math("ADD", .10, st.math("MULTIPLY", st.noise(tc, 1.6, 3), .55))
     rd = st.math("SUBTRACT", 1, st.math("POWER", st.math("DIVIDE", se.outputs[1], .66), 2), clamp=True)
-    st.l(st.math("MULTIPLY", st.math("ADD", st.math("MULTIPLY", fl, .75), .13), st.math("MULTIPLY", wo, rd)), mx.inputs[0]); st.l(tr.outputs[0], mx.inputs[1]); st.l(di.outputs[0], mx.inputs[2]); st.l(mx.outputs[0], st.out.inputs[0])
+    st.l(st.math("MULTIPLY", st.math("ADD", st.math("MULTIPLY", fl, .85), .035), st.math("MULTIPLY", wo, rd)), mx.inputs[0]); st.l(tr.outputs[0], mx.inputs[1]); st.l(di.outputs[0], mx.inputs[2]); st.l(mx.outputs[0], st.out.inputs[0])
     me.materials.append(st.m); o = bpy.data.objects.new("staub", me); sc.collection.objects.link(o); o.matrix_world = base
+    # hineingetragene Erdkrümel: man sieht, wo der Glasboden ist, und die Königin steht nicht im Leeren
+    n = 420; xx = 5.95 + (L - 6.1) * r.random(n) ** .8; a = r.normal(0, .30, n); g_ = .014 * (5.0 ** (r.random(n) ** 2.6)); q_ = Ri - .32 * g_
+    P_ = np.stack([xx, q_ * np.sin(a), -q_ * np.cos(a)], 1); P_ = P_ @ np.array(base.to_3x3()).T + np.array(base.translation); w = r.integers(0, 3, n)
+    for v_ in range(3):
+        fo = natur.krume_form(9100 + v_, 5, 1.0 + .25 * v_); fo.data.materials.append(bpy.data.materials.get("erde1") or natur.krume_mat("erde1", 1.2)); streuen(fo, P_[w == v_], g_[w == v_], saat=9200 + v_)
     # heller Himmelsstreifen, nur in Spiegelungen: gibt dem Rohr seine durchgehenden Glanzkanten
-    lm = Mat("streif"); em = lm.n("ShaderNodeEmission"); em.inputs[0].default_value = (1, .97, .92, 1); lx = lm.n("ShaderNodeSeparateXYZ"); lo_ = lm.n("ShaderNodeTexCoord").outputs["Object"]; lm.l(lo_, lx.inputs[0]); lg = lm.math("POWER", lm.math("SUBTRACT", 1, lm.math("ABSOLUTE", lx.outputs[1]), clamp=True), 2.6); lm.l(lm.math("MULTIPLY", lm.math("MULTIPLY", lg, 7), lm.math("ADD", .25, lm.math("MULTIPLY", lm.noise(lo_, .55, 3, .6), 1.5))), em.inputs[1]); lm.l(em.outputs[0], lm.out.inputs[0])
+    lm = Mat("streif"); em = lm.n("ShaderNodeEmission"); em.inputs[0].default_value = (1, .97, .92, 1); lx = lm.n("ShaderNodeSeparateXYZ"); lo_ = lm.n("ShaderNodeTexCoord").outputs["Object"]; lm.l(lo_, lx.inputs[0]); lg = lm.math("POWER", lm.math("SUBTRACT", 1, lm.math("ABSOLUTE", lx.outputs[1]), clamp=True), 2.6); lm.l(lm.math("MULTIPLY", lm.math("MULTIPLY", lg, float(os.environ.get("STREIF", 4))), lm.math("ADD", .25, lm.math("MULTIPLY", lm.noise(lo_, .55, 3, .6), 1.5))), em.inputs[1]); lm.l(em.outputs[0], lm.out.inputs[0])
     me = bpy.data.meshes.new("streif"); me.from_pydata([(-4, -1, 0), (22, -1, 0), (22, 1, 0), (-4, 1, 0)], [], [(0, 1, 2, 3)]); me.materials.append(lm.m)
     o = bpy.data.objects.new("streif", me); sc.collection.objects.link(o); o.matrix_world = base @ Matrix.Translation((0, -4.0, 9.0)) @ Matrix.Diagonal((1, 1.3, 1, 1))
     o.visible_camera = o.visible_diffuse = o.visible_shadow = o.visible_transmission = o.visible_volume_scatter = False
@@ -714,7 +723,7 @@ def reagenzglas():
     me = bpy.data.meshes.new("kontakt"); me.from_pydata(np.stack([X_, R_ * np.sin(A_), -R_ * np.cos(A_)], -1).reshape(-1, 3).tolist(), [], np.stack([p, p + 1, p + m_ + 1, p + m_], 1).tolist())
     ks = Mat("kontakt"); tc = ks.n("ShaderNodeTexCoord").outputs["Object"]; se = ks.n("ShaderNodeSeparateXYZ"); ks.l(tc, se.inputs[0])
     q2 = ks.math("ADD", ks.math("POWER", ks.math("ABSOLUTE", ks.math("DIVIDE", se.outputs[0], .80)), 2), ks.math("POWER", ks.math("ABSOLUTE", ks.math("DIVIDE", se.outputs[1], .34)), 2))
-    al = ks.math("MULTIPLY", ks.math("POWER", ks.math("SUBTRACT", 1, q2, clamp=True), 1.4), .62); di, tr, mx = ks.n("ShaderNodeBsdfDiffuse"), ks.n("ShaderNodeBsdfTransparent"), ks.n("ShaderNodeMixShader")
+    al = ks.math("MULTIPLY", ks.math("POWER", ks.math("SUBTRACT", 1, q2, clamp=True), 1.0), .92); di, tr, mx = ks.n("ShaderNodeBsdfDiffuse"), ks.n("ShaderNodeBsdfTransparent"), ks.n("ShaderNodeMixShader")
     di.inputs[0].default_value = (.012, .009, .006, 1); ks.l(al, mx.inputs[0]); ks.l(tr.outputs[0], mx.inputs[1]); ks.l(di.outputs[0], mx.inputs[2]); ks.l(mx.outputs[0], ks.out.inputs[0]); me.materials.append(ks.m)
     o = bpy.data.objects.new("kontakt", me); sc.collection.objects.link(o); o.parent = bpy.data.objects.new("kontakt_achse", None); sc.collection.objects.link(o.parent); o.parent.matrix_world = base; o.visible_shadow = False
     kx = ((np.array([k["tiere"]["1"][11:14] for k in K]) * .55 + np.array([k["tiere"]["1"][14:17] for k in K]) * .45 - _ta) @ _tb)
@@ -759,9 +768,9 @@ def am_blatt(V, J, luft, G):
 
 def tiere(koll):
     tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.SPREIZ = {1: .62, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .2, 1: .25, 2: .8, 3: .8}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .85}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
-    tier.TOENUNG = {1: (.80, .73, .61), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .040, 1: .050, 2: .02, 3: .032}.get(EINST, .022); tier.AUGE = (.8 if EINST < 4 else .25, .20, 1.40); tier.RANDGLANZ = {3: .03, 1: .08}.get(EINST, .15); tier.AUGENFARBE = (.020, .0165, .0150) if EINST != 2 else (.036, .030, .027)
+    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .040, 1: .075, 2: .02, 3: .032}.get(EINST, .022); tier.AUGE = (.8 if EINST < 4 else .25, .20, 1.40); tier.RANDGLANZ = {3: .03, 1: .08}.get(EINST, .15); tier.AUGENFARBE = (.032, .029, .028) if EINST != 2 else (.036, .030, .027)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
-    tier.RAND = (.70, (.078, .050, .030))
+    tier.RAND = (.45, (.070, .044, .026)); tier.HAARHELL = {1: .45, 2: .30, 4: .35}.get(EINST, 1.0); tier.LEIBHAAR = {1: .45, 2: .45, 4: .45}.get(EINST, .75)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -842,7 +851,7 @@ def tiere(koll):
                     for z in np.arange(math.floor(zf[0]), math.ceil(zf[-1]) + 1):
                         u = float(np.clip(np.interp(z, zf, D[:, 4]) * 2, 0, 1))
                         if u != letzt or z == math.ceil(zf[-1]):
-                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ((.17 if EINST == 1 else .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46))] + [1]
+                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ({1: .17, 2: .12}.get(EINST, .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46))] + [1]
                             tr_.keyframe_insert("default_value", frame=z); kl_.keyframe_insert("default_value", frame=z)
                         letzt = u
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
@@ -926,7 +935,7 @@ def kamera():
     tier.schluessel(co, ZF, [("location", ort), ("rotation_quaternion", q)])
     cam.clip_start, cam.clip_end = .05, 8000
     cam.dof.use_dof = True
-    blur = {0: .27, 1: .25, 2: .30, 3: .33, 4: .27}[EINST] * .85
+    blur = {0: .16, 1: .25, 2: .30, 3: .33, 4: .27}[EINST] * .85
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
     cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])

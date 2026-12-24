@@ -384,11 +384,12 @@ def hinterleib(art, dehnung=0.0):
     A, T = np.meshgrid(a, t)
     F = np.repeat(form[:, None], ns, 1)
     ca, sa = np.cos(A), np.sin(A)
+    hoch = .0013 if art == "k" else .0006              # Königin ist im Film groß im Bild: Platten müssen wirklich übereinander liegen
     rand = np.zeros_like(T); stufe = np.zeros_like(T)
     for i, k in enumerate(kanten):
         kk = k + .010 * np.cos(2 * A) + .014 * np.minimum(sa, 0) + .0014 * np.sin(A * 9 + i) - .0008 * np.sin(A * 23)
         u = T - kk
-        stufe += (np.where(u < 0, 1, 0) * .0006 * np.exp(u / .045) - np.where(u >= 0, 1, 0) * .0006 * np.exp(-u / .022)) * W / .072
+        stufe += (np.where(u < 0, 1, 0) * hoch * np.exp(u / .045) - np.where(u >= 0, 1, 0) * hoch * 1.3 * np.exp(-u / .030)) * W / .072
         rand = np.maximum(rand, np.where(u < 0, np.exp(u / .0048), np.exp(-u / .0050) * .85))
     e = 2.12
     sp = lambda v: np.sign(v) * np.abs(v) ** (2 / e)
