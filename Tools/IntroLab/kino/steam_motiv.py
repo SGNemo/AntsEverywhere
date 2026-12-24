@@ -153,7 +153,7 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         w = fuehler * sd + r.normal(0, .05); hoeh = .62 + .38 * sd
         an = H + (ks * sd * .0165 + ka * .0245 + kf * .0165) * G
         kn = an + nrm(ks * sd * (.70 + .10 * w) + ka * ((.96 if sd < 0 else .66) + .05 * hoeh) + kf * .40) * .100 * G
-        sp = kn + (nrm(-ks * .86 + ka * .06 + kf * .42) if sd < 0 else nrm(ks * .80 - ka * .46 + kf * .20)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
+        sp = kn + (nrm(-ks * .84 + ka * .36 + kf * .36) if sd < 0 else nrm(ks * .80 - ka * .46 + kf * .20)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
         gel += [an, kn, sp]
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
