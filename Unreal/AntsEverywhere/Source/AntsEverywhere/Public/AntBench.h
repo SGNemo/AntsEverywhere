@@ -2,7 +2,7 @@
 // Startet das Terrarium mit fester Nest-Nummer und fester Ameisenzahl neu und fährt eine feste Strecke ab
 // (Normal, Zoomen, nah an der Scheibe, Zeitraffer 10/100/500, Röntgen, Zoomen im Zeitraffer, dazu Zeitraffer 100 mit 3, 5, 8 und 11 Helfer-Fäden). Jedes Bild wird
 // gemessen; Ergebnis in Saved/AntBench/: bench_<zeit>.csv (je Bild) und bench_<zeit>.md (je Abschnitt,
-// Mittel/P95/P99/Spitzen, dazu die teuersten Simulations-Jobs). Mit "quit" beendet sich das Spiel danach,
+// Mittel/P95/P99/Spitzen, Prozessor-Anteil des Spiels und fremder Programme, dazu die teuersten Simulations-Jobs). Mit "quit" beendet sich das Spiel danach,
 // so lässt sich die Strecke ohne Bedienung starten:
 //   UnrealEditor.exe AntsEverywhere.uproject -game -windowed -ResX=1920 -ResY=1080 -ExecCmds="ant.bench 2000 quit"
 // "ant.bench 2000 stufen quit" misst stattdessen alle vier Grafikstufen (je normal, nah, Zeitraffer 100), gut 2 Minuten.
@@ -58,5 +58,7 @@ private:
 	float OldSpeed = 1.f;
 	bool bOldXRay = false;
 	TMap<FString, TPair<double, long long>> JobsAtStart;
+	FVector CpuAtPhase = FVector::ZeroVector; // Prozessorzeiten am Anfang des Abschnitts
+	TArray<FVector2f> CpuLoad;                // je Abschnitt: % des Prozessors für das Spiel und für andere Programme, −1 = unbekannt
 	FVector FrontCenter = FVector::ZeroVector;
 };
