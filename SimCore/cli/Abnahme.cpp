@@ -115,6 +115,9 @@ namespace
 
         Lab(const Opt& o, const char* n, std::vector<std::pair<std::string, std::string>> own) : name(n)
         {
+            // Die Versuche sind für ein Nest an der Vorderscheibe aufgebaut (Abstände zu den Schalen, freier Halbkreis). Im Spiel liegt
+            // es seit dem 24.12. in der Mitte; der Versuchsaufbau bleibt, wie er war.
+            Set("nestX", "0.46"); Set("nestZ", "0");
             for (auto& kv : o.sets) Set(kv.first, kv.second);
             for (auto& kv : own) Set(kv.first, kv.second);
             w.Init(&soil, &ants, std::max(1u, o.seed), &motion);

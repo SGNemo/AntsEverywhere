@@ -330,6 +330,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.nestX") { ants.habitat.nestX = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.nestZ") { ants.habitat.nestZ = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.nestDepth") { ants.habitat.nestDepth = std::atoi(v.c_str()); return true; }
+    if (k == "habitat.startHollow") { ants.habitat.startHollow = std::atoi(v.c_str()); return true; }
     if (k == "habitat.sugarX") { ants.habitat.sugarX = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.sugarZ") { ants.habitat.sugarZ = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.proteinX") { ants.habitat.proteinX = (float)std::atof(v.c_str()); return true; }
@@ -1021,6 +1022,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "nestX") { ants.habitat.nestX = (float)std::atof(v.c_str()); return true; }
     if (k == "nestZ") { ants.habitat.nestZ = (float)std::atof(v.c_str()); return true; }
     if (k == "nestDepth") { ants.habitat.nestDepth = std::atoi(v.c_str()); return true; }
+    if (k == "startHollow") { ants.habitat.startHollow = std::atoi(v.c_str()); return true; }
     if (k == "sugarX") { ants.habitat.sugarX = (float)std::atof(v.c_str()); return true; }
     if (k == "sugarZ") { ants.habitat.sugarZ = (float)std::atof(v.c_str()); return true; }
     if (k == "proteinX") { ants.habitat.proteinX = (float)std::atof(v.c_str()); return true; }
@@ -1718,6 +1720,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.nestX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestX); out = b; return true; }
     if (k == "habitat.nestZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestZ); out = b; return true; }
     if (k == "habitat.nestDepth") { std::snprintf(b, sizeof b, "%d", ants.habitat.nestDepth); out = b; return true; }
+    if (k == "habitat.startHollow") { std::snprintf(b, sizeof b, "%d", ants.habitat.startHollow); out = b; return true; }
     if (k == "habitat.sugarX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarX); out = b; return true; }
     if (k == "habitat.sugarZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarZ); out = b; return true; }
     if (k == "habitat.proteinX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.proteinX); out = b; return true; }
@@ -2409,6 +2412,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "nestX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestX); out = b; return true; }
     if (k == "nestZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestZ); out = b; return true; }
     if (k == "nestDepth") { std::snprintf(b, sizeof b, "%d", ants.habitat.nestDepth); out = b; return true; }
+    if (k == "startHollow") { std::snprintf(b, sizeof b, "%d", ants.habitat.startHollow); out = b; return true; }
     if (k == "sugarX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarX); out = b; return true; }
     if (k == "sugarZ") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugarZ); out = b; return true; }
     if (k == "proteinX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.proteinX); out = b; return true; }
@@ -3106,6 +3110,7 @@ std::vector<std::string> SettingNames()
         "habitat.nestX",
         "habitat.nestZ",
         "habitat.nestDepth",
+        "habitat.startHollow",
         "habitat.sugarX",
         "habitat.sugarZ",
         "habitat.proteinX",
@@ -3809,6 +3814,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "nestX = " "%g" "\n", (double)ants.habitat.nestX); r += b;
     std::snprintf(b, sizeof b, "nestZ = " "%g" "\n", (double)ants.habitat.nestZ); r += b;
     std::snprintf(b, sizeof b, "nestDepth = " "%d" "\n", ants.habitat.nestDepth); r += b;
+    std::snprintf(b, sizeof b, "startHollow = " "%d" "\n", ants.habitat.startHollow); r += b;
     std::snprintf(b, sizeof b, "sugarX = " "%g" "\n", (double)ants.habitat.sugarX); r += b;
     std::snprintf(b, sizeof b, "sugarZ = " "%g" "\n", (double)ants.habitat.sugarZ); r += b;
     std::snprintf(b, sizeof b, "proteinX = " "%g" "\n", (double)ants.habitat.proteinX); r += b;

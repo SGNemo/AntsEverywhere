@@ -126,9 +126,13 @@ namespace AntSim
         while (top > 0 && soil->IsAir(int3(cx, top, cz))) top--;
         int depth = math::min((int)placeRng.NextFloat(25.0f, 40.0f), top - 6);
         if (FixedNest) depth = math::clamp(NestAt.y, 10, math::max(10, top - 6));
+        const int hollowMm = Settings->habitat.startHollow;
+        const bool hollow = FixedNest && !atGlass && hollowMm > 0; // kein fertiger Schacht, nur eine Höhlung dicht unter der Oberfläche
+        if (hollow) depth = math::clamp((int)math::round(((float)hollowMm + placeRng.NextFloat(-1.5f, 1.5f)) / (g.cell * 10.0f)), 8, math::max(8, top - 6));
         float rLong = p.chamberRadiusMax + 2.0f;
         float4 shape = wall == 0 || wall == 1 ? float4(rLong, p.chamberHeight + 0.5f, 7.0f, 0.5f)
                      : wall >= 2 ? float4(7.0f, p.chamberHeight + 0.5f, rLong, 0.5f)
+                     : hollow ? float4(0.75f * p.chamberRadiusMax * placeRng.NextFloat(0.85f, 1.15f), 0.85f * p.chamberHeight, 0.6f * p.chamberRadiusMax * placeRng.NextFloat(0.85f, 1.15f), 0.75f)
                      : float4(0.8f * p.chamberRadiusMax, p.chamberHeight + 0.2f, 0.65f * p.chamberRadiusMax, 0.7f);
         // Der Gang kommt seitlich in die Kammer, nicht mitten durchs Dach, und läuft leicht geschwungen (kein gerades Bohrloch).
         // Mitte der Kammer: so weit neben dem Eingang, dass der Gang an ihrem Rand ankommt.
@@ -137,7 +141,7 @@ namespace AntSim
         float sn, cs;
         math::sincos(ang, sn, cs);
         const float bow = placeRng.NextFloat(2.0f, 4.0f) * (placeRng.NextFloat() < 0.5f ? -1.0f : 1.0f), turn = placeRng.NextFloat(0.8f, 1.3f);
-        const float side = placeRng.NextFloat(5.0f, 9.0f);
+        const float side = hollow ? placeRng.NextFloat(7.0f, 10.0f) : placeRng.NextFloat(5.0f, 9.0f);
         float2 mid = float2((float)cx + cs * side, (float)cz + sn * side);
         if (g.Round())
         {
@@ -161,7 +165,7 @@ namespace AntSim
         for (int y = (int)center.y; y <= top; y++)
         {
             const float t = (float)(y - (int)center.y) / (float)math::max(1, top - (int)center.y);           // 0 = Kammer, 1 = Eingang
-            const float in = 0.7f * (1.0f - math::smoothstep(0.0f, 1.0f, t));                                  // Anteil des Wegs zur Kammermitte
+            const float in = 0.7f * (1.0f - math::smoothstep(0.0f, hollow ? 0.65f : 1.0f, t));                                  // Anteil des Wegs zur Kammermitte
             const float wave = bow * math::sin(math::PI_F * turn * t) * math::smoothstep(0.0f, 0.25f, 1.0f - t);
             float px = math::lerp((float)cx, center.x, in) - (atGlass ? 0.0f : sn * wave) + (wall == 0 || wall == 1 ? wave : 0.0f);
             float pz = math::lerp((float)cz, center.z, in) + (atGlass ? 0.0f : cs * wave) + (wall >= 2 ? wave : 0.0f);
@@ -169,6 +173,28 @@ namespace AntSim
             for (int z = z1 - 2; z <= z1; z++)
             for (int x = x1 - 2; x <= x1; x++)
                 if (g.ColumnFree(x, z)) soil->Carve(int3(x, y, z));
+            // Höhlung: unregelmäßige Wände und eine etwas weitere Mündung statt eines sauber gebohrten Lochs
+            if (hollow)
+                for (int dz = -2; dz <= 2; dz++)
+                for (int dx = -2; dx <= 2; dx++)
+                {
+                    const int x = x1 - 1 + dx, z = z1 - 1 + dz;
+                    if (dx * dx + dz * dz > 5 || !g.InBounds(int3(x, y, z)) || !g.ColumnFree(x, z)) continue;
+                    if ((math::hash(int3(x + (int)(seed & 1023u), y / 2, z)) & 7u) < (y >= top - 1 ? 5u : 2u)) soil->Carve(int3(x, y, z));
+                }
+        }
+        if (hollow)
+        {
+            // Junge Königinnen graben nach dem Regen in feuchter Erde: feuchte Wände halten, trockene Krümel rieselten gleich zu
+            const int3 a = math::max(math::min(lo, int3(cx, lo.y, cz)) - 4, int3(0, 1, 0)), b = math::min(math::max(hi, int3(cx, top, cz)) + 4, g.size - 1);
+            for (int z = a.z; z <= b.z; z++) for (int y = a.y; y <= b.y; y++) for (int x = a.x; x <= b.x; x++)
+            {
+                const int q = g.Index(x, y, z);
+                if (soil->Cells[q] != CellType::Soil) continue;
+                bool wall = false;
+                for (int f = 0; f < 27 && !wall; f++) wall = soil->IsAir(int3(x, y, z) + 2 * int3(f % 3 - 1, math::min(0, f / 3 % 3 - 1), f / 9 - 1)) && y < top;
+                if (wall) soil->Moisture[q] = math::max(soil->Moisture[q], 0.45f);
+            }
         }
         {
             const int x1 = math::clamp((int)center.x + 1, 2, g.size.x - 1), z1 = math::clamp((int)center.z + 1, 2, g.size.z - 1);
@@ -254,6 +280,17 @@ namespace AntSim
             int y = 0;
             while (y < g.size.y - 1 && !soil->IsAir(int3(x, y, z))) y++;
             int3 c = grows ? FloorCell(soil, rng) : int3(x, y, z);
+            // In die flache Höhlung passt keine ganze Kolonie: die Übrigen sitzen um den Eingang herum und fangen an zu graben
+            if (grows && i > 25 && i <= startActive && Chambers[0].y > (float)NestEntrance.y - 25.0f && FixedNest && s->habitat.startHollow > 0)
+            {
+                const float around = rng.NextFloat(0.0f, 2.0f * math::PI_F), far = rng.NextFloat(5.0f, 25.0f);
+                const int ox = math::clamp(NestEntrance.x + (int)(far * math::cos(around)), 2, g.size.x - 3), oz = math::clamp(NestEntrance.z + (int)(far * math::sin(around)), 2, g.size.z - 3);
+                int oy = 0;
+                while (oy < g.size.y - 1 && !soil->IsAir(int3(ox, oy, oz))) oy++;
+                bool open = g.ColumnFree(ox, oz);
+                for (int up = oy; up < math::min(oy + 6, g.size.y); up++) open = open && soil->IsAir(int3(ox, up, oz));
+                if (open) c = int3(ox, oy, oz);
+            }
             float ang = rng.NextFloat(0.0f, math::PI_F * 2.0f);
             bool active = i <= startActive;
             // Körpergröße: Die ersten Arbeiterinnen (Nanitics) zieht die Königin allein und ohne Futter von außen auf,
@@ -353,7 +390,7 @@ namespace AntSim
         {
             NestFieldJob j;
             j.habitat = World != nullptr && World->Habitat.On ? &World->Habitat : nullptr;
-            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand;
+            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f);
             j.tasksOn = (byte)(s->tasks.tasksOn ? 1 : 0);
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
@@ -410,7 +447,7 @@ namespace AntSim
 
         {
             AntDecideJob j;
-            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.doors = Doors();
+            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.doors = Doors(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f);
             // An einem Schacht-Ende haben nur wenige Platz. Stehen mehr an, graben sie auch an anderen Stellen, sonst bremst der Schacht große Gruppen.
             if (s->deepCrowd > 0.0f && TaskCount.IsCreated())
             {
@@ -470,7 +507,7 @@ namespace AntSim
 
         {
             AntApplyJob j;
-            j.grid = g; j.p = p; j.soil = soil->Edit();
+            j.grid = g; j.p = p; j.soil = soil->Edit(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); // viele Tiere brauchen auch oben Platz: ab 400 lockert sich die Regel, ab 800 gilt sie nicht
             if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture; j.ants = Ants; j.intents = intents; j.notes = notes.data();
             j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.pherBlock = PherBlocks; j.exitMark = ExitMark;
             j.stats = Stats; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;

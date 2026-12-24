@@ -404,7 +404,9 @@ namespace AntSim
         auto side = [&](float4 ch) { return grid.Zone(ch.x); };
         auto floorOf = [&](int k) { return (float)initialHeight[grid.Column(int3(chambers[k].xyz()))] - chambers[k].y + shapes[k].y; };
         // Die tiefste ausgebaute Kammer: von ihr aus geht der Schacht weiter (Kammern reihen sich an einem Schacht auf, Tschinkel 2004)
-        int last = 0;
+        int last = 0, built = 0;
+        for (int k = 0; k < chambers.Length(); k++) built += chambers[k].w > 0.0f && info[k].x >= 1.0f && info[k].y >= 0.6f * info[k].x;
+        stats[AntStat::Chambers] = math::max(1, built); // gezählt werden nur ausgebaute Kammern, nicht die eben erst begonnenen
         for (int k = 1; k < chambers.Length(); k++)
             if (chambers[k].w > 0.0f && info[k].x >= 1.0f && info[k].y >= 0.7f * info[k].x && floorOf(k) > floorOf(last)) last = k;
         for (int k = 0; k < chambers.Length(); k++)

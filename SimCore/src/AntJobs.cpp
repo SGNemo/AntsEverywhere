@@ -1036,7 +1036,7 @@ namespace AntSim
             float sl = dir.y - math::lerp(p.slope, p.deepSlope, deepen);
             prob *= math::exp(-sl * sl / p.slopeWidth);
             // Junges Nest: oben bleibt es bei einem Schacht, neue Gänge entstehen erst weiter unten
-            if ((float)maxDepth < 2.5f * p.chamberLow && initialHeight[grid.Column(n)] - n.y < p.chamberLow && distBrood[ci] > 12) prob *= p.shaftHold;
+            if ((float)maxDepth < 2.5f * p.chamberLow && initialHeight[grid.Column(n)] - n.y < math::min(p.chamberLow, (float)maxDepth - 10.0f) && distBrood[ci] > 12) prob *= p.shaftHold;
             // Schacht tief genug für jetzt: Am tiefsten Ende geht es kaum weiter, erst sind die Kammern dran
             if (p.shaftHold < 1.0f && deepen <= 0.0f && initialHeight[grid.Column(n)] - n.y >= maxDepth - 8) prob *= p.shaftHold;
             if (dy < 0 && n.y < p.bottomMargin) prob *= 0.05f; // nicht bis auf den Glasboden
@@ -1300,7 +1300,6 @@ namespace AntSim
         }
         chambers[free] = float4(center, 1.0f + exits + (glass ? ChamberUtil::GlassW(grid, center.x, center.z) : 0.0f));
         shapes[free] = shape;
-        stats[AntStat::Chambers] = stats[AntStat::Chambers] + 1;
         if (atTip) stats[AntStat::TipChambers] = stats[AntStat::TipChambers] + 1;
     }
 

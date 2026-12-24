@@ -13,7 +13,8 @@ namespace AntSim
         bool endless = true;            // Zucker, Eiweiß, Wasser und Läuse gehen nie aus
         // ---- Lage
         float nestX = 0.5f, nestZ = 0.5f; // Eingang der Gründungskammer: mitten im Terrarium (Nutzer 24.12.); nestZ 0 = direkt an der Frontscheibe wie früher (nestX 0,46)
-        int nestDepth = 34;             // Tiefe der Gründungskammer (Zellen)
+        int nestDepth = 34;             // Tiefe der Gründungskammer (Zellen), wenn startHollow 0 ist oder das Nest an der Scheibe liegt
+        int startHollow = 13;           // Neue Kolonie: nur eine flache, schräge Höhlung so tief (mm) unter der Oberfläche, wie eine junge Königin sie gräbt; den Schacht und alles Weitere graben die Ameisen selbst (Nutzer 24.12.). 0 = fertiger Schacht bis nestDepth
         float sugarX = 0.76f, sugarZ = 0.36f;
         float proteinX = 0.20f, proteinZ = 0.32f;
         float waterX = 0.86f, waterZ = 0.74f;
