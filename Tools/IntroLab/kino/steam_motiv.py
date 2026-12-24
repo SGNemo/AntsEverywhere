@@ -153,7 +153,7 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         w = fuehler * sd + r.normal(0, .05); hoeh = .62 + .38 * sd
         an = H + (ks * sd * .0165 + ka * .0245 + kf * .0165) * G
         kn = an + nrm(ks * sd * (.70 + .10 * w) + ka * ((.96 if sd < 0 else .66) + .05 * hoeh) + kf * .40) * .100 * G
-        sp = kn + (nrm(-ks * .86 + ka * .06 + kf * .42) if sd < 0 else nrm(ks * .80 - ka * .46 + kf * .20)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
+        sp = kn + (nrm(-ks * .84 + ka * .36 + kf * .36) if sd < 0 else nrm(ks * .80 - ka * .46 + kf * .20)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
         gel += [an, kn, sp]
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
@@ -212,7 +212,7 @@ def licht():
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
     for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), 6500, .90, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-1.6, -5, 1.0), 85, (1.4, .5), (1, .86, .70), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
+                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-3.6, -4.2, 2.6), float(os.environ.get("AE_STREIFEN", "110")), (3.4, 2.6), (1, .88, .74), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
         else:                                                 # enger Lichtkegel: der Hintergrund bleibt dunkel, dort steht der Schriftzug
