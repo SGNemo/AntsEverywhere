@@ -654,7 +654,7 @@ def reagenzglas():
     T = S["tube"]; Ax = Bv(T[3:6]).normalized(); sd = Vector((0, 0, 1)).cross(Ax).normalized()
     mund = np.array(T[:3]) + np.array(T[3:6]) * 14
     base = Matrix.Translation(Bv(T[:3]) + Vector((0, 0, .0))) @ Matrix((Ax, sd, Ax.cross(sd))).transposed().to_4x4()
-    m = Mat("glas"); m.b.inputs["Base Color"].default_value = (.975, .99, .98, 1); m.b.inputs["Transmission Weight"].default_value = 1; m.b.inputs["Roughness"].default_value = .0; m.b.inputs["IOR"].default_value = float(os.environ.get("GLASIOR", 1.2))
+    m = Mat("glas"); m.b.inputs["Base Color"].default_value = (.975, .99, .98, 1); m.b.inputs["Transmission Weight"].default_value = 1; m.b.inputs["Roughness"].default_value = .0; m.b.inputs["IOR"].default_value = 1.45
     # Schatten: Licht geht fast ungehindert durch (Cycles rechnet sonst schwarze Glasschatten)
     lp = m.n("ShaderNodeLightPath"); tp = m.n("ShaderNodeBsdfTransparent"); mx = m.n("ShaderNodeMixShader"); lw = m.n("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .25
     c = m.ramp(lw.outputs["Facing"], [(0, (.93, .95, .94)), (.7, (.75, .79, .77)), (1, (.25, .28, .27))]); m.l(c, tp.inputs[0])
@@ -666,7 +666,8 @@ def reagenzglas():
     # Totalreflexion im Glas gäbe schwarze Kanten: dort geht der Strahl gerade durch
     fg_, td, ed = m.n("ShaderNodeFresnel"), m.n("ShaderNodeBsdfTransparent"), m.n("ShaderNodeMixShader"); fg_.inputs["IOR"].default_value = rf.inputs["IOR"].default_value; td.inputs[0].default_value = (.93, .96, .945, 1)
     m.l(m.math("GREATER_THAN", fg_.outputs[0], .97), ed.inputs[0]); m.l(gm_.outputs[0], ed.inputs[1]); m.l(td.outputs[0], ed.inputs[2])
-    m.l(ed.outputs[0], mx.inputs[1]); m.l(tp.outputs[0], mx.inputs[2])
+    rx = m.n("ShaderNodeMixShader"); m.l(m.math("GREATER_THAN", so_.outputs[0], 13.66), rx.inputs[0]); m.l(ed.outputs[0], rx.inputs[1]); m.l(m.b.outputs[0], rx.inputs[2])          # der runde Rand bricht wie echtes Glas: dunkle und helle Linien
+    m.l(rx.outputs[0], mx.inputs[1]); m.l(tp.outputs[0], mx.inputs[2])
     # rundgeschmolzener Rand: sammelt Licht. Mit begrenzten Lichtwegen wäre er schwarz, darum heller Anteil
     se = m.n("ShaderNodeSeparateXYZ"); m.l(m.n("ShaderNodeTexCoord").outputs["Object"], se.inputs[0])
     am = m.math("MULTIPLY", m.math("SUBTRACT", se.outputs[0], 13.86), 9.0, clamp=True)
@@ -675,7 +676,7 @@ def reagenzglas():
     r1, r2, r3 = m.n("ShaderNodeMixShader"), m.n("ShaderNodeMixShader"), m.n("ShaderNodeMixShader")
     r1.inputs[0].default_value = .22; m.l(tz.outputs[0], r1.inputs[1]); m.l(dz_.outputs[0], r1.inputs[2])
     m.l(m.math("ADD", .06, m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 2), .55)), r2.inputs[0]); m.l(r1.outputs[0], r2.inputs[1]); m.l(gz.outputs[0], r2.inputs[2])
-    m.l(m.math("MULTIPLY", am, float(os.environ.get("RANDGLAS", .40))), r3.inputs[0]); m.l(mx.outputs[0], r3.inputs[1]); m.l(r2.outputs[0], r3.inputs[2]); m.l(r3.outputs[0], m.out.inputs[0])
+    m.l(m.math("MULTIPLY", am, float(os.environ.get("RANDGLAS", .06))), r3.inputs[0]); m.l(mx.outputs[0], r3.inputs[1]); m.l(r2.outputs[0], r3.inputs[2]); m.l(r3.outputs[0], m.out.inputs[0])
     Ra, Ri, L = .85, .80, 14.0
     ku = lambda R, x0, s: [(x0 + R - R * math.cos(a), R * math.sin(a)) for a in np.linspace(.001, math.pi / 2, 26)]
     aussen = ku(Ra, 0, 1) + [(x, Ra) for x in np.linspace(1, L - .34, 40)] + [(L - .31, Ra), (L - .29, Ra)]
@@ -721,7 +722,7 @@ def reagenzglas():
     for v_ in range(3):
         fo = natur.krume_form(9100 + v_, 5, 1.0 + .25 * v_); fo.data.materials.append(bpy.data.materials.get("erde1") or natur.krume_mat("erde1", 1.2)); streuen(fo, P_[w == v_], g_[w == v_], saat=9200 + v_)
     # heller Himmelsstreifen, nur in Spiegelungen: gibt dem Rohr seine durchgehenden Glanzkanten
-    lm = Mat("streif"); em = lm.n("ShaderNodeEmission"); em.inputs[0].default_value = (1, .97, .92, 1); lx = lm.n("ShaderNodeSeparateXYZ"); lo_ = lm.n("ShaderNodeTexCoord").outputs["Object"]; lm.l(lo_, lx.inputs[0]); lg = lm.math("POWER", lm.math("SUBTRACT", 1, lm.math("ABSOLUTE", lx.outputs[1]), clamp=True), 2.6); lm.l(lm.math("MULTIPLY", lm.math("MULTIPLY", lg, float(os.environ.get("STREIF", 15))), lm.math("ADD", .25, lm.math("MULTIPLY", lm.noise(lo_, .55, 3, .6), 1.5))), em.inputs[1]); lm.l(em.outputs[0], lm.out.inputs[0])
+    lm = Mat("streif"); em = lm.n("ShaderNodeEmission"); em.inputs[0].default_value = (1, .97, .92, 1); lx = lm.n("ShaderNodeSeparateXYZ"); lo_ = lm.n("ShaderNodeTexCoord").outputs["Object"]; lm.l(lo_, lx.inputs[0]); lg = lm.math("POWER", lm.math("SUBTRACT", 1, lm.math("ABSOLUTE", lx.outputs[1]), clamp=True), 2.6); lm.l(lm.math("MULTIPLY", lm.math("MULTIPLY", lg, float(os.environ.get("STREIF", 9))), lm.math("ADD", .25, lm.math("MULTIPLY", lm.noise(lo_, .55, 3, .6), 1.5))), em.inputs[1]); lm.l(em.outputs[0], lm.out.inputs[0])
     me = bpy.data.meshes.new("streif"); me.from_pydata([(-4, -1, 0), (22, -1, 0), (22, 1, 0), (-4, 1, 0)], [], [(0, 1, 2, 3)]); me.materials.append(lm.m)
     o = bpy.data.objects.new("streif", me); sc.collection.objects.link(o); o.matrix_world = base @ Matrix.Translation((0, -4.0, 9.0)) @ Matrix.Diagonal((1, 1.3, 1, 1))
     o.visible_camera = o.visible_diffuse = o.visible_shadow = o.visible_transmission = o.visible_volume_scatter = False
@@ -778,7 +779,7 @@ def tiere(koll):
     tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .2, 1: .25, 2: .8, 3: .45}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .85}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
     tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .040, 1: .050, 2: .02, 3: .032}.get(EINST, .022); tier.AUGE = (.5 if EINST < 4 else .25, .13, 1.40); tier.RANDGLANZ = {3: .03, 1: .08}.get(EINST, .15); tier.AUGENFARBE = (.0075, .0062, .0056)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
-    tier.RAND = (.45, (.070, .044, .026)) if EINST != 2 else (.55, (.085, .056, .034)); tier.KNIE = {1: -.20}.get(EINST, .16); tier.RAUH = {1: .07}.get(EINST, 0.0); tier.HAARHELL = {1: .62, 2: .22, 4: .40}.get(EINST, 1.0); tier.LEIBHAAR = {1: .85, 2: .45, 4: .6}.get(EINST, .75)
+    tier.RAND = (.45, (.070, .044, .026)) if EINST != 2 else (.55, (.085, .056, .034)); tier.KNIE = {1: -.20}.get(EINST, .16); tier.RAUH = {1: .07}.get(EINST, 0.0); tier.HAARHELL = {1: .36, 2: .22, 4: .40}.get(EINST, 1.0); tier.LEIBHAAR = {1: .85, 2: .45, 4: .6}.get(EINST, .75)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -859,7 +860,7 @@ def tiere(koll):
                     for z in np.arange(math.floor(zf[0]), math.ceil(zf[-1]) + 1):
                         u = float(np.clip(np.interp(z, zf, D[:, 4]) * 2, 0, 1))
                         if u != letzt or z == math.ceil(zf[-1]):
-                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ({1: .17, 2: .06}.get(EINST, .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46))] + [1]
+                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ({1: .17, 2: .095}.get(EINST, .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46))] + [1]
                             tr_.keyframe_insert("default_value", frame=z); kl_.keyframe_insert("default_value", frame=z)
                         letzt = u
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
@@ -943,7 +944,7 @@ def kamera():
     tier.schluessel(co, ZF, [("location", ort), ("rotation_quaternion", q)])
     cam.clip_start, cam.clip_end = .05, 8000
     cam.dof.use_dof = True
-    blur = {0: .16, 1: .25, 2: .30, 3: .33, 4: .27}[EINST] * .85
+    blur = {0: .085, 1: .25, 2: .30, 3: .33, 4: .27}[EINST] * .85
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
     cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
