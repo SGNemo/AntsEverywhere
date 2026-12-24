@@ -541,14 +541,28 @@ struct FFels
 		for (int i = 0; i < 4; i++) { s += a * lerp(0.5, N(p * f), saturate(1.0 - px * f * 1.5)); a *= 0.5; f *= 2.13; }
 		return s / 0.9375;
 	}
+	float4 G(float3 x)     // Rauschen mit Steigung (xyz) und Wert (w)
+	{
+		float3 i = floor(x), t = frac(x), u = t * t * (3.0 - 2.0 * t), d = 6.0 * t * (1.0 - t);
+		float a = H(i), b = H(i + float3(1, 0, 0)), c = H(i + float3(0, 1, 0)), e = H(i + float3(1, 1, 0));
+		float g = H(i + float3(0, 0, 1)), h = H(i + float3(1, 0, 1)), j = H(i + float3(0, 1, 1)), k = H(i + float3(1, 1, 1));
+		float4 z = float4(lerp(a, b, u.x), lerp(c, e, u.x), lerp(g, h, u.x), lerp(j, k, u.x));
+		float2 y = float2(lerp(z.x, z.y, u.y), lerp(z.z, z.w, u.y));
+		float dx = lerp(lerp(b - a, e - c, u.y), lerp(h - g, k - j, u.y), u.z), dy = lerp(z.y - z.x, z.w - z.z, u.z);
+		return float4(d.x * dx, d.y * dy, d.z * (y.y - y.x), lerp(y.x, y.y, u.z));
+	}
 } f;
 //PIXEL
 float px = kPixel;
-float nahe = 1.0 - smoothstep(0.004, 0.013, px);
+float nahe = 1.0 - smoothstep(0.006, 0.026, px);
 float3 n = normalize(lerp(Nah, normalize(N), 0.9 * nahe));
 float3 foto = Texture2DSampleLevel(Foto, FotoSampler, UV, 4.0).rgb;
 foto = lerp(Scharf, foto, 0.85 * nahe);
-foto = lerp(dot(foto, float3(0.30, 0.59, 0.11)).xxx, foto, 0.65);      // Kalkgrau statt Lehmbraun
+foto = lerp(dot(foto, float3(0.30, 0.59, 0.11)).xxx, foto, 0.45);      // grauer Kalk, darauf ockerfarbene Verwitterung
+foto.g = min(foto.g, 0.50 * (foto.r + foto.b) + 0.004);      // der Scan trägt grellgrüne Moosflecken
+float ocker = f.W(P * 0.9 + 23.0, px * 0.9), lauf = f.W(float3(P.xy * 3.1, P.z * 0.32) + 47.0, px * 3.1);
+foto *= lerp(float3(0.96, 1.0, 1.05), float3(1.14, 0.98, 0.76), smoothstep(0.42, 0.66, ocker));
+foto *= lerp(1.0, 0.62, smoothstep(0.52, 0.68, lauf) * saturate(1.0 - abs(N.z) * 1.3));   // dunkle Ablaufspuren an steilen Seiten
 float3 w = pow(abs(normalize(N)), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
 float3 q = P / 2.6 + float3(0.17, 0.53, 0.29), z = P / 0.8 + float3(0.31, 0.77, 0.13);
 float lodQ = max(log2(px * 2048.0 / 2.6) - 0.5, 0.0), lodZ = max(log2(px * 2048.0 / 0.8) - 0.5, 0.0);
@@ -562,18 +576,44 @@ float2 bZ = (FTQ(Relief, q.xy).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.xy).xy * 2
 #undef FTQ
 #undef FTZ
 float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + float3(bZ.x, -bZ.y, 0.0) * w.z;
-NormalWS = normalize(n + 0.8 * (g - n * dot(g, n)));
+// Das Foto zieht sich an den steilen Seiten der kleinen Höcker zu Haaren. Die feine Struktur ist darum hauptsächlich
+// räumlich gerechnet (wie das Korn im Stein selbst), Foto und Relief liegen nur schwach darüber.
+float4 rauh = float4(0, 0, 0, 0); float ra = 0.5, rf = 7.0;
+for (int ri = 0; ri < 5; ri++)
+{
+	float da = saturate(1.6 - px * rf * 2.2);
+	BRANCH if (da > 0.0) { float4 t = f.G(P * rf + 13.0 * float(ri)); t.w -= 0.5; rauh += t * ra * da; }
+	ra *= 0.66; rf *= 2.17;
+}
+g = 0.40 * g - 1.5 * rauh.xyz;
+NormalWS = normalize(n + (g - n * dot(g, n)));
 float fein = f.W(P * 26.0, px * 26.0);
 float korn = saturate(0.5 * klein);
-float3 c = foto * Ton * lerp(1.0, gross, 0.95) * lerp(1.0, klein, 0.8);
-float flechte = smoothstep(0.55, 0.63, f.W(P * 2.3 + 3.0, px * 2.3)) * smoothstep(0.38, 0.55, f.W(P * 15.0, px * 15.0));
-c = lerp(c, float3(0.27, 0.29, 0.21) * (0.6 + 0.8 * korn), flechte * saturate(0.55 * gross - 0.15) * Ecke.g);
+float3 c = foto * Ton * lerp(1.0, gross, 0.55) * lerp(1.0, klein, 0.30) * (1.0 + 0.85 * clamp(rauh.w, -0.6, 0.7));
+// Einzelne Mineralkörner von 0,1 bis 0,3 mm: hell oder schwarz
+float mk = f.N(P * 95.0 + 9.0) + 0.25 * f.N(P * 31.0), mz = f.N(P * 80.0 + 71.0) + 0.25 * f.N(P * 27.0 + 5.0), mn = saturate(1.4 - px * 130.0);
+c *= 1.0 + mn * (0.40 * smoothstep(0.86, 1.02, mk) - 0.38 * smoothstep(0.88, 1.04, mz));
+// Krustenflechten: Rosetten von 2 bis 9 mm mit scharfem, gelapptem Rand, grau, gelbgrün oder ocker
+float3 lq = P / 1.25 + 0.10 * (f.N(P * 7.0) - 0.5) + 0.05 * (f.N(P * 19.0) - 0.5) + 31.0, li = floor(lq);
+float flechte = 0.0, saum = 0.0, lt = 0.0;
+for (int lz = -1; lz <= 1; lz++) for (int ly = -1; ly <= 1; ly++) for (int lx = -1; lx <= 1; lx++)
+{
+	float3 lc = li + float3(lx, ly, lz);
+	float h1 = f.H(lc), h2 = f.H(lc + 17.0), h3 = f.H(lc + 43.0);
+	if (h1 < 0.90) continue;
+	float gr = 0.12 + 0.30 * h2 * h2, ld = length(lq - lc - 0.2 - 0.6 * float3(h2, h3, frac(h1 * 31.0))) / gr, lw = 0.03 + px / gr;
+	float da = smoothstep(1.0 + lw, 1.0 - lw, ld);
+	if (da > flechte) { flechte = da; saum = smoothstep(0.62, 0.95, ld); lt = h3; }
+}
+float3 lf = lt < 0.65 ? float3(0.235, 0.240, 0.205) : (lt < 0.85 ? float3(0.190, 0.185, 0.110) : float3(0.330, 0.200, 0.060));
+flechte *= smoothstep(0.35, 0.50, f.W(P * 13.0, px * 13.0) + 0.25 * saum) * Ecke.g * saturate(Ecke.r * 1.6);
+c = lerp(c, lf * (0.55 + 0.5 * saum + 0.5 * korn) * lerp(1.0, gross, 0.4), 0.88 * flechte);
 float moos = smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2) * saturate(N.z * 1.4 - 0.2);
-c = lerp(c, float3(0.030, 0.045, 0.012) * (0.5 + fein), moos * 0.65);
+c = lerp(c, float3(0.040, 0.043, 0.016) * (0.5 + fein), moos * 0.65);
 c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
 float tief = pow(0.2 + 0.8 * Ecke.r, 1.5);
 c *= lerp(float3(0.34, 0.29, 0.25), 1.08, tief);
-Rough = saturate(0.72 + 0.2 * fein + 0.1 * moos);
+Rough = saturate(0.60 + 0.30 * fein + 0.12 * moos + 0.12 * flechte - 0.10 * mn * smoothstep(0.86, 1.02, mk));
 AO = lerp(0.4, 1.0, Ecke.r);
 return c;
 """
