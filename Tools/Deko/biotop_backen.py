@@ -80,10 +80,10 @@ def felsen():
     F = {**b.load("rock_moss_set_01"), **b.load("rock_moss_set_02")}
     h = t.hoehenbild(os.path.join(b.SRC, "rock_08", "textures", "rock_08_disp_2k.jpg"))
     for i, (n, satz, k, mass, dreh, tief, n3, rel) in enumerate((
-            ("A", 1, 5, 6.4, 205, 0.20, 160000, 0.030), ("B", 1, 2, 4.2, 60, 0.28, 90000, 0.030), ("C", 2, 9, 2.9, 110, 0.32, 60000, 0.020),
-            ("D", 2, 12, 2.3, 20, 0.35, 50000, 0.020), ("E", 2, 7, 3.2, 160, 0.30, 60000, 0.020), ("F", 2, 8, 1.7, 30, 0.35, 40000, 0.018))):
+            ("A", 1, 5, 6.4, 205, 0.20, 160000, 0.030), ("B", 1, 2, 4.2, 60, 0.28, 100000, 0.030), ("C", 2, 9, 2.9, 110, 0.32, 60000, 0.020),
+            ("D", 2, 12, 2.3, 20, 0.35, 50000, 0.020), ("E", 2, 7, 3.2, 160, 0.30, 90000, 0.020), ("F", 2, 8, 1.7, 30, 0.35, 40000, 0.018))):
         me = groesse(F["rock_moss_set_%02d_rock%02d" % (satz, k)], mass, tief=tief, dreh=math.radians(dreh))
-        q = t.fels(me, h, 2.6, n3, rel, 1.7 + i, 0.8)
+        q = t.fels(me, h, 2.6, n3, rel, 1.7 + i, 0.8, korn=1.0)
         c = b.coords(q)
         sp = np.empty(len(c), np.float32)
         q.attributes["Spalt"].data.foreach_get("value", sp)

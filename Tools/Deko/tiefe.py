@@ -308,9 +308,9 @@ def hoehenbild(pfad):
     return (A - A.mean()) / A.std()
 
 
-def fels(me, hoehen, kachel, dreiecke, tief=0.03, seed=0.0, risse=1.0):
+def fels(me, hoehen, kachel, dreiecke, tief=0.03, seed=0.0, risse=1.0, korn=0.0):
     """Glatter Scan -> Stein mit Rissen, Stufen und Narben. tief = Maß des Reliefs in cm; nach außen höchstens 0,6 davon,
-    die Füße der Ameisen bleiben so auf der gerechneten Form. Attribut "Spalt": 0 in Rissen, 1 frei."""
+    die Füße der Ameisen bleiben so auf der gerechneten Form. korn = raue Verwitterung von 1 bis 7 mm Größe. Attribut "Spalt": 0 in Rissen, 1 frei."""
     if me.uv_layers:
         P, UV, F = _lesen(me)
     else:
@@ -339,6 +339,10 @@ def fels(me, hoehen, kachel, dreiecke, tief=0.03, seed=0.0, risse=1.0):
         s = w.z * 7.0 + 1.4 * noise.noise(w * 2.6)                               # schräge Schichten mit scharfer Kante
         stufe[i] = ((s - math.floor(s)) ** 5 - 0.17) * min(1.0, wo_ * 1.4)
     d = 0.42 * np.clip(h1, -2.5, 2) + 0.16 * np.clip(h2, -2.5, 2) - 0.7 * stufe * risse - 2.0 * riss * risse
+    if korn:
+        h3 = _dreiseitig(hoehen, q * 10.3 + 0.77 + seed, N)
+        d += korn * (0.45 * np.clip(h2, -2.5, 2) + 0.42 * np.clip(h3, -2.5, 2) - 0.25)
+        d = np.where(d > 0, 0.6 * np.tanh(d / 0.6), d)
     d = np.clip(d, -2.6, 0.6)
     P2 = P + N * (d * tief)[:, None]
     N2 = _normalen(P2, F)
