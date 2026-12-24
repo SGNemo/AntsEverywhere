@@ -84,6 +84,14 @@ namespace AntVis
         /// Liegende Larven und Kokons als Kugeln (Mitte, Radius), 4 je Stück; broodAt = Hüllkugel je Stück. Füße und Fühler
         /// naher Ameisen stehen darauf statt darin.
         std::vector<float4> broodBalls, broodAt;
+        /// Körper der Ameisen nahe der Kamera als je AntBalls Kugeln (Hinterleib, Brust, Kopf): Beine und Fühler anderer Tiere gehen daran vorbei
+        /// statt hindurch. antAt = Hüllkugel je Tier, antOf = Nummer, antGrid/antNext = Suchgitter
+        static constexpr int AntBalls = 6;
+        std::vector<float4> antBalls, antAt;
+        std::vector<unsigned> antOf;
+        std::vector<int> antGrid, antNext;
+        float antRange = 0.0f; // bis zu diesem Abstand von der Kamera weichen Glieder den Nachbarinnen aus: höchstens die 24 nächsten Tiere
+        std::vector<float> antDist;
         std::vector<int> broodOf; // Nummer des Brutstücks dazu
         /// Uhr der kleinen Eigenbewegungen (Atmen, Kiefer, Larven) in echten Sekunden, der Aufrufer zählt sie weiter. 0 = still
         float time = 0.0f, dt = 0.0f;

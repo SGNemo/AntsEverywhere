@@ -264,6 +264,7 @@ namespace AntVis
         broodBalls.clear();
         broodAt.clear();
         broodOf.clear();
+        antBalls.clear(); antAt.clear(); antOf.clear(); antNext.clear();
         antsNear = antsMid = antsFar = brood = carrying = corpses = things = 0;
     }
 
@@ -747,19 +748,76 @@ namespace AntVis
         return !around.empty();
     }
 
+    static constexpr float AP_AntRange = 3.5f;   // an Nachbarinnen vorbei nur ganz nah, das kostet am meisten (cm)
+    static constexpr float AP_LimbRange = 14.0f; // weiter weg sieht man nicht, ob ein Bein durch etwas hindurchgeht (cm)
+    static constexpr float AP_AntCell = 0.6f;    // Suchgitter der Ameisen-Körper (cm)
+    static int AP_AntSlot(int x, int y, int z) { return (int)(((uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)z * 83492791u) & 1023u); }
+
+    /// Körper einer Ameise als Kugeln merken (Maße der gezeichneten Formen, etwas knapper)
+    static void AP_KeepBody(PoseFrame& f, const AntSim::AntBody& b, unsigned id, bool queen)
+    {
+        const float s = b.scale > 0.0f ? b.scale : 1.0f;
+        const float3 axis = m::normalizesafe(b.thorax - b.gaster, float3(0, 0, 1));
+        const float wide = queen ? 0.068f * s : 0.046f * s * (1.0f + 0.3f * b.fill), half = (queen ? 0.075f : 0.042f) * s;
+        auto ball = [&](float3 p, float r) { f.antBalls.push_back(float4(p.x, p.y, p.z, r)); };
+        ball(b.gaster + axis * half, wide * 0.92f); ball(b.gaster, wide); ball(b.gaster - axis * half, wide * 0.82f);
+        ball(b.thorax + axis * (0.026f * s), (queen ? 0.034f : 0.023f) * s); ball(b.thorax - axis * (0.026f * s), (queen ? 0.032f : 0.020f) * s);
+        ball(b.head, (queen ? 0.038f : 0.034f) * s);
+        f.antAt.push_back(float4(b.thorax.x, b.thorax.y, b.thorax.z, m::distance(b.thorax, b.gaster) + half + wide));
+        f.antOf.push_back(id);
+        if (f.antGrid.size() != 1024) f.antGrid.assign(1024, -1);
+        const int slot = AP_AntSlot((int)std::floor(b.thorax.x / AP_AntCell), (int)std::floor(b.thorax.y / AP_AntCell), (int)std::floor(b.thorax.z / AP_AntCell));
+        f.antNext.push_back(f.antGrid[(size_t)slot]);
+        f.antGrid[(size_t)slot] = (int)f.antOf.size() - 1;
+    }
+
+    /// Kugeln der Nachbarinnen in Reichweite anhängen (nicht die eigenen)
+    static void AP_AntsAround(const PoseFrame& f, const AntSim::AntBody& b, unsigned id, std::vector<float4>& around)
+    {
+        if (f.antOf.empty()) return;
+        const float reach = 0.30f * m::max(b.scale, 0.5f);
+        const int x0 = (int)std::floor((b.thorax.x - 0.55f) / AP_AntCell), x1 = (int)std::floor((b.thorax.x + 0.55f) / AP_AntCell);
+        const int y0 = (int)std::floor((b.thorax.y - 0.55f) / AP_AntCell), y1 = (int)std::floor((b.thorax.y + 0.55f) / AP_AntCell);
+        const int z0 = (int)std::floor((b.thorax.z - 0.55f) / AP_AntCell), z1 = (int)std::floor((b.thorax.z + 0.55f) / AP_AntCell);
+        int seen[27], ns = 0;
+        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++)
+        {
+            const int slot = AP_AntSlot(x, y, z);
+            bool twice = false;
+            for (int q = 0; q < ns; q++) twice = twice || seen[q] == slot;
+            if (twice || ns >= 27) continue;
+            seen[ns++] = slot;
+            for (int i = f.antGrid[(size_t)slot]; i >= 0; i = f.antNext[(size_t)i])
+            {
+                const float4& c = f.antAt[(size_t)i];
+                const float R = reach + c.w;
+                if (f.antOf[(size_t)i] == id || m::lengthsq(float3(c.x, c.y, c.z) - b.thorax) > R * R) continue;
+                for (int k = 0; k < PoseFrame::AntBalls; k++)
+                {
+                    const float4& q = f.antBalls[(size_t)(i * PoseFrame::AntBalls + k)];
+                    const float near2 = (reach - 0.06f) + q.w;
+                    if (m::lengthsq(float3(q.x, q.y, q.z) - b.thorax) < near2 * near2) around.push_back(q);
+                }
+            }
+        }
+    }
+
     /// Bein oder Fühler (Kette aus n Punkten, p[0] sitzt am Körper fest) um die Brut herumführen: Jede Strecke wird an ihrer
     /// tiefsten Stelle aus jeder Kugel geschoben, dabei bleiben die Glieder ungefähr gleich lang. Beginnt jedes Bild bei der
     /// Haltung aus der Simulation, darum folgt das Glied ihr weich und merkt sich nichts.
-    static void AP_LimbOutOfBrood(const std::vector<float4>& around, float3* p, int n)
+    static void AP_LimbOutOfBrood(const std::vector<float4>& around, float3* p, int n, int passes = 6)
     {
         const float skin = 0.006f;
         static thread_local std::vector<float4> balls;
         float len[4] = { 0, 0, 0, 0 };
-        float3 middle(0, 0, 0);
-        for (int k = 0; k < n; k++) middle += p[k] * (1.0f / (float)n);
-        float extent = 0.0f; // Umkreis des Glieds
-        for (int k = 0; k < n; k++) extent = m::max(extent, m::lengthsq(p[k] - middle));
-        extent = std::sqrt(extent) + 0.05f;
+        float3 lo = p[0], hi = p[0]; // Hüllkasten des Glieds mit etwas Luft zum Ausweichen
+        for (int k = 1; k < n; k++)
+        {
+            lo = float3(m::min(lo.x, p[k].x), m::min(lo.y, p[k].y), m::min(lo.z, p[k].z));
+            hi = float3(m::max(hi.x, p[k].x), m::max(hi.y, p[k].y), m::max(hi.z, p[k].z));
+        }
+        const float3 air(0.05f, 0.05f, 0.05f);
+        lo = lo - air; hi = hi + air;
         for (int k = 0; k + 1 < n; k++) len[k] = m::distance(p[k], p[k + 1]);
         // nur Kugeln, die das Glied überhaupt erreichen kann (die meisten Beine berühren keine Brut)
         balls.clear();
@@ -768,7 +826,7 @@ namespace AntVis
         {
             const float3 c(b.x, b.y, b.z);
             const float need = b.w + skin;
-            if (b.w <= 0.0f || m::lengthsq(c - middle) > (extent + need) * (extent + need)) continue;
+            if (c.x < lo.x - need || c.x > hi.x + need || c.y < lo.y - need || c.y > hi.y + need || c.z < lo.z - need || c.z > hi.z + need || b.w <= 0.0f) continue;
             float close = 1e9f;
             for (int k = 0; k + 1 < n; k++)
             {
@@ -781,7 +839,7 @@ namespace AntVis
         }
         if (!touches) return;
         p[n - 1] = AP_OutOfBrood(balls, p[n - 1], skin); // der Fuß steht auf der Brut
-        for (int pass = 0; pass < 6; pass++)
+        for (int pass = 0; pass < passes; pass++)
         {
             float worst = 0.0f;
             for (const float4& b : balls)
@@ -841,12 +899,14 @@ namespace AntVis
 
     static void AP_AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps);
 
+    /// Kieferlänge (Größe 1, cm), wie die Steam-Ameise
+    static const float AP_JawLength = 0.0388f;
     /// Winkel des Kiefers nach außen (Bogenmaß) aus der Öffnung 0,25 (geschlossen, Spitzen kreuzen sich) … 1
     static float AP_JawAngle(float open) { return -0.36f + (open - 0.25f) * 1.3f; }
     /// Öffnung, bei der die Spitzen seitlich an einem Korn dieser Kantenlänge liegen
     static float AP_GrainJaw(float size, float s)
     {
-        const float x = (0.42f * size - 0.0215f * s) / (0.043f * s);
+        const float x = (0.42f * size - 0.0215f * s) / (AP_JawLength * s);
         return 0.25f + (m::clamp(std::asin(m::clamp(x, -0.3f, 0.7f)), -0.2f, 0.65f) + 0.36f) / 1.3f;
     }
 
@@ -1030,15 +1090,24 @@ namespace AntVis
             }
             const float3* j = a.joints; // Schlafhaltung (angelegte Fühler, AntBody::awake) kommt schon weich aus AntRig
             static thread_local std::vector<float4> balls;
-            const bool brood = a.dist < 14.0f && AP_BroodAround(f, b, balls); // von weitem sieht man es nicht
+            static thread_local std::vector<float4> others;
+            balls.clear(); others.clear();
+            if (a.dist < AP_LimbRange) { if (a.dist < f.antRange) AP_AntsAround(f, b, a.id, others); AP_BroodAround(f, b, balls); } // von weitem sieht man es nicht
+            const bool brood = !balls.empty() || !others.empty();
+            // erst an den Nachbarinnen vorbei, zuletzt aus der Brut: im Gedränge geht beides nicht immer, helle Brut fällt mehr auf
+            auto around = [&](float3* p, int n) { AP_LimbOutOfBrood(others, p, n, 2); AP_LimbOutOfBrood(balls, p, n); };
+            const float3 sideG = m::normalizesafe(m::cross(up, fwdG), side), upG = m::cross(fwdG, sideG);
             for (int k = 0; k < RigLayout::Legs; k++)
             {
-                float3 hip = j[k * 3], knee = j[k * 3 + 1], foot = j[k * 3 + 2];
+                // der Schenkel beginnt am Ende der gezeichneten Hüfte (HUEFTEN in Tools/IntroLab/kino/ameise.py), sonst schwebt er daneben
+                static const float3 coxa[3] = { float3(0.0172f, -0.0200f, 0.0400f), float3(0.0207f, -0.0190f, 0.0050f), float3(0.0197f, -0.0180f, -0.0240f) };
+                const float3 cx = coxa[RigLayout::Pair(k)];
+                float3 hip = b.thorax + (sideG * (cx.x * (float)RigLayout::Side(k)) + upG * cx.y + fwdG * cx.z) * s, knee = j[k * 3 + 1], foot = j[k * 3 + 2];
                 float3 ankle = AnkleOf(knee, foot, up); // Fuß liegt flacher am Boden als die Schiene
                 if (brood)
                 {
                     float3 p[4] = { hip, knee, ankle, foot };
-                    AP_LimbOutOfBrood(balls, p, 4);
+                    around(p, 4);
                     knee = p[1]; ankle = p[2]; foot = p[3];
                 }
                 AP_Rod(f, Part::Femur, hip, knee, 0.016f * s, up, data);
@@ -1052,7 +1121,7 @@ namespace AntVis
                 const float out = m::dot(j[ab] - b.head, side) < 0.0f ? -1.0f : 1.0f;
                 const float3 socket = b.head + (fwdT * 0.0172f + side * (out * 0.0174f) + up * 0.0215f) * s;
                 float3 p[3] = { socket, j[ab + 1], j[ab + 2] };
-                if (brood) AP_LimbOutOfBrood(balls, p, 3);
+                if (brood) around(p, 3);
                 AP_Rod(f, Part::Scape, p[0], p[1], 0.010f * s, up, data);
                 AP_Rod(f, Part::Funiculus, p[1], p[2], 0.011f * s, up, data);
             }
@@ -1077,9 +1146,11 @@ namespace AntVis
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 float3 root = b.head + fwdT * 0.0389f * s + side * ((float)sd * 0.0215f * s) - up * 0.0042f * s;
-                const float ma = AP_JawAngle(open); // geschlossen kreuzen sich die Spitzen vorne
+                // geschlossen kreuzen sich die Spitzen vorne: der linke Kiefer liegt etwas weiter außen und über dem rechten
+                const float zu = sd < 0 ? m::saturate(1.0f - (open - 0.25f) * 4.0f) : 0.0f, ma = AP_JawAngle(open) + 0.06f * zu;
+                root = root + up * (0.0022f * s * zu);
                 float3 dir = m::normalizesafe(fwdT * std::cos(ma) + side * ((float)sd * std::sin(ma)), fwdT);
-                AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(0.043f * s), data);
+                AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(AP_JawLength * s), data);
             }
             if (a.winged)
                 AddWings(f, b.thorax + up * (queen ? 0.041f : 0.034f) * s - fwdG * 0.005f * s, fwdG, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
@@ -1090,7 +1161,7 @@ namespace AntVis
         {
             // sitzt zwischen den Kieferspitzen, nicht davor, und stößt nicht an den Kopf
             const float half = 0.5f * a.grainSize;
-            const float reach = m::max(0.0389f * s + 0.043f * s * std::cos(AP_JawAngle(AP_GrainJaw(a.grainSize, s))) + 0.15f * half, 0.052f * s + 0.9f * half);
+            const float reach = m::max(0.0389f * s + AP_JawLength * s * std::cos(AP_JawAngle(AP_GrainJaw(a.grainSize, s))) + 0.15f * half, 0.052f * s + 0.9f * half);
             float3 gp = b.head + fwdT * reach - up * 0.006f * s;
             float h1 = AP_Hash01(a.id, 0x5A17), h2 = AP_Hash01(a.id, 0x5A18), h3 = AP_Hash01(a.id, 0x5A19);
             float3 rf = m::normalizesafe(float3(h1 - 0.5f, h2 - 0.5f, h3 - 0.5f), float3(0, 0, 1));
@@ -1430,6 +1501,24 @@ namespace AntVis
                 AP_BroodBalls(out, out.list[(int)shape][before], shape == Part::Larva);
                 out.broodOf.push_back(l.bi);
             }
+        }
+
+        // Körper aller Tiere nahe der Kamera, bevor das erste Bein gezeichnet wird
+        std::fill(out.antGrid.begin(), out.antGrid.end(), -1);
+        out.antDist.clear();
+        for (int i = 0; i < n; i++)
+        {
+            const AntSim::AntBody& b = bodies[i];
+            const float R = AP_AntRange + 1.0f;
+            if (ants[i].state == AntSim::AntState::Unborn || b.init == 0 || m::distancesq(b.thorax, cam) > R * R) continue;
+            AP_KeepBody(out, b, (unsigned)i, ants[i].state == AntSim::AntState::Queen);
+            out.antDist.push_back(m::distance(b.thorax, cam));
+        }
+        out.antRange = AP_AntRange;
+        if (out.antDist.size() > 24)
+        {
+            std::nth_element(out.antDist.begin(), out.antDist.begin() + 24, out.antDist.end());
+            out.antRange = m::min(out.antRange, out.antDist[24]);
         }
 
         for (int i = 0; i < n; i++)

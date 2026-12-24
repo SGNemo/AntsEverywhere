@@ -88,21 +88,29 @@ def vereinfachen(q, zahl):
     return w, nn, g, c[j].astype(np.float64)
 
 
-def furchen_fuellen(v, anteil=.94):
-    """Geißel: Glieder sitzen dicht aneinander. Tiefe Furchen sehen mit wenig Dreiecken wie eine Perlenkette aus, darum flacher machen."""
-    b = np.linspace(v[:, 2].min(), v[:, 2].max(), 221); m = (b[1:] + b[:-1]) / 2
-    k = np.clip(np.digitize(v[:, 2], b) - 1, 0, 219); da = np.unique(k)
-    mitte = np.stack([np.interp(m, m[da], [(v[k == i, a].min() + v[k == i, a].max()) / 2 for i in da]) for a in (0, 1)], 1)
-    glatt = np.stack([np.convolve(np.pad(mitte[:, a], 12, "edge"), np.ones(25) / 25, "valid") for a in (0, 1)], 1)
-    c = np.stack([np.interp(v[:, 2], m, glatt[:, a]) for a in (0, 1)], 1)
-    r = np.linalg.norm(v[:, :2] - c, axis=1)
-    voll = np.interp(m, m[da], [r[k == i].max() for i in da])
-    huelle = np.array([voll[max(0, i - 12):i + 13].max() for i in range(220)])   # breiteste Stelle der Nachbarschaft (gut ein halbes Glied)
-    huelle = np.convolve(np.pad(huelle, 5, "edge"), np.ones(11) / 11, "valid")
-    ziel = np.interp(v[:, 2], m, huelle) / np.maximum(np.interp(v[:, 2], m, voll), 1e-6)
-    innen = np.clip((v[:, 2] - .4) / .3, 0, 1) * np.clip((10.4 - v[:, 2]) / .3, 0, 1)      # Enden bleiben rund
-    v = v.copy(); v[:, :2] = c + (v[:, :2] - c) * (1 + (np.clip(ziel, 1, 2.5) - 1) * anteil * innen)[:, None]
-    return v
+def geissel(q, seiten=11, lang=11.0):
+    """Geißel: ein durchgehendes Rohr mit 11 Gliedern, die nur an schmalen Furchen eingeschnürt sind. Das Vereinfachen des Film-Netzes riss die
+    Glieder zu einzelnen Tonnen auseinander. Mittellinie aus dem Film, Dicke und Gliedlängen wie geissel() in nah.py."""
+    v = q["v"].astype(np.float64)
+    lg = np.array([1.55, 1.0, .95, .95, .97, 1.0, 1.02, 1.05, 1.08, 1.12, 1.85]); g = np.concatenate([[0], np.cumsum(lg)]) / lg.sum()
+    t, r, hell = [], [], []
+    for i in range(11):
+        r0 = .40 + .20 * (i / 10) ** .8
+        profil = [(0, .81), (.09, .93), (.45, 1.0), (.90, .95)] if i < 10 else [(0, .81), (.09, .93), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
+        for u, k in profil:
+            t.append(g[i] + (g[i + 1] - g[i]) * u); r.append(r0 * k * (.75 if i == 0 and u == 0 else 1)); hell.append(.62 if u == 0 else .50)
+    t, r = np.array(t), np.array(r); z = t * lang; n = len(z)
+    b = np.linspace(0, lang, 45); m = (b[1:] + b[:-1]) / 2; k = np.clip(np.digitize(v[:, 2], b) - 1, 0, 43); da = np.unique(k)
+    mi = np.stack([np.interp(z, m[da], [(v[k == i, a].min() + v[k == i, a].max()) / 2 for i in da]) for a in (0, 1)], 1)
+    mi = np.stack([np.polyval(np.polyfit(z, mi[:, a], 5), z) for a in (0, 1)], 1)
+    a = np.arange(seiten) * 2 * np.pi / seiten; kr = np.stack([np.cos(a), np.sin(a)], 1)
+    P = np.concatenate([(mi[:, None] + r[:, None, None] * kr).reshape(-1, 2), np.repeat(z, seiten)[:, None]], 1)
+    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3), seiten)
+    N = norm(np.concatenate([np.tile(kr, (n, 1)), -steig[:, None]], 1))
+    f = [q for i in range(n - 1) for j in range(seiten) for o, l in [(i * seiten, (j + 1) % seiten)]
+         for q in ((o + j, o + l, o + seiten + l), (o + j, o + seiten + l, o + seiten + j))]
+    C = np.zeros((len(P), 4)); C[:, 0], C[:, 3] = np.repeat(hell, seiten), 1
+    return P, N, np.array(f), C
 
 
 SAUM = .034                                         # Breite des hellen Plattenrands (Anteil der Länge)
@@ -225,11 +233,15 @@ def main(ordner):
         stab = "kiefer" if film == "Kiefer" else lang is not None
         if lang is not None:                        # nah.py legt die Helligkeit der Beine in Alpha, im Spiel heißt Alpha "ist Bein"
             q["c"] = q["c"].copy(); q["c"][:, 0] = np.clip((q["c"][:, 3] - .28) / .72, 0, 1); q["c"][:, 3] = 1
+            if film == "Schenkel":                  # der Ansatz an der Hüfte ist dunkel wie sie, nur das Knie ist hell
+                q["c"][:, 0] *= np.clip((q["v"][:, 2] - .5) / 2.0, .12, 1)
             if film == "Geissel":
-                q["v"] = furchen_fuellen(q["v"].astype(np.float64))
                 q["c"][:, 0] = q["c"][:, 0].mean() + (q["c"][:, 0] - q["c"][:, 0].mean()) * .25     # Glieder gehen auch farblich ineinander über
         elif film == "Kiefer":
             q["c"] = np.tile([.42, 0, 0, 1], (len(q["v"]), 1)) - np.clip(q["v"][:, 2:] - .55, 0, 1) * [.7, 0, 0, 0]   # rotbraun, Zähne dunkler
+            # feine Riefen kann das grobe Netz nicht zeigen, ihre Normalen sähen nur zerknittert aus: über die Nachbarschaft mitteln
+            fein = q["n"].astype(np.float64); _, nb = cKDTree(q["v"]).query(q["v"], k=60)
+            q["n"] = norm((fein[nb] * ((fein[nb] * fein[:, None]).sum(-1, keepdims=True) > .4)).sum(1))
         if film == "KopfA" and np.ptp(q["v"][q["c"][:, 1] > .5][:, 2]) < .025:   # altes, kleines Auge: füllt den Augenrand
             q["v"] = q["v"].copy()
             for sd in (-1, 1):
@@ -243,6 +255,8 @@ def main(ordner):
                 v, n, f, c = gitter(q, 13, 14) if stufe else gitter(q, 30, zahl // 100)
             elif stufe and lang:
                 v, n, f, c = stange(q, zahl // 10, 5, lang)
+            elif film == "Geissel":
+                v, n, f, c = geissel(q)
             else:
                 v, n, f, c = vereinfachen(q, zahl)
             # Film-Maske -> Spiel: Punktaugen (B) sind Augen, B gehört im Spiel den Haaren
