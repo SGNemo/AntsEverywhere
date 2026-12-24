@@ -776,6 +776,7 @@ def am_blatt(V, J, luft, G):
 
 
 def tiere(koll):
+    tier.FILM, tier.SCHLIEREN = True, .16
     tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .8, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .85}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
     tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .026, 1: .022, 2: .02, 3: .032}.get(EINST, .022); tier.AUGE = ({1: .9, 2: .9, 4: .25}.get(EINST, .5), .13, 1.45); tier.RANDGLANZ = {3: .03, 1: .08}.get(EINST, .15); tier.AUGENFARBE = (.0075, .0062, .0056)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen

@@ -128,8 +128,10 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
         if saat == 1 and k == 2:                                   # sonst steht dieses Bein genau hinter dem Korn und sieht aus wie dessen Stiel
             q[0] += (.060 if korn else .078) * G; q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
+        if saat == 1 and k == 5:                                   # vor den Klumpen statt dahinter, sonst schaut nur die Fußspitze heraus
+            q[1] -= .045 * G
         if G == 1 and np.hypot(*(q[:2] - o[:2])) < .5 and np.hypot(*o[:2]) < .1:      # Hauptdarstellerin steht mit den Krallen auf Kuppen, nicht dahinter
-            q = obenauf(q[0], q[1], .035) + [0, 0, .0025 if p < 2 else -.006]
+            q = obenauf(q[0], q[1], .035) + [0, 0, .0008 if p < 2 else -.006]
         fu.append(q)
     fu = np.array(fu)
     vorn, hint = fu[[0, 3]].mean(0), fu[[2, 5]].mean(0)
@@ -363,7 +365,7 @@ co.location = ort; ri = Vector(ziel) - co.location; co.rotation_euler = ri.to_tr
 cam.sensor_fit, cam.angle, cam.clip_start = "HORIZONTAL", math.radians(grad), .02
 cam.dof.use_dof = True; cam.dof.focus_distance = (Vector(KOPF) - co.location).dot(ri.normalized())
 # Schärfentiefe wie beim Makro: Öffnung in cm fest, unabhängig vom Bildausschnitt
-oeff = float(os.environ.get("AE_OEFFNUNG", ".019"))
+oeff = float(os.environ.get("AE_OEFFNUNG", ".0055"))
 cam.dof.aperture_fstop = (cam.lens / 1000) / (oeff)
 cam.dof.aperture_blades = 9
 
@@ -375,34 +377,35 @@ c.caustics_reflective = c.caustics_refractive = False
 sc.render.resolution_x, sc.render.resolution_y = BR, HO
 f = sc.render.image_settings; f.file_format, f.color_depth, f.color_mode, f.exr_codec = "OPEN_EXR", "16", "RGB", "DWAA"
 sc.render.filepath = ZIEL
-NUR_HINTER = "AE_NUR_HINTERGRUND" in os.environ      # Hauptbild liegt schon da, nur den weichen Hintergrund neu rechnen
-if not NUR_HINTER:
-    bpy.ops.render.render(write_still=True)
-# zweites Bild: nur die Hauptameise, durchsichtig, damit der Schriftzug hinter ihr stehen kann
-for o in sc.collection.objects:
-    if o.type in ("MESH", "CURVES") and o not in HELD:
-        o.hide_render = True
-sc.render.film_transparent = True; c.samples, c.use_denoising, c.max_bounces = 24, False, 0
-f.file_format, f.color_depth, f.color_mode = "PNG", "8", "RGBA"; sc.render.filepath = ZIEL[:-4] + "_held.png"
-if not NUR_HINTER:
-    bpy.ops.render.render(write_still=True)
-# Ameise und Erde mit kleiner Blende scharf, der Wald dahinter weich wie bei großer Blende: Hintergrund allein mit beiden Blenden rechnen, Unterschied hinter den Vordergrund legen
+# Wie gestapelte Makrofotos: die Ameise mit kleiner Blende (Kopf und Fühler ganz scharf), Erde und Wald mit großer Blende, dann übereinander
 import cv2
+import OpenEXR
+
 import entwickeln
 
 
-def weg(vorn):
-    for o in sc.collection.objects:
-        if o.type in ("MESH", "CURVES", "EMPTY"):
-            o.hide_render = (o.name.split(".")[0] == "gruen") == vorn
+def blende(b):
+    cam.dof.aperture_fstop = (cam.lens / 1000) / b
 
 
-T = ZIEL[:-4]
-c.adaptive_threshold = .03; weg(True); c.samples = 48; sc.render.filepath = T + "_vorn.png"; bpy.ops.render.render(write_still=True)
-weg(False); sc.render.film_transparent = False; c.samples, c.use_denoising, c.max_bounces = 28, True, 4
-f.file_format, f.color_depth, f.color_mode, f.exr_codec = "OPEN_EXR", "16", "RGB", "DWAA"
-for n, b in (("_eng", oeff), ("_weit", float(os.environ.get("AE_OEFFNUNG_HINTEN", ".034")))):
-    cam.dof.aperture_fstop = (cam.lens / 1000) / b; sc.render.filepath = T + n + ".exr"; bpy.ops.render.render(write_still=True)
-al = cv2.imread(T + "_vorn.png", cv2.IMREAD_UNCHANGED)[..., 3:].astype(np.float32) / 255
-L = np.maximum(entwickeln.lesen(ZIEL) + (1 - al) * (entwickeln.lesen(T + "_weit.exr") - entwickeln.lesen(T + "_eng.exr")), 0)
-cv2.imwrite(ZIEL[:-4] + ".jpg", entwickeln.bild(L, 1, .90, .35, .5)[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 97])
+T = ZIEL[:-4]; REST = [o for o in sc.collection.objects if o.type in ("MESH", "CURVES", "EMPTY") and o not in HELD]
+WOLKEN = [o for o in REST if o.name.split(".")[0] == "gruen"]
+# 1. Ameise allein mit Deckkraft; Erde deckt sie vorn ab, bleibt aber für Licht und Spiegelung da
+for o in REST:
+    o.is_holdout = o not in WOLKEN; o.visible_camera = o not in WOLKEN
+sc.render.film_transparent = True; f.color_mode = "RGBA"; blende(oeff); sc.render.filepath = T + "_tier.exr"
+bpy.ops.render.render(write_still=True)
+# 2. alles andere; die Ameise wirft weiter Schatten, ist aber für die Kamera unsichtbar
+for o in REST:
+    o.is_holdout = False; o.visible_camera = True
+for o in HELD:
+    o.visible_camera = False
+sc.render.film_transparent = False; f.color_mode = "RGB"; blende(float(os.environ.get("AE_OEFFNUNG_HINTEN", ".030"))); sc.render.filepath = T + "_weit.exr"
+c.samples, c.adaptive_threshold = max(24, PROBEN // 2), .02
+bpy.ops.render.render(write_still=True)
+with OpenEXR.File(T + "_tier.exr") as d:
+    k = d.channels(); V = (k["RGBA"].pixels if "RGBA" in k else np.stack([k[x].pixels for x in "RGBA"], -1)).astype(np.float32)
+al = np.clip(V[..., 3:], 0, 1)
+L = np.maximum(V[..., :3] + (1 - al) * entwickeln.lesen(T + "_weit.exr"), 0)
+cv2.imwrite(T + "_held.png", (np.concatenate([np.clip(V[..., 2::-1], 0, 1), al], -1) * 255 + .5).astype(np.uint8))       # Deckkraft für den Schriftzug hinter der Ameise
+cv2.imwrite(T + ".jpg", entwickeln.bild(L, 1, .90, .35, .5)[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 97])

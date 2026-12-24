@@ -121,6 +121,7 @@ def panzer(name="panzer", dunkel=(.0135, .0068, .0036), hell=(.044, .0245, .0125
     return m.m
 
 
+FILM, SCHLIEREN = False, .42                           # Werte für den Film (Ameise klein im Bild) statt für die Steam-Nahaufnahme; Stärke der Glanzstreifen auf dem Panzer
 RAND = (.42, (.060, .030, .014))                      # helle Hinterränder der Hinterleibsringe: Deckung, Farbe (der Film setzt sie kräftiger, dort ist sie klein im Bild)
 
 
@@ -133,16 +134,21 @@ def chitin(name="chitin", glied=False, skala=1.0):
     k = m.ramp(gross, [(.30, (.0022, .0015, .0013)), (.55, (.0036, .0022, .0017)), (.78, (.0080, .0040, .0026))])
     if not glied:                                    # am Rumpf heißt Alpha nur "Hüfte, Taster": nicht so hell wie ein Gelenk
         BEIN = m.math("MULTIPLY", BEIN, .55)
-    b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0070, .0040, .0026)), (.75, (.0170, .0085, .0040)), (1.0, (.0380, .0180, .0074))])
-    b = m.mix(m.math("MULTIPLY", fein, .25), b, (.010, .006, .004))
+    b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0070, .0040, .0026) if FILM else (.0095, .0052, .0031)), (.75, (.0170, .0085, .0040) if FILM else (.0240, .0115, .0050)), (1.0, (.0380, .0180, .0074))])
+    b = m.mix(m.math("MULTIPLY", fein, .25 if FILM else .55), b, (.010, .006, .004))
     col = m.mix(m.math("MULTIPLY", BEIN, 8, clamp=True), k, b)
-    col = m.mix(m.math("MULTIPLY", R, RAND[0]), col, RAND[1]); col = m.mix(G, col, AUGENFARBE); col = m.mix(B, col, (.024, .0125, .0065))
+    col = m.mix(m.math("MULTIPLY", R, RAND[0]), col, RAND[1]); col = m.mix(G, col, AUGENFARBE); col = m.mix(B, col, (.024, .0125, .0065) if FILM else (.07, .036, .016))
     m.l(col, m.b.inputs["Base Color"])
     # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
-    ra = m.math("ADD", .09 + RAUH, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), .05 if glied else .08)))
+    ra = m.math("ADD", .09 + RAUH, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), (.05 if FILM else .34) if glied else .08)))
+    # Schlieren wie auf echtem Panzer: langgezogene, leicht verwirbelte Streifen, mal blanker, mal matter
+    if not glied and SCHLIEREN:
+        ms = m.n("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (1, 1, .16); ms.inputs["Rotation"].default_value = (.15, .22, 0); m.l(tc, ms.inputs[0])
+        ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, .16)), .05)
-    m.l(m.mix(G, ra, (.10, .10, .10)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel; m.b.inputs["IOR"].default_value = 1.56
-    m.l(m.mix(G, (.30, .30, .30), (0, 0, 0)), m.b.inputs["Specular IOR Level"])
+    ar, asp = (.10, 0) if FILM else (.33, .22)
+    m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
+    m.l(m.mix(G, (.30, .30, .30), (asp, asp, asp)), m.b.inputs["Specular IOR Level"])
     m.l(m.math("MULTIPLY", G, AUGE[0]), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = AUGE[1]; m.b.inputs["Coat IOR"].default_value = AUGE[2]      # Auge: schwarz, nur kleine scharfe Glanzpunkte
     m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .05), m.b.inputs["Subsurface Weight"])
     m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
@@ -150,7 +156,7 @@ def chitin(name="chitin", glied=False, skala=1.0):
     vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 1250 * skala
     netz_ = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 6), 1)
     h = m.math("ADD", m.math("MULTIPLY", netz_, .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = .00018 if glied else .00011
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = (.00018, .00011)[not glied] if FILM else (.0011, .000075)[not glied]
     m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
@@ -180,8 +186,8 @@ def haar_mat(name="haar", col=(.17, .128, .085)):
 
 
 TOENUNG = (.90, .855, .78)                          # Durchlass der Flügelhaut: rauchig bernsteinfarben, der Film stellt sie je Szene
-AUGENFARBE = (.0009, .0008, .0010)
-AUGE = (.36, .14, 1.22)                             # Glanz auf dem Auge: Stärke, Rauheit, Brechung
+AUGENFARBE = (.0085, .0088, .0105)
+AUGE = (.38, .16, 1.28)                             # Glanz auf dem Auge: Stärke, Rauheit, Brechung
 REGLER = []                                       # (Nodes, Trübung, Durchlass) je Flügelhaut: der Film macht den schlagenden Flügel dichter als den ruhenden
 ADER = .94                                         # Deckung der Adern; im Schlag weniger, sonst stehen sie als Borsten am Gelenk
 HAUTRAU = .07

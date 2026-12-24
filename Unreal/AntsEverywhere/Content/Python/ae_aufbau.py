@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 66  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 67  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -733,7 +733,7 @@ def wood_material(tex):
     return finish(m)
 
 
-ROOM_BRIGHTNESS = 0.12  # Zimmer gedimmt: abends, nur die Lampe strahlt das Terrarium an
+ROOM_BRIGHTNESS = 0.2  # Zimmer am sonnigen Nachmittag: heller, aber dunkler als das Terrarium
 
 
 def backdrop_material(cube):
@@ -752,11 +752,16 @@ def backdrop_material(cube):
     except Exception:  # noqa: BLE001
         pass
     MEL.connect_material_expressions(neg, "", ts, "UVs")
-    # Zimmer gedimmt: abends, nur die Lampe strahlt das Terrarium an
+    # Zimmer gedimmt und etwas wärmer: das graue Foto ließ das ganze Bild kalt wirken
     dim = expr(m, unreal.MaterialExpressionMultiply, -250, 0)
     MEL.connect_material_expressions(ts, "RGB", dim, "A")
     MEL.connect_material_expressions(scalar_param(m, "Brightness", ROOM_BRIGHTNESS, -450, 250), "", dim, "B")
-    MEL.connect_material_property(dim, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    warm = expr(m, unreal.MaterialExpressionConstant3Vector, -250, 250)
+    warm.set_editor_property("constant", unreal.LinearColor(1.10, 1.0, 0.86, 1.0))
+    ton = expr(m, unreal.MaterialExpressionMultiply, -100, 0)
+    MEL.connect_material_expressions(dim, "", ton, "A")
+    MEL.connect_material_expressions(warm, "", ton, "B")
+    MEL.connect_material_property(ton, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return finish(m)
 
 
@@ -918,7 +923,8 @@ def build():
     if hdri is not None:
         setp(sc, "source_type", unreal.SkyLightSourceType.SLS_SPECIFIED_CUBEMAP)
         setp(sc, "cubemap", hdri)
-    setp(sc, "intensity", 0.2)  # Zimmer nur schwach, Hauptlicht ist die Lampe
+    setp(sc, "intensity", 0.3)  # Zimmer schwach: Schatten bleiben zart gefüllt
+    setp(sc, "light_color", unreal.Color(255, 244, 228, 255))
     try:
         sc.recapture_sky()
     except Exception:  # noqa: BLE001
@@ -926,13 +932,14 @@ def build():
     if hdri is None:
         spawn(unreal.SkyAtmosphere, V(0, 0, 0), None, "Himmel")
 
-    # Zwei Lichtfarben: warme Lampe von links, kühles Fenster streift von rechts vorn über Erde und Tiere. Vorher kamen
-    # beide von links, aus der Nähe war alles orange-braun. Nacht und Rotlicht gleichen die Stärke aus (AntHabitatComponent).
-    sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.57, -0.74, -0.35)), "Licht_Fenster")
+    # Warme Nachmittagssonne von rechts vorn, 41 Grad hoch, wie draußen: klare Schatten auf Erde und Moos, von der anderen
+    # Seite füllt die Lampe. Das kühle Fenster davor (VERSION 56 bis 66) wirkte kalt.
+    # Nacht und Rotlicht gleichen die Stärke aus (AntHabitatComponent).
+    sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.45, -0.60, -0.66)), "Licht_Fenster")
     lc = sun.light_component
-    setp(lc, "intensity", 1.7)  # rund ein Viertel der Lampe
-    setp(lc, "light_source_angle", 8.0)  # Fensterfläche statt Sonnenscheibe: weiche Schatten
-    setp(lc, "light_color", unreal.Color(214, 235, 255, 255))
+    setp(lc, "intensity", 4.8)
+    setp(lc, "light_source_angle", 2.5)  # etwas weicher als die echte Sonne (0,5 Grad)
+    setp(lc, "light_color", unreal.Color(255, 226, 190, 255))
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
         setp(lc, "atmosphere_sun_light", hdri is None)
@@ -947,13 +954,13 @@ def build():
     pc = lamp.light_component
     setp(pc, "intensity_units", unreal.LightUnits.CANDELAS)
     dist_m = math.dist((lamp_pos.x, lamp_pos.y, lamp_pos.z), (lamp_target.x, lamp_target.y, lamp_target.z)) / 100.0
-    setp(pc, "intensity", 6.5 * dist_m * dist_m)  # ~6,5 lx auf der Scheibe: die Lampe ist das Hauptlicht
+    setp(pc, "intensity", 5.2 * dist_m * dist_m)  # ~5,2 lx auf der Scheibe: mit der Sonne so hell wie vorher
     setp(pc, "outer_cone_angle", 38.0)
     setp(pc, "inner_cone_angle", 20.0)
     setp(pc, "source_radius", 3.5)  # Schreibtischlampe mit 7 cm Öffnung
     setp(pc, "soft_source_radius", 3.0)
     setp(pc, "attenuation_radius", 300.0)
-    setp(pc, "temperature", 5600.0)
+    setp(pc, "temperature", 4900.0)
     setp(pc, "use_temperature", True)
     setp(pc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
@@ -970,13 +977,13 @@ def build():
     bc = back.light_component
     setp(bc, "intensity_units", unreal.LightUnits.CANDELAS)
     back_m = math.dist((back_pos.x, back_pos.y, back_pos.z), (back_target.x, back_target.y, back_target.z)) / 100.0
-    setp(bc, "intensity", 2.2 * back_m * back_m)  # ~2,2 lx: knapp ein Drittel der Hauptlampe
+    setp(bc, "intensity", 2.2 * back_m * back_m)  # ~2,2 lx: weniger als die Hälfte der Hauptlampe
     setp(bc, "outer_cone_angle", 40.0)
     setp(bc, "inner_cone_angle", 22.0)
     setp(bc, "source_radius", 8.0)  # große, weiche Fläche
     setp(bc, "soft_source_radius", 6.0)
     setp(bc, "attenuation_radius", 300.0)
-    setp(bc, "temperature", 5200.0)
+    setp(bc, "temperature", 4900.0)
     setp(bc, "use_temperature", True)
     setp(bc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
@@ -1024,12 +1031,12 @@ def build():
         ("auto_exposure_bias", 0.26),
         ("bloom_intensity", 0.3),
         ("vignette_intensity", 0.35),
-        # Wie eine Kamera: Hauch von Korn und Farbsaum, etwas mehr Kontrast, Schatten kühl, Lichter warm.
+        # Wie eine Kamera: Hauch von Korn und Farbsaum, etwas mehr Kontrast, Lichter warm, Schatten neutral.
         # Der Film im Spielstart erbt diese Werte.
         ("film_grain_intensity", 0.12),
         ("scene_fringe_intensity", 0.15),
         ("color_contrast", unreal.Vector4(1.0, 1.0, 1.0, 1.05)),
-        ("color_gain_shadows", unreal.Vector4(0.98, 1.0, 1.03, 1.0)),
+        ("color_gain_shadows", unreal.Vector4(1.0, 1.0, 1.0, 1.0)),
         ("color_gain_highlights", unreal.Vector4(1.02, 1.0, 0.97, 1.0)),
     ]
     for prop, val in pairs:

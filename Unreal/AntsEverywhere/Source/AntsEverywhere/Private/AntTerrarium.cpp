@@ -547,7 +547,7 @@ void AAntTerrarium::ShowGlass(bool bOn)
 void AAntTerrarium::SetRoomLight(float Brightness)
 {
 	RoomLight = Brightness;
-	for (UPrimitiveComponent* C : GlassPanes) if (C) C->SetCustomPrimitiveDataFloat(0, RoomLight * Mirror);
+	for (UPrimitiveComponent* C : GlassPanes) if (C) C->SetCustomPrimitiveDataFloat(0, RoomLight * Mirror * 0.6f); // 0,6: das Zimmer ist seit VERSION 67 heller, die Scheiben sollen nicht mehr blenden
 }
 
 void AAntTerrarium::BuildStaticParts()

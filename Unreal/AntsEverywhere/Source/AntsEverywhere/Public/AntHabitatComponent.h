@@ -33,11 +33,11 @@ public:
 	/// Tag/Nacht: Lampe (SpotLight) folgt der Tageszeit der Simulation (AntSystem::DayPhase).
 	UPROPERTY(EditAnywhere, Category = "Umgebung") bool bDayNight = true;
 	/// Nachts bleibt so viel vom Fenster- und Zimmerlicht (0..1), damit man noch etwas sieht.
-	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightLevel = 0.12f;
-	/** Mondlicht durchs Fenster: Fensterlicht nachts als Vielfaches des Tagwerts (1,7 lx), zusammen rund 5,6 lx. Gemessen: 3 lx ergaben 31 von 255 auf der Erde, Ziel ist etwa 45. */
-	UPROPERTY(EditAnywhere, Category = "Umgebung") float MoonLevel = 3.3f;
+	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightLevel = 0.08f;
+	/** Mondlicht durchs Fenster: Fensterlicht nachts als Vielfaches des Tagwerts (4,8 lx), zusammen rund 6 lx. Gemessen: 3 lx ergaben 31 von 255 auf der Erde, Ziel ist etwa 45. */
+	UPROPERTY(EditAnywhere, Category = "Umgebung") float MoonLevel = 1.25f;
 	/** Zimmer-Foto nachts als Anteil des Tagwerts. */
-	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightRoom = 0.3f;
+	UPROPERTY(EditAnywhere, Category = "Umgebung") float NightRoom = 0.18f;
 	/// Lampe geht über so viel der Tageslänge (0..0,1) weich an und aus.
 	UPROPERTY(EditAnywhere, Category = "Umgebung") float DawnShare = 0.015f;
 	/// Uhrzeit (h), zu der die Lampe angeht (Tagesphase 0). Nur für die Anzeige.
