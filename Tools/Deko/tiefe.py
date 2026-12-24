@@ -431,11 +431,13 @@ def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False, holz=0):
     hoch = float(P[:, 2].max())
     z = np.clip(P[:, 2] / hoch, 0, 1)
     flattern = z ** 2 if gras else np.clip(np.hypot(P[:, 0], P[:, 1]) / (0.35 * hoch), 0, 1) ** 1.3
-    N = _normalen(P, F)
+    glatt = N = _normalen(P, F)
     N = np.where(N[:, 2:] < 0, -N, N)          # beide Seiten sichtbar: Licht von oben zählt
     licht = _himmel(P, N, F, 10, 0.5 * hoch, 0.004)
     out = _mesh("pflanze", P, F, UV, np.c_[0.15 + 0.85 * licht, flattern, z ** 1.5 * min(1.0, hoch / 8.0) * steif])
     for _ in range(int(stoff.max()) + 1):        # ohne Plätze setzt Blender den Stoff auf 0 zurück
         out.materials.append(None)
     out.polygons.foreach_set("material_index", stoff)
+    if holz:        # sonst harte Kante an der Naht der Rinde
+        out.normals_split_custom_set_from_vertices(glatt.tolist())
     return out

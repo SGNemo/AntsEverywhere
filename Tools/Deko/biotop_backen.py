@@ -49,6 +49,9 @@ def schreiben(name, me, textur, textur2=None):
     bpy.ops.export_scene.gltf(filepath=os.path.join(b.OUT, name + ".glb"), export_format="GLB", use_selection=True,
                               export_materials="EXPORT" if textur2 else "PLACEHOLDER", export_vertex_color="ACTIVE", export_tangents=False, export_animations=False)
     bpy.data.objects.remove(o)
+    alt = bpy.data.meshes.get("V_" + name)     # Teillauf: sonst hieße die neue Form "V_….001" und bild.py zeigte die alte
+    if alt and alt != me:
+        bpy.data.meshes.remove(alt)
     me.name, me.use_fake_user = "V_" + name, True
     lo, hi = b.bounds(me)
     rd = lambda v: [round(float(v[1]), 3), round(float(v[0]), 3), round(float(v[2]), 3)]
