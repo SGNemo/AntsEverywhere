@@ -11,6 +11,10 @@ ASSETS = ["moss_01", "namaqualand_stones_01", "namaqualand_rocks_01", "stone_01"
 # Kachelbare Fotos: Stein (hell, grau) und Erde für die Krümel; dreiseitig projiziert, darum ohne Nähte
 # Wiese des Hochzeitsflug-Intros (wiese.py)
 WIESE = ["grass_medium_01", "dandelion_01", "weed_plant_02"]
+# Biotop (biotop_backen.py): Felsen, Bäumchen, Gras, Kräuter
+BIOTOP = ["rock_moss_set_01", "rock_moss_set_02", "pine_sapling_small", "fir_sapling", "grass_medium_01", "grass_medium_02",
+          "celandine_01", "dandelion_01"]
+HOEHE = "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_08/rock_08_disp_2k.jpg"   # Relief der Felsen
 HIMMEL = "meadow_2"   # Rundum-Foto einer Sommerwiese mit Sonne (HDR)
 KACHELN = ["rock_boulder_dry", "rock_08", "brown_mud_03"]
 ERDE = "farm_soil"    # Krümel des Bodens in 4k (erde_backen.py)
@@ -55,10 +59,12 @@ def kachel(a, res="2k"):
 
 if __name__ == "__main__":
     with ThreadPoolExecutor(6) as ex:
-        for name in ex.map(asset, ASSETS + WIESE):
+        for name in ex.map(asset, sorted(set(ASSETS + WIESE + BIOTOP))):
             print("ok", name)
         for name in ex.map(kachel, KACHELN):
             print("ok", name)
+    with open(os.path.join(HERE, "quellen", "rock_08", "textures", "rock_08_disp_2k.jpg"), "wb") as f:
+        f.write(get(HOEHE))
     print("ok", kachel(ERDE, "4k"))
     e = json.loads(get("https://api.polyhaven.com/files/" + HIMMEL))["hdri"]["2k"]["hdr"]
     with open(os.path.join(HERE, "quellen", HIMMEL + ".hdr"), "wb") as f:

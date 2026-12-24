@@ -1186,7 +1186,11 @@ def main():
     save("SM_Marker", me, "")
 
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, "out", "teile.blend"))
-    with open(os.path.join(OUT, "deko.json"), "w", encoding="utf-8") as f:
+    alt = os.path.join(OUT, "deko.json")
+    if os.path.exists(alt):                  # Formen aus biotop_backen.py stehen in derselben Liste
+        with open(alt, encoding="utf-8") as f:
+            manifest.update({k: v for k, v in json.load(f).items() if v.get("quelle") == "biotop"})
+    with open(alt, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=1, sort_keys=True)
     with open(INC, "w", encoding="utf-8") as f:
         f.write("// Erzeugt von Tools/Deko/backen.py – nicht von Hand ändern.\n"

@@ -6,7 +6,8 @@ struct UActorComponent : UObject { using UObject::UObject; UActorComponent() {} 
 struct USceneComponent : UActorComponent { using UActorComponent::UActorComponent; USceneComponent() {}  };
 struct UCameraComponent : USceneComponent { using USceneComponent::USceneComponent; UCameraComponent() {}  };
 struct UPrimitiveComponent : USceneComponent { using USceneComponent::USceneComponent; UPrimitiveComponent() {}  };
-struct UStaticMeshComponent : UPrimitiveComponent { using UPrimitiveComponent::UPrimitiveComponent; UStaticMeshComponent() {}  };
+struct UMeshComponent : UPrimitiveComponent { using UPrimitiveComponent::UPrimitiveComponent; UMeshComponent() {} int GetNumMaterials() const { return 1; }  };
+struct UStaticMeshComponent : UMeshComponent { using UMeshComponent::UMeshComponent; UStaticMeshComponent() {}  };
 struct UInstancedStaticMeshComponent : UStaticMeshComponent { using UStaticMeshComponent::UStaticMeshComponent; UInstancedStaticMeshComponent() {}  };
 struct UMaterialInterface : UObject { using UObject::UObject; UMaterialInterface() {}  };
 struct UMaterialInstanceDynamic : UMaterialInterface { using UMaterialInterface::UMaterialInterface; UMaterialInstanceDynamic() {}  };

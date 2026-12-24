@@ -4,6 +4,7 @@
 #include "Deko/DekoLayout.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/MeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -21,6 +22,9 @@ const TCHAR* const UAntDekoComponent::MeshFolder = TEXT("/Game/AntsEverywhere/De
 
 static TAutoConsoleVariable<int32> CVarAntTeppich(TEXT("ant.teppich"), 1,
 	TEXT("Loser Kruemelboden aus echten Formen: 1 = an, 0 = aus (zum Messen der Bildrate)"));
+
+static TAutoConsoleVariable<float> CVarAntWind(TEXT("ant.wind"), 1.f,
+	TEXT("Luftzug fuer Pflanzen und Moos: 0 = aus, 1 = normal, 2 = kraeftig"));
 
 UAntDekoComponent::UAntDekoComponent()
 {
@@ -113,16 +117,19 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 		const AntSim::GridInfo q = W.Soil.Grid;
 		const FVector Lo = SimSpace::ToUE(AntSim::float3(q.origin.x, 0.f, q.origin.z));
 		const FVector Hi = SimSpace::ToUE(AntSim::float3(q.origin.x + q.WallHi(0) * q.cell, 0.f, q.origin.z + q.size.z * q.cell));
-		for (int32 i = Deko::MoosA; i <= Deko::LaubD; i++)
+		for (int32 i = Deko::MoosA; i <= Deko::LaubD; i++) AddLeaves(Parts[i].Get());
+		for (const TObjectPtr<UMeshComponent>& C : Leaves)
 		{
-			UInstancedStaticMeshComponent* C = Parts[i];
-			if (!C) continue;
-			UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(0);
-			if (!Mid) continue;
-			Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(Lo.X, Lo.Y, 0.f));
-			Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(Hi.X, Hi.Y, 0.f));
-			Mid->SetScalarParameterValue(TEXT("GlasR"), q.Round() ? q.roundR * q.cell : 0.f);
+			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
+			{
+				UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(k);
+				if (!Mid) continue;
+				Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(Lo.X, Lo.Y, 0.f));
+				Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(Hi.X, Hi.Y, 0.f));
+				Mid->SetScalarParameterValue(TEXT("GlasR"), q.Round() ? q.roundR * q.cell : 0.f);
+			}
 		}
+		WindNow = -1.f;
 	}
 
 	TArray<TArray<FTransform>> T;
@@ -198,6 +205,14 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 		bCarpetNow = bCarpet;
 		for (UInstancedStaticMeshComponent* C : Parts) if (C) C->SetVisibility(bShow);
 		for (int32 i = Deko::TeppichA; i <= Deko::TeppichC && i < Parts.Num(); i++) if (Parts[i]) Parts[i]->SetVisibility(bShow && bCarpet);
+	}
+	const float Wind = FMath::Clamp(CVarAntWind.GetValueOnGameThread(), 0.f, 3.f);
+	if (Wind != WindNow)
+	{
+		WindNow = Wind;
+		for (const TObjectPtr<UMeshComponent>& C : Leaves)
+			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
+				if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(C->GetMaterial(k))) Mid->SetScalarParameterValue(TEXT("Wind"), Wind);
 	}
 	if (bShow) FollowGround(W);
 }

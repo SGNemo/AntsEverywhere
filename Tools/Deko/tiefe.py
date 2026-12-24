@@ -338,3 +338,28 @@ def lies_blattbilder(ordner, groesse=2048):
     a = a / (65535.0 if a.max() > 255 else 255.0)
     a = np.asarray(Image.fromarray(a).resize((groesse, groesse), Image.BILINEAR), np.float64)
     return np.asarray(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float64) / 255, n
+
+
+def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False):
+    """Scan einer Pflanze (Maß cm, Fuß im Ursprung) -> voll deckende Form: Umriss nach der Maske geschnitten, keine Dicke
+    (Halme und Nadeln sind dünner als ein Bildpunkt). Stoffe bleiben getrennt (Nadeln, Rinde).
+    Eckenfarbe wie echtes_blatt: R Licht, G Flattern, B Biegung (1 = 8 cm hoher, biegsamer Halm)."""
+    P, UV, F = _lesen(me)
+    stoff = np.empty(len(me.loop_triangles), np.int32)
+    me.loop_triangles.foreach_get("material_index", stoff)
+    if alpha is not None:
+        for _ in range(stufen):
+            P, UV, F = _teilen(P, UV, F)
+        P, UV, F = _schneiden(P, UV, F, _bild(alpha, UV))
+        stoff = np.zeros(len(F), np.int32)
+    hoch = float(P[:, 2].max())
+    z = np.clip(P[:, 2] / hoch, 0, 1)
+    flattern = z ** 2 if gras else np.clip(np.hypot(P[:, 0], P[:, 1]) / (0.35 * hoch), 0, 1) ** 1.3
+    N = _normalen(P, F)
+    N = np.where(N[:, 2:] < 0, -N, N)          # beide Seiten sichtbar: Licht von oben zählt
+    licht = _himmel(P, N, F, 10, 0.5 * hoch, 0.004)
+    out = _mesh("pflanze", P, F, UV, np.c_[0.15 + 0.85 * licht, flattern, z ** 1.5 * min(1.0, hoch / 8.0) * steif])
+    for _ in range(int(stoff.max()) + 1):        # ohne Plätze setzt Blender den Stoff auf 0 zurück
+        out.materials.append(None)
+    out.polygons.foreach_set("material_index", stoff)
+    return out
