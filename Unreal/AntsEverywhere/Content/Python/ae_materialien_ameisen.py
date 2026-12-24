@@ -134,8 +134,8 @@ float3 limb = lerp(float3(0.0055, 0.0036, 0.0026), float3(0.0120, 0.0070, 0.0040
 limb = lerp(limb, float3(0.058, 0.033, 0.0155), smoothstep(0.30, 1.0, hell)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
 limb *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.75, 0.75, 0.80), lerp(float3(3.2, 2.4, 1.7), float3(1.8, 1.7, 1.4), smoothstep(0.0, 0.8, VR)), kBein), fem);
 // Kiefer: am Ansatz dunkel rotbraun, in der Mitte rötlich durchscheinend, der gezähnte Rand fast schwarz
-float3 zange = lerp(float3(0.026, 0.0085, 0.0024), float3(0.057, 0.0178, 0.0042), smoothstep(0.05, 0.42, LP.x));
-zange = lerp(zange, float3(0.0100, 0.0036, 0.0017), smoothstep(0.55, 0.95, LP.x)) * lerp(0.75, 1.20, gross) * (1.0 + 0.5 * Fr);
+float3 zange = lerp(float3(0.021, 0.0069, 0.0022), float3(0.048, 0.0147, 0.0036), smoothstep(0.05, 0.42, LP.x));
+zange = lerp(zange, float3(0.0070, 0.0026, 0.0014), smoothstep(0.55, 0.95, LP.x)) * lerp(0.75, 1.20, gross) * (1.0 + 0.5 * Fr);
 limb = lerp(limb, zange, kiefer);
 float3 c = lerp(body, limb, bein);
 c = lerp(c, float3(0.030, 0.0170, 0.0090), VR * VR * VR * 0.7 * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
@@ -171,7 +171,7 @@ Rough = saturate(Rough + 0.06 * (1.0 - nah) * frei); // weiter weg wirkt die Beh
 // darunter spiegeln nur noch Härchen und Staub breit (Spec), sonst legt sich ein grauer Plastikschleier über das Schwarz
 Spec = lerp(0.10, 0.50, saturate(flaum * 1.6 + staub + haar + auge * 0.2 + male * 0.4 + 0.5 * bein + 0.5 * D0));
 float blank = 0.86 - 0.36 * brust * (1.0 - fem) - 0.16 * kopf, rauh = 0.13 + 0.09 * brust * (1.0 - fem) + 0.03 * kopf;
-blank = lerp(blank, 0.36 + 0.42 * kiefer - 0.27 * geissel, bein); rauh = lerp(rauh, 0.27 - 0.15 * kiefer + 0.15 * geissel, bein);
+blank = lerp(blank, 0.36 + 0.12 * kiefer - 0.27 * geissel, bein); rauh = lerp(rauh, 0.27 - 0.08 * kiefer + 0.15 * geissel, bein);
 Coat = blank * lerp(1.0, 0.55, smoothstep(0.45, 0.75, gross)) * (1.0 - 0.75 * VR * (1.0 - bein));
 Coat *= (1.0 - 0.85 * saum) * (1.0 - 0.45 * bein * (1.0 - kiefer) * smoothstep(0.35, 0.70, gross)); // keine langen Lackstreifen auf den Beinen
 Coat *= lerp(1.0 - 0.45 * dicht, 1.0 - strich, nah) * (1.0 - 0.9 * staub) * (1.0 - 0.5 * D0) * (1.0 - 0.5 * male);
