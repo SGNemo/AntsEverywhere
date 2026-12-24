@@ -585,8 +585,8 @@ def light(typ, loc, target, energy, col, **kw):
 hoch = Vector((0, 0, S.get("erde", 12.0) - 12.0))        # Licht und Ansichten sind für 12 cm Erde notiert
 # Lichtfarben sind lineare Werte schwarzer Körper gegenüber Weiß 6500 K, auf gleiche Helligkeit gebracht
 LAMPE, LAMPE_F, FENSTER, SONNE, VON, WEICH, ZIMMER, WAND, TON = {
-    # 5100 K, warme Sonne von rechts vorn, helleres Zimmer (ab VERSION 71)
-    "spiel": (97000, (1.29, 0.96, 0.69), 4.0, (1.0, 0.78, 0.55), (27, -36, 40), 5.0, 1.2, 0.8, (1.10, 1.0, 0.86)),
+    # 5100 K, warme Sonne von rechts vorn, helleres Zimmer (ab VERSION 71, Sonne stärker und Lampe schwächer ab 80)
+    "spiel": (78000, (1.29, 0.96, 0.69), 5.5, (1.0, 0.78, 0.55), (27, -36, 40), 3.0, 1.2, 0.8, (1.10, 1.0, 0.86)),
     # VERSION 67 bis 70: die Sonne kam in Unreal wegen vertauschter Farbwerte blau an
     "vorher": (90000, (1.35, 0.95, 0.63), 4.8, (0.515, 0.76, 1.0), (27, -36, 40), 2.5, 1.2, 0.8, (1.10, 1.0, 0.86)),
 }[LICHT]
