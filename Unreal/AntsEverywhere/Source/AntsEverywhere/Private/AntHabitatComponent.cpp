@@ -364,12 +364,17 @@ void UAntHabitatComponent::UpdateFill(const AntSim::SimWorld& W)
 	if (Sugar2.Bottom) Sugar2.Bottom->SetVisibility(bShown && bSugar2);
 	for (UStaticMeshComponent* C : Sugar2.Rim) if (C) C->SetVisibility(bShown && bSugar2);
 
+	// Mit Bach (UAntDekoComponent::PlaceStream) gibt es keine Wasserschale
+	const bool bDish = bShown && !W.Habitat.HasStream();
+	if (Water.Bottom) Water.Bottom->SetVisibility(bDish);
+	for (UStaticMeshComponent* C : Water.Rim) if (C) C->SetVisibility(bDish);
+
 	for (FDish* D : { &Sugar, &Water, &Sugar2 })
 	{
 		if (!D->Liquid) continue;
 		const float Full = FMath::Max(0.02f, D->Depth - 0.05f + (D->bLevel ? 0.f : D->RimUp * 0.5f)); // ab Schalenboden (0,5 mm dick)
 		const float H = FMath::Max(0.01f, Full * D->Fill);
-		D->Liquid->SetVisibility(bShown && D->Fill > 0.005f);
+		D->Liquid->SetVisibility(bShown && D->Fill > 0.005f && !(D == &Water && W.Habitat.HasStream()));
 		if (D->bMirror)
 		{
 			// Spiegel in Höhe des Pegels; die Mulde wird nach unten enger
@@ -693,7 +698,7 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 			Act = KA::Insect;
 			Msg = V < 0.f ? AE_STR("Eiweiß weggenommen.", "Protein removed.") : (V >= 2.f ? AE_STR("Kleine Grille hingelegt.", "Small cricket placed.") : V >= 1.f ? AE_STR("Mehlwurm-Stück hingelegt.", "Mealworm piece placed.") : AE_STR("Fruchtfliege hingelegt.", "Fruit fly placed."));
 		}
-		else if (A == TEXT("wasser") || A == TEXT("befeuchten")) { Act = KA::Water; if (A == TEXT("befeuchten")) V = 1.f; Msg = V < 0.f ? AE_STR("Wasserschale geleert.", "Water dish emptied.") : AE_STR("Wasser aufgefüllt, feuchte Seite gegossen.", "Water refilled, moist side watered."); }
+		else if (A == TEXT("wasser") || A == TEXT("befeuchten")) { Act = KA::Water; if (A == TEXT("befeuchten")) V = 1.f; Msg = V < 0.f ? AE_STR("Wasser weggenommen (der Bach fließt immer weiter).", "Water removed (the stream always keeps flowing).") : AE_STR("Wasser aufgefüllt, feuchte Seite gegossen.", "Water refilled, moist side watered."); }
 		else if (A == TEXT("heizen")) { Act = KA::Heat; Msg = V > 0.f ? AE_FMT("Wärmeseite auf %.0f °C.", "Warm side set to %.0f °C.", V) : FString(AE_STR("Lampe heizt nicht mehr.", "The lamp no longer heats.")); }
 		else if (A == TEXT("raum")) { Act = KA::Room; Msg = AE_FMT("Raum am Tag %.0f °C.", "Room set to %.0f °C by day.", V); }
 		else if (A == TEXT("stoeren")) { Act = KA::Disturb; if (V <= 0.f) V = 1.f; Msg = AE_STR("Geklopft: Alarm.", "Knocked: alarm."); }
