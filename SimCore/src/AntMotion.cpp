@@ -1390,6 +1390,9 @@ namespace AntSim
         // ---- Körper-Kollision: Kapseln gegen Kapseln, Brut und Sand/Glas, mehrere Durchläufe -------------
         int iters = Settings->collideIterations;
         if (iters <= 0) return;
+        // Kleine Kolonien: mehr Durchläufe, sie trennen Haufen besser und kosten bei wenigen Tieren kaum Zeit
+        const int alive = colony->ActiveAnts();
+        if (iters > 1 && alive > 0) iters += math::clamp(1800 / alive - 1, 0, 5);
         int nb = colony->BroodItems.Length();
         int parts = n * 3 + nb * PartHashJob::BroodBalls;
         if (!bodiesTmp.IsCreated() || bodiesTmp.Length() != n)
