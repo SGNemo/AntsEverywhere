@@ -380,7 +380,7 @@ def klumpen(seed, sub=2):
     R = r.uniform(0.55, 1.0, n) * 0.62 / n ** 0.36
     ce = e @ c.T
     w = R ** 2 - (c ** 2).sum(1) + ce ** 2
-    l = np.maximum(np.where(w > 0, ce + np.sqrt(np.maximum(w, 0)), 0).max(1), 0.24)
+    l = np.maximum(np.where(w > 0, ce + np.sqrt(np.maximum(w, 0)), 0).max(1), 0.31)   # nicht tiefer: sonst sieht die Kerbe wie ein Loch aus
     p = r.normal(size=(6, 3))                              # Bruchflächen
     p /= np.linalg.norm(p, axis=1, keepdims=True)
     l = np.minimum(l, (r.uniform(0.30, 0.44, 6) / np.maximum(e @ p.T, 0.05)).min(1))
@@ -394,11 +394,43 @@ def klumpen(seed, sub=2):
     return me
 
 
+def krume(seed):
+    """Große Erdkrume, Durchmesser etwa 1, die man auf Ameisenhöhe bildfüllend sieht: unregelmäßiger, kantig gebrochener
+    Brocken, dicht mit Körnern in drei Größen besetzt. Keine tiefen Kerben: die sahen im Spiel wie Löcher in Knete aus."""
+    r = np.random.default_rng(int(seed * 100))
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=6, radius=1.0)
+    e = np.array([v.co.normalized()[:] for v in bm.verts])
+
+    def richtungen(n):
+        c = r.normal(size=(n, 3))
+        return c / np.linalg.norm(c, axis=1, keepdims=True)
+    l = np.array([0.47 + 0.16 * noise.noise(Vector(q) * 1.5 + Vector((seed, 0, 0))) + 0.10 * noise.noise(Vector(q) * 3.4 + Vector((0, seed, 0))) for q in e])
+    ebenen = richtungen(9)                                 # Bruchflächen, an den Kanten abgerieben
+    a = r.uniform(0.36, 0.47, 9) / np.maximum(e @ ebenen.T, 0.05)
+    l = (np.c_[a, l] ** -14.0).sum(1) ** (-1 / 14)
+    warp = np.array([noise.noise_vector(Vector(q) * 5.0 + Vector((seed, seed, 0)))[:] for q in e])
+    for n, hoch, anteil in ((60, 0.075, 0.75), (330, 0.040, 0.8), (1500, 0.018, 0.75)):      # Körner: jedes verschieden groß
+        c, gr = richtungen(n), r.uniform(0.45, 1.0, n) * (r.random(n) < anteil)
+        q = e + warp * 0.9 / n ** 0.5
+        q /= np.linalg.norm(q, axis=1, keepdims=True)
+        w2 = 2.0 * (1.0 - q @ c.T) * n / 9.0               # Abstand zum Korn, 1 = Rand
+        h = np.where(gr > 0, gr * np.sqrt(np.maximum(1.0 - w2 / np.maximum(gr, 0.1) ** 2, 0)), 0).max(1)
+        l += hoch * (h - 0.45)
+    for v, q, d in zip(bm.verts, e, l):
+        v.co = Vector(q * d) * 1.0
+        v.co.z *= 0.86
+    me = bpy.data.meshes.new("krume")
+    bm.to_mesh(me)
+    bm.free()
+    return me
+
+
 def mit_erdrand(me, rand, n, seed):
     """Legt n Krümel an den sichtbaren Rand eines Steins, halb darunter geklemmt. Gibt (Form, Punkte der Krümel)."""
     r = np.random.default_rng(int(seed * 100))
     # Keine Dreiecke mit Kanten unter etwa 0,05 mm: die verliert Unreal beim Bauen, dann haben die Krümel Löcher
-    fein, grob = ([klumpen(seed + 1.3 * k, sub) for k in range(6)] for sub in (2, 1))
+    fein, grob = ([klumpen(seed + 1.3 * k, sub) for k in range(6)] for sub in (3, 2))
     teile = [(me, Matrix())]
     for i in range(n):
         a = r.uniform(0, 2 * math.pi)
@@ -406,7 +438,7 @@ def mit_erdrand(me, rand, n, seed):
             continue                                       # Häufchen statt gleichmäßigem Kranz
         g = 0.032 + 0.09 * r.random() ** 3
         q = rand(a) * (0.97 + 0.10 * r.random()) + 0.3 * g
-        teile.append(((fein if g > 0.06 else grob)[i % 6], Matrix.Translation((q * math.cos(a), q * math.sin(a), 0.02 + 0.18 * g)) @
+        teile.append(((fein if g > 0.075 else grob)[i % 6], Matrix.Translation((q * math.cos(a), q * math.sin(a), 0.02 + 0.18 * g)) @
                       Matrix.Rotation(r.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(r.uniform(-0.5, 0.5), 4, "X") @ Matrix.Scale(g, 4)))
     vorher = len(me.vertices)
     return join(teile), slice(vorher, None)
@@ -872,9 +904,9 @@ def main():
 
     # ---- Erdkrümel: unregelmäßige Klümpchen (Maß 1 = 1 cm, Material wie der Boden)
     for n, seed in (("A", 3.0), ("B", 8.4)):
-        me = klumpen(seed, 5)
+        me = krume(seed)
         me.transform(Matrix.Translation((0, 0, 0.17)))
-        save("SM_Krume_" + n, decimate(me, 900), "krume")
+        save("SM_Krume_" + n, decimate(me, 6000), "krume")
 
     for n, seed, zahl, fasern in (("A", 5, 14, 0), ("B", 6, 12, 1), ("C", 7, 9, 0), ("D", 8, 7, 1)):
         save("SM_Koerner_" + n, koerner(seed, zahl, fasern, 35), "korn")

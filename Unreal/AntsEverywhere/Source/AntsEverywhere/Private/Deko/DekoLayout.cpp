@@ -133,7 +133,7 @@ namespace Deko
 		// Maße der Formen bei Größe 1 (cm): halbe Breite, halbe Höhe, Mitte über dem Fuß (deko.json, min/max)
 		struct Shape { float half, flat, mid; };
 		static const Shape Kies[] = { { 0.49f, 0.35f, 0.17f }, { 0.47f, 0.33f, 0.16f }, { 0.46f, 0.41f, 0.20f } };
-		static const Shape Krume[] = { { 0.45f, 0.36f, 0.14f }, { 0.46f, 0.34f, 0.17f } };
+		static const Shape Krume[] = { { 0.46f, 0.37f, 0.19f }, { 0.49f, 0.385f, 0.17f } };
 		out.clear();
 		for (const Inst& q : all)
 		{

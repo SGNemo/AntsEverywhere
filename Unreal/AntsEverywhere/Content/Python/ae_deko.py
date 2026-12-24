@@ -44,22 +44,24 @@ WASSER = {
     "zucker": ("steine", 0.31, 0.20, (0.35, 1.5, 6.0), 0.006, 0.0),
 }
 
-HLSL_KOPF = r"""
-#if RAYHITGROUPSHADER || COMPUTESHADER
-#define BTS(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, 0)
+# Breite eines Bildpunkts in cm für das, was Nanite zeichnet. Nanite rechnet Materialien als Compute-Shader: PIXELSHADER ist
+# dort 0 und ddx/fwidth gibt es nicht, darum aus der Entfernung (Kamera 40 Grad, 1920 Bildpunkte, etwas Reserve für Schräges).
+PIXEL_HLSL = r"""
+#if RAYHITGROUPSHADER
+float kPixel = 1.0;
 #else
-#define BTS(T, uv) Texture2DSample(T, T##Sampler, uv)
+float kPixel = max(Tiefe, 0.0) * 0.00055;
 #endif
 """
 
-# Baustein für Erde (M_Sand in ae_aufbau.py) und Krümel, eingesetzt an der Zeile //KOERNCHEN. Braucht P (cm) und n.
+# Baustein für Erde (M_Sand in ae_aufbau.py) und Krümel, eingesetzt an der Zeile //KOERNCHEN. Braucht P (cm), n und
+# kPixel (cm je Bildpunkt).
 KOERNCHEN_HLSL = r"""
 // Feinste Lage für die Sicht auf Ameisenhöhe, wo die Fotos schon unscharf sind: rauer Grund und darauf verstreute
 // Krümelchen von 0,05 bis 0,15 mm. Gerechnet wird nur, wo sie mehrere Bildpunkte groß sind.
 float3 kHang = float3(0.0, 0.0, 0.0);  // kippt die Normale
 float kFarbe = 1.0, kSpalt = 1.0, kNah = 0.0;
-#if PIXELSHADER && !RAYHITGROUPSHADER
-kNah = saturate(1.35 - 280.0 * length(fwidth(P)));
+kNah = saturate(1.35 - 280.0 * kPixel);
 BRANCH if (kNah > 0.0)
 {
 	// Rauer Grund: drei Stufen Rauschen mit Steigung
@@ -104,40 +106,45 @@ BRANCH if (kNah > 0.0)
 	kSpalt = lerp(1.0, kSpalt, kNah);
 	kHang *= kNah;
 }
-#endif
 """
 
-STEIN_HLSL = HLSL_KOPF + r"""
+STEIN_HLSL = r"""
+//PIXEL
+// Fotostufe passend zur Entfernung, sonst flimmern ferne Steine (im Compute-Shader wählt die Grafikkarte sie nicht selbst)
+float lodQ = max(log2(kPixel * Texel / Kachel) - 0.5, 0.0), lodF = max(log2(kPixel * Texel / Kachel * Fein) - 0.5, 0.0);
+#define BTS(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodQ)
+#define BTF(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodF)
 // Dreiseitige Projektion in cm: keine Nähte, kein Verzerren, gleiche Körnung auf Kies und Felsen
 float3 n = normalize(N);
 float3 w = pow(abs(n), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
 float3 q = P / Kachel + Zufall * float3(5.3, 7.1, 3.7);
 float3 f = q * Fein + float3(0.31, 0.77, 0.13);
 float3 big = BTS(Foto, q.yz).rgb * w.x + BTS(Foto, q.xz).rgb * w.y + BTS(Foto, q.xy).rgb * w.z;
-float3 fine = BTS(Foto, f.yz).rgb * w.x + BTS(Foto, f.xz).rgb * w.y + BTS(Foto, f.xy).rgb * w.z;
+float3 fine = BTF(Foto, f.yz).rgb * w.x + BTF(Foto, f.xz).rgb * w.y + BTF(Foto, f.xy).rgb * w.z;
 float3 mask = BTS(Maske, q.yz).rgb * w.x + BTS(Maske, q.xz).rgb * w.y + BTS(Maske, q.xy).rgb * w.z;
-float2 bX = (BTS(Relief, q.yz).xy * 2.0 - 1.0) + 0.8 * (BTS(Relief, f.yz).xy * 2.0 - 1.0);
-float2 bY = (BTS(Relief, q.xz).xy * 2.0 - 1.0) + 0.8 * (BTS(Relief, f.xz).xy * 2.0 - 1.0);
-float2 bZ = (BTS(Relief, q.xy).xy * 2.0 - 1.0) + 0.8 * (BTS(Relief, f.xy).xy * 2.0 - 1.0);
+float2 bX = (BTS(Relief, q.yz).xy * 2.0 - 1.0) + 0.8 * (BTF(Relief, f.yz).xy * 2.0 - 1.0);
+float2 bY = (BTS(Relief, q.xz).xy * 2.0 - 1.0) + 0.8 * (BTF(Relief, f.xz).xy * 2.0 - 1.0);
+float2 bZ = (BTS(Relief, q.xy).xy * 2.0 - 1.0) + 0.8 * (BTF(Relief, f.xy).xy * 2.0 - 1.0);
 // Bild-rechts = erste Achse, Bild-oben = minus zweite Achse; Relief kippt die Normale der Form
 float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + float3(bZ.x, -bZ.y, 0.0) * w.z;
-if (Fein > 6.0)                        // Erdkrümel: feinste Körnchen wie im Boden
-{
-	//KOERNCHEN
-	g += 1.1 * kHang;
-	fine *= kFarbe;
-	mask.r *= 0.5 + 0.5 * kSpalt;
-}
+// Erdkrümel und die Erde am Fuß der Steine: feinste Körnchen wie im Boden
+float erde = Fein > 6.0 ? 1.0 : 1.0 - saturate(Sauber.r);
+if (erde < 0.05) kPixel = 1.0;
+//KOERNCHEN
+g = g * lerp(1.0, 0.6, erde * kNah) + 2.0 * erde * kHang;    // das Foto ist hier schon weich, die Körnchen führen
+mask.r *= lerp(1.0, 0.5 + 0.5 * kSpalt, erde);
 NormalWS = normalize(n + 0.75 * (g - n * dot(g, n)));
 float3 col = Zufall < 0.5 ? lerp(Dunkel, Mittel, Zufall * 2.0) : lerp(Mittel, Hell, Zufall * 2.0 - 1.0);
 col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
 col = lerp(float3(0.070, 0.044, 0.027) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
+col *= lerp(1.0, kFarbe * kFarbe * 0.95, erde * kNah);
 float nass = 1.0 - saturate(Sauber.g); // benetzter Rand der Schalen: dunkel und glänzend
 col *= lerp(1.0, 0.42, nass);
 Rough = lerp(clamp(mask.g, RauMin, 1.0), 0.16, nass);
 NormalWS = normalize(lerp(NormalWS, n, 0.5 * nass));
 AO = mask.r;
 #undef BTS
+#undef BTF
 return col;
 """
 
@@ -265,10 +272,8 @@ struct FKornRauschen
 int s = clamp((int)(UV.x * 5.0 + 0.5), 0, 5);
 float3 n = normalize(N), q = P + 100.0;
 // Flecken, Grübchen und feine Rauheit; aus der Ferne ausgeblendet, dort flimmerten sie nur
-float nah = 1.0;
-#if PIXELSHADER && !RAYHITGROUPSHADER
-nah = saturate(1.3 - 150.0 * length(fwidth(P)));
-#endif
+//PIXEL
+float nah = saturate(1.3 - 150.0 * kPixel);
 float4 grob = k.R(q * 75.0), mittel = k.R(q * 210.0 + 7.0), fein = k.R(q * 520.0 + 3.0);
 float3 g = (grob.yzw * 0.5 + mittel.yzw * 0.5 + fein.yzw * 0.35) * Relief[s] * nah;
 NormalWS = normalize(n - 0.8 * (g - n * dot(g, n)));
@@ -409,7 +414,7 @@ def stein_material(h, key, tex):
     m.set_editor_property("tangent_space_normal", False)
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "used_with_nanite", True)
-    cu = _custom(h, m, STEIN_HLSL.replace("//KOERNCHEN", KOERNCHEN_HLSL), "Stein dreiseitig", [
+    cu = _custom(h, m, STEIN_HLSL.replace("//PIXEL", PIXEL_HLSL).replace("//KOERNCHEN", KOERNCHEN_HLSL), "Stein dreiseitig", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),
         ("Zufall", _random(h, m), ""),
@@ -419,6 +424,8 @@ def stein_material(h, key, tex):
         ("Mittel", h["const3"](m, mid, -900, 190), ""),
         ("Hell", h["const3"](m, light, -900, 260), ""),
         ("RauMin", h["const1"](m, rough, -900, 330), ""),
+        ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -400), ""),
+        ("Texel", h["const1"](m, 1024.0 if key == "krume" else 2048.0, -900, -480), ""),
         ("Fein", h["const1"](m, 9.0 if key == "krume" else 4.3, -900, 360), ""),  # Krümel sieht man auf Ameisenhöhe
         ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 400), ""),
         ("Relief", _tex_object(h, m, tex["normal"], S.SAMPLERTYPE_LINEAR_COLOR, "Relief", 550), ""),
@@ -438,11 +445,12 @@ def korn_material(h):
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "used_with_nanite", True)
     m.set_editor_property("tangent_space_normal", False)
-    cu = _custom(h, m, KORN_HLSL, "Sandkörner", [
+    cu = _custom(h, m, KORN_HLSL.replace("//PIXEL", PIXEL_HLSL), "Sandkörner", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -400), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -300), ""),
         ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
         ("Zufall", _random(h, m), ""),
+        ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -500), ""),
     ], [("NormalWS", 3), ("Rough", 1)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
@@ -571,6 +579,9 @@ def build(h):
             for part, kind in (("farbe", "color"), ("normal", "vector"), ("maske", "linear")):
                 n = "%s_%s" % (spec[0], part)
                 tex[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+                # Unreal lädt Fotos nach der Größe des Gegenstands im Bild nach; diese liegen in Weltmaßen darauf, winzige
+                # Krümel bekamen so nur eine verwaschene Stufe (glatt wie Knete)
+                h["setp"](tex[part], "never_stream", True)
             mats[key] = stein_material(h, key, tex)
             for w, ws in WASSER.items():
                 if ws[0] == key:
