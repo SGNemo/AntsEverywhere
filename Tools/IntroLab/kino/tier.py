@@ -215,7 +215,7 @@ def haut_mat(k):
     dick = m.math("ADD", m.math("MULTIPLY", hoehe, 2.2), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 4.0, 2), 1.6), m.math("MULTIPLY", lw.outputs["Facing"], 1.0)))
     schiller = m.ramp(m.math("FRACT", dick), [(0, (.95, .55, .70)), (.2, (.95, .82, .42)), (.42, (.48, .92, .60)), (.62, (.42, .70, 1.0)), (.82, (.78, .52, .95)), (1, (.95, .55, .70))])
     gl = m.n("ShaderNodeBsdfAnisotropic"); m.l(m.mix(.22, (.92, .90, .86), schiller), gl.inputs["Color"]); gl.inputs["Roughness"].default_value = .11; m.l(b2.outputs[0], gl.inputs["Normal"])
-    b = m.n("ShaderNodeMixShader"); m.l(m.math("ADD", .016, m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 3.0), .15), clamp=True), b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2])
+    b = m.n("ShaderNodeMixShader"); m.l(m.math("ADD", .021, m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 3.0), .15), clamp=True), b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2])
     # Adern: durchscheinendes Chitin
     vf = m.mix(dunkel, (.034, .016, .0065), (.012, .007, .0035))
     vd = m.n("ShaderNodeBsdfDiffuse"); m.l(vf, vd.inputs[0])                          # matt ohne Glanz: im Streiflicht wurden die Adern sonst zu weißen Streifen
