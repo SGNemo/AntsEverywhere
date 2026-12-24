@@ -32,7 +32,7 @@ def agx(x, kontrast=1.0, satt=1.0):
     return np.clip(x @ M2.T, 0, 1)
 
 
-def bild(L, nr, bel=1.0, licht=1.0):
+def bild(L, nr, bel=1.0, licht=1.0, korn=1.0):
     h, w = L.shape[:2]; s = w / 1280
     L = np.minimum(L * bel, 60)
     # Schein um helle Stellen: mehrere Weiten, warm (Lichthof des Films) nah, neutral weit
@@ -56,7 +56,7 @@ def bild(L, nr, bel=1.0, licht=1.0):
     g = np.random.default_rng(nr)
     k = cv2.GaussianBlur(g.normal(0, 1, (h, w)).astype(np.float32), (0, 0), .62 * s); k /= k.std()
     kf = cv2.GaussianBlur(g.normal(0, 1, (h, w, 3)).astype(np.float32), (0, 0), .8 * s); kf /= kf.std()
-    D = D + (k[..., None] * .0065 + kf * .002) * (1.25 - .8 * l)
+    D = D + korn * (k[..., None] * .0065 + kf * .002) * (1.25 - .8 * l)
     return (np.clip(D, 0, 1) * 255 + .5).astype(np.uint8)
 
 

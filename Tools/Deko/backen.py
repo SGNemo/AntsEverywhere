@@ -159,6 +159,10 @@ def save(name, me, tex, krumen=slice(0, 0)):
         a = me.color_attributes.new("Sauber", "FLOAT_COLOR", "POINT")
         a.data.foreach_set("color", np.c_[g, nass, g, np.ones(len(g))].astype(np.float32).ravel())
         me.color_attributes.active_color = a
+    if tex == "korn" and not me.color_attributes:   # M_Deko_korn liest dort das Licht zwischen den Krümeln (teppich)
+        a = me.color_attributes.new("Licht", "FLOAT_COLOR", "POINT")
+        a.data.foreach_set("color", np.ones(len(me.vertices) * 4, np.float32))
+        me.color_attributes.active_color = a
     ex = me.copy()
     ex.transform(Matrix.Scale(0.01, 4) @ Matrix(((0, 1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))))
     if not ex.uv_layers:
@@ -394,12 +398,12 @@ def klumpen(seed, sub=2):
     return me
 
 
-def krume(seed):
+def krume(seed, sub=6, rau=0.0):
     """Große Erdkrume, Durchmesser etwa 1, die man auf Ameisenhöhe bildfüllend sieht: unregelmäßiger, kantig gebrochener
     Brocken, dicht mit Körnern in drei Größen besetzt. Keine tiefen Kerben: die sahen im Spiel wie Löcher in Knete aus."""
     r = np.random.default_rng(int(seed * 100))
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=6, radius=1.0)
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
     e = np.array([v.co.normalized()[:] for v in bm.verts])
 
     def richtungen(n):
@@ -409,8 +413,11 @@ def krume(seed):
     ebenen = richtungen(9)                                 # Bruchflächen, an den Kanten abgerieben
     a = r.uniform(0.36, 0.47, 9) / np.maximum(e @ ebenen.T, 0.05)
     l = (np.c_[a, l] ** -14.0).sum(1) ** (-1 / 14)
+    if rau:                                                # kleine Krümel: zerklüftet statt rund wie Kartoffeln
+        for f, h in ((2.2, 0.085), (4.6, 0.045))[:max(1, sub - 2)]:
+            l += rau * h * (np.array([abs(noise.noise(Vector(q) * f + Vector((seed * 3.1, f, 0)))) for q in e]) * 2.6 - 0.5)
     warp = np.array([noise.noise_vector(Vector(q) * 5.0 + Vector((seed, seed, 0)))[:] for q in e])
-    for n, hoch, anteil in ((60, 0.075, 0.75), (330, 0.040, 0.8), (1500, 0.018, 0.75)):      # Körner: jedes verschieden groß
+    for n, hoch, anteil in ((60, 0.075 - 0.030 * rau, 0.75), (330, 0.040 - 0.018 * rau, 0.8), (1500, 0.018, 0.75))[:max(0, sub - 3)]:      # Körner: jedes verschieden groß
         c, gr = richtungen(n), r.uniform(0.45, 1.0, n) * (r.random(n) < anteil)
         q = e + warp * 0.9 / n ** 0.5
         q /= np.linalg.norm(q, axis=1, keepdims=True)
@@ -423,6 +430,178 @@ def krume(seed):
     me = bpy.data.meshes.new("krume")
     bm.to_mesh(me)
     bm.free()
+    return me
+
+
+def polster(seed, triebe=44):
+    """Moospolster aus echten Blättchen (kein Foto mit Maske): Triebe mit spiralig sitzenden, gekielten Blättchen, die sich
+    nach außen biegen, an der Spitze eng stehen und unten braun werden. UV = (quer 0..1, längs 0..1). Eckenfarbe:
+    R = Licht im Polster, G = Zufall je Blättchen, B = Anteil braun."""
+    r = np.random.default_rng(seed)
+    V, F, UV, C = [], [], [], []
+    REIHEN = (0.0, 0.16, 0.38, 0.62, 0.84, 1.0)
+    BREITE = (0.55, 0.92, 1.0, 0.72, 0.34, 0.03)
+
+    def vek(*a):
+        return np.array(a, np.float64)
+
+    def eins(a):
+        return a / max(1e-9, float(np.linalg.norm(a)))
+
+    def blatt(fuss, achse, aussen, laenge, breite, auf, ab, licht, zufall, braun):
+        """Blättchen: startet im Winkel auf zur Achse, biegt sich bis ab nach außen; V-Querschnitt mit Mittelrippe."""
+        quer = np.cross(achse, aussen)
+        dreh = r.normal(0, 0.35)
+        quer = eins(quer + dreh * achse * 0.6)
+        p, n0 = fuss.copy(), len(V)
+        for k, t in enumerate(REIHEN):
+            if k:
+                w = auf + (ab - auf) * (0.5 * (t + REIHEN[k - 1])) ** 1.3
+                p = p + (math.cos(w) * achse + math.sin(w) * aussen) * laenge * (t - REIHEN[k - 1])
+            w = auf + (ab - auf) * t ** 1.3
+            hoch = math.cos(w) * aussen - math.sin(w) * achse           # Unterseite zeigt nach außen
+            b = 0.5 * breite * BREITE[k]
+            for q, u in ((-1, 0.0), (0, 0.5), (1, 1.0)):
+                V.append(p + quer * b * q + hoch * (0.32 * b if q == 0 else 0.0))
+                C.append((min(1.0, licht * (0.72 + 0.38 * t)), zufall, braun))
+                UV.append((u, t))
+        for k in range(len(REIHEN) - 1):
+            for q in (0, 1):
+                a = n0 + 3 * k + q
+                F.append((a, a + 1, a + 4, a + 3))
+
+    for i in range(triebe):
+        a = 2.399963 * i + r.uniform(-0.4, 0.4)
+        d = 0.42 * math.sqrt((i + 0.5) / triebe)
+        rand = d / 0.42
+        hoch = (0.40 + 0.40 * r.random() ** 1.4) * (1.0 - 0.45 * rand ** 2)
+        neig = 0.06 + 0.60 * rand + r.uniform(-0.12, 0.2)
+        raus = vek(math.cos(a), math.sin(a), 0.0)
+        kurve = r.normal(0, 0.22, 2)
+        punkte, richt = [vek(d * math.cos(a), d * math.sin(a), -0.07)], []
+        for k in range(8):                                              # Stängel leicht gebogen, Spitze richtet sich auf
+            w = neig * (1.1 - 0.7 * k / 7)
+            t = eins(vek(0, 0, math.cos(w)) + raus * math.sin(w) + vek(kurve[0], kurve[1], 0) * (0.5 - k / 7) * 0.9)
+            richt.append(t)
+            punkte.append(punkte[-1] + t * hoch / 8)
+        zz = r.random()
+
+        def ort(t):
+            x = min(7.999, max(0.0, t * 8))
+            k = int(x)
+            return punkte[k] + (punkte[k + 1] - punkte[k]) * (x - k), richt[k]
+
+        def hell(z):
+            return float(np.clip(0.16 + 0.95 * (z + 0.02) / 0.52, 0.16, 1.0))
+        # Stängel, fünfkantig
+        n0 = len(V)
+        for k in range(9):
+            p, t = punkte[k], richt[min(k, 7)]
+            e1 = eins(np.cross(t, vek(0.3, 0.9, 0.1)))
+            e2 = np.cross(t, e1)
+            for q in range(5):
+                w = q * 2 * math.pi / 5
+                V.append(p + (e1 * math.cos(w) + e2 * math.sin(w)) * (0.0085 - 0.0055 * k / 8))
+                C.append((hell(p[2]) * 0.8, zz, 1.0 - 0.6 * k / 8))
+                UV.append((0.5, k / 8))
+        for k in range(8):
+            for q in range(5):
+                F.append((n0 + 5 * k + q, n0 + 5 * k + (q + 1) % 5, n0 + 5 * k + 5 + (q + 1) % 5, n0 + 5 * k + 5 + q))
+        zahl = int(r.integers(48, 62))
+        gross = r.uniform(0.85, 1.15)
+        for j in range(zahl):
+            t = 0.12 + 0.88 * ((j + 0.5) / zahl) ** 0.85
+            p, achse = ort(t)
+            w = 2.399963 * j + a + r.uniform(-0.25, 0.25)
+            e1 = eins(np.cross(achse, vek(0.3, 0.9, 0.1)))
+            aussen = e1 * math.cos(w) + np.cross(achse, e1) * math.sin(w)
+            spitze = max(0.0, (t - 0.80) / 0.20)                        # oberste Blättchen kleiner und steiler: Knospe
+            laenge = gross * r.uniform(0.100, 0.135) * (1.0 - 0.45 * spitze) * (0.65 + 0.35 * min(1.0, t / 0.35))
+            auf = 0.45 - 0.33 * spitze + r.normal(0, 0.08)
+            ab = 1.35 - 0.75 * spitze + r.normal(0, 0.18)
+            braun = float(np.clip(1.0 - (t - 0.10) / 0.38 + r.normal(0, 0.12), 0, 1))
+            if r.random() < 0.025:
+                braun = 0.9                                             # einzelne welke Blättchen
+            blatt(p, achse, aussen, laenge, laenge * r.uniform(0.19, 0.26), auf, ab, hell(p[2]), r.random(), braun)
+    me = bpy.data.meshes.new("polster")
+    me.from_pydata([tuple(v) for v in V], [], F)
+    uv = me.uv_layers.new(name="UVMap")
+    idx = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("vertex_index", idx)
+    uv.data.foreach_set("uv", np.array(UV, np.float32)[idx].ravel())
+    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
+    c = me.color_attributes.new("Moos", "FLOAT_COLOR", "POINT")
+    c.data.foreach_set("color", np.c_[np.array(C), np.ones(len(C))].astype(np.float32).ravel())
+    me.color_attributes.active_color = c
+    me.update()
+    return me
+
+
+def teppich(seed, n=520):
+    """Fleck von 7 mm Breite, dicht mit Krümeln (0,15 bis 0,9 mm) und einigen Sandkörnern bedeckt, wie auf den Steam-Bildern:
+    lauter lose Bröckchen statt glatter Fläche. Sie stecken gut zur Hälfte in der Erde, darunter ist nichts. UV wie
+    koerner(); Eckenfarbe = wie viel Licht zwischen die Krümel fällt (die Kleinteile werfen im Spiel keine Schatten)."""
+    r = np.random.default_rng(seed)
+    gross = [decimate(krume(seed + 1.7 * k, 5, 0.6), 2600) for k in range(7)]
+    mittel = [decimate(krume(seed + 40 + 1.7 * k, 4, 0.8), 800) for k in range(8)]
+    klein = [krume(seed + 80 + 1.7 * k, 2, 1.0) for k in range(8)]
+    steine = []
+    for k in range(5):
+        me = krume(seed + 120 + k, 3)                      # abgeriebene Bruchstücke: Bruchflächen ohne Körner darauf
+        steine.append(decimate(me, 420))
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    liegt = []
+    for i in range(n):
+        d = (0.018 + 0.072 * r.random() ** 2.6) if i > 14 else r.uniform(0.055, 0.09)
+        for _ in range(30):                                # Platz suchen: Krümel berühren sich, stecken aber nicht ineinander
+            w, a = r.uniform(0, 2 * math.pi), math.sqrt(r.random())
+            rand = 0.33 + 0.06 * noise.noise(Vector((math.cos(w) * 1.4, math.sin(w) * 1.4, seed)))
+            x, y = a * rand * math.cos(w), a * rand * math.sin(w)
+            if a > 0.8 and d > 0.05:
+                continue                                   # am Rand nur kleine: die Flecken gehen ineinander über
+            if all((x - u) ** 2 + (y - v) ** 2 > (0.37 * (d + e)) ** 2 for u, v, e in liegt):
+                break
+        else:
+            continue
+        liegt.append((x, y, d))
+        sorte = int(r.choice(4, p=(0.025, 0.03, 0.025, 0.92)))
+        form = steine if sorte < 3 else gross if d > 0.05 else mittel if d > 0.027 else klein
+        me = form[r.integers(len(form))].copy()
+        me.transform(Matrix.Translation((x, y, 0.10 * d)) @ Matrix.Rotation(r.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(r.uniform(-0.7, 0.7), 4, "X") @
+                     Matrix.Diagonal((d, d * r.uniform(0.75, 1.0), d * r.uniform(0.7, 0.95), 1)))
+        vor = len(bm.faces)
+        bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+        bm.faces.ensure_lookup_table()
+        h = float(r.random())
+        for f in bm.faces[vor:]:
+            for l in f.loops:
+                l[uv].uv = (sorte / 5, h)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if max(v.co.z for v in f.verts) < -0.014], context="FACES")
+    bm.normal_update()
+    baum, richt = BVHTree.FromBMesh(bm), []
+    for k in range(28):                                    # Himmel von allen Seiten, Fibonacci-Verteilung
+        z, w = (k + 0.5) / 28, k * 2.39996
+        richt.append(Vector((math.sqrt(1 - z * z) * math.cos(w), math.sqrt(1 - z * z) * math.sin(w), z)))
+    licht = []
+    for v in bm.verts:
+        p, voll, frei = v.co + v.normal * 0.0008, 1e-6, 0.0
+        if p.z < 0:
+            licht.append(0.12)
+            continue
+        for d in richt:
+            c = max(0.0, 0.35 + 0.65 * v.normal.dot(d))
+            voll += c
+            if v.normal.dot(d) > 0 and baum.ray_cast(p, d, 0.12)[0] is None:
+                frei += c
+        licht.append(0.12 + 0.88 * min(1.0, 1.25 * frei / voll))
+    me = bpy.data.meshes.new("teppich")
+    bm.to_mesh(me)
+    bm.free()
+    col = me.color_attributes.new("Licht", "FLOAT_COLOR", "POINT")
+    col.data.foreach_set("color", np.repeat(np.c_[licht], 4, 1).astype(np.float32).ravel())
+    me.color_attributes.active_color = col
     return me
 
 
@@ -872,7 +1051,9 @@ def main():
                  @ Matrix.Rotation(tilt, 4, "Y") @ Matrix.Rotation(rnd.uniform(0, 6.28), 4, "Z") @ Matrix.Scale(s, 4))
             parts.append((mo[k], m))
         save("SM_Moos_" + "ABCD"[n], join(parts), "moos")
-    textures("T_Deko_moos", "moss_01", 1024)
+    textures("T_Deko_moos", "moss_01", 1024)          # SM_Moos nutzt nur noch der Hochzeitsflug (Wiese)
+    for n in range(4):                                # im Terrarium: Polster aus echten Blättchen, auch ganz nah scharf
+        save("SM_Polster_" + "ABCD"[n], polster(300 + n), "polster")
 
     # ---- Pflanzen
     ca = load("calathea_orbifolia_01")
@@ -910,6 +1091,8 @@ def main():
 
     for n, seed, zahl, fasern in (("A", 5, 14, 0), ("B", 6, 12, 1), ("C", 7, 9, 0), ("D", 8, 7, 1)):
         save("SM_Koerner_" + n, koerner(seed, zahl, fasern, 35), "korn")
+    for n, seed in (("A", 21), ("B", 22), ("C", 23)):
+        save("SM_Teppich_" + n, teppich(seed), "korn")
     for n, seed, l in (("A", 11, 1.35), ("B", 12, 1.05)):
         save("SM_Nadel_" + n, nadel(seed, l), "korn")
 

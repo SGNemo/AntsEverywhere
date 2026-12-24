@@ -134,8 +134,8 @@ float3 limb = lerp(float3(0.0055, 0.0036, 0.0026), float3(0.0120, 0.0070, 0.0040
 limb = lerp(limb, float3(0.058, 0.033, 0.0155), smoothstep(0.30, 1.0, hell)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
 limb *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.75, 0.75, 0.80), lerp(float3(3.2, 2.4, 1.7), float3(1.8, 1.7, 1.4), smoothstep(0.0, 0.8, VR)), kBein), fem);
 // Kiefer: am Ansatz dunkel rotbraun, in der Mitte rötlich durchscheinend, der gezähnte Rand fast schwarz
-float3 zange = lerp(float3(0.020, 0.0078, 0.0036), float3(0.036, 0.0122, 0.0050), smoothstep(0.05, 0.42, LP.x));
-zange = lerp(zange, float3(0.0055, 0.0024, 0.0015), smoothstep(0.55, 0.95, LP.x)) * lerp(0.75, 1.20, gross) * (1.0 + 0.5 * Fr);
+float3 zange = lerp(float3(0.026, 0.0085, 0.0024), float3(0.057, 0.0178, 0.0042), smoothstep(0.05, 0.42, LP.x));
+zange = lerp(zange, float3(0.0100, 0.0036, 0.0017), smoothstep(0.55, 0.95, LP.x)) * lerp(0.75, 1.20, gross) * (1.0 + 0.5 * Fr);
 limb = lerp(limb, zange, kiefer);
 float3 c = lerp(body, limb, bein);
 c = lerp(c, float3(0.030, 0.0170, 0.0090), VR * VR * VR * 0.7 * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
@@ -144,8 +144,8 @@ c *= lerp(0.85 + 0.3 * D2, 1.0, fem);                                     // kle
 float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), bein);
 c = lerp(c, callow * lerp(0.75, 1.15, gross), smoothstep(0.0, 1.0, D0)); // frisch geschlüpft: hell graubraun, dunkelt nach
 c = lerp(c, float3(0.040, 0.025, 0.0145), VR * VR * smoothstep(0.55, 1.0, D1) * (1.0 - bein)); // gedehnte Gelenkhaut bei vollem Kropf: dünn und bräunlich, keine Wespe
-c = lerp(c, float3(0.0021, 0.0018, 0.0018), auge); // Facettenaugen: mattschwarz
-c = lerp(c, float3(0.135, 0.095, 0.052), haar);            // Borsten und Flaum: goldbraun
+c = lerp(c, float3(0.0010, 0.0009, 0.0011), auge); // Facettenaugen: tiefschwarz
+c = lerp(c, float3(0.090, 0.062, 0.036), haar);             // Borsten und Flaum: goldbraun
 // Art des Tieres (D3): 1 Königin, 2 Männchen (noch dunkler, matter), 3 fremde Ameise (leicht rötlich-grau)
 float male = saturate(1.0 - abs(D3 - 2.0) * 4.0), foreign = saturate(1.0 - abs(D3 - 3.0) * 4.0);
 c = lerp(c, c * float3(0.75, 0.75, 0.8), male);
@@ -153,11 +153,15 @@ c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - auge));
 // Behaarung: seidig goldbraun; von weitem (nah = 0) der Mittelwert der Härchen. Bei streifendem Blick liegen sie dichter und schimmern
 float frei = (1.0 - auge) * (1.0 - haar), flaum = lerp(0.30 * dicht, strich, nah) * frei;
 c = lerp(c, max(c * 1.4, float3(0.044, 0.033, 0.022) * lerp(1.0, 1.5, bein)), flaum * lerp(0.42, 0.85, Fr) * (1.0 - 0.5 * D0));
+// dichter kurzer Flaum an Beinen und Fühlern: im Umriss ein weicher heller Saum statt einer harten Lackkante
+float saum = bein * (1.0 - kiefer) * frei * smoothstep(0.10, 0.75, Fr) * (1.0 - 0.6 * D0);
+c += float3(0.052, 0.035, 0.020) * saum;
 // Staub in Nähten und Falten, fleckig
 float staub = saturate(VR * 1.2) * saturate(gross * 2.2 - 0.8) * frei * (1.0 - bein);
 c = lerp(c, float3(0.045, 0.034, 0.023), staub * 0.35);
 Rough = lerp(0.42 + 0.20 * gross, 0.45, auge);
 Rough = lerp(Rough, 0.55, flaum * nah);
+Rough = lerp(Rough, 0.78, 0.8 * saum);
 Rough = lerp(Rough, 0.80, staub);
 Rough = lerp(Rough, 0.62, haar);
 Rough = lerp(Rough, 0.60, male * (1.0 - auge));
@@ -167,14 +171,15 @@ Rough = saturate(Rough + 0.06 * (1.0 - nah) * frei); // weiter weg wirkt die Beh
 // darunter spiegeln nur noch Härchen und Staub breit (Spec), sonst legt sich ein grauer Plastikschleier über das Schwarz
 Spec = lerp(0.10, 0.50, saturate(flaum * 1.6 + staub + haar + auge * 0.2 + male * 0.4 + 0.5 * bein + 0.5 * D0));
 float blank = 0.86 - 0.36 * brust * (1.0 - fem) - 0.16 * kopf, rauh = 0.13 + 0.09 * brust * (1.0 - fem) + 0.03 * kopf;
-blank = lerp(blank, 0.42 + 0.36 * kiefer - 0.27 * geissel, bein); rauh = lerp(rauh, 0.27 - 0.15 * kiefer + 0.15 * geissel, bein);
+blank = lerp(blank, 0.36 + 0.42 * kiefer - 0.27 * geissel, bein); rauh = lerp(rauh, 0.27 - 0.15 * kiefer + 0.15 * geissel, bein);
 Coat = blank * lerp(1.0, 0.55, smoothstep(0.45, 0.75, gross)) * (1.0 - 0.75 * VR * (1.0 - bein));
+Coat *= (1.0 - 0.85 * saum) * (1.0 - 0.45 * bein * (1.0 - kiefer) * smoothstep(0.35, 0.70, gross)); // keine langen Lackstreifen auf den Beinen
 Coat *= lerp(1.0 - 0.45 * dicht, 1.0 - strich, nah) * (1.0 - 0.9 * staub) * (1.0 - 0.5 * D0) * (1.0 - 0.5 * male);
 // auch weiter weg nie eine glatte Schicht: Büschel der Behaarung machen das Licht fleckig
 Coat *= 1.0 - 0.55 * smoothstep(-0.2, 0.9, steig.y * 0.010) * saturate(1.6 - px / 0.0040);
 Coat *= lerp(1.0, lerp(0.70, 1.05, kGlanz), fem);
-Coat = lerp(Coat, 0.32, auge) * (1.0 - haar);
-CoatR = lerp(rauh + 0.16 * gross, 0.34, auge);
+Coat = lerp(Coat, 0.50, auge) * (1.0 - haar);
+CoatR = lerp(rauh + 0.16 * gross, 0.17, auge);
 // Glanz auf Flächen, die sich innerhalb eines Bildpunkts krümmen, verteilt sich: sonst flimmern ferne Tiere (Tokuyoshi/Kaplanyan)
 float3 kr1 = ddx(NW), kr2 = ddy(NW);
 float streu = min(0.5 * (dot(kr1, kr1) + dot(kr2, kr2)), 0.18);

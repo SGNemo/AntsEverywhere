@@ -130,35 +130,36 @@ def chitin(name="chitin", glied=False, skala=1.0):
     k = m.ramp(gross, [(.30, (.0022, .0015, .0013)), (.55, (.0036, .0022, .0017)), (.78, (.0080, .0040, .0026))])
     if not glied:                                    # am Rumpf heißt Alpha nur "Hüfte, Taster": nicht so hell wie ein Gelenk
         BEIN = m.math("MULTIPLY", BEIN, .55)
-    b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0095, .0052, .0031)), (.75, (.0150, .0078, .0042)), (1.0, (.0230, .0120, .0062))])
+    b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0095, .0052, .0031)), (.75, (.0240, .0115, .0050)), (1.0, (.0380, .0180, .0074))])
     b = m.mix(m.math("MULTIPLY", fein, .55), b, (.010, .006, .004))
     col = m.mix(m.math("MULTIPLY", BEIN, 8, clamp=True), k, b)
-    col = m.mix(m.math("MULTIPLY", R, .42), col, (.060, .030, .014)); col = m.mix(G, col, (.0020, .0017, .0018)); col = m.mix(B, col, (.07, .036, .016))
+    col = m.mix(m.math("MULTIPLY", R, .42), col, (.060, .030, .014)); col = m.mix(G, col, (.0009, .0008, .0010)); col = m.mix(B, col, (.07, .036, .016))
     m.l(col, m.b.inputs["Base Color"])
     # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
-    ra = m.math("ADD", .11, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .24)); ra = m.math("ADD", ra, m.math("MULTIPLY", BEIN, .08))
+    ra = m.math("ADD", .09, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), .34 if glied else .08)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, .16)), .05)
-    m.l(m.mix(G, ra, (.34, .34, .34)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel; m.b.inputs["IOR"].default_value = 1.56
-    m.l(m.mix(G, (.30, .30, .30), (.16, .16, .16)), m.b.inputs["Specular IOR Level"])
-    m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .09), m.b.inputs["Subsurface Weight"])
+    m.l(m.mix(G, ra, (.10, .10, .10)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel; m.b.inputs["IOR"].default_value = 1.56
+    m.l(m.mix(G, (.30, .30, .30), (0, 0, 0)), m.b.inputs["Specular IOR Level"])
+    m.l(m.math("MULTIPLY", G, .36), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = .14; m.b.inputs["Coat IOR"].default_value = 1.22      # Auge: schwarz, nur kleine scharfe Glanzpunkte
+    m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .05), m.b.inputs["Subsurface Weight"])
     m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, 2.6); m.l(tc, mp.inputs[0])
     vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 950 * skala
     netz_ = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 6), 1)
     h = m.math("ADD", m.math("MULTIPLY", netz_, .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = .0009 if glied else .00045
-    fa = m.n("ShaderNodeTexVoronoi", feature="F1"); m.l(tc, fa.inputs["Vector"]); fa.inputs["Scale"].default_value = 1050 * skala; fa.inputs["Randomness"].default_value = .25
-    m.l(m.math("ADD", m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), m.math("MULTIPLY", m.math("SUBTRACT", 1, m.math("MULTIPLY", fa.outputs[0], fa.outputs[0])), m.math("MULTIPLY", G, 1.1))), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = .0011 if glied else .00016
+    m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"])
+    m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
 
 
 def kiefer_mat():
     """rotbraun, zur Kaukante fast schwarz, Riefen längs"""
     m = Mat("kiefer"); tc = m.n("ShaderNodeTexCoord").outputs["Object"]; mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .16); m.l(tc, mp.inputs[0])
-    z = m.n("ShaderNodeSeparateXYZ"); m.l(tc, z.inputs[0]); rief = m.noise(mp.outputs[0], 34, 4, .65)
-    m.l(m.mix(m.math("MULTIPLY", rief, .5), m.ramp(z.outputs[2], [(.05, (.030, .0105, .0045)), (.50, (.052, .0165, .0065)), (.80, (.030, .0085, .0036)), (.96, (.006, .0025, .0016))]), (.012, .005, .003)), m.b.inputs["Base Color"])
-    m.l(m.math("ADD", .10, m.math("MULTIPLY", rief, .24)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .3
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .3; bu.inputs["Distance"].default_value = .0025; m.l(rief, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
+    z = m.n("ShaderNodeSeparateXYZ"); m.l(tc, z.inputs[0]); rief = m.noise(mp.outputs[0], 34, 4, .65); kante = m.n("ShaderNodeMix", data_type="RGBA"); kante.inputs[7].default_value = (.030, .0095, .0042, 1)
+    m.l(m.mix(m.math("MULTIPLY", rief, .32), m.ramp(z.outputs[2], [(.05, (.052, .0165, .0044)), (.50, (.118, .0360, .0080)), (.80, (.055, .0155, .0040)), (.96, (.020, .0070, .0032))]), (.012, .005, .003)), kante.inputs[6]); m.l(m.math("MULTIPLY", m.math("SUBTRACT", -.22, z.outputs[0], clamp=True), 5, clamp=True), kante.inputs[0]); m.l(kante.outputs[2], m.b.inputs["Base Color"])          # Kaukante fast schwarz
+    m.l(m.math("ADD", .10, m.math("MULTIPLY", rief, .16)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .25; m.b.inputs["Coat Weight"].default_value = .85; m.b.inputs["Coat Roughness"].default_value = .08; m.b.inputs["Coat IOR"].default_value = 1.5; m.l(m.n("ShaderNodeNewGeometry").outputs["Normal"], m.b.inputs["Coat Normal"])      # klarer, ruhiger Glanz über den Riefen
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .6; bu.inputs["Distance"].default_value = .006; m.l(m.math("ADD", rief, m.math("MULTIPLY", m.noise(tc, 46, 3, .6), .8)), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])      # Riefen und Grübchen
     return m.m
 
 
@@ -411,7 +412,7 @@ def fluegel_teile(T, fwd, up, G, art, sd, offen, schlag, phase):
 
 
 KAHL = dict(Schenkel=9.0, Schiene=9.0, Schaft=9.0, KopfA=.0003, KopfK=.0003, LeibA=.0002, BrustA=.00022, LeibK=.0002, BrustK=.0002, LeibM=.0002)      # Dicke in cm, ab der eine Borste stehen bleibt
-HAARDICKE = dict(KopfM=1, BrustM=1, LeibM=1, BrustK=1, LeibK=1)          # die Teile aus nah.py sind für die Nähe zu grob behaart
+HAARDICKE = dict(BrustA=.26, KopfM=1, BrustM=1, LeibM=1, BrustK=1, LeibK=1)          # die Teile aus nah.py sind für die Nähe zu grob behaart
 
 
 class Zoo:
@@ -419,7 +420,7 @@ class Zoo:
 
     def __init__(s, sammlung):
         s.co = sammlung
-        s.pan, s.ha = chitin(), haar_mat(col=(.085, .058, .034))
+        s.pan, s.ha = chitin(), haar_mat(col=(.115, .078, .045))
         s.panL, s.panK = chitin("chitin_glied", True, .05), kiefer_mat()
         s.dat, s.zahl = {}, 0
         s.wing = None
@@ -434,7 +435,7 @@ class Zoo:
             glied = name in ("Kiefer", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
             w = q["w"] * HAARDICKE.get(name, .42)
             if name in KAHL:                                 # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
-                w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .45 if name in ("Schenkel", "Schiene", "Schaft") else .22))[:, None]
+                w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .45 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else .22))[:, None]
             s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panL if glied else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
         return s.dat[name]
 

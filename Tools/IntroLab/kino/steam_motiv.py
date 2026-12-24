@@ -62,6 +62,7 @@ def im_blick(p, r, weit=1.15):
 # Boden- und Körnerbau stammt aus dem Film; film3d.py läuft beim Einlesen los, darum nur die Funktionen übernehmen
 NIMM = {"gitter_mesh", "tex", "erde", "streuen", "korn_form", "korn_mat", "Decke", "sand", "fasern"}
 _q = ast.parse(open(os.path.join(HIER, "film3d.py"), encoding="utf-8").read())
+_q = ast.parse(ast.unparse(_q).replace("6 if g1 > 0.1 else 5", "6").replace("0.0011 *", "0.0005 *").replace("0.05 * np.sin(j", "0.016 * np.sin(j"))          # auch die kleinen Krumen fein auflösen, sie liegen hier dicht vor der Kamera
 exec(compile(ast.Module([k for k in _q.body if isinstance(k, (ast.FunctionDef, ast.ClassDef)) and k.name in NIMM], []), "film3d.py", "exec"))
 _korn_film = korn_form
 
@@ -72,19 +73,45 @@ def korn_form(saat, eckig, lang, mat, fein=4):
         return _korn_film(saat, eckig, lang, mat)
     r = np.random.default_rng(saat); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=fein, radius=1); o = bpy.context.object; me = o.data; n = len(me.vertices)
     v = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", v); e = nrm(v.reshape(-1, 3))
-    fl = nrm(r.normal(size=(15, 3))); ab = r.uniform(.66, 1.0, 15); c = np.maximum(e @ fl.T, 1e-3) / ab
-    rad = ((c ** 30).sum(1) + .88 ** 30) ** (-1 / 30)                                       # Bruchflächen, weich verschnitten
-    for k, a_, br in ((9, -.05, 5), (40, .022, 30), (170, -.012, 130), (420, .006, 380)):
+    fl = nrm(r.normal(size=(24, 3))); ab = r.uniform(.68, 1.0, 24); c = np.maximum(e @ fl.T, 1e-3) / ab
+    ex = 260; rad = ((c ** ex).sum(1) + .90 ** ex) ** (-1 / ex)                                       # Bruchflächen, weich verschnitten
+    for k, a_, br in ((7, -.05, 7), (26, -.030, 45), (60, .012, 60), (240, -.012, 260), (900, .005, 1100)):
         m_ = nrm(r.normal(size=(k, 3))); rad = rad + a_ * (np.exp(-((e[:, None] - m_[None]) ** 2).sum(-1) * br) * r.uniform(.3, 1, k)).sum(1)
     me.vertices.foreach_set("co", (e * rad[:, None] * [lang * .44, .44, .37]).astype(np.float32).ravel()); me.update()
-    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool)); me.materials.append(mat)
+    me.polygons.foreach_set("use_smooth", np.full(len(me.polygons), fein > 3)); me.materials.append(mat)      # feinster Sand: harte Kanten glitzern
     return o
 
 
-SAND = [("quarz", dict(farben=[(.40, .32, .23), (.46, .38, .29), (.34, .25, .16), (.44, .38, .31)], rau=.30, glas=.75), True, 1.2, .08),
-        ("ocker", dict(farben=[(.27, .17, .09), (.34, .24, .145), (.20, .12, .065), (.38, .30, .21)], rau=.7, sss=.1), True, 1.25, .06),
-        ("dunkel", dict(farben=[(.045, .038, .034), (.09, .078, .07), (.15, .13, .115)], rau=.6), True, 1.3, .05),
-        ("erde1", None, False, 1.1, .48), ("erde2", None, False, 1.35, .33)]
+_korn_mat = korn_mat
+
+
+def quarz_mat(name, rost=.5, klar=.80, erde=.50, hell=0., rauh=1.1):
+    """Quarzkorn: trübe durchscheinend mit Schlieren im Innern, Bruchflächen mal blank, mal abgeschliffen, Eisenflecken und anhaftender Erdstaub"""
+    m = Mat(name); zu = m.n("ShaderNodeObjectInfo").outputs["Random"]; tc = m.n("ShaderNodeTexCoord").outputs["Object"]
+    ve = m.n("ShaderNodeVectorMath", operation="ADD"); m.l(tc, ve.inputs[0]); cb = m.n("ShaderNodeCombineXYZ"); m.l(m.math("MULTIPLY", zu, 40), cb.inputs[0]); m.l(cb.outputs[0], ve.inputs[1]); t = ve.outputs[0]
+    schl, eis, fein, st = m.noise(t, 3.2, 6, .72), m.noise(t, 2.1, 7, .70), m.noise(t, 26, 5, .75), m.noise(t, 6.5, 8, .78)
+    c = m.ramp(schl, [(.30, (.20, .145, .085)), (.48, (.44, .34, .22)), (.62, (.66, .56, .42)), (.75, (.82, .76, .65))])
+    c = m.mix(m.math("MULTIPLY", m.math("SUBTRACT", eis, .47, clamp=True), 9 * rost, clamp=True), c, (.30, .125, .038))
+    c = m.mix(m.math("MULTIPLY", m.math("SUBTRACT", fein, .60, clamp=True), 5, clamp=True), c, (.20, .14, .09))
+    c = m.mix(hell, c, (.93, .88, .78))
+    staub = m.math("MULTIPLY", m.math("SUBTRACT", st, erde, clamp=True), 14, clamp=True)
+    c = m.mix(staub, c, (.115, .075, .045)); m.l(c, m.b.inputs["Base Color"])
+    ra = m.math("ADD", .07, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(t, 4.4, 5, .7), .30, clamp=True), rauh)); m.l(m.math("ADD", ra, m.math("MULTIPLY", staub, .5), clamp=True), m.b.inputs["Roughness"])
+    m.l(m.math("MULTIPLY", m.math("SUBTRACT", 1, staub), m.math("MULTIPLY", m.math("ADD", .55, schl), klar)), m.b.inputs["Transmission Weight"]); m.b.inputs["IOR"].default_value = 1.54
+    m.b.inputs["Subsurface Weight"].default_value = .06; m.b.inputs["Subsurface Radius"].default_value = (.9, .8, .65); m.b.inputs["Subsurface Scale"].default_value = .02
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .55; bu.inputs["Distance"].default_value = .06
+    m.l(m.math("ADD", m.noise(t, 11, 8, .72), m.math("MULTIPLY", staub, .35)), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
+    return m.m
+
+
+def korn_mat(name, **kw):
+    return quarz_mat(name, *((.22, 1.45, .58, .50, .22) if name == "getragen" else ())) if name in ("quarz", "getragen") else _korn_mat(name, **kw)
+
+
+SAND = [("quarz", dict(farben=[(.40, .32, .23), (.46, .38, .29), (.34, .25, .16), (.44, .38, .31)], rau=.30, glas=.75), True, 1.2, .045),
+        ("ocker", dict(farben=[(.15, .085, .042), (.27, .18, .10), (.10, .058, .030), (.33, .25, .17)], rau=.85), True, 1.25, .10),
+        ("dunkel", dict(farben=[(.045, .038, .034), (.09, .078, .07), (.15, .13, .115)], rau=.6), True, 1.3, .10),
+        ("erde1", None, False, 1.1, .42), ("erde2", None, False, 1.35, .335)]
 
 
 def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, saat=0, neig=0.0, dreh=0.0):
@@ -96,9 +123,13 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
     fu = []
     for k in range(6):
         sd, p = (-1 if k < 3 else 1), k % 3
-        v = .030 * takt * (1 if (k in (0, 2, 4)) else -1) + r.normal(0, .008)
-        q = o + s * sd * (FUSS[p][0] + r.normal(0, .006)) * G + f0 * (FUSS[p][1] + v) * G
+        v = .045 * takt * (1 if (k in (0, 2, 4)) else -1) + r.normal(0, .008)
+        q = o + s * sd * (FUSS[p][0] + r.normal(0, .018)) * G + f0 * (FUSS[p][1] + v) * G
         q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
+        if korn and k == 2:                                   # sonst steht dieses Bein genau hinter dem Korn und sieht aus wie dessen Stiel
+            q[0] += .060 * G; q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
+        if G == 1 and np.hypot(*(q[:2] - o[:2])) < .5 and np.hypot(*o[:2]) < .1:      # Hauptdarstellerin steht mit den Krallen auf Kuppen, nicht dahinter
+            q = obenauf(q[0], q[1], .035) + [0, 0, .006 if p < 2 else -.006]
         fu.append(q)
     fu = np.array(fu)
     vorn, hint = fu[[0, 3]].mean(0), fu[[2, 5]].mean(0)
@@ -121,18 +152,18 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
     for sd in (-1, 1):                                        # Schaft seitlich nach oben; die Geißel knickt am Ellbogen nach vorn unten, eine tastet höher
         w = fuehler * sd + r.normal(0, .05); hoeh = .62 + .38 * sd
         an = H + (ks * sd * .0165 + ka * .0245 + kf * .0165) * G
-        kn = an + nrm(ks * sd * (.80 + .10 * w) + ka * (.30 + .28 * hoeh) - kf * (.34 - .26 * hoeh)) * .100 * G
-        sp = kn + nrm(ks * sd * (.30 - .22 * hoeh) + ka * (.62 - .05 * hoeh) + kf * (.62 + .25 * hoeh)) * .128 * G
+        kn = an + nrm(ks * sd * (.80 + .10 * w) + ka * (.46 + .05 * hoeh) + kf * .44) * .100 * G
+        sp = kn + (nrm(-ks * .74 + ka * .35 + kf * .42) if sd < 0 else nrm(ks * .80 + ka * .30 - kf * .42)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
         gel += [an, kn, sp]
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
     if korn:
-        t["kiefer"] = .52
+        t["kiefer"] = .42
     for n, l in tier.ameise_teile(t):
         Z.setze(n, l)
     if korn:
         ko = korn_form(int(os.environ.get("AE_KORN", "5")), True, 1.0, fein=6, mat=korn_mat("getragen", farben=[(.86, .70, .50), (.92, .80, .62)], rau=.28, glas=.85))
-        ko.location = H + (kf * (.088 + korn * .12) - ka * .002) * G
+        ko.location = H + (kf * (.0655 + korn * .12) - ka * .0105) * G
         ko.scale = [korn * G] * 3; ko.rotation_euler = (.4, .9, 2.1)
     return H
 
@@ -181,8 +212,8 @@ def licht():
     nt.links.new(env.outputs[0], warm.inputs[6]); warm.inputs[7].default_value = (1.0, .84, .60, 1); nt.links.new(warm.outputs[2], bg.inputs[0])
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
-    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 150000, .6, (1, .70, .40), None), ("saum", (8, 6, 4.5), 60000, .5, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 480, (3.2, 2.0), (.92, .95, 1), None), ("streifen", (-5, -4.5, 3.5), 330, (.7, 4.5), (1, .86, .70), None), ("oben", (0, 1.5, 7), 170, (4, 1.0), (.80, .90, 1), None), ("gruen", (5, 7, 5), 220, (3, 3), (.55, 1, .62), None)):
+    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), 6500, .90, (1, .80, .55), None),
+                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-1.6, -5, 1.0), 85, (1.4, .5), (1, .86, .70), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
         else:                                                 # enger Lichtkegel: der Hintergrund bleibt dunkel, dort steht der Schriftzug
@@ -207,26 +238,99 @@ def gruen():
 
 #            Kamera-Ort            Blickpunkt           Bildbreite in Grad
 KAMERA = {"auge": ((.22, -1.35, .80), (.075, -.10, .715), 8),
+          "auge2": ((.30, -1.35, .76), (.074, -.041, .739), 4),
+          "mund": ((.30, -1.35, .76), (.046, -.047, .668), 5),
           "kopf": ((.30, -1.35, .76), (.03, -.05, .700), 19),
           "breit": ((.30, -1.35, .76), (.030, -.05, .728), 21.5),
           "sehrbreit": ((.30, -1.35, .76), (.130, -.05, .705), 36),
           "quer": ((.30, -1.35, .76), (.165, -.05, .705), 27),
           "hoch": ((.30, -1.35, .76), (.030, -.05, .735), 16.5)}
+KAMERA = {k: ((a[0], a[1], a[2] + .024), (b[0], b[1], b[2] + .024), w) for k, (a, b, w) in KAMERA.items()}       # die Ameise steht auf Erdklumpen
 
 licht()
 E = erde()
 g = np.arange(-3, 3, .014); gitter_mesh("nah", g, g, E)
 wx = np.arange(-40, 40, .16); X, Y = np.meshgrid(wx, wx); gitter_mesh("fern", wx, wx, E, loch=((np.abs(X) < 2.7) & (np.abs(Y) < 2.7)) * .8)
 v = float(os.environ.get("AE_MENGE", "1"))
-n = sand((0, 0), 2.1, int(260000 * v), .010, .045, 1) + sand((0, 0), 2.6, int(9000 * v), .035, .085, 2, lambda x, y: (np.hypot(x, y) > .16) * 1.0)
-n += sand((0, 1.5), 7, int(160000 * v), .016, .07, 3) + sand((0, 2), 8, 900, .10, .26, 4, lambda x, y: (np.hypot(x, y) > 2.2) * 1.0)
+_alle = SAND
+SAND = [("erde1", None, False, 1.1, .55), ("erde2", None, False, 1.35, .45)]      # verbackene Erdklumpen, etwa so groß wie der Ameisenkopf
+n = sand((0, 0), 2.6, int(7000 * v), .05, .19, 2, lambda x, y: (np.hypot(x, y) > .15) * 1.0) + sand((0, 2), 8, 1500, .12, .34, 4, lambda x, y: (np.hypot(x, y) > 2.0) * 1.0)
+SAND = _alle
+n += sand((0, 0), 2.1, int(150000 * v), .007, .022, 1) + sand((0, 0), 2.1, int(1500 * v), .02, .04, 6) + sand((0, 1.5), 7, int(160000 * v), .016, .07, 3)
 n += sand((0, .1), 1.3, int(420000 * v), .0025, .010, 5)      # Staub und feinste Krümel zwischen den Brocken
-fasern((0, .9), 4, 110, 6); streu()
+
+
+def lagebild(cam):
+    """Lage der sichtbaren Flächen aus Sicht der Kamera"""
+    import OpenEXR
+    vl = bpy.context.view_layer; vl.use_pass_position = True; sc.camera = cam; sc.render.engine = "CYCLES"; sc.cycles.samples, sc.cycles.use_denoising, sc.cycles.max_bounces = 1, False, 0
+    f = sc.render.image_settings; f.media_type = "MULTI_LAYER_IMAGE"; f.file_format = "OPEN_EXR_MULTILAYER"; f.color_depth = "32"; f.exr_codec = "ZIP"
+    pf = ZIEL[:-4] + "_lage.exr"; sc.render.filepath = pf; bpy.ops.render.render(write_still=True)
+    with OpenEXR.File(pf, separate_channels=True) as e:
+        k = {a: b for t in e.parts for a, b in t.channels.items()}; n = [x for x in k if "Position" in x]; P = np.stack([k[next(x for x in n if x.endswith(a))].pixels for a in "XYZ"], -1)
+    os.remove(pf); vl.use_pass_position = False; f.media_type = "IMAGE"
+    return P
+
+
+OBEN = None
+
+
+def obenauf(x, y, gipfel=0.0):
+    """Oberkante mit allem, was liegt; gipfel > 0 sucht im Umkreis die höchste Stelle und gibt (x, y, z)"""
+    k = OBEN.shape[0] / 2.4; i, j = ((.25 + 1.2 - np.asarray(y)) * k).astype(int), ((np.asarray(x) - .03 + 1.2) * k).astype(int)
+    if gipfel:
+        w = int(gipfel * k); A_ = OBEN[i - w:i + w, j - w:j + w]; a, b = np.unravel_index(A_[..., 2].argmax(), A_.shape[:2]); return A_[a, b].astype(float)
+    ok = (i >= 0) & (j >= 0) & (i < OBEN.shape[0]) & (j < OBEN.shape[0]); return np.where(ok, OBEN[np.clip(i, 0, OBEN.shape[0] - 1), np.clip(j, 0, OBEN.shape[0] - 1), 2], _hoch(x, y))
+
+
+def hoehenbild(weite=2.4, px=2400, mitte=(.03, .25)):
+    """von oben"""
+    c = bpy.data.cameras.new("oben"); o = bpy.data.objects.new("oben", c); sc.collection.objects.link(o); c.type, c.ortho_scale, c.clip_end = "ORTHO", weite, 20; o.location = (*mitte, 6)
+    sc.render.resolution_x = sc.render.resolution_y = px; P = lagebild(o); bpy.data.objects.remove(o)
+    y = P[:, px // 2, 1]; P = P if y[0] > y[-1] else P[::-1]                     # erste Zeile = hinten
+    return P
+
+
+def blickbild(px=2600):
+    """aus der Richtung der Aufnahme, ohne Unschärfe, mit etwas Rand: so bekommen auch die Flanken der Klumpen ihre Körnchen"""
+    ko, zu, w = KAMERA[WAHL]; c = bpy.data.cameras.new("blick"); o = bpy.data.objects.new("blick", c); sc.collection.objects.link(o); c.clip_start, c.clip_end, c.angle = .01, 60, math.radians(max(w, 24) * 1.5)
+    o.location = ko; o.rotation_euler = (Vector(zu) - Vector(ko)).to_track_quat("-Z", "Y").to_euler()
+    sc.render.resolution_x = sc.render.resolution_y = px; P = lagebild(o); bpy.data.objects.remove(o)
+    return P
+
+
+def bestaeuben(oben=60000, blick=950000):
+    """feiner Sand auf Krumen und Klumpen: verbackene Erde besteht außen aus lauter winzigen, zum Teil glitzernden Körnchen"""
+    global OBEN
+    r = np.random.default_rng(77); P = OBEN = hoehenbild(); z = P[..., 2]; stei = np.hypot(np.gradient(z, axis=0), np.gradient(z, axis=1)) / (2.4 / 2400)
+    p = P[(stei < 1.6) & (P[..., 1] > -.8)]; p = p[im_blick(p.astype(float), .02 + 0 * p[:, 0])]; p = p[r.choice(len(p), min(oben, len(p)), replace=False)].astype(float)
+    Q = blickbild().astype(float); nq = np.cross(np.gradient(Q, axis=0), np.gradient(Q, axis=1)).reshape(-1, 3); fl = np.linalg.norm(nq, axis=1); q = Q.reshape(-1, 3); nq = nrm(nq + 1e-15); nq = nq * np.sign(((np.array(KAMERA[WAHL][0]) - q) * nq).sum(1))[:, None]
+    ab = np.linalg.norm(q - KAMERA[WAHL][0], axis=1); ok = (np.abs(q).sum(1) > 0) & (ab < 3.2) & (q[:, 1] < 2.0) & (fl < 4e-5); q, fl = q[ok], np.minimum(fl[ok], 8e-6)
+    w_ = r.choice(len(q), min(blick, len(q)), replace=False, p=fl / fl.sum()); q = q[w_]; nn = np.concatenate([np.tile([0., 0., 1.], (len(p), 1)), nq[ok][w_]]); p = np.concatenate([p, q]); p += r.normal(0, .0006, p.shape)
+    kl = r.choice(4, len(p), p=[.835, .152, .0122, .0008]); lo, hi = np.array([.0014, .0034, .0070, .0150]), np.array([.0032, .0062, .0110, .0220])      # vier Größenklassen: Staub, Feinsand, Sand, Steinchen
+    g_ = r.uniform(lo[kl], hi[kl]); p += nn * (.30 * g_)[:, None]; wahl = r.choice(9, len(p), p=[.16] * 3 + [.08] * 3 + [.28 / 3] * 3)
+    for i in range(9):
+        name, kw = (("quarz", {}), ("ocker", SAND[1][1]), ("dunkel", SAND[2][1]))[i // 3]; j = wahl == i
+        if j.any():
+            streuen(korn_form(500 + i, True, 1.2, bpy.data.materials.get(name) or korn_mat(name, **kw), fein=3), p[j], g_[j], saat=900 + i)
+    print("Staub", len(p), flush=True)
+
+
+bpy.context.view_layer.update(); bestaeuben()
+_hoch = hoch; hoch = obenauf; fasern((0, .9), 4, 110, 6); streu(); hoch = _hoch          # erst danach: auf Wurzeln und Nadeln bleibt kein Steinchen liegen
 print("Körner", n, "Höhe", hoch(0, 0), hoch(.3, -.7), flush=True)
 gruen()
-DE = Decke(); Z = tier.Zoo(sc.collection)          # Panzer, Kiefer und Haare kommen aus tier.py, gleich wie im Film
+DE = Decke(); Z = tier.Zoo(sc.collection)
+# Hinterleib im Unscharfen: der sonnige Boden spiegelt sich breit darin und macht ihn beige; hier schwächer spiegeln
+_leib = Z.pan.copy(); _leib.name = "chitin_leib"; Z.teil("LeibA")[0].materials[0] = _leib
+for _n in _leib.node_tree.nodes:
+    if _n.type == "BSDF_PRINCIPLED":
+        for _l in list(_n.inputs["Specular IOR Level"].links):
+            _leib.node_tree.links.remove(_l)
+        _n.inputs["Specular IOR Level"].default_value = .11
+# Panzer, Kiefer und Haare kommen aus tier.py, gleich wie im Film
 VORHER = set(sc.collection.objects)
-KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=.046, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
+KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=.030, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
 HELD = set(sc.collection.objects) - VORHER
 if WAHL != "kopf":
     for i, (ort, kurs, takt) in enumerate((((.86, .34), -112, -1), ((-1.0, .62), -40, 1), ((1.7, .5), 215, 1))):
@@ -239,7 +343,7 @@ co.location = ort; ri = Vector(ziel) - co.location; co.rotation_euler = ri.to_tr
 cam.sensor_fit, cam.angle, cam.clip_start = "HORIZONTAL", math.radians(grad), .02
 cam.dof.use_dof = True; cam.dof.focus_distance = (Vector(KOPF) - co.location).dot(ri.normalized())
 # Schärfentiefe wie beim Makro: Öffnung in cm fest, unabhängig vom Bildausschnitt
-oeff = float(os.environ.get("AE_OEFFNUNG", ".038"))
+oeff = float(os.environ.get("AE_OEFFNUNG", ".031"))
 cam.dof.aperture_fstop = (cam.lens / 1000) / (oeff)
 cam.dof.aperture_blades = 9
 
@@ -262,4 +366,4 @@ bpy.ops.render.render(write_still=True)
 import cv2
 
 import entwickeln
-cv2.imwrite(ZIEL[:-4] + ".jpg", entwickeln.bild(entwickeln.lesen(ZIEL), 1, .84, .35)[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 97])
+cv2.imwrite(ZIEL[:-4] + ".jpg", entwickeln.bild(entwickeln.lesen(ZIEL), 1, .90, .35, .5)[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 97])

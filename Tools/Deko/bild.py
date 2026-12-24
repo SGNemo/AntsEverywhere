@@ -310,7 +310,7 @@ add(me, Matrix(), soil_mat("boden"))
 
 # ---- Deko
 mats = {}
-LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
+LEAF = ("moos", "polster", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
 
 
 def korn_mat():
@@ -329,7 +329,10 @@ def korn_mat():
             e.position = max(0.0, i / 5 - 0.1)
         for e, c in zip(ramp.color_ramp.elements, werte):
             e.color = (*c, 1)
-    m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55)), m.b.inputs["Base Color"])
+    licht = m.n("ShaderNodeSeparateColor")
+    m.link(m.n("ShaderNodeAttribute", attribute_name="Licht").outputs[0], licht.inputs[0])
+    hell = m.math("MULTIPLY", m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55), m.math("ADD", m.math("MULTIPLY", licht.outputs[0], 0.55), 0.45))
+    m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], hell), m.b.inputs["Base Color"])
     m.link(rau.outputs[0], m.b.inputs["Roughness"])
     nz, bump = m.n("ShaderNodeTexNoise"), m.n("ShaderNodeBump")      # Grübchen und Rauheit, im Spiel in KORN_HLSL gerechnet
     m.link(m.n("ShaderNodeNewGeometry").outputs["Position"], nz.inputs[0])
@@ -337,6 +340,41 @@ def korn_mat():
     bump.inputs[0].default_value, bump.inputs[1].default_value = 0.6, 0.004
     m.link(nz.outputs[0], bump.inputs["Height"])
     m.link(bump.outputs[0], m.b.inputs["Normal"])
+    return m.m
+
+
+def polster_mat():
+    """Wie POLSTER_HLSL in ae_deko.py: Farben daraus gelesen."""
+    quelle = open(os.path.join(ROH, "..", "Content", "Python", "ae_deko.py"), encoding="utf-8").read()
+    satt, hell, spitze, braun = (tuple(float(x) for x in re.search(r"const float3 %s = float3\(([^)]*)\)" % n, quelle).group(1).split(",")) for n in ("Satt", "Hell", "Spitze", "Braun"))
+    m = Mat("polster")
+    vc, sp = m.n("ShaderNodeAttribute", attribute_name="Moos"), m.n("ShaderNodeSeparateColor")
+    m.link(vc.outputs[0], sp.inputs[0])
+    uv = m.n("ShaderNodeSeparateXYZ")
+    m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
+    zufall = m.n("ShaderNodeObjectInfo").outputs["Random"]
+    nz = m.n("ShaderNodeTexNoise")
+    m.link(m.n("ShaderNodeNewGeometry").outputs["Position"], nz.inputs[0])
+    nz.inputs[2].default_value, nz.inputs[3].default_value = 0.7, 1.5
+    cl = m.n("ShaderNodeClamp")
+    m.link(m.math("ADD", m.math("ADD", m.math("MULTIPLY", zufall, 0.35), m.math("MULTIPLY", sp.outputs[1], 0.3)), m.math("MULTIPLY", m.math("SUBTRACT", nz.outputs[0], 0.4), 1.6)), cl.inputs[0])
+    c = m.mix("MIX", cl.outputs[0], satt, hell)
+    c = m.mix("MIX", m.math("MULTIPLY", m.math("POWER", uv.outputs[1], 2.0), 0.55), c, spitze)
+    c = m.mix("MIX", sp.outputs[2], c, braun)
+    rippe = m.math("SUBTRACT", 1.0, m.math("MULTIPLY", m.math("ABSOLUTE", m.math("SUBTRACT", uv.outputs[0], 0.5)), 9.0))
+    rp = m.n("ShaderNodeClamp")
+    m.link(rippe, rp.inputs[0])
+    c = m.mix("MULTIPLY", 1.0, c, m.math("ADD", m.math("MULTIPLY", rp.outputs[0], 0.25), 1.0))
+    c = m.mix("MULTIPLY", 1.0, c, m.math("ADD", m.math("MULTIPLY", sp.outputs[0], 0.75), 0.25))
+    m.link(c, m.b.inputs["Base Color"])
+    m.b.inputs["Roughness"].default_value = 0.55
+    m.b.inputs["Specular IOR Level"].default_value = 0.3
+    tr, mx = m.n("ShaderNodeBsdfTranslucent"), m.n("ShaderNodeMixShader")
+    m.link(m.mix("MULTIPLY", 1.0, c, (1.5, 1.6, 0.6)), tr.inputs[0])
+    mx.inputs[0].default_value = 0.35
+    m.link(m.b.outputs[0], mx.inputs[1])
+    m.link(tr.outputs[0], mx.inputs[2])
+    m.link(mx.outputs[0], next(n for n in m.t.nodes if n.type == "OUTPUT_MATERIAL").inputs[0])
     return m.m
 
 
@@ -367,7 +405,7 @@ def coords(me):
 for q in S["inst"]:
     name, key = S["meshes"][q[0]]
     if key not in mats:
-        mats[key] = korn_mat() if key == "korn" else deko_mat(key)
+        mats[key] = korn_mat() if key == "korn" else polster_mat() if key == "polster" else deko_mat(key)
     up = Vector((q[4], q[6], q[5])).normalized()
     rot = Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(q[7], 4, "Z")
     me, mw = bpy.data.meshes["V_" + name], Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4)
@@ -490,11 +528,14 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "nutzer3": ((3.0, -3.0, 14.6), (3.9, 0.6, 12.4), 40, 0.6),
     "boden": ((-5.2, -3.6, 14.2), (-3.3, -0.6, 11.6), 50, 0.8),
     "koerner": ((1.25, -3.75, 12.85), (1.42, -2.8, 11.97), 45, 0.62),
+    "flach": ((1.55, -3.95, 12.22), (1.42, -2.8, 11.98), 60, 0.5),
     "schale": ((4.4, -3.4, 14.2), (5.1, -1.7, 12.3), 40, 0.7),
     "wasser": ((7.0, 0.55, 14.2), (7.15, 2.8, 11.85), 42, 0.62),
     "schacht": ((-0.75, -9.0, 11.2), (-0.80, -6.0, 11.1), 90, 0.8),
     "stein": ((3.1, -3.6, 14.4), (2.5, 0.6, 12.6), 50, 0.65),
     "platte": ((-5.0, -4.2, 16.0), (-5.3, 1.7, 12.9), 45, 0.65),
+    "moos": ((-6.9, -5.6, 13.1), (-8.0, -3.4, 12.05), 60, 0.6),
+    "moosnah": ((-7.75, -5.05, 12.62), (-8.35, -3.9, 12.12), 70, 0.6),
     "stiel": ((-1.2, -0.2, 15.6), (-1.95, 3.3, 14.2), 50, 1.3),
     "pflanze": ((-0.6, -6.5, 17.5), (-1.9, 3.3, 15.3), 42, 1.1),
 }

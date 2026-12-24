@@ -127,17 +127,16 @@ float2 bY = (BTS(Relief, q.xz).xy * 2.0 - 1.0) + 0.8 * (BTF(Relief, f.xz).xy * 2
 float2 bZ = (BTS(Relief, q.xy).xy * 2.0 - 1.0) + 0.8 * (BTF(Relief, f.xy).xy * 2.0 - 1.0);
 // Bild-rechts = erste Achse, Bild-oben = minus zweite Achse; Relief kippt die Normale der Form
 float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + float3(bZ.x, -bZ.y, 0.0) * w.z;
-// Erdkrümel und die Erde am Fuß der Steine: feinste Körnchen wie im Boden
+// Erdkrümel und die Erde am Fuß der Steine: feinste Körnchen wie im Boden, auf Stein schwächer
 float erde = Fein > 6.0 ? 1.0 : 1.0 - saturate(Sauber.r);
-if (erde < 0.05) kPixel = 1.0;
 //KOERNCHEN
-g = g * lerp(1.0, 0.6, erde * kNah) + 2.0 * erde * kHang;    // das Foto ist hier schon weich, die Körnchen führen
+g = g * lerp(1.0, 0.6, erde * kNah) + lerp(0.55, 2.0, erde) * kHang;    // das Foto ist hier schon weich, die Körnchen führen
 mask.r *= lerp(1.0, 0.5 + 0.5 * kSpalt, erde);
 NormalWS = normalize(n + 0.75 * (g - n * dot(g, n)));
 float3 col = Zufall < 0.5 ? lerp(Dunkel, Mittel, Zufall * 2.0) : lerp(Mittel, Hell, Zufall * 2.0 - 1.0);
 col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
 col = lerp(float3(0.070, 0.044, 0.027) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
-col *= lerp(1.0, kFarbe * kFarbe * 0.95, erde * kNah);
+col *= lerp(1.0, lerp(0.72 + 0.30 * kFarbe, kFarbe * kFarbe * 0.95, erde), kNah);   // Stein: feine Grübchen und Staub, sonst glatt wie Porzellan
 float nass = 1.0 - saturate(Sauber.g); // benetzter Rand der Schalen: dunkel und glänzend
 col *= lerp(1.0, 0.42, nass);
 Rough = lerp(clamp(mask.g, RauMin, 1.0), 0.16, nass);
@@ -250,6 +249,39 @@ float3 c = lerp(grau.xxx, Foto, Satt) * lerp(A, B, saturate(0.5 * Zufall + 1.6 *
 return lerp(c, grau * float3(1.25, 0.86, 0.42), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
 """
 
+POLSTER_HLSL = r"""
+// Moosblättchen (SM_Polster): UV = quer/längs; Eckenfarbe: Licht im Polster, Zufall je Blättchen, Anteil braun.
+// Kein Foto und keine Maske: jedes Blättchen ist echte Form, darum auch ganz nah scharf. Tools/Deko/bild.py liest die Farben mit.
+const float3 Satt = float3(0.034, 0.062, 0.018);
+const float3 Hell = float3(0.118, 0.168, 0.040);
+const float3 Spitze = float3(0.205, 0.245, 0.080);
+const float3 Braun = float3(0.060, 0.034, 0.014);
+struct FMoosRauschen
+{
+	float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+	float R(float3 p)
+	{
+		float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+		return lerp(lerp(lerp(H(i), H(i + float3(1,0,0)), f.x), lerp(H(i + float3(0,1,0)), H(i + float3(1,1,0)), f.x), f.y),
+		            lerp(lerp(H(i + float3(0,0,1)), H(i + float3(1,0,1)), f.x), lerp(H(i + float3(0,1,1)), H(i + float3(1,1,1)), f.x), f.y), f.z);
+	}
+} w;
+//PIXEL
+float gross = w.R((P + 200.0) * 0.55) * 0.7 + w.R((P + 200.0) * 1.7) * 0.3;
+float3 c = lerp(Satt, Hell, saturate(0.35 * Zufall + 0.30 * Ecke.g + 1.6 * (gross - 0.40)));
+c = lerp(c, Spitze, 0.55 * UV.y * UV.y);
+c = lerp(c, Braun, saturate(Ecke.b));
+float quer = abs(UV.x - 0.5);
+float nah = saturate(1.35 - 280.0 * kPixel);       // Rippe und Zellreihen erst zeigen, wo sie größer als ein Bildpunkt sind
+c *= 1.0 + 0.25 * nah * saturate(1.0 - 9.0 * quer);
+c *= 1.0 + 0.16 * nah * (w.R(float3(UV.x * 16.0, UV.y * 34.0, Ecke.g * 90.0)) - 0.5) * 2.0;
+float licht = lerp(0.25, 1.0, Ecke.r);
+AO = lerp(0.35, 1.0, Ecke.r);
+Rough = lerp(0.50, 0.68, w.R(float3(UV * 5.0, Ecke.g * 50.0))) + 0.15 * Ecke.b;
+Durch = c * float3(1.3, 1.4, 0.5) * licht * (1.0 - 0.7 * Ecke.b);
+return c * licht;
+"""
+
 KORN_HLSL = r"""
 // Sandkörner, Würzelchen, Fichtennadeln: Sorte aus U (Quarz, Ocker, dunkel, Erde, Faser, Nadel), Helligkeit je Korn aus V, dazu je Fleck etwas
 const float3 A[6] = { float3(0.17, 0.135, 0.096), float3(0.12, 0.076, 0.047), float3(0.070, 0.060, 0.053), float3(0.050, 0.032, 0.020), float3(0.105, 0.066, 0.037), float3(0.040, 0.020, 0.010) };
@@ -279,10 +311,11 @@ float3 g = (grob.yzw * 0.5 + mittel.yzw * 0.5 + fein.yzw * 0.35) * Relief[s] * n
 NormalWS = normalize(n - 0.8 * (g - n * dot(g, n)));
 float hell = frac(UV.y + Zufall * 0.61);
 float3 c = lerp(A[s], B[s], saturate(hell + 0.9 * (grob.x - 0.5) * nah)) * (0.65 + 0.5 * hell);
-c *= lerp(1.0, 0.60 + 0.55 * mittel.x + 0.25 * fein.x, nah);
+c *= lerp(1.0, s == 3 ? 0.28 + 0.50 * grob.x + 0.65 * mittel.x + 0.35 * fein.x : 0.60 + 0.55 * mittel.x + 0.25 * fein.x, nah);
 c = lerp(c, float3(0.085, 0.054, 0.033), 0.6 * nah * smoothstep(0.58, 0.80, 0.6 * grob.x + 0.4 * mittel.x)); // anhaftende Erde
 Rough = saturate(R[s] + 0.25 * nah * (mittel.x - 0.4));
-return c;
+AO = saturate(Licht.r);                 // Teppich aus Krümeln: gebackenes Licht zwischen den Bröckchen, sonst 1
+return c * lerp(0.22, 1.0, AO);
 """
 
 GLAS_HLSL = r"""
@@ -451,11 +484,36 @@ def korn_material(h):
         ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
         ("Zufall", _random(h, m), ""),
         ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -500), ""),
-    ], [("NormalWS", 3), ("Rough", 1)])
+        ("Licht", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
+    ], [("NormalWS", 3), ("Rough", 1), ("AO", 1)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(h["const1"](m, 0.4, -400, 400), "", P.MP_SPECULAR)
+    return h["finish"](m)
+
+
+def polster_material(h):
+    P = unreal.MaterialProperty
+    m = h["new_material"]("M_Deko_polster")
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    m.set_editor_property("two_sided", True)          # bewusst ohne Maske: voll deckend ist für Nanite am billigsten
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    cu = _custom(h, m, POLSTER_HLSL.replace("//PIXEL", PIXEL_HLSL), "Moosblättchen", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -400), ""),
+        ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
+        ("Zufall", _random(h, m), ""),
+        ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -500), ""),
+        ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
+    ], [("Durch", 3), ("Rough", 1), ("AO", 1)])
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "Durch", P.MP_SUBSURFACE_COLOR)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
+    _pressed_to_glass(h, m)
     return h["finish"](m)
 
 
@@ -543,11 +601,16 @@ def _keep_tiny_triangles(h, mesh):
         h["warn"]("Kleine Dreiecke von %s nicht gesichert: %s" % (mesh.get_name(), e))
 
 
-def _nanite(h, mesh):
+def _nanite(h, mesh, duenn=False):
     try:
         s = mesh.get_editor_property("nanite_settings")
         s.set_editor_property("enabled", True)
         s.set_editor_property("position_precision", 11)  # 1/2048 cm, sonst werden kleine Krümel zackig
+        if duenn:  # Blättchen: beim Vereinfachen Fläche erhalten, sonst wird Moos aus der Entfernung schütter
+            try:
+                s.set_editor_property("shape_preservation", unreal.NaniteShapePreservation.PRESERVE_AREA)
+            except Exception:  # noqa: BLE001 – ältere Unreal-Fassung
+                h["setp"](s, "preserve_area", True)
         unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, s, True)
     except Exception as e:  # noqa: BLE001
         h["warn"]("Nanite für %s nicht gesetzt: %s" % (mesh.get_name(), e))
@@ -589,10 +652,11 @@ def build(h):
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 5
-    try:
-        mats["korn"] = korn_material(h)
-    except Exception as e:  # noqa: BLE001
-        h["warn"]("Deko-Material korn fehlgeschlagen: %s" % e)
+    for key, bauen in (("korn", korn_material), ("polster", polster_material)):
+        try:
+            mats[key] = bauen(h)
+        except Exception as e:  # noqa: BLE001
+            h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
     yield 3
     done = 0
     for name in sorted(info):
@@ -602,8 +666,8 @@ def build(h):
             if key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in ("rinde", "zweig", "stiel", "korn"):
-                _nanite(h, mesh)
+            if key in STEIN or key in ("rinde", "zweig", "stiel", "korn", "polster"):
+                _nanite(h, mesh, key == "polster")
             _check_size(h, name, mesh, info[name])
             done += 1
         except Exception as e:  # noqa: BLE001

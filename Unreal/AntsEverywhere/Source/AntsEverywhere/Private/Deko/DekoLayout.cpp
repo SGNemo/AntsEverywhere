@@ -14,23 +14,25 @@ namespace Deko
 		"SM_Zweig_A", "SM_Zweig_B", "SM_Zweig_C", "SM_Zweig_D", "SM_Zweig_E",
 		"SM_Kies_A", "SM_Kies_B", "SM_Kies_C",
 		"SM_Rindenkruemel_A", "SM_Rindenkruemel_B",
-		"SM_Moos_A", "SM_Moos_B", "SM_Moos_C", "SM_Moos_D",
+		"SM_Polster_A", "SM_Polster_B", "SM_Polster_C", "SM_Polster_D",
 		"SM_Calathea_A", "SM_Calathea_B", "SM_Farn", "SM_Klee_A", "SM_Klee_B", "SM_Klee_C", "SM_Klee_D", "SM_Blattpflanze",
 		"SM_Laub_A", "SM_Laub_B", "SM_Laub_C", "SM_Laub_D",
 		"SM_Krume_A", "SM_Krume_B",
 		"SM_Nadel_A", "SM_Nadel_B",
-		"SM_Koerner_A", "SM_Koerner_B", "SM_Koerner_C", "SM_Koerner_D" };
+		"SM_Koerner_A", "SM_Koerner_B", "SM_Koerner_C", "SM_Koerner_D",
+		"SM_Teppich_A", "SM_Teppich_B", "SM_Teppich_C" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
 		"zweig", "zweig", "zweig", "zweig", "zweig",
 		"steine", "felsen", "felsen",
 		"rinde", "rinde",
-		"moos", "moos", "moos", "moos",
+		"polster", "polster", "polster", "polster",
 		"calathea", "calathea", "farn", "klee", "klee", "klee", "klee", "blattpflanze",
 		"laub", "laub", "laub", "laub",
 		"krume", "krume",
 		"korn", "korn",
-		"korn", "korn", "korn", "korn" };
+		"korn", "korn", "korn", "korn",
+		"korn", "korn", "korn" };
 
 	namespace
 	{
@@ -202,7 +204,7 @@ namespace Deko
 				const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
 				const float f = MossAt(fx, fz);
 				const float s = (0.24f + 0.40f * f) * (0.75f + 0.4f * r2) * (0.75f + 0.6f * Hummock(cx, cz)) * (0.62f + 0.68f * Tuft(cx, cz));
-				// am Glas nur die Triebspitzen: die drückt das Material an die Scheibe (M_Deko_moos)
+				// am Glas nur die Triebspitzen: die drückt das Material an die Scheibe (M_Deko_polster)
 				const float2 a0 = gr.At(fx, fz), at = gr.Keep(a0.x, a0.y, 3.6f * s);
 				const float x = at.x, z = at.y;
 				if (f < 0.04f + 0.55f * r1 * r1 || NestDist(x, z) < 24.0f) continue;
@@ -261,6 +263,29 @@ namespace Deko
 					const float s = 0.8f + 0.4f * r2;
 					if (gr.Edge(x, z) < 2.1f * s) continue;
 					out.push_back(Place(gr, KoernerA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, r5, 0.05f, 1.0f, 0.002f));
+				}
+		}
+
+		// ---- Loser Krümelboden: Flecken Stoß an Stoß auf der offenen Erde, darunter schaut stellenweise der Boden hervor.
+		// Nur Bild und höchstens 0,4 mm hoch, Ameisen setzen die Füße dazwischen (eigene Zufallsfolge)
+		{
+			Rng tr{ 51413u };
+			for (float cz = 2.0f; cz < D; cz += 4.6f)
+				for (float cx = 2.0f; cx < W; cx += 4.6f)
+				{
+					const float fx = (cx + tr.Range(-1.4f, 1.4f)) / W, fz = (cz + tr.Range(-1.4f, 1.4f)) / D;
+					const float r1 = tr.Next(), r2 = tr.Next(), r3 = tr.Next(), r4 = tr.Next(), r5 = tr.Next();
+					const float2 at = gr.At(fx, fz);
+					const float x = at.x, z = at.y;
+					const float clump = 0.5f + 0.5f * AntSim::noise::cnoise(float2(x * 0.045f + 83.0f, z * 0.045f + 47.0f));
+					if (r1 > 0.55f + 0.7f * clump || MossAt(fx, fz) > 0.45f || GravelAt(fx, fz) > 0.55f || NestDist(x, z) < 8.0f) continue;
+					const float s = 0.85f + 0.3f * r2;
+					if (!gr.Free(x, z, 3.0f * s) || gr.Edge(x, z) < 4.0f * s) continue;
+					// Wo der Boden sich auf 3 mm zu stark wölbt, stünde der Fleck über
+					const float h = gr.Height(x, z), e = 3.0f * s;
+					const float2 k(gr.Height(x + e, z) + gr.Height(x - e, z) - 2.0f * h, gr.Height(x, z + e) + gr.Height(x, z - e) - 2.0f * h);
+					if (m::max(std::fabs(k.x), std::fabs(k.y)) > 0.9f) continue;
+					out.push_back(Place(gr, TeppichA + (int)(r3 * 2.999f), x, z, r4 * TwoPi, s, r5, 0.05f, 1.0f, 0.004f));
 				}
 		}
 
