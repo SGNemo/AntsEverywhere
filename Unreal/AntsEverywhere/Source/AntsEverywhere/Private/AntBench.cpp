@@ -40,7 +40,8 @@ namespace
 		float Seconds;
 		float Speed;
 		int32 Cam;   // 0 Übersicht, 1 Zoomen (Scheibe ↔ weit), 2 nah an der Scheibe (fährt entlang),
-	             // 3 Ameise an der Scheibe (immer dieselbe Stelle), 4 nah am Gras, 5 wie 3, aber die Ameise, die jetzt vorn sitzt
+	             // 3 Ameise an der Scheibe (immer dieselbe Stelle), 4 nah am Gras, 5 wie 3, aber die Ameise, die jetzt vorn sitzt,
+	             // 6 die zuletzt gewählte Ameisen-Stelle, 7 feste Stelle rechts am Glas (Nest 4242, PC-Runde 18: 20 ms Grafikkarte)
 		bool bXRay;
 		int32 Level = -1; // Grafikstufe 0..3, −1 = so lassen, wie sie ist
 		int32 Threads = 0; // Helfer-Fäden der Simulation, 0 = Einstellung ant.faeden
@@ -99,11 +100,18 @@ namespace
 		{ TEXT("Scheibe_nach_Gras"),      8.f,  1.f, 3, false },
 		{ TEXT("Neue_Ameise_nach_Gras"),  8.f,  1.f, 5, false },
 		// Ist es jetzt langsam, zeigt der Abschnitt, in dem es wieder schnell wird, woran es liegt
-		{ TEXT("ohne_Schatten"),          5.f,  1.f, 5, false, -1, 0, TEXT("ShowFlag.DynamicShadows 0"), TEXT("ShowFlag.DynamicShadows 2") },
-		{ TEXT("ohne_Lumen_Licht"),       5.f,  1.f, 5, false, -1, 0, TEXT("ShowFlag.LumenGlobalIllumination 0"), TEXT("ShowFlag.LumenGlobalIllumination 2") },
-		{ TEXT("ohne_Beine"),             5.f,  1.f, 5, false, -1, 0, TEXT("ant.beine 0"), TEXT("ant.beine -1") },
-		{ TEXT("ohne_Wind"),              5.f,  1.f, 5, false, -1, 0, TEXT("ant.wind 0"), TEXT("ant.wind 1") },
-		{ TEXT("ohne_Gras"),              6.f,  1.f, 5, false, -1, 0, TEXT("ant.gras 0"), TEXT("ant.gras 1") },
+		// (Kamera 6 bleibt auf derselben Ameise: In Runde 18 sprang sie bei "ohne_Lumen_Licht" an eine andere Stelle, 47 FPS sagten nichts)
+		{ TEXT("ohne_Schatten"),          5.f,  1.f, 6, false, -1, 0, TEXT("ShowFlag.DynamicShadows 0"), TEXT("ShowFlag.DynamicShadows 2") },
+		{ TEXT("ohne_Lumen_Licht"),       5.f,  1.f, 6, false, -1, 0, TEXT("ShowFlag.LumenGlobalIllumination 0"), TEXT("ShowFlag.LumenGlobalIllumination 2") },
+		{ TEXT("ohne_Beine"),             5.f,  1.f, 6, false, -1, 0, TEXT("ant.beine 0"), TEXT("ant.beine -1") },
+		{ TEXT("ohne_Wind"),              5.f,  1.f, 6, false, -1, 0, TEXT("ant.wind 0"), TEXT("ant.wind 1") },
+		{ TEXT("ohne_Gras"),              6.f,  1.f, 6, false, -1, 0, TEXT("ant.gras 0"), TEXT("ant.gras 1") },
+		{ TEXT("Ameisen_ohne_Strahlen"),  5.f,  1.f, 6, false, -1, 0, TEXT("ant.strahlen 0"), TEXT("ant.strahlen 2") },
+		{ TEXT("Vergleich_danach"),       5.f,  1.f, 6, false },
+		// die langsame Stelle aus Runde 18, mit und ohne Lumen
+		{ TEXT("Stelle_rechts"),          6.f,  1.f, 7, false },
+		{ TEXT("Stelle_rechts_ohne_Lumen"), 5.f, 1.f, 7, false, -1, 0, TEXT("ShowFlag.LumenGlobalIllumination 0"), TEXT("ShowFlag.LumenGlobalIllumination 2") },
+		{ TEXT("Stelle_rechts_ohne_Strahlen"), 5.f, 1.f, 7, false, -1, 0, TEXT("ant.strahlen 0"), TEXT("ant.strahlen 2") },
 		{ TEXT("Normal_danach"),          6.f,  1.f, 0, false },
 		{ TEXT("Scheibe_zuletzt"),        8.f,  1.f, 3, false, -1, 0, nullptr, TEXT("ant.makro 1") },
 	};
@@ -296,7 +304,8 @@ void UAntBenchSubsystem::ApplyPhase(AAntTerrarium* T, int32 P)
 			}
 			FVector Grass = FrontCenter;
 			if (bGrass && !DenseGrass(T, Grass)) { UE_LOG(LogAntBench, Warning, TEXT("ant.bench: kein Gras gefunden")); }
-			C->ResetView(bGrass ? Grass : D.Cam == 5 ? NewAnt : GlassAnt, bGrass ? 4.56f : 2.34f);
+			const FVector RightSpot(-5.958, 6.044, 22.752);
+			C->ResetView(bGrass ? Grass : D.Cam == 7 ? RightSpot : D.Cam == 3 ? GlassAnt : NewAnt, bGrass ? 4.56f : 2.34f);
 			C->Yaw = bGrass ? 20.6f : 15.3f;
 			C->Pitch = bGrass ? 20.5f : 12.3f;
 			UE_LOG(LogAntBench, Display, TEXT("ant.bench: Kamera auf %s"), *C->Target.ToString());

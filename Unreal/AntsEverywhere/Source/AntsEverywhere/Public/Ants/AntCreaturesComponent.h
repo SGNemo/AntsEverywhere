@@ -101,6 +101,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BroodInstance;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> WingInstance;
 	bool bXRayApplied = false;
+	int32 RaysApplied = 2;         // zuletzt gesetzter Wert von ant.strahlen
 	TArray<FPartState> PartStates;
 	TArray<FTransform> Scratch;
 	TArray<FTransform> PrevScratch;
