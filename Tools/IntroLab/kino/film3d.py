@@ -576,9 +576,13 @@ def am_halm():
     """Verlauf des Halms (Spiel-Achsen): Mitte je Reihe, Halbmesser, Querrichtung und Blattnormale (zur Königin hin). Im Spiel ein runder Stängel, im Film ein Blatt"""
     b = open(os.path.join(OUT, "halm.bin"), "rb").read(); nv = int(np.frombuffer(b, np.int32, 2)[0])
     v = np.frombuffer(b, np.float32, nv * 3, 8).reshape(-1, 15, 3).astype(float); c = v[:, :14].mean(1); t = nrm(np.gradient(c, axis=0))
-    u = np.linspace(0, 1, len(c)); ra = (.185 - .045 * u) * np.sqrt(np.clip((1.004 - u) / .10, 0, 1))         # halbe Blattbreite in cm, zur Spitze hin schmal
+    u = np.linspace(0, 1, len(c)); h_ = u * 1.13; y0 = c[0, 1]                   # etwas länger als im Spiel, damit sie nicht über der Blattspitze sitzt
+    c = np.stack([4.6 + .5 * h_ + 1.7 * h_ ** 3, y0 + 8.6 * (h_ - .1 * h_ ** 2), 2.4 + .5 * h_ ** 2], 1); t = nrm(np.gradient(c, axis=0)); d0 = v - v[:, :14].mean(1)[:, None]; v = c[:, None] + d0
+    ra = (.285 - .075 * u) * np.sqrt(np.clip((1.004 - u) / .10, 0, 1))         # halbe Blattbreite in cm, zur Spitze hin schmal
     V = np.array([k["tiere"]["1"][8:23] for k in K if "1" in k["tiere"] and k["tiere"]["1"][2] < .5]).reshape(-1, 5, 3)
-    V = V[V[:, 3, 1] < .5]; V = V[np.argsort(V[:, 1, 1])]                       # nur wenn sie am Halm sitzt, nach Höhe
+    V = V[(V[:, 3, 1] < .5) & (V[:, 1, 1] > 2)] if EINST == 1 else V[:0]; V = V[np.argsort(V[:, 1, 1])]          # nur wenn sie am Halm sitzt, nach Höhe
+    if not len(V):
+        V = np.array([[[0, 0, 0], [0, 5, 0], [0, 0, 0], [-.30, .20, -.93], [0, 0, 0]]], float)
     auf = np.stack([np.interp(c[:, 1], V[:, 1, 1], V[:, 3, i]) for i in range(3)], 1)
     from scipy.ndimage import gaussian_filter1d
     auf = gaussian_filter1d(auf, 5, axis=0, mode="nearest"); auf = nrm(auf - t * dot(auf, t))
@@ -604,7 +608,7 @@ def halm():
     pos = m.n("ShaderNodeNewGeometry").outputs["Position"]
     fl = m.noise(pos, 3.5, 5, .65)
     c = m.ramp(ri, [(.3, (.046, .070, .022)), (.5, (.088, .120, .040)), (.7, (.180, .205, .085))])
-    c = m.mix(m.math("MULTIPLY", m.math("GREATER_THAN", fl, .62), .5), c, (.33, .23, .09))
+    c = m.mix(m.math("MULTIPLY", m.math("SUBTRACT", fl, .58, clamp=True), 1.6, clamp=True), c, (.30, .22, .09))
     m.l(c, m.b.inputs["Base Color"]); m.b.inputs["Roughness"].default_value = .42
     tl = m.n("ShaderNodeBsdfTranslucent"); m.l(m.mix(.6, c, (.17, .24, .040)), tl.inputs[0]); mx = m.n("ShaderNodeMixShader"); mx.inputs[0].default_value = .38
     m.l(m.b.outputs[0], mx.inputs[1]); m.l(tl.outputs[0], mx.inputs[2]); m.l(mx.outputs[0], m.out.inputs[0])
@@ -685,17 +689,17 @@ def reagenzglas():
 # ------------------------------------------------------------------ Tiere
 def am_blatt(V, J, luft, G):
     """Füße der Königin auf die beiden Blattränder setzen, damit man sie greifen sieht; Fühler tasten nach vorn (ändert J)"""
-    v_, c, ra, qu, au = am_halm(); rs = np.linalg.norm(v_[:, :14] - c[:, None], axis=2).mean(1); T, up, f = V[:, 1], nrm(V[:, 3]), nrm(V[:, 4]); up = nrm(up - f * dot(up, f)); sv = np.cross(f, up)
+    v_, c, ra, qu, au = am_halm(); rs = np.linalg.norm(v_[:, :14] - c[:, None], axis=2).mean(1); rs = np.interp(np.linspace(0, 1, len(rs)) * 1.13, np.linspace(0, 1, len(rs)), rs); T, up, f = V[:, 1], nrm(V[:, 3]), nrm(V[:, 4]); up = nrm(up - f * dot(up, f)); sv = np.cross(f, up)
     w = np.clip((.75 - up[:, 1:2]) / .4, 0, 1) * (1 - luft); w = w * w * (3 - 2 * w)
     an = lambda y, a: np.stack([np.interp(y, c[:, 1], a[:, i]) for i in range(a.shape[1])], 1)
     i0 = np.argmax(w[:, 0] > .9); rang = np.argsort([-float(((J[i0, k * 3] - T[i0]) * f[i0]).sum()) for k in range(6)])
     for r_, k in enumerate(rang):
         p = r_ // 2; h, fu = J[:, k * 3], J[:, k * 3 + 2]; sd = np.sign(np.median(((h - T) * sv).sum(1)))
-        s = dot(fu - T, f) + (.10, .02, -.07)[p] * G; y = (T + f * s)[:, 1]
+        s = dot(fu - T, f) + (.13, .02, -.11)[p] * G; y = (T + f * s)[:, 1]
         m_, ha, q_, a_ = an(y, c), an(y, ra[:, None]), an(y, qu), an(y, au); sq = np.sign(dot(q_, sv)) * sd
         y0 = fu[:, 1]; hub = np.clip(np.linalg.norm(fu - an(y0, c), axis=1, keepdims=True) - an(y0, rs[:, None]) - .006, 0, .12)
-        neu = m_ + q_ * sq * np.minimum(ha * .88, .070 * G) + a_ * (.040 + ha * .11 + hub + .003 * G)
-        kn = (h + neu) * .5 + up * (.050, .058, .052)[p] * G + sv * sd * (.040, .055, .045)[p] * G + f * (.018, 0, -.022)[p] * G
+        neu = m_ + q_ * sq * np.minimum(ha * .86, (.115, .150, .135)[p] * G) + a_ * (.040 + ha * .11 + hub + .003 * G)
+        kn = (h + neu) * .5 + up * (.048, .056, .050)[p] * G + sv * sd * (.012, .016, .014)[p] * G + f * (.012, 0, -.014)[p] * G
         J[:, k * 3 + 2] = fu * (1 - w) + neu * w; J[:, k * 3 + 1] = J[:, k * 3 + 1] * (1 - w) + kn * w
     for k in (18, 21):
         b_, e_, sp = J[:, k], J[:, k + 1], J[:, k + 2]; sd = np.sign(np.median(((e_ - V[:, 0]) * sv).sum(1)))
@@ -705,7 +709,7 @@ def am_blatt(V, J, luft, G):
 
 
 def tiere(koll):
-    tier.SCHLEIER = {1: .05, 2: .26}.get(EINST, 0.0)
+    tier.SCHLEIER = {1: -.006, 2: .15}.get(EINST, 0.0)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -809,7 +813,9 @@ def licht():
     nt.links.new(env.outputs[0], lim.inputs[6])
     warm = nt.nodes.new("ShaderNodeMix"); warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"
     warm.inputs[0].default_value = 1; warm.inputs[7].default_value = (1.06, 1.0, .90, 1)
-    nt.links.new(lim.outputs[2], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
+    if EINST == 4:                                   # der Himmel spiegelt sich sonst als kräftig blauer Fleck im Glas
+        hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .45; nt.links.new(lim.outputs[2], hs.inputs["Color"]); lim = hs
+    nt.links.new(lim.outputs[2 if EINST != 4 else 0], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
     s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54)
     o = bpy.data.objects.new("sonne", s)
     so = np.array(S["sun"], float); so /= np.linalg.norm(so)          # tief stehende Abendsonne: Streiflicht über den Boden, Lichtsaum um die Tiere

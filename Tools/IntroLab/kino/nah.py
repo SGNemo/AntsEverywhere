@@ -48,7 +48,7 @@ def kopf():
         # leichte Dellen, damit das Glanzlicht nicht wie poliert läuft
         d = d + .00010 * np.sin(x * 310 + 1.3 + 2 * np.sin(z * 90)) * np.sin(z * 270 + .4 + 2 * np.sin(x * 110)) + .00005 * np.sin(x * 620 + z * 410 + 3 * np.sin(z * 130 - x * 70))
         q = (np.stack([ax, y, z], -1) - AUGE_M) @ auge_dreh(1); au = np.sqrt(((q / AUGE_R)[..., 1:] ** 2).sum(-1))
-        return d + .00035 * g(au - 1.05, .06) * step(.022, .030, ax)
+        return d - .00012 * g(au - 1.05, .06) * step(.022, .030, ax)
     s.feld((-.050, -.030, -.050), (.050, .034, .052), .00062, f)
     for sd in (-1, 1):
         mi = AUGE_M * [sd, 1, 1]; s.feld(mi - .02, mi + .02, .0005, lambda P: ell(P, mi, AUGE_R, auge_dreh(sd)), AUGE)
