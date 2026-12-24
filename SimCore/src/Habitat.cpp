@@ -6,16 +6,19 @@ namespace AntSim
     namespace
     {
 #include "antsim/DecoShapes.inc"
+#include "antsim/RockShapes.inc"
         struct ShapeRef { const DecoColumn* cols; int count; };
 #define DECO(a) { a, (int)(sizeof(a) / sizeof(a[0])) }
         const ShapeRef DecoShapes[DecoShape::Count] = {
             DECO(DecoPlatte), DECO(DecoGrau), DECO(DecoBraun), DECO(DecoKieselA), DECO(DecoKieselB), DECO(DecoKieselC), DECO(DecoKieselD),
             DECO(DecoRindeA), DECO(DecoRindeB),
-            DECO(DecoZweigA), DECO(DecoZweigB), DECO(DecoZweigC), DECO(DecoZweigD), DECO(DecoZweigE) };
+            DECO(DecoZweigA), DECO(DecoZweigB), DECO(DecoZweigC), DECO(DecoZweigD), DECO(DecoZweigE),
+            DECO(DecoFelsA), DECO(DecoFelsB), DECO(DecoFelsC), DECO(DecoFelsD), DECO(DecoFelsE), DECO(DecoFelsF) };
 #undef DECO
         const DecoField* const DecoFields[DecoShape::Count] = {
             &DecoInfoPlatte, &DecoInfoGrau, &DecoInfoBraun, &DecoInfoKieselA, &DecoInfoKieselB, &DecoInfoKieselC, &DecoInfoKieselD,
-            &DecoInfoRindeA, &DecoInfoRindeB, &DecoInfoZweigA, &DecoInfoZweigB, &DecoInfoZweigC, &DecoInfoZweigD, &DecoInfoZweigE };
+            &DecoInfoRindeA, &DecoInfoRindeB, &DecoInfoZweigA, &DecoInfoZweigB, &DecoInfoZweigC, &DecoInfoZweigD, &DecoInfoZweigE,
+            &DecoInfoFelsA, &DecoInfoFelsB, &DecoInfoFelsC, &DecoInfoFelsD, &DecoInfoFelsE, &DecoInfoFelsF };
         /// Lage der Deko als Anteil von Breite und Tiefe (z = 0 Frontscheibe). Frei bleiben: Nestmitte vorne, die Wege zu
         /// Zucker und Eiweiß, die Abfallecke hinten links, Schalen und Pflanze.
         struct DecoPlace { int shape; float fx, fz; };
@@ -27,6 +30,14 @@ namespace AntSim
             { DecoShape::PebbleB, 0.950f, 0.120f }, { DecoShape::PebbleD, 0.400f, 0.590f }, { DecoShape::PebbleB, 0.300f, 0.480f },
             { DecoShape::TwigA, 0.395f, 0.633f }, { DecoShape::TwigB, 0.830f, 0.267f }, { DecoShape::TwigC, 0.170f, 0.450f },
             { DecoShape::TwigD, 0.620f, 0.200f }, { DecoShape::TwigE, 0.460f, 0.880f },
+        };
+        /// Biotop: Felsgruppe hinten links, einzelner Fels hinten rechts der Mitte, dazwischen ein paar Zweige. Steht ein Teil
+        /// über den Rand oder in einem anderen, rückt es zur Mitte des Glases (rundes Glas).
+        const DecoPlace BiotopePlaces[] = {
+            { DecoShape::RockA, 0.190f, 0.750f }, { DecoShape::RockB, 0.320f, 0.867f }, { DecoShape::RockC, 0.090f, 0.517f },
+            { DecoShape::RockD, 0.315f, 0.575f }, { DecoShape::RockE, 0.610f, 0.867f }, { DecoShape::RockF, 0.055f, 0.117f },
+            { DecoShape::TwigA, 0.660f, 0.655f }, { DecoShape::TwigB, 0.830f, 0.110f }, { DecoShape::TwigC, 0.170f, 0.300f },
+            { DecoShape::TwigD, 0.620f, 0.160f }, { DecoShape::TwigE, 0.480f, 0.900f },
         };
     }
 
@@ -245,13 +256,40 @@ namespace AntSim
 
     void Habitat::BuildDeco(SoilSystem* soil)
     {
-        for (const DecoPlace& p : DecoPlaces)
+        const bool bio = Settings->biotope;
+        const DecoPlace* const first = bio ? BiotopePlaces : DecoPlaces;
+        const int count = bio ? (int)(sizeof(BiotopePlaces) / sizeof(DecoPlace)) : (int)(sizeof(DecoPlaces) / sizeof(DecoPlace));
+        // Frei für eine Form: im Glas, nicht im Bach, nicht in Schale, Pflanze oder einem anderen Stein
+        auto Room = [&](const ShapeRef& sh, int cx, int cz)
         {
+            for (int i = 0; i < sh.count; i++)
+            {
+                const int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz;
+                if (!Grid.ColumnFree(x, z)) return false;
+                const int c = x + Grid.size.x * z, h = soil->InitialHeight[c];
+                if (HasStream() && (StreamEdge[c] < 1.0f || streamRock[c] != 0)) return false;
+                if (h > 0 && soil->Cells[Grid.Index(x, h - 1, z)] == CellType::Solid) return false;
+            }
+            return true;
+        };
+        for (int k = 0; k < count; k++)
+        {
+            const DecoPlace& p = first[k];
             const ShapeRef& sh = DecoShapes[p.shape];
             DecoItem d;
             d.shape = p.shape;
             const float2 at = Grid.PlaceXZ(p.fx, p.fz);
             int cx = (int)math::round(at.x), cz = (int)math::round(at.y);
+            if (bio)
+            {
+                const float2 mid = Grid.PlaceXZ(0.5f, 0.5f), to = math::normalizesafe(mid - at, float2(0.0f, -1.0f));
+                for (int step = 1; step <= 12 && !Room(sh, cx, cz); step++)
+                {
+                    cx = (int)math::round(at.x + to.x * (float)step);
+                    cz = (int)math::round(at.y + to.y * (float)step);
+                }
+                if (!Room(sh, cx, cz)) continue;
+            }
             // Sitzt auf der mittleren Bodenhöhe unter der Form; passt sie nicht ins Glas, bleibt sie weg.
             float sum = 0.0f; int n = 0; bool fits = true;
             float2 rise(0.0f, 0.0f), wide(0.0f, 0.0f);
@@ -264,7 +302,7 @@ namespace AntSim
                 d.radius = math::max(d.radius, math::length(float2((float)sh.cols[i].dx, (float)sh.cols[i].dz)));
             }
             if (!fits || n == 0) continue;
-            if (p.shape >= DecoShape::TwigA)
+            if (p.shape >= DecoShape::TwigA && p.shape <= DecoShape::TwigE)
             {
                 // Zweige sind dünn: der Neigung im Umkreis folgen, sonst schwebt ein Ende
                 for (int z = -8; z <= 8; z += 2)

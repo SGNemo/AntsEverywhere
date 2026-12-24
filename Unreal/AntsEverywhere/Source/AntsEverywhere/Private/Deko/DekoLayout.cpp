@@ -20,7 +20,15 @@ namespace Deko
 		"SM_Krume_A", "SM_Krume_B",
 		"SM_Nadel_A", "SM_Nadel_B",
 		"SM_Koerner_A", "SM_Koerner_B", "SM_Koerner_C", "SM_Koerner_D",
-		"SM_Teppich_A", "SM_Teppich_B", "SM_Teppich_C" };
+		"SM_Teppich_A", "SM_Teppich_B", "SM_Teppich_C",
+		"SM_Fels_A", "SM_Fels_B", "SM_Fels_C", "SM_Fels_D", "SM_Fels_E", "SM_Fels_F",
+		"SM_Splitt_A", "SM_Splitt_B", "SM_Splitt_C", "SM_Splitt_D", "SM_Splitt_E",
+		"SM_Kiefer_A", "SM_Kiefer_B", "SM_Tanne_A",
+		"SM_Halm_A", "SM_Halm_B", "SM_Halm_C", "SM_Halm_D", "SM_Halm_E",
+		"SM_Gras_A", "SM_Gras_B", "SM_Gras_C", "SM_Gras_D", "SM_Gras_E", "SM_Gras_F", "SM_Gras_G", "SM_Gras_H",
+		"SM_Wedel_A", "SM_Wedel_B", "SM_Wedel_C",
+		"SM_Kraut_A", "SM_Kraut_B", "SM_Kraut_C", "SM_Kraut_D", "SM_Kraut_E",
+		"SM_Loewenzahn_A", "SM_Loewenzahn_B" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
 		"zweig", "zweig", "zweig", "zweig", "zweig",
@@ -32,7 +40,15 @@ namespace Deko
 		"krume", "krume",
 		"korn", "korn",
 		"korn", "korn", "korn", "korn",
-		"korn", "korn", "korn" };
+		"korn", "korn", "korn",
+		"fels1", "fels1", "fels2", "fels2", "fels2", "fels2",
+		"fels2", "fels2", "fels2", "fels2", "fels2",
+		"kiefer", "kiefer", "tanne", // Holz: zweiter Stoff "textur" in deko.json
+		"halm", "halm", "halm", "halm", "halm",
+		"gras", "gras", "gras", "gras", "gras", "gras", "gras", "gras",
+		"wedel", "wedel", "wedel",
+		"kraut", "kraut", "kraut", "kraut", "kraut",
+		"loewenzahn", "loewenzahn" };
 
 	namespace
 	{
@@ -136,11 +152,13 @@ namespace Deko
 		struct Shape { float half, flat, mid; };
 		static const Shape Kies[] = { { 0.49f, 0.35f, 0.17f }, { 0.47f, 0.33f, 0.16f }, { 0.46f, 0.41f, 0.20f } };
 		static const Shape Krume[] = { { 0.46f, 0.37f, 0.19f }, { 0.49f, 0.385f, 0.17f } };
+		static const Shape Splitt[] = { { 0.45f, 0.22f, 0.09f }, { 0.41f, 0.19f, 0.08f }, { 0.48f, 0.23f, 0.09f }, { 0.43f, 0.18f, 0.07f }, { 0.45f, 0.33f, 0.13f } };
 		out.clear();
 		for (const Inst& q : all)
 		{
 			if (q.column < 0) continue;
-			const Shape* s = q.mesh >= KiesA && q.mesh <= KiesC ? &Kies[q.mesh - KiesA] : q.mesh == KrumeA || q.mesh == KrumeB ? &Krume[q.mesh - KrumeA] : nullptr;
+			const Shape* s = q.mesh >= KiesA && q.mesh <= KiesC ? &Kies[q.mesh - KiesA] : q.mesh == KrumeA || q.mesh == KrumeB ? &Krume[q.mesh - KrumeA]
+				: q.mesh >= SplittA && q.mesh <= SplittE ? &Splitt[q.mesh - SplittA] : nullptr;
 			if (!s || (s->mid + s->flat) * q.scale < 0.03f) continue; // niedriger als 0,3 mm merkt eine Ameise nicht
 			AntSim::GroundGrain g;
 			g.up = q.up;
@@ -151,7 +169,9 @@ namespace Deko
 		}
 	}
 
-	void Build(const AntSim::SimWorld& w, std::vector<Inst>& out)
+	namespace { void Wild(const AntSim::SimWorld& w, const Ground& gr, float grass, std::vector<Inst>& out); }
+
+	void Build(const AntSim::SimWorld& w, std::vector<Inst>& out, float grass)
 	{
 		out.clear();
 		if (!w.Habitat.On) return;
@@ -160,11 +180,16 @@ namespace Deko
 		Rng rng{ 20261222u };
 		const float TwoPi = 6.2831853f;
 
+		// Alte Spielstände haben noch die früheren Steine: dort bleibt auch der Rest wie früher
+		bool bio = w.Habitat.Settings && w.Habitat.Settings->biotope;
+		for (const AntSim::DecoItem& d : w.Habitat.Deco) if (d.shape <= RindeB) bio = false;
+		auto GravelAt = [bio](float fx, float fz) { return bio ? 0.0f : Deko::GravelAt(fx, fz); };
+
 		// ---- feste Steine, Rinden und Zweige, genau wie in der Simulation
 		for (const AntSim::DecoItem& d : w.Habitat.Deco)
 		{
 			Inst i;
-			i.mesh = d.shape;
+			i.mesh = d.shape < AntSim::DecoShape::RockA ? d.shape : FelsA + d.shape - AntSim::DecoShape::RockA;
 			i.pos = gr.World((float)d.cell.x + 0.5f, (float)d.cell.y, (float)d.cell.z + 0.5f);
 			i.up = m::normalize(float3(-d.slope.x, 1.0f, -d.slope.y)); // nur Zweige liegen geneigt
 			i.tint = rng.Next();
@@ -181,8 +206,8 @@ namespace Deko
 			{ KleeD, 5.9f, 10.7f, 0.0f, 0.75f, 1.4f }, { KleeA, 1.5f, 5.9f, 1.0f, 0.6f, 1.0f }, { KleeB, 18.7f, 0.95f, 2.0f, 0.7f, 0.8f },
 			{ KleeC, 9.9f, 10.9f, 0.5f, 0.9f, 1.0f }, { KleeC, 6.9f, 7.1f, 3.5f, 0.75f, 0.8f }, { KleeA, 16.4f, 10.9f, 4.0f, 0.6f, 1.0f },
 			{ KleeC, 0.8f, 3.4f, 5.0f, 0.65f, 0.7f }, { KleeC, 13.4f, 0.75f, 1.4f, 0.6f, 0.7f }, { KleeC, 19.1f, 1.9f, 0.4f, 0.8f, 0.9f } };
-		for (const Plant& p : Plants)
-			{
+		if (!bio) for (const Plant& p : Plants)
+		{
 			const float2 a0 = gr.At(p.x / 20.0f, p.z / 12.0f);
 			const float2 at = gr.Keep(a0.x, a0.y, PlantR[p.mesh - CalatheaA] * p.scale * 10.0f * 0.92f);
 			out.push_back(Place(gr, p.mesh, at.x, at.y, p.yaw, p.scale, rng.Next(), p.height, 0.25f, 0.05f));
@@ -214,7 +239,7 @@ namespace Deko
 			}
 
 		// ---- Kies: 1–2,5 mm, dicht geschüttet, am Rand einzelne Körner
-		for (int i = 0; i < 42000; i++)
+		if (!bio) for (int i = 0; i < 42000; i++)
 		{
 			const float fx = rng.Next(), fz = rng.Next();
 			const float2 at = gr.At(fx, fz);
@@ -364,7 +389,7 @@ namespace Deko
 		for (size_t k = 0; k < w.Habitat.Deco.size(); k++)
 		{
 			const AntSim::DecoItem& d = w.Habitat.Deco[k];
-			if (d.shape > RindeB) continue;
+			if (d.shape > RindeB && d.shape < AntSim::DecoShape::RockA) continue;
 			const float cx = (float)d.cell.x + 0.5f, cz = (float)d.cell.z + 0.5f;
 			Ring(cx, cz, d.radius);
 			if (d.shape != SteinPlatte || k >= w.Habitat.DecoBodies.size()) continue;
@@ -393,6 +418,121 @@ namespace Deko
 				q.yaw = r4 * 37.0f; q.tint = 0.7f * r1;
 				if (gr.Edge(x, z) < q.scale * 6.0f) continue;
 				out.push_back(q);
+			}
+		}
+		if (bio) Wild(w, gr, grass, out);
+	}
+
+	namespace
+	{
+		/// Biotop: Bäumchen, Farne, Gras und Kräuter, dicht hinten und an den Seiten, frei um das Nest. Nichts wächst auf Stein
+		/// oder im Wasser. Vorlage: Tools/Deko/biotop.py, Lage in cm von der Mitte (x rechts, y hinten).
+		void Wild(const AntSim::SimWorld& w, const Ground& gr, float grass, std::vector<Inst>& out)
+		{
+			const float TwoPi = 6.2831853f;
+			const AntSim::Habitat& hb = w.Habitat;
+			const AntSim::HabitatItem& stem = hb.Item(AntSim::HabitatItem::Plant);
+			auto Shore = [&](float x, float z) { return hb.HasStream() ? hb.StreamEdge[gr.Column(x, z)] : 99.0f; };
+			auto Nest = [&](float x, float z) { return m::length(float2(x - (float)hb.Nest.x, z - (float)hb.Nest.z)); };
+			auto Stem = [&](float x, float z) { return m::length(float2(x - stem.pos.x, z - stem.pos.z)); };
+			auto At = [&](float x, float y) { return gr.At((x + 10.0f) / 20.0f, (y + 6.0f) / 12.0f); };
+			auto Put = [&](int mesh, float x, float z, float yaw, float scale, float tint, float height, float tilt, float dir, float sink)
+			{
+				Inst q = Place(gr, mesh, x, z, yaw, scale, tint, height, 0.3f, sink);
+				q.up = m::normalize(q.up + float3(std::cos(dir), 0.0f, std::sin(dir)) * tilt);
+				out.push_back(q);
+			};
+			/// Nächster freier Platz um die gewünschte Stelle (Zellen), höchstens 2,5 cm weiter
+			auto Spot = [&](float2 at, float r, float edge, float2& found)
+			{
+				at = gr.Keep(at.x, at.y, edge);
+				for (int k = 0; k < 160; k++)
+				{
+					const float a = 2.39996f * (float)k, l = 2.0f * std::sqrt((float)k);
+					found = gr.Keep(at.x + l * std::cos(a), at.y + l * std::sin(a), edge);
+					if (gr.Free(found.x, found.y, r) && Shore(found.x, found.y) > 5.0f && Nest(found.x, found.y) > 26.0f && Stem(found.x, found.y) > 8.0f) return true;
+				}
+				return false;
+			};
+
+			// ---- gesetzte große Pflanzen: Platz am Stamm, Abstand zur Scheibe (die Zweigspitzen drückt das Material zurück)
+			struct Big { int mesh; float x, y, scale, room, edge; };
+			static const Big Bigs[] = {
+				{ KieferA, -8.0f, 4.3f, 1.00f, 2.5f, 14.0f }, { TanneA, 4.7f, 4.6f, 1.00f, 2.5f, 11.0f }, { KieferB, -4.9f, 5.2f, 1.00f, 2.0f, 8.0f },
+				{ WedelA, -9.0f, 2.0f, 1.00f, 1.5f, 11.0f }, { WedelB, -2.6f, 5.1f, 0.90f, 1.5f, 10.0f }, { WedelC, 0.0f, 4.8f, 0.85f, 1.5f, 11.0f },
+				{ WedelA, 5.7f, 5.0f, 0.90f, 1.5f, 10.0f }, { WedelB, 9.3f, 2.6f, 0.70f, 1.5f, 8.0f }, { WedelC, -7.2f, 5.3f, 0.92f, 1.5f, 9.0f },
+				{ WedelA, 8.9f, 0.6f, 0.75f, 1.5f, 9.0f },
+				{ HalmE, 0.9f, 5.2f, 1.10f, 1.5f, 6.0f }, { HalmE, 3.6f, 5.3f, 0.95f, 1.5f, 6.0f }, { HalmD, -5.9f, 5.4f, 1.15f, 1.5f, 6.0f },
+				{ HalmD, -9.3f, -1.0f, 0.90f, 1.5f, 6.0f }, { HalmD, 9.3f, -1.2f, 0.95f, 1.5f, 6.0f }, { HalmE, -1.0f, 5.3f, 0.90f, 1.5f, 6.0f },
+				{ HalmD, 5.2f, 5.5f, 1.00f, 1.5f, 6.0f } };
+			{
+				Rng rng{ 2412u };
+				for (const Big& b : Bigs)
+				{
+					const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
+					float2 at;
+					if (!Spot(At(b.x, b.y), b.room, b.edge, at)) continue;
+					Put(b.mesh, at.x, at.y, r1 * TwoPi, b.scale, r2, b.mesh <= TanneA ? 3.0f : 1.4f * b.scale, 0.07f * r3, r4 * TwoPi, 0.03f);
+				}
+			}
+
+			// ---- Grasnarbe: Büschel mit Lücken, zur Mitte hin auslaufend
+			{
+				Rng rng{ 40713u };
+				const int Most = 3000, count = m::min(Most, (int)(1500.0f * m::max(0.0f, grass)));
+				for (int i = 0; i < count; i++)
+				{
+					const float x = rng.Range(-9.7f, 9.7f), y = rng.Range(-5.8f, 5.8f);
+					const float r1 = rng.Next(), kind = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next(), r6 = rng.Next();
+					const float mx = (x + 0.3f) / 6.4f, my = (y + 2.4f) / 4.6f;
+					const float want = (std::sqrt(mx * mx + my * my) - 0.85f) * 2.2f + 1.3f * AntSim::noise::cnoise(float2(x * 0.55f + 4.2f, y * 0.55f));
+					if (r1 > want) continue;
+					const float2 at = At(x, y);
+					const float shore = Shore(at.x, at.y);
+					if (Nest(at.x, at.y) < 26.0f || Stem(at.x, at.y) < 6.0f || shore < 5.0f || !gr.Free(at.x, at.y, 1.7f)) continue;
+					int mesh; float scale, room, height;
+					if (kind < 0.70f || (kind < 0.86f && shore < 22.0f)) // am Bach bleibt das Gras kurz
+					{
+						mesh = GrasA + (int)(r2 * 7.999f); scale = 0.75f + 0.45f * r3; room = 3.0f; height = 0.7f;
+					}
+					else if (kind < 0.86f) { mesh = HalmA + (int)(r2 * 2.999f); scale = 0.65f + 0.45f * r3; room = 3.5f; height = 1.0f; }
+					else if (kind < 0.95f) { mesh = KrautA + (int)(r2 * 4.999f); scale = 0.55f + 0.50f * r3; room = 6.0f; height = 0.5f; }
+					else { mesh = LoewenzahnA + (int)(r2 * 1.999f); scale = 0.70f + 0.45f * r3; room = 5.0f; height = 0.35f; }
+					if (gr.Edge(at.x, at.y) < room * scale) continue;
+					Put(mesh, at.x, at.y, r4 * TwoPi, scale, r5, height * scale, 0.20f * r6, r2 * 97.0f, 0.03f);
+				}
+			}
+
+			// ---- Am Fuß der Felsen: abgewitterter Splitt und Moos, das in den Ritzen Halt findet
+			Rng rng{ 81239u };
+			for (const AntSim::DecoItem& d : hb.Deco)
+			{
+				if (d.shape < AntSim::DecoShape::RockA) continue;
+				const float cx = (float)d.cell.x + 0.5f, cz = (float)d.cell.z + 0.5f;
+				const int n = (int)(d.radius * 2.4f);
+				for (int i = 0; i < n * 2; i++)
+				{
+					const float a = TwoPi * rng.Next(), r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
+					const bool moss = i % 2 == 1;
+					// vom Rand der Form aus nach außen
+					float l = d.radius + 1.0f;
+					while (l > 1.0f && !gr.solid[(size_t)gr.Column(cx + l * std::cos(a), cz + l * std::sin(a))]) l -= 0.5f;
+					l += moss ? 1.2f + 5.0f * r1 * r1 : 0.8f + 11.0f * r1 * r1;
+					const float x = cx + l * std::cos(a), z = cz + l * std::sin(a);
+					if (Shore(x, z) < 3.0f || Nest(x, z) < 22.0f || Stem(x, z) < 5.0f) continue;
+					if (moss)
+					{
+						const float s = 0.22f + 0.38f * r2;
+						if (!gr.Free(x, z, 0.8f) || gr.Edge(x, z) < 5.0f * s) continue;
+						Put(MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, 0.25f + 0.5f * r5, 0.45f * s, 0.0f, 0.0f, 0.02f);
+					}
+					else
+					{
+						const float s = 0.14f + 0.50f * r2 * r2 * r2 * r2;
+						if (!gr.Free(x, z, 1.0f + 3.0f * s) || gr.Edge(x, z) < 7.0f * s) continue;
+						Put(SplittA + (int)(r3 * 4.999f), x, z, r4 * TwoPi, s, r5, 0.25f * s, 0.5f * r5, r1 * 77.0f, 0.02f * s);
+					}
+				}
 			}
 		}
 	}

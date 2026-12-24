@@ -26,6 +26,9 @@ static TAutoConsoleVariable<int32> CVarAntTeppich(TEXT("ant.teppich"), 1,
 static TAutoConsoleVariable<float> CVarAntWind(TEXT("ant.wind"), 1.f,
 	TEXT("Luftzug fuer Pflanzen und Moos: 0 = aus, 1 = normal, 2 = kraeftig"));
 
+static TAutoConsoleVariable<float> CVarAntGras(TEXT("ant.gras"), 1.f,
+	TEXT("Dichte von Gras und Kraeutern im Biotop: 0 = keine, 1 = normal, 2 = doppelt (wirkt sofort)"));
+
 UAntDekoComponent::UAntDekoComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
@@ -82,7 +85,8 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 	Pieces.Reset();
 	NextPiece = 0;
 	std::vector<Deko::Inst> All;
-	Deko::Build(W, All);
+	GrassNow = FMath::Clamp(CVarAntGras.GetValueOnGameThread(), 0.f, 2.f);
+	Deko::Build(W, All, GrassNow);
 	// Kies und Krümel auch für die Körper der Ameisen: Sie klettern darüber statt hindurch (AntSim::GrainMap)
 	std::vector<AntSim::GroundGrain> Grains;
 	Deko::Grains(All, Grains);
@@ -102,8 +106,8 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 			C->SetMobility(EComponentMobility::Movable);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->NumCustomDataFloats = 1;
-			const bool bTiny = i >= Deko::KrumeA || (i >= Deko::KiesA && i <= Deko::RindenkruemelB);
-			C->SetCastShadow(i < Deko::KoernerA); // Krümel ohne Schatten sahen aufgelegt aus
+			const bool bTiny = Deko::IsTiny(i);
+			C->SetCastShadow(!Deko::IsFlat(i)); // Krümel ohne Schatten sahen aufgelegt aus
 			C->bAffectDistanceFieldLighting = !bTiny;
 			const bool bMoss = (i >= Deko::MoosA && i <= Deko::MoosD) || (i >= Deko::LaubA && i <= Deko::LaubD);
 			if (bTiny || bMoss) C->SetVisibleInRayTracing(false); // tausende Kleinteile: fürs Abprall-Licht ohne Bedeutung, kosten nur
@@ -117,7 +121,7 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 		const AntSim::GridInfo q = W.Soil.Grid;
 		const FVector Lo = SimSpace::ToUE(AntSim::float3(q.origin.x, 0.f, q.origin.z));
 		const FVector Hi = SimSpace::ToUE(AntSim::float3(q.origin.x + q.WallHi(0) * q.cell, 0.f, q.origin.z + q.size.z * q.cell));
-		for (int32 i = Deko::MoosA; i <= Deko::LaubD; i++) AddLeaves(Parts[i].Get());
+		for (int32 i = 0; i < Deko::MeshCount; i++) if (Deko::IsLeaf(i)) AddLeaves(Parts[i].Get());
 		for (const TObjectPtr<UMeshComponent>& C : Leaves)
 		{
 			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
@@ -197,6 +201,7 @@ void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W)
 void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaSeconds)
 {
 	if (!W.Soil.Grid.size.x) return;
+	if (bPlaced && GrassNow != FMath::Clamp(CVarAntGras.GetValueOnGameThread(), 0.f, 2.f)) bPlaced = false;
 	if (!bPlaced) PlaceAll(W);
 	const bool bCarpet = CVarAntTeppich.GetValueOnGameThread() != 0;
 	if (bShow != bVisibleNow || bCarpet != bCarpetNow)
