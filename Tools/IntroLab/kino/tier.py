@@ -166,7 +166,7 @@ def kiefer_mat():
     """rotbraun, zur Kaukante fast schwarz, Riefen längs"""
     m = Mat("kiefer"); tc = m.n("ShaderNodeTexCoord").outputs["Object"]; mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .16); m.l(tc, mp.inputs[0])
     z = m.n("ShaderNodeSeparateXYZ"); m.l(tc, z.inputs[0]); rief = m.noise(mp.outputs[0], 34, 4, .65); kante = m.n("ShaderNodeMix", data_type="RGBA"); kante.inputs[7].default_value = (.007, .0026, .0014, 1)
-    m.l(m.mix(m.math("MULTIPLY", rief, .32), m.ramp(z.outputs[2], [(.05, (.034, .0112, .0036)), (.50, (.082, .0250, .0060)), (.80, (.022, .0068, .0025)), (.96, (.006, .0024, .0014))]), (.012, .005, .003)), kante.inputs[6]); m.l(m.math("MULTIPLY", m.math("SUBTRACT", -.22, z.outputs[0], clamp=True), 5, clamp=True), kante.inputs[0]); m.l(kante.outputs[2], m.b.inputs["Base Color"])          # Kaukante fast schwarz
+    m.l(m.mix(m.math("MULTIPLY", rief, .32), m.ramp(z.outputs[2], [(q_, tuple(x_ * (.5 if FILM else 1) for x_ in c_)) for q_, c_ in ((.05, (.034, .0112, .0036)), (.50, (.082, .0250, .0060)), (.80, (.022, .0068, .0025)), (.96, (.006, .0024, .0014)))]), (.012, .005, .003)), kante.inputs[6]); m.l(m.math("MULTIPLY", m.math("SUBTRACT", -.22, z.outputs[0], clamp=True), 5, clamp=True), kante.inputs[0]); m.l(kante.outputs[2], m.b.inputs["Base Color"])          # Kaukante fast schwarz
     m.l(m.math("ADD", .10, m.math("MULTIPLY", rief, .16)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .25; m.b.inputs["Coat Weight"].default_value = .22; m.b.inputs["Coat Roughness"].default_value = .20; m.b.inputs["Coat IOR"].default_value = 1.5; m.l(m.n("ShaderNodeNewGeometry").outputs["Normal"], m.b.inputs["Coat Normal"])      # klarer, ruhiger Glanz über den Riefen
     bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .6; bu.inputs["Distance"].default_value = .006; m.l(m.math("ADD", rief, m.math("MULTIPLY", m.noise(tc, 46, 3, .6), .8)), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])      # Riefen und Grübchen
     return m.m
@@ -191,6 +191,8 @@ AUGE = (.38, .16, 1.28)                             # Glanz auf dem Auge: Stärk
 REGLER = []                                       # (Nodes, Trübung, Durchlass) je Flügelhaut: der Film macht den schlagenden Flügel dichter als den ruhenden
 ADER = .94                                         # Deckung der Adern; im Schlag weniger, sonst stehen sie als Borsten am Gelenk
 HAUTRAU = .07
+KOPF = 1.10                                         # Größe des Königinnenkopfs
+NICK, KIEFERHANG = (24, 26), 28                     # Königin: Neigung des Gesichts nach unten am Boden und zusätzlich im Flug, Kiefer dazu (Grad)
 KNIE = .16                                          # wie weit die Knie der Königin nach außen stehen (von oben gesehen verschwindet die Schiene sonst)
 RAUH = 0.0                                          # Zuschlag auf die Rauheit des Panzers
 HAARHELL, LEIBHAAR = 1.0, .85                       # Helligkeit der Härchen, Dichte am Hinterleib der Königin
@@ -389,11 +391,11 @@ def ameise_teile(t):
         H = T + (H - T) * .84
     kf = nrm(t["kopfvor"]); ka = nrm(t["kopfauf"] - kf * dot(t["kopfauf"], kf))
     if "kiefer" not in t and art != "M":             # Gesicht schaut wie bei echten Tieren schräg nach vorn unten; die Fühler sitzen weiter in ihren Gruben
-        w = math.radians(24) + math.radians(26) * t["luft"]; k0, a0 = kf, ka
+        w = math.radians(NICK[0] if art == "K" else 24) + math.radians(NICK[1] if art == "K" else 26) * t["luft"]; k0, a0 = kf, ka
         kf, ka = k0 * np.cos(w) - a0 * np.sin(w), k0 * np.sin(w) + a0 * np.cos(w); t = dict(t, gelenke=np.array(t["gelenke"], float))
         for i in (18, 21):
-            v = t["gelenke"][:, i] - H; t["gelenke"][:, i] = H + v + (kf - k0) * dot(v, k0) + (ka - a0) * dot(v, a0)
-    r = [("Kopf" + art, lage(H, kf, ka, G, G * (1.13 if art == "K" else 1), G)), ("Brust" + art, lage(T, fwd, up, G * (1.07 if art == "K" else 1), G * (1.08 if art == "K" else 1), G))]
+            v = t["gelenke"][:, i] - H; t["gelenke"][:, i] = H + (v + (kf - k0) * dot(v, k0) + (ka - a0) * dot(v, a0)) * (KOPF if art == "K" else 1)
+    r = [("Kopf" + art, lage(H, kf, ka, *([G * KOPF * 1.03, G * 1.13 * KOPF, G * KOPF] if art == "K" else [G] * 3))), ("Brust" + art, lage(T, fwd, up, G * (1.07 if art == "K" else 1), G * (1.08 if art == "K" else 1), G))]
     a, b = T + fwd * (.040 * G), H - kf * ({"K": .026, "A": .024, "M": .018}[art] * G) - ka * (.004 * G)      # Hals: der Kopf sitzt sichtbar auf einem kurzen dunklen Stiel
     r.append(("Schenkel", lage(a, b - a, up, .0165 * G, .0165 * G, np.linalg.norm(b - a, axis=1) / 9.0)))
     L = L - nrm(T - L) * ({"K": .014, "A": .0, "M": .0}[art] * G)
@@ -403,16 +405,16 @@ def ameise_teile(t):
     ln = np.linalg.norm(a - b, axis=-1, keepdims=True)
     ri = np.where(dot(a - b, fwd) > .25 * ln, nrm(a - b), fwd)
     r.append(("Stiel", lage((a + b) * .5 - up * .002 * G, ri, up, G * .98, G * .98, G * np.clip(ln / (.030 * G), .85, 1.6))))
-    gm = {"K": .92, "A": 1.05, "M": .62}[art]
-    kl = .037 * G * {"K": .88, "A": 1.05, "M": .5}[art]
-    ks = np.cross(kf, ka); w = math.radians(28 if art == "K" else 0); km, ko = kf * np.cos(w) - ka * np.sin(w), ka * np.cos(w) + kf * np.sin(w)      # Königin: Kiefer hängen im Profil nach unten statt wie ein Schnabel vorzustehen
+    gm = {"K": .92 * KOPF, "A": 1.05, "M": .62}[art]
+    kl = .037 * G * {"K": .88 * KOPF, "A": 1.05, "M": .5}[art]
+    ks = np.cross(kf, ka); w = math.radians(KIEFERHANG if art == "K" else 0); km, ko = kf * np.cos(w) - ka * np.sin(w), ka * np.cos(w) + kf * np.sin(w)      # Königin: Kiefer hängen im Profil nach unten statt wie ein Schnabel vorzustehen
     auf_ = t.get("kiefer", t.get("spalt", 0.0))          # spalt: leicht offen, ohne die Kopfhaltung der Trägerin
     for sd in (1, -1):
         an = H + kf * (.0370 * gm * G) + ks * (sd * .0205 * gm * G) - ka * ((.0040 + (.0021 * sd if "spalt" in t else 0)) * gm * G)
         w = sd * (-.36 + auf_ + ((-.13 if sd > 0 else .03) if "spalt" in t else 0) + (0 if sd > 0 else .06 * np.clip(1 - np.asarray(auf_) / .2, 0, 1)))         # geschlossen liegt der eine über dem anderen
         r.append(("Kiefer", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * kl, kl, kl)))
     J = beine(t["gelenke"], T, fwd, up, G, art, t["luft"])
-    dk = G * {"K": .0092, "A": .0100, "M": .0074}[art]
+    dk = G * {"K": .0104, "A": .0100, "M": .0074}[art]
     for k in range(6):
         h, kn, fu = J[:, k * 3], J[:, k * 3 + 1], J[:, k * 3 + 2]
         r.append(("Schenkel", lage(h, kn - h, up, dk, dk, np.linalg.norm(kn - h, axis=1) / 9.0)))
@@ -476,7 +478,7 @@ class Zoo:
             glied = name in ("Kiefer", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
             w = q["w"] * HAARDICKE.get(name, .42)
             if name in KAHL:                                 # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
-                w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else LEIBHAAR if name == "LeibK" else .45 if name == "KopfK" else .22))[:, None]
+                w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else LEIBHAAR if name == "LeibK" else .20 if name == "KopfK" else .22))[:, None]
             s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panL if glied else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
         return s.dat[name]
 

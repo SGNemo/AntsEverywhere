@@ -169,14 +169,14 @@ def kopf(art):
     if art == "m":
         B = [(-.047, 0), (-.042, .024), (-.030, .037), (-.010, .041), (.006, .036), (.020, .029), (.031, .024), (.039, .018), (.045, .010), (.048, 0)]
     if art == "k":                                   # von oben breit und hinten kantig, nach vorn schmaler: sonst liest sich der Kopf als Kugel
-        B = [(-.047, 0), (-.0455, .024), (-.041, .0365), (-.031, .0435), (-.014, .0445), (.004, .0415), (.020, .0360), (.031, .0305), (.039, .0245), (.045, .015), (.048, 0)]
+        B = [(-.047, 0), (-.0465, .028), (-.043, .0395), (-.033, .0455), (-.016, .0455), (.004, .0410), (.020, .0340), (.031, .0280), (.039, .0220), (.045, .014), (.048, 0)]
     O = [(-.047, 0), (-.043, .0105), (-.034, .0200), (-.020, .0255), (-.004, .0270), (.012, .0250), (.026, .0205), (.037, .0145), (.044, .0085), (.048, 0)]
     U = [(-.047, 0), (-.043, .0085), (-.034, .0165), (-.018, .0215), (.000, .0225), (.018, .0190), (.032, .0135), (.042, .0075), (.048, 0)]
 
     def f(P):
         x, y, z = P[..., 0], P[..., 1], P[..., 2]
         w0 = np.maximum(prof(np.clip(z, -.047, .048), B), 1e-4)
-        zz = z - (.0100 if art == "k" else .0065) * np.clip(1 - (x / .036) ** 2, 0, 1) * step(-.012, -.040, z)      # Hinterrand eingebuchtet
+        zz = z - (.0130 if art == "k" else .0065) * np.clip(1 - (x / .036) ** 2, 0, 1) * step(-.012, -.040, z)      # Hinterrand eingebuchtet
         w = np.maximum(prof(zz, B), 6e-4); o = np.maximum(prof(zz, O), 5e-4); u = np.maximum(prof(zz, U), 5e-4)
         h = np.where(y > 0, o, u)
         nn = 2.6 if art == "k" else 2.35
@@ -210,10 +210,10 @@ def kopf(art):
         return d
     s.feld((-.052, -.032, -.052), (.052, .036, .053), .00075, f)
     # Facettenaugen
-    ar = {"k": (.0100, .0122, .0150), "a": (.0050, .0080, .0105), "m": (.0085, .0145, .0170)}[art]
+    ar = {"k": (.0112, .0130, .0162), "a": (.0050, .0080, .0105), "m": (.0085, .0145, .0170)}[art]
     for sd in (-1, 1):
         R = roty(sd * -.10) @ rotz(sd * .28)
-        s.feld(np.array([sd * .0385, .0055, -.004]) - .02, np.array([sd * .0385, .0055, -.004]) + .02, .0005, lambda P: ell(P, (sd * (.0392 if art == "k" else .0378), .0082 if art == "k" else .0060, -.004), ar, R), AUGE)
+        s.feld(np.array([sd * .0385, .0055, -.004]) - .02, np.array([sd * .0385, .0055, -.004]) + .02, .0005, lambda P: ell(P, (sd * (.0402 if art == "k" else .0378), .0118 if art == "k" else .0060, -.004), ar, R), AUGE)
     if art != "a":
         for x, z in ((0, -.0135), (-.0066, -.0215), (.0066, -.0215)):
             y = float(prof(np.array(z), O)) - .0008
@@ -386,13 +386,14 @@ def hinterleib(art, dehnung=0.0):
     A, T = np.meshgrid(a, t)
     F = np.repeat(form[:, None], ns, 1)
     ca, sa = np.cos(A), np.sin(A)
-    hoch = .0013 if art == "k" else .0006              # Königin ist im Film groß im Bild: Platten müssen wirklich übereinander liegen
+    hoch = .0021 if art == "k" else .0006              # Königin ist im Film groß im Bild: Platten müssen wirklich übereinander liegen
     rand = np.zeros_like(T); stufe = np.zeros_like(T)
     for i, k in enumerate(kanten):
         kk = k + .010 * np.cos(2 * A) + .014 * np.minimum(sa, 0) + .0014 * np.sin(A * 9 + i) - .0008 * np.sin(A * 23)
         u = T - kk
         stufe += (np.where(u < 0, 1, 0) * hoch * np.exp(u / .045) - np.where(u >= 0, 1, 0) * hoch * 1.3 * np.exp(-u / .030)) * W / .072
-        rand = np.maximum(rand, np.where(u < 0, np.exp(u / .0048), np.exp(-u / .0050) * .85))
+        fl = .62 + .38 * np.sin(A * 3 + 2.1 * i) * np.sin(A * 5.3 + i) + .20 * np.sin(A * 17 + 3 * i)          # heller Hautsaum vor der Kante, dahinter sofort die dunkle nächste Platte; rundum ungleich breit und hell
+        rand = np.maximum(rand, np.where(u < 0, np.exp(u / (.0065 + .0035 * np.sin(A * 4 + i))), np.exp(-u / .0014) * .5) * np.clip(fl, .15, 1) if art == "k" else np.where(u < 0, np.exp(u / .0048), np.exp(-u / .0050) * .85))
     e = 2.12
     sp = lambda v: np.sign(v) * np.abs(v) ** (2 / e)
     X = W * F * sp(ca)
