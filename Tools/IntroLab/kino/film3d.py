@@ -767,7 +767,7 @@ def am_blatt(V, J, luft, G):
 
 
 def tiere(koll):
-    tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.SPREIZ = {1: .62, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .2, 1: .25, 2: .8, 3: .8}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .85}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
+    tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.SPREIZ = {1: .62, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .2, 1: .25, 2: .8, 3: .45}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .85}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
     tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .040, 1: .075, 2: .02, 3: .032}.get(EINST, .022); tier.AUGE = (.8 if EINST < 4 else .25, .20, 1.40); tier.RANDGLANZ = {3: .03, 1: .08}.get(EINST, .15); tier.AUGENFARBE = (.032, .029, .028) if EINST != 2 else (.036, .030, .027)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
     tier.RAND = (.45, (.070, .044, .026)); tier.HAARHELL = {1: .45, 2: .30, 4: .35}.get(EINST, 1.0); tier.LEIBHAAR = {1: .45, 2: .45, 4: .45}.get(EINST, .75)
