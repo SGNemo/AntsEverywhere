@@ -109,6 +109,7 @@ public:
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("Deutsch"), [this] { PC->SetLanguage(false); }, [] { return !AntLang::IsEnglish(); }, nullptr)]
 					+ SHorizontalBox::Slot().AutoWidth()[Small(TEXT("English"), [this] { PC->SetLanguage(true); }, [] { return AntLang::IsEnglish(); }, nullptr)]
+					+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Right).VAlign(VAlign_Center)[Text([] { return AE_FMT("Version %s", "Version %s", *AAntPlayerController::GameVersion()); }, 9, 0.5f, false, false)]
 				]
 				+ SVerticalBox::Slot().AutoHeight()[Saved(0)]
 				+ SVerticalBox::Slot().AutoHeight()[Saved(1)]
@@ -129,7 +130,6 @@ public:
 					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Einstellungen (O)", "Settings (O)"), [this] { if (PC.IsValid()) PC->bShowSettings = true; }, nullptr, nullptr)]
 					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Hilfe (H)", "Help (H)"), [this] { if (PC.IsValid()) PC->bShowHelp = true; }, nullptr, nullptr)]
 					+ SHorizontalBox::Slot().AutoWidth()[Small(AE_TEXT("Spiel beenden", "Quit game"), [this] { if (PC.IsValid()) PC->QuitGame(); }, nullptr, nullptr)]
-					+ SHorizontalBox::Slot().FillWidth(1.f).HAlign(HAlign_Right).VAlign(VAlign_Center)[Text([] { return AE_FMT("Version %s", "Version %s", *AAntPlayerController::GameVersion()); }, 9, 0.5f, false, false)]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(FMargin(0, 14, 0, 0))
 				[
