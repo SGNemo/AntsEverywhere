@@ -85,7 +85,7 @@ def korn_form(saat, eckig, lang, mat, fein=4):
 _korn_mat = korn_mat
 
 
-def quarz_mat(name, rost=.5, klar=.80):
+def quarz_mat(name, rost=.5, klar=.80, erde=.50, hell=0.):
     """Quarzkorn: trübe durchscheinend mit Schlieren im Innern, Bruchflächen mal blank, mal abgeschliffen, Eisenflecken und anhaftender Erdstaub"""
     m = Mat(name); zu = m.n("ShaderNodeObjectInfo").outputs["Random"]; tc = m.n("ShaderNodeTexCoord").outputs["Object"]
     ve = m.n("ShaderNodeVectorMath", operation="ADD"); m.l(tc, ve.inputs[0]); cb = m.n("ShaderNodeCombineXYZ"); m.l(m.math("MULTIPLY", zu, 40), cb.inputs[0]); m.l(cb.outputs[0], ve.inputs[1]); t = ve.outputs[0]
@@ -93,7 +93,8 @@ def quarz_mat(name, rost=.5, klar=.80):
     c = m.ramp(schl, [(.30, (.20, .145, .085)), (.48, (.44, .34, .22)), (.62, (.66, .56, .42)), (.75, (.82, .76, .65))])
     c = m.mix(m.math("MULTIPLY", m.math("SUBTRACT", eis, .47, clamp=True), 9 * rost, clamp=True), c, (.30, .125, .038))
     c = m.mix(m.math("MULTIPLY", m.math("SUBTRACT", fein, .60, clamp=True), 5, clamp=True), c, (.20, .14, .09))
-    staub = m.math("MULTIPLY", m.math("SUBTRACT", st, .50, clamp=True), 14, clamp=True)
+    c = m.mix(hell, c, (.93, .88, .78))
+    staub = m.math("MULTIPLY", m.math("SUBTRACT", st, erde, clamp=True), 14, clamp=True)
     c = m.mix(staub, c, (.115, .075, .045)); m.l(c, m.b.inputs["Base Color"])
     ra = m.math("ADD", .07, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(t, 4.4, 5, .7), .30, clamp=True), 1.1)); m.l(m.math("ADD", ra, m.math("MULTIPLY", staub, .5), clamp=True), m.b.inputs["Roughness"])
     m.l(m.math("MULTIPLY", m.math("SUBTRACT", 1, staub), m.math("MULTIPLY", m.math("ADD", .55, schl), klar)), m.b.inputs["Transmission Weight"]); m.b.inputs["IOR"].default_value = 1.54
@@ -104,7 +105,7 @@ def quarz_mat(name, rost=.5, klar=.80):
 
 
 def korn_mat(name, **kw):
-    return quarz_mat(name) if name in ("quarz", "getragen") else _korn_mat(name, **kw)
+    return quarz_mat(name, *((.26, 1.25, .53, .35) if name == "getragen" else ())) if name in ("quarz", "getragen") else _korn_mat(name, **kw)
 
 
 SAND = [("quarz", dict(farben=[(.40, .32, .23), (.46, .38, .29), (.34, .25, .16), (.44, .38, .31)], rau=.30, glas=.75), True, 1.2, .045),
@@ -128,7 +129,7 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         if korn and k == 2:                                   # sonst steht dieses Bein genau hinter dem Korn und sieht aus wie dessen Stiel
             q[0] += .060 * G; q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
         if G == 1 and np.hypot(*(q[:2] - o[:2])) < .5 and np.hypot(*o[:2]) < .1:      # Hauptdarstellerin steht mit den Krallen auf Kuppen, nicht dahinter
-            q = obenauf(q[0], q[1], .035) + [0, 0, -.008]
+            q = obenauf(q[0], q[1], .035) + [0, 0, .002]
         fu.append(q)
     fu = np.array(fu)
     vorn, hint = fu[[0, 3]].mean(0), fu[[2, 5]].mean(0)
@@ -151,8 +152,8 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
     for sd in (-1, 1):                                        # Schaft seitlich nach oben; die Geißel knickt am Ellbogen nach vorn unten, eine tastet höher
         w = fuehler * sd + r.normal(0, .05); hoeh = .62 + .38 * sd
         an = H + (ks * sd * .0165 + ka * .0245 + kf * .0165) * G
-        kn = an + nrm(ks * sd * (.80 + .10 * w) + ka * (.44 + .50 * (hoeh > .8)) + kf * (.10 + .06 * hoeh)) * .100 * G
-        sp = kn + (nrm(-ks * .62 + ka * .22 + kf * .75) if sd < 0 else nrm(ks * .80 + ka * .60 - kf * .05)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
+        kn = an + nrm(ks * sd * (.80 + .10 * w) + ka * (.46 + .05 * hoeh) + kf * .44) * .100 * G
+        sp = kn + (nrm(-ks * .74 + ka * .35 + kf * .42) if sd < 0 else nrm(ks * .80 + ka * .30 - kf * .42)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
         gel += [an, kn, sp]
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
@@ -211,8 +212,8 @@ def licht():
     nt.links.new(env.outputs[0], warm.inputs[6]); warm.inputs[7].default_value = (1.0, .84, .60, 1); nt.links.new(warm.outputs[2], bg.inputs[0])
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
-    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, .38, (1, .70, .40), None), ("saum", (8, 6, 4.5), 15000, .32, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-5, -4.5, 3.5), 45, (3, 3), (1, .86, .70), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
+    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), 15000, .90, (1, .80, .55), None),
+                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-1.8, -5, .9), 110, (3, 2), (1, .86, .70), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
         else:                                                 # enger Lichtkegel: der Hintergrund bleibt dunkel, dort steht der Schriftzug
@@ -301,10 +302,11 @@ def bestaeuben(oben=60000, blick=600000):
     global OBEN
     r = np.random.default_rng(77); P = OBEN = hoehenbild(); z = P[..., 2]; stei = np.hypot(np.gradient(z, axis=0), np.gradient(z, axis=1)) / (2.4 / 2400)
     p = P[(stei < 1.6) & (P[..., 1] > -.8)]; p = p[im_blick(p.astype(float), .02 + 0 * p[:, 0])]; p = p[r.choice(len(p), min(oben, len(p)), replace=False)].astype(float)
-    Q = blickbild().astype(float); fl = np.linalg.norm(np.cross(np.gradient(Q, axis=0), np.gradient(Q, axis=1)), axis=-1).ravel(); q = Q.reshape(-1, 3)
+    Q = blickbild().astype(float); nq = np.cross(np.gradient(Q, axis=0), np.gradient(Q, axis=1)).reshape(-1, 3); fl = np.linalg.norm(nq, axis=1); q = Q.reshape(-1, 3); nq = nrm(nq + 1e-15); nq = nq * np.sign(((np.array(KAMERA[WAHL][0]) - q) * nq).sum(1))[:, None]
     ab = np.linalg.norm(q - KAMERA[WAHL][0], axis=1); ok = (np.abs(q).sum(1) > 0) & (ab < 3.2) & (q[:, 1] < 2.0) & (fl < 4e-5); q, fl = q[ok], np.minimum(fl[ok], 8e-6)
-    q = q[r.choice(len(q), min(blick, len(q)), replace=False, p=fl / fl.sum())]; p = np.concatenate([p, q]); p += r.normal(0, .0006, p.shape)
-    g_ = .0013 * (.021 / .0013) ** (r.random(len(p)) ** 3.3); wahl = r.choice(9, len(p), p=[.16] * 3 + [.08] * 3 + [.28 / 3] * 3)
+    w_ = r.choice(len(q), min(blick, len(q)), replace=False, p=fl / fl.sum()); q = q[w_]; nn = np.concatenate([np.tile([0., 0., 1.], (len(p), 1)), nq[ok][w_]]); p = np.concatenate([p, q]); p += r.normal(0, .0006, p.shape)
+    kl = r.choice(4, len(p), p=[.68, .27, .046, .004]); lo, hi = np.array([.0014, .0034, .0070, .0150]), np.array([.0032, .0062, .0110, .0220])      # vier Größenklassen: Staub, Feinsand, Sand, Steinchen
+    g_ = r.uniform(lo[kl], hi[kl]); p += nn * (.30 * g_)[:, None]; wahl = r.choice(9, len(p), p=[.16] * 3 + [.08] * 3 + [.28 / 3] * 3)
     for i in range(9):
         name, kw = (("quarz", {}), ("ocker", SAND[1][1]), ("dunkel", SAND[2][1]))[i // 3]; j = wahl == i
         if j.any():
@@ -313,7 +315,7 @@ def bestaeuben(oben=60000, blick=600000):
 
 
 bpy.context.view_layer.update(); bestaeuben()
-_hoch = hoch; hoch = obenauf; fasern((0, .9), 4, 110, 6); fasern((0, -.1), .75, 18, 8); streu(); hoch = _hoch          # erst danach: auf Wurzeln und Nadeln bleibt kein Steinchen liegen
+_hoch = hoch; hoch = obenauf; fasern((0, .9), 4, 110, 6); streu(); hoch = _hoch          # erst danach: auf Wurzeln und Nadeln bleibt kein Steinchen liegen
 print("Körner", n, "Höhe", hoch(0, 0), hoch(.3, -.7), flush=True)
 gruen()
 DE = Decke(); Z = tier.Zoo(sc.collection)
@@ -326,7 +328,7 @@ for _n in _leib.node_tree.nodes:
         _n.inputs["Specular IOR Level"].default_value = .11
 # Panzer, Kiefer und Haare kommen aus tier.py, gleich wie im Film
 VORHER = set(sc.collection.objects)
-KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=.034, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
+KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=.031, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
 HELD = set(sc.collection.objects) - VORHER
 if WAHL != "kopf":
     for i, (ort, kurs, takt) in enumerate((((.86, .34), -112, -1), ((-1.0, .62), -40, 1), ((1.7, .5), 215, 1))):
