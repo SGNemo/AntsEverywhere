@@ -580,7 +580,8 @@ namespace AntSim
         if (Settings->depthLead > 0.0f)
         {
             float low = 0.0f;
-            const float lead = Settings->depthLead * math::pow(math::saturate((float)math::max(1, ActiveAnts()) / 150.0f), 0.25f); // wenige Tiere: kürzere Abstände, sonst nur Schacht
+            const float lead = Settings->depthLead * math::pow(math::saturate((float)math::max(1, ActiveAnts()) / 150.0f), 0.25f) // wenige Tiere: kürzere Abstände, sonst nur Schacht
+                * (1.0f + math::saturate((ActiveAnts() - 400) / 400.0f)); // sehr viele graben an mehreren Stellen zugleich (Annahme)
             for (int k = 0; k < Chambers.Length(); k++)
             {
                 const float4 ch = Chambers[k];
