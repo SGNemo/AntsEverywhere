@@ -85,7 +85,7 @@ def korn_form(saat, eckig, lang, mat, fein=4):
 _korn_mat = korn_mat
 
 
-def quarz_mat(name, rost=.5, klar=.80, erde=.50, hell=0.):
+def quarz_mat(name, rost=.5, klar=.80, erde=.50, hell=0., rauh=1.1):
     """Quarzkorn: trübe durchscheinend mit Schlieren im Innern, Bruchflächen mal blank, mal abgeschliffen, Eisenflecken und anhaftender Erdstaub"""
     m = Mat(name); zu = m.n("ShaderNodeObjectInfo").outputs["Random"]; tc = m.n("ShaderNodeTexCoord").outputs["Object"]
     ve = m.n("ShaderNodeVectorMath", operation="ADD"); m.l(tc, ve.inputs[0]); cb = m.n("ShaderNodeCombineXYZ"); m.l(m.math("MULTIPLY", zu, 40), cb.inputs[0]); m.l(cb.outputs[0], ve.inputs[1]); t = ve.outputs[0]
@@ -96,7 +96,7 @@ def quarz_mat(name, rost=.5, klar=.80, erde=.50, hell=0.):
     c = m.mix(hell, c, (.93, .88, .78))
     staub = m.math("MULTIPLY", m.math("SUBTRACT", st, erde, clamp=True), 14, clamp=True)
     c = m.mix(staub, c, (.115, .075, .045)); m.l(c, m.b.inputs["Base Color"])
-    ra = m.math("ADD", .07, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(t, 4.4, 5, .7), .30, clamp=True), 1.1)); m.l(m.math("ADD", ra, m.math("MULTIPLY", staub, .5), clamp=True), m.b.inputs["Roughness"])
+    ra = m.math("ADD", .07, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(t, 4.4, 5, .7), .30, clamp=True), rauh)); m.l(m.math("ADD", ra, m.math("MULTIPLY", staub, .5), clamp=True), m.b.inputs["Roughness"])
     m.l(m.math("MULTIPLY", m.math("SUBTRACT", 1, staub), m.math("MULTIPLY", m.math("ADD", .55, schl), klar)), m.b.inputs["Transmission Weight"]); m.b.inputs["IOR"].default_value = 1.54
     m.b.inputs["Subsurface Weight"].default_value = .06; m.b.inputs["Subsurface Radius"].default_value = (.9, .8, .65); m.b.inputs["Subsurface Scale"].default_value = .02
     bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .55; bu.inputs["Distance"].default_value = .06
@@ -105,7 +105,7 @@ def quarz_mat(name, rost=.5, klar=.80, erde=.50, hell=0.):
 
 
 def korn_mat(name, **kw):
-    return quarz_mat(name, *((.22, 1.35, .56, .45) if name == "getragen" else ())) if name in ("quarz", "getragen") else _korn_mat(name, **kw)
+    return quarz_mat(name, *((.22, 1.45, .58, .50, .35) if name == "getragen" else ())) if name in ("quarz", "getragen") else _korn_mat(name, **kw)
 
 
 SAND = [("quarz", dict(farben=[(.40, .32, .23), (.46, .38, .29), (.34, .25, .16), (.44, .38, .31)], rau=.30, glas=.75), True, 1.2, .045),
@@ -213,7 +213,7 @@ def licht():
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
     for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), 6500, .90, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-1.6, -5, 1.0), 110, (1.7, .7), (1, .86, .70), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
+                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-1.6, -5, 1.0), 85, (1.4, .5), (1, .86, .70), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
         else:                                                 # enger Lichtkegel: der Hintergrund bleibt dunkel, dort steht der Schriftzug
