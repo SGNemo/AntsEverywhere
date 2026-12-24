@@ -316,6 +316,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "colony.startWorkerAgeMax") { ants.colony.startWorkerAgeMax = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.habitatOn") { ants.habitat.habitatOn = B(v); return true; }
     if (k == "habitat.decoOn") { ants.habitat.decoOn = B(v); return true; }
+    if (k == "habitat.streamOn") { ants.habitat.streamOn = B(v); return true; }
+    if (k == "habitat.streamSlip") { ants.habitat.streamSlip = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.streamPaddle") { ants.habitat.streamPaddle = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.endless") { ants.habitat.endless = B(v); return true; }
     if (k == "habitat.nestX") { ants.habitat.nestX = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.nestDepth") { ants.habitat.nestDepth = std::atoi(v.c_str()); return true; }
@@ -996,6 +999,9 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "startWorkerAgeMax") { ants.colony.startWorkerAgeMax = (float)std::atof(v.c_str()); return true; }
     if (k == "habitatOn") { ants.habitat.habitatOn = B(v); return true; }
     if (k == "decoOn") { ants.habitat.decoOn = B(v); return true; }
+    if (k == "streamOn") { ants.habitat.streamOn = B(v); return true; }
+    if (k == "streamSlip") { ants.habitat.streamSlip = (float)std::atof(v.c_str()); return true; }
+    if (k == "streamPaddle") { ants.habitat.streamPaddle = (float)std::atof(v.c_str()); return true; }
     if (k == "endless") { ants.habitat.endless = B(v); return true; }
     if (k == "nestX") { ants.habitat.nestX = (float)std::atof(v.c_str()); return true; }
     if (k == "nestDepth") { ants.habitat.nestDepth = std::atoi(v.c_str()); return true; }
@@ -1682,6 +1688,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "colony.startWorkerAgeMax") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.startWorkerAgeMax); out = b; return true; }
     if (k == "habitat.habitatOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.habitatOn ? "true" : "false"); out = b; return true; }
     if (k == "habitat.decoOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.decoOn ? "true" : "false"); out = b; return true; }
+    if (k == "habitat.streamOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.streamOn ? "true" : "false"); out = b; return true; }
+    if (k == "habitat.streamSlip") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamSlip); out = b; return true; }
+    if (k == "habitat.streamPaddle") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamPaddle); out = b; return true; }
     if (k == "habitat.endless") { std::snprintf(b, sizeof b, "%s", ants.habitat.endless ? "true" : "false"); out = b; return true; }
     if (k == "habitat.nestX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestX); out = b; return true; }
     if (k == "habitat.nestDepth") { std::snprintf(b, sizeof b, "%d", ants.habitat.nestDepth); out = b; return true; }
@@ -2362,6 +2371,9 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "startWorkerAgeMax") { std::snprintf(b, sizeof b, "%g", (double)ants.colony.startWorkerAgeMax); out = b; return true; }
     if (k == "habitatOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.habitatOn ? "true" : "false"); out = b; return true; }
     if (k == "decoOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.decoOn ? "true" : "false"); out = b; return true; }
+    if (k == "streamOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.streamOn ? "true" : "false"); out = b; return true; }
+    if (k == "streamSlip") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamSlip); out = b; return true; }
+    if (k == "streamPaddle") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamPaddle); out = b; return true; }
     if (k == "endless") { std::snprintf(b, sizeof b, "%s", ants.habitat.endless ? "true" : "false"); out = b; return true; }
     if (k == "nestX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestX); out = b; return true; }
     if (k == "nestDepth") { std::snprintf(b, sizeof b, "%d", ants.habitat.nestDepth); out = b; return true; }
@@ -3048,6 +3060,9 @@ std::vector<std::string> SettingNames()
         "colony.startWorkerAgeMax",
         "habitat.habitatOn",
         "habitat.decoOn",
+        "habitat.streamOn",
+        "habitat.streamSlip",
+        "habitat.streamPaddle",
         "habitat.endless",
         "habitat.nestX",
         "habitat.nestDepth",
@@ -3740,6 +3755,9 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     r += "# HabitatSettings\n";
     std::snprintf(b, sizeof b, "habitatOn = " "%s" "\n", ants.habitat.habitatOn ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "decoOn = " "%s" "\n", ants.habitat.decoOn ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "streamOn = " "%s" "\n", ants.habitat.streamOn ? "true" : "false"); r += b;
+    std::snprintf(b, sizeof b, "streamSlip = " "%g" "\n", (double)ants.habitat.streamSlip); r += b;
+    std::snprintf(b, sizeof b, "streamPaddle = " "%g" "\n", (double)ants.habitat.streamPaddle); r += b;
     std::snprintf(b, sizeof b, "endless = " "%s" "\n", ants.habitat.endless ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "nestX = " "%g" "\n", (double)ants.habitat.nestX); r += b;
     std::snprintf(b, sizeof b, "nestDepth = " "%d" "\n", ants.habitat.nestDepth); r += b;

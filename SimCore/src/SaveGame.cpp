@@ -704,7 +704,7 @@ namespace AntSim
         w.Ants.CrowdTouchedFor = nullptr; // Gedränge einmal ganz neu zählen
         for (int i = 0; i < w.Soil.chunkWet.Length(); i++) if (w.Soil.chunkWet[i] != 0) w.Soil.chunkWet[i] = 1; // Vorgerechnetes verwerfen
         for (int i = 0; i < w.Soil.ChunkDirty.Length(); i++) w.Soil.ChunkDirty[i] = 1; // alles neu zeichnen
-        w.Habitat.DecoVersion++;
+        w.Habitat.AfterLoad();
         return SaveError::None;
     }
 }

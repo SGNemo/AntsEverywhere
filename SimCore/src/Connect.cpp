@@ -92,6 +92,7 @@ namespace AntSim
     void Habitat::Regrid(const GridInfo& from, const GridInfo& to)
     {
         AntSim::Regrid::Columns(from, to).Move(Liquid);
+        if (StreamEdge.IsCreated()) AntSim::Regrid::Columns(from, to).Move(StreamEdge, 99.0f);
         LadybirdBody.init = 0; // der Ursprung in cm hat sich verschoben
         Grid = to; // Wärmegitter bleibt: rechts davon gilt die Temperatur der rechten Seite (Raum)
     }
