@@ -93,7 +93,7 @@ def kiefer():
 
     def f(P):
         x, y, z = P[..., 0], P[..., 1], P[..., 2]
-        aussen = .21 - .16 * step(.0, .3, z) * .2 - .74 * np.clip(z - .30, 0, 1) ** 1.9
+        aussen = .19 - .075 * step(.05, .40, z) - .74 * np.clip(z - .34, 0, 1) ** 1.9
         k = (z - .42) / .095; phase = np.abs((k % 1) - .5) * 2                    # Zahnspitzen
         zahn = (.150 + .07 * step(.80, .98, z)) * phase ** 1.1 * (.72 + .28 * np.sin(np.floor(k) * 2.4 + 1)) * step(.38, .44, z)
         innen = -.09 - .47 * step(.16, .46, z) + .24 * step(.50, 1.05, z); glatt = innen; innen = innen + zahn          # Dicke aus der glatten Kante, sonst laufen die Zähne als Wellen über den ganzen Kiefer
@@ -140,7 +140,7 @@ def schiene():
 def fuss():
     s = A.fuss(13.0); s.v[:, :2] *= .80; k = A.Netz(); u = np.linspace(0, 1, 18)
     for sd in (-1, 1):                                        # kräftige, gebogene Krallen, die sich festhaken
-        k.rohr(np.stack([sd * (.10 + .75 * np.sin(u * 1.5)), .16 * np.sin(u * 3) - .85 * u ** 2, 12.9 + 1.9 * u - .5 * u ** 2], 1), .19 * (1 - u) ** .6 + .014, 10, (0, 0, 0, .80))
+        k.rohr(np.stack([sd * (.12 + 1.05 * np.sin(u * 1.5)), .16 * np.sin(u * 3) - .85 * u ** 2, 12.9 + 2.5 * u - .6 * u ** 2], 1), .24 * (1 - u) ** .6 + .014, 10, (0, 0, 0, .80))
     k.fertig(); n = len(s.v); s.v, s.n, s.f, s.c = np.concatenate([s.v, k.v]), np.concatenate([s.n, k.n]), np.concatenate([s.f, k.f + n]), np.concatenate([s.c, k.c]); s.haar = [(h * [.80, .80, 1], w) for h, w in s.haar]
     def bieg(v):                                              # die letzten Glieder legen sich flach auf, der Fuß sticht nicht in den Boden
         t = np.clip((v[..., 2] / 13 - .50) / .50, 0, 1.2); v[..., 1] += 1.9 * t ** 2; v[..., 2] -= .6 * t ** 2
