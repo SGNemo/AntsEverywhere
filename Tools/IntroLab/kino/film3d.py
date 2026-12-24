@@ -59,6 +59,14 @@ ZT = np.array([k["t"] for k in K]); ZF = ZT * RATE
 CAM = np.array([k["cam"] for k in K])
 FOK = np.array([k["focus"] for k in K])
 CP, CZ = B(CAM[:, :3]), B(CAM[:, 3:])
+if EINST == 4:                                    # eigene Fahrt seitlich neben dem Glas her: von vorn sah man nur den Ring der Öffnung, wie eine Lupe
+    _x = nrm(B(np.array([S["tube"][3:6]])))[0]; _q = np.cross([0, 0, 1.], _x); _q /= np.linalg.norm(_q); _o = B(np.array([S["tube"][:3]]))[0]
+    _u = np.clip((ZT - SCHNITTE[4]) / 11.5, 0, 1); _u = (_u * _u * (3 - 2 * _u) * .6 + _u * .4)[:, None]
+    _von, _bis = (json.loads(os.environ["GLASFAHRT"]) if os.environ.get("GLASFAHRT") else [[18.0, -4.2, .75], [11.6, -6.4, .55]])
+    _k = np.array(_von) * (1 - _u) + np.array(_bis) * _u
+    CP = _o + _x * _k[:, :1] + _q * _k[:, 1:2] + np.array([0, 0, 1.]) * _k[:, 2:3]
+    _t = B(np.array([k["tiere"]["1"][11:14] for k in K])); _l = ((_t - _o) @ _x)[:, None]
+    CZ = _o + _x * (_l - .5 - .7 * _u) + np.array([0, 0, -.30])
 CD = nrm(CZ - CP)
 if EINST in (0, 3, 4):                            # scharf auf Kopf und Brust der Jungkönigin, sobald sie im Bild ist
     _k = np.array([k["tiere"]["1"][8:14] if "1" in k["tiere"] else [np.nan] * 6 for k in K]).reshape(-1, 2, 3)
@@ -86,7 +94,7 @@ _v = nrm(np.nan_to_num(_m[_i]) + CD * 1e-6)
 if _g:
     _v = np.stack([np.convolve(np.pad(_v[:, c], 9, mode="edge"), np.ones(19) / 19, "valid") for c in range(3)], 1)
 CD = nrm(CD * (1 - .72 * _w[:, None]) + _v * .72 * _w[:, None])
-ZOOM = 1 + ({0: .64, 1: .92, 2: .70, 3: .62, 4: .80}[EINST] - 1) * _w
+ZOOM = (.80 + .27 * _u[:, 0]) if EINST == 4 else 1 + ({0: .64, 1: .92, 2: .70, 3: .62, 4: .80}[EINST] - 1) * _w
 FP = CP + CD * FOK[:, None]                       # scharfer Punkt
 
 
@@ -202,13 +210,13 @@ def erde(name="erde"):
     gf = m.math("ADD", .55, m.math("MULTIPLY", fg.outputs[0], 2.6))
     cc = m.n("ShaderNodeCombineColor"); [m.l(gf, cc.inputs[k]) for k in range(3)]
     col = m.mix(.75, col, cc.outputs[0], "MULTIPLY")
-    feucht = m.noise(pos, .16, 4)
-    col = m.mix(1.0, col, m.ramp(feucht, [(.35, (.200, .174, .152)), (.65, (.370, .335, .300))]), "MULTIPLY")
+    feucht = m.noise(pos, .16, 4); dk_ = .55 if EINST in (3, 4) else 1.0
+    col = m.mix(1.0, col, m.ramp(feucht, [(.35, tuple(x * dk_ for x in (.200, .174, .152))), (.65, tuple(x * dk_ for x in (.370, .335, .300)))]), "MULTIPLY")
     m.l(col, m.b.inputs["Base Color"])
     ro = kasten("Rough.jpg", True, v.outputs[0])
     m.l(m.math("ADD", m.math("MULTIPLY", ro, .5), .42), m.b.inputs["Roughness"])
     m.b.inputs["Specular IOR Level"].default_value = .12
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45; bu.inputs["Distance"].default_value = .012
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45 if EINST < 3 else .9; bu.inputs["Distance"].default_value = .012 if EINST < 3 else .022
     m.l(m.math("ADD", fg.outputs[0], m.math("MULTIPLY", m.noise(pos, 60, 5, .7), .35)), bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
@@ -659,7 +667,7 @@ def reagenzglas():
     r1, r2, r3 = m.n("ShaderNodeMixShader"), m.n("ShaderNodeMixShader"), m.n("ShaderNodeMixShader")
     r1.inputs[0].default_value = .22; m.l(tz.outputs[0], r1.inputs[1]); m.l(dz_.outputs[0], r1.inputs[2])
     m.l(m.math("ADD", .06, m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 2), .55)), r2.inputs[0]); m.l(r1.outputs[0], r2.inputs[1]); m.l(gz.outputs[0], r2.inputs[2])
-    m.l(m.math("MULTIPLY", am, .60), r3.inputs[0]); m.l(mx.outputs[0], r3.inputs[1]); m.l(r2.outputs[0], r3.inputs[2]); m.l(r3.outputs[0], m.out.inputs[0])
+    m.l(m.math("MULTIPLY", am, float(os.environ.get("RANDGLAS", .06))), r3.inputs[0]); m.l(mx.outputs[0], r3.inputs[1]); m.l(r2.outputs[0], r3.inputs[2]); m.l(r3.outputs[0], m.out.inputs[0])
     Ra, Ri, L = .85, .80, 14.0
     ku = lambda R, x0, s: [(x0 + R - R * math.cos(a), R * math.sin(a)) for a in np.linspace(.001, math.pi / 2, 26)]
     aussen = ku(Ra, 0, 1) + [(x, Ra) for x in np.linspace(1, L - .28, 40)]
@@ -722,8 +730,8 @@ def am_blatt(V, J, luft, G):
 
 
 def tiere(koll):
-    tier.SCHLEIER = {1: 0.0, 2: .11}.get(EINST, 0.0)
-    tier.TOENUNG = {1: (.89, .85, .77), 2: (.60, .52, .40)}.get(EINST, (.91, .865, .79)); tier.AUGE = (.9, .16, 1.42)
+    tier.SCHLEIER = {1: .004, 2: .055}.get(EINST, 0.0)
+    tier.TOENUNG = {1: (.86, .81, .71), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {1: .055, 2: .03}.get(EINST, .045); tier.AUGE = (.9, .16, 1.42)
     tier.RAND = (.70, (.078, .050, .030))
     Z = tier.Zoo(koll)
     DE = Decke()
@@ -766,7 +774,7 @@ def tiere(koll):
         t = dict(art=art, g=G, kopf=B(V[:, 0]), brust=B(V[:, 1]), leib=B(V[:, 2]), auf=B(V[:, 3]), vor=B(V[:, 4]), kopfvor=B(V[:, 5]), kopfauf=B(V[:, 6]), gelenke=B(J), luft=luft)
         if EINST == 2 and art != "A":                # in der Luft kippen sie mit dem Rücken etwas zur Kamera: man sieht die Flügel auf beiden Seiten
             ax = nrm(t["vor"]); u_ = nrm(t["auf"] - ax * dot(t["auf"], ax)); zk = CP[ix] - t["brust"]; zk = nrm(zk - ax * dot(zk, ax))
-            wi = np.arctan2(dot(np.cross(u_, zk), ax), dot(u_, zk)); wi = 1.05 * np.sin(wi) * t["luft"] * (1 if n == "1" else .7)
+            wi = np.arctan2(dot(np.cross(u_, zk), ax), dot(u_, zk)); wi = 1.25 * np.sin(wi) * t["luft"] * (1 if n == "1" else .7)
             for q in ("auf", "vor", "kopfvor", "kopfauf"):
                 t[q] = tier.dreh(t[q], ax, wi)
             for q in ("kopf", "leib"):
@@ -802,7 +810,7 @@ def tiere(koll):
                     for z in np.arange(math.floor(zf[0]), math.ceil(zf[-1]) + 1):
                         u = float(np.clip(np.interp(z, zf, D[:, 4]) * 2, 0, 1))
                         if u != letzt or z == math.ceil(zf[-1]):
-                            tr_.default_value = .004 + tier.SCHLEIER + u * (.115 - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.60, .52, .40))] + [1]
+                            tr_.default_value = .004 + tier.SCHLEIER + u * (.09 - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46))] + [1]
                             tr_.keyframe_insert("default_value", frame=z); kl_.keyframe_insert("default_value", frame=z)
                         letzt = u
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
@@ -850,13 +858,18 @@ def licht():
     if EINST != 4:
         lp = nt.nodes.new("ShaderNodeLightPath"); om = nt.nodes.new("ShaderNodeMath"); om.operation = "SUBTRACT"; om.inputs[0].default_value = 1; nt.links.new(lp.outputs["Is Camera Ray"], om.inputs[1]); nt.links.new(om.outputs[0], hs.inputs["Fac"])
     nt.links.new(hs.outputs[0], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
+    if EINST in (1, 2):                              # im Panzer spiegeln sich Himmel und Wiese statt einer Lampe, dafür kräftiger
+        lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = float(os.environ.get("HIMMEL", 3.0 if EINST == 1 else .5)); mu.inputs[2].default_value = 1.9; nt.links.new(mu.outputs[0], bg.inputs[1])
     if EINST == 4:                                   # Himmelslücken zwischen dem Gras spiegelten sich als weiße Papierfetzen im Glas
-        lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = -1.15; mu.inputs[2].default_value = 1.7; nt.links.new(mu.outputs[0], bg.inputs[1])
+        lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = -.5; mu.inputs[2].default_value = 1.7; nt.links.new(mu.outputs[0], bg.inputs[1])
     s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54)
     o = bpy.data.objects.new("sonne", s)
     so = np.array(S["sun"], float); so /= np.linalg.norm(so)          # tief stehende Abendsonne: Streiflicht über den Boden, Lichtsaum um die Tiere
     ho = math.radians({0: 27, 1: 24, 2: 24, 3: 34, 4: 36}[EINST]); q_ = math.hypot(so[0], so[2])
     so = np.array([so[0] / q_ * math.cos(ho), -math.sin(ho), so[2] / q_ * math.cos(ho)])
+    if EINST == 1:                                   # Halm: Sonne streift von der Kameraseite über das Blatt: Haare leuchten auf, das Tier wirft Schatten aufs Blatt
+        v_ = nrm(np.array([[CD[:, 0].mean(), CD[:, 1].mean(), 0.]]))[0]; q_ = np.cross(v_, [0, 0, 1.]); az, ho = [float(x) for x in os.environ.get("SONNE", "62 34").split()]
+        h_ = v_ * math.cos(math.radians(az)) + q_ * math.sin(math.radians(az)); so = np.array([h_[0] * math.cos(math.radians(ho)), -math.sin(math.radians(ho)), h_[1] * math.cos(math.radians(ho))])
     o.rotation_euler = Bv(so).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(o)
 
 
@@ -885,7 +898,7 @@ def kamera():
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
     cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
-    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 1.4, 2: 5.0, 3: 2.0, 4: 2.0}[EINST]
+    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 1.4, 2: 5.0, 3: 2.0, 4: 3.4}[EINST]
     li = bpy.data.lights.new("aufheller", "AREA"); li.shape, li.size = "DISK", 5.0
     lo = bpy.data.objects.new("aufheller", li); lo.parent = co; lo.location = (-3.2, 2.6, 1.0)
     f0 = float(FOK.mean()); lo.rotation_euler = (Vector((0, 0, -f0)) - lo.location).to_track_quat("-Z", "Y").to_euler()
@@ -951,6 +964,7 @@ if EINST != 2:
         n += sand(mi[:2], ra + 8, int(14000 * fl_(8)), .06, .20, 4, lambda x, y: np.clip(.35 + .6 * np.sin(x * .9 + 2) * np.sin(y * .8), .1, 1) * (weg_(x, y) > .35) * ~(stoert(np.stack([x, y, hoch(x, y)], 1), .1, .16) & (weg_(x, y) > 9e9)))
         n += sand(mi[:2], ra + 9, int(900 * fl_(9)), .2, .75, 9, lambda x, y: (weg_(x, y) > 1.0) * ~stoert(np.stack([x, y, hoch(x, y)], 1), .5, .5) * 1.0)
         n += sand(mi[:2], ra + 2.6, int(300000 * fl_(2.6)), .0035, .012, 31)
+        n += sand(mi[:2], ra + 2.4, int(260000 * fl_(2.4)), .009, .030, 37)          # Krümel in den Lücken: blanke Bodenstellen sahen im Streiflicht wie zerrissenes Papier aus
         natur.nadeln(mi[:2], ra + 7, 60, 41, hoch, sc.collection, lambda o, x, y: weg_(np.array([x]), np.array([y]))[0] > 1.0 and not am_glas(np.array([x]), np.array([y]))[1][0] and not verdeckt(o.data, o.matrix_world))
         streugut(mi[:2], ra + 8, 21, 1.6, lambda x, y: weg_(x, y) > 1.3)
     else:
@@ -968,11 +982,11 @@ schweben()
 
 sc.render.engine = "CYCLES"
 c = sc.cycles
-c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = PROBEN, True, 7 if EINST < 4 else 12, 48
-c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces = 2, 2, 10
+c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = PROBEN, True, 7 if EINST < 4 else 14, 48
+c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces = 2, 2 if EINST < 4 else 6, 12
 c.use_adaptive_sampling, c.adaptive_threshold = True, .02
 if "tempo" in OHNE:                       # Rechnen ohne Grafikkarte: weiteres Umgebungslicht nur genähert
-    c.max_bounces, c.diffuse_bounces, c.glossy_bounces = 5 if EINST < 4 else 10, 1, 1
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces = 5 if EINST < 4 else 14, 1, 1 if EINST < 4 else 6
     c.use_fast_gi, c.fast_gi_method, c.ao_bounces_render = True, "REPLACE", 1
     sc.world.light_settings.ao_factor, sc.world.light_settings.distance = .7, 1.5
 c.sample_clamp_indirect, c.sample_clamp_direct = 6, 60
@@ -980,7 +994,7 @@ c.caustics_reflective = c.caustics_refractive = False
 c.use_animated_seed = True if hasattr(c, "use_animated_seed") else None
 c.pixel_filter_type if False else None
 sc.render.use_persistent_data = True
-sc.render.use_motion_blur, sc.render.motion_blur_shutter = "unschaerfe" not in OHNE, {0: .16, 3: .18, 4: .18}.get(EINST, .30)          # am Boden kürzer belichtet, sonst verwischt der Kameraschwenk die Krumen zu Schuppen
+sc.render.use_motion_blur, sc.render.motion_blur_shutter = "unschaerfe" not in OHNE, {0: .16, 3: .18, 4: .18, 2: .36}.get(EINST, .30)          # am Boden kürzer belichtet, sonst verwischt der Kameraschwenk die Krumen zu Schuppen
 sc.render.resolution_x, sc.render.resolution_y = BREITE, int(BREITE * 9 / 16) // 2 * 2
 sc.render.fps = RATE
 sc.render.image_settings.file_format, sc.render.image_settings.color_depth, sc.render.image_settings.color_mode = "OPEN_EXR", "16", "RGB"
@@ -989,7 +1003,7 @@ if FAEDEN:
     sc.render.threads_mode, sc.render.threads = "FIXED", FAEDEN
 for n_ in ("aufheller", "kante"):         # Lampen nie als eckige oder runde Fläche spiegeln: im Panzer sah das nach Studio aus, im Glas nach Papierfetzen
     o_ = bpy.data.objects.get(n_)
-    if o_ and EINST == 4:
+    if o_ and (EINST == 4 or n_ == "kante" and EINST in (1, 2)):
         o_.visible_glossy = o_.visible_transmission = False
 sc.frame_start, sc.frame_end = 0, 2000
 if BLEND:
