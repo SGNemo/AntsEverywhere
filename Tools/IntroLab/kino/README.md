@@ -24,5 +24,5 @@ Kern wie im Spiel (`introlab ... kino`), Ameisen, Boden, Pflanzenmaterial, Glas 
   legt das entwickelte JPG und den Freisteller der Ameise (`_held.png`) daneben. Dann `steam_grafik.py ORDNER ZIEL`: setzt den Schriftzug hinter die Ameise.
   Die Ameise kommt aus `nah.py` (Teile für extreme Nähe, nach Makrofotos); der Film benutzt dieselben Teile, den Panzer dafür macht `chitin()` in `tier.py`.
   Rechenzeit in der Cloud etwa 40 Minuten für alle vier. Zum Ausprobieren reichen 900 × 640 und 12 Proben (rund 40 Sekunden).
-  Seit Fassung 8 wie gestapelte Makrofotos: Ameise mit kleiner Blende (`AE_OEFFNUNG`, Kopf und Fühler scharf), Erde und Wald mit großer (`AE_OEFFNUNG_HINTEN`), danach
-  zusammengesetzt. `retusche.py f_breit x0 y0 x1 y1` nimmt eine störende Fußspitze hinter dem linken Klumpen aus der Ameisenebene.
+  Seit Fassung 9 gilt eine gemeinsame Blende (`AE_OEFFNUNG`) für Ameise und Erde: gleicher Abstand ist gleich scharf, sonst scheint die Ameise zu schweben.
+  Nur der ferne Wald wird getrennt gerechnet. Die Füße suchen sich eine flache Stelle und liegen auf; `AE_LAGE=1` zeigt Tiefen und Tritte.
