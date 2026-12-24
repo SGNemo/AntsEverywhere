@@ -36,8 +36,8 @@ static TAutoConsoleVariable<float> CVarAntGras(TEXT("ant.gras"), 1.f,
 static TAutoConsoleVariable<int32> CVarAntGrasSchatten(TEXT("ant.gras.schatten"), 2,
 	TEXT("Schatten der Pflanzen: 0 = keine, 1 = bleiben stehen (Schattenkarte wird behalten), 2 = wehen mit"));
 
-static TAutoConsoleVariable<int32> CVarAntGrasStrahlen(TEXT("ant.gras.strahlen"), 1,
-	TEXT("Gras und Kraeuter in der Strahlen-Szene (Lampenschatten, Abprall-Licht): 1 = ja, 0 = nein"));
+static TAutoConsoleVariable<int32> CVarAntGrasStrahlen(TEXT("ant.gras.strahlen"), 0,
+	TEXT("Gras und Kraeuter in der Strahlen-Szene (Lampenschatten, Abprall-Licht): 1 = ja, 0 = nein (nah am Gras 28 % schneller)"));
 
 UAntDekoComponent::UAntDekoComponent()
 {
