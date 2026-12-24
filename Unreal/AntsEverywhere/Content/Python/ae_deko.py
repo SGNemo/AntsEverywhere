@@ -127,17 +127,16 @@ float2 bY = (BTS(Relief, q.xz).xy * 2.0 - 1.0) + 0.8 * (BTF(Relief, f.xz).xy * 2
 float2 bZ = (BTS(Relief, q.xy).xy * 2.0 - 1.0) + 0.8 * (BTF(Relief, f.xy).xy * 2.0 - 1.0);
 // Bild-rechts = erste Achse, Bild-oben = minus zweite Achse; Relief kippt die Normale der Form
 float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + float3(bZ.x, -bZ.y, 0.0) * w.z;
-// Erdkrümel und die Erde am Fuß der Steine: feinste Körnchen wie im Boden
+// Erdkrümel und die Erde am Fuß der Steine: feinste Körnchen wie im Boden, auf Stein schwächer
 float erde = Fein > 6.0 ? 1.0 : 1.0 - saturate(Sauber.r);
-if (erde < 0.05) kPixel = 1.0;
 //KOERNCHEN
-g = g * lerp(1.0, 0.6, erde * kNah) + 2.0 * erde * kHang;    // das Foto ist hier schon weich, die Körnchen führen
+g = g * lerp(1.0, 0.6, erde * kNah) + lerp(0.55, 2.0, erde) * kHang;    // das Foto ist hier schon weich, die Körnchen führen
 mask.r *= lerp(1.0, 0.5 + 0.5 * kSpalt, erde);
 NormalWS = normalize(n + 0.75 * (g - n * dot(g, n)));
 float3 col = Zufall < 0.5 ? lerp(Dunkel, Mittel, Zufall * 2.0) : lerp(Mittel, Hell, Zufall * 2.0 - 1.0);
 col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
 col = lerp(float3(0.070, 0.044, 0.027) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
-col *= lerp(1.0, kFarbe * kFarbe * 0.95, erde * kNah);
+col *= lerp(1.0, lerp(0.72 + 0.30 * kFarbe, kFarbe * kFarbe * 0.95, erde), kNah);   // Stein: feine Grübchen und Staub, sonst glatt wie Porzellan
 float nass = 1.0 - saturate(Sauber.g); // benetzter Rand der Schalen: dunkel und glänzend
 col *= lerp(1.0, 0.42, nass);
 Rough = lerp(clamp(mask.g, RauMin, 1.0), 0.16, nass);
@@ -279,10 +278,11 @@ float3 g = (grob.yzw * 0.5 + mittel.yzw * 0.5 + fein.yzw * 0.35) * Relief[s] * n
 NormalWS = normalize(n - 0.8 * (g - n * dot(g, n)));
 float hell = frac(UV.y + Zufall * 0.61);
 float3 c = lerp(A[s], B[s], saturate(hell + 0.9 * (grob.x - 0.5) * nah)) * (0.65 + 0.5 * hell);
-c *= lerp(1.0, 0.60 + 0.55 * mittel.x + 0.25 * fein.x, nah);
+c *= lerp(1.0, s == 3 ? 0.28 + 0.50 * grob.x + 0.65 * mittel.x + 0.35 * fein.x : 0.60 + 0.55 * mittel.x + 0.25 * fein.x, nah);
 c = lerp(c, float3(0.085, 0.054, 0.033), 0.6 * nah * smoothstep(0.58, 0.80, 0.6 * grob.x + 0.4 * mittel.x)); // anhaftende Erde
 Rough = saturate(R[s] + 0.25 * nah * (mittel.x - 0.4));
-return c;
+AO = saturate(Licht.r);                 // Teppich aus Krümeln: gebackenes Licht zwischen den Bröckchen, sonst 1
+return c * lerp(0.22, 1.0, AO);
 """
 
 GLAS_HLSL = r"""
@@ -451,10 +451,12 @@ def korn_material(h):
         ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
         ("Zufall", _random(h, m), ""),
         ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -500), ""),
-    ], [("NormalWS", 3), ("Rough", 1)])
+        ("Licht", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
+    ], [("NormalWS", 3), ("Rough", 1), ("AO", 1)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(h["const1"](m, 0.4, -400, 400), "", P.MP_SPECULAR)
     return h["finish"](m)
 

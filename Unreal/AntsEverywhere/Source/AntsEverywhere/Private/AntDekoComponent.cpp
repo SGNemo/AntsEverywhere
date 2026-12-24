@@ -5,6 +5,7 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
@@ -17,6 +18,9 @@ namespace
 }
 
 const TCHAR* const UAntDekoComponent::MeshFolder = TEXT("/Game/AntsEverywhere/Deko");
+
+static TAutoConsoleVariable<int32> CVarAntTeppich(TEXT("ant.teppich"), 1,
+	TEXT("Loser Kruemelboden aus echten Formen: 1 = an, 0 = aus (zum Messen der Bildrate)"));
 
 UAntDekoComponent::UAntDekoComponent()
 {
@@ -187,10 +191,13 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 {
 	if (!W.Soil.Grid.size.x) return;
 	if (!bPlaced) PlaceAll(W);
-	if (bShow != bVisibleNow)
+	const bool bCarpet = CVarAntTeppich.GetValueOnGameThread() != 0;
+	if (bShow != bVisibleNow || bCarpet != bCarpetNow)
 	{
 		bVisibleNow = bShow;
+		bCarpetNow = bCarpet;
 		for (UInstancedStaticMeshComponent* C : Parts) if (C) C->SetVisibility(bShow);
+		for (int32 i = Deko::TeppichA; i <= Deko::TeppichC && i < Parts.Num(); i++) if (Parts[i]) Parts[i]->SetVisibility(bShow && bCarpet);
 	}
 	if (bShow) FollowGround(W);
 }

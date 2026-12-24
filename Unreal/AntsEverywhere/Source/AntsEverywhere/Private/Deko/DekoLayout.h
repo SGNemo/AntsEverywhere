@@ -21,6 +21,7 @@ namespace Deko
 		KrumeA, KrumeB,
 		NadelA, NadelB, // trockene Fichtennadeln
 		KoernerA, KoernerB, KoernerC, KoernerD, // Flecken von 3 mm mit Sandkörnern und Würzelchen
+		TeppichA, TeppichB, TeppichC, // Flecken von 7 mm, dicht mit losen Krümeln bedeckt
 		MeshCount
 	};
 	extern const char* const MeshNames[MeshCount];
