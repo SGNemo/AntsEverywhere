@@ -224,6 +224,9 @@ void UAntCreaturesComponent::HideAll()
 	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);
 }
 
+static TAutoConsoleVariable<int32> CVarAntVektoren(TEXT("ant.vektoren"), 1,
+	TEXT("1 = Bewegung der Ameisen sicher an die Kantenglättung melden (keine durchsichtigen Läuferinnen), 0 = alter Weg zum Vergleich"));
+
 void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 {
 	UInstancedStaticMeshComponent* C = PartComponents[PartIndex];
@@ -276,14 +279,21 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	PrevScratch.SetNumUninitialized(Touch, EAllowShrinking::No);
 	if (!Memory) Memory = new FSlotMemories();
 	Memory->Slots[PartIndex].Match(L, Memory->Was);
+	// Unreal schreibt Bewegungsvektoren vermutlich nur für Komponenten, die sich selbst bewegt haben (PC-Runde 17: Läuferinnen
+	// lösten sich in Flecken auf, durch die man die Erde sah). Darum springt die Komponente jedes Bild 0,02 mm hin und her, und
+	// die Instanzen gleichen das genau aus: Die Lage am Schirm bleibt gleich. LastXf gilt immer zur Komponenten-Lage seines Bildes.
+	St.bNudge = CVarAntVektoren.GetValueOnGameThread() != 0 && !St.bNudge;
+	const FVector Nudge(0.0, 0.0, St.bNudge ? 0.002 : 0.0);
+	if (!C->GetRelativeLocation().Equals(Nudge, 0.0001)) C->SetRelativeLocation(Nudge);
 	for (int32 i = 0; i < Need; i++)
 	{
 		const AntVis::Inst& I = L[i];
 		Scratch[i] = AC_ToTransform(I);
+		Scratch[i].AddToTranslation(-Nudge);
 		// Vorgänger-Lage: wo dasselbe Ding (Schlüssel) im letzten Bild war, auch wenn es seinen Platz gewechselt hat;
 		// neu aufgetaucht: ruhend (kein falscher Schweif)
 		const int32 Was = Memory->Was[i];
-		PrevScratch[i] = Was >= 0 ? St.LastXf[Was] : Scratch[i];
+		PrevScratch[i] = Was >= 0 ? St.LastXf[Was] : Scratch[i]; // (neu: 0,02 mm Versatz, unsichtbar)
 		// Instanz-Daten nur schicken, wenn sie sich spürbar geändert haben
 		float* Last = &St.Custom[i * 4];
 		const float D[4] = { I.data.x, I.data.y, I.data.z, I.data.w };

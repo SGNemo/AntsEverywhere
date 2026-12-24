@@ -106,6 +106,15 @@ void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? MacroStrength : 0.f);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	Camera->PostProcessBlendWeight = 1.f;
+	// Bewegungsunschärfe: Unreals Vorgabe (halbe Belichtung bei 30 Bildern je Sekunde, bis 5 % der Bildbreite) zieht
+	// bildfüllende laufende Ameisen zu durchsichtigen Schlieren. Hier kurze Belichtung, höchstens 0,5 % (rund 10 Bildpunkte).
+	// Zum Vergleich im Spiel: r.MotionBlur.Amount 0.5 und r.MotionBlur.Max 5 (alt), -1 = diese Werte.
+	PP.bOverride_MotionBlurAmount = true;
+	PP.bOverride_MotionBlurMax = true;
+	PP.bOverride_MotionBlurTargetFPS = true;
+	PP.MotionBlurAmount = 0.2f;
+	PP.MotionBlurMax = 0.5f;
+	PP.MotionBlurTargetFPS = 60;
 	PP.bOverride_DepthOfFieldFocalDistance = L.bOn;
 	PP.bOverride_DepthOfFieldFstop = L.bOn;
 	PP.bOverride_DepthOfFieldSensorWidth = L.bOn;
