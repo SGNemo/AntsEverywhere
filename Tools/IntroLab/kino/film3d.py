@@ -578,7 +578,7 @@ def am_halm():
     v = np.frombuffer(b, np.float32, nv * 3, 8).reshape(-1, 15, 3).astype(float); c = v[:, :14].mean(1); t = nrm(np.gradient(c, axis=0))
     u = np.linspace(0, 1, len(c)); h_ = u * 1.13; y0 = c[0, 1]                   # etwas länger als im Spiel, damit sie nicht über der Blattspitze sitzt
     c = np.stack([4.6 + .5 * h_ + 1.7 * h_ ** 3, y0 + 8.6 * (h_ - .1 * h_ ** 2), 2.4 + .5 * h_ ** 2], 1); t = nrm(np.gradient(c, axis=0)); d0 = v - v[:, :14].mean(1)[:, None]; v = c[:, None] + d0
-    ra = (.285 - .075 * u) * np.sqrt(np.clip((1.004 - u) / .10, 0, 1))         # halbe Blattbreite in cm, zur Spitze hin schmal
+    ra = (.315 - .085 * u) * np.sqrt(np.clip((1.004 - u) / .10, 0, 1))         # halbe Blattbreite in cm, zur Spitze hin schmal
     V = np.array([k["tiere"]["1"][8:23] for k in K if "1" in k["tiere"] and k["tiere"]["1"][2] < .5]).reshape(-1, 5, 3)
     V = V[(V[:, 3, 1] < .5) & (V[:, 1, 1] > 2)] if EINST == 1 else V[:0]; V = V[np.argsort(V[:, 1, 1])]          # nur wenn sie am Halm sitzt, nach Höhe
     if not len(V):
@@ -608,7 +608,7 @@ def halm():
     pos = m.n("ShaderNodeNewGeometry").outputs["Position"]
     fl = m.noise(pos, 3.5, 5, .65)
     c = m.ramp(ri, [(.3, (.046, .070, .022)), (.5, (.088, .120, .040)), (.7, (.180, .205, .085))])
-    c = m.mix(m.math("MULTIPLY", m.math("SUBTRACT", fl, .58, clamp=True), 1.6, clamp=True), c, (.30, .22, .09))
+    c = m.mix(m.math("MULTIPLY", m.math("SUBTRACT", fl, .56, clamp=True), 2.6, clamp=True), c, (.30, .22, .09))
     m.l(c, m.b.inputs["Base Color"]); m.b.inputs["Roughness"].default_value = .42
     tl = m.n("ShaderNodeBsdfTranslucent"); m.l(m.mix(.6, c, (.17, .24, .040)), tl.inputs[0]); mx = m.n("ShaderNodeMixShader"); mx.inputs[0].default_value = .38
     m.l(m.b.outputs[0], mx.inputs[1]); m.l(tl.outputs[0], mx.inputs[2]); m.l(mx.outputs[0], m.out.inputs[0])
@@ -695,21 +695,22 @@ def am_blatt(V, J, luft, G):
     i0 = np.argmax(w[:, 0] > .9); rang = np.argsort([-float(((J[i0, k * 3] - T[i0]) * f[i0]).sum()) for k in range(6)])
     for r_, k in enumerate(rang):
         p = r_ // 2; h, fu = J[:, k * 3], J[:, k * 3 + 2]; sd = np.sign(np.median(((h - T) * sv).sum(1)))
-        s = dot(fu - T, f) + (.13, .02, -.11)[p] * G; y = (T + f * s)[:, 1]
+        s = dot(fu - T, f) + (.17, -.05, -.17)[p] * G; y = (T + f * s)[:, 1]
         m_, ha, q_, a_ = an(y, c), an(y, ra[:, None]), an(y, qu), an(y, au); sq = np.sign(dot(q_, sv)) * sd
         y0 = fu[:, 1]; hub = np.clip(np.linalg.norm(fu - an(y0, c), axis=1, keepdims=True) - an(y0, rs[:, None]) - .006, 0, .12)
         neu = m_ + q_ * sq * np.minimum(ha * .86, (.115, .150, .135)[p] * G) + a_ * (.040 + ha * .11 + hub + .003 * G)
-        kn = (h + neu) * .5 + up * (.048, .056, .050)[p] * G + sv * sd * (.012, .016, .014)[p] * G + f * (.012, 0, -.014)[p] * G
+        kn = (h + neu) * .5 + up * (.034, .036, .036)[p] * G + sv * sd * (.022, .034, .024)[p] * G + f * (.012, 0, -.014)[p] * G
         J[:, k * 3 + 2] = fu * (1 - w) + neu * w; J[:, k * 3 + 1] = J[:, k * 3 + 1] * (1 - w) + kn * w
     for k in (18, 21):
         b_, e_, sp = J[:, k], J[:, k + 1], J[:, k + 2]; sd = np.sign(np.median(((e_ - V[:, 0]) * sv).sum(1)))
         ta = nrm(sp - e_); ta = ta - ta.mean(0)                                     # vom Tasten bleibt die Bewegung, nicht die eingerollte Haltung
-        zi = e_ + nrm(f * .80 + sv * sd * .42 - up * .30 + ta * .45) * .150 * G
+        ls = np.linalg.norm(e_ - b_, axis=1, keepdims=True); en = b_ + nrm(f * .55 + sv * sd * .78 + up * .30 + ta * .12) * ls; J[:, k + 1] = e_ * (1 - w) + en * w      # Schaft schräg zur Seite, Geißel im Knick nach vorn
+        zi = en + nrm(f * .97 + sv * sd * .02 - up * .30 + ta * .45) * .150 * G
         J[:, k + 2] = sp * (1 - w) + zi * w
 
 
 def tiere(koll):
-    tier.SCHLEIER = {1: -.006, 2: .035}.get(EINST, 0.0)
+    tier.SCHLEIER = {1: 0.0, 2: .09}.get(EINST, 0.0)
     tier.RAND = (.70, (.078, .050, .030))
     Z = tier.Zoo(koll)
     DE = Decke()
@@ -814,13 +815,15 @@ def licht():
     nt.links.new(env.outputs[0], lim.inputs[6])
     warm = nt.nodes.new("ShaderNodeMix"); warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"
     warm.inputs[0].default_value = 1; warm.inputs[7].default_value = (1.06, 1.0, .90, 1)
-    if EINST == 4:                                   # der Himmel spiegelt sich sonst als kräftig blauer Fleck im Glas
-        hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .25; nt.links.new(lim.outputs[2], hs.inputs["Color"]); lim = hs
-    nt.links.new(lim.outputs[2 if EINST != 4 else 0], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
+    # der Himmel spiegelt sich sonst als kräftig blauer Fleck im Glas und färbt den schwarzen Panzer stahlblau; im Bild selbst bleibt er blau
+    hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .25 if EINST == 4 else .40; nt.links.new(lim.outputs[2], hs.inputs["Color"])
+    if EINST != 4:
+        lp = nt.nodes.new("ShaderNodeLightPath"); om = nt.nodes.new("ShaderNodeMath"); om.operation = "SUBTRACT"; om.inputs[0].default_value = 1; nt.links.new(lp.outputs["Is Camera Ray"], om.inputs[1]); nt.links.new(om.outputs[0], hs.inputs["Fac"])
+    nt.links.new(hs.outputs[0], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
     s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54)
     o = bpy.data.objects.new("sonne", s)
     so = np.array(S["sun"], float); so /= np.linalg.norm(so)          # tief stehende Abendsonne: Streiflicht über den Boden, Lichtsaum um die Tiere
-    ho = math.radians({0: 27, 1: 24, 2: 24, 3: 30, 4: 36}[EINST]); q_ = math.hypot(so[0], so[2])
+    ho = math.radians({0: 27, 1: 24, 2: 24, 3: 34, 4: 36}[EINST]); q_ = math.hypot(so[0], so[2])
     so = np.array([so[0] / q_ * math.cos(ho), -math.sin(ho), so[2] / q_ * math.cos(ho)])
     o.rotation_euler = Bv(so).to_track_quat("-Z", "Y").to_euler(); sc.collection.objects.link(o)
 
@@ -850,12 +853,12 @@ def kamera():
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
     cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
-    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 4.0, 2: 8.0, 3: 2.0, 4: 2.0}[EINST]
+    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 2.6, 2: 6.0, 3: 2.0, 4: 2.0}[EINST]
     li = bpy.data.lights.new("aufheller", "AREA"); li.shape, li.size = "DISK", 5.0
     lo = bpy.data.objects.new("aufheller", li); lo.parent = co; lo.location = (-3.2, 2.6, 1.0)
     f0 = float(FOK.mean()); lo.rotation_euler = (Vector((0, 0, -f0)) - lo.location).to_track_quat("-Z", "Y").to_euler()
     li.energy = .55 * fill * math.pi * (f0 ** 2 + 18); li.color = (1, .95, .88)
-    li.specular_factor = .12; lo.visible_camera = False; sc.collection.objects.link(lo)
+    li.specular_factor = 0; lo.visible_camera = False; sc.collection.objects.link(lo)
     # Kantenlicht von hinten: zeichnet Umriss, Haare und Flügelränder nach
     ka = bpy.data.lights.new("kante", "AREA"); ka.shape, ka.size, ka.size_y = "RECTANGLE", 3.2, 1.2
     ko = bpy.data.objects.new("kante", ka); ko.parent = co; ko.location = (2.6, 3.0, -f0 - 3.2)

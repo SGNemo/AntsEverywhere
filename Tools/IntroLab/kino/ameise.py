@@ -378,7 +378,7 @@ def hinterleib(art, dehnung=0.0):
     nr, ns = 520, 220
     t = np.linspace(0, 1, nr)
     t = .5 - .5 * np.cos(np.pi * t)
-    form = np.sin(np.pi * t ** .85) ** .62                          # glattes Ei: Stützpunkte ergaben im Gegenlicht einen eckigen Umriss
+    form = np.sin(np.pi * t ** .85) ** (.55 if art == "k" else .62)                          # glattes Ei: Stützpunkte ergaben im Gegenlicht einen eckigen Umriss
     kanten = [.335, .555, .735, .870]
     a = np.linspace(0, 2 * np.pi, ns, endpoint=False)
     A, T = np.meshgrid(a, t)
@@ -572,6 +572,10 @@ def fluegel_bild(k):
         st = D["stigma"]; tk, _ = splprep(np.vstack([st, st[:1]]).T, s=0, per=True); q = np.array(splev(np.linspace(0, 1, 120), tk)).T
         m = np.zeros((Hh, W), np.float32); cv2.fillPoly(m, [np.round(px(q) * 16).astype(np.int32)], .92, cv2.LINE_AA, 4)
         a = np.maximum(a, m); d = np.maximum(d, m * .62)
+    # Saum: die Haut endet in einer feinen verdickten Kante, erst dadurch liest man den Umriss
+    st = np.vstack([D["V" if k == 0 else "H"]] * 2)[:len(D["V" if k == 0 else "H"]) + 1]; tk, _ = splprep(st.T, s=0, per=True); q = np.array(splev(np.linspace(0, 1, 900), tk)).T
+    m = np.zeros((Hh, W), np.float32); cv2.polylines(m, [np.round(px(q) * 16).astype(np.int32)], True, .55, 11, cv2.LINE_AA, 4)
+    a = np.maximum(a, m); d = np.maximum(d, m * .35)
     # zum Gelenk hin wird der ganze Flügel derb und braun
     wz = np.clip(1 - np.arange(W) / ss / .07, 0, 1)[None]
     a = np.maximum(a, wz * .55); d = np.maximum(d, wz * .5)
