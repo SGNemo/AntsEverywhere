@@ -715,7 +715,9 @@ namespace
         // Messung geändert (22.12. abends): mehrere Unterseeds je Nestgröße zusammengezählt (Funde und Gänge summiert), weil
         // das Ergebnis stark am einzelnen Nest hängt. Vorher ein Lauf je Nest, z. B. Seeds 1–3 teils bestanden.
         double h = o.quick ? 1.0 : 2.0;
-        int reps = o.quick ? 2 : o.full ? 6 : 3;
+        // 24.12.: --quick 4 statt 2 Nester. Mit 2 schwankte das Verhältnis je Seed zwischen 1,1 und 11 (30 Tiere finden nur 25–40 Tropfen je Nest),
+        // auf main fiel ebenfalls jeder dritte Seed durch. Die Grenzen sind unverändert.
+        int reps = o.quick ? 4 : o.full ? 6 : 3;
         auto res = Repeat(o, reps, [&](const Opt& q) {
             RecruitResult a = RecruitRun(q, 30, true, h), b = RecruitRun(q, 150, true, h), c = RecruitRun(q, 150, false, h);
             return std::vector<double>{(double)a.byTrail, (double)a.found, (double)b.byTrail, (double)b.found, (double)b.trips, (double)c.trips};
