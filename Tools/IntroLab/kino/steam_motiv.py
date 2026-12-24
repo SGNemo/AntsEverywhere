@@ -200,6 +200,24 @@ def moos_nah():
             o.matrix_world = Matrix.Translation((x, y, float(hoch(x, y)) - .02)) @ Matrix.Rotation(r.random() * 6.28, 4, "Z") @ Matrix.Rotation(r.normal(0, .25), 4, "X") @ Matrix.Scale(r.uniform(.18, .40) * (g_[0] if g_ else 1) / gr, 4)
 
 
+def laub(l, dichte):
+    """Himmel durch Blätter statt Studiolampe: in den Spiegelungen fleckig, mit weichem Rand"""
+    l.use_nodes = True; nt = l.node_tree; em = next(x for x in nt.nodes if x.type == "EMISSION")
+    def neu(art, **k):
+        x = nt.nodes.new(art)
+        for a, b in k.items():
+            setattr(x, a, b)
+        return x
+    ge = neu("ShaderNodeNewGeometry"); no = neu("ShaderNodeTexNoise"); no.inputs["Scale"].default_value, no.inputs["Detail"].default_value, no.inputs["Roughness"].default_value = dichte, 4, .62
+    nt.links.new(ge.outputs["Parametric"], no.inputs["Vector"])
+    fl = neu("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP"); fl.inputs[1].default_value, fl.inputs[2].default_value, fl.inputs[3].default_value, fl.inputs[4].default_value = .40, .62, .12, 2.1
+    nt.links.new(no.outputs[0], fl.inputs[0])
+    vm = neu("ShaderNodeVectorMath", operation="DISTANCE"); vm.inputs[1].default_value = (.5, .5, 0); nt.links.new(ge.outputs["Parametric"], vm.inputs[0])
+    ra = neu("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP"); ra.inputs[1].default_value, ra.inputs[2].default_value, ra.inputs[3].default_value, ra.inputs[4].default_value = .22, .52, 1.25, 0
+    nt.links.new(vm.outputs["Value"], ra.inputs[0])
+    mu = neu("ShaderNodeMath", operation="MULTIPLY"); nt.links.new(fl.outputs[0], mu.inputs[0]); nt.links.new(ra.outputs[0], mu.inputs[1]); nt.links.new(mu.outputs[0], em.inputs["Strength"])
+
+
 def licht():
     w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
     nt = w.node_tree; bg = next(n for n in nt.nodes if n.type == "BACKGROUND")
@@ -212,9 +230,11 @@ def licht():
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
     for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), 6500, .90, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-1.7, -5, 1.15), float(os.environ.get("AE_STREIFEN", "58")), (1.6, .60), (1, .88, .74), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
+                                           ("fenster", (3.2, -5.5, 6.5), 430, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-1.7, -5, 1.15), float(os.environ.get("AE_STREIFEN", "80")), (1.6, .60), (1, .88, .74), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
+            if n in ("fenster", "streifen"):
+                laub(l, 2.6 if n == "fenster" else 2.0)
         else:                                                 # enger Lichtkegel: der Hintergrund bleibt dunkel, dort steht der Schriftzug
             l = bpy.data.lights.new(n, "SPOT"); l.energy, l.shadow_soft_size, l.color = kraft, gr, farbe; l.spot_size, l.spot_blend = math.radians(19), 1
         o = bpy.data.objects.new(n, l); o.location = ort; o.rotation_euler = (Vector((0, 0, .6)) - o.location).to_track_quat("-Z", "Y").to_euler()
@@ -343,7 +363,7 @@ co.location = ort; ri = Vector(ziel) - co.location; co.rotation_euler = ri.to_tr
 cam.sensor_fit, cam.angle, cam.clip_start = "HORIZONTAL", math.radians(grad), .02
 cam.dof.use_dof = True; cam.dof.focus_distance = (Vector(KOPF) - co.location).dot(ri.normalized())
 # Schärfentiefe wie beim Makro: Öffnung in cm fest, unabhängig vom Bildausschnitt
-oeff = float(os.environ.get("AE_OEFFNUNG", ".013"))
+oeff = float(os.environ.get("AE_OEFFNUNG", ".016"))
 cam.dof.aperture_fstop = (cam.lens / 1000) / (oeff)
 cam.dof.aperture_blades = 9
 
@@ -355,15 +375,34 @@ c.caustics_reflective = c.caustics_refractive = False
 sc.render.resolution_x, sc.render.resolution_y = BR, HO
 f = sc.render.image_settings; f.file_format, f.color_depth, f.color_mode, f.exr_codec = "OPEN_EXR", "16", "RGB", "DWAA"
 sc.render.filepath = ZIEL
-bpy.ops.render.render(write_still=True)
+NUR_HINTER = "AE_NUR_HINTERGRUND" in os.environ      # Hauptbild liegt schon da, nur den weichen Hintergrund neu rechnen
+if not NUR_HINTER:
+    bpy.ops.render.render(write_still=True)
 # zweites Bild: nur die Hauptameise, durchsichtig, damit der Schriftzug hinter ihr stehen kann
 for o in sc.collection.objects:
     if o.type in ("MESH", "CURVES") and o not in HELD:
         o.hide_render = True
 sc.render.film_transparent = True; c.samples, c.use_denoising, c.max_bounces = 24, False, 0
 f.file_format, f.color_depth, f.color_mode = "PNG", "8", "RGBA"; sc.render.filepath = ZIEL[:-4] + "_held.png"
-bpy.ops.render.render(write_still=True)
+if not NUR_HINTER:
+    bpy.ops.render.render(write_still=True)
+# Ameise und Erde mit kleiner Blende scharf, der Wald dahinter weich wie bei großer Blende: Hintergrund allein mit beiden Blenden rechnen, Unterschied hinter den Vordergrund legen
 import cv2
-
 import entwickeln
-cv2.imwrite(ZIEL[:-4] + ".jpg", entwickeln.bild(entwickeln.lesen(ZIEL), 1, .90, .35, .5)[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 97])
+
+
+def weg(vorn):
+    for o in sc.collection.objects:
+        if o.type in ("MESH", "CURVES", "EMPTY"):
+            o.hide_render = (o.name.split(".")[0] == "gruen") == vorn
+
+
+T = ZIEL[:-4]
+c.adaptive_threshold = .03; weg(True); c.samples = 48; sc.render.filepath = T + "_vorn.png"; bpy.ops.render.render(write_still=True)
+weg(False); sc.render.film_transparent = False; c.samples, c.use_denoising, c.max_bounces = 40, True, 4
+f.file_format, f.color_depth, f.color_mode, f.exr_codec = "OPEN_EXR", "16", "RGB", "DWAA"
+for n, b in (("_eng", oeff), ("_weit", float(os.environ.get("AE_OEFFNUNG_HINTEN", ".034")))):
+    cam.dof.aperture_fstop = (cam.lens / 1000) / b; sc.render.filepath = T + n + ".exr"; bpy.ops.render.render(write_still=True)
+al = cv2.imread(T + "_vorn.png", cv2.IMREAD_UNCHANGED)[..., 3:].astype(np.float32) / 255
+L = np.maximum(entwickeln.lesen(ZIEL) + (1 - al) * (entwickeln.lesen(T + "_weit.exr") - entwickeln.lesen(T + "_eng.exr")), 0)
+cv2.imwrite(ZIEL[:-4] + ".jpg", entwickeln.bild(L, 1, .90, .35, .5)[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 97])
