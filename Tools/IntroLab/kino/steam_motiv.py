@@ -62,7 +62,7 @@ def im_blick(p, r, weit=1.15):
 # Boden- und Körnerbau stammt aus dem Film; film3d.py läuft beim Einlesen los, darum nur die Funktionen übernehmen
 NIMM = {"gitter_mesh", "tex", "erde", "streuen", "korn_form", "korn_mat", "Decke", "sand", "fasern"}
 _q = ast.parse(open(os.path.join(HIER, "film3d.py"), encoding="utf-8").read())
-_q = ast.parse(ast.unparse(_q).replace("6 if g1 > 0.1 else 5", "6"))          # auch die kleinen Krumen fein auflösen, sie liegen hier dicht vor der Kamera
+_q = ast.parse(ast.unparse(_q).replace("6 if g1 > 0.1 else 5", "6").replace("0.0011 *", "0.0005 *").replace("0.05 * np.sin(j", "0.016 * np.sin(j"))          # auch die kleinen Krumen fein auflösen, sie liegen hier dicht vor der Kamera
 exec(compile(ast.Module([k for k in _q.body if isinstance(k, (ast.FunctionDef, ast.ClassDef)) and k.name in NIMM], []), "film3d.py", "exec"))
 _korn_film = korn_form
 
@@ -78,7 +78,7 @@ def korn_form(saat, eckig, lang, mat, fein=4):
     for k, a_, br in ((7, -.05, 7), (26, -.030, 45), (60, .012, 60), (240, -.012, 260), (900, .005, 1100)):
         m_ = nrm(r.normal(size=(k, 3))); rad = rad + a_ * (np.exp(-((e[:, None] - m_[None]) ** 2).sum(-1) * br) * r.uniform(.3, 1, k)).sum(1)
     me.vertices.foreach_set("co", (e * rad[:, None] * [lang * .44, .44, .37]).astype(np.float32).ravel()); me.update()
-    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool)); me.materials.append(mat)
+    me.polygons.foreach_set("use_smooth", np.full(len(me.polygons), fein > 3)); me.materials.append(mat)      # feinster Sand: harte Kanten glitzern
     return o
 
 
@@ -127,6 +127,8 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
         if korn and k == 2:                                   # sonst steht dieses Bein genau hinter dem Korn und sieht aus wie dessen Stiel
             q[0] += .060 * G; q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
+        if G == 1 and np.hypot(*(q[:2] - o[:2])) < .5 and np.hypot(*o[:2]) < .1:      # Hauptdarstellerin steht mit den Krallen auf Kuppen, nicht dahinter
+            q = obenauf(q[0], q[1], .035) + [0, 0, .012]
         fu.append(q)
     fu = np.array(fu)
     vorn, hint = fu[[0, 3]].mean(0), fu[[2, 5]].mean(0)
@@ -149,7 +151,7 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
     for sd in (-1, 1):                                        # Schaft seitlich nach oben; die Geißel knickt am Ellbogen nach vorn unten, eine tastet höher
         w = fuehler * sd + r.normal(0, .05); hoeh = .62 + .38 * sd
         an = H + (ks * sd * .0165 + ka * .0245 + kf * .0165) * G
-        kn = an + nrm(ks * sd * (.80 + .10 * w) + ka * (.52 + .10 * hoeh) - kf * (.30 - .22 * hoeh)) * .100 * G
+        kn = an + nrm(ks * sd * (.80 + .10 * w) + ka * (.46 + .10 * hoeh) + kf * (.10 + .12 * hoeh)) * .100 * G
         sp = kn + (nrm(-ks * .86 + ka * .56 + kf * .13) if sd < 0 else nrm(ks * .93 + ka * .16 + kf * .30)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
         gel += [an, kn, sp]
     e = lambda v: np.array([v], float)
@@ -209,7 +211,7 @@ def licht():
     nt.links.new(env.outputs[0], warm.inputs[6]); warm.inputs[7].default_value = (1.0, .84, .60, 1); nt.links.new(warm.outputs[2], bg.inputs[0])
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
-    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 92000, .38, (1, .70, .40), None), ("saum", (8, 6, 4.5), 40000, .32, (1, .80, .55), None),
+    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, .38, (1, .70, .40), None), ("saum", (8, 6, 4.5), 15000, .32, (1, .80, .55), None),
                                            ("fenster", (3.2, -5.5, 6.5), 330, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-5, -4.5, 3.5), 45, (3, 3), (1, .86, .70), None), ("oben", (0, 1.5, 7), 170, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
@@ -240,6 +242,7 @@ KAMERA = {"auge": ((.22, -1.35, .80), (.075, -.10, .715), 8),
           "sehrbreit": ((.30, -1.35, .76), (.130, -.05, .705), 36),
           "quer": ((.30, -1.35, .76), (.165, -.05, .705), 27),
           "hoch": ((.30, -1.35, .76), (.030, -.05, .735), 16.5)}
+KAMERA = {k: ((a[0], a[1], a[2] + .024), (b[0], b[1], b[2] + .024), w) for k, (a, b, w) in KAMERA.items()}       # die Ameise steht auf Erdklumpen
 
 licht()
 E = erde()
@@ -266,10 +269,22 @@ def lagebild(cam):
     return P
 
 
+OBEN = None
+
+
+def obenauf(x, y, gipfel=0.0):
+    """Oberkante mit allem, was liegt; gipfel > 0 sucht im Umkreis die höchste Stelle und gibt (x, y, z)"""
+    k = OBEN.shape[0] / 2.4; i, j = ((.25 + 1.2 - np.asarray(y)) * k).astype(int), ((np.asarray(x) - .03 + 1.2) * k).astype(int)
+    if gipfel:
+        w = int(gipfel * k); A_ = OBEN[i - w:i + w, j - w:j + w]; a, b = np.unravel_index(A_[..., 2].argmax(), A_.shape[:2]); return A_[a, b].astype(float)
+    ok = (i >= 0) & (j >= 0) & (i < OBEN.shape[0]) & (j < OBEN.shape[0]); return np.where(ok, OBEN[np.clip(i, 0, OBEN.shape[0] - 1), np.clip(j, 0, OBEN.shape[0] - 1), 2], _hoch(x, y))
+
+
 def hoehenbild(weite=2.4, px=2400, mitte=(.03, .25)):
     """von oben"""
     c = bpy.data.cameras.new("oben"); o = bpy.data.objects.new("oben", c); sc.collection.objects.link(o); c.type, c.ortho_scale, c.clip_end = "ORTHO", weite, 20; o.location = (*mitte, 6)
     sc.render.resolution_x = sc.render.resolution_y = px; P = lagebild(o); bpy.data.objects.remove(o)
+    y = P[:, px // 2, 1]; P = P if y[0] > y[-1] else P[::-1]                     # erste Zeile = hinten
     return P
 
 
@@ -281,14 +296,15 @@ def blickbild(px=2600):
     return P
 
 
-def bestaeuben(oben=60000, blick=230000):
+def bestaeuben(oben=60000, blick=330000):
     """feiner Sand auf Krumen und Klumpen: verbackene Erde besteht außen aus lauter winzigen, zum Teil glitzernden Körnchen"""
-    r = np.random.default_rng(77); P = hoehenbild(); z = P[..., 2]; stei = np.hypot(np.gradient(z, axis=0), np.gradient(z, axis=1)) / (2.4 / 2400)
+    global OBEN
+    r = np.random.default_rng(77); P = OBEN = hoehenbild(); z = P[..., 2]; stei = np.hypot(np.gradient(z, axis=0), np.gradient(z, axis=1)) / (2.4 / 2400)
     p = P[(stei < 1.6) & (P[..., 1] > -.8)]; p = p[im_blick(p.astype(float), .02 + 0 * p[:, 0])]; p = p[r.choice(len(p), min(oben, len(p)), replace=False)].astype(float)
     Q = blickbild().astype(float); fl = np.linalg.norm(np.cross(np.gradient(Q, axis=0), np.gradient(Q, axis=1)), axis=-1).ravel(); q = Q.reshape(-1, 3)
     ab = np.linalg.norm(q - KAMERA[WAHL][0], axis=1); ok = (np.abs(q).sum(1) > 0) & (ab < 3.2) & (q[:, 1] < 2.0) & (fl < 4e-5); q, fl = q[ok], np.minimum(fl[ok], 8e-6)
     q = q[r.choice(len(q), min(blick, len(q)), replace=False, p=fl / fl.sum())]; p = np.concatenate([p, q]); p += r.normal(0, .0006, p.shape)
-    g_ = .0024 * (.0115 / .0024) ** (r.random(len(p)) ** 1.9); wahl = r.choice(9, len(p), p=[.17] * 3 + [.09] * 3 + [.22 / 3] * 3)
+    g_ = .0020 * (.024 / .0020) ** (r.random(len(p)) ** 2.7); wahl = r.choice(9, len(p), p=[.16] * 3 + [.08] * 3 + [.28 / 3] * 3)
     for i in range(9):
         name, kw = (("quarz", {}), ("ocker", SAND[1][1]), ("dunkel", SAND[2][1]))[i // 3]; j = wahl == i
         if j.any():
@@ -297,7 +313,7 @@ def bestaeuben(oben=60000, blick=230000):
 
 
 bpy.context.view_layer.update(); bestaeuben()
-fasern((0, .9), 4, 110, 6); fasern((0, -.1), .75, 26, 8); streu()          # erst danach: auf Wurzeln und Nadeln bleibt kein Steinchen liegen
+_hoch = hoch; hoch = obenauf; fasern((0, .9), 4, 110, 6); fasern((0, -.1), .75, 18, 8); streu(); hoch = _hoch          # erst danach: auf Wurzeln und Nadeln bleibt kein Steinchen liegen
 print("Körner", n, "Höhe", hoch(0, 0), hoch(.3, -.7), flush=True)
 gruen()
 DE = Decke(); Z = tier.Zoo(sc.collection)
