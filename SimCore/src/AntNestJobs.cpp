@@ -714,7 +714,8 @@ namespace AntSim
             {
                 float4 ch = chambers[k];
                 if (ch.w <= 0.0f || grid.Zone(ch.x) != grid.Zone((float)q.x)) continue;
-                gap = math::min(gap, math::abs((float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y - depth));
+                if (p.chamberReach <= 0.0f || math::length(float2((float)q.x - ch.x, (float)q.z - ch.z)) < p.chamberReach)
+                    gap = math::min(gap, math::abs((float)initialHeight[grid.Column(int3(ch.xyz()))] - ch.y - depth));
                 float3 dd = (float3)q - ch.xyz();
                 dd.y *= 2.0f;
                 far = math::length(dd) >= p.chamberSpacing;
