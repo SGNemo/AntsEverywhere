@@ -660,7 +660,7 @@ def reagenzglas():
     c = m.ramp(lw.outputs["Facing"], [(0, (.93, .95, .94)), (.7, (.75, .79, .77)), (1, (.25, .28, .27))]); m.l(c, tp.inputs[0])
     m.l(m.math("MAXIMUM", lp.outputs["Is Shadow Ray"], lp.outputs["Is Diffuse Ray"]), mx.inputs[0]); # Brechung und Spiegelung getrennt: unten spiegelt das Glas bei flachem Blick sonst Gras und Himmel wie eine trübe Pfütze
     so_ = m.n("ShaderNodeSeparateXYZ"); m.l(m.n("ShaderNodeTexCoord").outputs["Object"], so_.inputs[0]); rf, gl_, fr, gm_ = m.n("ShaderNodeBsdfRefraction"), m.n("ShaderNodeBsdfAnisotropic"), m.n("ShaderNodeFresnel"), m.n("ShaderNodeMixShader")
-    rf.inputs["IOR"].default_value = float(os.environ.get("GLASIOR", 1.2)); m.l(m.math("ADD", 1.015, m.math("MULTIPLY", m.math("MULTIPLY", m.math("ADD", so_.outputs[2], .45), 3, clamp=True), .185)), rf.inputs["IOR"]); rf.inputs["Roughness"].default_value = gl_.inputs["Roughness"].default_value = 0; rf.inputs["Color"].default_value = (.985, .995, .99, 1); fr.inputs["IOR"].default_value = 1.45
+    rf.inputs["IOR"].default_value = float(os.environ.get("GLASIOR", 1.2)); m.l(m.math("ADD", 1.0006, m.math("MULTIPLY", m.math("MULTIPLY", m.math("ADD", so_.outputs[2], .45), 3, clamp=True), .199)), rf.inputs["IOR"]); rf.inputs["Roughness"].default_value = gl_.inputs["Roughness"].default_value = 0; rf.inputs["Color"].default_value = (.985, .995, .99, 1); fr.inputs["IOR"].default_value = 1.45
     aus_ = m.math("SUBTRACT", 1, m.n("ShaderNodeNewGeometry").outputs["Backfacing"])          # von innen keine Spiegelung, der Strahl bliebe sonst im Glas gefangen (schwarze Balken)
     m.l(m.math("MULTIPLY", m.math("MULTIPLY", fr.outputs[0], aus_), m.math("ADD", float(os.environ.get("BODENGLANZ", .12)), m.math("MULTIPLY", m.math("ADD", so_.outputs[2], .25), 2.2, clamp=True), clamp=True)), gm_.inputs[0]); m.l(rf.outputs[0], gm_.inputs[1]); m.l(gl_.outputs[0], gm_.inputs[2])
     # Totalreflexion im Glas gäbe schwarze Kanten: dort geht der Strahl gerade durch
@@ -685,15 +685,15 @@ def reagenzglas():
     dreh_mesh("glas", aussen + rand + innen, 160, m.m).matrix_world = base
     w = Mat("wasser"); w.b.inputs["Transmission Weight"].default_value = 1; w.b.inputs["Roughness"].default_value = 0; w.b.inputs["IOR"].default_value = 1.33; w.b.inputs["Base Color"].default_value = (.96, .985, .99, 1)
     lp = w.n("ShaderNodeLightPath"); tp = w.n("ShaderNodeBsdfTransparent"); mx = w.n("ShaderNodeMixShader"); w.l(lp.outputs["Is Shadow Ray"], mx.inputs[0]); w.l(w.b.outputs[0], mx.inputs[1]); w.l(tp.outputs[0], mx.inputs[2]); w.l(mx.outputs[0], w.out.inputs[0])
-    dreh_mesh("wasser", [(.10 + x, r) for x, r in ku(Ri - .006, 0, 1)] + [(x, Ri - .006) for x in np.linspace(1, 4.7, 12)] + [(4.66, .5), (4.62, .001)], 96, w.m).matrix_world = base
+    dreh_mesh("wasser", [(.10 + x, r) for x, r in ku(Ri - .006, 0, 1)] + [(x, Ri - .006) for x in np.linspace(1, 3.0, 12)] + [(2.96, .5), (2.92, .001)], 96, w.m).matrix_world = base
     # Watte: Kern + viele Fasern
     r = np.random.default_rng(3)
     wm = Mat("watte"); wm.b.inputs["Base Color"].default_value = (.90, .90, .885, 1); wm.b.inputs["Roughness"].default_value = 1; wm.b.inputs["Specular IOR Level"].default_value = 0
     tl_, mx_ = wm.n("ShaderNodeBsdfTranslucent"), wm.n("ShaderNodeMixShader"); tl_.inputs[0].default_value = (.92, .92, .91, 1); mx_.inputs[0].default_value = .5      # Licht geht durch die Fasern; Subsurface streut im Standard rot
     wm.l(wm.b.outputs[0], mx_.inputs[1]); wm.l(tl_.outputs[0], mx_.inputs[2]); wm.l(mx_.outputs[0], wm.out.inputs[0])
-    dreh_mesh("wattekern", [(4.7, .001), (4.74, .5), (4.88, .55), (5.1, .58), (5.4, .57), (5.60, .54), (5.70, .42), (5.72, .001)], 60, wm.m).matrix_world = base
-    n = 95000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.62 + .24 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
-    k_ = r.random(n) < .58; x[k_] = r.uniform(4.78, 5.75, k_.sum()); rr[k_] = r.uniform(.56, .755, k_.sum())          # auch der Mantel des Pfropfens ist faserig
+    dreh_mesh("wattekern", [(3.0, .001), (3.04, .5), (3.18, .55), (5.1, .58), (5.4, .57), (5.60, .54), (5.70, .42), (5.72, .001)], 60, wm.m).matrix_world = base
+    n = 190000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.62 + .24 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
+    k_ = r.random(n) < .79; x[k_] = r.uniform(3.05, 5.75, k_.sum()); rr[k_] = r.uniform(.56, .755, k_.sum())          # auch der Mantel des Pfropfens ist faserig
     x = x + .05 * np.sin(a * 3 + 1.1 + 5 * rr) * rr + .035 * np.sin(a * 7 + 9 * rr) * rr - .05 * r.random(n) ** 3          # ungleich gestopft
     p = np.stack([x, rr * np.cos(a), rr * np.sin(a)], 1); d = nrm(r.normal(size=(n, 3)) * [.45, 1, 1]); Q = np.empty((n, 8, 3), np.float32)
     for j in range(8):
@@ -962,7 +962,7 @@ def kamera():
         ka.shape, ka.size, ka.size_y = "ELLIPSE", 4.4, 1.7
     ko = bpy.data.objects.new("kante", ka); ko.parent = co; ko.location = (2.6, 3.0, -f0 - 3.2)
     ko.rotation_euler = (Vector((0, 0, -f0)) - ko.location).to_track_quat("-Z", "Y").to_euler()
-    ka.energy, ka.color = {0: 900, 1: 850, 2: 1100, 3: 900, 4: 500}[EINST], (1.0, .84, .62)
+    ka.energy, ka.color = {0: 900, 1: 850, 2: 1100, 3: 900, 4: 950}[EINST], (1.0, .84, .62)
     ko.visible_camera = False; sc.collection.objects.link(ko)
 
 
