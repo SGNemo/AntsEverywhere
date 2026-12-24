@@ -99,7 +99,7 @@ class Mat:
         return x
 
 
-def tri(m, name, tile, off=(0, 0, 0)):
+def tri(m, name, tile, off=(0, 0, 0), maske=True):
     """Kachelbares Foto dreiseitig projiziert, wie STEIN_HLSL in ae_deko.py. Gibt (Farbe relativ, Maske, Normale)."""
     geo = m.n("ShaderNodeNewGeometry").outputs["Position"]
     v = m.n("ShaderNodeVectorMath", operation="MULTIPLY_ADD")
@@ -107,7 +107,7 @@ def tri(m, name, tile, off=(0, 0, 0)):
     v.inputs[1].default_value = (1 / tile,) * 3
     v.inputs[2].default_value = off
     p = os.path.join(ROH, "Deko", name + "_")
-    return (m.tex(p + "farbe.jpg", False, v.outputs[0], True).outputs[0], m.tex(p + "maske.jpg", True, v.outputs[0], True).outputs[0])
+    return (m.tex(p + "farbe.jpg", False, v.outputs[0], True).outputs[0], m.tex(p + "maske.jpg", True, v.outputs[0], True).outputs[0] if maske else None)
 
 
 def stein_mat(key, fest=False):
@@ -118,7 +118,7 @@ def stein_mat(key, fest=False):
         ramp.inputs[0].default_value = 0.5
     else:
         m.link(tint, ramp.inputs[0])
-    cs = {"steine": ((0.15, 0.123, 0.093), (0.25, 0.217, 0.170), (0.36, 0.328, 0.275)),
+    cs = {"steine": ((0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155)),
           "felsen": ((0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40)),
           "bachfels": ((0.088, 0.080, 0.067), (0.170, 0.154, 0.128), (0.290, 0.264, 0.220)),
           "krume": ((0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046))}[key]
@@ -183,6 +183,7 @@ def aus_deko(name, muster):
 
 
 PFLANZE, FELS = aus_deko("PFLANZE", ".*?^"), aus_deko("FELS", ".*?")
+FELS_NAH = 0.85 if "nah" in " ".join(sys.argv) else 0.0
 HOLZ = {"kiefer": "borke", "tanne": "tannenholz"}
 
 
@@ -201,8 +202,14 @@ def biotop_mat(key):
         nm.inputs[0].default_value = 0.3
     m.link(mask.outputs[1], m.b.inputs["Roughness"])
     if key in FELS:
-        col = m.mix("MULTIPLY", 1.0, col, FELS[key])
-        gross, klein = (m.mix("MULTIPLY", 1.0, tri(m, "T_Stein_grau", k, o)[0], (2.857,) * 3) for k, o in ((2.3, (0.17, 0.53, 0.29)), (0.62, (0.31, 0.77, 0.13))))
+        nm.inputs[0].default_value = 1.0 - 0.9 * FELS_NAH
+        weich = m.n("ShaderNodeTexImage")            # ganz nah nur noch die Tönung des Fotos, wie das gröbere Mip in Unreal
+        weich.image = bpy.data.images.load(p + "farbe.jpg").copy()
+        weich.image.scale(256, 256)
+        col, blass = m.mix("MIX", FELS_NAH, col, weich.outputs[0]), m.n("ShaderNodeRGBToBW")
+        m.link(col, blass.inputs[0])
+        col = m.mix("MULTIPLY", 1.0, m.mix("MIX", 0.65, blass.outputs[0], col), FELS[key])
+        gross, klein = (m.mix("MULTIPLY", 1.0, tri(m, "T_Stein_fels", k, o, False)[0], (2.857,) * 3) for k, o in ((2.6, (0.17, 0.53, 0.29)), (0.8, (0.31, 0.77, 0.13))))
         col = m.mix("MULTIPLY", 0.95, m.mix("MULTIPLY", 0.95, col, gross), klein)
         bw, bump = m.n("ShaderNodeRGBToBW"), m.n("ShaderNodeBump")
         m.link(m.mix("MIX", 0.35, gross, klein), bw.inputs[0])
@@ -211,7 +218,7 @@ def biotop_mat(key):
         m.link(nm.outputs[0], bump.inputs["Normal"])
         m.link(bump.outputs[0], m.b.inputs["Normal"])
         tief = m.math("POWER", m.math("ADD", m.math("MULTIPLY", ecke.outputs[0], 0.8), 0.2), 1.5)
-        col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", tief, (0.12, 0.09, 0.07), (1.1, 1.1, 1.1)))
+        col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", tief, (0.34, 0.29, 0.25), (1.1, 1.1, 1.1)))
         col = m.mix("MIX", ecke.outputs[1], (0.06, 0.038, 0.024), col)
     else:
         col = natur(m, key, col, m.n("ShaderNodeObjectInfo").outputs["Random"])

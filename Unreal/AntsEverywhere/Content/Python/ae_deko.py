@@ -49,7 +49,7 @@ PFLANZE = {
 FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
-    "steine": ("T_Stein_hell", 3.4, (0.15, 0.123, 0.093), (0.25, 0.217, 0.170), (0.36, 0.328, 0.275), 0.55),
+    "steine": ("T_Stein_hell", 3.4, (0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155), 0.55),
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
     "krume": ("T_Erde", 1.6, (0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046), 0.85),
 }
@@ -522,9 +522,9 @@ return float3(q - Q.xy, 0.0) + off;
 """
 
 FELS_HLSL = r"""
-// Fels mit eigenem Foto: Schatten in Rissen (Ecke.r), Erde am Fuß (Ecke.g = 0), dazu Flechten und Moosanflug. Das eigene Foto
-// ist ganz nah weich wie Knete, darum liegen Korn und Grübchen eines feinen Steinfotos darüber (dreiseitig, zwei Größen).
-// Nah = Normale des eigenen Fotos in Weltrichtung.
+// Fels mit eigenem Foto: Schatten in Rissen (Ecke.r), Erde am Fuß (Ecke.g = 0), dazu Flechten und Moosanflug.
+// Ganz nah sind Foto und Relief des Scans verzogen (Haare statt Stein). Dort bleibt vom Foto nur die grobe Tönung, und das
+// Korn kommt aus einem echten Felsfoto in Weltmaßen (T_Stein_fels, dreiseitig, zwei Größen). Nah = Normale des eigenen Fotos.
 struct FFels
 {
 	float H(float3 p) { p = frac(p * 0.3183099 + float3(0.71, 0.113, 0.419)); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -544,10 +544,14 @@ struct FFels
 } f;
 //PIXEL
 float px = kPixel;
-float3 n = normalize(Nah);
+float nahe = 1.0 - smoothstep(0.004, 0.013, px);
+float3 n = normalize(lerp(Nah, normalize(N), 0.9 * nahe));
+float3 foto = Texture2DSampleLevel(Foto, FotoSampler, UV, 4.0).rgb;
+foto = lerp(Scharf, foto, 0.85 * nahe);
+foto = lerp(dot(foto, float3(0.30, 0.59, 0.11)).xxx, foto, 0.65);      // Kalkgrau statt Lehmbraun
 float3 w = pow(abs(normalize(N)), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
-float3 q = P / 2.3 + float3(0.17, 0.53, 0.29), z = P / 0.62 + float3(0.31, 0.77, 0.13);
-float lodQ = max(log2(px * 2048.0 / 2.3) - 0.5, 0.0), lodZ = max(log2(px * 2048.0 / 0.62) - 0.5, 0.0);
+float3 q = P / 2.6 + float3(0.17, 0.53, 0.29), z = P / 0.8 + float3(0.31, 0.77, 0.13);
+float lodQ = max(log2(px * 2048.0 / 2.6) - 0.5, 0.0), lodZ = max(log2(px * 2048.0 / 0.8) - 0.5, 0.0);
 #define FTQ(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodQ)
 #define FTZ(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodZ)
 float gross = dot(FTQ(Stein, q.yz).rgb * w.x + FTQ(Stein, q.xz).rgb * w.y + FTQ(Stein, q.xy).rgb * w.z, 1.0 / 3.0) / 0.35;
@@ -561,16 +565,16 @@ float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + flo
 NormalWS = normalize(n + 0.8 * (g - n * dot(g, n)));
 float fein = f.W(P * 26.0, px * 26.0);
 float korn = saturate(0.5 * klein);
-float3 c = Foto * Ton * lerp(1.0, gross, 0.95) * lerp(1.0, klein, 0.95);
+float3 c = foto * Ton * lerp(1.0, gross, 0.95) * lerp(1.0, klein, 0.8);
 float flechte = smoothstep(0.55, 0.63, f.W(P * 2.3 + 3.0, px * 2.3)) * smoothstep(0.38, 0.55, f.W(P * 15.0, px * 15.0));
 c = lerp(c, float3(0.27, 0.29, 0.21) * (0.6 + 0.8 * korn), flechte * saturate(0.55 * gross - 0.15) * Ecke.g);
 float moos = smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2) * saturate(N.z * 1.4 - 0.2);
 c = lerp(c, float3(0.030, 0.045, 0.012) * (0.5 + fein), moos * 0.65);
 c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
 float tief = pow(0.2 + 0.8 * Ecke.r, 1.5);
-c *= lerp(float3(0.12, 0.09, 0.07), 1.08, tief);
+c *= lerp(float3(0.34, 0.29, 0.25), 1.08, tief);
 Rough = saturate(0.72 + 0.2 * fein + 0.1 * moos);
-AO = lerp(0.25, 1.0, Ecke.r);
+AO = lerp(0.4, 1.0, Ecke.r);
 return c;
 """
 
@@ -889,11 +893,14 @@ def pflanzen_material(h, key, tex):
     nor = _sample(h, m, tex["normal"], S.SAMPLERTYPE_NORMAL, 0)
     mask = _sample(h, m, tex["maske"], S.SAMPLERTYPE_MASKS, 600)
     vc = h["expr"](m, unreal.MaterialExpressionVertexColor, -1300, -400)
+    ecke = (vc, "R")
+    if durch > 0.5:      # niedrige Pflanzen fehlen in der Strahlen-Szene (ant.gras.strahlen 0), darum unten etwas dunkler
+        ecke = (_custom(h, m, "return pow(saturate(E), 1.35);", "Schatten im Büschel", [("E", vc, "R")], [], -900, -420), "")
     base = (_custom(h, m, FARBE_HLSL, "Natürliche Farbe", [
         ("Foto", col, "RGB"),
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
         ("Zufall", _random(h, m), ""),
-        ("Ecke", vc, "R"),
+        ("Ecke",) + ecke,
         ("A", h["const3"](m, dunkel, -1100, 150), ""),
         ("B", h["const3"](m, hell, -1100, 220), ""),
         ("Satt", h["const1"](m, satt, -1100, 290), ""),
@@ -916,7 +923,7 @@ def pflanzen_material(h, key, tex):
 
 
 def fels_material(h, key, tex, stein):
-    """stein = Bilder von T_Stein_grau für die feine Struktur ganz nah."""
+    """stein = Bilder von T_Stein_fels für die feine Struktur ganz nah."""
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
     m = h["new_material"]("M_Deko_" + key)
     m.set_editor_property("tangent_space_normal", False)
@@ -931,7 +938,9 @@ def fels_material(h, key, tex, stein):
     cu = _custom(h, m, FELS_HLSL.replace("//PIXEL", PIXEL_HLSL), "Fels", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -450), ""),
-        ("Foto", col, "RGB"),
+        ("Scharf", col, "RGB"),
+        ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 700), ""),
+        ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -350), ""),
         ("Ton", h["const3"](m, FELS[key], -1100, 150), ""),
         ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
         ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -400), ""),
@@ -1016,7 +1025,7 @@ def build(h):
             info.update(json.load(f))
     if not EAL.does_directory_exist(DEKO):
         EAL.make_directory(DEKO)
-    mats, fotos, grau = {}, {}, {}
+    mats, fotos = {}, {}
 
     def foto(satz):
         """Jeden Satz nur einmal holen: ein zweiter Import löscht den ersten, und dessen Material verliert seine Bilder."""
@@ -1054,19 +1063,24 @@ def build(h):
                 if ws[0] == key:
                     mats[w] = wasser_material(h, w, tex)
             if key == "felsen":
-                grau.update(tex)
                 mats["bachfels"] = stein_material(h, "bachfels", tex)
                 mats["bach"] = bach_material(h, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 5
-    for key in list(PFLANZE) + list(FELS):         # Felsen brauchen das feine Steinfoto von oben
+    korn = {}
+    for key in list(PFLANZE) + list(FELS):
         try:
+            if key in FELS and not korn:
+                for part, kind in (("farbe", "color"), ("normal", "vector")):
+                    n = "T_Stein_fels_" + part
+                    korn[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+                    h["setp"](korn[part], "never_stream", True)
             tex = foto("trieb" if key == "triebblatt" else key)
             if key in FELS:
                 for t in tex.values():
                     h["setp"](t, "never_stream", True)
-                mats[key] = fels_material(h, key, tex, grau)
+                mats[key] = fels_material(h, key, tex, korn)
             else:
                 mats[key] = pflanzen_material(h, key, tex)
         except Exception as e:  # noqa: BLE001
