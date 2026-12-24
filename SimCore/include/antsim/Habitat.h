@@ -240,7 +240,8 @@ namespace AntSim
         static constexpr int BarkA = 7, BarkB = 8;
         static constexpr int TwigA = 9, TwigB = 10, TwigC = 11, TwigD = 12, TwigE = 13;
         static constexpr int RockA = 14, RockB = 15, RockC = 16, RockD = 17, RockE = 18, RockF = 19; // Felsen des Biotops
-        static constexpr int Count = 20;
+        static constexpr int BranchA = 20, BranchB = 21; // dicke trockene Äste
+        static constexpr int Count = 22;
     };
 
     struct HabitatStat

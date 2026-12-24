@@ -13,12 +13,14 @@ namespace AntSim
             DECO(DecoPlatte), DECO(DecoGrau), DECO(DecoBraun), DECO(DecoKieselA), DECO(DecoKieselB), DECO(DecoKieselC), DECO(DecoKieselD),
             DECO(DecoRindeA), DECO(DecoRindeB),
             DECO(DecoZweigA), DECO(DecoZweigB), DECO(DecoZweigC), DECO(DecoZweigD), DECO(DecoZweigE),
-            DECO(DecoFelsA), DECO(DecoFelsB), DECO(DecoFelsC), DECO(DecoFelsD), DECO(DecoFelsE), DECO(DecoFelsF) };
+            DECO(DecoFelsA), DECO(DecoFelsB), DECO(DecoFelsC), DECO(DecoFelsD), DECO(DecoFelsE), DECO(DecoFelsF),
+            DECO(DecoAstA), DECO(DecoAstB) };
 #undef DECO
         const DecoField* const DecoFields[DecoShape::Count] = {
             &DecoInfoPlatte, &DecoInfoGrau, &DecoInfoBraun, &DecoInfoKieselA, &DecoInfoKieselB, &DecoInfoKieselC, &DecoInfoKieselD,
             &DecoInfoRindeA, &DecoInfoRindeB, &DecoInfoZweigA, &DecoInfoZweigB, &DecoInfoZweigC, &DecoInfoZweigD, &DecoInfoZweigE,
-            &DecoInfoFelsA, &DecoInfoFelsB, &DecoInfoFelsC, &DecoInfoFelsD, &DecoInfoFelsE, &DecoInfoFelsF };
+            &DecoInfoFelsA, &DecoInfoFelsB, &DecoInfoFelsC, &DecoInfoFelsD, &DecoInfoFelsE, &DecoInfoFelsF,
+            &DecoInfoAstA, &DecoInfoAstB };
         /// Lage der Deko als Anteil von Breite und Tiefe (z = 0 Frontscheibe). Frei bleiben: Nestmitte vorne, die Wege zu
         /// Zucker und Eiweiß, die Abfallecke hinten links, Schalen und Pflanze.
         struct DecoPlace { int shape; float fx, fz; };
@@ -36,7 +38,8 @@ namespace AntSim
         const DecoPlace BiotopePlaces[] = {
             { DecoShape::RockA, 0.190f, 0.750f }, { DecoShape::RockB, 0.320f, 0.867f }, { DecoShape::RockC, 0.090f, 0.517f },
             { DecoShape::RockD, 0.315f, 0.575f }, { DecoShape::RockE, 0.610f, 0.867f }, { DecoShape::RockF, 0.055f, 0.117f },
-            { DecoShape::TwigA, 0.660f, 0.655f }, { DecoShape::TwigB, 0.830f, 0.110f }, { DecoShape::TwigC, 0.170f, 0.300f },
+            { DecoShape::BranchA, 0.380f, 0.467f }, { DecoShape::BranchB, 0.660f, 0.742f },
+            { DecoShape::TwigA, 0.360f, 0.180f }, { DecoShape::TwigB, 0.830f, 0.110f }, { DecoShape::TwigC, 0.170f, 0.300f },
             { DecoShape::TwigD, 0.620f, 0.160f }, { DecoShape::TwigE, 0.480f, 0.900f },
         };
     }
@@ -260,7 +263,7 @@ namespace AntSim
         const DecoPlace* const first = bio ? BiotopePlaces : DecoPlaces;
         const int count = bio ? (int)(sizeof(BiotopePlaces) / sizeof(DecoPlace)) : (int)(sizeof(DecoPlaces) / sizeof(DecoPlace));
         std::vector<byte> rock(bio ? (size_t)Grid.ColumnCount() : 0, (byte)0); // Spalten unter schon gesetzten Felsen
-        // Frei für eine Form: im Glas, nicht im Bach, nicht in Schale oder Pflanze. Felsen lehnen aneinander, höchstens mit
+        // Frei für eine Form: im Glas, nicht im Bach, nicht in Schale oder Pflanze. Felsen lehnen aneinander, Äste auf ihnen, höchstens mit
         // einem Fünftel der Fläche übereinander.
         auto Room = [&](const ShapeRef& sh, bool lean, int cx, int cz)
         {
@@ -307,7 +310,7 @@ namespace AntSim
                 d.radius = math::max(d.radius, math::length(float2((float)sh.cols[i].dx, (float)sh.cols[i].dz)));
             }
             if (!fits || n == 0) continue;
-            if (p.shape >= DecoShape::TwigA && p.shape <= DecoShape::TwigE)
+            if ((p.shape >= DecoShape::TwigA && p.shape <= DecoShape::TwigE) || p.shape >= DecoShape::BranchA)
             {
                 // Zweige sind dünn: der Neigung im Umkreis folgen, sonst schwebt ein Ende
                 for (int z = -8; z <= 8; z += 2)
@@ -327,7 +330,7 @@ namespace AntSim
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz, col = x + Grid.size.x * z;
                 const int base = h + (int)math::round(d.slope.x * (float)sh.cols[i].dx + d.slope.y * (float)sh.cols[i].dz);
                 int top = base + sh.cols[i].hi;
-                if (lean) rock[(size_t)col] = 1;
+                if (lean && p.shape <= DecoShape::RockF) rock[(size_t)col] = 1;
                 if (top <= soil->InitialHeight[col]) continue;            // hier ganz im Boden: Erde deckt die Kante zu
                 // auch am Hang ohne Luftspalt: mindestens eine Zelle tief im Boden
                 for (int y = math::max(1, math::min(base + sh.cols[i].lo, soil->InitialHeight[col] - 1)); y < math::min(top, Grid.size.y - 8); y++) soil->SetSolid(int3(x, y, z), true);

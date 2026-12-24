@@ -23,7 +23,8 @@ namespace Deko
 		KoernerA, KoernerB, KoernerC, KoernerD, // Flecken von 3 mm mit Sandkörnern und Würzelchen
 		TeppichA, TeppichB, TeppichC, // Flecken von 7 mm, dicht mit losen Krümeln bedeckt
 		// Biotop (biotop_backen.py)
-		FelsA, FelsB, FelsC, FelsD, FelsE, FelsF, // Reihenfolge = AntSim::DecoShape::RockA..RockF
+		FelsA, FelsB, FelsC, FelsD, FelsE, FelsF, // Reihenfolge = AntSim::DecoShape::RockA..BranchB
+		AstA, AstB,
 		SplittA, SplittB, SplittC, SplittD, SplittE,
 		KieferA, KieferB, TanneA,
 		HalmA, HalmB, HalmC, HalmD, HalmE,

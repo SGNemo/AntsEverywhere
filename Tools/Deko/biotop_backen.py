@@ -149,6 +149,16 @@ def kraeuter():
         b.textures("T_Deko_" + tex, asset, 1024)
 
 
+def aeste():
+    """Zwei dicke trockene Äste mit allen Rillen des Scans, einer für den Vordergrund (Bild und Stoff wie SM_Zweig_*)."""
+    S = b.load("dry_branches_medium_01")
+    k = sorted(S)
+    for n, me, mass, dreh, tief in (("A", S[k[0]], 6.6, 25, 0.12), ("B", S[k[-1]], 4.0, 110, 0.12)):
+        q = groesse(me, mass, tief=tief, dreh=math.radians(dreh))
+        q.color_attributes.new("Licht", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.ones(len(q.vertices) * 4, np.float32))
+        schreiben("SM_Ast_" + n, q, "zweig")
+
+
 def laeusepflanze():
     """Blätter der Blattlauspflanze mit Dicke und Adern; der Stängel bleibt SM_Laeusestiel, gleiche Maße wie in backen.py."""
     blatt, _ = b.laeusepflanze(b.load("nettle_plant")["nettle_plant_tall_a_LOD0"].copy(), 6.0, 2.6, 0.11)
@@ -157,11 +167,15 @@ def laeusepflanze():
 
 
 if __name__ == "__main__":
-    b.reset()
-    laeusepflanze()
-    felsen()
-    baeume()
-    kraeuter()
+    import sys
+    nur = sys.argv[1:]                     # etwa "aeste": nur diese Teile neu, der Rest kommt aus out/biotop.blend
+    if nur:
+        bpy.ops.wm.open_mainfile(filepath=os.path.join(b.HERE, "out", "biotop.blend"))
+    else:
+        b.reset()
+    for teil in (laeusepflanze, felsen, baeume, kraeuter, aeste):
+        if not nur or teil.__name__ in nur:
+            teil()
     p = os.path.join(b.OUT, "deko.json")
     alles = json.load(open(p, encoding="utf-8"))
     alles.update(fertig)

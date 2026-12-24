@@ -438,10 +438,10 @@ def _sample(h, m, tex, sampler, y):
     return e
 
 
-def deko_material(h, key, tex):
+def deko_material(h, key, tex, name=None):
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
     leaf = key in LEAF
-    m = h["new_material"]("M_Deko_" + key)
+    m = h["new_material"](name or "M_Deko_" + key)
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "used_with_nanite", True)
     if leaf:
@@ -786,24 +786,28 @@ def build(h):
         info = json.load(f)
     if not EAL.does_directory_exist(DEKO):
         EAL.make_directory(DEKO)
-    mats = {}
-    for key in SETS:
-        try:
+    mats, fotos = {}, {}
+
+    def foto(satz):
+        """Jeden Satz nur einmal holen: ein zweiter Import löscht den ersten, und dessen Material verliert seine Bilder."""
+        if satz not in fotos:
             tex = {}
             for part, kind in (("farbe", "color"), ("normal", "normal"), ("maske", "linear")):
-                n = "T_Deko_%s_%s" % (key, part)
+                n = "T_Deko_%s_%s" % (satz, part)
                 tex[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+            fotos[satz] = tex
+        return fotos[satz]
+
+    for key in SETS:
+        try:
+            tex = foto(key)
             mats[key] = deko_material(h, key, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 3
     for key in list(PFLANZE) + list(FELS):
         try:
-            satz = "trieb" if key == "triebblatt" else key
-            tex = {}
-            for part, kind in (("farbe", "color"), ("normal", "normal"), ("maske", "linear")):
-                n = "T_Deko_%s_%s" % (satz, part)
-                tex[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
+            tex = foto("trieb" if key == "triebblatt" else key)
             mats[key] = (pflanzen_material if key in PFLANZE else fels_material)(h, key, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))

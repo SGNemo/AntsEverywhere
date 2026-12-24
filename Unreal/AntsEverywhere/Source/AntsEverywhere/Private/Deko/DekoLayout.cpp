@@ -22,6 +22,7 @@ namespace Deko
 		"SM_Koerner_A", "SM_Koerner_B", "SM_Koerner_C", "SM_Koerner_D",
 		"SM_Teppich_A", "SM_Teppich_B", "SM_Teppich_C",
 		"SM_Fels_A", "SM_Fels_B", "SM_Fels_C", "SM_Fels_D", "SM_Fels_E", "SM_Fels_F",
+		"SM_Ast_A", "SM_Ast_B",
 		"SM_Splitt_A", "SM_Splitt_B", "SM_Splitt_C", "SM_Splitt_D", "SM_Splitt_E",
 		"SM_Kiefer_A", "SM_Kiefer_B", "SM_Tanne_A",
 		"SM_Halm_A", "SM_Halm_B", "SM_Halm_C", "SM_Halm_D", "SM_Halm_E",
@@ -42,6 +43,7 @@ namespace Deko
 		"korn", "korn", "korn", "korn",
 		"korn", "korn", "korn",
 		"fels1", "fels1", "fels2", "fels2", "fels2", "fels2",
+		"zweig", "zweig",
 		"fels2", "fels2", "fels2", "fels2", "fels2",
 		"kiefer", "kiefer", "tanne", // Holz: zweiter Stoff "textur" in deko.json
 		"halm", "halm", "halm", "halm", "halm",
@@ -389,7 +391,7 @@ namespace Deko
 		for (size_t k = 0; k < w.Habitat.Deco.size(); k++)
 		{
 			const AntSim::DecoItem& d = w.Habitat.Deco[k];
-			if (d.shape > RindeB && d.shape < AntSim::DecoShape::RockA) continue;
+			if (d.shape > RindeB && (d.shape < AntSim::DecoShape::RockA || d.shape > AntSim::DecoShape::RockF)) continue;
 			const float cx = (float)d.cell.x + 0.5f, cz = (float)d.cell.z + 0.5f;
 			Ring(cx, cz, d.radius);
 			if (d.shape != SteinPlatte || k >= w.Habitat.DecoBodies.size()) continue;
@@ -520,7 +522,7 @@ namespace Deko
 			Rng rng{ 81239u };
 			for (const AntSim::DecoItem& d : hb.Deco)
 			{
-				if (d.shape < AntSim::DecoShape::RockA) continue;
+				if (d.shape < AntSim::DecoShape::RockA || d.shape > AntSim::DecoShape::RockF) continue;
 				const float cx = (float)d.cell.x + 0.5f, cz = (float)d.cell.z + 0.5f;
 				const int n = (int)(d.radius * 2.4f);
 				for (int i = 0; i < n * 2; i++)
