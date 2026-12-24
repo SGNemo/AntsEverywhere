@@ -151,6 +151,17 @@ namespace AntSim
         if (!orders.IsCreated() || orders.Length() < ants.Length()) return;
         const int sx = Grid.size.x;
 
+        // Wer auf anderem Weg im Wasser landet (vom Halm oder Fels gefallen, dort eingesetzt), treibt genauso. Sonst säße er fest
+        // und verdurstete mitten im Bach, denn auf Wasserzellen kann keine Ameise gehen.
+        if (w.Tick % 20 == 0)
+            for (int i = 1; i < ants.Length(); i++)
+            {
+                const Ant& a = ants[i];
+                if (a.state == AntState::Unborn || orders[i].kind == OrderKind::Swim || !Grid.InBounds(a.cell)) continue;
+                const int col = Grid.Column(a.cell);
+                if (StreamEdge[col] < 0.0f && Blocked(Liquid, col, a.cell.y)) Swim(w, i);
+            }
+
         if (w.Tick % 20 == 0 && Settings->streamSlip > 0.0f)
             for (int i = 1; i < ants.Length(); i++)
             {

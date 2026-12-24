@@ -106,6 +106,26 @@ int StreamCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, ui
     Check(jumps == 0, "Sprünge", jumps);
     Check(sunk == 0, "in fester Erde", sunk);
 
+    std::printf("Hineingefallen: auf jede 7. Wasserzelle eine Ameise gesetzt, ohne Bescheid zu geben\n");
+    int stuck = 0, dropped = 0;
+    std::vector<int> wet;
+    for (int c = 0, k = 0; c < g.ColumnCount(); c++)
+        if (h.Liquid[c] != 0 && h.StreamEdge[c] < 0.0f && h.Liquid[c] <= (int)math::ceil(h.Stream.front().pos.y) + 2 && k++ % 7 == 0) wet.push_back(c);
+    std::vector<int> put;
+    for (int i = 1; i < w.Ants.Ants.Length() && put.size() < wet.size(); i++)
+    {
+        Ant& a = w.Ants.Ants[i];
+        if (a.state == AntState::Unborn || a.state == AntState::Queen) continue;
+        const int c = wet[put.size()];
+        const int3 at(c % sx, h.Liquid[c], c / sx);
+        if (w.Soil.Cells[g.Index(at)] != CellType::Air) { wet.erase(wet.begin() + (long)put.size()); i--; continue; }
+        a.cell = a.prev = at; a.progress = 0.0f; put.push_back(i); dropped++;
+    }
+    w.Step(60 * 20);
+    for (int i : put) { const int3 c = w.Ants.Ants[i].cell; if (Habitat::Blocked(h.Liquid, g.Column(c), c.y)) { if (stuck++ < 5) std::printf("    Nr. %d hängt bei %d|%d|%d, Rand %.1f\n", i, c.x, c.y, c.z, h.StreamEdge[g.Column(c)]); } }
+    Check(dropped > 100, "hineingefallen", dropped);
+    Check(stuck == 0, "... nach 1 min noch im Wasser", stuck);
+
     std::printf("Alltag: %.1f h\n", hours);
     const int swims0 = h.Stats[HabitatStat::Swims];
     int onWater = 0, soaked = 0;
