@@ -710,6 +710,7 @@ def am_blatt(V, J, luft, G):
 
 def tiere(koll):
     tier.SCHLEIER = {1: -.006, 2: .15}.get(EINST, 0.0)
+    tier.RAND = (.70, (.078, .050, .030))
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -814,7 +815,7 @@ def licht():
     warm = nt.nodes.new("ShaderNodeMix"); warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"
     warm.inputs[0].default_value = 1; warm.inputs[7].default_value = (1.06, 1.0, .90, 1)
     if EINST == 4:                                   # der Himmel spiegelt sich sonst als kräftig blauer Fleck im Glas
-        hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .45; nt.links.new(lim.outputs[2], hs.inputs["Color"]); lim = hs
+        hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .25; nt.links.new(lim.outputs[2], hs.inputs["Color"]); lim = hs
     nt.links.new(lim.outputs[2 if EINST != 4 else 0], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
     s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54)
     o = bpy.data.objects.new("sonne", s)
