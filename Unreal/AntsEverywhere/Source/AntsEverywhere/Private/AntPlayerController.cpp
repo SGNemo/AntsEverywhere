@@ -145,6 +145,8 @@ public:
 								[this] { return T() && T()->bShowPheromones; }, [this](bool b) { if (T()) T()->bShowPheromones = b; })]
 							+ SScrollBox::Slot()[Check(AE_TEXT("Röntgen (X): nur Gänge und Kammern, Erde ausgeblendet", "X-ray (X): tunnels and chambers only, soil hidden"),
 								[this] { return T() && T()->bXRay; }, [this](bool b) { if (T()) T()->bXRay = b; })]
+							+ SScrollBox::Slot()[Check(AE_TEXT("Nestlicht (N): öffnet die Erde bis in die Kammern und beleuchtet sie", "Nest light (N): opens the soil into the chambers and lights them"),
+								[this] { return T() && T()->bNestLight; }, [this](bool b) { if (T()) { T()->bNestLight = b; T()->bXRay = false; } })]
 							+ SScrollBox::Slot()[Check(AE_TEXT("Schatten", "Shadows"),
 								[this] { return PC.IsValid() && PC->bShadows; }, [this](bool b) { if (PC.IsValid()) PC->SetShadows(b); })]
 							+ SScrollBox::Slot()[Check(AE_TEXT("Makro-Unschärfe (nah dran, scharf ist die Ameise in der Bildmitte)", "Macro blur (up close, the ant in the center is in focus)"),
@@ -642,6 +644,7 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	{
 		if (WasInputKeyJustPressed(EKeys::P)) T->bShowPheromones = !T->bShowPheromones;
 		if (WasInputKeyJustPressed(EKeys::X)) T->bXRay = !T->bXRay;
+		if (WasInputKeyJustPressed(EKeys::N)) { T->bNestLight = !T->bNestLight; T->bXRay = false; }
 		if (WasInputKeyJustPressed(EKeys::SpaceBar)) T->bPaused = !T->bPaused;
 		T->CutSide = C->Side(); // Schnitt immer von der Kameraseite
 	}
