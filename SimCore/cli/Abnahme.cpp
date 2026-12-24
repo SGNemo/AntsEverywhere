@@ -1,4 +1,4 @@
-// antsim abnahme: die 17 Abnahmetests aus dem Studien-Dokument (Abschnitt "Abnahme: Tests und letzte Stellwerte").
+// antsim abnahme: die 17 Abnahmetests aus dem Studien-Dokument (Abschnitt "Abnahme: Tests und letzte Stellwerte"), dazu Zusatz 18.
 //
 //   antsim abnahme [--test graben,ruhe,...] [--quick|--full] [--seed N] [--jobs N] [--set name=wert]... [--out DATEI]
 //   antsim abnahme --list
@@ -74,6 +74,8 @@ namespace
             {15, "ruhe", "Ruhe", "Innendienst: ein dichter, stabiler Haufen; Sammlerinnen: mehrere kleine", {}, "ruhe"},
             {16, "hygiene", "Hygiene", "1–4 Toiletten in Kammerecken; Tote nach 1–6 d zu 80 % hinausgetragen", {"hygieneOn"}, "hygiene"},
             {17, "verkehr", "Verkehr", "Gabelung bis 1,5 mm: beide Äste genutzt; breite Gabelung: fast alle einen Ast", {}, "verkehr"},
+            // Zusatz, nicht aus dem Doc: läuft nur mit --full
+            {18, "larvenfutter", "Larvenfutter (Zusatz)", "Langlauf: Larven zwischen Tag 60 und 100 im Mittel mindestens zu drei Vierteln satt", {"habitatOn", "foragingOn", "yearOn"}, "langlauf"},
         };
         return t;
     }
@@ -91,11 +93,14 @@ namespace
     std::string Fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));
     std::string Fmt(const char* f, ...)
     {
-        char b[512];
-        va_list ap;
+        va_list ap, ap2;
         va_start(ap, f);
-        std::vsnprintf(b, sizeof b, f, ap);
+        va_copy(ap2, ap);
+        int n = std::vsnprintf(nullptr, 0, f, ap);
         va_end(ap);
+        std::string b(n > 0 ? (size_t)n : 0, '\0'); // Hinweise sind oft länger als ein fester Puffer
+        if (n > 0) std::vsnprintf(&b[0], (size_t)n + 1, f, ap2);
+        va_end(ap2);
         return b;
     }
 
@@ -1333,10 +1338,66 @@ namespace
         return {r};
     }
 
+    // ---------------------------------------------------------------- Versuch "langlauf" (Zusatz 18, nur --full)
+    // Standardkolonie 100 Kolonietage bei Z = 100 (24 h Simulation). Die Tests des Docs merken nicht, wenn die Larven erst nach
+    // Wochen verhungern (PR 312: ab etwa Tag 55, Meldung aus dem Futter-Thread 23.12.). Gemessen wird von Tag 60 bis 100 alle
+    // 0,5 Tage der mittlere Futterstand der Larven (Motion.Food.LarvaFood). Ergebnis je Nest: Mittel, kleinster Wert, Zeitpunkte
+    // mit Larven, alle Zeitpunkte, Larven, Puppen und Arbeiterinnen am Ende, Anteil der Zeit unter 0,3.
+    std::vector<double> LarvaRun(const Opt& o)
+    {
+        Lab L(o, "langlauf", {{"timeLapse", "100"}});
+        SimWorld& w = L.w;
+        w.Step(1);
+        double day0 = w.Clock.day, next = 60, sum = 0, low = 1e9;
+        int withLarvae = 0, all = 0, larvae = 0, pupae = 0, hungry = 0;
+        while (w.Clock.day - day0 < 100)
+        {
+            w.Step(20);
+            if (w.Clock.day - day0 < next) continue;
+            next += 0.5; all++;
+            double food = 0; larvae = pupae = 0;
+            for (int b = 0; b < w.Ants.BroodItems.Length() && b < w.Motion.Food.LarvaFood.Length(); b++)
+            {
+                byte stage = w.Ants.BroodItems[b].stage;
+                if (stage == Brood::Pupa) pupae++;
+                if (stage == Brood::Larva) { larvae++; food += w.Motion.Food.LarvaFood[b]; }
+            }
+            if (larvae == 0) continue;
+            food /= larvae; sum += food; low = std::min(low, food); withLarvae++;
+            if (food < 0.3) hungry++;
+        }
+        return {withLarvae ? sum / withLarvae : 0.0, withLarvae ? low : 0.0, (double)withLarvae, (double)all, (double)larvae, (double)pupae,
+                (double)Workers(w), withLarvae ? (double)hungry / withLarvae : 0.0};
+    }
+
+    std::vector<Row> RunLanglauf(const Opt& o, const std::vector<int>&)
+    {
+        const int reps = 3;
+        auto res = Repeat(o, reps, LarvaRun);
+        double sum = 0; int got = 0; bool enough = true;
+        std::string each;
+        for (auto& v : res)
+        {
+            if (v.size() < 8) continue;
+            got++; sum += v[0];
+            if (v[2] * 2 < v[3]) enough = false; // die meiste Zeit keine Larven: Mittelwert sagt nichts
+            each += Fmt("%s%.2f (kleinster %.2f, %.0f %% der Zeit unter 0,3; am Ende %.0f Larven, %.0f Puppen, %.0f Arbeiterinnen)", each.empty() ? "" : ", ", v[0], v[1], 100 * v[7], v[4], v[5], v[6]);
+        }
+        double mean = got ? sum / got : 0.0;
+        Row r; r.nr = 18;
+        r.ist = Fmt("Futterstand der Larven, Tag 60–100, im Mittel über %d Nester %.2f; je Nest %s", got, mean, each.empty() ? "–" : each.c_str());
+        r.note = "Zusatz, nicht aus dem Doc; Grenze ≥ 0,75 für das Mittel ist eine Annahme aus Messungen mit Seeds 1–3: Larvenhunger vor PR 320 "
+                 "0,56/0,50/0,45, danach 0,98/0,92/0,95 (0,5 hätte zwei von drei Fällen übersehen); Z = 100, Messung alle 0,5 Tage, 3 Unterseeds";
+        if (got < reps) r.note += "; Lauf abgebrochen";
+        if (!enough) r.note += "; ein Nest hatte die meiste Zeit keine Larven";
+        r.st = got == reps && enough && mean >= 0.75 ? St::Pass : St::Fail;
+        return {r};
+    }
+
     using RunFn = std::vector<Row> (*)(const Opt&, const std::vector<int>&);
     const std::map<std::string, RunFn>& Runs()
     {
-        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}, {"verkehr", RunVerkehr}, {"quellen", RunQuellen}, {"lebend", RunLebend}, {"jahr8", RunJahr8}, {"jahr9", RunJahr9}, {"jahr12", RunJahr12}, {"jahr13", RunJahr13}, {"jahr14", RunJahr14}};
+        static const std::map<std::string, RunFn> r = {{"graben", RunGraben}, {"ruhe", RunRuhe}, {"hygiene", RunHygiene}, {"jahr", RunJahr}, {"forage", RunForage}, {"klein", RunKlein}, {"rekrut", RunRekrut}, {"verkehr", RunVerkehr}, {"quellen", RunQuellen}, {"lebend", RunLebend}, {"jahr8", RunJahr8}, {"jahr9", RunJahr9}, {"jahr12", RunJahr12}, {"jahr13", RunJahr13}, {"jahr14", RunJahr14}, {"langlauf", RunLanglauf}};
         return r;
     }
 
@@ -1427,6 +1488,11 @@ int Abnahme(int argc, char** argv)
     for (auto& t : Tests())
     {
         if (!Wanted(o, t)) continue;
+        if (t.nr == 18 && !o.full) // Langlauf nur mit --full; sonst nur eine Zeile, wenn er ausdrücklich verlangt wird
+        {
+            if (!o.only.empty()) { Row r; r.nr = t.nr; r.ist = "–"; r.note = "nur mit --full (24 h Simulation)"; rows[t.nr] = r; }
+            continue;
+        }
         std::string off;
         for (const char* sw : t.switches)
             if (!SwitchOn(o, sw)) off += (off.empty() ? "" : ", ") + std::string(sw);

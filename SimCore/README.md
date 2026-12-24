@@ -18,6 +18,7 @@ Die Jahrestests 8 bis 14 messen zweimal: in der Bilanz (`antsim jahr`) und im la
 Tests mit kleinen Zahlen rechnen live mehrere Unterseeds (Seed × 100 + k, Helfer `Repeat`, parallel als Prozesse):
 4 Schalenwahl 4 Paare (`--quick` 2, `--full` 8), 6 Rekrutierung 3 (2, 6), 9 Wachstum 4 (`--full` 6, Mittelwert gegen das Fenster, ± zeigt die Streuung), 10 Hunger 4 (6) zusammengezählt, 13 Hitze 5 + 3 (5).
 Test 15 bewertet reine Gruppen (nur Innendienst, nur Sammlerinnen, je 40, ohne Brut und Königin, wie Depickère 2004), das gemischte Nest steht zur Info dabei.
+Zusatz 18 `larvenfutter` steht nicht im Doc und läuft nur mit `--full`: 3 Nester über 100 Kolonietage (Z = 100), Futterstand der Larven von Tag 60 bis 100 im Mittel mindestens 0,75 (Annahme; Larvenhunger vor PR 320: rund 0,5, danach rund 0,95).
 Mehrere Läufe zusammenfassen (je Test wie oft bestanden, Spanne der Werte):
 `python3 SimCore/tools/abnahme_sammeln.py --out sammel.md seed1.md seed2.md seed3.md`.
 
