@@ -899,12 +899,14 @@ namespace AntVis
 
     static void AP_AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps);
 
+    /// Kieferlänge (Größe 1, cm), wie die Steam-Ameise
+    static const float AP_JawLength = 0.0388f;
     /// Winkel des Kiefers nach außen (Bogenmaß) aus der Öffnung 0,25 (geschlossen, Spitzen kreuzen sich) … 1
     static float AP_JawAngle(float open) { return -0.36f + (open - 0.25f) * 1.3f; }
     /// Öffnung, bei der die Spitzen seitlich an einem Korn dieser Kantenlänge liegen
     static float AP_GrainJaw(float size, float s)
     {
-        const float x = (0.42f * size - 0.0215f * s) / (0.043f * s);
+        const float x = (0.42f * size - 0.0215f * s) / (AP_JawLength * s);
         return 0.25f + (m::clamp(std::asin(m::clamp(x, -0.3f, 0.7f)), -0.2f, 0.65f) + 0.36f) / 1.3f;
     }
 
@@ -1144,9 +1146,11 @@ namespace AntVis
             for (int sd = -1; sd <= 1; sd += 2)
             {
                 float3 root = b.head + fwdT * 0.0389f * s + side * ((float)sd * 0.0215f * s) - up * 0.0042f * s;
-                const float ma = AP_JawAngle(open); // geschlossen kreuzen sich die Spitzen vorne
+                // geschlossen kreuzen sich die Spitzen vorne: der linke Kiefer liegt etwas weiter außen und über dem rechten
+                const float zu = sd < 0 ? m::saturate(1.0f - (open - 0.25f) * 4.0f) : 0.0f, ma = AP_JawAngle(open) + 0.06f * zu;
+                root = root + up * (0.0022f * s * zu);
                 float3 dir = m::normalizesafe(fwdT * std::cos(ma) + side * ((float)sd * std::sin(ma)), fwdT);
-                AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(0.043f * s), data);
+                AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(AP_JawLength * s), data);
             }
             if (a.winged)
                 AddWings(f, b.thorax + up * (queen ? 0.041f : 0.034f) * s - fwdG * 0.005f * s, fwdG, up, (queen ? 0.60f : 0.50f) * s, 0.0f);
@@ -1157,7 +1161,7 @@ namespace AntVis
         {
             // sitzt zwischen den Kieferspitzen, nicht davor, und stößt nicht an den Kopf
             const float half = 0.5f * a.grainSize;
-            const float reach = m::max(0.0389f * s + 0.043f * s * std::cos(AP_JawAngle(AP_GrainJaw(a.grainSize, s))) + 0.15f * half, 0.052f * s + 0.9f * half);
+            const float reach = m::max(0.0389f * s + AP_JawLength * s * std::cos(AP_JawAngle(AP_GrainJaw(a.grainSize, s))) + 0.15f * half, 0.052f * s + 0.9f * half);
             float3 gp = b.head + fwdT * reach - up * 0.006f * s;
             float h1 = AP_Hash01(a.id, 0x5A17), h2 = AP_Hash01(a.id, 0x5A18), h3 = AP_Hash01(a.id, 0x5A19);
             float3 rf = m::normalizesafe(float3(h1 - 0.5f, h2 - 0.5f, h3 - 0.5f), float3(0, 0, 1));

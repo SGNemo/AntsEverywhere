@@ -488,7 +488,7 @@ namespace AntVis
             {
                 float3 root = headC + fwd * 0.0389f + float3((float)sd * 0.0215f, 0, 0) - up * 0.0042f;
                 float3 dir = m::normalizesafe(fwd * 0.936f - float3((float)sd * 0.352f, 0, 0), fwd);
-                out.Append(sd < 0 ? mandL : mandR, root, dir, up, float3(0.043f));
+                out.Append(sd < 0 ? mandL : mandR, root, dir, up, float3(0.0388f));
             }
         return out;
     }
