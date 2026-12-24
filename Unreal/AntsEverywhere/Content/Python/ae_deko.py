@@ -53,6 +53,8 @@ STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindes
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
     "krume": ("T_Erde", 1.6, (0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046), 0.85),
 }
+# Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
+BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.170, 0.154, 0.128), (0.290, 0.264, 0.220), 0.55)
 # Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
     "wasser": ("felsen", 0.72, 0.32, (0.80, 0.50, 0.74), 0.022, 0.8),
@@ -633,7 +635,7 @@ def _tex_object(h, m, tex, sampler, name, y):
 
 def stein_material(h, key, tex):
     P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
-    _, tile, dark, mid, light, rough = STEIN[key]
+    _, tile, dark, mid, light, rough = BACHFELS if key == "bachfels" else STEIN[key]
     m = h["new_material"]("M_Deko_" + key)
     m.set_editor_property("tangent_space_normal", False)
     h["setp"](m, "used_with_instanced_static_meshes", True)
@@ -995,7 +997,7 @@ def build(h):
                 if ws[0] == key:
                     mats[w] = wasser_material(h, w, tex)
             if key == "felsen":
-                mats["bachfels"] = mats[key]
+                mats["bachfels"] = stein_material(h, "bachfels", tex)
                 mats["bach"] = bach_material(h, tex)
         except Exception as e:  # noqa: BLE001
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))

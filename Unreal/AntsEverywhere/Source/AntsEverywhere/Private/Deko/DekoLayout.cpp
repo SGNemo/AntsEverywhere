@@ -33,7 +33,7 @@ namespace Deko
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
 		"zweig", "zweig", "zweig", "zweig", "zweig",
-		"steine", "felsen", "felsen",
+		"bachfels", "bachfels", "bachfels",
 		"rinde", "rinde",
 		"polster", "polster", "polster", "polster",
 		"calathea", "calathea", "farn", "klee", "klee", "klee", "klee", "blattpflanze",
@@ -166,7 +166,7 @@ namespace Deko
 			if (gr.solid[(size_t)col] && h.Liquid[col] == 0) continue; // Fels, Schale
 			const float size = 0.09f + 0.30f * r2 * r2 * r2;
 			if (gr.Edge(x, z) < size * 5.5f) continue;
-			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.34f * r5 * r5, size * 0.6f, 0.6f, size * (e < 0.0f ? 0.16f : 0.10f));
+			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5, size * 0.6f, 0.6f, size * (e < 0.0f ? 0.16f : 0.10f));
 			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.7f);
 			out.push_back(q);
 		}
