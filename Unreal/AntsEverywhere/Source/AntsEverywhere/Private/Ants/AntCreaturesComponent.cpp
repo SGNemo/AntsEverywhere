@@ -199,6 +199,7 @@ void UAntCreaturesComponent::EnsureBuilt()
 		PartComponents.Add(C);
 		PartStates.AddDefaulted();
 	}
+	RaysApplied = 2; // neue Teile sind für Strahlen sichtbar
 	bBuiltFlipped = bFlipWinding;
 }
 
@@ -311,6 +312,9 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	St.Used = Need;
 }
 
+static TAutoConsoleVariable<int32> CVarAntStrahlen(TEXT("ant.strahlen"), 2,
+	TEXT("Ameisen und Brut in der Strahlen-Szene (Lampenschatten, Spiegelung, Abprall-Licht): 2 = alles, 1 = ohne Beine, Fuehler und Kleinteile, 0 = nichts (zum Messen)"));
+
 static TAutoConsoleVariable<int32> CVarAntBeine(TEXT("ant.beine"), -1,
 	TEXT("ant.beine <n>: höchstens so viele Ameisen nah an der Kamera mit Beinen und Fühlern (-1 = MaxDetailed der Komponente, 0 = keine)"));
 
@@ -376,6 +380,19 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 		}
 	AntVis::ShareBrood(*Frame, World); // Körper-Kollision nimmt die gezeichnete Lage der Brut
 
+	const int32 Rays = FMath::Clamp(CVarAntStrahlen.GetValueOnGameThread(), 0, 2);
+	if (Rays != RaysApplied)
+	{
+		RaysApplied = Rays;
+		for (int32 p = 0; p < PartComponents.Num(); p++)
+		{
+			const AntVis::Part Part = (AntVis::Part)p;
+			const bool bSmall = Part == AntVis::Part::Femur || Part == AntVis::Part::Tibia || Part == AntVis::Part::Tarsus
+				|| Part == AntVis::Part::Scape || Part == AntVis::Part::Funiculus || Part == AntVis::Part::MandibleL
+				|| Part == AntVis::Part::MandibleR || Part == AntVis::Part::Petiole || Part == AntVis::Part::Feces || Part == AntVis::Part::Mold;
+			if (PartComponents[p]) PartComponents[p]->SetVisibleInRayTracing(Rays == 2 || (Rays == 1 && !bSmall));
+		}
+	}
 	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);
 
 	LastNear = Frame->antsNear;
