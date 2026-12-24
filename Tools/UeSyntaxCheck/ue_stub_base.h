@@ -274,6 +274,7 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny GetActorRotation(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetBrush(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetCPUBrand(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny GetCameraCacheView(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetCameraLocation(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetComponent(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetCreatures(A&&...) { return UEAny(); }

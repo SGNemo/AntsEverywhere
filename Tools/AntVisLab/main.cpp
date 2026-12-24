@@ -312,6 +312,7 @@ namespace
             { "fluegelschlag", float3(47.6f, 1.5f, 2.6f), float3(46.0f, 0.15f, 0.0f), 40.0f, 1600, 900 },
             { "gefluegelte_fern", float3(21.0f, 5.0f, -9.0f), float3(21.2f, 0.06f, 0.0f), 30.0f, 1600, 900 },
             { "gefluegelte", float3(21.0f, 0.9f, -1.6f), float3(21.2f, 0.06f, 0.0f), 40.0f, 1600, 900 },
+            { "fluegel_nah", float3(20.45f, 0.42f, -0.85f), float3(20.0f, 0.07f, -0.35f), 32.0f, 1400, 1000 },
             { "koenigin_fluegel", float3(20.6f, 0.55f, 0.6f), float3(20.0f, 0.08f, -0.25f), 40.0f, 1400, 1000 },
             { "koenigin_oben", float3(20.0f, 1.6f, -0.2f), float3(20.0f, 0.0f, -0.25f), 35.0f, 1000, 1200 },
             { "schlupf", float3(23.1f, 0.35f, -0.5f), float3(23.1f, 0.03f, 0.05f), 35.0f, 1200, 900 },

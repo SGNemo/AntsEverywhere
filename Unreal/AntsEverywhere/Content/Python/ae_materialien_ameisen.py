@@ -117,8 +117,8 @@ RELIEF
 // nach Makrofotos: warm schwarzbraun, stellenweise rotbraun durchscheinend. Beine zweifarbig: VR ist dort die
 // Helligkeit (Tools/AntForm/backen.py), 0 = schwarzbraune Mitte von Schenkel und Schiene, 1 = gelbbraunes Gelenk und Fuß
 float3 body = lerp(float3(0.0105, 0.0066, 0.0044), float3(0.034, 0.0165, 0.0080), saturate(gross * 2.0 - 0.75) * 0.6);
-float3 limb = lerp(float3(0.0105, 0.0060, 0.0038), float3(0.034, 0.0180, 0.0085), smoothstep(0.0, 0.42, VR));
-limb = lerp(limb, float3(0.150, 0.084, 0.037), smoothstep(0.30, 1.0, VR)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
+float3 limb = lerp(float3(0.0105, 0.0060, 0.0038), float3(0.022, 0.0120, 0.0062), smoothstep(0.0, 0.42, VR));
+limb = lerp(limb, float3(0.105, 0.061, 0.029), smoothstep(0.30, 1.0, VR)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
 float3 c = lerp(body, limb, VA);
 c = lerp(c, float3(0.070, 0.038, 0.019), VR * VR * VR * 0.5 * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
 c *= 0.85 + 0.3 * D2;                                     // kleine Unterschiede zwischen den Tieren
@@ -143,6 +143,9 @@ Rough = lerp(Rough, 0.80, staub);
 Rough = lerp(Rough, 0.62, haar);
 Rough = lerp(Rough, 0.60, male * (1.0 - auge));
 Rough = saturate(Rough + 0.12 * (1.0 - nah) * frei); // weiter weg wirkt die Behaarung als Rauheit
+// Glanz auf Flächen, die sich innerhalb eines Bildpunkts krümmen, verteilt sich: sonst flimmern ferne Tiere (Tokuyoshi/Kaplanyan)
+float3 kr1 = ddx(NW), kr2 = ddy(NW);
+Rough = pow(pow(Rough, 4.0) + min(0.5 * (dot(kr1, kr1) + dot(kr2, kr2)), 0.18), 0.25);
 // Röntgen-Ansicht (Erde ausgeblendet): hellgrau, Jungtiere gelblich, kaum selbstleuchtend
 if (X > 0.5)
 {
@@ -160,10 +163,12 @@ BROOD_HLSL = r"""
 float face = abs(dot(normalize(WP), NW)); // 1 = von vorn, 0 = Rand (WP ist von der Kamera aus gemessen)
 // Ei: Milchglas. Innen trüber weißlicher Dotter, am Rand nur die klare Hülle, dort grauer und dunkler
 float dotter = smoothstep(0.05, 0.85, face) * smoothstep(0.54, 0.26, length(LP * float3(1.0, 1.25, 1.25) - float3(0.05 * D2, 0.0, 0.0)) * 0.9);
-float3 egg = lerp(float3(0.255, 0.235, 0.175), float3(0.60, 0.565, 0.44), saturate(dotter * 1.15));
-float3 larva = lerp(float3(0.66, 0.63, 0.54), float3(0.42, 0.33, 0.18), VR * D0 * 0.8); // Darm schimmert durch
-larva = lerp(larva, float3(0.62, 0.55, 0.42), VA);                                     // Kopfkapsel
-float3 cocoon = lerp(float3(0.50, 0.385, 0.225), float3(0.61, 0.51, 0.35), D2);
+float3 egg = lerp(float3(0.20, 0.185, 0.135), float3(0.46, 0.43, 0.33), saturate(dotter * 1.15));
+// Larve: cremig und wässrig statt Kreide; wo sie dünn ist (Rand), sieht man in sie hinein: grauer und dunkler
+float3 larva = lerp(float3(0.265, 0.235, 0.165), float3(0.455, 0.415, 0.315), smoothstep(0.08, 0.70, face));
+larva = lerp(larva, float3(0.285, 0.205, 0.095), VR * D0 * 0.8 * smoothstep(0.10, 0.60, face)); // Darm schimmert durch
+larva = lerp(larva, float3(0.42, 0.345, 0.225), VA);                                     // Kopfkapsel
+float3 cocoon = lerp(float3(0.37, 0.275, 0.155), float3(0.46, 0.375, 0.245), D2);
 // die Puppe schimmert dunkler durch die dünne Hülle, kurz vor dem Schlüpfen (D1) ist sie ausgefärbt
 cocoon = lerp(cocoon, cocoon * lerp(float3(0.90, 0.87, 0.80), float3(0.50, 0.44, 0.38), smoothstep(0.55, 0.95, D1)), smoothstep(0.45, 0.95, face) * smoothstep(0.46, 0.30, abs(LP.x)));
 cocoon = lerp(cocoon, float3(0.05, 0.035, 0.025), VR);                                 // Kotfleck (Mekonium)
@@ -220,7 +225,7 @@ else if (D3 < 2.5)
 {
     // Larve: unter der dünnen Haut weiße Körnchen im Fettkörper, dazwischen grauer und durchsichtiger
     col = lerp(col, col * float3(0.80, 0.78, 0.71), smoothstep(0.55, 0.25, gross) * (1.0 - VA));
-    col = lerp(col, float3(0.78, 0.76, 0.69), smoothstep(0.50, 0.80, gross) * 0.6 * (1.0 - VA) * (1.0 - VR * D0));
+    col = lerp(col, float3(0.54, 0.51, 0.42), smoothstep(0.50, 0.80, gross) * 0.6 * (1.0 - VA) * (1.0 - VR * D0));
 }
 else if (D3 < 3.5)
 {
@@ -250,11 +255,14 @@ if (kaefer)
     Rough = lerp(D0 > 0.5 ? 0.20 : 0.30, 0.55, saturate(VB * D0 + VA));
 }
 Rough = saturate(Rough + 0.12 * grainy);
+// Glanz auf Flächen, die sich innerhalb eines Bildpunkts krümmen, verteilt sich: sonst flimmern ferne Tiere (Tokuyoshi/Kaplanyan)
+float3 kr1 = ddx(NW), kr2 = ddy(NW);
+Rough = pow(pow(Rough, 4.0) + min(0.5 * (dot(kr1, kr1) + dot(kr2, kr2)), 0.18), 0.25);
 // Sss geht an Opacity: 1 = deckend, kleiner = MEHR Licht scheint durch. Sub = Farbe dieses Lichts.
 // Insekten und Kot sind deckend; nur Beine und Mehlwurm lassen etwas Licht in der eigenen Farbe durch.
 bool dense = (D3 > 3.5 && D3 < 6.5) || kaefer;
-Sss = D3 < 1.5 ? 0.45 : D3 < 2.5 ? 0.7 : (D3 < 3.5 ? 0.35 : (dense ? 1.0 : 0.4));
-Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.85, 0.78, 0.62) : float3(0.85, 0.70, 0.50));
+Sss = D3 < 1.5 ? 0.45 : D3 < 2.5 ? lerp(0.40, 0.72, face) : (D3 < 3.5 ? 0.35 : (dense ? 1.0 : 0.4));
+Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.62, 0.56, 0.43) : (D3 < 2.5 ? float3(0.62, 0.47, 0.30) : float3(0.60, 0.45, 0.28)));
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
 if (X > 0.5)
 {
@@ -271,18 +279,24 @@ def _code(text):
     return text.replace("\nRAUSCHEN\n", "\n" + RAUSCHEN).replace("\nRELIEF\n", "\n" + RELIEF)
 
 
-def _relief_inputs(h, m, cu):
-    """Lage in der Form (LP), Lage im Raum (WP) und glatte Normale (NW) an den Knoten, Ausgang Nor an die Normale."""
+def _lage_im_raum(h, m, cu):
+    """Lage im Raum von der Kamera aus (WP) und glatte Normale (NW) an den Knoten."""
     # von der Kamera aus gemessen, sonst fehlen weit weg vom Ursprung Nachkommastellen
     wp = h["expr"](m, unreal.MaterialExpressionWorldPosition, -800, 690)
     try:
         wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
     except Exception as e:  # noqa: BLE001
         h["warn"]("Ameisen-Material: Lage nicht von der Kamera aus: %s" % e)
-    for node, pin in ((h["expr"](m, unreal.MaterialExpressionLocalPosition, -800, 580), "LP"), (wp, "WP"),
-                      (h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -800, 800), "NW")):
+    for node, pin in ((wp, "WP"), (h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -800, 800), "NW")):
         if not MEL.connect_material_expressions(node, "", cu, pin):
             h["warn"]("Ameisen-Material: %s nicht verbunden" % pin)
+
+
+def _relief_inputs(h, m, cu):
+    """Lage in der Form (LP) und im Raum (WP), glatte Normale (NW) an den Knoten; die Normale des Materials kommt fertig aus Nor."""
+    _lage_im_raum(h, m, cu)
+    if not MEL.connect_material_expressions(h["expr"](m, unreal.MaterialExpressionLocalPosition, -800, 580), "", cu, "LP"):
+        h["warn"]("Ameisen-Material: LP nicht verbunden")
     h["setp"](m, "tangent_space_normal", False)  # die Normale kommt fertig im Raum aus der Rechnung
 
 
@@ -414,6 +428,11 @@ WING_HLSL = r"""
 float fern = smoothstep(0.6, 2.2, fwidth(U.x) * VR), klein = smoothstep(0.02, 0.10, fwidth(U.y));
 float ader = VR * (1.0 - fern);
 float3 c = lerp(float3(0.17, 0.145, 0.112), float3(0.085, 0.046, 0.019), ader);
+// Zartes Schillern: Licht aus Ober- und Unterseite der Haut (rund 0,3 bis 0,6 µm dick) überlagert sich je nach Blickwinkel
+float quer = dot(normalize(WP), normalize(NW)), innen = sqrt(1.0 - (1.0 - quer * quer) / 2.43);
+float dick = 0.32 + 0.20 * U.y + 0.06 * sin(U.x * 9.0 + U.y * 14.0);
+float3 farbe = 0.5 - 0.5 * cos(6.2832 * 3.12 * dick * innen / float3(0.61, 0.55, 0.465));
+c *= lerp(float3(1.0, 1.0, 1.0), 0.62 + 0.76 * farbe, 0.55 * (1.0 - ader) * (1.0 - klein) * (1.0 - 0.6 * abs(quer)));
 Opac = lerp(lerp(0.19, 0.27, klein), 0.48, ader) * (1.0 - D1);
 Rau = 0.4;
 Spec = 0.25;
@@ -438,13 +457,14 @@ def wing_material(h):
     cu.set_editor_property("code", WING_HLSL)
     cu.set_editor_property("description", "Flügel: durchsichtig mit Adern")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X", "U"]])
+    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "X", "U", "WP", "NW"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     cu.set_editor_property("additional_outputs", [_custom_output("Opac", F1), _custom_output("Rau", F1), _custom_output("Spec", F1),
                                                   _custom_output("Glow", unreal.CustomMaterialOutputType.CMOT_FLOAT3)])
     _inputs(h, m, cu, -800, False)
     if not MEL.connect_material_expressions(h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -800, 600), "", cu, "U"):
         h["warn"]("Flügel: UV nicht verbunden")
+    _lage_im_raum(h, m, cu)
     _xray(h, m, cu)
     # Ausgänge erst jetzt: vorher übersetzt Unreal halb verbundene Zwischenstände ("missing input" im Log)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
