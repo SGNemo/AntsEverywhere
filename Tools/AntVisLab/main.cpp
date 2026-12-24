@@ -815,6 +815,30 @@ namespace
                     lost++;
                     if (std::getenv("ANTVIS_DBG")) std::printf("  Stück Stadium %d: Länge %.2f, %.2f cm vom Platz, Platz in Wand %d, Lage in Wand %d, Weg in Wand %d/10, Höhe %.2f (Oberfläche %.2f)\n", r.stage, r.len, m::length(d), homeBad, posBad, wall, r.pos.y, w.Soil.SoilTop);
                 }
+                // wie weit ragen Larven und Kokons in die sichtbare Kammerwand (dort schneidet die Erde sie gerade ab)?
+                {
+                    const int K = AntSim::PartHashJob::BroodBalls;
+                    int over = 0; float sumW = 0.0f, mostW = 0.0f;
+                    const int nw = (int)f.broodBalls.size() / K;
+                    for (int i = 0; i < nw; i++)
+                    {
+                        float deep = 0.0f;
+                        for (int k = 0; k < K; k++)
+                        {
+                            const float4& b = f.broodBalls[(size_t)(i * K + k)];
+                            if (b.w <= 0.0f) continue;
+                            for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++)
+                            {
+                                if (!x && !y && !z) continue;
+                                const float3 v = m::normalizesafe(float3((float)x, (float)y, (float)z), float3(0, 1, 0));
+                                for (float t = 0.0f; t < b.w - deep; t += 0.005f)
+                                    if (XRayHullSolid(w, float3(b.x, b.y, b.z) + v * t)) { deep = b.w - t; break; }
+                            }
+                        }
+                        over += deep > 0.03f; sumW += deep; mostW = m::max(mostW, deep);
+                    }
+                    std::printf("Wand-Prüfung: %d von %d Larven/Kokons ragen über 0,3 mm in die Kammerwand (Mittel %.2f, höchstens %.2f mm)\n", over, nw, nw ? sumW / nw * 10.0f : 0.0f, mostW * 10.0f);
+                }
                 std::printf("Lage-Prüfung: %d Stück Brut in der Wand oder hinter ihr\n", lost);
                 std::printf("Gedränge-Prüfung: %d von %d Larven/Kokons stecken über 0,2 mm in anderen (Mittel %.2f, höchstens %.2f mm); %d von %d Ameisen bei der Brut stecken in ihr (Mittel %.2f, höchstens %.2f mm)\n",
                     inBrood, np, np ? sum / np * 10.0f : 0.0f, most * 10.0f, bodiesIn, bodiesAll, bodiesAll ? bSum / bodiesAll * 10.0f : 0.0f, bMost * 10.0f);
