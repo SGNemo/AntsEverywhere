@@ -252,10 +252,10 @@ return lerp(c, grau * float3(1.25, 0.86, 0.42), Welk * smoothstep(0.56, 0.78, fe
 POLSTER_HLSL = r"""
 // Moosblättchen (SM_Polster): UV = quer/längs; Eckenfarbe: Licht im Polster, Zufall je Blättchen, Anteil braun.
 // Kein Foto und keine Maske: jedes Blättchen ist echte Form, darum auch ganz nah scharf. Tools/Deko/bild.py liest die Farben mit.
-const float3 Satt = float3(0.034, 0.062, 0.018);
-const float3 Hell = float3(0.118, 0.168, 0.040);
-const float3 Spitze = float3(0.205, 0.245, 0.080);
-const float3 Braun = float3(0.060, 0.034, 0.014);
+const float3 Satt = float3(0.020, 0.038, 0.009);
+const float3 Hell = float3(0.072, 0.098, 0.020);
+const float3 Spitze = float3(0.130, 0.148, 0.038);
+const float3 Braun = float3(0.050, 0.030, 0.013);
 struct FMoosRauschen
 {
 	float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
@@ -268,17 +268,17 @@ struct FMoosRauschen
 } w;
 //PIXEL
 float gross = w.R((P + 200.0) * 0.55) * 0.7 + w.R((P + 200.0) * 1.7) * 0.3;
-float3 c = lerp(Satt, Hell, saturate(0.35 * Zufall + 0.30 * Ecke.g + 1.6 * (gross - 0.40)));
+float3 c = lerp(Satt, Hell, saturate(0.25 * Zufall + 0.65 * Ecke.g + 1.6 * (gross - 0.50)));
 c = lerp(c, Spitze, 0.55 * UV.y * UV.y);
 c = lerp(c, Braun, saturate(Ecke.b));
 float quer = abs(UV.x - 0.5);
 float nah = saturate(1.35 - 280.0 * kPixel);       // Rippe und Zellreihen erst zeigen, wo sie größer als ein Bildpunkt sind
 c *= 1.0 + 0.25 * nah * saturate(1.0 - 9.0 * quer);
 c *= 1.0 + 0.16 * nah * (w.R(float3(UV.x * 16.0, UV.y * 34.0, Ecke.g * 90.0)) - 0.5) * 2.0;
-float licht = lerp(0.25, 1.0, Ecke.r);
-AO = lerp(0.35, 1.0, Ecke.r);
+float licht = lerp(0.10, 1.0, Ecke.r);
+AO = lerp(0.2, 1.0, Ecke.r);
 Rough = lerp(0.50, 0.68, w.R(float3(UV * 5.0, Ecke.g * 50.0))) + 0.15 * Ecke.b;
-Durch = c * float3(1.3, 1.4, 0.5) * licht * (1.0 - 0.7 * Ecke.b);
+Durch = c * float3(0.75, 0.80, 0.28) * licht * (1.0 - 0.7 * Ecke.b);
 return c * licht;
 """
 
@@ -319,19 +319,22 @@ return c * lerp(0.22, 1.0, AO);
 """
 
 GLAS_HLSL = r"""
-// Blätter, die über die Scheibe hinausragen, legen sich von innen ans Glas (GlasMin/GlasMax in cm, rund: Radius > 0)
+// Blätter, die über die Scheibe hinausragen, schmiegen sich von innen ans Glas (GlasMin/GlasMax in cm, rund: Radius > 0).
+// Der letzte Millimeter wird gestaucht statt abgeschnitten: lägen alle in einer Ebene, flimmerten sie ineinander.
+struct FGlas { float R(float e) { const float m = 0.10; return e < m ? m * exp((max(e, -0.8) - m) / m) : e; } } g;
 float2 q = P.xy;
 float2 mid = 0.5 * (GlasMin.xy + GlasMax.xy);
 if (GlasR > 0.0)
 {
 	float2 d = q - mid;
-	float l = length(d);
-	float most = GlasR - 0.03;
-	if (l > most) q = mid + d * (most / l);
+	float l = max(length(d), 0.001), innen = GlasR - 0.02;
+	q = mid + d * ((innen - g.R(innen - l)) / l);
 }
 else
 {
-	q = clamp(q, GlasMin.xy + 0.03, GlasMax.xy - 0.03);
+	float2 lo = GlasMin.xy + 0.02, hi = GlasMax.xy - 0.02;
+	q = lo + float2(g.R(q.x - lo.x), g.R(q.y - lo.y));
+	q = hi - float2(g.R(hi.x - q.x), g.R(hi.y - q.y));
 }
 return float3(q - P.xy, 0.0);
 """

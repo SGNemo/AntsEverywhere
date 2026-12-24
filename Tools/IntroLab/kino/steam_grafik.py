@@ -42,16 +42,31 @@ def farbe(gr, seite=1):
     return Image.fromarray(np.broadcast_to((1 - t) * np.array([255, 249, 235]) + t * np.array([236, 213, 172]), (h, w, 3)).astype(np.uint8))
 
 
+def weich(a, k):
+    """Gauß in voller Genauigkeit (PIL kann das nur mit 8 Bit)"""
+    n = int(3 * k); w = np.exp(-.5 * (np.arange(-n, n + 1) / k) ** 2); w = (w / w.sum()).astype(np.float32)
+    for ax in (0, 1):
+        L = a.shape[ax] + 2 * n; L = 1 << (L - 1).bit_length(); a = np.fft.irfft(np.fft.rfft(a, L, ax) * np.fft.rfft(w, L).reshape((-1, 1) if ax == 0 else (1, -1)), L, ax).take(np.arange(n, n + a.shape[ax]), ax)
+    return a.astype(np.float32)
+
+
 def lege(b, m, x, y, schatten=.6, held=None):
     """Wort ins Bild; mit held steht die Ameise davor und wirft einen weichen Schatten auf die Buchstaben"""
     v = Image.new("L", b.size, 0); v.paste(m, (x, y)); r = max(2, m.height * .06)
     q = v.filter(ImageFilter.GaussianBlur(r)).point(lambda p: int(p * schatten)); o = b.copy(); o.paste((6, 7, 3), (0, 0), q)
     fl = Image.new("RGB", b.size); fl.paste(farbe(m.size), (x, y))
     if held is not None:
-        s = held.filter(ImageFilter.GaussianBlur(r * .55)).point(lambda p: int(p * .55)); fl.paste((60, 42, 24), (0, 0), s)
+        s = held.filter(ImageFilter.GaussianBlur(r * .8)).point(lambda p: int(p * .30)); fl.paste((60, 42, 24), (0, 0), s)
+        # In halb durchsichtigen Bildpunkten (Härchen, unscharfe Kanten) steckt noch der alte Hintergrund: nur ihn gegen die Schrift tauschen, sonst bleibt ein grauer Saum
+        a = np.asarray(held, np.float32)[..., None] / 255; q = np.asarray(b, np.float32); frei = np.where(a < .02, 1., 0.).astype(np.float32); u = q * frei
+        grund = gew = 0.
+        for k, st in ((3, 1.), (9, 1e-2), (30, 1e-4), (90, 1e-6)):
+            f = weich(frei[..., 0], k); gew = gew + st * f[..., None]
+            grund = grund + st * np.stack([weich(u[..., c], k) for c in range(3)], -1)
+        grund = grund / np.maximum(gew, 1e-12); d = np.asarray(v, np.float32)[..., None] / 255
+        neu = q + (1 - a) * d * (np.asarray(fl, np.float32) - grund); ausser = np.asarray(o, np.float32) * (1 - d) * (1 - a) + q * a * (1 - d) + d * neu
+        return Image.fromarray(np.clip(ausser + .5, 0, 255).astype(np.uint8))
     o.paste(fl, (0, 0), v)
-    if held is not None:
-        o.paste(b, (0, 0), held)
     return o
 
 
@@ -85,10 +100,10 @@ def block(breite):
 
 
 if __name__ == "__main__":
-    plakat(1232, 706, ("f_breit", .5, 1, .92), .58, .045, .46, .978, .20, namen=("main_capsule_1232x706",))
+    plakat(1232, 706, ("f_breit", .5, 1, 1), .50, .040, .46, .978, .20, namen=("main_capsule_1232x706",))
     plakat(748, 896, ("f_hoch",), .86, .055, .86, .955, namen=("vertical_capsule_748x896",))
     plakat(600, 900, ("f_hoch",), .88, .075, .88, .950, namen=("library_capsule_600x900",))
-    seitlich(920, 430, ("f_quer",), .385, .575, None, ("header_capsule_920x430", "library_header_920x430"))
+    seitlich(920, 430, ("f_quer",), .385, .580, .275, ("header_capsule_920x430", "library_header_920x430"))
     seitlich(462, 174, ("f_quer", .5, .56, 1), .37, .59, None, ("small_capsule_462x174",))
     fertig(stimmung(schnitt("f_hero", 3840, 1240)[0], .15, .25), "library_hero_3840x1240")
     m = block(1240); b = Image.new("RGBA", (1280, m.height + 40), (0, 0, 0, 0)); v = Image.new("L", b.size, 0); v.paste(m, (20, 20))

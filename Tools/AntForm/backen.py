@@ -236,8 +236,9 @@ def main(ordner):
             if film == "Schenkel":                  # der Ansatz an der Hüfte ist dunkel wie sie, nur das Knie ist hell
                 q["c"][:, 0] *= np.clip((q["v"][:, 2] - .5) / 2.0, .12, 1)
             if film == "Fuss":                      # Krallen etwas zierlicher, aus der Ferne sähen sie sonst wie Haken aus
-                q["v"] = q["v"].astype(np.float64); t = np.clip(q["v"][:, 2] - 12.2, 0, 1)
-                q["v"][:, 0] *= 1 - .28 * t; q["v"][:, 2] -= .3 * t * (q["v"][:, 2] - 12.2)
+                for k in "vh":                      # Haut und Härchen gleich, sonst schweben Härchen neben den Krallen
+                    q[k] = q[k].astype(np.float64); z = q[k][..., 2]; t = np.clip(z - 12.2, 0, 1)
+                    q[k][..., 0] *= 1 - .40 * t; q[k][..., 2] = z - .40 * t * (z - 12.2)
             if film == "Geissel":
                 q["c"][:, 0] = q["c"][:, 0].mean() + (q["c"][:, 0] - q["c"][:, 0].mean()) * .25     # Glieder gehen auch farblich ineinander über
         elif film == "Kiefer":

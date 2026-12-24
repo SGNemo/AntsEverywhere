@@ -10,6 +10,7 @@ class UProceduralMeshComponent;
 class UInstancedStaticMeshComponent;
 class UAntCreaturesComponent;
 class UAntHabitatComponent;
+class UPrimitiveComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
@@ -274,7 +275,7 @@ private:
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Boxes;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Table;
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> GlassPanes;
+	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> GlassPanes;
 	/// Rundes Glas (AntRoundGlass.cpp): Wände, dazu Rand, Boden und Matte
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RoundWalls;
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RoundBases;
