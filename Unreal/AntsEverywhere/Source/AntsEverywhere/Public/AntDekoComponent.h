@@ -7,6 +7,7 @@
 #include "AntDekoComponent.generated.h"
 
 class UInstancedStaticMeshComponent;
+class UMeshComponent;
 class UMaterialInterface;
 class UStaticMesh;
 namespace AntSim { class SimWorld; }
@@ -28,6 +29,9 @@ public:
 	UStaticMesh* LoadPart(const TCHAR* Name);
 	/// Lage einer Form mit Ausgleich für die Achsen und Einheiten des glTF-Imports (aus SM_Marker abgelesen).
 	FTransform Place(const FQuat& Rot, const FVector& At, const FVector& Scale) const;
+
+	/// Pflanze, die im Luftzug (ant.wind) mitgeht und im Glas bleibt; vor dem Aufstellen melden.
+	void AddLeaves(UMeshComponent* Plant) { if (Plant) Leaves.AddUnique(Plant); }
 
 	static const TCHAR* const MeshFolder;
 
@@ -51,7 +55,9 @@ private:
 	bool bCarpetNow = true;          // Krümelboden (ant.teppich)
 	FQuat ImportRot = FQuat::Identity;
 	float ImportScale = 1.f;
+	float WindNow = -1.f;            // zuletzt gesetzter Luftzug (ant.wind)
 	int32 NextPiece = 0;
 	TArray<FPiece> Pieces;           // nur Teile, die dem Boden folgen
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMeshComponent>> Leaves; // alles mit Glas- und Windmaterial
 };
