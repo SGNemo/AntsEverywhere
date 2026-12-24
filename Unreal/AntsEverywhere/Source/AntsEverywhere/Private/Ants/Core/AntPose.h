@@ -74,6 +74,10 @@ namespace AntVis
         struct BroodRest { bool init = false, seen = false; int stage = 0, still = 0, age = 0, cellKey = -1; float3 home, pos; float yaw = 0.0f, roll = 0.0f, len = 0.0f;   uint16_t open[6] = {}; float wallDeep = 0.0f; int openAge = 0; float3 openAt = float3(0, 0, 0); float openYaw = 0.0f; // freie Wand-Richtungen (Merker)
         };
         std::vector<BroodRest> broodRest;
+        /// Kotflecken auf den sichtbaren Boden gelegt (Höhe und Neigung), gemerkt je Fleck. Bleibt über Clear() erhalten
+        struct SpotFit { int key = -1, age = 0; bool ok = false; float3 pos, up; };
+        std::vector<SpotFit> spotFit;
+        const AntSim::SimWorld* world = nullptr; // nur während BuildFrame gesetzt: Fühler weichen Erdwänden aus
         bool broodFresh = true; // erstes Bild: gleich fertig zurechtrücken
         int broodWait = 0; // Bilder seit dem letzten Rücken (weit weg)
         unsigned broodLook = 0; // welches ruhende Stück als Nächstes gegen die Wand geprüft wird
