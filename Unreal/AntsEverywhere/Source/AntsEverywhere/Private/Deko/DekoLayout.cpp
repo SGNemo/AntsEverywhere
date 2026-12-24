@@ -571,6 +571,7 @@ namespace Deko
 					const float2 at = At(x, y);
 					const float shore = Shore(at.x, at.y);
 					if (Nest(at.x, at.y) < 26.0f || Stem(at.x, at.y) < 6.0f || shore < 5.0f || Dish(at.x, at.y) < 5.0f || !gr.Free(at.x, at.y, 1.7f)) continue;
+					if (shore < 11.0f && r6 < 0.6f) continue; // Blick aufs Wasser
 					int mesh; float scale, room, height;
 					if (kind < 0.70f || (kind < 0.86f && shore < 22.0f)) // am Bach bleibt das Gras kurz
 					{

@@ -46,7 +46,7 @@ PFLANZE = {
     "borke": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
     "tannenholz": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
 }
-FELS = {"fels1": (0.62, 0.68, 0.74), "fels2": (0.74, 0.72, 0.68)}   # Felsen mit eigenem Foto: Tönung
+FELS = {"fels1": (0.50, 0.57, 0.66), "fels2": (0.63, 0.65, 0.65)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
     "steine": ("T_Stein_hell", 3.4, (0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385), 0.55),
