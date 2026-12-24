@@ -201,7 +201,7 @@ float3 bn = normalize(float3(q.xy / Radius * 4.0 * rr * Tiefe / Radius, 1.0) * f
 float3 wq = (Mitte + q) / 3.4 + 0.5 * float3(5.3, 7.1, 3.7);
 float3 w = pow(abs(bn) + 1e-3, 8.0); w /= max(w.x + w.y + w.z, 1e-5);
 // Bildschärfe aus dem Abstand der Kamera statt aus Nachbarpunkten (die springen an Kanten im Wasser)
-float mip = log2(max(1.0, 0.7 * abstand));
+float mip = log2(max(1.0, 0.7 * distance(Kamera, P)));
 float3 foto = Texture2DSampleLevel(Foto, FotoSampler, wq.yz, mip).rgb * w.x + Texture2DSampleLevel(Foto, FotoSampler, wq.xz, mip).rgb * w.y + Texture2DSampleLevel(Foto, FotoSampler, wq.xy, mip).rgb * w.z;
 float3 stein = lerp(foto / 0.35, 1.0, Schlamm > 0.0 ? 0.15 : 0.5) * Mittel; // glatt geschliffene Mulde: ruhiger als außen
 // Feiner Schlamm sammelt sich in der Mitte am Grund
