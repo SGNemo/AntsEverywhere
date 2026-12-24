@@ -136,10 +136,10 @@ def chitin(name="chitin", glied=False, skala=1.0):
     b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0095, .0052, .0031)), (.75, (.0240, .0115, .0050)), (1.0, (.0380, .0180, .0074))])
     b = m.mix(m.math("MULTIPLY", fein, .55), b, (.010, .006, .004))
     col = m.mix(m.math("MULTIPLY", BEIN, 8, clamp=True), k, b)
-    col = m.mix(m.math("MULTIPLY", R, RAND[0]), col, RAND[1]); col = m.mix(G, col, (.0009, .0008, .0010)); col = m.mix(B, col, (.07, .036, .016))
+    col = m.mix(m.math("MULTIPLY", R, RAND[0]), col, RAND[1]); col = m.mix(G, col, AUGENFARBE); col = m.mix(B, col, (.07, .036, .016))
     m.l(col, m.b.inputs["Base Color"])
     # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
-    ra = m.math("ADD", .09, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), .34 if glied else .08)))
+    ra = m.math("ADD", .09, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), .13 if glied else .08)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, .16)), .05)
     m.l(m.mix(G, ra, (.10, .10, .10)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel; m.b.inputs["IOR"].default_value = 1.56
     m.l(m.mix(G, (.30, .30, .30), (0, 0, 0)), m.b.inputs["Specular IOR Level"])
@@ -150,7 +150,7 @@ def chitin(name="chitin", glied=False, skala=1.0):
     vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 950 * skala
     netz_ = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 6), 1)
     h = m.math("ADD", m.math("MULTIPLY", netz_, .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = .0011 if glied else .00016
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = .0004 if glied else .00016
     m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
@@ -180,8 +180,13 @@ def haar_mat(name="haar", col=(.17, .128, .085)):
 
 
 TOENUNG = (.90, .855, .78)                          # Durchlass der Flügelhaut: rauchig bernsteinfarben, der Film stellt sie je Szene
+AUGENFARBE = (.0009, .0008, .0010)
 AUGE = (.36, .14, 1.22)                             # Glanz auf dem Auge: Stärke, Rauheit, Brechung
 REGLER = []                                       # (Nodes, Trübung, Durchlass) je Flügelhaut: der Film macht den schlagenden Flügel dichter als den ruhenden
+ADER = .94                                         # Deckung der Adern; im Schlag weniger, sonst stehen sie als Borsten am Gelenk
+RANDGLANZ = .15                                    # Spiegelung im flachen Blickwinkel
+TRUEB = 1.0                                        # Anteil des Belags auf der Haut
+HEBEN = .10                                        # wie steil gefaltete Flügel über dem Hinterleib stehen
 HAUTGLANZ = .019                                   # Spiegelung der Haut bei senkrechtem Blick
 SCHLEIER = 0.0                                     # im Flug mehr: der schlagende Flügel verteilt sich über den ganzen Fächer
 
@@ -214,19 +219,19 @@ def haut_mat(k):
         m.l(f_, q.inputs[0]); m.l(b2.outputs[0], q.inputs["Normal"])
     trueb = m.n("ShaderNodeMixShader"); trueb.inputs[0].default_value = .45; m.l(di.outputs[0], trueb.inputs[1]); m.l(tl.outputs[0], trueb.inputs[2])
     a = m.n("ShaderNodeMixShader")
-    tr_ = m.math("ADD", .004 + SCHLEIER, m.math("ADD", m.math("MULTIPLY", m.noise(tc, 7, 4, .6), .018), m.math("MULTIPLY", wurzel, .07)), clamp=True); m.l(tr_, a.inputs[0]); REGLER.append((m.m.node_tree, tr_.node.inputs[0], klar.inputs[0]))
+    tr_ = m.math("ADD", .004 * TRUEB + SCHLEIER, m.math("ADD", m.math("MULTIPLY", m.noise(tc, 7, 4, .6), .018 * TRUEB), m.math("MULTIPLY", wurzel, .07 * TRUEB)), clamp=True); m.l(tr_, a.inputs[0]); REGLER.append((m.m.node_tree, tr_.node.inputs[0], klar.inputs[0]))
     m.l(klar.outputs[0], a.inputs[1]); m.l(trueb.outputs[0], a.inputs[2])
     lw = m.n("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .35; m.l(b1.outputs[0], lw.inputs["Normal"])
     dick = m.math("ADD", m.math("MULTIPLY", hoehe, 2.2), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 4.0, 2), 1.6), m.math("MULTIPLY", lw.outputs["Facing"], 1.0)))
     schiller = m.ramp(m.math("FRACT", dick), [(0, (.95, .55, .70)), (.2, (.95, .82, .42)), (.42, (.48, .92, .60)), (.62, (.42, .70, 1.0)), (.82, (.78, .52, .95)), (1, (.95, .55, .70))])
-    gl = m.n("ShaderNodeBsdfAnisotropic"); m.l(m.mix(.24, (.92, .90, .86), schiller), gl.inputs["Color"]); gl.inputs["Roughness"].default_value = .10; m.l(b2.outputs[0], gl.inputs["Normal"])
-    b = m.n("ShaderNodeMixShader"); m.l(m.math("ADD", HAUTGLANZ, m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 3.0), .15), clamp=True), b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2])
+    gl = m.n("ShaderNodeBsdfAnisotropic"); m.l(m.mix(.24, (.92, .90, .86), schiller), gl.inputs["Color"]); gl.inputs["Roughness"].default_value = .07; m.l(b2.outputs[0], gl.inputs["Normal"])
+    b = m.n("ShaderNodeMixShader"); m.l(m.math("ADD", m.math("MULTIPLY", HAUTGLANZ * 6.5, m.math("SUBTRACT", m.noise(tc, 5.5, 3, .55), .43), clamp=True), m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 3.0), RANDGLANZ), clamp=True), b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2])
     # Adern: durchscheinendes Chitin
     vf = m.mix(dunkel, (.027, .013, .0055), (.010, .006, .003))
     vd = m.n("ShaderNodeBsdfDiffuse"); m.l(vf, vd.inputs[0])                          # matt ohne Glanz: im Streiflicht wurden die Adern sonst zu weißen Streifen
-    vt = m.n("ShaderNodeBsdfTranslucent"); m.l(m.mix(dunkel, (.070, .030, .010), (.010, .0045, .002)), vt.inputs[0])
+    vt = m.n("ShaderNodeBsdfTranslucent"); m.l(m.mix(dunkel, (.045, .019, .006), (.010, .0045, .002)), vt.inputs[0])
     v = m.n("ShaderNodeMixShader"); v.inputs[0].default_value = .45; m.l(vd.outputs[0], v.inputs[1]); m.l(vt.outputs[0], v.inputs[2])
-    e = m.n("ShaderNodeMixShader"); m.l(m.math("MULTIPLY", ader, .94), e.inputs[0]); m.l(b.outputs[0], e.inputs[1]); m.l(v.outputs[0], e.inputs[2]); m.l(e.outputs[0], m.out.inputs[0])
+    e = m.n("ShaderNodeMixShader"); m.l(m.math("MULTIPLY", m.math("SUBTRACT", m.math("MULTIPLY", ader, 1.09), .09, clamp=True), ADER), e.inputs[0]); m.l(b.outputs[0], e.inputs[1]); m.l(v.outputs[0], e.inputs[2]); m.l(e.outputs[0], m.out.inputs[0])
     return m.m
 
 
@@ -423,7 +428,7 @@ def fluegel_teile(T, fwd, up, G, art, sd, offen, schlag, phase):
     back = -fwd * np.cos(yaw) + sv * (sd * np.sin(yaw))
     nor = up * 1.0 + sv * (sd * .30 * (1 - np.clip(offen * 2, 0, 1)))
     # gefaltet liegen die Flügel dachartig über dem Hinterleib
-    back = back + up * ((1 - np.clip(offen * 2, 0, 1)) * .10)
+    back = back + up * ((1 - np.clip(offen * .8, 0, 1)) * HEBEN)
     back = dreh(back, fwd, -sd * lift); nor = dreh(nor, fwd, -sd * lift)
     back = nrm(back); nor = nrm(nor - back * dot(nor, back))
     twist = sd * schlag * .65 * np.sin(phase)
@@ -434,7 +439,7 @@ def fluegel_teile(T, fwd, up, G, art, sd, offen, schlag, phase):
 
 
 KAHL = dict(Schenkel=9.0, Schiene=9.0, Schaft=9.0, KopfA=.0003, KopfK=.0003, LeibA=.0002, BrustA=.00022, LeibK=.0002, BrustK=.0002, LeibM=.0002)      # Dicke in cm, ab der eine Borste stehen bleibt
-HAARDICKE = dict(Schenkel=.6, Schiene=.65, Schaft=.6, KopfK=.36, BrustA=.26, KopfM=1, BrustM=1, LeibM=1, BrustK=.45, LeibK=.6)          # die Teile aus nah.py sind für die Nähe zu grob behaart
+HAARDICKE = dict(Schenkel=.38, Schiene=.40, Schaft=.38, KopfK=.36, BrustA=.26, KopfM=1, BrustM=1, LeibM=1, BrustK=.45, LeibK=.6)          # die Teile aus nah.py sind für die Nähe zu grob behaart
 
 
 class Zoo:

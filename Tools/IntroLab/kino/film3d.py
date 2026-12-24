@@ -627,9 +627,9 @@ def halm():
     ob = bpy.data.objects.new("halm", me); sc.collection.objects.link(ob)
     # feine Härchen am Halm
     n = A.Netz(); n.add(q[0], q[1], f, (0, 0, 0, 0)); n.fertig()
-    n.haare(5200, .045, .9, .00055, richtung=(0, 1, 0), saat=7, streu=.5)
-    h, w = n.haar[0]
-    hm = tier.haar_mat("halmhaar", (.55, .62, .38))
+    n.haare(5200, .024, .8, .00036, richtung=(0, 1, 0), saat=7, streu=.8); n.haare(1500, .040, .9, .00034, richtung=(0, 1, 0), saat=8, streu=.7)
+    h, w = np.concatenate([q_[0] for q_ in n.haar]), np.concatenate([q_[1] for q_ in n.haar])
+    hm = tier.haar_mat("halmhaar", (.36, .42, .22))
     o2 = bpy.data.objects.new("halmhaar", tier.fell("halmhaar", h, w, hm)); sc.collection.objects.link(o2)
 
 
@@ -682,15 +682,31 @@ def reagenzglas():
     wm = Mat("watte"); wm.b.inputs["Base Color"].default_value = (.90, .90, .885, 1); wm.b.inputs["Roughness"].default_value = 1; wm.b.inputs["Specular IOR Level"].default_value = 0
     tl_, mx_ = wm.n("ShaderNodeBsdfTranslucent"), wm.n("ShaderNodeMixShader"); tl_.inputs[0].default_value = (.92, .92, .91, 1); mx_.inputs[0].default_value = .5      # Licht geht durch die Fasern; Subsurface streut im Standard rot
     wm.l(wm.b.outputs[0], mx_.inputs[1]); wm.l(tl_.outputs[0], mx_.inputs[2]); wm.l(mx_.outputs[0], wm.out.inputs[0])
-    dreh_mesh("wattekern", [(4.7, .001), (4.72, .6), (4.85, .70), (5.4, .71), (5.75, .62), (5.92, .35), (5.98, .001)], 60, wm.m).matrix_world = base
-    n = 34000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.0 + .95 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
+    dreh_mesh("wattekern", [(4.7, .001), (4.72, .6), (4.85, .70), (5.4, .73), (5.68, .71), (5.79, .5), (5.82, .001)], 60, wm.m).matrix_world = base
+    n = 34000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.62 + .24 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
     p = np.stack([x, rr * np.cos(a), rr * np.sin(a)], 1); d = nrm(r.normal(size=(n, 3)) * [.45, 1, 1]); Q = np.empty((n, 8, 3), np.float32)
     for j in range(8):
-        Q[:, j] = p; d = nrm(d + r.normal(0, .55, (n, 3))); p = p + d * .055
+        Q[:, j] = p; d = nrm(d + r.normal(0, .55, (n, 3))); p = p + d * .034
         q_ = np.linalg.norm(p[:, 1:], axis=1, keepdims=True); p[:, 1:] *= np.minimum(1, .755 / q_)
     cu = bpy.data.hair_curves.new("watte"); cu.add_curves([8] * n); cu.points.foreach_set("position", Q.ravel())
     at = cu.attributes.get("radius") or cu.attributes.new("radius", "FLOAT", "POINT"); at.data.foreach_set("value", np.full(n * 8, .0011, np.float32)); cu.materials.append(wm.m)
     o = bpy.data.objects.new("watte", cu); sc.collection.objects.link(o); o.matrix_world = base
+    # Erdstaub auf dem Glasboden: darauf fällt der Schatten der Königin, sonst schwebt sie über durchsichtigem Glas
+    a = np.linspace(-1.0, 1.0, 40); xx = np.linspace(5.9, L - .05, 260); X_, A_ = np.meshgrid(xx, a); R_ = Ri - .0025
+    v = np.stack([X_, R_ * np.sin(A_), -R_ * np.cos(A_)], -1).reshape(-1, 3); m_ = len(xx)
+    j, i = np.meshgrid(np.arange(len(a) - 1), np.arange(m_ - 1), indexing="ij"); p = (j * m_ + i).ravel()
+    me = bpy.data.meshes.new("staub"); me.from_pydata(v.tolist(), [], np.stack([p, p + 1, p + m_ + 1, p + m_], 1).tolist())
+    st = Mat("staub"); tc = st.n("ShaderNodeTexCoord").outputs["Object"]; se = st.n("ShaderNodeSeparateXYZ"); st.l(tc, se.inputs[0])
+    di, tr = st.n("ShaderNodeBsdfDiffuse"), st.n("ShaderNodeBsdfTransparent"); di.inputs[0].default_value = (.30, .235, .165, 1); mx = st.n("ShaderNodeMixShader")
+    fl = st.math("MULTIPLY", st.math("SUBTRACT", st.noise(tc, 70, 6, .75), .47), 5, clamp=True); wo = st.math("ADD", .10, st.math("MULTIPLY", st.noise(tc, 1.6, 3), .55))
+    rd = st.math("SUBTRACT", 1, st.math("POWER", st.math("DIVIDE", se.outputs[1], .66), 2), clamp=True)
+    st.l(st.math("MULTIPLY", st.math("ADD", st.math("MULTIPLY", fl, .75), .24), st.math("MULTIPLY", wo, rd)), mx.inputs[0]); st.l(tr.outputs[0], mx.inputs[1]); st.l(di.outputs[0], mx.inputs[2]); st.l(mx.outputs[0], st.out.inputs[0])
+    me.materials.append(st.m); o = bpy.data.objects.new("staub", me); sc.collection.objects.link(o); o.matrix_world = base
+    # heller Himmelsstreifen, nur in Spiegelungen: gibt dem Rohr seine durchgehenden Glanzkanten
+    lm = Mat("streif"); em = lm.n("ShaderNodeEmission"); em.inputs[0].default_value = (1, .97, .92, 1); em.inputs[1].default_value = 3.2; lm.l(em.outputs[0], lm.out.inputs[0])
+    me = bpy.data.meshes.new("streif"); me.from_pydata([(-4, -1, 0), (22, -1, 0), (22, 1, 0), (-4, 1, 0)], [], [(0, 1, 2, 3)]); me.materials.append(lm.m)
+    o = bpy.data.objects.new("streif", me); sc.collection.objects.link(o); o.matrix_world = base @ Matrix.Translation((0, -4.0, 9.0)) @ Matrix.Diagonal((1, 1.5, 1, 1))
+    o.visible_camera = o.visible_diffuse = o.visible_shadow = o.visible_transmission = o.visible_volume_scatter = False
     return base
 
 
@@ -730,8 +746,8 @@ def am_blatt(V, J, luft, G):
 
 
 def tiere(koll):
-    tier.SCHLEIER = {1: .004, 2: .055}.get(EINST, 0.0)
-    tier.TOENUNG = {1: (.86, .81, .71), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {1: .055, 2: .03}.get(EINST, .045); tier.AUGE = (.9, .16, 1.42)
+    tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.TRUEB = {1: .22, 2: .8, 3: .85}.get(EINST, .5); tier.ADER = {2: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
+    tier.TOENUNG = {1: (.84, .78, .67), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .032, 1: .046, 2: .02, 3: .050}.get(EINST, .022); tier.AUGE = (.8 if EINST < 4 else .25, .20, 1.40); tier.RANDGLANZ = {3: .10, 1: .12}.get(EINST, .15); tier.AUGENFARBE = (.020, .0165, .0150)
     tier.RAND = (.70, (.078, .050, .030))
     Z = tier.Zoo(koll)
     DE = Decke()
@@ -769,6 +785,9 @@ def tiere(koll):
                 J[:, f - 2, 1] += mi[:, 0]; J[:, f - 1, 1] += mi[:, 0] * .6 + dz[:, q] * .4; J[:, f, 1] += dz[:, q]
             for q in (20, 23):
                 J[:, q, 1] = np.maximum(J[:, q, 1], np.where(boden[:, 0] > 0, hoch(J[:, q, 0], J[:, q, 2]) + .012 * G, -99))
+        if EINST == 4 and n == "1":                  # im Spiel schweben die Füße einen halben Millimeter über dem Glas
+            u_ = np.clip((14.0 - ((V[:, 1, [0, 2]] - _ta[[0, 2]]) @ _tb[[0, 2]])) / .9, 0, 1)[:, None]; u_ = .043 * u_ * u_ * (3 - 2 * u_)
+            V[:, 0:3, 1] -= u_; J[:, :, 1] -= u_
         if EINST == 1 and n == "1":
             am_blatt(V, J, luft, G)
         t = dict(art=art, g=G, kopf=B(V[:, 0]), brust=B(V[:, 1]), leib=B(V[:, 2]), auf=B(V[:, 3]), vor=B(V[:, 4]), kopfvor=B(V[:, 5]), kopfauf=B(V[:, 6]), gelenke=B(J), luft=luft)
@@ -810,7 +829,7 @@ def tiere(koll):
                     for z in np.arange(math.floor(zf[0]), math.ceil(zf[-1]) + 1):
                         u = float(np.clip(np.interp(z, zf, D[:, 4]) * 2, 0, 1))
                         if u != letzt or z == math.ceil(zf[-1]):
-                            tr_.default_value = .004 + tier.SCHLEIER + u * (.09 - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46))] + [1]
+                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * (.09 - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46))] + [1]
                             tr_.keyframe_insert("default_value", frame=z); kl_.keyframe_insert("default_value", frame=z)
                         letzt = u
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
@@ -849,7 +868,7 @@ def licht():
     mp.inputs["Rotation"].default_value = (0, 0, -math.pi / 2 - (2 * math.pi * (.6003 - .5) - .62))
     nt.links.new(tc.outputs["Generated"], mp.inputs[0]); nt.links.new(mp.outputs[0], env.inputs[0])
     lim = nt.nodes.new("ShaderNodeMix"); lim.data_type, lim.blend_type = "RGBA", "DARKEN"
-    lim.inputs[0].default_value = 1; lim.inputs[7].default_value = (14, 14, 14, 1)
+    lim.inputs[0].default_value = 1; lim.inputs[7].default_value = (6, 6, 6, 1) if EINST in (1, 2) else (14, 14, 14, 1)
     nt.links.new(env.outputs[0], lim.inputs[6])
     warm = nt.nodes.new("ShaderNodeMix"); warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"
     warm.inputs[0].default_value = 1; warm.inputs[7].default_value = (1.06, 1.0, .90, 1)
@@ -898,7 +917,7 @@ def kamera():
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
     cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
-    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 1.4, 2: 5.0, 3: 2.0, 4: 3.4}[EINST]
+    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 1.4, 2: 3.6, 3: 2.0, 4: 3.4}[EINST]
     li = bpy.data.lights.new("aufheller", "AREA"); li.shape, li.size = "DISK", 5.0
     lo = bpy.data.objects.new("aufheller", li); lo.parent = co; lo.location = (-3.2, 2.6, 1.0)
     f0 = float(FOK.mean()); lo.rotation_euler = (Vector((0, 0, -f0)) - lo.location).to_track_quat("-Z", "Y").to_euler()
