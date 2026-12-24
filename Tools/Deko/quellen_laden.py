@@ -14,9 +14,9 @@ WIESE = ["grass_medium_01", "dandelion_01", "weed_plant_02"]
 # Biotop (biotop_backen.py): Felsen, Bäumchen, Gras, Kräuter
 BIOTOP = ["rock_moss_set_01", "rock_moss_set_02", "pine_sapling_small", "fir_sapling", "grass_medium_01", "grass_medium_02",
           "celandine_01", "dandelion_01"]
-HOEHE = "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_08/rock_08_disp_2k.jpg"   # Relief der Felsen
+HOEHE = "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_disp_2k.jpg"   # Relief der Felsen
 HIMMEL = "meadow_2"   # Rundum-Foto einer Sommerwiese mit Sonne (HDR)
-KACHELN = ["rock_boulder_dry", "rock_08", "brown_mud_03"]
+KACHELN = ["rock_boulder_dry", "rock_08", "brown_mud_03", "rock_face_03"]
 ERDE = "farm_soil"    # Krümel des Bodens in 4k (erde_backen.py)
 UA = {"User-Agent": "asset-fetch/1.0"}
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,7 +63,7 @@ if __name__ == "__main__":
             print("ok", name)
         for name in ex.map(kachel, KACHELN):
             print("ok", name)
-    with open(os.path.join(HERE, "quellen", "rock_08", "textures", "rock_08_disp_2k.jpg"), "wb") as f:
+    with open(os.path.join(HERE, "quellen", "rock_face_03", "textures", "rock_face_03_disp_2k.jpg"), "wb") as f:
         f.write(get(HOEHE))
     for a in (ERDE, "rock_moss_set_01", "rock_moss_set_02"):    # mehrere Felsen teilen sich ein Foto
         print("ok", kachel(a, "4k"))

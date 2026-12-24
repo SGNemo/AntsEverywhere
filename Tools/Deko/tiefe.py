@@ -308,9 +308,24 @@ def hoehenbild(pfad):
     return (A - A.mean()) / A.std()
 
 
+def _glatte_richtung(P, N, F, runden=12):
+    """Normalen über die Nachbarn mitteln: Kleine umgeklappte Dreiecke des Scans reißen beim Verschieben sonst schwarze Löcher auf."""
+    wo, art = np.unique(np.round(P / 1e-4).astype(np.int64), axis=0, return_inverse=True)
+    art, k = art.ravel(), len(wo)
+    G = art[F]
+    M = np.stack([np.bincount(art, N[:, i], k) for i in range(3)], 1)
+    for _ in range(runden):
+        S = M * 0.5
+        for a, z in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)):
+            for i in range(3):
+                S[:, i] += np.bincount(G[:, a], M[G[:, z], i], k)
+        M = S / np.maximum(np.linalg.norm(S, axis=1), 1e-9)[:, None]
+    return M[art]
+
+
 def fels(me, hoehen, kachel, dreiecke, tief=0.03, seed=0.0, risse=1.0, korn=0.0):
     """Glatter Scan -> Stein mit Rissen, Stufen und Narben. tief = Maß des Reliefs in cm; nach außen höchstens 0,6 davon,
-    die Füße der Ameisen bleiben so auf der gerechneten Form. korn = raue Verwitterung von 1 bis 7 mm Größe. Attribut "Spalt": 0 in Rissen, 1 frei."""
+    die Füße der Ameisen bleiben so auf der gerechneten Form. korn = raue Verwitterung, Kanten und Risse von 1 bis 10 mm Größe. Attribut "Spalt": 0 in Rissen, 1 frei."""
     if me.uv_layers:
         P, UV, F = _lesen(me)
     else:
@@ -339,15 +354,15 @@ def fels(me, hoehen, kachel, dreiecke, tief=0.03, seed=0.0, risse=1.0, korn=0.0)
         s = w.z * 7.0 + 1.4 * noise.noise(w * 2.6)                               # schräge Schichten mit scharfer Kante
         stufe[i] = ((s - math.floor(s)) ** 5 - 0.17) * min(1.0, wo_ * 1.4)
     d = 0.42 * np.clip(h1, -2.5, 2) + 0.16 * np.clip(h2, -2.5, 2) - 0.7 * stufe * risse - 2.0 * riss * risse
-    if korn:
-        h3 = _dreiseitig(hoehen, q * 10.3 + 0.77 + seed, N)
-        d += korn * (0.45 * np.clip(h2, -2.5, 2) + 0.42 * np.clip(h3, -2.5, 2) - 0.25)
-        d = np.where(d > 0, 0.6 * np.tanh(d / 0.6), d)
-    d = np.clip(d, -2.6, 0.6)
-    P2 = P + N * (d * tief)[:, None]
+    if korn:                                     # echtes Felsrelief mit Kanten und Rissen in zwei Größen, keine runden Wellen
+        N = _glatte_richtung(P, N, F, 4)
+        h1, h3 = _dreiseitig(hoehen, q + seed, N), _dreiseitig(hoehen, q * 2.6 + 0.77 + seed, N)
+        d = korn * (0.75 * np.clip(h1, -3, 1.6) + 0.45 * np.clip(h3, -3, 1.6)) - 0.5 * stufe * risse - 1.2 * riss * risse - 0.4
+    d = np.clip(d, -4.0 if korn else -2.6, 1.0 if korn else 0.6)
+    P2 = P + (_glatte_richtung(P, N, F) if korn else N) * (d * tief)[:, None]
     N2 = _normalen(P2, F)
     licht = _himmel(P2, N2, F, 14, 0.5 / g, 0.002)
-    nah = np.clip(1.0 + 0.30 * d, 0.25, 1.0)
+    nah = np.clip(1.0 + (0.18 if korn else 0.30) * d, 0.25, 1.0)
     out = _mesh("fels", P2, F, UV)
     out.normals_split_custom_set_from_vertices(N2.tolist())
     out.attributes.new("Spalt", "FLOAT", "POINT").data.foreach_set("value", (np.clip(0.25 + 0.85 * licht, 0, 1) * nah).astype(np.float32))
