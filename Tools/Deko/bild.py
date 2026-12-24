@@ -27,6 +27,7 @@ def opt(name, default):
 
 LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "vorher" = kühles Fenster bis VERSION 66
 BREITE, PROBEN, SZENE = opt("--breite", 1200), opt("--proben", 48), opt("--szene", os.path.join(HERE, "out"))
+FILM, HELL = opt("--film", 0), opt("--hell", 0.0)      # Bilder einer Schleife mit Luftzug; Belichtung in Blenden
 EXTRA = opt("--extra", "")               # Python-Dateien (mit Komma), die nach der Deko in dieser Szene laufen, etwa biotop.py
 OUT, WANT = os.path.abspath(args[0]), args[1:] or ["vorne", "schraeg", "oben", "nah"]
 
@@ -539,9 +540,10 @@ VIEWS = {   # Ort, Ziel, Brennweite, Seitenverhältnis
     "vorne": ((0, -58, 14), (0, 0, 4.5), 50, 0.9),
     "schraeg": ((-19, -25, 30), (0, 0, 12.0), 42, 0.8),
     "oben": ((0, -3, 48), (0, 0.2, 12), 60, 0.66),
-    "ganz": ((-3.0, -40, 21.5), (0.2, 0, 13.6), 62, 0.60),
+    "ganz": ((2.5, -38, 24.0), (0.3, 0, 12.9), 60, 0.60),
     "ueber": ((-9.0, -27, 26), (0.2, 0.2, 12.4), 48, 0.62),
     "drin": ((-3.6, -5.2, 13.7), (-2.6, 2.0, 13.3), 30, 0.62),
+    "bach": ((5.0, -5.4, 15.2), (7.2, 2.4, 12.6), 32, 0.66),
     "fels": ((-5.2, -3.2, 14.6), (-4.6, 2.2, 13.4), 38, 0.66),
     "nah": ((-7.5, -7.0, 17.0), (-4.2, 1.4, 12.6), 40, 0.7),
     "nah2": ((3.0, -8.5, 16.5), (5.6, 0.8, 12.3), 38, 0.7),
@@ -568,6 +570,7 @@ sc.cycles.transparent_max_bounces = 24
 sc.cycles.max_bounces = 6
 sc.view_settings.view_transform = "AgX"
 sc.view_settings.look = "AgX - Medium High Contrast"
+sc.view_settings.exposure += HELL
 SCHARF = {"drin": (9.5, 5.0), "fels": (4.6, 11.0)}         # Schärfe-Abstand, Blende
 sc.render.image_settings.file_format = "JPEG"
 sc.render.image_settings.quality = 92
@@ -582,6 +585,13 @@ for v in WANT:
     if v in SCHARF:
         cam.dof.focus_distance, cam.dof.aperture_fstop = SCHARF[v][0], SCHARF[v][1] * 0.1      # Maß 1 = 1 cm statt 1 m
     sc.render.resolution_x, sc.render.resolution_y = BREITE, int(BREITE * asp)
+    if FILM:
+        for i in range(FILM):
+            sc.render.filepath = "%s_%s_%03d.jpg" % (OUT, v, i)
+            if not os.path.exists(sc.render.filepath):
+                wind(i / FILM)
+                bpy.ops.render.render(write_still=True)
+        continue
     sc.render.filepath = OUT + "_" + v + ".jpg"
     bpy.ops.render.render(write_still=True)
     print("Bild", sc.render.filepath)

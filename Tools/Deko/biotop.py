@@ -165,7 +165,8 @@ felsmaterial(F2)
 f1 = lambda k: F1["rock_moss_set_01_rock%02d" % k]
 f2 = lambda k: F2["rock_moss_set_02_rock%02d" % k]
 frei = [(5.15, -1.65, 1.2), (-5.95, -2.15, 1.3), (-1.95, 3.35, 0.5)]        # Schalen, Teller, Läusepflanze (und der Bach, wenn er mitläuft)
-frei += [(a, b, c) for a, b, c in ((7.6, 4.4, 1.5), (7.4, 2.8, 1.4), (6.9, 2.0, 1.0), (6.5, 1.4, 1.0), (6.3, 0.7, 1.0), (6.3, 0.0, 1.0), (6.6, -0.7, 1.0), (7.0, -1.4, 1.0), (7.8, -2.6, 1.0), (7.6, -4.0, 1.6))]
+# Bachlauf aus bach.py mit freiem Ufer; nichts wächst aus den Felsen am Wasserfall
+frei += [(7.6, 4.6, 2.1), (7.4, 2.8, 1.75), (6.9, 1.9, 1.45), (6.5, 1.1, 1.35), (6.3, 0.3, 1.35), (6.4, -0.4, 1.35), (6.8, -1.1, 1.35), (7.3, -1.9, 1.4), (7.6, -2.9, 1.7), (7.5, -4.2, 1.9), (6.6, -5.0, 1.5)]
 
 
 def platz(x, y, r=0.0):
@@ -207,9 +208,9 @@ LOEWE = {k: v for k, v in _scan("dandelion_01", 0.35, (0.6, 0.72, 0.5)).items() 
 _gr = _scan("grass_medium_02", 0.4, (0.66, 0.86, 0.45))
 HOCH, KURZ = {k: v for k, v in _gr.items() if k[-1] in "de"}, {k: v for k, v in _gr.items() if k[-1] in "abc"}
 RASEN = {k: v for k, v in _scan("grass_medium_01", 0.4, (0.70, 0.88, 0.50)).items() if "tiny" in k or "small" in k or "mid" in k}
-for x, y, g in ((-9.0, 2.0, 4.0), (-2.6, 5.1, 3.6), (0.0, 4.8, 3.4), (5.9, 5.1, 4.6), (9.2, 3.4, 4.0), (9.2, 5.2, 4.2), (-7.2, 5.3, 3.8), (8.9, 0.6, 3.0)):
+for x, y, g in ((-9.0, 2.0, 4.0), (-2.6, 5.1, 3.6), (0.0, 4.8, 3.4), (5.7, 5.0, 3.6), (9.3, 2.6, 2.8), (-7.2, 5.3, 3.8), (8.9, 0.6, 3.0)):
     setz(FARN, x, y, g, "farn")
-for x, y, h in ((0.9, 5.2, 4.8), (3.6, 5.3, 4.2), (-5.9, 5.4, 4.2), (-9.3, -1.0, 3.2), (9.3, -1.2, 3.4), (-1.0, 5.3, 4.0), (7.0, 5.4, 4.6)):
+for x, y, h in ((0.9, 5.2, 4.8), (3.6, 5.3, 4.2), (-5.9, 5.4, 4.2), (-9.3, -1.0, 3.2), (9.3, -1.2, 3.4), (-1.0, 5.3, 4.0), (5.2, 5.5, 3.6)):
     setz(HOCH, x, y, h, "gras", hoehe=True)
 # Grasnarbe: dicht hinten und an den Seiten, läuft zur freien Mitte aus; nie auf Stein
 for i in range(1500):
@@ -219,6 +220,8 @@ for i in range(1500):
     if _g.random() > max(0.0, min(1.0, (mitte - 0.85) * 2.2 + fleck * 1.3)) or not platz(x, y, -0.25) or imfels(x, y):
         continue
     z = _g.random()
+    if x > 4.6 and 0.70 <= z < 0.86:         # am Bach bleibt das Gras kurz
+        z = 0.1
     if z < 0.70:
         setz(RASEN, x, y, _g.uniform(0.9, 1.9), "gras", kipp=14, hoehe=True)
     elif z < 0.86:
@@ -239,3 +242,24 @@ for i in range(150):
     x, y = a + q * math.cos(w), b + q * math.sin(w)
     if platz(x, y, -0.2):
         stelle(MOOS[i % 4], x, y, _g.uniform(0.7, 1.9), _g.uniform(0, 360), 0.05, name="moos")
+
+
+# ---- Luftzug für ein Probevideo (bild.py --film N): Böen wandern von rechts nach links, jede Pflanze zittert etwas eigen
+WIND = [(o, o.matrix_world.copy(), _g.uniform(0, 6.28), {"gras": 7.0, "farn": 4.0, "kraut": 5.0, "baum": 2.2, "moos": 0.0}.get(o.name.split("_")[1].split(".")[0], 0.0))
+        for o in sc.objects if o.name.startswith("bio_")]
+
+
+def wind(t):
+    """t: 0..1 über die ganze Schleife."""
+    p = 2 * math.pi * t
+    for o, m, z, a in WIND:
+        if not a:
+            continue
+        x, y = m.translation.x, m.translation.y
+        w = 0.22 * x + 0.10 * y
+        boe = 0.5 + 0.32 * math.sin(p + w) + 0.18 * math.sin(2 * p + 1.7 * w + 1.0)
+        neig = a * (0.15 + 0.85 * boe * boe) + a * 0.16 * (0.3 + boe) * math.sin((5 + int(z * 10) % 4) * p + z)
+        quer = a * 0.18 * (0.3 + boe) * math.sin((3 + int(z * 7) % 4) * p + 2 * z)
+        r = Matrix.Rotation(math.radians(-neig), 4, "Y") @ Matrix.Rotation(math.radians(quer), 4, "X")
+        f = Matrix.Translation(m.translation)
+        o.matrix_world = f @ r @ f.inverted() @ m
