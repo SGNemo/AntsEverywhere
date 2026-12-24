@@ -455,7 +455,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 		if (!Col) Col = &BaseColor.Add(L, L->GetLightColor());
 		const FLinearColor Want = bRed ? FLinearColor(1.f, 0.08f, 0.03f) : *Col;
 		if (!L->GetLightColor().Equals(Want, 0.01f)) L->SetLightColor(Want);
-		const float Lamp = bDayNight ? (bRed ? 0.7f : Day) : 1.f;
+		const float Lamp = bDayNight ? (bRed ? 0.78f : Day) : 1.f;
 		Apply(L, L->Intensity, Lamp * Xr, [L](float v) { L->SetIntensity(v); });
 	}
 	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
