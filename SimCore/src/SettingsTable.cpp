@@ -439,7 +439,6 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foraging.proteinRefuse") { ants.foraging.proteinRefuse = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.startRate") { ants.foraging.startRate = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.goAgain") { ants.foraging.goAgain = (float)std::atof(v.c_str()); return true; }
-    if (k == "foraging.cropHold") { ants.foraging.cropHold = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.knownSated") { ants.foraging.knownSated = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.knownRate") { ants.foraging.knownRate = (float)std::atof(v.c_str()); return true; }
     if (k == "foraging.noviceTrips") { ants.foraging.noviceTrips = (float)std::atof(v.c_str()); return true; }
@@ -1118,7 +1117,6 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "proteinRefuse") { ants.foraging.proteinRefuse = (float)std::atof(v.c_str()); return true; }
     if (k == "startRate") { ants.foraging.startRate = (float)std::atof(v.c_str()); return true; }
     if (k == "goAgain") { ants.foraging.goAgain = (float)std::atof(v.c_str()); return true; }
-    if (k == "cropHold") { ants.foraging.cropHold = (float)std::atof(v.c_str()); return true; }
     if (k == "knownSated") { ants.foraging.knownSated = (float)std::atof(v.c_str()); return true; }
     if (k == "knownRate") { ants.foraging.knownRate = (float)std::atof(v.c_str()); return true; }
     if (k == "noviceTrips") { ants.foraging.noviceTrips = (float)std::atof(v.c_str()); return true; }
@@ -1805,7 +1803,6 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foraging.proteinRefuse") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.proteinRefuse); out = b; return true; }
     if (k == "foraging.startRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.startRate); out = b; return true; }
     if (k == "foraging.goAgain") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.goAgain); out = b; return true; }
-    if (k == "foraging.cropHold") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.cropHold); out = b; return true; }
     if (k == "foraging.knownSated") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.knownSated); out = b; return true; }
     if (k == "foraging.knownRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.knownRate); out = b; return true; }
     if (k == "foraging.noviceTrips") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceTrips); out = b; return true; }
@@ -2484,7 +2481,6 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "proteinRefuse") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.proteinRefuse); out = b; return true; }
     if (k == "startRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.startRate); out = b; return true; }
     if (k == "goAgain") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.goAgain); out = b; return true; }
-    if (k == "cropHold") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.cropHold); out = b; return true; }
     if (k == "knownSated") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.knownSated); out = b; return true; }
     if (k == "knownRate") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.knownRate); out = b; return true; }
     if (k == "noviceTrips") { std::snprintf(b, sizeof b, "%g", (double)ants.foraging.noviceTrips); out = b; return true; }
@@ -3171,7 +3167,6 @@ std::vector<std::string> SettingNames()
         "foraging.proteinRefuse",
         "foraging.startRate",
         "foraging.goAgain",
-        "foraging.cropHold",
         "foraging.knownSated",
         "foraging.knownRate",
         "foraging.noviceTrips",
@@ -3863,7 +3858,6 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "proteinRefuse = " "%g" "\n", (double)ants.foraging.proteinRefuse); r += b;
     std::snprintf(b, sizeof b, "startRate = " "%g" "\n", (double)ants.foraging.startRate); r += b;
     std::snprintf(b, sizeof b, "goAgain = " "%g" "\n", (double)ants.foraging.goAgain); r += b;
-    std::snprintf(b, sizeof b, "cropHold = " "%g" "\n", (double)ants.foraging.cropHold); r += b;
     std::snprintf(b, sizeof b, "knownSated = " "%g" "\n", (double)ants.foraging.knownSated); r += b;
     std::snprintf(b, sizeof b, "knownRate = " "%g" "\n", (double)ants.foraging.knownRate); r += b;
     std::snprintf(b, sizeof b, "noviceTrips = " "%g" "\n", (double)ants.foraging.noviceTrips); r += b;
