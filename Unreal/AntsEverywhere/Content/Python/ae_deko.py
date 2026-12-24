@@ -46,7 +46,7 @@ PFLANZE = {
     "borke": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
     "tannenholz": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
 }
-FELS = {"fels1": (0.50, 0.57, 0.66), "fels2": (0.63, 0.65, 0.65)}   # Felsen mit eigenem Foto: Tönung
+FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
     "steine": ("T_Stein_hell", 3.4, (0.15, 0.123, 0.093), (0.25, 0.217, 0.170), (0.36, 0.328, 0.275), 0.55),
@@ -201,7 +201,7 @@ float3 bn = normalize(float3(q.xy / Radius * 4.0 * rr * Tiefe / Radius, 1.0) * f
 float3 wq = (Mitte + q) / 3.4 + 0.5 * float3(5.3, 7.1, 3.7);
 float3 w = pow(abs(bn) + 1e-3, 8.0); w /= max(w.x + w.y + w.z, 1e-5);
 // Bildschärfe aus dem Abstand der Kamera statt aus Nachbarpunkten (die springen an Kanten im Wasser)
-float mip = log2(max(1.0, 0.7 * abstand));
+float mip = log2(max(1.0, 0.7 * distance(Kamera, P)));
 float3 foto = Texture2DSampleLevel(Foto, FotoSampler, wq.yz, mip).rgb * w.x + Texture2DSampleLevel(Foto, FotoSampler, wq.xz, mip).rgb * w.y + Texture2DSampleLevel(Foto, FotoSampler, wq.xy, mip).rgb * w.z;
 float3 stein = lerp(foto / 0.35, 1.0, Schlamm > 0.0 ? 0.15 : 0.5) * Mittel; // glatt geschliffene Mulde: ruhiger als außen
 // Feiner Schlamm sammelt sich in der Mitte am Grund
@@ -546,7 +546,7 @@ float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + flo
 NormalWS = normalize(n + 0.8 * (g - n * dot(g, n)));
 float fein = f.W(P * 26.0, px * 26.0);
 float korn = saturate(0.5 * klein);
-float3 c = Foto * Ton * lerp(1.0, gross, 0.75) * lerp(1.0, klein, 0.75);
+float3 c = Foto * Ton * lerp(1.0, gross, 0.95) * lerp(1.0, klein, 0.95);
 float flechte = smoothstep(0.55, 0.63, f.W(P * 2.3 + 3.0, px * 2.3)) * smoothstep(0.38, 0.55, f.W(P * 15.0, px * 15.0));
 c = lerp(c, float3(0.27, 0.29, 0.21) * (0.6 + 0.8 * korn), flechte * 0.5 * Ecke.g);
 float moos = smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2) * saturate(N.z * 1.4 - 0.2);

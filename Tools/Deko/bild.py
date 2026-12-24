@@ -203,10 +203,10 @@ def biotop_mat(key):
     if key in FELS:
         col = m.mix("MULTIPLY", 1.0, col, FELS[key])
         gross, klein = (m.mix("MULTIPLY", 1.0, tri(m, "T_Stein_grau", k, o)[0], (2.857,) * 3) for k, o in ((2.3, (0.17, 0.53, 0.29)), (0.62, (0.31, 0.77, 0.13))))
-        col = m.mix("MULTIPLY", 0.75, m.mix("MULTIPLY", 0.75, col, gross), klein)
+        col = m.mix("MULTIPLY", 0.95, m.mix("MULTIPLY", 0.95, col, gross), klein)
         bw, bump = m.n("ShaderNodeRGBToBW"), m.n("ShaderNodeBump")
         m.link(m.mix("MIX", 0.35, gross, klein), bw.inputs[0])
-        bump.inputs[0].default_value, bump.inputs[1].default_value = 0.6, 0.02
+        bump.inputs[0].default_value, bump.inputs[1].default_value = 0.9, 0.05
         m.link(bw.outputs[0], bump.inputs["Height"])
         m.link(nm.outputs[0], bump.inputs["Normal"])
         m.link(bump.outputs[0], m.b.inputs["Normal"])
