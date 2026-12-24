@@ -10,7 +10,7 @@ namespace AntSim
     {
         bool habitatOn = true;          // feste Umgebung an
         bool decoOn = true;             // Steine, Kiesel und Rinde als feste Gegenstände (Lage in Habitat.cpp, Formen in DecoShapes.inc)
-        bool streamOn = false;          // Bach mit Wasserfall rechts statt der Wasserschale (HabitatStream.cpp, nur eckiges Becken)
+        bool streamOn = true;           // Bach mit Wasserfall rechts statt der Wasserschale (HabitatStream.cpp, nur eckiges Becken)
         float streamSlip = 0.0005f;     // Chance je s, dass eine Sammlerin direkt am Ufer hineinrutscht (Annahme)
         float streamPaddle = 2.0f;      // Zellen/s, so langsam rudert sie zum Ufer (Annahme, schwache Schwimmerin)
         bool endless = true;            // Zucker, Eiweiß, Wasser und Läuse gehen nie aus

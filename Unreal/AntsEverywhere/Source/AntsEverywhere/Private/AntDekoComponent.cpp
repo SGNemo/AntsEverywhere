@@ -1,14 +1,17 @@
 #include "AntDekoComponent.h"
 #include "AntTerrarium.h"
 #include "SimSpace.h"
+#include "Deko/BachForm.h"
 #include "Deko/DekoLayout.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/MeshComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
 
 #include "antsim/SimWorld.h"
 
@@ -76,9 +79,84 @@ FTransform UAntDekoComponent::Place(const FQuat& Rot, const FVector& At, const F
 	return FTransform(Rot * ImportRot, At, S);
 }
 
+void UAntDekoComponent::PlaceStream(const AntSim::SimWorld& W)
+{
+	Deko::Bach B;
+	bStream = Deko::BuildBach(W, B);
+	if (StreamWater) StreamWater->ClearAllMeshSections();
+	auto Show = [&](UStaticMeshComponent* C) { if (C) C->SetVisibility(bStream && bVisibleNow); };
+	Show(StreamRock);
+	Show(StreamFall);
+	if (!bStream) return;
+
+	if (!StreamWater)
+	{
+		StreamWater = NewObject<UProceduralMeshComponent>(GetOwner(), TEXT("Bach_Wasser"), RF_Transient);
+		StreamWater->SetupAttachment(this);
+		StreamWater->SetMobility(EComponentMobility::Movable);
+		StreamWater->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		StreamWater->SetCastShadow(false); // liegt im Bett, darunter ist nichts
+		StreamWater->RegisterComponent();
+	}
+	const int32 n = (int32)B.pos.size();
+	TArray<FVector> V, N;
+	TArray<FVector2D> Tief, Fluss;
+	TArray<int32> Tri;
+	V.Reserve(n); N.Reserve(n); Tief.Reserve(n); Fluss.Reserve(n);
+	for (int32 i = 0; i < n; i++)
+	{
+		V.Add(SimSpace::ToUE(B.pos[i]));
+		N.Add(SimSpace::ToUE(B.normal[i]));
+		Tief.Add(FVector2D(B.tief[i].x, B.tief[i].y));
+		Fluss.Add(FVector2D(B.fluss[i].y, B.fluss[i].x)); // Unreal X = nach hinten (Sim z), Y = nach rechts (Sim x)
+	}
+	// In Unreal zeigt Cross(B - A, C - A) bei sichtbarer Vorderseite gegen die Normale
+	Tri.Reserve((int32)B.tri.size());
+	for (size_t k = 0; k + 2 < B.tri.size(); k += 3)
+	{
+		const int32 a = B.tri[k], b = B.tri[k + 1], c = B.tri[k + 2];
+		const bool bTurn = FVector::CrossProduct(V[b] - V[a], V[c] - V[a]).Z > 0.0;
+		Tri.Add(a); Tri.Add(bTurn ? c : b); Tri.Add(bTurn ? b : c);
+	}
+	static const TArray<FVector2D> NoUv;
+	static const TArray<FLinearColor> NoColors;
+	static const TArray<FProcMeshTangent> NoTangents;
+	StreamWater->CreateMeshSection_LinearColor(0, V, Tri, N, Tief, Fluss, NoUv, NoUv, NoColors, NoTangents, false);
+	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Deko_bach.M_Deko_bach"), AAntTerrarium::MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(M, this);
+		const FVector F = SimSpace::ToUE(B.fall);
+		Mid->SetVectorParameterValue(TEXT("Fall"), FLinearColor(F.X, F.Y, F.Z));
+		StreamWater->SetMaterial(0, Mid);
+	}
+	StreamWater->SetVisibility(bVisibleNow);
+
+	auto Make = [&](const TCHAR* Name, bool bShadow) -> UStaticMeshComponent*
+	{
+		UStaticMesh* Mesh = LoadPart(Name);
+		if (!Mesh) return nullptr;
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(GetOwner(), FName(*(FString(TEXT("Bach_")) + Name)), RF_Transient);
+		C->SetupAttachment(this);
+		C->SetStaticMesh(Mesh);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(bShadow);
+		C->RegisterComponent();
+		return C;
+	};
+	if (!StreamRock) StreamRock = Make(TEXT("SM_Bachfels"), true);
+	if (!StreamFall) StreamFall = Make(TEXT("SM_Wasserfall"), false);
+	const FTransform T = Place(FQuat::Identity, SimSpace::ToUE(B.fels), FVector(1.0));
+	for (UStaticMeshComponent* C : { StreamRock.Get(), StreamFall.Get() }) if (C) C->SetRelativeTransform(T);
+	Show(StreamRock);
+	Show(StreamFall);
+	UE_LOG(LogTemp, Log, TEXT("[AntsEverywhere] Bach: %d Dreiecke, Felsstufe %s, Wasserfall %s"), Tri.Num() / 3, StreamRock ? TEXT("da") : TEXT("fehlt"), StreamFall ? TEXT("da") : TEXT("fehlt"));
+}
+
 void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 {
 	bPlaced = true;
+	PlaceStream(W);
 	Pieces.Reset();
 	NextPiece = 0;
 	std::vector<Deko::Inst> All;
@@ -204,6 +282,9 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 		bVisibleNow = bShow;
 		bCarpetNow = bCarpet;
 		for (UInstancedStaticMeshComponent* C : Parts) if (C) C->SetVisibility(bShow);
+		if (StreamWater) StreamWater->SetVisibility(bShow && bStream);
+		if (StreamRock) StreamRock->SetVisibility(bShow && bStream);
+		if (StreamFall) StreamFall->SetVisibility(bShow && bStream);
 		for (int32 i = Deko::TeppichA; i <= Deko::TeppichC && i < Parts.Num(); i++) if (Parts[i]) Parts[i]->SetVisibility(bShow && bCarpet);
 	}
 	const float Wind = FMath::Clamp(CVarAntWind.GetValueOnGameThread(), 0.f, 3.f);
