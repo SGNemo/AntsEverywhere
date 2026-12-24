@@ -93,6 +93,7 @@ template <typename V> static void Walk(AntTask& o, V& v)
     v("zone", o.zone);
     v("since", o.since);
     v("outT", o.outT);
+    v("moves", o.moves);
 }
 template <typename V> static void Walk(TaskZones& o, V& v)
 {

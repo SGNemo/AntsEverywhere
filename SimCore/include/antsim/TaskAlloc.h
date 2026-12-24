@@ -56,6 +56,7 @@ namespace AntSim
         ushort zone = 0;       // Zone, in der die Aufgabe begann (Grabstelle)
         float since = 0.0f;    // Sekunden in der jetzigen Aufgabe
         float outT = 1e9f;     // Kolonie-Sekunden seit sie zuletzt draußen suchte/sammelte (Rolle Sammlerin fürs Ruhen)
+        byte moves = 0;        // ruht, muss aber aus einem überfüllten Platz weg: läuft zügig (GaitTickJob)
     };
 
     /// Zonen-Raster für die Reize (8 mm).
@@ -81,6 +82,13 @@ namespace AntSim
 
     namespace TaskRules
     {
+        /// Ruheplätze in einem 4-mm-Block: nach der Fläche mit Halt (mindestens 3), aber nie mehr, als Leiber in die Luft passen (mindestens 1).
+        inline float RestPlaces(float perArea, float perAir, int spots, int air, float mm)
+        {
+            const float area = math::max(3.0f, perArea * mm * mm * (float)spots);
+            return perAir > 0.0f ? math::min(area, math::max(1.0f, perAir * mm * mm * mm * (float)air)) : area;
+        }
+
         /// Welche Aufgaben sucht diese Ameise in der Nähe der Brut, welche draußen? (für Altersfaktor und Größe)
         inline bool BroodTask(int t) { return t >= Task::QueenCare && t <= Task::HatchHelp; }
         inline bool OutsideTask(int t) { return t == Task::Build || t == Task::Scout || t == Task::Forage || t == Task::Aphids || t == Task::Water || t == Task::Guard; }

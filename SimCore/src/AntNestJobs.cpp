@@ -6,6 +6,7 @@
 #include "antsim/AntJobs.h"
 #include "antsim/AntSystem.h"
 #include "antsim/Habitat.h"
+#include "antsim/TaskAlloc.h"
 
 namespace AntSim
 {
@@ -733,23 +734,39 @@ namespace AntSim
         float mm = grid.cell * 10.0f, room = 0.0f, chamberRoom = 0.0f, over = 0.0f, broodLoad = 0.0f, broodPlaces = 0.0f;
         auto seat = [&](int qi, int3 q) { return (int)distOut[qi] >= freeDoor && !AntUtil::AtSurface(grid, heightMap, initialHeight, q) && AntUtil::Holds(grid, cells, q); };
         auto inChamber = [&](int qi) { return distRest[qi] == 0 || distBrood[qi] == 0; };
+        // Freie Plätze je grobem Block (16 mm): in ein paar einzelne Plätze neben dem Haufen passen nicht alle, die ausweichen
+        const int3 wide = grid.size / 16 + 1;
+        std::vector<float> wideRoom((size_t)(wide.x * wide.y * wide.z), 0.0f);
+        auto wideOf = [&](int3 q) { return (size_t)(q.x / 16 + wide.x * (q.y / 16 + wide.y * (q.z / 16))); };
+        float most = 0.0f;
+        std::vector<int> air((size_t)restLoad.Length(), 0), spots((size_t)restLoad.Length(), 0); // je 4-mm-Block: Luft und Plätze mit Halt
         for (int i = 0; i < queueLen[0]; i++)
         {
             int qi = queueOut[i];
             int3 q = grid.Coord(qi);
+            air[(size_t)crowdGrid.Index(q)]++;
             if (!seat(qi, q)) continue;
+            spots[(size_t)crowdGrid.Index(q)]++;
             seats.push_back(qi);
-            float load = restLoad[crowdGrid.Index(q)], places = restRoom * mm * mm * (inChamber(qi) ? 1.0f : restRoomTunnel);
+        }
+        for (int qi : seats)
+        {
+            const int k = crowdGrid.Index(grid.Coord(qi));
+            const int n = spots[(size_t)k];
+            float load = restLoad[k], places = TaskRules::RestPlaces(restRoom * (inChamber(qi) ? 1.0f : restRoomTunnel), restAir, n, air[(size_t)k], mm) / (float)n;
+            if (load < 1.0f) { float& r = wideRoom[wideOf(grid.Coord(qi))]; r += (1.0f - load) * places; most = math::max(most, r); }
             if (load < 1.0f) { room += (1.0f - load) * places; if (inChamber(qi)) chamberRoom += (1.0f - load) * places; }
             else over += (load - 1.0f) * places;
             if (distBrood[qi] == 0) { broodLoad += load * places; broodPlaces += places; }
         }
         // Ziele: Plätze mit Halt (Boden, Wand, Decke), wo noch Luft ist. In Gängen nur, wenn die Kammern voll sind.
         bool tunnels = chamberRoom < math::max(5.0f, over);
+        const float need = math::min(0.5f * most, 0.5f * over);
         int n = 0;
         for (int qi : seats)
         {
             int3 q = grid.Coord(qi);
+            if (wideRoom[wideOf(q)] < need) continue;
             if (n >= queueFree.Length()) break;
             if ((!tunnels && !inChamber(qi)) || restLoad[crowdGrid.Index(q)] > 0.8f || !Passable(q)) continue;
             distFree[qi] = 0;
