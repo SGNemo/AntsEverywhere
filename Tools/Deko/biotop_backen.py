@@ -49,6 +49,9 @@ def schreiben(name, me, textur, textur2=None):
     bpy.ops.export_scene.gltf(filepath=os.path.join(b.OUT, name + ".glb"), export_format="GLB", use_selection=True,
                               export_materials="EXPORT" if textur2 else "PLACEHOLDER", export_vertex_color="ACTIVE", export_tangents=False, export_animations=False)
     bpy.data.objects.remove(o)
+    alt = bpy.data.meshes.get("V_" + name)     # Teillauf: sonst hieße die neue Form "V_….001" und bild.py zeigte die alte
+    if alt and alt != me:
+        bpy.data.meshes.remove(alt)
     me.name, me.use_fake_user = "V_" + name, True
     lo, hi = b.bounds(me)
     rd = lambda v: [round(float(v[1]), 3), round(float(v[0]), 3), round(float(v[2]), 3)]
@@ -58,17 +61,18 @@ def schreiben(name, me, textur, textur2=None):
     print("%-18s %7d Dreiecke %s %.1f MB" % (name, b.tris(me), fertig[name]["max"], os.path.getsize(os.path.join(b.OUT, name + ".glb")) / 1e6), flush=True)
 
 
-def bilder(name, asset, teil, mass):
+def bilder(name, asset, teil, mass, maske=None):
     """Farbe, Normalen, Maske (AO, Rauheit, 1) eines Scans ohne Alphamaske."""
     d = os.path.join(b.SRC, asset, "textures")
 
-    def rd(art):
-        f = next((f for f in os.listdir(d) if teil in f and "_%s_" % art in f), None)
+    def rd(art, mass=mass):
+        f = next((f for k in ("_4k", "_2k") for f in sorted(os.listdir(d)) if k in f and teil in f and "_%s_" % art in f), None)
         return Image.open(os.path.join(d, f)).convert("RGB").resize((mass, mass), Image.LANCZOS) if f else None
     rd("diff").save(os.path.join(b.OUT, name + "_farbe.jpg"), quality=90)
     rd("nor_gl").save(os.path.join(b.OUT, name + "_normal.jpg"), quality=88, subsampling=0)
-    arm = rd("arm")
-    ao, rau = arm.split()[:2] if arm else (Image.new("L", (mass, mass), 255), rd("rough").split()[0])
+    mass = maske or mass
+    arm = rd("arm", mass)
+    ao, rau = arm.split()[:2] if arm else (Image.new("L", (mass, mass), 255), rd("rough", mass).split()[0])
     Image.merge("RGB", (ao, rau, Image.new("L", (mass, mass), 255))).save(os.path.join(b.OUT, name + "_maske.jpg"), quality=90, subsampling=0)
 
 
@@ -97,8 +101,13 @@ def felsen():
             if x.name != "Fels":
                 q.color_attributes.remove(x)
         schreiben("SM_Splitt_" + n, q, "fels2")
-    bilder("T_Deko_fels1", "rock_moss_set_01", "", 2048)
-    bilder("T_Deko_fels2", "rock_moss_set_02", "", 2048)
+    felsbilder()
+
+
+def felsbilder():
+    """Mehrere Felsen teilen sich ein Foto, darum in 4k."""
+    bilder("T_Deko_fels1", "rock_moss_set_01", "", 4096, 2048)
+    bilder("T_Deko_fels2", "rock_moss_set_02", "", 4096, 2048)
 
 
 def mit_stoffen(asset):
@@ -121,7 +130,7 @@ def baeume():
     K, T = mit_stoffen("pine_sapling_small"), mit_stoffen("fir_sapling")
     for n, me, hoch, tex, tex2 in (("SM_Kiefer_A", K["pine_sapling_small_b"], 7.0, "borke", "kiefer"), ("SM_Kiefer_B", K["pine_sapling_small_c"], 4.6, "borke", "kiefer"),
                                    ("SM_Tanne_A", T["fir_sapling_c"], 4.3, "tannenholz", "tanne")):
-        schreiben(n, t.pflanze(groesse(me, hoch, True, 0.01), steif=0.4), tex, tex2)
+        schreiben(n, t.pflanze(groesse(me, hoch, True, 0.01), steif=0.4, holz=2), tex, tex2)
     bilder("T_Deko_kiefer", "pine_sapling_small", "_twig_", 1024)
     bilder("T_Deko_borke", "pine_sapling_small", "_bark_", 1024)
     bilder("T_Deko_tanne", "fir_sapling", "_twigs_", 1024)
@@ -145,7 +154,8 @@ def kraeuter():
             liste = [("SM_Wedel_" + n, k, g) for n, k, g in zip("ABC", sorted(S), (4.0, 3.8, 4.2))]
         al, no = t.lies_blattbilder(os.path.join(b.SRC, asset))
         for n, k, g in liste:
-            schreiben(n, t.echtes_blatt(groesse(S[k], g, False, 0.02), al, no, 1 if asset != "fern_02" else 2, 0.010), tex)
+            schreiben(n, t.echtes_blatt(groesse(S[k], g, False, 0.02), al, no, 1 if asset != "fern_02" else 2, 0.010,
+                                        fein=(lambda uv: (uv[:, 0] > 0.45) & (uv[:, 1] > 0.6)) if asset == "dandelion_01" else None), tex)
         b.textures("T_Deko_" + tex, asset, 1024)
 
 
@@ -173,8 +183,8 @@ if __name__ == "__main__":
         bpy.ops.wm.open_mainfile(filepath=os.path.join(b.HERE, "out", "biotop.blend"))
     else:
         b.reset()
-    for teil in (laeusepflanze, felsen, baeume, kraeuter, aeste):
-        if not nur or teil.__name__ in nur:
+    for teil in (laeusepflanze, felsen, felsbilder, baeume, kraeuter, aeste):
+        if teil.__name__ in nur or not nur and teil is not felsbilder:
             teil()
     p = os.path.join(b.OUT, "deko.json")
     alles = json.load(open(p, encoding="utf-8"))

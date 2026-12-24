@@ -106,6 +106,61 @@ def _schneiden(P, UV, F, a):
     return P[auf_], UV[auf_], wo.reshape(-1, 3)
 
 
+def _rand_glatt(P, UV, F, runden=8):
+    """Umriss glätten: Die Maske ist hart gestuft, ein Halm bekam davon Sägezähne. Abwechselnd nach innen und außen (Taubin),
+    die Breite bleibt so erhalten. Spitzen und Nähte bleiben liegen."""
+    k = np.concatenate((F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]))
+    _, inv, cnt = np.unique(np.sort(k, axis=1), axis=0, return_inverse=True, return_counts=True)
+    r = k[cnt[inv.ravel()] == 1]
+    nb = [[] for _ in range(len(P))]
+    for a, c in r:
+        nb[a].append(c)
+        nb[c].append(a)
+    i = np.array([j for j, x in enumerate(nb) if len(x) == 2], int)
+    if not len(i):
+        return P, UV
+    n = np.array([nb[j] for j in i])
+    d1, d2 = P[n[:, 0]] - P[i], P[i] - P[n[:, 1]]
+    c = np.einsum("ij,ij->i", d1, d2) / np.maximum(np.linalg.norm(d1, axis=1) * np.linalg.norm(d2, axis=1), 1e-12)
+    i, n = i[c > 0.2], n[c > 0.2]
+    Q = np.c_[P, UV]
+    for _ in range(runden):
+        for l in (0.55, -0.57):
+            Q[i] += l * (0.5 * (Q[n[:, 0]] + Q[n[:, 1]]) - Q[i])
+    return Q[:, :3], Q[:, 3:]
+
+
+def _teile(P, F):
+    """Zusammenhängende Teile: Nummer je Dreieck."""
+    wo = _orte(P)
+    teil = np.arange(wo.max() + 1)
+    while True:
+        alt = teil.copy()
+        m = teil[wo[F]].min(1)
+        for k in range(3):
+            np.minimum.at(teil, wo[F[:, k]], m)
+        teil = teil[teil]
+        if (teil == alt).all():
+            return teil[wo[F[:, 0]]]
+
+
+def _ohne_flocken(P, UV, F, hoch):
+    """Kleine Teile, die nach dem Schneiden frei in der Luft hängen (ihr Stiel war dünner als die Maske), fallen weg."""
+    ft = _teile(P, F)
+    ids = np.unique(ft)
+    orte = [np.unique(F[ft == i]) for i in ids]
+    gross = [np.ptp(P[o], axis=0).max() > 0.22 * hoch for o in orte]
+    fest = np.concatenate([o for o, g in zip(orte, gross) if g])
+    kd = KDTree(len(fest))
+    for j, o in enumerate(fest):
+        kd.insert(P[o], j)
+    kd.balance()
+    gut = [i for i, o, g in zip(ids, orte, gross) if g or P[o, 2].min() < 0.03 * hoch or min(kd.find(P[j])[2] for j in o) < 0.012]
+    F = F[np.isin(ft, gut)]
+    auf, wo = np.unique(F, return_inverse=True)
+    return P[auf], UV[auf], wo.reshape(-1, 3)
+
+
 def _hoehe(nor):
     """Höhe aus dem Normalenbild (in Bildpunkten), ohne die groben Wellen: Adern und Falten."""
     n = nor.astype(np.float64) / 127.5 - 1.0
@@ -159,10 +214,11 @@ def _mesh(name, P, F, UV=None, farbe=None, attribut="Licht"):
     return me
 
 
-def echtes_blatt(me, alpha, normal, stufen, dicke, relief=1.0, starr=False):
+def echtes_blatt(me, alpha, normal, stufen, dicke, relief=1.0, starr=False, fein=None):
     """Blattkarte -> Form. alpha, normal: Bilder (Arrays). Eckenfarbe: R = Licht zwischen den Blättern, G = wie stark die
     Stelle flattert (0 am Stängel), B = wie weit sie sich mit der ganzen Pflanze biegt (0 am Boden). starr: Stängel
-    bleibt stehen (Läuse und Ameisen sitzen darauf), nur die Blätter bewegen sich."""
+    bleibt stehen (Läuse und Ameisen sitzen darauf), nur die Blätter bewegen sich. fein(UV) -> wahr: diese Stellen zweimal
+    öfter teilen (Blüten: ihre schmalen Zungen gingen sonst verloren)."""
     P, UV, F = _lesen(me)
     # Stängel (Röhren) erkennen: ihre Flächen zeigen in alle Richtungen
     wo = _orte(P)
@@ -185,6 +241,13 @@ def echtes_blatt(me, alpha, normal, stufen, dicke, relief=1.0, starr=False):
     BP, BUV, BF = P, UV, F[~rohr[ft]]
     for _ in range(stufen):
         BP, BUV, BF = _teilen(BP, BUV, BF)
+    if fein is not None:
+        w = fein(BUV[BF].mean(1))
+        XP, XUV, XF = BP, BUV, BF[w]
+        for _ in range(2):
+            XP, XUV, XF = _teilen(XP, XUV, XF)
+        BF = np.r_[BF[~w], XF + len(BP)]
+        BP, BUV = np.r_[BP, XP], np.r_[BUV, XUV]
     if len(RF):
         RP, RUV, RF = _teilen(RP, RUV, RF)
     BP, BUV, BF = _schneiden(BP, BUV, BF, _bild(alpha, BUV))
@@ -340,7 +403,7 @@ def lies_blattbilder(ordner, groesse=2048):
     return np.asarray(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float64) / 255, n
 
 
-def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False):
+def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False, holz=0):
     """Scan einer Pflanze (Maß cm, Fuß im Ursprung) -> voll deckende Form: Umriss nach der Maske geschnitten, keine Dicke
     (Halme und Nadeln sind dünner als ein Bildpunkt). Stoffe bleiben getrennt (Nadeln, Rinde).
     Eckenfarbe wie echtes_blatt: R Licht, G Flattern, B Biegung (1 = 8 cm hoher, biegsamer Halm)."""
@@ -351,15 +414,30 @@ def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False):
         for _ in range(stufen):
             P, UV, F = _teilen(P, UV, F)
         P, UV, F = _schneiden(P, UV, F, _bild(alpha, UV))
+        if gras:
+            P, UV = _rand_glatt(P, UV, F)
+            P, UV, F = _ohne_flocken(P, UV, F, float(P[:, 2].max()))
         stoff = np.zeros(len(F), np.int32)
+    elif (stoff == 0).any() and stoff.max() > 0:      # Stamm und Äste des Scans sind fünfkantig: rund teilen
+        HP, HUV, HF = P, UV, F[stoff == 0]
+        for _ in range(holz):
+            HP, HUV, HF = _teilen(HP, HUV, HF)
+        NF = F[stoff != 0]
+        stoff = np.r_[np.zeros(len(HF), np.int32), stoff[stoff != 0]]
+        F = np.r_[HF, NF + len(HP)]
+        P, UV = np.r_[HP, P], np.r_[HUV, UV]
+        auf, wo = np.unique(F, return_inverse=True)
+        P, UV, F = P[auf], UV[auf], wo.reshape(-1, 3)
     hoch = float(P[:, 2].max())
     z = np.clip(P[:, 2] / hoch, 0, 1)
     flattern = z ** 2 if gras else np.clip(np.hypot(P[:, 0], P[:, 1]) / (0.35 * hoch), 0, 1) ** 1.3
-    N = _normalen(P, F)
+    glatt = N = _normalen(P, F)
     N = np.where(N[:, 2:] < 0, -N, N)          # beide Seiten sichtbar: Licht von oben zählt
     licht = _himmel(P, N, F, 10, 0.5 * hoch, 0.004)
     out = _mesh("pflanze", P, F, UV, np.c_[0.15 + 0.85 * licht, flattern, z ** 1.5 * min(1.0, hoch / 8.0) * steif])
     for _ in range(int(stoff.max()) + 1):        # ohne Plätze setzt Blender den Stoff auf 0 zurück
         out.materials.append(None)
     out.polygons.foreach_set("material_index", stoff)
+    if holz:        # sonst harte Kante an der Naht der Rinde
+        out.normals_split_custom_set_from_vertices(glatt.tolist())
     return out

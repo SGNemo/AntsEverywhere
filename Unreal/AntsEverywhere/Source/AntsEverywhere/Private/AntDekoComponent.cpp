@@ -32,6 +32,13 @@ static TAutoConsoleVariable<float> CVarAntWind(TEXT("ant.wind"), 1.f,
 static TAutoConsoleVariable<float> CVarAntGras(TEXT("ant.gras"), 1.f,
 	TEXT("Dichte von Gras und Kraeutern im Biotop: 0 = keine, 1 = normal, 2 = doppelt (wirkt sofort)"));
 
+// Nah am Gras kosten Schatten und Strahlen am meisten (PC-Runde 17: 62 statt 130 FPS). Beide Schalter wirken sofort.
+static TAutoConsoleVariable<int32> CVarAntGrasSchatten(TEXT("ant.gras.schatten"), 2,
+	TEXT("Schatten der Pflanzen: 0 = keine, 1 = bleiben stehen (Schattenkarte wird behalten), 2 = wehen mit"));
+
+static TAutoConsoleVariable<int32> CVarAntGrasStrahlen(TEXT("ant.gras.strahlen"), 1,
+	TEXT("Gras und Kraeuter in der Strahlen-Szene (Lampenschatten, Abprall-Licht): 1 = ja, 0 = nein"));
+
 UAntDekoComponent::UAntDekoComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
@@ -299,6 +306,24 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 		for (const TObjectPtr<UMeshComponent>& C : Leaves)
 			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
 				if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(C->GetMaterial(k))) Mid->SetScalarParameterValue(TEXT("Wind"), Wind);
+	}
+	// Was sich im Wind nicht sichtbar bewegt, muss seine Schattenkarte nicht in jedem Bild neu bekommen. Das Moos (Tausende
+	// Blättchen je Polster) zittert nur um Zehntelmillimeter, sein Schatten bleibt deshalb immer stehen.
+	const int32 Shadow = FMath::Clamp(CVarAntGrasSchatten.GetValueOnGameThread(), 0, 2), Rays = CVarAntGrasStrahlen.GetValueOnGameThread() != 0 ? 1 : 0;
+	const int32 Mode = (Wind <= 0.f ? 8 : 0) + Shadow * 2 + Rays;
+	if (Mode != ShadowMode)
+	{
+		ShadowMode = Mode;
+		for (int32 i = 0; i < Parts.Num(); i++)
+		{
+			UInstancedStaticMeshComponent* C = Parts[i];
+			if (!C || !Deko::IsLeaf(i)) continue;
+			const bool bMoss = i >= Deko::MoosA && i <= Deko::MoosD;
+			C->ShadowCacheInvalidationBehavior = bMoss || Shadow < 2 || Wind <= 0.f ? EShadowCacheInvalidationBehavior::Rigid : EShadowCacheInvalidationBehavior::Auto;
+			if (i >= Deko::HalmA) C->SetCastShadow(Shadow > 0);
+			if (i >= Deko::HalmA) C->SetVisibleInRayTracing(Rays != 0);
+			C->MarkRenderStateDirty();
+		}
 	}
 	if (bShow) FollowGround(W);
 }
