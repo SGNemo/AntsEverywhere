@@ -14,7 +14,7 @@ namespace Deko
 		"SM_Zweig_A", "SM_Zweig_B", "SM_Zweig_C", "SM_Zweig_D", "SM_Zweig_E",
 		"SM_Kies_A", "SM_Kies_B", "SM_Kies_C",
 		"SM_Rindenkruemel_A", "SM_Rindenkruemel_B",
-		"SM_Moos_A", "SM_Moos_B", "SM_Moos_C", "SM_Moos_D",
+		"SM_Polster_A", "SM_Polster_B", "SM_Polster_C", "SM_Polster_D",
 		"SM_Calathea_A", "SM_Calathea_B", "SM_Farn", "SM_Klee_A", "SM_Klee_B", "SM_Klee_C", "SM_Klee_D", "SM_Blattpflanze",
 		"SM_Laub_A", "SM_Laub_B", "SM_Laub_C", "SM_Laub_D",
 		"SM_Krume_A", "SM_Krume_B",
@@ -26,7 +26,7 @@ namespace Deko
 		"zweig", "zweig", "zweig", "zweig", "zweig",
 		"steine", "felsen", "felsen",
 		"rinde", "rinde",
-		"moos", "moos", "moos", "moos",
+		"polster", "polster", "polster", "polster",
 		"calathea", "calathea", "farn", "klee", "klee", "klee", "klee", "blattpflanze",
 		"laub", "laub", "laub", "laub",
 		"krume", "krume",
@@ -204,7 +204,7 @@ namespace Deko
 				const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
 				const float f = MossAt(fx, fz);
 				const float s = (0.24f + 0.40f * f) * (0.75f + 0.4f * r2) * (0.75f + 0.6f * Hummock(cx, cz)) * (0.62f + 0.68f * Tuft(cx, cz));
-				// am Glas nur die Triebspitzen: die drückt das Material an die Scheibe (M_Deko_moos)
+				// am Glas nur die Triebspitzen: die drückt das Material an die Scheibe (M_Deko_polster)
 				const float2 a0 = gr.At(fx, fz), at = gr.Keep(a0.x, a0.y, 3.6f * s);
 				const float x = at.x, z = at.y;
 				if (f < 0.04f + 0.55f * r1 * r1 || NestDist(x, z) < 24.0f) continue;

@@ -83,19 +83,19 @@ namespace AntSim
 
     float ForageView::ProteinStimulus(int i) const { return s.seekProtein && !CarriesProtein(i) ? minds[i].proteinSeen : 0.0f; }
 
-    float ForageView::ScoutStimulus(int i, const Ant& a) const
+    float ForageView::ScoutStimulus(int i, const Ant& a, float protein) const
     {
         if (a.foodKnown != 0) return 0.0f;
-        return math::max(math::max(0.05f + s.unrestScout * unrest, ProteinStimulus(i)), math::saturate(minds[i].hungerSeen)) * weather; // auch im satten Nest geht ab und zu eine
+        return math::max(math::max(0.05f + s.unrestScout * unrest, protein), math::saturate(minds[i].hungerSeen)) * weather; // auch im satten Nest geht ab und zu eine
     }
 
-    float ForageView::CollectStimulus(int i, const Ant& a) const
+    float ForageView::CollectStimulus(int i, const Ant& a, float protein) const
     {
         const ForagerMind& m = minds[i];
         // Spur und Heimkehrerinnen wirken nur im hungrigen Nest (Mailleux 2010); wer eine Stelle kennt, geht auch ohne.
         float trail = TrailResponse(s, exitTrail);
         float signal = math::max(m.excite, trail);
-        float own = a.foodKnown != 0 ? s.knownSated + (1.0f - s.knownSated) * math::max(m.hungerSeen, ProteinStimulus(i)) : 0.0f;
+        float own = a.foodKnown != 0 ? s.knownSated + (1.0f - s.knownSated) * math::max(m.hungerSeen, protein) : 0.0f;
         return math::saturate(math::max(own, signal * m.hungerSeen)) * weather;
     }
 
@@ -109,11 +109,13 @@ namespace AntSim
         if (full && !thirsty && !fetch && ProteinStimulus(i) < 0.1f) return false;
         // Schwelle für Außenarbeit: Grundwert 0,5, Altersfaktor fällt von 2 auf 0,5 (80 Tage), Magere gehen eher
         float th = 0.5f * math::lerp(2.0f, 0.5f, math::saturate(bio[i].ageDays / 80.0f)) * (0.8f + 0.4f * math::saturate(bio[i].fat / (8.0f * (a.size > 0.0f ? a.size * a.size * a.size : 1.0f))));
-        float collect = CollectStimulus(i, a), scout = ScoutStimulus(i, a);
-        float st = math::max(collect, scout);
+        // Zwei Antriebe: Zucker (Hunger, bekannte Stelle, Spur) und Beute für hungrige Larven. Welcher sie losschickt, bestimmt, was sie holt.
+        float prey = ProteinStimulus(i);
+        float st = full && !thirsty && !fetch ? 0.0f : math::max(CollectStimulus(i, a, 0.0f), ScoutStimulus(i, a, 0.0f));
+        float stPrey = prey > 0.0f ? math::max(CollectStimulus(i, a, prey), ScoutStimulus(i, a, prey)) : 0.0f;
         if (thirsty) st = math::max(st, (1.0f - bio[i].water) * weather);
         if (fetch) st = math::max(st, broodDry * weather);
-        if (st <= 0.0f) return false;
+        if (st <= 0.0f && stPrey <= 0.0f) return false;
         float rate = a.foodKnown != 0 || thirsty ? s.knownRate : s.startRate * (1.0f + 4.0f * minds[i].excite * minds[i].hungerSeen);
         // Die Rolle kommt aus der Erfahrung: Wer noch kaum draußen war, gehört zum Innendienst und rückt nur langsam nach (Tempo ist
         // Annahme; es zählt je Kolonietag, damit bei stark geraffter Zeit nicht der Nachwuchs an
@@ -124,8 +126,13 @@ namespace AntSim
             rate *= math::lerp(math::saturate(s.noviceRate * novicePace * math::lerp(s.noviceStill, 1.0f, math::saturate(food[i].crop / 0.08f))), 1.0f, math::saturate(minds[i].excite * minds[i].hungerSeen / math::max(0.01f, s.waitHunger)));
         rate *= HeatWill(minds[i].heat);
         if (!thirsty) rate *= math::lerp(s.nightStart, 1.0f, light);
-        if (a.rng.NextFloat() >= rate * dt * st * st / (st * st + th * th)) return false;
-        Begin(a, i);
+        float go = rate * dt * st * st / (st * st + th * th), hunt = rate * math::pow(s.vainHunt, minds[i].vain) * dt * stPrey * stPrey / (stPrey * stPrey + th * th);
+        float roll = a.rng.NextFloat();
+        if (roll >= math::max(go, hunt)) return false;
+        // Nur der Bedarf der Larven zieht sie hinaus: dann sucht sie Beute. Wer Eiweiß liegen lässt (Portha 2004), bleibt im Nest, statt Zucker zu holen
+        bool forPrey = roll >= go;
+        if (forPrey && a.rng.NextFloat() < s.proteinRefuse * (1.0f - minds[i].proteinSeen)) return false;
+        Begin(a, i, forPrey);
         return true;
     }
 
@@ -136,7 +143,7 @@ namespace AntSim
         m.altMem = cell; m.altVisits = visits; m.altGoal = goal;
     }
 
-    void ForageView::Begin(Ant& a, int i)
+    void ForageView::Begin(Ant& a, int i, bool forPrey)
     {
         ForagerMind m = minds[i];
         AntBio b = bio[i];
@@ -150,6 +157,7 @@ namespace AntSim
         m.want = ForageSource::Sugar;
         // Durst geht vor; Eiweiß nur, wenn Larven es brauchen (Portha 2004)
         if (s.seekWater && (b.water < s.thirst || (broodDry > 0.05f && a.rng.NextFloat() < broodDry / (broodDry + m.hungerSeen)))) m.want = ForageSource::Water;
+        else if (forPrey) m.want = ForageSource::Protein;
         else
         {
             float pro = ProteinStimulus(i) * s.proteinShare, sug = (1.0f - s.proteinShare) * m.hungerSeen;
@@ -166,8 +174,9 @@ namespace AntSim
         }
         // Viele Kundschafterinnen lassen Eiweiß liegen und laufen weiter (Portha 2004); je dringender der Bedarf, desto seltener
         int place = a.foodKnown != 0 ? SourceAt(b.goal) : -1;
-        m.noProtein = (byte)(s.seekProtein && !(place >= 0 && sources[place].kind == ForageSource::Protein) && a.rng.NextFloat() < s.proteinRefuse * (1.0f - m.proteinSeen) ? 1 : 0);
-        if (m.noProtein != 0 && m.want == ForageSource::Protein) m.want = ForageSource::Sugar;
+        m.hunt = (byte)(m.want == ForageSource::Protein ? 1 : 0);
+        m.noProtein = (byte)(!forPrey && s.seekProtein && !(place >= 0 && sources[place].kind == ForageSource::Protein) && a.rng.NextFloat() < s.proteinRefuse * (1.0f - m.proteinSeen) ? 1 : 0);
+        if (m.noProtein != 0 && m.want == ForageSource::Protein) { m.want = ForageSource::Sugar; m.hunt = 0; }
         b.desiredVolume = DesiredVolume(m.desire, m.hungerSeen);
         if (m.want != ForageSource::Water) b.trips += 1.0f; // Sammelgänge machen zur Sammlerin, Trinken nicht
         minds[i] = m; bio[i] = b;
@@ -794,7 +803,7 @@ namespace AntSim
             cellCount[k]++;
         }
         float ex = math::exp(-seconds / math::max(1.0f, s.exciteTime));
-        float hours = 24.0f * (float)w.Clock.dayStep * seconds / SimWorld::TickSeconds, cool = math::exp(-hours / 168.0f);
+        float hours = 24.0f * (float)w.Clock.dayStep * seconds / SimWorld::TickSeconds, cool = math::exp(-hours / 168.0f), forget = math::exp(-hours / 24.0f);
         for (int i = 1; i < n; i++)
         {
             ForagerMind& m = Minds[i];
@@ -807,6 +816,7 @@ namespace AntSim
                 m.hungerSeen += (seen - m.hungerSeen) * rate;
             }
             m.excite *= ex;
+            m.vain *= forget; // vergebliche Jagden wiegen nach einem Tag kaum noch (Dauer ist Annahme)
             // Hitze wirkt nach (auf der Kolonieuhr), klingt über rund eine Woche ab (Dauer ist Annahme)
             m.heat = m.heat * cool + hours * ForageView::HeatRate(w.Habitat.TemperatureAt(w, ants[i].cell));
         }
@@ -998,6 +1008,10 @@ namespace AntSim
             {
                 // Heimgekehrt: regt Wartende in der Nähe an, mit oder ohne vorherige Fühlerkontakte (Mailleux 2010)
                 m.out = 0;
+                // Wer vergeblich jagte, geht seltener wieder jagen, ein Fund macht das wett (Ravary 2007)
+                if (m.drank != 0 && m.want == ForageSource::Protein) m.vain = 0.0f;
+                else if (m.hunt != 0) m.vain += 1.0f;
+                m.hunt = 0;
                 if (m.drank != 0 && m.want == ForageSource::Water && BroodDry > 0.0f) WetBroodRoom(w, s.broodWater * math::max(1.0f, w.Clock.timeLapse));
                 if (m.drank == 0) Stats[ForageStat::Failed]++;
                 else if (m.satisfied != 0 && m.want != ForageSource::Water) // wer nur getrunken hat, wirbt nicht
