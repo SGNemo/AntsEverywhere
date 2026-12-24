@@ -14,7 +14,7 @@ from mathutils import Matrix, Vector
 HIER = os.environ.get("AE_KINO") or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
 bpy.ops.wm.read_factory_settings(use_empty=True)
-import nah                                                     # Körperteile für die Nahaufnahme, vor tier laden
+import nah
 import natur
 import tier
 from tier import Mat, nrm
@@ -84,31 +84,6 @@ SAND = [("quarz", dict(farben=[(.40, .32, .23), (.46, .38, .29), (.34, .25, .16)
         ("erde1", None, False, 1.1, .48), ("erde2", None, False, 1.35, .33)]
 
 
-def chitin(name, glied, skala=1.0):
-    """Panzer nach Makrofotos: fast schwarz, blank, mit kleinen harten Glanzlichtern; Beine und Fühler dunkel bernstein, zu den Gelenken heller"""
-    m = Mat(name); at = m.n("ShaderNodeAttribute", attribute_name="Maske"); c = m.n("ShaderNodeSeparateColor"); m.l(at.outputs["Color"], c.inputs[0])
-    R, G, BEIN = c.outputs[0], c.outputs[1], at.outputs["Alpha"]; tc = m.n("ShaderNodeTexCoord").outputs["Object"]
-    gross, fein = m.noise(tc, 34 * skala, 5, .6), m.noise(tc, 420 * skala, 4, .7)
-    k = m.ramp(gross, [(.30, (.0045, .0030, .0024)), (.55, (.0072, .0043, .0031)), (.78, (.0120, .0064, .0040))])
-    # Beine: Mitte schwarzbraun, zu den Gelenken und Füßen gelbbraun durchscheinend (Alpha = Helligkeit aus nah.py)
-    b = m.ramp(BEIN, [(.20, (.0085, .0050, .0032)), (.45, (.0200, .0110, .0058)), (.75, (.0440, .0245, .0120)), (1.0, (.0760, .0450, .0220))])
-    b = m.mix(m.math("MULTIPLY", fein, .55), b, (.010, .006, .004))
-    col = m.mix(m.math("MINIMUM", m.math("MULTIPLY", BEIN, 8), 1), k, b); col = m.mix(m.math("MULTIPLY", R, .6), col, (.120, .064, .028)); col = m.mix(G, col, (.0016, .0014, .0016))
-    m.l(col, m.b.inputs["Base Color"])
-    ra = m.math("ADD", .17, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .20)); ra = m.math("ADD", ra, m.math("MULTIPLY", BEIN, .10)); ra = m.math("SUBTRACT", ra, m.math("MULTIPLY", G, .16))
-    m.l(ra, m.b.inputs["Roughness"]); m.b.inputs["IOR"].default_value = 1.56
-    m.b.inputs["Coat Weight"].default_value = .0
-    m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .16), m.b.inputs["Subsurface Weight"]); m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
-    # Mikroskulptur: feines Netz (Schuppenmuster), Haarpunkte, flache Dellen; im Auge sechseckige Linsen
-    mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, 2.6); m.l(tc, mp.inputs[0])
-    vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 950 * skala
-    netz = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 6), 1)
-    h = m.math("ADD", m.math("MULTIPLY", netz, .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = .00045 if not glied else .0009
-    m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
-    return m.m
-
-
 def augen(Z):
     """Facettenaugen als echte Linsen: kleine Kuppeln, gleichmäßig auf beide Augen gepackt; ein Netz in den Achsen des Kopfteils (x Seite, y vorne, z oben)"""
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1); o = bpy.context.object; k = np.array([x.co for x in o.data.vertices]); f = np.array([p.vertices for p in o.data.polygons]); bpy.data.objects.remove(o)
@@ -120,7 +95,7 @@ def augen(Z):
         ort = q * r; nr = q / r; nr /= np.linalg.norm(nr, axis=1, keepdims=True); gr = np.sqrt(4 * np.pi / N) * np.cbrt(np.prod(r)) * .60
         for p in [k * r * .985] + [ort[a] - nr[a] * gr * .55 + k * gr for a in range(N)]:
             F.append(f[:, ::-1] + sum(len(x) for x in V)); V.append((p @ R.T + mi)[:, [0, 2, 1]])
-    m = Mat("linse"); m.b.inputs["Base Color"].default_value = (.0035, .0028, .0030, 1); m.b.inputs["Roughness"].default_value = .20
+    m = Mat("linse"); m.b.inputs["Base Color"].default_value = (.0035, .0028, .0030, 1); m.b.inputs["Roughness"].default_value = .32
     e = bpy.data.meshes.new("linsen"); e.from_pydata(np.concatenate(V).tolist(), [], np.concatenate(F).tolist()); e.polygons.foreach_set("use_smooth", np.ones(len(e.polygons), bool)); e.materials.append(m.m)
     return e
 
@@ -264,21 +239,7 @@ n += sand((0, .1), 1.3, int(420000 * v), .0025, .010, 5)      # Staub und feinst
 fasern((0, .9), 4, 110, 6); streu()
 print("Körner", n, "Höhe", hoch(0, 0), hoch(.3, -.7), flush=True)
 gruen()
-DE = Decke(); Z = tier.Zoo(sc.collection)
-Z.pan, Z.panL = chitin("chitin", False), chitin("chitin_glied", True, .05)
-Z.ha = tier.haar_mat(col=(.130, .090, .052)); LINSEN = augen(Z)
-def kiefer_nah():
-    """Kiefer für die Nahaufnahme: rotbraun, zur Kaukante dunkel"""
-    me = Z.teil("Kiefer")[0]
-    m = Mat("kiefer"); tc = m.n("ShaderNodeTexCoord").outputs["Object"]; mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .16); m.l(tc, mp.inputs[0])
-    z = m.n("ShaderNodeSeparateXYZ"); m.l(tc, z.inputs[0]); rief = m.noise(mp.outputs[0], 34, 4, .65)
-    m.l(m.mix(m.math("MULTIPLY", rief, .5), m.ramp(z.outputs[2], [(.05, (.034, .0135, .0060)), (.55, (.026, .0090, .0040)), (.92, (.005, .0025, .0018))]), (.012, .005, .003)), m.b.inputs["Base Color"])
-    m.l(m.math("ADD", .36, m.math("MULTIPLY", rief, .25)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .3
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .4; bu.inputs["Distance"].default_value = .003; m.l(rief, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
-    me.materials.clear(); me.materials.append(m.m)
-
-
-kiefer_nah()
+DE = Decke(); Z = tier.Zoo(sc.collection); LINSEN = augen(Z)          # Panzer, Kiefer und Haare kommen aus tier.py, gleich wie im Film
 VORHER = set(sc.collection.objects)
 KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=.046, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
 HELD = set(sc.collection.objects) - VORHER

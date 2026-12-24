@@ -127,18 +127,19 @@ def chitin(name="chitin", glied=False, skala=1.0):
     m = Mat(name); at = m.n("ShaderNodeAttribute", attribute_name="Maske"); c = m.n("ShaderNodeSeparateColor"); m.l(at.outputs["Color"], c.inputs[0])
     R, G, B, BEIN = c.outputs[0], c.outputs[1], c.outputs[2], at.outputs["Alpha"]; tc = m.n("ShaderNodeTexCoord").outputs["Object"]
     gross, fein = m.noise(tc, 34 * skala, 5, .6), m.noise(tc, 420 * skala, 4, .7)
-    k = m.ramp(gross, [(.30, (.0062, .0040, .0029)), (.55, (.0100, .0060, .0040)), (.78, (.0170, .0092, .0054))])
+    k = m.ramp(gross, [(.30, (.0022, .0015, .0013)), (.55, (.0036, .0022, .0017)), (.78, (.0080, .0040, .0026))])
     if not glied:                                    # am Rumpf heißt Alpha nur "Hüfte, Taster": nicht so hell wie ein Gelenk
         BEIN = m.math("MULTIPLY", BEIN, .55)
-    b = m.ramp(BEIN, [(.20, (.0100, .0058, .0036)), (.45, (.0220, .0120, .0062)), (.75, (.0400, .0225, .0112)), (1.0, (.0620, .0375, .0190))])
+    b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0095, .0052, .0031)), (.75, (.0150, .0078, .0042)), (1.0, (.0230, .0120, .0062))])
     b = m.mix(m.math("MULTIPLY", fein, .55), b, (.010, .006, .004))
     col = m.mix(m.math("MULTIPLY", BEIN, 8, clamp=True), k, b)
-    col = m.mix(m.math("MULTIPLY", R, .42), col, (.080, .044, .021)); col = m.mix(G, col, (.0020, .0017, .0018)); col = m.mix(B, col, (.07, .036, .016))
+    col = m.mix(m.math("MULTIPLY", R, .42), col, (.060, .030, .014)); col = m.mix(G, col, (.0020, .0017, .0018)); col = m.mix(B, col, (.07, .036, .016))
     m.l(col, m.b.inputs["Base Color"])
-    ra = m.math("ADD", .20, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .24)); ra = m.math("ADD", ra, m.math("MULTIPLY", BEIN, .10))
-    m.l(m.math("SUBTRACT", ra, m.math("MULTIPLY", m.math("ADD", G, B), .16)), m.b.inputs["Roughness"]); m.b.inputs["IOR"].default_value = 1.54
-    m.b.inputs["Specular IOR Level"].default_value = .42
-    m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .16), m.b.inputs["Subsurface Weight"])
+    # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
+    ra = m.math("ADD", .06, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .24)); ra = m.math("ADD", ra, m.math("MULTIPLY", BEIN, .08))
+    m.l(m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", m.math("ADD", G, B), .16)), .05), m.b.inputs["Roughness"]); m.b.inputs["IOR"].default_value = 1.56
+    m.b.inputs["Specular IOR Level"].default_value = .30
+    m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .09), m.b.inputs["Subsurface Weight"])
     m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, 2.6); m.l(tc, mp.inputs[0])
     vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 950 * skala
@@ -407,6 +408,7 @@ def fluegel_teile(T, fwd, up, G, art, sd, offen, schlag, phase):
     return [("FluegelV", lage(at + nor * (.004 * LW), -back, nor, sd * LW, LW, LW)), ("FluegelH", lage(at - nor * (.004 * LW) - fwd * (.012 * G), -b2, nor, sd * LW * .98, LW * .98, LW * .98))]
 
 
+KAHL = dict(LeibA=.0002, BrustA=.00022, LeibK=.0002, BrustK=.0002, LeibM=.0002)      # Dicke in cm, ab der eine Borste stehen bleibt
 HAARDICKE = dict(KopfM=1, BrustM=1, LeibM=1, BrustK=1, LeibK=1)          # die Teile aus nah.py sind für die Nähe zu grob behaart
 
 
@@ -415,7 +417,7 @@ class Zoo:
 
     def __init__(s, sammlung):
         s.co = sammlung
-        s.pan, s.ha = chitin(), haar_mat(col=(.140, .100, .062))
+        s.pan, s.ha = chitin(), haar_mat(col=(.085, .058, .034))
         s.panL, s.panK = chitin("chitin_glied", True, .05), kiefer_mat()
         s.dat, s.zahl = {}, 0
         s.wing = None
@@ -428,7 +430,10 @@ class Zoo:
         if name not in s.dat:
             q = A.teil(name)
             glied = name in ("Kiefer", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
-            s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panL if glied else s.pan]), fell(name + "_haar", q["h"], q["w"] * HAARDICKE.get(name, .45), s.ha))
+            w = q["w"] * HAARDICKE.get(name, .42)
+            if name in KAHL:                                 # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
+                w = w * (np.random.default_rng(3).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .22))[:, None]
+            s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panL if glied else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
         return s.dat[name]
 
     def setze(s, name, lg, zeiten=None, haar=True):
