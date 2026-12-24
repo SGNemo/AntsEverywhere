@@ -102,7 +102,32 @@ for o in set(bpy.data.objects) - vorher:                 # Eckenfarben (nass, sa
         FARBE = c[i]
     bpy.data.objects.remove(o)
 neu("fels", q["fv"] + null, q["ff"], g["stein_mat"]("bachfels", True), FARBE)
-neu("fall", q["wv"] + null, q["wf"], wasser("w2", .03, .5))
+fall = wasser("w2", .03, .5)                              # dazu Luft im Wasser: helle Strähnen wie FALL_HLSL, am Ablauf entlang gestreckt
+t = fall.node_tree
+N = t.nodes.new
+at, le, no, ma, mi, we = N("ShaderNodeAttribute"), N("ShaderNodeAttribute"), N("ShaderNodeTexNoise"), N("ShaderNodeMath"), N("ShaderNodeMixShader"), N("ShaderNodeBsdfPrincipled")
+at.attribute_name, le.attribute_name = "Lauf", "Luft"
+no.inputs["Scale"].default_value, no.inputs["Detail"].default_value = 1, 5
+t.links.new(at.outputs["Vector"], no.inputs[0])
+ma.operation = "MULTIPLY_ADD"
+ma.inputs[1].default_value = 1
+t.links.new(no.outputs[0], ma.inputs[0])
+t.links.new(le.outputs["Fac"], ma.inputs[2])
+be = N("ShaderNodeMapRange")
+be.interpolation_type = "SMOOTHSTEP"
+be.inputs[1].default_value, be.inputs[2].default_value, be.inputs[4].default_value = .78, 1.12, .85
+t.links.new(ma.outputs[0], be.inputs[0])
+we.inputs["Base Color"].default_value, we.inputs["Roughness"].default_value = (.72, .75, .75, 1), .35
+aus = next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL")
+t.links.new(be.outputs[0], mi.inputs[0])
+t.links.new(aus.inputs[0].links[0].from_socket, mi.inputs[1])
+t.links.new(we.outputs[0], mi.inputs[2])
+t.links.new(mi.outputs[0], aus.inputs[0])
+o = neu("fall", q["wv"] + null, q["wf"], fall)
+a = o.data.attributes.new("Lauf", "FLOAT_VECTOR", "POINT")
+a.data.foreach_set("vector", np.c_[q["wd"][:, 3] * 14, q["wd"][:, 4] * 28, q["wd"][:, 3] * 0].astype(np.float32).ravel())
+a = o.data.attributes.new("Luft", "FLOAT", "POINT")
+a.data.foreach_set("value", (q["wd"][:, 1] * .62).astype(np.float32))
 z0 = b[1]
 sicht = ", ".join('"%s": ((%g, %g, %g), (%g, %g, %g), %g, %g)' % (n, *(np.array(o) + (0, 0, z0)), *(np.array(z) + (0, 0, z0)), f, a) for n, o, z, f, a in (
     ("bach", (9.3, -7.4, 5.0), (6.6, 1.0, .5), 38, .66), ("fall", (5.7, -.9, 2.4), (7.5, 3.6, 1.2), 40, .75),

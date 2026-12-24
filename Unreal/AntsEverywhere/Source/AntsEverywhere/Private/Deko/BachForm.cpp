@@ -102,7 +102,7 @@ namespace Deko
 			for (int v : { a, b, c }) out.normal[(size_t)v] = out.normal[(size_t)v] + n;
 		}
 		for (float3& n : out.normal) { n = m::normalizesafe(n, float3(0, 1, 0)); if (n.y < 0.0f) n = n * -1.0f; }
-		out.fall = out.fels + float3(-0.02f, 0.0f, -0.82f); // aus bach.py: Fuß des Wasserfilms
+		out.fall = out.fels + float3(-0.60f, 0.0f, -0.74f); // aus felsfall.py: Fuß der Wasserhaut links, das Rinnsal rechts rechnet BACH_HLSL dazu
 		return true;
 	}
 

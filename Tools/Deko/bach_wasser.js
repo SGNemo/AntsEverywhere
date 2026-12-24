@@ -3,16 +3,16 @@
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 const AE = path.join(__dirname, '../../Unreal/AntsEverywhere/'), py = fs.readFileSync(AE + 'Content/Python/ae_deko.py', 'utf8');
 const glsl = n => py.match(new RegExp(n + ' = r"""([\\s\\S]*?)"""'))[1].replace(/float([234])/g, 'vec$1').replace(/\blerp\(/g, 'mix(').replace(/saturate\(/g, 'sat(').replace(/frac\(/g, 'fract(')
-  .replace(/Texture2DSampleLevel\(Foto, FotoSampler/g, 'textureLod(Foto').replace(/vec2 g = 0\.0;/g, 'vec2 g = vec2(0.);').replace(/0\.5 \* ph/g, '.5 * float(ph)').replace(/3\.7 \* ph/g, '3.7 * float(ph)').replace(/\b(0\.35|0\.4|0\.3|0\.25|0\.2|2\.0|1\.7|2\.1) \* k\b/g, '$1 * float(k)').replace(/\+ k\)/g, '+ float(k))').replace(/vec2\(jj % 3 - 1, jj \/ 3 - 1\)/g, 'vec2(float(jj % 3 - 1), float(jj / 3 - 1))').replace(/atan2\(/g, 'atan(').replace(/float\(\(vec/g, 'float((vec');
+  .replace(/Texture2DSampleLevel\(Foto, FotoSampler/g, 'textureLod(Foto').replace(/vec2 g = 0\.0;/g, 'vec2 g = vec2(0.);').replace(/0\.5 \* ph/g, '.5 * float(ph)').replace(/3\.7 \* ph/g, '3.7 * float(ph)').replace(/\b(\d+\.\d+) \* k\b/g, '$1 * float(k)').replace(/\+ k\)/g, '+ float(k))').replace(/vec2\(jj % 3 - 1, jj \/ 3 - 1\)/g, 'vec2(float(jj % 3 - 1), float(jj / 3 - 1))').replace(/atan2\(/g, 'atan(').replace(/float\(\(vec/g, 'float((vec');
 const s = JSON.parse(fs.readFileSync(path.join(__dirname, 'out/spiel/szene.json'), 'utf8'));
 // Hilfsfunktionen stehen in HLSL in einer struct, in GLSL davor
 const [, fallR0, fallH0] = glsl('FALL_HLSL').match(/struct \w+\s*\{([\s\S]*?)\n\} w;([\s\S]*)/), fallR = fallR0, fallH = fallH0.replace(/w\.R\(/g, 'R(');
 const FS = `#version 300 es
 precision highp float; precision highp int; out vec4 o; in vec3 P; in vec3 N; in vec2 A; in vec2 B; uniform sampler2D Foto; uniform vec3 Kamera, Fall; uniform float Zeit; uniform int Was;
-float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} const vec3 Schluck = vec3(.75, .42, .62);
+float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} const vec3 Schluck = vec3(1.15, .98, 1.50);
 vec3 Bach(vec3 Blick, vec2 Tief, vec2 Fluss, inout vec3 NormalWS, inout float Rough){${glsl('BACH_HLSL')}}
 ${fallR}
-vec3 Strahl(vec3 Blick, vec2 Uv, inout vec3 NormalWS, inout float Deckung){ vec3 Farbe = vec3(B, sat(1. - (P.z - Fall.z + .05) / .3)); ${fallH}}
+vec3 Strahl(vec3 Blick, vec2 Uv, inout vec3 NormalWS, inout float Deckung){ vec3 Farbe = vec3(B, sat(1. - (P.z - Fall.z + .02) / .35)); ${fallH}}
 vec3 raum(vec3 r){ return mix(vec3(.10,.08,.06), vec3(.34,.31,.28), sat(r.z)) + vec3(9.,8.,6.5) * smoothstep(.985, .995, dot(r, normalize(vec3(.5,.35,1.)))) + vec3(1.2,1.4,1.7) * step(abs(r.x / r.z + .9), .25) * step(abs(r.y / r.z), .35); }
 void main(){ vec3 V = normalize(Kamera - P), n = normalize(N), a; float ra = .6, deck = 1.;
  if (Was == 0) a = Bach(V, A, B, n, ra); else if (Was == 1) { a = Strahl(V, A, n, deck); ra = .08; } else { a = Was == 2 ? vec3(.10,.07,.045) * (1. - .55 * sat(A.x)) : mix(vec3(.07,.044,.027), textureLod(Foto, P.xy / 3.4 + P.z * .3, 2.).rgb * .35 * (.45 + .55 * B.y), B.x); }
@@ -27,7 +27,7 @@ const L = n => fs.readFileSync(path.join(__dirname, 'out/spiel', n)).toString('b
   await p.setContent('<canvas id=c width=1100 height=750></canvas>');
   const glb = n => fs.readFileSync(AE + 'Rohdaten/Deko/' + n + '.glb').toString('base64');
   const [fx, fy, fz, ax, ay, az] = s.bach;
-  for (const [name, von, nach, br] of [['bach', [-6.4, 5.0, fy + 4.6], [-.2, 6.6, fy], .42], ['fall', [-.6, 5.6, fy + 2.0], [3.6, 7.5, fy + 1.0], .55], ['nah', [-1.6, 4.9, fy + 1.5], [-.2, 6.4, fy], .5], ['flach', [-3.5, 6.3, fy + 1.1], [3.5, 6.6, fy + .7], .32], ['film', [.6, 6.7, fy + 2.2], [4.0, 7.65, fy + 1.1], .36]]) {
+  for (const [name, von, nach, br] of [['bach', [-6.4, 5.0, fy + 4.6], [-.2, 6.6, fy], .42], ['fall', [-.6, 5.6, fy + 2.0], [3.6, 7.5, fy + 1.0], .55], ['nah', [-1.6, 4.9, fy + 1.5], [-.2, 6.4, fy], .5], ['flach', [-3.5, 6.3, fy + 1.1], [3.5, 6.6, fy + .7], .32], ['film', [-.6, 6.9, fy + 2.6], [4.0, 7.45, fy + 1.35], .40]]) {
     const url = await p.evaluate(async ([FS, VS, d, von, nach, br, null_, fall, zeit]) => {
       const c = document.getElementById('c'), g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: true });
       const u8 = x => Uint8Array.from(atob(x), y => y.charCodeAt(0)), P = g.createProgram(), sh = (t, s) => { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); const l = g.getShaderInfoLog(x); if (l) throw Error(l); g.attachShader(P, x); };
