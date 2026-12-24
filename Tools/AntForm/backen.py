@@ -96,7 +96,7 @@ def geissel(q, seiten=11, lang=11.0):
     t, r, hell = [], [], []
     for i in range(11):
         r0 = .40 + .20 * (i / 10) ** .8
-        profil = [(0, .81), (.09, .93), (.45, 1.0), (.90, .95)] if i < 10 else [(0, .81), (.09, .93), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
+        profil = [(0, .86), (.09, .93), (.45, 1.0), (.90, .95)] if i < 10 else [(0, .86), (.09, .93), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
         for u, k in profil:
             t.append(g[i] + (g[i + 1] - g[i]) * u); r.append(r0 * k * (.75 if i == 0 and u == 0 else 1)); hell.append(.62 if u == 0 else .50)
     t, r = np.array(t), np.array(r); z = t * lang; n = len(z)
@@ -242,6 +242,12 @@ def main(ordner):
             # feine Riefen kann das grobe Netz nicht zeigen, ihre Normalen sähen nur zerknittert aus: über die Nachbarschaft mitteln
             fein = q["n"].astype(np.float64); _, nb = cKDTree(q["v"]).query(q["v"], k=60)
             q["n"] = norm((fein[nb] * ((fein[nb] * fein[:, None]).sum(-1, keepdims=True) > .4)).sum(1))
+        if film.startswith("Kopf"):                 # Waben der Augen (Abstand .0017) macht das Material; im groben Netz gäben sie nur Dellen
+            m = np.flatnonzero(q["c"][:, 1] > .5)
+            if len(m) > 20000:
+                q["v"], q["n"] = q["v"].copy(), q["n"].copy()
+                _, nb = cKDTree(q["v"][m]).query(q["v"][m], k=90)
+                q["v"][m], q["n"][m] = q["v"][m][nb].mean(1), norm(q["n"][m][nb].mean(1))
         if film == "KopfA" and np.ptp(q["v"][q["c"][:, 1] > .5][:, 2]) < .025:   # altes, kleines Auge: füllt den Augenrand
             q["v"] = q["v"].copy()
             for sd in (-1, 1):
