@@ -368,7 +368,7 @@ def ameise_teile(t):
         kf, ka = k0 * np.cos(w) - a0 * np.sin(w), k0 * np.sin(w) + a0 * np.cos(w); t = dict(t, gelenke=np.array(t["gelenke"], float))
         for i in (18, 21):
             v = t["gelenke"][:, i] - H; t["gelenke"][:, i] = H + v + (kf - k0) * dot(v, k0) + (ka - a0) * dot(v, a0)
-    r = [("Kopf" + art, lage(H, kf, ka, G, G, G)), ("Brust" + art, lage(T, fwd, up, G, G, G))]
+    r = [("Kopf" + art, lage(H, kf, ka, G, G * (1.13 if art == "K" else 1), G)), ("Brust" + art, lage(T, fwd, up, G, G, G))]
     L = L - nrm(T - L) * ({"K": .014, "A": .0, "M": .0}[art] * G)
     gv = nrm(T - L)
     r.append(("Leib" + art, lage(L, gv, up, G, G, G)))
@@ -377,13 +377,13 @@ def ameise_teile(t):
     ri = np.where(dot(a - b, fwd) > .25 * ln, nrm(a - b), fwd)
     r.append(("Stiel", lage((a + b) * .5 - up * .002 * G, ri, up, G * .98, G * .98, G * np.clip(ln / (.030 * G), .85, 1.6))))
     gm = {"K": .92, "A": 1.05, "M": .62}[art]
-    kl = .037 * G * {"K": .88, "A": 1.05, "M": .5}[art]
-    ks = np.cross(kf, ka)
+    kl = .037 * G * {"K": .80, "A": 1.05, "M": .5}[art]
+    ks = np.cross(kf, ka); w = math.radians(28 if art == "K" else 0); km, ko = kf * np.cos(w) - ka * np.sin(w), ka * np.cos(w) + kf * np.sin(w)      # Königin: Kiefer hängen im Profil nach unten statt wie ein Schnabel vorzustehen
     auf_ = t.get("kiefer", 0.0)
     for sd in (1, -1):
         an = H + kf * (.0370 * gm * G) + ks * (sd * .0205 * gm * G) - ka * (.0040 * gm * G)
         w = sd * (-.36 + auf_ + (0 if sd > 0 else .06 * np.clip(1 - np.asarray(auf_) / .2, 0, 1)))         # geschlossen liegt der eine über dem anderen
-        r.append(("Kiefer", lage(an, kf * np.cos(w) + ks * np.sin(w), ka, sd * kl, kl, kl)))
+        r.append(("Kiefer", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * kl, kl, kl)))
     J = beine(t["gelenke"], T, fwd, up, G, art, t["luft"])
     dk = G * {"K": .0092, "A": .0100, "M": .0074}[art]
     for k in range(6):

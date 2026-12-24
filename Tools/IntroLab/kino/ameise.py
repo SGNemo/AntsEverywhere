@@ -388,7 +388,7 @@ def hinterleib(art, dehnung=0.0):
     for i, k in enumerate(kanten):
         kk = k + .010 * np.cos(2 * A) + .014 * np.minimum(sa, 0) + .0014 * np.sin(A * 9 + i) - .0008 * np.sin(A * 23)
         u = T - kk
-        stufe += (np.where(u < 0, 1, 0) * .0015 * np.exp(u / .030) - np.where(u >= 0, 1, 0) * .0013 * np.exp(-u / .014)) * W / .072
+        stufe += (np.where(u < 0, 1, 0) * .0006 * np.exp(u / .045) - np.where(u >= 0, 1, 0) * .0006 * np.exp(-u / .022)) * W / .072
         rand = np.maximum(rand, np.where(u < 0, np.exp(u / .0048), np.exp(-u / .0050) * .85))
     e = 2.12
     sp = lambda v: np.sign(v) * np.abs(v) ** (2 / e)

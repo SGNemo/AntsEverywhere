@@ -709,7 +709,7 @@ def am_blatt(V, J, luft, G):
 
 
 def tiere(koll):
-    tier.SCHLEIER = {1: -.006, 2: .15}.get(EINST, 0.0)
+    tier.SCHLEIER = {1: -.006, 2: .035}.get(EINST, 0.0)
     tier.RAND = (.70, (.078, .050, .030))
     Z = tier.Zoo(koll)
     DE = Decke()
@@ -764,7 +764,7 @@ def tiere(koll):
             zw = np.arange(zf[0], zf[-1] + 1e-6, (.025 if n == "1" or haar else .125) if D[:, 4].max() > .02 else .5)       # Flügelschlag feiner abtasten
             f = lambda y: np.stack([np.interp(zw, zf, y[:, c]) for c in range(y.shape[1])], 1)
             sch = f(D[:, 4:5])
-            pha = 2 * np.pi * (4.13 * np.cumsum(np.gradient(zw)[:, None] * np.clip(sch * 1.3, 0, 1), axis=0) + (sum(map(ord, n)) * .37 % 1))      # rund 100 Schläge in der Sekunde: jedes Bild zeigt einen ganzen Schlag als Schleier
+            pha = 2 * np.pi * (1.37 * np.cumsum(np.gradient(zw)[:, None] * np.clip(sch * 1.3, 0, 1), axis=0) + (sum(map(ord, n)) * .37 % 1))      # je Bild rund ein Drittel Schlag wie bei kurzer Belichtung: der Flügel bleibt als Flügel zu erkennen, nur die Spitze verwischt
             lg = tier.fluegel_teile(f(t["brust"]), f(t["vor"]), f(t["auf"]), G, art, sd, f(D[:, 3:4]), sch, pha)
             an = np.interp(zw, zf, D[:, s_]) > .5
             for name, (o_, q_, g_) in lg:
