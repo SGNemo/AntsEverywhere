@@ -49,6 +49,8 @@ ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fm
 fehlt, letzt = [], np.zeros((H, B, 3), np.uint8)
 for i in range(66 * RATE):
     p = os.path.join(EX, "b_%05d.exr" % i); k = K[min(i, len(K) - 1)]
+    if i in (312, 1308):                         # am Schnitt steht die Schärfe ein Bild lang noch auf der alten Einstellung: das nächste Bild doppelt zeigen
+        p = os.path.join(EX, "b_%05d.exr" % (i + 1))
     if os.path.exists(p):
         L = E.lesen(p)
         if L.shape[1] != B:                      # erst vergrößern, dann Korn und Schärfe in voller Auflösung

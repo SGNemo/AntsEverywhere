@@ -37,13 +37,14 @@ namespace Intro
 		void Draw(AntVis::PoseFrame& out, const float3& cam) const;
 		void Reset() { *this = TubeView(); }
 		float3 QueenAt() const { return queen.pos; }
+		void SetColony(unsigned seed) { queen.colony = seed; }
 
 	private:
 		struct Item { float3 at; float yaw = 0, roll = 0, age = 0; int stage = 0; bool seen = false; };
 		struct Nurse { Walker w; float a = 7.2f, phi = 0, heading = 0, turn = 0, wait = 0; bool seen = false; };
 		std::map<int, Item> brood;
 		std::map<int, Nurse> workers;
-		Walker queen;
+		Walker queen; // queen.colony = Nest-Nummer (SetColony): dieselbe Königin wie später im Terrarium
 		bool started = false, alive = true;
 		float time = 0.0f, qa = 8.7f, qGoal = 8.6f, qWait = 6.0f;
 		AntSim::Random rng = AntSim::Random(4711u);

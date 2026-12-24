@@ -18,6 +18,7 @@ namespace Deko
 		"SM_Calathea_A", "SM_Calathea_B", "SM_Farn", "SM_Klee_A", "SM_Klee_B", "SM_Klee_C", "SM_Klee_D", "SM_Blattpflanze",
 		"SM_Laub_A", "SM_Laub_B", "SM_Laub_C", "SM_Laub_D",
 		"SM_Krume_A", "SM_Krume_B",
+		"SM_Nadel_A", "SM_Nadel_B",
 		"SM_Koerner_A", "SM_Koerner_B", "SM_Koerner_C", "SM_Koerner_D" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
@@ -28,6 +29,7 @@ namespace Deko
 		"calathea", "calathea", "farn", "klee", "klee", "klee", "klee", "blattpflanze",
 		"laub", "laub", "laub", "laub",
 		"krume", "krume",
+		"korn", "korn",
 		"korn", "korn", "korn", "korn" };
 
 	namespace
@@ -131,7 +133,7 @@ namespace Deko
 		// Maße der Formen bei Größe 1 (cm): halbe Breite, halbe Höhe, Mitte über dem Fuß (deko.json, min/max)
 		struct Shape { float half, flat, mid; };
 		static const Shape Kies[] = { { 0.49f, 0.35f, 0.17f }, { 0.47f, 0.33f, 0.16f }, { 0.46f, 0.41f, 0.20f } };
-		static const Shape Krume[] = { { 0.40f, 0.27f, 0.21f }, { 0.45f, 0.32f, 0.17f } };
+		static const Shape Krume[] = { { 0.45f, 0.36f, 0.14f }, { 0.46f, 0.34f, 0.17f } };
 		out.clear();
 		for (const Inst& q : all)
 		{
@@ -188,6 +190,8 @@ namespace Deko
 		const float NestX = (float)w.Habitat.Nest.x, NestZ = (float)w.Habitat.Nest.z;
 		auto NestDist = [&](float cx, float cz) { return m::length(float2(cx - NestX, cz - NestZ)); };
 		const AntSim::HabitatItem& Stem = w.Habitat.Item(AntSim::HabitatItem::Plant);
+		// Büschel: einzelne Polster von 1 bis 1,5 cm mit niedrigen Stellen dazwischen
+		auto Tuft = [](float cx, float cz) { return m::saturate(0.5f + 0.9f * AntSim::noise::cnoise(float2(cx * 0.16f + 71.0f, cz * 0.16f + 23.0f))); };
 		// Kuppen und Senken im Polster: Höhe und Farbe wechseln weich über 2–4 cm, wie bei gewachsenem Moos
 		auto Hummock = [](float cx, float cz) { return 0.5f + 0.5f * AntSim::noise::cnoise(float2(cx * 0.075f + 11.0f, cz * 0.075f + 5.0f)); };
 		const float Step = 2.7f;
@@ -197,7 +201,7 @@ namespace Deko
 				const float fx = (cx + rng.Range(-1.6f, 1.6f)) / W, fz = (cz + rng.Range(-1.6f, 1.6f)) / D;
 				const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
 				const float f = MossAt(fx, fz);
-				const float s = (0.24f + 0.40f * f) * (0.75f + 0.4f * r2) * (0.75f + 0.6f * Hummock(cx, cz));
+				const float s = (0.24f + 0.40f * f) * (0.75f + 0.4f * r2) * (0.75f + 0.6f * Hummock(cx, cz)) * (0.62f + 0.68f * Tuft(cx, cz));
 				// am Glas nur die Triebspitzen: die drückt das Material an die Scheibe (M_Deko_moos)
 				const float2 a0 = gr.At(fx, fz), at = gr.Keep(a0.x, a0.y, 3.6f * s);
 				const float x = at.x, z = at.y;
@@ -258,6 +262,26 @@ namespace Deko
 					if (gr.Edge(x, z) < 2.1f * s) continue;
 					out.push_back(Place(gr, KoernerA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, r5, 0.05f, 1.0f, 0.002f));
 				}
+		}
+
+		// ---- Trockene Fichtennadeln: wenige, zu zweit oder dritt beieinander, eher hinten (eigene Zufallsfolge)
+		{
+			Rng nr{ 90217u };
+			for (int i = 0; i < 40; i++)
+			{
+				const float fx = nr.Next(), fz = std::sqrt(nr.Next());
+				const int zahl = 1 + (int)(nr.Next() * 2.6f);
+				const float2 mitte = gr.At(fx, fz);
+				for (int k = 0; k < zahl; k++)
+				{
+					const float r1 = nr.Next(), r2 = nr.Next(), r3 = nr.Next();
+					const float x = mitte.x + nr.Range(-7.0f, 7.0f), z = mitte.y + nr.Range(-7.0f, 7.0f), s = 0.8f + 0.35f * r2;
+					if (MossAt(fx, fz) > 0.45f || GravelAt(fx, fz) > 0.45f || NestDist(x, z) < 16.0f) continue;
+					if (!gr.Free(x, z, 6.0f * s) || gr.Edge(x, z) < 7.5f * s) continue;
+					// Halb in der Erde wie die Holzfasern: nur Bild, Ameisen laufen sonst durch sie hindurch
+					out.push_back(Place(gr, r3 < 0.5f ? NadelA : NadelB, x, z, r1 * TwoPi, s, r3, 0.03f, 1.0f, 0.030f * s));
+				}
+			}
 		}
 
 		// ---- Rindenstückchen

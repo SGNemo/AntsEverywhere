@@ -25,6 +25,7 @@ def opt(name, default):
     return default
 
 
+LICHT = opt("--licht", "spiel")         # "spiel" = wie ae_aufbau.py, "neu" = Probe mit zwei Lichtfarben
 BREITE, PROBEN, SZENE = opt("--breite", 1200), opt("--proben", 48), opt("--szene", os.path.join(HERE, "out"))
 OUT, WANT = os.path.abspath(args[0]), args[1:] or ["vorne", "schraeg", "oben", "nah"]
 
@@ -318,14 +319,14 @@ def korn_mat():
     uv = m.n("ShaderNodeSeparateXYZ")
     m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
     farbe, rau = m.n("ShaderNodeValToRGB"), m.n("ShaderNodeValToRGB")
-    cs = ((0.285, 0.24, 0.18), (0.23, 0.152, 0.094), (0.10, 0.09, 0.078), (0.105, 0.069, 0.043), (0.29, 0.20, 0.11))
-    for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.42, 0.68, 0.55, 0.92, 0.80)])):
+    cs = ((0.22, 0.183, 0.135), (0.147, 0.097, 0.06), (0.095, 0.083, 0.072), (0.067, 0.043, 0.027), (0.142, 0.093, 0.052), (0.075, 0.039, 0.018))
+    for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.46, 0.70, 0.58, 0.92, 0.80, 0.55)])):
         m.link(uv.outputs[0], ramp.inputs[0])
         ramp.color_ramp.interpolation = "CONSTANT"
-        for _ in range(3):
+        for _ in range(4):
             ramp.color_ramp.elements.new(0.5)
         for i, e in enumerate(ramp.color_ramp.elements):
-            e.position = max(0.0, i / 4 - 0.1)
+            e.position = max(0.0, i / 5 - 0.1)
         for e, c in zip(ramp.color_ramp.elements, werte):
             e.color = (*c, 1)
     m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55)), m.b.inputs["Base Color"])
@@ -465,8 +466,13 @@ def light(typ, loc, target, energy, col, **kw):
 
 
 hoch = Vector((0, 0, S.get("erde", 12.0) - 12.0))        # Licht und Ansichten sind für 12 cm Erde notiert
-light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, 130000, (1.0, 0.91, 0.80), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
-light("SUN", Vector((-20, -40, 40)) + hoch, Vector((0, 0, 6)) + hoch, 0.6, (0.9, 0.96, 1.0), angle=0.01)
+# Lichtfarben sind lineare Werte schwarzer Körper gegenüber Weiß 6500 K, auf gleiche Helligkeit gebracht
+LAMPE, FENSTER, SONNE, VON = {
+    "spiel": (130000, 0.6, (0.9, 0.96, 1.0), (-20, -40, 40)),                 # 4500 K, Fenster von derselben Seite
+    "neu": (112000, 1.7, (0.68, 0.84, 1.16), (34, -26, 22)),                 # 5600 K, kühles Fenster streift von rechts
+}[LICHT]
+light("SPOT", Vector((-14, -26, 36)) + hoch, Vector((0, -d / 2, 9)) + hoch, LAMPE, (1.47, 0.93, 0.52) if LICHT == "spiel" else (1.17, 0.98, 0.80), spot_size=math.radians(76), spot_blend=0.6, shadow_soft_size=2.0)
+light("SUN", Vector(VON) + hoch, Vector((0, 0, 6)) + hoch, FENSTER, SONNE, angle=math.radians(8))
 
 cam = bpy.data.cameras.new("c")
 co = bpy.data.objects.new("c", cam)

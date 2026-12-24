@@ -41,20 +41,26 @@ try {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;\nvLp = vec3(-position.z, position.x, position.y);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
           varying vec4 vMask; varying vec4 vData; varying vec3 vLp;
-          vec3 aeMat(vec3 LP, vec3 WP, vec3 NW, float Fr, out float Rough, out vec3 Nor, out float Sss, out vec3 Sub, out vec3 Glow) {
+          vec3 aeMat(vec3 LP, vec3 WP, vec3 NW, float Fr, out float Rough, out vec3 Nor, out float Sss, out vec3 Sub, out vec3 Glow, out float Coat, out float CoatR, out float Spec) {
             float VR = vMask.r, VG = vMask.g, VB = vMask.b, VA = vMask.a, D0 = vData.x, D1 = vData.y, D2 = vData.z, D3 = vData.w, X = 0.0;
-            vec3 outC = vec3(0.0); Nor = NW; Sss = 0.0; Sub = vec3(0.0); Glow = vec3(0.0);
+            vec3 outC = vec3(0.0); Nor = NW; Sss = 0.0; Sub = vec3(0.0); Glow = vec3(0.0); Coat = 0.0; CoatR = 0.1; Spec = 0.5;
             ${code}
             return outC;
           }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          float aeCoat, aeCoatR, aeSpec;
           { float ro, ss; vec3 no, su, gl; vec3 vv = normalize(vViewPosition);
-            diffuseColor.rgb = aeMat(vLp, -vViewPosition, normal, pow(1.0 - saturate(dot(normal, vv)), 3.0), ro, no, ss, su, gl);
-            roughnessFactor = ro; normal = no; ${extra} }`);
+            diffuseColor.rgb = aeMat(vLp, -vViewPosition, normal, pow(1.0 - saturate(dot(normal, vv)), 3.0), ro, no, ss, su, gl, aeCoat, aeCoatR, aeSpec);
+            roughnessFactor = ro; normal = no; ${extra} }`)
+        // zweite Glanzschicht (Clear Coat) mit derselben Normale wie der Panzer
+        .replace('#include <clearcoat_normal_fragment_maps>', mat.clearcoat > 0 ? 'clearcoatNormal = normal;' : '')
+        .replace('#include <lights_physical_fragment>', mat.clearcoat > 0 ? THREE.ShaderChunk.lights_physical_fragment
+          .replace('material.clearcoat = clearcoat;', 'material.clearcoat = aeCoat; material.specularColor *= aeSpec * 2.0; material.specularF90 *= min(1.0, aeSpec * 2.0);')
+          .replace('material.clearcoatRoughness = clearcoatRoughness;', 'material.clearcoatRoughness = aeCoatR;') : '#include <lights_physical_fragment>');
     };
     return mat;
   }
-  const antMaterial = () => fromUnreal(new THREE.MeshPhysicalMaterial({ ior: 1.5 }), hlsl.cuticle, '');
+  const antMaterial = () => fromUnreal(new THREE.MeshPhysicalMaterial({ ior: 1.5, clearcoat: 1.0 }), hlsl.cuticle, '');
   // Durchscheinen angenähert: ein Teil der Farbe unter der Oberfläche kommt als weiches Licht dazu
   const broodMaterial = () => fromUnreal(new THREE.MeshPhysicalMaterial({}), hlsl.brood, 'diffuseColor.rgb += su * (1.0 - ss) * 0.15;');
   const honeyMat = new THREE.MeshPhysicalMaterial({ color: lin(0.95, 0.55, 0.12), roughness: 0.04, transmission: 0.85, thickness: 0.05, ior: 1.49,
@@ -69,14 +75,14 @@ try {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;\nvLp = vec3(-position.z, position.x, position.y);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
           varying vec4 vMask; varying vec4 vData; varying vec3 vLp;
-          vec3 aeWing(out float Opac, out float Rau, out float Spec, out vec3 Glow) {
+          vec3 aeWing(vec3 WP, vec3 NW, out float Opac, out float Rau, out float Spec, out vec3 Glow) {
             float VR = vMask.r, D0 = vData.x, D1 = vData.y, X = 0.0; vec3 outC = vec3(0.0);
             vec2 U = vec2(clamp((0.07 - vLp.y) / 0.32, 0.0, 1.0), -vLp.x); // die Vorschau hat keine UV: aus der Lage geschätzt
             ${hlsl.wing}
             return outC;
           }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          { float op, ra, sp; vec3 gl; diffuseColor.rgb = aeWing(op, ra, sp, gl); diffuseColor.a = op; }`);
+          { float op, ra, sp; vec3 gl; diffuseColor.rgb = aeWing(-vViewPosition, normalize(vNormal), op, ra, sp, gl); diffuseColor.a = op; }`);
     };
     return mat;
   }
@@ -174,6 +180,7 @@ try {
 
   const cam = new THREE.PerspectiveCamera(40, 1, 0.005, 200);
   window.antvisViews = () => scene.views.map(v => v.name);
+  const makro = parseFloat(new URLSearchParams(location.search).get('makro') || '0');
   window.antvisRender = name => {
     const v = scene.views.find(x => x.name === name);
     renderer.setSize(v.w, v.h, false);
@@ -192,8 +199,29 @@ try {
     sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 0.01; sc.far = r * 10;
     sc.updateProjectionMatrix();
     sun.shadow.normalBias = r * 0.0012; sun.shadow.bias = -r * 0.00005;
-    renderer.render(world, cam);
-    return renderer.domElement.toDataURL('image/png');
+    if (!makro) { renderer.render(world, cam); return renderer.domElement.toDataURL('image/png'); }
+    // Makro-Unschärfe wie im Spiel (AntMacroLens.h): Mittel vieler Bilder von verschiedenen Stellen der Blende
+    const hit = new THREE.Raycaster(eye, tgt.clone().sub(eye).normalize()).intersectObjects(world.children, true)[0];
+    const S = hit ? hit.distance : dist, B = makro * 0.03 * (1 - THREE.MathUtils.smoothstep(S, 3, 18));
+    const focus = eye.clone().addScaledVector(tgt.clone().sub(eye).normalize(), S);
+    const R = B * S * Math.tan(THREE.MathUtils.degToRad(v.fov / 2)) * cam.aspect; // Halbmesser der Blende
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    const flat = document.createElement('canvas'); flat.width = v.w; flat.height = v.h;
+    const g2 = flat.getContext('2d', { willReadFrequently: true });
+    const sum = new Float32Array(v.w * v.h * 3), N = 24;
+    for (let i = 0; i < N; i++) {
+      const r = R * Math.sqrt((i + 0.5) / N), a = i * 2.399963;
+      cam.position.copy(eye).addScaledVector(right, r * Math.cos(a)).addScaledVector(up, r * Math.sin(a));
+      cam.lookAt(focus); renderer.render(world, cam);
+      g2.drawImage(renderer.domElement, 0, 0);
+      const d = g2.getImageData(0, 0, v.w, v.h).data;
+      for (let p = 0, q = 0; p < d.length; p += 4) { sum[q++] += (d[p] / 255) ** 2.2; sum[q++] += (d[p + 1] / 255) ** 2.2; sum[q++] += (d[p + 2] / 255) ** 2.2; }
+    }
+    const im = g2.createImageData(v.w, v.h);
+    for (let p = 0, q = 0; p < im.data.length; p += 4) { for (let c = 0; c < 3; c++) im.data[p + c] = 255 * (sum[q++] / N) ** (1 / 2.2); im.data[p + 3] = 255; }
+    g2.putImageData(im, 0, 0);
+    console.log('[antvis] Makro: scharf bei ' + S.toFixed(2) + ' cm');
+    return flat.toDataURL('image/png');
   };
   window.antvisReady = true;
 } catch (e) { window.antvisError = String(e && e.stack || e); }

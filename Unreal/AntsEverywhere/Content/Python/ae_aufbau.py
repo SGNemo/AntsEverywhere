@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 51  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 57  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -319,6 +319,20 @@ float3 tY = float3(bY.x + n.x, bY.y - n.z, abs(zY) * n.y);
 float3 tZ = float3(bZ.x + n.x, bZ.y - n.y, abs(zZ) * n.z);
 float3 nb = normalize(float3(tX.z, tX.x, -tX.y) * w.x + float3(tY.x, tY.z, -tY.y) * w.y + float3(tZ.x, -tZ.y, tZ.z) * w.z);
 
+//KOERNCHEN
+// Erde am Glas: Die Fläche ist dort ganz eben und senkrecht (auch am runden Glas). Was die Scheibe berührt, ist flach
+// gedrückt und etwas dunkler, Vertiefungen dazwischen liegen im Schatten.
+float glas = 0.0, beruehrt = 0.0;
+#if PIXELSHADER && !RAYHITGROUPSHADER
+glas = smoothstep(0.03, 0.008, abs(n.z)) * smoothstep(0.45, 0.20, length(fwidth(n)) / max(length(fwidth(P)), 1e-6));
+beruehrt = glas * smoothstep(0.35, 0.75, arm.r * dot(detail, float3(1.3, 1.3, 1.3)));
+kHang *= 1.0 - 0.75 * beruehrt;
+nb = normalize(lerp(nb, n, 0.55 * beruehrt));
+#endif
+nb = normalize(nb + 0.75 * kHang);
+detail *= kFarbe * lerp(1.0, lerp(0.62, 0.94, beruehrt), glas);
+arm.r *= (0.5 + 0.5 * kSpalt) * lerp(1.0, lerp(0.7, 1.0, beruehrt), glas);
+
 // Farbe: dunkle Terrarienerde. Unten lehmbraun (Gänge und Ameisen bleiben gut sichtbar), oben eine dunkle, humose
 // Schicht mit unregelmäßiger Grenze; Aushub (lose Krümel) kommt von unten und ist deshalb heller. Das Sandfoto liefert
 // nur noch die großflächigen Flecken, die Körner Struktur und feine Farbunterschiede.
@@ -388,7 +402,10 @@ def sand_material(tex):
     m.set_editor_property("two_sided", True)
     setp(m, "used_with_instanced_static_meshes", True)  # auch für herumgetragene Körner nutzbar
     cu = expr(m, unreal.MaterialExpressionCustom, -300, 0)
-    cu.set_editor_property("code", SAND_HLSL)
+    import importlib
+    import ae_deko
+    importlib.reload(ae_deko)
+    cu.set_editor_property("code", SAND_HLSL.replace("//KOERNCHEN", ae_deko.KOERNCHEN_HLSL))
     cu.set_editor_property("description", "Sand triplanar (wie Unity AntSim/Sand)")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell", "FeinA", "FeinN", "Oben"]])
@@ -771,6 +788,9 @@ def build():
         "nor": import_texture(os.path.join(raw, "oak_wood_planks_nor_gl_2k.jpg"), "T_Holz_Normal", "normal"),
         "arm": import_texture(os.path.join(raw, "oak_wood_planks_arm_1k.jpg"), "T_Holz_ARM", "linear"),
     }
+    # ganz nah liegt das feinste Bodenfoto direkt vor der Kamera: immer voll geladen, nie eine unscharfe Stufe
+    for k in ("feinA", "feinN"):
+        setp(tex[k], "never_stream", True)
     yield 10
     hdri = None
     try:
@@ -894,12 +914,13 @@ def build():
     if hdri is None:
         spawn(unreal.SkyAtmosphere, V(0, 0, 0), None, "Himmel")
 
-    # Sim-Richtung (0,45; -0,57; 0,68) = Unreal (z, x, y)
-    sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.68, 0.45, -0.57)), "Licht_Fenster")
+    # Zwei Lichtfarben: warme Lampe von links, kühles Fenster streift von rechts vorn über Erde und Tiere. Vorher kamen
+    # beide von links, aus der Nähe war alles orange-braun. Nacht und Rotlicht gleichen die Stärke aus (AntHabitatComponent).
+    sun = spawn(unreal.DirectionalLight, V(0, 0, HEIGHT), unreal.MathLibrary.make_rot_from_x(V(0.57, -0.74, -0.35)), "Licht_Fenster")
     lc = sun.light_component
-    setp(lc, "intensity", 0.6)  # Fenster nur noch als schwaches Fülllicht
+    setp(lc, "intensity", 1.7)  # rund ein Viertel der Lampe
     setp(lc, "light_source_angle", 8.0)  # Fensterfläche statt Sonnenscheibe: weiche Schatten
-    setp(lc, "light_color", unreal.Color(242, 250, 255, 255))
+    setp(lc, "light_color", unreal.Color(214, 235, 255, 255))
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:
         setp(lc, "atmosphere_sun_light", hdri is None)
@@ -914,13 +935,13 @@ def build():
     pc = lamp.light_component
     setp(pc, "intensity_units", unreal.LightUnits.CANDELAS)
     dist_m = math.dist((lamp_pos.x, lamp_pos.y, lamp_pos.z), (lamp_target.x, lamp_target.y, lamp_target.z)) / 100.0
-    setp(pc, "intensity", 7.5 * dist_m * dist_m)  # ~7,5 lx auf der Scheibe: die Lampe ist das Hauptlicht
+    setp(pc, "intensity", 6.5 * dist_m * dist_m)  # ~6,5 lx auf der Scheibe: die Lampe ist das Hauptlicht
     setp(pc, "outer_cone_angle", 38.0)
     setp(pc, "inner_cone_angle", 20.0)
     setp(pc, "source_radius", 3.5)  # Schreibtischlampe mit 7 cm Öffnung
     setp(pc, "soft_source_radius", 3.0)
     setp(pc, "attenuation_radius", 300.0)
-    setp(pc, "temperature", 4500.0)
+    setp(pc, "temperature", 5600.0)
     setp(pc, "use_temperature", True)
     setp(pc, "mobility", unreal.ComponentMobility.MOVABLE)
     try:

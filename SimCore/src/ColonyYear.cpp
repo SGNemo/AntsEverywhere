@@ -528,7 +528,7 @@ namespace AntSim
         Daughters.clear();
         Clock = SeasonClock{};
         Others = Rivals{};
-        DietRatio = 0.2f; DietNow = 1.0f; Foragers = ForagersLost = 0.0f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
+        DietRatio = 0.2f; DietNow = 1.0f; AteSugar = 0.0f; SeenSugar = 0; Foragers = ForagersLost = 0.0f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
         EggsLaid = EggsEaten = FlownGynes = FlownMales = Skipped = NestDug = NestPlaced = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
         int n = w.Ants.BroodItems.Length();
         Brood = NativeArray<BroodBio>(math::max(1, n));
@@ -1293,6 +1293,7 @@ namespace AntSim
         if (w.Motion.Food.Settings != nullptr && w.Motion.Food.Settings->enabled && food.Length() == w.Ants.Ants.Length())
         {
             float sugar = 0.0f, protein = 0.0f; int n = 0;
+            const FoodSettings& fs = *w.Motion.Food.Settings;
             for (int i = 1; i < food.Length(); i++)
             {
                 if (w.Ants.Ants[i].state == AntState::Unborn) continue;
@@ -1304,6 +1305,18 @@ namespace AntSim
             // Larven; ein junges Nest mit leeren Kröpfen hungert dann, statt an falschem Futter zu sterben (Schwellen sind Annahmen).
             if (n > 0)
                 want = 0.2f + 4.8f * (1.0f - math::saturate(sugar / (float)n / 0.2f)) * math::saturate((protein / (float)n - 0.1f) / 0.1f);
+
+            // Ein junges Nest trägt oft Beute und hat trotzdem leere Kröpfe, weil jeder Tropfen Zucker sofort verbraucht wird. Davon leben
+            // sie aber: Deckt der geholte Zucker eines Tages ein Viertel des Ruhebedarfs, ist es kein falsches Futter mehr (Annahme)
+            const NativeArray<int>& st = w.Motion.Food.Stats;
+            if (fs.bioOn && n > 0 && st.Length() > FoodStat::SugarIn)
+            {
+                int now = st[FoodStat::SugarIn];
+                AteSugar = AteSugar * math::exp(-days) + 1e-4f * (float)math::max(0, now - SeenSugar);
+                SeenSugar = now;
+                float energy = AteSugar * w.Clock.book * fs.sugarEnergy / 0.342f; // J; 1 µl einmolar = 0,342 mg
+                want = 0.2f + (want - 0.2f) * (1.0f - math::saturate(energy / (0.25f * fs.restPower * (float)n)));
+            }
         }
         DietNow = YearRules::DietFactor(w.Ants.Settings->year, want);
         DietRatio += (want - DietRatio) * (1.0f - math::exp(-days / 3.0f));
