@@ -130,7 +130,7 @@ def chitin(name="chitin", glied=False, skala=1.0):
     k = m.ramp(gross, [(.30, (.0022, .0015, .0013)), (.55, (.0036, .0022, .0017)), (.78, (.0080, .0040, .0026))])
     if not glied:                                    # am Rumpf heißt Alpha nur "Hüfte, Taster": nicht so hell wie ein Gelenk
         BEIN = m.math("MULTIPLY", BEIN, .55)
-    b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0095, .0052, .0031)), (.75, (.0150, .0078, .0042)), (1.0, (.0200, .0112, .0064))])
+    b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0095, .0052, .0031)), (.75, (.0240, .0115, .0050)), (1.0, (.0380, .0180, .0074))])
     b = m.mix(m.math("MULTIPLY", fein, .55), b, (.010, .006, .004))
     col = m.mix(m.math("MULTIPLY", BEIN, 8, clamp=True), k, b)
     col = m.mix(m.math("MULTIPLY", R, .42), col, (.060, .030, .014)); col = m.mix(G, col, (.0009, .0008, .0010)); col = m.mix(B, col, (.07, .036, .016))
@@ -138,15 +138,15 @@ def chitin(name="chitin", glied=False, skala=1.0):
     # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
     ra = m.math("ADD", .09, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", BEIN, .08))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, .16)), .05)
-    m.l(m.mix(G, ra, (.14, .14, .14)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel; m.b.inputs["IOR"].default_value = 1.56
-    m.l(m.mix(G, (.30, .30, .30), (.22, .22, .22)), m.b.inputs["Specular IOR Level"])
+    m.l(m.mix(G, ra, (.10, .10, .10)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel; m.b.inputs["IOR"].default_value = 1.56
+    m.l(m.mix(G, (.30, .30, .30), (.03, .03, .03)), m.b.inputs["Specular IOR Level"])
     m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .05), m.b.inputs["Subsurface Weight"])
     m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, 2.6); m.l(tc, mp.inputs[0])
     vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 950 * skala
     netz_ = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 6), 1)
     h = m.math("ADD", m.math("MULTIPLY", netz_, .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = .0005 if glied else .00016
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = .0005 if glied else .00027
     m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
@@ -156,9 +156,9 @@ def kiefer_mat():
     """rotbraun, zur Kaukante fast schwarz, Riefen längs"""
     m = Mat("kiefer"); tc = m.n("ShaderNodeTexCoord").outputs["Object"]; mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .16); m.l(tc, mp.inputs[0])
     z = m.n("ShaderNodeSeparateXYZ"); m.l(tc, z.inputs[0]); rief = m.noise(mp.outputs[0], 34, 4, .65); kante = m.n("ShaderNodeMix", data_type="RGBA"); kante.inputs[7].default_value = (.014, .0045, .0024, 1)
-    m.l(m.mix(m.math("MULTIPLY", rief, .5), m.ramp(z.outputs[2], [(.05, (.050, .0200, .0062)), (.50, (.092, .0350, .0100)), (.80, (.046, .0155, .0048)), (.96, (.007, .0032, .0018))]), (.012, .005, .003)), kante.inputs[6]); m.l(m.math("MULTIPLY", m.math("SUBTRACT", -.22, z.outputs[0], clamp=True), 5, clamp=True), kante.inputs[0]); m.l(kante.outputs[2], m.b.inputs["Base Color"])          # Kaukante fast schwarz
+    m.l(m.mix(m.math("MULTIPLY", rief, .5), m.ramp(z.outputs[2], [(.05, (.080, .0280, .0085)), (.50, (.175, .0600, .0165)), (.80, (.090, .0280, .0080)), (.96, (.009, .0036, .0019))]), (.012, .005, .003)), kante.inputs[6]); m.l(m.math("MULTIPLY", m.math("SUBTRACT", -.22, z.outputs[0], clamp=True), 5, clamp=True), kante.inputs[0]); m.l(kante.outputs[2], m.b.inputs["Base Color"])          # Kaukante fast schwarz
     m.l(m.math("ADD", .10, m.math("MULTIPLY", rief, .24)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .3
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .5; bu.inputs["Distance"].default_value = .004; m.l(rief, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .5; bu.inputs["Distance"].default_value = .004; m.l(m.math("ADD", rief, m.math("MULTIPLY", m.noise(tc, 46, 3, .6), .8)), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])      # Riefen und Grübchen
     return m.m
 
 
@@ -419,7 +419,7 @@ class Zoo:
 
     def __init__(s, sammlung):
         s.co = sammlung
-        s.pan, s.ha = chitin(), haar_mat(col=(.085, .058, .034))
+        s.pan, s.ha = chitin(), haar_mat(col=(.150, .105, .062))
         s.panL, s.panK = chitin("chitin_glied", True, .05), kiefer_mat()
         s.dat, s.zahl = {}, 0
         s.wing = None
