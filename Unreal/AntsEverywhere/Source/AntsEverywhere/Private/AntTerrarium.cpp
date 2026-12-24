@@ -1087,6 +1087,18 @@ void AAntTerrarium::UpdateFocusAnt(const FVector& CamWorld, const FVector& FwdWo
 	FocusAntDepth = FocusAnt >= 0 ? Depth : 0.f;
 }
 
+bool AAntTerrarium::FrontAnt(FVector& OutWorld) const
+{
+	if (!Sim) return false;
+	const auto& Bodies = Sim->World.Motion.Bodies;
+	int32 Best = -1;
+	for (int32 i = 0; i < Bodies.Length(); i++)
+		if (Bodies[i].init && Bodies[i].thorax.y < Sim->World.Soil.SoilTop - 0.5f && (Best < 0 || Bodies[i].thorax.z < Bodies[Best].thorax.z)) Best = i;
+	if (Best < 0) return false;
+	OutWorld = GetActorTransform().TransformPosition(SimSpace::ToUE(Bodies[Best].thorax));
+	return true;
+}
+
 void AAntTerrarium::DrawPheromones()
 {
 	// Der Duft-Scan über alle Zellen ist teuer, darum nur alle 10 Bilder neu.

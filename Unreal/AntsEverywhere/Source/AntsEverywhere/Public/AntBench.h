@@ -6,6 +6,8 @@
 // so lässt sich die Strecke ohne Bedienung starten:
 //   UnrealEditor.exe AntsEverywhere.uproject -game -windowed -ResX=1920 -ResY=1080 -ExecCmds="ant.bench 2000 quit"
 // "ant.bench 2000 stufen quit" misst stattdessen alle vier Grafikstufen (je normal, nah, Zeitraffer 100), gut 2 Minuten.
+// "ant.bench 2000 gras quit" misst dieselbe Stelle an der Scheibe vor und nach einem Besuch beim Gras und schaltet danach einzelne
+// Dinge aus (Schatten, Lumen, Beine, Wind, Gras), knapp 3 Minuten.
 // Schwächere PCs nachstellen: Tools/SchwacherPC.
 #pragma once
 #include "CoreMinimal.h"
@@ -14,13 +16,15 @@
 
 class AAntTerrarium;
 
+enum class EAntBenchRoute : uint8 { Normal, Levels, Grass };
+
 UCLASS()
 class ANTSEVERYWHERE_API UAntBenchSubsystem : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 public:
 	/// Strecke vormerken; sie beginnt, sobald das Terrarium läuft.
-	void Arm(int32 Ants, bool bQuitAfter, bool bAllLevels = false);
+	void Arm(int32 Ants, bool bQuitAfter, EAntBenchRoute NewRoute = EAntBenchRoute::Normal);
 	bool IsRunning() const { return Phase >= 0 || bArmed; }
 
 	virtual void Tick(float DeltaTime) override;
@@ -46,7 +50,7 @@ private:
 
 	bool bArmed = false;
 	bool bQuit = false;
-	bool bLevels = false; // Strecke "stufen"
+	EAntBenchRoute Route = EAntBenchRoute::Normal; // Levels = "stufen", Grass = "gras"
 	int32 AntsWanted = 2000;
 	int32 Phase = -1;
 	float PhaseTime = 0.f;
@@ -61,4 +65,6 @@ private:
 	FVector CpuAtPhase = FVector::ZeroVector; // Prozessorzeiten am Anfang des Abschnitts
 	TArray<FVector2f> CpuLoad;                // je Abschnitt: % des Prozessors für das Spiel und für andere Programme, −1 = unbekannt
 	FVector FrontCenter = FVector::ZeroVector;
+	FVector GlassAnt = FVector::ZeroVector;   // Strecke "gras": Ameise vorn an der Scheibe, am Anfang gewählt
+	FVector NewAnt = FVector::ZeroVector;     // und die, die beim jeweiligen Abschnitt vorn sitzt
 };
