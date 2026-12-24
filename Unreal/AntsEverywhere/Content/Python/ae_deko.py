@@ -429,7 +429,7 @@ struct FMoosRauschen
 //PIXEL
 float gross = w.R((P + 200.0) * 0.55) * 0.7 + w.R((P + 200.0) * 1.7) * 0.3;
 float3 c = lerp(Satt, Hell, saturate(0.25 * Zufall + 0.65 * Ecke.g + 1.6 * (gross - 0.50)));
-c = lerp(c, Spitze, 0.55 * UV.y * UV.y);
+c = lerp(c, Spitze, 0.70 * UV.y * UV.y * smoothstep(0.35, 0.85, Ecke.r));   // frische Spitzen nur oben im Licht
 c = lerp(c, Braun, saturate(Ecke.b));
 float quer = abs(UV.x - 0.5);
 float nah = saturate(1.35 - 280.0 * kPixel);       // Rippe und Zellreihen erst zeigen, wo sie größer als ein Bildpunkt sind
@@ -440,14 +440,14 @@ float fern = smoothstep(0.006, 0.024, kPixel);
 float licht = lerp(lerp(0.10, 0.45, fern), 1.0, Ecke.r) * (1.0 + 0.30 * fern);
 AO = lerp(lerp(0.2, 0.6, fern), 1.0, Ecke.r);
 Rough = lerp(0.50, 0.68, w.R(float3(UV * 5.0, Ecke.g * 50.0))) + 0.15 * Ecke.b;
-Durch = c * float3(0.75, 0.80, 0.28) * licht * (1.0 - 0.7 * Ecke.b);
+Durch = c * lerp(float3(0.85, 0.95, 0.30), float3(1.25, 1.30, 0.45), UV.y) * licht * (1.0 - 0.7 * Ecke.b);
 return c * licht;
 """
 
 KORN_HLSL = r"""
 // Sandkörner, Würzelchen, Fichtennadeln: Sorte aus U (Quarz, Ocker, dunkel, Erde, Faser, Nadel), Helligkeit je Korn aus V, dazu je Fleck etwas
-const float3 A[6] = { float3(0.17, 0.135, 0.096), float3(0.12, 0.076, 0.047), float3(0.070, 0.060, 0.053), float3(0.050, 0.032, 0.020), float3(0.105, 0.066, 0.037), float3(0.040, 0.020, 0.010) };
-const float3 B[6] = { float3(0.27, 0.23, 0.175), float3(0.175, 0.118, 0.073), float3(0.12, 0.105, 0.092), float3(0.085, 0.055, 0.035), float3(0.18, 0.120, 0.067), float3(0.110, 0.058, 0.026) };
+const float3 A[6] = { float3(0.17, 0.135, 0.096), float3(0.12, 0.076, 0.047), float3(0.070, 0.060, 0.053), float3(0.050, 0.032, 0.020), float3(0.105, 0.066, 0.037), float3(0.036, 0.022, 0.013) };
+const float3 B[6] = { float3(0.27, 0.23, 0.175), float3(0.175, 0.118, 0.073), float3(0.12, 0.105, 0.092), float3(0.085, 0.055, 0.035), float3(0.18, 0.120, 0.067), float3(0.165, 0.108, 0.058) };
 const float R[6] = { 0.46, 0.70, 0.58, 0.92, 0.8, 0.55 }, Relief[6] = { 0.55, 0.75, 0.6, 0.9, 0.25, 0.22 };
 struct FKornRauschen
 {
