@@ -708,6 +708,17 @@ def reagenzglas():
     me = bpy.data.meshes.new("streif"); me.from_pydata([(-4, -1, 0), (22, -1, 0), (22, 1, 0), (-4, 1, 0)], [], [(0, 1, 2, 3)]); me.materials.append(lm.m)
     o = bpy.data.objects.new("streif", me); sc.collection.objects.link(o); o.matrix_world = base @ Matrix.Translation((0, -4.0, 9.0)) @ Matrix.Diagonal((1, 1.3, 1, 1))
     o.visible_camera = o.visible_diffuse = o.visible_shadow = o.visible_transmission = o.visible_volume_scatter = False
+    # Kontaktschatten: das Glas lässt Licht von allen Seiten durch, darum fehlt unter dem Bauch sonst jede Verdunkelung
+    a = np.linspace(-.62, .62, 24); xx = np.linspace(-.85, .85, 48); X_, A_ = np.meshgrid(xx, a); R_ = Ri - .004
+    j, i = np.meshgrid(np.arange(len(a) - 1), np.arange(len(xx) - 1), indexing="ij"); p = (j * len(xx) + i).ravel(); m_ = len(xx)
+    me = bpy.data.meshes.new("kontakt"); me.from_pydata(np.stack([X_, R_ * np.sin(A_), -R_ * np.cos(A_)], -1).reshape(-1, 3).tolist(), [], np.stack([p, p + 1, p + m_ + 1, p + m_], 1).tolist())
+    ks = Mat("kontakt"); tc = ks.n("ShaderNodeTexCoord").outputs["Object"]; se = ks.n("ShaderNodeSeparateXYZ"); ks.l(tc, se.inputs[0])
+    q2 = ks.math("ADD", ks.math("POWER", ks.math("ABSOLUTE", ks.math("DIVIDE", se.outputs[0], .80)), 2), ks.math("POWER", ks.math("ABSOLUTE", ks.math("DIVIDE", se.outputs[1], .34)), 2))
+    al = ks.math("MULTIPLY", ks.math("POWER", ks.math("SUBTRACT", 1, q2, clamp=True), 1.4), .62); di, tr, mx = ks.n("ShaderNodeBsdfDiffuse"), ks.n("ShaderNodeBsdfTransparent"), ks.n("ShaderNodeMixShader")
+    di.inputs[0].default_value = (.012, .009, .006, 1); ks.l(al, mx.inputs[0]); ks.l(tr.outputs[0], mx.inputs[1]); ks.l(di.outputs[0], mx.inputs[2]); ks.l(mx.outputs[0], ks.out.inputs[0]); me.materials.append(ks.m)
+    o = bpy.data.objects.new("kontakt", me); sc.collection.objects.link(o); o.parent = bpy.data.objects.new("kontakt_achse", None); sc.collection.objects.link(o.parent); o.parent.matrix_world = base; o.visible_shadow = False
+    kx = ((np.array([k["tiere"]["1"][11:14] for k in K]) * .55 + np.array([k["tiere"]["1"][14:17] for k in K]) * .45 - _ta) @ _tb)
+    tier.schluessel(o, ZF, [("location", np.stack([kx, 0 * kx, np.where(kx < L - .9, 0, -5.)], 1))])
     return base
 
 
@@ -747,8 +758,8 @@ def am_blatt(V, J, luft, G):
 
 
 def tiere(koll):
-    tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.TRUEB = {0: .2, 1: .25, 2: .8, 3: .8}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .85}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
-    tier.TOENUNG = {1: (.84, .78, .67), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .040, 1: .044, 2: .02, 3: .032}.get(EINST, .022); tier.AUGE = (.8 if EINST < 4 else .25, .20, 1.40); tier.RANDGLANZ = {3: .03, 1: .03}.get(EINST, .15); tier.AUGENFARBE = (.020, .0165, .0150) if EINST != 2 else (.036, .030, .027)
+    tier.SCHLEIER = {1: 0.0, 2: .035}.get(EINST, 0.0); tier.SPREIZ = {1: .62, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .2, 1: .25, 2: .8, 3: .8}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .012}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .85}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .14}.get(EINST, .10)
+    tier.TOENUNG = {1: (.80, .73, .61), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .040, 1: .050, 2: .02, 3: .032}.get(EINST, .022); tier.AUGE = (.8 if EINST < 4 else .25, .20, 1.40); tier.RANDGLANZ = {3: .03, 1: .08}.get(EINST, .15); tier.AUGENFARBE = (.020, .0165, .0150) if EINST != 2 else (.036, .030, .027)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
     tier.RAND = (.70, (.078, .050, .030))
     Z = tier.Zoo(koll)
@@ -802,7 +813,7 @@ def tiere(koll):
                 t[q] = t["brust"] + tier.dreh(t[q] - t["brust"], ax, wi)
             t["gelenke"] = np.stack([t["brust"] + tier.dreh(t["gelenke"][:, j] - t["brust"], ax, wi) for j in range(t["gelenke"].shape[1])], 1)
         nah = l[da].min() if da.any() else 1
-        haar = nah < (11 if EINST != 2 else 9) and "fell" not in OHNE
+        haar = nah < (11 if EINST != 2 else 16 if n == "1" else 9) and "fell" not in OHNE
         fein += haar; grob += not haar
         zf = ZF[ix]
         for name, lg in tier.ameise_teile(t):
@@ -831,7 +842,7 @@ def tiere(koll):
                     for z in np.arange(math.floor(zf[0]), math.ceil(zf[-1]) + 1):
                         u = float(np.clip(np.interp(z, zf, D[:, 4]) * 2, 0, 1))
                         if u != letzt or z == math.ceil(zf[-1]):
-                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ((.17 if EINST == 1 else .16) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46))] + [1]
+                            tr_.default_value = .004 * tier.TRUEB + tier.SCHLEIER + u * ((.17 if EINST == 1 else .19) - tier.SCHLEIER); kl_.default_value = [a_ + (b_ - a_) * u for a_, b_ in zip(tier.TOENUNG, (.66, .58, .46))] + [1]
                             tr_.keyframe_insert("default_value", frame=z); kl_.keyframe_insert("default_value", frame=z)
                         letzt = u
         # im Schwarm später dazugekommene oder verschwundene Tiere gibt es nur während ihrer Zeit; außerhalb hält die Kurve ihren Randwert
@@ -919,7 +930,7 @@ def kamera():
     linse = cam.sensor_width * .5 / np.tan(FOV * .5 * ZOOM)          # gleiche Öffnung bei jeder Brennweite
     cam.dof.aperture_blades = 0                    # runde Blende: mit Lamellen bekommt ein leicht unscharfer Hinterleib gerade Kanten
     tier.schluessel(cam, ZF, [("lens", linse), ("dof.aperture_fstop", linse * .001 / (2 * .15 * blur)), ("dof.focus_distance", FOK * (1 + .004 * zz[0]))])
-    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 1.4, 2: 3.8, 3: 2.0, 4: 2.4}[EINST]
+    fill = K[0]["fill"] * 1.3 + {0: 2.0, 1: 1.4, 2: 2.6, 3: 2.0, 4: 1.7}[EINST]
     li = bpy.data.lights.new("aufheller", "AREA"); li.shape, li.size = "DISK", 5.0
     lo = bpy.data.objects.new("aufheller", li); lo.parent = co; lo.location = (-3.2, 2.6, 1.0)
     f0 = float(FOK.mean()); lo.rotation_euler = (Vector((0, 0, -f0)) - lo.location).to_track_quat("-Z", "Y").to_euler()
@@ -1024,7 +1035,7 @@ if FAEDEN:
     sc.render.threads_mode, sc.render.threads = "FIXED", FAEDEN
 for n_ in ("aufheller", "kante"):         # Lampen nie als eckige oder runde Fläche spiegeln: im Panzer sah das nach Studio aus, im Glas nach Papierfetzen
     o_ = bpy.data.objects.get(n_)
-    if o_ and (EINST == 4 or n_ == "kante" and EINST in (1, 2)):
+    if o_ and EINST in (1, 2, 4):
         o_.visible_glossy = o_.visible_transmission = False
 sc.frame_start, sc.frame_end = 0, 2000
 if BLEND:

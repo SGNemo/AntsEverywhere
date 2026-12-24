@@ -185,6 +185,7 @@ AUGE = (.36, .14, 1.22)                             # Glanz auf dem Auge: Stärk
 REGLER = []                                       # (Nodes, Trübung, Durchlass) je Flügelhaut: der Film macht den schlagenden Flügel dichter als den ruhenden
 ADER = .94                                         # Deckung der Adern; im Schlag weniger, sonst stehen sie als Borsten am Gelenk
 HAUTRAU = .07
+SPREIZ = .10                                        # wie weit gefaltete Flügel zur Seite stehen
 KNITTER = .032                                     # wie knittrig die Haut ist
 RANDGLANZ = .15                                    # Spiegelung im flachen Blickwinkel
 TRUEB = 1.0                                        # Anteil des Belags auf der Haut
@@ -425,7 +426,7 @@ def fluegel_teile(T, fwd, up, G, art, sd, offen, schlag, phase):
     LW = {"K": .60, "M": .50}[art] * G
     k = {"K": 1.0, "M": .8}[art]
     at = T + up * (.0325 * k * G) + fwd * (.003 * k * G) + sv * (sd * (.0410 if art == "K" else .0345) * k * G)
-    yaw = 1.45 * offen + .22 * schlag * np.sin(phase) + .10
+    yaw = 1.45 * offen + .22 * schlag * np.sin(phase) + SPREIZ * (1 - np.clip(offen, 0, 1)) + .10 * np.clip(offen, 0, 1)
     lift = .04 * offen + schlag * (.10 + .92 * np.cos(phase)) + (1 - np.clip(offen * 3, 0, 1)) * (.02)
     back = -fwd * np.cos(yaw) + sv * (sd * np.sin(yaw))
     nor = up * 1.0 + sv * (sd * .30 * (1 - np.clip(offen * 2, 0, 1)))
