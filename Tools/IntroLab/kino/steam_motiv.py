@@ -114,6 +114,44 @@ SAND = [("quarz", dict(farben=[(.40, .32, .23), (.46, .38, .29), (.34, .25, .16)
         ("erde1", None, False, 1.1, .42), ("erde2", None, False, 1.35, .335)]
 
 
+def frei(p):
+    """Sieht die Kamera den Punkt oder liegt Erde davor?"""
+    c = np.array(KAMERA[WAHL][0]); w = np.linspace(.01, .75, 160)[:, None]; s = p + (c - p) * w
+    return float(np.min(s[:, 2] - obenauf(s[:, 0], s[:, 1])))
+
+
+_CO, _SI = np.cos(np.arange(8) * np.pi / 4), np.sin(np.arange(8) * np.pi / 4)
+
+
+def tritt(q, b0, belegt=()):
+    """Trittstelle nahe q: Kuppe, die man sieht, samt dem Unterschenkel darüber"""
+    best = None
+    for dx in np.arange(-.075, .076, .0125):
+        for dy in np.arange(-.075, .076, .0125):
+            p = np.array([q[0] + dx, q[1] + dy, 0.]); z = obenauf(p[0] + np.linspace(-.006, .006, 5), np.full(5, p[1])); p[2] = z.max(); ring = obenauf(p[0] + .022 * _CO, p[1] + .022 * _SI); inn = nrm(b0 - p) * [1, 1, 0]
+            m = min(frei(p + [0, 0, .006]), frei(p + inn * .035 + [0, 0, .030]), .008); kosten = np.hypot(dx, dy) - 55 * m * (1 if m < 0 else .5) - .35 * (p[2] - .60) + 1.1 * float(np.mean(np.abs(ring - p[2]))) + sum(3 * max(0, .10 - np.hypot(*(p[:2] - f_[:2]))) for f_ in belegt)
+            if best is None or kosten < best[0]:
+                best = (kosten, p)
+    return best[1]
+
+
+def aufsetzen(teile):
+    """Fußglieder legen sich in ganzer Länge auf die Erde: Netz und Härchen jedes Fußes werden hinten auf die Oberkante gebogen"""
+    for o in teile:
+        ket = [o] + list(o.children); M = np.array(o.matrix_world); Mi = np.linalg.inv(M); R0, t0 = M[:3, :3], M[:3, 3]; pu = {}
+        for x in ket:
+            x.data = x.data.copy(); d = x.data.vertices if x.type == "MESH" else x.data.points; n = len(d); v = np.empty(n * 3, np.float32)
+            (d.foreach_get("co", v) if x.type == "MESH" else x.data.attributes["position"].data.foreach_get("vector", v)); pu[x] = v.reshape(-1, 3) @ R0.T + t0
+        a = t0; V = pu[o]; ach = nrm(R0 @ np.array([0, 1., 0])); L = float(((V - a) @ ach).max()); h = ach * [1, 1, 0]; lh = np.linalg.norm(h)
+        u = np.linspace(0, 1.02, 60); mitte = np.array([V[np.abs((V - a) @ ach / L - i) < .03].mean(0) if (np.abs((V - a) @ ach / L - i) < .03).any() else [np.nan] * 3 for i in u]); ok = ~np.isnan(mitte[:, 0]); mitte = np.stack([np.interp(u, u[ok], mitte[ok, k]) for k in range(3)], 1)
+        bo = np.max([obenauf(mitte[:, 0] + e, mitte[:, 1]) for e in (-.003, 0, .003)], 0); hin = u > .60; pol = np.polyfit(u[hin], bo[hin], 1); steil = .38 * L * lh; pol[0] = np.clip(pol[0], -steil, steil); lin = np.polyval([pol[0], 0], u); lin += np.mean((bo - lin)[hin]); lin += np.maximum(0, np.quantile((bo - lin)[hin], .70)); ra = .0042 * (1 - .35 * u)
+        s_ = np.clip((u - .42) / .30, 0, 1); s_ = s_ * s_ * (3 - 2 * s_); dz = (lin + ra * .95 - mitte[:, 2]) * s_
+        for x in ket:
+            w = pu[x]; uu = np.clip((w - a) @ ach / L, 0, 1.02); w = w + np.stack([0 * uu, 0 * uu, np.interp(uu, u, dz)], 1); w = ((w - t0) @ Mi[:3, :3].T).astype(np.float32).ravel()
+            (x.data.vertices.foreach_set("co", w) if x.type == "MESH" else x.data.attributes["position"].data.foreach_set("vector", w)); x.data.update() if x.type == "MESH" else x.data.update_tag()
+        print("Fuß", np.round(mitte[-1], 3), "Senkung %.3f" % dz[-1], flush=True)
+
+
 def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, saat=0, neig=0.0, dreh=0.0):
     """stehende Arbeiterin; takt 1/-1 = Dreifuß vorn/hinten, korn = Größe des getragenen Korns, heben = Kopf und Brust angehoben"""
     r = np.random.default_rng(saat)
@@ -128,16 +166,14 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
         if saat == 1 and k == 2:                                   # sonst steht dieses Bein genau hinter dem Korn und sieht aus wie dessen Stiel
             q[0] += (.060 if korn else .078) * G; q[2] = float(DE(DE.fuss, q[0], q[1])) + .003 * G
-        if saat == 1 and k == 5:                                   # vor den Klumpen statt dahinter, sonst schaut nur die Fußspitze heraus
-            q[1] -= .045 * G
         if G == 1 and np.hypot(*(q[:2] - o[:2])) < .5 and np.hypot(*o[:2]) < .1:      # Hauptdarstellerin steht mit den Krallen auf Kuppen, nicht dahinter
-            q = obenauf(q[0], q[1], .035) + [0, 0, .0008 if p < 2 else -.006]
+            q = tritt(q, o, fu)
         fu.append(q)
     fu = np.array(fu)
     vorn, hint = fu[[0, 3]].mean(0), fu[[2, 5]].mean(0)
     f = nrm(vorn - hint); f = nrm(f * .6 + f0 * .4 + np.array([0, 0, heben]))
     u = nrm(np.array([0, 0, 1.]) - f * f[2]); s = np.cross(f, u)
-    b = o.copy(); b[2] = fu[:, 2].mean() + (.074 + .10 * heben) * G
+    b = o.copy(); b[2] = fu[:, 2].mean() + (.074 + (.045 if saat == 1 else .10) * heben) * G
     boden = float(DE(DE.leib, *(o - f0 * .17 * G)[:2]))
     # Kopf hängt am Hals: neig = Gesicht nach unten vorne (Grad), dreh = zur Seite
     ng, dr = math.radians(neig + 3), math.radians(dreh); fd = f * math.cos(dr) + s * math.sin(dr)
@@ -154,8 +190,8 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
     for sd in (-1, 1):                                        # Schaft seitlich nach oben; die Geißel knickt am Ellbogen nach vorn unten, eine tastet höher
         w = fuehler * sd + r.normal(0, .05); hoeh = .62 + .38 * sd
         an = H + (ks * sd * .0165 + ka * .0245 + kf * .0165) * G
-        kn = an + nrm(ks * sd * (.70 + .10 * w) + ka * ((.96 if sd < 0 else .66) + .05 * hoeh) + kf * .40) * .100 * G
-        sp = kn + (nrm(-ks * .84 + ka * .36 + kf * .36) if sd < 0 else nrm(ks * .80 - ka * .46 + kf * .20)) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
+        kn = an + nrm(ks * sd * (.70 + .10 * w) + ka * (((.40 if sd < 0 else .26) if saat == 1 else (.96 if sd < 0 else .66)) + .05 * hoeh) + kf * (.14 if saat == 1 else .40)) * .100 * G
+        sp = kn + (nrm(-ks * .84 + ka * (.62 if saat == 1 else .36) + kf * (.10 if saat == 1 else .36)) if sd < 0 else nrm(ks * .80 - ka * (.10 if saat == 1 else .46) + kf * (.02 if saat == 1 else .20))) * .128 * G      # beide Geißeln quer zur Kamera, sonst sieht man nur einen Stummel
         gel += [an, kn, sp]
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
@@ -229,10 +265,10 @@ def licht():
     nt.links.new(tc.outputs["Generated"], mp.inputs[0]); nt.links.new(mp.outputs[0], env.inputs[0])
     lp, warm = nt.nodes.new("ShaderNodeLightPath"), nt.nodes.new("ShaderNodeMix"); warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"; warm.inputs[0].default_value = 1
     nt.links.new(env.outputs[0], warm.inputs[6]); warm.inputs[7].default_value = (1.0, .84, .60, 1); nt.links.new(warm.outputs[2], bg.inputs[0])
-    mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
+    mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .78, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
     for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), 6500, .90, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 430, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-2.5, -4.8, 1.7), float(os.environ.get("AE_STREIFEN", "85")), (2.6, 1.5), (1, .88, .74), None), ("boden", (.9, -4.2, .10), float(os.environ.get("AE_BODEN", "75")), (3.4, .9), (1, .78, .56), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
+                                           ("fenster", (3.2, -5.5, 6.5), 130, (.85, .6), (1, .97, .92), None), ("streifen", (-2.5, -4.8, 1.7), float(os.environ.get("AE_STREIFEN", "38")), (1.1, .7), (1, .88, .74), None), ("boden", (.9, -4.2, .10), float(os.environ.get("AE_BODEN", "115")), (3.4, .9), (1, .78, .56), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
             if n in ("fenster", "streifen"):
@@ -267,7 +303,7 @@ KAMERA = {"auge": ((.22, -1.35, .80), (.075, -.10, .715), 8),
           "sehrbreit": ((.30, -1.35, .76), (.130, -.05, .705), 36),
           "quer": ((.30, -1.35, .76), (.165, -.05, .705), 27),
           "hoch": ((.30, -1.35, .76), (.030, -.05, .735), 16.5)}
-KAMERA = {k: ((a[0], a[1], a[2] + .024), (b[0], b[1], b[2] + .024), w) for k, (a, b, w) in KAMERA.items()}       # die Ameise steht auf Erdklumpen
+KAMERA = {k: ((a[0], a[1], a[2] + .024), (b[0], b[1], b[2] + .012), w) for k, (a, b, w) in KAMERA.items()}       # die Ameise steht auf Erdklumpen
 
 licht()
 E = erde()
@@ -354,6 +390,7 @@ for _n in _leib.node_tree.nodes:
 VORHER = set(sc.collection.objects)
 KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=float(os.environ.get("AE_KORNGROESSE", "0")) or None, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
 HELD = set(sc.collection.objects) - VORHER
+bpy.context.view_layer.update(); aufsetzen([o for o in HELD if o.type == 'MESH' and o.name.startswith('Fuss')])
 if WAHL != "kopf":
     for i, (ort, kurs, takt) in enumerate((((.86, .34), -112, -1), ((-1.0, .62), -40, 1), ((1.7, .5), 215, 1))):
         ameise(Z, DE, ort, kurs, 1.0, takt, saat=20 + i, neig=40)
@@ -363,11 +400,22 @@ ort, ziel, grad = KAMERA[WAHL]
 cam = bpy.data.cameras.new("c"); co = bpy.data.objects.new("c", cam); sc.collection.objects.link(co); sc.camera = co
 co.location = ort; ri = Vector(ziel) - co.location; co.rotation_euler = ri.to_track_quat("-Z", "Y").to_euler()
 cam.sensor_fit, cam.angle, cam.clip_start = "HORIZONTAL", math.radians(grad), .02
-cam.dof.use_dof = True; cam.dof.focus_distance = (Vector(KOPF) - co.location).dot(ri.normalized())
+cam.dof.use_dof = True; cam.dof.focus_distance = (Vector(KOPF) - co.location).dot(ri.normalized()) - .035          # Schärfe zwischen Gesicht und Fühlern
 # Schärfentiefe wie beim Makro: Öffnung in cm fest, unabhängig vom Bildausschnitt
-oeff = float(os.environ.get("AE_OEFFNUNG", ".0055"))
+oeff = float(os.environ.get("AE_OEFFNUNG", ".0235"))
 cam.dof.aperture_fstop = (cam.lens / 1000) / (oeff)
 cam.dof.aperture_blades = 9
+
+if os.environ.get("AE_LAGE"):
+    bpy.context.view_layer.update(); vr = ri.normalized(); fd = cam.dof.focus_distance
+    from bpy_extras.object_utils import world_to_camera_view as wc
+    print("KOPF", KOPF, "fokus", fd)
+    for o in sorted(HELD, key=lambda o: o.name):
+        if o.type == "MESH" and any(o.name.startswith(x) for x in ("Fuss", "Geissel", "Kopf", "Kiefer", "Leib", "Schaft")):
+            V_ = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get("co", V_); V_ = V_.reshape(-1, 3) @ np.array(o.matrix_world)[:3, :3].T + np.array(o.matrix_world)[:3, 3]
+            z_ = (V_ - np.array(co.location)) @ np.array(vr) - fd; e_ = V_[-1] if not o.name.startswith("Fuss") else V_[len(V_) - 5]; p_ = wc(sc, co, Vector(e_))
+            print(o.name, "Tiefe %.3f..%.3f" % (z_.min(), z_.max()), "Ende", np.round(e_, 3), "Boden %.3f" % float(obenauf(e_[0], e_[1])), "Bild %.2f %.2f" % (p_[0], 1 - p_[1]))
+    sys.exit()
 
 sc.render.engine = "CYCLES"; c = sc.cycles
 c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = PROBEN, True, 7, 40
@@ -377,7 +425,7 @@ c.caustics_reflective = c.caustics_refractive = False
 sc.render.resolution_x, sc.render.resolution_y = BR, HO
 f = sc.render.image_settings; f.file_format, f.color_depth, f.color_mode, f.exr_codec = "OPEN_EXR", "16", "RGB", "DWAA"
 sc.render.filepath = ZIEL
-# Wie gestapelte Makrofotos: die Ameise mit kleiner Blende (Kopf und Fühler ganz scharf), Erde und Wald mit großer Blende, dann übereinander
+# Ameise und Erde mit derselben Blende in einem Bild: was gleich weit weg ist, ist gleich unscharf. Nur der ferne Wald wird mit größerer Blende dahinter gelegt.
 import cv2
 import OpenEXR
 
@@ -388,24 +436,33 @@ def blende(b):
     cam.dof.aperture_fstop = (cam.lens / 1000) / b
 
 
-T = ZIEL[:-4]; REST = [o for o in sc.collection.objects if o.type in ("MESH", "CURVES", "EMPTY") and o not in HELD]
-WOLKEN = [o for o in REST if o.name.split(".")[0] == "gruen"]
-# 1. Ameise allein mit Deckkraft; Erde deckt sie vorn ab, bleibt aber für Licht und Spiegelung da
-for o in REST:
-    o.is_holdout = o not in WOLKEN; o.visible_camera = o not in WOLKEN
-sc.render.film_transparent = True; f.color_mode = "RGBA"; blende(oeff); sc.render.filepath = T + "_tier.exr"
-bpy.ops.render.render(write_still=True)
-# 2. alles andere; die Ameise wirft weiter Schatten, ist aber für die Kamera unsichtbar
-for o in REST:
-    o.is_holdout = False; o.visible_camera = True
-for o in HELD:
+def rgba(p):
+    with OpenEXR.File(p) as d:
+        k = d.channels(); return (k["RGBA"].pixels if "RGBA" in k else np.stack([k[x].pixels for x in "RGBA"], -1)).astype(np.float32)
+
+
+T = ZIEL[:-4]; ALLE = [o for o in sc.collection.objects if o.type in ("MESH", "CURVES", "EMPTY")]; WOLKEN = [o for o in ALLE if o.name.split(".")[0] == "gruen"]; NAH = [o for o in ALLE if o not in WOLKEN]
+GRENZE = 2.3          # ab hier (Abstand zur Kamera) die große Blende
+cam.clip_end = GRENZE
+for o in WOLKEN:
     o.visible_camera = False
+sc.render.film_transparent = True; f.color_mode = "RGBA"; blende(oeff); sc.render.filepath = T + "_nah.exr"
+bpy.ops.render.render(write_still=True)
+cam.clip_start, cam.clip_end = GRENZE, 1000
+for o in WOLKEN:
+    o.visible_camera = True
 sc.render.film_transparent = False; f.color_mode = "RGB"; blende(float(os.environ.get("AE_OEFFNUNG_HINTEN", ".030"))); sc.render.filepath = T + "_weit.exr"
 c.samples, c.adaptive_threshold = max(24, PROBEN // 2), .02
 bpy.ops.render.render(write_still=True)
-with OpenEXR.File(T + "_tier.exr") as d:
-    k = d.channels(); V = (k["RGBA"].pixels if "RGBA" in k else np.stack([k[x].pixels for x in "RGBA"], -1)).astype(np.float32)
-al = np.clip(V[..., 3:], 0, 1)
+V = rgba(T + "_nah.exr"); al = np.clip(V[..., 3:], 0, 1)
 L = np.maximum(V[..., :3] + (1 - al) * entwickeln.lesen(T + "_weit.exr"), 0)
-cv2.imwrite(T + "_held.png", (np.concatenate([np.clip(V[..., 2::-1], 0, 1), al], -1) * 255 + .5).astype(np.uint8))       # Deckkraft für den Schriftzug hinter der Ameise
 cv2.imwrite(T + ".jpg", entwickeln.bild(L, 1, .90, .35, .5)[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 97])
+if WAHL != "gesicht" and not os.environ.get("AE_PROBE"):          # Deckkraft der Ameise allein für den Schriftzug dahinter
+    for o in NAH:
+        o.visible_camera = True; o.is_holdout = o not in HELD
+    cam.clip_start, cam.clip_end = .02, GRENZE
+    for o in WOLKEN:
+        o.visible_camera = False
+    sc.render.film_transparent = True; f.color_mode = "RGBA"; blende(oeff); c.samples, c.use_denoising, c.max_bounces = 48, False, 0; sc.render.filepath = T + "_held.exr"
+    bpy.ops.render.render(write_still=True); al = np.clip(rgba(T + "_held.exr")[..., 3:], 0, 1)
+    cv2.imwrite(T + "_held.png", (np.concatenate([np.clip(L[..., ::-1], 0, 1), al], -1) * 255 + .5).astype(np.uint8))
