@@ -168,16 +168,18 @@ def kopf(art):
     B = [(-.047, 0), (-.044, .022), (-.038, .0345), (-.026, .0415), (-.010, .0425), (.006, .0405), (.020, .0365), (.031, .0315), (.039, .025), (.045, .015), (.048, 0)]
     if art == "m":
         B = [(-.047, 0), (-.042, .024), (-.030, .037), (-.010, .041), (.006, .036), (.020, .029), (.031, .024), (.039, .018), (.045, .010), (.048, 0)]
+    if art == "k":                                   # von oben breit und hinten kantig, nach vorn schmaler: sonst liest sich der Kopf als Kugel
+        B = [(-.047, 0), (-.0465, .028), (-.043, .0395), (-.033, .0455), (-.016, .0455), (.004, .0410), (.020, .0340), (.031, .0280), (.039, .0220), (.045, .014), (.048, 0)]
     O = [(-.047, 0), (-.043, .0105), (-.034, .0200), (-.020, .0255), (-.004, .0270), (.012, .0250), (.026, .0205), (.037, .0145), (.044, .0085), (.048, 0)]
     U = [(-.047, 0), (-.043, .0085), (-.034, .0165), (-.018, .0215), (.000, .0225), (.018, .0190), (.032, .0135), (.042, .0075), (.048, 0)]
 
     def f(P):
         x, y, z = P[..., 0], P[..., 1], P[..., 2]
         w0 = np.maximum(prof(np.clip(z, -.047, .048), B), 1e-4)
-        zz = z - .0065 * np.clip(1 - (x / .036) ** 2, 0, 1) * step(-.012, -.040, z)      # Hinterrand eingebuchtet
+        zz = z - (.0130 if art == "k" else .0065) * np.clip(1 - (x / .036) ** 2, 0, 1) * step(-.012, -.040, z)      # Hinterrand eingebuchtet
         w = np.maximum(prof(zz, B), 6e-4); o = np.maximum(prof(zz, O), 5e-4); u = np.maximum(prof(zz, U), 5e-4)
         h = np.where(y > 0, o, u)
-        nn = 2.35
+        nn = 2.6 if art == "k" else 2.35
         d = ((np.abs(x) / w) ** nn + (np.abs(y) / h) ** nn) ** (1 / nn)
         d = (d - 1) * np.minimum(w, h) * .9
         d = np.maximum(d, np.maximum(-.047 - zz, zz - .048))
@@ -208,10 +210,10 @@ def kopf(art):
         return d
     s.feld((-.052, -.032, -.052), (.052, .036, .053), .00075, f)
     # Facettenaugen
-    ar = {"k": (.0062, .0098, .0132), "a": (.0050, .0080, .0105), "m": (.0085, .0145, .0170)}[art]
+    ar = {"k": (.0112, .0130, .0162), "a": (.0050, .0080, .0105), "m": (.0085, .0145, .0170)}[art]
     for sd in (-1, 1):
         R = roty(sd * -.10) @ rotz(sd * .28)
-        s.feld(np.array([sd * .0385, .0055, -.004]) - .02, np.array([sd * .0385, .0055, -.004]) + .02, .0005, lambda P: ell(P, (sd * .0378, .0060, -.004), ar, R), AUGE)
+        s.feld(np.array([sd * .0385, .0055, -.004]) - .02, np.array([sd * .0385, .0055, -.004]) + .02, .0005, lambda P: ell(P, (sd * (.0402 if art == "k" else .0378), .0118 if art == "k" else .0060, -.004), ar, R), AUGE)
     if art != "a":
         for x, z in ((0, -.0135), (-.0066, -.0215), (.0066, -.0215)):
             y = float(prof(np.array(z), O)) - .0008
@@ -354,7 +356,7 @@ def stiel():
         z0 = .0025 - .10 * (y + .004)
         breit = prof(y, [(-.012, .0100), (-.004, .0135), (.008, .0180), (.018, .0185), (.026, .0150), (.031, .0)])
         kante = .0290 - .0030 * g(x, .0070)
-        dick = .0058 - .0036 * step(-.004, .028, y)
+        dick = .0062 - .0022 * step(-.004, .028, y)
         sch = smax(smax(np.abs(z - z0) - dick, np.abs(x) - np.maximum(breit, .0005), .003), smax(y - kante, -.012 - y, .003), .0025)
         return smin(kn, sch, .005)
     s.feld((-.024, -.016, -.022), (.024, .034, .024), .0006, f)
@@ -378,18 +380,20 @@ def hinterleib(art, dehnung=0.0):
     nr, ns = 520, 220
     t = np.linspace(0, 1, nr)
     t = .5 - .5 * np.cos(np.pi * t)
-    form = np.sin(np.pi * t ** .85) ** .62                          # glattes Ei: Stützpunkte ergaben im Gegenlicht einen eckigen Umriss
+    form = np.sin(np.pi * t ** .85) ** (.55 if art == "k" else .62)                          # glattes Ei: Stützpunkte ergaben im Gegenlicht einen eckigen Umriss
     kanten = [.335, .555, .735, .870]
     a = np.linspace(0, 2 * np.pi, ns, endpoint=False)
     A, T = np.meshgrid(a, t)
     F = np.repeat(form[:, None], ns, 1)
     ca, sa = np.cos(A), np.sin(A)
+    hoch = .0021 if art == "k" else .0006              # Königin ist im Film groß im Bild: Platten müssen wirklich übereinander liegen
     rand = np.zeros_like(T); stufe = np.zeros_like(T)
     for i, k in enumerate(kanten):
         kk = k + .010 * np.cos(2 * A) + .014 * np.minimum(sa, 0) + .0014 * np.sin(A * 9 + i) - .0008 * np.sin(A * 23)
         u = T - kk
-        stufe += (np.where(u < 0, 1, 0) * .0015 * np.exp(u / .030) - np.where(u >= 0, 1, 0) * .0013 * np.exp(-u / .014)) * W / .072
-        rand = np.maximum(rand, np.where(u < 0, np.exp(u / .0034), np.exp(-u / .0050) * .85))
+        stufe += (np.where(u < 0, 1, 0) * hoch * np.exp(u / .045) - np.where(u >= 0, 1, 0) * hoch * 1.3 * np.exp(-u / .030)) * W / .072
+        fl = .62 + .38 * np.sin(A * 3 + 2.1 * i) * np.sin(A * 5.3 + i) + .20 * np.sin(A * 17 + 3 * i)          # heller Hautsaum vor der Kante, dahinter sofort die dunkle nächste Platte; rundum ungleich breit und hell
+        rand = np.maximum(rand, np.where(u < 0, np.exp(u / (.0065 + .0035 * np.sin(A * 4 + i))), np.exp(-u / .0014) * .5) * np.clip(fl, .15, 1) if art == "k" else np.where(u < 0, np.exp(u / .0048), np.exp(-u / .0050) * .85))
     e = 2.12
     sp = lambda v: np.sign(v) * np.abs(v) ** (2 / e)
     X = W * F * sp(ca)
@@ -425,7 +429,7 @@ def hinterleib(art, dehnung=0.0):
     s.fertig()
     glatt = lambda p, n, c: np.where(c[:, 0] > .55, .1, 1)
     s.haare({"k": 19000, "a": 8000, "m": 4500}[art], .0070, .13, .000125, wo=glatt, saat=31, streu=.28)      # dichter anliegender Flaum: bricht den Glanz seidig auf, sonst wirkt der Hinterleib wie Metall
-    s.haare({"k": 420, "a": 210, "m": 90}[art], .0135, .85, .00026, wo=lambda p, n, c: np.where(c[:, 0] > .25, 1, .22) * np.where(p[:, 1] > -.02, 1, .5), saat=32, biegen=.6)
+    s.haare({"k": 760, "a": 210, "m": 90}[art], .0135, .85, .00026, wo=lambda p, n, c: np.where(c[:, 0] > .25, 1, .22) * np.where(p[:, 1] > -.02, 1, .5), saat=32, biegen=.6)
     s.haare(46, .0085, .5, .00023, wo=lambda p, n, c: step(z1 + .010, z1 + .003, p[:, 2]), saat=33)
     return s
 
@@ -558,7 +562,7 @@ def fluegel_bild(k):
             q = q[0] + (q[1] - q[0]) * np.linspace(0, 1, 200)[:, None]
         n = len(q); u = np.linspace(0, 1, n); q = q + .0004 * np.stack([np.sin(u * L * 70 + r.uniform(0, 6)), np.sin(u * L * 55 + r.uniform(0, 6))], 1) * (np.sin(np.pi * u) ** .5)[:, None]
         m = np.zeros((Hh, W), np.float32); P = px(q)
-        ds = np.maximum(.62 * (w0 + (w1 - w0) * u), .0011) * ss * (1 + .08 * np.sin(u * L * 60 + r.uniform(0, 6)))      # echte Adern sind 15 bis 50 µm breit
+        ds = np.maximum(.80 * (w0 + (w1 - w0) * u), .0011) * ss * (1 + .08 * np.sin(u * L * 60 + r.uniform(0, 6)))      # echte Adern sind 15 bis 50 µm breit
         for i in range(n - 1):
             cv2.line(m, tuple(np.round(P[i] * 16).astype(int).tolist()), tuple(np.round(P[i + 1] * 16).astype(int).tolist()), 1.0, max(1, int(round(ds[i]))), cv2.LINE_AA, 4)
         m = m * 1.0
@@ -572,6 +576,10 @@ def fluegel_bild(k):
         st = D["stigma"]; tk, _ = splprep(np.vstack([st, st[:1]]).T, s=0, per=True); q = np.array(splev(np.linspace(0, 1, 120), tk)).T
         m = np.zeros((Hh, W), np.float32); cv2.fillPoly(m, [np.round(px(q) * 16).astype(np.int32)], .92, cv2.LINE_AA, 4)
         a = np.maximum(a, m); d = np.maximum(d, m * .62)
+    # Saum: die Haut endet in einer feinen verdickten Kante, erst dadurch liest man den Umriss
+    st = np.vstack([D["V" if k == 0 else "H"]] * 2)[:len(D["V" if k == 0 else "H"]) + 1]; tk, _ = splprep(st.T, s=0, per=True); q = np.array(splev(np.linspace(0, 1, 900), tk)).T
+    m = np.zeros((Hh, W), np.float32); cv2.polylines(m, [np.round(px(q) * 16).astype(np.int32)], True, .55, 11, cv2.LINE_AA, 4)
+    a = np.maximum(a, m); d = np.maximum(d, m * .35)
     # zum Gelenk hin wird der ganze Flügel derb und braun
     wz = np.clip(1 - np.arange(W) / ss / .07, 0, 1)[None]
     a = np.maximum(a, wz * .55); d = np.maximum(d, wz * .5)
@@ -579,7 +587,7 @@ def fluegel_bild(k):
     w = r.normal(size=(Hh // 16, W // 64)).astype(np.float32); w = cv2.GaussianBlur(cv2.resize(w, (W, Hh), interpolation=cv2.INTER_CUBIC), (0, 0), 12); w = w / w.std()
     fern = cv2.distanceTransform((a < .4).astype(np.uint8), cv2.DIST_L2, 5) / ss
     hoehe = .30 + .24 * a + .10 * hof + .05 * w * np.clip(fern / .02, 0, 1) + .22 * np.clip(fern / .04, 0, 1) ** .5 * np.sin(cv2.GaussianBlur(fern, (0, 0), 8) * 160) * .35
-    a = np.clip(a + .16 * np.clip(hof - .02, 0, 1) * (1 - a), 0, 1)                     # bräunlicher Hof neben den Adern
+    a = np.clip(a + .06 * np.clip(hof - .02, 0, 1) * (1 - a), 0, 1)                     # bräunlicher Hof neben den Adern
     cv2.imwrite(p, (np.clip(np.stack([hoehe, d / np.maximum(a, .05), a], -1), 0, 1) * 65535).astype(np.uint16))
     return p
 

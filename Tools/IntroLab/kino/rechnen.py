@@ -3,7 +3,7 @@
   blender -b landung.blend -P rechnen.py -- ZIEL [--von 1044] [--bis 1164] [--schritt 1] [--proben 32] [--breite 1920] [--nur-pruefen 1]
           [--schaerfe 0:7.4,90:6.4 --weich 35]     Schärfe-Entfernung (cm) bis zum letzten genannten Bild, danach in --weich Bildern zurück zur gepackten
 Liegt neben der .blend eine nachtrag.json ([["nest.blend", ["film/nest_neu", "--bis", "125", ...]], ...]), werden diese Läufe nach dem eigenen angehängt.
-Fertige Bilder werden übersprungen, Abbrechen schadet also nie. Liegt eine Datei namens STOPP im Zielordner oder darüber, hört es nach dem laufenden Bild auf."""
+Fertige Bilder werden übersprungen, Abbrechen schadet also nie. Liegt eine Datei namens STOPP im Zielordner oder darüber, hört es nach dem laufenden Bild auf; PAUSE statt STOPP wartet nur. --schonen .5 lässt den Rechner nebenher benutzbar."""
 import json
 import os
 import subprocess
@@ -25,6 +25,7 @@ def opt(name, d):
 sc = bpy.context.scene
 VON, BIS = opt("--von", sc.frame_start), opt("--bis", sc.frame_end + 1)
 SCHRITT, PROBEN, BREITE, NUR = opt("--schritt", 1), opt("--proben", sc.cycles.samples), opt("--breite", sc.render.resolution_x), opt("--nur-pruefen", 0)
+SCHONEN = opt("--schonen", 0.0)          # .5 = nach jedem Bild halb so lange Pause, solange jemand am Rechner sitzt; dazu niedrige Priorität
 SCHAERFE, WEICH = opt("--schaerfe", ""), opt("--weich", 35)
 ZIEL = os.path.abspath(arg[0])
 os.makedirs(ZIEL, exist_ok=True)
@@ -71,6 +72,26 @@ def halt():
     return any(os.path.exists(os.path.join(o, "STOPP")) for o in (ZIEL, os.path.dirname(ZIEL)))
 
 
+def ruhig():
+    """Nebenher arbeiten: Datei PAUSE wartet, bis sie weg ist. Hat jemand in den letzten 5 Minuten Maus oder Tastatur benutzt, bekommt die Grafikkarte nach jedem Bild Luft."""
+    while any(os.path.exists(os.path.join(o, "PAUSE")) for o in (ZIEL, os.path.dirname(ZIEL))) and not halt():
+        time.sleep(5)
+    if not SCHONEN or os.name != "nt":
+        return 0
+    import ctypes
+
+    class Eingabe(ctypes.Structure):
+        _fields_ = [("groesse", ctypes.c_uint), ("zeit", ctypes.c_uint)]
+    e = Eingabe(ctypes.sizeof(Eingabe), 0); ctypes.windll.user32.GetLastInputInfo(ctypes.byref(e))
+    return SCHONEN if (ctypes.windll.kernel32.GetTickCount() - e.zeit) % 2 ** 32 < 300000 else 0
+
+
+if SCHONEN:
+    sc.render.threads_mode, sc.render.threads = "FIXED", 4          # Prozessor bleibt für alles andere frei
+    if os.name == "nt":
+        import ctypes
+        k32 = ctypes.windll.kernel32; k32.GetCurrentProcess.restype = ctypes.c_void_p
+        k32.SetPriorityClass(ctypes.c_void_p(k32.GetCurrentProcess()), 0x4000)          # niedriger als normal
 for f in range(VON, BIS, SCHRITT):
     p = os.path.join(ZIEL, "b_%05d.exr" % f)
     if os.path.exists(p):
@@ -84,6 +105,7 @@ for f in range(VON, BIS, SCHRITT):
     bpy.ops.render.render(write_still=True)
     os.replace(sc.render.filepath, p)
     print("Bild %d %.1f s" % (f, time.time() - t), flush=True)
+    time.sleep(ruhig() * (time.time() - t))
 nach = os.path.join(os.path.dirname(bpy.data.filepath), "nachtrag.json")
 if os.path.exists(nach) and not halt():
     liste = json.load(open(nach)); os.replace(nach, nach + ".erledigt")          # erst umbenennen: der Nachtrag selbst hängt nichts mehr an
