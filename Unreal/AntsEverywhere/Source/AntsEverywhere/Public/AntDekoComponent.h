@@ -48,6 +48,7 @@ private:
 	bool bMarkerRead = false;
 	bool bPlaced = false;
 	bool bVisibleNow = true;
+	bool bCarpetNow = true;          // Krümelboden (ant.teppich)
 	FQuat ImportRot = FQuat::Identity;
 	float ImportScale = 1.f;
 	int32 NextPiece = 0;

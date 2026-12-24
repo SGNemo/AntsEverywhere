@@ -318,6 +318,7 @@ namespace
             { "gefluegelte", float3(21.0f, 0.9f, -1.6f), float3(21.2f, 0.06f, 0.0f), 40.0f, 1600, 900 },
             { "koeniginnen", float3(60.95f, 1.75f, 0.35f), float3(60.93f, 0.0f, -0.10f), 60.0f, 1400, 1000 },
             { "hinterleib", float3(0.52f, 0.30f, -0.05f), float3(0.0f, 0.05f, -0.22f), 30.0f, 1400, 1000 },
+            { "unten", float3(0.22f, -0.42f, 0.10f), float3(0.0f, 0.04f, 0.0f), 40.0f, 1400, 1000 },
             { "fluegel_nah", float3(20.45f, 0.42f, -0.85f), float3(20.0f, 0.07f, -0.35f), 32.0f, 1400, 1000 },
             { "koenigin_fluegel", float3(20.6f, 0.55f, 0.6f), float3(20.0f, 0.08f, -0.25f), 40.0f, 1400, 1000 },
             { "koenigin_oben", float3(20.0f, 1.6f, -0.2f), float3(20.0f, 0.0f, -0.25f), 35.0f, 1000, 1200 },
@@ -525,6 +526,21 @@ namespace
             std::printf("Bild bauen: erstes %.2f ms (%d Einpassungen), danach %.2f ms (%d)\n",
                 std::chrono::duration<double, std::milli>(tB - tA).count(), fitFirst,
                 std::chrono::duration<double, std::milli>(tC - tB).count(), f.fitCount);
+            // Preis des Ausweichens: abwechselnd mit verschieden vielen ausweichenden Tieren, je ein schneller von 60 Läufen
+            const int many[] = { 0, 6, 12, 16, 24 };
+            std::vector<double> ms[5]; // ungerade Zahl: Häufchen rücken nur jedes zweite Bild
+            for (int r = 0; r < 60; r++)
+                for (int k = 0; k < 5; k++)
+                {
+                    PoseSettings p2 = ps; p2.avoidAnts = many[k];
+                    auto vor = std::chrono::steady_clock::now();
+                    BuildFrame(f, w, rig, cut, cam, p2);
+                    ms[k].push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - vor).count());
+                }
+            std::printf("Ausweichen:");
+            for (int k = 0; k < 5; k++) { std::sort(ms[k].begin(), ms[k].end()); std::printf(" %d Tiere %.2f ms,", many[k], ms[k][10]); }
+            std::printf("\n");
+            BuildFrame(f, w, rig, cut, cam, ps);
         }
         // Prüfung fürs Röntgen: ragen Larven/Kokons (Enden, Flanken, Unterseite) in festen Boden?
         {
@@ -828,6 +844,25 @@ namespace
                         } }
                         deepest = m::max(deepest, deep);
                     }
+                int crossing = 0, all = 0; float worst = 0.0f;
+                for (Part lp : { Part::Femur, Part::Tibia, Part::Tarsus, Part::Scape, Part::Funiculus })
+                    for (const Inst& li : f.list[(int)lp])
+                    {
+                        const unsigned own = (unsigned)((li.key >> 16) & 0xFFFFFFu);
+                        float deep = 0.0f;
+                        for (size_t k = 0; k < f.antOf.size(); k++)
+                        {
+                            const float4& c = f.antAt[k];
+                            if (f.antOf[k] == own || m::length(li.pos - float3(c.x, c.y, c.z)) > c.w + li.scale.z) continue;
+                            for (int b = 0; b < PoseFrame::AntBalls; b++)
+                            {
+                                const float4& bb = f.antBalls[k * PoseFrame::AntBalls + b];
+                                for (int q = 1; q <= 6; q++) deep = m::max(deep, bb.w - m::length(li.pos + li.fwd * (li.scale.z * (q / 6.0f)) - float3(bb.x, bb.y, bb.z)));
+                            }
+                        }
+                        all++; crossing += deep > 0.01f; worst = m::max(worst, deep);
+                    }
+                std::printf("Nachbar-Prüfung: %d von %d Gliedern laufen tiefer als 0,1 mm durch den Körper einer anderen Ameise, höchstens %.2f mm\n", crossing, all, worst * 10.0f);
                 std::printf("Glieder-Prüfung: %d von %d Gliedern naher Ameisen laufen tiefer als 0,1 mm durch Brut, höchstens %.2f mm\n", through, limbs, deepest * 10.0f);
             }
             std::printf("Brut-Prüfung (Röntgen-Hülle): %d von %d Eier/Larven/Kokons/Königin-Hinterleib ragen heraus\n", poking, checked);
