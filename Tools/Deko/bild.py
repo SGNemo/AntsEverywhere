@@ -120,11 +120,12 @@ def stein_mat(key, fest=False):
         m.link(tint, ramp.inputs[0])
     cs = {"steine": ((0.22, 0.175, 0.125), (0.36, 0.305, 0.23), (0.50, 0.46, 0.385)),
           "felsen": ((0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40)),
+          "bachfels": ((0.088, 0.080, 0.067), (0.170, 0.154, 0.128), (0.290, 0.264, 0.220)),
           "krume": ((0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046))}[key]
     ramp.color_ramp.elements.new(0.5)
     for e, c in zip(ramp.color_ramp.elements, cs):
         e.color = (*c, 1)
-    t = {"steine": "T_Stein_hell", "felsen": "T_Stein_grau", "krume": "T_Erde"}[key]
+    t = {"steine": "T_Stein_hell", "felsen": "T_Stein_grau", "bachfels": "T_Stein_grau", "krume": "T_Erde"}[key]
     tile = 1.6 if key == "krume" else 3.4
     big, mask = tri(m, t, tile)
     fine, _ = tri(m, t, tile / 4.3, (0.31, 0.77, 0.13))
@@ -219,7 +220,7 @@ def biotop_mat(key):
 def deko_mat(key):
     if key in PFLANZE or key in FELS:
         return biotop_mat(key)
-    if key in ("krume", "steine", "felsen"):
+    if key in ("krume", "steine", "felsen", "bachfels"):
         return stein_mat(key)
     m = Mat("D_" + key)
     p = os.path.join(ROH, "Deko", "T_Deko_%s_" % key)
