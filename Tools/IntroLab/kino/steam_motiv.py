@@ -74,7 +74,7 @@ def korn_form(saat, eckig, lang, mat, fein=4):
     r = np.random.default_rng(saat); bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=fein, radius=1); o = bpy.context.object; me = o.data; n = len(me.vertices)
     v = np.empty(n * 3, np.float32); me.vertices.foreach_get("co", v); e = nrm(v.reshape(-1, 3))
     fl = nrm(r.normal(size=(24, 3))); ab = r.uniform(.68, 1.0, 24); c = np.maximum(e @ fl.T, 1e-3) / ab
-    ex = 110; rad = ((c ** ex).sum(1) + .90 ** ex) ** (-1 / ex)                                       # Bruchflächen, weich verschnitten
+    ex = 260; rad = ((c ** ex).sum(1) + .90 ** ex) ** (-1 / ex)                                       # Bruchflächen, weich verschnitten
     for k, a_, br in ((7, -.05, 7), (26, -.030, 45), (60, .012, 60), (240, -.012, 260), (900, .005, 1100)):
         m_ = nrm(r.normal(size=(k, 3))); rad = rad + a_ * (np.exp(-((e[:, None] - m_[None]) ** 2).sum(-1) * br) * r.uniform(.3, 1, k)).sum(1)
     me.vertices.foreach_set("co", (e * rad[:, None] * [lang * .44, .44, .37]).astype(np.float32).ravel()); me.update()
@@ -97,8 +97,8 @@ def quarz_mat(name, rost=.5, klar=.80):
     c = m.mix(staub, c, (.115, .075, .045)); m.l(c, m.b.inputs["Base Color"])
     ra = m.math("ADD", .07, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(t, 4.4, 5, .7), .30, clamp=True), 1.1)); m.l(m.math("ADD", ra, m.math("MULTIPLY", staub, .5), clamp=True), m.b.inputs["Roughness"])
     m.l(m.math("MULTIPLY", m.math("SUBTRACT", 1, staub), m.math("MULTIPLY", m.math("ADD", .55, schl), klar)), m.b.inputs["Transmission Weight"]); m.b.inputs["IOR"].default_value = 1.54
-    m.b.inputs["Subsurface Weight"].default_value = .25; m.b.inputs["Subsurface Radius"].default_value = (.9, .8, .65); m.b.inputs["Subsurface Scale"].default_value = .02
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .55; bu.inputs["Distance"].default_value = .035
+    m.b.inputs["Subsurface Weight"].default_value = .06; m.b.inputs["Subsurface Radius"].default_value = (.9, .8, .65); m.b.inputs["Subsurface Scale"].default_value = .02
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .55; bu.inputs["Distance"].default_value = .06
     m.l(m.math("ADD", m.noise(t, 11, 8, .72), m.math("MULTIPLY", staub, .35)), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
 
@@ -108,7 +108,7 @@ def korn_mat(name, **kw):
 
 
 SAND = [("quarz", dict(farben=[(.40, .32, .23), (.46, .38, .29), (.34, .25, .16), (.44, .38, .31)], rau=.30, glas=.75), True, 1.2, .045),
-        ("ocker", dict(farben=[(.27, .17, .09), (.34, .24, .145), (.20, .12, .065), (.38, .30, .21)], rau=.7, sss=.1), True, 1.25, .10),
+        ("ocker", dict(farben=[(.15, .085, .042), (.27, .18, .10), (.10, .058, .030), (.33, .25, .17)], rau=.7, sss=.1), True, 1.25, .10),
         ("dunkel", dict(farben=[(.045, .038, .034), (.09, .078, .07), (.15, .13, .115)], rau=.6), True, 1.3, .10),
         ("erde1", None, False, 1.1, .42), ("erde2", None, False, 1.35, .335)]
 
@@ -155,12 +155,12 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
     if korn:
-        t["kiefer"] = .40
+        t["kiefer"] = .47
     for n, l in tier.ameise_teile(t):
         Z.setze(n, l)
     if korn:
         ko = korn_form(int(os.environ.get("AE_KORN", "5")), True, 1.0, fein=6, mat=korn_mat("getragen", farben=[(.86, .70, .50), (.92, .80, .62)], rau=.28, glas=.85))
-        ko.location = H + (kf * (.083 + korn * .12) - ka * .002) * G
+        ko.location = H + (kf * (.079 + korn * .12) - ka * .009) * G
         ko.scale = [korn * G] * 3; ko.rotation_euler = (.4, .9, 2.1)
     return H
 
@@ -209,8 +209,8 @@ def licht():
     nt.links.new(env.outputs[0], warm.inputs[6]); warm.inputs[7].default_value = (1.0, .84, .60, 1); nt.links.new(warm.outputs[2], bg.inputs[0])
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .55, float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
-    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 115000, .6, (1, .70, .40), None), ("saum", (8, 6, 4.5), 60000, .5, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 260, (3.2, 2.0), (.92, .95, 1), None), ("streifen", (-5, -4.5, 3.5), 150, (.7, 4.5), (1, .86, .70), None), ("oben", (0, 1.5, 7), 170, (4, 1.0), (.80, .90, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
+    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 92000, .38, (1, .70, .40), None), ("saum", (8, 6, 4.5), 40000, .32, (1, .80, .55), None),
+                                           ("fenster", (3.2, -5.5, 6.5), 260, (3.2, 2.0), (1, .97, .92), None), ("streifen", (-5, -4.5, 3.5), 45, (3, 3), (1, .86, .70), None), ("oben", (0, 1.5, 7), 170, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
         else:                                                 # enger Lichtkegel: der Hintergrund bleibt dunkel, dort steht der Schriftzug
@@ -249,7 +249,6 @@ v = float(os.environ.get("AE_MENGE", "1"))
 n = sand((0, 0), 2.1, int(260000 * v), .010, .045, 1) + sand((0, 0), 2.6, int(9000 * v), .035, .085, 2, lambda x, y: (np.hypot(x, y) > .16) * 1.0)
 n += sand((0, 1.5), 7, int(160000 * v), .016, .07, 3) + sand((0, 2), 8, 900, .10, .26, 4, lambda x, y: (np.hypot(x, y) > 2.2) * 1.0)
 n += sand((0, .1), 1.3, int(420000 * v), .0025, .010, 5)      # Staub und feinste Krümel zwischen den Brocken
-fasern((0, .9), 4, 110, 6); streu()
 
 
 def hoehenbild(weite=2.4, px=2400, mitte=(.03, .25)):
@@ -270,7 +269,7 @@ def bestaeuben(n=75000):
     r = np.random.default_rng(77); P = hoehenbild(); z = P[..., 2]; stei = np.hypot(np.gradient(z, axis=0), np.gradient(z, axis=1)) / (2.4 / 2400)
     p = P[(stei < 1.6) & (P[..., 1] > -.8)]; p = p[im_blick(p.astype(float), .02 + 0 * p[:, 0])]; p = p[r.choice(len(p), min(n, len(p)), replace=False)].astype(float)
     p[:, :2] += r.normal(0, .0004, (len(p), 2))
-    g_ = .0035 * (.0135 / .0035) ** (r.random(len(p)) ** 2.6); p[:, 2] += g_ * .25; wahl = r.choice(9, len(p), p=[.12, .10, .08] + [.12] * 3 + [.34 / 3] * 3)
+    g_ = .0022 * (.019 / .0022) ** (r.random(len(p)) ** 2.6); p[:, 2] += g_ * .25; wahl = r.choice(9, len(p), p=[.07, .05, .05] + [.14] * 3 + [.41 / 3] * 3)
     for i in range(9):
         name, kw = (("quarz", {}), ("ocker", SAND[1][1]), ("dunkel", SAND[2][1]))[i // 3]; j = wahl == i
         if j.any():
@@ -279,6 +278,7 @@ def bestaeuben(n=75000):
 
 
 bpy.context.view_layer.update(); bestaeuben()
+fasern((0, .9), 4, 110, 6); fasern((0, -.1), .75, 26, 8); streu()          # erst danach: auf Wurzeln und Nadeln bleibt kein Steinchen liegen
 print("Körner", n, "Höhe", hoch(0, 0), hoch(.3, -.7), flush=True)
 gruen()
 DE = Decke(); Z = tier.Zoo(sc.collection)
@@ -291,7 +291,7 @@ for _n in _leib.node_tree.nodes:
         _n.inputs["Specular IOR Level"].default_value = .11
 # Panzer, Kiefer und Haare kommen aus tier.py, gleich wie im Film
 VORHER = set(sc.collection.objects)
-KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=.038, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
+KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=.034, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
 HELD = set(sc.collection.objects) - VORHER
 if WAHL != "kopf":
     for i, (ort, kurs, takt) in enumerate((((.86, .34), -112, -1), ((-1.0, .62), -40, 1), ((1.7, .5), 215, 1))):

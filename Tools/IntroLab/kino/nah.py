@@ -9,11 +9,19 @@ import ameise as A
 from ameise import BEIN, AUGE, BODY, caps, ell, g, prof, rotz, roty, smax, smin, step
 
 M = 1.05                                                       # Größe des Kopfes wie in ameise.kopf("a")
-AUGE_M, AUGE_R = np.array([.0333, .0118, -.0085]), np.array([.0062, .0118, .0162])
+AUGE_M, AUGE_R = np.array([.0318, .0136, -.0085]), np.array([.0062, .0118, .0162])
 
 
 def auge_dreh(sd):
-    return roty(sd * -.12) @ rotz(sd * .52)
+    return roty(sd * -.12) @ rotz(sd * .74)
+
+
+def waben(P, mi, sd, a=.0017, h=.00042):
+    """Auge aus Facetten: Ellipsoid mit kleinen Kuppeln im Sechseckgitter, von außen gesehen gleichmäßig"""
+    R = auge_dreh(sd); q = (P - mi) @ R; u, v = q[..., 1] / a, q[..., 2] / (a * 3 ** .5)
+    d1 = (u - np.round(u)) ** 2 + 3 * (v - np.round(v)) ** 2
+    d2 = (u - np.floor(u) - .5) ** 2 + 3 * (v - np.floor(v) - .5) ** 2
+    return ell(P, mi, AUGE_R, R) - h * (1 - np.minimum(d1, d2) / .333)
 
 
 def wellig(t, saat, a, n=5):
@@ -50,7 +58,7 @@ def kopf():
         return d + .00008 * g(au - 1.03, .05) * step(.022, .030, ax)
     s.feld((-.050, -.030, -.050), (.050, .034, .052), .00062, f)
     for sd in (-1, 1):
-        mi = AUGE_M * [sd, 1, 1]; s.feld(mi - .02, mi + .02, .0005, lambda P: ell(P, mi, AUGE_R, auge_dreh(sd)), AUGE)
+        mi = AUGE_M * [sd, 1, 1]; s.feld(mi - .0185, mi + .0185, .00026, lambda P: waben(P, mi, sd), AUGE)
     t = np.linspace(0, 1, 28)
     for sd in (-1, 1):
         for L, x0, w, r in ((.052, .0085, .5, .00105), (.026, .0040, .25, .0009)):
@@ -58,10 +66,10 @@ def kopf():
             s.rohr(C, r * (.75 + .35 * np.abs(np.sin(t * np.pi * 5)) ** .5) * np.clip((1 - t) * 14, 0, 1) ** .5, 10, BEIN)
     s.fertig(); haut = lambda c: (c[:, 1:].sum(1) < .5) * 1.
     strich = lambda p: np.stack([p[:, 0] * .5, 0 * p[:, 0], -.03 - .0 * p[:, 0]], 1)
-    s.haare(24000, .0046, .12, .00013, wo=lambda p, n, c: haut(c) * (1 - .55 * g(p[:, 0], .012) * step(.012, .022, p[:, 2])), wohin=strich, saat=3, streu=.30, biegen=.25)
-    s.haare(44, .0125, .95, .00034, wo=lambda p, n, c: haut(c) * step(-.024, -.040, p[:, 2]), saat=4, biegen=.5)
-    s.haare(16, .0110, .85, .00032, wo=lambda p, n, c: haut(c) * step(.004, .012, p[:, 1]) * step(.020, .028, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=.4)
-    s.haare(24, .0100, .65, .00030, wo=lambda p, n, c: haut(c) * step(.040, .044, p[:, 2]), saat=6, richtung=(0, 0, 1), biegen=-.2)
+    s.haare(30000, .0046, .10, .00010, wo=lambda p, n, c: haut(c) * (1 - .55 * g(p[:, 0], .012) * step(.012, .022, p[:, 2])), wohin=strich, saat=3, streu=.16, biegen=.12)
+    s.haare(44, .0135, .95, .00025, wo=lambda p, n, c: haut(c) * step(-.024, -.040, p[:, 2]), saat=4, biegen=.5)
+    s.haare(16, .0130, .85, .00022, wo=lambda p, n, c: haut(c) * step(.004, .012, p[:, 1]) * step(.020, .028, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=.4)
+    s.haare(24, .0110, .65, .00021, wo=lambda p, n, c: haut(c) * step(.040, .044, p[:, 2]), saat=6, richtung=(0, 0, 1), biegen=-.2)
     s.haare(60, .0065, .9, .00032, wo=lambda p, n, c: haut(c) * step(.028, .034, np.abs(p[:, 0])), saat=7, biegen=.5)
     s.v = s.v * M; s.haar = [(k * M, w) for k, w in s.haar]
     return s
@@ -137,7 +145,7 @@ def schaft():
     s = A.Netz(); t = np.linspace(0, 1, 140); verh = 11.0
     r = prof(t, [(0, .55), (.015, .62), (.035, .50), (.055, .32), (.09, .38), (.30, .50), (.65, .62), (.90, .70), (.97, .62), (1, .3)])
     _bein(s, t, verh, r, .95, prof(t, [(0, .9), (.10, .80), (.5, .62), (.9, .75), (1, 1)]), -.62, 80); s.fertig()
-    s.haare(8000, .32, .50, .0100, saat=47, richtung=(0, 0, 1), streu=.45, biegen=.25); s.haare(40, .50, .9, .016, saat=48, richtung=(0, 0, 1))
+    s.haare(11000, .36, .70, .0110, saat=47, richtung=(0, 0, 1), streu=.45, biegen=.25); s.haare(40, .50, .9, .016, saat=48, richtung=(0, 0, 1))
     return s
 
 
@@ -150,7 +158,7 @@ def geissel():
         r = r0 * (prof(u, [(0, .44), (.08, .76), (.35, .93), (.78, 1.0), (.94, .86), (1, .44)]) if i < 10 else prof(u, [(0, .44), (.08, .80), (.35, 1.0), (.70, .95), (.88, .72), (.96, .45), (1, .03)]))
         zz = z[i] + (z[i + 1] - z[i]) * u; ton = prof(u, [(0, 1), (.12, .85), (.5, .60), (.88, .70), (1, 1)])
         s.rohr(np.stack([wellig(zz, 90, .05), 1.5 * np.sin(np.pi * zz) + wellig(zz, 91, .04), zz * verh], 1), r, 24, np.stack([0 * u, 0 * u, 0 * u, ton], 1))
-    s.fertig(); s.haare(11000, .27, .55, .0100, saat=49, richtung=(0, 0, 1), streu=.3); s.haare(60, .36, .9, .016, saat=50, richtung=(0, 0, 1))
+    s.fertig(); s.haare(16000, .33, .75, .0115, saat=49, richtung=(0, 0, 1), streu=.3); s.haare(60, .36, .9, .016, saat=50, richtung=(0, 0, 1))
     return s
 
 
