@@ -862,9 +862,10 @@ namespace AntVis
             {
                 const float3 d = p[k + 1] - p[k];
                 const float t = m::saturate(m::dot(c - p[k], d) / m::max(m::lengthsq(d), 1e-9f));
-                close = m::min(close, m::lengthsq(p[k] + d * t - c));
+                const float l2 = m::lengthsq(p[k] + d * t - c), own = b.w + thick[k];
+                close = m::min(close, l2);
+                touches = touches || l2 < own * own;
             }
-            touches = touches || close < need * need;
             if (close >= (need + 0.05f) * (need + 0.05f)) continue; // etwas Luft: das Glied weicht ja aus
             if (balls.size() >= most) return; // so eingeklemmt findet das Glied ohnehin keinen Platz
             balls.push_back(b);
