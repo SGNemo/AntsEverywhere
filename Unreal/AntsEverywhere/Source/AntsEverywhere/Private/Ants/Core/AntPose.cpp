@@ -1857,6 +1857,7 @@ namespace AntVis
                 stemAnts.push_back(float4((bd.thorax.x + bd.gaster.x) * 0.5f, (bd.thorax.y + bd.gaster.y) * 0.5f, (bd.thorax.z + bd.gaster.z) * 0.5f, 0.04f * sc));
             }
         }
+        if ((int)out.aphidSlip.size() != aphids.Length()) out.aphidSlip.assign((size_t)aphids.Length(), PoseFrame::AphidSlip());
         for (int k = 0; k < aphids.Length(); k++)
         {
             const AntSim::Aphid& ap = aphids[k];
@@ -1876,7 +1877,15 @@ namespace AntVis
                 // längs des Stängels), mehrere kleine Durchgänge, insgesamt höchstens ~3 mm
                 const float apSize = 0.1f * ap.Length();
                 const float aphidR = 0.36f * apSize + 0.015f, aphidLift = 0.3f * apSize;
-                float ang = std::atan2(dir.z, dir.x), yy = c.y, moved = 0.0f;
+                const float ang0 = std::atan2(dir.z, dir.x);
+                PoseFrame::AphidSlip& slip = out.aphidSlip[(size_t)k];
+                const uint32_t seatKey = (uint32_t)g.Index(ap.cell) + 1u;
+                if (slip.seat != seatKey) { slip = PoseFrame::AphidSlip(); slip.seat = seatKey; }
+                const PoseFrame::AphidSlip was = slip; // Lage im letzten Bild: von dort aus weiter
+                float ang = ang0 + was.ang, yy = c.y + was.y, moved = 0.0f, tight = 0.0f;
+                dir = float3(std::cos(ang), 0.0f, std::sin(ang));
+                seat = float3(stemAxis.x, yy, stemAxis.z) + dir * stemR;
+                nrm = dir;
                 for (int pass = 0; pass < 8 && !stemAnts.empty(); pass++)
                 {
                     float3 tang(-dir.z, 0.0f, dir.x);
@@ -1891,6 +1900,7 @@ namespace AntVis
                         {
                             float3 dv = probes[pi] - float3(pa.x, pa.y, pa.z);
                             float need = pa.w + probeR[pi] - m::length(dv);
+                            tight = m::max(tight, need + 0.02f);
                             if (need <= push) continue;
                             push = need;
                             float3 t = dv - dir * m::dot(dv, dir); // auf der Oberfläche
@@ -1903,8 +1913,19 @@ namespace AntVis
                     yy += away.y * stepD;
                     dir = float3(std::cos(ang), 0.0f, std::sin(ang));
                     seat = float3(stemAxis.x, yy, stemAxis.z) + dir * stemR;
-                    nrm = dir;
                 }
+                // langsam ausweichen, ohne Ameise daneben noch langsamer zurück auf den eigenen Platz
+                float da = ang - ang0, dy = yy - c.y;
+                if (tight <= 0.0f) { da *= 0.97f; dy *= 0.97f; }
+                float ga = da - was.ang, gy = dy - was.y;
+                const float go = std::sqrt(ga * ga * stemR * stemR + gy * gy), most = 0.004f; // cm je Bild
+                if (go > most) { ga *= most / go; gy *= most / go; }
+                slip.ang = m::clamp(was.ang + ga, -0.35f / stemR, 0.35f / stemR);
+                slip.y = m::clamp(was.y + gy, -0.35f, 0.35f);
+                ang = ang0 + slip.ang;
+                dir = float3(std::cos(ang), 0.0f, std::sin(ang));
+                seat = float3(stemAxis.x, c.y + slip.y, stemAxis.z) + dir * stemR;
+                nrm = dir;
             }
             float3 down = float3(0, -1, 0) - nrm * m::dot(float3(0, -1, 0), nrm);
             float3 fwd = m::normalizesafe(down, m::normalizesafe(m::cross(nrm, float3(1, 0, 0)), float3(0, 0, 1)));

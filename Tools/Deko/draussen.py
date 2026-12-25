@@ -32,6 +32,12 @@ for seite in [k for k in range(8) if k not in weg_felder and umland[k]]:
                 me.materials.append(None)
             me.materials[1], k = mats[key], HOLZ[key]
         add(me, Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4), mats[k])
+# Erdsockel unter dem Becken in der Flucht der Erde (AAntTerrarium, "Erdsockel")
+so_, x_, z_, o_ = bpy.data.meshes.new("sockel"), S["size"][0] / 2, S["size"][2] / 2, S["origin"]
+mx_, mz_ = o_[0] + x_, o_[2] + z_
+so_.from_pydata([(mx_ + a * x_, mz_ + c * z_, o_[1] - t) for t in (0, 27) for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [], [(0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+so_.materials.append(sandstoff)
+sc.collection.objects.link(bpy.data.objects.new("sockel", so_))
 boden_ = bpy.data.meshes.new("waldboden")
 zb = S["origin"][1] - 26.45  # wie im Spiel seit VERSION 86
 boden_.from_pydata([(-300, -300, zb), (300, -300, zb), (300, 60, zb), (-300, 60, zb)], [], [(0, 1, 2, 3)])
