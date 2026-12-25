@@ -26,3 +26,5 @@ Kern wie im Spiel (`introlab ... kino`), Ameisen, Boden, Pflanzenmaterial, Glas 
   Rechenzeit in der Cloud etwa 40 Minuten für alle vier. Zum Ausprobieren reichen 900 × 640 und 12 Proben (rund 40 Sekunden).
   Seit Fassung 9 gilt eine gemeinsame Blende (`AE_OEFFNUNG`) für Ameise und Erde: gleicher Abstand ist gleich scharf, sonst scheint die Ameise zu schweben.
   Nur der ferne Wald wird getrennt gerechnet. Die Füße suchen sich eine flache Stelle und liegen auf; `AE_LAGE=1` zeigt Tiefen und Tritte.
+  Fassung 10: Kopf, Kiefer und Brust kommen aus dem Mikro-CT-Scan (`scan.py`, Nennung in `scan/QUELLE.md` ist Pflicht), Fühler und Beine aus `nah.py`.
+  `AE_SCAN_OHNE=Schaft,Fuss` nimmt einzelne Teile wieder aus `nah.py`, leer nimmt alles aus dem Scan. `AE_SCAN=0` ist die Ameise aus Fassung 9.

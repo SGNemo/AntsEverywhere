@@ -13,6 +13,7 @@ from mathutils import Matrix, Vector
 
 HIER = os.environ.get("AE_KINO") or os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HIER)
+os.environ.setdefault("AE_SCAN_OHNE", "Schenkel,Schiene,Fuss,Schaft,Geissel"); os.environ.setdefault("AE_SCHAFT", "1.06")      # Prüfer: Kopf und Brust aus dem Scan, Glieder aus nah.py wirken am echtesten
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import nah
 import natur
@@ -195,7 +196,7 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         gel += [an, kn, sp]
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
-    t["kiefer" if korn else "spalt"] = .42 if korn else float(os.environ.get("AE_KIEFER", "0" if os.environ.get("AE_SCAN", "1") != "0" else ".065")) if saat == 1 else 0.      # Spalt: Zähne und Trennfuge lesbar
+    t["kiefer" if korn else "spalt"] = .42 if korn else float(os.environ.get("AE_KIEFER", ".022" if os.environ.get("AE_SCAN", "1") != "0" else ".065")) if saat == 1 else 0.      # Spalt: Zähne und Trennfuge lesbar
     for n, l in tier.ameise_teile(t):
         Z.setze(n, l)
     if korn:
@@ -265,7 +266,7 @@ def licht():
     nt.links.new(tc.outputs["Generated"], mp.inputs[0]); nt.links.new(mp.outputs[0], env.inputs[0])
     lp, warm = nt.nodes.new("ShaderNodeLightPath"), nt.nodes.new("ShaderNodeMix"); warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"; warm.inputs[0].default_value = 1
     nt.links.new(env.outputs[0], warm.inputs[6]); warm.inputs[7].default_value = (1.0, .84, .60, 1); nt.links.new(warm.outputs[2], bg.inputs[0])
-    mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = float(os.environ.get("AE_UMGEBUNG", ".45")), float(os.environ.get("AE_WALD", "1.15"))
+    mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = float(os.environ.get("AE_UMGEBUNG", ".36")), float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
     for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), float(os.environ.get("AE_LAMPE", "42000")), 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), float(os.environ.get("AE_SAUM", "3000")), .90, (1, .80, .55), None),
                                            ("fenster", (3.2, -5.5, 6.5), float(os.environ.get("AE_FENSTERLICHT", "700")), (.42, .30), (1, .95, .88), None), ("streifen", (-2.5, -4.8, 1.7), float(os.environ.get("AE_STREIFEN", "70")), (1.1, .7), (1, .88, .74), None), ("boden", (.9, -4.2, .10), float(os.environ.get("AE_BODEN", "170")), (3.4, .9), (1, .78, .56), None), ("oben", (0, 1.5, 7), float(os.environ.get("AE_OBEN", "15")), (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), float(os.environ.get("AE_GRUEN", "35")), (3, 3), (.90, 1, .82), None)):
