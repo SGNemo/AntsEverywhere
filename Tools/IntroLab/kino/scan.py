@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Körperteile der Arbeiterin aus einem echten Mikro-CT-Scan (scan/*.npz, Quelle und Pflicht-Namensnennung: scan/QUELLE.md).
-Form vom Tier, Ton der Glieder, Augenmaske und Härchen kommen dazu. Der Kopf ist gesäubert (Tools/AntForm/scan/kopfputz.py), die beweglichen Kiefer kommen aus nah.py.
+Form vom Tier, Ton der Glieder, Augenmaske und Härchen kommen dazu. Der Kopf ist gesäubert (Tools/AntForm/scan/kopfputz.py), die beweglichen Kiefer hat kieferteil.py aus demselben Scan gelöst.
 AE_SCAN=0 schaltet auf die von Hand geformten Teile aus nah.py zurück."""
 import os
 
@@ -19,6 +19,17 @@ def lies(name):
     return s, q, q["v"], n, q["f"]
 
 
+def kruemel(s, v, n, wo, zahl, saat, gr=(.00022, .00085)):
+    """winzige Erdkrümel, die am Tier haften: eckige Körnchen, auf echten Makrofotos fast immer da"""
+    r = np.random.default_rng(saat); w = np.clip(wo, 0, None); t = (1 + 5 ** .5) / 2
+    e = np.array([(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]) / 1.9
+    f = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)])
+    for i in r.choice(len(v), zahl, p=w / w.sum()):
+        R = np.linalg.qr(r.normal(size=(3, 3)))[0]; a = gr[0] * (gr[1] / gr[0]) ** (r.random() ** 2.2)
+        k = (e * r.uniform(.65, 1.2, (12, 1)) * r.uniform(.6, 1.2, 3)) @ R * a + v[i] + n[i] * a * .55
+        q = k - v[i] - n[i] * a * .55; s.add(k, q / np.linalg.norm(q, axis=1, keepdims=True), f if np.linalg.det(R) > 0 else f[:, ::-1], (0, 0, 0, 1))
+
+
 def kopf():
     import nah
     s, q, v, n, f = lies("KopfA"); aug = q["g"] / 255.; c = np.zeros((len(v), 4), np.float32); c[:, 1] = aug
@@ -26,8 +37,8 @@ def kopf():
     c[:, 0] = .55 * step(.036, .050, z + .25 * ax) * (1 - aug)                # zum Mund hin rotbraun
     for p in q["fuehler"]:                                                    # Fühlergruben: matte Gelenkhaut statt blankem Panzer
         c[:, 2] = np.maximum(c[:, 2], .8 * step(.0052, .0026, np.linalg.norm(v - p, axis=1)))
-    s.add(v, n, f, c); s.fertig()
-    haut = lambda c: (c[:, 1] < .05) * (c[:, 2] < .3) * 1.
+    s.add(v, n, f, c); kruemel(s, v, n, (aug < .05) * step(-.3, .3, n[:, 1]) * (.25 + step(.45, .65, nah.feldrauschen(v * 1.3, 0, 9) * .5 + .5)), 170, 88); s.fertig()
+    haut = lambda c: (c[:, 1] < .05) * (c[:, 2] < .3) * (c[:, 3] < .5) * 1.
     ober = lambda n, y: step(-.55, .1, n[:, 1])
 
     def strich(p):
@@ -60,8 +71,8 @@ def geissel_form(v, f):
 def kiefer():
     """Kiefer aus dem Scan mit allen Zähnen (kieferteil.py); Borsten vor allem außen und am Kaurand"""
     s, q, v, n, f = lies("KieferA"); s.add(v, n, f, (0, 0, 0, 1)); s.fertig()
-    s.haare(900, .040, .16, .0011, saat=9, richtung=(-.3, 0, 1), wo=lambda p, n, c: step(.1, .5, n[:, 1]), streu=.3)
-    s.haare(60, .13, .55, .0036, saat=10, richtung=(-.2, 0, 1), wo=lambda p, n, c: step(.0, .4, n[:, 1]))
+    s.haare(1500, .055, .28, .0015, saat=9, richtung=(-.3, 0, 1), wo=lambda p, n, c: step(.1, .5, n[:, 1]), streu=.5)
+    s.haare(110, .15, .60, .0040, saat=10, richtung=(-.2, 0, 1), wo=lambda p, n, c: step(.0, .4, n[:, 1]))
     return s
 
 

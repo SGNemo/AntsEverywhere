@@ -265,10 +265,10 @@ def licht():
     nt.links.new(tc.outputs["Generated"], mp.inputs[0]); nt.links.new(mp.outputs[0], env.inputs[0])
     lp, warm = nt.nodes.new("ShaderNodeLightPath"), nt.nodes.new("ShaderNodeMix"); warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"; warm.inputs[0].default_value = 1
     nt.links.new(env.outputs[0], warm.inputs[6]); warm.inputs[7].default_value = (1.0, .84, .60, 1); nt.links.new(warm.outputs[2], bg.inputs[0])
-    mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = .78, float(os.environ.get("AE_WALD", "1.15"))
+    mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = float(os.environ.get("AE_UMGEBUNG", ".45")), float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
-    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), 6500, .90, (1, .80, .55), None),
-                                           ("fenster", (3.2, -5.5, 6.5), 130, (.85, .6), (1, .97, .92), None), ("streifen", (-2.5, -4.8, 1.7), float(os.environ.get("AE_STREIFEN", "38")), (1.1, .7), (1, .88, .74), None), ("boden", (.9, -4.2, .10), float(os.environ.get("AE_BODEN", "115")), (3.4, .9), (1, .78, .56), None), ("oben", (0, 1.5, 7), 260, (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), 130, (3, 3), (.90, 1, .82), None)):
+    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), float(os.environ.get("AE_SAUM", "3000")), .90, (1, .80, .55), None),
+                                           ("fenster", (3.2, -5.5, 6.5), float(os.environ.get("AE_FENSTERLICHT", "520")), (.42, .30), (1, .95, .88), None), ("streifen", (-2.5, -4.8, 1.7), float(os.environ.get("AE_STREIFEN", "70")), (1.1, .7), (1, .88, .74), None), ("boden", (.9, -4.2, .10), float(os.environ.get("AE_BODEN", "115")), (3.4, .9), (1, .78, .56), None), ("oben", (0, 1.5, 7), float(os.environ.get("AE_OBEN", "15")), (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), float(os.environ.get("AE_GRUEN", "35")), (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
             if n in ("fenster", "streifen"):
@@ -391,11 +391,13 @@ VORHER = set(sc.collection.objects)
 KOPF = ameise(Z, DE, (0, 0), float(os.environ.get("AE_KURS", "-58")), 1.0, 1, korn=float(os.environ.get("AE_KORNGROESSE", "0")) or None, heben=.36, fuehler=.3, saat=1, neig=float(os.environ.get("AE_NEIG", "55")), dreh=16)
 HELD = set(sc.collection.objects) - VORHER
 bpy.context.view_layer.update(); aufsetzen([o for o in HELD if o.type == 'MESH' and o.name.startswith('Fuss')])
-if WAHL != "kopf":
+SCHNELL = bool(os.environ.get("AE_SCHNELL"))               # nur das Tier, ohne Nachbarn, Moos und fernen Wald: zum schnellen Ansehen
+if WAHL != "kopf" and not SCHNELL:
     for i, (ort, kurs, takt) in enumerate((((.86, .34), -112, -1), ((-1.0, .62), -40, 1), ((1.7, .5), 215, 1))):
         ameise(Z, DE, ort, kurs, 1.0, takt, saat=20 + i, neig=40)
 
-moos_nah()
+if not SCHNELL:
+    moos_nah()
 ort, ziel, grad = KAMERA[WAHL]
 cam = bpy.data.cameras.new("c"); co = bpy.data.objects.new("c", cam); sc.collection.objects.link(co); sc.camera = co
 co.location = ort; ri = Vector(ziel) - co.location; co.rotation_euler = ri.to_track_quat("-Z", "Y").to_euler()
@@ -423,6 +425,8 @@ c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces = 3, 3, 8
 c.use_adaptive_sampling, c.adaptive_threshold, c.sample_clamp_indirect = True, .008, 6
 c.caustics_reflective = c.caustics_refractive = False
 sc.render.resolution_x, sc.render.resolution_y = BR, HO
+if os.environ.get("AE_FENSTER"):                       # nur einen Ausschnitt rechnen (links, rechts, unten, oben von 0 bis 1), zum schnellen Ansehen
+    sc.render.use_border = True; sc.render.border_min_x, sc.render.border_max_x, sc.render.border_min_y, sc.render.border_max_y = map(float, os.environ["AE_FENSTER"].split(","))
 f = sc.render.image_settings; f.file_format, f.color_depth, f.color_mode, f.exr_codec = "OPEN_EXR", "16", "RGB", "DWAA"
 sc.render.filepath = ZIEL
 # Ameise und Erde mit derselben Blende in einem Bild: was gleich weit weg ist, ist gleich unscharf. Nur der ferne Wald wird mit größerer Blende dahinter gelegt.
@@ -453,9 +457,10 @@ for o in WOLKEN:
     o.visible_camera = True
 sc.render.film_transparent = False; f.color_mode = "RGB"; blende(float(os.environ.get("AE_OEFFNUNG_HINTEN", ".030"))); sc.render.filepath = T + "_weit.exr"
 c.samples, c.adaptive_threshold = max(24, PROBEN // 2), .02
-bpy.ops.render.render(write_still=True)
+if not SCHNELL:
+    bpy.ops.render.render(write_still=True)
 V = rgba(T + "_nah.exr"); al = np.clip(V[..., 3:], 0, 1)
-L = np.maximum(V[..., :3] + (1 - al) * entwickeln.lesen(T + "_weit.exr"), 0)
+L = np.maximum(V[..., :3] + (1 - al) * (.01 if SCHNELL else entwickeln.lesen(T + "_weit.exr")), 0)
 cv2.imwrite(T + ".jpg", entwickeln.bild(L, 1, .90, .35, .5)[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 97])
 if WAHL != "gesicht" and not os.environ.get("AE_PROBE"):          # Deckkraft der Ameise allein für den Schriftzug dahinter
     for o in NAH:

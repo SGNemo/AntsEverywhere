@@ -145,6 +145,8 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
     elif echt and not glied:                         # zum Mund hin rotbraun mit dunkleren Flecken
         col = m.mix(R, col, m.ramp(m.noise(tc, 110, 4, .6), [(.30, (.0230, .0085, .0040)), (.70, (.0700, .0240, .0095))]))
     col = m.mix(m.math("MULTIPLY", R, 0 if echt else RAND[0]), col, RAND[1]); col = m.mix(G, col, AUGENFARBE); col = m.mix(B, col, (.0040, .0024, .0018) if echt else (.024, .0125, .0065) if FILM else (.07, .036, .016))
+    if echt and not glied:                           # Alpha 1 am Rumpf: anhaftende Erdkrümel
+        staub = m.math("GREATER_THAN", at.outputs["Alpha"], .95); col = m.mix(staub, col, m.ramp(fein, [(.3, (.060, .040, .025)), (.7, (.190, .140, .090))]))
     m.l(col, m.b.inputs["Base Color"])
     # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
     ra = m.math("ADD", (.09 if glied or FILM else .105) + RAUH, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), (.05 if FILM else .16 if echt else .34) if glied else .08)))
@@ -155,30 +157,51 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
         ms = m.n("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (1, 1, .16); ms.inputs["Rotation"].default_value = (.15, .22, 0); m.l(tc, ms.inputs[0])
         ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN * (.45 if echt else 1)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, -.42 if echt else .16)), .05)
-    ar, asp = (.38, .10) if FILM else (.40, .10)          # im Film mattes, graues Auge auf blankem Kopf: sonst findet man es nicht
+    ar, asp = (.38, .10) if FILM else (.30, .025) if echt else (.40, .10)          # im Film mattes, graues Auge auf blankem Kopf: sonst findet man es nicht
+    if echt and not glied:
+        ra = m.math("ADD", ra, m.math("MULTIPLY", staub, .5))
     m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
-    m.l(m.mix(G, (.30, .30, .30), (asp, asp, asp)), m.b.inputs["Specular IOR Level"])
-    m.l(m.math("MULTIPLY", G, AUGE[0]), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = AUGE[1]; m.b.inputs["Coat IOR"].default_value = AUGE[2]      # Auge: schwarz, nur kleine scharfe Glanzpunkte
+    m.l(m.mix(G, ((.24, .24, .24) if echt else (.30, .30, .30)), (asp, asp, asp)), m.b.inputs["Specular IOR Level"])
+    m.l(m.math("MULTIPLY", G, .16 if echt else AUGE[0]), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = .06 if echt else AUGE[1]; m.b.inputs["Coat IOR"].default_value = AUGE[2]      # Auge: schwarz, nur kleine scharfe Glanzpunkte
     m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .07 if echt and glied else .05), m.b.inputs["Subsurface Weight"])
     m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, 2.6); m.l(tc, mp.inputs[0])
     vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 1250 * skala
     netz_ = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 6), 1)
-    h = m.math("ADD", m.math("MULTIPLY", netz_, .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
+    h = m.math("ADD", m.math("MULTIPLY", netz_, .22 if echt and not glied else .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
     if echt and not glied:                           # Kiefer mit feinen Längsriefen
         mr = m.n("ShaderNodeMapping"); mr.inputs["Scale"].default_value = (1, .10, 1); mr.inputs["Rotation"].default_value = (0, 0, 0); m.l(tc, mr.inputs[0])
         h = m.math("ADD", h, m.math("MULTIPLY", R, m.math("MULTIPLY", m.noise(mr.outputs[0], 420, 3, .55), 4.5)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45 if echt else .30; bu.inputs["Distance"].default_value = (.00018, .00011)[not glied] if FILM else (.0005 if echt else .0011, .000150 if echt else .000070)[not glied]
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45 if echt else .30; bu.inputs["Distance"].default_value = (.00018, .00011)[not glied] if FILM else (.0005 if echt else .0011, .000230 if echt else .000070)[not glied]
     m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
 
 
-def kiefer_mat(echt=False):
+def kiefer_scan_mat():
+    """Kiefer aus dem Scan: trockenes, raues Chitin. Feine Längsriefen in zwei Größen, Grübchen, fleckiges Rotbraun und kein Lack darüber, damit der Glanz in kleine Striche zerfällt"""
+    m = Mat("kiefer_scan"); tc = m.n("ShaderNodeTexCoord").outputs["Object"]; z = m.n("ShaderNodeSeparateXYZ"); m.l(tc, z.inputs[0])
+    zu = m.n("ShaderNodeCombineXYZ"); m.l(m.math("MULTIPLY", m.n("ShaderNodeObjectInfo").outputs["Random"], 9), zu.inputs[1]); vv = m.n("ShaderNodeVectorMath", operation="ADD"); m.l(tc, vv.inputs[0]); m.l(zu.outputs[0], vv.inputs[1]); tc = vv.outputs[0]      # links und rechts nicht spiegelgleich gemustert
+    ver = m.n("ShaderNodeVectorMath", operation="ADD"); wo = m.n("ShaderNodeTexNoise"); wo.inputs["Scale"].default_value = 3.5; m.l(tc, wo.inputs["Vector"])
+    sk = m.n("ShaderNodeVectorMath", operation="SCALE"); sk.inputs["Scale"].default_value = .16; m.l(wo.outputs["Color"], sk.inputs[0]); m.l(tc, ver.inputs[0]); m.l(sk.outputs[0], ver.inputs[1])      # Riefen laufen leicht geschwungen
+    mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .10); m.l(ver.outputs[0], mp.inputs[0])
+    grob, zart = m.noise(mp.outputs[0], 26, 3, .6), m.noise(mp.outputs[0], 85, 3, .6); fleck, korn = m.noise(tc, 5, 5, .65), m.noise(tc, 60, 4, .7)
+    col = m.ramp(z.outputs[2], [(.05, (.060, .0200, .0080)), (.40, (.230, .0700, .0230)), (.72, (.250, .0800, .0270)), (.96, (.030, .0100, .0045))])
+    col = m.mix(m.ramp(fleck, [(.38, (0, 0, 0)), (.66, (.75, .75, .75))]), col, (.030, .0105, .0050)); col = m.mix(m.ramp(grob, [(.36, (.7, .7, .7)), (.52, (0, 0, 0))]), col, (.0160, .0062, .0034))
+    kau = m.math("MULTIPLY", m.math("SUBTRACT", -.40, z.outputs[0], clamp=True), 4.5, clamp=True); col = m.mix(kau, col, (.0055, .0024, .0015))
+    m.l(col, m.b.inputs["Base Color"])
+    m.l(m.math("ADD", .20, m.math("MULTIPLY", korn, .34)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .34
+    vo = m.n("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 11; m.l(tc, vo.inputs["Vector"]); gr = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 5), 1)      # Grübchen, aus denen die Borsten kommen
+    h = m.math("ADD", m.math("ADD", m.math("MULTIPLY", grob, 1.5), m.math("MULTIPLY", zart, .75)), m.math("ADD", m.math("MULTIPLY", korn, .40), m.math("MULTIPLY", gr, .30)))
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .8; bu.inputs["Distance"].default_value = .016; m.l(h, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
+    return m.m
+
+
+def kiefer_mat():
     """rotbraun, zur Kaukante fast schwarz, Riefen längs"""
-    m = Mat("kiefer_scan" if echt else "kiefer"); tc = m.n("ShaderNodeTexCoord").outputs["Object"]; mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .16); m.l(tc, mp.inputs[0])
+    m = Mat("kiefer"); tc = m.n("ShaderNodeTexCoord").outputs["Object"]; mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .16); m.l(tc, mp.inputs[0])
     z = m.n("ShaderNodeSeparateXYZ"); m.l(tc, z.inputs[0]); rief = m.noise(mp.outputs[0], 34, 4, .65); kante = m.n("ShaderNodeMix", data_type="RGBA"); kante.inputs[7].default_value = (.007, .0026, .0014, 1)
-    m.l(m.mix(m.math("MULTIPLY", rief, .32), m.ramp(z.outputs[2], [(q_, tuple(x_ * (.5 if FILM else 1) for x_ in c_)) for q_, c_ in (((.05, (.030, .0105, .0042)), (.45, (.085, .0290, .0100)), (.70, (.100, .0360, .0130)), (.95, (.034, .0120, .0050))) if echt else ((.05, (.034, .0112, .0036)), (.50, (.082, .0250, .0060)), (.80, (.022, .0068, .0025)), (.96, (.006, .0024, .0014))))]), (.012, .005, .003)), kante.inputs[6]); m.l(m.math("MULTIPLY", m.math("SUBTRACT", -.46 if echt else -.22, z.outputs[0], clamp=True), 3 if echt else 5, clamp=True), kante.inputs[0]); m.l(kante.outputs[2], m.b.inputs["Base Color"])          # Kaukante fast schwarz
+    m.l(m.mix(m.math("MULTIPLY", rief, .32), m.ramp(z.outputs[2], [(q_, tuple(x_ * (.5 if FILM else 1) for x_ in c_)) for q_, c_ in ((.05, (.034, .0112, .0036)), (.50, (.082, .0250, .0060)), (.80, (.022, .0068, .0025)), (.96, (.006, .0024, .0014)))]), (.012, .005, .003)), kante.inputs[6]); m.l(m.math("MULTIPLY", m.math("SUBTRACT", -.22, z.outputs[0], clamp=True), 5, clamp=True), kante.inputs[0]); m.l(kante.outputs[2], m.b.inputs["Base Color"])          # Kaukante fast schwarz
     m.l(m.math("ADD", .10 if FILM else .30, m.math("MULTIPLY", rief, .10)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .25; m.b.inputs["Coat Weight"].default_value = .22; m.b.inputs["Coat Roughness"].default_value = .20; m.b.inputs["Coat IOR"].default_value = 1.5; m.l(m.n("ShaderNodeNewGeometry").outputs["Normal"], m.b.inputs["Coat Normal"])      # klarer, ruhiger Glanz über den Riefen
     bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .28; bu.inputs["Distance"].default_value = .006 if FILM else .0035; m.l(m.math("ADD", m.math("MULTIPLY", rief, .5), m.math("MULTIPLY", m.noise(tc, 46 if FILM else 210, 3, .6), 1.1)), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])      # Riefen und Grübchen
     return m.m
@@ -438,7 +461,7 @@ def ameise_teile(t):
         r.append(("Kiefer", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * kl, kl, kl * (.86 if "spalt" in t else 1))))
     if echt:                                             # Kiefer aus dem Scan: geschlossen liegt der eine über dem anderen
         for sd in (1, -1):
-            w = sd * auf_; an = H + kf * (.0405 * G) + ks * (sd * .0215 * G) - ka * ((.0042 if sd > 0 else .0070) * G)
+            w = sd * np.asarray(auf_) * (1 if sd > 0 else .45); an = H + kf * (.0405 * G) + ks * (sd * .0215 * G) - ka * ((.0042 if sd > 0 else .0070) * G)
             r.append(("KieferA", lage(an, kf * np.cos(w) + ks * np.sin(w), ka, sd * .0385 * G, .0385 * G, .0385 * G)))
     J = beine(t["gelenke"], T, fwd, up, G, art, t["luft"])
     if echt:                                             # Beine beginnen an den Hüftspitzen des Scans
@@ -501,7 +524,7 @@ class Zoo:
         s.co = sammlung
         s.pan, s.ha = chitin(), haar_mat(col=tuple(c * HAARHELL for c in ((.115, .078, .045) if FILM else (.150, .115, .075))))
         s.echt = {g: chitin("chitin_scan_%d" % g, g, .05 if g else 1.0, echt=True) for g in (False, True)}
-        s.panL, s.panK = chitin("chitin_glied", True, .05), kiefer_mat(); s.panKA = kiefer_mat(True); s.leib = chitin("chitin_scan_leib", echt=True, leib=True)
+        s.panL, s.panK = chitin("chitin_glied", True, .05), kiefer_mat(); s.panKA = kiefer_scan_mat(); s.leib = chitin("chitin_scan_leib", echt=True, leib=True)
         s.dat, s.zahl = {}, 0
         s.wing = None
 
