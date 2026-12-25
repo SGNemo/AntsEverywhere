@@ -90,6 +90,12 @@ namespace Deko
 				s = std::min(std::max((s - 0.40f) / 0.28f, 0.0f), 1.0f);
 				return std::min(1.0f, 0.12f + 0.88f * s * s * (3 - 2 * s) + 0.5f * flat);
 			}
+			/// Unterkante der Grassode: erste Höhe unter der Oberfläche, in der die Öffnung wirklich offen ist
+			float Under(float u, float top) const
+			{
+				for (int k = 0; k < 16; k++) if (Depth(u, top - k) > 3.2f) return top - k;
+				return -1.0f;
+			}
 			/// Oberkante des Bodens über der Stelle (Zellen)
 			int Top(float u, float d) const
 			{
@@ -97,6 +103,9 @@ namespace Deko
 				return w.Soil.InitialHeight[p.x + g.size.x * p.z];
 			}
 		};
+
+		/// Höhe der Vorlage bei Größe 1 (cm)
+		float Tall(int mesh) { return mesh == KieselA ? 0.35f : mesh == KieselC ? 0.185f : 0.60f; }
 
 		void Tube(const Root& q, RootMesh& m)
 		{
@@ -132,7 +141,7 @@ namespace Deko
 		}
 
 		/// Läuft auf der Bruchfläche nach unten, hängt über Löchern frei und wird zur Spitze hin dünner.
-		void Grow(const Face& f, BruchRng& rng, float u, float y, float dir, float r, int steps, int depth, RootMesh& m)
+		void Grow(const Face& f, BruchRng& rng, float u, float y, float dir, float r, int steps, int depth, RootMesh& m, bool glass = false)
 		{
 			Root q;
 			float d = f.Depth(u, y), bend = 0.0f;
@@ -140,7 +149,7 @@ namespace Deko
 			{
 				if (y < 2.0f || u < 2.0f || u > f.win.U - 2.0f) break;
 				const float o = f.Depth(u, y);
-				if (o < 1.0f) break;                          // am Rand der Öffnung verschwindet sie in der Erde
+				if (glass ? o > 1.0f || y > f.Top(u, 0.5f) - 1.0f : o < 1.0f) break; // am Rand der Öffnung verschwindet sie in der Erde
 				d = std::min(o, d + std::min(std::max(o - d, -1.2f), 0.7f));
 				const float t = (float)i / steps, rr = r * (1.0f - 0.8f * t);
 				q.at.push_back(f.At(u, y, d - rr / f.g.cell * 0.4f));
@@ -150,7 +159,7 @@ namespace Deko
 				u += std::sin(dir) * 1.1f;
 				y -= std::cos(dir) * 1.1f;
 				if (depth < 2 && i > 4 && rng.Next() < 0.10f)
-					Grow(f, rng, u, y, dir + (rng.Next() < 0.5f ? -1.0f : 1.0f) * rng.Range(0.5f, 1.1f), rr * rng.Range(0.4f, 0.65f), (int)((steps - i) * rng.Range(0.3f, 0.7f)), depth + 1, m);
+					Grow(f, rng, u, y, dir + (rng.Next() < 0.5f ? -1.0f : 1.0f) * rng.Range(0.5f, 1.1f), rr * rng.Range(0.4f, 0.65f), (int)((steps - i) * rng.Range(0.3f, 0.7f)), depth + 1, m, glass);
 			}
 			Tube(q, m);
 		}
@@ -262,7 +271,7 @@ namespace Deko
 			if (rng.Next() < 0.30f)
 			{
 				const int top = f.Top((float)u, f.Cell(u, win.Y - 1));
-				float y = (float)std::min(top, win.Y - 1) - rng.Range(1.0f, 9.0f);
+				float y = f.Under((float)u, (float)std::min(top, win.Y - 1)) - rng.Range(0.0f, 6.0f);
 				if (y > 3.0f && f.Depth((float)u, y) > 3.0f)
 					Grow(f, rng, (float)u, y, rng.Range(-0.5f, 0.5f), 0.017f + 0.045f * std::pow(rng.Next(), 3.0f), (int)rng.Range(14.0f, 62.0f), 0, out.roots);
 			}
@@ -275,7 +284,7 @@ namespace Deko
 			for (int k = 0; k < many; k++)
 			{
 				const float a = u + rng.Next();
-				const float y = (float)std::min(f.Top(a, f.Cell(u, win.Y - 1)), win.Y - 1) - rng.Range(0.5f, 6.0f);
+				const float y = f.Under(a, (float)std::min(f.Top(a, f.Cell(u, win.Y - 1)), win.Y - 1)) - rng.Range(0.0f, 4.0f);
 				if (y < 3.0f || f.Depth(a, y) < 3.0f) continue;
 				Grow(f, rng, a, y, rng.Range(-0.9f, 0.9f), rng.Range(0.006f, 0.013f), (int)rng.Range(5.0f, 19.0f), 2, out.roots);
 			}
@@ -288,6 +297,71 @@ namespace Deko
 			if (rng.Next() > 0.0018f) continue;
 			if (!f.Soil((float)u, (float)y, f.Depth((float)u, (float)y))) continue;
 			Grow(f, rng, (float)u, (float)y, rng.Range(-1.3f, 1.3f), rng.Range(0.009f, 0.022f), (int)rng.Range(8.0f, 30.0f), 1, out.roots);
+		}
+
+		// Seiten, an denen die Erde an der Scheibe steht: vereinzelt plattgedrückte Steinchen und Würzelchen, die am Glas
+		// entlangwachsen. Sie stecken fast ganz in der Erde und stehen höchstens ein paar Zehntel Millimeter vor.
+		const float3 toGlass = sm::normalizesafe(f.At(0, 0, 0) - f.At(0, 0, 1), float3(0, 0, -1));
+		for (int y = 3; y < win.Y - 3; y++)
+		for (int u = 3; u < win.U - 3; u++)
+		{
+			if (f.Cell(u, y) >= 0.5f) continue;
+			BruchRng rng(u + 11003, y);
+			const float dice = rng.Next();
+			const int below = f.Top((float)u, 0.5f) - y;
+			if (dice > 0.016f || below < 3 || !f.Soil(u + 0.5f, y + 0.5f, 0.0f)) continue;
+			if (dice < 0.0012f + 0.004f * std::exp(-below / 25.0f))
+			{
+				Grow(f, rng, u + 0.5f, y + 0.5f, rng.Range(-1.0f, 1.0f), rng.Range(0.007f, 0.018f), (int)rng.Range(10.0f, 45.0f), 1, out.roots, true);
+				continue;
+			}
+			Inst q;
+			const float big = rng.Next();
+			const bool stone = rng.Next() < 0.12f;
+			q.mesh = stone ? (rng.Next() < 0.5f ? KieselA : KieselC) : KrumeA + (rng.Next() > 0.5f ? 1 : 0);
+			q.scale = 0.08f + 0.12f * big + 0.3f * std::pow(big, 8.0f);
+			q.up = sm::normalizesafe(toGlass + float3(rng.Range(-0.2f, 0.2f), rng.Range(-0.2f, 0.2f), rng.Range(-0.2f, 0.2f)), toGlass);
+			q.yaw = rng.Range(0.0f, 6.2831853f);
+			q.tint = rng.Next();
+			q.pos = f.At(u + rng.Next(), y + rng.Next(), 0.0f) - q.up * (Tall(q.mesh) * q.scale - rng.Range(0.01f, 0.03f));
+			out.loose.push_back(q);
+		}
+
+		// Aushub an der Scheibe: Die Ameisen stapeln Krümel zu kleinen Türmen, im Raster sieht das aus wie Zinnen.
+		// Lose Krümel füllen die Lücken und liegen auf den Kanten, so wird daraus ein krümeliger Haufen.
+		const int R = 5;
+		for (int d = 0; d < 5; d++)
+		{
+			std::vector<int> h(win.U, 0), ground(win.U, 0), wide(win.U, 0), full(win.U, 0);
+			for (int u = 0; u < win.U; u++)
+			{
+				const int3 p = sm::clamp(f.g.WorldToCell(f.At(u + 0.5f, 0.5f, d + 0.5f)), int3::zero(), f.g.size - 1);
+				h[u] = w.Soil.HeightMap[p.x + f.g.size.x * p.z]; ground[u] = w.Soil.InitialHeight[p.x + f.g.size.x * p.z];
+			}
+			// Schließen: überall so hoch wie der niedrigere der beiden Nachbartürme, mit schräger Schulter
+			for (int u = 0; u < win.U; u++) for (int k = std::max(0, u - R); k <= std::min(win.U - 1, u + R); k++) wide[u] = std::max(wide[u], h[k] - std::abs(k - u) / 2);
+			for (int u = 0; u < win.U; u++) { full[u] = wide[u]; for (int k = std::max(0, u - R); k <= std::min(win.U - 1, u + R); k++) full[u] = std::min(full[u], wide[k] + std::abs(k - u) / 2); }
+			for (int u = 1; u < win.U - 1; u++)
+			{
+				const bool pile = h[u] > ground[u] + 1, gap = full[u] > h[u] && full[u] > ground[u] + 1;
+				if (!pile && !gap) continue;
+				BruchRng rng(u + 13001, d);
+				const int from = h[u], to = std::max(h[u] + 1, std::min(full[u], h[u] + 6));
+				for (int y = from; y < to; y++)
+				for (int k = 0; k < 2; k++)
+				{
+					if (y > from && y + 1 == to && rng.Next() < 0.4f) continue;
+					if (!gap && rng.Next() > 0.8f) continue;
+					Inst q;
+					q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0);
+					q.scale = 0.09f + 0.14f * rng.Next() * rng.Next();
+					q.up = sm::normalizesafe(float3(rng.Range(-1, 1), rng.Range(-0.2f, 1), rng.Range(-1, 1)), float3(0, 1, 0));
+					q.yaw = rng.Range(0.0f, 6.2831853f);
+					q.tint = rng.Next();
+					q.pos = f.At(u + rng.Next(), y + rng.Range(-0.4f, 0.2f), std::max(0.9f, d + rng.Next()));
+					out.loose.push_back(q);
+				}
+			}
 		}
 	}
 }
