@@ -432,7 +432,7 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 	int32 Count = 0;
 	for (int32 s = 0; s < Deko::UmlandFelder; s++)
 	{
-		if (s == Deko::UmlandRechts && W.Soil.Grid.Connected()) continue; // dort steht das zweite Becken
+		if (Deko::UmlandWeg(s, Deko::UmlandRechts) && W.Soil.Grid.Connected()) continue; // dort steht das zweite Becken
 		const Deko::UmlandFeld& F = Felder[s];
 		auto Add = [&](UPrimitiveComponent* C)
 		{
@@ -528,7 +528,7 @@ void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, bool bShow, UMat
 	for (int32 s = 0; s < Deko::UmlandFelder; s++)
 	{
 		FUmlandFeld& F = Umland[s];
-		const bool bNow = bOn && s != Weg;
+		const bool bNow = bOn && !Deko::UmlandWeg(s, Weg);
 		if (bNow != F.bShown)
 		{
 			F.bShown = bNow;
