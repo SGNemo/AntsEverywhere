@@ -311,7 +311,9 @@ namespace AntSim
         const bool lazy = TaskRules::DiligenceRank(seed, i) < lazyShare;
         const float dil = TaskRules::Diligence(ts, seed, i);
         // Wachheit: Fleißige schlafen kürzer und bleiben länger wach, im Dunkeln alle umgekehrt, in ungewohnter Umgebung sind alle munterer
-        const float lively = dil * math::lerp(ts.nightWake, 1.0f, forage.light) * (1.0f + ts.unrestWake * forage.unrest);
+        // In einer großen Ruhegruppe bleiben Faule liegen, aus einer kleinen ziehen sie weiter wie alle: sonst zerfällt der Haufen
+        const bool settled = lazy && huddle.IsCreated() && huddle[crowdGrid.Index(a.cell)] > 6;
+        const float lively = (settled ? ts.lazyAwake : 1.0f) * dil * math::lerp(ts.nightWake, 1.0f, forage.light) * (1.0f + ts.unrestWake * forage.unrest);
         // Aufhören: feste Rate, oder sofort, wenn der Reiz am Ort weg ist
         if (tk.task != Task::Rest && TaskRules::Mine(tk.task))
         {
@@ -355,7 +357,9 @@ namespace AntSim
             if (tk.asleep != 0)
             {
                 // Ruhegruppe verlassen: je mehr Nachbarinnen, desto seltener (Depickère 2004)
-                float leave = (restForager ? ts.leaveForager : ts.leaveInner) / (1.0f + 0.5f * (float)math::min(n, 10));
+                // Innendienst: kleine Gruppen lösen sich leicht auf, große halten. So bleibt am Ende ein Haufen übrig
+                const float hold = restForager ? 0.5f * (float)math::min(n, 10) : ts.groupHold * (float)(math::min(n, 15) * math::min(n, 15));
+                float leave = (restForager ? ts.leaveForager : ts.leaveInner) / (1.0f + hold);
                 if (AtWall(a.cell)) leave /= math::max(1.0f, ts.sleepWall);
                 leave *= lively;
                 if (a.rng.NextFloat() < leave * checkSec) { tk.asleep = 0; tk.since = 0.0f; } // wach: eine Weile umsehen, Aufgaben prüfen

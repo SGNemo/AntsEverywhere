@@ -646,6 +646,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.diligence") { ants.tasks.diligence = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.lazyShare") { ants.tasks.lazyShare = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.lazyWork") { ants.tasks.lazyWork = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.lazyAwake") { ants.tasks.lazyAwake = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.forageZeal") { ants.tasks.forageZeal = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.lazyFrom") { ants.tasks.lazyFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.lazyFull") { ants.tasks.lazyFull = (float)std::atof(v.c_str()); return true; }
@@ -689,6 +690,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.forageHunger") { ants.tasks.forageHunger = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.scoutShare") { ants.tasks.scoutShare = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.leaveInner") { ants.tasks.leaveInner = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.groupHold") { ants.tasks.groupHold = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.leaveForager") { ants.tasks.leaveForager = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.napSeconds") { ants.tasks.napSeconds = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.napGap") { ants.tasks.napGap = (float)std::atof(v.c_str()); return true; }
@@ -1360,6 +1362,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "diligence") { ants.tasks.diligence = (float)std::atof(v.c_str()); return true; }
     if (k == "lazyShare") { ants.tasks.lazyShare = (float)std::atof(v.c_str()); return true; }
     if (k == "lazyWork") { ants.tasks.lazyWork = (float)std::atof(v.c_str()); return true; }
+    if (k == "lazyAwake") { ants.tasks.lazyAwake = (float)std::atof(v.c_str()); return true; }
     if (k == "forageZeal") { ants.tasks.forageZeal = (float)std::atof(v.c_str()); return true; }
     if (k == "lazyFrom") { ants.tasks.lazyFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "lazyFull") { ants.tasks.lazyFull = (float)std::atof(v.c_str()); return true; }
@@ -1400,6 +1403,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "forageHunger") { ants.tasks.forageHunger = (float)std::atof(v.c_str()); return true; }
     if (k == "scoutShare") { ants.tasks.scoutShare = (float)std::atof(v.c_str()); return true; }
     if (k == "leaveInner") { ants.tasks.leaveInner = (float)std::atof(v.c_str()); return true; }
+    if (k == "groupHold") { ants.tasks.groupHold = (float)std::atof(v.c_str()); return true; }
     if (k == "leaveForager") { ants.tasks.leaveForager = (float)std::atof(v.c_str()); return true; }
     if (k == "napSeconds") { ants.tasks.napSeconds = (float)std::atof(v.c_str()); return true; }
     if (k == "napGap") { ants.tasks.napGap = (float)std::atof(v.c_str()); return true; }
@@ -2082,6 +2086,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.diligence") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.diligence); out = b; return true; }
     if (k == "tasks.lazyShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.lazyShare); out = b; return true; }
     if (k == "tasks.lazyWork") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.lazyWork); out = b; return true; }
+    if (k == "tasks.lazyAwake") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.lazyAwake); out = b; return true; }
     if (k == "tasks.forageZeal") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageZeal); out = b; return true; }
     if (k == "tasks.lazyFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.lazyFrom); out = b; return true; }
     if (k == "tasks.lazyFull") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.lazyFull); out = b; return true; }
@@ -2125,6 +2130,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.forageHunger") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageHunger); out = b; return true; }
     if (k == "tasks.scoutShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.scoutShare); out = b; return true; }
     if (k == "tasks.leaveInner") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.leaveInner); out = b; return true; }
+    if (k == "tasks.groupHold") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.groupHold); out = b; return true; }
     if (k == "tasks.leaveForager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.leaveForager); out = b; return true; }
     if (k == "tasks.napSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.napSeconds); out = b; return true; }
     if (k == "tasks.napGap") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.napGap); out = b; return true; }
@@ -2796,6 +2802,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "diligence") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.diligence); out = b; return true; }
     if (k == "lazyShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.lazyShare); out = b; return true; }
     if (k == "lazyWork") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.lazyWork); out = b; return true; }
+    if (k == "lazyAwake") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.lazyAwake); out = b; return true; }
     if (k == "forageZeal") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageZeal); out = b; return true; }
     if (k == "lazyFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.lazyFrom); out = b; return true; }
     if (k == "lazyFull") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.lazyFull); out = b; return true; }
@@ -2836,6 +2843,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "forageHunger") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.forageHunger); out = b; return true; }
     if (k == "scoutShare") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.scoutShare); out = b; return true; }
     if (k == "leaveInner") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.leaveInner); out = b; return true; }
+    if (k == "groupHold") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.groupHold); out = b; return true; }
     if (k == "leaveForager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.leaveForager); out = b; return true; }
     if (k == "napSeconds") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.napSeconds); out = b; return true; }
     if (k == "napGap") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.napGap); out = b; return true; }
@@ -3518,6 +3526,7 @@ std::vector<std::string> SettingNames()
         "tasks.diligence",
         "tasks.lazyShare",
         "tasks.lazyWork",
+        "tasks.lazyAwake",
         "tasks.forageZeal",
         "tasks.lazyFrom",
         "tasks.lazyFull",
@@ -3561,6 +3570,7 @@ std::vector<std::string> SettingNames()
         "tasks.forageHunger",
         "tasks.scoutShare",
         "tasks.leaveInner",
+        "tasks.groupHold",
         "tasks.leaveForager",
         "tasks.napSeconds",
         "tasks.napGap",
@@ -4249,6 +4259,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "diligence = " "%g" "\n", (double)ants.tasks.diligence); r += b;
     std::snprintf(b, sizeof b, "lazyShare = " "%g" "\n", (double)ants.tasks.lazyShare); r += b;
     std::snprintf(b, sizeof b, "lazyWork = " "%g" "\n", (double)ants.tasks.lazyWork); r += b;
+    std::snprintf(b, sizeof b, "lazyAwake = " "%g" "\n", (double)ants.tasks.lazyAwake); r += b;
     std::snprintf(b, sizeof b, "forageZeal = " "%g" "\n", (double)ants.tasks.forageZeal); r += b;
     std::snprintf(b, sizeof b, "lazyFrom = " "%g" "\n", (double)ants.tasks.lazyFrom); r += b;
     std::snprintf(b, sizeof b, "lazyFull = " "%g" "\n", (double)ants.tasks.lazyFull); r += b;
@@ -4289,6 +4300,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "forageHunger = " "%g" "\n", (double)ants.tasks.forageHunger); r += b;
     std::snprintf(b, sizeof b, "scoutShare = " "%g" "\n", (double)ants.tasks.scoutShare); r += b;
     std::snprintf(b, sizeof b, "leaveInner = " "%g" "\n", (double)ants.tasks.leaveInner); r += b;
+    std::snprintf(b, sizeof b, "groupHold = " "%g" "\n", (double)ants.tasks.groupHold); r += b;
     std::snprintf(b, sizeof b, "leaveForager = " "%g" "\n", (double)ants.tasks.leaveForager); r += b;
     std::snprintf(b, sizeof b, "napSeconds = " "%g" "\n", (double)ants.tasks.napSeconds); r += b;
     std::snprintf(b, sizeof b, "napGap = " "%g" "\n", (double)ants.tasks.napGap); r += b;
