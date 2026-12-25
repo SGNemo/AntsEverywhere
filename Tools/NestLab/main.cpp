@@ -229,8 +229,9 @@ static int Zeigen(int c, char** v)
 	const int X = g.size.x, Y = g.size.y, Z = g.size.z;
 	NestWindow fenster;
 	const auto t0 = std::chrono::steady_clock::now();
-	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.6f);
+	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f);
 	std::printf("Öffnung in %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+	Dump(dir + "/oeffnung.bin", fenster.Open);
 	fenster.Apply(cut);
 	const int nest = fenster.NestColumns, tief = fenster.Lowest;
 	Erde(w, w.Soil.Cells, cut, dir + "/offen");

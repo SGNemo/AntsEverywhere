@@ -23,9 +23,12 @@ AAntCameraPawn::AAntCameraPawn()
 	HeadLamp->SetVisibility(false);
 }
 
-void AAntCameraPawn::SetNearClip(float Cm) const
+void AAntCameraPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
-	if (GEngine) GEngine->Exec(GetWorld(), *FString::Printf(TEXT("r.SetNearClipPlane %g"), Cm));
+	Super::CalcCamera(DeltaTime, OutResult);
+	// Nur für dieses Bild. Der Befehl r.SetNearClipPlane lässt nichts unter 1 cm zu und verstellt auch die normale Ansicht;
+	// sonst gelten die 0,2 cm aus DefaultEngine.ini.
+	if (CamMode != EAntCamMode::Orbit) OutResult.PerspectiveNearClipPlane = AntCam::NearClip;
 }
 
 void AAntCameraPawn::SetMode(EAntCamMode M)
@@ -40,7 +43,6 @@ void AAntCameraPawn::SetMode(EAntCamMode M)
 	CamMode = M;
 	CurFocus = 0.f;
 	Camera->SetFieldOfView(M == EAntCamMode::Orbit ? 40.f : M == EAntCamMode::Fly ? AntCam::FlyFov : AntCam::RideFov);
-	SetNearClip(M == EAntCamMode::Orbit ? 0.2f : AntCam::NearClip); // 0,2 wie in DefaultEngine.ini
 	if (M == EAntCamMode::Orbit) SetHeadLamp(0.f);
 }
 
@@ -55,12 +57,6 @@ void AAntCameraPawn::SetHeadLamp(float Amount)
 	// 0,00015 cd ergeben 5 mm vor der Kamera rund 6 lx, etwa so hell wie das Zimmer (geschätzt, am PC nachstellen)
 	HeadLamp->SetIntensity(0.00015f * Amount);
 	if (HeadLamp->IsVisible() != (Amount > 0.f)) HeadLamp->SetVisibility(Amount > 0.f);
-}
-
-void AAntCameraPawn::EndPlay(const EEndPlayReason::Type Reason)
-{
-	SetMode(EAntCamMode::Orbit); // im Editor bliebe die Nahgrenze sonst stehen
-	Super::EndPlay(Reason);
 }
 
 FAntText AAntCameraPawn::SideName(int32 S)

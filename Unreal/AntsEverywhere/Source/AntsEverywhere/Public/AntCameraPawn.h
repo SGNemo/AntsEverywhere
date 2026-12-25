@@ -57,7 +57,7 @@ public:
 	void SetHeadLamp(float Amount);
 
 	virtual void Tick(float DeltaSeconds) override;
-	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;
 	UCameraComponent* GetCamera() const { return Camera; }
 
 	static FAntText SideName(int32 S);
@@ -67,7 +67,6 @@ private:
 	UPROPERTY() TObjectPtr<UPointLightComponent> HeadLamp;
 	EAntCamMode CamMode = EAntCamMode::Orbit;
 	float RideFocus = 0.3f;
-	void SetNearClip(float Cm) const;
 	float CurYaw = 0.f, CurPitch = 12.f, CurDistance = 45.f;
 	FVector CurTarget = FVector::ZeroVector;
 	bool bFirst = true;
