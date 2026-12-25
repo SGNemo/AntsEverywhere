@@ -549,9 +549,12 @@ namespace AntSim
     /// Nest etwa nestVolumePerAnt mm³ pro Ameise groß ist. Kurz davor wird das Graben langsamer (S-Kurve).
     float AntSystem::DeepFirst() const
     {
-        // Sehr viele Tiere in einem noch flachen Nest: Dann zieht der Ausbau aller Kammern zugleich zu viele von den Futterstraßen ab
-        // (Verkehrsversuch mit 1500 Tieren), deshalb hat der Schacht ab 1000 Tieren mehr Vorrang (deepFirstCrowd). 1 = gar keine neuen Kammern, solange das Nest flach ist.
-        return math::lerp(Settings->deepFirst, math::max(Settings->deepFirstCrowd, Settings->deepFirst), math::saturate((ActiveAnts() - 1000) / 400.0f)) * (Settings->deepFirst > 0.0f ? 1.0f : 0.0f);
+        // Sehr viele Tiere in einem noch flachen Nest: Der Ausbau aller Kammern zugleich zöge zu viele von den Futterstraßen ab
+        // (Verkehrsversuch mit 1500 Tieren). Sie graben deshalb erst einen Schacht, danach Kammern wie alle anderen (Annahme).
+        if (Settings->deepFirst <= 0.0f) return 0.0f;
+        const float crowd = math::saturate((ActiveAnts() - 1000) / 400.0f);
+        const float flat = math::saturate((Settings->deepFirstUntil + 10.0f - Stats[AntStat::MaxDepth] * grid.cell * 10.0f) / 10.0f);
+        return math::lerp(Settings->deepFirst, math::max(Settings->deepFirstCrowd, Settings->deepFirst), crowd * flat);
     }
 
     float AntSystem::RoomWork() const
