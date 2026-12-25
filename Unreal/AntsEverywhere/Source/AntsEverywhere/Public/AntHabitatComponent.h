@@ -136,6 +136,9 @@ private:
 	bool bRoomSearched = false;
 	bool bNature = false;    // gewünschte Umgebung
 	FLinearColor RoomSkyColor = FLinearColor::White; // Farbe des Himmelslichts im Zimmer
+	FRotator RoomSunRot = FRotator::ZeroRotator;
+	FLinearColor RoomTone = FLinearColor(0.f, 0.f, 0.f);
+	bool bSunRot = false;    // RoomSunRot ist gemerkt
 	bool bNatureLit = false; // sie ist wirklich da (sonst bliebe das Zimmer mit falschem Licht stehen)
 	float RoomBase = 0.1f, RoomLast = -1.f;
 	float HeatSideSign = -1.f;  // -1 = Wärmeseite links (Sim -x), +1 rechts
