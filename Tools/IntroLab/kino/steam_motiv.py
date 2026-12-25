@@ -420,7 +420,7 @@ if os.environ.get("AE_LAGE"):
     sys.exit()
 
 sc.render.engine = "CYCLES"; c = sc.cycles
-c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = PROBEN, True, 7, 40
+c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = PROBEN, not os.environ.get("AE_ROHBILD"), 7, 40
 c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces = 3, 3, 8
 c.use_adaptive_sampling, c.adaptive_threshold, c.sample_clamp_indirect = True, .008, 6
 c.caustics_reflective = c.caustics_refractive = False

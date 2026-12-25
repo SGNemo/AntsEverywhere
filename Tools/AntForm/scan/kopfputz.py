@@ -67,16 +67,24 @@ def groesstes(v, n, f):
     k = l == np.bincount(l).argmax(); neu = np.cumsum(k) - 1; f = f[k[f[:, 0]]]; return v[k], n[k], neu[f]
 
 
-def auge(D, mitte, achsen, a=.00100, hoehe=.00026, h=.00019):
-    """rechtes Auge: Ausschnitt des Feldes fein abgetastet, sechseckige Kuppeln entlang der Fläche, außerhalb der Ellipse sinkt er in den Kopf"""
-    N_, U, V, ru, rv = achsen; lo = mitte - .0165; m = int(.033 / h); G = np.stack(np.meshgrid(*[lo[i] + h * np.arange(m) for i in range(3)], indexing="ij"), -1)
-    s = nd.gaussian_filter(D, .0020 / H); d = nd.map_coordinates(s, ((G - LO) / H).reshape(-1, 3).T, order=3).reshape(G.shape[:3])
-    q = G - mitte; pu, pv, pn = q @ U, q @ V, q @ N_
-    el = np.sqrt((pu / ru) ** 2 + (pv / rv) ** 2); kuppel = .0009 * np.sqrt(np.clip(1 - el ** 2, 0, 1)) ** 1.3
-    k = 0.; bu, bv = pu * (1 + (k * pu) ** 2 * .4), pv * (1 + (k * pv) ** 2 * .4); u, w = bu / a, bv / (a * 3 ** .5)
-    d1 = (u - np.round(u)) ** 2 + 3 * (w - np.round(w)) ** 2; d2 = (u - np.floor(u) - .5) ** 2 + 3 * (w - np.floor(w) - .5) ** 2
-    d = d - kuppel - hoehe * (1 - np.minimum(d1, d2) / .333) * step(1.0, .92, el) + .0030 * step(.97, 1.12, el) + .02 * step(-.004, -.010, pn)
-    return groesstes(*netz(d.astype(np.float32), lo, h))
+def auge(D, mitte, achsen, a=.00090, hoehe=.00004, h=.000095):
+    """rechtes Auge: die echte Wölbung als Höhenbild entlang der Augenachse, darauf ein Sechseckgitter aus kleinen Linsen (je Linse sauber abgetastet, sonst entstehen Streifen).
+    Zum Rand hin werden die Linsen flach, eine feine Furche trennt sie vom Kopf, dann sinkt die Fläche unter die Haut."""
+    N_, U, V, ru, rv = achsen; nu, nv = int(2.32 * ru / h), int(2.32 * rv / h); pu, pv = np.meshgrid((np.arange(nu) - nu / 2) * h, (np.arange(nv) - nv / 2) * h, indexing="ij")
+    s = nd.gaussian_filter(D, .0020 / H); t = np.arange(-.016, .012, .0002); g = np.meshgrid(np.arange(0, nu, 6), np.arange(0, nv, 6), indexing="ij"); P = mitte + pu[tuple(g)][..., None] * U + pv[tuple(g)][..., None] * V
+    W = nd.map_coordinates(s, ((P[..., None, :] + t[:, None] * N_ - LO) / H).reshape(-1, 3).T, order=1).reshape(*P.shape[:2], -1); k = (W < 0).cumsum(-1).argmax(-1); hoch = np.where((W < 0).any(-1), t[k], -.016)      # äußerste Stelle, an der noch Kopf ist
+    hoch = nd.gaussian_filter(hoch, 1.5); Z = nd.map_coordinates(hoch, np.stack([np.arange(nu)[:, None] / 6 + 0 * pv, np.arange(nv)[None] / 6 + 0 * pu]), order=3, mode="nearest")
+    el = np.sqrt((pu / ru) ** 2 + (pv / rv) ** 2); r = np.random.default_rng(12); u, w = pu / a, pv / (a * 3 ** .5); best = np.full(u.shape, 9.); ton = np.ones(u.shape)
+    for o in (0, .5):                                                     # zwei versetzte Rechteckgitter ergeben das Sechseckgitter, jede Linse sitzt und wölbt sich ein wenig anders
+        cu, cw = np.round(u - o).astype(int), np.round(w - o).astype(int); st = r.normal(0, .035, (2, 90, 90)); st[1] /= 3 ** .5; kr = r.normal(1, .10, (90, 90)); q = (cu + 45, cw + 45)
+        d = (u - o - cu - st[0][q]) ** 2 + 3 * (w - o - cw - st[1][q]) ** 2; m = d < best; best = np.where(m, d, best); ton = np.where(m, kr[q], ton)
+    Z = Z + .0025 * np.clip(1 - el ** 2, 0, 1) + hoehe * ton * np.clip(1 - best / .32, 0, 1) * step(1.05, .97, el) - .00030 * np.exp(-((el - .985) / .035) ** 2) - .0045 * step(.985, 1.14, el)
+    v = mitte + pu[..., None] * U + pv[..., None] * V + Z[..., None] * N_; gu, gv = np.gradient(Z, h); n = N_ - gu[..., None] * U - gv[..., None] * V; n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    i = np.arange(nu * nv).reshape(nu, nv); b = (el < 1.15); f = np.concatenate([np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:]], -1)[b[:-1, :-1]], np.stack([i[:-1, :-1], i[1:, 1:], i[:-1, 1:]], -1)[b[:-1, :-1]]])
+    if np.dot(np.cross(U, V), N_) < 0:
+        f = f[:, ::-1]
+    linse = step(.285, .13, best) * step(1.0, .93, el) * np.clip(ton, .8, 1.1) / 1.1                 # 1 = Mitte der Linse, 0 = Fuge
+    k, f = np.unique(f, return_inverse=True); return v.reshape(-1, 3)[k], n.reshape(-1, 3)[k], f.reshape(-1, 3), linse.reshape(-1)[k]
 
 
 if __name__ == "__main__":
@@ -94,9 +102,9 @@ if __name__ == "__main__":
     ober = step(.010, .018, y); D = D + ober * (.0034 * np.exp(-(r / .0040) ** 2) - .0007 * np.exp(-((ax - .0138 - .10 * (.012 - z)) / .0020) ** 2) * step(-.002, .006, z) * step(.022, .014, z))      # dazu die kurze, flache Stirnleiste
     au = v[q["g"] > 128].copy(); au[:, 0] = np.abs(au[:, 0]); m = au.mean(0); u, s_, vt = np.linalg.svd(au - m, full_matrices=False); V, U, A = vt
     A = A * np.sign(A[0]); ru, rv = np.percentile(np.abs((au - m) @ U), 98) * 1.16, np.percentile(np.abs((au - m) @ V), 98) * 1.16; print("Auge", m, "halbe Achsen", ru, rv, "Richtung", A)
-    kv, kn, kf = groesstes(*netz(D, LO, H)); ev, en, ef = auge(D, m, (A, U, V, ru, rv)); sp = np.array([-1, 1, 1])
+    kv, kn, kf = groesstes(*netz(D, LO, H)); ev, en, ef, el = auge(D, m, (A, U, V, ru, rv)); sp = np.array([-1, 1, 1])
     V_ = np.concatenate([kv, ev, ev * sp]); N_ = np.concatenate([kn, en, en * sp]); F = np.concatenate([kf, ef + len(kv), ef[:, ::-1] + len(kv) + len(ev)])
-    g = np.zeros(len(V_), np.uint8); e = V_[len(kv):].copy(); e[:, 0] = np.abs(e[:, 0]); g[len(kv):] = 255 * step(1.06, .97, np.hypot((e - m) @ U / ru, (e - m) @ V / rv))
+    g = np.zeros(len(V_), np.uint8); e = V_[len(kv):].copy(); e[:, 0] = np.abs(e[:, 0]); g[len(kv):] = 255 * step(1.03, .98, np.hypot((e - m) @ U / ru, (e - m) @ V / rv))
     # Punkt der Grube auf der Haut
     p = np.array([0, .0012, 0]) + kv[(np.abs(kv[:, 0] - GRUBE[0]) < .0006) & (np.abs(kv[:, 2] - GRUBE[2] - .001) < .0006) & (kv[:, 1] > .01)].mean(0); print("Fühlergelenk", p, "Punkte", len(V_), "Dreiecke", len(F))
-    np.savez_compressed(sys.argv[2], v=V_.astype(np.float32), n=np.round(N_ * 32000).astype(np.int16), f=F.astype(np.int32), g=g, fuehler=np.array([p, p * sp]), auge=np.array([m, m * sp]))
+    np.savez_compressed(sys.argv[2], v=V_.astype(np.float32), n=np.round(N_ * 32000).astype(np.int16), f=F.astype(np.int32), g=g, linse=np.concatenate([0 * kv[:, 0], el, el]).__mul__(255).astype(np.uint8), fuehler=np.array([p, p * sp]), auge=np.array([m, m * sp]))

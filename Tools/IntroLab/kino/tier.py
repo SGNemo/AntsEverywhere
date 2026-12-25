@@ -144,7 +144,7 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
         col = m.mix(m.math("MULTIPLY", R, .22), col, (.015, .0082, .0050)); B = 0
     elif echt and not glied:                         # zum Mund hin rotbraun mit dunkleren Flecken
         col = m.mix(R, col, m.ramp(m.noise(tc, 110, 4, .6), [(.30, (.0230, .0085, .0040)), (.70, (.0700, .0240, .0095))]))
-    col = m.mix(m.math("MULTIPLY", R, 0 if echt else RAND[0]), col, RAND[1]); col = m.mix(G, col, (.0085, .0058, .0045) if echt else AUGENFARBE); col = m.mix(B, col, (.0040, .0024, .0018) if echt else (.024, .0125, .0065) if FILM else (.07, .036, .016))
+    col = m.mix(m.math("MULTIPLY", R, 0 if echt else RAND[0]), col, RAND[1]); col = m.mix(G, col, m.mix(R, (.0022, .0018, .0016), (.0120, .0088, .0070)) if echt and not glied and not leib else AUGENFARBE); col = m.mix(B, col, (.0040, .0024, .0018) if echt else (.024, .0125, .0065) if FILM else (.07, .036, .016))
     if echt and not glied:                           # Alpha 1 am Rumpf: anhaftende Erdkrümel
         staub = m.math("GREATER_THAN", at.outputs["Alpha"], .95); col = m.mix(staub, col, m.ramp(fein, [(.3, (.060, .040, .025)), (.7, (.190, .140, .090))]))
     m.l(col, m.b.inputs["Base Color"])
@@ -157,12 +157,13 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
         ms = m.n("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (1, 1, .16); ms.inputs["Rotation"].default_value = (.15, .22, 0); m.l(tc, ms.inputs[0])
         ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN * (.45 if echt else 1)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, -.42 if echt else .16)), .05)
-    ar, asp = (.38, .10) if FILM else (.30, .05) if echt else (.40, .10)          # im Film mattes, graues Auge auf blankem Kopf: sonst findet man es nicht
+    ar, asp = (.38, .10) if FILM else (.27, .48) if echt else (.40, .10)          # im Film mattes, graues Auge auf blankem Kopf: sonst findet man es nicht
     if echt and not glied:
         ra = m.math("ADD", ra, m.math("MULTIPLY", staub, .5))
     m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
-    m.l(m.mix(G, ((.24, .24, .24) if echt else (.30, .30, .30)), (asp, asp, asp)), m.b.inputs["Specular IOR Level"])
-    m.l(m.math("MULTIPLY", G, .07 if echt else AUGE[0]), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = .06 if echt else AUGE[1]; m.b.inputs["Coat IOR"].default_value = AUGE[2]      # Auge: schwarz, nur kleine scharfe Glanzpunkte
+    asp = m.mix(R, (.10, .10, .10), (.50, .50, .50)) if echt and not glied and not leib else (asp, asp, asp)
+    m.l(m.mix(G, ((.24, .24, .24) if echt else (.30, .30, .30)), asp), m.b.inputs["Specular IOR Level"])
+    m.l(m.math("MULTIPLY", G, 0 if echt else AUGE[0]), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = .06 if echt else AUGE[1]; m.b.inputs["Coat IOR"].default_value = AUGE[2]      # Auge: schwarz, nur kleine scharfe Glanzpunkte
     m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .07 if echt and glied else .05), m.b.inputs["Subsurface Weight"])
     m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, 2.6); m.l(tc, mp.inputs[0])
@@ -177,6 +178,10 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
     bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45 if echt else .30; bu.inputs["Distance"].default_value = (.00018, .00011)[not glied] if FILM else (.0005 if echt else .0011, .000230 if echt else .000070)[not glied]
     m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
+    if echt and not glied and not leib:              # Auge aus dem Scan: nur ein Lichtpunkt oben auf jeder Linse. Im flachen Blick würde Fresnel das ganze Auge grau überziehen, darum dort tiefschwarz
+        lw = m.n("ShaderNodeLayerWeight"); lw.inputs[0].default_value = .5; di = m.n("ShaderNodeBsdfDiffuse"); di.inputs[0].default_value = (.0105, .0074, .0056, 1)
+        mi, aus = m.n("ShaderNodeMixShader"), next(x for x in m.m.node_tree.nodes if x.type == "OUTPUT_MATERIAL"); dun = m.ramp(lw.outputs["Facing"], [(.30, (0, 0, 0)), (.72, (.94, .94, .94))])
+        m.l(m.math("MULTIPLY", G, dun), mi.inputs[0]); m.l(m.b.outputs[0], mi.inputs[1]); m.l(di.outputs[0], mi.inputs[2]); m.l(mi.outputs[0], aus.inputs[0])
     return m.m
 
 

@@ -36,10 +36,12 @@ def kopf():
     s, q, v, n, f = lies("KopfA"); aug = q["g"] / 255.; c = np.zeros((len(v), 4), np.float32); c[:, 1] = aug
     x, y, z = v.T; ax = np.abs(x)
     c[:, 0] = .55 * step(.036, .050, z + .25 * ax) * (1 - aug)                # zum Mund hin rotbraun
+    c[:, 0] += q["linse"] / 255. * (aug > .02)                                 # im Auge: Raster der Linsen
     for p in q["fuehler"]:                                                    # Fühlergruben: matte Gelenkhaut statt blankem Panzer
         c[:, 2] = np.maximum(c[:, 2], .8 * step(.0052, .0026, np.linalg.norm(v - p, axis=1)))
     s.add(v, n, f, c); kruemel(s, v, n, (aug < .05) * step(-.3, .3, n[:, 1]) * (.25 + step(.45, .65, nah.feldrauschen(v * 1.3, 0, 9) * .5 + .5)), 90, 88); s.fertig()
     haut = lambda c: (c[:, 1] < .05) * (c[:, 2] < .3) * (c[:, 3] < .5) * 1.
+    frei = lambda p: step(.0145, .0200, np.min([np.linalg.norm(p - m, axis=1) for m in q["auge"]], 0))      # lange Borsten nicht quer vor den Augen
     ober = lambda n, y: step(-.55, .1, n[:, 1])
 
     def strich(p):
@@ -49,11 +51,11 @@ def kopf():
     def dicht(p, a, sch):
         return np.clip(.5 + sch * nah.feldrauschen(p * 1.7 + a, 0, 7), .04, 1) * (1 - .35 * g(p[:, 0], .007) * step(.0, .012, p[:, 2]))
     for i, (zahl, l, he, di, st, bi, sch) in enumerate(((42000, .0011, .07, .000041, .12, .12, .30), (7000, .0015, .08, .000047, .14, -.12, .45), (420, .0026, .16, .000070, .22, .30, .8), (9000, .0019, .12, .000060, .16, .22, .25), (110, .0054, .45, .000125, .30, .50, .8))):
-        s.haare(zahl, l, he, di, wo=lambda p, n, c: haut(c) * ober(n, p) * dicht(p, .013 * i, sch) * (1 if i != 3 else .15 + .85 * step(.012, -.004, p[:, 2])), wohin=strich, saat=3 + 40 * i, streu=st, biegen=bi)
+        s.haare(zahl, l, he, di, wo=lambda p, n, c: haut(c) * (frei(p) if l > .0024 else 1) * ober(n, p) * dicht(p, .013 * i, sch) * (1 if i != 3 else .15 + .85 * step(.012, -.004, p[:, 2])), wohin=strich, saat=3 + 40 * i, streu=st, biegen=bi)
     s.haare(60, .0095, .95, .00021, wo=lambda p, n, c: haut(c) * step(-.024, -.040, p[:, 2]) * step(0, .3, n[:, 1]), saat=4, biegen=.5)
     s.haare(46, .0070, .75, .00018, wo=lambda p, n, c: haut(c) * step(.3, .6, n[:, 1]) * step(.004, .028, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=.4)
-    s.haare(70, .0050, .35, .00016, wo=lambda p, n, c: haut(c) * step(.044, .052, p[:, 2]) * step(-.2, .3, n[:, 1]), saat=6, richtung=(0, 0, 1), biegen=.3)
-    s.haare(110, .0045, .8, .00018, wo=lambda p, n, c: haut(c) * step(.028, .038, np.abs(p[:, 0])), saat=7, biegen=.5)
+    s.haare(36, .0050, .35, .00014, wo=lambda p, n, c: haut(c) * step(.044, .052, p[:, 2]) * step(-.2, .3, n[:, 1]), saat=6, richtung=(0, 0, 1), biegen=.3)
+    s.haare(110, .0045, .8, .00018, wo=lambda p, n, c: haut(c) * frei(p) * step(.028, .038, np.abs(p[:, 0])), saat=7, biegen=.5)
     return s
 
 
@@ -72,7 +74,7 @@ def geissel_form(v, f):
 def kiefer():
     """Kiefer aus dem Scan mit allen Zähnen (kieferteil.py); Borsten vor allem außen und am Kaurand"""
     s, q, v, n, f = lies("KieferA"); s.add(v, n, f, (0, 0, 0, 1)); s.fertig()
-    s.haare(260, .070, .30, .0017, saat=9, richtung=(-.3, 0, 1), wo=lambda p, n, c: step(.1, .5, n[:, 1]), streu=.5)
+    s.haare(110, .070, .30, .0016, saat=9, richtung=(-.3, 0, 1), wo=lambda p, n, c: step(.1, .5, n[:, 1]), streu=.5)
     s.haare(70, .15, .60, .0040, saat=10, richtung=(-.2, 0, 1), wo=lambda p, n, c: step(.0, .4, n[:, 1]))
     return s
 
