@@ -87,8 +87,8 @@ if __name__ == "__main__":
     D = np.minimum(D, (np.sqrt((x / .0175) ** 2 + ((y + .0120) / .0050) ** 2 + ((z - .0500) / .0130) ** 2) - 1) * .0050)
     # Stirnschild: sanft gewölbt mit Mittelkiel, ringsum eine feine Naht
     cl = z - (.0190 + .55 * (np.sqrt(np.maximum(ax - .003, 0) ** 2 + .0050 ** 2) - .0050)); rand = .0215 + .12 * (.045 - z); vorn = step(.004, .012, y)
-    D = D - vorn * step(-.004, .014, cl) * step(rand + .002, rand - .006, ax) * (.0013 * np.exp(-(ax / .0130) ** 2) + .00030 * np.exp(-(ax / .0016) ** 2))
-    D = D + vorn * .00042 * np.exp(-(np.minimum(np.abs(cl), np.where(cl > 0, np.abs(ax - rand), 1)) / .00075) ** 2) * step(rand + .002, rand + .0005, ax) * step(-.002, 0., cl)
+    D = D - vorn * step(-.004, .014, cl) * step(rand + .002, rand - .006, ax) * (.0013 * np.exp(-(ax / .0130) ** 2) + .00012 * np.exp(-(ax / .0022) ** 2))
+    D = D + vorn * .00016 * np.exp(-(np.minimum(np.abs(cl), np.where(cl > 0, np.abs(ax - rand), 1)) / .00075) ** 2) * step(rand + .002, rand + .0005, ax) * step(-.002, 0., cl)
     # neue Grube: flache, saubere Mulde
     r = np.sqrt((ax - GRUBE[0]) ** 2 + ((z - GRUBE[2] - .001) / 1.35) ** 2)
     ober = step(.010, .018, y); D = D + ober * (.0034 * np.exp(-(r / .0040) ** 2) - .0007 * np.exp(-((ax - .0138 - .10 * (.012 - z)) / .0020) ** 2) * step(-.002, .006, z) * step(.022, .014, z))      # dazu die kurze, flache Stirnleiste
