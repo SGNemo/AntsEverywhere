@@ -253,8 +253,12 @@ private:
 	void ApplyMaterials();
 	void LoadDefaultMaterials();
 	void UploadChunkMeshes();
+	/// Lädt eine ganze Stufe der Öffnung über mehrere Bilder unsichtbar hoch und zeigt sie dann auf einmal. true = fertig.
+	bool UploadStep();
+	/// Angefangene Stufe verwerfen, ihre Chunks werden neu gebaut.
+	void DropStep();
 	FMeshMode CurrentMeshMode() const;
-	UProceduralMeshComponent* ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection);
+	UProceduralMeshComponent* ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection, bool bNext = false);
 	void SyncChunkVisibility();
 	void LaunchSim(float DeltaSeconds);
 	void CacheTexts();
@@ -311,6 +315,7 @@ private:
 	/// (früher: alle 168 Abschnitte einer Komponente bei jeder Änderung = Lag-Spitzen beim Graben).
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> SandChunks;
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> XRayChunks;
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> SandNext; // nächste Stufe der Öffnung, noch unsichtbar
 	/// Ameisen, Königin, Brut, Honig, getragene Krümel (Private/Ants, Thread "Ameisen in Unreal darstellen")
 	UPROPERTY(VisibleAnywhere, Category = "Ameisen") TObjectPtr<UAntCreaturesComponent> Creatures;
 	/// Feste Umgebung: Schalen, Futter, Pflanze, Heizmatte, Tag/Nacht-Licht, Anzeigen (AntHabitatComponent)
@@ -322,7 +327,6 @@ private:
 	bool bBruch = false; // Krümel und Wurzeln auf der offenen Erde stehen
 	int32 BruchStep = -1; // so weit sind sie aufgestellt, -1 = fertig
 	bool bNestFramed = false;               // die Kamera ist für diese Öffnung schon ans Nest gefahren
-	FVector NestMiddle = FVector::ZeroVector; // Mitte der Kammern (Welt)
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;

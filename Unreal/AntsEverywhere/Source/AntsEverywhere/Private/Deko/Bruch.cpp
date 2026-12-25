@@ -38,7 +38,16 @@ namespace Deko
 			float Cell(int u, int y) const
 			{
 				u = std::min(std::max(u, 0), win.U - 1); y = std::min(std::max(y, 0), win.Y - 1);
-				return win.Open[(size_t)u + (size_t)y * win.U] * (1.0f / AntSim::CutInfo::OpenUnit);
+				// wie das Mesh: die Bruchfläche ist seitlich je Tiefe versetzt (CutInfo::OpenAt)
+				float open = win.Open[(size_t)u + (size_t)y * win.U] * (1.0f / AntSim::CutInfo::OpenUnit);
+				if (open <= 0.0f) return open;
+				for (int k = 0; k < 3; k++)
+				{
+					const float next = AntSim::CutInfo::OpenAt(win.Open.data(), win.U, u, y, (int)open) * (1.0f / AntSim::CutInfo::OpenUnit);
+					if (next <= open + 0.05f) break;
+					open = next;
+				}
+				return open;
 			}
 			float Depth(float u, float y) const
 			{
@@ -213,7 +222,7 @@ namespace Deko
 					const float g = 0.3927f * k, x = a + std::cos(g) * (k & 1 ? 3.0f : 6.0f), z = b + std::sin(g) * (k & 1 ? 3.0f : 6.0f);
 					room = x > 1.0f && z > 1.0f && x < win.U - 1.0f && z < win.Y - 1.0f && !f.Soil(x, z, f.Depth(x, z));
 				}
-				if (room) { sink *= 0.10f / q.scale; q.scale = 0.10f; }
+				if (room) continue;
 			}
 			q.pos = f.At(a, b, d) - n * sink;
 			out.loose.push_back(q);
@@ -236,11 +245,11 @@ namespace Deko
 			BruchRng rng(u + 5003, y);
 			const bool corner = du != 0.0f && dy != 0.0f;     // Ecken runden sich zuerst
 			if (dy > 0.0f && !corner) continue;               // der Boden bleibt frei: dort laufen Ameisen über die Kante
-			if (rng.Next() > (corner ? 0.8f : 0.45f)) continue;
+			if (rng.Next() > (corner ? 0.55f : 0.22f)) continue;
 			const float len = std::sqrt(du * du + dy * dy), off = rng.Range(0.1f, corner ? 0.75f : 0.5f);
 			Inst q;
 			q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0);
-			q.scale = rng.Range(0.09f, corner ? 0.21f : 0.17f);
+			q.scale = rng.Range(0.09f, corner ? 0.16f : 0.13f);
 			q.up = sm::normalizesafe(float3(rng.Range(-1, 1), rng.Range(-1, 1), rng.Range(-1, 1)), float3(0, 1, 0));
 			q.yaw = rng.Range(0.0f, 6.2831853f);
 			q.tint = rng.Next();
