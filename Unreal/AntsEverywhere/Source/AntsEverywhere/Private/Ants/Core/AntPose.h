@@ -58,6 +58,7 @@ namespace AntVis
         float larvaSeconds = 60.0f;   // Dauer des Larvenstadiums (Wachstum)
         float eggSeconds = 60.0f, pupaSeconds = 60.0f;
         bool queenParts = true;       // Königin mit eigenen Formen (größere Brust, großer Hinterleib)
+        bool scanForm = false;        // Arbeiterin mit Kopf und Kiefern aus dem Mikro-CT-Scan (false = von Hand geformt wie vorher)
     };
 
     struct PoseFrame
