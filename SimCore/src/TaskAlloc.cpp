@@ -308,9 +308,12 @@ namespace AntSim
             if (a.state == AntState::Explore) a.state = AntState::Rest;
         }
 
+        const bool lazy = TaskRules::DiligenceRank(seed, i) < lazyShare;
         const float dil = TaskRules::Diligence(ts, seed, i);
         // Wachheit: Fleißige schlafen kürzer und bleiben länger wach, im Dunkeln alle umgekehrt, in ungewohnter Umgebung sind alle munterer
-        const float lively = dil * math::lerp(ts.nightWake, 1.0f, forage.light) * (1.0f + ts.unrestWake * forage.unrest);
+        // In einer großen Ruhegruppe bleiben Faule liegen, aus einer kleinen ziehen sie weiter wie alle: sonst zerfällt der Haufen
+        const bool settled = lazy && huddle.IsCreated() && huddle[crowdGrid.Index(a.cell)] > 6;
+        const float lively = (settled ? ts.lazyAwake : 1.0f) * dil * math::lerp(ts.nightWake, 1.0f, forage.light) * (1.0f + ts.unrestWake * forage.unrest);
         // Aufhören: feste Rate, oder sofort, wenn der Reiz am Ort weg ist
         if (tk.task != Task::Rest && TaskRules::Mine(tk.task))
         {
@@ -354,7 +357,9 @@ namespace AntSim
             if (tk.asleep != 0)
             {
                 // Ruhegruppe verlassen: je mehr Nachbarinnen, desto seltener (Depickère 2004)
-                float leave = (restForager ? ts.leaveForager : ts.leaveInner) / (1.0f + 0.5f * (float)math::min(n, 10));
+                // Innendienst: kleine Gruppen lösen sich leicht auf, große halten. So bleibt am Ende ein Haufen übrig
+                const float hold = restForager ? 0.5f * (float)math::min(n, 10) : ts.groupHold * (float)(math::min(n, 15) * math::min(n, 15));
+                float leave = (restForager ? ts.leaveForager : ts.leaveInner) / (1.0f + hold);
                 if (AtWall(a.cell)) leave /= math::max(1.0f, ts.sleepWall);
                 leave *= lively;
                 if (a.rng.NextFloat() < leave * checkSec) { tk.asleep = 0; tk.since = 0.0f; } // wach: eine Weile umsehen, Aufgaben prüfen
@@ -399,7 +404,8 @@ namespace AntSim
                     float chance = 1.0f - math::exp(-rate * checkSec * TaskRules::StartChance(S, th, ts.steepness));
                     // Im Zeitraffer fangen je Prüfung höchstens so viele an, wie noch fehlen (sonst graben auf einen Schlag alle)
                     if (t == Task::Dig && digBook > 1.0f) chance = math::min(chance, ts.digShareMax * digRoom);
-                    if (t == Task::Dig) chance *= TaskRules::DigAge(ts, ageD);
+                    if (t == Task::Dig) chance *= TaskRules::DigAge(ts, ageD) * TaskRules::LazyRate(ts, seed, i, lazyShare, 0.0f);
+                    else if (lazy && t != Task::FoodRelay) chance *= ts.lazyWork;
                     if (a.rng.NextFloat() >= chance) continue;
                     tk.task = (byte)t; tk.since = 0.0f; tk.zone = (ushort)math::min(z, 65535);
                     if (t == Task::Dig || t == Task::Haul || t == Task::Build) a.state = AntState::Explore;
@@ -485,7 +491,7 @@ namespace AntSim
     bool AntDecideJob::ForageStart(Ant& a, int i, float checkSec)
     {
         ForageView fv = forage; // flache Kopie (gleiche Arrays): nur die Zeitspanne ist die der Prüfung
-        fv.dt = checkSec;
+        fv.dt = checkSec * (forage.minds.IsCreated() ? TaskRules::ForageZeal(ts, seed, i, workers, forage.minds[i].hungerSeen) : 1.0f);
         return fv.Start(a, i, a.age < p.nurseAge);
     }
 

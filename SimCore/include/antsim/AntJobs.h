@@ -164,6 +164,8 @@ namespace AntSim
         NativeArray<int4> foragerRest;     // [ReadOnly] ruhende Sammlerinnen (AntSystem::ForagerRest)
         NativeArray<int> huddle;           // [ReadOnly] Schlafende je 4-mm-Zelle
         NativeArray<AntBio> bio;           // [ReadOnly]
+        float lazyShare = 0.0f;            // Anteil der fast untätigen Arbeiterinnen (TaskRules::LazyShare)
+        float workers = 0.0f;              // Arbeiterinnen der Kolonie
         float digRoom = 1.0f;              // 1 = noch keine Gräberin, 0 = im Zeitraffer graben schon genug (TaskSettings.digShareMax)
         float digBook = 1.0f;              // Zeitraffer-Verbuchung beim Graben (mehr Gräberinnen im Zeitraffer, siehe TaskSettings.digBookStart)
         int broodRest = 0;                 // Belegung der Brutkammer in % (Stats BroodRestFull): ab 100 ruht der übrige Innendienst in der nächsten freien Kammer

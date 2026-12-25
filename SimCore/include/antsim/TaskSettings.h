@@ -13,6 +13,13 @@ namespace AntSim
         float thresholdBase = 0.5f;       // Grundwert der Schwelle (Reize 0..1)
         float spread = 0.15f;             // Streuung von Schwelle und Effizienz je Ameise und Aufgabe (10–20 %)
         float diligence = 1.0f;           // Fleiß, fest je Ameise: alle Schwellen im Nest gemeinsam ÷ exp(±das), Faule schlafen auch länger und sind kürzer wach (Annahme), 0 = aus
+        // Eine Gruppe tut fast nichts, solange es gut läuft (Charbonneau und Dornhaus, Temnothorax: rund 40 % fast immer untätig, sie springen als Reserve ein). Zahlen sind Annahmen
+        float lazyShare = 0.3f;          // so viele Arbeiterinnen einer großen Kolonie gehören dazu, 0 = keine
+        float lazyWork = 0.1f;            // so oft fangen sie noch etwas an, verglichen mit den anderen; bei Hunger im Nest wie alle
+        float lazyAwake = 0.4f;           // sie bleiben so viel kürzer wach und liegen fest im Ruhehaufen, statt allein zu schlafen
+        float forageZeal = 0.7f;          // Sammelgänge: Eifer je Ameise lognormal mit dieser Streuung, 0 = alle gleich (Annahme)
+        float lazyFrom = 20.0f;           // Kolonien bis zu dieser Größe leisten sich keine
+        float lazyFull = 50.0f;           // ... ab dieser den vollen Anteil
         float nightWake = 0.75f;          // bei Dunkelheit wachen Ruhende so viel seltener auf und sind so viel kürzer wach (Richtung: Sartoris 2025, Zahl ist Annahme), 1 = kein Tagesgang
         // Unruhe nach dem Einsetzen und nach dem Anstecken eines zweiten Terrariums (Oh 2026: klingt in 2 bis 3 Tagen ab). Stärken sind Annahmen
         float unrestDays = 1.0f;          // sinkt in so vielen Kolonietagen auf 37 %, 0 = aus
@@ -57,6 +64,7 @@ namespace AntSim
         float scoutShare = 0.02f;         // Kundschafterinnen (ohne Futterort)
         // Ruhe in Gruppen (Depickère 2004, Cassill 2009)
         float leaveInner = 0.01f;          // Ruhegruppe verlassen je s, Innendienst: geteilt durch (1 + Nachbarinnen)
+        float groupHold = 0.02f;          // ... im Innendienst geteilt durch (1 + das × Nachbarinnen²), höchstens 15 zählen (Form ist Annahme)
         float leaveForager = 0.03f;       // ... Sammlerinnen
         float napSeconds = 90.0f;         // so lange dauert ein Nickerchen, wenn sie nicht vorher aufsteht. Gemessen kommen damit 75 s heraus (Feuerameise: gut 1 min, rund 250 am Tag, zusammen 4,8 h)
         float napGap = 75.0f;             // ... dazwischen sitzt sie so lange still in der Gruppe, ohne zu schlafen

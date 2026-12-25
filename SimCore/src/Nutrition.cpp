@@ -1,6 +1,7 @@
 // Gegenstück zu Assets/AntSim/Runtime/Nutrition.cs (Namen 1:1, bitgleich). Beschreibung siehe Nutrition.h.
 #include "antsim/Nutrition.h"
 #include "antsim/AntMotion.h"
+#include "antsim/TaskAlloc.h"
 #include "antsim/AntSystem.h"
 #include "antsim/SoilSystem.h"
 #include "antsim/AntJobs.h"
@@ -17,7 +18,7 @@ namespace AntSim
         r.minShareTime = math::max(0.0f, s->minShareTime); r.hungerTime = math::max(1.0f, s->hungerTime); r.queenHungerTime = math::max(1.0f, s->queenHungerTime);
         r.digestRate = math::max(0.0f, s->digestRate); r.ownNeed = math::max(0.01f, s->ownNeed);
         r.begThreshold = math::saturate(s->begThreshold); r.solicitRate = math::max(0.0f, s->solicitRate);
-        r.giveFed = math::saturate(s->giveFed); r.giveStarved = math::saturate(s->giveStarved);
+        r.giveSpread = math::max(0.0f, s->giveSpread); r.giveKeep = math::saturate(s->giveKeep); r.giveEase = math::max(0.01f, s->giveEase); r.giveFed = math::saturate(s->giveFed); r.giveStarved = math::saturate(s->giveStarved);
         r.larvaHungerTime = math::max(1.0f, s->larvaHungerTime); r.larvaMeal = math::max(0.001f, s->larvaMeal); r.larvaNeed = math::max(0.001f, s->larvaNeed);
         r.larvaFeedTime = math::max(0.5f, s->larvaFeedTime); r.larvaFeedRate = math::max(0.0f, s->larvaFeedRate); r.starveSlow = math::saturate(s->starveSlow);
         r.sourceVolume = math::max(0.0f, s->sourceVolume); r.refillTime = math::max(1.0f, s->refillTime); r.sourceRadius = math::max(0.5f, s->sourceRadius);
@@ -142,7 +143,7 @@ namespace AntSim
                     d.open = (byte)(Free(j, g, o) ? 1 : 0);
                     d.ok = (byte)(d.open != 0 && o.state != AntState::Queen ? 1 : 0);
                     float capJ = Capacity(o);
-                    d.cropOk = (byte)(g.crop < 0.15f * capJ ? 0 : 1);
+                    d.cropOk = (byte)(g.crop < Keeps(j) * capJ || !Willing(j, o) ? 0 : 1);
                     d.fill = g.crop / capJ;
                     d.prey = (byte)(BioOn() && protein[j] > (o.state != AntState::Rest ? 1.0f : 2.0f) * p.larvaBite ? 1 : 0);
                     dn[k] = d;
@@ -443,8 +444,24 @@ namespace AntSim
         if (!Free(j, g, o) || o.state == AntState::Queen) return false;
         float capJ = Capacity(o);
         bool preyJ = BioOn() && a.state == AntState::Rest && protein[i] < p.larvaBite && protein[j] > (o.state != AntState::Rest ? 1.0f : 2.0f) * p.larvaBite; // ruhende Halterin teilt ab zwei Bissen
-        if (!preyJ && (g.crop < 0.15f * capJ || g.crop / capJ < fillI + 0.2f)) return false;
+        if (!preyJ && (g.crop < Keeps(j) * capJ || g.crop / capJ < fillI + 0.2f || !Willing(j, o))) return false;
         return Reach(a.cell, o.cell); // der Weg durch die Luft zuletzt (teuerste Prüfung)
+    }
+
+    /// Wenige geben viel, die meisten selten: eine feste Bereitschaft je Ameise, lognormal verteilt. Der Rang ist derselbe wie beim
+    /// Fleiß (TaskRules::Diligence). Der Zufall hängt nur an Tier und Runde.
+    bool NutritionJob::Willing(int j, const Ant& o) const
+    {
+        if (p.giveSpread <= 0.0f) return true;
+        const float z = TaskRules::DiligenceScore(seed, j);
+        float roll = (float)(math::hash(uint3((uint)j, (uint)tick, seed ^ 0x61F7u)) >> 8) / 16777216.0f;
+        return roll < p.giveEase * math::exp(p.giveSpread * z);
+    }
+
+    /// So viel (Anteil am üblichen Kropf) behält sie für sich: die Fleißigsten geben fast alles her, die anderen nur, was darüber liegt.
+    float NutritionJob::Keeps(int j) const
+    {
+        return math::lerp(math::max(0.15f, p.giveKeep), 0.15f, math::saturate((TaskRules::DiligenceRank(seed, j) - 0.5f) / 0.3f));
     }
 
     int NutritionJob::NearKeys(int3 cell, int* out)
@@ -609,7 +626,7 @@ namespace AntSim
     {
         Ant a = ants[i];
         AntFood f = food[i];
-        if (f.rng.NextFloat() >= p.solicitRate * interval) { food[i] = f; return false; }
+        if (f.rng.NextFloat() >= p.solicitRate * interval || ((!Willing(i, a) || f.crop < Keeps(i) * Capacity(a)) && !(BioOn() && protein[i] > 0.5f * p.larvaBite))) { food[i] = f; return false; }
         float fillI = f.crop / Capacity(a);
         int best = -1;
         float bestFill = fillI - 0.3f;
@@ -787,7 +804,7 @@ namespace AntSim
         if (fp.enabled == 0) { for (const auto& task : beside) task(); return; }
         tick++;
         NutritionJob job;
-        job.beside = &beside;
+        job.beside = &beside; job.seed = colony->NestSeed();
         job.p = fp; job.dt = dt; job.tick = tick; job.pairEvery = 5; job.mask = mask; job.grid = soil->Grid; job.crowdGrid = colony->CrowdGrid;
         job.ants = colony->Ants; job.brood = colony->BroodItems; job.gait = gait; job.heightMap = soil->HeightMap; job.initialHeight = soil->InitialHeight;
         job.food = Food; job.larvaFood = LarvaFood; job.sources = Sources; job.sourceTimer = sourceTimer; job.stats = Stats;

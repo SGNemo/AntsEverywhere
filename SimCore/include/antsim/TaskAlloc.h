@@ -157,6 +157,36 @@ namespace AntSim
             return d > 0.01f ? math::exp(d * Noise(seed, i, 0, 0xF1E1u)) * 2.0f * d / (math::exp(d) - math::exp(-d)) : 1.0f;
         }
 
+        /// Rang 0..1 im Fleiß (0 = faulste), derselbe Zufallswert wie in Diligence.
+        inline float DiligenceRank(uint seed, int i) { return 0.5f + 0.5f * Noise(seed, i, 0, 0xF1E1u); }
+
+        /// Anteil der fast untätigen Tiere in einer Kolonie mit so vielen Arbeiterinnen.
+        inline float LazyShare(const TaskSettings& s, float workers)
+        {
+            return math::clamp(s.lazyShare, 0.0f, 0.8f) * math::saturate((workers - s.lazyFrom) / math::max(1.0f, s.lazyFull - s.lazyFrom));
+        }
+
+        /// Der Rang als Wert einer Normalverteilung (Näherung): für lognormal verteilten Eifer.
+        inline float DiligenceScore(uint seed, int i)
+        {
+            const float u = math::clamp(DiligenceRank(seed, i), 0.002f, 0.998f);
+            return (math::pow(u, 0.135f) - math::pow(1.0f - u, 0.135f)) / 0.1975f;
+        }
+
+        /// So oft bricht sie zum Sammeln auf (Mittel der Kolonie 1): wenige machen die meisten Gänge, kleine Nester teilen gleich. In großer Not gehen alle.
+        inline float ForageZeal(const TaskSettings& s, uint seed, int i, float workers, float hunger)
+        {
+            const float sp = s.forageZeal * math::saturate((workers - s.lazyFrom) / math::max(1.0f, s.lazyFull - s.lazyFrom)) * (1.0f - math::saturate(5.0f * hunger - 4.0f));
+            return sp > 0.0f ? math::exp(sp * DiligenceScore(seed, i) - 0.5f * sp * sp) : 1.0f;
+        }
+
+        /// So oft fängt sie beim Graben etwas an (Mittel der Kolonie 1). need 0..1: bei Not arbeiten alle gleich.
+        inline float LazyRate(const TaskSettings& s, uint seed, int i, float share, float need)
+        {
+            const float low = math::lerp(s.lazyWork, 1.0f, math::saturate(need));
+            return (DiligenceRank(seed, i) < share ? low : 1.0f) / (1.0f - share * (1.0f - low));
+        }
+
         inline float Threshold(const TaskSettings& s, uint seed, int i, int t, float ageDays, float size)
         {
             float th = s.thresholdBase * (1.0f + s.spread * Noise(seed, i, t, 0x7A5Bu)) * AgeFactor(s, t, ageDays);

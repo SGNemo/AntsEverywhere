@@ -89,7 +89,7 @@ namespace AntSim
     {
         byte enabled = 0;
         float cropCapacity = 0, drinkRate = 0, shareRate = 0, minShareTime = 0, hungerTime = 0, queenHungerTime = 0, digestRate = 0, ownNeed = 0;
-        float begThreshold = 0, solicitRate = 0, giveFed = 0, giveStarved = 0, larvaHungerTime = 0, larvaMeal = 0, larvaNeed = 0, larvaFeedTime = 0, larvaFeedRate = 0, starveSlow = 0;
+        float begThreshold = 0, solicitRate = 0, giveSpread = 0, giveEase = 1, giveKeep = 0, giveFed = 0, giveStarved = 0, larvaHungerTime = 0, larvaMeal = 0, larvaNeed = 0, larvaFeedTime = 0, larvaFeedRate = 0, starveSlow = 0;
         float sourceVolume = 0, refillTime = 0, sourceRadius = 0, groomRate = 0, groomTime = 0, groomSpread = 0, groomMax = 0, contactCells = 0;
         float2 sourcePos;
         // Energiebilanz (Studien-Dokument), siehe FoodSettings
@@ -138,6 +138,9 @@ namespace AntSim
         NativeArray<int> tender;       // je Brutplatz: Amme, die gerade füttert (-1 = keine)
         NativeArray<byte> cells;       // Bodenzellen: Kontakt nur durch Luft, nicht durch Erdwände
         int stamp = 0;
+        uint seed = 0;                 // Nest-Nummer: feste Eigenarten je Ameise
+        float Keeps(int j) const;
+        bool Willing(int j, const Ant& o) const; // gibt sie in dieser Runde Futter ab?
 
         // ---- Energiebilanz (p.bioOn, NutritionBio.cpp)
         NativeArray<AntBio> bio;         // Fett (J), Wasser 0..1, Wunschvolumen; leer = alter Hunger
