@@ -36,7 +36,7 @@ def kopf():
 
     def dicht(p, a, sch):
         return np.clip(.5 + sch * nah.feldrauschen(p * 1.7 + a, 0, 7), .04, 1) * (1 - .35 * g(p[:, 0], .007) * step(.0, .012, p[:, 2]))
-    for i, (zahl, l, he, di, st, bi, sch) in enumerate(((36000, .0012, .08, .000046, .14, .18, .30), (6000, .0018, .10, .000056, .16, -.16, .45), (900, .0030, .18, .000085, .26, .40, .8), (110, .0054, .45, .000125, .30, .50, .8))):
+    for i, (zahl, l, he, di, st, bi, sch) in enumerate(((36000, .0012, .08, .000046, .14, .18, .30), (6000, .0018, .10, .000056, .16, -.16, .45), (900, .0030, .18, .000085, .26, .40, .8), (9000, .0021, .13, .000068, .16, .22, .25), (110, .0054, .45, .000125, .30, .50, .8))):
         s.haare(zahl, l, he, di, wo=lambda p, n, c: haut(c) * ober(n, p) * dicht(p, .013 * i, sch), wohin=strich, saat=3 + 40 * i, streu=st, biegen=bi)
     s.haare(60, .0095, .95, .00021, wo=lambda p, n, c: haut(c) * step(-.024, -.040, p[:, 2]) * step(0, .3, n[:, 1]), saat=4, biegen=.5)
     s.haare(46, .0070, .75, .00018, wo=lambda p, n, c: haut(c) * step(.3, .6, n[:, 1]) * step(.004, .028, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=.4)
@@ -55,6 +55,21 @@ def geissel_form(v, f):
     m = np.stack([np.interp(z, k, m[:, i]) for i in (0, 1)], 1); e = np.exp(-((z[:, None] - KERBEN) / .11) ** 2).max(1)
     v = v.copy(); v[:, :2] = m * .5 + (v[:, :2] - m) * (1.03 - .13 * e)[:, None]
     return v, normalen(v, f)
+
+
+def kiefer():
+    """Kiefer aus dem Scan mit allen Zähnen (kieferteil.py); Borsten vor allem außen und am Kaurand"""
+    s, q, v, n, f = lies("KieferA"); s.add(v, n, f, (0, 0, 0, 1)); s.fertig()
+    s.haare(900, .040, .16, .0011, saat=9, richtung=(-.3, 0, 1), wo=lambda p, n, c: step(.1, .5, n[:, 1]), streu=.3)
+    s.haare(60, .13, .55, .0036, saat=10, richtung=(-.2, 0, 1), wo=lambda p, n, c: step(.0, .4, n[:, 1]))
+    return s
+
+
+def leib(alt):
+    """Hinterleib: im Scan durch den Alkohol eingefallen, darum weiter die Form aus ameise.py, aber mit dem dichten anliegenden Flaum der Art"""
+    def bau():
+        s = alt(); s.haare(17000, .0042, .10, .000085, saat=71, richtung=(0, 0, -1), streu=.22, biegen=.2); s.haare(150, .0120, .70, .00022, saat=72, richtung=(0, 0, -1), biegen=.4); return s
+    return bau
 
 
 def rund(v, f, ecken=.45):
@@ -111,14 +126,14 @@ def glied(name, ton, haare):
 def brust():
     """Brust mit den sechs Hüften, die Beine setzen an deren Spitzen an"""
     s, q, v, n, f = lies("BrustA"); s.add(v, n, f, (0, 0, 0, 0)); s.fertig()
-    s.haare(4200, .0026, .18, .000075, wo=lambda p, n, c: step(-.5, .2, n[:, 1]), saat=61, streu=.4)
+    s.haare(9000, .0026, .14, .000070, wo=lambda p, n, c: step(-.5, .2, n[:, 1]), saat=61, streu=.4)
     s.haare(70, .0125, 1.0, .00026, wo=lambda p, n, c: step(.5, .8, n[:, 1]), saat=62, biegen=.4)
     s.haare(260, .0045, .30, .00012, wo=lambda p, n, c: step(-.5, .1, n[:, 1]), saat=63, streu=.4)
     return s
 
 
 TEILE = dict(
-    KopfA=kopf, BrustA=brust,
+    KopfA=kopf, BrustA=brust, KieferA=kiefer,
     Schenkel=glied("Schenkel", lambda t: prof(t, [(0, .8), (.06, .70), (.18, .30), (.70, .28), (.86, .55), (.94, .9), (1, 1)]), ((2600, .34, .34, .0125, .40), (60, .62, .8, .024, .3))),
     Schiene=glied("Schiene", lambda t: prof(t, [(0, 1), (.07, .9), (.20, .50), (.62, .36), (.84, .52), (.95, .9), (1, 1)]), ((2800, .34, .38, .0125, .40), (70, .62, .7, .024, .3))),
     Fuss=glied("Fuss", lambda t: prof(t, [(0, 1), (.1, .85), (1, .9)]), ((1500, .50, .50, .0170, .25),)),
@@ -129,6 +144,6 @@ if AN:
     FUEHLER = np.load(os.path.join(ORDNER, "KopfA.npz"))["fuehler"]
     HUEFTEN = (((.0345, -.0281, -.0098), (.0364, -.0077, -.0368), (.0335, .0100, -.0569)), ((-.0442, .0013, .0055), (-.0188, -.0284, -.0179), (-.0252, .0033, -.0690)))      # rechts, links; vorn, Mitte, hinten
     LANG = {k: float(np.load(os.path.join(ORDNER, k + ".npz"))["lang"]) for k in ("Schaft", "Geissel")}
-    A.TEILE.update(TEILE)
+    A.TEILE.update(TEILE); A.TEILE["LeibA"] = leib(A.TEILE["LeibA"])
     import tier
     tier.SCAN_TEILE = tuple(TEILE)

@@ -380,7 +380,7 @@ print("Körner", n, "Höhe", hoch(0, 0), hoch(.3, -.7), flush=True)
 gruen()
 DE = Decke(); Z = tier.Zoo(sc.collection)
 # Hinterleib im Unscharfen: der sonnige Boden spiegelt sich breit darin und macht ihn beige; hier schwächer spiegeln
-_leib = Z.pan.copy(); _leib.name = "chitin_leib"; Z.teil("LeibA")[0].materials[0] = _leib
+_leib = (Z.leib if tier.SCAN_TEILE else Z.pan).copy(); _leib.name = "chitin_leib"; Z.teil("LeibA")[0].materials[0] = _leib
 for _n in _leib.node_tree.nodes:
     if _n.type == "BSDF_PRINCIPLED":
         for _l in list(_n.inputs["Specular IOR Level"].links):
