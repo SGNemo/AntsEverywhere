@@ -120,8 +120,8 @@ def stein_mat(key, fest=False):
         m.link(tint, ramp.inputs[0])
     cs = {"steine": ((0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155)),
           "felsen": ((0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40)),
-          "bachfels": ((0.088, 0.080, 0.067), (0.150, 0.135, 0.111), (0.225, 0.203, 0.166)),
-          "krume": ((0.036, 0.022, 0.014), (0.060, 0.038, 0.024), (0.092, 0.059, 0.037))}[key]
+          "bachfels": ((0.088, 0.080, 0.067), (0.125, 0.114, 0.095), (0.175, 0.160, 0.133)),
+          "krume": ((0.035, 0.023, 0.0125), (0.058, 0.039, 0.021), (0.090, 0.061, 0.033))}[key]
     ramp.color_ramp.elements.new(0.5)
     for e, c in zip(ramp.color_ramp.elements, cs):
         e.color = (*c, 1)
@@ -266,7 +266,7 @@ def biotop_mat(key):
         col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[0], (0.25, 0.25, 0.25), (1.0, 1.0, 1.0)))
         if key in ("halm", "gras"):                      # wie ADERN_HLSL
             q = m.math("SUBTRACT", m.math("MULTIPLY", m.n("ShaderNodeVertexColor").outputs[1], 2.0), 1.0)
-            k = m.math("ADD", m.math("MULTIPLY", m.math("COSINE", m.math("MULTIPLY", q, 34.0), 0.0), 0.15), 0.95)
+            k = m.math("ADD", m.math("MULTIPLY", m.math("COSINE", m.math("MULTIPLY", q, 52.0), 0.0), 0.15), 0.95)
             rippe = m.math("LESS_THAN", m.math("ABSOLUTE", q, 0.0), 0.07)
             col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", rippe, m.mix("MIX", k, (0, 0, 0), (1, 1, 1)), (1.35, 1.25, 1.2)))
     m.link(col, m.b.inputs["Base Color"])
@@ -433,7 +433,7 @@ def korn_mat():
     uv = m.n("ShaderNodeSeparateXYZ")
     m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
     farbe, rau = m.n("ShaderNodeValToRGB"), m.n("ShaderNodeValToRGB")
-    cs = ((0.155, 0.129, 0.096), (0.118, 0.077, 0.047), (0.095, 0.083, 0.072), (0.067, 0.043, 0.027), (0.142, 0.093, 0.052), (0.100, 0.047, 0.022))
+    cs = ((0.155, 0.129, 0.094), (0.111, 0.077, 0.041), (0.089, 0.079, 0.063), (0.063, 0.043, 0.023), (0.142, 0.093, 0.052), (0.115, 0.056, 0.020))
     for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.46, 0.70, 0.58, 0.92, 0.80, 0.55)])):
         m.link(uv.outputs[0], ramp.inputs[0])
         ramp.color_ramp.interpolation = "CONSTANT"

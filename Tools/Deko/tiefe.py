@@ -130,7 +130,7 @@ def _rand_glatt(P, UV, F, runden=8):
     return Q[:, :3], Q[:, 3:]
 
 
-def _halme(P, UV, F, tief=0.34, quer=6, breit=0.05):
+def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
     """Halme der Scans sind Streifen aus wenigen Stücken und knicken eckig ab. Jeder Halm wird neu aufgebaut: glatte Mittellinie,
     glatt zulaufende Breite, Mittelrippe und hochgezogene Ränder (Rinne) in gleichmäßigen Stücken. Lage längs des Halms = lange
     Achse seines Streifens im Foto, das Foto bleibt an seinem Platz. Gibt auch die Lage quer zum Halm (-1 bis 1) je Punkt."""

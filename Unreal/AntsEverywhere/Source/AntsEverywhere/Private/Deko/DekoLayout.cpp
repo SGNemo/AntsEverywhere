@@ -374,7 +374,7 @@ namespace Deko
 					const float2 at = gr.At(fx, fz);
 					const float x = at.x, z = at.y;
 					const float clump = 0.5f + 0.5f * AntSim::noise::cnoise(float2(x * 0.045f + 83.0f, z * 0.045f + 47.0f));
-					if (r1 > 0.55f + 0.7f * clump || MossAt(fx, fz) > 0.45f || GravelAt(fx, fz) > 0.55f || NestDist(x, z) < 8.0f) continue;
+					if (r1 > 0.85f + 0.7f * clump || MossAt(fx, fz) > 0.45f || GravelAt(fx, fz) > 0.55f || NestDist(x, z) < 8.0f) continue;
 					const float s = 0.85f + 0.3f * r2;
 					if (!gr.Free(x, z, 3.0f * s) || gr.Edge(x, z) < 4.0f * s) continue;
 					// Wo der Boden sich auf 3 mm zu stark wölbt, stünde der Fleck über
@@ -654,6 +654,30 @@ namespace Deko
 				}
 			}
 
+			// ---- Rand der Futterstellen: Steinchen und hinten etwas Moos nehmen dem Stein den glatten Umriss
+			{
+				Rng rr{ 33391u };
+				for (int kind : { AntSim::HabitatItem::SugarWater, AntSim::HabitatItem::SugarWater2, AntSim::HabitatItem::Protein })
+				{
+					const AntSim::HabitatItem& it = hb.Item(kind);
+					if (it.kind != kind) continue;
+					for (int i = 0; i < 34; i++)
+					{
+						const float a = TwoPi * rr.Next(), r1 = rr.Next(), r2 = rr.Next(), r3 = rr.Next(), r4 = rr.Next(), r5 = rr.Next();
+						const bool moss = i % 4 == 3;
+						if (moss && std::sin(a) < 0.1f) continue; // vorn bleibt der Blick auf die Ameisen frei
+						const float s = moss ? 0.14f + 0.14f * r2 : 0.05f + 0.16f * r2 * r2;
+						float l = it.half.x + 3.0f;
+						while (l > 1.0f && gr.Free(it.pos.x + l * std::cos(a), it.pos.z + l * std::sin(a), 0.0f)) l -= 0.25f;
+						l += 0.3f + (moss ? 1.5f : 2.6f) * r1;
+						const float x = it.pos.x + l * std::cos(a), z = it.pos.z + l * std::sin(a);
+						if (!gr.Free(x, z, 0.0f) || gr.Edge(x, z) < 7.0f * s || Shore(x, z) < 1.0f) continue;
+						if (moss) Put(MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, 0.25f + 0.5f * r5, 0.45f * s, 0.0f, 0.0f, 0.02f);
+						else Put(SplittA + (int)(r3 * 4.999f), x, z, r4 * TwoPi, s, r5, 0.25f * s, 0.5f * r5, r1 * 77.0f, 0.06f * s);
+					}
+				}
+			}
+
 			// ---- Am Fuß der Felsen: abgewitterter Splitt und Moos, das in den Ritzen Halt findet
 			Rng rng{ 81239u };
 			for (const AntSim::DecoItem& d : hb.Deco)
@@ -714,7 +738,7 @@ namespace Deko
 					if (r1 > want * m::saturate((nest - 20.0f) / 14.0f)) continue;
 					int mesh; float s, room, sink, height = 0.03f;
 					if (kind < 0.30f + 0.50f * tree) { mesh = r2 < 0.5f ? NadelA : NadelB; s = 0.55f + 0.60f * r3; room = 6.6f * s; sink = (0.010f * r5 - 0.004f) * s; }
-					else if (kind < 0.74f + 0.10f * tree) { mesh = LaubA + (int)(r2 * 3.999f); s = 0.12f + 0.55f * r3 * r3; room = 5.0f * s; sink = 0.05f * s * r5; height = 0.05f; } // teils eingesunken
+					else if (kind < 0.74f + 0.10f * tree) { mesh = LaubA + (int)(r2 * 3.999f); s = 0.12f + 0.55f * r3 * r3; room = 5.0f * s; sink = 0.05f * s * r5 - 0.03f; height = 0.05f; } // liegt auf den Krümeln, manche halb eingesunken
 					else if (kind < 0.94f) { mesh = r2 < 0.5f ? RindenkruemelA : RindenkruemelB; s = 0.08f + 0.34f * r3 * r3; room = 5.0f * s; sink = 0.02f * s; }
 					else { mesh = ZweigC; s = 0.18f + 0.35f * r3; room = 9.5f * s; sink = m::max(0.0f, 0.195f * s - 0.035f); }
 					if (!gr.Free(x, z, m::min(room, 3.5f)) || gr.Edge(x, z) < room + 0.3f) continue;

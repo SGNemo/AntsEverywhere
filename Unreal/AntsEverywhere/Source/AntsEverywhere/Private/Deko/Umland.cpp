@@ -253,7 +253,7 @@ namespace Deko
 				const float2 p = f.Punkt(s, u, d);
 				const float fleck = AntSim::noise::cnoise(p * 0.21f + 60.0f) + 0.5f * AntSim::noise::cnoise(p * 0.55f);
 				if (fleck < -0.42f + 0.012f * (20.0f - d)) continue;          // dazwischen offener Boden mit Laub
-				int mesh; float gross = fern * (0.75f + 0.45f * b), raum;
+				int mesh; float gross = fern * (0.45f + 0.85f * z.Next()), raum;
 				if (a < 0.44f) { mesh = GrasA + (int)(b * 7.999f); raum = 0.5f; }
 				else if (a < 0.54f) { mesh = HalmA + (int)(b * 4.999f); raum = 0.8f; }
 				else if (a < 0.70f) { mesh = WedelA + (int)(b * 2.999f); raum = 1.7f; gross *= 0.8f; }

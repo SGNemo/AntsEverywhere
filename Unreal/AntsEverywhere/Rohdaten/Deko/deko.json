@@ -193,14 +193,14 @@
  "SM_Fels_H": {
   "dreiecke": 66122,
   "max": [
-   2.0,
-   1.47,
-   1.468
+   1.223,
+   1.75,
+   1.242
   ],
   "min": [
-   -2.0,
-   -1.47,
-   -0.691
+   -1.223,
+   -1.75,
+   -0.64
   ],
   "quelle": "biotop",
   "textur": "fels3"
@@ -266,7 +266,7 @@
   "textur": "fels4"
  },
  "SM_Gras_A": {
-  "dreiecke": 4419,
+  "dreiecke": 5695,
   "max": [
    0.894,
    0.841,
@@ -281,7 +281,7 @@
   "textur": "gras"
  },
  "SM_Gras_B": {
-  "dreiecke": 3818,
+  "dreiecke": 5022,
   "max": [
    1.176,
    1.365,
@@ -296,7 +296,7 @@
   "textur": "gras"
  },
  "SM_Gras_C": {
-  "dreiecke": 16776,
+  "dreiecke": 22368,
   "max": [
    0.273,
    1.688,
@@ -311,7 +311,7 @@
   "textur": "gras"
  },
  "SM_Gras_D": {
-  "dreiecke": 7584,
+  "dreiecke": 10112,
   "max": [
    0.83,
    1.005,
@@ -326,7 +326,7 @@
   "textur": "gras"
  },
  "SM_Gras_E": {
-  "dreiecke": 8600,
+  "dreiecke": 11192,
   "max": [
    1.642,
    1.013,
@@ -341,7 +341,7 @@
   "textur": "gras"
  },
  "SM_Gras_F": {
-  "dreiecke": 528,
+  "dreiecke": 704,
   "max": [
    0.599,
    0.523,
@@ -356,24 +356,24 @@
   "textur": "gras"
  },
  "SM_Gras_G": {
-  "dreiecke": 144,
+  "dreiecke": 192,
   "max": [
-   0.354,
+   0.35,
    0.222,
    1.019
   ],
   "min": [
    -0.002,
-   -0.048,
+   -0.039,
    -0.022
   ],
   "quelle": "biotop",
   "textur": "gras"
  },
  "SM_Gras_H": {
-  "dreiecke": 408,
+  "dreiecke": 544,
   "max": [
-   0.079,
+   0.076,
    1.062,
    0.841
   ],
@@ -386,7 +386,7 @@
   "textur": "gras"
  },
  "SM_Halm_A": {
-  "dreiecke": 3200,
+  "dreiecke": 4264,
   "max": [
    0.698,
    0.801,
@@ -401,7 +401,7 @@
   "textur": "halm"
  },
  "SM_Halm_B": {
-  "dreiecke": 6324,
+  "dreiecke": 8432,
   "max": [
    1.163,
    1.232,
@@ -416,7 +416,7 @@
   "textur": "halm"
  },
  "SM_Halm_C": {
-  "dreiecke": 4604,
+  "dreiecke": 6136,
   "max": [
    1.424,
    1.001,
@@ -431,7 +431,7 @@
   "textur": "halm"
  },
  "SM_Halm_D": {
-  "dreiecke": 11911,
+  "dreiecke": 15875,
   "max": [
    1.9,
    1.405,
@@ -440,13 +440,13 @@
   "min": [
    -1.514,
    -1.501,
-   -0.05
+   -0.048
   ],
   "quelle": "biotop",
   "textur": "halm"
  },
  "SM_Halm_E": {
-  "dreiecke": 11315,
+  "dreiecke": 15083,
   "max": [
    1.239,
    1.2,
@@ -1066,28 +1066,28 @@
  "SM_Nadel_A": {
   "dreiecke": 2144,
   "max": [
-   0.168,
+   0.165,
    0.662,
-   0.043
+   0.041
   ],
   "min": [
    -0.08,
    -0.705,
-   0.0
+   0.004
   ],
   "textur": "korn"
  },
  "SM_Nadel_B": {
   "dreiecke": 948,
   "max": [
-   0.008,
+   0.005,
    0.412,
-   0.025
+   0.023
   ],
   "min": [
-   -0.06,
+   -0.056,
    -0.526,
-   0.006
+   0.008
   ],
   "textur": "korn"
  },

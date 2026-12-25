@@ -111,7 +111,7 @@ def felsen():
     """Felsen G bis L aus zwei echten Scans mit eigenem Foto in 4k. A bis F (weiche Scans mit aufgerechnetem Relief, sahen nach
     Knete aus) bleiben als fertige Dateien nur für Spielstände, in denen sie schon stehen."""
     for n, satz, mass, kipp, dreh, tief in (
-            ("G", 3, 6.6, (0, 0), 62, 0.30), ("H", 3, 4.0, (180, 0), 200, 0.32), ("I", 4, 2.9, (0, 0), 20, 0.30),
+            ("G", 3, 6.6, (0, 0), 62, 0.30), ("H", 3, 3.5, (0, 0), 260, 0.34), ("I", 4, 2.9, (0, 0), 20, 0.30),
             ("J", 4, 2.4, (0, 0), 170, 0.42), ("K", 3, 2.2, (0, 90), 40, 0.35), ("L", 4, 1.8, (0, 0), 90, 0.40)):
         schreiben("SM_Fels_" + n, licht_und_erde(scan(SCANS[satz], mass, kipp, dreh, tief), 0.35), "fels%d" % satz)
     for n, kipp in zip("ABCDE", ((0, 0), (90, 0), (0, 90), (180, 30), (50, 60))):        # Splitt: Maß 1, das Spiel verkleinert

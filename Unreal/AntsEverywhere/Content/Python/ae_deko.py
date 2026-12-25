@@ -35,16 +35,16 @@ SETS = ("rinde", "zweig", "stiel") + LEAF
 # Steine und Erdkrümel: kachelbares Foto (Mittelwert 0,35), dreiseitig projiziert, Farbe je Stück aus drei Stufen
 # Pflanzen aus Tools/Deko/biotop_backen.py, voll deckend geschnitten: (Farbe wie TINT, Durchscheinen, Biegung im Wind, Flattern in cm)
 PFLANZE = {
-    "halm": (((0.50, 0.66, 0.36), (0.72, 0.86, 0.46), 0.95, 0.42), 1.0, 0.24, 0.070),
-    "gras": (((0.52, 0.68, 0.40), (0.76, 0.90, 0.52), 0.95, 0.34), 1.0, 0.24, 0.060),
+    "halm": (((0.50, 0.66, 0.36), (0.70, 0.86, 0.46), 0.92, 0.24), 1.0, 0.24, 0.070),
+    "gras": (((0.52, 0.68, 0.40), (0.72, 0.88, 0.52), 0.92, 0.20), 1.0, 0.24, 0.060),
     "wedel": (((0.46, 0.62, 0.42), (0.68, 0.84, 0.52), 0.84, 0.38), 0.8, 0.12, 0.050),
-    "kraut": (((0.48, 0.62, 0.44), (0.70, 0.84, 0.52), 0.88, 0.26), 0.9, 0.16, 0.050),
-    "loewenzahn": (((0.48, 0.60, 0.44), (0.68, 0.80, 0.52), 0.88, 0.26), 0.9, 0.12, 0.040),
+    "kraut": (((0.54, 0.64, 0.32), (0.76, 0.84, 0.40), 0.88, 0.26), 0.9, 0.16, 0.050),
+    "loewenzahn": (((0.54, 0.62, 0.34), (0.74, 0.80, 0.42), 0.88, 0.26), 0.9, 0.12, 0.040),
     "immergruen": (((0.52, 0.62, 0.50), (0.78, 0.86, 0.66), 0.92, 0.06), 0.8, 0.12, 0.040),
     "triebblatt": (((0.56, 0.66, 0.60), (0.80, 0.86, 0.72), 0.95, 0.15), 0.9, 0.0, 0.080),
-    "kiefer": (((0.62, 0.74, 0.60), (0.86, 0.98, 0.78), 0.95, 0.08), 0.3, 0.16, 0.030),
+    "kiefer": (((0.72, 0.92, 0.54), (1.02, 1.22, 0.70), 0.95, 0.08), 0.5, 0.16, 0.030),
     "tanne": (((0.60, 0.74, 0.56), (0.84, 0.98, 0.74), 0.95, 0.08), 0.4, 0.16, 0.030),
-    "borke": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
+    "borke": (((0.68, 0.58, 0.48), (1.02, 0.86, 0.68), 0.90, 0.0), 0.0, 0.16, 0.030),
     "tannenholz": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
 }
 FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72)}   # Felsen mit eigenem Foto: Tönung
@@ -52,12 +52,12 @@ FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72)}   # Felsen mit
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
     "steine": ("T_Stein_hell", 3.4, (0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155), 0.55),
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
-    "krume": ("T_Erde", 1.6, (0.036, 0.022, 0.014), (0.060, 0.038, 0.024), (0.092, 0.059, 0.037), 0.85),
+    "krume": ("T_Erde", 1.6, (0.035, 0.023, 0.0125), (0.058, 0.039, 0.021), (0.090, 0.061, 0.033), 0.85),
 }
 # Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
 # Echte Scans mit scharfem eigenem Foto: Tönung, Sättigung, Moos (0..1 auf den Oberseiten)
 SCAN = {"fels3": ((0.50, 0.52, 0.52), 0.42, 0.55), "fels4": ((0.42, 0.45, 0.47), 0.55, 0.40), "stamm": ((0.62, 0.60, 0.56), 0.90, 0.85)}
-BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.150, 0.135, 0.111), (0.225, 0.203, 0.166), 0.55)
+BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.125, 0.114, 0.095), (0.175, 0.160, 0.133), 0.55)
 # Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
     "wasser": ("felsen", 0.72, 0.32, (0.80, 0.50, 0.74), 0.022, 0.8),
@@ -415,7 +415,7 @@ return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fe
 ADERN_HLSL = r"""
 // Längsadern und helle Mittelrippe der Grashalme aus der Lage quer zum Halm (Eckenfarbe A, 0,5 = Mitte). Nur nah, sonst flimmert es.
 float q = 2.0 * Quer - 1.0, nah = saturate(1.6 - Weit / 9.0);
-float adern = 0.5 + 0.5 * cos(q * 34.0 + 0.6 * sin(q * 9.0));
+float adern = 0.5 + 0.5 * cos(q * 52.0 + 0.6 * sin(q * 9.0));
 float rippe = exp(-q * q * 160.0);
 float k = lerp(0.80, 1.10, adern) * lerp(1.0, 0.86, smoothstep(0.80, 1.0, abs(q)));
 return Farbe * lerp(1.0, k, nah) * lerp(float3(1.0, 1.0, 1.0), float3(1.45, 1.32, 1.25), rippe * saturate(1.8 - Weit / 14.0));
@@ -458,8 +458,8 @@ return c * licht;
 
 KORN_HLSL = r"""
 // Sandkörner, Würzelchen, Fichtennadeln: Sorte aus U (Quarz, Ocker, dunkel, Erde, Faser, Nadel), Helligkeit je Korn aus V, dazu je Fleck etwas
-const float3 A[6] = { float3(0.115, 0.092, 0.066), float3(0.095, 0.060, 0.037), float3(0.070, 0.060, 0.053), float3(0.050, 0.032, 0.020), float3(0.105, 0.066, 0.037), float3(0.050, 0.024, 0.013) };
-const float3 B[6] = { float3(0.195, 0.165, 0.125), float3(0.140, 0.093, 0.057), float3(0.12, 0.105, 0.092), float3(0.085, 0.055, 0.035), float3(0.18, 0.120, 0.067), float3(0.150, 0.070, 0.031) };
+const float3 A[6] = { float3(0.115, 0.092, 0.066), float3(0.090, 0.061, 0.032), float3(0.066, 0.058, 0.046), float3(0.047, 0.032, 0.017), float3(0.105, 0.066, 0.037), float3(0.060, 0.029, 0.011) };
+const float3 B[6] = { float3(0.195, 0.165, 0.125), float3(0.132, 0.094, 0.050), float3(0.112, 0.101, 0.080), float3(0.080, 0.055, 0.030), float3(0.18, 0.120, 0.067), float3(0.170, 0.084, 0.028) };
 const float R[6] = { 0.46, 0.70, 0.58, 0.92, 0.8, 0.55 }, Relief[6] = { 0.55, 0.75, 0.6, 0.9, 0.25, 0.22 };
 struct FKornRauschen
 {

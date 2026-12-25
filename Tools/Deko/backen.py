@@ -760,14 +760,14 @@ def nadel(seed, l, paar=False):
             t = j / (m - 1)
             pk.append(Vector((-0.5 * l + t * lang, seite * 0.010 + oeffnung * l * t ** 0.8 + bogen * l * 4 * t * (1 - t) * 0.6 + haken * l * t ** 3
                               + 0.004 * noise.noise(Vector((t * 4, seed, i))), 0.012 + auf * 4 * t * (1 - t) + 0.006 * noise.noise(Vector((t * 3, i, seed))))))
-            bk.append(0.0105 * min(1.0, 0.80 + 1.6 * t) * max(0.10, 1 - t ** 24) * (1 + 0.05 * noise.noise(Vector((t * 11, seed, i)))))
+            bk.append(0.0068 * min(1.0, 0.80 + 1.6 * t) * max(0.10, 1 - t ** 24) * (1 + 0.05 * noise.noise(Vector((t * 11, seed, i)))))
             wk.append(dreh0 + dreh1 * t)
         g = r.uniform(0.10, 0.24)
         rohr(pk, bk, wk, lambda t, g=g: max(0.02, g + 0.12 * math.sin(2.2 * t) - 0.16 * max(0.0, t - 0.88) / 0.12))
     if paar:                                            # Scheide: kurze, dunkle, runzlige Hülse
         z = 9
         pk = [Vector((-0.5 * l - 0.03 + 0.13 * j / (z - 1), 0.0, 0.013)) for j in range(z)]
-        rohr(pk, [0.0145 * (0.75 + 0.35 * math.sin(math.pi * min(1.0, 0.2 + j / (z - 1)))) * (1.0 + 0.10 * (j % 2)) for j in range(z)], [0.3] * z, lambda t: 0.0)
+        rohr(pk, [0.0098 * (0.75 + 0.35 * math.sin(math.pi * min(1.0, 0.2 + j / (z - 1)))) * (1.0 + 0.10 * (j % 2)) for j in range(z)], [0.3] * z, lambda t: 0.0)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new("nadel")
     bm.to_mesh(me)
@@ -988,7 +988,7 @@ def laub():
         fl2 = np.asarray(Image.fromarray(g.standard_normal((40, 40)).astype(np.float32)).resize((512, 512), Image.BICUBIC))
         t = np.clip(0.15 + 0.75 * l + 0.10 * fl + 0.07 * fl2, 0, 1)[..., None]
         # vier Stufen der Zersetzung: rostbraun, hell strohig, dunkelbraun mit Fraßlöchern, fast Erde
-        lo, hi = (((0.080, 0.030, 0.012), (0.33, 0.155, 0.060)), ((0.12, 0.066, 0.030), (0.40, 0.27, 0.13)),
+        lo, hi = (((0.070, 0.032, 0.011), (0.25, 0.135, 0.048)), ((0.085, 0.050, 0.021), (0.28, 0.185, 0.080)),
                   ((0.040, 0.019, 0.010), (0.19, 0.095, 0.045)), ((0.026, 0.016, 0.010), (0.105, 0.064, 0.036)))[k]
         yy, xx = np.mgrid[0:512, 0:512]
         krumm = 9 * fl
