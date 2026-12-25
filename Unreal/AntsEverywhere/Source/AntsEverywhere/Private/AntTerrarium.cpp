@@ -590,11 +590,28 @@ void AAntTerrarium::SetNature(bool bOn)
 		UMaterialInterface* Ground = bOn ? LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Waldboden.M_Waldboden"), MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
 		Table->SetMaterial(0, Ground ? Ground : Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)));
 	}
-	for (UStaticMeshComponent* C : Boxes)
-	{
-		if (C && (C->GetName().StartsWith(TEXT("Kante")) || C->GetName().StartsWith(TEXT("Silikon")))) C->SetVisibility(!bOn);
-	}
+	ApplySurroundings();
 	SetRoomLight(RoomLight);
+}
+
+void AAntTerrarium::KeepTableUp(bool bUp)
+{
+	bTableUp = bUp;
+	ApplySurroundings();
+}
+
+void AAntTerrarium::ApplySurroundings()
+{
+	// Draußen gibt es kein Becken: weder Schnittkanten und Fugen noch Glasboden und Matte
+	for (UStaticMeshComponent* C : Boxes) if (C) C->SetVisibility(!bNature);
+	for (UProceduralMeshComponent* C : RoundBases) if (C && C->GetName().StartsWith(TEXT("Boden_Rund"))) C->SetVisibility(!bNature);
+	for (UProceduralMeshComponent* C : Plinths) if (C) C->SetVisibility(bNature && !bXRayShown);
+	for (UStaticMeshComponent* C : SoilGhosts) if (C) C->SetVisibility(bXRayShown);
+	// Die Erde reicht in der Natur weiter hinunter, als die Startansicht zeigt. So ist kein Tisch mehr im Bild.
+	const float Want = bNature && !bTableUp ? NatureDepth : 0.f;
+	if (!Table || Want == GroundDrop) return;
+	Table->AddRelativeLocation(FVector(0, 0, GroundDrop - Want));
+	GroundDrop = Want;
 }
 
 void AAntTerrarium::BuildStaticParts()
@@ -606,6 +623,11 @@ void AAntTerrarium::BuildStaticParts()
 	for (UStaticMeshComponent* C : Boxes) if (C) C->DestroyComponent();
 	for (UPrimitiveComponent* C : GlassPanes) if (C) C->DestroyComponent();
 	if (Table) Table->DestroyComponent();
+	for (UProceduralMeshComponent* C : Plinths) if (C) C->DestroyComponent();
+	for (UStaticMeshComponent* C : SoilGhosts) if (C) C->DestroyComponent();
+	Plinths.Reset();
+	SoilGhosts.Reset();
+	GroundDrop = 0.f;
 	Boxes.Reset();
 	GlassPanes.Reset();
 	Table = nullptr;
@@ -711,10 +733,65 @@ void AAntTerrarium::BuildStaticParts()
 		RoundWalls.Add(Wall);
 		RoundBases.Add(Base);
 	};
+	// Natur: Unter dem Becken geht die Erde weiter (senkrechte Wände in der Flucht der Erde, M_Sand rechnet aus dem Ort).
+	// Röntgen: durchscheinender Block bis zur Oberfläche, sonst hingen Gänge und Ameisen im Schwarzen.
+	UMaterialInterface* Ghost = Extra(TEXT("M_RoentgenErde"));
+	auto Earth = [&](float cx, float w)
+	{
+		const bool bRing = g.Round();
+		const float Rad = g.roundR * g.cell;
+		TArray<FVector> V, N;
+		TArray<FVector2D> Uv;
+		TArray<int32> Tri;
+		auto Wall = [&](const FVector2D& A, const FVector2D& B, const FVector2D& Na, const FVector2D& Nb)
+		{
+			const int32 At = V.Num();
+			for (const FVector2D& P : { A, B })
+			{
+				V.Add(FVector(P.X, P.Y, 0.0)); V.Add(FVector(P.X, P.Y, -NatureDepth - 1.0));
+				Uv.Add(FVector2D(0.0, 0.0)); Uv.Add(FVector2D(0.0, 0.0)); // trocken, wie Umland
+			}
+			for (const FVector2D& Q : { Na, Na, Nb, Nb }) N.Add(FVector(Q.X, Q.Y, 0.0));
+			// In Unreal zeigt Cross(B - A, C - A) bei sichtbarer Vorderseite gegen die Normale
+			const bool bTurn = FVector::DotProduct(FVector::CrossProduct(V[At + 1] - V[At], V[At + 2] - V[At]), N[At]) > 0.0;
+			for (const FIntVector& T : { FIntVector(0, 1, 2), FIntVector(2, 1, 3) })
+			{
+				Tri.Add(At + T.X); Tri.Add(At + (bTurn ? T.Z : T.Y)); Tri.Add(At + (bTurn ? T.Y : T.Z));
+			}
+		};
+		if (bRing)
+		{
+			constexpr int32 Steps = 96;
+			for (int32 i = 0; i < Steps; i++)
+			{
+				const float W0 = 2.f * PI * i / Steps, W1 = 2.f * PI * (i + 1) / Steps;
+				const FVector2D N0(FMath::Cos(W0), FMath::Sin(W0)), N1(FMath::Cos(W1), FMath::Sin(W1)), Mid(0.0, cx);
+				Wall(Mid + N0 * Rad, Mid + N1 * Rad, N0, N1);
+			}
+		}
+		else
+		{
+			const FVector2D C00(-d * 0.5f, cx - w * 0.5f), C01(-d * 0.5f, cx + w * 0.5f), C10(d * 0.5f, cx - w * 0.5f), C11(d * 0.5f, cx + w * 0.5f);
+			Wall(C00, C01, FVector2D(-1, 0), FVector2D(-1, 0));
+			Wall(C10, C11, FVector2D(1, 0), FVector2D(1, 0));
+			Wall(C00, C10, FVector2D(0, -1), FVector2D(0, -1));
+			Wall(C01, C11, FVector2D(0, 1), FVector2D(0, 1));
+		}
+		UProceduralMeshComponent* P = NewMesh(TEXT("Erdsockel"), false);
+		P->CreateMeshSection_LinearColor(0, V, Tri, N, Uv, TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+		P->SetMaterial(0, SandMaterial);
+		Plinths.Add(P);
+		if (!Ghost) return;
+		const float Top = Sim->World.Soil.SoilTop * s.cellSize;
+		UStaticMeshComponent* B = Box(TEXT("Roentgen_Erde"), float3(cx, Top * 0.5f, 0), bRing ? float3(2 * Rad, Top, 2 * Rad) : float3(w, Top, d), Ghost, false);
+		if (bRing) B->SetStaticMesh(CylinderMesh);
+		SoilGhosts.Add(B);
+	};
 	const bool bRound = g.Round();
 	const float w1 = s.sizeX * s.cellSize;
 	if (bRound) Cylinder(g.origin.x + g.WallHi(0) * g.cell * 0.5f, bTube ? 1 : 0);
 	else Case(0.f, w1, bTube ? 1 : 0);
+	Earth(bRound ? g.origin.x + g.WallHi(0) * g.cell * 0.5f : 0.f, w1);
 	Table = Box(TEXT("Tisch"), float3(0, -(bRound ? FAntRoundGlass().Floor + FAntRoundGlass().Pad : glass + Pad) - 1.5f, 0), float3(w1 * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
 
 	if (bTube)
@@ -723,6 +800,7 @@ void AAntTerrarium::BuildStaticParts()
 		const float cx2 = g.origin.x + g.gapHi * g.cell + w2 * 0.5f;
 		if (bRound) Cylinder(cx2, -1);
 		else Case(cx2, w2, -1);
+		Earth(cx2, w2);
 
 		// Klarer Schlauch von Scheibe zu Scheibe (Zylinder liegt entlang Sim x = Unreal Y)
 		const float a = g.origin.x + g.gapLo * g.cell, b = g.origin.x + g.gapHi * g.cell;
@@ -816,6 +894,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		XRayMesh->SetVisibility(bXRay);
 		if (Table) Table->SetVisibility(!bXRay);
 		ShowGlass(!bXRay);
+		ApplySurroundings();
 		ApplyXRayLighting(bXRay);
 		S.World.Soil.MarkAllDirty();
 	}
@@ -1677,7 +1756,7 @@ FVector AAntTerrarium::BlockCenter(int32 Which) const
 
 float AAntTerrarium::TableTopWorldZ() const
 {
-	return Table ? (float)Table->Bounds.GetBox().Max.Z : (float)GetActorLocation().Z;
+	return Table ? (float)Table->Bounds.GetBox().Max.Z + GroundDrop : (float)GetActorLocation().Z;
 }
 
 float AAntTerrarium::SoilTopWorldZ() const
