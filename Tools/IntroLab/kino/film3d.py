@@ -831,10 +831,10 @@ def am_blatt(V, J, luft, G):
 
 def tiere(koll):
     tier.FILM, tier.SCHLIEREN = True, .16; tier.NICK, tier.KIEFERHANG = {0: ((14, 26), 20), 1: ((float(os.environ.get("NICK", 2)), 24), 6), 2: ((12, 14), 26)}.get(EINST, ((22, 26), 28))
-    tier.AMBODEN = EINST in (0, 3); tier.KOPFHAAR = {1: .22, 2: .22}.get(EINST, .32); tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
-    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .034}.get(EINST, .022); tier.AUGE = (.24, .11, 1.35); tier.RANDGLANZ = {3: .17, 1: .08, 0: .05, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0036, .0030, .0028)
+    tier.AMBODEN = EINST in (0, 3); tier.KOPFHAAR = {1: .30, 2: .30}.get(EINST, .70); tier.BRUSTHAAR = {0: .55, 3: .55}.get(EINST, .22); tier.GLANZ = {0: .17, 3: .17}.get(EINST, .30); tier.KORNUNG = {0: .00026, 3: .00026}.get(EINST, .00014); tier.FUSSDICKE = .82; tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
+    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .034}.get(EINST, .022); tier.AUGE = (.55, .10, 1.45); tier.RANDGLANZ = {3: .17, 1: .08, 0: .05, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0036, .0030, .0028)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
-    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.80, (.085, .055, .034)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02, 0: .10, 3: .07}.get(EINST, 0.0); tier.HAARHELL = {1: .58, 2: .60, 4: .55, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .30, 2: .25, 4: .45, 0: .55}.get(EINST, .75)
+    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.80, (.085, .055, .034)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02, 0: .04, 3: .03}.get(EINST, 0.0); tier.HAARHELL = {1: .58, 2: .60, 4: .55, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .30, 2: .25, 4: .45, 0: .55}.get(EINST, .75)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -877,6 +877,7 @@ def tiere(koll):
             frei = (DE(DE.leib, V[:, :3, 0], V[:, :3, 2]) + np.array([.030, .034, .036 if art != "K" else .06]) * G - V[:, :3, 1]).max(1, keepdims=True)
             dz = np.where(np.abs(J[:, fu, 1] - GRUND(J[:, fu, 0], J[:, fu, 2])) < .6, dz, 0) * boden
             mi = np.maximum(dz.mean(1, keepdims=True), np.where(np.abs(frei) < .3, frei, 0) * boden)
+            mi = mi + (.020 * G if n == "1" else 0) * boden          # die Königin trägt ihren Körper frei über dem Boden
             kern = np.ones(9) / 9
             mi = np.convolve(np.pad(mi[:, 0], 4, mode="edge"), kern, "valid")[:, None]
             V[:, 0:3, 1] += mi
