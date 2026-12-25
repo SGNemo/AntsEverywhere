@@ -24,6 +24,19 @@ namespace
 {
 	constexpr int32 DekoHidden = MIN_int32;
 	constexpr int32 DekoPerFrame = 160;   // so viele Teile je Bild mit dem Boden vergleichen (alle in etwa 1 s)
+
+	/// Ein veränderlicher Stoff für alle Bauteile, die dasselbe Material tragen. Nanite zeichnet jeden eigenen Stoff mit Windbewegung
+	/// in einem eigenen Durchgang (Bild und Schatten): ein Stoff je Bauteil wären mit der Landschaft weit über hundert davon.
+	UMaterialInstanceDynamic* GemeinsamerStoff(TMap<UMaterialInterface*, UMaterialInstanceDynamic*>& Stoffe, UMeshComponent* C, int32 Slot, UObject* Halter)
+	{
+		UMaterialInterface* M = C->GetMaterial(Slot);
+		if (!M) return nullptr;
+		if (UMaterialInstanceDynamic* Schon = Cast<UMaterialInstanceDynamic>(M)) return Schon; // aus einem früheren Aufstellen
+		UMaterialInstanceDynamic*& Mid = Stoffe.FindOrAdd(M);
+		if (!Mid) Mid = UMaterialInstanceDynamic::Create(M, Halter);
+		if (Mid) C->SetMaterial(Slot, Mid);
+		return Mid;
+	}
 }
 
 const TCHAR* const UAntDekoComponent::MeshFolder = TEXT("/Game/AntsEverywhere/Deko");
@@ -216,11 +229,12 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 		const FVector Lo = SimSpace::ToUE(AntSim::float3(q.origin.x, 0.f, q.origin.z));
 		const FVector Hi = SimSpace::ToUE(AntSim::float3(q.origin.x + q.WallHi(0) * q.cell, 0.f, q.origin.z + q.size.z * q.cell));
 		for (int32 i = 0; i < Deko::MeshCount; i++) if (Deko::IsLeaf(i)) AddLeaves(Parts[i].Get());
+		TMap<UMaterialInterface*, UMaterialInstanceDynamic*> Stoffe;
 		for (const TObjectPtr<UMeshComponent>& C : Leaves)
 		{
 			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
 			{
-				UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(k);
+				UMaterialInstanceDynamic* Mid = GemeinsamerStoff(Stoffe, C, k, this);
 				if (!Mid) continue;
 				Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(Lo.X, Lo.Y, 0.f));
 				Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(Hi.X, Hi.Y, 0.f));
@@ -429,6 +443,7 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 	Deko::BuildUmland(W, GroundZ, Felder);
 	static const TArray<FLinearColor> NoColors;
 	static const TArray<FProcMeshTangent> NoTangents;
+	TMap<UMaterialInterface*, UMaterialInstanceDynamic*> Stoffe; // über alle Felder
 	int32 Count = 0;
 	for (int32 s = 0; s < Deko::UmlandFelder; s++)
 	{
@@ -504,7 +519,7 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 			if (!Deko::IsLeaf(i)) continue;
 			for (int32 k = 0; k < C->GetNumMaterials(); k++)
 			{
-				UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(k);
+				UMaterialInstanceDynamic* Mid = GemeinsamerStoff(Stoffe, C, k, this);
 				if (!Mid) continue;
 				Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(-1000.f, -1000.f, 0.f)); // hier draußen drückt keine Scheibe
 				Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(1000.f, 1000.f, 0.f));
