@@ -136,15 +136,15 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
         BEIN = m.math("MULTIPLY", BEIN, .10 if leib else .55)
     b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0070, .0040, .0026) if FILM else (.0095, .0052, .0031)), (.75, (.0170, .0085, .0040) if FILM else (.0240, .0115, .0050)), (1.0, (.0380, .0180, .0074))])
     if echt:                                         # Teile aus dem Scan: Glieder bernsteinbraun wie auf dem Mikroskopfoto, der Rumpf dunkel rotbraun
-        k = m.ramp(gross, [(.30, (.0052, .0029, .0021)), (.55, (.0086, .0044, .0029)), (.78, (.0150, .0070, .0041))])
-        b = m.ramp(BEIN, [(.20, (.0130, .0066, .0034)), (.45, (.0290, .0135, .0056)), (.75, (.0620, .0275, .0098)), (1.0, (.1050, .0480, .0165))])
+        k = m.ramp(gross, [(.30, (.0034, .0021, .0017)), (.55, (.0056, .0032, .0024)), (.78, (.0105, .0054, .0035))])
+        b = m.ramp(BEIN, [(.20, (.0130, .0066, .0034)), (.45, (.0230, .0118, .0060)), (.75, (.0380, .0195, .0095)), (1.0, (.0560, .0300, .0145))])
     b = m.mix(m.math("MULTIPLY", fein, .25 if FILM else .55), b, (.010, .006, .004))
     col = m.mix(m.math("MULTIPLY", BEIN, 8, clamp=True), k, b)
     if leib:                                         # Hinterränder der Ringe: schmal, matt und nur wenig heller
         col = m.mix(m.math("MULTIPLY", R, .22), col, (.015, .0082, .0050)); B = 0
     elif echt and not glied:                         # zum Mund hin rotbraun mit dunkleren Flecken
-        col = m.mix(R, col, m.ramp(m.noise(tc, 110, 4, .6), [(.30, (.0230, .0085, .0040)), (.70, (.0700, .0240, .0095))]))
-    col = m.mix(m.math("MULTIPLY", R, 0 if echt else RAND[0]), col, RAND[1]); col = m.mix(G, col, m.mix(R, (.0022, .0018, .0016), (.0120, .0088, .0070)) if echt and not glied and not leib else AUGENFARBE); col = m.mix(B, col, (.0040, .0024, .0018) if echt else (.0095, .0058, .0040) if FILM else (.07, .036, .016))
+        col = m.mix(R, col, m.ramp(m.noise(tc, 110, 4, .6), [(.30, (.0230, .0085, .0040)), (.70, (.0480, .0190, .0088))]))
+    col = m.mix(m.math("MULTIPLY", R, 0 if echt else RAND[0]), col, RAND[1]); col = m.mix(G, col, m.mix(R, (.0022, .0018, .0016) if FILM else (.0013, .0011, .0010), (.0120, .0088, .0070) if FILM else (.0190, .0145, .0118)) if echt and not glied and not leib else AUGENFARBE); col = m.mix(B, col, (.0040, .0024, .0018) if echt else (.0095, .0058, .0040) if FILM else (.07, .036, .016))
     if echt and not glied:                           # Alpha 1 am Rumpf: anhaftende Erdkrümel
         staub = m.math("GREATER_THAN", at.outputs["Alpha"], .95); col = m.mix(staub, col, m.ramp(fein, [(.3, (.060, .040, .025)), (.7, (.190, .140, .090))]))
     if FILM and DUNKEL < 1:                          # in voller Sonne wirkt sonst auch fast schwarzes Chitin wie milchiges braunes Plastik
@@ -159,7 +159,7 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
         ms = m.n("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (1, 1, .16); ms.inputs["Rotation"].default_value = (.15, .22, 0); m.l(tc, ms.inputs[0])
         ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN * (.45 if echt else 1)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, -.42 if echt else .16)), .05)
-    ar, asp = (AUGRAU, AUGSPEC) if FILM else (.20, .48) if echt else (.40, .10)          # mattes, dunkles Auge auf blankem Kopf
+    ar, asp = (AUGRAU, AUGSPEC) if FILM else (.24, .42) if echt else (.40, .10)          # mattes, dunkles Auge auf blankem Kopf
     if echt and not glied:
         ra = m.math("ADD", ra, m.math("MULTIPLY", staub, .5))
     m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
@@ -198,10 +198,10 @@ def kiefer_scan_mat():
     sk = m.n("ShaderNodeVectorMath", operation="SCALE"); sk.inputs["Scale"].default_value = .16; m.l(wo.outputs["Color"], sk.inputs[0]); m.l(tc, ver.inputs[0]); m.l(sk.outputs[0], ver.inputs[1])      # Riefen laufen leicht geschwungen
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .10); m.l(ver.outputs[0], mp.inputs[0])
     grob, zart = m.noise(mp.outputs[0], 17, 3, .6), m.noise(mp.outputs[0], 55, 3, .6); fleck, korn = m.noise(tc, 5, 5, .65), m.noise(tc, 60, 4, .7)
-    col = m.ramp(z.outputs[2], [(.10, (.045, .0180, .0095)), (.36, (.130, .0510, .0245)), (.62, (.175, .0690, .0320)), (.88, (.095, .0365, .0170))])
+    col = m.ramp(z.outputs[2], [(.10, (.045, .0180, .0095)), (.36, (.108, .0480, .0250)), (.62, (.145, .0650, .0335)), (.88, (.080, .0340, .0172))])
     col = m.mix(m.ramp(fleck, [(.44, (0, 0, 0)), (.80, (.06, .06, .06))]), col, (.030, .0105, .0050)); col = m.mix(m.ramp(grob, [(.38, (.38, .38, .38)), (.54, (0, 0, 0))]), col, (.0160, .0062, .0034))
     rl = m.math("ADD", m.math("MULTIPLY", m.math("SUBTRACT", z.outputs[2], .306), .20), m.math("MULTIPLY", m.math("SUBTRACT", z.outputs[2], .66, clamp=True), .50))      # Verlauf der Zahnspitzen über die Länge: nur die Zähne selbst sind dunkel
-    kau = m.math("MULTIPLY", m.math("SUBTRACT", m.math("SUBTRACT", -.530, z.outputs[0]), rl, clamp=True), 15, clamp=True); col = m.mix(kau, col, (.0190, .0078, .0044))
+    kau = m.math("MULTIPLY", m.math("SUBTRACT", m.math("SUBTRACT", -.530, z.outputs[0]), rl, clamp=True), 15, clamp=True); col = m.mix(kau, col, (.0240, .0096, .0054))
     if FILM:                                         # im Film ist der Mund klein: hell wäre er ein rosa Fleck
         col = m.mix(.15, (0, 0, 0), col)
     m.l(col, m.b.inputs["Base Color"])

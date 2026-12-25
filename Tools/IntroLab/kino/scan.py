@@ -31,14 +31,30 @@ def kruemel(s, v, n, wo, zahl, saat, gr=(.00022, .00085)):
         s.add(d, np.repeat(q, 3, 0), np.arange(60).reshape(-1, 3), (0, 0, 0, 1))      # jede Fläche für sich: eckig statt Kügelchen
 
 
+def gruben_glatt(v, n, f, orte, r=.0100, mal=60):
+    """Rand der Fühlergruben weich ziehen: im Scan ist er kantig ausgebrochen und fing einen harten Glanzstreifen"""
+    import scipy.sparse as sp
+    d = np.min([np.linalg.norm(v - p, axis=1) for p in orte], 0); w = step(r, r * .55, d)[:, None]; k = np.unique(np.round(v, 6), axis=0, return_inverse=True)[1].ravel(); N = k.max() + 1
+    kv = np.zeros((N, 3)); kv[k] = v; kw = np.zeros((N, 1)); kw[k] = w; e = k[np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])]
+    M = sp.coo_matrix((np.ones(2 * len(e)), (np.concatenate([e[:, 0], e[:, 1]]), np.concatenate([e[:, 1], e[:, 0]]))), (N, N)).tocsr(); M.data[:] = 1; g_ = np.asarray(M.sum(1)) + 1e-9
+    for _ in range(mal):
+        kv += (M @ kv / g_ - kv) * kw * .8
+    v2 = kv[k]; q = np.cross(kv[k[f[:, 1]]] - kv[k[f[:, 0]]], kv[k[f[:, 2]]] - kv[k[f[:, 0]]]); m = np.zeros((N, 3))
+    for i in range(3):
+        np.add.at(m, k[f[:, i]], q)
+    m = (m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-12))[k]; m *= np.sign((m * n).sum(1, keepdims=True).sum() or 1); n2 = n * (1 - w) + m * w
+    return v2.astype(v.dtype), (n2 / (np.linalg.norm(n2, axis=1, keepdims=True) + 1e-9)).astype(n.dtype)
+
+
 def kopf():
     import nah
     s, q, v, n, f = lies("KopfA"); aug = q["g"] / 255.; c = np.zeros((len(v), 4), np.float32); c[:, 1] = aug
+    v, n = gruben_glatt(v, n, f, q["fuehler"])
     x, y, z = v.T; ax = np.abs(x)
     c[:, 0] = .62 * step(.032, .050, z + .25 * ax) * (1 - aug)                # zum Mund hin rotbraun
     c[:, 0] += q["linse"] / 255. * (aug > .02)                                 # im Auge: Raster der Linsen
     for p in q["fuehler"]:                                                    # Fühlergruben: matte Gelenkhaut statt blankem Panzer
-        c[:, 2] = np.maximum(c[:, 2], .8 * step(.0052, .0026, np.linalg.norm(v - p, axis=1)))
+        d = np.linalg.norm(v - p, axis=1); c[:, 2] = np.maximum(c[:, 2], np.maximum(.8 * step(.0052, .0026, d), .26 * step(.0130, .0070, d)) * (1 - aug))
     c[:, 2] = np.maximum(c[:, 2], .45 * ((ax < .0180) & (z > .0470) & (y < .0040)))      # Polster hinter den Kiefern: dunkel und matt
     s.add(v, n, f, c); kruemel(s, v, n, (aug < .05) * step(-.3, .3, n[:, 1]) * (.25 + step(.45, .65, nah.feldrauschen(v * 1.3, 0, 9) * .5 + .5)), 90, 88); s.fertig()
     haut = lambda c: (c[:, 1] < .05) * (c[:, 2] < .3) * (c[:, 3] < .5) * 1.
@@ -105,7 +121,7 @@ def geissel_form(v, f):
     Die Totenstarre krümmt die Geißel stark, die Hälfte davon kommt heraus."""
     k = np.linspace(0, 11, 45); m = np.array([v[np.abs(v[:, 2] - a) < .16, :2].mean(0) for a in k]); z = v[:, 2]
     m = np.stack([np.interp(z, k, m[:, i]) for i in (0, 1)], 1); e = np.exp(-((z[:, None] - KERBEN) / .11) ** 2).max(1)
-    v = v.copy(); v[:, :2] = m * .5 + (v[:, :2] - m) * (1.03 - .13 * e)[:, None]
+    v = v.copy(); v[:, :2] = m * .5 + (v[:, :2] - m) * (.86 - .16 * e)[:, None]
     return v, normalen(v, f)
 
 
@@ -193,10 +209,13 @@ TEILE = dict(
     Schaft=glied("Schaft", lambda t: prof(t, [(0, .9), (.10, .80), (.5, .62), (.9, .75), (1, 1)]), ((4600, .25, .45, .0145, .40), (110, .80, .95, .024, .3))),
     Geissel=glied("Geissel", lambda t: .58 + .20 * np.exp(-((t[:, None] * 11 - KERBEN) / .16) ** 2).max(1), ((8500, .15, .60, .0135, .30), (50, .34, .9, .015, .3))))
 
+for _t in filter(None, os.environ.get("AE_SCAN_OHNE", "").split(",")):      # einzelne Teile weiter aus nah.py
+    TEILE.pop(_t)
+
 if AN:
     FUEHLER = np.load(os.path.join(ORDNER, "KopfA.npz"))["fuehler"]
     HUEFTEN = (((.0345, -.0281, -.0098), (.0364, -.0077, -.0368), (.0335, .0100, -.0569)), ((-.0442, .0013, .0055), (-.0188, -.0284, -.0179), (-.0252, .0033, -.0690)))      # rechts, links; vorn, Mitte, hinten
-    LANG = {k: float(np.load(os.path.join(ORDNER, k + ".npz"))["lang"]) for k in ("Schaft", "Geissel")}
+    LANG = {k: float(np.load(os.path.join(ORDNER, k + ".npz"))["lang"]) for k in ("Schaft", "Geissel")}; LANG["Schaft"] *= float(os.environ.get("AE_SCHAFT", "1"))
     A.TEILE.update(TEILE); A.TEILE["LeibA"] = leib(A.TEILE["LeibA"])
     import tier
     tier.SCAN_TEILE = tuple(TEILE)

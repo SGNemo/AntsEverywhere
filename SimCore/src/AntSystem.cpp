@@ -462,7 +462,7 @@ namespace AntSim
             j.orders = Orders; j.walker = Walker(tickSeconds); j.hygiene = &s->hygiene;
             if (World != nullptr && World->Habitat.On)
             {
-                j.liquid = World->Habitat.Liquid;
+                j.liquid = World->Habitat.Liquid; j.fall = World->Habitat.Fall;
                 j.habitat = &World->Habitat;
                 j.foodReach = World->Habitat.Item(HabitatItem::SugarWater).reach;
             }
@@ -549,9 +549,12 @@ namespace AntSim
     /// Nest etwa nestVolumePerAnt mm³ pro Ameise groß ist. Kurz davor wird das Graben langsamer (S-Kurve).
     float AntSystem::DeepFirst() const
     {
-        // Sehr viele Tiere in einem noch flachen Nest: Dann zieht der Ausbau aller Kammern zugleich zu viele von den Futterstraßen ab
-        // (Verkehrsversuch mit 1500 Tieren), deshalb hat der Schacht ab 1000 Tieren mehr Vorrang (deepFirstCrowd). 1 = gar keine neuen Kammern, solange das Nest flach ist.
-        return math::lerp(Settings->deepFirst, math::max(Settings->deepFirstCrowd, Settings->deepFirst), math::saturate((ActiveAnts() - 1000) / 400.0f)) * (Settings->deepFirst > 0.0f ? 1.0f : 0.0f);
+        // Sehr viele Tiere in einem noch flachen Nest: Der Ausbau aller Kammern zugleich zöge zu viele von den Futterstraßen ab
+        // (Verkehrsversuch mit 1500 Tieren). Sie graben deshalb erst einen Schacht, danach Kammern wie alle anderen (Annahme).
+        if (Settings->deepFirst <= 0.0f) return 0.0f;
+        const float crowd = math::saturate((ActiveAnts() - 1000) / 400.0f);
+        const float flat = math::saturate((Settings->deepFirstUntil + 10.0f - Stats[AntStat::MaxDepth] * grid.cell * 10.0f) / 10.0f);
+        return math::lerp(Settings->deepFirst, math::max(Settings->deepFirstCrowd, Settings->deepFirst), crowd * flat);
     }
 
     float AntSystem::RoomWork() const
@@ -660,7 +663,7 @@ namespace AntSim
         if (World == nullptr) return w;
         w.cells = World->Soil.Cells; w.heightMap = World->Soil.HeightMap; w.initialHeight = World->Soil.InitialHeight;
         w.scent = World->Alarm.Scent;
-        if (World->Habitat.On) w.liquid = World->Habitat.Liquid;
+        if (World->Habitat.On) { w.liquid = World->Habitat.Liquid; w.fall = World->Habitat.Fall; }
         w.fields[OrderField::Out] = DistOut; w.fields[OrderField::Rest] = DistRest; w.fields[OrderField::BroodRoom] = DistBrood;
         w.fields[OrderField::Toilet] = World->Hygiene.DistToilet; w.fields[OrderField::Safe] = World->Alarm.DistSafe;
         w.fields[OrderField::Strewn] = World->Year.DistStrewn;

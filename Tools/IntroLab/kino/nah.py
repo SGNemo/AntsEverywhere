@@ -2,6 +2,7 @@
 """Körperteile der Arbeiterin für extreme Nahaufnahmen (Steam-Bilder), nach Makrofotos von Lasius niger neu geformt.
 Ersetzt beim Einlesen die Teile in ameise.TEILE; seit dem 24.12. benutzt sie auch der Introfilm (über tier.py). Achsen: x Seite, y Gesicht/oben, z vorne."""
 import os
+import zlib
 
 import numpy as np
 
@@ -209,4 +210,4 @@ A.VERSION = int(os.path.getmtime(os.path.abspath(__file__))) % 10 ** 9      # ei
 A.TEILE.update(KopfA=kopf, KopfK=kopf_koenigin, Kiefer=kiefer, Schenkel=schenkel, Schiene=schiene, Fuss=fuss, Schaft=schaft, Geissel=geissel, BrustA=rumpf)
 import scan  # noqa: E402  Teile aus dem echten Scan ersetzen die von Hand geformten (AE_SCAN=0 schaltet sie ab)
 if scan.AN:
-    A.VERSION = (A.VERSION + int(os.path.getmtime(scan.__file__)) + sum(int(os.path.getmtime(os.path.join(scan.ORDNER, d))) for d in os.listdir(scan.ORDNER))) % 10 ** 9
+    A.VERSION = (A.VERSION + int(os.path.getmtime(scan.__file__)) + sum(int(os.path.getmtime(os.path.join(scan.ORDNER, d))) for d in os.listdir(scan.ORDNER)) + zlib.crc32(os.environ.get("AE_SCAN_OHNE", "").encode())) % 10 ** 9

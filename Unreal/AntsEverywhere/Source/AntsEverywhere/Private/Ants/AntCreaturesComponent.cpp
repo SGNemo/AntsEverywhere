@@ -341,7 +341,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	// Körper-Kollision nur für die Ameisen nahe der Kamera voll rechnen (weiter weg billig), 0 = alle
 	if (CollideRadius < 0.f)
 	{
-		World.Motion.FocusNearest(World.Ants, CameraSim, 800, 3.f, GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f);
+		World.Motion.FocusNearest(World.Ants, CameraSim, World.Motion.Hurry ? 150 : 800, 3.f, GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f);
 	}
 	else
 	{
