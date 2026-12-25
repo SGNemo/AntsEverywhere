@@ -9,7 +9,7 @@ const s = JSON.parse(fs.readFileSync(path.join(__dirname, 'out/spiel/szene.json'
 const [, fallR0, fallH0] = glsl('FALL_HLSL').match(/struct \w+\s*\{([\s\S]*?)\n\} w;([\s\S]*)/), fallR = fallR0, fallH = fallH0.replace(/w\.R\(/g, 'R(').replace(/w\.H\(/g, 'H(');
 const FS = `#version 300 es
 precision highp float; precision highp int; out vec4 o; in vec3 P; in vec3 N; in vec2 A; in vec2 B; uniform sampler2D Foto; uniform vec3 Kamera, Fall; uniform float Zeit; uniform int Was;
-float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} const vec3 Schluck = vec3(1.15, .98, 1.50);
+float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} const vec3 Schluck = vec3(1.05, .98, 1.30);
 vec3 Bach(vec3 Blick, vec2 Tief, vec2 Fluss, inout vec3 NormalWS, inout float Rough){${glsl('BACH_HLSL')}}
 ${fallR}
 vec3 Strahl(vec3 Blick, vec2 Uv, inout vec3 NormalWS, inout float Deckung){ vec3 Farbe = vec3(B, sat(1. - (P.z - Fall.z + .02) / .35)); ${fallH}}

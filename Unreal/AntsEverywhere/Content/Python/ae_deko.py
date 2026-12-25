@@ -335,7 +335,7 @@ grund *= 0.30 + 0.95 * saturate(dot(bn, float3(-0.30, -0.42, 0.856))) * lerp(0.4
 // am Rand läuft das Bett in die nasse Erde des Ufers aus; einzelne Kiesel bleiben bis zuletzt liegen
 grund = lerp(grund, float3(0.058, 0.034, 0.021) * lerp(foto, 1.0, 0.3) * fein, smoothstep(-0.13, -0.02, Tief.y + 0.05 * (foto - 1.0) - 0.9 * hoch));
 // grüner Belag, wo das Wasser steht
-grund = lerp(grund, float3(0.045, 0.058, 0.020) * foto, 0.45 * saturate(1.0 - v / 0.5) * smoothstep(0.7, 1.5, foto + 0.5 * sin(q0.x * 1.7) * sin(q0.y * 1.3)));
+grund = lerp(grund, float3(0.050, 0.052, 0.024) * foto, 0.30 * saturate(1.0 - v / 0.5) * smoothstep(0.7, 1.5, foto + 0.5 * sin(q0.x * 1.7) * sin(q0.y * 1.3)));
 // Lichtnetz: dieselben Wellen bündeln das Lampenlicht
 float2 c1 = q0 * 9.0 + 1.1 * sin(q0.yx * 6.0 + Zeit * float2(1.1, 0.8)), c2 = q0.yx * 12.0 + 1.2 * sin(q0.xy * 7.0 - Zeit * float2(0.7, 1.3));
 float netz = pow(1.0 - abs(sin(c1.x) * cos(c1.y)), 6.0) + pow(1.0 - abs(sin(c2.x) * cos(c2.y)), 6.0);
@@ -904,7 +904,7 @@ def bach_material(h, tex):
         ("Fluss", _uv(h, m, 1, 80), ""),
         ("Zeit", h["expr"](m, unreal.MaterialExpressionTime, -900, 160), ""),
         ("Fall", h["vector_param"](m, "Fall", (3.6, 7.5, 0.0), -900, 230), ""),
-        ("Schluck", h["vector_param"](m, "Schluck", (1.15, 0.98, 1.50), -900, 330), ""),
+        ("Schluck", h["vector_param"](m, "Schluck", (1.05, 0.98, 1.30), -900, 330), ""),
         ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 430), ""),
         ("Kamera", h["expr"](m, unreal.MaterialExpressionCameraPositionWS, -900, 580), ""),
     ], [("NormalWS", 3), ("Rough", 1)])

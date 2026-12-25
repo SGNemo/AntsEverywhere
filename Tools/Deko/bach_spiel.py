@@ -72,7 +72,9 @@ p, tief, tri = lade("p", 3)[:, [0, 2, 1]], lade("t", 2), lade("i", 3, np.int32)
 neu("wasser", p, tri, wasser("w1", .02, .3))
 grund = p.copy()
 grund[:, 2] -= tief[:, 0] + .03
-neu("grund", grund, tri, g["stein_mat"]("krume", True))
+bett = Mat("bett")                                       # brauner Kiesgrund, kein Moosgrün: das echte Bett rechnet erst BACH_HLSL
+bett.b.inputs["Base Color"].default_value, bett.b.inputs["Roughness"].default_value = (.060, .044, .028, 1), .9
+neu("grund", grund, tri, bett.m)
 b = S["bach"]
 null = np.array([b[0], b[2], b[1]])
 q = np.load(os.path.join(HERE, "out", "bach", "stufe.npz"))
