@@ -88,7 +88,7 @@ namespace AntSim
         if (role != FoodRole::None)
         {
             g.mode = role == FoodRole::Drink ? GaitMode::Drink : role == FoodRole::FeedLarva || role == FoodRole::PupaFluid || role == FoodRole::LickBrood ? GaitMode::Tend
-                   : role == FoodRole::Groomer || role == FoodRole::Groomed ? GaitMode::Allogroom : GaitMode::Share;
+                   : role == FoodRole::Groomer || role == FoodRole::Groomed || role == FoodRole::LickQueen ? GaitMode::Allogroom : GaitMode::Share;
             g.timer = 0.0f; // danach neu entscheiden (Laufphase)
             g.ramp = 0.0f;
             g.speed = 0.0f;
@@ -386,7 +386,7 @@ namespace AntSim
         {
             AntFood fd = food[i];
             b.fill = math::saturate(fd.crop / (math::max(0.01f, cropCapacity) * s * s * s));
-            b.act = fd.role == FoodRole::LickBrood ? FoodRole::FeedLarva : fd.role; // gleiche Haltung: Kopf an der Brut
+            b.act = fd.role == FoodRole::LickBrood ? FoodRole::FeedLarva : fd.role == FoodRole::LickQueen ? FoodRole::Groomer : fd.role; // gleiche Haltung: Kopf an der Brut
             b.hungry = (byte)(fd.reserve < begThreshold && a.state != AntState::Queen ? 1 : 0);
             int pj = fd.partner;
             switch (fd.role)
@@ -396,6 +396,7 @@ namespace AntSim
                     if (pj >= 0 && pj < prev.Length() && prev[pj].init != 0) target = prev[pj].head; else b.act = FoodRole::None;
                     break;
                 case FoodRole::Groomer:
+                case FoodRole::LickQueen:
                     // leckt die Nachbarin Stelle für Stelle ab: mal vorn, mal hinten, mal links, mal rechts, ohne festes Muster
                     // (Putzen kann Minuten dauern, ein fester Takt fiele auf)
                     if (pj >= 0 && pj < prev.Length() && prev[pj].init != 0)

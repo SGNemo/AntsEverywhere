@@ -478,6 +478,7 @@ namespace AntSim
                     for (int b = 0; b < BroodItems.Length() && b < lf.Length(); b++)
                         if (BroodItems[b].stage == Brood::Larva && BroodItems[b].carrier == 0 && lf[b] < 0.5f) hungryLarvae.push_back(BroodItems[b].cell);
                 }
+                if (Ants.Length() > 0 && Ants[0].state == AntState::Queen) j.queenCell = Ants[0].cell;
                 j.hungryLarvae = hungryLarvae.data(); j.hungryCount = (int)hungryLarvae.size();
             }
             j.food = foodOn ? Food : noFood; j.foodSources = foodOn ? FoodSources : noSources; j.foodTrail = FoodTrail; j.recruit = Recruit;

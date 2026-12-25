@@ -35,7 +35,7 @@ namespace AntSim
         r.airDry = math::saturate(s->airDry); r.airHumid = math::max(r.airDry + 0.01f, s->airHumid); r.waterPerUl = math::max(0.01f, s->waterPerUl); r.cropDrink = math::max(0.0f, s->cropDrink);
         r.preyLoad = math::max(0.001f, s->preyLoad); r.preyTime = math::max(0.5f, s->preyTime); r.tapTime = math::max(0.5f, s->tapTime);
         r.larvaDays = math::max(0.01f, s->larvaDays); r.larvaProtein = math::max(1e-4f, s->larvaProtein); r.larvaBite = math::max(1e-5f, s->larvaBite);
-        r.larvaSip = math::max(1e-5f, s->larvaSip); r.larvaFeedBio = math::max(0.5f, s->larvaFeedBio); r.lickTime = math::max(1.0f, s->lickTime); r.larvaSugarShare = math::saturate(s->larvaSugarShare);
+        r.larvaSip = math::max(1e-5f, s->larvaSip); r.larvaFeedBio = math::max(0.5f, s->larvaFeedBio); r.lickTime = math::max(1.0f, s->lickTime); r.queenLickRate = math::max(0.0f, s->queenLickRate); r.larvaSugarShare = math::saturate(s->larvaSugarShare);
         r.queenProteinFull = math::max(0.01f, s->queenProteinFull); r.queenProteinUse = math::max(0.0f, s->queenProteinUse); r.queenFoundingUse = math::max(0.0f, s->queenFoundingUse);
         r.pupaFluidFrom = math::saturate(s->pupaFluidFrom); r.pupaFluid = math::max(0.0f, s->pupaFluid);
         r.pupaFluidProtein = math::max(0.0f, s->pupaFluidProtein); r.pupaFluidRate = math::max(0.0f, s->pupaFluidRate);
@@ -201,6 +201,7 @@ namespace AntSim
             bool prey = BioOn() && protein[i] > 0.5f * p.larvaBite;
             if ((f.crop > 0.6f * cap || (prey && a.state == AntState::Forage)) && inside && TryOffer(i, interval)) continue;
             if (tasks.Length() > i && tasks[i].task == Task::BroodCare && a.state == AntState::Rest && tasks[i].asleep == 0 && TryLickBrood(i, a)) continue;
+            if (tasks.Length() > i && a.state == AntState::Rest && tasks[i].asleep == 0 && TryLickQueen(i, a, interval)) continue;
             bool canFeed = BioOn() ? (a.state == AntState::Rest || (prey && inside)) && (HasProtein() ? protein[i] > 0.0f : f.crop >= p.larvaSip || prey) // Larven wachsen nur mit Eiweiß
                                    : a.state == AntState::Rest && f.crop >= 0.5f * p.larvaMeal;
             if (canFeed && TryFeedLarva(i, a, interval)) continue;
@@ -309,6 +310,9 @@ namespace AntSim
                 if (b < 0 || b >= brood.Length() || brood[b].stage == Brood::None || brood[b].carrier != 0 || f.timer <= 0.0f) end = true;
                 break;
             }
+            case FoodRole::LickQueen:
+                if (f.timer <= 0.0f || ants[0].state != AntState::Queen || Far(a.cell, ants[0].cell, p.contactCells + 2.0f)) end = true;
+                break;
             case FoodRole::PupaFluid:
             {
                 int b = f.partner;
@@ -694,6 +698,21 @@ namespace AntSim
         food[i] = f;
         Brood o = brood[best]; o.care = 0.0f; brood[best] = o;
         return true;
+    }
+
+    bool NutritionJob::TryLickQueen(int i, const Ant& a, float interval)
+    {
+        const Ant& q = ants[0];
+        if (q.state != AntState::Queen || math::cmax(math::abs(q.cell - a.cell)) > p.contactCells || !Reach(a.cell, q.cell)) return false;
+        AntFood f = food[i];
+        const bool start = f.rng.NextFloat() < p.queenLickRate * interval * (tasks[i].task == Task::QueenCare ? 1.0f : 0.25f); // wer sonst wach neben ihr sitzt, leckt seltener
+        if (start)
+        {
+            f.role = FoodRole::LickQueen; f.partner = 0;
+            f.timer = math::clamp(GaitTickJob::LogNormal(f.rng, p.lickTime, 0.6f), 2.0f, 60.0f);
+        }
+        food[i] = f;
+        return start;
     }
 
     bool NutritionJob::TryFeedLarva(int i, const Ant& a, float interval)

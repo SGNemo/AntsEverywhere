@@ -329,6 +329,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.larvaBite") { motion.food.larvaBite = (float)std::atof(v.c_str()); return true; }
     if (k == "food.larvaSugarShare") { motion.food.larvaSugarShare = (float)std::atof(v.c_str()); return true; }
     if (k == "food.larvaSip") { motion.food.larvaSip = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.queenLickRate") { motion.food.queenLickRate = (float)std::atof(v.c_str()); return true; }
     if (k == "food.lickTime") { motion.food.lickTime = (float)std::atof(v.c_str()); return true; }
     if (k == "food.larvaFeedBio") { motion.food.larvaFeedBio = (float)std::atof(v.c_str()); return true; }
     if (k == "food.queenProteinFull") { motion.food.queenProteinFull = (float)std::atof(v.c_str()); return true; }
@@ -677,6 +678,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.digBookFrom") { ants.tasks.digBookFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digBookStart") { ants.tasks.digBookStart = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digShareMax") { ants.tasks.digShareMax = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.buildEager") { ants.tasks.buildEager = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digShareFast") { ants.tasks.digShareFast = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.crowdPerNeed") { ants.tasks.crowdPerNeed = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.crowdNeedMax") { ants.tasks.crowdNeedMax = (float)std::atof(v.c_str()); return true; }
@@ -1061,6 +1063,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "larvaBite") { motion.food.larvaBite = (float)std::atof(v.c_str()); return true; }
     if (k == "larvaSugarShare") { motion.food.larvaSugarShare = (float)std::atof(v.c_str()); return true; }
     if (k == "larvaSip") { motion.food.larvaSip = (float)std::atof(v.c_str()); return true; }
+    if (k == "queenLickRate") { motion.food.queenLickRate = (float)std::atof(v.c_str()); return true; }
     if (k == "lickTime") { motion.food.lickTime = (float)std::atof(v.c_str()); return true; }
     if (k == "larvaFeedBio") { motion.food.larvaFeedBio = (float)std::atof(v.c_str()); return true; }
     if (k == "queenProteinFull") { motion.food.queenProteinFull = (float)std::atof(v.c_str()); return true; }
@@ -1407,6 +1410,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "digBookFrom") { ants.tasks.digBookFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "digBookStart") { ants.tasks.digBookStart = (float)std::atof(v.c_str()); return true; }
     if (k == "digShareMax") { ants.tasks.digShareMax = (float)std::atof(v.c_str()); return true; }
+    if (k == "buildEager") { ants.tasks.buildEager = (float)std::atof(v.c_str()); return true; }
     if (k == "digShareFast") { ants.tasks.digShareFast = (float)std::atof(v.c_str()); return true; }
     if (k == "crowdPerNeed") { ants.tasks.crowdPerNeed = (float)std::atof(v.c_str()); return true; }
     if (k == "crowdNeedMax") { ants.tasks.crowdNeedMax = (float)std::atof(v.c_str()); return true; }
@@ -1799,6 +1803,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.larvaBite") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaBite); out = b; return true; }
     if (k == "food.larvaSugarShare") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaSugarShare); out = b; return true; }
     if (k == "food.larvaSip") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaSip); out = b; return true; }
+    if (k == "food.queenLickRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.queenLickRate); out = b; return true; }
     if (k == "food.lickTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.lickTime); out = b; return true; }
     if (k == "food.larvaFeedBio") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaFeedBio); out = b; return true; }
     if (k == "food.queenProteinFull") { std::snprintf(b, sizeof b, "%g", (double)motion.food.queenProteinFull); out = b; return true; }
@@ -2147,6 +2152,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.digBookFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookFrom); out = b; return true; }
     if (k == "tasks.digBookStart") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookStart); out = b; return true; }
     if (k == "tasks.digShareMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digShareMax); out = b; return true; }
+    if (k == "tasks.buildEager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.buildEager); out = b; return true; }
     if (k == "tasks.digShareFast") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digShareFast); out = b; return true; }
     if (k == "tasks.crowdPerNeed") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdPerNeed); out = b; return true; }
     if (k == "tasks.crowdNeedMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdNeedMax); out = b; return true; }
@@ -2531,6 +2537,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "larvaBite") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaBite); out = b; return true; }
     if (k == "larvaSugarShare") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaSugarShare); out = b; return true; }
     if (k == "larvaSip") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaSip); out = b; return true; }
+    if (k == "queenLickRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.queenLickRate); out = b; return true; }
     if (k == "lickTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.lickTime); out = b; return true; }
     if (k == "larvaFeedBio") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaFeedBio); out = b; return true; }
     if (k == "queenProteinFull") { std::snprintf(b, sizeof b, "%g", (double)motion.food.queenProteinFull); out = b; return true; }
@@ -2877,6 +2884,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "digBookFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookFrom); out = b; return true; }
     if (k == "digBookStart") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookStart); out = b; return true; }
     if (k == "digShareMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digShareMax); out = b; return true; }
+    if (k == "buildEager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.buildEager); out = b; return true; }
     if (k == "digShareFast") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digShareFast); out = b; return true; }
     if (k == "crowdPerNeed") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdPerNeed); out = b; return true; }
     if (k == "crowdNeedMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdNeedMax); out = b; return true; }
@@ -3269,6 +3277,7 @@ std::vector<std::string> SettingNames()
         "food.larvaBite",
         "food.larvaSugarShare",
         "food.larvaSip",
+        "food.queenLickRate",
         "food.lickTime",
         "food.larvaFeedBio",
         "food.queenProteinFull",
@@ -3617,6 +3626,7 @@ std::vector<std::string> SettingNames()
         "tasks.digBookFrom",
         "tasks.digBookStart",
         "tasks.digShareMax",
+        "tasks.buildEager",
         "tasks.digShareFast",
         "tasks.crowdPerNeed",
         "tasks.crowdNeedMax",
@@ -4011,6 +4021,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "larvaBite = " "%g" "\n", (double)motion.food.larvaBite); r += b;
     std::snprintf(b, sizeof b, "larvaSugarShare = " "%g" "\n", (double)motion.food.larvaSugarShare); r += b;
     std::snprintf(b, sizeof b, "larvaSip = " "%g" "\n", (double)motion.food.larvaSip); r += b;
+    std::snprintf(b, sizeof b, "queenLickRate = " "%g" "\n", (double)motion.food.queenLickRate); r += b;
     std::snprintf(b, sizeof b, "lickTime = " "%g" "\n", (double)motion.food.lickTime); r += b;
     std::snprintf(b, sizeof b, "larvaFeedBio = " "%g" "\n", (double)motion.food.larvaFeedBio); r += b;
     std::snprintf(b, sizeof b, "queenProteinFull = " "%g" "\n", (double)motion.food.queenProteinFull); r += b;
@@ -4364,6 +4375,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "digBookFrom = " "%g" "\n", (double)ants.tasks.digBookFrom); r += b;
     std::snprintf(b, sizeof b, "digBookStart = " "%g" "\n", (double)ants.tasks.digBookStart); r += b;
     std::snprintf(b, sizeof b, "digShareMax = " "%g" "\n", (double)ants.tasks.digShareMax); r += b;
+    std::snprintf(b, sizeof b, "buildEager = " "%g" "\n", (double)ants.tasks.buildEager); r += b;
     std::snprintf(b, sizeof b, "digShareFast = " "%g" "\n", (double)ants.tasks.digShareFast); r += b;
     std::snprintf(b, sizeof b, "crowdPerNeed = " "%g" "\n", (double)ants.tasks.crowdPerNeed); r += b;
     std::snprintf(b, sizeof b, "crowdNeedMax = " "%g" "\n", (double)ants.tasks.crowdNeedMax); r += b;
