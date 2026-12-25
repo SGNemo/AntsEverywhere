@@ -7,6 +7,7 @@
 //   ant.speichern | ant.laden [name]   Kolonie speichern / laden (ohne Namen: zuletzt gespielte; Liste im Log)
 //   ant.speed 100 | ant.pause | ant.view 0-4 | ant.xray | ant.pher | ant.status
 //   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [auto|an|aus|rot] | endlos [1|0]   Eingriffe des Halters
+//   ant.kamera frei | koenigin | zufall [Abstand] | normal   im Nest fliegen, auf einer Ameise mitlaufen (AntRideCam.h)
 //   ant.habitat                   Umgebung (Kolonietag, Uhrzeit, Temperatur, Vorräte) ins Log
 //   ant.anstecken | ant.terrarium 1-3   zweites Terrarium mit Schlauch anstecken / Kamera auf 1, 2 oder beide (3)
 //   ant.intro menue | film [sekunde] [halt] | glas [tage] | einsetzen | aus   Startmenü, Hochzeitsflug, Reagenzglas (AntIntro.cpp)
@@ -145,6 +146,33 @@ namespace
 		TEXT("ant.xray"), TEXT("Röntgen an/aus"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {
 			if (AAntTerrarium* T = FindTerrarium(W)) T->bXRay = !T->bXRay;
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdNestLight(
+		TEXT("ant.nestlicht"), TEXT("Nestlicht an/aus; mit Zahlen: ant.nestlicht <Helligkeit der Kammern> [Raumlicht 0..1]"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T) return;
+			if (Args.Num() == 0) { T->bNestLight = !T->bNestLight; T->bXRay = false; return; }
+			T->bNestLight = true;
+			T->bXRay = false;
+			T->NestGlow = FMath::Max(0.f, FCString::Atof(*Args[0]));
+			if (Args.Num() > 1) T->NestRoomScale = FMath::Clamp(FCString::Atof(*Args[1]), 0.f, 1.f);
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdCamera(
+		TEXT("ant.kamera"), TEXT("ant.kamera frei | koenigin | zufall [Abstand in cm] | normal: fliegen, auf einer Ameise mitlaufen, zurück"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			AAntPlayerController* PC = FindPC(W);
+			if (!T || !PC) return;
+			AAntPlayerController::LeaveIntro(W);
+			const FString What = Args.Num() > 0 ? Args[0] : FString(TEXT("normal"));
+			PC->LeaveCloseCamera();
+			if (Args.Num() > 1) T->RideBack = FMath::Clamp(FCString::Atof(*Args[1]), 0.f, 1.6f);
+			if (What.StartsWith(TEXT("f"))) PC->FlyCamera();
+			else if (What.StartsWith(TEXT("k"))) PC->RideAnt(true);
+			else if (What.StartsWith(TEXT("z"))) PC->RideAnt(false);
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdPher(
