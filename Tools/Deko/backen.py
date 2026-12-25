@@ -22,7 +22,7 @@ import bmesh
 import numpy as np
 from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -979,6 +979,16 @@ def laub():
                 break
             s = t
         s[:3] = s[-3:] = False
+        # Sägezähne der Brennnessel weg: glatter, leicht welliger Rand wie Buche (0, 1, 3); 2 behält einen groben Rand
+        w = np.asarray(Image.fromarray(s.astype(np.float32) * 255).convert("L").filter(ImageFilter.GaussianBlur((15, 17, 6, 13)[k])), np.float32) / 255
+        s &= w > 0.55
+        rest, s = s, np.zeros_like(s)       # abgetrennte Splitter weg
+        s[200:312, 200:312] = rest[200:312, 200:312]
+        while True:
+            t = (s | np.roll(s, 1, 0) | np.roll(s, -1, 0) | np.roll(s, 1, 1) | np.roll(s, -1, 1)) & rest
+            if (t == s).all():
+                break
+            s = t
         s[:, :3] = s[:, -3:] = False
         c = (np.asarray(dif.crop(b).resize((512, 512), Image.LANCZOS), np.float32) / 255) ** 2.2
         l = c @ np.array([0.3, 0.55, 0.15], np.float32)
@@ -989,9 +999,9 @@ def laub():
         t = np.clip(0.15 + 0.75 * l + 0.10 * fl + 0.07 * fl2, 0, 1)[..., None]
         # vier Stufen der Zersetzung: rostbraun, hell strohig, dunkelbraun mit Fraßlöchern, fast Erde
         lo, hi = (((0.070, 0.032, 0.011), (0.25, 0.135, 0.048)), ((0.085, 0.050, 0.021), (0.28, 0.185, 0.080)),
-                  ((0.040, 0.019, 0.010), (0.19, 0.095, 0.045)), ((0.026, 0.016, 0.010), (0.105, 0.064, 0.036)))[k]
+                  ((0.038, 0.022, 0.009), (0.175, 0.105, 0.042)), ((0.026, 0.016, 0.010), (0.105, 0.064, 0.036)))[k]
         yy, xx = np.mgrid[0:512, 0:512]
-        krumm = 9 * fl
+        krumm = 11 * fl + 9 * fl2       # ausgefranst, nicht gestanzt
         for _ in range((2, 3, 9, 14)[k]):                  # Fraßlöcher und ausgefranster Rand
             i = g.choice(len(np.nonzero(s)[0]))
             cy, cx, rr = np.nonzero(s)[0][i], np.nonzero(s)[1][i], g.uniform(7, (16, 18, 34, 40)[k])

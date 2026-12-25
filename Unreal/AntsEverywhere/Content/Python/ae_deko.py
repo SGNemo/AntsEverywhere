@@ -22,7 +22,7 @@ TINT = {
     "rinde": ((0.42, 0.39, 0.36), (0.88, 0.82, 0.74), 0.50, 0.0),
     "zweig": ((0.55, 0.52, 0.48), (0.95, 0.90, 0.82), 0.50, 0.0),
     "moos": ((0.28, 0.43, 0.34), (0.76, 0.92, 0.70), 0.78, 0.40),
-    "laub": ((0.50, 0.45, 0.42), (1.20, 1.10, 1.00), 0.85, 0.0),
+    "laub": ((0.48, 0.45, 0.35), (1.16, 1.08, 0.84), 0.85, 0.0),
     "calathea": ((0.72, 0.80, 0.80), (1.05, 1.05, 0.95), 0.97, 0.30),
     "farn": ((0.60, 0.74, 0.70), (1.00, 1.05, 0.95), 0.85, 0.45),
     "klee": ((0.62, 0.74, 0.70), (0.98, 1.00, 0.90), 0.88, 0.30),
@@ -56,7 +56,7 @@ STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindes
 }
 # Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
 # Echte Scans mit scharfem eigenem Foto: Tönung, Sättigung, Moos (0..1 auf den Oberseiten)
-SCAN = {"fels3": ((0.50, 0.52, 0.52), 0.42, 0.55), "fels4": ((0.42, 0.45, 0.47), 0.55, 0.40), "stamm": ((0.62, 0.60, 0.56), 0.90, 0.85)}
+SCAN = {"fels3": ((0.525, 0.515, 0.485), 0.42, 0.55), "fels4": ((0.450, 0.450, 0.430), 0.55, 0.40), "stamm": ((0.62, 0.60, 0.56), 0.90, 0.85)}
 BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.125, 0.114, 0.095), (0.175, 0.160, 0.133), 0.55)
 # Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
@@ -415,9 +415,9 @@ return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fe
 ADERN_HLSL = r"""
 // Längsadern und helle Mittelrippe der Grashalme aus der Lage quer zum Halm (Eckenfarbe A, 0,5 = Mitte). Nur nah, sonst flimmert es.
 float q = 2.0 * Quer - 1.0, nah = saturate(1.6 - Weit / 9.0);
-float adern = 0.5 + 0.5 * cos(q * 52.0 + 0.6 * sin(q * 9.0));
+float adern = 0.5 + 0.30 * cos(q * 47.0 + 1.9 * sin(q * 5.3 + 0.8)) + 0.20 * cos(q * 83.0 + 2.3 * sin(q * 3.1));   // ungleich breite Adern
 float rippe = exp(-q * q * 160.0);
-float k = lerp(0.80, 1.10, adern) * lerp(1.0, 0.86, smoothstep(0.80, 1.0, abs(q)));
+float k = lerp(0.86, 1.08, adern) * lerp(1.0, 0.86, smoothstep(0.80, 1.0, abs(q)));
 return Farbe * lerp(1.0, k, nah) * lerp(float3(1.0, 1.0, 1.0), float3(1.45, 1.32, 1.25), rippe * saturate(1.8 - Weit / 14.0));
 """
 

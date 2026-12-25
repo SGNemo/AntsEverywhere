@@ -573,8 +573,8 @@ namespace Deko
 				{ HalmE, 0.9f, 5.2f, 1.10f, 1.5f, 6.0f }, { HalmE, 3.6f, 5.3f, 0.95f, 1.5f, 6.0f }, { HalmD, -5.9f, 5.4f, 1.15f, 1.5f, 6.0f },
 				{ HalmD, -9.3f, -1.0f, 0.90f, 1.5f, 6.0f }, { HalmD, 9.3f, -1.2f, 0.95f, 1.5f, 6.0f }, { HalmE, -1.0f, 5.3f, 0.90f, 1.5f, 6.0f },
 				{ HalmD, 5.2f, 5.5f, 1.00f, 1.5f, 6.0f },
-				// Immergrün: der einzige Farbtupfer, eine Gruppe vorn rechts, ein kleines Echo am Fels
-				{ ImmergruenC, 4.3f, -3.4f, 0.95f, 1.2f, 7.0f }, { ImmergruenB, 5.2f, -4.0f, 0.85f, 1.2f, 7.0f }, { ImmergruenA, 3.6f, -4.3f, 0.90f, 1.0f, 6.0f },
+				// Immergrün: der einzige Farbtupfer, eine Gruppe hinter der Mitte (der Bach bleibt frei), ein kleines Echo am Fels
+				{ ImmergruenC, 3.2f, 1.0f, 0.90f, 1.2f, 7.0f }, { ImmergruenB, 3.9f, 1.9f, 0.80f, 1.2f, 7.0f }, { ImmergruenA, 2.6f, 2.0f, 0.85f, 1.0f, 6.0f },
 				{ ImmergruenB, -6.9f, 0.2f, 0.75f, 1.0f, 6.0f }, { ImmergruenC, 2.6f, 4.2f, 0.85f, 1.2f, 6.0f },
 				{ WedelB, 2.4f, 5.4f, 1.05f, 1.5f, 8.0f }, { WedelA, -5.2f, 5.6f, 0.95f, 1.5f, 8.0f }, { WedelC, 7.4f, 5.0f, 0.95f, 1.5f, 8.0f } };
 			{
@@ -603,7 +603,7 @@ namespace Deko
 					const float2 at = At(x, y);
 					const float shore = Shore(at.x, at.y);
 					if (Nest(at.x, at.y) < 26.0f || Stem(at.x, at.y) < 6.0f || shore < 5.0f || Tree(at.x, at.y) < 6.5f || Dish(at.x, at.y) < 5.0f || !gr.Free(at.x, at.y, 1.7f)) continue;
-					if (shore < 11.0f && r6 < 0.6f) continue; // Blick aufs Wasser
+					if (shore < 16.0f && r6 < (y < 0.5f ? 0.88f : 0.6f)) continue; // Blick aufs Wasser
 					int mesh; float scale, room, height;
 					if (kind < 0.70f || (kind < 0.86f && shore < 22.0f)) // am Bach bleibt das Gras kurz
 					{

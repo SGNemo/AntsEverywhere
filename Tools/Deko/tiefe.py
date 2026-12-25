@@ -150,6 +150,7 @@ def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
         NP.append(p), NUV.append(uv), NF.append(f + n0), NQ.append(q)
         n0 += len(p)
     neu, HB = 0, []
+    fuss = np.r_[np.median(P[P[:, 2] <= np.percentile(P[:, 2], 8)][:, :2], axis=0), 0.0]
     for i in np.unique(ft):
         f = F[ft == i]
         o, wo = np.unique(f, return_inverse=True)
@@ -172,10 +173,10 @@ def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
         glatt = lambda x, h: linie(grob, x[:, None], np.ones(33), grob, h)[:, 0]
         qm, qh = glatt(0.5 * (kan[0] + kan[1]), 0.05), np.maximum(glatt(0.5 * (kan[1] - kan[0]), 0.06), 1e-6)
         lang = float(np.linalg.norm(np.diff(linie(t, p, np.ones(len(t)), grob, 0.03), axis=0), axis=1).sum())
-        n = int(np.clip(lang / 0.09, 10, 34))
+        n = int(np.clip(lang / 0.07, 12, 40))
         orte = np.linspace(0, 1, n)
         rel = (q - np.interp(t, grob, qm)) / np.interp(t, grob, qh)
-        C = linie(t, p, np.ones(len(t)), orte, 0.06)
+        C = linie(t, p, np.ones(len(t)), orte, 0.085)
         # Richtung quer: Steigung der Punkte über rel, längs geglättet
         d = p - np.stack([np.interp(t, orte, C[:, k]) for k in range(3)], 1)
         W = linie(t, d * rel[:, None], np.ones(len(t)), orte, 0.09) / np.maximum(linie(t, (rel * rel)[:, None], np.ones(len(t)), orte, 0.09), 1e-3)
@@ -186,9 +187,9 @@ def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
         if np.median(rest) > 0.10 * lang:                            # verzweigt oder mehrere Halme in einem Streifen
             dazu(p, uv, f, np.zeros(len(o)))
             continue
-        # Spitze = Ende weiter weg vom Boden: läuft spitz zu
-        oben = orte if C[-1, 2] >= C[0, 2] else 1 - orte
-        schmal = np.sqrt(np.clip((1 - oben) / 0.30, 0.0, 1)) * np.clip((1 - oben) / 0.05, 0.12, 1) ** 0.5
+        # Spitze = Ende weiter weg vom Fuß der Pflanze (nicht das höhere: überhängende Halme enden unten), läuft lang und spitz zu
+        oben = orte if np.linalg.norm(C[-1] - fuss) >= np.linalg.norm(C[0] - fuss) else 1 - orte
+        schmal = np.clip((1 - oben) / 0.62, 0.02, 1) ** 0.72 * (0.80 + 0.20 * np.clip(oben / 0.25, 0, 1))
         breite = np.linalg.norm(W, axis=1)
         # Breite aus dem Foto (gleicher Maßstab längs und quer), die Punkte selbst streuen zu sehr
         echt = np.interp(orte, grob, qh) * lang / tl
@@ -566,6 +567,12 @@ def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False, holz=0):
     glatt = N = _normalen(P, F)
     N = np.where(N[:, 2:] < 0, -N, N)          # beide Seiten sichtbar: Licht von oben zählt
     licht = _himmel(P, N, F, 48 if gras else 10, 0.5 * hoch, 0.004)     # wenige Strahlen gäben Querstreifen auf den Halmen
+    if gras:                                   # längs beruhigen: Licht je Ecke streut und gäbe Querbänder
+        K = np.unique(np.sort(np.r_[F[:, :2], F[:, 1:], F[:, ::2]], 1), axis=0)
+        K = np.r_[K, K[:, ::-1]]
+        zahl = np.maximum(np.bincount(K[:, 0], minlength=len(P)), 1)
+        for _ in range(8):
+            licht = 0.4 * licht + 0.6 * np.bincount(K[:, 0], licht[K[:, 1]], minlength=len(P)) / zahl
     out = _mesh("pflanze", P, F, UV, np.c_[0.15 + 0.85 * licht, flattern, z ** 1.5 * min(1.0, hoch / 8.0) * steif, 1.0 if adern is None else 0.5 + 0.5 * adern])
     for _ in range(int(stoff.max()) + 1):        # ohne Plätze setzt Blender den Stoff auf 0 zurück
         out.materials.append(None)

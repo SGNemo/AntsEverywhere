@@ -43,7 +43,18 @@ hg = next(n for n in wd.node_tree.nodes if n.type == "BACKGROUND")
 en, mp, tc = (wd.node_tree.nodes.new("ShaderNode" + n) for n in ("TexEnvironment", "Mapping", "TexCoord"))
 en.image = bpy.data.images.load(os.path.join(HERE, "quellen", "mossy_forest.hdr"))
 mp.inputs["Rotation"].default_value = (0, 0, math.radians(DREH))
-for a, b in ((tc.outputs["Generated"], mp.inputs[0]), (mp.outputs[0], en.inputs[0]), (en.outputs[0], hg.inputs[0])):
+for a, b in ((tc.outputs["Generated"], mp.inputs[0]), (mp.outputs[0], en.inputs[0])):
+    wd.node_tree.links.new(a, b)
+# Tönung wie im Spiel (M_Natur und Himmelslicht): das Foto allein ist fast weiß und macht Schatten und Steine bläulich
+ton_, mal_, weg_ = (wd.node_tree.nodes.new("ShaderNode" + n) for n in ("Mix", "Mix", "LightPath"))
+ton_.data_type = mal_.data_type = "RGBA"
+mal_.blend_type = "MULTIPLY"
+farb_ = lambda n: [x for x in n.inputs if x.type == "RGBA"]
+faktor_ = lambda n: next(x for x in n.inputs if x.enabled and x.type == "VALUE")
+aus_ = lambda n: next(x for x in n.outputs if x.type == "RGBA")
+farb_(ton_)[0].default_value, farb_(ton_)[1].default_value = (1.0, 0.89, 0.70, 1), (1.20, 1.05, 0.72, 1)
+faktor_(mal_).default_value = 1.0
+for a, b in ((weg_.outputs["Is Camera Ray"], faktor_(ton_)), (en.outputs[0], farb_(mal_)[0]), (aus_(ton_), farb_(mal_)[1]), (aus_(mal_), hg.inputs[0])):
     wd.node_tree.links.new(a, b)
 hg.inputs[1].default_value = 1.0
 light("SUN", Vector((26, -13, 27)), Vector((0, 0, 0)), 6.0, (1.0, 0.86, 0.66), angle=math.radians(1.5))      # Nachmittagssonne von rechts vorn

@@ -266,7 +266,9 @@ def biotop_mat(key):
         col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[0], (0.25, 0.25, 0.25), (1.0, 1.0, 1.0)))
         if key in ("halm", "gras"):                      # wie ADERN_HLSL
             q = m.math("SUBTRACT", m.math("MULTIPLY", m.n("ShaderNodeVertexColor").outputs[1], 2.0), 1.0)
-            k = m.math("ADD", m.math("MULTIPLY", m.math("COSINE", m.math("MULTIPLY", q, 52.0), 0.0), 0.15), 0.95)
+            wel = lambda f, a, g, v, c: m.math("MULTIPLY", m.math("COSINE", m.math("ADD", m.math("MULTIPLY", q, f), m.math("MULTIPLY", m.math(
+                "SINE", m.math("ADD", m.math("MULTIPLY", q, g), v), 0.0), a)), 0.0), c)
+            k = m.math("ADD", m.math("ADD", wel(47.0, 1.9, 5.3, 0.8, 0.066), wel(83.0, 2.3, 3.1, 0.0, 0.044)), 0.97)
             rippe = m.math("LESS_THAN", m.math("ABSOLUTE", q, 0.0), 0.07)
             col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", rippe, m.mix("MIX", k, (0, 0, 0), (1, 1, 1)), (1.35, 1.25, 1.2)))
     m.link(col, m.b.inputs["Base Color"])
