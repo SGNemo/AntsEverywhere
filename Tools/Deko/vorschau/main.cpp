@@ -1,6 +1,7 @@
 // dekoszene AUSGABE-ORDNER [Stunden] [Ameisen] [rund] [bach] [alt]: rechnet das Terrarium, schreibt Sandoberfläche und Deko für bild.py
 #include "BachForm.h"
 #include "DekoLayout.h"
+#include "Umland.h"
 #include "antsim/SurfaceNetsJob.h"
 #include <cstdio>
 #include <cstdlib>
@@ -67,6 +68,26 @@ int main(int argc, char** argv)
 	Deko::Bach bach;
 	const bool mitBach = Deko::BuildBach(w, bach);
 	if (mitBach) { Dump(dir + "/bach_p.bin", bach.pos); Dump(dir + "/bach_n.bin", bach.normal); Dump(dir + "/bach_t.bin", bach.tief); Dump(dir + "/bach_f.bin", bach.fluss); Dump(dir + "/bach_i.bin", bach.tri); }
+
+	Deko::UmlandFeld um[Deko::UmlandFelder];                       // Landschaft ringsum
+	Deko::BuildUmland(w, g.origin.y - 0.45f, um);
+	FILE* fu = std::fopen((dir + "/umland.json").c_str(), "w");
+	std::fprintf(fu, "[");
+	for (int s = 0; s < Deko::UmlandFelder; s++)
+	{
+		const std::string k = dir + "/umland" + std::to_string(s);
+		Dump(k + "_p.bin", um[s].pos); Dump(k + "_n.bin", um[s].normal); Dump(k + "_i.bin", um[s].tri);
+		std::fprintf(fu, "%s[", s ? ",\n" : "");
+		for (size_t i = 0; i < um[s].inst.size(); i++)
+		{
+			const Deko::Inst& q = um[s].inst[i];
+			std::fprintf(fu, "%s[%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%.3f]", i ? "," : "", q.mesh, q.pos.x, q.pos.y, q.pos.z, q.up.x, q.up.y, q.up.z, q.yaw, q.scale, q.tint);
+		}
+		std::fprintf(fu, "]");
+		std::printf("Umland %d: %d Teile, %d Dreiecke\n", s, (int)um[s].inst.size(), (int)um[s].tri.size() / 3);
+	}
+	std::fprintf(fu, "]\n");
+	std::fclose(fu);
 
 	FILE* f = std::fopen((dir + "/szene.json").c_str(), "w");
 	std::fprintf(f, "{\"erde\":%g,\"rund\":%g,\"size\":[%g,%g,%g],\"origin\":[%g,%g,%g],\n\"items\":{", soil.soilHeight * g.cell, g.roundR * g.cell, g.size.x * g.cell, g.size.y * g.cell, g.size.z * g.cell, g.origin.x, g.origin.y, g.origin.z);

@@ -130,7 +130,7 @@ def _rand_glatt(P, UV, F, runden=8):
     return Q[:, :3], Q[:, 3:]
 
 
-def _halme(P, UV, F, tief=0.34, quer=6):
+def _halme(P, UV, F, tief=0.34, quer=6, breit=0.05):
     """Halme der Scans sind Streifen aus wenigen Stücken und knicken eckig ab. Jeder Halm wird neu aufgebaut: glatte Mittellinie,
     glatt zulaufende Breite, Mittelrippe und hochgezogene Ränder (Rinne) in gleichmäßigen Stücken. Lage längs des Halms = lange
     Achse seines Streifens im Foto, das Foto bleibt an seinem Platz. Gibt auch die Lage quer zum Halm (-1 bis 1) je Punkt."""
@@ -192,7 +192,7 @@ def _halme(P, UV, F, tief=0.34, quer=6):
         breite = np.linalg.norm(W, axis=1)
         # Breite aus dem Foto (gleicher Maßstab längs und quer), die Punkte selbst streuen zu sehr
         echt = np.interp(orte, grob, qh) * lang / tl
-        soll = linie(orte, np.minimum(echt, 0.11)[:, None], np.ones(n), orte, 0.12)[:, 0].clip(0.004) * schmal
+        soll = linie(orte, np.minimum(echt, breit)[:, None], np.ones(n), orte, 0.12)[:, 0].clip(0.004) * schmal
         W = W / np.maximum(breite, 1e-9)[:, None]
         for _ in range(3):                                           # Drehung längs beruhigen
             W[1:-1] = 0.5 * W[1:-1] + 0.25 * (W[:-2] + W[2:])

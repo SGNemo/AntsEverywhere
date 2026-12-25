@@ -1,19 +1,41 @@
 # -*- coding: utf-8 -*-
 """Tut so, als stünde alles draußen im Wald: kein Glas, kein Tisch, kein Zimmer (läuft in der Szene von bach_spiel.py --draussen 1).
-Ringsum steht das Biotop gespiegelt noch einmal, so geht der Boden ohne Kante weiter. Himmel: Poly Haven mossy_forest (CC0).
-Nur Prüfstand für die Formen und Farben, im Spiel ändert sich dadurch nichts."""
+Ringsum steht die Landschaft aus dem Spiel (Deko/Umland.cpp: links, rechts, hinten), vorn bleibt der Schnitt durch die Erde frei.
+Himmel: Poly Haven mossy_forest (CC0). Nur Prüfstand für die Formen und Farben, im Spiel ändert sich dadurch nichts."""
 weg = [o for o in bpy.data.objects if o.type == "LIGHT" or o.type == "MESH" and any(m and m.name.split(".")[0] in ("glas", "kante", "holz") for m in o.data.materials)]
 for o in weg:
     bpy.data.objects.remove(o)
-breit, _, tiefe = S["size"]
-KLEIN = ("V_SM_Krume", "V_SM_Koerner", "V_SM_Teppich", "V_SM_Nadel")
-alle = [o for o in bpy.data.objects if o.type == "MESH" and not o.data.name.startswith(KLEIN)]
-for sx, sy in ((-1, 0), (1, 0), (0, 1), (-1, 1), (1, 1)):
-    M = Matrix.Translation((sx * breit, sy * tiefe, 0)) @ Matrix.Diagonal((-1 if sx else 1, -1 if sy else 1, 1, 1))
-    for o in alle:
-        k = bpy.data.objects.new("spiegel", o.data)
-        k.matrix_world = M @ o.matrix_world
-        sc.collection.objects.link(k)
+import json as _json
+umland = _json.load(open(os.path.join(SZENE, "umland.json")))
+sandstoff = bpy.data.meshes["sand"].materials[0]
+for seite in range(3):
+    up_, ut_ = (np.fromfile(os.path.join(SZENE, "umland%d_%s.bin" % (seite, k)), t).reshape(-1, 3) for k, t in (("p", np.float32), ("i", np.int32)))
+    me = bpy.data.meshes.new("umland")
+    me.from_pydata(up_[:, [0, 2, 1]].tolist(), [], ut_[:, ::-1].tolist())
+    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
+    me.materials.append(sandstoff)
+    o = bpy.data.objects.new("umland", me)
+    sc.collection.objects.link(o)
+    for q in umland[seite]:
+        name, key = S["meshes"][q[0]]
+        if key not in mats:
+            mats[key] = deko_mat(key)
+        up = Vector((q[4], q[6], q[5])).normalized()
+        rot = Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(q[7], 4, "Z")
+        me = bpy.data.meshes["V_" + name]
+        k = key
+        if key in HOLZ:
+            if HOLZ[key] not in mats:
+                mats[HOLZ[key]] = deko_mat(HOLZ[key])
+            while len(me.materials) < 2:
+                me.materials.append(None)
+            me.materials[1], k = mats[key], HOLZ[key]
+        add(me, Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4), mats[k])
+boden_ = bpy.data.meshes.new("waldboden")
+zb = S["origin"][1] - 0.45
+boden_.from_pydata([(-300, -300, zb), (300, -300, zb), (300, 60, zb), (-300, 60, zb)], [], [(0, 1, 2, 3)])
+boden_.materials.append(sandstoff)
+sc.collection.objects.link(bpy.data.objects.new("waldboden", boden_))
 wd = bpy.data.worlds.new("wald")
 sc.world = wd
 wd.use_nodes = True
