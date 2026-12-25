@@ -147,6 +147,18 @@ namespace
 			if (AAntTerrarium* T = FindTerrarium(W)) T->bXRay = !T->bXRay;
 		}));
 
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdNestLight(
+		TEXT("ant.nestlicht"), TEXT("Nestlicht an/aus; mit Zahlen: ant.nestlicht <Helligkeit der Kammern> [Raumlicht 0..1]"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T) return;
+			if (Args.Num() == 0) { T->bNestLight = !T->bNestLight; T->bXRay = false; return; }
+			T->bNestLight = true;
+			T->bXRay = false;
+			T->NestGlow = FMath::Max(0.f, FCString::Atof(*Args[0]));
+			if (Args.Num() > 1) T->NestRoomScale = FMath::Clamp(FCString::Atof(*Args[1]), 0.f, 1.f);
+		}));
+
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdPher(
 		TEXT("ant.pher"), TEXT("Duftspuren an/aus"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* W) {

@@ -83,6 +83,7 @@ public:
 
 		Group(AE_TEXT("Ansichten", "Views"));
 		Key(TEXT("X"), AE_TEXT("Röntgen: nur Gänge und Kammern, die Erde ist ausgeblendet", "X-ray: tunnels and chambers only, the soil is hidden"));
+		Key(TEXT("N"), AE_TEXT("Nestlicht: öffnet die Erde bis in die Kammern und beleuchtet sie, dann mit dem Mausrad hinein", "Nest light: opens the soil into the chambers and lights them, then zoom in with the mouse wheel"));
 		Key(TEXT("P"), AE_TEXT("Duftspuren: blau = Weg, orange = Grabstelle, grün = Futterspur", "Scent trails: blue = path, orange = dig site, green = food trail"));
 		Key(AE_TEXT("Schieber „Schnitt“", "\"Cut\" slider"), AE_TEXT("Im Bedienfeld unter „Ansicht“: schneidet die Erde von der Kameraseite her auf", "In the panel under \"View\": cuts the soil open from the camera side"));
 

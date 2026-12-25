@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 80  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 82  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -334,7 +334,7 @@ kHang *= 1.0 - 0.75 * beruehrt;
 nb = normalize(lerp(nb, n, 0.55 * beruehrt));
 #endif
 nb = normalize(nb + 0.75 * kHang);
-detail *= kFarbe * lerp(1.0, lerp(0.62, 0.94, beruehrt), glas);
+detail *= kFarbe * lerp(1.0, lerp(lerp(0.62, 0.82, smoothstep(0.006, 0.030, kPixel)), 0.94, beruehrt), glas);
 arm.r *= (0.5 + 0.5 * kSpalt) * lerp(1.0, lerp(0.7, 1.0, beruehrt), glas);
 
 // Farbe: dunkle Terrarienerde. Unten lehmbraun (Gänge und Ameisen bleiben gut sichtbar), oben eine dunkle, humose
@@ -348,13 +348,47 @@ blotch = smoothstep(0.15, 0.25, blotch);
 float3 pe = P / 61.0 + 0.37;
 float edge = dot(BTS(Mac, pe.yz).rgb * w.x + BTS(Mac, pe.xz).rgb * w.y + BTS(Mac, pe.xy).rgb * w.z, LumW);
 edge = smoothstep(0.16, 0.24, edge);
+// Von weitem bleiben von den Krümeln sonst nur gleichmäßig verteilte dunkle Tupfen übrig, wie bei einer Korkplatte
+float fern = smoothstep(0.006, 0.030, kPixel);
 float3 grainRel = detail / max(DetailMean, 1e-3);
 float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
-grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), 0.55);
+grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), lerp(0.55, 0.25, fern));
 float3 deep = lerp(float3(0.108, 0.072, 0.046), float3(0.152, 0.106, 0.070), blotch);
 float3 humus = lerp(float3(0.044, 0.030, 0.020), float3(0.084, 0.058, 0.039), blotch);
 float top = smoothstep(-2.8, -1.3, P.z - Oben + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
+// Gewachsene Schichten: Humus zieht in Zungen nach unten, darunter ockerfarbener Lehm, eine unterbrochene Linse aus hellem
+// Sand, unten feuchter und dunkler. Flecken und Grenzen kommen aus dem Sandfoto, waagrecht gestreckt.
+float2 sp = float2(P.x + P.y, P.z);
+float unter = Oben - P.z;
+float weit = smoothstep(0.14, 0.26, dot(BTS(Mac, sp / float2(47.0, 21.0) + float2(0.21, 0.64)).rgb, LumW));
+float eng = smoothstep(0.14, 0.26, dot(BTS(Mac, sp / float2(15.0, 8.5) + float2(0.63, 0.12)).rgb, LumW));
+deep *= lerp(float3(0.78, 0.76, 0.75), float3(1.24, 1.17, 1.04), weit) * lerp(0.86, 1.12, eng);
+float linse = abs(unter - 7.2 - 4.5 * (weit - 0.5) - 1.2 * (eng - 0.5)) / (0.25 + 0.75 * eng);
+linse = smoothstep(1.0, 0.55, linse) * smoothstep(0.30, 0.55, eng);
+deep = lerp(deep, float3(0.205, 0.162, 0.115), 0.65 * linse);
+deep *= lerp(1.0, 0.62, smoothstep(10.0, 19.0, unter + 7.0 * (weit - 0.5)));
+top = saturate(top + 0.55 * smoothstep(9.0, 1.5, unter) * smoothstep(0.62, 0.30, eng) * (1.0 - 0.75 * saturate(W.y)));
 float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
+// Steinchen in der Erde: in jeder dritten Zelle eines, 1 bis 6 mm, schräg liegend und verbeult. Nur an Schnittflächen.
+float steil = smoothstep(0.65, 0.35, abs(n.z));
+BRANCH if (steil > 0.0)
+{
+	float3 sq = P / 1.05 + 91.0, si = floor(sq), sf = sq - si, sh = frac(si * float3(0.1031, 0.1030, 0.0973));
+	sh += dot(sh, sh.yxz + 33.33);
+	sh = frac((sh.xxy + sh.yxx) * sh.zyx);
+	float sGross = frac(sh.x * 13.7 + sh.y * 7.3), sTon = frac(sh.z * 19.1 + sh.x * 3.7);
+	sGross = sGross > 0.66 ? 0.05 + 0.24 * (sGross - 0.66) * (sGross - 0.66) / 0.1156 : 0.0;
+	float3 sr = sf - (0.32 + 0.36 * sh);
+	sr.z += 0.5 * (sh.y - 0.5) * (sr.x + sr.y);
+	sr *= float3(0.85, 0.85, 1.05 + 0.9 * sh.x);
+	sr += 0.028 * sin(sr.yzx * 21.0 + sh * 40.0) + 0.011 * sin(sr.zxy * 53.0 + sh * 90.0);
+	float sl = lerp(length(sr), 0.75 * (abs(sr.x + 0.3 * sr.z) + abs(sr.y - 0.3 * sr.x) + abs(sr.z)), 0.22) + 0.012 * (grainLum - 1.0);
+	float sw = max(kPixel / 1.05, 0.006), sDrin = smoothstep(sGross + sw, sGross - sw, sl) * step(0.01, sGross) * steil;
+	float sRand = smoothstep(sGross + 0.05, sGross, sl) * step(0.01, sGross) * steil * (1.0 - sDrin);
+	float3 sFarbe = lerp(lerp(float3(0.110, 0.098, 0.082), float3(0.215, 0.172, 0.120), sTon), float3(0.245, 0.215, 0.170), smoothstep(0.80, 0.95, sTon));
+	albedo = lerp(albedo, sFarbe * lerp(0.8, 1.2, eng) * lerp(1.0, grainLum, 0.6) * Hell, 0.9 * sDrin) * (1.0 - 0.45 * sRand);
+	nb = normalize(lerp(nb, n, 0.6 * sDrin));
+}
 albedo = lerp(albedo, float3(0.40, 0.34, 0.26), quarz * 0.7);
 
 // Feuchte und lose Krümel aus UV 0 (aus der Simulation)
@@ -726,23 +760,34 @@ if (HalbX > 0.0 && HalbY > 0.0)
 	}
 }
 float stufe = log2(max(1.0, breite / 0.001));                        // 0.001 = zwei Bildpunkte
-float2 uv = P.xy / 120.0;                                            // wirkliche Größe des Fotos
+float2 uv = P.xy / GROESSE;                                          // wirkliche Größe des Fotos
 #if PIXELSHADER && !RAYHITGROUPSHADER
 float3 foto = Texture2DSampleBias(Foto, FotoSampler, uv, stufe).rgb;
 #else
 float3 foto = Texture2DSample(Foto, FotoSampler, uv).rgb;
 #endif
-foto = lerp(foto, dot(foto, float3(0.2126, 0.7152, 0.0722)).xxx, 0.30) * float3(0.70, 0.73, 0.68);
+//FARBE
 Normale = normalize(lerp(Nor, float3(0.0, 0.0, 1.0), saturate(stufe / 4.0)));
-Leucht = Bild * float3(1.10, 1.0, 0.86) * (Raum * weich);            // wie M_Zimmer
+Leucht = Bild * TOENUNG * (Raum * weich);                            // wie M_Zimmer oder M_Natur
 Rauh = lerp(saturate(Rau * 0.85), 1.0, weich);                       // etwas glatter als im Foto: spiegelt streifend das Zimmer
 Glanz = 0.5 * (1.0 - weich);
 return foto * (1.0 - weich);
 """
 
 
-def wood_material(tex, cube=None):
-    m = new_material("M_Holz")
+EICHE_HLSL = "foto = lerp(foto, dot(foto, float3(0.2126, 0.7152, 0.0722)).xxx, 0.30) * float3(0.70, 0.73, 0.68);"
+# Waldboden: feines Erdfoto, dunkler Humus, große feuchte und moosige Flecken gegen die Wiederholung des Fotos
+WALD_HLSL = """
+float fleck = sin(P.x * 0.21 + 1.7 * sin(P.y * 0.13)) * sin(P.y * 0.17 + 1.3 * sin(P.x * 0.11 + 2.0));
+float hell = dot(foto, float3(0.2126, 0.7152, 0.0722));
+foto = lerp(hell * float3(0.62, 0.46, 0.31), hell * float3(0.30, 0.42, 0.13), smoothstep(0.05, 0.55, fleck)) * (0.85 + 0.3 * fleck);
+"""
+ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.20, 1.05, 0.72)
+NATUR_BRIGHTNESS = 0.45  # Wald im Hintergrund, von der Sonne beschienen: heller als das Zimmer
+
+
+def wood_material(tex, cube=None, name="M_Holz", farbe="diff", groesse=120.0, code=EICHE_HLSL, ton=ZIMMER_TON):
+    m = new_material(name)
     wp = expr(m, unreal.MaterialExpressionWorldPosition, -900, 0)
     mask = expr(m, unreal.MaterialExpressionComponentMask, -750, 0)
     mask.set_editor_property("r", True)
@@ -750,7 +795,7 @@ def wood_material(tex, cube=None):
     mask.set_editor_property("b", False)
     mask.set_editor_property("a", False)
     div = expr(m, unreal.MaterialExpressionDivide, -600, 0)
-    div.set_editor_property("const_b", 120.0)  # wie uv in HOLZ_HLSL
+    div.set_editor_property("const_b", groesse)  # wie uv in HOLZ_HLSL
     MEL.connect_material_expressions(wp, "", mask, "")
     MEL.connect_material_expressions(mask, "", div, "A")
     S = unreal.MaterialSamplerType
@@ -769,12 +814,13 @@ def wood_material(tex, cube=None):
         return p
 
     cu = expr(m, unreal.MaterialExpressionCustom, 0, 0)
-    cu.set_editor_property("code", HOLZ_HLSL)
+    cu.set_editor_property("code", HOLZ_HLSL.replace("//FARBE", code).replace("GROESSE", "%.1f" % groesse)
+                           .replace("TOENUNG", "float3(%.3f, %.3f, %.3f)" % ton))
     cu.set_editor_property("description", "Tischplatte mit weicher Hinterkante")
     F1, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
     cu.set_editor_property("output_type", F3)
     ins = [("P", wp, ""), ("Kamera", expr(m, unreal.MaterialExpressionCameraPositionWS, -900, 200), ""),
-           ("Foto", tex_object(m, tex["diff"], S.SAMPLERTYPE_COLOR, -400, 0, "Foto"), ""),
+           ("Foto", tex_object(m, tex[farbe], S.SAMPLERTYPE_COLOR, -400, 0, "Foto"), ""),
            ("Nor", outs[0], "RGB"), ("Rau", outs[1], "G"),
            ("Raum", vom_spiel("Raum", 0, 800), ""), ("MitteX", vom_spiel("MitteX", 1, 880), ""),
            ("MitteY", vom_spiel("MitteY", 2, 960), ""), ("HalbX", vom_spiel("HalbX", 3, 1040), ""),
@@ -807,9 +853,9 @@ def wood_material(tex, cube=None):
 ROOM_BRIGHTNESS = 0.2  # Zimmer am sonnigen Nachmittag: heller, aber dunkler als das Terrarium
 
 
-def backdrop_material(cube):
-    """Zimmer im Hintergrund: das HDRI-Foto auf einer großen Kugel (nur Anzeige, wirft kein Licht)."""
-    m = new_material("M_Zimmer")
+def backdrop_material(cube, name="M_Zimmer", brightness=ROOM_BRIGHTNESS, farbton=ZIMMER_TON):
+    """Zimmer oder Wald im Hintergrund: das HDRI-Foto auf einer großen Kugel (nur Anzeige, wirft kein Licht)."""
+    m = new_material(name)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
     cv = expr(m, unreal.MaterialExpressionCameraVectorWS, -800, 0)
@@ -826,13 +872,49 @@ def backdrop_material(cube):
     # Zimmer gedimmt und etwas wärmer: das graue Foto ließ das ganze Bild kalt wirken
     dim = expr(m, unreal.MaterialExpressionMultiply, -250, 0)
     MEL.connect_material_expressions(ts, "RGB", dim, "A")
-    MEL.connect_material_expressions(scalar_param(m, "Brightness", ROOM_BRIGHTNESS, -450, 250), "", dim, "B")
+    MEL.connect_material_expressions(scalar_param(m, "Brightness", brightness, -450, 250), "", dim, "B")
     warm = expr(m, unreal.MaterialExpressionConstant3Vector, -250, 250)
-    warm.set_editor_property("constant", unreal.LinearColor(1.10, 1.0, 0.86, 1.0))
+    warm.set_editor_property("constant", unreal.LinearColor(farbton[0], farbton[1], farbton[2], 1.0))
     ton = expr(m, unreal.MaterialExpressionMultiply, -100, 0)
     MEL.connect_material_expressions(dim, "", ton, "A")
     MEL.connect_material_expressions(warm, "", ton, "B")
     MEL.connect_material_property(ton, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    return finish(m)
+
+
+BLAETTER_HLSL = r"""
+// Sonnenflecken unter einem Blätterdach: helle, weiche Flecken, die im Luftzug langsam wandern. Gerechnet quer zur
+// Sonnenrichtung (wie Licht_Fenster), damit Halme und Steine den Fleck fortsetzen.
+float3 s = normalize(float3(0.45, -0.60, -0.66));
+float3 a = normalize(cross(s, float3(0.0, 0.0, 1.0)));
+float2 q = float2(dot(P, a), dot(P, cross(s, a))) / 4.5;
+q += 0.10 * float2(sin(Zeit * 0.53 + q.y * 0.6), sin(Zeit * 0.41 + q.x * 0.7));
+float nah = 9.0;
+for (int j = -1; j <= 1; j++)
+{
+	for (int i = -1; i <= 1; i++)
+	{
+		float2 z = floor(q) + float2(i, j);
+		float2 h = frac(sin(float2(dot(z, float2(127.1, 311.7)), dot(z, float2(269.5, 183.3)))) * 43758.5453);
+		nah = min(nah, length(z + h - q) / (0.42 + 0.40 * frac(h.x * 7.31 + h.y * 3.17)));
+	}
+}
+return lerp(0.22, 1.0, 1.0 - smoothstep(0.35, 1.0, nah));
+"""
+
+
+def leaf_light_material():
+    """Lichtfunktion der Sonne in der Umgebung „Natur“ (UAntHabitatComponent::ShowNature)."""
+    m = new_material("M_Blaetterlicht")
+    m.set_editor_property("material_domain", unreal.MaterialDomain.MD_LIGHT_FUNCTION)
+    cu = expr(m, unreal.MaterialExpressionCustom, -300, 0)
+    cu.set_editor_property("code", BLAETTER_HLSL)
+    cu.set_editor_property("description", "Sonne durch Blätter")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    cu.set_editor_property("inputs", [custom_input("P"), custom_input("Zeit")])
+    MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionWorldPosition, -600, 0), "", cu, "P")
+    MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionTime, -600, 150), "", cu, "Zeit")
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return finish(m)
 
 
@@ -924,6 +1006,20 @@ def build():
     simple_material("M_Silikon", (0.10, 0.13, 0.125), 0.4, 0.4, instanced=False)
     heatmat_material()
     m_zimmer = backdrop_material(hdri) if hdri is not None else None
+    # Umgebung „Natur“ (Einstellungen oder ant.umgebung 1): Waldbach statt Zimmer, Waldboden statt Tisch, Sonne durch Blätter
+    natur = None
+    try:
+        for x in list(import_file(os.path.join(raw, "natur_1k.hdr"), TEX, "T_Natur_HDRI")) + [unreal.load_asset(TEX + "/T_Natur_HDRI")]:
+            if isinstance(x, unreal.TextureCube):
+                natur = x
+    except Exception as e:  # noqa: BLE001
+        warn("Natur-Foto: %s" % e)
+    if natur is not None:
+        backdrop_material(natur, "M_Natur", NATUR_BRIGHTNESS, NATUR_TON)
+        wood_material(tex, natur, "M_Waldboden", "feinA", 9.0, WALD_HLSL, NATUR_TON)
+        leaf_light_material()
+    else:
+        warn("Natur-Foto wurde nicht als Cubemap importiert – die Umgebung bleibt das Zimmer")
     try:
         import ae_materialien_ameisen  # noqa: F401  (Ameisen-Darstellung, eigener Teil)
         import importlib

@@ -1,0 +1,39 @@
+// Öffnung vor dem Nest ("Nestlicht"): Von der Kameraseite aus wird genau so viel Erde weggelassen, dass man in jede
+// Kammer hineinsieht. Das Nest selbst und die Simulation bleiben unverändert, es betrifft nur das Bild.
+//
+// Je Spalte der Scheibe (U quer, Y hoch) steht in Open, wie viele Zellen ab der Scheibe leer gezeichnet werden:
+// an einer Kammer bis zu ihrer Vorderwand, daneben läuft die Tiefe als rauer Trichter zur Scheibe hin aus. Der Boden
+// jeder Kammer bleibt als Kante stehen, damit keine Ameise in der Luft hängt.
+#pragma once
+#include "antsim/Api.h"
+#include "antsim/SimTypes.h"
+#include "antsim/Native.h"
+#include <vector>
+
+namespace AntSim
+{
+    struct ANTSIM_API NestWindow
+    {
+        /// Zellen ab der Scheibe, die weggelassen werden: Open[u + y * U]. Leer = keine Öffnung.
+        std::vector<short> Open;
+        int U = 0, Y = 0, Side = 0;
+        int Lowest = 0;       // tiefste Nestzelle (y), fürs Ausrichten der Kamera
+        int NestColumns = 0;  // Spalten mit Nest; 0 = nichts zu öffnen
+
+        /// Rechnet die Öffnung neu. side wie CutInfo (0 vorne, 1 links, 2 hinten, 3 rechts). steep = Zellen Tiefe je Zelle
+        /// Abstand (kleiner = breiter offen), amount 0..1 blendet die Öffnung auf.
+        void Build(const GridInfo& grid, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight,
+                   const NativeArray<ushort>& distOut, int side, float steep = 1.6f, float amount = 1.0f);
+
+        /// Trägt die Öffnung in einen Schnitt ein. Das Fenster muss leben, solange der Schnitt benutzt wird.
+        void Apply(CutInfo& cut) const
+        {
+            cut.open = NestColumns > 0 ? Open.data() : nullptr;
+            cut.openU = U;
+            if (cut.open) cut.side = Side;
+        }
+
+        /// Setzt dirty[Chunk] = 1 für jeden Bereich, dessen Bild sich gegenüber o ändert (mit Rand für die Glättung).
+        void MarkChanged(const NestWindow& o, const GridInfo& grid, NativeArray<byte> dirty) const;
+    };
+}
