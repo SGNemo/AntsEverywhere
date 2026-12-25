@@ -91,7 +91,7 @@ namespace AntSim
                 const float r = std::sqrt((float)(a * a + b * b));
                 if (uu < 0 || yy < 0 || uu >= U || yy >= Y || r > 5.0f) continue;
                 // Der Boden bleibt als Kante stehen, Decke und Seiten weichen weiter zurück: so sieht man hinein
-                const float back = r < 0.5f ? 1.0f + free : b > 0 ? 0.8f * free + 0.5f * r : b == 0 ? 0.5f * free + 0.5f * r : 0.4f * r;
+                const float back = r < 0.5f ? 1.0f + free : b > 0 ? 1.0f * free + 0.35f * r : b == 0 ? 0.5f * free + 0.5f * r : 0.4f * r;
                 float& l = lid[(size_t)uu + (size_t)yy * U];
                 l = std::min(l, d + back);
             }
@@ -139,6 +139,20 @@ namespace AntSim
         }
         for (size_t i = 0; i < n; i++) depth[i] = std::min(std::max(0.0f, cone[i]), lid[i]);
 
+        // Höhe der Erde an der Scheibe, geglättet: ihre ganzen Zellen ergaben unter der Grassode senkrechte Rillen (PC-Runde 22)
+        std::vector<float> rim(U);
+        for (int u = 0; u < U; u++)
+        {
+            float sum = 0.0f, weight = 0.0f;
+            for (int a = std::max(0, u - 9); a <= std::min(U - 1, u + 9); a++)
+            {
+                const int3 front = CellAt(side, g.size, a, 0, 0);
+                const float q = 10.0f - std::abs((float)(a - u));
+                sum += q * initialHeight[front.x + g.size.x * front.z]; weight += q;
+            }
+            rim[u] = sum / weight;
+        }
+
         for (int y = 0; y < Y; y++)
         for (int u = 0; u < U; u++)
         {
@@ -162,11 +176,13 @@ namespace AntSim
             }
             // Grassode: dicht unter der Oberfläche bleibt die Erde vorn stehen (etwa 5 bis 9 mm, unten ausgefranst),
             // sonst schweben die Halme an der Scheibe über der Öffnung. Darunter weicht die Fläche schräg zurück.
-            const int3 front = CellAt(side, g.size, u, 0, 0);
-            const float below = initialHeight[front.x + g.size.x * front.z] - y - 3.5f - 4.0f * Soft(u / 9.0f + 200.0f, y / 14.0f) - 3.0f * Soft(u / 3.1f + 300.0f, y / 3.1f);
-            e = std::min(e, std::max(0.0f, below) * 3.2f);
+            // Das Ausfransen gilt nur der Kante: weiter innen vergeht es, sonst zieht es sich als senkrechte Rillen in die Tiefe.
+            auto edge = [](float in, float rough, float mean, float fade) { return in - mean - (rough - mean) * std::exp(-std::max(in, 0.0f) / fade); };
+            const float below = edge(rim[u] - y - 3.5f, 4.0f * Soft(u / 9.0f + 200.0f, y / 14.0f) + 3.0f * Soft(u / 3.1f + 300.0f, y / 3.1f), 3.5f, 6.0f);
+            e = std::min(e, std::max(0.0f, below) * (2.4f + 1.6f * Soft(u / 23.0f + 250.0f, y / 12.0f)) - (5.0f * Clod((float)u, (float)y, 6.5f, 41) + 2.5f * Clod((float)u, (float)y, 2.9f, 53)) * math::clamp(below / 6.0f, 0.0f, 1.0f));
+            e = std::max(e, 0.0f);
             // Auch links und rechts bleibt ein Streifen stehen: sonst reicht die Öffnung bis ins Seitenglas und man sieht hindurch
-            const float beside = std::min(u, U - 1 - u) - 2.0f - 11.0f * Soft(u / 9.0f + 400.0f, y / 13.0f) - 3.0f * Soft(u / 3.1f + 500.0f, y / 3.1f);
+            const float beside = edge(std::min(u, U - 1 - u) - 2.0f, 11.0f * Soft(u / 9.0f + 400.0f, y / 13.0f) + 3.0f * Soft(u / 3.1f + 500.0f, y / 3.1f), 7.0f, 16.0f);
             // Nur dicht vor Kammern darf er tiefer weichen, damit er keine verdeckt
             const float away = from[i] < 0 ? 1e3f : (source[(size_t)from[i]] - cone[i]) / wall;
             e = std::min(e, std::max(0.0f, beside) * (1.3f + 0.35f * std::max(0.0f, 14.0f - away)));
@@ -185,7 +201,13 @@ namespace AntSim
             const int3 q = g.WorldToCell(p + off * g.cell);
             if (g.InBounds(q) && cells[g.Index(q)] == CellType::Air && q.y < initialHeight[q.x + g.size.x * q.z] - 1) sum += 0.2f;
         }
-        return sum;
+        // Auch der Rand der Bruchfläche um einen Raum: trocken und hell stand er am PC als weiße Linie um die Kammer
+        for (int k = 0; k < 4 && sum < 1.0f; k++)
+        {
+            const int3 q = g.WorldToCell(p + ((k < 2 ? side : other) * (k & 1 ? 2.0f : -2.0f) - n * 0.7f) * g.cell);
+            if (g.InBounds(q) && cells[g.Index(q)] == CellType::Air && q.y < initialHeight[q.x + g.size.x * q.z] - 1) sum += 0.45f;
+        }
+        return math::min(sum, 1.0f);
     }
 
     void NestWindow::MarkChanged(const NestWindow& o, const GridInfo& g, NativeArray<byte> dirty) const

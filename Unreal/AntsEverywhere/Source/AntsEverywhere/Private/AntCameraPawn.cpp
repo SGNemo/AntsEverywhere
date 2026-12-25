@@ -107,7 +107,7 @@ void AAntCameraPawn::ResetView(const FVector& Center, float Dist)
 	Pitch = 12.f;
 }
 
-void AAntCameraPawn::FrameNest(const FBox& Rooms)
+void AAntCameraPawn::FrameNest(const FBox& Rooms, float ToGlass, float UnderSod)
 {
 	if (CamMode != EAntCamMode::Orbit || Pitch > 55.f || !Rooms.IsValid) return;
 	const float TanX = FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5f));
@@ -115,9 +115,12 @@ void AAntCameraPawn::FrameNest(const FBox& Rooms)
 	const int32 S = HorizontalSide();
 	const float Wide = (float)(S == 0 || S == 2 ? Half.Y : Half.X), Deep = (float)(S == 0 || S == 2 ? Half.X : Half.Y);
 	// Rand ringsum, damit Grasnarbe und Bruchfläche mit im Bild sind; 16:9 reicht hier als Annahme
-	const float Dist = FMath::Max3(Wide * 1.12f, (float)Half.Z * 1.12f * 16.f / 9.f, 3.5f) / TanX + Deep;
+	const float Fit = FMath::Max3(Wide * 1.12f, (float)Half.Z * 1.12f * 16.f / 9.f, 3.5f) / TanX + Deep;
+	// Vor der Scheibe bleiben und flach genug schauen: Bei einem jungen Nest dicht unter dem Gras stand sonst nur die Grassode im Bild
+	const float Dist = FMath::Max(Fit, ToGlass + 3.f);
 	if (Dist > Distance * 0.9f) return; // schon nah genug
-	TargetBefore = Target; DistanceBefore = Distance;
+	TargetBefore = Target; DistanceBefore = Distance; PitchBefore = Pitch;
+	Pitch = NestPitch = FMath::Min(Pitch, FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(UnderSod, FMath::Max(ToGlass, 1.f))), -12.f, 55.f));
 	Target = NestTarget = Rooms.GetCenter();
 	Distance = FMath::Clamp(Dist, MinDistance, MaxDistance);
 	bAtNest = true;
@@ -125,9 +128,15 @@ void AAntCameraPawn::FrameNest(const FBox& Rooms)
 
 void AAntCameraPawn::LeaveNest()
 {
-	if (bAtNest && Target.Equals(NestTarget, 0.01)) { Target = TargetBefore; Distance = DistanceBefore; }
+	if (bAtNest && Target.Equals(NestTarget, 0.01)) 
+	{
+		Target = TargetBefore; Distance = DistanceBefore;
+		if (FMath::IsNearlyEqual(Pitch, NestPitch, 0.01f)) Pitch = PitchBefore;
+	}
 	bAtNest = false;
 }
+
+void AAntCameraPawn::BackOut() { Distance = FMath::Clamp(FMath::Max(Distance, CurDistance + 6.f), MinDistance, MaxDistance); }
 
 void AAntCameraPawn::FrameBlock(const FVector& Center, const FVector& Size, float BaseZ)
 {
