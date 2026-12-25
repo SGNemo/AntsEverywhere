@@ -87,6 +87,7 @@ protected:
 private:
 	void EnsureBuilt();
 	void LoadMaterials();
+	void UpdateParts(); // alle Formen des Bildes (sucht zuerst die ganzen Ameisen im letzten Bild)
 	void UpdatePart(int32 PartIndex);
 
 	struct FPartState

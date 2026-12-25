@@ -283,6 +283,17 @@ namespace AntVis
         for (int i = 0; i < n; i++) last[(size_t)i] = now[(size_t)i].key;
     }
 
+    void WholeMemory::Match(const PoseFrame& f)
+    {
+        all.clear();
+        for (int p = 0; p < (int)Part::Count; p++)
+        {
+            start[p] = (int)all.size();
+            if (IsWholeAnt((Part)p)) all.insert(all.end(), f.list[p].begin(), f.list[p].end());
+        }
+        memory.Match(all, was);
+    }
+
     void PoseFrame::Clear()
     {
         for (auto& l : list) l.clear();
