@@ -14,6 +14,10 @@ for seite in [k for k in range(8) if k not in weg_felder and umland[k]]:
     me = bpy.data.meshes.new("umland")
     me.from_pydata(up_[:, [0, 2, 1]].tolist(), [], ut_[:, ::-1].tolist())
     me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
+    un_ = np.fromfile(os.path.join(SZENE, "umland%d_n.bin" % seite), np.float32).reshape(-1, 3)
+    nass_ = np.zeros((len(up_), 3), np.float32)
+    nass_[:, 0] = 0.45 * np.clip((0.75 - un_[:, 1]) / 0.4, 0, 1)      # Erdabbruch feucht wie im Becken (AntDekoComponent.cpp)
+    me.attributes.new("wet", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", nass_.ravel())
     me.materials.append(sandstoff)
     o = bpy.data.objects.new("umland", me)
     sc.collection.objects.link(o)
@@ -36,6 +40,7 @@ for seite in [k for k in range(8) if k not in weg_felder and umland[k]]:
 so_, x_, z_, o_ = bpy.data.meshes.new("sockel"), S["size"][0] / 2, S["size"][2] / 2, S["origin"]
 mx_, mz_ = o_[0] + x_, o_[2] + z_
 so_.from_pydata([(mx_ + a * x_, mz_ + c * z_, o_[1] - t) for t in (0, 27) for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [], [(0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+so_.attributes.new("wet", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", [0.45, 0, 0] * 8)
 so_.materials.append(sandstoff)
 sc.collection.objects.link(bpy.data.objects.new("sockel", so_))
 boden_ = bpy.data.meshes.new("waldboden")
