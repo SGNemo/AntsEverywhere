@@ -159,7 +159,7 @@ void AAntCameraPawn::Tick(float DeltaSeconds)
 void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 {
 	const float Want = CamMode == EAntCamMode::Ride ? RideFocus : FocusDistance > 0.f ? FocusDistance : CamMode == EAntCamMode::Fly ? 5.f : CurDistance;
-	const float Strength = CamMode == EAntCamMode::Ride ? 0.5f * MacroStrength : MacroStrength; // so nah sonst nur Matsch hinter den Fühlern
+	const float Strength = CamMode == EAntCamMode::Ride ? AntCam::RideBlur * MacroStrength : MacroStrength;
 	CurFocus = CurFocus <= 0.f ? Want : FMath::Lerp(CurFocus, Want, 1.f - FMath::Exp(-6.f * DeltaSeconds));
 	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;

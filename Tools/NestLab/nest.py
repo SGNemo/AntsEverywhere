@@ -256,12 +256,14 @@ if WAS == "innen":            # Kamera steht wirklich in der Kammer: Platz mit d
 if WAS == "sicht":            # Kamera sitzt auf einer Ameise, Lage aus dem Spiel (AntRideCam.h)
     q = NJ["sicht"]
     loc, vorn_, oben_ = B(q["pos"]), B(q["fwd"]), B(q["up"])
-    tgt, blende = loc + vorn_ * q["scharf"], 9
+    tgt, blende = loc + vorn_ * q["scharf"], 50
     cam.lens, cam.clip_start = 18 / math.tan(math.radians(q["fov"] / 2)), .02
     for o in sc.objects:
         if o.type == "LIGHT":
             o.hide_render = True
-    lampe(loc + oben_ * .05, 1.2 * LICHTER, (1, .84, .66), .05)
+    seite = vorn_.cross(oben_).normalized()
+    lampe(loc + oben_ * .08 + seite * .12, 7 * LICHTER, (1, .8, .6), .04)
+    lampe(loc + oben_ * .25 + vorn_ * .9 - seite * .2, 12 * LICHTER, (1, .62, .34), .1)
     for k in KAM:
         lampe(B(k["m"]) + Vector((0, 0, k["halb"][1] * .4)), 14 * LICHTER, (1, .66, .38), .12)
     sc.view_settings.exposure += .5
