@@ -67,7 +67,7 @@ def groesstes(v, n, f):
     k = l == np.bincount(l).argmax(); neu = np.cumsum(k) - 1; f = f[k[f[:, 0]]]; return v[k], n[k], neu[f]
 
 
-def auge(D, mitte, achsen, a=.00090, hoehe=.00004, h=.000095):
+def auge(D, mitte, achsen, a=.00090, hoehe=.00007, h=.000095):
     """rechtes Auge: die echte Wölbung als Höhenbild entlang der Augenachse, darauf ein Sechseckgitter aus kleinen Linsen (je Linse sauber abgetastet, sonst entstehen Streifen).
     Zum Rand hin werden die Linsen flach, eine feine Furche trennt sie vom Kopf, dann sinkt die Fläche unter die Haut."""
     N_, U, V, ru, rv = achsen; nu, nv = int(2.32 * ru / h), int(2.32 * rv / h); pu, pv = np.meshgrid((np.arange(nu) - nu / 2) * h, (np.arange(nv) - nv / 2) * h, indexing="ij")
@@ -104,7 +104,7 @@ if __name__ == "__main__":
     A = A * np.sign(A[0]); ru, rv = np.percentile(np.abs((au - m) @ U), 98) * 1.16, np.percentile(np.abs((au - m) @ V), 98) * 1.16; print("Auge", m, "halbe Achsen", ru, rv, "Richtung", A)
     kv, kn, kf = groesstes(*netz(D, LO, H)); ev, en, ef, el = auge(D, m, (A, U, V, ru, rv)); sp = np.array([-1, 1, 1])
     V_ = np.concatenate([kv, ev, ev * sp]); N_ = np.concatenate([kn, en, en * sp]); F = np.concatenate([kf, ef + len(kv), ef[:, ::-1] + len(kv) + len(ev)])
-    g = np.zeros(len(V_), np.uint8); e = V_[len(kv):].copy(); e[:, 0] = np.abs(e[:, 0]); g[len(kv):] = 255 * step(1.03, .98, np.hypot((e - m) @ U / ru, (e - m) @ V / rv))
+    g = np.zeros(len(V_), np.uint8); e = V_[len(kv):].copy(); e[:, 0] = np.abs(e[:, 0]); g[len(kv):] = 255 * step(1.06, .93, np.hypot((e - m) @ U / ru, (e - m) @ V / rv))
     # Punkt der Grube auf der Haut
     p = np.array([0, .0012, 0]) + kv[(np.abs(kv[:, 0] - GRUBE[0]) < .0006) & (np.abs(kv[:, 2] - GRUBE[2] - .001) < .0006) & (kv[:, 1] > .01)].mean(0); print("Fühlergelenk", p, "Punkte", len(V_), "Dreiecke", len(F))
     np.savez_compressed(sys.argv[2], v=V_.astype(np.float32), n=np.round(N_ * 32000).astype(np.int16), f=F.astype(np.int32), g=g, linse=np.concatenate([0 * kv[:, 0], el, el]).__mul__(255).astype(np.uint8), fuehler=np.array([p, p * sp]), auge=np.array([m, m * sp]))

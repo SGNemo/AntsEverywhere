@@ -39,6 +39,7 @@ def kopf():
     c[:, 0] += q["linse"] / 255. * (aug > .02)                                 # im Auge: Raster der Linsen
     for p in q["fuehler"]:                                                    # Fühlergruben: matte Gelenkhaut statt blankem Panzer
         c[:, 2] = np.maximum(c[:, 2], .8 * step(.0052, .0026, np.linalg.norm(v - p, axis=1)))
+    c[:, 2] = np.maximum(c[:, 2], .95 * ((ax < .0180) & (z > .0485) & (y < -.0052)))      # Polster hinter den Kiefern: dunkel und matt
     s.add(v, n, f, c); kruemel(s, v, n, (aug < .05) * step(-.3, .3, n[:, 1]) * (.25 + step(.45, .65, nah.feldrauschen(v * 1.3, 0, 9) * .5 + .5)), 90, 88); s.fertig()
     haut = lambda c: (c[:, 1] < .05) * (c[:, 2] < .3) * (c[:, 3] < .5) * 1.
     frei = lambda p: step(.0145, .0200, np.min([np.linalg.norm(p - m, axis=1) for m in q["auge"]], 0))      # lange Borsten nicht quer vor den Augen

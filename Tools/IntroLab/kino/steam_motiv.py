@@ -267,7 +267,7 @@ def licht():
     nt.links.new(env.outputs[0], warm.inputs[6]); warm.inputs[7].default_value = (1.0, .84, .60, 1); nt.links.new(warm.outputs[2], bg.inputs[0])
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["To Min"].default_value, mr.inputs["To Max"].default_value = float(os.environ.get("AE_UMGEBUNG", ".45")), float(os.environ.get("AE_WALD", "1.15"))
     nt.links.new(lp.outputs["Is Camera Ray"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], bg.inputs[1])
-    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), 60000, 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), float(os.environ.get("AE_SAUM", "3000")), .90, (1, .80, .55), None),
+    for n, ort, kraft, gr, farbe, ziel in (("lampe", (-6, 8, 7), float(os.environ.get("AE_LAMPE", "42000")), 1.10, (1, .70, .40), None), ("saum", (8, 6, 4.5), float(os.environ.get("AE_SAUM", "3000")), .90, (1, .80, .55), None),
                                            ("fenster", (3.2, -5.5, 6.5), float(os.environ.get("AE_FENSTERLICHT", "700")), (.42, .30), (1, .95, .88), None), ("streifen", (-2.5, -4.8, 1.7), float(os.environ.get("AE_STREIFEN", "70")), (1.1, .7), (1, .88, .74), None), ("boden", (.9, -4.2, .10), float(os.environ.get("AE_BODEN", "170")), (3.4, .9), (1, .78, .56), None), ("oben", (0, 1.5, 7), float(os.environ.get("AE_OBEN", "15")), (4, 1.0), (.96, .97, 1), None), ("gruen", (5, 7, 5), float(os.environ.get("AE_GRUEN", "35")), (3, 3), (.90, 1, .82), None)):
         if isinstance(gr, tuple):
             l = bpy.data.lights.new(n, "AREA"); l.shape, l.size, l.size_y = "RECTANGLE", *gr; l.energy, l.color = kraft, farbe
