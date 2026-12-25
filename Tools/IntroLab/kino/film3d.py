@@ -867,7 +867,10 @@ def tiere(koll):
             for k_ in range(6):
                 c_ = J[:, k_ * 3] - V[:, 1]; sd_ = np.sign(np.median((c_ * se_).sum(1))); la_ = np.median((c_ * vo_).sum(1)) / G; rg_ = 1 if la_ > .015 else -1 if la_ < -.015 else 0
                 zu_ = se_ * sd_ * {1: .038, 0: .040, -1: .034}[rg_] + vo_ * {1: .040, 0: .004, -1: -.046}[rg_]
-                J[:, k_ * 3 + 2] += zu_ * br_; J[:, k_ * 3 + 1] += (zu_ * .45 + np.array([0, .012, 0])) * br_
+                fz_ = zu_ * br_; still = np.r_[False, np.linalg.norm(np.diff(J[:, k_ * 3 + 2], axis=0), axis=1) < 2e-4]; still[:-1] |= still[1:]; w_ = np.flatnonzero(np.diff(np.r_[0, still.astype(int), 0]))
+                if len(w_):                          # solange der Fuß steht, bleibt seine Zugabe fest, im Schritt gleitet sie zur nächsten
+                    kn_ = np.concatenate([[p0, p1 - 1] for p0, p1 in w_.reshape(-1, 2)]); we_ = np.concatenate([[fz_[p0:p1].mean(0)] * 2 for p0, p1 in w_.reshape(-1, 2)]); fz_ = np.stack([np.interp(np.arange(len(fz_)), kn_, we_[:, q_]) for q_ in range(3)], 1)
+                J[:, k_ * 3 + 2] += fz_; J[:, k_ * 3 + 1] += (zu_ * .45 + np.array([0, .012, 0])) * br_
         if np.any(boden):
             fu = [2, 5, 8, 11, 14, 17]
             dz = DE(DE.fuss, J[:, fu, 0], J[:, fu, 2]) - GRUND(J[:, fu, 0], J[:, fu, 2]) + .004
@@ -913,6 +916,9 @@ def tiere(koll):
             i_ = len(zf) // 2; Jb = tier.beine(t["gelenke"], t["brust"], nrm(t["vor"]), nrm(t["auf"]), G, art, t["luft"])[i_]; vo = nrm(t["vor"])[i_]; au = nrm(t["auf"])[i_]; sv = np.cross(vo, au); T_ = t["brust"][i_]; dk_ = lambda q: np.round([np.dot(q - T_, sv) / G, np.dot(q - T_, vo) / G, (q[2] - float(hoch(q[None, 0], q[None, 1])[0])) / G], 3)
             print("G", G, "Brust über Boden", dk_(T_), "Kopf", dk_(t["kopf"][i_]), "Leib", dk_(t["leib"][i_]))
             for k_ in range(6): print("BEIN", k_, "Hüfte", dk_(Jb[k_ * 3]), "Knie", dk_(Jb[k_ * 3 + 1]), "Fuß", dk_(Jb[k_ * 3 + 2]))
+            for k_ in range(6):          # rutscht ein stehender Fuß? Weg je Filmbild in Hundertstel Millimeter
+                fu_ = t["gelenke"][:, k_ * 3 + 2]; hf_ = fu_[:, 2] - hoch(fu_[:, 0], fu_[:, 1]); we_ = np.linalg.norm(np.diff(fu_[:, :2], axis=0), axis=1) * 1000 / np.diff(zf); st_ = (hf_[1:] < .05) & (we_ < 40)
+                print("RUTSCH", k_, "steht %.0f %%" % (100 * st_.mean()), "Weg Mitte %.1f, 95 %% %.1f" % (np.median(we_[st_]), np.percentile(we_[st_], 95)) if st_.any() else "")
             sys.exit()
         for name, lg in tier.ameise_teile(t):
             if not haar and nah > 30 and name in ("Kiefer",):
