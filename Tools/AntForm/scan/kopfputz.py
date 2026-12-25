@@ -67,7 +67,7 @@ def groesstes(v, n, f):
     k = l == np.bincount(l).argmax(); neu = np.cumsum(k) - 1; f = f[k[f[:, 0]]]; return v[k], n[k], neu[f]
 
 
-def auge(D, mitte, achsen, a=.00090, hoehe=.00007, h=.000095):
+def auge(D, mitte, achsen, a=.00090, hoehe=.00005, h=.000095):
     """rechtes Auge: die echte Wölbung als Höhenbild entlang der Augenachse, darauf ein Sechseckgitter aus kleinen Linsen (je Linse sauber abgetastet, sonst entstehen Streifen).
     Zum Rand hin werden die Linsen flach, eine feine Furche trennt sie vom Kopf, dann sinkt die Fläche unter die Haut."""
     N_, U, V, ru, rv = achsen; nu, nv = int(2.32 * ru / h), int(2.32 * rv / h); pu, pv = np.meshgrid((np.arange(nu) - nu / 2) * h, (np.arange(nv) - nv / 2) * h, indexing="ij")
@@ -78,7 +78,7 @@ def auge(D, mitte, achsen, a=.00090, hoehe=.00007, h=.000095):
     for o in (0, .5):                                                     # zwei versetzte Rechteckgitter ergeben das Sechseckgitter, jede Linse sitzt und wölbt sich ein wenig anders
         cu, cw = np.round(u - o).astype(int), np.round(w - o).astype(int); st = r.normal(0, .035, (2, 90, 90)); st[1] /= 3 ** .5; kr = r.normal(1, .10, (90, 90)); q = (cu + 45, cw + 45)
         d = (u - o - cu - st[0][q]) ** 2 + 3 * (w - o - cw - st[1][q]) ** 2; m = d < best; best = np.where(m, d, best); ton = np.where(m, kr[q], ton)
-    Z = Z + .0025 * np.clip(1 - el ** 2, 0, 1) + hoehe * ton * np.clip(1 - best / .32, 0, 1) * step(1.05, .97, el) - .00030 * np.exp(-((el - .985) / .035) ** 2) - .0045 * step(.985, 1.14, el)
+    Z = Z + .0024 * np.clip(1 - el ** 2, 0, 1) + hoehe * ton * np.clip(1 - best / .32, 0, 1) * step(1.05, .97, el) - .00030 * np.exp(-((el - .985) / .035) ** 2) - .0045 * step(.985, 1.14, el)
     v = mitte + pu[..., None] * U + pv[..., None] * V + Z[..., None] * N_; gu, gv = np.gradient(Z, h); n = N_ - gu[..., None] * U - gv[..., None] * V; n /= np.linalg.norm(n, axis=-1, keepdims=True)
     i = np.arange(nu * nv).reshape(nu, nv); b = (el < 1.15); f = np.concatenate([np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:]], -1)[b[:-1, :-1]], np.stack([i[:-1, :-1], i[1:, 1:], i[:-1, 1:]], -1)[b[:-1, :-1]]])
     if np.dot(np.cross(U, V), N_) < 0:
@@ -104,7 +104,7 @@ if __name__ == "__main__":
     A = A * np.sign(A[0]); ru, rv = np.percentile(np.abs((au - m) @ U), 98) * 1.16, np.percentile(np.abs((au - m) @ V), 98) * 1.16; print("Auge", m, "halbe Achsen", ru, rv, "Richtung", A)
     kv, kn, kf = groesstes(*netz(D, LO, H)); ev, en, ef, el = auge(D, m, (A, U, V, ru, rv)); sp = np.array([-1, 1, 1])
     V_ = np.concatenate([kv, ev, ev * sp]); N_ = np.concatenate([kn, en, en * sp]); F = np.concatenate([kf, ef + len(kv), ef[:, ::-1] + len(kv) + len(ev)])
-    g = np.zeros(len(V_), np.uint8); e = V_[len(kv):].copy(); e[:, 0] = np.abs(e[:, 0]); g[len(kv):] = 255 * step(1.06, .93, np.hypot((e - m) @ U / ru, (e - m) @ V / rv))
+    g = np.zeros(len(V_), np.uint8); e = V_[len(kv):].copy(); e[:, 0] = np.abs(e[:, 0]); g[len(kv):] = 255 * step(1.05, .91, np.hypot((e - m) @ U / ru, (e - m) @ V / rv))
     # Punkt der Grube auf der Haut
     p = np.array([0, .0012, 0]) + kv[(np.abs(kv[:, 0] - GRUBE[0]) < .0006) & (np.abs(kv[:, 2] - GRUBE[2] - .001) < .0006) & (kv[:, 1] > .01)].mean(0); print("Fühlergelenk", p, "Punkte", len(V_), "Dreiecke", len(F))
     np.savez_compressed(sys.argv[2], v=V_.astype(np.float32), n=np.round(N_ * 32000).astype(np.int16), f=F.astype(np.int32), g=g, linse=np.concatenate([0 * kv[:, 0], el, el]).__mul__(255).astype(np.uint8), fuehler=np.array([p, p * sp]), auge=np.array([m, m * sp]))
