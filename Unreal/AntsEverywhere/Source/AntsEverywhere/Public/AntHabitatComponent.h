@@ -65,7 +65,8 @@ public:
 	/// Nach einem Neustart der Simulation: Lage neu bestimmen (Sand kann anders liegen).
 	void ResetLayout();
 	/// Krümel und Wurzeln auf der offenen Erde (Nestlicht), nullptr = weg.
-	void ShowBruch(const Deko::Bruch* B);
+	/// Portionsweise, je Aufruf eine Sorte (Step zählt weiter, false = fertig): alles auf einmal gab einen Ruckler.
+	bool ShowBruch(const Deko::Bruch* B, int32& Step);
 
 	/// Eingriff des Halters. Action: zucker, insekt (Value 0 Fliege, 1 Mehlwurm, 2 Grille), wasser, befeuchten,
 	/// heizen (Value = °C, 0 = aus), raum (°C), stoeren, winter (Tage, 0 = beenden), abfall, laeuse, marienkaefer (0 = verscheuchen), licht

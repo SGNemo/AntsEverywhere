@@ -2004,7 +2004,7 @@ namespace AntVis
             }
     }
 
-    void ClearView(PoseFrame& f, float3 cam, int own)
+    void ClearView(PoseFrame& f, float3 cam, int own, float back, float3 look)
     {
         struct Box { float3 lo, hi; };
         static const std::vector<Box> boxes = [] {
@@ -2018,19 +2018,45 @@ namespace AntVis
             }
             return b;
         }();
-        constexpr float margin = 0.03f, reach2 = 0.6f * 0.6f; // cm
+        // Abstand eines Punkts zum Kasten um das Teil (cm)
+        auto gap = [&](int p, const Inst& i, const float3& at) {
+            const Box& x = boxes[(size_t)p];
+            const float3 d = at - i.pos;
+            const float3 fw = m::normalizesafe(i.fwd, float3(0, 0, 1)), up = m::normalizesafe(i.up - fw * m::dot(i.up, fw), float3(0, 1, 0));
+            const float3 q(m::dot(d, m::cross(up, fw)), m::dot(d, up), m::dot(d, fw));
+            return m::length(m::max(m::max(x.lo * i.scale - q, q - x.hi * i.scale), float3(0, 0, 0)));
+        };
+        constexpr uint64_t AntKey = 0x10000000u, AntKeys = 0x10000000u; // Schlüssel wie in AddAnt
+        const uint64_t me = AntKey + (uint64_t)m::max(own, 0);
+        auto isAnt = [&](const Inst& i) { const uint64_t k = i.key >> 16; return k >= AntKey && k < AntKey + AntKeys; };
+        const bool ride = own >= 0, behind = ride && back > 0.02f;
+        const float reach = 0.6f + back;
+
+        // Wer der Kamera beim Mitlaufen im Weg ist, verschwindet ganz: halbe Ameisen sähen schlimmer aus
+        std::vector<uint64_t> gone;
+        if (ride)
+            for (int p = 0; p < (int)Part::Count; p++)
+                for (const Inst& i : f.list[p])
+                {
+                    if (!isAnt(i) || (i.key >> 16) == me || m::distance(i.pos, cam) > reach || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) continue;
+                    bool hit = gap(p, i, cam) < 0.09f;
+                    for (int k = 1; behind && k < 8 && !hit; k++) hit = gap(p, i, m::lerp(cam, look, k / 8.0f)) < 0.03f;
+                    if (hit) gone.push_back(i.key >> 16);
+                }
+        std::sort(gone.begin(), gone.end());
+
         for (int p = 0; p < (int)Part::Count; p++)
         {
+            const bool leg = p == (int)Part::Femur || p == (int)Part::Tibia || p == (int)Part::Tarsus;
             std::vector<Inst>& l = f.list[p];
-            const Box& x = boxes[(size_t)p];
             l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) {
-                const float3 d = cam - i.pos;
-                if (m::dot(d, d) > reach2 || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;
-                if (own >= 0 && (i.key >> 16) == 0x10000000u + (uint64_t)own) return false; // Schlüssel wie in AddAnt
-                const float3 fw = m::normalizesafe(i.fwd, float3(0, 0, 1)), up = m::normalizesafe(i.up - fw * m::dot(i.up, fw), float3(0, 1, 0));
-                const float3 q(m::dot(d, m::cross(up, fw)), m::dot(d, up), m::dot(d, fw));
-                const float3 lo = x.lo * i.scale - float3(margin), hi = x.hi * i.scale + float3(margin);
-                return q.x > lo.x && q.y > lo.y && q.z > lo.z && q.x < hi.x && q.y < hi.y && q.z < hi.z;
+                if (ride && isAnt(i))
+                {
+                    if ((i.key >> 16) == me) return leg && !behind;
+                    if (std::binary_search(gone.begin(), gone.end(), i.key >> 16)) return true;
+                }
+                if (m::distance(i.pos, cam) > 0.6f || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;
+                return gap(p, i, cam) < 0.03f;
             }), l.end());
         }
     }

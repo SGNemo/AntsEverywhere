@@ -351,30 +351,30 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 	if (bShow) FollowGround(W);
 }
 
-void UAntDekoComponent::ShowBruch(const Deko::Bruch* B)
+bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 {
 	if (!B)
 	{
 		for (UInstancedStaticMeshComponent* C : BruchParts) if (C) C->SetVisibility(false);
 		if (BruchRoots) BruchRoots->SetVisibility(false);
-		return;
-	}
-	TArray<TArray<FTransform>> T;
-	TArray<TArray<float>> Tint;
-	T.SetNum(Deko::MeshCount);
-	Tint.SetNum(Deko::MeshCount);
-	for (const Deko::Inst& Q : B->loose)
-	{
-		const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, SimSpace::ToUE(Q.up).GetSafeNormal()) * FQuat(FVector::UpVector, -Q.yaw);
-		T[Q.mesh].Add(Place(Rot, SimSpace::ToUE(Q.pos), FVector(Q.scale)));
-		Tint[Q.mesh].Add(Q.tint);
+		return false;
 	}
 	if (BruchParts.Num() == 0) BruchParts.SetNum(Deko::MeshCount);
-	for (int32 i = 0; i < Deko::MeshCount; i++)
+	for (; Step < Deko::MeshCount; Step++)
 	{
-		if (!BruchParts[i] && T[i].Num() > 0)
+		TArray<FTransform> T;
+		TArray<float> Tint;
+		for (const Deko::Inst& Q : B->loose)
 		{
-			const FString Name(Deko::MeshNames[i]);
+			if (Q.mesh != Step) continue;
+			const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, SimSpace::ToUE(Q.up).GetSafeNormal()) * FQuat(FVector::UpVector, -Q.yaw);
+			T.Add(Place(Rot, SimSpace::ToUE(Q.pos), FVector(Q.scale)));
+			Tint.Add(Q.tint);
+		}
+		if (T.Num() == 0) { if (BruchParts[Step]) BruchParts[Step]->SetVisibility(false); continue; }
+		if (!BruchParts[Step])
+		{
+			const FString Name(Deko::MeshNames[Step]);
 			UStaticMesh* Mesh = LoadPart(*Name);
 			if (!Mesh) continue;
 			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner(), FName(*(TEXT("Bruch_") + Name)), RF_Transient);
@@ -383,23 +383,24 @@ void UAntDekoComponent::ShowBruch(const Deko::Bruch* B)
 			C->SetMobility(EComponentMobility::Movable);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->NumCustomDataFloats = 1;
-			C->SetCastShadow(!Deko::IsFlat(i));
+			C->SetCastShadow(!Deko::IsFlat(Step));
 			C->bAffectDistanceFieldLighting = false;
 			C->SetVisibleInRayTracing(false);
 			C->RegisterComponent();
-			BruchParts[i] = C;
+			BruchParts[Step] = C;
 		}
-		UInstancedStaticMeshComponent* C = BruchParts[i];
-		if (!C) continue;
+		UInstancedStaticMeshComponent* C = BruchParts[Step];
 		C->ClearInstances();
-		if (T[i].Num() > 0) C->AddInstances(T[i], false);
-		for (int32 k = 0; k < Tint[i].Num(); k++) C->SetCustomDataValue(k, 0, Tint[i][k], false);
-		C->SetVisibility(T[i].Num() > 0);
+		C->AddInstances(T, false);
+		for (int32 k = 0; k < Tint.Num(); k++) C->SetCustomDataValue(k, 0, Tint[k], false);
+		C->SetVisibility(true);
 		C->MarkRenderStateDirty();
+		Step++;
+		return true; // die nächste Sorte im nächsten Bild
 	}
 
 	const Deko::RootMesh& R = B->roots;
-	if (R.idx.empty()) { if (BruchRoots) BruchRoots->SetVisibility(false); return; }
+	if (R.idx.empty()) { if (BruchRoots) BruchRoots->SetVisibility(false); return false; }
 	if (!BruchRoots)
 	{
 		BruchRoots = NewObject<UProceduralMeshComponent>(GetOwner(), TEXT("Bruch_Wurzeln"), RF_Transient);
@@ -429,6 +430,7 @@ void UAntDekoComponent::ShowBruch(const Deko::Bruch* B)
 	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Deko_zweig.M_Deko_zweig"), AAntTerrarium::MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		BruchRoots->SetMaterial(0, M);
 	BruchRoots->SetVisibility(true);
+	return false;
 }
 
 void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterface* Soil, float GroundZ)

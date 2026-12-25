@@ -68,11 +68,22 @@ def B(p):
 def brut_mat(name, farbe, ss, rau):
     m = tier.Mat(name)
     tc = m.n("ShaderNodeTexCoord").outputs["Object"]
-    m.l(m.mix(m.math("MULTIPLY", m.noise(tc, 6, 4, .6), .5), farbe, tuple(x * .72 for x in farbe)), m.b.inputs["Base Color"])
+    c = m.mix(m.math("MULTIPLY", m.noise(tc, 13, 4, .6), .8), farbe, tuple(x * .62 for x in farbe))
+    # Masken aus dem Spiel (BROOD_HLSL): Rot = Darm (Larve) oder Kotfleck (Kokon), Alpha = Kopfkapsel der Larve
+    v = m.n("ShaderNodeVertexColor")
+    v.layer_name = "Maske"
+    r = m.n("ShaderNodeSeparateColor")
+    m.l(v.outputs["Color"], r.inputs[0])
+    if name == "larve":
+        c = m.mix(m.math("MULTIPLY", r.outputs[0], .6), c, (.24, .15, .075))
+        c = m.mix(v.outputs["Alpha"], c, (.42, .27, .12))
+    elif name == "kokon":
+        c = m.mix(r.outputs[0], c, (.05, .035, .025))
+    m.l(c, m.b.inputs["Base Color"])
     m.b.inputs["Subsurface Weight"].default_value = .8
     m.b.inputs["Subsurface Radius"].default_value = (1, .62, .36)
     m.b.inputs["Subsurface Scale"].default_value = ss
-    m.b.inputs["Roughness"].default_value = rau
+    m.l(m.math("ADD", m.math("MULTIPLY", m.noise(tc, 21, 3, .6), .4), rau - .2), m.b.inputs["Roughness"])
     m.b.inputs["Specular IOR Level"].default_value = .45
     return m.m
 
