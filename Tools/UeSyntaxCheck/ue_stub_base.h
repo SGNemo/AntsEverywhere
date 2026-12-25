@@ -108,6 +108,8 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny GetWorld(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny IsInputKeyDown(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetActorLocationAndRotation(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetActorLocation(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny SetActorRotation(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetInputMode(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny WasInputKeyJustPressed(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny CreateDefaultSubobject(A&&...) { return UEAny(); }
@@ -144,6 +146,8 @@ struct UEAny
 	template<class T0 = void, class... A> static UEAny CreateDynamicMaterialInstance(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny Tan(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny FInterpConstantTo(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny FInterpTo(A&&...) { return UEAny(); }
+	template<class T0 = void, class... A> static UEAny FRand(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny GetEmpty(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny MakeFromYZ(A&&...) { return UEAny(); }
 	template<class T0 = void, class... A> static UEAny SetIntensityUnits(A&&...) { return UEAny(); }

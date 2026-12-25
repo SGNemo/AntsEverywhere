@@ -36,7 +36,9 @@ namespace
 		TEXT("Umgebung: 0 = Zimmer, 1 = Natur (Wald, Sonne durch Blaetter), -1 = wie in den Einstellungen"));
 
 	/// Lichtstärken der Umgebung "Natur" als Vielfaches des Zimmers: mehr Sonne und Himmel, wenig Lampe
-	constexpr float NatureSun = 1.9f, NatureLamp = 0.55f, NatureSky = 1.7f;
+	constexpr float NatureSun = 1.9f, NatureLamp = 0.55f, NatureSky = 1.4f;
+	/// Das Himmelslicht des Waldfotos ist fast weiß (R/B 1,1 bis 1,2), im Zimmer waren es 1,6: ohne Tönung wirkten Steine und Schatten bläulich
+	const FLinearColor NatureSkyTint(1.f, 0.89f, 0.70f);
 
 	float Smooth01(float x) { x = FMath::Clamp(x, 0.f, 1.f); return x * x * (3.f - 2.f * x); }
 
@@ -463,7 +465,12 @@ void UAntHabitatComponent::ShowNature(bool bOn)
 	{
 		USkyLightComponent* Sky = It->GetLightComponent();
 		if (!Sky) continue;
-		if (!RoomSky) RoomSky = Sky->Cubemap;
+		if (!RoomSky)
+		{
+			RoomSky = Sky->Cubemap;
+			RoomSkyColor = Sky->GetLightColor();
+		}
+		Sky->SetLightColor(bOn ? RoomSkyColor * NatureSkyTint : RoomSkyColor);
 		UTextureCube* Cube = bOn ? LoadObject<UTextureCube>(nullptr, TEXT("/Game/AntsEverywhere/Texturen/T_Natur_HDRI.T_Natur_HDRI"), nullptr, LOAD_NoWarn | LOAD_Quiet) : RoomSky.Get();
 		if (Cube) Sky->SetCubemap(Cube);
 	}
@@ -580,6 +587,8 @@ void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float 
 	}
 	UpdateFill(W);
 	Deko->UpdateDeko(W, bShown, DeltaSeconds);
+	if (const AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner()))
+		Deko->UpdateUmland(W, bShown && bNatureLit, T->SandMaterial, T->TableTopWorldZ() - (float)T->GetActorLocation().Z);
 
 	const AntSim::Habitat& Hb = W.Habitat;
 	if (Hb.On)

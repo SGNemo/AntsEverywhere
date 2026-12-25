@@ -152,7 +152,7 @@ int StreamCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, ui
         if (h.StreamEdge[c] < 0.0f || h.StreamEdge[c] > 6.0f || h.Liquid[c] != 0) continue;
         const int rise = s.HeightMap[c] - s.InitialHeight[c];
         tallest = math::max(tallest, rise);
-        if (rise > 2) heap++;
+        if (rise > 2 && ++heap < 4) std::printf("    %d|%d: %d mm Aushub, %.1f mm vom Wasser\n", c % g.size.x, c / g.size.x, rise, h.StreamEdge[c]);
     }
     Check(heap == 0, "Uferzellen mit mehr als 2 mm Aushub", heap);
     std::printf("  höchster Aushub am Ufer %d mm\n", tallest);
