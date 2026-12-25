@@ -178,6 +178,7 @@ public:
 	/// Freier Flug: Schritt von einem Punkt aus (Welt), der an der Erde entlanggleitet.
 	FVector FlyMove(const FVector& From, const FVector& Move) const;
 	/// 0..1 weich: Die Kamera ist unter der Erde (dann leuchten die Kammern und das Lämpchen an der Kamera).
+	float CloseWait = 0.f; // so lange wartet das Schließen schon auf die Kamera (s)
 	float Inside = 0.f;
 
 	// ---------------------------------------------------------------- Anzeige-Werte fürs Bedienfeld

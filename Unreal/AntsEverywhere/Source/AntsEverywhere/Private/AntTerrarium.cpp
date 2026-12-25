@@ -1147,22 +1147,28 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	FAntSimState& S = *Sim;
 	AntSim::SoilSystem& SoilSys = S.World.Soil;
 	const float Was = NestOpen;
-	NestOpen = FMath::FInterpConstantTo(NestOpen, bNestLight && !bXRay && !IsRiding() ? 1.f : 0.f, DeltaSeconds, 0.7f); // beim Mitlaufen ist die Erde zu
+	AAntCameraPawn* Pawn = nullptr;
+	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr) Pawn = Cast<AAntCameraPawn>(PC->GetPawn());
+	auto UnderGround = [&](const FVector& WorldPos)
+	{
+		const int3 At = SoilSys.Grid.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(WorldPos)));
+		return SoilSys.Grid.InBounds(At) && At.y < SoilSys.InitialHeight[At.x + SoilSys.Grid.size.x * At.z] - 1;
+	};
+	// Beim Schließen fährt die Kamera erst aus der Erde heraus, sonst schlösse sie sich um die Kamera (PC-Runde 22: schwarze Bilder)
+	const bool bClosing = NestOpen > 0.f && !bNestLight && !bXRay && !IsRiding();
+	CloseWait = bClosing ? CloseWait + DeltaSeconds : 0.f;
+	const bool bHold = bClosing && CloseWait < 1.5f && Pawn && Pawn->Mode() == EAntCamMode::Orbit && UnderGround(Pawn->GetActorLocation());
+	if (bNestFramed && !bNestLight) { bNestFramed = false; if (Pawn) Pawn->LeaveNest(); }
+	if (bHold) Pawn->BackOut();
+	else NestOpen = FMath::FInterpConstantTo(NestOpen, bNestLight && !bXRay && !IsRiding() ? 1.f : 0.f, DeltaSeconds, 0.7f); // beim Mitlaufen ist die Erde zu
 	// Kamera unter der Erde (freier Flug, Mitlaufen)?
 	bool bUnder = false;
 	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
-		if (PC->PlayerCameraManager)
-		{
-			const int3 At = SoilSys.Grid.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation())));
-			bUnder = SoilSys.Grid.InBounds(At) && At.y < SoilSys.InitialHeight[At.x + SoilSys.Grid.size.x * At.z] - 1;
-		}
+		if (PC->PlayerCameraManager) bUnder = UnderGround(PC->PlayerCameraManager->GetCameraLocation());
 	Inside = FMath::FInterpConstantTo(Inside, bUnder ? 1.f : 0.f, DeltaSeconds, 1.5f);
 	const float Glow = bXRay ? 0.f : FMath::Max(NestOpen, Inside);
 	int32 NoStep = 0;
 	if (bBruch && (bXRay || !S.Window)) { bBruch = false; BruchStep = -1; S.Bruch.Reset(); Habitat->ShowBruch(nullptr, NoStep); }
-	AAntCameraPawn* Pawn = nullptr;
-	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr) Pawn = Cast<AAntCameraPawn>(PC->GetPawn());
-	if (bNestFramed && !bNestLight) { bNestFramed = false; if (Pawn) Pawn->LeaveNest(); }
 	if (Glow <= 0.f && Was <= 0.f && !S.Window)
 	{
 		for (UPointLightComponent* L : NestLamps) if (L && L->IsVisible()) L->SetVisibility(false);
@@ -1207,7 +1213,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	const int3 Front = Side == 0 ? int3(0, 0, -1) : Side == 1 ? int3(-1, 0, 0) : Side == 2 ? int3(0, 0, 1) : int3(1, 0, 0);
 	FVector Middle = FVector::ZeroVector; // Mitte der beleuchteten Kammern
 	FBox RoomBox(ForceInit);
-	constexpr float LampCd = 0.0014f; // 0,0036 von fern überstrahlte in Runde 21 Wände und Ränder
+	constexpr float LampCd = 0.0008f; // Runde 22: mit 0,0014 blieben Ränder weiß, halb so hell (ant.nestlicht 0.5) war es sauber
 	int32 Lit = 0;
 	const auto& Rooms = S.World.Ants.Chambers;
 	const AntSim::GridInfo& g = SoilSys.Grid;
@@ -1260,7 +1266,16 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 
 	if (Lit > 0)
 	{
-		if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed) { bNestFramed = true; Pawn->FrameNest(RoomBox.TransformBy(GetActorTransform())); }
+		if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed) { 
+			bNestFramed = true;
+			// Abstand der Kammern zur Scheibe und Unterkante der Grassode davor: darunter muss der Blick hindurch
+			const AntSim::float3 Mid = SimSpace::ToSim(RoomBox.GetCenter());
+			const int3 At = amath::clamp(g.WorldToCell(Mid), int3::zero(), g.size - 1);
+			const int Away = Side == 0 ? At.z : Side == 1 ? At.x : Side == 2 ? g.size.z - 1 - At.z : g.size.x - 1 - At.x;
+			const int3 Edge(At.x + Front.x * Away, At.y, At.z + Front.z * Away);
+			const float Over = (SoilSys.InitialHeight[Edge.x + g.size.x * Edge.z] - 11 - At.y) * g.cell;
+			Pawn->FrameNest(RoomBox.TransformBy(GetActorTransform()), Away * g.cell, Over);
+		}
 	}
 
 	const bool bFill = Lit > 0 && NestOpen > 0.f;
