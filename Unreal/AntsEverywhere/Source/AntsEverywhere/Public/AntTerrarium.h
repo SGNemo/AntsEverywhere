@@ -104,6 +104,9 @@ public:
 	/// werden beim Start von dort geladen (M_Sand, M_Roentgen, M_Glas, ...).
 	/// Helligkeit des Zimmers für sein Spiegelbild in den Scheiben (UAntHabitatComponent, folgt der Tageszeit)
 	void SetRoomLight(float Brightness);
+	/// Umgebung "Natur": Waldboden statt Holztisch, keine grünen Glaskanten, Scheiben fast ohne Spiegelung (UAntHabitatComponent)
+	void SetNature(bool bOn);
+	bool bNature = false;
 	float RoomLight = 0.2f;
 	/// Stärke der Spiegelung in den Scheiben (ant.spiegelung, 0 = aus)
 	float Mirror = 1.f;
