@@ -52,6 +52,7 @@ namespace AntSim
         float homeSaturation = 50.0f;   // nach so vielen Passagen je Zelle gesättigt, verfliegt nicht
         // --- Was sie holt außer Zuckerwasser
         bool seekWater = true;
+        float layProteinNeed = 1.0f;    // ... und so viel, wenn die Larven hungern: dann ruft sie Hilfe zur Beute (Annahme)
         float leanFat = 1.5f;             // unter so viel Fett (J × Größe³) und mit leerem Kropf zählt ein Tier als hungernd und die Kolonie holt mehr Beute (Annahme)
         float leanDays = 1.0f;          // ... wenn das schon so viele Tage anhält (Annahme)
         bool seekProtein = true;
@@ -83,7 +84,7 @@ namespace AntSim
         float unrestSearch = 0.5f;      // ... und um diesen Anteil kürzer sind die ersten Suchgänge (Annahme)
         float scoutTime = 420.0f;       // so lange (s) sucht sie ohne Fund
         float smellFood = 18.0f;        // aus so vielen Zellen riecht sie Futter
-        float sensePrey = 12.0f;        // ... und bemerkt ein Insekt (Geruch, Erschütterung, Bewegung; Annahme)
+        float sensePrey = 20.0f;        // ... und bemerkt ein Insekt (Geruch, Erschütterung, Bewegung; Annahme)
         float smellWater = 40.0f;       // ... und feuchte Luft über Wasser (Annahme)
         float tubeSense = 100.0f;       // aus so vielen Zellen bemerkt sie die Öffnung zum zweiten Terrarium (Annahme)
         float tubeCurious = 0.35f;      // ... und geht je Richtungswahl (alle 1 bis 2 cm) mit dieser Chance hinein (Annahme)

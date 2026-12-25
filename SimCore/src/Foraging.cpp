@@ -247,7 +247,7 @@ namespace AntSim
         if (m.satisfied == 0 || src.kind == ForageSource::Water) return false;
         if (src.kind == ForageSource::Protein && src.amount < 0.5f * preyLoad) return false; // Fliege ganz mitgenommen: dort ist nichts mehr
         float q = s.layChance;
-        if (src.kind == ForageSource::Protein) q *= s.layProtein;
+        if (src.kind == ForageSource::Protein) q *= math::lerp(s.layProtein, math::max(s.layProtein, s.layProteinNeed), m.proteinSeen);
         else q *= math::lerp(s.layPoor, 1.0f, Taste(src));
         float t = SmellAt(at);
         q *= 1.0f - s.layOnTrail * t / (t + s.forkK);

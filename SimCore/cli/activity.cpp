@@ -74,7 +74,9 @@ int ActivityCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, 
     std::vector<double> care[2], act[2], seen[2], gives((size_t)N);
     std::vector<byte> wasDonor((size_t)N);
     for (int h = 0; h < 2; h++) { act[h].assign((size_t)N, 0.0); care[h].assign((size_t)N, 0.0); seen[h].assign((size_t)N, 0.0); }
-    int removed = 0;
+    int removed = 0, givesHome = 0, givesNest = 0; // Futtergaben von Heimkehrenden und von Ruhenden
+    std::vector<float> trips0((size_t)N);
+    for (int i = 1; i < N; i++) trips0[(size_t)i] = w.Bio[i].trips;
     for (long long t = 0; t < ticks; t += step)
     {
         w.Step((int)step);
@@ -97,7 +99,7 @@ int ActivityCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, 
             const Ant& a = w.Ants.Ants[i];
             const byte role = w.Motion.Food.Food[i].role;
             const bool donor = role == FoodRole::Donor || role == FoodRole::FeedLarva;
-            if (donor && !wasDonor[(size_t)i]) gives[(size_t)i] += role == FoodRole::Donor;
+            if (donor && !wasDonor[(size_t)i] && role == FoodRole::Donor) { gives[(size_t)i]++; (a.state == AntState::Forage ? givesHome : givesNest)++; }
             wasDonor[(size_t)i] = donor;
             if (a.state == AntState::Unborn || !g.InBounds(a.cell)) continue;
             const AntTask& tk = w.Ants.TaskState[i];
@@ -147,6 +149,13 @@ int ActivityCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, 
     for (size_t k = 0; k < gs.size() / 5; k++) top += gs[k];
     std::printf("Fleiss (%zu Tiere): Rangkorrelation 1. gegen 2. Haelfte %.2f (nur Innendienst %.2f), Fleissigste 20 %% geben %.0f %% von %.0f Futtergaben, unter 5 %% der Zeit beschaeftigt: %.0f %%\n",
                 a0.size(), Spearman(a0, a1), Spearman(c0, c1), Pc(top, sum), sum, Pc(lazy, (double)a0.size()));
+    std::vector<double> tr;
+    double trAll = 0, trTop = 0;
+    for (int i = 1; i < N; i++)
+        if (w.Ants.Ants[i].state != AntState::Unborn) { tr.push_back(std::max(0.0f, w.Bio[i].trips - trips0[(size_t)i])); trAll += tr.back(); }
+    std::sort(tr.rbegin(), tr.rend());
+    for (size_t k = 0; k < tr.size() / 5; k++) trTop += tr[k];
+    std::printf("Futtergaben: %d von Heimkehrenden, %d von Ruhenden; Sammelgaenge %.0f, davon %.0f %% durch die fleissigsten 20 %%\n", givesHome, givesNest, trAll, Pc(trTop, trAll));
     if (remove) std::printf("Nach Tag %.1f die %d Aktivsten entfernt\n", w.Clock.day * 0.5, removed);
     return 0;
 }
