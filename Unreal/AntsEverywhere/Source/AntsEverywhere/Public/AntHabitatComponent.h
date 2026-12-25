@@ -18,6 +18,7 @@ class UStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class UTextureCube;
 class ASpotLight;
 class UAntDekoComponent;
 namespace AntSim { class SimWorld; }
@@ -102,6 +103,8 @@ private:
 	void PlaceParts(const AntSim::SimWorld& World);
 	void UpdateFill(const AntSim::SimWorld& World);
 	void UpdateLights(const AntSim::SimWorld& World, bool bXRay, float XRayLightScale);
+	/// Umgebung wechseln: false = Zimmer mit Holztisch, true = Wald mit Sonne durch Blätter (Einstellungen, ant.umgebung).
+	void ShowNature(bool bOn);
 	/// Unreal-Punkt (relativ) auf der ursprünglichen Sandoberfläche bei Anteil (fx, fz) bzw. bei Zelle (x, z).
 	FVector SurfacePoint(const AntSim::SimWorld& World, float fx, float fz) const;
 	FVector SurfaceAtCell(const AntSim::SimWorld& World, float cx, float cz) const;
@@ -126,6 +129,8 @@ private:
 	FVector ProteinUe = FVector::ZeroVector, PlantUe = FVector::ZeroVector;
 	float PlateR = 0.6f, StemR = 0.15f;
 	bool bRoomSearched = false;
+	bool bNature = false;    // gewünschte Umgebung
+	bool bNatureLit = false; // sie ist wirklich da (sonst bliebe das Zimmer mit falschem Licht stehen)
 	float RoomBase = 0.1f, RoomLast = -1.f;
 	float HeatSideSign = -1.f;  // -1 = Wärmeseite links (Sim -x), +1 rechts
 	float HeatPower = 0.3f;     // 0..1 Glimmen der Heizmatte
@@ -147,6 +152,9 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Plate;
 	/// Zimmer-Hintergrund, dunkelt nachts und bei Rotlicht mit ab.
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RoomMid;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> RoomBall;          // Kugel mit dem Hintergrundfoto
+	UPROPERTY() TObjectPtr<UMaterialInterface> RoomMaterial;        // M_Zimmer
+	UPROPERTY() TObjectPtr<UTextureCube> RoomSky;                   // Himmelslicht des Zimmers
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> PlantStem;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> PlantStalk;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> PlantTip;
