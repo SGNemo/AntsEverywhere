@@ -151,10 +151,50 @@ namespace Deko
 		const AntSim::Habitat& h = w.Habitat;
 		Rng rng{ 41207u };
 		const float TwoPi = 6.2831853f;
-		for (int i = 0; i < 3400; i++)
+		std::vector<float3> taken; // Ort und halbe Breite in Zellen: Steine liegen nebeneinander, nicht ineinander
+		auto Fits = [&](float x, float z, float r)
+		{
+			for (const float3& t : taken) { const float dx = t.x - x, dz = t.y - z, d = 0.85f * (t.z + r); if (dx * dx + dz * dz < d * d) return false; }
+			taken.push_back(float3(x, z, r));
+			return true;
+		};
+		// ---- Ein paar größere Steine im Lauf: Das Wasser geht darum herum, oben schauen sie heraus. Anteil am Weg, quer (1 = Ufer), Größe, wie weit heraus (cm)
+		struct Block { float way, side, size, out; int moss; };
+		static const Block Blocks[] = {
+			{ 0.17f, -0.62f, 0.74f, 0.13f, 0 }, { 0.23f, 0.70f, 0.52f, 0.05f, 0 }, { 0.36f, 0.35f, 0.62f, 0.12f, 0 }, { 0.40f, -0.72f, 0.88f, 0.22f, 1 },
+			{ 0.54f, 0.75f, 0.70f, 0.15f, 0 }, { 0.60f, -0.15f, 0.46f, 0.03f, 0 }, { 0.72f, -0.68f, 0.66f, 0.12f, 0 }, { 0.80f, 0.66f, 0.95f, 0.20f, 1 }, { 0.86f, 0.10f, 0.50f, -0.02f, 0 } };
+		for (const Block& b : Blocks)
+		{
+			const int k = m::min((int)(b.way * (float)h.Stream.size()), (int)h.Stream.size() - 2);
+			const AntSim::StreamPoint& p = h.Stream[(size_t)k];
+			const float2 along = m::normalizesafe(float2(h.Stream[(size_t)k + 1].pos.x - p.pos.x, h.Stream[(size_t)k + 1].pos.z - p.pos.z), float2(0, -1));
+			const float x = p.pos.x + 0.5f - along.y * b.side * p.half, z = p.pos.z + 0.5f + along.x * b.side * p.half;
+			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
+			if (!gr.Inside(x, z) || gr.Edge(x, z) < b.size * 5.5f) continue;
+			Inst q;
+			q.mesh = r1 < 0.3f ? KiesA : r1 < 0.65f ? KiesB : KiesC;
+			q.up = m::normalize(float3(0.5f * (r3 - 0.5f), 1.0f, 0.5f * (r4 - 0.5f)));
+			q.pos = gr.World(x, p.pos.y, z) + float3(0, b.out - 0.50f * b.size, 0);
+			q.yaw = r2 * TwoPi; q.scale = b.size; q.tint = 1.1f + 0.7f * r3; // über 1: nass
+			out.push_back(q);
+			taken.push_back(float3(x, z, b.size * 5.0f));
+			for (int j = 0; j < 5 * b.moss; j++)
+			{
+				const float a = TwoPi * rng.Next(), l = b.size * 1.9f * std::sqrt(rng.Next());
+				Inst c;
+				c.mesh = MoosA + (int)(rng.Next() * 3.999f);
+				c.scale = 0.13f + 0.09f * rng.Next();
+				c.pos = q.pos + float3(l * std::cos(a) * gr.g.cell, b.size * (0.49f - 0.10f * l * l / (b.size * b.size * 3.6f)) - 0.02f, l * std::sin(a) * gr.g.cell);
+				c.up = m::normalize(q.up + float3(std::cos(a), 0.0f, std::sin(a)) * (0.16f * l / b.size));
+				c.yaw = a * 5.0f; c.tint = 0.5f * rng.Next();
+				out.push_back(c);
+			}
+		}
+		// ---- Ufer: erst wenige große, dann viele kleine, alle verschieden und halb im Boden
+		for (int i = 0; i < 5200; i++)
 		{
 			const AntSim::StreamPoint& p = h.Stream[(size_t)(rng.Next() * (float)(h.Stream.size() - 1))];
-			const float a = TwoPi * rng.Next(), r = p.half * 0.75f + 9.0f * rng.Next();
+			const float a = TwoPi * rng.Next(), r = p.half * 0.75f + 11.0f * rng.Next();
 			const float x = p.pos.x + 0.5f + r * std::cos(a), z = p.pos.z + 0.5f + r * std::sin(a);
 			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next();
 			if (!gr.Inside(x, z)) continue;
@@ -162,19 +202,21 @@ namespace Deko
 			const float e = h.StreamEdge[col];
 			// Nester statt gleichmäßig gestreut, am dichtesten an der Wasserlinie
 			const float nest = m::saturate(0.45f + 1.1f * AntSim::noise::cnoise(float2(x * 0.09f + 51.0f, z * 0.09f + 17.0f)));
-			if (e < -2.2f || e > 6.0f || r1 > nest * (e < 0.0f ? 0.55f : m::exp(-e / 2.6f))) continue;
+			if (e < -2.2f || e > 8.0f || r1 > nest * (e < 0.0f ? 0.55f : m::exp(-e / 3.0f))) continue;
 			if (gr.solid[(size_t)col] && h.Liquid[col] == 0) continue; // Fels, Schale
-			const float size = 0.09f + 0.30f * r2 * r2 * r2;
-			if (gr.Edge(x, z) < size * 5.5f) continue;
-			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5, size * 0.6f, 0.6f, size * (e < 0.0f ? 0.16f : 0.10f));
+			const float size = i < 260 ? 0.34f + 0.34f * r2 * r2 : i < 1500 ? 0.17f + 0.17f * r2 : 0.07f + 0.10f * r2;
+			if (gr.Edge(x, z) < size * 5.5f || !Fits(x, z, size * 5.0f)) continue;
+			// am Wasser nass und dunkel (Zufall + 1), weiter oben trocken
+			const bool wet = e < 1.3f + 0.9f * AntSim::noise::cnoise(float2(x * 0.31f, z * 0.31f));
+			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5 + (wet ? 1.0f : 0.0f), size * 0.6f, 0.6f, size * (e < 0.0f ? 0.14f : 0.02f + 0.08f * r4));
 			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.7f);
 			out.push_back(q);
 		}
 		if (h.DecoBodies.size() != h.Deco.size() + 1) return;
 		const AntSim::DecoBody& rock = h.DecoBodies.back();
-		for (int i = 0; i < 9000; i++)
+		for (int i = 0; i < 12000; i++)
 		{
-			const float dx = rng.Range(-30.0f, 22.0f), dz = rng.Range(-21.0f, 14.0f);
+			const float dx = rng.Range(-37.0f, 24.0f), dz = rng.Range(-21.0f, 16.0f);
 			const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
 			const float x = rock.center.x + dx, z = rock.center.z + dz;
 			if (!gr.Inside(x, z)) continue;
@@ -188,7 +230,7 @@ namespace Deko
 				wet = h.Liquid[gr.Column(x + q * std::cos(a), z + q * std::sin(a))] != 0;
 			}
 			if (wet || h.Liquid[gr.Column(x, z)] != 0) continue;
-			float y = rock.center.y + 28.0f, dist = 1.0f; float3 nrm(0, 1, 0);
+			float y = rock.center.y + 31.0f, dist = 1.0f; float3 nrm(0, 1, 0);
 			bool hit = false;
 			for (int q = 0; q < 70 && !hit && y > rock.center.y; q++)
 			{
@@ -206,6 +248,32 @@ namespace Deko
 			q.yaw = r4 * 37.0f; q.tint = 0.7f * r1;
 			out.push_back(q);
 		}
+		// ---- Quelle: Das Wasser kommt unter einem bemoosten Block hervor. Zwei weitere Blöcke liegen am Fuß der Wand
+		struct Boulder { float x, z, y, scale, yaw; int mesh; };
+		static const Boulder Boulders[] = { { 3.5f, 13.6f, 25.0f, 0.62f, 0.4f, FelsF }, { 11.5f, 13.8f, 23.0f, 0.42f, 2.1f, FelsD }, { -13.5f, -8.5f, -1.0f, 0.36f, 1.2f, FelsE }, { 18.0f, -8.0f, -1.0f, 0.50f, 4.0f, FelsF } };
+		for (const Boulder& b : Boulders)
+		{
+			Inst q;
+			q.mesh = b.mesh; q.scale = b.scale; q.yaw = b.yaw; q.tint = 0.5f;
+			q.pos = gr.World(rock.center.x + b.x, rock.center.y + b.y, rock.center.z + b.z);
+			q.up = m::normalize(float3(0.12f, 1.0f, -0.10f));
+			out.push_back(q);
+		}
+		// ---- Farn an der Quelle: kleine Wedel in den Fugen neben und hinter dem Überlauf (Zellen neben der Mitte der Felsstufe)
+		struct Frond { float x, z, y, scale; int mesh; };
+		static const Frond Fronds[] = { { -2.5f, 11.0f, 24.0f, 0.42f, WedelA }, { 12.5f, 10.5f, 23.0f, 0.36f, WedelB }, { -10.0f, 10.0f, 23.0f, 0.30f, WedelC }, { 17.0f, 7.5f, 20.0f, 0.28f, WedelB }, { -15.0f, -3.0f, 2.0f, 0.26f, WedelB } };
+		for (const Frond& f : Fronds)
+		{
+			const float r1 = rng.Next(), r2 = rng.Next();
+			const float x = rock.center.x + f.x, z = rock.center.z + f.z;
+			if (!gr.Inside(x, z)) continue;
+			Inst q;
+			q.mesh = f.mesh; q.scale = f.scale;
+			q.pos = gr.World(x, rock.center.y + f.y, z);
+			q.up = m::normalize(float3(0.1f * (r1 - 0.5f), 1.0f, -0.35f));
+			q.yaw = r1 * TwoPi; q.tint = r2;
+			out.push_back(q);
+		}
 	}
 
 	float MossAt(float fx, float fz) { return AntSim::GroundCover::MossAt(fx, fz); }
@@ -215,7 +283,7 @@ namespace Deko
 	{
 		// Maße der Formen bei Größe 1 (cm): halbe Breite, halbe Höhe, Mitte über dem Fuß (deko.json, min/max)
 		struct Shape { float half, flat, mid; };
-		static const Shape Kies[] = { { 0.49f, 0.35f, 0.17f }, { 0.47f, 0.33f, 0.16f }, { 0.46f, 0.41f, 0.20f } };
+		static const Shape Kies[] = { { 0.49f, 0.25f, 0.12f }, { 0.47f, 0.26f, 0.13f }, { 0.47f, 0.26f, 0.13f } };
 		static const Shape Krume[] = { { 0.46f, 0.37f, 0.19f }, { 0.49f, 0.385f, 0.17f } };
 		static const Shape Splitt[] = { { 0.45f, 0.22f, 0.09f }, { 0.41f, 0.19f, 0.08f }, { 0.48f, 0.23f, 0.09f }, { 0.43f, 0.18f, 0.07f }, { 0.45f, 0.33f, 0.13f } };
 		out.clear();
@@ -562,13 +630,13 @@ namespace Deko
 			// ---- gesetzte große Pflanzen: Platz am Stamm, Abstand zur Scheibe (die Zweigspitzen drückt das Material zurück)
 			struct Big { int mesh; float x, y, scale, room, edge; };
 			static const Big Bigs[] = {
-				{ KieferA, -8.0f, 4.3f, 1.00f, 2.5f, 14.0f }, { TanneA, 4.7f, 4.6f, 1.00f, 2.5f, 11.0f }, { KieferB, -4.9f, 5.2f, 1.00f, 2.0f, 8.0f },
+				{ KieferA, -8.0f, 4.3f, 1.00f, 2.5f, 14.0f }, { TanneA, 2.3f, 4.6f, 1.00f, 2.5f, 11.0f }, { KieferB, -4.9f, 5.2f, 1.00f, 2.0f, 8.0f },
 				{ WedelA, -9.0f, 2.0f, 1.00f, 1.5f, 11.0f }, { WedelB, -2.6f, 5.1f, 0.90f, 1.5f, 10.0f }, { WedelC, 0.0f, 4.8f, 0.85f, 1.5f, 11.0f },
-				{ WedelA, 5.7f, 5.0f, 0.90f, 1.5f, 10.0f }, { WedelB, 9.3f, 2.6f, 0.70f, 1.5f, 8.0f }, { WedelC, -7.2f, 5.3f, 0.92f, 1.5f, 9.0f },
-				{ WedelA, 8.9f, 0.6f, 0.75f, 1.5f, 9.0f },
+				{ WedelA, 3.7f, 5.0f, 0.80f, 1.5f, 10.0f }, { WedelB, 9.4f, 1.9f, 0.45f, 1.5f, 6.0f }, { WedelC, -7.2f, 5.3f, 0.92f, 1.5f, 9.0f },
+				{ WedelA, 9.0f, -2.9f, 0.70f, 1.5f, 9.0f },
 				{ HalmE, 0.9f, 5.2f, 1.10f, 1.5f, 6.0f }, { HalmE, 3.6f, 5.3f, 0.95f, 1.5f, 6.0f }, { HalmD, -5.9f, 5.4f, 1.15f, 1.5f, 6.0f },
 				{ HalmD, -9.3f, -1.0f, 0.90f, 1.5f, 6.0f }, { HalmD, 9.3f, -1.2f, 0.95f, 1.5f, 6.0f }, { HalmE, -1.0f, 5.3f, 0.90f, 1.5f, 6.0f },
-				{ HalmD, 5.2f, 5.5f, 1.00f, 1.5f, 6.0f } };
+				{ HalmD, 4.4f, 5.5f, 1.00f, 1.5f, 6.0f } };
 			{
 				Rng rng{ 2412u };
 				for (const Big& b : Bigs)
@@ -596,10 +664,13 @@ namespace Deko
 					const float shore = Shore(at.x, at.y);
 					if (Nest(at.x, at.y) < 26.0f || Stem(at.x, at.y) < 6.0f || shore < 5.0f || Tree(at.x, at.y) < 6.5f || Dish(at.x, at.y) < 5.0f || !gr.Free(at.x, at.y, 1.7f)) continue;
 					if (shore < 11.0f && r6 < 0.6f) continue; // Blick aufs Wasser
+					// vor dem Wasserfall bleibt es offen: nur einzelne kurze Büschel
+					const bool front = w.Habitat.HasStream() && m::length(at - float2(w.Habitat.Stream.front().pos.x, w.Habitat.Stream.front().pos.z - 6.0f)) < 34.0f;
+					if (front && (r6 < 0.80f || kind >= 0.70f)) continue;
 					int mesh; float scale, room, height;
 					if (kind < 0.70f || (kind < 0.86f && shore < 22.0f)) // am Bach bleibt das Gras kurz
 					{
-						mesh = GrasA + (int)(r2 * 7.999f); scale = 0.75f + 0.45f * r3; room = 3.0f; height = 0.7f;
+						mesh = GrasA + (int)(r2 * 7.999f); scale = (0.75f + 0.45f * r3) * (front ? 0.65f : 1.0f); room = 3.0f; height = 0.7f;
 					}
 					else if (kind < 0.86f) { mesh = HalmA + (int)(r2 * 2.999f); scale = 0.65f + 0.45f * r3; room = 3.5f; height = 1.0f; }
 					else if (kind < 0.95f) { mesh = KrautA + (int)(r2 * 4.999f); scale = 0.55f + 0.50f * r3; room = 6.0f; height = 0.5f; }

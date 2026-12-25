@@ -120,7 +120,7 @@ def stein_mat(key, fest=False):
         m.link(tint, ramp.inputs[0])
     cs = {"steine": ((0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155)),
           "felsen": ((0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40)),
-          "bachfels": ((0.088, 0.080, 0.067), (0.170, 0.154, 0.128), (0.290, 0.264, 0.220)),
+          "bachfels": ((0.074, 0.064, 0.051), (0.138, 0.121, 0.098), (0.225, 0.202, 0.165)),
           "krume": ((0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046))}[key]
     ramp.color_ramp.elements.new(0.5)
     for e, c in zip(ramp.color_ramp.elements, cs):
@@ -220,6 +220,9 @@ def biotop_mat(key):
         tief = m.math("POWER", m.math("ADD", m.math("MULTIPLY", ecke.outputs[0], 0.8), 0.2), 1.5)
         col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", tief, (0.34, 0.29, 0.25), (1.1, 1.1, 1.1)))
         col = m.mix("MIX", ecke.outputs[1], (0.06, 0.038, 0.024), col)
+        if key == "wand":                            # nass neben dem Wasserfall (Eckenfarbe blau)
+            col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[2], (0.36, 0.38, 0.33), (1.0, 1.0, 1.0)))
+            m.link(m.math("ADD", m.math("MULTIPLY", ecke.outputs[2], 0.50), 0.25), m.b.inputs["Roughness"])
     else:
         col = natur(m, key, col, m.n("ShaderNodeObjectInfo").outputs["Random"])
         col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[0], (0.25, 0.25, 0.25), (1.0, 1.0, 1.0)))

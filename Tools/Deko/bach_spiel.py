@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Der Bach mit genau den Formen aus dem Spiel (Blender Cycles): python3 bach_spiel.py AUSGABE [bach|fall|ufer|ganz ...] [--breite 900] [--proben 40]
-Vorher: bach.py stufe, bach_backen.py, backen.py und build/dekoszene out/spiel. Zeigt Lage, Ufer, Kiesel, Moos und Felsstufe;
+Vorher: felsfall.py, bach_backen.py, backen.py und build/dekoszene out/spiel. Zeigt Lage, Ufer, Kiesel, Moos und Felsstufe;
 das Wasser selbst zeichnet im Spiel BACH_HLSL (ae_deko.py, Vorschau: bach_wasser.js), hier steht Glas über dem gerechneten Grund."""
 import os
 import sys
@@ -72,37 +72,50 @@ p, tief, tri = lade("p", 3)[:, [0, 2, 1]], lade("t", 2), lade("i", 3, np.int32)
 neu("wasser", p, tri, wasser("w1", .02, .3))
 grund = p.copy()
 grund[:, 2] -= tief[:, 0] + .03
-neu("grund", grund, tri, g["stein_mat"]("krume", True))
+bett = Mat("bett")                                       # brauner Kiesgrund, kein Moosgrün: das echte Bett rechnet erst BACH_HLSL
+bett.b.inputs["Base Color"].default_value, bett.b.inputs["Roughness"].default_value = (.060, .044, .028, 1), .9
+neu("grund", grund, tri, bett.m)
 b = S["bach"]
 null = np.array([b[0], b[2], b[1]])
 q = np.load(os.path.join(HERE, "out", "bach", "stufe.npz"))
 glb = os.path.join(g["ROH"], "Deko", "SM_Bachfels.glb")
 vorher = set(bpy.data.objects)
 bpy.ops.import_scene.gltf(filepath=glb)
-for o in set(bpy.data.objects) - vorher:                 # Eckenfarben (nass, sauber) aus der fertigen Datei
+for o in set(bpy.data.objects) - vorher:                 # Achsen zurückdrehen, Eckenfarben und Bildkoordinaten bleiben
     if o.type == "MESH":
         me = o.data
-        ca = me.color_attributes[0]
-        c = np.empty(len(ca.data) * 4, np.float32)
-        ca.data.foreach_get("color", c)
-        c = c.reshape(-1, 4)
-        vi = np.arange(len(me.vertices))
-        if ca.domain == "CORNER":
-            li = np.empty(len(me.loops), int)
-            me.loops.foreach_get("vertex_index", li)
-            cc = np.ones((len(me.vertices), 4), np.float32)
-            cc[li] = c
-            c = cc
-        co_ = np.empty(len(vi) * 3)
-        me.vertices.foreach_get("co", co_)
-        co_ = co_.reshape(-1, 3)
-        from scipy.spatial import cKDTree
-        w = 100 * np.array([o.matrix_world @ v.co for v in me.vertices])[:, [1, 0, 2]]
-        _, i = cKDTree(w).query(q["fv"])
-        FARBE = c[i]
-    bpy.data.objects.remove(o)
-neu("fels", q["fv"] + null, q["ff"], g["stein_mat"]("bachfels", True), FARBE)
-neu("fall", q["wv"] + null, q["wf"], wasser("w2", .03, .5))
+        w = 100 * np.array([o.matrix_world @ v.co for v in me.vertices])[:, [1, 0, 2]] * [-1, 1, 1] + null
+        o.parent, o.matrix_world = None, __import__("mathutils").Matrix()
+        me.vertices.foreach_set("co", w.astype(np.float32).ravel())
+        me.materials.clear()
+        me.materials.append(g["biotop_mat"]("wand"))
+fall = wasser("w2", .03, .5)                              # dazu Luft im Wasser: helle Strähnen wie FALL_HLSL, am Ablauf entlang gestreckt
+t = fall.node_tree
+N = t.nodes.new
+at, le, no, ma, mi, we = N("ShaderNodeAttribute"), N("ShaderNodeAttribute"), N("ShaderNodeTexNoise"), N("ShaderNodeMath"), N("ShaderNodeMixShader"), N("ShaderNodeBsdfPrincipled")
+at.attribute_name, le.attribute_name = "Lauf", "Luft"
+no.inputs["Scale"].default_value, no.inputs["Detail"].default_value = 1, 2.2
+t.links.new(at.outputs["Vector"], no.inputs[0])
+ma.operation = "MULTIPLY_ADD"
+ma.inputs[1].default_value = 1
+t.links.new(no.outputs[0], ma.inputs[0])
+t.links.new(le.outputs["Fac"], ma.inputs[2])
+be = N("ShaderNodeMapRange")
+be.interpolation_type = "SMOOTHSTEP"
+be.inputs[1].default_value, be.inputs[2].default_value, be.inputs[4].default_value = .70, 1.12, .80
+t.links.new(ma.outputs[0], be.inputs[0])
+we.inputs["Base Color"].default_value, we.inputs["Roughness"].default_value = (.72, .75, .75, 1), .35
+aus = next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL")
+t.links.new(be.outputs[0], mi.inputs[0])
+t.links.new(aus.inputs[0].links[0].from_socket, mi.inputs[1])
+t.links.new(we.outputs[0], mi.inputs[2])
+t.links.new(mi.outputs[0], aus.inputs[0])
+haut_ = q["wd"][q["wf"]][:, :, 4].min(1) >= 0                                            # ohne die Gischt: die rechnet erst FALL_HLSL
+o = neu("fall", q["wv"] + null, q["wf"][haut_], fall)
+a = o.data.attributes.new("Lauf", "FLOAT_VECTOR", "POINT")
+a.data.foreach_set("vector", np.c_[q["wd"][:, 3] * 8.5, q["wd"][:, 4] * 24, q["wd"][:, 3] * 0].astype(np.float32).ravel())
+a = o.data.attributes.new("Luft", "FLOAT", "POINT")
+a.data.foreach_set("value", (q["wd"][:, 1] * .62 - .25 * (1 - q["wd"][:, 0])).astype(np.float32))
 z0 = b[1]
 sicht = ", ".join('"%s": ((%g, %g, %g), (%g, %g, %g), %g, %g)' % (n, *(np.array(o) + (0, 0, z0)), *(np.array(z) + (0, 0, z0)), f, a) for n, o, z, f, a in (
     ("bach", (9.3, -7.4, 5.0), (6.6, 1.0, .5), 38, .66), ("fall", (5.7, -.9, 2.4), (7.5, 3.6, 1.2), 40, .75),

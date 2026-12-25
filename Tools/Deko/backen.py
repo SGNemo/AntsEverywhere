@@ -300,10 +300,10 @@ def join(parts):
     return me
 
 
-def pebble(me, size, rot, squash, target, sink):
+def pebble(me, size, rot, squash, target, sink, glatt=60):
     """Runder Kiesel aus einem Scan: stark geglättet (die Textur bleibt), leicht flach."""
     me = decimate(me.copy(), 6000)
-    me = modify(me, ("SMOOTH", {"factor": 0.5, "iterations": 60}))
+    me = modify(me, ("SMOOTH", {"factor": 0.5, "iterations": glatt}))
     me = decimate(me, target)
     fit(me, size, rot, 0.0)
     me.transform(Matrix.Diagonal((1, 1, squash, 1)))
@@ -1045,8 +1045,9 @@ def main():
         save("SM_Kiesel_" + n, k, tex)
         add_solid("Kiesel" + n, k, 3)
     # Kies: kleine Körner (2–3 mm), Größe 1 cm = Maß 1, das Spiel verkleinert sie
-    for n, me, tex in (("A", st["namaqualand_stones_01_e"], "bachfels"), ("B", ro["namaqualand_rocks_02_d"], "bachfels"), ("C", ro["namaqualand_rocks_02_a"], "bachfels")):
-        save("SM_Kies_" + n, pebble(me, 1.0, (0.3, 0.2, rnd.uniform(0, 6)), 1.0, 640, 0.25), tex)
+    # Am Bach liegen auch bis 1 cm große davon: flach und kantengerundet wie Bachsteine, keine Kugeln
+    for n, me, sq, glatt in (("A", st["namaqualand_stones_01_e"], 0.70, 16), ("B", ro["namaqualand_rocks_02_d"], 0.80, 10), ("C", ro["namaqualand_rocks_02_a"], 0.62, 12)):
+        save("SM_Kies_" + n, pebble(me, 1.0, (0.3, 0.2, rnd.uniform(0, 6)), sq, 1600, 0.25, glatt), "bachfels")
     kachel("T_Stein_hell", "rock_boulder_dry", 2048, 0.6)
     kachel("T_Stein_grau", "rock_08", 2048, 0.8)
     kachel("T_Erde", "brown_mud_03", 1024, 0.7)
