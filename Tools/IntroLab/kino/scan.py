@@ -54,7 +54,7 @@ def glied(name, ton, haare):
             u = np.linspace(0, 1, 18); e = v[v[:, 2] > 12.6].mean(0)
             for sd in (-1, 1):
                 s.rohr(np.stack([e[0] + sd * (.12 + 1.5 * np.sin(u * 1.5)), e[1] + .3 * np.sin(u * 3) - 1.0 * u ** 2, 13.0 + 2.6 * u - .5 * u ** 2], 1), .30 * (1 - u) ** .6 + .02, 10, (0, 0, 0, .80))
-        r = dict(Schenkel=(.40, .44), Schiene=(.40, .20), Fuss=(.22, 0), Schaft=(.30, .40), Geissel=(.32, 0))[name]      # Gelenkköpfe: schließen die offenen Enden
+        r = dict(Schenkel=(.40, .44), Schiene=(.40, .20), Fuss=(.22, 0), Schaft=(.52, .40), Geissel=(.32, 0))[name]      # Gelenkköpfe: schließen die offenen Enden
         for z, r_ in zip((0, lang), r):
             if r_:
                 nah_ = v[np.abs(v[:, 2] - z) < .25]; A._knopf(s, (*nah_[:, :2].mean(0), z), r_)
@@ -83,7 +83,7 @@ TEILE = dict(
     Geissel=glied("Geissel", lambda t: .60 + .28 * np.abs(np.sin(np.pi * 11 * t ** .95)) ** 6, ((8500, .15, .60, .0135, .30), (50, .34, .9, .015, .3))))
 
 if AN:
-    FUEHLER = np.load(os.path.join(ORDNER, "KopfA.npz"))["fuehler"]
+    FUEHLER = np.array(((.0204, .0212, .0125), (-.0195, .0236, .0100)))       # knapp über dem Boden der beiden Fühlergruben (Mitte der tiefsten Punkte im Scan), dort sitzt das Kugelgelenk
     HUEFTEN = (((.0345, -.0281, -.0098), (.0364, -.0077, -.0368), (.0335, .0100, -.0569)), ((-.0442, .0013, .0055), (-.0188, -.0284, -.0179), (-.0252, .0033, -.0690)))      # rechts, links; vorn, Mitte, hinten
     LANG = {k: float(np.load(os.path.join(ORDNER, k + ".npz"))["lang"]) for k in ("Schaft", "Geissel")}
     A.TEILE.update(TEILE)
