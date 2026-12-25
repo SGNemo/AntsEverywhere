@@ -207,3 +207,6 @@ def rumpf():
 
 A.VERSION = int(os.path.getmtime(os.path.abspath(__file__))) % 10 ** 9      # eigener Zwischenspeicher, unabhängig von den Film-Teilen
 A.TEILE.update(KopfA=kopf, KopfK=kopf_koenigin, Kiefer=kiefer, Schenkel=schenkel, Schiene=schiene, Fuss=fuss, Schaft=schaft, Geissel=geissel, BrustA=rumpf)
+import scan  # noqa: E402  Teile aus dem echten Scan ersetzen die von Hand geformten (AE_SCAN=0 schaltet sie ab)
+if scan.AN:
+    A.VERSION = (A.VERSION + int(os.path.getmtime(scan.__file__)) + sum(int(os.path.getmtime(os.path.join(scan.ORDNER, d))) for d in os.listdir(scan.ORDNER))) % 10 ** 9

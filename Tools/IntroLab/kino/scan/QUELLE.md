@@ -1,0 +1,14 @@
+# Quelle der Scan-Teile
+
+Die Dateien in diesem Ordner sind bearbeitete Ausschnitte aus einem Mikro-CT-Scan einer Arbeiterin von *Lasius niger* (Belgien, Voxel 2,44 µm):
+
+Katzke, Julian; Hita Garcia, Francisco; Lösel, Philipp D.; Faragó, Tomáš; Economo, Evan P.; van de Kamp, Thomas; Azuma, Fumika; Zuber, Marcus; Hamann, Elias; Sarkar, Chandan (2025):
+CASENT0745066-Lasius.niger. Karlsruhe Institute of Technology (KIT); Okinawa Institute of Science and Technology Graduate University (OIST).
+https://doi.org/10.35097/aafvmfcce5xub3pp
+
+Lizenz: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ (am Datensatz geprüft am 25.12.2026). Verkauf ist erlaubt, die Nennung ist Pflicht.
+
+**Änderungen:** Oberfläche aus dem Volumen gewonnen, geglättet, vereinfacht, an den Gelenken zerlegt; Farbe, Härchen und Krallen ergänzt.
+
+**Muss in Spiel, Film und Steam-Seite stehen (Abspann genügt):**
+"Ant model based on micro-CT scan CASENT0745066 (Lasius niger) by J. Katzke et al., Antscan, KIT and OIST, 2025, doi.org/10.35097/aafvmfcce5xub3pp, CC BY 4.0, modified."
