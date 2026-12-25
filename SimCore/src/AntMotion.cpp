@@ -1331,7 +1331,11 @@ namespace AntSim
     {
         TrafficFlow f;
         f.seen = trafficSeen; f.now = trafficNow;
-        if (Settings != nullptr) f.hold = math::max(1, (int)math::round(Settings->trafficPushTime / SimWorld::TickSeconds));
+        if (Settings != nullptr)
+        {
+            f.hold = math::max(1, (int)math::round(Settings->trafficPushTime / SimWorld::TickSeconds));
+            f.holdNest = math::max(1, (int)math::round(Settings->trafficPushNest / SimWorld::TickSeconds));
+        }
         return f;
     }
 

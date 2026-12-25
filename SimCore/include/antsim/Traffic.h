@@ -64,7 +64,8 @@ namespace AntSim
         static constexpr int Dirs = 8; // Laufrichtungen zu je 45°
         NativeArray<int> seen;   // je Feld und Richtung: Takt, in dem dort zuletzt eine Ameise so lief
         int now = 0;             // Takt der letzten Zählung
-        int hold = 1;            // so viele Takte versperrt eine Entgegenkommende das Feld
+        int hold = 1;            // so viele Takte versperrt eine Entgegenkommende das Feld (Sammlerinnen)
+        int holdNest = 1;        // ... und für alle anderen
         bool IsCreated() const { return seen.IsCreated(); }
         static int Dir(float2 d) { return (int)math::round(math::atan2(d.y, d.x) / (0.25f * math::PI_F)) & (Dirs - 1); }
     };
@@ -76,7 +77,7 @@ namespace AntSim
     {
         /// Lief im Feld von n in den letzten `hold` Takten eine Ameise gegen die Richtung `dir` (±45°)? Die Dauer steckt im Paper in
         /// a = 0,1 mm·min: bei 2 mm Breite rund 3 s (so abgeleitet, im Paper nicht als Dauer gemessen: Annahme).
-        static bool Oncoming(const TrafficFlow& f, const TrafficGrid& tg, int3 n, float3 dir);
+        static bool Oncoming(const TrafficFlow& f, const TrafficGrid& tg, int3 n, float3 dir, bool forager);
         /// Chance, gedrängt zu werden: push bis pushWidth, breiter ∝ (pushWidth / Breite)² (Paper: Term γ·a·Φ/w, auf
         /// 10 mm aber "practically never observed"; das Quadrat ist Annahme). Breite = freie Zellen quer zur Laufrichtung in Höhe von n.
         static float Chance(const TrafficParams& t, const GridInfo& g, const NativeArray<byte>& cells, int3 n, float3 dir);
