@@ -1,9 +1,12 @@
 // Bild eines Felsens mit dem echten Material-Code (FELS_HLSL aus ae_deko.py), ohne Unreal. Eine Lampe, keine Schatten.
 // Aufruf: node fels_bild.js ZIEL.jpg [Form, z. B. A] [Bildbreite in cm] [Höhe des Blickpunkts in cm]     (Playwright mit Chromium nötig)
+// Vergleich zweier Fassungen: AE_DEKO=alte/ae_deko.py nimmt das Material aus einer anderen Datei, Form Bachfels =
+// Felsstufe am Bach, ZIEL.png speichert verlustfrei. Ausgegeben wird die Rechenzeit je Bild (Software-Grafik, nur zum Vergleichen untereinander).
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 const [ziel, form = 'A', breite = '3', hoch = '2'] = process.argv.slice(2), AE = path.join(__dirname, '../../Unreal/AntsEverywhere/'), D = AE + 'Rohdaten/Deko/';
-const py = fs.readFileSync(AE + 'Content/Python/ae_deko.py', 'utf8'), teil = n => py.match(new RegExp('^' + n + ' = r"""([\\s\\S]*?)"""', 'm'))[1];
-const satz = JSON.parse(fs.readFileSync(D + 'deko.json'))['SM_Fels_' + form].textur, ton = py.match(new RegExp('"' + satz + '": \\(([^)]*)\\)'))[1];
+const py = fs.readFileSync(process.env.AE_DEKO || AE + 'Content/Python/ae_deko.py', 'utf8'), teil = n => py.match(new RegExp('^' + n + ' = r"""([\\s\\S]*?)"""', 'm'))[1];
+const netz = form == 'Bachfels' ? 'SM_Bachfels' : 'SM_Fels_' + form;
+const satz = { ...JSON.parse(fs.readFileSync(D + 'deko.json')), ...JSON.parse(fs.readFileSync(D + 'bach.json')) }[netz].textur, ton = py.match(new RegExp('"' + satz + '": \\(([^)]*)\\)'))[1];
 const q = teil('FELS_HLSL').replace('//PIXEL', teil('PIXEL_HLSL')), a = q.indexOf('struct FFels'), e = q.indexOf('} f;');
 const gl = s => s.replace(/#(define|undef) FT.*/g, '').replace(/FTQ\((\w+), ([^)]*)\)/g, 'textureLod($1, $2, lodQ)').replace(/FTZ\((\w+), ([^)]*)\)/g, 'textureLod($1, $2, lodZ)')
   .replace(/Texture2DSampleLevel\(Foto, FotoSampler, /g, 'textureLod(Foto, ').replace(/frac\(/g, 'fract(').replace(/\bf\.([HNWG])\(/g, 'f$1(')
@@ -30,7 +33,7 @@ void main(){ vec3 n, N = normalize(vN); float r, ao;
 const VS = `#version 300 es
 in vec3 p; in vec3 n; in vec2 u; in vec4 c; uniform mat4 M; out vec3 vP; out vec3 vN; out vec2 vU; out vec3 vC;
 void main(){ vP = vec3(p.x, p.z, p.y) * 100.; vN = vec3(n.x, n.z, n.y); vU = u; vC = c.rgb; gl_Position = M * vec4(vP, 1.); }`;
-const buf = fs.readFileSync(D + 'SM_Fels_' + form + '.glb'), jl = buf.readUInt32LE(12), j = JSON.parse(buf.slice(20, 20 + jl)), bin = buf.slice(28 + jl), pr = j.meshes[0].primitives[0];
+const buf = fs.readFileSync(D + netz + '.glb'), jl = buf.readUInt32LE(12), j = JSON.parse(buf.slice(20, 20 + jl)), bin = buf.slice(28 + jl), pr = j.meshes[0].primitives[0];
 const feld = i => { const A = j.accessors[i], v = j.bufferViews[A.bufferView], o = (v.byteOffset || 0) + (A.byteOffset || 0); return { d: bin.slice(o, o + v.byteLength).toString('base64'), t: A.componentType, n: { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[A.type], z: A.count, norm: !!A.normalized || A.componentType != 5126 }; };
 const m = { p: feld(pr.attributes.POSITION), n: feld(pr.attributes.NORMAL), u: feld(pr.attributes.TEXCOORD_0), c: feld(pr.attributes.COLOR_0), i: feld(pr.indices) };
 const b64 = f => fs.readFileSync(f).toString('base64');
@@ -38,7 +41,7 @@ const b64 = f => fs.readFileSync(f).toString('base64');
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage();
   await p.setContent('<canvas id=c width=1500 height=950></canvas>');
   const tex = { Foto: [b64(D + 'T_Deko_' + satz + '_farbe.jpg'), 1], NorT: [b64(D + 'T_Deko_' + satz + '_normal.jpg'), 0], Stein: [b64(D + 'T_Stein_fels_farbe.jpg'), 1], Relief: [b64(D + 'T_Stein_fels_normal.jpg'), 0] };
-  const url = await p.evaluate(async ([VS, FS, tex, m, B, Z]) => {
+  const url = await p.evaluate(async ([VS, FS, tex, m, B, Z, png]) => {
     const g = document.getElementById('c').getContext('webgl2', { preserveDrawingBuffer: true, antialias: true });
     const sh = (t, s) => { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); const l = g.getShaderInfoLog(x); if (l) throw Error(l); return x; };
     const P = g.createProgram(); g.attachShader(P, sh(g.VERTEX_SHADER, VS)); g.attachShader(P, sh(g.FRAGMENT_SHADER, FS)); g.linkProgram(P); g.useProgram(P);
@@ -58,8 +61,17 @@ const b64 = f => fs.readFileSync(f).toString('base64');
     const M = []; for (let j = 0; j < 3; j++) M.push(r[j] * s / as, u[j] * s, f[j] * A, f[j]); M.push(-dot(r, e) * s / as, -dot(u, e) * s, -dot(f, e) * A + Q, -dot(f, e));
     g.uniformMatrix4fv(g.getUniformLocation(P, 'M'), false, M); g.uniform3fv(g.getUniformLocation(P, 'kam'), e);
     g.clearColor(.35, .36, .38, 1); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); g.drawElements(g.TRIANGLES, m.i.z, m.i.t, 0);
-    return document.getElementById('c').toDataURL('image/jpeg', .93);
-  }, [VS, FS, tex, m, +breite, +hoch]);
-  fs.writeFileSync(ziel, Buffer.from(url.split(',')[1], 'base64'));
+    // Rechenzeit: fertiges Tiefenbild, also genau ein Fels-Bildpunkt je Bildpunkt; Zeit für die Ecken (Ausschnitt 1 x 1) abziehen
+    const bild = document.getElementById('c').toDataURL(png ? 'image/png' : 'image/jpeg', .93), eins = new Uint8Array(4), zeit = [];
+    g.depthFunc(g.LEQUAL); g.enable(g.SCISSOR_TEST);
+    for (const a of [[0, 0, 1, 1], [0, 0, 1500, 950]]) {
+      let best = 1e9; g.scissor(...a);
+      for (let k = 0; k < 6; k++) { const t = performance.now(); g.drawElements(g.TRIANGLES, m.i.z, m.i.t, 0); g.readPixels(750, 475, 1, 1, g.RGBA, g.UNSIGNED_BYTE, eins); best = Math.min(best, performance.now() - t); }
+      zeit.push(best);
+    }
+    return [bild, zeit[1] - zeit[0]];
+  }, [VS, FS, tex, m, +breite, +hoch, ziel.endsWith('.png')]);
+  fs.writeFileSync(ziel, Buffer.from(url[0].split(',')[1], 'base64'));
+  console.log('Rechenzeit je Bild: ' + url[1].toFixed(0) + ' ms');
   await b.close();
 })().catch(e => { console.log(String(e).slice(0, 2500)); process.exit(1); });
