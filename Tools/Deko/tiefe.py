@@ -565,7 +565,7 @@ def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False, holz=0):
     flattern = z ** 2 if gras else np.clip(np.hypot(P[:, 0], P[:, 1]) / (0.35 * hoch), 0, 1) ** 1.3
     glatt = N = _normalen(P, F)
     N = np.where(N[:, 2:] < 0, -N, N)          # beide Seiten sichtbar: Licht von oben zählt
-    licht = _himmel(P, N, F, 10, 0.5 * hoch, 0.004)
+    licht = _himmel(P, N, F, 48 if gras else 10, 0.5 * hoch, 0.004)     # wenige Strahlen gäben Querstreifen auf den Halmen
     out = _mesh("pflanze", P, F, UV, np.c_[0.15 + 0.85 * licht, flattern, z ** 1.5 * min(1.0, hoch / 8.0) * steif, 1.0 if adern is None else 0.5 + 0.5 * adern])
     for _ in range(int(stoff.max()) + 1):        # ohne Plätze setzt Blender den Stoff auf 0 zurück
         out.materials.append(None)
