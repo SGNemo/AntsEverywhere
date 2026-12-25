@@ -26,8 +26,9 @@ def kruemel(s, v, n, wo, zahl, saat, gr=(.00022, .00085)):
     f = np.array([(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)])
     for i in r.choice(len(v), zahl, p=w / w.sum()):
         R = np.linalg.qr(r.normal(size=(3, 3)))[0]; a = gr[0] * (gr[1] / gr[0]) ** (r.random() ** 2.2)
-        k = (e * r.uniform(.65, 1.2, (12, 1)) * r.uniform(.6, 1.2, 3)) @ R * a + v[i] + n[i] * a * .55
-        q = k - v[i] - n[i] * a * .55; s.add(k, q / np.linalg.norm(q, axis=1, keepdims=True), f if np.linalg.det(R) > 0 else f[:, ::-1], (0, 0, 0, 1))
+        k = (e * r.uniform(.45, 1.35, (12, 1)) * r.uniform(.45, 1.35, 3)) @ R * a + v[i] + n[i] * a * .55
+        f_ = f if np.linalg.det(R) > 0 else f[:, ::-1]; d = k[f_].reshape(-1, 3); q = np.cross(d[1::3] - d[::3], d[2::3] - d[::3]); q /= np.linalg.norm(q, axis=1, keepdims=True)
+        s.add(d, np.repeat(q, 3, 0), np.arange(60).reshape(-1, 3), (0, 0, 0, 1))      # jede Fläche für sich: eckig statt Kügelchen
 
 
 def kopf():
@@ -37,7 +38,7 @@ def kopf():
     c[:, 0] = .55 * step(.036, .050, z + .25 * ax) * (1 - aug)                # zum Mund hin rotbraun
     for p in q["fuehler"]:                                                    # Fühlergruben: matte Gelenkhaut statt blankem Panzer
         c[:, 2] = np.maximum(c[:, 2], .8 * step(.0052, .0026, np.linalg.norm(v - p, axis=1)))
-    s.add(v, n, f, c); kruemel(s, v, n, (aug < .05) * step(-.3, .3, n[:, 1]) * (.25 + step(.45, .65, nah.feldrauschen(v * 1.3, 0, 9) * .5 + .5)), 170, 88); s.fertig()
+    s.add(v, n, f, c); kruemel(s, v, n, (aug < .05) * step(-.3, .3, n[:, 1]) * (.25 + step(.45, .65, nah.feldrauschen(v * 1.3, 0, 9) * .5 + .5)), 90, 88); s.fertig()
     haut = lambda c: (c[:, 1] < .05) * (c[:, 2] < .3) * (c[:, 3] < .5) * 1.
     ober = lambda n, y: step(-.55, .1, n[:, 1])
 
@@ -71,8 +72,8 @@ def geissel_form(v, f):
 def kiefer():
     """Kiefer aus dem Scan mit allen Zähnen (kieferteil.py); Borsten vor allem außen und am Kaurand"""
     s, q, v, n, f = lies("KieferA"); s.add(v, n, f, (0, 0, 0, 1)); s.fertig()
-    s.haare(1500, .055, .28, .0015, saat=9, richtung=(-.3, 0, 1), wo=lambda p, n, c: step(.1, .5, n[:, 1]), streu=.5)
-    s.haare(110, .15, .60, .0040, saat=10, richtung=(-.2, 0, 1), wo=lambda p, n, c: step(.0, .4, n[:, 1]))
+    s.haare(260, .070, .30, .0017, saat=9, richtung=(-.3, 0, 1), wo=lambda p, n, c: step(.1, .5, n[:, 1]), streu=.5)
+    s.haare(70, .15, .60, .0040, saat=10, richtung=(-.2, 0, 1), wo=lambda p, n, c: step(.0, .4, n[:, 1]))
     return s
 
 
