@@ -125,7 +125,7 @@ FILM, SCHLIEREN = False, .55                           # Werte für den Film (Am
 RAND = (.42, (.060, .030, .014))                      # helle Hinterränder der Hinterleibsringe: Deckung, Farbe (der Film setzt sie kräftiger, dort ist sie klein im Bild)
 
 
-def chitin(name="chitin", glied=False, skala=1.0):
+def chitin(name="chitin", glied=False, skala=1.0, echt=False):
     """Panzer nach Makrofotos von Lasius niger (gleiche Farben wie bei den Steam-Bildern): schwarzbraun, blank mit kleinen harten Glanzlichtern, feines Netz;
     Beine und Fühler in der Mitte schwarzbraun, an Gelenken und Füßen gelbbraun (Alpha = Helligkeit am Glied aus nah.py)"""
     m = Mat(name); at = m.n("ShaderNodeAttribute", attribute_name="Maske"); c = m.n("ShaderNodeSeparateColor"); m.l(at.outputs["Color"], c.inputs[0])
@@ -135,16 +135,23 @@ def chitin(name="chitin", glied=False, skala=1.0):
     if not glied:                                    # am Rumpf heißt Alpha nur "Hüfte, Taster": nicht so hell wie ein Gelenk
         BEIN = m.math("MULTIPLY", BEIN, .55)
     b = m.ramp(BEIN, [(.20, (.0045, .0028, .0020)), (.45, (.0070, .0040, .0026) if FILM else (.0095, .0052, .0031)), (.75, (.0170, .0085, .0040) if FILM else (.0240, .0115, .0050)), (1.0, (.0380, .0180, .0074))])
+    if echt:                                         # Teile aus dem Scan: Glieder bernsteinbraun wie auf dem Mikroskopfoto, der Rumpf dunkel rotbraun
+        k = m.ramp(gross, [(.30, (.0052, .0029, .0021)), (.55, (.0086, .0044, .0029)), (.78, (.0150, .0070, .0041))])
+        b = m.ramp(BEIN, [(.20, (.0130, .0066, .0034)), (.45, (.0290, .0135, .0056)), (.75, (.0620, .0275, .0098)), (1.0, (.1050, .0480, .0165))])
     b = m.mix(m.math("MULTIPLY", fein, .25 if FILM else .55), b, (.010, .006, .004))
     col = m.mix(m.math("MULTIPLY", BEIN, 8, clamp=True), k, b)
-    col = m.mix(m.math("MULTIPLY", R, RAND[0]), col, RAND[1]); col = m.mix(G, col, AUGENFARBE); col = m.mix(B, col, (.0095, .0058, .0040) if FILM else (.07, .036, .016))
+    if echt and not glied:                           # Kiefer rotbraun mit dunkleren Flecken
+        col = m.mix(R, col, m.ramp(m.noise(tc, 110, 4, .6), [(.30, (.0230, .0085, .0040)), (.70, (.0700, .0240, .0095))]))
+    col = m.mix(m.math("MULTIPLY", R, 0 if echt else RAND[0]), col, RAND[1]); col = m.mix(G, col, AUGENFARBE); col = m.mix(B, col, (.0095, .0058, .0040) if FILM else (.07, .036, .016))
     m.l(col, m.b.inputs["Base Color"])
     # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
-    ra = m.math("ADD", (.09 if glied or FILM else .105) + RAUH, m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), (.05 if FILM else .34) if glied else .08)))
+    ra = m.math("ADD", (.09 if glied or FILM else .105) + RAUH + (.09 if glied and echt and FILM else 0), m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), (.05 if FILM else .34) if glied else .08)))
+    if echt:                                         # das Relief kommt vom Tier selbst; blank würde es zu Kratzern aus Licht
+        ra = m.math("ADD", ra, m.math("ADD", .05, m.math("MULTIPLY", R, .16)))
     # Schlieren wie auf echtem Panzer: langgezogene, leicht verwirbelte Streifen, mal blanker, mal matter
     if not glied and SCHLIEREN:
         ms = m.n("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (1, 1, .16); ms.inputs["Rotation"].default_value = (.15, .22, 0); m.l(tc, ms.inputs[0])
-        ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN))
+        ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN * (.45 if echt else 1)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, .16)), .05)
     ar, asp = .40, .10                                  # mattes, dunkles Auge auf blankem Kopf
     m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
@@ -156,7 +163,10 @@ def chitin(name="chitin", glied=False, skala=1.0):
     vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 1250 * skala
     netz_ = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 6), 1)
     h = m.math("ADD", m.math("MULTIPLY", netz_, .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .30; bu.inputs["Distance"].default_value = (.00018, KORNUNG)[not glied] if FILM else (.0011, .000070)[not glied]
+    if echt and not glied:                           # Kiefer mit feinen Längsriefen
+        mr = m.n("ShaderNodeMapping"); mr.inputs["Scale"].default_value = (1, .10, 1); mr.inputs["Rotation"].default_value = (0, 0, 0); m.l(tc, mr.inputs[0])
+        h = m.math("ADD", h, m.math("MULTIPLY", R, m.math("MULTIPLY", m.noise(mr.outputs[0], 420, 3, .55), 4.5)))
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45 if echt else .30; bu.inputs["Distance"].default_value = (.00018, KORNUNG)[not glied] if FILM else (.0011, .000070)[not glied]
     m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
@@ -405,6 +415,19 @@ def ameise_teile(t):
         kf, ka = k0 * np.cos(w) - a0 * np.sin(w), k0 * np.sin(w) + a0 * np.cos(w); t = dict(t, gelenke=np.array(t["gelenke"], float))
         for i in (18, 21):
             v = t["gelenke"][:, i] - H; t["gelenke"][:, i] = H + (v + (kf - k0) * dot(v, k0) + (ka - a0) * dot(v, a0)) * (KOPF if art == "K" else 1)
+    import scan
+    echt = scan.AN and art == "A"
+    if echt:                                             # Fühler sitzen genau in den Gelenken des Scans und haben ihre echte Länge
+        t = dict(t, gelenke=np.array(t["gelenke"], float)); ks_ = np.cross(kf, ka)
+        for i, p in ((18, scan.FUEHLER[1]), (21, scan.FUEHLER[0])):
+            q = t["gelenke"]; a_, e_, s_ = q[:, i].copy(), q[:, i + 1].copy(), q[:, i + 2].copy()
+            q[:, i] = H + (ks_ * abs(p[0]) * np.sign(dot(a_ - H, ks_)) + ka * p[1] + kf * p[2]) * G
+            q[:, i + 1] = q[:, i] + nrm(e_ - a_) * scan.LANG["Schaft"] * G; q[:, i + 2] = q[:, i + 1] + nrm(s_ - e_) * scan.LANG["Geissel"] * G
+    if scan.AN and art == "K":                           # Königin: Fühler in den Gruben des umgeformten Scankopfs, der Ellbogen rückt mit
+        t = dict(t, gelenke=np.array(t["gelenke"], float)); ks_ = np.cross(kf, ka)
+        for i, p in ((18, scan.FUEHLER[1]), (21, scan.FUEHLER[0])):
+            q = t["gelenke"]; a_ = q[:, i].copy(); p = scan.koenigin_form(p) * [1.03 * KOPF, 1.13 * KOPF, KOPF]
+            q[:, i] = H + (ks_ * abs(p[0]) * np.sign(dot(a_ - H, ks_)) + ka * p[1] + kf * p[2]) * G; q[:, i + 1] += q[:, i] - a_
     r = [("Kopf" + art, lage(H, kf, ka, *([G * KOPF * 1.03, G * 1.13 * KOPF, G * KOPF] if art == "K" else [G] * 3))), ("Brust" + art, lage(T, fwd, up, G * (1.07 if art == "K" else 1), G * (1.08 if art == "K" else 1), G))]
     a, b = T + fwd * (.040 * G), H - kf * ({"K": .026, "A": .024, "M": .018}[art] * G) - ka * (.004 * G)      # Hals: der Kopf sitzt sichtbar auf einem kurzen dunklen Stiel
     r.append(("Schenkel", lage(a, b - a, up, .0165 * G, .0165 * G, np.linalg.norm(b - a, axis=1) / 9.0)))
@@ -419,11 +442,17 @@ def ameise_teile(t):
     kl = .037 * G * {"K": .88 * KOPF, "A": 1.05, "M": .5}[art]
     ks = np.cross(kf, ka); w = math.radians(KIEFERHANG if art == "K" else 0); km, ko = kf * np.cos(w) - ka * np.sin(w), ka * np.cos(w) + kf * np.sin(w)      # Königin: Kiefer hängen im Profil nach unten statt wie ein Schnabel vorzustehen
     auf_ = t.get("kiefer", t.get("spalt", 0.0))          # spalt: leicht offen, ohne die Kopfhaltung der Trägerin
-    for sd in (1, -1):
+    for sd in () if echt or (scan.AN and art == "K") else (1, -1):                   # im Scan gehören die Kiefer zum Kopf
         an = H + kf * (.0370 * gm * G) + ks * (sd * .0205 * gm * G) - ka * ((.0040 + (.0021 * sd if "spalt" in t else 0)) * gm * G)
         w = sd * (-.36 + auf_ + ((-.13 if sd > 0 else .03) if "spalt" in t else 0) + (0 if sd > 0 else .06 * np.clip(1 - np.asarray(auf_) / .2, 0, 1)))         # geschlossen liegt der eine über dem anderen
         r.append(("Kiefer", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * kl, kl, kl * (.86 if "spalt" in t else 1))))
     J = beine(t["gelenke"], T, fwd, up, G, art, t["luft"])
+    if echt:                                             # Beine beginnen an den Hüftspitzen des Scans
+        ob = nrm(up - fwd * dot(up, fwd)); sx = np.cross(fwd, ob)
+        for se, sd in enumerate((1, -1)):
+            ks = sorted((k for k in range(6) if float(dot(J[0, k * 3] - T[0], sx[0])[0]) * sd > 0), key=lambda k: -float(dot(J[0, k * 3] - T[0], fwd[0])[0]))
+            for k, p in zip(ks, scan.HUEFTEN[se]):
+                J[:, k * 3] = T + (sx * p[0] + ob * p[1] + fwd * p[2]) * G
     dk = G * {"K": .0104, "A": .0100, "M": .0074}[art]
     for k in range(6):
         h, kn, fu = J[:, k * 3], J[:, k * 3 + 1], J[:, k * 3 + 2]
@@ -468,6 +497,9 @@ KAHL = dict(Schenkel=9.0, Schiene=9.0, Schaft=9.0, KopfA=.0003, KopfK=.0003, Lei
 HAARDICKE = dict(Schenkel=.48, Schiene=.50, Schaft=.45, KopfK=.36, BrustA=.26, KopfM=1, BrustM=1, LeibM=1, BrustK=.45, LeibK=.7)          # die Teile aus nah.py sind für die Nähe zu grob behaart
 
 
+SCAN_TEILE = ()          # setzt scan.py
+
+
 class Zoo:
     """Bringt Körperteile als Objekte in die Szene; Bewegung als Schlüsselbilder"""
 
@@ -478,6 +510,7 @@ class Zoo:
         s.panL, s.panK, alt = chitin("chitin_glied", True, .05), kiefer_mat(), RAUH
         if FILM:                                             # der Kopf ist matter als der Rumpf: das Licht zeichnet Flächen statt einer Glaskugel
             RAUH = alt + KOPFRAU
+        s.echt = {g: chitin("chitin_scan_%d" % g, g, .05 if g else 1.0, echt=True) for g in (False, True)}
         s.panH = chitin("chitin_kopf") if FILM else s.pan; RAUH = alt
         s.dat, s.zahl = {}, 0
         s.wing = None
@@ -489,13 +522,14 @@ class Zoo:
             return s.wing[0 if name == "FluegelV" else 1]
         if name not in s.dat:
             q = A.teil(name)
-            if name == "Fuss" and FILM:                      # Fuß aus fünf erkennbaren Gliedern: in der Mitte kräftiger, an den Gelenken eingeschnürt, Krallen kleiner
+            if name == "Fuss" and FILM and name not in SCAN_TEILE:                      # Fuß aus fünf erkennbaren Gliedern: in der Mitte kräftiger, an den Gelenken eingeschnürt, Krallen kleiner
                 q = dict(q); v = np.array(q["v"]); z_ = v[:, 2]; f_ = 1.12 - .46 * sum(np.exp(-((z_ - p_ * 13) / .20) ** 2) for p_ in (.46, .63, .76, .86)) - .30 * np.clip((z_ - 13.0) / 1.2, 0, 1); v[:, 0] *= f_; m_ = np.interp(z_, *_mitte(z_, v[:, 1])); v[:, 1] = m_ + (v[:, 1] - m_) * f_; q["v"] = v
             glied = name in ("Kiefer", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
-            w = q["w"] * HAARDICKE.get(name, .42)
-            if name in KAHL:                                 # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
+            ausscan = name in SCAN_TEILE; rumpf = ausscan and name in ("KopfA", "BrustA", "KopfK")
+            w = q["w"] * (1.4 if name == "KopfK" and FILM else .80 if rumpf else HAARDICKE.get(name, .42))
+            if name in KAHL and not rumpf:                   # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
                 w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else LEIBHAAR if name == "LeibK" else KOPFHAAR if name == "KopfK" else BRUSTHAAR if name == "BrustK" else .22))[:, None]
-            s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panL if glied else s.panH if name == "KopfK" else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
+            s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.echt[glied] if ausscan else s.panL if glied else s.panH if name == "KopfK" else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
         return s.dat[name]
 
     def setze(s, name, lg, zeiten=None, haar=True):
