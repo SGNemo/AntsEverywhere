@@ -150,6 +150,9 @@ namespace Deko
 				if (y < 2.0f || u < 2.0f || u > f.win.U - 2.0f) break;
 				const float o = f.Depth(u, y);
 				if (glass ? o > 1.0f || y > f.Top(u, 0.5f) - 1.0f : o < 1.0f) break; // am Rand der Öffnung verschwindet sie in der Erde
+				bool room = false;                            // vor Kammern endet sie, sonst hängen Fäden vor den Tieren
+				for (int k = 0; !glass && k < 8 && !room; k++) room = !f.Soil(u + 2.2f * std::cos(0.7854f * k), y + 2.2f * std::sin(0.7854f * k), f.Depth(u + 2.2f * std::cos(0.7854f * k), y + 2.2f * std::sin(0.7854f * k)));
+				if (room) break;
 				d = std::min(o, d + std::min(std::max(o - d, -1.2f), 0.7f));
 				const float t = (float)i / steps, rr = r * (1.0f - 0.8f * t);
 				q.at.push_back(f.At(u, y, d - rr / f.g.cell * 0.4f));

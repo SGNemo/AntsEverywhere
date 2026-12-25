@@ -37,6 +37,10 @@ public:
 	void ResetView(const FVector& Center, float Dist);
 	/// Ganzes Becken im Bild (Höhe und Breite), auch bei hoher Erde oder breitem Fenster. BaseZ = Unterkante.
 	void FrameBlock(const FVector& Center, const FVector& Size, float BaseZ);
+	/// Nestlicht geht an: sanft so nah heran, dass die Kammern das Bild füllen (nie weiter weg als jetzt). LeaveNest fährt
+	/// zurück, wenn der Spieler die Kamera inzwischen nicht selbst verschoben hat.
+	void FrameNest(const FBox& Rooms);
+	void LeaveNest();
 
 	/// Makro-Unschärfe wie in einem Naturfilm: nah dran verschwimmt, was nicht in der Schärfe liegt; das ganze Becken
 	/// bleibt scharf. Scharf ist die Ameise in der Bildmitte, sonst der Boden dort (AntMacroLens.h).
@@ -67,6 +71,9 @@ private:
 	UPROPERTY() TObjectPtr<UPointLightComponent> HeadLamp;
 	EAntCamMode CamMode = EAntCamMode::Orbit;
 	float RideFocus = 0.3f;
+	bool bAtNest = false;
+	FVector NestTarget = FVector::ZeroVector, TargetBefore = FVector::ZeroVector;
+	float DistanceBefore = 45.f;
 	float CurYaw = 0.f, CurPitch = 12.f, CurDistance = 45.f;
 	FVector CurTarget = FVector::ZeroVector;
 	bool bFirst = true;

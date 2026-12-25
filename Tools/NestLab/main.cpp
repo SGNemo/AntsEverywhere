@@ -34,7 +34,8 @@ static int Rechnen(int c, char** v)
 {
 	SoilSettings soil; AntSettings ants; MotionSettings mot;
 	const int n = std::atoi(v[3]);
-	ants.startWorkers = n; ants.antCount = n; ants.colonyGrows = false;
+	if (n == 0) { ants.antCount = 400; ants.year.startStage = 2; ants.year.startSkipDays = 45.0f; } // 0 = gewachsene Kolonie nach dem 2. Winter mit voller Brut
+	else { ants.startWorkers = n; ants.antCount = n; ants.colonyGrows = false; }
 	SimWorld w; w.Init(&soil, &ants, c > 5 ? std::atoi(v[5]) : 1, &mot);
 	const long long ticks = (long long)(std::atof(v[4]) * 72000.0);
 	for (long long k = 0; k < ticks; k += 100)      // kleine Schritte, sonst entsteht nur ein Schacht
@@ -193,7 +194,7 @@ static int Zeigen(int c, char** v)
 		f.Tick(dt);
 		AntVis::BuildFrame(f, w, rig, cut, mitte, ps);
 		AntVis::ShareBrood(f, w);
-		if (reiter >= 0) AntVis::ClearView(f, sicht.pos, reiter);
+		if (reiter >= 0) AntVis::ClearView(f, sicht.pos, reiter, zurueck, w.Motion.Bodies[reiter].head);
 	}
 
 	if (reiter == -2)

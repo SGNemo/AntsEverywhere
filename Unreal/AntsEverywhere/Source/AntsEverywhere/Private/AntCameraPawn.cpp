@@ -107,6 +107,28 @@ void AAntCameraPawn::ResetView(const FVector& Center, float Dist)
 	Pitch = 12.f;
 }
 
+void AAntCameraPawn::FrameNest(const FBox& Rooms)
+{
+	if (CamMode != EAntCamMode::Orbit || Pitch > 55.f || !Rooms.IsValid) return;
+	const float TanX = FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5f));
+	const FVector Half = Rooms.GetExtent();
+	const int32 S = HorizontalSide();
+	const float Wide = (float)(S == 0 || S == 2 ? Half.Y : Half.X), Deep = (float)(S == 0 || S == 2 ? Half.X : Half.Y);
+	// Rand ringsum, damit Grasnarbe und Bruchfläche mit im Bild sind; 16:9 reicht hier als Annahme
+	const float Dist = FMath::Max3(Wide * 1.35f, (float)Half.Z * 1.35f * 16.f / 9.f, 4.5f) / TanX + Deep;
+	if (Dist > Distance * 0.9f) return; // schon nah genug
+	TargetBefore = Target; DistanceBefore = Distance;
+	Target = NestTarget = Rooms.GetCenter();
+	Distance = FMath::Clamp(Dist, MinDistance, MaxDistance);
+	bAtNest = true;
+}
+
+void AAntCameraPawn::LeaveNest()
+{
+	if (bAtNest && Target.Equals(NestTarget, 0.01)) { Target = TargetBefore; Distance = DistanceBefore; }
+	bAtNest = false;
+}
+
 void AAntCameraPawn::FrameBlock(const FVector& Center, const FVector& Size, float BaseZ)
 {
 	float Aspect = 16.f / 9.f;

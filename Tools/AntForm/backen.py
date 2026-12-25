@@ -3,6 +3,7 @@
 
     pip install numpy scipy fast-simplification
     python3 Tools/AntForm/backen.py ORDNER_MIT_NPZ
+    python3 Tools/AntForm/backen.py --scan          (nur Kopf und Kiefer aus dem Mikro-CT-Scan, Tools/IntroLab/kino/scan/, nach AntFormenScan.inl)
 
 Schreibt Private/Ants/Core/AntFormen.inl (Formen als Text, gelesen von AntMeshKit.cpp). Je Teil eine nahe Form (0) und eine
 grobe (1) für die ganze Ameise in mittlerer Entfernung. Achsen: x Seite, y oben, z vorne, cm bei Größe 1. Stab-Teile (Beine, Fühler,
@@ -41,6 +42,73 @@ TEILE = {
     "Funiculus":     ("Geissel", 1150, 40, 11.0, D * .72 / .011, 0, 100),
     "Mandible":      ("Kiefer", 640, 24, None, None, 24, 0),
 }
+
+
+SCAN = {      # Kopf und Kiefer aus dem Scan, stehen im Spiel neben den alten Formen (Schalter ant.scan)
+    "HeadScan":      ("KopfA", 5100, 0, None, None, 190, 420),
+    "MandibleScanR": ("KieferA", 900, 0, None, None, 16, 0),
+}
+
+
+def scan_teil(film):
+    """Teil aus Tools/IntroLab/kino/scan.py ohne die angeklebten Erdkrümel"""
+    sys.path.insert(0, os.path.join(HIER, "../IntroLab/kino")); os.environ["AE_SCAN"] = "1"
+    import ameise
+    import nah  # noqa: F401  hängt die Scan-Teile ein
+    s = ameise.TEILE[film](); v, n, f, c = (np.array(x) for x in (s.v, s.n, s.f, s.c))
+    if film == "KopfA":
+        f = f[c[f[:, 0], 3] < .5]; da, f = np.unique(f, return_inverse=True); v, n, c, f = v[da], n[da], c[da], f.reshape(-1, 3); c[:, 2] = 0; c[:, 3] = 0      # Blau heißt im Scan Grubenhaut, im Spiel wäre es Auge
+    else:
+        c = np.tile([.42, 0, 0, 1.], (len(v), 1)); rl = .20 * (v[:, 2] - .306) + .5 * np.clip(v[:, 2] - .66, 0, 1); c[:, 0] = .36 - .36 * np.clip((-.44 - v[:, 0] - rl) * 9, 0, 1)      # Zähne dunkler
+    if film == "KieferA":                           # Endzahn für das grobe Netz etwas länger und spitzer
+        v = v.astype(np.float64); u = np.clip((-.55 - v[:, 0]) / .2, 0, 1) ** 2 * np.clip((v[:, 2] - .77) / .03, 0, 1); my = v[(v[:, 0] < -.66) & (v[:, 2] > .8), 1].mean()
+        v[:, 0] -= .05 * u; v[:, 2] -= .03 * u; v[:, 1] += (my - v[:, 1]) * .6 * u
+        a, b = v[:, 0], v[:, 2]; M = np.stack([1 + 0 * a, a, b, a * a, a * b, b * b], 1); y = M @ np.linalg.lstsq(M, v[:, 1], rcond=None)[0]     # im Spiel sieht man sie meist flach von vorn: weniger gewölbt
+        v[:, 1] -= .45 * (y - y[np.argmin(a * a + (b - .1) ** 2)]); n = eckennormalen(v, f)
+    h, w = np.concatenate([k for k, _ in s.haar]), np.concatenate([w for _, w in s.haar])
+    if film == "KopfA":
+        v = ohne_hals(v.astype(np.float64)); v = spielkopf(v, f); n = eckennormalen(v, f); h, w = mehr_borsten(v, n, h, w)
+        t = [taster(v, sd, *a) for sd in (-1, 1) for a in ((.034, .0085, .034, .0010), (.030, .0040, .019, .0009))]
+    return dict(v=v, n=n, f=f, c=c, h=h, w=w, **(dict(dazu=t) if film == "KopfA" else {}))
+
+
+def ohne_hals(v):
+    """Der Scan endet hinten unten mit dem Stumpf des Halses. Im Spiel sitzt der Hals woanders, dort wäre er ein Knubbel: Abstand von der Kopfmitte glatt überbrücken."""
+    R = np.linalg.norm(v, axis=1); d = v / R[:, None]; k = np.array([0, -.70, -.714]); w = np.degrees(np.arccos(np.clip(d @ k, -1, 1)))
+    a, b = d[:, 0], d @ np.array([0, .714, -.70]); M = np.stack([1 + 0 * a, a * a, b, b * b, a * a * b], 1); ring = (w > 27) & (w < 42) & (R > .025)
+    q = np.linalg.lstsq(M[ring], R[ring], rcond=None)[0]; m = np.clip((31 - w) / 5, 0, 1)
+    return d * (R + m * (np.minimum(M @ q, .047) - R))[:, None]
+
+
+def spielkopf(v, f):
+    """Falten an Fühlergruben und Kopfschild glätten (das grobe Netz macht daraus Knicke), Wangen und Kehle nach vorn etwas verjüngen"""
+    from scipy.sparse import coo_matrix, diags
+    k = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); A = coo_matrix((np.ones(len(k)), (k[:, 0], k[:, 1])), shape=(len(v),) * 2).tocsr(); A = A + A.T
+    A = diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A; x, y, z = v.T
+    m = np.clip((y - .002) / .004, 0, 1) * np.clip((z + .004) / .006, 0, 1) * np.clip((.0335 - np.abs(x)) / .004, 0, 1) * np.clip((.0535 - z) / .004, 0, 1); m = m[:, None]
+    for _ in range(90):
+        v = v + m * (A @ v - v)
+    x, y, z = v.T; t = np.clip((z - .002) / .05, 0, 1); t = t * t * (3 - 2 * t); u = np.clip((.004 - y) / .012, 0, 1)
+    return np.stack([x * (1 - .13 * t * u), y * (1 - .30 * t * u), z], 1)
+
+
+def mehr_borsten(v, n, h, w):
+    """Borsten des Films für das Spiel etwas länger und dicker, dazu einzelne an Wangen, Hinterkopf und Kehle: von der Seite zeigt der Umriss sonst keine"""
+    b = w[:, 0] > .00016; h = h.astype(np.float64); w = w.astype(np.float64); h[b] = h[b, :1] + (h[b] - h[b, :1]) * 1.25; w[b] *= 1.25
+    z = np.random.default_rng(5); i = z.permutation(np.flatnonzero((v[:, 2] < .040) & (np.abs(v[:, 2] - .002) + np.abs(v[:, 1]) > .012) & (np.linalg.norm(v, axis=1) > .028)))[:84]
+    r = norm(n[i] + [0, 0, .25] + z.normal(0, .22, (84, 3))); L = z.uniform(.006, .0105, 84)[:, None, None]; s = np.linspace(0, 1, 5)[None, :, None]
+    neu = v[i][:, None] + L * (s * r[:, None] + .22 * s * s * np.array([0, 0, 1.])); return np.concatenate([h, neu]), np.concatenate([w, np.tile(w[b][:1], (84, 1))])
+
+
+def taster(v, sd, z0, x0, L, r, ringe=9, seiten=5):
+    """Taster unter dem Kopf (wie ameise.py), entlang der Kehle des Scans"""
+    t = np.linspace(0, 1, ringe); x, z = sd * (x0 + .004 * t), z0 - L * t; b = cKDTree(v[v[:, 1] < -.008][:, [0, 2]]); vb = v[v[:, 1] < -.008, 1]
+    y = np.array([vb[b.query([a, min(e, .027)], k=40)[1]].min() for a, e in zip(x, z)]) - .0006 - .0042 * np.sin(np.clip(t * 1.25, 0, 1) * np.pi) ** .7
+    C = np.stack([x, y, z], 1); T = norm(np.gradient(C, axis=0)); A = norm(np.cross(T, [1., 0, 0])); B = np.cross(T, A); w = np.arange(seiten) * 2 * np.pi / seiten
+    N = A[:, None] * np.cos(w)[None, :, None] + B[:, None] * np.sin(w)[None, :, None]; R = r * (.8 + .3 * (np.arange(ringe) % 2)) * np.where(t > .99, .3, 1)
+    i = np.arange((ringe - 1) * seiten); j = i // seiten * seiten + (i + 1) % seiten; f = np.concatenate([np.stack([i, j, j + seiten], 1), np.stack([i, j + seiten, i + seiten], 1)])
+    P = (C[:, None] + N * R[:, None, None]).reshape(-1, 3); N = N.reshape(-1, 3); g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])
+    return P, N, (.30, 0, 0, 1), f if (g * N[f[:, 0]]).sum() > 0 else f[:, ::-1]
 
 
 def norm(v):
@@ -234,10 +302,10 @@ def oktaeder(n):
 
 
 def main(ordner):
-    teile, daten = [], bytearray()
-    for name, (film, nah, grob, lang, dicke, borsten, flaum) in TEILE.items():
-        q = dict(np.load(sorted(glob.glob(os.path.join(ordner, film + "_*.npz")))[-1]))
-        stab = "kiefer" if film == "Kiefer" else lang is not None
+    teile, daten = [], bytearray(); scan = ordner == "--scan"; vor = "AFS" if scan else "AF"; ziel = ZIEL.replace(".inl", "Scan.inl") if scan else ZIEL
+    for name, (film, nah, grob, lang, dicke, borsten, flaum) in (SCAN if scan else TEILE).items():
+        q = scan_teil(film) if scan else dict(np.load(sorted(glob.glob(os.path.join(ordner, film + "_*.npz")))[-1]))
+        stab = "kiefer" if film.startswith("Kiefer") else lang is not None
         if lang is not None:                        # nah.py legt die Helligkeit der Beine in Alpha, im Spiel heißt Alpha "ist Bein"
             q["c"] = q["c"].copy(); q["c"][:, 0] = np.clip((q["c"][:, 3] - .28) / .72, 0, 1); q["c"][:, 3] = 1
             if film == "Schenkel":                  # der Ansatz an der Hüfte ist dunkel wie sie, nur das Knie ist hell
@@ -259,6 +327,8 @@ def main(ordner):
         augen = None
         if film.startswith("Kopf"):
             q["c"] = q["c"].copy(); q["c"][:, 0] = 0  # Rot heißt in nah.py Kopfschild, im Spiel wäre es Gelenkhaut
+            if scan:                                # Vorderrand über den Kiefern rotbraun wie auf den Fotos, sonst stößt Schwarz hart auf Braun
+                q["c"][:, 0] = .34 * np.clip((q["v"][:, 2] - .030 + .25 * np.abs(q["v"][:, 0])) / .024, 0, 1) ** 1.5 * (q["c"][:, 1] < .01)
             # Waben der Augen (Abstand .001 bis .0017) macht das Material; im groben Netz gäben sie nur Dellen
             m = np.flatnonzero(q["c"][:, 1] > .01)          # auch der weiche Rand
             if len(m) > 20000:
@@ -294,11 +364,16 @@ def main(ordner):
                 am_auge = augen[q["f"]].any(1); za = 700 if stufe == 0 else 60
                 (v, n, f, c), (v2, n2, f2, c2) = (vereinfachen(dict(q, f=q["f"][k]), z) for k, z in ((~am_auge, zahl - za), (am_auge, za)))
                 v, n, f, c = np.concatenate([v, v2]), np.concatenate([n, n2]), np.concatenate([f, f2 + len(v)]), np.concatenate([c, c2])
+            elif film == "KieferA":                 # Spitze und Zähne gestreckt vereinfachen, sonst bleibt vom Haken nur ein Klotz
+                g = q["v"].astype(np.float64).copy(); g[:, 2] += 2.2 * np.maximum(g[:, 2] - .45, 0)
+                v, n, f, c = vereinfachen(dict(q, v=g), zahl); v[:, 2] = np.where(v[:, 2] > .45, (v[:, 2] + 2.2 * .45) / 3.2, v[:, 2])
             else:
                 v, n, f, c = vereinfachen(q, zahl)
             # Film-Maske -> Spiel: Punktaugen (B) sind Augen, B gehört im Spiel den Haaren
             c = np.stack([c[:, 0], np.maximum(c[:, 1], c[:, 2]), 0 * c[:, 0], c[:, 3]], -1)
             F.add(v, n, c, f)
+            for a in q.get("dazu", ()):
+                F.add(*a)
             if stufe == 0:
                 haare(F, q, borsten, flaum, stab, len(teile))
             v, n, c, f = F.alles()
@@ -315,20 +390,23 @@ def main(ordner):
             print("%-14s %d  %5d Dreiecke (%d Haut)  %5d Ecken" % (name, stufe, len(f), zahl, len(v)))
     text = base64.b64encode(bytes(daten)).decode()
     Z = 4000
-    with open(ZIEL, "w", encoding="utf-8", newline="\n") as o:
+    with open(ziel, "w", encoding="utf-8", newline="\n") as o:
         o.write("// Erzeugt von Tools/AntForm/backen.py aus den Film-Ameisen (Tools/IntroLab/kino/ameise.py). Nicht von Hand ändern.\n")
         o.write("// Je Ecke 12 Byte: Lage 3 × 16 Bit, Normale (Oktaeder) 2 × 8 Bit, Maske RGBA 4 × 8 Bit; danach je Dreieck 3 × 16 Bit.\n")
-        o.write("struct AF_Teil { Part part; int stufe; int ecken; int dreiecke; int ab; float lo[3]; float sp[3]; };\n")
-        o.write("static const int AF_Bytes = %d;\n" % len(daten))
-        o.write("static const AF_Teil AF_Teile[] = {\n")
+        if scan:
+            o.write("// Kopf und Kiefer: bearbeitet nach dem Mikro-CT-Scan CASENT0745066 (Lasius niger), J. Katzke et al., Antscan, KIT und OIST, 2025,\n// doi.org/10.35097/aafvmfcce5xub3pp, CC BY 4.0. Die Nennung ist Pflicht, siehe Tools/IntroLab/kino/scan/QUELLE.md.\n")
+        else:
+            o.write("struct AF_Teil { Part part; int stufe; int ecken; int dreiecke; int ab; float lo[3]; float sp[3]; };\n")
+        o.write("static const int %s_Bytes = %d;\n" % (vor, len(daten)))
+        o.write("static const AF_Teil %s_Teile[] = {\n" % vor)
         for n, st, a, b, ab, lo, sp in teile:
             o.write("    { Part::%s, %d, %d, %d, %d, { %s }, { %s } },\n" % ("MandibleR" if n == "Mandible" else n, st, a, b, ab,
                     ", ".join("%.7ff" % x for x in lo), ", ".join("%.7ff" % x for x in sp)))
-        o.write("};\nstatic const char* const AF_Text[] = {\n")
+        o.write("};\nstatic const char* const %s_Text[] = {\n" % vor)
         for i in range(0, len(text), Z):
             o.write('"%s",\n' % text[i:i + Z])
         o.write("};\n")
-    print("%d Teile, %.0f KB Daten, %.0f KB Datei" % (len(teile), len(daten) / 1024, os.path.getsize(ZIEL) / 1024))
+    print("%d Teile, %.0f KB Daten, %.0f KB Datei" % (len(teile), len(daten) / 1024, os.path.getsize(ziel) / 1024))
 
 
 if __name__ == "__main__":
