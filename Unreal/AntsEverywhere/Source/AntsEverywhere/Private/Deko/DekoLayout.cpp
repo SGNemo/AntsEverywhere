@@ -29,7 +29,9 @@ namespace Deko
 		"SM_Gras_A", "SM_Gras_B", "SM_Gras_C", "SM_Gras_D", "SM_Gras_E", "SM_Gras_F", "SM_Gras_G", "SM_Gras_H",
 		"SM_Wedel_A", "SM_Wedel_B", "SM_Wedel_C",
 		"SM_Kraut_A", "SM_Kraut_B", "SM_Kraut_C", "SM_Kraut_D", "SM_Kraut_E",
-		"SM_Loewenzahn_A", "SM_Loewenzahn_B" };
+		"SM_Loewenzahn_A", "SM_Loewenzahn_B",
+		"SM_Fels_G", "SM_Fels_H", "SM_Fels_I", "SM_Fels_J", "SM_Fels_K", "SM_Fels_L", "SM_Stamm",
+		"SM_Immergruen_A", "SM_Immergruen_B", "SM_Immergruen_C" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
 		"zweig", "zweig", "zweig", "zweig", "zweig",
@@ -44,13 +46,15 @@ namespace Deko
 		"korn", "korn", "korn",
 		"fels1", "fels1", "fels2", "fels2", "fels2", "fels2",
 		"zweig", "zweig",
-		"fels2", "fels2", "fels2", "fels2", "fels2",
+		"fels4", "fels4", "fels4", "fels4", "fels4",
 		"kiefer", "kiefer", "tanne", // Holz: zweiter Stoff "textur" in deko.json
 		"halm", "halm", "halm", "halm", "halm",
 		"gras", "gras", "gras", "gras", "gras", "gras", "gras", "gras",
 		"wedel", "wedel", "wedel",
 		"kraut", "kraut", "kraut", "kraut", "kraut",
-		"loewenzahn", "loewenzahn" };
+		"loewenzahn", "loewenzahn",
+		"fels3", "fels3", "fels4", "fels4", "fels3", "fels4", "stamm",
+		"immergruen", "immergruen", "immergruen" };
 
 	namespace
 	{
@@ -217,7 +221,7 @@ namespace Deko
 		struct Shape { float half, flat, mid; };
 		static const Shape Kies[] = { { 0.49f, 0.35f, 0.17f }, { 0.47f, 0.33f, 0.16f }, { 0.46f, 0.41f, 0.20f } };
 		static const Shape Krume[] = { { 0.46f, 0.37f, 0.19f }, { 0.49f, 0.385f, 0.17f } };
-		static const Shape Splitt[] = { { 0.45f, 0.22f, 0.09f }, { 0.41f, 0.19f, 0.08f }, { 0.48f, 0.23f, 0.09f }, { 0.43f, 0.18f, 0.07f }, { 0.45f, 0.33f, 0.13f } };
+		static const Shape Splitt[] = { { 0.50f, 0.39f, 0.16f }, { 0.31f, 0.50f, 0.42f }, { 0.50f, 0.24f, 0.26f }, { 0.50f, 0.38f, 0.25f }, { 0.50f, 0.40f, 0.39f } };
 		out.clear();
 		for (const Inst& q : all)
 		{
@@ -254,7 +258,7 @@ namespace Deko
 		for (const AntSim::DecoItem& d : w.Habitat.Deco)
 		{
 			Inst i;
-			i.mesh = d.shape < AntSim::DecoShape::RockA ? d.shape : FelsA + d.shape - AntSim::DecoShape::RockA;
+			i.mesh = d.shape < AntSim::DecoShape::RockA ? d.shape : d.shape < AntSim::DecoShape::RockG ? FelsA + d.shape - AntSim::DecoShape::RockA : FelsG + d.shape - AntSim::DecoShape::RockG;
 			i.pos = gr.World((float)d.cell.x + 0.5f, (float)d.cell.y, (float)d.cell.z + 0.5f);
 			i.up = m::normalize(float3(-d.slope.x, 1.0f, -d.slope.y)); // nur Zweige liegen geneigt
 			i.tint = rng.Next();
@@ -476,7 +480,7 @@ namespace Deko
 		for (size_t k = 0; k < w.Habitat.Deco.size(); k++)
 		{
 			const AntSim::DecoItem& d = w.Habitat.Deco[k];
-			if (d.shape > RindeB && (d.shape < AntSim::DecoShape::RockA || d.shape > AntSim::DecoShape::RockF)) continue;
+			if (d.shape > RindeB && !AntSim::DecoShape::IsRock(d.shape) && d.shape != AntSim::DecoShape::Trunk) continue;
 			const float cx = (float)d.cell.x + 0.5f, cz = (float)d.cell.z + 0.5f;
 			Ring(cx, cz, d.radius);
 			if (d.shape != SteinPlatte || k >= w.Habitat.DecoBodies.size()) continue;
@@ -568,7 +572,11 @@ namespace Deko
 				{ WedelA, 8.9f, 0.6f, 0.75f, 1.5f, 9.0f },
 				{ HalmE, 0.9f, 5.2f, 1.10f, 1.5f, 6.0f }, { HalmE, 3.6f, 5.3f, 0.95f, 1.5f, 6.0f }, { HalmD, -5.9f, 5.4f, 1.15f, 1.5f, 6.0f },
 				{ HalmD, -9.3f, -1.0f, 0.90f, 1.5f, 6.0f }, { HalmD, 9.3f, -1.2f, 0.95f, 1.5f, 6.0f }, { HalmE, -1.0f, 5.3f, 0.90f, 1.5f, 6.0f },
-				{ HalmD, 5.2f, 5.5f, 1.00f, 1.5f, 6.0f } };
+				{ HalmD, 5.2f, 5.5f, 1.00f, 1.5f, 6.0f },
+				// Immergrün: der einzige Farbtupfer, eine Gruppe vorn rechts, ein kleines Echo am Fels
+				{ ImmergruenC, 4.3f, -3.4f, 0.95f, 1.2f, 7.0f }, { ImmergruenB, 5.2f, -4.0f, 0.85f, 1.2f, 7.0f }, { ImmergruenA, 3.6f, -4.3f, 0.90f, 1.0f, 6.0f },
+				{ ImmergruenB, -6.9f, 0.2f, 0.75f, 1.0f, 6.0f }, { ImmergruenC, 2.6f, 4.2f, 0.85f, 1.2f, 6.0f },
+				{ WedelB, 2.4f, 5.4f, 1.05f, 1.5f, 8.0f }, { WedelA, -5.2f, 5.6f, 0.95f, 1.5f, 8.0f }, { WedelC, 7.4f, 5.0f, 0.95f, 1.5f, 8.0f } };
 			{
 				Rng rng{ 2412u };
 				for (const Big& b : Bigs)
@@ -650,7 +658,7 @@ namespace Deko
 			Rng rng{ 81239u };
 			for (const AntSim::DecoItem& d : hb.Deco)
 			{
-				if (d.shape < AntSim::DecoShape::RockA || d.shape > AntSim::DecoShape::RockF) continue;
+				if (!AntSim::DecoShape::IsRock(d.shape) && d.shape != AntSim::DecoShape::Trunk) continue;
 				const float cx = (float)d.cell.x + 0.5f, cz = (float)d.cell.z + 0.5f;
 				const int n = (int)(d.radius * 2.4f);
 				for (int i = 0; i < n * 2; i++)
@@ -694,7 +702,7 @@ namespace Deko
 						}
 					return 0.0f;
 				};
-				for (int i = 0; i < 24000; i++)
+				for (int i = 0; i < 42000; i++)
 				{
 					const float2 at = gr.At(lr.Next(), lr.Next());
 					const float r1 = lr.Next(), r2 = lr.Next(), r3 = lr.Next(), r4 = lr.Next(), r5 = lr.Next(), kind = lr.Next();
@@ -702,11 +710,11 @@ namespace Deko
 					if (nest < 24.0f || Shore(x, z) < 3.0f || Dish(x, z) < 3.0f || Stem(x, z) < 4.0f || !gr.Inside(x, z)) continue;
 					const float tree = m::saturate(1.0f - Tree(x, z) / 26.0f);
 					const float heap = m::saturate(1.5f * AntSim::noise::cnoise(float2(x * 0.075f + 140.0f, z * 0.075f + 12.0f)) - 0.15f);
-					const float want = 0.03f + 0.42f * heap + 0.40f * Wall(x, z) * (0.3f + heap) + 0.75f * tree * tree;
+					const float want = 0.16f + 0.50f * heap + 0.40f * Wall(x, z) * (0.3f + heap) + 0.75f * tree * tree;
 					if (r1 > want * m::saturate((nest - 20.0f) / 14.0f)) continue;
 					int mesh; float s, room, sink, height = 0.03f;
-					if (kind < 0.56f + 0.32f * tree) { mesh = r2 < 0.5f ? NadelA : NadelB; s = 0.55f + 0.60f * r3; room = 6.6f * s; sink = (0.010f * r5 - 0.004f) * s; }
-					else if (kind < 0.80f) { mesh = LaubA + (int)(r2 * 3.999f); s = 0.13f + 0.42f * r3 * r3; room = 5.0f * s; sink = -0.004f; height = 0.05f; }
+					if (kind < 0.30f + 0.50f * tree) { mesh = r2 < 0.5f ? NadelA : NadelB; s = 0.55f + 0.60f * r3; room = 6.6f * s; sink = (0.010f * r5 - 0.004f) * s; }
+					else if (kind < 0.74f + 0.10f * tree) { mesh = LaubA + (int)(r2 * 3.999f); s = 0.12f + 0.55f * r3 * r3; room = 5.0f * s; sink = 0.05f * s * r5; height = 0.05f; } // teils eingesunken
 					else if (kind < 0.94f) { mesh = r2 < 0.5f ? RindenkruemelA : RindenkruemelB; s = 0.08f + 0.34f * r3 * r3; room = 5.0f * s; sink = 0.02f * s; }
 					else { mesh = ZweigC; s = 0.18f + 0.35f * r3; room = 9.5f * s; sink = m::max(0.0f, 0.195f * s - 0.035f); }
 					if (!gr.Free(x, z, m::min(room, 3.5f)) || gr.Edge(x, z) < room + 0.3f) continue;

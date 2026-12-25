@@ -14,13 +14,15 @@ namespace AntSim
             DECO(DecoRindeA), DECO(DecoRindeB),
             DECO(DecoZweigA), DECO(DecoZweigB), DECO(DecoZweigC), DECO(DecoZweigD), DECO(DecoZweigE),
             DECO(DecoFelsA), DECO(DecoFelsB), DECO(DecoFelsC), DECO(DecoFelsD), DECO(DecoFelsE), DECO(DecoFelsF),
-            DECO(DecoAstA), DECO(DecoAstB) };
+            DECO(DecoAstA), DECO(DecoAstB),
+            DECO(DecoFelsG), DECO(DecoFelsH), DECO(DecoFelsI), DECO(DecoFelsJ), DECO(DecoFelsK), DECO(DecoFelsL), DECO(DecoStamm) };
 #undef DECO
         const DecoField* const DecoFields[DecoShape::Count] = {
             &DecoInfoPlatte, &DecoInfoGrau, &DecoInfoBraun, &DecoInfoKieselA, &DecoInfoKieselB, &DecoInfoKieselC, &DecoInfoKieselD,
             &DecoInfoRindeA, &DecoInfoRindeB, &DecoInfoZweigA, &DecoInfoZweigB, &DecoInfoZweigC, &DecoInfoZweigD, &DecoInfoZweigE,
             &DecoInfoFelsA, &DecoInfoFelsB, &DecoInfoFelsC, &DecoInfoFelsD, &DecoInfoFelsE, &DecoInfoFelsF,
-            &DecoInfoAstA, &DecoInfoAstB };
+            &DecoInfoAstA, &DecoInfoAstB,
+            &DecoInfoFelsG, &DecoInfoFelsH, &DecoInfoFelsI, &DecoInfoFelsJ, &DecoInfoFelsK, &DecoInfoFelsL, &DecoInfoStamm };
         /// Lage der Deko als Anteil von Breite und Tiefe (z = 0 Frontscheibe). Frei bleiben: Nestmitte vorne, die Wege zu
         /// Zucker und Eiweiß, die Abfallecke hinten links, Schalen und Pflanze.
         struct DecoPlace { int shape; float fx, fz; };
@@ -36,9 +38,9 @@ namespace AntSim
         /// Biotop: Felsgruppe hinten links, einzelner Fels hinten rechts der Mitte, dazwischen ein paar Zweige. Steht ein Teil
         /// über den Rand oder in einem anderen, rückt es zur Mitte des Glases (rundes Glas).
         const DecoPlace BiotopePlaces[] = {
-            { DecoShape::RockA, 0.190f, 0.750f }, { DecoShape::RockB, 0.320f, 0.867f }, { DecoShape::RockC, 0.090f, 0.517f },
-            { DecoShape::RockD, 0.315f, 0.575f }, { DecoShape::RockE, 0.610f, 0.867f }, { DecoShape::RockF, 0.055f, 0.117f },
-            { DecoShape::BranchA, 0.380f, 0.467f }, { DecoShape::BranchB, 0.660f, 0.742f },
+            { DecoShape::RockG, 0.210f, 0.683f }, { DecoShape::RockH, 0.285f, 0.842f }, { DecoShape::RockI, 0.070f, 0.417f },
+            { DecoShape::RockJ, 0.330f, 0.458f }, { DecoShape::Trunk, 0.555f, 0.725f }, { DecoShape::RockL, 0.055f, 0.117f },
+            { DecoShape::BranchA, 0.450f, 0.392f }, { DecoShape::RockK, 0.690f, 0.167f },
             { DecoShape::TwigA, 0.360f, 0.180f }, { DecoShape::TwigB, 0.830f, 0.110f }, { DecoShape::TwigC, 0.170f, 0.300f },
             { DecoShape::TwigD, 0.620f, 0.160f }, { DecoShape::TwigE, 0.480f, 0.900f },
         };
@@ -311,7 +313,7 @@ namespace AntSim
                 d.radius = math::max(d.radius, math::length(float2((float)sh.cols[i].dx, (float)sh.cols[i].dz)));
             }
             if (!fits || n == 0) continue;
-            if ((p.shape >= DecoShape::TwigA && p.shape <= DecoShape::TwigE) || p.shape >= DecoShape::BranchA)
+            if ((p.shape >= DecoShape::TwigA && p.shape <= DecoShape::TwigE) || DecoShape::IsBranch(p.shape))
             {
                 // Zweige sind dünn: der Neigung im Umkreis folgen, sonst schwebt ein Ende
                 for (int z = -8; z <= 8; z += 2)
@@ -331,7 +333,7 @@ namespace AntSim
                 int x = cx + sh.cols[i].dx, z = cz + sh.cols[i].dz, col = x + Grid.size.x * z;
                 const int base = h + (int)math::round(d.slope.x * (float)sh.cols[i].dx + d.slope.y * (float)sh.cols[i].dz);
                 int top = base + sh.cols[i].hi;
-                if (lean && p.shape <= DecoShape::RockF) rock[(size_t)col] = 1;
+                if (DecoShape::IsRock(p.shape)) rock[(size_t)col] = 1;
                 if (top <= soil->InitialHeight[col]) continue;            // hier ganz im Boden: Erde deckt die Kante zu
                 // auch am Hang ohne Luftspalt: mindestens eine Zelle tief im Boden
                 for (int y = math::max(1, math::min(base + sh.cols[i].lo, soil->InitialHeight[col] - 1)); y < math::min(top, Grid.size.y - 8); y++) soil->SetSolid(int3(x, y, z), true);

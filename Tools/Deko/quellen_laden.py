@@ -13,7 +13,9 @@ ASSETS = ["moss_01", "namaqualand_stones_01", "namaqualand_rocks_01", "stone_01"
 WIESE = ["grass_medium_01", "dandelion_01", "weed_plant_02"]
 # Biotop (biotop_backen.py): Felsen, Bäumchen, Gras, Kräuter
 BIOTOP = ["rock_moss_set_01", "rock_moss_set_02", "pine_sapling_small", "fir_sapling", "grass_medium_01", "grass_medium_02",
-          "celandine_01", "dandelion_01"]
+          "celandine_01", "dandelion_01", "periwinkle_plant"]
+WALD = "mossy_forest"   # Himmel für draussen.py, 4k
+SCANS = ["boulder_01", "namaqualand_boulder_03", "dead_tree_trunk_02"]   # Felsen und Stamm, Fotos in 4k
 HOEHE = "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_disp_2k.jpg"   # Relief der Felsen
 HIMMEL = "meadow_2"   # Rundum-Foto einer Sommerwiese mit Sonne (HDR)
 KACHELN = ["rock_boulder_dry", "rock_08", "brown_mud_03", "rock_face_03"]
@@ -32,8 +34,9 @@ def asset(a, res="2k"):
     e = files["gltf"][res]["gltf"]
     jobs = [(e["url"], os.path.join(d, a + ".gltf"))]
     jobs += [(v["url"], os.path.join(d, k)) for k, v in e["include"].items()]
-    if "Alpha" in files:
-        jobs.append((files["Alpha"][res]["png"]["url"], os.path.join(d, "alpha.png")))
+    maske = files.get("Alpha") or files.get("opacity")
+    if maske:
+        jobs.append((maske[res]["png"]["url"], os.path.join(d, "alpha.png")))
     for url, path in jobs:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if not os.path.exists(path):
@@ -61,13 +64,16 @@ if __name__ == "__main__":
     with ThreadPoolExecutor(6) as ex:
         for name in ex.map(asset, sorted(set(ASSETS + WIESE + BIOTOP))):
             print("ok", name)
+        for name in ex.map(lambda a: asset(a, "4k"), SCANS):
+            print("ok", name)
         for name in ex.map(kachel, KACHELN):
             print("ok", name)
     with open(os.path.join(HERE, "quellen", "rock_face_03", "textures", "rock_face_03_disp_2k.jpg"), "wb") as f:
         f.write(get(HOEHE))
     for a in (ERDE, "rock_moss_set_01", "rock_moss_set_02"):    # mehrere Felsen teilen sich ein Foto
         print("ok", kachel(a, "4k"))
-    e = json.loads(get("https://api.polyhaven.com/files/" + HIMMEL))["hdri"]["2k"]["hdr"]
-    with open(os.path.join(HERE, "quellen", HIMMEL + ".hdr"), "wb") as f:
-        f.write(get(e["url"]))
-    print("ok", HIMMEL)
+    for a, res in ((HIMMEL, "2k"), (WALD, "4k")):
+        e = json.loads(get("https://api.polyhaven.com/files/" + a))["hdri"][res]["hdr"]
+        with open(os.path.join(HERE, "quellen", a + ".hdr"), "wb") as f:
+            f.write(get(e["url"]))
+        print("ok", a)

@@ -40,6 +40,7 @@ PFLANZE = {
     "wedel": (((0.46, 0.62, 0.42), (0.68, 0.84, 0.52), 0.84, 0.38), 0.8, 0.12, 0.050),
     "kraut": (((0.48, 0.62, 0.44), (0.70, 0.84, 0.52), 0.88, 0.26), 0.9, 0.16, 0.050),
     "loewenzahn": (((0.48, 0.60, 0.44), (0.68, 0.80, 0.52), 0.88, 0.26), 0.9, 0.12, 0.040),
+    "immergruen": (((0.52, 0.62, 0.50), (0.78, 0.86, 0.66), 0.92, 0.06), 0.8, 0.12, 0.040),
     "triebblatt": (((0.56, 0.66, 0.60), (0.80, 0.86, 0.72), 0.95, 0.15), 0.9, 0.0, 0.080),
     "kiefer": (((0.62, 0.74, 0.60), (0.86, 0.98, 0.78), 0.95, 0.08), 0.3, 0.16, 0.030),
     "tanne": (((0.60, 0.74, 0.56), (0.84, 0.98, 0.74), 0.95, 0.08), 0.4, 0.16, 0.030),
@@ -51,10 +52,12 @@ FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72)}   # Felsen mit
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
     "steine": ("T_Stein_hell", 3.4, (0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155), 0.55),
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
-    "krume": ("T_Erde", 1.6, (0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046), 0.85),
+    "krume": ("T_Erde", 1.6, (0.036, 0.022, 0.014), (0.060, 0.038, 0.024), (0.092, 0.059, 0.037), 0.85),
 }
 # Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
-BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.170, 0.154, 0.128), (0.290, 0.264, 0.220), 0.55)
+# Echte Scans mit scharfem eigenem Foto: Tönung, Sättigung, Moos (0..1 auf den Oberseiten)
+SCAN = {"fels3": ((0.50, 0.52, 0.52), 0.42, 0.55), "fels4": ((0.42, 0.45, 0.47), 0.55, 0.40), "stamm": ((0.62, 0.60, 0.56), 0.90, 0.85)}
+BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.150, 0.135, 0.111), (0.225, 0.203, 0.166), 0.55)
 # Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
     "wasser": ("felsen", 0.72, 0.32, (0.80, 0.50, 0.74), 0.022, 0.8),
@@ -409,6 +412,15 @@ float3 c = lerp(grau.xxx, Foto, Satt) * lerp(A, B, saturate(0.5 * Zufall + 1.6 *
 return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
 """
 
+ADERN_HLSL = r"""
+// Längsadern und helle Mittelrippe der Grashalme aus der Lage quer zum Halm (Eckenfarbe A, 0,5 = Mitte). Nur nah, sonst flimmert es.
+float q = 2.0 * Quer - 1.0, nah = saturate(1.6 - Weit / 9.0);
+float adern = 0.5 + 0.5 * cos(q * 34.0 + 0.6 * sin(q * 9.0));
+float rippe = exp(-q * q * 160.0);
+float k = lerp(0.80, 1.10, adern) * lerp(1.0, 0.86, smoothstep(0.80, 1.0, abs(q)));
+return Farbe * lerp(1.0, k, nah) * lerp(float3(1.0, 1.0, 1.0), float3(1.45, 1.32, 1.25), rippe * saturate(1.8 - Weit / 14.0));
+"""
+
 POLSTER_HLSL = r"""
 // Moosblättchen (SM_Polster): UV = quer/längs; Eckenfarbe: Licht im Polster, Zufall je Blättchen, Anteil braun.
 // Kein Foto und keine Maske: jedes Blättchen ist echte Form, darum auch ganz nah scharf. Tools/Deko/bild.py liest die Farben mit.
@@ -446,8 +458,8 @@ return c * licht;
 
 KORN_HLSL = r"""
 // Sandkörner, Würzelchen, Fichtennadeln: Sorte aus U (Quarz, Ocker, dunkel, Erde, Faser, Nadel), Helligkeit je Korn aus V, dazu je Fleck etwas
-const float3 A[6] = { float3(0.17, 0.135, 0.096), float3(0.12, 0.076, 0.047), float3(0.070, 0.060, 0.053), float3(0.050, 0.032, 0.020), float3(0.105, 0.066, 0.037), float3(0.036, 0.022, 0.013) };
-const float3 B[6] = { float3(0.27, 0.23, 0.175), float3(0.175, 0.118, 0.073), float3(0.12, 0.105, 0.092), float3(0.085, 0.055, 0.035), float3(0.18, 0.120, 0.067), float3(0.165, 0.108, 0.058) };
+const float3 A[6] = { float3(0.115, 0.092, 0.066), float3(0.095, 0.060, 0.037), float3(0.070, 0.060, 0.053), float3(0.050, 0.032, 0.020), float3(0.105, 0.066, 0.037), float3(0.050, 0.024, 0.013) };
+const float3 B[6] = { float3(0.195, 0.165, 0.125), float3(0.140, 0.093, 0.057), float3(0.12, 0.105, 0.092), float3(0.085, 0.055, 0.035), float3(0.18, 0.120, 0.067), float3(0.150, 0.070, 0.031) };
 const float R[6] = { 0.46, 0.70, 0.58, 0.92, 0.8, 0.55 }, Relief[6] = { 0.55, 0.75, 0.6, 0.9, 0.25, 0.22 };
 struct FKornRauschen
 {
@@ -519,6 +531,39 @@ off *= Wind;
 float3 Q = P + off;
 //GLAS
 return float3(q - Q.xy, 0.0) + off;
+"""
+
+SCAN_HLSL = r"""
+// Echter Scan (Fels, Stamm): Foto und Relief bleiben, wie sie sind. Dazu nur Licht in Spalten (Ecke.r), Erde am Fuß (Ecke.g = 0),
+// feuchter Fuß, Moosanflug in den Mulden der Oberseiten und ganz nah etwas Korn, wo das Foto weich wird.
+struct FScan
+{
+	float H(float3 p) { p = frac(p * 0.3183099 + float3(0.71, 0.113, 0.419)); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+	float N(float3 x)
+	{
+		float3 i = floor(x), f = frac(x);
+		f = f * f * (3.0 - 2.0 * f);
+		return lerp(lerp(lerp(H(i), H(i + float3(1, 0, 0)), f.x), lerp(H(i + float3(0, 1, 0)), H(i + float3(1, 1, 0)), f.x), f.y),
+			lerp(lerp(H(i + float3(0, 0, 1)), H(i + float3(1, 0, 1)), f.x), lerp(H(i + float3(0, 1, 1)), H(i + float3(1, 1, 1)), f.x), f.y), f.z);
+	}
+} f;
+//PIXEL
+float px = kPixel, nah = saturate(1.4 - px * 160.0);
+float3 n = normalize(Nah);
+float grau = dot(Foto, float3(0.30, 0.59, 0.11));
+float3 c = lerp(grau.xxx, Foto, Satt) * Ton;
+float fein = f.N(P * 24.0) * 0.6 + f.N(P * 61.0) * 0.4, weit = f.N(P * 1.3 + 11.0) * 0.6 + f.N(P * 3.4) * 0.4;
+c *= 1.0 + 0.30 * nah * (f.N(P * 150.0) + 0.6 * f.N(P * 330.0) - 0.8);
+c *= 0.82 + 0.36 * f.N(P * 0.7 + 5.0);
+float gruen = Moos * smoothstep(0.44, 0.60, 0.72 * weit + 0.28 * fein + 0.16 * (0.5 - grau)) * smoothstep(0.15, 0.65, normalize(N).z) * Ecke.g;
+c = lerp(c, lerp(float3(0.022, 0.034, 0.009), float3(0.085, 0.105, 0.026), fein) * (0.7 + grau), 0.85 * gruen);
+c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
+float tief = pow(0.15 + 0.85 * Ecke.r, 1.6);
+c *= lerp(float3(0.30, 0.27, 0.24), 1.10, tief);
+NormalWS = n;
+Rough = saturate(lerp(Maske.g, 0.92, gruen) - 0.18 * (1.0 - Ecke.g));
+AO = lerp(0.35, 1.0, Ecke.r) * lerp(1.0, Maske.r, 0.6);
+return c;
 """
 
 FELS_HLSL = r"""
@@ -946,6 +991,9 @@ def pflanzen_material(h, key, tex):
         ("Satt", h["const1"](m, satt, -1100, 290), ""),
         ("Welk", h["const1"](m, welk, -1100, 360), ""),
     ], [], -600, -300), "")
+    if key in ("halm", "gras"):
+        base = (_custom(h, m, ADERN_HLSL, "Längsadern", [
+            ("Farbe", base[0], base[1]), ("Quer", vc, "A"), ("Weit", h["expr"](m, unreal.MaterialExpressionPixelDepth, -700, -450), "")], [], -480, -300), "")
     MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
     if key in ("halm", "gras"):      # volle Stärke riffelt die schmalen Halme quer wie Raupen
         flach = _custom(h, m, "return normalize(float3(N.xy * 0.3, max(N.z, 0.2)));", "Halme glatter", [("N", nor, "RGB")], [], -600, 0)
@@ -987,6 +1035,37 @@ def fels_material(h, key, tex, stein):
         ("Nah", welt, ""),
         ("Stein", _tex_object(h, m, stein["farbe"], S.SAMPLERTYPE_COLOR, "Stein", 400), ""),
         ("Relief", _tex_object(h, m, stein["normal"], S.SAMPLERTYPE_LINEAR_COLOR, "Relief", 550), ""),
+    ], [("NormalWS", 3), ("Rough", 1), ("AO", 1)], -600, -300)
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
+    MEL.connect_material_property(h["const1"](m, 0.35, -400, 400), "", P.MP_SPECULAR)
+    return h["finish"](m)
+
+
+def scan_material(h, key, tex):
+    P, S = unreal.MaterialProperty, unreal.MaterialSamplerType
+    ton, satt, moos = SCAN[key]
+    m = h["new_material"]("M_Deko_" + key)
+    m.set_editor_property("tangent_space_normal", False)
+    h["setp"](m, "used_with_instanced_static_meshes", True)
+    h["setp"](m, "used_with_nanite", True)
+    welt = h["expr"](m, unreal.MaterialExpressionTransform, -900, 0)
+    welt.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT)
+    welt.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    _connect(h, _sample(h, m, tex["normal"], S.SAMPLERTYPE_NORMAL, 0), "RGB", welt, "")
+    cu = _custom(h, m, SCAN_HLSL.replace("//PIXEL", PIXEL_HLSL), "Scan", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -500), ""),
+        ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -450), ""),
+        ("Foto", _sample(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, -300), "RGB"),
+        ("Maske", _sample(h, m, tex["maske"], S.SAMPLERTYPE_MASKS, 600), "RGB"),
+        ("Ton", h["const3"](m, ton, -1100, 150), ""),
+        ("Satt", h["const1"](m, satt, -900, 200), ""),
+        ("Moos", h["const1"](m, moos, -900, 250), ""),
+        ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
+        ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -400), ""),
+        ("Nah", welt, ""),
     ], [("NormalWS", 3), ("Rough", 1), ("AO", 1)], -600, -300)
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
@@ -1109,7 +1188,7 @@ def build(h):
             h["warn"]("Deko-Material %s fehlgeschlagen: %s" % (key, e))
         yield 5
     korn = {}
-    for key in list(PFLANZE) + list(FELS):
+    for key in list(PFLANZE) + list(FELS) + list(SCAN):
         try:
             if key in FELS and not korn:
                 for part, kind in (("farbe", "color"), ("normal", "vector")):
@@ -1117,7 +1196,11 @@ def build(h):
                     korn[part] = h["import_texture"](os.path.join(raw, n + ".jpg"), n, kind)
                     h["setp"](korn[part], "never_stream", True)
             tex = foto("trieb" if key == "triebblatt" else key)
-            if key in FELS:
+            if key in SCAN:
+                for t in tex.values():
+                    h["setp"](t, "never_stream", True)
+                mats[key] = scan_material(h, key, tex)
+            elif key in FELS:
                 for t in tex.values():
                     h["setp"](t, "never_stream", True)
                 mats[key] = fels_material(h, key, tex, korn)
@@ -1146,7 +1229,7 @@ def build(h):
             elif key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in PFLANZE or key in FELS or key in ("bachfels", "rinde", "zweig", "stiel", "korn", "polster"):
+            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "korn", "polster"):
                 _nanite(h, mesh, key == "polster" or key in PFLANZE)
             elif key == "wasserfall":
                 _nanite(h, mesh, an=False)      # durchscheinend geht mit Nanite nicht, der Import schaltet es sonst von selbst ein
