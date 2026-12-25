@@ -6,7 +6,9 @@
 #include "antsim/AntNestJobs.h"
 #include "antsim/SimWorld.h"
 #include <algorithm>
+#include <cstddef>
 #include <utility>
+#include <vector>
 
 namespace AntSim
 {
@@ -1319,6 +1321,24 @@ namespace AntSim
         if (Traffic.IsCreated()) Traffic.Dispose();
         if (trafficAt.IsCreated()) trafficAt.Dispose();
         if (trafficSeen.IsCreated()) trafficSeen.Dispose();
+    }
+
+    void AntMotion::FocusNearest(const AntSystem& colony, float3 camera, int count, float least, float seconds)
+    {
+        CollideFocus = camera;
+        std::vector<float> away;
+        const int n = Bodies.IsCreated() ? math::min(Bodies.Length(), colony.Ants.Length()) : 0;
+        away.reserve((size_t)n);
+        for (int i = 0; i < n; i++)
+            if (colony.Ants[i].state != AntState::Unborn && Bodies[i].init != 0) away.push_back(math::distance(Bodies[i].thorax, camera));
+        float want = least;
+        if (!away.empty() && count > 0)
+        {
+            const size_t k = (size_t)math::min(count, (int)away.size()) - 1;
+            std::nth_element(away.begin(), away.begin() + (std::ptrdiff_t)k, away.end());
+            want = math::max(least, away[k] + 0.5f);
+        }
+        CollideRadius = want >= CollideRadius ? want : math::max(want, CollideRadius * math::exp(-0.3f * math::max(0.0f, seconds)));
     }
 
     void AntMotion::ScheduleBodies(float dt, AntSystem* colony, SoilSystem* soil)
