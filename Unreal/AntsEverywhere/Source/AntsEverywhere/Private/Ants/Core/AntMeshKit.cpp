@@ -379,9 +379,9 @@ namespace AntVis
     static MeshData MK_Baked(Part part, int stufe, bool mirror = false)
     {
         MeshData md;
-        // Alpha sagt dem Material den Körperteil, weil jeder anders glänzt: 0 Hinterleib und Stielchen, 0,1 Brust, 0,2 Kopf; ab 0,5 Stab-Teile:
+        // Alpha sagt dem Material den Körperteil, weil jeder anders glänzt: 0 Hinterleib und Stielchen, 0,1 Brust, 0,2 Kopf (Scan 0,25: seine Fühlergruben sind geformt); ab 0,5 Stab-Teile:
         // 0,7 Kiefer, 0,8 Geißel, 1 Beine und Schaft
-        const float teil = part == Part::Mesosoma || part == Part::QueenMesosoma ? 0.1f : part == Part::Head || part == Part::QueenHead || part == Part::HeadScan ? 0.2f
+        const float teil = part == Part::Mesosoma || part == Part::QueenMesosoma ? 0.1f : part == Part::Head || part == Part::QueenHead ? 0.2f : part == Part::HeadScan ? 0.25f
             : part == Part::MandibleR || part == Part::MandibleL || part == Part::MandibleScanR ? 0.7f : part == Part::Funiculus ? 0.8f : -1.0f;
         const bool scan = part == Part::HeadScan || part == Part::MandibleScanR;
         const std::vector<uint8_t>& d = scan ? MK_ScanData() : MK_FormData();
