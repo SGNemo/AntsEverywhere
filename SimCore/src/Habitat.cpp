@@ -356,6 +356,8 @@ namespace AntSim
         if (Item(HabitatItem::Water).inner > 0.0f) { Stream.clear(); Swimmers.clear(); if (StreamEdge.IsCreated()) StreamEdge.Dispose(); }
         // Welche Form zu welchem Teil gehört, steht nicht im Spielstand; hinter der Deko kommt nur noch die Felsstufe
         for (size_t i = 0; i < DecoBodies.size(); i++) DecoBodies[i].field = i < Deco.size() ? DecoFields[Deco[i].shape] : StreamRock();
+        if (Fall.IsCreated()) Fall.Dispose();
+        if (HasStream() && DecoBodies.size() > Deco.size()) FillFall(DecoBodies.back().center);
         DecoVersion++;
     }
 
@@ -399,6 +401,7 @@ namespace AntSim
         if (PreyItems.IsCreated()) PreyItems.Dispose();
         if (Insects.IsCreated()) Insects.Dispose();
         if (Liquid.IsCreated()) Liquid.Dispose();
+        if (Fall.IsCreated()) Fall.Dispose();
         if (StreamEdge.IsCreated()) StreamEdge.Dispose();
         if (Heat.IsCreated()) Heat.Dispose();
         if (Stats.IsCreated()) Stats.Dispose();

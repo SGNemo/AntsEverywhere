@@ -38,6 +38,13 @@ def wand(w, seed):
     me.transform(Matrix.Translation(w["ort"]) @ Matrix.Rotation(math.radians(w["dreh"]), 4, "Z") @ Matrix.Diagonal((w["mass"][0] * (-1 if w["spiegeln"] else 1), *w["mass"][1:], 1)))
     if w["spiegeln"]:
         me.flip_normals()
+    if "kasten" in w:                                                                     # in diesen Kasten einpassen (Rückseite und Seiten)
+        q = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", q)
+        q = q.reshape(-1, 3)
+        k0, k1 = np.array(w["kasten"], float).T
+        me.vertices.foreach_set("co", ((q - q.min(0)) / np.ptp(q, axis=0) * (k1 - k0) + k0).astype(np.float32).ravel())
+        me.update()
     me = T.fels(me, RELIEF, 2.6, w["dreiecke"], .022, seed, .6, korn=1.0)
     fv, fuv, ff = T._lesen(me)
     spalt = np.empty(len(me.vertices), np.float32)
@@ -59,27 +66,37 @@ def wand(w, seed):
     neu[rp] = np.arange(len(rp)) + len(fv)
     r = Matrix.Rotation(math.radians(w["dreh"]), 3, "Z") @ Vector((0, 1, 0))               # hinten, von dieser Wand aus gesehen
     hint = fv[rp] + np.array(r) * (3.6 - fv[rp] @ np.array(r))[:, None] * .8
+    if "kasten" in w:
+        hint = fv[rp] + np.array(r) * ((fv @ np.array(r)).max() + .02 - fv[rp] @ np.array(r))[:, None]
     hint[:, 2] -= np.clip(1 - fv[rp, 2], 0, 1)
     hint[:, 0], hint[:, 1] = np.minimum(hint[:, 0], 2.43), np.minimum(hint[:, 1], 1.53)
     a, b = rand.T
     mitte = len(fv) + len(rp)
     ff = np.concatenate([ff, np.c_[b, a, neu[a]], np.c_[b, neu[a], neu[b]], np.c_[neu[b], neu[a], a * 0 + mitte]])
     fv = np.r_[fv, hint, [hint.mean(0)]]
-    return fv, ff, np.r_[fuv, fuv[rp], [[.5, .5]]], np.r_[spalt, spalt[rp] * .5, [.3]]
+    um = fuv[rp] + (np.median(fuv, 0) - fuv[rp]) * .35                                    # das Bild läuft an der Kante gespiegelt weiter statt als Streifen
+    return fv, ff, np.r_[fuv, um, [[.5, .5]]], np.r_[spalt, spalt[rp] * .5, [.3]]
 
 
 fv, ff, fuv, spalt = [], [], [], []
-NUR_WASSER = "wasser" in sys.argv      # Fels vom letzten Lauf behalten: Der Scan wird jedes Mal minimal anders verkleinert, und das Wasser läuft dann anders
-for k, w in enumerate([] if NUR_WASSER else WAND):
+NUR_WASSER = "wasser" in sys.argv and not sys.argv.remove("wasser")      # Fels vom letzten Lauf behalten: Der Scan wird jedes Mal minimal anders verkleinert, und das Wasser läuft dann anders
+for k, w in enumerate(WAND):
+    if NUR_WASSER and k == 0:
+        q = np.load(os.path.join(OUT, "wand0.npz"))
+        ff.append(q["ff"]); fv.append(q["fv"]); fuv.append(q["fuv"]); spalt.append(q["spalt"])
+        continue
     v, f, u, s = wand(w, 4.0 + 3 * k)
     print("  Wand %d x %.2f %.2f  y %.2f %.2f  z %.2f %.2f" % (k, *np.stack([v.min(0), v.max(0)], 1).ravel()))
     ff.append(f + sum(map(len, fv))); fv.append(v); fuv.append(u); spalt.append(s)
-if NUR_WASSER:
-    fv, ff, fuv, spalt = (np.load(os.path.join(OUT, "stufe.npz"))[k] for k in ("fv", "ff", "fuv", "spalt"))
-else:
-    fv, ff, fuv, spalt = map(np.concatenate, (fv, ff, fuv, spalt))
+if not NUR_WASSER:
+    np.savez(os.path.join(OUT, "wand0.npz"), fv=fv[0], ff=ff[0], fuv=fuv[0], spalt=spalt[0])
+VORN = fv[0], ff[0]                                                                       # nur darüber läuft Wasser
+fv[0] = fv[0].copy()
+h = fv[0][:, 1] > .98
+fv[0][h, 1], fv[0][h, 2] = .98, np.minimum(fv[0][h, 2], 2.40)                      # dahinter stehen die Rückwand und Erde
+fv, ff, fuv, spalt = map(np.concatenate, (fv, ff, fuv, spalt))
 print("Fels", len(ff), "Dreiecke, von", fv.min(0).round(2), "bis", fv.max(0).round(2))
-BAUM = BVHTree.FromPolygons(fv.tolist(), ff.tolist())
+BAUM = BVHTree.FromPolygons(VORN[0].tolist(), VORN[1].tolist())
 
 
 if "hoehen" in sys.argv:
@@ -172,7 +189,7 @@ def haut(P, L, W, A, dick, u0, dt=.0012):
     o = np.argsort(alle[..., 0], axis=0, kind="stable")
     alle, lebt = np.take_along_axis(alle, o[..., None], 0), np.take_along_axis(lebt, o, 0)
     alle[..., 5] = nd.gaussian_filter(np.median(alle[..., 5], axis=0), 3, mode="nearest")
-    fein = 3                                                                              # quer feiner
+    fein = 2                                                                              # quer feiner
     x = np.linspace(0, n - 1, (n - 1) * fein + 1)
     alle = nd.gaussian_filter(alle, (.8, 1, 0), mode="nearest")
     i = np.minimum(x.astype(int), n - 2); t = (x - i)[:, None, None]
@@ -202,16 +219,23 @@ def haut(P, L, W, A, dick, u0, dt=.0012):
     U = .10 * U + .90 * (u0 + nd.gaussian_filter1d(quer_cm, 14, axis=1, mode="nearest"))
     wel = np.sin(U * 41 + 2.2 * np.sin(t * 31)) * .5 + np.sin(U * 73 + 1.7 * np.sin(t * 47 + 1)) * .3
     P = P + nor * (dick * wulst * (1 + .55 * wel))[..., None]
+    # einzelne Ausreißer auf den Durchschnitt der Nachbarn, sonst stehen Dornen ab
+    for _ in range(2):
+        mitte = np.stack([nd.median_filter(P[..., c], (7, 7), mode="nearest") for c in range(3)], 2)
+        P = np.where(np.linalg.norm(P - mitte, axis=2, keepdims=True) > .025, mitte, P)
+    schub = np.zeros((N, Z, 3))
     for i, j in np.argwhere(lebt & (L < .2)):                                               # nirgends im Fels: sonst flimmern beide Flächen ineinander
         ort, no, _, d = BAUM.find_nearest(Vector(P[i, j]))
         s_ = (Vector(P[i, j]) - ort).dot(no)
-        if s_ < .014 and d < .2:
-            P[i, j] = np.array(ort + no * .014)
+        if s_ < .014 and d < .12:
+            schub[i, j] = np.array(no) * (.016 - s_)
+    P = P + 1.3 * nd.gaussian_filter(schub, (1.2, 1.2, 0), mode="nearest")
     zelle = lebt[:-1, :-1] & lebt[1:, :-1] & lebt[1:, 1:] & lebt[:-1, 1:]
     ka = np.linalg.norm(np.diff(P, axis=0), axis=2)
     zelle &= ~(falte[:-1, :-1] | falte[1:, :-1] | falte[1:, 1:] | falte[:-1, 1:])
     zelle &= np.maximum(ka[:, :-1], ka[:, 1:]) < .11                                       # hier ist die Haut zerrissen
     ganz = nd.binary_closing(np.pad(zelle, 6), np.ones((7, 9)))[6:-6, 6:-6]                   # kleine Löcher mitten in der Haut schließen
+    zelle = nd.binary_opening(zelle, np.ones((4, 6)))                                       # einzelne Zipfel weg, sie stehen von der Seite wie Dornen ab
     zelle |= ganz & (np.maximum(ka[:, :-1], ka[:, 1:]) < .2)
     ix = np.arange(N * Z).reshape(N, Z)
     i, j = np.nonzero(zelle)
@@ -228,7 +252,7 @@ def haut(P, L, W, A, dick, u0, dt=.0012):
     ab = np.clip(fall / .06, 0, 1)
     weiss = np.maximum(W, ab * np.clip(.38 + (fall + wo - .05) / 1.5, .30, .85))
     weiss = np.clip(nd.gaussian_filter(weiss, (2.5, 9), mode="nearest"), 0, 1)
-    daten = np.stack([np.clip(rand / .10, 0, 1), weiss, fuss, U + 0 * t, np.broadcast_to(t, U.shape[:1] + t.shape[1:]), fern], 2).reshape(-1, 6)
+    daten = np.stack([np.clip(rand / .16, 0, 1), weiss, fuss, U + 0 * t, np.broadcast_to(t, U.shape[:1] + t.shape[1:]), fern], 2).reshape(-1, 6)
     v = P.reshape(-1, 3)
     # Umlauf nach vorn oben
     fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
@@ -240,8 +264,15 @@ def haut(P, L, W, A, dick, u0, dt=.0012):
 
 wv, wf, wd, wn, m = [], [], [], [], 0
 for k, (start, breite, n, dick, haft) in enumerate(WASSER):
-    v, f, d, nn = haut(*rinne(start, breite, n, haft, seed=k), dick, 3.0 * k)
+    bahnen = rinne(start, breite, n, haft, seed=k)
+    v, f, d, nn = haut(*bahnen, dick, 3.0 * k)
     wv.append(v); wf.append(f + m); wd.append(d); wn.append(nn); m += len(v)
+    if k == 0:                                                                            # zweite Lage davor mit eigenen Strähnen: von der Seite hat das Wasser Tiefe
+        luft_ = np.clip(d[:, 1], 0, 1)[:, None]
+        v2 = v + nn * (.030 + .045 * luft_ * d[:, :1]) + np.array([.02, 0, 0])
+        d2 = d.copy()
+        d2[:, 0] *= .8; d2[:, 1] *= .85; d2[:, 3] += 9.37
+        wv.append(v2); wf.append(f + m); wd.append(d2); wn.append(nn); m += len(v)
 wv, wf, wd, wn = (np.concatenate(x) for x in (wv, wf, wd, wn))
 print("Wasserhaut", len(wf), "Dreiecke, von", wv.min(0).round(2), "bis", wv.max(0).round(2), "Fuß", wv[wv[:, 2] < .05].mean(0).round(2))
 # Gischt: drei gewölbte, durchsichtige Schleier vor dem Fuß. Tropfen und Dunst rechnet FALL_HLSL, erkennbar an der Laufzeit (v im Spiel 3 bis 4,2).
@@ -312,6 +343,8 @@ netz("boden", g_, np.array([[0, 1, 2], [0, 2, 3]])).data.materials.append(mat("b
 cam = bpy.data.cameras.new("c"); co = bpy.data.objects.new("c", cam); sc.collection.objects.link(co); sc.camera = co
 l = bpy.data.lights.new("s", "AREA"); l.energy, l.size = 900, 3
 lo = bpy.data.objects.new("s", l); sc.collection.objects.link(lo); lo.location = (-6, -7, 11)
+if "hinten" in sys.argv:
+    lo.location = (6, 9, 9)
 lo.rotation_euler = (-Vector(lo.location)).to_track_quat("-Z", "Y").to_euler()
 wo = bpy.data.worlds.new("w"); sc.world = wo; wo.use_nodes = True
 wo.node_tree.nodes["Background"].inputs[0].default_value = (.42, .40, .38, 1)
@@ -319,7 +352,7 @@ sc.render.engine = "CYCLES"; sc.cycles.samples = 20; sc.cycles.use_denoising = F
 sc.render.resolution_x, sc.render.resolution_y = 1000, 720
 sc.view_settings.view_transform = "AgX"
 for wo_ in sys.argv[2:] or ["vorn"]:
-    von, nach, lens = {"vorn": ((-.6, -13, 4.2), (-.3, 0, 1.5), 62), "nah": ((-1.2, -6, 3.6), (0, 0, 1.4), 50), "oben": ((-3.5, -7, 8.5), (-.2, 0, 1.3), 55)}[wo_]
+    von, nach, lens = {"vorn": ((-.6, -13, 4.2), (-.3, 0, 1.5), 62), "nah": ((-1.2, -6, 3.6), (0, 0, 1.4), 50), "oben": ((-3.5, -7, 8.5), (-.2, 0, 1.3), 55), "hinten": ((-3, 12, 4), (-.4, 1, 1.2), 62), "rechts": ((9, -7, 4.5), (.5, .3, 1.2), 62)}[wo_]
     co.location, cam.lens = von, lens
     co.rotation_euler = (Vector(nach) - Vector(von)).to_track_quat("-Z", "Y").to_euler()
     sc.render.filepath = os.path.splitext(sys.argv[1])[0] + "_" + wo_ + ".png"
