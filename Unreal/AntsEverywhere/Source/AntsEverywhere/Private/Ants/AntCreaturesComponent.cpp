@@ -106,6 +106,8 @@ struct UAntCreaturesComponent::FSlotMemories
 {
 	AntVis::SlotMemory Slots[(int32)AntVis::Part::Count];
 	std::vector<int> Was; // Zwischenspeicher je Teil
+	AntVis::WholeMemory Whole; // ganze Ameisen über alle Schritt-Formen hinweg
+	TArray<FTransform> WholeXf, WholeLast; // ihre Lagen in diesem und im letzten Bild (ohne den Versatz der Komponente)
 };
 
 void UAntCreaturesComponent::OnRegister()
@@ -215,18 +217,28 @@ void UAntCreaturesComponent::ShowFrame(const AntVis::PoseFrame& In)
 	for (int32 p = 0; p < PartComponents.Num(); p++)
 	{
 		Frame->list[p] = In.list[p];
-		UpdatePart(p);
 	}
+	UpdateParts();
 }
 
 void UAntCreaturesComponent::HideAll()
 {
 	if (Frame) Frame->Clear();
-	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);
+	UpdateParts();
 }
 
 static TAutoConsoleVariable<int32> CVarAntVektoren(TEXT("ant.vektoren"), 1,
 	TEXT("1 = Bewegung der Ameisen sicher an die Kantenglättung melden (keine durchsichtigen Läuferinnen), 0 = alter Weg zum Vergleich"));
+
+void UAntCreaturesComponent::UpdateParts()
+{
+	if (!Frame) return;
+	if (!Memory) Memory = new FSlotMemories();
+	Memory->Whole.Match(*Frame);
+	Memory->WholeXf.SetNum(Memory->Whole.Count(), EAllowShrinking::No);
+	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);
+	Swap(Memory->WholeXf, Memory->WholeLast);
+}
 
 void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 {
@@ -241,7 +253,9 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	// verschwindende Teile (getragene Krümel) nicht ständig den Render-Zustand neu aufbauen.
 	if (Need == 0)
 	{
-		if (++St.EmptyFrames >= 30)
+		// Schritt-Formen erst nach 300 Bildern: laufen nur wenige, ist eine Form oft kurz leer, und frisch eingeblendet
+		// fehlen ihr im ersten Bild die Bewegungsvektoren
+		if (++St.EmptyFrames >= (AntVis::IsWholeAnt((AntVis::Part)PartIndex) ? 300 : 30))
 		{
 			if (C->IsVisible())
 			{
@@ -278,11 +292,12 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 
 	Scratch.SetNumUninitialized(Touch, EAllowShrinking::No);
 	PrevScratch.SetNumUninitialized(Touch, EAllowShrinking::No);
-	if (!Memory) Memory = new FSlotMemories();
-	Memory->Slots[PartIndex].Match(L, Memory->Was);
+	const bool bWhole = AntVis::IsWholeAnt((AntVis::Part)PartIndex);
+	if (!bWhole) Memory->Slots[PartIndex].Match(L, Memory->Was);
 	// Unreal schreibt Bewegungsvektoren vermutlich nur für Komponenten, die sich selbst bewegt haben (PC-Runde 17: Läuferinnen
 	// lösten sich in Flecken auf, durch die man die Erde sah). Darum springt die Komponente jedes Bild 0,02 mm hin und her, und
 	// die Instanzen gleichen das genau aus: Die Lage am Schirm bleibt gleich. LastXf gilt immer zur Komponenten-Lage seines Bildes.
+	const FVector OldNudge = C->GetRelativeLocation();
 	St.bNudge = CVarAntVektoren.GetValueOnGameThread() != 0 && !St.bNudge;
 	const FVector Nudge(0.0, 0.0, St.bNudge ? 0.002 : 0.0);
 	if (!C->GetRelativeLocation().Equals(Nudge, 0.0001)) C->SetRelativeLocation(Nudge);
@@ -290,11 +305,23 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 	{
 		const AntVis::Inst& I = L[i];
 		Scratch[i] = AC_ToTransform(I);
+		if (bWhole)
+		{
+			// Schritt-Form gewechselt: die alte Lage steht bei einer anderen Komponente. Darum ohne deren Versatz gemerkt
+			// und auf die alte Lage DIESER Komponente umgerechnet.
+			const int32 WasWhole = Memory->Whole.WasAt((AntVis::Part)PartIndex, i);
+			Memory->WholeXf[Memory->Whole.Index((AntVis::Part)PartIndex, i)] = Scratch[i];
+			PrevScratch[i] = WasWhole >= 0 ? Memory->WholeLast[WasWhole] : Scratch[i];
+			PrevScratch[i].AddToTranslation(-OldNudge);
+		}
 		Scratch[i].AddToTranslation(-Nudge);
 		// Vorgänger-Lage: wo dasselbe Ding (Schlüssel) im letzten Bild war, auch wenn es seinen Platz gewechselt hat;
 		// neu aufgetaucht: ruhend (kein falscher Schweif)
-		const int32 Was = Memory->Was[i];
-		PrevScratch[i] = Was >= 0 ? St.LastXf[Was] : Scratch[i]; // (neu: 0,02 mm Versatz, unsichtbar)
+		if (!bWhole)
+		{
+			const int32 Was = Memory->Was[i];
+			PrevScratch[i] = Was >= 0 ? St.LastXf[Was] : Scratch[i]; // (neu: 0,02 mm Versatz, unsichtbar)
+		}
 		// Instanz-Daten nur schicken, wenn sie sich spürbar geändert haben
 		float* Last = &St.Custom[i * 4];
 		const float D[4] = { I.data.x, I.data.y, I.data.z, I.data.w };
@@ -395,7 +422,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 			if (PartComponents[p]) PartComponents[p]->SetVisibleInRayTracing(Rays == 2 || (Rays == 1 && !bSmall));
 		}
 	}
-	for (int32 p = 0; p < PartComponents.Num(); p++) UpdatePart(p);
+	UpdateParts();
 
 	LastNear = Frame->antsNear;
 	LastMid = Frame->antsMid;

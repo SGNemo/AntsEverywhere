@@ -283,6 +283,17 @@ namespace AntVis
         for (int i = 0; i < n; i++) last[(size_t)i] = now[(size_t)i].key;
     }
 
+    void WholeMemory::Match(const PoseFrame& f)
+    {
+        all.clear();
+        for (int p = 0; p < (int)Part::Count; p++)
+        {
+            start[p] = (int)all.size();
+            if (IsWholeAnt((Part)p)) all.insert(all.end(), f.list[p].begin(), f.list[p].end());
+        }
+        memory.Match(all, was);
+    }
+
     void PoseFrame::Clear()
     {
         for (auto& l : list) l.clear();
@@ -1221,7 +1232,7 @@ namespace AntVis
                 if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));
                 // Beide Rohre sind am Knick offen: ineinander schieben, sonst sieht man dort hindurch. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
                 const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);
-                AP_Rod(f, Part::Scape, p[0] - (scan ? ds * 0.0005f + up * 0.0006f : ds * 0.0008f + up * 0.0015f) * s, p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
+                AP_Rod(f, Part::Scape, p[0] - (scan ? ds * 0.0012f + up * 0.0012f : ds * 0.0008f + up * 0.0015f) * s, p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
                 AP_Rod(f, Part::Funiculus, p[1] - dg * (0.0045f * s) + ds * (0.0010f * s), p[2], 0.011f * s, up, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,
@@ -1246,9 +1257,9 @@ namespace AntVis
             {
                 // Lage wie im Scan (tier.py, KieferA): geschlossen taucht der rechte Kiefer unter den linken und beide schwenken etwas nach rechts
                 const float zu = m::saturate(1.0f - (open - 0.25f) * 4.0f), r = sd > 0 ? 1.0f : 0.0f;
-                const float w = 0.08f * zu + (float)sd * AP_ScanJawAngle(open);
-                const float ne = m::lerp(0.0f, sd > 0 ? 0.13f : -0.17f, zu);
-                const float3 root = b.head + (fwdT * 0.0380f + side * m::lerp(-0.0203f, 0.0195f, r) - up * m::lerp(0.0066f, 0.0048f, r)) * s;
+                const float w = 0.035f * zu + (float)sd * AP_ScanJawAngle(open);
+                const float ne = m::lerp(0.0f, sd > 0 ? 0.10f : -0.10f, zu);
+                const float3 root = b.head + (fwdT * 0.0352f + side * m::lerp(-0.0198f, 0.0195f, r) - up * m::lerp(0.0062f, 0.0050f, r)) * s;
                 const float3 km = fwdT * std::cos(ne) - up * std::sin(ne), ko = up * std::cos(ne) + fwdT * std::sin(ne);
                 AP_Push(f, sd < 0 ? Part::MandibleScanL : Part::MandibleScanR, root, m::normalizesafe(km * std::cos(w) + side * std::sin(w), fwdT), ko,
                     float3(0.0395f, m::lerp(0.0385f, 0.0370f, r), m::lerp(0.0365f, m::lerp(0.0365f, 0.0345f, zu), r)) * s, data);

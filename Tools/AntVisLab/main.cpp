@@ -4,6 +4,7 @@
 //   antvis colony OUT [--minutes M] [--seed S] [--ants N]
 //                                echte Kolonie (Sim-Kern) M Minuten, dann 3 s Bewegung; Sand-Oberfläche um die
 //                                dichteste Stelle an der vorderen Scheibe, Kamera davor
+//   antvis wischer [--ants N]    Findet jede laufende Ameise ihre Lage im letzten Bild (Bewegungsvektoren)?
 //   antvis bench [--ants N]      Zeit für Detail-Auswahl + BuildFrame bei N Ameisen
 //   antvis stats                 Dreiecke/Ecken je Form
 // Bilder: node web/render.mjs OUT (three.js im Chromium, Material wie das Unreal-Material nachgebaut).
@@ -299,6 +300,7 @@ namespace
             { "jungtier_kropf_last", float3(1.8f, 0.7f, -1.4f), float3(1.75f, 0.03f, 0.0f), 40.0f, 1600, 900 },
             { "gesicht", float3(2.1f, 0.10f, 0.62f), float3(2.1f, 0.045f, 0.12f), 30.0f, 1200, 900 },
             { "gesicht_frei", float3(0.05f, 0.17f, 0.46f), float3(0.0f, 0.045f, 0.13f), 24.0f, 1200, 900 }, // Gesicht ohne Last, wie auf den Makrofotos
+            { "spiel_vorn", float3(-0.01f, 0.075f, 0.50f), float3(0.0f, 0.040f, 0.13f), 22.0f, 1200, 900 }, // Kamera wie 98_vorn_2 in PC-Runde 22, dazu ANTVIS_LICHT=natur
             { "gesicht_foto", float3(0.0f, 0.40f, 0.36f), float3(0.0f, 0.045f, 0.125f), 20.0f, 1200, 900 }, // Blick senkrecht aufs Gesicht, wie auf den Makrofotos
             { "maul", float3(0.03f, -0.06f, 0.50f), float3(0.0f, 0.035f, 0.13f), 18.0f, 1200, 900 }, // von vorn und etwas unten: Kiefer auf Kante, Mundhöhle
             { "fuehler_nah", float3(0.05f, 0.24f, 0.24f), float3(0.02f, 0.065f, 0.125f), 14.0f, 1200, 900 }, // Fühlergrube
@@ -1093,6 +1095,68 @@ namespace
         return 0;
     }
 
+    /// Findet Unreal zu jeder laufenden Ameise ihre Lage im letzten Bild? Wenn nicht, gilt sie als stehend, und die
+    /// Kantenglättung (TSR) löst sie halb durchsichtig auf (PC-Runde 22). Kamera 25 cm vor dem Eingang, Tempo 1.
+    int Smear(const Opt& o)
+    {
+        AntSim::SoilSettings soil;
+        AntSim::AntSettings antS;
+        AntSim::MotionSettings mot;
+        antS.startWorkers = o.ants > 0 ? o.ants : 300;
+        AntSim::SimWorld w;
+        w.Init(&soil, &antS, o.seed, &mot);
+        w.Step(20 * 600);
+        AntSim::AntRigSystem rig;
+        rig.Ensure(w.Ants.Ants.Length());
+        PoseFrame f;
+        PoseSettings ps;
+        AntSim::CutInfo cut;
+        const AntSim::GridInfo& g = w.Soil.Grid;
+        const float3 cam(g.origin.x + g.size.x * g.cell * 0.5f, g.origin.y + g.size.y * g.cell + 12.0f, g.origin.z - 10.0f);
+        SlotMemory slots[(int)Part::Count];
+        WholeMemory whole;
+        std::vector<int> was;
+        long run = 0, lostPart = 0, lostWhole = 0, jump = 0;
+        double way = 0.0;
+        std::vector<float3> last, now;
+        for (int fr = 0; fr < 1800; fr++)
+        {
+            if (fr % 3 == 0) w.Step(1);
+            w.Motion.ScheduleBodies(1.0f / 60.0f, &w.Ants, &w.Soil);
+            rig.Ensure(w.Ants.Ants.Length());
+            SelectDetail(w, rig, cam, mot.detailDistance, 0);
+            rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
+            BuildFrame(f, w, rig, cut, cam, ps);
+            whole.Match(f);
+            now.assign((size_t)whole.Count(), float3(0.0f));
+            for (int p = 0; p < (int)Part::Count; p++)
+            {
+                if (!IsWholeAnt((Part)p)) continue;
+                slots[p].Match(f.list[p], was);
+                for (int i = 0; i < (int)f.list[p].size(); i++)
+                {
+                    now[(size_t)whole.Index((Part)p, i)] = f.list[p][(size_t)i].pos;
+                    if (fr == 0 || p < (int)Part::FarWalk0 || p > (int)Part::FarWalk7) continue;
+                    run++;
+                    if (was[(size_t)i] < 0) lostPart++;
+                    const int j = whole.WasAt((Part)p, i);
+                    if (j < 0) lostWhole++;
+                    else
+                    {
+                        const double d = AntSim::math::length(f.list[p][(size_t)i].pos - last[(size_t)j]);
+                        way = std::max(way, d);
+                        if (d > 0.15) jump++;
+                    }
+                }
+            }
+            last.swap(now);
+        }
+        std::printf("Läuferinnen in der mittleren Form: %ld Bilder; alte Lage fehlt je Form gesucht %.1f %%, gemeinsam gesucht %.2f %%; weitester Weg in einem Bild %.2f mm, über 1,5 mm: %ld\n",
+                    run, 100.0 * lostPart / std::max(run, 1L), 100.0 * lostWhole / std::max(run, 1L), way * 10.0, jump);
+        w.Dispose();
+        return lostWhole * 100 > run ? 1 : 0;
+    }
+
     int Bench(const Opt& o)
     {
         AntSim::SoilSettings soil;
@@ -1177,10 +1241,11 @@ namespace
 
 int main(int argc, char** argv)
 {
-    if (argc < 2) { std::fprintf(stderr, "antvis studio|colony|bench|stats ...\n"); return 2; }
+    if (argc < 2) { std::fprintf(stderr, "antvis studio|colony|bench|wischer|stats ...\n"); return 2; }
     std::string cmd = argv[1];
     if (cmd == "studio") return Studio(argc > 2 ? argv[2] : "out/studio");
     if (cmd == "colony") { Opt o = Parse(argc, argv, 2); if (o.out.empty()) o.out = "out/colony"; return Colony(o); }
+    if (cmd == "wischer") return Smear(Parse(argc, argv, 2));
     if (cmd == "bench") return Bench(Parse(argc, argv, 2));
     if (cmd == "stats") return Stats();
     std::fprintf(stderr, "Unbekannter Befehl %s\n", cmd.c_str());

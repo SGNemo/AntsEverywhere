@@ -49,6 +49,28 @@ namespace AntVis
         std::vector<int> table; // offene Adressierung, Platz + 1, 0 = leer
     };
 
+    /// Ganze Ameisen in einem Stück (mittlere und ferne Form). Eine Läuferin wechselt mit jedem Schritt-Bild die Form,
+    /// bei flottem Lauf fast jedes Bild. Wer nur je Form nachsieht, findet ihre alte Lage dann nicht: Unreal hält sie für
+    /// neu und stehend, und die Kantenglättung löst sie halb durchsichtig auf (PC-Runde 22). Darum ein gemeinsames Gedächtnis.
+    inline bool IsWholeAnt(Part p) { return ((int)p >= (int)Part::FarWalk0 && (int)p <= (int)Part::FarStand) || p == Part::Tiny; }
+
+    struct PoseFrame;
+    class WholeMemory
+    {
+    public:
+        /// Einmal je Bild vor WasAt: sucht alle ganzen Ameisen im letzten Bild, egal in welcher Form.
+        void Match(const PoseFrame& f);
+        /// Laufende Nummer der Instanz i der Form p (0..Count()-1) und ihre Nummer im letzten Bild (-1 = neu).
+        int Index(Part p, int i) const { return start[(int)p] + i; }
+        int WasAt(Part p, int i) const { return was[(size_t)Index(p, i)]; }
+        int Count() const { return (int)all.size(); }
+    private:
+        SlotMemory memory;
+        std::vector<Inst> all;
+        std::vector<int> was;
+        int start[(int)Part::Count] = {};
+    };
+
     struct PoseSettings
     {
         int avoidAnts = 12; // so viele Ameisen nah an der Kamera führen Beine und Fühler an Nachbarinnen vorbei (0 = keine)
