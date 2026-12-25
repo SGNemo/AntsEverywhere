@@ -52,7 +52,7 @@ public:
 
 	TSharedRef<SWidget> GrafikTab()
 	{
-		TArray<AntMenu::FChoice> Presets, Window, Limits, Sync, Scales, Legs, Budgets;
+		TArray<AntMenu::FChoice> Presets, Window, Limits, Sync, Scales, Legs, Budgets, Places;
 		for (int32 i = 0; i < UAntUserSettings::NumLevels; i++)
 			Presets.Add(Pick([i] { return FString(UAntUserSettings::LevelName(i)); },
 				[i](UAntUserSettings& U) { return U.Preset() == i; }, [i](UAntUserSettings& U) { U.SetPreset(i); }));
@@ -79,6 +79,9 @@ public:
 			Scales.Add(Pick([N] { return N > 0 ? FString::Printf(TEXT("%d %%"), N) : FString(TEXT("Auto")); },
 				[N](UAntUserSettings& U) { return U.GetRenderScale() == N; }, [N](UAntUserSettings& U) { U.SetRenderScale(N); }));
 
+		Places.Add(Pick(Str(AE_TEXT("Zimmer", "Room")), [](UAntUserSettings& U) { return !U.IsNature(); }, [](UAntUserSettings& U) { U.SetNature(false); }));
+		Places.Add(Pick(Str(AE_TEXT("Natur", "Nature")), [](UAntUserSettings& U) { return U.IsNature(); }, [](UAntUserSettings& U) { U.SetNature(true); }));
+
 		static const int32 LegCounts[] = { 40, 80, 120, 150, 300 };
 		for (const int32 N : LegCounts)
 			Legs.Add(Pick([N] { return FString::Printf(TEXT("%d"), N); },
@@ -103,6 +106,7 @@ public:
 			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("VSync", "VSync")), Str(AE_TEXT("Verhindert zerrissene Bilder bei Bewegung.", "Prevents screen tearing in motion.")), AntMenu::Choices(Sync))]
 
 			+ SScrollBox::Slot()[Heading(AE_TEXT("Bild", "Image"))]
+			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("Umgebung", "Surroundings")), Str(AE_TEXT("Natur zeigt das Terrarium wie draußen im Wald, mit Sonne durch Blätter.", "Nature shows the terrarium as if outdoors in a forest, with sunlight through leaves.")), AntMenu::Choices(Places))]
 			+ SScrollBox::Slot()[AntMenu::Row(Str(AE_TEXT("Innere Auflösung", "Render resolution")), Str(AE_TEXT("Weniger bringt viel Tempo, das Bild wird etwas weicher.", "Lower is much faster, the image gets a little softer.")), AntMenu::Choices(Scales))]
 			+ SScrollBox::Slot()[LevelRow(AE_TEXT("Licht und Spiegelungen", "Lighting and reflections"), AE_TEXT("Niedrig schaltet das indirekte Licht ab, dunkle Stellen sehen dann flacher aus.", "Low turns off indirect lighting, which makes dark areas look flatter."), EAntGrafik::Licht)]
 			+ SScrollBox::Slot()[LevelRow(AE_TEXT("Schatten", "Shadows"), AE_TEXT("Schärfe und Weichheit der Schatten.", "How sharp and soft shadows are."), EAntGrafik::Schatten)]
