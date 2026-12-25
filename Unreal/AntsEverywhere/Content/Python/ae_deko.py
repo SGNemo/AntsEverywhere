@@ -369,7 +369,7 @@ float fein2 = saturate(0.5 + 1.0 * (Texture2DSampleLevel(Foto, FotoSampler, sz *
 float menge = 0.60 + 0.40 * sin(P.y * 6.1 + 1.1) * cos(P.y * 2.3 + 0.4 * sin(Zeit * 0.9));
 // drei Stellen, an denen das Wasser auftrifft (felsfall.py), dazwischen bleibt das Wasser dunkel
 float laengs = P.y - Fall.y + 0.32;
-menge = lerp(menge, 0.85, 0.6) * saturate(0.06 + 0.85 * exp(-pow((laengs + 0.50) / 0.22, 2.0)) + 1.15 * exp(-pow((laengs - 0.34) / 0.36, 2.0)) + 0.7 * exp(-pow((laengs - 0.92) / 0.20, 2.0)));
+menge = lerp(menge, 0.85, 0.6) * saturate(0.06 + 0.85 * exp(-pow((laengs + 0.36) / 0.32, 2.0)) + 1.15 * exp(-pow((laengs - 0.34) / 0.36, 2.0)) + 0.7 * exp(-pow((laengs - 0.92) / 0.20, 2.0)));
 float nahF = menge * exp(-fern * fern / (0.015 + 0.085 * menge * menge)), weitF = menge * exp(-fern / 0.55);
 float schaum = saturate(smoothstep(0.20, 0.72, nahF * (0.60 + 0.8 * fein2 * (1.0 - 0.6 * netz2))) * (0.45 + 0.55 * fein2) + 0.75 * weitF * smoothstep(0.55, 0.05, netz2 + 0.25 * fein2 + 0.5 * (1.0 - weitF)));
 bild = lerp(bild, float3(0.50, 0.53, 0.52) * (0.7 + 0.3 * fein2), 0.85 * schaum);
@@ -417,7 +417,7 @@ if (Uv.y > 2.0)
 		tropf = max(tropf, smoothstep(1.0, 0.35, dot(z, z)) * (0.55 + 0.45 * r2) * step(0.8 * w.H(float2(nr + 9.0, runde + 13.0)), Luft));
 	}
 	float wolke = w.R(q * 5.0 + float2(3.0 * art + 9.0, 20.0 - Zeit * 0.7)) * 0.6 + w.R(q * 12.0 + float2(9.0, 40.0 - Zeit * 1.3)) * 0.4;
-	float dunst = 0.26 * Luft * smoothstep(0.15, 0.95, wolke) * exp(-max(q.y, 0.0) / 0.17) * smoothstep(-0.02, 0.06, q.y);
+	float dunst = 0.26 * Luft * smoothstep(0.15, 0.95, wolke) * exp(-max(q.y, 0.0) / 0.20) * smoothstep(0.02, 0.20, q.y);
 	NormalWS = normalize(N);
 	Deckung = saturate(max(0.75 * tropf, dunst));
 	return float3(0.62, 0.66, 0.67);
@@ -442,16 +442,16 @@ NormalWS = normalize(n + 0.85 * flach * (quer * g.x + ab * g.y));
 float schraeg = 1.0 - saturate(abs(dot(NormalWS, normalize(Blick))));
 // Der Rand ist ausgefranst, im freien Fall reißt die Haut unten in Fäden und Tropfen
 float faser = 0.5 * a + 0.32 * b + 0.18 * c;
-float da = smoothstep(0.05, 0.75, Rand * 1.2 + 0.7 * (faser - 0.5) * (1.0 - 0.5 * Rand));
-float riss = smoothstep(0.26, 0.52, faser + 0.55 * (1.0 - Luft) + 0.10 + 0.5 * grob);
+float da = smoothstep(0.10, 0.95, Rand * 1.25 + 0.7 * (faser - 0.5) * (1.0 - 0.5 * Rand));
+float riss = smoothstep(0.26, 0.52, faser + 0.55 * (1.0 - Luft) + 0.17 + 0.30 * grob);
 da *= riss;
 // Luft: körnig gebrochenes Weiß in den Strähnen, dazwischen bleibt es klar
-float korn = 0.46 * a + 0.32 * b + 0.14 * c + 0.08 * d + 0.55 * grob;
-float weiss = smoothstep(0.80 - 0.60 * Luft, 1.18 - 0.60 * Luft, korn + 0.12 + 0.22 * Fuss * Luft);
+float korn = 0.46 * a + 0.32 * b + 0.14 * c + 0.08 * d + 0.42 * grob;
+float weiss = smoothstep(0.80 - 0.60 * Luft, 1.18 - 0.60 * Luft, korn + 0.17 + 0.22 * Fuss * Luft);
 // klares Wasser: fast unsichtbar von vorn, am Rand der Strähnen spiegelt es (dort dunkler und deckender)
-float klar = 0.16 + 0.60 * pow(schraeg, 2.0) + 0.16 * smoothstep(0.50, 0.8, b);
+float klar = 0.10 + 0.22 * pow(schraeg, 2.0) + 0.12 * smoothstep(0.50, 0.8, b);
 Deckung = saturate(da * lerp(klar, 0.80, weiss));
-return lerp(float3(0.045, 0.052, 0.048), float3(0.60, 0.64, 0.65) * (0.62 + 0.40 * c + 0.18 * d), weiss);
+return lerp(float3(0.045, 0.052, 0.048), float3(0.60, 0.64, 0.65) * (0.72 + 0.38 * c + 0.16 * d), weiss);
 """
 
 FARBE_HLSL = r"""
@@ -476,10 +476,28 @@ return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fe
 
 ADERN_HLSL = r"""
 // Längsadern und helle Mittelrippe der Grashalme aus der Lage quer zum Halm (Eckenfarbe A, 0,5 = Mitte). Nur nah, sonst flimmert es.
+// Dazu Alter: Spitzen trocknen braun ein, Ränder vergilben, vereinzelt Rostpunkte. Laengs = Eckenfarbe G (Quadrat der Lage, 1 = Spitze).
+struct FHalm
+{
+	float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+	float R(float3 p)
+	{
+		float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+		return lerp(lerp(lerp(H(i), H(i + float3(1,0,0)), f.x), lerp(H(i + float3(0,1,0)), H(i + float3(1,1,0)), f.x), f.y),
+		            lerp(lerp(H(i + float3(0,0,1)), H(i + float3(1,0,1)), f.x), lerp(H(i + float3(0,1,1)), H(i + float3(1,1,1)), f.x), f.y), f.z);
+	}
+} g;
 float q = 2.0 * Quer - 1.0, nah = saturate(1.6 - Weit / 9.0);
 float adern = 0.5 + 0.30 * cos(q * 47.0 + 1.9 * sin(q * 5.3 + 0.8)) + 0.20 * cos(q * 83.0 + 2.3 * sin(q * 3.1));   // ungleich breite Adern
 float rippe = exp(-q * q * 160.0);
-float k = lerp(0.86, 1.08, adern) * lerp(1.0, 0.86, smoothstep(0.80, 1.0, abs(q)));
+float k = lerp(0.74, 1.10, adern) * lerp(1.0, 0.86, smoothstep(0.80, 1.0, abs(q)));
+float l = sqrt(saturate(Laengs)), alt = g.R((P + 300.0) * 1.1 + 40.0 * Zufall), rost = g.R(float3(q * 7.0, l * 46.0, floor(Zufall * 97.0)));
+float grau = dot(Farbe, float3(0.30, 0.59, 0.11));
+float braun = smoothstep(lerp(0.99, 0.60, alt * alt), 1.04, l + 0.05 * abs(q) + 0.03 * adern);
+float gelb = 0.55 * smoothstep(0.35, 1.0, abs(q) + 0.35 * l) * smoothstep(0.48, 0.80, alt);
+Farbe = lerp(Farbe, grau * float3(1.36, 1.06, 0.38), gelb);
+Farbe = lerp(Farbe, grau * float3(1.18, 0.80, 0.44), 0.90 * braun);
+Farbe *= lerp(float3(1.0, 1.0, 1.0), float3(0.62, 0.42, 0.30), nah * smoothstep(0.80, 0.88, rost) * smoothstep(0.40, 0.65, alt));
 return Farbe * lerp(1.0, k, nah) * lerp(float3(1.0, 1.0, 1.0), float3(1.45, 1.32, 1.25), rippe * saturate(1.8 - Weit / 14.0));
 """
 
@@ -1102,7 +1120,8 @@ def pflanzen_material(h, key, tex):
     ], [], -600, -300), "")
     if key in ("halm", "gras"):
         base = (_custom(h, m, ADERN_HLSL, "Längsadern", [
-            ("Farbe", base[0], base[1]), ("Quer", vc, "A"), ("Weit", h["expr"](m, unreal.MaterialExpressionPixelDepth, -700, -450), "")], [], -480, -300), "")
+            ("Farbe", base[0], base[1]), ("Quer", vc, "A"), ("Laengs", vc, "G"), ("Zufall", _random(h, m), ""),
+            ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -700, -550), ""), ("Weit", h["expr"](m, unreal.MaterialExpressionPixelDepth, -700, -450), "")], [], -480, -300), "")
     MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
     if key in ("halm", "gras"):      # volle Stärke riffelt die schmalen Halme quer wie Raupen
         flach = _custom(h, m, "return normalize(float3(N.xy * 0.3, max(N.z, 0.2)));", "Halme glatter", [("N", nor, "RGB")], [], -600, 0)
@@ -1110,8 +1129,12 @@ def pflanzen_material(h, key, tex):
     else:
         MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
     MEL.connect_material_property(vc, "R", P.MP_AMBIENT_OCCLUSION)
-    MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
+    if key in ("halm", "gras"):      # sonst spiegeln flache Halme den Himmel milchig wie Folie
+        matt = _custom(h, m, "return 0.50 + 0.45 * R;", "Halme matt", [("R", mask, "G")], [], -500, 600)
+        MEL.connect_material_property(matt, "", P.MP_ROUGHNESS)
+    else:
+        MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.2 if key in ("halm", "gras") else 0.3, -400, 400), "", P.MP_SPECULAR)
     if durch > 0:
         thru = _mul(h, m, base, (h["const3"](m, (0.68 * durch, 0.82 * durch, 0.32 * durch), -600, 700), ""), -400, 650)
         MEL.connect_material_property(thru[0], thru[1], P.MP_SUBSURFACE_COLOR)

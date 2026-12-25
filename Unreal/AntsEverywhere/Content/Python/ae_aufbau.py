@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 90  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 91  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -380,16 +380,37 @@ float3 humus = lerp(float3(0.044, 0.030, 0.020), float3(0.084, 0.058, 0.039), bl
 float top = smoothstep(-2.8, -1.3, P.z - Oben + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
 // Gewachsene Schichten: Humus zieht in Zungen nach unten, darunter ockerfarbener Lehm, eine unterbrochene Linse aus hellem
 // Sand, unten feuchter und dunkler. Flecken und Grenzen kommen aus dem Sandfoto, waagrecht gestreckt.
-float2 sp = float2(P.x + P.y, P.z);
+// Längs der Wand gemessen: x + y ist auf einer Wand schräg nach (1, 1) überall gleich, das gab dort Streifen wie Holzmaserung.
+// Solche Wände nehmen x - y, dazwischen (rundes Glas) wird übergeblendet
+float quer = smoothstep(0.10, 0.34, n.x * n.y);
+float2 sp = float2(P.x + P.y, P.z), sr2 = float2(P.x - P.y + 13.0, P.z);
+float2 sdx = 0.0, sdy = 0.0;
+#if PIXELSHADER && !RAYHITGROUPSHADER
+sdx = ddx(sr2); sdy = ddy(sr2);
+#endif
 float unter = Oben - P.z;
 float weit = smoothstep(0.14, 0.26, dot(BTS(Mac, sp / float2(47.0, 21.0) + float2(0.21, 0.64)).rgb, LumW));
 float eng = smoothstep(0.14, 0.26, dot(BTS(Mac, sp / float2(15.0, 8.5) + float2(0.63, 0.12)).rgb, LumW));
+BRANCH if (quer > 0.004)
+{
+	weit = lerp(weit, smoothstep(0.14, 0.26, dot(BTG(Mac, sr2 / float2(47.0, 21.0) + float2(0.21, 0.64), sdx / float2(47.0, 21.0), sdy / float2(47.0, 21.0)).rgb, LumW)), quer);
+	eng = lerp(eng, smoothstep(0.14, 0.26, dot(BTG(Mac, sr2 / float2(15.0, 8.5) + float2(0.63, 0.12), sdx / float2(15.0, 8.5), sdy / float2(15.0, 8.5)).rgb, LumW)), quer);
+}
 deep *= lerp(float3(0.78, 0.76, 0.75), float3(1.24, 1.17, 1.04), weit) * lerp(0.86, 1.12, eng);
 float linse = abs(unter - 7.2 - 4.5 * (weit - 0.5) - 1.2 * (eng - 0.5)) / (0.25 + 0.75 * eng);
 linse = smoothstep(1.0, 0.55, linse) * smoothstep(0.30, 0.55, eng);
 deep = lerp(deep, float3(0.205, 0.162, 0.115), 0.65 * linse);
 deep *= lerp(1.0, 0.62, smoothstep(10.0, 19.0, unter + 7.0 * (weit - 0.5)));
 top = saturate(top + 0.55 * smoothstep(9.0, 1.5, unter) * smoothstep(0.62, 0.30, eng) * (1.0 - 0.75 * saturate(W.y)));
+// Oberste 1 bis 2 cm an der Schnittfläche: fast schwarzer Wurzelfilz unter der Grasnarbe, darin helle feine Wurzeln
+float filz = smoothstep(2.3, 0.9, unter + 2.2 * (weit - 0.5) + 1.1 * (eng - 0.5)) * smoothstep(0.65, 0.35, abs(n.z));
+top = max(top, filz);
+humus *= lerp(1.0, 0.62, filz);
+float fl = quer > 0.5 ? sr2.x : sp.x;
+float2 fq = float2(fl * 2.6 + 1.1 * sin(P.z * 1.7 + 0.9 * fl) + 0.35 * sin(P.z * 5.3), P.z * 0.55);
+float fa = abs(frac(fq.x) - 0.5) / (0.030 + 0.8 * fwidth(fq.x));
+float faser = saturate(1.3 - fa) * step(0.45, frac(sin(floor(fq.x) * 12.99 + 3.0 * floor(fq.y)) * 4375.85)) * smoothstep(3.6, 0.8, unter + 1.6 * (eng - 0.5));
+humus = lerp(humus, float3(0.150, 0.108, 0.066), 0.55 * faser * smoothstep(0.65, 0.35, abs(n.z)) * (1.0 - fern));
 float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
 // Steinchen in der Erde: in jeder dritten Zelle eines, 1 bis 6 mm, schräg liegend und verbeult. Nur an Schnittflächen.
 float steil = smoothstep(0.65, 0.35, abs(n.z));

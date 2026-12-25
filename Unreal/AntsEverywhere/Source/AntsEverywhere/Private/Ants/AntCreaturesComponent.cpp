@@ -181,7 +181,7 @@ void UAntCreaturesComponent::EnsureBuilt()
 		// keine Schatten für Teile, deren Schatten man nicht sieht (unter Kopf/Körper oder flach am Boden):
 		// spart je Schatten-Kaskade einen Zeichenaufruf
 		const bool bNoShadow = Part == AntVis::Part::Honey || Part == AntVis::Part::Wings || Part == AntVis::Part::FlyWing
-			|| Part == AntVis::Part::MandibleL || Part == AntVis::Part::MandibleR || Part == AntVis::Part::Petiole
+			|| Part == AntVis::Part::MandibleL || Part == AntVis::Part::MandibleR || Part == AntVis::Part::MandibleScanL || Part == AntVis::Part::MandibleScanR || Part == AntVis::Part::Petiole
 			|| Part == AntVis::Part::Feces || Part == AntVis::Part::Mold || Part == AntVis::Part::Tiny;
 		C->SetCastShadow(bCastShadows && !bNoShadow);
 		C->NumCustomDataFloats = 4;
@@ -315,6 +315,9 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 static TAutoConsoleVariable<int32> CVarAntStrahlen(TEXT("ant.strahlen"), 2,
 	TEXT("Ameisen und Brut in der Strahlen-Szene (Lampenschatten, Spiegelung, Abprall-Licht): 2 = alles, 1 = ohne Beine, Fuehler und Kleinteile, 0 = nichts (zum Messen)"));
 
+static TAutoConsoleVariable<int32> CVarAntScan(TEXT("ant.scan"), 0,
+	TEXT("Arbeiterinnen nah an der Kamera: 0 = Kopf von Hand geformt (Vorgabe), 1 = Kopf und Kiefer nach dem echten 3D-Scan"));
+
 static TAutoConsoleVariable<int32> CVarAntBeine(TEXT("ant.beine"), -1,
 	TEXT("ant.beine <n>: höchstens so viele Ameisen nah an der Kamera mit Beinen und Fühlern (-1 = MaxDetailed der Komponente, 0 = keine)"));
 
@@ -353,6 +356,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	Rig.Schedule(&World.Motion, &World.Ants, &World.Soil);
 
 	AntVis::PoseSettings Ps;
+	Ps.scanForm = CVarAntScan.GetValueOnGameThread() != 0;
 	Ps.callowAge = CallowAge;
 	Ps.farDistance = FarDistance;
 	Ps.eggSeconds = EggSeconds;
@@ -376,7 +380,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 		}
 	AntVis::ShareBrood(*Frame, World); // Körper-Kollision nimmt die gezeichnete Lage der Brut
 	if (bCloseCamera)
-		AntVis::ClearView(*Frame, CameraSim, RideAnt);
+		AntVis::ClearView(*Frame, CameraSim, RideAnt, RideBack, RideAnt >= 0 && RideAnt < World.Motion.Bodies.Length() ? World.Motion.Bodies[RideAnt].head : CameraSim);
 
 	const int32 Rays = FMath::Clamp(CVarAntStrahlen.GetValueOnGameThread(), 0, 2);
 	if (Rays != RaysApplied)
@@ -387,7 +391,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 			const AntVis::Part Part = (AntVis::Part)p;
 			const bool bSmall = Part == AntVis::Part::Femur || Part == AntVis::Part::Tibia || Part == AntVis::Part::Tarsus
 				|| Part == AntVis::Part::Scape || Part == AntVis::Part::Funiculus || Part == AntVis::Part::MandibleL
-				|| Part == AntVis::Part::MandibleR || Part == AntVis::Part::Petiole || Part == AntVis::Part::Feces || Part == AntVis::Part::Mold;
+				|| Part == AntVis::Part::MandibleR || Part == AntVis::Part::MandibleScanL || Part == AntVis::Part::MandibleScanR || Part == AntVis::Part::Petiole || Part == AntVis::Part::Feces || Part == AntVis::Part::Mold;
 			if (PartComponents[p]) PartComponents[p]->SetVisibleInRayTracing(Rays == 2 || (Rays == 1 && !bSmall));
 		}
 	}

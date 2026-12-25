@@ -27,7 +27,7 @@ const L = n => fs.readFileSync(path.join(__dirname, 'out/spiel', n)).toString('b
   await p.setContent('<canvas id=c width=1100 height=750></canvas>');
   const glb = n => fs.readFileSync(AE + 'Rohdaten/Deko/' + n + '.glb').toString('base64');
   const [fx, fy, fz, ax, ay, az] = s.bach;
-  for (const [name, von, nach, br] of [['bach', [-6.4, 5.0, fy + 4.6], [-.2, 6.6, fy], .42], ['fall', [-.6, 5.6, fy + 2.0], [3.6, 7.5, fy + 1.0], .55], ['nah', [-1.6, 4.9, fy + 1.5], [-.2, 6.4, fy], .5], ['flach', [-3.5, 6.3, fy + 1.1], [3.5, 6.6, fy + .7], .32], ['film', [-.6, 6.9, fy + 2.6], [4.0, 7.45, fy + 1.35], .40]]) {
+  for (const [name, von, nach, br] of [['bach', [-6.4, 5.0, fy + 4.6], [-.2, 6.6, fy], .42], ['fall', [-.6, 5.6, fy + 2.0], [3.6, 7.5, fy + 1.0], .55], ['nah', [-1.6, 4.9, fy + 1.5], [-.2, 6.4, fy], .5], ['flach', [-3.5, 6.3, fy + 1.1], [3.5, 6.6, fy + .7], .32], ['seite', [3.0, 11.2, fy + 2.4], [4.1, 7.6, fy + 1.1], .42], ['film', [-.6, 6.9, fy + 2.6], [4.0, 7.45, fy + 1.35], .40]]) {
     const url = await p.evaluate(async ([FS, VS, d, von, nach, br, null_, fall, zeit]) => {
       const c = document.getElementById('c'), g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: true });
       const u8 = x => Uint8Array.from(atob(x), y => y.charCodeAt(0)), P = g.createProgram(), sh = (t, s) => { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); const l = g.getShaderInfoLog(x); if (l) throw Error(l); g.attachShader(P, x); };

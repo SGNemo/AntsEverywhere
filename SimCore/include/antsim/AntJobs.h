@@ -97,6 +97,7 @@ namespace AntSim
         float deepen = 0.0f;
         float roomWork = 0.0f;             // 1 = genug angefangene Kammern für alle Gräberinnen, 0 = keine (AntSystem::RoomWork)
         NativeArray<int> liquid;           // [ReadOnly] Habitat::Liquid: Flüssigkeit in Schalen, leer = keine
+        NativeArray<int> fall;             // [ReadOnly] Habitat::Fall: Wasserfall, leer = keiner
         float foodReach = 2.5f;            // so nah (Zellen) an der Mitte der Zuckerquelle kann sie trinken
         CrowdGrid crowdGrid{};
         NativeArray<Brood> brood;          // [ReadOnly]

@@ -995,6 +995,14 @@ namespace AntVis
         const float x = (0.42f * size - 0.0215f * s) / (AP_JawLength * s);
         return 0.25f + (m::clamp(std::asin(m::clamp(x, -0.3f, 0.7f)), -0.2f, 0.65f) + 0.36f) / 1.3f;
     }
+    // Kiefer aus dem Scan: anderes Gelenk, und geschlossen heißt Winkel 0. Die Spitze liegt 0,03 cm vor und 0,03 cm innen neben dem Gelenk.
+    static const float AP_ScanTip = 0.0300f;
+    static float AP_ScanJawAngle(float open) { return (open - 0.25f) * 1.3f + 0.07f; }
+    static float AP_ScanGrainJaw(float size, float s)
+    {
+        const float u = (0.42f * size / s + AP_ScanTip - 0.0183f) / AP_ScanTip; // = sin w + 1 - cos w
+        return 0.25f + m::clamp(0.7854f + std::asin(m::clamp((u - 1.0f) * 0.7071f, -0.7071f, 0.6f)) - 0.07f, 0.0f, 0.85f) / 1.3f;
+    }
 
     void AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps)
     {
@@ -1023,6 +1031,7 @@ namespace AntVis
         const AntSim::AntBody& b = *a.body;
         const float s = b.scale > 0.0f ? b.scale : 1.0f;
         const bool queen = a.state == AntSim::AntState::Queen || a.sex == 1;
+        const bool scan = ps.scanForm && !queen && a.sex == 0; // Kopf und Kiefer aus dem 3D-Scan
         const bool male = a.sex == 2;
         const float callow = queen || male ? 0.0f : m::saturate(1.0f - a.age / m::max(ps.callowAge, 1.0f));
         // Zufall des Tieres; eine Königin sieht in jeder Kolonie etwas anders aus, im selben Spielstand immer gleich
@@ -1167,7 +1176,7 @@ namespace AntVis
             }
             else
             {
-                AP_Push(f, Part::Head, b.head, fwdT, up, float3(s), data);
+                AP_Push(f, scan ? Part::HeadScan : Part::Head, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::Mesosoma, b.thorax, fwdG, up, float3(s), data);
                 float3 gw = b.gaster - fwdG * 0.168f * s * (sl - 1.0f) * 0.5f;
                 const float3 ga = pivot + bend(gw - pivot);
@@ -1206,19 +1215,21 @@ namespace AntVis
                 int ab = RigLayout::Legs * 3 + sd * 3;
                 // Schaft sitzt in der Fühlergrube des Kopfs (das Gelenk der Simulation liegt etwas davor)
                 const float out = m::dot(j[ab] - b.head, side) < 0.0f ? -1.0f : 1.0f;
-                const float3 socket = b.head + (fwdT * 0.0172f + side * (out * 0.0174f) + up * 0.0215f) * s;
+                const float3 socket = b.head + (scan ? fwdT * 0.0122f + side * (out * 0.0197f) + up * 0.0231f : fwdT * 0.0172f + side * (out * 0.0174f) + up * 0.0215f) * s;
                 float3 p[3] = { socket, j[ab + 1], j[ab + 2] };
                 if (brood) around(p, 3);
                 if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));
-                AP_Rod(f, Part::Scape, p[0], p[1], 0.010f * s, up, data);
-                AP_Rod(f, Part::Funiculus, p[1], p[2], 0.011f * s, up, data);
+                // Beide Rohre sind am Knick offen: ineinander schieben, sonst sieht man dort hindurch
+                const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);
+                AP_Rod(f, Part::Scape, p[0], p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
+                AP_Rod(f, Part::Funiculus, p[1] - dg * (0.0045f * s) + ds * (0.0010f * s), p[2], 0.011f * s, up, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,
             // Geberin beim Füttern weit offen
             const AntSim::byte mode = a.gaitMode;
             float open = mode == AntSim::GaitMode::Meet || b.meetT > 0.0f ? 0.6f
                 : (a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry) ? 0.45f : 0.25f;
-            if (a.carryGrain) open = AP_GrainJaw(a.grainSize, s); // so weit, dass die Spitzen seitlich am Korn liegen
+            if (a.carryGrain) open = scan ? AP_ScanGrainJaw(a.grainSize, s) : AP_GrainJaw(a.grainSize, s); // so weit, dass die Spitzen seitlich am Korn liegen
             if (b.act == AntSim::FoodRole::Donor) open = 0.85f;
             else if (b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva || a.drinkWater) open = 0.55f;
             if (a.carryPreySize > 0.0f || a.carryWaste) open = m::max(open, 0.5f);
@@ -1231,7 +1242,18 @@ namespace AntVis
                 it->second += (open - it->second) * (1.0f - std::exp(-f.dt * 9.0f));
                 open = it->second;
             }
-            for (int sd = -1; sd <= 1; sd += 2)
+            for (int sd = -1; scan && sd <= 1; sd += 2)
+            {
+                // Lage wie im Scan (tier.py, KieferA): geschlossen taucht der rechte Kiefer unter den linken und beide schwenken etwas nach rechts
+                const float zu = m::saturate(1.0f - (open - 0.25f) * 4.0f), r = sd > 0 ? 1.0f : 0.0f;
+                const float w = 0.08f * zu + (float)sd * AP_ScanJawAngle(open);
+                const float ne = m::lerp(0.0f, sd > 0 ? 0.13f : -0.17f, zu);
+                const float3 root = b.head + (fwdT * 0.0380f + side * m::lerp(-0.0187f, 0.0179f, r) - up * m::lerp(0.0066f, 0.0048f, r)) * s;
+                const float3 km = fwdT * std::cos(ne) - up * std::sin(ne), ko = up * std::cos(ne) + fwdT * std::sin(ne);
+                AP_Push(f, sd < 0 ? Part::MandibleScanL : Part::MandibleScanR, root, m::normalizesafe(km * std::cos(w) + side * std::sin(w), fwdT), ko,
+                    float3(0.0370f, m::lerp(0.0385f, 0.0370f, r), m::lerp(0.0365f, m::lerp(0.0365f, 0.0345f, zu), r)) * s, data);
+            }
+            for (int sd = -1; !scan && sd <= 1; sd += 2)
             {
                 float3 root = b.head + fwdT * 0.0389f * s + side * ((float)sd * 0.0215f * s) - up * 0.0042f * s;
                 // geschlossen kreuzen sich die Spitzen vorne: der linke Kiefer liegt über dem rechten, man sieht seine Zahnreihe
@@ -1249,7 +1271,9 @@ namespace AntVis
         {
             // sitzt zwischen den Kieferspitzen, nicht davor, und stößt nicht an den Kopf
             const float half = 0.5f * a.grainSize;
-            const float reach = m::max(0.0389f * s + AP_JawLength * s * std::cos(AP_JawAngle(AP_GrainJaw(a.grainSize, s))) + 0.15f * half, 0.052f * s + 0.9f * half);
+            const float w = scan ? AP_ScanJawAngle(AP_ScanGrainJaw(a.grainSize, s)) : 0.0f;
+            const float reach = m::max(scan ? (0.0380f + AP_ScanTip * (std::cos(w) + std::sin(w))) * s + 0.15f * half
+                : 0.0389f * s + AP_JawLength * s * std::cos(AP_JawAngle(AP_GrainJaw(a.grainSize, s))) + 0.15f * half, 0.052f * s + 0.9f * half);
             float3 gp = b.head + fwdT * reach - up * 0.006f * s;
             float h1 = AP_Hash01(a.id, 0x5A17), h2 = AP_Hash01(a.id, 0x5A18), h3 = AP_Hash01(a.id, 0x5A19);
             float3 rf = m::normalizesafe(float3(h1 - 0.5f, h2 - 0.5f, h3 - 0.5f), float3(0, 0, 1));
@@ -1980,7 +2004,7 @@ namespace AntVis
             }
     }
 
-    void ClearView(PoseFrame& f, float3 cam, int own)
+    void ClearView(PoseFrame& f, float3 cam, int own, float back, float3 look)
     {
         struct Box { float3 lo, hi; };
         static const std::vector<Box> boxes = [] {
@@ -1994,19 +2018,45 @@ namespace AntVis
             }
             return b;
         }();
-        constexpr float margin = 0.03f, reach2 = 0.6f * 0.6f; // cm
+        // Abstand eines Punkts zum Kasten um das Teil (cm)
+        auto gap = [&](int p, const Inst& i, const float3& at) {
+            const Box& x = boxes[(size_t)p];
+            const float3 d = at - i.pos;
+            const float3 fw = m::normalizesafe(i.fwd, float3(0, 0, 1)), up = m::normalizesafe(i.up - fw * m::dot(i.up, fw), float3(0, 1, 0));
+            const float3 q(m::dot(d, m::cross(up, fw)), m::dot(d, up), m::dot(d, fw));
+            return m::length(m::max(m::max(x.lo * i.scale - q, q - x.hi * i.scale), float3(0, 0, 0)));
+        };
+        constexpr uint64_t AntKey = 0x10000000u, AntKeys = 0x10000000u; // Schlüssel wie in AddAnt
+        const uint64_t me = AntKey + (uint64_t)m::max(own, 0);
+        auto isAnt = [&](const Inst& i) { const uint64_t k = i.key >> 16; return k >= AntKey && k < AntKey + AntKeys; };
+        const bool ride = own >= 0, behind = ride && back > 0.02f;
+        const float reach = 0.6f + back;
+
+        // Wer der Kamera beim Mitlaufen im Weg ist, verschwindet ganz: halbe Ameisen sähen schlimmer aus
+        std::vector<uint64_t> gone;
+        if (ride)
+            for (int p = 0; p < (int)Part::Count; p++)
+                for (const Inst& i : f.list[p])
+                {
+                    if (!isAnt(i) || (i.key >> 16) == me || m::distance(i.pos, cam) > reach || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) continue;
+                    bool hit = gap(p, i, cam) < 0.09f;
+                    for (int k = 1; behind && k < 8 && !hit; k++) hit = gap(p, i, m::lerp(cam, look, k / 8.0f)) < 0.03f;
+                    if (hit) gone.push_back(i.key >> 16);
+                }
+        std::sort(gone.begin(), gone.end());
+
         for (int p = 0; p < (int)Part::Count; p++)
         {
+            const bool leg = p == (int)Part::Femur || p == (int)Part::Tibia || p == (int)Part::Tarsus;
             std::vector<Inst>& l = f.list[p];
-            const Box& x = boxes[(size_t)p];
             l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) {
-                const float3 d = cam - i.pos;
-                if (m::dot(d, d) > reach2 || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;
-                if (own >= 0 && (i.key >> 16) == 0x10000000u + (uint64_t)own) return false; // Schlüssel wie in AddAnt
-                const float3 fw = m::normalizesafe(i.fwd, float3(0, 0, 1)), up = m::normalizesafe(i.up - fw * m::dot(i.up, fw), float3(0, 1, 0));
-                const float3 q(m::dot(d, m::cross(up, fw)), m::dot(d, up), m::dot(d, fw));
-                const float3 lo = x.lo * i.scale - float3(margin), hi = x.hi * i.scale + float3(margin);
-                return q.x > lo.x && q.y > lo.y && q.z > lo.z && q.x < hi.x && q.y < hi.y && q.z < hi.z;
+                if (ride && isAnt(i))
+                {
+                    if ((i.key >> 16) == me) return leg && !behind;
+                    if (std::binary_search(gone.begin(), gone.end(), i.key >> 16)) return true;
+                }
+                if (m::distance(i.pos, cam) > 0.6f || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;
+                return gap(p, i, cam) < 0.03f;
             }), l.end());
         }
     }

@@ -54,6 +54,20 @@ namespace AntSim
         return best;
     }
 
+    /// Wo das Wasser fällt, samt ein paar Zellen ringsum: Dort strömt es zu stark, und der Fels ist glitschig.
+    void Habitat::FillFall(float3 rock)
+    {
+        if (Fall.IsCreated()) Fall.Dispose();
+        Fall = NativeArray<int>(Grid.ColumnCount());
+        const int h = (int)rock.y;
+        for (const auto& f : BachFilm)
+        {
+            const int x = (int)rock.x + f[0], z = (int)rock.z + f[1];
+            if (!Grid.ColumnFree(x, z)) continue;
+            Fall[x + Grid.size.x * z] = math::max(1, h + f[2]) | math::min(Grid.size.y - 1, h + f[3]) << 16;
+        }
+    }
+
     void Habitat::BuildStream(SoilSystem* soil)
     {
         const int sx = Grid.size.x, sz = Grid.size.z;
@@ -122,11 +136,7 @@ namespace AntSim
             Liquid[col] = 0;
             streamRock[col] = 1;
         }
-        for (const auto& f : BachFilm) // unter dem fallenden Wasser kann keine Ameise stehen
-        {
-            const int x = RockX + f[0], z = RockZ + f[1];
-            if (Grid.ColumnFree(x, z)) Liquid[x + sx * z] = soil->InitialHeight[x + sx * z];
-        }
+        FillFall(streamAt);
 
         // Trinkstelle, die sich die Sammlerinnen merken: das Ufer, das der Mitte am nächsten liegt
         HabitatItem& it = Item(HabitatItem::Water);
@@ -169,7 +179,7 @@ namespace AntSim
                         const int nx = x + dx, nz = z + dz;
                         if ((dx == 0 && dz == 0) || nx < 0 || nz < 0 || nx >= sx || nz >= sz || !Grid.ColumnFree(nx, nz)) continue;
                         const int k = nx + sx * nz;
-                        if (Liquid[k] != 0 || StreamEdge[k] < 0.0f) continue;
+                        if (Liquid[k] != 0 || StreamEdge[k] < 0.0f || (Fall.IsCreated() && Fall[k] != 0)) continue; // auch nicht durch den Wasserfall
                         const float shore = StreamEdge[k] < 5.0f ? 2.0f * (1.0f - StreamEdge[k] / 5.0f) : 0.0f;
                         const float cost = (dx != 0 && dz != 0 ? 1.414f : 1.0f) * (1.0f + shore) + 0.5f * (float)math::abs(ground[k] - ground[c]);
                         if (e.first + cost < way[(size_t)k]) { way[(size_t)k] = e.first + cost; open.push(Entry(way[(size_t)k], k)); }

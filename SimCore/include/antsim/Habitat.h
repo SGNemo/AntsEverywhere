@@ -301,6 +301,8 @@ namespace AntSim
         int DecoVersion = 0;                  // [nicht speichern] zählt bei jedem Aufbau hoch
         /// Je Spalte (x + sizeX·z): 0 = begehbar, sonst Höhe der Flüssigkeit (erste freie Zelle darüber).
         NativeArray<int> Liquid;
+        /// Fallendes Wasser: je Spalte unterste und oberste nasse Zelle (lo | hi << 16), 0 = keins. Leer ohne Bach.
+        NativeArray<int> Fall;                // [nicht speichern] steht fest, FillFall baut es beim Laden neu
         std::vector<StreamPoint> Stream;      // Bachlauf (streamOn), leer = Wasserschale
         NativeArray<float> StreamEdge;        // je Spalte: Zellen bis zum Wasser, negativ = im Wasser (nur mit Bach)
         std::vector<Swimmer> Swimmers;
@@ -414,6 +416,13 @@ namespace AntSim
             return l != 0 && y >= l && y < l + 4;
         }
 
+        /// Liegt die Zelle im Wasserfall oder auf dem Fels dicht daneben? Ameisen gehen außen herum.
+        static bool InFall(const NativeArray<int>& fall, int column, int y)
+        {
+            const int f = fall.Length() > column ? fall[column] : 0;
+            return f != 0 && y >= (f & 0xffff) && y <= f >> 16;
+        }
+
     private:
         friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         SoilSystem* soilRef = nullptr;
@@ -436,6 +445,7 @@ namespace AntSim
         void BuildStream(SoilSystem* soil);
         void SwimAnts(SimWorld& w, float dt);
         void WipeStream(SoilSystem* soil);
+        void FillFall(float3 rock);
         void StreamWays();
         std::vector<float> wayLeft, wayRight; // [nicht speichern] Landweg je Spalte zur linken und rechten Bachseite (Zellen)
         float3 streamAt;                      // [nicht speichern] Platz der Felsstufe, nur beim Aufbau

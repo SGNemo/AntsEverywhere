@@ -155,6 +155,9 @@ public:
 		Line([] { return AE_FMT("AntsEverywhere, Version %s", "AntsEverywhere, version %s", *AAntPlayerController::GameVersion()); }, 12);
 		Line(Str(AE_TEXT("Ein Terrarium mit einer Kolonie der Schwarzen Wegameise (Lasius niger). Graben, Futtersuche, Brutpflege und Jahreslauf richten sich nach veröffentlichten Studien.",
 			"A terrarium with a colony of the black garden ant (Lasius niger). Digging, foraging, brood care and the yearly cycle follow published studies.")));
+		Box->AddSlot()[Heading(AE_TEXT("Ameisen", "Ants"))];
+		// Pflichtangabe (CC BY 4.0, Tools/IntroLab/kino/scan/QUELLE.md), in beiden Sprachen im gleichen Wortlaut
+		Line([] { return FString(TEXT("Ant model based on micro-CT scan CASENT0745066 (Lasius niger) by J. Katzke et al., Antscan, KIT and OIST, 2025, doi.org/10.35097/aafvmfcce5xub3pp, CC BY 4.0 (creativecommons.org/licenses/by/4.0), modified.")); });
 		Box->AddSlot()[Heading(AE_TEXT("Pflanzen, Steine, Holz und Zimmer", "Plants, stones, wood and room"))];
 		Line(Str(AE_TEXT("Foto-Scans und Fotos von Poly Haven (polyhaven.com), Lizenz CC0.", "Photo scans and photos from Poly Haven (polyhaven.com), CC0 license.")));
 		Box->AddSlot()[Heading(AE_TEXT("Musik und Geräusche", "Music and sounds"))];

@@ -1,4 +1,6 @@
 # Felswand aus einem Scan (rock_face_01). Je Stück: in x spiegeln, Maß je Achse, Drehung um z (Grad), Verschiebung (cm), Dreiecke
-WAND = [dict(spiegeln=True, mass=(1.06, .60, .95), dreh=0, ort=(-.10, -.62, -.52), dreiecke=130000)]      # der Überhang liegt über dem Becken
+WAND = [dict(spiegeln=True, mass=(1.06, .60, .95), dreh=0, ort=(-.10, -.62, -.52), dreiecke=130000),
+        # Rückseite: derselbe Scan, gedreht und in einen Kasten (x, y, z) eingepasst. Dahinter bleiben rund 3 mm Erde bis zur Scheibe
+        dict(spiegeln=False, mass=(1, 1, 1), dreh=180, ort=(0, 0, 0), kasten=((-3.15, 2.26), (1.00, 1.32), (-1.0, 2.54)), dreiecke=36000)]      # der Überhang liegt über dem Becken
 # Start, Breite, Zahl der Bahnen, Dicke der Haut, Haftung
-WASSER = [((.36, .96, 3.2), .66, 54, .045, 1.0), ((1.02, .80, 3.2), .24, 18, .035, 1.0), ((-.22, .95, 3.2), .12, 10, .03, 1.4)]
+WASSER = [((.36, .96, 3.2), .92, 76, .050, 1.0), ((1.04, .80, 3.2), .20, 16, .035, .8), ((-.30, .95, 3.2), .18, 16, .035, 1.4)]
