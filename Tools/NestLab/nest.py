@@ -88,6 +88,7 @@ for t in NJ["teile"]:
     me = tier.netz(n, lies("p", np.float32, 3), lies("i", np.int32, 3), lies("n", np.float32, 3), lies("c", np.float32, 4), [mat])
     for x in lies("x", np.float32, 16):
         f, u = B(x[3:6]).normalized(), B(x[6:9]).normalized()
+        u = (u - f * u.dot(f)).normalized()     # wie im Spiel rechtwinklig, sonst stehen Fühler und Beine schief
         s = B(np.cross(x[6:9], x[3:6]))
         s.normalize()
         M = Matrix.Identity(4)
