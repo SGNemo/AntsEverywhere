@@ -48,8 +48,8 @@ def kopf():
 
     def dicht(p, a, sch):
         return np.clip(.5 + sch * nah.feldrauschen(p * 1.7 + a, 0, 7), .04, 1) * (1 - .35 * g(p[:, 0], .007) * step(.0, .012, p[:, 2]))
-    for i, (zahl, l, he, di, st, bi, sch) in enumerate(((36000, .0012, .08, .000046, .14, .18, .30), (6000, .0018, .10, .000056, .16, -.16, .45), (900, .0030, .18, .000085, .26, .40, .8), (9000, .0021, .13, .000068, .16, .22, .25), (110, .0054, .45, .000125, .30, .50, .8))):
-        s.haare(zahl, l, he, di, wo=lambda p, n, c: haut(c) * ober(n, p) * dicht(p, .013 * i, sch), wohin=strich, saat=3 + 40 * i, streu=st, biegen=bi)
+    for i, (zahl, l, he, di, st, bi, sch) in enumerate(((42000, .0011, .07, .000041, .12, .12, .30), (7000, .0015, .08, .000047, .14, -.12, .45), (420, .0026, .16, .000070, .22, .30, .8), (9000, .0019, .12, .000060, .16, .22, .25), (110, .0054, .45, .000125, .30, .50, .8))):
+        s.haare(zahl, l, he, di, wo=lambda p, n, c: haut(c) * ober(n, p) * dicht(p, .013 * i, sch) * (1 if i != 3 else .15 + .85 * step(.012, -.004, p[:, 2])), wohin=strich, saat=3 + 40 * i, streu=st, biegen=bi)
     s.haare(60, .0095, .95, .00021, wo=lambda p, n, c: haut(c) * step(-.024, -.040, p[:, 2]) * step(0, .3, n[:, 1]), saat=4, biegen=.5)
     s.haare(46, .0070, .75, .00018, wo=lambda p, n, c: haut(c) * step(.3, .6, n[:, 1]) * step(.004, .028, p[:, 2]), saat=5, richtung=(0, 0, 1), biegen=.4)
     s.haare(70, .0050, .35, .00016, wo=lambda p, n, c: haut(c) * step(.044, .052, p[:, 2]) * step(-.2, .3, n[:, 1]), saat=6, richtung=(0, 0, 1), biegen=.3)

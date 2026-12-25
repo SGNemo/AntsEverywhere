@@ -157,20 +157,20 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
         ms = m.n("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (1, 1, .16); ms.inputs["Rotation"].default_value = (.15, .22, 0); m.l(tc, ms.inputs[0])
         ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN * (.45 if echt else 1)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, -.42 if echt else .16)), .05)
-    ar, asp = (.38, .10) if FILM else (.24, .10) if echt else (.40, .10)          # im Film mattes, graues Auge auf blankem Kopf: sonst findet man es nicht
+    ar, asp = (.38, .10) if FILM else (.30, .05) if echt else (.40, .10)          # im Film mattes, graues Auge auf blankem Kopf: sonst findet man es nicht
     if echt and not glied:
         ra = m.math("ADD", ra, m.math("MULTIPLY", staub, .5))
     m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
     m.l(m.mix(G, ((.24, .24, .24) if echt else (.30, .30, .30)), (asp, asp, asp)), m.b.inputs["Specular IOR Level"])
-    m.l(m.math("MULTIPLY", G, .16 if echt else AUGE[0]), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = .06 if echt else AUGE[1]; m.b.inputs["Coat IOR"].default_value = AUGE[2]      # Auge: schwarz, nur kleine scharfe Glanzpunkte
+    m.l(m.math("MULTIPLY", G, .07 if echt else AUGE[0]), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = .06 if echt else AUGE[1]; m.b.inputs["Coat IOR"].default_value = AUGE[2]      # Auge: schwarz, nur kleine scharfe Glanzpunkte
     m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .07 if echt and glied else .05), m.b.inputs["Subsurface Weight"])
     m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, 2.6); m.l(tc, mp.inputs[0])
-    vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 1250 * skala
+    vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = (1600 if echt and not glied else 1250) * skala
     netz_ = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 6), 1)
-    h = m.math("ADD", m.math("MULTIPLY", netz_, .22 if echt and not glied else .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
+    h = m.math("ADD", m.math("MULTIPLY", netz_, .15 if echt and not glied else .38), m.math("ADD", m.math("MULTIPLY", m.noise(tc, 60 * skala, 3, .5), .35), m.math("MULTIPLY", fein, .25)))
     if echt and not glied:                           # flache Grübchen überall, bricht den breiten Glanz auf dem Scheitel
-        h = m.math("ADD", h, m.math("MULTIPLY", m.noise(tc, 190, 3, .6), .55))
+        h = m.math("ADD", h, m.math("MULTIPLY", m.noise(tc, 300, 4, .62), .9))
     if echt and not glied:                           # Kiefer mit feinen Längsriefen
         mr = m.n("ShaderNodeMapping"); mr.inputs["Scale"].default_value = (1, .10, 1); mr.inputs["Rotation"].default_value = (0, 0, 0); m.l(tc, mr.inputs[0])
         h = m.math("ADD", h, m.math("MULTIPLY", R, m.math("MULTIPLY", m.noise(mr.outputs[0], 420, 3, .55), 4.5)))
@@ -187,15 +187,15 @@ def kiefer_scan_mat():
     ver = m.n("ShaderNodeVectorMath", operation="ADD"); wo = m.n("ShaderNodeTexNoise"); wo.inputs["Scale"].default_value = 3.5; m.l(tc, wo.inputs["Vector"])
     sk = m.n("ShaderNodeVectorMath", operation="SCALE"); sk.inputs["Scale"].default_value = .16; m.l(wo.outputs["Color"], sk.inputs[0]); m.l(tc, ver.inputs[0]); m.l(sk.outputs[0], ver.inputs[1])      # Riefen laufen leicht geschwungen
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .10); m.l(ver.outputs[0], mp.inputs[0])
-    grob, zart = m.noise(mp.outputs[0], 26, 3, .6), m.noise(mp.outputs[0], 85, 3, .6); fleck, korn = m.noise(tc, 5, 5, .65), m.noise(tc, 60, 4, .7)
-    col = m.ramp(z.outputs[2], [(.05, (.050, .0195, .0085)), (.40, (.175, .0660, .0255)), (.72, (.190, .0740, .0290)), (.96, (.030, .0100, .0045))])
+    grob, zart = m.noise(mp.outputs[0], 17, 3, .6), m.noise(mp.outputs[0], 55, 3, .6); fleck, korn = m.noise(tc, 5, 5, .65), m.noise(tc, 60, 4, .7)
+    col = m.ramp(z.outputs[2], [(.05, (.050, .0195, .0085)), (.40, (.240, .0900, .0340)), (.72, (.270, .1050, .0400)), (.96, (.030, .0100, .0045))])
     col = m.mix(m.ramp(fleck, [(.38, (0, 0, 0)), (.66, (.75, .75, .75))]), col, (.030, .0105, .0050)); col = m.mix(m.ramp(grob, [(.36, (.7, .7, .7)), (.52, (0, 0, 0))]), col, (.0160, .0062, .0034))
-    kau = m.math("MULTIPLY", m.math("SUBTRACT", -.40, z.outputs[0], clamp=True), 4.5, clamp=True); col = m.mix(kau, col, (.0055, .0024, .0015))
+    kau = m.math("MULTIPLY", m.math("SUBTRACT", -.40, z.outputs[0], clamp=True), 4.5, clamp=True); col = m.mix(kau, col, (.0110, .0046, .0026))
     m.l(col, m.b.inputs["Base Color"])
-    m.l(m.math("ADD", .10, m.math("MULTIPLY", korn, .30)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .50
+    m.l(m.math("ADD", .11, m.math("MULTIPLY", korn, .28)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .50
     vo = m.n("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 11; m.l(tc, vo.inputs["Vector"]); gr = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 5), 1)      # Grübchen, aus denen die Borsten kommen
     h = m.math("ADD", m.math("ADD", m.math("MULTIPLY", grob, 1.2), m.math("MULTIPLY", zart, .55)), m.math("ADD", m.math("MULTIPLY", korn, .40), m.math("MULTIPLY", gr, .30)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .8; bu.inputs["Distance"].default_value = .012; m.l(h, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .8; bu.inputs["Distance"].default_value = .032; m.l(h, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
 
 
@@ -229,7 +229,7 @@ REGLER = []                                       # (Nodes, Trübung, Durchlass)
 ADER = .94                                         # Deckung der Adern; im Schlag weniger, sonst stehen sie als Borsten am Gelenk
 HAUTRAU = .07
 KOPF = 1.10                                         # Größe des Königinnenkopfs
-KIEFERNEIGUNG = 13                                      # Neigung der Scan-Kiefer nach unten (Grad)
+KIEFERNEIGUNG = 24                                      # Neigung der Scan-Kiefer nach unten (Grad)
 NICK, KIEFERHANG = (24, 26), 28                     # Königin: Neigung des Gesichts nach unten am Boden und zusätzlich im Flug, Kiefer dazu (Grad)
 KNIE = .16                                          # wie weit die Knie der Königin nach außen stehen (von oben gesehen verschwindet die Schiene sonst)
 RAUH = 0.0                                          # Zuschlag auf die Rauheit des Panzers
@@ -465,8 +465,8 @@ def ameise_teile(t):
     if echt:                                             # Kiefer aus dem Scan: geschlossen liegt der eine über dem anderen
         ne = math.radians(KIEFERNEIGUNG); km, ko = kf * np.cos(ne) - ka * np.sin(ne), ka * np.cos(ne) + kf * np.sin(ne)      # nach unten eingelenkt und am Ansatz schmaler als der Kopf, sonst wirkt es wie ein Schnabel
         for sd in (1, -1):
-            w = sd * np.asarray(auf_) * (1 if sd > 0 else .55); an = H + kf * (.0402 * G) + ks * (sd * .0186 * G) - ka * ((.0040 if sd > 0 else .0072) * G)
-            r.append(("KieferA", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * .0350 * G, .0385 * G, .0385 * G)))
+            w = sd * np.asarray(auf_) * (1 if sd > 0 else .55); an = H + kf * (.0405 * G) + ks * (sd * .0186 * G) - ka * ((.0054 if sd > 0 else .0088) * G)
+            r.append(("KieferA", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * .0335 * G, .0320 * G, .0330 * G)))
     J = beine(t["gelenke"], T, fwd, up, G, art, t["luft"])
     if echt:                                             # Beine beginnen an den Hüftspitzen des Scans
         ob = nrm(up - fwd * dot(up, fwd)); sx = np.cross(fwd, ob)
@@ -518,7 +518,7 @@ KAHL = dict(Schenkel=9.0, Schiene=9.0, Schaft=9.0, KopfA=.0003, KopfK=.0003, Lei
 HAARDICKE = dict(Schenkel=.48, Schiene=.50, Schaft=.45, KopfK=.36, BrustA=.26, KopfM=1, BrustM=1, LeibM=1, BrustK=.45, LeibK=.7)          # die Teile aus nah.py sind für die Nähe zu grob behaart
 
 
-SCAN_TEILE = ()          # setzt scan.py
+SCAN_TEILE = globals().get("SCAN_TEILE", ())          # setzt scan.py
 
 
 class Zoo:
