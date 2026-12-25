@@ -194,7 +194,7 @@ def lampe(ort, watt, farbe, groesse):
 if ART != "ganz":
     for k in KAM:
         m, h = B(k["m"]), k["halb"]
-        lampe(m + Vector((0, -h[2] * .5, h[1] * .55)), (100 if WAS == "nest" else 0) * LICHTER, (1, .74, .48), .2)
+        lampe(m + Vector((0, -h[2] * .5, h[1] * .55)), (42 if WAS == "nest" else 0) * LICHTER, (1, .74, .48), .2)
 
 def flaeche(ort, ziel, watt, farbe, gr, streu=math.pi):
     ld = bpy.data.lights.new("schein", "AREA")
