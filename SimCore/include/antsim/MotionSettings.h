@@ -123,7 +123,7 @@ namespace AntSim
         float trafficWait = 0.6f;       // Chance, vor einem vollen Gangstück zu warten statt sich hineinzudrängen
         float trafficPush = 0.57f;      // Gegenverkehr: Chance je Zusammenstoß mit einer Entgegenkommenden, nach vorn in eine andere Zelle/einen anderen Ast auszuweichen (Dussutour 2004: γ = 0,571)
         float trafficPushWidth = 2.0f;  // ... volle Chance bis zu dieser Gangbreite (mm), breiter ∝ 1/Breite² (Annahme; auf 10 mm kaum Stöße)
-        float trafficPushTime = 2.25f;  // ... so lange (s) versperrt eine Entgegenkommende das Gangstück (Annahme; a = 0,1 mm·min in Dussutour 2004 ergibt bei 2 mm Breite rund 3 s, 2,25 s ist am Gabelungs-Test nachgestellt: über 8 bis 12 Startwerte breit rund 82, schmal rund 67 %)
+        float trafficPushTime = 3.0f;   // ... so lange (s) versperrt eine Entgegenkommende das Gangstück (Annahme; a = 0,1 mm·min in Dussutour 2004 ergibt bei 2 mm Breite rund 3 s; Gabelungs-Test über 3 h, 6 Startwerte: breit rund 83, schmal rund 67 %)
 
         // ---- Körper (nur Darstellung)
         float meander = 0.03f;          // Schlängeln beim Laufen: seitlicher Ausschlag in cm
