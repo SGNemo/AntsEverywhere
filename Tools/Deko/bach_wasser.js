@@ -3,10 +3,10 @@
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 const AE = path.join(__dirname, '../../Unreal/AntsEverywhere/'), py = fs.readFileSync(AE + 'Content/Python/ae_deko.py', 'utf8');
 const glsl = n => py.match(new RegExp(n + ' = r"""([\\s\\S]*?)"""'))[1].replace(/float([234])/g, 'vec$1').replace(/\blerp\(/g, 'mix(').replace(/saturate\(/g, 'sat(').replace(/frac\(/g, 'fract(')
-  .replace(/Texture2DSampleLevel\(Foto, FotoSampler/g, 'textureLod(Foto').replace(/vec2 g = 0\.0;/g, 'vec2 g = vec2(0.);').replace(/0\.5 \* ph/g, '.5 * float(ph)').replace(/3\.7 \* ph/g, '3.7 * float(ph)').replace(/\b(\d+\.\d+) \* k\b/g, '$1 * float(k)').replace(/\+ k\)/g, '+ float(k))').replace(/vec2\(jj % 3 - 1, jj \/ 3 - 1\)/g, 'vec2(float(jj % 3 - 1), float(jj / 3 - 1))').replace(/atan2\(/g, 'atan(').replace(/float\(\(vec/g, 'float((vec');
+  .replace(/Texture2DSampleLevel\(Foto, FotoSampler/g, 'textureLod(Foto').replace(/vec2 g = 0\.0;/g, 'vec2 g = vec2(0.);').replace(/0\.5 \* ph/g, '.5 * float(ph)').replace(/3\.7 \* ph/g, '3.7 * float(ph)').replace(/\b(\d+\.\d+) \* k\b/g, '$1 * float(k)').replace(/\+ k\)/g, '+ float(k))').replace(/vec2\(jj % 3 - 1, jj \/ 3 - 1\)/g, 'vec2(float(jj % 3 - 1), float(jj / 3 - 1))')  .replace(/fmod\(/g, 'mod(').replace(/atan2\(/g, 'atan(').replace(/float\(\(vec/g, 'float((vec');
 const s = JSON.parse(fs.readFileSync(path.join(__dirname, 'out/spiel/szene.json'), 'utf8'));
 // Hilfsfunktionen stehen in HLSL in einer struct, in GLSL davor
-const [, fallR0, fallH0] = glsl('FALL_HLSL').match(/struct \w+\s*\{([\s\S]*?)\n\} w;([\s\S]*)/), fallR = fallR0, fallH = fallH0.replace(/w\.R\(/g, 'R(');
+const [, fallR0, fallH0] = glsl('FALL_HLSL').match(/struct \w+\s*\{([\s\S]*?)\n\} w;([\s\S]*)/), fallR = fallR0, fallH = fallH0.replace(/w\.R\(/g, 'R(').replace(/w\.H\(/g, 'H(');
 const FS = `#version 300 es
 precision highp float; precision highp int; out vec4 o; in vec3 P; in vec3 N; in vec2 A; in vec2 B; uniform sampler2D Foto; uniform vec3 Kamera, Fall; uniform float Zeit; uniform int Was;
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} const vec3 Schluck = vec3(1.15, .98, 1.50);

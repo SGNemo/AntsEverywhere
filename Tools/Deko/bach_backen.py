@@ -75,7 +75,7 @@ if "nur-kern" not in sys.argv:
 
 K.add_solid("Bachfels", fels, 15)
 (name, cols), (_, a0, dim, data) = K.solids[-1], K.felder[-1]
-film = sorted({(int(math.floor(x * 10 + .5)), int(math.floor(y * 10 + .5))) for x, y, z in q["wv"] if z > .15})
+film = sorted({(int(math.floor(x * 10 + .5)), int(math.floor(y * 10 + .5))) for x, y, z in q["wv"][q["wd"][:, 4] >= 0] if z > .15})
 l = q["lauf"]
 s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(l[:, :2], axis=0), axis=1))]
 l = np.stack([np.interp(np.linspace(0, s[-1], 96), s, l[:, k]) for k in range(4)], 1)
