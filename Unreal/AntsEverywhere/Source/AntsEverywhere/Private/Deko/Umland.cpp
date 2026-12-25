@@ -111,6 +111,19 @@ namespace Deko
 		};
 	}
 
+	namespace
+	{
+		/// Wie weit der Erdabbruch an dieser Stelle vorsteht (cm): bröckelnde Bänke, breite flache Absätze, darin Schollen, keine
+		/// runden Dellen. An Kante und Scheibe bündig, unten vorgerutscht. t = 0 oben, 1 unten
+		float Wulst(int seite, float u, float d, float y, float t)
+		{
+			const float frei = Weich(0.3f, 9.0f, d) * Weich(0.0f, 0.04f, t);
+			const float dq = d + 17.0f * (float)seite + 5.0f * u, bank = AntSim::noise::cnoise(float2(dq * 0.16f, y * 0.42f + 5.0f * u));
+			const float scholle = std::fabs(AntSim::noise::cnoise(float2(dq * 0.55f, y * 0.95f + 40.0f * u)));
+			return frei * (0.34f * bank - 0.30f * scholle + 0.09f * AntSim::noise::cnoise(float2(dq * 1.5f, y * 1.9f + 23.0f)) - 0.12f + 3.2f * t * t * t);
+		}
+	}
+
 	int UmlandSeiteVon(const AntSim::GridInfo& g, float x, float z)
 	{
 		const float cx = g.Round() ? g.origin.x + (g.Axis(0.0f).x + 0.5f) * g.cell : g.origin.x + 0.5f * (float)g.WallHi(0) * g.cell;
@@ -194,12 +207,7 @@ namespace Deko
 					for (int i = 0; i <= stufen; i++)
 					{
 						const float t = (float)i / (float)stufen, y = m::lerp(oben, boden, t);
-						const float frei = Weich(0.3f, 9.0f, d) * Weich(0.0f, 0.04f, t);  // an Kante und Scheibe bündig
-						// Bröckelnde Bänke: breite flache Absätze, darin Schollen, keine runden Dellen
-						const float dq = d + 17.0f * (float)s + 5.0f * u, bank = AntSim::noise::cnoise(float2(dq * 0.16f, y * 0.42f + 5.0f * u));
-						const float scholle = std::fabs(AntSim::noise::cnoise(float2(dq * 0.55f, y * 0.95f + 40.0f * u)));
-						const float wulst = 0.34f * bank - 0.30f * scholle + 0.09f * AntSim::noise::cnoise(float2(dq * 1.5f, y * 1.9f + 23.0f));
-						const float2 q = p + aus * (frei * (wulst - 0.12f + 3.2f * t * t * t));
+						const float2 q = p + aus * Wulst(s, u, d, y, t);
 						Dazu(float3(q.x, y, q.y), float3(aus.x, 0.0f, aus.y));
 					}
 				}
@@ -343,7 +351,7 @@ namespace Deko
 			}
 			// Gleicher Boden wie im Becken: Krümel, Moospolster, kleines Laub und Keimlinge gehen über die Scheiben hinweg weiter und
 			// werden erst nach und nach gröber. Sonst zeichnet sich von oben das Rechteck des Beckens ab
-			for (int k = 0, n = Anzahl(1500, 0.3f, 12.0f); k < n; k++)
+			for (int k = 0, n = Anzahl(2300, 0.3f, 12.0f); k < n; k++)
 			{
 				const float b = z.Next();
 				if (!Ort(0.3f, 12.0f, 0.4f)) continue;
@@ -398,6 +406,25 @@ namespace Deko
 				if (e1 < 0.30f) Setzen(MoosA + (int)(b * 3.999f), u, d, m::min((0.18f + 0.22f * g1) * fern, eng), 0.12f, 0.03f);
 				else if (e1 < 0.36f) Setzen(KrautA + (int)(b * 4.999f), u, d, m::min((0.22f + 0.2f * g1) * fern, eng), 0.2f, 0.03f);
 				else Setzen(GrasA + (int)(b * 7.999f), u, d, m::min((0.26f + 0.38f * g1 * g1) * fern, eng), 0.3f, 0.03f);
+			}
+			// Im Erdabbruch stecken Steinchen, oben hängen feine Wurzeln heraus. Gleich neben dem Becken noch keine: Dort liegt Glas davor
+			for (int k = 0; k < (ecke ? 0 : 240); k++)
+			{
+				const float a = z.Next(), b = z.Next(), c1 = z.Next(), g1 = z.Next(), w1 = z.Next(), ton = z.Next();
+				const bool wurzel = k % 5 == 0;
+				u = (k & 1) ? 1.0f : 0.0f;
+				d = 0.8f + (Weit - 8.0f) * a * (0.45f + 0.55f * a);
+				const float oben = f.Hoehe(s, u, d), t = wurzel ? 0.02f + 0.06f * c1 : 0.03f + 0.93f * c1;
+				const float2 p = f.Punkt(s, u, d), innen = f.Punkt(s, u > 0.5f ? 0.99f : 0.01f, d) - p;
+				const float2 aus = innen * (-1.0f / m::max(m::length(innen), 1e-4f));
+				const float y = m::lerp(oben, boden, t), gross = wurzel ? 0.35f + 0.55f * g1 : 0.10f + 0.55f * g1 * g1 * g1 * (1.0f + d / 30.0f);
+				const float vor = Wulst(s, u, d, y, t) - (wurzel ? 0.0f : 0.10f * gross);
+				Inst i;
+				i.mesh = wurzel ? ZweigC : SplittA + (int)(b * 4.999f);
+				i.pos = float3(p.x + aus.x * vor, y, p.y + aus.y * vor);
+				i.up = m::normalize(float3(aus.x, 0.5f * (b - 0.5f), aus.y));
+				i.yaw = w1 * 2.0f * Pi; i.scale = gross; i.tint = ton; i.height = 1000.0f; i.column = -1;
+				o.inst.push_back(i);
 			}
 			for (int k = 0, n = Anzahl(26000, 0.4f, Weit - 6.0f); k < n; k++) // Laub, Steinchen und Reisig
 			{
