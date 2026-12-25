@@ -256,6 +256,8 @@ struct FAntSimState
 			R.N[i] = SimSpace::ToUE(B.Normals[i]);
 			// Sand: UV0 = (Feuchte, lose Krümel) wie im Bildtest; Röntgen: UV wie geliefert
 			R.UV[i] = Mode.bXRay ? FVector2D(B.Uvs[i].x, B.Uvs[i].y) : FVector2D(B.Wetness[i].x, B.Wetness[i].y);
+			// Räume heben sich so auch von fern vom hellen Bruch ab (PC-Runde 21: alles gleich hell, keine Kammer zu erkennen)
+			if (Mode.Window && !Mode.bXRay) R.UV[i].X = FMath::Max(R.UV[i].X, 0.72 * (double)AntSim::RoomWall(g, Cells, SoilSys.InitialHeight, B.Vertices[i], B.Normals[i]));
 			if (bStream && !Mode.bXRay) R.UV[i].X = FMath::Max(R.UV[i].X, (double)Deko::BankWet(World.Habitat, B.Vertices[i])); // nasses Ufer
 		}
 		R.Tri.SetNumUninitialized(ic);
@@ -1150,14 +1152,12 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		S.WantAmount = NestOpen * NestOpen * (3.f - 2.f * NestOpen);
 	}
 
-	// Lämpchen: je fertiger Kammer eines unter der Decke, bei offener Erde in der vorderen Hälfte. In der Mitte beschien es
-	// am PC vor allem den Rand der Öffnung, Rückwand und Tiere blieben dunkel.
+	// Lämpchen: je fertiger Kammer eines, bei offener Erde etwas vor der Mitte. Es hält Abstand zu Decke und Rand: Millimeter
+	// daneben ist Erde hundertmal heller als das Zimmerlicht und brannte am PC weiß aus (Runde 21).
 	const int3 Front = Side == 0 ? int3(0, 0, -1) : Side == 1 ? int3(-1, 0, 0) : Side == 2 ? int3(0, 0, 1) : int3(1, 0, 0);
 	FVector Middle = FVector::ZeroVector; // Mitte der beleuchteten Kammern
 	FBox RoomBox(ForceInit);
-	// Von fern sind die Kammern nur ein paar Bildpunkte groß und dürfen heller sein, nah wirkte das am PC milchig
-	const float CamAway = Pawn ? (float)FVector::Dist(Pawn->GetActorLocation(), NestMiddle) : 0.f;
-	const float LampCd = FMath::Lerp(0.0016f, 0.006f, FMath::SmoothStep(10.f, 34.f, CamAway));
+	constexpr float LampCd = 0.0014f; // 0,0036 von fern überstrahlte in Runde 21 Wände und Ränder
 	int32 Lit = 0;
 	const auto& Rooms = S.World.Ants.Chambers;
 	const AntSim::GridInfo& g = SoilSys.Grid;
@@ -1170,19 +1170,21 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		// höchste freie Zelle darüber, damit die Lampe nie in der Erde steckt
 		int3 At((int)Room.x, (int)Room.y, (int)Room.z);
 		if (!g.InBounds(At) || SoilSys.Cells[g.Index(At)] != AntSim::CellType::Air) continue;
-		const int Ahead = NestOpen > 0.f ? (int)(0.5f * (Side == 0 || Side == 2 ? Shape.z : Shape.x)) : 0;
+		const int Ahead = NestOpen > 0.f ? (int)(0.3f * (Side == 0 || Side == 2 ? Shape.z : Shape.x)) : 0;
 		for (int h = 0; h < Ahead; h++)
 		{
 			const int3 Next = At + Front;
 			if (!g.InBounds(Next) || SoilSys.Cells[g.Index(Next)] != AntSim::CellType::Air) break;
 			At = Next;
 		}
-		for (int h = 0; h < (int)Shape.y - 1; h++)
+		int Rise = 0;
+		for (; Rise < (int)Shape.y - 1; Rise++)
 		{
 			const int3 Up = At + int3(0, 1, 0);
 			if (!g.InBounds(Up) || SoilSys.Cells[g.Index(Up)] != AntSim::CellType::Air) break;
 			At = Up;
 		}
+		At.y -= (Rise + 1) / 3;
 		if (!NestLamps.IsValidIndex(Lit))
 		{
 			UPointLightComponent* L = NewObject<UPointLightComponent>(this);
@@ -1201,7 +1203,6 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		Middle += Want;
 		const FVector Reach = SimSpace::ToUE(AntSim::float3(Shape.x, Shape.y, Shape.z) * g.cell).GetAbs();
 		RoomBox += FBox(Want - Reach, Want + Reach);
-		// Runde 20 am PC: 0,002 cd wirkte nah am natürlichsten, 0,006 half nur in der Gesamtansicht
 		L->SetIntensity(LampCd * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
@@ -1209,7 +1210,6 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 
 	if (Lit > 0)
 	{
-		NestMiddle = GetActorTransform().TransformPosition(RoomBox.GetCenter());
 		if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed) { bNestFramed = true; Pawn->FrameNest(RoomBox.TransformBy(GetActorTransform())); }
 	}
 
@@ -1233,8 +1233,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Goal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, 4.0);
 		const FVector Now = NestFill->GetRelativeLocation();
 		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, Goal, DeltaSeconds, 1.5f) : Goal);
-		// 0,08 cd ergeben dort rund 3,5 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
-		NestFill->SetIntensity(0.08f * NestOpen);
+		// 0,05 cd ergeben dort rund 2 lx, etwa so viel wie das Zimmerlicht (geschätzt); 0,08 machte in Runde 21 alles flach
+		NestFill->SetIntensity(0.05f * NestOpen);
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }

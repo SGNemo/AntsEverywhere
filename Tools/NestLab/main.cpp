@@ -68,7 +68,7 @@ static void Erde(SimWorld& w, const NativeArray<byte>& cells, const CutInfo& cut
 		int ic = 0;
 		for (int s = 0; s < SurfaceNetsJob::Submeshes; s++) ic = std::max(ic, C[1 + s] + C[7 + s]);
 		const int base = (int)P.size();
-		for (int i = 0; i < C[0]; i++) { P.push_back(V[i]); N.push_back(Nn[i]); S.push_back(WET[i]); }
+		for (int i = 0; i < C[0]; i++) { if (cut.open) WET[i].x = std::max(WET[i].x, 0.72f * RoomWall(g, cells, w.Soil.InitialHeight, V[i], Nn[i])); P.push_back(V[i]); N.push_back(Nn[i]); S.push_back(WET[i]); }
 		for (int i = 0; i < ic; i++) T.push_back(base + I[i]);
 	}
 	Dump(name + "_p.bin", P); Dump(name + "_n.bin", N); Dump(name + "_w.bin", S); Dump(name + "_i.bin", T);

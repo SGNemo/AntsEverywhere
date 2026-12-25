@@ -327,7 +327,6 @@ private:
 	bool bBruch = false; // Krümel und Wurzeln auf der offenen Erde stehen
 	int32 BruchStep = -1; // so weit sind sie aufgestellt, -1 = fertig
 	bool bNestFramed = false;               // die Kamera ist für diese Öffnung schon ans Nest gefahren
-	FVector NestMiddle = FVector::ZeroVector; // Mitte der Kammern (Welt)
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;

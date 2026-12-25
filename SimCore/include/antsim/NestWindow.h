@@ -36,4 +36,8 @@ namespace AntSim
         /// Setzt dirty[Chunk] = 1 für jeden Bereich, dessen Bild sich gegenüber o ändert (mit Rand für die Glättung).
         void MarkChanged(const NestWindow& o, const GridInfo& grid, NativeArray<byte> dirty) const;
     };
+
+    /// 0..1: Liegt dieser Punkt der Erdoberfläche (Normale n zeigt in die Luft) an einem Gang oder einer Kammer? 0 = frisch
+    /// gebrochene Erde der Öffnung oder die Oberfläche draußen. Nestwände sind feucht und dunkler als der Bruch.
+    ANTSIM_API float RoomWall(const GridInfo& grid, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight, float3 p, float3 n);
 }

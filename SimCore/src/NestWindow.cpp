@@ -174,6 +174,20 @@ namespace AntSim
         }
     }
 
+    float RoomWall(const GridInfo& g, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight, float3 p, float3 n)
+    {
+        // Mehrere Proben vor der Fläche: an der Bruchkante läuft es über rund zwei Zellen aus
+        const float3 side = math::normalizesafe(math::cross(n, math::abs(n.y) < 0.8f ? float3(0, 1, 0) : float3(1, 0, 0)), float3(1, 0, 0)), other = math::cross(n, side);
+        float sum = 0.0f;
+        for (int k = 0; k < 5; k++)
+        {
+            const float3 off = k == 0 ? n * 0.8f : n * 1.3f + (k < 3 ? side : other) * (k & 1 ? 1.2f : -1.2f);
+            const int3 q = g.WorldToCell(p + off * g.cell);
+            if (g.InBounds(q) && cells[g.Index(q)] == CellType::Air && q.y < initialHeight[q.x + g.size.x * q.z] - 1) sum += 0.2f;
+        }
+        return sum;
+    }
+
     void NestWindow::MarkChanged(const NestWindow& o, const GridInfo& g, NativeArray<byte> dirty) const
     {
         const bool all = o.Side != Side || o.U != U || o.Y != Y || o.Open.size() != Open.size();
