@@ -567,7 +567,9 @@ namespace AntSim
             if (r.pushed > 0) r.pushed--;
             if (--r.commit > 0) return;
             // Heim nach Wegintegration, auf einer Spur bleibt sie dabei
-            float3 home3 = grid.Toward(c, float3(doors.Home(grid, c, a.threshold))) - float3(c); home3.y = 0.0f;
+            float3 door = grid.Toward(c, float3(doors.Home(grid, c, a.threshold)));
+            if (habitat != nullptr) door = habitat->AroundStream(c, door);
+            float3 home3 = door - float3(c); home3.y = 0.0f;
             if (math::length(home3) < 8.0f || SmellAt(float3(c)) < 0.5f || !FollowTrail(a, r, c, false, math::normalizesafe(home3))) { r.dir = float3::zero(); r.pull = 0.0f; r.commit = 3; }
             return;
         }
@@ -629,6 +631,7 @@ namespace AntSim
                 else { m.knowsWater = 0; m.guide = ForageGuide::Search; m.commit = 0; }
             }
             to = grid.Toward(c, to);
+            if (habitat != nullptr) to = habitat->AroundStream(c, to);
             float3 goal = math::normalizesafe(float3(to.x - c.x, 0.0f, to.z - c.z));
             // Gedächtnis plus Spur: Liegt auf dem Weg eine Spur, bleibt sie darauf und wählt auch an Gabelungen nach dem Duft
             if (--m.commit <= 0)
@@ -1094,6 +1097,7 @@ namespace AntSim
         v.s = w.Ants.Settings->foraging;
         v.on = (byte)(v.s.foragingOn && w.Ants.FoodOn && Minds.IsCreated() && w.Ants.Food.Length() == Minds.Length() ? 1 : 0);
         if (v.on == 0) return v;
+        if (w.Habitat.HasStream()) v.habitat = &w.Habitat;
         v.grid = w.Soil.Grid; v.doors = w.Ants.Doors(); v.dt = tickSeconds;
         v.light = w.Habitat.On ? w.Habitat.LampOn() : w.Clock.DayPhase() < 0.5f ? 1.0f : 0.0f;
         v.unrest = w.Unrest();

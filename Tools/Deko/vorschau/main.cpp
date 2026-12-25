@@ -70,7 +70,7 @@ int main(int argc, char** argv)
 	if (mitBach) { Dump(dir + "/bach_p.bin", bach.pos); Dump(dir + "/bach_n.bin", bach.normal); Dump(dir + "/bach_t.bin", bach.tief); Dump(dir + "/bach_f.bin", bach.fluss); Dump(dir + "/bach_i.bin", bach.tri); }
 
 	Deko::UmlandFeld um[Deko::UmlandFelder];                       // Landschaft ringsum
-	Deko::BuildUmland(w, g.origin.y - 0.45f, um);
+	Deko::BuildUmland(w, g.origin.y - 26.45f, um);
 	FILE* fu = std::fopen((dir + "/umland.json").c_str(), "w");
 	std::fprintf(fu, "[");
 	for (int s = 0; s < Deko::UmlandFelder; s++)

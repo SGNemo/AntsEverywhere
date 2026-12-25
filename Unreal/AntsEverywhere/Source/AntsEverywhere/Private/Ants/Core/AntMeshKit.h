@@ -89,6 +89,9 @@ namespace AntVis
         BeetleHead,     // Kopf mit Augen, Fühlern und Tastern: Ursprung = Hals
         BeetleElytronL, // Deckflügel in Körper-Koordinaten (Punkte rechnet das Material aus der Lage)
         BeetleElytronR,
+        HeadScan,       // Kopf der Arbeiterin nach dem Mikro-CT-Scan (Schalter ant.scan, PoseSettings::scanForm)
+        MandibleScanL,  // ihre Kiefer aus demselben Scan: Ursprung = Gelenk, Maße des Scans / 0,037
+        MandibleScanR,
         Count
     };
 

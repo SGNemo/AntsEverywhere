@@ -221,7 +221,7 @@ float dotter = smoothstep(0.05, 0.85, face) * smoothstep(0.54, 0.26, length(LP *
 float3 egg = lerp(float3(0.20, 0.185, 0.135), float3(0.46, 0.43, 0.33), saturate(dotter * 1.15));
 // Larve: cremig und wässrig statt Kreide; wo sie dünn ist (Rand), sieht man in sie hinein: grauer und dunkler
 float3 larva = lerp(float3(0.185, 0.160, 0.110), float3(0.320, 0.285, 0.205), smoothstep(0.08, 0.75, face));
-larva = lerp(larva, float3(0.120, 0.080, 0.042), VR * (0.25 + 0.45 * D0) * smoothstep(0.25, 0.95, face)); // Darm schimmert durch, gefüttert dunkler
+larva = lerp(larva, float3(0.120, 0.080, 0.042), VR * (0.50 + 0.35 * D0) * smoothstep(0.30, 0.90, face)); // Darm schimmert durch, gefüttert dunkler
 larva = lerp(larva, float3(0.300, 0.225, 0.130), VA);                                     // Kopfkapsel
 float3 cocoon = lerp(float3(0.37, 0.275, 0.155), float3(0.46, 0.375, 0.245), D2);
 // die Puppe schimmert dunkler durch die dünne Hülle, kurz vor dem Schlüpfen (D1) ist sie ausgefärbt
@@ -273,7 +273,7 @@ float dichte = D3 < 1.5 ? 6.0 : (D3 < 2.5 ? 13.0 : (D3 < 3.5 ? 11.0 : (kaefer ? 
 float3 r = q * dichte + D2 * 17.0;
 RAUSCHEN
 float grainy = (gross * 2.0 - 1.0) * (D3 > 5.5 && !kaefer ? 0.0 : 1.0);
-float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0007 : (D3 < 3.5 ? 0.0012 : (D3 < 5.5 ? 0.0014 : (kaefer ? 0.00022 : 0.0))))) * (1.0 - VG);
+float3 hang = steig * (D3 < 1.5 ? 0.0 : (D3 < 2.5 ? 0.0012 : (D3 < 3.5 ? 0.0012 : (D3 < 5.5 ? 0.0014 : (kaefer ? 0.00022 : 0.0))))) * (1.0 - VG);
 RELIEF
 if (D3 < 1.5) col *= 1.0 + 0.22 * grainy * dotter;
 else if (D3 < 2.5)
@@ -309,7 +309,7 @@ if (kaefer)
     col *= 1.0 + 0.16 * grainy * (1.0 - punkt);
     Rough = lerp(D0 > 0.5 ? 0.20 : 0.30, 0.55, saturate(VB * D0 + VA));
 }
-Rough = saturate(Rough + 0.12 * grainy);
+Rough = saturate(Rough + (D3 > 1.5 && D3 < 2.5 ? 0.06 + 0.26 * grainy : 0.12 * grainy)); // Larve: matte und feuchte Stellen statt gleichmäßig Wachs
 // Glanz auf Flächen, die sich innerhalb eines Bildpunkts krümmen, verteilt sich: sonst flimmern ferne Tiere (Tokuyoshi/Kaplanyan)
 float3 kr1 = ddx(NW), kr2 = ddy(NW);
 Rough = pow(pow(Rough, 4.0) + min(0.5 * (dot(kr1, kr1) + dot(kr2, kr2)), 0.18), 0.25);

@@ -69,9 +69,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bShowPheromones = false;
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bXRay = false;
 	/// Im Röntgen-Modus wird das Raumlicht auf diesen Anteil gedimmt und das Zimmer ausgeblendet, damit die Gänge sichtbar bleiben.
-	UPROPERTY(EditAnywhere, Category = "Ansicht") float XRayLightScale = 0.06f;
+	UPROPERTY(EditAnywhere, Category = "Ansicht") float XRayLightScale = 0.15f;
 	/// Helligkeit der Röntgen-Gänge (Material-Parameter Strength).
-	UPROPERTY(EditAnywhere, Category = "Ansicht") float XRayStrength = 0.35f;
+	UPROPERTY(EditAnywhere, Category = "Ansicht") float XRayStrength = 0.5f;
 	/// Nestlicht: öffnet die Erde von der Kameraseite aus genau bis in die Kammern und beleuchtet sie warm, das Zimmer wird
 	/// abends dunkel. Nur das Bild ändert sich, Nest und Simulation nicht (SimCore NestWindow).
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bNestLight = false;
@@ -107,6 +107,10 @@ public:
 	/// Umgebung "Natur": Waldboden statt Holztisch, keine grünen Glaskanten, Scheiben fast ohne Spiegelung (UAntHabitatComponent)
 	void SetNature(bool bOn);
 	bool bNature = false;
+	bool bTableUp = false;
+	float GroundDrop = 0.f; // so tief liegt der Boden gerade unter seinem Platz im Zimmer (cm)
+	/// Blendet ein, was zu Umgebung und Röntgen gehört (Glasboden, Kanten, Erdsockel, Erdblock, Tischhöhe).
+	void ApplySurroundings();
 	float RoomLight = 0.2f;
 	/// Stärke der Spiegelung in den Scheiben (ant.spiegelung, 0 = aus)
 	float Mirror = 1.f;
@@ -218,6 +222,11 @@ public:
 	float SoilTopWorldZ() const;
 	/// Höhe der Tischplatte (Welt).
 	float TableTopWorldZ() const;
+	/// Grund des Erdabbruchs in der Umgebung "Natur": So weit unter der Tischplatte liegt dort der Waldboden.
+	static constexpr float NatureDepth = 26.f; // cm
+	float NatureGroundWorldZ() const { return TableTopWorldZ() - NatureDepth; }
+	/// Solange das Reagenzglas auf dem Tisch liegt (Intro), bleibt der Boden auch in der Natur oben.
+	void KeepTableUp(bool bUp);
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool ShouldTickIfViewportsOnly() const override { return false; }
@@ -310,11 +319,17 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> NestLamps;
 	/// Weicher Schein von außen in die Öffnung, ohne Schatten: sonst liegt sie unter der Grasnarbe schwarz da.
 	UPROPERTY() TObjectPtr<UPointLightComponent> NestFill;
+	bool bBruch = false; // Krümel und Wurzeln auf der offenen Erde stehen
+	int32 BruchStep = -1; // so weit sind sie aufgestellt, -1 = fertig
+	bool bNestFramed = false;               // die Kamera ist für diese Öffnung schon ans Nest gefahren
+	FVector NestMiddle = FVector::ZeroVector; // Mitte der Kammern (Welt)
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Boxes;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Table;
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Plinths;  // Natur: Erde unter dem Becken
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> SoilGhosts;   // Röntgen: Umriss der Erde
 	UPROPERTY() TArray<TObjectPtr<UPrimitiveComponent>> GlassPanes;
 	/// Rundes Glas (AntRoundGlass.cpp): Wände, dazu Rand, Boden und Matte
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> RoundWalls;

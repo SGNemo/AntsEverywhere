@@ -58,6 +58,7 @@ namespace AntVis
         float larvaSeconds = 60.0f;   // Dauer des Larvenstadiums (Wachstum)
         float eggSeconds = 60.0f, pupaSeconds = 60.0f;
         bool queenParts = true;       // Königin mit eigenen Formen (größere Brust, großer Hinterleib)
+        bool scanForm = false;        // Arbeiterin mit Kopf und Kiefern aus dem Mikro-CT-Scan (false = von Hand geformt wie vorher)
     };
 
     struct PoseFrame
@@ -77,6 +78,9 @@ namespace AntVis
         /// Kotflecken auf den sichtbaren Boden gelegt (Höhe und Neigung), gemerkt je Fleck. Bleibt über Clear() erhalten
         struct SpotFit { int key = -1, age = 0; bool ok = false; float3 pos, up; };
         std::vector<SpotFit> spotFit;
+        /// Blattläuse: so weit ist jede vor Ameisen ausgewichen (Winkel um den Stängel, Höhe). Gemerkt, sonst springt sie jedes Bild neu
+        struct AphidSlip { float ang = 0.0f, y = 0.0f; uint32_t seat = 0; };
+        std::vector<AphidSlip> aphidSlip;
         const AntSim::SimWorld* world = nullptr; // nur während BuildFrame gesetzt: Fühler weichen Erdwänden aus
         bool broodFresh = true; // erstes Bild: gleich fertig zurechtrücken
         int broodWait = 0; // Bilder seit dem letzten Rücken (weit weg)
@@ -133,7 +137,9 @@ namespace AntVis
 
     /// Kamera mitten im Gedränge: Körperteile und Brut weglassen, in denen sie gerade steckt, sonst sähe man sie von innen.
     /// own = Ameise, auf der die Kamera sitzt (bleibt ganz), sonst -1. Nach ShareBrood aufrufen.
-    void ClearView(PoseFrame& frame, float3 cam, int own);
+    /// Dazu ganze Ameisen, die ihr das Bild versperren; aus eigener Sicht (back = 0) auch die eigenen Beine, die Fühler bleiben.
+    /// look = worauf die Kamera schaut, wenn sie hinter der Ameise sitzt (deren Kopf).
+    void ClearView(PoseFrame& frame, float3 cam, int own, float back = 0.0f, float3 look = float3(0, 0, 0));
 
     /// Eine Ameise in den Frame legen (auch für Testbilder ohne Simulation). joints = 24 Gelenkpunkte oder nullptr
     /// (dann mittlere/ferne Form je nach dist). state wie AntState, gaitMode wie GaitMode.

@@ -2,6 +2,7 @@
 """Körperteile der Arbeiterin für extreme Nahaufnahmen (Steam-Bilder), nach Makrofotos von Lasius niger neu geformt.
 Ersetzt beim Einlesen die Teile in ameise.TEILE; seit dem 24.12. benutzt sie auch der Introfilm (über tier.py). Achsen: x Seite, y Gesicht/oben, z vorne."""
 import os
+import zlib
 
 import numpy as np
 
@@ -124,7 +125,7 @@ def kiefer():
 
     def f(P):
         x, y, z = P[..., 0], P[..., 1], P[..., 2]
-        aussen = .19 - .055 * step(.05, .40, z) - .92 * np.clip(z - .46, 0, 1) ** 1.9
+        aussen = .19 - .055 * step(.05, .40, z) - .92 * np.clip(z - .46, 0, 1) ** 1.9 - .17 * step(.86, 1.06, z)
         k = (z - .42) / .095; phase = np.abs((k % 1) - .5) * 2                    # Zahnspitzen
         zahn = (.105 + .10 * step(.80, .98, z)) * phase ** 1.1 * (.72 + .28 * np.sin(np.floor(k) * 2.4 + 1)) * step(.38, .44, z) * (1 - step(.85, .93, z))          # vorn ein durchgehender Spitzenzahn, sonst löst sich seine Spitze als Klümpchen ab
         innen = -.09 - .47 * step(.16, .46, z) + .24 * step(.50, 1.05, z); glatt = innen; innen = innen + zahn          # Dicke aus der glatten Kante, sonst laufen die Zähne als Wellen über den ganzen Kiefer
@@ -132,11 +133,11 @@ def kiefer():
         mi, ha = (aussen + glatt) / 2, np.maximum((aussen - glatt) / 2, .03)
         wo = np.sqrt(np.clip(1 - ((x - mi) / (ha * 1.12)) ** 2, .03, 1))
         dick = (.165 - .070 * step(.1, .95, z)) * wo
-        rief = .0018 * np.sin((x * .80 + z * .35) * 88 + 2.2 * np.sin(z * 7) + 1.6 * np.sin(x * 23 + z * 17)) * (.5 + .5 * np.sin(x * 31 - z * 13 + 1)) * step(.10, .25, z)
+        rief = .0007 * np.sin((x * .80 + z * .35) * 88 + 2.2 * np.sin(z * 7) + 1.6 * np.sin(x * 23 + z * 17)) * (.5 + .5 * np.sin(x * 31 - z * 13 + 1)) * step(.10, .25, z)
         return smax(d, np.abs(y + .12 * (z - .3) ** 2) - dick + rief * step(-.02, .03, y), .016)
     s.feld((-.68, -.3, -.1), (.35, .3, 1.12), .0065, f, lambda v, n: np.stack([0 * v[:, 0], 0 * v[:, 0], 0 * v[:, 0], 1 - .0 * v[:, 0]], 1))
     s.fertig()
-    s.haare(500, .11, .35, .0022, saat=9, richtung=(-.5, 0, 1), wo=lambda p, n, c: step(-.42, -.2, p[:, 0]) * (.35 + .65 * step(.0, .15, p[:, 0])))
+    s.haare(170, .10, .35, .0022, saat=9, richtung=(-.5, 0, 1), wo=lambda p, n, c: step(-.42, -.2, p[:, 0]) * (.35 + .65 * step(.0, .15, p[:, 0])))
     s.haare(34, .24, .8, .0080, saat=10, richtung=(0, 0, 1), wo=lambda p, n, c: step(-.1, .1, p[:, 0]))
     return s
 
@@ -207,3 +208,6 @@ def rumpf():
 
 A.VERSION = int(os.path.getmtime(os.path.abspath(__file__))) % 10 ** 9      # eigener Zwischenspeicher, unabhängig von den Film-Teilen
 A.TEILE.update(KopfA=kopf, KopfK=kopf_koenigin, Kiefer=kiefer, Schenkel=schenkel, Schiene=schiene, Fuss=fuss, Schaft=schaft, Geissel=geissel, BrustA=rumpf)
+import scan  # noqa: E402  Teile aus dem echten Scan ersetzen die von Hand geformten (AE_SCAN=0 schaltet sie ab)
+if scan.AN:
+    A.VERSION = (A.VERSION + int(os.path.getmtime(scan.__file__)) + sum(int(os.path.getmtime(os.path.join(scan.ORDNER, d))) for d in os.listdir(scan.ORDNER)) + zlib.crc32(os.environ.get("AE_SCAN_OHNE", "").encode())) % 10 ** 9

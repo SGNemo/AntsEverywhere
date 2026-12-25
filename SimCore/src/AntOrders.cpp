@@ -81,6 +81,7 @@ namespace AntSim
             int3 d(dx, dy, dz);
             int3 n = c + d;
             if (!Air(n) || Habitat::Blocked(liquid, grid.Column(n), n.y)) continue;
+            if (Habitat::InFall(fall, grid.Column(n), n.y) && !Habitat::InFall(fall, grid.Column(c), c.y)) continue;
             bool floor;
             if (!Standable(n, floor)) continue;
             float3 dir = math::normalize(float3(d));
@@ -162,6 +163,7 @@ namespace AntSim
                     int ri = w.grid.Index(r), d = dq + cost;
                     if (dist[ri] <= d || (!outside && w.AtSurface(r))) continue;
                     if (outside && Habitat::Blocked(w.liquid, w.grid.Column(r), r.y)) continue;
+                    if (outside && Habitat::InFall(w.fall, w.grid.Column(q), q.y) && !Habitat::InFall(w.fall, w.grid.Column(r), r.y)) continue; // Wege führen aus dem Wasserfall heraus, nie hinein
                     if (dist[ri] == Far) queue.push_back(ri);
                     dist[ri] = (ushort)d;
                     bucket[d & 3].push_back(ri);

@@ -25,6 +25,7 @@ namespace AntSim
     struct AntBio;
     struct Aphid;
     struct Prey;
+    class Habitat;
 
     /// Eine Futterquelle, wie die Sammlerinnen sie sehen (aus Habitat::Items, sonst aus Nutrition::Sources).
     struct ForageSource
@@ -131,6 +132,7 @@ namespace AntSim
     /// Alles, was eine Ameise für ihre Entscheidung braucht. Wird je Tick an AntDecideJob übergeben.
     struct ANTSIM_API ForageView
     {
+        const Habitat* habitat = nullptr; // [ReadOnly] Bach im Weg?
         byte on = 0;
         ForagingSettings s;
         GridInfo grid{};

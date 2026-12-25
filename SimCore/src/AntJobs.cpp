@@ -499,7 +499,9 @@ namespace AntSim
         int3 candCell[26]; float3 candDir[26]; float candW[26]; float candJam[26];
         int candN = 0;
         // Heimweg: Ameisen merken sich, wo der Nesteingang liegt (Wegintegration) und laufen draußen dorthin zurück.
-        float3 toNest = math::normalizesafe(grid.Toward(c, float3(doors.Home(grid, c, a.threshold))) - float3(c));
+        float3 door = grid.Toward(c, float3(doors.Home(grid, c, a.threshold)));
+        if (atSurface && habitat != nullptr) door = habitat->AroundStream(c, door);
+        float3 toNest = math::normalizesafe(door - float3(c));
         // Leiche hinaustragen: draußen zum Abfallhaufen, gibt es noch keinen, weg vom Eingang.
         bool hasMidden = mode == ModeCorpse && midden.IsCreated() && midden[0].w > 0.0f &&
                          math::length((midden[0].xyz() - float3(doors.Near(grid, c))).xz()) >= p.middenMinDist; // zu nah am Eingang darf sie nicht ablegen
@@ -552,6 +554,7 @@ namespace AntSim
             if (cells[ni] != CellType::Air) continue;
             if (home && field[ni] != 0) continue; // in der Kammer bleiben (früh prüfen, spart die Suche rundherum)
             if (Habitat::Blocked(liquid, grid.Column(n), n.y)) continue; // nicht auf die Flüssigkeit in den Schalen
+            if (Habitat::InFall(fall, grid.Column(n), n.y) && !Habitat::InFall(fall, grid.Column(c), c.y)) continue; // wer schon im Wasserfall steckt, darf hinaus
 
             int soilFaces, glassFaces;
             Contacts(n, soilFaces, glassFaces);

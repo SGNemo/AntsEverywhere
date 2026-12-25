@@ -8,6 +8,9 @@
 // gut, Hertzog 2016). Alle Tempi und Zeiten sind Annahmen.
 #include "antsim/Habitat.h"
 #include "antsim/SimWorld.h"
+#include <functional>
+#include <queue>
+#include <utility>
 
 namespace AntSim
 {
@@ -49,6 +52,20 @@ namespace AntSim
         }
         dist = bd;
         return best;
+    }
+
+    /// Wo das Wasser fällt, samt ein paar Zellen ringsum: Dort strömt es zu stark, und der Fels ist glitschig.
+    void Habitat::FillFall(float3 rock)
+    {
+        if (Fall.IsCreated()) Fall.Dispose();
+        Fall = NativeArray<int>(Grid.ColumnCount());
+        const int h = (int)rock.y;
+        for (const auto& f : BachFilm)
+        {
+            const int x = (int)rock.x + f[0], z = (int)rock.z + f[1];
+            if (!Grid.ColumnFree(x, z)) continue;
+            Fall[x + Grid.size.x * z] = math::max(1, h + f[2]) | math::min(Grid.size.y - 1, h + f[3]) << 16;
+        }
     }
 
     void Habitat::BuildStream(SoilSystem* soil)
@@ -119,11 +136,7 @@ namespace AntSim
             Liquid[col] = 0;
             streamRock[col] = 1;
         }
-        for (const auto& f : BachFilm) // unter dem fallenden Wasser kann keine Ameise stehen
-        {
-            const int x = RockX + f[0], z = RockZ + f[1];
-            if (Grid.ColumnFree(x, z)) Liquid[x + sx * z] = soil->InitialHeight[x + sx * z];
-        }
+        FillFall(streamAt);
 
         // Trinkstelle, die sich die Sammlerinnen merken: das Ufer, das der Mitte am nächsten liegt
         HabitatItem& it = Item(HabitatItem::Water);
@@ -142,10 +155,82 @@ namespace AntSim
         it.reach = 5.0f;
     }
 
+    /// Landwege um den Bach: von jeder Spalte zur linken und zur rechten Seite. Direkt an der Wasserkante und bergauf zählt ein
+    /// Schritt mehr, damit die Tiere nicht alle auf der letzten Zelle vor dem Wasser laufen (Zahlen sind Annahmen).
+    void Habitat::StreamWays()
+    {
+        const int sx = Grid.size.x, sz = Grid.size.z, n = Grid.ColumnCount();
+        const NativeArray<int>& ground = soilRef->InitialHeight;
+        auto Fill = [&](std::vector<float>& way, int x0, int z0)
+        {
+            way.assign((size_t)n, 1e9f);
+            typedef std::pair<float, int> Entry;
+            std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> open;
+            way[(size_t)(x0 + sx * z0)] = 0.0f;
+            open.push(Entry(0.0f, x0 + sx * z0));
+            while (!open.empty())
+            {
+                const Entry e = open.top(); open.pop();
+                const int c = e.second, x = c % sx, z = c / sx;
+                if (e.first > way[(size_t)c]) continue;
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        const int nx = x + dx, nz = z + dz;
+                        if ((dx == 0 && dz == 0) || nx < 0 || nz < 0 || nx >= sx || nz >= sz || !Grid.ColumnFree(nx, nz)) continue;
+                        const int k = nx + sx * nz;
+                        if (Liquid[k] != 0 || StreamEdge[k] < 0.0f || (Fall.IsCreated() && Fall[k] != 0)) continue; // auch nicht durch den Wasserfall
+                        const float shore = StreamEdge[k] < 5.0f ? 2.0f * (1.0f - StreamEdge[k] / 5.0f) : 0.0f;
+                        const float cost = (dx != 0 && dz != 0 ? 1.414f : 1.0f) * (1.0f + shore) + 0.5f * (float)math::abs(ground[k] - ground[c]);
+                        if (e.first + cost < way[(size_t)k]) { way[(size_t)k] = e.first + cost; open.push(Entry(way[(size_t)k], k)); }
+                    }
+            }
+        };
+        Fill(wayLeft, SizeX / 2, SizeZ / 2);
+        Fill(wayRight, SizeX - 5, SizeZ / 2);
+    }
+
+    float3 Habitat::AroundStream(int3 from, float3 to) const
+    {
+        const int sx = Grid.size.x;
+        if (!HasStream() || (int)wayLeft.size() != Grid.ColumnCount() || !Grid.ColumnFree(from.x, from.z)) return to;
+        if (StreamEdge[from.x + sx * from.z] > 10.0f) return to; // noch weit weg: geradeaus, bis sie das Wasser bemerkt
+        const float dx = to.x - (float)from.x, dz = to.z - (float)from.z;
+        const int steps = (int)math::ceil(math::max(math::abs(dx), math::abs(dz)));
+        bool wet = false;
+        for (int i = 1; i < steps && !wet; i++)
+        {
+            const float t = (float)i / (float)steps;
+            const int x = (int)math::floor((float)from.x + dx * t + 0.5f), z = (int)math::floor((float)from.z + dz * t + 0.5f);
+            if (Grid.ColumnFree(x, z)) wet = StreamEdge[x + sx * z] < 0.0f;
+        }
+        if (!wet) return to;
+        const int tx = math::clamp((int)to.x, 0, sx - 1), tz = math::clamp((int)to.z, 0, Grid.size.z - 1), goal = tx + sx * tz;
+        const std::vector<float>& way = wayLeft[(size_t)goal] <= wayRight[(size_t)goal] ? wayLeft : wayRight;
+        // drei Schritte bergab im Landweg: glatter als nur der nächste Nachbar
+        int x = from.x, z = from.z;
+        for (int s = 0; s < 3; s++)
+        {
+            int bx = x, bz = z; float best = way[(size_t)(x + sx * z)];
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++)
+                {
+                    const int nx = x + i, nz = z + j;
+                    if (nx < 0 || nz < 0 || nx >= sx || nz >= Grid.size.z) continue;
+                    const float w = way[(size_t)(nx + sx * nz)];
+                    if (w < best) { best = w; bx = nx; bz = nz; }
+                }
+            x = bx; z = bz;
+        }
+        if (x == from.x && z == from.z) return to;
+        return float3((float)x, (float)from.y, (float)z);
+    }
+
     /// Rutschen, treiben, an Land gehen. Jeden Tick.
     void Habitat::SwimAnts(SimWorld& w, float dt)
     {
         if (!HasStream()) return;
+        if ((int)wayLeft.size() != Grid.ColumnCount()) StreamWays(); // nach Aufbau, Laden oder Anstecken
         NativeArray<AntOrder> orders = w.Ants.Orders;
         NativeArray<Ant> ants = w.Ants.Ants;
         if (!orders.IsCreated() || orders.Length() < ants.Length()) return;

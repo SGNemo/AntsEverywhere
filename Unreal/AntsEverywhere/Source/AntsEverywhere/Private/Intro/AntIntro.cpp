@@ -302,6 +302,7 @@ void AAntIntro::TakeCamera(bool bOn)
 	APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	if (!PC || bOn == bHasCamera) return;
 	bHasCamera = bOn;
+	if (AAntTerrarium* T = Terrarium()) T->KeepTableUp(bOn); // das Reagenzglas liegt auf dem Tisch
 	if (bOn) PC->SetViewTarget(this);
 	else if (PC->GetPawn()) PC->SetViewTarget(PC->GetPawn());
 	if (PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
