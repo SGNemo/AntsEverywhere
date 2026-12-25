@@ -15,3 +15,14 @@ Quelle, Lizenz und Pflicht-Namensnennung: `Tools/IntroLab/kino/scan/QUELLE.md`. 
 
 Innen und außen trennt `teil.py` über Strahlen in 30 Richtungen: der Panzer hat an Mund und Gelenken offene Stellen, einfaches Füllen läuft aus.
 Offen: Hinterleib (im Alkohol eingedellt) und Krallen (Scan endet davor) kommen noch aus `ameise.py` und `nah.py`.
+
+## Kopf säubern
+
+`python3 kopfputz.py KOPF_ROH.npz ../../IntroLab/kino/scan/KopfA.npz` macht aus der Ausgabe von `kopfteil.py` den Kopf, den Film und Steam-Bilder benutzen. Die rohe Fassung liegt im Commit 89d1c7d als `Tools/IntroLab/kino/scan/KopfA.npz`.
+
+## Kiefer und Brust
+
+- `python3 kieferteil.py KOPF_ROH.npz ../../IntroLab/kino/scan/KieferA.npz` löst einen beweglichen Kiefer mit allen Zähnen aus dem rohen Kopf.
+- `python3 brustputz.py BRUST_ROH.npz ../../IntroLab/kino/scan/BrustA.npz` schließt und glättet die Brust (rohe Fassung im selben Commit 89d1c7d, braucht `pip install fast-simplification`).
+
+Schnell ansehen: `AE_SCHNELL=1 AE_FENSTER=.27,.67,.02,.80 AE_KIEFER=.24 AE_PROBE=1 python3 steam_motiv.py ZIEL.exr 1300 928 16 gesicht` rechnet in etwa 1,5 min nur das Gesicht. `AE_KIEFER` ist die Öffnung der Kiefer.
