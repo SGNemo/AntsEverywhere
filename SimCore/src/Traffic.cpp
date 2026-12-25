@@ -23,11 +23,11 @@ namespace AntSim
         }
     }
 
-    bool TrafficPush::Oncoming(const TrafficFlow& f, const TrafficGrid& tg, int3 n, float3 dir)
+    bool TrafficPush::Oncoming(const TrafficFlow& f, const TrafficGrid& tg, int3 n, float3 dir, bool forager)
     {
         int k = tg.Index(n) * TrafficFlow::Dirs, back = TrafficFlow::Dir(float2(-dir.x, -dir.z));
         for (int o = -1; o <= 1; o++)
-            if (f.now - f.seen[k + ((back + o) & (TrafficFlow::Dirs - 1))] < f.hold) return true;
+            if (f.now - f.seen[k + ((back + o) & (TrafficFlow::Dirs - 1))] < (forager ? f.hold : f.holdNest)) return true;
         return false;
     }
 
