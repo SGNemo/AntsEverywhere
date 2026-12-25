@@ -122,6 +122,8 @@ def kopfschild(v, f, A):
     kiel = .0006 * np.exp(-(x / .0022) ** 2) * np.clip((z - .020) / .008, 0, 1) * np.clip((.052 - z) / .008, 0, 1)
     naht = -.0008 * np.exp(-(d / .0011) ** 2) * np.clip((.050 - z) / .006, 0, 1) * np.clip((z - .0165) / .006, .3, 1)
     v = v + n * (oben * (woelb + kiel + naht))[:, None]
+    for sd in (-1, 1):                              # Wange greift um den Kieferansatz, sonst liegt der Kiefer im Spiel wie ein Riegel vor dem Kopf
+        g = v - [sd * .0245, -.0060, .0365]; v = v + (np.exp(-(g[:, 0] / .0052) ** 2 - (g[:, 1] / .0085) ** 2 - (g[:, 2] / .0120) ** 2) * .0062)[:, None] * norm(np.array([sd * .30, .0, 1.]))
     for _ in range(4):
         v = v + .5 * oben[:, None] * (A @ v - v)
     return v
@@ -140,12 +142,12 @@ def mehr_borsten(v, n, h, w):
     return np.concatenate([h, neu, rand]), np.concatenate([w, np.tile(w[b][:1], (84, 1)), np.tile(np.maximum(w[b][:1] * .8, .000162), (10, 1))])
 
 
-def gelenk(v, n, sd, r=.0037):
+def gelenk(v, n, sd, r=.0039):
     """heller Gelenkkopf des Fühlerschafts, sitzt zur Hälfte in der Grube"""
     o = np.flatnonzero((v[:, 1] > .010) & (np.hypot(v[:, 0] - sd * .0197, v[:, 2] - .0118) < .0008)); b = np.linspace(0, np.pi, 7); a = np.arange(14) * 2 * np.pi / 14
     N = np.stack([np.outer(np.sin(b), np.cos(a)), np.outer(np.cos(b), np.ones(14)), np.outer(np.sin(b), np.sin(a))], -1).reshape(-1, 3)
-    i = np.arange(84); j = i // 14 * 14 + (i + 1) % 14; f = np.concatenate([np.stack([i, j, j + 14], 1)[14:], np.stack([i, j + 14, i + 14], 1)[:70]]); P = v[o].mean(0) + norm(n[o].mean(0)) * r * .25 + N * r
-    g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); return P, N, (.40, 0, 0, 1), f if (g * N[f].mean(1)).sum() > 0 else f[:, ::-1]
+    i = np.arange(84); j = i // 14 * 14 + (i + 1) % 14; f = np.concatenate([np.stack([i, j, j + 14], 1)[14:], np.stack([i, j + 14, i + 14], 1)[:70]]); P = v[o].mean(0) + norm(n[o].mean(0)) * r * -.05 + N * r
+    g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); return P, N, (.56, 0, 0, 1), f if (g * N[f].mean(1)).sum() > 0 else f[:, ::-1]
 
 
 def taster(v, sd, z0, x0, L, r, ringe=11, seiten=8):
