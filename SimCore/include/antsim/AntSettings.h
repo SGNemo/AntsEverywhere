@@ -142,7 +142,7 @@ namespace AntSim
         float depthPower = 0.4f;          // ... kleinere Kolonien flacher, Tiefe ∝ Zahl hoch das (Annahme; bei gleicher Form wäre es 1/3)
         float depthLead = 45.0f;          // ... und höchstens so viele mm unter die tiefste ausgebaute Kammer: dann ist erst wieder eine Kammer dran (Annahme), 0 = aus
         float depthPerVolume = 26.0f;     // ... es sei denn, das Nest hat schon viel Raum: so viele mm × (Hohlraum in cm³) hoch 0,65 sind immer erlaubt (Annahme)
-        float depthLate = 70.0f;          // nach dem Anfang geht es deutlich tiefer: Der Schacht läuft dann um so viele mm weiter voraus (Annahme; Studien 140 bis 190 mm), 0 = aus
+        float depthLate = 100.0f;          // nach dem Anfang geht es deutlich tiefer: Der Schacht läuft dann um so viele mm weiter voraus (Annahme; Studien 140 bis 190 mm), 0 = aus
         float depthLateFrom = 13.0f;      // ... Anfang = bis das Nest so viele mm³ je Arbeiterin hat, mindestens aber 2 cm³ (Annahme)
         float lateFocus = 5.0f;           // ... dann deepFocus so groß: es wächst vor allem das tiefste Gang-Ende (Annahme)
         float lateFirst = 0.95f;          // ... und deepFirst so groß, solange der Schacht noch nicht tief genug ist (Annahme)
@@ -182,8 +182,8 @@ namespace AntSim
         float nicheMinDepth = 12.0f;        // ... und erst so tief (mm): darüber trocknet die Erde aus, dort legen die Ammen keine Brut hin
         float nicheFrom = 0.0f;             // ... und erst, wenn das Nest so tief ist (Anteil der Erdhöhe): zuerst in die Tiefe, dann Kammern
         float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
-        int chamberBook = 6;              // im Zeitraffer: so viele Zellen schält eine Handlung beim Ausbau einer Kammer höchstens ab (steht für viele Ladungen), 1 = aus
-        float tunnelBook = 5.0f;          // ... ebenso im Gang: so viele Zellen des Gang-Endes treibt eine Handlung höchstens voran (Annahme; Nachbau von Toffin 2009 im Zeitraffer), 1 = aus
+        int chamberBook = 9;              // im Zeitraffer: so viele Zellen schält eine Handlung beim Ausbau einer Kammer höchstens ab (steht für viele Ladungen), 1 = aus
+        float tunnelBook = 16.0f;         // ... ebenso im Gang: so viele Zellen des Gang-Endes treibt eine Handlung höchstens voran (Annahme; Nachbau von Toffin 2009 im Zeitraffer), 1 = aus
         float restVolume = 50.0f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
         float exitDig = 0.15f;
         float exitDemand = 0.35f; // neue Kammer-Ausgänge nur, solange so viel Nest noch fehlt (Grab-Reiz 0..1)            // so eifrig wird ein neuer Ausgang aus einer Kammer gegraben

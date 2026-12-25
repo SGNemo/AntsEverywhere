@@ -1428,13 +1428,21 @@ namespace AntSim
                     // Im Zeitraffer steht eine Handlung für viele Ladungen: beim Ausbau einer Kammer schält sie auch die Zellen daneben ab.
                     // Im Gang nicht, dort würde er zu weit. Nur am tiefsten Ende nimmt sie die Zelle darunter mit, solange das Nest zu flach ist.
                     const bool emptied = got == 4; // die ganze Zelle ist weg
-                    for (int f = 0, cells = 1; chamberCell && emptied && book >= 2.0f && soil.IsAir(dugCell) && f < 6 && cells < p.chamberBook; f++)
+                    if (chamberCell && emptied && book >= 2.0f && soil.IsAir(dugCell))
                     {
-                        const int3 q = dugCell + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : f == 3 ? int3(0, 0, -1) : f == 4 ? int3(0, -1, 0) : int3(0, 1, 0));
-                        if (!grid.InBounds(q) || soil.cells[grid.Index(q)] != CellType::Soil || exitMark[grid.Index(q)] != 0 || !InAnyChamber(q)) continue;
-                        int n = 0;
-                        while (n < 4 && soil.TakeLoad(grid.Index(q), m)) { mSum += m; got++; n++; }
-                        if (n > 0) cells++;
+                        // Von der gegrabenen Zelle aus nach außen, so bleibt alles, was wegkommt, zusammenhängend und erreichbar
+                        int3 open[48];
+                        const int most = math::min((int)p.chamberBook, 48);
+                        int cells = 1;
+                        open[0] = dugCell;
+                        for (int o = 0; o < cells && cells < most; o++) for (int f = 0; f < 6 && cells < most; f++)
+                        {
+                            const int3 q = open[o] + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 0, 1) : f == 3 ? int3(0, 0, -1) : f == 4 ? int3(0, -1, 0) : int3(0, 1, 0));
+                            if (!grid.InBounds(q) || soil.cells[grid.Index(q)] != CellType::Soil || exitMark[grid.Index(q)] != 0 || !InAnyChamber(q)) continue;
+                            int n = 0;
+                            while (n < 4 && soil.TakeLoad(grid.Index(q), m)) { mSum += m; got++; n++; }
+                            if (n > 0) open[cells++] = q;
+                        }
                     }
                     // Im Gang treibt sie im Zeitraffer das ganze Gang-Ende voran statt nur eine Zelle: mit, was neben der gegrabenen Zelle liegt
                     // und hinter sich schon Gang hat. So bleibt der Querschnitt, wie er ist, und der Gang wird nicht zum Spalt.
