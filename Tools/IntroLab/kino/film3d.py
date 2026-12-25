@@ -699,10 +699,10 @@ def reagenzglas():
     wz = wm.ramp(wm.n("ShaderNodeHairInfo").outputs["Random"], [(0, (.60, .59, .56)), (.35, (.84, .84, .82)), (1, (.96, .96, .95))]); wm.l(wz, wm.b.inputs["Base Color"]); wm.l(wz, tl_.inputs[0])          # Fasern verschieden hell: sonst ist die Watte im Schatten glatt wie Gips
     wm.l(wm.b.outputs[0], mx_.inputs[1]); wm.l(tl_.outputs[0], mx_.inputs[2]); wm.l(mx_.outputs[0], wm.out.inputs[0])
     dreh_mesh("wattekern", [(3.0, .001), (3.04, .5), (3.18, .55), (5.1, .58), (5.4, .57), (5.60, .54), (5.70, .42), (5.72, .001)], 60, wm.m).matrix_world = base
-    n = 330000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.62 + .24 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
-    k_ = r.random(n) < .79; x[k_] = r.uniform(3.05, 5.75, k_.sum()); rr[k_] = r.uniform(.56, .755, k_.sum())          # auch der Mantel des Pfropfens ist faserig
+    n = 330000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.34 + .52 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
+    k_ = r.random(n) < .79; x[k_] = 3.05 + 2.55 * r.random(k_.sum()) ** .9; rr[k_] = r.uniform(.56, .755, k_.sum())          # auch der Mantel des Pfropfens ist faserig
     x = x + .05 * np.sin(a * 3 + 1.1 + 5 * rr) * rr + .035 * np.sin(a * 7 + 9 * rr) * rr - .05 * r.random(n) ** 3          # ungleich gestopft
-    p = np.stack([x, rr * np.cos(a), rr * np.sin(a)], 1); d = nrm(r.normal(size=(n, 3)) * [.45, 1, 1])
+    p = np.stack([x, rr * np.cos(a), rr * np.sin(a)], 1); d = r.normal(size=(n, 3)) * [.45, 1, 1]; d[~k_, 0] *= .4; d = nrm(d)          # vorn liegen die Fasern an, der Rand ist rund: sonst steht dort eine Pelzkante
     ns_ = 3200; js = r.integers(0, ns_, n); bs = (r.random(n) < .72) & k_; ps = p[k_][r.integers(0, k_.sum(), ns_)]; ds = nrm(r.normal(size=(ns_, 3)) * [.8, 1, 1])          # gezupfte Strähnen statt gleichmäßigem Fell
     p[bs] = (ps[js] + ds[js] * r.normal(0, .10, (n, 1)) + r.normal(0, .016, (n, 3)))[bs]; d[bs] = nrm(ds[js] + r.normal(0, .22, (n, 3)))[bs]; Q = np.empty((n, 8, 3), np.float32)
     for j in range(8):
@@ -831,10 +831,10 @@ def am_blatt(V, J, luft, G):
 
 def tiere(koll):
     tier.FILM, tier.SCHLIEREN = True, .16; tier.NICK, tier.KIEFERHANG = {0: ((14, 26), 20), 1: ((float(os.environ.get("NICK", 2)), 24), 6), 2: ((12, 14), 26)}.get(EINST, ((22, 26), 28))
-    tier.AMBODEN = EINST in (0, 3); tier.KOPFHAAR = .70; tier.FLAUM = {1: .62, 2: .50, 4: .80}.get(EINST, 1.0); tier.BRUSTHAAR = {0: .35, 3: .80, 1: .12, 2: .10}.get(EINST, .22); tier.KOPFRAU = {0: .0, 3: .0}.get(EINST, .045); tier.GLANZ = {0: .15, 3: .22}.get(EINST, .30); tier.KORNUNG = {0: .00026, 3: .00026}.get(EINST, .00014); tier.FUSSDICKE = .82; tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .8, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17, 0: .20}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
+    tier.AMBODEN = EINST in (0, 3); tier.KOPFHAAR = .70; tier.DUNKEL = {1: .4, 2: .4, 3: .6, 4: .6}.get(EINST, .8); tier.AUGSPEC, tier.AUGRAU = .04, .20; tier.FLAUM = {1: .35, 2: .35, 3: .8, 4: .70}.get(EINST, 1.0); tier.BRUSTHAAR = {0: .35, 3: .80, 1: .12, 2: .10}.get(EINST, .22); tier.KOPFRAU = {0: .0, 3: .0}.get(EINST, .045); tier.GLANZ = {0: .15, 3: .22}.get(EINST, .22); tier.KORNUNG = {0: .00026, 3: .00026, 1: .0003, 2: .0003}.get(EINST, .00014); tier.FUSSDICKE = .82; tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .8, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17, 0: .20}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
     tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .034}.get(EINST, .022); tier.AUGE = (.16, .05, 1.45) if EINST in (1, 2) else (.22, .05, 1.45); tier.RANDGLANZ = {3: .17, 1: .08, 0: .03, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0036, .0030, .0028)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
-    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.45, (.050, .031, .019)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02, 0: .0, 3: .0}.get(EINST, 0.0); tier.HAARHELL = {1: .42, 2: .42, 4: .55, 0: .38}.get(EINST, .85); tier.LEIBHAAR = {1: .12, 2: .08, 4: .35, 0: .18, 3: .45}.get(EINST, .75)
+    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.45, (.050, .031, .019)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02, 0: .0, 3: .0}.get(EINST, 0.0); tier.HAARHELL = {1: .12, 2: .12, 4: .30, 0: .30, 3: .42}.get(EINST, .85); tier.LEIBHAAR = {1: .12, 2: .08, 4: .35, 0: .18, 3: .45}.get(EINST, .75)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -1007,7 +1007,7 @@ def licht():
         lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = -1.0; mu.inputs[2].default_value = 1.35; nt.links.new(mu.outputs[0], bg.inputs[1])
     if EINST == 4:                                   # Himmelslücken zwischen dem Gras spiegelten sich als weiße Papierfetzen im Glas
         lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = -.95; mu.inputs[2].default_value = 1.7; nt.links.new(mu.outputs[0], bg.inputs[1])
-    s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54); s.specular_factor = {0: .40, 3: .65, 1: .6, 2: .7}.get(EINST, 1.0)      # am Boden fällt die Sonne flach auf Panzer und Flügel: volle Spiegelung brennt weiße Flecken hinein
+    s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54); s.specular_factor = {0: .40, 3: .65, 1: .35, 2: .40}.get(EINST, 1.0)      # am Boden fällt die Sonne flach auf Panzer und Flügel: volle Spiegelung brennt weiße Flecken hinein
     o = bpy.data.objects.new("sonne", s)
     so = np.array(S["sun"], float); so /= np.linalg.norm(so)          # tief stehende Abendsonne: Streiflicht über den Boden, Lichtsaum um die Tiere
     ho = math.radians({0: 27, 1: 24, 2: 24, 3: 34, 4: 36}[EINST]); q_ = math.hypot(so[0], so[2])

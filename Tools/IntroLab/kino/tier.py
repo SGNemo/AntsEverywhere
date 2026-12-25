@@ -147,6 +147,8 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
     col = m.mix(m.math("MULTIPLY", R, 0 if echt else RAND[0]), col, RAND[1]); col = m.mix(G, col, (.0085, .0058, .0045) if echt else AUGENFARBE); col = m.mix(B, col, (.0040, .0024, .0018) if echt else (.0095, .0058, .0040) if FILM else (.07, .036, .016))
     if echt and not glied:                           # Alpha 1 am Rumpf: anhaftende Erdkrümel
         staub = m.math("GREATER_THAN", at.outputs["Alpha"], .95); col = m.mix(staub, col, m.ramp(fein, [(.3, (.060, .040, .025)), (.7, (.190, .140, .090))]))
+    if FILM and DUNKEL < 1:                          # in voller Sonne wirkt sonst auch fast schwarzes Chitin wie milchiges braunes Plastik
+        col = m.mix(DUNKEL, (0, 0, 0), col)
     m.l(col, m.b.inputs["Base Color"])
     # fleckig wechselnde Rauheit statt einer Lackschicht: der Glanz bricht körnig auf, dazwischen bleibt es tief schwarzbraun
     ra = m.math("ADD", (.09 if glied or FILM else .105) + RAUH + (.09 if glied and echt and FILM else 0), m.math("MULTIPLY", m.noise(tc, 90 * skala, 6, .75), .17)); ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("MULTIPLY", BEIN, 6, clamp=True), m.math("MULTIPLY", m.noise(tc, 210 * skala, 4, .7), (.05 if FILM else .16 if echt else .34) if glied else .08)))
@@ -157,7 +159,7 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
         ms = m.n("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (1, 1, .16); ms.inputs["Rotation"].default_value = (.15, .22, 0); m.l(tc, ms.inputs[0])
         ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN * (.45 if echt else 1)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, -.42 if echt else .16)), .05)
-    ar, asp = (.30, .05) if echt else (.30, .22) if FILM else (.40, .10)          # mattes, dunkles Auge auf blankem Kopf
+    ar, asp = (.30, .05) if echt else (AUGRAU, AUGSPEC) if FILM else (.40, .10)          # mattes, dunkles Auge auf blankem Kopf
     if echt and not glied:
         ra = m.math("ADD", ra, m.math("MULTIPLY", staub, .5))
     m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
@@ -227,6 +229,8 @@ def haar_mat(name="haar", col=(.17, .128, .085)):
 
 TOENUNG = (.90, .855, .78)                          # Durchlass der Flügelhaut: rauchig bernsteinfarben, der Film stellt sie je Szene
 AUGENFARBE = (.0036, .0030, .0028)
+AUGRAU, AUGSPEC = .30, .22                          # Auge im Film: Rauheit und Spiegelung unter der dünnen Glanzschicht
+DUNKEL = 1.0                                        # Grundfarbe des Panzers im Film dunkler (1 = unverändert)
 AUGE = (.24, .11, 1.28)                             # Glanz auf dem Auge: Stärke, Rauheit, Brechung
 REGLER = []                                       # (Nodes, Trübung, Durchlass) je Flügelhaut: der Film macht den schlagenden Flügel dichter als den ruhenden
 ADER = .94                                         # Deckung der Adern; im Schlag weniger, sonst stehen sie als Borsten am Gelenk
@@ -441,6 +445,9 @@ def ameise_teile(t):
     H, T, L, up, fwd = t["kopf"], t["brust"], t["leib"], nrm(t["auf"]), nrm(t["vor"])
     if art == "M":
         H = T + (H - T) * .84
+        t = dict(t, gelenke=np.array(t["gelenke"], float)); f_ = nrm(t["kopfvor"]); a_ = nrm(t["kopfauf"] - f_ * dot(t["kopfauf"], f_)); s_ = np.cross(f_, a_)
+        for i in (18, 21):                               # Fühler sitzen in den Gruben des kleinen Kopfs statt davor in der Luft
+            q = t["gelenke"]; q[:, i:i + 3] += (H + (s_ * .0102 * np.sign(dot(q[:, i] - t["kopf"], s_)) + a_ * .0075 + f_ * .0095) * G - q[:, i])[:, None]
     kf = nrm(t["kopfvor"]); ka = nrm(t["kopfauf"] - kf * dot(t["kopfauf"], kf))
     if "kiefer" not in t and art != "M":             # Gesicht schaut wie bei echten Tieren schräg nach vorn unten; die Fühler sitzen weiter in ihren Gruben
         w = math.radians(NICK[0] if art == "K" else 24) + math.radians(NICK[1] if art == "K" else 26) * t["luft"]; k0, a0 = kf, ka
