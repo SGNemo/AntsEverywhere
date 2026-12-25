@@ -232,6 +232,7 @@ namespace AntSim
         NativeArray<Brood> brood;
         NativeArray<float4> sources;   // Futterstellen (Zelle, Rest)
         const Habitat* habitat = nullptr; // feste Umgebung: sagt, wo genau der Mund trinkt
+        NativeArray<float4> rimSlot;   // Trinkplatz am Rand der Zuckerschale (x, Winkel, z, 1 = gesetzt), siehe AntMotion::AssignRim
         float cropCapacity = 0;
         float begThreshold = 0;
         int contactOnly = 0;           // 1 = keine Nachbarsuche: Wegschieben und Fühler-Kontakt macht BodyCollideJob
@@ -466,6 +467,12 @@ namespace AntSim
         friend struct SaveAccess; // Spielstand (SaveGame.cpp)
         friend class AntRigSystem; // liest das Raster der Brut für Beine und Fühler
         std::shared_ptr<MotionSettings> ownSettings; // C#: new MotionSettings(), wenn s == null
+        /// Trinkplätze an den Zuckerschalen: verteilt die Trinkenden so am Rand, dass jede Platz für Kopf und Körper hat.
+        /// Ohne das drängen sich alle auf der Seite, von der sie kommen, und steigen übereinander.
+        void AssignRim(const AntSystem* colony);
+        static constexpr float RimWidth = 0.115f; // Platz je Trinkende am Rand des Tropfens (cm), ausprobiert mit 1000 Ameisen
+        NativeArray<float4> rimSlot; // [nicht speichern]
+        std::vector<int> rimUsed; // [nicht speichern]
         NativeArray<AntBody> bodiesPrev; // [nicht speichern]
         NativeArray<int> hashStart, hashItems; // [nicht speichern]
         int hashMask = 0; // [nicht speichern]
