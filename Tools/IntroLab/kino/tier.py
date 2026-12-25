@@ -157,7 +157,7 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False):
     m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
     m.l(m.mix(G, (.30, .30, .30), (asp, asp, asp)), m.b.inputs["Specular IOR Level"])
     m.l(m.math("MULTIPLY", G, AUGE[0]), m.b.inputs["Coat Weight"]); m.b.inputs["Coat Roughness"].default_value = AUGE[1]; m.b.inputs["Coat IOR"].default_value = AUGE[2]      # Auge: schwarz, nur kleine scharfe Glanzpunkte
-    m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .12 if echt and glied else .05), m.b.inputs["Subsurface Weight"])
+    m.l(m.math("MULTIPLY", m.math("MULTIPLY", BEIN, BEIN), .07 if echt and glied else .05), m.b.inputs["Subsurface Weight"])
     m.b.inputs["Subsurface Radius"].default_value = (1, .55, .22); m.b.inputs["Subsurface Scale"].default_value = .012
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, 2.6); m.l(tc, mp.inputs[0])
     vo = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(mp.outputs[0], vo.inputs["Vector"]); vo.inputs["Scale"].default_value = 1250 * skala
@@ -166,7 +166,7 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False):
     if echt and not glied:                           # Kiefer mit feinen Längsriefen
         mr = m.n("ShaderNodeMapping"); mr.inputs["Scale"].default_value = (1, .10, 1); mr.inputs["Rotation"].default_value = (0, 0, 0); m.l(tc, mr.inputs[0])
         h = m.math("ADD", h, m.math("MULTIPLY", R, m.math("MULTIPLY", m.noise(mr.outputs[0], 420, 3, .55), 4.5)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45 if echt else .30; bu.inputs["Distance"].default_value = (.00018, .00011)[not glied] if FILM else (.0005 if echt else .0011, .000150 if echt else .000070)[not glied]
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45 if echt else .30; bu.inputs["Distance"].default_value = (.00018, .00011)[not glied] if FILM else (.0005 if echt else .0011, .000095 if echt else .000070)[not glied]
     m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
@@ -177,8 +177,8 @@ def kiefer_mat():
     m = Mat("kiefer"); tc = m.n("ShaderNodeTexCoord").outputs["Object"]; mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .16); m.l(tc, mp.inputs[0])
     z = m.n("ShaderNodeSeparateXYZ"); m.l(tc, z.inputs[0]); rief = m.noise(mp.outputs[0], 34, 4, .65); kante = m.n("ShaderNodeMix", data_type="RGBA"); kante.inputs[7].default_value = (.007, .0026, .0014, 1)
     m.l(m.mix(m.math("MULTIPLY", rief, .32), m.ramp(z.outputs[2], [(q_, tuple(x_ * (.5 if FILM else 1) for x_ in c_)) for q_, c_ in ((.05, (.034, .0112, .0036)), (.50, (.082, .0250, .0060)), (.80, (.022, .0068, .0025)), (.96, (.006, .0024, .0014)))]), (.012, .005, .003)), kante.inputs[6]); m.l(m.math("MULTIPLY", m.math("SUBTRACT", -.22, z.outputs[0], clamp=True), 5, clamp=True), kante.inputs[0]); m.l(kante.outputs[2], m.b.inputs["Base Color"])          # Kaukante fast schwarz
-    m.l(m.math("ADD", .10 if FILM else .20, m.math("MULTIPLY", rief, .16)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .25; m.b.inputs["Coat Weight"].default_value = .22; m.b.inputs["Coat Roughness"].default_value = .20; m.b.inputs["Coat IOR"].default_value = 1.5; m.l(m.n("ShaderNodeNewGeometry").outputs["Normal"], m.b.inputs["Coat Normal"])      # klarer, ruhiger Glanz über den Riefen
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .6; bu.inputs["Distance"].default_value = .006 if FILM else .0035; m.l(m.math("ADD", rief, m.math("MULTIPLY", m.noise(tc, 46, 3, .6), .8)), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])      # Riefen und Grübchen
+    m.l(m.math("ADD", .10 if FILM else .27, m.math("MULTIPLY", rief, .10)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .25; m.b.inputs["Coat Weight"].default_value = .22; m.b.inputs["Coat Roughness"].default_value = .20; m.b.inputs["Coat IOR"].default_value = 1.5; m.l(m.n("ShaderNodeNewGeometry").outputs["Normal"], m.b.inputs["Coat Normal"])      # klarer, ruhiger Glanz über den Riefen
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .28; bu.inputs["Distance"].default_value = .006 if FILM else .0035; m.l(m.math("ADD", rief, m.math("MULTIPLY", m.noise(tc, 46, 3, .6), .8)), bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])      # Riefen und Grübchen
     return m.m
 
 
@@ -456,7 +456,7 @@ def ameise_teile(t):
     for k in range(2):
         b_, e_, sp = J[:, 18 + k * 3], J[:, 19 + k * 3], J[:, 20 + k * 3]
         r.append(("Schaft", lage(b_, e_ - b_, up, dk * .60, dk * .60, np.linalg.norm(e_ - b_, axis=1) / 11.0)))
-        r.append(("Geissel", lage(e_, sp - e_, up, dk * .80, dk * .80, np.linalg.norm(sp - e_, axis=1) / 11.0)))
+        r.append(("Geissel", lage(e_, sp - e_, up, dk * (.62 if echt else .80), dk * (.62 if echt else .80), np.linalg.norm(sp - e_, axis=1) / 11.0)))
     return r
 
 

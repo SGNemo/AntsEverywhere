@@ -47,7 +47,7 @@ def putzen(D):
     # glätten: überall fein, Scheitel, Schläfen und Wangen stark, damit keine Beulen bleiben; Stirnschild und Augenrand behalten ihre Form
     f1, f2, f3 = (nd.gaussian_filter(D, s / H) for s in (.0011, .0024, .0046))
     rund = step(.020, .004, z) * step(-.050, -.040, z)
-    D = f1 + (f2 - f1) * np.maximum(step(.040, .030, z), w); D = D + (f3 - D) * .85 * np.maximum(np.maximum(rund, .8 * w), .9 * step(.019, .012, ax) * step(.036, .026, z) * step(-.050, -.040, z))
+    D = f1 + (f2 - f1) * np.maximum(step(.040, .030, z), w); D = D + (f3 - D) * .85 * np.maximum(np.maximum(rund, .8 * w), .95 * step(.029, .021, ax) * step(.046, .037, z) * step(-.050, -.040, z) * step(-.004, .004, y))
     return D, (x, y, z, ax)
 
 
@@ -67,13 +67,13 @@ def groesstes(v, n, f):
     k = l == np.bincount(l).argmax(); neu = np.cumsum(k) - 1; f = f[k[f[:, 0]]]; return v[k], n[k], neu[f]
 
 
-def auge(D, mitte, achsen, a=.00078, hoehe=.00026, h=.00019):
+def auge(D, mitte, achsen, a=.00100, hoehe=.00026, h=.00019):
     """rechtes Auge: Ausschnitt des Feldes fein abgetastet, sechseckige Kuppeln entlang der Fläche, außerhalb der Ellipse sinkt er in den Kopf"""
     N_, U, V, ru, rv = achsen; lo = mitte - .0165; m = int(.033 / h); G = np.stack(np.meshgrid(*[lo[i] + h * np.arange(m) for i in range(3)], indexing="ij"), -1)
     s = nd.gaussian_filter(D, .0020 / H); d = nd.map_coordinates(s, ((G - LO) / H).reshape(-1, 3).T, order=3).reshape(G.shape[:3])
     q = G - mitte; pu, pv, pn = q @ U, q @ V, q @ N_
-    el = np.sqrt((pu / ru) ** 2 + (pv / rv) ** 2); kuppel = .0017 * np.sqrt(np.clip(1 - el ** 2, 0, 1)) ** 1.3
-    k = 11.; bu, bv = pu * (1 + (k * pu) ** 2 * .4), pv * (1 + (k * pv) ** 2 * .4); u, w = bu / a, bv / (a * 3 ** .5)
+    el = np.sqrt((pu / ru) ** 2 + (pv / rv) ** 2); kuppel = .0009 * np.sqrt(np.clip(1 - el ** 2, 0, 1)) ** 1.3
+    k = 0.; bu, bv = pu * (1 + (k * pu) ** 2 * .4), pv * (1 + (k * pv) ** 2 * .4); u, w = bu / a, bv / (a * 3 ** .5)
     d1 = (u - np.round(u)) ** 2 + 3 * (w - np.round(w)) ** 2; d2 = (u - np.floor(u) - .5) ** 2 + 3 * (w - np.floor(w) - .5) ** 2
     d = d - kuppel - hoehe * (1 - np.minimum(d1, d2) / .333) * step(1.0, .92, el) + .0030 * step(.97, 1.12, el) + .02 * step(-.004, -.010, pn)
     return groesstes(*netz(d.astype(np.float32), lo, h))
@@ -84,14 +84,19 @@ if __name__ == "__main__":
     D, (x, y, z, ax) = putzen(feld(v, n))
     # Kiefer ab: Schnitt knapp vor dem Vorderrand des Stirnschilds, Rand rund; dahinter ein Polster, damit man nicht hineinsieht
     s = z - (.0492 - .10 * np.maximum(ax - .012, 0)); k = .0035; t = np.clip(.5 + .5 * (s - D) / k, 0, 1); D = D + (s - D) * t + k * t * (1 - t)
+    D = np.minimum(D, (np.sqrt((x / .0175) ** 2 + ((y + .0120) / .0050) ** 2 + ((z - .0500) / .0130) ** 2) - 1) * .0050)
+    # Stirnschild: sanft gewölbt mit Mittelkiel, ringsum eine feine Naht
+    cl = z - (.0190 + .55 * (np.sqrt(np.maximum(ax - .003, 0) ** 2 + .0050 ** 2) - .0050)); rand = .0215 + .12 * (.045 - z); vorn = step(.004, .012, y)
+    D = D - vorn * step(-.004, .014, cl) * step(rand + .002, rand - .006, ax) * (.0013 * np.exp(-(ax / .0130) ** 2) + .00030 * np.exp(-(ax / .0016) ** 2))
+    D = D + vorn * .00042 * np.exp(-(np.minimum(np.abs(cl), np.where(cl > 0, np.abs(ax - rand), 1)) / .00075) ** 2) * step(rand + .002, rand + .0005, ax) * step(-.002, 0., cl)
     # neue Grube: flache, saubere Mulde
     r = np.sqrt((ax - GRUBE[0]) ** 2 + ((z - GRUBE[2] - .001) / 1.35) ** 2)
     ober = step(.010, .018, y); D = D + ober * (.0034 * np.exp(-(r / .0040) ** 2) - .0007 * np.exp(-((ax - .0138 - .10 * (.012 - z)) / .0020) ** 2) * step(-.002, .006, z) * step(.022, .014, z))      # dazu die kurze, flache Stirnleiste
     au = v[q["g"] > 128].copy(); au[:, 0] = np.abs(au[:, 0]); m = au.mean(0); u, s_, vt = np.linalg.svd(au - m, full_matrices=False); V, U, A = vt
-    A = A * np.sign(A[0]); ru, rv = np.percentile(np.abs((au - m) @ U), 98) * 1.06, np.percentile(np.abs((au - m) @ V), 98) * 1.06; print("Auge", m, "halbe Achsen", ru, rv, "Richtung", A)
+    A = A * np.sign(A[0]); ru, rv = np.percentile(np.abs((au - m) @ U), 98) * 1.16, np.percentile(np.abs((au - m) @ V), 98) * 1.16; print("Auge", m, "halbe Achsen", ru, rv, "Richtung", A)
     kv, kn, kf = groesstes(*netz(D, LO, H)); ev, en, ef = auge(D, m, (A, U, V, ru, rv)); sp = np.array([-1, 1, 1])
     V_ = np.concatenate([kv, ev, ev * sp]); N_ = np.concatenate([kn, en, en * sp]); F = np.concatenate([kf, ef + len(kv), ef[:, ::-1] + len(kv) + len(ev)])
     g = np.zeros(len(V_), np.uint8); e = V_[len(kv):].copy(); e[:, 0] = np.abs(e[:, 0]); g[len(kv):] = 255 * step(1.06, .97, np.hypot((e - m) @ U / ru, (e - m) @ V / rv))
     # Punkt der Grube auf der Haut
-    p = kv[(np.abs(kv[:, 0] - GRUBE[0]) < .0006) & (np.abs(kv[:, 2] - GRUBE[2] - .001) < .0006) & (kv[:, 1] > .01)].mean(0); print("Fühlergelenk", p, "Punkte", len(V_), "Dreiecke", len(F))
+    p = np.array([0, .0012, 0]) + kv[(np.abs(kv[:, 0] - GRUBE[0]) < .0006) & (np.abs(kv[:, 2] - GRUBE[2] - .001) < .0006) & (kv[:, 1] > .01)].mean(0); print("Fühlergelenk", p, "Punkte", len(V_), "Dreiecke", len(F))
     np.savez_compressed(sys.argv[2], v=V_.astype(np.float32), n=np.round(N_ * 32000).astype(np.int16), f=F.astype(np.int32), g=g, fuehler=np.array([p, p * sp]), auge=np.array([m, m * sp]))

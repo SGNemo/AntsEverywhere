@@ -31,7 +31,7 @@ def kopf():
     ober = lambda n, y: step(-.55, .1, n[:, 1])
 
     def strich(p):
-        w = .42 * nah.feldrauschen(p, 3, 10) + .22 * nah.feldrauschen(p * 2.3 + .01, 0, 5); d = np.stack([p[:, 0] * .5, 0 * p[:, 0], 0 * p[:, 0] - .03], 1)
+        w = .20 * nah.feldrauschen(p, 3, 10) + .16 * nah.feldrauschen(p * 2.3 + .01, 0, 5); d = np.stack([p[:, 0] * .5, 0 * p[:, 0], 0 * p[:, 0] - .03], 1)
         return np.stack([d[:, 0] * np.cos(w) - d[:, 2] * np.sin(w), d[:, 1], d[:, 0] * np.sin(w) + d[:, 2] * np.cos(w)], 1)
 
     def dicht(p, a, sch):
@@ -80,16 +80,24 @@ def normalen(v, f):
 def glied(name, ton, haare):
     def bau():
         s, q, v, n, f = lies(name); lang = dict(Schenkel=9., Schiene=9.5, Fuss=13., Schaft=11., Geissel=11.)[name]
+        z_ = v[:, 2]
         if name == "Geissel":
             v, n = geissel_form(v, f)
         else:
             v, n = rund(v, f)
+            if name == "Schaft":                              # hinter der Gelenkkugel ein schlanker Hals
+                m = v[np.abs(z_ - .9) < .3, :2].mean(0); e = prof(z_, [(0, .55), (.75, .50), (1.3, .72), (2.2, 1)]); v[:, :2] = m + (v[:, :2] - m) * e[:, None]
+            if name == "Fuss":                                # fünf Fußglieder, jedes vorn etwas breiter
+                k = np.array([0, .44, .62, .75, .86, 1.0]) * 13; i = np.clip(np.searchsorted(k, z_) - 1, 0, 4); u = np.clip((z_ - k[i]) / (k[i + 1] - k[i]), 0, 1)
+                a_ = np.linspace(z_.min() + .2, z_.max() - .2, 28); m = np.array([v[np.abs(z_ - a) < .4, :2].mean(0) for a in a_]); m = np.stack([np.interp(z_, a_, m[:, j]) for j in (0, 1)], 1)
+                v[:, :2] = m + (v[:, :2] - m) * (.84 + .30 * u ** 1.6 - .34 * step(.90, 1.0, u) * (i < 4))[:, None]
+            n = normalen(v, f)
         t = np.clip(v[:, 2] / lang, 0, 1); a = ton(t); s.add(v, n, f, np.stack([.10 * (a > .95), 0 * t, 0 * t, a], 1)); 
         if name == "Fuss":                                    # der Scan endet vor den Krallen (Rand des Röhrchens): Krallen aus nah.py
             u = np.linspace(0, 1, 18); e = v[v[:, 2] > 12.6].mean(0)
             for sd in (-1, 1):
-                s.rohr(np.stack([e[0] + sd * (.12 + 1.5 * np.sin(u * 1.5)), e[1] + .3 * np.sin(u * 3) - 1.0 * u ** 2, 13.0 + 2.6 * u - .5 * u ** 2], 1), .30 * (1 - u) ** .6 + .02, 10, (0, 0, 0, .80))
-        r = dict(Schenkel=(.40, .44), Schiene=(.40, .20), Fuss=(.22, 0), Schaft=(.52, .40), Geissel=(.32, 0))[name]      # Gelenkköpfe: schließen die offenen Enden
+                s.rohr(np.stack([e[0] + sd * (.12 + 1.5 * np.sin(u * 1.5)), e[1] + .3 * np.sin(u * 3) - 1.0 * u ** 2, 13.0 + 2.6 * u - .5 * u ** 2], 1), .40 * (1 - u) ** .6 + .02, 10, (0, 0, 0, .80))
+        r = dict(Schenkel=(.40, .44), Schiene=(.40, .20), Fuss=(.22, 0), Schaft=(.50, .40), Geissel=(.32, 0))[name]      # Gelenkköpfe: schließen die offenen Enden
         for z, r_ in zip((0, lang), r):
             if r_:
                 nah_ = v[np.abs(v[:, 2] - z) < .25]; A._knopf(s, (*nah_[:, :2].mean(0), z), r_)
