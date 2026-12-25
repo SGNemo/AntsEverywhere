@@ -1219,9 +1219,9 @@ namespace AntVis
                 float3 p[3] = { socket, j[ab + 1], j[ab + 2] };
                 if (brood) around(p, 3);
                 if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));
-                // Beide Rohre sind am Knick offen: ineinander schieben, sonst sieht man dort hindurch
+                // Beide Rohre sind am Knick offen: ineinander schieben, sonst sieht man dort hindurch. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
                 const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);
-                AP_Rod(f, Part::Scape, p[0], p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
+                AP_Rod(f, Part::Scape, p[0] - (ds * (scan ? 0.0038f : 0.0030f) + up * (scan ? 0.0022f : 0.0010f)) * s, p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
                 AP_Rod(f, Part::Funiculus, p[1] - dg * (0.0045f * s) + ds * (0.0010f * s), p[2], 0.011f * s, up, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,

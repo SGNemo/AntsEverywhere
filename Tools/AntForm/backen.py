@@ -88,6 +88,18 @@ def spielkopf(v, f):
     m = np.clip((y - .002) / .004, 0, 1) * np.clip((z + .004) / .006, 0, 1) * np.clip((.0335 - np.abs(x)) / .004, 0, 1) * np.clip((.0535 - z) / .004, 0, 1); m = m[:, None]
     for _ in range(90):
         v = v + m * (A @ v - v)
+    # Mundhöhle unter den Kiefern füllen: ihre Gruben sahen im Spiel von vorn unten wie ein eingedrücktes Gesicht aus
+    x, y, z = v.T; m = np.clip((.004 - y) / .006, 0, 1) * np.clip((z - .010) / .010, 0, 1); R = np.linalg.norm(v, axis=1); d = v / R[:, None]; R0 = R.copy()
+    for _ in range(1500):
+        R = np.maximum(R, R + m * (A @ R - R))
+    for _ in range(250):
+        R = R + m * (A @ R - R)
+    v = d * np.minimum(R, R0 + .012)[:, None]
+    # Fühlergrube: flache runde Mulde mit weichem Rand, darin sitzt der Gelenkkopf des Schafts
+    nn = eckennormalen(v, f)
+    for sd in (-1, 1):
+        o = np.flatnonzero((v[:, 1] > .010) & (np.hypot(v[:, 0] - sd * .0197, v[:, 2] - .0122) < .0008)); r = np.linalg.norm(v - v[o].mean(0), axis=1)
+        v = v - nn * (.0032 * np.exp(-(r / .0044) ** 2) - .0007 * np.exp(-((r - .0078) / .0022) ** 2))[:, None]
     x, y, z = v.T; t = np.clip((z - .002) / .05, 0, 1); t = t * t * (3 - 2 * t); u = np.clip((.004 - y) / .012, 0, 1)
     return np.stack([x * (1 - .13 * t * u), y * (1 - .30 * t * u), z], 1)
 
