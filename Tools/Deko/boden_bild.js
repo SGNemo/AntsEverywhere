@@ -1,5 +1,6 @@
 // Bild vom Boden mit dem echten Material-Code (SAND_HLSL aus ae_aufbau.py), ohne Unreal: das Mesh aus dekoszene, der
 // HLSL-Text nach GLSL übersetzt, eine Lampe von oben. Schatten und Deko fehlen, Farbe und Körnung stimmen.
+// NATUR=1 = Umgebung Natur (Feuchte zum Beckenrand hin angeglichen).
 // Aufruf: node boden_bild.js SZENE ZIEL [Ansicht ...]     (Playwright mit Chromium nötig)
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 const [szene, ziel, ...wahl] = process.argv.slice(2);
@@ -12,7 +13,7 @@ c = c.slice(c.indexOf('#endif') + 6).replace('#undef BTS', '').replace('#undef B
   .replace(/sincos\((.*), q\.x, q\.y\);/, 'q = float2(sin($1), cos($1));')
   .replace(/float([234])/g, 'vec$1').replace(/\blerp\(/g, 'mix(').replace(/saturate\(/g, 'sat(').replace(/BTS\(/g, 'texture(')
   .replace(/ddx\(/g, 'dFdx(').replace(/ddy\(/g, 'dFdy(').replace('pow(an, Sharp)', 'pow(an, vec3(Sharp))').replace(/(\w+)\.xxx/g, 'vec3($1)')
-  .replace(/max\(an, 0\.05\)/, 'max(an, vec3(0.05))');
+  .replace(/max\(an, 0\.05\)/, 'max(an, vec3(0.05))').replace('stufe = 0.0', 'stufe = vec2(0.)').replace('31.7 * (o + 1)', '31.7 * float(o + 1)');
 const erde = JSON.parse(fs.readFileSync(szene + "/szene.json")).erde || 12, hoch = erde - 12;   // Ansichten sind für 12 cm Erde notiert
 const lampe = process.env.LAMPE || "-9., -5., 30.";          // LAMPE="-30.,-18.,28." = flaches Licht wie abends
 const FS = `#version 300 es
@@ -22,6 +23,8 @@ precision highp float;
 #define RAYHITGROUPSHADER 0
 #define COMPUTESHADER 0
 #define Oben ${erde.toFixed(3)}
+#define Rand vec4(-6., 6., -10., 10.)
+#define RandAn ${process.env.NATUR ? '1.' : '0.'}
 in vec3 vP; in vec3 vN; in vec2 vW; out vec4 o; uniform vec3 kam;
 uniform sampler2D DetA, DetN, DetARM, Mac, FeinA, FeinN;
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} vec2 sat(vec2 x){return clamp(x,0.,1.);}
@@ -35,7 +38,7 @@ const VS = `#version 300 es
 in vec3 p; in vec3 n; in vec2 w; uniform mat4 M; out vec3 vP; out vec3 vN; out vec2 vW;
 void main(){ vP = p.zxy; vN = n.zxy; vW = w; gl_Position = M * vec4(vP, 1.); }`;
 // Kamera, Ziel (Unreal: hinten, rechts, oben; cm), Bildhöhe in cm am Ziel
-const SICHT = { vorne: [[-46, 0, 3], [-6, 0, 2.5], 24], schraeg: [[-19, -9, 21], [-2, -1, 11], 9], nah: [[-6.5, 2, 14.5], [-3.5, 2.8, 11.6], 2.4],
+const SICHT = { natur: [[-60, 0, 4], [-6, 0, -2], 34], kante: [[-30, -10, -7.5], [-6, -10, -7.5], 5], vorne: [[-46, 0, 3], [-6, 0, 2.5], 24], schraeg: [[-19, -9, 21], [-2, -1, 11], 9], nah: [[-6.5, 2, 14.5], [-3.5, 2.8, 11.6], 2.4],
   ameise: [[-4.2, 1.2, 12.9], [-3.4, 1.5, 11.75], .75], schacht: [[-9, -.8, 9.5], [-6, -.8, 9.5], 2.2], scheibe: [[-8.5, 4, 6.5], [-6, 4, 6.5], 1.6],
   makro: [[-4.2, 1.2, 12.9], [-3.4, 1.5, 11.75], .4], glas: [[-8.5, 4, 6.5], [-6, 4, 6.5], .6] };
 const b64 = f => fs.readFileSync(f).toString('base64');

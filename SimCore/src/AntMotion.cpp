@@ -895,7 +895,7 @@ namespace AntSim
 
     void BodyCollideJob::StayDry(AntBody& b, const SoilSdf* sdf)
     {
-        if (sdf == nullptr || sdf->shapes.empty()) return;
+        if (sdf == nullptr || !sdf->NearDish(b.thorax)) return;
         const float s = b.scale > 0.0f ? b.scale : 1.0f;
         const float3 by = sdf->KeepDry(b.thorax, 0.06f * s) - b.thorax;
         b.thorax += by;
@@ -1149,6 +1149,7 @@ namespace AntSim
 
         // Nicht in den Boden schieben lassen, dann ganz aus Sand und Glas
         float3 oldHeadDir = math::normalizesafe(b.head - b.thorax, b.heading);
+        const bool dish = field.sdf != nullptr && field.sdf->NearDish(b.thorax);
         for (int k = 0; k < 3; k++)
         {
             BodyPart q = P[k];
@@ -1165,7 +1166,7 @@ namespace AntSim
                 push[k].y -= math::min(upY, pushAnt[k].y);
             float into = math::dot(push[k], n);
             if (into < 0.0f && dn < q.r + field.grid.cell) push[k] -= n * into;
-            if (field.sdf != nullptr && !field.sdf->shapes.empty()) push[k] = field.sdf->AlongEdge(q.Mid(), push[k], (k == 0 ? 0.02f : 0.06f) * s);
+            if (dish) push[k] = field.sdf->AlongEdge(q.Mid(), push[k], (k == 0 ? 0.02f : 0.06f) * s);
             q.a += push[k]; q.b += push[k];
             push[k] += SoilPush(q, n);
         }
@@ -1431,6 +1432,7 @@ namespace AntSim
         if (iters <= 0) return;
         // Kleine Kolonien: mehr Durchläufe, sie trennen Haufen besser und kosten bei wenigen Tieren kaum Zeit
         const int alive = colony->ActiveAnts();
+        if (Hurry) iters = 1;
         if (iters > 1 && alive > 0) iters += math::clamp(1800 / alive - 1, 0, 5);
         int nb = colony->BroodItems.Length();
         int parts = n * 3 + nb * PartHashJob::BroodBalls;

@@ -433,6 +433,9 @@ namespace AntSim
         /// `least` cm). Ein fester Umkreis reichte nicht: Das Nest liegt mitten in der Erde, oft weiter als 8 cm von der Kamera.
         /// Der Umkreis wächst sofort und schrumpft langsam, sonst wechseln Tiere am Rand ständig zwischen getrennt und nicht getrennt.
         void FocusNearest(const AntSystem& colony, float3 camera, int count, float least, float seconds);
+        /// Zeitraffer: ein Kollisions-Durchlauf statt mehrerer. Zwischen zwei Bildern laufen die Tiere dann ohnehin zentimeterweit, ob
+        /// sie sich dabei streifen, sieht niemand; die Zeit bekommt dafür die Kolonie. Der Aufrufer setzt es vor ScheduleBodies.
+        bool Hurry = false; // [nicht speichern]
         /// false = alter Kasten-Abstand zu den Zellkanten statt der sichtbaren Oberfläche (nur zum Vergleich).
         bool UseSdf = true; // [nicht speichern]
         /// Körper und Beine richten sich an Teller, Schalen und Stängel nach der gezeichneten Form (false nur zum Vergleich).

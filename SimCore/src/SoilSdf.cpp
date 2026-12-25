@@ -213,6 +213,17 @@ namespace AntSim
         return out + math::min(math::max(dx, dy), 0.0f) - round;
     }
 
+    bool SoilSdf::NearDish(float3 p) const
+    {
+        const float x = (p.x - grid.origin.x) / grid.cell, z = (p.z - grid.origin.z) / grid.cell;
+        for (const SolidShape& q : shapes)
+        {
+            const float dx = x - q.center.x, dz = z - q.center.y, most = q.inner + 5.0f;
+            if (q.inner > 0.0f && dx * dx + dz * dz < most * most) return true;
+        }
+        return false;
+    }
+
     float3 SoilSdf::KeepDry(float3 p, float margin) const
     {
         const float c = grid.cell;

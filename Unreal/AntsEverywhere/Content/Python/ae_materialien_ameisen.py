@@ -95,10 +95,10 @@ float3 hang = steig * 0.00016 * saturate(1.4 - px / 0.0030) * glatt;
 float3 k1 = float3(170.0, 260.0, -140.0), k2 = float3(-310.0, 150.0, 330.0), k3 = float3(420.0, -370.0, 240.0);
 float p1 = dot(q, k1) + D2 * 40.0 + gross * 2.0, p2 = dot(q, k2) + D2 * 23.0, p3 = dot(q, k3) + 1.7 + gross * 3.0;
 hang += (cos(p1) * k1 + 0.7 * cos(p2) * k2 + 0.4 * cos(p3) * k3) * 0.000060 * (1.0 - 0.45 * kopf) * saturate(1.4 - px / 0.0040) * glatt * (1.0 - bein);
-// Fühlergruben des Kopfs: flache Mulde, in der der Schaft gelenkig sitzt (Lage wie socket in AntPose.cpp)
-float3 gq = float3(LP.x - 0.0168, abs(LP.y) - 0.0176, LP.z - 0.0217);
-float gd = max(length(gq), 0.0001), grube = kopf * (1.0 - haar) * smoothstep(0.0085, 0.0050, gd);
-hang -= gq / gd * float3(1.0, sign(LP.y), 1.0) * 0.55 * kopf * (1.0 - haar) * smoothstep(0.0085, 0.0065, gd) * smoothstep(0.0035, 0.0055, gd);
+// Fühlergruben des Kopfs: flache Mulde, in der der Schaft gelenkig sitzt (Lage wie socket in AntPose.cpp; der Scan-Kopf mit VA 0.25 hat sie in der Form)
+float3 gq = float3(LP.x - 0.0186, abs(LP.y) - 0.0176, LP.z - 0.0212);
+float gd = max(length(gq), 0.0001), gemalt = step(0.15, VA) * step(VA, 0.225) * (1.0 - haar), grube = gemalt * smoothstep(0.0085, 0.0050, gd);
+hang -= gq / gd * float3(1.0, sign(LP.y), 1.0) * 0.55 * gemalt * smoothstep(0.0085, 0.0065, gd) * smoothstep(0.0035, 0.0055, gd);
 
 // Anliegende Behaarung (Pubeszenz): feine Härchen dicht am Panzer, nach hinten gestrichen, in zwei Lagen (kurz und dicht, lang und dünner
 // gesät), leicht gekreuzt, verwirbelt, in Büscheln mit kahlen Stellen. Dazu die Facetten der Augen (17 µm). Ohne Härchen sieht der Panzer

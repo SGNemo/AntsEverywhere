@@ -47,6 +47,11 @@ PFLANZE = {
     "borke": (((0.68, 0.58, 0.48), (1.02, 0.86, 0.68), 0.90, 0.0), 0.0, 0.16, 0.030),
     "tannenholz": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
 }
+# Größter Weg, den Wind und Scheibe einen Punkt schieben (cm, mit gut einem Viertel Reserve; nachgemessen mit Tools/Deko/weg.py).
+# Um diesen Weg bläst Nanite jede Gruppe von Dreiecken auf, bevor es sie als verdeckt oder außerhalb des Bildes aussortiert.
+# Mit 3 cm für alle blieb in Nahaufnahmen fast alles stehen, vor allem das Moos (100.000 Dreiecke je Polster).
+WEG = {"halm": 2.2, "gras": 2.2, "wedel": 2.2, "kraut": 2.1, "loewenzahn": 1.6, "immergruen": 1.6,
+       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6}
 FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72), "wand": (0.62, 0.62, 0.62)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
@@ -970,7 +975,7 @@ def polster_material(h):
     MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
     # Nur die Spitzen (R nahe 1) zittern ein wenig
     spitze = _custom(h, m, "return float3(0.0, Ecke.r * Ecke.r, 0.0);", "Moosspitzen", [("Ecke", vc, "")], [], -750, 900)
-    _wind_im_glas(h, m, (spitze, ""), 0.0, 0.014)
+    _wind_im_glas(h, m, (spitze, ""), 0.0, 0.014, WEG["polster"])
     return h["finish"](m)
 
 
@@ -1072,8 +1077,8 @@ def _weltort(h, m):
     return wp
 
 
-def _wind_im_glas(h, m, ecke, biege, flatter):
-    """Luftzug und Glas in einem Versatz. Das Spiel setzt Wind (0 = aus) und die Glasmaße (UAntDekoComponent)."""
+def _wind_im_glas(h, m, ecke, biege, flatter, weg=3.0):
+    """Luftzug und Glas in einem Versatz. Das Spiel setzt Wind (0 = aus) und die Glasmaße (UAntDekoComponent). weg siehe WEG."""
     glas = GLAS_HLSL.replace("return float3(q - P.xy, 0.0);", "").replace("P.xy", "Q.xy")
     cu = _custom(h, m, WIND_HLSL.replace("//GLAS", glas), "Luftzug, im Glas", [
         ("P", _weltort(h, m), ""),
@@ -1088,7 +1093,7 @@ def _wind_im_glas(h, m, ecke, biege, flatter):
     ], [], -500, 950)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     # Nanite blendet Gruppen von Dreiecken einzeln aus und muss wissen, wie weit sie sich höchstens bewegen
-    h["setp"](m, "max_world_position_offset_displacement", 3.0)
+    h["setp"](m, "max_world_position_offset_displacement", weg)
 
 
 def pflanzen_material(h, key, tex):
@@ -1138,7 +1143,7 @@ def pflanzen_material(h, key, tex):
     if durch > 0:
         thru = _mul(h, m, base, (h["const3"](m, (0.68 * durch, 0.82 * durch, 0.32 * durch), -600, 700), ""), -400, 650)
         MEL.connect_material_property(thru[0], thru[1], P.MP_SUBSURFACE_COLOR)
-    _wind_im_glas(h, m, (vc, ""), biege, flatter)
+    _wind_im_glas(h, m, (vc, ""), biege, flatter, WEG.get(key, 3.0))
     return h["finish"](m)
 
 

@@ -89,6 +89,8 @@ namespace AntSim
         /// Die Ameise soll am Rand stehen und trinken, nicht darin stecken.
         static constexpr float WetEdge = 1.04f;             // die gezeichnete Flüssigkeit reicht etwas in die Wand (AntHabitatComponent)
         float3 KeepDry(float3 p, float margin) const;
+        /// Steht hier ein Tier so nah an einer Schale, dass etwas von ihm hineinreichen kann? (billig)
+        bool NearDish(float3 p) const;
         /// Schub, der in den Tropfen führte, geht am Rand entlang weiter (sonst bleiben Nachbarinnen dort ineinander stecken).
         float3 AlongEdge(float3 p, float3 push, float margin) const;
         std::vector<DecoBody> decos;       // Steine, Rinde, Zweige (SetDecos)
