@@ -468,6 +468,10 @@ namespace
                 }
                 zs.push_back({ kv.first, back, path, m::distance(t[0], t[frames - 1]), t[frames - 1] });
             }
+            float liceBack = 0.0f, liceMost = 0.0f;
+            for (const Z& z : zs)
+                if ((z.o >> 28) == 4u) { liceBack += z.back; liceMost = std::max(liceMost, z.back); }
+            std::printf("Läuse-Zittern: %.2f cm rückwärts in 2 s (alle zusammen), eine Laus höchstens %.2f cm\n", liceBack, liceMost);
             std::sort(zs.begin(), zs.end(), [](const Z& a, const Z& b) { return a.back > b.back; });
             int jit = 0;
             for (const Z& z : zs) if (z.back > 0.02f) jit++; // > 0,2 mm Rückwärts-Sprünge in 2 s
@@ -598,7 +602,7 @@ namespace
                 }
             }
             std::printf("Läuse-Prüfung: %d von %d Blattläusen stecken in einer Ameise (%d Ameisen bei den Läusen)\n", liceHit, lice, antsAtStem);
-            if (antsAtStem == 0 && lice > 0)
+            if ((antsAtStem == 0 || std::getenv("ANTVIS_LAUS")) && lice > 0)
             {
                 // Probe: 8 Ameisen mitten in die Läuse setzen (am Stängel hinauf laufend), Bild neu bauen, nochmals zählen
                 std::vector<float3> seats;
@@ -615,7 +619,32 @@ namespace
                     moved++;
                 }
                 f.broodFit.clear();
-                BuildFrame(f, w, rig, cut, cam, ps);
+                // 2 s lang wippen die Ameisen leicht; springen die Läuse dabei hin und her?
+                std::vector<float3> p0, p1;
+                float hop = 0.0f, jump = 0.0f;
+                for (int fr = 0; fr < 180; fr++)
+                {
+                    for (int i = 1, q = 0; i < w.Ants.Ants.Length() && q < moved; i++)
+                    {
+                        auto& bd = w.Motion.Bodies[i];
+                        if (!bd.init || w.Ants.Ants[i].state == AntSim::AntState::Unborn) continue;
+                        const float3 d(0.0006f * std::cos(fr * 0.1f + (float)q), 0.0008f * std::sin(fr * 0.07f + (float)q), 0.0f);
+                        bd.thorax = bd.thorax + d; bd.head = bd.head + d; bd.gaster = bd.gaster + d;
+                        q++;
+                    }
+                    BuildFrame(f, w, rig, cut, cam, ps);
+                    std::vector<float3> p2;
+                    for (const Inst& in : f.list[(int)Part::Aphid]) p2.push_back(in.pos);
+                    if (fr >= 120 && p0.size() == p2.size() && p1.size() == p2.size())
+                        for (size_t q = 0; q < p2.size(); q++)
+                        {
+                            const float3 d = p2[q] - p1[q];
+                            jump = std::max(jump, m::length(d));
+                            if (m::dot(d, p1[q] - p0[q]) < 0.0f) hop += m::length(d);
+                        }
+                    p0 = p1; p1 = p2;
+                }
+                std::printf("Läuse-Sprünge: %.3f cm hin und her in 60 Bildern (alle zusammen), größter Schritt %.4f cm\n", hop, jump);
                 int hit2 = 0;
                 for (const Inst& in : f.list[(int)Part::Aphid])
                     for (int i = 0; i < w.Ants.Ants.Length(); i++)
