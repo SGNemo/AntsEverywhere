@@ -495,8 +495,10 @@ namespace AntSim
             j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.distFree = DistFree; j.broodRest = Stats[AntStat::BroodRestFull]; j.restPlaces = Stats[AntStat::RestPlaces]; j.restOver = Stats[AntStat::RestOver]; j.restWaiting = Stats[AntStat::RestWaiting]; j.strays = (byte)(queueLen[4] <= 0 ? 0 : queueLen[5] > 0 ? 1 : 2);
             j.roleAge = (byte)(World != nullptr && s->year.yearOn ? 1 : 0);
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
+            // Je höher das Tempo, desto mehr schafft eine Gräberin je Gang: Dann reichen weniger, sonst fehlen sie bei der Futtersuche (Wachstum, Test 9)
+            j.ts.digShareMax = math::max(math::min(s->tasks.digShareFast, s->tasks.digShareMax), s->tasks.digShareMax * math::min(1.0f, math::pow(4.0f / j.digBook, 0.3f)));
             if (j.digBook > 1.0f && TaskCount.IsCreated())
-                j.digRoom = math::saturate(1.0f - (float)(TaskCount[Task::Dig] + TaskCount[Task::Haul] + TaskCount[Task::Build]) / math::max(1.0f, s->tasks.digShareMax * (float)ActiveAnts()));
+                j.digRoom = math::saturate(1.0f - (float)(TaskCount[Task::Dig] + TaskCount[Task::Haul] + TaskCount[Task::Build]) / math::max(1.0f, j.ts.digShareMax * (float)ActiveAnts()));
             j.tasks = TaskState; j.taskStim = TaskStim; j.huddle = Huddle; j.restLoad = RestLoad; j.foragerRest = ForagerRest; j.bio = World != nullptr ? World->Bio : NativeArray<AntBio>();
             AntDecideNoteJob nj;
             nj.decide = j; nj.soil = soil->Edit(); nj.foragerAge = p.foragerAge; nj.foodOn = (byte)(foodOn ? 1 : 0);
