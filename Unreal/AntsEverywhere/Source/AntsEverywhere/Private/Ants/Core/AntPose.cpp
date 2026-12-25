@@ -995,13 +995,13 @@ namespace AntVis
         const float x = (0.42f * size - 0.0215f * s) / (AP_JawLength * s);
         return 0.25f + (m::clamp(std::asin(m::clamp(x, -0.3f, 0.7f)), -0.2f, 0.65f) + 0.36f) / 1.3f;
     }
-    // Kiefer aus dem Scan: anderes Gelenk, und geschlossen heißt Winkel 0. Die Spitze liegt 0,0278 cm vor und 0,0278 cm innen neben dem Gelenk.
-    static const float AP_ScanTip = 0.0278f;
-    static float AP_ScanJawAngle(float open) { return (open - 0.25f) * 1.3f; }
+    // Kiefer aus dem Scan: anderes Gelenk, und geschlossen heißt Winkel 0. Die Spitze liegt 0,03 cm vor und 0,03 cm innen neben dem Gelenk.
+    static const float AP_ScanTip = 0.0300f;
+    static float AP_ScanJawAngle(float open) { return (open - 0.25f) * 1.3f + 0.07f; }
     static float AP_ScanGrainJaw(float size, float s)
     {
-        const float u = (0.42f * size / s + AP_ScanTip - 0.0201f) / AP_ScanTip; // = sin w + 1 - cos w
-        return 0.25f + m::clamp(0.7854f + std::asin(m::clamp((u - 1.0f) * 0.7071f, -0.7071f, 0.6f)), 0.0f, 0.85f) / 1.3f;
+        const float u = (0.42f * size / s + AP_ScanTip - 0.0183f) / AP_ScanTip; // = sin w + 1 - cos w
+        return 0.25f + m::clamp(0.7854f + std::asin(m::clamp((u - 1.0f) * 0.7071f, -0.7071f, 0.6f)) - 0.07f, 0.0f, 0.85f) / 1.3f;
     }
 
     void AddAnt(PoseFrame& f, const AntLook& a, const PoseSettings& ps)
@@ -1244,12 +1244,12 @@ namespace AntVis
             {
                 // Lage wie im Scan (tier.py, KieferA): geschlossen taucht der rechte Kiefer unter den linken und beide schwenken etwas nach rechts
                 const float zu = m::saturate(1.0f - (open - 0.25f) * 4.0f), r = sd > 0 ? 1.0f : 0.0f;
-                const float w = 0.15f * zu + (float)sd * AP_ScanJawAngle(open);
-                const float ne = m::lerp(0.08f, sd > 0 ? 0.288f : -0.122f, zu);
-                const float3 root = b.head + (fwdT * 0.0405f + side * m::lerp(-0.0205f, 0.0197f, r) - up * m::lerp(0.0042f, 0.0024f, r)) * s; // 0,02 mm höher als im Film, sonst klafft von vorn ein dunkler Spalt
+                const float w = 0.08f * zu + (float)sd * AP_ScanJawAngle(open);
+                const float ne = m::lerp(0.0f, sd > 0 ? 0.13f : -0.17f, zu);
+                const float3 root = b.head + (fwdT * 0.0380f + side * m::lerp(-0.0187f, 0.0179f, r) - up * m::lerp(0.0066f, 0.0048f, r)) * s;
                 const float3 km = fwdT * std::cos(ne) - up * std::sin(ne), ko = up * std::cos(ne) + fwdT * std::sin(ne);
                 AP_Push(f, sd < 0 ? Part::MandibleScanL : Part::MandibleScanR, root, m::normalizesafe(km * std::cos(w) + side * std::sin(w), fwdT), ko,
-                    float3(0.0370f, m::lerp(0.0385f, 0.0370f, r), m::lerp(0.0335f, m::lerp(0.0335f, 0.0315f, zu), r)) * s, data);
+                    float3(0.0370f, m::lerp(0.0385f, 0.0370f, r), m::lerp(0.0365f, m::lerp(0.0365f, 0.0345f, zu), r)) * s, data);
             }
             for (int sd = -1; !scan && sd <= 1; sd += 2)
             {
@@ -1270,7 +1270,7 @@ namespace AntVis
             // sitzt zwischen den Kieferspitzen, nicht davor, und stößt nicht an den Kopf
             const float half = 0.5f * a.grainSize;
             const float w = scan ? AP_ScanJawAngle(AP_ScanGrainJaw(a.grainSize, s)) : 0.0f;
-            const float reach = m::max(scan ? (0.0405f + AP_ScanTip * (std::cos(w) + std::sin(w))) * s + 0.15f * half
+            const float reach = m::max(scan ? (0.0380f + AP_ScanTip * (std::cos(w) + std::sin(w))) * s + 0.15f * half
                 : 0.0389f * s + AP_JawLength * s * std::cos(AP_JawAngle(AP_GrainJaw(a.grainSize, s))) + 0.15f * half, 0.052f * s + 0.9f * half);
             float3 gp = b.head + fwdT * reach - up * 0.006f * s;
             float h1 = AP_Hash01(a.id, 0x5A17), h2 = AP_Hash01(a.id, 0x5A18), h3 = AP_Hash01(a.id, 0x5A19);

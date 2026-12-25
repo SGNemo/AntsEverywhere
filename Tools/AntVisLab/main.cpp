@@ -299,6 +299,7 @@ namespace
             { "jungtier_kropf_last", float3(1.8f, 0.7f, -1.4f), float3(1.75f, 0.03f, 0.0f), 40.0f, 1600, 900 },
             { "gesicht", float3(2.1f, 0.10f, 0.62f), float3(2.1f, 0.045f, 0.12f), 30.0f, 1200, 900 },
             { "gesicht_frei", float3(0.05f, 0.17f, 0.46f), float3(0.0f, 0.045f, 0.13f), 24.0f, 1200, 900 }, // Gesicht ohne Last, wie auf den Makrofotos
+            { "gesicht_foto", float3(0.0f, 0.40f, 0.36f), float3(0.0f, 0.045f, 0.125f), 20.0f, 1200, 900 }, // Blick senkrecht aufs Gesicht, wie auf den Makrofotos
             { "kopf_seite", float3(-0.42f, 0.05f, 0.14f), float3(0.0f, 0.045f, 0.14f), 24.0f, 1200, 900 },
             { "kopf_unten", float3(-0.15f, -0.25f, 0.30f), float3(0.0f, 0.045f, 0.13f), 24.0f, 1200, 900 },
             { "kruemel", float3(2.22f, 0.20f, 0.42f), float3(2.1f, 0.05f, 0.15f), 32.0f, 1200, 900 },

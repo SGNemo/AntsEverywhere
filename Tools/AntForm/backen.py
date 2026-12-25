@@ -59,13 +59,15 @@ def scan_teil(film):
     if film == "KopfA":
         f = f[c[f[:, 0], 3] < .5]; da, f = np.unique(f, return_inverse=True); v, n, c, f = v[da], n[da], c[da], f.reshape(-1, 3); c[:, 2] = 0; c[:, 3] = 0      # Blau heißt im Scan Grubenhaut, im Spiel wäre es Auge
     else:
-        c = np.tile([.42, 0, 0, 1.], (len(v), 1)); rl = .20 * (v[:, 2] - .306) + .5 * np.clip(v[:, 2] - .66, 0, 1); c[:, 0] -= .30 * np.clip((-.53 - v[:, 0] - rl) * 15, 0, 1)      # Zähne dunkler
+        c = np.tile([.42, 0, 0, 1.], (len(v), 1)); rl = .20 * (v[:, 2] - .306) + .5 * np.clip(v[:, 2] - .66, 0, 1); c[:, 0] = .36 - .36 * np.clip((-.44 - v[:, 0] - rl) * 9, 0, 1)      # Zähne dunkler
     if film == "KieferA":                           # Endzahn für das grobe Netz etwas länger und spitzer
         v = v.astype(np.float64); u = np.clip((-.55 - v[:, 0]) / .2, 0, 1) ** 2 * np.clip((v[:, 2] - .77) / .03, 0, 1); my = v[(v[:, 0] < -.66) & (v[:, 2] > .8), 1].mean()
-        v[:, 0] -= .11 * u; v[:, 2] -= .045 * u; v[:, 1] += (my - v[:, 1]) * .6 * u
+        v[:, 0] -= .05 * u; v[:, 2] -= .03 * u; v[:, 1] += (my - v[:, 1]) * .6 * u
+        a, b = v[:, 0], v[:, 2]; M = np.stack([1 + 0 * a, a, b, a * a, a * b, b * b], 1); y = M @ np.linalg.lstsq(M, v[:, 1], rcond=None)[0]     # im Spiel sieht man sie meist flach von vorn: weniger gewölbt
+        v[:, 1] -= .45 * (y - y[np.argmin(a * a + (b - .1) ** 2)]); n = eckennormalen(v, f)
     h, w = np.concatenate([k for k, _ in s.haar]), np.concatenate([w for _, w in s.haar])
     if film == "KopfA":
-        v = ohne_hals(v.astype(np.float64)); n = eckennormalen(v, f); h, w = mehr_borsten(v, n, h, w)
+        v = ohne_hals(v.astype(np.float64)); v = spielkopf(v, f); n = eckennormalen(v, f); h, w = mehr_borsten(v, n, h, w)
         t = [taster(v, sd, *a) for sd in (-1, 1) for a in ((.034, .0085, .034, .0010), (.030, .0040, .019, .0009))]
     return dict(v=v, n=n, f=f, c=c, h=h, w=w, **(dict(dazu=t) if film == "KopfA" else {}))
 
@@ -76,6 +78,18 @@ def ohne_hals(v):
     a, b = d[:, 0], d @ np.array([0, .714, -.70]); M = np.stack([1 + 0 * a, a * a, b, b * b, a * a * b], 1); ring = (w > 27) & (w < 42) & (R > .025)
     q = np.linalg.lstsq(M[ring], R[ring], rcond=None)[0]; m = np.clip((31 - w) / 5, 0, 1)
     return d * (R + m * (np.minimum(M @ q, .047) - R))[:, None]
+
+
+def spielkopf(v, f):
+    """Falten an Fühlergruben und Kopfschild glätten (das grobe Netz macht daraus Knicke), Wangen und Kehle nach vorn etwas verjüngen"""
+    from scipy.sparse import coo_matrix, diags
+    k = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); A = coo_matrix((np.ones(len(k)), (k[:, 0], k[:, 1])), shape=(len(v),) * 2).tocsr(); A = A + A.T
+    A = diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A; x, y, z = v.T
+    m = np.clip((y - .002) / .004, 0, 1) * np.clip((z + .004) / .006, 0, 1) * np.clip((.0335 - np.abs(x)) / .004, 0, 1) * np.clip((.0535 - z) / .004, 0, 1); m = m[:, None]
+    for _ in range(90):
+        v = v + m * (A @ v - v)
+    x, y, z = v.T; t = np.clip((z - .002) / .05, 0, 1); t = t * t * (3 - 2 * t); u = np.clip((.004 - y) / .012, 0, 1)
+    return np.stack([x * (1 - .13 * t * u), y * (1 - .30 * t * u), z], 1)
 
 
 def mehr_borsten(v, n, h, w):
@@ -313,6 +327,8 @@ def main(ordner):
         augen = None
         if film.startswith("Kopf"):
             q["c"] = q["c"].copy(); q["c"][:, 0] = 0  # Rot heißt in nah.py Kopfschild, im Spiel wäre es Gelenkhaut
+            if scan:                                # Vorderrand über den Kiefern rotbraun wie auf den Fotos, sonst stößt Schwarz hart auf Braun
+                q["c"][:, 0] = .34 * np.clip((q["v"][:, 2] - .030 + .25 * np.abs(q["v"][:, 0])) / .024, 0, 1) ** 1.5 * (q["c"][:, 1] < .01)
             # Waben der Augen (Abstand .001 bis .0017) macht das Material; im groben Netz gäben sie nur Dellen
             m = np.flatnonzero(q["c"][:, 1] > .01)          # auch der weiche Rand
             if len(m) > 20000:
