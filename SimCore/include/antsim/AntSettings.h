@@ -143,7 +143,8 @@ namespace AntSim
         float depthLead = 45.0f;          // ... und höchstens so viele mm unter die tiefste ausgebaute Kammer: dann ist erst wieder eine Kammer dran (Annahme), 0 = aus
         float depthPerVolume = 26.0f;     // ... es sei denn, das Nest hat schon viel Raum: so viele mm × (Hohlraum in cm³) hoch 0,65 sind immer erlaubt (Annahme)
         float deepFirst = 0.3f;           // solange das Nest noch flach ist, werden Kammern um so viel seltener erweitert (erst Schacht, dann Kammern; García Ibarra 2023), 0 = aus
-        float deepFirstCrowd = 0.92f;     // dasselbe für sehr große Kolonien (ab 1000 Tieren zunehmend, voll ab 1400): sonst ziehen die vielen Kammern zu viele von den Futterstraßen ab (Annahme)
+        float deepFirstCrowd = 1.0f;      // dasselbe für sehr große Kolonien (ab 1000 Tieren zunehmend, voll ab 1400), solange das Nest noch keine deepFirstUntil tief ist: sonst zieht der Ausbau der Kammern zu viele von den Futterstraßen ab (Annahme)
+        float deepFirstUntil = 60.0f;     // ... Tiefe in mm, danach bauen auch sie Kammern wie alle anderen (Annahme)
         float deepFocus = 2.0f;          // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
