@@ -110,7 +110,7 @@ def kopf_koenigin():
     def form(p):
         """von oben gesehen hinten breit mit Ecken und eingebuchtetem Hinterrand, nach vorn schmaler: keine Kugel"""
         for sd in (-1, 1):                                                     # Augen größer; der Panzer ringsum wölbt sich mit, darum keine Kante
-            q = p - AUGE_M * [sd, 1, 1] * M * k; p = p + q * (.20 * step(.0290, .0120, np.linalg.norm(q, axis=-1)))[..., None]
+            q = p - AUGE_M * [sd, 1, 1] * M * k; p = p + q * (.09 * step(.0330, .0100, np.linalg.norm(q, axis=-1)))[..., None]
         x, y, z = p[..., 0], p[..., 1], p[..., 2]; hi = step(-.006, -.034, z)
         return np.stack([x * (1 + .135 * hi - .07 * step(.012, .038, z)), y * (1 - .06 * hi), z + hi * (.0030 * np.clip(1 - (x / .030) ** 2, 0, 1) - .0030 * g(np.abs(x) - .030, .013))], -1)
     e = 2e-4; J = np.stack([(form(s.v + np.eye(3)[i] * e) - form(s.v - np.eye(3)[i] * e)) / (2 * e) for i in range(3)], -1)

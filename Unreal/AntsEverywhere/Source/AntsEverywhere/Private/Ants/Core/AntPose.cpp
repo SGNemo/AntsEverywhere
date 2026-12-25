@@ -1215,13 +1215,13 @@ namespace AntVis
                 int ab = RigLayout::Legs * 3 + sd * 3;
                 // Schaft sitzt in der Fühlergrube des Kopfs (das Gelenk der Simulation liegt etwas davor)
                 const float out = m::dot(j[ab] - b.head, side) < 0.0f ? -1.0f : 1.0f;
-                const float3 socket = b.head + (scan ? fwdT * 0.0122f + side * (out * 0.0197f) + up * 0.0231f : fwdT * 0.0172f + side * (out * 0.0174f) + up * 0.0215f) * s;
+                const float3 socket = b.head + (scan ? fwdT * 0.0122f + side * (out * 0.0197f) + up * 0.0231f : fwdT * 0.0168f + side * (out * 0.0166f) + up * 0.0196f) * s; // Gelenkkopf halb in der Grube versenkt
                 float3 p[3] = { socket, j[ab + 1], j[ab + 2] };
                 if (brood) around(p, 3);
                 if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));
                 // Beide Rohre sind am Knick offen: ineinander schieben, sonst sieht man dort hindurch. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
                 const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);
-                AP_Rod(f, Part::Scape, p[0] - (ds * (scan ? 0.0005f : 0.0030f) + up * (scan ? 0.0006f : 0.0010f)) * s, p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
+                AP_Rod(f, Part::Scape, p[0] - (scan ? ds * 0.0005f + up * 0.0006f : ds * 0.0008f + up * 0.0015f) * s, p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
                 AP_Rod(f, Part::Funiculus, p[1] - dg * (0.0045f * s) + ds * (0.0010f * s), p[2], 0.011f * s, up, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,

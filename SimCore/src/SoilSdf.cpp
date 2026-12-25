@@ -213,6 +213,56 @@ namespace AntSim
         return out + math::min(math::max(dx, dy), 0.0f) - round;
     }
 
+    bool SoilSdf::NearDish(float3 p) const
+    {
+        const float x = (p.x - grid.origin.x) / grid.cell, z = (p.z - grid.origin.z) / grid.cell;
+        for (const SolidShape& q : shapes)
+        {
+            const float dx = x - q.center.x, dz = z - q.center.y, most = q.inner + 5.0f;
+            if (q.inner > 0.0f && dx * dx + dz * dz < most * most) return true;
+        }
+        return false;
+    }
+
+    float3 SoilSdf::KeepDry(float3 p, float margin) const
+    {
+        const float c = grid.cell;
+        const float3 u = (p - grid.origin) / c;
+        for (const SolidShape& q : shapes)
+        {
+            if (q.inner <= 0.0f || u.y > q.top + 3.0f || u.y < q.bottom) continue;
+            const float2 rel = float2(u.x, u.z) - q.center;
+            const float least = q.inner * WetEdge + margin / c, r2 = math::dot(rel, rel);
+            if (r2 >= least * least) continue;
+            const float r = math::sqrt(r2);
+            const float2 axis = r > 1e-4f ? rel / r : float2(1.0f, 0.0f);
+            p.x += axis.x * (least - r) * c;
+            p.z += axis.y * (least - r) * c;
+        }
+        return p;
+    }
+
+    float3 SoilSdf::AlongEdge(float3 p, float3 push, float margin) const
+    {
+        const float c = grid.cell;
+        const float3 u = (p - grid.origin) / c;
+        for (const SolidShape& q : shapes)
+        {
+            if (q.inner <= 0.0f || u.y > q.top + 3.0f || u.y < q.bottom) continue;
+            const float2 rel = float2(u.x, u.z) - q.center;
+            const float r = math::length(rel), least = q.inner * WetEdge + margin / c;
+            if (r < 1e-4f || r > least + 1.0f) continue;
+            const float2 axis = rel / r;
+            const float in = -(push.x * axis.x + push.z * axis.y), over = in - math::max(0.0f, r - least) * c;
+            if (over <= 0.0f) continue;
+            const float2 side(-axis.y, axis.x);
+            const float turn = push.x * side.x + push.z * side.y < 0.0f ? -over : over;
+            push.x += axis.x * over + side.x * turn;
+            push.z += axis.y * over + side.y * turn;
+        }
+        return push;
+    }
+
     float SoilSdf::Distance(float3 p, float3& normal, bool body) const
     {
         float c = grid.cell;

@@ -140,6 +140,12 @@ struct FAntSimState
 	TArray<TUniquePtr<FMeshScratch>> Scratch;
 	TArray<FChunkMesh> MeshResults;
 	FMeshMode ResultsMode;
+	/// Stufe der Öffnung: alle betroffenen Chunks gehören zusammen. Einzeln gezeigt klaffen zwischen alten und neuen Löcher.
+	bool bStep = false;
+	int32 StepPhase = 0;       // 0 = Ergebnisse liegen bereit, 1 = hochladen, 2 = zeigen, 3 = alte leeren
+	TArray<int32> StepBlocks;  // betroffene Blöcke
+	int32 StepNext = 0;        // nächster Block zum Hochladen
+	TSharedPtr<const AntSim::NestWindow> MeshWindow; // Öffnung, mit der die gezeigten Chunks gebaut sind
 	AntCam::RideCam Ride; // Mitlauf-Kamera
 	/// Öffnung des Nestlichts (leer = aus). Wird nie verändert, nur ersetzt: der Bau im Hintergrund hält seine eigene fest.
 	TSharedPtr<const AntSim::NestWindow> Window;
@@ -289,6 +295,8 @@ struct FAntSimState
 			R.N[i] = SimSpace::ToUE(B.Normals[i]);
 			// Sand: UV0 = (Feuchte, lose Krümel) wie im Bildtest; Röntgen: UV wie geliefert
 			R.UV[i] = Mode.bXRay ? FVector2D(B.Uvs[i].x, B.Uvs[i].y) : FVector2D(B.Wetness[i].x, B.Wetness[i].y);
+			// Räume heben sich so auch von fern vom hellen Bruch ab (PC-Runde 21: alles gleich hell, keine Kammer zu erkennen)
+			if (Mode.Window && !Mode.bXRay) R.UV[i].X = FMath::Max(R.UV[i].X, 0.72 * (double)AntSim::RoomWall(g, Cells, SoilSys.InitialHeight, B.Vertices[i], B.Normals[i]));
 			if (bStream && !Mode.bXRay) R.UV[i].X = FMath::Max(R.UV[i].X, (double)Deko::BankWet(World.Habitat, B.Vertices[i])); // nasses Ufer
 		}
 		R.Tri.SetNumUninitialized(ic);
@@ -469,6 +477,8 @@ void AAntTerrarium::ShowSimulation()
 void AAntTerrarium::RebuildAllChunks()
 {
 	FAntSimState& S = *Sim;
+	DropStep();
+	S.MeshWindow = S.Window;
 	SandMesh->ClearAllMeshSections();
 	XRayMesh->ClearAllMeshSections();
 	for (UProceduralMeshComponent* C : SandChunks) if (C) C->ClearAllMeshSections();
@@ -972,16 +982,21 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		{
 			if (MeshTask.IsValid())
 			{
-				UploadChunkMeshes();
+				if (!S.bStep) UploadChunkMeshes();
 				Perf.MeshBuildMs = (float)S.MeshMs;
 				MeshTask = UE::Tasks::FTask();
 			}
 			TArray<int32> List;
-			S.CollectDirty(FMath::Max(1, MaxChunksPerFrame), List);
+			const bool bReady = !S.bStep || UploadStep();
+			const FMeshMode Mode = CurrentMeshMode();
+			const bool bNewStep = bReady && !Mode.bXRay && Mode.Window != S.MeshWindow;
+			if (bReady) S.CollectDirty(bNewStep ? INT32_MAX : FMath::Max(1, MaxChunksPerFrame), List);
+			if (bReady && !Mode.bXRay) S.MeshWindow = Mode.Window;
 			if (List.Num() > 0)
 			{
+				S.bStep = bNewStep;
+				S.StepPhase = 0;
 				S.SnapshotChunks(List);
-				const FMeshMode Mode = CurrentMeshMode();
 				S.ResultsMode = Mode;
 				FAntSimState* St = Sim;
 				MeshTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [St, Mode, List = MoveTemp(List)]()
@@ -1177,7 +1192,9 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	const bool bWindow = NestOpen > 0.f || Was > 0.f || S.Window; // sonst leuchten nur die Kammern
 	const bool bStep = NestOpen != Was, bSide = S.Window && S.Window->Side != Side;
 	// Beim Auf- und Zublenden in Stufen, sonst alle 2 s, weil weiter gegraben wird. Gerechnet wird nebenher (FNestJob).
-	if (bWindow && (bSide || NestTimer <= 0.f || (bStep && (NestOpen <= 0.f || NestOpen >= 1.f))))
+	const bool bDue = bWindow && (bSide || NestTimer <= 0.f || (bStep && (NestOpen <= 0.f || NestOpen >= 1.f)));
+	if (bDue && S.bStep) NestTimer = 0.f; // die vorige Stufe ist noch nicht zu sehen: gleich danach
+	else if (bDue)
 	{
 		NestTimer = bStep ? 0.12f : 2.f;
 		S.bWantWindow = true;
@@ -1185,14 +1202,12 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		S.WantAmount = NestOpen * NestOpen * (3.f - 2.f * NestOpen);
 	}
 
-	// Lämpchen: je fertiger Kammer eines unter der Decke, bei offener Erde in der vorderen Hälfte. In der Mitte beschien es
-	// am PC vor allem den Rand der Öffnung, Rückwand und Tiere blieben dunkel.
+	// Lämpchen: je fertiger Kammer eines, bei offener Erde etwas vor der Mitte. Es hält Abstand zu Decke und Rand: Millimeter
+	// daneben ist Erde hundertmal heller als das Zimmerlicht und brannte am PC weiß aus (Runde 21).
 	const int3 Front = Side == 0 ? int3(0, 0, -1) : Side == 1 ? int3(-1, 0, 0) : Side == 2 ? int3(0, 0, 1) : int3(1, 0, 0);
 	FVector Middle = FVector::ZeroVector; // Mitte der beleuchteten Kammern
 	FBox RoomBox(ForceInit);
-	// Von fern sind die Kammern nur ein paar Bildpunkte groß und dürfen heller sein, nah wirkte das am PC milchig
-	const float CamAway = Pawn ? (float)FVector::Dist(Pawn->GetActorLocation(), NestMiddle) : 0.f;
-	const float LampCd = FMath::Lerp(0.0016f, 0.0036f, FMath::SmoothStep(10.f, 34.f, CamAway));
+	constexpr float LampCd = 0.0014f; // 0,0036 von fern überstrahlte in Runde 21 Wände und Ränder
 	int32 Lit = 0;
 	const auto& Rooms = S.World.Ants.Chambers;
 	const AntSim::GridInfo& g = SoilSys.Grid;
@@ -1205,19 +1220,21 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		// höchste freie Zelle darüber, damit die Lampe nie in der Erde steckt
 		int3 At((int)Room.x, (int)Room.y, (int)Room.z);
 		if (!g.InBounds(At) || SoilSys.Cells[g.Index(At)] != AntSim::CellType::Air) continue;
-		const int Ahead = NestOpen > 0.f ? (int)(0.5f * (Side == 0 || Side == 2 ? Shape.z : Shape.x)) : 0;
+		const int Ahead = NestOpen > 0.f ? (int)(0.3f * (Side == 0 || Side == 2 ? Shape.z : Shape.x)) : 0;
 		for (int h = 0; h < Ahead; h++)
 		{
 			const int3 Next = At + Front;
 			if (!g.InBounds(Next) || SoilSys.Cells[g.Index(Next)] != AntSim::CellType::Air) break;
 			At = Next;
 		}
-		for (int h = 0; h < (int)Shape.y - 1; h++)
+		int Rise = 0;
+		for (; Rise < (int)Shape.y - 1; Rise++)
 		{
 			const int3 Up = At + int3(0, 1, 0);
 			if (!g.InBounds(Up) || SoilSys.Cells[g.Index(Up)] != AntSim::CellType::Air) break;
 			At = Up;
 		}
+		At.y -= (Rise + 1) / 3;
 		if (!NestLamps.IsValidIndex(Lit))
 		{
 			UPointLightComponent* L = NewObject<UPointLightComponent>(this);
@@ -1236,7 +1253,6 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		Middle += Want;
 		const FVector Reach = SimSpace::ToUE(AntSim::float3(Shape.x, Shape.y, Shape.z) * g.cell).GetAbs();
 		RoomBox += FBox(Want - Reach, Want + Reach);
-		// Runde 20 am PC: 0,002 cd wirkte nah am natürlichsten, 0,006 half nur in der Gesamtansicht
 		L->SetIntensity(LampCd * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
@@ -1244,7 +1260,6 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 
 	if (Lit > 0)
 	{
-		NestMiddle = GetActorTransform().TransformPosition(RoomBox.GetCenter());
 		if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed) { bNestFramed = true; Pawn->FrameNest(RoomBox.TransformBy(GetActorTransform())); }
 	}
 
@@ -1268,13 +1283,13 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Goal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, 4.0);
 		const FVector Now = NestFill->GetRelativeLocation();
 		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, Goal, DeltaSeconds, 1.5f) : Goal);
-		// 0,08 cd ergeben dort rund 3,5 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
-		NestFill->SetIntensity(0.08f * NestOpen);
+		// 0,05 cd ergeben dort rund 2 lx, etwa so viel wie das Zimmerlicht (geschätzt); 0,08 machte in Runde 21 alles flach
+		NestFill->SetIntensity(0.05f * NestOpen);
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }
 
-UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection)
+UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection, bool bNext)
 {
 	// Je 2×2×2 Chunks teilen sich eine Komponente (ein Abschnitt je Chunk): Ändert sich ein Chunk, lädt Unreal
 	// nur diesen Block neu hoch (statt früher alle 168), und der Render-Thread hat ~24 statt 168 Objekte
@@ -1285,12 +1300,12 @@ UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk, i
 	const int32 Block = cx / 2 + bx * (cy / 2 + by * (cz / 2));
 	OutSection = (cx & 1) | ((cy & 1) << 1) | ((cz & 1) << 2);
 
-	TArray<TObjectPtr<UProceduralMeshComponent>>& List = bForXRay ? XRayChunks : SandChunks;
+	TArray<TObjectPtr<UProceduralMeshComponent>>& List = bForXRay ? XRayChunks : bNext ? SandNext : SandChunks;
 	if (List.Num() <= Block) List.SetNum(Block + 1);
 	if (UProceduralMeshComponent* C = List[Block]) return C;
 	UProceduralMeshComponent* Parent = bForXRay ? XRayMesh.Get() : SandMesh.Get();
 	UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this,
-		FName(*FString::Printf(TEXT("%s_Block%02d"), bForXRay ? TEXT("Roentgen") : TEXT("Sand"), Block)), RF_Transient);
+		MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), FName(*FString::Printf(TEXT("%s_Block%02d"), bForXRay ? TEXT("Roentgen") : TEXT("Sand"), Block))), RF_Transient);
 	C->SetupAttachment(Parent);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetCanEverAffectNavigation(false);
@@ -1305,12 +1320,12 @@ UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk, i
 void AAntTerrarium::SyncChunkVisibility()
 {
 	// Andere Stellen schalten SandMesh/XRayMesh sichtbar/unsichtbar; die Chunk-Meshes folgen ihren Eltern.
-	for (int32 k = 0; k < 2; k++)
+	for (int32 k = 0; k < 3; k++)
 	{
-		UProceduralMeshComponent* Parent = k ? XRayMesh.Get() : SandMesh.Get();
+		UProceduralMeshComponent* Parent = k == 1 ? XRayMesh.Get() : SandMesh.Get();
 		const bool bVis = Parent && Parent->IsVisible();
 		const bool bShadow = Parent && Parent->CastShadow;
-		for (UProceduralMeshComponent* C : (k ? XRayChunks : SandChunks))
+		for (UProceduralMeshComponent* C : (k == 1 ? XRayChunks : k == 2 ? SandNext : SandChunks))
 		{
 			if (!C) continue;
 			if (C->IsVisible() != bVis) C->SetVisibility(bVis);
@@ -1360,6 +1375,92 @@ void AAntTerrarium::UploadChunkMeshes()
 	S.MeshResults.Reset();
 	Perf.RemeshChunks += Done;
 	Perf.DirtyChunksLeft = S.DirtyCount();
+}
+
+void AAntTerrarium::DropStep()
+{
+	FAntSimState& S = *Sim;
+	if (S.bStep && MeshTask.IsValid() == false)
+		for (const FChunkMesh& R : S.MeshResults)
+			if (R.Chunk < S.World.Soil.ChunkDirty.Length()) S.World.Soil.ChunkDirty[R.Chunk] = 1;
+	if (S.bStep) S.MeshResults.Reset();
+	for (UProceduralMeshComponent* C : SandNext) if (C && C->GetNumSections() > 0) C->ClearAllMeshSections();
+	S.bStep = false;
+	S.StepPhase = 0;
+	S.StepBlocks.Reset();
+}
+
+bool AAntTerrarium::UploadStep()
+{
+	FAntSimState& S = *Sim;
+	// Ansicht hat inzwischen gewechselt (nach dem Umschalten in Phase 3 ist schon alles gezeigt)
+	if (S.StepPhase < 3 && !(S.ResultsMode == CurrentMeshMode())) { DropStep(); return true; }
+	if (S.StepPhase == 0)
+	{
+		S.StepBlocks.Reset();
+		int32 Sec = 0;
+		for (const FChunkMesh& R : S.MeshResults)
+		{
+			ChunkMesh(false, R.Chunk, Sec);
+			UProceduralMeshComponent* Next = ChunkMesh(false, R.Chunk, Sec, true);
+			S.StepBlocks.AddUnique(SandNext.IndexOfByKey(Next));
+		}
+		S.StepNext = 0;
+		S.StepPhase = 1;
+	}
+	if (S.StepPhase == 1)
+	{
+		// Höchstens rund 3 ms je Bild: auf einmal ruckelte das Aufblenden
+		static const TArray<FLinearColor> NoColors;
+		static const TArray<FProcMeshTangent> NoTangents;
+		const double T0 = FPlatformTime::Seconds();
+		while (S.StepNext < S.StepBlocks.Num() && FPlatformTime::Seconds() - T0 < 0.003)
+		{
+			const int32 Block = S.StepBlocks[S.StepNext++];
+			UProceduralMeshComponent* Old = SandChunks[Block];
+			UProceduralMeshComponent* Next = SandNext[Block];
+			UMaterialInterface* Mat = bRealisticSand ? SandMaterial.Get() : nullptr;
+			if (!Mat) { if (!PlainSand) PlainSand = Colored(nullptr, FLinearColor(0.32f, 0.22f, 0.12f)); Mat = PlainSand; }
+			uint32 Fresh = 0; // Abschnitte mit neuem Chunk, die übrigen kommen unverändert aus dem gezeigten Block
+			for (const FChunkMesh& R : S.MeshResults)
+			{
+				int32 Sec = 0;
+				if (ChunkMesh(false, R.Chunk, Sec, true) != Next) continue;
+				if (R.Tri.Num() > 0) Next->CreateMeshSection_LinearColor(Sec, R.V, R.Tri, R.N, R.UV, NoColors, NoTangents, false);
+				Fresh |= 1u << Sec;
+			}
+			for (int32 k = 0; k < Old->GetNumSections(); k++)
+			{
+				const FProcMeshSection* Part = (Fresh >> k) & 1u ? nullptr : Old->GetProcMeshSection(k);
+				if (Part && Part->ProcIndexBuffer.Num() > 0) Next->SetProcMeshSection(k, *Part);
+			}
+			for (int32 k = 0; k < Next->GetNumSections(); k++)
+			{
+				if (Next->GetMaterial(k) != Mat) Next->SetMaterial(k, Mat);
+				Next->SetMeshSectionVisible(k, false);
+			}
+		}
+		if (S.StepNext >= S.StepBlocks.Num()) S.StepPhase = 2; // gezeigt wird im nächsten Bild, dann liegt alles auf der Grafikkarte
+		return false;
+	}
+	if (S.StepPhase == 2)
+	{
+		for (int32 Block : S.StepBlocks)
+		{
+			for (int32 k = 0; k < SandChunks[Block]->GetNumSections(); k++) SandChunks[Block]->SetMeshSectionVisible(k, false);
+			for (int32 k = 0; k < SandNext[Block]->GetNumSections(); k++) SandNext[Block]->SetMeshSectionVisible(k, true);
+			Swap(SandChunks[Block], SandNext[Block]);
+		}
+		Perf.RemeshChunks += S.MeshResults.Num();
+		S.MeshResults.Reset();
+		S.StepPhase = 3;
+		return false;
+	}
+	for (int32 Block : S.StepBlocks) SandNext[Block]->ClearAllMeshSections();
+	S.StepBlocks.Reset();
+	S.StepPhase = 0;
+	S.bStep = false;
+	return true;
 }
 
 void AAntTerrarium::SetInstances(UInstancedStaticMeshComponent* C, const TArray<FTransform>& T)
