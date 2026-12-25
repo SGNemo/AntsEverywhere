@@ -11,10 +11,11 @@ INC = os.path.join(os.path.dirname(b.INC), "RockShapes.inc")
 
 if __name__ == "__main__":
     bpy.ops.wm.open_mainfile(filepath=os.path.join(b.HERE, "out", "biotop.blend"))
-    for k in "ABCDEF":
+    for k in "ABCDEFGHIJKL":
         b.add_solid("Fels" + k, bpy.data.meshes["V_SM_Fels_" + k], 5)
     for k in "AB":
         b.add_solid("Ast" + k, bpy.data.meshes["V_SM_Ast_" + k], 2)
+    b.add_solid("Stamm", bpy.data.meshes["V_SM_Stamm"], 4)
     with open(INC, "w", encoding="utf-8") as f:
         f.write("// Erzeugt von Tools/Deko/fels_backen.py – nicht von Hand ändern. Aufbau wie DecoShapes.inc.\n")
         for n, cols in b.solids:

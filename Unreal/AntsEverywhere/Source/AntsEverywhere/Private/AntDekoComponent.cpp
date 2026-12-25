@@ -3,11 +3,15 @@
 #include "SimSpace.h"
 #include "Deko/BachForm.h"
 #include "Deko/DekoLayout.h"
+#include "Deko/Umland.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/MeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -38,6 +42,9 @@ static TAutoConsoleVariable<int32> CVarAntGrasSchatten(TEXT("ant.gras.schatten")
 
 static TAutoConsoleVariable<int32> CVarAntGrasStrahlen(TEXT("ant.gras.strahlen"), 0,
 	TEXT("Gras und Kraeuter in der Strahlen-Szene (Lampenschatten, Abprall-Licht): 1 = ja, 0 = nein (nah am Gras 28 % schneller)"));
+
+static TAutoConsoleVariable<int32> CVarAntUmland(TEXT("ant.umland"), 1,
+	TEXT("Waldboden mit Bewuchs rings um das Becken (nur Umgebung Natur): 1 = an, 0 = aus (zum Messen der Bildrate)"));
 
 UAntDekoComponent::UAntDekoComponent()
 {
@@ -167,6 +174,7 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 {
 	bPlaced = true;
 	PlaceStream(W);
+	bUmland = false; // Bodenhöhe am Rand kann neu sein
 	Pieces.Reset();
 	NextPiece = 0;
 	std::vector<Deko::Inst> All;
@@ -326,4 +334,129 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 		}
 	}
 	if (bShow) FollowGround(W);
+}
+
+void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterface* Soil, float GroundZ)
+{
+	bUmland = true;
+	UmlandWind = -1.f;
+	for (const TObjectPtr<UPrimitiveComponent>& C : UmlandTeile) if (C) C->DestroyComponent();
+	UmlandTeile.Reset();
+	for (FUmlandFeld& F : Umland) { F.Teile.Reset(); F.bShown = false; }
+
+	Deko::UmlandFeld Felder[Deko::UmlandFelder];
+	Deko::BuildUmland(W, GroundZ, Felder);
+	static const TArray<FLinearColor> NoColors;
+	static const TArray<FProcMeshTangent> NoTangents;
+	int32 Count = 0;
+	for (int32 s = 0; s < Deko::UmlandFelder; s++)
+	{
+		if (s == Deko::UmlandRechts && W.Soil.Grid.Connected()) continue; // dort steht das zweite Becken
+		const Deko::UmlandFeld& F = Felder[s];
+		auto Add = [&](UPrimitiveComponent* C)
+		{
+			C->SetupAttachment(this);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetVisibleInRayTracing(false);          // Umgebung: für die Strahlen reicht das Rundum-Foto
+			C->bAffectDistanceFieldLighting = false;
+			C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; // Schatten stehen still, das spart jedes Bild
+			C->SetVisibility(false);
+			C->RegisterComponent();
+			UmlandTeile.Add(C);
+			Umland[s].Teile.Add(C);
+		};
+		// ---- Boden
+		{
+			UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), TEXT("Umland_Boden")), RF_Transient);
+			Add(C);
+			const int32 n = (int32)F.pos.size();
+			TArray<FVector> V, N;
+			TArray<FVector2D> Uv;
+			TArray<int32> Tri;
+			V.Reserve(n); N.Reserve(n); Uv.Reserve(n);
+			for (int32 i = 0; i < n; i++)
+			{
+				V.Add(SimSpace::ToUE(F.pos[i]));
+				N.Add(SimSpace::ToUE(F.normal[i]));
+				Uv.Add(FVector2D(0.0, 0.0)); // wie UploadChunkMeshes: Feuchte und Füllung, hier trocken
+			}
+			Tri.Reserve((int32)F.tri.size());
+			for (size_t k = 0; k + 2 < F.tri.size(); k += 3)
+			{
+				// In Unreal zeigt Cross(B - A, C - A) bei sichtbarer Vorderseite gegen die Normale
+				const int32 a = F.tri[k], b = F.tri[k + 1], c = F.tri[k + 2];
+				const bool bTurn = FVector::DotProduct(FVector::CrossProduct(V[b] - V[a], V[c] - V[a]), N[a] + N[b] + N[c]) > 0.0;
+				Tri.Add(a); Tri.Add(bTurn ? c : b); Tri.Add(bTurn ? b : c);
+			}
+			C->CreateMeshSection_LinearColor(0, V, Tri, N, Uv, NoColors, NoTangents, false);
+			if (Soil) C->SetMaterial(0, Soil);
+		}
+		// ---- Bewuchs und Steine
+		TArray<TArray<FTransform>> T;
+		TArray<TArray<float>> Tint;
+		T.SetNum(Deko::MeshCount);
+		Tint.SetNum(Deko::MeshCount);
+		for (const Deko::Inst& Q : F.inst)
+		{
+			const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, SimSpace::ToUE(Q.up).GetSafeNormal()) * FQuat(FVector::UpVector, -Q.yaw);
+			T[Q.mesh].Add(Place(Rot, SimSpace::ToUE(Q.pos), FVector(Q.scale)));
+			Tint[Q.mesh].Add(Q.tint);
+		}
+		for (int32 i = 0; i < Deko::MeshCount; i++)
+		{
+			if (T[i].Num() == 0) continue;
+			const FString Name(Deko::MeshNames[i]);
+			UStaticMesh* Mesh = LoadPart(*Name);
+			if (!Mesh) continue;
+			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UInstancedStaticMeshComponent::StaticClass(), FName(*(TEXT("Umland_") + Name))), RF_Transient);
+			C->SetStaticMesh(Mesh);
+			C->NumCustomDataFloats = 1;
+			C->SetCastShadow(!Deko::IsFlat(i));
+			Add(C);
+			C->AddInstances(T[i], false);
+			for (int32 k = 0; k < Tint[i].Num(); k++) C->SetCustomDataValue(k, 0, Tint[i][k], false);
+			C->MarkRenderStateDirty();
+			Count += T[i].Num();
+			if (!Deko::IsLeaf(i)) continue;
+			for (int32 k = 0; k < C->GetNumMaterials(); k++)
+			{
+				UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(k);
+				if (!Mid) continue;
+				Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(-1000.f, -1000.f, 0.f)); // hier draußen drückt keine Scheibe
+				Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(1000.f, 1000.f, 0.f));
+				Mid->SetScalarParameterValue(TEXT("GlasR"), 0.f);
+			}
+		}
+	}
+	UE_LOG(LogTemp, Log, TEXT("[AntsEverywhere] Umland: %d Teile in %d Formen"), Count, UmlandTeile.Num());
+}
+
+void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, bool bShow, UMaterialInterface* Soil, float GroundZ)
+{
+	const bool bOn = bShow && CVarAntUmland.GetValueOnGameThread() != 0 && W.Soil.Grid.size.x > 0;
+	if (bOn && !bUmland) BuildUmland(W, Soil, GroundZ);
+	int32 Weg = Deko::UmlandVorn; // ohne Kamera (Aufnahmen) wie von vorn
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (bOn && PC && PC->PlayerCameraManager)
+	{
+		const AntSim::float3 Cam = SimSpace::ToSim(GetComponentTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation()));
+		Weg = Deko::UmlandSeiteVon(W.Soil.Grid, Cam.x, Cam.z);
+	}
+	const float Wind = FMath::Clamp(CVarAntWind.GetValueOnGameThread(), 0.f, 3.f);
+	for (int32 s = 0; s < Deko::UmlandFelder; s++)
+	{
+		FUmlandFeld& F = Umland[s];
+		const bool bNow = bOn && s != Weg;
+		if (bNow != F.bShown)
+		{
+			F.bShown = bNow;
+			for (UPrimitiveComponent* C : F.Teile) if (C) C->SetVisibility(bNow);
+		}
+		if (!bOn || Wind == UmlandWind) continue;
+		for (UPrimitiveComponent* C : F.Teile)
+			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
+				if (UMaterialInstanceDynamic* Mid = Cast<UMaterialInstanceDynamic>(C->GetMaterial(k))) Mid->SetScalarParameterValue(TEXT("Wind"), Wind);
+	}
+	if (bOn) UmlandWind = Wind;
 }

@@ -32,6 +32,8 @@ namespace Deko
 		WedelA, WedelB, WedelC,
 		KrautA, KrautB, KrautC, KrautD, KrautE,
 		LoewenzahnA, LoewenzahnB,
+		FelsG, FelsH, FelsI, FelsJ, FelsK, FelsL, Stamm, // Reihenfolge = AntSim::DecoShape::RockG..Trunk
+		ImmergruenA, ImmergruenB, ImmergruenC,
 		MeshCount
 	};
 	/// Kleinteile: tausende, für Abprall-Licht ohne Bedeutung
@@ -39,7 +41,7 @@ namespace Deko
 	/// Körnchen und Krümelboden werfen keinen eigenen Schatten
 	inline bool IsFlat(int i) { return i >= KoernerA && i <= TeppichC; }
 	/// Moos, Blätter, Bäumchen: bewegen sich im Luftzug und bleiben vor der Scheibe
-	inline bool IsLeaf(int i) { return (i >= MoosA && i <= LaubD) || i >= KieferA; }
+	inline bool IsLeaf(int i) { return (i >= MoosA && i <= LaubD) || (i >= KieferA && i <= LoewenzahnB) || (i >= ImmergruenA && i <= ImmergruenC); }
 	extern const char* const MeshNames[MeshCount];
 	/// Textursatz/Material je Form: "steine" -> M_Deko_steine
 	extern const char* const MeshMaterials[MeshCount];

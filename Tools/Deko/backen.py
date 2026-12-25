@@ -22,7 +22,7 @@ import bmesh
 import numpy as np
 from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -760,14 +760,14 @@ def nadel(seed, l, paar=False):
             t = j / (m - 1)
             pk.append(Vector((-0.5 * l + t * lang, seite * 0.010 + oeffnung * l * t ** 0.8 + bogen * l * 4 * t * (1 - t) * 0.6 + haken * l * t ** 3
                               + 0.004 * noise.noise(Vector((t * 4, seed, i))), 0.012 + auf * 4 * t * (1 - t) + 0.006 * noise.noise(Vector((t * 3, i, seed))))))
-            bk.append(0.0155 * min(1.0, 0.72 + 1.6 * t) * max(0.10, 1 - t ** 9) * (1 + 0.05 * noise.noise(Vector((t * 11, seed, i)))))
+            bk.append(0.0068 * min(1.0, 0.80 + 1.6 * t) * max(0.10, 1 - t ** 24) * (1 + 0.05 * noise.noise(Vector((t * 11, seed, i)))))
             wk.append(dreh0 + dreh1 * t)
         g = r.uniform(0.10, 0.24)
         rohr(pk, bk, wk, lambda t, g=g: max(0.02, g + 0.12 * math.sin(2.2 * t) - 0.16 * max(0.0, t - 0.88) / 0.12))
     if paar:                                            # Scheide: kurze, dunkle, runzlige Hülse
         z = 9
         pk = [Vector((-0.5 * l - 0.03 + 0.13 * j / (z - 1), 0.0, 0.013)) for j in range(z)]
-        rohr(pk, [0.021 * (0.75 + 0.35 * math.sin(math.pi * min(1.0, 0.2 + j / (z - 1)))) * (1.0 + 0.10 * (j % 2)) for j in range(z)], [0.3] * z, lambda t: 0.0)
+        rohr(pk, [0.0098 * (0.75 + 0.35 * math.sin(math.pi * min(1.0, 0.2 + j / (z - 1)))) * (1.0 + 0.10 * (j % 2)) for j in range(z)], [0.3] * z, lambda t: 0.0)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     me = bpy.data.meshes.new("nadel")
     bm.to_mesh(me)
@@ -979,6 +979,16 @@ def laub():
                 break
             s = t
         s[:3] = s[-3:] = False
+        # Sägezähne der Brennnessel weg: glatter, leicht welliger Rand wie Buche (0, 1, 3); 2 behält einen groben Rand
+        w = np.asarray(Image.fromarray(s.astype(np.float32) * 255).convert("L").filter(ImageFilter.GaussianBlur((15, 17, 6, 13)[k])), np.float32) / 255
+        s &= w > 0.55
+        rest, s = s, np.zeros_like(s)       # abgetrennte Splitter weg
+        s[200:312, 200:312] = rest[200:312, 200:312]
+        while True:
+            t = (s | np.roll(s, 1, 0) | np.roll(s, -1, 0) | np.roll(s, 1, 1) | np.roll(s, -1, 1)) & rest
+            if (t == s).all():
+                break
+            s = t
         s[:, :3] = s[:, -3:] = False
         c = (np.asarray(dif.crop(b).resize((512, 512), Image.LANCZOS), np.float32) / 255) ** 2.2
         l = c @ np.array([0.3, 0.55, 0.15], np.float32)
@@ -987,11 +997,22 @@ def laub():
         fl = np.asarray(Image.fromarray(g.standard_normal((9, 9)).astype(np.float32)).resize((512, 512), Image.BICUBIC))
         fl2 = np.asarray(Image.fromarray(g.standard_normal((40, 40)).astype(np.float32)).resize((512, 512), Image.BICUBIC))
         t = np.clip(0.15 + 0.75 * l + 0.10 * fl + 0.07 * fl2, 0, 1)[..., None]
-        lo, hi = ((0.075, 0.032, 0.014), (0.36, 0.20, 0.085)) if k != 1 else ((0.10, 0.055, 0.025), (0.42, 0.29, 0.14))
+        # vier Stufen der Zersetzung: rostbraun, hell strohig, dunkelbraun mit Fraßlöchern, fast Erde
+        lo, hi = (((0.070, 0.032, 0.011), (0.25, 0.135, 0.048)), ((0.085, 0.050, 0.021), (0.28, 0.185, 0.080)),
+                  ((0.038, 0.022, 0.009), (0.175, 0.105, 0.042)), ((0.026, 0.016, 0.010), (0.105, 0.064, 0.036)))[k]
+        yy, xx = np.mgrid[0:512, 0:512]
+        krumm = 11 * fl + 9 * fl2       # ausgefranst, nicht gestanzt
+        for _ in range((2, 3, 9, 14)[k]):                  # Fraßlöcher und ausgefranster Rand
+            i = g.choice(len(np.nonzero(s)[0]))
+            cy, cx, rr = np.nonzero(s)[0][i], np.nonzero(s)[1][i], g.uniform(7, (16, 18, 34, 40)[k])
+            weg = np.hypot(yy - cy, (xx - cx) * g.uniform(0.7, 1.3)) + krumm < rr
+            t = np.where(np.hypot(yy - cy, xx - cx) + krumm < rr + 9, t[..., 0] * 0.55, t[..., 0])[..., None]     # dunkler Saum
+            s = s & ~weg
         A[y:y + 512, x:x + 512] = s
         F[y:y + 512, x:x + 512] = np.array(lo) * (1 - t) + np.array(hi) * t
         N[y:y + 512, x:x + 512] = np.asarray(nor.crop(b).resize((512, 512), Image.LANCZOS), np.float32) / 255
-        n = 14
+        n = 30
+        rolle, wurf = (0.75, 0.45, 1.0, 0.6)[k], (0.35, -0.25, 0.5, 0.2)[k]
         bm = bmesh.new()
         uv = bm.loops.layers.uv.new("UVMap")
         grid = [[None] * (n + 1) for _ in range(n + 1)]
@@ -999,7 +1020,10 @@ def laub():
             for j in range(n + 1):
                 px, py = j / n - 0.5, i / n - 0.5
                 z = 0.03 + 0.03 * noise.noise(Vector((px * 3 + 7 * k, py * 3, 1))) + 0.12 * (px * px + py * py) * (0.6 + noise.noise(Vector((px * 2, py * 2 + 5 * k, 3))))
-                grid[i][j] = bm.verts.new((px, py, z))
+                # trocken gerollt: Ränder hoch, Blatt in der Länge gebogen, mit Knicken
+                z += rolle * 0.42 * abs(px * 0.8 + py * 0.25) ** 1.7 * (1 + 0.8 * noise.noise(Vector((py * 2.5, k, 9)))) * 2
+                z += wurf * 0.5 * py * py + 0.030 * noise.noise(Vector((px * 9, py * 9 + 3 * k, 5)))
+                grid[i][j] = bm.verts.new((px * (1 - 0.16 * rolle), py, z))
         for i in range(n):
             for j in range(n):
                 cs = ((i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j))
@@ -1237,10 +1261,13 @@ def main():
 
 
 def nur(teil):
-    """`backen.py polster|nadel`: nur das Moos oder nur die Nadeln neu, alles andere kommt aus out/teile.blend und deko.json."""
+    """`backen.py polster|nadel|laub`: nur dieses Teil neu, alles andere kommt aus out/teile.blend und deko.json."""
     bpy.ops.wm.open_mainfile(filepath=os.path.join(HERE, "out", "teile.blend"))
     neu = {"SM_Nadel_A": lambda: (nadel(11, 1.35, True), "korn"), "SM_Nadel_B": lambda: (nadel(12, 1.05), "korn")} if teil == "nadel" else {
         "SM_Polster_" + "ABCD"[n]: (lambda n=n: (polster(300 + n), "polster")) for n in range(4)}
+    if teil == "laub":
+        neu = {}
+        laub()
     for name, form in neu.items():
         for me in [m for m in bpy.data.meshes if m.name.startswith("V_" + name)]:
             bpy.data.meshes.remove(me)

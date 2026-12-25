@@ -120,8 +120,8 @@ def stein_mat(key, fest=False):
         m.link(tint, ramp.inputs[0])
     cs = {"steine": ((0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155)),
           "felsen": ((0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40)),
-          "bachfels": ((0.074, 0.064, 0.051), (0.138, 0.121, 0.098), (0.225, 0.202, 0.165)),
-          "krume": ((0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046))}[key]
+          "bachfels": ((0.088, 0.080, 0.067), (0.125, 0.114, 0.095), (0.175, 0.160, 0.133)),
+          "krume": ((0.035, 0.023, 0.0125), (0.058, 0.039, 0.021), (0.090, 0.061, 0.033))}[key]
     ramp.color_ramp.elements.new(0.5)
     for e, c in zip(ramp.color_ramp.elements, cs):
         e.color = (*c, 1)
@@ -183,8 +183,49 @@ def aus_deko(name, muster):
 
 
 PFLANZE, FELS = aus_deko("PFLANZE", ".*?^"), aus_deko("FELS", ".*?")
+SCAN = aus_deko("SCAN", ".*?")
 FELS_NAH = 0.85 if "nah" in " ".join(sys.argv) else 0.0
 HOLZ = {"kiefer": "borke", "tanne": "tannenholz"}
+
+
+def scan_mat(key):
+    """Wie SCAN_HLSL in ae_deko.py."""
+    ton, satt, moos = SCAN[key]
+    m = Mat("D_" + key)
+    p = os.path.join(ROH, "Deko", "T_Deko_%s_" % key)
+    foto = m.tex(p + "farbe.jpg", False).outputs[0]
+    mask, ecke, nor = m.n("ShaderNodeSeparateColor"), m.n("ShaderNodeSeparateColor"), m.n("ShaderNodeSeparateXYZ")
+    m.link(m.tex(p + "maske.jpg", True).outputs[0], mask.inputs[0])
+    m.link(m.n("ShaderNodeVertexColor").outputs[0], ecke.inputs[0])
+    ort = m.n("ShaderNodeNewGeometry")
+    m.link(ort.outputs["Normal"], nor.inputs[0])
+    nm = m.n("ShaderNodeNormalMap")
+    m.link(m.tex(p + "normal.jpg", True).outputs[0], nm.inputs[1])
+    m.link(nm.outputs[0], m.b.inputs["Normal"])
+
+    def rausch(k, lagen):
+        x = m.n("ShaderNodeTexNoise")
+        m.link(ort.outputs["Position"], x.inputs[0])
+        x.inputs[2].default_value, x.inputs[3].default_value = k, lagen
+        return x.outputs[0]
+
+    def stufe(x, a, b):
+        y = m.n("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+        m.link(x, y.inputs[0])
+        y.inputs[1].default_value, y.inputs[2].default_value = a, b
+        return y.outputs[0]
+    bw = m.n("ShaderNodeRGBToBW")
+    m.link(foto, bw.inputs[0])
+    c = m.mix("MULTIPLY", 1.0, m.mix("MIX", satt, bw.outputs[0], foto), ton)
+    fein = rausch(24, 2)
+    gruen = stufe(m.math("ADD", m.math("MULTIPLY", rausch(1.3, 2), 0.72), m.math("MULTIPLY", fein, 0.28)), 0.44, 0.60)
+    gruen = m.math("MULTIPLY", m.math("MULTIPLY", gruen, stufe(nor.outputs[2], 0.15, 0.65)), m.math("MULTIPLY", ecke.outputs[1], moos * 0.85))
+    c = m.mix("MIX", gruen, c, m.mix("MIX", fein, (0.020, 0.031, 0.008), (0.077, 0.095, 0.023)))
+    c = m.mix("MIX", ecke.outputs[1], (0.045, 0.029, 0.018), c)
+    tief = m.math("POWER", m.math("ADD", m.math("MULTIPLY", ecke.outputs[0], 0.85), 0.15), 1.6)
+    m.link(m.mix("MULTIPLY", 1.0, c, m.mix("MIX", tief, (0.30, 0.27, 0.24), (1.1, 1.1, 1.1))), m.b.inputs["Base Color"])
+    m.link(mask.outputs[1], m.b.inputs["Roughness"])
+    return m.m
 
 
 def biotop_mat(key):
@@ -226,6 +267,13 @@ def biotop_mat(key):
     else:
         col = natur(m, key, col, m.n("ShaderNodeObjectInfo").outputs["Random"])
         col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[0], (0.25, 0.25, 0.25), (1.0, 1.0, 1.0)))
+        if key in ("halm", "gras"):                      # wie ADERN_HLSL
+            q = m.math("SUBTRACT", m.math("MULTIPLY", m.n("ShaderNodeVertexColor").outputs[1], 2.0), 1.0)
+            wel = lambda f, a, g, v, c: m.math("MULTIPLY", m.math("COSINE", m.math("ADD", m.math("MULTIPLY", q, f), m.math("MULTIPLY", m.math(
+                "SINE", m.math("ADD", m.math("MULTIPLY", q, g), v), 0.0), a)), 0.0), c)
+            k = m.math("ADD", m.math("ADD", wel(47.0, 1.9, 5.3, 0.8, 0.066), wel(83.0, 2.3, 3.1, 0.0, 0.044)), 0.97)
+            rippe = m.math("LESS_THAN", m.math("ABSOLUTE", q, 0.0), 0.07)
+            col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", rippe, m.mix("MIX", k, (0, 0, 0), (1, 1, 1)), (1.35, 1.25, 1.2)))
     m.link(col, m.b.inputs["Base Color"])
     if key in PFLANZE and PFLANZE[key][1] > 0:
         tr, mx = m.n("ShaderNodeBsdfTranslucent"), m.n("ShaderNodeMixShader")
@@ -238,6 +286,8 @@ def biotop_mat(key):
 
 
 def deko_mat(key):
+    if key in SCAN:
+        return scan_mat(key)
     if key in PFLANZE or key in FELS:
         return biotop_mat(key)
     if key in ("krume", "steine", "felsen", "bachfels"):
@@ -388,7 +438,7 @@ def korn_mat():
     uv = m.n("ShaderNodeSeparateXYZ")
     m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
     farbe, rau = m.n("ShaderNodeValToRGB"), m.n("ShaderNodeValToRGB")
-    cs = ((0.22, 0.183, 0.135), (0.147, 0.097, 0.06), (0.095, 0.083, 0.072), (0.067, 0.043, 0.027), (0.142, 0.093, 0.052), (0.105, 0.068, 0.038))
+    cs = ((0.155, 0.129, 0.094), (0.111, 0.077, 0.041), (0.089, 0.079, 0.063), (0.063, 0.043, 0.023), (0.142, 0.093, 0.052), (0.115, 0.056, 0.020))
     for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.46, 0.70, 0.58, 0.92, 0.80, 0.55)])):
         m.link(uv.outputs[0], ramp.inputs[0])
         ramp.color_ramp.interpolation = "CONSTANT"

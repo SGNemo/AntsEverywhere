@@ -18,6 +18,7 @@ def opt(name, d):
     return d
 
 
+DRAUSSEN, DREH, HELL = opt("--draussen", 0), opt("--dreh", 0.0), opt("--hell", 0.0)
 BR, PR, SZ = opt("--breite", 900), opt("--proben", 40), opt("--szene", os.path.join(HERE, "out", "spiel"))
 ZIEL, WAS = os.path.abspath(arg[0]), arg[1:] or ["bach"]
 sys.argv = ["bild.py", ZIEL, "x", "--szene", SZ]
@@ -119,7 +120,14 @@ a.data.foreach_set("value", (q["wd"][:, 1] * .62 - .25 * (1 - q["wd"][:, 0])).as
 z0 = b[1]
 sicht = ", ".join('"%s": ((%g, %g, %g), (%g, %g, %g), %g, %g)' % (n, *(np.array(o) + (0, 0, z0)), *(np.array(z) + (0, 0, z0)), f, a) for n, o, z, f, a in (
     ("bach", (9.3, -7.4, 5.0), (6.6, 1.0, .5), 38, .66), ("fall", (5.7, -.9, 2.4), (7.5, 3.6, 1.2), 40, .75),
-    ("ufer", (4.6, -1.6, 1.6), (6.3, .3, 0), 45, .62), ("ganz", (-7, -24, 13), (1.2, -.2, .3), 42, .62), ("oben", (5.8, -.8, 16), (5.8, -.2, 0), 50, 1.1), ("tuempel", (4.9, -8.2, 2.6), (7.3, -3.6, 0), 42, .62)))
+    ("ufer", (4.6, -1.6, 1.6), (6.3, .3, 0), 45, .62), ("ganz", (-7, -24, 13), (1.2, -.2, .3), 42, .62), ("oben", (5.8, -.8, 16), (5.8, -.2, 0), 50, 1.1), ("tuempel", (4.9, -8.2, 2.6), (7.3, -3.6, 0), 42, .62),
+    # Prüfbilder "wie draußen": auf Augenhöhe im Biotop
+    ("d_fels", (-3.4, -5.2, 2.2), (-5.4, 2.0, 1.5), 34, .66), ("d_stein", (-3.0, -1.6, 1.7), (-5.0, 1.8, 1.5), 50, .66), ("d_kiefer", (-5.8, -3.6, 2.6), (-8.0, 4.0, 2.9), 38, 1.0),
+    ("d_gras", (-5.0, -5.2, 1.2), (-8.2, -2.2, .8), 42, .66), ("d_boden", (0.4, -5.0, 1.5), (-1.6, -.4, 0), 42, .66), ("d_moos", (-2.4, -2.4, 1.0), (-3.7, .4, .15), 50, .66),
+    ("d_bach", (3.6, -5.6, 1.9), (7.2, 2.0, .5), 34, .66), ("d_kraut", (.8, 1.6, 1.2), (-.6, 5.0, .9), 40, .66)))
 schluss = 'cam = bpy.data.cameras.new("c")' + schluss.replace("sc.render.engine =", "VIEWS.update({" + sicht + "})\nsc.render.engine =", 1).replace("+ hoch", "")
-g.update(WANT=WAS, OUT=ZIEL, BREITE=BR, PROBEN=PR)
+if DRAUSSEN:
+    g["DREH"] = DREH
+    exec(compile(open(os.path.join(HERE, "draussen.py"), encoding="utf-8").read(), "draussen.py", "exec"), g)
+g.update(HELL=HELL, WANT=WAS, OUT=ZIEL, BREITE=BR, PROBEN=PR)
 exec(compile(schluss, "bild.py", "exec"), g)

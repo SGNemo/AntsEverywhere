@@ -241,7 +241,11 @@ namespace AntSim
         static constexpr int TwigA = 9, TwigB = 10, TwigC = 11, TwigD = 12, TwigE = 13;
         static constexpr int RockA = 14, RockB = 15, RockC = 16, RockD = 17, RockE = 18, RockF = 19; // Felsen des Biotops
         static constexpr int BranchA = 20, BranchB = 21; // dicke trockene Äste
-        static constexpr int Count = 22;
+        static constexpr int RockG = 22, RockH = 23, RockI = 24, RockJ = 25, RockK = 26, RockL = 27; // echte Fels-Scans; A bis F nur noch in alten Spielständen
+        static constexpr int Trunk = 28;                 // umgestürzter alter Stamm
+        static constexpr int Count = 29;
+        static constexpr bool IsRock(int s) { return (s >= RockA && s <= RockF) || (s >= RockG && s <= RockL); }
+        static constexpr bool IsBranch(int s) { return s == BranchA || s == BranchB || s == Trunk; }
     };
 
     struct HabitatStat
