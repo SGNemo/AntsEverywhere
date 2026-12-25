@@ -376,6 +376,23 @@ def soil_mat(name, crumb=False):
         for i, v in ((1, 0.1), (2, 0.9), (3, 1.25), (4, 0.6)):
             d.inputs[i].default_value = v
         col = m.mix("MULTIPLY", 1.0, col, d.outputs[0])
+    if not crumb:                        # an der Scheibe wie SAND_HLSL: Schollen und Luftspalte
+        no = m.n("ShaderNodeSeparateXYZ")
+        m.link(m.n("ShaderNodeNewGeometry").outputs["True Normal"], no.inputs[0])
+        rand = m.math("GREATER_THAN", m.math("ABSOLUTE", sx.outputs[1]), S["size"][2] / 2 - 0.02)
+        gl = m.math("MULTIPLY", rand, m.math("GREATER_THAN", m.math("ABSOLUTE", no.outputs[1]), 0.97))
+        st = m.n("ShaderNodeTexNoise")
+        ma = m.n("ShaderNodeVectorMath", operation="MULTIPLY")
+        m.link(geo, ma.inputs[0])
+        ma.inputs[1].default_value = (0.9, 0.9, 1.4)
+        m.link(ma.outputs[0], st.inputs[0])
+        st.inputs["Scale"].default_value, st.inputs["Detail"].default_value = 1, 5
+        lu = m.n("ShaderNodeMapRange")
+        m.link(st.outputs[0], lu.inputs[0])
+        for i, v in ((1, 0.57), (2, 0.72), (3, 1.0), (4, 0.5)):
+            lu.inputs[i].default_value = v
+        fl = m.math("MULTIPLY", m.math("ADD", m.math("MULTIPLY", st.outputs[0], 1.5), 0.25), lu.outputs[0])
+        col = m.mix("MIX", gl, col, m.mix("MULTIPLY", 1.0, col, fl))
     m.link(col, m.b.inputs["Base Color"])
     m.b.inputs["Roughness"].default_value = 0.92
     m.b.inputs["Specular IOR Level"].default_value = 0.3

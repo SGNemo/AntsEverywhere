@@ -152,7 +152,7 @@ namespace AntSim
                     const float x = wu[i], z = wy[i];
                     const float r = 9.0f * Clod(x, z, 11.0f, 3) + 5.0f * Clod(x, z, 5.5f, 17) + 3.0f * Clod((float)u, (float)y, 2.6f, 29) + 1.2f * Dice(u, y) - 7.0f;
                     const float weight = (lid[i] < 1e8f ? 0.4f : 1.0f) * std::min(1.0f, e / 14.0f);
-                    e = std::min(std::max(0.0f, e - r * weight), std::max(e, lid[i]));
+                    e = std::min(std::max(0.0f, e - std::max(r, -2.5f) * weight), std::max(e, lid[i])); // Fugen höchstens 2,5 Zellen tief
                 }
             }
             Open[i] = (short)std::min(std::min(T, 500) * CutInfo::OpenUnit, (int)(e * std::min(1.0f, amount) * CutInfo::OpenUnit + 0.5f));
