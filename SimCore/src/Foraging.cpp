@@ -172,8 +172,8 @@ namespace AntSim
             int k = a.foodKnown != 0 ? SourceAt(b.goal) : -1, o = SourceAt(m.altGoal);
             if (o >= 0 && sources[o].kind == m.want && (k < 0 || sources[k].kind != m.want)) SwapPlace(a, m, b);
         }
-        // Melkerinnen bleiben ihren Läusen treu und stört nicht, dass Honigtau fader ist als Zuckerwasser
-        if (m.milker != 0 && m.want == ForageSource::Sugar)
+        // Melkerinnen bleiben ihren Läusen treu (im hungrigen Nest holt jede, was am meisten bringt; Annahme) und stört nicht, dass Honigtau fader ist als Zuckerwasser
+        if (m.milker != 0 && m.want == ForageSource::Sugar && m.hungerSeen < s.waitHunger)
         {
             int k = -1;
             for (int q = 0; q < sources.Length() && k < 0; q++) if (sources[q].plant != 0 && sources[q].radius > 0.0f && sources[q].amount > 0.01f) k = q;

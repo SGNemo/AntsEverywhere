@@ -735,7 +735,8 @@ namespace AntSim
         const NativeArray<Ant>& ants = w.Ants.Ants;
         const NativeArray<AntFood>& food = w.Motion.Food.Food;
         if (!orders.IsCreated() || orders.Length() < ants.Length()) return;
-        int wanted = AphidCount() > 0 ? math::min(Settings->aphidGuards, 1 + w.Ants.ActiveAnts() / 20) : 0, have = 0;
+        // Unter 15 Tieren kann das Nest keine als Wache entbehren (Annahme)
+        int wanted = AphidCount() > 0 && w.Ants.ActiveAnts() >= 15 ? math::min(Settings->aphidGuards, 1 + w.Ants.ActiveAnts() / 20) : 0, have = 0;
         int3 foot = int3((int)plant.pos.x, (int)plant.pos.y, (int)plant.pos.z);
         // Wer gerade am Erdmantel baut, zählt nicht als Wache: höchstens eine baut, die anderen melken und wachen weiter
         int builders = 0;
@@ -749,7 +750,8 @@ namespace AntSim
         auto fit = [&](int i)
         {
             return ants[i].state == AntState::Forage && orders[i].kind == OrderKind::None && away(i) <= plant.reach + 2.0f
-                && food.Length() > i && food[i].role == FoodRole::None && food[i].crop > 0.05f && w.Bio[i].water >= 0.6f;
+                && food.Length() > i && food[i].role == FoodRole::None && food[i].crop > 0.05f && w.Bio[i].water >= 0.6f
+                && (w.Foraging.Minds.Length() <= i || w.Foraging.Minds[i].hungerSeen < w.Ants.Settings->foraging.waitHunger); // hungert das Nest, trägt sie den Honigtau gleich heim (Annahme)
         };
         int relief = 0; // so viele könnten eine Wache ablösen
         for (int i = 1; i < ants.Length(); i++) relief += fit(i) ? 1 : 0;
