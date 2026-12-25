@@ -59,7 +59,8 @@ public:
 
 	/// Einmal pro Bild: Teile anlegen/verschieben, Füllstände, Licht, Anzeige-Texte. bXRay = Röntgen-Ansicht an
 	/// (Gegenstände aus, Raumlicht gedimmt auf XRayLightScale).
-	void UpdateHabitat(AntSim::SimWorld& World, bool bXRay, float XRayLightScale, float DeltaSeconds);
+	/// RoomScale = Raumlicht im Nestlicht (1 = normal).
+	void UpdateHabitat(AntSim::SimWorld& World, bool bXRay, float XRayLightScale, float DeltaSeconds, float RoomScale = 1.f);
 	/// Nach einem Neustart der Simulation: Lage neu bestimmen (Sand kann anders liegen).
 	void ResetLayout();
 
@@ -103,6 +104,7 @@ private:
 	void PlaceParts(const AntSim::SimWorld& World);
 	void UpdateFill(const AntSim::SimWorld& World);
 	void UpdateLights(const AntSim::SimWorld& World, bool bXRay, float XRayLightScale);
+	float RoomDim = 1.f;
 	/// Umgebung wechseln: false = Zimmer mit Holztisch, true = Wald mit Sonne durch Blätter (Einstellungen, ant.umgebung).
 	void ShowNature(bool bOn);
 	/// Unreal-Punkt (relativ) auf der ursprünglichen Sandoberfläche bei Anteil (fx, fz) bzw. bei Zelle (x, z).

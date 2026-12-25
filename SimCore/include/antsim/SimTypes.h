@@ -229,9 +229,17 @@ namespace AntSim
         int side = 0;   // 0 = Kamera vorne (-Z), 1 = links (-X), 2 = hinten (+Z), 3 = rechts (+X), 4 = oben
         int depth = 0;  // so viele Zellen werden ausgeblendet (0 = aus)
         int topY = 0;   // für den Schnitt von oben: Höhe der Erdoberfläche (Zelle)
+        const short* open = nullptr; // Öffnung vor dem Nest (NestWindow): Zellen ab der Scheibe side, je [u + y * openU]
+        int openU = 0;
 
         bool IsCut(int3 p, int3 size) const
         {
+            if (open && side < 4 && p.y >= 0 && p.y < size.y)
+            {
+                const bool across = side == 0 || side == 2;
+                const int u = across ? p.x : p.z, d = side == 0 ? p.z : side == 1 ? p.x : side == 2 ? size.z - 1 - p.z : size.x - 1 - p.x;
+                if (u >= 0 && u < openU && d >= 0 && d < open[u + p.y * openU]) return true;
+            }
             if (depth <= 0) return false;
             switch (side)
             {
