@@ -155,6 +155,11 @@ namespace AntSim
                     e = std::min(std::max(0.0f, e - std::max(r, -2.5f) * weight), std::max(e, lid[i])); // Fugen höchstens 2,5 Zellen tief
                 }
             }
+            // Grassode: dicht unter der Oberfläche bleibt die Erde vorn stehen (etwa 5 bis 9 mm, unten ausgefranst),
+            // sonst schweben die Halme an der Scheibe über der Öffnung. Darunter weicht die Fläche schräg zurück.
+            const int3 front = CellAt(side, g.size, u, 0, 0);
+            const float below = initialHeight[front.x + g.size.x * front.z] - y - 3.5f - 4.0f * Soft(u / 9.0f + 200.0f, y / 14.0f) - 3.0f * Soft(u / 3.1f + 300.0f, y / 3.1f);
+            e = std::min(e, std::max(0.0f, below) * 3.2f);
             Open[i] = (short)std::min(std::min(T, 500) * CutInfo::OpenUnit, (int)(e * std::min(1.0f, amount) * CutInfo::OpenUnit + 0.5f));
         }
     }

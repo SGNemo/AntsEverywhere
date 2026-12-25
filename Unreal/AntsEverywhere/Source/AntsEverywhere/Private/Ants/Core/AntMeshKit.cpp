@@ -538,7 +538,7 @@ namespace AntVis
         // Kopfkapsel
         float3 hc = center(1.0f);
         float3 hd = m::normalizesafe(center(1.0f) - center(0.96f), float3(0, -1, 0));
-        MK_Ellipsoid(md, hc + hd * 0.02f, float3(0.075f, 0.07f, 0.06f), detail == 0 ? 8 : 4, detail == 0 ? 12 : 6, MK_Mask(0, 0, 0, 1), hd, float3(1, 0, 0));
+        MK_Ellipsoid(md, hc - hd * 0.012f, float3(0.066f, 0.060f, 0.055f), detail == 0 ? 8 : 4, detail == 0 ? 12 : 6, MK_Mask(0, 0, 0, 1), hd, float3(1, 0, 0));
         if (detail == 0)
             for (int k = 0; k < 64; k++) // kurze feine Borsten auf den Ringen, Rücken und Seiten
             {
