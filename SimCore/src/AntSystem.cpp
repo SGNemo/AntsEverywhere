@@ -390,7 +390,7 @@ namespace AntSim
         {
             NestFieldJob j;
             j.habitat = World != nullptr && World->Habitat.On ? &World->Habitat : nullptr;
-            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase());
+            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase());
             j.tasksOn = (byte)(s->tasks.tasksOn ? 1 : 0);
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
@@ -447,7 +447,7 @@ namespace AntSim
 
         {
             AntDecideJob j;
-            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.doors = Doors(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase());
+            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.doors = Doors(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase());
             // An einem Schacht-Ende haben nur wenige Platz. Stehen mehr an, graben sie auch an anderen Stellen, sonst bremst der Schacht große Gruppen.
             if (s->deepCrowd > 0.0f && TaskCount.IsCreated())
             {
@@ -507,7 +507,7 @@ namespace AntSim
 
         {
             AntApplyJob j;
-            j.grid = g; j.p = p; j.soil = soil->Edit(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); // viele Tiere brauchen auch oben Platz: ab 400 lockert sich die Regel, ab 800 gilt sie nicht
+            j.grid = g; j.p = p; j.soil = soil->Edit(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase()); // viele Tiere brauchen auch oben Platz: ab 400 lockert sich die Regel, ab 800 gilt sie nicht
             if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture; j.ants = Ants; j.intents = intents; j.notes = notes.data();
             j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.pherBlock = PherBlocks; j.exitMark = ExitMark;
             j.stats = Stats; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
@@ -562,7 +562,9 @@ namespace AntSim
     {
         // Der Anfang (verzweigt, Kammern dicht unter der Oberfläche) ist gebaut: Ab jetzt zieht es die Gräberinnen deutlich stärker nach unten.
         if (Settings->depthLate <= 0.0f) return 0.0f;
-        return math::saturate((LateRatio() - 1.0f) / 0.2f);
+        // Große Kolonien graben ohnehin an vielen Stellen und tief genug, dort gingen sonst zu viele Kammern verloren: ab 1000 Tieren aus
+        const float small = 1.0f - math::saturate((ActiveAnts() - 400) / 600.0f);
+        return small * math::saturate((LateRatio() - 1.0f) / 0.2f);
     }
 
     float AntSystem::LateRatio() const
