@@ -2,6 +2,7 @@
 #include "AntDekoComponent.h"
 #include "AntLang.h"
 #include "AntTerrarium.h"
+#include "AntUserSettings.h"
 #include "SimSpace.h"
 
 #include "Components/StaticMeshComponent.h"
@@ -13,7 +14,9 @@
 #include "Engine/SpotLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Engine/TextureCube.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 
@@ -28,6 +31,12 @@ namespace
 {
 	constexpr float BasicSize = 100.f; // Engine-BasicShapes: 1 m Kantenlänge/Durchmesser, Mitte im Ursprung
 	constexpr int32 RimSegments = 14;
+
+	TAutoConsoleVariable<int32> CVarAntUmgebung(TEXT("ant.umgebung"), -1,
+		TEXT("Umgebung: 0 = Zimmer, 1 = Natur (Wald, Sonne durch Blaetter), -1 = wie in den Einstellungen"));
+
+	/// Lichtstärken der Umgebung "Natur" als Vielfaches des Zimmers: mehr Sonne und Himmel, wenig Lampe
+	constexpr float NatureSun = 1.9f, NatureLamp = 0.55f, NatureSky = 1.7f;
 
 	float Smooth01(float x) { x = FMath::Clamp(x, 0.f, 1.f); return x * x * (3.f - 2.f * x); }
 
@@ -435,11 +444,47 @@ void UAntHabitatComponent::UpdateLamp2(const AntSim::SimWorld& W)
 	Lamp2 = Lamp;
 }
 
+void UAntHabitatComponent::ShowNature(bool bOn)
+{
+	UWorld* World = GetWorld();
+	if (!World || !RoomBall) return;
+	auto Load = [](const TCHAR* Name) {
+		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/%s.%s"), AAntTerrarium::MaterialFolder, Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+	UMaterialInterface* Back = bOn ? Load(TEXT("M_Natur")) : RoomMaterial.Get();
+	bNature = bOn; // auch wenn etwas fehlt: nicht jedes Bild neu suchen
+	if (!Back) { UE_LOG(LogTemp, Warning, TEXT("Umgebung Natur fehlt noch: Szene mit ae_aufbau.py neu aufbauen")); return; }
+	RoomMid = UMaterialInstanceDynamic::Create(Back, this);
+	RoomBall->SetMaterial(0, RoomMid);
+	RoomBase = RoomMid->K2_GetScalarParameterValue(TEXT("Brightness"));
+	RoomLast = -1.f;
+	for (TActorIterator<ASkyLight> It(World); It; ++It)
+	{
+		USkyLightComponent* Sky = It->GetLightComponent();
+		if (!Sky) continue;
+		if (!RoomSky) RoomSky = Sky->Cubemap;
+		UTextureCube* Cube = bOn ? LoadObject<UTextureCube>(nullptr, TEXT("/Game/AntsEverywhere/Texturen/T_Natur_HDRI.T_Natur_HDRI"), nullptr, LOAD_NoWarn | LOAD_Quiet) : RoomSky.Get();
+		if (Cube) Sky->SetCubemap(Cube);
+	}
+	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
+	{
+		if (ULightComponent* L = It->GetLightComponent()) L->SetLightFunctionMaterial(bOn ? Load(TEXT("M_Blaetterlicht")) : nullptr);
+	}
+	if (AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner())) T->SetNature(bOn);
+}
+
 void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, float XRayLightScale)
 {
 	UWorld* World = GetWorld();
 	if (!World) return;
 	const float Xr = bXRay ? XRayLightScale : 1.f;
+	if (RoomBall)
+	{
+		const int32 Forced = CVarAntUmgebung.GetValueOnGameThread();
+		const UAntUserSettings* Settings = UAntUserSettings::Get();
+		const bool bWant = Forced >= 0 ? Forced > 0 : Settings && Settings->IsNature();
+		if (bWant != bNature) ShowNature(bWant);
+	}
 	const float Room = FMath::Lerp(NightLevel, 1.f, Day);
 	auto Apply = [&](UObject* Key, float Current, float Factor, TFunctionRef<void(float)> Set)
 	{
@@ -461,7 +506,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 		const FLinearColor Want = bRed ? FLinearColor(1.f, 0.08f, 0.03f) : *Col;
 		if (!L->GetLightColor().Equals(Want, 0.01f)) L->SetLightColor(Want);
 		const float Lamp = bDayNight ? (bRed ? 0.97f : Day) : 1.f;
-		Apply(L, L->Intensity, Lamp * Xr, [L](float v) { L->SetIntensity(v); });
+		Apply(L, L->Intensity, Lamp * Xr * (bNature ? NatureLamp : 1.f), [L](float v) { L->SetIntensity(v); });
 	}
 	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
 	{
@@ -473,14 +518,14 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(FLinearColor(0.34f, 0.54f, 1.f), *Col, Day) : *Col;
 			if (!L->GetLightColor().Equals(Blue, 0.01f)) L->SetLightColor(Blue);
 			const float Window = bRed ? Room * 0.145f : FMath::Lerp(MoonLevel, 1.f, Day); // 0,145: das Fenster ist stark, es soll das Rot nicht verwässern; nur die Lampe wurde nach PC-Runde 14 heller (war 18 von 255)
-			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr, [L](float v) { L->SetIntensity(v); });
+			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr * (bNature ? FMath::Lerp(1.f, NatureSun, Day) : 1.f), [L](float v) { L->SetIntensity(v); });
 		}
 	}
 	for (TActorIterator<ASkyLight> It(World); It; ++It)
 	{
 		if (USkyLightComponent* Sky = It->GetLightComponent())
 		{
-			Apply(Sky, Sky->Intensity, (bDayNight ? Room : 1.f) * Xr, [Sky](float v) { Sky->SetIntensity(v); });
+			Apply(Sky, Sky->Intensity, (bDayNight ? Room : 1.f) * Xr * (bNature ? NatureSky : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
 		}
 	}
 	// Das Zimmer-Foto leuchtet selbst (unlit) und muss mit dem Raumlicht dunkler werden (Tag AE_Zimmer aus ae_aufbau.py)
@@ -490,7 +535,12 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 		for (TActorIterator<AStaticMeshActor> It(World); It; ++It)
 		{
 			if (!It->ActorHasTag(TEXT("AE_Zimmer"))) continue;
-			if (UStaticMeshComponent* C = It->GetStaticMeshComponent()) RoomMid = C->CreateAndSetMaterialInstanceDynamic(0);
+			if (UStaticMeshComponent* C = It->GetStaticMeshComponent())
+			{
+				RoomBall = C;
+				RoomMaterial = C->GetMaterial(0);
+				RoomMid = C->CreateAndSetMaterialInstanceDynamic(0);
+			}
 			if (RoomMid) RoomBase = RoomMid->K2_GetScalarParameterValue(TEXT("Brightness"));
 		}
 	}
