@@ -13,6 +13,7 @@ class UProceduralMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 namespace AntSim { class SimWorld; }
+namespace Deko { struct Bruch; }
 
 UCLASS(ClassGroup = (AntsEverywhere))
 class ANTSEVERYWHERE_API UAntDekoComponent : public USceneComponent
@@ -27,6 +28,8 @@ public:
 	/// Umgebung "Natur": Der Waldboden geht rings um das Becken weiter (Deko/Umland.h). Aufgebaut beim ersten Zeigen; das Feld,
 	/// in dem die Kamera steht, bleibt weg, damit der Schnitt durch die Erde frei ist. GroundZ = Waldboden unter dem Becken (relativ).
 	void UpdateUmland(const AntSim::SimWorld& World, bool bShow, UMaterialInterface* Soil, float GroundZ);
+	/// Krümel, Steinchen und Wurzeln auf der offenen Erde vor dem Nest (Deko/Bruch.h); nullptr = Öffnung zu.
+	void ShowBruch(const Deko::Bruch* B);
 	/// Nach einem Neustart der Simulation neu verteilen.
 	void ResetLayout() { bPlaced = false; }
 
@@ -75,6 +78,8 @@ private:
 	bool bUmland = false;            // aufgebaut
 	float UmlandWind = -1.f;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> UmlandTeile;
+	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> BruchParts;
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> BruchRoots;
 	bool bStream = false;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> StreamWater;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StreamRock;

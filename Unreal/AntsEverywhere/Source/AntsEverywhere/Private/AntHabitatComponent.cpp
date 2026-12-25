@@ -74,6 +74,11 @@ void UAntHabitatComponent::ResetLayout()
 	if (Deko) Deko->ResetLayout();
 }
 
+void UAntHabitatComponent::ShowBruch(const Deko::Bruch* B)
+{
+	if (Deko) Deko->ShowBruch(B);
+}
+
 // ---------------------------------------------------------------- Teile
 
 UMaterialInterface* UAntHabitatComponent::LoadMat(const TCHAR* Name, const FLinearColor& Fallback)
