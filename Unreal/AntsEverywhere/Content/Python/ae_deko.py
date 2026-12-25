@@ -272,6 +272,7 @@ for (int ph = 0; ph < 2; ph++)
 		a += 2.4; f *= 1.47;
 	}
 }
+float kamm = smoothstep(1.1, 2.6, length(g)) * saturate(1.6 * zug); // steile Wellen im schnellen Stück brechen
 g *= 0.060 + 0.105 * zug; // auch im ruhigen Stück so bewegt, dass sich ein Fenster nicht als heller Fleck spiegelt, sondern in Glitzern zerfällt
 // Ringe vom Wasserfall
 float2 weg2 = P.xy - Fall.xy;
@@ -342,7 +343,7 @@ grund *= 0.85 + 0.38 * netz * saturate(tiefe / 0.1);
 float weg = hit + tiefe;
 // Tiefe: Rot geht zuerst verloren, das Wasser selbst ist leicht olivbraun. In der Mitte des Tümpels verschwindet der Grund.
 float3 durch = exp(-Schluck * weg);
-float3 bild = 0.78 * grund * durch + float3(0.021, 0.019, 0.011) * (1.0 - durch.g);
+float3 bild = 0.72 * grund * durch + float3(0.021, 0.019, 0.011) * (1.0 - durch.g);
 Rough = 0.025;
 // Schaum und Blasen, wo der Fall auftrifft; einzelne treiben ab
 float2 b0 = (P.xy - Fluss * 0.15 * sin(Zeit * 3.0)) / 0.055;
@@ -350,7 +351,7 @@ float2 bz = floor(b0);
 float takt = frac(sin(dot(bz, float2(12.9898, 78.233))) * 43758.5453);
 float leben = frac(Zeit * (1.2 + takt) + takt * 7.0);
 float bd = length(frac(b0) - 0.5 - 0.22 * float2(sin(takt * 40.0), cos(takt * 31.0))) / (0.16 + 0.26 * leben);
-float viel = 0.10 * exp(-fern * fern / 0.06) + 0.025 * exp(-fern / 0.45);
+float viel = 0.10 * exp(-fern * fern / 0.06) + 0.008 * exp(-fern / 0.45);
 float blase = step(frac(takt * 13.7 + floor(Zeit * (1.2 + takt) + takt * 7.0) * 0.37), viel) * smoothstep(1.0, 0.8, bd) * (1.0 - leben * leben);
 bild = lerp(bild, float3(0.62, 0.64, 0.63), 0.75 * blase);
 Rough = lerp(Rough, 0.25, blase);
@@ -360,16 +361,19 @@ float2 wi = float2(sin(sz.y * 5.0 + Zeit * 2.1) + 0.6 * sin(sz.x * 11.0 - Zeit *
 // Bläschen und Lücken aus dem Steinfoto: unregelmäßig in jeder Größe, gerechnete Wellen ergäben ein Webmuster
 float2 treib = Zeit * float2(-0.35, 0.05);
 float netz2 = saturate(0.5 + 1.1 * (Texture2DSampleLevel(Foto, FotoSampler, sz * 0.42 + wi * 0.016 + treib * 0.30, mip).g / 0.35 - 1.0));
-float fein2 = saturate(0.5 + 1.0 * (Texture2DSampleLevel(Foto, FotoSampler, sz * 1.25 + wi * 0.030 + treib, mip + 0.5).g / 0.35 - 1.0));
+float fein2 = saturate(0.5 + 1.0 * (Texture2DSampleLevel(Foto, FotoSampler, sz * 1.25 + wi * 0.030 + treib, mip + 1.8).g / 0.35 - 1.0));
 // nicht überall gleich: wo mehr Wasser ankommt, quillt mehr Schaum auf
 float menge = 0.60 + 0.40 * sin(P.y * 6.1 + 1.1) * cos(P.y * 2.3 + 0.4 * sin(Zeit * 0.9));
 // drei Stellen, an denen das Wasser auftrifft (felsfall.py), dazwischen bleibt das Wasser dunkel
 float laengs = P.y - Fall.y + 0.32;
-menge *= saturate(0.10 + 1.0 * exp(-pow((laengs + 0.50) / 0.22, 2.0)) + 0.8 * exp(-pow((laengs - 0.16) / 0.28, 2.0)) + 1.1 * exp(-pow((laengs - 0.90) / 0.22, 2.0)));
+menge = lerp(menge, 0.85, 0.6) * saturate(0.06 + 0.85 * exp(-pow((laengs + 0.50) / 0.22, 2.0)) + 1.15 * exp(-pow((laengs - 0.34) / 0.36, 2.0)) + 0.7 * exp(-pow((laengs - 0.92) / 0.20, 2.0)));
 float nahF = menge * exp(-fern * fern / (0.015 + 0.085 * menge * menge)), weitF = menge * exp(-fern / 0.55);
 float schaum = saturate(smoothstep(0.20, 0.72, nahF * (0.60 + 0.8 * fein2 * (1.0 - 0.6 * netz2))) * (0.45 + 0.55 * fein2) + 0.75 * weitF * smoothstep(0.55, 0.05, netz2 + 0.25 * fein2 + 0.5 * (1.0 - weitF)));
 bild = lerp(bild, float3(0.50, 0.53, 0.52) * (0.7 + 0.3 * fein2), 0.85 * schaum);
 Rough = lerp(Rough, 0.4, schaum);
+// kleine Schnellen: wo das Wasser flach und schnell läuft, stehen feine helle Kämme
+float schnelle = 0.55 * kamm * smoothstep(0.35, 0.80, fein2 * 0.6 + netz2 * 0.4) * smoothstep(0.03, 0.10, Tief.x);
+bild = lerp(bild, float3(0.40, 0.43, 0.42), schnelle);
 return bild;
 """
 
@@ -402,7 +406,7 @@ if (Uv.y > 2.0)
 		float2 zug = float2(seite * 0.55, hoch * 4.0 * (1.0 - 2.0 * t));
 		float lang = length(zug) + 1e-3;
 		float2 e = zug / lang, d = q - m;
-		float dick = 0.006 + 0.011 * r4 * r4;
+		float dick = 0.004 + 0.007 * r4 * r4;
 		float2 z = float2(dot(d, e) / (dick * (1.0 + 0.9 * lang)), (d.x * e.y - d.y * e.x) / dick);
 		tropf = max(tropf, smoothstep(1.0, 0.35, dot(z, z)) * (0.55 + 0.45 * r2) * step(0.8 * w.H(float2(nr + 9.0, runde + 13.0)), Luft));
 	}
