@@ -57,7 +57,7 @@ namespace AntSim
         float Density(int3 p) const;
         int DensityIndex(int3 p) const;
         int MapIndex(int3 cube) const;
-        /// Glas oder ausgeblendet (Schnitt): hier ist kein sichtbarer Sand.
+        /// Glas oder ausgeblendet (ebener Schnitt): hier ist kein sichtbarer Sand.
         bool Wall(int3 p) const;
         /// Achsen (Bit 0 = x, 1 = y, 2 = z), entlang derer der Würfel q genau an einer Wand liegt.
         int WallAxes(int3 q) const;
