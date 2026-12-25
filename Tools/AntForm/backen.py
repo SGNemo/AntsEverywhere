@@ -130,14 +130,14 @@ def kopfschild(v, f, A):
 def mehr_borsten(v, n, h, w):
     """Borsten des Films für das Spiel etwas länger und dicker, dazu einzelne an Wangen, Hinterkopf und Kehle: von der Seite zeigt der Umriss sonst keine"""
     b = w[:, 0] > .00016; h = h.astype(np.float64); w = w.astype(np.float64); h[b] = h[b, :1] + (h[b] - h[b, :1]) * 1.05; w[b] *= .95
-    z = np.random.default_rng(5); i = z.permutation(np.flatnonzero((v[:, 2] < .040) & (np.abs(v[:, 2] - .002) + np.abs(v[:, 1]) > .012) & (np.linalg.norm(v, axis=1) > .028)))[:84]
+    z = np.random.default_rng(5); i = z.permutation(np.flatnonzero((v[:, 2] < .040) & (np.abs(v[:, 2] - .002) + np.abs(v[:, 1]) > .012) & ~((np.abs(v[:, 0]) > .030) & (np.abs(v[:, 2] + .001) < .017) & (v[:, 1] > -.006)) & (np.linalg.norm(v, axis=1) > .028)))[:84]
     r = norm(n[i] + [0, 0, .25] + z.normal(0, .22, (84, 3))); L = z.uniform(.006, .0105, 84)[:, None, None]; s = np.linspace(0, 1, 5)[None, :, None]
     neu = v[i][:, None] + L * (s * r[:, None] + .22 * s * s * np.array([0, 0, 1.]))
-    vorn = np.flatnonzero(v[:, 1] > .004); baum = cKDTree(v[vorn][:, [0, 2]]); x = np.linspace(-.0185, .0185, 17) + z.normal(0, .0011, 17)      # Borstenreihe am Vorderrand des Kopfschilds, ragt über die Kiefer
-    zv = np.array([v[vorn][np.abs(v[vorn, 0] - a) < .0012, 2].max() for a in x]) - z.uniform(.0010, .0075, 17); o = v[vorn[baum.query(np.stack([x, zv], 1))[1]]]
-    r = norm(np.stack([x * 9, z.uniform(.12, .45, 17), np.ones(17)], 1) + z.normal(0, .16, (17, 3))); L = z.uniform(.007, .016, 17)[:, None, None]
-    rand = o[:, None] + L * (s * r[:, None] - .35 * s * s * np.array([0, 1., 0]))
-    return np.concatenate([h, neu, rand]), np.concatenate([w, np.tile(w[b][:1], (101, 1))])
+    vorn = np.flatnonzero(v[:, 1] > .004); baum = cKDTree(v[vorn][:, [0, 2]]); x = np.linspace(-.0175, .0175, 10) + z.normal(0, .0011, 10)      # Borstenreihe am Vorderrand des Kopfschilds, ragt über die Kiefer
+    zv = np.array([v[vorn][np.abs(v[vorn, 0] - a) < .0012, 2].max() for a in x]) - z.uniform(.0010, .0075, 10); o = v[vorn[baum.query(np.stack([x, zv], 1))[1]]]
+    r = norm(np.stack([x * 9, z.uniform(.12, .45, 10), np.ones(10)], 1) + z.normal(0, .16, (10, 3))); L = z.uniform(.007, .016, 10)[:, None, None]
+    rand = o[:, None] + L * (s * r[:, None] - 1.0 * s * s * np.array([0, 1., 0]))
+    return np.concatenate([h, neu, rand]), np.concatenate([w, np.tile(w[b][:1], (84, 1)), np.tile(np.maximum(w[b][:1] * .8, .000162), (10, 1))])
 
 
 def gelenk(v, n, sd, r=.0037):
