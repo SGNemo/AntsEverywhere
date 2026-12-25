@@ -390,7 +390,7 @@ namespace AntSim
         {
             NestFieldJob j;
             j.habitat = World != nullptr && World->Habitat.On ? &World->Habitat : nullptr;
-            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f);
+            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst();
             j.tasksOn = (byte)(s->tasks.tasksOn ? 1 : 0);
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
@@ -447,7 +447,7 @@ namespace AntSim
 
         {
             AntDecideJob j;
-            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.doors = Doors(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f);
+            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.doors = Doors(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst();
             // An einem Schacht-Ende haben nur wenige Platz. Stehen mehr an, graben sie auch an anderen Stellen, sonst bremst der Schacht große Gruppen.
             if (s->deepCrowd > 0.0f && TaskCount.IsCreated())
             {
@@ -507,7 +507,7 @@ namespace AntSim
 
         {
             AntApplyJob j;
-            j.grid = g; j.p = p; j.soil = soil->Edit(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); // viele Tiere brauchen auch oben Platz: ab 400 lockert sich die Regel, ab 800 gilt sie nicht
+            j.grid = g; j.p = p; j.soil = soil->Edit(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); // viele Tiere brauchen auch oben Platz: ab 400 lockert sich die Regel, ab 800 gilt sie nicht
             if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture; j.ants = Ants; j.intents = intents; j.notes = notes.data();
             j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.pherBlock = PherBlocks; j.exitMark = ExitMark;
             j.stats = Stats; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
@@ -547,6 +547,13 @@ namespace AntSim
 
     /// Nach den Ticks (Jobs fertig): Grab-Stopp nachführen (Toffin et al. 2009). Die Kolonie gräbt Gänge, bis das
     /// Nest etwa nestVolumePerAnt mm³ pro Ameise groß ist. Kurz davor wird das Graben langsamer (S-Kurve).
+    float AntSystem::DeepFirst() const
+    {
+        // Sehr viele Tiere in einem noch flachen Nest: Dann zieht der Ausbau aller Kammern zugleich zu viele von den Futterstraßen ab
+        // (Verkehrsversuch mit 1500 Tieren), deshalb hat der Schacht ab 1000 Tieren mehr Vorrang (deepFirstCrowd). 1 = gar keine neuen Kammern, solange das Nest flach ist.
+        return math::lerp(Settings->deepFirst, math::max(Settings->deepFirstCrowd, Settings->deepFirst), math::saturate((ActiveAnts() - 1000) / 400.0f)) * (Settings->deepFirst > 0.0f ? 1.0f : 0.0f);
+    }
+
     float AntSystem::RoomWork() const
     {
         int open = 0;

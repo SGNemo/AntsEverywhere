@@ -36,7 +36,9 @@ namespace
 		TEXT("Umgebung: 0 = Zimmer, 1 = Natur (Wald, Sonne durch Blaetter), -1 = wie in den Einstellungen"));
 
 	/// Lichtstärken der Umgebung "Natur" als Vielfaches des Zimmers: mehr Sonne und Himmel, wenig Lampe
-	constexpr float NatureSun = 1.9f, NatureLamp = 0.55f, NatureSky = 1.7f;
+	constexpr float NatureSun = 1.9f, NatureLamp = 0.55f, NatureSky = 1.4f;
+	/// Das Himmelslicht des Waldfotos ist fast weiß (R/B 1,1 bis 1,2), im Zimmer waren es 1,6: ohne Tönung wirkten Steine und Schatten bläulich
+	const FLinearColor NatureSkyTint(1.f, 0.89f, 0.70f);
 
 	float Smooth01(float x) { x = FMath::Clamp(x, 0.f, 1.f); return x * x * (3.f - 2.f * x); }
 
@@ -70,6 +72,11 @@ void UAntHabitatComponent::ResetLayout()
 	bLayoutDone = false;
 	TextTimer = 0.f; // Texte gleich neu, nicht die der vorigen Kolonie
 	if (Deko) Deko->ResetLayout();
+}
+
+void UAntHabitatComponent::ShowBruch(const Deko::Bruch* B)
+{
+	if (Deko) Deko->ShowBruch(B);
 }
 
 // ---------------------------------------------------------------- Teile
@@ -463,7 +470,12 @@ void UAntHabitatComponent::ShowNature(bool bOn)
 	{
 		USkyLightComponent* Sky = It->GetLightComponent();
 		if (!Sky) continue;
-		if (!RoomSky) RoomSky = Sky->Cubemap;
+		if (!RoomSky)
+		{
+			RoomSky = Sky->Cubemap;
+			RoomSkyColor = Sky->GetLightColor();
+		}
+		Sky->SetLightColor(bOn ? RoomSkyColor * NatureSkyTint : RoomSkyColor);
 		UTextureCube* Cube = bOn ? LoadObject<UTextureCube>(nullptr, TEXT("/Game/AntsEverywhere/Texturen/T_Natur_HDRI.T_Natur_HDRI"), nullptr, LOAD_NoWarn | LOAD_Quiet) : RoomSky.Get();
 		if (Cube) Sky->SetCubemap(Cube);
 	}
@@ -478,7 +490,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 {
 	UWorld* World = GetWorld();
 	if (!World) return;
-	const float Xr = bXRay ? XRayLightScale : 1.f;
+	const float Xr = bXRay ? XRayLightScale : RoomDim;
 	if (RoomBall)
 	{
 		const int32 Forced = CVarAntUmgebung.GetValueOnGameThread();
@@ -545,7 +557,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			if (RoomMid) RoomBase = RoomMid->K2_GetScalarParameterValue(TEXT("Brightness"));
 		}
 	}
-	const float RoomWant = RoomBase * (bDayNight ? FMath::Lerp(NightRoom, 1.f, Day) : 1.f); // nachts nur noch zu ahnen
+	const float RoomWant = RoomBase * (bDayNight ? FMath::Lerp(NightRoom, 1.f, Day) : 1.f) * RoomDim; // nachts nur noch zu ahnen
 	if (RoomMid && !FMath::IsNearlyEqual(RoomWant, RoomLast, 0.0005f))
 	{
 		RoomLast = RoomWant;
@@ -561,8 +573,9 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 
 // ---------------------------------------------------------------- Bild
 
-void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float XRayLightScale, float DeltaSeconds)
+void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float XRayLightScale, float DeltaSeconds, float RoomScale)
 {
+	RoomDim = RoomScale;
 	if (!bBuilt) BuildParts();
 	if (!W.Soil.Grid.size.x) return;
 	// Lage regelmäßig nachführen (die feste Umgebung der Simulation kann Gegenstände setzen oder verschieben)
@@ -579,6 +592,8 @@ void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float 
 	}
 	UpdateFill(W);
 	Deko->UpdateDeko(W, bShown, DeltaSeconds);
+	if (const AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner()))
+		Deko->UpdateUmland(W, bShown && bNatureLit, T->SandMaterial, T->TableTopWorldZ() - (float)T->GetActorLocation().Z);
 
 	const AntSim::Habitat& Hb = W.Habitat;
 	if (Hb.On)

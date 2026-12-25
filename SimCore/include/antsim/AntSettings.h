@@ -16,8 +16,6 @@
 
 namespace AntSim
 {
-    typedef uint16_t ushort;
-
     struct AntState
     {
         static constexpr byte Explore = 0; // Gräberin: sucht eine Grabstelle oder gräbt
@@ -133,7 +131,7 @@ namespace AntSim
         float tunnelWidth = 0.3f;         // Gangweite (Offenheit am Gang-Ende, ab der kaum noch gegraben wird): 0,3 ≈ 2,8 mm
         float tunnelSizeWidth = 0.25f;    // große Arbeiterinnen graben breitere Gänge (je Größen-Unterschied)
         float tunnelWidthSpread = 0.04f;  // ± so viel Gangweite je Gangabschnitt (ca. 1 cm), fest je Ort
-        float slope = -0.35f;             // Lieblings-Neigung der Gänge (-1 = senkrecht runter, 0 = waagrecht)
+        float slope = -0.25f;             // Lieblings-Neigung der Gänge (-1 = senkrecht runter, 0 = waagrecht)
         float slopeWidth = 0.5f;          // wie streng die Neigung eingehalten wird (kleiner = strenger)
         float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
         float glassStick = 1.5f;          // Gänge an der Scheibe bleiben eher an der Scheibe (Wandvorliebe, echt nur schwach: 66 %)
@@ -145,6 +143,7 @@ namespace AntSim
         float depthLead = 45.0f;          // ... und höchstens so viele mm unter die tiefste ausgebaute Kammer: dann ist erst wieder eine Kammer dran (Annahme), 0 = aus
         float depthPerVolume = 26.0f;     // ... es sei denn, das Nest hat schon viel Raum: so viele mm × (Hohlraum in cm³) hoch 0,65 sind immer erlaubt (Annahme)
         float deepFirst = 0.3f;           // solange das Nest noch flach ist, werden Kammern um so viel seltener erweitert (erst Schacht, dann Kammern; García Ibarra 2023), 0 = aus
+        float deepFirstCrowd = 0.92f;     // dasselbe für sehr große Kolonien (ab 1000 Tieren zunehmend, voll ab 1400): sonst ziehen die vielen Kammern zu viele von den Futterstraßen ab (Annahme)
         float deepFocus = 2.0f;          // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
@@ -157,8 +156,8 @@ namespace AntSim
         float branchHold = 0.3f;          // solange dort Kammern angefangen sind, entstehen auch anderswo kaum neue Gänge: nur noch so viel davon (Annahme), 1 = aus ...
         float roomCrew = 150.0f;           // ... voll, wenn auf so viele Arbeiterinnen mindestens eine angefangene Kammer kommt, sonst entsprechend schwächer (Annahme)
         float chamberStart = 0.75f;         // so weit (Anteil der vollen Breite) wird eine neue Kammer sofort ausgebaut, den Rest erst bei Gedränge
-        float chamberSide = 0.8f;           // so weit neben dem Gang liegt ihre Mitte (Anteil der halben Breite), 0 = der Gang geht mitten hindurch
-        float chamberSpacing = 16.0f;       // Mindestabstand zwischen Kammermitten (mm)
+        float chamberSide = 1.1f;           // so weit neben dem Gang liegt ihre Mitte (Anteil der halben Breite), 0 = der Gang geht mitten hindurch
+        float chamberSpacing = 18.0f;       // Mindestabstand zwischen Kammermitten (mm)
         float chamberLow = 12.0f;  // solange das Nest noch keine 2,5-mal so tief ist, entstehen Kammern erst ab dieser Tiefe (mm). Kammern beginnen flach: bei Lasius niger nimmt der Hohlraum mit der Tiefe ab (Tůma und Frouz 2015)
         float chamberMinDepth = 12.0f;      // erst ab 1,2 cm Tiefe
         float chamberChance = 0.04f;     // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen

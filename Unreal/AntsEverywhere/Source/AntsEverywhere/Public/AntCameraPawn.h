@@ -7,6 +7,10 @@
 #include "AntCameraPawn.generated.h"
 
 class UCameraComponent;
+class UPointLightComponent;
+
+/// Orbit = um das Terrarium kreisen, Fly = frei fliegen, Ride = auf einer Ameise mitlaufen.
+enum class EAntCamMode : uint8 { Orbit, Fly, Ride };
 
 UCLASS()
 class ANTSEVERYWHERE_API AAntCameraPawn : public APawn
@@ -42,13 +46,27 @@ public:
 	/// Abstand (cm) zur Stelle in der Bildmitte; 0 = unbekannt (dann Abstand zum Zielpunkt).
 	void SetFocus(float Cm) { FocusDistance = Cm; }
 
+	EAntCamMode Mode() const { return CamMode; }
+	/// Umschalten; der freie Flug beginnt dort, wo die Kamera gerade ist.
+	void SetMode(EAntCamMode M);
+	/// Freier Flug: Blick in Grad, Tempo in cm/s (Mausrad).
+	float FlyYaw = 0.f, FlyPitch = 0.f, FlySpeed = 2.5f;
+	/// Lage beim Mitlaufen (vom Terrarium je Bild gesetzt), Back = Abstand hinter der Ameise (cm).
+	void ShowRide(const FVector& Pos, const FRotator& Rot, float Back);
+	/// Lämpchen an der Kamera, 0..1 (unter der Erde).
+	void SetHeadLamp(float Amount);
+
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;
 	UCameraComponent* GetCamera() const { return Camera; }
 
 	static FAntText SideName(int32 S);
 
 private:
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY() TObjectPtr<UPointLightComponent> HeadLamp;
+	EAntCamMode CamMode = EAntCamMode::Orbit;
+	float RideFocus = 0.3f;
 	float CurYaw = 0.f, CurPitch = 12.f, CurDistance = 45.f;
 	FVector CurTarget = FVector::ZeroVector;
 	bool bFirst = true;

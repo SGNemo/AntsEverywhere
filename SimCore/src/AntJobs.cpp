@@ -1190,13 +1190,13 @@ namespace AntSim
         return a.rng.NextFloat() < prob && !(atSurface && NearLiquid(c));
     }
 
-    /// Weniger als 8 mm bis zum Wasser: dort trägt das Ufer keinen Aushub. Der Haufen bräche an der Wasserkante als senkrechte Wand ab.
+    /// Weniger als 10 mm bis zum Wasser: dort trägt das Ufer keinen Aushub. Der Haufen bräche an der Wasserkante als senkrechte Wand ab.
     bool AntDecideJob::NearLiquid(int3 c)
     {
         if (!liquid.IsCreated() || liquid.Length() == 0) return false;
-        for (int dz = -8; dz <= 8; dz += 2)
-        for (int dx = -8; dx <= 8; dx += 2)
-            if (dx * dx + dz * dz <= 64 && grid.InBounds(c + int3(dx, 0, dz)) && liquid[grid.Column(c + int3(dx, 0, dz))] != 0) return true;
+        for (int dz = -10; dz <= 10; dz += 2)
+        for (int dx = -10; dx <= 10; dx += 2)
+            if (dx * dx + dz * dz <= 100 && grid.InBounds(c + int3(dx, 0, dz)) && liquid[grid.Column(c + int3(dx, 0, dz))] != 0) return true;
         return false;
     }
 

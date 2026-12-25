@@ -16,6 +16,7 @@ namespace AntSim
     typedef uint32_t uint;
     typedef unsigned char byte;
     typedef uint64_t ulong;
+    typedef uint16_t ushort; // unter Linux bringt ihn schon die Systembibliothek mit, unter Windows nicht
 
     inline uint  f2u(float f) { uint u; std::memcpy(&u, &f, 4); return u; }
     inline float u2f(uint u) { float f; std::memcpy(&f, &u, 4); return f; }

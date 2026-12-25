@@ -1,0 +1,189 @@
+#include "antsim/NestWindow.h"
+#include <algorithm>
+#include <cmath>
+
+namespace AntSim
+{
+    namespace
+    {
+        float Dice(int a, int b)
+        {
+            uint h = (uint)a * 374761393u + (uint)b * 668265263u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            return (float)((h ^ (h >> 16)) & 0xffff) / 65535.0f;
+        }
+
+        /// Weiches Rauschen 0..1.
+        float Soft(float a, float b)
+        {
+            const int i = (int)std::floor(a), j = (int)std::floor(b);
+            float fx = a - i, fy = b - j;
+            fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+            return (Dice(i, j) * (1 - fx) + Dice(i + 1, j) * fx) * (1 - fy) + (Dice(i, j + 1) * (1 - fx) + Dice(i + 1, j + 1) * fx) * fy;
+        }
+
+        /// Erdbrocken der Größe s (Zellen): Höhe 0..1 der gewölbten Oberfläche des nächsten Brockens. Ohne Raster, denn jeder
+        /// Brocken liegt zufällig und ist verschieden groß; in den Fugen fällt sie auf 0.
+        float Clod(float x, float y, float s, int salt)
+        {
+            const float a = x / s, b = y / s;
+            const int i0 = (int)std::floor(a), j0 = (int)std::floor(b);
+            float best = 0.0f;
+            for (int j = j0 - 1; j <= j0 + 1; j++)
+            for (int i = i0 - 1; i <= i0 + 1; i++)
+            {
+                const float dx = a - (i + Dice(i + salt, j)), dy = b - (j + Dice(i, j + salt + 77));
+                const float r = 0.55f + 0.5f * Dice(i + 31, j + salt), q = 1.0f - (dx * dx + dy * dy) / (r * r);
+                if (q > 0.0f) best = std::max(best, std::sqrt(q) * (0.5f + 0.5f * Dice(i - salt, j + 5)));
+            }
+            return best;
+        }
+
+        int3 CellAt(int side, int3 size, int u, int y, int d)
+        {
+            switch (side)
+            {
+                case 0: return int3(u, y, d);
+                case 1: return int3(d, y, u);
+                case 2: return int3(u, y, size.z - 1 - d);
+                default: return int3(size.x - 1 - d, y, u);
+            }
+        }
+    }
+
+    void NestWindow::Build(const GridInfo& g, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight,
+                           const NativeArray<ushort>& distOut, int side, float steep, float amount)
+    {
+        Side = side;
+        const bool across = side == 0 || side == 2;
+        U = across ? g.size.x : g.size.z;
+        Y = g.size.y;
+        const int T = across ? g.size.z : g.size.x;
+        Lowest = Y; NestColumns = 0;
+        const size_t n = (size_t)U * Y;
+        Open.assign(n, 0);
+        if (amount <= 0.0f || side > 3) return;
+
+        // Vorderste Nestzelle je Spalte und wie weit es dahinter frei ist. DistOut: nur Luft, die mit draußen verbunden ist.
+        std::vector<float> depth(n, 0.0f), lid(n, 1e9f), cone(n, -1e9f);
+        std::vector<char> nest(n, 0);
+        auto isNest = [&](int3 p)
+        {
+            const int i = g.Index(p);
+            return cells[i] == CellType::Air && distOut[i] < 60000 && p.y < initialHeight[p.x + g.size.x * p.z] - 1;
+        };
+        for (int y = 0; y < Y; y++)
+        for (int u = 0; u < U; u++)
+        {
+            int d = 0;
+            while (d < T && !isNest(CellAt(side, g.size, u, y, d))) d++;
+            if (d == T) continue;
+            int e = d;
+            while (e < T && isNest(CellAt(side, g.size, u, y, e))) e++;
+            const float free = std::min(8.0f, 0.5f * (e - d));
+            const size_t i = (size_t)u + (size_t)y * U;
+            nest[i] = 1; NestColumns++; Lowest = std::min(Lowest, y);
+            cone[i] = d + 0.7f * free + 3.0f * steep;
+            for (int b = -5; b <= 5; b++)
+            for (int a = -5; a <= 5; a++)
+            {
+                const int uu = u + a, yy = y + b;
+                const float r = std::sqrt((float)(a * a + b * b));
+                if (uu < 0 || yy < 0 || uu >= U || yy >= Y || r > 5.0f) continue;
+                // Der Boden bleibt als Kante stehen, Decke und Seiten weichen weiter zurück: so sieht man hinein
+                const float back = r < 0.5f ? 1.0f + free : b > 0 ? 0.8f * free + 0.5f * r : b == 0 ? 0.5f * free + 0.5f * r : 0.4f * r;
+                float& l = lid[(size_t)uu + (size_t)yy * U];
+                l = std::min(l, d + back);
+            }
+        }
+        if (NestColumns == 0) return;
+
+        // Trichter: größte Tiefe, die um steep je Zelle Abstand abnimmt. Zwei Durchläufe, die sich die Quellspalte merken
+        // und den geraden Abstand zu ihr nehmen: sonst wird der Rand ein Vieleck. Verzogen gemessen, damit er ausfranst.
+        std::vector<int> from(n, -1);
+        std::vector<float> wu(n), wy(n);
+        for (int y = 0; y < Y; y++)
+        for (int u = 0; u < U; u++)
+        {
+            const size_t i = (size_t)u + (size_t)y * U;
+            wu[i] = u + 16.0f * (Soft(u / 21.0f + 9.0f, y / 21.0f) - 0.5f) + 7.0f * (Soft(u / 8.0f, y / 8.0f + 40.0f) - 0.5f);
+            wy[i] = y + 16.0f * (Soft(u / 21.0f, y / 21.0f + 70.0f) - 0.5f) + 7.0f * (Soft(u / 8.0f + 60.0f, y / 8.0f) - 0.5f);
+            if (nest[i]) from[i] = (int)i;
+        }
+        const std::vector<float> source = cone;
+        auto pull = [&](int u, int y, int du, int dy)
+        {
+            const int a = u + du, b = y + dy;
+            if (a < 0 || b < 0 || a >= U || b >= Y) return;
+            const int f = from[(size_t)a + (size_t)b * U];
+            if (f < 0) return;
+            const size_t i = (size_t)u + (size_t)y * U;
+            const float x = wu[i] - wu[(size_t)f], z = wy[i] - wy[(size_t)f];
+            const float v = source[(size_t)f] - steep * std::sqrt(x * x + z * z);
+            if (v > cone[i]) { cone[i] = v; from[i] = f; }
+        };
+        for (int y = 0; y < Y; y++)
+        {
+            for (int u = 0; u < U; u++) { pull(u, y, -1, 0); pull(u, y, 0, -1); pull(u, y, -1, -1); pull(u, y, 1, -1); }
+            for (int u = U - 1; u >= 0; u--) pull(u, y, 1, 0);
+        }
+        for (int y = Y - 1; y >= 0; y--)
+        {
+            for (int u = U - 1; u >= 0; u--) { pull(u, y, 1, 0); pull(u, y, 0, 1); pull(u, y, 1, 1); pull(u, y, -1, 1); }
+            for (int u = 0; u < U; u++) pull(u, y, -1, 0);
+        }
+        for (size_t i = 0; i < n; i++) depth[i] = std::min(std::max(0.0f, cone[i]), lid[i]);
+
+        for (int y = 0; y < Y; y++)
+        for (int u = 0; u < U; u++)
+        {
+            const size_t i = (size_t)u + (size_t)y * U;
+            float e = depth[i];
+            if (!nest[i])
+            {
+                float sum = 0.0f; int k = 0;
+                for (int b = std::max(0, y - 2); b <= std::min(Y - 1, y + 2); b++)
+                for (int a = std::max(0, u - 2); a <= std::min(U - 1, u + 2); a++) { sum += depth[(size_t)a + (size_t)b * U]; k++; }
+                e = sum / k;
+                if (e >= 0.5f)
+                {
+                    // Bruchfläche aus Brocken und Krümeln, die verschieden weit vorstehen: verdeckt auch die Stufen der Zellen.
+                    // Am Rand laufen sie flach aus, dicht am Nest (lid) stehen sie kaum vor, damit die Kammer frei bleibt.
+                    const float x = wu[i], z = wy[i];
+                    const float r = 9.0f * Clod(x, z, 11.0f, 3) + 5.0f * Clod(x, z, 5.5f, 17) + 3.0f * Clod((float)u, (float)y, 2.6f, 29) + 1.2f * Dice(u, y) - 7.0f;
+                    const float weight = (lid[i] < 1e8f ? 0.4f : 1.0f) * std::min(1.0f, e / 14.0f);
+                    e = std::min(std::max(0.0f, e - r * weight), std::max(e, lid[i]));
+                }
+            }
+            Open[i] = (short)std::min(std::min(T, 500) * CutInfo::OpenUnit, (int)(e * std::min(1.0f, amount) * CutInfo::OpenUnit + 0.5f));
+        }
+    }
+
+    void NestWindow::MarkChanged(const NestWindow& o, const GridInfo& g, NativeArray<byte> dirty) const
+    {
+        const bool all = o.Side != Side || o.U != U || o.Y != Y || o.Open.size() != Open.size();
+        const bool across = Side == 0 || Side == 2;
+        constexpr int CS = GridInfo::ChunkSize, M = 2;
+        auto mark = [&](int side, int u, int y, int d0, int d1)
+        {
+            const int3 a = CellAt(side, g.size, u, y, d0), b = CellAt(side, g.size, u, y, d1);
+            const int3 lo = math::max(math::min(a, b) - M, int3::zero()), hi = math::min(math::max(a, b) + M, g.size - 1);
+            for (int z = lo.z / CS; z <= hi.z / CS; z++)
+            for (int k = lo.y / CS; k <= hi.y / CS; k++)
+            for (int x = lo.x / CS; x <= hi.x / CS; x++) dirty[x + g.chunks.x * (k + g.chunks.y * z)] = 1;
+        };
+        const int T = across ? g.size.z : g.size.x;
+        for (int y = 0; y < Y; y++)
+        for (int u = 0; u < U; u++)
+        {
+            const size_t i = (size_t)u + (size_t)y * U;
+            const int now = Open.empty() ? 0 : Open[i], was = all ? 0 : o.Open[i];
+            if (now != was) mark(Side, u, y, std::min(T - 1, std::min(now, was) / CutInfo::OpenUnit), std::min(T - 1, std::max(now, was) / CutInfo::OpenUnit));
+        }
+        if (!all || o.Open.empty()) return;
+        const int oT = o.Side == 0 || o.Side == 2 ? g.size.z : g.size.x;
+        for (int y = 0; y < o.Y && y < g.size.y; y++)
+        for (int u = 0; u < o.U; u++)
+            if (const int was = o.Open[(size_t)u + (size_t)y * o.U]) mark(o.Side, u, y, 0, std::min(oT - 1, was / CutInfo::OpenUnit));
+    }
+}

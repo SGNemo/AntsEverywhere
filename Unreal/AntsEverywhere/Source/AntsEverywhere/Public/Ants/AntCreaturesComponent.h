@@ -61,6 +61,9 @@ public:
 	/// CameraSim = Kamera in Simulations-Koordinaten (cm), CallowAge = AntSettings.callowAge.
 	void UpdateCreatures(AntSim::SimWorld& World, AntSim::AntRigSystem& Rig, const AntSim::CutInfo& Cut, float BodyDt,
 	                     const AntSim::float3& CameraSim, float CallowAge, float EggSeconds, float LarvaSeconds, float PupaSeconds);
+	/// Kamera im Nest (Flug, Mitlaufen): Teile weglassen, in denen sie steckt. RideAnt = Ameise unter der Kamera (-1 = keine).
+	bool bCloseCamera = false;
+	int32 RideAnt = -1;
 	/// Ein fertig gerechnetes Bild zeigen, ohne Simulation (Hochzeitsflug-Intro, Reagenzglas).
 	void ShowFrame(const AntVis::PoseFrame& In);
 	/// Baut aus einer Form von AntMeshKit ein Static Mesh (Raum wie die Simulation, wird umgerechnet).

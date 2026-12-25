@@ -9,18 +9,23 @@ M="$repo/Unreal/AntsEverywhere/Source/AntsEverywhere"
 cd "$M"
 files=("$@"); [ ${#files[@]} -eq 0 ] && mapfile -t files < <(find Private -name "*.cpp" | grep -v -e /Core/ -e /Deko/ | sort)
 jobs="$(nproc)"
-export here repo M
-ue() { local o; o="$(clang++ -std=c++20 -fsyntax-only -ferror-limit=0 -Wno-everything -Wshadow-all -Werror=shadow-all \
+# Wie unter Windows: ohne die Zusatztypen der Linux-Bibliothek (ushort, uint, M_PI). Was Linux stillschweigend mitbringt,
+# bricht dort den Bau ab. Meldungen aus /usr kommen nur von diesem Schalter und zählen nicht.
+WIN="-U_GNU_SOURCE -D_POSIX_C_SOURCE=200809L"
+export here repo M WIN
+ue() { local o; o="$(clang++ $WIN -std=c++20 -fsyntax-only -ferror-limit=0 -Wno-everything -Wshadow-all -Werror=shadow-all \
     -I"$here" -I"$here/inc" -I"$M/Public" -I"$M/Private" -I"$M/Private/Ants" -I"$M/Public/Ants" -I"$M/Private/Ants/Core" \
-    -I"$repo/SimCore/include" "$1" 2>&1 | grep -E "error:")"; printf '=== %s\n%s\n' "$1" "$o"; }
-core() { clang++ -std=c++20 -fsyntax-only -Wshadow-all -I"$M/Private" -I"$repo/SimCore/include" "$1" 2>&1 | grep -E "error|warning"; true; }
-sim() { clang++ -std=c++20 -fsyntax-only -Wno-everything -DANTSIMCORE_API= -I"$here/inc" -I"$here" -I"$repo/SimCore/include" "$1" 2>&1 | grep error; true; }
+    -I"$repo/SimCore/include" "$1" 2>&1 | grep -E "error:" | grep -v "^/usr/")"; printf '=== %s\n%s\n' "$1" "$o"; }
+core() { clang++ $WIN -std=c++20 -fsyntax-only -Wshadow-all -I"$M/Private" -I"$repo/SimCore/include" "$1" 2>&1 | grep -E "error:|warning:" | grep -v "^/usr/"; true; }
+sim() { clang++ $WIN -std=c++20 -fsyntax-only -Wno-everything -DANTSIMCORE_API= -I"$here/inc" -I"$here" -I"$repo/SimCore/include" "$1" 2>&1 | grep error: | grep -v "^/usr/"; true; }
 export -f ue core sim
 printf '%s\0' "${files[@]}" | xargs -0 -P "$jobs" -I{} bash -c 'ue "$1"' _ {}
 echo "=== Ants/Core und Intro/Core (ohne Unreal)"
 printf '%s\0' Private/Ants/Core/*.cpp Private/Deko/*.cpp Private/Intro/Core/*.cpp Private/Ton/Core/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'core "$1"' _ {}
 echo "=== SimCore im Unreal-Modus (ANTSIMCORE_API gesetzt)"
 printf '%s\0' "$repo"/SimCore/src/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'sim "$1"' _ {}
+echo "=== SimCore-Header einzeln (jeder muss alles einbinden, was er braucht)"
+printf '%s\0' "$repo"/SimCore/include/antsim/*.h | xargs -0 -P "$jobs" -I{} bash -c 'sim "$1"' _ {}
 echo "=== SC_-Dateien: jede SimCore/src/*.cpp muss im Modul AntSimCore stehen (sonst Linkerfehler)"
 diff <(ls "$repo"/SimCore/src/*.cpp | xargs -n1 basename) <(ls "$repo"/Unreal/AntsEverywhere/Source/AntSimCore/Private/SimCore/ | sed 's/^SC_//') \
   | sed -n 's/^< /error: fehlt im Modul: SC_/p; s/^> /error: ohne SimCore-Quelle: SC_/p'

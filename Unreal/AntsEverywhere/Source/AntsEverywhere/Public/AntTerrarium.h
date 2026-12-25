@@ -13,12 +13,13 @@ class UAntHabitatComponent;
 class UPrimitiveComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
+class UPointLightComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 struct FAntSimState;
 struct FMeshMode;
 struct FAntSaveJob;
-namespace AntSim { struct SoilSettings; struct AntSettings; struct MotionSettings; }
+namespace AntSim { struct SoilSettings; struct AntSettings; struct MotionSettings; struct CutInfo; }
 
 UENUM(BlueprintType)
 enum class EAntNestStart : uint8
@@ -71,6 +72,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ansicht") float XRayLightScale = 0.06f;
 	/// Helligkeit der Röntgen-Gänge (Material-Parameter Strength).
 	UPROPERTY(EditAnywhere, Category = "Ansicht") float XRayStrength = 0.35f;
+	/// Nestlicht: öffnet die Erde von der Kameraseite aus genau bis in die Kammern und beleuchtet sie warm, das Zimmer wird
+	/// abends dunkel. Nur das Bild ändert sich, Nest und Simulation nicht (SimCore NestWindow).
+	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bNestLight = false;
+	/// Raumlicht im Nestlicht (Anteil) und Helligkeit der Kammern (ant.nestlicht <Kammern> <Raum>).
+	UPROPERTY(EditAnywhere, Category = "Ansicht") float NestRoomScale = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Ansicht") float NestGlow = 1.f;
 	/// Aus = einfarbiger Sand (schneller, zeigt die Form deutlicher).
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bRealisticSand = true;
 	/// Schnitt: 0 vorne, 1 links, 2 hinten, 3 rechts, 4 oben; Tiefe in Zellen (mm).
@@ -154,6 +161,20 @@ public:
 	bool bWantFocus = false;
 	/// Tiefe (cm entlang der Blickachse) der Ameise in der Bildmitte, 0 = dort ist keine. Gilt für das letzte Bild.
 	float FocusAntDepth = 0.f;
+
+	// ---------------------------------------------------------------- Kamera im Nest (AntRideCam.h)
+	/// Mitlaufen: Die Kamera sitzt auf dieser Ameise. bQueen = Königin, sonst eine zufällige Arbeiterin (jedes Mal eine andere).
+	/// false = keine da.
+	bool StartRide(bool bQueen);
+	void StopRide();
+	bool IsRiding() const { return RideAnt >= 0; }
+	bool IsRidingQueen() const { return RideAnt >= 0 && bRideQueen; }
+	/// Umsehen (Grad gegen die Laufrichtung) und Abstand hinter der Ameise (cm, 0 = aus ihrer Sicht).
+	float RideYaw = 0.f, RidePitch = 0.f, RideBack = 0.f;
+	/// Freier Flug: Schritt von einem Punkt aus (Welt), der an der Erde entlanggleitet.
+	FVector FlyMove(const FVector& From, const FVector& Move) const;
+	/// 0..1 weich: Die Kamera ist unter der Erde (dann leuchten die Kammern und das Lämpchen an der Kamera).
+	float Inside = 0.f;
 
 	// ---------------------------------------------------------------- Anzeige-Werte fürs Bedienfeld
 	/// Texte fürs Bedienfeld (werden jedes Bild zwischengespeichert, weil die Simulation nebenher weiterrechnet).
@@ -255,6 +276,16 @@ private:
 	FString CachedStatus, CachedColony;
 	float TextTimer = 0.f;
 	int32 LastCutSide = -1, LastCutDepth = -1;
+	int32 RideAnt = -1;
+	bool bRideQueen = false;
+	int32 CutBeforeRide = 0; // Der Schnitt ist beim Mitlaufen zu, danach wieder wie vorher
+	/// Mitlauf-Kamera ein Bild weiter; setzt die Kamera, bevor die Ameisen für dieses Bild gezeichnet werden.
+	void UpdateRide(float DeltaSeconds);
+	float NestOpen = 0.f;    // 0..1, blendet Öffnung und Licht auf
+	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
+	void UpdateNestLight(float DeltaSeconds);
+	/// Schnitt und Öffnung, wie Erde, Duft und Mausstrahl sie gerade benutzen.
+	AntSim::CutInfo CurrentCut() const;
 	bool bXRayShown = false;
 	/// Zimmer-Hintergrund im Röntgen-Modus ausblenden (das Licht dimmt UAntHabitatComponent).
 	void ApplyXRayLighting(bool bOn);
@@ -275,6 +306,11 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Ameisen") TObjectPtr<UAntCreaturesComponent> Creatures;
 	/// Feste Umgebung: Schalen, Futter, Pflanze, Heizmatte, Tag/Nacht-Licht, Anzeigen (AntHabitatComponent)
 	UPROPERTY(VisibleAnywhere, Category = "Umgebung") TObjectPtr<UAntHabitatComponent> Habitat;
+	/// Warme Lämpchen in den Kammern (Nestlicht), werden bei Bedarf angelegt.
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> NestLamps;
+	/// Weicher Schein von außen in die Öffnung, ohne Schatten: sonst liegt sie unter der Grasnarbe schwarz da.
+	UPROPERTY() TObjectPtr<UPointLightComponent> NestFill;
+	bool bBruch = false; // Krümel und Wurzeln auf der offenen Erde stehen
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;

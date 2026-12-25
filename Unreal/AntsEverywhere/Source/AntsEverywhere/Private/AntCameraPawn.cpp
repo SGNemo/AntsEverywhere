@@ -1,6 +1,8 @@
 #include "AntCameraPawn.h"
 #include "AntMacroLens.h"
+#include "AntRideCam.h"
 #include "Camera/CameraComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 
@@ -10,6 +12,51 @@ AAntCameraPawn::AAntCameraPawn()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Kamera"));
 	RootComponent = Camera;
 	Camera->SetFieldOfView(40.f);
+	HeadLamp = CreateDefaultSubobject<UPointLightComponent>(TEXT("Stirnlampe"));
+	HeadLamp->SetupAttachment(Camera);
+	HeadLamp->SetRelativeLocation(FVector(0.0, 0.03, 0.04)); // etwas neben der Kamera, sonst wirkt alles flach
+	HeadLamp->SetIntensityUnits(ELightUnits::Candelas);
+	HeadLamp->SetLightColor(FLinearColor(1.f, 0.74f, 0.5f));
+	HeadLamp->SetAttenuationRadius(4.f);
+	HeadLamp->SetSourceRadius(0.05f);
+	HeadLamp->SetCastShadows(false);
+	HeadLamp->SetVisibility(false);
+}
+
+void AAntCameraPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Super::CalcCamera(DeltaTime, OutResult);
+	// Nur für dieses Bild. Der Befehl r.SetNearClipPlane lässt nichts unter 1 cm zu und verstellt auch die normale Ansicht;
+	// sonst gelten die 0,2 cm aus DefaultEngine.ini.
+	if (CamMode != EAntCamMode::Orbit) OutResult.PerspectiveNearClipPlane = AntCam::NearClip;
+}
+
+void AAntCameraPawn::SetMode(EAntCamMode M)
+{
+	if (M == CamMode) return;
+	if (M == EAntCamMode::Fly)
+	{
+		const FRotator R = GetActorRotation();
+		FlyYaw = (float)R.Yaw;
+		FlyPitch = FMath::Clamp((float)FRotator::NormalizeAxis(R.Pitch), -85.f, 85.f);
+	}
+	CamMode = M;
+	CurFocus = 0.f;
+	Camera->SetFieldOfView(M == EAntCamMode::Orbit ? 40.f : M == EAntCamMode::Fly ? AntCam::FlyFov : AntCam::RideFov);
+	if (M == EAntCamMode::Orbit) SetHeadLamp(0.f);
+}
+
+void AAntCameraPawn::ShowRide(const FVector& Pos, const FRotator& Rot, float Back)
+{
+	RideFocus = AntCam::RideFocusCm + Back;
+	if (CamMode == EAntCamMode::Ride) SetActorLocationAndRotation(Pos, Rot);
+}
+
+void AAntCameraPawn::SetHeadLamp(float Amount)
+{
+	// 0,00015 cd ergeben 5 mm vor der Kamera rund 6 lx, etwa so hell wie das Zimmer (geschätzt, am PC nachstellen)
+	HeadLamp->SetIntensity(0.00015f * Amount);
+	if (HeadLamp->IsVisible() != (Amount > 0.f)) HeadLamp->SetVisibility(Amount > 0.f);
 }
 
 FAntText AAntCameraPawn::SideName(int32 S)
@@ -84,6 +131,12 @@ void AAntCameraPawn::Tick(float DeltaSeconds)
 		CurYaw = Yaw; CurPitch = Pitch; CurDistance = Distance; CurTarget = Target;
 		bFirst = false;
 	}
+	if (CamMode != EAntCamMode::Orbit)
+	{
+		if (CamMode == EAntCamMode::Fly) SetActorRotation(FRotator(FlyPitch, FlyYaw, 0.f));
+		UpdateDepthOfField(DeltaSeconds);
+		return;
+	}
 	const float K = 1.f - FMath::Exp(-12.f * DeltaSeconds);
 	CurYaw += FMath::FindDeltaAngleDegrees(CurYaw, Yaw) * K;
 	CurPitch = FMath::Lerp(CurPitch, Pitch, K);
@@ -101,9 +154,10 @@ void AAntCameraPawn::Tick(float DeltaSeconds)
 
 void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 {
-	const float Want = FocusDistance > 0.f ? FocusDistance : CurDistance;
+	const float Want = CamMode == EAntCamMode::Ride ? RideFocus : FocusDistance > 0.f ? FocusDistance : CamMode == EAntCamMode::Fly ? 5.f : CurDistance;
+	const float Strength = CamMode == EAntCamMode::Ride ? AntCam::RideBlur * MacroStrength : MacroStrength;
 	CurFocus = CurFocus <= 0.f ? Want : FMath::Lerp(CurFocus, Want, 1.f - FMath::Exp(-6.f * DeltaSeconds));
-	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? MacroStrength : 0.f);
+	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	Camera->PostProcessBlendWeight = 1.f;
 	// Bewegungsunschärfe: Unreals Vorgabe (halbe Belichtung bei 30 Bildern je Sekunde, bis 5 % der Bildbreite) zieht

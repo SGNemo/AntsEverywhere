@@ -15,6 +15,8 @@ import backen as b
 import tiefe as t
 
 fertig = {}
+SCANS = {3: "boulder_01", 4: "namaqualand_boulder_03", "stamm": "dead_tree_trunk_02"}      # Poly Haven, CC0
+STAMM_DREH = 18.0
 
 
 def groesse(me, mass, hoehe=False, tief=0.0, dreh=0.0):
@@ -76,40 +78,111 @@ def bilder(name, asset, teil, mass, maske=None):
     Image.merge("RGB", (ao, rau, Image.new("L", (mass, mass), 255))).save(os.path.join(b.OUT, name + "_maske.jpg"), quality=90, subsampling=0)
 
 
+def scan(asset, mass, kipp=(0.0, 0.0), dreh=0.0, tief=0.2, dreiecke=0):
+    """Echter Fels oder Stamm aus einem 3D-Scan, unverändert in Form und Foto; nur gekippt, gedreht und verkleinert."""
+    me = max(b.load(asset).values(), key=b.tris).copy()
+    me.transform(Matrix.Rotation(math.radians(dreh), 4, "Z") @ Matrix.Rotation(math.radians(kipp[0]), 4, "X") @ Matrix.Rotation(math.radians(kipp[1]), 4, "Y"))
+    if dreiecke and b.tris(me) > dreiecke:
+        me = b.decimate(me, dreiecke)
+    me = groesse(me, mass, tief=tief)
+    lo, hi = b.bounds(me)                        # Mitte der Fläche in den Ursprung, danach richtet sich die Lage in Habitat.cpp
+    me.transform(Matrix.Translation((-0.5 * float(lo[0] + hi[0]), -0.5 * float(lo[1] + hi[1]), 0)))
+    return me
+
+
+def licht_und_erde(me, erde):
+    """Eckenfarbe: r = Licht in den Spalten (gerechnet), g = 0 wo am Fuß Erde klebt (erde = Höhe in cm)."""
+    c = b.coords(me).astype(np.float64)
+    P, _, F = t._lesen(me)                       # trennt Ecken an Nähten: Licht über den nächsten Punkt zurückholen
+    from scipy.spatial import cKDTree
+    licht = t._himmel(P, t._normalen(P, F), F, 14, 0.5 * float(np.ptp(c, axis=0).max()), 0.002)[cKDTree(P).query(c)[1]]
+    ns = np.array([noise.noise(Vector(p) * 1.6) + 0.5 * noise.noise(Vector(p) * 6.0) for p in c])
+    e = np.clip((c[:, 2] / erde + 0.75 * ns - 0.05) / 0.9, 0, 1)
+    for x in list(me.color_attributes):
+        me.color_attributes.remove(x)
+    sp = np.clip(0.15 + 0.95 * licht, 0, 1)
+    me.color_attributes.new("Fels", "FLOAT_COLOR", "POINT").data.foreach_set(
+        "color", np.c_[sp, e * e * (3 - 2 * e), sp * 0 + 1, sp * 0 + 1].astype(np.float32).ravel())
+    b.smooth_shade(me)
+    return me
+
+
 def felsen():
-    F = {**b.load("rock_moss_set_01"), **b.load("rock_moss_set_02")}
-    h = t.hoehenbild(os.path.join(b.SRC, "rock_face_03", "textures", "rock_face_03_disp_2k.jpg"))
-    for i, (n, satz, k, mass, dreh, tief, n3, rel) in enumerate((
-            ("A", 1, 5, 6.4, 205, 0.20, 160000, 0.030), ("B", 1, 2, 4.2, 60, 0.28, 100000, 0.030), ("C", 2, 9, 2.9, 110, 0.32, 60000, 0.020),
-            ("D", 2, 12, 2.3, 20, 0.35, 50000, 0.020), ("E", 2, 7, 3.2, 160, 0.30, 90000, 0.020), ("F", 2, 8, 1.7, 30, 0.35, 40000, 0.018))):
-        me = groesse(F["rock_moss_set_%02d_rock%02d" % (satz, k)], mass, tief=tief, dreh=math.radians(dreh))
-        q = t.fels(me, h, 3.0, n3, rel, 1.7 + i, 0.8, korn=1.3)
-        c = b.coords(q)
-        sp = np.empty(len(c), np.float32)
-        q.attributes["Spalt"].data.foreach_get("value", sp)
-        ns = np.array([noise.noise(Vector(p) * 1.6) + 0.5 * noise.noise(Vector(p) * 6.0) for p in c])
-        e = np.clip((c[:, 2] / 0.45 + 0.75 * ns - 0.05) / 0.9, 0, 1)        # am Fuß klebt Erde, wie bei den alten Steinen
-        q.attributes.remove(q.attributes["Spalt"])
-        a = q.color_attributes.new("Fels", "FLOAT_COLOR", "POINT")
-        a.data.foreach_set("color", np.c_[sp, e * e * (3 - 2 * e), sp * 0 + 1, sp * 0 + 1].astype(np.float32).ravel())
-        schreiben("SM_Fels_" + n, q, "fels%d" % satz)
-    for n, k in zip("ABCDE", (8, 9, 12, 10, 11)):        # Splitt: Maß 1, das Spiel verkleinert
-        q = groesse(b.decimate(F["rock_moss_set_02_rock%02d" % k].copy(), 1200), 1.0, tief=0.3)
-        a = q.color_attributes.new("Fels", "FLOAT_COLOR", "POINT")
-        a.data.foreach_set("color", np.ones(len(q.vertices) * 4, np.float32))
+    """Felsen G bis L aus zwei echten Scans mit eigenem Foto in 4k. A bis F (weiche Scans mit aufgerechnetem Relief, sahen nach
+    Knete aus) bleiben als fertige Dateien nur für Spielstände, in denen sie schon stehen."""
+    for n, satz, mass, kipp, dreh, tief in (
+            ("G", 3, 6.6, (0, 0), 62, 0.30), ("H", 3, 3.5, (0, 0), 260, 0.34), ("I", 4, 2.9, (0, 0), 20, 0.30),
+            ("J", 4, 2.4, (0, 0), 170, 0.42), ("K", 3, 2.2, (0, 90), 40, 0.35), ("L", 4, 1.8, (0, 0), 90, 0.40)):
+        schreiben("SM_Fels_" + n, licht_und_erde(scan(SCANS[satz], mass, kipp, dreh, tief), 0.35), "fels%d" % satz)
+    for n, kipp in zip("ABCDE", ((0, 0), (90, 0), (0, 90), (180, 30), (50, 60))):        # Splitt: Maß 1, das Spiel verkleinert
+        q = scan(SCANS[4], 1.0, kipp, 0, 0.3, 1200)
         for x in list(q.color_attributes):
-            if x.name != "Fels":
-                q.color_attributes.remove(x)
-        schreiben("SM_Splitt_" + n, q, "fels2")
+            q.color_attributes.remove(x)
+        q.color_attributes.new("Fels", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.ones(len(q.vertices) * 4, np.float32))
+        schreiben("SM_Splitt_" + n, q, "fels4")
     felsbilder()
 
 
+def stamm():
+    """Alter umgestürzter Stamm als Blickfang."""
+    schreiben("SM_Stamm", licht_und_erde(scan(SCANS["stamm"], 7.2, (0, 0), STAMM_DREH, 0.22), 0.30), "stamm")
+    bilder("T_Deko_stamm", SCANS["stamm"], "", 4096, 2048)
+
+
+def blattbilder(name, asset, mass, normal=None, adern=0.0):
+    """Wie b.textures, aber jenseits des Blattrands läuft die Farbe weich weiter. Die Auffüllung der Scans besteht aus harten
+    Streifen quer zum Halm; am geglätteten Rand der Formen sah man sie als Riffel. adern: feine Längsnerven (nur Halme, im Foto senkrecht)."""
+    from scipy import ndimage as nd
+    d = os.path.join(b.SRC, asset, "textures")
+
+    def rd(art, n):
+        return np.asarray(Image.open(os.path.join(d, next(f for f in sorted(os.listdir(d)) if art in f))).convert("RGB").resize((n, n), Image.LANCZOS), np.float32)
+    al = Image.open(os.path.join(b.SRC, asset, "alpha.png"))
+    al = np.asarray(al.convert("I" if al.mode.startswith("I") else "L"), np.float32)
+    al = al / (65535.0 if al.max() > 255 else 255.0)
+
+    def fuellen(bild, n):
+        m = np.asarray(Image.fromarray(al).resize((n, n), Image.BOX))
+        fest = nd.binary_erosion(m > 0.92, iterations=max(1, n // 1024)).astype(np.float32)
+        aus, rest = bild * fest[..., None], 1.0 - fest
+        voll = (bild * fest[..., None]).sum((0, 1)) / fest.sum()
+        fuell, da = np.zeros_like(bild), np.zeros((n, n), np.float32)
+        for s in (n / 700, n / 200, n / 60):         # nah am Rand scharf, weiter weg immer weicher
+            g = nd.gaussian_filter(fest, s)
+            q = np.stack([nd.gaussian_filter(aus[..., k], s) for k in range(3)], -1) / np.maximum(g, 1e-6)[..., None]
+            k = np.clip(g / 0.02, 0, 1) * (1 - da)
+            fuell += q * k[..., None]
+            da += k
+        fuell += voll * (1 - da)[..., None]
+        return aus + fuell * rest[..., None]
+    nm = normal or mass
+    farbe, nor = fuellen(rd("_diff_", mass), mass), fuellen(rd("_nor_gl_", nm), nm)
+    if adern:
+        r = np.random.default_rng(5)
+        for bild, n, k in ((farbe, mass, 0), (nor, nm, 1)):
+            z = np.interp(np.arange(n) * 2048 / n, np.arange(2048), nd.gaussian_filter1d(r.standard_normal(2048) if k == 0 else np.random.default_rng(5).standard_normal(2048), 1.6))
+            z /= z.std()
+            if k == 0:
+                bild *= (1 + adern * np.clip(z, -2, 2))[None, :, None]
+            else:
+                bild[..., 0] -= 127 * 2.2 * adern * np.clip(np.gradient(z) / np.gradient(z).std(), -2, 2)[None, :]
+    arm = rd("_arm_", mass)
+    speichern = lambda a, art, **kw: Image.fromarray(a.clip(0, 255).astype(np.uint8)).save(os.path.join(b.OUT, "%s_%s.jpg" % (name, art)), **kw)
+    speichern(farbe, "farbe", quality=90)
+    speichern(nor, "normal", quality=88, subsampling=0)
+    speichern(np.stack((arm[..., 0], arm[..., 1], np.asarray(Image.fromarray(al).resize((mass, mass), Image.BOX)) * 255), -1), "maske", quality=90, subsampling=0)
+
+
+def blaetter():
+    """Nur die Bilder der Kräuter und Gräser."""
+    for tex, asset, mass, nm, adern in (("halm", "grass_medium_02", 2048, 1024, 0.10), ("gras", "grass_medium_01", 2048, 1024, 0.0), ("wedel", "fern_02", 1024, None, 0.0),
+                                        ("kraut", "celandine_01", 1024, None, 0.0), ("loewenzahn", "dandelion_01", 1024, None, 0.0), ("immergruen", "periwinkle_plant", 2048, 1024, 0.0)):
+        blattbilder("T_Deko_" + tex, asset, mass, nm, adern)
+
+
 def felsbilder():
-    """Mehrere Felsen teilen sich ein Foto, darum in 4k."""
-    bilder("T_Deko_fels1", "rock_moss_set_01", "", 4096, 2048)
-    bilder("T_Deko_fels2", "rock_moss_set_02", "", 4096, 2048)
-    b.kachel("T_Stein_fels", "rock_face_03", 2048, 0.6)      # feine Struktur ganz nah, die Maske braucht sie nicht
-    os.remove(os.path.join(b.OUT, "T_Stein_fels_maske.jpg"))
+    for satz in (3, 4):
+        bilder("T_Deko_fels%d" % satz, SCANS[satz], "", 4096, 2048)
 
 
 def mit_stoffen(asset):
@@ -139,7 +212,7 @@ def baeume():
     bilder("T_Deko_tannenholz", "fir_sapling", "_branches_", 2048, 1024)
 
 
-def kraeuter():
+def graeser():
     for asset, tex, mass, liste in (
             ("grass_medium_02", "halm", 2048, [("SM_Halm_" + n, "grass_medium_02_" + n.lower(), h, True) for n, h in zip("ABCDE", (2.2, 2.0, 2.4, 3.6, 4.4))]),
             ("grass_medium_01", "gras", 2048, [("SM_Gras_" + n, "grass_medium_01_%s_LOD0" % k, h, True) for n, k, h in (
@@ -148,7 +221,9 @@ def kraeuter():
         al, _ = t.lies_blattbilder(os.path.join(b.SRC, asset))
         for n, k, h, gras in liste:
             schreiben(n, t.pflanze(groesse(S[k], h, True, 0.02), al, 2 if tex == "halm" else 1, gras=gras), tex)
-        b.textures("T_Deko_" + tex, asset, mass, 1024)
+
+
+def kraeuter():
     for asset, tex, liste in (("fern_02", "wedel", None), ("celandine_01", "kraut", [("SM_Kraut_" + n, "celandine_01_%s_LOD0" % n.lower(), 1.9) for n in "ABCDE"]),
                               ("dandelion_01", "loewenzahn", [("SM_Loewenzahn_A", "dandelion_01_c_LOD0", 1.5), ("SM_Loewenzahn_B", "dandelion_01_d_LOD0", 1.3)])):
         S = b.load(asset)
@@ -158,7 +233,16 @@ def kraeuter():
         for n, k, g in liste:
             schreiben(n, t.echtes_blatt(groesse(S[k], g, False, 0.02), al, no, 1 if asset != "fern_02" else 2, 0.010,
                                         fein=(lambda uv: (uv[:, 0] > 0.45) & (uv[:, 1] > 0.6)) if asset == "dandelion_01" else None), tex)
-        b.textures("T_Deko_" + tex, asset, 1024)
+    immergruen()
+    blaetter()
+
+
+def immergruen():
+    """Immergrün mit Blüten, ein Farbtupfer am Bach und am Fels."""
+    S = b.load("periwinkle_plant")
+    al, no = t.lies_blattbilder(os.path.join(b.SRC, "periwinkle_plant"))
+    for n, k, g in zip("ABC", ("02", "05", "06"), (1.5, 2.2, 2.6)):
+        schreiben("SM_Immergruen_" + n, t.echtes_blatt(groesse(S["periwinkle_plant_%s_LOD0" % k], g, True, 0.02), al, no, 1, 0.008), "immergruen")
 
 
 def aeste():
@@ -185,8 +269,8 @@ if __name__ == "__main__":
         bpy.ops.wm.open_mainfile(filepath=os.path.join(b.HERE, "out", "biotop.blend"))
     else:
         b.reset()
-    for teil in (laeusepflanze, felsen, felsbilder, baeume, kraeuter, aeste):
-        if teil.__name__ in nur or not nur and teil is not felsbilder:
+    for teil in (laeusepflanze, felsen, felsbilder, stamm, baeume, graeser, kraeuter, aeste, immergruen, blaetter):
+        if teil.__name__ in nur or not nur and teil not in (felsbilder, immergruen, blaetter):
             teil()
     p = os.path.join(b.OUT, "deko.json")
     alles = json.load(open(p, encoding="utf-8"))

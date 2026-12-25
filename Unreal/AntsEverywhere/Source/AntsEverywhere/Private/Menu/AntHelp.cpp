@@ -83,8 +83,17 @@ public:
 
 		Group(AE_TEXT("Ansichten", "Views"));
 		Key(TEXT("X"), AE_TEXT("Röntgen: nur Gänge und Kammern, die Erde ist ausgeblendet", "X-ray: tunnels and chambers only, the soil is hidden"));
+		Key(TEXT("N"), AE_TEXT("Nestlicht: öffnet die Erde bis in die Kammern und beleuchtet sie, dann mit dem Mausrad hinein", "Nest light: opens the soil into the chambers and lights them, then zoom in with the mouse wheel"));
 		Key(TEXT("P"), AE_TEXT("Duftspuren: blau = Weg, orange = Grabstelle, grün = Futterspur", "Scent trails: blue = path, orange = dig site, green = food trail"));
 		Key(AE_TEXT("Schieber „Schnitt“", "\"Cut\" slider"), AE_TEXT("Im Bedienfeld unter „Ansicht“: schneidet die Erde von der Kameraseite her auf", "In the panel under \"View\": cuts the soil open from the camera side"));
+
+		Group(AE_TEXT("Mitten in der Kolonie", "Inside the colony"));
+		Key(TEXT("K"), AE_TEXT("Auf der Königin mitlaufen, aus ihrer Sicht mit den Fühlern im Bild", "Ride along on the queen, seen through her eyes with her antennae in view"));
+		Key(TEXT("J"), AE_TEXT("Auf einer zufälligen Ameise mitlaufen, noch einmal J nimmt eine andere", "Ride along on a random ant, press J again for another one"));
+		Key(AE_TEXT("Beim Mitlaufen", "While riding along"), AE_TEXT("Maustaste halten: umsehen. Mausrad: hinter die Ameise und wieder auf ihren Kopf", "Hold a mouse button: look around. Mouse wheel: move behind the ant and back onto her head"));
+		Key(TEXT("F"), AE_TEXT("Frei fliegen, auch durch Gänge und Kammern. Hinein geht es durch den Nesteingang oder mit Nestlicht (N) von vorn", "Fly freely, even through tunnels and chambers. Enter through the nest entrance or, with nest light (N), from the front"));
+		Key(AE_TEXT("Beim Fliegen", "While flying"), AE_TEXT("W A S D bewegen, E hoch, Q runter, Maustaste halten: umsehen, Mausrad: Tempo, Umschalt: schnell", "W A S D to move, E up, Q down, hold a mouse button: look around, mouse wheel: speed, Shift: fast"));
+		Key(TEXT("Esc"), AE_TEXT("Beim Fliegen und Mitlaufen: zurück zum Terrarium", "While flying or riding along: back to the terrarium"));
 
 		Group(AE_TEXT("Zeit", "Time"));
 		Key(AE_TEXT("Leertaste", "Space"), AE_TEXT("Anhalten und weiterlaufen lassen", "Pause and resume"));

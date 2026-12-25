@@ -38,6 +38,12 @@ public:
 	/// Welches Terrarium die Kamera zeigt: 0 = erstes, 1 = zweites (angestecktes), 2 = beide.
 	void ViewTerrarium(int32 Which);
 	int32 ShownTerrarium = 0;
+	/// Frei durchs Terrarium und in die Gänge fliegen (Taste F).
+	void FlyCamera();
+	/// Auf der Königin (K) oder einer zufälligen Ameise (J) mitlaufen; J noch einmal nimmt eine andere.
+	void RideAnt(bool bQueen);
+	/// Zurück zur Kamera, die um das Terrarium kreist.
+	void LeaveCloseCamera();
 	/// Zweites Terrarium mit dem Schlauch anstecken und beide zeigen.
 	void AttachTerrarium();
 	/// Übersicht der Tasten und Ansichten offen (Taste H); Kamera und Tasten des Spiels ruhen dann.
@@ -78,6 +84,9 @@ private:
 	TWeakObjectPtr<AAntIntro> IntroActor;
 	/// Tasten und Maus, solange Menü, Film oder Glas zu sehen sind.
 	void IntroInput(AAntIntro& I);
+	/// Tasten und Maus beim Fliegen und Mitlaufen.
+	void CloseCameraInput(float DeltaTime);
+	FVector FlyVelocity = FVector::ZeroVector;
 	float DragTravel = 0.f;
 	bool bLeftWasDown = false;
 	bool bEscPressed = false; // in diesem Bild neu gedrückt

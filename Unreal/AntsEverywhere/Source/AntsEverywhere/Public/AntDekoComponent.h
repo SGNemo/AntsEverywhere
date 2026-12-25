@@ -13,6 +13,7 @@ class UProceduralMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 namespace AntSim { class SimWorld; }
+namespace Deko { struct Bruch; }
 
 UCLASS(ClassGroup = (AntsEverywhere))
 class ANTSEVERYWHERE_API UAntDekoComponent : public USceneComponent
@@ -24,6 +25,11 @@ public:
 
 	/// Einmal pro Bild, solange die Simulation steht: aufstellen, dem Boden folgen (verschütten, nachrutschen).
 	void UpdateDeko(AntSim::SimWorld& World, bool bShow, float DeltaSeconds);
+	/// Umgebung "Natur": Der Waldboden geht rings um das Becken weiter (Deko/Umland.h). Aufgebaut beim ersten Zeigen; das Feld,
+	/// in dem die Kamera steht, bleibt weg, damit der Schnitt durch die Erde frei ist. GroundZ = Waldboden unter dem Becken (relativ).
+	void UpdateUmland(const AntSim::SimWorld& World, bool bShow, UMaterialInterface* Soil, float GroundZ);
+	/// Krümel, Steinchen und Wurzeln auf der offenen Erde vor dem Nest (Deko/Bruch.h); nullptr = Öffnung zu.
+	void ShowBruch(const Deko::Bruch* B);
 	/// Nach einem Neustart der Simulation neu verteilen.
 	void ResetLayout() { bPlaced = false; }
 
@@ -52,6 +58,7 @@ private:
 	/// Bach mit Wasserfall (AntSim::Habitat::Stream); ohne Bach verschwindet alles.
 	void PlaceStream(const AntSim::SimWorld& World);
 	void FollowGround(const AntSim::SimWorld& World);
+	void BuildUmland(const AntSim::SimWorld& World, UMaterialInterface* Soil, float GroundZ);
 
 	bool bMarkerRead = false;
 	bool bPlaced = false;
@@ -66,6 +73,13 @@ private:
 	TArray<FPiece> Pieces;           // nur Teile, die dem Boden folgen
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
 	UPROPERTY(Transient) TArray<TObjectPtr<UMeshComponent>> Leaves; // alles mit Glas- und Windmaterial
+	struct FUmlandFeld { TArray<UPrimitiveComponent*> Teile; bool bShown = false; }; // UmlandTeile hält sie fest
+	FUmlandFeld Umland[4];
+	bool bUmland = false;            // aufgebaut
+	float UmlandWind = -1.f;
+	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> UmlandTeile;
+	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> BruchParts;
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> BruchRoots;
 	bool bStream = false;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> StreamWater;
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> StreamRock;

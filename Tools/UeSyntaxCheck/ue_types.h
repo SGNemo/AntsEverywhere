@@ -57,7 +57,7 @@ struct FProcMeshTangent : UEAny { using UEAny::UEAny; FProcMeshTangent() {}  };
 struct FQuat : UEAny { using UEAny::UEAny; FQuat() {}  };
 struct FReply : UEAny { using UEAny::UEAny; FReply() {}  };
 struct FRotationMatrix : UEAny { using UEAny::UEAny; FRotationMatrix() {}  };
-struct FRotator : UEAny { using UEAny::UEAny; FRotator() {}  };
+struct FRotator : UEAny { using UEAny::UEAny; FRotator() {} static UEAny NormalizeAxis(UEAny) { return {}; }  };
 struct FSlateFontInfo : UEAny { using UEAny::UEAny; FSlateFontInfo() {}  };
 struct FMeshUVChannelInfo : UEAny { explicit FMeshUVChannelInfo(float) {} };
 struct FStaticMaterial : UEAny { FStaticMaterial() {} FStaticMaterial(std::nullptr_t, FName) {} UEAny ImportedMaterialSlotName, UVChannelData; }; // dritter Name im Konstruktor nur im Editor
@@ -66,7 +66,7 @@ struct FString : UEAny { using UEAny::UEAny; FString() {} FString(const TCHAR*) 
 struct FPlatformMisc : UEAny { using UEAny::UEAny; FPlatformMisc() {} static FString GetDefaultLanguage(); };
 struct FText : UEAny { using UEAny::UEAny; FText() {} FText(const FString&) {} static FText FromString(const FString&) { return FText(); } const FString& ToString() const { static FString S; return S; } };
 struct FTimespan : UEAny { using UEAny::UEAny; FTimespan() {}  };
-struct FTransform : UEAny { using UEAny::UEAny; FTransform() {}  };
+struct FTransform : UEAny { using UEAny::UEAny; FTransform() {} UEAny TransformRotation(UEAny) const { return {}; }  };
 struct FVertexID : UEAny { using UEAny::UEAny; FVertexID() {}  };
 struct FVertexInstanceID : UEAny { using UEAny::UEAny; FVertexInstanceID() {}  };
 struct FWorldContext : UEAny { using UEAny::UEAny; FWorldContext() {}  };
@@ -103,6 +103,8 @@ struct UTickableWorldSubsystem : UObject { using UObject::UObject; UTickableWorl
 struct UWorld : UObject { using UObject::UObject; UWorld() {}  };
 struct UDirectionalLightComponent : ULightComponent { using ULightComponent::ULightComponent; UDirectionalLightComponent() {}  };
 struct ULocalLightComponent : ULightComponent { using ULightComponent::ULightComponent; ULocalLightComponent() {}  };
+struct UPointLightComponent : ULocalLightComponent { using ULocalLightComponent::ULocalLightComponent; UPointLightComponent() {}
+	void SetIntensityUnits(UEAny) {} void SetSourceRadius(float) {} void SetAttenuationRadius(float) {} UEAny GetRelativeLocation() const { return {}; } };
 struct USpotLightComponent : ULocalLightComponent { using ULocalLightComponent::ULocalLightComponent; USpotLightComponent() {}
 	UEAny IntensityUnits, OuterConeAngle, InnerConeAngle, SourceRadius, SoftSourceRadius, AttenuationRadius, Temperature, bUseTemperature, CastShadows;
 	void SetIntensityUnits(UEAny) {} void SetOuterConeAngle(UEAny) {} void SetInnerConeAngle(UEAny) {} void SetSourceRadius(UEAny) {} void SetSoftSourceRadius(UEAny) {}
