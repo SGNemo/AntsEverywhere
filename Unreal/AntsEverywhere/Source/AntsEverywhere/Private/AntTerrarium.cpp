@@ -1095,8 +1095,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Want = SimSpace::ToUE(g.Center(At));
 		if (!L->GetRelativeLocation().Equals(Want, 0.05f)) L->SetRelativeLocation(Want);
 		Middle += Want;
-		// 0,002 cd ergeben 1 cm vor dem Lämpchen rund 20 lx, das Zimmerlicht hat etwa 5 lx (geschätzt, am PC nachstellen)
-		L->SetIntensity(0.002f * NestGlow * Glow);
+		// Nur ein Hauch heller als die Erde daneben, sonst wirken die Kammern wie Laternen (geschätzt, am PC nachstellen)
+		L->SetIntensity(0.001f * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
 	for (int32 k = Lit; k < NestLamps.Num(); k++) if (NestLamps[k]) NestLamps[k]->SetVisibility(false);
@@ -1121,8 +1121,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Goal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, 4.0);
 		const FVector Now = NestFill->GetRelativeLocation();
 		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, Goal, DeltaSeconds, 1.5f) : Goal);
-		// 0,045 cd ergeben dort rund 2 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
-		NestFill->SetIntensity(0.045f * NestOpen);
+		// 0,06 cd ergeben dort rund 2,7 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
+		NestFill->SetIntensity(0.06f * NestOpen);
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }

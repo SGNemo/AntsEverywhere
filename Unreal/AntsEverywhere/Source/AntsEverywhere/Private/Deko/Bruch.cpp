@@ -74,6 +74,22 @@ namespace Deko
 				}
 				return true;
 			}
+			/// Haufen: 0 = kahl, 1 = dicht. Lose Teile sammeln sich auf Absätzen und in Mulden, dazwischen bleibt Erde frei.
+			float Heap(int u, int y, float flat) const
+			{
+				float s = 0.0f, a = 0.6f;
+				for (int o = 0; o < 2; o++, a = 0.4f)
+				{
+					const float k = o == 0 ? 1.0f / 13.0f : 1.0f / 4.7f, x = u * k + 5.0f * o, z = y * k;
+					const int i = (int)std::floor(x), j = (int)std::floor(z);
+					float fx = x - i, fz = z - j;
+					fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+					auto dice = [&](int p, int q) { BruchRng r(p + 4001 + 977 * o, q); return r.Next(); };
+					s += a * ((dice(i, j) * (1 - fx) + dice(i + 1, j) * fx) * (1 - fz) + (dice(i, j + 1) * (1 - fx) + dice(i + 1, j + 1) * fx) * fz);
+				}
+				s = std::min(std::max((s - 0.40f) / 0.28f, 0.0f), 1.0f);
+				return std::min(1.0f, 0.12f + 0.88f * s * s * (3 - 2 * s) + 0.5f * flat);
+			}
 			/// Oberkante des Bodens über der Stelle (Zellen)
 			int Top(float u, float d) const
 			{
@@ -159,20 +175,84 @@ namespace Deko
 			// An Kammern springt die Tiefe: dort nichts ankleben. Steile Stellen sind länger, als sie von vorn aussehen.
 			if (steep > 3.5f || !f.Soil(a, b, d)) continue;
 			const float area = std::sqrt(1.0f + steep * steep), flat = std::max(0.0f, n.y);
-			const float p = pick / area;
+			const float p = pick / area, heap = f.Heap(u, y, flat);
 			Inst q;
 			float sink = 0.0f;
 			q.yaw = rng.Range(0.0f, 6.2831853f);
 			q.tint = rng.Next();
 			q.up = sm::normalizesafe(n + float3(rng.Range(-0.2f, 0.2f), rng.Range(-0.2f, 0.2f), rng.Range(-0.2f, 0.2f)), n);
 			const float big = rng.Next();
-			if (p < 0.075f) { q.mesh = KoernerA + (int)(rng.Next() * 3.999f); q.scale = rng.Range(0.7f, 1.15f); sink = 0.012f; }
-			else if (p < 0.14f + 0.06f * flat) { q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0); q.scale = 0.05f + 0.30f * big * big * big * big + 0.05f * big; sink = 0.22f * q.scale; }
-			else if (p > 0.40f && p < 0.4045f) { q.mesh = KiesA + (int)(rng.Next() * 2.999f); q.scale = 0.06f + 0.44f * big * big * big * big; sink = 0.17f * q.scale; }
+			if (p < 0.10f + 0.08f * heap) { q.mesh = KoernerA + (int)(rng.Next() * 3.999f); q.scale = rng.Range(0.7f, 1.15f); sink = 0.012f; }
+			else if (p < 0.10f + 0.27f * heap) { q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0); q.scale = 0.055f + 0.07f * big + 0.42f * std::pow(big, 9.0f); sink = 0.24f * q.scale; }
+			else if (p > 0.40f && p < 0.401f + 0.006f * heap) { q.mesh = rng.Next() < 0.35f ? KiesA + (int)(rng.Next() * 2.999f) : KieselA + 2 * (int)(rng.Next() * 1.999f); q.scale = 0.05f + 0.10f * big + 0.55f * std::pow(big, 12.0f); sink = (0.16f + 0.18f * rng.Next()) * q.scale; q.up = sm::normalizesafe(n + float3(rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f)), n); }
 			else if (p > 0.60f && p < 0.604f) { q.mesh = rng.Next() < 0.5f ? RindenkruemelA : RindenkruemelB; q.scale = 0.12f + 0.3f * big * big; sink = 0.01f; }
 			else continue;
+			if (q.scale > 0.12f && (q.mesh == KrumeA || q.mesh == KrumeB || q.mesh <= KiesC))
+			{
+				// Große Brocken nie vor eine Kammer, sie verdecken sonst die Tiere
+				bool room = false;
+				for (int k = 0; k < 16 && !room; k++)
+				{
+					const float g = 0.3927f * k, x = a + std::cos(g) * (k & 1 ? 3.0f : 6.0f), z = b + std::sin(g) * (k & 1 ? 3.0f : 6.0f);
+					room = x > 1.0f && z > 1.0f && x < win.U - 1.0f && z < win.Y - 1.0f && !f.Soil(x, z, f.Depth(x, z));
+				}
+				if (room) { sink *= 0.10f / q.scale; q.scale = 0.10f; }
+			}
 			q.pos = f.At(a, b, d) - n * sink;
 			out.loose.push_back(q);
+		}
+
+		// Bröckel am Rand der Kammern: Im Raster ist er eckig wie ein Ziegel, gebrochene Erde ist ausgefranst
+		std::vector<char> hollow((size_t)win.U * win.Y, 0);
+		for (int y = 1; y < win.Y - 1; y++)
+		for (int u = 1; u < win.U - 1; u++)
+			if (f.Cell(u, y) >= 1.0f && !f.Soil(u + 0.5f, y + 0.5f, f.Cell(u, y))) hollow[(size_t)u + (size_t)y * win.U] = 1;
+		for (int y = 1; y < win.Y - 1; y++)
+		for (int u = 1; u < win.U - 1; u++)
+		{
+			if (hollow[(size_t)u + (size_t)y * win.U] || f.Cell(u, y) < 1.0f) continue;
+			float du = 0.0f, dy = 0.0f;
+			for (int b = -1; b <= 1; b++)
+			for (int c = -1; c <= 1; c++)
+				if (hollow[(size_t)(u + c) + (size_t)(y + b) * win.U]) { du += c; dy += b; }
+			if (du == 0.0f && dy == 0.0f) continue;
+			BruchRng rng(u + 5003, y);
+			const bool corner = du != 0.0f && dy != 0.0f;     // Ecken runden sich zuerst
+			if (dy > 0.0f && !corner) continue;               // der Boden bleibt frei: dort laufen Ameisen über die Kante
+			if (rng.Next() > (corner ? 0.8f : 0.45f)) continue;
+			const float len = std::sqrt(du * du + dy * dy), off = rng.Range(0.1f, corner ? 0.75f : 0.5f);
+			Inst q;
+			q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0);
+			q.scale = rng.Range(0.09f, corner ? 0.21f : 0.17f);
+			q.up = sm::normalizesafe(float3(rng.Range(-1, 1), rng.Range(-1, 1), rng.Range(-1, 1)), float3(0, 1, 0));
+			q.yaw = rng.Range(0.0f, 6.2831853f);
+			q.tint = rng.Next();
+			q.pos = f.At(u + 0.5f + off * du / len, y + 0.5f + off * dy / len, f.Cell(u, y) + rng.Range(0.3f, 1.4f));
+			out.loose.push_back(q);
+		}
+
+		// Ein paar Krümel auf den Böden der angeschnittenen Kammern
+		const int3 in = win.Side == 0 ? int3(0, 0, 1) : win.Side == 1 ? int3(1, 0, 0) : win.Side == 2 ? int3(0, 0, -1) : int3(-1, 0, 0);
+		for (int y = 1; y < win.Y - 2; y++)
+		for (int u = 1; u < win.U - 1; u++)
+		{
+			int3 p = f.g.WorldToCell(f.At(u + 0.5f, y + 0.5f, f.Cell(u, y) + 0.6f));
+			for (int k = 0; k < 12 && f.g.InBounds(p) && w.Soil.Cells[f.g.Index(p)] == AntSim::CellType::Air; k++, p = p + in)
+			{
+				const int3 under = p + int3(0, -1, 0);
+				if (!f.g.InBounds(under) || w.Soil.Cells[f.g.Index(under)] == AntSim::CellType::Air || w.Soil.Cells[f.g.Index(under)] == AntSim::CellType::Solid) continue;
+				if (p.y >= w.Soil.InitialHeight[p.x + f.g.size.x * p.z] - 2) continue;
+				BruchRng rng(p.x + 17 * p.z + 6007, p.y);
+				if (rng.Next() > 0.16f) continue;
+				Inst q;
+				q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0);
+				q.scale = rng.Range(0.03f, 0.085f);           // flach genug, dass die Ameisen darüber laufen
+				q.up = float3(0, 1, 0);
+				q.yaw = rng.Range(0.0f, 6.2831853f);
+				q.tint = rng.Next();
+				q.pos = f.g.origin + (float3((float)p.x, (float)p.y, (float)p.z) + float3(rng.Next(), 0.0f, rng.Next())) * f.g.cell;
+				out.loose.push_back(q);
+			}
 		}
 
 		// Wurzeln: aus der Grasnarbe, dichter und dicker oben; einige feine kommen weiter unten aus der Erde
@@ -185,6 +265,19 @@ namespace Deko
 				float y = (float)std::min(top, win.Y - 1) - rng.Range(1.0f, 9.0f);
 				if (y > 3.0f && f.Depth((float)u, y) > 3.0f)
 					Grow(f, rng, (float)u, y, rng.Range(-0.5f, 0.5f), 0.017f + 0.045f * std::pow(rng.Next(), 3.0f), (int)rng.Range(14.0f, 62.0f), 0, out.roots);
+			}
+		}
+		// Wurzelfilz: viele kurze, haarfeine Fasern dicht unter dem Gras, in Büscheln
+		for (int u = 3; u < win.U - 3; u++)
+		{
+			BruchRng rng(u, 8009);
+			const int many = (int)(6.0f * f.Heap(u, 500, 0.0f) * rng.Next() + rng.Next());
+			for (int k = 0; k < many; k++)
+			{
+				const float a = u + rng.Next();
+				const float y = (float)std::min(f.Top(a, f.Cell(u, win.Y - 1)), win.Y - 1) - rng.Range(0.5f, 6.0f);
+				if (y < 3.0f || f.Depth(a, y) < 3.0f) continue;
+				Grow(f, rng, a, y, rng.Range(-0.9f, 0.9f), rng.Range(0.006f, 0.013f), (int)rng.Range(5.0f, 19.0f), 2, out.roots);
 			}
 		}
 		for (int y = 6; y < win.Y - 12; y++)
