@@ -529,7 +529,7 @@ namespace AntSim
         Clock = SeasonClock{};
         Others = Rivals{};
         DietRatio = 0.2f; DietNow = 1.0f; AteSugar = 0.0f; SeenSugar = 0; Foragers = ForagersLost = 0.0f; YearDay0 = 0.0; TempOffset = 0.0f; Hibernating = false;
-        EggsLaid = EggsEaten = FlownGynes = FlownMales = Skipped = NestDug = NestPlaced = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
+        EggsLaid = EggsEaten = LarvaeEaten = FlownGynes = FlownMales = Skipped = NestDug = NestPlaced = DeadAge = DeadHunger = DeadThirst = DeadClimate = 0;
         int n = w.Ants.BroodItems.Length();
         Brood = NativeArray<BroodBio>(math::max(1, n));
         ripeWait = NativeArray<float>(math::max(1, n));
@@ -987,6 +987,28 @@ namespace AntSim
             BroodBio bio = Brood[b];
             float die = YearRules::BroodDeathPerDay(s, br.stage, mean);
             if (br.stage == AntSim::Brood::Egg && queenFed < 0.2f && !Clock.founding) die += 0.2f; // Notfall: bei Hunger werden zuerst Eier gefressen
+            // Reicht das Eiweiß nicht, fressen sie ausgehungerte Larven und füttern damit die nächsten: die Brut schrumpft auf das, was sie ernähren können
+            const bool starved = foodOn && !Clock.founding && !Hibernating && br.stage == AntSim::Brood::Larva && bio.dormant == 0 && larvaFood[b] < 0.1f;
+            if (starved && rng.NextFloat() < YearRules::Chance(s.starvedEaten * (1.0f - larvaFood[b] / 0.1f), days))
+            {
+                float meals = math::max(0.3f, 3.0f * bio.progress); // so viele Larven macht sie satt (Annahme)
+                while (meals > 0.05f)
+                {
+                    int to = -1; float near = 1e9f;
+                    for (int k = 0; k < items.Length(); k++)
+                    {
+                        if (k == b || items[k].stage != AntSim::Brood::Larva || larvaFood[k] >= 0.6f) continue;
+                        float d = math::length(float3(items[k].cell - br.cell));
+                        if (d < near) { near = d; to = k; }
+                    }
+                    if (to < 0) break;
+                    float give = math::min(meals, 1.0f - larvaFood[to]);
+                    larvaFood[to] += give; meals -= give;
+                }
+                LarvaeEaten++;
+                ClearBrood(w, b);
+                continue;
+            }
             bool mealEgg = eat && br.stage == AntSim::Brood::Egg;
             if (mealEgg) eat = false;
             if (rng.NextFloat() < YearRules::Chance(die, days) || mealEgg)

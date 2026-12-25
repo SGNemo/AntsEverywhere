@@ -29,16 +29,25 @@ namespace Deko
 		/// Bruchfläche in Zellen: quer u, hoch y, Tiefe ab der Scheibe.
 		struct Face
 		{
-			const AntSim::SimWorld& w;
+			const BruchBoden& w;
 			const AntSim::NestWindow& win;
 			AntSim::GridInfo g;
 
-			Face(const AntSim::SimWorld& world, const AntSim::NestWindow& nw) : w(world), win(nw), g(world.Soil.Grid) {}
+			Face(const BruchBoden& soil, const AntSim::NestWindow& nw) : w(soil), win(nw), g(soil.Grid) {}
 
 			float Cell(int u, int y) const
 			{
 				u = std::min(std::max(u, 0), win.U - 1); y = std::min(std::max(y, 0), win.Y - 1);
-				return win.Open[(size_t)u + (size_t)y * win.U] * (1.0f / AntSim::CutInfo::OpenUnit);
+				// wie das Mesh: die Bruchfläche ist seitlich je Tiefe versetzt (CutInfo::OpenAt)
+				float open = win.Open[(size_t)u + (size_t)y * win.U] * (1.0f / AntSim::CutInfo::OpenUnit);
+				if (open <= 0.0f) return open;
+				for (int k = 0; k < 3; k++)
+				{
+					const float next = AntSim::CutInfo::OpenAt(win.Open.data(), win.U, u, y, (int)open) * (1.0f / AntSim::CutInfo::OpenUnit);
+					if (next <= open + 0.05f) break;
+					open = next;
+				}
+				return open;
 			}
 			float Depth(float u, float y) const
 			{
@@ -69,7 +78,7 @@ namespace Deko
 				{
 					const int3 p = g.WorldToCell(At(u, y, d + 0.6f + k));
 					if (!g.InBounds(p)) return false;
-					const AntSim::byte t = w.Soil.Cells[g.Index(p)];
+					const AntSim::byte t = w.Cells[g.Index(p)];
 					if (t == AntSim::CellType::Air || t == AntSim::CellType::Solid) return false;
 				}
 				return true;
@@ -100,7 +109,7 @@ namespace Deko
 			int Top(float u, float d) const
 			{
 				const int3 p = sm::clamp(g.WorldToCell(At(u, 0.5f, d)), int3::zero(), g.size - 1);
-				return w.Soil.InitialHeight[p.x + g.size.x * p.z];
+				return w.InitialHeight[p.x + g.size.x * p.z];
 			}
 		};
 
@@ -170,6 +179,11 @@ namespace Deko
 
 	void BuildBruch(const AntSim::SimWorld& w, const AntSim::NestWindow& win, Bruch& out)
 	{
+		BuildBruch(BruchBoden{ w.Soil.Grid, w.Soil.Cells, w.Soil.InitialHeight, w.Soil.HeightMap }, win, out);
+	}
+
+	void BuildBruch(const BruchBoden& w, const AntSim::NestWindow& win, Bruch& out)
+	{
 		out.loose.clear();
 		out.roots = RootMesh();
 		if (win.Open.empty() || win.NestColumns == 0) return;
@@ -208,7 +222,7 @@ namespace Deko
 					const float g = 0.3927f * k, x = a + std::cos(g) * (k & 1 ? 3.0f : 6.0f), z = b + std::sin(g) * (k & 1 ? 3.0f : 6.0f);
 					room = x > 1.0f && z > 1.0f && x < win.U - 1.0f && z < win.Y - 1.0f && !f.Soil(x, z, f.Depth(x, z));
 				}
-				if (room) { sink *= 0.10f / q.scale; q.scale = 0.10f; }
+				if (room) continue;
 			}
 			q.pos = f.At(a, b, d) - n * sink;
 			out.loose.push_back(q);
@@ -231,11 +245,11 @@ namespace Deko
 			BruchRng rng(u + 5003, y);
 			const bool corner = du != 0.0f && dy != 0.0f;     // Ecken runden sich zuerst
 			if (dy > 0.0f && !corner) continue;               // der Boden bleibt frei: dort laufen Ameisen über die Kante
-			if (rng.Next() > (corner ? 0.8f : 0.45f)) continue;
+			if (rng.Next() > (corner ? 0.55f : 0.22f)) continue;
 			const float len = std::sqrt(du * du + dy * dy), off = rng.Range(0.1f, corner ? 0.75f : 0.5f);
 			Inst q;
 			q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0);
-			q.scale = rng.Range(0.09f, corner ? 0.21f : 0.17f);
+			q.scale = rng.Range(0.09f, corner ? 0.16f : 0.13f);
 			q.up = sm::normalizesafe(float3(rng.Range(-1, 1), rng.Range(-1, 1), rng.Range(-1, 1)), float3(0, 1, 0));
 			q.yaw = rng.Range(0.0f, 6.2831853f);
 			q.tint = rng.Next();
@@ -249,11 +263,11 @@ namespace Deko
 		for (int u = 1; u < win.U - 1; u++)
 		{
 			int3 p = f.g.WorldToCell(f.At(u + 0.5f, y + 0.5f, f.Cell(u, y) + 0.6f));
-			for (int k = 0; k < 12 && f.g.InBounds(p) && w.Soil.Cells[f.g.Index(p)] == AntSim::CellType::Air; k++, p = p + in)
+			for (int k = 0; k < 12 && f.g.InBounds(p) && w.Cells[f.g.Index(p)] == AntSim::CellType::Air; k++, p = p + in)
 			{
 				const int3 under = p + int3(0, -1, 0);
-				if (!f.g.InBounds(under) || w.Soil.Cells[f.g.Index(under)] == AntSim::CellType::Air || w.Soil.Cells[f.g.Index(under)] == AntSim::CellType::Solid) continue;
-				if (p.y >= w.Soil.InitialHeight[p.x + f.g.size.x * p.z] - 2) continue;
+				if (!f.g.InBounds(under) || w.Cells[f.g.Index(under)] == AntSim::CellType::Air || w.Cells[f.g.Index(under)] == AntSim::CellType::Solid) continue;
+				if (p.y >= w.InitialHeight[p.x + f.g.size.x * p.z] - 2) continue;
 				BruchRng rng(p.x + 17 * p.z + 6007, p.y);
 				if (rng.Next() > 0.16f) continue;
 				Inst q;
@@ -339,7 +353,7 @@ namespace Deko
 			for (int u = 0; u < win.U; u++)
 			{
 				const int3 p = sm::clamp(f.g.WorldToCell(f.At(u + 0.5f, 0.5f, d + 0.5f)), int3::zero(), f.g.size - 1);
-				h[u] = w.Soil.HeightMap[p.x + f.g.size.x * p.z]; ground[u] = w.Soil.InitialHeight[p.x + f.g.size.x * p.z];
+				h[u] = w.HeightMap[p.x + f.g.size.x * p.z]; ground[u] = w.InitialHeight[p.x + f.g.size.x * p.z];
 			}
 			// Schließen: überall so hoch wie der niedrigere der beiden Nachbartürme, mit schräger Schulter
 			for (int u = 0; u < win.U; u++) for (int k = std::max(0, u - R); k <= std::min(win.U - 1, u + R); k++) wide[u] = std::max(wide[u], h[k] - std::abs(k - u) / 2);

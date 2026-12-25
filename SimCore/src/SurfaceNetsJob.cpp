@@ -51,12 +51,12 @@ namespace AntSim
             sum += w * Raw(p + int3(dx, dy, dz));
         }
         float blur = sum / 8.0f;
-        const int behind = grid.InBounds(p) ? cut.Behind(p, grid.size) : 1 << 24;
-        if (behind >= 2 * CutInfo::OpenUnit) return Solid(p) ? 0.5f + 0.5f * blur : 0.5f * blur;
+        const float behind = grid.InBounds(p) ? cut.BehindSlanted(p, grid.size) : 1e9f;
+        if (behind >= 2.0f * CutInfo::OpenUnit) return Solid(p) ? 0.5f + 0.5f * blur : 0.5f * blur;
         // Öffnung vor dem Nest: Die Bruchfläche liegt auf Bruchteile einer Zelle genau, sonst sieht man das Raster als Rillen
         const byte t = cells[grid.Index(p)];
         const float soil = t == CellType::Air || t == CellType::Solid ? 0.5f * blur : 0.5f + 0.5f * blur;
-        return math::min(soil, math::max(0.0f, 0.5f + (float)behind * (0.25f / CutInfo::OpenUnit)));
+        return math::min(soil, math::max(0.0f, 0.5f + behind * (0.25f / CutInfo::OpenUnit)));
     }
 
     int SurfaceNetsJob::DensityIndex(int3 p) const

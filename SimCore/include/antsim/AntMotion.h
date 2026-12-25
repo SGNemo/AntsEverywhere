@@ -231,6 +231,7 @@ namespace AntSim
         NativeArray<AntFood> food;     // Ernährung (leer = aus)
         NativeArray<Brood> brood;
         NativeArray<float4> sources;   // Futterstellen (Zelle, Rest)
+        const Habitat* habitat = nullptr; // feste Umgebung: sagt, wo genau der Mund trinkt
         float cropCapacity = 0;
         float begThreshold = 0;
         int contactOnly = 0;           // 1 = keine Nachbarsuche: Wegschieben und Fühler-Kontakt macht BodyCollideJob
@@ -385,6 +386,8 @@ namespace AntSim
         void Execute(int i);
         /// Verschiebung, die das Teil ganz aus Sand/Glas holt (0 = steckt nicht drin); n = Boden-Normale an der Mitte.
         float3 SoilPush(const BodyPart& p, float3& n) const;
+        /// Kein Körperteil steckt in der Flüssigkeit einer Schale.
+        static void StayDry(AntBody& b, const SoilSdf* sdf);
     };
 
     /// Verwaltet Gang (Sim-Tick) und Körper (Frame) aller Ameisen.
@@ -430,6 +433,9 @@ namespace AntSim
         /// `least` cm). Ein fester Umkreis reichte nicht: Das Nest liegt mitten in der Erde, oft weiter als 8 cm von der Kamera.
         /// Der Umkreis wächst sofort und schrumpft langsam, sonst wechseln Tiere am Rand ständig zwischen getrennt und nicht getrennt.
         void FocusNearest(const AntSystem& colony, float3 camera, int count, float least, float seconds);
+        /// Zeitraffer: ein Kollisions-Durchlauf statt mehrerer. Zwischen zwei Bildern laufen die Tiere dann ohnehin zentimeterweit, ob
+        /// sie sich dabei streifen, sieht niemand; die Zeit bekommt dafür die Kolonie. Der Aufrufer setzt es vor ScheduleBodies.
+        bool Hurry = false; // [nicht speichern]
         /// false = alter Kasten-Abstand zu den Zellkanten statt der sichtbaren Oberfläche (nur zum Vergleich).
         bool UseSdf = true; // [nicht speichern]
         /// Körper und Beine richten sich an Teller, Schalen und Stängel nach der gezeichneten Form (false nur zum Vergleich).

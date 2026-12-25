@@ -63,8 +63,9 @@ namespace AntSim
         float aphidEat = 0.00005f;      // Chance je Betasten in Echtzeit, dass sie gefressen wird (Annahme)
         float aphidEatSugar = 30.0f;    // ... Faktor, wenn es anderen Zucker gibt: sie melken dann nur etwa 1/4 so oft, die Kolonie frisst so rund achtmal mehr (Offenberg 2001)
         float aphidLarvaBrake = 0.2f;   // Ameisenlarven im Nest bremsen das Wachstum der Läuse um bis zu so viel (Richtung gemessen, Zahl ist Annahme)
-        int aphidGuards = 2;            // so viele Sammlerinnen bleiben höchstens als Wache am Stängel, eine je 20 Tiere (Annahme)
-        float aphidGuardTime = 600.0f;  // ... so lange (s, Annahme)
+        int aphidGuards = 4;            // so viele Sammlerinnen bleiben höchstens als Wache am Stängel, eine und eine weitere je 20 Tiere (Annahme; Oliver 2012 zählte mittags 0,3 bis 0,5 an 2 Pflanzen bei 20 Tieren)
+        float aphidGuardTime = 600.0f;  // ... so lange (s, Annahme) mindestens; dann geht sie heim, sobald die nächste Melkerin da ist (Novgorodova 2015)
+        float aphidLoyal = 0.87f;       // so oft zieht eine Melkerin wieder zu den Läusen, wenn sie Zucker holt (über 87 % der markierten Melkerinnen kamen regelmäßig wieder, Novgorodova 2015, mehrere Arten)
         // ---- Erdmantel um die Läuse am Stängelfuß (L. niger baut ihn, Völkl 1995; Größe und Bauzeit unbelegt, alles Annahmen)
         bool mantleOn = true;
         int mantleHeight = 10;          // Zellen über dem Boden

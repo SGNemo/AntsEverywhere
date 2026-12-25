@@ -68,7 +68,7 @@ static void Erde(SimWorld& w, const NativeArray<byte>& cells, const CutInfo& cut
 		int ic = 0;
 		for (int s = 0; s < SurfaceNetsJob::Submeshes; s++) ic = std::max(ic, C[1 + s] + C[7 + s]);
 		const int base = (int)P.size();
-		for (int i = 0; i < C[0]; i++) { P.push_back(V[i]); N.push_back(Nn[i]); S.push_back(WET[i]); }
+		for (int i = 0; i < C[0]; i++) { if (cut.open) WET[i].x = std::max(WET[i].x, 0.72f * RoomWall(g, cells, w.Soil.InitialHeight, V[i], Nn[i])); P.push_back(V[i]); N.push_back(Nn[i]); S.push_back(WET[i]); }
 		for (int i = 0; i < ic; i++) T.push_back(base + I[i]);
 	}
 	Dump(name + "_p.bin", P); Dump(name + "_n.bin", N); Dump(name + "_w.bin", S); Dump(name + "_i.bin", T);
@@ -95,7 +95,7 @@ static int Mitlaufen(int c, char** v)
 		const int i = n == 0 ? 0 : AntCam::PickRider(w.Motion.Bodies, w.Ants.Ants.Length(), -1, [&](int a) { const byte s = w.Ants.Ants[a].state; return s != AntState::Unborn && s != AntState::Queen; }, rnd);
 		if (i < 0) break;
 		AntCam::RideCam r; AntCam::Pose alt; float3 altSchritt;
-		int inErde = 0, eng = 0, spruenge = 0, bilder = 0; double ruck = 0, kopf = 0, dreh = 0, drehMax = 0, weg = 0; float3 altKopf, altKs;
+		int inErde = 0, eng = 0, spruenge = 0, bilder = 0, steil = 0, dicht = 0; double ruck = 0, kopf = 0, dreh = 0, drehMax = 0, weg = 0; float3 altKopf, altKs;
 		for (int k = 0; k < 1200; k++)
 		{
 			if (k % 3 == 0) w.Step(1);
@@ -111,11 +111,11 @@ static int Mitlaufen(int c, char** v)
 				altSchritt = s; altKs = ks;
 			}
 			else if (k == 1) { altSchritt = p.pos - alt.pos; altKs = B.head - altKopf; }
-			inErde += tief(p.pos); eng += r.reach < 0.99f; bilder++;
+			steil += std::fabs(p.fwd.y) > 0.8f; dicht += fest(p.pos + p.fwd * 0.2f); inErde += tief(p.pos); eng += r.reach < 0.99f; bilder++;
 			alt = p; altKopf = B.head;
 		}
-		std::printf("Ameise %4d: Weg %5.1f cm, Ruck Kamera %.4f gegen Kopf %.4f mm, Drehung im Mittel %.2f, höchstens %.1f Grad je Bild, Sprünge %d, tief in Erde %d, Decke niedrig %d von %d Bildern\n",
-			i, weg, 10 * std::sqrt(ruck / bilder), 10 * std::sqrt(kopf / bilder), dreh / bilder, drehMax, spruenge, inErde, eng, bilder);
+		std::printf("Ameise %4d: Weg %5.1f cm, Ruck Kamera %.4f gegen Kopf %.4f mm, Drehung im Mittel %.2f, höchstens %.1f Grad je Bild, Sprünge %d, tief in Erde %d, Decke niedrig %d, Blick steil %d, Erde dicht davor %d von %d Bildern\n",
+			i, weg, 10 * std::sqrt(ruck / bilder), 10 * std::sqrt(kopf / bilder), dreh / bilder, drehMax, spruenge, inErde, eng, steil, dicht, bilder);
 	}
 	// Freier Flug: aus der ersten Kammer mit zufälligen Richtungen los, die Kamera darf nie in die Erde geraten
 	int drin = 0, schritte = 0; float weit = 0;
@@ -248,7 +248,9 @@ static int Zeigen(int c, char** v)
 	Dump(dir + "/wurzel_p.bin", bruch.roots.pos); Dump(dir + "/wurzel_n.bin", bruch.roots.nrm); Dump(dir + "/wurzel_u.bin", bruch.roots.uv); Dump(dir + "/wurzel_i.bin", bruch.roots.idx);
 	fenster.Apply(cut);
 	const int nest = fenster.NestColumns, tief = fenster.Lowest;
+	const auto t2 = std::chrono::steady_clock::now();
 	Erde(w, w.Soil.Cells, cut, dir + "/offen");
+	std::printf("Erde mit Öffnung in %.0f ms (ein Kern, alle Chunks)\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t2).count());
 	NativeArray<byte> cells; cells.Allocate(w.Soil.Cells.Length());
 	for (int i = 0; i < cells.Length(); i++) cells[i] = w.Soil.Cells[i];
 	// Schale: nur die Erde dicht um die Räume und eine Schicht unter der Oberfläche, der Rest weg

@@ -115,7 +115,7 @@ void AAntCameraPawn::FrameNest(const FBox& Rooms)
 	const int32 S = HorizontalSide();
 	const float Wide = (float)(S == 0 || S == 2 ? Half.Y : Half.X), Deep = (float)(S == 0 || S == 2 ? Half.X : Half.Y);
 	// Rand ringsum, damit Grasnarbe und Bruchfläche mit im Bild sind; 16:9 reicht hier als Annahme
-	const float Dist = FMath::Max3(Wide * 1.35f, (float)Half.Z * 1.35f * 16.f / 9.f, 4.5f) / TanX + Deep;
+	const float Dist = FMath::Max3(Wide * 1.12f, (float)Half.Z * 1.12f * 16.f / 9.f, 3.5f) / TanX + Deep;
 	if (Dist > Distance * 0.9f) return; // schon nah genug
 	TargetBefore = Target; DistanceBefore = Distance;
 	Target = NestTarget = Rooms.GetCenter();
@@ -177,7 +177,9 @@ void AAntCameraPawn::Tick(float DeltaSeconds)
 void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 {
 	const float Want = CamMode == EAntCamMode::Ride ? RideFocus : FocusDistance > 0.f ? FocusDistance : CamMode == EAntCamMode::Fly ? 5.f : CurDistance;
-	const float Strength = CamMode == EAntCamMode::Ride ? AntCam::RideBlur * MacroStrength : MacroStrength;
+	// Aus Ameisensicht ohne Unschärfe: so dicht vor der Linse zeichnet Unreals Tiefenunschärfe schwarze, gezackte Ränder und
+	// lange Fäden um Fühler und Halme (PC-Runde 21, Schalter einzeln geprüft: nur ShowFlag.DepthOfField 0 half).
+	const float Strength = CamMode == EAntCamMode::Ride ? 0.f : MacroStrength;
 	CurFocus = CurFocus <= 0.f ? Want : FMath::Lerp(CurFocus, Want, 1.f - FMath::Exp(-6.f * DeltaSeconds));
 	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;

@@ -391,6 +391,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.aphidLarvaBrake") { ants.habitat.aphidLarvaBrake = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.aphidGuards") { ants.habitat.aphidGuards = std::atoi(v.c_str()); return true; }
     if (k == "habitat.aphidGuardTime") { ants.habitat.aphidGuardTime = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.aphidLoyal") { ants.habitat.aphidLoyal = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.mantleOn") { ants.habitat.mantleOn = B(v); return true; }
     if (k == "habitat.mantleHeight") { ants.habitat.mantleHeight = std::atoi(v.c_str()); return true; }
     if (k == "habitat.mantleRadius") { ants.habitat.mantleRadius = (float)std::atof(v.c_str()); return true; }
@@ -506,6 +507,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "year.queenReserve") { ants.year.queenReserve = (float)std::atof(v.c_str()); return true; }
     if (k == "year.reserveSpread") { ants.year.reserveSpread = (float)std::atof(v.c_str()); return true; }
     if (k == "year.naniticCost") { ants.year.naniticCost = (float)std::atof(v.c_str()); return true; }
+    if (k == "year.starvedEaten") { ants.year.starvedEaten = (float)std::atof(v.c_str()); return true; }
     if (k == "year.eggMeal") { ants.year.eggMeal = (float)std::atof(v.c_str()); return true; }
     if (k == "year.aloneReserve") { ants.year.aloneReserve = (float)std::atof(v.c_str()); return true; }
     if (k == "year.aloneRefill") { ants.year.aloneRefill = (float)std::atof(v.c_str()); return true; }
@@ -1092,6 +1094,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "aphidLarvaBrake") { ants.habitat.aphidLarvaBrake = (float)std::atof(v.c_str()); return true; }
     if (k == "aphidGuards") { ants.habitat.aphidGuards = std::atoi(v.c_str()); return true; }
     if (k == "aphidGuardTime") { ants.habitat.aphidGuardTime = (float)std::atof(v.c_str()); return true; }
+    if (k == "aphidLoyal") { ants.habitat.aphidLoyal = (float)std::atof(v.c_str()); return true; }
     if (k == "mantleOn") { ants.habitat.mantleOn = B(v); return true; }
     if (k == "mantleHeight") { ants.habitat.mantleHeight = std::atoi(v.c_str()); return true; }
     if (k == "mantleRadius") { ants.habitat.mantleRadius = (float)std::atof(v.c_str()); return true; }
@@ -1206,6 +1209,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "queenReserve") { ants.year.queenReserve = (float)std::atof(v.c_str()); return true; }
     if (k == "reserveSpread") { ants.year.reserveSpread = (float)std::atof(v.c_str()); return true; }
     if (k == "naniticCost") { ants.year.naniticCost = (float)std::atof(v.c_str()); return true; }
+    if (k == "starvedEaten") { ants.year.starvedEaten = (float)std::atof(v.c_str()); return true; }
     if (k == "eggMeal") { ants.year.eggMeal = (float)std::atof(v.c_str()); return true; }
     if (k == "aloneReserve") { ants.year.aloneReserve = (float)std::atof(v.c_str()); return true; }
     if (k == "aloneRefill") { ants.year.aloneRefill = (float)std::atof(v.c_str()); return true; }
@@ -1799,6 +1803,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.aphidLarvaBrake") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidLarvaBrake); out = b; return true; }
     if (k == "habitat.aphidGuards") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidGuards); out = b; return true; }
     if (k == "habitat.aphidGuardTime") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidGuardTime); out = b; return true; }
+    if (k == "habitat.aphidLoyal") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidLoyal); out = b; return true; }
     if (k == "habitat.mantleOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.mantleOn ? "true" : "false"); out = b; return true; }
     if (k == "habitat.mantleHeight") { std::snprintf(b, sizeof b, "%d", ants.habitat.mantleHeight); out = b; return true; }
     if (k == "habitat.mantleRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.mantleRadius); out = b; return true; }
@@ -1914,6 +1919,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "year.queenReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.queenReserve); out = b; return true; }
     if (k == "year.reserveSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.year.reserveSpread); out = b; return true; }
     if (k == "year.naniticCost") { std::snprintf(b, sizeof b, "%g", (double)ants.year.naniticCost); out = b; return true; }
+    if (k == "year.starvedEaten") { std::snprintf(b, sizeof b, "%g", (double)ants.year.starvedEaten); out = b; return true; }
     if (k == "year.eggMeal") { std::snprintf(b, sizeof b, "%g", (double)ants.year.eggMeal); out = b; return true; }
     if (k == "year.aloneReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneReserve); out = b; return true; }
     if (k == "year.aloneRefill") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneRefill); out = b; return true; }
@@ -2500,6 +2506,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "aphidLarvaBrake") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidLarvaBrake); out = b; return true; }
     if (k == "aphidGuards") { std::snprintf(b, sizeof b, "%d", ants.habitat.aphidGuards); out = b; return true; }
     if (k == "aphidGuardTime") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidGuardTime); out = b; return true; }
+    if (k == "aphidLoyal") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.aphidLoyal); out = b; return true; }
     if (k == "mantleOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.mantleOn ? "true" : "false"); out = b; return true; }
     if (k == "mantleHeight") { std::snprintf(b, sizeof b, "%d", ants.habitat.mantleHeight); out = b; return true; }
     if (k == "mantleRadius") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.mantleRadius); out = b; return true; }
@@ -2614,6 +2621,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "queenReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.queenReserve); out = b; return true; }
     if (k == "reserveSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.year.reserveSpread); out = b; return true; }
     if (k == "naniticCost") { std::snprintf(b, sizeof b, "%g", (double)ants.year.naniticCost); out = b; return true; }
+    if (k == "starvedEaten") { std::snprintf(b, sizeof b, "%g", (double)ants.year.starvedEaten); out = b; return true; }
     if (k == "eggMeal") { std::snprintf(b, sizeof b, "%g", (double)ants.year.eggMeal); out = b; return true; }
     if (k == "aloneReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneReserve); out = b; return true; }
     if (k == "aloneRefill") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneRefill); out = b; return true; }
@@ -3207,6 +3215,7 @@ std::vector<std::string> SettingNames()
         "habitat.aphidLarvaBrake",
         "habitat.aphidGuards",
         "habitat.aphidGuardTime",
+        "habitat.aphidLoyal",
         "habitat.mantleOn",
         "habitat.mantleHeight",
         "habitat.mantleRadius",
@@ -3322,6 +3331,7 @@ std::vector<std::string> SettingNames()
         "year.queenReserve",
         "year.reserveSpread",
         "year.naniticCost",
+        "year.starvedEaten",
         "year.eggMeal",
         "year.aloneReserve",
         "year.aloneRefill",
@@ -3920,6 +3930,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "aphidLarvaBrake = " "%g" "\n", (double)ants.habitat.aphidLarvaBrake); r += b;
     std::snprintf(b, sizeof b, "aphidGuards = " "%d" "\n", ants.habitat.aphidGuards); r += b;
     std::snprintf(b, sizeof b, "aphidGuardTime = " "%g" "\n", (double)ants.habitat.aphidGuardTime); r += b;
+    std::snprintf(b, sizeof b, "aphidLoyal = " "%g" "\n", (double)ants.habitat.aphidLoyal); r += b;
     std::snprintf(b, sizeof b, "mantleOn = " "%s" "\n", ants.habitat.mantleOn ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "mantleHeight = " "%d" "\n", ants.habitat.mantleHeight); r += b;
     std::snprintf(b, sizeof b, "mantleRadius = " "%g" "\n", (double)ants.habitat.mantleRadius); r += b;
@@ -4036,6 +4047,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "queenReserve = " "%g" "\n", (double)ants.year.queenReserve); r += b;
     std::snprintf(b, sizeof b, "reserveSpread = " "%g" "\n", (double)ants.year.reserveSpread); r += b;
     std::snprintf(b, sizeof b, "naniticCost = " "%g" "\n", (double)ants.year.naniticCost); r += b;
+    std::snprintf(b, sizeof b, "starvedEaten = " "%g" "\n", (double)ants.year.starvedEaten); r += b;
     std::snprintf(b, sizeof b, "eggMeal = " "%g" "\n", (double)ants.year.eggMeal); r += b;
     std::snprintf(b, sizeof b, "aloneReserve = " "%g" "\n", (double)ants.year.aloneReserve); r += b;
     std::snprintf(b, sizeof b, "aloneRefill = " "%g" "\n", (double)ants.year.aloneRefill); r += b;

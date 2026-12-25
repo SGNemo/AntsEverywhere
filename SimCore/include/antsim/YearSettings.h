@@ -35,6 +35,7 @@ namespace AntSim
         float queenReserve = 12.5f;    // mg Reserve in der Gründung (27,6 -> 15,1 mg)
         float reserveSpread = 0.4f;    // Königinnen gründen mit verschieden viel Reserve: × exp(±das), gleichverteilt (Annahme, Kolonien streuen 18 ± 8)
         float naniticCost = 0.85f;      // mg Reserve je Gründungs-Arbeiterin (angepasst: 18 Arbeiterinnen nach dem 1. Winter)
+        float starvedEaten = 0.15f;    // so viele ganz ausgehungerte Larven fressen die Arbeiterinnen je Kolonietag und verfüttern sie an die anderen (Brutkannibalismus bei Eiweißmangel, Zahl ist Annahme), 0 = aus
         float eggMeal = 0.05f;         // mg Reserve je gefressenem eigenem Ei (Notfall in der Gründung, Annahme)
         float aloneReserve = 5.0f;     // mg Reserve, mit der eine Königin ohne Arbeiterinnen wieder selbst Brut pflegt (Annahme)
         float aloneRefill = 30.0f;     // Tage, in denen gepflegte Königinnen diese Reserve wieder auffüllen (Annahme)

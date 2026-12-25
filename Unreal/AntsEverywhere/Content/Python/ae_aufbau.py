@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 91  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 94  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -232,6 +232,18 @@ const float GrainColor = 0.6, NormalStrength = 1.0, AOStrength = 1.0;
 const float WetDarken = 0.5, WetSmooth = 0.55, Sharp = 10.0;
 
 float3 n = normalize(N);
+#if PIXELSHADER && !RAYHITGROUPSHADER
+// Schnittflächen am Beckenrand sind ganz eben, die Ecken des Netzes zeigen dort aber schräg nach außen: Das gab an jeder Kante
+// eine feine dunkle Linie. Auf ebenen Flächen gilt darum die Richtung der Fläche selbst (ganz nah reicht die Genauigkeit nicht)
+float3 nf = cross(ddx(P), ddy(P));
+nf /= max(length(nf), 1e-12);
+float flach = step(0.9998, max(abs(nf.x), abs(nf.y))) * smoothstep(0.001, 0.003, length(fwidth(P)));
+n = normalize(lerp(n, dot(nf, n) < 0.0 ? -nf : nf, flach));
+// Natur: Zum Beckenrand hin nähert sich die Feuchte der Erde ringsum an, sonst stünde das Becken als dunkles Rechteck darin.
+// Rand = kleinstes und größtes x, kleinstes und größtes y des Beckens (cm), RandAn = 0 im Zimmer
+float innen = min(P.z, lerp(99.0, abs(nf.x) > 0.5 ? min(P.y - Rand.z, Rand.w - P.y) : min(P.x - Rand.x, Rand.y - P.x), flach));
+W.x = lerp(W.x, 0.45, RandAn * smoothstep(0.03, 0.01, abs(nf.z)) * smoothstep(3.5, 0.3, innen));
+#endif
 float3 an = abs(n);
 #if PIXELSHADER && !RAYHITGROUPSHADER
 // Steht eine Projektion fast quer zur echten Fläche (Kante zwischen Scheibe und Schacht, steile Stufen), zöge sich das
@@ -329,6 +341,7 @@ kPixel = length(fwidth(P));
 float glas = 0.0, beruehrt = 0.0;
 #if PIXELSHADER && !RAYHITGROUPSHADER
 glas = smoothstep(0.03, 0.008, abs(n.z)) * smoothstep(0.45, 0.20, length(fwidth(n)) / max(length(fwidth(P)), 1e-6));
+glas = max(glas, saturate(-W.y) * smoothstep(0.65, 0.35, abs(n.z)));  // Erdabbruch der Landschaft (UV y = -1): gleiche Farbe
 beruehrt = glas * smoothstep(0.35, 0.75, arm.r * dot(detail, float3(1.3, 1.3, 1.3)));
 kHang *= 1.0 - 0.75 * beruehrt;
 nb = normalize(lerp(nb, n, 0.55 * beruehrt));
@@ -475,6 +488,17 @@ def tex_object(mat, tex, sampler, x, y, pname):
     return e
 
 
+def sand_rand(m):
+    """Grenzen des Beckens (cm) als vier Zahlen, gesetzt von AAntTerrarium::ApplySurroundings."""
+    v = expr(m, unreal.MaterialExpressionVectorParameter, -1100, 1100)
+    v.set_editor_property("parameter_name", "Rand")
+    v.set_editor_property("default_value", unreal.LinearColor(-1000.0, 1000.0, -1000.0, 1000.0))
+    a = expr(m, unreal.MaterialExpressionAppendVector, -900, 1100)
+    MEL.connect_material_expressions(v, "", a, "A")
+    MEL.connect_material_expressions(v, "A", a, "B")
+    return a
+
+
 def sand_material(tex):
     """Wie im Bildtest (der Sand dort hat dem Nutzer gefallen). UV 0 = (Feuchte, lose Krümel) aus der Simulation."""
     m = new_material("M_Sand")
@@ -489,7 +513,7 @@ def sand_material(tex):
     cu.set_editor_property("code", SAND_HLSL.replace("//KOERNCHEN", ae_deko.KOERNCHEN_HLSL))
     cu.set_editor_property("description", "Sand triplanar (wie Unity AntSim/Sand)")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell", "FeinA", "FeinN", "Oben"]])
+    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell", "FeinA", "FeinN", "Oben", "Rand", "RandAn"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
     cu.set_editor_property("additional_outputs", [custom_output("NormalWS", F3), custom_output("Rough", F1), custom_output("AO", F1)])
@@ -504,9 +528,10 @@ def sand_material(tex):
     tM = tex_object(m, tex["mac"], S.SAMPLERTYPE_COLOR, -800, 550, "Sandfarbe")
     tF = tex_object(m, tex["feinA"], S.SAMPLERTYPE_COLOR, -800, 800, "Fein_Farbe")
     tG = tex_object(m, tex["feinN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 950, "Fein_Relief")
+    rand = sand_rand(m)
     hell = scalar_param(m, "Helligkeit", 1.0, -800, 700)  # ganze Erde heller/dunkler, ohne neu zu bauen
     for src, name in ((hell, "Hell"), (wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac"), (tF, "FeinA"), (tG, "FeinN"),
-                      (const1(m, SOIL, -1300, 900), "Oben")):  # Oberkante der Erde in cm: darunter liegt die Humusschicht
+                      (const1(m, SOIL, -1300, 900), "Oben"), (rand, "Rand"), (scalar_param(m, "RandAn", 0.0, -800, 1250), "RandAn")):  # Oberkante der Erde in cm: darunter liegt die Humusschicht
         if not MEL.connect_material_expressions(src, "", cu, name):
             warn("Sand: Eingang %s nicht verbunden" % name)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)

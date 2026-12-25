@@ -66,6 +66,7 @@ namespace AntSim
             float3 restW = b.thorax + side * restL.x + fwd * (restL.z + reach * (1.0f + 0.3f * tread)) - up * AntShape::Ride * s;
             float3 tgt = Ground(restW, up, s);
             tgt += ball.Off(tgt); // auf die Larve treten statt hinein
+            if (field.sdf != nullptr) tgt = field.sdf->KeepDry(tgt, 0.02f * s); // Füße am Rand des Tropfens, nicht darin
 
             if (L.init == 0)
             {

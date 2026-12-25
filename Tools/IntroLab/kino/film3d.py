@@ -16,7 +16,7 @@ from mathutils import Matrix, Vector
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 LAB = os.path.join(HIER, "..")
-ROH = os.path.join(LAB, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten")
+ROH = os.environ.get("AE_ROHDATEN") or os.path.join(LAB, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten")          # der freigegebene Film steht auf den Pflanzen aus f0c0f8e
 QU = os.path.join(HIER, "quellen")
 arg = sys.argv[1:]
 
@@ -696,21 +696,22 @@ def reagenzglas():
     r = np.random.default_rng(3)
     wm = Mat("watte"); wm.b.inputs["Base Color"].default_value = (.90, .90, .885, 1); wm.b.inputs["Roughness"].default_value = 1; wm.b.inputs["Specular IOR Level"].default_value = 0
     tl_, mx_ = wm.n("ShaderNodeBsdfTranslucent"), wm.n("ShaderNodeMixShader"); tl_.inputs[0].default_value = (.92, .92, .91, 1); mx_.inputs[0].default_value = .5      # Licht geht durch die Fasern; Subsurface streut im Standard rot
-    wz = wm.ramp(wm.n("ShaderNodeHairInfo").outputs["Random"], [(0, (.60, .59, .56)), (.35, (.84, .84, .82)), (1, (.96, .96, .95))]); wm.l(wz, wm.b.inputs["Base Color"]); wm.l(wz, tl_.inputs[0])          # Fasern verschieden hell: sonst ist die Watte im Schatten glatt wie Gips
+    wz = wm.ramp(wm.n("ShaderNodeHairInfo").outputs["Random"], [(0, (.50, .49, .46)), (.35, (.72, .72, .70)), (1, (.88, .88, .86))]); wm.l(wz, wm.b.inputs["Base Color"]); wm.l(wz, tl_.inputs[0])          # Fasern verschieden hell: sonst ist die Watte im Schatten glatt wie Gips
     wm.l(wm.b.outputs[0], mx_.inputs[1]); wm.l(tl_.outputs[0], mx_.inputs[2]); wm.l(mx_.outputs[0], wm.out.inputs[0])
     dreh_mesh("wattekern", [(3.0, .001), (3.04, .5), (3.18, .55), (5.1, .58), (5.4, .57), (5.60, .54), (5.70, .42), (5.72, .001)], 60, wm.m).matrix_world = base
-    n = 330000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.62 + .24 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
-    k_ = r.random(n) < .79; x[k_] = r.uniform(3.05, 5.75, k_.sum()); rr[k_] = r.uniform(.56, .755, k_.sum())          # auch der Mantel des Pfropfens ist faserig
+    n = 330000; a = r.random(n) * 2 * np.pi; rr = .74 * np.sqrt(r.random(n)); x = 5.34 + .52 * np.sqrt(np.clip(1 - (rr / .80) ** 2, 0, 1)) * r.uniform(.75, 1.02, n)
+    k_ = r.random(n) < .79; x[k_] = 3.05 + 2.55 * r.random(k_.sum()) ** .9; rr[k_] = r.uniform(.56, .755, k_.sum())          # auch der Mantel des Pfropfens ist faserig
     x = x + .05 * np.sin(a * 3 + 1.1 + 5 * rr) * rr + .035 * np.sin(a * 7 + 9 * rr) * rr - .05 * r.random(n) ** 3          # ungleich gestopft
-    p = np.stack([x, rr * np.cos(a), rr * np.sin(a)], 1); d = nrm(r.normal(size=(n, 3)) * [.45, 1, 1])
+    p = np.stack([x, rr * np.cos(a), rr * np.sin(a)], 1); d = r.normal(size=(n, 3)) * [.45, 1, 1]; d[~k_, 0] *= .4; d = nrm(d)          # vorn liegen die Fasern an, der Rand ist rund: sonst steht dort eine Pelzkante
     ns_ = 3200; js = r.integers(0, ns_, n); bs = (r.random(n) < .72) & k_; ps = p[k_][r.integers(0, k_.sum(), ns_)]; ds = nrm(r.normal(size=(ns_, 3)) * [.8, 1, 1])          # gezupfte Strähnen statt gleichmäßigem Fell
     p[bs] = (ps[js] + ds[js] * r.normal(0, .10, (n, 1)) + r.normal(0, .016, (n, 3)))[bs]; d[bs] = nrm(ds[js] + r.normal(0, .22, (n, 3)))[bs]; Q = np.empty((n, 8, 3), np.float32)
     for j in range(8):
         Q[:, j] = p; d = nrm(d + r.normal(0, .30, (n, 3))); p = p + d * .072
         q_ = np.linalg.norm(p[:, 1:], axis=1, keepdims=True); p[:, 1:] *= np.minimum(1, .755 / q_)
+    Q[~k_, :, 0] = Q[~k_, :1, 0] + (Q[~k_, :, 0] - Q[~k_, :1, 0]) * .28          # vorn liegen die Fasern flach und wirr, stehen sie ab, sieht es nach Kunstpelz aus
     al_ = np.arctan2(Q[..., 2], Q[..., 1]); lx_ = Q[..., 0]          # gestopfte Watte liegt in Falten, nur die Kuppen berühren das Glas
     falte = sum(np.sin(al_ * f_ + lx_ * h_ + p_) * g__ for f_, h_, p_, g__ in ((2, 5.1, .4, .30), (5, -8.3, 2.1, .28), (9, 13.0, 4.0, .24), (14, -21.0, 1.2, .18)))
-    Q[..., 1:] *= (1 - .17 * np.clip(.30 - falte, 0, 1))[..., None]
+    Q[..., 1:] *= (1 - .08 * np.clip(.30 - falte, 0, 1))[..., None]
     Q[..., 1:] *= np.minimum(1, .770 / np.maximum(np.linalg.norm(Q[..., 1:], axis=2, keepdims=True), 1e-6))          # keine Faser sticht durchs Glas
     cu = bpy.data.hair_curves.new("watte"); cu.add_curves([8] * n); cu.points.foreach_set("position", Q.ravel())
     at = cu.attributes.get("radius") or cu.attributes.new("radius", "FLOAT", "POINT"); at.data.foreach_set("value", np.repeat(.00032 * 2.8 ** r.random(n), 8).astype(np.float32)); cu.materials.append(wm.m)
@@ -756,8 +757,8 @@ def reagenzglas():
     o = bpy.data.objects.new("streif", me); sc.collection.objects.link(o); o.matrix_world = base @ Matrix.Translation((0, -4.0, 9.0)) @ Matrix.Diagonal((1, 2.4, 1, 1))
     # zweiter Schein hinter der Kamera: zeichnet die vordere Rohrwand nach, sonst liest sich das Rohr als Erdrinne
     o2 = bpy.data.objects.new("streif2", me.copy()); m2 = lm.m.copy(); o2.data.materials.clear(); o2.data.materials.append(m2); sc.collection.objects.link(o2)
-    next(q for q in m2.node_tree.nodes if q.type == "MATH" and abs(q.inputs[1].default_value - 8) < 1e-6 and not q.inputs[1].is_linked and q.operation == "MULTIPLY").inputs[1].default_value = float(os.environ.get("STREIF2", 16))
-    o2.matrix_world = base @ Matrix.Translation((0, -9.0, float(os.environ.get("STREIFH", 2.6)))) @ Matrix.Rotation(math.radians(75), 4, "X") @ Matrix.Diagonal((1, 3.4, 1, 1))
+    next(q for q in m2.node_tree.nodes if q.type == "MATH" and abs(q.inputs[1].default_value - 8) < 1e-6 and not q.inputs[1].is_linked and q.operation == "MULTIPLY").inputs[1].default_value = float(os.environ.get("STREIF2", 12))
+    o2.matrix_world = base @ Matrix.Translation((0, -9.0, float(os.environ.get("STREIFH", 4.6)))) @ Matrix.Rotation(math.radians(75), 4, "X") @ Matrix.Diagonal((1, 3.4, 1, 1))
     for o in (o, o2):
         o.visible_camera = o.visible_diffuse = o.visible_shadow = o.visible_transmission = o.visible_volume_scatter = False
     return base
@@ -831,10 +832,10 @@ def am_blatt(V, J, luft, G):
 
 def tiere(koll):
     tier.FILM, tier.SCHLIEREN = True, .16; tier.NICK, tier.KIEFERHANG = {0: ((14, 26), 20), 1: ((float(os.environ.get("NICK", 2)), 24), 6), 2: ((12, 14), 26)}.get(EINST, ((22, 26), 28))
-    tier.AMBODEN = EINST in (0, 3); tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
-    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .034}.get(EINST, .022); tier.AUGE = (.05, .20, 1.35); tier.AUGENFARBE = (.0085, .0088, .0105); tier.RANDGLANZ = {3: .17, 1: .08, 0: .05, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0060, .0052, .0050)
+    tier.AMBODEN = EINST in (0, 3); tier.KOPFHAAR = .70; tier.DUNKEL = {1: .4, 2: .4, 3: .6, 4: .6}.get(EINST, 1.0); tier.AUGSPEC, tier.AUGRAU = {0: .10, 3: .07}.get(EINST, .05), .20; tier.FLAUM = {1: .85, 2: .85, 3: .8, 4: .70}.get(EINST, 1.0); tier.BRUSTHAAR = {0: .35, 3: .80, 1: .35, 2: .30}.get(EINST, .22); tier.KOPFRAU = {0: .0, 3: .0}.get(EINST, .045); tier.GLANZ = {0: .15, 3: .22}.get(EINST, .22); tier.KORNUNG = {0: .00026, 3: .00026, 1: .0003, 2: .0003}.get(EINST, .00014); tier.FUSSDICKE = .82; tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .8, 1: .08, 2: .15, 3: .06}.get(EINST, .5); tier.HAUTRAU = {3: .17, 0: .20}.get(EINST, .07); tier.KNITTER = {3: .012, 2: .010}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
+    tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .020}.get(EINST, .022); tier.AUGE = (.16, .05, 1.45) if EINST in (1, 2) else (.22, .05, 1.45); tier.RANDGLANZ = {3: .17, 1: .08, 0: .03, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0036, .0030, .0028)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
-    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.80, (.085, .055, .034)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02, 0: .10, 3: .07}.get(EINST, 0.0); tier.HAARHELL = {1: .58, 2: .60, 4: .55, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .30, 2: .25, 4: .45, 0: .55}.get(EINST, .75)
+    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.45, (.050, .031, .019)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .055, 2: .045, 0: .0, 3: .0}.get(EINST, 0.0); tier.HAARHELL = {1: .16, 2: .18, 4: .30, 0: .38, 3: .42}.get(EINST, .85); tier.LEIBHAAR = {1: .40, 2: .35, 4: .35, 0: .18, 3: .45}.get(EINST, .75)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -856,18 +857,32 @@ def tiere(koll):
             if os.environ.get("ZAHLEN"): print("ABSTAND", n, art, round(float(min(ab_, default=9)), 3), "G", G)
             if min(ab_, default=9) < float(os.environ.get("NAHBEI", .16)):
                 continue
+        if EINST == 2 and n != "1" and "1" in ids:   # Männchen halten Abstand: im Bild steckte sonst ein Fühler scheinbar im Hinterleib der Königin
+            kq = {i: np.array(w)[8:].reshape(-1, 3)[1] for i, w in ids["1"]}; ab_ = [(np.linalg.norm(V[t_, 1] - kq[i]), t_, i) for t_, i in enumerate(ix) if i in kq]
+            if ab_ and min(ab_)[0] < .95:
+                d_, t_, i = min(ab_); w_ = (V[t_, 1] - kq[i]) * [1, .15, 1]; V = V + w_ / max(np.linalg.norm(w_), 1e-6) * (.98 - d_); print("Abstand", n, round(float(d_), 2))
         # Relief des Bodens unter die Füße legen
         luft = D[:, 2:3]
         V = V.copy(); J = V[:, 7:]
         boden = (EINST in (0, 3) or (EINST == 4 and n != "1")) * (1 - luft) if n != "1" or EINST != 1 else 0 * luft
         if EINST == 1 and n != "1":
             boden = 1 - luft
+        if n == "1" and np.any(boden):               # im Spiel stehen die Beine eng unter der Königin; echte stehen breit, vorn nach vorn, hinten nach hinten. Feste Zugabe je Bein, darum rutscht kein Fuß
+            vo_ = V[:, 4] * [1, 0, 1]; vo_ = vo_ / np.linalg.norm(vo_, axis=1, keepdims=True); se_ = np.stack([-vo_[:, 2], 0 * vo_[:, 0], vo_[:, 0]], 1); br_ = float(os.environ.get("BREIT", 1)) * G * boden
+            for k_ in range(6):
+                c_ = J[:, k_ * 3] - V[:, 1]; sd_ = np.sign(np.median((c_ * se_).sum(1))); la_ = np.median((c_ * vo_).sum(1)) / G; rg_ = 1 if la_ > .015 else -1 if la_ < -.015 else 0
+                zu_ = se_ * sd_ * {1: .038, 0: .040, -1: .034}[rg_] + vo_ * {1: .040, 0: .004, -1: -.046}[rg_]
+                fz_ = zu_ * br_; still = np.r_[False, np.linalg.norm(np.diff(J[:, k_ * 3 + 2], axis=0), axis=1) < 2e-4]; still[:-1] |= still[1:]; w_ = np.flatnonzero(np.diff(np.r_[0, still.astype(int), 0]))
+                if len(w_):                          # solange der Fuß steht, bleibt seine Zugabe fest, im Schritt gleitet sie zur nächsten
+                    kn_ = np.concatenate([[p0, p1 - 1] for p0, p1 in w_.reshape(-1, 2)]); we_ = np.concatenate([[fz_[p0:p1].mean(0)] * 2 for p0, p1 in w_.reshape(-1, 2)]); fz_ = np.stack([np.interp(np.arange(len(fz_)), kn_, we_[:, q_]) for q_ in range(3)], 1)
+                J[:, k_ * 3 + 2] += fz_; J[:, k_ * 3 + 1] += (zu_ * .45 + np.array([0, -.006, 0])) * br_
         if np.any(boden):
             fu = [2, 5, 8, 11, 14, 17]
-            dz = DE(DE.fuss, J[:, fu, 0], J[:, fu, 2]) - GRUND(J[:, fu, 0], J[:, fu, 2]) + .004
+            dz = DE(DE.fuss, J[:, fu, 0], J[:, fu, 2]) - GRUND(J[:, fu, 0], J[:, fu, 2]) + (.013 if n == "1" else .004)          # die Fußglieder der Königin liegen auf den Krümeln statt darin zu verschwinden
             frei = (DE(DE.leib, V[:, :3, 0], V[:, :3, 2]) + np.array([.030, .034, .036 if art != "K" else .06]) * G - V[:, :3, 1]).max(1, keepdims=True)
             dz = np.where(np.abs(J[:, fu, 1] - GRUND(J[:, fu, 0], J[:, fu, 2])) < .6, dz, 0) * boden
             mi = np.maximum(dz.mean(1, keepdims=True), np.where(np.abs(frei) < .3, frei, 0) * boden)
+            mi = mi + (.020 * G if n == "1" else 0) * boden          # die Königin trägt ihren Körper frei über dem Boden
             kern = np.ones(9) / 9
             mi = np.convolve(np.pad(mi[:, 0], 4, mode="edge"), kern, "valid")[:, None]
             V[:, 0:3, 1] += mi
@@ -903,6 +918,14 @@ def tiere(koll):
         haar = nah < (11 if EINST != 2 else 16 if n == "1" else 9) and "fell" not in OHNE
         fein += haar; grob += not haar
         zf = ZF[ix]
+        if os.environ.get("BEINZAHLEN") and n == "1":
+            i_ = len(zf) // 2; Jb = tier.beine(t["gelenke"], t["brust"], nrm(t["vor"]), nrm(t["auf"]), G, art, t["luft"])[i_]; vo = nrm(t["vor"])[i_]; au = nrm(t["auf"])[i_]; sv = np.cross(vo, au); T_ = t["brust"][i_]; dk_ = lambda q: np.round([np.dot(q - T_, sv) / G, np.dot(q - T_, vo) / G, (q[2] - float(hoch(q[None, 0], q[None, 1])[0])) / G], 3)
+            print("G", G, "Brust über Boden", dk_(T_), "Kopf", dk_(t["kopf"][i_]), "Leib", dk_(t["leib"][i_]))
+            for k_ in range(6): print("BEIN", k_, "Hüfte", dk_(Jb[k_ * 3]), "Knie", dk_(Jb[k_ * 3 + 1]), "Fuß", dk_(Jb[k_ * 3 + 2]))
+            for k_ in range(6):          # rutscht ein stehender Fuß? Weg je Filmbild in Hundertstel Millimeter
+                fu_ = t["gelenke"][:, k_ * 3 + 2]; hf_ = fu_[:, 2] - hoch(fu_[:, 0], fu_[:, 1]); we_ = np.linalg.norm(np.diff(fu_[:, :2], axis=0), axis=1) * 1000 / np.diff(zf); st_ = (hf_[1:] < .05) & (we_ < 40)
+                print("RUTSCH", k_, "steht %.0f %%" % (100 * st_.mean()), "Weg Mitte %.1f, 95 %% %.1f" % (np.median(we_[st_]), np.percentile(we_[st_], 95)) if st_.any() else "")
+            sys.exit()
         for name, lg in tier.ameise_teile(t):
             if not haar and nah > 30 and name in ("Kiefer",):
                 continue
@@ -942,7 +965,7 @@ def tiere(koll):
         lang = abs(g_[1]); hinten = name == "FluegelH"
         r_ = nrm(np.array([v0[0], v0[1], 0.])); w = sd * (float(os.environ.get("KIPP", .75)) - .16 * hinten + .15 * (sd > 0))
         r_ = np.array([r_[0] * math.cos(w) - r_[1] * math.sin(w), r_[0] * math.sin(w) + r_[1] * math.cos(w), 0])
-        ende = o_ + r_ * (.17 + .03 * hinten)
+        ende = o_ + r_ * (.32 + .03 * hinten)          # weit genug weg, dass kein Flügel am Vorderbein zu hängen scheint
         st = ende[None, :] + r_ * np.linspace(0, .95, 12)[:, None] * lang
         bo = hoch(st[:, 0], st[:, 1]); x_ = np.linspace(0, .95, 12) * lang
         m_ = np.polyfit(x_, bo, 1); ende[2] = m_[1] + max(0, (bo - np.polyval(m_, x_)).max()) + .075 + .008 * hinten
@@ -975,15 +998,17 @@ def licht():
     warm = nt.nodes.new("ShaderNodeMix"); warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"
     warm.inputs[0].default_value = 1; warm.inputs[7].default_value = (1.06, 1.0, .90, 1)
     # der Himmel spiegelt sich sonst als kräftig blauer Fleck im Glas und färbt den schwarzen Panzer stahlblau; im Bild selbst bleibt er blau
-    hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .25 if EINST == 4 else .40; nt.links.new(lim.outputs[2], hs.inputs["Color"])
+    hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = {1: .20, 2: .20, 4: .25}.get(EINST, .40); nt.links.new(lim.outputs[2], hs.inputs["Color"])
     if EINST != 4:
         lp = nt.nodes.new("ShaderNodeLightPath"); om = nt.nodes.new("ShaderNodeMath"); om.operation = "SUBTRACT"; om.inputs[0].default_value = 1; nt.links.new(lp.outputs["Is Camera Ray"], om.inputs[1]); nt.links.new(om.outputs[0], hs.inputs["Fac"])
     nt.links.new(hs.outputs[0], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
     if EINST in (1, 2):                              # im Panzer spiegeln sich Himmel und Wiese statt einer Lampe, dafür kräftiger
         lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = float(os.environ.get("HIMMEL", .3 if EINST == 1 else .2)); mu.inputs[2].default_value = 1.9; nt.links.new(mu.outputs[0], bg.inputs[1])
+    if EINST in (0, 3):                              # der ganze Himmel als gleichmäßiger Spiegel macht aus dem Panzer graues Metall: er bleibt dunkel, nur Sonne und Kantenlicht glänzen
+        lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = -1.0; mu.inputs[2].default_value = 1.35; nt.links.new(mu.outputs[0], bg.inputs[1])
     if EINST == 4:                                   # Himmelslücken zwischen dem Gras spiegelten sich als weiße Papierfetzen im Glas
         lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY_ADD"; nt.links.new(lp.outputs["Is Glossy Ray"], mu.inputs[0]); mu.inputs[1].default_value = -.95; mu.inputs[2].default_value = 1.7; nt.links.new(mu.outputs[0], bg.inputs[1])
-    s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54)
+    s = bpy.data.lights.new("sonne", "SUN"); s.energy, s.angle, s.color = 34, .012, (1.0, .80, .54); s.specular_factor = {0: .40, 3: .65, 1: .28, 2: .30}.get(EINST, 1.0)      # am Boden fällt die Sonne flach auf Panzer und Flügel: volle Spiegelung brennt weiße Flecken hinein
     o = bpy.data.objects.new("sonne", s)
     so = np.array(S["sun"], float); so /= np.linalg.norm(so)          # tief stehende Abendsonne: Streiflicht über den Boden, Lichtsaum um die Tiere
     ho = math.radians({0: 27, 1: 24, 2: 24, 3: 34, 4: 36}[EINST]); q_ = math.hypot(so[0], so[2])
@@ -1032,6 +1057,7 @@ def kamera():
     ko = bpy.data.objects.new("kante", ka); ko.parent = co; ko.location = (2.6, 3.0, -f0 - 3.2)
     ko.rotation_euler = (Vector((0, 0, -f0)) - ko.location).to_track_quat("-Z", "Y").to_euler()
     ka.energy, ka.color = {0: 900, 1: 850, 2: 1100, 3: 900, 4: 950}[EINST], (1.0, .84, .62)
+    ka.specular_factor = {0: .15, 3: .45}.get(EINST, 1.0)
     ko.visible_camera = False; sc.collection.objects.link(ko)
 
 
@@ -1126,6 +1152,13 @@ for n_ in ("aufheller", "kante"):         # Lampen nie als eckige oder runde Fl�
     o_ = bpy.data.objects.get(n_)
     if o_ and EINST in (1, 2, 4):
         o_.visible_glossy = o_.visible_transmission = False
+if EINST in (0, 3):                       # Gras spiegelt sich im streifenden Winkel als grüner Schimmer auf dem schwarzen Panzer
+    for o_ in bpy.data.objects:
+        if o_.type == "MESH" and any(m_ and m_.name.startswith("scan_") and "chitin" not in m_.name for m_ in o_.data.materials):
+            o_.visible_glossy = False
+if os.environ.get("AUSSCHNITT"):          # nur ein Rechteck rechnen (x0 y0 x1 y1 von oben links, 0 bis 1): zum schnellen Prüfen
+    x0_, y0_, x1_, y1_ = [float(x) for x in os.environ["AUSSCHNITT"].split()]
+    sc.render.use_border, sc.render.border_min_x, sc.render.border_max_x, sc.render.border_min_y, sc.render.border_max_y = True, x0_, x1_, 1 - y1_, 1 - y0_
 sc.frame_start, sc.frame_end = 0, 2000
 if BLEND:
     sc.frame_start, sc.frame_end = F0, max(F0, F1 - 1)
