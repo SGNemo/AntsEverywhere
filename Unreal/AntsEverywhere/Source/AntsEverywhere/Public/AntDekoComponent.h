@@ -75,7 +75,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
 	UPROPERTY(Transient) TArray<TObjectPtr<UMeshComponent>> Leaves; // alles mit Glas- und Windmaterial
 	struct FUmlandFeld { TArray<UPrimitiveComponent*> Teile; bool bShown = false; }; // UmlandTeile hält sie fest
-	FUmlandFeld Umland[4];
+	FUmlandFeld Umland[8]; // Deko::UmlandFelder
 	bool bUmland = false;            // aufgebaut
 	float UmlandWind = -1.f;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> UmlandTeile;

@@ -449,7 +449,7 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 	int32 Count = 0;
 	for (int32 s = 0; s < Deko::UmlandFelder; s++)
 	{
-		if (s == Deko::UmlandRechts && W.Soil.Grid.Connected()) continue; // dort steht das zweite Becken
+		if (Deko::UmlandWeg(s, Deko::UmlandRechts) && W.Soil.Grid.Connected()) continue; // dort steht das zweite Becken
 		const Deko::UmlandFeld& F = Felder[s];
 		auto Add = [&](UPrimitiveComponent* C)
 		{
@@ -477,7 +477,9 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 			{
 				V.Add(SimSpace::ToUE(F.pos[i]));
 				N.Add(SimSpace::ToUE(F.normal[i]));
-				Uv.Add(FVector2D(0.0, 0.0)); // wie UploadChunkMeshes: Feuchte und Füllung, hier trocken
+				// wie UploadChunkMeshes: Feuchte und Füllung. Der Erdabbruch ist so feucht wie die Erde im Becken am Anfang
+				// (SoilSettings::startMoisture), sonst stünde sie als dunkleres Rechteck darin; der Boden oben ist trocken
+				Uv.Add(FVector2D(0.45 * FMath::Clamp((0.75 - F.normal[i].y) / 0.4, 0.0, 1.0), 0.0));
 			}
 			Tri.Reserve((int32)F.tri.size());
 			for (size_t k = 0; k + 2 < F.tri.size(); k += 3)
@@ -545,7 +547,7 @@ void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, bool bShow, UMat
 	for (int32 s = 0; s < Deko::UmlandFelder; s++)
 	{
 		FUmlandFeld& F = Umland[s];
-		const bool bNow = bOn && s != Weg;
+		const bool bNow = bOn && !Deko::UmlandWeg(s, Weg);
 		if (bNow != F.bShown)
 		{
 			F.bShown = bNow;
