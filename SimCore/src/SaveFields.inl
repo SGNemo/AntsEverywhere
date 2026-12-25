@@ -532,6 +532,7 @@ template <typename V> static void Walk(SeasonClock& o, V& v)
     v("eggDebt", o.eggDebt);
     v("orphan", o.orphan);
     v("careless", o.careless);
+    v("lackDays", o.lackDays);
     v("queenDead", o.queenDead);
     v("founding", o.founding);
     v("waveCount", o.waveCount);

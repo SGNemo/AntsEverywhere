@@ -53,6 +53,7 @@ namespace AntSim
         float eggDebt = 0.0f;     // angefangenes Ei (Bruchteil)
         float orphan = 0.0f;      // Tage seit dem Tod der Königin
         float careless = 0.0f;    // Tage, seit zuletzt eine Arbeiterin Brut oder Königin gepflegt hat
+        float lackDays = 0.0f;    // so viele Tage hungert die ganze Brut schon ohne Pause
         byte queenDead = 0;
         byte founding = 0;        // 1 = Königin pflegt selbst: Gründung, oder keine Arbeiterin pflegt mehr
         byte waveCount = 0;

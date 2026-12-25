@@ -979,6 +979,14 @@ namespace AntSim
                 if (items[b].stage == AntSim::Brood::Larva && Brood[b].dormant == 0) growing += math::saturate(larvaFood[b] / 0.4f);
             care = math::saturate(s.larvaePerWorker * (float)alive / math::max(1.0f, growing));
         }
+        // Hungert die Brut im Ganzen? Einzelne leere Larven füttern sie bald wieder, sie werden nicht gefressen
+        float fedSum = 0.0f; int fedCount = 0;
+        if (foodOn)
+            for (int b = 0; b < items.Length(); b++)
+                if (items[b].stage == AntSim::Brood::Larva && Brood[b].dormant == 0) { fedSum += math::saturate(larvaFood[b]); fedCount++; }
+        const bool hungry = fedCount > 0 && !Hibernating && fedSum < s.starvedMean * (float)fedCount;
+        Clock.lackDays = hungry ? Clock.lackDays + days : 0.0f;
+        const bool lack = Clock.lackDays >= s.starvedDays;
         bool eat = YearRules::EatsEgg(s, Clock, w.Ants.Stats[AntStat::Eggs], larvae, days, rng);
         for (int b = 0; b < items.Length(); b++)
         {
@@ -988,7 +996,7 @@ namespace AntSim
             float die = YearRules::BroodDeathPerDay(s, br.stage, mean);
             if (br.stage == AntSim::Brood::Egg && queenFed < 0.2f && !Clock.founding) die += 0.2f; // Notfall: bei Hunger werden zuerst Eier gefressen
             // Reicht das Eiweiß nicht, fressen sie ausgehungerte Larven und füttern damit die nächsten: die Brut schrumpft auf das, was sie ernähren können
-            const bool starved = foodOn && !Clock.founding && !Hibernating && br.stage == AntSim::Brood::Larva && bio.dormant == 0 && larvaFood[b] < 0.1f;
+            const bool starved = lack && !Clock.founding && !Hibernating && br.stage == AntSim::Brood::Larva && bio.dormant == 0 && larvaFood[b] < 0.1f;
             if (starved && rng.NextFloat() < YearRules::Chance(s.starvedEaten * (1.0f - larvaFood[b] / 0.1f), days))
             {
                 float meals = math::max(0.3f, 3.0f * bio.progress); // so viele Larven macht sie satt (Annahme)
