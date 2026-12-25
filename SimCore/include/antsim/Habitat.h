@@ -309,6 +309,11 @@ namespace AntSim
         bool HasStream() const { return !Stream.empty() && StreamEdge.IsCreated(); }
         /// Wohin von `from` aus laufen, um nach `to` zu kommen: direkt, oder am Ufer entlang um den Bach, wenn er dazwischen liegt.
         float3 AroundStream(int3 from, float3 to) const;
+        static constexpr int DrinkAphid = 1000; // AntFood::partner beim Trinken: Laus-Nummer + 1000
+        static constexpr int DrinkPrey = 2000;  // Beutestück + 2000
+        /// Wo der Mund beim Trinken hinzeigt (cm): Rand des Tropfens auf der eigenen Seite, Wasserkante, Laus oder Beute.
+        /// partner = AntFood::partner, at = ihr Platz, body = wo ihr Körper gerade steht (Nachbarinnen schieben). false = dort ist nichts.
+        bool DrinkPoint(int partner, int3 cell, float3 at, float3 body, float3& point) const;
         /// Lässt Ameise i ins Wasser neben ihr fallen (Prüfung und Zufall). false = keines da.
         bool Swim(SimWorld& w, int i);
         /// Nächste Stelle der Bachmitte: Nummer in Stream, Abstand (Zellen) und Fließrichtung (x, z).

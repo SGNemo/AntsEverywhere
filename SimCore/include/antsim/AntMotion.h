@@ -231,6 +231,7 @@ namespace AntSim
         NativeArray<AntFood> food;     // Ernährung (leer = aus)
         NativeArray<Brood> brood;
         NativeArray<float4> sources;   // Futterstellen (Zelle, Rest)
+        const Habitat* habitat = nullptr; // feste Umgebung: sagt, wo genau der Mund trinkt
         float cropCapacity = 0;
         float begThreshold = 0;
         int contactOnly = 0;           // 1 = keine Nachbarsuche: Wegschieben und Fühler-Kontakt macht BodyCollideJob
@@ -385,6 +386,8 @@ namespace AntSim
         void Execute(int i);
         /// Verschiebung, die das Teil ganz aus Sand/Glas holt (0 = steckt nicht drin); n = Boden-Normale an der Mitte.
         float3 SoilPush(const BodyPart& p, float3& n) const;
+        /// Kein Körperteil steckt in der Flüssigkeit einer Schale.
+        static void StayDry(AntBody& b, const SoilSdf* sdf);
     };
 
     /// Verwaltet Gang (Sim-Tick) und Körper (Frame) aller Ameisen.

@@ -1215,7 +1215,7 @@ namespace AntVis
                 int ab = RigLayout::Legs * 3 + sd * 3;
                 // Schaft sitzt in der Fühlergrube des Kopfs (das Gelenk der Simulation liegt etwas davor)
                 const float out = m::dot(j[ab] - b.head, side) < 0.0f ? -1.0f : 1.0f;
-                const float3 socket = b.head + (scan ? fwdT * 0.0122f + side * (out * 0.0197f) + up * 0.0231f : fwdT * 0.0172f + side * (out * 0.0174f) + up * 0.0215f) * s;
+                const float3 socket = b.head + (scan ? fwdT * 0.0122f + side * (out * 0.0197f) + up * 0.0231f : fwdT * 0.0168f + side * (out * 0.0166f) + up * 0.0196f) * s; // Gelenkkopf halb in der Grube versenkt
                 float3 p[3] = { socket, j[ab + 1], j[ab + 2] };
                 if (brood) around(p, 3);
                 if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));

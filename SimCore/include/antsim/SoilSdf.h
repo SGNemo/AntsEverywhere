@@ -85,6 +85,12 @@ namespace AntSim
         /// Teller, Schalen und Stängel in ihrer gezeichneten Form: Die weichgezeichneten Zellen liegen am Rand bis zu
         /// 1 mm darunter, dort steckten die Ameisen sonst im Gegenstand. Setzt AntMotion aus Habitat.
         std::vector<SolidShape> shapes;
+        /// Aus der Flüssigkeit einer Schale zurück an den Rand (nur waagerecht); margin = Abstand zum Tropfen (cm).
+        /// Die Ameise soll am Rand stehen und trinken, nicht darin stecken.
+        static constexpr float WetEdge = 1.04f;             // die gezeichnete Flüssigkeit reicht etwas in die Wand (AntHabitatComponent)
+        float3 KeepDry(float3 p, float margin) const;
+        /// Schub, der in den Tropfen führte, geht am Rand entlang weiter (sonst bleiben Nachbarinnen dort ineinander stecken).
+        float3 AlongEdge(float3 p, float3 push, float margin) const;
         std::vector<DecoBody> decos;       // Steine, Rinde, Zweige (SetDecos)
         std::vector<byte> decoAt;          // je Säule: 1 + Nummer des Teils, 0 = keins
         int decoVersion = -1;

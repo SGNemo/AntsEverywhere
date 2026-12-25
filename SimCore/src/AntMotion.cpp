@@ -405,7 +405,11 @@ namespace AntSim
                     if (pj >= 0 && pj < brood.Length()) target = grid.Center(brood[pj].cell) - float3(0, 0.3f * grid.cell, 0); else b.act = FoodRole::None;
                     break;
                 case FoodRole::Drink:
-                    if (sources.Length() > 0)
+                    if (habitat != nullptr && habitat->On)
+                    {
+                        if (!habitat->DrinkPoint(pj, a.cell, logical, b.thorax, target)) b.act = FoodRole::None;
+                    }
+                    else if (sources.Length() > 0)
                     {
                         // jede am eigenen Platz am Rand des Tropfens (nicht alle in der Mitte)
                         float rr = math::pow(3.0f * math::max(0.0f, sources[0].w) / (2.0f * math::PI_F), 1.0f / 3.0f) * 0.1f * 0.9f;
@@ -889,6 +893,16 @@ namespace AntSim
         return best;
     }
 
+    void BodyCollideJob::StayDry(AntBody& b, const SoilSdf* sdf)
+    {
+        if (sdf == nullptr || sdf->shapes.empty()) return;
+        const float s = b.scale > 0.0f ? b.scale : 1.0f;
+        const float3 by = sdf->KeepDry(b.thorax, 0.06f * s) - b.thorax;
+        b.thorax += by;
+        b.head = sdf->KeepDry(b.head + by, 0.02f * s); // nur der Mund reicht an den Tropfen
+        b.gaster = sdf->KeepDry(b.gaster + by, 0.06f * s);
+    }
+
     void BodySettleJob::Execute(int i)
     {
         const Ant& a = ants[i];
@@ -931,6 +945,7 @@ namespace AntSim
         BodyParts::Of(b, queen, P);
         b.head += soil.SoilPush(P[0], n);
         b.gaster += soil.SoilPush(P[2], n) * (queen ? AntShape::ThoraxToGaster / 0.262f : 1.0f);
+        BodyCollideJob::StayDry(b, field.sdf);
     }
 
     void BodyCollideJob::Execute(int i)
@@ -951,6 +966,7 @@ namespace AntSim
             b.head += SoilPush(P0[0], n0);
             float lever = q ? AntShape::ThoraxToGaster / 0.262f : 1.0f;
             b.gaster += SoilPush(P0[2], n0) * lever;
+            StayDry(b, field.sdf);
             for (int k = 0; k < 3; k++) candAt[i * 3 + k] = float4::zero();
             if (b.act == FoodRole::None) b.contactDist = 1.0f;
             dst[i] = b;
@@ -1149,6 +1165,7 @@ namespace AntSim
                 push[k].y -= math::min(upY, pushAnt[k].y);
             float into = math::dot(push[k], n);
             if (into < 0.0f && dn < q.r + field.grid.cell) push[k] -= n * into;
+            if (field.sdf != nullptr && !field.sdf->shapes.empty()) push[k] = field.sdf->AlongEdge(q.Mid(), push[k], (k == 0 ? 0.02f : 0.06f) * s);
             q.a += push[k]; q.b += push[k];
             push[k] += SoilPush(q, n);
         }
@@ -1175,6 +1192,7 @@ namespace AntSim
             BodyParts::Of(b, queen, P);
             b.head += SoilPush(P[0], n);
             b.gaster += SoilPush(P[2], n) * gLever;
+            StayDry(b, field.sdf);
         }
 
         if (collect != 0 && b.act == FoodRole::None)
@@ -1401,6 +1419,7 @@ namespace AntSim
         job.food = Food.Food;
         job.brood = colony->BroodItems;
         job.sources = Food.Sources;
+        job.habitat = colony->World != nullptr ? &colony->World->Habitat : nullptr;
         job.cropCapacity = Food.Settings != nullptr ? Food.RefVolume() : 0.6f;
         job.begThreshold = Food.Settings != nullptr && Food.Settings->enabled ? Food.Settings->begThreshold : -1.0f;
         job.bodies = Bodies;

@@ -19,8 +19,8 @@ namespace AntSim
 {
     namespace
     {
-        constexpr int DrinkAphid = 1000; // partner beim Trinken: Laus-Nummer + 1000
-        constexpr int DrinkPrey = 2000;  // Beutestück + 2000
+        constexpr int DrinkAphid = Habitat::DrinkAphid;
+        constexpr int DrinkPrey = Habitat::DrinkPrey;
     }
 
     float Nutrition::ProteinLevel(int i, bool queen) const

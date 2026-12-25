@@ -652,6 +652,43 @@ namespace AntSim
 
     // ---- Futter und Wasser -----------------------------------------------------------------------------------------
 
+    bool Habitat::DrinkPoint(int partner, int3 cell, float3 at, float3 body, float3& point) const
+    {
+        if (!On) return false;
+        if (partner >= DrinkPrey)
+        {
+            const int k = partner - DrinkPrey;
+            if (k >= PreyItems.Length()) return false;
+            point = Grid.Center(PreyItems[k].cell);
+            return true;
+        }
+        if (partner >= DrinkAphid)
+        {
+            const int k = partner - DrinkAphid;
+            if (k >= Aphids.Length()) return false;
+            point = Grid.Center(Aphids[k].cell);
+            return true;
+        }
+        if (partner == HabitatItem::Water && HasStream())
+        {
+            // bergab im Abstandsfeld: geradewegs zum nächsten Wasser
+            auto edge = [&](int x, int z) { return StreamEdge[math::clamp(x, 0, Grid.size.x - 1) + Grid.size.x * math::clamp(z, 0, Grid.size.z - 1)]; };
+            const float2 rise(edge(cell.x + 1, cell.z) - edge(cell.x - 1, cell.z), edge(cell.x, cell.z + 1) - edge(cell.x, cell.z - 1));
+            const float len = math::length(rise);
+            if (len < 1e-3f) return false;
+            const float go = (math::max(0.0f, edge(cell.x, cell.z)) + 0.5f) * Grid.cell / len;
+            point = at - float3(rise.x * go, 0.4f * Grid.cell, rise.y * go);
+            return true;
+        }
+        if (partner < 1 || partner > MaxItems || Item(partner).kind != partner) return false;
+        const HabitatItem& it = Item(partner);
+        const float3 mid = Grid.Center(int3(it.pos));
+        const float2 out = math::normalizesafe(float2(body.x - mid.x, body.z - mid.z), float2(1.0f, 0.0f));
+        const float r = it.inner * SoilSdf::WetEdge * Grid.cell;
+        point = float3(mid.x + out.x * r, mid.y - 0.4f * Grid.cell, mid.z + out.y * r);
+        return true;
+    }
+
     bool Habitat::InReach(int kind, int3 c) const
     {
         if (!On || kind < 1 || kind > MaxItems || Item(kind).kind != kind) return false;
