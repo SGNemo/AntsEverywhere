@@ -46,7 +46,7 @@ PFLANZE = {
     "borke": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
     "tannenholz": (((0.60, 0.58, 0.55), (0.90, 0.86, 0.80), 0.80, 0.0), 0.0, 0.16, 0.030),
 }
-FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72)}   # Felsen mit eigenem Foto: Tönung
+FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72), "wand": (0.62, 0.62, 0.62)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
     "steine": ("T_Stein_hell", 3.4, (0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155), 0.55),
@@ -54,7 +54,7 @@ STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindes
     "krume": ("T_Erde", 1.6, (0.045, 0.028, 0.018), (0.075, 0.047, 0.030), (0.115, 0.074, 0.046), 0.85),
 }
 # Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
-BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.170, 0.154, 0.128), (0.290, 0.264, 0.220), 0.55)
+BACHFELS = ("T_Stein_grau", 3.4, (0.074, 0.064, 0.051), (0.138, 0.121, 0.098), (0.225, 0.202, 0.165), 0.55)
 # Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
     "wasser": ("felsen", 0.72, 0.32, (0.80, 0.50, 0.74), 0.022, 0.8),
@@ -272,12 +272,10 @@ for (int ph = 0; ph < 2; ph++)
 		a += 2.4; f *= 1.47;
 	}
 }
-g *= 0.040 + 0.060 * zug; // auch im ruhigen Stück so bewegt, dass sich ein Fenster nicht als heller Fleck spiegelt, sondern in Glitzern zerfällt
+g *= 0.055 + 0.080 * zug; // auch im ruhigen Stück so bewegt, dass sich ein Fenster nicht als heller Fleck spiegelt, sondern in Glitzern zerfällt
 // Ringe vom Wasserfall
 float2 weg2 = P.xy - Fall.xy;
-weg2 -= float2(-0.45, 1.0) * clamp(dot(weg2, float2(-0.45, 1.0)) / 1.2, -0.27, 0.27); // der Fall trifft als Vorhang auf, nicht als Punkt
-float2 weg3 = P.xy - Fall.xy - float2(0.10, 1.27);                        // rechts am Absatz läuft ein Rinnsal herunter
-if (length(weg3) + 0.10 < length(weg2)) weg2 = weg3 * (1.0 + 0.10 / max(length(weg3), 0.02));
+weg2 -= float2(-0.06, 1.0) * clamp(weg2.y, -0.95, 0.95);                  // der Fall trifft als breiter Vorhang auf, nicht als Punkt
 float fern = max(length(weg2), 0.02);
 g += weg2 / fern * cos(fern * 24.0 - Zeit * 21.0 + 0.8 * sin(weg2.x * 9.0) + 0.6 * sin(weg2.y * 13.0)) * 0.20 * exp(-fern / 0.75);
 g *= smoothstep(0.02, 0.16, Tief.x); // am Rand bleibt ein glatter nasser Film
@@ -352,21 +350,21 @@ float2 bz = floor(b0);
 float takt = frac(sin(dot(bz, float2(12.9898, 78.233))) * 43758.5453);
 float leben = frac(Zeit * (1.2 + takt) + takt * 7.0);
 float bd = length(frac(b0) - 0.5 - 0.22 * float2(sin(takt * 40.0), cos(takt * 31.0))) / (0.16 + 0.26 * leben);
-float viel = 0.10 * exp(-fern * fern / 0.05) + 0.05 * exp(-fern / 0.45);
+float viel = 0.22 * exp(-fern * fern / 0.06) + 0.06 * exp(-fern / 0.45);
 float blase = step(frac(takt * 13.7 + floor(Zeit * (1.2 + takt) + takt * 7.0) * 0.37), viel) * smoothstep(1.0, 0.8, bd) * (1.0 - leben * leben);
 bild = lerp(bild, float3(0.62, 0.64, 0.63), 0.75 * blase);
 Rough = lerp(Rough, 0.25, blase);
 // Schaum am Fuß des Falls: eine zusammenhängende, zerfranste Fläche, die in Schlieren mit der Strömung ausläuft
 float2 sz = P.xy;
 float2 wi = float2(sin(sz.y * 5.0 + Zeit * 2.1) + 0.6 * sin(sz.x * 11.0 - Zeit * 3.3), cos(sz.x * 6.0 - Zeit * 1.7) + 0.6 * cos(sz.y * 12.0 + Zeit * 2.9));
-float2 sp = sz * 13.0 + wi * 0.75;
-float netz2 = abs(sin(sp.x + 1.3 * sin(sp.y * 0.8))) * abs(cos(sp.y * 1.1 + 1.2 * sin(sp.x * 0.9 - Zeit * 1.5)));
-float2 sp2 = sz * 31.0 + wi * 1.3;
-float fein2 = 0.5 + 0.5 * sin(sp2.x + 1.8 * sin(sp2.y)) * cos(sp2.y * 1.2 + 1.5 * sin(sp2.x * 0.8));
+// Bläschen und Lücken aus dem Steinfoto: unregelmäßig in jeder Größe, gerechnete Wellen ergäben ein Webmuster
+float2 treib = Zeit * float2(-0.35, 0.05);
+float netz2 = saturate(0.5 + 1.1 * (Texture2DSampleLevel(Foto, FotoSampler, sz * 0.42 + wi * 0.016 + treib * 0.30, mip).g / 0.35 - 1.0));
+float fein2 = saturate(0.5 + 1.0 * (Texture2DSampleLevel(Foto, FotoSampler, sz * 1.25 + wi * 0.030 + treib, mip + 0.5).g / 0.35 - 1.0));
 // nicht überall gleich: wo mehr Wasser ankommt, quillt mehr Schaum auf
-float menge = 0.62 + 0.38 * sin(P.y * 7.3 + 1.1) * cos(P.y * 3.1 + 0.4 * sin(Zeit * 0.9));
-float nahF = menge * exp(-fern * fern / (0.03 + 0.10 * menge)), weitF = menge * exp(-fern / 0.55);
-float schaum = saturate(smoothstep(0.30, 0.85, nahF * (0.60 + 0.8 * fein2 * (1.0 - 0.6 * netz2))) * (0.45 + 0.55 * fein2) + 0.75 * weitF * smoothstep(0.55, 0.05, netz2 + 0.25 * fein2 + 0.5 * (1.0 - weitF)));
+float menge = 0.60 + 0.40 * sin(P.y * 6.1 + 1.1) * cos(P.y * 2.3 + 0.4 * sin(Zeit * 0.9));
+float nahF = menge * exp(-fern * fern / (0.015 + 0.085 * menge * menge)), weitF = menge * exp(-fern / 0.55);
+float schaum = saturate(smoothstep(0.20, 0.72, nahF * (0.60 + 0.8 * fein2 * (1.0 - 0.6 * netz2))) * (0.45 + 0.55 * fein2) + 0.75 * weitF * smoothstep(0.55, 0.05, netz2 + 0.25 * fein2 + 0.5 * (1.0 - weitF)));
 bild = lerp(bild, float3(0.50, 0.53, 0.52) * (0.7 + 0.3 * fein2), 0.85 * schaum);
 Rough = lerp(Rough, 0.4, schaum);
 return bild;
@@ -406,7 +404,7 @@ float riss = smoothstep(0.30, 0.44, faser + 0.55 * (1.0 - Luft) + 0.12);
 da *= riss;
 // Luft: körnig gebrochenes Weiß in den Strähnen, dazwischen bleibt es klar
 float korn = 0.40 * a + 0.28 * b + 0.18 * c + 0.14 * d;
-float weiss = smoothstep(0.80 - 0.62 * Luft, 1.08 - 0.62 * Luft, korn + 0.20 + 0.25 * Fuss * Luft);
+float weiss = smoothstep(0.86 - 0.60 * Luft, 1.10 - 0.60 * Luft, korn + 0.12 + 0.22 * Fuss * Luft);
 // klares Wasser: fast unsichtbar von vorn, am Rand der Strähnen spiegelt es (dort dunkler und deckender)
 float klar = 0.16 + 0.60 * pow(schraeg, 2.0) + 0.16 * smoothstep(0.50, 0.8, b);
 Deckung = saturate(da * lerp(klar, 0.80, weiss));
@@ -635,9 +633,13 @@ c = lerp(c, lf * (0.55 + 0.5 * saum + 0.5 * korn) * lerp(1.0, gross, 0.4), 0.88 
 float moos = smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2) * saturate(N.z * 1.4 - 0.2);
 c = lerp(c, float3(0.040, 0.043, 0.016) * (0.5 + fein), moos * 0.65);
 c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
+// Wand am Bach: Ecke.b = 0 ist nass, dunkel und glänzend, in den Fugen steht ein grüner Algenfilm. Alle anderen Felsen haben dort 1.
+float nass = smoothstep(0.15, 0.85, 1.0 - Ecke.b + 0.35 * (fein - 0.5) * step(Ecke.b, 0.99));
+c = lerp(c, c * float3(0.36, 0.37, 0.33) + float3(0.0, 0.0035, 0.0) * f.W(P * 2.3 + 5.0, px * 2.3), nass);
 float tief = pow(0.2 + 0.8 * Ecke.r, 1.5);
 c *= lerp(float3(0.34, 0.29, 0.25), 1.08, tief);
 Rough = saturate(0.60 + 0.30 * fein + 0.12 * moos + 0.12 * flechte - 0.10 * mn * smoothstep(0.86, 1.02, mk));
+Rough = lerp(Rough, 0.20 + 0.16 * fein, nass);
 AO = lerp(0.4, 1.0, Ecke.r);
 return c;
 """

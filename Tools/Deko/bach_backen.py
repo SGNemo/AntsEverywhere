@@ -16,6 +16,7 @@ from scipy.spatial import cKDTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import backen as K  # noqa: E402
+import biotop_backen as B  # noqa: E402
 
 q = np.load(os.path.join(HERE, "out", "bach", "stufe.npz"))
 K.reset()
@@ -30,20 +31,32 @@ def netz(name, v, f):
 
 fels = netz("bachfels", q["fv"], q["ff"])
 if "nur-kern" not in sys.argv:
-    # Eckenfarbe wie bei den anderen Steinen: R = 1 sauber, 0 Erde; G = 1 trocken, 0 nass (STEIN_HLSL)
+    # Eckenfarbe wie bei den Felsen der Deko (FELS_HLSL): R = Licht in den Spalten, G = 0 Erde am Fuß, B = 1 trocken, 0 nass
     c = q["fv"]
     r = np.random.default_rng(3)
     ns = sum(np.sin(c @ (w := r.normal(size=3) * f) + r.uniform(0, 6)) / k for k, f in enumerate((3, 4, 6, 9, 13, 19), 1)) / 2.0
     d, _ = cKDTree(q["wv"]).query(c)
     trocken = np.clip((d - .30 - .22 * ns) / .34, 0, 1)                                      # Spritzwasser: breiter, unregelmäßiger nasser Hof
-    trocken = np.minimum(trocken, np.clip(1.2 - 1.3 * (c[:, 1] + .1 * ns - .25) * (abs(c[:, 0] + .1) < 1.1) * (c[:, 2] < 2.1), .15, 1))   # Rückwand der Nische
     trocken = np.minimum(trocken, np.clip((c[:, 2] - .10 - .06 * ns) / .12, 0, 1))          # am Becken zieht das Wasser hoch
     sauber = np.clip((c[:, 2] + .15 + .18 * ns) / .35, .0, 1)
     voll = netz("bachfels_voll", q["fv"], q["ff"])
+    voll.uv_layers.new(name="UVMap").data.foreach_set("uv", q["fuv"][q["ff"].ravel()].astype(np.float32).ravel())
+    voll.polygons.foreach_set("use_smooth", np.ones(len(voll.polygons), bool))
+    # Punkte an den Nähten der Bildfläche liegen doppelt: gemeinsame Normale, sonst sieht man die Naht
+    _, art = np.unique(np.round(c / 2e-4).astype(np.int64), axis=0, return_inverse=True)
+    art = art.ravel()
+    fl = np.cross(c[q["ff"][:, 1]] - c[q["ff"][:, 0]], c[q["ff"][:, 2]] - c[q["ff"][:, 0]])
+    nn = np.zeros((art.max() + 1, 3))
+    for k in range(3):
+        np.add.at(nn, art[q["ff"][:, k]], fl)
+    nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-12
+    voll.normals_split_custom_set_from_vertices(nn[art].tolist())
     a = voll.color_attributes.new("Sauber", "FLOAT_COLOR", "POINT")
-    a.data.foreach_set("color", np.c_[sauber, trocken, sauber, np.ones(len(sauber))].astype(np.float32).ravel())
+    a.data.foreach_set("color", np.c_[q["spalt"], sauber, trocken, np.ones(len(sauber))].astype(np.float32).ravel())
     voll.color_attributes.active_color = a
-    K.save("SM_Bachfels", voll, "bachfels")
+    B.schreiben("SM_Bachfels", voll, "wand")
+    K.manifest["SM_Bachfels"] = {k: v for k, v in B.fertig["SM_Bachfels"].items() if k != "quelle"}
+    B.bilder("T_Deko_wand", "rock_face_01", "", 2048, 1024)
     # Wasserhaut aus felsfall.py: UV = (quer cm, Laufzeit in 1/12 s), daran fließt das Material: Wo das Wasser schnell ist, zieht sich das Muster von
     # selbst in die Länge. Eckenfarbe: R = Abstand zum Rand (1 = 0,1 cm), G = Luft im Wasser (weiß), B = Fuß über dem Becken.
     w = netz("wasserfall", q["wv"], q["wf"])

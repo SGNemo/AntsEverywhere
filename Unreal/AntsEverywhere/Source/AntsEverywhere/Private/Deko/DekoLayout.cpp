@@ -248,9 +248,20 @@ namespace Deko
 			q.yaw = r4 * 37.0f; q.tint = 0.7f * r1;
 			out.push_back(q);
 		}
+		// ---- Quelle: Das Wasser kommt unter einem bemoosten Block hervor. Zwei weitere Blöcke liegen am Fuß der Wand
+		struct Boulder { float x, z, y, scale, yaw; int mesh; };
+		static const Boulder Boulders[] = { { 3.5f, 13.6f, 25.0f, 0.62f, 0.4f, FelsF }, { 11.5f, 13.8f, 23.0f, 0.42f, 2.1f, FelsD }, { -13.5f, -8.5f, -1.0f, 0.36f, 1.2f, FelsE }, { 18.0f, -8.0f, -1.0f, 0.50f, 4.0f, FelsF } };
+		for (const Boulder& b : Boulders)
+		{
+			Inst q;
+			q.mesh = b.mesh; q.scale = b.scale; q.yaw = b.yaw; q.tint = 0.5f;
+			q.pos = gr.World(rock.center.x + b.x, rock.center.y + b.y, rock.center.z + b.z);
+			q.up = m::normalize(float3(0.12f, 1.0f, -0.10f));
+			out.push_back(q);
+		}
 		// ---- Farn an der Quelle: kleine Wedel in den Fugen neben und hinter dem Überlauf (Zellen neben der Mitte der Felsstufe)
 		struct Frond { float x, z, y, scale; int mesh; };
-		static const Frond Fronds[] = { { -8.5f, 9.0f, 24.0f, 0.44f, WedelA }, { 5.5f, 10.5f, 24.0f, 0.38f, WedelB }, { -13.0f, 12.0f, 25.0f, 0.36f, WedelC }, { -10.5f, -4.5f, 7.0f, 0.24f, WedelB } };
+		static const Frond Fronds[] = { { -2.5f, 11.0f, 24.0f, 0.42f, WedelA }, { 12.5f, 10.5f, 23.0f, 0.36f, WedelB }, { -10.0f, 10.0f, 23.0f, 0.30f, WedelC }, { 17.0f, 7.5f, 20.0f, 0.28f, WedelB }, { -15.0f, -3.0f, 2.0f, 0.26f, WedelB } };
 		for (const Frond& f : Fronds)
 		{
 			const float r1 = rng.Next(), r2 = rng.Next();

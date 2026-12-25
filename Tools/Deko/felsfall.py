@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
 """Felsstufe und Wasserfall des Bachs: python3 felsfall.py [BILD.png [vorn|nah|oben ...]]
-Setzt die Felsen (Scans von Poly Haven, CC0) und rechnet, wie das Wasser wirklich darüber läuft: Eine Reihe Wasserpunkte startet in
-der Mulde oben, haftet als Film am Fels, reißt an Kanten ab, fällt, schlägt auf und läuft weiter. Ihre Bahnen ergeben die Wasserhaut.
+Setzt die Felswand (Scan einer Klippe von Poly Haven, CC0) und rechnet, wie das Wasser wirklich darüber läuft: Eine Reihe Wasserpunkte startet in
+der Quelle oben, haftet als Film am Fels, reißt an Kanten ab, fällt, schlägt auf und läuft weiter. Ihre Bahnen ergeben die Wasserhaut.
 Ergebnis: out/bach/stufe.npz für bach_backen.py. Achsen: x rechts, y nach hinten, z oben, cm.
 Nullpunkt: Spaltenmitte (175, 104), Höhe 0 = Wasserspiegel des Beckens. Platz im Glas: x bis 2,45, y bis 1,55."""
-import glob
 import json
 import math
 import os
@@ -15,46 +14,74 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from scipy import ndimage as nd
+from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out", "bach")
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 
-FELS = {}
-for a in ("rock_moss_set_01", "rock_moss_set_02", "namaqualand_rocks_01"):
-    da = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=glob.glob(os.path.join(HERE, "quellen", a, "*.gltf"))[0])
-    for o in set(bpy.data.objects) - da:
-        if o.type == "MESH":
-            if len(o.data.polygons) > 12000:                                               # reicht für Steine von 2 cm
-                k = o.modifiers.new("d", "DECIMATE")
-                k.ratio = 9000 / len(o.data.polygons)
-                bpy.context.view_layer.update()
-                o.data = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-            c = np.empty(len(o.data.vertices) * 3, np.float32)
-            o.data.vertices.foreach_get("co", c)
-            c = c.reshape(-1, 3)
-            c = (c - (c.max(0) + c.min(0)) / 2) / np.ptp(c, axis=0).max()
-            o.data.calc_loop_triangles()
-            t = np.empty(len(o.data.loop_triangles) * 3, np.int32)
-            o.data.loop_triangles.foreach_get("vertices", t)
-            FELS[o.name.split("_")[-1] if "moss" in a else "n" + o.name[-1]] = c, t.reshape(-1, 3)
-        bpy.data.objects.remove(o)
-
 exec(open(os.path.join(HERE, "felsfall_plan.py"), encoding="utf-8").read())
+sys.path.insert(0, HERE)
+import tiefe as T  # noqa: E402
 
-fv, ff, basis = [], [], 0
-for name, ort, gr, dr in STUFE:
-    c, t = FELS[name]
-    M = Matrix.Rotation(math.radians(dr[2]), 3, "Z") @ Matrix.Rotation(math.radians(dr[1]), 3, "Y") @ Matrix.Rotation(math.radians(dr[0]), 3, "X")
-    c = c * (gr if np.ndim(gr) else (gr,) * 3) @ np.array(M).T + np.array(ort)
-    fv.append(c)
-    ff.append(t + basis)
-    basis += len(c)
-fv, ff = np.concatenate(fv), np.concatenate(ff)
+bpy.ops.import_scene.gltf(filepath=os.path.join(HERE, "quellen", "rock_face_01", "rock_face_01.gltf"))
+o = next(o for o in bpy.data.objects if o.type == "MESH")
+ROH = o.data
+ROH.transform(o.matrix_world)
+bpy.data.objects.remove(o)
+RELIEF = T.hoehenbild(os.path.join(HERE, "quellen", "rock_face_03", "textures", "rock_face_03_disp_2k.jpg"))
+
+
+def wand(w, seed):
+    me = ROH.copy()
+    me.transform(Matrix.Translation(w["ort"]) @ Matrix.Rotation(math.radians(w["dreh"]), 4, "Z") @ Matrix.Diagonal((w["mass"][0] * (-1 if w["spiegeln"] else 1), *w["mass"][1:], 1)))
+    if w["spiegeln"]:
+        me.flip_normals()
+    me = T.fels(me, RELIEF, 2.6, w["dreiecke"], .022, seed, .6, korn=1.0)
+    fv, fuv, ff = T._lesen(me)
+    spalt = np.empty(len(me.vertices), np.float32)
+    me.attributes["Spalt"].data.foreach_get("value", spalt)
+    co = np.empty(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get("co", co)
+    spalt = spalt[cKDTree(co.reshape(-1, 3)).query(fv)[1]]
+    # Platz im Glas, und die offenen Ränder des Scans nach hinten und unten schließen
+    fv[:, 0], fv[:, 1] = np.minimum(fv[:, 0], 2.44), np.minimum(fv[:, 1], 1.52)
+    _, art = np.unique(np.round(fv / 2e-4).astype(np.int64), axis=0, return_inverse=True)
+    art = art.ravel()
+    k = np.concatenate([ff[:, [0, 1]], ff[:, [1, 2]], ff[:, [2, 0]]])
+    ka = np.sort(art[k], 1)
+    _, erst, zahl = np.unique(ka[:, 0].astype(np.int64) * (art.max() + 1) + ka[:, 1], return_index=True, return_counts=True)
+    rand = k[erst[zahl == 1]]
+    rand = rand[art[rand[:, 0]] != art[rand[:, 1]]]
+    rp = np.unique(rand)
+    neu = np.full(len(fv), -1)
+    neu[rp] = np.arange(len(rp)) + len(fv)
+    r = Matrix.Rotation(math.radians(w["dreh"]), 3, "Z") @ Vector((0, 1, 0))               # hinten, von dieser Wand aus gesehen
+    hint = fv[rp] + np.array(r) * (3.6 - fv[rp] @ np.array(r))[:, None] * .8
+    hint[:, 2] -= np.clip(1 - fv[rp, 2], 0, 1)
+    hint[:, 0], hint[:, 1] = np.minimum(hint[:, 0], 2.43), np.minimum(hint[:, 1], 1.53)
+    a, b = rand.T
+    mitte = len(fv) + len(rp)
+    ff = np.concatenate([ff, np.c_[b, a, neu[a]], np.c_[b, neu[a], neu[b]], np.c_[neu[b], neu[a], a * 0 + mitte]])
+    fv = np.r_[fv, hint, [hint.mean(0)]]
+    return fv, ff, np.r_[fuv, fuv[rp], [[.5, .5]]], np.r_[spalt, spalt[rp] * .5, [.3]]
+
+
+fv, ff, fuv, spalt = [], [], [], []
+for k, w in enumerate(WAND):
+    v, f, u, s = wand(w, 4.0 + 3 * k)
+    print("  Wand %d x %.2f %.2f  y %.2f %.2f  z %.2f %.2f" % (k, *np.stack([v.min(0), v.max(0)], 1).ravel()))
+    ff.append(f + sum(map(len, fv))); fv.append(v); fuv.append(u); spalt.append(s)
+fv, ff, fuv, spalt = map(np.concatenate, (fv, ff, fuv, spalt))
 print("Fels", len(ff), "Dreiecke, von", fv.min(0).round(2), "bis", fv.max(0).round(2))
 BAUM = BVHTree.FromPolygons(fv.tolist(), ff.tolist())
+
+
+if "hoehen" in sys.argv:
+    for y in np.arange(1.4, -1.3, -.2):
+        print("%5.1f " % y + " ".join("%5.2f" % (h[0].z if (h := BAUM.ray_cast(Vector((x, y, 9)), Vector((0, 0, -1))))[0] else -9) for x in np.arange(-3, 2.5, .3)))
+    sys.exit()
 
 
 def rinne(start, breite, n, haft=1.0, zug=1.0, seed=0):
@@ -95,11 +122,11 @@ def rinne(start, breite, n, haft=1.0, zug=1.0, seed=0):
             if d < film + .10 and d > film:
                 a[i] -= nor * 2600 * haft * min(1, max(0, (nor[2] + .25) * 4))               # haftet am Fels, an der Unterseite tropft es ab
             if d < film + .02:
-                a[i] -= v[i] * 17                                                          # Reibung im Film
+                a[i] -= v[i] * 11                                                          # Reibung im Film
         v = v + a * dt * lebt[:, None]
         v += r.normal(0, .5, (n, 3)) * lebt[:, None]
         q = p + v * dt * lebt[:, None]
-        wucht *= math.exp(-dt / .045)
+        wucht *= math.exp(-dt / .060)
         for i in np.flatnonzero(lebt):
             ort, nor, _, d = BAUM.find_nearest(Vector(q[i]))
             nor, ort = np.array(nor), np.array(ort)
@@ -110,8 +137,8 @@ def rinne(start, breite, n, haft=1.0, zug=1.0, seed=0):
                 if vn < 0:
                     v[i] -= nor * vn
                     if vn < -14:                                                         # Aufprall: wird langsamer und breiter
-                        wucht[i] = max(wucht[i], min(1, -vn / 45))
-                        v[i] += np.array([(i / max(1, n - 1) - .5) * -vn * 1.1, 0, 0])
+                        wucht[i] = max(wucht[i], min(1, -vn / 40))
+                        v[i] += np.array([(i / max(1, n - 1) - .5) * -vn * .6, 0, 0])
         p = q
         lebt = lebt & (p[:, 2] > -.12)
         P.append(p.copy()); L.append(luft); W.append(wucht.copy()); A.append(lebt.copy())
@@ -156,9 +183,14 @@ def haut(P, L, W, A, dick, u0, dt=.0012):
     wulst = np.sqrt(np.clip(1 - (2 * u - 1) ** 2, 0, 1))
     # Strähnen: Die Haut ist quer gewellt, die Wellen wandern leicht
     t = z[None] * dt
-    U = u0 + (u - .5) * N * .012
+    U = u0 + (u - .5) * max(N * .012, float(np.percentile(breit.sum(0), 70)) * 1.3)            # so breit, wie die Haut unten ausläuft: feine Strähnen
     wel = np.sin(U * 41 + 2.2 * np.sin(t * 31)) * .5 + np.sin(U * 73 + 1.7 * np.sin(t * 47 + 1)) * .3
     P = P + nor * (dick * wulst * (1 + .55 * wel))[..., None]
+    for i, j in np.argwhere(lebt & (L < .2)):                                               # nirgends im Fels: sonst flimmern beide Flächen ineinander
+        ort, no, _, d = BAUM.find_nearest(Vector(P[i, j]))
+        s_ = (Vector(P[i, j]) - ort).dot(no)
+        if s_ < .014 and d < .2:
+            P[i, j] = np.array(ort + no * .014)
     zelle = lebt[:-1, :-1] & lebt[1:, :-1] & lebt[1:, 1:] & lebt[:-1, 1:]
     ka = np.linalg.norm(np.diff(P, axis=0), axis=2)
     zelle &= ~(falte[:-1, :-1] | falte[1:, :-1] | falte[1:, 1:] | falte[:-1, 1:])
@@ -189,7 +221,7 @@ for k, (start, breite, n, dick, haft) in enumerate(WASSER):
     wv.append(v); wf.append(f + m); wd.append(d); wn.append(nn); m += len(v)
 wv, wf, wd, wn = (np.concatenate(x) for x in (wv, wf, wd, wn))
 print("Wasserhaut", len(wf), "Dreiecke, von", wv.min(0).round(2), "bis", wv.max(0).round(2), "Fuß", wv[wv[:, 2] < .05].mean(0).round(2))
-np.savez(os.path.join(OUT, "stufe.npz"), fv=fv, ff=ff, wv=wv, wf=wf, wd=wd, wn=wn, lauf=np.array(json.load(open(os.path.join(HERE, "bachlauf.json")))))
+np.savez(os.path.join(OUT, "stufe.npz"), fv=fv, ff=ff, fuv=fuv, spalt=spalt, wv=wv, wf=wf, wd=wd, wn=wn, lauf=np.array(json.load(open(os.path.join(HERE, "bachlauf.json")))))
 
 if len(sys.argv) < 2:
     sys.exit()
@@ -216,7 +248,13 @@ def mat(name, farbe, rau, durch=0):
     return m
 
 
-netz("fels", fv, ff).data.materials.append(mat("f", (.30, .27, .22), .7))
+fm = mat("f", (.30, .27, .22), .7)
+fo = netz("fels", fv, ff)
+fo.data.materials.append(fm)
+fo.data.uv_layers.new(name="u").data.foreach_set("uv", fuv[ff.ravel()].astype(np.float32).ravel())
+fb = fm.node_tree.nodes.new("ShaderNodeTexImage")
+fb.image = bpy.data.images.load(os.path.join(HERE, "quellen", "rock_face_01", "textures", "rock_face_01_diff_2k.jpg"))
+fm.node_tree.links.new(fb.outputs[0], fm.node_tree.nodes["Principled BSDF"].inputs[0])
 w = mat("w", (.93, .97, .96), .06, 1)
 t = w.node_tree
 at, mx, we = t.nodes.new("ShaderNodeAttribute"), t.nodes.new("ShaderNodeMixShader"), t.nodes.new("ShaderNodeBsdfDiffuse")

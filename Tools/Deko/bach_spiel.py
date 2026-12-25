@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Der Bach mit genau den Formen aus dem Spiel (Blender Cycles): python3 bach_spiel.py AUSGABE [bach|fall|ufer|ganz ...] [--breite 900] [--proben 40]
-Vorher: bach.py stufe, bach_backen.py, backen.py und build/dekoszene out/spiel. Zeigt Lage, Ufer, Kiesel, Moos und Felsstufe;
+Vorher: felsfall.py, bach_backen.py, backen.py und build/dekoszene out/spiel. Zeigt Lage, Ufer, Kiesel, Moos und Felsstufe;
 das Wasser selbst zeichnet im Spiel BACH_HLSL (ae_deko.py, Vorschau: bach_wasser.js), hier steht Glas über dem gerechneten Grund."""
 import os
 import sys
@@ -79,29 +79,14 @@ q = np.load(os.path.join(HERE, "out", "bach", "stufe.npz"))
 glb = os.path.join(g["ROH"], "Deko", "SM_Bachfels.glb")
 vorher = set(bpy.data.objects)
 bpy.ops.import_scene.gltf(filepath=glb)
-for o in set(bpy.data.objects) - vorher:                 # Eckenfarben (nass, sauber) aus der fertigen Datei
+for o in set(bpy.data.objects) - vorher:                 # Achsen zurückdrehen, Eckenfarben und Bildkoordinaten bleiben
     if o.type == "MESH":
         me = o.data
-        ca = me.color_attributes[0]
-        c = np.empty(len(ca.data) * 4, np.float32)
-        ca.data.foreach_get("color", c)
-        c = c.reshape(-1, 4)
-        vi = np.arange(len(me.vertices))
-        if ca.domain == "CORNER":
-            li = np.empty(len(me.loops), int)
-            me.loops.foreach_get("vertex_index", li)
-            cc = np.ones((len(me.vertices), 4), np.float32)
-            cc[li] = c
-            c = cc
-        co_ = np.empty(len(vi) * 3)
-        me.vertices.foreach_get("co", co_)
-        co_ = co_.reshape(-1, 3)
-        from scipy.spatial import cKDTree
-        w = 100 * np.array([o.matrix_world @ v.co for v in me.vertices])[:, [1, 0, 2]]
-        _, i = cKDTree(w).query(q["fv"])
-        FARBE = c[i]
-    bpy.data.objects.remove(o)
-neu("fels", q["fv"] + null, q["ff"], g["stein_mat"]("bachfels", True), FARBE)
+        w = 100 * np.array([o.matrix_world @ v.co for v in me.vertices])[:, [1, 0, 2]] * [-1, 1, 1] + null
+        o.parent, o.matrix_world = None, __import__("mathutils").Matrix()
+        me.vertices.foreach_set("co", w.astype(np.float32).ravel())
+        me.materials.clear()
+        me.materials.append(g["biotop_mat"]("wand"))
 fall = wasser("w2", .03, .5)                              # dazu Luft im Wasser: helle Strähnen wie FALL_HLSL, am Ablauf entlang gestreckt
 t = fall.node_tree
 N = t.nodes.new
@@ -115,7 +100,7 @@ t.links.new(no.outputs[0], ma.inputs[0])
 t.links.new(le.outputs["Fac"], ma.inputs[2])
 be = N("ShaderNodeMapRange")
 be.interpolation_type = "SMOOTHSTEP"
-be.inputs[1].default_value, be.inputs[2].default_value, be.inputs[4].default_value = .78, 1.12, .85
+be.inputs[1].default_value, be.inputs[2].default_value, be.inputs[4].default_value = .84, 1.14, .80
 t.links.new(ma.outputs[0], be.inputs[0])
 we.inputs["Base Color"].default_value, we.inputs["Roughness"].default_value = (.72, .75, .75, 1), .35
 aus = next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL")
@@ -125,7 +110,7 @@ t.links.new(we.outputs[0], mi.inputs[2])
 t.links.new(mi.outputs[0], aus.inputs[0])
 o = neu("fall", q["wv"] + null, q["wf"], fall)
 a = o.data.attributes.new("Lauf", "FLOAT_VECTOR", "POINT")
-a.data.foreach_set("vector", np.c_[q["wd"][:, 3] * 14, q["wd"][:, 4] * 28, q["wd"][:, 3] * 0].astype(np.float32).ravel())
+a.data.foreach_set("vector", np.c_[q["wd"][:, 3] * 22, q["wd"][:, 4] * 28, q["wd"][:, 3] * 0].astype(np.float32).ravel())
 a = o.data.attributes.new("Luft", "FLOAT", "POINT")
 a.data.foreach_set("value", (q["wd"][:, 1] * .62).astype(np.float32))
 z0 = b[1]
