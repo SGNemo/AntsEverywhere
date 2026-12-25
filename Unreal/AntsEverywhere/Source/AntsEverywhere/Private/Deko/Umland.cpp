@@ -138,7 +138,8 @@ namespace Deko
 		const Form f(w);
 		// Reihen nach außen immer gröber
 		std::vector<float> reihe;
-		for (float d = Spalt; d < Weit; d += 0.22f + 0.045f * d) reihe.push_back(d);
+		reihe.push_back(Spalt);
+		for (float d = Spalt + 0.03f; d < Weit; d += 0.22f + 0.045f * d) reihe.push_back(d);
 		reihe.push_back(Weit);
 		const int nd = (int)reihe.size();
 		struct Platz { float2 p; float r; };
@@ -162,7 +163,10 @@ namespace Deko
 					const float3 a(pu.x, f.Hoehe(s, u + du, d) - f.Hoehe(s, u - du, d), pu.y), b(pd.x, f.Hoehe(s, u, d + e) - f.Hoehe(s, u, d - e), pd.y);
 					float3 n = m::normalize(m::cross(a, b));
 					if (n.y < 0.0f) n = n * -1.0f;
-					Dazu(float3(p.x, f.Hoehe(s, u, d), p.y), n);
+					// Erste Reihe greift 1,5 mm unter die Erde im Becken, sonst sieht man von oben in einen dunklen Spalt
+					const bool unter = j == 0 && !ecke;
+					const float2 pi = unter ? f.Punkt(s, u, -0.15f) : p;
+					Dazu(float3(pi.x, f.Hoehe(s, u, d) - (unter ? 0.08f : 0.0f), pi.y), n);
 				}
 			auto Dreieck = [&](int a, int b, int c, float3 nach)
 			{
@@ -366,7 +370,7 @@ namespace Deko
 				if (gross < 0.15f || !Frei(p, 0.3f * gross)) continue;
 				Setzen(MoosA + (int)(b * 3.999f), u, d, gross, 0.12f, 0.02f);
 			}
-			for (int k = 0, n = Anzahl(3400, 0.15f, 14.0f); k < n; k++)
+			for (int k = 0, n = Anzahl(4400, 0.15f, 14.0f); k < n; k++)
 			{
 				const float a = z.Next(), b = z.Next(), c1 = z.Next(), g1 = z.Next();
 				if (!Ort(0.15f, 14.0f, 0.1f) || c1 * (1.0f + ab / 7.0f) > 1.0f) continue;
