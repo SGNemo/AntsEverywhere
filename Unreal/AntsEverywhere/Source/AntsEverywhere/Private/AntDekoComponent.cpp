@@ -467,6 +467,9 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 		// ---- Boden
 		{
 			UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), TEXT("Umland_Boden")), RF_Transient);
+			// Bei flacher Sonne warfen die einzelnen Dreiecke der Erdwand eckige schwarze Löcher auf sich selbst. Das Relief zeigen die
+			// Normalen, Schatten werfen weiter Bewuchs, Steine und die Erde im Becken
+			C->SetCastShadow(false);
 			Add(C);
 			const int32 n = (int32)F.pos.size();
 			TArray<FVector> V, N;
