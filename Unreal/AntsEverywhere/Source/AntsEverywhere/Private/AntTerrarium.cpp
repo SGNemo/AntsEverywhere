@@ -2,6 +2,8 @@
 #include "SimSpace.h"
 #include "AntRoundGlass.h"
 #include "AntMacroLens.h"
+#include "AntRideCam.h"
+#include "AntCameraPawn.h"
 #include "Ants/AntCreaturesComponent.h"
 #include "AntHabitatComponent.h"
 #include "AntSound.h"
@@ -99,6 +101,7 @@ struct FAntSimState
 	TArray<TUniquePtr<FMeshScratch>> Scratch;
 	TArray<FChunkMesh> MeshResults;
 	FMeshMode ResultsMode;
+	AntCam::RideCam Ride; // Mitlauf-Kamera
 	/// Öffnung des Nestlichts (leer = aus). Wird nie verändert, nur ersetzt: der Bau im Hintergrund hält seine eigene fest.
 	TSharedPtr<const AntSim::NestWindow> Window;
 	/// Auftrag an den nächsten Hintergrund-Durchlauf und sein Ergebnis (nur zwischen WaitForSim und LaunchSim anfassen).
@@ -402,6 +405,7 @@ void AAntTerrarium::ShowSimulation()
 {
 	FAntSimState& S = *Sim;
 	S.bInitialized = true;
+	StopRide(); // andere Kolonie, andere Ameisen
 	AutoSaveClock = 0.0;
 	bSaveFailed = bSaveNow = false;
 	TickAccumulator = 0.0;
@@ -995,8 +999,22 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	FAntSimState& S = *Sim;
 	AntSim::SoilSystem& SoilSys = S.World.Soil;
 	const float Was = NestOpen;
-	NestOpen = FMath::FInterpConstantTo(NestOpen, bNestLight && !bXRay ? 1.f : 0.f, DeltaSeconds, 0.7f);
-	if (NestOpen <= 0.f && Was <= 0.f && !S.Window) return;
+	NestOpen = FMath::FInterpConstantTo(NestOpen, bNestLight && !bXRay && !IsRiding() ? 1.f : 0.f, DeltaSeconds, 0.7f); // beim Mitlaufen ist die Erde zu
+	// Kamera unter der Erde (freier Flug, Mitlaufen)?
+	bool bUnder = false;
+	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+		if (PC->PlayerCameraManager)
+		{
+			const int3 At = SoilSys.Grid.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation())));
+			bUnder = SoilSys.Grid.InBounds(At) && At.y < SoilSys.InitialHeight[At.x + SoilSys.Grid.size.x * At.z] - 1;
+		}
+	Inside = FMath::FInterpConstantTo(Inside, bUnder ? 1.f : 0.f, DeltaSeconds, 1.5f);
+	const float Glow = bXRay ? 0.f : FMath::Max(NestOpen, Inside);
+	if (Glow <= 0.f && Was <= 0.f && !S.Window)
+	{
+		for (UPointLightComponent* L : NestLamps) if (L && L->IsVisible()) L->SetVisibility(false);
+		return;
+	}
 
 	// Fertige Öffnung aus dem letzten Hintergrund-Durchlauf übernehmen; nur die geänderten Chunks werden neu gebaut
 	if (S.NextWindow)
@@ -1011,9 +1029,10 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	// Von oben (Seite 4) bleibt die zuletzt gezeigte Öffnung stehen
 	const int32 Side = CutSide < 4 ? CutSide : (S.Window ? S.Window->Side : 0);
 	NestTimer -= DeltaSeconds;
+	const bool bWindow = NestOpen > 0.f || Was > 0.f || S.Window; // sonst leuchten nur die Kammern
 	const bool bStep = NestOpen != Was, bSide = S.Window && S.Window->Side != Side;
 	// Beim Auf- und Zublenden in Stufen, sonst alle 2 s, weil weiter gegraben wird. Gerechnet wird in LaunchSim (10 bis 30 ms).
-	if (bSide || NestTimer <= 0.f || (bStep && (NestOpen <= 0.f || NestOpen >= 1.f)))
+	if (bWindow && (bSide || NestTimer <= 0.f || (bStep && (NestOpen <= 0.f || NestOpen >= 1.f))))
 	{
 		NestTimer = bStep ? 0.12f : 2.f;
 		S.bWantWindow = true;
@@ -1026,7 +1045,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	const auto& Rooms = S.World.Ants.Chambers;
 	const AntSim::GridInfo& g = SoilSys.Grid;
 	constexpr int32 MaxLamps = 24;
-	for (int32 k = 0; k < Rooms.Length() && Lit < MaxLamps && NestOpen > 0.f; k++)
+	for (int32 k = 0; k < Rooms.Length() && Lit < MaxLamps && Glow > 0.f; k++)
 	{
 		const AntSim::float4 Room = Rooms[k];
 		const AntSim::float4 Shape = S.World.Ants.ChamberShape[k];
@@ -1056,7 +1075,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Want = SimSpace::ToUE(g.Center(At));
 		if (!L->GetRelativeLocation().Equals(Want, 0.05f)) L->SetRelativeLocation(Want);
 		// 0,002 cd ergeben 1 cm vor dem Lämpchen rund 20 lx, das Zimmerlicht hat etwa 5 lx (geschätzt, am PC nachstellen)
-		L->SetIntensity(0.002f * NestGlow * NestOpen);
+		L->SetIntensity(0.002f * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
 	for (int32 k = Lit; k < NestLamps.Num(); k++) if (NestLamps[k]) NestLamps[k]->SetVisibility(false);
@@ -1170,11 +1189,13 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	AntSim::CutInfo cut;
 	cut.side = CutSide; cut.depth = NestOpen > 0.f ? 0 : CutDepth; cut.topY = W.Soil.SoilTop;
 
+	UpdateRide(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f);
 	float3 cam(0, 10, -30);
 	if (const UWorld* World = GetWorld())
 		if (const APlayerController* PC = World->GetFirstPlayerController())
 			if (PC->PlayerCameraManager)
 				cam = SimSpace::ToSim(GetActorTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation()));
+	if (IsRiding() && S.Ride.bHas) cam = S.Ride.eye; // die Kamera springt erst nach diesem Tick mit
 
 	// Feste Umgebung (Schalen, Futter, Pflanze, Licht nach Tageszeit, Anzeigen): UAntHabitatComponent
 	if (Habitat)
@@ -1187,12 +1208,85 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	if (!Creatures) return;
 	Creatures->DetailDistance = DetailDistance;
 	Creatures->bXRay = bXRay;
+	Creatures->RideAnt = RideAnt;
+	Creatures->bCloseCamera = IsRiding() || Inside > 0.f;
 	Creatures->UpdateCreatures(W, S.Rig, cut, BodyDt, cam, S.Ants.callowAge, S.Ants.eggSeconds, S.Ants.larvaSeconds, S.Ants.pupaSeconds);
 
 	// Hier und nicht in der Steuerung: Die Körper darf nur lesen, wer gerade nicht neben der Simulation läuft
 	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
 		if (PC->PlayerCameraManager)
 			UpdateFocusAnt(PC->PlayerCameraManager->GetCameraLocation(), PC->PlayerCameraManager->GetCameraRotation().Vector(), PC->PlayerCameraManager->GetFOVAngle());
+}
+
+bool AAntTerrarium::StartRide(bool bQueen)
+{
+	WaitForSim();
+	if (!Sim || !Sim->bInitialized) return false;
+	const auto& Ants = Sim->World.Ants.Ants;
+	const auto& Bodies = Sim->World.Motion.Bodies;
+	const int32 Count = FMath::Min(Ants.Length(), Bodies.Length());
+	int32 Pick = -1;
+	if (bQueen)
+	{
+		for (int32 i = 0; i < Count && Pick < 0; i++)
+			if (Ants[i].state == AntSim::AntState::Queen && Bodies[i].init) Pick = i;
+	}
+	else
+	{
+		Pick = AntCam::PickRider(Bodies, Count, RideAnt,
+			[&](int i) { return Ants[i].state != AntSim::AntState::Unborn && Ants[i].state != AntSim::AntState::Queen; },
+			[] { return FMath::FRand(); });
+	}
+	if (Pick < 0) return false;
+	if (RideAnt < 0) { CutBeforeRide = CutDepth; CutDepth = 0; }
+	RideAnt = Pick;
+	bRideQueen = bQueen;
+	RideYaw = RidePitch = 0.f;
+	Sim->Ride.Reset();
+	return true;
+}
+
+void AAntTerrarium::StopRide()
+{
+	if (RideAnt < 0) return;
+	RideAnt = -1;
+	CutDepth = CutBeforeRide;
+	if (Sim) Sim->Ride.Reset();
+}
+
+void AAntTerrarium::UpdateRide(float DeltaSeconds)
+{
+	if (RideAnt < 0) return;
+	FAntSimState& S = *Sim;
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	AAntCameraPawn* C = PC ? Cast<AAntCameraPawn>(PC->GetPawn()) : nullptr;
+	// Gestorben: auf einer anderen weiterlaufen (keine mehr da: die Steuerung geht zurück zum Terrarium)
+	const bool bGone = RideAnt >= S.World.Motion.Bodies.Length() || S.World.Ants.Ants[RideAnt].state == AntSim::AntState::Unborn;
+	if (!C || (bGone && !StartRide(false))) { StopRide(); return; }
+	const AntSim::SoilSystem& Soil = S.World.Soil;
+	const AntSim::GridInfo& g = Soil.Grid;
+	const AntCam::Pose P = S.Ride.Step(S.World.Motion.Bodies[RideAnt], DeltaSeconds, RideYaw, RidePitch, RideBack, [&](const float3& At) {
+		const int3 c = g.WorldToCell(At);
+		return g.InBounds(c) && Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
+	});
+	const FTransform& T = GetActorTransform();
+	C->ShowRide(T.TransformPosition(SimSpace::ToUE(P.pos)),
+		T.TransformRotation(FRotationMatrix::MakeFromXZ(SimSpace::ToUE(P.fwd), SimSpace::ToUE(P.up)).ToQuat()).Rotator(), RideBack);
+}
+
+FVector AAntTerrarium::FlyMove(const FVector& From, const FVector& Move) const
+{
+	if (!Sim || !Sim->bInitialized) return From + Move;
+	const AntSim::SoilSystem& Soil = Sim->World.Soil;
+	const AntSim::GridInfo g = Soil.Grid;
+	const AntSim::CutInfo Cut = CurrentCut();
+	const FTransform& T = GetActorTransform();
+	// liest die Zellen wie RaycastSoil, ohne auf die Simulation zu warten
+	const float3 To = AntCam::Fly(SimSpace::ToSim(T.InverseTransformPosition(From)), SimSpace::ToSim(T.InverseTransformVectorNoScale(Move)), [&](const float3& At) {
+		const int3 c = g.WorldToCell(At);
+		return g.InBounds(c) && !Cut.IsCut(c, g.size) && Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
+	});
+	return T.TransformPosition(SimSpace::ToUE(To));
 }
 
 void AAntTerrarium::UpdateFocusAnt(const FVector& CamWorld, const FVector& FwdWorld, float FovDeg)
