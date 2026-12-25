@@ -130,6 +130,36 @@ def _rand_glatt(P, UV, F, runden=8):
     return Q[:, :3], Q[:, 3:]
 
 
+def _weiche_boegen(P, UV, F, breit=0.09):
+    """Halme der Scans sind Streifen aus wenigen Stücken und knicken eckig ab. Die Mittellinie jedes Halms wird geglättet, seine
+    Breite und Kielung wandern unverändert mit. Lage längs des Halms = lange Achse seines Streifens im Foto."""
+    ft, P = _teile(P, F), P.copy()
+
+    def linie(t, X, orte, h):                     # örtliche Geraden: verkürzt die Enden nicht
+        w = np.exp(-0.5 * ((orte[:, None] - t[None]) / h) ** 2) + 1e-9
+        s0, s1, s2 = w.sum(1), (w * t).sum(1), (w * t * t).sum(1)
+        a0, a1 = w @ X, (w * t) @ X
+        nenner = np.maximum(s0 * s2 - s1 * s1, 1e-12)
+        b_ = (s0[:, None] * a1 - s1[:, None] * a0) / nenner[:, None]
+        return (a0 - b_ * s1[:, None]) / s0[:, None] + b_ * orte[:, None]
+    for i in np.unique(ft):
+        o = np.unique(F[ft == i])
+        if len(o) < 12:
+            continue
+        u = UV[o] - UV[o].mean(0)
+        wert, achse = np.linalg.eigh(u.T @ u)
+        if wert[1] < 14 * max(wert[0], 1e-12):    # kein schmaler Streifen
+            continue
+        t = u @ achse[:, 1]
+        t = (t - t.min()) / max(np.ptp(t), 1e-9)
+        orte = np.linspace(0, 1, 41)
+        ab = linie(t, P[o], orte, breit) - linie(t, P[o], orte, 0.022)
+        fuss = P[o][np.argmin(P[o][:, 2])]
+        halt = np.clip(np.linalg.norm(P[o] - fuss, axis=1) / 0.25, 0, 1)      # unten bleibt er in der Erde stehen
+        P[o] += np.stack([np.interp(t, orte, ab[:, k]) for k in range(3)], 1) * halt[:, None]
+    return P
+
+
 def _teile(P, F):
     """Zusammenhängende Teile: Nummer je Dreieck."""
     wo = _orte(P)
@@ -422,6 +452,32 @@ def lies_blattbilder(ordner, groesse=2048):
     return np.asarray(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2)), np.float64) / 255, n
 
 
+def _rinde_gerade(P, UV, F, lang=1.35, dicht=2.2):
+    """Die Rinde des Scans ist quer verzogen (waagrechte Runzeln). Hier läuft das Foto längs so weit, wie der Umfang es verlangt,
+    und ist dazu etwas gestreckt: Borke reißt längs. dicht = Schuppen passend zur Größe des Bäumchens."""
+    ft, UV = _teile(P, F), UV.copy()
+    for i in np.unique(ft):
+        o = np.unique(F[ft == i])
+        u, v = UV[o, 0], UV[o, 1]
+        ringe = np.unique(np.round(v, 3))
+        if len(o) < 60 or len(ringe) < 4 or np.ptp(u) < 1e-3:
+            continue
+        orte = np.linspace(v.min(), v.max(), min(40, len(ringe)))
+        w = np.exp(-0.5 * ((orte[:, None] - v[None]) / max(1.2 * (orte[1] - orte[0]), 1e-6)) ** 2) + 1e-12
+        w /= w.sum(1)[:, None]
+        mitte = w @ P[o]
+        richtung = np.gradient(mitte, axis=0)
+        richtung /= np.maximum(np.linalg.norm(richtung, axis=1), 1e-9)[:, None]
+        ab = P[o][None] - mitte[:, None]
+        ab -= np.einsum("ijk,ik->ij", ab, richtung)[..., None] * richtung[:, None]
+        radius = np.maximum((w * np.linalg.norm(ab, axis=2)).sum(1), 1e-3)
+        je_cm = np.ptp(u) / (2 * np.pi * radius) / lang
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(mitte, axis=0), axis=1) * 0.5 * (je_cm[1:] + je_cm[:-1]))]
+        UV[o, 1] = (v.min() + np.interp(v, orte, s)) * dicht
+        UV[o, 0] = u * dicht
+    return UV
+
+
 def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False, holz=0):
     """Scan einer Pflanze (Maß cm, Fuß im Ursprung) -> voll deckende Form: Umriss nach der Maske geschnitten, keine Dicke
     (Halme und Nadeln sind dünner als ein Bildpunkt). Stoffe bleiben getrennt (Nadeln, Rinde).
@@ -430,17 +486,21 @@ def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False, holz=0):
     stoff = np.empty(len(me.loop_triangles), np.int32)
     me.loop_triangles.foreach_get("material_index", stoff)
     if alpha is not None:
-        for _ in range(stufen):
+        for _ in range(1 if gras else stufen):
             P, UV, F = _teilen(P, UV, F)
         P, UV, F = _schneiden(P, UV, F, _bild(alpha, UV))
         if gras:
             P, UV = _rand_glatt(P, UV, F)
             P, UV, F = _ohne_flocken(P, UV, F, float(P[:, 2].max()))
+            if stufen > 1:                        # breite Halme: noch einmal teilen, damit der Bogen rund wird
+                P, UV, F = _teilen(P, UV, F)
+            P = _weiche_boegen(P, UV, F)
         stoff = np.zeros(len(F), np.int32)
     elif (stoff == 0).any() and stoff.max() > 0:      # Stamm und Äste des Scans sind fünfkantig: rund teilen
         HP, HUV, HF = P, UV, F[stoff == 0]
         for _ in range(holz):
             HP, HUV, HF = _teilen(HP, HUV, HF)
+        HUV = _rinde_gerade(HP, HUV, HF)
         NF = F[stoff != 0]
         stoff = np.r_[np.zeros(len(HF), np.int32), stoff[stoff != 0]]
         F = np.r_[HF, NF + len(HP)]

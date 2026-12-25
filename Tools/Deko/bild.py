@@ -174,7 +174,7 @@ def natur(m, key, col, tint):
     m.link(m.math("ADD", wo, 0.25), cl.inputs[0])
     c = m.mix("MULTIPLY", 1.0, m.mix("MIX", satt, bw.outputs[0], col), m.mix("MIX", cl.outputs[0], dunkel, hell))
     fleck = bereich(m.math("ADD", m.math("MULTIPLY", wolke(2.1), 0.7), m.math("MULTIPLY", tint, 0.3)), 0.56, 0.78)
-    return m.mix("MIX", m.math("MULTIPLY", fleck, welk), c, m.mix("MULTIPLY", 1.0, bw.outputs[0], (1.25, 0.86, 0.42)))
+    return m.mix("MIX", m.math("MULTIPLY", fleck, welk), c, m.mix("MULTIPLY", 1.0, bw.outputs[0], (1.12, 0.88, 0.56)))
 
 
 def aus_deko(name, muster):
@@ -385,7 +385,7 @@ def korn_mat():
     uv = m.n("ShaderNodeSeparateXYZ")
     m.link(m.n("ShaderNodeUVMap").outputs[0], uv.inputs[0])
     farbe, rau = m.n("ShaderNodeValToRGB"), m.n("ShaderNodeValToRGB")
-    cs = ((0.22, 0.183, 0.135), (0.147, 0.097, 0.06), (0.095, 0.083, 0.072), (0.067, 0.043, 0.027), (0.142, 0.093, 0.052), (0.075, 0.039, 0.018))
+    cs = ((0.22, 0.183, 0.135), (0.147, 0.097, 0.06), (0.095, 0.083, 0.072), (0.067, 0.043, 0.027), (0.142, 0.093, 0.052), (0.105, 0.068, 0.038))
     for ramp, werte in ((farbe, cs), (rau, [(v,) * 3 for v in (0.46, 0.70, 0.58, 0.92, 0.80, 0.55)])):
         m.link(uv.outputs[0], ramp.inputs[0])
         ramp.color_ramp.interpolation = "CONSTANT"
@@ -397,7 +397,8 @@ def korn_mat():
             e.color = (*c, 1)
     licht = m.n("ShaderNodeSeparateColor")
     m.link(m.n("ShaderNodeAttribute", attribute_name="Licht").outputs[0], licht.inputs[0])
-    hell = m.math("MULTIPLY", m.math("ADD", m.math("MULTIPLY", uv.outputs[1], 0.75), 0.55), m.math("ADD", m.math("MULTIPLY", licht.outputs[0], 0.55), 0.45))
+    stueck = m.math("FRACT", m.math("ADD", uv.outputs[1], m.math("MULTIPLY", m.n("ShaderNodeObjectInfo").outputs["Random"], 0.61)), 0.0)
+    hell = m.math("MULTIPLY", m.math("ADD", m.math("MULTIPLY", stueck, 0.75), 0.55), m.math("ADD", m.math("MULTIPLY", licht.outputs[0], 0.55), 0.45))
     m.link(m.mix("MULTIPLY", 1.0, farbe.outputs[0], hell), m.b.inputs["Base Color"])
     m.link(rau.outputs[0], m.b.inputs["Roughness"])
     nz, bump = m.n("ShaderNodeTexNoise"), m.n("ShaderNodeBump")      # Grübchen und Rauheit, im Spiel in KORN_HLSL gerechnet
@@ -585,8 +586,8 @@ def light(typ, loc, target, energy, col, **kw):
 hoch = Vector((0, 0, S.get("erde", 12.0) - 12.0))        # Licht und Ansichten sind für 12 cm Erde notiert
 # Lichtfarben sind lineare Werte schwarzer Körper gegenüber Weiß 6500 K, auf gleiche Helligkeit gebracht
 LAMPE, LAMPE_F, FENSTER, SONNE, VON, WEICH, ZIMMER, WAND, TON = {
-    # 5100 K, warme Sonne von rechts vorn, helleres Zimmer (ab VERSION 71)
-    "spiel": (97000, (1.29, 0.96, 0.69), 4.0, (1.0, 0.78, 0.55), (27, -36, 40), 5.0, 1.2, 0.8, (1.10, 1.0, 0.86)),
+    # 5100 K, warme Sonne von rechts vorn, helleres Zimmer (ab VERSION 71, Sonne stärker und Lampe schwächer ab 80)
+    "spiel": (78000, (1.29, 0.96, 0.69), 5.5, (1.0, 0.78, 0.55), (27, -36, 40), 3.0, 1.2, 0.8, (1.10, 1.0, 0.86)),
     # VERSION 67 bis 70: die Sonne kam in Unreal wegen vertauschter Farbwerte blau an
     "vorher": (90000, (1.35, 0.95, 0.63), 4.8, (0.515, 0.76, 1.0), (27, -36, 40), 2.5, 1.2, 0.8, (1.10, 1.0, 0.86)),
 }[LICHT]
