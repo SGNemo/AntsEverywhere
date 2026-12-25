@@ -132,6 +132,11 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.depthPower") { ants.depthPower = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.depthLead") { ants.depthLead = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.depthPerVolume") { ants.depthPerVolume = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.depthLate") { ants.depthLate = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.depthLateFrom") { ants.depthLateFrom = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.lateFocus") { ants.lateFocus = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.lateFirst") { ants.lateFirst = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.lateSlope") { ants.lateSlope = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepFirst") { ants.deepFirst = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepFirstCrowd") { ants.deepFirstCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepFirstUntil") { ants.deepFirstUntil = (float)std::atof(v.c_str()); return true; }
@@ -841,6 +846,11 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "depthPower") { ants.depthPower = (float)std::atof(v.c_str()); return true; }
     if (k == "depthLead") { ants.depthLead = (float)std::atof(v.c_str()); return true; }
     if (k == "depthPerVolume") { ants.depthPerVolume = (float)std::atof(v.c_str()); return true; }
+    if (k == "depthLate") { ants.depthLate = (float)std::atof(v.c_str()); return true; }
+    if (k == "depthLateFrom") { ants.depthLateFrom = (float)std::atof(v.c_str()); return true; }
+    if (k == "lateFocus") { ants.lateFocus = (float)std::atof(v.c_str()); return true; }
+    if (k == "lateFirst") { ants.lateFirst = (float)std::atof(v.c_str()); return true; }
+    if (k == "lateSlope") { ants.lateSlope = (float)std::atof(v.c_str()); return true; }
     if (k == "deepFirst") { ants.deepFirst = (float)std::atof(v.c_str()); return true; }
     if (k == "deepFirstCrowd") { ants.deepFirstCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "deepFirstUntil") { ants.deepFirstUntil = (float)std::atof(v.c_str()); return true; }
@@ -1550,6 +1560,11 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.depthPower") { std::snprintf(b, sizeof b, "%g", (double)ants.depthPower); out = b; return true; }
     if (k == "ants.depthLead") { std::snprintf(b, sizeof b, "%g", (double)ants.depthLead); out = b; return true; }
     if (k == "ants.depthPerVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.depthPerVolume); out = b; return true; }
+    if (k == "ants.depthLate") { std::snprintf(b, sizeof b, "%g", (double)ants.depthLate); out = b; return true; }
+    if (k == "ants.depthLateFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.depthLateFrom); out = b; return true; }
+    if (k == "ants.lateFocus") { std::snprintf(b, sizeof b, "%g", (double)ants.lateFocus); out = b; return true; }
+    if (k == "ants.lateFirst") { std::snprintf(b, sizeof b, "%g", (double)ants.lateFirst); out = b; return true; }
+    if (k == "ants.lateSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.lateSlope); out = b; return true; }
     if (k == "ants.deepFirst") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirst); out = b; return true; }
     if (k == "ants.deepFirstCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirstCrowd); out = b; return true; }
     if (k == "ants.deepFirstUntil") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirstUntil); out = b; return true; }
@@ -2259,6 +2274,11 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "depthPower") { std::snprintf(b, sizeof b, "%g", (double)ants.depthPower); out = b; return true; }
     if (k == "depthLead") { std::snprintf(b, sizeof b, "%g", (double)ants.depthLead); out = b; return true; }
     if (k == "depthPerVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.depthPerVolume); out = b; return true; }
+    if (k == "depthLate") { std::snprintf(b, sizeof b, "%g", (double)ants.depthLate); out = b; return true; }
+    if (k == "depthLateFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.depthLateFrom); out = b; return true; }
+    if (k == "lateFocus") { std::snprintf(b, sizeof b, "%g", (double)ants.lateFocus); out = b; return true; }
+    if (k == "lateFirst") { std::snprintf(b, sizeof b, "%g", (double)ants.lateFirst); out = b; return true; }
+    if (k == "lateSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.lateSlope); out = b; return true; }
     if (k == "deepFirst") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirst); out = b; return true; }
     if (k == "deepFirstCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirstCrowd); out = b; return true; }
     if (k == "deepFirstUntil") { std::snprintf(b, sizeof b, "%g", (double)ants.deepFirstUntil); out = b; return true; }
@@ -2968,6 +2988,11 @@ std::vector<std::string> SettingNames()
         "ants.depthPower",
         "ants.depthLead",
         "ants.depthPerVolume",
+        "ants.depthLate",
+        "ants.depthLateFrom",
+        "ants.lateFocus",
+        "ants.lateFirst",
+        "ants.lateSlope",
         "ants.deepFirst",
         "ants.deepFirstCrowd",
         "ants.deepFirstUntil",
@@ -3685,6 +3710,11 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "depthPower = " "%g" "\n", (double)ants.depthPower); r += b;
     std::snprintf(b, sizeof b, "depthLead = " "%g" "\n", (double)ants.depthLead); r += b;
     std::snprintf(b, sizeof b, "depthPerVolume = " "%g" "\n", (double)ants.depthPerVolume); r += b;
+    std::snprintf(b, sizeof b, "depthLate = " "%g" "\n", (double)ants.depthLate); r += b;
+    std::snprintf(b, sizeof b, "depthLateFrom = " "%g" "\n", (double)ants.depthLateFrom); r += b;
+    std::snprintf(b, sizeof b, "lateFocus = " "%g" "\n", (double)ants.lateFocus); r += b;
+    std::snprintf(b, sizeof b, "lateFirst = " "%g" "\n", (double)ants.lateFirst); r += b;
+    std::snprintf(b, sizeof b, "lateSlope = " "%g" "\n", (double)ants.lateSlope); r += b;
     std::snprintf(b, sizeof b, "deepFirst = " "%g" "\n", (double)ants.deepFirst); r += b;
     std::snprintf(b, sizeof b, "deepFirstCrowd = " "%g" "\n", (double)ants.deepFirstCrowd); r += b;
     std::snprintf(b, sizeof b, "deepFirstUntil = " "%g" "\n", (double)ants.deepFirstUntil); r += b;

@@ -390,7 +390,7 @@ namespace AntSim
         {
             NestFieldJob j;
             j.habitat = World != nullptr && World->Habitat.On ? &World->Habitat : nullptr;
-            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst();
+            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase());
             j.tasksOn = (byte)(s->tasks.tasksOn ? 1 : 0);
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
@@ -447,7 +447,7 @@ namespace AntSim
 
         {
             AntDecideJob j;
-            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.doors = Doors(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst();
+            j.grid = g; j.p = p; j.dt = tickSeconds; j.time = (float)((double)tick * tickSeconds); j.doors = Doors(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase());
             // An einem Schacht-Ende haben nur wenige Platz. Stehen mehr an, graben sie auch an anderen Stellen, sonst bremst der Schacht große Gruppen.
             if (s->deepCrowd > 0.0f && TaskCount.IsCreated())
             {
@@ -507,7 +507,7 @@ namespace AntSim
 
         {
             AntApplyJob j;
-            j.grid = g; j.p = p; j.soil = soil->Edit(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); // viele Tiere brauchen auch oben Platz: ab 400 lockert sich die Regel, ab 800 gilt sie nicht
+            j.grid = g; j.p = p; j.soil = soil->Edit(); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase()); // viele Tiere brauchen auch oben Platz: ab 400 lockert sich die Regel, ab 800 gilt sie nicht
             if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture; j.ants = Ants; j.intents = intents; j.notes = notes.data();
             j.digPher = DigPher; j.trailPher = TrailPher; j.buildPher = BuildPher; j.pherBlock = PherBlocks; j.exitMark = ExitMark;
             j.stats = Stats; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
@@ -554,7 +554,24 @@ namespace AntSim
         if (Settings->deepFirst <= 0.0f) return 0.0f;
         const float crowd = math::saturate((ActiveAnts() - 1000) / 400.0f);
         const float flat = math::saturate((Settings->deepFirstUntil + 10.0f - Stats[AntStat::MaxDepth] * grid.cell * 10.0f) / 10.0f);
-        return math::lerp(Settings->deepFirst, math::max(Settings->deepFirstCrowd, Settings->deepFirst), crowd * flat);
+        const float base = math::lerp(Settings->deepFirst, math::max(Settings->lateFirst, Settings->deepFirst), LatePhase());
+        return math::lerp(base, math::max(Settings->deepFirstCrowd, base), crowd * flat);
+    }
+
+    float AntSystem::LatePhase() const
+    {
+        // Der Anfang (verzweigt, Kammern dicht unter der Oberfläche) ist gebaut: Ab jetzt zieht es die Gräberinnen deutlich stärker nach unten.
+        if (Settings->depthLate <= 0.0f) return 0.0f;
+        // Große Kolonien graben ohnehin an vielen Stellen und tief genug, dort gingen sonst zu viele Kammern verloren: ab 1000 Tieren aus
+        const float small = 1.0f - math::saturate((ActiveAnts() - 400) / 600.0f);
+        return small * math::saturate((LateRatio() - 1.0f) / 0.2f);
+    }
+
+    float AntSystem::LateRatio() const
+    {
+        const float mm = grid.cell * 10.0f;
+        const float cm3 = (float)Stats[AntStat::NestVolume] * mm * mm * mm / 1000.0f;
+        return cm3 / math::max(2.0f, Settings->depthLateFrom * ActiveAnts() / 1000.0f);
     }
 
     float AntSystem::RoomWork() const
@@ -599,7 +616,7 @@ namespace AntSim
                 const int3 c = int3((int)ch.x, (int)ch.y, (int)ch.z);
                 low = math::max(low, (float)((World != nullptr ? World->Soil.InitialHeight[grid.Column(c)] : soilTop) - c.y));
             }
-            want = math::min(want, math::max(low + lead / mm, Settings->depthPerVolume * math::pow((float)volume * mm * mm * mm / 1000.0f, 0.65f) / mm));
+            want = math::min(want, math::max(low + (lead + Settings->depthLate * LatePhase()) / mm, Settings->depthPerVolume * math::pow((float)volume * mm * mm * mm / 1000.0f, 0.65f) / mm));
         }
         Deepen = math::saturate(1.0f - Stats[AntStat::MaxDepth] / math::max(1.0f, want));
     }
