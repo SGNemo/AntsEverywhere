@@ -478,7 +478,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 {
 	UWorld* World = GetWorld();
 	if (!World) return;
-	const float Xr = bXRay ? XRayLightScale : 1.f;
+	const float Xr = bXRay ? XRayLightScale : RoomDim;
 	if (RoomBall)
 	{
 		const int32 Forced = CVarAntUmgebung.GetValueOnGameThread();
@@ -545,7 +545,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			if (RoomMid) RoomBase = RoomMid->K2_GetScalarParameterValue(TEXT("Brightness"));
 		}
 	}
-	const float RoomWant = RoomBase * (bDayNight ? FMath::Lerp(NightRoom, 1.f, Day) : 1.f); // nachts nur noch zu ahnen
+	const float RoomWant = RoomBase * (bDayNight ? FMath::Lerp(NightRoom, 1.f, Day) : 1.f) * RoomDim; // nachts nur noch zu ahnen
 	if (RoomMid && !FMath::IsNearlyEqual(RoomWant, RoomLast, 0.0005f))
 	{
 		RoomLast = RoomWant;
@@ -561,8 +561,9 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 
 // ---------------------------------------------------------------- Bild
 
-void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float XRayLightScale, float DeltaSeconds)
+void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float XRayLightScale, float DeltaSeconds, float RoomScale)
 {
+	RoomDim = RoomScale;
 	if (!bBuilt) BuildParts();
 	if (!W.Soil.Grid.size.x) return;
 	// Lage regelmäßig nachführen (die feste Umgebung der Simulation kann Gegenstände setzen oder verschieben)
