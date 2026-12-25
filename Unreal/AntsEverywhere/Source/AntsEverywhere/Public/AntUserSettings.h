@@ -43,7 +43,7 @@ public:
 	float GetSimBudget() const { return SimBudget; }
 	void SetSimBudget(float Ms) { SimBudget = Ms; bTouched = true; }
 	void MarkTouched() { bTouched = true; }
-	/// Umgebung des Terrariums: false = Zimmer, true = Natur (Wald). Gehört zu keiner Grafikstufe.
+	/// Umgebung des Terrariums: true = Natur (Wald, Vorgabe), false = Zimmer. Gehört zu keiner Grafikstufe.
 	bool IsNature() const { return bNature; }
 	void SetNature(bool bOn) { bNature = bOn; }
 	/// Fenster oder Auflösung wurden verstellt: nur dann fasst das nächste Anwenden das Fenster an.
@@ -79,7 +79,7 @@ private:
 	void RememberEditor();
 
 	UPROPERTY(config) bool bTouched = false;
-	UPROPERTY(config) bool bNature = false;
+	UPROPERTY(config) bool bNature = true;
 	UPROPERTY(config) int32 LevelLicht = 3;
 	UPROPERTY(config) int32 LevelSchatten = 3;
 	UPROPERTY(config) int32 LevelTexturen = 3;

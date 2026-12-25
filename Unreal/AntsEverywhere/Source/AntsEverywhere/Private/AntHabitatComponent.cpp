@@ -454,6 +454,7 @@ void UAntHabitatComponent::ShowNature(bool bOn)
 	UMaterialInterface* Back = bOn ? Load(TEXT("M_Natur")) : RoomMaterial.Get();
 	bNature = bOn; // auch wenn etwas fehlt: nicht jedes Bild neu suchen
 	if (!Back) { UE_LOG(LogTemp, Warning, TEXT("Umgebung Natur fehlt noch: Szene mit ae_aufbau.py neu aufbauen")); return; }
+	bNatureLit = bOn;
 	RoomMid = UMaterialInstanceDynamic::Create(Back, this);
 	RoomBall->SetMaterial(0, RoomMid);
 	RoomBase = RoomMid->K2_GetScalarParameterValue(TEXT("Brightness"));
@@ -506,7 +507,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 		const FLinearColor Want = bRed ? FLinearColor(1.f, 0.08f, 0.03f) : *Col;
 		if (!L->GetLightColor().Equals(Want, 0.01f)) L->SetLightColor(Want);
 		const float Lamp = bDayNight ? (bRed ? 0.97f : Day) : 1.f;
-		Apply(L, L->Intensity, Lamp * Xr * (bNature ? NatureLamp : 1.f), [L](float v) { L->SetIntensity(v); });
+		Apply(L, L->Intensity, Lamp * Xr * (bNatureLit ? NatureLamp : 1.f), [L](float v) { L->SetIntensity(v); });
 	}
 	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
 	{
@@ -518,14 +519,14 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(FLinearColor(0.34f, 0.54f, 1.f), *Col, Day) : *Col;
 			if (!L->GetLightColor().Equals(Blue, 0.01f)) L->SetLightColor(Blue);
 			const float Window = bRed ? Room * 0.145f : FMath::Lerp(MoonLevel, 1.f, Day); // 0,145: das Fenster ist stark, es soll das Rot nicht verwässern; nur die Lampe wurde nach PC-Runde 14 heller (war 18 von 255)
-			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr * (bNature ? FMath::Lerp(1.f, NatureSun, Day) : 1.f), [L](float v) { L->SetIntensity(v); });
+			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr * (bNatureLit ? FMath::Lerp(1.f, NatureSun, Day) : 1.f), [L](float v) { L->SetIntensity(v); });
 		}
 	}
 	for (TActorIterator<ASkyLight> It(World); It; ++It)
 	{
 		if (USkyLightComponent* Sky = It->GetLightComponent())
 		{
-			Apply(Sky, Sky->Intensity, (bDayNight ? Room : 1.f) * Xr * (bNature ? NatureSky : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
+			Apply(Sky, Sky->Intensity, (bDayNight ? Room : 1.f) * Xr * (bNatureLit ? NatureSky : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
 		}
 	}
 	// Das Zimmer-Foto leuchtet selbst (unlit) und muss mit dem Raumlicht dunkler werden (Tag AE_Zimmer aus ae_aufbau.py)
