@@ -192,6 +192,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.surfacePersistence") { ants.surfacePersistence = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.upBias") { ants.upBias = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.homeBias") { ants.homeBias = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.homeStraight") { ants.homeStraight = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.dumpStraight") { ants.dumpStraight = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.downBias") { ants.downBias = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.navigate") { ants.navigate = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.restPause") { ants.restPause = (float)std::atof(v.c_str()); return true; }
@@ -917,6 +919,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "surfacePersistence") { ants.surfacePersistence = (float)std::atof(v.c_str()); return true; }
     if (k == "upBias") { ants.upBias = (float)std::atof(v.c_str()); return true; }
     if (k == "homeBias") { ants.homeBias = (float)std::atof(v.c_str()); return true; }
+    if (k == "homeStraight") { ants.homeStraight = (float)std::atof(v.c_str()); return true; }
+    if (k == "dumpStraight") { ants.dumpStraight = (float)std::atof(v.c_str()); return true; }
     if (k == "downBias") { ants.downBias = (float)std::atof(v.c_str()); return true; }
     if (k == "navigate") { ants.navigate = (float)std::atof(v.c_str()); return true; }
     if (k == "restPause") { ants.restPause = (float)std::atof(v.c_str()); return true; }
@@ -1642,6 +1646,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.surfacePersistence") { std::snprintf(b, sizeof b, "%g", (double)ants.surfacePersistence); out = b; return true; }
     if (k == "ants.upBias") { std::snprintf(b, sizeof b, "%g", (double)ants.upBias); out = b; return true; }
     if (k == "ants.homeBias") { std::snprintf(b, sizeof b, "%g", (double)ants.homeBias); out = b; return true; }
+    if (k == "ants.homeStraight") { std::snprintf(b, sizeof b, "%g", (double)ants.homeStraight); out = b; return true; }
+    if (k == "ants.dumpStraight") { std::snprintf(b, sizeof b, "%g", (double)ants.dumpStraight); out = b; return true; }
     if (k == "ants.downBias") { std::snprintf(b, sizeof b, "%g", (double)ants.downBias); out = b; return true; }
     if (k == "ants.navigate") { std::snprintf(b, sizeof b, "%g", (double)ants.navigate); out = b; return true; }
     if (k == "ants.restPause") { std::snprintf(b, sizeof b, "%g", (double)ants.restPause); out = b; return true; }
@@ -2367,6 +2373,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "surfacePersistence") { std::snprintf(b, sizeof b, "%g", (double)ants.surfacePersistence); out = b; return true; }
     if (k == "upBias") { std::snprintf(b, sizeof b, "%g", (double)ants.upBias); out = b; return true; }
     if (k == "homeBias") { std::snprintf(b, sizeof b, "%g", (double)ants.homeBias); out = b; return true; }
+    if (k == "homeStraight") { std::snprintf(b, sizeof b, "%g", (double)ants.homeStraight); out = b; return true; }
+    if (k == "dumpStraight") { std::snprintf(b, sizeof b, "%g", (double)ants.dumpStraight); out = b; return true; }
     if (k == "downBias") { std::snprintf(b, sizeof b, "%g", (double)ants.downBias); out = b; return true; }
     if (k == "navigate") { std::snprintf(b, sizeof b, "%g", (double)ants.navigate); out = b; return true; }
     if (k == "restPause") { std::snprintf(b, sizeof b, "%g", (double)ants.restPause); out = b; return true; }
@@ -3092,6 +3100,8 @@ std::vector<std::string> SettingNames()
         "ants.surfacePersistence",
         "ants.upBias",
         "ants.homeBias",
+        "ants.homeStraight",
+        "ants.dumpStraight",
         "ants.downBias",
         "ants.navigate",
         "ants.restPause",
@@ -3825,6 +3835,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "surfacePersistence = " "%g" "\n", (double)ants.surfacePersistence); r += b;
     std::snprintf(b, sizeof b, "upBias = " "%g" "\n", (double)ants.upBias); r += b;
     std::snprintf(b, sizeof b, "homeBias = " "%g" "\n", (double)ants.homeBias); r += b;
+    std::snprintf(b, sizeof b, "homeStraight = " "%g" "\n", (double)ants.homeStraight); r += b;
+    std::snprintf(b, sizeof b, "dumpStraight = " "%g" "\n", (double)ants.dumpStraight); r += b;
     std::snprintf(b, sizeof b, "downBias = " "%g" "\n", (double)ants.downBias); r += b;
     std::snprintf(b, sizeof b, "navigate = " "%g" "\n", (double)ants.navigate); r += b;
     std::snprintf(b, sizeof b, "restPause = " "%g" "\n", (double)ants.restPause); r += b;

@@ -47,6 +47,7 @@ namespace AntSim
     /// Gang-Zustand einer Ameise (im Simulations-Tick).
     struct AntGait
     {
+        byte dozed = 0;      // ruhte im letzten Tick (lange Ruhepausen enden, sobald sie etwas vorhat)
         byte mode = 0;
         float timer = 0;     // Restdauer des Zustands in s
         float jitter = 0;    // langsam schwankendes Tempo (Ornstein-Uhlenbeck)

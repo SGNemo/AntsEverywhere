@@ -183,6 +183,7 @@ template <typename V> static void Walk(AntSystem& o, V& v)
 }
 template <typename V> static void Walk(AntGait& o, V& v)
 {
+    v("dozed", o.dozed);
     v("mode", o.mode);
     v("timer", o.timer);
     v("jitter", o.jitter);

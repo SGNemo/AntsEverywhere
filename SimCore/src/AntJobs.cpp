@@ -502,6 +502,19 @@ namespace AntSim
         float3 door = grid.Toward(c, float3(doors.Home(grid, c, a.threshold)));
         if (atSurface && habitat != nullptr) door = habitat->AroundStream(c, door);
         float3 toNest = math::normalizesafe(door - float3(c));
+        // Aushub: erst zügig auf die Seite, auf der dieses Nest ablegt (ShouldDrop), dort sucht sie sich eine Stelle.
+        float3 toDump = float3::zero();
+        float dumpPull = 0.0f;
+        if (mode == ModeCarry && atSurface && p.dumpStraight > 0.0f)
+        {
+            const int3 d0 = doors.Near(grid, c);
+            const float ang = AntUtil::DumpAngle(d0) + 0.7f * (2.0f * (a.threshold * 7.31f - math::floor(a.threshold * 7.31f)) - 1.0f); // jede etwas anders
+            float3 aim = float3(d0) + 1.6f * p.entranceClear * float3(math::cos(ang), 0.0f, math::sin(ang));
+            aim.x = math::clamp(aim.x, 8.0f, (float)grid.size.x - 9.0f); aim.z = math::clamp(aim.z, 8.0f, (float)grid.size.z - 9.0f);
+            float3 v = aim - float3(c); v.y = 0.0f;
+            const float far = math::length(v), reach = 0.4f * p.entranceClear;
+            if (far > reach && math::length((aim - float3(d0)).xz()) > p.entranceClear) { toDump = v / far; dumpPull = p.dumpStraight * math::saturate((far - reach) / reach); }
+        }
         // Leiche hinaustragen: draußen zum Abfallhaufen, gibt es noch keinen, weg vom Eingang.
         bool hasMidden = mode == ModeCorpse && midden.IsCreated() && midden[0].w > 0.0f &&
                          math::length((midden[0].xyz() - float3(doors.Near(grid, c))).xz()) >= p.middenMinDist; // zu nah am Eingang darf sie nicht ablegen
@@ -595,6 +608,7 @@ namespace AntSim
                     if (soilFaces == 0) w *= 0.2f;
                     // Bauduft: zu Stellen, wo frisch abgelegt wurde (so entstehen Hügel statt verstreuter Körner)
                     w *= 1.0f + p.buildFollow * buildPher[ni];
+                    if (dumpPull > 0.0f) e += dumpPull * math::dot(dir, toDump);
                 }
             }
             else if (mode == ModeCorpse)
@@ -678,10 +692,12 @@ namespace AntSim
                 // Gräberin. Riechen mit den Fühlern: Duft direkt vor den Füßen und etwa 3 mm voraus
                 float trailSmell = trailPher[ni] + 0.5f * SmellAhead(n, d, trailPher);
                 float digSmell = digPher[ni] + 0.5f * SmellAhead(n, d, digPher);
-                w *= 1.0f + p.trailFollow * trailSmell + p.digFollow * digSmell;
+                // Heimweg draußen: Sie weiß, wo der Eingang liegt, der Duft anderer Gräberinnen lenkt sie erst kurz davor
+                const bool homing = atSurface && p.homeStraight > 0.0f && !(tasksOn != 0 && self >= 0 && tasks[self].task == Task::Build);
+                if (!homing || math::length((door - float3(c)).xz()) < 6.0f) w *= 1.0f + p.trailFollow * trailSmell + p.digFollow * digSmell;
                 bool building = atSurface && tasksOn != 0 && self >= 0 && tasks[self].task == Task::Build;
                 if (building) w *= 1.0f + p.buildFollow * buildPher[ni]; // Bauende bleiben draußen, wo es frisch nach Bauduft riecht
-                else if (atSurface) e += p.homeBias * math::dot(dir, toNest); // zurück zum Eingang
+                else if (atSurface) e += math::max(p.homeBias, p.homeStraight) * math::dot(dir, toNest); // zurück zum Eingang
                 else
                 {
                     e += -p.downBias * dy; // im Nest: leicht nach unten
@@ -1166,7 +1182,7 @@ namespace AntSim
             float2 fromEntrance = float2(c.xz() - doors.Near(grid, c).xz());
             float farAway = math::smoothstep(p.entranceClear, 2.0f * p.entranceClear, math::length(fromEntrance));
             // Aushub liegt meist ungleichmäßig, eher auf einer Seite (Richtung fest je Nest)
-            float dumpAng = (float)(math::hash(doors.Near(grid, c)) & 1023u) / 1023.0f * 2.0f * math::PI_F;
+            float dumpAng = AntUtil::DumpAngle(doors.Near(grid, c));
             float side = math::dot(math::normalizesafe(fromEntrance), float2(math::cos(dumpAng), math::sin(dumpAng)));
             farAway *= math::saturate((1.0f + p.dumpSide * side) / (1.0f + p.dumpSide));
             if (farAway <= 0.0f || a.rng.NextFloat() > farAway) return false;
