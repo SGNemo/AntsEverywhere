@@ -33,6 +33,7 @@
 #include "Components/SkyLightComponent.h"
 
 #include "antsim/SimWorld.h"
+#include "antsim/ColonyMetrics.h"
 #include "antsim/SettingsTable.h"
 #include "antsim/SurfaceNetsJob.h"
 #include "antsim/CavityMeshJob.h"
@@ -1979,6 +1980,12 @@ FString AAntTerrarium::BuildColonyText() const
 		St[AntStat::Callows], St[AntStat::Nurses], St[AntStat::NestWorkers], St[AntStat::Foragers],
 		St[AntStat::Resting], St[AntStat::Digging], St[AntStat::Carrying], St[AntStat::Outside], St[AntStat::Trapped],
 		St[AntStat::Satiety], St[AntStat::Hungry], St[AntStat::KnowFood]);
+}
+
+FString AAntTerrarium::ForagerText(int32 Top) const
+{
+	WaitForSim();
+	return Sim ? FString(UTF8_TO_TCHAR(AntSim::ForagerListText(Sim->World, Top).c_str())) : FString();
 }
 
 void AAntTerrarium::CacheTexts()

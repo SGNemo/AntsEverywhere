@@ -489,6 +489,7 @@ template <typename V> static void Walk(ForageSource& o, V& v)
     v("molar", o.molar);
     v("item", o.item);
     v("plant", o.plant);
+    v("big", o.big);
     v("kind", o.kind);
     v("drinkers", o.drinkers);
 }
