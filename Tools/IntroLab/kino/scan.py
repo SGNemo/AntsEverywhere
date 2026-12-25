@@ -84,6 +84,16 @@ def kopf_koenigin():
     return s
 
 
+def flaum(name, zahl, l, dick):
+    """Königin: zu den Borsten kommt der sehr dichte, feine, anliegende Flaum der Art; erst er bricht den Glanz seidig statt wie Lack"""
+    alt = A.TEILE[name]
+
+    def bau():
+        s = alt(); glatt = lambda p, n, c: (c[:, 3] < .7) * 1.
+        s.haare(zahl, l, .08, dick, wo=glatt, saat=81, streu=.20, biegen=.15); s.haare(zahl // 6, l * 1.5, .14, dick * 1.15, wo=glatt, saat=82, streu=.3, biegen=.2); return s
+    return bau
+
+
 KERBEN = np.array([1.2, 2.3, 3.2, 4.05, 5.0, 6.0, 7.1, 8.1, 9.05, 10.0])      # Grenzen der elf Geißelglieder, im Scan gemessen (dünnste Stellen)
 
 
@@ -172,7 +182,7 @@ def brust():
 
 
 TEILE = dict(
-    KopfA=kopf, KopfK=kopf_koenigin, BrustA=brust, KieferA=kiefer,
+    KopfA=kopf, KopfK=kopf_koenigin, LeibK=flaum("LeibK", 90000, .0034, .000060), BrustK=flaum("BrustK", 50000, .0028, .000055), BrustA=brust, KieferA=kiefer,
     Schenkel=glied("Schenkel", lambda t: prof(t, [(0, .8), (.06, .70), (.18, .30), (.70, .28), (.86, .55), (.94, .9), (1, 1)]), ((2600, .34, .34, .0125, .40), (60, .62, .8, .024, .3))),
     Schiene=glied("Schiene", lambda t: prof(t, [(0, 1), (.07, .9), (.20, .50), (.62, .36), (.84, .52), (.95, .9), (1, 1)]), ((2800, .34, .38, .0125, .40), (70, .62, .7, .024, .3))),
     Fuss=glied("Fuss", lambda t: prof(t, [(0, 1), (.1, .85), (1, .9)]), ((1500, .50, .50, .0170, .25),)),

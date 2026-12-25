@@ -157,7 +157,7 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
         ms = m.n("ShaderNodeMapping"); ms.inputs["Scale"].default_value = (1, 1, .16); ms.inputs["Rotation"].default_value = (.15, .22, 0); m.l(tc, ms.inputs[0])
         ra = m.math("ADD", ra, m.math("MULTIPLY", m.math("SUBTRACT", m.noise(ms.outputs[0], 330 * skala, 5, .62), .5), SCHLIEREN * (.45 if echt else 1)))
     ra = m.math("MAXIMUM", m.math("SUBTRACT", ra, m.math("MULTIPLY", B, -.42 if echt else .16)), .05)
-    ar, asp = (.30, .05) if echt else (.40, .10)          # mattes, dunkles Auge auf blankem Kopf
+    ar, asp = (.30, .05) if echt else (.30, .22) if FILM else (.40, .10)          # mattes, dunkles Auge auf blankem Kopf
     if echt and not glied:
         ra = m.math("ADD", ra, m.math("MULTIPLY", staub, .5))
     m.l(m.mix(G, ra, (ar, ar, ar)), m.b.inputs["Roughness"])       # Facettenauge: viele winzige Linsen streuen das Licht, von weitem mattschwarz statt Glaskugel
@@ -175,7 +175,10 @@ def chitin(name="chitin", glied=False, skala=1.0, echt=False, leib=False):
         mr = m.n("ShaderNodeMapping"); mr.inputs["Scale"].default_value = (1, .10, 1); mr.inputs["Rotation"].default_value = (0, 0, 0); m.l(tc, mr.inputs[0])
         h = m.math("ADD", h, m.math("MULTIPLY", R, m.math("MULTIPLY", m.noise(mr.outputs[0], 420, 3, .55), 4.5)))
     bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45 if echt else .30; bu.inputs["Distance"].default_value = (.00018, KORNUNG)[not glied] if FILM else (.0005 if echt else .0011, .000230 if echt else .000070)[not glied]
-    m.l(m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G)), bu.inputs["Height"])
+    h = m.math("MULTIPLY", h, m.math("SUBTRACT", 1, G))
+    if FILM:                                         # Facetten des Auges, gröber als in echt, sonst fielen sie unter einen Bildpunkt
+        va = m.n("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE"); m.l(tc, va.inputs["Vector"]); va.inputs["Scale"].default_value = 620; h = m.math("ADD", h, m.math("MULTIPLY", G, m.math("MULTIPLY", m.math("MINIMUM", m.math("MULTIPLY", va.outputs[0], 3), 1), 4.0)))
+    m.l(h, bu.inputs["Height"])
     m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
 
@@ -240,6 +243,7 @@ RANDGLANZ = .15                                    # Spiegelung im flachen Blick
 TRUEB = 1.0                                        # Anteil des Belags auf der Haut
 HEBEN = .10                                        # wie steil gefaltete Flügel über dem Hinterleib stehen
 GLANZ, KORNUNG, BRUSTHAAR = .30, .00011, .22       # Spiegelung des Panzers, Tiefe der feinen Narbung, Flaum auf der Brust
+FLAUM = 1.0                                           # Dicke des feinen Flaums der Königin: zu viel davon macht sie im Himmelslicht braun
 KOPFHAAR, KOPFRAU = .20, .045                     # Dichte des Flaums am Kopf der Königin, zusätzliche Rauheit dort
 FUSSDICKE = .62
 AMBODEN = False                                    # am Boden schlagen die Flügel nur nach oben, sonst fahren sie durch die Erde
@@ -511,7 +515,7 @@ def ameise_teile(t):
     for k in range(2):
         b_, e_, sp = J[:, 18 + k * 3], J[:, 19 + k * 3], J[:, 20 + k * 3]
         r.append(("Schaft", lage(b_, e_ - b_, up, dk * .60, dk * .60, np.linalg.norm(e_ - b_, axis=1) / 11.0)))
-        r.append(("Geissel", lage(e_, sp - e_, up, dk * (.62 if echt else .80), dk * (.62 if echt else .80), np.linalg.norm(sp - e_, axis=1) / 11.0)))
+        r.append(("Geissel", lage(e_, sp - e_, up, dk * (.62 if echt or ausK else .80), dk * (.62 if echt or ausK else .80), np.linalg.norm(sp - e_, axis=1) / 11.0)))
     return r
 
 
@@ -578,9 +582,11 @@ class Zoo:
             glied = name in ("Kiefer", "KieferA", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
             ausscan = name in SCAN_TEILE and not FILM           # im Film bleiben die Töne einheitlich mit Brust und Hinterleib der Königin
             rumpf = ausscan and name in ("KopfA", "BrustA", "KopfK")
-            w = q["w"] * (1.4 if name == "KopfK" and FILM else .80 if rumpf else HAARDICKE.get(name, .42))
+            w = q["w"] * (1.3 * FLAUM if name == "KopfK" and FILM else .80 if rumpf else HAARDICKE.get(name, .42))
             if name in KAHL and not rumpf:                   # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
                 w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else (.45 if SCAN_TEILE and not FILM else .07) if name == "LeibA" else LEIBHAAR if name == "LeibK" else KOPFHAAR if name == "KopfK" else BRUSTHAAR if name == "BrustK" else .22))[:, None]
+            if FILM and name in ("LeibK", "BrustK"):         # der feine Flaum aus scan.py bleibt vollständig
+                w = np.where(q["w"][:, :1] < .00009, q["w"] * FLAUM, w)
             s.dat[name] = (netz(name, q["v"], q["f"], q["n"], q["c"], [s.panK if name == "Kiefer" else s.panKA if name == "KieferA" else s.echt[glied] if ausscan else s.leib if SCAN_TEILE and not FILM and name in ("LeibA", "Stiel") else s.panL if glied else s.panH if name == "KopfK" else s.pan]), fell(name + "_haar", q["h"], w, s.ha))
         return s.dat[name]
 
