@@ -39,6 +39,8 @@
 #include "antsim/AntRig.h"
 #include "antsim/NestWindow.h"
 
+#include <atomic>
+
 using AntSim::float3;
 using AntSim::int3;
 using AntSim::int2;
@@ -88,6 +90,42 @@ struct FMeshScratch
 	}
 };
 
+/// Auftrag "Öffnung des Nestlichts": eigene Kopie des Bodens und das Ergebnis. Rechnet 20 bis 30 ms neben der Simulation her;
+/// am Ende des Sim-Durchlaufs hätte jedes Mal das Bild darauf gewartet.
+struct FNestJob
+{
+	Deko::BruchBoden Soil;
+	decltype(AntSim::AntSystem::DistOut) DistOut;
+	int32 Side = 0;
+	float Amount = 0.f;
+	TSharedPtr<AntSim::NestWindow> Window;
+	TSharedPtr<Deko::Bruch> Bruch;
+	std::atomic<bool> bDone{ false };
+
+	explicit FNestJob(const AntSim::SimWorld& W)
+	{
+		const AntSim::SoilSystem& S = W.Soil;
+		Soil.Grid = S.Grid;
+		Soil.Cells = AntSim::NativeArray<AntSim::byte>::CopyOf(S.Cells.data, S.Cells.Length());
+		Soil.InitialHeight = AntSim::NativeArray<int>::CopyOf(S.InitialHeight.data, S.InitialHeight.Length());
+		Soil.HeightMap = AntSim::NativeArray<int>::CopyOf(S.HeightMap.data, S.HeightMap.Length());
+		DistOut = decltype(DistOut)::CopyOf(W.Ants.DistOut.data, W.Ants.DistOut.Length());
+	}
+	FNestJob(const FNestJob&) = delete;
+	FNestJob& operator=(const FNestJob&) = delete;
+	~FNestJob() { Soil.Cells.Dispose(); Soil.InitialHeight.Dispose(); Soil.HeightMap.Dispose(); DistOut.Dispose(); }
+
+	void Run()
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Nestlicht);
+		Window = MakeShared<AntSim::NestWindow>();
+		Window->Build(Soil.Grid, Soil.Cells, Soil.InitialHeight, DistOut, Side, 1.3f, Amount);
+		// Krümel erst, wenn die Öffnung steht: beim Aufblenden wären sie nach 0,1 s schon wieder falsch
+		if (Amount >= 1.f) { Bruch = MakeShared<Deko::Bruch>(); Deko::BuildBruch(Soil, *Window, *Bruch); }
+		bDone = true;
+	}
+};
+
 /// Alles, was die Simulation braucht (reines C++, kein UObject).
 struct FAntSimState
 {
@@ -111,12 +149,13 @@ struct FAntSimState
 	AntCam::RideCam Ride; // Mitlauf-Kamera
 	/// Öffnung des Nestlichts (leer = aus). Wird nie verändert, nur ersetzt: der Bau im Hintergrund hält seine eigene fest.
 	TSharedPtr<const AntSim::NestWindow> Window;
-	/// Auftrag an den nächsten Hintergrund-Durchlauf und sein Ergebnis (nur zwischen WaitForSim und LaunchSim anfassen).
+	/// Auftrag an den nächsten Hintergrund-Durchlauf: Er kopiert den Boden und startet NestJob. Auf NestJob wartet niemand; die
+	/// Aufgabe hält ihn selbst fest, darum darf man ihn jederzeit loslassen. Nur zwischen WaitForSim und LaunchSim anfassen.
 	bool bWantWindow = false;
 	int32 WantSide = 0;
 	float WantAmount = 0.f;
-	TSharedPtr<const AntSim::NestWindow> NextWindow;
-	TSharedPtr<const Deko::Bruch> Bruch, NextBruch; // Krümel und Wurzeln dazu
+	TSharedPtr<FNestJob> NestJob;
+	TSharedPtr<const Deko::Bruch> Bruch; // Krümel und Wurzeln dazu
 	double MeshMs = 0.0;
 	// Kopie des Bodens für den Mesh-Bau: Nur die Bereiche der gerade gebauten Chunks werden hineinkopiert, damit
 	// der Bau neben der weiterlaufenden Simulation über mehrere Bilder laufen kann.
@@ -421,7 +460,7 @@ void AAntTerrarium::ShowSimulation()
 	TickAccumulator = 0.0;
 	LastCutSide = LastCutDepth = -1;
 	NestTimer = 0.f;
-	if (Sim) { Sim->Window.Reset(); Sim->NextWindow.Reset(); Sim->Bruch.Reset(); Sim->NextBruch.Reset(); Sim->bWantWindow = false; } // gehört zum alten Nest
+	if (Sim) { Sim->Window.Reset(); Sim->NestJob.Reset(); Sim->Bruch.Reset(); Sim->bWantWindow = false; } // gehört zum alten Nest
 
 	LoadDefaultMaterials();
 	BuildStaticParts();
@@ -470,6 +509,7 @@ bool AAntTerrarium::AttachTerrarium(FString& OutMessage)
 		OutMessage = AE_STR("Anstecken geht gerade nicht: An der rechten Scheibe liegt der Sand zu hoch.", "Cannot connect right now: the sand is piled too high at the right-hand glass.");
 		return false;
 	}
+	S.NestJob.Reset(); // rechnet noch mit dem alten Grundriss
 	if (Habitat) Habitat->ResetLayout();
 	BuildStaticParts();
 	S.World.Motion.ScheduleBodies(0.f, &S.World.Ants, &S.World.Soil);
@@ -975,6 +1015,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Ameisen);
 		const double A0 = FPlatformTime::Seconds();
+		S.World.Motion.Hurry = TimeScale >= 20.f; // schneller Zeitraffer: Rechenzeit lieber für die Kolonie als für die Kollision der Körper
 		DrawAnts(-1.f); // Körper sind schon im Hintergrund-Durchlauf bewegt worden (LaunchSim)
 		Perf.CreaturesMs = (float)((FPlatformTime::Seconds() - A0) * 1000.0);
 	}
@@ -1071,17 +1112,14 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 			St->World.Motion.ScheduleBodies(BodyDt, &St->World.Ants, &St->World.Soil);
 		}
 		LastBodyMs = (FPlatformTime::Seconds() - T1) * 1000.0;
-		if (St->bWantWindow)
+		if (St->bWantWindow && !St->NestJob)
 		{
-			TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Nestlicht);
+			TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_NestlichtKopie);
 			St->bWantWindow = false;
-			TSharedPtr<AntSim::NestWindow> W = MakeShared<AntSim::NestWindow>();
-			W->Build(St->World.Soil.Grid, St->World.Soil.Cells, St->World.Soil.InitialHeight, St->World.Ants.DistOut, St->WantSide, 1.3f, St->WantAmount);
-			St->NextWindow = W;
-			// Krümel erst, wenn die Öffnung steht: beim Aufblenden wären sie nach 0,1 s schon wieder falsch
-			TSharedPtr<Deko::Bruch> Loose;
-			if (St->WantAmount >= 1.f) { Loose = MakeShared<Deko::Bruch>(); Deko::BuildBruch(St->World, *W, *Loose); }
-			St->NextBruch = Loose;
+			St->NestJob = MakeShared<FNestJob>(St->World);
+			St->NestJob->Side = St->WantSide;
+			St->NestJob->Amount = St->WantAmount;
+			UE::Tasks::Launch(TEXT("AntSim_Nestlicht"), [Job = St->NestJob]() { Job->Run(); }, UE::Tasks::ETaskPriority::BackgroundNormal);
 		}
 	});
 }
@@ -1129,20 +1167,22 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	{
 		for (UPointLightComponent* L : NestLamps) if (L && L->IsVisible()) L->SetVisibility(false);
 		if (NestFill && NestFill->IsVisible()) NestFill->SetVisibility(false);
+		S.NestJob.Reset();
 		return;
 	}
 
 	// Fertige Öffnung aus dem letzten Hintergrund-Durchlauf übernehmen; nur die geänderten Chunks werden neu gebaut
-	if (S.NextWindow)
+	if (S.NestJob && S.NestJob->bDone)
 	{
+		const TSharedPtr<const AntSim::NestWindow> Next = S.NestJob->Window;
+		const TSharedPtr<const Deko::Bruch> Loose = S.NestJob->Bruch;
+		S.NestJob.Reset();
 		static const AntSim::NestWindow None;
-		S.NextWindow->MarkChanged(S.Window ? *S.Window : None, SoilSys.Grid, SoilSys.ChunkDirty);
-		const bool bSame = S.Window && S.Window->Side == S.NextWindow->Side && S.Window->Open == S.NextWindow->Open;
-		if (S.NextWindow->NestColumns > 0 && NestOpen > 0.f) S.Window = S.NextWindow;
+		Next->MarkChanged(S.Window ? *S.Window : None, SoilSys.Grid, SoilSys.ChunkDirty);
+		const bool bSame = S.Window && S.Window->Side == Next->Side && S.Window->Open == Next->Open;
+		if (Next->NestColumns > 0 && NestOpen > 0.f) S.Window = Next;
 		else S.Window.Reset();
-		S.NextWindow.Reset();
-		if (S.Window && S.NextBruch && !bXRay && !(bSame && bBruch)) { bBruch = true; S.Bruch = S.NextBruch; BruchStep = 0; }
-		S.NextBruch.Reset();
+		if (S.Window && Loose && !bXRay && !(bSame && bBruch)) { bBruch = true; S.Bruch = Loose; BruchStep = 0; }
 	}
 	if (BruchStep >= 0 && (!S.Bruch || !Habitat->ShowBruch(S.Bruch.Get(), BruchStep))) BruchStep = -1;
 
@@ -1151,7 +1191,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	NestTimer -= DeltaSeconds;
 	const bool bWindow = NestOpen > 0.f || Was > 0.f || S.Window; // sonst leuchten nur die Kammern
 	const bool bStep = NestOpen != Was, bSide = S.Window && S.Window->Side != Side;
-	// Beim Auf- und Zublenden in Stufen, sonst alle 2 s, weil weiter gegraben wird. Gerechnet wird in LaunchSim (10 bis 30 ms).
+	// Beim Auf- und Zublenden in Stufen, sonst alle 2 s, weil weiter gegraben wird. Gerechnet wird nebenher (FNestJob).
 	const bool bDue = bWindow && (bSide || NestTimer <= 0.f || (bStep && (NestOpen <= 0.f || NestOpen >= 1.f)));
 	if (bDue && S.bStep) NestTimer = 0.f; // die vorige Stufe ist noch nicht zu sehen: gleich danach
 	else if (bDue)

@@ -27,5 +27,14 @@ namespace Deko
 		RootMesh roots;
 	};
 
+	/// Was BuildBruch vom Boden braucht. Nur Verweise: Die Felder müssen leben, solange gerechnet wird.
+	struct BruchBoden
+	{
+		AntSim::GridInfo Grid;
+		AntSim::NativeArray<AntSim::byte> Cells;
+		AntSim::NativeArray<int> InitialHeight, HeightMap;
+	};
+
+	void BuildBruch(const BruchBoden& soil, const AntSim::NestWindow& win, Bruch& out);
 	void BuildBruch(const AntSim::SimWorld& w, const AntSim::NestWindow& win, Bruch& out);
 }
