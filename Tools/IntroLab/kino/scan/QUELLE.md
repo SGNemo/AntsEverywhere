@@ -8,7 +8,7 @@ https://doi.org/10.35097/aafvmfcce5xub3pp
 
 Lizenz: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ (am Datensatz geprüft am 25.12.2026). Verkauf ist erlaubt, die Nennung ist Pflicht.
 
-**Änderungen:** Oberfläche aus dem Volumen gewonnen, geglättet, vereinfacht, an den Gelenken zerlegt; Farbe, Härchen und Krallen ergänzt.
+**Änderungen:** Oberfläche aus dem Volumen gewonnen, geglättet, vereinfacht, an den Gelenken zerlegt; am Kopf linke und rechte Hälfte gemittelt, Dellen geglättet, Fühlergruben, Stirnschildnaht und Augenfacetten nachgeformt, Beinquerschnitte gerundet; Farbe, Härchen, Krallen und die beweglichen Kiefer sind ergänzt (nicht aus dem Scan).
 
 **Muss in Spiel, Film und Steam-Seite stehen (Abspann genügt):**
 "Ant model based on micro-CT scan CASENT0745066 (Lasius niger) by J. Katzke et al., Antscan, KIT and OIST, 2025, doi.org/10.35097/aafvmfcce5xub3pp, CC BY 4.0, modified."

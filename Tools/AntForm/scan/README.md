@@ -15,3 +15,7 @@ Quelle, Lizenz und Pflicht-Namensnennung: `Tools/IntroLab/kino/scan/QUELLE.md`. 
 
 Innen und außen trennt `teil.py` über Strahlen in 30 Richtungen: der Panzer hat an Mund und Gelenken offene Stellen, einfaches Füllen läuft aus.
 Offen: Hinterleib (im Alkohol eingedellt) und Krallen (Scan endet davor) kommen noch aus `ameise.py` und `nah.py`.
+
+## Kopf säubern
+
+`python3 kopfputz.py KOPF_ROH.npz ../../IntroLab/kino/scan/KopfA.npz` macht aus der Ausgabe von `kopfteil.py` den Kopf, den Film und Steam-Bilder benutzen. Die rohe Fassung liegt im Commit 89d1c7d als `Tools/IntroLab/kino/scan/KopfA.npz`.
