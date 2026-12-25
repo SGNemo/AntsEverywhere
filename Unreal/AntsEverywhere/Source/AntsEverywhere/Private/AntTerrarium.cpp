@@ -520,6 +520,7 @@ void AAntTerrarium::LoadDefaultMaterials()
 		if (!Slot) { UE_LOG(LogTemp, Warning, TEXT("[AntsEverywhere] Material %s fehlt (Aufbau-Skript noch nicht gelaufen?), nehme Ersatzfarbe"), *Path); }
 	};
 	Load(SandMaterial, TEXT("M_Sand"));
+	if (SandMaterial) SandShown = UMaterialInstanceDynamic::Create(SandMaterial, this);
 	Load(XRayMaterial, TEXT("M_Roentgen"));
 	Load(GlassMaterial, TEXT("M_Glas"));
 	Load(TableMaterial, TEXT("M_Holz"));
@@ -563,8 +564,9 @@ void AAntTerrarium::ApplyMaterials()
 
 void AAntTerrarium::ShowGlass(bool bOn)
 {
-	for (UPrimitiveComponent* C : GlassPanes) if (C) C->SetVisibility(bOn);
-	for (UProceduralMeshComponent* C : RoundWalls) if (C) C->SetVisibility(bOn);
+	// Draußen gibt es keine Scheiben: Ihre Tönung und ihre Ränder zeichneten das Becken als Rechteck in die Erde. Der Schlauch bleibt
+	for (UPrimitiveComponent* C : GlassPanes) if (C) C->SetVisibility(bOn && (!bNature || C->GetName().StartsWith(TEXT("Schlauch"))));
+	for (UProceduralMeshComponent* C : RoundWalls) if (C) C->SetVisibility(bOn && !bNature);
 }
 
 void AAntTerrarium::SetRoomLight(float Brightness)
@@ -607,6 +609,14 @@ void AAntTerrarium::ApplySurroundings()
 	for (UProceduralMeshComponent* C : RoundBases) if (C && C->GetName().StartsWith(TEXT("Boden_Rund"))) C->SetVisibility(!bNature);
 	for (UProceduralMeshComponent* C : Plinths) if (C) C->SetVisibility(bNature && !bXRayShown);
 	for (UStaticMeshComponent* C : SoilGhosts) if (C) C->SetVisibility(bXRayShown);
+	ShowGlass(!bXRayShown);
+	if (SandShown && Sim)
+	{
+		const AntSim::GridInfo g = Sim->World.Soil.Grid;
+		const float x0 = g.origin.x, x1 = g.origin.x + g.WallHi(0) * g.cell, z0 = g.origin.z, z1 = g.origin.z + g.size.z * g.cell;
+		SandShown->SetVectorParameterValue(TEXT("Rand"), FLinearColor(z0, z1, x0, x1)); // Unreal (X, Y) = Sim (z, x)
+		SandShown->SetScalarParameterValue(TEXT("RandAn"), bNature && !g.Connected() ? 1.f : 0.f);
+	}
 	// Die Erde reicht in der Natur weiter hinunter, als die Startansicht zeigt. So ist kein Tisch mehr im Bild.
 	const float Want = bNature && !bTableUp ? NatureDepth : 0.f;
 	if (!Table || Want == GroundDrop) return;
@@ -1275,7 +1285,7 @@ void AAntTerrarium::UploadChunkMeshes()
 	const FMeshMode Now = CurrentMeshMode();
 	const bool bStale = !(S.ResultsMode == Now);
 	const bool bX = S.ResultsMode.bXRay;
-	UMaterialInterface* Mat = bX ? (XRayInstance ? (UMaterialInterface*)XRayInstance.Get() : XRayMaterial.Get()) : SandMaterial.Get();
+	UMaterialInterface* Mat = bX ? (XRayInstance ? (UMaterialInterface*)XRayInstance.Get() : XRayMaterial.Get()) : SandShown ? (UMaterialInterface*)SandShown.Get() : SandMaterial.Get();
 	if (!bX && (!bRealisticSand || !Mat))
 	{
 		if (!PlainSand) PlainSand = Colored(nullptr, FLinearColor(0.32f, 0.22f, 0.12f));
