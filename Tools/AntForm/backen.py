@@ -68,7 +68,7 @@ def scan_teil(film):
     h, w = np.concatenate([k for k, _ in s.haar]), np.concatenate([w for _, w in s.haar])
     if film == "KopfA":
         v = ohne_hals(v.astype(np.float64)); v = spielkopf(v, f); n = eckennormalen(v, f); h, w = mehr_borsten(v, n, h, w)
-        t = [taster(v, sd, *a) for sd in (-1, 1) for a in ((.034, .0085, .034, .0010), (.030, .0040, .019, .0009))]
+        t = [taster(v, sd, *a) for sd in (-1, 1) for a in ((.034, .0085, .034, .0010), (.030, .0040, .019, .0009))] + [gelenk(v, n, sd) for sd in (-1, 1)]
     return dict(v=v, n=n, f=f, c=c, h=h, w=w, **(dict(dazu=t) if film == "KopfA" else {}))
 
 
@@ -88,6 +88,18 @@ def spielkopf(v, f):
     m = np.clip((y - .002) / .004, 0, 1) * np.clip((z + .004) / .006, 0, 1) * np.clip((.0335 - np.abs(x)) / .004, 0, 1) * np.clip((.0535 - z) / .004, 0, 1); m = m[:, None]
     for _ in range(90):
         v = v + m * (A @ v - v)
+    # Mundhöhle unter den Kiefern füllen: ihre Gruben sahen im Spiel von vorn unten wie ein eingedrücktes Gesicht aus
+    x, y, z = v.T; m = np.clip((.004 - y) / .006, 0, 1) * np.clip((z - .010) / .010, 0, 1); R = np.linalg.norm(v, axis=1); d = v / R[:, None]; R0 = R.copy()
+    for _ in range(1500):
+        R = np.maximum(R, R + m * (A @ R - R))
+    for _ in range(250):
+        R = R + m * (A @ R - R)
+    v = d * np.minimum(R, R0 + .012)[:, None]
+    # Fühlergrube: flache runde Mulde mit weichem Rand, darin sitzt der Gelenkkopf des Schafts
+    nn = eckennormalen(v, f)
+    for sd in (-1, 1):
+        o = np.flatnonzero((v[:, 1] > .010) & (np.hypot(v[:, 0] - sd * .0197, v[:, 2] - .0122) < .0008)); r = np.linalg.norm(v - v[o].mean(0), axis=1)
+        v = v - nn * (.0021 * np.exp(-(r / .0040) ** 2) - .0003 * np.exp(-((r - .0075) / .0025) ** 2))[:, None]
     x, y, z = v.T; t = np.clip((z - .002) / .05, 0, 1); t = t * t * (3 - 2 * t); u = np.clip((.004 - y) / .012, 0, 1)
     return np.stack([x * (1 - .13 * t * u), y * (1 - .30 * t * u), z], 1)
 
@@ -98,6 +110,14 @@ def mehr_borsten(v, n, h, w):
     z = np.random.default_rng(5); i = z.permutation(np.flatnonzero((v[:, 2] < .040) & (np.abs(v[:, 2] - .002) + np.abs(v[:, 1]) > .012) & (np.linalg.norm(v, axis=1) > .028)))[:84]
     r = norm(n[i] + [0, 0, .25] + z.normal(0, .22, (84, 3))); L = z.uniform(.006, .0105, 84)[:, None, None]; s = np.linspace(0, 1, 5)[None, :, None]
     neu = v[i][:, None] + L * (s * r[:, None] + .22 * s * s * np.array([0, 0, 1.])); return np.concatenate([h, neu]), np.concatenate([w, np.tile(w[b][:1], (84, 1))])
+
+
+def gelenk(v, n, sd, r=.0037):
+    """heller Gelenkkopf des Fühlerschafts, sitzt zur Hälfte in der Grube"""
+    o = np.flatnonzero((v[:, 1] > .010) & (np.hypot(v[:, 0] - sd * .0197, v[:, 2] - .0118) < .0008)); b = np.linspace(0, np.pi, 7); a = np.arange(9) * 2 * np.pi / 9
+    N = np.stack([np.outer(np.sin(b), np.cos(a)), np.outer(np.cos(b), np.ones(9)), np.outer(np.sin(b), np.sin(a))], -1).reshape(-1, 3)
+    i = np.arange(54); j = i // 9 * 9 + (i + 1) % 9; f = np.concatenate([np.stack([i, j, j + 9], 1)[9:], np.stack([i, j + 9, i + 9], 1)[:45]]); P = v[o].mean(0) + norm(n[o].mean(0)) * r * .25 + N * r
+    g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); return P, N, (.62, 0, 0, 1), f if (g * N[f].mean(1)).sum() > 0 else f[:, ::-1]
 
 
 def taster(v, sd, z0, x0, L, r, ringe=9, seiten=5):

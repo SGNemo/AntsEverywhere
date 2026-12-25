@@ -407,7 +407,7 @@ namespace AntVis
                 float3 nn = m::normalizesafe(float3(nx, ny, nz), float3(0, 1, 0));
                 if (mirror) { pp.x = -pp.x; nn.x = -nn.x; }
                 md.Add(pp, float2(pp.x, pp.z), float4((float)q[8], (float)q[9], (float)q[10], (float)q[11]) / 255.0f);
-                if (teil >= 0.0f && q[10] < 128) md.col.back().w = teil;
+                if (teil >= 0.0f && q[10] < 128 && !(part == Part::HeadScan && q[11] > 200)) md.col.back().w = teil; // Alpha 1 am Scan-Kopf: Taster und Gelenkkopf, gefärbt wie der Fühler
                 md.nrm.back() = nn;
                 float3 tt = m::normalizesafe(m::cross(std::fabs(nn.y) < 0.9f ? float3(0, 1, 0) : float3(1, 0, 0), nn), float3(1, 0, 0));
                 md.tan.back() = float4(tt.x, tt.y, tt.z, 1.0f);

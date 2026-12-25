@@ -28,4 +28,4 @@ Offen: Hinterleib (im Alkohol eingedellt) und Krallen (Scan endet davor) kommen 
 Schnell ansehen: `AE_SCHNELL=1 AE_FENSTER=.27,.67,.02,.80 AE_KIEFER=0 AE_PROBE=1 python3 steam_motiv.py ZIEL.exr 1300 928 16 gesicht` rechnet in etwa 1,5 min nur das Gesicht. `AE_KIEFER` ist die Öffnung der Kiefer.
 
 Fürs Spiel: `python3 ../backen.py --scan` schreibt Kopf und Kiefer nach `AntFormenScan.inl` (dort zusätzlich Hals weg, Taster und Borsten dazu). Umschalten im Spiel mit `ant.scan 0/1`, in der Vorschau mit `ANTVIS_SCAN=1`.
-Vorgabe ist 0: In zwei blinden Runden am 25.12.2026 zogen 4 von 6 Prüfern den Kopf von Hand vor (Kiefer wirken aus der Nähe zerknittert).
+Vorgabe ist 0, bis der Nutzer beide im Spiel gesehen hat. Blinde Prüfer am 25.12.2026: erst 4 von 6 für den Kopf von Hand, nach gefüllter Mundhöhle und neuem Panzer 2 von 3 für den Scan.
