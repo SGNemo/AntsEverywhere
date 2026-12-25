@@ -1,5 +1,6 @@
 #include "AntPlayerController.h"
 #include "AntCameraPawn.h"
+#include "AntRideCam.h"
 #include "AntLang.h"
 #include "AntTerrarium.h"
 #include "AntSound.h"
@@ -141,6 +142,13 @@ public:
 
 							+ SScrollBox::Slot()[Title(AE_TEXT("Ansicht", "View"))]
 							+ SScrollBox::Slot()[Sides]
+							+ SScrollBox::Slot()
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Frei fliegen (F)", "Fly freely (F)"), [this] { PC->FlyCamera(); }, [this] { return C() && C()->Mode() == EAntCamMode::Fly; })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Königin (K)", "Queen (K)"), [this] { PC->RideAnt(true); }, [this] { return T() && T()->IsRidingQueen(); })]
+								+ SHorizontalBox::Slot().AutoWidth()[Button(AE_TEXT("Zufällige Ameise (J)", "Random ant (J)"), [this] { PC->RideAnt(false); }, [this] { return T() && T()->IsRiding() && !T()->IsRidingQueen(); })]
+							]
 							+ SScrollBox::Slot()[Check(AE_TEXT("Duftspuren zeigen (P): blau = Weg, orange = Grabstelle, grün = Futterspur", "Show scent trails (P): blue = path, orange = dig site, green = food trail"),
 								[this] { return T() && T()->bShowPheromones; }, [this](bool b) { if (T()) T()->bShowPheromones = b; })]
 							+ SScrollBox::Slot()[Check(AE_TEXT("Röntgen (X): nur Gänge und Kammern, Erde ausgeblendet", "X-ray (X): tunnels and chambers only, soil hidden"),
@@ -349,8 +357,95 @@ void AAntPlayerController::SetShadows(bool bOn)
 			L->SetCastShadows(bOn);
 }
 
+void AAntPlayerController::FlyCamera()
+{
+	AAntCameraPawn* C = Cam();
+	if (!C) return;
+	if (C->Mode() == EAntCamMode::Fly) { LeaveCloseCamera(); return; }
+	if (AAntTerrarium* T = Terrarium()) T->StopRide();
+	FlyVelocity = FVector::ZeroVector;
+	C->SetMode(EAntCamMode::Fly);
+	LastAction = AE_STR("Freier Flug: W A S D, hoch E, runter Q, umsehen mit gedrückter Maustaste, Tempo mit dem Mausrad, zurück mit Esc.",
+		"Free flight: W A S D, up E, down Q, look around with a mouse button held, speed with the mouse wheel, back with Esc.");
+}
+
+void AAntPlayerController::RideAnt(bool bQueen)
+{
+	AAntTerrarium* T = Terrarium();
+	AAntCameraPawn* C = Cam();
+	if (!T || !C) return;
+	if (bQueen && T->IsRidingQueen()) { LeaveCloseCamera(); return; }
+	if (!T->StartRide(bQueen))
+	{
+		LastAction = bQueen ? AE_STR("Gerade ist keine Königin da.", "There is no queen right now.") : AE_STR("Gerade ist keine Ameise da.", "There is no ant right now.");
+		return;
+	}
+	T->bXRay = false;
+	if (C->Mode() != EAntCamMode::Ride) SetSpeed(0); // im Zeitraffer springt sie nur noch
+	C->SetMode(EAntCamMode::Ride);
+	LastAction = AE_STR("Du läufst mit. Umsehen mit gedrückter Maustaste, mit dem Mausrad hinter die Ameise, J nimmt eine andere, zurück mit Esc.",
+		"You are along for the ride. Look around with a mouse button held, use the mouse wheel to move behind the ant, J picks another one, back with Esc.");
+}
+
+void AAntPlayerController::LeaveCloseCamera()
+{
+	if (AAntTerrarium* T = Terrarium()) T->StopRide();
+	if (AAntCameraPawn* C = Cam()) C->SetMode(EAntCamMode::Orbit);
+}
+
+void AAntPlayerController::CloseCameraInput(float DeltaTime)
+{
+	AAntTerrarium* T = Terrarium();
+	AAntCameraPawn* C = Cam();
+	if (!T || !C) return;
+	C->SetHeadLamp(T->bXRay ? 0.f : T->Inside);
+	float DX = 0.f, DY = 0.f;
+	GetInputMouseDelta(DX, DY);
+	const bool bLook = IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::RightMouseButton);
+	const float Wheel = (WasInputKeyJustPressed(EKeys::MouseScrollUp) ? 1.f : 0.f) - (WasInputKeyJustPressed(EKeys::MouseScrollDown) ? 1.f : 0.f);
+	if (C->Mode() == EAntCamMode::Ride)
+	{
+		if (bLook)
+		{
+			T->RideYaw = FMath::Clamp(T->RideYaw + DX * 3.f, -160.f, 160.f);
+			T->RidePitch = FMath::Clamp(T->RidePitch + DY * 3.f, -60.f, 60.f);
+		}
+		else
+		{
+			// losgelassen: langsam wieder dorthin schauen, wo sie hinläuft
+			T->RideYaw = FMath::FInterpTo(T->RideYaw, 0.f, DeltaTime, 1.5f);
+			T->RidePitch = FMath::FInterpTo(T->RidePitch, 0.f, DeltaTime, 1.5f);
+		}
+		if (Wheel != 0.f)
+		{
+			const float Back = FMath::Clamp(T->RideBack - Wheel * 0.15f, 0.f, AntCam::MaxBack);
+			T->RideBack = Back < 0.05f ? 0.f : Back;
+		}
+		return;
+	}
+	if (bLook)
+	{
+		C->FlyYaw = FRotator::NormalizeAxis(C->FlyYaw + DX * 3.f);
+		C->FlyPitch = FMath::Clamp(C->FlyPitch + DY * 3.f, -85.f, 85.f);
+	}
+	if (Wheel != 0.f) C->FlySpeed = FMath::Clamp(C->FlySpeed * (Wheel > 0.f ? 1.25f : 0.8f), 0.3f, 12.f);
+	const FRotationMatrix Look(FRotator(C->FlyPitch, C->FlyYaw, 0.f));
+	auto Key = [this](const FKey& Plus, const FKey& Minus) { return (IsInputKeyDown(Plus) ? 1.f : 0.f) - (IsInputKeyDown(Minus) ? 1.f : 0.f); };
+	const FVector Want = (Look.GetUnitAxis(EAxis::X) * Key(EKeys::W, EKeys::S) + Look.GetUnitAxis(EAxis::Y) * Key(EKeys::D, EKeys::A) + FVector::UpVector * Key(EKeys::E, EKeys::Q)).GetClampedToMaxSize(1.0);
+	const bool bFast = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+	// draußen sind die Wege lang, in den Gängen nur Millimeter
+	const float Speed = C->FlySpeed * FMath::Lerp(5.f, 1.f, T->Inside) * (bFast ? 3.f : 1.f);
+	FlyVelocity = FMath::Lerp(FlyVelocity, Want * Speed, 1.f - FMath::Exp(-7.f * DeltaTime));
+	FVector To = T->FlyMove(C->GetActorLocation(), FlyVelocity * FMath::Min(DeltaTime, 0.1f));
+	// nicht unter den Tisch und nicht weiter weg als die normale Kamera
+	To.Z = FMath::Max(To.Z, (double)FMath::Min(T->TableTopWorldZ(), (float)T->GetActorLocation().Z) + 0.05);
+	const FVector Mid = T->BlockCenter(ShownTerrarium);
+	C->SetActorLocation(Mid + (To - Mid).GetClampedToMaxSize(C->MaxDistance));
+}
+
 void AAntPlayerController::ViewSide(int32 S)
 {
+	LeaveCloseCamera();
 	if (AAntCameraPawn* C = Cam())
 	{
 		if (S == 4) C->SnapToTop();
@@ -363,6 +458,7 @@ void AAntPlayerController::ResetCamera()
 	AAntTerrarium* T = Terrarium();
 	AAntCameraPawn* C = Cam();
 	if (!T || !C) return;
+	LeaveCloseCamera();
 	if (!T->IsConnected()) ShownTerrarium = 0;
 	Hints.Rebase();
 	C->FrameBlock(T->BlockCenter(ShownTerrarium), T->BlockSize(ShownTerrarium), (float)T->GetActorLocation().Z);
@@ -608,6 +704,14 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 		return;
 	}
 
+	// Fliegen und Mitlaufen enden mit Esc, beim Messen und wenn keine Ameise mehr da ist
+	const UAntBenchSubsystem* Measuring = GetWorld()->GetSubsystem<UAntBenchSubsystem>();
+	if (C->Mode() != EAntCamMode::Orbit
+		&& (bEscPressed || (Measuring && Measuring->IsRunning()) || (C->Mode() == EAntCamMode::Ride && (!T || !T->IsRiding()))))
+	{
+		LeaveCloseCamera();
+		bEscPressed = false;
+	}
 	if (In && bEscPressed)
 	{
 		In->OpenMenu();
@@ -631,10 +735,14 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::Three) || WasInputKeyJustPressed(EKeys::NumPadThree)) ViewSide(2);
 	if (WasInputKeyJustPressed(EKeys::Four) || WasInputKeyJustPressed(EKeys::NumPadFour)) ViewSide(3);
 	if (WasInputKeyJustPressed(EKeys::Five) || WasInputKeyJustPressed(EKeys::NumPadFive)) ViewSide(4);
-	if (WasInputKeyJustPressed(EKeys::Left)) C->SnapToSide((C->HorizontalSide() + 3) % 4);
-	if (WasInputKeyJustPressed(EKeys::Right)) C->SnapToSide((C->HorizontalSide() + 1) % 4);
-	if (WasInputKeyJustPressed(EKeys::Up)) C->Rotate(0.f, 10.f);
-	if (WasInputKeyJustPressed(EKeys::Down)) C->Rotate(0.f, -10.f);
+	if (WasInputKeyJustPressed(EKeys::F)) FlyCamera();
+	if (WasInputKeyJustPressed(EKeys::K)) RideAnt(true);
+	if (WasInputKeyJustPressed(EKeys::J)) RideAnt(false);
+	const bool bOrbit = C->Mode() == EAntCamMode::Orbit;
+	if (bOrbit && WasInputKeyJustPressed(EKeys::Left)) C->SnapToSide((C->HorizontalSide() + 3) % 4);
+	if (bOrbit && WasInputKeyJustPressed(EKeys::Right)) C->SnapToSide((C->HorizontalSide() + 1) % 4);
+	if (bOrbit && WasInputKeyJustPressed(EKeys::Up)) C->Rotate(0.f, 10.f);
+	if (bOrbit && WasInputKeyJustPressed(EKeys::Down)) C->Rotate(0.f, -10.f);
 	if (WasInputKeyJustPressed(EKeys::R)) ResetCamera();
 	if (WasInputKeyJustPressed(EKeys::T)) ViewTerrarium((ShownTerrarium + 1) % 3);
 	if (WasInputKeyJustPressed(EKeys::Tab)) bCollapsed = !bCollapsed;
@@ -643,10 +751,16 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	if (T)
 	{
 		if (WasInputKeyJustPressed(EKeys::P)) T->bShowPheromones = !T->bShowPheromones;
-		if (WasInputKeyJustPressed(EKeys::X)) T->bXRay = !T->bXRay;
+		if (WasInputKeyJustPressed(EKeys::X) && !T->IsRiding()) T->bXRay = !T->bXRay;
 		if (WasInputKeyJustPressed(EKeys::N)) { T->bNestLight = !T->bNestLight; T->bXRay = false; }
 		if (WasInputKeyJustPressed(EKeys::SpaceBar)) T->bPaused = !T->bPaused;
-		T->CutSide = C->Side(); // Schnitt immer von der Kameraseite
+		if (C->Mode() == EAntCamMode::Orbit) T->CutSide = C->Side(); // Schnitt immer von der Kameraseite
+	}
+	if (C->Mode() != EAntCamMode::Orbit)
+	{
+		CloseCameraInput(DeltaTime);
+		bLeftWasDown = false;
+		return;
 	}
 
 	// --- Maus: links ziehen = drehen, rechts ziehen = verschieben, Rad = Zoom, Shift+Klick = gießen

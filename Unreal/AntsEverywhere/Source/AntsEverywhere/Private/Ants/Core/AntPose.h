@@ -131,6 +131,10 @@ namespace AntVis
 
     void ShareBrood(const PoseFrame& f, AntSim::SimWorld& w);
 
+    /// Kamera mitten im Gedränge: Körperteile und Brut weglassen, in denen sie gerade steckt, sonst sähe man sie von innen.
+    /// own = Ameise, auf der die Kamera sitzt (bleibt ganz), sonst -1. Nach ShareBrood aufrufen.
+    void ClearView(PoseFrame& frame, float3 cam, int own);
+
     /// Eine Ameise in den Frame legen (auch für Testbilder ohne Simulation). joints = 24 Gelenkpunkte oder nullptr
     /// (dann mittlere/ferne Form je nach dist). state wie AntState, gaitMode wie GaitMode.
     struct AntLook
