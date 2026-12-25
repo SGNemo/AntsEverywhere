@@ -11,6 +11,7 @@
 #include "AntSave.h"
 #include "Deko/DekoLayout.h"
 #include "Deko/BachForm.h"
+#include "Deko/Bruch.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -109,6 +110,7 @@ struct FAntSimState
 	int32 WantSide = 0;
 	float WantAmount = 0.f;
 	TSharedPtr<const AntSim::NestWindow> NextWindow;
+	TSharedPtr<const Deko::Bruch> NextBruch; // Krümel und Wurzeln dazu
 	double MeshMs = 0.0;
 	// Kopie des Bodens für den Mesh-Bau: Nur die Bereiche der gerade gebauten Chunks werden hineinkopiert, damit
 	// der Bau neben der weiterlaufenden Simulation über mehrere Bilder laufen kann.
@@ -411,7 +413,7 @@ void AAntTerrarium::ShowSimulation()
 	TickAccumulator = 0.0;
 	LastCutSide = LastCutDepth = -1;
 	NestTimer = 0.f;
-	if (Sim) { Sim->Window.Reset(); Sim->NextWindow.Reset(); Sim->bWantWindow = false; } // gehört zum alten Nest
+	if (Sim) { Sim->Window.Reset(); Sim->NextWindow.Reset(); Sim->NextBruch.Reset(); Sim->bWantWindow = false; } // gehört zum alten Nest
 
 	LoadDefaultMaterials();
 	BuildStaticParts();
@@ -972,6 +974,9 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 			TSharedPtr<AntSim::NestWindow> W = MakeShared<AntSim::NestWindow>();
 			W->Build(St->World.Soil.Grid, St->World.Soil.Cells, St->World.Soil.InitialHeight, St->World.Ants.DistOut, St->WantSide, 1.3f, St->WantAmount);
 			St->NextWindow = W;
+			TSharedPtr<Deko::Bruch> Loose = MakeShared<Deko::Bruch>();
+			Deko::BuildBruch(St->World, *W, *Loose);
+			St->NextBruch = Loose;
 		}
 	});
 }
@@ -1010,6 +1015,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		}
 	Inside = FMath::FInterpConstantTo(Inside, bUnder ? 1.f : 0.f, DeltaSeconds, 1.5f);
 	const float Glow = bXRay ? 0.f : FMath::Max(NestOpen, Inside);
+	if (bBruch && (bXRay || !S.Window)) { bBruch = false; Habitat->ShowBruch(nullptr); }
 	if (Glow <= 0.f && Was <= 0.f && !S.Window)
 	{
 		for (UPointLightComponent* L : NestLamps) if (L && L->IsVisible()) L->SetVisibility(false);
@@ -1022,9 +1028,12 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	{
 		static const AntSim::NestWindow None;
 		S.NextWindow->MarkChanged(S.Window ? *S.Window : None, SoilSys.Grid, SoilSys.ChunkDirty);
+		const bool bSame = S.Window && S.Window->Side == S.NextWindow->Side && S.Window->Open == S.NextWindow->Open;
 		if (S.NextWindow->NestColumns > 0 && NestOpen > 0.f) S.Window = S.NextWindow;
 		else S.Window.Reset();
 		S.NextWindow.Reset();
+		if (S.Window && S.NextBruch && !bXRay && !(bSame && bBruch)) { bBruch = true; Habitat->ShowBruch(S.NextBruch.Get()); }
+		S.NextBruch.Reset();
 	}
 
 	// Von oben (Seite 4) bleibt die zuletzt gezeigte Öffnung stehen
@@ -1076,9 +1085,9 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			L->SetMobility(EComponentMobility::Movable);
 			L->SetupAttachment(Root);
 			L->SetIntensityUnits(ELightUnits::Candelas);
-			L->SetLightColor(FLinearColor(1.f, 0.56f, 0.25f));
+			L->SetLightColor(FLinearColor(1.f, 0.74f, 0.48f));
 			L->SetAttenuationRadius(6.f);
-			L->SetSourceRadius(0.12f);
+			L->SetSourceRadius(0.2f);
 			L->RegisterComponent();
 			NestLamps.Add(L);
 		}
@@ -1101,7 +1110,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			NestFill->SetMobility(EComponentMobility::Movable);
 			NestFill->SetupAttachment(Root);
 			NestFill->SetIntensityUnits(ELightUnits::Candelas);
-			NestFill->SetLightColor(FLinearColor(1.f, 0.72f, 0.46f));
+			NestFill->SetLightColor(FLinearColor(1.f, 0.82f, 0.64f));
 			NestFill->SetAttenuationRadius(26.f);
 			NestFill->SetCastShadows(false);
 			NestFill->SetSpecularScale(0.f); // kein Lichtpunkt auf der Scheibe
@@ -1112,8 +1121,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Goal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, 4.0);
 		const FVector Now = NestFill->GetRelativeLocation();
 		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, Goal, DeltaSeconds, 1.5f) : Goal);
-		// 0,03 cd ergeben dort rund 1,3 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
-		NestFill->SetIntensity(0.03f * NestGlow * NestOpen);
+		// 0,045 cd ergeben dort rund 2 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
+		NestFill->SetIntensity(0.045f * NestOpen);
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }

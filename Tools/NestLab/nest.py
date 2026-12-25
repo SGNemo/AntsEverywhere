@@ -41,7 +41,14 @@ kopf = open(os.path.join(DEKO, "bild.py"), encoding="utf-8").read().split('cam =
 kopf = kopf.replace('S = json.load(open(os.path.join(SZENE, "szene.json")))', 'S = json.load(open(os.path.join(SZENE, "szene.json")))\nS["ants"] = []')
 if WAS in ("kammer", "innen", "sicht") or SCHNELL:               # aus der Nähe sieht man die Oberfläche nicht: Deko weglassen
     kopf = kopf.replace('S["ants"] = []', 'S["ants"], S["inst"], S["aphids"] = [], [], []')
-g = {"__name__": "bild", "__file__": os.path.join(DEKO, "bild.py")}
+if ART == "offen" and WAS != "sicht" and os.path.exists(os.path.join(NEST, "lose.bin")):   # Krümel und Steinchen auf der Bruchfläche (Deko/Bruch.cpp)
+    kopf = kopf.replace('S["ants"] = []', 'S["ants"] = []', 1).replace('S = json.load(open(os.path.join(SZENE, "szene.json")))', 'S = json.load(open(os.path.join(SZENE, "szene.json")))\nS["inst"] = S["inst"] + LOSE', 1)
+    kopf = kopf.replace('S["inst"], S["aphids"] = [], [], []', 'S["inst"], S["aphids"] = [], LOSE, []')
+LOSE = []
+if os.path.exists(os.path.join(NEST, "lose.bin")):
+    import numpy as _np
+    LOSE = [[int(r[0])] + r[1:] for r in _np.fromfile(os.path.join(NEST, "lose.bin"), _np.float32).reshape(-1, 10).tolist()]
+g = {"LOSE": LOSE, "__name__": "bild", "__file__": os.path.join(DEKO, "bild.py")}
 sys.path.insert(0, DEKO)
 exec(compile(kopf, "bild.py", "exec"), g)
 import bpy  # noqa: E402
@@ -100,6 +107,15 @@ for t in NJ["teile"]:
 
 erde = bpy.data.objects["sand"]
 KAM = [k for k in NJ["kammern"] if k["gegraben"] > 40]
+if ART == "offen" and WAS != "sicht" and os.path.exists(os.path.join(NEST, "wurzel_i.bin")):
+    wz = lambda e, typ, k: np.fromfile(os.path.join(NEST, "wurzel_%s.bin" % e), typ).reshape(-1, k)
+    wp, wi, wu = wz("p", np.float32, 3)[:, [0, 2, 1]], wz("i", np.int32, 3)[:, ::-1], wz("u", np.float32, 2)
+    wm = bpy.data.meshes.new("wurzeln")
+    wm.from_pydata(wp.tolist(), [], wi.tolist())
+    wm.uv_layers.new().data.foreach_set("uv", wu[wi.ravel()].ravel())
+    wm.polygons.foreach_set("use_smooth", [True] * len(wi))
+    wm.materials.append(g["deko_mat"]("zweig"))
+    sc.collection.objects.link(bpy.data.objects.new("wurzeln", wm))
 print("Kammern", [(k["nr"], [round(x, 2) for x in k["m"]], k["tiere"]) for k in KAM], "Königin", NJ["koenigin"])
 
 # ---- Krümel auf Boden und Wänden der geöffneten Räume
@@ -178,7 +194,7 @@ def lampe(ort, watt, farbe, groesse):
 if ART != "ganz":
     for k in KAM:
         m, h = B(k["m"]), k["halb"]
-        lampe(m + Vector((0, -h[2] * .5, h[1] * .55)), (190 if WAS == "nest" else 0) * LICHTER, (1, .56, .25), .12)
+        lampe(m + Vector((0, -h[2] * .5, h[1] * .55)), (100 if WAS == "nest" else 0) * LICHTER, (1, .74, .48), .2)
 
 def flaeche(ort, ziel, watt, farbe, gr, streu=math.pi):
     ld = bpy.data.lights.new("schein", "AREA")
@@ -287,7 +303,7 @@ elif WAS == "kammer":           # warmer Schein von links oben, kühler Gegensch
     lampe(m + Vector((h[0] * .45, h[2] * .1, h[1] * .7)), 1.6, (1, .66, .38), .08)
     sc.view_settings.exposure += .5
 elif ART != "ganz":
-    flaeche((-13, -20, (oben + unten) / 2 + 9), (0, 0, (oben + unten) / 2 + 2), 2200 * SCHEIN, (1, .70, .43), 5)
+    flaeche((-13, -20, (oben + unten) / 2 + 9), (0, 0, (oben + unten) / 2 + 2), 3000 * SCHEIN, (1, .80, .60), 5)
 c = sc.cycles
 if BR < 1100:
     sc.render.use_simplify, c.texture_limit_render = True, '1024'

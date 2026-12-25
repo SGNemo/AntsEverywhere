@@ -22,6 +22,7 @@ class UTextureCube;
 class ASpotLight;
 class UAntDekoComponent;
 namespace AntSim { class SimWorld; }
+namespace Deko { struct Bruch; }
 
 UCLASS(ClassGroup = (AntsEverywhere), meta = (BlueprintSpawnableComponent))
 class ANTSEVERYWHERE_API UAntHabitatComponent : public USceneComponent
@@ -63,6 +64,8 @@ public:
 	void UpdateHabitat(AntSim::SimWorld& World, bool bXRay, float XRayLightScale, float DeltaSeconds, float RoomScale = 1.f);
 	/// Nach einem Neustart der Simulation: Lage neu bestimmen (Sand kann anders liegen).
 	void ResetLayout();
+	/// Krümel und Wurzeln auf der offenen Erde (Nestlicht), nullptr = weg.
+	void ShowBruch(const Deko::Bruch* B);
 
 	/// Eingriff des Halters. Action: zucker, insekt (Value 0 Fliege, 1 Mehlwurm, 2 Grille), wasser, befeuchten,
 	/// heizen (Value = °C, 0 = aus), raum (°C), stoeren, winter (Tage, 0 = beenden), abfall, laeuse, marienkaefer (0 = verscheuchen), licht

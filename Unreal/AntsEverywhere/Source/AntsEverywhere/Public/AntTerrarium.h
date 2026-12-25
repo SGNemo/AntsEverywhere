@@ -310,6 +310,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> NestLamps;
 	/// Weicher Schein von außen in die Öffnung, ohne Schatten: sonst liegt sie unter der Grasnarbe schwarz da.
 	UPROPERTY() TObjectPtr<UPointLightComponent> NestFill;
+	bool bBruch = false; // Krümel und Wurzeln auf der offenen Erde stehen
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;
