@@ -79,6 +79,7 @@ namespace AntSim
         float larvaBite = 0.1f;        // mg Eiweiß je Fütterung (wird mit book gebucht; so groß, dass Ammen im Zeitraffer nachkommen)
         float larvaSugarShare = 0.0f;   // Fütterung ohne Eiweiß (nur Kropfinhalt) zählt so viel wie ein Eiweißbissen: 0 = Zucker hält Larven nur am Leben, Wachstum nur aus Eiweiß (Studien-Dokument)
         float larvaSip = 0.0015f;       // µl Kropfinhalt je Fütterung (1,5 nl)
+        float queenLickRate = 0.04f;    // je s: Eine Amme neben der Königin fängt an, sie zu belecken (Annahme, keine Zahl für Lasius niger gefunden)
         float lickTime = 8.0f;          // ein Stück Brut belecken dauert typisch so viele s (Median, Annahme)
         float larvaFeedBio = 11.0f;     // Larve füttern dauert so viele s (11 ± 2)
         float queenProteinFull = 0.5f;  // mg Eiweiß: Königin gilt als voll versorgt

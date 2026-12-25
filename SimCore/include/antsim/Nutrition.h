@@ -44,6 +44,7 @@ namespace AntSim
         static constexpr byte Groomer = 5;   // putzt die Nestgenossin partner
         static constexpr byte Groomed = 6;   // wird von partner geputzt
         static constexpr byte LickBrood = 8; // Amme beleckt ein Stück Brut (partner = Brut-Index)
+        static constexpr byte LickQueen = 9; // Amme beleckt die Königin (partner = 0). Mehrere zugleich, die Königin bleibt dabei frei
         static constexpr byte PupaFluid = 7; // Amme nimmt Flüssigkeit einer späten Puppe auf (partner = Brut-Index)
     };
 
@@ -99,7 +100,7 @@ namespace AntSim
         float cropMax = 0, refVolume = 0, sugarEnergy = 0, restPower = 0, walkFactor = 0, walkDuty = 0, metabQ10 = 0, emptyThrottle = 0;
         float fatOldAge = 0, insideTrips = 0, waterLoad = 0, proteinEnergy = 0, waterQ10 = 0, soilWetHum = 0, soilDrink = 0, soilDrinkTo = 0;
         float fatInside = 0, fatForager = 0, fatShed = 0, fatGain = 0, dryDays = 0, nestDays = 0, airDry = 0, airHumid = 0, cropDrink = 0, waterPerUl = 0;
-        float preyLoad = 0, preyTime = 0, tapTime = 0, larvaDays = 0, larvaProtein = 0, larvaBite = 0, larvaSip = 0, larvaFeedBio = 0, lickTime = 8.0f, larvaSugarShare = 0;
+        float preyLoad = 0, preyTime = 0, tapTime = 0, larvaDays = 0, larvaProtein = 0, larvaBite = 0, larvaSip = 0, larvaFeedBio = 0, lickTime = 8.0f, queenLickRate = 0, larvaSugarShare = 0;
         float queenProteinFull = 0, queenProteinUse = 0, queenFoundingUse = 0, pupaFluidFrom = 0, pupaFluid = 0, pupaFluidProtein = 0, pupaFluidRate = 0;
         float pupaSeconds = 300;   // Dauer des Puppenstadiums (AntSettings.pupaSeconds), setzt Nutrition
 
@@ -209,6 +210,7 @@ namespace AntSim
         bool TryPupaFluid(int i, const Ant& a, float interval);
         /// Amme mit der Aufgabe Brutpflege beleckt das Stück neben sich, das am längsten gewartet hat.
         bool TryLickBrood(int i, const Ant& a);
+        bool TryLickQueen(int i, const Ant& a, float interval);
     };
 
     /// Ernährung aller Ameisen (Daten + Einplanen). Gehört zu AntMotion.

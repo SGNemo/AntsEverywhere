@@ -347,7 +347,7 @@ namespace AntSim
         if (!cold && tk.task == Task::Dig && a.state == AntState::Explore && AtSurface(a.cell))
         {
             float S = taskStim[z * T + Task::Build];
-            if (S > 0.0f && a.rng.NextFloat() < 1.0f - math::exp(-ts.startRate * checkSec * TaskRules::StartChance(S, TaskRules::Threshold(ts, seed, i, Task::Build, ageD, a.size), ts.steepness)))
+            if (S > 0.0f && a.rng.NextFloat() < 1.0f - math::exp(-ts.buildEager * ts.startRate * checkSec * TaskRules::StartChance(S, TaskRules::Threshold(ts, seed, i, Task::Build, ageD, a.size), ts.steepness)))
             { tk.task = Task::Build; tk.since = 0.0f; tk.zone = (ushort)math::min(z, 65535); }
         }
 

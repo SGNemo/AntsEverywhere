@@ -483,6 +483,14 @@ namespace AntSim
                 offHeap = true; toHeap = v / far; home = false; toLarva = true;
             }
         }
+        // Königinnenpflege: ganz zu ihr hin, nicht nur in ihre Kammer. Neben ihr bleibt sie stehen und beleckt sie (Nutrition)
+        if (!flee && !toLarva && mode == ModeRest && useTasks && awake && tasks[self].task == Task::QueenCare && !AtSurface(c) && queenCell.y >= 0)
+        {
+            const float3 v = float3(queenCell) - float3(c);
+            const float far = math::length(v);
+            if (far <= 3.5f) { a.stepLength = 1.0f; return; }
+            if (far < 26.0f) { offHeap = true; toHeap = v / far; home = false; toLarva = true; }
+        }
         // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
         if (mode == ModeRest && useTasks && awake && !flee && !home && !spill && !offHeap && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated() &&
             huddle[crowdGrid.Index(c)] >= (TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleStayForager : ts.huddleStay) &&
