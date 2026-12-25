@@ -246,7 +246,7 @@ namespace AntSim
         NativeArray<Ant> ants;           // [ReadOnly]
         NativeArray<AntTask> tasks;      // [ReadOnly]
         NativeArray<AntBio> bio;         // [ReadOnly] (leer = ohne Alter in Tagen)
-        NativeArray<Brood> brood;        // [ReadOnly]
+        NativeArray<Brood> brood;        // schreibt nur care
         NativeArray<Corpse> corpses;     // [ReadOnly]
         NativeArray<AntFood> food;       // [ReadOnly]
         NativeArray<float> larvaFood;    // [ReadOnly] Futterstand je Brutstück 0..1 (leer = ohne Hunger der Larven)

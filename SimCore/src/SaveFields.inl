@@ -73,6 +73,7 @@ template <typename V> static void Walk(Brood& o, V& v)
     v("age", o.age);
     v("worker", o.worker);
     v("carrier", o.carrier);
+    v("care", o.care);
 }
 template <typename V> static void Walk(Corpse& o, V& v)
 {
@@ -183,6 +184,7 @@ template <typename V> static void Walk(AntSystem& o, V& v)
 }
 template <typename V> static void Walk(AntGait& o, V& v)
 {
+    v("dozed", o.dozed);
     v("mode", o.mode);
     v("timer", o.timer);
     v("jitter", o.jitter);
@@ -487,6 +489,7 @@ template <typename V> static void Walk(ForageSource& o, V& v)
     v("molar", o.molar);
     v("item", o.item);
     v("plant", o.plant);
+    v("big", o.big);
     v("kind", o.kind);
     v("drinkers", o.drinkers);
 }

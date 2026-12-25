@@ -207,6 +207,8 @@ namespace AntSim
         float surfacePersistence = 2.5f;  // draußen laufen Ameisen gerader (freie Weglänge ca. 1–1,5 cm)
         float upBias = 1.3f;              // Trägerinnen laufen nach oben (wenn sie den Weg noch nicht kennen)
         float homeBias = 0.7f;            // draußen zurück zum Nesteingang
+        float homeStraight = 2.1f;        // ... mit Grab-Aufgabe nach dem Ablegen: fast gerade heim (Wegintegration, so stark wie bei Sammlerinnen; Zahl ist Annahme), 0 = aus
+        float dumpStraight = 1.4f;        // Aushub: so straff läuft sie zuerst auf die Ablageseite des Nests, statt um den Eingang zu kreisen (Annahme), 0 = aus
         float downBias = 0.2f;            // Gräberinnen laufen im Nest leicht nach unten
         float navigate = 2.0f;              // wie zielstrebig Ameisen den bekannten Weg (raus / zur Kammer) nehmen
         float restPause = 8.0f;             // Ruhende bewegen sich so viel langsamer
@@ -251,7 +253,7 @@ namespace AntSim
         float dropChance = 0.0f, moundBoost = 0.0f, dumpSide = 0.0f, entranceAvoid = 0.0f, entranceClear = 0.0f, clearDig = 0.0f, maxCarryTime = 0.0f, trappedDrop = 0.0f;
         int minSurfaceSteps = 0;
         float tunnelWidth = 0.0f, tunnelSizeWidth = 0.0f, tunnelWidthSpread = 0.0f;
-        float persistence = 0.0f, surfacePersistence = 0.0f, upBias = 0.0f, homeBias = 0.0f, downBias = 0.0f, trailFollow = 0.0f, digFollow = 0.0f, glassWalk = 0.0f;
+        float persistence = 0.0f, surfacePersistence = 0.0f, upBias = 0.0f, homeBias = 0.0f, homeStraight = 0.0f, dumpStraight = 0.0f, downBias = 0.0f, trailFollow = 0.0f, digFollow = 0.0f, glassWalk = 0.0f;
         float crowding = 0.0f, crowdAvoid = 0.0f, tipSharpness = 0.0f, forwardDig = 0.0f, glassOpenness = 0.0f;
         int khMaxLoads = 26;
         float buildDeposit = 0.0f, buildBoost = 0.0f, buildFollow = 0.0f;
@@ -283,7 +285,7 @@ namespace AntSim
             r.entranceAvoid = s->entranceAvoid; r.entranceClear = s->entranceClear; r.clearDig = s->clearDig;
             r.maxCarryTime = s->maxCarryTime; r.trappedDrop = s->trappedDrop; r.minSurfaceSteps = s->minSurfaceSteps;
             r.persistence = s->persistence; r.surfacePersistence = s->surfacePersistence; r.upBias = s->upBias;
-            r.homeBias = s->homeBias; r.downBias = s->downBias; r.trailFollow = s->trailFollow; r.digFollow = s->digFollow;
+            r.homeBias = s->homeBias; r.homeStraight = s->homeStraight; r.dumpStraight = s->dumpStraight; r.downBias = s->downBias; r.trailFollow = s->trailFollow; r.digFollow = s->digFollow;
             r.glassWalk = s->glassWalk; r.minClearance = s->minClearance; r.trailDeposit = s->trailDeposit;
             r.digDeposit = s->digDeposit; r.crowding = s->crowding; r.crowdAvoid = s->crowdAvoid;
             r.buildDeposit = s->buildDeposit; r.buildBoost = s->buildBoost; r.buildFollow = s->buildFollow;
@@ -406,6 +408,7 @@ namespace AntSim
         float age = 0.0f;   // Sekunden im jetzigen Stadium
         int worker = 0;     // (alt, nicht mehr benutzt) – beim Schlüpfen bekommt die Puppe einen freien Arbeiterinnen-Platz
         int carrier = 0;    // Ameise, die es gerade trägt (0 = liegt)
+        float care = 0.0f;  // Sekunden, seit eine Amme es zuletzt beleckt hat (Verhaltenszeit)
     };
 
     /// Eine tote Arbeiterin. Liegt, bis sie "reif" riecht, dann trägt eine Nestgenossin sie zum Abfallhaufen.

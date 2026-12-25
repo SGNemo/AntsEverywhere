@@ -217,4 +217,38 @@ namespace AntSim
         }
         return s;
     }
+
+    std::string ForagerListText(const SimWorld& w, int top)
+    {
+        std::vector<int> ids;
+        double all = 0.0;
+        int out = 0, never = 0;
+        const auto outside = [&](int i) { return AntUtil::AtSurface(w.Soil.Grid, w.Soil.HeightMap, w.Soil.InitialHeight, w.Ants.Ants[i].cell); };
+        for (int i = 0; i < std::min(w.Ants.Ants.Length(), w.Bio.Length()); i++)
+        {
+            const byte st = w.Ants.Ants[i].state;
+            if (st == AntState::Unborn || st == AntState::Queen || w.Bio[i].alive == 0) continue;
+            ids.push_back(i);
+            all += w.Bio[i].trips;
+            never += w.Bio[i].trips < 0.5f;
+            out += outside(i);
+        }
+        std::stable_sort(ids.begin(), ids.end(), [&](int a, int b) { return w.Bio[a].trips > w.Bio[b].trips; });
+        double best = 0.0;
+        const size_t fifth = (ids.size() + 4) / 5;
+        for (size_t k = 0; k < fifth; k++) best += w.Bio[ids[k]].trips;
+        char b[200];
+        std::snprintf(b, sizeof b, "%d Arbeiterinnen, %d draußen, %.0f Sammelgänge, davon %.0f %% von den fleißigsten 20 %%, %d waren nie sammeln\n",
+            (int)ids.size(), out, all, all > 0.0 ? 100.0 * best / all : 0.0, never);
+        std::string s = b;
+        for (size_t k = 0; k < ids.size() && (int)k < top; k++)
+        {
+            const Ant& a = w.Ants.Ants[ids[k]];
+            const char* doing = a.state == AntState::Forage ? (a.foodTrip != 0 ? "bringt heim" : "sucht Futter") : a.state == AntState::Rest ? "im Nestdienst oder ruht"
+                : a.state == AntState::Explore ? "gräbt" : a.state == AntState::Carry ? "trägt Erde" : a.state == AntState::BroodCarry ? "trägt Brut" : "trägt eine Tote";
+            std::snprintf(b, sizeof b, "Nr. %d: %.0f Gänge, %.0f Tage alt, %s, %s\n", ids[k], w.Bio[ids[k]].trips, w.Bio[ids[k]].ageDays, outside(ids[k]) ? "draußen" : "im Nest", doing);
+            s += b;
+        }
+        return s;
+    }
 }

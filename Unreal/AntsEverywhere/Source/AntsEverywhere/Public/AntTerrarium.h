@@ -185,6 +185,8 @@ public:
 	/// Texte fürs Bedienfeld (werden jedes Bild zwischengespeichert, weil die Simulation nebenher weiterrechnet).
 	FString StatusText() const { return CachedStatus; }
 	FString ColonyText() const { return CachedColony; }
+	/// Ameisen mit den meisten Sammelgängen (Nummer, Gänge, was sie tut), fürs Log.
+	FString ForagerText(int32 Top) const;
 	double SimulatedSeconds() const;
 	uint32 SeedUsed() const;
 	float EffectiveSpeed = 0.f;

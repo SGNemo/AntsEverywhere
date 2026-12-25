@@ -22,6 +22,8 @@ namespace AntSim
     /// Hilfsfunktionen des Ameisenverhaltens.
     struct AntUtil
     {
+        /// Richtung (Bogenmaß), in der dieses Nest seinen Aushub meist ablegt (fest je Eingang).
+        static float DumpAngle(int3 door) { return (float)(math::hash(door) & 1023u) / 1023.0f * 2.0f * math::PI_F; }
         /// Ist eine Zelle draußen an der Oberfläche? Nicht draußen ist, wer Erde über sich hat (Gang)
         /// oder tiefer steht als das ursprüngliche Gelände (Schacht). Erdhügel aus abgelegten Körnern
         /// zählen zur Oberfläche, so verwechseln die Ameisen den Fuß eines Hügels nicht mit dem Nest.

@@ -463,6 +463,26 @@ namespace AntSim
             if (far <= 1.8f) { a.stepLength = p.restPause; return; }
             offHeap = true; toHeap = v / far; home = false; awake = true; toLarva = true;
         }
+        // Brutpflege: zum nächsten Stück, das schon länger niemand beleckt hat. Dort leckt sie es (Nutrition), dann das nächste.
+        if (!flee && !toLarva && mode == ModeRest && useTasks && awake && tasks[self].task == Task::BroodCare && !AtSurface(c))
+        {
+            int at = -1;
+            float bestScore = 26.0f; // weiter weg liegt es in einer anderen Kammer
+            for (int b = 0; b < brood.Length(); b++)
+            {
+                const Brood& o = brood[b];
+                if (o.stage == Brood::None || o.carrier != 0 || o.care <= 20.0f) continue;
+                const float score = math::length(float3(o.cell - c)) + 10.0f * (1.0f - math::saturate(o.care / math::max(1.0f, ts.broodCareTime)));
+                if (score < bestScore) { bestScore = score; at = b; }
+            }
+            if (at >= 0)
+            {
+                const float3 v = float3(brood[at].cell) - float3(c);
+                const float far = math::length(v);
+                if (far <= 1.8f) { a.stepLength = 1.0f; return; }
+                offHeap = true; toHeap = v / far; home = false; toLarva = true;
+            }
+        }
         // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
         if (mode == ModeRest && useTasks && awake && !flee && !home && !spill && !offHeap && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated() &&
             huddle[crowdGrid.Index(c)] >= (TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleStayForager : ts.huddleStay) &&
@@ -502,6 +522,19 @@ namespace AntSim
         float3 door = grid.Toward(c, float3(doors.Home(grid, c, a.threshold)));
         if (atSurface && habitat != nullptr) door = habitat->AroundStream(c, door);
         float3 toNest = math::normalizesafe(door - float3(c));
+        // Aushub: erst zügig auf die Seite, auf der dieses Nest ablegt (ShouldDrop), dort sucht sie sich eine Stelle.
+        float3 toDump = float3::zero();
+        float dumpPull = 0.0f;
+        if (mode == ModeCarry && atSurface && p.dumpStraight > 0.0f)
+        {
+            const int3 d0 = doors.Near(grid, c);
+            const float ang = AntUtil::DumpAngle(d0) + 0.7f * (2.0f * (a.threshold * 7.31f - math::floor(a.threshold * 7.31f)) - 1.0f); // jede etwas anders
+            float3 aim = float3(d0) + 1.6f * p.entranceClear * float3(math::cos(ang), 0.0f, math::sin(ang));
+            aim.x = math::clamp(aim.x, 8.0f, (float)grid.size.x - 9.0f); aim.z = math::clamp(aim.z, 8.0f, (float)grid.size.z - 9.0f);
+            float3 v = aim - float3(c); v.y = 0.0f;
+            const float far = math::length(v), reach = 0.4f * p.entranceClear;
+            if (far > reach && math::length((aim - float3(d0)).xz()) > p.entranceClear) { toDump = v / far; dumpPull = p.dumpStraight * math::saturate((far - reach) / reach); }
+        }
         // Leiche hinaustragen: draußen zum Abfallhaufen, gibt es noch keinen, weg vom Eingang.
         bool hasMidden = mode == ModeCorpse && midden.IsCreated() && midden[0].w > 0.0f &&
                          math::length((midden[0].xyz() - float3(doors.Near(grid, c))).xz()) >= p.middenMinDist; // zu nah am Eingang darf sie nicht ablegen
@@ -595,6 +628,7 @@ namespace AntSim
                     if (soilFaces == 0) w *= 0.2f;
                     // Bauduft: zu Stellen, wo frisch abgelegt wurde (so entstehen Hügel statt verstreuter Körner)
                     w *= 1.0f + p.buildFollow * buildPher[ni];
+                    if (dumpPull > 0.0f) e += dumpPull * math::dot(dir, toDump);
                 }
             }
             else if (mode == ModeCorpse)
@@ -678,10 +712,12 @@ namespace AntSim
                 // Gräberin. Riechen mit den Fühlern: Duft direkt vor den Füßen und etwa 3 mm voraus
                 float trailSmell = trailPher[ni] + 0.5f * SmellAhead(n, d, trailPher);
                 float digSmell = digPher[ni] + 0.5f * SmellAhead(n, d, digPher);
-                w *= 1.0f + p.trailFollow * trailSmell + p.digFollow * digSmell;
+                // Heimweg draußen: Sie weiß, wo der Eingang liegt, der Duft anderer Gräberinnen lenkt sie erst kurz davor
+                const bool homing = atSurface && p.homeStraight > 0.0f && !(tasksOn != 0 && self >= 0 && tasks[self].task == Task::Build);
+                if (!homing || math::length((door - float3(c)).xz()) < 6.0f) w *= 1.0f + p.trailFollow * trailSmell + p.digFollow * digSmell;
                 bool building = atSurface && tasksOn != 0 && self >= 0 && tasks[self].task == Task::Build;
                 if (building) w *= 1.0f + p.buildFollow * buildPher[ni]; // Bauende bleiben draußen, wo es frisch nach Bauduft riecht
-                else if (atSurface) e += p.homeBias * math::dot(dir, toNest); // zurück zum Eingang
+                else if (atSurface) e += math::max(p.homeBias, p.homeStraight) * math::dot(dir, toNest); // zurück zum Eingang
                 else
                 {
                     e += -p.downBias * dy; // im Nest: leicht nach unten
@@ -1166,7 +1202,7 @@ namespace AntSim
             float2 fromEntrance = float2(c.xz() - doors.Near(grid, c).xz());
             float farAway = math::smoothstep(p.entranceClear, 2.0f * p.entranceClear, math::length(fromEntrance));
             // Aushub liegt meist ungleichmäßig, eher auf einer Seite (Richtung fest je Nest)
-            float dumpAng = (float)(math::hash(doors.Near(grid, c)) & 1023u) / 1023.0f * 2.0f * math::PI_F;
+            float dumpAng = AntUtil::DumpAngle(doors.Near(grid, c));
             float side = math::dot(math::normalizesafe(fromEntrance), float2(math::cos(dumpAng), math::sin(dumpAng)));
             farAway *= math::saturate((1.0f + p.dumpSide * side) / (1.0f + p.dumpSide));
             if (farAway <= 0.0f || a.rng.NextFloat() > farAway) return false;

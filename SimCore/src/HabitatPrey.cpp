@@ -28,8 +28,10 @@ namespace AntSim
         const PreyLook Looks[3] = {
             { 0.28f, 8.0f, 8.0f, 2.0f, 0.05f, 0.35f, 0.05f, 95.0f, 80.0f, 1.2f },
             { 8.0f, 2.2f, 90.0f, 4.0f, 0.06f, 0.9f, 0.0f, 0.0f, 0.0f, 6.0f },
-            { 15.0f, 11.0f, 160.0f, 6.0f, 0.12f, 0.35f, 0.12f, 130.0f, 150.0f, 4.0f } };
+            { 15.0f, 11.0f, 110.0f, 6.0f, 0.08f, 0.35f, 0.12f, 130.0f, 150.0f, 4.0f } };
         const PreyLook& LookOf(const Prey& p) { return Looks[math::clamp(p.kind, 0, 2)]; }
+        /// 1 = frisch, 0 = fast tot: Bisse und Ameisensäure machen Beute Stück für Stück langsamer und schwächer (Annahme)
+        float Vigor(const Prey& p) { return math::saturate(p.life / LookOf(p).life); }
         constexpr float Gravity = 981.0f; // Zellen/s²
         float Wrap(float a)
         {
@@ -195,7 +197,7 @@ namespace AntSim
     bool Habitat::Hop(Prey& p, float yaw)
     {
         const PreyLook& look = LookOf(p);
-        if (look.hop <= 0.0f) return false;
+        if (look.hop <= 0.0f || rng.NextFloat() > Vigor(p)) return false; // müde Beine springen seltener
         float far = look.hop * 2.0f * look.rise / Gravity;
         for (int k = 0; k < 6; k++)
         {
@@ -265,7 +267,7 @@ namespace AntSim
                 p.loose = p.holders > 0 ? 0.0f : p.loose + dt;
                 p.life -= (float)p.holders * dt;
                 bool free = p.loose > 0.4f;
-                if (p.holders > 0 && rng.NextFloat() < dt * k.slip * warm * math::max(0.0f, 1.0f - (float)(p.holders - 1) / k.need)) { free = true; Stats[HabitatStat::PreyEscapes]++; }
+                if (p.holders > 0 && rng.NextFloat() < dt * k.slip * Vigor(p) * warm * math::max(0.0f, 1.0f - (float)(p.holders - 1) / k.need)) { free = true; Stats[HabitatStat::PreyEscapes]++; }
                 if (p.life <= 0.0f) { KillPrey(p); Stats[HabitatStat::PreyKills]++; }
                 else if (free)
                 {
@@ -297,7 +299,7 @@ namespace AntSim
                 if (look && nearest[i] < 5.0f)
                 {
                     float away = math::atan2(-from[i].x, -from[i].y);
-                    if (nearest[i] < 2.5f && rng.NextFloat() < k.startle * warm && Hop(p, away)) { p.away = 1.5f; continue; }
+                    if (nearest[i] < 2.5f && rng.NextFloat() < k.startle * Vigor(p) * warm && Hop(p, away)) { p.away = 1.5f; continue; }
                     if (rng.NextFloat() < 0.25f)
                     {
                         p.goalYaw = Wrap(away + rng.NextFloat(-0.6f, 0.6f));
@@ -336,7 +338,7 @@ namespace AntSim
                     float turn = (p.kind == PreyKind::Mealworm ? 0.5f : 6.0f) * dt; // Mehlwurm: Bogen von gut 4 mm, enger kann er nicht
                     p.yaw = Wrap(p.yaw + math::clamp(Wrap(p.goalYaw - p.yaw), -turn, turn));
                     float3 d = Dir(p.yaw);
-                    float step = k.speed * warm * (p.away > 0.0f ? 1.8f : 1.0f) * dt;
+                    float step = k.speed * (0.25f + 0.75f * Vigor(p)) * warm * (p.away > 0.0f ? 1.8f : 1.0f) * dt;
                     // Kopf voraus prüfen, damit Vorderkörper und Beine nicht im Hindernis stecken
                     if (PreyPath(i, d, step))
                     {
@@ -365,7 +367,7 @@ namespace AntSim
         if (p.state == PreyState::Air) return false;
         const PreyLook& k = LookOf(p);
         // Schon gepackt: leicht dazuzukommen. Satte Kolonie: meist beißen sie nur kurz zu und lassen das Tier laufen.
-        float chance = p.state == PreyState::Held ? 0.9f : k.grab * (PreyWanted < 0.05f ? 0.15f : 1.0f);
+        float chance = p.state == PreyState::Held ? 0.9f : math::lerp(0.9f, k.grab, Vigor(p)) * (PreyWanted < 0.05f && p.kind == PreyKind::FruitFly ? 0.15f : 1.0f);
         if (p.state != PreyState::Held) Stats[HabitatStat::PreyTries]++;
         if (r.NextFloat() >= chance)
         {

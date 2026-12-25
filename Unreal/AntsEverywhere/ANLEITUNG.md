@@ -133,6 +133,7 @@ Antworten stehen im **Output Log** (Zeilen mit `LogAnt`).
 | `ant.speed 100`, `ant.pause` | Zeitraffer, Pause |
 | `ant.view 0`…`4`, `ant.xray`, `ant.pher` | Seite/oben, Röntgen, Duftspuren |
 | `ant.status` | Kennzahlen der Kolonie ins Log |
+| `ant.fleiss 20` | die 20 Ameisen mit den meisten Sammelgängen ins Log: Nummer, Zahl der Gänge, Alter, was sie gerade tun |
 | `ant.intro menue` / `film 18` / `glas 30` / `einsetzen` / `aus` | Startmenü, Film ab Sekunde 18 (`film 18 halt` hält dort an), Reagenzglas nach 30 Tagen, umsetzen, beenden |
 | `ant.intro sonne 9` / `himmel 2.2` / `belichtung 0.26` / `glaslampe 7` | Helligkeiten von Film und Glas einstellen |
 | `ant.spiegelung 1` | Spiegelbild des Zimmers in den Scheiben (0 = aus, 2 = doppelt) |

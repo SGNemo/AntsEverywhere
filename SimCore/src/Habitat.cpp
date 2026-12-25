@@ -1058,6 +1058,7 @@ namespace AntSim
                     if (slot < 0) return false;
                     NewPrey(PreyItems[slot], math::clamp((int)value, 0, 2), true, true); // fällt auf den Teller und läuft los
                     PreyItems[slot].placed = 1;
+                    PreyItems[slot].life *= math::clamp(Settings->preyWeak, 0.05f, 1.0f);
                 }
                 Restock(0.0f, 0.0);
                 break;

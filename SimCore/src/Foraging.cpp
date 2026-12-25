@@ -247,7 +247,7 @@ namespace AntSim
         if (m.satisfied == 0 || src.kind == ForageSource::Water) return false;
         if (src.kind == ForageSource::Protein && src.amount < 0.5f * preyLoad) return false; // Fliege ganz mitgenommen: dort ist nichts mehr
         float q = s.layChance;
-        if (src.kind == ForageSource::Protein) q *= math::lerp(s.layProtein, math::max(s.layProtein, s.layProteinNeed), m.proteinSeen);
+        if (src.kind == ForageSource::Protein) q *= math::lerp(s.layProtein, math::max(s.layProtein, s.layProteinNeed), src.big != 0 && s.bigPrey ? 1.0f : m.proteinSeen); // große Beute: ruft immer Hilfe
         else q *= math::lerp(s.layPoor, 1.0f, Taste(src));
         float t = SmellAt(at);
         q *= 1.0f - s.layOnTrail * t / (t + s.forkK);
@@ -291,6 +291,17 @@ namespace AntSim
         }
         if (m.drank == 1 && a.foodTrip == 0 && m.want == ForageSource::Protein && !CarriesProtein(i))
         {
+            if (s.bigPrey && m.source >= 0 && m.source < sources.Length() && sources[m.source].big != 0 && a.rng.NextFloat() < s.callPrey)
+            {
+                // Allein hält sie eine Grille nicht: heim, mit Spur, und Hilfe holen. Die Spur führt die anderen hin
+                m.drank = 2; m.satisfied = 1;
+                m.lay = DecideLaying(a, m, sources[m.source], float3(a.cell)) ? 1 : 0;
+                m.layNext = m.lay;
+                m.ev |= m.lay != 0 ? ForagerMind::EvLayHome : ForagerMind::EvNoLay;
+                a.foodTrip = 1;
+                minds[i] = m;
+                return;
+            }
             m.drank = 0; m.visited = 0; m.guide = ForageGuide::Search; m.commit = 0; // entwischt: weiter jagen
             minds[i] = m;
             return;
@@ -595,6 +606,12 @@ namespace AntSim
             src = SourceNear(float3(c), s.smellFood, ForageSource::Sugar, m.spurned);
             if (src >= 0) m.want = ForageSource::Sugar;
         }
+        if (src < 0 && s.bigPrey && m.drank == 0 && m.guide != ForageGuide::Memory && m.want == ForageSource::Sugar && !CarriesProtein(i))
+        {
+            // Große Beute (Grille, Mehlwurm) lassen auch satte Nester nicht liegen
+            const int k = SourceNear(float3(c), s.sensePrey, ForageSource::Protein);
+            if (k >= 0 && sources[k].big != 0) { src = k; m.want = ForageSource::Protein; }
+        }
         if (src >= 0)
         {
             const ForageSource& q = sources[src];
@@ -760,6 +777,7 @@ namespace AntSim
             }
             s.pos = float3(p.cell); s.radius = 1.0f; s.amount = p.mg; s.molar = 0.0f;
             s.kind = ForageSource::Protein; s.item = HabitatItem::Protein - 1; s.plant = 0;
+            s.big = p.kind != PreyKind::FruitFly ? 1 : 0;
         }
     }
 

@@ -6,6 +6,7 @@
 //   ant.restart [nest]            neu starten (optional mit Nest-Nummer = Seed)
 //   ant.speichern | ant.laden [name]   Kolonie speichern / laden (ohne Namen: zuletzt gespielte; Liste im Log)
 //   ant.speed 100 | ant.pause | ant.view 0-4 | ant.xray | ant.pher | ant.status
+//   ant.fleiss [anzahl]           Ameisen mit den meisten Sammelgängen (Nummer, Gänge, was sie tut) ins Log
 //   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [auto|an|aus|rot] | endlos [1|0]   Eingriffe des Halters
 //   ant.kamera frei | koenigin | zufall [Abstand] | normal   im Nest fliegen, auf einer Ameise mitlaufen (AntRideCam.h)
 //   ant.habitat                   Umgebung (Kolonietag, Uhrzeit, Temperatur, Vorräte) ins Log
@@ -269,6 +270,14 @@ namespace
 			AAntTerrarium* T = FindTerrarium(W);
 			if (!T) return;
 			UE_LOG(LogAnt, Display, TEXT("\n%s\n%s"), *T->StatusText(), *T->ColonyText());
+		}));
+
+	FAutoConsoleCommandWithWorldAndArgs GAntCmdFleiss(
+		TEXT("ant.fleiss"), TEXT("ant.fleiss [anzahl]: Ameisen mit den meisten Sammelgängen ins Log (Nummer, Gänge, was sie gerade tut)"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
+			AAntTerrarium* T = FindTerrarium(W);
+			if (!T) return;
+			UE_LOG(LogAnt, Display, TEXT("\n%s"), *T->ForagerText(Args.Num() > 0 ? FMath::Max(1, FCString::Atoi(*Args[0])) : 20));
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdKeeper(

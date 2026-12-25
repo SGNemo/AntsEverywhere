@@ -236,7 +236,9 @@ namespace AntSim
         if (kind == 0 && a.state == AntState::Forage && a.foodTrip == 0 && protein[i] < 0.5f * p.preyLoad)
         {
             // Braucht die Kolonie kein Eiweiß, laufen sie an Insekten meist vorbei
-            int k = habitat->PreyWanted > 0.1f || f.rng.NextFloat() < 0.03f ? habitat->FindPrey(a.cell) : -1;
+            const bool wants = habitat->PreyWanted > 0.1f || f.rng.NextFloat() < 0.03f;
+            int k = habitat->FindPrey(a.cell);
+            if (k >= 0 && !wants && !(habitat->PreyItems[k].kind != PreyKind::FruitFly && world != nullptr && i < world->Foraging.Minds.Length() && world->Foraging.Minds[i].want == ForageSource::Protein)) k = -1;
             if (k >= 0 && !habitat->Grab(k, f.rng))
             {
                 f.cooldown = 0.5f + f.rng.NextFloat(); // danebengegriffen

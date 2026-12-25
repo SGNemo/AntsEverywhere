@@ -53,7 +53,9 @@ namespace AntSim
             if (br.stage == Brood::None || br.carrier > 0) continue;
             int z = zones.Index(br.cell);
             stimOn[z] = 1;
-            need[z * T + Task::BroodCare] += 0.1f;
+            br.care += dt;
+            brood[b] = br;
+            need[z * T + Task::BroodCare] += s.broodNeed * math::saturate(br.care / math::max(1.0f, s.broodCareTime));
             if (br.stage == Brood::Larva) 
             {
                 // Hungrige Larven betteln, satte nicht (Doc: Hungerstand der Larven in Reichweite)

@@ -35,7 +35,7 @@ namespace AntSim
         float digFreshShare = 0.7f;        // Grab-Reiz: so viel Anteil kommt von frischen Grabstellen (Rest: Gedränge)
         float digBookFrom = 25.0f;        // Zeitraffer Z: eine Grabhandlung zählt Z / digBookFrom Ladungen (Z = 100 → 4 = eine ganze Zelle)
         float digBookStart = 1.5f;        // ... und so viel häufiger fangen Gräberinnen an: Faktor (Z / digBookFrom) hoch das (Doc: Z-fach verbuchen)
-        float digShareMax = 0.5f;         // im Zeitraffer gräbt höchstens dieser Anteil der Arbeiterinnen gleichzeitig (sonst bleibt niemand für die Futtersuche; Annahme)
+        float digShareMax = 0.35f;        // im Zeitraffer gräbt höchstens dieser Anteil der Arbeiterinnen gleichzeitig (sonst bleibt niemand für die Futtersuche; Annahme, mit den kurzen Wegen draußen an Kammeranteil und Tiefe gemessen)
         float digShareFast = 0.25f;       // ... und bei sehr hohem Tempo (Z = 1000) nur noch dieser (Annahme, am Wachstum gemessen)
         float crowdPerNeed = 1.0f;        // Grab-Reiz aus Gedränge: 1 je so viele wache Tiere in der Zone
         float crowdNeedMax = 30.0f;        // Grab-Reiz aus Gedränge: höchstens so viel
@@ -49,6 +49,8 @@ namespace AntSim
         float sizeEffect = 0.4f;          // große Arbeiterinnen bleiben eher innen (Schwelle innen × (1 − e·(Größe−1)))
         float hungerStop = 0.7f;          // eigener Hunger (0..1) ab hier: jede Aufgabe sofort beenden, erst Futter (Doc "Aufhören"; Zahl ist Annahme)
         float thirstStop = 0.24f;         // ... ebenso unter diesem Wasserstand (0..1; Annahme, wie starker Durst bei der Futtersuche)
+        float broodNeed = 0.2f;           // Reiz "Brut lecken" je Stück, das lange niemand gepflegt hat ...
+        float broodCareTime = 300.0f;     // ... voll nach so vielen s (Verhaltenszeit), frisch belecktes zählt nicht (Doc: Zeit seit der letzten Pflege; Zahlen sind Annahmen)
         float larvaBeg = 0.8f;            // Reiz "Larven füttern": Hunger je Larve = (das − Futterstand) / das, satte Larven zählen nicht
         float larvaNeed = 0.25f;          // ... und so viel Reiz je ganz hungriger Larve
         float queenCareSeconds = 600.0f;  // Reiz "Königin pflegen": 0,4 gleich nach einer Fütterung, voll nach so vielen s (Annahme)
