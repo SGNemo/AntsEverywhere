@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 94  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 95  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"

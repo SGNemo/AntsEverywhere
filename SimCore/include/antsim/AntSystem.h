@@ -136,6 +136,8 @@ namespace AntSim
         /// Lebensdauer des Bauduftes in s bei der Luft am Eingang.
         float BuildLife() const;
         /// 0..1: Wie viel Tiefe fehlt dem Nest noch? (erst tief, dann breit)
+        float LatePhase() const; // 0 = Anfang (verzweigt, flach), 1 = danach geht es in die Tiefe
+        float LateRatio() const; // Hohlraum im Verhältnis zu dem, der als Anfang gilt
         float DeepFirst() const; // Vorrang des Schachts, für sehr große Kolonien höher
         float RoomWork() const; // 0..1: wie viel Arbeit angefangene Kammern bieten
         float Deepen = 1.0f;
