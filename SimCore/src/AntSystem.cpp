@@ -550,8 +550,8 @@ namespace AntSim
     float AntSystem::DeepFirst() const
     {
         // Sehr viele Tiere in einem noch flachen Nest: Dann zieht der Ausbau aller Kammern zugleich zu viele von den Futterstraßen ab
-        // (Verkehrsversuch mit 1500 Tieren), deshalb kommt ab 1000 Tieren wieder erst der Schacht dran (Annahme).
-        return math::lerp(Settings->deepFirst, math::max(1.0f, Settings->deepFirst), math::saturate((ActiveAnts() - 1000) / 400.0f)) * (Settings->deepFirst > 0.0f ? 1.0f : 0.0f);
+        // (Verkehrsversuch mit 1500 Tieren), deshalb hat der Schacht ab 1000 Tieren mehr Vorrang (deepFirstCrowd). 1 = gar keine neuen Kammern, solange das Nest flach ist.
+        return math::lerp(Settings->deepFirst, math::max(Settings->deepFirstCrowd, Settings->deepFirst), math::saturate((ActiveAnts() - 1000) / 400.0f)) * (Settings->deepFirst > 0.0f ? 1.0f : 0.0f);
     }
 
     float AntSystem::RoomWork() const
