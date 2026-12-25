@@ -140,6 +140,7 @@ private:
 	FRotator RoomSunRot = FRotator::ZeroRotator;
 	FLinearColor RoomTone = FLinearColor(0.f, 0.f, 0.f);
 	bool bSunRot = false;    // RoomSunRot ist gemerkt
+	TOptional<float> SunContact; // Länge des Kontaktschattens der Sonne aus dem Level
 	bool bNatureLit = false; // sie ist wirklich da (sonst bliebe das Zimmer mit falschem Licht stehen)
 	float RoomBase = 0.1f, RoomLast = -1.f;
 	float HeatSideSign = -1.f;  // -1 = Wärmeseite links (Sim -x), +1 rechts

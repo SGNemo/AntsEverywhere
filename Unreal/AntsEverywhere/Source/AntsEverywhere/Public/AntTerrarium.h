@@ -172,6 +172,8 @@ public:
 	bool StartRide(bool bQueen);
 	void StopRide();
 	bool IsRiding() const { return RideAnt >= 0; }
+	/// Kamera sitzt auf einer Ameise oder steckt im Nest.
+	bool IsCloseCamera() const { return IsRiding() || Inside > 0.f; }
 	bool IsRidingQueen() const { return RideAnt >= 0 && bRideQueen; }
 	/// Umsehen (Grad gegen die Laufrichtung) und Abstand hinter der Ameise (cm, 0 = aus ihrer Sicht).
 	float RideYaw = 0.f, RidePitch = 0.f, RideBack = 0.f;
@@ -253,8 +255,12 @@ private:
 	void ApplyMaterials();
 	void LoadDefaultMaterials();
 	void UploadChunkMeshes();
+	/// Lädt eine ganze Stufe der Öffnung über mehrere Bilder unsichtbar hoch und zeigt sie dann auf einmal. true = fertig.
+	bool UploadStep();
+	/// Angefangene Stufe verwerfen, ihre Chunks werden neu gebaut.
+	void DropStep();
 	FMeshMode CurrentMeshMode() const;
-	UProceduralMeshComponent* ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection);
+	UProceduralMeshComponent* ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection, bool bNext = false);
 	void SyncChunkVisibility();
 	void LaunchSim(float DeltaSeconds);
 	void CacheTexts();
@@ -311,6 +317,7 @@ private:
 	/// (früher: alle 168 Abschnitte einer Komponente bei jeder Änderung = Lag-Spitzen beim Graben).
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> SandChunks;
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> XRayChunks;
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> SandNext; // nächste Stufe der Öffnung, noch unsichtbar
 	/// Ameisen, Königin, Brut, Honig, getragene Krümel (Private/Ants, Thread "Ameisen in Unreal darstellen")
 	UPROPERTY(VisibleAnywhere, Category = "Ameisen") TObjectPtr<UAntCreaturesComponent> Creatures;
 	/// Feste Umgebung: Schalen, Futter, Pflanze, Heizmatte, Tag/Nacht-Licht, Anzeigen (AntHabitatComponent)

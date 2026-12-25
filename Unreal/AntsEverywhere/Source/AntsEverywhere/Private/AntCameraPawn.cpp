@@ -115,7 +115,7 @@ void AAntCameraPawn::FrameNest(const FBox& Rooms)
 	const int32 S = HorizontalSide();
 	const float Wide = (float)(S == 0 || S == 2 ? Half.Y : Half.X), Deep = (float)(S == 0 || S == 2 ? Half.X : Half.Y);
 	// Rand ringsum, damit Grasnarbe und Bruchfläche mit im Bild sind; 16:9 reicht hier als Annahme
-	const float Dist = FMath::Max3(Wide * 1.35f, (float)Half.Z * 1.35f * 16.f / 9.f, 4.5f) / TanX + Deep;
+	const float Dist = FMath::Max3(Wide * 1.12f, (float)Half.Z * 1.12f * 16.f / 9.f, 3.5f) / TanX + Deep;
 	if (Dist > Distance * 0.9f) return; // schon nah genug
 	TargetBefore = Target; DistanceBefore = Distance;
 	Target = NestTarget = Rooms.GetCenter();
@@ -188,7 +188,7 @@ void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 	PP.bOverride_MotionBlurAmount = true;
 	PP.bOverride_MotionBlurMax = true;
 	PP.bOverride_MotionBlurTargetFPS = true;
-	PP.MotionBlurAmount = 0.2f;
+	PP.MotionBlurAmount = CamMode == EAntCamMode::Ride ? 0.f : 0.2f; // die eigenen Fühler zögen sonst Schlieren durchs Bild
 	PP.MotionBlurMax = 0.5f;
 	PP.MotionBlurTargetFPS = 60;
 	PP.bOverride_DepthOfFieldFocalDistance = L.bOn;

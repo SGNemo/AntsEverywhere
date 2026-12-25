@@ -30,6 +30,8 @@ namespace AntCam
 	struct RideCam
 	{
 		bool bHas = false;
+		static constexpr float Down = 0.36f; // Blick unter die Laufrichtung (Bogenmaß)
+		float lean = -1.f;                   // um so viel hebt er sich gerade, weich nachgeführt
 		float3 head, vel, fwd, up;
 		float3 eye;        // Kamera im letzten Bild
 		float3 seat;       // Platz der Kamera gegen den Kopf, weich nachgeführt
@@ -49,7 +51,7 @@ namespace AntCam
 			// neu aufgesessen oder gesprungen (Zeitraffer): sofort dort, nicht hinterherfliegen
 			if (bNew)
 			{
-				bHas = true;
+				bHas = true; lean = -1.f;
 				head = B.head; vel = float3(0, 0, 0); fwd = F; up = U; reach = 1.f;
 			}
 			else if (Dt > 0.f)
@@ -87,7 +89,20 @@ namespace AntCam
 			seat = bNew ? P.pos - head : seat + (P.pos - head - seat) * (1.f - std::exp(-Dt / 0.05f));
 			P.pos = eye = head + seat;
 			const float Behind = std::clamp(Back / 0.4f, 0.f, 1.f);
-			const float3 Ego = Turn(fwd, m::cross(up, fwd), 0.36f); // etwas nach unten: dorthin tasten die Fühler
+			// Aus ihrer Sicht etwas nach unten: dorthin tasten die Fühler. Klettert sie steil oder steht dicht vor ihr Erde, zeigte
+			// das nur Himmel oder Erde: dann hebt sich der Blick zur freien Seite. Im senkrechten Gang ist das weiter der Gang.
+			float Best = -1e9f, Want = 0.f;
+			for (int k = 0; k <= 4; k++)
+			{
+				const float A = 0.28f * k;
+				const float3 Look = Turn(fwd, m::cross(up, fwd), Down - A);
+				float Sight = 0.f;
+				while (Sight < 1.2f && !Solid(P.pos + Look * (Sight + 0.06f))) Sight += 0.06f;
+				const float Score = Sight - 1.4f * std::max(0.f, std::fabs(Look.y) - 0.55f) - 0.3f * A - (std::fabs(A - lean) < 0.2f ? 0.f : 0.08f);
+				if (Score > Best) { Best = Score; Want = A; }
+			}
+			lean = lean < 0.f || Dt <= 0.f ? Want : lean + (Want - lean) * (1.f - std::exp(-Dt / 0.6f));
+			const float3 Ego = Turn(fwd, m::cross(up, fwd), Down - lean);
 			const float3 D = m::normalizesafe(m::lerp(Ego, m::normalizesafe(head + fwd * 0.12f - P.pos, Ego), Behind), Ego);
 			const float3 Dy = Turn(D, up, Yaw * 0.0174533f);
 			P.fwd = m::normalizesafe(Turn(Dy, m::normalizesafe(m::cross(up, Dy), float3(1, 0, 0)), -Pitch * 0.0174533f), D);

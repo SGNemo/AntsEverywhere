@@ -246,6 +246,18 @@ namespace AntSim
             return o <= 0 ? 1 << 24 : d * OpenUnit + OpenUnit / 2 - o;
         }
 
+        /// Wie Behind, aber senkrecht zur Bruchfläche gemessen. Wo sie steil abfällt, springt die Tiefe von Spalte zu Spalte
+        /// um mehrere Zellen; ohne das zeigt das Mesh dort Rillen im Zellraster.
+        float BehindSlanted(int3 p, int3 size) const
+        {
+            const int b = Behind(p, size);
+            if (b > 32 * OpenUnit || b < -32 * OpenUnit) return (float)b;
+            const int u = side == 0 || side == 2 ? p.x : p.z;
+            auto at = [&](int a, int y) { return (float)open[math::clamp(a, 0, openU - 1) + math::clamp(y, 0, size.y - 1) * openU]; };
+            const float du = (at(u + 1, p.y) - at(u - 1, p.y)) * (0.5f / OpenUnit), dy = (at(u, p.y + 1) - at(u, p.y - 1)) * (0.5f / OpenUnit);
+            return (float)b / math::sqrt(1.0f + math::min(du * du + dy * dy, 64.0f));
+        }
+
         /// Ebener Schnitt (depth), ohne die Öffnung vor dem Nest.
         bool IsPlane(int3 p, int3 size) const
         {
