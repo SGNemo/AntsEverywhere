@@ -831,10 +831,10 @@ def am_blatt(V, J, luft, G):
 
 def tiere(koll):
     tier.FILM, tier.SCHLIEREN = True, .16; tier.NICK, tier.KIEFERHANG = {0: ((14, 26), 20), 1: ((float(os.environ.get("NICK", 2)), 24), 6), 2: ((12, 14), 26)}.get(EINST, ((22, 26), 28))
-    tier.AMBODEN = EINST in (0, 3); tier.KOPFHAAR = {1: .30, 2: .30}.get(EINST, .70); tier.BRUSTHAAR = {0: .85, 3: 1.0}.get(EINST, .22); tier.KOPFRAU = {0: .0, 3: .0}.get(EINST, .045); tier.GLANZ = {0: .24, 3: .24}.get(EINST, .30); tier.KORNUNG = {0: .00026, 3: .00026}.get(EINST, .00014); tier.FUSSDICKE = .82; tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
+    tier.AMBODEN = EINST in (0, 3); tier.KOPFHAAR = {1: .30, 2: .30}.get(EINST, .70); tier.BRUSTHAAR = {0: .55, 3: 1.0}.get(EINST, .22); tier.KOPFRAU = {0: .0, 3: .0}.get(EINST, .045); tier.GLANZ = {0: .15, 3: .22}.get(EINST, .30); tier.KORNUNG = {0: .00026, 3: .00026}.get(EINST, .00014); tier.FUSSDICKE = .82; tier.SCHLEIER = {1: 0.0, 2: .012}.get(EINST, 0.0); tier.SPREIZ = {1: 1.0, 0: .20}.get(EINST, .10); tier.TRUEB = {0: .1, 1: .25, 2: .35, 3: .12}.get(EINST, .5); tier.HAUTRAU = {3: .17}.get(EINST, .07); tier.KNITTER = {3: .024}.get(EINST, .032); tier.ADER = {1: .74, 2: .45, 0: .62}.get(EINST, .94); tier.HEBEN = {1: .30, 0: .24}.get(EINST, .16)
     tier.TOENUNG = {1: (.66, .60, .50), 2: (.66, .58, .46)}.get(EINST, (.945, .91, .85)); tier.HAUTGLANZ = {0: .007, 1: .022, 2: .02, 3: .034}.get(EINST, .022); tier.AUGE = (.55, .10, 1.45); tier.RANDGLANZ = {3: .17, 1: .08, 0: .05, 2: .06}.get(EINST, .15); tier.AUGENFARBE = (.0036, .0030, .0028)
     [setattr(tier, k_, float(v_)) for k_, v_ in (q_.split("=") for q_ in os.environ.get("HAUT", "").split())]          # Proben: einzelne Werte der Flügelhaut von außen
-    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.80, (.085, .055, .034)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02, 0: .0, 3: .0}.get(EINST, 0.0); tier.HAARHELL = {1: .58, 2: .60, 4: .55, 0: .55}.get(EINST, .85); tier.LEIBHAAR = {1: .30, 2: .25, 4: .45, 0: .55}.get(EINST, .75)
+    tier.RAND = (.45, (.070, .044, .026)) if EINST not in (1, 2) else (.80, (.085, .055, .034)); tier.KNIE = {1: -.04}.get(EINST, .16); tier.RAUH = {1: .02, 0: .0, 3: .0}.get(EINST, 0.0); tier.HAARHELL = {1: .58, 2: .60, 4: .55, 0: .38}.get(EINST, .85); tier.LEIBHAAR = {1: .30, 2: .25, 4: .45, 0: .34, 3: .60}.get(EINST, .75)
     Z = tier.Zoo(koll)
     DE = Decke()
     ids = {}
@@ -993,7 +993,7 @@ def licht():
     warm = nt.nodes.new("ShaderNodeMix"); warm.data_type, warm.blend_type = "RGBA", "MULTIPLY"
     warm.inputs[0].default_value = 1; warm.inputs[7].default_value = (1.06, 1.0, .90, 1)
     # der Himmel spiegelt sich sonst als kräftig blauer Fleck im Glas und färbt den schwarzen Panzer stahlblau; im Bild selbst bleibt er blau
-    hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .25 if EINST == 4 else .40; nt.links.new(lim.outputs[2], hs.inputs["Color"])
+    hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = {2: .20, 4: .25}.get(EINST, .40); nt.links.new(lim.outputs[2], hs.inputs["Color"])
     if EINST != 4:
         lp = nt.nodes.new("ShaderNodeLightPath"); om = nt.nodes.new("ShaderNodeMath"); om.operation = "SUBTRACT"; om.inputs[0].default_value = 1; nt.links.new(lp.outputs["Is Camera Ray"], om.inputs[1]); nt.links.new(om.outputs[0], hs.inputs["Fac"])
     nt.links.new(hs.outputs[0], warm.inputs[6]); nt.links.new(warm.outputs[2], bg.inputs[0]); bg.inputs[1].default_value = {0: 1.35, 1: 1.9, 2: 1.9, 3: 1.35, 4: 1.7}[EINST]
@@ -1052,7 +1052,7 @@ def kamera():
     ko = bpy.data.objects.new("kante", ka); ko.parent = co; ko.location = (2.6, 3.0, -f0 - 3.2)
     ko.rotation_euler = (Vector((0, 0, -f0)) - ko.location).to_track_quat("-Z", "Y").to_euler()
     ka.energy, ka.color = {0: 900, 1: 850, 2: 1100, 3: 900, 4: 950}[EINST], (1.0, .84, .62)
-    ka.specular_factor = .45 if EINST in (0, 3) else 1.0
+    ka.specular_factor = {0: .15, 3: .45}.get(EINST, 1.0)
     ko.visible_camera = False; sc.collection.objects.link(ko)
 
 

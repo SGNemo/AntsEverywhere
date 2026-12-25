@@ -428,6 +428,8 @@ def ameise_teile(t):
         for i, p in ((18, scan.FUEHLER[1]), (21, scan.FUEHLER[0])):
             q = t["gelenke"]; a_ = q[:, i].copy(); p = scan.koenigin_form(p) * [1.03 * KOPF, 1.13 * KOPF, KOPF]
             q[:, i] = H + (ks_ * abs(p[0]) * np.sign(dot(a_ - H, ks_)) + ka * p[1] + kf * p[2]) * G; q[:, i + 1] += q[:, i] - a_
+            v_ = q[:, i + 2] - q[:, i + 1]; ls_ = np.linalg.norm(q[:, i + 1] - q[:, i], axis=1, keepdims=True); lg_ = np.linalg.norm(v_, axis=1, keepdims=True)
+            q[:, i + 2] = q[:, i + 1] + v_ * (1 + t["luft"] * (np.maximum(1.30 * ls_ / lg_, 1) - 1))          # im Flug hat die Geißel ihre volle Länge, am Boden bleibt die Spitze, wo sie tastet
     r = [("Kopf" + art, lage(H, kf, ka, *([G * KOPF * 1.03, G * 1.13 * KOPF, G * KOPF] if art == "K" else [G] * 3))), ("Brust" + art, lage(T, fwd, up, G * (1.07 if art == "K" else 1), G * (1.08 if art == "K" else 1), G))]
     a, b = T + fwd * (.040 * G), H - kf * ({"K": .026, "A": .024, "M": .018}[art] * G) - ka * (.004 * G)      # Hals: der Kopf sitzt sichtbar auf einem kurzen dunklen Stiel
     r.append(("Schenkel", lage(a, b - a, up, .0165 * G, .0165 * G, np.linalg.norm(b - a, axis=1) / 9.0)))
@@ -497,7 +499,7 @@ KAHL = dict(Schenkel=9.0, Schiene=9.0, Schaft=9.0, KopfA=.0003, KopfK=.0003, Lei
 HAARDICKE = dict(Schenkel=.48, Schiene=.50, Schaft=.45, KopfK=.36, BrustA=.26, KopfM=1, BrustM=1, LeibM=1, BrustK=.45, LeibK=.7)          # die Teile aus nah.py sind für die Nähe zu grob behaart
 
 
-SCAN_TEILE = ()          # setzt scan.py
+SCAN_TEILE = globals().get("SCAN_TEILE", ())          # setzt scan.py, je nach Reihenfolge der Importe schon vor dieser Zeile
 
 
 class Zoo:
@@ -524,8 +526,15 @@ class Zoo:
             q = A.teil(name)
             if name == "Fuss" and FILM and name not in SCAN_TEILE:                      # Fuß aus fünf erkennbaren Gliedern: in der Mitte kräftiger, an den Gelenken eingeschnürt, Krallen kleiner
                 q = dict(q); v = np.array(q["v"]); z_ = v[:, 2]; f_ = 1.12 - .46 * sum(np.exp(-((z_ - p_ * 13) / .20) ** 2) for p_ in (.46, .63, .76, .86)) - .30 * np.clip((z_ - 13.0) / 1.2, 0, 1); v[:, 0] *= f_; m_ = np.interp(z_, *_mitte(z_, v[:, 1])); v[:, 1] = m_ + (v[:, 1] - m_) * f_; q["v"] = v
+            if name == "Geissel" and FILM and name in SCAN_TEILE:      # die gescannte Geißel ist stark gekrümmt getrocknet: lebend trägt die Ameise sie fast gerade
+                q = dict(q); v, h_ = np.array(q["v"]), np.array(q["h"]); e_ = np.arange(-.25, 11.5, .5); z_ = v[:, 2]
+                mi = np.array([[v[np.abs(z_ - e) < .3][:, k].mean() if (np.abs(z_ - e) < .3).any() else 0 for e in e_] for k in (0, 1)])
+                for k in (0, 1):
+                    v[:, k] -= .66 * np.interp(z_, e_, mi[k]); h_[..., k] -= .66 * np.interp(h_[:, :1, 2], e_, mi[k])
+                q["v"], q["h"] = v, h_
             glied = name in ("Kiefer", "Schenkel", "Schiene", "Fuss", "Schaft", "Geissel")
-            ausscan = name in SCAN_TEILE; rumpf = ausscan and name in ("KopfA", "BrustA", "KopfK")
+            ausscan = name in SCAN_TEILE and not FILM           # im Film bleiben die Töne einheitlich mit Brust und Hinterleib der Königin
+            rumpf = ausscan and name in ("KopfA", "BrustA", "KopfK")
             w = q["w"] * (1.4 if name == "KopfK" and FILM else .80 if rumpf else HAARDICKE.get(name, .42))
             if name in KAHL and not rumpf:                   # Hinterleib und Brust fast blank: dichter Flaum macht daraus braunen Filz
                 w = w * (np.random.default_rng(977).random(len(w)) < np.where(q["w"][:, 0] > KAHL[name], 1, .75 if name in ("Schenkel", "Schiene", "Schaft") else .07 if name == "LeibA" else LEIBHAAR if name == "LeibK" else KOPFHAAR if name == "KopfK" else BRUSTHAAR if name == "BrustK" else .22))[:, None]
