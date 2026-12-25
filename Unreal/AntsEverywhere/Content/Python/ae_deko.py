@@ -473,10 +473,28 @@ return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fe
 
 ADERN_HLSL = r"""
 // Längsadern und helle Mittelrippe der Grashalme aus der Lage quer zum Halm (Eckenfarbe A, 0,5 = Mitte). Nur nah, sonst flimmert es.
+// Dazu Alter: Spitzen trocknen braun ein, Ränder vergilben, vereinzelt Rostpunkte. Laengs = Eckenfarbe G (Quadrat der Lage, 1 = Spitze).
+struct FHalm
+{
+	float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+	float R(float3 p)
+	{
+		float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+		return lerp(lerp(lerp(H(i), H(i + float3(1,0,0)), f.x), lerp(H(i + float3(0,1,0)), H(i + float3(1,1,0)), f.x), f.y),
+		            lerp(lerp(H(i + float3(0,0,1)), H(i + float3(1,0,1)), f.x), lerp(H(i + float3(0,1,1)), H(i + float3(1,1,1)), f.x), f.y), f.z);
+	}
+} g;
 float q = 2.0 * Quer - 1.0, nah = saturate(1.6 - Weit / 9.0);
 float adern = 0.5 + 0.30 * cos(q * 47.0 + 1.9 * sin(q * 5.3 + 0.8)) + 0.20 * cos(q * 83.0 + 2.3 * sin(q * 3.1));   // ungleich breite Adern
 float rippe = exp(-q * q * 160.0);
-float k = lerp(0.86, 1.08, adern) * lerp(1.0, 0.86, smoothstep(0.80, 1.0, abs(q)));
+float k = lerp(0.74, 1.10, adern) * lerp(1.0, 0.86, smoothstep(0.80, 1.0, abs(q)));
+float l = sqrt(saturate(Laengs)), alt = g.R((P + 300.0) * 1.1 + 40.0 * Zufall), rost = g.R(float3(q * 7.0, l * 46.0, floor(Zufall * 97.0)));
+float grau = dot(Farbe, float3(0.30, 0.59, 0.11));
+float braun = smoothstep(lerp(0.99, 0.60, alt * alt), 1.04, l + 0.05 * abs(q) + 0.03 * adern);
+float gelb = 0.55 * smoothstep(0.35, 1.0, abs(q) + 0.35 * l) * smoothstep(0.48, 0.80, alt);
+Farbe = lerp(Farbe, grau * float3(1.36, 1.06, 0.38), gelb);
+Farbe = lerp(Farbe, grau * float3(1.18, 0.80, 0.44), 0.90 * braun);
+Farbe *= lerp(float3(1.0, 1.0, 1.0), float3(0.62, 0.42, 0.30), nah * smoothstep(0.80, 0.88, rost) * smoothstep(0.40, 0.65, alt));
 return Farbe * lerp(1.0, k, nah) * lerp(float3(1.0, 1.0, 1.0), float3(1.45, 1.32, 1.25), rippe * saturate(1.8 - Weit / 14.0));
 """
 
@@ -1056,7 +1074,8 @@ def pflanzen_material(h, key, tex):
     ], [], -600, -300), "")
     if key in ("halm", "gras"):
         base = (_custom(h, m, ADERN_HLSL, "Längsadern", [
-            ("Farbe", base[0], base[1]), ("Quer", vc, "A"), ("Weit", h["expr"](m, unreal.MaterialExpressionPixelDepth, -700, -450), "")], [], -480, -300), "")
+            ("Farbe", base[0], base[1]), ("Quer", vc, "A"), ("Laengs", vc, "G"), ("Zufall", _random(h, m), ""),
+            ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -700, -550), ""), ("Weit", h["expr"](m, unreal.MaterialExpressionPixelDepth, -700, -450), "")], [], -480, -300), "")
     MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
     if key in ("halm", "gras"):      # volle Stärke riffelt die schmalen Halme quer wie Raupen
         flach = _custom(h, m, "return normalize(float3(N.xy * 0.3, max(N.z, 0.2)));", "Halme glatter", [("N", nor, "RGB")], [], -600, 0)
@@ -1064,8 +1083,12 @@ def pflanzen_material(h, key, tex):
     else:
         MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
     MEL.connect_material_property(vc, "R", P.MP_AMBIENT_OCCLUSION)
-    MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
+    if key in ("halm", "gras"):      # sonst spiegeln flache Halme den Himmel milchig wie Folie
+        matt = _custom(h, m, "return 0.50 + 0.45 * R;", "Halme matt", [("R", mask, "G")], [], -500, 600)
+        MEL.connect_material_property(matt, "", P.MP_ROUGHNESS)
+    else:
+        MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.2 if key in ("halm", "gras") else 0.3, -400, 400), "", P.MP_SPECULAR)
     if durch > 0:
         thru = _mul(h, m, base, (h["const3"](m, (0.68 * durch, 0.82 * durch, 0.32 * durch), -600, 700), ""), -400, 650)
         MEL.connect_material_property(thru[0], thru[1], P.MP_SUBSURFACE_COLOR)

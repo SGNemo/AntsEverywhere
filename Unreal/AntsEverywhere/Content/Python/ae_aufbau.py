@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 85  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 86  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -390,6 +390,14 @@ linse = smoothstep(1.0, 0.55, linse) * smoothstep(0.30, 0.55, eng);
 deep = lerp(deep, float3(0.205, 0.162, 0.115), 0.65 * linse);
 deep *= lerp(1.0, 0.62, smoothstep(10.0, 19.0, unter + 7.0 * (weit - 0.5)));
 top = saturate(top + 0.55 * smoothstep(9.0, 1.5, unter) * smoothstep(0.62, 0.30, eng) * (1.0 - 0.75 * saturate(W.y)));
+// Oberste 1 bis 2 cm an der Schnittfläche: fast schwarzer Wurzelfilz unter der Grasnarbe, darin helle feine Wurzeln
+float filz = smoothstep(2.3, 0.9, unter + 2.2 * (weit - 0.5) + 1.1 * (eng - 0.5)) * smoothstep(0.65, 0.35, abs(n.z));
+top = max(top, filz);
+humus *= lerp(1.0, 0.62, filz);
+float2 fq = float2((P.x + P.y) * 2.6 + 1.1 * sin(P.z * 1.7 + 0.9 * (P.x + P.y)) + 0.35 * sin(P.z * 5.3), P.z * 0.55);
+float fa = abs(frac(fq.x) - 0.5) / (0.030 + 0.8 * fwidth(fq.x));
+float faser = saturate(1.3 - fa) * step(0.45, frac(sin(floor(fq.x) * 12.99 + 3.0 * floor(fq.y)) * 4375.85)) * smoothstep(3.6, 0.8, unter + 1.6 * (eng - 0.5));
+humus = lerp(humus, float3(0.150, 0.108, 0.066), 0.55 * faser * smoothstep(0.65, 0.35, abs(n.z)) * (1.0 - fern));
 float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
 // Steinchen in der Erde: in jeder dritten Zelle eines, 1 bis 6 mm, schräg liegend und verbeult. Nur an Schnittflächen.
 float steil = smoothstep(0.65, 0.35, abs(n.z));
