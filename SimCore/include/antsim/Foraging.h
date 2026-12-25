@@ -75,6 +75,7 @@ namespace AntSim
         byte spurned = 0;       // Zuckerstelle, die sie auf diesem Gang als zu fade abgelehnt hat (Eintrag + 1, 0 = keine)
         float expects = 0.0f;   // Süße, die sie gewohnt ist (mol/l, 0 = kennt noch keine)
         byte knowsWater = 0;    // war schon an der Wasserstelle
+        byte milker = 0;        // hat schon an den Läusen gewacht und kehrt meist zu ihnen zurück
         int source = -1;        // Quelle, an der sie trank
         int commit = 0;         // so viele Schritte noch in dieser Richtung
         int forkCool = 0;       // so viele Schritte keine neue Gabelungs-Wahl
@@ -151,6 +152,7 @@ namespace AntSim
         NativeArray<float> smell;         // [ReadOnly] Futterspur, über 5 mm Breite gemittelt (Passagen je Spalte)
         NativeArray<float> home;          // [ReadOnly] Heimbereichs-Marke 0..1
         NativeArray<ForageSource> sources;// [ReadOnly]
+        float aphidLoyal = 0.0f;          // so oft kehrt eine Melkerin zu den Läusen zurück
         NativeArray<AntFood> food;        // [ReadOnly]
         NativeArray<float> protein;       // [ReadOnly] mg Eiweiß, das sie trägt
         NativeArray<ForagerMind> minds;

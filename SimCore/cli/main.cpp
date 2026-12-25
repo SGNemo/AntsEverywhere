@@ -412,6 +412,7 @@ namespace
         if (w.Habitat.On)
         {
             const auto& hs = w.Habitat.Stats;
+            if (w.Year.LarvaeEaten > 0) std::printf("Ausgehungerte Larven gefressen: %d\n", w.Year.LarvaeEaten);
             std::printf("Marienkäfer: %d gelandet, %d angegriffen (%d s gebissen), %d Läuse gefressen\n", hs[HabitatStat::BeetleVisits], hs[HabitatStat::BeetleAttacked], hs[HabitatStat::BeetleContact], hs[HabitatStat::BeetleAte]);
         }
         std::printf("Prüfsumme %016llX\n", StateHash(w));

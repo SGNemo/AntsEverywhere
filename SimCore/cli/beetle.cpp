@@ -29,7 +29,12 @@ int BeetleCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, ui
     w.Init(&soil, &ants, seed, &motion);
     Habitat& h = w.Habitat;
     if (!h.On) { std::printf("habitatOn ist aus\n"); return 1; }
-    w.Step((int)(hours * 3600.0 / SimWorld::TickSeconds));
+    int seen = 0, guarded = 0;
+    for (long long t = 0, n = (long long)(hours * 3600.0 / SimWorld::TickSeconds); t < n; t += 100)
+    {
+        w.Step((int)(n - t < 100 ? n - t : 100));
+        if (t > n / 2) { seen++; guarded += h.Stats[HabitatStat::Guards] > 0; }
+    }
     const int start = h.AphidCount(), workers = w.Ants.ActiveAnts();
     int least = start, attacked = 0, gone = 0, landed = 0, ate = 0;
     double contact = 0, contact2 = 0, firstSum = 0, firstMax = 0, stageBite = 0, stageAcid = 0, inside = 0, near1 = 0;
@@ -85,6 +90,7 @@ int BeetleCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, ui
     }
     const double mean = contact / std::fmax(1, attacked), dev = std::sqrt(std::fmax(0.0, contact2 / std::fmax(1, attacked) - mean * mean));
     std::printf("Startwert %u, %d Arbeiterinnen, %d Läuse, Voreinstellung %.2f Besuche je Kolonietag\nMit Ameisen, %d Käfer je höchstens 10 min\n", seed, workers, start, rate, N);
+    std::printf("         Läuse bewacht in %.0f %% der zweiten Hälfte des Vorlaufs (geschützte Lauskolonien über 95 %%, Novgorodova 2015)\n", 100.0 * guarded / math::max(1, seen));
     Check(landed == N, "gelandet", landed);
     Check(attacked >= 24, "angegriffen (Studie 25 von 25)", attacked);
     std::printf("         erster Biss nach %.0f s im Mittel, spätestens %.0f s; %d sind von selbst wieder weg\n", firstSum / std::fmax(1, attacked), firstMax, gone);

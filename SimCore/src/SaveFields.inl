@@ -460,6 +460,7 @@ template <typename V> static void Walk(ForagerMind& o, V& v)
     v("spurned", o.spurned);
     v("expects", o.expects);
     v("knowsWater", o.knowsWater);
+    v("milker", o.milker);
     v("source", o.source);
     v("commit", o.commit);
     v("forkCool", o.forkCool);
@@ -596,6 +597,7 @@ template <typename V> static void Walk(ColonyYear& o, V& v)
     v("Wind", o.Wind);
     v("EggsLaid", o.EggsLaid);
     v("EggsEaten", o.EggsEaten);
+    v("LarvaeEaten", o.LarvaeEaten);
     v("FlownGynes", o.FlownGynes);
     v("FlownMales", o.FlownMales);
     v("Skipped", o.Skipped);

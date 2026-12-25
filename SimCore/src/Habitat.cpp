@@ -721,8 +721,9 @@ namespace AntSim
         return On ? Settings->broodDry * math::max(0.0f, (pupa ? Settings->pupaDryFrom : 1.0f) - NestHumidity(*soilRef, cell, Settings->airHumidity)) : 0.0f;
     }
 
-    /// Wache an den Läusen: Wer gerade gemolken hat, bleibt mit etwas Glück eine Weile am Stängel. Solange jemand da ist,
-    /// gelten die Läuse als gepflegt (Marienkäfer und andere Räuber bleiben weg).
+    /// Wache an den Läusen: Wer gerade gemolken hat, bleibt mit etwas Glück eine Weile am Stängel, bei unbewachten Läusen fast immer.
+    /// Sie melkt weiter und geht erst heim, wenn die nächste Melkerin da ist (Novgorodova 2015: bewachte Läuse sind über 95 % der
+    /// Zeit nicht allein). Solange jemand da ist, gelten die Läuse als gepflegt.
     void Habitat::GuardAphids(SimWorld& w)
     {
         const HabitatItem& plant = Item(HabitatItem::Plant);
@@ -730,7 +731,7 @@ namespace AntSim
         const NativeArray<Ant>& ants = w.Ants.Ants;
         const NativeArray<AntFood>& food = w.Motion.Food.Food;
         if (!orders.IsCreated() || orders.Length() < ants.Length()) return;
-        int wanted = AphidCount() > 0 ? math::min(Settings->aphidGuards, (w.Ants.ActiveAnts() + 10) / 20) : 0, have = 0;
+        int wanted = AphidCount() > 0 ? math::min(Settings->aphidGuards, 1 + w.Ants.ActiveAnts() / 20) : 0, have = 0;
         int3 foot = int3((int)plant.pos.x, (int)plant.pos.y, (int)plant.pos.z);
         // Wer gerade am Erdmantel baut, zählt nicht als Wache: höchstens eine baut, die anderen melken und wachen weiter
         int builders = 0;
@@ -739,17 +740,26 @@ namespace AntSim
             if (orders[i].kind == OrderKind::Tend && orders[i].stage != 0) builders++;
             else if (orders[i].kind == OrderKind::Tend || orders[i].kind == OrderKind::Beetle) have++;
         }
+        auto away = [&](int i) { return math::length(float2((float)ants[i].cell.x - plant.pos.x, (float)ants[i].cell.z - plant.pos.z)); };
+        // nur ältere Sammlerinnen, die gerade an einer Laus waren
+        auto fit = [&](int i)
+        {
+            return ants[i].state == AntState::Forage && orders[i].kind == OrderKind::None && away(i) <= plant.reach + 2.0f
+                && food.Length() > i && food[i].role == FoodRole::None && food[i].crop > 0.05f && w.Bio[i].water >= 0.6f;
+        };
+        int relief = 0; // so viele könnten eine Wache ablösen
+        for (int i = 1; i < ants.Length(); i++) relief += fit(i) ? 1 : 0;
         for (int i = 1; i < ants.Length(); i++)
         {
             const Ant& a = ants[i];
             AntOrder& o = orders[i];
-            float dist = math::length(float2((float)a.cell.x - plant.pos.x, (float)a.cell.z - plant.pos.z));
+            float dist = away(i);
             if (o.kind == OrderKind::Tend)
             {
                 const bool hauls = o.stage != 0 && a.state == AntState::Carry; // trägt gerade einen Krümel für den Erdmantel
-                if (!hauls && (a.state != AntState::Forage || have > wanted || o.time > Settings->aphidGuardTime || w.Bio[i].water < 0.4f)) { if (o.stage != 0) builders--; else have--; o = AntOrder(); continue; }
+                if (!hauls && (a.state != AntState::Forage || have > wanted || (o.time > Settings->aphidGuardTime && (relief > 0 || have > 1)) || w.Bio[i].water < 0.4f)) { if (o.stage != 0) builders--; else have--; o = AntOrder(); continue; }
                 Care = 1.0f;
-                if (o.stage != 0 || builders == 0)
+                if (o.stage != 0 || (builders == 0 && have > 1)) // eine bleibt immer bei den Läusen
                 {
                     const bool built = o.stage != 0;
                     const bool builds = BuildMantle(w, i);
@@ -763,18 +773,33 @@ namespace AntSim
                 {
                     o.walk = OrderWalk::Wander;
                     if (rng.NextFloat() < 0.4f) o.wait = rng.NextFloat(3.0f, 12.0f);
+                    Sip(w, i); // trinkt nebenbei einen Tropfen, davon lebt sie hier draußen
                 }
                 continue;
             }
-            // nur ältere Sammlerinnen, die gerade an einer Laus waren
-            if (have >= wanted || a.state != AntState::Forage || o.kind != OrderKind::None || dist > plant.reach + 2.0f) continue;
-            if (food.Length() <= i || food[i].role != FoodRole::None || food[i].crop <= 0.05f || w.Bio[i].water < 0.6f) continue;
-            if (rng.NextFloat() >= 0.05f) continue;
+            if (have >= wanted || !fit(i)) continue;
+            if (rng.NextFloat() >= (have == 0 ? 0.5f : 0.05f)) continue;
             o = AntOrder();
             o.kind = OrderKind::Tend; o.walk = OrderWalk::Wander; o.target = foot;
+            if (w.Foraging.Minds.Length() > i) w.Foraging.Minds[i].milker = 1;
             have++; Stats[HabitatStat::GuardShifts]++;
         }
         Stats[HabitatStat::Guards] = have;
+    }
+
+    void Habitat::Sip(SimWorld& w, int i)
+    {
+        AntFood& f = w.Motion.Food.Food[i];
+        float space = w.Bio[i].desiredVolume - f.crop;
+        if (Aphids.Length() == 0 || space <= 0.0f) return;
+        int k = rng.NextInt(0, Aphids.Length());
+        float got = TapAphid(k, math::min(0.15f, space));
+        if (got <= 0.0f) return;
+        float m = Item(HabitatItem::Plant).molar;
+        float& molar = w.Motion.Food.CropMolar[i];
+        molar = (f.crop * molar + got * m) / (f.crop + got);
+        f.crop += got;
+        w.Motion.Food.Stats[FoodStat::SugarIn] += (int)(3420.0f * got * m + 0.5f);
     }
 
     float Habitat::EatAphid(int i)
