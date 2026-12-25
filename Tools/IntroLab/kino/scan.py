@@ -26,6 +26,8 @@ def kopf():
     mund = step(.044, .056, z + .10 * ax) * step(-.030, -.020, y)
     taster = step(-.030, -.036, y) * step(-.030, -.010, z)
     c[:, 0] = .75 * mund * (1 - aug); c[:, 3] = .75 * taster
+    for p in ((.0199, .0195, .0125), (-.0190, .0222, .0103)):                # Fühlergruben: weiche Gelenkhaut statt blankem Panzer
+        c[:, 2] = np.maximum(c[:, 2], step(.0100, .0055, np.linalg.norm(v - p, axis=1)))
     s.add(v, n, f, c); s.fertig()
     haut = lambda c: (c[:, 1] < .05) * (c[:, 3] < .3) * 1.
     ober = lambda n, y: step(-.55, .1, n[:, 1])
@@ -46,9 +48,26 @@ def kopf():
     return s
 
 
+KERBEN = np.array([1.2, 2.3, 3.2, 4.05, 5.0, 6.0, 7.1, 8.1, 9.05, 10.0])      # Grenzen der elf Geißelglieder, im Scan gemessen (dünnste Stellen)
+
+
+def geissel_form(v, f):
+    """Beim Glätten des Scans gingen die Einschnürungen zwischen den Gliedern fast verloren: an den gemessenen Stellen wieder vertiefen.
+    Die Totenstarre krümmt die Geißel stark, die Hälfte davon kommt heraus."""
+    k = np.linspace(0, 11, 45); m = np.array([v[np.abs(v[:, 2] - a) < .16, :2].mean(0) for a in k]); z = v[:, 2]
+    m = np.stack([np.interp(z, k, m[:, i]) for i in (0, 1)], 1); e = np.exp(-((z[:, None] - KERBEN) / .11) ** 2).max(1)
+    v = v.copy(); v[:, :2] = m * .5 + (v[:, :2] - m) * (1.05 - .24 * e)[:, None]
+    q = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]); n = np.zeros_like(v)
+    for i in range(3):
+        np.add.at(n, f[:, i], q)
+    return v, n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-12)
+
+
 def glied(name, ton, haare):
     def bau():
         s, q, v, n, f = lies(name); lang = dict(Schenkel=9., Schiene=9.5, Fuss=13., Schaft=11., Geissel=11.)[name]
+        if name == "Geissel":
+            v, n = geissel_form(v, f)
         t = np.clip(v[:, 2] / lang, 0, 1); a = ton(t); s.add(v, n, f, np.stack([.10 * (a > .95), 0 * t, 0 * t, a], 1)); 
         if name == "Fuss":                                    # der Scan endet vor den Krallen (Rand des Röhrchens): Krallen aus nah.py
             u = np.linspace(0, 1, 18); e = v[v[:, 2] > 12.6].mean(0)
@@ -80,7 +99,7 @@ TEILE = dict(
     Schiene=glied("Schiene", lambda t: prof(t, [(0, 1), (.07, .9), (.20, .50), (.62, .36), (.84, .52), (.95, .9), (1, 1)]), ((2800, .34, .38, .0125, .40), (70, .62, .7, .024, .3))),
     Fuss=glied("Fuss", lambda t: prof(t, [(0, 1), (.1, .85), (1, .9)]), ((1500, .50, .50, .0170, .25),)),
     Schaft=glied("Schaft", lambda t: prof(t, [(0, .9), (.10, .80), (.5, .62), (.9, .75), (1, 1)]), ((4600, .25, .45, .0145, .40), (110, .80, .95, .024, .3))),
-    Geissel=glied("Geissel", lambda t: .60 + .28 * np.abs(np.sin(np.pi * 11 * t ** .95)) ** 6, ((8500, .15, .60, .0135, .30), (50, .34, .9, .015, .3))))
+    Geissel=glied("Geissel", lambda t: .56 + .34 * np.exp(-((t[:, None] * 11 - KERBEN) / .16) ** 2).max(1), ((8500, .15, .60, .0135, .30), (50, .34, .9, .015, .3))))
 
 if AN:
     FUEHLER = np.array(((.0204, .0212, .0125), (-.0195, .0236, .0100)))       # knapp über dem Boden der beiden Fühlergruben (Mitte der tiefsten Punkte im Scan), dort sitzt das Kugelgelenk
