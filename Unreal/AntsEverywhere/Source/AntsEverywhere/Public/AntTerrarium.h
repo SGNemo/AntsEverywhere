@@ -162,6 +162,20 @@ public:
 	/// Tiefe (cm entlang der Blickachse) der Ameise in der Bildmitte, 0 = dort ist keine. Gilt für das letzte Bild.
 	float FocusAntDepth = 0.f;
 
+	// ---------------------------------------------------------------- Kamera im Nest (AntRideCam.h)
+	/// Mitlaufen: Die Kamera sitzt auf dieser Ameise. bQueen = Königin, sonst eine zufällige Arbeiterin (jedes Mal eine andere).
+	/// false = keine da.
+	bool StartRide(bool bQueen);
+	void StopRide();
+	bool IsRiding() const { return RideAnt >= 0; }
+	bool IsRidingQueen() const { return RideAnt >= 0 && bRideQueen; }
+	/// Umsehen (Grad gegen die Laufrichtung) und Abstand hinter der Ameise (cm, 0 = aus ihrer Sicht).
+	float RideYaw = 0.f, RidePitch = 0.f, RideBack = 0.f;
+	/// Freier Flug: Schritt von einem Punkt aus (Welt), der an der Erde entlanggleitet.
+	FVector FlyMove(const FVector& From, const FVector& Move) const;
+	/// 0..1 weich: Die Kamera ist unter der Erde (dann leuchten die Kammern und das Lämpchen an der Kamera).
+	float Inside = 0.f;
+
 	// ---------------------------------------------------------------- Anzeige-Werte fürs Bedienfeld
 	/// Texte fürs Bedienfeld (werden jedes Bild zwischengespeichert, weil die Simulation nebenher weiterrechnet).
 	FString StatusText() const { return CachedStatus; }
@@ -262,6 +276,11 @@ private:
 	FString CachedStatus, CachedColony;
 	float TextTimer = 0.f;
 	int32 LastCutSide = -1, LastCutDepth = -1;
+	int32 RideAnt = -1;
+	bool bRideQueen = false;
+	int32 CutBeforeRide = 0; // Der Schnitt ist beim Mitlaufen zu, danach wieder wie vorher
+	/// Mitlauf-Kamera ein Bild weiter; setzt die Kamera, bevor die Ameisen für dieses Bild gezeichnet werden.
+	void UpdateRide(float DeltaSeconds);
 	float NestOpen = 0.f;    // 0..1, blendet Öffnung und Licht auf
 	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
 	void UpdateNestLight(float DeltaSeconds);

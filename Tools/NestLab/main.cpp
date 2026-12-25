@@ -1,7 +1,9 @@
 // nestlab rechnen SPIELSTAND Ameisen Stunden [Startwert]   Kolonie rechnen und speichern
-// nestlab zeigen SPIELSTAND ORDNER [Seite]                 Erde (ganz und geöffnet), Tiere und Kammern für nest.py ausgeben
+// nestlab mitlaufen SPIELSTAND [Proben]                    Mitlauf-Kamera und freien Flug prüfen (AntRideCam.h)
+// nestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit] [Ameise] [Bilder] [Abstand]   Erde (ganz und geöffnet), Tiere und Kammern für nest.py ausgeben
 #include "AntMeshKit.h"
 #include "AntPose.h"
+#include "AntRideCam.h"
 #include "antsim/NestWindow.h"
 #include "antsim/SaveGame.h"
 #include "antsim/SimWorld.h"
@@ -70,6 +72,70 @@ static void Erde(SimWorld& w, const NativeArray<byte>& cells, const CutInfo& cut
 	Dump(name + "_p.bin", P); Dump(name + "_n.bin", N); Dump(name + "_w.bin", S); Dump(name + "_i.bin", T);
 }
 
+/// Mitlaufen und freier Flug nachrechnen: Ruhe des Bildes, Abstand zur Erde. Ameise 0 = Königin, -1 = zufällige.
+static int Mitlaufen(int c, char** v)
+{
+	std::ifstream in(v[2], std::ios::binary);
+	std::vector<char> b((std::istreambuf_iterator<char>(in)), {});
+	SoilSettings soil; AntSettings ants; MotionSettings mot; SimWorld w;
+	if (int e = SaveGame::Load((const byte*)b.data(), b.size(), w, &soil, &ants, &mot)) { std::printf("Laden: Fehler %d\n", e); return 1; }
+	const GridInfo g = w.Soil.Grid;
+	auto fest = [&](const float3& p) { const int3 q = g.WorldToCell(p); return g.InBounds(q) && w.Soil.Cells[g.Index(q)] != CellType::Air; };
+	// tief in der Erde: auch ringsum überwiegend Erde (an der Kante liegt die gezeichnete Fläche noch vor der Kamera)
+	auto tief = [&](const float3& p) { int n = 0; const float r = 0.04f; for (const float3& d : { float3(r, 0, 0), float3(-r, 0, 0), float3(0, r, 0), float3(0, -r, 0), float3(0, 0, r), float3(0, 0, -r) }) n += fest(p + d); return fest(p) && n >= 5; };
+	const float dt = 1.0f / 60.0f;
+	for (int k = 0; k < 120; k++) { if (k % 3 == 0) w.Step(1); w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil); }
+	unsigned z = 7;
+	auto rnd = [&] { z = z * 1664525u + 1013904223u; return (float)(z >> 8) / 16777216.0f; };
+	const int proben = c > 3 ? std::atoi(v[3]) : 12;
+	for (int n = 0; n < proben; n++)
+	{
+		const int i = n == 0 ? 0 : AntCam::PickRider(w.Motion.Bodies, w.Ants.Ants.Length(), -1, [&](int a) { const byte s = w.Ants.Ants[a].state; return s != AntState::Unborn && s != AntState::Queen; }, rnd);
+		if (i < 0) break;
+		AntCam::RideCam r; AntCam::Pose alt; float3 altSchritt;
+		int inErde = 0, eng = 0, spruenge = 0, bilder = 0; double ruck = 0, kopf = 0, dreh = 0, drehMax = 0, weg = 0; float3 altKopf, altKs;
+		for (int k = 0; k < 1200; k++)
+		{
+			if (k % 3 == 0) w.Step(1);
+			w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
+			const AntBody& B = w.Motion.Bodies[i];
+			const AntCam::Pose p = r.Step(B, dt, 0, 0, 0, fest);
+			if (k > 1)
+			{
+				const float3 s = p.pos - alt.pos, ks = B.head - altKopf;
+				ruck += math::lengthsq(s - altSchritt); kopf += math::lengthsq(ks - altKs); weg += math::length(ks);
+				const double d = std::acos(std::clamp((double)math::dot(p.fwd, alt.fwd), -1.0, 1.0)) * 57.3;
+				dreh += d; drehMax = std::max(drehMax, d); if (math::length(s) > 0.15f) spruenge++;
+				altSchritt = s; altKs = ks;
+			}
+			else if (k == 1) { altSchritt = p.pos - alt.pos; altKs = B.head - altKopf; }
+			inErde += tief(p.pos); eng += r.reach < 0.99f; bilder++;
+			alt = p; altKopf = B.head;
+		}
+		std::printf("Ameise %4d: Weg %5.1f cm, Ruck Kamera %.4f gegen Kopf %.4f mm, Drehung im Mittel %.2f, höchstens %.1f Grad je Bild, Sprünge %d, tief in Erde %d, Decke niedrig %d von %d Bildern\n",
+			i, weg, 10 * std::sqrt(ruck / bilder), 10 * std::sqrt(kopf / bilder), dreh / bilder, drehMax, spruenge, inErde, eng, bilder);
+	}
+	// Freier Flug: aus der ersten Kammer mit zufälligen Richtungen los, die Kamera darf nie in die Erde geraten
+	int drin = 0, schritte = 0; float weit = 0;
+	for (int k = 0; k < w.Ants.Chambers.Length(); k++)
+	{
+		const float4 ch = w.Ants.Chambers[k];
+		if (ch.w <= 0) continue;
+		float3 p = g.origin + float3(ch.x + 0.5f, ch.y + 0.5f, ch.z + 0.5f) * g.cell;
+		if (fest(p)) continue;
+		const float3 start = p; float3 d(0, 0, 0); bool frei = false;
+		for (int j = 0; j < 3000; j++)
+		{
+			if (j % 60 == 0) d = math::normalizesafe(float3(rnd() - 0.5f, rnd() - 0.5f, rnd() - 0.5f), float3(1, 0, 0));
+			p = AntCam::Fly(p, d * (3.0f * dt), fest);
+			if (!fest(p)) frei = true;
+			drin += frei && fest(p); schritte++; weit = std::max(weit, math::length(p - start));
+		}
+	}
+	std::printf("Freier Flug: %d Schritte, davon in der Erde %d, weiteste Strecke %.1f cm\n", schritte, drin, weit);
+	return 0;
+}
+
 static int Zeigen(int c, char** v)
 {
 	const std::string dir = v[3];
@@ -85,10 +151,16 @@ static int Zeigen(int c, char** v)
 	const float3 mitte = g.origin + float3((float)g.size.x, (float)g.size.y, (float)g.size.z) * (g.cell * 0.5f);
 	CutInfo cut; cut.topY = w.Soil.SoilTop;
 	const float dt = 1.0f / 30.0f;
-	for (int k = 0; k < 240; k++)
+	// Mitlaufen: Kamera auf dieser Ameise (0 = Königin), damit nest.py dieselbe Sicht zeigt wie das Spiel
+	const int reiter = c > 6 ? std::atoi(v[6]) : -1, bilder = c > 7 ? std::atoi(v[7]) : 240;
+	const float zurueck = c > 8 ? (float)std::atof(v[8]) : 0.0f;
+	AntCam::RideCam ride; AntCam::Pose sicht;
+	auto fest = [&](const float3& p) { const int3 q = g.WorldToCell(p); return g.InBounds(q) && w.Soil.Cells[g.Index(q)] != CellType::Air; };
+	for (int k = 0; k < bilder; k++)
 	{
 		if (k % 2 == 0) w.Step(1);
 		w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
+		if (reiter >= 0 && reiter < w.Motion.Bodies.Length()) sicht = ride.Step(w.Motion.Bodies[reiter], dt, 0, 0, zurueck, fest);
 		AntVis::SelectDetail(w, rig, mitte, 1000.0f, 100000);
 		rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
 		f.Tick(dt);
@@ -165,7 +237,10 @@ static int Zeigen(int c, char** v)
 		first = false;
 	}
 	const float3 kq = w.Motion.Bodies[0].thorax;
-	std::fprintf(j, "],\n\"koenigin\":[%g,%g,%g]}\n", kq.x, kq.y, kq.z);
+	std::fprintf(j, "],\n\"koenigin\":[%g,%g,%g]", kq.x, kq.y, kq.z);
+	if (reiter >= 0) std::fprintf(j, ",\n\"sicht\":{\"pos\":[%g,%g,%g],\"fwd\":[%g,%g,%g],\"up\":[%g,%g,%g],\"fov\":%g,\"scharf\":%g}", sicht.pos.x, sicht.pos.y, sicht.pos.z,
+		sicht.fwd.x, sicht.fwd.y, sicht.fwd.z, sicht.up.x, sicht.up.y, sicht.up.z, AntCam::RideFov, AntCam::RideFocusCm + zurueck);
+	std::fprintf(j, "}\n");
 	std::fclose(j);
 	std::printf("%d Nestspalten, %d Instanzen, tiefste Zelle %d\n", nest, f.Total(), tief);
 	return 0;
@@ -176,6 +251,7 @@ int main(int c, char** v)
 	const std::string a = c > 1 ? v[1] : "";
 	if (a == "rechnen" && c > 4) return Rechnen(c, v);
 	if (a == "zeigen" && c > 3) return Zeigen(c, v);
-	std::printf("nestlab rechnen SPIELSTAND Ameisen Stunden [Startwert]\nnestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit]\n");
+	if (a == "mitlaufen" && c > 2) return Mitlaufen(c, v);
+	std::printf("nestlab rechnen SPIELSTAND Ameisen Stunden [Startwert]\nnestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit] [Ameise] [Bilder] [Abstand]\nnestlab mitlaufen SPIELSTAND [Proben]\n");
 	return 2;
 }

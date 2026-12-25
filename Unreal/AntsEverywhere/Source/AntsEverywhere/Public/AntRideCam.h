@@ -1,0 +1,138 @@
+// Zwei Kameras im Nest, ohne Unreal gerechnet (geprüft mit Tools/NestLab):
+//   RideCam: sitzt auf dem Kopf einer Ameise und läuft mit, die eigenen Fühler ragen vorn ins Bild
+//   Fly:     freier Flug, der an der Erde entlanggleitet statt durch sie hindurch
+// Alle Punkte in Simulations-Koordinaten (cm).
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include "antsim/umath.h"
+
+namespace AntCam
+{
+	using AntSim::float3;
+	namespace m = AntSim::math;
+
+	constexpr float NearClip = 0.02f;    // cm; die Fühler beginnen 0,5 mm vor der Kamera
+	constexpr float RideFov = 78.f;      // waagrecht, Grad
+	constexpr float FlyFov = 60.f;
+	constexpr float RideFocusCm = 0.45f; // scharf kurz hinter den Fühlerspitzen
+	constexpr float MaxBack = 1.6f;      // cm hinter der Ameise, ganz herausgezoomt
+	constexpr float BodyRadius = 0.07f;  // so viel Abstand hält der freie Flug zur Erde (Gänge sind 0,3 cm weit)
+
+	struct Pose { float3 pos, fwd = float3(0, 0, 1), up = float3(0, 1, 0); };
+
+	inline float3 Turn(const float3& v, const float3& axis, float a)
+	{
+		return v * std::cos(a) + m::cross(axis, v) * std::sin(a) + axis * (m::dot(axis, v) * (1.f - std::cos(a)));
+	}
+
+	struct RideCam
+	{
+		bool bHas = false;
+		float3 head, vel, fwd, up;
+		float3 seat;       // Platz der Kamera gegen den Kopf, weich nachgeführt
+		float reach = 1.f; // wie weit die Kamera auf ihrem Platz sitzt: unter niedriger Decke rückt sie an den Kopf
+
+		void Reset() { bHas = false; }
+
+		/// Ein Bild weiter. Yaw/Pitch = Umsehen mit der Maus (Grad), Back = cm hinter der Ameise (0 = aus ihrer Sicht).
+		/// Solid(Punkt) = dort ist Erde.
+		template <class TBody, class TSolid>
+		Pose Step(const TBody& B, float Dt, float Yaw, float Pitch, float Back, TSolid&& Solid)
+		{
+			const float S = B.scale > 0.f ? B.scale : 1.f;
+			const float3 F = m::normalizesafe(B.head - B.thorax, float3(0, 0, 1));
+			const float3 U = m::normalizesafe(B.up - F * m::dot(B.up, F), float3(0, 1, 0));
+			const bool bNew = !bHas || m::length(B.head - head) > 0.6f;
+			// neu aufgesessen oder gesprungen (Zeitraffer): sofort dort, nicht hinterherfliegen
+			if (bNew)
+			{
+				bHas = true;
+				head = B.head; vel = float3(0, 0, 0); fwd = F; up = U; reach = 1.f;
+			}
+			else if (Dt > 0.f)
+			{
+				// Ort: glättet das Zittern, hängt beim Laufen aber nicht nach (rechnet das Tempo mit)
+				const float K = 1.f - std::exp(-Dt / 0.07f);
+				head = head + vel * Dt;
+				const float3 E = B.head - head;
+				head = head + E * K;
+				vel = vel + E * (K * K / (2.f - K) / Dt);
+				// Blick: das Pendeln des Kopfs nur gedämpft. Beim Umklettern einer Kante dreht das Bild mit.
+				const float KF = 1.f - std::exp(-Dt / 0.25f), KU = 1.f - std::exp(-Dt / 0.35f);
+				fwd = m::normalizesafe(m::lerp(fwd, m::dot(fwd, F) < -0.95f ? m::normalizesafe(F + U * 0.4f, F) : F, KF), F);
+				up = m::lerp(up, m::dot(up, U) < -0.95f ? m::normalizesafe(U + F * 0.4f, U) : U, KU);
+				up = m::normalizesafe(up - fwd * m::dot(up, fwd), U);
+			}
+
+			const float3 Seat = head + up * (0.03f * S);
+			const float3 Eye = head + up * (0.075f * S + 0.45f * Back) - fwd * (0.05f * S + Back);
+			// freier Weg vom Kopf zum Platz der Kamera
+			const float3 Way = Eye - Seat;
+			const float Len = m::length(Way);
+			float Free = 1.f;
+			for (float D = 0.02f; D < Len + 0.03f; D += 0.02f)
+				if (Solid(Seat + Way * (D / Len))) { Free = std::clamp((D - 0.05f) / Len, 0.f, 1.f); break; }
+			reach = Free < reach || Dt <= 0.f ? Free : reach + (Free - reach) * (1.f - std::exp(-Dt / 0.4f));
+
+			Pose P;
+			P.pos = Seat + Way * reach;
+			// streift der Kopf selbst die Erde (enger Gang), zurück über die Brust, dort ist sicher Platz
+			if (Solid(P.pos))
+				for (const float3& Q : { head, m::lerp(head, B.thorax, 0.5f), m::lerp(head, B.thorax, 0.5f) + up * (0.03f * S), B.thorax + up * (0.03f * S), B.thorax })
+					if (!Solid(Q)) { P.pos = Q; break; }
+			seat = bNew ? P.pos - head : seat + (P.pos - head - seat) * (1.f - std::exp(-Dt / 0.05f));
+			P.pos = head + seat;
+			const float Behind = std::clamp(Back / 0.4f, 0.f, 1.f);
+			const float3 Ego = Turn(fwd, m::cross(up, fwd), 0.24f); // etwas nach unten: dorthin tasten die Fühler
+			const float3 D = m::normalizesafe(m::lerp(Ego, m::normalizesafe(head + fwd * 0.12f - P.pos, Ego), Behind), Ego);
+			const float3 Dy = Turn(D, up, Yaw * 0.0174533f);
+			P.fwd = m::normalizesafe(Turn(Dy, m::normalizesafe(m::cross(up, Dy), float3(1, 0, 0)), -Pitch * 0.0174533f), D);
+			P.up = up;
+			return P;
+		}
+	};
+
+	/// Eine andere Arbeiterin, möglichst eine, die gerade läuft. Rnd() = Zufall 0..1. Ergebnis -1 = keine da.
+	template <class TBodies, class TOk, class TRnd>
+	int PickRider(const TBodies& Bodies, int Count, int Current, TOk&& Ok, TRnd&& Rnd)
+	{
+		int Best = -1;
+		float BestSpeed = -1.f;
+		for (int K = 0; K < 200 && Count > 0; K++)
+		{
+			const int I = std::min((int)(Rnd() * Count), Count - 1);
+			if (I == Current || !Bodies[I].init || !Ok(I) || Bodies[I].speed <= BestSpeed) continue;
+			Best = I; BestSpeed = Bodies[I].speed;
+			if (BestSpeed > 0.4f) return Best;
+		}
+		for (int I = 0; I < Count && Best < 0; I++) if (I != Current && Bodies[I].init && Ok(I)) Best = I; // sehr kleine Kolonie
+		return Best;
+	}
+
+	/// Freier Flug: Schritt Move ab From, an der Erde entlang. Wer schon in der Erde steckt, kommt immer heraus.
+	template <class TSolid>
+	float3 Fly(const float3& From, const float3& Move, TSolid&& Solid)
+	{
+		auto Blocked = [&](const float3& P) {
+			const float R = BodyRadius;
+			for (const float3& D : { float3(0, 0, 0), float3(R, 0, 0), float3(-R, 0, 0), float3(0, R, 0), float3(0, -R, 0), float3(0, 0, R), float3(0, 0, -R) })
+				if (Solid(P + D)) return true;
+			return false;
+		};
+		if (Blocked(From)) return From + Move;
+		const float Len = m::length(Move);
+		const int Steps = std::clamp((int)std::ceil(Len / 0.04f), 1, 400);
+		const float3 D = Move * (1.f / (float)Steps);
+		float3 P = From;
+		for (int K = 0; K < Steps; K++)
+		{
+			const float3 Old = P;
+			if (!Blocked(P + D)) { P = P + D; continue; }
+			for (const float3& A : { float3(D.x, 0, 0), float3(0, D.y, 0), float3(0, 0, D.z) })
+				if (!Blocked(P + A)) P = P + A;
+			if (m::length(P - Old) < 1e-6f) break;
+		}
+		return P;
+	}
+}

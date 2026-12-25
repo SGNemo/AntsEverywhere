@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Nest-Ansichten ohne Unreal (Blender Cycles): python3 nest.py AUSGABE ANSICHT [--nest ORDNER] [--breite 1200] [--proben 48] [--art offen|schale|ganz] (Ansicht: nest, kammer, innen, ganz)
+"""Nest-Ansichten ohne Unreal (Blender Cycles): python3 nest.py AUSGABE ANSICHT [--nest ORDNER] [--breite 1200] [--proben 48] [--art offen|schale|ganz] (Ansicht: nest, kammer, innen, sicht, ganz)
 Vorher: Tools/Deko (quellen_laden, backen, biotop_backen, build/dekoszene out/nest 0 400 bach) und
 build/nestlab rechnen KOLONIE.sav 300 5 2, dann build/nestlab zeigen KOLONIE.sav ORDNER. Immer nur ein Lauf zugleich (Speicher)."""
 import json
@@ -39,7 +39,7 @@ for e in "pnwi":
 sys.argv = ["bild.py", ZIEL, "x", "--szene", SZ]
 kopf = open(os.path.join(DEKO, "bild.py"), encoding="utf-8").read().split('cam = bpy.data.cameras.new("c")')[0]
 kopf = kopf.replace('S = json.load(open(os.path.join(SZENE, "szene.json")))', 'S = json.load(open(os.path.join(SZENE, "szene.json")))\nS["ants"] = []')
-if WAS in ("kammer", "innen") or SCHNELL:               # aus der Nähe sieht man die Oberfläche nicht: Deko weglassen
+if WAS in ("kammer", "innen", "sicht") or SCHNELL:               # aus der Nähe sieht man die Oberfläche nicht: Deko weglassen
     kopf = kopf.replace('S["ants"] = []', 'S["ants"], S["inst"], S["aphids"] = [], [], []')
 g = {"__name__": "bild", "__file__": os.path.join(DEKO, "bild.py")}
 sys.path.insert(0, DEKO)
@@ -114,17 +114,17 @@ if KRUEMEL and WAS != "ganz":
     me.loops.foreach_get("vertex_index", I)
     C = P[I.reshape(-1, 3)]
     z = max(KAM, key=lambda k: k["tiere"]) if NR < 0 else next(k for k in KAM if k["nr"] == NR)
-    mitte = np.array(B(z["m"])) if WAS in ("kammer", "innen") else np.array((0, -2, (NJ["oben"] + NJ["unten"]) / 2))
-    weit = 4.2 if WAS in ("kammer", "innen") else 30
+    mitte = np.array(B(z["m"])) if WAS in ("kammer", "innen", "sicht") else np.array((0, -2, (NJ["oben"] + NJ["unten"]) / 2))
+    weit = 4.2 if WAS in ("kammer", "innen", "sicht") else 30
     F = np.linalg.norm(np.cross(C[:, 1] - C[:, 0], C[:, 2] - C[:, 0]), axis=1) / 2
     nah_ = (np.linalg.norm(C.mean(1) - mitte, axis=1) < weit) & (C[:, :, 1].mean(1) > -g["d"] / 2 + .06) & (C[:, :, 2].mean(1) < NJ["oben"] - .2)
     C, N, F = C[nah_], N[nah_], F[nah_]
     rng = np.random.default_rng(3)
     boden = g["soil_mat"]("korn_erde") if g["soil_mat"].__code__.co_argcount else None
-    zahl = min(int(F.sum() * (420 if WAS in ("kammer", "innen") else 60)), 160000 if WAS in ("kammer", "innen") else 220000)
+    zahl = min(int(F.sum() * (420 if WAS in ("kammer", "innen", "sicht") else 60)), 160000 if WAS in ("kammer", "innen", "sicht") else 220000)
     from mathutils import noise
     for s_ in range(6):
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2 if WAS in ("kammer", "innen") else 1, radius=1)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2 if WAS in ("kammer", "innen", "sicht") else 1, radius=1)
         korn = bpy.context.object
         for v in korn.data.vertices:
             v.co *= .8 + .55 * noise.noise(v.co * 1.1 + Vector((s_ * 7, 0, 0))) + .2 * noise.noise(v.co * 3 + Vector((s_ * 3, 0, 0)))
@@ -137,7 +137,7 @@ if KRUEMEL and WAS != "ganz":
         u = rng.random((n, 2))
         u[u.sum(1) > 1] = 1 - u[u.sum(1) > 1]
         o_ = C[w_, 0] + u[:, :1] * (C[w_, 1] - C[w_, 0]) + u[:, 1:] * (C[w_, 2] - C[w_, 0])
-        gr = np.clip(rng.lognormal(math.log(.011 if WAS in ("kammer", "innen") else .02), .5, n), .004, .05)
+        gr = np.clip(rng.lognormal(math.log(.011 if WAS in ("kammer", "innen", "sicht") else .02), .5, n), .004, .05)
         # Träger: je Korn ein kleines Dreieck, Größe = Wurzel der Fläche (Flächen-Instanzen)
         t1 = rng.normal(size=(n, 3))
         nn = N[w_]
@@ -253,8 +253,24 @@ if WAS == "innen":            # Kamera steht wirklich in der Kammer: Platz mit d
     seite = best[2].cross(Vector((0, 0, 1))).normalized()
     lampe(loc + seite * .5 * min(.4, rand_(loc, seite)) + Vector((0, 0, .06)), 11 * LICHTER, (1, .86, .70), .12)
     cam.clip_start = .01
+if WAS == "sicht":            # Kamera sitzt auf einer Ameise, Lage aus dem Spiel (AntRideCam.h)
+    q = NJ["sicht"]
+    loc, vorn_, oben_ = B(q["pos"]), B(q["fwd"]), B(q["up"])
+    tgt, blende = loc + vorn_ * q["scharf"], 9
+    cam.lens, cam.clip_start = 18 / math.tan(math.radians(q["fov"] / 2)), .02
+    for o in sc.objects:
+        if o.type == "LIGHT":
+            o.hide_render = True
+    lampe(loc + oben_ * .05, 1.2 * LICHTER, (1, .84, .66), .05)
+    for k in KAM:
+        lampe(B(k["m"]) + Vector((0, 0, k["halb"][1] * .4)), 14 * LICHTER, (1, .66, .38), .12)
+    sc.view_settings.exposure += .5
 co.location = loc
 co.rotation_euler = (tgt - loc).to_track_quat("-Z", "Y").to_euler()
+if WAS == "sicht":
+    z = -vorn_.normalized()
+    x = oben_.cross(z).normalized()
+    co.rotation_euler = Matrix((x, z.cross(x), z)).transposed().to_euler()
 if blende:
     cam.dof.use_dof = True
     cam.dof.focus_distance, cam.dof.aperture_fstop = (tgt - loc).length, blende * .1
