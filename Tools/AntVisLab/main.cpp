@@ -300,6 +300,8 @@ namespace
             { "gesicht", float3(2.1f, 0.10f, 0.62f), float3(2.1f, 0.045f, 0.12f), 30.0f, 1200, 900 },
             { "gesicht_frei", float3(0.05f, 0.17f, 0.46f), float3(0.0f, 0.045f, 0.13f), 24.0f, 1200, 900 }, // Gesicht ohne Last, wie auf den Makrofotos
             { "gesicht_foto", float3(0.0f, 0.40f, 0.36f), float3(0.0f, 0.045f, 0.125f), 20.0f, 1200, 900 }, // Blick senkrecht aufs Gesicht, wie auf den Makrofotos
+            { "maul", float3(0.03f, -0.06f, 0.50f), float3(0.0f, 0.035f, 0.13f), 18.0f, 1200, 900 }, // von vorn und etwas unten: Kiefer auf Kante, Mundhöhle
+            { "fuehler_nah", float3(0.05f, 0.24f, 0.24f), float3(0.02f, 0.065f, 0.125f), 14.0f, 1200, 900 }, // Fühlergrube
             { "kopf_seite", float3(-0.42f, 0.05f, 0.14f), float3(0.0f, 0.045f, 0.14f), 24.0f, 1200, 900 },
             { "kopf_unten", float3(-0.15f, -0.25f, 0.30f), float3(0.0f, 0.045f, 0.13f), 24.0f, 1200, 900 },
             { "kruemel", float3(2.22f, 0.20f, 0.42f), float3(2.1f, 0.05f, 0.15f), 32.0f, 1200, 900 },
