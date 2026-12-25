@@ -1959,6 +1959,37 @@ namespace AntVis
             }
     }
 
+    void ClearView(PoseFrame& f, float3 cam, int own)
+    {
+        struct Box { float3 lo, hi; };
+        static const std::vector<Box> boxes = [] {
+            std::vector<Box> b((size_t)Part::Count);
+            for (int p = 0; p < (int)Part::Count; p++)
+            {
+                const MeshData md = BuildPart((Part)p, 0);
+                Box x{ float3(1e9f), float3(-1e9f) };
+                for (const float3& v : md.pos) { x.lo = m::min(x.lo, v); x.hi = m::max(x.hi, v); }
+                b[(size_t)p] = x;
+            }
+            return b;
+        }();
+        constexpr float margin = 0.03f, reach2 = 0.6f * 0.6f; // cm
+        for (int p = 0; p < (int)Part::Count; p++)
+        {
+            std::vector<Inst>& l = f.list[p];
+            const Box& x = boxes[(size_t)p];
+            l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) {
+                const float3 d = cam - i.pos;
+                if (m::dot(d, d) > reach2 || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;
+                if (own >= 0 && (i.key >> 16) == 0x10000000u + (uint64_t)own) return false; // Schlüssel wie in AddAnt
+                const float3 fw = m::normalizesafe(i.fwd, float3(0, 0, 1)), up = m::normalizesafe(i.up - fw * m::dot(i.up, fw), float3(0, 1, 0));
+                const float3 q(m::dot(d, m::cross(up, fw)), m::dot(d, up), m::dot(d, fw));
+                const float3 lo = x.lo * i.scale - float3(margin), hi = x.hi * i.scale + float3(margin);
+                return q.x > lo.x && q.y > lo.y && q.z > lo.z && q.x < hi.x && q.y < hi.y && q.z < hi.z;
+            }), l.end());
+        }
+    }
+
     void ShareBrood(const PoseFrame& f, AntSim::SimWorld& w)
     {
         const size_t n = (size_t)w.Ants.BroodItems.Length();

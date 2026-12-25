@@ -30,6 +30,7 @@ namespace AntCam
 	{
 		bool bHas = false;
 		float3 head, vel, fwd, up;
+		float3 eye;        // Kamera im letzten Bild
 		float3 seat;       // Platz der Kamera gegen den Kopf, weich nachgeführt
 		float reach = 1.f; // wie weit die Kamera auf ihrem Platz sitzt: unter niedriger Decke rückt sie an den Kopf
 
@@ -66,7 +67,7 @@ namespace AntCam
 			}
 
 			const float3 Seat = head + up * (0.03f * S);
-			const float3 Eye = head + up * (0.075f * S + 0.45f * Back) - fwd * (0.05f * S + Back);
+			const float3 Eye = head + up * (0.1f * S + 0.45f * Back) - fwd * (0.1f * S + Back);
 			// freier Weg vom Kopf zum Platz der Kamera
 			const float3 Way = Eye - Seat;
 			const float Len = m::length(Way);
@@ -82,9 +83,9 @@ namespace AntCam
 				for (const float3& Q : { head, m::lerp(head, B.thorax, 0.5f), m::lerp(head, B.thorax, 0.5f) + up * (0.03f * S), B.thorax + up * (0.03f * S), B.thorax })
 					if (!Solid(Q)) { P.pos = Q; break; }
 			seat = bNew ? P.pos - head : seat + (P.pos - head - seat) * (1.f - std::exp(-Dt / 0.05f));
-			P.pos = head + seat;
+			P.pos = eye = head + seat;
 			const float Behind = std::clamp(Back / 0.4f, 0.f, 1.f);
-			const float3 Ego = Turn(fwd, m::cross(up, fwd), 0.24f); // etwas nach unten: dorthin tasten die Fühler
+			const float3 Ego = Turn(fwd, m::cross(up, fwd), 0.36f); // etwas nach unten: dorthin tasten die Fühler
 			const float3 D = m::normalizesafe(m::lerp(Ego, m::normalizesafe(head + fwd * 0.12f - P.pos, Ego), Behind), Ego);
 			const float3 Dy = Turn(D, up, Yaw * 0.0174533f);
 			P.fwd = m::normalizesafe(Turn(Dy, m::normalizesafe(m::cross(up, Dy), float3(1, 0, 0)), -Pitch * 0.0174533f), D);

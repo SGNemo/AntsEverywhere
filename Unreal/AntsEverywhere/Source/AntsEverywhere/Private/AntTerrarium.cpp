@@ -1195,7 +1195,7 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 		if (const APlayerController* PC = World->GetFirstPlayerController())
 			if (PC->PlayerCameraManager)
 				cam = SimSpace::ToSim(GetActorTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation()));
-	if (IsRiding() && S.Ride.bHas) cam = S.Ride.head; // die Kamera springt erst nach diesem Tick mit
+	if (IsRiding() && S.Ride.bHas) cam = S.Ride.eye; // die Kamera springt erst nach diesem Tick mit
 
 	// Feste Umgebung (Schalen, Futter, Pflanze, Licht nach Tageszeit, Anzeigen): UAntHabitatComponent
 	if (Habitat)
@@ -1208,6 +1208,8 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	if (!Creatures) return;
 	Creatures->DetailDistance = DetailDistance;
 	Creatures->bXRay = bXRay;
+	Creatures->RideAnt = RideAnt;
+	Creatures->bCloseCamera = IsRiding() || Inside > 0.f;
 	Creatures->UpdateCreatures(W, S.Rig, cut, BodyDt, cam, S.Ants.callowAge, S.Ants.eggSeconds, S.Ants.larvaSeconds, S.Ants.pupaSeconds);
 
 	// Hier und nicht in der Steuerung: Die Körper darf nur lesen, wer gerade nicht neben der Simulation läuft

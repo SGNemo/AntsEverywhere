@@ -154,18 +154,52 @@ static int Zeigen(int c, char** v)
 	// Mitlaufen: Kamera auf dieser Ameise (0 = Königin), damit nest.py dieselbe Sicht zeigt wie das Spiel
 	const int reiter = c > 6 ? std::atoi(v[6]) : -1, bilder = c > 7 ? std::atoi(v[7]) : 240;
 	const float zurueck = c > 8 ? (float)std::atof(v[8]) : 0.0f;
+	struct Treffer { float wert; int ameise, bild; };
+	std::vector<AntCam::RideCam> alle; std::vector<Treffer> treffer;
 	AntCam::RideCam ride; AntCam::Pose sicht;
 	auto fest = [&](const float3& p) { const int3 q = g.WorldToCell(p); return g.InBounds(q) && w.Soil.Cells[g.Index(q)] != CellType::Air; };
 	for (int k = 0; k < bilder; k++)
 	{
 		if (k % 2 == 0) w.Step(1);
 		w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
+		if (reiter == -2)           // suchen: wer läuft gerade frei und hat andere vor sich?
+		{
+			const int n = w.Motion.Bodies.Length();
+			alle.resize((size_t)n);
+			for (int i = 0; i < n; i++)
+			{
+				const AntBody& B = w.Motion.Bodies[i];
+				if (!B.init || w.Ants.Ants[i].state == AntState::Unborn) continue;
+				const AntCam::Pose p = alle[(size_t)i].Step(B, dt, 0, 0, 0, fest);
+				if (k < 60 || B.speed < 0.3f || alle[(size_t)i].reach < 0.95f || p.up.y < 0.6f || !fest(p.pos + float3(0, 0.9f, 0))) continue;
+				float wert = 0;
+				for (int j = 0; j < n && wert > -100; j++)
+				{
+					if (j == i || !w.Motion.Bodies[j].init) continue;
+					const float3 d = w.Motion.Bodies[j].thorax - p.pos; const float l = math::length(d);
+					if (l < 0.35f) wert = -1000;
+					else if (l < 1.6f && math::dot(d, p.fwd) > 0.8f * l) { bool frei = true; for (float t = 0.05f; t < l - 0.08f && frei; t += 0.04f) frei = !fest(p.pos + d * (t / l)); wert += frei ? 1.0f : 0.0f; }
+				}
+				float weit = 0; while (weit < 2.0f && !fest(p.pos + p.fwd * weit)) weit += 0.05f;
+				wert += weit;
+				if (wert > 2.5f) treffer.push_back({ wert, i, k + 1 });
+			}
+			continue;
+		}
 		if (reiter >= 0 && reiter < w.Motion.Bodies.Length()) sicht = ride.Step(w.Motion.Bodies[reiter], dt, 0, 0, zurueck, fest);
 		AntVis::SelectDetail(w, rig, mitte, 1000.0f, 100000);
 		rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
 		f.Tick(dt);
 		AntVis::BuildFrame(f, w, rig, cut, mitte, ps);
 		AntVis::ShareBrood(f, w);
+		if (reiter >= 0) AntVis::ClearView(f, sicht.pos, reiter);
+	}
+
+	if (reiter == -2)
+	{
+		std::sort(treffer.begin(), treffer.end(), [](const Treffer& a, const Treffer& b) { return a.wert > b.wert; });
+		for (size_t t = 0; t < treffer.size() && t < 25; t++) std::printf("Ameise %d Bild %d Wert %.1f\n", treffer[t].ameise, treffer[t].bild, treffer[t].wert);
+		return 0;
 	}
 
 	// Tiere
