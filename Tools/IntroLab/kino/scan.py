@@ -76,6 +76,43 @@ def kopf():
     return s
 
 
+KM = np.array([.945, .90, .90])                                              # Königin: Maße des Kopfs, tier.py streckt danach noch auf KOPF
+
+
+def koenigin_form(p):
+    """Aus dem Arbeiterinnenkopf wird ein Königinnenkopf: Augen größer (der Panzer ringsum geht mit), hinten breiter mit Ecken, flacher Scheitel"""
+    p = np.asarray(p, float)
+    for sd in (-1, 1):
+        q = p - np.array([sd * .0395, .0060, -.0095]); p = p + q * np.array([.06, .27, .27]) * step(.0300, .0080, np.linalg.norm(q, axis=-1))[..., None]
+    x, y, z = p[..., 0], p[..., 1], p[..., 2]; hi = step(.000, -.034, z)
+    return np.stack([x * (1 + .10 * hi), y * (1 - .06 * hi * (y > 0)), z + hi * .0030 * np.clip(1 - (x / .030) ** 2, 0, 1)], -1) * KM
+
+
+def kopf_koenigin():
+    """Kein Scan einer Königin verfügbar: echter Kopf der Arbeiterin, auf ihre Verhältnisse umgeformt, dazu drei Punktaugen"""
+    from nah import ell
+    s = kopf(); p = A.Netz()
+    for x, z in ((0, -.0100), (.0080, -.0195), (-.0080, -.0195)):
+        d = np.hypot(s.v[:, 0] - x, s.v[:, 2] - z); y = s.v[(d < .0012) & (s.v[:, 1] > 0), 1].max(); mi = np.array([x, y - .0007, z])
+        p.feld(mi - .005, mi + .005, .0002, lambda P: ell(P, mi, np.array([.0025, .0019, .0025])), A.OCEL)
+    p.fertig(); n = len(s.v)
+    v, nn = np.concatenate([s.v, p.v]), np.concatenate([s.n, p.n]); s.f = np.concatenate([s.f, p.f + n]); s.c = np.concatenate([s.c, p.c])
+    e = 2e-4; J = np.stack([(koenigin_form(v + np.eye(3)[i] * e) - koenigin_form(v - np.eye(3)[i] * e)) / (2 * e) for i in range(3)], -1)
+    nn = np.einsum("nij,nj->ni", np.linalg.inv(J).transpose(0, 2, 1), nn); s.n = (nn / (np.linalg.norm(nn, axis=1, keepdims=True) + 1e-12)).astype(np.float32)
+    s.v = koenigin_form(v).astype(np.float32); s.haar = [(koenigin_form(h).astype(np.float32), w) for h, w in s.haar]
+    return s
+
+
+def flaum(name, zahl, l, dick):
+    """Königin: zu den Borsten kommt der sehr dichte, feine, anliegende Flaum der Art; erst er bricht den Glanz seidig statt wie Lack"""
+    alt = A.TEILE[name]
+
+    def bau():
+        s = alt(); glatt = lambda p, n, c: (c[:, 3] < .7) * 1.
+        s.haare(zahl, l, .08, dick, wo=glatt, saat=81, streu=.20, biegen=.15); s.haare(zahl // 6, l * 1.5, .14, dick * 1.15, wo=glatt, saat=82, streu=.3, biegen=.2); return s
+    return bau
+
+
 KERBEN = np.array([1.2, 2.3, 3.2, 4.05, 5.0, 6.0, 7.1, 8.1, 9.05, 10.0])      # Grenzen der elf Geißelglieder, im Scan gemessen (dünnste Stellen)
 
 
@@ -165,7 +202,7 @@ def brust():
 
 
 TEILE = dict(
-    KopfA=kopf, BrustA=brust, KieferA=kiefer,
+    KopfA=kopf, KopfK=kopf_koenigin, LeibK=flaum("LeibK", 90000, .0034, .000060), BrustK=flaum("BrustK", 50000, .0028, .000055), BrustA=brust, KieferA=kiefer,
     Schenkel=glied("Schenkel", lambda t: prof(t, [(0, .8), (.06, .70), (.18, .30), (.70, .28), (.86, .55), (.94, .9), (1, 1)]), ((2600, .34, .34, .0125, .40), (60, .62, .8, .024, .3))),
     Schiene=glied("Schiene", lambda t: prof(t, [(0, 1), (.07, .9), (.20, .50), (.62, .36), (.84, .52), (.95, .9), (1, 1)]), ((2800, .34, .38, .0125, .40), (70, .62, .7, .024, .3))),
     Fuss=glied("Fuss", lambda t: prof(t, [(0, 1), (.1, .85), (1, .9)]), ((1500, .50, .50, .0170, .25),)),
