@@ -129,7 +129,8 @@ private:
 	FVector ProteinUe = FVector::ZeroVector, PlantUe = FVector::ZeroVector;
 	float PlateR = 0.6f, StemR = 0.15f;
 	bool bRoomSearched = false;
-	bool bNature = false; // gezeigte Umgebung
+	bool bNature = false;    // gewünschte Umgebung
+	bool bNatureLit = false; // sie ist wirklich da (sonst bliebe das Zimmer mit falschem Licht stehen)
 	float RoomBase = 0.1f, RoomLast = -1.f;
 	float HeatSideSign = -1.f;  // -1 = Wärmeseite links (Sim -x), +1 rechts
 	float HeatPower = 0.3f;     // 0..1 Glimmen der Heizmatte
