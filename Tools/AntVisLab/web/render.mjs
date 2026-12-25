@@ -44,7 +44,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const page = await browser.newPage();
 page.on('console', m => { if (m.type() === 'error' || m.text().startsWith('[antvis]')) console.log(m.text()); });
 page.on('pageerror', e => console.log('Seitenfehler:', e.message));
-await page.goto(`http://127.0.0.1:${port}/?makro=${makro}`);
+await page.goto(`http://127.0.0.1:${port}/?makro=${makro}&licht=${process.env.ANTVIS_LICHT || ''}`);
 await page.waitForFunction(() => window.antvisReady === true || window.antvisError, null, { timeout: 120000 });
 const err = await page.evaluate(() => window.antvisError);
 if (err) { console.log('Fehler:', err); process.exit(1); }

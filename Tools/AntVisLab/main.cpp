@@ -299,6 +299,7 @@ namespace
             { "jungtier_kropf_last", float3(1.8f, 0.7f, -1.4f), float3(1.75f, 0.03f, 0.0f), 40.0f, 1600, 900 },
             { "gesicht", float3(2.1f, 0.10f, 0.62f), float3(2.1f, 0.045f, 0.12f), 30.0f, 1200, 900 },
             { "gesicht_frei", float3(0.05f, 0.17f, 0.46f), float3(0.0f, 0.045f, 0.13f), 24.0f, 1200, 900 }, // Gesicht ohne Last, wie auf den Makrofotos
+            { "spiel_vorn", float3(-0.01f, 0.075f, 0.50f), float3(0.0f, 0.040f, 0.13f), 22.0f, 1200, 900 }, // Kamera wie 98_vorn_2 in PC-Runde 22, dazu ANTVIS_LICHT=natur
             { "gesicht_foto", float3(0.0f, 0.40f, 0.36f), float3(0.0f, 0.045f, 0.125f), 20.0f, 1200, 900 }, // Blick senkrecht aufs Gesicht, wie auf den Makrofotos
             { "maul", float3(0.03f, -0.06f, 0.50f), float3(0.0f, 0.035f, 0.13f), 18.0f, 1200, 900 }, // von vorn und etwas unten: Kiefer auf Kante, Mundhöhle
             { "fuehler_nah", float3(0.05f, 0.24f, 0.24f), float3(0.02f, 0.065f, 0.125f), 14.0f, 1200, 900 }, // Fühlergrube

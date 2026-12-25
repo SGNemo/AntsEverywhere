@@ -171,8 +171,11 @@ float3 limb = lerp(float3(0.0055, 0.0036, 0.0026), float3(0.0120, 0.0070, 0.0040
 limb = lerp(limb, float3(0.072, 0.031, 0.0100), smoothstep(0.30, 1.0, hell)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
 limb *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.75, 0.75, 0.80), lerp(float3(3.2, 2.4, 1.7), float3(1.8, 1.7, 1.4), smoothstep(0.0, 0.8, VR)), kBein), fem);
 // Kiefer: am Ansatz dunkel rotbraun, in der Mitte rötlich durchscheinend, der gezähnte Rand fast schwarz
-float3 zange = lerp(float3(0.0190, 0.0076, 0.0034), float3(0.0360, 0.0125, 0.0044), smoothstep(0.05, 0.42, LP.x));
-zange = lerp(zange, float3(0.0110, 0.0040, 0.0019), smoothstep(0.60, 0.95, LP.x)) * lerp(0.75, 1.20, gross) * (1.0 + 0.5 * Fr);
+float3 zange = lerp(float3(0.0072, 0.0037, 0.0023), float3(0.0350, 0.0142, 0.0070), smoothstep(0.0, 0.30, LP.x)); // am Ansatz so dunkel wie der Kopf, sonst steht im Spiel eine rote Fläche auf Schwarz
+zange = lerp(zange, float3(0.0095, 0.0042, 0.0024), max(smoothstep(0.62, 0.95, LP.x), 0.70 * (1.0 - smoothstep(0.02, 0.20, VR)))) * lerp(0.75, 1.20, gross) * (1.0 + 0.5 * Fr);
+// feine Längsriefen und Flecken: ohne sie wirken die Kiefer im Spiel wie glattes Plastik
+float riefe = sin(LP.y * 150.0 + LP.x * 22.0 + 2.4 * sin(LP.x * 9.0 + LP.y * 13.0) + gross * 5.0);
+zange *= 1.0 + 0.12 * riefe * saturate(1.5 - px / 0.0009) + 0.35 * (bueschel - 0.5);
 limb = lerp(limb, zange, kiefer);
 float3 c = lerp(body, limb, bein);
 c *= 1.0 - 0.75 * grube;                                                  // in der Fühlergrube ist es dunkel
@@ -189,7 +192,7 @@ float male = saturate(1.0 - abs(D3 - 2.0) * 4.0), foreign = saturate(1.0 - abs(D
 c = lerp(c, c * float3(0.75, 0.75, 0.8), male);
 c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - auge));
 // Behaarung: seidig goldbraun; von weitem (nah = 0) der Mittelwert der Härchen. Bei streifendem Blick liegen sie dichter und schimmern
-float frei = (1.0 - auge) * (1.0 - haar), flaum = lerp(0.30 * dicht, strich, nah) * frei * (1.0 - 0.6 * kiefer);
+float frei = (1.0 - auge) * (1.0 - haar), flaum = lerp(0.30 * dicht, strich, nah) * frei * (1.0 - 0.45 * kiefer);
 c = lerp(c, max(c * 1.4, float3(0.038, 0.0225, 0.0105) * lerp(1.0, 1.5, bein)), flaum * lerp(0.48, 0.80, Fr) * (1.0 - 0.5 * D0));
 // dichter kurzer Flaum an Beinen und Fühlern: im Umriss ein weicher heller Saum statt einer harten Lackkante
 float saum = bein * (1.0 - kiefer) * frei * smoothstep(0.10, 0.75, Fr) * (1.0 - 0.6 * D0);
@@ -217,7 +220,7 @@ Coat *= lerp(1.0 - 0.45 * dicht, 1.0 - strich, nah) * (1.0 - 0.9 * staub) * (1.0
 Coat *= 1.0 - 0.55 * smoothstep(-0.2, 0.9, steig.y * 0.010) * saturate(1.6 - px / 0.0040);
 Coat *= lerp(1.0, lerp(0.70, 1.05, kGlanz), fem);
 // Kopfschild des Scan-Kopfs: vorn blanker und mit rotbraunem Rand über den Kiefern
-Coat = lerp(Coat, max(Coat, 0.42 * (1.0 - strich)), scan * smoothstep(0.018, 0.026, LP.x) * smoothstep(0.016, 0.009, abs(LP.y)) * smoothstep(0.0, 0.006, LP.z));
+Coat = lerp(Coat, max(Coat, 0.22 * (1.0 - strich)), scan * smoothstep(0.018, 0.026, LP.x) * smoothstep(0.016, 0.009, abs(LP.y)) * smoothstep(0.0, 0.006, LP.z));
 Coat *= (1.0 - 0.35 * saturate(schlier)) * (1.0 - grube);
 Coat = lerp(Coat, 0.42, auge) * (1.0 - haar);
 CoatR = lerp(max(rauh + 0.16 * gross + 0.10 * schlier, 0.08), 0.18, auge);
