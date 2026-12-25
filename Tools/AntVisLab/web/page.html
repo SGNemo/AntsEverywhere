@@ -169,13 +169,15 @@ try {
     world.add(ground);
   }
 
-  const sun = new THREE.DirectionalLight(0xfff3e0, 2.6);
+  const natur = new URLSearchParams(location.search).get('licht') === 'natur'; // ANTVIS_LICHT=natur: warm, hell und von vorn wie im Spiel (PC-Runde 22)
+  const sun = new THREE.DirectionalLight(natur ? 0xffc27a : 0xfff3e0, natur ? 9.0 : 2.6);
   world.add(sun); world.add(sun.target);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.bias = -0.00002;
   
   const fill = new THREE.HemisphereLight(0xdde6ff, 0x3a2e22, 0.35);
+  if (natur) { fill.color.set(0xffd9a8); fill.groundColor.set(0x6b5a34); fill.intensity = 2.2; }
   world.add(fill);
 
   const cam = new THREE.PerspectiveCamera(40, 1, 0.005, 200);
@@ -193,7 +195,7 @@ try {
     cam.updateProjectionMatrix();
     // Licht von schräg oben links vorne, Schattenkamera um das Ziel
     const r = Math.max(0.6, dist * 0.9);
-    sun.position.copy(tgt).add(new THREE.Vector3(-0.6, 1.4, 0.9).normalize().multiplyScalar(r * 4));
+    sun.position.copy(tgt).add(new THREE.Vector3(natur ? 0.5 : -0.6, natur ? 0.8 : 1.4, natur ? 1.5 : 0.9).normalize().multiplyScalar(r * 4));
     sun.target.position.copy(tgt);
     const sc = sun.shadow.camera;
     sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 0.01; sc.far = r * 10;
