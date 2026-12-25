@@ -235,6 +235,47 @@ namespace AntSim
 
         bool IsCut(int3 p, int3 size) const { return Behind(p, size) <= 0 || IsPlane(p, size); }
 
+        /// Öffnung einer Spalte in der Tiefe d (Zellen). Je Spalte steht nur eine Tiefe fest, steile Wände wären darum in die
+        /// Tiefe gezogene Leisten wie gehobeltes Holz. Der seitliche Versatz wechselt mit der Tiefe und bricht sie auf. Er nimmt
+        /// nur Erde weg und bleibt in derselben Höhe: Kammern werden nicht verdeckt und behalten ihren Boden.
+        static float OpenAt(const short* open, int openU, int u, int y, int d)
+        {
+            const short* row = open + (size_t)y * openU;
+            const float own = row[u];
+            const int edge = math::min(u, openU - 1 - u) - 2;
+            if (edge <= 0) return own;
+            const float a = u + math::min(1.0f, edge / 6.0f) * Ragged(d, y);
+            const int i = math::clamp((int)a, 0, openU - 2);
+            const float f = math::clamp(a - i, 0.0f, 1.0f);
+            return math::max(own, row[i] + (row[i + 1] - row[i]) * f);
+        }
+
+        /// Weiches Rauschen -4..4 Zellen, wiederholt sich nach 64 Zellen.
+        static float Ragged(int d, int y)
+        {
+            struct Table
+            {
+                float v[64 * 64];
+                static float Dice(int a, int b)
+                {
+                    uint h = (uint)a * 374761393u + (uint)b * 668265263u + 9u;
+                    h = (h ^ (h >> 13)) * 1274126177u;
+                    return (float)((h ^ (h >> 16)) & 0xffff) / 32767.5f - 1.0f;
+                }
+                static float Soft(int a, int b, int s, int salt)
+                {
+                    const int n = 64 / s, i = a / s, j = b / s;
+                    float x = (float)(a % s) / s, y = (float)(b % s) / s;
+                    x = x * x * (3 - 2 * x); y = y * y * (3 - 2 * y);
+                    auto at = [&](int k, int l) { return Dice((k % n) + salt, l % n); };
+                    return (at(i, j) * (1 - x) + at(i + 1, j) * x) * (1 - y) + (at(i, j + 1) * (1 - x) + at(i + 1, j + 1) * x) * y;
+                }
+                Table() { for (int b = 0; b < 64; b++) for (int a = 0; a < 64; a++) v[a + 64 * b] = 2.7f * Soft(a, b, 8, 100) + 1.3f * Soft(a, b, 4, 300); }
+            };
+            static const Table t;
+            return t.v[(d & 63) + 64 * (y & 63)];
+        }
+
         /// So weit liegt die Zellmitte hinter der Öffnung (1/OpenUnit Zelle), 0 oder weniger = weggelassen. Ohne Öffnung sehr groß.
         int Behind(int3 p, int3 size) const
         {
@@ -242,7 +283,7 @@ namespace AntSim
             const bool across = side == 0 || side == 2;
             const int u = across ? p.x : p.z, d = side == 0 ? p.z : side == 1 ? p.x : side == 2 ? size.z - 1 - p.z : size.x - 1 - p.x;
             if (u < 0 || u >= openU || d < 0) return 1 << 24;
-            const int o = open[u + p.y * openU];
+            const int o = (int)OpenAt(open, openU, u, p.y, d);
             return o <= 0 ? 1 << 24 : d * OpenUnit + OpenUnit / 2 - o;
         }
 
@@ -252,8 +293,8 @@ namespace AntSim
         {
             const int b = Behind(p, size);
             if (b > 32 * OpenUnit || b < -32 * OpenUnit) return (float)b;
-            const int u = side == 0 || side == 2 ? p.x : p.z;
-            auto at = [&](int a, int y) { return (float)open[math::clamp(a, 0, openU - 1) + math::clamp(y, 0, size.y - 1) * openU]; };
+            const int u = side == 0 || side == 2 ? p.x : p.z, d = side == 0 ? p.z : side == 1 ? p.x : side == 2 ? size.z - 1 - p.z : size.x - 1 - p.x;
+            auto at = [&](int a, int y) { return OpenAt(open, openU, math::clamp(a, 0, openU - 1), math::clamp(y, 0, size.y - 1), d); };
             const float du = (at(u + 1, p.y) - at(u - 1, p.y)) * (0.5f / OpenUnit), dy = (at(u, p.y + 1) - at(u, p.y - 1)) * (0.5f / OpenUnit);
             return (float)b / math::sqrt(1.0f + math::min(du * du + dy * dy, 64.0f));
         }

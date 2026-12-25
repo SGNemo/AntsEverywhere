@@ -16,7 +16,6 @@ namespace AntCam
 	constexpr float RideFov = 84.f;      // waagrecht, Grad
 	constexpr float FlyFov = 60.f;
 	constexpr float RideFocusCm = 0.3f;  // scharf auf den Fühlerspitzen
-	constexpr float RideBlur = 0.12f;    // Anteil der Makro-Unschärfe: so nah verschwänden die Fühler sonst darin
 	constexpr float MaxBack = 1.6f;      // cm hinter der Ameise, ganz herausgezoomt
 	constexpr float BodyRadius = 0.07f;  // so viel Abstand hält der freie Flug zur Erde (Gänge sind 0,3 cm weit)
 

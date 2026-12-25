@@ -535,12 +535,6 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 	{
 		if (ULightComponent* L = It->GetLightComponent())
 		{
-			// Aus Ameisensicht stehen Fühler und Halme Millimeter vor der Kamera. Der im Bild gesuchte Kontaktschatten (8 mm)
-			// hält sie für tiefe Körper und zieht schwarze Fäden hinter ihnen her (vermutet nach PC-Runde 21).
-			if (!SunContact.IsSet()) SunContact = L->ContactShadowLength;
-			const AAntTerrarium* Tank = Cast<AAntTerrarium>(GetOwner());
-			const float Contact = Tank && Tank->IsCloseCamera() ? 0.f : SunContact.GetValue();
-			if (L->ContactShadowLength != Contact) { L->ContactShadowLength = Contact; L->MarkRenderStateDirty(); }
 			// Nachts scheint der Mond durchs Fenster: schwach und bläulich, sonst sähe man gar nichts. Bei Rotlicht bleibt es rot.
 			const FLinearColor* Col = BaseColor.Find(L);
 			if (!Col) Col = &BaseColor.Add(L, L->GetLightColor());

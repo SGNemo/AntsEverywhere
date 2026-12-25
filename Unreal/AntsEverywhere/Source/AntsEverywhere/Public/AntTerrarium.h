@@ -172,8 +172,6 @@ public:
 	bool StartRide(bool bQueen);
 	void StopRide();
 	bool IsRiding() const { return RideAnt >= 0; }
-	/// Kamera sitzt auf einer Ameise oder steckt im Nest.
-	bool IsCloseCamera() const { return IsRiding() || Inside > 0.f; }
 	bool IsRidingQueen() const { return RideAnt >= 0 && bRideQueen; }
 	/// Umsehen (Grad gegen die Laufrichtung) und Abstand hinter der Ameise (cm, 0 = aus ihrer Sicht).
 	float RideYaw = 0.f, RidePitch = 0.f, RideBack = 0.f;

@@ -178,7 +178,7 @@ namespace AntSim
     {
         const bool all = o.Side != Side || o.U != U || o.Y != Y || o.Open.size() != Open.size();
         const bool across = Side == 0 || Side == 2;
-        constexpr int CS = GridInfo::ChunkSize, M = 2;
+        constexpr int CS = GridInfo::ChunkSize, M = 6; // Rand für Glättung und seitlichen Versatz (CutInfo::OpenAt)
         auto mark = [&](int side, int u, int y, int d0, int d1)
         {
             const int3 a = CellAt(side, g.size, u, y, d0), b = CellAt(side, g.size, u, y, d1);

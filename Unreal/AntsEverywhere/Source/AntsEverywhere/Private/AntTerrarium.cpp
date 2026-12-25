@@ -1454,7 +1454,7 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	Creatures->bXRay = bXRay;
 	Creatures->RideAnt = RideAnt;
 	Creatures->RideBack = RideBack;
-	Creatures->bCloseCamera = IsCloseCamera();
+	Creatures->bCloseCamera = IsRiding() || Inside > 0.f;
 	Creatures->UpdateCreatures(W, S.Rig, cut, BodyDt, cam, S.Ants.callowAge, S.Ants.eggSeconds, S.Ants.larvaSeconds, S.Ants.pupaSeconds);
 
 	// Hier und nicht in der Steuerung: Die Körper darf nur lesen, wer gerade nicht neben der Simulation läuft

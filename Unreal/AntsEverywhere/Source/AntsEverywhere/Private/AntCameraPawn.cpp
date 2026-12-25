@@ -177,7 +177,9 @@ void AAntCameraPawn::Tick(float DeltaSeconds)
 void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 {
 	const float Want = CamMode == EAntCamMode::Ride ? RideFocus : FocusDistance > 0.f ? FocusDistance : CamMode == EAntCamMode::Fly ? 5.f : CurDistance;
-	const float Strength = CamMode == EAntCamMode::Ride ? AntCam::RideBlur * MacroStrength : MacroStrength;
+	// Aus Ameisensicht ohne Unschärfe: so dicht vor der Linse zeichnet Unreals Tiefenunschärfe schwarze, gezackte Ränder und
+	// lange Fäden um Fühler und Halme (PC-Runde 21, Schalter einzeln geprüft: nur ShowFlag.DepthOfField 0 half).
+	const float Strength = CamMode == EAntCamMode::Ride ? 0.f : MacroStrength;
 	CurFocus = CurFocus <= 0.f ? Want : FMath::Lerp(CurFocus, Want, 1.f - FMath::Exp(-6.f * DeltaSeconds));
 	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
@@ -188,7 +190,7 @@ void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 	PP.bOverride_MotionBlurAmount = true;
 	PP.bOverride_MotionBlurMax = true;
 	PP.bOverride_MotionBlurTargetFPS = true;
-	PP.MotionBlurAmount = CamMode == EAntCamMode::Ride ? 0.f : 0.2f; // die eigenen Fühler zögen sonst Schlieren durchs Bild
+	PP.MotionBlurAmount = 0.2f;
 	PP.MotionBlurMax = 0.5f;
 	PP.MotionBlurTargetFPS = 60;
 	PP.bOverride_DepthOfFieldFocalDistance = L.bOn;

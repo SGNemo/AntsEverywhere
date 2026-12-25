@@ -38,7 +38,16 @@ namespace Deko
 			float Cell(int u, int y) const
 			{
 				u = std::min(std::max(u, 0), win.U - 1); y = std::min(std::max(y, 0), win.Y - 1);
-				return win.Open[(size_t)u + (size_t)y * win.U] * (1.0f / AntSim::CutInfo::OpenUnit);
+				// wie das Mesh: die Bruchfläche ist seitlich je Tiefe versetzt (CutInfo::OpenAt)
+				float open = win.Open[(size_t)u + (size_t)y * win.U] * (1.0f / AntSim::CutInfo::OpenUnit);
+				if (open <= 0.0f) return open;
+				for (int k = 0; k < 3; k++)
+				{
+					const float next = AntSim::CutInfo::OpenAt(win.Open.data(), win.U, u, y, (int)open) * (1.0f / AntSim::CutInfo::OpenUnit);
+					if (next <= open + 0.05f) break;
+					open = next;
+				}
+				return open;
 			}
 			float Depth(float u, float y) const
 			{

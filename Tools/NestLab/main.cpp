@@ -248,7 +248,9 @@ static int Zeigen(int c, char** v)
 	Dump(dir + "/wurzel_p.bin", bruch.roots.pos); Dump(dir + "/wurzel_n.bin", bruch.roots.nrm); Dump(dir + "/wurzel_u.bin", bruch.roots.uv); Dump(dir + "/wurzel_i.bin", bruch.roots.idx);
 	fenster.Apply(cut);
 	const int nest = fenster.NestColumns, tief = fenster.Lowest;
+	const auto t2 = std::chrono::steady_clock::now();
 	Erde(w, w.Soil.Cells, cut, dir + "/offen");
+	std::printf("Erde mit Öffnung in %.0f ms (ein Kern, alle Chunks)\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t2).count());
 	NativeArray<byte> cells; cells.Allocate(w.Soil.Cells.Length());
 	for (int i = 0; i < cells.Length(); i++) cells[i] = w.Soil.Cells[i];
 	// Schale: nur die Erde dicht um die Räume und eine Schicht unter der Oberfläche, der Rest weg
