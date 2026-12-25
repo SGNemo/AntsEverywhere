@@ -508,6 +508,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "year.reserveSpread") { ants.year.reserveSpread = (float)std::atof(v.c_str()); return true; }
     if (k == "year.naniticCost") { ants.year.naniticCost = (float)std::atof(v.c_str()); return true; }
     if (k == "year.starvedEaten") { ants.year.starvedEaten = (float)std::atof(v.c_str()); return true; }
+    if (k == "year.starvedMean") { ants.year.starvedMean = (float)std::atof(v.c_str()); return true; }
+    if (k == "year.starvedDays") { ants.year.starvedDays = (float)std::atof(v.c_str()); return true; }
     if (k == "year.eggMeal") { ants.year.eggMeal = (float)std::atof(v.c_str()); return true; }
     if (k == "year.aloneReserve") { ants.year.aloneReserve = (float)std::atof(v.c_str()); return true; }
     if (k == "year.aloneRefill") { ants.year.aloneRefill = (float)std::atof(v.c_str()); return true; }
@@ -1210,6 +1212,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "reserveSpread") { ants.year.reserveSpread = (float)std::atof(v.c_str()); return true; }
     if (k == "naniticCost") { ants.year.naniticCost = (float)std::atof(v.c_str()); return true; }
     if (k == "starvedEaten") { ants.year.starvedEaten = (float)std::atof(v.c_str()); return true; }
+    if (k == "starvedMean") { ants.year.starvedMean = (float)std::atof(v.c_str()); return true; }
+    if (k == "starvedDays") { ants.year.starvedDays = (float)std::atof(v.c_str()); return true; }
     if (k == "eggMeal") { ants.year.eggMeal = (float)std::atof(v.c_str()); return true; }
     if (k == "aloneReserve") { ants.year.aloneReserve = (float)std::atof(v.c_str()); return true; }
     if (k == "aloneRefill") { ants.year.aloneRefill = (float)std::atof(v.c_str()); return true; }
@@ -1920,6 +1924,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "year.reserveSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.year.reserveSpread); out = b; return true; }
     if (k == "year.naniticCost") { std::snprintf(b, sizeof b, "%g", (double)ants.year.naniticCost); out = b; return true; }
     if (k == "year.starvedEaten") { std::snprintf(b, sizeof b, "%g", (double)ants.year.starvedEaten); out = b; return true; }
+    if (k == "year.starvedMean") { std::snprintf(b, sizeof b, "%g", (double)ants.year.starvedMean); out = b; return true; }
+    if (k == "year.starvedDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.starvedDays); out = b; return true; }
     if (k == "year.eggMeal") { std::snprintf(b, sizeof b, "%g", (double)ants.year.eggMeal); out = b; return true; }
     if (k == "year.aloneReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneReserve); out = b; return true; }
     if (k == "year.aloneRefill") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneRefill); out = b; return true; }
@@ -2622,6 +2628,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "reserveSpread") { std::snprintf(b, sizeof b, "%g", (double)ants.year.reserveSpread); out = b; return true; }
     if (k == "naniticCost") { std::snprintf(b, sizeof b, "%g", (double)ants.year.naniticCost); out = b; return true; }
     if (k == "starvedEaten") { std::snprintf(b, sizeof b, "%g", (double)ants.year.starvedEaten); out = b; return true; }
+    if (k == "starvedMean") { std::snprintf(b, sizeof b, "%g", (double)ants.year.starvedMean); out = b; return true; }
+    if (k == "starvedDays") { std::snprintf(b, sizeof b, "%g", (double)ants.year.starvedDays); out = b; return true; }
     if (k == "eggMeal") { std::snprintf(b, sizeof b, "%g", (double)ants.year.eggMeal); out = b; return true; }
     if (k == "aloneReserve") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneReserve); out = b; return true; }
     if (k == "aloneRefill") { std::snprintf(b, sizeof b, "%g", (double)ants.year.aloneRefill); out = b; return true; }
@@ -3332,6 +3340,8 @@ std::vector<std::string> SettingNames()
         "year.reserveSpread",
         "year.naniticCost",
         "year.starvedEaten",
+        "year.starvedMean",
+        "year.starvedDays",
         "year.eggMeal",
         "year.aloneReserve",
         "year.aloneRefill",
@@ -4048,6 +4058,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "reserveSpread = " "%g" "\n", (double)ants.year.reserveSpread); r += b;
     std::snprintf(b, sizeof b, "naniticCost = " "%g" "\n", (double)ants.year.naniticCost); r += b;
     std::snprintf(b, sizeof b, "starvedEaten = " "%g" "\n", (double)ants.year.starvedEaten); r += b;
+    std::snprintf(b, sizeof b, "starvedMean = " "%g" "\n", (double)ants.year.starvedMean); r += b;
+    std::snprintf(b, sizeof b, "starvedDays = " "%g" "\n", (double)ants.year.starvedDays); r += b;
     std::snprintf(b, sizeof b, "eggMeal = " "%g" "\n", (double)ants.year.eggMeal); r += b;
     std::snprintf(b, sizeof b, "aloneReserve = " "%g" "\n", (double)ants.year.aloneReserve); r += b;
     std::snprintf(b, sizeof b, "aloneRefill = " "%g" "\n", (double)ants.year.aloneRefill); r += b;
