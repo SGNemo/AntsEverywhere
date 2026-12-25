@@ -33,7 +33,7 @@ namespace AntSim
         r.fatInside = math::max(0.01f, s->fatInside); r.fatForager = math::max(0.01f, s->fatForager); r.fatGain = math::max(0.0f, s->fatGain); r.fatShed = math::max(0.0f, s->fatShed);
         r.dryDays = math::max(0.01f, s->dryDays); r.nestDays = math::max(r.dryDays, s->nestDays);
         r.airDry = math::saturate(s->airDry); r.airHumid = math::max(r.airDry + 0.01f, s->airHumid); r.waterPerUl = math::max(0.01f, s->waterPerUl); r.cropDrink = math::max(0.0f, s->cropDrink);
-        r.preyMore = math::max(0.0f, s->preyMore); r.preyLoad = math::max(0.001f, s->preyLoad); r.preyTime = math::max(0.5f, s->preyTime); r.tapTime = math::max(0.5f, s->tapTime);
+        r.preyLoad = math::max(0.001f, s->preyLoad); r.preyTime = math::max(0.5f, s->preyTime); r.tapTime = math::max(0.5f, s->tapTime);
         r.larvaDays = math::max(0.01f, s->larvaDays); r.larvaProtein = math::max(1e-4f, s->larvaProtein); r.larvaBite = math::max(1e-5f, s->larvaBite);
         r.larvaSip = math::max(1e-5f, s->larvaSip); r.larvaFeedBio = math::max(0.5f, s->larvaFeedBio); r.larvaSugarShare = math::saturate(s->larvaSugarShare);
         r.queenProteinFull = math::max(0.01f, s->queenProteinFull); r.queenProteinUse = math::max(0.0f, s->queenProteinUse); r.queenFoundingUse = math::max(0.0f, s->queenFoundingUse);

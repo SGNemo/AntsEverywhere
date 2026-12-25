@@ -335,7 +335,7 @@ namespace AntSim
             int held = habitat->Hold(f.partner - DrinkPrey);
             if (held == 0) end = true;                                                     // losgerissen
             else if (held == 1) { end = false; f.timer = math::max(f.timer, 0.3f * p.preyTime); } // wehrt sich noch
-            else if (end) { float want = world != nullptr && i < world->Foraging.Minds.Length() ? world->Foraging.Minds[i].proteinSeen : 0.0f; float got = habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad * (1.0f + p.preyMore * math::saturate(want))); protein[i] += got; stats[FoodStat::ProteinIn] += (int)(1000.0f * got + 0.5f); }
+            else if (end) { float got = habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad); protein[i] += got; stats[FoodStat::ProteinIn] += (int)(1000.0f * got + 0.5f); }
         }
         else if (f.partner >= DrinkAphid)
         {
