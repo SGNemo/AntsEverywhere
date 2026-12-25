@@ -104,7 +104,7 @@ struct UWorld : UObject { using UObject::UObject; UWorld() {}  };
 struct UDirectionalLightComponent : ULightComponent { using ULightComponent::ULightComponent; UDirectionalLightComponent() {}  };
 struct ULocalLightComponent : ULightComponent { using ULightComponent::ULightComponent; ULocalLightComponent() {}  };
 struct UPointLightComponent : ULocalLightComponent { using ULocalLightComponent::ULocalLightComponent; UPointLightComponent() {}
-	void SetIntensityUnits(UEAny) {} void SetSourceRadius(float) {} void SetAttenuationRadius(float) {} FVector GetRelativeLocation() const { return {}; } };
+	void SetIntensityUnits(UEAny) {} void SetSourceRadius(float) {} void SetAttenuationRadius(float) {} UEAny GetRelativeLocation() const { return {}; } };
 struct USpotLightComponent : ULocalLightComponent { using ULocalLightComponent::ULocalLightComponent; USpotLightComponent() {}
 	UEAny IntensityUnits, OuterConeAngle, InnerConeAngle, SourceRadius, SoftSourceRadius, AttenuationRadius, Temperature, bUseTemperature, CastShadows;
 	void SetIntensityUnits(UEAny) {} void SetOuterConeAngle(UEAny) {} void SetInnerConeAngle(UEAny) {} void SetSourceRadius(UEAny) {} void SetSoftSourceRadius(UEAny) {}
