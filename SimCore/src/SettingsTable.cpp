@@ -314,7 +314,6 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.waterPerUl") { motion.food.waterPerUl = (float)std::atof(v.c_str()); return true; }
     if (k == "food.cropDrink") { motion.food.cropDrink = (float)std::atof(v.c_str()); return true; }
     if (k == "food.preyLoad") { motion.food.preyLoad = (float)std::atof(v.c_str()); return true; }
-    if (k == "food.preyMore") { motion.food.preyMore = (float)std::atof(v.c_str()); return true; }
     if (k == "food.preyTime") { motion.food.preyTime = (float)std::atof(v.c_str()); return true; }
     if (k == "food.tapTime") { motion.food.tapTime = (float)std::atof(v.c_str()); return true; }
     if (k == "food.larvaDays") { motion.food.larvaDays = (float)std::atof(v.c_str()); return true; }
@@ -1031,7 +1030,6 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "waterPerUl") { motion.food.waterPerUl = (float)std::atof(v.c_str()); return true; }
     if (k == "cropDrink") { motion.food.cropDrink = (float)std::atof(v.c_str()); return true; }
     if (k == "preyLoad") { motion.food.preyLoad = (float)std::atof(v.c_str()); return true; }
-    if (k == "preyMore") { motion.food.preyMore = (float)std::atof(v.c_str()); return true; }
     if (k == "preyTime") { motion.food.preyTime = (float)std::atof(v.c_str()); return true; }
     if (k == "larvaDays") { motion.food.larvaDays = (float)std::atof(v.c_str()); return true; }
     if (k == "larvaProtein") { motion.food.larvaProtein = (float)std::atof(v.c_str()); return true; }
@@ -1752,7 +1750,6 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.waterPerUl") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterPerUl); out = b; return true; }
     if (k == "food.cropDrink") { std::snprintf(b, sizeof b, "%g", (double)motion.food.cropDrink); out = b; return true; }
     if (k == "food.preyLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.preyLoad); out = b; return true; }
-    if (k == "food.preyMore") { std::snprintf(b, sizeof b, "%g", (double)motion.food.preyMore); out = b; return true; }
     if (k == "food.preyTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.preyTime); out = b; return true; }
     if (k == "food.tapTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.tapTime); out = b; return true; }
     if (k == "food.larvaDays") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaDays); out = b; return true; }
@@ -2469,7 +2466,6 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "waterPerUl") { std::snprintf(b, sizeof b, "%g", (double)motion.food.waterPerUl); out = b; return true; }
     if (k == "cropDrink") { std::snprintf(b, sizeof b, "%g", (double)motion.food.cropDrink); out = b; return true; }
     if (k == "preyLoad") { std::snprintf(b, sizeof b, "%g", (double)motion.food.preyLoad); out = b; return true; }
-    if (k == "preyMore") { std::snprintf(b, sizeof b, "%g", (double)motion.food.preyMore); out = b; return true; }
     if (k == "preyTime") { std::snprintf(b, sizeof b, "%g", (double)motion.food.preyTime); out = b; return true; }
     if (k == "larvaDays") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaDays); out = b; return true; }
     if (k == "larvaProtein") { std::snprintf(b, sizeof b, "%g", (double)motion.food.larvaProtein); out = b; return true; }
@@ -3190,7 +3186,6 @@ std::vector<std::string> SettingNames()
         "food.waterPerUl",
         "food.cropDrink",
         "food.preyLoad",
-        "food.preyMore",
         "food.preyTime",
         "food.tapTime",
         "food.larvaDays",
@@ -3917,7 +3912,6 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "waterPerUl = " "%g" "\n", (double)motion.food.waterPerUl); r += b;
     std::snprintf(b, sizeof b, "cropDrink = " "%g" "\n", (double)motion.food.cropDrink); r += b;
     std::snprintf(b, sizeof b, "preyLoad = " "%g" "\n", (double)motion.food.preyLoad); r += b;
-    std::snprintf(b, sizeof b, "preyMore = " "%g" "\n", (double)motion.food.preyMore); r += b;
     std::snprintf(b, sizeof b, "preyTime = " "%g" "\n", (double)motion.food.preyTime); r += b;
     std::snprintf(b, sizeof b, "larvaDays = " "%g" "\n", (double)motion.food.larvaDays); r += b;
     std::snprintf(b, sizeof b, "larvaProtein = " "%g" "\n", (double)motion.food.larvaProtein); r += b;
