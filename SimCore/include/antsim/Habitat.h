@@ -478,6 +478,7 @@ namespace AntSim
         bool PreyClear(float x, float z, float half) const;
         float PreyGround(float x, float z) const;
         void GuardAphids(SimWorld& w);
+        void Sip(SimWorld& w, int i);             // Wache trinkt nebenbei Honigtau
         // Erdmantel am Stängelfuß (HabitatMantle.cpp)
         bool BuildMantle(SimWorld& w, int i);
         int MantleSite(const SoilSystem& soil);

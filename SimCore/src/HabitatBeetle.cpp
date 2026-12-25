@@ -289,8 +289,8 @@ namespace AntSim
             if (o.kind != OrderKind::None && o.kind != OrderKind::Tend) continue;
             if (busy >= s.beetleAttackers || b.state == BeetleState::Flee) continue;
             if (food.Length() > i && food[i].role != FoodRole::None) continue; // trinkt gerade
-            // Am Käfer anstoßen; eine Wache bemerkt ihn auch aus einigen mm, und wird er gebissen, kommen andere dazu (Alarmduft, nah)
-            float chance = d <= Touch ? 3.0f : o.kind == OrderKind::Tend && d < 14.0f ? 0.3f : angry && d < 14.0f ? 0.15f : 0.0f;
+            // Am Käfer anstoßen; eine Wache bemerkt ihn auch weiter weg am selben Stängel (Annahme), und wird er gebissen, kommen andere dazu (Alarmduft, nah)
+            float chance = d <= Touch ? 3.0f : o.kind == OrderKind::Tend && d < 25.0f ? 0.3f : angry && d < 14.0f ? 0.15f : 0.0f;
             if (chance <= 0.0f || r.NextFloat() >= chance * dt) continue;
             const int tend = o.kind == OrderKind::Tend ? 1 : 0;
             o = AntOrder();

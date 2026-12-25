@@ -172,6 +172,18 @@ namespace AntSim
             int k = a.foodKnown != 0 ? SourceAt(b.goal) : -1, o = SourceAt(m.altGoal);
             if (o >= 0 && sources[o].kind == m.want && (k < 0 || sources[k].kind != m.want)) SwapPlace(a, m, b);
         }
+        // Melkerinnen bleiben ihren Läusen treu (im hungrigen Nest holt jede, was am meisten bringt; Annahme) und stört nicht, dass Honigtau fader ist als Zuckerwasser
+        if (m.milker != 0 && m.want == ForageSource::Sugar && m.hungerSeen < s.waitHunger)
+        {
+            int k = -1;
+            for (int q = 0; q < sources.Length() && k < 0; q++) if (sources[q].plant != 0 && sources[q].radius > 0.0f && sources[q].amount > 0.01f) k = q;
+            if (k >= 0 && a.rng.NextFloat() < aphidLoyal)
+            {
+                a.foodKnown = 1; a.foodMem = int3(sources[k].pos); b.goal = (byte)(1 + sources[k].item);
+                b.visits = (ushort)math::max(5, (int)b.visits);
+                m.expects = sources[k].molar;
+            }
+        }
         // Viele Kundschafterinnen lassen Eiweiß liegen und laufen weiter (Portha 2004); je dringender der Bedarf, desto seltener
         int place = a.foodKnown != 0 ? SourceAt(b.goal) : -1;
         m.hunt = (byte)(m.want == ForageSource::Protein ? 1 : 0);
@@ -1100,7 +1112,7 @@ namespace AntSim
         if (w.Motion.Food.Settings != nullptr) { v.cropMax = w.Motion.Food.Settings->cropMax; v.preyLoad = w.Motion.Food.Settings->preyLoad; }
         v.protein = w.Motion.Food.Protein;
         v.heightMap = w.Soil.HeightMap; v.initialHeight = w.Soil.InitialHeight;
-        v.smell = Smell; v.home = Home; v.sources = Sources; v.food = w.Ants.Food; v.minds = Minds; v.bio = w.Bio;
+        v.smell = Smell; v.home = Home; v.sources = Sources; v.aphidLoyal = w.Habitat.On ? w.Ants.Settings->habitat.aphidLoyal : 0.0f; v.food = w.Ants.Food; v.minds = Minds; v.bio = w.Bio;
         return v;
     }
 }

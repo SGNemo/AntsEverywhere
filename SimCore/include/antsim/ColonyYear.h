@@ -243,7 +243,7 @@ namespace AntSim
         float Fertility = 1.0f;
         Rivals Others;                   // Mitgründerinnen; gezeichnet als Sexuals mit state Founder/Fight
         float Wind = 0.0f;               // im Zimmer windstill
-        int EggsLaid = 0, EggsEaten = 0, FlownGynes = 0, FlownMales = 0, Skipped = 0, NestDug = 0, NestPlaced = 0;
+        int EggsLaid = 0, EggsEaten = 0, LarvaeEaten = 0, FlownGynes = 0, FlownMales = 0, Skipped = 0, NestDug = 0, NestPlaced = 0;
         int DeadAge = 0, DeadHunger = 0, DeadThirst = 0, DeadClimate = 0;
 
         /// Jungköniginnen, die ausgeflogen sind (die letzten MaxDaughters, älteste zuerst). Begattet gelten alle (Annahme).
