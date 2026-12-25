@@ -39,8 +39,11 @@ public:
 	void FrameBlock(const FVector& Center, const FVector& Size, float BaseZ);
 	/// Nestlicht geht an: sanft so nah heran, dass die Kammern das Bild füllen (nie weiter weg als jetzt). LeaveNest fährt
 	/// zurück, wenn der Spieler die Kamera inzwischen nicht selbst verschoben hat.
-	void FrameNest(const FBox& Rooms);
+	/// ToGlass = Abstand der Kammern zur Scheibe, UnderSod = so weit liegt die Unterkante der Grassode dort über ihnen (cm).
+	void FrameNest(const FBox& Rooms, float ToGlass, float UnderSod);
 	void LeaveNest();
+	/// Ein Stück zurück, je Bild gerufen, bis die Kamera aus der Erde heraus ist.
+	void BackOut();
 
 	/// Makro-Unschärfe wie in einem Naturfilm: nah dran verschwimmt, was nicht in der Schärfe liegt; das ganze Becken
 	/// bleibt scharf. Scharf ist die Ameise in der Bildmitte, sonst der Boden dort (AntMacroLens.h).
@@ -73,7 +76,7 @@ private:
 	float RideFocus = 0.3f;
 	bool bAtNest = false;
 	FVector NestTarget = FVector::ZeroVector, TargetBefore = FVector::ZeroVector;
-	float DistanceBefore = 45.f;
+	float DistanceBefore = 45.f, PitchBefore = 12.f, NestPitch = 0.f;
 	float CurYaw = 0.f, CurPitch = 12.f, CurDistance = 45.f;
 	FVector CurTarget = FVector::ZeroVector;
 	bool bFirst = true;
