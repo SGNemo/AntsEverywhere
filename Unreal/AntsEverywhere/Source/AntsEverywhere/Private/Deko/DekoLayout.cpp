@@ -381,6 +381,26 @@ namespace Deko
 				}
 		}
 
+		// ---- Die Flecken hören 4 mm vor dem Glas auf: Streifen aus einzelnen Krümeln bis an die Scheibe, mal dicht, mal offen.
+		// Kleiner als 0,3 mm hoch, für die Ameisen also kein Hindernis (eigene Zufallsfolge)
+		{
+			Rng er{ 33091u };
+			for (int i = 0; i < 7000; i++)
+			{
+				const float2 mitte = gr.At(er.Next(), er.Next());
+				const float a = TwoPi * er.Next(), r1 = er.Next(), r2 = er.Next(), r3 = er.Next(), r4 = er.Next(), r5 = er.Next();
+				// von innen bis an die Scheibe schieben, dann ein Stück zurück
+				const float2 rand = gr.Keep(mitte.x + 400.0f * std::cos(a), mitte.y + 400.0f * std::sin(a), 0.3f + 5.2f * r1 * r1);
+				const float x = rand.x, z = rand.y;
+				const float clump = 0.5f + 0.9f * AntSim::noise::cnoise(float2(x * 0.12f + 5.0f, z * 0.12f + 91.0f));
+				if (r2 > 0.35f + 0.65f * clump || !gr.Free(x, z, 0.0f)) continue;
+				if (w.Habitat.HasStream() && w.Habitat.StreamEdge[gr.Column(x, z)] < 0.5f) continue;
+				const float size = 0.022f + 0.030f * r3 * r3;
+				if (gr.Edge(x, z) < size * 5.0f) continue;
+				out.push_back(Place(gr, KrumeA + (r4 > 0.5f ? 1 : 0), x, z, r5 * TwoPi, size, r4, size * 0.4f, 0.6f, size * 0.05f));
+			}
+		}
+
 		// ---- Trockene Fichtennadeln: wenige, zu zweit oder dritt beieinander, eher hinten (eigene Zufallsfolge)
 		{
 			Rng nr{ 90217u };
@@ -395,8 +415,8 @@ namespace Deko
 					const float x = mitte.x + nr.Range(-7.0f, 7.0f), z = mitte.y + nr.Range(-7.0f, 7.0f), s = 0.8f + 0.35f * r2;
 					if (MossAt(fx, fz) > 0.45f || GravelAt(fx, fz) > 0.45f || NestDist(x, z) < 16.0f) continue;
 					if (!gr.Free(x, z, 6.0f * s) || gr.Edge(x, z) < 7.5f * s) continue;
-					// Halb in der Erde wie die Holzfasern: nur Bild, Ameisen laufen sonst durch sie hindurch
-					out.push_back(Place(gr, r3 < 0.5f ? NadelA : NadelB, x, z, r1 * TwoPi, s, r3, 0.03f, 1.0f, 0.030f * s));
+					// Nur Bild: 0,4 mm dünn, die Ameisen setzen die Füße darüber
+					out.push_back(Place(gr, r3 < 0.5f ? NadelA : NadelB, x, z, r1 * TwoPi, s, r3, 0.03f, 1.0f, 0.004f * s));
 				}
 			}
 		}
@@ -536,6 +556,9 @@ namespace Deko
 				return false;
 			};
 
+			std::vector<float2> trees;
+			auto Tree = [&](float x, float z) { float d = 99.0f; for (const float2& t : trees) d = m::min(d, m::length(float2(x, z) - t)); return d; };
+
 			// ---- gesetzte große Pflanzen: Platz am Stamm, Abstand zur Scheibe (die Zweigspitzen drückt das Material zurück)
 			struct Big { int mesh; float x, y, scale, room, edge; };
 			static const Big Bigs[] = {
@@ -553,6 +576,7 @@ namespace Deko
 					const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
 					float2 at;
 					if (!Spot(At(b.x, b.y), b.room, b.edge, at)) continue;
+					if (b.mesh <= TanneA) trees.push_back(at);
 					Put(b.mesh, at.x, at.y, r1 * TwoPi, b.scale, r2, b.mesh <= TanneA ? 3.0f : 1.4f * b.scale, 0.07f * r3, r4 * TwoPi, 0.03f);
 				}
 			}
@@ -570,7 +594,7 @@ namespace Deko
 					if (r1 > want) continue;
 					const float2 at = At(x, y);
 					const float shore = Shore(at.x, at.y);
-					if (Nest(at.x, at.y) < 26.0f || Stem(at.x, at.y) < 6.0f || shore < 5.0f || Dish(at.x, at.y) < 5.0f || !gr.Free(at.x, at.y, 1.7f)) continue;
+					if (Nest(at.x, at.y) < 26.0f || Stem(at.x, at.y) < 6.0f || shore < 5.0f || Tree(at.x, at.y) < 6.5f || Dish(at.x, at.y) < 5.0f || !gr.Free(at.x, at.y, 1.7f)) continue;
 					if (shore < 11.0f && r6 < 0.6f) continue; // Blick aufs Wasser
 					int mesh; float scale, room, height;
 					if (kind < 0.70f || (kind < 0.86f && shore < 22.0f)) // am Bach bleibt das Gras kurz
@@ -649,8 +673,50 @@ namespace Deko
 					{
 						const float s = 0.14f + 0.50f * r2 * r2 * r2 * r2;
 						if (!gr.Free(x, z, 1.0f + 3.0f * s) || gr.Edge(x, z) < 7.0f * s) continue;
-						Put(SplittA + (int)(r3 * 4.999f), x, z, r4 * TwoPi, s, r5, 0.25f * s, 0.5f * r5, r1 * 77.0f, 0.02f * s);
+						Put(SplittA + (int)(r3 * 4.999f), x, z, r4 * TwoPi, s, r5, 0.25f * s, 0.5f * r5, r1 * 77.0f, (0.04f + 0.06f * r3) * s); // eingegraben, nicht hingelegt
 					}
+				}
+			}
+
+			// ---- Streu: Nadeln, Blattstücke, Rinde und Reisig sammeln sich in Nestern, wo der Wind sie liegen lässt: am Fuß der
+			// Felsen, unter den Bäumchen und zwischen dem Gras. Um das Nest bleibt es frei.
+			// Nur Bild und flach eingesunken wie die übrigen Nadeln und Fasern (eigene Zufallsfolge)
+			{
+				Rng lr{ 118801u };
+				/// Nähe zu einem Stein (1 = daneben, 0 = weiter als 8 mm)
+				auto Wall = [&](float x, float z)
+				{
+					for (int k = 1; k <= 4; k++)
+						for (int a = 0; a < 8; a++)
+						{
+							const float wx = x + 2.0f * (float)k * std::cos(0.7854f * (float)a), wz = z + 2.0f * (float)k * std::sin(0.7854f * (float)a);
+							if (gr.Inside(wx, wz) && gr.solid[(size_t)gr.Column(wx, wz)]) return 1.0f - 0.22f * (float)(k - 1);
+						}
+					return 0.0f;
+				};
+				for (int i = 0; i < 24000; i++)
+				{
+					const float2 at = gr.At(lr.Next(), lr.Next());
+					const float r1 = lr.Next(), r2 = lr.Next(), r3 = lr.Next(), r4 = lr.Next(), r5 = lr.Next(), kind = lr.Next();
+					const float x = at.x, z = at.y, nest = Nest(x, z);
+					if (nest < 24.0f || Shore(x, z) < 3.0f || Dish(x, z) < 3.0f || Stem(x, z) < 4.0f || !gr.Inside(x, z)) continue;
+					const float tree = m::saturate(1.0f - Tree(x, z) / 26.0f);
+					const float heap = m::saturate(1.5f * AntSim::noise::cnoise(float2(x * 0.075f + 140.0f, z * 0.075f + 12.0f)) - 0.15f);
+					const float want = 0.03f + 0.42f * heap + 0.40f * Wall(x, z) * (0.3f + heap) + 0.75f * tree * tree;
+					if (r1 > want * m::saturate((nest - 20.0f) / 14.0f)) continue;
+					int mesh; float s, room, sink, height = 0.03f;
+					if (kind < 0.56f + 0.32f * tree) { mesh = r2 < 0.5f ? NadelA : NadelB; s = 0.55f + 0.60f * r3; room = 6.6f * s; sink = (0.010f * r5 - 0.004f) * s; }
+					else if (kind < 0.80f) { mesh = LaubA + (int)(r2 * 3.999f); s = 0.13f + 0.42f * r3 * r3; room = 5.0f * s; sink = -0.004f; height = 0.05f; }
+					else if (kind < 0.94f) { mesh = r2 < 0.5f ? RindenkruemelA : RindenkruemelB; s = 0.08f + 0.34f * r3 * r3; room = 5.0f * s; sink = 0.02f * s; }
+					else { mesh = ZweigC; s = 0.18f + 0.35f * r3; room = 9.5f * s; sink = m::max(0.0f, 0.195f * s - 0.035f); }
+					if (!gr.Free(x, z, m::min(room, 3.5f)) || gr.Edge(x, z) < room + 0.3f) continue;
+					// lange Teile dürfen nicht in den Stein ragen
+					const float yaw = r4 * TwoPi;
+					bool hits = false;
+					if (mesh == NadelA || mesh == NadelB || mesh == ZweigC)
+						for (float l = -room; l <= room && !hits; l += 1.0f) hits = !gr.Free(x - l * std::sin(yaw), z + l * std::cos(yaw), 0.0f);
+					if (hits) continue;
+					Put(mesh, x, z, yaw, s, r5, height, 0.10f * r2, r1 * 211.0f, sink);
 				}
 			}
 		}
