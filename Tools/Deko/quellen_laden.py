@@ -11,8 +11,8 @@ ASSETS = ["moss_01", "namaqualand_stones_01", "namaqualand_rocks_01", "stone_01"
 # Kachelbare Fotos: Stein (hell, grau) und Erde für die Krümel; dreiseitig projiziert, darum ohne Nähte
 # Wiese des Hochzeitsflug-Intros (wiese.py)
 WIESE = ["grass_medium_01", "dandelion_01", "weed_plant_02"]
-# Biotop (biotop_backen.py): Felsen, Bäumchen, Gras, Kräuter
-BIOTOP = ["rock_moss_set_01", "rock_moss_set_02", "pine_sapling_small", "fir_sapling", "grass_medium_01", "grass_medium_02",
+# Biotop (biotop_backen.py, felsfall.py): Felswand am Bach, Felsen, Bäumchen, Gras, Kräuter
+BIOTOP = ["rock_face_01", "rock_moss_set_01", "rock_moss_set_02", "pine_sapling_small", "fir_sapling", "grass_medium_01", "grass_medium_02",
           "celandine_01", "dandelion_01", "periwinkle_plant"]
 WALD = "mossy_forest"   # Himmel für draussen.py, 4k
 SCANS = ["boulder_01", "namaqualand_boulder_03", "dead_tree_trunk_02"]   # Felsen und Stamm, Fotos in 4k

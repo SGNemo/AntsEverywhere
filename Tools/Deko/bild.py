@@ -261,6 +261,9 @@ def biotop_mat(key):
         tief = m.math("POWER", m.math("ADD", m.math("MULTIPLY", ecke.outputs[0], 0.8), 0.2), 1.5)
         col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", tief, (0.34, 0.29, 0.25), (1.1, 1.1, 1.1)))
         col = m.mix("MIX", ecke.outputs[1], (0.06, 0.038, 0.024), col)
+        if key == "wand":                            # nass neben dem Wasserfall (Eckenfarbe blau)
+            col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[2], (0.36, 0.38, 0.33), (1.0, 1.0, 1.0)))
+            m.link(m.math("ADD", m.math("MULTIPLY", ecke.outputs[2], 0.50), 0.25), m.b.inputs["Roughness"])
     else:
         col = natur(m, key, col, m.n("ShaderNodeObjectInfo").outputs["Random"])
         col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[0], (0.25, 0.25, 0.25), (1.0, 1.0, 1.0)))
