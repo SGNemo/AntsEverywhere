@@ -550,7 +550,7 @@ void AAntTerrarium::ShowGlass(bool bOn)
 void AAntTerrarium::SetRoomLight(float Brightness)
 {
 	RoomLight = Brightness;
-	for (UPrimitiveComponent* C : GlassPanes) if (C) C->SetCustomPrimitiveDataFloat(0, RoomLight * Mirror * 0.6f); // 0,6: das Zimmer ist seit VERSION 67 heller, die Scheiben sollen nicht mehr blenden
+	for (UPrimitiveComponent* C : GlassPanes) if (C) C->SetCustomPrimitiveDataFloat(0, RoomLight * Mirror * (bNature ? 0.05f : 0.6f)); // 0,6: das Zimmer ist seit VERSION 67 heller, die Scheiben sollen nicht mehr blenden
 	if (!Table) return;
 	// Der Tisch blendet an den hinteren Kanten weich ins Zimmerfoto über (M_Holz): Helligkeit, Mitte und halbe Größe
 	const FBox Bounds = Table->CalcBounds(Table->GetComponentTransform()).GetBox();
@@ -560,6 +560,21 @@ void AAntTerrarium::SetRoomLight(float Brightness)
 	Table->SetCustomPrimitiveDataFloat(2, (float)Mid.Y);
 	Table->SetCustomPrimitiveDataFloat(3, (float)Half.X);
 	Table->SetCustomPrimitiveDataFloat(4, (float)Half.Y);
+}
+
+void AAntTerrarium::SetNature(bool bOn)
+{
+	bNature = bOn;
+	if (Table)
+	{
+		UMaterialInterface* Ground = bOn ? LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Waldboden.M_Waldboden"), MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
+		Table->SetMaterial(0, Ground ? Ground : Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)));
+	}
+	for (UStaticMeshComponent* C : Boxes)
+	{
+		if (C && (C->GetName().StartsWith(TEXT("Kante")) || C->GetName().StartsWith(TEXT("Silikon")))) C->SetVisibility(!bOn);
+	}
+	SetRoomLight(RoomLight);
 }
 
 void AAntTerrarium::BuildStaticParts()
@@ -720,7 +735,7 @@ void AAntTerrarium::BuildStaticParts()
 		Ring(a + glass + 0.4f, 0.52f, TubeR, TubeR + 0.13f);
 		Ring(b - glass - 0.4f, 0.52f, TubeR, TubeR + 0.13f);
 	}
-	SetRoomLight(RoomLight); // neue Scheiben kennen die Helligkeit noch nicht
+	SetNature(bNature); // neue Scheiben kennen Umgebung und Helligkeit noch nicht
 	if (bXRayShown) // Neustart, Laden und Anstecken bei eingeschaltetem Röntgen
 	{
 		if (Table) Table->SetVisibility(false);

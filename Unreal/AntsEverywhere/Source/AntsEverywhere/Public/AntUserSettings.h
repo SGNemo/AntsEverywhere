@@ -43,6 +43,9 @@ public:
 	float GetSimBudget() const { return SimBudget; }
 	void SetSimBudget(float Ms) { SimBudget = Ms; bTouched = true; }
 	void MarkTouched() { bTouched = true; }
+	/// Umgebung des Terrariums: false = Zimmer, true = Natur (Wald). Gehört zu keiner Grafikstufe.
+	bool IsNature() const { return bNature; }
+	void SetNature(bool bOn) { bNature = bOn; }
 	/// Fenster oder Auflösung wurden verstellt: nur dann fasst das nächste Anwenden das Fenster an.
 	void MarkWindow() { bTouched = true; bWindowChanged = true; }
 	/// Was Unreal gerade wirklich eingestellt hat (fürs Log, damit man sieht, ob eine Stufe ankommt).
@@ -76,6 +79,7 @@ private:
 	void RememberEditor();
 
 	UPROPERTY(config) bool bTouched = false;
+	UPROPERTY(config) bool bNature = false;
 	UPROPERTY(config) int32 LevelLicht = 3;
 	UPROPERTY(config) int32 LevelSchatten = 3;
 	UPROPERTY(config) int32 LevelTexturen = 3;
