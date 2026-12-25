@@ -906,11 +906,27 @@ namespace
         }
         if (std::find(want.begin(), want.end(), 111) != want.end())
         {
-            LiveResult p = LiveRun(o, "kost_eiweiss", proteinOnly, 25.0), g = LiveRun(o, "kost_gut", {}, 25.0);
+            // Messung geändert (25.12.): wie bei Test 10 mehrere Unterseeds zusammengezählt, Grenzen gleich. Ein Lauf hat nur 20 Tiere, ein Tier
+            // sind 5 Prozentpunkte; dasselbe Verhalten ergab je nach Startwert 4 bis 11 Tote.
+            const int reps = o.full ? 6 : 3;
+            auto pooled = [&](const char* name, const std::vector<std::pair<std::string, std::string>>& sets) {
+                auto res = Repeat(o, reps, [&](const Opt& q) {
+                    LiveResult a = LiveRun(q, name, sets, 25.0);
+                    return std::vector<double>{(double)a.dead, (double)a.start, (double)a.hungerF, (double)a.hungerI, (double)a.thirst, (double)a.age, a.days};
+                });
+                LiveResult a;
+                for (auto& v : res)
+                {
+                    if (v.size() < 7) continue;
+                    a.dead += (int)v[0]; a.start += (int)v[1]; a.hungerF += (int)v[2]; a.hungerI += (int)v[3]; a.thirst += (int)v[4]; a.age += (int)v[5]; a.days = v[6];
+                }
+                return a;
+            };
+            LiveResult p = pooled("kost_eiweiss", proteinOnly), g = pooled("kost_gut", {});
             double sp = p.start > 0 ? (double)p.dead / p.start : 0.0, sg = g.start > 0 ? (double)g.dead / g.start : 0.0;
             Row r; r.nr = 111;
-            r.ist = Fmt("nur Eiweiß %.0f Tage: %d/%d tot (%.0f %%; Hunger %d, Durst %d, Alter %d); mit Futter: %d/%d tot (%.0f %%)",
-                        p.days, p.dead, p.start, 100 * sp, p.hungerF + p.hungerI, p.thirst, p.age, g.dead, g.start, 100 * sg);
+            r.ist = Fmt("%d Läufe zusammen, nur Eiweiß %.0f Tage: %d/%d tot (%.0f %%; Hunger %d, Durst %d, Alter %d); mit Futter: %d/%d tot (%.0f %%)",
+                        reps, p.days, p.dead, p.start, 100 * sp, p.hungerF + p.hungerI, p.thirst, p.age, g.dead, g.start, 100 * sg);
             r.note = "Simulation: 25–60 % tot in 25 d (aus Lebensdauer 8–25 % von gut, also 27–86 d im Mittel) und mehr als mit Futter";
             r.st = sp >= 0.25 && sp <= 0.60 && sp > sg ? St::Pass : St::Fail;
             rows.push_back(r);
