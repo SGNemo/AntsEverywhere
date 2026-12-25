@@ -133,7 +133,8 @@ namespace AntSim
         if (searching) { bout = math::min(bout, 1.7f); pause = math::min(pause, 0.4f); }
 
         // Hat sie eben noch geruht und jetzt etwas vor, endet die lange Ruhepause (sonst stand sie bis zu Minuten mit der Larve im Kiefer)
-        if (!rest && g.dozed != 0 && g.mode == GaitMode::Stop) g.timer = math::min(g.timer, m.stopTime);
+        // Sammlerinnen machen sich weiter nach und nach auf den Weg, sonst drängen sie sich am Ausgang (Test 17)
+        if (!rest && a.state != AntState::Forage && g.dozed != 0 && g.mode == GaitMode::Stop) g.timer = math::min(g.timer, m.stopTime);
         g.dozed = rest ? 1 : 0;
 
         g.timer -= dt;
