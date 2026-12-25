@@ -193,14 +193,14 @@ def kiefer_scan_mat():
     sk = m.n("ShaderNodeVectorMath", operation="SCALE"); sk.inputs["Scale"].default_value = .16; m.l(wo.outputs["Color"], sk.inputs[0]); m.l(tc, ver.inputs[0]); m.l(sk.outputs[0], ver.inputs[1])      # Riefen laufen leicht geschwungen
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .10); m.l(ver.outputs[0], mp.inputs[0])
     grob, zart = m.noise(mp.outputs[0], 17, 3, .6), m.noise(mp.outputs[0], 55, 3, .6); fleck, korn = m.noise(tc, 5, 5, .65), m.noise(tc, 60, 4, .7)
-    col = m.ramp(z.outputs[2], [(.05, (.050, .0195, .0085)), (.40, (.240, .0900, .0340)), (.72, (.250, .0980, .0380)), (.98, (.090, .0330, .0130))])
-    col = m.mix(m.ramp(fleck, [(.44, (0, 0, 0)), (.80, (.28, .28, .28))]), col, (.030, .0105, .0050)); col = m.mix(m.ramp(grob, [(.36, (.7, .7, .7)), (.52, (0, 0, 0))]), col, (.0160, .0062, .0034))
-    kau = m.math("MULTIPLY", m.math("SUBTRACT", -.50, z.outputs[0], clamp=True), 7, clamp=True); col = m.mix(kau, col, (.0110, .0046, .0026))
+    col = m.ramp(z.outputs[2], [(.10, (.030, .0125, .0070)), (.36, (.130, .0500, .0230)), (.62, (.200, .0770, .0345)), (.84, (.060, .0230, .0110))])
+    col = m.mix(m.ramp(fleck, [(.44, (0, 0, 0)), (.80, (.18, .18, .18))]), col, (.030, .0105, .0050)); col = m.mix(m.ramp(grob, [(.38, (.60, .60, .60)), (.54, (0, 0, 0))]), col, (.0160, .0062, .0034))
+    kau = m.math("MULTIPLY", m.math("SUBTRACT", -.53, z.outputs[0], clamp=True), 8, clamp=True); col = m.mix(kau, col, (.0130, .0054, .0032))
     m.l(col, m.b.inputs["Base Color"])
-    m.l(m.math("ADD", .11, m.math("MULTIPLY", korn, .28)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .50
+    m.l(m.math("ADD", .11, m.math("MULTIPLY", korn, .28)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .75
     vo = m.n("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 11; m.l(tc, vo.inputs["Vector"]); gr = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 5), 1)      # Grübchen, aus denen die Borsten kommen
-    h = m.math("ADD", m.math("ADD", m.math("MULTIPLY", grob, 1.2), m.math("MULTIPLY", zart, .55)), m.math("ADD", m.math("MULTIPLY", korn, .40), m.math("MULTIPLY", gr, .30)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .8; bu.inputs["Distance"].default_value = .032; m.l(h, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
+    h = m.math("ADD", m.math("ADD", m.math("MULTIPLY", grob, .5), m.math("MULTIPLY", zart, .9)), m.math("ADD", m.math("MULTIPLY", korn, .40), m.math("MULTIPLY", gr, .30)))
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .7; bu.inputs["Distance"].default_value = .018; m.l(h, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
 
 
@@ -234,7 +234,6 @@ REGLER = []                                       # (Nodes, Trübung, Durchlass)
 ADER = .94                                         # Deckung der Adern; im Schlag weniger, sonst stehen sie als Borsten am Gelenk
 HAUTRAU = .07
 KOPF = 1.10                                         # Größe des Königinnenkopfs
-KIEFERNEIGUNG = 24                                      # Neigung der Scan-Kiefer nach unten (Grad)
 NICK, KIEFERHANG = (24, 26), 28                     # Königin: Neigung des Gesichts nach unten am Boden und zusätzlich im Flug, Kiefer dazu (Grad)
 KNIE = .16                                          # wie weit die Knie der Königin nach außen stehen (von oben gesehen verschwindet die Schiene sonst)
 RAUH = 0.0                                          # Zuschlag auf die Rauheit des Panzers
@@ -468,10 +467,10 @@ def ameise_teile(t):
         w = sd * (-.36 + auf_ + ((-.13 if sd > 0 else .03) if "spalt" in t else 0) + (0 if sd > 0 else .06 * np.clip(1 - np.asarray(auf_) / .2, 0, 1)))         # geschlossen liegt der eine über dem anderen
         r.append(("Kiefer", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * kl, kl, kl * (.86 if "spalt" in t else 1))))
     if echt:                                             # Kiefer aus dem Scan: geschlossen liegt der eine über dem anderen
-        ne = math.radians(KIEFERNEIGUNG); km, ko = kf * np.cos(ne) - ka * np.sin(ne), ka * np.cos(ne) + kf * np.sin(ne)      # nach unten eingelenkt und am Ansatz schmaler als der Kopf, sonst wirkt es wie ein Schnabel
         for sd in (1, -1):
-            w = np.asarray(auf_) - .07 if sd > 0 else -np.asarray(auf_) * .7; an = H + kf * (.0388 * G) + ks * (sd * .0176 * G) - ka * ((.0046 if sd > 0 else .0092) * G)
-            r.append(("KieferA", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * .0335 * G, .0320 * G, .0330 * G)))
+            w = np.asarray(auf_) + .15 if sd > 0 else .11 - np.asarray(auf_); an = H + kf * (.0405 * G) + ks * ((.0205 if sd > 0 else -.0215) * G) - ka * ((.0056 if sd > 0 else .0042) * G)      # Ort, Größe und Neigung genau wie im Scan
+            ne = math.radians(8 if sd > 0 else 0); km, ko = kf * np.cos(ne) - ka * np.sin(ne), ka * np.cos(ne) + kf * np.sin(ne)      # der untere taucht zur Spitze hin unter den oberen
+            r.append(("KieferA", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * .0385 * G, (.0370 if sd > 0 else .0385) * G, (.0355 if sd > 0 else .0385) * G)))
     J = beine(t["gelenke"], T, fwd, up, G, art, t["luft"])
     if echt:                                             # Beine beginnen an den Hüftspitzen des Scans
         ob = nrm(up - fwd * dot(up, fwd)); sx = np.cross(fwd, ob)

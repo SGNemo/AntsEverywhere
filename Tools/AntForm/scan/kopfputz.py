@@ -11,6 +11,7 @@ from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
 
 H, LO, N = .0005, np.array([-.054, -.062, -.056]), np.array([217, 236, 270])         # oben Luft für das Schließen der Gruben
+RAND = np.array([(0, .0502), (.0034, .0500), (.0075, .0489), (.0125, .0471), (.0170, .0449), (.0208, .0431), (.0270, .0413), (.0300, .0402), (.0345, .0382)])      # Vorderrand von Stirnschild und Wangen, im rohen Scan abgelesen: ein weiches V, darunter kommen die Kiefer hervor
 GRUBE = np.array([.0196, .0262, .0112])              # Mitte der Fühlergrube auf der Oberfläche (links gespiegelt)
 
 
@@ -91,8 +92,8 @@ if __name__ == "__main__":
     q = np.load(sys.argv[1]); v = q["v"].astype(np.float32); n = q["n"] / 32000.
     D, (x, y, z, ax) = putzen(feld(v, n))
     # Kiefer ab: Schnitt knapp vor dem Vorderrand des Stirnschilds, Rand rund; dahinter ein Polster, damit man nicht hineinsieht
-    s = z - (.0492 - .10 * np.maximum(ax - .012, 0)); k = .0035; t = np.clip(.5 + .5 * (s - D) / k, 0, 1); D = D + (s - D) * t + k * t * (1 - t)
-    D = np.minimum(D, (np.sqrt((x / .0175) ** 2 + ((y + .0110) / .0055) ** 2 + ((z - .0490) / .0085) ** 2) - 1) * .0050)
+    s = z - np.interp(ax, *RAND.T); k = .0016; t = np.clip(.5 + .5 * (s - D) / k, 0, 1); D = D + (s - D) * t + k * t * (1 - t)
+    D = np.minimum(D, (np.sqrt((x / .0175) ** 2 + ((y + .0045) / .0055) ** 2 + ((z - .0490) / .0085) ** 2) - 1) * .0050)
     # Stirnschild: sanft gewölbt mit Mittelkiel, ringsum eine feine Naht
     cl = z - (.0190 + .55 * (np.sqrt(np.maximum(ax - .003, 0) ** 2 + .0050 ** 2) - .0050)); rand = .0215 + .12 * (.045 - z); vorn = step(.004, .012, y)
     D = D - vorn * step(-.004, .014, cl) * step(rand + .002, rand - .006, ax) * (.0013 * np.exp(-(ax / .0130) ** 2) + .00012 * np.exp(-(ax / .0022) ** 2))
