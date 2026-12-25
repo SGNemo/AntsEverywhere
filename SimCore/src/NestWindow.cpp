@@ -22,6 +22,23 @@ namespace AntSim
             return (Dice(i, j) * (1 - fx) + Dice(i + 1, j) * fx) * (1 - fy) + (Dice(i, j + 1) * (1 - fx) + Dice(i + 1, j + 1) * fx) * fy;
         }
 
+        /// Erdbrocken der Größe s (Zellen): Höhe 0..1 der gewölbten Oberfläche des nächsten Brockens. Ohne Raster, denn jeder
+        /// Brocken liegt zufällig und ist verschieden groß; in den Fugen fällt sie auf 0.
+        float Clod(float x, float y, float s, int salt)
+        {
+            const float a = x / s, b = y / s;
+            const int i0 = (int)std::floor(a), j0 = (int)std::floor(b);
+            float best = 0.0f;
+            for (int j = j0 - 1; j <= j0 + 1; j++)
+            for (int i = i0 - 1; i <= i0 + 1; i++)
+            {
+                const float dx = a - (i + Dice(i + salt, j)), dy = b - (j + Dice(i, j + salt + 77));
+                const float r = 0.55f + 0.5f * Dice(i + 31, j + salt), q = 1.0f - (dx * dx + dy * dy) / (r * r);
+                if (q > 0.0f) best = std::max(best, std::sqrt(q) * (0.5f + 0.5f * Dice(i - salt, j + 5)));
+            }
+            return best;
+        }
+
         int3 CellAt(int side, int3 size, int u, int y, int d)
         {
             switch (side)
@@ -81,19 +98,40 @@ namespace AntSim
         }
         if (NestColumns == 0) return;
 
-        // Trichter: größte Tiefe, die um steep je Zelle Abstand abnimmt (zwei Durchläufe statt jeder mit jedem)
-        const float s1 = steep, s2 = steep * 1.41421356f;
-        auto pull = [&](int u, int y, int du, int dy, float s)
+        // Trichter: größte Tiefe, die um steep je Zelle Abstand abnimmt. Zwei Durchläufe, die sich die Quellspalte merken
+        // und den geraden Abstand zu ihr nehmen: sonst wird der Rand ein Vieleck. Verzogen gemessen, damit er ausfranst.
+        std::vector<int> from(n, -1);
+        std::vector<float> wu(n), wy(n);
+        for (int y = 0; y < Y; y++)
+        for (int u = 0; u < U; u++)
+        {
+            const size_t i = (size_t)u + (size_t)y * U;
+            wu[i] = u + 16.0f * (Soft(u / 21.0f + 9.0f, y / 21.0f) - 0.5f) + 7.0f * (Soft(u / 8.0f, y / 8.0f + 40.0f) - 0.5f);
+            wy[i] = y + 16.0f * (Soft(u / 21.0f, y / 21.0f + 70.0f) - 0.5f) + 7.0f * (Soft(u / 8.0f + 60.0f, y / 8.0f) - 0.5f);
+            if (nest[i]) from[i] = (int)i;
+        }
+        const std::vector<float> source = cone;
+        auto pull = [&](int u, int y, int du, int dy)
         {
             const int a = u + du, b = y + dy;
             if (a < 0 || b < 0 || a >= U || b >= Y) return;
-            float& c = cone[(size_t)u + (size_t)y * U];
-            c = std::max(c, cone[(size_t)a + (size_t)b * U] - s);
+            const int f = from[(size_t)a + (size_t)b * U];
+            if (f < 0) return;
+            const size_t i = (size_t)u + (size_t)y * U;
+            const float x = wu[i] - wu[(size_t)f], z = wy[i] - wy[(size_t)f];
+            const float v = source[(size_t)f] - steep * std::sqrt(x * x + z * z);
+            if (v > cone[i]) { cone[i] = v; from[i] = f; }
         };
         for (int y = 0; y < Y; y++)
-        for (int u = 0; u < U; u++) { pull(u, y, -1, 0, s1); pull(u, y, 0, -1, s1); pull(u, y, -1, -1, s2); pull(u, y, 1, -1, s2); }
+        {
+            for (int u = 0; u < U; u++) { pull(u, y, -1, 0); pull(u, y, 0, -1); pull(u, y, -1, -1); pull(u, y, 1, -1); }
+            for (int u = U - 1; u >= 0; u--) pull(u, y, 1, 0);
+        }
         for (int y = Y - 1; y >= 0; y--)
-        for (int u = U - 1; u >= 0; u--) { pull(u, y, 1, 0, s1); pull(u, y, 0, 1, s1); pull(u, y, 1, 1, s2); pull(u, y, -1, 1, s2); }
+        {
+            for (int u = U - 1; u >= 0; u--) { pull(u, y, 1, 0); pull(u, y, 0, 1); pull(u, y, 1, 1); pull(u, y, -1, 1); }
+            for (int u = 0; u < U; u++) pull(u, y, -1, 0);
+        }
         for (size_t i = 0; i < n; i++) depth[i] = std::min(std::max(0.0f, cone[i]), lid[i]);
 
         for (int y = 0; y < Y; y++)
@@ -109,9 +147,12 @@ namespace AntSim
                 e = sum / k;
                 if (e >= 0.5f)
                 {
-                    // Bruchkante statt Treppenstufen: weiches Rauschen in zwei Größen und je Zelle ein Zufallsrest
-                    const float r = 5.0f * (Soft(u / 9.0f, y / 9.0f) - 0.5f) + 2.6f * (Soft(u / 3.5f + 50.0f, y / 3.5f) - 0.5f) + (Dice(u, y) - 0.5f);
-                    e = std::min(std::max(0.0f, e + r * std::min(1.0f, e / 12.0f)), std::max(e, lid[i]));
+                    // Bruchfläche aus Brocken und Krümeln, die verschieden weit vorstehen: verdeckt auch die Stufen der Zellen.
+                    // Am Rand laufen sie flach aus, dicht am Nest (lid) stehen sie kaum vor, damit die Kammer frei bleibt.
+                    const float x = wu[i], z = wy[i];
+                    const float r = 9.0f * Clod(x, z, 11.0f, 3) + 5.0f * Clod(x, z, 5.5f, 17) + 2.0f * Clod((float)u, (float)y, 2.6f, 29) - 6.0f;
+                    const float weight = (lid[i] < 1e8f ? 0.4f : 1.0f) * std::min(1.0f, e / 14.0f);
+                    e = std::min(std::max(0.0f, e - r * weight), std::max(e, lid[i]));
                 }
             }
             Open[i] = (short)std::min(T, (int)(e * std::min(1.0f, amount) + 0.5f));

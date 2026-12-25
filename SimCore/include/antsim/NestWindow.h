@@ -23,7 +23,7 @@ namespace AntSim
         /// Rechnet die Öffnung neu. side wie CutInfo (0 vorne, 1 links, 2 hinten, 3 rechts). steep = Zellen Tiefe je Zelle
         /// Abstand (kleiner = breiter offen), amount 0..1 blendet die Öffnung auf.
         void Build(const GridInfo& grid, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight,
-                   const NativeArray<ushort>& distOut, int side, float steep = 1.6f, float amount = 1.0f);
+                   const NativeArray<ushort>& distOut, int side, float steep = 1.3f, float amount = 1.0f);
 
         /// Trägt die Öffnung in einen Schnitt ein. Das Fenster muss leben, solange der Schnitt benutzt wird.
         void Apply(CutInfo& cut) const

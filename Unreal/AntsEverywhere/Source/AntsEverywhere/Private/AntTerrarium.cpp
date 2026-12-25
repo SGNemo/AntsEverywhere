@@ -970,7 +970,7 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 			TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Nestlicht);
 			St->bWantWindow = false;
 			TSharedPtr<AntSim::NestWindow> W = MakeShared<AntSim::NestWindow>();
-			W->Build(St->World.Soil.Grid, St->World.Soil.Cells, St->World.Soil.InitialHeight, St->World.Ants.DistOut, St->WantSide, 1.6f, St->WantAmount);
+			W->Build(St->World.Soil.Grid, St->World.Soil.Cells, St->World.Soil.InitialHeight, St->World.Ants.DistOut, St->WantSide, 1.3f, St->WantAmount);
 			St->NextWindow = W;
 		}
 	});
@@ -1013,6 +1013,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	if (Glow <= 0.f && Was <= 0.f && !S.Window)
 	{
 		for (UPointLightComponent* L : NestLamps) if (L && L->IsVisible()) L->SetVisibility(false);
+		if (NestFill && NestFill->IsVisible()) NestFill->SetVisibility(false);
 		return;
 	}
 
@@ -1040,7 +1041,10 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		S.WantAmount = NestOpen * NestOpen * (3.f - 2.f * NestOpen);
 	}
 
-	// Lämpchen: je fertiger Kammer eines unter der Decke
+	// Lämpchen: je fertiger Kammer eines unter der Decke, bei offener Erde in der vorderen Hälfte. In der Mitte beschien es
+	// am PC vor allem den Rand der Öffnung, Rückwand und Tiere blieben dunkel.
+	const int3 Front = Side == 0 ? int3(0, 0, -1) : Side == 1 ? int3(-1, 0, 0) : Side == 2 ? int3(0, 0, 1) : int3(1, 0, 0);
+	FVector Middle = FVector::ZeroVector; // Mitte der beleuchteten Kammern
 	int32 Lit = 0;
 	const auto& Rooms = S.World.Ants.Chambers;
 	const AntSim::GridInfo& g = SoilSys.Grid;
@@ -1050,9 +1054,16 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const AntSim::float4 Room = Rooms[k];
 		const AntSim::float4 Shape = S.World.Ants.ChamberShape[k];
 		if (Room.w <= 0.f || S.World.Ants.ChamberInfo[k].y < 40.f) continue;
-		// höchste freie Zelle über der Mitte, damit die Lampe nie in der Erde steckt
+		// höchste freie Zelle darüber, damit die Lampe nie in der Erde steckt
 		int3 At((int)Room.x, (int)Room.y, (int)Room.z);
 		if (!g.InBounds(At) || SoilSys.Cells[g.Index(At)] != AntSim::CellType::Air) continue;
+		const int Ahead = NestOpen > 0.f ? (int)(0.5f * (Side == 0 || Side == 2 ? Shape.z : Shape.x)) : 0;
+		for (int h = 0; h < Ahead; h++)
+		{
+			const int3 Next = At + Front;
+			if (!g.InBounds(Next) || SoilSys.Cells[g.Index(Next)] != AntSim::CellType::Air) break;
+			At = Next;
+		}
 		for (int h = 0; h < (int)Shape.y - 1; h++)
 		{
 			const int3 Up = At + int3(0, 1, 0);
@@ -1074,11 +1085,37 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		UPointLightComponent* L = NestLamps[Lit++];
 		const FVector Want = SimSpace::ToUE(g.Center(At));
 		if (!L->GetRelativeLocation().Equals(Want, 0.05f)) L->SetRelativeLocation(Want);
+		Middle += Want;
 		// 0,002 cd ergeben 1 cm vor dem Lämpchen rund 20 lx, das Zimmerlicht hat etwa 5 lx (geschätzt, am PC nachstellen)
 		L->SetIntensity(0.002f * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
 	for (int32 k = Lit; k < NestLamps.Num(); k++) if (NestLamps[k]) NestLamps[k]->SetVisibility(false);
+
+	const bool bFill = Lit > 0 && NestOpen > 0.f;
+	if (bFill)
+	{
+		if (!NestFill)
+		{
+			NestFill = NewObject<UPointLightComponent>(this);
+			NestFill->SetMobility(EComponentMobility::Movable);
+			NestFill->SetupAttachment(Root);
+			NestFill->SetIntensityUnits(ELightUnits::Candelas);
+			NestFill->SetLightColor(FLinearColor(1.f, 0.72f, 0.46f));
+			NestFill->SetAttenuationRadius(26.f);
+			NestFill->SetCastShadows(false);
+			NestFill->SetSpecularScale(0.f); // kein Lichtpunkt auf der Scheibe
+			NestFill->RegisterComponent();
+		}
+		// 14 cm vor der Mitte der Kammern, etwas höher und seitlich, damit Formen bleiben
+		const FVector Out = SimSpace::ToUE(AntSim::float3((float)Front.x, 0.f, (float)Front.z));
+		const FVector Goal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, 4.0);
+		const FVector Now = NestFill->GetRelativeLocation();
+		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, Goal, DeltaSeconds, 1.5f) : Goal);
+		// 0,03 cd ergeben dort rund 1,3 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
+		NestFill->SetIntensity(0.03f * NestGlow * NestOpen);
+	}
+	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }
 
 UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection)

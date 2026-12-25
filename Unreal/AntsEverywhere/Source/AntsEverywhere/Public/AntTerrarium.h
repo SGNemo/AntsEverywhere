@@ -76,7 +76,7 @@ public:
 	/// abends dunkel. Nur das Bild ändert sich, Nest und Simulation nicht (SimCore NestWindow).
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bNestLight = false;
 	/// Raumlicht im Nestlicht (Anteil) und Helligkeit der Kammern (ant.nestlicht <Kammern> <Raum>).
-	UPROPERTY(EditAnywhere, Category = "Ansicht") float NestRoomScale = 0.25f;
+	UPROPERTY(EditAnywhere, Category = "Ansicht") float NestRoomScale = 0.5f;
 	UPROPERTY(EditAnywhere, Category = "Ansicht") float NestGlow = 1.f;
 	/// Aus = einfarbiger Sand (schneller, zeigt die Form deutlicher).
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bRealisticSand = true;
@@ -308,6 +308,8 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Umgebung") TObjectPtr<UAntHabitatComponent> Habitat;
 	/// Warme Lämpchen in den Kammern (Nestlicht), werden bei Bedarf angelegt.
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> NestLamps;
+	/// Weicher Schein von außen in die Öffnung, ohne Schatten: sonst liegt sie unter der Grasnarbe schwarz da.
+	UPROPERTY() TObjectPtr<UPointLightComponent> NestFill;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;
