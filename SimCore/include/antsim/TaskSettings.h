@@ -35,7 +35,7 @@ namespace AntSim
         float digFreshShare = 0.7f;        // Grab-Reiz: so viel Anteil kommt von frischen Grabstellen (Rest: Gedränge)
         float digBookFrom = 25.0f;        // Zeitraffer Z: eine Grabhandlung zählt Z / digBookFrom Ladungen (Z = 100 → 4 = eine ganze Zelle)
         float digBookStart = 1.5f;        // ... und so viel häufiger fangen Gräberinnen an: Faktor (Z / digBookFrom) hoch das (Doc: Z-fach verbuchen)
-        float digShareMax = 0.5f;         // im Zeitraffer gräbt höchstens dieser Anteil der Arbeiterinnen gleichzeitig (sonst bleibt niemand für die Futtersuche; Annahme)
+        float digShareMax = 0.35f;        // im Zeitraffer gräbt höchstens dieser Anteil der Arbeiterinnen gleichzeitig (sonst bleibt niemand für die Futtersuche; Annahme, mit den kurzen Wegen draußen an Kammeranteil und Tiefe gemessen)
         float digShareFast = 0.25f;       // ... und bei sehr hohem Tempo (Z = 1000) nur noch dieser (Annahme, am Wachstum gemessen)
         float crowdPerNeed = 1.0f;        // Grab-Reiz aus Gedränge: 1 je so viele wache Tiere in der Zone
         float crowdNeedMax = 30.0f;        // Grab-Reiz aus Gedränge: höchstens so viel
