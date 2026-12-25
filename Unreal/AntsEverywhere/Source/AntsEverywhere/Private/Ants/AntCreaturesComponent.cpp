@@ -315,8 +315,8 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 static TAutoConsoleVariable<int32> CVarAntStrahlen(TEXT("ant.strahlen"), 2,
 	TEXT("Ameisen und Brut in der Strahlen-Szene (Lampenschatten, Spiegelung, Abprall-Licht): 2 = alles, 1 = ohne Beine, Fuehler und Kleinteile, 0 = nichts (zum Messen)"));
 
-static TAutoConsoleVariable<int32> CVarAntScan(TEXT("ant.scan"), 1,
-	TEXT("Arbeiterinnen nah an der Kamera: 1 = Kopf und Kiefer nach dem echten 3D-Scan, 0 = von Hand geformt wie vorher"));
+static TAutoConsoleVariable<int32> CVarAntScan(TEXT("ant.scan"), 0,
+	TEXT("Arbeiterinnen nah an der Kamera: 0 = Kopf von Hand geformt (Vorgabe), 1 = Kopf und Kiefer nach dem echten 3D-Scan"));
 
 static TAutoConsoleVariable<int32> CVarAntBeine(TEXT("ant.beine"), -1,
 	TEXT("ant.beine <n>: höchstens so viele Ameisen nah an der Kamera mit Beinen und Fühlern (-1 = MaxDetailed der Komponente, 0 = keine)"));

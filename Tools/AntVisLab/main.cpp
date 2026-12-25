@@ -119,7 +119,7 @@ namespace
     int Studio(const std::string& out)
     {
         PoseFrame f;
-        PoseSettings ps; if (const char* sc = std::getenv("ANTVIS_SCAN")) ps.scanForm = sc[0] != '0'; // ANTVIS_SCAN=0: alte Kopfform
+        PoseSettings ps; if (const char* sc = std::getenv("ANTVIS_SCAN")) ps.scanForm = sc[0] != '0'; // ANTVIS_SCAN=1: Kopf aus dem Scan
         std::vector<AntSim::AntBody> bodies;
         bodies.reserve(16);
         std::vector<std::vector<float3>> joints;
@@ -415,7 +415,7 @@ namespace
             rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
         }
         PoseFrame f;
-        PoseSettings ps; if (const char* sc = std::getenv("ANTVIS_SCAN")) ps.scanForm = sc[0] != '0'; // ANTVIS_SCAN=0: alte Kopfform
+        PoseSettings ps; if (const char* sc = std::getenv("ANTVIS_SCAN")) ps.scanForm = sc[0] != '0'; // ANTVIS_SCAN=1: Kopf aus dem Scan
         ps.callowAge = antS.callowAge;
         ps.eggSeconds = antS.eggSeconds; ps.larvaSeconds = antS.larvaSeconds; ps.pupaSeconds = antS.pupaSeconds;
         AntSim::CutInfo cut;
@@ -1104,7 +1104,7 @@ namespace
         AntSim::AntRigSystem rig;
         rig.Ensure(w.Ants.Ants.Length());
         PoseFrame f;
-        PoseSettings ps; if (const char* sc = std::getenv("ANTVIS_SCAN")) ps.scanForm = sc[0] != '0'; // ANTVIS_SCAN=0: alte Kopfform
+        PoseSettings ps; if (const char* sc = std::getenv("ANTVIS_SCAN")) ps.scanForm = sc[0] != '0'; // ANTVIS_SCAN=1: Kopf aus dem Scan
         AntSim::CutInfo cut;
         const AntSim::GridInfo& g = w.Soil.Grid;
         float3 cam(0, g.size.y * g.cell * 0.5f, g.origin.z - 8.0f);
