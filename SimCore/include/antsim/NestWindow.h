@@ -14,7 +14,7 @@ namespace AntSim
 {
     struct ANTSIM_API NestWindow
     {
-        /// Zellen ab der Scheibe, die weggelassen werden: Open[u + y * U]. Leer = keine Öffnung.
+        /// Tiefe ab der Scheibe, die weggelassen wird, in 1/CutInfo::OpenUnit Zelle: Open[u + y * U]. Leer = keine Öffnung.
         std::vector<short> Open;
         int U = 0, Y = 0, Side = 0;
         int Lowest = 0;       // tiefste Nestzelle (y), fürs Ausrichten der Kamera

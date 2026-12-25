@@ -150,12 +150,12 @@ namespace AntSim
                     // Bruchfläche aus Brocken und Krümeln, die verschieden weit vorstehen: verdeckt auch die Stufen der Zellen.
                     // Am Rand laufen sie flach aus, dicht am Nest (lid) stehen sie kaum vor, damit die Kammer frei bleibt.
                     const float x = wu[i], z = wy[i];
-                    const float r = 9.0f * Clod(x, z, 11.0f, 3) + 5.0f * Clod(x, z, 5.5f, 17) + 2.0f * Clod((float)u, (float)y, 2.6f, 29) - 6.0f;
+                    const float r = 9.0f * Clod(x, z, 11.0f, 3) + 5.0f * Clod(x, z, 5.5f, 17) + 3.0f * Clod((float)u, (float)y, 2.6f, 29) + 1.2f * Dice(u, y) - 7.0f;
                     const float weight = (lid[i] < 1e8f ? 0.4f : 1.0f) * std::min(1.0f, e / 14.0f);
                     e = std::min(std::max(0.0f, e - r * weight), std::max(e, lid[i]));
                 }
             }
-            Open[i] = (short)std::min(T, (int)(e * std::min(1.0f, amount) + 0.5f));
+            Open[i] = (short)std::min(std::min(T, 500) * CutInfo::OpenUnit, (int)(e * std::min(1.0f, amount) * CutInfo::OpenUnit + 0.5f));
         }
     }
 
@@ -178,12 +178,12 @@ namespace AntSim
         {
             const size_t i = (size_t)u + (size_t)y * U;
             const int now = Open.empty() ? 0 : Open[i], was = all ? 0 : o.Open[i];
-            if (now != was) mark(Side, u, y, std::min(T - 1, std::min(now, was)), std::min(T - 1, std::max(now, was)));
+            if (now != was) mark(Side, u, y, std::min(T - 1, std::min(now, was) / CutInfo::OpenUnit), std::min(T - 1, std::max(now, was) / CutInfo::OpenUnit));
         }
         if (!all || o.Open.empty()) return;
         const int oT = o.Side == 0 || o.Side == 2 ? g.size.z : g.size.x;
         for (int y = 0; y < o.Y && y < g.size.y; y++)
         for (int u = 0; u < o.U; u++)
-            if (const int was = o.Open[(size_t)u + (size_t)y * o.U]) mark(o.Side, u, y, 0, std::min(oT - 1, was));
+            if (const int was = o.Open[(size_t)u + (size_t)y * o.U]) mark(o.Side, u, y, 0, std::min(oT - 1, was / CutInfo::OpenUnit));
     }
 }

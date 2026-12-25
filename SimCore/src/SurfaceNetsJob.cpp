@@ -40,7 +40,7 @@ namespace AntSim
     float SurfaceNetsJob::Density(int3 p) const
     {
         bool outside = !grid.InBounds(p) && p.y < grid.size.y;
-        if (outside || (grid.InBounds(p) && cut.IsCut(p, grid.size))) return 0.0f; // Glas und Schnitt bleiben eben
+        if (outside || (grid.InBounds(p) && cut.IsPlane(p, grid.size))) return 0.0f; // Glas und Schnitt bleiben eben
         float sum = 0.0f;
         for (int dz = -1; dz <= 1; dz++)
         for (int dy = -1; dy <= 1; dy++)
@@ -51,7 +51,12 @@ namespace AntSim
             sum += w * Raw(p + int3(dx, dy, dz));
         }
         float blur = sum / 8.0f;
-        return Solid(p) ? 0.5f + 0.5f * blur : 0.5f * blur;
+        const int behind = grid.InBounds(p) ? cut.Behind(p, grid.size) : 1 << 24;
+        if (behind >= 2 * CutInfo::OpenUnit) return Solid(p) ? 0.5f + 0.5f * blur : 0.5f * blur;
+        // Öffnung vor dem Nest: Die Bruchfläche liegt auf Bruchteile einer Zelle genau, sonst sieht man das Raster als Rillen
+        const byte t = cells[grid.Index(p)];
+        const float soil = t == CellType::Air || t == CellType::Solid ? 0.5f * blur : 0.5f + 0.5f * blur;
+        return math::min(soil, math::max(0.0f, 0.5f + (float)behind * (0.25f / CutInfo::OpenUnit)));
     }
 
     int SurfaceNetsJob::DensityIndex(int3 p) const
@@ -290,7 +295,7 @@ namespace AntSim
     bool SurfaceNetsJob::Wall(int3 p) const
     {
         if (grid.Round() && p.y >= 0 && !grid.InBounds(p)) return false; // die Wölbung behandelt AtRim
-        return grid.IsGlass(p) || (grid.InBounds(p) && cut.IsCut(p, grid.size));
+        return grid.IsGlass(p) || (grid.InBounds(p) && cut.IsPlane(p, grid.size));
     }
 
     int SurfaceNetsJob::WallAxes(int3 q) const
