@@ -344,6 +344,8 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> DynamicMaterials;
 	/// Röntgen-Material mit der Höhe der Erdoberfläche (Farbe = Tiefe darunter).
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> XRayInstance;
+	/// M_Sand der Erde im Becken: kennt dessen Grenzen, damit sie in der Natur ohne Rand in die Erde ringsum übergeht.
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> SandShown;
 	/// Einfarbiger Sand (Schalter "realistischer Sand" aus, oder M_Sand fehlt).
 	UPROPERTY() TObjectPtr<UMaterialInterface> PlainSand;
 };
