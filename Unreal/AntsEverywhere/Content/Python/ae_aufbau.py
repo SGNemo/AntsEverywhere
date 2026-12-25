@@ -334,6 +334,28 @@ kHang *= 1.0 - 0.75 * beruehrt;
 nb = normalize(lerp(nb, n, 0.55 * beruehrt));
 #endif
 nb = normalize(nb + 0.75 * kHang);
+// Angedrückte Erde ist kein Kork: hellere und dunklere Schollen und dazwischen flache Luftspalte, in die kein Licht fällt
+BRANCH if (glas > 0.01)
+{
+	float2 stufe = 0.0;
+	for (int o = 0; o < 2; o++)
+	{
+		float3 lp = P * (o == 0 ? float3(0.7, 0.7, 1.1) : float3(5.3, 5.3, 8.3)) + 31.7 * (o + 1), li = floor(lp), lf = lp - li;
+		lf = lf * lf * (3.0 - 2.0 * lf);
+		float s = 0.0;
+		for (int e = 0; e < 8; e++)
+		{
+			float3 ec = float3(e & 1, (e >> 1) & 1, (e >> 2) & 1), h = frac((li + ec) * float3(0.1031, 0.1030, 0.0973));
+			h += dot(h, h.yzx + 33.33);
+			float3 g = lerp(1.0 - lf, lf, ec);
+			s += frac((h.x + h.y) * h.z) * g.x * g.y * g.z;
+		}
+		if (o == 0) stufe.x = s; else stufe.y = s;
+	}
+	float luft = glas * smoothstep(0.66, 0.80, 0.5 * stufe.x + 0.5 * stufe.y);
+	detail *= lerp(1.0, 0.70 + 0.60 * stufe.x, glas) * (1.0 - 0.45 * luft);
+	arm.r *= 1.0 - 0.5 * luft;
+}
 detail *= kFarbe * lerp(1.0, lerp(lerp(0.62, 0.82, smoothstep(0.006, 0.030, kPixel)), 0.94, beruehrt), glas);
 arm.r *= (0.5 + 0.5 * kSpalt) * lerp(1.0, lerp(0.7, 1.0, beruehrt), glas);
 
