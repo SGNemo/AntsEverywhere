@@ -31,11 +31,7 @@ import re
 
 import unreal
 
-<<<<<<< Updated upstream
-VERSION = 88  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
-=======
-VERSION = 87  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
->>>>>>> Stashed changes
+VERSION = 90  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
