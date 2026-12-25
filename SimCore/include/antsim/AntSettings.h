@@ -16,8 +16,6 @@
 
 namespace AntSim
 {
-    typedef uint16_t ushort;
-
     struct AntState
     {
         static constexpr byte Explore = 0; // Gräberin: sucht eine Grabstelle oder gräbt
