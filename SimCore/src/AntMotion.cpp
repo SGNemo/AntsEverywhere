@@ -408,6 +408,7 @@ namespace AntSim
                     if (habitat != nullptr && habitat->On)
                     {
                         if (!habitat->DrinkPoint(pj, a.cell, logical, b.thorax, target)) b.act = FoodRole::None;
+                        else if (rimSlot.Length() > i && rimSlot[i].w > 0.0f) { target.x = rimSlot[i].x; target.z = rimSlot[i].z; }
                     }
                     else if (sources.Length() > 0)
                     {
@@ -437,7 +438,19 @@ namespace AntSim
                 const float so = pair && prev[pj].scale > 0.0f ? prev[pj].scale : s;
                 float reach = dHT + (pair ? 0.04f * s + (b.act == FoodRole::Groomer ? 0.045f : 0.04f) * so : 0.06f * s);
                 float3 np = b.thorax + dir * math::clamp(d - reach, -0.3f * dt, 0.3f * dt);
-                if (math::distance(np, logical) < 0.35f * s) b.thorax = np;
+                if (b.act == FoodRole::Drink && rimSlot.Length() > i && rimSlot[i].w > 0.0f)
+                {
+                    // zum eigenen Platz: Körper steht strahlenförmig zum Tropfen, sonst liegt der Hinterleib quer über der Nachbarin
+                    const float ang = rimSlot[i].y;
+                    const float3 outward(math::cos(ang), 0.0f, math::sin(ang));
+                    heading = RotateToward(heading, -outward, 2.5f * dt);
+                    float3 go = target + outward * reach - b.thorax;
+                    go -= up * math::dot(go, up);
+                    const float way = math::length(go);
+                    np = b.thorax + go * (math::min(1.0f, 0.6f * dt / math::max(way, 1e-4f)) * math::saturate((way - 0.02f) / 0.04f)); // fast da: stehen bleiben
+                    if (math::distance(np, logical) < 0.7f * s) b.thorax = np; // deutlich näher als "Neu aufstellen" oben, sonst springt sie beim Weggehen
+                }
+                else if (math::distance(np, logical) < 0.35f * s) b.thorax = np;
             }
             b.contact = target;
         }
@@ -1364,6 +1377,58 @@ namespace AntSim
         CollideRadius = want >= CollideRadius ? want : math::max(want, CollideRadius * math::exp(-0.3f * math::max(0.0f, seconds)));
     }
 
+    void AntMotion::AssignRim(const AntSystem* colony)
+    {
+        const int n = colony->Ants.Length();
+        if (rimSlot.Length() != n) { rimSlot = NativeArray<float4>(n); rimUsed.clear(); }
+        for (int i : rimUsed) rimSlot[i] = float4::zero();
+        rimUsed.clear();
+        if (colony->World == nullptr || !colony->World->Habitat.On || Food.Food.Length() != n) return;
+        const Habitat& h = colony->World->Habitat;
+        struct Seat { float ang; int ant; };
+        static thread_local std::vector<Seat> seats[2];
+        for (auto& q : seats) q.clear();
+        const int kinds[2] = { HabitatItem::SugarWater, HabitatItem::SugarWater2 };
+        float3 mid[2];
+        for (int k = 0; k < 2; k++) mid[k] = h.Grid.Center(int3(h.Item(kinds[k]).pos));
+        for (int i = 0; i < n; i++)
+        {
+            if (Food.Food[i].role != FoodRole::Drink || bodiesPrev[i].init == 0) continue;
+            for (int k = 0; k < 2; k++)
+                if (Food.Food[i].partner == kinds[k])
+                    seats[k].push_back({ std::atan2(bodiesPrev[i].thorax.z - mid[k].z, bodiesPrev[i].thorax.x - mid[k].x), i });
+        }
+        for (int k = 0; k < 2; k++)
+        {
+            auto& q = seats[k];
+            const int m = (int)q.size();
+            const float r = h.Item(kinds[k]).inner * SoilSdf::WetEdge * h.Grid.cell;
+            if (m == 0 || r <= 0.0f) continue;
+            std::sort(q.begin(), q.end(), [](const Seat& a, const Seat& b) { return a.ang < b.ang || (a.ang == b.ang && a.ant < b.ant); });
+            // Nachbarinnen auseinanderschieben, bis jede genug Platz hat (oder alle gleich viel)
+            const float full = 2.0f * math::PI_F, gap = math::min(RimWidth / r, 0.98f * full / (float)m);
+            for (int round = 0; round < 40 && m > 1; round++)
+            {
+                float worst = 0.0f;
+                for (int a = 0; a < m; a++)
+                {
+                    const int b = a + 1 < m ? a + 1 : 0;
+                    const float miss = gap - (q[(size_t)b].ang + (b == 0 ? full : 0.0f) - q[(size_t)a].ang);
+                    if (miss <= 0.0f) continue;
+                    q[(size_t)a].ang -= 0.5f * miss;
+                    q[(size_t)b].ang += 0.5f * miss;
+                    worst = math::max(worst, miss);
+                }
+                if (worst < 0.01f) break;
+            }
+            for (const Seat& a : q)
+            {
+                rimSlot[a.ant] = float4(mid[k].x + math::cos(a.ang) * r, a.ang, mid[k].z + math::sin(a.ang) * r, 1.0f);
+                rimUsed.push_back(a.ant);
+            }
+        }
+    }
+
     void AntMotion::ScheduleBodies(float dt, AntSystem* colony, SoilSystem* soil)
     {
         int n = Gait.Length();
@@ -1405,7 +1470,9 @@ namespace AntSim
         hj.items = hashItems;
         Schedule(hj, "BodyHashJob");
 
+        AssignRim(colony);
         BodyStepJob job;
+        job.rimSlot = rimSlot;
         job.m = mp;
         job.frameDt = dt;
         job.focus = float4(CollideFocus, math::max(0.0f, CollideRadius));
