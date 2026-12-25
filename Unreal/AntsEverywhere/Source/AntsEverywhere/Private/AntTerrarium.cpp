@@ -110,7 +110,7 @@ struct FAntSimState
 	int32 WantSide = 0;
 	float WantAmount = 0.f;
 	TSharedPtr<const AntSim::NestWindow> NextWindow;
-	TSharedPtr<const Deko::Bruch> NextBruch; // Krümel und Wurzeln dazu
+	TSharedPtr<const Deko::Bruch> Bruch, NextBruch; // Krümel und Wurzeln dazu
 	double MeshMs = 0.0;
 	// Kopie des Bodens für den Mesh-Bau: Nur die Bereiche der gerade gebauten Chunks werden hineinkopiert, damit
 	// der Bau neben der weiterlaufenden Simulation über mehrere Bilder laufen kann.
@@ -413,7 +413,7 @@ void AAntTerrarium::ShowSimulation()
 	TickAccumulator = 0.0;
 	LastCutSide = LastCutDepth = -1;
 	NestTimer = 0.f;
-	if (Sim) { Sim->Window.Reset(); Sim->NextWindow.Reset(); Sim->NextBruch.Reset(); Sim->bWantWindow = false; } // gehört zum alten Nest
+	if (Sim) { Sim->Window.Reset(); Sim->NextWindow.Reset(); Sim->Bruch.Reset(); Sim->NextBruch.Reset(); Sim->bWantWindow = false; } // gehört zum alten Nest
 
 	LoadDefaultMaterials();
 	BuildStaticParts();
@@ -974,8 +974,9 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 			TSharedPtr<AntSim::NestWindow> W = MakeShared<AntSim::NestWindow>();
 			W->Build(St->World.Soil.Grid, St->World.Soil.Cells, St->World.Soil.InitialHeight, St->World.Ants.DistOut, St->WantSide, 1.3f, St->WantAmount);
 			St->NextWindow = W;
-			TSharedPtr<Deko::Bruch> Loose = MakeShared<Deko::Bruch>();
-			Deko::BuildBruch(St->World, *W, *Loose);
+			// Krümel erst, wenn die Öffnung steht: beim Aufblenden wären sie nach 0,1 s schon wieder falsch
+			TSharedPtr<Deko::Bruch> Loose;
+			if (St->WantAmount >= 1.f) { Loose = MakeShared<Deko::Bruch>(); Deko::BuildBruch(St->World, *W, *Loose); }
 			St->NextBruch = Loose;
 		}
 	});
@@ -1015,7 +1016,11 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		}
 	Inside = FMath::FInterpConstantTo(Inside, bUnder ? 1.f : 0.f, DeltaSeconds, 1.5f);
 	const float Glow = bXRay ? 0.f : FMath::Max(NestOpen, Inside);
-	if (bBruch && (bXRay || !S.Window)) { bBruch = false; Habitat->ShowBruch(nullptr); }
+	int32 NoStep = 0;
+	if (bBruch && (bXRay || !S.Window)) { bBruch = false; BruchStep = -1; S.Bruch.Reset(); Habitat->ShowBruch(nullptr, NoStep); }
+	AAntCameraPawn* Pawn = nullptr;
+	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr) Pawn = Cast<AAntCameraPawn>(PC->GetPawn());
+	if (bNestFramed && !bNestLight) { bNestFramed = false; if (Pawn) Pawn->LeaveNest(); }
 	if (Glow <= 0.f && Was <= 0.f && !S.Window)
 	{
 		for (UPointLightComponent* L : NestLamps) if (L && L->IsVisible()) L->SetVisibility(false);
@@ -1032,9 +1037,10 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		if (S.NextWindow->NestColumns > 0 && NestOpen > 0.f) S.Window = S.NextWindow;
 		else S.Window.Reset();
 		S.NextWindow.Reset();
-		if (S.Window && S.NextBruch && !bXRay && !(bSame && bBruch)) { bBruch = true; Habitat->ShowBruch(S.NextBruch.Get()); }
+		if (S.Window && S.NextBruch && !bXRay && !(bSame && bBruch)) { bBruch = true; S.Bruch = S.NextBruch; BruchStep = 0; }
 		S.NextBruch.Reset();
 	}
+	if (BruchStep >= 0 && (!S.Bruch || !Habitat->ShowBruch(S.Bruch.Get(), BruchStep))) BruchStep = -1;
 
 	// Von oben (Seite 4) bleibt die zuletzt gezeigte Öffnung stehen
 	const int32 Side = CutSide < 4 ? CutSide : (S.Window ? S.Window->Side : 0);
@@ -1054,6 +1060,10 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	// am PC vor allem den Rand der Öffnung, Rückwand und Tiere blieben dunkel.
 	const int3 Front = Side == 0 ? int3(0, 0, -1) : Side == 1 ? int3(-1, 0, 0) : Side == 2 ? int3(0, 0, 1) : int3(1, 0, 0);
 	FVector Middle = FVector::ZeroVector; // Mitte der beleuchteten Kammern
+	FBox RoomBox(ForceInit);
+	// Von fern sind die Kammern nur ein paar Bildpunkte groß und dürfen heller sein, nah wirkte das am PC milchig
+	const float CamAway = Pawn ? (float)FVector::Dist(Pawn->GetActorLocation(), NestMiddle) : 0.f;
+	const float LampCd = FMath::Lerp(0.0016f, 0.0036f, FMath::SmoothStep(10.f, 34.f, CamAway));
 	int32 Lit = 0;
 	const auto& Rooms = S.World.Ants.Chambers;
 	const AntSim::GridInfo& g = SoilSys.Grid;
@@ -1095,11 +1105,19 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Want = SimSpace::ToUE(g.Center(At));
 		if (!L->GetRelativeLocation().Equals(Want, 0.05f)) L->SetRelativeLocation(Want);
 		Middle += Want;
-		// Nur ein Hauch heller als die Erde daneben, sonst wirken die Kammern wie Laternen (geschätzt, am PC nachstellen)
-		L->SetIntensity(0.001f * NestGlow * Glow);
+		const FVector Reach = SimSpace::ToUE(AntSim::float3(Shape.x, Shape.y, Shape.z) * g.cell).GetAbs();
+		RoomBox += FBox(Want - Reach, Want + Reach);
+		// Runde 20 am PC: 0,002 cd wirkte nah am natürlichsten, 0,006 half nur in der Gesamtansicht
+		L->SetIntensity(LampCd * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
 	for (int32 k = Lit; k < NestLamps.Num(); k++) if (NestLamps[k]) NestLamps[k]->SetVisibility(false);
+
+	if (Lit > 0)
+	{
+		NestMiddle = GetActorTransform().TransformPosition(RoomBox.GetCenter());
+		if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed) { bNestFramed = true; Pawn->FrameNest(RoomBox.TransformBy(GetActorTransform())); }
+	}
 
 	const bool bFill = Lit > 0 && NestOpen > 0.f;
 	if (bFill)
@@ -1121,8 +1139,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Goal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, 4.0);
 		const FVector Now = NestFill->GetRelativeLocation();
 		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, Goal, DeltaSeconds, 1.5f) : Goal);
-		// 0,06 cd ergeben dort rund 2,7 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
-		NestFill->SetIntensity(0.06f * NestOpen);
+		// 0,08 cd ergeben dort rund 3,5 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
+		NestFill->SetIntensity(0.08f * NestOpen);
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }
@@ -1255,6 +1273,7 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	Creatures->DetailDistance = DetailDistance;
 	Creatures->bXRay = bXRay;
 	Creatures->RideAnt = RideAnt;
+	Creatures->RideBack = RideBack;
 	Creatures->bCloseCamera = IsRiding() || Inside > 0.f;
 	Creatures->UpdateCreatures(W, S.Rig, cut, BodyDt, cam, S.Ants.callowAge, S.Ants.eggSeconds, S.Ants.larvaSeconds, S.Ants.pupaSeconds);
 
@@ -1279,9 +1298,24 @@ bool AAntTerrarium::StartRide(bool bQueen)
 	}
 	else
 	{
-		Pick = AntCam::PickRider(Bodies, Count, RideAnt,
-			[&](int i) { return Ants[i].state != AntSim::AntState::Unborn && Ants[i].state != AntSim::AntState::Queen; },
-			[] { return FMath::FRand(); });
+		const auto Worker = [&](int i) { return Ants[i].state != AntSim::AntState::Unborn && Ants[i].state != AntSim::AntState::Queen; };
+		// am liebsten eine, die aufrecht läuft und 1 cm freie Sicht hat, sonst sieht man nur Leiber oder Wand
+		const AntSim::SoilSystem& Soil = Sim->World.Soil;
+		const auto Free = [&](int i) {
+			const auto& B = Bodies[i];
+			if (!Worker(i) || B.up.y < 0.5f) return false;
+			const AntSim::float3 F = AntSim::math::normalizesafe(B.head - B.thorax, AntSim::float3(0, 0, 1));
+			for (float D = 0.1f; D < 1.f; D += 0.08f)
+			{
+				const int3 c = Soil.Grid.WorldToCell(B.head + B.up * 0.08f + F * D);
+				if (Soil.Grid.InBounds(c) && Soil.Cells[Soil.Grid.Index(c)] != AntSim::CellType::Air) return false;
+			}
+			for (int32 k = 0; k < Count; k++)
+				if (k != i && Bodies[k].init && AntSim::math::length(Bodies[k].thorax - B.head - F * 0.25f) < 0.3f) return false;
+			return true;
+		};
+		Pick = AntCam::PickRider(Bodies, Count, RideAnt, Free, [] { return FMath::FRand(); });
+		if (Pick < 0) Pick = AntCam::PickRider(Bodies, Count, RideAnt, Worker, [] { return FMath::FRand(); });
 	}
 	if (Pick < 0) return false;
 	if (RideAnt < 0) { CutBeforeRide = CutDepth; CutDepth = 0; }

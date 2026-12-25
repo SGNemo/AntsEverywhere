@@ -380,7 +380,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 		}
 	AntVis::ShareBrood(*Frame, World); // Körper-Kollision nimmt die gezeichnete Lage der Brut
 	if (bCloseCamera)
-		AntVis::ClearView(*Frame, CameraSim, RideAnt);
+		AntVis::ClearView(*Frame, CameraSim, RideAnt, RideBack, RideAnt >= 0 && RideAnt < World.Motion.Bodies.Length() ? World.Motion.Bodies[RideAnt].head : CameraSim);
 
 	const int32 Rays = FMath::Clamp(CVarAntStrahlen.GetValueOnGameThread(), 0, 2);
 	if (Rays != RaysApplied)

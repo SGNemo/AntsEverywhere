@@ -97,6 +97,10 @@ namespace AntSim
             }
         }
         if (NestColumns == 0) return;
+        // Liegt das Nest tief in der Erde, würde der Trichter mit 45° fast die ganze Scheibe aufreißen: dann steiler
+        float deepest = 0.0f;
+        for (size_t i = 0; i < n; i++) deepest = std::max(deepest, cone[i]);
+        const float wall = std::min(std::max(steep, deepest / 48.0f), 2.4f);
 
         // Trichter: größte Tiefe, die um steep je Zelle Abstand abnimmt. Zwei Durchläufe, die sich die Quellspalte merken
         // und den geraden Abstand zu ihr nehmen: sonst wird der Rand ein Vieleck. Verzogen gemessen, damit er ausfranst.
@@ -118,8 +122,9 @@ namespace AntSim
             const int f = from[(size_t)a + (size_t)b * U];
             if (f < 0) return;
             const size_t i = (size_t)u + (size_t)y * U;
-            const float x = wu[i] - wu[(size_t)f], z = wy[i] - wy[(size_t)f];
-            const float v = source[(size_t)f] - steep * std::sqrt(x * x + z * z);
+            float x = wu[i] - wu[(size_t)f], z = wy[i] - wy[(size_t)f];
+            if (z < 0.0f) z *= 1.5f;        // nach unten kürzer: dort ist nichts mehr zu sehen
+            const float v = source[(size_t)f] - wall * std::sqrt(x * x + z * z);
             if (v > cone[i]) { cone[i] = v; from[i] = f; }
         };
         for (int y = 0; y < Y; y++)
@@ -160,6 +165,11 @@ namespace AntSim
             const int3 front = CellAt(side, g.size, u, 0, 0);
             const float below = initialHeight[front.x + g.size.x * front.z] - y - 3.5f - 4.0f * Soft(u / 9.0f + 200.0f, y / 14.0f) - 3.0f * Soft(u / 3.1f + 300.0f, y / 3.1f);
             e = std::min(e, std::max(0.0f, below) * 3.2f);
+            // Auch links und rechts bleibt ein Streifen stehen: sonst reicht die Öffnung bis ins Seitenglas und man sieht hindurch
+            const float beside = std::min(u, U - 1 - u) - 2.0f - 11.0f * Soft(u / 9.0f + 400.0f, y / 13.0f) - 3.0f * Soft(u / 3.1f + 500.0f, y / 3.1f);
+            // Nur dicht vor Kammern darf er tiefer weichen, damit er keine verdeckt
+            const float away = from[i] < 0 ? 1e3f : (source[(size_t)from[i]] - cone[i]) / wall;
+            e = std::min(e, std::max(0.0f, beside) * (1.3f + 0.35f * std::max(0.0f, 14.0f - away)));
             Open[i] = (short)std::min(std::min(T, 500) * CutInfo::OpenUnit, (int)(e * std::min(1.0f, amount) * CutInfo::OpenUnit + 0.5f));
         }
     }

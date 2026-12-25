@@ -29,7 +29,8 @@ public:
 	/// in dem die Kamera steht, bleibt weg, damit der Schnitt durch die Erde frei ist. GroundZ = Waldboden unter dem Becken (relativ).
 	void UpdateUmland(const AntSim::SimWorld& World, bool bShow, UMaterialInterface* Soil, float GroundZ);
 	/// Krümel, Steinchen und Wurzeln auf der offenen Erde vor dem Nest (Deko/Bruch.h); nullptr = Öffnung zu.
-	void ShowBruch(const Deko::Bruch* B);
+	/// Portionsweise, je Aufruf eine Sorte (Step zählt weiter, false = fertig): alles auf einmal gab einen Ruckler.
+	bool ShowBruch(const Deko::Bruch* B, int32& Step);
 	/// Nach einem Neustart der Simulation neu verteilen.
 	void ResetLayout() { bPlaced = false; }
 

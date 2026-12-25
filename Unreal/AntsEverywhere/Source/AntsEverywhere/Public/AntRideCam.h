@@ -13,10 +13,10 @@ namespace AntCam
 	namespace m = AntSim::math;
 
 	constexpr float NearClip = 0.02f;    // cm; die Fühler beginnen 0,5 mm vor der Kamera
-	constexpr float RideFov = 78.f;      // waagrecht, Grad
+	constexpr float RideFov = 84.f;      // waagrecht, Grad
 	constexpr float FlyFov = 60.f;
 	constexpr float RideFocusCm = 0.3f;  // scharf auf den Fühlerspitzen
-	constexpr float RideBlur = 0.3f;     // Anteil der Makro-Unschärfe: so nah verschwänden die Fühler sonst darin
+	constexpr float RideBlur = 0.12f;    // Anteil der Makro-Unschärfe: so nah verschwänden die Fühler sonst darin
 	constexpr float MaxBack = 1.6f;      // cm hinter der Ameise, ganz herausgezoomt
 	constexpr float BodyRadius = 0.07f;  // so viel Abstand hält der freie Flug zur Erde (Gänge sind 0,3 cm weit)
 
@@ -68,7 +68,8 @@ namespace AntCam
 			}
 
 			const float3 Seat = head + up * (0.03f * S);
-			const float3 Eye = head + up * (0.1f * S + 0.45f * Back) - fwd * (0.1f * S + Back);
+			// Aus ihrer Sicht: dicht über dem Scheitel, vor den eigenen Knien. So stehen die Fühler links und rechts im Bild.
+			const float3 Eye = head + up * (0.085f * S + 0.45f * Back) - fwd * (0.045f * S + Back);
 			// freier Weg vom Kopf zum Platz der Kamera
 			const float3 Way = Eye - Seat;
 			const float Len = m::length(Way);

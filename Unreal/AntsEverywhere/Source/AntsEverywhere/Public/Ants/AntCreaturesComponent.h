@@ -64,6 +64,7 @@ public:
 	/// Kamera im Nest (Flug, Mitlaufen): Teile weglassen, in denen sie steckt. RideAnt = Ameise unter der Kamera (-1 = keine).
 	bool bCloseCamera = false;
 	int32 RideAnt = -1;
+	float RideBack = 0.f; // cm hinter ihr, 0 = aus ihrer Sicht
 	/// Ein fertig gerechnetes Bild zeigen, ohne Simulation (Hochzeitsflug-Intro, Reagenzglas).
 	void ShowFrame(const AntVis::PoseFrame& In);
 	/// Baut aus einer Form von AntMeshKit ein Static Mesh (Raum wie die Simulation, wird umgerechnet).

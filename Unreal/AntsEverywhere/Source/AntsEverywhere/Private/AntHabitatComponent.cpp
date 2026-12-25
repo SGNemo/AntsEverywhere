@@ -74,9 +74,9 @@ void UAntHabitatComponent::ResetLayout()
 	if (Deko) Deko->ResetLayout();
 }
 
-void UAntHabitatComponent::ShowBruch(const Deko::Bruch* B)
+bool UAntHabitatComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 {
-	if (Deko) Deko->ShowBruch(B);
+	return Deko && Deko->ShowBruch(B, Step);
 }
 
 // ---------------------------------------------------------------- Teile
