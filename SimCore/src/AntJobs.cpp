@@ -552,6 +552,7 @@ namespace AntSim
             if (cells[ni] != CellType::Air) continue;
             if (home && field[ni] != 0) continue; // in der Kammer bleiben (früh prüfen, spart die Suche rundherum)
             if (Habitat::Blocked(liquid, grid.Column(n), n.y)) continue; // nicht auf die Flüssigkeit in den Schalen
+            if (Habitat::InFall(fall, grid.Column(n), n.y) && !Habitat::InFall(fall, grid.Column(c), c.y)) continue; // wer schon im Wasserfall steckt, darf hinaus
 
             int soilFaces, glassFaces;
             Contacts(n, soilFaces, glassFaces);

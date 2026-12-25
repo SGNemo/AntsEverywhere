@@ -75,7 +75,16 @@ if "nur-kern" not in sys.argv:
 
 K.add_solid("Bachfels", fels, 15)
 (name, cols), (_, a0, dim, data) = K.solids[-1], K.felder[-1]
-film = sorted({(int(math.floor(x * 10 + .5)), int(math.floor(y * 10 + .5))) for x, y, z in q["wv"][q["wd"][:, 4] >= 0] if z > .15})
+# Raum, den die Ameisen meiden: das Wasser, 3 mm ringsum und der Fels bis 6 mm dahinter, je Säule von unten bis oben
+nass = np.unique(np.floor(q["wv"][q["wd"][:, 4] >= 0] * 10 + .5).astype(int), axis=0)
+spanne = {}
+for x, y, z in nass.tolist():
+    for dx in range(-3, 4):
+        for dy in range(-3, 7):
+            if dx * dx + min(dy, 0) ** 2 <= 10:
+                a, b = spanne.get((x + dx, y + dy), (999, -999))
+                spanne[x + dx, y + dy] = min(a, z - 2), max(b, z + 3)
+film = sorted((*k, *v) for k, v in spanne.items())
 l = q["lauf"]
 s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(l[:, :2], axis=0), axis=1))]
 l = np.stack([np.interp(np.linspace(0, s[-1], 96), s, l[:, k]) for k in range(4)], 1)
@@ -88,9 +97,9 @@ with open(os.path.join(HERE, "..", "..", "SimCore", "include", "antsim", "BachSh
     f.write("};\n// Felsstufe in 1-mm-Säulen, wie in DecoShapes.inc\nstatic const DecoColumn DecoBachfels[] = {\n")
     for i in range(0, len(cols), 12):
         f.write("    " + " ".join("{%d,%d,%d,%d}," % c for c in cols[i:i + 12]) + "\n")
-    f.write("};\n// Säulen { dx, dz }, über die das Wasser fällt\nstatic const short BachFilm[][2] = {\n")
+    f.write("};\n// Säulen { dx, dz, von, bis } mit fallendem Wasser (Zellen über dem Becken)\nstatic const short BachFilm[][4] = {\n")
     for i in range(0, len(film), 16):
-        f.write("    " + " ".join("{%d,%d}," % c for c in film[i:i + 16]) + "\n")
+        f.write("    " + " ".join("{%d,%d,%d,%d}," % c for c in film[i:i + 16]) + "\n")
     f.write("};\nstatic const signed char DecoFieldBachfels[] = {\n")
     for i in range(0, len(data), 40):
         f.write(",".join(map(str, data[i:i + 40])) + ",\n")

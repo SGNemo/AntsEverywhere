@@ -51,6 +51,20 @@ namespace AntSim
         return best;
     }
 
+    /// Wo das Wasser fällt, samt ein paar Zellen ringsum: Dort strömt es zu stark, und der Fels ist glitschig.
+    void Habitat::FillFall(float3 rock)
+    {
+        if (Fall.IsCreated()) Fall.Dispose();
+        Fall = NativeArray<int>(Grid.ColumnCount());
+        const int h = (int)rock.y;
+        for (const auto& f : BachFilm)
+        {
+            const int x = (int)rock.x + f[0], z = (int)rock.z + f[1];
+            if (!Grid.ColumnFree(x, z)) continue;
+            Fall[x + Grid.size.x * z] = math::max(1, h + f[2]) | math::min(Grid.size.y - 1, h + f[3]) << 16;
+        }
+    }
+
     void Habitat::BuildStream(SoilSystem* soil)
     {
         const int sx = Grid.size.x, sz = Grid.size.z;
@@ -119,11 +133,7 @@ namespace AntSim
             Liquid[col] = 0;
             streamRock[col] = 1;
         }
-        for (const auto& f : BachFilm) // unter dem fallenden Wasser kann keine Ameise stehen
-        {
-            const int x = RockX + f[0], z = RockZ + f[1];
-            if (Grid.ColumnFree(x, z)) Liquid[x + sx * z] = soil->InitialHeight[x + sx * z];
-        }
+        FillFall(streamAt);
 
         // Trinkstelle, die sich die Sammlerinnen merken: das Ufer, das der Mitte am nächsten liegt
         HabitatItem& it = Item(HabitatItem::Water);

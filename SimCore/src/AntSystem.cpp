@@ -462,7 +462,7 @@ namespace AntSim
             j.orders = Orders; j.walker = Walker(tickSeconds); j.hygiene = &s->hygiene;
             if (World != nullptr && World->Habitat.On)
             {
-                j.liquid = World->Habitat.Liquid;
+                j.liquid = World->Habitat.Liquid; j.fall = World->Habitat.Fall;
                 j.habitat = &World->Habitat;
                 j.foodReach = World->Habitat.Item(HabitatItem::SugarWater).reach;
             }
@@ -660,7 +660,7 @@ namespace AntSim
         if (World == nullptr) return w;
         w.cells = World->Soil.Cells; w.heightMap = World->Soil.HeightMap; w.initialHeight = World->Soil.InitialHeight;
         w.scent = World->Alarm.Scent;
-        if (World->Habitat.On) w.liquid = World->Habitat.Liquid;
+        if (World->Habitat.On) { w.liquid = World->Habitat.Liquid; w.fall = World->Habitat.Fall; }
         w.fields[OrderField::Out] = DistOut; w.fields[OrderField::Rest] = DistRest; w.fields[OrderField::BroodRoom] = DistBrood;
         w.fields[OrderField::Toilet] = World->Hygiene.DistToilet; w.fields[OrderField::Safe] = World->Alarm.DistSafe;
         w.fields[OrderField::Strewn] = World->Year.DistStrewn;

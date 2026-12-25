@@ -369,7 +369,7 @@ float fein2 = saturate(0.5 + 1.0 * (Texture2DSampleLevel(Foto, FotoSampler, sz *
 float menge = 0.60 + 0.40 * sin(P.y * 6.1 + 1.1) * cos(P.y * 2.3 + 0.4 * sin(Zeit * 0.9));
 // drei Stellen, an denen das Wasser auftrifft (felsfall.py), dazwischen bleibt das Wasser dunkel
 float laengs = P.y - Fall.y + 0.32;
-menge = lerp(menge, 0.85, 0.6) * saturate(0.06 + 0.85 * exp(-pow((laengs + 0.50) / 0.22, 2.0)) + 1.15 * exp(-pow((laengs - 0.34) / 0.36, 2.0)) + 0.7 * exp(-pow((laengs - 0.92) / 0.20, 2.0)));
+menge = lerp(menge, 0.85, 0.6) * saturate(0.06 + 0.85 * exp(-pow((laengs + 0.36) / 0.32, 2.0)) + 1.15 * exp(-pow((laengs - 0.34) / 0.36, 2.0)) + 0.7 * exp(-pow((laengs - 0.92) / 0.20, 2.0)));
 float nahF = menge * exp(-fern * fern / (0.015 + 0.085 * menge * menge)), weitF = menge * exp(-fern / 0.55);
 float schaum = saturate(smoothstep(0.20, 0.72, nahF * (0.60 + 0.8 * fein2 * (1.0 - 0.6 * netz2))) * (0.45 + 0.55 * fein2) + 0.75 * weitF * smoothstep(0.55, 0.05, netz2 + 0.25 * fein2 + 0.5 * (1.0 - weitF)));
 bild = lerp(bild, float3(0.50, 0.53, 0.52) * (0.7 + 0.3 * fein2), 0.85 * schaum);
@@ -414,7 +414,7 @@ if (Uv.y > 2.0)
 		tropf = max(tropf, smoothstep(1.0, 0.35, dot(z, z)) * (0.55 + 0.45 * r2) * step(0.8 * w.H(float2(nr + 9.0, runde + 13.0)), Luft));
 	}
 	float wolke = w.R(q * 5.0 + float2(3.0 * art + 9.0, 20.0 - Zeit * 0.7)) * 0.6 + w.R(q * 12.0 + float2(9.0, 40.0 - Zeit * 1.3)) * 0.4;
-	float dunst = 0.26 * Luft * smoothstep(0.15, 0.95, wolke) * exp(-max(q.y, 0.0) / 0.17) * smoothstep(-0.02, 0.06, q.y);
+	float dunst = 0.26 * Luft * smoothstep(0.15, 0.95, wolke) * exp(-max(q.y, 0.0) / 0.20) * smoothstep(0.02, 0.20, q.y);
 	NormalWS = normalize(N);
 	Deckung = saturate(max(0.75 * tropf, dunst));
 	return float3(0.62, 0.66, 0.67);
@@ -439,16 +439,16 @@ NormalWS = normalize(n + 0.85 * flach * (quer * g.x + ab * g.y));
 float schraeg = 1.0 - saturate(abs(dot(NormalWS, normalize(Blick))));
 // Der Rand ist ausgefranst, im freien Fall reißt die Haut unten in Fäden und Tropfen
 float faser = 0.5 * a + 0.32 * b + 0.18 * c;
-float da = smoothstep(0.05, 0.75, Rand * 1.2 + 0.7 * (faser - 0.5) * (1.0 - 0.5 * Rand));
-float riss = smoothstep(0.26, 0.52, faser + 0.55 * (1.0 - Luft) + 0.10 + 0.5 * grob);
+float da = smoothstep(0.10, 0.95, Rand * 1.25 + 0.7 * (faser - 0.5) * (1.0 - 0.5 * Rand));
+float riss = smoothstep(0.26, 0.52, faser + 0.55 * (1.0 - Luft) + 0.17 + 0.30 * grob);
 da *= riss;
 // Luft: körnig gebrochenes Weiß in den Strähnen, dazwischen bleibt es klar
-float korn = 0.46 * a + 0.32 * b + 0.14 * c + 0.08 * d + 0.55 * grob;
-float weiss = smoothstep(0.80 - 0.60 * Luft, 1.18 - 0.60 * Luft, korn + 0.12 + 0.22 * Fuss * Luft);
+float korn = 0.46 * a + 0.32 * b + 0.14 * c + 0.08 * d + 0.42 * grob;
+float weiss = smoothstep(0.80 - 0.60 * Luft, 1.18 - 0.60 * Luft, korn + 0.17 + 0.22 * Fuss * Luft);
 // klares Wasser: fast unsichtbar von vorn, am Rand der Strähnen spiegelt es (dort dunkler und deckender)
-float klar = 0.16 + 0.60 * pow(schraeg, 2.0) + 0.16 * smoothstep(0.50, 0.8, b);
+float klar = 0.10 + 0.22 * pow(schraeg, 2.0) + 0.12 * smoothstep(0.50, 0.8, b);
 Deckung = saturate(da * lerp(klar, 0.80, weiss));
-return lerp(float3(0.045, 0.052, 0.048), float3(0.60, 0.64, 0.65) * (0.62 + 0.40 * c + 0.18 * d), weiss);
+return lerp(float3(0.045, 0.052, 0.048), float3(0.60, 0.64, 0.65) * (0.72 + 0.38 * c + 0.16 * d), weiss);
 """
 
 FARBE_HLSL = r"""

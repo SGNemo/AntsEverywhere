@@ -130,7 +130,7 @@ int StreamCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, ui
 
     std::printf("Alltag: %.1f h\n", hours);
     const int swims0 = h.Stats[HabitatStat::Swims];
-    int onWater = 0, soaked = 0;
+    int onWater = 0, soaked = 0, inFall = 0;
     for (long long n = 0, all = (long long)(hours * 3600.0 / SimWorld::TickSeconds / 20.0); n < all; n++)
     {
         w.Step(20);
@@ -139,11 +139,13 @@ int StreamCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, ui
             const Ant& a = w.Ants.Ants[i];
             if (a.state == AntState::Unborn || w.Ants.Orders[i].kind == OrderKind::Swim) continue;
             onWater += Habitat::Blocked(h.Liquid, g.Column(a.cell), a.cell.y);
+            inFall += Habitat::InFall(h.Fall, g.Column(a.cell), a.cell.y);
         }
     }
     const SoilSystem& s = w.Soil;
     for (int i = 0; i < s.Cells.Length(); i++) soaked += s.Cells[i] == CellType::Air && s.Moisture[i] > 1.0f;
     Check(onWater == 0, "Ameisen auf dem Wasser, die nicht schwimmen", onWater);
+    Check(inFall == 0, "Ameisen im Wasserfall", inFall);
     Check(soaked == 0, "Wasser in Gängen", soaked);
     // Aushub am Ufer: Wo das Wasser keine Erde trägt, bricht ein Haufen als senkrechte Wand ab
     int heap = 0, tallest = 0;
