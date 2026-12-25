@@ -749,7 +749,7 @@ void AAntTerrarium::BuildStaticParts()
 			for (const FVector2D& P : { A, B })
 			{
 				V.Add(FVector(P.X, P.Y, 0.0)); V.Add(FVector(P.X, P.Y, -NatureDepth - 1.0));
-				Uv.Add(FVector2D(0.0, 0.0)); Uv.Add(FVector2D(0.0, 0.0)); // trocken, wie Umland
+				Uv.Add(FVector2D(0.45, 0.0)); Uv.Add(FVector2D(0.45, 0.0)); // feucht wie die Erde darüber am Anfang und wie der Erdabbruch (Umland)
 			}
 			for (const FVector2D& Q : { Na, Na, Nb, Nb }) N.Add(FVector(Q.X, Q.Y, 0.0));
 			// In Unreal zeigt Cross(B - A, C - A) bei sichtbarer Vorderseite gegen die Normale
