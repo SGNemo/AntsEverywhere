@@ -486,6 +486,7 @@ namespace AntSim
             j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];
             if (World != nullptr) j.sick = World->Hygiene.Sick;
             j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks;
+            j.workers = (float)ActiveAnts() - 1.0f; j.lazyShare = TaskRules::LazyShare(s->tasks, j.workers);
             j.heapAt = Ants[0].cell;
             j.maxDepth = Stats[AntStat::MaxDepth];
             j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;

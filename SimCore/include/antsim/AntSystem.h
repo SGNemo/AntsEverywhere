@@ -172,6 +172,7 @@ namespace AntSim
         }
 
         void Init(AntSettings* s, SoilSystem* soil, uint seed);
+        uint NestSeed() const { return seed; } // Nest-Nummer: daraus folgen die festen Eigenarten je Ameise
         /// Raster wurde größer (zweites Terrarium): Felder umziehen.
         void Regrid(const GridInfo& from, const GridInfo& to);
 

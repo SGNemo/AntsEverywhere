@@ -52,6 +52,7 @@ namespace AntSim
         float homeSaturation = 50.0f;   // nach so vielen Passagen je Zelle gesättigt, verfliegt nicht
         // --- Was sie holt außer Zuckerwasser
         bool seekWater = true;
+        float layProteinNeed = 1.0f;    // ... und so viel, wenn die Larven hungern: dann ruft sie Hilfe zur Beute (Annahme)
         float leanFat = 1.5f;             // unter so viel Fett (J × Größe³) und mit leerem Kropf zählt ein Tier als hungernd und die Kolonie holt mehr Beute (Annahme)
         float leanDays = 1.0f;          // ... wenn das schon so viele Tage anhält (Annahme)
         bool seekProtein = true;

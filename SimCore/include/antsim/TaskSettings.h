@@ -13,6 +13,12 @@ namespace AntSim
         float thresholdBase = 0.5f;       // Grundwert der Schwelle (Reize 0..1)
         float spread = 0.15f;             // Streuung von Schwelle und Effizienz je Ameise und Aufgabe (10–20 %)
         float diligence = 1.0f;           // Fleiß, fest je Ameise: alle Schwellen im Nest gemeinsam ÷ exp(±das), Faule schlafen auch länger und sind kürzer wach (Annahme), 0 = aus
+        // Eine Gruppe tut fast nichts, solange es gut läuft (Charbonneau und Dornhaus, Temnothorax: rund 40 % fast immer untätig, sie springen als Reserve ein). Zahlen sind Annahmen
+        float lazyShare = 0.3f;          // so viele Arbeiterinnen einer großen Kolonie gehören dazu, 0 = keine
+        float lazyWork = 0.1f;            // so oft fangen sie noch etwas an, verglichen mit den anderen; bei Hunger im Nest wie alle
+        float forageZeal = 0.7f;          // Sammelgänge: Eifer je Ameise lognormal mit dieser Streuung, 0 = alle gleich (Annahme)
+        float lazyFrom = 20.0f;           // Kolonien bis zu dieser Größe leisten sich keine
+        float lazyFull = 50.0f;           // ... ab dieser den vollen Anteil
         float nightWake = 0.75f;          // bei Dunkelheit wachen Ruhende so viel seltener auf und sind so viel kürzer wach (Richtung: Sartoris 2025, Zahl ist Annahme), 1 = kein Tagesgang
         // Unruhe nach dem Einsetzen und nach dem Anstecken eines zweiten Terrariums (Oh 2026: klingt in 2 bis 3 Tagen ab). Stärken sind Annahmen
         float unrestDays = 1.0f;          // sinkt in so vielen Kolonietagen auf 37 %, 0 = aus

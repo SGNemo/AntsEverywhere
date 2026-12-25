@@ -89,7 +89,7 @@ namespace AntSim
     {
         byte enabled = 0;
         float cropCapacity = 0, drinkRate = 0, shareRate = 0, minShareTime = 0, hungerTime = 0, queenHungerTime = 0, digestRate = 0, ownNeed = 0;
-        float begThreshold = 0, solicitRate = 0, giveFed = 0, giveStarved = 0, larvaHungerTime = 0, larvaMeal = 0, larvaNeed = 0, larvaFeedTime = 0, larvaFeedRate = 0, starveSlow = 0;
+        float begThreshold = 0, solicitRate = 0, giveSpread = 0, giveEase = 1, giveKeep = 0, giveFed = 0, giveStarved = 0, larvaHungerTime = 0, larvaMeal = 0, larvaNeed = 0, larvaFeedTime = 0, larvaFeedRate = 0, starveSlow = 0;
         float sourceVolume = 0, refillTime = 0, sourceRadius = 0, groomRate = 0, groomTime = 0, groomSpread = 0, groomMax = 0, contactCells = 0;
         float2 sourcePos;
         // Energiebilanz (Studien-Dokument), siehe FoodSettings
@@ -97,7 +97,7 @@ namespace AntSim
         float cropMax = 0, refVolume = 0, sugarEnergy = 0, restPower = 0, walkFactor = 0, walkDuty = 0, metabQ10 = 0, emptyThrottle = 0;
         float fatOldAge = 0, insideTrips = 0, waterLoad = 0, proteinEnergy = 0, waterQ10 = 0, soilWetHum = 0, soilDrink = 0, soilDrinkTo = 0;
         float fatInside = 0, fatForager = 0, fatShed = 0, fatGain = 0, dryDays = 0, nestDays = 0, airDry = 0, airHumid = 0, cropDrink = 0, waterPerUl = 0;
-        float preyLoad = 0, preyTime = 0, tapTime = 0, larvaDays = 0, larvaProtein = 0, larvaBite = 0, larvaSip = 0, larvaFeedBio = 0, larvaSugarShare = 0;
+        float preyMore = 0, preyLoad = 0, preyTime = 0, tapTime = 0, larvaDays = 0, larvaProtein = 0, larvaBite = 0, larvaSip = 0, larvaFeedBio = 0, larvaSugarShare = 0;
         float queenProteinFull = 0, queenProteinUse = 0, queenFoundingUse = 0, pupaFluidFrom = 0, pupaFluid = 0, pupaFluidProtein = 0, pupaFluidRate = 0;
         float pupaSeconds = 300;   // Dauer des Puppenstadiums (AntSettings.pupaSeconds), setzt Nutrition
 
@@ -138,6 +138,9 @@ namespace AntSim
         NativeArray<int> tender;       // je Brutplatz: Amme, die gerade füttert (-1 = keine)
         NativeArray<byte> cells;       // Bodenzellen: Kontakt nur durch Luft, nicht durch Erdwände
         int stamp = 0;
+        uint seed = 0;                 // Nest-Nummer: feste Eigenarten je Ameise
+        float Keeps(int j) const;
+        bool Willing(int j, const Ant& o) const; // gibt sie in dieser Runde Futter ab?
 
         // ---- Energiebilanz (p.bioOn, NutritionBio.cpp)
         NativeArray<AntBio> bio;         // Fett (J), Wasser 0..1, Wunschvolumen; leer = alter Hunger
