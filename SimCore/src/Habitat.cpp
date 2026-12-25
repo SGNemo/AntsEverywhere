@@ -39,7 +39,7 @@ namespace AntSim
         /// über den Rand oder in einem anderen, rückt es zur Mitte des Glases (rundes Glas).
         const DecoPlace BiotopePlaces[] = {
             { DecoShape::RockG, 0.210f, 0.683f }, { DecoShape::RockH, 0.285f, 0.842f }, { DecoShape::RockI, 0.070f, 0.417f },
-            { DecoShape::RockJ, 0.330f, 0.458f }, { DecoShape::Trunk, 0.555f, 0.725f }, { DecoShape::RockL, 0.055f, 0.117f },
+            { DecoShape::RockJ, 0.330f, 0.458f }, { DecoShape::Trunk, 0.490f, 0.800f }, { DecoShape::RockL, 0.055f, 0.117f },
             { DecoShape::BranchA, 0.450f, 0.392f }, { DecoShape::RockK, 0.690f, 0.167f },
             { DecoShape::TwigA, 0.360f, 0.180f }, { DecoShape::TwigB, 0.830f, 0.110f }, { DecoShape::TwigC, 0.170f, 0.300f },
             { DecoShape::TwigD, 0.620f, 0.160f }, { DecoShape::TwigE, 0.480f, 0.900f },
@@ -327,6 +327,7 @@ namespace AntSim
                 if (wide.x > 0.0f && wide.y > 0.0f) d.slope = math::clamp(rise / wide, float2(-0.35f, -0.35f), float2(0.35f, 0.35f));
             }
             int h = (int)math::round(sum / (float)n);
+            if (p.shape == DecoShape::Trunk) h -= 5; // alter Stamm: eingesunken. Ganz oben und näher am Bach sperrte er den Weg zum Wasser (Abnahme 10)
             d.cell = int3(cx, h, cz);
             for (int i = 0; i < sh.count; i++)
             {
