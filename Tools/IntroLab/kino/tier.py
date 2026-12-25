@@ -193,14 +193,15 @@ def kiefer_scan_mat():
     sk = m.n("ShaderNodeVectorMath", operation="SCALE"); sk.inputs["Scale"].default_value = .16; m.l(wo.outputs["Color"], sk.inputs[0]); m.l(tc, ver.inputs[0]); m.l(sk.outputs[0], ver.inputs[1])      # Riefen laufen leicht geschwungen
     mp = m.n("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, .10); m.l(ver.outputs[0], mp.inputs[0])
     grob, zart = m.noise(mp.outputs[0], 17, 3, .6), m.noise(mp.outputs[0], 55, 3, .6); fleck, korn = m.noise(tc, 5, 5, .65), m.noise(tc, 60, 4, .7)
-    col = m.ramp(z.outputs[2], [(.10, (.030, .0125, .0070)), (.36, (.130, .0500, .0230)), (.62, (.200, .0770, .0345)), (.84, (.060, .0230, .0110))])
-    col = m.mix(m.ramp(fleck, [(.44, (0, 0, 0)), (.80, (.18, .18, .18))]), col, (.030, .0105, .0050)); col = m.mix(m.ramp(grob, [(.38, (.60, .60, .60)), (.54, (0, 0, 0))]), col, (.0160, .0062, .0034))
-    kau = m.math("MULTIPLY", m.math("SUBTRACT", -.53, z.outputs[0], clamp=True), 8, clamp=True); col = m.mix(kau, col, (.0130, .0054, .0032))
+    col = m.ramp(z.outputs[2], [(.10, (.045, .0180, .0095)), (.36, (.130, .0510, .0245)), (.62, (.175, .0690, .0320)), (.88, (.095, .0365, .0170))])
+    col = m.mix(m.ramp(fleck, [(.44, (0, 0, 0)), (.80, (.06, .06, .06))]), col, (.030, .0105, .0050)); col = m.mix(m.ramp(grob, [(.38, (.38, .38, .38)), (.54, (0, 0, 0))]), col, (.0160, .0062, .0034))
+    rl = m.math("ADD", m.math("MULTIPLY", m.math("SUBTRACT", z.outputs[2], .306), .20), m.math("MULTIPLY", m.math("SUBTRACT", z.outputs[2], .66, clamp=True), .50))      # Verlauf der Zahnspitzen über die Länge: nur die Zähne selbst sind dunkel
+    kau = m.math("MULTIPLY", m.math("SUBTRACT", m.math("SUBTRACT", -.530, z.outputs[0]), rl, clamp=True), 15, clamp=True); col = m.mix(kau, col, (.0190, .0078, .0044))
     m.l(col, m.b.inputs["Base Color"])
-    m.l(m.math("ADD", .11, m.math("MULTIPLY", korn, .28)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .75
+    m.l(m.math("ADD", .13, m.math("MULTIPLY", korn, .24)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .55
     vo = m.n("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 11; m.l(tc, vo.inputs["Vector"]); gr = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 5), 1)      # Grübchen, aus denen die Borsten kommen
-    h = m.math("ADD", m.math("ADD", m.math("MULTIPLY", grob, .5), m.math("MULTIPLY", zart, .9)), m.math("ADD", m.math("MULTIPLY", korn, .40), m.math("MULTIPLY", gr, .30)))
-    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .7; bu.inputs["Distance"].default_value = .018; m.l(h, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
+    h = m.math("ADD", m.math("ADD", m.math("MULTIPLY", grob, .12), m.math("MULTIPLY", zart, .45)), m.math("ADD", m.math("MULTIPLY", korn, .16), m.math("MULTIPLY", gr, .30)))
+    bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .7; bu.inputs["Distance"].default_value = .009; m.l(h, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
     return m.m
 
 
@@ -468,9 +469,9 @@ def ameise_teile(t):
         r.append(("Kiefer", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * kl, kl, kl * (.86 if "spalt" in t else 1))))
     if echt:                                             # Kiefer aus dem Scan: geschlossen liegt der eine über dem anderen
         for sd in (1, -1):
-            w = np.asarray(auf_) + .15 if sd > 0 else .11 - np.asarray(auf_); an = H + kf * (.0405 * G) + ks * ((.0205 if sd > 0 else -.0215) * G) - ka * ((.0056 if sd > 0 else .0042) * G)      # Ort, Größe und Neigung genau wie im Scan
-            ne = math.radians(8 if sd > 0 else 0); km, ko = kf * np.cos(ne) - ka * np.sin(ne), ka * np.cos(ne) + kf * np.sin(ne)      # der untere taucht zur Spitze hin unter den oberen
-            r.append(("KieferA", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * .0385 * G, (.0370 if sd > 0 else .0385) * G, (.0355 if sd > 0 else .0385) * G)))
+            w = np.asarray(auf_) + .15 if sd > 0 else .15 - np.asarray(auf_); an = H + kf * (.0405 * G) + ks * ((.0197 if sd > 0 else -.0205) * G) - ka * ((.0044 if sd > 0 else .0054) * G)      # Ort, Größe und Neigung genau wie im Scan
+            ne = math.radians(16.5 if sd > 0 else -5); km, ko = kf * np.cos(ne) - ka * np.sin(ne), ka * np.cos(ne) + kf * np.sin(ne)      # der untere taucht zur Spitze hin unter den oberen
+            r.append(("KieferA", lage(an, km * np.cos(w) + ks * np.sin(w), ko, sd * .0370 * G, (.0370 if sd > 0 else .0385) * G, (.0315 if sd > 0 else .0335) * G)))
     J = beine(t["gelenke"], T, fwd, up, G, art, t["luft"])
     if echt:                                             # Beine beginnen an den Hüftspitzen des Scans
         ob = nrm(up - fwd * dot(up, fwd)); sx = np.cross(fwd, ob)

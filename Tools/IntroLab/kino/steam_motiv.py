@@ -195,7 +195,7 @@ def ameise(Z, DE, ort, kurs, G=1.0, takt=0, korn=None, heben=0.0, fuehler=0.0, s
         gel += [an, kn, sp]
     e = lambda v: np.array([v], float)
     t = dict(art="A", g=G, kopf=e(H), brust=e(b), leib=e(L), auf=e(u), vor=e(f), kopfvor=e(kf), kopfauf=e(ka), gelenke=np.array(gel)[None], luft=np.zeros((1, 1)))
-    t["kiefer" if korn else "spalt"] = .42 if korn else float(os.environ.get("AE_KIEFER", "0")) if saat == 1 else 0.      # Spalt: Zähne und Trennfuge lesbar
+    t["kiefer" if korn else "spalt"] = .42 if korn else float(os.environ.get("AE_KIEFER", "0" if os.environ.get("AE_SCAN", "1") != "0" else ".065")) if saat == 1 else 0.      # Spalt: Zähne und Trennfuge lesbar
     for n, l in tier.ameise_teile(t):
         Z.setze(n, l)
     if korn:

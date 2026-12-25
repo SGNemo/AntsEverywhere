@@ -76,6 +76,7 @@ def kiefer():
     """Kiefer aus dem Scan mit allen Zähnen (kieferteil.py); Borsten vor allem außen und am Kaurand"""
     s, q, v, n, f = lies("KieferA"); s.add(v, n, f, (0, 0, 0, 1)); s.fertig()
     s.haare(110, .070, .30, .0016, saat=9, richtung=(-.3, 0, 1), wo=lambda p, n, c: step(.1, .5, n[:, 1]), streu=.5)
+    s.haare(32, .15, .75, .0036, saat=11, richtung=(.5, 0, 1), wo=lambda p, n, c: step(.35, .75, n[:, 0]) * step(.84, .7, p[:, 2]), streu=.3, biegen=.4)
     s.haare(38, .14, .60, .0038, saat=10, richtung=(-.2, 0, 1), wo=lambda p, n, c: step(.0, .4, n[:, 1]) * step(.80, .62, p[:, 2]))
     return s
 
