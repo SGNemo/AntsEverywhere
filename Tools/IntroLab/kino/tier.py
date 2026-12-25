@@ -202,8 +202,10 @@ def kiefer_scan_mat():
     col = m.mix(m.ramp(fleck, [(.44, (0, 0, 0)), (.80, (.06, .06, .06))]), col, (.030, .0105, .0050)); col = m.mix(m.ramp(grob, [(.38, (.38, .38, .38)), (.54, (0, 0, 0))]), col, (.0160, .0062, .0034))
     rl = m.math("ADD", m.math("MULTIPLY", m.math("SUBTRACT", z.outputs[2], .306), .20), m.math("MULTIPLY", m.math("SUBTRACT", z.outputs[2], .66, clamp=True), .50))      # Verlauf der Zahnspitzen über die Länge: nur die Zähne selbst sind dunkel
     kau = m.math("MULTIPLY", m.math("SUBTRACT", m.math("SUBTRACT", -.530, z.outputs[0]), rl, clamp=True), 15, clamp=True); col = m.mix(kau, col, (.0190, .0078, .0044))
+    if FILM:                                         # im Film ist der Mund klein: hell wäre er ein rosa Fleck
+        col = m.mix(.15, (0, 0, 0), col)
     m.l(col, m.b.inputs["Base Color"])
-    m.l(m.math("ADD", .13, m.math("MULTIPLY", korn, .24)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .65
+    m.l(m.math("ADD", .13, m.math("MULTIPLY", korn, .24)), m.b.inputs["Roughness"]); m.b.inputs["Specular IOR Level"].default_value = .25 if FILM else .65
     vo = m.n("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 11; m.l(tc, vo.inputs["Vector"]); gr = m.math("MINIMUM", m.math("MULTIPLY", vo.outputs[0], 5), 1)      # Grübchen, aus denen die Borsten kommen
     h = m.math("ADD", m.math("ADD", m.math("MULTIPLY", grob, .12), m.math("MULTIPLY", zart, .60)), m.math("ADD", m.math("MULTIPLY", korn, .16), m.math("MULTIPLY", gr, .30)))
     bu = m.n("ShaderNodeBump"); bu.inputs["Strength"].default_value = .7; bu.inputs["Distance"].default_value = .009; m.l(h, bu.inputs["Height"]); m.l(bu.outputs[0], m.b.inputs["Normal"])
@@ -297,6 +299,8 @@ def haut_mat(k):
     b = m.n("ShaderNodeMixShader"); m.l(m.math("ADD", m.math("ADD", HAUTGLANZ * .32, m.math("MULTIPLY", HAUTGLANZ * 11, m.math("SUBTRACT", m.noise(tc, 3.4, 2, .5), .50, clamp=True), clamp=True)), m.math("MULTIPLY", m.math("POWER", lw.outputs["Facing"], 3.0), RANDGLANZ), clamp=True), b.inputs[0]); m.l(a.outputs[0], b.inputs[1]); m.l(gl.outputs[0], b.inputs[2])
     # Adern: durchscheinendes Chitin
     vf = m.mix(dunkel, (.019, .0115, .0065), (.008, .0050, .0030))
+    if FILM and DUNKEL < .5:                         # in voller Sonne lägen sie sonst als rote Drähte auf dem schwarzen Hinterleib
+        vf = m.mix(.45, (0, 0, 0), vf)
     vd = m.n("ShaderNodeBsdfDiffuse"); m.l(vf, vd.inputs[0])                          # matt ohne Glanz: im Streiflicht wurden die Adern sonst zu weißen Streifen
     vt = m.n("ShaderNodeBsdfTranslucent"); m.l(m.mix(dunkel, (.026, .0135, .0065), (.008, .0042, .0022)), vt.inputs[0])
     v = m.n("ShaderNodeMixShader"); v.inputs[0].default_value = .45; m.l(vd.outputs[0], v.inputs[1]); m.l(vt.outputs[0], v.inputs[2])
