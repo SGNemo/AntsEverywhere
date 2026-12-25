@@ -133,7 +133,7 @@ namespace AntSim
         float tunnelWidth = 0.3f;         // Gangweite (Offenheit am Gang-Ende, ab der kaum noch gegraben wird): 0,3 ≈ 2,8 mm
         float tunnelSizeWidth = 0.25f;    // große Arbeiterinnen graben breitere Gänge (je Größen-Unterschied)
         float tunnelWidthSpread = 0.04f;  // ± so viel Gangweite je Gangabschnitt (ca. 1 cm), fest je Ort
-        float slope = -0.35f;             // Lieblings-Neigung der Gänge (-1 = senkrecht runter, 0 = waagrecht)
+        float slope = -0.25f;             // Lieblings-Neigung der Gänge (-1 = senkrecht runter, 0 = waagrecht)
         float slopeWidth = 0.5f;          // wie streng die Neigung eingehalten wird (kleiner = strenger)
         float mergeAvoid = 0.1f;          // in einen schon vorhandenen Gang durchbrechen: so viel seltener
         float glassStick = 1.5f;          // Gänge an der Scheibe bleiben eher an der Scheibe (Wandvorliebe, echt nur schwach: 66 %)
@@ -157,8 +157,8 @@ namespace AntSim
         float branchHold = 0.3f;          // solange dort Kammern angefangen sind, entstehen auch anderswo kaum neue Gänge: nur noch so viel davon (Annahme), 1 = aus ...
         float roomCrew = 150.0f;           // ... voll, wenn auf so viele Arbeiterinnen mindestens eine angefangene Kammer kommt, sonst entsprechend schwächer (Annahme)
         float chamberStart = 0.75f;         // so weit (Anteil der vollen Breite) wird eine neue Kammer sofort ausgebaut, den Rest erst bei Gedränge
-        float chamberSide = 0.8f;           // so weit neben dem Gang liegt ihre Mitte (Anteil der halben Breite), 0 = der Gang geht mitten hindurch
-        float chamberSpacing = 16.0f;       // Mindestabstand zwischen Kammermitten (mm)
+        float chamberSide = 1.1f;           // so weit neben dem Gang liegt ihre Mitte (Anteil der halben Breite), 0 = der Gang geht mitten hindurch
+        float chamberSpacing = 18.0f;       // Mindestabstand zwischen Kammermitten (mm)
         float chamberLow = 12.0f;  // solange das Nest noch keine 2,5-mal so tief ist, entstehen Kammern erst ab dieser Tiefe (mm). Kammern beginnen flach: bei Lasius niger nimmt der Hohlraum mit der Tiefe ab (Tůma und Frouz 2015)
         float chamberMinDepth = 12.0f;      // erst ab 1,2 cm Tiefe
         float chamberChance = 0.04f;     // Chance je gegrabenem Gang-Korn, hier eine neue Kammer zu planen
