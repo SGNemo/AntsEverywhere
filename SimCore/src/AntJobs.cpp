@@ -1436,6 +1436,35 @@ namespace AntSim
                         while (n < 4 && soil.TakeLoad(grid.Index(q), m)) { mSum += m; got++; n++; }
                         if (n > 0) cells++;
                     }
+                    // Im Gang treibt sie im Zeitraffer das ganze Gang-Ende voran statt nur eine Zelle: mit, was neben der gegrabenen Zelle liegt
+                    // und hinter sich schon Gang hat. So bleibt der Querschnitt, wie er ist, und der Gang wird nicht zum Spalt.
+                    if (!chamberCell && mark == 0 && emptied && book >= 2.0f && p.tunnelBook > 1.0f && soil.IsAir(dugCell))
+                    {
+                        const int3 d = dugCell - a.cell, ad = int3(std::abs(d.x), std::abs(d.y), std::abs(d.z));
+                        const int axis = ad.y >= ad.x && ad.y >= ad.z ? 1 : ad.x >= ad.z ? 0 : 2;
+                        const int3 fwd = axis == 0 ? int3(d.x > 0 ? 1 : -1, 0, 0) : axis == 1 ? int3(0, d.y > 0 ? 1 : -1, 0) : int3(0, 0, d.z > 0 ? 1 : -1);
+                        const int3 u = axis == 0 ? int3(0, 1, 0) : int3(1, 0, 0), v = axis == 2 ? int3(0, 1, 0) : int3(0, 0, 1);
+                        const int most = (int)math::round(math::lerp(1.0f, p.tunnelBook, math::saturate((book - 1.0f) / 3.0f)));
+                        int cells = 1;
+                        int3 mid = dugCell;
+                        for (int step = 0; step < 6 && cells < most; step++)
+                        {
+                            for (int ring = step == 0 ? 1 : 0; ring <= 2 && cells < most; ring++) // erst die Mitte, dann die vier direkten Nachbarn, dann die Ecken
+                                for (int iu = -1; iu <= 1; iu++) for (int iv = -1; iv <= 1; iv++)
+                                {
+                                    if (cells >= most || std::abs(iu) + std::abs(iv) != ring) continue;
+                                    const int3 q = mid + u * iu + v * iv, behind = q - fwd, ahead = q + fwd * 2;
+                                    if (!grid.InBounds(q) || !grid.InBounds(behind) || !grid.InBounds(ahead) || (float)q.y <= p.bottomMargin) continue;
+                                    const int k = grid.Index(q);
+                                    if (soil.cells[k] != CellType::Soil || exitMark[k] != 0 || !soil.IsAir(behind) || soil.IsAir(ahead) || q.y >= initialHeight[grid.Column(q)] - 1) continue;
+                                    int n = 0;
+                                    while (n < 4 && soil.TakeLoad(k, m)) { mSum += m; got++; n++; }
+                                    if (n > 0) cells++;
+                                }
+                            mid += d; // in derselben schrägen Richtung weiter
+                            if (!grid.InBounds(mid) || InAnyChamber(mid)) break;
+                        }
+                    }
                     if (!chamberCell && emptied && book >= 2.0f && deepen > 0.0f && soil.IsAir(dugCell) && a.rng.NextFloat() < p.shaftBook &&
                         initialHeight[grid.Column(dugCell)] - dugCell.y >= stats[AntStat::MaxDepth] - 3 && (float)dugCell.y > p.bottomMargin)
                     {

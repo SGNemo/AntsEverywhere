@@ -170,6 +170,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.nicheFrom") { ants.nicheFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberDig") { ants.chamberDig = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberBook") { ants.chamberBook = std::atoi(v.c_str()); return true; }
+    if (k == "ants.tunnelBook") { ants.tunnelBook = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.restVolume") { ants.restVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.exitDig") { ants.exitDig = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.exitDemand") { ants.exitDemand = (float)std::atof(v.c_str()); return true; }
@@ -884,6 +885,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "nicheFrom") { ants.nicheFrom = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberDig") { ants.chamberDig = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberBook") { ants.chamberBook = std::atoi(v.c_str()); return true; }
+    if (k == "tunnelBook") { ants.tunnelBook = (float)std::atof(v.c_str()); return true; }
     if (k == "restVolume") { ants.restVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "exitDig") { ants.exitDig = (float)std::atof(v.c_str()); return true; }
     if (k == "exitDemand") { ants.exitDemand = (float)std::atof(v.c_str()); return true; }
@@ -1598,6 +1600,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.nicheFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheFrom); out = b; return true; }
     if (k == "ants.chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
     if (k == "ants.chamberBook") { std::snprintf(b, sizeof b, "%d", ants.chamberBook); out = b; return true; }
+    if (k == "ants.tunnelBook") { std::snprintf(b, sizeof b, "%g", (double)ants.tunnelBook); out = b; return true; }
     if (k == "ants.restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
     if (k == "ants.exitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDig); out = b; return true; }
     if (k == "ants.exitDemand") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDemand); out = b; return true; }
@@ -2312,6 +2315,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "nicheFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.nicheFrom); out = b; return true; }
     if (k == "chamberDig") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberDig); out = b; return true; }
     if (k == "chamberBook") { std::snprintf(b, sizeof b, "%d", ants.chamberBook); out = b; return true; }
+    if (k == "tunnelBook") { std::snprintf(b, sizeof b, "%g", (double)ants.tunnelBook); out = b; return true; }
     if (k == "restVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.restVolume); out = b; return true; }
     if (k == "exitDig") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDig); out = b; return true; }
     if (k == "exitDemand") { std::snprintf(b, sizeof b, "%g", (double)ants.exitDemand); out = b; return true; }
@@ -3026,6 +3030,7 @@ std::vector<std::string> SettingNames()
         "ants.nicheFrom",
         "ants.chamberDig",
         "ants.chamberBook",
+        "ants.tunnelBook",
         "ants.restVolume",
         "ants.exitDig",
         "ants.exitDemand",
@@ -3748,6 +3753,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "nicheFrom = " "%g" "\n", (double)ants.nicheFrom); r += b;
     std::snprintf(b, sizeof b, "chamberDig = " "%g" "\n", (double)ants.chamberDig); r += b;
     std::snprintf(b, sizeof b, "chamberBook = " "%d" "\n", ants.chamberBook); r += b;
+    std::snprintf(b, sizeof b, "tunnelBook = " "%g" "\n", (double)ants.tunnelBook); r += b;
     std::snprintf(b, sizeof b, "restVolume = " "%g" "\n", (double)ants.restVolume); r += b;
     std::snprintf(b, sizeof b, "exitDig = " "%g" "\n", (double)ants.exitDig); r += b;
     std::snprintf(b, sizeof b, "exitDemand = " "%g" "\n", (double)ants.exitDemand); r += b;
