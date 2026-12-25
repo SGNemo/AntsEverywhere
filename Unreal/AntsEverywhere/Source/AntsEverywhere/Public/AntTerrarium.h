@@ -13,12 +13,13 @@ class UAntHabitatComponent;
 class UPrimitiveComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
+class UPointLightComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 struct FAntSimState;
 struct FMeshMode;
 struct FAntSaveJob;
-namespace AntSim { struct SoilSettings; struct AntSettings; struct MotionSettings; }
+namespace AntSim { struct SoilSettings; struct AntSettings; struct MotionSettings; struct CutInfo; }
 
 UENUM(BlueprintType)
 enum class EAntNestStart : uint8
@@ -71,6 +72,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ansicht") float XRayLightScale = 0.06f;
 	/// Helligkeit der Röntgen-Gänge (Material-Parameter Strength).
 	UPROPERTY(EditAnywhere, Category = "Ansicht") float XRayStrength = 0.35f;
+	/// Nestlicht: öffnet die Erde von der Kameraseite aus genau bis in die Kammern und beleuchtet sie warm, das Zimmer wird
+	/// abends dunkel. Nur das Bild ändert sich, Nest und Simulation nicht (SimCore NestWindow).
+	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bNestLight = false;
+	/// Raumlicht im Nestlicht (Anteil) und Helligkeit der Kammern (ant.nestlicht <Kammern> <Raum>).
+	UPROPERTY(EditAnywhere, Category = "Ansicht") float NestRoomScale = 0.25f;
+	UPROPERTY(EditAnywhere, Category = "Ansicht") float NestGlow = 1.f;
 	/// Aus = einfarbiger Sand (schneller, zeigt die Form deutlicher).
 	UPROPERTY(EditAnywhere, Category = "Ansicht") bool bRealisticSand = true;
 	/// Schnitt: 0 vorne, 1 links, 2 hinten, 3 rechts, 4 oben; Tiefe in Zellen (mm).
@@ -97,6 +104,9 @@ public:
 	/// werden beim Start von dort geladen (M_Sand, M_Roentgen, M_Glas, ...).
 	/// Helligkeit des Zimmers für sein Spiegelbild in den Scheiben (UAntHabitatComponent, folgt der Tageszeit)
 	void SetRoomLight(float Brightness);
+	/// Umgebung "Natur": Waldboden statt Holztisch, keine grünen Glaskanten, Scheiben fast ohne Spiegelung (UAntHabitatComponent)
+	void SetNature(bool bOn);
+	bool bNature = false;
 	float RoomLight = 0.2f;
 	/// Stärke der Spiegelung in den Scheiben (ant.spiegelung, 0 = aus)
 	float Mirror = 1.f;
@@ -252,6 +262,11 @@ private:
 	FString CachedStatus, CachedColony;
 	float TextTimer = 0.f;
 	int32 LastCutSide = -1, LastCutDepth = -1;
+	float NestOpen = 0.f;    // 0..1, blendet Öffnung und Licht auf
+	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
+	void UpdateNestLight(float DeltaSeconds);
+	/// Schnitt und Öffnung, wie Erde, Duft und Mausstrahl sie gerade benutzen.
+	AntSim::CutInfo CurrentCut() const;
 	bool bXRayShown = false;
 	/// Zimmer-Hintergrund im Röntgen-Modus ausblenden (das Licht dimmt UAntHabitatComponent).
 	void ApplyXRayLighting(bool bOn);
@@ -272,6 +287,8 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Ameisen") TObjectPtr<UAntCreaturesComponent> Creatures;
 	/// Feste Umgebung: Schalen, Futter, Pflanze, Heizmatte, Tag/Nacht-Licht, Anzeigen (AntHabitatComponent)
 	UPROPERTY(VisibleAnywhere, Category = "Umgebung") TObjectPtr<UAntHabitatComponent> Habitat;
+	/// Warme Lämpchen in den Kammern (Nestlicht), werden bei Bedarf angelegt.
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> NestLamps;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> FoodMarks;

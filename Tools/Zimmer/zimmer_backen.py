@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Zimmer im Hintergrund des Terrariums: Foto (Poly Haven, CC0) laden, drehen, unscharf rechnen, Helligkeit angleichen.
 
-  python zimmer_backen.py [Zwischenordner]     (braucht das Paket bpy zum Lesen und Schreiben von .hdr)
+  python zimmer_backen.py [Zwischenordner] [natur]     (braucht das Paket bpy zum Lesen und Schreiben von .hdr)
 
 Ein Foto aus 45 cm Abstand mit 50 mm bei Blende 4 zeichnet ein fernes Zimmer als Scheibchen von 1,6 Grad. Das steckt
 hier fest im Bild: kostet im Spiel nichts und gilt auch für die Spiegelung in den Scheiben, denn die liegt genauso weit weg."""
@@ -12,7 +12,8 @@ import urllib.request
 import bpy
 import numpy as np
 
-NAME, GRAD, RADIUS, BREITE = "reading_room", 50.0, 0.8, 1024   # Drehung (Blick von vorn = 3/4 der Bildbreite), Unschärfe in Grad
+NATUR = "natur" in sys.argv          # Waldbach für die Umgebung „Natur“ statt des Zimmers, weicher wie bei einer Makroaufnahme
+NAME, GRAD, RADIUS, BREITE = ("mossy_forest", 130.0, 1.8, 1024) if NATUR else ("reading_room", 50.0, 0.8, 1024)   # Drehung (Blick von vorn = 3/4 der Bildbreite), Unschärfe in Grad
 MITTEL = 0.72   # mittlere Leuchtdichte wie beim früheren Foto: Die Einstellungen des Himmelslichts passen weiter
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.normpath(os.path.join(HERE, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Texturen"))
@@ -50,12 +51,13 @@ def lampe_an(a):
 
 
 def main():
-    tmp = sys.argv[1] if len(sys.argv) > 1 else HERE
+    rest = [x for x in sys.argv[1:] if x != "natur"]
+    tmp = rest[0] if rest else HERE
     p = os.path.join(tmp, NAME + "_2k.hdr")
     if not os.path.exists(p):
         r = urllib.request.Request(URL % NAME, headers={"User-Agent": "asset-fetch/1.0"})
         open(p, "wb").write(urllib.request.urlopen(r, timeout=180).read())
-    a = lampe_an(laden(p))
+    a = np.minimum(laden(p), 40.0) if NATUR else lampe_an(laden(p))
     H, W = a.shape[:2]
     h, w = BREITE // 2, BREITE
     la = (np.arange(h) + 0.5) / h * np.pi - np.pi / 2
@@ -81,7 +83,7 @@ def main():
     out *= MITTEL / mittel(out)
     im = bpy.data.images.new("zimmer", w, h, float_buffer=True)
     im.pixels.foreach_set(np.concatenate([out, np.ones((h, w, 1))], -1).astype(np.float32).ravel())
-    im.filepath_raw = os.path.join(TEX, "zimmer_1k.hdr")
+    im.filepath_raw = os.path.join(TEX, "natur_1k.hdr" if NATUR else "zimmer_1k.hdr")
     im.file_format = "HDR"
     im.save()
     print("Zimmer", im.filepath_raw, "mittlere Leuchtdichte", round(mittel(out), 3))
