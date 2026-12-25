@@ -48,6 +48,8 @@ namespace AntSim
         float sizeEffect = 0.4f;          // große Arbeiterinnen bleiben eher innen (Schwelle innen × (1 − e·(Größe−1)))
         float hungerStop = 0.7f;          // eigener Hunger (0..1) ab hier: jede Aufgabe sofort beenden, erst Futter (Doc "Aufhören"; Zahl ist Annahme)
         float thirstStop = 0.24f;         // ... ebenso unter diesem Wasserstand (0..1; Annahme, wie starker Durst bei der Futtersuche)
+        float broodNeed = 0.2f;           // Reiz "Brut lecken" je Stück, das lange niemand gepflegt hat ...
+        float broodCareTime = 300.0f;     // ... voll nach so vielen s (Verhaltenszeit), frisch belecktes zählt nicht (Doc: Zeit seit der letzten Pflege; Zahlen sind Annahmen)
         float larvaBeg = 0.8f;            // Reiz "Larven füttern": Hunger je Larve = (das − Futterstand) / das, satte Larven zählen nicht
         float larvaNeed = 0.25f;          // ... und so viel Reiz je ganz hungriger Larve
         float queenCareSeconds = 600.0f;  // Reiz "Königin pflegen": 0,4 gleich nach einer Fütterung, voll nach so vielen s (Annahme)

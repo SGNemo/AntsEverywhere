@@ -35,7 +35,7 @@ namespace AntSim
         r.airDry = math::saturate(s->airDry); r.airHumid = math::max(r.airDry + 0.01f, s->airHumid); r.waterPerUl = math::max(0.01f, s->waterPerUl); r.cropDrink = math::max(0.0f, s->cropDrink);
         r.preyLoad = math::max(0.001f, s->preyLoad); r.preyTime = math::max(0.5f, s->preyTime); r.tapTime = math::max(0.5f, s->tapTime);
         r.larvaDays = math::max(0.01f, s->larvaDays); r.larvaProtein = math::max(1e-4f, s->larvaProtein); r.larvaBite = math::max(1e-5f, s->larvaBite);
-        r.larvaSip = math::max(1e-5f, s->larvaSip); r.larvaFeedBio = math::max(0.5f, s->larvaFeedBio); r.larvaSugarShare = math::saturate(s->larvaSugarShare);
+        r.larvaSip = math::max(1e-5f, s->larvaSip); r.larvaFeedBio = math::max(0.5f, s->larvaFeedBio); r.lickTime = math::max(1.0f, s->lickTime); r.larvaSugarShare = math::saturate(s->larvaSugarShare);
         r.queenProteinFull = math::max(0.01f, s->queenProteinFull); r.queenProteinUse = math::max(0.0f, s->queenProteinUse); r.queenFoundingUse = math::max(0.0f, s->queenFoundingUse);
         r.pupaFluidFrom = math::saturate(s->pupaFluidFrom); r.pupaFluid = math::max(0.0f, s->pupaFluid);
         r.pupaFluidProtein = math::max(0.0f, s->pupaFluidProtein); r.pupaFluidRate = math::max(0.0f, s->pupaFluidRate);
@@ -200,6 +200,7 @@ namespace AntSim
             bool inside = !AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
             bool prey = BioOn() && protein[i] > 0.5f * p.larvaBite;
             if ((f.crop > 0.6f * cap || (prey && a.state == AntState::Forage)) && inside && TryOffer(i, interval)) continue;
+            if (tasks.Length() > i && tasks[i].task == Task::BroodCare && a.state == AntState::Rest && tasks[i].asleep == 0 && TryLickBrood(i, a)) continue;
             bool canFeed = BioOn() ? (a.state == AntState::Rest || (prey && inside)) && (HasProtein() ? protein[i] > 0.0f : f.crop >= p.larvaSip || prey) // Larven wachsen nur mit Eiweiß
                                    : a.state == AntState::Rest && f.crop >= 0.5f * p.larvaMeal;
             if (canFeed && TryFeedLarva(i, a, interval)) continue;
@@ -302,6 +303,12 @@ namespace AntSim
                 if (f.timer <= 0.0f || f.crop <= 1e-5f) end = true;
                 break;
             }
+            case FoodRole::LickBrood:
+            {
+                const int b = f.partner;
+                if (b < 0 || b >= brood.Length() || brood[b].stage == Brood::None || brood[b].carrier != 0 || f.timer <= 0.0f) end = true;
+                break;
+            }
             case FoodRole::PupaFluid:
             {
                 int b = f.partner;
@@ -331,7 +338,9 @@ namespace AntSim
         if (end)
         {
             if ((f.role == FoodRole::FeedLarva || f.role == FoodRole::PupaFluid) && f.partner >= 0 && f.partner < tender.Length() && tender[f.partner] == i) tender[f.partner] = -1;
+            const bool licked = f.role == FoodRole::LickBrood;
             f = EndOf(f);
+            if (licked) f.cooldown = 0.3f; // gleich weiter zum nächsten Stück
         }
         food[i] = f;
     }
@@ -668,6 +677,25 @@ namespace AntSim
         return true;
     }
 
+    bool NutritionJob::TryLickBrood(int i, const Ant& a)
+    {
+        int best = -1;
+        float most = 20.0f; // eben erst beleckt: in Ruhe lassen
+        for (int b = 0; b < brood.Length(); b++)
+        {
+            const Brood& o = brood[b];
+            if (o.stage == Brood::None || o.carrier != 0 || o.care <= most || math::cmax(math::abs(o.cell - a.cell)) > p.contactCells || !Reach(a.cell, o.cell)) continue;
+            best = b; most = o.care;
+        }
+        if (best < 0) return false;
+        AntFood f = food[i];
+        f.role = FoodRole::LickBrood; f.partner = best;
+        f.timer = math::clamp(GaitTickJob::LogNormal(f.rng, p.lickTime, 0.5f), 2.0f, 40.0f);
+        food[i] = f;
+        Brood o = brood[best]; o.care = 0.0f; brood[best] = o;
+        return true;
+    }
+
     bool NutritionJob::TryFeedLarva(int i, const Ant& a, float interval)
     {
         AntFood f = food[i];
@@ -806,7 +834,8 @@ namespace AntSim
         NutritionJob job;
         job.beside = &beside; job.seed = colony->NestSeed();
         job.p = fp; job.dt = dt; job.tick = tick; job.pairEvery = 5; job.mask = mask; job.grid = soil->Grid; job.crowdGrid = colony->CrowdGrid;
-        job.ants = colony->Ants; job.brood = colony->BroodItems; job.gait = gait; job.heightMap = soil->HeightMap; job.initialHeight = soil->InitialHeight;
+        job.ants = colony->Ants; job.brood = colony->BroodItems; job.gait = gait;
+        if (colony->Settings != nullptr && colony->Settings->tasks.tasksOn) job.tasks = colony->TaskState; job.heightMap = soil->HeightMap; job.initialHeight = soil->InitialHeight;
         job.food = Food; job.larvaFood = LarvaFood; job.sources = Sources; job.sourceTimer = sourceTimer; job.stats = Stats;
         job.visit = visit; job.begHint = begHint; job.stampRef = stampRef; job.tender = tender; job.cells = soil->Cells; job.cellStart = cellStart; job.cellItems = cellItems;
         job.larvaStart = larvaStart; job.larvaItems = larvaItems;

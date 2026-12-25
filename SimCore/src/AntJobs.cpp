@@ -463,6 +463,26 @@ namespace AntSim
             if (far <= 1.8f) { a.stepLength = p.restPause; return; }
             offHeap = true; toHeap = v / far; home = false; awake = true; toLarva = true;
         }
+        // Brutpflege: zum nächsten Stück, das schon länger niemand beleckt hat. Dort leckt sie es (Nutrition), dann das nächste.
+        if (!flee && !toLarva && mode == ModeRest && useTasks && awake && tasks[self].task == Task::BroodCare && !AtSurface(c))
+        {
+            int at = -1;
+            float bestScore = 26.0f; // weiter weg liegt es in einer anderen Kammer
+            for (int b = 0; b < brood.Length(); b++)
+            {
+                const Brood& o = brood[b];
+                if (o.stage == Brood::None || o.carrier != 0 || o.care <= 20.0f) continue;
+                const float score = math::length(float3(o.cell - c)) + 10.0f * (1.0f - math::saturate(o.care / math::max(1.0f, ts.broodCareTime)));
+                if (score < bestScore) { bestScore = score; at = b; }
+            }
+            if (at >= 0)
+            {
+                const float3 v = float3(brood[at].cell) - float3(c);
+                const float far = math::length(v);
+                if (far <= 1.8f) { a.stepLength = 1.0f; return; }
+                offHeap = true; toHeap = v / far; home = false; toLarva = true;
+            }
+        }
         // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
         if (mode == ModeRest && useTasks && awake && !flee && !home && !spill && !offHeap && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated() &&
             huddle[crowdGrid.Index(c)] >= (TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleStayForager : ts.huddleStay) &&

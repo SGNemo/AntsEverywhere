@@ -73,6 +73,7 @@ template <typename V> static void Walk(Brood& o, V& v)
     v("age", o.age);
     v("worker", o.worker);
     v("carrier", o.carrier);
+    v("care", o.care);
 }
 template <typename V> static void Walk(Corpse& o, V& v)
 {

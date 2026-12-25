@@ -87,7 +87,7 @@ namespace AntSim
         byte role = food.Length() > i ? food[i].role : FoodRole::None;
         if (role != FoodRole::None)
         {
-            g.mode = role == FoodRole::Drink ? GaitMode::Drink : role == FoodRole::FeedLarva || role == FoodRole::PupaFluid ? GaitMode::Tend
+            g.mode = role == FoodRole::Drink ? GaitMode::Drink : role == FoodRole::FeedLarva || role == FoodRole::PupaFluid || role == FoodRole::LickBrood ? GaitMode::Tend
                    : role == FoodRole::Groomer || role == FoodRole::Groomed ? GaitMode::Allogroom : GaitMode::Share;
             g.timer = 0.0f; // danach neu entscheiden (Laufphase)
             g.ramp = 0.0f;
@@ -118,6 +118,8 @@ namespace AntSim
         bool rest = a.state == AntState::Rest;
         // Muss sie aus einem überfüllten Ruheplatz weg, läuft sie zügig, statt wie eine Ruhende alle paar Schritte lange stehen zu bleiben
         const bool moves = rest && world != nullptr && i < world->Ants.TaskState.Length() && world->Ants.TaskState[i].moves != 0;
+        // Eine Amme bei der Brutpflege geht zügig von Stück zu Stück
+        if (rest && !moves && world != nullptr && i < world->Ants.TaskState.Length() && world->Ants.TaskState[i].task == Task::BroodCare && world->Ants.TaskState[i].asleep == 0) rest = false;
         if (moves) { rest = false; if (g.mode == GaitMode::Stop) g.timer = math::min(g.timer, 2.0f); }
         bool outside = AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell);
         bool onTrail = trailPher[grid.Index(a.cell)] > 0.05f;
@@ -383,7 +385,7 @@ namespace AntSim
         {
             AntFood fd = food[i];
             b.fill = math::saturate(fd.crop / (math::max(0.01f, cropCapacity) * s * s * s));
-            b.act = fd.role;
+            b.act = fd.role == FoodRole::LickBrood ? FoodRole::FeedLarva : fd.role; // gleiche Haltung: Kopf an der Brut
             b.hungry = (byte)(fd.reserve < begThreshold && a.state != AntState::Queen ? 1 : 0);
             int pj = fd.partner;
             switch (fd.role)
@@ -405,6 +407,7 @@ namespace AntSim
                     }
                     else b.act = FoodRole::None;
                     break;
+                case FoodRole::LickBrood:
                 case FoodRole::FeedLarva:
                     if (pj >= 0 && pj < brood.Length()) target = grid.Center(brood[pj].cell) - float3(0, 0.3f * grid.cell, 0); else b.act = FoodRole::None;
                     break;

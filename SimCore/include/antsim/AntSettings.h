@@ -407,6 +407,7 @@ namespace AntSim
         float age = 0.0f;   // Sekunden im jetzigen Stadium
         int worker = 0;     // (alt, nicht mehr benutzt) – beim Schlüpfen bekommt die Puppe einen freien Arbeiterinnen-Platz
         int carrier = 0;    // Ameise, die es gerade trägt (0 = liegt)
+        float care = 0.0f;  // Sekunden, seit eine Amme es zuletzt beleckt hat (Verhaltenszeit)
     };
 
     /// Eine tote Arbeiterin. Liegt, bis sie "reif" riecht, dann trägt eine Nestgenossin sie zum Abfallhaufen.
