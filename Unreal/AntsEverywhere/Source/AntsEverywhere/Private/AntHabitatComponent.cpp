@@ -36,8 +36,12 @@ namespace
 		TEXT("Umgebung: 0 = Zimmer, 1 = Natur (Wald, Sonne durch Blaetter), -1 = wie in den Einstellungen"));
 
 	/// Lichtstärken der Umgebung "Natur" als Vielfaches des Zimmers: mehr Sonne und Himmel, wenig Lampe
-	constexpr float NatureSun = 1.9f, NatureLamp = 0.55f, NatureSky = 1.4f;
+	constexpr float NatureSun = 1.8f, NatureLamp = 0.55f, NatureSky = 1.4f;
 	/// Das Himmelslicht des Waldfotos ist fast weiß (R/B 1,1 bis 1,2), im Zimmer waren es 1,6: ohne Tönung wirkten Steine und Schatten bläulich
+	// Draußen steht die Sonne höher und mehr von vorn als im Zimmer: Seitlich kommt sie an der Erdkante der Landschaft nicht
+	// vorbei (Felder von Umland.cpp, unter 45 Grad geschnitten) und warf eine gerade, harte Schattenkante quer über die Erde
+	// (PC-Runde 20). Gleiche Richtung in BLAETTER_HLSL (ae_aufbau.py).
+	const FVector NatureSunDir(0.566, -0.252, -0.784);
 	const FLinearColor NatureSkyTint(1.f, 0.89f, 0.70f);
 
 	float Smooth01(float x) { x = FMath::Clamp(x, 0.f, 1.f); return x * x * (3.f - 2.f * x); }
@@ -72,6 +76,11 @@ void UAntHabitatComponent::ResetLayout()
 	bLayoutDone = false;
 	TextTimer = 0.f; // Texte gleich neu, nicht die der vorigen Kolonie
 	if (Deko) Deko->ResetLayout();
+}
+
+void UAntHabitatComponent::ShowBruch(const Deko::Bruch* B)
+{
+	if (Deko) Deko->ShowBruch(B);
 }
 
 // ---------------------------------------------------------------- Teile
@@ -461,6 +470,7 @@ void UAntHabitatComponent::ShowNature(bool bOn)
 	RoomBall->SetMaterial(0, RoomMid);
 	RoomBase = RoomMid->K2_GetScalarParameterValue(TEXT("Brightness"));
 	RoomLast = -1.f;
+	RoomTone = FLinearColor(0.f, 0.f, 0.f); // neu setzen
 	for (TActorIterator<ASkyLight> It(World); It; ++It)
 	{
 		USkyLightComponent* Sky = It->GetLightComponent();
@@ -476,7 +486,11 @@ void UAntHabitatComponent::ShowNature(bool bOn)
 	}
 	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
 	{
-		if (ULightComponent* L = It->GetLightComponent()) L->SetLightFunctionMaterial(bOn ? Load(TEXT("M_Blaetterlicht")) : nullptr);
+		ULightComponent* L = It->GetLightComponent();
+		if (!L) continue;
+		if (!bSunRot) { RoomSunRot = L->GetComponentRotation(); bSunRot = true; }
+		L->SetWorldRotation(bOn ? FRotationMatrix::MakeFromX(NatureSunDir).Rotator() : RoomSunRot);
+		L->SetLightFunctionMaterial(bOn ? Load(TEXT("M_Blaetterlicht")) : nullptr);
 	}
 	if (AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner())) T->SetNature(bOn);
 }
@@ -494,6 +508,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 		if (bWant != bNature) ShowNature(bWant);
 	}
 	const float Room = FMath::Lerp(NightLevel, 1.f, Day);
+	const bool bOut = bNatureLit && !bXRay; // im Röntgenbild gilt überall dasselbe Licht
 	auto Apply = [&](UObject* Key, float Current, float Factor, TFunctionRef<void(float)> Set)
 	{
 		float* Base = BaseLight.Find(Key);
@@ -514,7 +529,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 		const FLinearColor Want = bRed ? FLinearColor(1.f, 0.08f, 0.03f) : *Col;
 		if (!L->GetLightColor().Equals(Want, 0.01f)) L->SetLightColor(Want);
 		const float Lamp = bDayNight ? (bRed ? 0.97f : Day) : 1.f;
-		Apply(L, L->Intensity, Lamp * Xr * (bNatureLit ? NatureLamp : 1.f), [L](float v) { L->SetIntensity(v); });
+		Apply(L, L->Intensity, Lamp * Xr * (bOut && !bRed ? NatureLamp : 1.f), [L](float v) { L->SetIntensity(v); });
 	}
 	for (TActorIterator<ADirectionalLight> It(World); It; ++It)
 	{
@@ -526,14 +541,14 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(FLinearColor(0.34f, 0.54f, 1.f), *Col, Day) : *Col;
 			if (!L->GetLightColor().Equals(Blue, 0.01f)) L->SetLightColor(Blue);
 			const float Window = bRed ? Room * 0.145f : FMath::Lerp(MoonLevel, 1.f, Day); // 0,145: das Fenster ist stark, es soll das Rot nicht verwässern; nur die Lampe wurde nach PC-Runde 14 heller (war 18 von 255)
-			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr * (bNatureLit ? FMath::Lerp(1.f, NatureSun, Day) : 1.f), [L](float v) { L->SetIntensity(v); });
+			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr * (bOut ? FMath::Lerp(1.25f, NatureSun, Day) : 1.f), [L](float v) { L->SetIntensity(v); });
 		}
 	}
 	for (TActorIterator<ASkyLight> It(World); It; ++It)
 	{
 		if (USkyLightComponent* Sky = It->GetLightComponent())
 		{
-			Apply(Sky, Sky->Intensity, (bDayNight ? Room : 1.f) * Xr * (bNatureLit ? NatureSky : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
+			Apply(Sky, Sky->Intensity, (bDayNight ? Room : 1.f) * Xr * (bOut ? NatureSky : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
 		}
 	}
 	// Das Zimmer-Foto leuchtet selbst (unlit) und muss mit dem Raumlicht dunkler werden (Tag AE_Zimmer aus ae_aufbau.py)
@@ -553,6 +568,12 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 		}
 	}
 	const float RoomWant = RoomBase * (bDayNight ? FMath::Lerp(NightRoom, 1.f, Day) : 1.f) * RoomDim; // nachts nur noch zu ahnen
+	if (RoomMid && bNatureLit)
+	{
+		// Der Wald im Hintergrund nimmt die Farbe des Lichts an: nachts bläulich, bei Rotlicht rot (blieb in Runde 20 gelblich)
+		const FLinearColor Tone = bRed ? FLinearColor(0.60f, 0.05f, 0.03f) : FMath::Lerp(FLinearColor(0.30f, 0.52f, 1.15f), FLinearColor(1.f, 1.f, 1.f), bDayNight ? Day : 1.f);
+		if (!Tone.Equals(RoomTone, 0.01f)) { RoomTone = Tone; RoomMid->SetVectorParameterValue(TEXT("Licht"), Tone); }
+	}
 	if (RoomMid && !FMath::IsNearlyEqual(RoomWant, RoomLast, 0.0005f))
 	{
 		RoomLast = RoomWant;
@@ -585,10 +606,11 @@ void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float 
 		if (PlantStalk) PlantStalk->SetVisibility(true);
 		if (PlantStem) PlantStem->SetVisibility(true); // bleibt im Röntgenbild, sonst schweben die Blattläuse
 	}
+	if (HeatMat && HeatMat->GetVisibleFlag() != (bShown && !bNatureLit)) HeatMat->SetVisibility(bShown && !bNatureLit); // draußen klebt keine Heizmatte an der Erde
 	UpdateFill(W);
 	Deko->UpdateDeko(W, bShown, DeltaSeconds);
 	if (const AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner()))
-		Deko->UpdateUmland(W, bShown && bNatureLit, T->SandMaterial, T->TableTopWorldZ() - (float)T->GetActorLocation().Z);
+		Deko->UpdateUmland(W, bShown && bNatureLit, T->SandMaterial, T->NatureGroundWorldZ() - (float)T->GetActorLocation().Z);
 
 	const AntSim::Habitat& Hb = W.Habitat;
 	if (Hb.On)

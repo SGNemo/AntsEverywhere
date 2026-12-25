@@ -11,6 +11,7 @@
 #include "AntSave.h"
 #include "Deko/DekoLayout.h"
 #include "Deko/BachForm.h"
+#include "Deko/Bruch.h"
 
 #include "Components/PointLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -109,6 +110,7 @@ struct FAntSimState
 	int32 WantSide = 0;
 	float WantAmount = 0.f;
 	TSharedPtr<const AntSim::NestWindow> NextWindow;
+	TSharedPtr<const Deko::Bruch> NextBruch; // Krümel und Wurzeln dazu
 	double MeshMs = 0.0;
 	// Kopie des Bodens für den Mesh-Bau: Nur die Bereiche der gerade gebauten Chunks werden hineinkopiert, damit
 	// der Bau neben der weiterlaufenden Simulation über mehrere Bilder laufen kann.
@@ -411,7 +413,7 @@ void AAntTerrarium::ShowSimulation()
 	TickAccumulator = 0.0;
 	LastCutSide = LastCutDepth = -1;
 	NestTimer = 0.f;
-	if (Sim) { Sim->Window.Reset(); Sim->NextWindow.Reset(); Sim->bWantWindow = false; } // gehört zum alten Nest
+	if (Sim) { Sim->Window.Reset(); Sim->NextWindow.Reset(); Sim->NextBruch.Reset(); Sim->bWantWindow = false; } // gehört zum alten Nest
 
 	LoadDefaultMaterials();
 	BuildStaticParts();
@@ -588,11 +590,28 @@ void AAntTerrarium::SetNature(bool bOn)
 		UMaterialInterface* Ground = bOn ? LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Waldboden.M_Waldboden"), MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
 		Table->SetMaterial(0, Ground ? Ground : Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)));
 	}
-	for (UStaticMeshComponent* C : Boxes)
-	{
-		if (C && (C->GetName().StartsWith(TEXT("Kante")) || C->GetName().StartsWith(TEXT("Silikon")))) C->SetVisibility(!bOn);
-	}
+	ApplySurroundings();
 	SetRoomLight(RoomLight);
+}
+
+void AAntTerrarium::KeepTableUp(bool bUp)
+{
+	bTableUp = bUp;
+	ApplySurroundings();
+}
+
+void AAntTerrarium::ApplySurroundings()
+{
+	// Draußen gibt es kein Becken: weder Schnittkanten und Fugen noch Glasboden und Matte
+	for (UStaticMeshComponent* C : Boxes) if (C) C->SetVisibility(!bNature);
+	for (UProceduralMeshComponent* C : RoundBases) if (C && C->GetName().StartsWith(TEXT("Boden_Rund"))) C->SetVisibility(!bNature);
+	for (UProceduralMeshComponent* C : Plinths) if (C) C->SetVisibility(bNature && !bXRayShown);
+	for (UStaticMeshComponent* C : SoilGhosts) if (C) C->SetVisibility(bXRayShown);
+	// Die Erde reicht in der Natur weiter hinunter, als die Startansicht zeigt. So ist kein Tisch mehr im Bild.
+	const float Want = bNature && !bTableUp ? NatureDepth : 0.f;
+	if (!Table || Want == GroundDrop) return;
+	Table->AddRelativeLocation(FVector(0, 0, GroundDrop - Want));
+	GroundDrop = Want;
 }
 
 void AAntTerrarium::BuildStaticParts()
@@ -604,6 +623,11 @@ void AAntTerrarium::BuildStaticParts()
 	for (UStaticMeshComponent* C : Boxes) if (C) C->DestroyComponent();
 	for (UPrimitiveComponent* C : GlassPanes) if (C) C->DestroyComponent();
 	if (Table) Table->DestroyComponent();
+	for (UProceduralMeshComponent* C : Plinths) if (C) C->DestroyComponent();
+	for (UStaticMeshComponent* C : SoilGhosts) if (C) C->DestroyComponent();
+	Plinths.Reset();
+	SoilGhosts.Reset();
+	GroundDrop = 0.f;
 	Boxes.Reset();
 	GlassPanes.Reset();
 	Table = nullptr;
@@ -709,10 +733,65 @@ void AAntTerrarium::BuildStaticParts()
 		RoundWalls.Add(Wall);
 		RoundBases.Add(Base);
 	};
+	// Natur: Unter dem Becken geht die Erde weiter (senkrechte Wände in der Flucht der Erde, M_Sand rechnet aus dem Ort).
+	// Röntgen: durchscheinender Block bis zur Oberfläche, sonst hingen Gänge und Ameisen im Schwarzen.
+	UMaterialInterface* Ghost = Extra(TEXT("M_RoentgenErde"));
+	auto Earth = [&](float cx, float w)
+	{
+		const bool bRing = g.Round();
+		const float Rad = g.roundR * g.cell;
+		TArray<FVector> V, N;
+		TArray<FVector2D> Uv;
+		TArray<int32> Tri;
+		auto Wall = [&](const FVector2D& A, const FVector2D& B, const FVector2D& Na, const FVector2D& Nb)
+		{
+			const int32 At = V.Num();
+			for (const FVector2D& P : { A, B })
+			{
+				V.Add(FVector(P.X, P.Y, 0.0)); V.Add(FVector(P.X, P.Y, -NatureDepth - 1.0));
+				Uv.Add(FVector2D(0.0, 0.0)); Uv.Add(FVector2D(0.0, 0.0)); // trocken, wie Umland
+			}
+			for (const FVector2D& Q : { Na, Na, Nb, Nb }) N.Add(FVector(Q.X, Q.Y, 0.0));
+			// In Unreal zeigt Cross(B - A, C - A) bei sichtbarer Vorderseite gegen die Normale
+			const bool bTurn = FVector::DotProduct(FVector::CrossProduct(V[At + 1] - V[At], V[At + 2] - V[At]), N[At]) > 0.0;
+			for (const FIntVector& T : { FIntVector(0, 1, 2), FIntVector(2, 1, 3) })
+			{
+				Tri.Add(At + T.X); Tri.Add(At + (bTurn ? T.Z : T.Y)); Tri.Add(At + (bTurn ? T.Y : T.Z));
+			}
+		};
+		if (bRing)
+		{
+			constexpr int32 Steps = 96;
+			for (int32 i = 0; i < Steps; i++)
+			{
+				const float W0 = 2.f * PI * i / Steps, W1 = 2.f * PI * (i + 1) / Steps;
+				const FVector2D N0(FMath::Cos(W0), FMath::Sin(W0)), N1(FMath::Cos(W1), FMath::Sin(W1)), Mid(0.0, cx);
+				Wall(Mid + N0 * Rad, Mid + N1 * Rad, N0, N1);
+			}
+		}
+		else
+		{
+			const FVector2D C00(-d * 0.5f, cx - w * 0.5f), C01(-d * 0.5f, cx + w * 0.5f), C10(d * 0.5f, cx - w * 0.5f), C11(d * 0.5f, cx + w * 0.5f);
+			Wall(C00, C01, FVector2D(-1, 0), FVector2D(-1, 0));
+			Wall(C10, C11, FVector2D(1, 0), FVector2D(1, 0));
+			Wall(C00, C10, FVector2D(0, -1), FVector2D(0, -1));
+			Wall(C01, C11, FVector2D(0, 1), FVector2D(0, 1));
+		}
+		UProceduralMeshComponent* P = NewMesh(TEXT("Erdsockel"), false);
+		P->CreateMeshSection_LinearColor(0, V, Tri, N, Uv, TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+		P->SetMaterial(0, SandMaterial);
+		Plinths.Add(P);
+		if (!Ghost) return;
+		const float Top = Sim->World.Soil.SoilTop * s.cellSize;
+		UStaticMeshComponent* B = Box(TEXT("Roentgen_Erde"), float3(cx, Top * 0.5f, 0), bRing ? float3(2 * Rad, Top, 2 * Rad) : float3(w, Top, d), Ghost, false);
+		if (bRing) B->SetStaticMesh(CylinderMesh);
+		SoilGhosts.Add(B);
+	};
 	const bool bRound = g.Round();
 	const float w1 = s.sizeX * s.cellSize;
 	if (bRound) Cylinder(g.origin.x + g.WallHi(0) * g.cell * 0.5f, bTube ? 1 : 0);
 	else Case(0.f, w1, bTube ? 1 : 0);
+	Earth(bRound ? g.origin.x + g.WallHi(0) * g.cell * 0.5f : 0.f, w1);
 	Table = Box(TEXT("Tisch"), float3(0, -(bRound ? FAntRoundGlass().Floor + FAntRoundGlass().Pad : glass + Pad) - 1.5f, 0), float3(w1 * 5, 3, d * 6), Colored(TableMaterial, FLinearColor(0.25f, 0.13f, 0.06f)), true);
 
 	if (bTube)
@@ -721,6 +800,7 @@ void AAntTerrarium::BuildStaticParts()
 		const float cx2 = g.origin.x + g.gapHi * g.cell + w2 * 0.5f;
 		if (bRound) Cylinder(cx2, -1);
 		else Case(cx2, w2, -1);
+		Earth(cx2, w2);
 
 		// Klarer Schlauch von Scheibe zu Scheibe (Zylinder liegt entlang Sim x = Unreal Y)
 		const float a = g.origin.x + g.gapLo * g.cell, b = g.origin.x + g.gapHi * g.cell;
@@ -814,6 +894,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		XRayMesh->SetVisibility(bXRay);
 		if (Table) Table->SetVisibility(!bXRay);
 		ShowGlass(!bXRay);
+		ApplySurroundings();
 		ApplyXRayLighting(bXRay);
 		S.World.Soil.MarkAllDirty();
 	}
@@ -972,6 +1053,9 @@ void AAntTerrarium::LaunchSim(float DeltaSeconds)
 			TSharedPtr<AntSim::NestWindow> W = MakeShared<AntSim::NestWindow>();
 			W->Build(St->World.Soil.Grid, St->World.Soil.Cells, St->World.Soil.InitialHeight, St->World.Ants.DistOut, St->WantSide, 1.3f, St->WantAmount);
 			St->NextWindow = W;
+			TSharedPtr<Deko::Bruch> Loose = MakeShared<Deko::Bruch>();
+			Deko::BuildBruch(St->World, *W, *Loose);
+			St->NextBruch = Loose;
 		}
 	});
 }
@@ -1010,6 +1094,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		}
 	Inside = FMath::FInterpConstantTo(Inside, bUnder ? 1.f : 0.f, DeltaSeconds, 1.5f);
 	const float Glow = bXRay ? 0.f : FMath::Max(NestOpen, Inside);
+	if (bBruch && (bXRay || !S.Window)) { bBruch = false; Habitat->ShowBruch(nullptr); }
 	if (Glow <= 0.f && Was <= 0.f && !S.Window)
 	{
 		for (UPointLightComponent* L : NestLamps) if (L && L->IsVisible()) L->SetVisibility(false);
@@ -1022,9 +1107,12 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	{
 		static const AntSim::NestWindow None;
 		S.NextWindow->MarkChanged(S.Window ? *S.Window : None, SoilSys.Grid, SoilSys.ChunkDirty);
+		const bool bSame = S.Window && S.Window->Side == S.NextWindow->Side && S.Window->Open == S.NextWindow->Open;
 		if (S.NextWindow->NestColumns > 0 && NestOpen > 0.f) S.Window = S.NextWindow;
 		else S.Window.Reset();
 		S.NextWindow.Reset();
+		if (S.Window && S.NextBruch && !bXRay && !(bSame && bBruch)) { bBruch = true; Habitat->ShowBruch(S.NextBruch.Get()); }
+		S.NextBruch.Reset();
 	}
 
 	// Von oben (Seite 4) bleibt die zuletzt gezeigte Öffnung stehen
@@ -1076,9 +1164,9 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			L->SetMobility(EComponentMobility::Movable);
 			L->SetupAttachment(Root);
 			L->SetIntensityUnits(ELightUnits::Candelas);
-			L->SetLightColor(FLinearColor(1.f, 0.56f, 0.25f));
+			L->SetLightColor(FLinearColor(1.f, 0.74f, 0.48f));
 			L->SetAttenuationRadius(6.f);
-			L->SetSourceRadius(0.12f);
+			L->SetSourceRadius(0.2f);
 			L->RegisterComponent();
 			NestLamps.Add(L);
 		}
@@ -1086,8 +1174,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Want = SimSpace::ToUE(g.Center(At));
 		if (!L->GetRelativeLocation().Equals(Want, 0.05f)) L->SetRelativeLocation(Want);
 		Middle += Want;
-		// 0,002 cd ergeben 1 cm vor dem Lämpchen rund 20 lx, das Zimmerlicht hat etwa 5 lx (geschätzt, am PC nachstellen)
-		L->SetIntensity(0.002f * NestGlow * Glow);
+		// Nur ein Hauch heller als die Erde daneben, sonst wirken die Kammern wie Laternen (geschätzt, am PC nachstellen)
+		L->SetIntensity(0.001f * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
 	for (int32 k = Lit; k < NestLamps.Num(); k++) if (NestLamps[k]) NestLamps[k]->SetVisibility(false);
@@ -1101,7 +1189,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			NestFill->SetMobility(EComponentMobility::Movable);
 			NestFill->SetupAttachment(Root);
 			NestFill->SetIntensityUnits(ELightUnits::Candelas);
-			NestFill->SetLightColor(FLinearColor(1.f, 0.72f, 0.46f));
+			NestFill->SetLightColor(FLinearColor(1.f, 0.82f, 0.64f));
 			NestFill->SetAttenuationRadius(26.f);
 			NestFill->SetCastShadows(false);
 			NestFill->SetSpecularScale(0.f); // kein Lichtpunkt auf der Scheibe
@@ -1112,8 +1200,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Goal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, 4.0);
 		const FVector Now = NestFill->GetRelativeLocation();
 		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, Goal, DeltaSeconds, 1.5f) : Goal);
-		// 0,03 cd ergeben dort rund 1,3 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
-		NestFill->SetIntensity(0.03f * NestGlow * NestOpen);
+		// 0,06 cd ergeben dort rund 2,7 lx, das Zimmerlicht hat im Nestlicht etwa 2,5 lx (geschätzt, am PC nachstellen)
+		NestFill->SetIntensity(0.06f * NestOpen);
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }
@@ -1668,7 +1756,7 @@ FVector AAntTerrarium::BlockCenter(int32 Which) const
 
 float AAntTerrarium::TableTopWorldZ() const
 {
-	return Table ? (float)Table->Bounds.GetBox().Max.Z : (float)GetActorLocation().Z;
+	return Table ? (float)Table->Bounds.GetBox().Max.Z + GroundDrop : (float)GetActorLocation().Z;
 }
 
 float AAntTerrarium::SoilTopWorldZ() const

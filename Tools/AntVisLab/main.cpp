@@ -119,7 +119,7 @@ namespace
     int Studio(const std::string& out)
     {
         PoseFrame f;
-        PoseSettings ps;
+        PoseSettings ps; if (const char* sc = std::getenv("ANTVIS_SCAN")) ps.scanForm = sc[0] != '0'; // ANTVIS_SCAN=1: Kopf aus dem Scan
         std::vector<AntSim::AntBody> bodies;
         bodies.reserve(16);
         std::vector<std::vector<float3>> joints;
@@ -298,6 +298,10 @@ namespace
             { "kopf_nah", float3(0.16f, 0.12f, 0.33f), float3(0.0f, 0.05f, 0.12f), 30.0f, 1200, 900 },
             { "jungtier_kropf_last", float3(1.8f, 0.7f, -1.4f), float3(1.75f, 0.03f, 0.0f), 40.0f, 1600, 900 },
             { "gesicht", float3(2.1f, 0.10f, 0.62f), float3(2.1f, 0.045f, 0.12f), 30.0f, 1200, 900 },
+            { "gesicht_frei", float3(0.05f, 0.17f, 0.46f), float3(0.0f, 0.045f, 0.13f), 24.0f, 1200, 900 }, // Gesicht ohne Last, wie auf den Makrofotos
+            { "gesicht_foto", float3(0.0f, 0.40f, 0.36f), float3(0.0f, 0.045f, 0.125f), 20.0f, 1200, 900 }, // Blick senkrecht aufs Gesicht, wie auf den Makrofotos
+            { "kopf_seite", float3(-0.42f, 0.05f, 0.14f), float3(0.0f, 0.045f, 0.14f), 24.0f, 1200, 900 },
+            { "kopf_unten", float3(-0.15f, -0.25f, 0.30f), float3(0.0f, 0.045f, 0.13f), 24.0f, 1200, 900 },
             { "kruemel", float3(2.22f, 0.20f, 0.42f), float3(2.1f, 0.05f, 0.15f), 32.0f, 1200, 900 },
             { "koenigin", float3(4.9f, 0.7f, 0.9f), float3(4.0f, 0.1f, -0.15f), 40.0f, 1400, 1000 },
             { "brut", float3(6.85f, 1.1f, -1.0f), float3(6.85f, 0.02f, -0.08f), 40.0f, 1400, 1000 },
@@ -411,7 +415,7 @@ namespace
             rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
         }
         PoseFrame f;
-        PoseSettings ps;
+        PoseSettings ps; if (const char* sc = std::getenv("ANTVIS_SCAN")) ps.scanForm = sc[0] != '0'; // ANTVIS_SCAN=1: Kopf aus dem Scan
         ps.callowAge = antS.callowAge;
         ps.eggSeconds = antS.eggSeconds; ps.larvaSeconds = antS.larvaSeconds; ps.pupaSeconds = antS.pupaSeconds;
         AntSim::CutInfo cut;
@@ -468,6 +472,10 @@ namespace
                 }
                 zs.push_back({ kv.first, back, path, m::distance(t[0], t[frames - 1]), t[frames - 1] });
             }
+            float liceBack = 0.0f, liceMost = 0.0f;
+            for (const Z& z : zs)
+                if ((z.o >> 28) == 4u) { liceBack += z.back; liceMost = std::max(liceMost, z.back); }
+            std::printf("Läuse-Zittern: %.2f cm rückwärts in 2 s (alle zusammen), eine Laus höchstens %.2f cm\n", liceBack, liceMost);
             std::sort(zs.begin(), zs.end(), [](const Z& a, const Z& b) { return a.back > b.back; });
             int jit = 0;
             for (const Z& z : zs) if (z.back > 0.02f) jit++; // > 0,2 mm Rückwärts-Sprünge in 2 s
@@ -598,7 +606,7 @@ namespace
                 }
             }
             std::printf("Läuse-Prüfung: %d von %d Blattläusen stecken in einer Ameise (%d Ameisen bei den Läusen)\n", liceHit, lice, antsAtStem);
-            if (antsAtStem == 0 && lice > 0)
+            if ((antsAtStem == 0 || std::getenv("ANTVIS_LAUS")) && lice > 0)
             {
                 // Probe: 8 Ameisen mitten in die Läuse setzen (am Stängel hinauf laufend), Bild neu bauen, nochmals zählen
                 std::vector<float3> seats;
@@ -615,7 +623,32 @@ namespace
                     moved++;
                 }
                 f.broodFit.clear();
-                BuildFrame(f, w, rig, cut, cam, ps);
+                // 2 s lang wippen die Ameisen leicht; springen die Läuse dabei hin und her?
+                std::vector<float3> p0, p1;
+                float hop = 0.0f, jump = 0.0f;
+                for (int fr = 0; fr < 180; fr++)
+                {
+                    for (int i = 1, q = 0; i < w.Ants.Ants.Length() && q < moved; i++)
+                    {
+                        auto& bd = w.Motion.Bodies[i];
+                        if (!bd.init || w.Ants.Ants[i].state == AntSim::AntState::Unborn) continue;
+                        const float3 d(0.0006f * std::cos(fr * 0.1f + (float)q), 0.0008f * std::sin(fr * 0.07f + (float)q), 0.0f);
+                        bd.thorax = bd.thorax + d; bd.head = bd.head + d; bd.gaster = bd.gaster + d;
+                        q++;
+                    }
+                    BuildFrame(f, w, rig, cut, cam, ps);
+                    std::vector<float3> p2;
+                    for (const Inst& in : f.list[(int)Part::Aphid]) p2.push_back(in.pos);
+                    if (fr >= 120 && p0.size() == p2.size() && p1.size() == p2.size())
+                        for (size_t q = 0; q < p2.size(); q++)
+                        {
+                            const float3 d = p2[q] - p1[q];
+                            jump = std::max(jump, m::length(d));
+                            if (m::dot(d, p1[q] - p0[q]) < 0.0f) hop += m::length(d);
+                        }
+                    p0 = p1; p1 = p2;
+                }
+                std::printf("Läuse-Sprünge: %.3f cm hin und her in 60 Bildern (alle zusammen), größter Schritt %.4f cm\n", hop, jump);
                 int hit2 = 0;
                 for (const Inst& in : f.list[(int)Part::Aphid])
                     for (int i = 0; i < w.Ants.Ants.Length(); i++)
@@ -1071,7 +1104,7 @@ namespace
         AntSim::AntRigSystem rig;
         rig.Ensure(w.Ants.Ants.Length());
         PoseFrame f;
-        PoseSettings ps;
+        PoseSettings ps; if (const char* sc = std::getenv("ANTVIS_SCAN")) ps.scanForm = sc[0] != '0'; // ANTVIS_SCAN=1: Kopf aus dem Scan
         AntSim::CutInfo cut;
         const AntSim::GridInfo& g = w.Soil.Grid;
         float3 cam(0, g.size.y * g.cell * 0.5f, g.origin.z - 8.0f);

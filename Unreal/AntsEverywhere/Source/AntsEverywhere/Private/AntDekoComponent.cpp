@@ -2,6 +2,7 @@
 #include "AntTerrarium.h"
 #include "SimSpace.h"
 #include "Deko/BachForm.h"
+#include "Deko/Bruch.h"
 #include "Deko/DekoLayout.h"
 #include "Deko/Umland.h"
 
@@ -23,6 +24,19 @@ namespace
 {
 	constexpr int32 DekoHidden = MIN_int32;
 	constexpr int32 DekoPerFrame = 160;   // so viele Teile je Bild mit dem Boden vergleichen (alle in etwa 1 s)
+
+	/// Ein veränderlicher Stoff für alle Bauteile, die dasselbe Material tragen. Nanite zeichnet jeden eigenen Stoff mit Windbewegung
+	/// in einem eigenen Durchgang (Bild und Schatten): ein Stoff je Bauteil wären mit der Landschaft weit über hundert davon.
+	UMaterialInstanceDynamic* GemeinsamerStoff(TMap<UMaterialInterface*, UMaterialInstanceDynamic*>& Stoffe, UMeshComponent* C, int32 Slot, UObject* Halter)
+	{
+		UMaterialInterface* M = C->GetMaterial(Slot);
+		if (!M) return nullptr;
+		if (UMaterialInstanceDynamic* Schon = Cast<UMaterialInstanceDynamic>(M)) return Schon; // aus einem früheren Aufstellen
+		UMaterialInstanceDynamic*& Mid = Stoffe.FindOrAdd(M);
+		if (!Mid) Mid = UMaterialInstanceDynamic::Create(M, Halter);
+		if (Mid) C->SetMaterial(Slot, Mid);
+		return Mid;
+	}
 }
 
 const TCHAR* const UAntDekoComponent::MeshFolder = TEXT("/Game/AntsEverywhere/Deko");
@@ -215,11 +229,12 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 		const FVector Lo = SimSpace::ToUE(AntSim::float3(q.origin.x, 0.f, q.origin.z));
 		const FVector Hi = SimSpace::ToUE(AntSim::float3(q.origin.x + q.WallHi(0) * q.cell, 0.f, q.origin.z + q.size.z * q.cell));
 		for (int32 i = 0; i < Deko::MeshCount; i++) if (Deko::IsLeaf(i)) AddLeaves(Parts[i].Get());
+		TMap<UMaterialInterface*, UMaterialInstanceDynamic*> Stoffe;
 		for (const TObjectPtr<UMeshComponent>& C : Leaves)
 		{
 			for (int32 k = 0; C && k < C->GetNumMaterials(); k++)
 			{
-				UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(k);
+				UMaterialInstanceDynamic* Mid = GemeinsamerStoff(Stoffe, C, k, this);
 				if (!Mid) continue;
 				Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(Lo.X, Lo.Y, 0.f));
 				Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(Hi.X, Hi.Y, 0.f));
@@ -336,6 +351,86 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 	if (bShow) FollowGround(W);
 }
 
+void UAntDekoComponent::ShowBruch(const Deko::Bruch* B)
+{
+	if (!B)
+	{
+		for (UInstancedStaticMeshComponent* C : BruchParts) if (C) C->SetVisibility(false);
+		if (BruchRoots) BruchRoots->SetVisibility(false);
+		return;
+	}
+	TArray<TArray<FTransform>> T;
+	TArray<TArray<float>> Tint;
+	T.SetNum(Deko::MeshCount);
+	Tint.SetNum(Deko::MeshCount);
+	for (const Deko::Inst& Q : B->loose)
+	{
+		const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, SimSpace::ToUE(Q.up).GetSafeNormal()) * FQuat(FVector::UpVector, -Q.yaw);
+		T[Q.mesh].Add(Place(Rot, SimSpace::ToUE(Q.pos), FVector(Q.scale)));
+		Tint[Q.mesh].Add(Q.tint);
+	}
+	if (BruchParts.Num() == 0) BruchParts.SetNum(Deko::MeshCount);
+	for (int32 i = 0; i < Deko::MeshCount; i++)
+	{
+		if (!BruchParts[i] && T[i].Num() > 0)
+		{
+			const FString Name(Deko::MeshNames[i]);
+			UStaticMesh* Mesh = LoadPart(*Name);
+			if (!Mesh) continue;
+			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner(), FName(*(TEXT("Bruch_") + Name)), RF_Transient);
+			C->SetupAttachment(this);
+			C->SetStaticMesh(Mesh);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->NumCustomDataFloats = 1;
+			C->SetCastShadow(!Deko::IsFlat(i));
+			C->bAffectDistanceFieldLighting = false;
+			C->SetVisibleInRayTracing(false);
+			C->RegisterComponent();
+			BruchParts[i] = C;
+		}
+		UInstancedStaticMeshComponent* C = BruchParts[i];
+		if (!C) continue;
+		C->ClearInstances();
+		if (T[i].Num() > 0) C->AddInstances(T[i], false);
+		for (int32 k = 0; k < Tint[i].Num(); k++) C->SetCustomDataValue(k, 0, Tint[i][k], false);
+		C->SetVisibility(T[i].Num() > 0);
+		C->MarkRenderStateDirty();
+	}
+
+	const Deko::RootMesh& R = B->roots;
+	if (R.idx.empty()) { if (BruchRoots) BruchRoots->SetVisibility(false); return; }
+	if (!BruchRoots)
+	{
+		BruchRoots = NewObject<UProceduralMeshComponent>(GetOwner(), TEXT("Bruch_Wurzeln"), RF_Transient);
+		BruchRoots->SetupAttachment(this);
+		BruchRoots->SetMobility(EComponentMobility::Movable);
+		BruchRoots->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		BruchRoots->SetVisibleInRayTracing(false);
+		BruchRoots->bAffectDistanceFieldLighting = false;
+		BruchRoots->RegisterComponent();
+	}
+	TArray<FVector> V, N;
+	TArray<FVector2D> Uv;
+	TArray<int32> Tri;
+	const int32 n = (int32)R.pos.size();
+	V.Reserve(n); N.Reserve(n); Uv.Reserve(n); Tri.Reserve((int32)R.idx.size());
+	for (int32 i = 0; i < n; i++)
+	{
+		V.Add(SimSpace::ToUE(R.pos[i]));
+		N.Add(SimSpace::ToUE(R.nrm[i]));
+		Uv.Add(FVector2D(R.uv[i].x, R.uv[i].y));
+	}
+	// In Unreal zeigt Cross(B - A, C - A) bei sichtbarer Vorderseite gegen die Normale, im Netz mit ihr
+	for (size_t k = 0; k + 2 < R.idx.size(); k += 3) { Tri.Add(R.idx[k]); Tri.Add(R.idx[k + 2]); Tri.Add(R.idx[k + 1]); }
+	static const TArray<FLinearColor> NoColors;
+	static const TArray<FProcMeshTangent> NoTangents;
+	BruchRoots->CreateMeshSection_LinearColor(0, V, Tri, N, Uv, NoColors, NoTangents, false);
+	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Deko_zweig.M_Deko_zweig"), AAntTerrarium::MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet))
+		BruchRoots->SetMaterial(0, M);
+	BruchRoots->SetVisibility(true);
+}
+
 void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterface* Soil, float GroundZ)
 {
 	bUmland = true;
@@ -348,6 +443,7 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 	Deko::BuildUmland(W, GroundZ, Felder);
 	static const TArray<FLinearColor> NoColors;
 	static const TArray<FProcMeshTangent> NoTangents;
+	TMap<UMaterialInterface*, UMaterialInstanceDynamic*> Stoffe; // über alle Felder
 	int32 Count = 0;
 	for (int32 s = 0; s < Deko::UmlandFelder; s++)
 	{
@@ -421,7 +517,7 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 			if (!Deko::IsLeaf(i)) continue;
 			for (int32 k = 0; k < C->GetNumMaterials(); k++)
 			{
-				UMaterialInstanceDynamic* Mid = C->CreateDynamicMaterialInstance(k);
+				UMaterialInstanceDynamic* Mid = GemeinsamerStoff(Stoffe, C, k, this);
 				if (!Mid) continue;
 				Mid->SetVectorParameterValue(TEXT("GlasMin"), FLinearColor(-1000.f, -1000.f, 0.f)); // hier draußen drückt keine Scheibe
 				Mid->SetVectorParameterValue(TEXT("GlasMax"), FLinearColor(1000.f, 1000.f, 0.f));

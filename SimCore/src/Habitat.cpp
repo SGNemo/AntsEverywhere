@@ -63,7 +63,7 @@ namespace AntSim
         Insects = NativeArray<InsectBody>(On ? MaxPrey : 0);
         InsectTime = 0.0f; insectClock = 0.0; PreyWanted = 1.0f;
         Liquid = NativeArray<int>(On ? Grid.ColumnCount() : 0);
-        Stream.clear(); Swimmers.clear(); streamRock.clear();
+        Stream.clear(); Swimmers.clear(); streamRock.clear(); wayLeft.clear(); wayRight.clear();
         if (!On) return;
 
         rng = Random(20261221u); // fester Startwert: die Umgebung ist in jedem Terrarium gleich
@@ -352,6 +352,7 @@ namespace AntSim
     void Habitat::AfterLoad()
     {
         if (!On) return;
+        wayLeft.clear(); wayRight.clear();
         if (Item(HabitatItem::Water).inner > 0.0f) { Stream.clear(); Swimmers.clear(); if (StreamEdge.IsCreated()) StreamEdge.Dispose(); }
         // Welche Form zu welchem Teil gehört, steht nicht im Spielstand; hinter der Deko kommt nur noch die Felsstufe
         for (size_t i = 0; i < DecoBodies.size(); i++) DecoBodies[i].field = i < Deco.size() ? DecoFields[Deco[i].shape] : StreamRock();

@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 84  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 88  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -334,6 +334,28 @@ kHang *= 1.0 - 0.75 * beruehrt;
 nb = normalize(lerp(nb, n, 0.55 * beruehrt));
 #endif
 nb = normalize(nb + 0.75 * kHang);
+// Angedrückte Erde ist kein Kork: hellere und dunklere Schollen und dazwischen flache Luftspalte, in die kein Licht fällt
+BRANCH if (glas > 0.01)
+{
+	float2 stufe = 0.0;
+	for (int o = 0; o < 2; o++)
+	{
+		float3 lp = P * (o == 0 ? float3(0.7, 0.7, 1.1) : float3(5.3, 5.3, 8.3)) + 31.7 * (o + 1), li = floor(lp), lf = lp - li;
+		lf = lf * lf * (3.0 - 2.0 * lf);
+		float s = 0.0;
+		for (int e = 0; e < 8; e++)
+		{
+			float3 ec = float3(e & 1, (e >> 1) & 1, (e >> 2) & 1), h = frac((li + ec) * float3(0.1031, 0.1030, 0.0973));
+			h += dot(h, h.yzx + 33.33);
+			float3 g = lerp(1.0 - lf, lf, ec);
+			s += frac((h.x + h.y) * h.z) * g.x * g.y * g.z;
+		}
+		if (o == 0) stufe.x = s; else stufe.y = s;
+	}
+	float luft = glas * smoothstep(0.66, 0.80, 0.5 * stufe.x + 0.5 * stufe.y);
+	detail *= lerp(1.0, 0.70 + 0.60 * stufe.x, glas) * (1.0 - 0.45 * luft);
+	arm.r *= 1.0 - 0.5 * luft;
+}
 detail *= kFarbe * lerp(1.0, lerp(lerp(0.62, 0.82, smoothstep(0.006, 0.030, kPixel)), 0.94, beruehrt), glas);
 arm.r *= (0.5 + 0.5 * kSpalt) * lerp(1.0, lerp(0.7, 1.0, beruehrt), glas);
 
@@ -481,7 +503,14 @@ float d = saturate((SoilTop - P.z) / DepthRange);
 float3 cA = float3(1.0, 0.45, 0.08), cB = float3(0.2, 1.0, 0.3), cC = float3(0.15, 0.4, 1.0);
 float3 c = d < 0.5 ? lerp(cA, cB, d * 2.0) : lerp(cB, cC, d * 2.0 - 1.0);
 float f = 1.0 - abs(dot(normalize(N), normalize(V)));
-return c * (0.06 + 0.9 * f * f) * Strength;
+return c * (0.12 + 0.9 * f * f) * Strength;
+"""
+
+
+XRAY_ERDE_HLSL = r"""
+float d = max(Oben - P.z, 0.0);
+float3 erde = lerp(float3(0.016, 0.0115, 0.0075), float3(0.0075, 0.0055, 0.0042), saturate(d / Oben));
+return erde + float3(0.030, 0.022, 0.013) * exp(-d * 1.6);
 """
 
 
@@ -506,6 +535,24 @@ def xray_material():
     for src, name in srcs:
         if not MEL.connect_material_expressions(src, "", cu, name):
             warn("Röntgen: Eingang %s nicht verbunden" % name)
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    return finish(m)
+
+
+def xray_soil_material():
+    """Röntgen: die Erde als zart durchscheinender brauner Block (AAntTerrarium::BuildStaticParts). Oben ein weicher heller Saum,
+    damit man die Oberfläche erkennt."""
+    m = new_material("M_RoentgenErde")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    cu = expr(m, unreal.MaterialExpressionCustom, -300, 0)
+    cu.set_editor_property("code", XRAY_ERDE_HLSL)
+    cu.set_editor_property("description", "Röntgen: Umriss der Erde")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    cu.set_editor_property("inputs", [custom_input("P"), custom_input("Oben")])
+    # Ort in der Welt: der Block ist ein gestreckter Würfel, das Terrarium steht im Ursprung
+    MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionWorldPosition, -600, 0), "", cu, "P")
+    MEL.connect_material_expressions(const1(m, SOIL, -600, 150), "", cu, "Oben")
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return finish(m)
 
@@ -535,7 +582,7 @@ Opac = nah * (0.015 + 0.10 * q * q * q);
 float3 bild = min(Bild, float3(3.0, 3.0, 3.0));         // helle Fenster und Lampen blenden nicht
 // Fenster mit Sprossen: im Zimmerfoto liegt dort nur eine graue Wand. Weiche Ränder, bei streifendem Blick gedeckelt.
 float2 w = float2(atan2(R.y, -R.x), asin(clamp(R.z, -1.0, 1.0))) * 57.2958 - float2(12.0, 8.0);  // Grad ab Fenstermitte
-float2 rand = smoothstep(float2(10.0, 21.0), float2(8.0, 19.0), abs(w));
+float2 rand = smoothstep(float2(13.0, 24.0), float2(3.0, 11.0), abs(w));
 float2 sprosse = smoothstep(0.4, 1.2, abs(w - float2(0.0, 5.0)));
 float3 scheibe = float3(1.0, 0.93, 0.82) * (Fenster * rand.x * rand.y * sprosse.x * sprosse.y);
 return ((bild * f + scheibe * min(f, 0.14)) * Spiegel + float3(0.10, 0.22, 0.18) * Opac) * Raum * nah;
@@ -569,7 +616,7 @@ def pane_material(cube):
            ("D", expr(m, unreal.MaterialExpressionPixelDepth, -900, 200), ""),
            ("Bild", ts, "RGB"), ("Raum", raum, ""),
            ("Spiegel", scalar_param(m, "Spiegelung", 0.8, -900, 400), ""), ("R", refl, ""),
-           ("Fenster", scalar_param(m, "Fenster", 4.5, -900, 500), ""))  # von vorn rund 3,5 % Weiß
+           ("Fenster", scalar_param(m, "Fenster", 2.0, -900, 500), ""))  # 4,5 mit harten Rändern wirkte von links wie ein milchiger Streifen
     cu.set_editor_property("inputs", [custom_input(n) for n, _, _ in ins])
     cu.set_editor_property("additional_outputs", [custom_output("Opac", unreal.CustomMaterialOutputType.CMOT_FLOAT1)])
     for n, src, out in ins:
@@ -783,7 +830,7 @@ float hell = dot(foto, float3(0.2126, 0.7152, 0.0722));
 foto = lerp(hell * float3(0.62, 0.46, 0.31), hell * float3(0.30, 0.42, 0.13), smoothstep(0.05, 0.55, fleck)) * (0.85 + 0.3 * fleck);
 """
 ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.20, 1.05, 0.72)
-NATUR_BRIGHTNESS = 0.45  # Wald im Hintergrund, von der Sonne beschienen: heller als das Zimmer
+NATUR_BRIGHTNESS = 0.80  # (0,45 war auf dem PC in Runde 20 ein trübes Grau) Wald im Hintergrund, von der Sonne beschienen: heller als das Zimmer
 
 
 def wood_material(tex, cube=None, name="M_Holz", farbe="diff", groesse=120.0, code=EICHE_HLSL, ton=ZIMMER_TON):
@@ -878,28 +925,37 @@ def backdrop_material(cube, name="M_Zimmer", brightness=ROOM_BRIGHTNESS, farbton
     ton = expr(m, unreal.MaterialExpressionMultiply, -100, 0)
     MEL.connect_material_expressions(dim, "", ton, "A")
     MEL.connect_material_expressions(warm, "", ton, "B")
-    MEL.connect_material_property(ton, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    licht = expr(m, unreal.MaterialExpressionMultiply, 50, 0)  # Farbe des Lichts: nachts und bei Rotlicht (AntHabitatComponent)
+    MEL.connect_material_expressions(ton, "", licht, "A")
+    MEL.connect_material_expressions(vector_param(m, "Licht", (1.0, 1.0, 1.0), -250, 400), "", licht, "B")
+    MEL.connect_material_property(licht, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return finish(m)
 
 
 BLAETTER_HLSL = r"""
-// Sonnenflecken unter einem Blätterdach: helle, weiche Flecken, die im Luftzug langsam wandern. Gerechnet quer zur
-// Sonnenrichtung (wie Licht_Fenster), damit Halme und Steine den Fleck fortsetzen.
-float3 s = normalize(float3(0.45, -0.60, -0.66));
+// Licht unter einem Blätterdach: verschieden große, ineinanderlaufende Flecken mit weichem Rand, die im Luftzug langsam
+// wandern. Vorher waren es einzelne runde Scheiben, die wirkten auf dem PC wie Scheinwerfer (Runde 20). Gerechnet quer zur
+// Sonnenrichtung (NatureSunDir in AntHabitatComponent.cpp), damit Halme und Steine den Fleck fortsetzen.
+float3 s = normalize(float3(0.566, -0.252, -0.784));
 float3 a = normalize(cross(s, float3(0.0, 0.0, 1.0)));
-float2 q = float2(dot(P, a), dot(P, cross(s, a))) / 4.5;
-q += 0.10 * float2(sin(Zeit * 0.53 + q.y * 0.6), sin(Zeit * 0.41 + q.x * 0.7));
-float nah = 9.0;
-for (int j = -1; j <= 1; j++)
+float2 q = float2(dot(P, a), dot(P, cross(s, a))) / 6.0;
+q += 0.07 * float2(sin(Zeit * 0.53 + q.y * 0.8), sin(Zeit * 0.41 + q.x * 0.9));
+float2 biegen = 0.0;
+float summe = 0.0, staerke = 0.5;
+for (int k = 0; k < 4; k++)
 {
-	for (int i = -1; i <= 1; i++)
-	{
-		float2 z = floor(q) + float2(i, j);
-		float2 h = frac(sin(float2(dot(z, float2(127.1, 311.7)), dot(z, float2(269.5, 183.3)))) * 43758.5453);
-		nah = min(nah, length(z + h - q) / (0.42 + 0.40 * frac(h.x * 7.31 + h.y * 3.17)));
-	}
+	// je Lage gedreht und feiner, von der vorigen verbogen: keine Reihen, keine Kreise
+	float2 r = float2(0.80 * q.x - 0.60 * q.y, 0.60 * q.x + 0.80 * q.y) + 17.3 * k + 0.9 * biegen;
+	float2 z = floor(r), f = r - z, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	float4 h = frac(sin(float4(dot(z, float2(127.1, 311.7)), dot(z + float2(1, 0), float2(127.1, 311.7)),
+		dot(z + float2(0, 1), float2(127.1, 311.7)), dot(z + float2(1, 1), float2(127.1, 311.7)))) * 43758.5453);
+	float n = lerp(lerp(h.x, h.y, u.x), lerp(h.z, h.w, u.x), u.y);
+	summe += staerke * n;
+	biegen += (n - 0.5) * float2(0.8, -0.6);
+	q = r * 1.9;
+	staerke *= 0.60;
 }
-return lerp(0.22, 1.0, 1.0 - smoothstep(0.35, 1.0, nah));
+return lerp(0.36, 1.0, smoothstep(0.38, 0.72, summe));
 """
 
 
@@ -980,6 +1036,7 @@ def build():
     # --- Materialien ----------------------------------------------------------------------------
     sand_material(tex)
     xray_material()
+    xray_soil_material()
     glow_material()
     if hdri is not None:
         pane_material(hdri)

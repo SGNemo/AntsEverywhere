@@ -181,7 +181,7 @@ void UAntCreaturesComponent::EnsureBuilt()
 		// keine Schatten für Teile, deren Schatten man nicht sieht (unter Kopf/Körper oder flach am Boden):
 		// spart je Schatten-Kaskade einen Zeichenaufruf
 		const bool bNoShadow = Part == AntVis::Part::Honey || Part == AntVis::Part::Wings || Part == AntVis::Part::FlyWing
-			|| Part == AntVis::Part::MandibleL || Part == AntVis::Part::MandibleR || Part == AntVis::Part::Petiole
+			|| Part == AntVis::Part::MandibleL || Part == AntVis::Part::MandibleR || Part == AntVis::Part::MandibleScanL || Part == AntVis::Part::MandibleScanR || Part == AntVis::Part::Petiole
 			|| Part == AntVis::Part::Feces || Part == AntVis::Part::Mold || Part == AntVis::Part::Tiny;
 		C->SetCastShadow(bCastShadows && !bNoShadow);
 		C->NumCustomDataFloats = 4;
@@ -315,6 +315,9 @@ void UAntCreaturesComponent::UpdatePart(int32 PartIndex)
 static TAutoConsoleVariable<int32> CVarAntStrahlen(TEXT("ant.strahlen"), 2,
 	TEXT("Ameisen und Brut in der Strahlen-Szene (Lampenschatten, Spiegelung, Abprall-Licht): 2 = alles, 1 = ohne Beine, Fuehler und Kleinteile, 0 = nichts (zum Messen)"));
 
+static TAutoConsoleVariable<int32> CVarAntScan(TEXT("ant.scan"), 0,
+	TEXT("Arbeiterinnen nah an der Kamera: 0 = Kopf von Hand geformt (Vorgabe), 1 = Kopf und Kiefer nach dem echten 3D-Scan"));
+
 static TAutoConsoleVariable<int32> CVarAntBeine(TEXT("ant.beine"), -1,
 	TEXT("ant.beine <n>: höchstens so viele Ameisen nah an der Kamera mit Beinen und Fühlern (-1 = MaxDetailed der Komponente, 0 = keine)"));
 
@@ -335,21 +338,17 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 
 	// Körper bewegen (nur fürs Zeichnen), Ameisen mit Beinen auswählen, Beine und Fühler stellen
 	// BodyDt < 0: Körper wurden schon anderswo bewegt (z. B. im Hintergrund zusammen mit den Sim-Ticks)
-	// Körper-Kollision nur nahe der Kamera voll rechnen (weiter weg billig), 0 = alle
-	World.Motion.CollideFocus = CameraSim;
-	float Radius = CollideRadius;
-	if (Radius < 0.f)
+	// Körper-Kollision nur für die Ameisen nahe der Kamera voll rechnen (weiter weg billig), 0 = alle
+	if (CollideRadius < 0.f)
 	{
-		// automatisch: halber Abstand der Kamera zum Erdblock, 3..8 cm (nah an der Scheibe nur wenige Ameisen voll)
-		const AntSim::GridInfo& G = World.Soil.Grid;
-		const FVector3f Lo(G.origin.x, G.origin.y, G.origin.z);
-		const FVector3f Hi = Lo + FVector3f((float)G.size.x, (float)G.size.y, (float)G.size.z) * G.cell;
-		const FVector3f C(CameraSim.x, CameraSim.y, CameraSim.z);
-		const FVector3f Q(FMath::Clamp(C.X, Lo.X, Hi.X), FMath::Clamp(C.Y, Lo.Y, Hi.Y), FMath::Clamp(C.Z, Lo.Z, Hi.Z));
-		Radius = FMath::Clamp(0.5f * FVector3f::Distance(C, Q), 3.f, 8.f);
+		World.Motion.FocusNearest(World.Ants, CameraSim, 800, 3.f, GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f);
 	}
-	World.Motion.CollideRadius = Radius;
-	LastCollideRadius = Radius;
+	else
+	{
+		World.Motion.CollideFocus = CameraSim;
+		World.Motion.CollideRadius = CollideRadius;
+	}
+	LastCollideRadius = World.Motion.CollideRadius;
 	if (BodyDt >= 0.f) World.Motion.ScheduleBodies(BodyDt, &World.Ants, &World.Soil);
 	Rig.Ensure(World.Ants.Ants.Length());
 	const int32 Beine = CVarAntBeine.GetValueOnGameThread();
@@ -357,6 +356,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	Rig.Schedule(&World.Motion, &World.Ants, &World.Soil);
 
 	AntVis::PoseSettings Ps;
+	Ps.scanForm = CVarAntScan.GetValueOnGameThread() != 0;
 	Ps.callowAge = CallowAge;
 	Ps.farDistance = FarDistance;
 	Ps.eggSeconds = EggSeconds;
@@ -391,7 +391,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 			const AntVis::Part Part = (AntVis::Part)p;
 			const bool bSmall = Part == AntVis::Part::Femur || Part == AntVis::Part::Tibia || Part == AntVis::Part::Tarsus
 				|| Part == AntVis::Part::Scape || Part == AntVis::Part::Funiculus || Part == AntVis::Part::MandibleL
-				|| Part == AntVis::Part::MandibleR || Part == AntVis::Part::Petiole || Part == AntVis::Part::Feces || Part == AntVis::Part::Mold;
+				|| Part == AntVis::Part::MandibleR || Part == AntVis::Part::MandibleScanL || Part == AntVis::Part::MandibleScanR || Part == AntVis::Part::Petiole || Part == AntVis::Part::Feces || Part == AntVis::Part::Mold;
 			if (PartComponents[p]) PartComponents[p]->SetVisibleInRayTracing(Rays == 2 || (Rays == 1 && !bSmall));
 		}
 	}

@@ -2,6 +2,7 @@
 // nestlab mitlaufen SPIELSTAND [Proben]                    Mitlauf-Kamera und freien Flug prüfen (AntRideCam.h)
 // nestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit] [Ameise] [Bilder] [Abstand]   Erde (ganz und geöffnet), Tiere und Kammern für nest.py ausgeben
 #include "AntMeshKit.h"
+#include "Bruch.h"
 #include "AntPose.h"
 #include "AntRideCam.h"
 #include "antsim/NestWindow.h"
@@ -232,6 +233,18 @@ static int Zeigen(int c, char** v)
 	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f);
 	std::printf("Öffnung in %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 	Dump(dir + "/oeffnung.bin", fenster.Open);
+	Deko::Bruch bruch;
+	const auto t1 = std::chrono::steady_clock::now();
+	Deko::BuildBruch(w, fenster, bruch);
+	std::printf("Bruchfläche in %.1f ms: %d lose Teile, %d Wurzel-Dreiecke\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count(), (int)bruch.loose.size(), (int)bruch.roots.idx.size() / 3);
+	std::vector<float> lose;
+	for (const Deko::Inst& q : bruch.loose)
+	{
+		const float a[10] = { (float)q.mesh, q.pos.x, q.pos.y, q.pos.z, q.up.x, q.up.y, q.up.z, q.yaw, q.scale, q.tint };
+		lose.insert(lose.end(), a, a + 10);
+	}
+	Dump(dir + "/lose.bin", lose);
+	Dump(dir + "/wurzel_p.bin", bruch.roots.pos); Dump(dir + "/wurzel_n.bin", bruch.roots.nrm); Dump(dir + "/wurzel_u.bin", bruch.roots.uv); Dump(dir + "/wurzel_i.bin", bruch.roots.idx);
 	fenster.Apply(cut);
 	const int nest = fenster.NestColumns, tief = fenster.Lowest;
 	Erde(w, w.Soil.Cells, cut, dir + "/offen");

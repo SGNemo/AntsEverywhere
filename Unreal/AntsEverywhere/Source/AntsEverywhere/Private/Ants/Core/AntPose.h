@@ -58,6 +58,7 @@ namespace AntVis
         float larvaSeconds = 60.0f;   // Dauer des Larvenstadiums (Wachstum)
         float eggSeconds = 60.0f, pupaSeconds = 60.0f;
         bool queenParts = true;       // Königin mit eigenen Formen (größere Brust, großer Hinterleib)
+        bool scanForm = false;        // Arbeiterin mit Kopf und Kiefern aus dem Mikro-CT-Scan (false = von Hand geformt wie vorher)
     };
 
     struct PoseFrame
@@ -77,6 +78,9 @@ namespace AntVis
         /// Kotflecken auf den sichtbaren Boden gelegt (Höhe und Neigung), gemerkt je Fleck. Bleibt über Clear() erhalten
         struct SpotFit { int key = -1, age = 0; bool ok = false; float3 pos, up; };
         std::vector<SpotFit> spotFit;
+        /// Blattläuse: so weit ist jede vor Ameisen ausgewichen (Winkel um den Stängel, Höhe). Gemerkt, sonst springt sie jedes Bild neu
+        struct AphidSlip { float ang = 0.0f, y = 0.0f; uint32_t seat = 0; };
+        std::vector<AphidSlip> aphidSlip;
         const AntSim::SimWorld* world = nullptr; // nur während BuildFrame gesetzt: Fühler weichen Erdwänden aus
         bool broodFresh = true; // erstes Bild: gleich fertig zurechtrücken
         int broodWait = 0; // Bilder seit dem letzten Rücken (weit weg)
