@@ -11,7 +11,7 @@ from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
 
 H, LO, N = .0005, np.array([-.054, -.062, -.056]), np.array([217, 236, 270])         # oben Luft für das Schließen der Gruben
-RAND = np.array([(0, .0502), (.0034, .0500), (.0075, .0489), (.0125, .0471), (.0170, .0449), (.0208, .0431), (.0270, .0413), (.0300, .0402), (.0345, .0382)])      # Vorderrand von Stirnschild und Wangen, im rohen Scan abgelesen: ein weiches V, darunter kommen die Kiefer hervor
+RAND = np.array([(0, .0502), (.0034, .0500), (.0075, .0489), (.0125, .0471), (.0170, .0449), (.0208, .0435), (.0262, .0422), (.0300, .0409), (.0345, .0384)])      # Vorderrand von Stirnschild und Wangen, im rohen Scan abgelesen: ein weiches V, darunter kommen die Kiefer hervor
 GRUBE = np.array([.0196, .0262, .0112])              # Mitte der Fühlergrube auf der Oberfläche (links gespiegelt)
 
 

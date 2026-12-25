@@ -22,6 +22,23 @@ namespace AntSim
             return (Dice(i, j) * (1 - fx) + Dice(i + 1, j) * fx) * (1 - fy) + (Dice(i, j + 1) * (1 - fx) + Dice(i + 1, j + 1) * fx) * fy;
         }
 
+        /// Erdbrocken der Größe s (Zellen): Höhe 0..1 der gewölbten Oberfläche des nächsten Brockens. Ohne Raster, denn jeder
+        /// Brocken liegt zufällig und ist verschieden groß; in den Fugen fällt sie auf 0.
+        float Clod(float x, float y, float s, int salt)
+        {
+            const float a = x / s, b = y / s;
+            const int i0 = (int)std::floor(a), j0 = (int)std::floor(b);
+            float best = 0.0f;
+            for (int j = j0 - 1; j <= j0 + 1; j++)
+            for (int i = i0 - 1; i <= i0 + 1; i++)
+            {
+                const float dx = a - (i + Dice(i + salt, j)), dy = b - (j + Dice(i, j + salt + 77));
+                const float r = 0.55f + 0.5f * Dice(i + 31, j + salt), q = 1.0f - (dx * dx + dy * dy) / (r * r);
+                if (q > 0.0f) best = std::max(best, std::sqrt(q) * (0.5f + 0.5f * Dice(i - salt, j + 5)));
+            }
+            return best;
+        }
+
         int3 CellAt(int side, int3 size, int u, int y, int d)
         {
             switch (side)
@@ -80,20 +97,46 @@ namespace AntSim
             }
         }
         if (NestColumns == 0) return;
+        // Liegt das Nest tief in der Erde, würde der Trichter mit 45° fast die ganze Scheibe aufreißen: dann steiler
+        float deepest = 0.0f;
+        for (size_t i = 0; i < n; i++) deepest = std::max(deepest, cone[i]);
+        const float wall = std::min(std::max(steep, deepest / 48.0f), 2.4f);
 
-        // Trichter: größte Tiefe, die um steep je Zelle Abstand abnimmt (zwei Durchläufe statt jeder mit jedem)
-        const float s1 = steep, s2 = steep * 1.41421356f;
-        auto pull = [&](int u, int y, int du, int dy, float s)
+        // Trichter: größte Tiefe, die um steep je Zelle Abstand abnimmt. Zwei Durchläufe, die sich die Quellspalte merken
+        // und den geraden Abstand zu ihr nehmen: sonst wird der Rand ein Vieleck. Verzogen gemessen, damit er ausfranst.
+        std::vector<int> from(n, -1);
+        std::vector<float> wu(n), wy(n);
+        for (int y = 0; y < Y; y++)
+        for (int u = 0; u < U; u++)
+        {
+            const size_t i = (size_t)u + (size_t)y * U;
+            wu[i] = u + 16.0f * (Soft(u / 21.0f + 9.0f, y / 21.0f) - 0.5f) + 7.0f * (Soft(u / 8.0f, y / 8.0f + 40.0f) - 0.5f);
+            wy[i] = y + 16.0f * (Soft(u / 21.0f, y / 21.0f + 70.0f) - 0.5f) + 7.0f * (Soft(u / 8.0f + 60.0f, y / 8.0f) - 0.5f);
+            if (nest[i]) from[i] = (int)i;
+        }
+        const std::vector<float> source = cone;
+        auto pull = [&](int u, int y, int du, int dy)
         {
             const int a = u + du, b = y + dy;
             if (a < 0 || b < 0 || a >= U || b >= Y) return;
-            float& c = cone[(size_t)u + (size_t)y * U];
-            c = std::max(c, cone[(size_t)a + (size_t)b * U] - s);
+            const int f = from[(size_t)a + (size_t)b * U];
+            if (f < 0) return;
+            const size_t i = (size_t)u + (size_t)y * U;
+            float x = wu[i] - wu[(size_t)f], z = wy[i] - wy[(size_t)f];
+            if (z < 0.0f) z *= 1.5f;        // nach unten kürzer: dort ist nichts mehr zu sehen
+            const float v = source[(size_t)f] - wall * std::sqrt(x * x + z * z);
+            if (v > cone[i]) { cone[i] = v; from[i] = f; }
         };
         for (int y = 0; y < Y; y++)
-        for (int u = 0; u < U; u++) { pull(u, y, -1, 0, s1); pull(u, y, 0, -1, s1); pull(u, y, -1, -1, s2); pull(u, y, 1, -1, s2); }
+        {
+            for (int u = 0; u < U; u++) { pull(u, y, -1, 0); pull(u, y, 0, -1); pull(u, y, -1, -1); pull(u, y, 1, -1); }
+            for (int u = U - 1; u >= 0; u--) pull(u, y, 1, 0);
+        }
         for (int y = Y - 1; y >= 0; y--)
-        for (int u = U - 1; u >= 0; u--) { pull(u, y, 1, 0, s1); pull(u, y, 0, 1, s1); pull(u, y, 1, 1, s2); pull(u, y, -1, 1, s2); }
+        {
+            for (int u = U - 1; u >= 0; u--) { pull(u, y, 1, 0); pull(u, y, 0, 1); pull(u, y, 1, 1); pull(u, y, -1, 1); }
+            for (int u = 0; u < U; u++) pull(u, y, -1, 0);
+        }
         for (size_t i = 0; i < n; i++) depth[i] = std::min(std::max(0.0f, cone[i]), lid[i]);
 
         for (int y = 0; y < Y; y++)
@@ -109,12 +152,25 @@ namespace AntSim
                 e = sum / k;
                 if (e >= 0.5f)
                 {
-                    // Bruchkante statt Treppenstufen: weiches Rauschen in zwei Größen und je Zelle ein Zufallsrest
-                    const float r = 5.0f * (Soft(u / 9.0f, y / 9.0f) - 0.5f) + 2.6f * (Soft(u / 3.5f + 50.0f, y / 3.5f) - 0.5f) + (Dice(u, y) - 0.5f);
-                    e = std::min(std::max(0.0f, e + r * std::min(1.0f, e / 12.0f)), std::max(e, lid[i]));
+                    // Bruchfläche aus Brocken und Krümeln, die verschieden weit vorstehen: verdeckt auch die Stufen der Zellen.
+                    // Am Rand laufen sie flach aus, dicht am Nest (lid) stehen sie kaum vor, damit die Kammer frei bleibt.
+                    const float x = wu[i], z = wy[i];
+                    const float r = 9.0f * Clod(x, z, 11.0f, 3) + 5.0f * Clod(x, z, 5.5f, 17) + 3.0f * Clod((float)u, (float)y, 2.6f, 29) + 1.2f * Dice(u, y) - 7.0f;
+                    const float weight = (lid[i] < 1e8f ? 0.4f : 1.0f) * std::min(1.0f, e / 14.0f);
+                    e = std::min(std::max(0.0f, e - std::max(r, -2.5f) * weight), std::max(e, lid[i])); // Fugen höchstens 2,5 Zellen tief
                 }
             }
-            Open[i] = (short)std::min(T, (int)(e * std::min(1.0f, amount) + 0.5f));
+            // Grassode: dicht unter der Oberfläche bleibt die Erde vorn stehen (etwa 5 bis 9 mm, unten ausgefranst),
+            // sonst schweben die Halme an der Scheibe über der Öffnung. Darunter weicht die Fläche schräg zurück.
+            const int3 front = CellAt(side, g.size, u, 0, 0);
+            const float below = initialHeight[front.x + g.size.x * front.z] - y - 3.5f - 4.0f * Soft(u / 9.0f + 200.0f, y / 14.0f) - 3.0f * Soft(u / 3.1f + 300.0f, y / 3.1f);
+            e = std::min(e, std::max(0.0f, below) * 3.2f);
+            // Auch links und rechts bleibt ein Streifen stehen: sonst reicht die Öffnung bis ins Seitenglas und man sieht hindurch
+            const float beside = std::min(u, U - 1 - u) - 2.0f - 11.0f * Soft(u / 9.0f + 400.0f, y / 13.0f) - 3.0f * Soft(u / 3.1f + 500.0f, y / 3.1f);
+            // Nur dicht vor Kammern darf er tiefer weichen, damit er keine verdeckt
+            const float away = from[i] < 0 ? 1e3f : (source[(size_t)from[i]] - cone[i]) / wall;
+            e = std::min(e, std::max(0.0f, beside) * (1.3f + 0.35f * std::max(0.0f, 14.0f - away)));
+            Open[i] = (short)std::min(std::min(T, 500) * CutInfo::OpenUnit, (int)(e * std::min(1.0f, amount) * CutInfo::OpenUnit + 0.5f));
         }
     }
 
@@ -137,12 +193,12 @@ namespace AntSim
         {
             const size_t i = (size_t)u + (size_t)y * U;
             const int now = Open.empty() ? 0 : Open[i], was = all ? 0 : o.Open[i];
-            if (now != was) mark(Side, u, y, std::min(T - 1, std::min(now, was)), std::min(T - 1, std::max(now, was)));
+            if (now != was) mark(Side, u, y, std::min(T - 1, std::min(now, was) / CutInfo::OpenUnit), std::min(T - 1, std::max(now, was) / CutInfo::OpenUnit));
         }
         if (!all || o.Open.empty()) return;
         const int oT = o.Side == 0 || o.Side == 2 ? g.size.z : g.size.x;
         for (int y = 0; y < o.Y && y < g.size.y; y++)
         for (int u = 0; u < o.U; u++)
-            if (const int was = o.Open[(size_t)u + (size_t)y * o.U]) mark(o.Side, u, y, 0, std::min(oT - 1, was));
+            if (const int was = o.Open[(size_t)u + (size_t)y * o.U]) mark(o.Side, u, y, 0, std::min(oT - 1, was / CutInfo::OpenUnit));
     }
 }

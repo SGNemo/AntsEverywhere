@@ -8,11 +8,16 @@ for o in weg:
 import json as _json
 umland = _json.load(open(os.path.join(SZENE, "umland.json")))
 sandstoff = bpy.data.meshes["sand"].materials[0]
-for seite in range(3):
+weg_felder = (3, 6, 7) if not globals().get("ALLE_FELDER") else ()  # Kamera vorn: vorn und die beiden vorderen Ecken bleiben weg
+for seite in [k for k in range(8) if k not in weg_felder and umland[k]]:
     up_, ut_ = (np.fromfile(os.path.join(SZENE, "umland%d_%s.bin" % (seite, k)), t).reshape(-1, 3) for k, t in (("p", np.float32), ("i", np.int32)))
     me = bpy.data.meshes.new("umland")
     me.from_pydata(up_[:, [0, 2, 1]].tolist(), [], ut_[:, ::-1].tolist())
     me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
+    un_ = np.fromfile(os.path.join(SZENE, "umland%d_n.bin" % seite), np.float32).reshape(-1, 3)
+    nass_ = np.zeros((len(up_), 3), np.float32)
+    nass_[:, 0] = 0.45 * np.clip((0.75 - un_[:, 1]) / 0.4, 0, 1)      # Erdabbruch feucht wie im Becken (AntDekoComponent.cpp)
+    me.attributes.new("wet", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", nass_.ravel())
     me.materials.append(sandstoff)
     o = bpy.data.objects.new("umland", me)
     sc.collection.objects.link(o)
@@ -31,8 +36,15 @@ for seite in range(3):
                 me.materials.append(None)
             me.materials[1], k = mats[key], HOLZ[key]
         add(me, Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4), mats[k])
+# Erdsockel unter dem Becken in der Flucht der Erde (AAntTerrarium, "Erdsockel")
+so_, x_, z_, o_ = bpy.data.meshes.new("sockel"), S["size"][0] / 2, S["size"][2] / 2, S["origin"]
+mx_, mz_ = o_[0] + x_, o_[2] + z_
+so_.from_pydata([(mx_ + a * x_, mz_ + c * z_, o_[1] - t) for t in (0, 27) for a, c in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [], [(0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+so_.attributes.new("wet", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", [0.45, 0, 0] * 8)
+so_.materials.append(sandstoff)
+sc.collection.objects.link(bpy.data.objects.new("sockel", so_))
 boden_ = bpy.data.meshes.new("waldboden")
-zb = S["origin"][1] - 0.45
+zb = S["origin"][1] - 26.45  # wie im Spiel seit VERSION 86
 boden_.from_pydata([(-300, -300, zb), (300, -300, zb), (300, 60, zb), (-300, 60, zb)], [], [(0, 1, 2, 3)])
 boden_.materials.append(sandstoff)
 sc.collection.objects.link(bpy.data.objects.new("waldboden", boden_))
@@ -57,4 +69,4 @@ faktor_(mal_).default_value = 1.0
 for a, b in ((weg_.outputs["Is Camera Ray"], faktor_(ton_)), (en.outputs[0], farb_(mal_)[0]), (aus_(ton_), farb_(mal_)[1]), (aus_(mal_), hg.inputs[0])):
     wd.node_tree.links.new(a, b)
 hg.inputs[1].default_value = 1.0
-light("SUN", Vector((26, -13, 27)), Vector((0, 0, 0)), 6.0, (1.0, 0.86, 0.66), angle=math.radians(1.5))      # Nachmittagssonne von rechts vorn
+light("SUN", Vector((10.1, -22.6, 31.4)), Vector((0, 0, 0)), 6.0, (1.0, 0.86, 0.66), angle=math.radians(1.5))      # Nachmittagssonne von vorn rechts, wie im Spiel seit VERSION 86

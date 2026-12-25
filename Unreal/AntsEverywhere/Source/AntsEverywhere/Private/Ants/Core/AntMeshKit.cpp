@@ -341,29 +341,37 @@ namespace AntVis
     // ------------------------------------------------------------------ Ameisen-Teile aus den Film-Modellen
 
 #include "AntFormen.inl"
+#include "AntFormenScan.inl"
 
-    /// Base64-Text aus AntFormen.inl einmal auspacken.
+    /// Base64-Text einer Formen-Datei auspacken.
+    static std::vector<uint8_t> MK_Unpack(const char* const* lines, size_t count, int bytes)
+    {
+        int8_t val[256];
+        for (int i = 0; i < 256; i++) val[i] = -1;
+        const char* abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        for (int i = 0; i < 64; i++) val[(uint8_t)abc[i]] = (int8_t)i;
+        std::vector<uint8_t> out;
+        out.reserve((size_t)bytes + 3);
+        uint32_t acc = 0; int bits = 0;
+        for (size_t li = 0; li < count; li++)
+            for (const char* q = lines[li]; *q; q++)
+            {
+                int v = val[(uint8_t)*q];
+                if (v < 0) continue;
+                acc = (acc << 6) | (uint32_t)v; bits += 6;
+                if (bits >= 8) { bits -= 8; out.push_back((uint8_t)((acc >> bits) & 0xFFu)); }
+            }
+        return out;
+    }
     static const std::vector<uint8_t>& MK_FormData()
     {
-        static const std::vector<uint8_t> data = []
-        {
-            int8_t val[256];
-            for (int i = 0; i < 256; i++) val[i] = -1;
-            const char* abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            for (int i = 0; i < 64; i++) val[(uint8_t)abc[i]] = (int8_t)i;
-            std::vector<uint8_t> out;
-            out.reserve((size_t)AF_Bytes + 3);
-            uint32_t acc = 0; int bits = 0;
-            for (const char* line : AF_Text)
-                for (const char* q = line; *q; q++)
-                {
-                    int v = val[(uint8_t)*q];
-                    if (v < 0) continue;
-                    acc = (acc << 6) | (uint32_t)v; bits += 6;
-                    if (bits >= 8) { bits -= 8; out.push_back((uint8_t)((acc >> bits) & 0xFFu)); }
-                }
-            return out;
-        }();
+        static const std::vector<uint8_t> data = MK_Unpack(AF_Text, sizeof(AF_Text) / sizeof(AF_Text[0]), AF_Bytes);
+        return data;
+    }
+    /// Kopf und Kiefer aus dem Scan (AntFormenScan.inl)
+    static const std::vector<uint8_t>& MK_ScanData()
+    {
+        static const std::vector<uint8_t> data = MK_Unpack(AFS_Text, sizeof(AFS_Text) / sizeof(AFS_Text[0]), AFS_Bytes);
         return data;
     }
 
@@ -373,11 +381,15 @@ namespace AntVis
         MeshData md;
         // Alpha sagt dem Material den Körperteil, weil jeder anders glänzt: 0 Hinterleib und Stielchen, 0,1 Brust, 0,2 Kopf; ab 0,5 Stab-Teile:
         // 0,7 Kiefer, 0,8 Geißel, 1 Beine und Schaft
-        const float teil = part == Part::Mesosoma || part == Part::QueenMesosoma ? 0.1f : part == Part::Head || part == Part::QueenHead ? 0.2f
-            : part == Part::MandibleR || part == Part::MandibleL ? 0.7f : part == Part::Funiculus ? 0.8f : -1.0f;
-        const std::vector<uint8_t>& d = MK_FormData();
-        for (const AF_Teil& t : AF_Teile)
+        const float teil = part == Part::Mesosoma || part == Part::QueenMesosoma ? 0.1f : part == Part::Head || part == Part::QueenHead || part == Part::HeadScan ? 0.2f
+            : part == Part::MandibleR || part == Part::MandibleL || part == Part::MandibleScanR ? 0.7f : part == Part::Funiculus ? 0.8f : -1.0f;
+        const bool scan = part == Part::HeadScan || part == Part::MandibleScanR;
+        const std::vector<uint8_t>& d = scan ? MK_ScanData() : MK_FormData();
+        const AF_Teil* const list = scan ? AFS_Teile : AF_Teile;
+        const size_t listCount = scan ? sizeof(AFS_Teile) / sizeof(AFS_Teile[0]) : sizeof(AF_Teile) / sizeof(AF_Teile[0]);
+        for (size_t ti = 0; ti < listCount; ti++)
         {
+            const AF_Teil& t = list[ti];
             if (t.part != part || t.stufe != stufe) continue;
             if ((size_t)t.ab + (size_t)t.ecken * 12 + (size_t)t.dreiecke * 6 > d.size()) return md;
             const uint8_t* q = d.data() + t.ab;
@@ -526,7 +538,7 @@ namespace AntVis
         // Kopfkapsel
         float3 hc = center(1.0f);
         float3 hd = m::normalizesafe(center(1.0f) - center(0.96f), float3(0, -1, 0));
-        MK_Ellipsoid(md, hc + hd * 0.02f, float3(0.075f, 0.07f, 0.06f), detail == 0 ? 8 : 4, detail == 0 ? 12 : 6, MK_Mask(0, 0, 0, 1), hd, float3(1, 0, 0));
+        MK_Ellipsoid(md, hc - hd * 0.012f, float3(0.066f, 0.060f, 0.055f), detail == 0 ? 8 : 4, detail == 0 ? 12 : 6, MK_Mask(0, 0, 0, 1), hd, float3(1, 0, 0));
         if (detail == 0)
             for (int k = 0; k < 64; k++) // kurze feine Borsten auf den Ringen, Rücken und Seiten
             {
@@ -1179,6 +1191,9 @@ namespace AntVis
             case Part::Funiculus: return "Fuehlergeissel";
             case Part::MandibleL: return "MandibelLinks";
             case Part::MandibleR: return "MandibelRechts";
+            case Part::HeadScan: return "KopfScan";
+            case Part::MandibleScanL: return "MandibelScanLinks";
+            case Part::MandibleScanR: return "MandibelScanRechts";
             case Part::QueenHead: return "KoeniginKopf";
             case Part::QueenMesosoma: return "KoeniginBrust";
             case Part::QueenGaster: return "KoeniginHinterleib";
@@ -1242,9 +1257,10 @@ namespace AntVis
         {
             case Part::Head: case Part::Mesosoma: case Part::Petiole: case Part::Gaster: case Part::Femur: case Part::Tibia:
             case Part::Tarsus: case Part::Scape: case Part::Funiculus: case Part::MandibleR:
-            case Part::QueenHead: case Part::QueenMesosoma: case Part::QueenGaster:
+            case Part::QueenHead: case Part::QueenMesosoma: case Part::QueenGaster: case Part::HeadScan: case Part::MandibleScanR:
                 return MK_Baked(p, detail); // Normalen kommen aus dem feinen Film-Netz, nicht neu rechnen
             case Part::MandibleL: return MK_Baked(Part::MandibleR, detail, true);
+            case Part::MandibleScanL: return MK_Baked(Part::MandibleScanR, detail, true);
             case Part::FarWalk0: case Part::FarWalk1: case Part::FarWalk2: case Part::FarWalk3:
             case Part::FarWalk4: case Part::FarWalk5: case Part::FarWalk6: case Part::FarWalk7:
                 return MK_WholeAnt(10 + ((int)p - (int)Part::FarWalk0), 1);

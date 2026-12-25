@@ -2,6 +2,7 @@
 // nestlab mitlaufen SPIELSTAND [Proben]                    Mitlauf-Kamera und freien Flug prüfen (AntRideCam.h)
 // nestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit] [Ameise] [Bilder] [Abstand]   Erde (ganz und geöffnet), Tiere und Kammern für nest.py ausgeben
 #include "AntMeshKit.h"
+#include "Bruch.h"
 #include "AntPose.h"
 #include "AntRideCam.h"
 #include "antsim/NestWindow.h"
@@ -33,7 +34,8 @@ static int Rechnen(int c, char** v)
 {
 	SoilSettings soil; AntSettings ants; MotionSettings mot;
 	const int n = std::atoi(v[3]);
-	ants.startWorkers = n; ants.antCount = n; ants.colonyGrows = false;
+	if (n == 0) { ants.antCount = 400; ants.year.startStage = 2; ants.year.startSkipDays = 45.0f; } // 0 = gewachsene Kolonie nach dem 2. Winter mit voller Brut
+	else { ants.startWorkers = n; ants.antCount = n; ants.colonyGrows = false; }
 	SimWorld w; w.Init(&soil, &ants, c > 5 ? std::atoi(v[5]) : 1, &mot);
 	const long long ticks = (long long)(std::atof(v[4]) * 72000.0);
 	for (long long k = 0; k < ticks; k += 100)      // kleine Schritte, sonst entsteht nur ein Schacht
@@ -192,7 +194,7 @@ static int Zeigen(int c, char** v)
 		f.Tick(dt);
 		AntVis::BuildFrame(f, w, rig, cut, mitte, ps);
 		AntVis::ShareBrood(f, w);
-		if (reiter >= 0) AntVis::ClearView(f, sicht.pos, reiter);
+		if (reiter >= 0) AntVis::ClearView(f, sicht.pos, reiter, zurueck, w.Motion.Bodies[reiter].head);
 	}
 
 	if (reiter == -2)
@@ -229,8 +231,21 @@ static int Zeigen(int c, char** v)
 	const int X = g.size.x, Y = g.size.y, Z = g.size.z;
 	NestWindow fenster;
 	const auto t0 = std::chrono::steady_clock::now();
-	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.6f);
+	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f);
 	std::printf("Öffnung in %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+	Dump(dir + "/oeffnung.bin", fenster.Open);
+	Deko::Bruch bruch;
+	const auto t1 = std::chrono::steady_clock::now();
+	Deko::BuildBruch(w, fenster, bruch);
+	std::printf("Bruchfläche in %.1f ms: %d lose Teile, %d Wurzel-Dreiecke\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count(), (int)bruch.loose.size(), (int)bruch.roots.idx.size() / 3);
+	std::vector<float> lose;
+	for (const Deko::Inst& q : bruch.loose)
+	{
+		const float a[10] = { (float)q.mesh, q.pos.x, q.pos.y, q.pos.z, q.up.x, q.up.y, q.up.z, q.yaw, q.scale, q.tint };
+		lose.insert(lose.end(), a, a + 10);
+	}
+	Dump(dir + "/lose.bin", lose);
+	Dump(dir + "/wurzel_p.bin", bruch.roots.pos); Dump(dir + "/wurzel_n.bin", bruch.roots.nrm); Dump(dir + "/wurzel_u.bin", bruch.roots.uv); Dump(dir + "/wurzel_i.bin", bruch.roots.idx);
 	fenster.Apply(cut);
 	const int nest = fenster.NestColumns, tief = fenster.Lowest;
 	Erde(w, w.Soil.Cells, cut, dir + "/offen");

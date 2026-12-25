@@ -403,7 +403,10 @@ if (Uv.y > 2.0)
 	{
 		float nr = float(i) + 31.0 * art, takt = 2.2 + 1.6 * w.H(float2(nr, 4.7)), lauf = Zeit * takt + 7.0 * w.H(float2(nr, 9.1));
 		float t = frac(lauf), runde = fmod(floor(lauf), 97.0);
-		float r1 = w.H(float2(nr, runde + 0.3)), r2 = w.H(float2(runde + 5.1, nr)), r3 = w.H(float2(nr + 60.0, runde + 2.7)), r4 = w.H(float2(runde + 71.0, nr + 0.6));
+		float r1 = w.H(float2(nr, runde + 0.3)), r2 = w.H(float2(runde + 5.1, nr));
+		// ein Tropfen ist höchstens 0,033 cm lang: liegt er seitlich weiter weg, den Rest nicht mehr rechnen
+		if (abs(q.x + 0.85 - 2.4 * r1 - (r2 - 0.5) * 0.55 * t) > 0.035) continue;
+		float r3 = w.H(float2(nr + 60.0, runde + 2.7)), r4 = w.H(float2(runde + 71.0, nr + 0.6));
 		float seite = r2 - 0.5, hoch = 0.10 + 0.42 * r3 * r3;
 		float2 m = float2(-0.85 + 2.4 * r1 + seite * 0.55 * t, hoch * 4.0 * t * (1.0 - t));
 		float2 zug = float2(seite * 0.55, hoch * 4.0 * (1.0 - 2.0 * t));
@@ -473,10 +476,28 @@ return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fe
 
 ADERN_HLSL = r"""
 // Längsadern und helle Mittelrippe der Grashalme aus der Lage quer zum Halm (Eckenfarbe A, 0,5 = Mitte). Nur nah, sonst flimmert es.
+// Dazu Alter: Spitzen trocknen braun ein, Ränder vergilben, vereinzelt Rostpunkte. Laengs = Eckenfarbe G (Quadrat der Lage, 1 = Spitze).
+struct FHalm
+{
+	float H(float3 p) { p = frac(p * float3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return frac((p.x + p.y) * p.z); }
+	float R(float3 p)
+	{
+		float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f);
+		return lerp(lerp(lerp(H(i), H(i + float3(1,0,0)), f.x), lerp(H(i + float3(0,1,0)), H(i + float3(1,1,0)), f.x), f.y),
+		            lerp(lerp(H(i + float3(0,0,1)), H(i + float3(1,0,1)), f.x), lerp(H(i + float3(0,1,1)), H(i + float3(1,1,1)), f.x), f.y), f.z);
+	}
+} g;
 float q = 2.0 * Quer - 1.0, nah = saturate(1.6 - Weit / 9.0);
 float adern = 0.5 + 0.30 * cos(q * 47.0 + 1.9 * sin(q * 5.3 + 0.8)) + 0.20 * cos(q * 83.0 + 2.3 * sin(q * 3.1));   // ungleich breite Adern
 float rippe = exp(-q * q * 160.0);
-float k = lerp(0.86, 1.08, adern) * lerp(1.0, 0.86, smoothstep(0.80, 1.0, abs(q)));
+float k = lerp(0.74, 1.10, adern) * lerp(1.0, 0.86, smoothstep(0.80, 1.0, abs(q)));
+float l = sqrt(saturate(Laengs)), alt = g.R((P + 300.0) * 1.1 + 40.0 * Zufall), rost = g.R(float3(q * 7.0, l * 46.0, floor(Zufall * 97.0)));
+float grau = dot(Farbe, float3(0.30, 0.59, 0.11));
+float braun = smoothstep(lerp(0.99, 0.60, alt * alt), 1.04, l + 0.05 * abs(q) + 0.03 * adern);
+float gelb = 0.55 * smoothstep(0.35, 1.0, abs(q) + 0.35 * l) * smoothstep(0.48, 0.80, alt);
+Farbe = lerp(Farbe, grau * float3(1.36, 1.06, 0.38), gelb);
+Farbe = lerp(Farbe, grau * float3(1.18, 0.80, 0.44), 0.90 * braun);
+Farbe *= lerp(float3(1.0, 1.0, 1.0), float3(0.62, 0.42, 0.30), nah * smoothstep(0.80, 0.88, rost) * smoothstep(0.40, 0.65, alt));
 return Farbe * lerp(1.0, k, nah) * lerp(float3(1.0, 1.0, 1.0), float3(1.45, 1.32, 1.25), rippe * saturate(1.8 - Weit / 14.0));
 """
 
@@ -611,10 +632,11 @@ float px = kPixel, nah = saturate(1.4 - px * 160.0);
 float3 n = normalize(Nah);
 float grau = dot(Foto, float3(0.30, 0.59, 0.11));
 float3 c = lerp(grau.xxx, Foto, Satt) * Ton;
-float fein = f.N(P * 24.0) * 0.6 + f.N(P * 61.0) * 0.4, weit = f.N(P * 1.3 + 11.0) * 0.6 + f.N(P * 3.4) * 0.4;
-c *= 1.0 + 0.30 * nah * (f.N(P * 150.0) + 0.6 * f.N(P * 330.0) - 0.8);
+float fein = f.N(P * 24.0) * 0.6 + f.N(P * 61.0) * 0.4;
+BRANCH if (nah > 0.0) c *= 1.0 + 0.30 * nah * (f.N(P * 150.0) + 0.6 * f.N(P * 330.0) - 0.8);
 c *= 0.82 + 0.36 * f.N(P * 0.7 + 5.0);
-float gruen = Moos * smoothstep(0.44, 0.60, 0.72 * weit + 0.28 * fein + 0.16 * (0.5 - grau)) * smoothstep(0.15, 0.65, normalize(N).z) * Ecke.g;
+float gruen = Moos * smoothstep(0.15, 0.65, normalize(N).z) * Ecke.g;
+BRANCH if (gruen > 0.0) gruen *= smoothstep(0.44, 0.60, 0.72 * (f.N(P * 1.3 + 11.0) * 0.6 + f.N(P * 3.4) * 0.4) + 0.28 * fein + 0.16 * (0.5 - grau));
 c = lerp(c, lerp(float3(0.022, 0.034, 0.009), float3(0.085, 0.105, 0.026), fein) * (0.7 + grau), 0.85 * gruen);
 c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
 float tief = pow(0.15 + 0.85 * Ecke.r, 1.6);
@@ -629,6 +651,8 @@ FELS_HLSL = r"""
 // Fels mit eigenem Foto: Schatten in Rissen (Ecke.r), Erde am Fuß (Ecke.g = 0), dazu Flechten und Moosanflug.
 // Ganz nah sind Foto und Relief des Scans verzogen (Haare statt Stein). Dort bleibt vom Foto nur die grobe Tönung, und das
 // Korn kommt aus einem echten Felsfoto in Weltmaßen (T_Stein_fels, dreiseitig, zwei Größen). Nah = Normale des eigenen Fotos.
+// Tempo: Füllt der Fels das Bild, rechnet jeder Bildpunkt alles. Darum steht jedes Rauschen hinter der Frage, ob es hier
+// überhaupt etwas ändert (BRANCH). Das Bild bleibt gleich, Vergleich: Tools/Deko/fels_bild.js mit AE_DEKO.
 struct FFels
 {
 	float H(float3 p) { p = frac(p * 0.3183099 + float3(0.71, 0.113, 0.419)); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -642,7 +666,7 @@ struct FFels
 	float W(float3 p, float px)   // vier Lagen, jede blendet aus, bevor sie feiner als ein Bildpunkt wird
 	{
 		float s = 0.0, a = 0.5, f = 1.0;
-		for (int i = 0; i < 4; i++) { s += a * lerp(0.5, N(p * f), saturate(1.0 - px * f * 1.5)); a *= 0.5; f *= 2.13; }
+		for (int i = 0; i < 4; i++) { float da = saturate(1.0 - px * f * 1.5), r = 0.5; BRANCH if (da > 0.0) r = lerp(0.5, N(p * f), da); s += a * r; a *= 0.5; f *= 2.13; }
 		return s / 0.9375;
 	}
 	float4 G(float3 x)     // Rauschen mit Steigung (xyz) und Wert (w)
@@ -664,22 +688,39 @@ float3 foto = Texture2DSampleLevel(Foto, FotoSampler, UV, 4.0).rgb;
 foto = lerp(Scharf, foto, 0.85 * nahe);
 foto = lerp(dot(foto, float3(0.30, 0.59, 0.11)).xxx, foto, 0.45);      // grauer Kalk, darauf ockerfarbene Verwitterung
 foto.g = min(foto.g, 0.50 * (foto.r + foto.b) + 0.004);      // der Scan trägt grellgrüne Moosflecken
-float ocker = f.W(P * 0.9 + 23.0, px * 0.9), lauf = f.W(float3(P.xy * 3.1, P.z * 0.32) + 47.0, px * 3.1);
+float ocker = f.W(P * 0.9 + 23.0, px * 0.9), steil = saturate(1.0 - abs(N.z) * 1.3);
 foto *= lerp(float3(0.96, 1.0, 1.05), float3(1.14, 0.98, 0.76), smoothstep(0.42, 0.66, ocker));
-foto *= lerp(1.0, 0.62, smoothstep(0.52, 0.68, lauf) * saturate(1.0 - abs(N.z) * 1.3));   // dunkle Ablaufspuren an steilen Seiten
+BRANCH if (steil > 0.0) foto *= lerp(1.0, 0.62, smoothstep(0.52, 0.68, f.W(float3(P.xy * 3.1, P.z * 0.32) + 47.0, px * 3.1)) * steil);   // dunkle Ablaufspuren an steilen Seiten
 float3 w = pow(abs(normalize(N)), 5.0); w /= max(w.x + w.y + w.z, 1e-5);
 float3 q = P / 2.6 + float3(0.17, 0.53, 0.29), z = P / 0.8 + float3(0.31, 0.77, 0.13);
 float lodQ = max(log2(px * 2048.0 / 2.6) - 0.5, 0.0), lodZ = max(log2(px * 2048.0 / 0.8) - 0.5, 0.0);
 #define FTQ(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodQ)
 #define FTZ(T, uv) Texture2DSampleLevel(T, T##Sampler, uv, lodZ)
-float gross = dot(FTQ(Stein, q.yz).rgb * w.x + FTQ(Stein, q.xz).rgb * w.y + FTQ(Stein, q.xy).rgb * w.z, 1.0 / 3.0) / 0.35;
-float klein = dot(FTZ(Stein, z.yz).rgb * w.x + FTZ(Stein, z.xz).rgb * w.y + FTZ(Stein, z.xy).rgb * w.z, 1.0 / 3.0) / 0.35;
-float2 bX = (FTQ(Relief, q.yz).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.yz).xy * 2.0 - 1.0);
-float2 bY = (FTQ(Relief, q.xz).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.xz).xy * 2.0 - 1.0);
-float2 bZ = (FTQ(Relief, q.xy).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.xy).xy * 2.0 - 1.0);
+// Von den drei Seiten zählt fast immer nur eine oder zwei: unter 1 % Gewicht gar nicht erst lesen
+w = max(w - 0.01, 0.0); w /= w.x + w.y + w.z;
+float gross = 0.0, klein = 0.0;
+float3 g = float3(0.0, 0.0, 0.0);
+BRANCH if (w.x > 0.0)
+{
+	gross += w.x * dot(FTQ(Stein, q.yz).rgb, float3(1.0, 1.0, 1.0)); klein += w.x * dot(FTZ(Stein, z.yz).rgb, float3(1.0, 1.0, 1.0));
+	float2 bX = (FTQ(Relief, q.yz).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.yz).xy * 2.0 - 1.0);
+	g += float3(0.0, bX.x, -bX.y) * w.x;
+}
+BRANCH if (w.y > 0.0)
+{
+	gross += w.y * dot(FTQ(Stein, q.xz).rgb, float3(1.0, 1.0, 1.0)); klein += w.y * dot(FTZ(Stein, z.xz).rgb, float3(1.0, 1.0, 1.0));
+	float2 bY = (FTQ(Relief, q.xz).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.xz).xy * 2.0 - 1.0);
+	g += float3(bY.x, 0.0, -bY.y) * w.y;
+}
+BRANCH if (w.z > 0.0)
+{
+	gross += w.z * dot(FTQ(Stein, q.xy).rgb, float3(1.0, 1.0, 1.0)); klein += w.z * dot(FTZ(Stein, z.xy).rgb, float3(1.0, 1.0, 1.0));
+	float2 bZ = (FTQ(Relief, q.xy).xy * 2.0 - 1.0) + 0.9 * (FTZ(Relief, z.xy).xy * 2.0 - 1.0);
+	g += float3(bZ.x, -bZ.y, 0.0) * w.z;
+}
+gross /= 1.05; klein /= 1.05;
 #undef FTQ
 #undef FTZ
-float3 g = float3(0.0, bX.x, -bX.y) * w.x + float3(bY.x, 0.0, -bY.y) * w.y + float3(bZ.x, -bZ.y, 0.0) * w.z;
 // Das Foto zieht sich an den steilen Seiten der kleinen Höcker zu Haaren. Die feine Struktur ist darum hauptsächlich
 // räumlich gerechnet (wie das Korn im Stein selbst), Foto und Relief liegen nur schwach darüber.
 float4 rauh = float4(0, 0, 0, 0); float ra = 0.5, rf = 7.0;
@@ -695,32 +736,55 @@ float fein = f.W(P * 26.0, px * 26.0);
 float korn = saturate(0.5 * klein);
 float3 c = foto * Ton * lerp(1.0, gross, 0.55) * lerp(1.0, klein, 0.30) * (1.0 + 0.85 * clamp(rauh.w, -0.6, 0.7));
 // Einzelne Mineralkörner von 0,1 bis 0,3 mm: hell oder schwarz
-float mk = f.N(P * 95.0 + 9.0) + 0.25 * f.N(P * 31.0), mz = f.N(P * 80.0 + 71.0) + 0.25 * f.N(P * 27.0 + 5.0), mn = saturate(1.4 - px * 130.0);
-c *= 1.0 + mn * (0.40 * smoothstep(0.86, 1.02, mk) - 0.38 * smoothstep(0.88, 1.04, mz));
-// Krustenflechten: Rosetten von 2 bis 9 mm mit scharfem, gelapptem Rand, grau, gelbgrün oder ocker
-float3 lq = P / 1.25 + 0.10 * (f.N(P * 7.0) - 0.5) + 0.05 * (f.N(P * 19.0) - 0.5) + 31.0, li = floor(lq);
-float flechte = 0.0, saum = 0.0, lt = 0.0;
-for (int lz = -1; lz <= 1; lz++) for (int ly = -1; ly <= 1; ly++) for (int lx = -1; lx <= 1; lx++)
+float mk = 0.0, mz = 0.0, mn = saturate(1.4 - px * 130.0);
+BRANCH if (mn > 0.0)
 {
-	float3 lc = li + float3(lx, ly, lz);
-	float h1 = f.H(lc), h2 = f.H(lc + 17.0), h3 = f.H(lc + 43.0);
-	if (h1 < 0.90) continue;
-	float gr = 0.12 + 0.30 * h2 * h2, ld = length(lq - lc - 0.2 - 0.6 * float3(h2, h3, frac(h1 * 31.0))) / gr, lw = 0.03 + px / gr;
-	float da = smoothstep(1.0 + lw, 1.0 - lw, ld);
-	if (da > flechte) { flechte = da; saum = smoothstep(0.62, 0.95, ld); lt = h3; }
+	mk = f.N(P * 95.0 + 9.0); mz = f.N(P * 80.0 + 71.0);
+	BRANCH if (mk > 0.61) mk += 0.25 * f.N(P * 31.0);              // darunter reicht es auch mit der zweiten Lage nicht
+	BRANCH if (mz > 0.63) mz += 0.25 * f.N(P * 27.0 + 5.0);
+	mk = smoothstep(0.86, 1.02, mk); mz = smoothstep(0.88, 1.04, mz);
+	c *= 1.0 + mn * (0.40 * mk - 0.38 * mz);
 }
-float3 lf = lt < 0.65 ? float3(0.235, 0.240, 0.205) : (lt < 0.85 ? float3(0.190, 0.185, 0.110) : float3(0.330, 0.200, 0.060));
-flechte *= smoothstep(0.35, 0.50, f.W(P * 13.0, px * 13.0) + 0.25 * saum) * Ecke.g * saturate(Ecke.r * 1.6);
-c = lerp(c, lf * (0.55 + 0.5 * saum + 0.5 * korn) * lerp(1.0, gross, 0.4), 0.88 * flechte);
-float moos = smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2) * saturate(N.z * 1.4 - 0.2);
-c = lerp(c, float3(0.040, 0.043, 0.016) * (0.5 + fein), moos * 0.65);
+// Krustenflechten: Rosetten von 2 bis 9 mm mit scharfem, gelapptem Rand, grau, gelbgrün oder ocker
+// Je Zelle höchstens eine: Mitte 0,2 bis 0,8 der Zelle, Reichweite 0,4326 + px. Nachbarzellen reichen also nur nah an ihrer
+// Grenze herein, das spart meist 24 von 27 Zellen.
+float flechte = 0.0, saum = 0.0, lt = 0.0, wo = Ecke.g * saturate(Ecke.r * 1.6);
+BRANCH if (wo > 0.0)
+{
+	float3 lq = P / 1.25 + 0.10 * (f.N(P * 7.0) - 0.5) + 0.05 * (f.N(P * 19.0) - 0.5) + 31.0, li = floor(lq), lr = lq - li;
+	float3 lu = -step(lr, float3(1.0, 1.0, 1.0) * (0.235 + px)), lo = step(float3(1.0, 1.0, 1.0) * (0.765 - px), lr);
+	for (float lz = lu.z; lz <= lo.z; lz++) for (float ly = lu.y; ly <= lo.y; ly++) for (float lx = lu.x; lx <= lo.x; lx++)
+	{
+		float3 lc = li + float3(lx, ly, lz);
+		float h1 = f.H(lc);
+		BRANCH if (h1 >= 0.90)
+		{
+			float h2 = f.H(lc + 17.0), h3 = f.H(lc + 43.0);
+			float gr = 0.12 + 0.30 * h2 * h2, ld = length(lq - lc - 0.2 - 0.6 * float3(h2, h3, frac(h1 * 31.0))) / gr, lw = 0.03 + px / gr;
+			float da = smoothstep(1.0 + lw, 1.0 - lw, ld);
+			if (da > flechte) { flechte = da; saum = smoothstep(0.62, 0.95, ld); lt = h3; }
+		}
+	}
+}
+BRANCH if (flechte > 0.0)
+{
+	float3 lf = lt < 0.65 ? float3(0.235, 0.240, 0.205) : (lt < 0.85 ? float3(0.190, 0.185, 0.110) : float3(0.330, 0.200, 0.060));
+	flechte *= smoothstep(0.35, 0.50, f.W(P * 13.0, px * 13.0) + 0.25 * saum) * wo;
+	c = lerp(c, lf * (0.55 + 0.5 * saum + 0.5 * korn) * lerp(1.0, gross, 0.4), 0.88 * flechte);
+}
+float moos = saturate(N.z * 1.4 - 0.2);
+BRANCH if (moos > 0.0)
+{
+	moos *= smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2);
+	c = lerp(c, float3(0.040, 0.043, 0.016) * (0.5 + fein), moos * 0.65);
+}
 c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
 // Wand am Bach: Ecke.b = 0 ist nass, dunkel und glänzend, in den Fugen steht ein grüner Algenfilm. Alle anderen Felsen haben dort 1.
 float nass = smoothstep(0.15, 0.85, 1.0 - Ecke.b + 0.35 * (fein - 0.5) * step(Ecke.b, 0.99));
-c = lerp(c, c * float3(0.36, 0.37, 0.33) + float3(0.0, 0.0035, 0.0) * f.W(P * 2.3 + 5.0, px * 2.3), nass);
+BRANCH if (nass > 0.0) c = lerp(c, c * float3(0.36, 0.37, 0.33) + float3(0.0, 0.0035, 0.0) * f.W(P * 2.3 + 5.0, px * 2.3), nass);
 float tief = pow(0.2 + 0.8 * Ecke.r, 1.5);
 c *= lerp(float3(0.34, 0.29, 0.25), 1.08, tief);
-Rough = saturate(0.60 + 0.30 * fein + 0.12 * moos + 0.12 * flechte - 0.10 * mn * smoothstep(0.86, 1.02, mk));
+Rough = saturate(0.60 + 0.30 * fein + 0.12 * moos + 0.12 * flechte - 0.10 * mn * mk);
 Rough = lerp(Rough, 0.20 + 0.16 * fein, nass);
 AO = lerp(0.4, 1.0, Ecke.r);
 return c;
@@ -1056,7 +1120,8 @@ def pflanzen_material(h, key, tex):
     ], [], -600, -300), "")
     if key in ("halm", "gras"):
         base = (_custom(h, m, ADERN_HLSL, "Längsadern", [
-            ("Farbe", base[0], base[1]), ("Quer", vc, "A"), ("Weit", h["expr"](m, unreal.MaterialExpressionPixelDepth, -700, -450), "")], [], -480, -300), "")
+            ("Farbe", base[0], base[1]), ("Quer", vc, "A"), ("Laengs", vc, "G"), ("Zufall", _random(h, m), ""),
+            ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -700, -550), ""), ("Weit", h["expr"](m, unreal.MaterialExpressionPixelDepth, -700, -450), "")], [], -480, -300), "")
     MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
     if key in ("halm", "gras"):      # volle Stärke riffelt die schmalen Halme quer wie Raupen
         flach = _custom(h, m, "return normalize(float3(N.xy * 0.3, max(N.z, 0.2)));", "Halme glatter", [("N", nor, "RGB")], [], -600, 0)
@@ -1064,8 +1129,12 @@ def pflanzen_material(h, key, tex):
     else:
         MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
     MEL.connect_material_property(vc, "R", P.MP_AMBIENT_OCCLUSION)
-    MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.3, -400, 400), "", P.MP_SPECULAR)
+    if key in ("halm", "gras"):      # sonst spiegeln flache Halme den Himmel milchig wie Folie
+        matt = _custom(h, m, "return 0.50 + 0.45 * R;", "Halme matt", [("R", mask, "G")], [], -500, 600)
+        MEL.connect_material_property(matt, "", P.MP_ROUGHNESS)
+    else:
+        MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.2 if key in ("halm", "gras") else 0.3, -400, 400), "", P.MP_SPECULAR)
     if durch > 0:
         thru = _mul(h, m, base, (h["const3"](m, (0.68 * durch, 0.82 * durch, 0.32 * durch), -600, 700), ""), -400, 650)
         MEL.connect_material_property(thru[0], thru[1], P.MP_SUBSURFACE_COLOR)

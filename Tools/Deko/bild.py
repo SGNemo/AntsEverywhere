@@ -271,9 +271,29 @@ def biotop_mat(key):
             q = m.math("SUBTRACT", m.math("MULTIPLY", m.n("ShaderNodeVertexColor").outputs[1], 2.0), 1.0)
             wel = lambda f, a, g, v, c: m.math("MULTIPLY", m.math("COSINE", m.math("ADD", m.math("MULTIPLY", q, f), m.math("MULTIPLY", m.math(
                 "SINE", m.math("ADD", m.math("MULTIPLY", q, g), v), 0.0), a)), 0.0), c)
-            k = m.math("ADD", m.math("ADD", wel(47.0, 1.9, 5.3, 0.8, 0.066), wel(83.0, 2.3, 3.1, 0.0, 0.044)), 0.97)
+            k = m.math("ADD", m.math("ADD", wel(47.0, 1.9, 5.3, 0.8, 0.108), wel(83.0, 2.3, 3.1, 0.0, 0.072)), 0.92)
             rippe = m.math("LESS_THAN", m.math("ABSOLUTE", q, 0.0), 0.07)
             col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", rippe, m.mix("MIX", k, (0, 0, 0), (1, 1, 1)), (1.35, 1.25, 1.2)))
+            # Alter: braune Spitze, gelber Rand
+            lae, pos = m.math("POWER", ecke.outputs[1], 0.5), m.n("ShaderNodeNewGeometry").outputs["Position"]
+            al = m.n("ShaderNodeTexNoise")
+            m.link(pos, al.inputs[0])
+            al.inputs["Scale"].default_value, al.inputs["Detail"].default_value = 1.1, 0
+            gr_ = m.n("ShaderNodeRGBToBW")
+            m.link(col, gr_.inputs[0])
+
+            def stufe(x, a, b):
+                s_ = m.n("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+                m.link(x, s_.inputs[0])
+                s_.inputs[1].default_value, s_.inputs[2].default_value = a, b
+                return s_.outputs[0]
+            aq = m.math("ABSOLUTE", q, 0.0)
+            gelb = m.math("MULTIPLY", m.math("MULTIPLY", stufe(m.math("ADD", aq, m.math("MULTIPLY", lae, 0.35)), 0.35, 1.0), stufe(al.outputs[0], 0.48, 0.80)), 0.55)
+            col = m.mix("MIX", gelb, col, m.mix("MULTIPLY", 1.0, gr_.outputs[0], (1.36, 1.06, 0.38)))
+            braun = m.math("MULTIPLY", stufe(m.math("ADD", lae, m.math("MULTIPLY", m.math("POWER", al.outputs[0], 2.0), 0.36)), 0.98, 1.08), 0.9)
+            col = m.mix("MIX", braun, col, m.mix("MULTIPLY", 1.0, gr_.outputs[0], (1.18, 0.80, 0.44)))
+            m.b.inputs["Specular IOR Level"].default_value = 0.2
+            m.link(m.math("ADD", m.math("MULTIPLY", mask.outputs[1], 0.45), 0.50), m.b.inputs["Roughness"])
     m.link(col, m.b.inputs["Base Color"])
     if key in PFLANZE and PFLANZE[key][1] > 0:
         tr, mx = m.n("ShaderNodeBsdfTranslucent"), m.n("ShaderNodeMixShader")
@@ -365,6 +385,11 @@ def soil_mat(name, crumb=False):
     hum = m.n("ShaderNodeMapRange")          # Humus oben, nach unten Lehm
     m.link(m.math("ADD", sx.outputs[2], m.math("MULTIPLY", nz.outputs[0], 1.6)), hum.inputs[0])
     hum.inputs[1].default_value, hum.inputs[2].default_value = S.get("erde", 12.0) - 2.4, S.get("erde", 12.0) - 0.9
+    if not crumb:                        # Wurzelfilz oben an der Schnittfläche
+        filz = m.n("ShaderNodeMapRange")
+        m.link(m.math("ADD", sx.outputs[2], m.math("MULTIPLY", nz.outputs[0], 1.8)), filz.inputs[0])
+        filz.inputs[1].default_value, filz.inputs[2].default_value = S.get("erde", 12.0) - 1.3, S.get("erde", 12.0) + 0.1
+        top = m.mix("MULTIPLY", filz.outputs[0], top, (0.62, 0.62, 0.62))
     col = m.mix("MIX", hum.outputs[0], deep, top) if not crumb else top
     col = m.mix("MULTIPLY", 1.0, col, lum)
     if not crumb:
@@ -376,6 +401,23 @@ def soil_mat(name, crumb=False):
         for i, v in ((1, 0.1), (2, 0.9), (3, 1.25), (4, 0.6)):
             d.inputs[i].default_value = v
         col = m.mix("MULTIPLY", 1.0, col, d.outputs[0])
+    if not crumb:                        # an der Scheibe wie SAND_HLSL: Schollen und Luftspalte
+        no = m.n("ShaderNodeSeparateXYZ")
+        m.link(m.n("ShaderNodeNewGeometry").outputs["True Normal"], no.inputs[0])
+        rand = m.math("GREATER_THAN", m.math("ABSOLUTE", sx.outputs[1]), S["size"][2] / 2 - 0.02)
+        gl = m.math("MULTIPLY", rand, m.math("GREATER_THAN", m.math("ABSOLUTE", no.outputs[1]), 0.97))
+        st = m.n("ShaderNodeTexNoise")
+        ma = m.n("ShaderNodeVectorMath", operation="MULTIPLY")
+        m.link(geo, ma.inputs[0])
+        ma.inputs[1].default_value = (0.9, 0.9, 1.4)
+        m.link(ma.outputs[0], st.inputs[0])
+        st.inputs["Scale"].default_value, st.inputs["Detail"].default_value = 1, 5
+        lu = m.n("ShaderNodeMapRange")
+        m.link(st.outputs[0], lu.inputs[0])
+        for i, v in ((1, 0.57), (2, 0.72), (3, 1.0), (4, 0.5)):
+            lu.inputs[i].default_value = v
+        fl = m.math("MULTIPLY", m.math("ADD", m.math("MULTIPLY", st.outputs[0], 1.5), 0.25), lu.outputs[0])
+        col = m.mix("MIX", gl, col, m.mix("MULTIPLY", 1.0, col, fl))
     m.link(col, m.b.inputs["Base Color"])
     m.b.inputs["Roughness"].default_value = 0.92
     m.b.inputs["Specular IOR Level"].default_value = 0.3
@@ -532,7 +574,7 @@ for q in S["inst"]:
     up = Vector((q[4], q[6], q[5])).normalized()
     rot = Vector((0, 0, 1)).rotation_difference(up).to_matrix().to_4x4() @ Matrix.Rotation(q[7], 4, "Z")
     me, mw = bpy.data.meshes["V_" + name], Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4)
-    if key in LEAF:
+    if key in LEAF and not (key == "polster" and q[8] < 0.4):      # kleine Polster am Glas nicht verformen: jede Kopie kostet Speicher
         me, mw = pressed(me, mw)
     if key in HOLZ:                    # erster Stoff Holz, zweiter Nadeln
         mats.setdefault(HOLZ[key], None)

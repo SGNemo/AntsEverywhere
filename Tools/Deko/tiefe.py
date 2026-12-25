@@ -133,7 +133,7 @@ def _rand_glatt(P, UV, F, runden=8):
 def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
     """Halme der Scans sind Streifen aus wenigen Stücken und knicken eckig ab. Jeder Halm wird neu aufgebaut: glatte Mittellinie,
     glatt zulaufende Breite, Mittelrippe und hochgezogene Ränder (Rinne) in gleichmäßigen Stücken. Lage längs des Halms = lange
-    Achse seines Streifens im Foto, das Foto bleibt an seinem Platz. Gibt auch die Lage quer zum Halm (-1 bis 1) je Punkt."""
+    Achse seines Streifens im Foto, das Foto bleibt an seinem Platz. Gibt auch die Lage quer (-1 bis 1) und längs (0 Fuß, 1 Spitze) je Punkt."""
     ft = _teile(P, F)
 
     def linie(t, X, g, orte, h):                 # örtliche Geraden: verkürzt die Enden nicht
@@ -143,11 +143,12 @@ def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
         k = np.maximum(s0 * s2 - s1 * s1, 1e-12)
         m = (s0[:, None] * a1 - s1[:, None] * a0) / k[:, None]
         return (a0 - m * s1[:, None]) / s0[:, None] + m * orte[:, None]
-    NP, NUV, NF, NQ, n0 = [], [], [], [], 0
+    NP, NUV, NF, NQ, NL, n0 = [], [], [], [], [], 0
+    zuf, hoch = np.random.default_rng(len(P)), max(float(P[:, 2].max()), 1e-6)
 
-    def dazu(p, uv, f, q):
+    def dazu(p, uv, f, q, l=None):
         nonlocal n0
-        NP.append(p), NUV.append(uv), NF.append(f + n0), NQ.append(q)
+        NP.append(p), NUV.append(uv), NF.append(f + n0), NQ.append(q), NL.append(np.clip(p[:, 2] / hoch, 0, 1) if l is None else l)
         n0 += len(p)
     neu, HB = 0, []
     fuss = np.r_[np.median(P[P[:, 2] <= np.percentile(P[:, 2], 8)][:, :2], axis=0), 0.0]
@@ -194,25 +195,35 @@ def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
         # Breite aus dem Foto (gleicher Maßstab längs und quer), die Punkte selbst streuen zu sehr
         echt = np.interp(orte, grob, qh) * lang / tl
         soll = linie(orte, np.minimum(echt, breit)[:, None], np.ones(n), orte, 0.12)[:, 0].clip(0.004) * schmal
+        wellen = lambda f: np.sin(orte * f + zuf.uniform(0, 6.3))
+        soll = soll * (1 + 0.07 * wellen(zuf.uniform(6, 11)) + 0.05 * wellen(zuf.uniform(17, 29)))    # kein Halm ist überall gleich breit
         W = W / np.maximum(breite, 1e-9)[:, None]
         for _ in range(3):                                           # Drehung längs beruhigen
             W[1:-1] = 0.5 * W[1:-1] + 0.25 * (W[:-2] + W[2:])
         W /= np.maximum(np.linalg.norm(W, axis=1, keepdims=True), 1e-9)
+        dreh = (zuf.uniform(-0.7, 0.7) * oben ** 1.5 + 0.10 * wellen(9.0))[:, None]                    # leicht in sich verdreht
+        W = W * np.cos(dreh) + np.cross(T, W) * np.sin(dreh)
         Z = np.cross(T, W)
         Z *= 1.0 if (Z[:, 2] * breite).sum() >= 0 else -1.0          # Rinne nach oben offen
         r = np.linspace(-1, 1, quer + 1)
-        kiel = tief * 2 * (np.abs(r) ** 1.3 - 0.45)                  # Mittelrippe unten
-        X = C[:, None] + soll[:, None, None] * (r[None, :, None] * W[:, None] * math.sqrt(1 - tief * tief) + kiel[None, :, None] * Z[:, None])
+        R = np.tile(r, (n, 1))
+        if soll.max() > 0.018:                                       # angefressene Ränder, etwa an jedem dritten Halm
+            for _ in range(zuf.poisson(0.45)):
+                seite, wo_, tiefe_, weit_ = zuf.choice((-1, 1)), zuf.uniform(0.25, 0.85), zuf.uniform(0.25, 0.75), zuf.uniform(0.6, 1.7) / n
+                grenze = 1 - tiefe_ * np.clip(1.4 - np.abs(orte - wo_) / weit_, 0, 1)[:, None]
+                R = np.where(R * seite > 0, seite * np.minimum(np.abs(R), grenze), R)
+        kiel = tief * 2 * (np.abs(R) ** 1.3 - 0.45)                  # Mittelrippe unten
+        X = C[:, None] + soll[:, None, None] * (R[..., None] * W[:, None] * math.sqrt(1 - tief * tief) + kiel[..., None] * Z[:, None])
         gm, gh = np.interp(orte, grob, qm), np.interp(orte, grob, qh)
-        U = mitte + (t0 + tl * (0.01 + 0.98 * orte))[:, None, None] * achse[:, 1] + (gm[:, None] + 0.88 * r[None] * gh[:, None])[..., None] * achse[:, 0]
+        U = mitte + (t0 + tl * (0.01 + 0.98 * orte))[:, None, None] * achse[:, 1] + (gm[:, None] + 0.88 * R * gh[:, None])[..., None] * achse[:, 0]
         ii = (np.arange(n - 1)[:, None] * (quer + 1) + np.arange(quer)[None]).ravel()
         g = np.r_[np.c_[ii, ii + 1, ii + quer + 2], np.c_[ii, ii + quer + 2, ii + quer + 1]]
-        dazu(X.reshape(-1, 3), U.reshape(-1, 2), g, np.tile(r, n))
+        dazu(X.reshape(-1, 3), U.reshape(-1, 2), g, R.ravel(), np.repeat(oben, quer + 1))
         neu += 1
         HB.append(soll.max())
     print("    halbe Breite", np.round(np.percentile(HB, [10, 50, 90]), 3) if HB else "")
     print("    Halme neu aufgebaut: %d von %d Teilen" % (neu, len(np.unique(ft))))
-    return np.concatenate(NP), np.concatenate(NUV), np.concatenate(NF), np.concatenate(NQ)
+    return np.concatenate(NP), np.concatenate(NUV), np.concatenate(NF), np.concatenate(NQ), np.concatenate(NL)
 
 
 def _teile(P, F):
@@ -536,11 +547,11 @@ def _rinde_gerade(P, UV, F, lang=1.35, dicht=2.2):
 def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False, holz=0):
     """Scan einer Pflanze (Maß cm, Fuß im Ursprung) -> voll deckende Form: Umriss nach der Maske geschnitten, keine Dicke
     (Halme und Nadeln sind dünner als ein Bildpunkt). Stoffe bleiben getrennt (Nadeln, Rinde).
-    Eckenfarbe wie echtes_blatt: R Licht, G Flattern, B Biegung (1 = 8 cm hoher, biegsamer Halm), A Lage quer zum Halm (0,5 = Mittelrippe)."""
+    Eckenfarbe wie echtes_blatt: R Licht, G Flattern (Gras: Lage längs im Quadrat, 1 = Spitze), B Biegung (1 = 8 cm hoher, biegsamer Halm), A Lage quer zum Halm (0,5 = Mittelrippe)."""
     P, UV, F = _lesen(me)
     stoff = np.empty(len(me.loop_triangles), np.int32)
     me.loop_triangles.foreach_get("material_index", stoff)
-    adern = None
+    adern = laengs = None
     if alpha is not None:
         for _ in range(1 if gras else stufen):
             P, UV, F = _teilen(P, UV, F)
@@ -548,7 +559,7 @@ def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False, holz=0):
         if gras:
             P, UV = _rand_glatt(P, UV, F)
             P, UV, F = _ohne_flocken(P, UV, F, float(P[:, 2].max()))
-            P, UV, F, adern = _halme(P, UV, F)
+            P, UV, F, adern, laengs = _halme(P, UV, F)
         stoff = np.zeros(len(F), np.int32)
     elif (stoff == 0).any() and stoff.max() > 0:      # Stamm und Äste des Scans sind fünfkantig: rund teilen
         HP, HUV, HF = P, UV, F[stoff == 0]
@@ -563,7 +574,7 @@ def pflanze(me, alpha=None, stufen=0, steif=1.0, gras=False, holz=0):
         P, UV, F = P[auf], UV[auf], wo.reshape(-1, 3)
     hoch = float(P[:, 2].max())
     z = np.clip(P[:, 2] / hoch, 0, 1)
-    flattern = z ** 2 if gras else np.clip(np.hypot(P[:, 0], P[:, 1]) / (0.35 * hoch), 0, 1) ** 1.3
+    flattern = z ** 2 if gras and laengs is None else laengs ** 2 if gras else np.clip(np.hypot(P[:, 0], P[:, 1]) / (0.35 * hoch), 0, 1) ** 1.3
     glatt = N = _normalen(P, F)
     N = np.where(N[:, 2:] < 0, -N, N)          # beide Seiten sichtbar: Licht von oben zählt
     licht = _himmel(P, N, F, 48 if gras else 10, 0.5 * hoch, 0.004)     # wenige Strahlen gäben Querstreifen auf den Halmen

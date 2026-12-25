@@ -23,9 +23,12 @@ AAntCameraPawn::AAntCameraPawn()
 	HeadLamp->SetVisibility(false);
 }
 
-void AAntCameraPawn::SetNearClip(float Cm) const
+void AAntCameraPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 {
-	if (GEngine) GEngine->Exec(GetWorld(), *FString::Printf(TEXT("r.SetNearClipPlane %g"), Cm));
+	Super::CalcCamera(DeltaTime, OutResult);
+	// Nur für dieses Bild. Der Befehl r.SetNearClipPlane lässt nichts unter 1 cm zu und verstellt auch die normale Ansicht;
+	// sonst gelten die 0,2 cm aus DefaultEngine.ini.
+	if (CamMode != EAntCamMode::Orbit) OutResult.PerspectiveNearClipPlane = AntCam::NearClip;
 }
 
 void AAntCameraPawn::SetMode(EAntCamMode M)
@@ -40,7 +43,6 @@ void AAntCameraPawn::SetMode(EAntCamMode M)
 	CamMode = M;
 	CurFocus = 0.f;
 	Camera->SetFieldOfView(M == EAntCamMode::Orbit ? 40.f : M == EAntCamMode::Fly ? AntCam::FlyFov : AntCam::RideFov);
-	SetNearClip(M == EAntCamMode::Orbit ? 0.2f : AntCam::NearClip); // 0,2 wie in DefaultEngine.ini
 	if (M == EAntCamMode::Orbit) SetHeadLamp(0.f);
 }
 
@@ -55,12 +57,6 @@ void AAntCameraPawn::SetHeadLamp(float Amount)
 	// 0,00015 cd ergeben 5 mm vor der Kamera rund 6 lx, etwa so hell wie das Zimmer (geschätzt, am PC nachstellen)
 	HeadLamp->SetIntensity(0.00015f * Amount);
 	if (HeadLamp->IsVisible() != (Amount > 0.f)) HeadLamp->SetVisibility(Amount > 0.f);
-}
-
-void AAntCameraPawn::EndPlay(const EEndPlayReason::Type Reason)
-{
-	SetMode(EAntCamMode::Orbit); // im Editor bliebe die Nahgrenze sonst stehen
-	Super::EndPlay(Reason);
 }
 
 FAntText AAntCameraPawn::SideName(int32 S)
@@ -109,6 +105,28 @@ void AAntCameraPawn::ResetView(const FVector& Center, float Dist)
 	Distance = Dist;
 	Yaw = FMath::RoundToFloat(Yaw / 90.f) * 90.f;
 	Pitch = 12.f;
+}
+
+void AAntCameraPawn::FrameNest(const FBox& Rooms)
+{
+	if (CamMode != EAntCamMode::Orbit || Pitch > 55.f || !Rooms.IsValid) return;
+	const float TanX = FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5f));
+	const FVector Half = Rooms.GetExtent();
+	const int32 S = HorizontalSide();
+	const float Wide = (float)(S == 0 || S == 2 ? Half.Y : Half.X), Deep = (float)(S == 0 || S == 2 ? Half.X : Half.Y);
+	// Rand ringsum, damit Grasnarbe und Bruchfläche mit im Bild sind; 16:9 reicht hier als Annahme
+	const float Dist = FMath::Max3(Wide * 1.35f, (float)Half.Z * 1.35f * 16.f / 9.f, 4.5f) / TanX + Deep;
+	if (Dist > Distance * 0.9f) return; // schon nah genug
+	TargetBefore = Target; DistanceBefore = Distance;
+	Target = NestTarget = Rooms.GetCenter();
+	Distance = FMath::Clamp(Dist, MinDistance, MaxDistance);
+	bAtNest = true;
+}
+
+void AAntCameraPawn::LeaveNest()
+{
+	if (bAtNest && Target.Equals(NestTarget, 0.01)) { Target = TargetBefore; Distance = DistanceBefore; }
+	bAtNest = false;
 }
 
 void AAntCameraPawn::FrameBlock(const FVector& Center, const FVector& Size, float BaseZ)

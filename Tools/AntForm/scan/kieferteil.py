@@ -41,13 +41,13 @@ r = p[np.random.default_rng(1).choice(len(p), 2500, False)]; R = RBFInterpolator
 F = np.where(nd.gaussian_filter(gut * 1., 1.) > .6, Y, R); F = nd.gaussian_filter(F, 1.3)
 m = form & (nd.binary_dilation(da, iterations=3) | weg)
 rand = nd.gaussian_filter((nd.distance_transform_edt(~m) - nd.distance_transform_edt(m)) * h, .4)
-kau = nd.gaussian_filter(maske([(640, 92), (770, 92), (770, 720), (540, 720), (540, 480), (480, 330), (500, 200)]), 5)      # Zähne scharf, Außenkante rund und ohne Treppen
+kau = nd.gaussian_filter(maske([(640, 92), (688, 92), (694, 40), (790, 40), (770, 720), (540, 720), (540, 480), (480, 330), (500, 200)]), 5)      # Zähne scharf, Außenkante rund und ohne Treppen
 # am Außenrand und an der Spitze sieht der Scan von oben nur noch die steile Wand: dort die Fläche aus dem Inneren mit ihrer Neigung fortsetzen (örtliche Ebenen)
 dt = nd.distance_transform_edt(m); w = (dt > 5) * 1. + 1e-9; w[:, :8] = 1e-9; I, J = np.meshgrid(np.arange(NX), np.arange(NZ), indexing="ij"); G_ = lambda a: nd.gaussian_filter(a * w, 6)
 b = [np.ones(F.shape), (I - NX / 2) / 50, (J - NZ / 2) / 50]; M = np.array([[G_(p_ * q_) for q_ in b] for p_ in b]).transpose(2, 3, 0, 1); r_ = np.array([G_(p_ * F) for p_ in b]).transpose(1, 2, 0)
 E_ = np.einsum("ijk,kij->ij", np.linalg.solve(M / M[..., :1, :1] + 1e-7 * np.eye(3), (r_ / M[..., 0, 0, None])[..., None])[..., 0], np.array(b))
 spitze = nd.gaussian_filter(maske([(480, 0), (780, 0), (780, 140), (690, 146), (480, 160)]), 3)
-F = F + (E_ - F) * np.maximum(K.step(12, 6, dt) * (1 - kau), .25 * spitze)
+F = F + (E_ - F) * np.maximum(K.step(12, 6, dt) * (1 - kau), .08 * spitze)
 gx, gz = np.gradient(F, h); st = np.sqrt(1 + np.minimum(gx ** 2 + gz ** 2, 9))
 y0, y1 = -.026, .010; y = np.arange(y0, y1, h)[None, :, None]; dick = (.0052 - .0022 * K.step(.060, .074, Z1 - NZ * h + h * np.arange(NZ)))[None, None, :]
 d = smax((y - F[:, None, :]) / st[:, None, :], (np.minimum(nd.gaussian_filter(F, 5), F)[:, None, :] - dick * (1 + (nd.gaussian_filter(st, 3) - 1) * nd.gaussian_filter(spitze, 4))[:, None, :] - y) / st[:, None, :], .0014); aussen = nd.gaussian_filter(rand, 5); rand = aussen + (rand - aussen) * kau; d = smax(d, rand[:, None, :], (.0019 - .0014 * kau)[:, None, :])

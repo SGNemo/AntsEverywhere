@@ -688,6 +688,28 @@ namespace Deko
 				}
 			}
 
+			// ---- Sode an der vorderen Schnittkante: kurzer dichter Rasen, Moos und Kräutchen bis an die Scheibe, damit die Erde oben
+			// nicht wie abgeschnitten endet. Nur ein Streifen von gut 1 cm, der Blick auf das Nest bleibt frei
+			if (grass > 0.0f)
+			{
+				Rng sr{ 90217u };
+				const int count = (int)(1150.0f * m::min(1.0f, grass));
+				for (int i = 0; i < count; i++)
+				{
+					const float along = sr.Next(), r0 = sr.Next(), r1 = sr.Next(), r2 = sr.Next(), r3 = sr.Next(), r4 = sr.Next(), r5 = sr.Next();
+					const float off = 1.6f + 13.0f * r0 * r0;
+					const float2 at = gr.Keep((float)gr.Width() * along, 0.0f, off);
+					// Dichte schwankt, reißt aber nie ganz ab; hinten im Streifen dünnt sie aus
+					const float dense = 0.72f + 0.55f * AntSim::noise::cnoise(float2(at.x * 0.045f + 7.0f, 2.0f)) - 0.035f * off;
+					if (r1 > dense || !gr.Inside(at.x, at.y)) continue;
+					if (Nest(at.x, at.y) < 17.0f || Shore(at.x, at.y) < 2.5f || Dish(at.x, at.y) < 5.0f || Stem(at.x, at.y) < 5.0f || !gr.Free(at.x, at.y, 1.0f)) continue;
+					const float patch = AntSim::noise::cnoise(float2(at.x * 0.085f + 31.0f, at.y * 0.2f));
+					if (r2 < 0.20f + 0.45f * patch) Put(MoosA + (int)(r3 * 3.999f), at.x, at.y, r4 * TwoPi, 0.16f + 0.20f * r5, 0.25f + 0.5f * r1, 0.12f, 0.10f * r5, r4 * 31.0f, 0.02f);
+					else if (r2 > 0.95f) Put(KrautA + (int)(r3 * 4.999f), at.x, at.y, r4 * TwoPi, 0.22f + 0.18f * r5, r1, 0.3f, 0.10f, r4 * 31.0f, 0.02f);
+					else Put(GrasA + (int)(r3 * 7.999f), at.x, at.y, r4 * TwoPi, 0.26f + 0.34f * r5 * r5 + 0.10f * r1, r1, 0.4f, 0.32f * r5, -1.5708f + 1.2f * (r4 - 0.5f), 0.03f);
+				}
+			}
+
 			// ---- Offene Erde um das Nest: nicht kahl, aber niedrig. Inselchen aus Moos, Keimlingen, Steinchen und Laubstücken,
 			// dazwischen bleibt Erde frei zum Graben und Laufen
 			{
