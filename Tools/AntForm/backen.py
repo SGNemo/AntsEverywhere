@@ -45,7 +45,7 @@ TEILE = {
 
 
 SCAN = {      # Kopf und Kiefer aus dem Scan, stehen im Spiel neben den alten Formen (Schalter ant.scan)
-    "HeadScan":      ("KopfA", 8600, 0, None, None, 210, 900),
+    "HeadScan":      ("KopfA", 8600, 0, None, None, 1000, 900),
     "MandibleScanR": ("KieferA", 1700, 0, None, None, 22, 0),
 }
 
@@ -73,7 +73,8 @@ def scan_teil(film):
         n = eckennormalen(v, f)
     h, w = np.concatenate([k for k, _ in s.haar]), np.concatenate([w for _, w in s.haar])
     if film == "KopfA":
-        v = ohne_hals(v.astype(np.float64)); v = spielkopf(v, f); n = eckennormalen(v, f); h, w = mehr_borsten(v, n, h, w)
+        v0 = v.astype(np.float64); v = ohne_hals(v0); v = spielkopf(v, f); h = h.astype(np.float64); h += (v - v0)[cKDTree(v0).query(h[:, 0])[1]][:, None];     # Härchen gehen mit der Haut mit
+        n = eckennormalen(v, f); h, w = mehr_borsten(v, n, h, w)
         t = [taster(v, sd, *a) for sd in (-1, 1) for a in ((.034, .0085, .034, .0010), (.030, .0040, .019, .0009))] + [gelenk(v, n, sd) for sd in (-1, 1)]
     return dict(v=v, n=n, f=f, c=c, h=h, w=w, **(dict(dazu=t) if film == "KopfA" else {}))
 
@@ -107,7 +108,8 @@ def spielkopf(v, f):
     for sd in (-1, 1):
         o = np.flatnonzero((v[:, 1] > .010) & (np.hypot(v[:, 0] - sd * .0197, v[:, 2] - .0122) < .0008)); r = np.linalg.norm(v - v[o].mean(0), axis=1)
         v = v - nn * (.0021 * np.exp(-(r / .0040) ** 2) - .0003 * np.exp(-((r - .0075) / .0025) ** 2))[:, None]
-    x, y, z = v.T; t = np.clip((z - .002) / .05, 0, 1); t = t * t * (3 - 2 * t); u = np.clip((.004 - y) / .012, 0, 1)
+    x, y, z = v.T; y = y * (1 - .13 * np.clip(-y / .012, 0, 1) * np.clip((z + .030) / .025, 0, 1))      # Kehle flacher, sonst wirkt der Kopf von der Seite aufgebläht
+    t = np.clip((z - .002) / .05, 0, 1); t = t * t * (3 - 2 * t); u = np.clip((.004 - y) / .012, 0, 1)
     return np.stack([x * (1 - .22 * t * u), y * (1 - .38 * t * u), z], 1)
 
 
@@ -118,7 +120,7 @@ def kopfschild(v, f, A):
     d = np.minimum(halb - a, z - .0165)                                                             # Abstand vom Rand, innen positiv
     t = np.clip(d / .0110, 0, 1); woelb = .0021 * np.sin(t * np.pi / 2) * np.clip((.0545 - z) / .010, 0, 1) ** .5
     kiel = .0006 * np.exp(-(x / .0022) ** 2) * np.clip((z - .020) / .008, 0, 1) * np.clip((.052 - z) / .008, 0, 1)
-    naht = -.0008 * np.exp(-(d / .0011) ** 2) * np.clip((.050 - z) / .006, 0, 1)
+    naht = -.0008 * np.exp(-(d / .0011) ** 2) * np.clip((.050 - z) / .006, 0, 1) * np.clip((z - .0165) / .006, .3, 1)
     v = v + n * (oben * (woelb + kiel + naht))[:, None]
     for _ in range(4):
         v = v + .5 * oben[:, None] * (A @ v - v)
@@ -130,7 +132,12 @@ def mehr_borsten(v, n, h, w):
     b = w[:, 0] > .00016; h = h.astype(np.float64); w = w.astype(np.float64); h[b] = h[b, :1] + (h[b] - h[b, :1]) * 1.05; w[b] *= .95
     z = np.random.default_rng(5); i = z.permutation(np.flatnonzero((v[:, 2] < .040) & (np.abs(v[:, 2] - .002) + np.abs(v[:, 1]) > .012) & (np.linalg.norm(v, axis=1) > .028)))[:84]
     r = norm(n[i] + [0, 0, .25] + z.normal(0, .22, (84, 3))); L = z.uniform(.006, .0105, 84)[:, None, None]; s = np.linspace(0, 1, 5)[None, :, None]
-    neu = v[i][:, None] + L * (s * r[:, None] + .22 * s * s * np.array([0, 0, 1.])); return np.concatenate([h, neu]), np.concatenate([w, np.tile(w[b][:1], (84, 1))])
+    neu = v[i][:, None] + L * (s * r[:, None] + .22 * s * s * np.array([0, 0, 1.]))
+    vorn = np.flatnonzero(v[:, 1] > .004); baum = cKDTree(v[vorn][:, [0, 2]]); x = np.linspace(-.0185, .0185, 17) + z.normal(0, .0011, 17)      # Borstenreihe am Vorderrand des Kopfschilds, ragt über die Kiefer
+    zv = np.array([v[vorn][np.abs(v[vorn, 0] - a) < .0012, 2].max() for a in x]) - z.uniform(.0010, .0075, 17); o = v[vorn[baum.query(np.stack([x, zv], 1))[1]]]
+    r = norm(np.stack([x * 9, z.uniform(.12, .45, 17), np.ones(17)], 1) + z.normal(0, .16, (17, 3))); L = z.uniform(.007, .016, 17)[:, None, None]
+    rand = o[:, None] + L * (s * r[:, None] - .35 * s * s * np.array([0, 1., 0]))
+    return np.concatenate([h, neu, rand]), np.concatenate([w, np.tile(w[b][:1], (101, 1))])
 
 
 def gelenk(v, n, sd, r=.0037):
@@ -141,12 +148,12 @@ def gelenk(v, n, sd, r=.0037):
     g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); return P, N, (.40, 0, 0, 1), f if (g * N[f].mean(1)).sum() > 0 else f[:, ::-1]
 
 
-def taster(v, sd, z0, x0, L, r, ringe=9, seiten=5):
+def taster(v, sd, z0, x0, L, r, ringe=11, seiten=8):
     """Taster unter dem Kopf (wie ameise.py), entlang der Kehle des Scans"""
     t = np.linspace(0, 1, ringe); x, z = sd * (x0 + .004 * t), z0 - L * t; b = cKDTree(v[v[:, 1] < -.008][:, [0, 2]]); vb = v[v[:, 1] < -.008, 1]
     y = np.array([vb[b.query([a, min(e, .027)], k=40)[1]].min() for a, e in zip(x, z)]) - .0006 - .0042 * np.sin(np.clip(t * 1.25, 0, 1) * np.pi) ** .7
     C = np.stack([x, y, z], 1); T = norm(np.gradient(C, axis=0)); A = norm(np.cross(T, [1., 0, 0])); B = np.cross(T, A); w = np.arange(seiten) * 2 * np.pi / seiten
-    N = A[:, None] * np.cos(w)[None, :, None] + B[:, None] * np.sin(w)[None, :, None]; R = r * (.8 + .3 * (np.arange(ringe) % 2)) * np.where(t > .99, .3, 1)
+    N = A[:, None] * np.cos(w)[None, :, None] + B[:, None] * np.sin(w)[None, :, None]; R = r * (.8 + .3 * (np.arange(ringe) % 2)) * np.where(t > .99, .25, np.where(t > .89, .8, 1))
     i = np.arange((ringe - 1) * seiten); j = i // seiten * seiten + (i + 1) % seiten; f = np.concatenate([np.stack([i, j, j + seiten], 1), np.stack([i, j + seiten, i + seiten], 1)])
     P = (C[:, None] + N * R[:, None, None]).reshape(-1, 3); N = N.reshape(-1, 3); g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])
     return P, N, (.30, 0, 0, 1), f if (g * N[f[:, 0]]).sum() > 0 else f[:, ::-1]
@@ -308,7 +315,7 @@ def haare(form, q, borstenzahl, flaum, stab, saat):
     borste = w[:, 0] > grenze if stab != "kiefer" else np.ones(len(h), bool)
     HAAR = (0, 0, 1, 0)
     borsten = np.flatnonzero(borste)
-    borsten = np.random.default_rng(saat + 100).permutation(borsten)[:borstenzahl]
+    borsten = np.random.default_rng(saat + 100).permutation(borsten)[:borstenzahl] if borstenzahl < 1000 else borsten
     for p, d in zip(h[borsten], w[borsten]):
         r0, r1, sp = p[0], p[2], p[4]
         t = norm(r1 - r0); a = norm(np.cross(t, [.31, .77, .55])); b = np.cross(t, a)
