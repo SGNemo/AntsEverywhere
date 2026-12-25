@@ -35,8 +35,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") float FarDistance = 60.f;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") bool bCastShadows = true;
 	/// Körper-Kollision (Ameise/Brut/Sand) nur bis zu diesem Abstand von der Kamera voll rechnen (Sim-cm);
-	/// weiter weg nur billig aus dem Sand holen. 0 = alle Ameisen voll; < 0 = automatisch: halber Abstand der Kamera
-	/// zum Erdblock, begrenzt auf 3..8 cm.
+	/// weiter weg nur billig aus dem Sand holen. 0 = alle Ameisen voll; < 0 = automatisch: die 800 nächsten Ameisen
+	/// (bei 2000 Tieren rund 2,7 statt 1,2 ms im Hintergrund).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Darstellung") float CollideRadius = -1.f;
 	/// Falls Ameisen "von innen" (durchsichtig, Rückseiten) erscheinen: umschalten, dann werden die Formen neu gebaut.
 	// AntMeshKit baut im Sim-Raum mit cross(b−a, c−a) nach außen (Unity-Umlauf). Unreal zeigt bei dieser Umrechnung

@@ -307,6 +307,8 @@ namespace AntSim
         NativeArray<float> StreamEdge;        // je Spalte: Zellen bis zum Wasser, negativ = im Wasser (nur mit Bach)
         std::vector<Swimmer> Swimmers;
         bool HasStream() const { return !Stream.empty() && StreamEdge.IsCreated(); }
+        /// Wohin von `from` aus laufen, um nach `to` zu kommen: direkt, oder am Ufer entlang um den Bach, wenn er dazwischen liegt.
+        float3 AroundStream(int3 from, float3 to) const;
         /// Lässt Ameise i ins Wasser neben ihr fallen (Prüfung und Zufall). false = keines da.
         bool Swim(SimWorld& w, int i);
         /// Nächste Stelle der Bachmitte: Nummer in Stream, Abstand (Zellen) und Fließrichtung (x, z).
@@ -444,6 +446,8 @@ namespace AntSim
         void SwimAnts(SimWorld& w, float dt);
         void WipeStream(SoilSystem* soil);
         void FillFall(float3 rock);
+        void StreamWays();
+        std::vector<float> wayLeft, wayRight; // [nicht speichern] Landweg je Spalte zur linken und rechten Bachseite (Zellen)
         float3 streamAt;                      // [nicht speichern] Platz der Felsstufe, nur beim Aufbau
         std::vector<byte> streamRock;         // [nicht speichern] Spalten der Felsstufe, nur beim Aufbau
         Random swimRng;                       // eigene Zufallszahlen: ohne Bach ändert sich nichts
