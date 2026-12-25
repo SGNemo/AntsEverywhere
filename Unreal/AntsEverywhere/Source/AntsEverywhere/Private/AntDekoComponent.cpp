@@ -479,7 +479,9 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 				N.Add(SimSpace::ToUE(F.normal[i]));
 				// wie UploadChunkMeshes: Feuchte und Füllung. Der Erdabbruch ist so feucht wie die Erde im Becken am Anfang
 				// (SoilSettings::startMoisture), sonst stünde sie als dunkleres Rechteck darin; der Boden oben ist trocken
-				Uv.Add(FVector2D(0.45 * FMath::Clamp((0.75 - F.normal[i].y) / 0.4, 0.0, 1.0), 0.0));
+				// y = -1: wie die an die Scheibe gedrückte Erde im Becken färben (SAND_HLSL)
+				const double Steil = FMath::Clamp((0.75 - F.normal[i].y) / 0.4, 0.0, 1.0);
+				Uv.Add(FVector2D(0.45 * Steil, -Steil));
 			}
 			Tri.Reserve((int32)F.tri.size());
 			for (size_t k = 0; k + 2 < F.tri.size(); k += 3)
