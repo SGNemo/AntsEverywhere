@@ -45,8 +45,8 @@ TEILE = {
 
 
 SCAN = {      # Kopf und Kiefer aus dem Scan, stehen im Spiel neben den alten Formen (Schalter ant.scan)
-    "HeadScan":      ("KopfA", 5100, 0, None, None, 190, 420),
-    "MandibleScanR": ("KieferA", 900, 0, None, None, 16, 0),
+    "HeadScan":      ("KopfA", 8600, 0, None, None, 210, 900),
+    "MandibleScanR": ("KieferA", 1700, 0, None, None, 22, 0),
 }
 
 
@@ -60,11 +60,17 @@ def scan_teil(film):
         f = f[c[f[:, 0], 3] < .5]; da, f = np.unique(f, return_inverse=True); v, n, c, f = v[da], n[da], c[da], f.reshape(-1, 3); c[:, 2] = 0; c[:, 3] = 0      # Blau heißt im Scan Grubenhaut, im Spiel wäre es Auge
     else:
         c = np.tile([.42, 0, 0, 1.], (len(v), 1)); rl = .20 * (v[:, 2] - .306) + .5 * np.clip(v[:, 2] - .66, 0, 1); c[:, 0] = .36 - .36 * np.clip((-.44 - v[:, 0] - rl) * 9, 0, 1)      # Zähne dunkler
-    if film == "KieferA":                           # Endzahn für das grobe Netz etwas länger und spitzer
+    if film == "KieferA":                           # Endzahn etwas kürzer, sonst steht er im Spiel als schwarzer Haken zur Seite
         v = v.astype(np.float64); u = np.clip((-.55 - v[:, 0]) / .2, 0, 1) ** 2 * np.clip((v[:, 2] - .77) / .03, 0, 1); my = v[(v[:, 0] < -.66) & (v[:, 2] > .8), 1].mean()
-        v[:, 0] -= .05 * u; v[:, 2] -= .03 * u; v[:, 1] += (my - v[:, 1]) * .6 * u
+        v[:, 0] += .015 * u; v[:, 2] += .02 * u; v[:, 1] += (my - v[:, 1]) * .6 * u
         a, b = v[:, 0], v[:, 2]; M = np.stack([1 + 0 * a, a, b, a * a, a * b, b * b], 1); y = M @ np.linalg.lstsq(M, v[:, 1], rcond=None)[0]     # im Spiel sieht man sie meist flach von vorn: weniger gewölbt
-        v[:, 1] -= .45 * (y - y[np.argmin(a * a + (b - .1) ** 2)]); n = eckennormalen(v, f)
+        v[:, 1] -= .45 * (y - y[np.argmin(a * a + (b - .1) ** 2)])
+        from scipy.sparse import coo_matrix, diags                                                   # Fläche glätten, Zahnrand und Spitze behalten: echte Kiefer sind feste Platten
+        k = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); A = coo_matrix((np.ones(len(k)), (k[:, 0], k[:, 1])), shape=(len(v),) * 2).tocsr(); A = A + A.T
+        A = diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A; rl = .20 * (b - .306) + .5 * np.clip(b - .66, 0, 1); m = (np.clip((a + .40 + rl) / .10, 0, 1) * np.clip((.74 - b) / .08, 0, 1))[:, None]
+        for _ in range(160):
+            v = v + m * (A @ v - v)
+        n = eckennormalen(v, f)
     h, w = np.concatenate([k for k, _ in s.haar]), np.concatenate([w for _, w in s.haar])
     if film == "KopfA":
         v = ohne_hals(v.astype(np.float64)); v = spielkopf(v, f); n = eckennormalen(v, f); h, w = mehr_borsten(v, n, h, w)
@@ -86,8 +92,9 @@ def spielkopf(v, f):
     k = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); A = coo_matrix((np.ones(len(k)), (k[:, 0], k[:, 1])), shape=(len(v),) * 2).tocsr(); A = A + A.T
     A = diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A; x, y, z = v.T
     m = np.clip((y - .002) / .004, 0, 1) * np.clip((z + .004) / .006, 0, 1) * np.clip((.0335 - np.abs(x)) / .004, 0, 1) * np.clip((.0535 - z) / .004, 0, 1); m = m[:, None]
-    for _ in range(90):
+    for _ in range(22):
         v = v + m * (A @ v - v)
+    v = kopfschild(v, f, A)
     # Mundhöhle unter den Kiefern füllen: ihre Gruben sahen im Spiel von vorn unten wie ein eingedrücktes Gesicht aus
     x, y, z = v.T; m = np.clip((.004 - y) / .006, 0, 1) * np.clip((z - .010) / .010, 0, 1); R = np.linalg.norm(v, axis=1); d = v / R[:, None]; R0 = R.copy()
     for _ in range(1500):
@@ -101,12 +108,26 @@ def spielkopf(v, f):
         o = np.flatnonzero((v[:, 1] > .010) & (np.hypot(v[:, 0] - sd * .0197, v[:, 2] - .0122) < .0008)); r = np.linalg.norm(v - v[o].mean(0), axis=1)
         v = v - nn * (.0021 * np.exp(-(r / .0040) ** 2) - .0003 * np.exp(-((r - .0075) / .0025) ** 2))[:, None]
     x, y, z = v.T; t = np.clip((z - .002) / .05, 0, 1); t = t * t * (3 - 2 * t); u = np.clip((.004 - y) / .012, 0, 1)
-    return np.stack([x * (1 - .13 * t * u), y * (1 - .30 * t * u), z], 1)
+    return np.stack([x * (1 - .22 * t * u), y * (1 - .38 * t * u), z], 1)
+
+
+def kopfschild(v, f, A):
+    """Kopfschild (Clypeus) wie auf Makrofotos: gewölbte Platte mit flachem Kiel, ringsum eine Naht, dazwischen die kleine Stirnplatte"""
+    x, y, z = v.T; oben = np.clip((y - .002) / .005, 0, 1); n = eckennormalen(v, f); a = np.abs(x)
+    halb = np.interp(z, [.0165, .020, .030, .042, .052], [.0050, .0080, .0125, .0180, .0205])     # halbe Breite der Platte, nach vorn breiter
+    d = np.minimum(halb - a, z - .0165)                                                             # Abstand vom Rand, innen positiv
+    t = np.clip(d / .0110, 0, 1); woelb = .0021 * np.sin(t * np.pi / 2) * np.clip((.0545 - z) / .010, 0, 1) ** .5
+    kiel = .0006 * np.exp(-(x / .0022) ** 2) * np.clip((z - .020) / .008, 0, 1) * np.clip((.052 - z) / .008, 0, 1)
+    naht = -.0008 * np.exp(-(d / .0011) ** 2) * np.clip((.050 - z) / .006, 0, 1)
+    v = v + n * (oben * (woelb + kiel + naht))[:, None]
+    for _ in range(4):
+        v = v + .5 * oben[:, None] * (A @ v - v)
+    return v
 
 
 def mehr_borsten(v, n, h, w):
     """Borsten des Films für das Spiel etwas länger und dicker, dazu einzelne an Wangen, Hinterkopf und Kehle: von der Seite zeigt der Umriss sonst keine"""
-    b = w[:, 0] > .00016; h = h.astype(np.float64); w = w.astype(np.float64); h[b] = h[b, :1] + (h[b] - h[b, :1]) * 1.25; w[b] *= 1.25
+    b = w[:, 0] > .00016; h = h.astype(np.float64); w = w.astype(np.float64); h[b] = h[b, :1] + (h[b] - h[b, :1]) * 1.05; w[b] *= .95
     z = np.random.default_rng(5); i = z.permutation(np.flatnonzero((v[:, 2] < .040) & (np.abs(v[:, 2] - .002) + np.abs(v[:, 1]) > .012) & (np.linalg.norm(v, axis=1) > .028)))[:84]
     r = norm(n[i] + [0, 0, .25] + z.normal(0, .22, (84, 3))); L = z.uniform(.006, .0105, 84)[:, None, None]; s = np.linspace(0, 1, 5)[None, :, None]
     neu = v[i][:, None] + L * (s * r[:, None] + .22 * s * s * np.array([0, 0, 1.])); return np.concatenate([h, neu]), np.concatenate([w, np.tile(w[b][:1], (84, 1))])
@@ -114,10 +135,10 @@ def mehr_borsten(v, n, h, w):
 
 def gelenk(v, n, sd, r=.0037):
     """heller Gelenkkopf des Fühlerschafts, sitzt zur Hälfte in der Grube"""
-    o = np.flatnonzero((v[:, 1] > .010) & (np.hypot(v[:, 0] - sd * .0197, v[:, 2] - .0118) < .0008)); b = np.linspace(0, np.pi, 7); a = np.arange(9) * 2 * np.pi / 9
-    N = np.stack([np.outer(np.sin(b), np.cos(a)), np.outer(np.cos(b), np.ones(9)), np.outer(np.sin(b), np.sin(a))], -1).reshape(-1, 3)
-    i = np.arange(54); j = i // 9 * 9 + (i + 1) % 9; f = np.concatenate([np.stack([i, j, j + 9], 1)[9:], np.stack([i, j + 9, i + 9], 1)[:45]]); P = v[o].mean(0) + norm(n[o].mean(0)) * r * .25 + N * r
-    g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); return P, N, (.62, 0, 0, 1), f if (g * N[f].mean(1)).sum() > 0 else f[:, ::-1]
+    o = np.flatnonzero((v[:, 1] > .010) & (np.hypot(v[:, 0] - sd * .0197, v[:, 2] - .0118) < .0008)); b = np.linspace(0, np.pi, 7); a = np.arange(14) * 2 * np.pi / 14
+    N = np.stack([np.outer(np.sin(b), np.cos(a)), np.outer(np.cos(b), np.ones(14)), np.outer(np.sin(b), np.sin(a))], -1).reshape(-1, 3)
+    i = np.arange(84); j = i // 14 * 14 + (i + 1) % 14; f = np.concatenate([np.stack([i, j, j + 14], 1)[14:], np.stack([i, j + 14, i + 14], 1)[:70]]); P = v[o].mean(0) + norm(n[o].mean(0)) * r * .25 + N * r
+    g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]]); return P, N, (.40, 0, 0, 1), f if (g * N[f].mean(1)).sum() > 0 else f[:, ::-1]
 
 
 def taster(v, sd, z0, x0, L, r, ringe=9, seiten=5):
