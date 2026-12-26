@@ -156,6 +156,7 @@ namespace AntSim
         float galleryGo = 0.97f;          // Seitengänge laufen als Galerien weiter: so oft geht es nach je 7 mm noch ein Stück weiter (Leckie 2025: breite, verzweigte Netze), 0 = aus
         float galleryStart = 0.1f;       // ... und so oft (je gegrabener Zelle im Gang) beginnt eine neue am Schacht (Annahme)
         float galleryFrom = 25.0f;        // ... ab dieser Nesttiefe (mm) wächst das Nest nur noch über Galerien und Kammern, vorher als Schacht (Annahme)
+        float galleryFromCrowd = 60.0f;   // ... ab 1000 Tieren erst ab dieser Tiefe (mm), dazwischen gleitend: sonst fehlen in Echtzeit die Sammlerinnen (Test 17)
         float galleryDeep = 0.8f;         // ... und so oft geht es am tiefsten Ende schräg weiter hinab, solange das Nest noch tiefer werden soll (Annahme)
         float galleryCrew = 8.0f;        // ... auf so viele Arbeiterinnen kommt ein offenes Gang-Ende (dazu zwei), an dem gegraben wird (Annahme)
         float galleryWander = 0.3f;       // ... und sie winden sich: so oft (je mm) weicht der Gang um 1 mm zur Seite aus, halb so oft in der Höhe (Annahme), 0 = schnurgerade

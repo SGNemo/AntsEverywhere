@@ -359,6 +359,8 @@ namespace AntSim
 
     void AntSystem::ScheduleTick(int64_t tick, float tickSeconds, SoilSystem* soil)
     {
+        // Viele Tiere treiben erst den Schacht: sonst graben sie an vielen Gängen zugleich und holen kaum Futter
+        p.galleryFrom = math::lerp(Settings->galleryFrom, math::max(Settings->galleryFrom, Settings->galleryFromCrowd), math::saturate(((float)ActiveAnts() - 400.0f) / 600.0f));
         GridInfo g = grid;
         AntSettings* s = Settings;
         bool foodOn = FoodOn && Food.IsCreated() && Food.Length() == Ants.Length();

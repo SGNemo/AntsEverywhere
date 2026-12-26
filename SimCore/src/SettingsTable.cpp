@@ -146,6 +146,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.galleryGo") { ants.galleryGo = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryStart") { ants.galleryStart = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryFrom") { ants.galleryFrom = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryFromCrowd") { ants.galleryFromCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryDeep") { ants.galleryDeep = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryCrew") { ants.galleryCrew = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryWander") { ants.galleryWander = (float)std::atof(v.c_str()); return true; }
@@ -925,6 +926,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "galleryGo") { ants.galleryGo = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryStart") { ants.galleryStart = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryFrom") { ants.galleryFrom = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryFromCrowd") { ants.galleryFromCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryDeep") { ants.galleryDeep = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryCrew") { ants.galleryCrew = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryWander") { ants.galleryWander = (float)std::atof(v.c_str()); return true; }
@@ -1704,6 +1706,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.galleryGo") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryGo); out = b; return true; }
     if (k == "ants.galleryStart") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryStart); out = b; return true; }
     if (k == "ants.galleryFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFrom); out = b; return true; }
+    if (k == "ants.galleryFromCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFromCrowd); out = b; return true; }
     if (k == "ants.galleryDeep") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDeep); out = b; return true; }
     if (k == "ants.galleryCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryCrew); out = b; return true; }
     if (k == "ants.galleryWander") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryWander); out = b; return true; }
@@ -2483,6 +2486,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "galleryGo") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryGo); out = b; return true; }
     if (k == "galleryStart") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryStart); out = b; return true; }
     if (k == "galleryFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFrom); out = b; return true; }
+    if (k == "galleryFromCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFromCrowd); out = b; return true; }
     if (k == "galleryDeep") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDeep); out = b; return true; }
     if (k == "galleryCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryCrew); out = b; return true; }
     if (k == "galleryWander") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryWander); out = b; return true; }
@@ -3262,6 +3266,7 @@ std::vector<std::string> SettingNames()
         "ants.galleryGo",
         "ants.galleryStart",
         "ants.galleryFrom",
+        "ants.galleryFromCrowd",
         "ants.galleryDeep",
         "ants.galleryCrew",
         "ants.galleryWander",
@@ -4049,6 +4054,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "galleryGo = " "%g" "\n", (double)ants.galleryGo); r += b;
     std::snprintf(b, sizeof b, "galleryStart = " "%g" "\n", (double)ants.galleryStart); r += b;
     std::snprintf(b, sizeof b, "galleryFrom = " "%g" "\n", (double)ants.galleryFrom); r += b;
+    std::snprintf(b, sizeof b, "galleryFromCrowd = " "%g" "\n", (double)ants.galleryFromCrowd); r += b;
     std::snprintf(b, sizeof b, "galleryDeep = " "%g" "\n", (double)ants.galleryDeep); r += b;
     std::snprintf(b, sizeof b, "galleryCrew = " "%g" "\n", (double)ants.galleryCrew); r += b;
     std::snprintf(b, sizeof b, "galleryWander = " "%g" "\n", (double)ants.galleryWander); r += b;
