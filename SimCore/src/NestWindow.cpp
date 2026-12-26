@@ -137,6 +137,83 @@ namespace AntSim
             for (int u = U - 1; u >= 0; u--) { pull(u, y, 1, 0); pull(u, y, 0, 1); pull(u, y, 1, 1); pull(u, y, -1, 1); }
             for (int u = 0; u < U; u++) pull(u, y, -1, 0);
         }
+        // Grube statt Trichter: Wer ein Nest freilegt, sticht davor eine Wand ab. Rings um das Nest liegt darum eine Fläche in der
+        // Tiefe seiner vorderen Räume, die zur Kamera zeigt; dahinter liegende Räume bekommen flache Nischen. Vom Trichter sah man
+        // fast nur schräge Wände, auf denen die Erde wie gebürstetes Fell wirkte (PC-Runde 23).
+        {
+            constexpr float Soften = 9.0f;                 // weiches Minimum: vordere Räume zählen mehr (Zellen)
+            const int R = 40;                              // so weit wirkt eine Nestspalte auf die Tiefe der Wand
+            std::vector<float> sum(n, 0.0f), weight(n, 0.0f), tmp(n);
+            for (size_t i = 0; i < n; i++) if (nest[i]) { weight[i] = 1.0f; sum[i] = std::exp(-(source[i] - 0.5f * deepest) / Soften); }
+            auto blur = [&](std::vector<float>& v)
+            {
+                // zweimal Kasten je Richtung = weiche Glocke
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    const int r = R / 2;
+                    for (int y = 0; y < Y; y++)
+                    {
+                        const float* q = v.data() + (size_t)y * U; double s = 0.0;
+                        for (int u = 0; u < std::min(U, r); u++) s += q[u];
+                        for (int u = 0; u < U; u++) { if (u + r < U) s += q[u + r]; if (u - r - 1 >= 0) s -= q[u - r - 1]; tmp[(size_t)u + (size_t)y * U] = (float)std::max(s, 0.0); }
+                    }
+                    for (int u = 0; u < U; u++)
+                    {
+                        double s = 0.0;
+                        for (int y = 0; y < std::min(Y, r); y++) s += tmp[(size_t)u + (size_t)y * U];
+                        for (int y = 0; y < Y; y++) { if (y + r < Y) s += tmp[(size_t)u + (size_t)(y + r) * U]; if (y - r - 1 >= 0) s -= tmp[(size_t)u + (size_t)(y - r - 1) * U]; v[(size_t)u + (size_t)y * U] = (float)std::max(s, 0.0); }
+                    }
+                }
+            };
+            blur(sum); blur(weight);
+            // Abstand zur nächsten Nestspalte, verzogen gemessen: der Rand der Grube ist unregelmäßig
+            std::vector<int> near(n, -1);
+            std::vector<float> gone(n, 1e9f);
+            for (size_t i = 0; i < n; i++) if (nest[i]) { near[i] = (int)i; gone[i] = 0.0f; }
+            auto step = [&](int u, int y, int du, int dy)
+            {
+                const int a = u + du, b = y + dy;
+                if (a < 0 || b < 0 || a >= U || b >= Y) return;
+                const int f = near[(size_t)a + (size_t)b * U];
+                if (f < 0) return;
+                const size_t i = (size_t)u + (size_t)y * U;
+                const float x = wu[i] - wu[(size_t)f], z = wy[i] - wy[(size_t)f], v = std::sqrt(x * x + z * z);
+                if (v < gone[i]) { gone[i] = v; near[i] = f; }
+            };
+            for (int y = 0; y < Y; y++)
+            {
+                for (int u = 0; u < U; u++) { step(u, y, -1, 0); step(u, y, 0, -1); step(u, y, -1, -1); step(u, y, 1, -1); }
+                for (int u = U - 1; u >= 0; u--) step(u, y, 1, 0);
+            }
+            for (int y = Y - 1; y >= 0; y--)
+            {
+                for (int u = U - 1; u >= 0; u--) { step(u, y, 1, 0); step(u, y, 0, 1); step(u, y, 1, 1); step(u, y, -1, 1); }
+                for (int u = 0; u < U; u++) step(u, y, -1, 0);
+            }
+            // Nach oben läuft die Wand schräg aus: Unterhöhlt bliebe von der Erde darüber nur eine dünne Haut mit Löchern
+            std::vector<float> under(n, 0.0f);
+            const int D = (int)deepest + 1;
+            for (int u = 0; u < U; u++)
+            {
+                float allowed = 1e9f;                      // höchstes y, das bis zur Tiefe d weggelassen werden darf
+                int top = Y - 1;
+                for (int d = 0; d <= D; d++)
+                {
+                    const int3 q = CellAt(side, g.size, u, 0, d);
+                    if (!g.InBounds(q)) break;
+                    allowed = std::min(allowed, (float)initialHeight[q.x + g.size.x * q.z] - 5.0f - 0.75f * d);
+                    for (; top >= 0 && top > allowed; top--) under[(size_t)u + (size_t)top * U] = (float)d;
+                }
+                for (; top >= 0; top--) under[(size_t)u + (size_t)top * U] = (float)D;
+            }
+            for (size_t i = 0; i < n; i++)
+            {
+                if (near[i] < 0) continue;
+                const float mean = weight[i] > 0.5f && sum[i] > 1e-12f ? 0.5f * deepest - Soften * std::log(sum[i] / weight[i]) : source[(size_t)near[i]];
+                const float pit = std::min(std::min(mean, deepest) - 3.0f * std::max(0.0f, gone[i] - 24.0f), under[i]);
+                if (pit > cone[i]) { cone[i] = pit; from[i] = near[i]; }
+            }
+        }
         for (size_t i = 0; i < n; i++) depth[i] = std::min(std::max(0.0f, cone[i]), lid[i]);
 
         // Höhe der Erde an der Scheibe, geglättet: ihre ganzen Zellen ergaben unter der Grassode senkrechte Rillen (PC-Runde 22)
@@ -169,7 +246,7 @@ namespace AntSim
                     // Bruchfläche aus Brocken und Krümeln, die verschieden weit vorstehen: verdeckt auch die Stufen der Zellen.
                     // Am Rand laufen sie flach aus, dicht am Nest (lid) stehen sie kaum vor, damit die Kammer frei bleibt.
                     const float x = wu[i], z = wy[i];
-                    const float r = 9.0f * Clod(x, z, 11.0f, 3) + 5.0f * Clod(x, z, 5.5f, 17) + 3.0f * Clod((float)u, (float)y, 2.6f, 29) + 1.2f * Dice(u, y) - 7.0f;
+                    const float r = 6.0f * Clod(x, z, 12.0f, 3) + 3.5f * Clod(x, z, 5.5f, 17) + 2.0f * Clod((float)u, (float)y, 2.6f, 29) + 0.8f * Dice(u, y) - 5.0f;
                     const float weight = (lid[i] < 1e8f ? 0.4f : 1.0f) * std::min(1.0f, e / 14.0f);
                     e = std::min(std::max(0.0f, e - std::max(r, -2.5f) * weight), std::max(e, lid[i])); // Fugen höchstens 2,5 Zellen tief
                 }
