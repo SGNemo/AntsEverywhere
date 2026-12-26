@@ -64,6 +64,8 @@ private:
 		int32 Ground = 0;            // erste freie Zelle beim Aufstellen
 		int32 Shown = 0;             // zuletzt gezeigter Unterschied in Zellen (Hidden = verschüttet)
 		float Height = 0.f;          // cm
+		float Yaw = 0.f;             // nur für Krümel auf Aushub
+		bool bSpoil = false;         // liegt auf Aushub obenauf (Deko::Aushubkruemel)
 		bool bFixed = false;         // liegt fest, folgt nur der Nestöffnung
 		FTransform T;
 	};

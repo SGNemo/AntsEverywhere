@@ -36,10 +36,10 @@ SETS = ("rinde", "zweig", "stiel", "wurzel") + LEAF
 # Steine und Erdkrümel: kachelbares Foto (Mittelwert 0,35), dreiseitig projiziert, Farbe je Stück aus drei Stufen
 # Pflanzen aus Tools/Deko/biotop_backen.py, voll deckend geschnitten: (Farbe wie TINT, Durchscheinen, Biegung im Wind, Flattern in cm)
 PFLANZE = {
-    "halm": (((0.50, 0.66, 0.36), (0.70, 0.86, 0.46), 0.92, 0.24), 1.0, 0.24, 0.070),
-    "gras": (((0.52, 0.68, 0.40), (0.72, 0.88, 0.52), 0.92, 0.20), 1.0, 0.24, 0.060),
-    "wedel": (((0.66, 0.74, 0.38), (0.98, 1.02, 0.52), 0.92, 0.30), 1.0, 0.12, 0.050),
-    "kraut": (((0.54, 0.64, 0.32), (0.76, 0.84, 0.40), 0.88, 0.26), 0.9, 0.16, 0.050),
+    "halm": (((0.44, 0.56, 0.31), (0.62, 0.73, 0.40), 0.90, 0.26), 0.62, 0.24, 0.070),
+    "gras": (((0.48, 0.60, 0.36), (0.66, 0.78, 0.46), 0.90, 0.22), 0.66, 0.24, 0.060),
+    "wedel": (((0.46, 0.52, 0.32), (0.84, 0.86, 0.50), 0.90, 0.32), 0.60, 0.12, 0.030),
+    "kraut": (((0.42, 0.48, 0.28), (0.66, 0.70, 0.38), 0.84, 0.30), 0.52, 0.16, 0.030),
     "loewenzahn": (((0.54, 0.62, 0.34), (0.74, 0.80, 0.42), 0.88, 0.26), 0.9, 0.12, 0.040),
     "immergruen": (((0.52, 0.62, 0.50), (0.78, 0.86, 0.66), 0.92, 0.06), 0.8, 0.12, 0.040),
     "falllaub": (((0.72, 0.68, 0.60), (1.10, 1.02, 0.90), 1.0, 0.0), 0.55, 0.0, 0.012),   # trocken, liegt still
@@ -1362,6 +1362,8 @@ def pflanzen_material(h, key, tex):
         MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
     MEL.connect_material_property(h["const1"](m, 0.2 if key in MATT else 0.3, -400, 400), "", P.MP_SPECULAR)
     if durch > 0:
+        if key == "wedel":      # Adern sind dicker: im Gegenlicht dunkel vor dem hellen Blatt (Dicke in der Maske, farn_backen.py)
+            base = _mul(h, m, base, (mask, "B"), -500, 700)
         thru = _mul(h, m, base, (h["const3"](m, (0.68 * durch, 0.82 * durch, 0.32 * durch), -600, 700), ""), -400, 650)
         MEL.connect_material_property(thru[0], thru[1], P.MP_SUBSURFACE_COLOR)
     _wind_im_glas(h, m, (vc, ""), biege, flatter, WEG.get(key, 3.0))

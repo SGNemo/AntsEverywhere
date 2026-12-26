@@ -61,6 +61,9 @@ namespace Deko
 	/// Textursatz/Material je Form: "steine" -> M_Deko_steine
 	extern const char* const MeshMaterials[MeshCount];
 
+	/// Inst::height von Krümelflecken, die erst erscheinen, wenn Aushub ihre Säule deckt
+	constexpr float Vorrat = -1.0f;
+
 	struct Inst
 	{
 		int mesh = 0;
@@ -69,7 +72,7 @@ namespace Deko
 		float yaw = 0;          // Drehung um up (Bogenmaß)
 		float scale = 1;
 		float tint = 0;         // 0..1, Farbunterschied je Stück
-		float height = 0;       // cm über dem Boden: steigt der Sand darüber, ist das Teil verschüttet
+		float height = 0;       // cm über dem Boden: steigt der Sand darüber, ist das Teil verschüttet; Vorrat = erst auf Aushub zu sehen
 		int column = -1;        // Säule (x + sizeX·z), deren Höhe es folgt; -1 = liegt fest
 		float ground = 0;       // Bodenhöhe (cm) dieser Säule beim Aufstellen
 	};
@@ -94,6 +97,16 @@ namespace Deko
 	/// grass: Dichte von Gras und Kräutern im Biotop, 0 = keine, 1 = normal, 2 = doppelt. Mehr Dichte setzt nur weitere Büschel
 	/// dazwischen, die anderen bleiben stehen.
 	void Build(const AntSim::SimWorld& w, std::vector<Inst>& out, float grass = 1.0f);
+
+	/// Krümel, die auf frischem Aushub obenauf liegen, statt darunter zu verschwinden: Aushub besteht selbst aus Krümeln. Größere
+	/// bleiben verschüttet, die Ameisen kennen sie nur an ihrem alten Platz.
+	inline bool Aushubkruemel(int mesh, float scale) { return (mesh >= KoernerA && mesh <= TeppichC) || ((mesh == KrumeA || mesh == KrumeB) && scale < 0.11f); }
+
+	/// Oberfläche über der Säule, über 5 x 5 Säulen weich gemittelt: Höhe in Zellen und Hochachse. Schächte zählen nicht mit.
+	/// Zurück kommt, wie groß ein Fleck mit Halbmesser rand (Zellen) höchstens sein darf (Anteil), damit er auf Graten nicht übersteht.
+	float Aushub(const AntSim::SimWorld& w, int column, float rand, float& height, AntSim::float3& up);
+	/// Halbmesser eines Krümelflecks in cm bei Größe 1, 0 = einzelner Krümel
+	inline float Fleckrand(int mesh) { return mesh >= TeppichA && mesh <= TeppichC ? 0.35f : mesh >= KoernerA && mesh <= KoernerD ? 0.18f : 0.0f; }
 
 	/// Kies und größere Erdkrümel als Körner für die Ameisenkörper (AntSim::GrainMap): Sie klettern darüber statt hindurch.
 	void Grains(const std::vector<Inst>& all, std::vector<AntSim::GroundGrain>& out);
