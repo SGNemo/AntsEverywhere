@@ -707,9 +707,9 @@ namespace AntSim
     bool NutritionJob::TryLickQueen(int i, const Ant& a, float interval)
     {
         const Ant& q = ants[0];
-        if (q.state != AntState::Queen || math::cmax(math::abs(q.cell - a.cell)) > p.contactCells || !Reach(a.cell, q.cell)) return false;
+        if (q.state != AntState::Queen || math::length(float3(q.cell - a.cell)) > p.contactCells + 3.0f || !Reach(a.cell, q.cell, p.contactCells + 3.0f)) return false;
         AntFood f = food[i];
-        const bool start = f.rng.NextFloat() < p.queenLickRate * interval * (tasks[i].task == Task::QueenCare ? 1.0f : 0.25f); // wer sonst wach neben ihr sitzt, leckt seltener
+        const bool start = f.rng.NextFloat() < p.queenLickRate * interval * (tasks[i].task == Task::QueenCare ? 1.0f : 0.4f); // wer sonst wach neben ihr sitzt, leckt seltener
         if (start)
         {
             f.role = FoodRole::LickQueen; f.partner = 0;
