@@ -59,7 +59,7 @@ FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72), "wand": (0.62,
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
     "steine": ("T_Stein_hell", 3.4, (0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155), 0.55),
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
-    "krume": ("T_Erde", 1.6, (0.055, 0.037, 0.022), (0.080, 0.055, 0.032), (0.115, 0.080, 0.046), 0.85),
+    "krume": ("T_Erde", 1.6, (0.070, 0.048, 0.030), (0.092, 0.064, 0.038), (0.115, 0.080, 0.046), 0.85),
 }
 # Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
 # Echte Scans mit scharfem eigenem Foto: Tönung, Sättigung, Moos (0..1 auf den Oberseiten)

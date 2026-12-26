@@ -703,6 +703,7 @@ LAGE(w.z, q.xy, z.xy, float3(1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0))
 #undef LAGE
 float krume = clamp(grob / 0.245, 0.3, 2.2), korn = clamp(fein / 0.245, 0.35, 1.9), stark = 0.75 * nah;
 c *= lerp(1.0, krume, stark) * lerp(1.0, korn, 0.70 * nah);
+c *= lerp(1.3, 1.0, smoothstep(0.02, 0.08, dot(c, float3(0.2126, 0.7152, 0.0722)))); // Humus unter dem Gras blieb fast schwarz (PC-Runde 26)
 float3 rel = normalize(lerp(n, Relief, max(g3.x, 0.25)));
 Hang = normalize(rel + mikro + (g - n * dot(g, n)) * 0.9 * stark);
 Schatten = fug.r * lerp(1.0, saturate(0.45 + 0.6 * krume), stark);
