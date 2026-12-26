@@ -160,7 +160,7 @@ namespace AntSim
         float galleryFork = 0.25f;        // ... und so oft gabeln sie sich dabei (Annahme, Ziel: eine Kreuzung alle 1 bis 1,5 cm)
         float galleryDown = 0.15f;        // ... und so oft geht ein Stück schräg nach unten statt waagerecht (Leckie 2025: gut die Hälfte der Länge fast waagerecht)
         float galleryLoop = 0.3f;         // ... und so oft bricht einer in einen anderen Gang durch statt davor zu enden (echte Nester haben Ringe)
-        float galleryUp = 0.25f;          // ... und so oft steigt ein flacher Gang (bis entranceDepth) zu einem weiteren Nesteingang auf (Leckie 2025: 3 bis 4 nach einem Tag, 8 nach sieben)
+        float galleryUp = 0.7f;           // ... und so oft steigt ein flacher Gang (bis entranceDepth) zu einem weiteren Nesteingang auf (Leckie 2025: 3 bis 4 nach einem Tag, 8 nach sieben)
         float entranceApart = 12.0f;       // so viele mm liegen zwischen zwei Eingängen mindestens
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
@@ -193,7 +193,7 @@ namespace AntSim
         float nicheMinDepth = 12.0f;        // ... und erst so tief (mm): darüber trocknet die Erde aus, dort legen die Ammen keine Brut hin
         float nicheFrom = 0.0f;             // ... und erst, wenn das Nest so tief ist (Anteil der Erdhöhe): zuerst in die Tiefe, dann Kammern
         float chamberDig = 0.15f;         // so eifrig wird in einer Kammer, die wachsen soll, gegraben (pro Schritt)
-        int chamberBook = 9;              // im Zeitraffer: so viele Zellen schält eine Handlung beim Ausbau einer Kammer höchstens ab (steht für viele Ladungen), 1 = aus
+        int chamberBook = 12;             // im Zeitraffer: so viele Zellen schält eine Handlung beim Ausbau einer Kammer höchstens ab (steht für viele Ladungen), 1 = aus
         float tunnelBook = 16.0f;         // ... ebenso im Gang: so viele Zellen des Gang-Endes treibt eine Handlung höchstens voran (Annahme; Nachbau von Toffin 2009 im Zeitraffer), 1 = aus
         float restVolume = 50.0f;           // so viel Kammer-Platz (mm³) braucht eine ruhende Ameise (Kammern = Großteil des Nests)
         float exitDig = 0.15f;
