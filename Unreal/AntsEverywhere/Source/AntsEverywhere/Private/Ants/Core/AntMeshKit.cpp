@@ -458,14 +458,14 @@ namespace AntVis
             // ganz fern: drei Ovale + Beine/Fühler als dünne Stäbe
             MK_Ellipsoid(out, float3(0, 0, AntSim::AntShape::HeadToThorax), float3(0.044f, 0.032f, 0.046f), 5, 8, MK_Mask(0, 0, 0, 0));
             MK_Ellipsoid(out, float3(0, 0.008f, 0.005f), float3(0.026f, 0.030f, 0.065f), 5, 8, MK_Mask(0, 0, 0, 0));
-            MK_Ellipsoid(out, float3(0, 0, -AntSim::AntShape::ThoraxToGaster), float3(0.058f, 0.050f, 0.093f), 6, 8, MK_Mask(0, 0, 0, 0));
+            MK_Ellipsoid(out, float3(0, 0, 0.027f - AntSim::AntShape::ThoraxToGaster), float3(0.054f, 0.047f, 0.080f), 6, 8, MK_Mask(0, 0, 0, 0));
         }
         else
         {
             out.Append(MK_Baked(Part::Head, d), float3(0, 0, AntSim::AntShape::HeadToThorax), fwd, up, float3(1.0f));
             out.Append(MK_Baked(Part::Mesosoma, d), float3(0.0f), fwd, up, float3(1.0f));
-            out.Append(MK_Baked(Part::Petiole, d), float3(0.0f, -0.002f, -0.5f * (0.062f + AntSim::AntShape::ThoraxToGaster - 0.078f)), fwd, up, float3(1.0f));
-            out.Append(MK_Baked(Part::Gaster, d), float3(0, 0, -AntSim::AntShape::ThoraxToGaster), fwd, up, float3(1.0f));
+            out.Append(MK_Baked(Part::Petiole, d), float3(0.0f, -0.002f, -0.5f * (0.043f + AntSim::AntShape::ThoraxToGaster - 0.0986f)), fwd, up, float3(0.56f, 1.0f, 1.0f));
+            out.Append(MK_Baked(Part::Gaster, d), float3(0, 0, 0.027f - AntSim::AntShape::ThoraxToGaster), fwd, up, float3(1.03f, 1.03f, 0.93f)); // Maße wie AntPose.cpp
         }
         MeshData femur = MK_Baked(Part::Femur, d), tibia = MK_Baked(Part::Tibia, d), tarsus = MK_Baked(Part::Tarsus, d);
         MeshData scape = MK_Baked(Part::Scape, d), funic = MK_Baked(Part::Funiculus, d);
@@ -481,10 +481,10 @@ namespace AntVis
         RestJoints(pose, 1.0f, j);
         for (int k = 0; k < RigLayout::Legs; k++)
         {
-            MK_Rod(out, femur, j[k * 3], j[k * 3 + 1], 0.016f, up);
-            if (detail >= 2) { MK_Rod(out, tibia, j[k * 3 + 1], j[k * 3 + 2], 0.011f, up); continue; }
+            MK_Rod(out, femur, j[k * 3], j[k * 3 + 1], 0.0140f, up);
+            if (detail >= 2) { MK_Rod(out, tibia, j[k * 3 + 1], j[k * 3 + 2], 0.0094f, up); continue; }
             const float3 ankle = AnkleOf(j[k * 3 + 1], j[k * 3 + 2], up);
-            MK_Rod(out, tibia, j[k * 3 + 1], ankle, 0.011f, up);
+            MK_Rod(out, tibia, j[k * 3 + 1], ankle, 0.0094f, up);
             MK_Rod(out, tarsus, ankle, j[k * 3 + 2], 0.011f, up);
         }
         for (int sd = 0; sd < 2; sd++)
@@ -492,7 +492,7 @@ namespace AntVis
             int ab = RigLayout::Legs * 3 + sd * 3;
             const float3 socket(j[ab].x < 0.0f ? -0.0174f : 0.0174f, 0.0215f, AntSim::AntShape::HeadToThorax + 0.0172f);
             MK_Rod(out, scape, detail < 2 ? socket : j[ab], j[ab + 1], 0.010f, up);
-            MK_Rod(out, funic, j[ab + 1], j[ab + 2], 0.011f, up);
+            MK_Rod(out, funic, j[ab + 1], j[ab + 2], 0.0088f, up);
         }
         const float3 headC(0, 0, AntSim::AntShape::HeadToThorax);
         if (detail < 2)
