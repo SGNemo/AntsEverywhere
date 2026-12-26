@@ -925,6 +925,10 @@ void AAntTerrarium::BuildStaticParts()
 
 CSV_DEFINE_CATEGORY(AntsEverywhere, true);
 
+/// PC-Runde 25: Nach einmal Nestlicht an und aus fiel die Bildrate stetig weiter. Der Schalter zeigt, ob es an den liegen gebliebenen Bauteilen lag.
+static TAutoConsoleVariable<int32> CVarAntNestAufraeumen(TEXT("ant.nestlicht.aufraeumen"), 1,
+	TEXT("Bauteile des Nestlichts nach dem Schliessen: 1 = entfernen, 0 = nur ausblenden (alter Stand, zum Messen)"));
+
 /// 0 = Simulation wie früher im Spiel-Thread abwarten (zum Vergleichen mit ant.bench), 1 = im Hintergrund.
 static TAutoConsoleVariable<int32> CVarAntSimAsync(TEXT("ant.simasync"), 1,
 	TEXT("1 = Simulation rechnet im Hintergrund parallel zum Bild, 0 = wie früher im Spiel-Thread (Vergleich)"));
@@ -991,8 +995,13 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		LastCutDepth = CutDepth;
 		S.World.Soil.MarkAllDirty();
 	}
-	UpdateNestLight(DeltaSeconds);
-	SyncChunkVisibility();
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Nestlicht);
+		const double N0 = FPlatformTime::Seconds();
+		UpdateNestLight(DeltaSeconds);
+		SyncChunkVisibility();
+		Perf.NestMs = (float)((FPlatformTime::Seconds() - N0) * 1000.0);
+	}
 	{
 		// Sand-Chunks: Der Bau läuft als eigene Hintergrund-Aufgabe auf einer Kopie des Bodens, auch über mehrere
 		// Bilder; das Bild wartet nie darauf. Ist er fertig, werden die Meshes hochgeladen und die nächsten
@@ -1063,6 +1072,8 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	CSV_CUSTOM_STAT(AntsEverywhere, RemeshMs, Perf.RemeshMs, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, RemeshChunks, Perf.RemeshChunks, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, CreaturesMs, Perf.CreaturesMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, NestMs, Perf.NestMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, HabitatMs, Perf.HabitatMs, ECsvCustomStatOp::Set);
 
 	// Ton: hört der Simulation zu, solange sie steht
 	if (UAntSound* Sound = UAntSound::Get()) Sound->Observe(S.World, DeltaSeconds);
@@ -1226,6 +1237,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		if (NestFill && NestFill->IsVisible()) NestFill->SetVisibility(false);
 		if (NestSky && NestSky->IsVisible()) NestSky->SetVisibility(false);
 		S.NestJob.Reset();
+		if (!S.bStep && !S.MeshWindow && !bNestLight) TidyNestLight();
 		return;
 	}
 
@@ -1238,9 +1250,11 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		static const AntSim::NestWindow None;
 		S.Later.SetNumZeroed(SoilSys.ChunkDirty.Length());
 		for (int32 k = 0; k < S.Later.Num(); k++) S.Later[k] |= SoilSys.ChunkDirty[k];
-		Next->MarkChanged(S.Window ? *S.Window : None, SoilSys.Grid, SoilSys.ChunkDirty);
+		// Ist inzwischen ganz zugeblendet, zählt der Unterschied zur geschlossenen Erde, sonst bliebe die letzte Stufe als Delle stehen
+		const bool bUse = Next->NestColumns > 0 && NestOpen > 0.f;
+		(bUse ? *Next : None).MarkChanged(S.Window ? *S.Window : None, SoilSys.Grid, SoilSys.ChunkDirty);
 		const bool bSame = S.Window && S.Window->Side == Next->Side && S.Window->Open == Next->Open;
-		if (Next->NestColumns > 0 && NestOpen > 0.f) S.Window = Next;
+		if (bUse) S.Window = Next;
 		else S.Window.Reset();
 		if (S.Window && Loose && !bXRay && !(bSame && bBruch)) { bBruch = true; S.Bruch = Loose; BruchStep = 0; }
 	}
@@ -1453,6 +1467,26 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	if (NestSky && NestSky->IsVisible() != bFill) NestSky->SetVisibility(bFill);
 }
 
+void AAntTerrarium::TidyNestLight()
+{
+	// Ein Bauteil je Bild, damit das Aufräumen selbst nicht ruckelt. Beim nächsten Öffnen entstehen sie neu.
+	if (CVarAntNestAufraeumen.GetValueOnGameThread() == 0) return;
+	if (NestFill) { NestFill->DestroyComponent(); NestFill = nullptr; return; }
+	if (NestLamps.Num() > 0)
+	{
+		if (UPointLightComponent* L = NestLamps.Last()) L->DestroyComponent();
+		NestLamps.RemoveAt(NestLamps.Num() - 1);
+		return;
+	}
+	if (SandNext.Num() > 0)
+	{
+		if (UProceduralMeshComponent* C = SandNext.Last()) C->DestroyComponent();
+		SandNext.RemoveAt(SandNext.Num() - 1);
+		return;
+	}
+	if (Habitat) Habitat->DropBruch();
+}
+
 UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection, bool bNext)
 {
 	// Je 2×2×2 Chunks teilen sich eine Komponente (ein Abschnitt je Chunk): Ändert sich ein Chunk, lädt Unreal
@@ -1583,7 +1617,8 @@ bool AAntTerrarium::UploadStep()
 			const int32 Block = S.StepBlocks[S.StepNext++];
 			UProceduralMeshComponent* Old = SandChunks[Block];
 			UProceduralMeshComponent* Next = SandNext[Block];
-			UMaterialInterface* Mat = bRealisticSand ? SandMaterial.Get() : nullptr;
+			// derselbe Stoff wie in UploadChunkMeshes: nur er kennt die Seite der Grube und den Beckenrand
+			UMaterialInterface* Mat = !bRealisticSand ? nullptr : SandShown ? (UMaterialInterface*)SandShown.Get() : SandMaterial.Get();
 			if (!Mat) { if (!PlainSand) PlainSand = Colored(nullptr, FLinearColor(0.32f, 0.22f, 0.12f)); Mat = PlainSand; }
 			uint32 Fresh = 0; // Abschnitte mit neuem Chunk, die übrigen kommen unverändert aus dem gezeigten Block
 			for (const FChunkMesh& R : S.MeshResults)
@@ -1664,7 +1699,9 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	if (Habitat)
 	{
 		const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f;
+		const double H0 = FPlatformTime::Seconds();
 		Habitat->UpdateHabitat(W, bXRay, XRayLightScale, Dt, FMath::Lerp(1.f, NestRoomScale, bXRay ? 0.f : NestOpen));
+		Perf.HabitatMs = (float)((FPlatformTime::Seconds() - H0) * 1000.0);
 	}
 
 	// Körper bewegen, Beine auswählen und stellen, alle Lebewesen zeichnen: UAntCreaturesComponent

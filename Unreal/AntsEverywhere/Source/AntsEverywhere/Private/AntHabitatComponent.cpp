@@ -92,6 +92,8 @@ bool UAntHabitatComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 	return Deko && Deko->ShowBruch(B, Step);
 }
 
+void UAntHabitatComponent::DropBruch() { if (Deko) Deko->DropBruch(); }
+
 // ---------------------------------------------------------------- Teile
 
 UMaterialInterface* UAntHabitatComponent::LoadMat(const TCHAR* Name, const FLinearColor& Fallback)
@@ -806,7 +808,7 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 		else if (A == TEXT("insekt"))
 		{
 			Act = KA::Insect;
-			Msg = V < 0.f ? AE_STR("Eiweiß weggenommen.", "Protein removed.") : (V >= 2.f ? AE_STR("Kleine Grille hingelegt.", "Small cricket placed.") : V >= 1.f ? AE_STR("Mehlwurm-Stück hingelegt.", "Mealworm piece placed.") : AE_STR("Fruchtfliege hingelegt.", "Fruit fly placed."));
+			Msg = V < 0.f ? AE_STR("Eiweiß weggenommen.", "Protein removed.") : (V >= 3.f ? AE_STR("Tote Grille hingelegt.", "Dead cricket placed.") : V >= 2.f ? AE_STR("Kleine Grille hingelegt.", "Small cricket placed.") : V >= 1.f ? AE_STR("Mehlwurm-Stück hingelegt.", "Mealworm piece placed.") : AE_STR("Fruchtfliege hingelegt.", "Fruit fly placed."));
 		}
 		else if (A == TEXT("wasser") || A == TEXT("befeuchten")) { Act = KA::Water; if (A == TEXT("befeuchten")) V = 1.f; Msg = V < 0.f ? AE_STR("Wasser weggenommen (der Bach fließt immer weiter).", "Water removed (the stream always keeps flowing).") : AE_STR("Wasser aufgefüllt, feuchte Seite gegossen.", "Water refilled, moist side watered."); }
 		else if (A == TEXT("heizen")) { Act = KA::Heat; Msg = V > 0.f ? AE_FMT("Wärmeseite auf %.0f °C.", "Warm side set to %.0f °C.", V) : FString(AE_STR("Lampe heizt nicht mehr.", "The lamp no longer heats.")); }
