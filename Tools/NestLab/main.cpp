@@ -364,11 +364,36 @@ static int Zeigen(int c, char** v)
 	return 0;
 }
 
+/// Kamera am Nest von allen vier Seiten: Welche Seite wird geöffnet, wie steil schaut sie, wie viel der Kammern ist frei?
+static int Seiten(char** v)
+{
+	std::ifstream in(v[2], std::ios::binary);
+	std::vector<char> b((std::istreambuf_iterator<char>(in)), {});
+	SoilSettings soil; AntSettings ants; MotionSettings mot; SimWorld w;
+	if (int e = SaveGame::Load((const byte*)b.data(), b.size(), w, &soil, &ants, &mot)) { std::printf("Laden: Fehler %d\n", e); return 1; }
+	const GridInfo g = w.Soil.Grid;
+	int3 heart(-99, -99, -99);
+	for (int i = 0; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state == AntState::Queen) heart = w.Ants.Ants[i].cell;
+	std::vector<int3> brut;
+	for (int i = 0; i < w.Ants.BroodItems.Length(); i++) if (w.Ants.BroodItems[i].stage != Brood::None) brut.push_back(w.Ants.BroodItems[i].cell);
+	const std::vector<char> keep = NestKeep(w.Habitat, g);
+	for (int from = 0; from < 4; from++)
+	{
+		NestWindow own; own.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, from, 1.3f, 1.0f, nullptr, &heart, &keep, &brut);
+		const NestView a = own.Look(g, w.Soil.Cells, from);
+		NestView n; const int s = NestWindow::BestSide(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, from, &heart, &keep, &brut, n);
+		const float3 m = (n.lo + n.hi) * 0.5f, k = n.hi - n.lo;
+		std::printf("Blick von %d: eigene Seite frei %.0f %% bei %.0f/%.0f Grad; geöffnet %d, frei %.0f %% bei %.0f/%.0f Grad, Mitte %.1f %.1f %.1f, Kasten %.1f x %.1f x %.1f\n", from, 100 * a.seen, a.down, a.turn, s, 100 * n.seen, n.down, n.turn, m.x, m.y, m.z, k.x, k.y, k.z);
+	}
+	return 0;
+}
+
 int main(int c, char** v)
 {
 	const std::string a = c > 1 ? v[1] : "";
 	if (a == "rechnen" && c > 4) return Rechnen(c, v);
 	if (a == "zeigen" && c > 3) return Zeigen(c, v);
+	if (a == "seiten" && c > 2) return Seiten(v);
 	if (a == "mitlaufen" && c > 2) return Mitlaufen(c, v);
 	std::printf("nestlab rechnen SPIELSTAND Ameisen Stunden [Startwert]\nnestlab zeigen SPIELSTAND ORDNER [Seite] [Steilheit] [Ameise] [Bilder] [Abstand]\nnestlab mitlaufen SPIELSTAND [Proben]\n");
 	return 2;
