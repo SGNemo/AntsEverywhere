@@ -26,9 +26,12 @@ namespace AntSim
         float2 center;              // x, z der Achse
         float inner = 0.0f, outer = 0.0f;
         float bottom = 0.0f, top = 0.0f;
+        float skirt = 0.0f;         // > 0: außen fällt der Naturstein über diese Breite rund auf Bodenhöhe ab (eine Zelle tiefer)
 
         /// Abstand (Zellen) von u (Zellen ab Rasterecke), innen negativ. Kanten leicht gerundet, damit normal nicht springt.
         float Distance(float3 u, float3& normal) const;
+    private:
+        float Ring(float3 u, float3& normal) const;
     };
 
     /// Abstandsfeld einer Deko-Form, erzeugt von Tools/Deko/backen.py: Punkte im 1-mm-Raster um die Mitte, 1/40 Zelle je Einheit.

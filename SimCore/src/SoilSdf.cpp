@@ -194,6 +194,22 @@ namespace AntSim
 
     float SolidShape::Distance(float3 u, float3& normal) const
     {
+        const float d = Ring(u, normal);
+        if (skirt <= 0.0f) return d;
+        // Schulter des Steins: Höhe je Abstand von der Achse, gemessen an SM_Schale_* (Tools/Deko/backen.py). Ohne sie
+        // stehen Trinkende bis 0,9 mm tief im gezeichneten Stein, Hüften und Fühlerschaft sind dann verdeckt (PC-Runde 23).
+        const float2 rel = float2(u.x, u.z) - center;
+        const float r = math::length(rel), t = (r - outer) / skirt;
+        if (t <= 0.0f || t > 1.3f) return d;
+        const float slope = -(0.6f + 0.8f * t) / skirt, flat = 1.0f / math::sqrt(1.0f + slope * slope);
+        const float shoulder = (u.y - (top - t * (0.6f + 0.4f * t))) * flat;
+        if (shoulder >= d) return d;
+        normal = float3(-slope * rel.x / r, 1.0f, -slope * rel.y / r) * flat;
+        return shoulder;
+    }
+
+    float SolidShape::Ring(float3 u, float3& normal) const
+    {
         const float round = 0.3f;
         float2 rel = float2(u.x, u.z) - center;
         float r = math::length(rel);
@@ -286,7 +302,7 @@ namespace AntSim
             float3 u = (p - grid.origin) / c;
             for (const SolidShape& q : shapes)
             {
-                float far2 = q.outer + 2.5f;
+                float far2 = q.outer + math::max(2.5f, 1.3f * q.skirt);
                 float2 rel = float2(u.x, u.z) - q.center;
                 if (math::dot(rel, rel) > far2 * far2 || u.y > q.top + 2.5f || u.y < q.bottom - 2.5f) continue;
                 float3 nq;
