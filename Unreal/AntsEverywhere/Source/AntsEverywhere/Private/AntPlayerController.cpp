@@ -15,6 +15,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/ConfigCacheIni.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/Engine.h"
@@ -466,6 +467,9 @@ void AAntPlayerController::ViewSide(int32 S)
 	LeaveCloseCamera();
 	if (AAntCameraPawn* C = Cam())
 	{
+		// Aus der Startansicht der Natur zuerst zurück auf das ganze Becken, sonst fehlte das Nest im Bild
+		if (AAntTerrarium* T = Terrarium(); T && C->AtLandscape())
+			C->FrameBlock(T->BlockCenter(ShownTerrarium), T->BlockSize(ShownTerrarium), (float)T->GetActorLocation().Z);
 		if (S == 4) C->SnapToTop();
 		else C->SnapToSide(S);
 	}
@@ -479,7 +483,12 @@ void AAntPlayerController::ResetCamera()
 	LeaveCloseCamera();
 	if (!T->IsConnected()) ShownTerrarium = 0;
 	Hints.Rebase();
-	C->FrameBlock(T->BlockCenter(ShownTerrarium), T->BlockSize(ShownTerrarium), (float)T->GetActorLocation().Z);
+	const float BaseZ = (float)T->GetActorLocation().Z;
+	const IConsoleVariable* Forced = IConsoleManager::Get().FindConsoleVariable(TEXT("ant.umgebung"));
+	const UAntUserSettings* Settings = UAntUserSettings::Get();
+	const bool bNature = Forced && Forced->GetInt() >= 0 ? Forced->GetInt() > 0 : Settings && Settings->IsNature();
+	if (bNature) C->FrameLandscape(T->BlockCenter(ShownTerrarium), T->BlockSize(ShownTerrarium), BaseZ + T->GroundHeight());
+	else C->FrameBlock(T->BlockCenter(ShownTerrarium), T->BlockSize(ShownTerrarium), BaseZ);
 }
 
 void AAntPlayerController::ViewTerrarium(int32 Which)

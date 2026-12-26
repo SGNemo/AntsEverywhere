@@ -162,7 +162,8 @@ struct FAntSimState
 	// Kopie des Bodens für den Mesh-Bau: Nur die Bereiche der gerade gebauten Chunks werden hineinkopiert, damit
 	// der Bau neben der weiterlaufenden Simulation über mehrere Bilder laufen kann.
 	AntSim::NativeArray<AntSim::byte> SnapCells;
-	AntSim::NativeArray<float> SnapMoisture;
+	AntSim::NativeArray<float> SnapMoisture; // Feuchte, wie sie gerade gezeichnet ist
+	TArray<uint8> Later; // während einer Stufe der Öffnung zurückgestellt: danach mit frischer Feuchte bauen
 	AntSim::NativeArray<AntSim::byte> SnapFill; // Füllstand je Zelle (Viertel), gleiche Momentaufnahme wie SnapCells
 
 	FAntSimState()
@@ -180,13 +181,15 @@ struct FAntSimState
 	}
 
 	/// Kopiert Zellen und Feuchte um die Chunks (mit Rand für Glättung und Feuchte-Mittel) in die Boden-Kopie.
-	void SnapshotChunks(const TArray<int32>& List)
+	/// bKeepMoisture: Stufen der Öffnung bauen nur einen Teil der Chunks neu. Mit frischer Feuchte hoben die sich als dunkles
+	/// Rechteck von den Nachbarn ab, die noch die alte zeigen (PC-Runde 23). Darum bleibt dort die gezeichnete Feuchte.
+	void SnapshotChunks(const TArray<int32>& List, bool bKeepMoisture)
 	{
 		AntSim::SoilSystem& SoilSys = World.Soil;
 		const AntSim::GridInfo g = SoilSys.Grid;
 		const int32 N = SoilSys.Cells.Length();
 		if (!SnapCells.IsCreated() || SnapCells.Length() != N) { if (SnapCells.IsCreated()) SnapCells.Dispose(); SnapCells.Allocate(N); }
-		if (!SnapMoisture.IsCreated() || SnapMoisture.Length() != N) { if (SnapMoisture.IsCreated()) SnapMoisture.Dispose(); SnapMoisture.Allocate(N); }
+		if (!SnapMoisture.IsCreated() || SnapMoisture.Length() != N) { if (SnapMoisture.IsCreated()) SnapMoisture.Dispose(); SnapMoisture.Allocate(N); bKeepMoisture = false; }
 		const bool bFill = SoilSys.Fill.IsCreated() && SoilSys.Fill.Length() == N;
 		if (bFill && (!SnapFill.IsCreated() || SnapFill.Length() != N)) { if (SnapFill.IsCreated()) SnapFill.Dispose(); SnapFill.Allocate(N); }
 		constexpr int Margin = 4;
@@ -204,7 +207,7 @@ struct FAntSimState
 				{
 					const int i = g.Index(x0, y, z);
 					FMemory::Memcpy(&SnapCells[i], &SoilSys.Cells[i], Row * sizeof(AntSim::byte));
-					FMemory::Memcpy(&SnapMoisture[i], &SoilSys.Moisture[i], Row * sizeof(float));
+					if (!bKeepMoisture) FMemory::Memcpy(&SnapMoisture[i], &SoilSys.Moisture[i], Row * sizeof(float));
 					if (bFill) { FMemory::Memcpy(&SnapFill[i], &SoilSys.Fill[i], Row * sizeof(AntSim::byte)); }
 				}
 		}
@@ -489,7 +492,11 @@ void AAntTerrarium::RebuildAllChunks()
 	TArray<int32> All;
 	S.CollectDirty(INT32_MAX, All);
 	S.ResultsMode = CurrentMeshMode();
+	S.Later.Reset();
 	S.BuildChunks(S.ResultsMode, All, S.MeshResults, false);
+	const AntSim::NativeArray<float>& Moist = S.World.Soil.Moisture;
+	if (!S.SnapMoisture.IsCreated() || S.SnapMoisture.Length() != Moist.Length()) { if (S.SnapMoisture.IsCreated()) S.SnapMoisture.Dispose(); S.SnapMoisture.Allocate(Moist.Length()); }
+	FMemory::Memcpy(S.SnapMoisture.data, Moist.data, Moist.Length() * sizeof(float));
 	UploadChunkMeshes();
 }
 
@@ -998,7 +1005,7 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 			{
 				S.bStep = bNewStep;
 				S.StepPhase = 0;
-				S.SnapshotChunks(List);
+				S.SnapshotChunks(List, bNewStep);
 				S.ResultsMode = Mode;
 				FAntSimState* St = Sim;
 				MeshTask = UE::Tasks::Launch(UE_SOURCE_LOCATION, [St, Mode, List = MoveTemp(List)]()
@@ -1162,7 +1169,36 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	const bool bHold = bClosing && CloseWait < 1.5f && Pawn && Pawn->Mode() == EAntCamMode::Orbit && UnderGround(Pawn->GetActorLocation());
 	if (bNestFramed && !bNestLight) { bNestFramed = false; if (Pawn) Pawn->LeaveNest(); }
 	if (bHold) Pawn->BackOut();
-	else NestOpen = FMath::FInterpConstantTo(NestOpen, bNestLight && !bXRay && !IsRiding() ? 1.f : 0.f, DeltaSeconds, 0.7f); // beim Mitlaufen ist die Erde zu
+	else
+	{
+		// Beim Mitlaufen ist die Erde zu. Nie weiter als eine Stufe voraus: sonst verschwand das letzte Loch auf einmal (PC-Runde 23)
+		const bool bBusy = S.bStep || S.NestJob || S.bWantWindow;
+		if (!bBusy || FMath::Abs(NestOpen - NestSent) < 0.15f)
+			NestOpen = FMath::FInterpConstantTo(NestOpen, bNestLight && !bXRay && !IsRiding() ? 1.f : 0.f, FMath::Min(DeltaSeconds, 0.1f), 0.7f);
+	}
+	// Ganz nah heran geht nur, solange dort Luft ist: In der Erde sah man vorher nur Matsch (PC-Runde 23, Abstand 2)
+	if (Pawn)
+	{
+		float Floor = 0.f;
+		const FVector Off = Pawn->GetActorLocation() - Pawn->Target;
+		if (S.Window && !bXRay && Pawn->Mode() == EAntCamMode::Orbit && Off.Size() > 0.1)
+		{
+			const AntSim::CutInfo Cut = CurrentCut();
+			const FVector Dir = Off.GetUnsafeNormal();
+			const auto Free = [&](float D)
+			{
+				const int3 At = SoilSys.Grid.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(Pawn->Target + Dir * D)));
+				return !SoilSys.Grid.InBounds(At) || Cut.IsCut(At, SoilSys.Grid.size) || SoilSys.Cells[SoilSys.Grid.Index(At)] == AntSim::CellType::Air;
+			};
+			float D = Pawn->Distance;
+			for (int32 i = 0; i < 200 && !(Free(D) && Free(D + 0.3f) && Free(D - 0.3f)); i++) D += 0.15f;
+			if (D > Pawn->Distance) Floor = D;
+		}
+		Pawn->SetFloor(Floor);
+		Pawn->NestBlur = S.Window ? 0.35f : 1.f;
+	}
+	// Das Licht von vorn bleibt an, bis das Loch wirklich zu ist: vorher war es zuletzt schwarz
+	FillGlow = FMath::FInterpConstantTo(FillGlow, bXRay ? 0.f : S.MeshWindow || bNestLight ? 1.f : 0.f, DeltaSeconds, 1.5f);
 	// Kamera unter der Erde (freier Flug, Mitlaufen)?
 	bool bUnder = false;
 	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
@@ -1171,7 +1207,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	const float Glow = bXRay ? 0.f : FMath::Max(NestOpen, Inside);
 	int32 NoStep = 0;
 	if (bBruch && (bXRay || !S.Window)) { bBruch = false; BruchStep = -1; S.Bruch.Reset(); Habitat->ShowBruch(nullptr, NoStep); }
-	if (Glow <= 0.f && Was <= 0.f && !S.Window)
+	if (Glow <= 0.f && Was <= 0.f && !S.Window && FillGlow <= 0.f)
 	{
 		for (UPointLightComponent* L : NestLamps) if (L && L->IsVisible()) L->SetVisibility(false);
 		if (NestFill && NestFill->IsVisible()) NestFill->SetVisibility(false);
@@ -1186,6 +1222,8 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const TSharedPtr<const Deko::Bruch> Loose = S.NestJob->Bruch;
 		S.NestJob.Reset();
 		static const AntSim::NestWindow None;
+		S.Later.SetNumZeroed(SoilSys.ChunkDirty.Length());
+		for (int32 k = 0; k < S.Later.Num(); k++) S.Later[k] |= SoilSys.ChunkDirty[k];
 		Next->MarkChanged(S.Window ? *S.Window : None, SoilSys.Grid, SoilSys.ChunkDirty);
 		const bool bSame = S.Window && S.Window->Side == Next->Side && S.Window->Open == Next->Open;
 		if (Next->NestColumns > 0 && NestOpen > 0.f) S.Window = Next;
@@ -1208,6 +1246,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		S.bWantWindow = true;
 		S.WantSide = Side;
 		S.WantAmount = NestOpen * NestOpen * (3.f - 2.f * NestOpen);
+		NestSent = NestOpen;
 	}
 
 	// Lämpchen: je fertiger Kammer eines, bei offener Erde etwas vor der Mitte. Es hält Abstand zu Decke und Rand: Millimeter
@@ -1215,7 +1254,9 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	const int3 Front = Side == 0 ? int3(0, 0, -1) : Side == 1 ? int3(-1, 0, 0) : Side == 2 ? int3(0, 0, 1) : int3(1, 0, 0);
 	FVector Middle = FVector::ZeroVector; // Mitte der beleuchteten Kammern
 	FBox RoomBox(ForceInit);
-	constexpr float LampCd = 0.0008f; // Runde 22: mit 0,0014 blieben Ränder weiß, halb so hell (ant.nestlicht 0.5) war es sauber
+	// Ohne Abnahme mit dem Quadrat des Abstands: eine Kammer ist wenige Millimeter hoch, Brut und Ränder dicht an der Lampe
+	// brannten weiß aus, während die Ameisen daneben schwarz blieben (PC-Runden 21 bis 23). So bekommt alles etwa gleich viel.
+	constexpr float LampLux = 2.5f; // schwächer als das Licht von vorn: Kammern sind dunkle Hohlräume, keine Laternen (Runde 23)
 	int32 Lit = 0;
 	const auto& Rooms = S.World.Ants.Chambers;
 	const AntSim::GridInfo& g = SoilSys.Grid;
@@ -1248,10 +1289,12 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			UPointLightComponent* L = NewObject<UPointLightComponent>(this);
 			L->SetMobility(EComponentMobility::Movable);
 			L->SetupAttachment(Root);
-			L->SetIntensityUnits(ELightUnits::Candelas);
-			L->SetLightColor(FLinearColor(1.f, 0.74f, 0.48f));
+			L->SetIntensityUnits(ELightUnits::Unitless);
+			L->SetUseInverseSquaredFalloff(false);
+			L->SetLightFalloffExponent(6.f);
+			L->SetLightColor(FLinearColor(1.f, 0.90f, 0.78f));
 			L->SetAttenuationRadius(6.f);
-			L->SetSourceRadius(0.2f);
+			L->SetSourceRadius(0.35f); // breiter Glanz: daran erkennt man die dunklen Körper
 			L->RegisterComponent();
 			NestLamps.Add(L);
 		}
@@ -1261,26 +1304,28 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		Middle += Want;
 		const FVector Reach = SimSpace::ToUE(AntSim::float3(Shape.x, Shape.y, Shape.z) * g.cell).GetAbs();
 		RoomBox += FBox(Want - Reach, Want + Reach);
-		L->SetIntensity(LampCd * NestGlow * Glow);
+		L->SetIntensity(LampLux * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
 	for (int32 k = Lit; k < NestLamps.Num(); k++) if (NestLamps[k]) NestLamps[k]->SetVisibility(false);
 
 	if (Lit > 0)
 	{
-		if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed) { 
+		// Abstand der Kammern zur Scheibe und Unterkante der Grassode davor: darunter müssen Blick und Licht hindurch
+		const AntSim::float3 Mid = SimSpace::ToSim(RoomBox.GetCenter());
+		const int3 At = amath::clamp(g.WorldToCell(Mid), int3::zero(), g.size - 1);
+		const int Away = Side == 0 ? At.z : Side == 1 ? At.x : Side == 2 ? g.size.z - 1 - At.z : g.size.x - 1 - At.x;
+		const int3 Edge(At.x + Front.x * Away, At.y, At.z + Front.z * Away);
+		const float Over = (SoilSys.InitialHeight[Edge.x + g.size.x * Edge.z] - 11 - At.y) * g.cell;
+		FillUp = FMath::Clamp(0.8f * 14.f * Over / FMath::Max(Away * g.cell, 1.f), 0.f, 8.f);
+		if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed)
+		{
 			bNestFramed = true;
-			// Abstand der Kammern zur Scheibe und Unterkante der Grassode davor: darunter muss der Blick hindurch
-			const AntSim::float3 Mid = SimSpace::ToSim(RoomBox.GetCenter());
-			const int3 At = amath::clamp(g.WorldToCell(Mid), int3::zero(), g.size - 1);
-			const int Away = Side == 0 ? At.z : Side == 1 ? At.x : Side == 2 ? g.size.z - 1 - At.z : g.size.x - 1 - At.x;
-			const int3 Edge(At.x + Front.x * Away, At.y, At.z + Front.z * Away);
-			const float Over = (SoilSys.InitialHeight[Edge.x + g.size.x * Edge.z] - 11 - At.y) * g.cell;
 			Pawn->FrameNest(RoomBox.TransformBy(GetActorTransform()), Away * g.cell, Over);
 		}
 	}
 
-	const bool bFill = Lit > 0 && NestOpen > 0.f;
+	const bool bFill = FillGlow > 0.f && (NestFill || Lit > 0);
 	if (bFill)
 	{
 		if (!NestFill)
@@ -1289,19 +1334,20 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			NestFill->SetMobility(EComponentMobility::Movable);
 			NestFill->SetupAttachment(Root);
 			NestFill->SetIntensityUnits(ELightUnits::Candelas);
-			NestFill->SetLightColor(FLinearColor(1.f, 0.82f, 0.64f));
-			NestFill->SetAttenuationRadius(26.f);
-			NestFill->SetCastShadows(false);
+			NestFill->SetLightColor(FLinearColor(1.f, 0.94f, 0.86f)); // Tageslicht; warm wirkte die Erde orange
+			NestFill->SetAttenuationRadius(60.f); // kleiner war es ein Taschenlampenkegel
+			NestFill->SetSourceRadius(1.5f);
+			NestFill->SetCastShadows(true); // erst der Schatten der Decke macht aus einer Kammer einen Hohlraum
 			NestFill->SetSpecularScale(0.f); // kein Lichtpunkt auf der Scheibe
 			NestFill->RegisterComponent();
 		}
-		// 14 cm vor der Mitte der Kammern, etwas höher und seitlich, damit Formen bleiben
+		// 14 cm vor der Mitte der Kammern, seitlich und so hoch, dass es noch unter der Grassode hindurch hineinscheint
 		const FVector Out = SimSpace::ToUE(AntSim::float3((float)Front.x, 0.f, (float)Front.z));
-		const FVector Goal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, 4.0);
+		if (Lit > 0) FillGoal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, FillUp);
 		const FVector Now = NestFill->GetRelativeLocation();
-		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, Goal, DeltaSeconds, 1.5f) : Goal);
-		// 0,05 cd ergeben dort rund 2 lx, etwa so viel wie das Zimmerlicht (geschätzt); 0,08 machte in Runde 21 alles flach
-		NestFill->SetIntensity(0.05f * NestOpen);
+		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, FillGoal, DeltaSeconds, 1.5f) : FillGoal);
+		// 0,1 cd ergeben dort rund 4 lx, etwa so viel wie die Sonne (geschätzt). Flach machte es nur ohne Schatten (Runde 21)
+		NestFill->SetIntensity(0.10f * FillGlow);
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }
@@ -1477,6 +1523,11 @@ bool AAntTerrarium::UploadStep()
 	S.StepBlocks.Reset();
 	S.StepPhase = 0;
 	S.bStep = false;
+	if (NestOpen <= 0.f || NestOpen >= 1.f)
+	{
+		for (int32 k = 0; k < S.Later.Num() && k < S.World.Soil.ChunkDirty.Length(); k++) if (S.Later[k]) S.World.Soil.ChunkDirty[k] = 1;
+		S.Later.Reset();
+	}
 	return true;
 }
 
@@ -2009,6 +2060,8 @@ FVector AAntTerrarium::BlockSize(int32 Which) const
 	const int32 Cells = BlockCells(Which, X0);
 	return SimSpace::ToUE(float3(Cells * s.cellSize, s.sizeY * s.cellSize, Sim->World.Soil.Grid.size.z * s.cellSize)); // rund ist tiefer
 }
+
+float AAntTerrarium::GroundHeight() const { return Sim ? Sim->Soil.soilHeight * Sim->Soil.cellSize : 14.f; }
 
 FVector AAntTerrarium::BlockCenter(int32 Which) const
 {

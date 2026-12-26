@@ -20,6 +20,8 @@ HOEHE = "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/ro
 HIMMEL = "meadow_2"   # Rundum-Foto einer Sommerwiese mit Sonne (HDR)
 KACHELN = ["rock_boulder_dry", "rock_08", "brown_mud_03", "rock_face_03"]
 ERDE = "farm_soil"    # Krümel des Bodens in 4k (erde_backen.py)
+WAND = ["forest_leaves_04", "brown_mud_rocks_01", "rocks_ground_08", "brown_mud_dry", "rocks_ground_03", "excavated_soil_wall"]   # erdwand_backen.py
+STREU = ["forest_floor", "leaves_forest_ground", "winter_leaves"]   # streu_backen.py, 8k
 UA = {"User-Agent": "asset-fetch/1.0"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -46,12 +48,12 @@ def asset(a, res="2k"):
     return a
 
 
-def kachel(a, res="2k"):
+def kachel(a, res="2k", arten=(("Diffuse", "jpg"), ("nor_gl", "jpg"), ("arm", "jpg"))):
     files = json.loads(get("https://api.polyhaven.com/files/" + a))
     d = os.path.join(HERE, "quellen", a, "textures")
     os.makedirs(d, exist_ok=True)
-    for key in ("Diffuse", "nor_gl", "arm"):
-        url = files[key][res]["jpg"]["url"]
+    for key, endung in arten:
+        url = files[key][res][endung]["url"]
         path = os.path.join(d, os.path.basename(url))
         if not os.path.exists(path):
             data = get(url)
@@ -72,6 +74,10 @@ if __name__ == "__main__":
         f.write(get(HOEHE))
     for a in (ERDE, "rock_moss_set_01", "rock_moss_set_02"):    # mehrere Felsen teilen sich ein Foto
         print("ok", kachel(a, "4k"))
+    for a in WAND:
+        print("ok", kachel(a, "4k", (("Diffuse", "jpg"), ("Displacement", "png"), ("Rough", "jpg"))))
+    for a in STREU:
+        print("ok", kachel(a, "8k", (("Diffuse", "jpg"), ("Displacement", "jpg"), ("nor_gl", "jpg"))))
     for a, res in ((HIMMEL, "2k"), (WALD, "4k")):
         e = json.loads(get("https://api.polyhaven.com/files/" + a))["hdri"][res]["hdr"]
         with open(os.path.join(HERE, "quellen", a + ".hdr"), "wb") as f:

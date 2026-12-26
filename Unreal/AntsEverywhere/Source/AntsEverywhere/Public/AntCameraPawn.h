@@ -37,6 +37,9 @@ public:
 	void ResetView(const FVector& Center, float Dist);
 	/// Ganzes Becken im Bild (Höhe und Breite), auch bei hoher Erde oder breitem Fenster. BaseZ = Unterkante.
 	void FrameBlock(const FVector& Center, const FVector& Size, float BaseZ);
+	/// Startansicht in der Natur: flach über die Landschaft mit dem Wald dahinter, unten im Bild noch ein Stück Erdwand
+	void FrameLandscape(const FVector& Center, const FVector& Size, float GroundZ);
+	bool AtLandscape() const { return bLandscape && Target.Equals(LandscapeTarget, 0.01); }
 	/// Nestlicht geht an: sanft so nah heran, dass die Kammern das Bild füllen (nie weiter weg als jetzt). LeaveNest fährt
 	/// zurück, wenn der Spieler die Kamera inzwischen nicht selbst verschoben hat.
 	/// ToGlass = Abstand der Kammern zur Scheibe, UnderSod = so weit liegt die Unterkante der Grassode dort über ihnen (cm).
@@ -44,6 +47,10 @@ public:
 	void LeaveNest();
 	/// Ein Stück zurück, je Bild gerufen, bis die Kamera aus der Erde heraus ist.
 	void BackOut();
+	/// Näher als so (cm) steckte die Kamera in der Erde; 0 = frei.
+	void SetFloor(float Cm) { FloorDistance = Cm; }
+	/// Schwächere Unschärfe im geöffneten Nest: ganz nah war sonst alles verschwommen.
+	float NestBlur = 1.f;
 
 	/// Makro-Unschärfe wie in einem Naturfilm: nah dran verschwimmt, was nicht in der Schärfe liegt; das ganze Becken
 	/// bleibt scharf. Scharf ist die Ameise in der Bildmitte, sonst der Boden dort (AntMacroLens.h).
@@ -75,6 +82,9 @@ private:
 	EAntCamMode CamMode = EAntCamMode::Orbit;
 	float RideFocus = 0.3f;
 	bool bAtNest = false;
+	float NestFov = 40.f, FloorDistance = 0.f;
+	FVector LandscapeTarget = FVector::ZeroVector;
+	bool bLandscape = false;
 	FVector NestTarget = FVector::ZeroVector, TargetBefore = FVector::ZeroVector;
 	float DistanceBefore = 45.f, PitchBefore = 12.f, NestPitch = 0.f;
 	float CurYaw = 0.f, CurPitch = 12.f, CurDistance = 45.f;

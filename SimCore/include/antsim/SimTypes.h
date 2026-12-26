@@ -284,7 +284,7 @@ namespace AntSim
             const int u = across ? p.x : p.z, d = side == 0 ? p.z : side == 1 ? p.x : side == 2 ? size.z - 1 - p.z : size.x - 1 - p.x;
             if (u < 0 || u >= openU || d < 0) return 1 << 24;
             const int o = (int)OpenAt(open, openU, u, p.y, d);
-            return o <= 0 ? 1 << 24 : d * OpenUnit + OpenUnit / 2 - o;
+            return o <= 0 ? 1 << 24 : d * OpenUnit + OpenUnit / 2 - o + Crumbs(p);
         }
 
         /// Wie Behind, aber senkrecht zur Bruchfläche gemessen. Wo sie steil abfällt, springt die Tiefe von Spalte zu Spalte
@@ -297,6 +297,47 @@ namespace AntSim
             auto at = [&](int a, int y) { return OpenAt(open, openU, math::clamp(a, 0, openU - 1), math::clamp(y, 0, size.y - 1), d); };
             const float du = (at(u + 1, p.y) - at(u - 1, p.y)) * (0.5f / OpenUnit), dy = (at(u, p.y + 1) - at(u, p.y - 1)) * (0.5f / OpenUnit);
             return (float)b / math::sqrt(1.0f + math::min(du * du + dy * dy, 64.0f));
+        }
+
+        /// Schollen und Krümel der Bruchfläche in 1/OpenUnit Zelle, räumlich (wiederholt sich nach 64 Zellen): Auch steile Wände sind so rau.
+        /// Glatt wirkten sie wie gebürstet. Nimmt fast nur Erde weg, damit nichts vor eine Kammer ragt.
+        static int Crumbs(int3 p)
+        {
+            struct Table
+            {
+                signed char v[64 * 64 * 64];
+                static float Dice(int a, int b, int c)
+                {
+                    uint h = (uint)a * 374761393u + (uint)b * 668265263u + (uint)c * 2246822519u + 77u;
+                    h = (h ^ (h >> 13)) * 1274126177u;
+                    h = (h ^ (h >> 15)) * 2654435761u;
+                    return (float)((h >> 8) & 0xffff) / 65535.0f;
+                }
+                /// Fuge zwischen zwei Schollen: 1 genau dazwischen, 0 in der Scholle
+                static float Joint(int x, int y, int z, int s, float width, int salt)
+                {
+                    const int n = 64 / s, i = x / s, j = y / s, k = z / s;
+                    float one = 1e9f, two = 1e9f;
+                    for (int c = -1; c <= 1; c++) for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++)
+                    {
+                        const int q = (i + a + n) % n + salt, r = (j + b + n) % n, t = (k + c + n) % n;
+                        const float dx = (i + a + Dice(q, r, t)) * s - x, dy = (j + b + Dice(q, r, t + 90)) * s - y, dz = (k + c + Dice(q, r, t + 180)) * s - z;
+                        const float l = math::sqrt(dx * dx + dy * dy + dz * dz);
+                        if (l < one) { two = one; one = l; } else if (l < two) two = l;
+                    }
+                    return math::max(0.0f, 1.0f - (two - one) / width);
+                }
+                Table()
+                {
+                    for (int z = 0; z < 64; z++) for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++)
+                    {
+                        const float cut = 0.2f - 1.1f * Joint(x, y, z, 16, 4.0f, 0) - 0.8f * Joint(x, y, z, 8, 2.5f, 300) - 0.8f * Dice(x, y, z + 700);
+                        v[x + 64 * (y + 64 * z)] = (signed char)(OpenUnit * math::max(cut, -1.95f));
+                    }
+                }
+            };
+            static const Table t;
+            return t.v[(p.x & 63) + 64 * ((p.y & 63) + 64 * (p.z & 63))];
         }
 
         /// Ebener Schnitt (depth), ohne die Öffnung vor dem Nest.

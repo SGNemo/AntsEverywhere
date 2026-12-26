@@ -35,6 +35,7 @@ namespace AntCam
 		float3 head, vel, fwd, up;
 		float3 eye;        // Kamera im letzten Bild
 		float3 seat;       // Platz der Kamera gegen den Kopf, weich nachgeführt
+		float sky = -1.f;  // 1 = unter freiem Himmel, weich nachgeführt
 		float reach = 1.f; // wie weit die Kamera auf ihrem Platz sitzt: unter niedriger Decke rückt sie an den Kopf
 
 		void Reset() { bHas = false; }
@@ -51,7 +52,7 @@ namespace AntCam
 			// neu aufgesessen oder gesprungen (Zeitraffer): sofort dort, nicht hinterherfliegen
 			if (bNew)
 			{
-				bHas = true; lean = -1.f;
+				bHas = true; lean = sky = -1.f;
 				head = B.head; vel = float3(0, 0, 0); fwd = F; up = U; reach = 1.f;
 			}
 			else if (Dt > 0.f)
@@ -69,7 +70,10 @@ namespace AntCam
 				up = m::normalizesafe(up - fwd * m::dot(up, fwd), U);
 			}
 
-			const float3 Seat = head + up * (0.03f * S);
+			// Unter niedriger Decke rückt die Kamera vors Gesicht zwischen die Fühler, nicht in den Kopf hinein: Dort sah man ihn
+			// als aufgeschnittene Schale mit schwebenden Härchen (PC-Runde 23)
+			const float3 Face = head + fwd * (0.075f * S) + up * (0.01f * S);
+			const float3 Seat = Back < 0.02f && !Solid(Face) ? Face : head + up * (0.03f * S);
 			// Aus ihrer Sicht: dicht über dem Scheitel, vor den eigenen Knien. So stehen die Fühler links und rechts im Bild.
 			const float3 Eye = head + up * (0.085f * S + 0.45f * Back) - fwd * (0.045f * S + Back);
 			// freier Weg vom Kopf zum Platz der Kamera
@@ -87,6 +91,7 @@ namespace AntCam
 				for (const float3& Q : { head, m::lerp(head, B.thorax, 0.5f), m::lerp(head, B.thorax, 0.5f) + up * (0.03f * S), B.thorax + up * (0.03f * S), B.thorax })
 					if (!Solid(Q)) { P.pos = Q; break; }
 			seat = bNew ? P.pos - head : seat + (P.pos - head - seat) * (1.f - std::exp(-Dt / 0.05f));
+			if (Solid(head + seat)) seat = P.pos - head;
 			P.pos = eye = head + seat;
 			const float Behind = std::clamp(Back / 0.4f, 0.f, 1.f);
 			// Aus ihrer Sicht etwas nach unten: dorthin tasten die Fühler. Klettert sie steil oder steht dicht vor ihr Erde, zeigte
@@ -104,9 +109,26 @@ namespace AntCam
 			lean = lean < 0.f || Dt <= 0.f ? Want : lean + (Want - lean) * (1.f - std::exp(-Dt / 0.6f));
 			const float3 Ego = Turn(fwd, m::cross(up, fwd), Down - lean);
 			const float3 D = m::normalizesafe(m::lerp(Ego, m::normalizesafe(head + fwd * 0.12f - P.pos, Ego), Behind), Ego);
-			const float3 Dy = Turn(D, up, Yaw * 0.0174533f);
-			P.fwd = m::normalizesafe(Turn(Dy, m::normalizesafe(m::cross(up, Dy), float3(1, 0, 0)), -Pitch * 0.0174533f), D);
-			P.up = up;
+			float3 Dy = Turn(D, up, Yaw * 0.0174533f);
+			// Unter freiem Himmel klettert sie auch senkrecht an Halmen und Steinen: ihr Blick zeigte dann nur Himmel, und das Bild
+			// lag auf der Seite (PC-Runde 23). Dort bleibt der Blick nah am Waagrechten und das Bild fast aufrecht.
+			float Roof = 0.f;
+			while (Roof < 3.f && !Solid(P.pos + float3(0, Roof + 0.06f, 0))) Roof += 0.06f;
+			const float WantSky = Roof >= 3.f ? 1.f : 0.f;
+			sky = sky < 0.f || Dt <= 0.f ? WantSky : sky + (WantSky - sky) * (1.f - std::exp(-Dt / 0.5f));
+			constexpr float Highest = 0.1f; // Sinus des steilsten Blicks nach oben
+			if (Dy.y > Highest)
+			{
+				const float3 Flat = m::normalizesafe(m::normalizesafe(float3(Dy.x, 0, Dy.z), float3(0, 0, 0)) + float3(up.x, 0, up.z) * 0.5f, float3(0, 0, 1));
+				const float Y = Dy.y + (Highest - Dy.y) * sky;
+				Dy = Flat * std::sqrt(std::max(0.f, 1.f - Y * Y)) + float3(0, Y, 0);
+			}
+			const float3 Level = m::normalizesafe(float3(0, 1, 0) - Dy * Dy.y, up);
+			const float3 Own = m::normalizesafe(up - Dy * m::dot(up, Dy), Level);
+			const float3 Mix = Own + (Level - Own) * (0.8f * sky);
+			const float3 Up = m::length(Mix) > 0.1f ? m::normalizesafe(Mix, Level) : Level;
+			P.fwd = m::normalizesafe(Turn(Dy, m::normalizesafe(m::cross(Up, Dy), float3(1, 0, 0)), -Pitch * 0.0174533f), D);
+			P.up = Up;
 			return P;
 		}
 	};

@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 98  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 107  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -254,6 +254,14 @@ an = max(an, 0.05) * smoothstep(0.50, 0.74, ng);
 an /= max(max(an.x, an.y), max(an.z, 1e-5));  // sonst bleibt nach der Potenz nichts übrig: schwarze Splitter
 #endif
 float3 w = pow(an, Sharp); w /= max(w.x + w.y + w.z, 1e-5);
+#if PIXELSHADER && !RAYHITGROUPSHADER
+// Genommen wird die Projektion, die im Bild am wenigsten verzerrt ist, nicht die zur Fläche passende: An Schrägen, die von der
+// Kamera wegkippen, zogen sich die Körner sonst zu Strichen zusammen, die Erde sah aus wie gekämmtes Fell (PC-Runde 23)
+float3 qx = ddx(P), qy = ddy(P), qs = qx * qx + qy * qy;
+float3 qg = 2.0 * abs(cross(qx, qy)) / max(float3(qs.y + qs.z, qs.x + qs.z, qs.x + qs.y), 1e-12);
+float klar = 0.25 + 0.75 * smoothstep(0.18, 0.50, max(qg.x, max(qg.y, qg.z)));
+qg = max(qg, float3(0.02, 0.02, 0.02)); qg *= qg; qg *= qg; w = qg * qg; w /= w.x + w.y + w.z;
+#endif
 float3 pd = P / DetailTile;
 float2 uvX = pd.yz;
 float2 uvY = pd.xz + float2(0.37, 0.71);
@@ -323,6 +331,11 @@ for (int a = 0; a < 3; a++)
 }
 float2 bX = bA[0], bY = bA[1], bZ = bA[2]; float zX = zA[0], zY = zA[1], zZ = zA[2];
 detail *= lerp(1.0, microLum, 0.75 * micro);
+#if PIXELSHADER && !RAYHITGROUPSHADER
+// Böden, die ganz flach zum Blick liegen, sind in jeder Projektion verzerrt: Dort verblasst das Foto, sonst bleiben Striche
+detail = lerp(DetailMean, detail, klar); arm = lerp(float3(0.85, 0.85, 0.0), arm, klar);
+for (int c = 0; c < 3; c++) bA[c] *= klar;
+#endif
 // Einzelne helle Quarzkörnchen, wie sie in jeder Erde glitzern
 float quarz = smoothstep(1.9, 2.6, microLum) * micro;
 // Bild-rechts = +u-Achse, Bild-oben = -v-Achse (Unreal-UVs laufen nach unten)
@@ -338,11 +351,13 @@ kPixel = length(fwidth(P));
 //KOERNCHEN
 // Erde am Glas: Die Fläche ist dort ganz eben und senkrecht (auch am runden Glas). Was die Scheibe berührt, ist flach
 // gedrückt und etwas dunkler, Vertiefungen dazwischen liegen im Schatten.
-float glas = 0.0, beruehrt = 0.0;
+float glas = 0.0, beruehrt = 0.0, platt = 0.0;
 #if PIXELSHADER && !RAYHITGROUPSHADER
 glas = smoothstep(0.03, 0.008, abs(n.z)) * smoothstep(0.45, 0.20, length(fwidth(n)) / max(length(fwidth(P)), 1e-6));
 glas = max(glas, saturate(-W.y) * smoothstep(0.65, 0.35, abs(n.z)));  // Erdabbruch der Landschaft (UV y = -1): gleiche Farbe
-beruehrt = glas * smoothstep(0.35, 0.75, arm.r * dot(detail, float3(1.3, 1.3, 1.3)));
+// In der Natur steht dort keine Scheibe, nichts ist angedrückt: Die Erde draußen war sonst dunkler als die in der Grube, mit Naht
+platt = glas * lerp(1.0, 0.25, RandAn);
+beruehrt = platt * smoothstep(0.35, 0.75, arm.r * dot(detail, float3(1.3, 1.3, 1.3)));
 kHang *= 1.0 - 0.75 * beruehrt;
 nb = normalize(lerp(nb, n, 0.55 * beruehrt));
 #endif
@@ -351,9 +366,10 @@ nb = normalize(nb + 0.75 * kHang);
 BRANCH if (glas > 0.01)
 {
 	float2 stufe = 0.0;
+	float3 hoehe = float3(0.0, 0.0, 0.0);
 	for (int o = 0; o < 2; o++)
 	{
-		float3 lp = P * (o == 0 ? float3(0.7, 0.7, 1.1) : float3(5.3, 5.3, 8.3)) + 31.7 * (o + 1), li = floor(lp), lf = lp - li;
+		float3 lp = P * (o == 0 ? float3(0.7, 0.7, 1.1) : float3(5.3, 5.3, 8.3)) + 31.7 * (o + 1), li = floor(lp), lf = lp - li, lr = lf;
 		lf = lf * lf * (3.0 - 2.0 * lf);
 		float s = 0.0;
 		for (int e = 0; e < 8; e++)
@@ -361,16 +377,20 @@ BRANCH if (glas > 0.01)
 			float3 ec = float3(e & 1, (e >> 1) & 1, (e >> 2) & 1), h = frac((li + ec) * float3(0.1031, 0.1030, 0.0973));
 			h += dot(h, h.yzx + 33.33);
 			float3 g = lerp(1.0 - lf, lf, ec);
-			s += frac((h.x + h.y) * h.z) * g.x * g.y * g.z;
+			float hw = frac((h.x + h.y) * h.z);
+			s += hw * g.x * g.y * g.z;
+			float3 gd = 6.0 * lr * (1.0 - lr) * (2.0 * ec - 1.0);
+			hoehe += hw * float3(gd.x * g.y * g.z, g.x * gd.y * g.z, g.x * g.y * gd.z) * (o == 0 ? 0.55 : 0.40);
 		}
 		if (o == 0) stufe.x = s; else stufe.y = s;
 	}
 	float luft = glas * smoothstep(0.66, 0.80, 0.5 * stufe.x + 0.5 * stufe.y);
+	nb = normalize(nb - RandAn * glas * (hoehe - n * dot(hoehe, n)));   // Dellen und Grate einer gegrabenen Wand
 	detail *= lerp(1.0, 0.70 + 0.60 * stufe.x, glas) * (1.0 - 0.45 * luft);
 	arm.r *= 1.0 - 0.5 * luft;
 }
-detail *= kFarbe * lerp(1.0, lerp(lerp(0.62, 0.82, smoothstep(0.006, 0.030, kPixel)), 0.94, beruehrt), glas);
-arm.r *= (0.5 + 0.5 * kSpalt) * lerp(1.0, lerp(0.7, 1.0, beruehrt), glas);
+detail *= kFarbe * lerp(1.0, lerp(lerp(0.62, 0.82, smoothstep(0.006, 0.030, kPixel)), 0.94, beruehrt), platt);
+arm.r *= (0.5 + 0.5 * kSpalt) * lerp(1.0, lerp(0.7, 1.0, beruehrt), platt);
 
 // Farbe: dunkle Terrarienerde. Unten lehmbraun (Gänge und Ameisen bleiben gut sichtbar), oben eine dunkle, humose
 // Schicht mit unregelmäßiger Grenze; Aushub (lose Krümel) kommt von unten und ist deshalb heller. Das Sandfoto liefert
@@ -388,8 +408,8 @@ float fern = smoothstep(0.006, 0.030, kPixel);
 float3 grainRel = detail / max(DetailMean, 1e-3);
 float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
 grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), lerp(0.55, 0.25, fern));
-float3 deep = lerp(float3(0.108, 0.072, 0.046), float3(0.152, 0.106, 0.070), blotch);
-float3 humus = lerp(float3(0.044, 0.030, 0.020), float3(0.084, 0.058, 0.039), blotch);
+float3 deep = lerp(float3(0.098, 0.076, 0.057), float3(0.140, 0.112, 0.086), blotch);
+float3 humus = lerp(float3(0.042, 0.032, 0.024), float3(0.080, 0.060, 0.045), blotch);
 float top = smoothstep(-2.8, -1.3, P.z - Oben + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
 // Gewachsene Schichten: Humus zieht in Zungen nach unten, darunter ockerfarbener Lehm, eine unterbrochene Linse aus hellem
 // Sand, unten feuchter und dunkler. Flecken und Grenzen kommen aus dem Sandfoto, waagrecht gestreckt.
@@ -412,7 +432,7 @@ BRANCH if (quer > 0.004)
 deep *= lerp(float3(0.78, 0.76, 0.75), float3(1.24, 1.17, 1.04), weit) * lerp(0.86, 1.12, eng);
 float linse = abs(unter - 7.2 - 4.5 * (weit - 0.5) - 1.2 * (eng - 0.5)) / (0.25 + 0.75 * eng);
 linse = smoothstep(1.0, 0.55, linse) * smoothstep(0.30, 0.55, eng);
-deep = lerp(deep, float3(0.205, 0.162, 0.115), 0.65 * linse);
+deep = lerp(deep, float3(0.200, 0.168, 0.130), 0.65 * linse);
 deep *= lerp(1.0, 0.62, smoothstep(10.0, 19.0, unter + 7.0 * (weit - 0.5)));
 top = saturate(top + 0.55 * smoothstep(9.0, 1.5, unter) * smoothstep(0.62, 0.30, eng) * (1.0 - 0.75 * saturate(W.y)));
 // Oberste 1 bis 2 cm an der Schnittfläche: fast schwarzer Wurzelfilz unter der Grasnarbe, darin helle feine Wurzeln
@@ -421,9 +441,9 @@ top = max(top, filz);
 humus *= lerp(1.0, 0.62, filz);
 float fl = quer > 0.5 ? sr2.x : sp.x;
 float2 fq = float2(fl * 2.6 + 1.1 * sin(P.z * 1.7 + 0.9 * fl) + 0.35 * sin(P.z * 5.3), P.z * 0.55);
-float fa = abs(frac(fq.x) - 0.5) / (0.030 + 0.8 * fwidth(fq.x));
-float faser = saturate(1.3 - fa) * step(0.45, frac(sin(floor(fq.x) * 12.99 + 3.0 * floor(fq.y)) * 4375.85)) * smoothstep(3.6, 0.8, unter + 1.6 * (eng - 0.5));
-humus = lerp(humus, float3(0.150, 0.108, 0.066), 0.55 * faser * smoothstep(0.65, 0.35, abs(n.z)) * (1.0 - fern));
+float fa = abs(frac(fq.x) - 0.5) / (0.014 + 0.8 * fwidth(fq.x));
+float faser = saturate(1.3 - fa) * step(0.72, frac(sin(floor(fq.x) * 12.99 + 3.0 * floor(fq.y)) * 4375.85)) * smoothstep(3.6, 0.8, unter + 1.6 * (eng - 0.5));
+humus = lerp(humus, float3(0.150, 0.108, 0.066), 0.40 * faser * smoothstep(0.65, 0.35, abs(n.z)) * (1.0 - fern));
 float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
 // Steinchen in der Erde: in jeder dritten Zelle eines, 1 bis 6 mm, schräg liegend und verbeult. Nur an Schnittflächen.
 float steil = smoothstep(0.65, 0.35, abs(n.z));
@@ -433,7 +453,7 @@ BRANCH if (steil > 0.0)
 	sh += dot(sh, sh.yxz + 33.33);
 	sh = frac((sh.xxy + sh.yxx) * sh.zyx);
 	float sGross = frac(sh.x * 13.7 + sh.y * 7.3), sTon = frac(sh.z * 19.1 + sh.x * 3.7);
-	sGross = sGross > 0.66 ? 0.05 + 0.24 * (sGross - 0.66) * (sGross - 0.66) / 0.1156 : 0.0;
+	sGross = sGross > 0.62 ? 0.03 + 0.26 * pow((sGross - 0.62) / 0.38, 3.0) : 0.0;   // viele kleine, wenige große
 	float3 sr = sf - (0.32 + 0.36 * sh);
 	sr.z += 0.5 * (sh.y - 0.5) * (sr.x + sr.y);
 	sr *= float3(0.85, 0.85, 1.05 + 0.9 * sh.x);
@@ -442,8 +462,12 @@ BRANCH if (steil > 0.0)
 	float sw = max(kPixel / 1.05, 0.006), sDrin = smoothstep(sGross + sw, sGross - sw, sl) * step(0.01, sGross) * steil;
 	float sRand = smoothstep(sGross + 0.05, sGross, sl) * step(0.01, sGross) * steil * (1.0 - sDrin);
 	float3 sFarbe = lerp(lerp(float3(0.110, 0.098, 0.082), float3(0.215, 0.172, 0.120), sTon), float3(0.245, 0.215, 0.170), smoothstep(0.80, 0.95, sTon));
-	albedo = lerp(albedo, sFarbe * lerp(0.8, 1.2, eng) * lerp(1.0, grainLum, 0.6) * Hell, 0.9 * sDrin) * (1.0 - 0.45 * sRand);
-	nb = normalize(lerp(nb, n, 0.6 * sDrin));
+	// Er steckt in der Erde: gewölbt, am Rand und in Flecken von Erde bedeckt, ringsum eine Schattenfuge
+	float sTief = saturate(sl / max(sGross, 1e-3)), sErde = saturate(0.30 + 0.9 * (grainLum - 0.9) + 0.75 * smoothstep(0.62, 0.98, sTief));
+	albedo = lerp(albedo, lerp(sFarbe * 0.72 * lerp(0.8, 1.2, eng) * lerp(1.0, grainLum, 0.35) * Hell, albedo, sErde), 0.95 * sDrin) * (1.0 - 0.60 * sRand);
+	float3 sKugel = sr / max(length(sr), 1e-3);
+	sKugel = normalize(n + 0.9 * sTief * sTief * (sKugel - n * dot(sKugel, n)));
+	nb = normalize(lerp(nb, sKugel, 0.75 * sDrin));
 }
 albedo = lerp(albedo, float3(0.40, 0.34, 0.26), quarz * 0.7);
 
@@ -452,7 +476,7 @@ float moist = saturate(W.x);
 float loose = saturate(W.y);
 float wet = smoothstep(0.1, 0.9, moist);
 albedo *= lerp(1.0, WetDarken, wet);
-albedo = lerp(albedo, albedo * albedo / max(dot(albedo, float3(0.33, 0.33, 0.34)), 1e-3) * 0.9, wet * 0.25);
+albedo = lerp(albedo, albedo * albedo / max(dot(albedo, float3(0.33, 0.33, 0.34)), 1e-3) * 0.9, wet * 0.10);
 albedo *= lerp(1.0, 1.08, loose * (1.0 - wet));
 
 float occlusion = lerp(1.0, arm.r, AOStrength) * lerp(1.0, 0.85, loose);
@@ -539,6 +563,59 @@ def sand_material(tex):
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "AO", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(const1(m, 0.25, -300, 300), "", unreal.MaterialProperty.MP_SPECULAR)
+    return finish(m)
+
+
+ERDWAND_HLSL = r"""
+// Erdwand (Deko/Erdwand.h): Bodenprofil aus Foto-Scans, 64 x 48 cm. Das Bild hat 64 Punkte je cm; geht die Kamera näher, legt sich
+// dasselbe Krümelfoto darüber wie auf der Erde im Becken (1,144 cm groß), sonst würde die Wand dort weich.
+float nah = saturate((26.0 - Weit) / 18.0);
+float hell = dot(FeinA, float3(0.30, 0.59, 0.11)) * 4.2;                 // im Mittel 1
+float3 c = Farbe * lerp(1.0, clamp(hell, 0.35, 1.9), 0.75 * nah);
+Hang = normalize(float3(Relief.xy + (FeinN.xy * 2.0 - 1.0) * 0.85 * nah, max(Relief.z, 0.15)));
+Rau = lerp(max(Arh.g, 0.80), 0.92, nah * 0.5);
+Schatten = Arh.r;
+return c * lerp(0.75, 1.0, Arh.r);
+"""
+
+
+def erdwand_material(tex):
+    """Schnitt durch den Boden in der Umgebung Natur. UV und Tangenten kommen aus dem Netz, das Relief aus dem Normalenbild."""
+    m = new_material("M_Erdwand")
+    m.set_editor_property("two_sided", True)
+    S = unreal.MaterialSamplerType
+    uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -1300, 0)
+    klein = expr(m, unreal.MaterialExpressionMultiply, -1100, 500)
+    teil = expr(m, unreal.MaterialExpressionConstant2Vector, -1300, 550)
+    setp(teil, "r", 64.0 / 1.144)
+    setp(teil, "g", 48.0 / 1.144)
+    MEL.connect_material_expressions(uv, "", klein, "A")
+    MEL.connect_material_expressions(teil, "", klein, "B")
+
+    def bild(t, art, y, name, ort):
+        e = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -800, y)
+        e.set_editor_property("parameter_name", name)
+        e.set_editor_property("texture", t)
+        e.set_editor_property("sampler_type", art)
+        MEL.connect_material_expressions(ort, "", e, "UVs")
+        return e
+    cu = expr(m, unreal.MaterialExpressionCustom, -300, 0)
+    cu.set_editor_property("code", ERDWAND_HLSL)
+    cu.set_editor_property("description", "Erdwand mit Krümeln für die Nähe")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    cu.set_editor_property("inputs", [custom_input(n) for n in ("Farbe", "Relief", "Arh", "FeinA", "FeinN", "Weit")])
+    F1, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
+    cu.set_editor_property("additional_outputs", [custom_output("Hang", F3), custom_output("Rau", F1), custom_output("Schatten", F1)])
+    for src, name in ((bild(tex["wandA"], S.SAMPLERTYPE_COLOR, -200, "Farbe", uv), "Farbe"), (bild(tex["wandN"], S.SAMPLERTYPE_NORMAL, 50, "Relief", uv), "Relief"),
+                      (bild(tex["wandARH"], S.SAMPLERTYPE_MASKS, 300, "Schatten_Rauheit", uv), "Arh"), (bild(tex["feinA"], S.SAMPLERTYPE_COLOR, 550, "Fein_Farbe", klein), "FeinA"),
+                      (bild(tex["feinN"], S.SAMPLERTYPE_LINEAR_COLOR, 800, "Fein_Relief", klein), "FeinN")):
+        if not MEL.connect_material_expressions(src, "RGB", cu, name):
+            warn("Erdwand: Eingang %s nicht verbunden" % name)
+    MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionPixelDepth, -800, 1050), "", cu, "Weit")
+    P = unreal.MaterialProperty
+    for aus, ziel in (("", P.MP_BASE_COLOR), ("Hang", P.MP_NORMAL), ("Rau", P.MP_ROUGHNESS), ("Schatten", P.MP_AMBIENT_OCCLUSION)):
+        MEL.connect_material_property(cu, aus, ziel)
+    MEL.connect_material_property(const1(m, 0.25, -300, 400), "", P.MP_SPECULAR)
     return finish(m)
 
 
@@ -875,8 +952,8 @@ float fleck = sin(P.x * 0.21 + 1.7 * sin(P.y * 0.13)) * sin(P.y * 0.17 + 1.3 * s
 float hell = dot(foto, float3(0.2126, 0.7152, 0.0722));
 foto = lerp(hell * float3(0.62, 0.46, 0.31), hell * float3(0.30, 0.42, 0.13), smoothstep(0.05, 0.55, fleck)) * (0.85 + 0.3 * fleck);
 """
-ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.20, 1.05, 0.72)
-NATUR_BRIGHTNESS = 0.80  # (0,45 war auf dem PC in Runde 20 ein trübes Grau) Wald im Hintergrund, von der Sonne beschienen: heller als das Zimmer
+ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.10, 1.0, 0.82)
+NATUR_BRIGHTNESS = 0.55  # zu wald_2k.hdr: dunkle Stämme, helle Lücken. Das alte Foto (0,80) war auf dem PC eine leere, blasse Fläche (Runde 22)
 
 
 def wood_material(tex, cube=None, name="M_Holz", farbe="diff", groesse=120.0, code=EICHE_HLSL, ton=ZIMMER_TON):
@@ -979,33 +1056,22 @@ def backdrop_material(cube, name="M_Zimmer", brightness=ROOM_BRIGHTNESS, farbton
 
 
 BLAETTER_HLSL = r"""
-// Licht unter einem Blätterdach: verschieden große, ineinanderlaufende Flecken mit weichem Rand, die im Luftzug langsam
-// wandern. Vorher waren es einzelne runde Scheiben, die wirkten auf dem PC wie Scheinwerfer (Runde 20). Gerechnet quer zur
-// Sonnenrichtung (NatureSunDir in AntHabitatComponent.cpp), damit Halme und Steine den Fleck fortsetzen.
+// Sonne durch ein Blätterdach: Schatten echter Blattformen (Laubschatten.png aus Tools/Zimmer/laub_backen.py), quer zur
+// Sonnenrichtung (NatureSunDir in AntHabitatComponent.cpp), damit Halme und Steine den Schatten fortsetzen. Das gerechnete
+// Rauschen davor sah auf der Erdwand wie weiche Wolken aus (PC-Runde 22).
 float3 s = normalize(float3(0.566, -0.252, -0.784));
 float3 a = normalize(cross(s, float3(0.0, 0.0, 1.0)));
-float2 q = float2(dot(P, a), dot(P, cross(s, a))) / 6.0;
-q += 0.07 * float2(sin(Zeit * 0.53 + q.y * 0.8), sin(Zeit * 0.41 + q.x * 0.9));
-float2 biegen = 0.0;
-float summe = 0.0, staerke = 0.5;
-for (int k = 0; k < 4; k++)
-{
-	// je Lage gedreht und feiner, von der vorigen verbogen: keine Reihen, keine Kreise
-	float2 r = float2(0.80 * q.x - 0.60 * q.y, 0.60 * q.x + 0.80 * q.y) + 17.3 * k + 0.9 * biegen;
-	float2 z = floor(r), f = r - z, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-	float4 h = frac(sin(float4(dot(z, float2(127.1, 311.7)), dot(z + float2(1, 0), float2(127.1, 311.7)),
-		dot(z + float2(0, 1), float2(127.1, 311.7)), dot(z + float2(1, 1), float2(127.1, 311.7)))) * 43758.5453);
-	float n = lerp(lerp(h.x, h.y, u.x), lerp(h.z, h.w, u.x), u.y);
-	summe += staerke * n;
-	biegen += (n - 0.5) * float2(0.8, -0.6);
-	q = r * 1.9;
-	staerke *= 0.60;
-}
-return lerp(0.36, 1.0, smoothstep(0.38, 0.72, summe));
+float2 q = float2(dot(P, a), dot(P, cross(s, a)));
+// zwei Lagen schwanken verschieden im Luftzug: der Zweig dicht über dem Boden wenig und zittrig, das Laub oben weit und träge
+float2 nah = q + float2(0.22 * sin(Zeit * 1.1) + 0.08 * sin(Zeit * 2.7 + q.y * 0.15), 0.16 * sin(Zeit * 0.9 + 1.0));
+float2 fern = q + float2(0.9 * sin(Zeit * 0.37), 0.6 * sin(Zeit * 0.29 + 2.0) + 0.3 * sin(Zeit * 0.8 + q.x * 0.05));
+float licht = Texture2DSampleLevel(Laub, LaubSampler, nah / 44.0, 0.0).r;
+licht *= Texture2DSampleLevel(Laub, LaubSampler, float2(0.8 * fern.x - 0.6 * fern.y, 0.6 * fern.x + 0.8 * fern.y) / 66.0 + float2(0.37, 0.11), 0.0).g;
+return lerp(0.22, 1.0, licht);   // ganz dunkel wird es nie: Licht kommt auch durch die Blätter
 """
 
 
-def leaf_light_material():
+def leaf_light_material(laub):
     """Lichtfunktion der Sonne in der Umgebung „Natur“ (UAntHabitatComponent::ShowNature)."""
     m = new_material("M_Blaetterlicht")
     m.set_editor_property("material_domain", unreal.MaterialDomain.MD_LIGHT_FUNCTION)
@@ -1013,9 +1079,10 @@ def leaf_light_material():
     cu.set_editor_property("code", BLAETTER_HLSL)
     cu.set_editor_property("description", "Sonne durch Blätter")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
-    cu.set_editor_property("inputs", [custom_input("P"), custom_input("Zeit")])
+    cu.set_editor_property("inputs", [custom_input("P"), custom_input("Zeit"), custom_input("Laub")])
     MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionWorldPosition, -600, 0), "", cu, "P")
     MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionTime, -600, 150), "", cu, "Zeit")
+    MEL.connect_material_expressions(tex_object(m, laub, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -600, 300, "Laub"), "", cu, "Laub")
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return finish(m)
 
@@ -1055,6 +1122,9 @@ def build():
         "detARM": import_texture(os.path.join(raw, "SandDetail_ARM.jpg"), "T_SandDetail_ARM", "linear"),
         "feinA": import_texture(os.path.join(raw, "ErdeFein_Albedo.jpg"), "T_ErdeFein_Albedo", "color"),
         "feinN": import_texture(os.path.join(raw, "ErdeFein_Normal.jpg"), "T_ErdeFein_Normal", "vector"),
+        "wandA": import_texture(os.path.join(raw, "Erdwand_Farbe.jpg"), "T_Erdwand_Farbe", "color"),
+        "wandN": import_texture(os.path.join(raw, "Erdwand_Normal.jpg"), "T_Erdwand_Normal", "normal"),
+        "wandARH": import_texture(os.path.join(raw, "Erdwand_ARH.jpg"), "T_Erdwand_ARH", "linear"),
         "mac": import_texture(os.path.join(raw, "SandMacro_Albedo.jpg"), "T_SandMacro_Albedo", "color"),
         "diff": import_texture(os.path.join(raw, "oak_wood_planks_diff_2k.jpg"), "T_Holz_Farbe", "color"),
         "nor": import_texture(os.path.join(raw, "oak_wood_planks_nor_gl_2k.jpg"), "T_Holz_Normal", "normal"),
@@ -1081,6 +1151,7 @@ def build():
 
     # --- Materialien ----------------------------------------------------------------------------
     sand_material(tex)
+    erdwand_material(tex)
     xray_material()
     xray_soil_material()
     glow_material()
@@ -1118,9 +1189,20 @@ def build():
     except Exception as e:  # noqa: BLE001
         warn("Natur-Foto: %s" % e)
     if natur is not None:
-        backdrop_material(natur, "M_Natur", NATUR_BRIGHTNESS, NATUR_TON)
-        wood_material(tex, natur, "M_Waldboden", "feinA", 9.0, WALD_HLSL, NATUR_TON)
-        leaf_light_material()
+        # sichtbar ist ein eigenes, kontrastreiches Waldbild, das Himmelslicht kommt weiter aus natur_1k.hdr
+        wald = None
+        try:
+            for x in list(import_file(os.path.join(raw, "wald_2k.hdr"), TEX, "T_Wald_HDRI")) + [unreal.load_asset(TEX + "/T_Wald_HDRI")]:
+                if isinstance(x, unreal.TextureCube):
+                    wald = x
+        except Exception as e:  # noqa: BLE001
+            warn("Wald-Foto: %s" % e)
+        setp(wald or natur, "never_stream", True)
+        backdrop_material(wald or natur, "M_Natur", NATUR_BRIGHTNESS, NATUR_TON)
+        wood_material(tex, wald or natur, "M_Waldboden", "feinA", 9.0, WALD_HLSL, NATUR_TON)
+        laub = import_texture(os.path.join(raw, "Laubschatten.png"), "T_Laubschatten", "linear")
+        setp(laub, "never_stream", True)
+        leaf_light_material(laub)
     else:
         warn("Natur-Foto wurde nicht als Cubemap importiert – die Umgebung bleibt das Zimmer")
     try:
@@ -1141,7 +1223,7 @@ def build():
         import ae_deko  # natürliche Deko: Moos, Kies, Steine, Pflanzen (Rohdaten/Deko)
         import importlib
         importlib.reload(ae_deko)
-        deko_helpers = dict(new_material=new_material, expr=expr, const1=const1, const3=const3, finish=finish,
+        deko_helpers = dict(soil=SOIL, new_material=new_material, expr=expr, const1=const1, const3=const3, finish=finish,
                             import_texture=import_texture, import_file=import_file, setp=setp, log=log, warn=warn,
                             raw_dir=raw, scalar_param=scalar_param, vector_param=vector_param,
                             simple_material=simple_material, TEX=TEX, MATS=MATS)
@@ -1209,12 +1291,12 @@ def build():
     lc = sun.light_component
     # VERSION 80: Sonne stärker, Lampen schwächer (vorher 4,0 / 5,6 / 2,2): die Richtung wird klarer, die Helligkeit bleibt
     setp(lc, "intensity", 5.5)
-    setp(lc, "light_source_angle", 3.0)  # etwas weicher als die echte Sonne (0,5 Grad)
+    setp(lc, "light_source_angle", 1.0)  # fast wie die echte Sonne (0,5 Grad): bei 3 Grad blieb unter einer Ameise nur ein blasser Fleck (PC-Runde 23)
     setp(lc, "light_color", unreal.Color(r=255, g=229, b=196, a=255))  # etwa so warm wie die Lampe: dann bekommen Schatten keine eigene Farbe
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
-    # Kurze Schatten aus dem fertigen Bild (8 mm): Halme, Steinchen und Füße stehen sonst ohne Schatten auf der Erde.
+    # Sehr kurze Schatten aus dem fertigen Bild (1,5 mm, vorher 8 mm: lose graue Flecken neben den Ameisen, PC-Runde 23): Halme, Steinchen und Füße stehen sonst ohne Schatten auf der Erde.
     # Gilt nur für die Sonne: Die Lampen rechnet MegaLights, dort fehlt das Gras in der Strahlen-Szene (ant.gras.strahlen 0).
-    setp(lc, "contact_shadow_length", 0.8)
+    setp(lc, "contact_shadow_length", 0.15)
     setp(lc, "contact_shadow_length_in_ws", True)
     try:
         setp(lc, "atmosphere_sun_light", hdri is None)
@@ -1305,14 +1387,15 @@ def build():
         ("auto_exposure_apply_physical_camera_exposure", False),
         ("auto_exposure_bias", 0.26),
         ("bloom_intensity", 0.3),
-        ("vignette_intensity", 0.35),
-        # Wie eine Kamera: Hauch von Korn und Farbsaum, etwas mehr Kontrast, Lichter warm, Schatten neutral.
+        ("vignette_intensity", 0.25),
+        # Wie eine Kamera: Hauch von Korn und Farbsaum, etwas mehr Kontrast. Lichter und Schatten neutral: warm macht
+        # nur die Sonne, sonst liegt ein gelbbrauner Schleier über allem (Prüfer 26.12.).
         # Der Film im Spielstart erbt diese Werte.
-        ("film_grain_intensity", 0.12),
+        ("film_grain_intensity", 0.08),
         ("scene_fringe_intensity", 0.15),
-        ("color_contrast", unreal.Vector4(1.0, 1.0, 1.0, 1.05)),
+        ("color_contrast", unreal.Vector4(1.0, 1.0, 1.0, 1.10)),
         ("color_gain_shadows", unreal.Vector4(1.0, 1.0, 1.0, 1.0)),
-        ("color_gain_highlights", unreal.Vector4(1.02, 1.0, 0.97, 1.0)),
+        ("color_gain_highlights", unreal.Vector4(1.0, 1.0, 1.0, 1.0)),
     ]
     for prop, val in pairs:
         if val is None:

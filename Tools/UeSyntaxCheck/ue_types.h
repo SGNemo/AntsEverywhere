@@ -85,7 +85,7 @@ struct STextBlock : SWidget { using SWidget::SWidget; STextBlock() {}  };
 struct SOverlay : SWidget { using SWidget::SWidget; SOverlay() {}  };
 struct ETextJustify : UEAny { using UEAny::UEAny; static UEAny Center; };
 struct ESkyLightSourceType : UEAny { using UEAny::UEAny; static UEAny SLS_CapturedScene; };
-struct ELightUnits : UEAny { using UEAny::UEAny; static UEAny Candelas; };
+struct ELightUnits : UEAny { using UEAny::UEAny; static UEAny Candelas, Unitless; };
 struct SVerticalBox : SWidget { using SWidget::SWidget; SVerticalBox() {}  };
 struct TStatId : UEAny { using UEAny::UEAny; TStatId() {}  };
 struct ULightComponent : USceneComponent { using USceneComponent::USceneComponent; ULightComponent() {}  };
@@ -104,7 +104,7 @@ struct UWorld : UObject { using UObject::UObject; UWorld() {}  };
 struct UDirectionalLightComponent : ULightComponent { using ULightComponent::ULightComponent; UDirectionalLightComponent() {}  };
 struct ULocalLightComponent : ULightComponent { using ULightComponent::ULightComponent; ULocalLightComponent() {}  };
 struct UPointLightComponent : ULocalLightComponent { using ULocalLightComponent::ULocalLightComponent; UPointLightComponent() {}
-	void SetIntensityUnits(UEAny) {} void SetSourceRadius(float) {} void SetAttenuationRadius(float) {} UEAny GetRelativeLocation() const { return {}; } };
+	void SetIntensityUnits(UEAny) {} void SetUseInverseSquaredFalloff(bool) {} void SetLightFalloffExponent(float) {} void SetSourceRadius(float) {} void SetAttenuationRadius(float) {} UEAny GetRelativeLocation() const { return {}; } };
 struct USpotLightComponent : ULocalLightComponent { using ULocalLightComponent::ULocalLightComponent; USpotLightComponent() {}
 	UEAny IntensityUnits, OuterConeAngle, InnerConeAngle, SourceRadius, SoftSourceRadius, AttenuationRadius, Temperature, bUseTemperature, CastShadows;
 	void SetIntensityUnits(UEAny) {} void SetOuterConeAngle(UEAny) {} void SetInnerConeAngle(UEAny) {} void SetSourceRadius(UEAny) {} void SetSoftSourceRadius(UEAny) {}

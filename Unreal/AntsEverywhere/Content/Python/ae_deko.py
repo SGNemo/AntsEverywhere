@@ -23,6 +23,9 @@ TINT = {
     "zweig": ((0.55, 0.52, 0.48), (0.95, 0.90, 0.82), 0.50, 0.0),
     "moos": ((0.28, 0.43, 0.34), (0.76, 0.92, 0.70), 0.78, 0.40),
     "laub": ((0.48, 0.45, 0.35), (1.16, 1.08, 0.84), 0.85, 0.0),
+    "streu1": ((0.80, 0.78, 0.74), (1.12, 1.08, 1.00), 1.0, 0.0),
+    "streu2": ((0.72, 0.70, 0.66), (1.05, 1.00, 0.92), 1.0, 0.0),
+    "wurzel": ((0.55, 0.50, 0.45), (1.10, 1.00, 0.88), 1.0, 0.0),
     "calathea": ((0.72, 0.80, 0.80), (1.05, 1.05, 0.95), 0.97, 0.30),
     "farn": ((0.60, 0.74, 0.70), (1.00, 1.05, 0.95), 0.85, 0.45),
     "klee": ((0.62, 0.74, 0.70), (0.98, 1.00, 0.90), 0.88, 0.30),
@@ -31,7 +34,7 @@ TINT = {
     "stiel": ((0.80, 0.86, 0.84), (1.02, 1.02, 0.95), 0.88, 0.20),
 }
 LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
-SETS = ("rinde", "zweig", "stiel") + LEAF
+SETS = ("rinde", "zweig", "stiel", "streu1", "streu2", "wurzel") + LEAF
 # Steine und Erdkrümel: kachelbares Foto (Mittelwert 0,35), dreiseitig projiziert, Farbe je Stück aus drei Stufen
 # Pflanzen aus Tools/Deko/biotop_backen.py, voll deckend geschnitten: (Farbe wie TINT, Durchscheinen, Biegung im Wind, Flattern in cm)
 PFLANZE = {
@@ -41,6 +44,7 @@ PFLANZE = {
     "kraut": (((0.54, 0.64, 0.32), (0.76, 0.84, 0.40), 0.88, 0.26), 0.9, 0.16, 0.050),
     "loewenzahn": (((0.54, 0.62, 0.34), (0.74, 0.80, 0.42), 0.88, 0.26), 0.9, 0.12, 0.040),
     "immergruen": (((0.52, 0.62, 0.50), (0.78, 0.86, 0.66), 0.92, 0.06), 0.8, 0.12, 0.040),
+    "falllaub": (((0.62, 0.58, 0.52), (1.12, 1.08, 0.98), 1.0, 0.0), 0.45, 0.0, 0.012),   # trocken, liegt still
     "triebblatt": (((0.56, 0.66, 0.60), (0.80, 0.86, 0.72), 0.95, 0.15), 0.9, 0.0, 0.080),
     "kiefer": (((0.72, 0.92, 0.54), (1.02, 1.22, 0.70), 0.95, 0.08), 0.5, 0.16, 0.030),
     "tanne": (((0.60, 0.74, 0.56), (0.84, 0.98, 0.74), 0.95, 0.08), 0.4, 0.16, 0.030),
@@ -51,7 +55,7 @@ PFLANZE = {
 # Um diesen Weg bläst Nanite jede Gruppe von Dreiecken auf, bevor es sie als verdeckt oder außerhalb des Bildes aussortiert.
 # Mit 3 cm für alle blieb in Nahaufnahmen fast alles stehen, vor allem das Moos (100.000 Dreiecke je Polster).
 WEG = {"halm": 2.2, "gras": 2.2, "wedel": 2.2, "kraut": 2.1, "loewenzahn": 1.6, "immergruen": 1.6,
-       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6}
+       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6, "falllaub": 0.3}
 FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72), "wand": (0.62, 0.62, 0.62)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
@@ -160,8 +164,9 @@ g = g * lerp(1.0, 0.6, erde * kNah) + lerp(0.55, 2.0, erde) * kHang;    // das F
 mask.r *= lerp(1.0, 0.5 + 0.5 * kSpalt, erde);
 NormalWS = normalize(n + 0.75 * (g - n * dot(g, n)));
 float3 col = Zu < 0.5 ? lerp(Dunkel, Mittel, Zu * 2.0) : lerp(Mittel, Hell, Zu * 2.0 - 1.0);
+//UNTEN
 col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
-col = lerp(float3(0.070, 0.044, 0.027) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
+col = lerp(float3(0.064, 0.050, 0.038) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
 col *= lerp(1.0, lerp(0.72 + 0.30 * kFarbe, kFarbe * kFarbe * 0.95, erde), kNah);   // Stein: feine Grübchen und Staub, sonst glatt wie Porzellan
 float nass = max(1.0 - saturate(Sauber.g), Zufall >= 1.0 ? saturate(1.25 - 0.5 * fine.g / 0.35) : 0.0); // benetzter Rand der Schalen, Steine im Bach (Zufall + 1): dunkel und glänzend
 col *= lerp(1.0, 0.36, nass);
@@ -906,7 +911,10 @@ def stein_material(h, key, tex):
     m.set_editor_property("tangent_space_normal", False)
     h["setp"](m, "used_with_instanced_static_meshes", True)
     h["setp"](m, "used_with_nanite", True)
-    cu = _custom(h, m, STEIN_HLSL.replace("//PIXEL", PIXEL_HLSL).replace("//KOERNCHEN", KOERNCHEN_HLSL), "Stein dreiseitig", [
+    code = STEIN_HLSL.replace("//PIXEL", PIXEL_HLSL).replace("//KOERNCHEN", KOERNCHEN_HLSL)
+    if key == "krume":  # unter dem Humus hat ein Krümel die Farbe der Erde dort (deep in SAND_HLSL), sonst wirkt er aufgestreut
+        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.9, 2.25, 3.1), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"])
+    cu = _custom(h, m, code, "Stein dreiseitig", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),
         ("Zufall", _random(h, m), ""),
@@ -928,6 +936,47 @@ def stein_material(h, key, tex):
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "AO", P.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(h["const1"](m, 0.35, -400, 400), "", P.MP_SPECULAR)
+    return h["finish"](m)
+
+
+WURZEL_HLSL = r"""
+// Feine Wurzel: hellbeige bis braun, längs gerieft, in Flecken klebt Erde daran. UV.x = rundherum, UV.y = Länge
+float a = 0.0, b = 0.0;
+for (int o = 0; o < 2; o++)
+{
+	float3 p = P * (o == 0 ? 4.0 : 34.0) + 17.0 * o, i = floor(p), f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	float s = 0.0;
+	for (int e = 0; e < 8; e++)
+	{
+		float3 c = float3(e & 1, (e >> 1) & 1, (e >> 2) & 1), k = frac((i + c) * float3(0.1031, 0.1030, 0.0973));
+		k += dot(k, k.yzx + 33.33);
+		float3 g = lerp(1.0 - f, f, c);
+		s += frac((k.x + k.y) * k.z) * g.x * g.y * g.z;
+	}
+	if (o == 0) a = s; else b = s;
+}
+float rille = 0.5 + 0.5 * sin(UV.x * 44.0 + 5.0 * b);
+float3 col = lerp(float3(0.150, 0.098, 0.058), float3(0.360, 0.280, 0.185), smoothstep(0.25, 0.75, a));
+col *= (0.72 + 0.40 * b) * lerp(0.82, 1.06, rille);
+float erde = smoothstep(0.52, 0.66, 0.55 * b + 0.45 * (1.0 - a));
+col = lerp(col, float3(0.100, 0.078, 0.058) * (0.7 + 0.6 * b), 0.85 * erde);
+Rough = lerp(0.72, 0.95, erde);
+return col;
+"""
+
+
+def wurzel_material(h):
+    """Wurzeln in der geöffneten Erde (Deko/Bruch.cpp). Mit der Rinde vom Zweig sahen sie aus wie Draht (PC-Runde 23)."""
+    P = unreal.MaterialProperty
+    m = h["new_material"]("M_Deko_wurzel")
+    cu = _custom(h, m, WURZEL_HLSL, "Feine Wurzel", [
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -400), ""),
+        ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -900, -200), ""),
+    ], [("Rough", 1)])
+    MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
+    MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
+    MEL.connect_material_property(h["const1"](m, 0.25, -400, 400), "", P.MP_SPECULAR)
     return h["finish"](m)
 
 
@@ -1282,6 +1331,10 @@ def build(h):
     if not EAL.does_directory_exist(DEKO):
         EAL.make_directory(DEKO)
     mats, fotos = {}, {}
+    try:
+        wurzel_material(h)
+    except Exception as e:  # noqa: BLE001
+        h["warn"]("M_Deko_wurzel fehlgeschlagen: %s" % e)
 
     def foto(satz):
         """Jeden Satz nur einmal holen: ein zweiter Import löscht den ersten, und dessen Material verliert seine Bilder."""
@@ -1366,7 +1419,7 @@ def build(h):
             elif key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "korn", "polster"):
+            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "streu1", "streu2", "wurzel", "korn", "polster"):
                 _nanite(h, mesh, key == "polster" or key in PFLANZE)
             elif key == "wasserfall":
                 _nanite(h, mesh, an=False)      # durchscheinend geht mit Nanite nicht, der Import schaltet es sonst von selbst ein
