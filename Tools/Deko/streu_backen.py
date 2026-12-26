@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Waldstreu und Wurzeln aus Foto-Scans (Poly Haven, CC0): python3 streu_backen.py   (danach out/biotop.blend für die Vorschau)
-  SM_Falllaub_*  einzelne Buchenblätter, aus forest_floor ausgeschnitten, trocken gewölbt, gerollt, verdreht
+  SM_Falllaub_*  einzelne Blätter (Buche, Eiche), selbst gerechnet, trocken gewölbt, gerollt, verdreht
   SM_Streu_*     Flecken Laubstreu mit dem echten Relief des Scans, am Rand sinken sie unter die Erde: der Umriss folgt den Blättern
   SM_Wurzel_*    Wurzelfilz unter der Grasnarbe (A bis D) und einzelne verzweigte Wurzeln (E bis G)
 Die Scans (8k) lädt quellen_laden.py."""
@@ -43,66 +43,98 @@ def farbton(c, satt, hell, braun, ton=LAUBBRAUN):
 
 
 # ------------------------------------------------------------------ einzelne Blätter
-BLAETTER = [305, 1355, 1142, 1133, 1316, 36, 696, 1431, 623, 508, 714, 265, 1003, 899, 1297, 737]      # Nummern der Blätter im Scan
-ZELLE = 512
-OCKER, ROT, GRAU, DUNKEL = (1.42, 0.93, 0.40), (1.55, 0.86, 0.48), (1.22, 0.96, 0.66), (1.30, 0.94, 0.62)
-# je Blatt: Sättigung, Anteil Farbton, Helligkeit, Farbton
-ALTER = [(0.6, 0.80, 0.62, OCKER), (0.5, 0.80, 0.70, ROT), (0.5, 0.88, 0.30, DUNKEL), (0.4, 0.85, 0.66, GRAU),
-         (0.7, 0.62, 0.72, OCKER), (0.5, 0.85, 0.42, ROT), (0.5, 0.85, 0.52, LAUBBRAUN), (0.4, 0.90, 0.24, DUNKEL),
-         (0.7, 0.66, 0.60, OCKER), (0.4, 0.88, 0.50, GRAU), (0.6, 0.82, 0.55, ROT), (0.5, 0.88, 0.34, DUNKEL),
-         (0.6, 0.78, 0.80, LAUBBRAUN), (0.5, 0.85, 0.40, ROT), (0.4, 0.88, 0.60, GRAU), (0.6, 0.80, 0.50, OCKER)]
+ZELLE = 1024
+OCKER, ROT, GRAU, DUNKEL = (1.42, 0.93, 0.40), (1.50, 0.88, 0.48), (1.22, 0.96, 0.66), (1.30, 0.94, 0.62)
+# je Blatt: Helligkeit (linear), Farbton, Verfall 0..1, Eiche statt Buche
+ALTER = [(0.200, OCKER, 0.25, 0), (0.150, ROT, 0.45, 0), (0.050, DUNKEL, 0.80, 0), (0.170, GRAU, 0.60, 0), (0.230, OCKER, 0.15, 1), (0.110, ROT, 0.50, 0), (0.135, LAUBBRAUN, 0.35, 1), (0.036, DUNKEL, 0.95, 0),
+         (0.180, OCKER, 0.40, 0), (0.125, GRAU, 0.85, 0), (0.155, ROT, 0.20, 1), (0.062, DUNKEL, 0.65, 0), (0.210, LAUBBRAUN, 0.20, 0), (0.095, ROT, 0.70, 0), (0.160, GRAU, 0.45, 1), (0.120, OCKER, 0.55, 0)]
+
+
+def blattbild(k):
+    """Ein trockenes Blatt, ganz gerechnet: Umriss, Mittelrippe, Seitenadern, feines Netz, Flecken, Fraß. Die Blätter im Scan sind nur
+    200 Punkte groß und wirkten aus der Nähe wie Leder. Gibt (Farbe linear, Höhe, Alpha, Rauheit)."""
+    from scipy.spatial import cKDTree
+    rng = np.random.default_rng(900 + k)
+    hell, ton, alt, eiche = ALTER[k]
+    Z = ZELLE
+    y, x = np.mgrid[0:Z, 0:Z] / (Z - 1.0)
+    n = lambda w: (lambda v: (v - v.mean()) / v.std())(nd.gaussian_filter(rng.standard_normal((Z, Z)), w))
+    l = 1 - (y - 0.03) / 0.94                                  # 0 Stiel, 1 Spitze
+    krumm = 0.018 * np.sin(2.4 * l + rng.uniform(0, 6)) + 0.010 * np.sin(6 * l + rng.uniform(0, 6))
+    q = x - 0.5 - krumm
+    a, seite = np.abs(q), q > 0
+    versatz = np.where(seite, 0.5, 0.0) + rng.uniform(0, 1)
+    if eiche:
+        paare, schraeg = 5.2, 0.62
+        ph = (l - schraeg * a) * paare + versatz
+        grund = 0.30 * np.clip(l / 0.70, 0, 1) ** 0.85 * np.clip((1.0 - l) / 0.17, 0, 1) ** 0.5
+        lappen = 0.5 - 0.5 * np.cos(2 * np.pi * ((l - 0.30 * a) * paare + versatz + 0.5))
+        rand = grund * (0.66 + 0.42 * lappen ** 0.55) + 0.006 * n(24)
+    else:
+        paare, schraeg = 8.5 + rng.uniform(-1, 1), 0.72
+        ph = (l - schraeg * a - 0.25 * a * a) * paare + versatz
+        rand = 0.335 * np.sin(np.pi * np.clip(l, 0, 1) ** 0.88) ** 0.80 * rng.uniform(0.85, 1.05) + 0.0065 * np.cos(2 * np.pi * ph) + 0.002 * n(9)
+    rand = np.where((l > 0) & (l < 1), rand, 0)
+    stiel = 0.007 * (l < 0.10) * (l > -0.02)
+    tief = np.maximum(rand, stiel) - a                          # Abstand zum Rand, innen positiv
+    al = np.clip(0.5 + tief * Z / 2.0, 0, 1) * (l < 1) * (l > -0.02)
+    vom = np.clip(a / np.maximum(rand, 1e-3), 0, 1)
+    # Adern
+    d = np.abs(((ph + 0.5) % 1) - 0.5) / paare
+    d = np.maximum(d - 0.0, 0) * 0.80
+    seiten = np.exp(-(d / (0.0034 * (1.25 - 0.75 * vom))) ** 2)
+    rippe = np.exp(-(a / (0.0085 * (1.15 - 0.75 * np.clip(l, 0, 1)))) ** 2)
+    # Queradern zwischen den Seitenadern, dann Netz aus Feldern von 0,3 bis 0,5 mm
+    quer = np.exp(-((np.abs(((a * 26 + 0.55 * n(14) + 3 * np.floor(ph)) % 1) - 0.5)) / 0.07) ** 2)
+    def netz_(zahl, breit):
+        c = np.random.default_rng(40 + k).random((zahl, 2))
+        t_ = cKDTree(c)
+        p_ = np.c_[(x + 0.002 * n(6)).ravel(), (y + 0.002 * n(6)).ravel()]
+        dd, ii = t_.query(p_, k=2, workers=1)
+        return np.exp(-((dd[:, 1] - dd[:, 0]).reshape(Z, Z) / breit) ** 2), rng.random(zahl)[ii[:, 0]].reshape(Z, Z)
+    n1, f1 = netz_(2600, 0.0030)
+    n2, f2 = netz_(14000, 0.0016)
+    ader = np.maximum.reduce([rippe, 0.80 * seiten, 0.34 * quer, 0.36 * n1, 0.20 * n2])
+    bauch = np.sin(np.pi * ((ph + 0.0) % 1)) ** 2 * np.clip(1.3 - vom, 0, 1)                        # Blattfläche wölbt sich zwischen den Adern
+    h = 0.9 * rippe + 0.55 * seiten + 0.14 * quer + 0.12 * n1 + 0.05 * n2 + 0.55 * bauch + 0.05 * n(26) + 0.03 * n(5)
+    # Farbe: zwischen den Adern verschieden weit vergangen, am Rand und in Flecken dunkler, dort bleiben helle Adern stehen
+    feld = np.random.default_rng(70 + k).normal(size=4096)[(np.floor(ph).astype(int) * 2 + seite + 200) % 4096]
+    faul = np.clip(0.75 * alt + 0.42 * n(60) + 0.28 * n(16) + 0.10 * n(4) + 0.30 * feld + 0.7 * (vom - 0.55) - 0.55, 0, 1)
+    flecken = np.clip(1.3 * n(7) + 1.8 * n(34) - 4.2 + 1.2 * alt, 0, 1)
+    pilz = np.clip(2.0 * n(2.6) + 1.5 * n(40) - 6.2 + 0.8 * alt, 0, 1)
+    c = np.array(ton, np.float32)[None, None] * hell * np.exp(0.10 * n(60) + 0.05 * n(9) + 0.10 * (f1 - 0.5) + 0.06 * (f2 - 0.5) + 0.12 * feld)[..., None]
+    moder = np.array([0.060, 0.036, 0.021]) * (0.55 + 0.9 * hell / 0.2)
+    c = c * (1 - 0.78 * faul[..., None]) + moder * 0.78 * faul[..., None]
+    c *= (1 - 0.55 * flecken - 0.65 * pilz)[..., None]
+    c = c * (1 + ((0.95 if alt > 0.3 else -0.42) * ader * (0.7 + 0.8 * faul))[..., None]) * (0.86 + 0.24 * bauch)[..., None]
+    c *= (1 - 0.30 * np.clip(1 - tief / 0.012, 0, 1) * np.clip(0.6 + 0.5 * n(20), 0, 1))[..., None]
+    # Fraß: am Rand Buchten, innen Löcher, bei alten Blättern bleibt das Netz stehen
+    loch = np.clip((0.75 * n(20) + 0.35 * n(6) + 0.5 * alt - 2.05) * 5, 0, 1)
+    bucht = np.clip((n(26) + 0.25 * n(5) + 0.9 * alt - 2.0) * 6, 0, 1) * (tief < 0.055)
+    halt = np.maximum(rippe > 0.3, seiten > 0.5)
+    weg_ = np.maximum(loch, bucht) * ~halt
+    rand_ = np.clip(nd.gaussian_filter(weg_.astype(np.float32), 5) * 2.2, 0, 1)
+    c *= (1 - 0.55 * rand_)[..., None]
+    al = al * (1 - weg_)
+    rau = np.clip(0.80 + 0.08 * faul - 0.10 * (1 - alt) * (1 - ader), 0, 1)
+    return np.clip(c, 0.004, 0.6).astype(np.float32), h.astype(np.float32), al.astype(np.float32), rau.astype(np.float32)
 
 
 def falllaub():
-    c, d, n = scan("forest_floor", "diff"), scan("forest_floor", "disp", True), scan("forest_floor", "nor_gl")
-    c2 = nd.uniform_filter(c, (9, 9, 1))
-    m = (c2.max(2) - c2.min(2)) / (c2.max(2) + 1e-3) > 0.62
-    m = nd.binary_fill_holes(nd.binary_closing(nd.binary_opening(m, iterations=4), iterations=6))
-    l, _ = nd.label(m)
-    ort = nd.find_objects(l)
     A = 4 * ZELLE
-    farbe, normal, alpha, hoehe = np.zeros((A, A, 3), np.float32), np.zeros((A, A, 3), np.float32) + (0.5, 0.5, 1.0), np.zeros((A, A), np.float32), np.zeros((A, A), np.float32)
-    lang = []
-    for k, i in enumerate(BLAETTER):
-        s = tuple(slice(max(0, x.start - 6), x.stop + 6) for x in ort[i - 1])
-        a = nd.gaussian_filter((l[s] == i).astype(np.float32), 1.6)
-        auf = (ZELLE - 40) / max(a.shape)
-        gross = lambda x: np.stack([nd.zoom(x[..., q], auf, order=1) for q in range(3)], -1) if x.ndim == 3 else nd.zoom(x, auf, order=1)
-        innen = nd.binary_erosion(l[s] == i, iterations=4)
-        # Farbe über den Rand hinaus ziehen, sonst schimmert der Beton in den Kanten
-        nah = nd.distance_transform_edt(~innen, return_distances=False, return_indices=True)
-        cz, nz, az, hz = gross(c[s][nah[0], nah[1]]), gross(n[s][nah[0], nah[1]]), gross(a), gross(nd.gaussian_filter(d[s][nah[0], nah[1]], 4))
-        h, w = az.shape
-        y, x = ZELLE * (k // 4) + (ZELLE - h) // 2, ZELLE * (k % 4) + (ZELLE - w) // 2
-        # verschieden alt: ocker, rotbraun, grau verwittert, fast schwarz vermodert
-        satt, ton, hell, braun = ALTER[k]
-        # Adern des Fotos deutlicher, dazu Stockflecken: Laub ist nie gleichmäßig wie Leder
-        scharf = lambda v, weite: v - np.stack([nd.gaussian_filter(v[..., q], weite) for q in range(3)], -1)
-        cz = np.clip(cz + 0.22 * scharf(cz, 9) + 0.10 * scharf(cz, 3), 0.01, 1)
-        nz = np.concatenate([np.clip(0.5 + (nz[..., :2] - 0.5) * 1.7, 0, 1), nz[..., 2:]], -1)
-        frng = np.random.default_rng(300 + k)
-        wolke = lambda weite: (lambda v: (v - v.mean()) / v.std())(nd.gaussian_filter(frng.standard_normal(az.shape), weite))
-        faul = np.clip(0.9 * (0.6 * wolke(34) + 0.5 * wolke(9)) - (0.1 if k % 3 else 0.7), 0, 1)
-        punkte = np.clip(2.2 * wolke(3.2) - 4.6, 0, 1)
-        cz = cz * (1 - 0.30 * faul - 0.35 * punkte)[..., None]
-        if k % 5 in (1, 3):                                    # Fraß und Löcher
-            loch = np.clip(1.4 * wolke(13) + 0.5 * wolke(5) - 2.55, 0, 1)
-            az = az * (1 - np.clip(loch * 6, 0, 1))
-            cz = cz * (1 - 0.5 * np.clip(nd.gaussian_filter(np.clip(loch * 6, 0, 1), 5) * 2, 0, 1))[..., None]
-        # Bilddreieck: Zelle ganz füllen (Rand in Blattfarbe), dann ausschneiden
+    farbe, normal, alpha, rauh = np.zeros((A, A, 3), np.float32), np.zeros((A, A, 3), np.float32), np.zeros((A, A), np.float32), np.zeros((A, A), np.float32)
+    for k in range(16):
         z = (slice(ZELLE * (k // 4), ZELLE * (k // 4 + 1)), slice(ZELLE * (k % 4), ZELLE * (k % 4 + 1)))
-        farbe[z] = farbton(cz[innen_mitte(az)][None].mean(1), satt, hell, ton, braun)
-        farbe[y:y + h, x:x + w] = farbton(cz, satt, hell, ton, braun)
-        normal[y:y + h, x:x + w] = nz
-        alpha[y:y + h, x:x + w] = az
-        hoehe[y:y + h, x:x + w] = hz - np.median(hz[az > 0.5])
-        lang.append(max(h, w) / ZELLE)
-    maske = np.stack([np.ones((A, A)), np.full((A, A), 0.80) - 0.15 * (farbe.mean(2) < 0.18), alpha], -1)
+        c, h, a, r = blattbild(k)
+        h = nd.gaussian_filter(h, 0.7)
+        nn = np.stack([-np.gradient(h, axis=1) * 5.0, np.gradient(h, axis=0) * 5.0, np.ones_like(h)], -1)
+        farbe[z], normal[z], alpha[z], rauh[z] = c ** (1 / 2.2), nn / np.linalg.norm(nn, axis=-1, keepdims=True) * 0.5 + 0.5, a, r
+    maske = np.stack([np.ones((A, A)), rauh, alpha], -1)
     sichern("falllaub", farbe, normal, maske)
     al, no = alpha.astype(np.float64), np.asarray(normal * 255, np.float64)
     rng = np.random.default_rng(7)
     for k in range(16):
-        q = 22
+        q = 26
         g = np.linspace(-0.5, 0.5, q + 1)
         P = [(x, y, 0.0) for y in g for x in g]
         F = [(j * (q + 1) + i, j * (q + 1) + i + 1, (j + 1) * (q + 1) + i + 1, (j + 1) * (q + 1) + i) for j in range(q) for i in range(q)]
@@ -148,7 +180,7 @@ def woelben(P, k, rng):
     L, B = np.abs(s).max(), np.abs(q).max()
     rolle, spitze, dreh, knit = [(0.7, 0.5, 0.2, 0.020), (2.3, 0.3, 0.3, 0.030), (0.4, 1.6, 0.0, 0.025), (1.3, 0.8, 0.7, 0.035)][k % 4]
     if k in (6, 13):
-        rolle = 4.2                                            # fast zum Röhrchen gerollt
+        rolle = 2.7                                            # fast zum Röhrchen gerollt
     rolle *= 0.8 + 0.4 * rng.random()
     # quer rollen: Bogen mit Winkel rolle über die halbe Breite, zur Spitze stärker
     th = rolle * (0.75 + 0.35 * s / L) * q / B

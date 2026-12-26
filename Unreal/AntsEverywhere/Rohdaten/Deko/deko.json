@@ -117,241 +117,241 @@
   "textur": "calathea"
  },
  "SM_Falllaub_A": {
-  "dreiecke": 5432,
+  "dreiecke": 6028,
   "max": [
-   1.195,
-   1.454,
-   0.55
+   1.034,
+   1.523,
+   0.528
   ],
   "min": [
-   -1.11,
-   -1.587,
-   -0.077
+   -1.057,
+   -1.518,
+   -0.06
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_B": {
-  "dreiecke": 4248,
+  "dreiecke": 5796,
   "max": [
-   0.647,
-   1.337,
-   0.762
+   0.651,
+   1.393,
+   0.722
   ],
   "min": [
-   -0.528,
-   -1.39,
-   -0.082
+   -0.54,
+   -1.335,
+   -0.062
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_C": {
-  "dreiecke": 5244,
+  "dreiecke": 5420,
   "max": [
-   0.875,
-   0.87,
-   0.679
+   0.773,
+   0.918,
+   0.742
   ],
   "min": [
-   -0.824,
-   -1.262,
-   -0.045
+   -0.82,
+   -1.213,
+   -0.041
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_D": {
-  "dreiecke": 5404,
+  "dreiecke": 6280,
   "max": [
-   0.82,
-   1.116,
-   0.612
+   0.899,
+   1.14,
+   0.821
   ],
   "min": [
-   -0.711,
-   -1.253,
-   -0.039
+   -0.828,
+   -1.229,
+   -0.026
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_E": {
-  "dreiecke": 4604,
+  "dreiecke": 4920,
   "max": [
-   0.76,
-   1.114,
-   0.331
+   0.712,
+   0.859,
+   0.301
   ],
   "min": [
-   -0.757,
-   -1.147,
-   -0.038
+   -0.729,
+   -1.402,
+   -0.024
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_F": {
-  "dreiecke": 3372,
+  "dreiecke": 5684,
   "max": [
-   0.644,
-   1.297,
-   0.67
+   0.708,
+   1.365,
+   0.636
   ],
   "min": [
-   -0.476,
-   -1.416,
-   -0.087
+   -0.616,
+   -1.348,
+   -0.083
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_G": {
-  "dreiecke": 4136,
+  "dreiecke": 4888,
   "max": [
-   0.366,
-   0.939,
-   0.789
+   0.43,
+   0.793,
+   0.637
   ],
   "min": [
-   -0.38,
-   -1.317,
-   -0.051
+   -0.404,
+   -1.462,
+   -0.039
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_H": {
-  "dreiecke": 3904,
+  "dreiecke": 6388,
   "max": [
-   0.67,
-   1.074,
-   0.565
+   0.8,
+   1.129,
+   0.615
   ],
   "min": [
-   -0.538,
-   -1.183,
-   -0.059
+   -0.689,
+   -1.128,
+   -0.065
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_I": {
-  "dreiecke": 5172,
+  "dreiecke": 5408,
   "max": [
-   0.717,
-   1.218,
-   0.391
+   0.762,
+   1.239,
+   0.404
   ],
   "min": [
-   -0.619,
-   -1.213,
-   -0.03
+   -0.762,
+   -1.192,
+   -0.031
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_J": {
-  "dreiecke": 3484,
+  "dreiecke": 5520,
   "max": [
-   0.468,
-   1.061,
-   0.664
+   0.52,
+   1.168,
+   0.571
   ],
   "min": [
-   -0.465,
-   -1.189,
-   -0.033
+   -0.392,
+   -1.082,
+   -0.035
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_K": {
-  "dreiecke": 3536,
+  "dreiecke": 4980,
   "max": [
-   0.684,
-   1.011,
-   0.86
+   0.839,
+   0.902,
+   0.468
   ],
   "min": [
-   -0.634,
-   -1.509,
-   -0.056
+   -0.974,
+   -1.618,
+   -0.062
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_L": {
-  "dreiecke": 5056,
+  "dreiecke": 6000,
   "max": [
-   1.213,
-   1.373,
-   1.23
+   1.063,
+   1.415,
+   0.754
   ],
   "min": [
-   -0.97,
-   -1.586,
-   -0.1
+   -0.883,
+   -1.544,
+   -0.141
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_M": {
-  "dreiecke": 3672,
+  "dreiecke": 5164,
   "max": [
-   0.88,
-   1.356,
-   0.48
+   0.815,
+   1.345,
+   0.428
   ],
   "min": [
-   -0.854,
-   -1.337,
-   -0.037
+   -0.813,
+   -1.347,
+   -0.035
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_N": {
-  "dreiecke": 5056,
+  "dreiecke": 5600,
   "max": [
-   0.618,
-   1.631,
+   0.627,
+   1.649,
    0.859
   ],
   "min": [
-   -0.455,
-   -1.513,
-   -0.073
+   -0.494,
+   -1.495,
+   -0.08
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_O": {
-  "dreiecke": 4604,
+  "dreiecke": 4976,
   "max": [
-   1.225,
-   1.217,
-   1.006
+   1.109,
+   1.065,
+   0.585
   ],
   "min": [
-   -1.031,
-   -1.817,
-   -0.053
+   -1.064,
+   -1.969,
+   -0.047
   ],
   "quelle": "biotop",
   "textur": "falllaub"
  },
  "SM_Falllaub_P": {
-  "dreiecke": 4696,
+  "dreiecke": 6116,
   "max": [
-   1.115,
-   1.191,
-   1.038
+   0.942,
+   1.201,
+   0.682
   ],
   "min": [
-   -0.966,
-   -1.314,
-   -0.207
+   -0.824,
+   -1.304,
+   -0.097
   ],
   "quelle": "biotop",
   "textur": "falllaub"

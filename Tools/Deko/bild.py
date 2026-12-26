@@ -279,7 +279,7 @@ def laubnetz(m, key, col, nm):
     k = m.math("ADD", m.math("MULTIPLY", feld.outputs[0], m.math("SUBTRACT", hell, 1.12)), 1.12)
     k = m.math("ADD", m.math("MULTIPLY", m.math("SUBTRACT", k, 1.0), nah), 1.0)
     bump = m.n("ShaderNodeBump")
-    m.link(m.math("MULTIPLY", nah, 0.3), bump.inputs[0])
+    m.link(m.math("MULTIPLY", nah, 0.16), bump.inputs[0])
     bump.inputs[1].default_value = 0.003
     m.link(feld.outputs[0], bump.inputs["Height"])
     m.link(nm.outputs[0], bump.inputs["Normal"])
@@ -671,7 +671,7 @@ black = simple("laus", (0.02, 0.025, 0.012), 0.45)
 bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.06)
 o0 = bpy.context.object
 o0.data.materials.append(black)
-for p in S["aphids"]:
+for p in S["aphids"] if "--draussen" not in sys.argv else []:      # im Spiel sind es echte Laus-Formen (AntMeshKit), hier nur Platzhalter
     add(o0.data, Matrix.Translation(B(p)), None)
 # Ameisen nur als Größenvergleich: drei Kugeln
 for i, p in enumerate(S["ants"]):

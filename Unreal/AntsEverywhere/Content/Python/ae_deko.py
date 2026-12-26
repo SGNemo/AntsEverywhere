@@ -44,7 +44,7 @@ PFLANZE = {
     "kraut": (((0.54, 0.64, 0.32), (0.76, 0.84, 0.40), 0.88, 0.26), 0.9, 0.16, 0.050),
     "loewenzahn": (((0.54, 0.62, 0.34), (0.74, 0.80, 0.42), 0.88, 0.26), 0.9, 0.12, 0.040),
     "immergruen": (((0.52, 0.62, 0.50), (0.78, 0.86, 0.66), 0.92, 0.06), 0.8, 0.12, 0.040),
-    "falllaub": (((0.46, 0.41, 0.33), (1.00, 0.90, 0.70), 1.0, 0.0), 0.45, 0.0, 0.012),   # trocken, liegt still
+    "falllaub": (((0.72, 0.68, 0.60), (1.10, 1.02, 0.90), 1.0, 0.0), 0.55, 0.0, 0.012),   # trocken, liegt still
     "triebblatt": (((0.56, 0.66, 0.60), (0.80, 0.86, 0.72), 0.95, 0.15), 0.9, 0.0, 0.080),
     "kiefer": (((0.72, 0.92, 0.54), (1.02, 1.22, 0.70), 0.95, 0.08), 0.5, 0.16, 0.030),
     "tanne": (((0.60, 0.74, 0.56), (0.84, 0.98, 0.74), 0.95, 0.08), 0.4, 0.16, 0.030),
@@ -55,7 +55,7 @@ PFLANZE = {
 # Um diesen Weg bläst Nanite jede Gruppe von Dreiecken auf, bevor es sie als verdeckt oder außerhalb des Bildes aussortiert.
 # Mit 3 cm für alle blieb in Nahaufnahmen fast alles stehen, vor allem das Moos (100.000 Dreiecke je Polster).
 WEG = {"halm": 3.1, "gras": 3.2, "wedel": 3.1, "kraut": 2.1, "loewenzahn": 1.6, "immergruen": 1.6,
-       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6, "falllaub": 0.6}
+       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6, "falllaub": 0.8}
 FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72), "wand": (0.62, 0.62, 0.62)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
@@ -486,9 +486,9 @@ return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fe
 
 MATT = ("halm", "gras", "wedel", "kraut")
 # Zellen des Adernetzes je UV-Einheit: rund 0,2 mm große Felder (gröber sah es aus wie Echsenhaut), wie im echten Buchenblatt
-LAUBNETZ = {"falllaub": 640.0, "streu1": 910.0, "streu2": 1010.0}
+LAUBNETZ = {"streu1": 910.0, "streu2": 1010.0}
 LAUBNETZ_HLSL = r"""
-// Trockenes Laub aus der Nähe: Das Foto trägt nur 130 Punkte je cm und wird dort weich. Darüber liegt das feine Adernetz
+// Trockenes Laub aus der Nähe: Das Foto trägt nur 130 Punkte je cm und wird dort weich. Darüber liegt das feine Adernetz Falllaub trägt seine Adern in der Textur (streu_backen.py).
 // des Blattes: helle Äderchen um kleine gewölbte Felder, jedes etwas anders getönt. Nur nah gerechnet.
 struct FNetz
 {
@@ -511,7 +511,7 @@ BRANCH if (nah > 0.0)
 	}
 	float feld = smoothstep(0.0, 0.30, sqrt(d2) - sqrt(d1));
 	c *= lerp(1.0, lerp(1.12, 0.82 + 0.32 * ton, feld), nah);
-	Hang = normalize(float3(Relief.xy - ort * 0.22 * feld * nah, max(Relief.z, 0.2)));
+	Hang = normalize(float3(Relief.xy - ort * 0.13 * feld * nah, max(Relief.z, 0.2)));
 }
 return c;
 """

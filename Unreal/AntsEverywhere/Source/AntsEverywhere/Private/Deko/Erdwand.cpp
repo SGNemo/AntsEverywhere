@@ -212,7 +212,7 @@ namespace Deko
 				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), x = (float)k * 4.0f + 3.4f * (b - 0.5f);
 				const float ab = m::max(0.0f, m::max(-x, x - 20.0f));
 				if (d < (ab > 12.0f ? 0.65f : 0.22f) || x < x0 + 0.2f || x > x1 - 0.2f) continue;
-				Strang(Strang, z, x, a < 0.7f ? 0.5f + 0.8f * a : 1.5f + 9.0f * (a - 0.7f), 1.6f * (c1 - 0.5f), 0.022f + 0.075f * d * d * d, 3.0f + 9.0f * z.Next(), ab > 8.0f ? 1 : 2);
+				Strang(Strang, z, x, a < 0.7f ? 0.5f + 0.8f * a : 1.5f + 9.0f * (a - 0.7f), 1.6f * (c1 - 0.5f), 0.026f + 0.085f * d * d, 3.0f + 9.0f * z.Next(), ab > 8.0f ? 1 : 2);
 			}
 			// Steine: viele kleine, wenige große, nach unten mehr. Gut zur Hälfte in der Erde, wie frisch angeschnitten
 			for (int k = (int)std::ceil(x0 / 0.55f); (float)k * 0.55f < x1; k++)
@@ -225,7 +225,7 @@ namespace Deko
 				const size_t i = Suche(x);
 				if (sp[i].oben - t < boden + 0.5f || !Fest(i, t) || !Fest(i, t + 0.4f * gross) || !Fest(i, t - 0.4f * gross)) continue;
 				const bool fels = gross > 0.75f;
-				Setzen(fels ? FelsI + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(x + versatz, t) - 0.10f * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, b);
+				Setzen(fels ? FelsI + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(x + versatz, t) - 0.10f * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, 0.45f * b);
 			}
 		}
 

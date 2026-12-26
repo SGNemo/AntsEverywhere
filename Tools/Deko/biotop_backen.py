@@ -174,8 +174,8 @@ def blattbilder(name, asset, mass, normal=None, adern=0.0):
 
 
 def blaetter():
-    """Nur die Bilder der Kräuter und Gräser."""
-    for tex, asset, mass, nm, adern in (("halm", "grass_medium_02", 2048, 1024, 0.10), ("gras", "grass_medium_01", 2048, 1024, 0.0), ("wedel", "fern_02", 1024, None, 0.0),
+    """Nur die Bilder der Kräuter und Gräser. Keine gebackenen Nerven: Im Foto liegen viele Halme schräg, dort wurden Querstreifen daraus. ADERN_HLSL rechnet sie."""
+    for tex, asset, mass, nm, adern in (("halm", "grass_medium_02", 2048, 1024, 0.0), ("gras", "grass_medium_01", 2048, 1024, 0.0), ("wedel", "fern_02", 1024, None, 0.0),
                                         ("kraut", "celandine_01", 1024, None, 0.0), ("loewenzahn", "dandelion_01", 1024, None, 0.0), ("immergruen", "periwinkle_plant", 2048, 1024, 0.0)):
         blattbilder("T_Deko_" + tex, asset, mass, nm, adern)
 
