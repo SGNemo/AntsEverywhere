@@ -1,5 +1,5 @@
 // Bach und Wasserfall mit dem echten Material-Code (BACH_HLSL, FALL_HLSL aus ae_deko.py), ohne Unreal, im Browser gerechnet.
-// Vorher build/dekoszene out/spiel. Aufruf: node bach_wasser.js ZIEL [Zeit in s]     (Playwright mit Chromium nötig)
+// Vorher build/dekoszene out/spiel und python3 wald_bild.py. Aufruf: node bach_wasser.js ZIEL [Zeit in s]     (Playwright mit Chromium nötig)
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 const AE = path.join(__dirname, '../../Unreal/AntsEverywhere/'), py = fs.readFileSync(AE + 'Content/Python/ae_deko.py', 'utf8');
 const glsl = n => py.match(new RegExp(n + ' = r"""([\\s\\S]*?)"""'))[1].replace(/float([234])/g, 'vec$1').replace(/\blerp\(/g, 'mix(').replace(/saturate\(/g, 'sat(').replace(/frac\(/g, 'fract(')
