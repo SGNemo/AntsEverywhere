@@ -1089,7 +1089,7 @@ namespace AntVis
                 const float3 d = from - to;
                 const float len = m::length(d);
                 const float3 dir = m::dot(d, fwdG) > 0.25f * len ? m::normalizesafe(d, fwdG) : fwdG;
-                AP_Push(f, Part::Petiole, (from + to) * 0.5f - up * (0.002f * ps1), dir, up, float3(ps1, ps1, ps1 * m::clamp(len / (0.030f * ps1), 0.85f, 1.6f)), data);
+                AP_Push(f, Part::Petiole, (from + to) * 0.5f - up * (0.002f * ps1), dir, up, float3(ps1 * 0.56f, ps1, ps1 * m::clamp(len / (0.030f * ps1), 0.85f, 1.6f)), data);
             };
             const float3 fwdGa = m::normalizesafe(bend(fwdG), fwdG), upGa = m::normalizesafe(bend(up), up);
             if (queen && ps.queenParts)
@@ -1189,7 +1189,7 @@ namespace AntVis
             {
                 AP_Push(f, scan ? Part::HeadScan : Part::Head, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::Mesosoma, b.thorax, fwdG, up, float3(s), data);
-                float3 gw = b.gaster + fwdG * (0.016f - 0.168f * (sl - 1.0f) * 0.5f) * s; // sitzt dicht am Hinterrücken wie am echten Tier
+                float3 gw = b.gaster + fwdG * (0.022f - 0.168f * (sl - 1.0f) * 0.5f) * s; // sitzt dicht am Hinterrücken wie am echten Tier
                 const float3 ga = pivot + bend(gw - pivot);
                 petiole(b.thorax - fwdG * 0.043f * s, ga + fwdGa * (0.077f * s * sl), s);
                 AP_Push(f, Part::Gaster, ga, fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
@@ -1217,8 +1217,8 @@ namespace AntVis
                     around(p, 4);
                     knee = p[1]; ankle = p[2]; foot = p[3];
                 }
-                AP_Rod(f, Part::Femur, hip, knee, 0.016f * s, up, data);
-                AP_Rod(f, Part::Tibia, knee, ankle, 0.011f * s, up, data);
+                AP_Rod(f, Part::Femur, hip, knee, 0.0140f * s, up, data);
+                AP_Rod(f, Part::Tibia, knee, ankle, 0.0094f * s, up, data);
                 AP_Rod(f, Part::Tarsus, ankle, foot, 0.011f * s, up, data);
             }
             for (int sd = 0; sd < 2; sd++)
@@ -1233,7 +1233,7 @@ namespace AntVis
                 // Beide Rohre sind am Knick offen: ineinander schieben, sonst sieht man dort hindurch. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
                 const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);
                 AP_Rod(f, Part::Scape, p[0] - (scan ? ds * 0.0012f + up * 0.0012f : ds * 0.0008f + up * 0.0015f) * s, p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
-                AP_Rod(f, Part::Funiculus, p[1] - dg * (0.0045f * s) + ds * (0.0010f * s), p[2], 0.011f * s, up, data);
+                AP_Rod(f, Part::Funiculus, p[1] - dg * (0.0045f * s) + ds * (0.0010f * s), p[2], 0.0098f * s, up, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,
             // Geberin beim Füttern weit offen

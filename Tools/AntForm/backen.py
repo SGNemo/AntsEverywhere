@@ -242,7 +242,7 @@ def gitter(q, ringe, spalten, nr=520, ns=220):
     entlang, damit die Ränder auch mit wenig Dreiecken scharf bleiben."""
     V, N, C = (q[k][:nr * ns].reshape(nr, ns, -1).astype(np.float64) for k in "vnc")
     if ringe > 20:                                  # Platten liegen flacher aufeinander: halbe Stufenhöhe, sonst ist der Umriss gezackt
-        V = V + .5 * (gaussian_filter1d(V, 16, axis=0, mode="nearest") - V) * np.clip(np.minimum(np.arange(nr), nr - 1 - np.arange(nr)) / 40, 0, 1)[:, None, None]
+        V = V + .72 * (gaussian_filter1d(V, 16, axis=0, mode="nearest") - V) * np.clip(np.minimum(np.arange(nr), nr - 1 - np.arange(nr)) / 40, 0, 1)[:, None, None]
     A = np.arange(spalten) * (ns / spalten); w = A / ns * 2 * np.pi
     kk = [k + .010 * np.cos(2 * w) + .014 * np.minimum(np.sin(w), 0) + .0014 * np.sin(w * 9 + i) - .0008 * np.sin(w * 23) for i, k in enumerate(KANTEN)]
     rand = [-SAUM, -.012, -.0030, -.0004, .0004, .0060] if ringe > 20 else []
@@ -373,9 +373,10 @@ def brust(ringe=260, spalten=176, hr=36, hs=26):
     zu = np.sqrt(np.clip(1 - np.clip((-.034 - z) / .0172, 0, 1) ** 2.6, 0, 1)); vz = np.sqrt(np.clip(1 - np.clip((z - .055) / .0150, 0, 1) ** 3, 0, 1)); yy = yy * zu - .001 * (1 - zu)
     z8 = z[:, None]; h = halb[None]
     naht = lambda z0, tiefe, b: tiefe * np.exp(-((z8 - z0) / b) ** 2) * np.clip(1.9 - h, 0, 1)
-    rr = rr - naht(.0300 - .012 * np.sin(np.clip(halb, 0, 1.6)) ** 2, .00075, .0009) - naht(.0135 + .001 * np.cos(2 * halb), .0011, .0016)      # Naht hinter dem Vorderrücken, Mulde vor dem letzten Abschnitt
+    rr = rr - naht(.0300 - .012 * np.sin(np.clip(halb, 0, 1.6)) ** 2, .0012, .0013) - naht(.0135 + .001 * np.cos(2 * halb), .0019, .0021)      # Naht hinter dem Vorderrücken, Mulde vor dem letzten Abschnitt
     rr = rr + .0016 * np.exp(-((z8 - .0128) / .0016) ** 2 - ((h - .55) / .09) ** 2) + .0010 * np.exp(-((z8 + .020) / .0016) ** 2 - ((h - 1.35) / .09) ** 2) - .0005 * np.exp(-((z8 + .020) / .0006) ** 2 - ((h - 1.35) / .035) ** 2)      # Atemlöcher
     z = z + .11 * np.maximum(z - .022, 0)            # Vorderrücken bis unter den Kopf gezogen, sonst klafft dort eine Lücke
+    rr = rr * (1 - .13 * np.exp(-((z8 - .0135) / .0085) ** 2) * np.sin(np.clip(h, 0, 2.2)) ** 2 + .07 * np.exp(-((z8 + .014) / .012) ** 2) * np.sin(np.clip(h, 0, 2.2)) ** 2)      # Taille vor dem letzten Abschnitt deutlicher: im Spiel sieht man sie sonst von oben nicht
     rr = rr * (zu * np.maximum(vz, .02))[:, None]; j = np.minimum(np.arange(spalten), spalten - np.arange(spalten)); rr = np.maximum(rr[:, j], 1e-5)
     V = np.stack([rr * np.sin(w), yy[:, None] + rr * np.cos(w), np.repeat(z[:, None], spalten, 1)], -1).reshape(-1, 3)
     i = np.arange((ringe - 1) * spalten); n1 = i // spalten * spalten + (i + 1) % spalten; F = np.concatenate([np.stack([i, i + spalten, n1], 1), np.stack([n1, i + spalten, n1 + spalten], 1)])
@@ -416,10 +417,12 @@ def main(ordner):
             q["c"] = q["c"].copy(); q["c"][:, 0] = np.clip((q["c"][:, 3] - .28) / .72, 0, 1); q["c"][:, 3] = 1
             if film == "Schenkel":                  # der Ansatz an der Hüfte ist dunkel wie sie, nur das Knie ist hell
                 q["c"][:, 0] *= np.clip((q["v"][:, 2] - .5) / 2.0, .12, 1)
+            if film in ("Schenkel", "Schiene"):     # Knie nur wenig heller als das Bein, sonst sitzt dort eine orange Kugel
+                q["c"][:, 0] *= .72
             if film == "Fuss":                      # Krallen etwas zierlicher, aus der Ferne sähen sie sonst wie Haken aus
                 for k in "vh":                      # Haut und Härchen gleich, sonst schweben Härchen neben den Krallen
                     q[k] = q[k].astype(np.float64); z = q[k][..., 2]; t = np.clip(z - 12.2, 0, 1)
-                    q[k][..., 0] *= 1 - .40 * t; q[k][..., 2] = z - .40 * t * (z - 12.2)
+                    q[k][..., 0] *= 1 - .55 * t; q[k][..., 2] = z - .55 * t * (z - 12.2)
             if film == "Geissel":
                 q["c"][:, 0] = q["c"][:, 0].mean() + (q["c"][:, 0] - q["c"][:, 0].mean()) * .25     # Glieder gehen auch farblich ineinander über
         elif film == "Kiefer":
