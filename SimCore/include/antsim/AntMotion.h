@@ -435,6 +435,10 @@ namespace AntSim
         /// cm) und Radius; Radius 0 = alle Ameisen. Weiter weg wird nur noch aus Sand/Glas geholt. Der Aufrufer setzt beides vor ScheduleBodies, z. B. jedes Bild.
         float3 CollideFocus; // [nicht speichern]
         float CollideRadius = 0; // [nicht speichern]
+        /// Bis zu diesem Abstand vom Fokus rechnet die Kollision NearIterations statt collideIterations Durchläufe (setzt FocusNearest, 0 = nie)
+        float NearRadius = 0; // [nicht speichern]
+        static constexpr int NearCount = 250, NearIterations = 9; // so viele Tiere, so viele Durchläufe je Bild
+        static constexpr float NearReach = 8.0f;                 // weiter weg sieht man nicht, ob Leiber ineinander stecken (cm)
         /// Setzt CollideFocus und CollideRadius so, dass die `count` Ameisen, die `camera` am nächsten sind, darin liegen (mindestens
         /// `least` cm). Ein fester Umkreis reichte nicht: Das Nest liegt mitten in der Erde, oft weiter als 8 cm von der Kamera.
         /// Der Umkreis wächst sofort und schrumpft langsam, sonst wechseln Tiere am Rand ständig zwischen getrennt und nicht getrennt.
