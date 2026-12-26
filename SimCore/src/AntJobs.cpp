@@ -386,8 +386,12 @@ namespace AntSim
             int wait = cold ? 0 : forage.WaitDistance(self, a);
             if (wait > 0 && distOut[ci] != Far)
             {
-                if (distOut[ci] <= wait && !AtSurface(c)) { a.stepLength = p.restPause; return; }
-                field = distOut;
+                // Sie wartet an ihrer Stelle, nicht im Loch selbst: Wer von draußen kommt, geht erst so weit hinein, und wo es voll ist,
+                // rückt sie ein Stück tiefer. Sonst verstopfen die Wartenden den Eingang.
+                const int at = distOut[ci];
+                const bool free = ts.restRoom <= 0.0f || !restLoad.IsCreated() || restLoad[crowdGrid.Index(c)] <= 1.0f;
+                if (at >= math::max(ts.foragerDoor, wait - 6) && at <= wait + 12 && free && !AtSurface(c)) { a.stepLength = p.restPause; return; }
+                field = at <= wait && !AtSurface(c) && distRest[ci] != Far ? distRest : distOut;
                 awake = true;
             }
         }
@@ -481,7 +485,9 @@ namespace AntSim
             math::hash(uint2((uint)self ^ 0x0c07u, (uint)((time + 7.0f * (float)(self % 86)) / 600.0f))) % 1000u < (uint)(1000.0f * ts.queenCourt);
         const bool onQueen = !courtier && ts.queenRoom > 0.0f && mode == ModeRest && useTasks && self > 0 && !flee && !spill && !waits && !callow && tasks[self].task != Task::QueenCare && (queenFar < 0.6f * ts.queenRoom || !Still(self, 9.0f)) && (queenFar < ts.queenRoom || (queenFar < 1e8f && c.y > queenCell.y && (float)(c.y - queenCell.y) < 2.0f * ts.queenRoom && math::length(float2((c - queenCell).xz())) < ts.queenRoom)); // auch nicht an der Decke über ihr
         if (onQueen) { awake = true; home = false; }
-        if (parked && !home && !onQueen)
+        // Das Eingangsloch ist keine Kammer, auch wenn es dort offen ist: Dort bleibt niemand sitzen, sonst steckt der Eingang voller Müßiger
+        const bool inDoor = distOut[ci] < ts.foragerDoor && !AtSurface(c);
+        if (parked && !home && !onQueen && !inDoor)
         {
             // Hier sitzt sie gut: schläft ein wie im Haufen (sonst zählte sie weiter als Gedränge und triebe das Graben an)
             if (!awake || tasks[self].since >= ts.minAwake) { AntTask tk = tasks[self]; if (tk.asleep == 0) { tk.asleep = 1; tk.since = 0.0f; tasks[self] = tk; } }
@@ -493,7 +499,7 @@ namespace AntSim
         // (höchstens neun Minuten je Ruhephase, sonst wandert sie ohne Ende, wenn sie nicht hinkommt)
         const bool nearer = !BroodFull(self) && awake && !Still(self, 9.0f);
         const bool apart = heapR > 0.0f && nearer && dHere == 0 && useTasks && !TaskRules::RestsAsForager(ts, tasks[self]) && math::length(float3(heapAt - c)) > heapR;
-        if (mode == ModeRest && useTasks && !onQueen && !courtier && !apart && !flee && !spill && !waits && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && !AtSurface(c) && !IsCold(c) &&
+        if (mode == ModeRest && useTasks && !onQueen && !inDoor && !courtier && !apart && !flee && !spill && !waits && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && !AtSurface(c) && !IsCold(c) &&
             (dHere == 0 || foragerSits || home || (!nearer && (distFree[ci] == 0 || distRest[ci] == 0 || distBrood[ci] == 0 || Openness(c, 2, p.glassOpenness) > 40.0f))) && Still(self)) // in irgendeiner Kammer, nicht im Gang
         {
             a.stepLength = p.restPause;
@@ -554,7 +560,7 @@ namespace AntSim
             else if (far < 26.0f) { offHeap = true; toHeap = v / far; home = false; toLarva = true; }
         }
         // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
-        if (mode == ModeRest && useTasks && awake && !flee && !home && !spill && !offHeap && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated() &&
+        if (mode == ModeRest && useTasks && awake && !inDoor && !flee && !home && !spill && !offHeap && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated() &&
             huddle[crowdGrid.Index(c)] >= (TaskRules::RestsAsForager(ts, tasks[self]) ? ts.huddleStayForager : ts.huddleStay) &&
             (!ts.restAtBrood || dHere == 0 || dHere == Far) && // ein Haufen anderswo soll sich nicht festsetzen: erst zur Brut gehen
             math::hash(uint2((uint)self, (uint)(time / 60.0f))) % 10u < 8u)
