@@ -295,6 +295,7 @@ namespace
 , float3(4.1f, 2.2f, -4.6f), float3(4.1f, 0.0f, 0.0f), 40.0f, 1800, 700 },
             { "arbeiterin_schraeg", float3(0.45f, 0.30f, 0.42f), float3(0.0f, 0.04f, -0.01f), 40.0f, 1400, 1000 },
             { "arbeiterin_seite", float3(-0.65f, 0.06f, -0.02f), float3(0.0f, 0.04f, -0.02f), 35.0f, 1400, 800 },
+            { "brust_nah", float3(0.24f, 0.17f, 0.10f), float3(0.0f, 0.045f, 0.0f), 32.0f, 1400, 1000 }, // Brust aus dem Scan, Hüften und Stielchen
             { "arbeiterin_oben", float3(0.0f, 0.85f, -0.05f), float3(0.0f, 0.0f, -0.03f), 35.0f, 1000, 1200 },
             { "kopf_nah", float3(0.16f, 0.12f, 0.33f), float3(0.0f, 0.05f, 0.12f), 30.0f, 1200, 900 },
             { "jungtier_kropf_last", float3(1.8f, 0.7f, -1.4f), float3(1.75f, 0.03f, 0.0f), 40.0f, 1600, 900 },
