@@ -1204,6 +1204,8 @@ def fall_material(h):
     m = h["new_material"]("M_Deko_wasserfall")
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     h["setp"](m, "translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    # Vorgabe ist nach der Tiefenunschärfe: Dann schneidet das scharfe Wasser harte Zacken in unscharfe Blätter davor
+    h["setp"](m, "translucency_pass", unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF)
     m.set_editor_property("tangent_space_normal", False)
     zeit = h["expr"](m, unreal.MaterialExpressionTime, -900, 0)
     farbe = h["expr"](m, unreal.MaterialExpressionVertexColor, -900, 100)
