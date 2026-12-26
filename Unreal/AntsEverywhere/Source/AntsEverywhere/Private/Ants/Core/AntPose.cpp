@@ -611,26 +611,31 @@ namespace AntVis
             }
         };
         for (int q = 0; q < count; q++) ballsOf(q);
-        // Paare in Reichweite, einmal je Bild gesucht (die Stücke rücken je Bild nur wenig)
+        // Paare in Reichweite, einmal je Bild gesucht (die Stücke rücken je Bild nur wenig), beim ersten Aufbau öfter
         std::vector<std::pair<int, int>> pairs;
-        grid.clear();
-        for (int q = 0; q < count; q++)
+        auto findPairs = [&]
         {
-            const Rest& b = R[(size_t)lie[(size_t)q]];
-            const int64_t cx = cellOf(b.pos.x), cy = cellOf(b.pos.y), cz = cellOf(b.pos.z);
-            for (int64_t x = cx - 1; x <= cx + 1; x++) for (int64_t y = cy - 1; y <= cy + 1; y++) for (int64_t z = cz - 1; z <= cz + 1; z++)
+            pairs.clear();
+            grid.clear();
+            for (int q = 0; q < count; q++)
             {
-                auto it = grid.find(id(x, y, z));
-                if (it == grid.end()) continue;
-                for (int o : it->second)
+                const Rest& b = R[(size_t)lie[(size_t)q]];
+                const int64_t cx = cellOf(b.pos.x), cy = cellOf(b.pos.y), cz = cellOf(b.pos.z);
+                for (int64_t x = cx - 1; x <= cx + 1; x++) for (int64_t y = cy - 1; y <= cy + 1; y++) for (int64_t z = cz - 1; z <= cz + 1; z++)
                 {
-                    const Rest& a = R[(size_t)lie[(size_t)o]];
-                    const float reach = 0.52f * (a.len + b.len) + 0.02f;
-                    if (m::lengthsq(a.pos - b.pos) < reach * reach) pairs.emplace_back(o, q);
+                    auto it = grid.find(id(x, y, z));
+                    if (it == grid.end()) continue;
+                    for (int o : it->second)
+                    {
+                        const Rest& a = R[(size_t)lie[(size_t)o]];
+                        const float reach = 0.52f * (a.len + b.len) + 0.02f;
+                        if (m::lengthsq(a.pos - b.pos) < reach * reach) pairs.emplace_back(o, q);
+                    }
                 }
+                grid[id(cx, cy, cz)].push_back(q);
             }
-            grid[id(cx, cy, cz)].push_back(q);
-        }
+        };
+        findPairs();
         // wer sich bewegt, weckt seine Nachbarn
         for (const auto& pr : pairs)
         {
@@ -640,10 +645,25 @@ namespace AntVis
         }
         std::vector<float3> before((size_t)count);
         for (int q = 0; q < count; q++) before[(size_t)q] = R[(size_t)lie[(size_t)q]].pos;
+        // nie durch eine Wand vom Platz weg (sonst läge es hinter der Kammerecke im Freien): bis vor die Wand zurück
+        auto behindWall = [&](Rest& b)
+        {
+            const float3 way = b.pos - b.home;
+            if (m::lengthsq(way) <= 0.05f * 0.05f || F.Solid(b.home)) return;
+            for (int k = 1; k <= 8; k++)
+                if (F.Solid(b.home + way * (k / 8.0f))) { b.pos = b.home + way * ((k - 1) / 8.0f); return; }
+        };
         // Ein ganz neues Bild (Start, Laden, Schnitt) wird gleich fertig gerechnet, sonst rückt alles sichtbar langsam nach
-        const int rounds = f.broodFresh ? 60 : 3;
+        const int rounds = f.broodFresh ? m::clamp(40000 / m::max(1, count), 60, 300) : 3; // sehr viel Brut: Ladezeit begrenzen
         for (int it = 0; it < rounds; it++)
         {
+            if (it > 0 && it % 5 == 0)
+            {
+                // Beim ersten Aufbau rücken Stücke weit genug, um an neue Nachbarn zu geraten. Und wer hinter eine Wand geriet, muss
+                // schon jetzt zurück: erst ganz am Ende landete er wieder mitten in den anderen.
+                for (int q = 0; q < count; q++) { behindWall(R[(size_t)lie[(size_t)q]]); ballsOf(q); }
+                findPairs();
+            }
             for (int q = 0; q < count; q++) { push[(size_t)q] = float3(0, 0, 0); turn[(size_t)q] = 0.0f; touch[(size_t)q] = 0.0f; squeeze[(size_t)q] = 0.0f; }
             for (const auto& pr : pairs)
             {
@@ -710,7 +730,7 @@ namespace AntVis
                 const float lift = jam > 0.0f && (push[(size_t)q].y >= -0.2f * squeeze[(size_t)q]) ? jam * calm * (0.4f + 1.2f * AP_Hash01((uint32_t)lie[(size_t)q], 77)) : 0.0f;
                 const float lim = 0.02f, l = m::length(d);
                 if (l > lim) d = d * (lim / l);
-                b.pos += d + float3(0, lift - m::min(0.003f, 0.012f * b.len) * calm, 0); // Gewicht (Eier leicht, sonst drückt es sie in den Boden)
+                b.pos += d + float3(0, lift - m::min(0.0015f, 0.006f * b.len) * calm, 0); // Gewicht (Eier leicht, sonst drückt es sie in den Boden)
                 if (b.stage != AntSim::Brood::Egg) b.yaw += m::clamp(turn[(size_t)q] * soft * calm, -0.08f, 0.08f);
                 // nicht vom Platz wegwandern: dort sucht die Pflegerin es
                 float3 h = b.pos - b.home;
@@ -759,11 +779,7 @@ namespace AntVis
             Rest& b = R[(size_t)lie[(size_t)q]];
             if (b.still >= 12) continue;
             f.broodMoving++;
-            // nie durch eine Wand vom Platz weg (sonst läge es hinter der Kammerecke im Freien): bis vor die Wand zurück
-            const float3 way = b.pos - b.home;
-            if (m::lengthsq(way) > 0.05f * 0.05f && !F.Solid(b.home))
-                for (int k = 1; k <= 8; k++)
-                    if (F.Solid(b.home + way * (k / 8.0f))) { b.pos = b.home + way * ((k - 1) / 8.0f); break; }
+            behindWall(b);
             b.openAge--;
             // höchstens 0,1 mm je Bild (außer beim ersten Aufbau): die Brut gleitet, sie springt nicht
             float3 d = b.pos - before[(size_t)q];
@@ -1541,6 +1557,25 @@ namespace AntVis
 
     // ------------------------------------------------------------------ ganzes Bild
 
+    namespace
+    {
+        /// Ist das Tier mit der Erde weggelassen? Bei der Nestöffnung bleibt der Boden jeder Kammer als Absatz stehen: Was darauf
+        /// liegt oder läuft, bleibt zu sehen, auch wenn die Luft darüber schon zur Öffnung gehört.
+        bool Gone(const AntSim::SimWorld& w, const AntSim::CutInfo& cut, int3 c)
+        {
+            const AntSim::GridInfo& g = w.Soil.Grid;
+            if (!cut.IsCut(c, g.size)) return false;
+            if (!cut.open) return true;
+            for (int k = 0; k < 8; k++) // Haufen in den Kammern sind mehrere Tiere hoch
+            {
+                const int3 q(c.x, c.y - k, c.z);
+                if (!g.InBounds(q)) return true;
+                if (w.Soil.Cells[g.Index(q)] != AntSim::CellType::Air) return cut.IsCut(q, g.size);
+            }
+            return true;
+        }
+    }
+
     void BuildFrame(PoseFrame& out, const AntSim::SimWorld& w, const AntSim::AntRigSystem& rig, const AntSim::CutInfo& cut,
                     float3 cam, const PoseSettings& ps)
     {
@@ -1572,7 +1607,7 @@ namespace AntVis
             if (br.stage == AntSim::Brood::None) continue;
             if (br.carrier > 0 && br.carrier < n && ants[br.carrier].state == AntSim::AntState::BroodCarry && ants[br.carrier].broodItem == bi)
                 continue; // wird getragen: oben bei der Trägerin gezeichnet
-            if (cut.IsCut(br.cell, g.size)) continue;
+            if (Gone(w, cut, br.cell)) continue;
             int key = g.Index(br.cell);
             int k = perCell[key]++;
             // Lage im Häufchen: dieselbe Formel wie die Körper-Kollision (AntMotion, PartHashJob::BroodPos),
@@ -1678,7 +1713,7 @@ namespace AntVis
             const AntSim::Ant& a = ants[i];
             const AntSim::AntBody& b = bodies[i];
             if (a.state == AntSim::AntState::Unborn || b.init == 0) continue;
-            if (cut.IsCut(g.WorldToCell(b.thorax), g.size)) continue;
+            if (Gone(w, cut, g.WorldToCell(b.thorax))) continue;
             AntLook look;
             look.body = &b;
             look.world = &w;
@@ -1751,7 +1786,7 @@ namespace AntVis
             if (co.state == AntSim::Corpse::None) continue;
             if (co.carrier > 0 && co.carrier < n && ants[co.carrier].state == AntSim::AntState::CorpseCarry && ants[co.carrier].broodItem == ci)
                 continue; // wird getragen: bei der Trägerin gezeichnet
-            if (cut.IsCut(co.cell, g.size)) continue;
+            if (Gone(w, cut, co.cell)) continue;
             int key = g.Index(co.cell);
             int k = corpsePerCell[key]++;
             float sz = co.size > 0.0f ? co.size : 1.0f;
@@ -1775,7 +1810,7 @@ namespace AntVis
             for (int k = 0; k < sx.Length(); k++)
             {
                 const AntSim::Sexual& x = sx[k];
-                if (x.state == AntSim::Sexual::None || cut.IsCut(x.cell, g.size)) continue;
+                if (x.state == AntSim::Sexual::None || Gone(w, cut, x.cell)) continue;
                 const bool gyne = x.caste == AntSim::Caste::Gyne;
                 AntLook look;
                 look.state = AntSim::AntState::Rest;
@@ -1796,7 +1831,7 @@ namespace AntVis
             const float4 sp = spots[k];
             if (sp.w <= 0.0f) continue;
             int3 c((int)sp.x, (int)sp.y, (int)sp.z);
-            if (cut.IsCut(c, g.size)) continue;
+            if (Gone(w, cut, c)) continue;
             int blots = m::clamp((int)std::ceil(sp.w * 0.5f), 1, 6);
             float3 base = g.Center(c) - float3(0, 0.5f * g.cell, 0);
             for (int q = 0; q < blots; q++)
@@ -1823,7 +1858,7 @@ namespace AntVis
         for (int k = 0; k < waste.Length(); k++)
         {
             const AntSim::WasteItem& wi = waste[k];
-            if (wi.kind == AntSim::WasteItem::None || wi.carrier > 0 || cut.IsCut(wi.cell, g.size)) continue;
+            if (wi.kind == AntSim::WasteItem::None || wi.carrier > 0 || Gone(w, cut, wi.cell)) continue;
             out.Own(0x50000000u + (unsigned)k);
             int q = wastePerCell[g.Index(wi.cell)]++;
             float a = q * 2.39996f + AP_Hash01((uint32_t)k, 0x111) * 6.283f, r = g.cell * 0.3f * std::sqrt((float)q);
@@ -1860,7 +1895,7 @@ namespace AntVis
         for (int k = 0; k < intr.Length(); k++)
         {
             const AntSim::Intruder& it = intr[k];
-            if (it.state == AntSim::Intruder::None || cut.IsCut(it.body.cell, g.size)) continue;
+            if (it.state == AntSim::Intruder::None || Gone(w, cut, it.body.cell)) continue;
             AntLook look;
             look.state = AntSim::AntState::Explore;
             look.id = 0x90000u + (unsigned)k;
@@ -1920,7 +1955,7 @@ namespace AntVis
         for (int k = 0; k < aphids.Length(); k++)
         {
             const AntSim::Aphid& ap = aphids[k];
-            if (!ap.alive || cut.IsCut(ap.cell, g.size)) continue;
+            if (!ap.alive || Gone(w, cut, ap.cell)) continue;
             float3 nrm = m::normalizesafe(ap.normal, float3(0, 1, 0));
             // auf der Oberfläche des Stängels sitzen: Achse und Radius wie UAntHabitatComponent (Item(Plant), StemR)
             float3 seat = g.Center(ap.cell) - nrm * (0.5f * g.cell);
@@ -2009,7 +2044,7 @@ namespace AntVis
         {
             const AntSim::Prey& pr = prey[k];
             const AntSim::InsectBody& ib = w.Habitat.Insects[k];
-            if (pr.mg <= 0.0f || ib.init == 0 || cut.IsCut(pr.cell, g.size)) continue;
+            if (pr.mg <= 0.0f || ib.init == 0 || Gone(w, cut, pr.cell)) continue;
             InsectLook look;
             look.kind = pr.kind; look.state = pr.state;
             look.feet = ib.feet; look.fwd = ib.fwd; look.up = ib.up;
@@ -2039,31 +2074,59 @@ namespace AntVis
             }
     }
 
-    void ClearView(PoseFrame& f, float3 cam, int own, float back, float3 look)
+    // Abstand eines Punkts zum Kasten um das Teil (cm)
+    static float PartGap(int p, const Inst& i, const float3& at)
     {
         struct Box { float3 lo, hi; };
         static const std::vector<Box> boxes = [] {
             std::vector<Box> b((size_t)Part::Count);
-            for (int p = 0; p < (int)Part::Count; p++)
+            for (int k = 0; k < (int)Part::Count; k++)
             {
-                const MeshData md = BuildPart((Part)p, 0);
+                const MeshData md = BuildPart((Part)k, 0);
                 Box x{ float3(1e9f), float3(-1e9f) };
                 for (const float3& v : md.pos) { x.lo = m::min(x.lo, v); x.hi = m::max(x.hi, v); }
-                b[(size_t)p] = x;
+                b[(size_t)k] = x;
             }
             return b;
         }();
-        // Abstand eines Punkts zum Kasten um das Teil (cm)
-        auto gap = [&](int p, const Inst& i, const float3& at) {
-            const Box& x = boxes[(size_t)p];
-            const float3 d = at - i.pos;
-            const float3 fw = m::normalizesafe(i.fwd, float3(0, 0, 1)), up = m::normalizesafe(i.up - fw * m::dot(i.up, fw), float3(0, 1, 0));
-            const float3 q(m::dot(d, m::cross(up, fw)), m::dot(d, up), m::dot(d, fw));
-            return m::length(m::max(m::max(x.lo * i.scale - q, q - x.hi * i.scale), float3(0, 0, 0)));
-        };
-        constexpr uint64_t AntKey = 0x10000000u, AntKeys = 0x10000000u; // Schlüssel wie in AddAnt
+        const Box& x = boxes[(size_t)p];
+        const float3 d = at - i.pos;
+        const float3 fw = m::normalizesafe(i.fwd, float3(0, 0, 1)), up = m::normalizesafe(i.up - fw * m::dot(i.up, fw), float3(0, 1, 0));
+        const float3 q(m::dot(d, m::cross(up, fw)), m::dot(d, up), m::dot(d, fw));
+        return m::length(m::max(m::max(x.lo * i.scale - q, q - x.hi * i.scale), float3(0, 0, 0)));
+    }
+
+    static constexpr uint64_t AntKey = 0x10000000u, AntKeys = 0x10000000u; // Schlüssel wie in AddAnt
+    static bool IsAnt(const Inst& i) { const uint64_t k = i.key >> 16; return k >= AntKey && k < AntKey + AntKeys; }
+
+    void ClearSight(PoseFrame& f, float3 cam, int own, float3 look, float radius)
+    {
         const uint64_t me = AntKey + (uint64_t)m::max(own, 0);
-        auto isAnt = [&](const Inst& i) { const uint64_t k = i.key >> 16; return k >= AntKey && k < AntKey + AntKeys; };
+        const float len = m::distance(cam, look);
+        auto blocks = [&](int p, const Inst& i) {
+            if (i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;
+            for (float t = 0.0f; t < 0.93f; t += 0.06f / m::max(len, 0.06f)) // dicht hinter und neben ihr bleibt alles stehen
+                if (PartGap(p, i, m::lerp(cam, look, t)) < m::lerp(0.03f, radius, t)) return true;
+            return false;
+        };
+        std::vector<uint64_t> gone; // Ameisen, von denen auch nur ein Teil im Weg ist
+        for (int p = 0; p < (int)Part::Count; p++)
+        {
+            std::vector<Inst>& l = f.list[p];
+            l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) {
+                if ((i.key >> 16) == me || m::distance(i.pos, look) > len + 1.5f || !blocks(p, i)) return false;
+                if (IsAnt(i)) gone.push_back(i.key >> 16);
+                return true;
+            }), l.end());
+        }
+        std::sort(gone.begin(), gone.end());
+        for (std::vector<Inst>& l : f.list)
+            l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) { return IsAnt(i) && std::binary_search(gone.begin(), gone.end(), i.key >> 16); }), l.end());
+    }
+
+    void ClearView(PoseFrame& f, float3 cam, int own, float back, float3 look, float3 chest, float3 tail)
+    {
+        const uint64_t me = AntKey + (uint64_t)m::max(own, 0);
         const bool ride = own >= 0, behind = ride && back > 0.02f;
         const float reach = 0.6f + back;
 
@@ -2073,9 +2136,13 @@ namespace AntVis
             for (int p = 0; p < (int)Part::Count; p++)
                 for (const Inst& i : f.list[p])
                 {
-                    if (!isAnt(i) || (i.key >> 16) == me || m::distance(i.pos, cam) > reach || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) continue;
-                    bool hit = gap(p, i, cam) < 0.09f;
-                    for (int k = 1; behind && k < 8 && !hit; k++) hit = gap(p, i, m::lerp(cam, look, k / 8.0f)) < 0.13f - 0.0125f * k; // freie Sicht auf sie, dicht bei ihr bleiben alle stehen
+                    // Auch Brut: Vor der Königin lag sie als weiße Wand, von ihr selbst war nichts zu sehen (PC-Runde 24)
+                    if ((i.key >> 16) == me || m::distance(i.pos, cam) > reach || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) continue;
+                    bool hit = PartGap(p, i, cam) < (IsAnt(i) ? 0.09f : 0.16f);
+                    for (int k = 1; behind && k < 8 && !hit; k++) {
+                        const float r = 0.13f - 0.0125f * k;
+                        hit = PartGap(p, i, m::lerp(cam, look, k / 8.0f)) < r || PartGap(p, i, m::lerp(cam, chest, k / 8.0f)) < 0.7f * r || PartGap(p, i, m::lerp(cam, tail, k / 8.0f)) < 0.5f * r;
+                    } // freie Sicht auf sie, dicht bei ihr bleiben alle stehen
                     if (hit) gone.push_back(i.key >> 16);
                 }
         std::sort(gone.begin(), gone.end());
@@ -2085,13 +2152,13 @@ namespace AntVis
             const bool leg = p == (int)Part::Femur || p == (int)Part::Tibia || p == (int)Part::Tarsus;
             std::vector<Inst>& l = f.list[p];
             l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) {
-                if (ride && isAnt(i))
+                if (ride)
                 {
-                    if ((i.key >> 16) == me) return leg && !behind;
+                    if (IsAnt(i) && (i.key >> 16) == me) return leg && !behind;
                     if (std::binary_search(gone.begin(), gone.end(), i.key >> 16)) return true;
                 }
                 if (m::distance(i.pos, cam) > 0.6f || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;
-                return gap(p, i, cam) < 0.03f;
+                return PartGap(p, i, cam) < 0.03f;
             }), l.end());
         }
     }

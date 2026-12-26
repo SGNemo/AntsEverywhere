@@ -166,7 +166,7 @@ namespace Deko
 				d = std::min(o, d + std::min(std::max(o - d, -1.2f), 2.6f)); // liegt an der Wand an, frei hing sie wie ein Kabel davor
 				const float t = (float)i / steps, rr = r * (1.0f - 0.8f * t) * rng.Range(0.8f, 1.25f); // knotig
 				// kommt aus der Erde heraus und taucht unterwegs immer wieder halb hinein
-				const float in = std::max(0.0f, 2.4f - 0.8f * i) + rr / f.g.cell * (0.9f * std::sin(wave * i + phase) - 0.1f);
+				const float in = std::max(0.0f, 5.0f - 1.5f * i) + rr / f.g.cell * (0.9f * std::sin(wave * i + phase) - 0.1f);
 				q.at.push_back(f.At(u, y, glass ? d - rr / f.g.cell * 0.4f : d + in));
 				q.r.push_back(rr);
 				bend = 0.72f * bend + rng.Range(-0.24f, 0.24f);
@@ -175,6 +175,16 @@ namespace Deko
 				y -= std::cos(dir) * 1.1f;
 				if (depth < 2 && i > 4 && rng.Next() < 0.16f)
 					Grow(f, rng, u, y, dir + (rng.Next() < 0.5f ? -1.0f : 1.0f) * rng.Range(0.5f, 1.1f), rr * rng.Range(0.4f, 0.65f), (int)((steps - i) * rng.Range(0.3f, 0.7f)), depth + 1, m, glass);
+			}
+			// Beide Enden stecken in der Erde und laufen dünn aus: abgeschnitten lagen sie wie Streichhölzer auf der Wand
+			const size_t n = q.at.size();
+			if (n < 6) return;
+			const float3 into = f.At(0, 0, 1) - f.At(0, 0, 0);
+			for (size_t k = 0; k < 4; k++)
+			{
+				if (!glass) q.at[n - 1 - k] = q.at[n - 1 - k] + into * (3.4f - 1.0f * (float)k);
+				q.r[n - 1 - k] *= 0.25f + 0.2f * (float)k;
+				q.r[k] *= 0.4f + 0.15f * (float)k;
 			}
 			Tube(q, m);
 		}
@@ -187,6 +197,11 @@ namespace Deko
 
 	void BuildBruch(const BruchBoden& w, const AntSim::NestWindow& win, Bruch& out)
 	{
+		const auto NearRoom = [&](float u, float y, float gap) {
+			for (const AntSim::NestWindow::Room& r : win.Rooms)
+				if (u > r.u0 - gap && u < r.u1 + 1 + gap && y > r.y0 - gap && y < r.y1 + 1 + 1.6f * gap) return true;
+			return false;
+		};
 		out.loose.clear();
 		out.roots = RootMesh();
 		if (win.Open.empty() || win.NestColumns == 0) return;
@@ -212,21 +227,12 @@ namespace Deko
 			q.up = sm::normalizesafe(n + float3(rng.Range(-0.2f, 0.2f), rng.Range(-0.2f, 0.2f), rng.Range(-0.2f, 0.2f)), n);
 			const float big = rng.Next();
 			if (p < 0.10f + 0.08f * heap) { q.mesh = KoernerA + (int)(rng.Next() * 3.999f); q.scale = rng.Range(0.7f, 1.15f); sink = 0.012f; }
-			else if (p < 0.10f + 0.27f * heap) { q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0); q.scale = 0.055f + 0.07f * big + 0.42f * std::pow(big, 9.0f); sink = 0.24f * q.scale; }
+			// klein und halb versunken: große helle lagen in PC-Runde 24 wie Popcorn auf der Wand. Die Klumpen kommen aus dem Relief
+			else if (p < 0.10f + 0.20f * heap) { q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0); q.scale = 0.035f + 0.05f * big + 0.16f * std::pow(big, 9.0f); sink = 0.34f * q.scale; }
 			else if (p > 0.40f && p < 0.401f + 0.006f * heap) { q.mesh = rng.Next() < 0.35f ? KiesA + (int)(rng.Next() * 2.999f) : KieselA + 2 * (int)(rng.Next() * 1.999f); q.scale = 0.05f + 0.10f * big + 0.55f * std::pow(big, 12.0f); sink = (0.16f + 0.18f * rng.Next()) * q.scale; q.up = sm::normalizesafe(n + float3(rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f)), n); }
 			else if (p > 0.60f && p < 0.604f) { q.mesh = rng.Next() < 0.5f ? RindenkruemelA : RindenkruemelB; q.scale = 0.12f + 0.3f * big * big; sink = 0.01f; }
 			else continue;
-			if (q.scale > 0.12f && (q.mesh == KrumeA || q.mesh == KrumeB || q.mesh <= KiesC))
-			{
-				// Große Brocken nie vor eine Kammer, sie verdecken sonst die Tiere
-				bool room = false;
-				for (int k = 0; k < 16 && !room; k++)
-				{
-					const float g = 0.3927f * k, x = a + std::cos(g) * (k & 1 ? 3.0f : 6.0f), z = b + std::sin(g) * (k & 1 ? 3.0f : 6.0f);
-					room = x > 1.0f && z > 1.0f && x < win.U - 1.0f && z < win.Y - 1.0f && !f.Soil(x, z, f.Depth(x, z));
-				}
-				if (room) continue;
-			}
+			if (q.scale > 0.075f && NearRoom(a, b, 9.0f)) continue; // Brocken nie vor eine Kammer, sie verdecken sonst die Tiere
 			q.pos = f.At(a, b, d) - n * sink;
 			out.loose.push_back(q);
 		}
@@ -248,11 +254,11 @@ namespace Deko
 			BruchRng rng(u + 5003, y);
 			const bool corner = du != 0.0f && dy != 0.0f;     // Ecken runden sich zuerst
 			if (dy > 0.0f && !corner) continue;               // der Boden bleibt frei: dort laufen Ameisen über die Kante
-			if (rng.Next() > (corner ? 0.55f : 0.22f)) continue;
+			if (rng.Next() > (corner ? 0.45f : 0.20f)) continue;
 			const float len = std::sqrt(du * du + dy * dy), off = rng.Range(0.1f, corner ? 0.75f : 0.5f);
 			Inst q;
 			q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0);
-			q.scale = rng.Range(0.09f, corner ? 0.16f : 0.13f);
+			q.scale = rng.Range(0.05f, corner ? 0.10f : 0.08f);
 			q.up = sm::normalizesafe(float3(rng.Range(-1, 1), rng.Range(-1, 1), rng.Range(-1, 1)), float3(0, 1, 0));
 			q.yaw = rng.Range(0.0f, 6.2831853f);
 			q.tint = rng.Next();
@@ -288,25 +294,25 @@ namespace Deko
 		for (int u = 3; u < win.U - 3; u++)
 		{
 			BruchRng rng(u, 7001);
-			if (rng.Next() < 0.20f)
+			if (rng.Next() < 0.055f) // wenige: als Vorhang verdeckten sie das Nest (PC-Runde 24)
 			{
 				const int top = f.Top((float)u, f.Cell(u, win.Y - 1));
 				float y = f.Under((float)u, (float)std::min(top, win.Y - 1)) - rng.Range(0.0f, 6.0f);
 				if (y > 3.0f && f.Depth((float)u, y) > 3.0f)
-					Grow(f, rng, (float)u, y, rng.Range(-0.5f, 0.5f), 0.009f + 0.026f * std::pow(rng.Next(), 4.0f), (int)rng.Range(14.0f, 62.0f), 0, out.roots);
+					Grow(f, rng, (float)u, y, rng.Range(-0.5f, 0.5f), 0.007f + 0.016f * std::pow(rng.Next(), 4.0f), (int)rng.Range(10.0f, 34.0f), 0, out.roots);
 			}
 		}
 		// Wurzelfilz: viele kurze, haarfeine Fasern dicht unter dem Gras, in Büscheln
 		for (int u = 3; u < win.U - 3; u++)
 		{
 			BruchRng rng(u, 8009);
-			const int many = (int)(6.0f * f.Heap(u, 500, 0.0f) * rng.Next() + rng.Next());
+			const int many = (int)(2.2f * f.Heap(u, 500, 0.0f) * rng.Next() + rng.Next());
 			for (int k = 0; k < many; k++)
 			{
 				const float a = u + rng.Next();
 				const float y = f.Under(a, (float)std::min(f.Top(a, f.Cell(u, win.Y - 1)), win.Y - 1)) - rng.Range(0.0f, 4.0f);
 				if (y < 3.0f || f.Depth(a, y) < 3.0f) continue;
-				Grow(f, rng, a, y, rng.Range(-0.9f, 0.9f), rng.Range(0.006f, 0.013f), (int)rng.Range(5.0f, 19.0f), 2, out.roots);
+				Grow(f, rng, a, y, rng.Range(-0.9f, 0.9f), rng.Range(0.004f, 0.009f), (int)rng.Range(4.0f, 13.0f), 2, out.roots);
 			}
 		}
 		for (int y = 6; y < win.Y - 12; y++)
@@ -314,7 +320,7 @@ namespace Deko
 		{
 			if (f.Cell(u, y) < 4.0f) continue;
 			BruchRng rng(u, y + 9001);
-			if (rng.Next() > 0.0018f) continue;
+			if (rng.Next() > 0.0018f || NearRoom((float)u, (float)y, 7.0f)) continue;
 			if (!f.Soil((float)u, (float)y, f.Depth((float)u, (float)y))) continue;
 			Grow(f, rng, (float)u, (float)y, rng.Range(-1.3f, 1.3f), rng.Range(0.009f, 0.022f), (int)rng.Range(8.0f, 30.0f), 1, out.roots);
 		}

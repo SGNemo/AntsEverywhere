@@ -485,14 +485,14 @@ def polster(seed, triebe=46):
             p, t = punkte[k], richt[min(k, n - 1)]
             e1 = eins(np.cross(t, vek(0.3, 0.9, 0.1)))
             e2 = np.cross(t, e1)
-            for q in range(3):
-                w = q * 2 * math.pi / 3
-                V.append(p + (e1 * math.cos(w) + e2 * math.sin(w)) * dick * (1 - 0.7 * k / n))
+            for q in range(5):
+                w = q * 2 * math.pi / 5
+                V.append(p + (e1 * math.cos(w) + e2 * math.sin(w)) * dick * (1 - 0.7 * k / n if k < n else 0.02))     # Ende spitz, nicht offen
                 C.append((1.0, ton, 0.9))
                 UV.append((0.5, 0.0))
         for k in range(n):
-            for q in range(3):
-                F.append((n0 + 3 * k + q, n0 + 3 * k + (q + 1) % 3, n0 + 3 * k + 3 + (q + 1) % 3, n0 + 3 * k + 3 + q))
+            for q in range(5):
+                F.append((n0 + 5 * k + q, n0 + 5 * k + (q + 1) % 5, n0 + 5 * k + 5 + (q + 1) % 5, n0 + 5 * k + 5 + q))
         zahl, dreh = int(laenge / 0.0046), r.uniform(0, 6.28)
         sichel = eins(r.normal(0, 1, 3) + vek(0, 0, -0.8)) * r.uniform(0.1, 0.45)
         for j in range(zahl):
@@ -731,6 +731,12 @@ def nadel(seed, l, paar=False):
     m, n = 34, len(schnitt)
 
     def rohr(punkte, breite, drehung, ton):
+        # Beide Enden laufen rund zu: Ein gerader Schnitt sah aus Ameisenhöhe aus wie ein abgesägtes Rohr
+        runde = lambda p, q, b: [(p + (p - q).normalized() * b * 1.5 * math.sin(w), b * math.cos(w)) for w in (0.5, 0.95, 1.3, 1.5)]
+        vorn, hinten = runde(punkte[0], punkte[1], breite[0])[::-1], runde(punkte[-1], punkte[-2], breite[-1])
+        punkte = [p for p, _ in vorn] + list(punkte) + [p for p, _ in hinten]
+        drehung = [drehung[0]] * 4 + list(drehung) + [drehung[-1]] * 4
+        breite = [b for _, b in vorn] + list(breite) + [b for _, b in hinten]
         ringe = []
         for j, p in enumerate(punkte):
             d = (punkte[min(j + 1, len(punkte) - 1)] - punkte[max(j - 1, 0)]).normalized()
@@ -760,7 +766,7 @@ def nadel(seed, l, paar=False):
             t = j / (m - 1)
             pk.append(Vector((-0.5 * l + t * lang, seite * 0.010 + oeffnung * l * t ** 0.8 + bogen * l * 4 * t * (1 - t) * 0.6 + haken * l * t ** 3
                               + 0.004 * noise.noise(Vector((t * 4, seed, i))), 0.012 + auf * 4 * t * (1 - t) + 0.006 * noise.noise(Vector((t * 3, i, seed))))))
-            bk.append(0.0068 * min(1.0, 0.80 + 1.6 * t) * max(0.10, 1 - t ** 24) * (1 + 0.05 * noise.noise(Vector((t * 11, seed, i)))))
+            bk.append(0.0068 * min(1.0, 0.80 + 1.6 * t) * max(0.10, 1 - t ** 9) * (1 + 0.05 * noise.noise(Vector((t * 11, seed, i)))))
             wk.append(dreh0 + dreh1 * t)
         g = r.uniform(0.10, 0.24)
         rohr(pk, bk, wk, lambda t, g=g: max(0.02, g + 0.12 * math.sin(2.2 * t) - 0.16 * max(0.0, t - 0.88) / 0.12))

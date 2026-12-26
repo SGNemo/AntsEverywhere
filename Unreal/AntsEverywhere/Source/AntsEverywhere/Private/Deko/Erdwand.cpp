@@ -247,6 +247,61 @@ namespace Deko
 		float Lang(const Form& f, int seite) { return f.r > 0.0f ? 0.5f * Pi * f.r : m::length(f.Punkt(seite, 1.0f, 0.0f) - f.Punkt(seite, 0.0f, 0.0f)); }
 	}
 
+	namespace
+	{
+		/// Oberkante je Spalte der Wand (Zellen, geglättet); u zählt wie im Schnitt mit der x- oder z-Achse
+		std::vector<float> Kante(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int seite)
+		{
+			const bool quer = seite == 0 || seite == 2;
+			const int U = quer ? g.size.x : g.size.z;
+			std::vector<float> k((size_t)U);
+			for (int u = 0; u < U; u++)
+			{
+				float sum = 0.0f, wt = 0.0f;
+				for (int a = m::max(0, u - 6); a <= m::min(U - 1, u + 6); a++)
+				{
+					const int x = quer ? a : seite == 1 ? 0 : g.size.x - 1, z = quer ? (seite == 0 ? 0 : g.size.z - 1) : a;
+					const float q = 7.0f - std::fabs((float)(a - u));
+					sum += q * (float)hoehe[x + g.size.x * z]; wt += q;
+				}
+				k[(size_t)u] = sum / wt;
+			}
+			return k;
+		}
+		/// Von außen gesehen läuft x bei links und hinten gegen die Achse (Form::Punkt)
+		bool Gewendet(int seite) { return seite == 1 || seite == 2; }
+		constexpr float VersatzSeite[4] = { 17.0f * UmlandVorn, 17.0f * UmlandLinks, 17.0f * UmlandHinten, 17.0f * UmlandRechts };
+	}
+
+	void WandRelief(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int seite, std::vector<float>& out)
+	{
+		out.clear();
+		if (seite < 0 || seite > 3) return;
+		const std::vector<float> k = Kante(g, hoehe, seite);
+		const int U = (int)k.size(), Y = g.size.y;
+		out.resize((size_t)U * (size_t)Y, 0.0f);
+		for (int u = 0; u < U; u++)
+		{
+			const float x = g.cell * (Gewendet(seite) ? (float)U - (float)u - 0.5f : (float)u + 0.5f) + VersatzSeite[seite];
+			for (int y = 0; y < Y; y++)
+			{
+				const float t = g.cell * (k[(size_t)u] - (float)y - 0.5f);
+				if (t > 0.0f) out[(size_t)u + (size_t)y * (size_t)U] = (ScanHoehe(x, t) - 0.55f) / g.cell;
+			}
+		}
+	}
+
+	void WandKante(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int seite, float out[8])
+	{
+		const std::vector<float> k = Kante(g, hoehe, m::clamp(seite, 0, 3));
+		const int n = (int)k.size() - 1;
+		for (int i = 0; i < 8; i++)
+		{
+			const int u = (int)((float)(Gewendet(seite) ? 7 - i : i) / 7.0f * (float)n + 0.5f);
+			out[i] = g.origin.y + g.cell * k[(size_t)u];
+		}
+	}
+
 	void BuildWandEnden(const AntSim::SimWorld& w, float boden, int seite, WandNetz& out)
 	{
 		const Form f(w);
@@ -359,7 +414,10 @@ namespace Deko
 		for (int y = 0; y < ny; y++)
 			for (int i = 0; i < nu; i++)
 			{
-				if (fest[(size_t)(i + nu * y)] || tief + c * ((float)y + 1.5f) > glatt[(size_t)i]) continue;
+				// Ist die Spalte bis oben offen (Nestöffnung), bleibt auch von ihrer Oberkante kein Streifen stehen
+				const int rand = m::clamp((int)((glatt[(size_t)i] - tief) / c) - 1, 0, ny - 1);
+				const bool frei = !fest[(size_t)(i + nu * rand)] && !fest[(size_t)(i + nu * m::max(0, rand - 2))];
+				if (fest[(size_t)(i + nu * y)] || tief + c * ((float)y + (frei ? -2.5f : 1.5f)) > glatt[(size_t)i]) continue;
 				for (int b = -5; b <= 5; b++)
 					for (int a = -5; a <= 5; a++)
 					{

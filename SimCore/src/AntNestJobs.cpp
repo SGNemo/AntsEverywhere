@@ -1,6 +1,7 @@
 // Port von Assets/AntSim/Runtime/AntJobs.cs ab Zeile 990 (BroodJob, NestFieldJob, CrowdCountJob, NestVolumeJob,
 // PheromoneDecayJob). Bitgleich zu C#: gleiche Reihenfolge, gleiche Literale, Zufallszahlen einzeln gezogen.
 #include "antsim/AntNestJobs.h"
+#include <atomic>
 #include <mutex>
 #include <vector>
 #include "antsim/AntJobs.h"
@@ -298,6 +299,18 @@ namespace AntSim
 
     bool NestFieldJob::Passable(int3 c)
     {
+        if (passable == nullptr) return FitsThrough(c);
+        // Mehrere Breitensuchen fragen dieselben Zellen: jede wird je Durchgang nur einmal angesehen (die Felder rechnen nebeneinander).
+        std::atomic_ref<byte> known(passable->cell[(size_t)grid.Index(c)]);
+        const byte k = known.load(std::memory_order_relaxed);
+        if ((k & 254) == passable->round) return (k & 1) != 0;
+        const bool fits = FitsThrough(c);
+        known.store((byte)(passable->round | (fits ? 1 : 0)), std::memory_order_relaxed);
+        return fits;
+    }
+
+    bool NestFieldJob::FitsThrough(int3 c)
+    {
         // Festhalten: irgendeine feste Nachbarzelle (auch schräg), weil die Breitensuche nur in 6 Richtungen geht,
         // Ameisen aber auch schräg laufen (an gewölbten Wänden gibt es sonst Lücken im Weg).
         bool contact = false;
@@ -315,8 +328,9 @@ namespace AntSim
             }
             else if (q.y >= grid.size.y) open++;
             else { if (q.y >= 0) open++; contact = true; } // Glas: man kann daran laufen
+            if (contact && open >= (float)p.minClearance) return true;
         }
-        return contact && open >= (float)p.minClearance;
+        return false;
     }
 
     void NestFieldJob::Execute()
@@ -324,11 +338,15 @@ namespace AntSim
         Random rng((seed ^ (uint)(tick * (int64_t)2654435761LL)) | 1u);
 
         // 1. Kammern vermessen: Platz, gegraben, gebraucht (ruhende Ameisen, Königin, Brut)
+        int planned = 0;
+        for (int k = 0; k < chambers.Length(); k++) planned += chambers[k].w > 0.0f;
         for (int k = 0; k < chambers.Length(); k++)
         {
             float4 ch = chambers[k];
             float4 inf = info[k];
             if (ch.w <= 0.0f) { info[k] = float4::zero(); continue; }
+            // Viele Kammern: je Durchgang wird nur ein Drittel neu vermessen (alle 15 s), das Zählen ist sonst der teuerste Teil hier
+            if (planned > 12 && inf.x >= 1.0f && (k + tick / 100) % 3 != 0) { info[k].z = 0.0f; continue; }
             int3 lo, hi;
             ChamberUtil::Bounds(grid, ch, shapes[k], lo, hi);
             int mask = 0, dug = 0;
@@ -578,6 +596,7 @@ namespace AntSim
                 queueLen[0] = Bfs(distOut, queueOut, n);
                 FindAbandonedTip(queueLen[0]);
                 FindNiche(queueLen[0]);
+                StartGalleries(queueLen[0]);
             }
             else if (which == 1)
             {
@@ -724,6 +743,124 @@ namespace AntSim
             bestGap = gap; best = qi;
         }
         tipRequest[0] = best;
+    }
+
+    /// Seitengänge beginnen an der Wand von Gängen und Kammern, vor allem weit oben (Toffin 2009: Knospen, aus denen Gänge werden). Es sind immer
+    /// so viele zugleich offen, wie Gräberinnen da sind.
+    void NestFieldJob::StartGalleries(int count)
+    {
+        if (p.galleryGo <= 0.0f || p.galleryOpen <= 0.0f || count <= 0 || digDemand <= p.exitDemand || (float)stats[AntStat::MaxDepth] < p.galleryFrom) return;
+        int open = 0;
+        bool deep = false; // ist am tiefsten Ende gerade ein Gang offen?
+        bool rising = false; // steigt gerade ein Gang zu einem neuen Eingang auf?
+        std::vector<int3> doors; // offene Eingänge, je einer im Umkreis von 8 mm
+        std::vector<std::vector<int>> levels; // Nestzellen je 10 mm Tiefe
+        for (int k = 0; k < count; k++)
+        {
+            const int3 q = grid.Coord(queueOut[k]);
+            const int depth = initialHeight[grid.Column(q)] - q.y;
+            if (distOut[queueOut[k]] >= 8 && (float)depth >= p.nicheMinDepth && (float)q.y >= p.bottomMargin + 3.0f)
+            {
+                const size_t l = (size_t)(depth / 10);
+                if (levels.size() <= l) levels.resize(l + 1);
+                levels[l].push_back(queueOut[k]);
+            }
+            if (depth == 3)
+            {
+                bool known = false;
+                for (const int3& o : doors) known |= math::lengthsq(float2((q - o).xz())) < 64.0f;
+                if (!known) doors.push_back(q);
+            }
+            for (int f = 0; f < 6; f++)
+            {
+                const int3 r = q + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 1, 0) : f == 3 ? int3(0, -1, 0) : f == 4 ? int3(0, 0, 1) : int3(0, 0, -1));
+                if (grid.InBounds(r) && (exitMark[grid.Index(r)] >> 5) != 0) {
+                    const int ri = grid.Index(r);
+                    if (cells[ri] == CellType::Air) { exitMark[ri] = (byte)(exitMark[ri] & 31); continue; } // längst offen
+                    if (AntUtil::DirFromIndex((exitMark[ri] & 31) - 1).y > 0) // ein begonnener Aufstieg riecht weiter, bis er offen ist
+                    {
+                        rising = true;
+                        int3 c = q;
+                        for (int back = 0; back < 24; back++) // eine Duftspur den Aufstieg hinunter bis ins Nest
+                        {
+                            const int ci = grid.Index(c);
+                            digPher[ci] = math::max(digPher[ci], 12.0f - 0.25f * (float)back);
+                            pherBlock[ci / PherBlock] = 1;
+                            int3 to = c;
+                            for (int g = 0; g < 27; g++)
+                            {
+                                const int3 o = c + int3(g % 3 - 1, g / 3 % 3 - 1, g / 9 - 1);
+                                if (grid.InBounds(o) && distOut[grid.Index(o)] < distOut[grid.Index(to)]) to = o;
+                            }
+                            if (math::all(to == c)) break;
+                            c = to;
+                        }
+                    }
+                    open++; deep |= depth >= stats[AntStat::MaxDepth] - 15; break; }
+            }
+        }
+        // Ein kleines Nest hat nur wenige Gang-Enden, das Graben kommt erst mit dem Nest in Schwung (Rasse und Deneubourg 2001: logistisches Wachstum)
+        const int want = (int)math::ceil(math::min(1.0f + p.galleryOpen, 1.0f + (float)count / math::max(1.0f, p.galleryNest)));
+        Random rng(math::hash(uint2((uint)tick, seed ^ 0x9a11u)) | 1u);
+        // In jeder Tiefe beginnen Gänge, nach unten hin seltener, unabhängig davon, wie viel dort schon gegraben ist
+        float sum = 0.0f;
+        for (size_t l = 0; l < levels.size(); l++) if (!levels[l].empty()) sum += math::exp(-(float)l * 10.0f / math::max(1.0f, p.galleryHigh));
+        if (sum <= 0.0f) return;
+        // Weitere Eingänge kommen nach und nach dazu (Leckie 2025, 200 Tiere: 3 bis 4 nach einem Tag, 8 nach sieben): ein flacher Gang steigt schräg auf
+        const int entrances = (int)math::min(8.0f, 1.0f + p.galleryUp);
+        for (int t = 0; t < 60 && !rising && (int)doors.size() < entrances; t++)
+        {
+            const std::vector<int>& from = levels[(size_t)rng.NextInt(0, math::min((int)levels.size(), 1 + (int)(p.entranceDepth / 10.0f)))];
+            if (from.empty()) continue;
+            const int3 q = grid.Coord(from[(size_t)rng.NextInt(0, (int)from.size())]);
+            const int f = rng.NextInt(0, 4);
+            const int3 d = int3(f == 0 ? 1 : f == 1 ? -1 : 0, 1, f == 2 ? 1 : f == 3 ? -1 : 0), w = q + int3(d.x, 0, d.z);
+            if (!grid.InBounds(w) || cells[grid.Index(w)] != CellType::Soil || exitMark[grid.Index(w)] != 0 || !Passable(q)) continue;
+            int3 c = w;
+            bool fine = true;
+            while (fine && c.y < initialHeight[grid.Column(c)] - 1)
+            {
+                c = c + d;
+                fine = grid.InBounds(c) && grid.WallDist(c.x, c.z) >= 6 && cells[grid.Index(c)] == CellType::Soil && !SoilWater::InWetZone(grid, wetZone, c);
+            }
+            if (!fine || heightMap[grid.Column(c)] > initialHeight[grid.Column(c)] + 4) continue; // dort liegt etwas im Weg
+            for (const int3& o : doors) fine &= math::length(float2((c - o).xz())) >= p.entranceApart;
+            if (!fine) continue;
+            exitMark[grid.Index(w)] = (byte)((AntUtil::DirIndex(d) + 1) | (7 << 5));
+            digPher[grid.Index(q)] = math::max(digPher[grid.Index(q)], 12.0f);
+            pherBlock[grid.Index(q) / PherBlock] = 1;
+            rising = true;
+        }
+        for (int t = 0; t < 200 && (open < want || (!deep && deepen > 0.0f)); t++)
+        {
+            const bool down = !deep && deepen > 0.0f; // das Nest soll noch tiefer werden: am tiefsten Ende geht es schräg hinab
+            size_t l = levels.size() - 1;
+            if (!down)
+            {
+                float pick = rng.NextFloat() * sum;
+                for (l = 0; l + 1 < levels.size(); l++)
+                {
+                    if (levels[l].empty()) continue;
+                    pick -= math::exp(-(float)l * 10.0f / math::max(1.0f, p.galleryHigh));
+                    if (pick <= 0.0f) break;
+                }
+            }
+            if (levels[l].empty()) continue;
+            const int qi = levels[l][(size_t)rng.NextInt(0, (int)levels[l].size())];
+            const int3 q = grid.Coord(qi);
+            const int f = rng.NextInt(0, 8);
+            const int3 d = int3(f == 0 || f == 1 || f == 7 ? 1 : f >= 3 && f <= 5 ? -1 : 0, down ? -1 : 0, f >= 1 && f <= 3 ? 1 : f >= 5 ? -1 : 0);
+            // Die erste Zelle braucht eine freie Fläche: schräg beginnt der Gang mit der Zelle dazwischen
+            const int3 w = d.x != 0 ? q + int3(d.x, 0, 0) : q + int3(0, 0, d.z), n = w + (d.x != 0 && d.z != 0 ? int3(0, 0, d.z) : int3(d.x, 0, d.z));
+            if (!grid.InBounds(w) || !grid.InBounds(n) || cells[grid.Index(w)] != CellType::Soil || cells[grid.Index(n)] != CellType::Soil || exitMark[grid.Index(w)] != 0) continue;
+            if (!Passable(q)) continue; // hierher muss eine Ameise passen, sonst bliebe der Anfang liegen
+            if (AntUtil::FreeSoil(grid, cells, NativeArray<byte>(), initialHeight, q, d, (int)p.galleryGap) < (down ? 8 : 12)) continue;
+            deep |= down;
+            exitMark[grid.Index(w)] = (byte)((AntUtil::DirIndex(d) + 1) | (6 << 5));
+            digPher[qi] = math::max(digPher[qi], 5.0f);
+            pherBlock[qi / PherBlock] = 1;
+            open++;
+        }
     }
 
     void NestFieldJob::Reset(NativeArray<ushort> dist, NativeArray<int> queue, int slot)

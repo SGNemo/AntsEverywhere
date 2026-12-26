@@ -82,6 +82,11 @@ void UAntHabitatComponent::ResetLayout()
 	if (Deko) Deko->ResetLayout();
 }
 
+float UAntHabitatComponent::MossLift(const FVector& Eye) const
+{
+	return Deko ? Deko->MossLift(Eye) : 0.f;
+}
+
 bool UAntHabitatComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 {
 	return Deko && Deko->ShowBruch(B, Step);
@@ -616,8 +621,21 @@ void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float 
 	}
 	if (HeatMat && HeatMat->GetVisibleFlag() != (bShown && !bNatureLit)) HeatMat->SetVisibility(bShown && !bNatureLit); // draußen klebt keine Heizmatte an der Erde
 	UpdateFill(W);
-	Deko->UpdateDeko(W, bShown, DeltaSeconds);
-	if (const AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner()))
+	const AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner());
+	if (Plate)
+	{
+		// Der Teller ist nur eine flache Platte: Liegt er über dem geöffneten Nest, fehlt er so lange wie die Erde darunter
+		const AntSim::CutInfo Cut = T ? T->CurrentCut() : AntSim::CutInfo();
+		bool bGone = false;
+		for (int32 a = 0; a < 5 && Cut.open; a++)
+		{
+			const AntSim::int3 At = W.Soil.Grid.WorldToCell(SimSpace::ToSim(ProteinUe + FVector(a == 1 ? PlateR : a == 2 ? -PlateR : 0.f, a == 3 ? PlateR : a == 4 ? -PlateR : 0.f, -0.15f)));
+			bGone |= W.Soil.Grid.InBounds(At) && Cut.IsCut(At, W.Soil.Grid.size);
+		}
+		if (Plate->GetVisibleFlag() != (bShown && !bGone)) Plate->SetVisibility(bShown && !bGone);
+	}
+	Deko->UpdateDeko(W, T ? T->CurrentCut() : AntSim::CutInfo(), bShown, DeltaSeconds);
+	if (T)
 		Deko->UpdateUmland(W, T->CurrentCut(), bShown && bNatureLit, T->SandMaterial, T->NatureGroundWorldZ() - (float)T->GetActorLocation().Z);
 
 	const AntSim::Habitat& Hb = W.Habitat;

@@ -48,6 +48,16 @@ void AAntCameraPawn::SetMode(EAntCamMode M)
 	if (M == EAntCamMode::Orbit) SetHeadLamp(0.f);
 }
 
+void AAntCameraPawn::LookFrom(const FVector& Eye, const FVector& At, float Fov)
+{
+	const FRotator R = (At - Eye).Rotation();
+	FlyYaw = (float)R.Yaw;
+	FlyPitch = FMath::Clamp((float)R.Pitch, -89.f, 89.f);
+	Camera->SetFieldOfView(Fov);
+	SetActorLocationAndRotation(Eye, FRotator(FlyPitch, FlyYaw, 0.f));
+	CurFocus = 0.f;
+}
+
 void AAntCameraPawn::ShowRide(const FVector& Pos, const FRotator& Rot, float Back)
 {
 	RideFocus = AntCam::RideFocusCm + Back;
@@ -57,7 +67,7 @@ void AAntCameraPawn::ShowRide(const FVector& Pos, const FRotator& Rot, float Bac
 void AAntCameraPawn::SetHeadLamp(float Amount)
 {
 	// Gleichmäßig hell statt mit dem Quadrat des Abstands: sonst brannte aus, was der Kamera nah war (PC-Runde 23)
-	HeadLamp->SetIntensity(3.5f * Amount);
+	HeadLamp->SetIntensity(1.9f * Amount);
 	if (HeadLamp->IsVisible() != (Amount > 0.f)) HeadLamp->SetVisibility(Amount > 0.f);
 }
 
@@ -121,21 +131,22 @@ void AAntCameraPawn::FrameLandscape(const FVector& Center, const FVector& Size, 
 	bLandscape = true;
 }
 
-void AAntCameraPawn::FrameNest(const FBox& Rooms, float ToGlass, float UnderSod)
+void AAntCameraPawn::FrameNest(const FBox& Rooms)
 {
 	if (CamMode != EAntCamMode::Orbit || Pitch > 55.f || !Rooms.IsValid) return;
 	const float TanX = FMath::Tan(FMath::DegreesToRadians(20.f));
 	const FVector Half = Rooms.GetExtent();
 	const int32 S = HorizontalSide();
 	const float Wide = (float)(S == 0 || S == 2 ? Half.Y : Half.X), Deep = (float)(S == 0 || S == 2 ? Half.X : Half.Y);
-	// Rand ringsum, damit Grasnarbe und Bruchfläche mit im Bild sind; 16:9 reicht hier als Annahme
-	const float Across = FMath::Max3(Wide * 1.12f, (float)Half.Z * 1.12f * 16.f / 9.f, 2.2f), Fit = Across / TanX + Deep;
-	// Vor der Scheibe bleiben und flach genug schauen: Bei einem jungen Nest dicht unter dem Gras stand sonst nur die Grassode im Bild
-	const float Dist = FMath::Max(Fit, ToGlass + 3.f);
-	// Eine junge Kammer füllt das Bild von dort aus nur mit längerer Brennweite (PC-Runde 23: klein und dunkel)
-	NestFov = FMath::Clamp(2.f * FMath::RadiansToDegrees(FMath::Atan(Across / FMath::Max(Dist - Deep, 1.f))), 16.f, 40.f);
+	// Schräg von oben auf die Böden der Kammern; Rand ringsum, damit die Bruchfläche mit im Bild ist (16:9 reicht hier als Annahme)
+	constexpr float Down = 36.f;
+	const float High = (float)Half.Z * FMath::Cos(FMath::DegreesToRadians(Down)) + Deep * FMath::Sin(FMath::DegreesToRadians(Down));
+	const float Across = FMath::Max3(Wide * 1.2f, High * 1.2f * 16.f / 9.f, 1.7f);
+	// Nicht näher als 6 cm: Eine junge Kammer füllt das Bild von dort aus nur mit längerer Brennweite (PC-Runde 23: klein und dunkel)
+	const float Dist = FMath::Max(Across / TanX, 6.f);
+	NestFov = FMath::Clamp(2.f * FMath::RadiansToDegrees(FMath::Atan(Across / Dist)), 16.f, 40.f);
 	TargetBefore = Target; DistanceBefore = Distance; PitchBefore = Pitch;
-	Pitch = NestPitch = FMath::Min(Pitch, FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(UnderSod, FMath::Max(ToGlass, 1.f))), -12.f, 55.f));
+	Pitch = NestPitch = Down;
 	Target = NestTarget = Rooms.GetCenter();
 	Distance = FMath::Clamp(Dist, MinDistance, MaxDistance);
 	bAtNest = true;

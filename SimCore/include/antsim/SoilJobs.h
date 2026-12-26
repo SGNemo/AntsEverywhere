@@ -218,6 +218,7 @@ namespace AntSim
         GridInfo grid;
         SoilParams p;
         Random rng;
+        static constexpr int SweepTicks = 200; // so oft wird alles angesehen
         bool fullSweep = false;
         int activeTicks = 0;
 

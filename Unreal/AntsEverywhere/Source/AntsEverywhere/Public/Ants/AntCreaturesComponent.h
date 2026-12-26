@@ -51,6 +51,7 @@ public:
 
 	/// Materialien (leer = aus /Game/AntsEverywhere/Materialien laden: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig, M_AmeiseKruemel, M_AmeiseFluegel).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> CuticleMaterial;
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> FarMaterial; // ganze Ameisen ab 14 cm (M_AmeiseFern)
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> BroodMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> HoneyMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> GrainMaterial;
@@ -65,6 +66,10 @@ public:
 	bool bCloseCamera = false;
 	int32 RideAnt = -1;
 	float RideBack = 0.f; // cm hinter ihr, 0 = aus ihrer Sicht
+	/// Prüfbild: Was zwischen Kamera und PhotoLook vor dieser Ameise steht, wird weggelassen (-1 = kein Prüfbild).
+	int32 PhotoAnt = -1;
+	FVector PhotoLook = FVector::ZeroVector; // Raum des Terrariums (cm)
+	float PhotoClear = 0.f;
 	/// Ein fertig gerechnetes Bild zeigen, ohne Simulation (Hochzeitsflug-Intro, Reagenzglas).
 	void ShowFrame(const AntVis::PoseFrame& In);
 	/// Baut aus einer Form von AntMeshKit ein Static Mesh (Raum wie die Simulation, wird umgerechnet).
@@ -103,6 +108,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> PartComponents;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> PartMeshes;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CuticleInstance;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> FarInstance;
+	float PixelApplied = 0.f; // Größe eines Bildpunkts je cm Abstand, zuletzt an FarInstance gegeben
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BroodInstance;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> WingInstance;
 	bool bXRayApplied = false;

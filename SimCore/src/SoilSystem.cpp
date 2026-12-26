@@ -208,7 +208,7 @@ namespace AntSim
             job.grid = g; job.p = p;
             // C#: new Random((seed ^ (uint)(tick * 2654435761L)) | 1u) – long-Multiplikation, untere 32 Bit
             job.rng = Random((seed ^ (uint)(int64_t)((uint64_t)tick * (uint64_t)2654435761LL)) | 1u);
-            job.fullSweep = tick % 200 == 0; job.activeTicks = ActiveTicks;
+            job.fullSweep = tick % GrainPhysicsJob::SweepTicks == 0; job.activeTicks = ActiveTicks;
             job.cells = Cells; job.moisture = Moisture; job.chunkDirty = ChunkDirty; job.chunkActive = ChunkActive;
             job.chunkLayers = ChunkLayers; job.stats = Stats;
             job.chunkWet = chunkWet; job.columnDirty = columnDirty; job.chunkAirLayers = chunkAirLayers;
