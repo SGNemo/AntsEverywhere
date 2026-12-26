@@ -108,8 +108,8 @@ namespace Deko
 				float wulst = 0.0f;
 				for (const float2& herd : { float2(-0.74f, 0.15f), float2(-0.40f, 0.13f), float2(0.34f, 0.02f), float2(0.70f, 0.03f) })
 				{
-					const float2 d = (g.origin.xz() + float2(cx, cz) * g.cell - out.fall.xz() - herd) / float2(0.24f, 0.15f);
-					wulst += 0.8f * m::exp(-m::dot(d, d));
+					const float2 d = (g.origin.xz() + float2(cx, cz) * g.cell - out.fall.xz() - herd) / float2(0.30f, 0.22f);
+					wulst = m::max(wulst, 0.55f * m::exp(-m::dot(d, d)));
 				}
 				const float rise = wulst + 0.16f * m::exp(-m::max(0.0f, -e) / 0.7f) - 0.9f * over * over / (over + 0.5f);
 				out.pos.push_back(g.origin + float3(cx, s.level + rise, cz) * g.cell);
