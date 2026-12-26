@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 109  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 112  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -573,7 +573,7 @@ ERDWAND_HLSL = r"""
 float3 n = normalize(N), w = pow(abs(n), float3(4.0, 4.0, 4.0));
 w = max(w - 0.02, 0.0); w /= w.x + w.y + w.z;
 float px = max(Weit, 0.0) * 0.00055, nah = saturate((30.0 - Weit) / 20.0);
-float zug = smoothstep(0.80, 0.40, max(abs(n.x), abs(n.y)));             // wie stark das Bild hier verzogen ist
+float zug = smoothstep(0.90, 0.55, max(abs(n.x), abs(n.y)));             // wie stark das Bild hier verzogen ist
 float3 q = P / 5.0 + 0.23, z = P / 1.144 + 0.61;
 float lq = max(log2(px * 4096.0 / 5.0) - 0.5, 0.0), lz = max(log2(px * 2048.0 / 1.144) - 0.5, 0.0);
 float grob = 0.0, fein = 0.0;

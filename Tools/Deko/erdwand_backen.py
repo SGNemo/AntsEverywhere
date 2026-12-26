@@ -97,8 +97,8 @@ grob, mittel, fein = rauschen(1, 5.0, (1.0, 1.0)), rauschen(2, 1.6), rauschen(3,
 ab = y + 0.9 * grob + 0.8 * mittel + 0.35 * fein                                             # verzogene Tiefe: Schichten tauchen ab und auf
 
 streu = lage("forest_leaves_04", 64 / 3, (0.050, 0.032, 0.019), 0.050, dy=3.0)
-humus = lage("brown_mud_rocks_01", 32, (0.034, 0.023, 0.015), 0.085, dx=5.0)
-humus2 = lage("rocks_ground_08", 32, (0.044, 0.029, 0.018), 0.085, dx=11.0, dy=7.0, spiegel=True)
+humus = lage("brown_mud_rocks_01", 32, (0.060, 0.042, 0.028), 0.085, dx=5.0)
+humus2 = lage("rocks_ground_08", 32, (0.072, 0.050, 0.033), 0.085, dx=11.0, dy=7.0, spiegel=True)
 unter = lage("rocks_ground_08", 64, (0.118, 0.075, 0.044), 0.16, dx=9.0, dy=4.0)
 unter2 = lage("brown_mud_dry", 32, (0.128, 0.081, 0.047), 0.10, dx=3.0, dy=13.0)
 unter3 = lage("rocks_ground_08", 32, (0.098, 0.062, 0.037), 0.10, dx=21.0, dy=19.0)
@@ -136,8 +136,8 @@ f = f * (1 - rost[..., None] * np.array([-0.10, 0.10, 0.32], np.float32)) * (1 +
 # Fugenschatten aus der Höhe, mehrere Weiten
 ao = np.ones_like(h)
 for cm, s in ((0.06, 4.0), (0.2, 2.2), (0.7, 1.1), (2.0, 0.5)):
-    ao *= np.clip(1.0 - s * np.maximum(weich(h, cm) - h, 0) / (cm ** 0.35), 0.15, 1.0)
-ao = np.clip(ao, 0.08, 1.0)
+    ao *= np.clip(1.0 - s * np.maximum(weich(h, cm) - h, 0) / (cm ** 0.35), 0.25, 1.0)
+ao = np.clip(ao, 0.22, 1.0)
 f = f * (0.55 + 0.45 * ao)[..., None]
 
 gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5 * PX
