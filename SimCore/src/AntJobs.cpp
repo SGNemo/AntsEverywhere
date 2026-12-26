@@ -536,7 +536,7 @@ namespace AntSim
         if (mode == ModeCarry && atSurface && p.dumpStraight > 0.0f)
         {
             const int3 d0 = doors.Near(grid, c);
-            const float ang = AntUtil::DumpAngle(d0) + 0.7f * (2.0f * (a.threshold * 7.31f - math::floor(a.threshold * 7.31f)) - 1.0f); // jede etwas anders
+            const float ang = AntUtil::DumpAngle(d0) + p.dumpSpread * (2.0f * (a.threshold * 7.31f - math::floor(a.threshold * 7.31f)) - 1.0f); // jede etwas anders
             float3 aim = float3(d0) + 1.6f * p.entranceClear * float3(math::cos(ang), 0.0f, math::sin(ang));
             aim.x = math::clamp(aim.x, 8.0f, (float)grid.size.x - 9.0f); aim.z = math::clamp(aim.z, 8.0f, (float)grid.size.z - 9.0f);
             float3 v = aim - float3(c); v.y = 0.0f;
@@ -1222,6 +1222,14 @@ namespace AntSim
             float side = math::dot(math::normalizesafe(fromEntrance), float2(math::cos(dumpAng), math::sin(dumpAng)));
             farAway *= math::saturate((1.0f + p.dumpSide * side) / (1.0f + p.dumpSide));
             if (farAway <= 0.0f || a.rng.NextFloat() > farAway) return false;
+
+            // Auch die anderen Eingänge bleiben frei
+            for (int k = 0; k < 16; k++)
+            {
+                const float w = 0.7854f * (float)(k & 7), l = k < 8 ? 3.0f : 7.0f;
+                const int3 q = c + int3((int)math::round(l * math::cos(w)), 0, (int)math::round(l * math::sin(w)));
+                if (grid.InBounds(q) && heightMap[grid.Column(q)] < initialHeight[grid.Column(q)] - 2) return false;
+            }
 
             // Nur auf festem, fast ebenem Grund ablegen – nicht an einer Lochkante, sonst rieselt das Korn zurück.
             int holes = 0;
