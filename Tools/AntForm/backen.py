@@ -218,7 +218,7 @@ def geissel(q, seiten=11, lang=11.0):
         r0 = .40 + .20 * (i / 10) ** .8
         profil = [(0, .885), (.07, .96), (.45, 1.0), (.93, .97)] if i < 10 else [(0, .885), (.07, .96), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
         for u, k in profil:
-            t.append(g[i] + (g[i + 1] - g[i]) * u); r.append(r0 * k * (.75 if i == 0 and u == 0 else 1)); hell.append(.57 if u == 0 else .52)
+            t.append(g[i] + (g[i + 1] - g[i]) * u); r.append(r0 * k * (.75 if i == 0 and u == 0 else 1)); hell.append(.54)
     t, r = np.array(t), np.array(r); z = t * lang; n = len(z)
     b = np.linspace(0, lang, 45); m = (b[1:] + b[:-1]) / 2; k = np.clip(np.digitize(v[:, 2], b) - 1, 0, 43); da = np.unique(k)
     mi = np.stack([np.interp(z, m[da], [(v[k == i, a].min() + v[k == i, a].max()) / 2 for i in da]) for a in (0, 1)], 1)
