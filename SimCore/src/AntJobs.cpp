@@ -1763,6 +1763,11 @@ namespace AntSim
                                     while (n < 4 && soil.TakeLoad(k, m)) { mSum += m; got++; n++; }
                                     if (n > 0) cells++;
                                 }
+                            // Erst muss das Gang-Ende breit genug sein: sonst wächst ein 1 mm enger Spalt nach unten, in den keine Ameise passt,
+                            // und die Kolonie gräbt nie wieder weiter
+                            int wide = 0;
+                            for (int iu = -1; iu <= 1; iu++) for (int iv = -1; iv <= 1; iv++) wide += soil.IsAir(mid + u * iu + v * iv) ? 1 : 0;
+                            if (wide < 5) break;
                             mid += d; // in derselben schrägen Richtung weiter
                             if (!grid.InBounds(mid) || InAnyChamber(mid)) break;
                         }

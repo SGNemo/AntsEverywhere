@@ -865,6 +865,7 @@ namespace AntSim
         {
             const bool down = !deep && deepen > 0.0f; // das Nest soll noch tiefer werden: am tiefsten Ende geht es schräg hinab
             size_t l = levels.size() - 1;
+            if (down && t >= 60) l -= (size_t)rng.NextInt(0, math::min((int)levels.size(), 3)); // ganz unten ist es zu eng (ein Spalt, nachgerutscht): etwas weiter oben neu ansetzen
             if (!down)
             {
                 float pick = rng.NextFloat() * sum;
