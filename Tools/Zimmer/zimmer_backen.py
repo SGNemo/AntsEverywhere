@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Zimmer im Hintergrund des Terrariums: Foto (Poly Haven, CC0) laden, drehen, unscharf rechnen, Helligkeit angleichen.
 
-  python zimmer_backen.py [Zwischenordner] [natur]     (braucht das Paket bpy zum Lesen und Schreiben von .hdr)
+  python zimmer_backen.py [Zwischenordner] [natur|wald]     (braucht das Paket bpy zum Lesen und Schreiben von .hdr)
 
 Ein Foto aus 45 cm Abstand mit 50 mm bei Blende 4 zeichnet ein fernes Zimmer als Scheibchen von 1,6 Grad. Das steckt
 hier fest im Bild: kostet im Spiel nichts und gilt auch für die Spiegelung in den Scheiben, denn die liegt genauso weit weg."""
@@ -12,8 +12,9 @@ import urllib.request
 import bpy
 import numpy as np
 
-NATUR = "natur" in sys.argv          # Waldbach für die Umgebung „Natur“ statt des Zimmers, weicher wie bei einer Makroaufnahme
-NAME, GRAD, RADIUS, BREITE = ("mossy_forest", 130.0, 1.8, 1024) if NATUR else ("reading_room", 50.0, 0.8, 1024)   # Drehung (Blick von vorn = 3/4 der Bildbreite), Unschärfe in Grad
+WALD = "wald" in sys.argv            # sichtbarer Wald hinter der Landschaft: Stämme, Laub und helle Lücken, wie hinter einer Makroaufnahme
+NATUR = WALD or "natur" in sys.argv          # Waldbach für die Umgebung „Natur“ statt des Zimmers, weicher wie bei einer Makroaufnahme
+NAME, GRAD, RADIUS, BREITE = ("forest_slope", 275.0, 0.9, 2048) if WALD else ("mossy_forest", 130.0, 1.8, 1024) if NATUR else ("reading_room", 50.0, 0.8, 1024)   # Drehung (Blick von vorn = 3/4 der Bildbreite), Unschärfe in Grad
 MITTEL = 0.72   # mittlere Leuchtdichte wie beim früheren Foto: Die Einstellungen des Himmelslichts passen weiter
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.normpath(os.path.join(HERE, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Texturen"))
@@ -51,7 +52,7 @@ def lampe_an(a):
 
 
 def main():
-    rest = [x for x in sys.argv[1:] if x != "natur"]
+    rest = [x for x in sys.argv[1:] if x not in ("natur", "wald")]
     tmp = rest[0] if rest else HERE
     p = os.path.join(tmp, NAME + "_2k.hdr")
     if not os.path.exists(p):
@@ -63,6 +64,8 @@ def main():
     la = (np.arange(h) + 0.5) / h * np.pi - np.pi / 2
     lo = (np.arange(w) + 0.5) / w * 2 * np.pi
     lo, la = np.meshgrid(lo, la)
+    if WALD:                 # die Kamera schaut leicht nach unten: Stämme und helle Lücken 14 Grad tiefer, sonst sieht man nur Waldboden
+        la = la + np.radians(14.0) * np.cos(la)
     d = np.stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)], -1)
     t1 = np.stack([-np.sin(lo), np.cos(lo), 0 * lo], -1)
     t2 = np.cross(d, t1)
@@ -80,10 +83,20 @@ def main():
             for du, gu in ((0, 1 - fu), (1, fu)):
                 out += a[v0 + dv, (u0 + du) % W] * gv * gu
     out /= n
-    out *= MITTEL / mittel(out)
+    if WALD:                 # im Bild zählt der Streifen um den Horizont: sein mittlerer Ton wird 0,18 (mittleres Grau)
+        hell = (out @ [0.2126, 0.7152, 0.0722])[..., None]
+        farbe = np.clip(1.0 + (out / (hell + 1e-4) - 1.0) * 1.1, 0.35, 2.0)
+        # mittlerer Ton je Himmelsrichtung, über rund 60 Grad geglättet: in jeder Richtung ähnlich hell
+        spalte = np.fft.rfft(np.log(hell[int(h * 0.42):int(h * 0.55), :, 0] + 1e-4).mean(0))
+        spalte *= np.exp(-0.5 * (np.arange(len(spalte)) / 2.5) ** 2)
+        grau = np.exp(np.fft.irfft(spalte, w))[None, :, None]
+        # kräftigere Kontraste als im Foto: dunkle Stämme und Dickicht, helle Lücken (Runde 22: blasse, leere Fläche)
+        out = farbe * 0.15 * np.minimum((hell / grau) ** 1.4, 30.0)
+    else:
+        out *= MITTEL / mittel(out)
     im = bpy.data.images.new("zimmer", w, h, float_buffer=True)
     im.pixels.foreach_set(np.concatenate([out, np.ones((h, w, 1))], -1).astype(np.float32).ravel())
-    im.filepath_raw = os.path.join(TEX, "natur_1k.hdr" if NATUR else "zimmer_1k.hdr")
+    im.filepath_raw = os.path.join(TEX, "wald_2k.hdr" if WALD else "natur_1k.hdr" if NATUR else "zimmer_1k.hdr")
     im.file_format = "HDR"
     im.save()
     print("Zimmer", im.filepath_raw, "mittlere Leuchtdichte", round(mittel(out), 3))

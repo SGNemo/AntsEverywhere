@@ -217,6 +217,7 @@ public:
 	/// Which: 0 = erstes Terrarium, 1 = zweites (angestecktes), 2 = beide zusammen. Ohne zweites gilt immer das erste.
 	FVector BlockCenter(int32 Which = 0) const;
 	FVector BlockSize(int32 Which = 0) const;
+	float GroundHeight() const; // mittlere Höhe der Erde über der Unterkante (cm)
 	/// Steckt ein zweites Terrarium am Schlauch?
 	bool IsConnected() const;
 	/// Zweites Terrarium rechts mit einem Schlauch anstecken: dieselbe Kolonie läuft hinüber und breitet sich aus.

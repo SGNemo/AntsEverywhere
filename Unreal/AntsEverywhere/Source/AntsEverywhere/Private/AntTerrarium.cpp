@@ -1941,6 +1941,8 @@ FVector AAntTerrarium::BlockSize(int32 Which) const
 	return SimSpace::ToUE(float3(Cells * s.cellSize, s.sizeY * s.cellSize, Sim->World.Soil.Grid.size.z * s.cellSize)); // rund ist tiefer
 }
 
+float AAntTerrarium::GroundHeight() const { return Sim ? Sim->Soil.soilHeight * Sim->Soil.cellSize : 14.f; }
+
 FVector AAntTerrarium::BlockCenter(int32 Which) const
 {
 	const FVector Size = BlockSize(Which);
