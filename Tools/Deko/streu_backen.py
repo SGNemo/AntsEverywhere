@@ -44,10 +44,10 @@ def farbton(c, satt, hell, braun, ton=LAUBBRAUN):
 
 # ------------------------------------------------------------------ einzelne Blätter
 ZELLE = 1024
-OCKER, ROT, GRAU, DUNKEL = (1.42, 0.93, 0.40), (1.50, 0.88, 0.48), (1.22, 0.96, 0.66), (1.30, 0.94, 0.62)
+OCKER, ROT, GRAU, DUNKEL = (1.44, 0.93, 0.33), (1.66, 0.82, 0.36), (1.16, 0.98, 0.74), (1.42, 0.90, 0.50)
 # je Blatt: Helligkeit (linear), Farbton, Verfall 0..1, Eiche statt Buche
-ALTER = [(0.200, OCKER, 0.25, 0), (0.150, ROT, 0.45, 0), (0.050, DUNKEL, 0.80, 0), (0.170, GRAU, 0.60, 0), (0.230, OCKER, 0.15, 1), (0.110, ROT, 0.50, 0), (0.135, LAUBBRAUN, 0.35, 1), (0.036, DUNKEL, 0.95, 0),
-         (0.180, OCKER, 0.40, 0), (0.125, GRAU, 0.85, 0), (0.155, ROT, 0.20, 1), (0.062, DUNKEL, 0.65, 0), (0.210, LAUBBRAUN, 0.20, 0), (0.095, ROT, 0.70, 0), (0.160, GRAU, 0.45, 1), (0.120, OCKER, 0.55, 0)]
+ALTER = [(0.200, OCKER, 0.25, 0), (0.105, ROT, 0.45, 0), (0.066, DUNKEL, 0.80, 0), (0.170, GRAU, 0.60, 0), (0.230, OCKER, 0.15, 1), (0.110, ROT, 0.50, 0), (0.135, LAUBBRAUN, 0.35, 1), (0.050, DUNKEL, 0.95, 0),
+         (0.085, ROT, 0.60, 0), (0.125, GRAU, 0.85, 0), (0.155, ROT, 0.20, 1), (0.080, DUNKEL, 0.65, 0), (0.210, LAUBBRAUN, 0.20, 0), (0.095, ROT, 0.70, 0), (0.160, GRAU, 0.45, 1), (0.120, OCKER, 0.55, 0)]
 
 
 def blattbild(k):
@@ -96,7 +96,7 @@ def blattbild(k):
     n2, f2 = netz_(14000, 0.0016)
     ader = np.maximum.reduce([rippe, 0.80 * seiten, 0.34 * quer, 0.36 * n1, 0.20 * n2])
     bauch = np.sin(np.pi * ((ph + 0.0) % 1)) ** 2 * np.clip(1.3 - vom, 0, 1)                        # Blattfläche wölbt sich zwischen den Adern
-    h = 0.9 * rippe + 0.55 * seiten + 0.14 * quer + 0.12 * n1 + 0.05 * n2 + 0.55 * bauch + 0.05 * n(26) + 0.03 * n(5)
+    h = 0.75 * rippe + 0.34 * seiten + 0.045 * quer + 0.030 * n1 + 0.018 * n2 + 0.55 * bauch + 0.05 * n(26) + 0.03 * n(5)
     # Farbe: zwischen den Adern verschieden weit vergangen, am Rand und in Flecken dunkler, dort bleiben helle Adern stehen
     feld = np.random.default_rng(70 + k).normal(size=4096)[(np.floor(ph).astype(int) * 2 + seite + 200) % 4096]
     faul = np.clip(0.75 * alt + 0.42 * n(60) + 0.28 * n(16) + 0.10 * n(4) + 0.30 * feld + 0.7 * (vom - 0.55) - 0.55, 0, 1)
@@ -215,7 +215,7 @@ def bunt(c, ton, k):
     # Blattgrenzen: grob nach Helligkeit des Fotos verzerrt, dann folgen die Felder eher den Blättern als einem Nebel
     bild = nd.gaussian_filter(c.mean(2), 14)
     feld = n(55) + 1.6 * (bild - bild.mean()) / (bild.std() + 1e-6)
-    arten = [(DUNKEL, 0.34), (ROT, 0.62), (LAUBBRAUN, 0.95), (GRAU, 1.02), (OCKER, 1.22)]
+    arten = [(DUNKEL, 0.27), (ROT, 0.50), (LAUBBRAUN, 0.78), (GRAU, 1.05), (OCKER, 1.38)]
     lage = np.clip((np.argsort(np.argsort(feld.ravel())).reshape(feld.shape) / feld.size) * len(arten), 0, len(arten) - 0.001)
     aus = np.zeros_like(c)
     for i, (t_, h_) in enumerate(arten):
@@ -412,9 +412,9 @@ def broesel():
             P = P - P.mean(0)
             formen.append((P / np.abs(P).max(), F))
         PP, FF, n = [], [], 0
-        for i in range(190):
-            g = 0.012 + 0.074 * rng.random() ** 3.8
-            w, r = rng.random() * 6.283, 0.46 * rng.random() ** 0.62 * (1 - 0.5 * g / 0.09)
+        for i in range(270):
+            g = 0.007 + 0.105 * rng.random() ** 5.5        # viel Feines, wenige Brocken, sonst wirkt es wie Granulat
+            w, r = rng.random() * 6.283, 0.46 * rng.random() ** 0.62 * (1 - 0.5 * g / 0.112)
             P, F = formen[int(rng.integers(6))]
             Q, _ = np.linalg.qr(rng.normal(size=(3, 3)))
             Q *= np.sign(np.linalg.det(Q))

@@ -227,7 +227,7 @@ namespace Deko
 				const size_t i = Suche(x);
 				if (sp[i].oben - t < boden + 0.5f || !Fest(i, t) || !Fest(i, t + 0.4f * gross) || !Fest(i, t - 0.4f * gross)) continue;
 				const bool fels = gross > 0.75f;
-				Setzen(fels ? FelsI + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(x + versatz, t) - 0.10f * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, 0.45f * b);
+				Setzen(fels ? FelsI + (int)(d * 3.999f) : g < 0.7f ? KieselA + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(x + versatz, t) - (fels ? 0.16f : 0.28f) * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, 0.30f * b);
 			}
 		}
 
