@@ -407,6 +407,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.waterVolume") { ants.habitat.waterVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.preyCount") { ants.habitat.preyCount = std::atoi(v.c_str()); return true; }
     if (k == "habitat.preyTeam") { ants.habitat.preyTeam = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.hopCost") { ants.habitat.hopCost = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.preyTough") { ants.habitat.preyTough = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.preyWeak") { ants.habitat.preyWeak = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.sugar2On") { ants.habitat.sugar2On = B(v); return true; }
@@ -1193,6 +1194,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "waterVolume") { ants.habitat.waterVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "preyCount") { ants.habitat.preyCount = std::atoi(v.c_str()); return true; }
     if (k == "preyTeam") { ants.habitat.preyTeam = (float)std::atof(v.c_str()); return true; }
+    if (k == "hopCost") { ants.habitat.hopCost = (float)std::atof(v.c_str()); return true; }
     if (k == "preyTough") { ants.habitat.preyTough = (float)std::atof(v.c_str()); return true; }
     if (k == "preyWeak") { ants.habitat.preyWeak = (float)std::atof(v.c_str()); return true; }
     if (k == "sugar2On") { ants.habitat.sugar2On = B(v); return true; }
@@ -1985,6 +1987,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.waterVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.waterVolume); out = b; return true; }
     if (k == "habitat.preyCount") { std::snprintf(b, sizeof b, "%d", ants.habitat.preyCount); out = b; return true; }
     if (k == "habitat.preyTeam") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyTeam); out = b; return true; }
+    if (k == "habitat.hopCost") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.hopCost); out = b; return true; }
     if (k == "habitat.preyTough") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyTough); out = b; return true; }
     if (k == "habitat.preyWeak") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyWeak); out = b; return true; }
     if (k == "habitat.sugar2On") { std::snprintf(b, sizeof b, "%s", ants.habitat.sugar2On ? "true" : "false"); out = b; return true; }
@@ -2771,6 +2774,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "waterVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.waterVolume); out = b; return true; }
     if (k == "preyCount") { std::snprintf(b, sizeof b, "%d", ants.habitat.preyCount); out = b; return true; }
     if (k == "preyTeam") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyTeam); out = b; return true; }
+    if (k == "hopCost") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.hopCost); out = b; return true; }
     if (k == "preyTough") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyTough); out = b; return true; }
     if (k == "preyWeak") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyWeak); out = b; return true; }
     if (k == "sugar2On") { std::snprintf(b, sizeof b, "%s", ants.habitat.sugar2On ? "true" : "false"); out = b; return true; }
@@ -3563,6 +3567,7 @@ std::vector<std::string> SettingNames()
         "habitat.waterVolume",
         "habitat.preyCount",
         "habitat.preyTeam",
+        "habitat.hopCost",
         "habitat.preyTough",
         "habitat.preyWeak",
         "habitat.sugar2On",
@@ -4361,6 +4366,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "waterVolume = " "%g" "\n", (double)ants.habitat.waterVolume); r += b;
     std::snprintf(b, sizeof b, "preyCount = " "%d" "\n", ants.habitat.preyCount); r += b;
     std::snprintf(b, sizeof b, "preyTeam = " "%g" "\n", (double)ants.habitat.preyTeam); r += b;
+    std::snprintf(b, sizeof b, "hopCost = " "%g" "\n", (double)ants.habitat.hopCost); r += b;
     std::snprintf(b, sizeof b, "preyTough = " "%g" "\n", (double)ants.habitat.preyTough); r += b;
     std::snprintf(b, sizeof b, "preyWeak = " "%g" "\n", (double)ants.habitat.preyWeak); r += b;
     std::snprintf(b, sizeof b, "sugar2On = " "%s" "\n", ants.habitat.sugar2On ? "true" : "false"); r += b;
