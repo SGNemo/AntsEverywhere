@@ -205,10 +205,15 @@ void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	Camera->PostProcessBlendWeight = 1.f;
-	// Bewegungsunschärfe aus: Schon wenig davon machte Beine und Körper laufender Ameisen durchsichtig, ohne waren sie klar
-	// (PC-Runde 23, r.MotionBlurQuality 0). Zum Vergleich im Spiel: r.MotionBlur.Amount 0.2, -1 = dieser Wert.
+	// Bewegungsunschärfe aus: Aus Spielentfernung ist eine Ameise nur rund 25 Bildpunkte dick, schon 10 Bildpunkte Unschärfe
+	// machen eine Läuferin durchscheinend (PC-Runde 23, mit r.MotionBlurQuality 0 war sie deckend). Das Intro hat eigene Werte.
+	// Zum Vergleich im Spiel: r.MotionBlur.Amount 0.2 und r.MotionBlur.Max 0.5 (Stand bis Runde 23).
 	PP.bOverride_MotionBlurAmount = true;
+	PP.bOverride_MotionBlurMax = true;
+	PP.bOverride_MotionBlurTargetFPS = true;
 	PP.MotionBlurAmount = 0.f;
+	PP.MotionBlurMax = 0.f;
+	PP.MotionBlurTargetFPS = 60;
 	PP.bOverride_DepthOfFieldFocalDistance = L.bOn;
 	PP.bOverride_DepthOfFieldFstop = L.bOn;
 	PP.bOverride_DepthOfFieldSensorWidth = L.bOn;
