@@ -222,6 +222,88 @@ namespace AntCam
 		return Best;
 	}
 
+	/// Was auf dem Foto sein soll (Konsole ant.foto): Art 0 Ameise, 1 Füße auf dem Boden, 2 ganze Königin, 3 ihr Hals
+	struct Motif { float3 at; float dist, side, low, high, clear; }; // clear = freier Kreis um at (cm)
+	template <class TBody>
+	Motif PhotoOf(const TBody& B, int Kind)
+	{
+		const float S = B.scale > 0.f ? B.scale : 1.f;
+		if (Kind == 3) return { m::lerp(B.head, B.thorax, -0.35f) - B.up * (0.06f * S), 0.8f, 70.f, 10.f, 60.f, 0.22f * S }; // die große Brust der Königin schiebt den Kopf weiter vor
+		if (Kind == 2) return { m::lerp(B.thorax, B.gaster, 0.3f), 1.8f, 80.f, 5.f, 70.f, 0.34f * S };
+		if (Kind == 1) return { B.thorax - B.up * (0.05f * S), 1.0f, 90.f, 5.f, 17.f, 0.25f * S };
+		return { B.thorax, 1.5f, 75.f, 12.f, 40.f, 0.3f * S };
+	}
+
+	constexpr float PhotoFov = 40.f; // waagrecht, wie die normale Kamera
+	/// Foto-Kamera: freier Platz um einen Punkt am Tier. at = worauf sie schaut, reach = wie weit sie wegkam (cm),
+	/// fov = Bildwinkel: in enger Kammer weiter, damit das Tier trotzdem ins Bild passt.
+	struct Shot { float3 eye, at; float reach = 0.f, score = -1e9f, fov = PhotoFov; };
+
+	/// Sucht rund um das Motiv den besten Platz: freie Sicht auf Kopf, Brust und Hinterleib, nicht in Erde oder Stein, am liebsten
+	/// aus dem gewünschten Winkel. Liegt der Zielpunkt für sich hinter einer Wand, rückt er zur Brust hin. Solid(Punkt) = dort ist
+	/// Erde, Cover(Kamera, Ziel) = Abzug für alles, was sonst davor steht (0 = frei).
+	template <class TBody, class TSolid, class TCover>
+	Shot FindShot(const TBody& B, const Motif& M, TSolid&& Solid, TCover&& Cover)
+	{
+		constexpr float Rad = 0.0174533f, Step = 0.03f, Room = 0.08f, Thick = 0.05f; // Thick = so dick muss der freie Strahl sein
+		const float Dist = M.dist;
+		const float3 Up = B.up, Heading = B.head - B.thorax;
+		const float3 F = m::normalizesafe(Heading - Up * m::dot(Heading, Up), float3(0, 0, 1)), R = m::cross(Up, F);
+		float Way = 0.f;
+		while (Way < 1.f && !Solid(m::lerp(B.thorax, M.at, Way + 0.1f))) Way += 0.1f;
+		const float3 At = m::lerp(B.thorax, M.at, Way);
+		Shot Best;
+		for (int A = 0; A < 36; A++)
+			for (int H = 0; H < 5; H++)
+			{
+				const float Turned = (float)A * 10.f - 180.f, Lift = M.low + (M.high - M.low) * (float)H * 0.25f;
+				const float3 Flat = F * std::cos(Turned * Rad) + R * std::sin(Turned * Rad);
+				const float3 D = Flat * std::cos(Lift * Rad) + Up * std::sin(Lift * Rad);
+				const float3 Across = m::cross(Up, Flat), Over = m::cross(D, Across);
+				auto Hit = [&](float T) { // am Tier selbst dünn: Es steht ja auf der Erde
+					const float3 P = At + D * T, X = Across * std::min(Thick, T * 0.1f), Y = Over * std::min(Thick, T * 0.1f);
+					return Solid(P) || Solid(P + X) || Solid(P - X) || Solid(P + Y) || Solid(P - Y);
+				};
+				float Free = 0.f;
+				while (Free < Dist && !Hit(Free + Step)) Free += Step;
+				const bool bWall = Free < Dist;
+				Shot S;
+				S.score = 0.f;
+				S.at = At;
+				S.reach = bWall ? std::max(Free - Room, 0.f) : Dist;
+				S.eye = At + D * S.reach;
+				for (const float3& N : { float3(Room, 0, 0), float3(-Room, 0, 0), float3(0, Room, 0), float3(0, -Room, 0), float3(0, 0, Room), float3(0, 0, -Room) })
+					if (Solid(S.eye + N)) S.score -= 0.1f;
+				S.score += 2.f * S.reach / Dist - std::fabs(std::fabs(Turned) - M.side) / 90.f * 0.6f - 0.1f * (float)H;
+				if (S.score <= Best.score) continue;
+				for (const float3& Part : { B.head, B.thorax, B.gaster })
+					for (float T = 0.08f; T < 0.9f; T += 0.05f)
+						if (Solid(m::lerp(S.eye, Part, T))) { S.score -= 0.4f; break; }
+				S.score -= Cover(S.eye, At);
+				if (S.score > Best.score) Best = S;
+			}
+		if (Best.reach > 0.f) Best.fov = std::clamp(2.f / Rad * std::atan(std::tan(PhotoFov * 0.5f * Rad) * Dist / Best.reach), PhotoFov, 90.f);
+		return Best;
+	}
+
+	/// Die beste Ameise für ein Foto: Sie steht, aufrecht und für sich. Ok(i) = kommt infrage, Cost(i) = Abzug (Pflanzen).
+	template <class TBodies, class TOk, class TCost>
+	int PickModel(const TBodies& Bodies, int Count, TOk&& Ok, TCost&& Cost)
+	{
+		int Best = -1;
+		float Top = -1e9f;
+		for (int I = 0; I < Count; I++)
+		{
+			const auto& B = Bodies[I];
+			if (!B.init || !Ok(I)) continue;
+			float Near = 1.f;
+			for (int K = 0; K < Count; K++) if (K != I && Bodies[K].init) Near = std::min(Near, m::distance(Bodies[K].thorax, B.thorax));
+			const float Score = B.up.y - 2.f * std::min(B.speed, 1.f) + Near - Cost(I);
+			if (Score > Top) { Top = Score; Best = I; }
+		}
+		return Best;
+	}
+
 	/// Freier Flug: Schritt Move ab From, an der Erde entlang. Wer schon in der Erde steckt, kommt immer heraus.
 	template <class TSolid>
 	float3 Fly(const float3& From, const float3& Move, TSolid&& Solid)
