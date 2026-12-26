@@ -294,6 +294,38 @@ namespace Deko
 	float MossAt(float fx, float fz) { return AntSim::GroundCover::MossAt(fx, fz); }
 	float GravelAt(float fx, float fz) { return AntSim::GroundCover::GravelAt(fx, fz); }
 
+	float Aushub(const AntSim::SimWorld& w, int column, float rand, float& height, float3& up)
+	{
+		const AntSim::GridInfo& g = w.Soil.Grid;
+		const int cx = column % g.size.x, cz = column / g.size.x, mid = w.Soil.HeightMap[column];
+		float s = 0, sh = 0, sx = 0, sz = 0, sxx = 0, szz = 0;
+		for (int dz = -2; dz <= 2; dz++)
+			for (int dx = -2; dx <= 2; dx++)
+			{
+				const int x = cx + dx, z = cz + dz;
+				if (x < 0 || z < 0 || x >= g.size.x || z >= g.size.z) continue;
+				const int h = w.Soil.HeightMap[x + g.size.x * z];
+				if (h < mid - 4 || h > mid + 4) continue;
+				const float k = (float)((3 - std::abs(dx)) * (3 - std::abs(dz)));
+				s += k; sh += k * (float)(h + 1);
+				sx += k * (float)(dx * (h - mid)); sxx += k * (float)(dx * dx);
+				sz += k * (float)(dz * (h - mid)); szz += k * (float)(dz * dz);
+			}
+		height = sh / s;
+		const float ax = sxx > 0 ? sx / sxx : 0.0f, az = szz > 0 ? sz / szz : 0.0f;
+		up = m::normalize(float3(-ax, 1.0f, -az));
+		float passt = 1.0f;
+		for (int k = 0; k < 8 && rand > 0.0f; k++)
+		{
+			const float dx = rand * std::cos(0.7853982f * (float)k), dz = rand * std::sin(0.7853982f * (float)k);
+			const int x = cx + (int)std::lround(dx), z = cz + (int)std::lround(dz);
+			if (x < 0 || z < 0 || x >= g.size.x || z >= g.size.z) continue;
+			const float fehl = std::fabs(height + ax * dx + az * dz - (float)(w.Soil.HeightMap[x + g.size.x * z] + 1));
+			passt = m::min(passt, 1.15f / m::max(1.15f, fehl)); // bis gut 1 mm merkt man nichts
+		}
+		return m::max(passt, 0.35f);
+	}
+
 	void Grains(const std::vector<Inst>& all, std::vector<AntSim::GroundGrain>& out)
 	{
 		// Maße der Formen bei Größe 1 (cm): halbe Breite, halbe Höhe, Mitte über dem Fuß (deko.json, min/max)
@@ -425,8 +457,8 @@ namespace Deko
 		// ---- Sandkörner und Würzelchen auf der offenen Erde, mal dicht, mal fast keine (eigene Zufallsfolge: der Rest bleibt gleich)
 		{
 			Rng kr{ 77003u };
-			for (float cz = 1.2f; cz < D; cz += 2.6f)
-				for (float cx = 1.2f; cx < W; cx += 2.6f)
+			for (float cz = 1.2f; cz < D; cz += 2.0f)
+				for (float cx = 1.2f; cx < W; cx += 2.0f)
 				{
 					const float fx = (cx + kr.Range(-1.3f, 1.3f)) / W, fz = (cz + kr.Range(-1.3f, 1.3f)) / D;
 					const float r1 = kr.Next(), r2 = kr.Next(), r3 = kr.Next(), r4 = kr.Next(), r5 = kr.Next();
@@ -461,6 +493,20 @@ namespace Deko
 					const float2 k(gr.Height(x + e, z) + gr.Height(x - e, z) - 2.0f * h, gr.Height(x, z + e) + gr.Height(x, z - e) - 2.0f * h);
 					if (m::max(std::fabs(k.x), std::fabs(k.y)) > 0.9f) continue;
 					out.push_back(Place(gr, TeppichA + (int)(r3 * 2.999f), x, z, r4 * TwoPi, s, r5, 0.05f, 1.0f, 0.004f));
+				}
+		}
+
+		// ---- Vorrat für den Aushub ums Nest: kleinere Flecken, die erst erscheinen, wenn Erde ihre Säule deckt (eigene Zufallsfolge)
+		{
+			Rng vr{ 90217u };
+			for (float cz = 1.5f; cz < D; cz += 2.0f)
+				for (float cx = 1.5f; cx < W; cx += 2.0f)
+				{
+					const float r1 = vr.Next(), r2 = vr.Next(), r3 = vr.Next(), r4 = vr.Next(), r5 = vr.Next();
+					const float2 at = gr.At((cx + 2.2f * (r1 - 0.5f)) / W, (cz + 2.2f * (r2 - 0.5f)) / D);
+					const float s = 0.42f + 0.33f * r3, nest = NestDist(at.x, at.y);
+					if (nest < 3.0f || nest > 60.0f || !gr.Free(at.x, at.y, 2.0f * s) || gr.Edge(at.x, at.y) < 4.0f * s) continue;
+					out.push_back(Place(gr, TeppichA + (int)(r4 * 2.999f), at.x, at.y, r5 * TwoPi, s, r1, Vorrat, 1.0f, 0.004f));
 				}
 		}
 

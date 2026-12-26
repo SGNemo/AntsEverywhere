@@ -198,6 +198,7 @@ namespace Deko
 			s.p = a.p + ab * t; s.halb = m::lerp(a.halb, b.halb, t); s.spiegel = m::lerp(a.spiegel, b.spiegel, t); s.weg = m::lerp(a.weg, b.weg, t);
 			richtung = m::normalizesafe(ab, float2(0, -1));
 		}
+		if (best > 1e8f) { ufer = best; return false; } // kein Stück in Reichweite: s ist leer, sonst entschied Zufall im Speicher über die Landschaft
 		ufer = best - s.halb;
 		return ufer < grenze;
 	}
