@@ -1244,10 +1244,10 @@ namespace AntVis
                 }
                 if (brood) around(p, 3);
                 if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));
-                // Beide Rohre sind am Knick offen: ineinander schieben, sonst sieht man dort hindurch. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
+                // Beide Rohre haben am Knick eine runde Kappe (kappe() in backen.py): die Geißel beginnt im Inneren des Schaftendes, sonst ragt sie oben heraus. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
                 const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);
                 AP_Rod(f, Part::Scape, p[0] - (scan ? ds * 0.0012f + up * 0.0012f : ds * 0.0008f + up * 0.0015f) * s, p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
-                AP_Rod(f, Part::Funiculus, p[1] - dg * (0.0045f * s) + ds * (0.0010f * s), p[2], 0.0088f * s, up, data);
+                AP_Rod(f, Part::Funiculus, p[1] + dg * (0.0006f * s) + ds * (0.0016f * s), p[2], 0.0088f * s, up, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,
             // Geberin beim Füttern weit offen
