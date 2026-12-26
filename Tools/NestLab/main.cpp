@@ -243,7 +243,11 @@ static int Zeigen(int c, char** v)
 		std::ofstream(dir + "/wand.json") << s << "]}";
 	}
 	std::printf("Relief in %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f, 1.0f, &relief);
+	int3 heart(-99, -99, -99);
+	for (int i = 0; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state == AntState::Queen) heart = g.WorldToCell(w.Motion.Bodies[i].thorax);
+	const std::vector<char> keep = NestKeep(w.Habitat, g);
+	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f, 1.0f, &relief, &heart, &keep);
+	for (const auto& r : fenster.Rooms) std::printf("Kammer u %d..%d y %d..%d Tiefe %.0f\n", r.u0, r.u1, r.y0, r.y1, r.depth);
 	std::printf("Öffnung in %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 	Dump(dir + "/oeffnung.bin", fenster.Open);
 	Deko::Bruch bruch;

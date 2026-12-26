@@ -305,10 +305,8 @@ private:
 	void UpdateRide(float DeltaSeconds);
 	float NestOpen = 0.f;    // 0..1, blendet Öffnung und Licht auf
 	float NestSent = 0.f;    // zuletzt in Auftrag gegebene Stufe davon
-	float FillUp = 4.f;      // Höhe des Lichts von vorn über den Kammern (cm)
 	float FillGlow = 0.f;    // Licht von vorn, bleibt bis das Loch zu ist
 	FVector FillGoal = FVector::ZeroVector, FillAim = FVector::ZeroVector; // wo es steht, wohin es leuchtet
-	float FillFar = 40.f;    // Abstand dazwischen (cm)
 	int32 GrubeShown = -2;   // Seite der Öffnung, die M_Sand kennt (-1 = zu)
 	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
 	void UpdateNestLight(float DeltaSeconds);

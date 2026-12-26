@@ -394,7 +394,10 @@ namespace Deko
 		for (int y = 0; y < ny; y++)
 			for (int i = 0; i < nu; i++)
 			{
-				if (fest[(size_t)(i + nu * y)] || g.origin.y + c * ((float)y + 1.5f) > glatt[(size_t)i]) continue;
+				// Ist die Spalte bis oben offen (Nestöffnung), bleibt auch von ihrer Oberkante kein Streifen stehen
+				const int rand = m::clamp((int)((glatt[(size_t)i] - g.origin.y) / c) - 1, 0, ny - 1);
+				const bool frei = !fest[(size_t)(i + nu * rand)] && !fest[(size_t)(i + nu * m::max(0, rand - 2))];
+				if (fest[(size_t)(i + nu * y)] || g.origin.y + c * ((float)y + (frei ? -2.5f : 1.5f)) > glatt[(size_t)i]) continue;
 				for (int b = -5; b <= 5; b++)
 					for (int a = -5; a <= 5; a++)
 					{

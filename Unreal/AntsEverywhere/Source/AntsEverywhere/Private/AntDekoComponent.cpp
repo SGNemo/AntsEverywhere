@@ -259,7 +259,19 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 		const FTransform X = Place(Rot, SimSpace::ToUE(Q.pos), FVector(Q.scale));
 		const int32 Index = T[Q.mesh].Add(X);
 		Tint[Q.mesh].Add(Q.tint);
-		if (Q.column < 0) continue;
+		if (Q.column < 0)
+		{
+			const AntSim::int3 At = g.WorldToCell(Q.pos);
+			if (!g.InBounds(At)) continue;
+			FPiece F;
+			F.Mesh = Q.mesh; F.Index = Index;
+			F.X = At.x; F.Z = At.z;
+			F.Ground = W.Soil.InitialHeight[At.x + g.size.x * At.z];
+			F.bFixed = true;
+			F.T = X;
+			Pieces.Add(F);
+			continue;
+		}
 		FPiece P;
 		P.Mesh = Q.mesh; P.Index = Index;
 		P.X = Q.column % g.size.x; P.Z = Q.column / g.size.x;
@@ -282,18 +294,23 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 }
 
 /// Graben die Ameisen ein Teil frei, sackt es mit dem Boden ab; häufen sie Aushub darüber, verschwindet es darunter.
-void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W)
+void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W, const AntSim::CutInfo& Cut)
 {
 	const AntSim::GridInfo g = W.Soil.Grid;
 	if (!W.Soil.HeightMap.IsCreated() || Pieces.Num() == 0) return;
-	const int32 n = FMath::Min(DekoPerFrame, Pieces.Num());
+	// Geht das Nest auf oder zu, alle auf einmal: Halme über der offenen Grube sähen sonst sekundenlang aus wie schwebend
+	const bool bAll = Cut.open != PieceCut;
+	PieceCut = Cut.open;
+	const int32 n = bAll ? Pieces.Num() : FMath::Min(DekoPerFrame, Pieces.Num());
 	TArray<UInstancedStaticMeshComponent*, TInlineAllocator<8>> Dirty;
 	for (int32 k = 0; k < n; k++)
 	{
 		if (NextPiece >= Pieces.Num()) NextPiece = 0;
 		FPiece& P = Pieces[NextPiece++];
 		int32 Diff = W.Soil.HeightMap[P.X + g.size.x * P.Z] + 1 - P.Ground; // HeightMap = oberste volle Zelle
-		if (Diff * g.cell > P.Height || Diff < -8) Diff = DekoHidden;      // verschüttet oder in den Schacht gefallen
+		if (Cut.open && Cut.IsCut(AntSim::int3(P.X, FMath::Clamp(P.Ground - 1, 0, g.size.y - 1), P.Z), g.size)) Diff = DekoHidden; // steht über der Grube
+		else if (P.bFixed) Diff = 0;
+		else if (Diff * g.cell > P.Height || Diff < -8) Diff = DekoHidden;      // verschüttet oder in den Schacht gefallen
 		else if (Diff > 0) Diff = 0;                                        // steckt halb im Aushub
 		if (Diff == P.Shown) continue;
 		P.Shown = Diff;
@@ -308,7 +325,7 @@ void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W)
 	for (UInstancedStaticMeshComponent* C : Dirty) C->MarkRenderStateDirty();
 }
 
-void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaSeconds)
+void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, const AntSim::CutInfo& Cut, bool bShow, float DeltaSeconds)
 {
 	if (!W.Soil.Grid.size.x) return;
 	if (bPlaced && GrassNow != FMath::Clamp(CVarAntGras.GetValueOnGameThread(), 0.f, 2.f)) bPlaced = false;
@@ -350,7 +367,7 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 			C->MarkRenderStateDirty();
 		}
 	}
-	if (bShow) FollowGround(W);
+	if (bShow) FollowGround(W, Cut);
 }
 
 bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)

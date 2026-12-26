@@ -616,8 +616,9 @@ void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float 
 	}
 	if (HeatMat && HeatMat->GetVisibleFlag() != (bShown && !bNatureLit)) HeatMat->SetVisibility(bShown && !bNatureLit); // draußen klebt keine Heizmatte an der Erde
 	UpdateFill(W);
-	Deko->UpdateDeko(W, bShown, DeltaSeconds);
-	if (const AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner()))
+	const AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner());
+	Deko->UpdateDeko(W, T ? T->CurrentCut() : AntSim::CutInfo(), bShown, DeltaSeconds);
+	if (T)
 		Deko->UpdateUmland(W, T->CurrentCut(), bShown && bNatureLit, T->SandMaterial, T->NatureGroundWorldZ() - (float)T->GetActorLocation().Z);
 
 	const AntSim::Habitat& Hb = W.Habitat;

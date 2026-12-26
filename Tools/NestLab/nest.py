@@ -42,13 +42,24 @@ kopf = kopf.replace('S = json.load(open(os.path.join(SZENE, "szene.json")))', 'S
 if WAS in ("kammer", "innen", "sicht") or SCHNELL:               # aus der Nähe sieht man die Oberfläche nicht: Deko weglassen
     kopf = kopf.replace('S["ants"] = []', 'S["ants"], S["inst"], S["aphids"] = [], [], []')
 if ART == "offen" and WAS != "sicht" and os.path.exists(os.path.join(NEST, "lose.bin")):   # Krümel und Steinchen auf der Bruchfläche (Deko/Bruch.cpp)
-    kopf = kopf.replace('S["ants"] = []', 'S["ants"] = []', 1).replace('S = json.load(open(os.path.join(SZENE, "szene.json")))', 'S = json.load(open(os.path.join(SZENE, "szene.json")))\nS["inst"] = S["inst"] + LOSE', 1)
+    kopf = kopf.replace('S["ants"] = []', 'S["ants"] = []', 1).replace('S = json.load(open(os.path.join(SZENE, "szene.json")))', 'S = json.load(open(os.path.join(SZENE, "szene.json")))\nS["inst"] = [q for q in S["inst"] if STEHT(q)] + LOSE', 1)
     kopf = kopf.replace('S["inst"], S["aphids"] = [], [], []', 'S["inst"], S["aphids"] = [], LOSE, []')
 LOSE = []
 if os.path.exists(os.path.join(NEST, "lose.bin")):
     import numpy as _np
     LOSE = [[int(r[0])] + r[1:] for r in _np.fromfile(os.path.join(NEST, "lose.bin"), _np.float32).reshape(-1, 10).tolist()]
-g = {"LOSE": LOSE, "__name__": "bild", "__file__": os.path.join(DEKO, "bild.py")}
+def steht(q, d={}):
+    """Wie im Spiel (UAntDekoComponent::FollowGround): Was auf abgestochener Erde stand, fehlt."""
+    if not d:
+        import numpy as _np
+        r = json.load(open(os.path.join(NEST, "wand.json")))["rand"]
+        d.update(x=r[2], z=r[0], u=round((r[3] - r[2]) * 10), tief=_np.fromfile(os.path.join(NEST, "oeffnung.bin"), _np.int16))
+        d["tief"] = d["tief"].reshape(-1, d["u"]) / 640.0
+    u, y = int((q[1] - d["x"]) * 10), int(q[2] * 10)
+    return not (0 <= u < d["u"] and 0 <= y < len(d["tief"])) or q[3] - d["z"] > d["tief"][y][u]
+
+
+g = {"STEHT": steht, "LOSE": LOSE, "__name__": "bild", "__file__": os.path.join(DEKO, "bild.py")}
 sys.path.insert(0, DEKO)
 exec(compile(kopf, "bild.py", "exec"), g)
 import bpy  # noqa: E402
@@ -238,7 +249,10 @@ oben, unten = NJ["oben"], NJ["unten"]
 asp = 9 / 16
 if ORT:
     loc, tgt = Vector([float(x) for x in ORT.split(",")]), Vector([float(x) for x in BLICK.split(",")])
-    cam.lens, blende = 30, 9
+    cam.lens, blende = 30, 28
+    for o in sc.objects:      # draußen steht keine Scheibe
+        if o.type == "MESH" and any(m and "glas" in m.name.lower() for m in o.data.materials):
+            o.hide_render = True
 elif WAS == "ganz":
     loc, tgt, cam.lens, blende = Vector((4, -62, oben - 2)), Vector((0, 0, oben - 7.6)), 50, 0
 elif WAS == "nest":

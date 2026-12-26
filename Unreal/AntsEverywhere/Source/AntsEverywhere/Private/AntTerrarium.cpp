@@ -105,8 +105,14 @@ struct FNestJob
 	TSharedPtr<Deko::Bruch> Bruch;
 	std::atomic<bool> bDone{ false };
 
+	std::vector<char> Keep;          // Bodenspalten, die stehen bleiben (Bach, Pflanze, Schalen)
+	int3 Heart = int3(-999, -999, -999); // Zelle der Königin
+
 	explicit FNestJob(const AntSim::SimWorld& W)
 	{
+		Keep = AntSim::NestKeep(W.Habitat, W.Soil.Grid);
+		for (int i = 0; i < W.Ants.Ants.Length() && i < W.Motion.Bodies.Length(); i++)
+			if (W.Ants.Ants[i].state == AntSim::AntState::Queen && W.Motion.Bodies[i].init) { Heart = W.Soil.Grid.WorldToCell(W.Motion.Bodies[i].thorax); break; }
 		const AntSim::SoilSystem& S = W.Soil;
 		Soil.Grid = S.Grid;
 		Soil.Cells = AntSim::NativeArray<AntSim::byte>::CopyOf(S.Cells.data, S.Cells.Length());
@@ -124,7 +130,7 @@ struct FNestJob
 		Window = MakeShared<AntSim::NestWindow>();
 		std::vector<float> Relief;
 		Deko::WandRelief(Soil.Grid, Soil.InitialHeight, Side, Relief);
-		Window->Build(Soil.Grid, Soil.Cells, Soil.InitialHeight, DistOut, Side, 1.3f, Amount, &Relief);
+		Window->Build(Soil.Grid, Soil.Cells, Soil.InitialHeight, DistOut, Side, 1.3f, Amount, &Relief, &Heart, &Keep);
 		// Krümel erst, wenn die Öffnung steht: beim Aufblenden wären sie nach 0,1 s schon wieder falsch
 		if (Amount >= 1.f) { Bruch = MakeShared<Deko::Bruch>(); Deko::BuildBruch(Soil, *Window, *Bruch); }
 		bDone = true;
@@ -1268,11 +1274,11 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	const int3 Front = Side == 0 ? int3(0, 0, -1) : Side == 1 ? int3(-1, 0, 0) : Side == 2 ? int3(0, 0, 1) : int3(1, 0, 0);
 	FVector Middle = FVector::ZeroVector; // Mitte der beleuchteten Kammern
 	FBox RoomBox(ForceInit);
-	TArray<FBox> RoomBoxes;
 	// Ohne Abnahme mit dem Quadrat des Abstands: eine Kammer ist wenige Millimeter hoch, Brut und Ränder dicht an der Lampe
 	// brannten weiß aus, während die Ameisen daneben schwarz blieben (PC-Runden 21 bis 23). So bekommt alles etwa gleich viel.
 	constexpr float LampLux = 1.8f; // schwächer als das Licht von vorn: Kammern sind dunkle Hohlräume, keine Laternen (Runde 23)
 	int32 Lit = 0;
+	const AntSim::CutInfo NestCut = CurrentCut();
 	const auto& Rooms = S.World.Ants.Chambers;
 	const AntSim::GridInfo& g = SoilSys.Grid;
 	constexpr int32 MaxLamps = 24;
@@ -1319,43 +1325,42 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		if (!L->GetRelativeLocation().Equals(Want, 0.05f)) L->SetRelativeLocation(Want);
 		Middle += Want;
 		const FVector Reach = SimSpace::ToUE(AntSim::float3(Shape.x, Shape.y, Shape.z) * g.cell).GetAbs();
-		RoomBoxes.Add(FBox(Want - Reach, Want + Reach));
-		RoomBox += RoomBoxes.Last();
-		L->SetIntensity(LampLux * NestGlow * Glow);
+		RoomBox += FBox(Want - Reach, Want + Reach);
+		// Aufgeschnittene Kammern liegen im Tageslicht, ein Lämpchen in der Luft davor wäre falsch
+		L->SetIntensity(NestCut.IsCut(At, g.size) ? 0.f : LampLux * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
 	for (int32 k = Lit; k < NestLamps.Num(); k++) if (NestLamps[k]) NestLamps[k]->SetVisibility(false);
 
 	if (Lit > 0)
 	{
-		// Abstand der Kammern zur Scheibe und Unterkante der Grassode davor: darunter müssen Blick und Licht hindurch
-		const AntSim::float3 Mid = SimSpace::ToSim(RoomBox.GetCenter());
-		const int3 At = amath::clamp(g.WorldToCell(Mid), int3::zero(), g.size - 1);
-		const int Away = Side == 0 ? At.z : Side == 1 ? At.x : Side == 2 ? g.size.z - 1 - At.z : g.size.x - 1 - At.x;
-		const int3 Edge(At.x + Front.x * Away, At.y, At.z + Front.z * Away);
-		const float Over = (SoilSys.InitialHeight[Edge.x + g.size.x * Edge.z] - 11 - At.y) * g.cell;
-		FillFar = Away * g.cell + 30.f;
-		FillUp = FMath::Clamp(0.8f * FillFar * Over / FMath::Max(Away * g.cell, 1.f), 0.f, 16.f);
-		if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed)
+		FillAim = Middle / Lit;
+		if (S.Window && S.Window->Rooms.size() > 0)
 		{
-			bNestFramed = true;
-			// An die Kammer der Königin heran, mit so vielen Nachbarkammern, dass jede Ameise noch gut zu sehen ist. Das ganze Nest
-			// auf einmal zeigte sie nur als Punkte (PC-Runde 24); mit dem Mausrad geht es weiter hinaus.
-			FVector Heart = RoomBox.GetCenter();
-			const auto& Ants = S.World.Ants.Ants;
-			const auto& Bodies = S.World.Motion.Bodies;
-			for (int32 i = 0; i < FMath::Min(Ants.Length(), Bodies.Length()); i++)
-				if (Ants[i].state == AntSim::AntState::Queen && Bodies[i].init) { const FVector Q = SimSpace::ToUE(Bodies[i].thorax); if (RoomBox.ExpandBy(1.0).IsInside(Q)) Heart = Q; break; }
-			RoomBoxes.Sort([&](const FBox& A, const FBox& B) { return A.ComputeSquaredDistanceToPoint(Heart) < B.ComputeSquaredDistanceToPoint(Heart); });
+			// Aufgeschnittene Kammern, die wichtigste (Königin) zuerst: an sie heran und mit so vielen Nachbarn, dass jede Ameise noch gut
+			// zu sehen ist. Das ganze Nest auf einmal zeigte sie nur als Punkte (PC-Runde 24); mit dem Mausrad geht es weiter hinaus.
 			FBox Near(ForceInit);
-			for (const FBox& Room : RoomBoxes)
+			for (const AntSim::NestWindow::Room& R : S.Window->Rooms)
 			{
+				const auto Corner = [&](int u, int y, float d) {
+					const float X = (float)g.size.x, Z = (float)g.size.z, c = (float)u;
+					const AntSim::float3 q = Side == 0 ? AntSim::float3(c, (float)y, d) : Side == 1 ? AntSim::float3(d, (float)y, c) : Side == 2 ? AntSim::float3(c, (float)y, Z - d) : AntSim::float3(X - d, (float)y, c);
+					return SimSpace::ToUE(g.origin + q * g.cell);
+				};
+				FBox Room(ForceInit);
+				Room += Corner(R.u0, R.y0, R.depth - 6.f);
+				Room += Corner(R.u1 + 1, R.y1 + 1, R.depth + 6.f);
 				const FBox Both = Near.IsValid ? Near + Room : Room;
 				const FVector Size = Both.GetSize();
 				if (Near.IsValid && (FMath::Max(Size.X, Size.Y) > 5.5f || Size.Z > 3.2f)) continue;
 				Near = Both;
 			}
-			Pawn->FrameNest(Near.TransformBy(GetActorTransform()), Away * g.cell, Over);
+			FillAim = Near.GetCenter();
+			if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed)
+			{
+				bNestFramed = true;
+				Pawn->FrameNest(Near.TransformBy(GetActorTransform()));
+			}
 		}
 	}
 
@@ -1377,21 +1382,17 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			NestFill->SetCastShadows(true); // erst der Schatten der Decke macht aus einer Kammer einen Hohlraum
 			NestFill->RegisterComponent();
 		}
-		// 30 cm vor der Scheibe: 14 cm vor den Kammern waren nur wenige vor der Wand, Wurzeln und Wandkante brannten weiß aus (PC-Runde 24).
-		// Seitlich und so hoch, dass es noch unter der Grassode hindurch hineinscheint
+		// Schräg von oben wie die Sonne, 32 cm entfernt: 14 cm vor den Kammern brannten Wurzeln und Wandkante weiß aus (PC-Runde 24)
 		const FVector Out = SimSpace::ToUE(AntSim::float3((float)Front.x, 0.f, (float)Front.z));
-		if (Lit > 0) {
-			FillAim = Middle / Lit;
-			FillGoal = FillAim + Out * FillFar + FVector(-Out.Y, Out.X, 0.0) * (0.36f * FillFar) + FVector(0.0, 0.0, FillUp);
-		}
+		if (Lit > 0) FillGoal = FillAim + Out * 21.0 + FVector(-Out.Y, Out.X, 0.0) * 11.0 + FVector(0.0, 0.0, 21.0);
 		const FVector Now = NestFill->GetRelativeLocation();
 		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, FillGoal, DeltaSeconds, 1.5f) : FillGoal);
 		NestFill->SetRelativeRotation((FillAim - NestFill->GetRelativeLocation()).Rotation());
 		// Glanz auf den Panzern nur draußen: Im Zimmer spiegelte er sich als Lichtpunkt in der Scheibe
 		NestFill->SetSpecularScale(bNature ? 0.6f : 0.f);
-		// rund 7 lx am Nest, etwas mehr als die Sonne draußen (geschätzt, Runde 24 war mit 5 lx noch düster)
+		// rund 4 lx am Nest, dazu kommt draußen die Sonne: Die Grube ist nach oben offen (geschätzt)
 		const float Metres = (FillAim - FillGoal).Size() * 0.01f;
-		NestFill->SetIntensity(7.f * Metres * Metres * FillGlow * FMath::Clamp(FMath::Max(NestOpen * 1.6f - 0.3f, 0.f), 0.f, 1.f));
+		NestFill->SetIntensity(4.f * Metres * Metres * FillGlow * FMath::Clamp(FMath::Max(NestOpen * 1.6f - 0.3f, 0.f), 0.f, 1.f));
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }

@@ -187,6 +187,11 @@ namespace Deko
 
 	void BuildBruch(const BruchBoden& w, const AntSim::NestWindow& win, Bruch& out)
 	{
+		const auto NearRoom = [&](float u, float y, float gap) {
+			for (const AntSim::NestWindow::Room& r : win.Rooms)
+				if (u > r.u0 - gap && u < r.u1 + 1 + gap && y > r.y0 - gap && y < r.y1 + 1 + 1.6f * gap) return true;
+			return false;
+		};
 		out.loose.clear();
 		out.roots = RootMesh();
 		if (win.Open.empty() || win.NestColumns == 0) return;
@@ -217,17 +222,7 @@ namespace Deko
 			else if (p > 0.40f && p < 0.401f + 0.006f * heap) { q.mesh = rng.Next() < 0.35f ? KiesA + (int)(rng.Next() * 2.999f) : KieselA + 2 * (int)(rng.Next() * 1.999f); q.scale = 0.05f + 0.10f * big + 0.55f * std::pow(big, 12.0f); sink = (0.16f + 0.18f * rng.Next()) * q.scale; q.up = sm::normalizesafe(n + float3(rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f)), n); }
 			else if (p > 0.60f && p < 0.604f) { q.mesh = rng.Next() < 0.5f ? RindenkruemelA : RindenkruemelB; q.scale = 0.12f + 0.3f * big * big; sink = 0.01f; }
 			else continue;
-			if (q.scale > 0.12f && (q.mesh == KrumeA || q.mesh == KrumeB || q.mesh <= KiesC))
-			{
-				// Große Brocken nie vor eine Kammer, sie verdecken sonst die Tiere
-				bool room = false;
-				for (int k = 0; k < 16 && !room; k++)
-				{
-					const float g = 0.3927f * k, x = a + std::cos(g) * (k & 1 ? 3.0f : 6.0f), z = b + std::sin(g) * (k & 1 ? 3.0f : 6.0f);
-					room = x > 1.0f && z > 1.0f && x < win.U - 1.0f && z < win.Y - 1.0f && !f.Soil(x, z, f.Depth(x, z));
-				}
-				if (room) continue;
-			}
+			if (q.scale > 0.075f && NearRoom(a, b, 9.0f)) continue; // Brocken nie vor eine Kammer, sie verdecken sonst die Tiere
 			q.pos = f.At(a, b, d) - n * sink;
 			out.loose.push_back(q);
 		}
@@ -315,7 +310,7 @@ namespace Deko
 		{
 			if (f.Cell(u, y) < 4.0f) continue;
 			BruchRng rng(u, y + 9001);
-			if (rng.Next() > 0.0018f) continue;
+			if (rng.Next() > 0.0018f || NearRoom((float)u, (float)y, 7.0f)) continue;
 			if (!f.Soil((float)u, (float)y, f.Depth((float)u, (float)y))) continue;
 			Grow(f, rng, (float)u, (float)y, rng.Range(-1.3f, 1.3f), rng.Range(0.009f, 0.022f), (int)rng.Range(8.0f, 30.0f), 1, out.roots);
 		}
