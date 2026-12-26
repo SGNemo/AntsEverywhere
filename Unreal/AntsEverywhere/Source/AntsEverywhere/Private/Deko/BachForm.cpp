@@ -162,12 +162,13 @@ namespace Deko
 			}
 		// Der Spiegel fällt mit dem Boden neben dem Bach und steigt nie wieder an
 		float spiegel = g.origin.y + e.pos.y * g.cell;
+		for (const AntSim::StreamPoint& p : h.Stream) if (p.pos.z >= -0.5f) spiegel = g.origin.y + p.pos.y * g.cell; // so hoch steht er an der Scheibe
 		for (size_t i = 0; i < lauf.size(); i++)
 		{
 			const float2 q = lauf[m::min((int)i + 1, (int)lauf.size() - 1)].p - lauf[m::max((int)i - 1, 0)].p;
 			const float2 r = m::normalizesafe(float2(-q.y, q.x), float2(1, 0)) * (lauf[i].halb + 1.6f);
 			const float neben = 0.5f * (boden(lauf[i].p + r) + boden(lauf[i].p - r)) - 0.16f;
-			spiegel = m::min(spiegel - (i > 0 ? 0.004f : 0.0f), m::lerp(spiegel, neben, 0.12f * m::saturate((lauf[i].weg - 1.0f) / 3.0f)));
+			spiegel = m::min(spiegel - (lauf[i].p.y < scheibe ? 0.004f : 0.0f), m::lerp(spiegel, neben, 0.12f * m::saturate((lauf[i].weg - 1.0f) / 3.0f)));
 			lauf[i].spiegel = spiegel;
 		}
 	}
@@ -219,7 +220,7 @@ namespace Deko
 		for (const Stelle& s : lauf) { x0 = m::min(x0, s.p.x - s.halb - 0.4f); x1 = m::max(x1, s.p.x + s.halb + 0.4f); z0 = m::min(z0, s.p.y - s.halb - 0.4f); }
 		const int nx = (int)((x1 - x0) / Schritt) + 1, nz = (int)((z1 - z0) / Schritt) + 1;
 		std::vector<int> id((size_t)(nx * nz), -1);
-		const float vorn = scheibe;
+		const float vorn = scheibe, e0 = 0.21f; // an der Scheibe so flach wie der Lauf im Becken
 		for (int iz = 0; iz < nz; iz++)
 			for (int ix = 0; ix < nx; ix++)
 			{
@@ -228,7 +229,7 @@ namespace Deko
 				Stelle s; float e; float2 r;
 				if (!Nah(p, Unter, s, e, r)) continue;
 				e += m::saturate(1.0f + e / 0.25f) * (0.075f * AntSim::noise::cnoise(p * 3.3f + 5.0f) + 0.045f * AntSim::noise::cnoise(p * 8.5f + 9.0f)) + 0.10f * AntSim::noise::cnoise(p * 1.1f + 5.0f);
-				const float tiefe = m::min(0.55f, 0.9f * m::max(0.0f, -e));
+				const float tiefe = m::min(m::lerp(e0, 0.55f, m::saturate(s.weg / 3.5f)), 0.9f * m::max(0.0f, -e));
 				const float hinter = m::max(0.0f, e - 0.02f);
 				id[(size_t)(ix + nx * iz)] = (int)out.pos.size();
 				out.pos.push_back(float3(p.x, s.spiegel + 0.016f * m::exp(-m::max(0.0f, -e) / 0.07f) - 0.9f * hinter * hinter / (hinter + 0.05f), p.y));
