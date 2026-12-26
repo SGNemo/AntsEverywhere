@@ -165,6 +165,7 @@ public:
 	bool bWantFocus = false;
 	/// Tiefe (cm entlang der Blickachse) der Ameise in der Bildmitte, 0 = dort ist keine. Gilt für das letzte Bild.
 	float FocusAntDepth = 0.f;
+	float FocusRockDepth = 0.f; // gezeichnete Oberfläche eines Steins oder Stamms in der Bildmitte (cm), 0 = keiner
 
 	// ---------------------------------------------------------------- Kamera im Nest (AntRideCam.h)
 	/// Mitlaufen: Die Kamera sitzt auf dieser Ameise. bQueen = Königin, sonst eine zufällige Arbeiterin (jedes Mal eine andere).

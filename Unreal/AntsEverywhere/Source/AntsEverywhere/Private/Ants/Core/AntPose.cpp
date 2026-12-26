@@ -1056,6 +1056,7 @@ namespace AntVis
         const float3 fwdT = m::normalizesafe(b.head - b.thorax, axis);
         const float3 fwdG = m::normalizesafe(b.thorax - b.gaster, axis);
         const float3 side = m::normalizesafe(m::cross(up, fwdT), float3(1, 0, 0));
+        const float3 upK = m::normalizesafe(m::cross(fwdT, side), up); // oben am KOPF: er neigt sich gegen den Körper, mit up säßen Fühler und Kiefer daneben (Spalt am Gelenkkopf)
 
         if (a.joints == nullptr)
         {
@@ -1235,12 +1236,12 @@ namespace AntVis
                 int ab = RigLayout::Legs * 3 + sd * 3;
                 // Schaft sitzt in der Fühlergrube des Kopfs (das Gelenk der Simulation liegt etwas davor)
                 const float out = m::dot(j[ab] - b.head, side) < 0.0f ? -1.0f : 1.0f;
-                const float3 socket = b.head + (scan ? fwdT * 0.0122f + side * (out * 0.0197f) + up * 0.0231f : fwdT * 0.0168f + side * (out * 0.0166f) + up * 0.0196f) * s; // Gelenkkopf halb in der Grube versenkt
+                const float3 socket = b.head + (scan ? fwdT * 0.0122f + side * (out * 0.0197f) + upK * 0.0231f : fwdT * 0.0168f + side * (out * 0.0166f) + upK * 0.0196f) * s; // Gelenkkopf halb in der Grube versenkt
                 float3 p[3] = { socket, j[ab + 1], j[ab + 2] };
                 // Der Schaft liegt höchstens dicht am Kopf an, nie darin: beim Trinken zielt er sonst steil nach unten und kommt erst unter den Kiefern
                 // wieder heraus. Die Fläche fällt von der Fühlergrube zum Mund hin ab, die Geißel behält Länge und Ziel
                 {
-                    const float3 haut = m::normalizesafe(fwdT * 0.45f + side * (out * 0.35f) + up * 0.82f, up), schaft = p[1] - p[0];
+                    const float3 haut = m::normalizesafe(fwdT * 0.45f + side * (out * 0.35f) + upK * 0.82f, upK), schaft = p[1] - p[0];
                     const float lang = m::length(schaft);
                     const float3 dr = m::normalizesafe(schaft, fwdT);
                     const float heb = m::dot(dr, haut);
@@ -1252,11 +1253,11 @@ namespace AntVis
                     }
                 }
                 if (brood) { AP_LimbOutOfBrood(others, p, 3, thin, 2, 10); AP_LimbOutOfBrood(balls, p, 3, feeler); }
-                if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));
+                if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + upK * 0.25f, upK), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - upK * 0.15f, fwdT));
                 // Beide Rohre haben am Knick eine runde Kappe (kappe() in backen.py): die Geißel beginnt im Inneren des Schaftendes, sonst ragt sie oben heraus. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
                 const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);
-                AP_Rod(f, Part::Scape, p[0] - (scan ? ds * 0.0012f + up * 0.0012f : ds * 0.0008f + up * 0.0015f) * s, p[1] + ds * (0.0040f * s), 0.010f * s, up, data);
-                AP_Rod(f, Part::Funiculus, p[1] + dg * (0.0006f * s) + ds * (0.0016f * s), p[2], 0.0088f * s, up, data);
+                AP_Rod(f, Part::Scape, p[0] - (scan ? ds * 0.0012f + upK * 0.0012f : ds * 0.0008f + upK * 0.0015f) * s, p[1] + ds * (0.0040f * s), 0.010f * s, upK, data);
+                AP_Rod(f, Part::Funiculus, p[1] + dg * (0.0006f * s) + ds * (0.0016f * s), p[2], 0.0088f * s, upK, data);
             }
             // Mandibeln: in Ruhe geschlossen (Spitzen kreuzen sich vorne), beim Tragen um die Last gespreizt,
             // Geberin beim Füttern weit offen
@@ -1282,19 +1283,19 @@ namespace AntVis
                 const float zu = m::saturate(1.0f - (open - 0.25f) * 4.0f), r = sd > 0 ? 1.0f : 0.0f;
                 const float w = 0.035f * zu + (float)sd * AP_ScanJawAngle(open);
                 const float ne = m::lerp(0.0f, sd > 0 ? 0.10f : -0.10f, zu);
-                const float3 root = b.head + (fwdT * 0.0352f + side * m::lerp(-0.0198f, 0.0195f, r) - up * m::lerp(0.0062f, 0.0050f, r)) * s;
-                const float3 km = fwdT * std::cos(ne) - up * std::sin(ne), ko = up * std::cos(ne) + fwdT * std::sin(ne);
+                const float3 root = b.head + (fwdT * 0.0352f + side * m::lerp(-0.0198f, 0.0195f, r) - upK * m::lerp(0.0062f, 0.0050f, r)) * s;
+                const float3 km = fwdT * std::cos(ne) - upK * std::sin(ne), ko = upK * std::cos(ne) + fwdT * std::sin(ne);
                 AP_Push(f, sd < 0 ? Part::MandibleScanL : Part::MandibleScanR, root, m::normalizesafe(km * std::cos(w) + side * std::sin(w), fwdT), ko,
                     float3(0.0395f, m::lerp(0.0385f, 0.0370f, r), m::lerp(0.0365f, m::lerp(0.0365f, 0.0345f, zu), r)) * s, data);
             }
             for (int sd = -1; !scan && sd <= 1; sd += 2)
             {
-                float3 root = b.head + fwdT * 0.0389f * s + side * ((float)sd * 0.0215f * s) - up * 0.0042f * s;
+                float3 root = b.head + fwdT * 0.0389f * s + side * ((float)sd * 0.0215f * s) - upK * 0.0042f * s;
                 // geschlossen kreuzen sich die Spitzen vorne: der linke Kiefer liegt über dem rechten, man sieht seine Zahnreihe
                 const float zu = m::saturate(1.0f - (open - 0.25f) * 4.0f), ma = AP_JawAngle(open) + (sd < 0 ? 0.06f * zu : 0.0f);
-                root = root - up * (0.0021f * (float)sd * s * zu);
+                root = root - upK * (0.0021f * (float)sd * s * zu);
                 float3 dir = m::normalizesafe(fwdT * std::cos(ma) + side * ((float)sd * std::sin(ma)), fwdT);
-                AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, up, float3(AP_JawLength * s), data);
+                AP_Push(f, sd < 0 ? Part::MandibleL : Part::MandibleR, root, dir, upK, float3(AP_JawLength * s), data);
             }
             if (a.winged)
                 AddWings(f, b.thorax + up * (queen ? 0.041f : 0.034f) * s - fwdG * 0.005f * s, fwdG, up, (queen ? 0.60f : 0.50f) * s, 0.0f);

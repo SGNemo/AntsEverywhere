@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Components/SceneComponent.h"
 
+#include <memory>
 #include <vector>
 
 #include "AntDekoComponent.generated.h"
@@ -18,7 +19,7 @@ class UProceduralMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 namespace AntSim { class SimWorld; struct CutInfo; }
-namespace Deko { struct Bruch; struct Inst; struct WandNetz; }
+namespace Deko { struct Bruch; struct Inst; struct WandNetz; struct Bach; namespace Land { struct Form; } }
 
 UCLASS(ClassGroup = (AntsEverywhere))
 class ANTSEVERYWHERE_API UAntDekoComponent : public USceneComponent
@@ -64,6 +65,7 @@ private:
 	void PlaceAll(AntSim::SimWorld& World);
 	/// Bach mit Wasserfall (AntSim::Habitat::Stream); ohne Bach verschwindet alles.
 	void PlaceStream(const AntSim::SimWorld& World);
+	void FillWater(class UProceduralMeshComponent* Water, const Deko::Bach& B, const FVector& Fall);
 	void FollowGround(const AntSim::SimWorld& World);
 	void BuildUmland(const AntSim::SimWorld& World, UMaterialInterface* Soil, float GroundZ);
 
@@ -75,12 +77,15 @@ private:
 		bool bGebaut = false, bShown = false;
 	};
 	void UpdateWand(const AntSim::SimWorld& World, const AntSim::CutInfo& Cut, int32 Seite, float GroundZ);
-	void ShowWand(FWand& Wand, const Deko::WandNetz& Netz);
+	/// Netz hochladen; Bewuchs, Wurzeln und Steine stellt danach PlaceUmlandInst auf.
+	void ShowWandNetz(FWand& Wand, const struct FAntWandNetz& Netz);
 	void ShowWandTeile(FWand& Wand, bool bShow);
 	/// Baut ein Teil der Landschaft: hängt an dieser Komponente, ohne Kollision und Strahlen, Schatten bleibt stehen.
 	void AddUmlandTeil(UPrimitiveComponent* C);
-	/// Formen aufstellen; schon vorhandene Bauteile in Pool werden neu gefüllt, übrige geleert.
-	int32 PlaceUmlandInst(const std::vector<Deko::Inst>& Inst, const TCHAR* Prefix, TMap<int32, UInstancedStaticMeshComponent*>& Pool);
+	/// Formen aufstellen; schon vorhandene Bauteile in Pool werden neu gefüllt, übrige geleert. Nur >= 0: allein diese Form.
+	int32 PlaceUmlandInst(const std::vector<Deko::Inst>& Inst, const TCHAR* Prefix, TMap<int32, UInstancedStaticMeshComponent*>& Pool, int32 Nur = -1);
+	/// Moos und trockenes Laub: ohne Scheibe bewegt ihr Material sie nicht sichtbar, dann zeichnet Nanite sie im billigen Weg.
+	void SparsamZeichnen(UInstancedStaticMeshComponent* C, int32 Mesh, bool bOhneScheibe);
 
 	bool bMarkerRead = false;
 	bool bPlaced = false;
@@ -89,6 +94,7 @@ private:
 	FQuat ImportRot = FQuat::Identity;
 	float ImportScale = 1.f;
 	float WindNow = -1.f;            // zuletzt gesetzter Luftzug (ant.wind)
+	bool bLeavesFar = false; // Übersicht: Schatten der Pflanzen stehen still
 	int32 ShadowMode = -1;   // zuletzt gesetzte Schalter ant.gras.schatten und ant.gras.strahlen
 	float GrassNow = 1.f;             // Grasdichte beim letzten Aufstellen (ant.gras)
 	int32 NextPiece = 0;
@@ -103,6 +109,10 @@ private:
 	int32 WandSeite = -1;
 	unsigned long long WandStand = 0;
 	double WandNext = 0.0;
+	TSharedPtr<struct FAntWandJob> WandJob;      // rechnet im Hintergrund oder wird gerade Form für Form gezeigt
+	TSharedPtr<struct FAntWandJob> WandGezeigt;  // steht im Bild
+	int32 WandStufe = -1;                        // -1 = Netz noch nicht hochgeladen, sonst nächste Form
+	std::shared_ptr<const Deko::Land::Form> WandGelaende; // bleibt bis zum nächsten Aufstellen gleich
 	bool bGlassOpen = false;         // Natur: Pflanzen im Becken hängen über die Kante, keine Scheibe hält sie auf
 	TMap<UMaterialInterface*, UMaterialInstanceDynamic*> UmlandStoffe; // die Bauteile halten sie fest
 	UPROPERTY(Transient) TArray<TObjectPtr<UPrimitiveComponent>> UmlandTeile;

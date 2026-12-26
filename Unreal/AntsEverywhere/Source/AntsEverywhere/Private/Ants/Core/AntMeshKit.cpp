@@ -1253,13 +1253,26 @@ namespace AntVis
         }
     }
 
+    /// Stab-Teil als Instanz: AP_Rod streckt es ungleich (Dicke, Dicke, Länge). Unreal dreht die Normale einer Instanz nur und rechnet die
+    /// Streckung nicht heraus, dadurch waren Fühler und Beine hell-dunkel geringelt. Darum hier vorweg mit dem üblichen Verhältnis Dicke zu Länge
+    static MeshData MK_Stab(Part p, int detail, float dickeZuLaenge)
+    {
+        MeshData md = MK_Baked(p, detail);
+        for (float3& n : md.nrm) n = m::normalizesafe(float3(n.x, n.y, n.z * dickeZuLaenge), n);
+        return md;
+    }
+
     MeshData BuildPart(Part p, int detail)
     {
         MeshData md;
         switch (p)
         {
-            case Part::Head: case Part::Mesosoma: case Part::Petiole: case Part::Gaster: case Part::Femur: case Part::Tibia:
-            case Part::Tarsus: case Part::Scape: case Part::Funiculus: case Part::MandibleR:
+            case Part::Femur: return MK_Stab(p, detail, 0.13f);
+            case Part::Tibia: return MK_Stab(p, detail, 0.10f);
+            case Part::Tarsus: return MK_Stab(p, detail, 0.12f);
+            case Part::Scape: return MK_Stab(p, detail, 0.105f);
+            case Part::Funiculus: return MK_Stab(p, detail, 0.07f);
+            case Part::Head: case Part::Mesosoma: case Part::Petiole: case Part::Gaster: case Part::MandibleR:
             case Part::QueenHead: case Part::QueenMesosoma: case Part::QueenGaster: case Part::HeadScan: case Part::MandibleScanR:
                 return MK_Baked(p, detail); // Normalen kommen aus dem feinen Film-Netz, nicht neu rechnen
             case Part::MandibleL: return MK_Baked(Part::MandibleR, detail, true);

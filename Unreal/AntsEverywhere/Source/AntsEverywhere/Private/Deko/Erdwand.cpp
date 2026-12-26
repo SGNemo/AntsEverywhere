@@ -1,6 +1,8 @@
 #include "Erdwand.h"
 #include "UmlandForm.h"
 
+#include <algorithm>
+
 namespace Deko
 {
 	using AntSim::float2;
@@ -225,7 +227,7 @@ namespace Deko
 				const size_t i = Suche(x);
 				if (sp[i].oben - t < boden + 0.5f || !Fest(i, t) || !Fest(i, t + 0.4f * gross) || !Fest(i, t - 0.4f * gross)) continue;
 				const bool fels = gross > 0.75f;
-				Setzen(fels ? FelsI + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(x + versatz, t) - 0.10f * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, 0.45f * b);
+				Setzen(fels ? FelsI + (int)(d * 3.999f) : g < 0.7f ? KieselA + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(x + versatz, t) - (fels ? 0.16f : 0.28f) * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, 0.30f * b);
 			}
 		}
 
@@ -275,9 +277,12 @@ namespace Deko
 		}
 	}
 
-	bool BuildWandBecken(const AntSim::SimWorld& w, const AntSim::CutInfo& cut, float boden, int seite, unsigned long long& stand, WandNetz& out)
+	std::shared_ptr<const Form> WandForm(const AntSim::SimWorld& w) { return std::make_shared<const Form>(w); }
+
+	bool PruefeWandBecken(const AntSim::SimWorld& w, const AntSim::CutInfo& cut, const std::shared_ptr<const Form>& form, float boden, int seite,
+	                      unsigned long long& stand, WandBild& bild)
 	{
-		const Form f(w);
+		const Form& f = *form;
 		const AntSim::GridInfo& g = w.Soil.Grid;
 		const float lang = Lang(f, seite), c = g.cell;
 		const int nu = m::max(8, (int)(lang / c + 0.5f)), ny = g.size.y;
@@ -325,6 +330,21 @@ namespace Deko
 		Merke((unsigned)seite);
 		if (zahl == stand) return false;
 		stand = zahl;
+		bild.form = form;
+		bild.boden = boden; bild.cell = c; bild.tief = g.origin.y;
+		bild.seite = seite; bild.nu = nu; bild.ny = ny;
+		bild.fest.swap(fest); bild.oben.swap(oben); bild.raus.swap(raus);
+		return true;
+	}
+
+	void BuildWandBecken(const WandBild& bild, WandNetz& out)
+	{
+		const Form& f = *bild.form;
+		const std::vector<unsigned char>& fest = bild.fest;
+		const std::vector<float>& oben = bild.oben;
+		const std::vector<float2>& raus = bild.raus;
+		const int seite = bild.seite, nu = bild.nu, ny = bild.ny;
+		const float lang = Lang(f, seite), c = bild.cell, boden = bild.boden, tief = bild.tief;
 		out = WandNetz();
 
 		// Aushub am Rand liegt locker: die Oberkante folgt ihm geglättet
@@ -339,7 +359,7 @@ namespace Deko
 		for (int y = 0; y < ny; y++)
 			for (int i = 0; i < nu; i++)
 			{
-				if (fest[(size_t)(i + nu * y)] || g.origin.y + c * ((float)y + 1.5f) > glatt[(size_t)i]) continue;
+				if (fest[(size_t)(i + nu * y)] || tief + c * ((float)y + 1.5f) > glatt[(size_t)i]) continue;
 				for (int b = -5; b <= 5; b++)
 					for (int a = -5; a <= 5; a++)
 					{
@@ -366,7 +386,7 @@ namespace Deko
 		}
 		auto Offen = [&](size_t i, float y, float& nah)
 		{
-			const float z = m::clamp((float)i / (float)fein * (float)nu - 0.5f, 0.0f, (float)nu - 1.001f), h = (y - g.origin.y) / c - 0.5f;
+			const float z = m::clamp((float)i / (float)fein * (float)nu - 0.5f, 0.0f, (float)nu - 1.001f), h = (y - tief) / c - 0.5f;
 			if (h < 0.0f) return true;                                // unter dem Becken
 			const int a = (int)z, b = m::min((int)h, ny - 2);
 			auto W = [&](int k, int l) { return weg[(size_t)(m::min(a + k, nu - 1) + nu * (b + l))]; };
@@ -377,6 +397,21 @@ namespace Deko
 		};
 		Netz(sp, boden, seite, out, Offen);
 		Narbe(sp, boden, seite, out, Offen);
+		// Wo der Bach vorn hinausfließt, hängt kein Bewuchs über die Kante ins Wasser
+		if (seite == UmlandVorn && !f.bach.lauf.empty())
+			out.inst.erase(std::remove_if(out.inst.begin(), out.inst.end(), [&](const Inst& i)
+			{
+				Auslauf::Stelle st; float ufer; float2 fluss;
+				const float2 p(i.pos.x, m::max(i.pos.z, f.z0));
+				return i.mesh != ZweigC && f.bach.Nah(p, 0.05f, st, ufer, fluss) && i.pos.y > st.spiegel - 0.4f;
+			}), out.inst.end());
+	}
+
+	bool BuildWandBecken(const AntSim::SimWorld& w, const AntSim::CutInfo& cut, float boden, int seite, unsigned long long& stand, WandNetz& out)
+	{
+		WandBild bild;
+		if (!PruefeWandBecken(w, cut, WandForm(w), boden, seite, stand, bild)) return false;
+		BuildWandBecken(bild, out);
 		return true;
 	}
 }

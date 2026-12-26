@@ -1754,6 +1754,24 @@ void AAntTerrarium::UpdateFocusAnt(const FVector& CamWorld, const FVector& FwdWo
 	FocusAnt = AntMacro::PickAnt(Bodies, FMath::Min(Bodies.Length(), Sim->World.Ants.Ants.Length()), Cam, Fwd,
 	                             FMath::Tan(FMath::DegreesToRadians(FovDeg * 0.5f)), AntMacro::NoneCm, FocusAnt, Visible, Depth);
 	FocusAntDepth = FocusAnt >= 0 ? Depth : 0.f;
+
+	// Steine und Stämme in ihrer gezeichneten Form: Ihre Zellen liegen einige Millimeter dahinter, ganz nah war der Fels
+	// darum unscharf (PC-Runde 24, 50_felsgruppe)
+	FocusRockDepth = 0.f;
+	const AntSim::GridInfo& G = Sim->World.Soil.Grid;
+	for (float D = 0.3f; D < AntMacro::NoneCm && FocusRockDepth <= 0.f && FocusAnt < 0; )
+	{
+		const float3 U = (Cam + Fwd * D - G.origin) / G.cell;
+		float Near = 1.f; // Zellen
+		for (const AntSim::DecoBody& Body : Sim->World.Habitat.DecoBodies)
+		{
+			float Dist = 0.f;
+			float3 N;
+			if (Body.Distance(U, Dist, N)) Near = FMath::Min(Near, Dist);
+		}
+		if (Near < 0.1f) FocusRockDepth = D;
+		D += FMath::Max(Near * 0.7f, 0.1f) * G.cell;
+	}
 }
 
 bool AAntTerrarium::FrontAnt(FVector& OutWorld) const

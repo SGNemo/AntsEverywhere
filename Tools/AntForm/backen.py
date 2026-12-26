@@ -254,7 +254,7 @@ def geissel(q, seiten=11, lang=11.0):
     t, r, hell = [], [], []
     for i in range(11):
         r0 = .35 + .24 * (i / 10) ** .8
-        profil = [(0, .88), (.05, .975), (.45, 1.0), (.95, .985)] if i < 10 else [(0, .945), (.06, .985), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
+        profil = [(0, .80), (.07, .965), (.45, 1.0), (.95, .985)] if i < 10 else [(0, .945), (.06, .985), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
         for u, k in profil:
             t.append(g[i] + (g[i + 1] - g[i]) * u); r.append(r0 * k * (.75 if i == 0 and u == 0 else 1)); hell.append(.54)
     t, r = np.array(t), np.array(r); z = t * lang; n = len(z)
@@ -263,7 +263,7 @@ def geissel(q, seiten=11, lang=11.0):
     mi = np.stack([np.polyval(np.polyfit(z, mi[:, a], 5), z) for a in (0, 1)], 1)
     a = np.arange(seiten) * 2 * np.pi / seiten; kr = np.stack([np.cos(a), np.sin(a)], 1)
     P = np.concatenate([(mi[:, None] + r[:, None, None] * kr).reshape(-1, 2), np.repeat(z, seiten)[:, None]], 1)
-    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3) * np.where(z < .93 * lang, .12, 1), seiten)      # Furchen nur schwach schattiert, sonst wirkt die Geißel gebändert
+    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3) * np.where(z < .93 * lang, .35, 1), seiten)      # Furchen nur schwach schattiert, sonst wirkt die Geißel gebändert
     N = norm(np.concatenate([np.tile(kr, (n, 1)), -steig[:, None]], 1))
     f = [q for i in range(n - 1) for j in range(seiten) for o, l in [(i * seiten, (j + 1) % seiten)]
          for q in ((o + j, o + l, o + seiten + l), (o + j, o + seiten + l, o + seiten + j))]
@@ -272,8 +272,8 @@ def geissel(q, seiten=11, lang=11.0):
 
 
 SAUM = .034                                         # Breite des hellen Plattenrands (Anteil der Länge)
-PLATTE = .0027                                      # Höhe der Stufe am Hinterrand einer Platte, cm
-KANTEN = [.335, .555, .735, .870]                   # Plattenränder wie hinterleib() im Film
+PLATTE = .0026                                      # Höhe der Stufe am Hinterrand einer Platte, cm
+KANTEN = [.285, .495, .690, .850]                   # Plattenränder wie hinterleib() im Film
 
 
 def platten(q, nr=520, ns=220):
@@ -490,7 +490,7 @@ def main(ordner):
             q = brust(); q["h"], q["w"] = brusthaare(q)
         if film.startswith("Stiel"):                # von oben eine schmale, an den Enden zulaufende Schuppe statt eines eckigen Riegels
             for k in "vh":
-                q[k] = q[k].astype(np.float64); x = np.clip(np.abs(q[k][..., 0]) / .0186, 0, 1); hoch = np.clip((q[k][..., 1] + .004) / .012, 0, 1); q[k][..., 2] *= 1 - hoch * (1 - .62 * (.25 + .75 * np.sqrt(1 - x * x)))
+                q[k] = q[k].astype(np.float64); x = np.clip(np.abs(q[k][..., 0]) / .0186, 0, 1); hoch = np.clip((q[k][..., 1] + .004) / .012, 0, 1); q[k][..., 2] *= 1 - hoch * (1 - .62 * .74 * (.25 + .75 * np.sqrt(1 - x * x)))
                 q[k][..., 0] *= 1 + (1 - hoch) * .35 * (1 - x)     # Ansatz und Stiel kräftiger
         if film == "LeibA":
             q = platten(q); q["h"], q["w"] = leibhaare(q)
@@ -520,7 +520,7 @@ def main(ordner):
                 if film == "Fuss":
                     q["c"][:, 0] *= .62
             if film == "Schaft":                    # schlanker und braun statt karamell
-                q["c"][:, 0] *= .62
+                q["c"][:, 0] *= .50
                 for k in "vh":
                     q[k] = q[k].astype(np.float64); q[k][..., :2] *= .84
                 q["dazu"] = [kappe([0, -.05, 10.62], [.555, .565, .50], q["c"][np.abs(q["v"][:, 2] - 10.2) < .3, 0].mean())]      # das Rohr endet offen mit gezacktem Rand, ganz nah sah man hinein
