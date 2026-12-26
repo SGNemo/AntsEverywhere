@@ -3,6 +3,7 @@
 #pragma once
 #include "antsim/Api.h"
 #include <cstdint>
+#include <vector>
 #include "antsim/umath.h"
 #include "antsim/umath.h"
 #include "antsim/Native.h"
@@ -55,6 +56,18 @@ namespace AntSim
         int FindNurse(int3 at);
     };
 
+    /// Merkzettel: in welche Zellen eine Ameise passt. Gilt nur für einen Durchgang (round, gerade Zahl; das unterste Bit ist die Antwort).
+    struct PassMemo
+    {
+        std::vector<byte> cell;
+        byte round = 0;
+        void Next(size_t cells)
+        {
+            round = (byte)(round + 2);
+            if (round == 0 || cell.size() != cells) { cell.assign(cells, 0); round = 2; }
+        }
+    };
+
     /// Alle 5 simulierten Sekunden: Kammern bewerten (wie voll, wie weit gegraben, wachsen, neue Ausgänge)
     /// und das Weg-Wissen der Ameisen erneuern (Schritte nach draußen, zur nächsten freien Kammer, zur Brut).
     struct ANTSIM_API NestFieldJob
@@ -67,6 +80,7 @@ namespace AntSim
         byte tasksOn = 0;                  // Arbeitsteilung an: wache Ruhende zählt TaskZoneJob
         float digDemand = 0.0f;
         const Habitat* habitat = nullptr;  // Wärmefeld der festen Umgebung, nullptr = Temperatur nur nach Tiefe
+        PassMemo* passable = nullptr;      // Merkzettel für Passable, nullptr = jedes Mal nachsehen
         NativeArray<byte> cells;          // [ReadOnly]
         NativeArray<int> heightMap;       // [ReadOnly]
         NativeArray<int> initialHeight;   // [ReadOnly]
@@ -97,6 +111,7 @@ namespace AntSim
         int ChamberOf(int3 q);
         /// Kann eine Ameise hier stehen? Gleiche Regel wie beim Laufen (AntDecideJob).
         bool Passable(int3 c);
+        bool FitsThrough(int3 c); // Platz und Halt für eine Ameise
         /// Verlassene Gang-Enden werden zur Kammer (höchstens eins je Durchlauf).
         void FindAbandonedTip(int count);
         void FindNiche(int count);

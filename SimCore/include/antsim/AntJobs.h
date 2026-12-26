@@ -267,6 +267,7 @@ namespace AntSim
         bool InChamber(int3 q, int4 nearK, int count);
         bool ShouldDrop(Ant& a, int3 c, int ci);
         bool NearLiquid(int3 c);
+        bool KeepClear(int3 c) const;
         int FindCorpse(Ant& a, int3 c, int self);
         /// 0 = weiter, 1 = ablegen, 2 = unterwegs ablegen, die nächste trägt sie weiter.
         int ShouldDropCorpse(Ant& a, int3 c);

@@ -1223,17 +1223,6 @@ namespace AntSim
             farAway *= math::saturate((1.0f + p.dumpSide * side) / (1.0f + p.dumpSide));
             if (farAway <= 0.0f || a.rng.NextFloat() > farAway) return false;
 
-            // Auch die anderen Eingänge bleiben frei, ebenso Schalen und Steine
-            for (int k = 0; k < 16; k++)
-            {
-                const float w = 0.7854f * (float)(k & 7), l = k < 8 ? 3.0f : 7.0f;
-                const int3 q = c + int3((int)math::round(l * math::cos(w)), 0, (int)math::round(l * math::sin(w)));
-                if (!grid.InBounds(q)) continue;
-                const int H = heightMap[grid.Column(q)];
-                if (H < initialHeight[grid.Column(q)] - 2) return false;
-                if (H > 0 && cells[grid.Index(int3(q.x, H - 1, q.z))] == CellType::Solid) return false; // Schalen und Steine werden nicht zugeschüttet
-            }
-
             // Nur auf festem, fast ebenem Grund ablegen – nicht an einer Lochkante, sonst rieselt das Korn zurück.
             int holes = 0;
             for (int dz = -1; dz <= 1; dz++)
@@ -1253,7 +1242,22 @@ namespace AntSim
             prob = 1.0f - math::exp(-rate * stepSec);
         }
 
-        return a.rng.NextFloat() < prob && !(atSurface && NearLiquid(c));
+        return a.rng.NextFloat() < prob && !(atSurface && (NearLiquid(c) || KeepClear(c)));
+    }
+
+    /// Auch die anderen Eingänge bleiben frei, ebenso Schalen und Steine: im Umkreis von 7 mm wird nichts abgelegt.
+    bool AntDecideJob::KeepClear(int3 c) const
+    {
+        static const int2 Ring[16] = { int2(3, 0), int2(2, 2), int2(0, 3), int2(-2, 2), int2(-3, 0), int2(-2, -2), int2(0, -3), int2(2, -2),
+                                       int2(7, 0), int2(5, 5), int2(0, 7), int2(-5, 5), int2(-7, 0), int2(-5, -5), int2(0, -7), int2(5, -5) };
+        for (const int2& r : Ring)
+        {
+            const int3 q = c + int3(r.x, 0, r.y);
+            if (!grid.InBounds(q)) continue;
+            const int H = heightMap[grid.Column(q)];
+            if (H < initialHeight[grid.Column(q)] - 2 || (H > 0 && cells[grid.Index(int3(q.x, H - 1, q.z))] == CellType::Solid)) return true;
+        }
+        return false;
     }
 
     /// Weniger als 10 mm bis zum Wasser: dort trägt das Ufer keinen Aushub. Der Haufen bräche an der Wasserkante als senkrechte Wand ab.

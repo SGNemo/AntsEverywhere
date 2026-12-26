@@ -1,6 +1,7 @@
 // Port von Assets/AntSim/Runtime/AntJobs.cs ab Zeile 990 (BroodJob, NestFieldJob, CrowdCountJob, NestVolumeJob,
 // PheromoneDecayJob). Bitgleich zu C#: gleiche Reihenfolge, gleiche Literale, Zufallszahlen einzeln gezogen.
 #include "antsim/AntNestJobs.h"
+#include <atomic>
 #include <mutex>
 #include <vector>
 #include "antsim/AntJobs.h"
@@ -298,6 +299,18 @@ namespace AntSim
 
     bool NestFieldJob::Passable(int3 c)
     {
+        if (passable == nullptr) return FitsThrough(c);
+        // Mehrere Breitensuchen fragen dieselben Zellen: jede wird je Durchgang nur einmal angesehen (die Felder rechnen nebeneinander).
+        std::atomic_ref<byte> known(passable->cell[(size_t)grid.Index(c)]);
+        const byte k = known.load(std::memory_order_relaxed);
+        if ((k & 254) == passable->round) return (k & 1) != 0;
+        const bool fits = FitsThrough(c);
+        known.store((byte)(passable->round | (fits ? 1 : 0)), std::memory_order_relaxed);
+        return fits;
+    }
+
+    bool NestFieldJob::FitsThrough(int3 c)
+    {
         // Festhalten: irgendeine feste Nachbarzelle (auch schräg), weil die Breitensuche nur in 6 Richtungen geht,
         // Ameisen aber auch schräg laufen (an gewölbten Wänden gibt es sonst Lücken im Weg).
         bool contact = false;
@@ -315,8 +328,9 @@ namespace AntSim
             }
             else if (q.y >= grid.size.y) open++;
             else { if (q.y >= 0) open++; contact = true; } // Glas: man kann daran laufen
+            if (contact && open >= (float)p.minClearance) return true;
         }
-        return contact && open >= (float)p.minClearance;
+        return false;
     }
 
     void NestFieldJob::Execute()
@@ -781,7 +795,8 @@ namespace AntSim
                     open++; deep |= depth >= stats[AntStat::MaxDepth] - 15; break; }
             }
         }
-        const int want = (int)math::ceil(1.0f + p.galleryOpen);
+        // Ein kleines Nest hat nur wenige Gang-Enden, das Graben kommt erst mit dem Nest in Schwung (Rasse und Deneubourg 2001: logistisches Wachstum)
+        const int want = (int)math::ceil(math::min(1.0f + p.galleryOpen, 1.0f + (float)count / math::max(1.0f, p.galleryNest)));
         Random rng(math::hash(uint2((uint)tick, seed ^ 0x9a11u)) | 1u);
         // In jeder Tiefe beginnen Gänge, nach unten hin seltener, unabhängig davon, wie viel dort schon gegraben ist
         float sum = 0.0f;

@@ -160,6 +160,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.shaftApart") { ants.shaftApart = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryFork") { ants.galleryFork = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryDown") { ants.galleryDown = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryNest") { ants.galleryNest = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryLoop") { ants.galleryLoop = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryUp") { ants.galleryUp = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.entranceApart") { ants.entranceApart = (float)std::atof(v.c_str()); return true; }
@@ -922,6 +923,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "shaftApart") { ants.shaftApart = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryFork") { ants.galleryFork = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryDown") { ants.galleryDown = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryNest") { ants.galleryNest = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryLoop") { ants.galleryLoop = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryUp") { ants.galleryUp = (float)std::atof(v.c_str()); return true; }
     if (k == "entranceApart") { ants.entranceApart = (float)std::atof(v.c_str()); return true; }
@@ -1684,6 +1686,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.shaftApart") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftApart); out = b; return true; }
     if (k == "ants.galleryFork") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFork); out = b; return true; }
     if (k == "ants.galleryDown") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDown); out = b; return true; }
+    if (k == "ants.galleryNest") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryNest); out = b; return true; }
     if (k == "ants.galleryLoop") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryLoop); out = b; return true; }
     if (k == "ants.galleryUp") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryUp); out = b; return true; }
     if (k == "ants.entranceApart") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceApart); out = b; return true; }
@@ -2446,6 +2449,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "shaftApart") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftApart); out = b; return true; }
     if (k == "galleryFork") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFork); out = b; return true; }
     if (k == "galleryDown") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDown); out = b; return true; }
+    if (k == "galleryNest") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryNest); out = b; return true; }
     if (k == "galleryLoop") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryLoop); out = b; return true; }
     if (k == "galleryUp") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryUp); out = b; return true; }
     if (k == "entranceApart") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceApart); out = b; return true; }
@@ -3208,6 +3212,7 @@ std::vector<std::string> SettingNames()
         "ants.shaftApart",
         "ants.galleryFork",
         "ants.galleryDown",
+        "ants.galleryNest",
         "ants.galleryLoop",
         "ants.galleryUp",
         "ants.entranceApart",
@@ -3978,6 +3983,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "shaftApart = " "%g" "\n", (double)ants.shaftApart); r += b;
     std::snprintf(b, sizeof b, "galleryFork = " "%g" "\n", (double)ants.galleryFork); r += b;
     std::snprintf(b, sizeof b, "galleryDown = " "%g" "\n", (double)ants.galleryDown); r += b;
+    std::snprintf(b, sizeof b, "galleryNest = " "%g" "\n", (double)ants.galleryNest); r += b;
     std::snprintf(b, sizeof b, "galleryLoop = " "%g" "\n", (double)ants.galleryLoop); r += b;
     std::snprintf(b, sizeof b, "galleryUp = " "%g" "\n", (double)ants.galleryUp); r += b;
     std::snprintf(b, sizeof b, "entranceApart = " "%g" "\n", (double)ants.entranceApart); r += b;

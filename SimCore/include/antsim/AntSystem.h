@@ -10,6 +10,7 @@
 //   Gänge, die weit genug von anderen Kammern weg sind, bekommen eine neue Kammer. So wächst das Nest in Stufen.
 #pragma once
 #include "antsim/Api.h"
+#include <memory>
 #include <cstdint>
 #include <vector>
 #include "antsim/umath.h"
@@ -22,6 +23,7 @@
 
 namespace AntSim
 {
+    struct PassMemo; // AntNestJobs.h
     struct AntFood; // antsim/Nutrition.h
     class SimWorld;
 
@@ -110,6 +112,7 @@ namespace AntSim
 
         // (in C# privat)
         NativeArray<int> tipRequest;
+        std::shared_ptr<PassMemo> passMemo; // Merkzettel der Wege-Berechnung (NestFieldJob), kein Zustand
         NativeArray<AntFood> noFood; // [nicht speichern]
         NativeArray<float4> noSources; // [nicht speichern]
 

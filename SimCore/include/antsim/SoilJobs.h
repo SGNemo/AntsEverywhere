@@ -236,8 +236,11 @@ namespace AntSim
         /// Füllstand je Zelle in Vierteln (optional; ohne = alles voll).
         NativeArray<byte> fill;
 
+        float archOf[SoilUtil::MaxSpan + 1] = {}; // Gewölbe-Wirkung je Weite, einmal je Durchgang gerechnet statt je Zelle
+
         void Execute();
 
+        float SpanArch(int3 q) const;
         bool Solid(int3 q) const;
         bool Air(int3 q) const;
         int LateralSupport(int3 q) const;

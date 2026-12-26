@@ -53,6 +53,7 @@ namespace AntSim
     // ------------------------------------------------------------------ GrainPhysicsJob
     void GrainPhysicsJob::Execute()
     {
+        for (int k = 0; k <= SoilUtil::MaxSpan; k++) archOf[k] = SoilUtil::Arch(p, k);
         const int S = GridInfo::ChunkSize;
         for (int cy = 0; cy < grid.chunks.y; cy++)
         for (int cz = 0; cz < grid.chunks.z; cz++)
@@ -76,6 +77,7 @@ namespace AntSim
                 if ((chunkLayers[chunk] & bit) == 0 && (chunkAirLayers[chunk] & bit) != 0) continue;
                 bool busy = false, anyStep = false;
                 int below = grid.size.x; // Index-Abstand zur Zelle darunter
+                const int layer = grid.Index(0, 0, 1) - grid.Index(0, 0, 0); // ... und zur Zelle davor oder dahinter
                 for (int z = z0; z < z1; z++)
                 {
                     int row = grid.Index(x0, y, z);
@@ -88,6 +90,10 @@ namespace AntSim
                         // Luft tut nichts; gewachsene, nicht zu trockene Erde, die aufliegt, bleibt liegen.
                         if (t == CellType::Air || t == CellType::Solid) continue; // Gegenstände und das Glas zwischen den Terrarien
                         if (t == CellType::Soil && cells[i - below] != CellType::Air && moisture[i] >= p.crumbleMoisture) continue;
+                        // Ringsum zu und darunter nicht leer: Diese Zelle kann weder fallen noch rutschen noch abbröckeln (lose auch nicht zusammensacken)
+                        if (x > 0 && x < grid.size.x - 1 && z > 0 && z < grid.size.z - 1 && cells[i - below] != CellType::Air &&
+                            cells[i - 1] != CellType::Air && cells[i + 1] != CellType::Air && cells[i - layer] != CellType::Air && cells[i + layer] != CellType::Air &&
+                            !(t == CellType::Loose && cells[i - below] == CellType::Loose && fill.IsCreated() && fill[i] < CellFill::Full && fill[i - below] < CellFill::Full)) continue;
                         anyStep = true;
                         bool stepped = Step(int3(x, y, z)); // C#: busy |= Step(...) (Step wird immer aufgerufen)
                         busy |= stepped;
@@ -102,6 +108,12 @@ namespace AntSim
 
         for (int c = 0; c < chunkActive.Length(); c++)
             if (chunkActive[c] > 0) chunkActive[c] = (byte)(chunkActive[c] - 1);
+    }
+
+    float GrainPhysicsJob::SpanArch(int3 q) const
+    {
+        const int span = SoilUtil::SpanBelow(grid, cells, q, SoilUtil::MaxSpan);
+        return span <= SoilUtil::MaxSpan ? archOf[span] : SoilUtil::Arch(p, span);
     }
 
     bool GrainPhysicsJob::Solid(int3 q) const
@@ -151,10 +163,10 @@ namespace AntSim
             int support = lateral + (Solid(q + int3(0, 1, 0)) ? 1 : 0);
             // Stabilität = Zusammenhalt (Feuchte) × Stütze durch Nachbarn × Gewölbe (schmale Öffnung trägt besser)
             float st = SoilUtil::Cohesion(m) * (support + 0.5f) / p.supportNeeded;
-            if (support > 0 && st * SoilUtil::Arch(p, SoilUtil::MaxSpan) < 1.0f) // sonst hält sie auch über der breitesten Öffnung
-                st *= SoilUtil::Arch(p, SoilUtil::SpanBelow(grid, cells, q, SoilUtil::MaxSpan));
+            if (support > 0 && st * archOf[SoilUtil::MaxSpan] < 1.0f) // sonst hält sie auch über der breitesten Öffnung
+                st *= SpanArch(q);
             else
-                st *= SoilUtil::Arch(p, SoilUtil::MaxSpan);
+                st *= archOf[SoilUtil::MaxSpan];
             float weak = math::saturate(1.0f - st);
             float failChance = p.collapseRate * weak * weak * 4.0f;
             if (support == 0) failChance = 0.3f; // hängt frei in der Luft
