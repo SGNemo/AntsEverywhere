@@ -933,6 +933,10 @@ void AAntTerrarium::BuildStaticParts()
 CSV_DEFINE_CATEGORY(AntsEverywhere, true);
 
 /// PC-Runde 25: Nach einmal Nestlicht an und aus fiel die Bildrate stetig weiter. Der Schalter zeigt, ob es an den liegen gebliebenen Bauteilen lag.
+// Zum Einstellen am laufenden Spiel (PC-Runden): Faktor auf das jeweilige Licht am offenen Nest, 1 = Vorgabe
+static TAutoConsoleVariable<float> CVarAntNestFuell(TEXT("ant.nest.fuell"), 1.f, TEXT("Licht von vorn oben mit Schatten am offenen Nest (Faktor)"));
+static TAutoConsoleVariable<float> CVarAntNestHimmel(TEXT("ant.nest.himmel"), 1.f, TEXT("Weiches Licht ohne Schatten am offenen Nest (Faktor)"));
+static TAutoConsoleVariable<float> CVarAntNestLampen(TEXT("ant.nest.lampen"), 1.f, TEXT("Laempchen in den Kammern (Faktor)"));
 static TAutoConsoleVariable<int32> CVarAntNestAufraeumen(TEXT("ant.nestlicht.aufraeumen"), 1,
 	TEXT("Bauteile des Nestlichts nach dem Schliessen: 1 = entfernen, 0 = nur ausblenden (alter Stand, zum Messen)"));
 
@@ -1356,7 +1360,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		const FVector Reach = SimSpace::ToUE(AntSim::float3(Shape.x, Shape.y, Shape.z) * g.cell).GetAbs();
 		RoomBox += FBox(Want - Reach, Want + Reach);
 		// Aufgeschnittene Kammern liegen im Tageslicht, ein Lämpchen in der Luft davor wäre falsch
-		L->SetIntensity(NestCut.IsCut(At, g.size) ? 0.f : LampLux * NestGlow * Glow);
+		L->SetIntensity(NestCut.IsCut(At, g.size) ? 0.f : LampLux * CVarAntNestLampen.GetValueOnGameThread() * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
 	for (int32 k = Lit; k < NestLamps.Num(); k++) if (NestLamps[k]) NestLamps[k]->SetVisibility(false);
@@ -1431,10 +1435,10 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		// rund 5 lx am Nest, dazu kommt draußen die Sonne: Die Grube ist nach oben offen (geschätzt)
 		const float Metres = (FillAim - FillGoal).Size() * 0.01f;
 		const float Ramp = Metres * Metres * FillGlow * FMath::Clamp(FMath::Max(NestOpen * 1.6f - 0.3f, 0.f), 0.f, 1.f);
-		NestFill->SetIntensity(4.2f * Ramp);
+		NestFill->SetIntensity(4.2f * CVarAntNestFuell.GetValueOnGameThread() * Ramp);
 		NestSky->SetRelativeLocation(NestFill->GetRelativeLocation() - FVector(-Out.Y, Out.X, 0.0) * 18.0);
 		NestSky->SetRelativeRotation((FillAim - NestSky->GetRelativeLocation()).Rotation());
-		NestSky->SetIntensity(1.3f * Ramp);
+		NestSky->SetIntensity(1.3f * CVarAntNestHimmel.GetValueOnGameThread() * Ramp);
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 	if (NestSky && NestSky->IsVisible() != bFill) NestSky->SetVisibility(bFill);
