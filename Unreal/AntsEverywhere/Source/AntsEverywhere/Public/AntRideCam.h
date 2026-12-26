@@ -171,12 +171,12 @@ namespace AntCam
 			}
 			const float3 Goal = From + seat;
 			const float3 Next = bNew ? Goal : eye + (Goal - eye) * (1.f - std::exp(-Dt / 0.7f));
-			// auf dem Weg zum neuen Platz nie durch Erde: dann gleich dorthin
-			eye = Solid(Next) ? Goal : Next;
+			// auf dem Weg zum neuen Platz nie durch Erde und nie ohne Sicht: dann gleich dorthin
+			eye = Solid(Next) || !Free(Next - From) ? Goal : Next;
 			bHas = true;
 			Pose P;
 			P.pos = eye;
-			P.fwd = m::normalizesafe(at - eye, float3(0, -1, 0));
+			P.fwd = m::normalizesafe(From - eye, float3(0, -1, 0));
 			const float3 Up = std::fabs(P.fwd.y) > 0.98f ? float3(0, 0, 1) : float3(0, 1, 0);
 			P.up = m::normalizesafe(Up - P.fwd * m::dot(Up, P.fwd), Up);
 			return P;

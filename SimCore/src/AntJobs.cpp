@@ -455,8 +455,10 @@ namespace AntSim
             return;
         }
         // Lange Ruhe: Wer an seinem Ruheplatz angekommen ist, bleibt dort sitzen, wach oder schlafend, statt ständig ein Stück weiterzurücken
-        if (mode == ModeRest && useTasks && !flee && !spill && !waits && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && !AtSurface(c) && !IsCold(c) &&
-            (dHere == 0 || foragerSits || home || distFree[ci] == 0 || distRest[ci] == 0 || distBrood[ci] == 0 || Openness(c, 2, p.glassOpenness) > 40.0f) && Still(self)) // in irgendeiner Kammer, nicht im Gang
+        // Der Innendienst sitzt im Haufen um die Königin: Wache, die in der Brutkammer abseits sitzen, rücken erst dorthin
+        const bool apart = heapR > 0.0f && awake && dHere == 0 && useTasks && broodRest < 90 && !TaskRules::RestsAsForager(ts, tasks[self]) && math::length(float3(heapAt - c)) > heapR;
+        if (mode == ModeRest && useTasks && !apart && !flee && !spill && !waits && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && !AtSurface(c) && !IsCold(c) &&
+            (dHere == 0 || foragerSits || home || distFree[ci] == 0 || (broodRest >= 90 && (distRest[ci] == 0 || distBrood[ci] == 0 || Openness(c, 2, p.glassOpenness) > 40.0f))) && Still(self)) // in irgendeiner Kammer, nicht im Gang
         {
             a.stepLength = p.restPause;
             return;
