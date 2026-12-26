@@ -137,6 +137,7 @@ namespace AntVis
             bool Idle() const { for (int k = 0; k < Points; k++) if (AntSim::math::lengthsq(aim[k]) + AntSim::math::lengthsq(at[k]) > 1e-8f) return false; return true; }
         };
         std::unordered_map<uint32_t, LimbShift> limbShift;
+        float limbMs = 0.0f; // so lange hat AP_SolveLimbs zuletzt gerechnet (nur Messung)
         /// Haltungen aus der Simulation, die nach dem Zeichnen gegen die Nachbarinnen gerechnet werden (auf allen Kernen)
         struct LimbWork { LimbShift* shift = nullptr; float3 thorax; float scale = 1.0f; unsigned id = 0; float3 leg[6][4], feeler[2][3]; };
         std::vector<LimbWork> limbWork;

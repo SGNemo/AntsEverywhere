@@ -234,7 +234,11 @@ void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 	// lange Fäden um Fühler und Halme (PC-Runde 21, Schalter einzeln geprüft: nur ShowFlag.DepthOfField 0 half).
 	const float Strength = CamMode == EAntCamMode::Ride ? 0.f : MacroStrength * NestBlur;
 	CurFocus = CurFocus <= 0.f ? Want : FMath::Lerp(CurFocus, Want, 1.f - FMath::Exp(-6.f * DeltaSeconds));
-	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f);
+	// Der scharfe Bereich wandert mit der Schärfe mit: beide weich, sonst pumpte die Unschärfe, wenn eine Ameise dazukommt
+	CurHalf = FMath::Lerp(CurHalf, FocusHalf, 1.f - FMath::Exp(-4.f * DeltaSeconds));
+	const float Mid = 0.5f * (CurFocus + FMath::Sqrt(CurFocus * CurFocus + 4.f * CurHalf * CurHalf)); // Mitte des Bereichs mit Focus() = CurFocus
+	const AntMacro::Range Sharp{ Mid - CurHalf, Mid + CurHalf };
+	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f, Sharp);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	Camera->PostProcessBlendWeight = 1.f;
 	// Bewegungsunschärfe aus: Aus Spielentfernung ist eine Ameise nur rund 25 Bildpunkte dick, schon 10 Bildpunkte Unschärfe
