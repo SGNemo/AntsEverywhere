@@ -63,7 +63,8 @@ public:
 	/// 1 = Vorgabe, 0 = aus, bis 3 (Konsole: ant.makro)
 	float MacroStrength = 1.f;
 	/// Abstand (cm) zur Stelle in der Bildmitte; 0 = unbekannt (dann Abstand zum Zielpunkt).
-	void SetFocus(float Cm) { FocusDistance = Cm; }
+	/// Near bis Far (cm) sollen scharf bleiben, 0 = nur die Schärfeebene.
+	void SetFocus(float Cm, float Near = 0.f, float Far = 0.f) { FocusDistance = Cm; FocusHalf = FMath::Max(Far - Near, 0.f) * 0.5f; }
 
 	EAntCamMode Mode() const { return CamMode; }
 	/// Umschalten; der freie Flug beginnt dort, wo die Kamera gerade ist.
@@ -100,5 +101,6 @@ private:
 	FVector CurTarget = FVector::ZeroVector;
 	bool bFirst = true;
 	float FocusDistance = 0.f, CurFocus = 0.f;
+	float FocusHalf = 0.f, CurHalf = 0.f; // halbe Tiefe des scharfen Bereichs (cm)
 	void UpdateDepthOfField(float DeltaSeconds);
 };
