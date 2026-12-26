@@ -299,7 +299,7 @@ namespace AntSim
         // coldCluster keine Aufgaben, die Ameisen sammeln sich zur Traube in der Tiefe), erst dann Aufgaben.
         float3 cool;
         bool hot = IsHot(a.cell, cool); // Flucht vor Hitze (AntJobs, Decide) geht allem vor
-        if (hot) tk.asleep = 0;
+        if (hot || (forage.on != 0 && i < forage.minds.Length() && forage.minds[i].called != 0)) tk.asleep = 0; // eine Finderin rüttelt sie wach
         bool cold = IsCold(a.cell) || hot;
         float fill = CropFill(i, a);
         bool hungry = foodOn != 0 && i < food.Length() &&

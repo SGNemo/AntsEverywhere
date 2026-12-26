@@ -260,7 +260,7 @@ namespace AntSim
         if (m.satisfied == 0 || src.kind == ForageSource::Water) return false;
         if (src.kind == ForageSource::Protein && src.amount < 0.5f * preyLoad) return false; // Fliege ganz mitgenommen: dort ist nichts mehr
         // Große Beute kann niemand allein heimtragen: fast jede Finderin legt eine Spur und ruft, bis genug daran sitzen
-        if (src.big != 0 && s.bigPrey && s.callGroup > 0.0f) return a.rng.NextFloat() < s.layBigPrey * math::saturate(1.0f - (float)src.drinkers / math::max(1.0f, s.callCrowd));
+        if (src.big != 0 && s.bigPrey && s.callGroup > 0.0f) return a.rng.NextFloat() < s.layBigPrey * math::saturate(2.0f - 2.0f * (float)src.drinkers / math::max(1.0f, s.callCrowd));
         float q = s.layChance;
         if (src.kind == ForageSource::Protein) q *= math::lerp(s.layProtein, math::max(s.layProtein, s.layProteinNeed), src.big != 0 && s.bigPrey ? 1.0f : m.proteinSeen); // große Beute: ruft immer Hilfe
         else q *= math::lerp(s.layPoor, 1.0f, Taste(src));
@@ -645,11 +645,13 @@ namespace AntSim
             src = SourceNear(float3(c), s.smellFood, ForageSource::Sugar, m.spurned);
             if (src >= 0) m.want = ForageSource::Sugar;
         }
-        if (src < 0 && s.bigPrey && m.drank == 0 && m.guide != ForageGuide::Memory && m.want == ForageSource::Sugar && !CarriesProtein(i))
+        // Wer zu einer bekannten Zuckerstelle unterwegs ist, lässt sich nur manchmal ablenken
+        const bool turnsOff = m.guide != ForageGuide::Memory || math::hash(uint2((uint)i ^ 0x6712u, (uint)(bio[i].trips))) % 100u < 40u;
+        if (src < 0 && s.bigPrey && m.drank == 0 && turnsOff && m.want == ForageSource::Sugar && !CarriesProtein(i))
         {
             // Große Beute (Grille, Mehlwurm) lassen auch satte Nester nicht liegen
             const int k = SourceNear(float3(c), s.sensePrey, ForageSource::Protein);
-            if (k >= 0 && sources[k].big != 0) { src = k; m.want = ForageSource::Protein; }
+            if (k >= 0 && sources[k].big != 0) { src = k; m.want = ForageSource::Protein; m.guide = ForageGuide::Search; }
         }
         if (src >= 0)
         {
@@ -1102,7 +1104,7 @@ namespace AntSim
                     {
                         const int q = 1 + (j + i) % (ants.Length() - 1); // nicht immer dieselben
                         if (q == i || ants[q].state != AntState::Rest || Minds[q].called != 0 || (q < w.Ants.TaskState.Length() && w.Ants.TaskState[q].task != Task::Rest)) continue; // nur Müßige
-                        if (math::cmax(math::abs(ants[q].cell - a.cell)) > (int)s.exciteRange) continue;
+                        if (math::cmax(math::abs(ants[q].cell - a.cell)) > (int)s.callRange) continue;
                         Minds[q].called = (byte)(m.source + 1); left--;
                     }
                 }

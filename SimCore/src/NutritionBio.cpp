@@ -335,6 +335,9 @@ namespace AntSim
         else if (f.partner >= DrinkPrey)
         {
             int held = habitat->Hold(f.partner - DrinkPrey);
+            const Prey& prey = habitat->PreyItems[f.partner - DrinkPrey];
+            // Allein an großer Beute: sie lässt bald los und holt Hilfe
+            if (held == 1 && prey.kind != PreyKind::FruitFly && prey.holders <= 1 && f.rng.NextFloat() < dt / 25.0f) held = 0;
             if (held == 0) end = true;                                                     // losgerissen
             else if (held == 1) { end = false; f.timer = math::max(f.timer, 0.3f * p.preyTime); } // wehrt sich noch
             else if (end) { float got = habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad); protein[i] += got; stats[FoodStat::ProteinIn] += (int)(1000.0f * got + 0.5f); }

@@ -66,12 +66,13 @@ namespace AntSim
         float proteinStock = 0.05f;     // so viel Eiweiß (mg) je Nestgenossin im Kropf, und niemand nimmt mehr ab: kein Reiz (Annahme)
         float proteinMemory = 1800.0f;  // so lange (s) hält, was sie über den Eiweißbedarf gehört hat (Annahme). Mit 300 s kam der Hunger der Larven aus einem tiefen Nest nicht bei den Sammlerinnen an
         bool bigPrey = true;            // Grille und Mehlwurm holen Sammlerinnen auch ohne Bedarf und rufen dafür Hilfe (Lasius niger nimmt tote und lebende Insekten, wo sie sie findet; Annahme), Fliegen nur bei Bedarf
-        float callPrey = 0.5f;          // Chance, nach einem Losreißen großer Beute heimzulaufen und mit einer Spur Hilfe zu holen (Annahme)
+        float callPrey = 0.85f;         // Chance, nach einem Losreißen großer Beute heimzulaufen und mit einer Spur Hilfe zu holen (Annahme)
         float aphidWait = 25.0f;        // so lange (s) wartet sie an der Läusepflanze auf den nächsten Tropfen, dann geht sie weiter oder heim (Annahme)
         float openSpeed = 1.4f;         // Sammlerinnen laufen draußen so viel schneller als Trägerinnen (Weg mit Pausen 24 mm/s auf freiem, 30 auf markiertem Boden, Depickère 2004)
         float searchPull = 4.5f;        // so fest hält eine Suchende ihre Richtung zwischen zwei Knicken (1,8 = sie tastet hin und her und kommt kaum vom Fleck; echt 24 mm/s auf freiem Boden, Depickère 2004)
         float callGroup = 10.0f;        // so viele Wartende im Nest ruft eine Finderin großer Beute höchstens mit hinaus (0 = keine). Sie laufen der frischen Spur nach (Massenrekrutierung; Zahl ist Annahme)
-        float layBigPrey = 0.9f;        // ... und so oft legt sie dafür auf dem Heimweg eine Spur, solange wenige an der Beute sitzen (Annahme)
+        float callRange = 70.0f;        // ... im Umkreis von so vielen mm: sie läuft dazu durch die oberen Kammern (Annahme)
+        float layBigPrey = 1.0f;        // ... und so oft legt sie dafür auf dem Heimweg eine Spur, solange wenige an der Beute sitzen (Annahme)
         float callCrowd = 26.0f;        // ... immer weniger, bis so viele an der Beute sitzen (Annahme: rund um eine Grille ist dann kein Platz mehr)
         float vainHunt = 0.5f;          // so viel der Jagdlust bleibt nach jeder vergeblichen Jagd (Ravary 2007: Erfolglose gehen immer seltener; Zahl ist Annahme)
         float proteinRefuse = 0.5f;     // so viele Kundschafterinnen lassen Eiweiß liegen, solange kein Bedarf herrscht (Zahl ist Annahme)
