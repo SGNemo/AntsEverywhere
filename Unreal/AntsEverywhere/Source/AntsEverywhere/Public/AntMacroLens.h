@@ -13,10 +13,9 @@
 namespace AntMacro
 {
 	constexpr float FStop = 8.f;       // fest, wirkt nur zusammen mit SensorMm
-	constexpr float MaxBlur = 0.03f;   // Zerstreuungskreis eines unendlich fernen Punkts, Anteil der Bildbreite
+	constexpr float MaxBlur = 0.016f;  // Zerstreuungskreis eines unendlich fernen Punkts, Anteil der Bildbreite (0,03 machte in Runde 24 Gras und Fels matschig)
 	constexpr float FullCm = 3.f;      // so nah oder näher: volle Unschärfe
-	constexpr float NoneCm = 18.f;     // ab hier nur noch FarBlur
-	constexpr float FarBlur = 0.0035f; // Übersicht: Nest und Ameisen bleiben scharf (rund 1 Bildpunkt), die Bäumchen weit dahinter nicht mehr wie ausgeschnitten
+	constexpr float NoneCm = 14.f;     // ab hier alles scharf (das ganze Nest soll lesbar bleiben), spart auch Grafikleistung
 	constexpr float MinFocusCm = 0.3f;
 
 	struct Lens
@@ -29,7 +28,7 @@ namespace AntMacro
 	inline float BlurAt(float FocusCm, float Strength)
 	{
 		const float T = std::clamp((FocusCm - FullCm) / (NoneCm - FullCm), 0.f, 1.f);
-		return std::max(Strength, 0.f) * (MaxBlur + (FarBlur - MaxBlur) * T * T * (3.f - 2.f * T));
+		return MaxBlur * std::max(Strength, 0.f) * (1.f - T * T * (3.f - 2.f * T));
 	}
 
 	/// FovDeg = waagrechter Bildwinkel. Dünne Linse: Kreis = f² / (N (S - f)), f = SensorMm / (2 tan(Fov/2)).
