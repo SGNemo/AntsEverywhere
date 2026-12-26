@@ -384,7 +384,7 @@ namespace AntSim
         }
     }
 
-    NestView NestWindow::Look(const GridInfo& g, const NativeArray<byte>& cells, int from) const
+    NestView NestWindow::Look(const GridInfo& g, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight, int from) const
     {
         NestView v;
         if (Rooms.empty()) return v;
@@ -416,6 +416,15 @@ namespace AntSim
             const int3 c = g.WorldToCell(p);
             return g.InBounds(c) && cells[g.Index(c)] != CellType::Air && !cut.IsCut(c, g.size);
         };
+        // Über unberührtem Boden wachsen Gras und Laub: Flach darüber hinweg sah man von rechts nur Halme (PC-Lauf 26c). Was der
+        // Kamera näher ist, schneidet ihre Nahgrenze weg.
+        const auto grass = [&](float3 p)
+        {
+            const int3 c = g.WorldToCell(p);
+            if (c.x < 0 || c.z < 0 || c.x >= g.size.x || c.z >= g.size.z) return false;
+            const int top = initialHeight[c.x + g.size.x * c.z];
+            return p.y < g.origin.y + top * g.cell + 1.8f && !cut.IsCut(int3(c.x, std::max(0, std::min(top, g.size.y) - 2), c.z), g.size);
+        };
         std::vector<float3> eyes;
         for (size_t k = 0; k < in.size(); k++)
             for (int i = 0; i < (k == 0 ? 9 : 4); i++)   // die erste Kammer zählt mehr
@@ -434,14 +443,19 @@ namespace AntSim
             {
                 const float a = down * 0.0174533f, q = turn * 0.0174533f;
                 const float3 ray = (out * std::cos(q) + next * std::sin(q)) * std::cos(a) + float3(0, std::sin(a), 0);
-                int free = 0;
+                float free = 0.0f;
                 for (const float3& p : eyes)
                 {
-                    bool open = true;
-                    for (float t = 0.15f; t < 14.0f && open; t += 0.08f) open = !shut(p + ray * t);
-                    free += open;
+                    bool open = true; float green = 0.0f;
+                    for (float t = 0.15f; t < 14.0f && open; t += 0.08f)
+                    {
+                        const float3 q = p + ray * t;
+                        open = !shut(q);
+                        if (t < 6.5f && grass(q)) green += 0.08f;
+                    }
+                    if (open) free += 1.0f - 0.7f * std::min(1.0f, green / 2.5f);
                 }
-                const float seen = (float)free / (float)eyes.size(), score = seen - 0.004f * (down - 36.0f) - 0.003f * std::abs(turn);
+                const float seen = free / (float)eyes.size(), score = seen - 0.004f * (down - 36.0f) - 0.003f * std::abs(turn);
                 if (score > best) { best = score; v.down = down; v.turn = turn; v.seen = seen; }
             }
         return v;
@@ -456,7 +470,7 @@ namespace AntSim
             const int s = (from + k) % 4;
             NestWindow w;
             w.Build(g, cells, initialHeight, distOut, s, 1.3f, 1.0f, nullptr, heart, keep, brood);
-            const NestView v = w.Look(g, cells, from);
+            const NestView v = w.Look(g, cells, initialHeight, from);
             const float score = v.any ? v.seen - 0.004f * (v.down - 36.0f) - 0.003f * std::abs(v.turn) + (k == 0 ? 0.2f : 0.0f) : -0.5f;
             if (score > best) { best = score; side = s; view = v; }
             if (k == 0 && v.any && v.seen > 0.7f && v.down < 62.0f) break;

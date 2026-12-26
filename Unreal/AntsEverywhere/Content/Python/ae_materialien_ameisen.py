@@ -277,7 +277,7 @@ float dotter = smoothstep(0.05, 0.85, face) * smoothstep(0.54, 0.26, length(LP *
 float3 egg = lerp(float3(0.17, 0.155, 0.110), float3(0.38, 0.35, 0.26), saturate(dotter * 1.15));
 // Larve: cremig und wässrig statt Kreide; wo sie dünn ist (Rand), sieht man in sie hinein: grauer und dunkler
 float3 larva = lerp(float3(0.150, 0.125, 0.082), float3(0.255, 0.222, 0.152), smoothstep(0.08, 0.75, face));
-larva = lerp(larva, float3(0.120, 0.080, 0.042), VR * (0.50 + 0.35 * D0) * smoothstep(0.30, 0.90, face)); // Darm schimmert durch, gefüttert dunkler
+larva = lerp(larva, float3(0.070, 0.050, 0.033), VR * (0.62 + 0.25 * D0) * smoothstep(0.45, 0.97, face)); // Darm schimmert durch, gefüttert dunkler
 larva = lerp(larva, float3(0.300, 0.225, 0.130), VA);                                     // Kopfkapsel
 float3 cocoon = lerp(float3(0.245, 0.172, 0.090), float3(0.315, 0.240, 0.142), D2);
 // die Puppe schimmert dunkler durch die dünne Hülle, kurz vor dem Schlüpfen (D1) ist sie ausgefärbt
@@ -347,12 +347,12 @@ else if (D3 < 2.5)
 {
     // Larve: unter der dünnen Haut weiße Körnchen im Fettkörper, dazwischen grauer und durchsichtiger
     col = lerp(col, col * float3(0.84, 0.82, 0.75), smoothstep(0.55, 0.25, gross) * (1.0 - VA));
-    col = lerp(col, float3(0.310, 0.275, 0.198), smoothstep(0.45, 0.85, gross) * 0.55 * (1.0 - VA) * (1.0 - 0.7 * VR));
+    col = lerp(col, float3(0.310, 0.275, 0.198), smoothstep(0.45, 0.85, gross) * 0.55 * (1.0 - VA) * (1.0 - 0.95 * VR));
 }
 else if (D3 > 5.5 && D3 < 6.5)
 {
     // Kotfleck: am Rand in die Erde gezogen, körnig. Als glatte Plättchen lagen sie grau auf dem Boden (PC-Runde 26)
-    col = lerp(float3(0.085, 0.066, 0.049) * (0.55 + 0.8 * gross), col, smoothstep(0.42, 0.80, VR + 0.45 * (gross - 0.5)));
+    col = lerp(float3(0.036, 0.027, 0.020) * (0.55 + 0.8 * gross), col, smoothstep(0.42, 0.80, VR + 0.45 * (gross - 0.5)));
 }
 else if (D3 < 3.5)
 {
@@ -390,7 +390,7 @@ Rough = pow(pow(Rough, 4.0) + min(0.5 * (dot(kr1, kr1) + dot(kr2, kr2)), 0.18), 
 // Sub kommt zur Grundfarbe dazu: Mit doppelt so viel war die Brut im Nest cremeweiß überstrahlt (PC-Runden 24 bis 26)
 bool dense = (D3 > 3.5 && D3 < 6.5) || kaefer;
 Sss = D3 < 1.5 ? 0.45 : D3 < 2.5 ? lerp(0.45, 0.78, face) : (D3 < 3.5 ? 0.35 : (dense ? 1.0 : 0.4));
-Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.36, 0.31, 0.22) : (D3 < 2.5 ? float3(0.140, 0.085, 0.043) : float3(0.150, 0.092, 0.045)));
+Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.36, 0.31, 0.22) : (D3 < 2.5 ? float3(0.140, 0.085, 0.043) * (1.0 - 0.7 * VR * smoothstep(0.45, 0.97, face)) : float3(0.150, 0.092, 0.045)));
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
 if (X > 0.5)
 {
