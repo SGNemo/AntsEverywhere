@@ -323,12 +323,14 @@ namespace AntSim
         NativeArray<byte> carryLoads;      // Viertel-Ladungen, die jede Ameise gerade trägt
         float book = 1.0f;                 // Zeitraffer-Verbuchung: so viele Ladungen zählt eine Grabhandlung (ColonyClock)
 
+        NativeArray<byte> wetZone;         // [ReadOnly] dort wird nicht gegraben (SoilWater)
         float digDemand = 0.0f;            // wie viel Nest noch fehlt (0..1)
 
         bool InAnyChamber(int3 q);
         int DriveGallery(int3 at, int3 dir, int rem, byte mark, Random& rng);
         int3 Bend(int3 dir, int turn, Random& rng) const;
         bool Untouched(int3 q, int3 d, int length) const;
+        bool FreshGround(int3 at, int3 dir) const; // ein Gang schräg nach oben käme an einer freien Stelle heraus
         /// Neue Kammer planen (entlang der Gänge alle paar Zentimeter, erst klein mit Stufe 0,5).
         void MaybePlanChamber(int3 dug, Random& rng, bool atTip);
         void Execute();

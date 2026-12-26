@@ -160,6 +160,8 @@ namespace AntSim
         float galleryFork = 0.25f;        // ... und so oft gabeln sie sich dabei (Annahme, Ziel: eine Kreuzung alle 1 bis 1,5 cm)
         float galleryDown = 0.15f;        // ... und so oft geht ein Stück schräg nach unten statt waagerecht (Leckie 2025: gut die Hälfte der Länge fast waagerecht)
         float galleryLoop = 0.3f;         // ... und so oft bricht einer in einen anderen Gang durch statt davor zu enden (echte Nester haben Ringe)
+        float galleryUp = 0.25f;          // ... und so oft steigt ein flacher Gang (bis entranceDepth) zu einem weiteren Nesteingang auf (Leckie 2025: 3 bis 4 nach einem Tag, 8 nach sieben)
+        float entranceApart = 12.0f;       // so viele mm liegen zwischen zwei Eingängen mindestens
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)
@@ -272,7 +274,7 @@ namespace AntSim
         int exitLength = 0;
         int minClearance = 0;
         float trailDeposit = 0.0f, digDeposit = 0.0f;
-        float deepFirst = 0.0f, deepFocus = 0.0f, sideFocus = 0.0f, galleryGo = 0.0f, galleryStart = 0.0f, shaftApart = 1.0f, galleryRoom = 0.0f, galleryCalm = 1.0f, galleryFork = 0.0f, galleryDown = 0.0f, galleryLoop = 0.0f, slope = 0.0f, slopeWidth = 0.0f, deepSlope = 0.0f, queenMoveDepth = 0.0f, mergeAvoid = 0.0f, glassStick = 0.0f, bottomMargin = 0.0f, navigate = 0.0f, restPause = 0.0f;
+        float deepFirst = 0.0f, deepFocus = 0.0f, sideFocus = 0.0f, galleryGo = 0.0f, galleryStart = 0.0f, shaftApart = 1.0f, galleryRoom = 0.0f, galleryCalm = 1.0f, galleryFork = 0.0f, galleryDown = 0.0f, galleryLoop = 0.0f, galleryUp = 0.0f, entranceApart = 0.0f, slope = 0.0f, slopeWidth = 0.0f, deepSlope = 0.0f, queenMoveDepth = 0.0f, mergeAvoid = 0.0f, glassStick = 0.0f, bottomMargin = 0.0f, navigate = 0.0f, restPause = 0.0f;
         float nurseAge = 0.0f, workRate = 0.0f, stopRate = 0.0f, nurseThreshold = 0.0f, callowAge = 0.0f, foragerAge = 0.0f, forageRate = 0.0f, forageTime = 0.0f;
         float sleepBout = 0.0f, awakeShare = 0.0f, nurseAwake = 0.0f;
         float hungerForage = 0.0f, recruitRate = 0.0f, recruitTime = 0.0f, fidelityRate = 0.0f, memoryFollow = 0.0f, foodSmell = 0.0f, foodTrailDeposit = 0.0f, foodTrailFollow = 0.0f, foodTrailHalfLife = 0.0f;
@@ -307,7 +309,7 @@ namespace AntSim
             r.middenDrop = s->middenDrop; r.middenBoost = s->middenBoost; r.corpseDecay = s->corpseDecay;
             r.tipChamberChance = s->tipChamberChance; r.exitDig = s->exitDig; r.exitDemand = s->exitDemand;
             r.entranceDepth = s->entranceDepth; r.entranceChance = s->entranceChance; r.exitLength = s->exitLength;
-            r.slope = s->slope; r.slopeWidth = s->slopeWidth; r.deepSlope = s->deepSlope; r.deepFirst = s->deepFirst; r.deepFocus = s->deepFocus; r.sideFocus = s->sideFocus; r.galleryGo = s->galleryGo; r.shaftApart = s->shaftApart; r.galleryRoom = s->galleryRoom; r.galleryCalm = s->galleryCalm; r.galleryStart = s->galleryStart; r.galleryFork = s->galleryFork; r.galleryDown = s->galleryDown; r.galleryLoop = s->galleryLoop; r.queenMoveDepth = s->queenMoveDepth;
+            r.slope = s->slope; r.slopeWidth = s->slopeWidth; r.deepSlope = s->deepSlope; r.deepFirst = s->deepFirst; r.deepFocus = s->deepFocus; r.sideFocus = s->sideFocus; r.galleryUp = s->galleryUp; r.entranceApart = s->entranceApart; r.galleryGo = s->galleryGo; r.shaftApart = s->shaftApart; r.galleryRoom = s->galleryRoom; r.galleryCalm = s->galleryCalm; r.galleryStart = s->galleryStart; r.galleryFork = s->galleryFork; r.galleryDown = s->galleryDown; r.galleryLoop = s->galleryLoop; r.queenMoveDepth = s->queenMoveDepth;
             r.queenMoveWorkers = s->queenMoveWorkers; r.mergeAvoid = s->mergeAvoid; r.glassStick = s->glassStick;
             r.bottomMargin = s->bottomMargin; r.navigate = s->navigate; r.restPause = s->restPause; r.nurseAge = s->nurseAge;
             r.workRate = s->workRate; r.stopRate = s->stopRate; r.nurseThreshold = s->nurseThreshold; r.callowAge = s->callowAge;

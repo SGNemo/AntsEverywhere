@@ -1047,7 +1047,8 @@ namespace AntSim
 
             if (worker && exitMark[ni] != 0)
             {
-                float w = p.exitDig * moist * a.eagerness;
+                const bool rising = p.galleryUp > 0.0f && AntUtil::DirFromIndex((exitMark[ni] & 31) - 1).y > 0; // ein begonnener Aufstieg wird auch durch die trockene Deckschicht fertig
+                float w = p.exitDig * (rising ? 1.0f : moist) * a.eagerness;
                 exitTotal += w;
                 if (a.rng.NextFloat() * exitTotal < w) exitChosen = ni;
                 continue;
@@ -1397,7 +1398,8 @@ namespace AntSim
     int AntApplyJob::DriveGallery(int3 at, int3 dir, int rem, byte mark, Random& rng)
     {
         int got = 0, cells = 1;
-        const int most = book >= 2.0f ? (int)p.tunnelBook : 1;
+        int most = book >= 2.0f ? (int)p.tunnelBook : 1;
+        if (book >= 2.0f && dir.y > 0 && initialHeight[grid.Column(at)] - at.y >= 0) most = 45; // ein Aufstieg geht zügig ins Freie
         for (int step = 0; step < 16; step++)
         {
             // Querschnitt: die acht Zellen ringsum. In Echtzeit werden sie nur vorgezeichnet, sonst passt keine Ameise durch.
@@ -1407,10 +1409,13 @@ namespace AntSim
                 const int3 q = at + u * iu + int3(0, iy, 0);
                 if ((iu == 0 && iy == 0) || !grid.InBounds(q) || (float)q.y <= p.bottomMargin) continue;
                 const int k = grid.Index(q);
-                if (soil.cells[k] != CellType::Soil || exitMark[k] != 0 || q.y >= initialHeight[grid.Column(q)] - 6) continue;
+                if (soil.cells[k] != CellType::Soil || exitMark[k] != 0 || (dir.y <= 0 && q.y >= initialHeight[grid.Column(q)] - 6) || SoilWater::InWetZone(grid, wetZone, q)) continue;
                 if (cells < most) { float m; int n = 0; while (n < 4 && got < 200 && soil.TakeLoad(k, m)) { got++; n++; } if (n > 0) cells++; }
                 else exitMark[k] = (byte)(mark & 31);
             }
+            if (dir.y > 0) rem = 7; // ein neuer Eingang geht bis an die Oberfläche
+            else if (rem <= 1 && p.galleryUp > 0.0f && digDemand > p.exitDemand && (float)(initialHeight[grid.Column(at)] - at.y) <= p.entranceDepth &&
+                     rng.NextFloat() < p.galleryUp && FreshGround(at, int3(dir.x, 1, dir.z))) { dir = int3(dir.x, 1, dir.z); rem = 7; }
             if (rem <= 1) // Marken ohne Rest sind nur der Querschnitt
             {
                 if (digDemand <= p.exitDemand || rng.NextFloat() >= p.galleryGo) { MaybePlanChamber(at, rng, true); return got; } // hier endet der Gang, oft in einer Kammer
@@ -1428,13 +1433,21 @@ namespace AntSim
                 }
             }
             const int3 next = at + dir;
-            if (!grid.InBounds(next) || (float)next.y <= p.bottomMargin) return got;
+            if (!grid.InBounds(next) || (float)next.y <= p.bottomMargin || SoilWater::InWetZone(grid, wetZone, next)) return got;
+            if (dir.y > 0 && next.y >= heightMap[grid.Column(next)]) return got; // offen
             const int nx = grid.Index(next);
             // Gleich dahinter liegt schon ein Gang: meist aufhören, manchmal durchbrechen (Ringe)
-            if ((soil.IsAir(next + dir * 2) || soil.IsAir(next + dir * 3)) && rng.NextFloat() >= p.galleryLoop) return got;
+            if ((dir.y <= 0 || next.y + 7 < initialHeight[grid.Column(next)]) && (soil.IsAir(next + dir * 2) || soil.IsAir(next + dir * 3)) && rng.NextFloat() >= p.galleryLoop) return got;
             rem--;
             const byte go = (byte)((AntUtil::DirIndex(dir) + 1) | (math::clamp(rem, 1, 7) << 5));
             if (soil.IsAir(next)) { at = next; if (cells >= most) return got; continue; }
+            if (dir.y > 0 && cells >= most) // riecht stark und weit, damit der Aufstieg nicht liegen bleibt
+                for (int back = 0; back < 12; back++)
+                {
+                    const int3 c = at - dir * back;
+                    if (!grid.InBounds(c) || !soil.IsAir(c)) break;
+                    const int ai = grid.Index(c); digPher[ai] = math::max(digPher[ai], 5.0f - 0.3f * (float)back); pherBlock[ai / PherBlock] = 1;
+                }
             if (cells >= most || soil.cells[nx] != CellType::Soil) { if (soil.cells[nx] == CellType::Soil) exitMark[nx] = go; return got; }
             float m; int n = 0;
             while (n < 4 && soil.TakeLoad(nx, m)) { got++; n++; }
@@ -1455,6 +1468,31 @@ namespace AntSim
             const int w = k < 4 ? 1 : 3;
             for (int o = 0; o < 5; o++)
                 if (soil.IsAir(c + (o == 0 ? int3(0, 0, 0) : o == 1 ? int3(0, w, 0) : o == 2 ? int3(0, -w, 0) : o == 3 ? int3(-d.z * w, 0, d.x * w) : int3(d.z * w, 0, -d.x * w)))) return false;
+        }
+        return true;
+    }
+
+    bool AntApplyJob::FreshGround(int3 at, int3 dir) const
+    {
+        int3 q = at;
+        for (int k = 0; k < 60; k++)
+        {
+            q = q + dir;
+            if (!grid.InBounds(q) || grid.WallDist(q.x, q.z) < 6) return false;
+            if (q.y >= initialHeight[grid.Column(q)] - 1) break;
+            const byte t = soil.cells[grid.Index(q)];
+            if (k > 2 && t != CellType::Soil) return false;
+        }
+        const int r = (int)p.entranceApart;
+        for (int dz = -r; dz <= r; dz++)
+        for (int dx = -r; dx <= r; dx++)
+        {
+            if (dx * dx + dz * dz > r * r) continue;
+            const int3 o = int3(q.x + dx, 0, q.z + dz);
+            if (!grid.InBounds(o)) return false;
+            const int H = initialHeight[grid.Column(o)];
+            if (H < 5 || soil.IsAir(int3(o.x, H - 3, o.z)) || SoilWater::InWetZone(grid, wetZone, int3(o.x, H - 1, o.z))) return false; // dort ist schon ein Eingang, oder es ist nass
+            if (dx * dx + dz * dz <= 9 && (soil.cells[grid.Index(int3(o.x, H - 1, o.z))] != CellType::Soil || (H + 1 < grid.size.y && !soil.IsAir(int3(o.x, H + 1, o.z))))) return false; // etwas steht darauf
         }
         return true;
     }
@@ -1638,7 +1676,7 @@ namespace AntSim
                         int3 dir = AntUtil::DirFromIndex((mark & 31) - 1);
                         // Ausgänge nach oben (neuer Nesteingang) werden bis an die Oberfläche vorgezeichnet
                         bool up = dir.y > 0 && dugCell.y < initialHeight[grid.Column(dugCell)] - 1;
-                        if (p.galleryGo > 0.0f && rem > 0 && dir.y <= 0 && !chamberCell && (dir.y == 0 || deepen <= 0.25f || initialHeight[grid.Column(dugCell)] - dugCell.y < stats[AntStat::MaxDepth] - 10))
+                        if (p.galleryGo > 0.0f && rem > 0 && (dir.y <= 0 || p.galleryUp > 0.0f) && !chamberCell && (dir.y >= 0 || deepen <= 0.25f || initialHeight[grid.Column(dugCell)] - dugCell.y < stats[AntStat::MaxDepth] - 10))
                             carryLoads[i] = (byte)math::min(250, (int)carryLoads[i] + DriveGallery(dugCell, dir, rem, mark, a.rng));
                         else if (rem > 0 || up)
                         {

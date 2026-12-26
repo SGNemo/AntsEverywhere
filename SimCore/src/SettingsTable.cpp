@@ -150,6 +150,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.galleryFork") { ants.galleryFork = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryDown") { ants.galleryDown = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryLoop") { ants.galleryLoop = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryUp") { ants.galleryUp = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.entranceApart") { ants.entranceApart = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepCrowd") { ants.deepCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepSlope") { ants.deepSlope = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
@@ -896,6 +898,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "galleryFork") { ants.galleryFork = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryDown") { ants.galleryDown = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryLoop") { ants.galleryLoop = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryUp") { ants.galleryUp = (float)std::atof(v.c_str()); return true; }
+    if (k == "entranceApart") { ants.entranceApart = (float)std::atof(v.c_str()); return true; }
     if (k == "deepCrowd") { ants.deepCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "deepSlope") { ants.deepSlope = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
@@ -1642,6 +1646,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.galleryFork") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFork); out = b; return true; }
     if (k == "ants.galleryDown") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDown); out = b; return true; }
     if (k == "ants.galleryLoop") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryLoop); out = b; return true; }
+    if (k == "ants.galleryUp") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryUp); out = b; return true; }
+    if (k == "ants.entranceApart") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceApart); out = b; return true; }
     if (k == "ants.deepCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepCrowd); out = b; return true; }
     if (k == "ants.deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
     if (k == "ants.chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
@@ -2388,6 +2394,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "galleryFork") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFork); out = b; return true; }
     if (k == "galleryDown") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDown); out = b; return true; }
     if (k == "galleryLoop") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryLoop); out = b; return true; }
+    if (k == "galleryUp") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryUp); out = b; return true; }
+    if (k == "entranceApart") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceApart); out = b; return true; }
     if (k == "deepCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepCrowd); out = b; return true; }
     if (k == "deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
     if (k == "chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
@@ -3134,6 +3142,8 @@ std::vector<std::string> SettingNames()
         "ants.galleryFork",
         "ants.galleryDown",
         "ants.galleryLoop",
+        "ants.galleryUp",
+        "ants.entranceApart",
         "ants.deepCrowd",
         "ants.deepSlope",
         "ants.chamberRadiusMin",
@@ -3888,6 +3898,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "galleryFork = " "%g" "\n", (double)ants.galleryFork); r += b;
     std::snprintf(b, sizeof b, "galleryDown = " "%g" "\n", (double)ants.galleryDown); r += b;
     std::snprintf(b, sizeof b, "galleryLoop = " "%g" "\n", (double)ants.galleryLoop); r += b;
+    std::snprintf(b, sizeof b, "galleryUp = " "%g" "\n", (double)ants.galleryUp); r += b;
+    std::snprintf(b, sizeof b, "entranceApart = " "%g" "\n", (double)ants.entranceApart); r += b;
     std::snprintf(b, sizeof b, "deepCrowd = " "%g" "\n", (double)ants.deepCrowd); r += b;
     std::snprintf(b, sizeof b, "deepSlope = " "%g" "\n", (double)ants.deepSlope); r += b;
     std::snprintf(b, sizeof b, "chamberRadiusMin = " "%g" "\n", (double)ants.chamberRadiusMin); r += b;
