@@ -19,6 +19,7 @@ def opt(name, d):
 
 
 DRAUSSEN, DREH, HELL = opt("--draussen", 0), opt("--dreh", 0.0), opt("--hell", 0.0)
+ALLE = opt("--alle", 0)                                   # auch das Feld vor der Scheibe zeigen (Blick von oben)
 BR, PR, SZ = opt("--breite", 900), opt("--proben", 40), opt("--szene", os.path.join(HERE, "out", "spiel"))
 ZIEL, WAS = os.path.abspath(arg[0]), arg[1:] or ["bach"]
 sys.argv = ["bild.py", ZIEL, "x", "--szene", SZ]
@@ -32,8 +33,8 @@ import numpy as np  # noqa: E402
 sc, Mat, S = g["sc"], g["Mat"], g["S"]
 
 
-def lade(n, k, t=np.float32):
-    return np.fromfile(os.path.join(SZ, "bach_%s.bin" % n), t).reshape(-1, k)
+def lade(n, k, t=np.float32, was="bach"):
+    return np.fromfile(os.path.join(SZ, "%s_%s.bin" % (was, n)), t).reshape(-1, k)
 
 
 def neu(name, v, f, mat, farbe=None):
@@ -76,6 +77,12 @@ grund[:, 2] -= tief[:, 0] + .03
 bett = Mat("bett")                                       # brauner Kiesgrund, kein Moosgrün: das echte Bett rechnet erst BACH_HLSL
 bett.b.inputs["Base Color"].default_value, bett.b.inputs["Roughness"].default_value = (.060, .044, .028, 1), .9
 neu("grund", grund, tri, bett.m)
+if ALLE and os.path.exists(os.path.join(SZ, "ulauf_p.bin")):          # der Bach vor der Scheibe
+    lp, lt, li = lade("p", 3, was="ulauf")[:, [0, 2, 1]], lade("t", 2, was="ulauf"), lade("i", 3, np.int32, "ulauf")
+    neu("wasser2", lp, li, bpy.data.materials["w1"])
+    lp = lp.copy()
+    lp[:, 2] -= lt[:, 0] + .03
+    neu("grund2", lp, li, bett.m)
 b = S["bach"]
 null = np.array([b[0], b[2], b[1]])
 q = np.load(os.path.join(HERE, "out", "bach", "stufe.npz"))
@@ -121,6 +128,7 @@ z0 = b[1]
 sicht = ", ".join('"%s": ((%g, %g, %g), (%g, %g, %g), %g, %g)' % (n, *(np.array(o) + (0, 0, z0)), *(np.array(z) + (0, 0, z0)), f, a) for n, o, z, f, a in (
     ("bach", (9.3, -7.4, 5.0), (6.6, 1.0, .5), 38, .66), ("fall", (5.7, -.9, 2.4), (7.5, 3.6, 1.2), 40, .75),
     ("ufer", (4.6, -1.6, 1.6), (6.3, .3, 0), 45, .62), ("ganz", (-7, -24, 13), (1.2, -.2, .3), 42, .62), ("oben", (5.8, -.8, 16), (5.8, -.2, 0), 50, 1.1), ("tuempel", (4.9, -8.2, 2.6), (7.3, -3.6, 0), 42, .62),
+    ("auslauf", (1.0, -15.5, 12.0), (5.6, -9.0, 0), 42, .7), ("auslauf_nah", (5.2, -9.2, 3.2), (7.4, -5.6, 0), 40, .66),
     # Prüfbilder "wie draußen": auf Augenhöhe im Biotop
     ("d_fels", (-3.4, -5.2, 2.2), (-5.4, 2.0, 1.5), 34, .66), ("d_stein", (-3.0, -1.6, 1.7), (-5.0, 1.8, 1.5), 50, .66), ("d_kiefer", (-5.8, -3.6, 2.6), (-8.0, 4.0, 2.9), 38, 1.0),
     ("d_start", (0, -44, 7), (0, 0, -6.5), 27, .5625), ("d_seite", (-44, 0, 7), (0, 0, -6.5), 27, .5625), ("d_oben", (0, -.6, 46), (0, 0, 0), 36, .5625),
@@ -129,6 +137,7 @@ sicht = ", ".join('"%s": ((%g, %g, %g), (%g, %g, %g), %g, %g)' % (n, *(np.array(
 schluss = 'cam = bpy.data.cameras.new("c")' + schluss.replace("sc.render.engine =", "VIEWS.update({" + sicht + "})\nsc.render.engine =", 1).replace("+ hoch", "")
 if DRAUSSEN:
     g["DREH"] = DREH
+    g["ALLE_FELDER"] = bool(ALLE)
     exec(compile(open(os.path.join(HERE, "draussen.py"), encoding="utf-8").read(), "draussen.py", "exec"), g)
 g.update(HELL=HELL, WANT=WAS, OUT=ZIEL, BREITE=BR, PROBEN=PR)
 exec(compile(schluss, "bild.py", "exec"), g)

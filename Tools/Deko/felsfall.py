@@ -105,6 +105,9 @@ if "hoehen" in sys.argv:
     sys.exit()
 
 
+ENG = .024      # halbe Breite einer Strähne im Fall (cm)
+
+
 def rinne(start, breite, n, haft=1.0, zug=1.0, seed=0):
     """Bahnen von n Wasserpunkten nebeneinander: Orte [n, Schritt], Luft (Abstand zum Fels), Wucht (frischer Aufprall)"""
     g, dt, film = 981.0, .0012, .03
@@ -144,6 +147,13 @@ def rinne(start, breite, n, haft=1.0, zug=1.0, seed=0):
                 a[i] -= nor * 2600 * haft * min(1, max(0, (nor[2] + .25) * 4))               # haftet am Fels, an der Unterseite tropft es ab
             if d < film + .02:
                 a[i] -= v[i] * 11                                                          # Reibung im Film
+        # im freien Fall zieht die Oberflächenspannung jede Strähne in etwa einer hundertstel Sekunde rund zusammen
+        frei = lebt & (luft > .05)
+        if frei.sum() > 2 and zug > 1:
+            m = p[frei].mean(0)
+            ab = (p[frei] - m) * [1, 1, 0]
+            fern = np.linalg.norm(ab, axis=1, keepdims=True)
+            a[frei] -= ab * np.clip(1 - ENG / (fern + 1e-6), 0, 1) * 1.3e4 + (v[frei] - v[frei].mean(0)) * [1, 1, .3] * 110
         v = v + a * dt * lebt[:, None]
         v += r.normal(0, .5, (n, 3)) * lebt[:, None]
         q = p + v * dt * lebt[:, None]
@@ -170,131 +180,30 @@ def rinne(start, breite, n, haft=1.0, zug=1.0, seed=0):
     return P, L, W, A
 
 
-def haut(P, L, W, A, dick, u0, dt=.0012):
-    """Netz aus den Bahnen. UV = (quer cm, Laufzeit s), Farbe = (Rand, Weiß, Fuß)"""
-    n = len(A)
-    # Alle Bahnen auf gleiche Höhenstufen bringen (etwas nach vorn gekippt, damit auch flache Stellen zählen) und dort nach der Seite sortieren.
-    # Bahnen kreuzen sich, wo sie zusammenlaufen: unsortiert faltet sich die Haut zehnfach und wirkt körnig.
-    q = np.maximum.accumulate(-P[..., 2] - .3 * P[..., 1], axis=1) + 1e-7 * np.arange(P.shape[1])
-    ende = np.array([np.flatnonzero(a)[-1] for a in A])
-    st = np.arange(np.sort(q[:, 0])[n // 3], np.max(q[np.arange(n), ende]), .02)
-    def stufen(a):
-        return np.stack([np.stack([np.interp(st, q[k, :ende[k] + 1], a[k, :ende[k] + 1, c]) for c in range(a.shape[2])], 1) for k in range(n)])
-    lebt = np.stack([(st >= q[k, 0]) & (st <= q[k, ende[k]]) for k in range(n)])
-    for k in range(n):                                                                    # wer zu langsam sickert, reißt vor dem Ende ab
-        if P[k, ende[k], 2] > -.05:
-            lebt[k] &= st < q[k, ende[k]] - .15
-    zeit = np.broadcast_to(np.arange(P.shape[1]) * dt, A.shape)
-    alle = stufen(np.concatenate([P, L[..., None], W[..., None], zeit[..., None]], 2))
-    o = np.argsort(alle[..., 0], axis=0, kind="stable")
-    alle, lebt = np.take_along_axis(alle, o[..., None], 0), np.take_along_axis(lebt, o, 0)
-    alle[..., 5] = nd.gaussian_filter(np.median(alle[..., 5], axis=0), 3, mode="nearest")
-    fein = 2                                                                              # quer feiner
-    x = np.linspace(0, n - 1, (n - 1) * fein + 1)
-    alle = nd.gaussian_filter(alle, (.8, 1, 0), mode="nearest")
-    i = np.minimum(x.astype(int), n - 2); t = (x - i)[:, None, None]
-    alle, lebt = alle[i] * (1 - t) + alle[i + 1] * t, lebt[np.round(x).astype(int)]
-    P, L, W, t = alle[..., :3], alle[..., 3], alle[..., 4], alle[:1, :, 5]
-    N, Z = lebt.shape
-    P = nd.gaussian_filter(P, (4.5, 2.5, 0), mode="nearest")                                # keine Falten aus sich kreuzenden Bahnen
-    du, dv = np.gradient(P, axis=0), np.gradient(P, axis=1)
-    nor = np.cross(du, dv)
-    nor /= np.linalg.norm(nor, axis=2, keepdims=True) + 1e-9
-    vorn = np.array([0, -1, .6])
-    nor *= -1 if np.median((nor * vorn).sum(2)) < 0 else 1                                  # ein Vorzeichen für die ganze Haut: je Punkt entschieden, springt sie, wo sie seitlich steht
-    licht = nd.gaussian_filter(nor * np.where((nor * vorn).sum(2, keepdims=True) < 0, -1, 1), (6, 6, 0), mode="nearest") + .5 * vorn
-    licht /= np.linalg.norm(licht, axis=2, keepdims=True) + 1e-9
-    glatt = nd.gaussian_filter(nor, (4, 4, 0), mode="nearest")
-    glatt /= np.linalg.norm(glatt, axis=2, keepdims=True) + 1e-9
-    falte = (nor * glatt).sum(2) < .35                                                    # hier schlägt die Haut um
-    nor = glatt
-    breit = np.linalg.norm(du, axis=2)
-    rand = np.minimum(np.cumsum(breit, 0), np.cumsum(breit[::-1], 0)[::-1])                  # cm bis zum Rand
-    u = np.linspace(0, 1, N)[:, None]
-    wulst = np.sqrt(np.clip(1 - (2 * u - 1) ** 2, 0, 1))
-    # Strähnen: Die Haut ist quer gewellt, die Wellen wandern leicht
-    U = u0 + (u - .5) * max(N * .012, float(np.percentile(breit.sum(0), 70)) * 1.3)            # so breit, wie die Haut unten ausläuft: feine Strähnen
-    # wo die Bahnen zusammenlaufen, rücken die Strähnen nicht beliebig eng zusammen: sonst werden sie zu Fasern
-    quer_cm = np.cumsum(breit, 0) - np.median(np.cumsum(breit, 0), axis=0)
-    U = .10 * U + .90 * (u0 + nd.gaussian_filter1d(quer_cm, 14, axis=1, mode="nearest"))
-    wel = np.sin(U * 41 + 2.2 * np.sin(t * 31)) * .5 + np.sin(U * 73 + 1.7 * np.sin(t * 47 + 1)) * .3
-    P = P + nor * (dick * wulst * (1 + .55 * wel))[..., None]
-    # einzelne Ausreißer auf den Durchschnitt der Nachbarn, sonst stehen Dornen ab
-    for _ in range(2):
-        mitte = np.stack([nd.median_filter(P[..., c], (7, 7), mode="nearest") for c in range(3)], 2)
-        P = np.where(np.linalg.norm(P - mitte, axis=2, keepdims=True) > .025, mitte, P)
-    schub = np.zeros((N, Z, 3))
-    for i, j in np.argwhere(lebt & (L < .2)):                                               # nirgends im Fels: sonst flimmern beide Flächen ineinander
-        ort, no, _, d = BAUM.find_nearest(Vector(P[i, j]))
-        s_ = (Vector(P[i, j]) - ort).dot(no)
-        if s_ < .014 and d < .12:
-            schub[i, j] = np.array(no) * (.016 - s_)
-    P = P + 1.3 * nd.gaussian_filter(schub, (1.2, 1.2, 0), mode="nearest")
-    zelle = lebt[:-1, :-1] & lebt[1:, :-1] & lebt[1:, 1:] & lebt[:-1, 1:]
-    ka = np.linalg.norm(np.diff(P, axis=0), axis=2)
-    zelle &= ~(falte[:-1, :-1] | falte[1:, :-1] | falte[1:, 1:] | falte[:-1, 1:])
-    zelle &= np.maximum(ka[:, :-1], ka[:, 1:]) < .11                                       # hier ist die Haut zerrissen
-    ganz = nd.binary_closing(np.pad(zelle, 6), np.ones((7, 9)))[6:-6, 6:-6]                   # kleine Löcher mitten in der Haut schließen
-    zelle = nd.binary_opening(zelle, np.ones((4, 6)))                                       # einzelne Zipfel weg, sie stehen von der Seite wie Dornen ab
-    zelle |= ganz & (np.maximum(ka[:, :-1], ka[:, 1:]) < .2)
-    ix = np.arange(N * Z).reshape(N, Z)
-    i, j = np.nonzero(zelle)
-    f = np.concatenate([np.stack([ix[i, j], ix[i, j + 1], ix[i + 1, j + 1]], 1), np.stack([ix[i, j], ix[i + 1, j + 1], ix[i + 1, j]], 1)])
-    fuss = np.clip(1 - (P[..., 2] + .02) / .35, 0, 1)
-    fern = np.clip(L / .10, 0, 1)
-    # weiß wird Wasser erst durch Luft: beim Aufschlag und nach etwas freiem Fall
-    fall = np.zeros_like(L)
-    for k in range(1, Z):
-        fall[:, k] = np.where(L[:, k] > .03, fall[:, k - 1] + .02, fall[:, k - 1] * .94)
-    # Schon an der Kante ist etwas Luft darin, danach wird es allmählich weißer; jede Strähne beginnt woanders
-    wo = nd.gaussian_filter1d(np.random.default_rng(5).normal(size=(N, 1)), 3, axis=0, mode="nearest")
-    wo = .16 * wo / (wo.std() + 1e-9)
-    ab = np.clip(fall / .06, 0, 1)
-    weiss = np.maximum(W, ab * np.clip(.38 + (fall + wo - .05) / 1.5, .30, .85))
-    weiss = np.clip(nd.gaussian_filter(weiss, (2.5, 9), mode="nearest"), 0, 1)
-    daten = np.stack([np.clip(rand / .16, 0, 1), weiss, fuss, U + 0 * t, np.broadcast_to(t, U.shape[:1] + t.shape[1:]), fern], 2).reshape(-1, 6)
-    v = P.reshape(-1, 3)
-    # Umlauf nach vorn oben
-    fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
-    kehrt = (fn * licht.reshape(-1, 3)[f[:, 0]]).sum(1) < 0
-    f[kehrt] = f[kehrt][:, ::-1]
-    b, inv = np.unique(f, return_inverse=True)
-    return v[b], inv.reshape(-1, 3), daten[b], licht.reshape(-1, 3)[b]
+import wasserkoerper  # noqa: E402
 
-
-wv, wf, wd, wn, m = [], [], [], [], 0
-for k, (start, breite, n, dick, haft) in enumerate(WASSER):
-    bahnen = rinne(start, breite, n, haft, seed=k)
-    v, f, d, nn = haut(*bahnen, dick, 3.0 * k)
-    wv.append(v); wf.append(f + m); wd.append(d); wn.append(nn); m += len(v)
-    if k == 0:                                                                            # zweite Lage davor mit eigenen Strähnen: von der Seite hat das Wasser Tiefe
-        luft_ = np.clip(d[:, 1], 0, 1)[:, None]
-        v2 = v + nn * (.030 + .045 * luft_ * d[:, :1]) + np.array([.02, 0, 0])
-        d2 = d.copy()
-        d2[:, 0] *= .8; d2[:, 1] *= .85; d2[:, 3] += 9.37
-        wv.append(v2); wf.append(f + m); wd.append(d2); wn.append(nn); m += len(v)
-wv, wf, wd, wn = (np.concatenate(x) for x in (wv, wf, wd, wn))
+bahnen = [(*rinne(start, breite, n, haft, zug, seed=k), menge / n) for k, (start, breite, n, menge, haft, zug) in enumerate(WASSER)]
+wv, wf, wd, wn, wluft = wasserkoerper.koerper(bahnen, *VORN, .0012)
 print("Wasserhaut", len(wf), "Dreiecke, von", wv.min(0).round(2), "bis", wv.max(0).round(2), "Fuß", wv[wv[:, 2] < .05].mean(0).round(2))
-# Gischt: drei gewölbte, durchsichtige Schleier vor dem Fuß. Tropfen und Dunst rechnet FALL_HLSL, erkennbar an der Laufzeit (v im Spiel 3 bis 4,2).
+# Tropfen: kleine Kugeln, die am Fuß aufspringen (FALL_WPO), erkennbar an der Laufzeit (v im Spiel über 2), Nummer in R.
 unten = np.abs(wv[:, 2]) < .04                                                            # wo wie viel weißes Wasser ankommt
 ort = np.linspace(-.85, 1.75, 40)
-viel = nd.gaussian_filter1d(np.histogram(wv[unten, 0], np.linspace(-.85 - 1 / 30, 1.75 + 1 / 30, 41), weights=wd[unten, 1])[0].clip(0, 14), 1.6, mode="constant")
+viel = nd.gaussian_filter1d(np.histogram(wv[unten, 0], np.linspace(-.85 - 1 / 30, 1.75 + 1 / 30, 41), weights=wluft[unten])[0].clip(0, 14), 1.6, mode="constant")
 viel /= viel.max()
 print("Aufprall:", " ".join("%.2f:%.2f" % x for x in zip(ort[::2], viel[::2])))
-for k, vor in enumerate((.05, .17, .30)):
-    gx, gz = np.meshgrid(np.linspace(-.85, 1.75, 40), np.linspace(-.02, 1.0, 9), indexing="ij")
-    gy = np.full(gx.shape, 9.)
-    for i in range(40):                                                                    # vor dem Wasser, dem Fuß entlang
-        nah_ = wv[(np.abs(wv[:, 0] - gx[i, 0]) < .25) & (wv[:, 2] < .25)]
-        gy[i] = np.percentile(nah_[:, 1], 10) if len(nah_) else np.nan
-    m = np.isfinite(gy[:, 0])
-    gy[:] = nd.gaussian_filter1d(np.interp(gx[:, 0], gx[m, 0], gy[m, 0]), 3, mode="nearest")[:, None] - vor + .10 * gz
-    ix = np.arange(gx.size).reshape(gx.shape) + len(wv)
-    a_, b_, c_, d_ = ix[:-1, :-1].ravel(), ix[1:, :-1].ravel(), ix[1:, 1:].ravel(), ix[:-1, 1:].ravel()
-    wf = np.concatenate([wf, np.stack([a_, b_, c_], 1), np.stack([a_, c_, d_], 1)])
-    wv = np.concatenate([wv, np.stack([gx, gy, gz], 2).reshape(-1, 3)])
-    wd = np.concatenate([wd, np.stack([0 * gx + k / 2, np.repeat(viel[:, None], 9, 1), 0 * gx, gx, -(gz + 2.1) / 12, 0 * gx], 2).reshape(-1, 6)])
-    wn = np.concatenate([wn, np.tile([0, -.5, .866], (gx.size, 1))])
+r_ = np.random.default_rng(3)
+fuss_ = wv[(np.abs(wv[:, 2]) < .05) & (wluft > .1)]
+kv, kf = [], []
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1)
+kugel = bpy.context.object.data
+kp, kd = np.array([v.co for v in kugel.vertices]), np.array([list(p.vertices) for p in kugel.polygons])
+bpy.data.objects.remove(bpy.context.object)
+for k in range(26):
+    ort_ = fuss_[r_.integers(len(fuss_))] * [1, 1, 0] + [0, -.03, -.03]
+    wf = np.concatenate([wf, kd + len(wv)])
+    wv = np.concatenate([wv, ort_ + kp * (.010 + .018 * r_.random() ** 3)])
+    wd = np.concatenate([wd, np.tile([k / 63, 0, 0, 0, -3 / 12, .02], (len(kp), 1))])
+    wn = np.concatenate([wn, kp])
 np.savez(os.path.join(OUT, "stufe.npz"), fv=fv, ff=ff, fuv=fuv, spalt=spalt, wv=wv, wf=wf, wd=wd, wn=wn, lauf=np.array(json.load(open(os.path.join(HERE, "bachlauf.json")))))
 
 if len(sys.argv) < 2:

@@ -1,5 +1,6 @@
 #include "DekoLayout.h"
 #include "antsim/GroundCover.h"
+#include <algorithm>
 #include <cmath>
 
 using AntSim::float2;
@@ -215,14 +216,14 @@ namespace Deko
 			const int col = gr.Column(x, z);
 			const float e = h.StreamEdge[col];
 			// Nester statt gleichmäßig gestreut, am dichtesten an der Wasserlinie
-			const float nest = m::saturate(0.45f + 1.1f * AntSim::noise::cnoise(float2(x * 0.09f + 51.0f, z * 0.09f + 17.0f)));
+			const float nest = m::saturate(0.25f + 1.6f * AntSim::noise::cnoise(float2(x * 0.09f + 51.0f, z * 0.09f + 17.0f)));
 			if (e < -2.2f || e > 8.0f || r1 > nest * (e < 0.0f ? 0.55f : m::exp(-e / 3.0f))) continue;
 			if (gr.solid[(size_t)col] && h.Liquid[col] == 0) continue; // Fels, Schale
 			const float size = i < 260 ? 0.34f + 0.34f * r2 * r2 : i < 1500 ? 0.17f + 0.17f * r2 : 0.07f + 0.10f * r2;
 			if (gr.Edge(x, z) < size * 5.5f || !Fits(x, z, size * 5.0f)) continue;
 			// am Wasser nass und dunkel (Zufall + 1), weiter oben trocken
-			const bool wet = e < 1.3f + 0.9f * AntSim::noise::cnoise(float2(x * 0.31f, z * 0.31f));
-			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5 + (wet ? 1.0f : 0.0f), size * 0.6f, 0.6f, size * (e < 0.0f ? 0.14f : 0.02f + 0.08f * r4));
+			const bool wet = e < 3.4f + 1.6f * AntSim::noise::cnoise(float2(x * 0.21f, z * 0.21f));
+			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5 + (wet ? 1.0f : 0.0f), size * 0.6f, 0.6f, size * (e < 0.0f ? 0.14f : 0.03f + 0.18f * r4));
 			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.7f);
 			out.push_back(q);
 		}
@@ -592,6 +593,20 @@ namespace Deko
 		}
 		if (w.Habitat.HasStream()) AlongStream(w, gr, out);
 		if (bio) Wild(w, gr, grass, out);
+		if (bio && w.Habitat.HasStream()) // Wasserfall und Bach bleiben zu sehen: nichts Ausladendes hängt darüber
+			out.erase(std::remove_if(out.begin(), out.end(), [&](const Inst& i)
+			{
+				const bool laub = i.mesh >= FalllaubA && i.mesh <= StreuH;
+				const float weit = (laub ? 1.05f : 0.8f) * Ausladung(i.mesh) * i.scale;
+				if (weit < 0.25f) return false;
+				const float x = (i.pos.x - gr.g.origin.x) / gr.g.cell, z = (i.pos.z - gr.g.origin.z) / gr.g.cell;
+				// Sichtgasse vor dem Fall, nach vorn breiter: Halme davor verdecken ihn und nehmen ihm das Licht
+				const AntSim::StreamPoint& fall = w.Habitat.Stream.front();
+				const float vor = fall.pos.z - z;
+				if (weit > 0.35f && i.mesh != AstA && i.mesh != AstB && !laub && vor > -4.0f && vor < 80.0f && m::abs(x - fall.pos.x) < 20.0f + 0.30f * vor) return true;
+				if (laub && weit > 0.6f && vor > -4.0f && vor < 45.0f && m::abs(x - fall.pos.x) < 14.0f + 0.30f * vor) return true; // große Blätter liegen nicht vor dem Fall
+				return gr.Inside(x, z) && w.Habitat.StreamEdge[gr.Column(x, z)] * gr.g.cell < weit && gr.Height(x, z) < w.Habitat.DecoBodies.back().center.y + 8.0f;
+			}), out.end());
 	}
 
 	namespace
