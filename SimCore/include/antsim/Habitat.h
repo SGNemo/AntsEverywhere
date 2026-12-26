@@ -309,6 +309,8 @@ namespace AntSim
         bool HasStream() const { return !Stream.empty() && StreamEdge.IsCreated(); }
         /// Wohin von `from` aus laufen, um nach `to` zu kommen: direkt, oder am Ufer entlang um den Bach, wenn er dazwischen liegt.
         float3 AroundStream(int3 from, float3 to) const;
+        /// Trennt der Bach diese Spalte vom Nest? Zu Fuß kommt von dort niemand heim. Mit zweitem Terrarium gilt das nicht: der Schlauch beginnt drüben.
+        bool AcrossStream(int col) const { return HasStream() && !Grid.Connected() && (int)wayLeft.size() == Grid.ColumnCount() && wayLeft[(size_t)col] >= 1e9f && wayRight[(size_t)col] < 1e9f; }
         static constexpr int DrinkAphid = 1000; // AntFood::partner beim Trinken: Laus-Nummer + 1000
         static constexpr int DrinkPrey = 2000;  // Beutestück + 2000
         /// Wo der Mund beim Trinken hinzeigt (cm): Rand des Tropfens auf der eigenen Seite, Wasserkante, Laus oder Beute.
@@ -452,6 +454,7 @@ namespace AntSim
         void WipeStream(SoilSystem* soil);
         void FillFall(float3 rock);
         void StreamWays();
+        void NearBank(SimWorld& w);          // neue Kolonie: niemand startet jenseits des Bachs
         std::vector<float> wayLeft, wayRight; // [nicht speichern] Landweg je Spalte zur linken und rechten Bachseite (Zellen)
         float3 streamAt;                      // [nicht speichern] Platz der Felsstufe, nur beim Aufbau
         std::vector<byte> streamRock;         // [nicht speichern] Spalten der Felsstufe, nur beim Aufbau

@@ -190,6 +190,30 @@ namespace AntSim
         Fill(wayRight, SizeX - 5, SizeZ / 2);
     }
 
+    /// Beim Start werden große Kolonien über die ganze Fläche verstreut. Jenseits des Bachs kämen sie nie zum Nest und drängten sich
+    /// zu Dutzenden am Ufer (PC-Runde 25), andere säßen gleich im Wasser. Sie bekommen einen Platz auf der Nestseite, mit etwas Abstand zum Wasser.
+    void Habitat::NearBank(SimWorld& w)
+    {
+        if (!HasStream()) return;
+        StreamWays();
+        const int sx = Grid.size.x;
+        for (int i = 1; i < w.Ants.Ants.Length(); i++)
+        {
+            Ant& a = w.Ants.Ants[i];
+            if (a.state == AntState::Unborn || !Grid.InBounds(a.cell) || (!AcrossStream(Grid.Column(a.cell)) && StreamEdge[Grid.Column(a.cell)] >= 0.0f)) continue;
+            if (a.cell.y < soilRef->HeightMap[Grid.Column(a.cell)]) continue; // im Boden: dort führen Gänge heim
+            for (int t = 0; t < 200; t++)
+            {
+                const int x = swimRng.NextInt(2, sx - 2), z = swimRng.NextInt(2, Grid.size.z - 2), col = x + sx * z;
+                if (!Grid.ColumnFree(x, z) || Liquid[col] != 0 || StreamEdge[col] < 6.0f || wayLeft[(size_t)col] >= 1e9f) continue;
+                const int3 c(x, soilRef->HeightMap[col] + 1, z);
+                if (!Grid.InBounds(c) || !soilRef->IsAir(c)) continue;
+                a.cell = c; a.prev = c;
+                break;
+            }
+        }
+    }
+
     float3 Habitat::AroundStream(int3 from, float3 to) const
     {
         const int sx = Grid.size.x;
@@ -258,6 +282,18 @@ namespace AntSim
                 Swim(w, i);
             }
 
+        // Auf der falschen Seite angetrieben: zu Fuß führt kein Weg heim. Wer dort am Ufer steht, geht irgendwann selbst ins Wasser.
+        if (w.Tick % 20 == 0 && Settings->streamHome > 0.0f)
+            for (int i = 1; i < ants.Length(); i++)
+            {
+                const Ant& a = ants[i];
+                if (a.state == AntState::Unborn || orders[i].kind != OrderKind::None || !Grid.InBounds(a.cell)) continue;
+                const int col = Grid.Column(a.cell);
+                if (StreamEdge[col] > 2.5f || Liquid[col] != 0 || !AcrossStream(col) || a.cell.y < soilRef->HeightMap[col] || a.cell.y > soilRef->InitialHeight[col] + 3) continue;
+                if (swimRng.NextFloat() >= Settings->streamHome * 20.0f * dt) continue;
+                Swim(w, i);
+            }
+
         for (size_t k = 0; k < Swimmers.size();)
         {
             Swimmer& s = Swimmers[k];
@@ -286,6 +322,10 @@ namespace AntSim
             const float2 center(p.pos.x, p.pos.z);
             float2 out = math::normalizesafe(float2(s.pos.x, s.pos.y) - center, float2(-1.0f, 0.0f));
             out = math::normalizesafe(out - along * math::dot(out, along), float2(-along.y, along.x));
+            // Sie rudert zur Nestseite, auch wenn das andere Ufer näher ist (Annahme: sie richtet sich nach dem, was sie vom Heimweg kennt)
+            const float half = p.half + 6.0f;
+            const int hx = (int)math::floor(center.x + out.x * half + 0.5f), hz = (int)math::floor(center.y + out.y * half + 0.5f);
+            if (Grid.ColumnFree(hx, hz) && AcrossStream(hx + sx * hz)) out = -out;
             const float paddle = s.time < 3.0f ? 0.0f : Settings->streamPaddle * (0.7f + 0.3f * math::sin(5.0f * s.time)); // erst zappeln
             const float2 move = (along * flow + out * paddle) * dt;
             a.heading = math::normalizesafe(a.heading + (float3(out.x, 0.0f, out.y) - a.heading) * math::min(1.0f, 1.5f * dt), a.heading);

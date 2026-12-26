@@ -376,6 +376,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.streamOn") { ants.habitat.streamOn = B(v); return true; }
     if (k == "habitat.streamSlip") { ants.habitat.streamSlip = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.streamPaddle") { ants.habitat.streamPaddle = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.streamHome") { ants.habitat.streamHome = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.biotope") { ants.habitat.biotope = B(v); return true; }
     if (k == "habitat.endless") { ants.habitat.endless = B(v); return true; }
     if (k == "habitat.nestX") { ants.habitat.nestX = (float)std::atof(v.c_str()); return true; }
@@ -1157,6 +1158,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "streamOn") { ants.habitat.streamOn = B(v); return true; }
     if (k == "streamSlip") { ants.habitat.streamSlip = (float)std::atof(v.c_str()); return true; }
     if (k == "streamPaddle") { ants.habitat.streamPaddle = (float)std::atof(v.c_str()); return true; }
+    if (k == "streamHome") { ants.habitat.streamHome = (float)std::atof(v.c_str()); return true; }
     if (k == "biotope") { ants.habitat.biotope = B(v); return true; }
     if (k == "endless") { ants.habitat.endless = B(v); return true; }
     if (k == "nestX") { ants.habitat.nestX = (float)std::atof(v.c_str()); return true; }
@@ -1944,6 +1946,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.streamOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.streamOn ? "true" : "false"); out = b; return true; }
     if (k == "habitat.streamSlip") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamSlip); out = b; return true; }
     if (k == "habitat.streamPaddle") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamPaddle); out = b; return true; }
+    if (k == "habitat.streamHome") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamHome); out = b; return true; }
     if (k == "habitat.biotope") { std::snprintf(b, sizeof b, "%s", ants.habitat.biotope ? "true" : "false"); out = b; return true; }
     if (k == "habitat.endless") { std::snprintf(b, sizeof b, "%s", ants.habitat.endless ? "true" : "false"); out = b; return true; }
     if (k == "habitat.nestX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestX); out = b; return true; }
@@ -2725,6 +2728,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "streamOn") { std::snprintf(b, sizeof b, "%s", ants.habitat.streamOn ? "true" : "false"); out = b; return true; }
     if (k == "streamSlip") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamSlip); out = b; return true; }
     if (k == "streamPaddle") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamPaddle); out = b; return true; }
+    if (k == "streamHome") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.streamHome); out = b; return true; }
     if (k == "biotope") { std::snprintf(b, sizeof b, "%s", ants.habitat.biotope ? "true" : "false"); out = b; return true; }
     if (k == "endless") { std::snprintf(b, sizeof b, "%s", ants.habitat.endless ? "true" : "false"); out = b; return true; }
     if (k == "nestX") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.nestX); out = b; return true; }
@@ -3512,6 +3516,7 @@ std::vector<std::string> SettingNames()
         "habitat.streamOn",
         "habitat.streamSlip",
         "habitat.streamPaddle",
+        "habitat.streamHome",
         "habitat.biotope",
         "habitat.endless",
         "habitat.nestX",
@@ -4305,6 +4310,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "streamOn = " "%s" "\n", ants.habitat.streamOn ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "streamSlip = " "%g" "\n", (double)ants.habitat.streamSlip); r += b;
     std::snprintf(b, sizeof b, "streamPaddle = " "%g" "\n", (double)ants.habitat.streamPaddle); r += b;
+    std::snprintf(b, sizeof b, "streamHome = " "%g" "\n", (double)ants.habitat.streamHome); r += b;
     std::snprintf(b, sizeof b, "biotope = " "%s" "\n", ants.habitat.biotope ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "endless = " "%s" "\n", ants.habitat.endless ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "nestX = " "%g" "\n", (double)ants.habitat.nestX); r += b;

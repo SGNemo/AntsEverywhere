@@ -269,7 +269,7 @@ namespace Deko
 		for (const Boulder& b : Boulders)
 		{
 			Inst q;
-			q.mesh = b.mesh; q.scale = b.scale; q.yaw = b.yaw; q.tint = 0.5f;
+			q.mesh = b.mesh; q.scale = b.scale; q.yaw = b.yaw; q.tint = b.y < 0.0f ? 1.5f : 0.5f; // unten im Spritzwasser: nass
 			q.pos = gr.World(rock.center.x + b.x, rock.center.y + b.y, rock.center.z + b.z);
 			q.up = m::normalize(float3(0.12f, 1.0f, -0.10f));
 			out.push_back(q);

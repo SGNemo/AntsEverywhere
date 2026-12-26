@@ -232,6 +232,7 @@ void UAntDekoComponent::PlaceStream(const AntSim::SimWorld& W)
 	};
 	if (!StreamRock) StreamRock = Make(TEXT("SM_Bachfels"), true);
 	if (!StreamFall) StreamFall = Make(TEXT("SM_Wasserfall"), false);
+	if (StreamFall) StreamFall->SetRenderCustomDepth(true); // M_Deko_wasserfall zeigt damit nur die vorderste Lage Wasser
 	const FTransform T = Place(FQuat::Identity, SimSpace::ToUE(B.fels), FVector(1.0));
 	for (UStaticMeshComponent* C : { StreamRock.Get(), StreamFall.Get() }) if (C) C->SetRelativeTransform(T);
 	Show(StreamRock);

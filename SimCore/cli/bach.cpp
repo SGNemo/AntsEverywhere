@@ -157,6 +157,11 @@ int StreamCommand(SoilSettings soil, AntSettings ants, MotionSettings motion, ui
         if (rise > 2 && ++heap < 4) std::printf("    %d|%d: %d mm Aushub, %.1f mm vom Wasser\n", c % g.size.x, c / g.size.x, rise, h.StreamEdge[c]);
     }
     Check(heap == 0, "Uferzellen mit mehr als 2 mm Aushub", heap);
+    // Die andere Seite ist zu Fuß vom Nest getrennt: Dort darf sich niemand sammeln
+    int across = 0;
+    for (int i = 1; i < w.Ants.Ants.Length(); i++) { const Ant& a = w.Ants.Ants[i]; across += a.state != AntState::Unborn && h.AcrossStream(g.Column(a.cell)) && a.cell.y >= s.HeightMap[g.Column(a.cell)]; }
+    const int most = 5 + w.Ants.Ants.Length() / 25;
+    Check(across <= most, "Ameisen auf der falschen Bachseite", across);
     std::printf("  höchster Aushub am Ufer %d mm\n", tallest);
     std::printf("  %d-mal getrunken, %d hineingerutscht, %d wieder an Land, %d gerade im Wasser\n", h.Stats[HabitatStat::WaterVisits], h.Stats[HabitatStat::Swims] - swims0, h.Stats[HabitatStat::SwamAshore], (int)h.Swimmers.size());
 
