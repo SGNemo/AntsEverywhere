@@ -82,9 +82,16 @@ namespace AntSim
         float huddleForager = 1.0f;       // ... Sammlerinnen (mehrere kleine, wechselnde Haufen)
         int foragerGroup = 8;             // Sammlerinnen setzen sich nur zu Gruppen bis zu dieser Größe, sonst laufen sie weiter: mehrere kleine Haufen (Annahme), 0 = aus
         float foragerGap = 6.0f;          // ... oder allein an einen Platz, der so viele Zellen von der nächsten Gruppe entfernt ist
+        int doorQueue = 24;               // drängen sich so viele am Eingang, warten heimkehrende Gräberinnen mit Abstand, statt sich davor zu stapeln (Annahme), 0 = aus
         int foragerDoor = 8;              // ... aber nicht näher als so viele Zellen am Ausgang (der bleibt frei)
         float restRoom = 0.25f;           // so viele Ruhende passen je mm² Boden, Wand oder Decke in Kammern (ein Leib ist 4 × 1 mm: eine Lage, Körper an Körper); mehr weichen aus, 0 = aus
+        float restStill = 900.0f;        // Ruhende sitzen am Stück: höchstens einmal in so vielen s stehen sie auf und suchen sich einen besseren Platz (Oh 2026, Lasius niger: 600 bis 1200 s Ruhe), 0 = aus
+        float restStir = 60.0f;          // ... und dann für so viele s (Oh 2026: 0 bis 300 s Aktivität, meist als Arbeit)
+        float restSqueeze = 4.0f;        // ... solange der Platz nicht voller ist als das (1 = voll belegt)
         float restAir = 0.13f;           // ... und höchstens so viele je mm³ Luft im 4-mm-Block (ein Leib hat etwa 1,9 mm³, 0,13 = ein Viertel gefüllt): sonst stecken die Körper in engen Gängen ineinander, 0 = aus
+        float restAirTight = 0.3f;       // ... und so viele, solange viele keinen Platz im Nest finden: dann rücken sie dicht zusammen, wie eine frisch eingezogene Kolonie (Annahme), 0 = aus
+        float waitDig = 0.25f;           // Wer vor dem vollen Nest wartet, gräbt mit, bis so ein Anteil der Arbeiterinnen am Bau ist (Annahme: mehr stehen sich im Weg)
+        float broodSeats = 1.0f;         // je Ruheplatz in der Brutkammer hat so viele des Volks dort ihren Stammplatz, die übrigen ruhen immer woanders (Annahme)
         float restRoomTunnel = 0.4f;      // ... im Gang nur dieser Anteil davon, damit der Weg frei bleibt
         float waitTrail = 6.0f;           // wer draußen wartet, setzt sich nur dorthin, wo die Futterspur höchstens so stark ist (Passagen, Annahme), und hält enge Durchgänge frei
         bool restAtBrood = true;          // Innendienst ruht bei der Brut (ein Haufen); aus = Ammen bei Brut/Puppen, andere in der Ruhekammer

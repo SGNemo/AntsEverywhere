@@ -388,6 +388,24 @@ void AAntPlayerController::RideAnt(bool bQueen)
 		"You are along for the ride. Look around with a mouse button held, use the mouse wheel to move behind the ant, J picks another one, back with Esc.");
 }
 
+void AAntPlayerController::WatchCare(int32 What)
+{
+	AAntTerrarium* T = Terrarium();
+	AAntCameraPawn* C = Cam();
+	if (!T || !C) return;
+	if (!T->StartWatch(What))
+	{
+		LastAction = AE_STR("Gerade gibt es dort nichts zu sehen.", "There is nothing to see there right now.");
+		return;
+	}
+	T->bXRay = false;
+	if (T->RideBack < AntCam::WatchCam::MinDist) T->RideBack = 0.9f;
+	if (C->Mode() != EAntCamMode::Ride) SetSpeed(0); // im Zeitraffer springen die Tiere nur noch
+	C->SetMode(EAntCamMode::Ride);
+	LastAction = AE_STR("Du schaust bei der Pflege zu. Näher und weiter mit dem Mausrad, zurück mit Esc.",
+		"You are watching the nurses. Closer and farther with the mouse wheel, back with Esc.");
+}
+
 void AAntPlayerController::LeaveCloseCamera()
 {
 	if (AAntTerrarium* T = Terrarium()) T->StopRide();

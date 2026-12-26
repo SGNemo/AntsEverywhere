@@ -21,7 +21,8 @@ namespace AntSim
         float begThreshold = 0.55f;     // unter diesem Vorrat (0..1) bettelt eine Ameise Nestgenossinnen an
         float solicitRate = 0.4f;       // Betteln: Chance je s, dass eine Nachbarin mit vollerem Kropf darauf eingeht
         float giveFed = 0.25f;          // satte Bettlerin: die Geberin gibt so viel ihres Kropfs ab
-        float giveSpread = 1.8f;        // Futter weitergeben: Bereitschaft je Ameise lognormal mit dieser Streuung, fest fürs Leben (Planckaert 2019: 20 % leisten über 60 % der Übergaben), 0 = alle gleich
+        float giveSpread = 2.2f;        // Futter weitergeben: Bereitschaft je Ameise lognormal mit dieser Streuung, fest fürs Leben (Planckaert 2019: 20 % leisten über 60 % der Übergaben), 0 = alle gleich
+        float begFed = 0.03f;           // so oft betteln und füttern Satte im Vergleich zu einer Hungrigen (Annahme, an 2 bis 3 Gaben je Tier und Stunde gemessen)
         float giveEase = 0.05f;         // ... so oft willigt eine mittlere Ameise ein, wenn sie gefragt wird (Annahme)
         float giveKeep = 1.2f;          // ... und so voll behält die weniger fleißige Hälfte ihren Kropf (Anteil am üblichen), die fleißigsten 20 % geben bis 0,15 (Annahme)
         float giveStarved = 0.85f;      // ausgehungerte Bettlerin: so viel (fast alles)
@@ -73,6 +74,7 @@ namespace AntSim
         float cropDrink = 2.0f;         // Durstige nehmen bis zu so viele µl je Kolonietag aus dem eigenen Kropf auf (Flüssigfutter ist auch Wasser)
         float preyLoad = 0.3f;          // mg Eiweiß, die eine Sammlerin je Gang vom Beutestück abschneidet (Annahme)
         float preyTime = 20.0f;         // so viele s dauert das Abschneiden
+        float bigPreyTime = 240.0f;     // ... an Grille und Mehlwurm: durch den harten Panzer nagen und Saft lecken dauert Minuten (Annahme)
         float tapTime = 8.0f;           // so viele s dauert das Betasten einer Blattlaus
         float larvaDays = 3.0f;         // so viele Kolonietage bleibt eine satte Larve ohne Futter satt (gestoppte: 10×); 3 ergibt etwa 1 mg Eiweiß je Arbeiterin (Studien-Dokument)
         float larvaProtein = 0.16f;     // mg Eiweiß machen eine Larve von hungrig zu satt (1 mg je Arbeiterin über 9,5 Tage)
