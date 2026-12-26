@@ -395,12 +395,12 @@ if (viel > 0.004)
 	// feinster Schaum zwischen den Blasen, nur direkt am Fall
 	float sg = Texture2DSampleLevel(Foto, FotoSampler, P.xy * 1.7 + Zeit * float2(-0.20, 0.03) + 0.02 * sin(P.yx * 17.0 + Zeit * 4.0), mip + 1.0).g / 0.35;
 	float schaum = smoothstep(0.60, 1.45, 0.95 * exp(-fern * fern / 0.030) + 0.65 * (sg - 1.0));
-	bild = lerp(bild, float3(0.44, 0.47, 0.47) * (0.65 + 0.35 * sg), 0.42 * schaum);
+	bild = lerp(bild, float3(0.33, 0.355, 0.355) * (0.65 + 0.35 * sg), 0.42 * schaum);
 	Rough = lerp(Rough, 0.30, schaum);
 }
 // kleine Schnellen: wo das Wasser flach und schnell läuft, stehen feine helle Kämme
 float schnelle = 0.18 * kamm * smoothstep(0.75, 1.45, Texture2DSampleLevel(Foto, FotoSampler, P.xy * 1.25 - Fluss * (frac(Zeit * 0.5) * 0.5), mip + 1.0).g / 0.35) * smoothstep(0.03, 0.10, Tief.x);
-bild = lerp(bild, float3(0.40, 0.43, 0.42), schnelle);
+bild = lerp(bild, float3(0.30, 0.32, 0.32), schnelle);
 return bild;
 """
 
@@ -482,7 +482,8 @@ float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
 float kante = pow(1.0 - nv, 2.5);
 Durch = lerp(float3(0.96, 0.98, 0.97), float3(0.45, 0.50, 0.48), kante * saturate(Dicke / 0.05 + tropfen)) * exp(-min(Dicke, 0.10) * float3(1.0, 0.7, 0.75)) * (1.0 - fr) * (1.0 - weiss);
 Deckung = smoothstep(0.0, 0.8, Rand);
-return float3(0.56, 0.60, 0.61) * weiss;
+// Im Spiel brennt ein Weiß von 0,6 im Sonnenlicht völlig aus (PC-Runde 24), darum deutlich dunkler als in der Vorschau nötig
+return float3(0.30, 0.325, 0.33) * weiss;
 """
 SCHIRM_HLSL = r"""
 float3 v = mul(float4(Versatz, 0.0), ResolvedView.TranslatedWorldToView).xyz;
