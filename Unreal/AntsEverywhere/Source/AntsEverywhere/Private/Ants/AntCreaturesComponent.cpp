@@ -393,14 +393,19 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	// Körper-Kollision nur für die Ameisen nahe der Kamera voll rechnen (weiter weg billig), 0 = alle
 	if (CollideRadius < 0.f)
 	{
-		World.Motion.FocusNearest(World.Ants, CameraSim, World.Motion.Hurry ? 150 : 800, 3.f, GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f);
+		// Erde zu (kein Röntgen, Querschnitt, Nestlicht, Kamera nicht im Nest): Tiere tief in der Erde brauchen keine Kollision
+		const bool bClosed = !bXRay && !bCloseCamera && Cut.depth <= 0 && Cut.open == nullptr;
+		World.Motion.FocusNearest(World.Ants, CameraSim, World.Motion.Hurry ? 150 : 800, 3.f, GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f, bClosed);
 	}
 	else
 	{
 		World.Motion.CollideFocus = CameraSim;
 		World.Motion.CollideRadius = CollideRadius;
+		World.Motion.Unseen.clear();
 	}
 	LastCollideRadius = World.Motion.CollideRadius;
+	LastUnseen = 0;
+	for (const AntSim::byte Hidden : World.Motion.Unseen) LastUnseen += Hidden;
 	if (BodyDt >= 0.f) World.Motion.ScheduleBodies(BodyDt, &World.Ants, &World.Soil);
 	Rig.Ensure(World.Ants.Ants.Length());
 	const int32 Beine = CVarAntBeine.GetValueOnGameThread();
@@ -417,6 +422,7 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 	Ps.queenParts = bQueenParts;
 	Frame->Tick(FMath::Min(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f, 0.1f)); // Atmen, Kiefer, Larven: echte Zeit, auch im Zeitraffer ruhig
 	AntVis::BuildFrame(*Frame, World, Rig, Cut, CameraSim, Ps);
+	LastLimbMs = Frame->limbMs;
 	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
 		if (PC->PlayerCameraManager)
 		{

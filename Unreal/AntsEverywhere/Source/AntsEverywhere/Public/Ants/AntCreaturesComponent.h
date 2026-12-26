@@ -83,6 +83,8 @@ public:
 	int32 GetDetailedAnts() const { return LastNear; }
 	float LastMilliseconds = 0.f;
 	float LastCollideRadius = 0.f; // zuletzt benutzter Kollisions-Radius (cm)
+	float LastLimbMs = 0.f;        // Beine und Fühler um Nachbarinnen herum (ms), nur Messung
+	int32 LastUnseen = 0;          // Tiere in geschlossener Erde, ohne Kollision der Körper
 
 	virtual void BeginDestroy() override;
 

@@ -1080,6 +1080,9 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	CSV_CUSTOM_STAT(AntsEverywhere, SimTicks, Perf.SimTicks, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, SimTaskMs, Perf.SimTaskMs, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, SimWaitMs, Perf.SimWaitMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, BodyMs, Perf.BodyMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, LimbMs, Creatures ? Creatures->LastLimbMs : 0.f, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, AntsUnseen, Creatures ? Creatures->LastUnseen : 0, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, RemeshMs, Perf.RemeshMs, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, RemeshChunks, Perf.RemeshChunks, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, CreaturesMs, Perf.CreaturesMs, ECsvCustomStatOp::Set);
