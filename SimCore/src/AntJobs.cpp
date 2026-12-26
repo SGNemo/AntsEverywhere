@@ -1409,10 +1409,12 @@ namespace AntSim
             const int3 u = dir.x != 0 && dir.z != 0 ? int3(dir.x, 0, -dir.z) : dir.x != 0 ? int3(0, 0, 1) : int3(1, 0, 0);
             // Schräg liegt die nächste Zelle nur über Eck: ohne die zwei Zellen dazwischen hat sie keine freie Fläche, und der Gang bliebe stecken.
             const bool skew = dir.x != 0 && dir.z != 0;
-            for (int h = skew ? -2 : 0; h < 9; h++)
+            const bool bulge = p.galleryWander > 0.0f && dir.y <= 0 && (math::hash(uint3((uint)(at.x / 6), (uint)(at.y / 6), (uint)(at.z / 6))) % 100u) < 35u; // manche Stücke sind weiter
+            for (int h = skew ? -2 : 0; h < (bulge ? 14 : 9); h++)
             {
                 const int iy = 1 - math::max(h, 0) / 3, iu = math::max(h, 0) % 3 - 1;
-                const int3 q = h == -2 ? at + int3(dir.x, dir.y, 0) : h == -1 ? at + int3(0, dir.y, dir.z) : at + u * iu + int3(0, iy, 0);
+                const int3 q = h >= 9 ? at + (h == 9 ? u * 2 : h == 10 ? u * -2 : h == 11 ? int3(0, 2, 0) : h == 12 ? u * 2 + int3(0, -1, 0) : u * -2 + int3(0, -1, 0)) : h == -2 ? at + int3(dir.x, dir.y, 0) : h == -1 ? at + int3(0, dir.y, dir.z) : at + u * iu + int3(0, iy, 0);
+                if (h >= 0 && iu != 0 && iy == 1 && dir.y <= 0 && p.galleryWander > 0.0f && rng.NextFloat() < 0.6f) continue; // gewölbte Decke
                 if ((h >= 0 && iu == 0 && iy == 0) || !grid.InBounds(q) || (float)q.y <= p.bottomMargin) continue;
                 const int k = grid.Index(q);
                 const bool rise = dir.y > 0 && book >= 2.0f; // der Aufstieg nimmt auch lose Krümel und schon vorgezeichnete Zellen mit
@@ -1423,7 +1425,7 @@ namespace AntSim
             if (dir.y > 0) // ein neuer Eingang geht bis an die Oberfläche, dabei windet er sich leicht
             {
                 rem = 7;
-                if (rng.NextFloat() < 0.12f)
+                if (rng.NextFloat() < 0.2f)
                 {
                     const float c = 0.7071f, t = rng.NextFloat() < 0.5f ? c : -c;
                     int3 to = int3((int)math::round(((float)dir.x * c - (float)dir.z * t) * 1.2f), 1, (int)math::round(((float)dir.x * t + (float)dir.z * c) * 1.2f));
@@ -1436,7 +1438,7 @@ namespace AntSim
             {
                 if (digDemand <= p.exitDemand || rng.NextFloat() >= p.galleryGo) { MaybePlanChamber(at, rng, true); return got; } // hier endet der Gang, oft in einer Kammer
                 if (rng.NextFloat() < p.galleryRoom) MaybePlanChamber(at, rng, true);
-                rem = 7;
+                rem = p.galleryWander > 0.0f ? rng.NextInt(3, 8) : 7;
                 const int3 before = dir;
                 // Drei Richtungen zur Wahl. Am liebsten dorthin, wo weit und breit noch kein Gang ist, und eher vom Schacht weg:
                 // so entstehen lange Galerien mit Erde dazwischen statt eines Schwamms.
@@ -1448,7 +1450,7 @@ namespace AntSim
                     const int3 o = Bend(before, turn, rng, deepen > 0.0f && initialHeight[grid.Column(at)] - at.y >= stats[AntStat::MaxDepth] - 12 ? p.galleryDeep : p.galleryDown);
                     const int room = AntUtil::FreeSoil(grid, soil.cells, wetZone, initialHeight, at, o, (int)p.galleryGap);
                     const float out = math::dot(math::normalizesafe(from), math::normalizesafe(float2((float)o.x, (float)o.z)));
-                    const float score = (float)room + p.galleryOut * out + rng.NextFloat(0.0f, 5.0f);
+                    const float score = (float)room + p.galleryOut * out * (1.0f - math::length(from) / p.galleryReach) + rng.NextFloat(0.0f, 5.0f);
                     if (room < 6) continue;
                     if (score > top) { next2 = top; second = best; top = score; best = o; }
                     else if (score > next2) { next2 = score; second = o; }
@@ -1461,7 +1463,15 @@ namespace AntSim
                     if (grid.InBounds(q) && soil.cells[grid.Index(q)] == CellType::Soil && exitMark[grid.Index(q)] == 0) exitMark[grid.Index(q)] = (byte)((AntUtil::DirIndex(second) + 1) | (6 << 5));
                 }
             }
-            const int3 next = at + dir;
+            // Von Hand gegraben, nicht gebohrt: Der Gang weicht immer wieder um eine Zelle zur Seite oder in der Höhe aus
+            int3 next = at + dir;
+            if (p.galleryWander > 0.0f && dir.y <= 0)
+            {
+                const float w = rng.NextFloat();
+                if (w < p.galleryWander) next += u * (w < 0.5f * p.galleryWander ? 1 : -1);
+                else if (dir.y == 0 && w < 1.5f * p.galleryWander) next.y += w < 1.2f * p.galleryWander ? 1 : -1;
+                if (grid.InBounds(next) && next.y >= initialHeight[grid.Column(next)] - 6) next = at + dir;
+            }
             if (!grid.InBounds(next) || (float)next.y <= p.bottomMargin || SoilWater::InWetZone(grid, wetZone, next)) return got;
             if (dir.y > 0 && next.y >= heightMap[grid.Column(next)]) { Scent(at, dir, 0.0f); return got; } // offen, die Baustelle ist fertig
             const int nx = grid.Index(next);

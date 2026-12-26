@@ -518,6 +518,7 @@ namespace AntSim
             j.chambers = Chambers; j.shapes = ChamberShape; j.brood = BroodItems;
             j.forageOn = (byte)(foodOn && World != nullptr && World->Ants.Settings->foraging.foragingOn ? 1 : 0);
             j.dt = tickSeconds; j.tick = tick; j.foodOn = (byte)(foodOn ? 1 : 0); j.food = foodOn ? Food : noFood; j.foodTrail = FoodTrail; j.recruit = Recruit;
+            j.p.galleryReach = math::max(5.0f, s->galleryReach * math::pow((float)math::max(1, ActiveAnts()) / 150.0f, 0.33f));
             j.doors = Doors(); j.p.chamberMax = s->chamberCrew > 0.0f ? 2.0f + ActiveAnts() / s->chamberCrew : 1.0e6f;
             j.wetZone = soil->WetZone; j.tipRequest = tipRequest; j.deepen = Deepen; j.digDemand = DigDemand;
             j.corpses = Corpses;

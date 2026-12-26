@@ -733,30 +733,54 @@ namespace AntSim
     {
         if (p.galleryGo <= 0.0f || p.galleryOpen <= 0.0f || count <= 0 || digDemand <= p.exitDemand || (float)stats[AntStat::MaxDepth] < p.galleryFrom) return;
         int open = 0;
+        bool deep = false; // ist am tiefsten Ende gerade ein Gang offen?
+        std::vector<std::vector<int>> levels; // Nestzellen je 10 mm Tiefe
         for (int k = 0; k < count; k++)
         {
             const int3 q = grid.Coord(queueOut[k]);
+            const int depth = initialHeight[grid.Column(q)] - q.y;
+            if (distOut[queueOut[k]] >= 8 && (float)depth >= p.nicheMinDepth && (float)q.y >= p.bottomMargin + 3.0f)
+            {
+                const size_t l = (size_t)(depth / 10);
+                if (levels.size() <= l) levels.resize(l + 1);
+                levels[l].push_back(queueOut[k]);
+            }
             for (int f = 0; f < 6; f++)
             {
                 const int3 r = q + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 1, 0) : f == 3 ? int3(0, -1, 0) : f == 4 ? int3(0, 0, 1) : int3(0, 0, -1));
-                if (grid.InBounds(r) && (exitMark[grid.Index(r)] >> 5) != 0) { open++; break; }
+                if (grid.InBounds(r) && (exitMark[grid.Index(r)] >> 5) != 0) { open++; deep |= depth >= stats[AntStat::MaxDepth] - 15; break; }
             }
         }
         const int want = (int)math::ceil(1.0f + p.galleryOpen);
         Random rng(math::hash(uint2((uint)tick, seed ^ 0x9a11u)) | 1u);
-        for (int t = 0; t < 200 && open < want; t++)
+        // In jeder Tiefe beginnen Gänge, nach unten hin seltener, unabhängig davon, wie viel dort schon gegraben ist
+        float sum = 0.0f;
+        for (size_t l = 0; l < levels.size(); l++) if (!levels[l].empty()) sum += math::exp(-(float)l * 10.0f / math::max(1.0f, p.galleryHigh));
+        if (sum <= 0.0f) return;
+        for (int t = 0; t < 200 && (open < want || (!deep && deepen > 0.0f)); t++)
         {
-            const int qi = queueOut[rng.NextInt(0, count)];
+            const bool down = !deep && deepen > 0.0f; // das Nest soll noch tiefer werden: am tiefsten Ende geht es schräg hinab
+            size_t l = levels.size() - 1;
+            if (!down)
+            {
+                float pick = rng.NextFloat() * sum;
+                for (l = 0; l + 1 < levels.size(); l++)
+                {
+                    if (levels[l].empty()) continue;
+                    pick -= math::exp(-(float)l * 10.0f / math::max(1.0f, p.galleryHigh));
+                    if (pick <= 0.0f) break;
+                }
+            }
+            if (levels[l].empty()) continue;
+            const int qi = levels[l][(size_t)rng.NextInt(0, (int)levels[l].size())];
             const int3 q = grid.Coord(qi);
-            const float depth = (float)(initialHeight[grid.Column(q)] - q.y);
-            if (distOut[qi] < 8 || depth < p.nicheMinDepth || (float)q.y < p.bottomMargin + 3.0f) continue;
-            if (p.galleryHigh > 0.0f && rng.NextFloat() >= math::exp(-(depth - p.nicheMinDepth) / p.galleryHigh)) continue;
             const int f = rng.NextInt(0, 8);
-            const int3 d = int3(f == 0 || f == 1 || f == 7 ? 1 : f >= 3 && f <= 5 ? -1 : 0, 0, f >= 1 && f <= 3 ? 1 : f >= 5 ? -1 : 0);
-            // die Wand auf halber Ganghöhe, nicht der Winkel über Boden oder Decke, und so, dass die Zelle eine freie Fläche hat
-            const int3 w = d.x != 0 && d.z != 0 ? q + int3(d.x, 0, 0) : q + d, n = w + (d.x != 0 && d.z != 0 ? int3(0, 0, d.z) : d);
+            const int3 d = int3(f == 0 || f == 1 || f == 7 ? 1 : f >= 3 && f <= 5 ? -1 : 0, down ? -1 : 0, f >= 1 && f <= 3 ? 1 : f >= 5 ? -1 : 0);
+            // Die erste Zelle braucht eine freie Fläche: schräg beginnt der Gang mit der Zelle dazwischen
+            const int3 w = d.x != 0 ? q + int3(d.x, 0, 0) : q + int3(0, 0, d.z), n = w + (d.x != 0 && d.z != 0 ? int3(0, 0, d.z) : int3(d.x, 0, d.z));
             if (!grid.InBounds(w) || !grid.InBounds(n) || cells[grid.Index(w)] != CellType::Soil || cells[grid.Index(n)] != CellType::Soil || exitMark[grid.Index(w)] != 0) continue;
-            if (AntUtil::FreeSoil(grid, cells, NativeArray<byte>(), initialHeight, q, d, (int)p.galleryGap) < 12) continue;
+            if (AntUtil::FreeSoil(grid, cells, NativeArray<byte>(), initialHeight, q, d, (int)p.galleryGap) < (down ? 8 : 12)) continue;
+            deep |= down;
             exitMark[grid.Index(w)] = (byte)((AntUtil::DirIndex(d) + 1) | (6 << 5));
             digPher[qi] = math::max(digPher[qi], 5.0f);
             pherBlock[qi / PherBlock] = 1;
