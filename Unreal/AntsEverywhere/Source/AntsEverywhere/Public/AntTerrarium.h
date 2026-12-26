@@ -302,6 +302,10 @@ private:
 	/// Mitlauf-Kamera ein Bild weiter; setzt die Kamera, bevor die Ameisen für dieses Bild gezeichnet werden.
 	void UpdateRide(float DeltaSeconds);
 	float NestOpen = 0.f;    // 0..1, blendet Öffnung und Licht auf
+	float NestSent = 0.f;    // zuletzt in Auftrag gegebene Stufe davon
+	float FillUp = 4.f;      // Höhe des Lichts von vorn über den Kammern (cm)
+	float FillGlow = 0.f;    // Licht von vorn, bleibt bis das Loch zu ist
+	FVector FillGoal = FVector::ZeroVector;
 	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
 	void UpdateNestLight(float DeltaSeconds);
 	bool bXRayShown = false;

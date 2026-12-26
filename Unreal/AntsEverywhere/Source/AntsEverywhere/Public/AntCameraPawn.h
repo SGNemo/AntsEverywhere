@@ -47,6 +47,10 @@ public:
 	void LeaveNest();
 	/// Ein Stück zurück, je Bild gerufen, bis die Kamera aus der Erde heraus ist.
 	void BackOut();
+	/// Näher als so (cm) steckte die Kamera in der Erde; 0 = frei.
+	void SetFloor(float Cm) { FloorDistance = Cm; }
+	/// Schwächere Unschärfe im geöffneten Nest: ganz nah war sonst alles verschwommen.
+	float NestBlur = 1.f;
 
 	/// Makro-Unschärfe wie in einem Naturfilm: nah dran verschwimmt, was nicht in der Schärfe liegt; das ganze Becken
 	/// bleibt scharf. Scharf ist die Ameise in der Bildmitte, sonst der Boden dort (AntMacroLens.h).
@@ -78,6 +82,7 @@ private:
 	EAntCamMode CamMode = EAntCamMode::Orbit;
 	float RideFocus = 0.3f;
 	bool bAtNest = false;
+	float NestFov = 40.f, FloorDistance = 0.f;
 	FVector LandscapeTarget = FVector::ZeroVector;
 	bool bLandscape = false;
 	FVector NestTarget = FVector::ZeroVector, TargetBefore = FVector::ZeroVector;
