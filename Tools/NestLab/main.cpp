@@ -181,8 +181,10 @@ static int Zeigen(int c, char** v)
 	Deko::WandRelief(g, w.Soil.InitialHeight, side, relief);
 	int3 heart(-99, -99, -99);
 	for (int i = 0; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state == AntState::Queen) heart = w.Ants.Ants[i].cell; // Körper gibt es erst nach dem ersten Schritt
+	std::vector<int3> brut;
+	for (int i = 0; i < w.Ants.BroodItems.Length(); i++) if (w.Ants.BroodItems[i].stage != Brood::None) brut.push_back(w.Ants.BroodItems[i].cell);
 	const std::vector<char> keep = NestKeep(w.Habitat, g);
-	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f, 1.0f, &relief, &heart, &keep);
+	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f, 1.0f, &relief, &heart, &keep, &brut);
 	const float dt = 1.0f / 30.0f;
 	// Mitlaufen: Kamera auf dieser Ameise (0 = Königin), damit nest.py dieselbe Sicht zeigt wie das Spiel
 	const int reiter = c > 6 ? std::atoi(v[6]) : -1, bilder = c > 7 ? std::atoi(v[7]) : 240;

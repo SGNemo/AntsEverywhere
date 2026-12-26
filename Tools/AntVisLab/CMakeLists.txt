@@ -12,7 +12,7 @@ add_subdirectory(${REPO}/SimCore ${CMAKE_BINARY_DIR}/simcore)
 set(CORE ${REPO}/Unreal/AntsEverywhere/Source/AntsEverywhere/Private/Ants/Core)
 file(GLOB VIS_SOURCES CONFIGURE_DEPENDS ${CORE}/*.cpp)
 add_executable(antvis main.cpp ${VIS_SOURCES})
-target_include_directories(antvis PRIVATE ${CORE})
+target_include_directories(antvis PRIVATE ${CORE} ${CORE}/../../../Public)
 target_link_libraries(antvis PRIVATE antsim_core)
 # wie Unreal: Schatten-Variablen sind Fehler, Warnungen streng
 target_compile_options(antvis PRIVATE -Wall -Wextra -Wshadow -Wno-unused-parameter -Werror=shadow)

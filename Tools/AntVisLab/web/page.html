@@ -37,11 +37,19 @@ try {
   const lin = (r, g, b) => new THREE.Color(r, g, b); // Werte sind linear
   // Rechnung aus ae_materialien_ameisen.py (render.mjs übersetzt sie), Ausgänge wie die Zusatz-Ausgänge des Custom-Knotens
   const hlsl = await (await fetch('/material.json')).json();
-  function fromUnreal(mat, code, extra) {
-    mat.customProgramCacheKey = () => code + extra; // sonst teilen sich Panzer und Brut ein Programm (gleiche Einstellungen, gleicher Funktionstext)
+  const bildpunkt = { value: 0 }; // Größe eines Bildpunkts je cm Abstand (wie der Parameter in M_AmeiseFern)
+  function fromUnreal(mat, code, extra, fern = '') {
+    mat.customProgramCacheKey = () => code + extra + fern; // sonst teilen sich Panzer und Brut ein Programm (gleiche Einstellungen, gleicher Funktionstext)
     mat.onBeforeCompile = sh => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 mask;\nattribute vec4 idata;\nvarying vec4 vMask;\nvarying vec4 vData;\nvarying vec3 vLp;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMask = mask;\nvData = idata;\nvLp = vec3(-position.z, position.x, position.y);');
+      if (fern) {
+        sh.uniforms.Bildpunkt = bildpunkt;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+          uniform float Bildpunkt;
+          vec3 aeFern(vec3 WP, vec3 NW, float VA) { vec3 outC; ${fern} return outC; }`)
+          .replace('#include <project_vertex>', 'transformed += aeFern((modelViewMatrix * instanceMatrix * vec4(position, 1.0)).xyz, normal, mask.a);\n#include <project_vertex>');
+      }
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
           varying vec4 vMask; varying vec4 vData; varying vec3 vLp;
           vec3 aeMat(vec3 LP, vec3 WP, vec3 NW, float Fr, out float Rough, out vec3 Nor, out float Sss, out vec3 Sub, out vec3 Glow, out float Coat, out float CoatR, out float Spec) {
@@ -89,6 +97,7 @@ try {
     };
     return mat;
   }
+  const farMat = hlsl.fern ? fromUnreal(new THREE.MeshPhysicalMaterial({ ior: 1.5, clearcoat: 1.0 }), hlsl.cuticle.replace('Glow = c *', hlsl.glanz + 'Glow = c *'), '', hlsl.fern) : null;
   const mats = [antMaterial(), broodMaterial(), honeyMat, grainMat, wingMaterial()];
   const organicMat = broodMaterial();
 
@@ -117,7 +126,7 @@ try {
       if (honey.length) subsets.push([honey, honeyMat]);
       if (water.length) subsets.push([water, waterMat]);
     } else if (md.group === 1 && b.n > 0 && inst[15] > 3.5) subsets.push([[...Array(b.n).keys()], organicMat]); // Läuse, Beute, Kot, Schimmel: ohne Seidenglanz
-    else subsets.push([[...Array(b.n).keys()], mats[md.group]]);
+    else subsets.push([[...Array(b.n).keys()], farMat && /^(Fern|Winzig)/.test(md.name) ? farMat : mats[md.group]]);
     for (const [ids, mat] of subsets) {
     const g = geoms[b.mesh].clone();
     const data = new Float32Array(ids.length * 4);
@@ -189,6 +198,7 @@ try {
   window.antvisRender = name => {
     const v = scene.views.find(x => x.name === name);
     renderer.setSize(v.w, v.h, false);
+    bildpunkt.value = 2 * Math.tan(v.fov * Math.PI / 360) / v.h;
     cam.aspect = v.w / v.h; cam.fov = v.fov;
     const eye = new THREE.Vector3(v.eye[0], v.eye[1], -v.eye[2]);
     const tgt = new THREE.Vector3(v.target[0], v.target[1], -v.target[2]);

@@ -15,7 +15,7 @@ namespace AntSim
 {
     class Habitat;
 
-    /// Bodenspalten (x + sizeX * z), die beim Öffnen stehen bleiben: Bach mit Ufer, Läusepflanze und Schalen
+    /// Bodenspalten (x + sizeX * z), die beim Öffnen stehen bleiben: Bach mit Ufer, Läusepflanze und Schalen mit Flüssigkeit
     ANTSIM_API std::vector<char> NestKeep(const Habitat& habitat, const GridInfo& grid);
 
     struct ANTSIM_API NestWindow
@@ -32,11 +32,13 @@ namespace AntSim
 
         /// Rechnet die Öffnung neu. side wie CutInfo (0 vorne, 1 links, 2 hinten, 3 rechts). steep = wie steil die
         /// Grube am Rand ausläuft (kleiner = breiter offen), heart = Zelle der Königin: ihre Kammer hat Vorrang.
-        /// keep = 1 je Bodenspalte (x + sizeX * z), die nicht abgestochen werden darf (Bach, Pflanze), amount 0..1 blendet die Öffnung auf. relief = wie weit die Bruchfläche je Spalte
+        /// keep = 1 je Bodenspalte (x + sizeX * z), die nicht abgestochen werden darf (Bach, Pflanze),
+        /// brood = Zellen der Brut: Kammern damit gehen anderen vor, amount 0..1 blendet die Öffnung auf. relief = wie weit die Bruchfläche je Spalte
         /// vorsteht (Zellen, U * Y Werte, leer = nur Rauschen), damit sie zu einem Foto der Erde passt.
         void Build(const GridInfo& grid, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight,
                    const NativeArray<ushort>& distOut, int side, float steep = 1.3f, float amount = 1.0f, const std::vector<float>* relief = nullptr,
-                   const int3* heart = nullptr, const std::vector<char>* keep = nullptr);
+                   const int3* heart = nullptr, const std::vector<char>* keep = nullptr,
+                   const std::vector<int3>* brood = nullptr);
 
         /// Trägt die Öffnung in einen Schnitt ein. Das Fenster muss leben, solange der Schnitt benutzt wird.
         void Apply(CutInfo& cut) const

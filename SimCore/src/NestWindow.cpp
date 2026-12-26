@@ -53,7 +53,7 @@ namespace AntSim
     }
 
     void NestWindow::Build(const GridInfo& g, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight,
-                           const NativeArray<ushort>& distOut, int side, float steep, float amount, const std::vector<float>* relief, const int3* heart, const std::vector<char>* keep)
+                           const NativeArray<ushort>& distOut, int side, float steep, float amount, const std::vector<float>* relief, const int3* heart, const std::vector<char>* keep, const std::vector<int3>* brood)
     {
         Side = side;
         const bool across = side == 0 || side == 2;
@@ -196,6 +196,13 @@ namespace AntSim
             if (covered) continue;
             h.room.depth = cut; h.front = front;
             h.weight = std::sqrt((float)c.size()) * (near < 6.0f ? 20.0f : 1.0f); // die Kammer der Königin zuerst
+            int young = 0;
+            if (brood) for (const int3& b : *brood)
+            {
+                const int u = upOf(b), d = depthOf(b);
+                young += u >= h.room.u0 - 1 && u <= h.room.u1 + 1 && b.y >= h.room.y0 - 1 && b.y <= h.room.y1 + 3 && d >= ds.front() - 1 && d <= ds.back() + 1;
+            }
+            h.weight *= 1.0f + 0.4f * std::min(young, 20);
             all.push_back(h);
         }
         std::sort(all.begin(), all.end(), [](const Choice& a, const Choice& b) { return a.weight > b.weight; });
@@ -223,7 +230,7 @@ namespace AntSim
         for (const Choice& h : shown) Rooms.push_back(h.room);
 
         // Je Kammer Abstand jeder Spalte zu ihr; daraus die Wand
-        std::vector<float> wallSum(n, 0.0f), wallWeight(n, 0.0f), least(n, 0.0f), most(n, 1e9f), off(n), close(n, 1e9f);
+        std::vector<float> wallSum(n, 0.0f), wallWeight(n, 0.0f), least(n, 0.0f), most(n, 1e9f), off(n), close(n, 1e9f), ground(n, 1e9f);
         std::vector<int> near(n);
         for (const Choice& h : shown)
         {
@@ -257,6 +264,10 @@ namespace AntSim
                 for (int u = U - 1; u >= 0; u--) { step(u, y, 1, 0); step(u, y, 0, 1); step(u, y, 1, 1); step(u, y, -1, 1); }
                 for (int u = 0; u < U; u++) step(u, y, -1, 0);
             }
+            // Auch wo der Boden zur Seite oder nach vorn ansteigt, bleibt er unter jeder Stelle der Kammer stehen: Sonst schwebt, wer darauf steht
+            for (const Cell& q : found[h.id])
+                if (q.y > 0 && cells[g.Index(CellAt(side, g.size, q.u, q.y - 1, q.d))] != CellType::Air)
+                    ground[(size_t)q.u + (size_t)(q.y - 1) * U] = std::min(ground[(size_t)q.u + (size_t)(q.y - 1) * U], (float)q.d);
             for (int y = 0; y < Y; y++)
             for (int u = 0; u < U; u++)
             {
@@ -289,6 +300,7 @@ namespace AntSim
             const float brim = 1.5f * (std::min(u, U - 1 - u) - 6.0f - 26.0f * Soft(u / 40.0f + 60.0f, y / 24.0f + 5.0f) - 7.0f * Soft(u / 9.0f + 30.0f, y / 9.0f));
             float e = std::min(std::max(wallSum[i] / wallWeight[i], least[i]), most[i]);
             e = std::min(e - 2.3f * steep * std::max(0.0f, gone[i] - 14.0f - 18.0f * Soft(u / 26.0f + 20.0f, y / 26.0f + 11.0f) - 0.8f * std::max(0.0f, y - highest - 4.0f)), limit[i]);
+            e = std::min(e, ground[i]);
             depth[i] = std::max(0.0f, std::min(e, std::max(0.0f, brim) + 4.0f * std::max(0.0f, 24.0f + 0.8f * std::max(0.0f, y - highest - 4.0f) - gone[i])));
         }
 
@@ -313,7 +325,7 @@ namespace AntSim
                     const bool scan = relief && relief->size() == n;
                     // Mit dem Scan kommen Steine, Klumpen und Risse aus ihm, das Rauschen raut nur noch auf
                     const float out = scan ? (*relief)[i] + 0.3f * std::max(r, -2.5f) : std::max(r, -2.5f);
-                    e = std::min(std::max(0.0f, e - out * weight), e + 2.5f); // Fugen höchstens 2,5 Zellen tief
+                    e = std::min(std::max(0.0f, e - out * weight), std::min(e + 2.5f, ground[i])); // Fugen höchstens 2,5 Zellen tief
                 }
             }
             auto edge = [](float in, float rough, float mean, float fade) { return in - mean - (rough - mean) * std::exp(-std::max(in, 0.0f) / fade); };
@@ -337,7 +349,7 @@ namespace AntSim
             for (int k = 0; k < h.Items.Length(); k++)
             {
                 const HabitatItem& it = h.Items[k];
-                if (it.kind != HabitatItem::SugarWater && it.kind != HabitatItem::SugarWater2 && it.kind != HabitatItem::Protein && it.kind != HabitatItem::Water && it.kind != HabitatItem::Plant) continue;
+                if (it.kind != HabitatItem::SugarWater && it.kind != HabitatItem::SugarWater2 && it.kind != HabitatItem::Water && it.kind != HabitatItem::Plant) continue;
                 const float dx = x + 0.5f - it.pos.x, dz = z + 0.5f - it.pos.z, r = std::max(it.half.x, it.half.z) + 4.0f;
                 if (dx * dx + dz * dz < r * r) keep[(size_t)c] = 1;
             }

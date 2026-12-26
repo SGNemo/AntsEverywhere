@@ -178,6 +178,10 @@ public:
 	void StopRide();
 	bool IsRiding() const { return RideAnt >= 0; }
 	bool IsRidingQueen() const { return RideAnt >= 0 && bRideQueen; }
+	/// Prüfbild (Konsole ant.foto): hält an, stellt die freie Kamera an eine Ameise und räumt weg, was davor steht.
+	/// Kind 0 = Ameise auf der Erde, 1 = ihre Füße, 2 = ganze Königin, 3 = ihr Hals. Cm = Abstand (0 = Vorgabe).
+	/// bSame = dieselbe Ameise wie beim letzten Mal (für Bilder aus mehreren Abständen). false = keine da.
+	bool TakePhoto(int32 Kind, float Cm, bool bSame);
 	/// Umsehen (Grad gegen die Laufrichtung) und Abstand hinter der Ameise (cm, 0 = aus ihrer Sicht).
 	float RideYaw = 0.f, RidePitch = 0.f, RideBack = 0.f;
 	/// Freier Flug: Schritt von einem Punkt aus (Welt), der an der Erde entlanggleitet.
@@ -303,6 +307,9 @@ private:
 	int32 LastCutSide = -1, LastCutDepth = -1;
 	int32 RideAnt = -1;
 	bool bRideQueen = false;
+	int32 PhotoAnt = -1, LastPhotoAnt = -1; // Tier auf dem Prüfbild (-1 = keins)
+	float PhotoClear = 0.f;
+	FVector PhotoLook = FVector::ZeroVector; // Zielpunkt der Kamera, Raum des Terrariums
 	int32 WatchWhat = 0;     // StartWatch
 	int32 WatchBrood = -1;   // dieses Stück Brut ist im Bild
 	float WatchIdle = 0.f;   // so lange (s) kümmert sich schon keine mehr darum

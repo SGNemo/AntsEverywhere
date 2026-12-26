@@ -1550,7 +1550,7 @@ namespace AntVis
             const AntSim::GridInfo& g = w.Soil.Grid;
             if (!cut.IsCut(c, g.size)) return false;
             if (!cut.open) return true;
-            for (int k = 0; k < 5; k++)
+            for (int k = 0; k < 8; k++) // Haufen in den Kammern sind mehrere Tiere hoch
             {
                 const int3 q(c.x, c.y - k, c.z);
                 if (!g.InBounds(q)) return true;
@@ -2058,31 +2058,59 @@ namespace AntVis
             }
     }
 
-    void ClearView(PoseFrame& f, float3 cam, int own, float back, float3 look, float3 chest, float3 tail)
+    // Abstand eines Punkts zum Kasten um das Teil (cm)
+    static float PartGap(int p, const Inst& i, const float3& at)
     {
         struct Box { float3 lo, hi; };
         static const std::vector<Box> boxes = [] {
             std::vector<Box> b((size_t)Part::Count);
-            for (int p = 0; p < (int)Part::Count; p++)
+            for (int k = 0; k < (int)Part::Count; k++)
             {
-                const MeshData md = BuildPart((Part)p, 0);
+                const MeshData md = BuildPart((Part)k, 0);
                 Box x{ float3(1e9f), float3(-1e9f) };
                 for (const float3& v : md.pos) { x.lo = m::min(x.lo, v); x.hi = m::max(x.hi, v); }
-                b[(size_t)p] = x;
+                b[(size_t)k] = x;
             }
             return b;
         }();
-        // Abstand eines Punkts zum Kasten um das Teil (cm)
-        auto gap = [&](int p, const Inst& i, const float3& at) {
-            const Box& x = boxes[(size_t)p];
-            const float3 d = at - i.pos;
-            const float3 fw = m::normalizesafe(i.fwd, float3(0, 0, 1)), up = m::normalizesafe(i.up - fw * m::dot(i.up, fw), float3(0, 1, 0));
-            const float3 q(m::dot(d, m::cross(up, fw)), m::dot(d, up), m::dot(d, fw));
-            return m::length(m::max(m::max(x.lo * i.scale - q, q - x.hi * i.scale), float3(0, 0, 0)));
-        };
-        constexpr uint64_t AntKey = 0x10000000u, AntKeys = 0x10000000u; // Schlüssel wie in AddAnt
+        const Box& x = boxes[(size_t)p];
+        const float3 d = at - i.pos;
+        const float3 fw = m::normalizesafe(i.fwd, float3(0, 0, 1)), up = m::normalizesafe(i.up - fw * m::dot(i.up, fw), float3(0, 1, 0));
+        const float3 q(m::dot(d, m::cross(up, fw)), m::dot(d, up), m::dot(d, fw));
+        return m::length(m::max(m::max(x.lo * i.scale - q, q - x.hi * i.scale), float3(0, 0, 0)));
+    }
+
+    static constexpr uint64_t AntKey = 0x10000000u, AntKeys = 0x10000000u; // Schlüssel wie in AddAnt
+    static bool IsAnt(const Inst& i) { const uint64_t k = i.key >> 16; return k >= AntKey && k < AntKey + AntKeys; }
+
+    void ClearSight(PoseFrame& f, float3 cam, int own, float3 look, float radius)
+    {
         const uint64_t me = AntKey + (uint64_t)m::max(own, 0);
-        auto isAnt = [&](const Inst& i) { const uint64_t k = i.key >> 16; return k >= AntKey && k < AntKey + AntKeys; };
+        const float len = m::distance(cam, look);
+        auto blocks = [&](int p, const Inst& i) {
+            if (i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;
+            for (float t = 0.0f; t < 0.93f; t += 0.06f / m::max(len, 0.06f)) // dicht hinter und neben ihr bleibt alles stehen
+                if (PartGap(p, i, m::lerp(cam, look, t)) < m::lerp(0.03f, radius, t)) return true;
+            return false;
+        };
+        std::vector<uint64_t> gone; // Ameisen, von denen auch nur ein Teil im Weg ist
+        for (int p = 0; p < (int)Part::Count; p++)
+        {
+            std::vector<Inst>& l = f.list[p];
+            l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) {
+                if ((i.key >> 16) == me || m::distance(i.pos, look) > len + 1.5f || !blocks(p, i)) return false;
+                if (IsAnt(i)) gone.push_back(i.key >> 16);
+                return true;
+            }), l.end());
+        }
+        std::sort(gone.begin(), gone.end());
+        for (std::vector<Inst>& l : f.list)
+            l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) { return IsAnt(i) && std::binary_search(gone.begin(), gone.end(), i.key >> 16); }), l.end());
+    }
+
+    void ClearView(PoseFrame& f, float3 cam, int own, float back, float3 look, float3 chest, float3 tail)
+    {
+        const uint64_t me = AntKey + (uint64_t)m::max(own, 0);
         const bool ride = own >= 0, behind = ride && back > 0.02f;
         const float reach = 0.6f + back;
 
@@ -2094,10 +2122,10 @@ namespace AntVis
                 {
                     // Auch Brut: Vor der Königin lag sie als weiße Wand, von ihr selbst war nichts zu sehen (PC-Runde 24)
                     if ((i.key >> 16) == me || m::distance(i.pos, cam) > reach || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) continue;
-                    bool hit = gap(p, i, cam) < (isAnt(i) ? 0.09f : 0.16f);
+                    bool hit = PartGap(p, i, cam) < (IsAnt(i) ? 0.09f : 0.16f);
                     for (int k = 1; behind && k < 8 && !hit; k++) {
                         const float r = 0.13f - 0.0125f * k;
-                        hit = gap(p, i, m::lerp(cam, look, k / 8.0f)) < r || gap(p, i, m::lerp(cam, chest, k / 8.0f)) < 0.7f * r || gap(p, i, m::lerp(cam, tail, k / 8.0f)) < 0.5f * r;
+                        hit = PartGap(p, i, m::lerp(cam, look, k / 8.0f)) < r || PartGap(p, i, m::lerp(cam, chest, k / 8.0f)) < 0.7f * r || PartGap(p, i, m::lerp(cam, tail, k / 8.0f)) < 0.5f * r;
                     } // freie Sicht auf sie, dicht bei ihr bleiben alle stehen
                     if (hit) gone.push_back(i.key >> 16);
                 }
@@ -2110,11 +2138,11 @@ namespace AntVis
             l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) {
                 if (ride)
                 {
-                    if (isAnt(i) && (i.key >> 16) == me) return leg && !behind;
+                    if (IsAnt(i) && (i.key >> 16) == me) return leg && !behind;
                     if (std::binary_search(gone.begin(), gone.end(), i.key >> 16)) return true;
                 }
                 if (m::distance(i.pos, cam) > 0.6f || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;
-                return gap(p, i, cam) < 0.03f;
+                return PartGap(p, i, cam) < 0.03f;
             }), l.end());
         }
     }
