@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 119  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 122  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -1059,7 +1059,7 @@ float hell = dot(foto, float3(0.2126, 0.7152, 0.0722));
 foto = lerp(hell * float3(0.62, 0.46, 0.31), hell * float3(0.30, 0.42, 0.13), smoothstep(0.05, 0.55, fleck)) * (0.85 + 0.3 * fleck);
 """
 ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.04, 1.0, 0.90)
-NATUR_BRIGHTNESS = 0.40  # zu wald_2k.hdr: dunkle Stämme, helle Lücken (0,55 war in Runde 24 überstrahlt). Das alte Foto (0,80) war auf dem PC eine leere, blasse Fläche (Runde 22)
+NATUR_BRIGHTNESS = 0.30  # zu wald_2k.hdr: dunkle Stämme, helle Lücken (0,55 war in Runde 24 überstrahlt). Das alte Foto (0,80) war auf dem PC eine leere, blasse Fläche (Runde 22)
 
 
 def wood_material(tex, cube=None, name="M_Holz", farbe="diff", groesse=120.0, code=EICHE_HLSL, ton=ZIMMER_TON):
@@ -1402,7 +1402,8 @@ def build():
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
     # Sehr kurze Schatten aus dem fertigen Bild (1,5 mm, vorher 8 mm: lose graue Flecken neben den Ameisen, PC-Runde 23): Halme, Steinchen und Füße stehen sonst ohne Schatten auf der Erde.
     # Gilt nur für die Sonne: Die Lampen rechnet MegaLights, dort fehlt das Gras in der Strahlen-Szene (ant.gras.strahlen 0).
-    setp(lc, "contact_shadow_length", 0.15)
+    # 0,4 mm statt 1,5 mm: rund um ganze Tiere lagen in PC-Lauf 2 noch schwarze zackige Fetzen, so lang wie dieser Wert
+    setp(lc, "contact_shadow_length", 0.04)
     setp(lc, "contact_shadow_length_in_ws", True)
     try:
         setp(lc, "atmosphere_sun_light", hdri is None)

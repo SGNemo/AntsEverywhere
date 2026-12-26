@@ -38,15 +38,15 @@ namespace
 	/// Lichtstärken der Umgebung "Natur" als Vielfaches des Zimmers: mehr Sonne und Himmel, wenig Lampe
 	/// Draußen gibt es tags nur Sonne und Himmel: Die Schreibtischlampen füllten jeden Schatten, Ameisen sahen wie aufgeklebt
 	/// aus (PC-Runde 23). Dafür viel Himmel: Mit 3,5 waren die Wände
-	/// links und hinten und Ameisen im Schatten in Runde 24 fast schwarz.
-	constexpr float NatureSun = 2.2f, NatureLamp = 0.f, NatureSky = 6.5f, NatureSkyNight = 1.4f;
+	/// links und hinten und Ameisen im Schatten in Runde 24 fast schwarz, mit 6,5 noch der Humus unter dem Gras (Runde 25).
+	constexpr float NatureSun = 2.1f, NatureLamp = 0.f, NatureSky = 8.5f, NatureSkyNight = 1.4f;
 	/// Das Himmelslicht des Waldfotos ist fast weiß (R/B 1,1 bis 1,2), im Zimmer waren es 1,6: ohne Tönung wirkten Steine und Schatten bläulich
 	// Draußen steht die Sonne höher und mehr von vorn als im Zimmer: Seitlich kommt sie an der Erdkante der Landschaft nicht
 	// vorbei (Felder von Umland.cpp, unter 45 Grad geschnitten) und warf eine gerade, harte Schattenkante quer über die Erde
 	// (PC-Runde 20). Gleiche Richtung in BLAETTER_HLSL (ae_aufbau.py).
 	const FVector NatureSunDir(0.566, -0.252, -0.784);
 	/// Schatten fast neutral, die Sonne nur leicht warm: Prüfer nannten alles "honiggelb" (Runde 23 und 24)
-	const FLinearColor NatureSkyTint(1.f, 0.99f, 0.97f), NatureSunTint(1.f, 1.06f, 1.16f);
+	const FLinearColor NatureSkyTint(1.f, 0.99f, 0.97f), NatureSunTint(0.97f, 1.06f, 1.26f);
 
 	float Smooth01(float x) { x = FMath::Clamp(x, 0.f, 1.f); return x * x * (3.f - 2.f * x); }
 
@@ -91,6 +91,8 @@ bool UAntHabitatComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 {
 	return Deko && Deko->ShowBruch(B, Step);
 }
+
+void UAntHabitatComponent::DropBruch() { if (Deko) Deko->DropBruch(); }
 
 // ---------------------------------------------------------------- Teile
 
@@ -547,8 +549,9 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			// Nachts scheint der Mond durchs Fenster: schwach und bläulich, sonst sähe man gar nichts. Bei Rotlicht bleibt es rot.
 			const FLinearColor* Col = BaseColor.Find(L);
 			if (!Col) Col = &BaseColor.Add(L, L->GetLightColor());
+			const FLinearColor Moon = bOut ? FLinearColor(0.60f, 0.74f, 1.f) : FLinearColor(0.34f, 0.54f, 1.f); // draußen war die Erdwand nachts knallblau (Runde 25)
 			const FLinearColor Warm = bOut && !bRed ? *Col * NatureSunTint : *Col;
-			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(FLinearColor(0.34f, 0.54f, 1.f), Warm, Day) : Warm;
+			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(Moon, Warm, Day) : Warm;
 			if (!L->GetLightColor().Equals(Blue, 0.01f)) L->SetLightColor(Blue);
 			const float Window = bRed ? Room * 0.145f : FMath::Lerp(MoonLevel, 1.f, Day); // 0,145: das Fenster ist stark, es soll das Rot nicht verwässern; nur die Lampe wurde nach PC-Runde 14 heller (war 18 von 255)
 			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr * (bOut ? FMath::Lerp(1.25f, NatureSun, Day) : 1.f), [L](float v) { L->SetIntensity(v); });
@@ -584,7 +587,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 	if (RoomMid && bNatureLit)
 	{
 		// Der Wald im Hintergrund nimmt die Farbe des Lichts an: nachts bläulich, bei Rotlicht rot (blieb in Runde 20 gelblich)
-		const FLinearColor Tone = bRed ? FLinearColor(0.60f, 0.05f, 0.03f) : FMath::Lerp(FLinearColor(0.30f, 0.52f, 1.15f), FLinearColor(1.f, 1.f, 1.f), bDayNight ? Day : 1.f);
+		const FLinearColor Tone = bRed ? FLinearColor(0.60f, 0.05f, 0.03f) : FMath::Lerp(FLinearColor(0.48f, 0.66f, 1.f), FLinearColor(1.f, 1.f, 1.f), bDayNight ? Day : 1.f);
 		if (!Tone.Equals(RoomTone, 0.01f)) { RoomTone = Tone; RoomMid->SetVectorParameterValue(TEXT("Licht"), Tone); }
 	}
 	if (RoomMid && !FMath::IsNearlyEqual(RoomWant, RoomLast, 0.0005f))
@@ -805,7 +808,7 @@ FString UAntHabitatComponent::Keeper(AntSim::SimWorld& W, const FString& Action,
 		else if (A == TEXT("insekt"))
 		{
 			Act = KA::Insect;
-			Msg = V < 0.f ? AE_STR("Eiweiß weggenommen.", "Protein removed.") : (V >= 2.f ? AE_STR("Kleine Grille hingelegt.", "Small cricket placed.") : V >= 1.f ? AE_STR("Mehlwurm-Stück hingelegt.", "Mealworm piece placed.") : AE_STR("Fruchtfliege hingelegt.", "Fruit fly placed."));
+			Msg = V < 0.f ? AE_STR("Eiweiß weggenommen.", "Protein removed.") : (V >= 3.f ? AE_STR("Tote Grille hingelegt.", "Dead cricket placed.") : V >= 2.f ? AE_STR("Kleine Grille hingelegt.", "Small cricket placed.") : V >= 1.f ? AE_STR("Mehlwurm-Stück hingelegt.", "Mealworm piece placed.") : AE_STR("Fruchtfliege hingelegt.", "Fruit fly placed."));
 		}
 		else if (A == TEXT("wasser") || A == TEXT("befeuchten")) { Act = KA::Water; if (A == TEXT("befeuchten")) V = 1.f; Msg = V < 0.f ? AE_STR("Wasser weggenommen (der Bach fließt immer weiter).", "Water removed (the stream always keeps flowing).") : AE_STR("Wasser aufgefüllt, feuchte Seite gegossen.", "Water refilled, moist side watered."); }
 		else if (A == TEXT("heizen")) { Act = KA::Heat; Msg = V > 0.f ? AE_FMT("Wärmeseite auf %.0f °C.", "Warm side set to %.0f °C.", V) : FString(AE_STR("Lampe heizt nicht mehr.", "The lamp no longer heats.")); }

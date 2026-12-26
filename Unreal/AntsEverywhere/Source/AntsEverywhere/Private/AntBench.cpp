@@ -19,6 +19,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "RHI.h"
+#include "UObject/UObjectArray.h"
 #include "RenderTimer.h"
 #include "ProfilingDebugging/CsvProfiler.h"
 
@@ -41,7 +42,7 @@ namespace
 		float Speed;
 		int32 Cam;   // 0 Übersicht, 1 Zoomen (Scheibe ↔ weit), 2 nah an der Scheibe (fährt entlang),
 	             // 3 Ameise an der Scheibe (immer dieselbe Stelle), 4 nah am Gras, 5 wie 3, aber die Ameise, die jetzt vorn sitzt,
-	             // 6 die zuletzt gewählte Ameisen-Stelle, 7 feste Stelle rechts am Glas (Nest 4242, PC-Runde 18: 20 ms Grafikkarte)
+	             // 8 Kamera so lassen, 6 die zuletzt gewählte Ameisen-Stelle, 7 feste Stelle rechts am Glas (Nest 4242, PC-Runde 18: 20 ms Grafikkarte)
 		bool bXRay;
 		int32 Level = -1; // Grafikstufe 0..3, −1 = so lassen, wie sie ist
 		int32 Threads = 0; // Helfer-Fäden der Simulation, 0 = Einstellung ant.faeden
@@ -116,8 +117,35 @@ namespace
 		{ TEXT("Scheibe_zuletzt"),        8.f,  1.f, 3, false, -1, 0, nullptr, TEXT("ant.makro 1") },
 	};
 
+	// Strecke "nestlicht": Fällt die Bildrate nach dem Schließen weiter (PC-Runde 25: 142, dann 125, 106, 95 im Abstand von 7 s)?
+	// Erst nur mit der Kamera nah heran und zurück, dann Nestlicht mit Aufräumen, dann der alte Stand ohne Aufräumen.
+	const FPhaseDef GNestPhases[] = {
+		{ TEXT("Aufwaermen"),        10.f, 1.f, 0, false },
+		{ TEXT("Vorher"),            12.f, 1.f, 0, false },
+		{ TEXT("Nur_Kamera_nah"),    6.f,  1.f, 2, false },
+		{ TEXT("Nur_Kamera_zurueck"), 12.f, 1.f, 0, false },
+		{ TEXT("Nestlicht"),         8.f,  1.f, 8, false, -1, 0, TEXT("ant.nestlicht"), TEXT("ant.nestlicht") },
+		{ TEXT("Schliessen"),        4.f,  1.f, 0, false },
+		{ TEXT("Zu_1"),              10.f, 1.f, 0, false },
+		{ TEXT("Zu_2"),              10.f, 1.f, 0, false },
+		{ TEXT("Zu_3"),              10.f, 1.f, 0, false },
+		{ TEXT("Zu_4"),              10.f, 1.f, 0, false },
+		{ TEXT("Alt_Vorher"),        4.f,  1.f, 0, false, -1, 0, TEXT("ant.nestlicht.aufraeumen 0") },
+		{ TEXT("Alt_Nestlicht"),     8.f,  1.f, 8, false, -1, 0, TEXT("ant.nestlicht"), TEXT("ant.nestlicht") },
+		{ TEXT("Alt_Schliessen"),    4.f,  1.f, 0, false },
+		{ TEXT("Alt_Zu_1"),          10.f, 1.f, 0, false },
+		{ TEXT("Alt_Zu_2"),          10.f, 1.f, 0, false },
+		{ TEXT("Alt_Zu_3"),          10.f, 1.f, 0, false },
+		// Fällt es noch, zeigt der Abschnitt, in dem es wieder schnell wird, woran es liegt
+		{ TEXT("Speicher_geraeumt"), 8.f,  1.f, 0, false, -1, 0, TEXT("obj gc") },
+		{ TEXT("Simulation_steht"),  6.f,  0.f, 0, false },
+		{ TEXT("ohne_Umland"),       6.f,  1.f, 0, false, -1, 0, TEXT("ant.umland 0"), TEXT("ant.umland 1") },
+		{ TEXT("Aufgeraeumt"),       10.f, 1.f, 0, false, -1, 0, TEXT("ant.nestlicht.aufraeumen 1") },
+	};
+
 	TConstArrayView<FPhaseDef> Phases(EAntBenchRoute Route)
 	{
+		if (Route == EAntBenchRoute::Nest) return MakeArrayView(GNestPhases);
 		if (Route == EAntBenchRoute::Levels) return MakeArrayView(GLevelPhases);
 		if (Route == EAntBenchRoute::Grass) return MakeArrayView(GGrassPhases);
 		return MakeArrayView(GPhases);
@@ -187,7 +215,7 @@ namespace
 
 	FAutoConsoleCommandWithWorldAndArgs GBenchCmd(
 		TEXT("ant.bench"),
-		TEXT("ant.bench [ameisen=2000] [stufen|gras] [quit]: feste Mess-Strecke gegen Ruckler, mit stufen alle vier Grafikstufen, mit gras die Scheibe vor und nach dem Gras, Ergebnis in Saved/AntBench"),
+		TEXT("ant.bench [ameisen=2000] [stufen|gras|nestlicht] [quit]: feste Mess-Strecke gegen Ruckler, mit stufen alle vier Grafikstufen, mit gras die Scheibe vor und nach dem Gras, mit nestlicht die Bildrate nach dem Schließen des Nests, Ergebnis in Saved/AntBench"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 		{
 			int32 Ants = 2000;
@@ -198,6 +226,7 @@ namespace
 				if (A.Equals(TEXT("quit"), ESearchCase::IgnoreCase)) bQuit = true;
 				else if (A.Equals(TEXT("stufen"), ESearchCase::IgnoreCase)) NewRoute = EAntBenchRoute::Levels;
 				else if (A.Equals(TEXT("gras"), ESearchCase::IgnoreCase)) NewRoute = EAntBenchRoute::Grass;
+				else if (A.Equals(TEXT("nestlicht"), ESearchCase::IgnoreCase)) NewRoute = EAntBenchRoute::Nest;
 				else if (A.IsNumeric()) Ants = FCString::Atoi(*A);
 			}
 			// -ExecCmds kann vor dem Laden der Karte kommen: dann die Spielwelt nehmen, sobald es sie gibt
@@ -252,6 +281,7 @@ void UAntBenchSubsystem::Begin(AAntTerrarium* T)
 	T->NestNumber = 4242;    // immer dasselbe Nest
 	T->bPaused = false;
 	T->bXRay = false;
+	T->bNestLight = false;
 	T->Restart();            // speichert vorher die Kolonie des Spielers
 	T->bKeepColony = false;  // das Mess-Nest nicht
 
@@ -292,6 +322,7 @@ void UAntBenchSubsystem::ApplyPhase(AAntTerrarium* T, int32 P)
 	if (D.Cmd && GEngine) GEngine->Exec(GetWorld(), D.Cmd);
 	if (AAntCameraPawn* C = FindCamera(GetWorld()))
 	{
+		if (D.Cam == 8) return;
 		if (D.Cam >= 3)
 		{
 			// Blick wie in PC-Runde 17: Ameise aus 2,34 cm, Gras aus 4,56 cm, beide schräg von links oben
@@ -353,6 +384,8 @@ void UAntBenchSubsystem::Tick(float DeltaTime)
 	R.GpuMs = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0));
 	const AAntTerrarium::FFramePerf& P = T->Perf;
 	R.SimTaskMs = P.SimTaskMs; R.SimWaitMs = P.SimWaitMs; R.RemeshMs = P.RemeshMs; R.MeshBuildMs = P.MeshBuildMs; R.BodyMs = P.BodyMs; R.CreaturesMs = P.CreaturesMs; R.PherMs = P.PheromoneMs;
+	R.NestMs = P.NestMs; R.HabitatMs = P.HabitatMs;
+	R.Objects = GUObjectArray.GetObjectArrayNumMinusAvailable();
 	R.SimTicks = P.SimTicks; R.RemeshChunks = P.RemeshChunks; R.DirtyLeft = P.DirtyChunksLeft;
 	R.Speed = DeltaTime > 0.f ? P.SimTicks * 0.05f / DeltaTime : 0.f;
 	R.Near = R.Mid = R.Far = R.Instances = 0;
@@ -406,11 +439,11 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 	const FString MdPath = Dir / FString::Printf(TEXT("bench_%s.md"), *Stamp);
 
 	// --- je Bild
-	FString Csv = TEXT("abschnitt,t,bild_ms,spiel_ms,render_ms,rhi_ms,gpu_ms,sim_ms,sim_warten_ms,sim_ticks,tempo,sand_hochladen_ms,sand_bauen_ms,sand_chunks,sand_offen,koerper_ms,ameisen_ms,duft_ms,nah,mittel,fern,instanzen,kamera_cm\n");
+	FString Csv = TEXT("abschnitt,t,bild_ms,spiel_ms,render_ms,rhi_ms,gpu_ms,sim_ms,sim_warten_ms,sim_ticks,tempo,sand_hochladen_ms,sand_bauen_ms,sand_chunks,sand_offen,koerper_ms,ameisen_ms,duft_ms,nah,mittel,fern,instanzen,kamera_cm,nestlicht_ms,umgebung_ms,objekte\n");
 	for (const FRow& R : Rows)
-		Csv += FString::Printf(TEXT("%s,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.1f,%.2f,%.2f,%d,%d,%.2f,%.2f,%.2f,%d,%d,%d,%d,%.2f\n"),
+		Csv += FString::Printf(TEXT("%s,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.1f,%.2f,%.2f,%d,%d,%.2f,%.2f,%.2f,%d,%d,%d,%d,%.2f,%.2f,%.2f,%d\n"),
 			PhaseAt(Route, R.Phase).Name, R.T, R.FrameMs, R.GameMs, R.RenderMs, R.RhiMs, R.GpuMs, R.SimTaskMs, R.SimWaitMs, R.SimTicks, R.Speed,
-			R.RemeshMs, R.MeshBuildMs, R.RemeshChunks, R.DirtyLeft, R.BodyMs, R.CreaturesMs, R.PherMs, R.Near, R.Mid, R.Far, R.Instances, R.CameraDistance);
+			R.RemeshMs, R.MeshBuildMs, R.RemeshChunks, R.DirtyLeft, R.BodyMs, R.CreaturesMs, R.PherMs, R.Near, R.Mid, R.Far, R.Instances, R.CameraDistance, R.NestMs, R.HabitatMs, R.Objects);
 	FFileHelper::SaveStringToFile(Csv, *CsvPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 
 	// --- je Abschnitt
@@ -426,12 +459,12 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 	for (const FVector2f& L : CpuLoad) Foreign = FMath::Max(Foreign, L.Y);
 	if (Foreign > 15.f)
 		Md += FString::Printf(TEXT("**ACHTUNG: Andere Programme belegten bis zu %.0f %% des Prozessors (letzte Spalte). Diese Zahlen taugen nicht zum Vergleich.**\n\n"), Foreign);
-	Md += TEXT("| Abschnitt | Bilder | FPS | Bild ms Ø | P95 | P99 | max | >33 ms | >50 ms | Spiel ms | Render ms | GPU ms | Sim ms | Warten ms | Tempo Ø | Sand hochladen ms Ø/max | Sand bauen ms (Hintergrund) | Körper ms (Hintergrund) | Ameisen ms (Spiel-Thread) | nah/mittel/fern | Prozessor % Spiel / andere |\n");
-	Md += TEXT("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
+	Md += TEXT("| Abschnitt | Bilder | FPS | Bild ms Ø | P95 | P99 | max | >33 ms | >50 ms | Spiel ms | Render ms | GPU ms | Sim ms | Warten ms | Tempo Ø | Sand hochladen ms Ø/max | Sand bauen ms (Hintergrund) | Körper ms (Hintergrund) | Ameisen ms (Spiel-Thread) | nah/mittel/fern | Prozessor % Spiel / andere | Nestlicht ms | Umgebung ms | Unreal-Objekte |\n");
+	Md += TEXT("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n");
 	for (int32 p = 0; p < PhaseCount(Route); p++)
 	{
 		TArray<float> Frame;
-		double G = 0, Rn = 0, Gpu = 0, Sm = 0, Wt = 0, Sp = 0, Rm = 0, Mb = 0, Bo = 0, Am = 0, Nn = 0, Mm = 0, Ff = 0;
+		double G = 0, Rn = 0, Gpu = 0, Sm = 0, Wt = 0, Sp = 0, Rm = 0, Mb = 0, Bo = 0, Am = 0, Nn = 0, Mm = 0, Ff = 0, Nl = 0, Ha = 0, Ob = 0;
 		float RmMax = 0.f;
 		int32 Over33 = 0, Over50 = 0;
 		for (const FRow& R : Rows)
@@ -440,15 +473,16 @@ void UAntBenchSubsystem::Finish(AAntTerrarium* T)
 			Frame.Add(R.FrameMs);
 			G += R.GameMs; Rn += R.RenderMs; Gpu += R.GpuMs; Sm += R.SimTaskMs; Wt += R.SimWaitMs; Sp += R.Speed;
 			Rm += R.RemeshMs; Mb += R.MeshBuildMs; Bo += R.BodyMs; RmMax = FMath::Max(RmMax, R.RemeshMs); Am += R.CreaturesMs; Nn += R.Near; Mm += R.Mid; Ff += R.Far;
+			Nl += R.NestMs; Ha += R.HabitatMs; Ob += R.Objects;
 			Over33 += R.FrameMs > 33.4f; Over50 += R.FrameMs > 50.f;
 		}
 		const int32 N = Frame.Num();
 		if (N == 0) continue;
 		double Sum = 0; float Mx = 0.f;
 		for (float F : Frame) { Sum += F; Mx = FMath::Max(Mx, F); }
-		Md += FString::Printf(TEXT("| %s | %d | %.0f | %.1f | %.1f | %.1f | %.0f | %d | %d | %.1f | %.1f | %.1f | %.1f | %.1f | %.0fx | %.1f / %.0f | %.1f | %.1f | %.1f | %.0f/%.0f/%.0f | %.0f / %.0f |\n"),
+		Md += FString::Printf(TEXT("| %s | %d | %.0f | %.1f | %.1f | %.1f | %.0f | %d | %d | %.1f | %.1f | %.1f | %.1f | %.1f | %.0fx | %.1f / %.0f | %.1f | %.1f | %.1f | %.0f/%.0f/%.0f | %.0f / %.0f | %.2f | %.2f | %.0f |\n"),
 			PhaseAt(Route, p).Name, N, 1000.0 / (Sum / N), Sum / N, Percentile(Frame, 0.95f), Percentile(Frame, 0.99f), Mx, Over33, Over50,
-			G / N, Rn / N, Gpu / N, Sm / N, Wt / N, Sp / N, Rm / N, RmMax, Mb / N, Bo / N, Am / N, Nn / N, Mm / N, Ff / N, CpuLoad[p].X, CpuLoad[p].Y);
+			G / N, Rn / N, Gpu / N, Sm / N, Wt / N, Sp / N, Rm / N, RmMax, Mb / N, Bo / N, Am / N, Nn / N, Mm / N, Ff / N, CpuLoad[p].X, CpuLoad[p].Y, Nl / N, Ha / N, Ob / N);
 	}
 
 	// --- teuerste Simulations-Jobs während der Strecke

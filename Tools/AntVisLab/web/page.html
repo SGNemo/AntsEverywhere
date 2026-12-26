@@ -189,7 +189,19 @@ try {
   sun.shadow.bias = -0.00002;
   
   const fill = new THREE.HemisphereLight(0xdde6ff, 0x3a2e22, 0.35);
-  if (natur) { fill.color.set(0xffe6c3); fill.groundColor.set(0x6b5a34); fill.intensity = 5.5; }
+  if (natur) {
+    fill.color.set(0xffe6c3); fill.groundColor.set(0x6b5a34); fill.intensity = 1.0;
+    // Spiegelung wie draußen im Spiel: heller Himmel oben, Grün am Horizont, dunkle Erde unten. Mit dem Zimmer von RoomEnvironment sah man nicht,
+    // dass ein blankes Auge im Spiel den Himmel spiegelt und grau wirkt (PC-Lauf 2). Stärke an 98_seiteB_3 angeglichen
+    const draussen = new THREE.Scene(), kugel = new THREE.SphereGeometry(10, 48, 48), farbe = [], o = kugel.attributes.position;
+    for (let i = 0; i < o.count; i++) {
+      const h = o.getY(i) / 10, m = (a, b, x) => { x = Math.min(1, Math.max(0, x)); x = x * x * (3 - 2 * x); return a.map((v, k) => v + (b[k] - v) * x); };
+      farbe.push(...m(m([.10, .08, .05], [.16, .19, .08], (h + .25) / .25), [.80, .90, 1.0], (h - .10) / .25));
+    }
+    kugel.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3));
+    draussen.add(new THREE.Mesh(kugel, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+    world.environment = new THREE.PMREMGenerator(renderer).fromScene(draussen, 0.0).texture; world.environmentIntensity = 5.0;
+  }
   world.add(fill);
 
   const cam = new THREE.PerspectiveCamera(40, 1, 0.005, 200);

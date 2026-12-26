@@ -417,7 +417,7 @@ void AAntPlayerController::CloseCameraInput(float DeltaTime)
 	AAntTerrarium* T = Terrarium();
 	AAntCameraPawn* C = Cam();
 	if (!T || !C) return;
-	C->SetHeadLamp(T->bXRay ? 0.f : T->Inside);
+	C->SetHeadLamp(T->bXRay ? 0.f : T->Inside * T->PhotoLamp());
 	float DX = 0.f, DY = 0.f;
 	GetInputMouseDelta(DX, DY);
 	const bool bLook = IsInputKeyDown(EKeys::LeftMouseButton) || IsInputKeyDown(EKeys::RightMouseButton);
