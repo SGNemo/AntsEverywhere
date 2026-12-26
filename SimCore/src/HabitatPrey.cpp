@@ -267,7 +267,7 @@ namespace AntSim
                 p.loose = p.holders > 0 ? 0.0f : p.loose + dt;
                 // Große Beute stirbt erst, wenn mehrere sie an Beinen und Fühlern strecken; eine allein richtet wenig aus
                 const float pull = p.kind == PreyKind::FruitFly ? 1.0f : math::min(1.0f, (float)p.holders / math::max(1.0f, Settings->preyTeam));
-                p.life -= (float)p.holders * dt * pull * pull;
+                p.life -= (float)p.holders * dt * pull * pull / (p.kind == PreyKind::Cricket ? math::max(0.1f, Settings->preyTough) : 1.0f);
                 bool free = p.loose > 0.4f;
                 if (p.holders > 0 && rng.NextFloat() < dt * k.slip * Vigor(p) * warm * math::max(0.0f, 1.0f - (float)(p.holders - 1) / k.need)) { free = true; Stats[HabitatStat::PreyEscapes]++; }
                 if (p.life <= 0.0f) { KillPrey(p); Stats[HabitatStat::PreyKills]++; }
