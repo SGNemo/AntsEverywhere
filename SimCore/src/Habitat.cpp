@@ -390,7 +390,7 @@ namespace AntSim
         GrowAphids(0.0, 0.0, 1.0);
     }
 
-    void Habitat::Init(SimWorld& w) { world = &w; beetleRng = Random((w.Seed * 2654435761u ^ 20261223u) | 1u); swimRng = Random((w.Seed * 2654435761u ^ 20261224u) | 1u); }
+    void Habitat::Init(SimWorld& w) { world = &w; beetleRng = Random((w.Seed * 2654435761u ^ 20261223u) | 1u); swimRng = Random((w.Seed * 2654435761u ^ 20261224u) | 1u); NearBank(w); }
 
     void Habitat::Dispose()
     {
