@@ -14,7 +14,7 @@ import numpy as np
 
 WALD = "wald" in sys.argv            # sichtbarer Wald hinter der Landschaft: Stämme, Laub und helle Lücken, wie hinter einer Makroaufnahme
 NATUR = WALD or "natur" in sys.argv          # Waldbach für die Umgebung „Natur“ statt des Zimmers, weicher wie bei einer Makroaufnahme
-NAME, GRAD, RADIUS, BREITE = ("forest_slope", 275.0, 0.9, 2048) if WALD else ("mossy_forest", 130.0, 1.8, 1024) if NATUR else ("reading_room", 50.0, 0.8, 1024)   # Drehung (Blick von vorn = 3/4 der Bildbreite), Unschärfe in Grad
+NAME, GRAD, RADIUS, BREITE = ("forest_slope", 275.0, 0.5, 2048) if WALD else ("mossy_forest", 130.0, 1.8, 1024) if NATUR else ("reading_room", 50.0, 0.8, 1024)   # Drehung (Blick von vorn = 3/4 der Bildbreite), Unschärfe in Grad
 MITTEL = 0.72   # mittlere Leuchtdichte wie beim früheren Foto: Die Einstellungen des Himmelslichts passen weiter
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEX = os.path.normpath(os.path.join(HERE, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Texturen"))
@@ -91,7 +91,8 @@ def main():
         spalte *= np.exp(-0.5 * (np.arange(len(spalte)) / 2.5) ** 2)
         grau = np.exp(np.fft.irfft(spalte, w))[None, :, None]
         # kräftigere Kontraste als im Foto: dunkle Stämme und Dickicht, helle Lücken (Runde 22: blasse, leere Fläche)
-        out = farbe * 0.15 * np.minimum((hell / grau) ** 1.4, 30.0)
+        ton = (hell / grau) ** 1.4
+        out = farbe * 0.15 * ton / (1.0 + ton / 14.0)     # Lichter laufen weich aus
     else:
         out *= MITTEL / mittel(out)
     im = bpy.data.images.new("zimmer", w, h, float_buffer=True)

@@ -735,7 +735,9 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 	{
 		const FVector From = C->GetActorLocation(), Dir = C->GetActorForwardVector();
 		FVector Hit;
-		C->SetFocus(T->RaycastSoil(From, Dir, Hit) ? FVector::Dist(From, Hit) : 0.f);
+		float Cm = T->RaycastSoil(From, Dir, Hit) ? (float)FVector::Dist(From, Hit) : 0.f;
+		if (T->FocusRockDepth > 0.f && (Cm <= 0.f || T->FocusRockDepth < Cm)) Cm = T->FocusRockDepth;
+		C->SetFocus(Cm);
 	}
 
 	// --- Tasten
