@@ -45,6 +45,14 @@ namespace AntSim
                 chunkActive[ni] = act;
             }
 
+            // Gezeichnet wird mit weicher Dichte (SurfaceNetsJob): Eine Zelle verschiebt Punkte bis zwei Zellen weit. Bleibt der
+            // Nachbar-Chunk alt, klafft an der Grenze ein eckiger Riss. Nur fürs Zeichnen, die Physik oben bleibt gleich.
+            const int3 lo = math::max(p - 2, int3::zero()) / GridInfo::ChunkSize, hi = math::min(p + 2, grid.size - 1) / GridInfo::ChunkSize;
+            for (int z = lo.z; z <= hi.z; z++)
+            for (int y = lo.y; y <= hi.y; y++)
+            for (int x = lo.x; x <= hi.x; x++)
+                chunkDirty[grid.ChunkIndex(int3(x, y, z))] = 1;
+
             // Über der Änderung kann jetzt etwas nachrutschen.
             int3 above = c + int3(0, 1, 0);
             if (above.y < grid.chunks.y) chunkActive[grid.ChunkIndex(above)] = act;

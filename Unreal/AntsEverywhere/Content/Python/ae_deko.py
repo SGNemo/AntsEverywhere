@@ -61,7 +61,7 @@ FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72), "wand": (0.62,
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
     "steine": ("T_Stein_hell", 3.4, (0.085, 0.070, 0.053), (0.140, 0.121, 0.095), (0.205, 0.186, 0.155), 0.55),
     "felsen": ("T_Stein_grau", 3.4, (0.13, 0.13, 0.13), (0.27, 0.26, 0.24), (0.46, 0.44, 0.40), 0.55),
-    "krume": ("T_Erde", 1.6, (0.035, 0.023, 0.0125), (0.058, 0.039, 0.021), (0.090, 0.061, 0.033), 0.85),
+    "krume": ("T_Erde", 1.6, (0.055, 0.037, 0.022), (0.080, 0.055, 0.032), (0.115, 0.080, 0.046), 0.85),
 }
 # Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
 # Echte Scans mit scharfem eigenem Foto: Tönung, Sättigung, Moos (0..1 auf den Oberseiten)
@@ -1046,7 +1046,7 @@ def stein_material(h, key, tex):
     h["setp"](m, "used_with_nanite", True)
     code = STEIN_HLSL.replace("//PIXEL", PIXEL_HLSL).replace("//KOERNCHEN", KOERNCHEN_HLSL)
     if key == "krume":  # unter dem Humus hat ein Krümel die Farbe der Erde dort (deep in SAND_HLSL), sonst wirkt er aufgestreut
-        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.5, 1.5, 1.7), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"])
+        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.15, 1.2, 1.4), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"])
     cu = _custom(h, m, code, "Stein dreiseitig", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),

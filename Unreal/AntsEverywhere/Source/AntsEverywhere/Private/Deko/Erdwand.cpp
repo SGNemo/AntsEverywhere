@@ -59,6 +59,11 @@ namespace Deko
 			return r;
 		}
 
+		/// Links und hinten läuft das Bild andersherum: Sonst steht derselbe auffällige Stein in drei Ansichten
+		bool Spiegel(int seite) { return seite == UmlandLinks || seite == UmlandHinten; }
+		/// Ort im Bild (cm) zum Ort x entlang der Wand; M_Sand (Nestöffnung) rechnet genauso
+		float BildOrt(int seite, float x) { return (Spiegel(seite) ? -x : x) + 17.0f * (float)seite; }
+
 		struct Spalte
 		{
 			float2 p, aus;       // Fußpunkt auf der Scheibe und Richtung nach außen
@@ -73,12 +78,14 @@ namespace Deko
 			for (const Spalte& q : sp) hoch = m::max(hoch, q.oben - boden);
 			const std::vector<float> zeile = Zeilen(hoch);
 			const int nz = (int)zeile.size() + 1, erste = (int)out.pos.size();
-			const float versatz = 17.0f * (float)seite;
+			const float dreh = Spiegel(seite) ? -1.0f : 1.0f;
+			out.gespiegelt = Spiegel(seite);
+			std::vector<float> stand;            // Überstand je Punkt
 			std::vector<unsigned char> da(sp.size() * (size_t)nz, 1);
 			for (size_t i = 0; i < sp.size(); i++)
 			{
 				const Spalte& q = sp[i];
-				const float x = q.x + versatz;
+				const float x = BildOrt(seite, q.x);
 				// Oberkante bröckelt unregelmäßig ab
 				const float brocken = 0.10f + 0.10f * AntSim::noise::cnoise(float2(x * 0.7f, 3.0f)) + 0.08f * AntSim::noise::cnoise(float2(x * 2.6f, 9.0f));
 				for (int j = 0; j < nz; j++)
@@ -92,8 +99,18 @@ namespace Deko
 					out.pos.push_back(float3(q.p.x + q.aus.x * vor, y - ab, q.p.y + q.aus.y * vor));
 					out.normal.push_back(j <= 1 ? m::normalize(float3(q.aus.x * 0.35f, 1.0f, q.aus.y * 0.35f)) : float3(q.aus.x, 0.0f, q.aus.y));
 					out.uv.push_back(float2(x / KarteB, m::min(t, KarteT - 0.1f) / KarteT));
+					stand.push_back(j == 0 ? 0.0f : vor);
 				}
 			}
+			// Steigung in Bildrichtung: Damit legt M_Erdwand das Foto auch um Kanten und in Löcher, ohne es zu verziehen
+			for (int i = 0; i < (int)sp.size(); i++)
+				for (int j = 0; j < nz; j++)
+				{
+					const int a = m::max(i - 1, 0), b = m::min(i + 1, (int)sp.size() - 1), jj = m::max(j, 1), c = m::max(jj - 1, 1), d = m::min(jj + 1, nz - 1);
+					const float wx = m::max(sp[(size_t)b].x - sp[(size_t)a].x, 0.01f), wt = m::max(zeile[(size_t)(d - 1)] - zeile[(size_t)(c - 1)], 0.01f);
+					auto V = [&](int k, int l) { return stand[(size_t)(k * nz + l)]; };
+					out.hang.push_back(float3(dreh * (V(b, jj) - V(a, jj)) / wx, (V(i, d) - V(i, c)) / wt, V(i, jj)));
+				}
 			for (int i = 0; i + 1 < (int)sp.size(); i++)
 				for (int j = 0; j + 1 < nz; j++)
 				{
@@ -111,7 +128,7 @@ namespace Deko
 		void Narbe(const std::vector<Spalte>& sp, float boden, int seite, WandNetz& out, F offen)
 		{
 			if (sp.size() < 2) return;
-			const float versatz = 17.0f * (float)seite, x0 = sp.front().x, x1 = sp.back().x;
+			const float dreh0 = Spiegel(seite) ? -1.0f : 1.0f, x0 = sp.front().x, x1 = sp.back().x;
 			size_t wo = 0;
 			auto Los = [](int k, int art) { uint32_t h = (uint32_t)k * 2654435761u ^ (uint32_t)(art + 1) * 40503u * 65537u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return Zufall{ h | 1u }; };
 			auto Suche = [&](float x) { while (wo > 0 && sp[wo].x > x) wo--; while (wo + 2 < sp.size() && sp[wo + 1].x < x) wo++; return wo; };
@@ -133,8 +150,8 @@ namespace Deko
 			/// Flach auf der Wand: Die Hochachse zeigt aus der Fläche heraus, w = Ort mit Versatz
 			auto Auflegen = [&](int mesh, float x, float t, float hoch, float gross, float yaw, float ton)
 			{
-				const float w = x + versatz, h = 0.12f;
-				const float dx = (Vor(w + h, t) - Vor(w - h, t)) / (2.0f * h), dt = (Vor(w, t + h) - Vor(w, m::max(0.0f, t - h))) / (t > h ? 2.0f * h : t + h);
+				const float w = BildOrt(seite, x), h = 0.12f;
+				const float dx = dreh0 * (Vor(w + h, t) - Vor(w - h, t)) / (2.0f * h), dt = (Vor(w, t + h) - Vor(w, m::max(0.0f, t - h))) / (t > h ? 2.0f * h : t + h);
 				Setzen(mesh, x, t, Vor(w, t) + hoch, gross, 0.0f, 0.0f, yaw, ton);
 				const size_t i = Suche(x);
 				const float2 aus = sp[i].aus, lang = m::normalize(sp[i + 1].p - sp[i].p);
@@ -148,13 +165,13 @@ namespace Deko
 				z.Next();
 				const float x = (float)k * Schritt, a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next(), g = z.Next();
 				const size_t i = Suche(x);
-				const float ab = m::max(0.0f, m::max(-x, x - x1)), w = x + versatz, ueber = Ueberhang(w);
+				const float ab = m::max(0.0f, m::max(-x, x - x1)), w = BildOrt(seite, x), ueber = Ueberhang(w);
 				if (!Fest(i, 0.15f)) continue;
 				const float2 ort = sp[i].p;
 				const float moos = Bestand::Moos(ort), gras = Bestand::Gras(ort), dreh = 2.0f * Pi * e;
 				(void)ab;
 				// Gras: außen am Rand nickt es über die Kante, dahinter steht es
-				if (a < 0.30f + 0.45f * gras) Setzen(b < 0.12f ? HalmA + (int)(d * 2.999f) : GrasA + (int)(d * 7.999f), x, 0.03f, ueber * (0.2f + 0.75f * c1) - 0.05f, (0.7f + 1.1f * g * g) * (0.75f + 0.5f * gras), 0.15f + 0.95f * c1 * c1, 0.5f * (b - 0.5f), dreh, g);
+				if (a < 0.40f + 0.48f * gras) Setzen(b < 0.12f ? HalmA + (int)(d * 2.999f) : GrasA + (int)(d * 7.999f), x, 0.03f, ueber * (0.2f + 0.75f * c1) - 0.05f, (0.7f + 1.1f * g * g) * (0.75f + 0.5f * gras), 0.22f + 1.10f * c1 * std::sqrt(c1), 0.5f * (b - 0.5f), dreh, g);
 				// Moos hängt als Polster über die Kante
 				if (b < 0.22f + 0.60f * moos) Setzen(MoosA + (int)(g * 3.999f), x, 0.02f + 0.40f * a * a, ueber * (0.55f + 0.4f * d), 0.30f + 0.42f * c1, 0.35f + 1.2f * a, 0.4f * (e - 0.5f), dreh, d);
 				if (k % 9 == 0) Setzen(WurzelA + (int)(a * 3.999f), x + 0.4f * (b - 0.5f), 0.16f + 0.25f * c1, 0.06f + 0.75f * ueber, 0.65f + 0.65f * d, 0.0f, 0.3f * (e - 0.5f), Aussen(x) + 0.6f * (g - 0.5f), b);
@@ -163,7 +180,7 @@ namespace Deko
 				{
 					const float kx = x + Schritt * z.Next(), h1 = z.Next(), kt = 0.05f + 2.6f * h1 * h1, h2 = z.Next(), kg = 0.035f + 0.04f * h1 + 0.22f * h2 * h2 * h2 * h2 * h2 * h2;
 					const float kd = 2.0f * Pi * z.Next();
-					if (kt < 0.5f || Fest(i, kt + 0.2f)) Setzen(KrumeA + (q & 1), kx, kt, m::max(0.02f, Vor(kx + versatz, kt) - 0.12f * kg), kg, 0.7f * (h2 - 0.3f), 0.8f * (h1 - 0.5f), kd, h1);
+					if (kt < 0.5f || Fest(i, kt + 0.2f)) Setzen(KrumeA + (q & 1), kx, kt, m::max(0.02f, Vor(BildOrt(seite, kx), kt) - 0.12f * kg), kg, 0.7f * (h2 - 0.3f), 0.8f * (h1 - 0.5f), kd, h1);
 				}
 				if (c1 < 0.055f) Setzen(FalllaubA + (int)(a / 1.0001f * 15.999f), x, -0.10f, ueber * 0.8f, 0.55f + 0.5f * d, 0.3f + 0.8f * b, 0.6f * (e - 0.5f), dreh, g);
 				if (d < 0.030f && Fest(i, 1.0f)) Setzen(ZweigA + (int)(a * 4.999f), x, 0.05f + 0.5f * b, ueber * 0.8f, 0.8f + 0.9f * g, 0.9f + 0.7f * b, 0.6f * (e - 0.5f), dreh, g);
@@ -175,7 +192,7 @@ namespace Deko
 				z.Next();
 				const float x = (float)k * 0.05f, a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next();
 				if (z.Next() < 0.7f * Weich(4.0f, 20.0f, m::max(-x, x - 20.0f))) continue;
-				const float tief = 3.0f + 1.2f * AntSim::noise::cnoise(float2((x + versatz) * 0.21f, 55.0f));
+				const float tief = 3.0f + 1.2f * AntSim::noise::cnoise(float2(BildOrt(seite, x) * 0.21f, 55.0f));
 				const float t = e < 0.86f ? 0.04f + tief * std::pow(a, 1.35f) : 3.0f + 14.0f * a * a;
 				if (!Fest(Suche(x), m::max(t, 0.15f)) || !Fest(Suche(x), t + 0.35f)) continue;
 				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.012f, (t > 3.5f ? 0.55f : 0.75f) + 0.6f * c1, 2.0f * Pi * d, 0.35f * c1);
@@ -187,7 +204,7 @@ namespace Deko
 				const float ton = z.Next(), anfang = halb;
 				for (int n = 0; n < 400 && gang < lang; n++)
 				{
-					const float r = anfang * std::pow(1.0f - 0.93f * gang / lang, 0.8f), schritt = 1.9f * r + 0.015f;
+					const float r = anfang * std::pow(1.0f - 0.93f * gang / lang, 0.8f), schritt = (r > 0.08f ? 1.45f : 1.9f) * r + 0.015f;
 					drall = 0.86f * drall + 0.30f * (z.Next() - 0.5f);
 					richtung += drall * (0.25f + schritt);                        // 0 = senkrecht nach unten
 					richtung -= 0.06f * schritt * richtung;
@@ -197,7 +214,7 @@ namespace Deko
 					if (sp[i].oben - t2 < boden + 0.5f || !Fest(i, t)) return;
 					tauch += schritt * 1.1f;
 					const float rein = r * (0.40f + 0.9f * m::saturate(std::sin(tauch) - 0.25f) + (gang < 0.25f ? 1.0f - 4.0f * gang : 0.0f));
-					const float w = x + versatz, v = 0.5f * Vor(w, t) + 0.25f * (Vor(w - 0.15f, t) + Vor(w + 0.15f, t)), v2 = 0.5f * Vor(x2 + versatz, t2) + 0.25f * (Vor(x2 + versatz - 0.15f, t2) + Vor(x2 + versatz + 0.15f, t2));
+					const float w = BildOrt(seite, x), w2 = BildOrt(seite, x2), v = 0.5f * Vor(w, t) + 0.25f * (Vor(w - 0.15f, t) + Vor(w + 0.15f, t)), v2 = 0.5f * Vor(w2, t2) + 0.25f * (Vor(w2 - 0.15f, t2) + Vor(w2 + 0.15f, t2));
 					Setzen(WurzelG, x, t, v - rein, r / 0.25f, 0.0f, 0.0f, 2.0f * Pi * z.Next(), ton);
 					const float2 aus = sp[i].aus, quer = m::normalize(sp[i + 1].p - sp[i].p);
 					const float dv = m::clamp(v2 - v, -0.8f * schritt, 0.8f * schritt);
@@ -214,7 +231,9 @@ namespace Deko
 				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), x = (float)k * 4.0f + 3.4f * (b - 0.5f);
 				const float ab = m::max(0.0f, m::max(-x, x - 20.0f));
 				if (d < (ab > 12.0f ? 0.65f : 0.22f) || x < x0 + 0.2f || x > x1 - 0.2f) continue;
-				Strang(Strang, z, x, a < 0.7f ? 0.5f + 0.8f * a : 1.5f + 9.0f * (a - 0.7f), 1.6f * (c1 - 0.5f), 0.026f + 0.085f * d * d, 3.0f + 9.0f * z.Next(), ab > 8.0f ? 1 : 2);
+				// Jede fünfte ist eine alte Baumwurzel: dick und tief hinunter, sonst endet alles Leben unter der Grasnarbe
+				if (c1 < 0.20f) Strang(Strang, z, x, 0.4f + a, 5.0f * (c1 - 0.1f), 0.11f + 0.07f * d, 9.0f + 7.0f * a, ab > 8.0f ? 1 : 2);
+				else Strang(Strang, z, x, a < 0.7f ? 0.5f + 0.8f * a : 1.5f + 9.0f * (a - 0.7f), 1.6f * (c1 - 0.5f), 0.026f + 0.085f * d * d, 3.0f + 9.0f * z.Next(), ab > 8.0f ? 1 : 2);
 			}
 			// Steine: viele kleine, wenige große, nach unten mehr. Gut zur Hälfte in der Erde, wie frisch angeschnitten
 			for (int k = (int)std::ceil(x0 / 0.55f); (float)k * 0.55f < x1; k++)
@@ -222,12 +241,12 @@ namespace Deko
 				Zufall z = Los(k, 3 + 8 * seite);
 				z.Next();
 				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next(), g = z.Next(), x = (float)k * 0.55f + 0.5f * (b - 0.5f);
-				if (e > 0.55f || x < x0 || x > x1) continue;
+				if (e > 0.48f || x < x0 || x > x1) continue;
 				const float gross = 0.16f + 1.15f * a * a * a * a, t = 1.4f + 23.0f * std::sqrt(c1);
 				const size_t i = Suche(x);
 				if (sp[i].oben - t < boden + 0.5f || !Fest(i, t) || !Fest(i, t + 0.4f * gross) || !Fest(i, t - 0.4f * gross)) continue;
 				const bool fels = gross > 0.75f;
-				Setzen(fels ? FelsI + (int)(d * 3.999f) : g < 0.7f ? KieselA + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(x + versatz, t) - (fels ? 0.16f : 0.28f) * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, 0.30f * b);
+				Setzen(fels ? FelsI + (int)(d * 3.999f) : g < 0.90f ? KieselA + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(BildOrt(seite, x), t) - (fels ? 0.27f : 0.40f) * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, 0.30f * b);
 			}
 		}
 
@@ -270,7 +289,7 @@ namespace Deko
 		}
 		/// Von außen gesehen läuft x bei links und hinten gegen die Achse (Form::Punkt)
 		bool Gewendet(int seite) { return seite == 1 || seite == 2; }
-		constexpr float VersatzSeite[4] = { 17.0f * UmlandVorn, 17.0f * UmlandLinks, 17.0f * UmlandHinten, 17.0f * UmlandRechts };
+		constexpr int FeldSeite[4] = { UmlandVorn, UmlandLinks, UmlandHinten, UmlandRechts };
 	}
 
 	void WandRelief(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int seite, std::vector<float>& out)
@@ -282,7 +301,7 @@ namespace Deko
 		out.resize((size_t)U * (size_t)Y, 0.0f);
 		for (int u = 0; u < U; u++)
 		{
-			const float x = g.cell * (Gewendet(seite) ? (float)U - (float)u - 0.5f : (float)u + 0.5f) + VersatzSeite[seite];
+			const float x = BildOrt(FeldSeite[seite], g.cell * (Gewendet(seite) ? (float)U - (float)u - 0.5f : (float)u + 0.5f));
 			for (int y = 0; y < Y; y++)
 			{
 				const float t = g.cell * (k[(size_t)u] - (float)y - 0.5f);
