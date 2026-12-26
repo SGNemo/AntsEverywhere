@@ -364,7 +364,7 @@ float3 durch = exp(-Schluck * weg);
 float3 bild = (0.80 * grund * durch + float3(0.013, 0.015, 0.009) * (1.0 - durch.g)) * (1.0 - 0.9 * pow(1.0 - saturate(dot(n, V)), 5.0));
 Rough = 0.025;
 // Uferlinie: Der Wasserfilm wird zu nasser Erde, matt schimmernd und dunkel, ohne die Kante der Fläche im Glanz zu zeigen
-float land = smoothstep(-0.07, 0.015, Tief.y + 0.05 * (sand - 1.0) + 0.02 * sin(P.x * 17.0 + 3.0 * sin(P.y * 13.0)));
+float land = smoothstep(-0.045, 0.02, Tief.y + 0.05 * (sand - 1.0) + 0.02 * sin(P.x * 17.0 + 3.0 * sin(P.y * 13.0)));
 NormalWS = normalize(lerp(n, float3(0.25 * (foto - 1.0), 0.25 * (sand - 1.0), 1.0), 0.9 * land));
 Rough = lerp(Rough, 0.42, land);
 bild *= lerp(1.0, 0.62, land);
@@ -461,6 +461,7 @@ float zieh = w.R(p * float2(34.0, 5.0)) * 0.6 + w.R(p * float2(70.0, 17.0)) * 0.
 float4 bl = w.Blasen(p * float2(24.0, 44.0));
 float weiss = luft * saturate(1.15 * smoothstep(0.36, 0.86, zieh + 0.28 * luft - 0.08) * (0.40 + 0.75 * korn) + 0.25 * bl.z);
 n = normalize(n + luft * (0.35 * (quer * bl.x + ab * bl.y) + quer * (0.8 * (zieh - 0.5)) + ab * (0.5 * (korn - 0.5))));
+n = normalize(n + V * max(0.0, 0.15 - dot(n, V))); // am Umriss kippt die Normale nie nach hinten, sonst flimmert die Kante
 NormalWS = n;
 // schnelle Wasserfäden fangen auf ihren Kämmen Himmelslicht: feine helle Längsstreifen
 weiss = max(weiss, (1.0 - tropfen) * 0.42 * smoothstep(0.52, 0.76, 0.5 * w.R(float2(P.x * 70.0 + 3.0, p.y * 1.7)) + 0.5 * w.R(float2(P.y * 70.0 + 9.0, p.y * 1.7))) *
@@ -479,7 +480,7 @@ Versatz *= min(1.0, lerp(0.13, 0.42, frei) / max(length(Versatz), 1e-4)) * smoot
 // An den runden Rändern lenkt das Wasser den Blick zur Seite: dort wird es dunkler. Dickes Wasser schluckt etwas Rot.
 float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
 float kante = pow(1.0 - nv, 2.5);
-Durch = lerp(float3(0.96, 0.98, 0.97), float3(0.45, 0.50, 0.48), kante * saturate(Dicke / 0.05 + tropfen)) * exp(-Dicke * float3(1.3, 0.7, 0.8)) * (1.0 - fr) * (1.0 - weiss);
+Durch = lerp(float3(0.96, 0.98, 0.97), float3(0.45, 0.50, 0.48), kante * saturate(Dicke / 0.05 + tropfen)) * exp(-min(Dicke, 0.10) * float3(1.0, 0.7, 0.75)) * (1.0 - fr) * (1.0 - weiss);
 Deckung = smoothstep(0.0, 0.8, Rand);
 return float3(0.56, 0.60, 0.61) * weiss;
 """

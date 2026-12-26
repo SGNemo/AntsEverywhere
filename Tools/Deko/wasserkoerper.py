@@ -65,7 +65,7 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
             c = np.floor((q - lo) / H).astype(int)
             ok = ((c >= 0) & (c < dim)).all(1)
             ok &= q[:, 0] < 1.3                                                                 # rechts daneben hinge das Wasser über den Felsrand
-            am = np.tile(L[i, :e - 1] < .05, s)
+            am = np.tile(L[i, :e - 1] < .02, s)
             np.add.at(masse, tuple(c[ok & ~am].T), g[ok & ~am])
             np.add.at(haftend, tuple(c[ok & am].T), g[ok & am])
             pk.append(p); pt.append(t[:e]); pw.append(W[i, :e] * .38 + np.clip(.10 - p[:, 2], 0, .10) * 2.4)
@@ -80,7 +80,7 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     feld = np.zeros(dim)
     # Wasser rundet sich: unterhalb von einem Viertel Füllung reißt es, darüber steht es prall
     # am Fels ist der Film dünn, höchstens knapp 1 mm: dicker stünde er wie Gelee
-    voll = wasser[tuple(idx.T)] + film[tuple(idx.T)] * np.clip((.10 - s) / .045, 0, 1)
+    voll = wasser[tuple(idx.T)] + 1.6 * film[tuple(idx.T)] * np.clip((.115 - s) / .05, 0, 1)
     feld[tuple(idx.T)] = np.clip(voll / .62, 0, 1.6) * .9 + 1 / (1 + np.exp(np.clip((s + NASS) / .009, -40, 40)))
     feld = nd.gaussian_filter(feld, .8)
     v, f, _, _ = marching_cubes(feld, .5, mask=nd.binary_erosion(nah, iterations=2))
@@ -96,6 +96,7 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     _, lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), shape=(len(v), len(v))), directed=False)
     zahl = np.bincount(lab[f[:, 0]], minlength=lab.max() + 1)
     frei = np.bincount(lab, weights=np.where(np.isfinite(sv), sv, 9)) / np.maximum(np.bincount(lab), 1) > .05   # Tropfen in der Luft bleiben, Kleckse am Fels nicht
+    print("  Stücke", sorted(zahl[zahl > 260].tolist())[::-1][:12])
     k = lab[f[:, 0]]
     f = f[(zahl[k] > 5000) | (frei[k] & (zahl[k] > 260))]
     b, inv = np.unique(f, return_inverse=True)

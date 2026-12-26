@@ -76,6 +76,7 @@ namespace Deko
 		const AntSim::GridInfo& g = h.Grid;
 		const float3 rock = h.DecoBodies.back().center; // die Felsstufe steht hinter der Deko
 		out.fels = g.origin + rock * g.cell;
+		out.fall = out.fels + float3(0.32f, 0.0f, -0.27f); // aus felsfall.py: Mitte am Fuß der Wasserhaut, Breite in BACH_HLSL
 
 		constexpr float Step = 0.4f;   // Zellen
 		constexpr float Under = 2.2f;  // so weit reicht das Wasser unter die Uferböschung
@@ -103,7 +104,14 @@ namespace Deko
 				id[(size_t)(ix + nx * iz)] = (int)out.pos.size();
 				// Randbogen, 0,16 mm; dahinter taucht die Fläche in die Böschung ab, damit nirgends ihre Schnittkante zu sehen ist
 				const float over = m::max(0.0f, e - 0.2f);
-				const float rise = 0.16f * m::exp(-m::max(0.0f, -e) / 0.7f) - 0.9f * over * over / (over + 0.5f);
+				// wo ein Rinnsal eintaucht, wölbt sich das Becken ihm entgegen (Orte wie "herd" in BACH_HLSL: quer, nach hinten)
+				float wulst = 0.0f;
+				for (const float2& herd : { float2(-0.74f, 0.15f), float2(-0.40f, 0.13f), float2(0.34f, 0.02f), float2(0.70f, 0.03f) })
+				{
+					const float2 d = (g.origin.xz() + float2(cx, cz) * g.cell - out.fall.xz() - herd) / float2(0.24f, 0.15f);
+					wulst += 0.8f * m::exp(-m::dot(d, d));
+				}
+				const float rise = wulst + 0.16f * m::exp(-m::max(0.0f, -e) / 0.7f) - 0.9f * over * over / (over + 0.5f);
 				out.pos.push_back(g.origin + float3(cx, s.level + rise, cz) * g.cell);
 				out.normal.push_back(float3(0, 0, 0));
 				out.tief.push_back(float2(depth, e * g.cell));
@@ -113,7 +121,6 @@ namespace Deko
 				out.fluss.push_back(s.along * (v * g.cell));
 			}
 		Netz(id, nx, nz, out);
-		out.fall = out.fels + float3(0.32f, 0.0f, -0.27f); // aus felsfall.py: Mitte am Fuß der Wasserhaut, Breite in BACH_HLSL
 		return true;
 	}
 
