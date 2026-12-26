@@ -1312,7 +1312,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	FBox RoomBox(ForceInit);
 	// Ohne Abnahme mit dem Quadrat des Abstands: eine Kammer ist wenige Millimeter hoch, Brut und Ränder dicht an der Lampe
 	// brannten weiß aus, während die Ameisen daneben schwarz blieben (PC-Runden 21 bis 23). So bekommt alles etwa gleich viel.
-	constexpr float LampLux = 1.8f; // schwächer als das Licht von vorn: Kammern sind dunkle Hohlräume, keine Laternen (Runde 23)
+	constexpr float LampLux = 2.5f; // schwächer als das Licht von vorn: Kammern sind dunkle Hohlräume, keine Laternen (Runde 23)
 	int32 Lit = 0;
 	const AntSim::CutInfo NestCut = CurrentCut();
 	const auto& Rooms = S.World.Ants.Chambers;
@@ -1383,8 +1383,9 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 				Near += SimSpace::ToUE(View.hi);
 				FillAim = Near.GetCenter();
 				// Auch wenn der Spieler ums Becken herumgeht. Wo Bach oder Pflanze davor stehen, rückt die Kamera seitlich an ihnen
-				// vorbei: Von rechts war sonst nur eine dunkle Wand zu sehen (PC-Runden 25 und 26)
-				if (Pawn && bNestLight && NestOpen > 0.f && !Pawn->IsTurning() && (!bNestFramed || Pawn->WantsNest() || (FramedSide != S.Window->For && CutSide == S.Window->For)))
+				// vorbei: Von rechts war sonst nur eine dunkle Wand zu sehen (PC-Runden 25 und 26). Nach einem Seitenwechsel erst,
+				// wenn die Grube zur neuen Seite gehört, sonst dreht sie sofort zurück (PC-Lauf 26c)
+				if (Pawn && bNestLight && NestOpen > 0.f && !Pawn->IsTurning() && (!bNestFramed || ((Pawn->WantsNest() || FramedSide != S.Window->For) && Pawn->Side() == S.Window->For)))
 				{
 					FramedSide = S.Window->For;
 					bNestFramed = true;
@@ -1438,10 +1439,10 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		// rund 5 lx am Nest, dazu kommt draußen die Sonne: Die Grube ist nach oben offen (geschätzt)
 		const float Metres = (FillAim - FillGoal).Size() * 0.01f;
 		const float Ramp = Metres * Metres * FillGlow * FMath::Clamp(FMath::Max(NestOpen * 1.6f - 0.3f, 0.f), 0.f, 1.f);
-		NestFill->SetIntensity(4.2f * CVarAntNestFuell.GetValueOnGameThread() * Ramp);
+		NestFill->SetIntensity(3.4f * CVarAntNestFuell.GetValueOnGameThread() * Ramp);
 		NestSky->SetRelativeLocation(NestFill->GetRelativeLocation() - FVector(-Out.Y, Out.X, 0.0) * 18.0);
 		NestSky->SetRelativeRotation((FillAim - NestSky->GetRelativeLocation()).Rotation());
-		NestSky->SetIntensity(1.3f * CVarAntNestHimmel.GetValueOnGameThread() * Ramp);
+		NestSky->SetIntensity(0.6f * CVarAntNestHimmel.GetValueOnGameThread() * Ramp);
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 	if (NestSky && NestSky->IsVisible() != bFill) NestSky->SetVisibility(bFill);
@@ -1715,18 +1716,31 @@ bool AAntTerrarium::StartRide(bool bQueen)
 	{
 		for (int32 i = 0; i < Count && Pick < 0; i++)
 			if (Ants[i].state == AntSim::AntState::Queen && Bodies[i].init) Pick = i;
+		// Sitzt sie mit dem Kopf vor der Wand, zeigte ihre Sicht nur Erde (PC-Lauf 26c): dann von hinten auf sie, das Mausrad geht wieder heran
+		if (Pick >= 0 && RideBack < 0.02f)
+		{
+			const auto& B = Bodies[Pick];
+			const AntSim::SoilSystem& Soil = Sim->World.Soil;
+			const AntSim::float3 F = AntSim::math::normalizesafe(B.head - B.thorax, AntSim::float3(0, 0, 1));
+			for (float D = 0.15f; D < 0.7f && RideBack < 0.02f; D += 0.08f)
+			{
+				const int3 c = Soil.Grid.WorldToCell(B.head + B.up * 0.08f + F * D);
+				if (Soil.Grid.InBounds(c) && Soil.Cells[Soil.Grid.Index(c)] != AntSim::CellType::Air) RideBack = 0.6f;
+			}
+		}
 	}
 	else
 	{
 		const auto Worker = [&](int i) { return Ants[i].state != AntSim::AntState::Unborn && Ants[i].state != AntSim::AntState::Queen; };
 		// am liebsten eine, die aufrecht läuft und 1 cm freie Sicht hat, sonst sieht man nur Leiber oder Wand
 		const AntSim::SoilSystem& Soil = Sim->World.Soil;
+		float Clear = 1.f;
 		const auto Free = [&](int i) {
 			const auto& B = Bodies[i];
 			if (!Worker(i) || B.up.y < 0.5f) return false;
 			if (Habitat && Habitat->MossLift(SimSpace::ToUE(B.head)) > 0.f) return false; // im Moos sähe man nur Blättchen, kein Tier (PC-Runde 25)
 			const AntSim::float3 F = AntSim::math::normalizesafe(B.head - B.thorax, AntSim::float3(0, 0, 1));
-			for (float D = 0.1f; D < 1.f; D += 0.08f)
+			for (float D = 0.1f; D < Clear; D += 0.08f)
 			{
 				const int3 c = Soil.Grid.WorldToCell(B.head + B.up * 0.08f + F * D);
 				if (Soil.Grid.InBounds(c) && Soil.Cells[Soil.Grid.Index(c)] != AntSim::CellType::Air) return false;
@@ -1736,6 +1750,8 @@ bool AAntTerrarium::StartRide(bool bQueen)
 			return true;
 		};
 		Pick = AntCam::PickRider(Bodies, Count, RideAnt, Free, [] { return FMath::FRand(); });
+		Clear = 0.45f; // enge Gänge: wenigstens etwas Sicht, sonst sah man in jedem zweiten Bild nur Erde (PC-Lauf 26c)
+		if (Pick < 0) Pick = AntCam::PickRider(Bodies, Count, RideAnt, Free, [] { return FMath::FRand(); });
 		if (Pick < 0) Pick = AntCam::PickRider(Bodies, Count, RideAnt, Worker, [] { return FMath::FRand(); });
 	}
 	if (Pick < 0) return false;

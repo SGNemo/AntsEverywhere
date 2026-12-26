@@ -54,7 +54,7 @@ namespace AntSim
                    const std::vector<int3>* brood = nullptr);
 
         /// Kamera auf der Seite from für diese (ganz offene) Grube
-        NestView Look(const GridInfo& grid, const NativeArray<byte>& cells, int from) const;
+        NestView Look(const GridInfo& grid, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight, int from) const;
 
         /// Welche Seite gehört geöffnet, wenn der Spieler von from schaut? Meist dieselbe. Versperren dort Bach oder Schalen die Sicht
         /// (ihre Erde bleibt stehen), die Seite, in deren Grube man von from aus am besten hineinsieht.
