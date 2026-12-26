@@ -407,6 +407,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "habitat.waterVolume") { ants.habitat.waterVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.preyCount") { ants.habitat.preyCount = std::atoi(v.c_str()); return true; }
     if (k == "habitat.preyTeam") { ants.habitat.preyTeam = (float)std::atof(v.c_str()); return true; }
+    if (k == "habitat.preyTough") { ants.habitat.preyTough = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.preyWeak") { ants.habitat.preyWeak = (float)std::atof(v.c_str()); return true; }
     if (k == "habitat.sugar2On") { ants.habitat.sugar2On = B(v); return true; }
     if (k == "habitat.sugar2X") { ants.habitat.sugar2X = (float)std::atof(v.c_str()); return true; }
@@ -720,6 +721,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.digBookStart") { ants.tasks.digBookStart = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digShareMax") { ants.tasks.digShareMax = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.buildEager") { ants.tasks.buildEager = (float)std::atof(v.c_str()); return true; }
+    if (k == "tasks.buildSpell") { ants.tasks.buildSpell = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.digShareFast") { ants.tasks.digShareFast = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.crowdPerNeed") { ants.tasks.crowdPerNeed = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.crowdNeedMax") { ants.tasks.crowdNeedMax = (float)std::atof(v.c_str()); return true; }
@@ -764,6 +766,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "tasks.foragerGap") { ants.tasks.foragerGap = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.doorQueue") { ants.tasks.doorQueue = std::atoi(v.c_str()); return true; }
     if (k == "tasks.foragerDoor") { ants.tasks.foragerDoor = std::atoi(v.c_str()); return true; }
+    if (k == "tasks.restDoor") { ants.tasks.restDoor = std::atoi(v.c_str()); return true; }
     if (k == "tasks.restRoom") { ants.tasks.restRoom = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.restStill") { ants.tasks.restStill = (float)std::atof(v.c_str()); return true; }
     if (k == "tasks.restStir") { ants.tasks.restStir = (float)std::atof(v.c_str()); return true; }
@@ -1191,6 +1194,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "waterVolume") { ants.habitat.waterVolume = (float)std::atof(v.c_str()); return true; }
     if (k == "preyCount") { ants.habitat.preyCount = std::atoi(v.c_str()); return true; }
     if (k == "preyTeam") { ants.habitat.preyTeam = (float)std::atof(v.c_str()); return true; }
+    if (k == "preyTough") { ants.habitat.preyTough = (float)std::atof(v.c_str()); return true; }
     if (k == "preyWeak") { ants.habitat.preyWeak = (float)std::atof(v.c_str()); return true; }
     if (k == "sugar2On") { ants.habitat.sugar2On = B(v); return true; }
     if (k == "sugar2X") { ants.habitat.sugar2X = (float)std::atof(v.c_str()); return true; }
@@ -1502,6 +1506,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "digBookStart") { ants.tasks.digBookStart = (float)std::atof(v.c_str()); return true; }
     if (k == "digShareMax") { ants.tasks.digShareMax = (float)std::atof(v.c_str()); return true; }
     if (k == "buildEager") { ants.tasks.buildEager = (float)std::atof(v.c_str()); return true; }
+    if (k == "buildSpell") { ants.tasks.buildSpell = (float)std::atof(v.c_str()); return true; }
     if (k == "digShareFast") { ants.tasks.digShareFast = (float)std::atof(v.c_str()); return true; }
     if (k == "crowdPerNeed") { ants.tasks.crowdPerNeed = (float)std::atof(v.c_str()); return true; }
     if (k == "crowdNeedMax") { ants.tasks.crowdNeedMax = (float)std::atof(v.c_str()); return true; }
@@ -1544,6 +1549,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "foragerGap") { ants.tasks.foragerGap = (float)std::atof(v.c_str()); return true; }
     if (k == "doorQueue") { ants.tasks.doorQueue = std::atoi(v.c_str()); return true; }
     if (k == "foragerDoor") { ants.tasks.foragerDoor = std::atoi(v.c_str()); return true; }
+    if (k == "restDoor") { ants.tasks.restDoor = std::atoi(v.c_str()); return true; }
     if (k == "restRoom") { ants.tasks.restRoom = (float)std::atof(v.c_str()); return true; }
     if (k == "restStill") { ants.tasks.restStill = (float)std::atof(v.c_str()); return true; }
     if (k == "restStir") { ants.tasks.restStir = (float)std::atof(v.c_str()); return true; }
@@ -1981,6 +1987,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "habitat.waterVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.waterVolume); out = b; return true; }
     if (k == "habitat.preyCount") { std::snprintf(b, sizeof b, "%d", ants.habitat.preyCount); out = b; return true; }
     if (k == "habitat.preyTeam") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyTeam); out = b; return true; }
+    if (k == "habitat.preyTough") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyTough); out = b; return true; }
     if (k == "habitat.preyWeak") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyWeak); out = b; return true; }
     if (k == "habitat.sugar2On") { std::snprintf(b, sizeof b, "%s", ants.habitat.sugar2On ? "true" : "false"); out = b; return true; }
     if (k == "habitat.sugar2X") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugar2X); out = b; return true; }
@@ -2294,6 +2301,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.digBookStart") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookStart); out = b; return true; }
     if (k == "tasks.digShareMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digShareMax); out = b; return true; }
     if (k == "tasks.buildEager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.buildEager); out = b; return true; }
+    if (k == "tasks.buildSpell") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.buildSpell); out = b; return true; }
     if (k == "tasks.digShareFast") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digShareFast); out = b; return true; }
     if (k == "tasks.crowdPerNeed") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdPerNeed); out = b; return true; }
     if (k == "tasks.crowdNeedMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdNeedMax); out = b; return true; }
@@ -2338,6 +2346,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "tasks.foragerGap") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerGap); out = b; return true; }
     if (k == "tasks.doorQueue") { std::snprintf(b, sizeof b, "%d", ants.tasks.doorQueue); out = b; return true; }
     if (k == "tasks.foragerDoor") { std::snprintf(b, sizeof b, "%d", ants.tasks.foragerDoor); out = b; return true; }
+    if (k == "tasks.restDoor") { std::snprintf(b, sizeof b, "%d", ants.tasks.restDoor); out = b; return true; }
     if (k == "tasks.restRoom") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restRoom); out = b; return true; }
     if (k == "tasks.restStill") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restStill); out = b; return true; }
     if (k == "tasks.restStir") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restStir); out = b; return true; }
@@ -2765,6 +2774,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "waterVolume") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.waterVolume); out = b; return true; }
     if (k == "preyCount") { std::snprintf(b, sizeof b, "%d", ants.habitat.preyCount); out = b; return true; }
     if (k == "preyTeam") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyTeam); out = b; return true; }
+    if (k == "preyTough") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyTough); out = b; return true; }
     if (k == "preyWeak") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.preyWeak); out = b; return true; }
     if (k == "sugar2On") { std::snprintf(b, sizeof b, "%s", ants.habitat.sugar2On ? "true" : "false"); out = b; return true; }
     if (k == "sugar2X") { std::snprintf(b, sizeof b, "%g", (double)ants.habitat.sugar2X); out = b; return true; }
@@ -3076,6 +3086,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "digBookStart") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digBookStart); out = b; return true; }
     if (k == "digShareMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digShareMax); out = b; return true; }
     if (k == "buildEager") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.buildEager); out = b; return true; }
+    if (k == "buildSpell") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.buildSpell); out = b; return true; }
     if (k == "digShareFast") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.digShareFast); out = b; return true; }
     if (k == "crowdPerNeed") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdPerNeed); out = b; return true; }
     if (k == "crowdNeedMax") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.crowdNeedMax); out = b; return true; }
@@ -3118,6 +3129,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "foragerGap") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.foragerGap); out = b; return true; }
     if (k == "doorQueue") { std::snprintf(b, sizeof b, "%d", ants.tasks.doorQueue); out = b; return true; }
     if (k == "foragerDoor") { std::snprintf(b, sizeof b, "%d", ants.tasks.foragerDoor); out = b; return true; }
+    if (k == "restDoor") { std::snprintf(b, sizeof b, "%d", ants.tasks.restDoor); out = b; return true; }
     if (k == "restRoom") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restRoom); out = b; return true; }
     if (k == "restStill") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restStill); out = b; return true; }
     if (k == "restStir") { std::snprintf(b, sizeof b, "%g", (double)ants.tasks.restStir); out = b; return true; }
@@ -3555,6 +3567,7 @@ std::vector<std::string> SettingNames()
         "habitat.waterVolume",
         "habitat.preyCount",
         "habitat.preyTeam",
+        "habitat.preyTough",
         "habitat.preyWeak",
         "habitat.sugar2On",
         "habitat.sugar2X",
@@ -3868,6 +3881,7 @@ std::vector<std::string> SettingNames()
         "tasks.digBookStart",
         "tasks.digShareMax",
         "tasks.buildEager",
+        "tasks.buildSpell",
         "tasks.digShareFast",
         "tasks.crowdPerNeed",
         "tasks.crowdNeedMax",
@@ -3912,6 +3926,7 @@ std::vector<std::string> SettingNames()
         "tasks.foragerGap",
         "tasks.doorQueue",
         "tasks.foragerDoor",
+        "tasks.restDoor",
         "tasks.restRoom",
         "tasks.restStill",
         "tasks.restStir",
@@ -4351,6 +4366,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "waterVolume = " "%g" "\n", (double)ants.habitat.waterVolume); r += b;
     std::snprintf(b, sizeof b, "preyCount = " "%d" "\n", ants.habitat.preyCount); r += b;
     std::snprintf(b, sizeof b, "preyTeam = " "%g" "\n", (double)ants.habitat.preyTeam); r += b;
+    std::snprintf(b, sizeof b, "preyTough = " "%g" "\n", (double)ants.habitat.preyTough); r += b;
     std::snprintf(b, sizeof b, "preyWeak = " "%g" "\n", (double)ants.habitat.preyWeak); r += b;
     std::snprintf(b, sizeof b, "sugar2On = " "%s" "\n", ants.habitat.sugar2On ? "true" : "false"); r += b;
     std::snprintf(b, sizeof b, "sugar2X = " "%g" "\n", (double)ants.habitat.sugar2X); r += b;
@@ -4667,6 +4683,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "digBookStart = " "%g" "\n", (double)ants.tasks.digBookStart); r += b;
     std::snprintf(b, sizeof b, "digShareMax = " "%g" "\n", (double)ants.tasks.digShareMax); r += b;
     std::snprintf(b, sizeof b, "buildEager = " "%g" "\n", (double)ants.tasks.buildEager); r += b;
+    std::snprintf(b, sizeof b, "buildSpell = " "%g" "\n", (double)ants.tasks.buildSpell); r += b;
     std::snprintf(b, sizeof b, "digShareFast = " "%g" "\n", (double)ants.tasks.digShareFast); r += b;
     std::snprintf(b, sizeof b, "crowdPerNeed = " "%g" "\n", (double)ants.tasks.crowdPerNeed); r += b;
     std::snprintf(b, sizeof b, "crowdNeedMax = " "%g" "\n", (double)ants.tasks.crowdNeedMax); r += b;
@@ -4709,6 +4726,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "foragerGap = " "%g" "\n", (double)ants.tasks.foragerGap); r += b;
     std::snprintf(b, sizeof b, "doorQueue = " "%d" "\n", ants.tasks.doorQueue); r += b;
     std::snprintf(b, sizeof b, "foragerDoor = " "%d" "\n", ants.tasks.foragerDoor); r += b;
+    std::snprintf(b, sizeof b, "restDoor = " "%d" "\n", ants.tasks.restDoor); r += b;
     std::snprintf(b, sizeof b, "restRoom = " "%g" "\n", (double)ants.tasks.restRoom); r += b;
     std::snprintf(b, sizeof b, "restStill = " "%g" "\n", (double)ants.tasks.restStill); r += b;
     std::snprintf(b, sizeof b, "restStir = " "%g" "\n", (double)ants.tasks.restStir); r += b;

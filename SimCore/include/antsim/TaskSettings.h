@@ -37,6 +37,7 @@ namespace AntSim
         float digBookStart = 1.5f;        // ... und so viel häufiger fangen Gräberinnen an: Faktor (Z / digBookFrom) hoch das (Doc: Z-fach verbuchen)
         float digShareMax = 0.35f;        // im Zeitraffer gräbt höchstens dieser Anteil der Arbeiterinnen gleichzeitig (sonst bleibt niemand für die Futtersuche; Annahme, mit den kurzen Wegen draußen an Kammeranteil und Tiefe gemessen)
         float buildEager = 3.0f;          // so viel schneller entscheidet eine Gräberin draußen über das Bauen: sie ist nur wenige Sekunden dort (Annahme, auf rund 60 Einsätze je h bei 150 Tieren angepasst)
+        float buildSpell = 40.0f;         // ... und so viele s baut sie im Mittel, dann gräbt sie weiter; 0 = bis der frische Aushub nicht mehr riecht (Annahme)
         float digShareFast = 0.25f;       // ... und bei sehr hohem Tempo (Z = 1000) nur noch dieser (Annahme, am Wachstum gemessen)
         float crowdPerNeed = 1.0f;        // Grab-Reiz aus Gedränge: 1 je so viele wache Tiere in der Zone
         float crowdNeedMax = 30.0f;        // Grab-Reiz aus Gedränge: höchstens so viel
@@ -84,6 +85,7 @@ namespace AntSim
         float foragerGap = 6.0f;          // ... oder allein an einen Platz, der so viele Zellen von der nächsten Gruppe entfernt ist
         int doorQueue = 6;                // drängen sich so viele am Eingang, warten heimkehrende Gräberinnen mit Abstand, statt sich davor zu stapeln (Annahme), 0 = aus
         int foragerDoor = 14;             // ... aber nicht näher als so viele Zellen am Ausgang (der bleibt frei)
+        int restDoor = 22;                // näher am Ausgang (Zellen Laufweg) ruht niemand: Wer dort sitzt, geht tiefer oder wartet draußen mit Abstand, sonst verstopft die Öffnung (Annahme; kleine Völker weniger, unter 50 Tieren gar nicht), 0 = aus
         float restRoom = 0.25f;           // so viele Ruhende passen je mm² Boden, Wand oder Decke in Kammern (ein Leib ist 4 × 1 mm: eine Lage, Körper an Körper); mehr weichen aus, 0 = aus
         float restStill = 1500.0f;        // Ruhende sitzen am Stück: höchstens einmal in so vielen s stehen sie auf und suchen sich einen besseren Platz (Oh 2026, Lasius niger: 600 bis 1200 s Ruhe), 0 = aus
         float restStir = 60.0f;          // ... und dann für so viele s (Oh 2026: 0 bis 300 s Aktivität, meist als Arbeit)

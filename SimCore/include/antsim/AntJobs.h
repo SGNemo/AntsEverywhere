@@ -223,6 +223,7 @@ namespace AntSim
         bool ByFood(int3 c) const;
         bool Still(int i, float up = 1.0f) const;
         float Squeeze() const;
+        bool InDoorway(int3 c) const;
         bool WaitsOutside(const Ant& a, int i, int3 c);
         bool InPassage(int3 c) const;
         float CropFill(int i, const Ant& a);

@@ -156,6 +156,8 @@ namespace AntSim
 
         /// Schon geschlüpfte Arbeiterinnen (ohne Königin).
         int ActiveAnts() const { return Stats.IsCreated() ? Stats[AntStat::Hatched] : 0; }
+        /// So tief bleibt der Weg am Ausgang frei von Ruhenden: Ein kleines Volk verstopft ihn nicht und hat noch kaum Tiefe
+        int RestDoor() const { return (int)((float)Settings->tasks.restDoor * math::saturate((float)(ActiveAnts() - 50) / 200.0f)); }
 
         /// Grab-Ziel in mm³ je Ameise: Die Fläche wächst langsamer als die Zahl der Tiere (Toffin 2009).
         static float NestPerAnt(const AntSettings& s, int ants)

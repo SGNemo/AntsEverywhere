@@ -114,7 +114,7 @@ namespace AntSim
 
         // Überfüllter Ruheplatz: Wer an der Reihe ist auszuweichen (wie in Move), steht dafür auch aus einer langen Pause auf
         if (tasksOn != 0 && ts.restRoom > 0.0f && restLoad.IsCreated() && a.state == AntState::Rest && tasks[i].moves == 0 && tasks[i].task == Task::Rest &&
-            a.age >= p.callowAge && Spills(i, restLoad[crowdGrid.Index(a.cell)]) && !AtSurface(a.cell) && !IsCold(a.cell))
+            a.age >= p.callowAge && (InDoorway(a.cell) || Spills(i, restLoad[crowdGrid.Index(a.cell)])) && !AtSurface(a.cell) && !IsCold(a.cell))
         { AntTask tk = tasks[i]; tk.moves = 1; tasks[i] = tk; a.stepLength = math::min(a.stepLength, 1.5f); }
 
         a.progress += p.antSpeed * a.pace * gait[i] * (forage.on != 0 ? forage.Speed(i, a) : 1.0f) * dt / (math::max(a.stepLength, 0.1f) * grid.cell);
@@ -157,6 +157,9 @@ namespace AntSim
         if (load <= Squeeze() && Still(i)) return false;
         return load > 1.3f && (float)(math::hash(uint2((uint)i ^ 0x9111u, (uint)(time / 10.0f))) % 1000u) < 1000.0f * (1.0f - 1.3f / load);
     }
+
+    /// Sitzt sie im Nest so dicht am Ausgang, dass sie anderen den Weg versperrt?
+    bool AntDecideJob::InDoorway(int3 c) const { const int d = distOut[grid.Index(c)]; return ts.restDoor > 0 && d != Far && d < ts.restDoor; }
 
     bool AntDecideJob::WaitsOutside(const Ant& a, int i, int3 c)
     {
@@ -433,7 +436,8 @@ namespace AntSim
             (tasks[self].task == Task::Rest || tasks[self].task == Task::FoodRelay) && !AtSurface(c) && !IsCold(c))
         {
             float load = restLoad[crowdGrid.Index(c)];
-            if (load > 1.3f) // etwas Spiel, sonst zerfällt der Haufen, sobald jemand vorbeiläuft
+            if (InDoorway(c)) spill = true; // der Weg hinaus bleibt frei
+            else if (load > 1.3f) // etwas Spiel, sonst zerfällt der Haufen, sobald jemand vorbeiläuft
                 spill = Spills(self, load) || (tasks[self].moves != 0 && distFree[ci] != Far && !(load <= Squeeze() && Still(self)));
             else if (tasks[self].moves != 0 && tasks[self].task == Task::Rest && distFree[ci] != 0 && distFree[ci] != Far)
                 spill = true; // unterwegs zu einem freien Platz: geht bis dorthin, statt auf halbem Weg umzukehren

@@ -335,6 +335,9 @@ namespace AntSim
                 if (a.state == AntState::Explore) a.state = AntState::Rest;
             }
         }
+        // Bauen ist ein kurzer Einsatz zwischen zwei Ladungen: danach gräbt sie weiter, statt am Hügel zu bleiben. Im Zeitraffer nicht: dort nähme das Graben der Futtersuche die Tiere weg
+        if (ts.buildSpell > 0.0f && digBook <= 1.0f && tk.task == Task::Build && a.state == AntState::Explore && a.rng.NextFloat() < checkSec / math::max(checkSec, ts.buildSpell))
+        { tk.task = Task::Dig; tk.since = 0.0f; }
         // Durst draußen (Paket C): wer ohne Aufgabe draußen herumläuft (Heimweg nach dem Ablegen oder nach einer
         // erfolglosen Suche) und durstig wird, geht zur Wasserschale statt draußen zu vertrocknen
         if (forage.on != 0 && forage.s.seekWater && bio.IsCreated() && bio[i].water < forage.s.thirst && tk.task == Task::Rest &&
