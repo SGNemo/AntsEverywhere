@@ -76,6 +76,7 @@ namespace AntSim
                 if ((chunkLayers[chunk] & bit) == 0 && (chunkAirLayers[chunk] & bit) != 0) continue;
                 bool busy = false, anyStep = false;
                 int below = grid.size.x; // Index-Abstand zur Zelle darunter
+                const int layer = grid.Index(0, 0, 1) - grid.Index(0, 0, 0); // ... und zur Zelle davor oder dahinter
                 for (int z = z0; z < z1; z++)
                 {
                     int row = grid.Index(x0, y, z);
@@ -88,6 +89,10 @@ namespace AntSim
                         // Luft tut nichts; gewachsene, nicht zu trockene Erde, die aufliegt, bleibt liegen.
                         if (t == CellType::Air || t == CellType::Solid) continue; // Gegenstände und das Glas zwischen den Terrarien
                         if (t == CellType::Soil && cells[i - below] != CellType::Air && moisture[i] >= p.crumbleMoisture) continue;
+                        // Ringsum zu und darunter nicht leer: Diese Zelle kann weder fallen noch rutschen noch abbröckeln (lose auch nicht zusammensacken)
+                        if (x > 0 && x < grid.size.x - 1 && z > 0 && z < grid.size.z - 1 && cells[i - below] != CellType::Air &&
+                            cells[i - 1] != CellType::Air && cells[i + 1] != CellType::Air && cells[i - layer] != CellType::Air && cells[i + layer] != CellType::Air &&
+                            !(t == CellType::Loose && cells[i - below] == CellType::Loose && fill.IsCreated() && fill[i] < CellFill::Full && fill[i - below] < CellFill::Full)) continue;
                         anyStep = true;
                         bool stepped = Step(int3(x, y, z)); // C#: busy |= Step(...) (Step wird immer aufgerufen)
                         busy |= stepped;
@@ -160,12 +165,19 @@ namespace AntSim
             if (support == 0) failChance = 0.3f; // hängt frei in der Luft
             if (failChance <= 0.0f) return false; // hält sicher
 
+            // Was nur ganz langsam nachgibt, wird bei jeder großen Runde (alle SweepTicks) einmal für die ganze Zeit ausgelost.
+            // Sonst müsste jede Decke in jedem Tick angesehen werden, und große Nester rechneten mehrmals so langsam.
+            const bool slow = support > 0;
+            if (slow && !fullSweep) return false;
+            if (slow) failChance = 1.0f - math::pow(1.0f - math::min(failChance, 0.9f), (float)SweepTicks);
+
             if (rng.NextFloat() < failChance)
             {
                 stats[SoilStat::Collapses] = stats[SoilStat::Collapses] + 1;
                 Move(q, below, CellType::Loose);
+                return true;
             }
-            return true; // wackelt: weiter beobachten
+            return !slow; // hängt frei: weiter beobachten
         }
 
         // Teilgefüllte lose Zellen sacken in eine darunterliegende, nicht volle lose Zelle zusammen.
@@ -194,7 +206,7 @@ namespace AntSim
         if (t == CellType::Loose) return Slide(q, m);
 
         // Sehr trockene Erde bröckelt an steilen Kanten ab und rieselt nach – wie echter Sand.
-        if (t != CellType::Soil || m >= p.crumbleMoisture) return false;
+        if (t != CellType::Soil || m >= p.crumbleMoisture || !fullSweep) return false; // wie oben: einmal je große Runde
         int start = rng.NextInt(4);
         for (int k = 0; k < 4; k++)
         {
@@ -204,9 +216,9 @@ namespace AntSim
             if (Air(side) && Air(sideBelow))
             {
                 float r = rng.NextFloat();
-                if (r < p.collapseRate * 2.0f * (1.0f - m / p.crumbleMoisture))
-                    Move(q, sideBelow, CellType::Loose);
-                return true; // steile Kante: weiter beobachten
+                if (r >= 1.0f - math::pow(1.0f - p.collapseRate * 2.0f * (1.0f - m / p.crumbleMoisture), (float)SweepTicks)) return false;
+                Move(q, sideBelow, CellType::Loose);
+                return true;
             }
         }
         return false;

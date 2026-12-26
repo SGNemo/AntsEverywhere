@@ -10,6 +10,7 @@
 //   Gänge, die weit genug von anderen Kammern weg sind, bekommen eine neue Kammer. So wächst das Nest in Stufen.
 #pragma once
 #include "antsim/Api.h"
+#include <memory>
 #include <cstdint>
 #include <vector>
 #include "antsim/umath.h"
@@ -22,6 +23,7 @@
 
 namespace AntSim
 {
+    struct PassMemo; // AntNestJobs.h
     struct AntFood; // antsim/Nutrition.h
     class SimWorld;
 
@@ -110,6 +112,7 @@ namespace AntSim
 
         // (in C# privat)
         NativeArray<int> tipRequest;
+        std::shared_ptr<PassMemo> passMemo; // Merkzettel der Wege-Berechnung (NestFieldJob), kein Zustand
         NativeArray<AntFood> noFood; // [nicht speichern]
         NativeArray<float4> noSources; // [nicht speichern]
 
@@ -162,9 +165,10 @@ namespace AntSim
         }
 
         /// Ziel-Nestvolumen in Zellen für die jetzige Koloniegröße.
+        float NestAge() const; // das Nest wird auch bei gleicher Zahl von Tieren langsam weiter ausgebaut
         float NestTarget() const
         {
-            return math::max(1.0f, NestPerAnt(*Settings, ActiveAnts()) * ActiveAnts() * math::pow(grid.cell * 10.0f, -3.0f));
+            return math::max(1.0f, NestPerAnt(*Settings, ActiveAnts()) * ActiveAnts() * NestAge() * math::pow(grid.cell * 10.0f, -3.0f));
         }
 
         /// 0..1: Wie weit ist das Nest für die jetzige Koloniegröße fertig gegraben?

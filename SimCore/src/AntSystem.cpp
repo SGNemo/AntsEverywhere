@@ -359,6 +359,8 @@ namespace AntSim
 
     void AntSystem::ScheduleTick(int64_t tick, float tickSeconds, SoilSystem* soil)
     {
+        // Viele Tiere treiben erst den Schacht: sonst graben sie an vielen Gängen zugleich und holen kaum Futter
+        p.galleryFrom = math::lerp(Settings->galleryFrom, math::max(Settings->galleryFrom, Settings->galleryFromCrowd), math::saturate(((float)ActiveAnts() - 400.0f) / 600.0f));
         GridInfo g = grid;
         AntSettings* s = Settings;
         bool foodOn = FoodOn && Food.IsCreated() && Food.Length() == Ants.Length();
@@ -390,7 +392,7 @@ namespace AntSim
         {
             NestFieldJob j;
             j.habitat = World != nullptr && World->Habitat.On ? &World->Habitat : nullptr;
-            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase());
+            j.grid = g; j.p = p; j.tick = tick; j.time = (float)((double)tick * tickSeconds); j.seed = seed; j.digDemand = DigDemand; if (!passMemo) passMemo = std::make_shared<PassMemo>(); passMemo->Next((size_t)soil->Cells.Length()); j.passable = passMemo.get(); j.wetZone = soil->WetZone; j.p.galleryUp = s->galleryUp * math::sqrt(math::max(0.0f, World != nullptr ? (float)World->Clock.day : 0.0f) * (float)ActiveAnts() / 200.0f); j.p.galleryOpen = 1.0f + ActiveAnts() / math::max(1.0f, s->galleryCrew); j.p.chamberLow *= math::saturate(2.0f - (float)ActiveAnts() / 400.0f); j.p.deepFirst = DeepFirst(); j.p.deepFocus = math::lerp(Settings->deepFocus, math::max(Settings->deepFocus, Settings->lateFocus), LatePhase()); j.p.deepSlope = math::lerp(Settings->deepSlope, Settings->lateSlope, LatePhase());
             j.tasksOn = (byte)(s->tasks.tasksOn ? 1 : 0);
             j.cells = soil->Cells; j.heightMap = soil->HeightMap; j.initialHeight = soil->InitialHeight;
             j.ants = Ants; j.brood = BroodItems; j.chambers = Chambers; j.shapes = ChamberShape; j.info = ChamberInfo;
@@ -530,7 +532,9 @@ namespace AntSim
             j.chambers = Chambers; j.shapes = ChamberShape; j.brood = BroodItems;
             j.forageOn = (byte)(foodOn && World != nullptr && World->Ants.Settings->foraging.foragingOn ? 1 : 0);
             j.dt = tickSeconds; j.tick = tick; j.foodOn = (byte)(foodOn ? 1 : 0); j.food = foodOn ? Food : noFood; j.foodTrail = FoodTrail; j.recruit = Recruit;
-            j.tipRequest = tipRequest; j.deepen = Deepen; j.digDemand = DigDemand;
+            j.p.galleryReach = math::max(5.0f, s->galleryReach * math::pow((float)math::max(1, ActiveAnts()) / 150.0f, 0.33f));
+            j.doors = Doors(); j.p.chamberMax = s->chamberCrew > 0.0f ? 2.0f + ActiveAnts() / s->chamberCrew : 1.0e6f;
+            j.wetZone = soil->WetZone; j.tipRequest = tipRequest; j.deepen = Deepen; j.digDemand = DigDemand;
             j.corpses = Corpses;
             j.zones = Zones; j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.carryLoads = CarryLoads;
             // Graben: Zeitraffer-Verbuchung mit eigener Schwelle (Doc: Ladungen Z-fach; hier Z / digBookFrom, höchstens eine Zelle je Handlung)
@@ -588,6 +592,12 @@ namespace AntSim
         const float mm = grid.cell * 10.0f;
         const float cm3 = (float)Stats[AntStat::NestVolume] * mm * mm * mm / 1000.0f;
         return cm3 / math::max(2.0f, Settings->depthLateFrom * ActiveAnts() / 1000.0f);
+    }
+
+    float AntSystem::NestAge() const
+    {
+        const float day = World != nullptr ? (float)World->Clock.day : 0.0f;
+        return math::max(1.0f, Settings->nestWeek + Settings->nestAgeGrow * math::log(math::max(1.0f, day) / 7.0f));
     }
 
     float AntSystem::RoomWork() const

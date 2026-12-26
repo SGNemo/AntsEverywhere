@@ -101,6 +101,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.khDrop0") { ants.khDrop0 = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.khDropN") { ants.khDropN = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.khMaxLoads") { ants.khMaxLoads = std::atoi(v.c_str()); return true; }
+    if (k == "ants.pressShoulder") { ants.pressShoulder = std::atoi(v.c_str()); return true; }
     if (k == "ants.pressBuild") { ants.pressBuild = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.roofHeight") { ants.roofHeight = std::atoi(v.c_str()); return true; }
     if (k == "ants.khPick") { ants.khPick = (float)std::atof(v.c_str()); return true; }
@@ -144,12 +145,26 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.sideFocus") { ants.sideFocus = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryGo") { ants.galleryGo = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryStart") { ants.galleryStart = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryFrom") { ants.galleryFrom = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryFromCrowd") { ants.galleryFromCrowd = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryDeep") { ants.galleryDeep = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryCrew") { ants.galleryCrew = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryWander") { ants.galleryWander = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryGap") { ants.galleryGap = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryOut") { ants.galleryOut = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryReach") { ants.galleryReach = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryHigh") { ants.galleryHigh = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.chamberCrew") { ants.chamberCrew = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.chamberAside") { ants.chamberAside = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryCalm") { ants.galleryCalm = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryRoom") { ants.galleryRoom = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.shaftApart") { ants.shaftApart = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryFork") { ants.galleryFork = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryDown") { ants.galleryDown = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryNest") { ants.galleryNest = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.galleryLoop") { ants.galleryLoop = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.galleryUp") { ants.galleryUp = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.entranceApart") { ants.entranceApart = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepCrowd") { ants.deepCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.deepSlope") { ants.deepSlope = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
@@ -213,6 +228,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.glassWalk") { ants.glassWalk = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.nestVolumePerAnt") { ants.nestVolumePerAnt = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.nestVolumeFade") { ants.nestVolumeFade = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.nestWeek") { ants.nestWeek = (float)std::atof(v.c_str()); return true; }
+    if (k == "ants.nestAgeGrow") { ants.nestAgeGrow = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.nestVolumeMin") { ants.nestVolumeMin = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.crowdAvoid") { ants.crowdAvoid = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.crowding") { ants.crowding = (float)std::atof(v.c_str()); return true; }
@@ -865,6 +882,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "khDrop0") { ants.khDrop0 = (float)std::atof(v.c_str()); return true; }
     if (k == "khDropN") { ants.khDropN = (float)std::atof(v.c_str()); return true; }
     if (k == "khMaxLoads") { ants.khMaxLoads = std::atoi(v.c_str()); return true; }
+    if (k == "pressShoulder") { ants.pressShoulder = std::atoi(v.c_str()); return true; }
     if (k == "pressBuild") { ants.pressBuild = (float)std::atof(v.c_str()); return true; }
     if (k == "roofHeight") { ants.roofHeight = std::atoi(v.c_str()); return true; }
     if (k == "khPick") { ants.khPick = (float)std::atof(v.c_str()); return true; }
@@ -908,12 +926,26 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "sideFocus") { ants.sideFocus = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryGo") { ants.galleryGo = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryStart") { ants.galleryStart = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryFrom") { ants.galleryFrom = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryFromCrowd") { ants.galleryFromCrowd = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryDeep") { ants.galleryDeep = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryCrew") { ants.galleryCrew = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryWander") { ants.galleryWander = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryGap") { ants.galleryGap = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryOut") { ants.galleryOut = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryReach") { ants.galleryReach = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryHigh") { ants.galleryHigh = (float)std::atof(v.c_str()); return true; }
+    if (k == "chamberCrew") { ants.chamberCrew = (float)std::atof(v.c_str()); return true; }
+    if (k == "chamberAside") { ants.chamberAside = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryCalm") { ants.galleryCalm = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryRoom") { ants.galleryRoom = (float)std::atof(v.c_str()); return true; }
     if (k == "shaftApart") { ants.shaftApart = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryFork") { ants.galleryFork = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryDown") { ants.galleryDown = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryNest") { ants.galleryNest = (float)std::atof(v.c_str()); return true; }
     if (k == "galleryLoop") { ants.galleryLoop = (float)std::atof(v.c_str()); return true; }
+    if (k == "galleryUp") { ants.galleryUp = (float)std::atof(v.c_str()); return true; }
+    if (k == "entranceApart") { ants.entranceApart = (float)std::atof(v.c_str()); return true; }
     if (k == "deepCrowd") { ants.deepCrowd = (float)std::atof(v.c_str()); return true; }
     if (k == "deepSlope") { ants.deepSlope = (float)std::atof(v.c_str()); return true; }
     if (k == "chamberRadiusMin") { ants.chamberRadiusMin = (float)std::atof(v.c_str()); return true; }
@@ -977,6 +1009,8 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "glassWalk") { ants.glassWalk = (float)std::atof(v.c_str()); return true; }
     if (k == "nestVolumePerAnt") { ants.nestVolumePerAnt = (float)std::atof(v.c_str()); return true; }
     if (k == "nestVolumeFade") { ants.nestVolumeFade = (float)std::atof(v.c_str()); return true; }
+    if (k == "nestWeek") { ants.nestWeek = (float)std::atof(v.c_str()); return true; }
+    if (k == "nestAgeGrow") { ants.nestAgeGrow = (float)std::atof(v.c_str()); return true; }
     if (k == "nestVolumeMin") { ants.nestVolumeMin = (float)std::atof(v.c_str()); return true; }
     if (k == "crowdAvoid") { ants.crowdAvoid = (float)std::atof(v.c_str()); return true; }
     if (k == "crowding") { ants.crowding = (float)std::atof(v.c_str()); return true; }
@@ -1629,6 +1663,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.khDrop0") { std::snprintf(b, sizeof b, "%g", (double)ants.khDrop0); out = b; return true; }
     if (k == "ants.khDropN") { std::snprintf(b, sizeof b, "%g", (double)ants.khDropN); out = b; return true; }
     if (k == "ants.khMaxLoads") { std::snprintf(b, sizeof b, "%d", ants.khMaxLoads); out = b; return true; }
+    if (k == "ants.pressShoulder") { std::snprintf(b, sizeof b, "%d", ants.pressShoulder); out = b; return true; }
     if (k == "ants.pressBuild") { std::snprintf(b, sizeof b, "%g", (double)ants.pressBuild); out = b; return true; }
     if (k == "ants.roofHeight") { std::snprintf(b, sizeof b, "%d", ants.roofHeight); out = b; return true; }
     if (k == "ants.khPick") { std::snprintf(b, sizeof b, "%g", (double)ants.khPick); out = b; return true; }
@@ -1672,12 +1707,26 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.sideFocus") { std::snprintf(b, sizeof b, "%g", (double)ants.sideFocus); out = b; return true; }
     if (k == "ants.galleryGo") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryGo); out = b; return true; }
     if (k == "ants.galleryStart") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryStart); out = b; return true; }
+    if (k == "ants.galleryFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFrom); out = b; return true; }
+    if (k == "ants.galleryFromCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFromCrowd); out = b; return true; }
+    if (k == "ants.galleryDeep") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDeep); out = b; return true; }
+    if (k == "ants.galleryCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryCrew); out = b; return true; }
+    if (k == "ants.galleryWander") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryWander); out = b; return true; }
+    if (k == "ants.galleryGap") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryGap); out = b; return true; }
+    if (k == "ants.galleryOut") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryOut); out = b; return true; }
+    if (k == "ants.galleryReach") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryReach); out = b; return true; }
+    if (k == "ants.galleryHigh") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryHigh); out = b; return true; }
+    if (k == "ants.chamberCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberCrew); out = b; return true; }
+    if (k == "ants.chamberAside") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberAside); out = b; return true; }
     if (k == "ants.galleryCalm") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryCalm); out = b; return true; }
     if (k == "ants.galleryRoom") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryRoom); out = b; return true; }
     if (k == "ants.shaftApart") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftApart); out = b; return true; }
     if (k == "ants.galleryFork") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFork); out = b; return true; }
     if (k == "ants.galleryDown") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDown); out = b; return true; }
+    if (k == "ants.galleryNest") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryNest); out = b; return true; }
     if (k == "ants.galleryLoop") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryLoop); out = b; return true; }
+    if (k == "ants.galleryUp") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryUp); out = b; return true; }
+    if (k == "ants.entranceApart") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceApart); out = b; return true; }
     if (k == "ants.deepCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepCrowd); out = b; return true; }
     if (k == "ants.deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
     if (k == "ants.chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
@@ -1741,6 +1790,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.glassWalk") { std::snprintf(b, sizeof b, "%g", (double)ants.glassWalk); out = b; return true; }
     if (k == "ants.nestVolumePerAnt") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumePerAnt); out = b; return true; }
     if (k == "ants.nestVolumeFade") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumeFade); out = b; return true; }
+    if (k == "ants.nestWeek") { std::snprintf(b, sizeof b, "%g", (double)ants.nestWeek); out = b; return true; }
+    if (k == "ants.nestAgeGrow") { std::snprintf(b, sizeof b, "%g", (double)ants.nestAgeGrow); out = b; return true; }
     if (k == "ants.nestVolumeMin") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumeMin); out = b; return true; }
     if (k == "ants.crowdAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.crowdAvoid); out = b; return true; }
     if (k == "ants.crowding") { std::snprintf(b, sizeof b, "%g", (double)ants.crowding); out = b; return true; }
@@ -2393,6 +2444,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "khDrop0") { std::snprintf(b, sizeof b, "%g", (double)ants.khDrop0); out = b; return true; }
     if (k == "khDropN") { std::snprintf(b, sizeof b, "%g", (double)ants.khDropN); out = b; return true; }
     if (k == "khMaxLoads") { std::snprintf(b, sizeof b, "%d", ants.khMaxLoads); out = b; return true; }
+    if (k == "pressShoulder") { std::snprintf(b, sizeof b, "%d", ants.pressShoulder); out = b; return true; }
     if (k == "pressBuild") { std::snprintf(b, sizeof b, "%g", (double)ants.pressBuild); out = b; return true; }
     if (k == "roofHeight") { std::snprintf(b, sizeof b, "%d", ants.roofHeight); out = b; return true; }
     if (k == "khPick") { std::snprintf(b, sizeof b, "%g", (double)ants.khPick); out = b; return true; }
@@ -2436,12 +2488,26 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "sideFocus") { std::snprintf(b, sizeof b, "%g", (double)ants.sideFocus); out = b; return true; }
     if (k == "galleryGo") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryGo); out = b; return true; }
     if (k == "galleryStart") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryStart); out = b; return true; }
+    if (k == "galleryFrom") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFrom); out = b; return true; }
+    if (k == "galleryFromCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFromCrowd); out = b; return true; }
+    if (k == "galleryDeep") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDeep); out = b; return true; }
+    if (k == "galleryCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryCrew); out = b; return true; }
+    if (k == "galleryWander") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryWander); out = b; return true; }
+    if (k == "galleryGap") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryGap); out = b; return true; }
+    if (k == "galleryOut") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryOut); out = b; return true; }
+    if (k == "galleryReach") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryReach); out = b; return true; }
+    if (k == "galleryHigh") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryHigh); out = b; return true; }
+    if (k == "chamberCrew") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberCrew); out = b; return true; }
+    if (k == "chamberAside") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberAside); out = b; return true; }
     if (k == "galleryCalm") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryCalm); out = b; return true; }
     if (k == "galleryRoom") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryRoom); out = b; return true; }
     if (k == "shaftApart") { std::snprintf(b, sizeof b, "%g", (double)ants.shaftApart); out = b; return true; }
     if (k == "galleryFork") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryFork); out = b; return true; }
     if (k == "galleryDown") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryDown); out = b; return true; }
+    if (k == "galleryNest") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryNest); out = b; return true; }
     if (k == "galleryLoop") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryLoop); out = b; return true; }
+    if (k == "galleryUp") { std::snprintf(b, sizeof b, "%g", (double)ants.galleryUp); out = b; return true; }
+    if (k == "entranceApart") { std::snprintf(b, sizeof b, "%g", (double)ants.entranceApart); out = b; return true; }
     if (k == "deepCrowd") { std::snprintf(b, sizeof b, "%g", (double)ants.deepCrowd); out = b; return true; }
     if (k == "deepSlope") { std::snprintf(b, sizeof b, "%g", (double)ants.deepSlope); out = b; return true; }
     if (k == "chamberRadiusMin") { std::snprintf(b, sizeof b, "%g", (double)ants.chamberRadiusMin); out = b; return true; }
@@ -2505,6 +2571,8 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "glassWalk") { std::snprintf(b, sizeof b, "%g", (double)ants.glassWalk); out = b; return true; }
     if (k == "nestVolumePerAnt") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumePerAnt); out = b; return true; }
     if (k == "nestVolumeFade") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumeFade); out = b; return true; }
+    if (k == "nestWeek") { std::snprintf(b, sizeof b, "%g", (double)ants.nestWeek); out = b; return true; }
+    if (k == "nestAgeGrow") { std::snprintf(b, sizeof b, "%g", (double)ants.nestAgeGrow); out = b; return true; }
     if (k == "nestVolumeMin") { std::snprintf(b, sizeof b, "%g", (double)ants.nestVolumeMin); out = b; return true; }
     if (k == "crowdAvoid") { std::snprintf(b, sizeof b, "%g", (double)ants.crowdAvoid); out = b; return true; }
     if (k == "crowding") { std::snprintf(b, sizeof b, "%g", (double)ants.crowding); out = b; return true; }
@@ -3157,6 +3225,7 @@ std::vector<std::string> SettingNames()
         "ants.khDrop0",
         "ants.khDropN",
         "ants.khMaxLoads",
+        "ants.pressShoulder",
         "ants.pressBuild",
         "ants.roofHeight",
         "ants.khPick",
@@ -3200,12 +3269,26 @@ std::vector<std::string> SettingNames()
         "ants.sideFocus",
         "ants.galleryGo",
         "ants.galleryStart",
+        "ants.galleryFrom",
+        "ants.galleryFromCrowd",
+        "ants.galleryDeep",
+        "ants.galleryCrew",
+        "ants.galleryWander",
+        "ants.galleryGap",
+        "ants.galleryOut",
+        "ants.galleryReach",
+        "ants.galleryHigh",
+        "ants.chamberCrew",
+        "ants.chamberAside",
         "ants.galleryCalm",
         "ants.galleryRoom",
         "ants.shaftApart",
         "ants.galleryFork",
         "ants.galleryDown",
+        "ants.galleryNest",
         "ants.galleryLoop",
+        "ants.galleryUp",
+        "ants.entranceApart",
         "ants.deepCrowd",
         "ants.deepSlope",
         "ants.chamberRadiusMin",
@@ -3269,6 +3352,8 @@ std::vector<std::string> SettingNames()
         "ants.glassWalk",
         "ants.nestVolumePerAnt",
         "ants.nestVolumeFade",
+        "ants.nestWeek",
+        "ants.nestAgeGrow",
         "ants.nestVolumeMin",
         "ants.crowdAvoid",
         "ants.crowding",
@@ -3929,6 +4014,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "khDrop0 = " "%g" "\n", (double)ants.khDrop0); r += b;
     std::snprintf(b, sizeof b, "khDropN = " "%g" "\n", (double)ants.khDropN); r += b;
     std::snprintf(b, sizeof b, "khMaxLoads = " "%d" "\n", ants.khMaxLoads); r += b;
+    std::snprintf(b, sizeof b, "pressShoulder = " "%d" "\n", ants.pressShoulder); r += b;
     std::snprintf(b, sizeof b, "pressBuild = " "%g" "\n", (double)ants.pressBuild); r += b;
     std::snprintf(b, sizeof b, "roofHeight = " "%d" "\n", ants.roofHeight); r += b;
     std::snprintf(b, sizeof b, "khPick = " "%g" "\n", (double)ants.khPick); r += b;
@@ -3972,12 +4058,26 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "sideFocus = " "%g" "\n", (double)ants.sideFocus); r += b;
     std::snprintf(b, sizeof b, "galleryGo = " "%g" "\n", (double)ants.galleryGo); r += b;
     std::snprintf(b, sizeof b, "galleryStart = " "%g" "\n", (double)ants.galleryStart); r += b;
+    std::snprintf(b, sizeof b, "galleryFrom = " "%g" "\n", (double)ants.galleryFrom); r += b;
+    std::snprintf(b, sizeof b, "galleryFromCrowd = " "%g" "\n", (double)ants.galleryFromCrowd); r += b;
+    std::snprintf(b, sizeof b, "galleryDeep = " "%g" "\n", (double)ants.galleryDeep); r += b;
+    std::snprintf(b, sizeof b, "galleryCrew = " "%g" "\n", (double)ants.galleryCrew); r += b;
+    std::snprintf(b, sizeof b, "galleryWander = " "%g" "\n", (double)ants.galleryWander); r += b;
+    std::snprintf(b, sizeof b, "galleryGap = " "%g" "\n", (double)ants.galleryGap); r += b;
+    std::snprintf(b, sizeof b, "galleryOut = " "%g" "\n", (double)ants.galleryOut); r += b;
+    std::snprintf(b, sizeof b, "galleryReach = " "%g" "\n", (double)ants.galleryReach); r += b;
+    std::snprintf(b, sizeof b, "galleryHigh = " "%g" "\n", (double)ants.galleryHigh); r += b;
+    std::snprintf(b, sizeof b, "chamberCrew = " "%g" "\n", (double)ants.chamberCrew); r += b;
+    std::snprintf(b, sizeof b, "chamberAside = " "%g" "\n", (double)ants.chamberAside); r += b;
     std::snprintf(b, sizeof b, "galleryCalm = " "%g" "\n", (double)ants.galleryCalm); r += b;
     std::snprintf(b, sizeof b, "galleryRoom = " "%g" "\n", (double)ants.galleryRoom); r += b;
     std::snprintf(b, sizeof b, "shaftApart = " "%g" "\n", (double)ants.shaftApart); r += b;
     std::snprintf(b, sizeof b, "galleryFork = " "%g" "\n", (double)ants.galleryFork); r += b;
     std::snprintf(b, sizeof b, "galleryDown = " "%g" "\n", (double)ants.galleryDown); r += b;
+    std::snprintf(b, sizeof b, "galleryNest = " "%g" "\n", (double)ants.galleryNest); r += b;
     std::snprintf(b, sizeof b, "galleryLoop = " "%g" "\n", (double)ants.galleryLoop); r += b;
+    std::snprintf(b, sizeof b, "galleryUp = " "%g" "\n", (double)ants.galleryUp); r += b;
+    std::snprintf(b, sizeof b, "entranceApart = " "%g" "\n", (double)ants.entranceApart); r += b;
     std::snprintf(b, sizeof b, "deepCrowd = " "%g" "\n", (double)ants.deepCrowd); r += b;
     std::snprintf(b, sizeof b, "deepSlope = " "%g" "\n", (double)ants.deepSlope); r += b;
     std::snprintf(b, sizeof b, "chamberRadiusMin = " "%g" "\n", (double)ants.chamberRadiusMin); r += b;
@@ -4041,6 +4141,8 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "glassWalk = " "%g" "\n", (double)ants.glassWalk); r += b;
     std::snprintf(b, sizeof b, "nestVolumePerAnt = " "%g" "\n", (double)ants.nestVolumePerAnt); r += b;
     std::snprintf(b, sizeof b, "nestVolumeFade = " "%g" "\n", (double)ants.nestVolumeFade); r += b;
+    std::snprintf(b, sizeof b, "nestWeek = " "%g" "\n", (double)ants.nestWeek); r += b;
+    std::snprintf(b, sizeof b, "nestAgeGrow = " "%g" "\n", (double)ants.nestAgeGrow); r += b;
     std::snprintf(b, sizeof b, "nestVolumeMin = " "%g" "\n", (double)ants.nestVolumeMin); r += b;
     std::snprintf(b, sizeof b, "crowdAvoid = " "%g" "\n", (double)ants.crowdAvoid); r += b;
     std::snprintf(b, sizeof b, "crowding = " "%g" "\n", (double)ants.crowding); r += b;
