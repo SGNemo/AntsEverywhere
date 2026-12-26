@@ -166,6 +166,15 @@ namespace AntSim
         return (float)(math::hash(uint2((uint)i ^ 0x0a17u, (uint)(time / 30.0f))) % 1000u) >= 1000.0f * enter;
     }
 
+    /// Näher als 2 cm an einer Futterstelle: dort sitzt keine Müßige den Trinkenden im Weg.
+    bool AntDecideJob::ByFood(int3 c) const
+    {
+        if (forage.on == 0) return false;
+        for (int k = 0; k < forage.sources.Length(); k++)
+            if (forage.sources[k].amount > 0.0f && math::length((forage.sources[k].pos - float3(c)).xz()) < 20.0f) return true;
+        return false;
+    }
+
     /// Enger Durchgang draußen: links und rechts steigt es binnen 6 mm wandhoch an.
     bool AntDecideJob::InPassage(int3 c) const
     {
@@ -448,7 +457,7 @@ namespace AntSim
         if (waits)
         {
             passage = InPassage(c);
-            if (!passage && (forage.on == 0 || forage.SmellAt(float3(c)) <= ts.waitTrail) && restLoad[crowdGrid.Index(c)] <= 1.0f && math::length(float2((c - doors.Near(grid, c)).xz())) >= (float)ts.foragerDoor) { a.stepLength = p.restPause; return; }
+            if (!passage && !ByFood(c) && (forage.on == 0 || forage.SmellAt(float3(c)) <= ts.waitTrail) && restLoad[crowdGrid.Index(c)] <= 1.0f && math::length(float2((c - doors.Near(grid, c)).xz())) >= math::max((float)ts.foragerDoor, 20.0f)) { a.stepLength = p.restPause; return; } // dicht am Eingang bleibt der Boden frei
             awake = true;
         }
         int dHere = field[ci];
@@ -567,9 +576,9 @@ namespace AntSim
         {
             const int jam = doors.second.y >= 0 && grid.Zone((float)c.x) == 2 ? doorJam.y : doorJam.x;
             const float far = math::length((door - float3(c)).xz());
-            const float hold = 10.0f + 24.0f * (float)(math::hash(uint2((uint)self ^ 0x0d00u, (uint)(time / 300.0f))) % 1000u) / 1000.0f;
+            const float hold = 16.0f + 30.0f * (float)(math::hash(uint2((uint)self ^ 0x0d00u, (uint)(time / 300.0f))) % 1000u) / 1000.0f;
             const bool turn = (float)(math::hash(uint2((uint)self ^ 0x0d01u, (uint)(time / 15.0f + a.threshold * 7.0f))) % 1000u) >= 1000.0f * (float)jam / (float)ts.doorQueue; // für 15 s gleich entschieden
-            if (!turn && far >= 9.0f && far <= hold) { a.stepLength = 3.0f; return; }
+            if (!turn && far >= 14.0f && far <= hold) { a.stepLength = 3.0f; return; }
         }
         // Aushub: erst zügig auf die Seite, auf der dieses Nest ablegt (ShouldDrop), dort sucht sie sich eine Stelle.
         float3 toDump = float3::zero();

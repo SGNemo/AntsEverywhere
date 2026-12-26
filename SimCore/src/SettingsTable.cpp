@@ -284,6 +284,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "food.solicitRate") { motion.food.solicitRate = (float)std::atof(v.c_str()); return true; }
     if (k == "food.giveFed") { motion.food.giveFed = (float)std::atof(v.c_str()); return true; }
     if (k == "food.giveSpread") { motion.food.giveSpread = (float)std::atof(v.c_str()); return true; }
+    if (k == "food.begFed") { motion.food.begFed = (float)std::atof(v.c_str()); return true; }
     if (k == "food.giveEase") { motion.food.giveEase = (float)std::atof(v.c_str()); return true; }
     if (k == "food.giveKeep") { motion.food.giveKeep = (float)std::atof(v.c_str()); return true; }
     if (k == "food.giveStarved") { motion.food.giveStarved = (float)std::atof(v.c_str()); return true; }
@@ -1044,6 +1045,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "solicitRate") { motion.food.solicitRate = (float)std::atof(v.c_str()); return true; }
     if (k == "giveFed") { motion.food.giveFed = (float)std::atof(v.c_str()); return true; }
     if (k == "giveSpread") { motion.food.giveSpread = (float)std::atof(v.c_str()); return true; }
+    if (k == "begFed") { motion.food.begFed = (float)std::atof(v.c_str()); return true; }
     if (k == "giveEase") { motion.food.giveEase = (float)std::atof(v.c_str()); return true; }
     if (k == "giveKeep") { motion.food.giveKeep = (float)std::atof(v.c_str()); return true; }
     if (k == "giveStarved") { motion.food.giveStarved = (float)std::atof(v.c_str()); return true; }
@@ -1808,6 +1810,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "food.solicitRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.solicitRate); out = b; return true; }
     if (k == "food.giveFed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveFed); out = b; return true; }
     if (k == "food.giveSpread") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveSpread); out = b; return true; }
+    if (k == "food.begFed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.begFed); out = b; return true; }
     if (k == "food.giveEase") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveEase); out = b; return true; }
     if (k == "food.giveKeep") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveKeep); out = b; return true; }
     if (k == "food.giveStarved") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveStarved); out = b; return true; }
@@ -2568,6 +2571,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "solicitRate") { std::snprintf(b, sizeof b, "%g", (double)motion.food.solicitRate); out = b; return true; }
     if (k == "giveFed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveFed); out = b; return true; }
     if (k == "giveSpread") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveSpread); out = b; return true; }
+    if (k == "begFed") { std::snprintf(b, sizeof b, "%g", (double)motion.food.begFed); out = b; return true; }
     if (k == "giveEase") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveEase); out = b; return true; }
     if (k == "giveKeep") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveKeep); out = b; return true; }
     if (k == "giveStarved") { std::snprintf(b, sizeof b, "%g", (double)motion.food.giveStarved); out = b; return true; }
@@ -3332,6 +3336,7 @@ std::vector<std::string> SettingNames()
         "food.solicitRate",
         "food.giveFed",
         "food.giveSpread",
+        "food.begFed",
         "food.giveEase",
         "food.giveKeep",
         "food.giveStarved",
@@ -4102,6 +4107,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "solicitRate = " "%g" "\n", (double)motion.food.solicitRate); r += b;
     std::snprintf(b, sizeof b, "giveFed = " "%g" "\n", (double)motion.food.giveFed); r += b;
     std::snprintf(b, sizeof b, "giveSpread = " "%g" "\n", (double)motion.food.giveSpread); r += b;
+    std::snprintf(b, sizeof b, "begFed = " "%g" "\n", (double)motion.food.begFed); r += b;
     std::snprintf(b, sizeof b, "giveEase = " "%g" "\n", (double)motion.food.giveEase); r += b;
     std::snprintf(b, sizeof b, "giveKeep = " "%g" "\n", (double)motion.food.giveKeep); r += b;
     std::snprintf(b, sizeof b, "giveStarved = " "%g" "\n", (double)motion.food.giveStarved); r += b;

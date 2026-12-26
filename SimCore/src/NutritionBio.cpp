@@ -352,6 +352,16 @@ namespace AntSim
                 if (got > 0.0f) cropMolar[i] = (f.crop * cropMolar[i] + got * m) / (f.crop + got);
                 stats[FoodStat::SugarIn] += (int)(3420.0f * got * m + 0.5f); // 342 g je mol
                 f.crop += got;
+                // Noch nicht satt: gleich weiter zum nächsten Tropfen in Reichweite, ohne abzusetzen
+                int next = f.crop < desired - 0.02f ? habitat->FindAphid(a.cell) : -1;
+                // Kein Tropfen da: meist betastet sie die Laus noch eine Weile, bis einer kommt
+                if (next < 0 && f.crop < desired - 0.02f && f.rng.NextFloat() < 0.75f) next = f.partner - DrinkAphid;
+                if (next >= 0)
+                {
+                    f.partner = DrinkAphid + next;
+                    f.timer = p.tapTime * (0.8f + 0.4f * f.rng.NextFloat());
+                    end = false;
+                }
             }
         }
         else end = true;

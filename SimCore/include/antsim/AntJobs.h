@@ -202,6 +202,7 @@ namespace AntSim
         /// Nest voll: Ruhende warten draußen, bis wieder Ruheplätze frei sind.
         bool Spills(int i, float load) const;
         bool BroodFull(int i) const;
+        bool ByFood(int3 c) const;
         bool Still(int i, float up = 1.0f) const;
         float Squeeze() const;
         bool WaitsOutside(const Ant& a, int i, int3 c);

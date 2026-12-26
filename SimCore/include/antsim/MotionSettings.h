@@ -21,7 +21,8 @@ namespace AntSim
         float begThreshold = 0.55f;     // unter diesem Vorrat (0..1) bettelt eine Ameise Nestgenossinnen an
         float solicitRate = 0.4f;       // Betteln: Chance je s, dass eine Nachbarin mit vollerem Kropf darauf eingeht
         float giveFed = 0.25f;          // satte Bettlerin: die Geberin gibt so viel ihres Kropfs ab
-        float giveSpread = 1.8f;        // Futter weitergeben: Bereitschaft je Ameise lognormal mit dieser Streuung, fest fürs Leben (Planckaert 2019: 20 % leisten über 60 % der Übergaben), 0 = alle gleich
+        float giveSpread = 2.2f;        // Futter weitergeben: Bereitschaft je Ameise lognormal mit dieser Streuung, fest fürs Leben (Planckaert 2019: 20 % leisten über 60 % der Übergaben), 0 = alle gleich
+        float begFed = 0.03f;           // so oft betteln und füttern Satte im Vergleich zu einer Hungrigen (Annahme, an 2 bis 3 Gaben je Tier und Stunde gemessen)
         float giveEase = 0.05f;         // ... so oft willigt eine mittlere Ameise ein, wenn sie gefragt wird (Annahme)
         float giveKeep = 1.2f;          // ... und so voll behält die weniger fleißige Hälfte ihren Kropf (Anteil am üblichen), die fleißigsten 20 % geben bis 0,15 (Annahme)
         float giveStarved = 0.85f;      // ausgehungerte Bettlerin: so viel (fast alles)

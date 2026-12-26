@@ -91,7 +91,7 @@ namespace AntSim
     struct ANTSIM_API FoodParams
     {
         byte enabled = 0;
-        float cropCapacity = 0, drinkRate = 0, shareRate = 0, minShareTime = 0, hungerTime = 0, queenHungerTime = 0, digestRate = 0, ownNeed = 0;
+        float begFed = 1.0f, cropCapacity = 0, drinkRate = 0, shareRate = 0, minShareTime = 0, hungerTime = 0, queenHungerTime = 0, digestRate = 0, ownNeed = 0;
         float begThreshold = 0, solicitRate = 0, giveSpread = 0, giveEase = 1, giveKeep = 0, giveFed = 0, giveStarved = 0, larvaHungerTime = 0, larvaMeal = 0, larvaNeed = 0, larvaFeedTime = 0, larvaFeedRate = 0, starveSlow = 0;
         float sourceVolume = 0, refillTime = 0, sourceRadius = 0, groomRate = 0, groomTime = 0, groomSpread = 0, groomMax = 0, contactCells = 0;
         float2 sourcePos;

@@ -18,7 +18,7 @@ namespace AntSim
         r.minShareTime = math::max(0.0f, s->minShareTime); r.hungerTime = math::max(1.0f, s->hungerTime); r.queenHungerTime = math::max(1.0f, s->queenHungerTime);
         r.digestRate = math::max(0.0f, s->digestRate); r.ownNeed = math::max(0.01f, s->ownNeed);
         r.begThreshold = math::saturate(s->begThreshold); r.solicitRate = math::max(0.0f, s->solicitRate);
-        r.giveSpread = math::max(0.0f, s->giveSpread); r.giveKeep = math::saturate(s->giveKeep); r.giveEase = math::max(0.01f, s->giveEase); r.giveFed = math::saturate(s->giveFed); r.giveStarved = math::saturate(s->giveStarved);
+        r.giveSpread = math::max(0.0f, s->giveSpread); r.giveKeep = math::saturate(s->giveKeep); r.giveEase = math::max(0.01f, s->giveEase); r.begFed = math::saturate(s->begFed); r.giveFed = math::saturate(s->giveFed); r.giveStarved = math::saturate(s->giveStarved);
         r.larvaHungerTime = math::max(1.0f, s->larvaHungerTime); r.larvaMeal = math::max(0.001f, s->larvaMeal); r.larvaNeed = math::max(0.001f, s->larvaNeed);
         r.larvaFeedTime = math::max(0.5f, s->larvaFeedTime); r.larvaFeedRate = math::max(0.0f, s->larvaFeedRate); r.starveSlow = math::saturate(s->starveSlow);
         r.sourceVolume = math::max(0.0f, s->sourceVolume); r.refillTime = math::max(1.0f, s->refillTime); r.sourceRadius = math::max(0.5f, s->sourceRadius);
@@ -412,7 +412,9 @@ namespace AntSim
     {
         Ant a = ants[i];
         AntFood f = food[i];
-        if (f.rng.NextFloat() >= p.solicitRate * interval) { food[i] = f; return false; }
+        // Satte betteln selten, Hungrige ständig
+        const float eager = p.begFed + (1.0f - p.begFed) * math::saturate(2.0f * (1.0f - f.reserve));
+        if (f.rng.NextFloat() >= p.solicitRate * interval * eager) { food[i] = f; return false; }
         float capI = Capacity(a);
         float fillI = f.crop / capI;
         // Vorab parallel gesucht (Anfang der Runde)? In einer Runde werden Geberinnen nur weniger (sie sind dann
@@ -639,7 +641,8 @@ namespace AntSim
     {
         Ant a = ants[i];
         AntFood f = food[i];
-        if (f.rng.NextFloat() >= p.solicitRate * interval || ((!Willing(i, a) || f.crop < Keeps(i) * Capacity(a)) && !(BioOn() && protein[i] > 0.5f * p.larvaBite))) { food[i] = f; return false; }
+        const float eager = p.begFed + (1.0f - p.begFed) * math::saturate(2.0f * math::max(1.0f - f.reserve, f.seen)); // unter Satten eilt es nicht
+        if (f.rng.NextFloat() >= p.solicitRate * interval * eager || ((!Willing(i, a) || f.crop < Keeps(i) * Capacity(a)) && !(BioOn() && protein[i] > 0.5f * p.larvaBite))) { food[i] = f; return false; }
         float fillI = f.crop / Capacity(a);
         int best = -1;
         float bestFill = fillI - 0.3f;
@@ -666,7 +669,8 @@ namespace AntSim
         AntFood r = food[best];
         float space = Capacity(ants[best]) - r.crop;
         float give = math::min(space, f.crop * GiveShare(r, f));
-        bool preyOnly = BioOn() && give <= 1e-4f && protein[i] > 0.5f * p.larvaBite;
+        // Beute allein reicht sie nur einer, die selbst keine hat, und behält einen Bissen: sonst wandert sie ewig im Kreis
+        bool preyOnly = BioOn() && give <= 1e-4f && protein[i] > (a.state == AntState::Rest ? 2.0f : 0.5f) * p.larvaBite && protein[best] < 0.5f * p.larvaBite;
         if (preyOnly) give = math::min(f.crop, 1e-3f); // nur Beute weitergeben: kurzer Kontakt
         if (give <= 1e-4f && !preyOnly) { food[i] = f; return false; }
         float dur = math::max(p.minShareTime, give / p.shareRate) * math::exp(0.4f * (f.rng.NextFloat() * 2.0f - 1.0f));
