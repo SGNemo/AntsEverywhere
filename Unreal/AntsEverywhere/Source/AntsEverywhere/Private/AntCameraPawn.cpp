@@ -98,7 +98,7 @@ void AAntCameraPawn::SnapToSide(int32 S)
 {
 	const float Want = S * 90.f;
 	Yaw += FMath::FindDeltaAngleDegrees(Yaw, Want);
-	Pitch = 5.f;
+	if (!bAtNest) Pitch = 5.f; // am offenen Nest richtet FrameNest sie gleich neu aus, flach schwenkte sie durch die Erde
 	NestSide = -1;
 	bWantNest = bAtNest;
 }
