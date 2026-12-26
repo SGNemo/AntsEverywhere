@@ -88,7 +88,10 @@ for x, y, z in nass.tolist():
 film = sorted((*k, *v) for k, v in spanne.items())
 l = q["lauf"]
 s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(l[:, :2], axis=0), axis=1))]
-l = np.stack([np.interp(np.linspace(0, s[-1], 96), s, l[:, k]) for k in range(4)], 1)
+# Die letzten 60 Punkte sind die Verlängerung bis zur Scheibe: hinten angehängt, damit sich das Ufer davor nicht verschiebt
+bis = s[-61]
+wo = np.r_[np.linspace(0, bis, 96), np.arange(bis + bis / 95, s[-1] + 1e-6, bis / 95)]
+l = np.stack([np.interp(wo, s, l[:, k]) for k in range(4)], 1)
 with open(os.path.join(HERE, "..", "..", "SimCore", "include", "antsim", "BachShapes.inc"), "w", encoding="utf-8") as f:
     f.write("// Erzeugt von Tools/Deko/bach_backen.py – nicht von Hand ändern.\n"
             "// Bachlauf von der Felsstufe zum Tümpel: { x, z, halbe Breite, Tiefe } in Zellen (Terrarium 200 x 120), gleiche Abstände.\n"
