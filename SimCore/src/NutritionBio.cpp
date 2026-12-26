@@ -245,7 +245,7 @@ namespace AntSim
                 food[i] = f;
                 return true;
             }
-            if (k >= 0) { kind = HabitatItem::Protein; partner = DrinkPrey + k; timer = p.preyTime * jitter; }
+            if (k >= 0) { kind = HabitatItem::Protein; partner = DrinkPrey + k; timer = (habitat->PreyItems[k].kind == PreyKind::FruitFly ? p.preyTime : p.bigPreyTime) * jitter; }
         }
         // Sammlerin, die Zucker holen will, füllt an der Quelle bis zum Wunschvolumen auf, auch wenn sie halb voll ankommt (sie geht
         // schon unter goAgain los oder wurde am Eingang noch gefüttert). Sonst stand sie dort, bis die Suchzeit um war

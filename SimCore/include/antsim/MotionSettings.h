@@ -73,6 +73,7 @@ namespace AntSim
         float cropDrink = 2.0f;         // Durstige nehmen bis zu so viele µl je Kolonietag aus dem eigenen Kropf auf (Flüssigfutter ist auch Wasser)
         float preyLoad = 0.3f;          // mg Eiweiß, die eine Sammlerin je Gang vom Beutestück abschneidet (Annahme)
         float preyTime = 20.0f;         // so viele s dauert das Abschneiden
+        float bigPreyTime = 240.0f;     // ... an Grille und Mehlwurm: durch den harten Panzer nagen und Saft lecken dauert Minuten (Annahme)
         float tapTime = 8.0f;           // so viele s dauert das Betasten einer Blattlaus
         float larvaDays = 3.0f;         // so viele Kolonietage bleibt eine satte Larve ohne Futter satt (gestoppte: 10×); 3 ergibt etwa 1 mg Eiweiß je Arbeiterin (Studien-Dokument)
         float larvaProtein = 0.16f;     // mg Eiweiß machen eine Larve von hungrig zu satt (1 mg je Arbeiterin über 9,5 Tage)

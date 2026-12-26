@@ -419,7 +419,7 @@ namespace AntSim
                     }
                     break;
                 }
-                if (tk.task == Task::Rest && forage.on != 0 && (forager || atDoor || (forage.s.seekWater && bio[i].water < 0.6f * forage.s.thirst)) && ForageStart(a, i, checkSec))
+                if (tk.task == Task::Rest && forage.on != 0 && (forager || atDoor || forage.minds[i].called != 0 || (forage.s.seekWater && bio[i].water < 0.6f * forage.s.thirst)) && ForageStart(a, i, checkSec))
                 {
                     tk.task = (byte)(a.foodKnown != 0 ? Task::Forage : Task::Scout);
                     tk.since = 0.0f;
