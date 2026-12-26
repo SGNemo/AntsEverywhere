@@ -30,6 +30,9 @@ try {
   // Simulation (linkshändig, Unity-Achsen) → three.js (rechtshändig): z spiegeln
   const mirrorZ = a => { for (let i = 2; i < a.length; i += 3) a[i] = -a[i]; return a; };
 
+  // Unreal dreht die Normale einer Instanz nur und rechnet ungleiche Skalierung NICHT heraus (CalcTangentToWorldNoScale). three.js teilt durch das
+  // Quadrat und zeigte dadurch Beine und Fühler glatt, die im Spiel hell-dunkel geringelt waren. Hier genauso rechnen wie Unreal
+  THREE.ShaderChunk.defaultnormal_vertex = THREE.ShaderChunk.defaultnormal_vertex.replace(/dot\( im\[ (\d) \], im\[ \d \] \)/g, 'length( im[ $1 ] )');
   // ---------------------------------------------------------------- Materialien (wie Unreal)
   const lin = (r, g, b) => new THREE.Color(r, g, b); // Werte sind linear
   // Rechnung aus ae_materialien_ameisen.py (render.mjs übersetzt sie), Ausgänge wie die Zusatz-Ausgänge des Custom-Knotens
