@@ -113,6 +113,17 @@ namespace AntSim
         float prey = ProteinStimulus(i);
         float st = full && !thirsty && !fetch ? 0.0f : math::max(CollectStimulus(i, a, 0.0f), ScoutStimulus(i, a, 0.0f));
         float stPrey = prey > 0.0f ? math::max(CollectStimulus(i, a, prey), ScoutStimulus(i, a, prey)) : 0.0f;
+        if (minds[i].called != 0)
+        {
+            const int k = minds[i].called - 1;
+            if (!thirsty && !CarriesProtein(i) && k < sources.Length() && sources[k].big != 0 && sources[k].radius > 0.0f)
+            {
+                if (a.rng.NextFloat() >= 0.3f * dt) return false; // gleich, aber nicht alle im selben Augenblick
+                Begin(a, i, true);
+                return true;
+            }
+            ForagerMind m = minds[i]; m.called = 0; minds[i] = m;
+        }
         if (thirsty) st = math::max(st, (1.0f - bio[i].water) * weather);
         if (fetch) st = math::max(st, broodDry * weather);
         if (st <= 0.0f && stPrey <= 0.0f) return false;
@@ -151,7 +162,7 @@ namespace AntSim
         a.carryTime = 0.0f;
         a.foodTrip = 0;
         m.guide = ForageGuide::None; m.first = ForageGuide::None;
-        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.pushed = 0; m.lost = 0; m.onTrail = 0; m.spurned = 0; m.pull = 0.0f; m.source = -1;
+        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.pushed = 0; m.lost = 0; m.onTrail = 0; m.spurned = 0; m.linger = 0.0f; m.pull = 0.0f; m.source = -1;
         m.encounters = 0.0f;
         m.visited = 0;
         m.want = ForageSource::Sugar;
@@ -166,6 +177,7 @@ namespace AntSim
             if (k >= 0) (sources[k].kind == ForageSource::Protein ? pro : sug) *= s.kindLoyal; // bleibt meist bei ihrer Futterart
             if (pro > 0.0f && a.rng.NextFloat() < pro / (pro + sug + 0.02f)) m.want = ForageSource::Protein;
         }
+        if (m.called != 0) m.want = ForageSource::Protein;
         // Je Futterart merkt sie sich eine Stelle (Zucker und Beute liegen an verschiedenen Orten; Annahme)
         if (m.want != ForageSource::Water && m.altGoal != 0)
         {
@@ -188,6 +200,7 @@ namespace AntSim
         int place = a.foodKnown != 0 ? SourceAt(b.goal) : -1;
         m.hunt = (byte)(m.want == ForageSource::Protein ? 1 : 0);
         m.noProtein = (byte)(!forPrey && s.seekProtein && !(place >= 0 && sources[place].kind == ForageSource::Protein) && a.rng.NextFloat() < s.proteinRefuse * (1.0f - m.proteinSeen) ? 1 : 0);
+        if (m.called != 0) m.noProtein = 0;
         if (m.noProtein != 0 && m.want == ForageSource::Protein) { m.want = ForageSource::Sugar; m.hunt = 0; }
         b.desiredVolume = DesiredVolume(m.desire, m.hungerSeen);
         if (m.want != ForageSource::Water) b.trips += 1.0f; // Sammelgänge machen zur Sammlerin, Trinken nicht
@@ -246,6 +259,8 @@ namespace AntSim
     {
         if (m.satisfied == 0 || src.kind == ForageSource::Water) return false;
         if (src.kind == ForageSource::Protein && src.amount < 0.5f * preyLoad) return false; // Fliege ganz mitgenommen: dort ist nichts mehr
+        // Große Beute kann niemand allein heimtragen: fast jede Finderin legt eine Spur und ruft, bis genug daran sitzen
+        if (src.big != 0 && s.bigPrey && s.callGroup > 0.0f) return a.rng.NextFloat() < s.layBigPrey * math::saturate(2.0f - 2.0f * (float)src.drinkers / math::max(1.0f, s.callCrowd));
         float q = s.layChance;
         if (src.kind == ForageSource::Protein) q *= math::lerp(s.layProtein, math::max(s.layProtein, s.layProteinNeed), src.big != 0 && s.bigPrey ? 1.0f : m.proteinSeen); // große Beute: ruft immer Hilfe
         else q *= math::lerp(s.layPoor, 1.0f, Taste(src));
@@ -283,6 +298,23 @@ namespace AntSim
                 minds[i] = m;
             }
             return;
+        }
+        // An der Läusepflanze: ist lange kein Tropfen für sie da, macht sie den Platz frei
+        if (m.drank == 0 && a.foodTrip == 0 && m.want == ForageSource::Sugar && m.milker == 0)
+        {
+            int k = -1;
+            for (int q = 0; q < sources.Length() && k < 0; q++) if (sources[q].plant != 0 && sources[q].radius > 0.0f && math::length((sources[q].pos - float3(a.cell)).xz()) < sources[q].radius + 5.0f) k = q;
+            if (k >= 0 && m.spurned != sources[k].item + 1)
+            {
+                minds[i].linger = m.linger += dt;
+                if (m.linger > s.aphidWait * (0.6f + 0.8f * a.threshold))
+                {
+                    m.linger = 0.0f; m.spurned = (byte)(sources[k].item + 1); m.guide = ForageGuide::Search; m.commit = 0; m.dir = float3::zero();
+                    if (food[i].crop >= 0.4f * Desired(a, b.desiredVolume)) a.foodTrip = 1;
+                    minds[i] = m;
+                    return;
+                }
+            }
         }
         if (m.drank == 0 && a.foodTrip == 0 && m.want == ForageSource::Sugar && food[i].crop >= FullCrop * Desired(a, b.desiredVolume))
         {
@@ -384,7 +416,7 @@ namespace AntSim
     {
         if (a.state != AntState::Forage || !AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) return 1.0f;
         // Auf vertrautem, von der Kolonie markiertem Boden schneller als auf fremdem (29,9 gegen 24,0 mm/s, Devigne und Detrain 2002)
-        float own = math::lerp(1.0f, s.homeSpeed, home[grid.Column(a.cell)]);
+        float own = s.openSpeed * math::lerp(1.0f, s.homeSpeed, home[grid.Column(a.cell)]);
         if (a.foodKnown == 0 || !(minds[i].guide == ForageGuide::Memory || a.foodTrip == 1)) return own;
         return SmellAt(float3(a.cell)) >= 2.0f ? math::max(own, s.memorySpeed) : own;
     }
@@ -435,7 +467,7 @@ namespace AntSim
             turn = a.rng.NextFloat(-1.5f, 1.5f);
         }
         m.dir = dir;
-        m.pull = back ? 1.5f : 1.8f; // weg: der Knick soll auch wirklich gelaufen werden
+        m.pull = s.searchPull * (back ? 0.85f : 1.0f); // weg: der Knick soll auch wirklich gelaufen werden
         m.commit = (back ? 13 : 9) + a.rng.NextInt(0, 12);
     }
 
@@ -548,7 +580,8 @@ namespace AntSim
             return;
         }
         int known = a.foodKnown != 0 ? SourceAt(bio[i].goal) : -1;
-        if (a.foodKnown != 0 && (known < 0 || sources[known].kind == m.want) && a.rng.NextFloat() < MemoryChance(s, visits) * (known < 0 ? 1.0f : math::lerp(s.returnPoor, 1.0f, Taste(sources[known]))))
+        if (m.called != 0) m.guide = ForageGuide::Trail; // der frischen Spur der Finderin nach
+        else if (a.foodKnown != 0 && (known < 0 || sources[known].kind == m.want) && a.rng.NextFloat() < MemoryChance(s, visits) * (known < 0 ? 1.0f : math::lerp(s.returnPoor, 1.0f, Taste(sources[known]))))
         {
             m.guide = ForageGuide::Memory;
         }
@@ -594,6 +627,12 @@ namespace AntSim
         }
         // Futter riechen; Wasser verrät sich weiter durch die feuchte Luft (Zahl ist Annahme)
         int src = m.drank == 2 ? -1 : SourceNear(float3(c), m.want == ForageSource::Water ? s.smellWater : m.want == ForageSource::Protein ? s.sensePrey : s.smellFood, m.want, m.spurned);
+        if (m.called != 0)
+        {
+            // Gerufene lassen Fliegen am Wegrand liegen
+            const ForageSource& q = sources[m.called - 1];
+            src = q.radius > 0.0f && math::length((q.pos - float3(c)).xz()) <= s.sensePrey ? m.called - 1 : -1;
+        }
         if (src < 0 && m.drank == 0 && m.guide != ForageGuide::Memory && m.want == ForageSource::Sugar && m.noProtein == 0 && ProteinStimulus(i) > 0.1f)
         {
             // Beute gefunden, und die Larven brauchen sie: mitnehmen
@@ -606,11 +645,13 @@ namespace AntSim
             src = SourceNear(float3(c), s.smellFood, ForageSource::Sugar, m.spurned);
             if (src >= 0) m.want = ForageSource::Sugar;
         }
-        if (src < 0 && s.bigPrey && m.drank == 0 && m.guide != ForageGuide::Memory && m.want == ForageSource::Sugar && !CarriesProtein(i))
+        // Wer zu einer bekannten Zuckerstelle unterwegs ist, lässt sich nur manchmal ablenken
+        const bool turnsOff = m.guide != ForageGuide::Memory || math::hash(uint2((uint)i ^ 0x6712u, (uint)(bio[i].trips))) % 100u < 40u;
+        if (src < 0 && s.bigPrey && m.drank == 0 && turnsOff && m.want == ForageSource::Sugar && !CarriesProtein(i))
         {
             // Große Beute (Grille, Mehlwurm) lassen auch satte Nester nicht liegen
             const int k = SourceNear(float3(c), s.sensePrey, ForageSource::Protein);
-            if (k >= 0 && sources[k].big != 0) { src = k; m.want = ForageSource::Protein; }
+            if (k >= 0 && sources[k].big != 0) { src = k; m.want = ForageSource::Protein; m.guide = ForageGuide::Search; }
         }
         if (src >= 0)
         {
@@ -638,9 +679,10 @@ namespace AntSim
         }
         if (m.forkCool > 0) m.forkCool--;
         if (m.pushed > 0) m.pushed--;
-        if (m.guide == ForageGuide::Memory)
+        if (m.called != 0 && (m.guide != ForageGuide::Trail || m.drank != 0 || sources[m.called - 1].radius <= 0.0f)) { m.called = 0; m.guide = ForageGuide::Search; m.commit = 0; } // Beute weg oder angekommen
+        if (m.called != 0 || m.guide == ForageGuide::Memory)
         {
-            float3 to = float3(a.foodMem);
+            float3 to = m.called != 0 ? sources[m.called - 1].pos : float3(a.foodMem);
             if (m.want == ForageSource::Water)
             {
                 int k = SourceNear(float3(c), 1e6f, ForageSource::Water);
@@ -653,7 +695,7 @@ namespace AntSim
             // Gedächtnis plus Spur: Liegt auf dem Weg eine Spur, bleibt sie darauf und wählt auch an Gabelungen nach dem Duft
             if (--m.commit <= 0)
             {
-                bool on = m.want == ForageSource::Sugar && math::length(float3(to.x - c.x, 0.0f, to.z - c.z)) > 12.0f && SmellAt(float3(c)) >= 0.5f && FollowTrail(a, m, c, false, goal);
+                bool on = (m.want == ForageSource::Sugar || m.called != 0) && math::length(float3(to.x - c.x, 0.0f, to.z - c.z)) > 12.0f && SmellAt(float3(c)) >= 0.5f && FollowTrail(a, m, c, false, goal);
                 if (!on) { m.dir = goal; m.pull = 2.5f; m.commit = 3; }
             }
         }
@@ -668,7 +710,7 @@ namespace AntSim
             }
             m.commit--;
         }
-        if (m.guide != ForageGuide::Memory && m.commit <= 0)
+        if (m.called == 0 && m.guide != ForageGuide::Memory && m.commit <= 0)
         {
             if (m.guide == ForageGuide::Trail)
             {
@@ -748,6 +790,15 @@ namespace AntSim
             s.amount = it.amount;
             s.molar = it.molar;
             s.kind = kind; s.item = k; s.plant = (byte)(it.kind == HabitatItem::Plant ? 1 : 0);
+            if (s.plant != 0)
+            {
+                // Es zählen nur Tropfen, die schon groß genug sind, und die Wartenden bekommen die ersten
+                float ready = 0.0f;
+                for (int q = 0; q < w.Habitat.Aphids.Length(); q++) if (w.Habitat.Aphids[q].alive != 0 && w.Habitat.Aphids[q].drop >= 0.04f) ready += w.Habitat.Aphids[q].drop;
+                for (int q = 1; q < w.Ants.Ants.Length() && ready > 0.0f; q++)
+                    if (w.Ants.Ants[q].state == AntState::Forage && Minds[q].linger > 0.0f && Minds[q].drank == 0 && !(q < w.Ants.Orders.Length() && w.Ants.Orders[q].kind != OrderKind::None) && math::length((float3(w.Ants.Ants[q].cell) - s.pos).xz()) < s.radius + 5.0f) ready -= 0.1f;
+                s.amount = math::max(0.0f, ready);
+            }
         }
         UpdatePrey(w);
         if (n > 0 || w.Habitat.On) return;
@@ -1044,7 +1095,19 @@ namespace AntSim
                 // Wer vergeblich jagte, geht seltener wieder jagen, ein Fund macht das wett (Ravary 2007)
                 if (m.drank != 0 && m.want == ForageSource::Protein) m.vain = 0.0f;
                 else if (m.hunt != 0) m.vain += 1.0f;
-                m.hunt = 0;
+                m.hunt = 0; m.called = 0;
+                if (m.drank != 0 && m.lay != 0 && m.want == ForageSource::Protein && s.bigPrey && m.source >= 0 && m.source < Sources.Length() && Sources[m.source].big != 0 && Sources[m.source].amount > 1.0f)
+                {
+                    // Große Beute: sie rüttelt die Nächsten auf, und die laufen ihrer Spur nach
+                    int left = (int)math::round(s.callGroup * math::saturate(1.0f - (float)Sources[m.source].drinkers / math::max(1.0f, s.callCrowd)));
+                    for (int j = 1; j < ants.Length() && left > 0; j++)
+                    {
+                        const int q = 1 + (j + i) % (ants.Length() - 1); // nicht immer dieselben
+                        if (q == i || ants[q].state != AntState::Rest || Minds[q].called != 0 || (q < w.Ants.TaskState.Length() && w.Ants.TaskState[q].task != Task::Rest)) continue; // nur Müßige
+                        if (math::cmax(math::abs(ants[q].cell - a.cell)) > (int)s.callRange) continue;
+                        Minds[q].called = (byte)(m.source + 1); left--;
+                    }
+                }
                 if (m.drank != 0 && m.want == ForageSource::Water && BroodDry > 0.0f) WetBroodRoom(w, s.broodWater * math::max(1.0f, w.Clock.timeLapse));
                 if (m.drank == 0) Stats[ForageStat::Failed]++;
                 else if (m.satisfied != 0 && m.want != ForageSource::Water) // wer nur getrunken hat, wirbt nicht

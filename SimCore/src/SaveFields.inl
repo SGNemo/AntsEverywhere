@@ -476,6 +476,8 @@ template <typename V> static void Walk(ForagerMind& o, V& v)
     v("lean", o.lean);
     v("excite", o.excite);
     v("hunt", o.hunt);
+    v("linger", o.linger);
+    v("called", o.called);
     v("vain", o.vain);
     v("heat", o.heat);
     v("last", o.last);

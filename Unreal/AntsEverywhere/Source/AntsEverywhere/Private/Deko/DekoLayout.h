@@ -44,6 +44,18 @@ namespace Deko
 	/// Körnchen und Krümelboden werfen keinen eigenen Schatten
 	inline bool IsFlat(int i) { return i >= KoernerA && i <= TeppichC; }
 	/// Moos, Blätter, Bäumchen: bewegen sich im Luftzug und bleiben vor der Scheibe
+	/// Halbmesser (cm) ausladender Pflanzenteile bei Größe 1, 0 = klein oder kein Teil, das Wasser verdecken kann
+	inline float Ausladung(int i)
+	{
+		if (i >= StreuA && i <= StreuH) return 3.6f;
+		if (i >= FalllaubA && i <= FalllaubP) return 1.3f;
+		if (i >= WedelA && i <= WedelC) return 2.1f;
+		if (i >= GrasA && i <= GrasH) return 1.0f;
+		if (i >= HalmA && i <= HalmE) return 1.3f;
+		if (i >= KrautA && i <= KrautE) return 0.9f;
+		if (i == AstA || i == AstB) return 3.0f;
+		return 0.0f;
+	}
 	inline bool IsLeaf(int i) { return (i >= MoosA && i <= LaubD) || (i >= KieferA && i <= LoewenzahnB) || (i >= ImmergruenA && i <= FalllaubP); }
 	extern const char* const MeshNames[MeshCount];
 	/// Textursatz/Material je Form: "steine" -> M_Deko_steine

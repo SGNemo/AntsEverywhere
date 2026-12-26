@@ -36,7 +36,7 @@ if "nur-kern" not in sys.argv:
     r = np.random.default_rng(3)
     ns = sum(np.sin(c @ (w := r.normal(size=3) * f) + r.uniform(0, 6)) / k for k, f in enumerate((3, 4, 6, 9, 13, 19), 1)) / 2.0
     d, _ = cKDTree(q["wv"]).query(c)
-    trocken = np.clip((d - .30 - .22 * ns) / .34, 0, 1)                                      # Spritzwasser: breiter, unregelmäßiger nasser Hof
+    trocken = np.clip((d - .50 - .30 * ns) / .45, 0, 1)                                      # Spritzwasser: breiter, unregelmäßiger nasser Hof
     trocken = np.minimum(trocken, np.clip((c[:, 2] - .10 - .06 * ns) / .12, 0, 1))          # am Becken zieht das Wasser hoch
     sauber = np.clip((c[:, 2] + .15 + .18 * ns) / .35, .0, 1)
     voll = netz("bachfels_voll", q["fv"], q["ff"])
@@ -58,7 +58,7 @@ if "nur-kern" not in sys.argv:
     K.manifest["SM_Bachfels"] = {k: v for k, v in B.fertig["SM_Bachfels"].items() if k != "quelle"}
     B.bilder("T_Deko_wand", "rock_face_01", "", 2048, 1024)
     # Wasserhaut aus felsfall.py: UV = (quer cm, Laufzeit in 1/12 s), daran fließt das Material: Wo das Wasser schnell ist, zieht sich das Muster von
-    # selbst in die Länge. Eckenfarbe: R = Abstand zum Rand (1 = 0,1 cm), G = Luft im Wasser (weiß), B = Fuß über dem Becken.
+    # selbst in die Länge. Eckenfarbe: R = Rand (0 = am Fels), G = Luft im Wasser (weiß), B = Dicke / 0,3 cm.
     w = netz("wasserfall", q["wv"], q["wf"])
     w.polygons.foreach_set("use_smooth", np.ones(len(w.polygons), bool))
     uv = w.uv_layers.new(name="UVMap")
@@ -66,8 +66,9 @@ if "nur-kern" not in sys.argv:
     w.loops.foreach_get("vertex_index", li)
     wd = q["wd"][li]
     uv.data.foreach_set("uv", np.c_[wd[:, 3], wd[:, 4] * 12].astype(np.float32).ravel())
+    w.normals_split_custom_set_from_vertices(q["wn"].tolist())                                # aus dem Raster, glatter als aus den Dreiecken
     a = w.color_attributes.new("Rand", "FLOAT_COLOR", "POINT")
-    a.data.foreach_set("color", np.c_[q["wd"][:, :3], np.ones(len(q["wd"]))].astype(np.float32).ravel())
+    a.data.foreach_set("color", np.c_[q["wd"][:, :2], q["wd"][:, 5] / .3, np.ones(len(q["wd"]))].astype(np.float32).ravel())
     w.color_attributes.active_color = a
     K.save("SM_Wasserfall", w, "wasserfall")
     with open(os.path.join(K.OUT, "bach.json"), "w", encoding="utf-8") as f:
@@ -87,7 +88,10 @@ for x, y, z in nass.tolist():
 film = sorted((*k, *v) for k, v in spanne.items())
 l = q["lauf"]
 s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(l[:, :2], axis=0), axis=1))]
-l = np.stack([np.interp(np.linspace(0, s[-1], 96), s, l[:, k]) for k in range(4)], 1)
+# Die letzten 60 Punkte sind die Verlängerung bis zur Scheibe: hinten angehängt, damit sich das Ufer davor nicht verschiebt
+bis = s[-61]
+wo = np.r_[np.linspace(0, bis, 96), np.arange(bis + bis / 95, s[-1] + 1e-6, bis / 95)]
+l = np.stack([np.interp(wo, s, l[:, k]) for k in range(4)], 1)
 with open(os.path.join(HERE, "..", "..", "SimCore", "include", "antsim", "BachShapes.inc"), "w", encoding="utf-8") as f:
     f.write("// Erzeugt von Tools/Deko/bach_backen.py – nicht von Hand ändern.\n"
             "// Bachlauf von der Felsstufe zum Tümpel: { x, z, halbe Breite, Tiefe } in Zellen (Terrarium 200 x 120), gleiche Abstände.\n"

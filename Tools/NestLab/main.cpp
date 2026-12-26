@@ -118,6 +118,28 @@ static int Mitlaufen(int c, char** v)
 		std::printf("Ameise %4d: Weg %5.1f cm, Ruck Kamera %.4f gegen Kopf %.4f mm, Drehung im Mittel %.2f, höchstens %.1f Grad je Bild, Sprünge %d, tief in Erde %d, Decke niedrig %d, Blick steil %d, Himmel %d, schief %d, Erde dicht davor %d von %d Bildern\n",
 			i, weg, 10 * std::sqrt(ruck / bilder), 10 * std::sqrt(kopf / bilder), dreh / bilder, drehMax, spruenge, inErde, eng, steil, himmel, schief, dicht, bilder);
 	}
+	// Zuschauen bei Königin und Brut: nie in der Erde, freie Sicht aufs Ziel, ruhiges Bild
+	for (int was = 1; was <= 2; was++)
+	{
+		AntCam::WatchCam cam; AntCam::Pose alt;
+		int ziel = -1, drinnen = 0, verdeckt = 0, bilder = 0, pflege = 0; double abstand = 0, tempo = 0;
+		for (int k = 0; k < w.Ants.BroodItems.Length() && ziel < 0; k++) if (w.Ants.BroodItems[k].stage != Brood::None && w.Ants.BroodItems[k].carrier == 0) ziel = k;
+		if (was == 2 && ziel < 0) break;
+		for (int k = 0; k < 1800; k++)
+		{
+			if (k % 3 == 0) w.Step(1);
+			w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
+			const int3 bc = was == 2 ? w.Ants.BroodItems[ziel].cell : int3(0, 0, 0);
+			const float3 auf = was == 1 ? w.Motion.Bodies[0].thorax : g.origin + float3(bc.x + 0.5f, bc.y + 0.5f, bc.z + 0.5f) * g.cell;
+			const AntCam::Pose p = cam.Step(auf, 0.9f, dt, w.Motion.Bodies, w.Ants.Ants.Length(), was == 1 ? 0 : -1, fest);
+			const float l = math::length(auf - p.pos);
+			bool zu = false; for (float d = 0.05f; d < l - 0.12f && !zu; d += 0.02f) zu = fest(p.pos + p.fwd * d);
+			drinnen += fest(p.pos); verdeckt += zu; abstand += l; if (k > 0) tempo += math::length(p.pos - alt.pos) / dt;
+			int an = 0; for (int i = 1; i < w.Motion.Food.Food.Length(); i++) { const auto& f = w.Motion.Food.Food[i]; an += was == 1 ? f.role == FoodRole::LickQueen : (f.role == FoodRole::LickBrood || f.role == FoodRole::FeedLarva); }
+			pflege += an > 0; alt = p; bilder++;
+		}
+		std::printf("Zuschauen %s: in Erde %d, verdeckt %d von %d Bildern, Abstand %.2f cm, Kameratempo %.2f cm/s, irgendwo wird gepflegt in %d Bildern\n", was == 1 ? "Königin" : "Brut", drinnen, verdeckt, bilder, abstand / bilder, tempo / bilder, pflege);
+	}
 	// Freier Flug: aus der ersten Kammer mit zufälligen Richtungen los, die Kamera darf nie in die Erde geraten
 	int drin = 0, schritte = 0; float weit = 0;
 	for (int k = 0; k < w.Ants.Chambers.Length(); k++)

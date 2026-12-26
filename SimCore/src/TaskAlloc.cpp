@@ -136,6 +136,7 @@ namespace AntSim
             for (int i = 1; i < ants.Length(); i++)
                 if (ants[i].state == AntState::Rest && grid.InBounds(ants[i].cell) && AntUtil::AtSurface(grid, heightMap, initialHeight, ants[i].cell)) waiting++;
             stats[AntStat::RestWaiting] = waiting;
+            const float tight = TaskRules::Tight(s, waiting, (int)ants.Length()), room = s.restRoom * tight, airRoom = s.restAir * tight;
             // Plätze je belegtem Block zählen (jeder für sich, darum auf alle Kerne verteilt)
             auto places = [&](int begin, int end) {
                 const int sx = grid.size.x, sxy = grid.size.x * grid.size.y;
@@ -166,7 +167,7 @@ namespace AntSim
                         else if (AntUtil::Holds(grid, cells, q)) spots++;
                     }
                     float mm = grid.cell * 10.0f;
-                    restLoad[k] = restLoad[k] / TaskRules::RestPlaces(s.restRoom * (chamber ? 1.0f : s.restRoomTunnel), s.restAir, spots, air, mm);
+                    restLoad[k] = restLoad[k] / TaskRules::RestPlaces(room * (chamber ? 1.0f : s.restRoomTunnel), airRoom, spots, air, mm);
                 }
             };
             if (Jobs::Parallel && blocks.size() >= 64) Jobs::ParallelFor((int)blocks.size(), 16, places);
@@ -299,7 +300,7 @@ namespace AntSim
         // coldCluster keine Aufgaben, die Ameisen sammeln sich zur Traube in der Tiefe), erst dann Aufgaben.
         float3 cool;
         bool hot = IsHot(a.cell, cool); // Flucht vor Hitze (AntJobs, Decide) geht allem vor
-        if (hot) tk.asleep = 0;
+        if (hot || (forage.on != 0 && i < forage.minds.Length() && forage.minds[i].called != 0)) tk.asleep = 0; // eine Finderin rüttelt sie wach
         bool cold = IsCold(a.cell) || hot;
         float fill = CropFill(i, a);
         bool hungry = foodOn != 0 && i < food.Length() &&
@@ -388,7 +389,7 @@ namespace AntSim
                     if (!TaskRules::Mine(t) || hungry) continue; // hungrig: nur Futtersuche (unten) und Betteln (Ernährung)
                     if (t == Task::FoodRelay && fill >= ts.relayEmpty) continue; // Wunschvolumen schon im Kropf
                     if (t == Task::FeedLarvae && !HasFood(i, fill)) continue;
-                    if (t == Task::Dig && queued) continue;
+                    if (t == Task::Dig && queued && digRoom * ts.digShareMax <= ts.digShareMax - ts.waitDig) continue;
                     if (t == Task::BroodMove && restForager) continue; // Brut tragen Junge und Mittlere, nicht die Sammlerinnen
                     bool colonyT = TaskRules::ColonyTask(t);
                     // Sammeln/Kundschaften spürt nur, wer nah am Ausgang ist oder schon draußen war (Sammlerin)
@@ -419,7 +420,7 @@ namespace AntSim
                     }
                     break;
                 }
-                if (tk.task == Task::Rest && forage.on != 0 && (forager || atDoor || (forage.s.seekWater && bio[i].water < 0.6f * forage.s.thirst)) && ForageStart(a, i, checkSec))
+                if (tk.task == Task::Rest && forage.on != 0 && (forager || atDoor || forage.minds[i].called != 0 || (forage.s.seekWater && bio[i].water < 0.6f * forage.s.thirst)) && ForageStart(a, i, checkSec))
                 {
                     tk.task = (byte)(a.foodKnown != 0 ? Task::Forage : Task::Scout);
                     tk.since = 0.0f;
