@@ -233,7 +233,7 @@ def fertig(name, f, mass):
     N = t._normalen(P, F)
     licht = np.maximum(t._himmel(P, N, F, 10, 0.6 * hoch, 0.006), t._himmel(P, -N, F, 10, 0.6 * hoch, 0.006))
     ab = np.hypot(P[:, 0], P[:, 1]) / (0.5 * mass)
-    me = t._mesh("farn", P, F, U, np.c_[0.14 + 0.86 * licht, np.clip(W * ab, 0, 1), np.clip(P[:, 2] / hoch, 0, 1) ** 1.6])
+    me = t._mesh("farn", P, F, U, np.c_[0.30 + 0.70 * licht, np.clip(W * ab, 0, 1), np.clip(P[:, 2] / hoch, 0, 1) ** 1.6])
     bb.schreiben(name, me, "wedel")
 
 
