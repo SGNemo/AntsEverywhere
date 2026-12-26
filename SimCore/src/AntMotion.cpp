@@ -815,8 +815,9 @@ namespace AntSim
         if (partsOnly != 0)
         {
             // nur die Formen nachführen (Raster und Nachbarlisten bleiben vom ersten Durchlauf)
-            for (int i = 0; i < n; i++)
+            for (int q = 0, count = only != nullptr ? (int)only->size() : n; q < count; q++)
             {
+                const int i = only != nullptr ? (*only)[(size_t)q] : q;
                 if (partA[i * 3].w <= 0.0f) continue;
                 BodyPart p[3];
                 BodyParts::Of(bodies[i], ants[i].state == AntState::Queen, p);
@@ -1599,8 +1600,19 @@ namespace AntSim
         }
         float soft = math::saturate(Settings->collideSoft);
         const int near = !Hurry && iters > 1 && CollideRadius > 0.0f && NearRadius > 0.0f ? math::max(0, NearIterations - iters) : 0;
+        nearAnts.clear();
+        if (near > 0)
+        {
+            const float reach = math::min(NearRadius, CollideRadius);
+            for (int i = 0; i < n; i++)
+                if (colony->Ants[i].state != AntState::Unborn && Bodies[i].init != 0 && math::distancesq(Bodies[i].thorax, CollideFocus) <= reach * reach) nearAnts.push_back(i);
+        }
         for (int it = 0; it < iters + near; it++)
         {
+            // Zusätzliche Durchläufe fassen nur die nahen Tiere an: Beide Puffer müssen dafür bei allen anderen schon gleich sein
+            const bool extra = it >= iters;
+            if (extra && nearAnts.empty()) break;
+            if (it == iters) bodiesTmp.CopyFrom(Bodies);
             PartHashJob ph;
             ph.mask = partMask;
             ph.grid = soil->Grid;
@@ -1619,6 +1631,7 @@ namespace AntSim
             ph.sortedMid = partSorted;
             ph.order = &broodOrder;
             ph.partsOnly = it > 0 ? 1 : 0;
+            ph.only = it > iters ? &nearAnts : nullptr; // nur sie haben sich seit dem letzten Durchlauf bewegt
             ph.candAt = partCandAt;
             ph.cellMoved = partCellMoved;
             Schedule(ph, "PartHashJob");
@@ -1643,11 +1656,22 @@ namespace AntSim
             cj.candCount = partCandCount;
             cj.candAt = partCandAt;
             cj.cellMoved = partCellMoved;
-            cj.focus = float4(CollideFocus, it < iters ? math::max(0.0f, CollideRadius) : math::min(NearRadius, CollideRadius));
+            cj.focus = float4(CollideFocus, extra ? 0.0f : math::max(0.0f, CollideRadius));
             cj.dst = bodiesTmp;
             if (it > 0) cj.activeIn = it % 2 == 1 ? partActiveA : partActiveB;
             cj.activeOut = it % 2 == 0 ? partActiveA : partActiveB;
-            ScheduleParallel(cj, n, 32, it == 0 ? "BodyCollideJob (suchen)" : "BodyCollideJob");
+            if (extra)
+            {
+                // eigene kleine Portionen: ScheduleParallel rechnet unter 256 Einträgen auf einem Kern
+                const double t0 = Jobs::Profile ? Jobs::NowMs() : 0.0;
+                const std::vector<int>& list = nearAnts;
+                Jobs::ParallelFor((int)list.size(), 16, [&cj, &list](int begin, int end) {
+                    BodyCollideJob j = cj;
+                    for (int k = begin; k < end; k++) j.Execute(list[(size_t)k]);
+                });
+                if (Jobs::Profile) Jobs::AddTime("BodyCollideJob (nah)", Jobs::NowMs() - t0);
+            }
+            else ScheduleParallel(cj, n, 32, it == 0 ? "BodyCollideJob (suchen)" : "BodyCollideJob");
             std::swap(Bodies, bodiesTmp);
         }
 
