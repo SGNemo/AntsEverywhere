@@ -246,8 +246,8 @@ def geissel(q, seiten=11, lang=11.0):
     lg = np.array([1.55, 1.0, .95, .95, .97, 1.0, 1.02, 1.05, 1.08, 1.12, 1.85]); g = np.concatenate([[0], np.cumsum(lg)]) / lg.sum()
     t, r, hell = [], [], []
     for i in range(11):
-        r0 = .40 + .20 * (i / 10) ** .8
-        profil = [(0, .92), (.05, .98), (.45, 1.0), (.95, .985)] if i < 10 else [(0, .945), (.06, .985), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
+        r0 = .35 + .24 * (i / 10) ** .8
+        profil = [(0, .88), (.05, .975), (.45, 1.0), (.95, .985)] if i < 10 else [(0, .945), (.06, .985), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
         for u, k in profil:
             t.append(g[i] + (g[i + 1] - g[i]) * u); r.append(r0 * k * (.75 if i == 0 and u == 0 else 1)); hell.append(.54)
     t, r = np.array(t), np.array(r); z = t * lang; n = len(z)
@@ -256,7 +256,7 @@ def geissel(q, seiten=11, lang=11.0):
     mi = np.stack([np.polyval(np.polyfit(z, mi[:, a], 5), z) for a in (0, 1)], 1)
     a = np.arange(seiten) * 2 * np.pi / seiten; kr = np.stack([np.cos(a), np.sin(a)], 1)
     P = np.concatenate([(mi[:, None] + r[:, None, None] * kr).reshape(-1, 2), np.repeat(z, seiten)[:, None]], 1)
-    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3) * np.where(z < .93 * lang, .2, 1), seiten)      # Furchen nur schwach schattiert, sonst wirkt die Geißel gebändert
+    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3) * np.where(z < .93 * lang, .35, 1), seiten)      # Furchen nur schwach schattiert, sonst wirkt die Geißel gebändert
     N = norm(np.concatenate([np.tile(kr, (n, 1)), -steig[:, None]], 1))
     f = [q for i in range(n - 1) for j in range(seiten) for o, l in [(i * seiten, (j + 1) % seiten)]
          for q in ((o + j, o + l, o + seiten + l), (o + j, o + seiten + l, o + seiten + j))]
@@ -494,6 +494,8 @@ def main(ordner):
                 q["c"][:, 0] *= np.clip((q["v"][:, 2] - .5) / 2.0, .12, 1)
             if film in ("Schenkel", "Schiene"):     # Knie nur wenig heller als das Bein, sonst sitzt dort eine orange Kugel
                 q["c"][:, 0] *= .30                 # Knie fast in der Farbe des Beins, sonst sitzt dort eine Kugel
+                if film == "Schiene":               # Farbe läuft zum Fuß hin weich ins Rotbraune, sonst sitzt dort ein harter Wechsel
+                    q["c"][:, 0] = np.maximum(q["c"][:, 0], .42 * np.clip((q["v"][:, 2] - 5.8) / 3.4, 0, 1) ** 1.5)
                 if film == "Schenkel":              # Schenkelring am Ansatz etwas heller; am Knie endet der Schenkel flach in der Schiene
                     z = q["v"][:, 2]; q["c"][:, 0] = np.maximum(q["c"][:, 0], .38 * np.clip((z - .1) / .15, 0, 1) * np.clip((.92 - z) / .10, 0, 1))
                     for k in "vh":
@@ -505,9 +507,15 @@ def main(ordner):
             if film == "Fuss":                      # Krallen etwas zierlicher, aus der Ferne sähen sie sonst wie Haken aus
                 for k in "vh":                      # Haut und Härchen gleich, sonst schweben Härchen neben den Krallen
                     q[k] = q[k].astype(np.float64); z = q[k][..., 2]; t = np.clip(z - 12.2, 0, 1)
-                    q[k][..., 0] *= 1 - .55 * t; q[k][..., 2] = z - .55 * t * (z - 12.2)
+                    q[k][..., 0] *= 1 - .74 * t; q[k][..., 2] = z - .62 * t * (z - 12.2)
             if film in ("Geissel", "Fuss"):
                 q["c"][:, 0] = q["c"][:, 0].mean() + (q["c"][:, 0] - q["c"][:, 0].mean()) * .15     # Glieder gehen auch farblich ineinander über
+                if film == "Fuss":
+                    q["c"][:, 0] *= .62
+            if film == "Schaft":                    # schlanker und braun statt karamell
+                q["c"][:, 0] *= .62
+                for k in "vh":
+                    q[k] = q[k].astype(np.float64); q[k][..., :2] *= .84
         elif film == "Kiefer":
             q["c"] = np.tile([.42, 0, 0, 1], (len(q["v"]), 1)) - np.clip(q["v"][:, 2:] - .55, 0, 1) * [.7, 0, 0, 0]   # rotbraun, Zähne dunkler
             q["h"] = q["h"].astype(np.float64)      # einzelne überlange Borsten kürzen, im Spiel stehen nur wenige und sie fallen auf

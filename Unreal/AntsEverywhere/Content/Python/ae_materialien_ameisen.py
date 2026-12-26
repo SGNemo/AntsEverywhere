@@ -91,7 +91,7 @@ float dichte = 52.0;
 float3 r = q * dichte + D2 * 31.0;
 RAUSCHEN
 float glatt = (1.0 - haar) * (1.0 - auge);
-float3 hang = steig * 0.00016 * (1.0 - 0.75 * leib) * (1.0 - 0.60 * brust) * saturate(1.4 - px / 0.0030) * glatt;
+float3 hang = steig * 0.00009 * (1.0 - 0.75 * leib) * (1.0 - 0.60 * brust) * saturate(1.4 - px / 0.0030) * glatt;
 // flache Dellen: echter Panzer ist nie glatt wie eine Kugel, das Licht läuft in unregelmäßigen Flecken darüber (nur Rumpf und Kopf)
 float3 k1 = float3(170.0, 260.0, -140.0), k2 = float3(-310.0, 150.0, 330.0), k3 = float3(420.0, -370.0, 240.0);
 float p1 = dot(q, k1) + D2 * 40.0 + gross * 2.0, p2 = dot(q, k2) + D2 * 23.0, p3 = dot(q, k3) + 1.7 + gross * 3.0;
@@ -204,8 +204,8 @@ float staub = saturate(VR * 1.2) * saturate(gross * 2.4 - 0.75) * frei * (1.0 - 
 c = lerp(c, float3(0.045, 0.034, 0.023), staub * 0.34);
 // einzelne Staubkörnchen (rund 5 bis 15 µm, in Gruppen), je Tier an anderen Stellen: ganz sauber sieht keine Ameise aus, die gräbt
 float3 sk = q * 330.0 + D2 * 37.0 + steig * 0.004, sc = floor(sk), sh = frac(sin(float3(dot(sc, float3(12.99, 78.23, 37.72)), dot(sc, float3(39.35, 11.14, 83.16)), dot(sc, float3(73.16, 52.24, 9.15)))) * 4375.85);
-float krume = smoothstep(0.30, 0.16, length((sk - sc - 0.5 - (sh - 0.5) * 0.4) * (0.7 + 1.1 * sh.zxy))) * step(1.02 - 0.22 * gross, frac(sh.x * 7.3 + sh.y * 3.1)) * glatt * saturate(1.6 - px / 0.0009);
-c = lerp(c, float3(0.070, 0.053, 0.035) * (0.5 + 0.9 * sh.z), krume);
+float krume = smoothstep(0.30, 0.16, length((sk - sc - 0.5 - (sh - 0.5) * 0.4) * (0.7 + 1.1 * sh.zxy)) + 0.10 * sin(dot(q, float3(2100.0, 3300.0, -1900.0))) + 0.08 * sin(dot(q, float3(-3700.0, 1500.0, 2900.0)))) * step(1.02 - 0.22 * gross, frac(sh.x * 7.3 + sh.y * 3.1)) * glatt * saturate(1.6 - px / 0.0009);
+c = lerp(c, float3(0.050, 0.038, 0.026) * (0.4 + 0.9 * sh.z), krume);
 staub = max(staub, krume);
 Rough = lerp(0.50 + 0.18 * gross + 0.08 * schlier, 0.45, auge);
 Rough = lerp(Rough, 0.55, flaum * nah);
@@ -218,7 +218,7 @@ Rough = saturate(Rough + 0.06 * (1.0 - nah) * frei); // weiter weg wirkt die Beh
 // Härchen, Staub, Naht und abgeriebene Stelle unterbricht ihn; die Unebenheit (Nor) zerteilt die Lichter weiter
 // darunter spiegeln nur noch Härchen und Staub breit (Spec), sonst legt sich ein grauer Plastikschleier über das Schwarz
 Spec = lerp(lerp(0.035, 0.10, bein), 0.50, saturate(flaum * lerp(0.30 - 0.05 * leib - 0.18 * brust, 0.5, bein) + staub + haar + auge * 0.2 + male * 0.4 + 0.08 * bein + 0.5 * D0));
-float blank = 0.55 - 0.16 * brust * (1.0 - fem) - 0.16 * kopf + 0.10 * leib, rauh = 0.19 + 0.05 * brust * (1.0 - fem) + 0.05 * kopf + 0.10 * leib * (1.0 - fem) - 0.01 * brust * (1.0 - fem); // enger Glanz auf Schwarz statt eines breiten goldenen Schleiers
+float blank = 0.48 - 0.16 * brust * (1.0 - fem) - 0.16 * kopf + 0.10 * leib, rauh = 0.19 + 0.05 * brust * (1.0 - fem) + 0.05 * kopf + 0.10 * leib * (1.0 - fem) - 0.01 * brust * (1.0 - fem); // enger Glanz auf Schwarz statt eines breiten goldenen Schleiers
 blank = lerp(blank, 0.32 - 0.04 * kiefer - 0.25 * geissel, bein); rauh = lerp(rauh, 0.28 + 0.02 * kiefer + 0.15 * geissel, bein);
 Coat = blank * lerp(1.0, 0.55 + 0.35 * leib + 0.30 * brust, smoothstep(0.45, 0.75, gross)) * (1.0 - 0.75 * VR * (1.0 - bein));
 Coat *= (1.0 - 0.85 * saum) * (1.0 - 0.45 * bein * (1.0 - kiefer) * smoothstep(0.35, 0.70, gross)); // keine langen Lackstreifen auf den Beinen
