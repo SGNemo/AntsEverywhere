@@ -1127,6 +1127,7 @@ def build():
 
     # --- Materialien ----------------------------------------------------------------------------
     sand_material(tex)
+    erdwand_material(tex)
     xray_material()
     xray_soil_material()
     glow_material()
