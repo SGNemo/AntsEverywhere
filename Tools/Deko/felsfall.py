@@ -183,16 +183,16 @@ def rinne(start, breite, n, haft=1.0, zug=1.0, seed=0):
 import wasserkoerper  # noqa: E402
 
 bahnen = [(*rinne(start, breite, n, haft, zug, seed=k), menge / n) for k, (start, breite, n, menge, haft, zug) in enumerate(WASSER)]
-wv, wf, wd, wn = wasserkoerper.koerper(bahnen, *VORN, .0012)
+wv, wf, wd, wn, wluft = wasserkoerper.koerper(bahnen, *VORN, .0012)
 print("Wasserhaut", len(wf), "Dreiecke, von", wv.min(0).round(2), "bis", wv.max(0).round(2), "Fuß", wv[wv[:, 2] < .05].mean(0).round(2))
 # Tropfen: kleine Kugeln, die am Fuß aufspringen (FALL_WPO), erkennbar an der Laufzeit (v im Spiel über 2), Nummer in R.
 unten = np.abs(wv[:, 2]) < .04                                                            # wo wie viel weißes Wasser ankommt
 ort = np.linspace(-.85, 1.75, 40)
-viel = nd.gaussian_filter1d(np.histogram(wv[unten, 0], np.linspace(-.85 - 1 / 30, 1.75 + 1 / 30, 41), weights=wd[unten, 1])[0].clip(0, 14), 1.6, mode="constant")
+viel = nd.gaussian_filter1d(np.histogram(wv[unten, 0], np.linspace(-.85 - 1 / 30, 1.75 + 1 / 30, 41), weights=wluft[unten])[0].clip(0, 14), 1.6, mode="constant")
 viel /= viel.max()
 print("Aufprall:", " ".join("%.2f:%.2f" % x for x in zip(ort[::2], viel[::2])))
 r_ = np.random.default_rng(3)
-fuss_ = wv[(np.abs(wv[:, 2]) < .05) & (wd[:, 1] > .1)]
+fuss_ = wv[(np.abs(wv[:, 2]) < .05) & (wluft > .1)]
 kv, kf = [], []
 bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1)
 kugel = bpy.context.object.data

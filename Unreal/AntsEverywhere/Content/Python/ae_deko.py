@@ -281,7 +281,7 @@ for (int ph = 0; ph < 2; ph++)
 		float2 d = float2(cos(a), sin(a)), q = float2(-d.y, d.x);
 		// Strömung zieht die Wellen in Fließrichtung lang: Kämme quer dazu bleiben schwächer
 		float quer = abs(dot(d, q1));
-		g += w * d * lerp(1.0, 0.25 + 1.5 * quer * quer, zug) * cos(dot(d, p) * f + 1.6 * sin(dot(q, p) * f * 0.57 + 2.0 * k) + Zeit * 1.1 * sqrt(f)) / (1.0 + 0.30 * k);
+		g += w * d * lerp(1.0, 0.25 + 1.5 * quer * quer, zug) * cos(dot(d, p) * f + lerp(0.8, 1.6, zug) * sin(dot(q, p) * f * 0.57 + 2.0 * k) + Zeit * 1.1 * sqrt(f)) / (1.0 + lerp(0.75, 0.30, zug) * float(k));
 		a += 2.4; f *= 1.47;
 	}
 }
@@ -291,10 +291,10 @@ g *= 0.060 + 0.105 * zug; // auch im ruhigen Stück so bewegt, dass sich ein Fen
 float fern = 9.0;
 for (int ri = 0; ri < 4; ri++)
 {
-	float2 herd = Fall.xy + (ri == 0 ? float2(0.05, -0.76) : ri == 1 ? float2(0.07, -0.37) : ri == 2 ? float2(-0.05, 0.34) : float2(-0.08, 0.72));
+	float2 herd = Fall.xy + (ri == 0 ? float2(0.15, -0.74) : ri == 1 ? float2(0.13, -0.40) : ri == 2 ? float2(0.02, 0.34) : float2(0.03, 0.70));
 	float2 weg2 = P.xy - herd;
 	float l2 = max(length(weg2), 0.02), dick2 = l2 * (1.0 + 0.10 * sin(3.0 * atan2(weg2.y, weg2.x) + 2.0 * float(ri)));
-	fern = min(fern, l2);
+	fern = min(fern, length(weg2 * float2(1.15, 0.62))); // der Schaum liegt als Saum am Fuß, breiter als tief
 	g += weg2 / l2 * (cos(dick2 * 34.0 - Zeit * 24.0 + 2.1 * float(ri)) * 0.30 * exp(-l2 / 0.45) + cos(dick2 * 19.0 - Zeit * 17.0 + 4.0 * float(ri)) * 0.20 * exp(-l2 / 1.0));
 }
 g *= smoothstep(0.02, 0.16, Tief.x); // am Rand bleibt ein glatter nasser Film
@@ -363,6 +363,11 @@ float weg = hit + tiefe;
 float3 durch = exp(-Schluck * weg);
 float3 bild = (0.80 * grund * durch + float3(0.013, 0.015, 0.009) * (1.0 - durch.g)) * (1.0 - 0.9 * pow(1.0 - saturate(dot(n, V)), 5.0));
 Rough = 0.025;
+// Uferlinie: Der Wasserfilm wird zu nasser Erde, matt schimmernd und dunkel, ohne die Kante der Fläche im Glanz zu zeigen
+float land = smoothstep(-0.07, 0.015, Tief.y + 0.05 * (sand - 1.0) + 0.02 * sin(P.x * 17.0 + 3.0 * sin(P.y * 13.0)));
+NormalWS = normalize(lerp(n, float3(0.25 * (foto - 1.0), 0.25 * (sand - 1.0), 1.0), 0.9 * land));
+Rough = lerp(Rough, 0.42, land);
+bild *= lerp(1.0, 0.62, land);
 // Blasen, wo die Rinnsale eintauchen: durchsichtige Kuppen mit hellem Rand in zwei Größen. Dicht am Fall liegen sie als Floß
 // zusammen, weiter weg treiben einzelne und platzen.
 float buch = 0.5 + 0.5 * sin(P.y * 11.0 + 2.0 * sin(P.x * 7.0 + Zeit * 0.7)) * sin(P.x * 13.0 - Zeit * 0.9 + 1.7 * sin(P.y * 5.0));
@@ -389,8 +394,8 @@ if (viel > 0.004)
 	}
 	// feinster Schaum zwischen den Blasen, nur direkt am Fall
 	float sg = Texture2DSampleLevel(Foto, FotoSampler, P.xy * 1.7 + Zeit * float2(-0.20, 0.03) + 0.02 * sin(P.yx * 17.0 + Zeit * 4.0), mip + 1.0).g / 0.35;
-	float schaum = smoothstep(0.60, 1.45, 1.15 * exp(-fern * fern / 0.014) + 0.5 * (sg - 1.0));
-	bild = lerp(bild, float3(0.44, 0.47, 0.47) * (0.65 + 0.35 * sg), 0.60 * schaum);
+	float schaum = smoothstep(0.60, 1.45, 0.95 * exp(-fern * fern / 0.030) + 0.65 * (sg - 1.0));
+	bild = lerp(bild, float3(0.44, 0.47, 0.47) * (0.65 + 0.35 * sg), 0.42 * schaum);
 	Rough = lerp(Rough, 0.30, schaum);
 }
 // kleine Schnellen: wo das Wasser flach und schnell läuft, stehen feine helle Kämme
@@ -433,10 +438,20 @@ float3 V = normalize(Blick), n = normalize(N);
 // Tropfen (Uv.y über 2): kleine Kugeln, die FALL_WPO bewegt
 float tropfen = step(2.0, Uv.y);
 // V wächst in der glTF-Datei nach oben, darum + Zeit: so läuft das Wasser hinunter (gut ein Drittel der echten Geschwindigkeit, sonst flimmert es)
-float2 p = float2(Uv.x + 20.0, Uv.y + 40.0 + Zeit * 4.4);
-p.x += 0.03 * (w.R(float2(p.x * 3.0, p.y * 1.3)) - 0.5);
-float e = 0.018, m = w.W(p);
-float2 g = float2(w.W(p + float2(e, 0.0)) - w.W(p - float2(e, 0.0)), 0.05 * (w.W(p + float2(0.0, 0.3)) - m)) * (1.0 - tropfen);
+// Quer zählt die Richtung, die auf der Fläche liegt: nach vorn P.y, zur Seite P.x. Mit nur einer davon stünde das Muster auf den anderen Flächen still
+float2 p = float2(0.0, Uv.y + 40.0 + Zeit * 4.4), g = float2(0.0, 0.0);
+float e = 0.018, m = 0.0, vorn = N.x * N.x / max(dot(N.xy, N.xy), 1e-4), teil = smoothstep(0.35, 0.65, vorn);
+for (int qi = 0; qi < 2; qi++)
+{
+	float wi = qi == 0 ? teil : 1.0 - teil;
+	if (wi < 0.02) continue;
+	float2 pq = float2(qi == 0 ? P.y + 20.0 : P.x + 51.0, p.y);
+	pq.x += 0.03 * (w.R(float2(pq.x * 3.0, pq.y * 1.3)) - 0.5);
+	float mq = w.W(pq);
+	g += wi * float2(w.W(pq + float2(e, 0.0)) - w.W(pq - float2(e, 0.0)), 0.05 * (w.W(pq + float2(0.0, 0.3)) - mq)) * (1.0 - tropfen);
+	m += wi * mq;
+	if (wi >= 0.5) p.x = pq.x;
+}
 float3 quer = normalize(cross(float3(0.0, 0.0, 1.0), n) + float3(1e-4, 0.0, 0.0)), ab = cross(n, quer);
 float duenn = smoothstep(0.004, 0.05, Dicke);
 n = normalize(n + (quer * g.x + ab * g.y) * lerp(0.35, 1.7, duenn) * lerp(1.0, 0.25, smoothstep(0.15, 0.6, N.z)));
@@ -454,7 +469,7 @@ float3 n0 = normalize(N);
 float d1 = (0.02 + Dicke) / max(0.35, -dot(T, n0)), d0 = (0.02 + Dicke) / max(0.35, dot(V, n0));
 Versatz = T * d1 + V * d0;
 Versatz.z *= 0.3; // sonst stehen die Schichten des Felsens als Querbänder im Wasser
-Versatz *= min(1.0, 0.13 / max(length(Versatz), 1e-4));
+Versatz *= min(1.0, 0.13 / max(length(Versatz), 1e-4)) * smoothstep(0.0, 0.8, Rand); // am Rand springt das Bild dahinter nicht
 // An den runden Rändern lenkt das Wasser den Blick zur Seite: dort wird es dunkler. Dickes Wasser schluckt etwas Rot.
 float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
 float kante = pow(1.0 - nv, 2.5);
@@ -1108,6 +1123,7 @@ def fall_material(h):
         ("Blick", h["expr"](m, unreal.MaterialExpressionCameraVectorWS, -900, -100), ""),
         ("Zeit", zeit, ""),
         ("Farbe", farbe, ""),
+        ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, 300), ""),
     ], [("NormalWS", 3), ("Deckung", 1), ("Versatz", 3), ("Durch", 3)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)

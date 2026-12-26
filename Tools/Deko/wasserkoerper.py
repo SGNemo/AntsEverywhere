@@ -39,7 +39,7 @@ def fels_abstand(fv, ff):
 
 
 def koerper(bahnen, fv, ff, dt, dreiecke=60000):
-    """bahnen: Liste (P, L, W, A, menge [cm³/s je Bahn]). Zurück: v, f, daten (Rand, Weiß, Fuß, quer, Laufzeit, Dicke), Normalen"""
+    """bahnen: Liste (P, L, W, A, menge [cm³/s je Bahn]). Zurück: v, f, daten (Rand, Weiß, Fuß, quer, Laufzeit, Dicke), Normalen, Luft ohne das Ausblenden am Fuß"""
     lo, hi = np.array([-1.1, -1.3, -.2]), np.array([1.75, 1.45, 2.95])
     dim = np.ceil((hi - lo) / H).astype(int)
     masse = np.zeros(dim)
@@ -52,10 +52,11 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
             e = np.flatnonzero(A[i])[-1] + 1
             if e < 8:
                 continue
-            p = P[i, :e]
             # im freien Fall wachsen sie, dünne Rinnsale reißen unten in Tropfen (Plateau-Rayleigh)
             fall = np.cumsum(L[i, :e] > .05) * dt
-            stark = np.clip(.18 + fall * (14 if menge * n < .3 else 7), 0, .95)
+            stark = np.clip(.18 + fall * (26 if menge * n < .3 else 13), 0, .95)
+            # das Rinnsal pendelt etwas, je weiter es fällt
+            p = P[i, :e] + np.c_[np.sin(t[:e] * 75 + k * 2.3), .6 * np.sin(t[:e] * 58 + k), 0 * t[:e]] * np.clip(fall * 1.1, 0, .035)[:, None]
             perle = 1 + stark * np.sin(t[:e] * 170 + 2.1 * np.sin(t[:e] * 61 + k) + k * 1.7) + .12 * np.sin(t[:e] * 330 + k)
             m = menge * dt * perle
             s = 3                                                                          # Zwischenschritte, damit schnelle Bahnen nicht perlen
@@ -104,8 +105,8 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     bpy.data.objects.remove(o)
     # Normale aus dem Feld: glatter als aus den Dreiecken
     c = ((v - lo) / H - .5).T
-    glatt = nd.gaussian_filter(feld, 1.0)
-    nn = -np.stack([nd.map_coordinates(g, c, order=1, mode="nearest") for g in np.gradient(glatt)], 1)
+    glatt = nd.gaussian_filter(feld, 1.7)
+    nn = -np.stack([nd.map_coordinates(g, c, order=3, mode="nearest") for g in np.gradient(glatt)], 1)
     nn /= np.linalg.norm(nn, axis=1, keepdims=True) + 1e-9
     fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
     if ((fn * nn[f[:, 0]]).sum(1) < 0).mean() > .5:
@@ -130,6 +131,6 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     mitte = np.maximum.accumulate(nd.gaussian_filter1d(np.interp(st, st[ok], mitte[ok]), 2.5, mode="nearest")) + .004 * (st - st[0])
     zeit, quer = np.interp(-v[:, 2] - .5 * v[:, 1], st, mitte), v[:, 0]
     fuss = np.clip(1 - (v[:, 2] + .02) / .35, 0, 1)
-    rand = np.clip((np.minimum(s, v[:, 2] + .012) + .002) / .012, 0, 1)
+    rand = np.clip(np.minimum((s + .002) / .012, (v[:, 2] - .01) / .15), 0, 1)          # unten geht es weich ins Becken über
     print("  Körper", len(f), "Dreiecke, dick im Mittel %.3f, 90%% %.3f" % (dicke[s > 0].mean(), np.percentile(dicke, 90)))
-    return v, f, np.stack([rand, np.clip(luft, 0, 1) * np.clip((v[:, 2] - .005) / .07, 0, 1), fuss, quer, zeit, np.clip(dicke, 0, .3)], 1), nn
+    return v, f, np.stack([rand, np.clip(luft, 0, 1) * np.clip((v[:, 2] - .02) / .20, 0, 1), fuss, quer, zeit, np.clip(dicke, 0, .3)], 1), nn, luft
