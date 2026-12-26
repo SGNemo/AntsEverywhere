@@ -11,19 +11,19 @@ const wpo = glsl('FALL_WPO').replace('floor(Farbe', 'floor(Farbe');
 const FS = `#version 300 es
 precision highp float; precision highp int; out vec4 o; in vec3 P; in vec3 N; in vec2 A; in vec3 B; uniform sampler2D Foto, Bild; uniform mat4 M; uniform vec2 Schirm; uniform vec3 Kamera, Fall; uniform float Zeit; uniform int Was;
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} const vec3 Schluck = vec3(1.05, .98, 1.30);
-vec3 Bach(vec3 Blick, vec2 Tief, vec2 Fluss, inout vec3 NormalWS, inout float Rough){${glsl('BACH_HLSL')}}
+vec3 Bach(vec3 Blick, vec2 Tief, vec2 Fluss, inout vec3 NormalWS, inout float Rough, inout float Glanz){${glsl('BACH_HLSL')}}
 ${fallR}
-vec3 Strahl(vec3 Blick, vec2 Uv, inout vec3 NormalWS, inout float Deckung, inout vec3 Versatz, inout vec3 Durch){ vec3 Farbe = B; ${fallH}}
+vec3 Strahl(vec3 Blick, vec2 Uv, inout vec3 NormalWS, inout float Deckung, inout vec3 Versatz, inout vec3 Durch, inout float Rau, inout float Glanz){ vec3 Farbe = B; ${fallH}}
 // Umgebung wie im Wald: helle Himmelslücken zwischen dunklem Laub, warmer Boden, Sonne
 float rh(vec3 p){ p = fract(p * .3183 + vec3(.71, .113, .419)); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float rn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(rh(i), rh(i + vec3(1,0,0)), f.x), mix(rh(i + vec3(0,1,0)), rh(i + vec3(1,1,0)), f.x), f.y), mix(mix(rh(i + vec3(0,0,1)), rh(i + vec3(1,0,1)), f.x), mix(rh(i + vec3(0,1,1)), rh(i + vec3(1,1,1)), f.x), f.y), f.z); }
 uniform sampler2D Wald; vec3 raum(vec3 r, float ra){ vec3 q = textureLod(Wald, vec2(.5 + atan(r.y, r.x) / 6.28318, acos(clamp(r.z, -1., 1.)) / 3.14159), 1.5 + 34. * ra * ra).rgb; return q * q * 9. + (ra > .2 ? 0. : 1.) * vec3(40.,36.,30.) * smoothstep(.994, .998, dot(r, normalize(vec3(-.5,.35,1.)))); }
-void main(){ vec3 V = normalize(Kamera - P), n = normalize(N), a; float ra = .6, deck = 1.; vec3 dahinter = vec3(0.);
- if (Was == 0) a = Bach(V, A, B.xy, n, ra); else if (Was == 1) { vec3 vs, du; a = Strahl(V, A, n, deck, vs, du); ra = .05; vec4 q0 = M * vec4(P, 1.), q1 = M * vec4(P + vs, 1.); dahinter = pow(texture(Bild, clamp(gl_FragCoord.xy / Schirm + .5 * (q1.xy / q1.w - q0.xy / q0.w), .002, .998)).rgb, vec3(2.2)); dahinter = dahinter / max(1. - .35 * dahinter, .05) * du; } else { a = Was == 2 ? vec3(.10,.07,.045) * (1. - .55 * sat(A.x)) : mix(vec3(.07,.044,.027), textureLod(Foto, P.xy / 3.4 + P.z * .3, 2.).rgb * .35 * (.45 + .55 * B.y), B.x); if (Was == 3) { float na = smoothstep(.15, .85, 1. - B.z); a *= mix(vec3(1.), vec3(.30,.31,.28), na); ra = mix(.6, .34, na); } }
- vec3 l = normalize(vec3(-.5,.35,1.)); float fr = .02 + .98 * pow(1. - max(dot(n, V), 0.), 5.);
+void main(){ vec3 V = normalize(Kamera - P), n = normalize(N), a; float glz = .25, ra = .6, deck = 1.; vec3 dahinter = vec3(0.);
+ if (Was == 0) a = Bach(V, A, B.xy, n, ra, glz); else if (Was == 1) { vec3 vs, du; a = Strahl(V, A, n, deck, vs, du, ra, glz); ra *= .55; vec4 q0 = M * vec4(P, 1.), q1 = M * vec4(P + vs, 1.); dahinter = pow(texture(Bild, clamp(gl_FragCoord.xy / Schirm + .5 * (q1.xy / q1.w - q0.xy / q0.w), .002, .998)).rgb, vec3(2.2)); dahinter = dahinter / max(1. - .35 * dahinter, .05) * du; } else { a = Was == 2 ? vec3(.10,.07,.045) * (1. - .55 * sat(A.x)) : mix(vec3(.07,.044,.027), textureLod(Foto, P.xy / 3.4 + P.z * .3, 2.).rgb * .35 * (.45 + .55 * B.y), B.x); if (Was == 3) { float na = smoothstep(.15, .85, 1. - B.z); a *= mix(vec3(1.), vec3(.30,.31,.28), na); ra = mix(.6, .34, na); } }
+ vec3 l = normalize(vec3(-.5,.35,1.)); float fr = (.02 + .98 * pow(1. - max(dot(n, V), 0.), 5.)) * min(1., glz * 4.);
  vec3 col = a * (2.6 * max(dot(n, l), 0.) + .5) + raum(reflect(-V, n), ra) * fr * smoothstep(.45, .1, ra) + dahinter; o = vec4(pow(col / (1. + .35 * col), vec3(1. / 2.2)), deck); }`;
 const VS = `#version 300 es
-in vec3 p; in vec3 q; in vec2 a; in vec3 b; out vec3 P; out vec3 N; out vec2 A; out vec3 B; uniform mat4 M; uniform float Zeit; uniform int Was; vec3 Spring(vec2 Uv, vec3 Farbe){${wpo}} void main(){ vec3 s = Was == 1 ? Spring(a, b) : vec3(0.); P = p + s; N = q; A = a; B = b; gl_Position = M * vec4(P, 1.); }`;
+in vec3 p; in vec3 q; in vec2 a; in vec3 b; out vec3 P; out vec3 N; out vec2 A; out vec3 B; uniform mat4 M; uniform float Zeit; uniform int Was; vec3 Spring(vec2 Uv, vec3 Farbe, vec3 N){${wpo}} void main(){ vec3 s = Was == 1 ? Spring(a, b, q) : vec3(0.); P = p + s; N = q; A = a; B = b; gl_Position = M * vec4(P, 1.); }`;
 const L = n => fs.readFileSync(path.join(__dirname, 'out/spiel', n)).toString('base64');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage();
