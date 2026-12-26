@@ -235,6 +235,9 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool ShouldTickIfViewportsOnly() const override { return false; }
 
+	/// Schnitt und Öffnung, wie Erde, Duft und Mausstrahl sie gerade benutzen.
+	AntSim::CutInfo CurrentCut() const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -301,8 +304,6 @@ private:
 	float NestOpen = 0.f;    // 0..1, blendet Öffnung und Licht auf
 	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
 	void UpdateNestLight(float DeltaSeconds);
-	/// Schnitt und Öffnung, wie Erde, Duft und Mausstrahl sie gerade benutzen.
-	AntSim::CutInfo CurrentCut() const;
 	bool bXRayShown = false;
 	/// Zimmer-Hintergrund im Röntgen-Modus ausblenden (das Licht dimmt UAntHabitatComponent).
 	void ApplyXRayLighting(bool bOn);

@@ -612,7 +612,7 @@ void UAntHabitatComponent::UpdateHabitat(AntSim::SimWorld& W, bool bXRay, float 
 	UpdateFill(W);
 	Deko->UpdateDeko(W, bShown, DeltaSeconds);
 	if (const AAntTerrarium* T = Cast<AAntTerrarium>(GetOwner()))
-		Deko->UpdateUmland(W, bShown && bNatureLit, T->SandMaterial, T->NatureGroundWorldZ() - (float)T->GetActorLocation().Z);
+		Deko->UpdateUmland(W, T->CurrentCut(), bShown && bNatureLit, T->SandMaterial, T->NatureGroundWorldZ() - (float)T->GetActorLocation().Z);
 
 	const AntSim::Habitat& Hb = W.Habitat;
 	if (Hb.On)

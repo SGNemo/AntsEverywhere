@@ -133,140 +133,138 @@ namespace Deko
 				case Stamm: return 3.7f; default: return 2.4f;
 				}
 			};
+			// Der Bach fließt vorn aus dem Becken in die Landschaft (BachForm.cpp): sein Lauf bleibt frei
+			const bool bach = w.Habitat.HasStream();
+			auto BachFrei = [&](float2 p, float r)
+			{
+				static const float3 Lauf[] = { float3(7.5f, -5.5f, 1.1f), float3(7.3f, -7.2f, 0.9f), float3(6.6f, -9.0f, 0.7f), float3(5.5f, -10.8f, 0.55f), float3(4.6f, -12.6f, 0.35f), float3(4.2f, -14.0f, 0.1f) };
+				if (!bach) return true;
+				const float2 q = p - f.c;
+				for (int i = 0; i < 5; i++)
+				{
+					const float2 a(Lauf[i].x, Lauf[i].y), e = float2(Lauf[i + 1].x, Lauf[i + 1].y) - a;
+					const float t = m::saturate(m::dot(q - a, e) / m::dot(e, e));
+					if (m::length(q - a - e * t) < m::lerp(Lauf[i].z, Lauf[i + 1].z, t) + 0.3f + 0.5f * r) return false;
+				}
+				return true;
+			};
 			static const int Brocken[] = { FelsG, FelsH, FelsI, FelsJ, FelsK, FelsL };
-			for (int k = 0, n = Anzahl(60, 5.0f, Weit - 6.0f); k < n; k++) // große Felsen
+			// Maßstab: Es sind 20 cm echter Waldrand. Halme sind länger als das halbe Becken, Farne reichen über den Bildrand, ein Blatt ist
+			// sechs Ameisen lang. Kein fertiges Bäumchen, keine Blüte: Die machten aus der Landschaft ein Modell.
+			// Alles wächst in Beständen. Vier Karten sagen, was wo wächst; sie gelten auch im Becken (Bestand in DekoLayout.h)
+			auto Frei2 = [&](float2 p, float r) { return Frei(p, r) && BachFrei(p, r); };
+			// Teile mit Halbmesser r bleiben so weit vom Ende, dass nichts als Blech über die Erdwand hinausragt
+			for (int k = 0, n = Anzahl(34, 6.0f, Weit - 6.0f); k < n; k++) // große Felsen
 			{
 				const float a = z.Next(), b = z.Next();
 				const int mesh = Brocken[(int)(b * 2.999f)];
-				const float gross = 1.1f + 1.7f * a, rf = Radius(mesh) * gross;
-				if (!Ort(5.0f, Weit - 6.0f, rf + 0.4f) || ab < rf + 2.0f) continue;
+				const float gross = 1.3f + 1.9f * a * a, rf = Radius(mesh) * gross;
+				if (!Ort(6.0f, Weit - 6.0f, rf + 0.4f) || ab < rf + 2.0f) continue;
 				const float2 p = f.Punkt(s, u, d);
-				if (!Frei(p, 0.9f * rf)) continue;
+				if (!Frei2(p, 0.9f * rf)) continue;
 				belegt.push_back({ p, 0.75f * rf });
-				Setzen(mesh, u, d, gross, 0.15f, 0.25f);
+				Setzen(mesh, u, d, gross, 0.15f, 0.34f);
 			}
-			for (int k = 0, n = Anzahl(150, 2.0f, Weit - 6.0f); k < n; k++) // kleine Begleiter
+			for (int k = 0, n = Anzahl(9, 9.0f, Weit - 12.0f); k < n; k++) // umgefallene Stämme
+			{
+				const float gross = 1.8f + 1.4f * z.Next(), rf = Radius(Stamm) * gross;
+				if (!Ort(9.0f, Weit - 12.0f, rf) || ab < rf + 1.0f || !Frei2(f.Punkt(s, u, d), 0.65f * rf)) continue;
+				belegt.push_back({ f.Punkt(s, u, d), 0.5f * rf });
+				Setzen(Stamm, u, d, gross, 0.08f, 0.18f);
+			}
+			for (int k = 0, n = Anzahl(70, 1.5f, Weit - 6.0f); k < n; k++) // kleine Steine, tief in der Erde
 			{
 				const float a = z.Next(), b = z.Next();
 				const int mesh = Brocken[2 + (int)(b * 3.999f)];
-				const float gross = 0.45f + 0.8f * a, rf = Radius(mesh) * gross;
-				if (!Ort(2.0f, Weit - 6.0f, rf + 0.2f) || ab < rf + 0.4f) continue;
+				const float gross = 0.35f + 0.9f * a * a, rf = Radius(mesh) * gross;
+				if (!Ort(1.5f, Weit - 6.0f, rf + 0.2f) || ab < rf + 0.4f) continue;
 				const float2 p = f.Punkt(s, u, d);
-				if (!Frei(p, 0.9f * rf)) continue;
-				belegt.push_back({ p, 0.85f * rf });
-				Setzen(mesh, u, d, gross, 0.15f, 0.25f);
+				if (!Frei2(p, 0.9f * rf)) continue;
+				belegt.push_back({ p, 0.7f * rf });
+				Setzen(mesh, u, d, gross, 0.25f, 0.42f);
 			}
-			for (int k = 0, n = Anzahl(16, 6.0f, Weit - 12.0f); k < n; k++) // umgefallene Stämme
-			{
-				const float gross = 1.3f + 1.3f * z.Next(), rf = Radius(Stamm) * gross;
-				if (!Ort(6.0f, Weit - 12.0f, rf) || ab < rf + 1.0f || !Frei(f.Punkt(s, u, d), 0.65f * rf)) continue;
-				belegt.push_back({ f.Punkt(s, u, d), 0.5f * rf });
-				Setzen(Stamm, u, d, gross, 0.08f, 0.15f);
-			}
-			for (int k = 0, n = Anzahl(280, 6.0f, Weit - 4.0f); k < n; k++) // junge Kiefern und Tannen, außen dicht
-			{
-				const float a = z.Next(), b = z.Next();
-				const float gross = 1.0f + 1.4f * a;
-				if (!Ort(6.0f, Weit - 4.0f, 1.2f * gross) || b * 40.0f > ab || !Frei(f.Punkt(s, u, d), 1.1f * gross)) continue;
-				belegt.push_back({ f.Punkt(s, u, d), 0.5f * gross });
-				Setzen(KieferA + (int)(z.Next() * 2.999f), u, d, gross, 0.12f, 0.05f);
-			}
-			for (int k = 0, n = Anzahl(28000, 0.3f, Weit - 2.0f); k < n; k++) // Gras, Farn, Kräuter, Moos in Flecken
-			{
-				const float a = z.Next(), b = z.Next(), c1 = z.Next(), g1 = z.Next();
-				if (!Ort(0.3f, Weit - 2.0f, 0.2f)) continue;
-				const float fern = 1.0f + ab / 24.0f;
-				if (c1 * fern * fern > 0.62f) continue;
-				const float2 p = f.Punkt(s, u, d);
-				const float fleck = AntSim::noise::cnoise(p * 0.21f + 60.0f) + 0.5f * AntSim::noise::cnoise(p * 0.55f);
-				if (fleck < -0.42f + 0.012f * (20.0f - ab)) continue;         // dazwischen offener Boden mit Laub
-				int mesh; float gross = fern * (0.45f + 0.85f * g1), raum;
-				if (a < 0.48f) { mesh = GrasA + (int)(b * 7.999f); raum = 0.5f; }
-				else if (a < 0.58f) { mesh = HalmA + (int)(b * 4.999f); raum = 0.8f; }
-				else if (a < 0.69f) { mesh = WedelA + (int)(b * 2.999f); raum = 1.7f; gross *= 0.7f; }
-				else if (a < 0.80f) { mesh = KrautA + (int)(b * 4.999f); raum = 0.8f; gross *= 0.8f; }
-				else if (a < 0.96f) { mesh = MoosA + (int)(b * 3.999f); raum = 0.6f; gross *= 0.55f; }
-				else if (a < 0.98f) { mesh = LoewenzahnA + (int)(b * 1.999f); raum = 0.8f; }
-				else { mesh = ImmergruenA + (int)(b * 2.999f); raum = 0.8f; }
-				// nah am Becken kleiner statt gar nicht: sonst bliebe um die Scheiben ein kahler Rahmen
-				if (raum * gross > ab) { if (mesh >= WedelA && mesh <= WedelC) continue; gross = ab / raum; if (gross < 0.2f) continue; }
-				if (!ecke)
-				{
-					const float breit = f.r > 0.0f ? 0.5f * Pi * (f.r + d) : lang, ende = m::min(u, 1.0f - u) * breit;
-					if (ende < 0.45f * raum * gross) continue;                   // Halme dürfen über die Kante nicken, Horste nicht
-				}
-				if (!Frei(p, 0.15f * gross)) continue;
-				Setzen(mesh, u, d, gross, 0.18f, 0.03f);
-			}
-			// Gleicher Boden wie im Becken: Krümel, Moospolster, kleines Laub und Keimlinge gehen über die Scheiben hinweg weiter und
-			// werden erst nach und nach gröber. Sonst zeichnet sich von oben das Rechteck des Beckens ab
-			for (int k = 0, n = Anzahl(2300, 0.3f, 12.0f); k < n; k++)
-			{
-				const float b = z.Next();
-				if (!Ort(0.3f, 12.0f, 0.4f)) continue;
-				const float gross = 0.9f + 0.05f * ab;
-				if (ab < 0.36f * gross || !Frei(f.Punkt(s, u, d), 0.2f)) continue;
-				Setzen(TeppichA + (int)(b * 2.999f), u, d, gross, 0.0f, 0.004f);
-			}
-			for (int k = 0, n = Anzahl(1100, 12.0f, Weit - 8.0f); k < n; k++)
-			{
-				const float b = z.Next();
-				if (!Ort(12.0f, Weit - 8.0f, 0.8f)) continue;
-				const float gross = 0.9f + 0.05f * ab;
-				if (!Frei(f.Punkt(s, u, d), 0.2f)) continue;
-				Setzen(TeppichA + (int)(b * 2.999f), u, d, gross, 0.0f, 0.004f);
-			}
-			for (int k = 0, n = Anzahl(3600, 0.15f, 16.0f); k < n; k++)
-			{
-				const float b = z.Next(), c1 = z.Next(), g1 = z.Next();
-				if (!Ort(0.15f, 16.0f, 0.25f) || c1 * (1.0f + ab / 7.0f) > 1.0f) continue;
-				const float2 p = f.Punkt(s, u, d);
-				const float fleck = AntSim::noise::cnoise(p * 0.24f + 11.0f) + 0.45f * AntSim::noise::cnoise(p * 0.8f + 3.0f);
-				if (fleck < 0.05f) continue;
-				const float gross = m::min((0.32f + 0.38f * g1) * (0.6f + 0.5f * m::min(fleck, 1.0f)) * (1.0f + ab / 20.0f), ab / 0.75f);
-				if (gross < 0.15f || !Frei(p, 0.3f * gross)) continue;
-				Setzen(MoosA + (int)(b * 3.999f), u, d, gross, 0.12f, 0.02f);
-			}
-			for (int k = 0, n = Anzahl(4400, 0.15f, 14.0f); k < n; k++)
-			{
-				const float a = z.Next(), b = z.Next(), c1 = z.Next(), g1 = z.Next();
-				if (!Ort(0.15f, 14.0f, 0.1f) || c1 * (1.0f + ab / 7.0f) > 1.0f) continue;
-				const float2 p = f.Punkt(s, u, d);
-				if (!Frei(p, 0.0f)) continue;
-				if (a < 0.52f)                                                // Laub in Nestern, klein wie im Becken
-				{
-					const float gross = m::min((0.22f + 0.38f * g1) * (1.0f + ab / 14.0f), ab / 0.55f);
-					if (AntSim::noise::cnoise(p * 0.3f + 90.0f) > -0.15f) Setzen(LaubA + (int)(b * 3.999f), u, d, gross, 0.14f, 0.0f);
-				}
-				else if (a < 0.86f) Setzen(GrasA + (int)(b * 7.999f), u, d, m::min(0.22f + 0.32f * g1, ab / 0.5f), 0.25f, 0.03f);
-				else if (a < 0.94f) Setzen(KrautA + (int)(b * 4.999f), u, d, m::min(0.20f + 0.22f * g1, ab / 0.9f), 0.2f, 0.03f);
-				else Setzen(SplittA + (int)(b * 4.999f), u, d, m::min(0.08f + 0.25f * g1, ab / 0.5f), 0.4f, 0.08f);
-			}
-			// Sode an den Enden: kurzes dichtes Grün bis an die Abbruchkante, wie an der vorderen Scheibe (DekoLayout.cpp)
-			for (int k = 0; k < (ecke ? 0 : 900); k++)
-			{
-				const float a = z.Next(), b = z.Next(), c1 = z.Next(), g1 = z.Next(), e1 = z.Next();
-				d = ab = 0.2f + (Weit - 4.0f) * a * a;                       // nah am Becken dichter
-				const float fern = 1.0f + d / 18.0f, breit = f.r > 0.0f ? 0.5f * Pi * (f.r + d) : lang, ein = (0.08f + 1.2f * c1 * c1 * fern) / breit;
-				u = (k & 1) ? ein : 1.0f - ein;
-				const float2 p = f.Punkt(s, u, d);
-				if (AntSim::noise::cnoise(p * 0.45f + 19.0f) < -0.45f || !Frei(p, 0.1f)) continue;
-				const float eng = ab / 0.6f;
-				if (e1 < 0.30f) Setzen(MoosA + (int)(b * 3.999f), u, d, m::min((0.18f + 0.22f * g1) * fern, eng), 0.12f, 0.03f);
-				else if (e1 < 0.36f) Setzen(KrautA + (int)(b * 4.999f), u, d, m::min((0.22f + 0.2f * g1) * fern, eng), 0.2f, 0.03f);
-				else Setzen(GrasA + (int)(b * 7.999f), u, d, m::min((0.26f + 0.38f * g1 * g1) * fern, eng), 0.3f, 0.03f);
-			}
-			for (int k = 0, n = Anzahl(26000, 0.4f, Weit - 6.0f); k < n; k++) // Laub, Steinchen und Reisig
+			auto Ende = [&]() { return ecke ? 99.0f : m::min(u, 1.0f - u) * (f.r > 0.0f ? 0.5f * Pi * (f.r + d) : lang); };
+			// Laubstreu deckt den Boden, dort wo kein Moos wächst: erst das dunkle Eichenlaub, darauf Flecken mit großen Blättern
+			for (int k = 0, n = Anzahl(1500, 0.3f, Weit - 2.0f); k < n; k++)
 			{
 				const float a = z.Next(), b = z.Next(), c1 = z.Next();
-				if (!Ort(0.4f, Weit - 6.0f, 0.4f)) continue;
-				const float fern = 1.0f + ab / 24.0f;
-				if (c1 * fern * fern > 0.42f + 0.38f * Weich(2.0f, 14.0f, ab)) continue;
-				const float gross = fern * (0.30f + 0.60f * b);
-				if (ab < 0.6f * gross || !Frei(f.Punkt(s, u, d), 0.0f)) continue;
-				if (a < 0.80f) Setzen(LaubA + (int)(z.Next() * 3.999f), u, d, gross, 0.12f, 0.0f);
-				else if (a < 0.90f) Setzen(SplittA + (int)(z.Next() * 4.999f), u, d, 0.6f * gross, 0.4f, 0.08f);
-				else Setzen(ZweigC, u, d, 0.8f * gross, 0.05f, 0.05f);
+				if (!Ort(0.3f, Weit - 2.0f, 0.3f)) continue;
+				const float2 p = f.Punkt(s, u, d);
+				if (c1 > 0.25f + 0.95f * Bestand::Laub(p)) continue;
+				// Am Becken und an den Enden kleiner, dann reicht die Streu bis an die Kante
+				float gross = 0.75f + 0.65f * a;
+				gross = m::min(gross, m::min((ab + 2.8f) / 3.8f, (Ende() + 0.5f) / 3.8f));
+				if (gross < 0.28f || !Frei2(p, 0.4f * gross)) continue;
+				Setzen(b < 0.62f ? StreuA + 4 + (int)(b / 0.62f * 3.999f) : StreuA + (int)((b - 0.62f) / 0.38f * 3.999f), u, d, gross, 0.05f, 0.05f);
+			}
+			for (int k = 0, n = Anzahl(2600, 0.2f, Weit - 5.0f); k < n; k++) // einzelne Blätter obenauf
+			{
+				const float a = z.Next(), b = z.Next(), c1 = z.Next();
+				if (!Ort(0.2f, Weit - 5.0f, 0.1f)) continue;
+				const float2 p = f.Punkt(s, u, d);
+				const float gross = 0.55f + 0.75f * a, luft = 0.12f + 0.45f * Bestand::Laub(p) * z.Next();
+				if (c1 > 0.25f + 0.9f * Bestand::Laub(p) || ab < 0.7f * gross || !BachFrei(p, 0.4f) || !Frei(p, 0.0f)) continue;
+				Setzen(FalllaubA + (int)(b * 15.999f), u, d, gross, 0.45f, -luft / gross);
+			}
+			for (int k = 0, n = Anzahl(420, 0.6f, Weit - 5.0f); k < n; k++) // Reisig und Äste
+			{
+				const float a = z.Next(), b = z.Next();
+				if (!Ort(0.6f, Weit - 5.0f, 1.6f)) continue;
+				const bool dick = b < 0.10f && ab > 7.0f;
+				const float gross = dick ? 1.2f + 1.6f * a : 0.7f + 2.1f * a * a;
+				if (ab < 0.9f * gross || !Frei2(f.Punkt(s, u, d), dick ? 1.0f : 0.2f)) continue;
+				Setzen(dick ? AstA + (int)(z.Next() * 1.999f) : ZweigA + (int)(z.Next() * 4.999f), u, d, gross, 0.14f, dick ? 0.06f : -0.10f);
+			}
+			for (int k = 0, n = Anzahl(8000, 0.2f, Weit - 3.0f); k < n; k++) // Moos: dichte Matten, am Rand einzelne kleine Polster
+			{
+				const float b = z.Next(), c1 = z.Next(), g1 = z.Next();
+				if (!Ort(0.2f, Weit - 3.0f, 0.2f)) continue;
+				const float2 p = f.Punkt(s, u, d);
+				const float dicht = Bestand::Moos(p);
+				if (c1 > dicht * (1.25f - 0.4f * Weich(18.0f, Weit, ab))) continue;
+				const float gross = m::min((0.45f + 0.55f * g1) * (0.55f + 0.65f * dicht) * (1.0f + ab / 40.0f), (ab + 0.4f) / 0.8f);
+				if (gross < 0.2f || !Frei2(p, 0.1f)) continue;
+				Setzen(MoosA + (int)(b * 3.999f), u, d, gross, 0.16f, 0.05f);
+			}
+			for (int k = 0, n = Anzahl(150, 5.0f, Weit - 3.0f); k < n; k++) // Farn, überhängend
+			{
+				const float a = z.Next(), b = z.Next(), c1 = z.Next();
+				if (!Ort(5.0f, Weit - 3.0f, 1.5f)) continue;
+				const float2 p = f.Punkt(s, u, d);
+				if (c1 > 0.10f + 1.3f * Bestand::Farn(p) * Weich(4.0f, 14.0f, ab)) continue;
+				const float gross = (1.4f + 1.9f * a) * (0.7f + 0.3f * Weich(5.0f, 16.0f, ab));
+				if (!Frei2(p, 0.7f)) continue;
+				belegt.push_back({ p, 0.45f });
+				Setzen(WedelA + (int)(b * 2.999f), u, d, gross, 0.22f, 0.02f);
+			}
+			for (int k = 0, n = Anzahl(11000, 0.3f, Weit - 2.0f); k < n; k++) // Gras in Horsten und Streifen
+			{
+				const float a = z.Next(), b = z.Next(), c1 = z.Next(), g1 = z.Next();
+				if (!Ort(0.3f, Weit - 2.0f, 0.15f)) continue;
+				const float2 p = f.Punkt(s, u, d);
+				const float dicht = Bestand::Gras(p);
+				if (c1 > dicht) continue;
+				const bool halm = a < 0.30f && ab > 1.2f;
+				const float hoch = 0.62f + 0.38f * Weich(1.0f, 9.0f, ab);      // zum Becken hin niedriger, dort soll man hineinsehen
+				const float gross = halm ? hoch * (1.3f + 1.5f * g1) : hoch * (1.6f + 1.9f * g1) * (0.7f + 0.4f * dicht);
+				if (!Frei2(p, 0.25f)) continue;
+				Setzen(halm ? HalmA + (int)(b * 4.999f) : GrasA + (int)(b * 7.999f), u, d, gross, 0.26f, 0.03f);
+			}
+			for (int k = 0, n = Anzahl(1500, 0.4f, Weit - 4.0f); k < n; k++) // niedrige Kräuter zwischen Laub und Moos
+			{
+				const float a = z.Next(), b = z.Next(), c1 = z.Next();
+				if (!Ort(0.4f, Weit - 4.0f, 0.3f)) continue;
+				const float2 p = f.Punkt(s, u, d);
+				if (c1 > Bestand::Kraut(p) || !Frei2(p, 0.4f)) continue;
+				Setzen(KrautA + (int)(b * 4.999f), u, d, m::min(0.8f + 1.0f * a, (ab + 0.6f) / 0.9f), 0.2f, 0.03f);
+			}
+			// Humus zwischen dem Laub: gleicher Krümelboden wie im Becken
+			for (int k = 0, n = Anzahl(2600, 0.3f, 14.0f); k < n; k++)
+			{
+				const float b = z.Next();
+				if (!Ort(0.3f, 14.0f, 0.4f)) continue;
+				if (ab < 0.4f || !Frei(f.Punkt(s, u, d), 0.2f)) continue;
+				Setzen(TeppichA + (int)(b * 2.999f), u, d, 0.9f + 0.05f * ab, 0.0f, 0.004f);
 			}
 		}
 	}

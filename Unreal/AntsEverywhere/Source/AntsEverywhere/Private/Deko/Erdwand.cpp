@@ -29,11 +29,19 @@ namespace Deko
 			return v * (Hub / 255.0f);
 		}
 
+		/// Überstand der Grasnarbe (cm), von 0,05 bis 0,7, in Buchten
+		float Ueberhang(float x)
+		{
+			return 0.05f + 0.65f * Weich(-0.55f, 0.75f, AntSim::noise::cnoise(float2(x * 0.32f, 71.0f)) + 0.45f * AntSim::noise::cnoise(float2(x * 1.1f, 23.0f)));
+		}
+
 		/// Wie weit die Wand vorsteht (cm). Oben rundet sie sich zur Fläche hin ab, unten rutscht sie etwas vor
 		float Vor(float x, float t)
 		{
 			const float unten = Weich(26.0f, 46.0f, t);
-			return Flach + m::max(0.0f, ScanHoehe(x, t) - 0.30f) * Weich(-0.12f, 0.45f, t) + 2.2f * unten * unten;
+			// Die durchwurzelte Narbe hält zusammen und steht über, gleich darunter ist die Erde ausgebrochen
+			const float narbe = Ueberhang(x) * (1.0f - Weich(0.25f, 1.1f, t)) * Weich(-0.15f, 0.15f, t);
+			return Flach + m::max(0.0f, ScanHoehe(x, t) - 0.30f) * Weich(-0.12f, 0.45f, t) + narbe + 2.2f * unten * unten;
 		}
 
 		/// Zeilen der Wand, Tiefe unter der Oberfläche als Anteil: oben alle 1,5 mm, unter dem Becken gröber
@@ -91,6 +99,76 @@ namespace Deko
 				}
 		}
 
+		/// Grasnarbe, Wurzeln und Steine der Wand. Jeder Platz hat seine eigene Zufallszahl: Gräbt eine Ameise ein Loch, fehlt nur, was
+		/// dort hing, der Rest bleibt stehen. offen wie bei Netz.
+		template <class F>
+		void Narbe(const std::vector<Spalte>& sp, float boden, int seite, WandNetz& out, F offen)
+		{
+			if (sp.size() < 2) return;
+			const float versatz = 17.0f * (float)seite, x0 = sp.front().x, x1 = sp.back().x;
+			size_t wo = 0;
+			auto Los = [](int k, int art) { uint32_t h = (uint32_t)k * 2654435761u ^ (uint32_t)(art + 1) * 40503u * 65537u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return Zufall{ h | 1u }; };
+			auto Suche = [&](float x) { while (wo > 0 && sp[wo].x > x) wo--; while (wo + 2 < sp.size() && sp[wo + 1].x < x) wo++; return wo; };
+			auto Fest = [&](size_t i, float t) { float nah = 1.0f; return offen(i, sp[i].oben - t, nah) && nah > 0.8f; };
+			/// t = Tiefe unter der Kante, raus = über die Wandfläche hinaus; kipp neigt die Hochachse nach außen, dreh = nach außen zeigende Seite
+			auto Setzen = [&](int mesh, float x, float t, float raus, float gross, float kipp, float schraeg, float yaw, float ton)
+			{
+				const size_t i = Suche(x);
+				const Spalte& a = sp[i]; const Spalte& b = sp[i + 1];
+				const float s = m::saturate((x - a.x) / m::max(b.x - a.x, 1e-4f));
+				const float2 p = m::lerp(a.p, b.p, s), aus = m::normalize(m::lerp(a.aus, b.aus, s)), quer(aus.y, -aus.x);
+				Inst q;
+				q.mesh = mesh;
+				q.pos = float3(p.x + aus.x * raus, m::lerp(a.oben, b.oben, s) - t, p.y + aus.y * raus);
+				q.up = m::normalize(float3(aus.x * kipp + quer.x * schraeg, 1.0f, aus.y * kipp + quer.y * schraeg));
+				q.yaw = yaw; q.scale = gross; q.tint = ton; q.height = 1000.0f; q.column = -1;
+				out.inst.push_back(q);
+			};
+			auto Aussen = [&](float x) { const Spalte& a = sp[Suche(x)]; return std::atan2(-a.aus.x, a.aus.y); };
+			const float Schritt = 0.10f;
+			for (int k = (int)std::ceil(x0 / Schritt); (float)k * Schritt < x1; k++)
+			{
+				Zufall z = Los(k, 1 + 8 * seite);
+				z.Next();
+				const float x = (float)k * Schritt, a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next(), g = z.Next();
+				const size_t i = Suche(x);
+				const float ab = m::max(0.0f, m::max(-x, x - x1)), w = x + versatz, ueber = Ueberhang(w);
+				if (!Fest(i, 0.15f)) continue;
+				const float2 ort = sp[i].p;
+				const float moos = Bestand::Moos(ort), gras = Bestand::Gras(ort), dreh = 2.0f * Pi * e;
+				(void)ab;
+				// Gras: außen am Rand nickt es über die Kante, dahinter steht es
+				if (a < 0.30f + 0.45f * gras) Setzen(b < 0.12f ? HalmA + (int)(d * 2.999f) : GrasA + (int)(d * 7.999f), x, 0.03f, ueber * (0.2f + 0.75f * c1) - 0.05f, (0.7f + 1.1f * g * g) * (0.75f + 0.5f * gras), 0.15f + 0.95f * c1 * c1, 0.5f * (b - 0.5f), dreh, g);
+				// Moos hängt als Polster über die Kante
+				if (b < 0.22f + 0.60f * moos) Setzen(MoosA + (int)(g * 3.999f), x, 0.02f + 0.40f * a * a, ueber * (0.55f + 0.4f * d), 0.30f + 0.42f * c1, 0.35f + 1.2f * a, 0.4f * (e - 0.5f), dreh, d);
+				if (k % 9 == 0) Setzen(WurzelA + (int)(a * 3.999f), x + 0.4f * (b - 0.5f), 0.16f + 0.25f * c1, 0.06f + 0.75f * ueber, 0.65f + 0.65f * d, 0.0f, 0.3f * (e - 0.5f), Aussen(x) + 0.6f * (g - 0.5f), b);
+				if (c1 < 0.055f) Setzen(FalllaubA + (int)(a / 1.0001f * 15.999f), x, -0.10f, ueber * 0.8f, 0.55f + 0.5f * d, 0.3f + 0.8f * b, 0.6f * (e - 0.5f), dreh, g);
+				if (d < 0.030f && Fest(i, 1.0f)) Setzen(ZweigA + (int)(a * 4.999f), x, 0.05f + 0.5f * b, ueber * 0.8f, 0.8f + 0.9f * g, 0.9f + 0.7f * b, 0.6f * (e - 0.5f), dreh, g);
+			}
+			// Einzelne kräftige Wurzeln laufen ein Stück aus der Wand heraus und wieder hinein
+			for (int k = (int)std::ceil(x0 / 5.5f); (float)k * 5.5f < x1; k++)
+			{
+				Zufall z = Los(k, 2 + 8 * seite);
+				z.Next();
+				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), x = (float)k * 5.5f + 3.0f * (b - 0.5f), t = 0.8f + 6.0f * a * a;
+				if (x < x0 || x > x1 || !Fest(Suche(x), t) || !Fest(Suche(x), t + 1.0f)) continue;
+				Setzen(WurzelA + 4 + (int)(c1 * 2.999f), x, t, m::max(0.05f, Vor(x + versatz, t) - 0.04f), 0.55f + 0.65f * d, 0.0f, 0.5f * (a - 0.5f), Aussen(x) + 0.3f * (d - 0.5f), c1);
+			}
+			// Steine: viele kleine, wenige große, nach unten mehr. Gut zur Hälfte in der Erde, wie frisch angeschnitten
+			for (int k = (int)std::ceil(x0 / 0.55f); (float)k * 0.55f < x1; k++)
+			{
+				Zufall z = Los(k, 3 + 8 * seite);
+				z.Next();
+				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next(), g = z.Next(), x = (float)k * 0.55f + 0.5f * (b - 0.5f);
+				if (e > 0.55f || x < x0 || x > x1) continue;
+				const float gross = 0.16f + 1.15f * a * a * a * a, t = 1.4f + 23.0f * std::sqrt(c1);
+				const size_t i = Suche(x);
+				if (sp[i].oben - t < boden + 0.5f || !Fest(i, t) || !Fest(i, t + 0.4f * gross) || !Fest(i, t - 0.4f * gross)) continue;
+				const bool fels = gross > 0.75f;
+				Setzen(fels ? FelsI + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(x + versatz, t) - 0.10f * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, b);
+			}
+		}
+
 		/// Nachbarfeld und Ende (u), an das die Seite grenzt: von außen gesehen links (k = 0) und rechts (k = 1)
 		struct Ende { int feld; float u; };
 		Ende EndeVon(int seite, int k)
@@ -131,7 +209,9 @@ namespace Deko
 				sp.push_back(q);
 			}
 			if (!k) std::vector<Spalte>(sp.rbegin(), sp.rend()).swap(sp);
-			Netz(sp, boden, seite, out, [](size_t, float, float&) { return true; });
+			auto Zu = [](size_t, float, float&) { return true; };
+			Netz(sp, boden, seite, out, Zu);
+			Narbe(sp, boden, seite, out, Zu);
 		}
 	}
 
@@ -224,7 +304,7 @@ namespace Deko
 			q.oben = m::lerp(f.Rand(q.p), q.oben, rand);
 			sp.push_back(q);
 		}
-		Netz(sp, boden, seite, out, [&](size_t i, float y, float& nah)
+		auto Offen = [&](size_t i, float y, float& nah)
 		{
 			const float z = m::clamp((float)i / (float)fein * (float)nu - 0.5f, 0.0f, (float)nu - 1.001f), h = (y - g.origin.y) / c - 0.5f;
 			if (h < 0.0f) return true;                                // unter dem Becken
@@ -234,7 +314,9 @@ namespace Deko
 			const float v = m::lerp(m::lerp(W(0, 0), W(1, 0), s), m::lerp(W(0, 1), W(1, 1), s), t);
 			nah = Weich(0.6f, 4.5f, v);
 			return v > 0.45f;
-		});
+		};
+		Netz(sp, boden, seite, out, Offen);
+		Narbe(sp, boden, seite, out, Offen);
 		return true;
 	}
 }

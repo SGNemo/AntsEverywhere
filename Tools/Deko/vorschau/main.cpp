@@ -90,6 +90,8 @@ int main(int argc, char** argv)
 	std::fprintf(fu, "]\n");
 	std::fclose(fu);
 
+	FILE* fw = std::fopen((dir + "/wand.json").c_str(), "w");
+	std::fprintf(fw, "{");
 	for (int s = 0; s < Deko::UmlandSeiten; s++)                   // Erdwand je Seite: beide Enden und das Stück vor dem Becken
 	{
 		Deko::WandNetz wand[2];
@@ -100,9 +102,19 @@ int main(int argc, char** argv)
 		{
 			const std::string n = dir + "/wand" + std::to_string(s) + std::to_string(k);
 			Dump(n + "_p.bin", wand[k].pos); Dump(n + "_u.bin", wand[k].uv); Dump(n + "_n.bin", wand[k].normal); Dump(n + "_i.bin", wand[k].tri);
-			std::printf("Wand %d%d: %d Dreiecke\n", s, k, (int)wand[k].tri.size() / 3);
+			std::printf("Wand %d%d: %d Dreiecke, %d Teile\n", s, k, (int)wand[k].tri.size() / 3, (int)wand[k].inst.size());
+			std::fprintf(fw, "%s\"%d%d\":[", s + k ? ",\n" : "", s, k);
+			for (size_t i = 0; i < wand[k].inst.size(); i++)
+			{
+				const Deko::Inst& q = wand[k].inst[i];
+				std::fprintf(fw, "%s[%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%.3f]", i ? "," : "", q.mesh, q.pos.x, q.pos.y, q.pos.z, q.up.x, q.up.y, q.up.z, q.yaw, q.scale, q.tint);
+			}
+			std::fprintf(fw, "]");
 		}
 	}
+
+	std::fprintf(fw, "}\n");
+	std::fclose(fw);
 
 	FILE* f = std::fopen((dir + "/szene.json").c_str(), "w");
 	std::fprintf(f, "{\"erde\":%g,\"rund\":%g,\"size\":[%g,%g,%g],\"origin\":[%g,%g,%g],\n\"items\":{", soil.soilHeight * g.cell, g.roundR * g.cell, g.size.x * g.cell, g.size.y * g.cell, g.size.z * g.cell, g.origin.x, g.origin.y, g.origin.z);
