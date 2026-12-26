@@ -96,9 +96,9 @@ y = (np.arange(H, dtype=np.float32) + 0.5)[:, None] / PX * np.ones((1, W), np.fl
 grob, mittel, fein = rauschen(1, 5.0, (1.0, 1.0)), rauschen(2, 1.6), rauschen(3, 0.45)
 ab = y + 0.9 * grob + 0.8 * mittel + 0.35 * fein                                             # verzogene Tiefe: Schichten tauchen ab und auf
 
-streu = lage("forest_leaves_04", 64 / 3, (0.050, 0.032, 0.019), 0.050, dy=3.0)
-humus = lage("brown_mud_rocks_01", 32, (0.060, 0.042, 0.028), 0.085, dx=5.0)
-humus2 = lage("rocks_ground_08", 32, (0.072, 0.050, 0.033), 0.085, dx=11.0, dy=7.0, spiegel=True)
+streu = lage("forest_leaves_04", 64 / 3, (0.078, 0.052, 0.032), 0.050, dy=3.0)
+humus = lage("brown_mud_rocks_01", 32, (0.090, 0.064, 0.043), 0.085, dx=5.0)
+humus2 = lage("rocks_ground_08", 32, (0.104, 0.074, 0.050), 0.085, dx=11.0, dy=7.0, spiegel=True)
 unter = lage("rocks_ground_08", 64, (0.118, 0.075, 0.044), 0.16, dx=9.0, dy=4.0)
 unter2 = lage("brown_mud_dry", 32, (0.128, 0.081, 0.047), 0.10, dx=3.0, dy=13.0)
 unter3 = lage("rocks_ground_08", 32, (0.098, 0.062, 0.037), 0.10, dx=21.0, dy=19.0)
@@ -112,7 +112,8 @@ c1 = mischen(kies, grund, stufe(-0.2, 0.7, rauschen(14, 3.2, (0.6, 1.5))))
 p = mischen(streu, hum, stufe(0.15, 0.9, ab))
 # Humus reicht in Zungen und an alten Wurzelgängen tiefer
 gang = np.maximum(0, rauschen(21, 0.55, (4.5, 1.0)) - 1.1) * 2.6
-p = mischen(p, b1, stufe(2.2, 7.2, ab - gang * np.exp(-y / 9.0)))
+# Mal ist er nur 1 cm dick, mal reicht er 7 cm tief
+p = mischen(p, b1, stufe(1.8, 5.6, ab + 1.7 * rauschen(23, 6.5) - 1.5 * gang * np.exp(-y / 9.0)))
 # Dritter Horizont: ab 11 bis 16 cm heller, gelblicher, steiniger Rohboden, die Grenze läuft in Wellen und Taschen
 c1 = (c1[0] * np.array([1.34, 1.24, 1.06], np.float32),) + tuple(c1[1:])
 p = mischen(p, c1, stufe(11.0, 15.5, ab + 1.8 * grob + 1.2 * rauschen(22, 1.1)))

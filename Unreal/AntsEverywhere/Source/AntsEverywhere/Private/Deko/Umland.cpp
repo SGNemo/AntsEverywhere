@@ -89,6 +89,12 @@ namespace Deko
 				for (const Platz& b : belegt) { const float2 q = b.p - p; if (q.x * q.x + q.y * q.y < (b.r + r) * (b.r + r)) return false; }
 				return true;
 			};
+			/// Weg vom Bach im Becken bis hierher (cm)
+			auto Uferweit = [&](float2 p)
+			{
+				const int cx = m::clamp((int)((p.x - f.g.origin.x) / f.g.cell), 0, f.g.WallHi(0) - 1), cz = m::clamp((int)((p.y - f.g.origin.z) / f.g.cell), 0, f.g.size.z - 1);
+				return f.Abstand(p) + m::max(0.0f, w.Habitat.StreamEdge[cx + f.g.size.x * cz]) * f.g.cell;
+			};
 			auto Setzen = [&](int mesh, float u, float d, float gross, float schief, float tief)
 			{
 				const float2 p = f.Punkt(s, u, d);
@@ -103,9 +109,7 @@ namespace Deko
 				{
 					Auslauf::Stelle st; float ufer; float2 fluss;
 					if (f.bach.Nah(p, weit, st, ufer, fluss) && !(st.weg > 0.92f * f.bach.lauf.back().weg && mesh >= FalllaubA && mesh <= StreuH)) return;
-					const float ab = f.Abstand(p);
-					const int cx = m::clamp((int)((p.x - f.g.origin.x) / f.g.cell), 0, f.g.WallHi(0) - 1), cz = m::clamp((int)((p.y - f.g.origin.z) / f.g.cell), 0, f.g.size.z - 1);
-					if (ab + m::max(0.0f, w.Habitat.StreamEdge[cx + f.g.size.x * cz]) * f.g.cell < weit) return;
+					if (Uferweit(p) < weit) return;
 				}
 				o.inst.push_back(i);
 			};
@@ -249,7 +253,9 @@ namespace Deko
 				const float b = z.Next(), c1 = z.Next(), g1 = z.Next();
 				if (!Ort(0.2f, Weit - 3.0f, 0.2f)) continue;
 				const float2 p = f.Punkt(s, u, d);
-				const float dicht = Bestand::Moos(p);
+				// Das Moos am Bach hört nicht am Beckenrand auf
+				const float feucht = f.bach.lauf.empty() ? 0.0f : m::saturate(1.0f - Uferweit(p) / 3.2f + 0.55f * AntSim::noise::cnoise(p * 0.9f + 29.0f));
+				const float dicht = m::max(Bestand::Moos(p), feucht);
 				if (c1 > dicht * (1.25f - 0.4f * Weich(18.0f, Weit, ab))) continue;
 				const float gross = m::min((0.45f + 0.55f * g1) * (0.55f + 0.65f * dicht) * (1.0f + ab / 40.0f), (ab + 0.4f) / 0.8f);
 				if (gross < 0.2f || !Frei2(p, 0.1f)) continue;
@@ -276,7 +282,7 @@ namespace Deko
 				const bool halm = a < 0.30f && ab > 1.2f;
 				const float hoch = 0.62f + 0.38f * Weich(1.0f, 9.0f, ab);      // zum Becken hin niedriger, dort soll man hineinsehen
 				const float gross = halm ? hoch * (1.3f + 1.5f * g1) : hoch * (1.6f + 1.9f * g1) * (0.7f + 0.4f * dicht);
-				if (!Frei2(p, 0.25f)) continue;
+				if (!Frei2(p, halm ? 0.8f : 0.25f)) continue;
 				Setzen(halm ? HalmA + (int)(b * 4.999f) : GrasA + (int)(b * 7.999f), u, d, gross, 0.26f, 0.03f);
 			}
 			for (int k = 0, n = Anzahl(1500, 0.4f, Weit - 4.0f); k < n; k++) // niedrige Kräuter zwischen Laub und Moos
@@ -287,8 +293,23 @@ namespace Deko
 				if (c1 > Bestand::Kraut(p) || !Frei2(p, 0.4f)) continue;
 				Setzen(KrautA + (int)(b * 4.999f), u, d, m::min(0.8f + 1.0f * a, (ab + 0.6f) / 0.9f), 0.2f, 0.03f);
 			}
+			// Wo weder Laub noch Moos liegt: Nadeln, Rinde, Blattstücke und Steinchen, sonst bleibt glatte Erde stehen (vor allem nah am Becken)
+			// Am Becken so dicht wie darin, sonst zeichnet sich sein Rand als Linie ab
+			for (int k = 0, nah = Anzahl(5200, 0.2f, 5.0f), n = nah + Anzahl(4000, 0.2f, 22.0f); k < n; k++)
+			{
+				const float bis = k < nah ? 5.0f : 22.0f;
+				const float a = z.Next(), b = z.Next(), c1 = z.Next(), g1 = z.Next();
+				if (!Ort(0.2f, bis, 0.5f)) continue;
+				const float2 p = f.Punkt(s, u, d);
+				const float haufen = m::saturate(0.55f + 1.2f * AntSim::noise::cnoise(p * 0.75f + 17.0f));
+				if (c1 > (m::saturate(1.15f - Bestand::Laub(p) - Bestand::Moos(p)) * 0.95f + 0.05f) * haufen || !Frei2(p, 0.05f)) continue;
+				if (a < 0.42f) { if (ab > 0.7f) Setzen(NadelA + (int)(b * 1.999f), u, d, 0.6f + 0.6f * g1, 0.10f, 0.0f); }
+				else if (a < 0.80f) Setzen(RindenkruemelA + (int)(b * 1.999f), u, d, 0.10f + 0.50f * g1 * g1, 0.25f, 0.03f);
+				else if (a < 0.90f) Setzen(SplittA + (int)(b * 4.999f), u, d, 0.07f + 0.25f * g1 * g1 * g1, 0.35f, 0.08f);
+				else if (ab > 1.2f) Setzen(StreuA + 4 + (int)(b * 3.999f), u, d, 0.28f + 0.16f * g1, 0.05f, 0.05f);
+			}
 			// Humus zwischen dem Laub: gleicher Krümelboden wie im Becken
-			for (int k = 0, n = Anzahl(2600, 0.3f, 14.0f); k < n; k++)
+			for (int k = 0, n = Anzahl(3600, 0.3f, 14.0f); k < n; k++)
 			{
 				const float b = z.Next();
 				if (!Ort(0.3f, 14.0f, 0.4f)) continue;

@@ -391,7 +391,7 @@ def wurzeln():
             ast(rng, teile, (-0.4 * lang * ri[0], -0.10, 0.0), ri, lang, r0, 3, (0, 0, -0.012), 0.42, 10, True, 0.55)
         else:                                                  # ein Glied, 1 cm lang, 2,5 mm Halbmesser: Erdwand.cpp reiht sie zu Wurzeln, die der Wand folgen
             z = np.linspace(-0.5, 0.5, 17)
-            r = 0.25 * np.sqrt(np.clip(1 - (np.abs(z) / 0.505) ** 5, 0, 1)) * (1 + 0.05 * np.sin(9 * z + 1) + 0.03 * np.sin(23 * z))
+            r = 0.255 * np.sqrt(np.clip(1 - (np.abs(z) / 0.505) ** 2.8, 0, 1)) * (1 + 0.02 * np.sin(9 * z + 1))     # weich auslaufend, sonst sieht die Kette geringelt aus wie ein Wurm
             rohr(np.c_[0.012 * np.sin(7 * z), 0.012 * np.cos(5 * z), z], np.maximum(r, 0.004), 14, teile)
         P, F, U = np.concatenate(teile[0]), np.concatenate(teile[1]), np.concatenate(teile[2])
         me = netz("wurzel", P, F, U, np.clip(1 + 0.08 * P[:, 1], 0.7, 1))

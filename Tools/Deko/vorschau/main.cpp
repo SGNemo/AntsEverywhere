@@ -102,7 +102,7 @@ int main(int argc, char** argv)
 		for (int k = 0; k < 2; k++)
 		{
 			const std::string n = dir + "/wand" + std::to_string(s) + std::to_string(k);
-			Dump(n + "_p.bin", wand[k].pos); Dump(n + "_u.bin", wand[k].uv); Dump(n + "_n.bin", wand[k].normal); Dump(n + "_i.bin", wand[k].tri);
+			Dump(n + "_p.bin", wand[k].pos); Dump(n + "_u.bin", wand[k].uv); Dump(n + "_n.bin", wand[k].normal); Dump(n + "_h.bin", wand[k].hang); Dump(n + "_i.bin", wand[k].tri);
 			std::printf("Wand %d%d: %d Dreiecke, %d Teile\n", s, k, (int)wand[k].tri.size() / 3, (int)wand[k].inst.size());
 			std::fprintf(fw, "%s\"%d%d\":[", s + k ? ",\n" : "", s, k);
 			for (size_t i = 0; i < wand[k].inst.size(); i++)
