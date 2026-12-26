@@ -620,11 +620,13 @@ namespace Deko
 				return d;
 			};
 			auto At = [&](float x, float y) { return gr.At((x + 10.0f) / 20.0f, (y + 6.0f) / 12.0f); };
+			std::vector<float2> halme;                         // Füße von Gras und Kraut: dort liegt kein Blatt, durch das sie wachsen
 			auto Put = [&](int mesh, float x, float z, float yaw, float scale, float tint, float height, float tilt, float dir, float sink)
 			{
 				Inst q = Place(gr, mesh, x, z, yaw, scale, tint, height, 0.3f, sink);
 				q.up = m::normalize(q.up + float3(std::cos(dir), 0.0f, std::sin(dir)) * tilt);
 				out.push_back(q);
+				if (mesh >= HalmA && mesh <= KrautE) halme.push_back(float2(x, z));
 			};
 			/// Nächster freier Platz um die gewünschte Stelle (Zellen), höchstens 2,5 cm weiter
 			auto Spot = [&](float2 at, float r, float edge, float2& found)
@@ -734,15 +736,20 @@ namespace Deko
 					if (Shore(x, z) < 26.0f * s || Dish(x, z) < 24.0f * s || Stem(x, z) < 8.0f || !gr.Free(x, z, m::min(8.0f * s, 3.0f)) || gr.Edge(x, z) < 36.9f * s) continue; // nichts hängt als Blech über die Kante
 					Put(r3 < 0.6f ? StreuA + 4 + (int)(r3 / 0.6f * 3.999f) : StreuA + (int)((r3 - 0.6f) / 0.4f * 3.999f), x, z, r4 * TwoPi, s, r5, 0.5f * s, 0.05f * r5, r4 * 31.0f, 0.12f * s + 0.02f);
 				}
+				std::vector<float3> laub;                      // Mitte und Halbmesser (Zellen): darunter wächst kein Moos hindurch
 				for (int i = 0; i < 520; i++)
 				{
 					const float2 at = gr.At(lr.Next(), lr.Next());
 					const float r1 = lr.Next(), r2 = lr.Next(), r3 = lr.Next(), r4 = lr.Next(), r5 = lr.Next();
 					const float x = at.x, z = at.y;
 					const float3 q = gr.World(x, 0.0f, z);
-					const float s = 0.45f + 0.80f * r2 * r2;
+					const float s = 0.40f + 0.52f * r2 * r2;
 					if (r1 > 0.55f * Offen(x, z) * (0.12f + 0.88f * Bestand::Laub(float2(q.x, q.z)))) continue;
-					if (Shore(x, z) < 6.0f || Dish(x, z) < 10.0f || Stem(x, z) < 8.0f || !gr.Free(x, z, 3.0f) || gr.Edge(x, z) < 5.0f) continue;
+					if (Shore(x, z) < 6.0f || Dish(x, z) < 10.0f || Stem(x, z) < 8.0f || !gr.Free(x, z, 6.5f * s) || gr.Edge(x, z) < 5.0f) continue;   // nicht im Stein stecken
+					bool halm = false;
+					for (const float2& h : halme) halm = halm || (h.x - x) * (h.x - x) + (h.y - z) * (h.y - z) < 64.0f * s * s;
+					if (halm) continue;
+					laub.push_back(float3(x, 9.0f * s, z));
 					Put(FalllaubA + (int)(r3 * 15.999f), x, z, r4 * TwoPi, s, r5, 0.5f * s, 0.30f * r5, r4 * 31.0f, -0.04f - 0.12f * r2);
 				}
 				for (int i = 0; i < 2600; i++)
@@ -753,7 +760,10 @@ namespace Deko
 					const float3 q = gr.World(x, 0.0f, z);
 					const float dicht = Bestand::Moos(float2(q.x, q.z)) * m::saturate((Nest(x, z) - 24.0f) / 14.0f);
 					if (r1 > dicht || Shore(x, z) < 2.0f || Dish(x, z) < 6.0f || Stem(x, z) < 5.0f || !gr.Free(x, z, 1.0f)) continue;
-					const float s = (0.30f + 0.35f * r2) * (0.55f + 0.55f * dicht);
+					bool unter = false;
+					for (const float3& b : laub) unter = unter || (b.x - x) * (b.x - x) + (b.z - z) * (b.z - z) < b.y * b.y;
+					if (unter) continue;
+					const float s = (0.26f + 0.30f * r2) * (0.55f + 0.55f * dicht);
 					Put(MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, 0.25f + 0.5f * r5, 0.45f * s, 0.14f * r5, r4 * 31.0f, 0.04f * s);
 				}
 			}

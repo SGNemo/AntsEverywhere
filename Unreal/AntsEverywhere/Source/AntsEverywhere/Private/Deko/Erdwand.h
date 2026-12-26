@@ -4,6 +4,7 @@
 // Ameisen an der Scheibe gegraben haben, hat sie ein Loch mit flachem Rand. Nur Bild. Reines C++ ohne Unreal.
 #pragma once
 
+#include <memory>
 #include <vector>
 
 #include "Umland.h"
@@ -21,7 +22,26 @@ namespace Deko
 	/// Die beiden Enden neben dem Becken auf der Seite seite (UmlandSeite), fest. Mit zweitem Becken fehlt das rechte.
 	void BuildWandEnden(const AntSim::SimWorld& w, float boden, int seite, WandNetz& out);
 
+	namespace Land { struct Form; }
+	/// Form des Geländes; hängt nur vom Startzustand ab, gilt also bis zum nächsten Init der Welt
+	std::shared_ptr<const Land::Form> WandForm(const AntSim::SimWorld& w);
+
+	/// Was das Stück vor dem Becken über den Boden wissen muss, herauskopiert: Damit rechnet BuildWandBecken neben der Simulation.
+	struct WandBild
+	{
+		std::shared_ptr<const Land::Form> form;
+		float boden = 0.0f, cell = 0.0f, tief = 0.0f; // tief = Unterkante der untersten Zelle (cm)
+		int seite = 0, nu = 0, ny = 0;
+		std::vector<unsigned char> fest;              // Raster vor der Scheibe, 1 = Erde gleich dahinter
+		std::vector<float> oben;                      // Oberkante je Spalte (cm)
+		std::vector<AntSim::float2> raus;             // Richtung nach außen je Spalte
+	};
+	/// Sieht am Boden nach (rund 0,3 ms). stand = Kennzahl des gezeigten Zustands; bleibt sie gleich, kommt false zurück.
+	bool PruefeWandBecken(const AntSim::SimWorld& w, const AntSim::CutInfo& cut, const std::shared_ptr<const Land::Form>& form, float boden, int seite,
+	                      unsigned long long& stand, WandBild& bild);
+	void BuildWandBecken(const WandBild& bild, WandNetz& out);
+
 	/// Das Stück vor dem Becken selbst: folgt der Oberfläche am Rand und lässt offen, wo keine Erde ist oder cut sie ausblendet.
-	/// stand = Kennzahl des gezeigten Zustands; bleibt sie gleich, wird nichts gebaut und false zurückgegeben.
+	/// stand = Kennzahl des gezeigten Zustands; bleibt sie gleich, wird nichts gebaut und false zurückgegeben. Beides in einem.
 	bool BuildWandBecken(const AntSim::SimWorld& w, const AntSim::CutInfo& cut, float boden, int seite, unsigned long long& stand, WandNetz& out);
 }

@@ -132,9 +132,29 @@ namespace AntSim
         intents[i] = intent;
     }
 
+    /// So voll darf ihr Ruheplatz sein, ohne dass sie dafür aufsteht. Ist das ganze Nest zu eng, rückt niemand mehr umher: es gibt nichts Besseres.
+    float AntDecideJob::Squeeze() const { return restOver > restPlaces ? 2.0f * ts.restSqueeze : ts.restSqueeze; }
+
+    /// Sitzt sie gerade eine lange Ruhe ab? Jede steht zu ihrer eigenen Zeit für restStir auf.
+    /// Ist in der Brutkammer kein Ruheplatz für Ameise i? Passen nicht alle hinein, sind es immer dieselben, die woanders ruhen
+    /// (jede hat ihren festen Rang), sonst drängen alle hinein und wieder hinaus.
+    bool AntDecideJob::BroodFull(int i) const
+    {
+        if (broodRest >= 90) return true;
+        return broodPlaces > 0 && (float)(math::hash(uint2((uint)math::max(0, i), 0xB40Du)) % 1000u) >= 1000.0f * ts.broodSeats * (float)broodPlaces / math::max(1.0f, workers);
+    }
+
+    bool AntDecideJob::Still(int i, float up) const
+    {
+        if (ts.restStill <= 0.0f || i < 0) return false;
+        const float at = time / ts.restStill + (float)(math::hash(uint2((uint)i, 0x571Fu)) % 1000u) / 1000.0f;
+        return (at - math::floor(at)) * ts.restStill >= up * ts.restStir;
+    }
+
     /// Weicht Ameise i von einem Platz mit dieser Belegung aus? Nur der Überschuss geht, je Ameise für 10 s gleich entschieden.
     bool AntDecideJob::Spills(int i, float load) const
     {
+        if (load <= Squeeze() && Still(i)) return false;
         return load > 1.3f && (float)(math::hash(uint2((uint)i ^ 0x9111u, (uint)(time / 10.0f))) % 1000u) < 1000.0f * (1.0f - 1.3f / load);
     }
 
@@ -144,6 +164,15 @@ namespace AntSim
             restWaiting <= restPlaces - restOver || restWaiting <= 0 || !AtSurface(c) || IsCold(c)) return false;
         float enter = math::max(0.0f, (float)(restPlaces - restOver)) / (float)restWaiting;
         return (float)(math::hash(uint2((uint)i ^ 0x0a17u, (uint)(time / 30.0f))) % 1000u) >= 1000.0f * enter;
+    }
+
+    /// Näher als 2 cm an einer Futterstelle: dort sitzt keine Müßige den Trinkenden im Weg.
+    bool AntDecideJob::ByFood(int3 c) const
+    {
+        if (forage.on == 0) return false;
+        for (int k = 0; k < forage.sources.Length(); k++)
+            if (forage.sources[k].amount > 0.0f && math::length((forage.sources[k].pos - float3(c)).xz()) < 20.0f) return true;
+        return false;
     }
 
     /// Enger Durchgang draußen: links und rechts steigt es binnen 6 mm wandhoch an.
@@ -318,9 +347,10 @@ namespace AntSim
         // Voller Kropf: das Futter ist bei der Brut angekommen. Im satten Nest sind fast alle voll, dann gelten hier wieder die Ruhe-Regeln.
         if (feeder && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restAtBrood &&
             (TaskRules::RestsAsForager(ts, tasks[self]) ? tasks[self].outT >= ts.foragerDeliver * lapse : distBrood[ci] == 0)) feeder = false;
-        // Ist die Brutkammer voll, sitzen dort genug Volle: der übrige Innendienst ruht anderswo, statt mit vollem Kropf immer wieder zurückzudrängen
-        if (feeder && broodRest >= 90 && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restRoom > 0.0f && ts.restAtBrood &&
-            tasks[self].task == Task::Rest && !TaskRules::RestsAsForager(ts, tasks[self]) && !(self < protein.Length() && protein[self] >= 0.005f)) feeder = false;
+        // Ist die Brutkammer voll, sitzen dort genug Volle: der übrige Innendienst ruht anderswo, statt mit vollem Kropf immer wieder zurückzudrängen.
+        // Auch sonst eilt es ihr nur in den ersten Minuten jeder Ruhephase, danach bleibt sie sitzen
+        if (feeder && (BroodFull(self) || Still(self, 4.0f)) && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restRoom > 0.0f && ts.restAtBrood &&
+            tasks[self].task == Task::Rest && !TaskRules::RestsAsForager(ts, tasks[self]) && !(hungryCount > 0 && self < protein.Length() && protein[self] >= 0.005f)) feeder = false;
         // Wer Brut vom alten Platz nachholt, lässt sich vom vollen Kropf nicht zur Königin zurückziehen (im satten Nest sind fast alle voll)
         bool fetcher = strays != 0 && tasksOn != 0 && self >= 0 && a.state == AntState::Rest && !callow && distStray[ci] != Far &&
                        (tasks[self].task == Task::BroodMove || (tasks[self].task == Task::Rest && !TaskRules::RestsAsForager(ts, tasks[self]) &&
@@ -388,7 +418,7 @@ namespace AntSim
         // Nur der Überschuss geht, je Ameise für 10 s gleich entschieden.
         bool spill = false, parked = false, away = false; // away: ruht woanders, der Haufen um die Königin zieht sie nicht zurück
         // Brutkammer voll: Wer noch nicht dort ist, stellt sich nicht im Gang an, sondern ruht in der nächsten Kammer mit Platz
-        if (!flee && ts.restRoom > 0.0f && broodRest >= 90 && useTasks && !callow && !feeder && !toStray && !foragerRests && mode == ModeRest && tasks[self].task == Task::Rest &&
+        if (!flee && ts.restRoom > 0.0f && useTasks && BroodFull(self) && !callow && !feeder && !toStray && !foragerRests && mode == ModeRest && tasks[self].task == Task::Rest &&
             !AtSurface(c) && !IsCold(c) && field.data == distBrood.data && distBrood[ci] > 0 && distFree[ci] != Far)
         {
             field = distFree;
@@ -400,7 +430,7 @@ namespace AntSim
         {
             float load = restLoad[crowdGrid.Index(c)];
             if (load > 1.3f) // etwas Spiel, sonst zerfällt der Haufen, sobald jemand vorbeiläuft
-                spill = Spills(self, load) || (tasks[self].moves != 0 && distFree[ci] != Far);
+                spill = Spills(self, load) || (tasks[self].moves != 0 && distFree[ci] != Far && !(load <= Squeeze() && Still(self)));
             else if (tasks[self].moves != 0 && tasks[self].task == Task::Rest && distFree[ci] != 0 && distFree[ci] != Far)
                 spill = true; // unterwegs zu einem freien Platz: geht bis dorthin, statt auf halbem Weg umzukehren
             else if (load <= 1.0f && tasks[self].task == Task::Rest && field[ci] != 0 && field[ci] != Far && (field[ci] <= 6 || distFree[ci] == Far))
@@ -427,7 +457,7 @@ namespace AntSim
         if (waits)
         {
             passage = InPassage(c);
-            if (!passage && (forage.on == 0 || forage.SmellAt(float3(c)) <= ts.waitTrail) && restLoad[crowdGrid.Index(c)] <= 1.0f && math::length(float2((c - doors.Near(grid, c)).xz())) >= (float)ts.foragerDoor) { a.stepLength = p.restPause; return; }
+            if (!passage && !ByFood(c) && (forage.on == 0 || forage.SmellAt(float3(c)) <= ts.waitTrail) && restLoad[crowdGrid.Index(c)] <= 1.0f && math::length(float2((c - doors.Near(grid, c)).xz())) >= math::max((float)ts.foragerDoor, 20.0f)) { a.stepLength = p.restPause; return; } // dicht am Eingang bleibt der Boden frei
             awake = true;
         }
         int dHere = field[ci];
@@ -439,6 +469,17 @@ namespace AntSim
         {
             // Hier sitzt sie gut: schläft ein wie im Haufen (sonst zählte sie weiter als Gedränge und triebe das Graben an)
             if (!awake || tasks[self].since >= ts.minAwake) { AntTask tk = tasks[self]; if (tk.asleep == 0) { tk.asleep = 1; tk.since = 0.0f; tasks[self] = tk; } }
+            a.stepLength = p.restPause;
+            return;
+        }
+        // Lange Ruhe: Wer an seinem Ruheplatz angekommen ist, bleibt dort sitzen, wach oder schlafend, statt ständig ein Stück weiterzurücken
+        // Der Innendienst sitzt im Haufen um die Königin: Wache, die in der Brutkammer abseits sitzen, rücken erst dorthin
+        // (höchstens vier Minuten je Ruhephase, sonst wandert sie ohne Ende, wenn sie nicht hinkommt)
+        const bool nearer = !BroodFull(self) && awake && !Still(self, 4.0f);
+        const bool apart = heapR > 0.0f && nearer && dHere == 0 && useTasks && !TaskRules::RestsAsForager(ts, tasks[self]) && math::length(float3(heapAt - c)) > heapR;
+        if (mode == ModeRest && useTasks && !apart && !flee && !spill && !waits && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && !AtSurface(c) && !IsCold(c) &&
+            (dHere == 0 || foragerSits || home || distFree[ci] == 0 || (!nearer && (distRest[ci] == 0 || distBrood[ci] == 0 || Openness(c, 2, p.glassOpenness) > 40.0f))) && Still(self)) // in irgendeiner Kammer, nicht im Gang
+        {
             a.stepLength = p.restPause;
             return;
         }
@@ -530,13 +571,23 @@ namespace AntSim
         float3 door = grid.Toward(c, float3(doors.Home(grid, c, a.threshold)));
         if (atSurface && habitat != nullptr) door = habitat->AroundStream(c, door);
         float3 toNest = math::normalizesafe(door - float3(c));
+        // Stau am Eingang: Wer leer heimkommt, bleibt mit Abstand stehen, bis dort Platz ist (jede an ihrer eigenen Entfernung)
+        if (mode == ModeWork && a.state == AntState::Explore && atSurface && tasksOn != 0 && self >= 0 && ts.doorQueue > 0 && !flee && tasks[self].task != Task::Build)
+        {
+            const int jam = doors.second.y >= 0 && grid.Zone((float)c.x) == 2 ? doorJam.y : doorJam.x;
+            const float far = math::length((door - float3(c)).xz());
+            const float hold = 16.0f + 30.0f * (float)(math::hash(uint2((uint)self ^ 0x0d00u, (uint)(time / 300.0f))) % 1000u) / 1000.0f;
+            const bool turn = (float)(math::hash(uint2((uint)self ^ 0x0d01u, (uint)(time / 15.0f + a.threshold * 7.0f))) % 1000u) >= 1000.0f * (float)jam / (float)ts.doorQueue; // für 15 s gleich entschieden
+            if (!turn && far >= 14.0f && far <= hold) { a.stepLength = 3.0f; return; }
+        }
         // Aushub: erst zügig auf die Seite, auf der dieses Nest ablegt (ShouldDrop), dort sucht sie sich eine Stelle.
         float3 toDump = float3::zero();
         float dumpPull = 0.0f;
         if (mode == ModeCarry && atSurface && p.dumpStraight > 0.0f)
         {
             const int3 d0 = doors.Near(grid, c);
-            const float ang = AntUtil::DumpAngle(d0) + p.dumpSpread * (2.0f * (a.threshold * 7.31f - math::floor(a.threshold * 7.31f)) - 1.0f); // jede etwas anders
+            const float u = 2.0f * (float)(math::hash(uint2((uint)self ^ 0x0d11u, (uint)(time / 600.0f))) % 1000u) / 1000.0f - 1.0f;
+            const float ang = AntUtil::DumpAngle(d0) + 2.6f * u * math::sqrt(math::abs(u)); // die meisten zur Ablageseite, einige rundherum: so wird es ein Wall statt eines Haufens
             float3 aim = float3(d0) + 1.6f * p.entranceClear * float3(math::cos(ang), 0.0f, math::sin(ang));
             aim.x = math::clamp(aim.x, 8.0f, (float)grid.size.x - 9.0f); aim.z = math::clamp(aim.z, 8.0f, (float)grid.size.z - 9.0f);
             float3 v = aim - float3(c); v.y = 0.0f;

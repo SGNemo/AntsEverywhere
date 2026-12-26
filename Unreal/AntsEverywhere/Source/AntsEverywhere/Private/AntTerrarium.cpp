@@ -148,6 +148,7 @@ struct FAntSimState
 	int32 StepNext = 0;        // nächster Block zum Hochladen
 	TSharedPtr<const AntSim::NestWindow> MeshWindow; // Öffnung, mit der die gezeigten Chunks gebaut sind
 	AntCam::RideCam Ride; // Mitlauf-Kamera
+	AntCam::WatchCam Watch; // Zuschau-Kamera
 	/// Öffnung des Nestlichts (leer = aus). Wird nie verändert, nur ersetzt: der Bau im Hintergrund hält seine eigene fest.
 	TSharedPtr<const AntSim::NestWindow> Window;
 	/// Auftrag an den nächsten Hintergrund-Durchlauf: Er kopiert den Boden und startet NestJob. Auf NestJob wartet niemand; die
@@ -1570,7 +1571,7 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	Creatures->DetailDistance = DetailDistance;
 	Creatures->bXRay = bXRay;
 	Creatures->RideAnt = RideAnt;
-	Creatures->RideBack = RideBack;
+	Creatures->RideBack = IsWatching() ? 0.f : RideBack; // beim Zuschauen verschwindet nur, wer die Kamera berührt
 	Creatures->bCloseCamera = IsRiding() || Inside > 0.f;
 	Creatures->UpdateCreatures(W, S.Rig, cut, BodyDt, cam, S.Ants.callowAge, S.Ants.eggSeconds, S.Ants.larvaSeconds, S.Ants.pupaSeconds);
 
@@ -1618,6 +1619,7 @@ bool AAntTerrarium::StartRide(bool bQueen)
 	if (RideAnt < 0) { CutBeforeRide = CutDepth; CutDepth = 0; }
 	RideAnt = Pick;
 	bRideQueen = bQueen;
+	WatchWhat = 0;
 	RideYaw = RidePitch = 0.f;
 	Sim->Ride.Reset();
 	return true;
@@ -1627,8 +1629,62 @@ void AAntTerrarium::StopRide()
 {
 	if (RideAnt < 0) return;
 	RideAnt = -1;
+	WatchWhat = 0;
 	CutDepth = CutBeforeRide;
 	if (Sim) Sim->Ride.Reset();
+}
+
+bool AAntTerrarium::StartWatch(int32 What)
+{
+	if (!StartRide(true)) return false; // die Königin hält den Platz, auch wenn die Brut im Bild ist
+	WatchWhat = What;
+	WatchBrood = -1;
+	WatchIdle = 1e6f;
+	Sim->Watch.Reset();
+	FVector At;
+	if (WatchPoint(0.f, At)) return true;
+	StopRide();
+	return false;
+}
+
+bool AAntTerrarium::WatchPoint(float DeltaSeconds, FVector& Out)
+{
+	const FAntSimState& S = *Sim;
+	const auto& Bodies = S.World.Motion.Bodies;
+	if (WatchWhat == 1)
+	{
+		if (RideAnt >= Bodies.Length()) return false;
+		Out = SimSpace::ToUE(Bodies[RideAnt].thorax);
+		return true;
+	}
+	const auto& Brood = S.World.Ants.BroodItems;
+	const auto& Food = S.World.Motion.Food.Food;
+	const auto Lies = [&](int32 k) { return k >= 0 && k < Brood.Length() && Brood[k].stage != AntSim::Brood::None && Brood[k].carrier == 0; };
+	const auto Tended = [&](int32 i) {
+		const auto Role = Food[i].role;
+		return (Role == AntSim::FoodRole::LickBrood || Role == AntSim::FoodRole::FeedLarva) && Lies(Food[i].partner);
+	};
+	// Bei demselben Stück bleiben, solange sich jemand kümmert, danach noch ein paar Sekunden
+	WatchIdle += DeltaSeconds;
+	int32 Next = -1;
+	for (int32 i = 0; i < Food.Length(); i++)
+	{
+		if (!Tended(i)) continue;
+		if (Food[i].partner == WatchBrood) { WatchIdle = 0.f; Next = -1; break; }
+		if (Next < 0) Next = Food[i].partner;
+	}
+	if (!Lies(WatchBrood) || (WatchIdle > 5.f && Next >= 0))
+	{
+		if (Next < 0) // gerade pflegt keine: irgendein Stück, das liegt
+			for (int32 k = 0; k < Brood.Length() && Next < 0; k++) if (Lies(k)) Next = k;
+		if (Next < 0) return false;
+		WatchBrood = Next;
+		WatchIdle = 0.f;
+	}
+	const AntSim::GridInfo& g = S.World.Soil.Grid;
+	const int3 c = Brood[WatchBrood].cell;
+	Out = SimSpace::ToUE(g.origin + float3((float)c.x + 0.5f, (float)c.y + 0.5f, (float)c.z + 0.5f) * g.cell);
+	return true;
 }
 
 void AAntTerrarium::UpdateRide(float DeltaSeconds)
@@ -1642,11 +1698,24 @@ void AAntTerrarium::UpdateRide(float DeltaSeconds)
 	if (!C || (bGone && !StartRide(false))) { StopRide(); return; }
 	const AntSim::SoilSystem& Soil = S.World.Soil;
 	const AntSim::GridInfo& g = Soil.Grid;
-	const AntCam::Pose P = S.Ride.Step(S.World.Motion.Bodies[RideAnt], DeltaSeconds, RideYaw, RidePitch, RideBack, [&](const float3& At) {
+	const auto Solid = [&](const float3& At) {
 		const int3 c = g.WorldToCell(At);
 		return g.InBounds(c) && Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
-	});
+	};
 	const FTransform& T = GetActorTransform();
+	FVector Look;
+	if (WatchWhat != 0 && !WatchPoint(DeltaSeconds, Look)) { StopRide(); return; }
+	if (WatchWhat != 0)
+	{
+		const auto& Bodies = S.World.Motion.Bodies;
+		const float3 Spot = SimSpace::ToSim(Look);
+		const AntCam::Pose W = S.Watch.Step(Spot, RideBack, DeltaSeconds, Bodies, Bodies.Length(), WatchWhat == 1 ? RideAnt : -1, Solid);
+		S.Ride.eye = W.pos; S.Ride.bHas = true; // für die Körper-Nähe wie beim Mitlaufen
+		C->ShowRide(T.TransformPosition(SimSpace::ToUE(W.pos)),
+			T.TransformRotation(FRotationMatrix::MakeFromXZ(SimSpace::ToUE(W.fwd), SimSpace::ToUE(W.up)).ToQuat()).Rotator(), AntSim::math::length(Spot - W.pos) - AntCam::RideFocusCm);
+		return;
+	}
+	const AntCam::Pose P = S.Ride.Step(S.World.Motion.Bodies[RideAnt], DeltaSeconds, RideYaw, RidePitch, RideBack, Solid);
 	C->ShowRide(T.TransformPosition(SimSpace::ToUE(P.pos)),
 		T.TransformRotation(FRotationMatrix::MakeFromXZ(SimSpace::ToUE(P.fwd), SimSpace::ToUE(P.up)).ToQuat()).Rotator(), RideBack);
 }
@@ -1685,6 +1754,24 @@ void AAntTerrarium::UpdateFocusAnt(const FVector& CamWorld, const FVector& FwdWo
 	FocusAnt = AntMacro::PickAnt(Bodies, FMath::Min(Bodies.Length(), Sim->World.Ants.Ants.Length()), Cam, Fwd,
 	                             FMath::Tan(FMath::DegreesToRadians(FovDeg * 0.5f)), AntMacro::NoneCm, FocusAnt, Visible, Depth);
 	FocusAntDepth = FocusAnt >= 0 ? Depth : 0.f;
+
+	// Steine und Stämme in ihrer gezeichneten Form: Ihre Zellen liegen einige Millimeter dahinter, ganz nah war der Fels
+	// darum unscharf (PC-Runde 24, 50_felsgruppe)
+	FocusRockDepth = 0.f;
+	const AntSim::GridInfo& G = Sim->World.Soil.Grid;
+	for (float D = 0.3f; D < AntMacro::NoneCm && FocusRockDepth <= 0.f && FocusAnt < 0; )
+	{
+		const float3 U = (Cam + Fwd * D - G.origin) / G.cell;
+		float Near = 1.f; // Zellen
+		for (const AntSim::DecoBody& Body : Sim->World.Habitat.DecoBodies)
+		{
+			float Dist = 0.f;
+			float3 N;
+			if (Body.Distance(U, Dist, N)) Near = FMath::Min(Near, Dist);
+		}
+		if (Near < 0.1f) FocusRockDepth = D;
+		D += FMath::Max(Near * 0.7f, 0.1f) * G.cell;
+	}
 }
 
 bool AAntTerrarium::FrontAnt(FVector& OutWorld) const

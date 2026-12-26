@@ -399,7 +399,7 @@ namespace AntSim
             j.tipRequest = tipRequest;
             j.distFree = DistFree; j.queueFree = queueFree; j.crowdGrid = CrowdGrid; j.freeDoor = s->tasks.foragerDoor;
             if (s->tasks.tasksOn && s->tasks.restRoom > 0.0f) j.restLoad = RestLoad;
-            j.deepen = Deepen; j.restRoom = s->tasks.restRoom; j.restRoomTunnel = s->tasks.restRoomTunnel; j.restAir = s->tasks.restAir;
+            j.deepen = Deepen; { const float tight = TaskRules::Tight(s->tasks, Stats[AntStat::RestWaiting], ActiveAnts()); j.restRoom = s->tasks.restRoom * tight; j.restAir = s->tasks.restAir * tight; } j.restRoomTunnel = s->tasks.restRoomTunnel;
             // Riecht es im Nest nach Pilz, lohnt sich der Umzug in eine tiefere Kammer eher (Stroeymeyt 2018: Brut tiefer)
             if (World != nullptr && World->Hygiene.Stats.IsCreated()) j.p.queenMoveDepth *= 1.0f - 0.75f * math::saturate(World->Hygiene.Stats[HygieneStat::SickPermille] / 200.0f);
             Schedule(j, "NestFieldJob");
@@ -478,6 +478,18 @@ namespace AntSim
                     for (int b = 0; b < BroodItems.Length() && b < lf.Length(); b++)
                         if (BroodItems[b].stage == Brood::Larva && BroodItems[b].carrier == 0 && lf[b] < 0.5f) hungryLarvae.push_back(BroodItems[b].cell);
                 }
+                if (s->tasks.doorQueue > 0)
+                {
+                    const NestDoors dd = Doors();
+                    for (int i = 0; i < Ants.Length(); i++)
+                    {
+                        const Ant& o = Ants[i];
+                        if (o.state == AntState::Unborn || o.state == AntState::Rest || o.state == AntState::Queen) continue;
+                        const int3 d1 = o.cell - dd.main, d2 = o.cell - dd.second;
+                        if (d1.x * d1.x + d1.z * d1.z < 64 && AntUtil::AtSurface(g, soil->HeightMap, soil->InitialHeight, o.cell)) j.doorJam.x++;
+                        else if (dd.second.y >= 0 && d2.x * d2.x + d2.z * d2.z < 64 && AntUtil::AtSurface(g, soil->HeightMap, soil->InitialHeight, o.cell)) j.doorJam.y++;
+                    }
+                }
                 if (Ants.Length() > 0 && Ants[0].state == AntState::Queen) j.queenCell = Ants[0].cell;
                 j.hungryLarvae = hungryLarvae.data(); j.hungryCount = (int)hungryLarvae.size();
             }
@@ -493,7 +505,7 @@ namespace AntSim
             j.heapR = tasksOn && s->tasks.restAtBrood && s->tasks.heapPull > 0.0f ? math::max(2.0f, s->tasks.heapSpace * math::sqrt((float)ActiveAnts()) / (g.cell * 10.0f)) : 0.0f;
             j.fill = soil->Fill; if (soil->Settings != nullptr) j.stickMoisture = soil->Settings->looseStickMoisture;
             j.lapse = World != nullptr ? math::max(1.0f, World->Clock.timeLapse) : 1.0f;
-            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.distFree = DistFree; j.broodRest = Stats[AntStat::BroodRestFull]; j.restPlaces = Stats[AntStat::RestPlaces]; j.restOver = Stats[AntStat::RestOver]; j.restWaiting = Stats[AntStat::RestWaiting]; j.strays = (byte)(queueLen[4] <= 0 ? 0 : queueLen[5] > 0 ? 1 : 2);
+            j.larvaWarm = (byte)Stats[AntStat::LarvaWarm]; j.distStray = DistStray; j.distFree = DistFree; j.broodRest = Stats[AntStat::BroodRestFull]; j.broodPlaces = Stats[AntStat::BroodRestPlaces]; j.restPlaces = Stats[AntStat::RestPlaces]; j.restOver = Stats[AntStat::RestOver]; j.restWaiting = Stats[AntStat::RestWaiting]; j.strays = (byte)(queueLen[4] <= 0 ? 0 : queueLen[5] > 0 ? 1 : 2);
             j.roleAge = (byte)(World != nullptr && s->year.yearOn ? 1 : 0);
             j.digBook = World != nullptr ? math::max(1.0f, World->Clock.timeLapse / math::max(1.0f, s->tasks.digBookFrom)) : 1.0f; j.seed = seed; j.tick = tick; j.zones = Zones;
             // Je höher das Tempo, desto mehr schafft eine Gräberin je Gang: Dann reichen weniger, sonst fehlen sie bei der Futtersuche (Wachstum, Test 9)

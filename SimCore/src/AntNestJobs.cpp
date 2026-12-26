@@ -338,11 +338,15 @@ namespace AntSim
         Random rng((seed ^ (uint)(tick * (int64_t)2654435761LL)) | 1u);
 
         // 1. Kammern vermessen: Platz, gegraben, gebraucht (ruhende Ameisen, Königin, Brut)
+        int planned = 0;
+        for (int k = 0; k < chambers.Length(); k++) planned += chambers[k].w > 0.0f;
         for (int k = 0; k < chambers.Length(); k++)
         {
             float4 ch = chambers[k];
             float4 inf = info[k];
             if (ch.w <= 0.0f) { info[k] = float4::zero(); continue; }
+            // Viele Kammern: je Durchgang wird nur ein Drittel neu vermessen (alle 15 s), das Zählen ist sonst der teuerste Teil hier
+            if (planned > 12 && inf.x >= 1.0f && (k + tick / 100) % 3 != 0) { info[k].z = 0.0f; continue; }
             int3 lo, hi;
             ChamberUtil::Bounds(grid, ch, shapes[k], lo, hi);
             int mask = 0, dug = 0;
@@ -592,7 +596,7 @@ namespace AntSim
                 queueLen[0] = Bfs(distOut, queueOut, n);
                 FindAbandonedTip(queueLen[0]);
                 FindNiche(queueLen[0]);
-        StartGalleries(queueLen[0]);
+                StartGalleries(queueLen[0]);
             }
             else if (which == 1)
             {
@@ -914,6 +918,7 @@ namespace AntSim
             queueFree[n++] = qi;
         }
         stats[AntStat::BroodRestFull] = broodPlaces > 0.0f ? (int)(100.0f * broodLoad / broodPlaces) : 0;
+        stats[AntStat::BroodRestPlaces] = (int)broodPlaces;
         queueLen[6] = n > 0 ? Bfs(distFree, queueFree, n) : 0;
         stats[AntStat::RestPlaces] = (int)room;
         stats[AntStat::RestOver] = (int)over;

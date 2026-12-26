@@ -486,7 +486,7 @@ return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fe
 
 MATT = ("halm", "gras", "wedel", "kraut")
 # Zellen des Adernetzes je UV-Einheit: rund 0,2 mm große Felder (gröber sah es aus wie Echsenhaut), wie im echten Buchenblatt
-LAUBNETZ = {"streu1": 910.0, "streu2": 1010.0}
+LAUBNETZ = {"kraut": 420.0, "streu1": 910.0, "streu2": 1010.0}
 LAUBNETZ_HLSL = r"""
 // Trockenes Laub aus der Nähe: Das Foto trägt nur 130 Punkte je cm und wird dort weich. Darüber liegt das feine Adernetz Falllaub trägt seine Adern in der Textur (streu_backen.py).
 // des Blattes: helle Äderchen um kleine gewölbte Felder, jedes etwas anders getönt. Nur nah gerechnet.

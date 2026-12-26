@@ -53,7 +53,6 @@ namespace AntSim
     // ------------------------------------------------------------------ GrainPhysicsJob
     void GrainPhysicsJob::Execute()
     {
-        for (int k = 0; k <= SoilUtil::MaxSpan; k++) archOf[k] = SoilUtil::Arch(p, k);
         const int S = GridInfo::ChunkSize;
         for (int cy = 0; cy < grid.chunks.y; cy++)
         for (int cz = 0; cz < grid.chunks.z; cz++)
@@ -110,12 +109,6 @@ namespace AntSim
             if (chunkActive[c] > 0) chunkActive[c] = (byte)(chunkActive[c] - 1);
     }
 
-    float GrainPhysicsJob::SpanArch(int3 q) const
-    {
-        const int span = SoilUtil::SpanBelow(grid, cells, q, SoilUtil::MaxSpan);
-        return span <= SoilUtil::MaxSpan ? archOf[span] : SoilUtil::Arch(p, span);
-    }
-
     bool GrainPhysicsJob::Solid(int3 q) const
     {
         if (!grid.InBounds(q)) return grid.IsGlass(q);
@@ -163,21 +156,28 @@ namespace AntSim
             int support = lateral + (Solid(q + int3(0, 1, 0)) ? 1 : 0);
             // Stabilität = Zusammenhalt (Feuchte) × Stütze durch Nachbarn × Gewölbe (schmale Öffnung trägt besser)
             float st = SoilUtil::Cohesion(m) * (support + 0.5f) / p.supportNeeded;
-            if (support > 0 && st * archOf[SoilUtil::MaxSpan] < 1.0f) // sonst hält sie auch über der breitesten Öffnung
-                st *= SpanArch(q);
+            if (support > 0 && st * SoilUtil::Arch(p, SoilUtil::MaxSpan) < 1.0f) // sonst hält sie auch über der breitesten Öffnung
+                st *= SoilUtil::Arch(p, SoilUtil::SpanBelow(grid, cells, q, SoilUtil::MaxSpan));
             else
-                st *= archOf[SoilUtil::MaxSpan];
+                st *= SoilUtil::Arch(p, SoilUtil::MaxSpan);
             float weak = math::saturate(1.0f - st);
             float failChance = p.collapseRate * weak * weak * 4.0f;
             if (support == 0) failChance = 0.3f; // hängt frei in der Luft
             if (failChance <= 0.0f) return false; // hält sicher
 
+            // Was nur ganz langsam nachgibt, wird bei jeder großen Runde (alle SweepTicks) einmal für die ganze Zeit ausgelost.
+            // Sonst müsste jede Decke in jedem Tick angesehen werden, und große Nester rechneten mehrmals so langsam.
+            const bool slow = support > 0;
+            if (slow && !fullSweep) return false;
+            if (slow) failChance = 1.0f - math::pow(1.0f - math::min(failChance, 0.9f), (float)SweepTicks);
+
             if (rng.NextFloat() < failChance)
             {
                 stats[SoilStat::Collapses] = stats[SoilStat::Collapses] + 1;
                 Move(q, below, CellType::Loose);
+                return true;
             }
-            return true; // wackelt: weiter beobachten
+            return !slow; // hängt frei: weiter beobachten
         }
 
         // Teilgefüllte lose Zellen sacken in eine darunterliegende, nicht volle lose Zelle zusammen.
@@ -206,7 +206,7 @@ namespace AntSim
         if (t == CellType::Loose) return Slide(q, m);
 
         // Sehr trockene Erde bröckelt an steilen Kanten ab und rieselt nach – wie echter Sand.
-        if (t != CellType::Soil || m >= p.crumbleMoisture) return false;
+        if (t != CellType::Soil || m >= p.crumbleMoisture || !fullSweep) return false; // wie oben: einmal je große Runde
         int start = rng.NextInt(4);
         for (int k = 0; k < 4; k++)
         {
@@ -216,9 +216,9 @@ namespace AntSim
             if (Air(side) && Air(sideBelow))
             {
                 float r = rng.NextFloat();
-                if (r < p.collapseRate * 2.0f * (1.0f - m / p.crumbleMoisture))
-                    Move(q, sideBelow, CellType::Loose);
-                return true; // steile Kante: weiter beobachten
+                if (r >= 1.0f - math::pow(1.0f - p.collapseRate * 2.0f * (1.0f - m / p.crumbleMoisture), (float)SweepTicks)) return false;
+                Move(q, sideBelow, CellType::Loose);
+                return true;
             }
         }
         return false;
