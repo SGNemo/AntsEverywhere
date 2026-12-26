@@ -877,37 +877,43 @@ namespace AntSim
         }
         for (int bi = 0; bi < broodSphere.Length(); bi++)
             if (broodSphere[bi].w > 0.0f) start[Key(broodSphere[bi].xyz(), mask) + 1]++;
-        // Zellen markieren, in denen sich ein Teil seit seiner letzten Nachbarsuche weit bewegt hat (oder neu ist):
-        // dort suchen alle Teile in Reichweite neu, sonst nehmen sie ihre gemerkte Liste
-        if (cellMoved.IsCreated() && candAt.IsCreated())
+        // Wer sich seit seiner letzten Nachbarsuche weit bewegt hat (oder neu ist), steht in seiner Zelle vorn: Er selbst sucht
+        // neu, die Stillstehenden ringsum sehen nur diese Einträge an und ergänzen ihre gemerkte Liste
+        std::vector<byte> moved((size_t)(n * 3 + broodSphere.Length()), 1);
+        if (candAt.IsCreated())
         {
-            cellMoved.Clear();
             float lim = 0.25f * BodyCollideJob::CandMargin * BodyCollideJob::CandMargin;
-            // verrückte oder neue Brut: gemerkte Nachbarlisten dort neu suchen
+            for (int i = 0; i < n; i++)
+            {
+                if (partA[i * 3].w <= 0.0f) continue;
+                bool far = false; // die Ameise sucht für alle drei Teile neu, also gelten auch alle drei als bewegt
+                for (int id = i * 3; id < i * 3 + 3; id++)
+                    far = far || candAt[id].w <= 0.0f || math::distancesq(candAt[id].xyz(), (partA[id].xyz() + partB[id].xyz()) * 0.5f) >= lim;
+                for (int id = i * 3; id < i * 3 + 3; id++) moved[(size_t)id] = far ? 1 : 0;
+            }
+            // verrückte oder neue Brut
             for (int q = 0; q < broodSphere.Length(); q++)
-                if (broodSphere[q].w > 0.0f && (old[(size_t)q].w <= 0.0f || math::distancesq(old[(size_t)q].xyz(), broodSphere[q].xyz()) > 1e-8f))
-                    cellMoved[Key(broodSphere[q].xyz(), mask)] = 1;
+                moved[(size_t)(n * 3 + q)] = old[(size_t)q].w <= 0.0f || math::distancesq(old[(size_t)q].xyz(), broodSphere[q].xyz()) > 1e-8f ? 1 : 0;
+        }
+        if (cellMoved.IsCreated()) cellMoved.Clear();
+        for (int k = 1; k < start.Length(); k++) start[k] += start[k - 1];
+        for (int pass = 1; pass >= 0; pass--)
+        {
             for (int id = 0; id < n * 3; id++)
             {
-                if (partA[id].w <= 0.0f) continue;
-                float3 mid = (partA[id].xyz() + partB[id].xyz()) * 0.5f;
-                float4 at = candAt[id];
-                if (at.w <= 0.0f || math::distancesq(at.xyz(), mid) >= lim)
-                {
-                    cellMoved[Key(mid, mask)] = 1;
-                    if (at.w > 0.0f) cellMoved[Key(at.xyz(), mask)] = 1; // auch dort, wo es weggegangen ist
-                }
+                if (partA[id].w <= 0.0f || partB[id].w > 1.5f || moved[(size_t)id] != pass) continue;
+                int key = Key((partA[id].xyz() + partB[id].xyz()) * 0.5f, mask);
+                items[start[key]++] = id;
+                if (pass == 1 && cellMoved.IsCreated()) cellMoved[key]++;
+            }
+            for (int bi = 0; bi < broodSphere.Length(); bi++)
+            {
+                if (broodSphere[bi].w <= 0.0f || moved[(size_t)(n * 3 + bi)] != pass) continue;
+                int key = Key(broodSphere[bi].xyz(), mask);
+                items[start[key]++] = n * 3 + bi;
+                if (pass == 1 && cellMoved.IsCreated()) cellMoved[key]++;
             }
         }
-        for (int k = 1; k < start.Length(); k++) start[k] += start[k - 1];
-        for (int id = 0; id < n * 3; id++)
-        {
-            if (partA[id].w <= 0.0f || partB[id].w > 1.5f) continue;
-            float3 mid = (partA[id].xyz() + partB[id].xyz()) * 0.5f;
-            items[start[Key(mid, mask)]++] = id;
-        }
-        for (int bi = 0; bi < broodSphere.Length(); bi++)
-            if (broodSphere[bi].w > 0.0f) items[start[Key(broodSphere[bi].xyz(), mask)]++] = n * 3 + bi;
         for (int k = start.Length() - 1; k > 0; k--) start[k] = start[k - 1];
         start[0] = 0;
         // Hüllkugeln in Raster-Reihenfolge ablegen: die Nachbarsuche liest dann zusammenhängenden Speicher
@@ -959,6 +965,7 @@ namespace AntSim
         const AntBody& was = prev[i];
         if (a.state == AntState::Unborn || b.init == 0 || was.init == 0) return;
         if (focus.w > 0.0f && math::distancesq(b.thorax, focus.xyz()) > focus.w * focus.w) return;
+        if (unseen != nullptr && unseen[i] != 0) return;
         struct { float3 head, thorax, gaster; } o = { was.head, was.thorax, was.gaster };
         if (was.swayed != 0) { o.head -= was.swayH; o.thorax -= was.swayT; o.gaster -= was.swayG; }
         float3 step = b.thorax - o.thorax;
@@ -1002,7 +1009,7 @@ namespace AntSim
         AntBody b = src[i];
         const Ant& a = ants[i];
         if (a.state == AntState::Unborn || b.init == 0) for (int k = 0; k < 3; k++) candAt[i * 3 + k] = float4::zero();
-        bool outside = focus.w > 0.0f && math::distancesq(b.thorax, focus.xyz()) > focus.w * focus.w;
+        bool outside = (focus.w > 0.0f && math::distancesq(b.thorax, focus.xyz()) > focus.w * focus.w) || (unseen != nullptr && unseen[i] != 0);
         if (outside && collect != 0 && a.state != AntState::Unborn && b.init != 0)
         {
             // weit von der Kamera: nur aus Sand/Glas holen (billig), keine Nachbarn
@@ -1098,85 +1105,118 @@ namespace AntSim
             hi3 = math::max(hi3, mids[k] + range);
         }
         int3 lo = int3(math::floor(lo3 / C)), hi = int3(math::floor(hi3 / C));
-        // Listen vom letzten Bild weiter nutzen, solange sich weder die Ameise noch etwas in ihrer Nähe seit der
-        // Suche weit bewegt hat (ruhende Ameisen im Gedränge); spätere Durchläufe nehmen immer die Listen
-        bool reuse = collect == 0;
-        if (!reuse && cellMoved.IsCreated())
-        {
-            reuse = true;
-            for (int k = 0; k < 3 && reuse; k++)
-            {
-                float4 at = candAt[i * 3 + k];
-                reuse = at.w > 0.0f && math::distancesq(at.xyz(), mids[k]) < 0.25f * CandMargin * CandMargin;
-            }
-            for (int cz = lo.z; cz <= hi.z && reuse; cz++)
-            for (int cy = lo.y; cy <= hi.y && reuse; cy++)
-            for (int cx = lo.x; cx <= hi.x && reuse; cx++)
-                if (cellMoved[BodyHash::Key(int3(cx, cy, cz), mask)] != 0) reuse = false;
-        }
+        // Im ersten Durchlauf die Listen auffrischen. Hat sich die Ameise seit ihrer letzten Suche kaum bewegt, bleibt ihre Liste und
+        // es kommen nur Nachbarn dazu, die sich weit bewegt haben (im Pulk stehen die meisten still). Sonst sucht sie alles neu.
+        // Die Suche geht einmal über den Kasten aller drei Teile: jede Zelle und jeder Eintrag nur einmal. Liegen im Pulk mehr als
+        // CandMax Teile in Reichweite, bleiben die nächsten auf der Liste.
         float3 qa, qb;
         float qr = 0.0f;
-        if (reuse)
+        if (collect != 0)
         {
-            for (int k = 0; k < 3; k++)
+            bool keep = cellMoved.IsCreated();
+            for (int k = 0; k < 3 && keep; k++)
             {
-                int slot = (i * 3 + k) * CandMax;
-                int cnt = candCount[i * 3 + k];
-                for (int q = 0; q < cnt; q++)
-                {
-                    int id = cand[slot + q];
-                    shape(id, qa, qb, qr);
-                    float reach = myReach[k] + qr + 0.5f * math::distance(qa, qb);
-                    if (math::distancesq((qa + qb) * 0.5f, mids[k]) >= reach * reach) continue;
-                    test(k, id, qa, qb, qr);
-                }
+                float4 at = candAt[i * 3 + k];
+                keep = at.w > 0.0f && math::distancesq(at.xyz(), mids[k]) < 0.25f * CandMargin * CandMargin;
             }
-        }
-        else
-        {
-            // eine Suche je Ameise über den Kasten aller drei Teile: jede Zelle und jeder Eintrag nur einmal
+            struct Near { float rank; int id; }; // Abstand der Mitten im Verhältnis zur Reichweite (im Quadrat), Form
+            constexpr int Room = CandMax * 4;     // so viele sammeln, dann auf die nächsten CandMax kürzen
+            const auto nearer = [](const Near& x, const Near& y) { return x.rank != y.rank ? x.rank < y.rank : x.id < y.id; };
+            Near found[3][Room];
             int cnt[3] = { 0, 0, 0 };
-            bool full = false;
+            float worst[3] = { 1.0f, 1.0f, 1.0f }; // weiter weg kommt nicht mehr auf die Liste
+            auto shorten = [&](int k)
+            {
+                std::nth_element(found[k], found[k] + (CandMax - 1), found[k] + cnt[k], nearer);
+                cnt[k] = CandMax;
+                worst[k] = found[k][CandMax - 1].rank;
+            };
+            if (keep)
+                for (int k = 0; k < 3; k++)
+                {
+                    // wer inzwischen weggegangen ist, macht seinen Platz frei
+                    const int slot = (i * 3 + k) * CandMax;
+                    for (int q = 0, had = candCount[i * 3 + k]; q < had; q++)
+                    {
+                        const int id = cand[slot + q];
+                        shape(id, qa, qb, qr);
+                        const float reach = myReach[k] + CandMargin + qr + 0.5f * math::distance(qa, qb);
+                        const float dq = math::distancesq((qa + qb) * 0.5f, mids[k]);
+                        if (qr > 0.0f && dq < reach * reach) found[k][cnt[k]++] = Near{ dq / (reach * reach), id };
+                    }
+                    if (cnt[k] == CandMax) shorten(k);
+                }
             for (int cz = lo.z; cz <= hi.z; cz++)
             for (int cy = lo.y; cy <= hi.y; cy++)
             for (int cx = lo.x; cx <= hi.x; cx++)
             {
                 int3 cc = int3(cx, cy, cz);
+                // Ecken des Kastens, die kein Teil erreicht, gleich auslassen
+                const float3 cellMid = (float3(cc) + 0.5f) * C;
+                bool inReach = false;
+                for (int k = 0; k < 3; k++)
+                {
+                    const float3 gap = math::max(math::abs(cellMid - mids[k]) - 0.5f * C, float3::zero());
+                    const float range = myReach[k] + PartHashJob::BigReach + CandMargin;
+                    inReach |= math::dot(gap, gap) < range * range;
+                }
+                if (!inReach) continue;
                 int key = BodyHash::Key(cc, mask);
-                for (int it = start[key], end = start[key + 1]; it < end; it++)
+                for (int it = start[key], end = keep ? it + cellMoved[key] : start[key + 1]; it < end; it++)
                 {
                     float4 H = sortedMid[it];
                     float3 hm = H.xyz();
-                    float dq[3];
+                    float dq[3], rq[3];
                     bool nearAny = false;
                     for (int k = 0; k < 3; k++)
                     {
-                        float reach = myReach[k] + H.w + CandMargin;
+                        const float reach = myReach[k] + H.w + CandMargin;
+                        rq[k] = reach * reach;
                         dq[k] = math::distancesq(hm, mids[k]);
-                        nearAny |= dq[k] < reach * reach;
+                        nearAny |= dq[k] < rq[k] * worst[k];
                     }
                     if (!nearAny) continue;
                     // nur in der echten Rasterzelle zählen (Hash-Kollision sonst doppelt)
                     if (math::any(int3(math::floor(hm / C)) != cc)) continue;
                     int id = items[it];
                     if (id < nAnts * 3 && id / 3 == i) continue;
-                    bool shaped = false;
                     for (int k = 0; k < 3; k++)
                     {
-                        float reach = myReach[k] + H.w;
-                        if (dq[k] >= (reach + CandMargin) * (reach + CandMargin)) continue;
-                        if (cnt[k] < CandMax) cand[(i * 3 + k) * CandMax + cnt[k]++] = id;
-                        else full = true;
-                        if (dq[k] >= reach * reach) continue;
-                        if (!shaped) { shape(id, qa, qb, qr); shaped = true; }
-                        test(k, id, qa, qb, qr);
+                        if (dq[k] >= rq[k] * worst[k]) continue;
+                        if (keep)
+                        {
+                            bool listed = false; // steht schon auf der Liste
+                            const int slot = (i * 3 + k) * CandMax;
+                            for (int q = 0; q < candCount[i * 3 + k] && !listed; q++) listed = cand[slot + q] == id;
+                            if (listed) continue;
+                        }
+                        found[k][cnt[k]++] = Near{ dq[k] / rq[k], id };
+                        if (cnt[k] == Room) shorten(k);
                     }
                 }
             }
             for (int k = 0; k < 3; k++)
             {
+                if (cnt[k] > CandMax) shorten(k);
+                for (int q = 0; q < cnt[k]; q++) cand[(i * 3 + k) * CandMax + q] = found[k][q].id;
+            }
+            for (int k = 0; k < 3; k++)
+            {
                 candCount[i * 3 + k] = cnt[k];
-                candAt[i * 3 + k] = float4(mids[k], full ? 0.0f : 1.0f); // übervolle Liste: nächstes Bild neu suchen
+                if (!keep) candAt[i * 3 + k] = float4(mids[k], 1.0f);
+            }
+        }
+        for (int k = 0; k < 3; k++)
+        {
+            int slot = (i * 3 + k) * CandMax;
+            int cnt = candCount[i * 3 + k];
+            for (int q = 0; q < cnt; q++)
+            {
+                int id = cand[slot + q];
+                shape(id, qa, qb, qr);
+                float reach = myReach[k] + qr + 0.5f * math::distance(qa, qb);
+                if (math::distancesq((qa + qb) * 0.5f, mids[k]) >= reach * reach) continue;
+                test(k, id, qa, qb, qr);
             }
         }
         // große Teile (Königin) stehen nicht im Raster, sondern in einer kurzen Liste
@@ -1194,6 +1234,8 @@ namespace AntSim
         {
             float len = math::length(push[k]);
             if (len > most[k] && len > 1e-6f) { float f = most[k] / len; push[k] *= f; pushAnt[k] *= f; }
+            // Volle Liste = Pulk, in dem kein Platz zum Ausweichen ist: sanfter schieben, sonst zittert er nur
+            if (candCount[i * 3 + k] >= CandMax) { push[k] *= 0.35f; pushAnt[k] *= 0.35f; }
         }
 
         // Nicht in den Boden schieben lassen, dann ganz aus Sand und Glas
@@ -1396,20 +1438,38 @@ namespace AntSim
         if (trafficSeen.IsCreated()) trafficSeen.Dispose();
     }
 
-    void AntMotion::FocusNearest(const AntSystem& colony, float3 camera, int count, float least, float seconds)
+    void AntMotion::FocusNearest(const AntSystem& colony, float3 camera, int count, float least, float seconds, bool closed)
     {
         CollideFocus = camera;
         std::vector<float> away;
         const int n = Bodies.IsCreated() ? math::min(Bodies.Length(), colony.Ants.Length()) : 0;
+        Unseen.clear();
+        if (closed && n > 0 && colony.World != nullptr && colony.World->Soil.HeightMap.IsCreated())
+        {
+            const GridInfo& g = colony.World->Soil.Grid;
+            const NativeArray<int>& top = colony.World->Soil.HeightMap;
+            const int roof = math::max(1, (int)math::ceil(0.4f / g.cell)), side = (int)math::ceil(1.5f / g.cell);
+            Unseen.assign((size_t)n, 0);
+            for (int i = 0; i < n; i++)
+            {
+                const float3 at = Bodies[i].thorax;
+                if (math::distancesq(at, camera) < 3.0f * 3.0f) continue;
+                const int3 c = g.WorldToCell(at);
+                if (!g.InBounds(c) || top[g.Column(c)] - c.y < roof) continue;
+                // nah an der Scheibe sieht man in die Gänge hinein (auch im runden Glas und am Spalt zum zweiten Terrarium)
+                if (g.InBounds(c + int3(side, 0, 0)) && g.InBounds(c - int3(side, 0, 0)) && g.InBounds(c + int3(0, 0, side)) && g.InBounds(c - int3(0, 0, side)))
+                    Unseen[(size_t)i] = 1;
+            }
+        }
         away.reserve((size_t)n);
         for (int i = 0; i < n; i++)
-            if (colony.Ants[i].state != AntState::Unborn && Bodies[i].init != 0) away.push_back(math::distance(Bodies[i].thorax, camera));
+            if (colony.Ants[i].state != AntState::Unborn && Bodies[i].init != 0 && (Unseen.empty() || Unseen[(size_t)i] == 0)) away.push_back(math::distance(Bodies[i].thorax, camera));
         float want = least;
         if (!away.empty() && count > 0)
         {
             const size_t k = (size_t)math::min(count, (int)away.size()) - 1;
             std::nth_element(away.begin(), away.begin() + (std::ptrdiff_t)k, away.end());
-            want = math::max(least, away[k] + 0.5f);
+            want = math::max(least, away[k] + 0.1f);
         }
         CollideRadius = want >= CollideRadius ? want : math::max(want, CollideRadius * math::exp(-0.3f * math::max(0.0f, seconds)));
         // Die nächsten Tiere sieht man genau: Sie bekommen zusätzliche Durchläufe, bis Haufen wirklich getrennt sind
@@ -1593,7 +1653,7 @@ namespace AntSim
             partStart = NativeArray<int>(size + 2);
             partItems = NativeArray<int>(math::max(parts, 1));
             if (partCellMoved.IsCreated()) partCellMoved.Dispose();
-            partCellMoved = NativeArray<byte>(size);
+            partCellMoved = NativeArray<int>(size);
             for (int q = 0; q < partCandAt.Length(); q++) partCandAt[q] = float4::zero(); // neue Tabelle: alle neu suchen
             if (partSorted.IsCreated()) partSorted.Dispose();
             partSorted = NativeArray<float4>(math::max(parts, 1));
@@ -1657,6 +1717,7 @@ namespace AntSim
             cj.candAt = partCandAt;
             cj.cellMoved = partCellMoved;
             cj.focus = float4(CollideFocus, extra ? 0.0f : math::max(0.0f, CollideRadius));
+            cj.unseen = (int)Unseen.size() == n ? Unseen.data() : nullptr;
             cj.dst = bodiesTmp;
             if (it > 0) cj.activeIn = it % 2 == 1 ? partActiveA : partActiveB;
             cj.activeOut = it % 2 == 0 ? partActiveA : partActiveB;
@@ -1683,6 +1744,7 @@ namespace AntSim
         sj.gait = Gait;
         sj.prev = bodiesPrev;
         sj.bodies = Bodies;
+        sj.unseen = (int)Unseen.size() == n ? Unseen.data() : nullptr;
         ScheduleParallel(sj, n, 64, "BodySettleJob");
 
         BodyLifeJob life;

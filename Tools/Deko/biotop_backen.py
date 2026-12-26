@@ -167,6 +167,10 @@ def blattbilder(name, asset, mass, normal=None, adern=0.0):
             else:
                 bild[..., 0] -= 127 * 2.2 * adern * np.clip(np.gradient(z) / np.gradient(z).std(), -2, 2)[None, :]
     arm = rd("_arm_", mass)
+    if asset == "celandine_01":          # Blattadern: im Foto kaum zu sehen, die Blätter sahen aus wie aus Kunststoff
+        l = farbe.mean(-1)
+        d = 1.0 * (nd.gaussian_filter(l, mass / 1600) - nd.gaussian_filter(l, mass / 170)) + 0.8 * (nd.gaussian_filter(l, mass / 1000) - nd.gaussian_filter(l, mass / 60))
+        farbe = farbe * (1 + 1.0 * np.clip(d / np.maximum(l, 12), -0.3, 0.45))[..., None]
     speichern = lambda a, art, **kw: Image.fromarray(a.clip(0, 255).astype(np.uint8)).save(os.path.join(b.OUT, "%s_%s.jpg" % (name, art)), **kw)
     speichern(farbe, "farbe", quality=90)
     speichern(nor, "normal", quality=88, subsampling=0)
@@ -176,7 +180,7 @@ def blattbilder(name, asset, mass, normal=None, adern=0.0):
 def blaetter():
     """Nur die Bilder der Kräuter und Gräser. Keine gebackenen Nerven: Im Foto liegen viele Halme schräg, dort wurden Querstreifen daraus. ADERN_HLSL rechnet sie."""
     for tex, asset, mass, nm, adern in (("halm", "grass_medium_02", 2048, 1024, 0.0), ("gras", "grass_medium_01", 2048, 1024, 0.0), ("wedel", "fern_02", 1024, None, 0.0),
-                                        ("kraut", "celandine_01", 1024, None, 0.0), ("loewenzahn", "dandelion_01", 1024, None, 0.0), ("immergruen", "periwinkle_plant", 2048, 1024, 0.0)):
+                                        ("kraut", "celandine_01", 2048, None, 0.0), ("loewenzahn", "dandelion_01", 1024, None, 0.0), ("immergruen", "periwinkle_plant", 2048, 1024, 0.0)):
         blattbilder("T_Deko_" + tex, asset, mass, nm, adern)
 
 

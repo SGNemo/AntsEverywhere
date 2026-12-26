@@ -748,7 +748,7 @@ void AAntPlayerController::PlayerTick(float DeltaTime)
 
 	// Schärfe auf die Ameise in der Bildmitte, sonst auf die Erde dort (im Röntgenbild der erste Gang), alle 4 Bilder
 	if (T) T->bWantFocus = C->bDepthOfField;
-	if (T && C->bDepthOfField && T->FocusAntDepth > 0.f) C->SetFocus(T->FocusAntDepth);
+	if (T && C->bDepthOfField && T->FocusAntDepth > 0.f) C->SetFocus(T->FocusAntDepth, T->FocusNear, T->FocusFar);
 	else if (T && C->bDepthOfField && (FocusFrame++ & 3) == 0)
 	{
 		const FVector From = C->GetActorLocation(), Dir = C->GetActorForwardVector();

@@ -1080,6 +1080,9 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	CSV_CUSTOM_STAT(AntsEverywhere, SimTicks, Perf.SimTicks, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, SimTaskMs, Perf.SimTaskMs, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, SimWaitMs, Perf.SimWaitMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, BodyMs, Perf.BodyMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, LimbMs, Creatures ? Creatures->LastLimbMs : 0.f, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, AntsUnseen, Creatures ? Creatures->LastUnseen : 0, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, RemeshMs, Perf.RemeshMs, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, RemeshChunks, Perf.RemeshChunks, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, CreaturesMs, Perf.CreaturesMs, ECsvCustomStatOp::Set);
@@ -1969,7 +1972,15 @@ void AAntTerrarium::UpdateFocusAnt(const FVector& CamWorld, const FVector& FwdWo
 	const auto& Bodies = Sim->World.Motion.Bodies;
 	FocusAnt = AntMacro::PickAnt(Bodies, FMath::Min(Bodies.Length(), Sim->World.Ants.Ants.Length()), Cam, Fwd,
 	                             FMath::Tan(FMath::DegreesToRadians(FovDeg * 0.5f)), AntMacro::NoneCm, FocusAnt, Visible, Depth);
-	FocusAntDepth = FocusAnt >= 0 ? Depth : 0.f;
+	FocusAntDepth = 0.f;
+	if (FocusAnt >= 0)
+	{
+		const AntMacro::Range Sharp = AntMacro::SharpRange(Bodies, FMath::Min(Bodies.Length(), Sim->World.Ants.Ants.Length()), Cam, Fwd,
+		                                                   FMath::Tan(FMath::DegreesToRadians(FovDeg * 0.5f)), FocusAnt, Depth, Visible);
+		FocusAntDepth = Sharp.Focus();
+		FocusNear = Sharp.Near;
+		FocusFar = Sharp.Far;
+	}
 
 	// Steine und Stämme in ihrer gezeichneten Form: Ihre Zellen liegen einige Millimeter dahinter, ganz nah war der Fels
 	// darum unscharf (PC-Runde 24, 50_felsgruppe)

@@ -31,12 +31,31 @@ namespace AntMacro
 		return MaxBlur * std::max(Strength, 0.f) * (1.f - T * T * (3.f - 2.f * T));
 	}
 
-	/// FovDeg = waagrechter Bildwinkel. Dünne Linse: Kreis = f² / (N (S - f)), f = SensorMm / (2 tan(Fov/2)).
-	inline Lens For(float FocusCm, float FovDeg, float Strength)
+	/// Schärfebereich in cm Tiefe: Near bis Far soll scharf aussehen. Von dort aus ist der Zerstreuungskreis nach vorn und
+	/// hinten gleich groß, wenn die Schärfe auf Focus() liegt (nicht in der Mitte, sondern etwas davor).
+	struct Range
+	{
+		float Near = 0.f, Far = 0.f;
+		float Focus() const { return 2.f * Near * Far / std::max(Near + Far, 1e-3f); }
+	};
+
+	/// Größte Unschärfe (wie BlurAt), bei der an den Enden des Bereichs höchstens SharpCm verschwimmen: ein Zehntel einer Beinbreite. Ab etwa
+	/// zwei Bildpunkten zeichnet Unreal dünne Beine halb durchscheinend (Vermutung nach PC-Test 26b).
+	inline float SharpBlur(const Range& R, float FovDeg)
+	{
+		constexpr float SharpCm = 0.0012f;
+		const float Width = 2.f * R.Focus() * std::tan(FovDeg * 0.5f * 3.14159265f / 180.f); // Bildbreite in cm an der Schärfe
+		return SharpCm / std::max(Width, 0.01f) * (R.Far + R.Near) / std::max(R.Far - R.Near, 1e-3f);
+	}
+
+	/// FovDeg = waagrechter Bildwinkel. Sharp = dieser Bereich bleibt scharf (0 = nur die Schärfeebene). Dünne Linse: Kreis = f² / (N (S - f)), f = SensorMm / (2 tan(Fov/2)).
+	inline Lens For(float FocusCm, float FovDeg, float Strength, const Range& Sharp = Range())
 	{
 		Lens L;
 		L.FocusCm = std::max(FocusCm, MinFocusCm);
-		const float B = BlurAt(L.FocusCm, Strength);
+		float B = BlurAt(L.FocusCm, Strength);
+		// Ein Rest bleibt immer, sonst sähe ein tief gestaffelter Klumpen wieder nach Spielzeug ohne Raumtiefe aus
+		if (Sharp.Far > Sharp.Near && Sharp.Near > 0.f) B = std::min(B, std::max(SharpBlur(Sharp, FovDeg), 0.3f * B));
 		if (B < 0.001f) return L; // unter 2 Bildpunkten in Full HD: aus, spart Grafikleistung
 		const float C = 0.5f / std::tan(FovDeg * 0.5f * 3.14159265f / 180.f); // Brennweite je mm Sensorbreite
 		L.SensorMm = std::max(L.FocusCm * 10.f * B * L.FStop / (C * C + B * L.FStop * C), 0.1f);
@@ -82,5 +101,35 @@ namespace AntMacro
 		if (Best >= 0) return Best;
 		for (int I = 0; I < Count; I++) Try(I, BestOff);
 		return Best;
+	}
+
+	/// Tiefenbereich der angepeilten Ameise samt Beinen und der Nachbarn im Klumpen. Eine Schärfeebene auf der Vorderseite eines
+	/// Körpers ließ die Beine und alle Tiere darüber und darunter verschwimmen (PC-Test 26b, nur ShowFlag.DepthOfField 0 half).
+	template <class TBodies, class TVisible>
+	Range SharpRange(const TBodies& Bodies, int Count, const AntSim::float3& Cam, const AntSim::float3& Fwd, float TanHalf,
+	                 int Focus, float FocusDepth, TVisible&& Visible)
+	{
+		using AntSim::float3;
+		constexpr float Reach = 0.09f;    // so weit reichen Beine und Fühler vor und hinter die Körpermitte (cm, Arbeiterin)
+		constexpr float Middle = 0.5f;    // Bildmitte, Anteil der halben Bildbreite
+		constexpr float Deep = 0.6f;      // weiter weg gehört es nicht mehr zum selben Klumpen (cm)
+		Range R{ FocusDepth, FocusDepth };
+		for (int I = 0; I < Count; I++)
+		{
+			const auto& B = Bodies[I];
+			if (!B.init) continue;
+			const float3 M = B.thorax - Cam;
+			const float D = AntSim::math::dot(M, Fwd);
+			if (I != Focus && (std::abs(D - FocusDepth) > Deep || D < 0.2f || AntSim::math::length(M - Fwd * D) > Middle * D * TanHalf || !Visible(B.thorax))) continue;
+			for (const float3& P : { B.head, B.thorax, B.gaster })
+			{
+				const float Depth = AntSim::math::dot(P - Cam, Fwd);
+				R.Near = std::min(R.Near, Depth - Reach * B.scale);
+				R.Far = std::max(R.Far, Depth + Reach * B.scale);
+			}
+		}
+		R.Near = std::max(R.Near, 0.2f);
+		R.Far = std::max(R.Far, R.Near);
+		return R;
 	}
 }

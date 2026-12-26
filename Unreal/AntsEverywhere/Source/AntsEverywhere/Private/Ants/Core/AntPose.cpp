@@ -11,6 +11,7 @@
 #include "antsim/AntOrders.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <vector>
 #include <memory>
@@ -1854,7 +1855,9 @@ namespace AntVis
             }
             AddAnt(out, look, ps);
         }
+        const auto limbStart = std::chrono::steady_clock::now();
         AP_SolveLimbs(out); // wie die Glieder an Nachbarinnen vorbeikommen, gilt ab dem nächsten Bild
+        out.limbMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - limbStart).count();
 
         // Tote: liegen auf der Seite, auf dem Abfallhaufen eng beieinander (Spirale je Zelle)
         const auto& corpses = w.Ants.Corpses;

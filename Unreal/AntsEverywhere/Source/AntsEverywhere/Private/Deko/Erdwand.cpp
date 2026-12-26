@@ -102,14 +102,22 @@ namespace Deko
 					stand.push_back(j == 0 ? 0.0f : vor);
 				}
 			}
-			// Steigung in Bildrichtung: Damit legt M_Erdwand das Foto auch um Kanten und in Löcher, ohne es zu verziehen
+			// Steigung in Bildrichtung: Damit legt M_Erdwand das Foto auch um Kanten und in Löcher, ohne es zu verziehen. Waagrecht über
+			// rund 1 cm gemittelt: Kippte sie von einer Spalte zur nächsten, sprang das Bild am Grund einer Mulde zu einer geraden Naht
 			for (int i = 0; i < (int)sp.size(); i++)
 				for (int j = 0; j < nz; j++)
 				{
-					const int a = m::max(i - 1, 0), b = m::min(i + 1, (int)sp.size() - 1), jj = m::max(j, 1), c = m::max(jj - 1, 1), d = m::min(jj + 1, nz - 1);
-					const float wx = m::max(sp[(size_t)b].x - sp[(size_t)a].x, 0.01f), wt = m::max(zeile[(size_t)(d - 1)] - zeile[(size_t)(c - 1)], 0.01f);
+					const int letzte = (int)sp.size() - 1, jj = m::max(j, 1), c = m::max(jj - 2, 1), d = m::min(jj + 2, nz - 1);
 					auto V = [&](int k, int l) { return stand[(size_t)(k * nz + l)]; };
-					out.hang.push_back(float3(dreh * (V(b, jj) - V(a, jj)) / wx, (V(i, d) - V(i, c)) / wt, V(i, jj)));
+					float quer;
+					if (i < 3 || i > letzte - 3) // über das Ende hinaus weitergerechnet: Dort schließt das nächste Wandstück an, sonst bliebe ein Strich
+					{
+						const float x = sp[(size_t)i].x, t = zeile[(size_t)(jj - 1)];
+						quer = (Vor(BildOrt(seite, x + 0.45f), t) - Vor(BildOrt(seite, x - 0.45f), t)) / 0.9f;
+					}
+					else quer = (V(i + 3, jj) - V(i - 3, jj)) / m::max(sp[(size_t)(i + 3)].x - sp[(size_t)(i - 3)].x, 0.01f);
+					const float wt = m::max(zeile[(size_t)(d - 1)] - zeile[(size_t)(c - 1)], 0.01f);
+					out.hang.push_back(float3(dreh * quer, (V(i, d) - V(i, c)) / wt, V(i, jj)));
 				}
 			for (int i = 0; i + 1 < (int)sp.size(); i++)
 				for (int j = 0; j + 1 < nz; j++)
@@ -197,17 +205,33 @@ namespace Deko
 				if (!Fest(Suche(x), m::max(t, 0.15f)) || !Fest(Suche(x), t + 0.35f)) continue;
 				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.012f, (t > 3.5f ? 0.55f : 0.75f) + 0.6f * c1, 2.0f * Pi * d, 0.35f * c1);
 			}
+			// Krümel über die ganze Tiefe, vor allem an schrägen Flanken: Dort liegt das Foto schief und sah von der Seite aus wie Schlieren
+			for (int k = (int)std::ceil(x0 / 0.045f); (float)k * 0.045f < x1; k++)
+			{
+				Zufall z = Los(k, 5 + 8 * seite);
+				z.Next();
+				const float x = (float)k * 0.045f, a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next();
+				if (z.Next() < 0.8f * Weich(3.0f, 14.0f, m::max(-x, x - 20.0f))) continue;
+				const float t = 2.6f + 19.0f * a, w = BildOrt(seite, x), flanke = std::fabs(Vor(w + 0.25f, t) - Vor(w - 0.25f, t)) * 2.0f;
+				if (e > 0.10f + 0.95f * Weich(0.25f, 0.9f, flanke) || !Fest(Suche(x), t) || !Fest(Suche(x), t + 0.35f)) continue;
+				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.020f, 0.50f + 0.65f * c1, 2.0f * Pi * d, 0.35f * c1);
+			}
 			// Einzelne kräftige Wurzeln: Glied an Glied der Wand nach, gut zur Hälfte in der Erde. Mal tauchen sie ganz ein, zur Spitze werden sie dünn
 			auto Strang = [&](auto&& selbst, Zufall& z, float x, float t, float richtung, float halb, float lang, int stufe) -> void
 			{
-				float drall = 0.0f, tauch = 6.0f * z.Next(), gang = 0.0f;
+				float drall = 0.0f, tauch = 6.0f * z.Next(), gang = 0.0f, yaw = 2.0f * Pi * z.Next();
 				const float ton = z.Next(), anfang = halb;
 				for (int n = 0; n < 400 && gang < lang; n++)
 				{
-					const float r = anfang * std::pow(1.0f - 0.93f * gang / lang, 0.8f), schritt = (r > 0.08f ? 1.45f : 1.9f) * r + 0.015f;
+					const float r = anfang * std::pow(1.0f - 0.93f * gang / lang, 0.8f);
+					if (r < 0.0075f) return;                                     // feiner als ein Haar: sieht niemand
+					float schritt = (r > 0.05f ? 1.35f : 1.8f) * r + 0.010f;
 					drall = 0.86f * drall + 0.30f * (z.Next() - 0.5f);
 					richtung += drall * (0.25f + schritt);                        // 0 = senkrecht nach unten
 					richtung -= 0.06f * schritt * richtung;
+					// An steilen Flanken kürzer treten, sonst ziehen sich die Glieder auseinander und die Wurzel sieht aus wie eine Kordel
+					const float vx = Vor(BildOrt(seite, x), t), steil = std::fabs(Vor(BildOrt(seite, x + std::sin(richtung) * schritt), t + std::cos(richtung) * schritt) - vx) / schritt;
+					schritt /= m::clamp(std::sqrt(1.0f + steil * steil) / 1.15f, 1.0f, 2.5f);
 					const float x2 = x + std::sin(richtung) * schritt, t2 = t + std::cos(richtung) * schritt;
 					if (x2 < x0 + 0.1f || x2 > x1 - 0.1f || t2 < 0.35f) return;
 					const size_t i = Suche(x);
@@ -215,10 +239,13 @@ namespace Deko
 					tauch += schritt * 1.1f;
 					const float rein = r * (0.40f + 0.9f * m::saturate(std::sin(tauch) - 0.25f) + (gang < 0.25f ? 1.0f - 4.0f * gang : 0.0f));
 					const float w = BildOrt(seite, x), w2 = BildOrt(seite, x2), v = 0.5f * Vor(w, t) + 0.25f * (Vor(w - 0.15f, t) + Vor(w + 0.15f, t)), v2 = 0.5f * Vor(w2, t2) + 0.25f * (Vor(w2 - 0.15f, t2) + Vor(w2 + 0.15f, t2));
-					Setzen(WurzelG, x, t, v - rein, r / 0.25f, 0.0f, 0.0f, 2.0f * Pi * z.Next(), ton);
+					Setzen(WurzelG, x, t, v - rein, r / 0.25f, 0.0f, 0.0f, yaw, ton);
+					yaw += 0.35f * (z.Next() - 0.5f);         // Glieder fast gleich gedreht: die Fasern laufen durch
 					const float2 aus = sp[i].aus, quer = m::normalize(sp[i + 1].p - sp[i].p);
-					const float dv = m::clamp(v2 - v, -0.8f * schritt, 0.8f * schritt);
-					out.inst.back().up = m::normalize(float3(quer.x * (x2 - x) + aus.x * dv, t - t2, quer.y * (x2 - x) + aus.y * dv));
+					const float dv = m::clamp(v2 - v, -2.0f * schritt, 2.0f * schritt);
+					// Die Tiefe zählt ab der Oberkante: Steigt der Boden, steigt die Wurzel mit, sonst stehen die Glieder schräg zum Weg wie eine Kordel
+					const float hebt = (sp[i + 1].oben - sp[i].oben) / m::max(sp[i + 1].x - sp[i].x, 1e-4f) * (x2 - x);
+					out.inst.back().up = m::normalize(float3(quer.x * (x2 - x) + aus.x * dv, t - t2 + hebt, quer.y * (x2 - x) + aus.y * dv));
 					if (stufe > 0 && z.Next() < 0.32f * schritt * (stufe > 1 ? 1.6f : 1.0f) / 0.3f)
 						selbst(selbst, z, x, t, richtung + (z.Next() < 0.5f ? -1.0f : 1.0f) * (0.5f + 0.6f * z.Next()), r * (0.35f + 0.25f * z.Next()), (lang - gang) * (0.25f + 0.4f * z.Next()), stufe - 1);
 					x = x2; t = t2; gang += schritt;
@@ -236,13 +263,13 @@ namespace Deko
 				else Strang(Strang, z, x, a < 0.7f ? 0.5f + 0.8f * a : 1.5f + 9.0f * (a - 0.7f), 1.6f * (c1 - 0.5f), 0.026f + 0.085f * d * d, 3.0f + 9.0f * z.Next(), ab > 8.0f ? 1 : 2);
 			}
 			// Steine: viele kleine, wenige große, nach unten mehr. Gut zur Hälfte in der Erde, wie frisch angeschnitten
-			for (int k = (int)std::ceil(x0 / 0.55f); (float)k * 0.55f < x1; k++)
+			for (int k = (int)std::ceil(x0 / 0.30f); (float)k * 0.30f < x1; k++)
 			{
 				Zufall z = Los(k, 3 + 8 * seite);
 				z.Next();
-				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next(), g = z.Next(), x = (float)k * 0.55f + 0.5f * (b - 0.5f);
-				if (e > 0.48f || x < x0 || x > x1) continue;
-				const float gross = 0.16f + 1.15f * a * a * a * a, t = 1.4f + 23.0f * std::sqrt(c1);
+				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next(), g = z.Next(), x = (float)k * 0.30f + 0.5f * (b - 0.5f);
+				if (e > 0.55f || x < x0 || x > x1) continue;
+				const float gross = 0.14f + 1.05f * a * a * a * a * a, t = 1.4f + 23.0f * std::sqrt(c1);
 				const size_t i = Suche(x);
 				if (sp[i].oben - t < boden + 0.5f || !Fest(i, t) || !Fest(i, t + 0.4f * gross) || !Fest(i, t - 0.4f * gross)) continue;
 				const bool fels = gross > 0.75f;
@@ -331,7 +358,7 @@ namespace Deko
 			const Ende e = EndeVon(seite, k);
 			if (w.Soil.Grid.Connected() && (e.feld == UmlandRechts || seite == UmlandRechts)) continue;
 			std::vector<Spalte> sp;
-			std::vector<float> weit;
+			std::vector<float> weit{ -0.06f };       // ein Hauch hinter die Beckenwand, sonst blitzt es am Stoß durch
 			for (float d = 0.0f; d < Weit; d += 0.15f + 0.004f * d) weit.push_back(d);
 			weit.push_back(Weit);
 			for (float d : weit)
@@ -340,8 +367,9 @@ namespace Deko
 				q.p = f.Punkt(e.feld, e.u, d);
 				const float2 innen = f.Punkt(e.feld, e.u > 0.5f ? 0.99f : 0.01f, d) - q.p;
 				q.aus = innen * (-1.0f / m::max(m::length(innen), 1e-4f));
+				if (d < 0.0f) q.p = q.p - q.aus * 0.03f;
 				q.x = k ? lang + d : -d;
-				q.oben = f.Hoehe(e.feld, e.u, d);
+				q.oben = f.Hoehe(e.feld, e.u, m::max(d, 0.0f));
 				sp.push_back(q);
 			}
 			if (!k) std::vector<Spalte>(sp.rbegin(), sp.rend()).swap(sp);
