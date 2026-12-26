@@ -20,6 +20,13 @@ core() { clang++ $WIN -std=c++20 -fsyntax-only -Wshadow-all -I"$M/Private" -I"$r
 sim() { clang++ $WIN -std=c++20 -fsyntax-only -Wno-everything -DANTSIMCORE_API= -I"$here/inc" -I"$here" -I"$repo/SimCore/include" "$1" 2>&1 | grep error: | grep -v "^/usr/"; true; }
 export -f ue core sim
 printf '%s\0' "${files[@]}" | xargs -0 -P "$jobs" -I{} bash -c 'ue "$1"' _ {}
+echo "=== Verdeckte Namen: Variablen, die es nicht gibt, die aber so heißen wie ein Mitglied des Allestyps (Beispiel: Tri)"
+ohne="$(mktemp -d)"; cp -r "$here/." "$ohne"
+sed -i -E '/^[[:space:]]+static UEAny [A-Za-z_0-9]+;/d' "$ohne/ue_stub_base.h"
+# Diese Namen erbt der Code wirklich von Unreal, "Parts" ist nur die Folge von TInlineComponentArray
+echt="[HV]Align_[A-Za-z]+|ChildSlot|RootComponent|Primary(Actor|Component)Tick|TInlineComponentArray|Parts|bShowMouseCursor|bEnableClickEvents|PlayerControllerClass|DefaultPawnClass"
+printf '%s\0' "${files[@]}" | here="$ohne" xargs -0 -P "$jobs" -I{} bash -c 'ue "$1"' _ {} | grep "undeclared identifier" | grep -vE "identifier '($echt)'" | sort -u
+rm -r "$ohne"
 echo "=== Ants/Core und Intro/Core (ohne Unreal)"
 printf '%s\0' Private/Ants/Core/*.cpp Private/Deko/*.cpp Private/Intro/Core/*.cpp Private/Ton/Core/*.cpp | xargs -0 -P "$jobs" -I{} bash -c 'core "$1"' _ {}
 echo "=== SimCore im Unreal-Modus (ANTSIMCORE_API gesetzt)"
