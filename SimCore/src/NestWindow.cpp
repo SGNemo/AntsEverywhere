@@ -210,7 +210,7 @@ namespace AntSim
             {
                 if (near[i] < 0) continue;
                 const float mean = weight[i] > 0.5f && sum[i] > 1e-12f ? 0.5f * deepest - Soften * std::log(sum[i] / weight[i]) : source[(size_t)near[i]];
-                const float pit = std::min(std::min(mean, deepest) - 3.0f * std::max(0.0f, gone[i] - 24.0f), under[i]);
+                const float pit = std::min(std::min(mean, deepest) - 3.0f * std::max(0.0f, gone[i] - 16.0f - 18.0f * Soft(i % U / 26.0f + 20.0f, i / U / 26.0f + 11.0f)), under[i]);
                 if (pit > cone[i]) { cone[i] = pit; from[i] = near[i]; }
             }
         }

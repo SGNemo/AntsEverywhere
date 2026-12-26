@@ -1189,7 +1189,7 @@ namespace AntVis
             {
                 AP_Push(f, scan ? Part::HeadScan : Part::Head, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::Mesosoma, b.thorax, fwdG, up, float3(s), data);
-                float3 gw = b.gaster + fwdG * (0.027f - 0.168f * (sl - 1.0f) * 0.5f) * s; // sitzt dicht am Hinterrücken wie am echten Tier
+                float3 gw = b.gaster + fwdG * (0.034f - 0.168f * (sl - 1.0f) * 0.5f) * s; // sitzt dicht am Hinterrücken wie am echten Tier
                 const float3 ga = pivot + bend(gw - pivot);
                 petiole(b.thorax - fwdG * 0.043f * s, ga + fwdGa * (0.0716f * s * sl), s);
                 AP_Push(f, Part::Gaster, ga, fwdGa, upGa, float3(1.03f * s * sw, 1.03f * s * sw, 0.93f * s * sl), data);
@@ -1228,6 +1228,20 @@ namespace AntVis
                 const float out = m::dot(j[ab] - b.head, side) < 0.0f ? -1.0f : 1.0f;
                 const float3 socket = b.head + (scan ? fwdT * 0.0122f + side * (out * 0.0197f) + up * 0.0231f : fwdT * 0.0168f + side * (out * 0.0166f) + up * 0.0196f) * s; // Gelenkkopf halb in der Grube versenkt
                 float3 p[3] = { socket, j[ab + 1], j[ab + 2] };
+                // Der Schaft liegt höchstens dicht am Kopf an, nie darin: beim Trinken zielt er sonst steil nach unten und kommt erst unter den Kiefern
+                // wieder heraus. Die Fläche fällt von der Fühlergrube zum Mund hin ab, die Geißel behält Länge und Ziel
+                {
+                    const float3 haut = m::normalizesafe(fwdT * 0.45f + side * (out * 0.35f) + up * 0.82f, up), schaft = p[1] - p[0];
+                    const float lang = m::length(schaft);
+                    const float3 dr = m::normalizesafe(schaft, fwdT);
+                    const float heb = m::dot(dr, haut);
+                    if (heb < 0.30f)
+                    {
+                        const float geissel = m::length(p[2] - p[1]);
+                        p[1] = p[0] + (m::normalizesafe(dr - haut * heb, fwdT) * 0.9539f + haut * 0.30f) * lang;
+                        p[2] = p[1] + m::normalizesafe(p[2] - p[1], fwdT) * geissel;
+                    }
+                }
                 if (brood) around(p, 3);
                 if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));
                 // Beide Rohre sind am Knick offen: ineinander schieben, sonst sieht man dort hindurch. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
@@ -1239,7 +1253,7 @@ namespace AntVis
             // Geberin beim Füttern weit offen
             const AntSim::byte mode = a.gaitMode;
             float open = mode == AntSim::GaitMode::Meet || b.meetT > 0.0f ? 0.6f
-                : (a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry) ? 0.45f : 0.25f;
+                : (a.state == AntSim::AntState::Carry || a.state == AntSim::AntState::BroodCarry) ? 0.45f : 0.36f; // ein Spalt mit Zähnen: ganz geschlossen sah es von vorn wie eine Lippe aus
             if (a.carryGrain) open = scan ? AP_ScanGrainJaw(a.grainSize, s) : AP_GrainJaw(a.grainSize, s); // so weit, dass die Spitzen seitlich am Korn liegen
             if (b.act == AntSim::FoodRole::Donor) open = 0.85f;
             else if (b.act == AntSim::FoodRole::Receiver || b.act == AntSim::FoodRole::Drink || b.act == AntSim::FoodRole::FeedLarva || a.drinkWater) open = 0.55f;

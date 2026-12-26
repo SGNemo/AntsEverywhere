@@ -36,13 +36,15 @@ namespace
 		TEXT("Umgebung: 0 = Zimmer, 1 = Natur (Wald, Sonne durch Blaetter), -1 = wie in den Einstellungen"));
 
 	/// Lichtstärken der Umgebung "Natur" als Vielfaches des Zimmers: mehr Sonne und Himmel, wenig Lampe
-	constexpr float NatureSun = 1.8f, NatureLamp = 0.55f, NatureSky = 1.4f;
+	/// Draußen gibt es tags nur Sonne und Himmel: Die Schreibtischlampen füllten jeden Schatten, Ameisen sahen wie aufgeklebt
+	/// aus (PC-Runde 23). Dafür mehr Himmel, sonst sind die Wände links und hinten schwarz.
+	constexpr float NatureSun = 2.5f, NatureLamp = 0.f, NatureSky = 3.5f, NatureSkyNight = 1.4f;
 	/// Das Himmelslicht des Waldfotos ist fast weiß (R/B 1,1 bis 1,2), im Zimmer waren es 1,6: ohne Tönung wirkten Steine und Schatten bläulich
 	// Draußen steht die Sonne höher und mehr von vorn als im Zimmer: Seitlich kommt sie an der Erdkante der Landschaft nicht
 	// vorbei (Felder von Umland.cpp, unter 45 Grad geschnitten) und warf eine gerade, harte Schattenkante quer über die Erde
 	// (PC-Runde 20). Gleiche Richtung in BLAETTER_HLSL (ae_aufbau.py).
 	const FVector NatureSunDir(0.566, -0.252, -0.784);
-	const FLinearColor NatureSkyTint(1.f, 0.89f, 0.70f);
+	const FLinearColor NatureSkyTint(1.f, 0.94f, 0.82f);
 
 	float Smooth01(float x) { x = FMath::Clamp(x, 0.f, 1.f); return x * x * (3.f - 2.f * x); }
 
@@ -548,7 +550,10 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 	{
 		if (USkyLightComponent* Sky = It->GetLightComponent())
 		{
-			Apply(Sky, Sky->Intensity, (bDayNight ? Room : 1.f) * Xr * (bOut ? NatureSky : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
+			// Sitzt die Kamera im Nest, spiegelte sich der Himmel durch die Erde hindurch als weißer Saum in den Ameisen (PC-Runde 23)
+			const AAntTerrarium* Nest = Cast<AAntTerrarium>(GetOwner());
+			const float Cave = Nest ? FMath::Lerp(1.f, 0.12f, Nest->Inside) : 1.f;
+			Apply(Sky, Sky->Intensity, Cave * (bDayNight ? Room : 1.f) * Xr * (bOut ? FMath::Lerp(NatureSkyNight, NatureSky, bRed ? 0.f : Day) : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
 		}
 	}
 	// Das Zimmer-Foto leuchtet selbst (unlit) und muss mit dem Raumlicht dunkler werden (Tag AE_Zimmer aus ae_aufbau.py)

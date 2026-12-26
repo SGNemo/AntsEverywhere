@@ -107,6 +107,18 @@ void AAntCameraPawn::ResetView(const FVector& Center, float Dist)
 	Distance = Dist;
 	Yaw = FMath::RoundToFloat(Yaw / 90.f) * 90.f;
 	Pitch = 12.f;
+	bLandscape = false;
+}
+
+void AAntCameraPawn::FrameLandscape(const FVector& Center, const FVector& Size, float GroundZ)
+{
+	// 9 Grad: Der obere Bildrand liegt knapp über dem Horizont, so steht hinter den Pflanzen der Wald. Die Ansicht auf das
+	// ganze Becken zeigte zu vier Fünfteln Erdwand (PC-Runde 22)
+	const float TanX = FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5f));
+	ResetView(FVector(Center.X, Center.Y, GroundZ + 0.5f), FMath::Clamp((float)Size.Y * 0.5f / TanX + (float)Size.X * 0.5f, MinDistance, MaxDistance));
+	Pitch = 9.f;
+	LandscapeTarget = Target;
+	bLandscape = true;
 }
 
 void AAntCameraPawn::FrameNest(const FBox& Rooms, float ToGlass, float UnderSod)
@@ -197,14 +209,14 @@ void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;
 	Camera->PostProcessBlendWeight = 1.f;
-	// Bewegungsunschärfe: Unreals Vorgabe (halbe Belichtung bei 30 Bildern je Sekunde, bis 5 % der Bildbreite) zieht
-	// bildfüllende laufende Ameisen zu durchsichtigen Schlieren. Hier kurze Belichtung, höchstens 0,5 % (rund 10 Bildpunkte).
-	// Zum Vergleich im Spiel: r.MotionBlur.Amount 0.5 und r.MotionBlur.Max 5 (alt), -1 = diese Werte.
+	// Bewegungsunschärfe aus: Aus Spielentfernung ist eine Ameise nur rund 25 Bildpunkte dick, schon 10 Bildpunkte Unschärfe
+	// machen eine Läuferin durchscheinend (PC-Runde 23, mit r.MotionBlurQuality 0 war sie deckend). Das Intro hat eigene Werte.
+	// Zum Vergleich im Spiel: r.MotionBlur.Amount 0.2 und r.MotionBlur.Max 0.5 (Stand bis Runde 23).
 	PP.bOverride_MotionBlurAmount = true;
 	PP.bOverride_MotionBlurMax = true;
 	PP.bOverride_MotionBlurTargetFPS = true;
-	PP.MotionBlurAmount = 0.2f;
-	PP.MotionBlurMax = 0.5f;
+	PP.MotionBlurAmount = 0.f;
+	PP.MotionBlurMax = 0.f;
 	PP.MotionBlurTargetFPS = 60;
 	PP.bOverride_DepthOfFieldFocalDistance = L.bOn;
 	PP.bOverride_DepthOfFieldFstop = L.bOn;

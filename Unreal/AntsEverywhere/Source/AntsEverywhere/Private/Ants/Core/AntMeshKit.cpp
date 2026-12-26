@@ -458,14 +458,14 @@ namespace AntVis
             // ganz fern: drei Ovale + Beine/Fühler als dünne Stäbe
             MK_Ellipsoid(out, float3(0, 0, AntSim::AntShape::HeadToThorax), float3(0.044f, 0.032f, 0.046f), 5, 8, MK_Mask(0, 0, 0, 0));
             MK_Ellipsoid(out, float3(0, 0.008f, 0.005f), float3(0.026f, 0.030f, 0.065f), 5, 8, MK_Mask(0, 0, 0, 0));
-            MK_Ellipsoid(out, float3(0, 0, 0.027f - AntSim::AntShape::ThoraxToGaster), float3(0.054f, 0.047f, 0.080f), 6, 8, MK_Mask(0, 0, 0, 0));
+            MK_Ellipsoid(out, float3(0, 0, 0.034f - AntSim::AntShape::ThoraxToGaster), float3(0.054f, 0.047f, 0.080f), 6, 8, MK_Mask(0, 0, 0, 0));
         }
         else
         {
             out.Append(MK_Baked(Part::Head, d), float3(0, 0, AntSim::AntShape::HeadToThorax), fwd, up, float3(1.0f));
             out.Append(MK_Baked(Part::Mesosoma, d), float3(0.0f), fwd, up, float3(1.0f));
             out.Append(MK_Baked(Part::Petiole, d), float3(0.0f, -0.002f, -0.5f * (0.043f + AntSim::AntShape::ThoraxToGaster - 0.0986f)), fwd, up, float3(0.56f, 1.0f, 1.0f));
-            out.Append(MK_Baked(Part::Gaster, d), float3(0, 0, 0.027f - AntSim::AntShape::ThoraxToGaster), fwd, up, float3(1.03f, 1.03f, 0.93f)); // Maße wie AntPose.cpp
+            out.Append(MK_Baked(Part::Gaster, d), float3(0, 0, 0.034f - AntSim::AntShape::ThoraxToGaster), fwd, up, float3(1.03f, 1.03f, 0.93f)); // Maße wie AntPose.cpp
         }
         MeshData femur = MK_Baked(Part::Femur, d), tibia = MK_Baked(Part::Tibia, d), tarsus = MK_Baked(Part::Tarsus, d);
         MeshData scape = MK_Baked(Part::Scape, d), funic = MK_Baked(Part::Funiculus, d);
