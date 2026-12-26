@@ -13,6 +13,7 @@ namespace AntSim
         bool streamOn = true;           // Bach mit Wasserfall rechts statt der Wasserschale (HabitatStream.cpp, nur eckiges Becken)
         float streamSlip = 0.0005f;     // Chance je s, dass eine Sammlerin direkt am Ufer hineinrutscht (Annahme)
         float streamPaddle = 2.0f;      // Zellen/s, so langsam rudert sie zum Ufer (Annahme, schwache Schwimmerin)
+        float streamHome = 0.05f;      // Chance je s, dass eine Ameise auf der falschen Bachseite am Ufer ins Wasser geht, um heimzukommen (Annahme): zu Fuß führt kein Weg zurück
         bool biotope = true;            // Felsen und Wildwuchs wie draußen; aus: die früheren Steine, Kiesel, Rinden und Zimmerpflanzen
         bool endless = true;            // Zucker, Eiweiß, Wasser und Läuse gehen nie aus
         // ---- Lage
