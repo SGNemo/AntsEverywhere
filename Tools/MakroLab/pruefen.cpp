@@ -30,7 +30,9 @@ int main()
 	}
 	Check(bRange, "Brennweite bleibt immer kürzer als der Abstand, Sensor im erlaubten Bereich");
 	Check(bMatch, "gewünschte Unschärfe kommt heraus");
-	Check(!AntMacro::For(60.f, 40.f, 1.f).bOn, "ganzes Becken: aus");
+	const AntMacro::Lens Far = AntMacro::For(60.f, 40.f, 1.f);
+	Check(1920.f * AntMacro::BlurOf(Far, 40.f, 50.f) < 1.6f, "ganzes Becken: Erdwand 10 cm vor der Schärfe bleibt scharf");
+	Check(1920.f * AntMacro::BlurOf(Far, 40.f, 110.f) > 2.5f, "ganzes Becken: Bäumchen weit dahinter leicht unscharf");
 	Check(!AntMacro::For(2.f, 40.f, 0.f).bOn, "Stärke 0: aus");
 	Check(AntMacro::For(2.f, 40.f, 3.f).SensorMm * 1.374f < 20.f, "auch bei Stärke 3 gültig");
 
