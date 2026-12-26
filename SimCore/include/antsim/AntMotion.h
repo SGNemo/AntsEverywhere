@@ -299,6 +299,7 @@ namespace AntSim
         NativeArray<int> big;            // [0] = Anzahl, danach Teil-Nummern (3n + 1)
         NativeArray<float4> sortedMid;   // Hüllkugel je Eintrag in items-Reihenfolge: Mitte, Reichweite
         int partsOnly = 0;               // 1 = nur partA/partB neu (spätere Kollisions-Durchläufe)
+        const std::vector<int>* only = nullptr; // mit partsOnly: nur diese Ameisen nachführen (alle anderen stehen still)
         NativeArray<float4> candAt;      // BodyCollideJob::candAt (lesen)
         NativeArray<byte> cellMoved;     // mask+1: 1 = hier hat sich seit der letzten Suche etwas weit bewegt
         std::vector<int2>* order = nullptr; // Zwischenspeicher: Brut nach Zelle sortiert (Häufchen)
@@ -487,6 +488,7 @@ namespace AntSim
         NativeArray<int> hashStart, hashItems; // [nicht speichern]
         int hashMask = 0; // [nicht speichern]
         NativeArray<AntBody> bodiesTmp; // [nicht speichern]
+        std::vector<int> nearAnts;      // [nicht speichern] Tiere mit zusätzlichen Kollisions-Durchläufen (NearRadius)
         NativeArray<float4> broodSphere, partA, partB; // [nicht speichern]
         NativeArray<int> partStart, partItems, partBig, partCand, partCandCount; // [nicht speichern]
         NativeArray<float4> partCandAt; // [nicht speichern]
