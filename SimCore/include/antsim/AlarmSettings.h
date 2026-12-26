@@ -38,6 +38,7 @@ namespace AntSim
         float biteBack = 0.01f;         // Schaden je s, den die Fremde einer Angreiferin zufügt
         float acidEmit = 0.5f;          // Ameisensäure je s im Kampf (vertreibt)
         float guardTime = 600.0f;       // so lange (s) bleibt der Eingang nach einem Vorfall bewacht
+        int guardColony = 100;          // ab so vielen Arbeiterinnen steht immer jemand Wache am Eingang, ab dem Vierfachen zwei (Annahme), 0 = nur nach einem Vorfall
         float intrudersPerDay = 0.0f;   // Fremde kommen von selbst (0 = nie; feste, sichere Umgebung)
         // Störung und Flucht
         float disturbTime = 45.0f;      // so lange (s) hält eine Störung den Alarm wach
