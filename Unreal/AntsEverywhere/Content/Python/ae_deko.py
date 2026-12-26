@@ -1034,7 +1034,7 @@ def stein_material(h, key, tex):
     h["setp"](m, "used_with_nanite", True)
     code = STEIN_HLSL.replace("//PIXEL", PIXEL_HLSL).replace("//KOERNCHEN", KOERNCHEN_HLSL)
     if key == "krume":  # unter dem Humus hat ein Krümel die Farbe der Erde dort (deep in SAND_HLSL), sonst wirkt er aufgestreut
-        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.5, 1.5, 1.7), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"])
+        code = code.replace("//UNTEN", "col *= lerp(float3(1.0, 1.0, 1.0), float3(1.15, 1.2, 1.4), smoothstep(1.2, 2.6, %.2f - P.z));" % h["soil"])
     cu = _custom(h, m, code, "Stein dreiseitig", [
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, -300), ""),
         ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, -200), ""),

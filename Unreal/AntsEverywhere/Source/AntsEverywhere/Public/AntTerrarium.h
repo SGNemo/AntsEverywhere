@@ -351,8 +351,10 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> NestLamps;
 	/// Weicher Schein von außen in die Öffnung, ohne Schatten: sonst liegt sie unter der Grasnarbe schwarz da.
 	UPROPERTY() TObjectPtr<USpotLightComponent> NestFill;
+	UPROPERTY() TObjectPtr<USpotLightComponent> NestSky;   // schwaches Himmelslicht in der Grube, ohne Schatten
 	bool bBruch = false; // Krümel und Wurzeln auf der offenen Erde stehen
 	int32 BruchStep = -1; // so weit sind sie aufgestellt, -1 = fertig
+	int32 FramedSide = -1;                  // Seite, für die sie das tat
 	bool bNestFramed = false;               // die Kamera ist für diese Öffnung schon ans Nest gefahren
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;
