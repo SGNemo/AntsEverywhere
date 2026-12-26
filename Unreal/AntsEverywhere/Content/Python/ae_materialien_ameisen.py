@@ -97,7 +97,7 @@ float3 k1 = float3(170.0, 260.0, -140.0), k2 = float3(-310.0, 150.0, 330.0), k3 
 float p1 = dot(q, k1) + D2 * 40.0 + gross * 2.0, p2 = dot(q, k2) + D2 * 23.0, p3 = dot(q, k3) + 1.7 + gross * 3.0;
 float scan = step(0.225, VA) * step(VA, 0.275) * (1.0 - haar);        // Kopf aus dem 3D-Scan: Härchen laufen auch am Gesicht nach vorn, sonst kreuzen sich zwei Richtungen
 float beule = (1.0 - 0.7 * kiefer) * (1.0 - 0.55 * scan);                                   // Kiefer sind glatte Platten, keine Beutel
-hang *= beule; hang += beule * (cos(p1) * k1 + 0.7 * cos(p2) * k2 + 0.4 * cos(p3) * k3) * 0.000060 * (1.0 - 0.72 * kopf) * (1.0 - 0.86 * leib) * (1.0 - 0.70 * brust) * saturate(1.4 - px / 0.0040) * glatt * (1.0 - bein);
+hang *= beule; hang += beule * (cos(p1) * k1 + 0.7 * cos(p2) * k2 + 0.4 * cos(p3) * k3) * 0.000060 * (1.0 - 0.72 * kopf) * (1.0 - 0.86 * leib) * (1.0 - 0.88 * brust) * saturate(1.4 - px / 0.0040) * glatt * (1.0 - bein);
 // Fühlergruben des Kopfs: flache Mulde, in der der Schaft gelenkig sitzt (Lage wie socket in AntPose.cpp; der Scan-Kopf mit VA 0.25 hat sie in der Form)
 float3 gq = float3(LP.x - 0.0186, abs(LP.y) - 0.0176, LP.z - 0.0212);
 float gd = max(length(gq), 0.0001), gemalt = step(0.15, VA) * step(VA, 0.225) * (1.0 - haar), grube = gemalt * smoothstep(0.0085, 0.0050, gd);
@@ -118,7 +118,7 @@ if (nah > 0.01)
 {
     // Flache Grübchen (rund 12 bis 25 µm, fleckig verteilt): brechen jedes Glanzlicht in viele kleine Punkte, sonst wirkt der Panzer lackiert
     float3 u1 = float3(0.80, 0.60, 0.0), u2 = float3(-0.36, 0.48, 0.80), u3 = float3(0.48, -0.64, 0.60); // gedreht, sonst sieht man das Raster
-    float3 kr = float3(dot(q, u1), dot(q, u2), dot(q, u3)) * lerp(560.0, 860.0, kopf) + D2 * 13.0, kc = floor(kr), kt = kr - kc, kd = 6.0 * kt * (1.0 - kt), korn = float3(0.0, 0.0, 0.0);
+    float3 kr = float3(dot(q, u1), dot(q, u2), dot(q, u3)) * lerp(1150.0, 1350.0, kopf) + D2 * 13.0, kc = floor(kr), kt = kr - kc, kd = 6.0 * kt * (1.0 - kt), korn = float3(0.0, 0.0, 0.0);
     kt = kt * kt * (3.0 - 2.0 * kt);
     for (int k = 0; k < 8; k++)
     {
@@ -126,7 +126,7 @@ if (nah > 0.01)
         float3 kw = lerp(1.0 - kt, kt, e3), kg = (e3 * 2.0 - 1.0) * kd;
         korn += frac(sin(dot(kc + e3, float3(12.99, 78.23, 37.72))) * 4375.85) * float3(kg.x * kw.y * kw.z, kw.x * kg.y * kw.z, kw.x * kw.y * kg.z);
     }
-    hang += (u1 * korn.x + u2 * korn.y + u3 * korn.z) * 0.22 * (1.0 - 0.75 * leib) * lerp(1.0, 0.45 + 0.55 * bueschel, kopf) * (1.0 - 0.45 * scan) * (1.0 - 0.5 * kiefer) * nah * (1.0 - auge) * (1.0 - 0.5 * bein * (1.0 - kiefer));
+    hang += (u1 * korn.x + u2 * korn.y + u3 * korn.z) * 0.20 * (1.0 - 0.75 * leib) * (1.0 - 0.60 * brust) * lerp(1.0, 0.45 + 0.55 * bueschel, kopf) * (1.0 - 0.45 * scan) * (1.0 - 0.5 * kiefer) * nah * (1.0 - auge) * (1.0 - 0.5 * bein * (1.0 - kiefer));
     float wirbel = (sin(lang * 38.0 + breit * 45.0 + D2 * 9.0) + 0.5 * sin(p2 * 0.35)) * 0.0030;
     for (int m = 0; m < 8; m++)
     {
@@ -146,8 +146,8 @@ if (nah > 0.01)
         float w = saturate((0.55 - d) / 0.40) * step(h.z, dicht * lerp(1.0, 0.75, lage));
         float ein = w * w * (3.0 - 2.0 * w) * (1.0 - auge) * (0.6 + 0.4 * h.y);
         strich = max(strich, ein);
-        float2 rueck = -6.0 * w * (1.0 - w) / 0.40 * vs / d * 0.00004;
-        float2 linse = -2.0 * vs * 0.00007 * step(d, 0.55) * (1.0 - lage);
+        float2 rueck = -6.0 * w * (1.0 - w) / 0.40 * vs / d * lerp(0.000026, 0.000016, bein);
+        float2 linse = -2.0 * vs * 0.00010 * step(d, 0.55) * (1.0 - lage);
         float2 g1 = nah * lerp(rueck * (1.0 - 0.5 * leib), linse, auge) * ma;
         hang += achse * g1.x + seite * g1.y;
     }
@@ -160,7 +160,7 @@ RELIEF
 // Helligkeit (Tools/AntForm/backen.py), 0 = schwarzbraune Mitte von Schenkel und Schiene, 1 = gelbbraunes Gelenk und Fuß
 // Werte nach PC-Runde 14 halbiert: das Licht im Spiel ist viel heller als in der Vorschau, dort war der Panzer braun statt fast schwarz
 float3 body = lerp(float3(0.0050, 0.0032, 0.0023), float3(0.0150, 0.0070, 0.0036), saturate(gross * 2.0 - 0.75) * 0.22); // fast gleichmäßig schwarzbraun, Flecken wirken wie lackiertes Holz
-body *= 1.0 + float3(0.9, 0.7, 0.5) * leib + float3(0.8, 0.55, 0.35) * brust;    // Brust und Hinterleib dunkelbraun, nicht tiefschwarz
+body *= 1.0 + float3(0.35, 0.22, 0.12) * leib + float3(0.40, 0.25, 0.14) * brust;    // Brust und Hinterleib dunkelbraun, nicht tiefschwarz
 float maul = kopf * smoothstep(0.018, 0.044, LP.x);
 body = lerp(body, float3(0.0112, 0.0054, 0.0030) * lerp(0.7, 1.3, gross) * lerp(1.0, 1.5, scan * smoothstep(0.038, 0.052, LP.x)), maul * 0.8); // zum Maul hin nur ein Hauch Rotbraun: Lasius niger ist auch vorn dunkel
 // Königin (D3 = 1): jede etwas anders, alles aus ihrem Zufall D2: fast schwarz bis warm braun, Plattenränder schmal und dunkel bis breit
@@ -168,40 +168,45 @@ body = lerp(body, float3(0.0112, 0.0054, 0.0030) * lerp(0.7, 1.3, gross) * lerp(
 float fem = saturate(1.0 - abs(D3 - 1.0) * 4.0) * (1.0 - auge) * (1.0 - haar);
 float kTon = D2, kRand = frac(D2 * 7.31 + 0.23), kBein = saturate(0.6 * D2 + 0.4 * frac(D2 * 17.7)), kGlanz = frac(D2 * 41.3);
 body = lerp(body, lerp(float3(0.0045, 0.0033, 0.0026), float3(0.0170, 0.0088, 0.0048), kTon) * lerp(0.75, 1.30, gross), fem);
-float hell = lerp(VR, 0.62, 0.85 * geissel); // die Geißel ist ringsum gleich gefärbt, sonst wirkt sie wie eine Perlenkette
+float hell = lerp(VR, 0.50, geissel); // die Geißel ist ringsum gleich gefärbt, sonst wirkt sie wie eine Perlenkette
 float3 limb = lerp(float3(0.0055, 0.0036, 0.0026), float3(0.0120, 0.0070, 0.0040), smoothstep(0.0, 0.42, hell));
-limb = lerp(limb, float3(0.056, 0.0265, 0.0105), smoothstep(0.30, 1.0, hell)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
+limb = lerp(limb, float3(0.036, 0.0180, 0.0080), smoothstep(0.30, 1.0, hell)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
 limb *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.75, 0.75, 0.80), lerp(float3(3.2, 2.4, 1.7), float3(1.8, 1.7, 1.4), smoothstep(0.0, 0.8, VR)), kBein), fem);
 // Kiefer: am Ansatz dunkel rotbraun, in der Mitte rötlich durchscheinend, der gezähnte Rand fast schwarz
-float3 zange = lerp(float3(0.0072, 0.0037, 0.0023), float3(0.0350, 0.0142, 0.0070), smoothstep(0.0, 0.30, LP.x)); // am Ansatz so dunkel wie der Kopf, sonst steht im Spiel eine rote Fläche auf Schwarz
-zange = lerp(zange, float3(0.0095, 0.0042, 0.0024), max(smoothstep(0.62, 0.95, LP.x), 0.70 * (1.0 - smoothstep(0.02, 0.20, VR)))) * lerp(0.75, 1.20, gross) * (1.0 + 0.5 * Fr);
+float3 zange = lerp(float3(0.0056, 0.0034, 0.0024), float3(0.0135, 0.0062, 0.0037), smoothstep(0.05, 0.55, LP.x)); // nach PC-Runde 23: im hellen Spiellicht stand sonst eine rote Lippe unter dem Kopf
+zange = lerp(zange, float3(0.0062, 0.0032, 0.0021), max(smoothstep(0.62, 0.95, LP.x), 0.70 * (1.0 - smoothstep(0.02, 0.20, VR)))) * lerp(0.75, 1.20, gross) * (1.0 + 0.5 * Fr);
 // feine Längsriefen und Flecken: ohne sie wirken die Kiefer im Spiel wie glattes Plastik
 float riefe = sin(LP.y * 150.0 + LP.x * 22.0 + 2.4 * sin(LP.x * 9.0 + LP.y * 13.0) + gross * 5.0);
 zange *= 1.0 + 0.12 * riefe * saturate(1.5 - px / 0.0009) + 0.35 * (bueschel - 0.5);
 limb = lerp(limb, zange, kiefer);
 float3 c = lerp(body, limb, bein);
 c *= 1.0 - 0.75 * grube;                                                  // in der Fühlergrube ist es dunkel
-c = lerp(c, float3(0.030, 0.0155, 0.0075), VR * VR * VR * 0.12 * (1.0 - 0.6 * leib) * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
+c = lerp(c, float3(0.030, 0.0155, 0.0075), VR * VR * lerp(VR * 0.12, 0.34, leib) * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
 c = lerp(c, lerp(float3(0.020, 0.0115, 0.0065), float3(0.080, 0.047, 0.022), kRand), smoothstep(lerp(0.75, 0.40, kRand), 0.95, VR) * lerp(0.30, 0.85, kRand) * fem * (1.0 - bein));
 c *= lerp(0.85 + 0.3 * D2, 1.0, fem);                                     // kleine Unterschiede zwischen den Tieren
 float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), bein);
 c = lerp(c, callow * lerp(0.75, 1.15, gross), smoothstep(0.0, 1.0, D0)); // frisch geschlüpft: hell graubraun, dunkelt nach
 c = lerp(c, float3(0.040, 0.025, 0.0145), VR * VR * smoothstep(0.55, 1.0, D1) * (1.0 - bein)); // gedehnte Gelenkhaut bei vollem Kropf: dünn und bräunlich, keine Wespe
 c = lerp(c, float3(0.0026, 0.0026, 0.0031), auge); // Facettenaugen: mattschwarz
-c = lerp(c, float3(0.078, 0.057, 0.036), haar);             // Borsten und Flaum: goldbraun
+c = lerp(c, float3(0.040, 0.0265, 0.0155), haar);             // Borsten und Flaum: goldbraun
 // Art des Tieres (D3): 1 Königin, 2 Männchen (noch dunkler, matter), 3 fremde Ameise (leicht rötlich-grau)
 float male = saturate(1.0 - abs(D3 - 2.0) * 4.0), foreign = saturate(1.0 - abs(D3 - 3.0) * 4.0);
 c = lerp(c, c * float3(0.75, 0.75, 0.8), male);
 c = lerp(c, c * float3(1.9, 1.35, 1.05), foreign * (1.0 - auge));
 // Behaarung: seidig goldbraun; von weitem (nah = 0) der Mittelwert der Härchen. Bei streifendem Blick liegen sie dichter und schimmern
 float frei = (1.0 - auge) * (1.0 - haar), flaum = lerp(0.30 * dicht, strich, nah) * frei * (1.0 - 0.45 * kiefer);
-c = lerp(c, max(c * 1.3, lerp(float3(0.0135, 0.0112, 0.0092) + float3(0.0400, 0.0290, 0.0180) * leib + float3(0.0110, 0.0070, 0.0035) * brust, float3(0.050, 0.036, 0.0230), bein)), flaum * lerp(0.48, 0.80, Fr) * (1.0 - 0.5 * D0));
+c = lerp(c, max(c * 1.3, lerp(float3(0.0135, 0.0112, 0.0092) + float3(0.0130, 0.0085, 0.0045) * leib + float3(0.0110, 0.0070, 0.0035) * brust, lerp(float3(0.034, 0.0230, 0.0140), float3(0.016, 0.0090, 0.0060), kiefer), bein)), flaum * lerp(0.48, 0.80, Fr) * (1.0 - 0.40 * bein) * (1.0 - 0.5 * D0));
 // dichter kurzer Flaum an Beinen und Fühlern: im Umriss ein weicher heller Saum statt einer harten Lackkante
 float saum = bein * (1.0 - kiefer) * frei * smoothstep(0.10, 0.75, Fr) * (1.0 - 0.6 * D0);
 c += float3(0.044, 0.025, 0.011) * saum;
 // Staub in Nähten und Falten, fleckig
-float staub = saturate(VR * 1.2) * saturate(gross * 2.2 - 0.8) * frei * (1.0 - bein);
-c = lerp(c, float3(0.045, 0.034, 0.023), staub * 0.20);
+float staub = saturate(VR * 1.2) * saturate(gross * 2.4 - 0.75) * frei * (1.0 - bein) * (1.0 - 0.55 * leib);
+c = lerp(c, float3(0.045, 0.034, 0.023), staub * 0.34);
+// einzelne Staubkörnchen (rund 5 bis 15 µm, in Gruppen), je Tier an anderen Stellen: ganz sauber sieht keine Ameise aus, die gräbt
+float3 sk = q * 330.0 + D2 * 37.0 + steig * 0.004, sc = floor(sk), sh = frac(sin(float3(dot(sc, float3(12.99, 78.23, 37.72)), dot(sc, float3(39.35, 11.14, 83.16)), dot(sc, float3(73.16, 52.24, 9.15)))) * 4375.85);
+float krume = smoothstep(0.30, 0.16, length((sk - sc - 0.5 - (sh - 0.5) * 0.4) * (0.7 + 1.1 * sh.zxy))) * step(1.02 - 0.22 * gross, frac(sh.x * 7.3 + sh.y * 3.1)) * glatt * saturate(1.6 - px / 0.0009);
+c = lerp(c, float3(0.070, 0.053, 0.035) * (0.5 + 0.9 * sh.z), krume);
+staub = max(staub, krume);
 Rough = lerp(0.50 + 0.18 * gross + 0.08 * schlier, 0.45, auge);
 Rough = lerp(Rough, 0.55, flaum * nah);
 Rough = lerp(Rough, 0.78, 0.8 * saum);
@@ -212,8 +217,8 @@ Rough = saturate(Rough + 0.06 * (1.0 - nah) * frei); // weiter weg wirkt die Beh
 // Blanker Panzer zwischen den Härchen: kleine scharfe Glanzlichter statt einer Lackschicht. Coat = Anteil der blanken Fläche. Jedes
 // Härchen, Staub, Naht und abgeriebene Stelle unterbricht ihn; die Unebenheit (Nor) zerteilt die Lichter weiter
 // darunter spiegeln nur noch Härchen und Staub breit (Spec), sonst legt sich ein grauer Plastikschleier über das Schwarz
-Spec = lerp(lerp(0.035, 0.10, bein), 0.50, saturate(flaum * lerp(0.30 - 0.05 * leib - 0.18 * brust, 1.6, bein) + staub + haar + auge * 0.2 + male * 0.4 + 0.30 * bein + 0.5 * D0));
-float blank = 0.62 - 0.16 * brust * (1.0 - fem) - 0.16 * kopf + 0.10 * leib, rauh = 0.15 + 0.05 * brust * (1.0 - fem) + 0.05 * kopf + 0.10 * leib * (1.0 - fem) - 0.01 * brust * (1.0 - fem); // enger Glanz auf Schwarz statt eines breiten goldenen Schleiers
+Spec = lerp(lerp(0.035, 0.10, bein), 0.50, saturate(flaum * lerp(0.30 - 0.05 * leib - 0.18 * brust, 0.5, bein) + staub + haar + auge * 0.2 + male * 0.4 + 0.08 * bein + 0.5 * D0));
+float blank = 0.55 - 0.16 * brust * (1.0 - fem) - 0.16 * kopf + 0.10 * leib, rauh = 0.19 + 0.05 * brust * (1.0 - fem) + 0.05 * kopf + 0.10 * leib * (1.0 - fem) - 0.01 * brust * (1.0 - fem); // enger Glanz auf Schwarz statt eines breiten goldenen Schleiers
 blank = lerp(blank, 0.32 - 0.04 * kiefer - 0.25 * geissel, bein); rauh = lerp(rauh, 0.28 + 0.02 * kiefer + 0.15 * geissel, bein);
 Coat = blank * lerp(1.0, 0.55 + 0.35 * leib + 0.30 * brust, smoothstep(0.45, 0.75, gross)) * (1.0 - 0.75 * VR * (1.0 - bein));
 Coat *= (1.0 - 0.85 * saum) * (1.0 - 0.45 * bein * (1.0 - kiefer) * smoothstep(0.35, 0.70, gross)); // keine langen Lackstreifen auf den Beinen

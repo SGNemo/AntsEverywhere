@@ -186,6 +186,9 @@ void UAntCreaturesComponent::EnsureBuilt()
 			|| Part == AntVis::Part::MandibleL || Part == AntVis::Part::MandibleR || Part == AntVis::Part::MandibleScanL || Part == AntVis::Part::MandibleScanR || Part == AntVis::Part::Petiole
 			|| Part == AntVis::Part::Feces || Part == AntVis::Part::Mold || Part == AntVis::Part::Tiny;
 		C->SetCastShadow(bCastShadows && !bNoShadow);
+		// Der kurze Schatten aus dem fertigen Bild (contact_shadow_length der Sonne) kennt die Dicke der Teile nicht: der Fühlerschaft warf dicht
+		// über dem Kopf schwarze, zackige Flecken. Nur die Beine behalten ihn, damit die Füße auf der Erde stehen
+		C->SetCastContactShadow(Part == AntVis::Part::Tibia || Part == AntVis::Part::Tarsus);
 		C->NumCustomDataFloats = 4;
 		UMaterialInterface* Mat = nullptr;
 		switch (AntVis::MaterialGroup(Part))
