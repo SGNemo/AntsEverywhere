@@ -167,7 +167,7 @@ namespace AntSim
                 }
             for (int u = 0; u < U; u++)
                 if (stop[(size_t)u] < T)
-                    for (int y = 0; y < Y; y++) limit[(size_t)u + (size_t)y * U] = std::max(0.0f, stop[(size_t)u] + 1.2f * std::max(0.0f, ground[(size_t)u] - 14.0f - y));
+                    for (int y = 0; y < Y; y++) limit[(size_t)u + (size_t)y * U] = std::max(0.0f, stop[(size_t)u] + 2.5f * std::max(0.0f, ground[(size_t)u] - 8.0f - y));
         }
 
         struct Choice { Room room; float weight = 0.0f, front = 0.0f; size_t id = 0; };
@@ -207,7 +207,9 @@ namespace AntSim
                 if (h.room.y0 <= o.room.y1 + 1 && o.room.y0 <= h.room.y1 + 1) { if (over > 5 || std::abs(h.room.depth - o.room.depth) > 9.0f - 1.2f * std::min(over, 0)) clash = true; continue; }
                 const Choice& up = h.room.y0 > o.room.y1 ? h : o;
                 const Choice& low = h.room.y0 > o.room.y1 ? o : h;
-                if (up.front < low.room.depth - 1.3f * (up.room.y0 - low.room.y1) - 2.0f) clash = true;
+                // Über der Kammer der Königin (die erste) darf nichts vorstehen, sonst sieht man sie nicht
+                const float shade = &low == &shown[0] ? 0.8f : 1.3f;
+                if (up.front < low.room.depth - shade * (up.room.y0 - low.room.y1) - 2.0f) clash = true;
             }
             if (!clash) shown.push_back(h);
             if (shown.size() >= 16) break;
@@ -222,12 +224,13 @@ namespace AntSim
         for (const Choice& h : shown)
         {
             std::fill(off.begin(), off.end(), 1e9f); std::fill(near.begin(), near.end(), -1);
-            std::vector<int> floor((size_t)U, Y), edge((size_t)U, T);
+            std::vector<int> floor((size_t)U, Y), roof((size_t)U, 0), edge((size_t)U, T);
             for (const Cell& q : found[h.id])
             {
                 const size_t i = (size_t)q.u + (size_t)q.y * U;
                 off[i] = 0.0f; near[i] = (int)i; nest[i] = 1;
                 floor[(size_t)q.u] = std::min(floor[(size_t)q.u], q.y);
+                roof[(size_t)q.u] = std::max(roof[(size_t)q.u], q.y);
             }
             for (const Cell& q : found[h.id]) if (q.y <= floor[(size_t)q.u] + 1) edge[(size_t)q.u] = std::min(edge[(size_t)q.u], q.d);
             auto step = [&](int u, int y, int du, int dy)
@@ -258,7 +261,9 @@ namespace AntSim
                 const float w = h.weight / (off[i] * off[i] + 30.0f);
                 wallSum[i] += w * h.room.depth; wallWeight[i] += w;
                 const int drop = floor[(size_t)fu] - y;     // so weit unter dem Boden der Kammer
-                if (drop <= 0) least[i] = std::max(least[i], h.room.depth - 0.9f * std::max(0.0f, off[i] - 2.0f));
+                // Neben der Kammer bleiben ihre Seitenwände stehen: Sonst war sie nur eine flache Stelle im Boden statt eines Raums
+                if (drop <= 0 && off[i] > 0.0f && u != fu && y <= roof[(size_t)fu]) most[i] = std::min(most[i], edge[(size_t)fu] + 1.0f + 0.8f * std::max(0.0f, off[i] - 5.0f));
+                else if (drop <= 0) least[i] = std::max(least[i], h.room.depth - 0.9f * std::max(0.0f, off[i] - 2.0f));
                 else
                 {
                     // Der Boden bleibt ganz stehen, darunter darf die Wand schräg zurückweichen
@@ -270,14 +275,17 @@ namespace AntSim
                 gone[i] = std::min(gone[i], off[i] > 0.0f ? std::sqrt(x * x + z * z) : 0.0f);
             }
         }
+        // Nach oben wird die Grube breiter: Aushub und Erde daneben hingen sonst über die Kammern und nahmen ihnen das Licht
+        int highest = 0;
+        for (const Choice& h : shown) highest = std::max(highest, h.room.y1);
         for (size_t i = 0; i < n; i++)
         {
             const int u = (int)(i % U), y = (int)(i / U);
             // Vor den Seitenscheiben läuft sie früh und wellig aus, sonst steht dort eine gerade Kante
             const float brim = 1.5f * (std::min(u, U - 1 - u) - 6.0f - 26.0f * Soft(u / 40.0f + 60.0f, y / 24.0f + 5.0f) - 7.0f * Soft(u / 9.0f + 30.0f, y / 9.0f));
             float e = std::min(std::max(wallSum[i] / wallWeight[i], least[i]), most[i]);
-            e = std::min(e - 2.3f * steep * std::max(0.0f, gone[i] - 14.0f - 18.0f * Soft(u / 26.0f + 20.0f, y / 26.0f + 11.0f)), limit[i]);
-            depth[i] = std::max(0.0f, std::min(e, std::max(0.0f, brim) + 4.0f * std::max(0.0f, 24.0f - gone[i])));
+            e = std::min(e - 2.3f * steep * std::max(0.0f, gone[i] - 14.0f - 18.0f * Soft(u / 26.0f + 20.0f, y / 26.0f + 11.0f) - 0.8f * std::max(0.0f, y - highest - 4.0f)), limit[i]);
+            depth[i] = std::max(0.0f, std::min(e, std::max(0.0f, brim) + 4.0f * std::max(0.0f, 24.0f + 0.8f * std::max(0.0f, y - highest - 4.0f) - gone[i])));
         }
 
         for (int y = 0; y < Y; y++)

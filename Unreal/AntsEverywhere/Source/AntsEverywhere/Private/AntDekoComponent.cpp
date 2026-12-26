@@ -357,13 +357,30 @@ void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W, const AntSim::Cu
 	const bool bAll = Cut.open != PieceCut;
 	PieceCut = Cut.open;
 	const int32 n = bAll ? Pieces.Num() : FMath::Min(DekoPerFrame, Pieces.Num());
+	const auto Open = [&](int32 X, int32 Z, int32 Y) {
+		return X >= 0 && Z >= 0 && X < g.size.x && Z < g.size.z && Cut.IsCut(AntSim::int3(X, FMath::Clamp(Y, 0, g.size.y - 1), Z), g.size);
+	};
+	// Zweige und Rinde auch dann, wenn nur ein Ende über die Grube ragt: Es hing unscharf mitten vor den Kammern
+	const auto OverPit = [&](const FPiece& P) {
+		if (Open(P.X, P.Z, P.Ground - 1)) return true;
+		if (!P.bFixed || !Parts[P.Mesh] || !Parts[P.Mesh]->GetStaticMesh()) return false;
+		const FBox Box = Parts[P.Mesh]->GetStaticMesh()->GetBoundingBox();
+		const FVector Mid = Box.GetCenter(), Half = Box.GetExtent() * 0.8;
+		for (int32 a = 0; a < 6; a++)
+		{
+			const FVector End = Mid + FVector(a / 2 == 0 ? Half.X : 0.0, a / 2 == 1 ? Half.Y : 0.0, a / 2 == 2 ? Half.Z : 0.0) * (a & 1 ? 1.0 : -1.0);
+			const AntSim::int3 At = g.WorldToCell(SimSpace::ToSim(P.T.TransformPosition(End)));
+			if (Open(At.x, At.z, P.Ground - 1)) return true;
+		}
+		return false;
+	};
 	TArray<UInstancedStaticMeshComponent*, TInlineAllocator<8>> Dirty;
 	for (int32 k = 0; k < n; k++)
 	{
 		if (NextPiece >= Pieces.Num()) NextPiece = 0;
 		FPiece& P = Pieces[NextPiece++];
 		int32 Diff = W.Soil.HeightMap[P.X + g.size.x * P.Z] + 1 - P.Ground; // HeightMap = oberste volle Zelle
-		if (Cut.open && Cut.IsCut(AntSim::int3(P.X, FMath::Clamp(P.Ground - 1, 0, g.size.y - 1), P.Z), g.size)) Diff = DekoHidden; // steht über der Grube
+		if (Cut.open && OverPit(P)) Diff = DekoHidden; // steht über der Grube
 		else if (P.bFixed) Diff = 0;
 		else if (Diff * g.cell > P.Height || Diff < -8) Diff = DekoHidden;      // verschüttet oder in den Schacht gefallen
 		else if (Diff > 0) Diff = 0;                                        // steckt halb im Aushub

@@ -1374,7 +1374,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			NestFill->SetMobility(EComponentMobility::Movable);
 			NestFill->SetupAttachment(Root);
 			NestFill->SetIntensityUnits(ELightUnits::Candelas);
-			NestFill->SetLightColor(FLinearColor(1.f, 0.94f, 0.86f)); // Tageslicht; warm wirkte die Erde orange
+			NestFill->SetLightColor(FLinearColor(1.f, 0.97f, 0.93f)); // Tageslicht; warm wirkte die Erde orange
 			NestFill->SetAttenuationRadius(120.f);
 			// Breiter, weich auslaufender Kegel: Der Rand liegt außerhalb der Grube, sonst sähe es nach Taschenlampe aus
 			NestFill->SetInnerConeAngle(8.f);
@@ -1391,9 +1391,9 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		NestFill->SetRelativeRotation((FillAim - NestFill->GetRelativeLocation()).Rotation());
 		// Glanz auf den Panzern nur draußen: Im Zimmer spiegelte er sich als Lichtpunkt in der Scheibe
 		NestFill->SetSpecularScale(bNature ? 0.6f : 0.f);
-		// rund 4 lx am Nest, dazu kommt draußen die Sonne: Die Grube ist nach oben offen (geschätzt)
+		// rund 5 lx am Nest, dazu kommt draußen die Sonne: Die Grube ist nach oben offen (geschätzt)
 		const float Metres = (FillAim - FillGoal).Size() * 0.01f;
-		NestFill->SetIntensity(4.f * Metres * Metres * FillGlow * FMath::Clamp(FMath::Max(NestOpen * 1.6f - 0.3f, 0.f), 0.f, 1.f));
+		NestFill->SetIntensity(5.f * Metres * Metres * FillGlow * FMath::Clamp(FMath::Max(NestOpen * 1.6f - 0.3f, 0.f), 0.f, 1.f));
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }
