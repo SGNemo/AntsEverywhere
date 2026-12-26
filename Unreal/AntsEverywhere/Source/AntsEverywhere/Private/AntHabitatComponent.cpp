@@ -37,14 +37,16 @@ namespace
 
 	/// Lichtstärken der Umgebung "Natur" als Vielfaches des Zimmers: mehr Sonne und Himmel, wenig Lampe
 	/// Draußen gibt es tags nur Sonne und Himmel: Die Schreibtischlampen füllten jeden Schatten, Ameisen sahen wie aufgeklebt
-	/// aus (PC-Runde 23). Dafür mehr Himmel, sonst sind die Wände links und hinten schwarz.
-	constexpr float NatureSun = 2.5f, NatureLamp = 0.f, NatureSky = 3.5f, NatureSkyNight = 1.4f;
+	/// aus (PC-Runde 23). Dafür viel Himmel: Mit 3,5 waren die Wände
+	/// links und hinten und Ameisen im Schatten in Runde 24 fast schwarz.
+	constexpr float NatureSun = 2.2f, NatureLamp = 0.f, NatureSky = 6.5f, NatureSkyNight = 1.4f;
 	/// Das Himmelslicht des Waldfotos ist fast weiß (R/B 1,1 bis 1,2), im Zimmer waren es 1,6: ohne Tönung wirkten Steine und Schatten bläulich
 	// Draußen steht die Sonne höher und mehr von vorn als im Zimmer: Seitlich kommt sie an der Erdkante der Landschaft nicht
 	// vorbei (Felder von Umland.cpp, unter 45 Grad geschnitten) und warf eine gerade, harte Schattenkante quer über die Erde
 	// (PC-Runde 20). Gleiche Richtung in BLAETTER_HLSL (ae_aufbau.py).
 	const FVector NatureSunDir(0.566, -0.252, -0.784);
-	const FLinearColor NatureSkyTint(1.f, 0.94f, 0.82f);
+	/// Schatten fast neutral, die Sonne nur leicht warm: Prüfer nannten alles "honiggelb" (Runde 23 und 24)
+	const FLinearColor NatureSkyTint(1.f, 0.99f, 0.97f), NatureSunTint(1.f, 1.06f, 1.16f);
 
 	float Smooth01(float x) { x = FMath::Clamp(x, 0.f, 1.f); return x * x * (3.f - 2.f * x); }
 
@@ -540,7 +542,8 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			// Nachts scheint der Mond durchs Fenster: schwach und bläulich, sonst sähe man gar nichts. Bei Rotlicht bleibt es rot.
 			const FLinearColor* Col = BaseColor.Find(L);
 			if (!Col) Col = &BaseColor.Add(L, L->GetLightColor());
-			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(FLinearColor(0.34f, 0.54f, 1.f), *Col, Day) : *Col;
+			const FLinearColor Warm = bOut && !bRed ? *Col * NatureSunTint : *Col;
+			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(FLinearColor(0.34f, 0.54f, 1.f), Warm, Day) : Warm;
 			if (!L->GetLightColor().Equals(Blue, 0.01f)) L->SetLightColor(Blue);
 			const float Window = bRed ? Room * 0.145f : FMath::Lerp(MoonLevel, 1.f, Day); // 0,145: das Fenster ist stark, es soll das Rot nicht verwässern; nur die Lampe wurde nach PC-Runde 14 heller (war 18 von 255)
 			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr * (bOut ? FMath::Lerp(1.25f, NatureSun, Day) : 1.f), [L](float v) { L->SetIntensity(v); });
