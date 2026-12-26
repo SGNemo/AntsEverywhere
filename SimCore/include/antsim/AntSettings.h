@@ -180,9 +180,9 @@ namespace AntSim
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)
-        float chamberRadiusMin = 5.0f;      // halbe Länge einer Kammer in mm: von ...
-        float chamberRadiusMax = 10.5f;     // ... bis (selten auch 40 % größer)
-        float chamberHeight = 4.2f;       // halbe Höhe in mm → ca. 5 bis 8 mm hoch (flach wie bei echten Lasius-Nestern)
+        float chamberRadiusMin = 5.5f;      // halbe Länge einer Kammer in mm: von ...
+        float chamberRadiusMax = 10.0f;     // ... bis (selten auch 40 % größer)
+        float chamberHeight = 4.0f;       // halbe Höhe in mm → ca. 5 bis 8 mm hoch (flach wie bei echten Lasius-Nestern)
         float shaftBook = 1.0f;            // im Zeitraffer nimmt eine Gräberin am tiefsten Ende so oft auch die Zelle darunter mit (Annahme), 0 = aus
         float shaftHold = 0.003f;           // Schacht tief genug: am tiefsten Ende wird nur noch so viel weitergegraben, bis die Kammern dort fertig sind (Annahme), 1 = aus
         float branchHold = 0.3f;          // solange dort Kammern angefangen sind, entstehen auch anderswo kaum neue Gänge: nur noch so viel davon (Annahme), 1 = aus ...

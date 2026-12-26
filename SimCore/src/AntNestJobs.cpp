@@ -777,9 +777,11 @@ namespace AntSim
                 if (grid.InBounds(r) && (exitMark[grid.Index(r)] >> 5) != 0) {
                     const int ri = grid.Index(r);
                     if (cells[ri] == CellType::Air) { exitMark[ri] = (byte)(exitMark[ri] & 31); continue; } // längst offen
-                    if (AntUtil::DirFromIndex((exitMark[ri] & 31) - 1).y > 0) // ein begonnener Aufstieg riecht weiter, bis er offen ist
+                    const int climb = AntUtil::DirFromIndex((exitMark[ri] & 31) - 1).y;
+                    const bool shaft = climb < 0 && !deep && deepen > 0.0f && depth >= stats[AntStat::MaxDepth] - 15;
+                    if (climb > 0 || shaft) // ein begonnener Aufstieg riecht weiter, bis er offen ist, ebenso der Schacht am tiefsten Ende
                     {
-                        rising = true;
+                        rising |= climb > 0; deep |= shaft;
                         int3 c = q;
                         for (int back = 0; back < 24; back++) // eine Duftspur den Aufstieg hinunter bis ins Nest
                         {
@@ -800,7 +802,8 @@ namespace AntSim
                         {
                             const int3 up = AntUtil::DirFromIndex((exitMark[ri] & 31) - 1);
                             const byte mark = (byte)((exitMark[ri] & 31) | (6 << 5));
-                            exitMark[ri] = 0; rising = false;
+                            exitMark[ri] = 0;
+                            bool again = false;
                             c = q;
                             for (int back = 0; back < 24 && !Passable(c); back++)
                             {
@@ -813,16 +816,16 @@ namespace AntSim
                                 if (math::all(to == c)) break;
                                 c = to;
                             }
-                            for (int g = 0; g < 4 && !rising && Passable(c); g++)
+                            for (int g = 0; g < 4 && !again && Passable(c); g++)
                             {
-                                const int3 w = c + (g == 0 ? int3(up.x, 0, up.z) : g == 1 ? int3(up.z, 0, up.x) : g == 2 ? int3(-up.z, 0, -up.x) : int3(0, 1, 0));
+                                const int3 w = c + (g == 0 ? int3(up.x, 0, up.z) : g == 1 ? int3(up.z, 0, up.x) : g == 2 ? int3(-up.z, 0, -up.x) : int3(0, up.y, 0));
                                 if (!grid.InBounds(w) || cells[grid.Index(w)] != CellType::Soil) continue;
-                                exitMark[grid.Index(w)] = mark; rising = true;
+                                exitMark[grid.Index(w)] = mark; again = true;
                             }
-                            if (!rising) continue;
+                            if (!again) { if (climb > 0) rising = false; else deep = false; continue; }
                         }
                     }
-                    open++; deep |= depth >= stats[AntStat::MaxDepth] - 15 && AntUtil::DirFromIndex((exitMark[ri] & 31) - 1).y < 0; break; }
+                    open++; break; }
             }
         }
         // Ein kleines Nest hat nur wenige Gang-Enden, das Graben kommt erst mit dem Nest in Schwung (Rasse und Deneubourg 2001: logistisches Wachstum)
