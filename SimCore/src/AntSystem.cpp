@@ -518,7 +518,7 @@ namespace AntSim
             j.chambers = Chambers; j.shapes = ChamberShape; j.brood = BroodItems;
             j.forageOn = (byte)(foodOn && World != nullptr && World->Ants.Settings->foraging.foragingOn ? 1 : 0);
             j.dt = tickSeconds; j.tick = tick; j.foodOn = (byte)(foodOn ? 1 : 0); j.food = foodOn ? Food : noFood; j.foodTrail = FoodTrail; j.recruit = Recruit;
-            j.tipRequest = tipRequest; j.deepen = Deepen;
+            j.tipRequest = tipRequest; j.deepen = Deepen; j.digDemand = DigDemand;
             j.corpses = Corpses;
             j.zones = Zones; j.zoneDig = ZoneDig; j.zoneBuild = ZoneBuild; j.carryLoads = CarryLoads;
             // Graben: Zeitraffer-Verbuchung mit eigener Schwelle (Doc: Ladungen Z-fach; hier Z / digBookFrom, höchstens eine Zelle je Handlung)
