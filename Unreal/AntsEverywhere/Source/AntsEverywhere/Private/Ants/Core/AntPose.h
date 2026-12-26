@@ -161,7 +161,11 @@ namespace AntVis
     /// own = Ameise, auf der die Kamera sitzt (bleibt ganz), sonst -1. Nach ShareBrood aufrufen.
     /// Dazu ganze Ameisen, die ihr das Bild versperren; aus eigener Sicht (back = 0) auch die eigenen Beine, die Fühler bleiben.
     /// look = worauf die Kamera schaut, wenn sie hinter der Ameise sitzt (deren Kopf).
-    void ClearView(PoseFrame& frame, float3 cam, int own, float back = 0.0f, float3 look = float3(0, 0, 0));
+    void ClearView(PoseFrame& frame, float3 cam, int own, float back = 0.0f, float3 look = float3(0, 0, 0), float3 chest = float3(0, 0, 0), float3 tail = float3(0, 0, 0));
+
+    /// Foto von einer Ameise (own): was zwischen Kamera und look steht, verschwindet, Ameisen immer ganz. radius = freier Kreis
+    /// um look (cm), zur Kamera hin schmaler. Nur für Prüfbilder, im Spiel bleibt das Gedränge, wie es ist.
+    void ClearSight(PoseFrame& frame, float3 cam, int own, float3 look, float radius);
 
     /// Eine Ameise in den Frame legen (auch für Testbilder ohne Simulation). joints = 24 Gelenkpunkte oder nullptr
     /// (dann mittlere/ferne Form je nach dist). state wie AntState, gaitMode wie GaitMode.

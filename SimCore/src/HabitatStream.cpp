@@ -281,7 +281,8 @@ namespace AntSim
             const StreamPoint& p = Stream[StreamNear(s.pos.x, s.pos.y, dist, along)];
             const float r = math::min(1.0f, dist / math::max(1.0f, p.half));
             // Gleich viel Wasser überall: im schmalen, flachen Lauf schnell, im Tümpel fast still. Am Rand bremst das Ufer.
-            const float flow = math::min(14.0f, 160.0f / math::max(1.0f, p.half * p.depth)) * (1.0f - 0.6f * r * r) * (p.way > Stream.back().way - 6.0f ? 0.0f : 1.0f);
+            const float flow = math::min(14.0f, 160.0f / math::max(1.0f, p.half * p.depth)) * (1.0f - 0.6f * r * r) * (p.way > Stream.back().way - 6.0f ? 0.0f : 1.0f)
+                * math::saturate((s.pos.y - 8.0f) / 6.0f); // vor der Scheibe staut es sich, sonst hingen sie dort fest
             const float2 center(p.pos.x, p.pos.z);
             float2 out = math::normalizesafe(float2(s.pos.x, s.pos.y) - center, float2(-1.0f, 0.0f));
             out = math::normalizesafe(out - along * math::dot(out, along), float2(-along.y, along.x));

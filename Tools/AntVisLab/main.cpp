@@ -10,6 +10,7 @@
 // Bilder: node web/render.mjs OUT (three.js im Chromium, Material wie das Unreal-Material nachgebaut).
 #include "AntMeshKit.h"
 #include "AntPose.h"
+#include "AntRideCam.h"
 #include "antsim/SimWorld.h"
 #include "antsim/AntRig.h"
 #include "antsim/AntMotion.h"
@@ -357,7 +358,7 @@ namespace
             else if (a == "--zeitraffer") o.lapse = std::stof(next()); // Kolonietage laufen so viel schneller
             else if (a == "--no-grow") o.noGrow = true; // alle Ameisen-Plätze von Anfang an erwachsen (wie ant.bench)
             else if (a == "--kaefer") o.beetle = true; // Marienkäfer rufen und warten, bis Ameisen an ihm sind (Ansicht "marienkaefer")
-            else if (a == "--ort") o.place = next(); // eingang oder koenigin: Kamera dorthin statt an die Scheibe
+            else if (a == "--ort") o.place = next(); // eingang, koenigin oder foto0 bis foto3 (Foto-Kamera wie ant.foto): Kamera dorthin statt an die Scheibe
             else if (a == "--year") o.year = true; // Lebenslauf (Paket J) an: Geflügelte, Brut nach Wärmesumme
             else if (o.out.empty() && a[0] != '-') o.out = a;
             else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); std::exit(2); }
@@ -446,6 +447,28 @@ namespace
         AntSim::CutInfo cut;
         cut.topY = w.Soil.SoilTop;
         if (o.place == "koenigin") cut.depth = m::max(0, g.WorldToCell(target).z); // Erde davor aufschneiden
+        // Foto-Kamera wie ant.foto im Spiel (AntRideCam.h): sucht sich einen freien Platz am Tier
+        const int fotoKind = o.place.rfind("foto", 0) == 0 ? std::atoi(o.place.c_str() + 4) : -1;
+        int fotoAnt = -1; float fotoFov = 38.0f;
+        AntCam::Motif motif{};
+        auto shoot = [&]
+        {
+            if (fotoKind < 0) return;
+            auto soilAt = [&](const float3& p) { const int3 c = g.WorldToCell(p); return g.InBounds(c) && w.Soil.Cells[g.Index(c)] != AntSim::CellType::Air; };
+            auto outside = [&](int i) { const auto st = w.Ants.Ants[i].state; const int3 c = g.WorldToCell(B[i].thorax);
+                return st != AntSim::AntState::Unborn && st != AntSim::AntState::Queen && g.InBounds(c) && c.y > w.Soil.HeightMap[c.x + g.size.x * c.z]; };
+            fotoAnt = fotoKind >= 2 ? 0 : AntCam::PickModel(B, w.Ants.Ants.Length(), outside, [](int) { return 0.0f; });
+            if (fotoAnt >= 0)
+            {
+                motif = AntCam::PhotoOf(B[fotoAnt], fotoKind);
+                const AntCam::Shot shot = AntCam::FindShot(B[fotoAnt], motif, soilAt, [](const float3&, const float3&) { return 0.0f; });
+                cam = shot.eye; target = shot.at;
+                fotoFov = 2.0f / 0.0174533f * std::atan(std::tan(shot.fov * 0.5f * 0.0174533f) * 0.625f); // Unreal misst waagrecht, hier senkrecht
+                std::printf("Foto %d: Ameise %d, %.2f von %.2f cm weit weg, Güte %.2f, Kamera %s\n", fotoKind, fotoAnt, shot.reach, motif.dist, shot.score, soilAt(cam) ? "IN DER ERDE" : "frei");
+                for (int fr = 0; fr < 12; fr++) { SelectDetail(w, rig, cam, mot.detailDistance, mot.maxDetailed); rig.Schedule(&w.Motion, &w.Ants, &w.Soil); }
+            }
+        };
+        shoot();
         // Zitter-Prüfung: springt ein Tier Bild für Bild hin und her (TSR verwirft dann die Vorgeschichte -> Rauschen)?
         {
             PoseFrame zf;
@@ -1019,11 +1042,16 @@ namespace
             std::printf("Flecken-Prüfung: %d Kotflecken, %d mehr als 0,3 mm neben der Sandfläche (größter Abstand %.2f mm)\n", n, off, worst * 10.0f);
         }
 
+        shoot(); // die Prüfungen oben lassen die Kolonie weiterlaufen
+        if (fotoAnt >= 0) { BuildFrame(f, w, rig, cut, cam, ps); ClearSight(f, cam, fotoAnt, target, motif.clear); }
         std::vector<View> v = {
-            { "scheibe", cam, target, 38.0f, 1600, 1000 },
+            { "scheibe", cam, target, fotoFov, 1600, 1000 },
             { "scheibe_nah", o.place.empty() ? target + float3(0.05f, 0.12f, -1.1f) : m::lerp(target, cam, 0.42f), target, 35.0f, 1600, 1000 },
             { "terrarium", float3(0.0f, g.size.y * g.cell * 0.55f, g.origin.z - 26.0f), float3(0.0f, g.size.y * g.cell * 0.4f, 0.0f), 40.0f, 1600, 1100 },
         };
+        if (!o.place.empty()) // aus Spielentfernung, dazu --detail-dist 0.1, damit alle als ganze Ameisen gezeichnet werden
+            for (const float far : { 25.0f, 45.0f })
+                v.push_back({ far < 30.0f ? "fern25" : "fern45", target + m::normalizesafe(cam - target, float3(0, 1, 0)) * far, target, 23.1f, 1920, 1080 });
         if (o.beetle && w.Habitat.LadybirdBody.init)
         {
             const auto& lb = w.Habitat.LadybirdBody;

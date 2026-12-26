@@ -12,8 +12,10 @@
 #include "Deko/DekoLayout.h"
 #include "Deko/BachForm.h"
 #include "Deko/Bruch.h"
+#include "Deko/Erdwand.h"
 
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -103,8 +105,17 @@ struct FNestJob
 	TSharedPtr<Deko::Bruch> Bruch;
 	std::atomic<bool> bDone{ false };
 
+	std::vector<char> Keep;          // Bodenspalten, die stehen bleiben (Bach, Pflanze, Schalen)
+	std::vector<int3> Brood;
+	int3 Heart = int3(-999, -999, -999); // Zelle der Königin
+
 	explicit FNestJob(const AntSim::SimWorld& W)
 	{
+		for (int i = 0; i < W.Ants.BroodItems.Length(); i++)
+			if (W.Ants.BroodItems[i].stage != AntSim::Brood::None) Brood.push_back(W.Ants.BroodItems[i].cell);
+		Keep = AntSim::NestKeep(W.Habitat, W.Soil.Grid);
+		for (int i = 0; i < W.Ants.Ants.Length() && i < W.Motion.Bodies.Length(); i++)
+			if (W.Ants.Ants[i].state == AntSim::AntState::Queen && W.Motion.Bodies[i].init) { Heart = W.Soil.Grid.WorldToCell(W.Motion.Bodies[i].thorax); break; }
 		const AntSim::SoilSystem& S = W.Soil;
 		Soil.Grid = S.Grid;
 		Soil.Cells = AntSim::NativeArray<AntSim::byte>::CopyOf(S.Cells.data, S.Cells.Length());
@@ -120,7 +131,9 @@ struct FNestJob
 	{
 		TRACE_CPUPROFILER_EVENT_SCOPE(AntSim_Nestlicht);
 		Window = MakeShared<AntSim::NestWindow>();
-		Window->Build(Soil.Grid, Soil.Cells, Soil.InitialHeight, DistOut, Side, 1.3f, Amount);
+		std::vector<float> Relief;
+		Deko::WandRelief(Soil.Grid, Soil.InitialHeight, Side, Relief);
+		Window->Build(Soil.Grid, Soil.Cells, Soil.InitialHeight, DistOut, Side, 1.3f, Amount, &Relief, &Heart, &Keep, &Brood);
 		// Krümel erst, wenn die Öffnung steht: beim Aufblenden wären sie nach 0,1 s schon wieder falsch
 		if (Amount >= 1.f) { Bruch = MakeShared<Deko::Bruch>(); Deko::BuildBruch(Soil, *Window, *Bruch); }
 		bDone = true;
@@ -1230,6 +1243,17 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		else S.Window.Reset();
 		if (S.Window && Loose && !bXRay && !(bSame && bBruch)) { bBruch = true; S.Bruch = Loose; BruchStep = 0; }
 	}
+	// M_Sand zeigt in der Grube die Aufnahme der Erdwand und braucht dafür deren Seite und Oberkante
+	const int32 Pit = S.Window ? S.Window->Side : S.MeshWindow ? S.MeshWindow->Side : -1;
+	if (SandShown && Pit != GrubeShown)
+	{
+		GrubeShown = Pit;
+		SandShown->SetScalarParameterValue(TEXT("Grube"), (float)Pit);
+		float Edge[8] = {};
+		if (Pit >= 0) Deko::WandKante(SoilSys.Grid, SoilSys.InitialHeight, Pit, Edge);
+		SandShown->SetVectorParameterValue(TEXT("KanteA"), FLinearColor(Edge[0], Edge[1], Edge[2], Edge[3]));
+		SandShown->SetVectorParameterValue(TEXT("KanteB"), FLinearColor(Edge[4], Edge[5], Edge[6], Edge[7]));
+	}
 	if (BruchStep >= 0 && (!S.Bruch || !Habitat->ShowBruch(S.Bruch.Get(), BruchStep))) BruchStep = -1;
 
 	// Von oben (Seite 4) bleibt die zuletzt gezeigte Öffnung stehen
@@ -1256,8 +1280,9 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	FBox RoomBox(ForceInit);
 	// Ohne Abnahme mit dem Quadrat des Abstands: eine Kammer ist wenige Millimeter hoch, Brut und Ränder dicht an der Lampe
 	// brannten weiß aus, während die Ameisen daneben schwarz blieben (PC-Runden 21 bis 23). So bekommt alles etwa gleich viel.
-	constexpr float LampLux = 2.5f; // schwächer als das Licht von vorn: Kammern sind dunkle Hohlräume, keine Laternen (Runde 23)
+	constexpr float LampLux = 1.8f; // schwächer als das Licht von vorn: Kammern sind dunkle Hohlräume, keine Laternen (Runde 23)
 	int32 Lit = 0;
+	const AntSim::CutInfo NestCut = CurrentCut();
 	const auto& Rooms = S.World.Ants.Chambers;
 	const AntSim::GridInfo& g = SoilSys.Grid;
 	constexpr int32 MaxLamps = 24;
@@ -1295,6 +1320,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			L->SetLightColor(FLinearColor(1.f, 0.90f, 0.78f));
 			L->SetAttenuationRadius(6.f);
 			L->SetSourceRadius(0.35f); // breiter Glanz: daran erkennt man die dunklen Körper
+			L->SetSpecularScale(0.35f); // voll spiegelte der feuchte Boden so dicht an der Lampe weiß (PC-Runde 24)
 			L->RegisterComponent();
 			NestLamps.Add(L);
 		}
@@ -1304,24 +1330,41 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		Middle += Want;
 		const FVector Reach = SimSpace::ToUE(AntSim::float3(Shape.x, Shape.y, Shape.z) * g.cell).GetAbs();
 		RoomBox += FBox(Want - Reach, Want + Reach);
-		L->SetIntensity(LampLux * NestGlow * Glow);
+		// Aufgeschnittene Kammern liegen im Tageslicht, ein Lämpchen in der Luft davor wäre falsch
+		L->SetIntensity(NestCut.IsCut(At, g.size) ? 0.f : LampLux * NestGlow * Glow);
 		L->SetVisibility(true);
 	}
 	for (int32 k = Lit; k < NestLamps.Num(); k++) if (NestLamps[k]) NestLamps[k]->SetVisibility(false);
 
 	if (Lit > 0)
 	{
-		// Abstand der Kammern zur Scheibe und Unterkante der Grassode davor: darunter müssen Blick und Licht hindurch
-		const AntSim::float3 Mid = SimSpace::ToSim(RoomBox.GetCenter());
-		const int3 At = amath::clamp(g.WorldToCell(Mid), int3::zero(), g.size - 1);
-		const int Away = Side == 0 ? At.z : Side == 1 ? At.x : Side == 2 ? g.size.z - 1 - At.z : g.size.x - 1 - At.x;
-		const int3 Edge(At.x + Front.x * Away, At.y, At.z + Front.z * Away);
-		const float Over = (SoilSys.InitialHeight[Edge.x + g.size.x * Edge.z] - 11 - At.y) * g.cell;
-		FillUp = FMath::Clamp(0.8f * 14.f * Over / FMath::Max(Away * g.cell, 1.f), 0.f, 8.f);
-		if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed)
+		FillAim = Middle / Lit;
+		if (S.Window && S.Window->Rooms.size() > 0)
 		{
-			bNestFramed = true;
-			Pawn->FrameNest(RoomBox.TransformBy(GetActorTransform()), Away * g.cell, Over);
+			// Aufgeschnittene Kammern, die wichtigste (Königin) zuerst: an sie heran und mit so vielen Nachbarn, dass jede Ameise noch gut
+			// zu sehen ist. Das ganze Nest auf einmal zeigte sie nur als Punkte (PC-Runde 24); mit dem Mausrad geht es weiter hinaus.
+			FBox Near(ForceInit);
+			for (const AntSim::NestWindow::Room& R : S.Window->Rooms)
+			{
+				const auto Corner = [&](int u, int y, float d) {
+					const float X = (float)g.size.x, Z = (float)g.size.z, c = (float)u;
+					const AntSim::float3 q = Side == 0 ? AntSim::float3(c, (float)y, d) : Side == 1 ? AntSim::float3(d, (float)y, c) : Side == 2 ? AntSim::float3(c, (float)y, Z - d) : AntSim::float3(X - d, (float)y, c);
+					return SimSpace::ToUE(g.origin + q * g.cell);
+				};
+				FBox Room(ForceInit);
+				Room += Corner(R.u0, R.y0, R.depth - 6.f);
+				Room += Corner(R.u1 + 1, R.y1 + 1, R.depth + 6.f);
+				const FBox Both = Near.IsValid ? Near + Room : Room;
+				const FVector Size = Both.GetSize();
+				if (Near.IsValid && (FMath::Max(Size.X, Size.Y) > 5.5f || Size.Z > 3.2f)) continue;
+				Near = Both;
+			}
+			FillAim = Near.GetCenter();
+			if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed)
+			{
+				bNestFramed = true;
+				Pawn->FrameNest(Near.TransformBy(GetActorTransform()));
+			}
 		}
 	}
 
@@ -1330,24 +1373,30 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	{
 		if (!NestFill)
 		{
-			NestFill = NewObject<UPointLightComponent>(this);
+			NestFill = NewObject<USpotLightComponent>(this);
 			NestFill->SetMobility(EComponentMobility::Movable);
 			NestFill->SetupAttachment(Root);
 			NestFill->SetIntensityUnits(ELightUnits::Candelas);
-			NestFill->SetLightColor(FLinearColor(1.f, 0.94f, 0.86f)); // Tageslicht; warm wirkte die Erde orange
-			NestFill->SetAttenuationRadius(60.f); // kleiner war es ein Taschenlampenkegel
-			NestFill->SetSourceRadius(1.5f);
+			NestFill->SetLightColor(FLinearColor(1.f, 0.97f, 0.93f)); // Tageslicht; warm wirkte die Erde orange
+			NestFill->SetAttenuationRadius(120.f);
+			// Breiter, weich auslaufender Kegel: Der Rand liegt außerhalb der Grube, sonst sähe es nach Taschenlampe aus
+			NestFill->SetInnerConeAngle(8.f);
+			NestFill->SetOuterConeAngle(24.f);
+			NestFill->SetSourceRadius(2.5f);
 			NestFill->SetCastShadows(true); // erst der Schatten der Decke macht aus einer Kammer einen Hohlraum
-			NestFill->SetSpecularScale(0.f); // kein Lichtpunkt auf der Scheibe
 			NestFill->RegisterComponent();
 		}
-		// 14 cm vor der Mitte der Kammern, seitlich und so hoch, dass es noch unter der Grassode hindurch hineinscheint
+		// Schräg von oben wie die Sonne, 32 cm entfernt: 14 cm vor den Kammern brannten Wurzeln und Wandkante weiß aus (PC-Runde 24)
 		const FVector Out = SimSpace::ToUE(AntSim::float3((float)Front.x, 0.f, (float)Front.z));
-		if (Lit > 0) FillGoal = Middle / Lit + Out * 14.0 + FVector(-Out.Y, Out.X, 0.0) * 5.0 + FVector(0.0, 0.0, FillUp);
+		if (Lit > 0) FillGoal = FillAim + Out * 21.0 + FVector(-Out.Y, Out.X, 0.0) * 11.0 + FVector(0.0, 0.0, 21.0);
 		const FVector Now = NestFill->GetRelativeLocation();
 		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, FillGoal, DeltaSeconds, 1.5f) : FillGoal);
-		// 0,1 cd ergeben dort rund 4 lx, etwa so viel wie die Sonne (geschätzt). Flach machte es nur ohne Schatten (Runde 21)
-		NestFill->SetIntensity(0.10f * FillGlow);
+		NestFill->SetRelativeRotation((FillAim - NestFill->GetRelativeLocation()).Rotation());
+		// Glanz auf den Panzern nur draußen: Im Zimmer spiegelte er sich als Lichtpunkt in der Scheibe
+		NestFill->SetSpecularScale(bNature ? 0.6f : 0.f);
+		// rund 5 lx am Nest, dazu kommt draußen die Sonne: Die Grube ist nach oben offen (geschätzt)
+		const float Metres = (FillAim - FillGoal).Size() * 0.01f;
+		NestFill->SetIntensity(5.f * Metres * Metres * FillGlow * FMath::Clamp(FMath::Max(NestOpen * 1.6f - 0.3f, 0.f), 0.f, 1.f));
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
 }
@@ -1573,6 +1622,9 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	Creatures->RideAnt = RideAnt;
 	Creatures->RideBack = IsWatching() ? 0.f : RideBack; // beim Zuschauen verschwindet nur, wer die Kamera berührt
 	Creatures->bCloseCamera = IsRiding() || Inside > 0.f;
+	Creatures->PhotoAnt = PhotoAnt;
+	Creatures->PhotoLook = PhotoLook;
+	Creatures->PhotoClear = PhotoClear;
 	Creatures->UpdateCreatures(W, S.Rig, cut, BodyDt, cam, S.Ants.callowAge, S.Ants.eggSeconds, S.Ants.larvaSeconds, S.Ants.pupaSeconds);
 
 	// Hier und nicht in der Steuerung: Die Körper darf nur lesen, wer gerade nicht neben der Simulation läuft
@@ -1625,8 +1677,93 @@ bool AAntTerrarium::StartRide(bool bQueen)
 	return true;
 }
 
+bool AAntTerrarium::TakePhoto(int32 Kind, float Cm, bool bSame)
+{
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	AAntCameraPawn* C = PC ? Cast<AAntCameraPawn>(PC->GetPawn()) : nullptr;
+	StopRide();
+	WaitForSim();
+	if (!C || !Sim || !Sim->bInitialized) return false;
+	const auto& Ants = Sim->World.Ants.Ants;
+	const auto& Bodies = Sim->World.Motion.Bodies;
+	const AntSim::SoilSystem& Soil = Sim->World.Soil;
+	const AntSim::GridInfo g = Soil.Grid;
+	const int32 Count = FMath::Min(Ants.Length(), Bodies.Length());
+	const FTransform& T = GetActorTransform();
+	const auto Solid = [&](const float3& At) {
+		const int3 c = g.WorldToCell(At);
+		return g.InBounds(c) && Soil.Cells[g.Index(c)] != AntSim::CellType::Air;
+	};
+	// Steine und Pflanzen der Deko als Kästen: Sie stehen nicht in den Zellen, die Kamera steckte in PC-Runde 24 im Fels
+	struct FThing { FTransform At; FBox Box; bool bRock; };
+	TArray<FThing> Things;
+	if (Kind < 2)
+	{
+		TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(this);
+		for (const UInstancedStaticMeshComponent* Many : Parts)
+		{
+			const FString Name = Many->GetName();
+			if (!Name.StartsWith(TEXT("Deko_SM_")) || !Many->IsVisible() || !Many->GetStaticMesh()) continue;
+			const FBox Box = Many->GetStaticMesh()->GetBoundingBox();
+			const bool bRock = Name.Contains(TEXT("Fels")) || Name.Contains(TEXT("Stamm")) || Name.Contains(TEXT("Ast"));
+			for (int32 i = 0; i < Many->GetInstanceCount(); i++)
+			{
+				FTransform At;
+				if (Many->GetInstanceTransform(i, At, true) && Box.GetSize().GetMax() * At.GetMaximumAxisScale() > 0.4f) Things.Add({ At, Box, bRock });
+			}
+		}
+	}
+	const auto Cover = [&](const float3& Eye, const float3& At) {
+		const FVector A = T.TransformPosition(SimSpace::ToUE(Eye)), B = T.TransformPosition(SimSpace::ToUE(At));
+		float Sum = 0.f;
+		for (const FThing& Th : Things)
+		{
+			const FVector P = Th.At.InverseTransformPosition(A), Q = Th.At.InverseTransformPosition(B);
+			if (!FMath::LineBoxIntersection(Th.Box, P, Q, Q - P)) continue;
+			Sum += Th.bRock ? 1.5f : 0.4f;
+			if (Sum > 4.f) break;
+		}
+		return Sum;
+	};
+	int32 Pick = -1;
+	if (Kind >= 2)
+	{
+		for (int32 i = 0; i < Count && Pick < 0; i++)
+			if (Ants[i].state == AntSim::AntState::Queen && Bodies[i].init) Pick = i;
+	}
+	else if (bSame && LastPhotoAnt >= 0 && LastPhotoAnt < Count && Ants[LastPhotoAnt].state != AntSim::AntState::Unborn) Pick = LastPhotoAnt;
+	else
+	{
+		const auto Outside = [&](int i) {
+			const int3 c = g.WorldToCell(Bodies[i].thorax);
+			return Ants[i].state != AntSim::AntState::Unborn && Ants[i].state != AntSim::AntState::Queen && Bodies[i].up.y > 0.8f
+				&& g.InBounds(c) && c.y > Soil.HeightMap[c.x + g.size.x * c.z];
+		};
+		// Platz über ihr: Unter Gras und Laub steht jede Kamera schlecht
+		const auto Cost = [&](int i) { return 0.5f * Cover(Bodies[i].thorax + float3(0.5f, 1.2f, 0.f), Bodies[i].thorax) + 0.5f * Cover(Bodies[i].thorax + float3(-0.5f, 1.2f, 0.f), Bodies[i].thorax); };
+		Pick = AntCam::PickModel(Bodies, Count, Outside, Cost);
+	}
+	if (Pick < 0) return false;
+	AntCam::Motif M = AntCam::PhotoOf(Bodies[Pick], Kind);
+	if (Cm > 0.f) M.dist = Cm;
+	const AntCam::Shot Shot = AntCam::FindShot(Bodies[Pick], M, Solid, Cover);
+	bPaused = true;
+	bXRay = false;
+	CutBeforeRide = CutDepth;
+	CutDepth = 0;
+	PhotoAnt = LastPhotoAnt = Pick;
+	PhotoClear = M.clear;
+	PhotoLook = SimSpace::ToUE(Shot.at);
+	C->SetMode(EAntCamMode::Fly);
+	C->LookFrom(T.TransformPosition(SimSpace::ToUE(Shot.eye)), T.TransformPosition(PhotoLook), Shot.fov);
+	UE_LOG(LogTemp, Display, TEXT("Foto %d: Ameise %d, Abstand %.2f cm, Bildwinkel %.0f, Güte %.2f%s"), Kind, Pick, Shot.reach, Shot.fov, Shot.score,
+		Shot.score < 0.8f ? TEXT(" (schlecht zu sehen, etwas laufen lassen und noch einmal)") : TEXT(""));
+	return true;
+}
+
 void AAntTerrarium::StopRide()
 {
+	if (PhotoAnt >= 0) { PhotoAnt = -1; CutDepth = CutBeforeRide; }
 	if (RideAnt < 0) return;
 	RideAnt = -1;
 	WatchWhat = 0;

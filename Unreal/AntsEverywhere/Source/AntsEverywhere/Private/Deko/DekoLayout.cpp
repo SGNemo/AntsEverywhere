@@ -1,5 +1,6 @@
 #include "DekoLayout.h"
 #include "antsim/GroundCover.h"
+#include <algorithm>
 #include <cmath>
 
 using AntSim::float2;
@@ -215,14 +216,14 @@ namespace Deko
 			const int col = gr.Column(x, z);
 			const float e = h.StreamEdge[col];
 			// Nester statt gleichmäßig gestreut, am dichtesten an der Wasserlinie
-			const float nest = m::saturate(0.45f + 1.1f * AntSim::noise::cnoise(float2(x * 0.09f + 51.0f, z * 0.09f + 17.0f)));
+			const float nest = m::saturate(0.25f + 1.6f * AntSim::noise::cnoise(float2(x * 0.09f + 51.0f, z * 0.09f + 17.0f)));
 			if (e < -2.2f || e > 8.0f || r1 > nest * (e < 0.0f ? 0.55f : m::exp(-e / 3.0f))) continue;
 			if (gr.solid[(size_t)col] && h.Liquid[col] == 0) continue; // Fels, Schale
 			const float size = i < 260 ? 0.34f + 0.34f * r2 * r2 : i < 1500 ? 0.17f + 0.17f * r2 : 0.07f + 0.10f * r2;
 			if (gr.Edge(x, z) < size * 5.5f || !Fits(x, z, size * 5.0f)) continue;
 			// am Wasser nass und dunkel (Zufall + 1), weiter oben trocken
-			const bool wet = e < 1.3f + 0.9f * AntSim::noise::cnoise(float2(x * 0.31f, z * 0.31f));
-			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5 + (wet ? 1.0f : 0.0f), size * 0.6f, 0.6f, size * (e < 0.0f ? 0.14f : 0.02f + 0.08f * r4));
+			const bool wet = e < 3.4f + 1.6f * AntSim::noise::cnoise(float2(x * 0.21f, z * 0.21f));
+			Inst q = Place(gr, r3 < 0.18f ? KiesA : r3 < 0.6f ? KiesB : KiesC, x, z, r4 * TwoPi, size, 0.12f + 0.75f * r5 + (wet ? 1.0f : 0.0f), size * 0.6f, 0.6f, size * (e < 0.0f ? 0.14f : 0.03f + 0.18f * r4));
 			q.up = m::normalize(q.up + float3(r5 - 0.5f, 0.0f, r4 - 0.5f) * 0.7f);
 			out.push_back(q);
 		}
@@ -592,6 +593,31 @@ namespace Deko
 		}
 		if (w.Habitat.HasStream()) AlongStream(w, gr, out);
 		if (bio) Wild(w, gr, grass, out);
+		if (bio) // Moos wächst unter einem Blatt, nie hindurch, egal welche Regel es gesetzt hat
+		{
+			std::vector<float3> laub;
+			for (const Inst& q : out) if (q.mesh >= FalllaubA && q.mesh <= FalllaubP) laub.push_back(float3(q.pos.x, 1.0f * q.scale, q.pos.z));
+			out.erase(std::remove_if(out.begin(), out.end(), [&](const Inst& q)
+			{
+				if (q.mesh < MoosA || q.mesh > MoosD) return false;
+				for (const float3& b : laub) if ((b.x - q.pos.x) * (b.x - q.pos.x) + (b.z - q.pos.z) * (b.z - q.pos.z) < b.y * b.y) return true;
+				return false;
+			}), out.end());
+		}
+		if (bio && w.Habitat.HasStream()) // Wasserfall und Bach bleiben zu sehen: nichts Ausladendes hängt darüber
+			out.erase(std::remove_if(out.begin(), out.end(), [&](const Inst& i)
+			{
+				const bool laub = i.mesh >= FalllaubA && i.mesh <= StreuH;
+				const float weit = (laub ? 1.05f : 0.8f) * Ausladung(i.mesh) * i.scale;
+				if (weit < 0.25f) return false;
+				const float x = (i.pos.x - gr.g.origin.x) / gr.g.cell, z = (i.pos.z - gr.g.origin.z) / gr.g.cell;
+				// Sichtgasse vor dem Fall, nach vorn breiter: Halme davor verdecken ihn und nehmen ihm das Licht
+				const AntSim::StreamPoint& fall = w.Habitat.Stream.front();
+				const float vor = fall.pos.z - z;
+				if (weit > 0.35f && i.mesh != AstA && i.mesh != AstB && !laub && vor > -4.0f && vor < 80.0f && m::abs(x - fall.pos.x) < 20.0f + 0.30f * vor) return true;
+				if (laub && weit > 0.6f && vor > -4.0f && vor < 45.0f && m::abs(x - fall.pos.x) < 14.0f + 0.30f * vor) return true; // große Blätter liegen nicht vor dem Fall
+				return gr.Inside(x, z) && w.Habitat.StreamEdge[gr.Column(x, z)] * gr.g.cell < weit && gr.Height(x, z) < w.Habitat.DecoBodies.back().center.y + 8.0f;
+			}), out.end());
 	}
 
 	namespace
@@ -620,6 +646,7 @@ namespace Deko
 				return d;
 			};
 			auto At = [&](float x, float y) { return gr.At((x + 10.0f) / 20.0f, (y + 6.0f) / 12.0f); };
+			std::vector<float2> moos;
 			std::vector<float2> halme;                         // Füße von Gras und Kraut: dort liegt kein Blatt, durch das sie wachsen
 			auto Put = [&](int mesh, float x, float z, float yaw, float scale, float tint, float height, float tilt, float dir, float sink)
 			{
@@ -627,6 +654,7 @@ namespace Deko
 				q.up = m::normalize(q.up + float3(std::cos(dir), 0.0f, std::sin(dir)) * tilt);
 				out.push_back(q);
 				if (mesh >= HalmA && mesh <= KrautE) halme.push_back(float2(x, z));
+				if ((mesh >= MoosA && mesh <= MoosD) || (mesh >= HalmA && mesh <= KrautE)) moos.push_back(float2(x, z));
 			};
 			/// Nächster freier Platz um die gewünschte Stelle (Zellen), höchstens 2,5 cm weiter
 			auto Spot = [&](float2 at, float r, float edge, float2& found)
@@ -720,6 +748,13 @@ namespace Deko
 				}
 			}
 
+			std::vector<float3> laub;                          // Mitte und Halbmesser (Zellen): darunter wächst kein Moos hindurch
+			auto UnterLaub = [&](float x, float z)
+			{
+				for (const float3& b : laub)
+					if ((b.x - x) * (b.x - x) + (b.z - z) * (b.z - z) < b.y * b.y) return true;
+				return false;
+			};
 			// ---- Waldboden wie draußen: Laubstreu und einzelne Buchenblätter in echter Größe, Moosmatten nach derselben Karte wie die
 			// Landschaft ringsum. Rund um das Nest bleibt die Erde offen, dort soll man graben und laufen sehen (eigene Zufallsfolge)
 			{
@@ -736,7 +771,6 @@ namespace Deko
 					if (Shore(x, z) < 26.0f * s || Dish(x, z) < 24.0f * s || Stem(x, z) < 8.0f || !gr.Free(x, z, m::min(8.0f * s, 3.0f)) || gr.Edge(x, z) < 36.9f * s) continue; // nichts hängt als Blech über die Kante
 					Put(r3 < 0.6f ? StreuA + 4 + (int)(r3 / 0.6f * 3.999f) : StreuA + (int)((r3 - 0.6f) / 0.4f * 3.999f), x, z, r4 * TwoPi, s, r5, 0.5f * s, 0.05f * r5, r4 * 31.0f, 0.12f * s + 0.02f);
 				}
-				std::vector<float3> laub;                      // Mitte und Halbmesser (Zellen): darunter wächst kein Moos hindurch
 				for (int i = 0; i < 520; i++)
 				{
 					const float2 at = gr.At(lr.Next(), lr.Next());
@@ -760,9 +794,7 @@ namespace Deko
 					const float3 q = gr.World(x, 0.0f, z);
 					const float dicht = Bestand::Moos(float2(q.x, q.z)) * m::saturate((Nest(x, z) - 24.0f) / 14.0f);
 					if (r1 > dicht || Shore(x, z) < 2.0f || Dish(x, z) < 6.0f || Stem(x, z) < 5.0f || !gr.Free(x, z, 1.0f)) continue;
-					bool unter = false;
-					for (const float3& b : laub) unter = unter || (b.x - x) * (b.x - x) + (b.z - z) * (b.z - z) < b.y * b.y;
-					if (unter) continue;
+					if (UnterLaub(x, z)) continue;
 					const float s = (0.26f + 0.30f * r2) * (0.55f + 0.55f * dicht);
 					Put(MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, 0.25f + 0.5f * r5, 0.45f * s, 0.14f * r5, r4 * 31.0f, 0.04f * s);
 				}
@@ -800,6 +832,13 @@ namespace Deko
 							mesh = FalllaubA + (int)(r2 * 15.999f); s = 0.45f + 0.35f * r3; room = 2.5f; height = 0.3f; sink = -0.03f;
 						}
 						if (!gr.Free(x, z, room) || gr.Edge(x, z) < 7.0f * s) continue;
+						if (mesh < SplittA || mesh > SplittE)
+						{
+							bool belegt = UnterLaub(x, z);
+							if (mesh >= FalllaubA) for (const float2& h : moos) belegt = belegt || (h.x - x) * (h.x - x) + (h.y - z) * (h.y - z) < 81.0f * s * s;
+							if (belegt) continue;
+							if (mesh >= FalllaubA) laub.push_back(float3(x, 9.0f * s, z));
+						}
 						Put(mesh, x, z, r4 * TwoPi, s, r5, height, mesh >= SplittA && mesh <= SplittE ? 0.5f * r5 : 0.0f, r1 * 77.0f, sink);
 					}
 				}

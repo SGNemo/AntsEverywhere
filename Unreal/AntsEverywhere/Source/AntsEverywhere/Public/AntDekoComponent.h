@@ -19,7 +19,7 @@ class UProceduralMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 namespace AntSim { class SimWorld; struct CutInfo; }
-namespace Deko { struct Bruch; struct Inst; struct WandNetz; namespace Land { struct Form; } }
+namespace Deko { struct Bruch; struct Inst; struct WandNetz; struct Bach; namespace Land { struct Form; } }
 
 UCLASS(ClassGroup = (AntsEverywhere))
 class ANTSEVERYWHERE_API UAntDekoComponent : public USceneComponent
@@ -30,7 +30,8 @@ public:
 	UAntDekoComponent();
 
 	/// Einmal pro Bild, solange die Simulation steht: aufstellen, dem Boden folgen (verschütten, nachrutschen).
-	void UpdateDeko(AntSim::SimWorld& World, bool bShow, float DeltaSeconds);
+	/// Cut = Nestöffnung: Was auf abgestochener Erde steht, verschwindet mit ihr und kommt beim Schließen wieder.
+	void UpdateDeko(AntSim::SimWorld& World, const AntSim::CutInfo& Cut, bool bShow, float DeltaSeconds);
 	/// Umgebung "Natur": Der Waldboden geht rings um das Becken weiter (Deko/Umland.h). Aufgebaut beim ersten Zeigen; das Feld,
 	/// in dem die Kamera steht, bleibt weg, damit der Schnitt durch die Erde frei ist. GroundZ = Waldboden unter dem Becken (relativ).
 	/// Cut = Schnitt und Nestöffnung: Dort und wo Ameisen an der Scheibe gegraben haben, bekommt die Erdwand Löcher.
@@ -59,13 +60,15 @@ private:
 		int32 Ground = 0;            // erste freie Zelle beim Aufstellen
 		int32 Shown = 0;             // zuletzt gezeigter Unterschied in Zellen (Hidden = verschüttet)
 		float Height = 0.f;          // cm
+		bool bFixed = false;         // liegt fest, folgt nur der Nestöffnung
 		FTransform T;
 	};
 	void ReadMarker();
 	void PlaceAll(AntSim::SimWorld& World);
 	/// Bach mit Wasserfall (AntSim::Habitat::Stream); ohne Bach verschwindet alles.
 	void PlaceStream(const AntSim::SimWorld& World);
-	void FollowGround(const AntSim::SimWorld& World);
+	void FillWater(class UProceduralMeshComponent* Water, const Deko::Bach& B, const FVector& Fall);
+	void FollowGround(const AntSim::SimWorld& World, const AntSim::CutInfo& Cut);
 	void BuildUmland(const AntSim::SimWorld& World, UMaterialInterface* Soil, float GroundZ);
 
 	/// Erdwand auf der Kameraseite (Deko/Erdwand.h): Netz mit Grasnarbe, Wurzeln und Steinen.
@@ -96,6 +99,7 @@ private:
 	bool bLeavesFar = false; // Übersicht: Schatten der Pflanzen stehen still
 	int32 ShadowMode = -1;   // zuletzt gesetzte Schalter ant.gras.schatten und ant.gras.strahlen
 	float GrassNow = 1.f;             // Grasdichte beim letzten Aufstellen (ant.gras)
+	const void* PieceCut = nullptr;   // Nestöffnung, zu der die Teile passen (nur zum Vergleichen)
 	int32 NextPiece = 0;
 	TArray<FPiece> Pieces;           // nur Teile, die dem Boden folgen
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;
@@ -106,6 +110,7 @@ private:
 	float UmlandWind = -1.f;
 	FWand WandEnden[4], WandBecken;  // je Seite die Enden neben dem Becken, dazu das Stück vor dem Becken auf der gezeigten Seite
 	int32 WandSeite = -1;
+	const void* WandCut = nullptr;   // Nestöffnung, mit der die Wand gebaut ist (nur zum Vergleichen)
 	unsigned long long WandStand = 0;
 	double WandNext = 0.0;
 	TSharedPtr<struct FAntWandJob> WandJob;      // rechnet im Hintergrund oder wird gerade Form für Form gezeigt

@@ -67,6 +67,15 @@ namespace AntSim
             const float maxR = (seg.x + seg.y) * 0.95f;
             const float3 outward = side * (float)RigLayout::Side(k);
             float3 tgt = Foothold(restW, hip, up, outward, maxR, s);
+            // Vorderfuß neben den Kopf setzen, nicht darunter: Dreht sie den Kopf oder läuft um eine Kurve, ging die Schiene mitten durch ihn
+            const float3 headOut = math::normalizesafe(outward - headFwd * math::dot(outward, headFwd), outward);
+            if (RigLayout::Pair(k) == 0)
+            {
+                const float3 d = tgt - b.head;
+                const float along = math::saturate(1.0f - (math::abs(math::dot(d, headFwd)) - 0.05f * s) / (0.04f * s));
+                const float inside = 0.055f * s - math::dot(d, headOut);
+                if (along * inside > 0.0f) tgt = Ground(tgt + headOut * (along * inside), up, s);
+            }
             tgt += ball.Off(tgt); // auf die Larve treten statt hinein
             if (field.sdf != nullptr) tgt = field.sdf->KeepDry(tgt, 0.02f * s); // Füße am Rand des Tropfens, nicht darin
 
@@ -154,6 +163,19 @@ namespace AntSim
             float3 pole = hip + up * 0.1f * s + side * (float)RigLayout::Side(k) * 0.05f * s;
             float3 footReach;
             float3 knee = Knee(hip, L.foot + ball.Off(L.foot), seg.x, seg.y, pole, footReach);
+            if (RigLayout::Pair(k) == 0 && !groomLeg)
+            {
+                // Steckt das Bein trotzdem im Kopf, dreht das Knie so weit nach außen, wie es darin steckt (weich, ohne Sprung)
+                float deep = 0.0f;
+                for (int t = 1; t <= 10; t++)
+                {
+                    const float3 d = (t <= 4 ? math::lerp(hip, knee, 0.25f * (float)t) : math::lerp(knee, footReach, (float)(t - 4) / 6.0f)) - b.head;
+                    const float z = math::dot(d, headFwd);
+                    const float3 q = d - headFwd * z;
+                    deep = math::max(deep, 1.15f - math::sqrt(math::lengthsq(q) / (0.034f * 0.034f * s * s) + z * z / (0.046f * 0.046f * s * s)));
+                }
+                if (deep > 0.0f) knee = Knee(hip, L.foot + ball.Off(L.foot), seg.x, seg.y, pole + headOut * (0.35f * math::saturate(deep * 1.5f)) * s, footReach);
+            }
             joints[jb + k * 3 + 0] = hip;
             joints[jb + k * 3 + 1] = knee;
             joints[jb + k * 3 + 2] = footReach;

@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 112  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 116  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -255,18 +255,8 @@ an /= max(max(an.x, an.y), max(an.z, 1e-5));  // sonst bleibt nach der Potenz ni
 #endif
 float3 w = pow(an, Sharp); w /= max(w.x + w.y + w.z, 1e-5);
 #if PIXELSHADER && !RAYHITGROUPSHADER
-// Genommen wird die Projektion, die im Bild am wenigsten verzerrt ist, nicht die zur Fläche passende: An Schrägen, die von der
-// Kamera wegkippen, zogen sich die Körner sonst zu Strichen zusammen, die Erde sah aus wie gekämmtes Fell (PC-Runde 23)
-float3 qx = ddx(P), qy = ddy(P), qs = qx * qx + qy * qy;
-float3 qg = 2.0 * abs(cross(qx, qy)) / max(float3(qs.y + qs.z, qs.x + qs.z, qs.x + qs.y), 1e-12);
-float klar = 0.25 + 0.75 * smoothstep(0.18, 0.50, max(qg.x, max(qg.y, qg.z)));
-qg = max(qg, float3(0.02, 0.02, 0.02)); qg *= qg; qg *= qg; w = qg * qg; w /= w.x + w.y + w.z;
 #endif
 float3 pd = P / DetailTile;
-float2 uvX = pd.yz;
-float2 uvY = pd.xz + float2(0.37, 0.71);
-float2 uvZ = pd.xy + float2(0.53, 0.19);
-
 float micro = 0.0;
 float3 pdx = 0.0, pdy = 0.0;
 #if PIXELSHADER && !RAYHITGROUPSHADER
@@ -296,21 +286,35 @@ float gebiet = floor(wolke), blende = smoothstep(0.38, 0.62, wolke - gebiet);
 float2 mo = float2(0.31, 0.83);
 float3 detail = 0.0, arm = 0.0;
 float microLum = 0.0;
-// Relief: Normal-Map (OpenGL, Grün = Bild oben) je Projektion, "Whiteout"-Mischung
-float2 bA[3]; float zA[3];
-for (int a = 0; a < 3; a++)
+// Relief: Normal-Map (OpenGL, Grün = Bild oben). Projiziert wird längs der Richtung, in der das Foto im Bild am wenigsten
+// verzerrt ist, aus 13 zur Wahl (Achsen, Kanten- und Raumdiagonalen). Mit nur drei Achsen, oder nach der Fläche statt nach dem
+// Blick gewählt, zogen sich die Körner auf Schrägen zu Strichen: Die Erde sah aus wie gekämmtes Fell (PC-Runden 23 und 24).
+// d1, d2 = Schritt auf der Fläche je Schritt nach rechts und oben im Bild
+float3 s1 = normalize(cross(Blick, abs(Blick.z) > 0.9 ? float3(1.0, 0.0, 0.0) : float3(0.0, 0.0, 1.0))), s2 = cross(Blick, s1);
+float nv = dot(Blick, n);
+nv = nv < 0.0 ? min(nv, -0.12) : max(nv, 0.12);
+float3 d1 = s1 - Blick * dot(s1, n) / nv, d2 = s2 - Blick * dot(s2, n) / nv, d3 = cross(d1, d2);
+float dd = dot(d1, d1) + dot(d2, d2);
+#define TREU(r, e1, e2, e3) (2.0 * abs(dot(r, e3)) / max(dd - dot(r, e1) * dot(r, e1) - dot(r, e2) * dot(r, e2), 1e-4))
+float rSumme = 0.0, rBest = 0.0;
+for (int r1 = 14; r1 < 27; r1++) { float3 r0 = normalize(float3(r1 % 3 - 1, (r1 / 3) % 3 - 1, r1 / 9 - 1)); rBest = max(rBest, TREU(r0, d1, d2, d3)); }
+float3 hang = float3(0.0, 0.0, 0.0);
+for (int r2 = 14; r2 < 27; r2++)
 {
-	bA[a] = 0.0;
-	float wa = a == 0 ? w.x : (a == 1 ? w.y : w.z);
-	float2 uv = a == 0 ? uvX : (a == 1 ? uvY : uvZ);
-	float2 dx = a == 0 ? pdx.yz : (a == 1 ? pdx.xz : pdx.xy), dy = a == 0 ? pdy.yz : (a == 1 ? pdy.xz : pdy.xy);
+	float3 rd = normalize(float3(r2 % 3 - 1, (r2 / 3) % 3 - 1, r2 / 9 - 1));
+	float wa = saturate(1.0 + (TREU(rd, d1, d2, d3) - rBest) * 14.0);
+	wa *= wa;
+	if (wa <= 0.004) continue;
+	rSumme += wa;
+	float3 rt = normalize(abs(rd.z) > 0.9 ? float3(0.0, 1.0, 0.0) : float3(-rd.y, rd.x, 0.0)), rb = cross(rd, rt);
+	float2 uv = float2(dot(pd, rt), dot(pd, rb)) + 0.37 * float(r2), dx = float2(dot(pdx, rt), dot(pdx, rb)), dy = float2(dot(pdy, rt), dot(pdy, rb));
 	for (int v = 0; v < 2; v++)
 	{
 		float g = v == 0 ? 1.0 - blende : blende;
 		BRANCH if (wa * g > 0.004)
 		{
 			// Jedes Gebiet dreht das Foto auch: Seine Furchen liegen sonst überall waagrecht und senkrecht und sehen von weitem
-			// wie Gewebe aus. Das Relief dreht sich mit zurück (Grün = Bild oben, darum das Minus)
+			// wie Gewebe aus. Das Relief dreht sich mit zurück
 			float2 z = frac(sin((gebiet + v) * float2(12.9898, 78.233)) * 43758.5453), q;
 			sincos((z.x + z.y * 7.0) * 6.2831853, q.x, q.y);
 			float2 u = float2(q.y * uv.x - q.x * uv.y, q.x * uv.x + q.y * uv.y) + z;
@@ -324,25 +328,17 @@ for (int a = 0; a < 3; a++)
 				microLum += dot(BTG(FeinA, um, gx * MicroScale, gy * MicroScale).rgb, float3(0.3, 0.5, 0.2)) / 0.25 * wa * g;
 				b += (BTG(FeinN, um, gx * MicroScale, gy * MicroScale).xy * 2.0 - 1.0) * reliefFein;
 			}
-			bA[a] += float2(q.y * b.x - q.x * b.y, q.x * b.x + q.y * b.y) * g;
+			b.y = -b.y;   // Bild oben ist -v
+			hang += (rt * (q.y * b.x + q.x * b.y) + rb * (q.y * b.y - q.x * b.x)) * wa * g;
 		}
 	}
-	zA[a] = sqrt(1.0 - saturate(dot(bA[a], bA[a]) * 0.5));
 }
-float2 bX = bA[0], bY = bA[1], bZ = bA[2]; float zX = zA[0], zY = zA[1], zZ = zA[2];
+rSumme = max(rSumme, 1e-4);
+detail /= rSumme; arm /= rSumme; microLum /= rSumme; hang /= rSumme;
 detail *= lerp(1.0, microLum, 0.75 * micro);
-#if PIXELSHADER && !RAYHITGROUPSHADER
-// Böden, die ganz flach zum Blick liegen, sind in jeder Projektion verzerrt: Dort verblasst das Foto, sonst bleiben Striche
-detail = lerp(DetailMean, detail, klar); arm = lerp(float3(0.85, 0.85, 0.0), arm, klar);
-for (int c = 0; c < 3; c++) bA[c] *= klar;
-#endif
 // Einzelne helle Quarzkörnchen, wie sie in jeder Erde glitzern
 float quarz = smoothstep(1.9, 2.6, microLum) * micro;
-// Bild-rechts = +u-Achse, Bild-oben = -v-Achse (Unreal-UVs laufen nach unten)
-float3 tX = float3(bX.x + n.y, bX.y - n.z, abs(zX) * n.x);
-float3 tY = float3(bY.x + n.x, bY.y - n.z, abs(zY) * n.y);
-float3 tZ = float3(bZ.x + n.x, bZ.y - n.y, abs(zZ) * n.z);
-float3 nb = normalize(float3(tX.z, tX.x, -tX.y) * w.x + float3(tY.x, tY.z, -tY.y) * w.y + float3(tZ.x, -tZ.y, tZ.z) * w.z);
+float3 nb = normalize(n + hang);
 
 float kPixel = 1.0;
 #if PIXELSHADER && !RAYHITGROUPSHADER
@@ -408,6 +404,48 @@ float fern = smoothstep(0.006, 0.030, kPixel);
 float3 grainRel = detail / max(DetailMean, 1e-3);
 float grainLum = dot(grainRel, float3(0.3, 0.5, 0.2));
 grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), lerp(0.55, 0.25, fern));
+// Nestöffnung in der Natur: Die Grube zeigt dieselbe Bodenaufnahme wie die Erdwand ringsum (M_Erdwand), Steine und Schichten
+// laufen darin weiter. Grube = Seite des Schnitts (-1 = zu), KanteA und KanteB = Oberkante der Erde an acht Stellen der Wand.
+// Ort in der Aufnahme: längs der Wand und unter der Kante, an Schrägen um die Tiefe versetzt, damit sich nichts zieht.
+float gm = 0.0;
+float3 gFarbe = float3(0.0, 0.0, 0.0), hangW = float3(0.0, 0.0, 0.0);
+#if PIXELSHADER && !RAYHITGROUPSHADER
+BRANCH if (Grube >= 0.0 && RandAn > 0.5)
+{
+	bool gQuer = Grube < 0.5 || (Grube > 1.5 && Grube < 2.5);
+	float gLang = gQuer ? Rand.w - Rand.z : Rand.y - Rand.x;
+	float gx = Grube < 0.5 ? P.y - Rand.z : Grube < 1.5 ? Rand.y - P.x : Grube < 2.5 ? Rand.w - P.y : P.x - Rand.x;
+	float gd = Grube < 0.5 ? P.x - Rand.x : Grube < 1.5 ? P.y - Rand.z : Grube < 2.5 ? Rand.y - P.x : Rand.w - P.y;
+	float3 gu = gQuer ? float3(0.0, Grube < 0.5 ? 1.0 : -1.0, 0.0) : float3(Grube < 1.5 ? -1.0 : 1.0, 0.0, 0.0);
+	float gk = clamp(gx / gLang, 0.0, 1.0) * 7.0, kante = 0.0;
+	for (int k1 = 0; k1 < 8; k1++) kante += (k1 < 4 ? dot(KanteA, float4(k1 == 0, k1 == 1, k1 == 2, k1 == 3)) : dot(KanteB, float4(k1 == 4, k1 == 5, k1 == 6, k1 == 7))) * saturate(1.0 - abs(gk - float(k1)));
+	float gt = kante - P.z;
+	gm = smoothstep(0.15, 0.7, gt) * step(-0.3, gd);
+	// Im Rahmen der Wand gerechnet: x läuft daran entlang, y in die Erde hinein, z nach unten. Wie oben 13 Richtungen
+	float3 gHin = gQuer ? float3(Grube < 0.5 ? 1.0 : -1.0, 0.0, 0.0) : float3(0.0, Grube < 1.5 ? 1.0 : -1.0, 0.0);
+	float3 gp = float3(gx + (Grube < 0.5 ? 51.0 : Grube < 1.5 ? 0.0 : Grube < 2.5 ? 34.0 : 17.0), gd, gt), e1 = float3(dot(d1, gu), dot(d1, gHin), -d1.z), e2 = float3(dot(d2, gu), dot(d2, gHin), -d2.z), e3 = cross(e1, e2), gpx = ddx(gp), gpy = ddy(gp);
+	float gBest = 0.0, gSumme = 0.0;
+	for (int g1 = 14; g1 < 27; g1++) { float3 r0 = normalize(float3(g1 % 3 - 1, (g1 / 3) % 3 - 1, g1 / 9 - 1)); gBest = max(gBest, TREU(r0, e1, e2, e3)); }
+	for (int g2 = 14; g2 < 27; g2++)
+	{
+		float3 rd = normalize(float3(g2 % 3 - 1, (g2 / 3) % 3 - 1, g2 / 9 - 1));
+		float ga = saturate(1.0 + (TREU(rd, e1, e2, e3) - gBest) * 26.0);
+		ga *= ga;
+		if (ga <= 0.01) continue;
+		gSumme += ga;
+		float3 rt = abs(rd.z) > 0.9 ? float3(1.0, 0.0, 0.0) : normalize(float3(rd.y, -rd.x, 0.0) * (rd.y < -0.01 ? -1.0 : 1.0)), rb = cross(rd, rt);
+		rb *= rb.z < -0.01 || (abs(rb.z) <= 0.01 && rb.y < 0.0) ? -1.0 : 1.0;
+		float2 gv = float2(dot(gp, rt), dot(gp, rb)) / float2(64.0, 48.0), gdx = float2(dot(gpx, rt), dot(gpx, rb)) / float2(64.0, 48.0), gdy = float2(dot(gpy, rt), dot(gpy, rb)) / float2(64.0, 48.0);
+		gFarbe += BTG(WandA, gv, gdx, gdy).rgb * ga;
+		float2 gr = BTG(WandN, gv, gdx, gdy).xy * 2.0 - 1.0;   // Grün = Bild unten (beim Import gewendet)
+		float3 gh = rt * gr.x + rb * gr.y;
+		hangW += (gu * gh.x + gHin * gh.y + float3(0.0, 0.0, -gh.z)) * ga;
+	}
+	gFarbe /= max(gSumme, 1e-4); hangW /= max(gSumme, 1e-4);
+	nb = normalize(nb + 1.1 * gm * hangW);
+	gFarbe *= lerp(1.0, clamp(grainLum, 0.45, 1.7), 0.55 * (1.0 - fern)) * kFarbe;
+}
+#endif
 float3 deep = lerp(float3(0.098, 0.076, 0.057), float3(0.140, 0.112, 0.086), blotch);
 float3 humus = lerp(float3(0.042, 0.032, 0.024), float3(0.080, 0.060, 0.045), blotch);
 float top = smoothstep(-2.8, -1.3, P.z - Oben + (edge - 0.5) * 1.4) * (1.0 - 0.75 * saturate(W.y));
@@ -446,7 +484,7 @@ float faser = saturate(1.3 - fa) * step(0.72, frac(sin(floor(fq.x) * 12.99 + 3.0
 humus = lerp(humus, float3(0.150, 0.108, 0.066), 0.40 * faser * smoothstep(0.65, 0.35, abs(n.z)) * (1.0 - fern));
 float3 albedo = lerp(deep, humus, top) * grainRel * Hell;
 // Steinchen in der Erde: in jeder dritten Zelle eines, 1 bis 6 mm, schräg liegend und verbeult. Nur an Schnittflächen.
-float steil = smoothstep(0.65, 0.35, abs(n.z));
+float steil = smoothstep(0.65, 0.35, abs(n.z)) * (1.0 - gm);
 BRANCH if (steil > 0.0)
 {
 	float3 sq = P / 1.05 + 91.0, si = floor(sq), sf = sq - si, sh = frac(si * float3(0.1031, 0.1030, 0.0973));
@@ -469,24 +507,27 @@ BRANCH if (steil > 0.0)
 	sKugel = normalize(n + 0.9 * sTief * sTief * (sKugel - n * dot(sKugel, n)));
 	nb = normalize(lerp(nb, sKugel, 0.75 * sDrin));
 }
-albedo = lerp(albedo, float3(0.40, 0.34, 0.26), quarz * 0.7);
+albedo = lerp(albedo, gFarbe * Hell, gm);
+albedo = lerp(albedo, float3(0.40, 0.34, 0.26), quarz * 0.7 * (1.0 - 0.7 * gm));
 
 // Feuchte und lose Krümel aus UV 0 (aus der Simulation)
 float moist = saturate(W.x);
 float loose = saturate(W.y);
-float wet = smoothstep(0.1, 0.9, moist);
+// In der Grube dunkelt nur die feuchte Haut der Räume: Die Erdwand daneben kennt keine Feuchte, sonst stünde dort ein grauer Fleck
+float wet = lerp(smoothstep(0.1, 0.9, moist), smoothstep(0.45, 0.8, moist), gm);
 albedo *= lerp(1.0, WetDarken, wet);
 albedo = lerp(albedo, albedo * albedo / max(dot(albedo, float3(0.33, 0.33, 0.34)), 1e-3) * 0.9, wet * 0.10);
 albedo *= lerp(1.0, 1.08, loose * (1.0 - wet));
 
 float occlusion = lerp(1.0, arm.r, AOStrength) * lerp(1.0, 0.85, loose);
-float smoothness = saturate((1.0 - arm.g) * 0.5 + WetSmooth * wet * wet + 0.45 * quarz);
+float smoothness = saturate((1.0 - arm.g) * 0.5 + WetSmooth * wet * wet * (1.0 - 0.8 * gm) + 0.45 * quarz * (1.0 - 0.7 * gm));
 
 NormalWS = nb;
 Rough = saturate(1.0 - smoothness);
 AO = occlusion;
 #undef BTS
 #undef BTG
+#undef TREU
 return albedo;
 """
 
@@ -514,10 +555,15 @@ def tex_object(mat, tex, sampler, x, y, pname):
 
 def sand_rand(m):
     """Grenzen des Beckens (cm) als vier Zahlen, gesetzt von AAntTerrarium::ApplySurroundings."""
-    v = expr(m, unreal.MaterialExpressionVectorParameter, -1100, 1100)
-    v.set_editor_property("parameter_name", "Rand")
-    v.set_editor_property("default_value", unreal.LinearColor(-1000.0, 1000.0, -1000.0, 1000.0))
-    a = expr(m, unreal.MaterialExpressionAppendVector, -900, 1100)
+    return vier(m, "Rand", 1100, (-1000.0, 1000.0, -1000.0, 1000.0))
+
+
+def vier(m, name, y, start=(0.0, 0.0, 0.0, 0.0)):
+    """Parameter aus vier Zahlen."""
+    v = expr(m, unreal.MaterialExpressionVectorParameter, -1100, y)
+    v.set_editor_property("parameter_name", name)
+    v.set_editor_property("default_value", unreal.LinearColor(*start))
+    a = expr(m, unreal.MaterialExpressionAppendVector, -900, y)
     MEL.connect_material_expressions(v, "", a, "A")
     MEL.connect_material_expressions(v, "A", a, "B")
     return a
@@ -537,7 +583,7 @@ def sand_material(tex):
     cu.set_editor_property("code", SAND_HLSL.replace("//KOERNCHEN", ae_deko.KOERNCHEN_HLSL))
     cu.set_editor_property("description", "Sand triplanar (wie Unity AntSim/Sand)")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell", "FeinA", "FeinN", "Oben", "Rand", "RandAn"]])
+    cu.set_editor_property("inputs", [custom_input(n) for n in ["P", "N", "W", "DetA", "DetN", "DetARM", "Mac", "Hell", "FeinA", "FeinN", "Oben", "Rand", "RandAn", "WandA", "WandN", "Blick", "Grube", "KanteA", "KanteB"]])
     F1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
     F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
     cu.set_editor_property("additional_outputs", [custom_output("NormalWS", F3), custom_output("Rough", F1), custom_output("AO", F1)])
@@ -555,7 +601,9 @@ def sand_material(tex):
     rand = sand_rand(m)
     hell = scalar_param(m, "Helligkeit", 1.0, -800, 700)  # ganze Erde heller/dunkler, ohne neu zu bauen
     for src, name in ((hell, "Hell"), (wp, "P"), (vn, "N"), (uv, "W"), (tA, "DetA"), (tN, "DetN"), (tR, "DetARM"), (tM, "Mac"), (tF, "FeinA"), (tG, "FeinN"),
-                      (const1(m, SOIL, -1300, 900), "Oben"), (rand, "Rand"), (scalar_param(m, "RandAn", 0.0, -800, 1250), "RandAn")):  # Oberkante der Erde in cm: darunter liegt die Humusschicht
+                      (const1(m, SOIL, -1300, 900), "Oben"), (rand, "Rand"), (scalar_param(m, "RandAn", 0.0, -800, 1250), "RandAn"),
+                      (tex_object(m, tex["wandA"], S.SAMPLERTYPE_COLOR, -800, 1350, "Wand_Farbe"), "WandA"), (tex_object(m, tex["wandN"], S.SAMPLERTYPE_NORMAL, -800, 1500, "Wand_Relief"), "WandN"),
+                      (expr(m, unreal.MaterialExpressionCameraVectorWS, -800, 1600), "Blick"), (scalar_param(m, "Grube", -1.0, -800, 1650), "Grube"), (vier(m, "KanteA", 1750), "KanteA"), (vier(m, "KanteB", 1900), "KanteB")):  # Oberkante der Erde in cm: darunter liegt die Humusschicht
         if not MEL.connect_material_expressions(src, "", cu, name):
             warn("Sand: Eingang %s nicht verbunden" % name)
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)

@@ -14,6 +14,7 @@ class UPrimitiveComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
 class UPointLightComponent;
+class USpotLightComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 struct FAntSimState;
@@ -177,6 +178,10 @@ public:
 	void StopRide();
 	bool IsRiding() const { return RideAnt >= 0; }
 	bool IsRidingQueen() const { return RideAnt >= 0 && bRideQueen; }
+	/// Prüfbild (Konsole ant.foto): hält an, stellt die freie Kamera an eine Ameise und räumt weg, was davor steht.
+	/// Kind 0 = Ameise auf der Erde, 1 = ihre Füße, 2 = ganze Königin, 3 = ihr Hals. Cm = Abstand (0 = Vorgabe).
+	/// bSame = dieselbe Ameise wie beim letzten Mal (für Bilder aus mehreren Abständen). false = keine da.
+	bool TakePhoto(int32 Kind, float Cm, bool bSame);
 	/// Umsehen (Grad gegen die Laufrichtung) und Abstand hinter der Ameise (cm, 0 = aus ihrer Sicht).
 	float RideYaw = 0.f, RidePitch = 0.f, RideBack = 0.f;
 	/// Freier Flug: Schritt von einem Punkt aus (Welt), der an der Erde entlanggleitet.
@@ -302,6 +307,9 @@ private:
 	int32 LastCutSide = -1, LastCutDepth = -1;
 	int32 RideAnt = -1;
 	bool bRideQueen = false;
+	int32 PhotoAnt = -1, LastPhotoAnt = -1; // Tier auf dem Prüfbild (-1 = keins)
+	float PhotoClear = 0.f;
+	FVector PhotoLook = FVector::ZeroVector; // Zielpunkt der Kamera, Raum des Terrariums
 	int32 WatchWhat = 0;     // StartWatch
 	int32 WatchBrood = -1;   // dieses Stück Brut ist im Bild
 	float WatchIdle = 0.f;   // so lange (s) kümmert sich schon keine mehr darum
@@ -312,9 +320,9 @@ private:
 	void UpdateRide(float DeltaSeconds);
 	float NestOpen = 0.f;    // 0..1, blendet Öffnung und Licht auf
 	float NestSent = 0.f;    // zuletzt in Auftrag gegebene Stufe davon
-	float FillUp = 4.f;      // Höhe des Lichts von vorn über den Kammern (cm)
 	float FillGlow = 0.f;    // Licht von vorn, bleibt bis das Loch zu ist
-	FVector FillGoal = FVector::ZeroVector;
+	FVector FillGoal = FVector::ZeroVector, FillAim = FVector::ZeroVector; // wo es steht, wohin es leuchtet
+	int32 GrubeShown = -2;   // Seite der Öffnung, die M_Sand kennt (-1 = zu)
 	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
 	void UpdateNestLight(float DeltaSeconds);
 	bool bXRayShown = false;
@@ -341,7 +349,7 @@ private:
 	/// Warme Lämpchen in den Kammern (Nestlicht), werden bei Bedarf angelegt.
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> NestLamps;
 	/// Weicher Schein von außen in die Öffnung, ohne Schatten: sonst liegt sie unter der Grasnarbe schwarz da.
-	UPROPERTY() TObjectPtr<UPointLightComponent> NestFill;
+	UPROPERTY() TObjectPtr<USpotLightComponent> NestFill;
 	bool bBruch = false; // Krümel und Wurzeln auf der offenen Erde stehen
 	int32 BruchStep = -1; // so weit sind sie aufgestellt, -1 = fertig
 	bool bNestFramed = false;               // die Kamera ist für diese Öffnung schon ans Nest gefahren
