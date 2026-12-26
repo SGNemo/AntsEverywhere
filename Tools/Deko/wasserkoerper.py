@@ -54,7 +54,7 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
                 continue
             # im freien Fall wachsen sie; ganz reißen die Stränge auf so kurzer Strecke nicht ab
             fall = np.cumsum(L[i, :e] > .05) * dt
-            stark = np.clip(.15 + fall * 6, 0, .45)
+            stark = np.clip(.18 + fall * 8, 0, .60)
             # das Rinnsal pendelt etwas, je weiter es fällt
             p = P[i, :e] + np.c_[np.sin(t[:e] * 75 + k * 2.3), .6 * np.sin(t[:e] * 58 + k), 0 * t[:e]] * np.clip(fall * 1.1, 0, .035)[:, None]
             perle = 1 + stark * np.sin(t[:e] * 170 + 2.1 * np.sin(t[:e] * 61 + k) + k * 1.7) + .12 * np.sin(t[:e] * 330 + k)
@@ -70,8 +70,9 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
             np.add.at(haftend, tuple(c[ok & am].T), g[ok & am])
             pk.append(p); pt.append(t[:e]); pw.append(W[i, :e] * .38 + np.clip(.10 - p[:, 2], 0, .10) * 2.4)
     wasser, film = (nd.gaussian_filter(x / H ** 3, 1.7) for x in (masse, haftend))                                          # Anteil Wasser je Zelle
+    breit = nd.gaussian_filter(masse / H ** 3, 4.2)                                                                       # für den Fuß der Strahlen
     print("  Wasser im Raster %.3f cm³" % (masse.sum() + haftend.sum()))
-    nah = nd.binary_dilation(wasser + film > .03, iterations=4)
+    nah = nd.binary_dilation(wasser + film + breit > .03, iterations=4)
     idx = np.argwhere(nah)
     ort = lo + (idx + .5) * H
     fels = fels_abstand(fv, ff)
@@ -80,7 +81,9 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     feld = np.zeros(dim)
     # Wasser rundet sich: unterhalb von einem Viertel Füllung reißt es, darüber steht es prall
     # am Fels ist der Film dünn, höchstens knapp 1 mm: dicker stünde er wie Gelee
-    voll = wasser[tuple(idx.T)] + 1.6 * film[tuple(idx.T)] * np.clip((.115 - s) / .05, 0, 1)
+    voll = wasser[tuple(idx.T)] + 1.6 * film[tuple(idx.T)] * np.clip((.090 - s) / .06, 0, 1)
+    # wo ein Strahl auftrifft, öffnet er sich auf den letzten 2 mm und läuft in den Film aus, statt als Rohr zu enden
+    voll = np.maximum(voll, 3.0 * breit[tuple(idx.T)] * np.clip((.21 - s) / .19, 0, 1) ** 1.6)
     feld[tuple(idx.T)] = np.clip(voll / .62, 0, 1.6) * .9 + 1 / (1 + np.exp(np.clip((s + NASS) / .009, -40, 40)))
     feld = nd.gaussian_filter(feld, .8)
     v, f, _, _ = marching_cubes(feld, .5, mask=nd.binary_erosion(nah, iterations=2))
@@ -137,6 +140,6 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     mitte = np.maximum.accumulate(nd.gaussian_filter1d(np.interp(st, st[ok], mitte[ok]), 2.5, mode="nearest")) + .004 * (st - st[0])
     zeit, quer = np.interp(-v[:, 2] - .5 * v[:, 1], st, mitte), v[:, 0]
     fuss = np.clip(1 - (v[:, 2] + .02) / .35, 0, 1)
-    rand = np.clip(np.minimum((s + .002) / .012, (v[:, 2] - .01) / .15), 0, 1)          # unten geht es weich ins Becken über
+    rand = np.clip(np.minimum((s + .002) / .030, (v[:, 2] - .01) / .15), 0, 1)          # unten geht es weich ins Becken über
     print("  Körper", len(f), "Dreiecke, dick im Mittel %.3f, 90%% %.3f" % (dicke[s > 0].mean(), np.percentile(dicke, 90)))
     return v, f, np.stack([rand, np.clip(luft, 0, 1) * np.clip((v[:, 2] - .02) / .20, 0, 1), fuss, quer, zeit, np.clip(dicke, 0, .3)], 1), nn, luft
