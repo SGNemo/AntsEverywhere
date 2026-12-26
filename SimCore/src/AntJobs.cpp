@@ -349,7 +349,7 @@ namespace AntSim
             (TaskRules::RestsAsForager(ts, tasks[self]) ? tasks[self].outT >= ts.foragerDeliver * lapse : distBrood[ci] == 0)) feeder = false;
         // Ist die Brutkammer voll, sitzen dort genug Volle: der übrige Innendienst ruht anderswo, statt mit vollem Kropf immer wieder zurückzudrängen.
         // Auch sonst eilt es ihr nur in den ersten Minuten jeder Ruhephase, danach bleibt sie sitzen
-        if (feeder && (BroodFull(self) || Still(self, 4.0f)) && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restRoom > 0.0f && ts.restAtBrood &&
+        if (feeder && (BroodFull(self) || Still(self, 9.0f)) && mode == ModeRest && a.state == AntState::Rest && tasksOn != 0 && self >= 0 && ts.restRoom > 0.0f && ts.restAtBrood &&
             tasks[self].task == Task::Rest && !TaskRules::RestsAsForager(ts, tasks[self]) && !(hungryCount > 0 && self < protein.Length() && protein[self] >= 0.005f)) feeder = false;
         // Wer Brut vom alten Platz nachholt, lässt sich vom vollen Kropf nicht zur Königin zurückziehen (im satten Nest sind fast alle voll)
         bool fetcher = strays != 0 && tasksOn != 0 && self >= 0 && a.state == AntState::Rest && !callow && distStray[ci] != Far &&
@@ -474,11 +474,11 @@ namespace AntSim
         }
         // Lange Ruhe: Wer an seinem Ruheplatz angekommen ist, bleibt dort sitzen, wach oder schlafend, statt ständig ein Stück weiterzurücken
         // Der Innendienst sitzt im Haufen um die Königin: Wache, die in der Brutkammer abseits sitzen, rücken erst dorthin
-        // (höchstens vier Minuten je Ruhephase, sonst wandert sie ohne Ende, wenn sie nicht hinkommt)
-        const bool nearer = !BroodFull(self) && awake && !Still(self, 4.0f);
+        // (höchstens neun Minuten je Ruhephase, sonst wandert sie ohne Ende, wenn sie nicht hinkommt)
+        const bool nearer = !BroodFull(self) && awake && !Still(self, 9.0f);
         const bool apart = heapR > 0.0f && nearer && dHere == 0 && useTasks && !TaskRules::RestsAsForager(ts, tasks[self]) && math::length(float3(heapAt - c)) > heapR;
         if (mode == ModeRest && useTasks && !apart && !flee && !spill && !waits && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && !AtSurface(c) && !IsCold(c) &&
-            (dHere == 0 || foragerSits || home || distFree[ci] == 0 || (!nearer && (distRest[ci] == 0 || distBrood[ci] == 0 || Openness(c, 2, p.glassOpenness) > 40.0f))) && Still(self)) // in irgendeiner Kammer, nicht im Gang
+            (dHere == 0 || foragerSits || home || (!nearer && (distFree[ci] == 0 || distRest[ci] == 0 || distBrood[ci] == 0 || Openness(c, 2, p.glassOpenness) > 40.0f))) && Still(self)) // in irgendeiner Kammer, nicht im Gang
         {
             a.stepLength = p.restPause;
             return;
