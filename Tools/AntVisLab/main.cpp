@@ -435,6 +435,7 @@ namespace
         // 3 s Bewegung (Beine sollen eingeschwungen sein)
         for (int fr = 0; fr < 90; fr++)
         {
+            w.Motion.FocusNearest(w.Ants, cam, 800, 3.0f, dt); // Kollision wie im Spiel: nah an der Kamera genauer
             if (fr % 2 == 0) w.Step(1);
             w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
             SelectDetail(w, rig, cam, o.detailDist > 0.0f ? o.detailDist : mot.detailDistance, mot.maxDetailed);
