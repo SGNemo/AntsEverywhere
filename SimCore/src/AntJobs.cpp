@@ -1004,11 +1004,12 @@ namespace AntSim
         int chosen = -1, chamberChosen = -1, exitChosen = -1;
 
         // Erst in die Tiefe: solange das Nest flach ist, wächst vor allem das tiefste Gang-Ende (García Ibarra 2023).
-        float front = 1.0f;
+        float front = 1.0f, atTip = 1.0f; // atTip: 1 = am tiefsten Ende, 0 = weit darüber (dort laufen Seitengänge flach)
         if (p.deepFocus > 0.0f && deepen > 0.0f && !outside)
         {
             float above = (float)(maxDepth - (initialHeight[grid.Column(c)] - c.y)) * grid.cell * 10.0f - 5.0f;
-            front = math::exp(-p.deepFocus * math::saturate(6.0f * deepen) * math::max(0.0f, above) / 10.0f);
+            atTip = math::exp(-math::max(0.0f, above - 5.0f) / 10.0f);
+            front = math::max(p.sideFocus, math::exp(-p.deepFocus * math::saturate(6.0f * deepen) * math::max(0.0f, above) / 10.0f));
         }
 
         const float chamberWait = p.deepFirst * math::saturate(6.0f * deepen); // Kammern warten, bis der Schacht tiefer ist
@@ -1080,8 +1081,13 @@ namespace AntSim
             float prob = p.digChance * front * a.eagerness * localPher * moist * crowdFactor * Demand(c);
             prob *= math::exp(p.forwardDig * facing); // genau vor dem Kopf am liebsten
             // Neigung: echte Gänge laufen meist schräg nach unten, selten senkrecht, fast nie nach oben.
-            float sl = dir.y - math::lerp(p.slope, p.deepSlope, deepen);
+            float sl = dir.y - math::lerp(p.slope, p.deepSlope, p.sideFocus > 0.0f ? deepen * atTip : deepen);
             prob *= math::exp(-sl * sl / p.slopeWidth);
+            // Waagerecht wächst das Nest über die vorgezeichneten Galerien, freies Graben zur Seite würde daraus einen Schwamm machen
+            if (p.galleryGo > 0.0f && dir.y > -0.5f) prob *= p.galleryCalm;
+            // Dicht neben einem anderen Gang entsteht selten ein zweiter Schacht (sonst wächst das tiefste Ende zu einem Knäuel zusammen)
+            else if (p.galleryGo > 0.0f && p.shaftApart < 1.0f)
+                for (int o = 0; o < 4; o++) if (IsAirIn(n + int3(o == 0 ? 5 : o == 1 ? -5 : 0, -1, o == 2 ? 5 : o == 3 ? -5 : 0))) prob *= p.shaftApart;
             // Junges Nest: oben bleibt es bei einem Schacht, neue Gänge entstehen erst weiter unten
             if ((float)maxDepth < 2.5f * p.chamberLow && initialHeight[grid.Column(n)] - n.y < math::min(p.chamberLow, (float)maxDepth - 10.0f) && distBrood[ci] > 12) prob *= p.shaftHold;
             // Schacht tief genug für jetzt: Am tiefsten Ende geht es kaum weiter, erst sind die Kammern dran
@@ -1385,6 +1391,88 @@ namespace AntSim
         notes[i] = note;
     }
 
+    /// Seitengang weitertreiben: 3 × 3 mm weit, alle 7 mm ein Stück anders gerichtet, manchmal gegabelt (Leckie 2025: 57 % der
+    /// Ganglänge flacher als 15 Grad, alle 1 bis 1,5 cm eine Kreuzung, Querschnitt im Mittel gut 9 mm²). Im Zeitraffer schafft eine
+    /// Handlung ein ganzes Stück, in Echtzeit nur die eine Zelle. Gibt zurück, wie viele Viertel-Ladungen zusätzlich wegkamen.
+    int AntApplyJob::DriveGallery(int3 at, int3 dir, int rem, byte mark, Random& rng)
+    {
+        int got = 0, cells = 1;
+        const int most = book >= 2.0f ? (int)p.tunnelBook : 1;
+        for (int step = 0; step < 16; step++)
+        {
+            // Querschnitt: die acht Zellen ringsum. In Echtzeit werden sie nur vorgezeichnet, sonst passt keine Ameise durch.
+            const int3 u = dir.x != 0 && dir.z != 0 ? int3(dir.x, 0, -dir.z) : dir.x != 0 ? int3(0, 0, 1) : int3(1, 0, 0);
+            for (int iy = 1; iy >= -1; iy--) for (int iu = -1; iu <= 1; iu++)
+            {
+                const int3 q = at + u * iu + int3(0, iy, 0);
+                if ((iu == 0 && iy == 0) || !grid.InBounds(q) || (float)q.y <= p.bottomMargin) continue;
+                const int k = grid.Index(q);
+                if (soil.cells[k] != CellType::Soil || exitMark[k] != 0 || q.y >= initialHeight[grid.Column(q)] - 6) continue;
+                if (cells < most) { float m; int n = 0; while (n < 4 && got < 200 && soil.TakeLoad(k, m)) { got++; n++; } if (n > 0) cells++; }
+                else exitMark[k] = (byte)(mark & 31);
+            }
+            if (rem <= 1) // Marken ohne Rest sind nur der Querschnitt
+            {
+                if (digDemand <= p.exitDemand || rng.NextFloat() >= p.galleryGo) { MaybePlanChamber(at, rng, true); return got; } // hier endet der Gang, oft in einer Kammer
+                if (rng.NextFloat() < p.galleryRoom) MaybePlanChamber(at, rng, true);
+                rem = 7;
+                const int3 before = dir;
+                const int turn = rng.NextFloat() < 0.5f ? 1 : -1;
+                dir = Bend(before, turn, rng);
+                // Lieber dorthin, wo noch keine Gänge sind: so entstehen lange Galerien statt eines Schwamms
+                if (!Untouched(at + dir, dir, 9)) { const int3 o = Bend(before, -turn, rng); if (Untouched(at + o, o, 9)) dir = o; else if (Untouched(at + before, before, 9)) dir = before; }
+                if (rng.NextFloat() < p.galleryFork) // Gabelung: ein zweiter Gang zur anderen Seite
+                {
+                    const int3 other = Bend(before, -turn, rng), q = at + other * 2;
+                    if (grid.InBounds(q) && soil.cells[grid.Index(q)] == CellType::Soil && exitMark[grid.Index(q)] == 0 && Untouched(q, other, 9)) exitMark[grid.Index(q)] = (byte)((AntUtil::DirIndex(other) + 1) | (6 << 5));
+                }
+            }
+            const int3 next = at + dir;
+            if (!grid.InBounds(next) || (float)next.y <= p.bottomMargin) return got;
+            const int nx = grid.Index(next);
+            // Gleich dahinter liegt schon ein Gang: meist aufhören, manchmal durchbrechen (Ringe)
+            if ((soil.IsAir(next + dir * 2) || soil.IsAir(next + dir * 3)) && rng.NextFloat() >= p.galleryLoop) return got;
+            rem--;
+            const byte go = (byte)((AntUtil::DirIndex(dir) + 1) | (math::clamp(rem, 1, 7) << 5));
+            if (soil.IsAir(next)) { at = next; if (cells >= most) return got; continue; }
+            if (cells >= most || soil.cells[nx] != CellType::Soil) { if (soil.cells[nx] == CellType::Soil) exitMark[nx] = go; return got; }
+            float m; int n = 0;
+            while (n < 4 && soil.TakeLoad(nx, m)) { got++; n++; }
+            if (!soil.IsAir(next)) { exitMark[nx] = go; return got; }
+            exitMark[nx] = 0; cells++;
+            digPher[nx] = math::min(digPher[nx] + p.digDeposit, 5.0f); pherBlock[nx / PherBlock] = 1;
+            at = next; mark = go;
+        }
+        return got;
+    }
+
+    bool AntApplyJob::Untouched(int3 q, int3 d, int length) const
+    {
+        for (int k = 2; k <= length; k++)
+        {
+            const int3 c = q + d * k;
+            if (!grid.InBounds(c)) return k > 5; // am Glas ist Schluss
+            const int w = k < 4 ? 1 : 3;
+            for (int o = 0; o < 5; o++)
+                if (soil.IsAir(c + (o == 0 ? int3(0, 0, 0) : o == 1 ? int3(0, w, 0) : o == 2 ? int3(0, -w, 0) : o == 3 ? int3(-d.z * w, 0, d.x * w) : int3(d.z * w, 0, -d.x * w)))) return false;
+        }
+        return true;
+    }
+
+    int3 AntApplyJob::Bend(int3 dir, int turn, Random& rng) const
+    {
+        // Um 45 Grad drehen (oder weiter geradeaus), meist waagerecht, sonst schräg nach unten
+        int3 d = dir;
+        if (turn != 0 && rng.NextFloat() < 0.7f)
+        {
+            const float c = 0.7071f, sx = (float)dir.x * c - (float)dir.z * c * turn, sz = (float)dir.x * c * turn + (float)dir.z * c;
+            d = int3((int)math::round(sx * 1.2f), 0, (int)math::round(sz * 1.2f));
+            if (d.x == 0 && d.z == 0) d = dir;
+        }
+        d.y = rng.NextFloat() < p.galleryDown ? -1 : 0;
+        return d;
+    }
+
     void AntApplyJob::Execute()
     {
         float excite = recruit[0] * math::exp(-dt / math::max(1.0f, p.recruitTime));
@@ -1550,7 +1638,9 @@ namespace AntSim
                         int3 dir = AntUtil::DirFromIndex((mark & 31) - 1);
                         // Ausgänge nach oben (neuer Nesteingang) werden bis an die Oberfläche vorgezeichnet
                         bool up = dir.y > 0 && dugCell.y < initialHeight[grid.Column(dugCell)] - 1;
-                        if (rem > 0 || up)
+                        if (p.galleryGo > 0.0f && rem > 0 && dir.y <= 0 && !chamberCell && (dir.y == 0 || deepen <= 0.25f || initialHeight[grid.Column(dugCell)] - dugCell.y < stats[AntStat::MaxDepth] - 10))
+                            carryLoads[i] = (byte)math::min(250, (int)carryLoads[i] + DriveGallery(dugCell, dir, rem, mark, a.rng));
+                        else if (rem > 0 || up)
                         {
                             int3 next = dugCell + dir;
                             if (grid.InBounds(next))
@@ -1576,6 +1666,20 @@ namespace AntSim
                     else if (!chamberCell)
                     {
                         MaybePlanChamber(dugCell, a.rng, false);
+                        // Ab und zu zweigt am Schacht eine Galerie ab: erst nur eine Marke an der Wand, den Rest treiben die Gräberinnen
+                        if (p.galleryGo > 0.0f && digDemand > p.exitDemand && a.rng.NextFloat() < p.galleryStart * math::min(1.0f, 0.25f * math::max(1.0f, book)) && initialHeight[grid.Column(dugCell)] - dugCell.y >= (int)p.nicheMinDepth)
+                        {
+                            const int f = a.rng.NextInt(0, 8);
+                            const int3 d = int3(f == 0 || f == 1 || f == 7 ? 1 : f >= 3 && f <= 5 ? -1 : 0, 0, f >= 1 && f <= 3 ? 1 : f >= 5 ? -1 : 0);
+                            int3 q = dugCell;
+                            for (int k = 0; k < 5 && soil.IsAir(q); k++) q += d;
+                            if (grid.InBounds(q) && soil.cells[grid.Index(q)] == CellType::Soil && exitMark[grid.Index(q)] == 0 && soil.IsAir(q - d) && Untouched(q, d, 14))
+                            {
+                                exitMark[grid.Index(q)] = (byte)((AntUtil::DirIndex(d) + 1) | (6 << 5));
+                                const int w = grid.Index(q - d);
+                                digPher[w] = math::max(digPher[w], 3.0f); pherBlock[w / PherBlock] = 1;
+                            }
+                        }
                     }
                 }
                 else if (mark != 0) exitMark[it.target] = 0;
