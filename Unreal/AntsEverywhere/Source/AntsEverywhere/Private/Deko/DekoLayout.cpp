@@ -1,5 +1,6 @@
 #include "DekoLayout.h"
 #include "antsim/GroundCover.h"
+#include <algorithm>
 #include <cmath>
 
 using AntSim::float2;
@@ -592,6 +593,17 @@ namespace Deko
 		}
 		if (w.Habitat.HasStream()) AlongStream(w, gr, out);
 		if (bio) Wild(w, gr, grass, out);
+		if (bio) // Moos wächst unter einem Blatt, nie hindurch, egal welche Regel es gesetzt hat
+		{
+			std::vector<float3> laub;
+			for (const Inst& q : out) if (q.mesh >= FalllaubA && q.mesh <= FalllaubP) laub.push_back(float3(q.pos.x, 1.0f * q.scale, q.pos.z));
+			out.erase(std::remove_if(out.begin(), out.end(), [&](const Inst& q)
+			{
+				if (q.mesh < MoosA || q.mesh > MoosD) return false;
+				for (const float3& b : laub) if ((b.x - q.pos.x) * (b.x - q.pos.x) + (b.z - q.pos.z) * (b.z - q.pos.z) < b.y * b.y) return true;
+				return false;
+			}), out.end());
+		}
 	}
 
 	namespace
@@ -620,6 +632,7 @@ namespace Deko
 				return d;
 			};
 			auto At = [&](float x, float y) { return gr.At((x + 10.0f) / 20.0f, (y + 6.0f) / 12.0f); };
+			std::vector<float2> moos;
 			std::vector<float2> halme;                         // Füße von Gras und Kraut: dort liegt kein Blatt, durch das sie wachsen
 			auto Put = [&](int mesh, float x, float z, float yaw, float scale, float tint, float height, float tilt, float dir, float sink)
 			{
@@ -627,6 +640,7 @@ namespace Deko
 				q.up = m::normalize(q.up + float3(std::cos(dir), 0.0f, std::sin(dir)) * tilt);
 				out.push_back(q);
 				if (mesh >= HalmA && mesh <= KrautE) halme.push_back(float2(x, z));
+				if ((mesh >= MoosA && mesh <= MoosD) || (mesh >= HalmA && mesh <= KrautE)) moos.push_back(float2(x, z));
 			};
 			/// Nächster freier Platz um die gewünschte Stelle (Zellen), höchstens 2,5 cm weiter
 			auto Spot = [&](float2 at, float r, float edge, float2& found)
@@ -720,6 +734,13 @@ namespace Deko
 				}
 			}
 
+			std::vector<float3> laub;                          // Mitte und Halbmesser (Zellen): darunter wächst kein Moos hindurch
+			auto UnterLaub = [&](float x, float z)
+			{
+				for (const float3& b : laub)
+					if ((b.x - x) * (b.x - x) + (b.z - z) * (b.z - z) < b.y * b.y) return true;
+				return false;
+			};
 			// ---- Waldboden wie draußen: Laubstreu und einzelne Buchenblätter in echter Größe, Moosmatten nach derselben Karte wie die
 			// Landschaft ringsum. Rund um das Nest bleibt die Erde offen, dort soll man graben und laufen sehen (eigene Zufallsfolge)
 			{
@@ -736,7 +757,6 @@ namespace Deko
 					if (Shore(x, z) < 26.0f * s || Dish(x, z) < 24.0f * s || Stem(x, z) < 8.0f || !gr.Free(x, z, m::min(8.0f * s, 3.0f)) || gr.Edge(x, z) < 36.9f * s) continue; // nichts hängt als Blech über die Kante
 					Put(r3 < 0.6f ? StreuA + 4 + (int)(r3 / 0.6f * 3.999f) : StreuA + (int)((r3 - 0.6f) / 0.4f * 3.999f), x, z, r4 * TwoPi, s, r5, 0.5f * s, 0.05f * r5, r4 * 31.0f, 0.12f * s + 0.02f);
 				}
-				std::vector<float3> laub;                      // Mitte und Halbmesser (Zellen): darunter wächst kein Moos hindurch
 				for (int i = 0; i < 520; i++)
 				{
 					const float2 at = gr.At(lr.Next(), lr.Next());
@@ -760,9 +780,7 @@ namespace Deko
 					const float3 q = gr.World(x, 0.0f, z);
 					const float dicht = Bestand::Moos(float2(q.x, q.z)) * m::saturate((Nest(x, z) - 24.0f) / 14.0f);
 					if (r1 > dicht || Shore(x, z) < 2.0f || Dish(x, z) < 6.0f || Stem(x, z) < 5.0f || !gr.Free(x, z, 1.0f)) continue;
-					bool unter = false;
-					for (const float3& b : laub) unter = unter || (b.x - x) * (b.x - x) + (b.z - z) * (b.z - z) < b.y * b.y;
-					if (unter) continue;
+					if (UnterLaub(x, z)) continue;
 					const float s = (0.26f + 0.30f * r2) * (0.55f + 0.55f * dicht);
 					Put(MoosA + (int)(r3 * 3.999f), x, z, r4 * TwoPi, s, 0.25f + 0.5f * r5, 0.45f * s, 0.14f * r5, r4 * 31.0f, 0.04f * s);
 				}
@@ -800,6 +818,13 @@ namespace Deko
 							mesh = FalllaubA + (int)(r2 * 15.999f); s = 0.45f + 0.35f * r3; room = 2.5f; height = 0.3f; sink = -0.03f;
 						}
 						if (!gr.Free(x, z, room) || gr.Edge(x, z) < 7.0f * s) continue;
+						if (mesh < SplittA || mesh > SplittE)
+						{
+							bool belegt = UnterLaub(x, z);
+							if (mesh >= FalllaubA) for (const float2& h : moos) belegt = belegt || (h.x - x) * (h.x - x) + (h.y - z) * (h.y - z) < 81.0f * s * s;
+							if (belegt) continue;
+							if (mesh >= FalllaubA) laub.push_back(float3(x, 9.0f * s, z));
+						}
 						Put(mesh, x, z, r4 * TwoPi, s, r5, height, mesh >= SplittA && mesh <= SplittE ? 0.5f * r5 : 0.0f, r1 * 77.0f, sink);
 					}
 				}

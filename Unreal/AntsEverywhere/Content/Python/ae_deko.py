@@ -709,7 +709,7 @@ c = lerp(c, lerp(float3(0.022, 0.034, 0.009), float3(0.085, 0.105, 0.026), fein)
 float erde = 1.0 - Ecke.g;
 BRANCH if (erde > 0.0)     // Erde am Fuß: Spritzer und Krümel in den Mulden, kein glatter Anstrich
 {
-	erde = smoothstep(0.42, 0.70, 0.72 * erde + 0.55 * (0.5 * (fein + f.N(P * 9.0)) - 0.5) + 0.35 * (1.0 - Ecke.r));
+	erde = smoothstep(0.60, 0.80, 0.72 * erde + 0.90 * (0.5 * (fein + f.N(P * 9.0)) - 0.5) + 0.35 * (1.0 - Ecke.r));
 	c = lerp(c * lerp(1.0, 0.75, 1.0 - Ecke.g), float3(0.052, 0.034, 0.021) * (0.35 + 1.3 * fein), 0.88 * erde);
 }
 float tief = pow(0.15 + 0.85 * Ecke.r, 1.6);
