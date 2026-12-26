@@ -201,95 +201,98 @@ def woelben(P, k, rng):
 
 
 # ------------------------------------------------------------------ Flecken Laubstreu
-STREU = {   # Satz: (Scan, Ausschnitte (x, y) in Bildpunkten, Kante, cm im Spiel, Hub cm je Einheit, Farbe)
-    "streu1": ("leaves_forest_ground", [(3000, 1200), (900, 4300), (5200, 5600), (5600, 2300)], 1100, 8.5, 1.05, (0.45, 0.70, 0.45)),
-    "streu2": ("winter_leaves", [(4600, 2200), (1200, 1400), (6200, 5200), (2600, 5800)], 1100, 9.5, 1.25, (0.8, 0.88, 0.72)),
-}
-
-
-def bunt(c, ton, k):
-    """Ein Flecken Laub hat nie nur einen Braunton: Felder in Blattgröße wechseln zwischen ocker, rotbraun, grau und fast schwarz."""
-    rng = np.random.default_rng(500 + k)
-    n = lambda weite: (lambda v: (v - v.mean()) / v.std())(nd.gaussian_filter(rng.standard_normal(c.shape[:2]), weite))
-    satt, hell, braun = ton
-    # Blattgrenzen: grob nach Helligkeit des Fotos verzerrt, dann folgen die Felder eher den Blättern als einem Nebel
-    bild = nd.gaussian_filter(c.mean(2), 14)
-    feld = n(55) + 1.6 * (bild - bild.mean()) / (bild.std() + 1e-6)
-    arten = [(DUNKEL, 0.27), (ROT, 0.50), (LAUBBRAUN, 0.78), (GRAU, 1.05), (OCKER, 1.38)]
-    lage = np.clip((np.argsort(np.argsort(feld.ravel())).reshape(feld.shape) / feld.size) * len(arten), 0, len(arten) - 0.001)
-    aus = np.zeros_like(c)
-    for i, (t_, h_) in enumerate(arten):
-        w = np.clip(1.25 - np.abs(lage - i - 0.5) * 1.5, 0, 1)[..., None]
-        aus += w * farbton(c, satt, hell * h_, braun, t_)
-        if i == 0:
-            summe = w.copy()
-        else:
-            summe += w
-    return aus / np.maximum(summe, 1e-3)
+def blatt_leicht(k, ratio):
+    """Oberseite eines Falllaub-Blatts mit weniger Dreiecken: (Punkte, Dreiecke, UV)."""
+    me = bpy.data.meshes["V_SM_Falllaub_" + "ABCDEFGHIJKLMNOP"[k]].copy()
+    me.calc_loop_triangles()
+    F = np.array([x.vertices[:] for x in me.loop_triangles])
+    P = np.array([v.co[:] for v in me.vertices])
+    U = np.zeros((len(P), 2))
+    ecke, uv = np.empty(len(me.loops), np.int32), np.empty(len(me.loops) * 2, np.float32)
+    me.loops.foreach_get("vertex_index", ecke)
+    me.uv_layers[0].data.foreach_get("uv", uv)
+    U[ecke] = uv.reshape(-1, 2)
+    F = F[(F < len(P) // 2).all(1)]
+    auf, wo = np.unique(F, return_inverse=True)
+    ob = bpy.data.objects.new("leicht", netz("leicht", P[auf], wo.reshape(-1, 3), U[auf]))
+    bpy.context.scene.collection.objects.link(ob)
+    mod = ob.modifiers.new("d", "DECIMATE")
+    mod.ratio = ratio
+    aus = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    aus.calc_loop_triangles()
+    F = np.array([x.vertices[:] for x in aus.loop_triangles])
+    P = np.array([v.co[:] for v in aus.vertices])
+    U = np.zeros((len(P), 2))
+    ecke, uv = np.empty(len(aus.loops), np.int32), np.empty(len(aus.loops) * 2, np.float32)
+    aus.loops.foreach_get("vertex_index", ecke)
+    aus.uv_layers[0].data.foreach_get("uv", uv)
+    U[ecke] = uv.reshape(-1, 2)
+    bpy.data.objects.remove(ob)
+    return P, F, U
 
 
 def streu():
-    for satz, (a, orte, kante, cm, hub, ton) in STREU.items():
-        c, d, n = scan(a, "diff"), scan(a, "disp", True), scan(a, "nor_gl")
-        A = 2048
-        Z = A // 2
-        farbe, normal, maske = np.zeros((A, A, 3), np.float32), np.zeros((A, A, 3), np.float32), np.ones((A, A, 3), np.float32)
-        for k, (x, y) in enumerate(orte):
-            s = (slice(y, y + kante), slice(x, x + kante))
-            klein = lambda v: np.asarray(Image.fromarray((np.clip(v, 0, 1) * 255).astype(np.uint8)).resize((Z, Z), Image.LANCZOS), np.float32) / 255
-            z = (slice(Z * (k // 2), Z * (k // 2 + 1)), slice(Z * (k % 2), Z * (k % 2 + 1)))
-            hoch = nd.gaussian_filter(d[s], 1.0)
-            # Tiefe zwischen den Blättern: dunkel, wo viel darüber liegt
-            ao = np.clip(1.0 - 2.2 * np.maximum(nd.gaussian_filter(hoch, 22) - hoch, 0) - 1.6 * np.maximum(nd.gaussian_filter(hoch, 7) - hoch, 0), 0.25, 1)
-            col = bunt(c[s], ton, k)
-            # helle Blätter stechen sonst wie Papier heraus
-            l = col.mean(2, keepdims=True)
-            col = col * np.where(l > 0.42, (0.42 + 0.35 * (l - 0.42)) / np.maximum(l, 1e-3), 1.0)
-            farbe[z], normal[z] = klein(col * (0.55 + 0.45 * ao[..., None])), klein(n[s])
-            maske[z] = np.stack([klein(ao), np.full((Z, Z), 0.85, np.float32), np.ones((Z, Z), np.float32)], -1)
-            q = 230
-            g = (np.arange(q + 1) + 0.0) / q
-            X, Y = np.meshgrid(g, g)                          # Y nach unten im Bild
-            H = nd.map_coordinates(nd.gaussian_filter(hoch, 2.0), [Y * (kante - 1), X * (kante - 1)], order=1)
-            H = H - np.percentile(H, 20)
-            r = np.hypot(X - 0.5, Y - 0.5) * 2
-            wk = np.arctan2(Y - 0.5, X - 0.5)
-            r = r / (0.93 + 0.07 * np.sin(3 * wk + k) + 0.05 * np.sin(7 * wk + 2.1 * k))
-            fall = np.clip((r - 0.52) / 0.44, 0, 1.6) ** 1.5
-            zz = H * hub * 1.7 * (1 - 0.35 * np.clip(fall, 0, 1)) - 0.62 * fall
-            P = np.c_[(X.ravel() - 0.5) * cm, (0.5 - Y.ravel()) * cm, zz.ravel()]
-            i, j = np.meshgrid(np.arange(q), np.arange(q))
-            o = (j * (q + 1) + i).ravel()
-            F = np.c_[o, o + q + 1, o + q + 2, o + 1]
-            F = F[(P[F, 2] > -0.30).any(1)]
-            # Zwischen zwei Blättern keine senkrechte Fläche mit verzogenem Bild: dort klafft ein Spalt, darunter liegt dunkler Humus
-            F = np.r_[F[:, [0, 1, 2]], F[:, [0, 2, 3]]]
-            F = F[np.ptp(P[F, 2], axis=1) < 2.2 * cm / q]
-            auf, neu = np.unique(F, return_inverse=True)
-            F, P = neu.reshape(-1, 3), P[auf]
-            P = rand_glatt(P, F, 6)
-            uv = np.c_[(k % 2 + P[:, 0] / cm + 0.5) / 2, 1 - (k // 2 + 0.5 - P[:, 1] / cm) / 2]
-            me = netz("streu", P, F, uv)
-            # Die Normale zeigt gerade nach oben, das Relief steckt im Normalenbild (sonst zählte es doppelt)
-            me.normals_split_custom_set_from_vertices(np.tile((0.0, 0.0, 1.0), (len(auf), 1)).tolist())
-            bb.schreiben("SM_Streu_" + "ABCDEFGH"[k + (4 if satz == "streu2" else 0)], me, satz)
-        sichern(satz, farbe, normal, maske)
-
-
-def rand_glatt(P, F, runden):
-    """Blattränder folgen sonst dem Raster wie eine Säge: Randpunkte mitteln sich mit ihren Nachbarn am Rand."""
-    k = np.sort(np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], axis=1)
-    k, n = np.unique(k, axis=0, return_counts=True)
-    k = k[n == 1]
-    for _ in range(runden):
-        s, z = np.zeros_like(P), np.zeros(len(P))
-        for a, b_ in ((0, 1), (1, 0)):
-            np.add.at(s, k[:, a], P[k[:, b_]])
-            np.add.at(z, k[:, a], 1)
-        m = z > 0
-        P = P.copy()
-        P[m] = 0.45 * P[m] + 0.55 * s[m] / z[m][:, None]
-    return P
+    """Laubstreu aus einzelnen ganzen Blättern: Sie fallen nacheinander und bleiben auf dem liegen, was schon da ist. Ein Fleck aus einem
+    Höhenbild (früher) sah nah aus wie eine einzige Haut mit Löchern."""
+    leicht = [blatt_leicht(k, 0.24) for k in range(16)]
+    R, zelle = 5.2, 0.06
+    N = int(2 * R / zelle)
+    for k in range(8):
+        rng = np.random.default_rng(320 + k)
+        rad = (3.7, 3.9, 3.5, 3.6, 4.3, 4.2, 4.1, 4.2)[k]
+        boden = np.zeros((N, N))
+        PP, FF, UU, LL, n = [], [], [], [], 0
+        sorten = rng.permutation(16)[:9]                       # unter einem Baum liegt nicht alles durcheinander
+        gewicht = np.where(np.isin(sorten, (3, 9, 14)), 0.2, 1.0)   # ausgebleichte Blätter sind die Ausnahme
+        gewicht /= gewicht.sum()
+        zahl = int(rad * rad * 5.0)
+        for i in range(zahl):
+            P, F, U = leicht[int(rng.choice(sorten, p=gewicht))]
+            fertig_ = i / zahl
+            g = rng.uniform(0.42, 0.78) * (0.85 if fertig_ < 0.4 else 1.0)
+            # flacher als einzeln liegende Blätter, die unteren sind plattgedrückt
+            Q = P * g * (1, 1, 0.30 + 0.95 * fertig_ * rng.random() ** 0.8)
+            if rng.random() < 0.45:
+                Q = Q * (1, -1, -1)                            # liegt auf der Oberseite
+            w = rng.random() * 6.283
+            r = rad * 0.86 * rng.random() ** 0.62 * (1 - 0.25 * fertig_)
+            kipp, wohin = abs(rng.normal(0, 0.10 + 0.24 * fertig_)), rng.random() * 6.283
+            d = rng.random() * 6.283
+            Q = Q @ np.array([[math.cos(d), math.sin(d), 0], [-math.sin(d), math.cos(d), 0], [0, 0, 1]])
+            Q[:, 2] += math.tan(kipp) * (Q[:, 0] * math.cos(wohin) + Q[:, 1] * math.sin(wohin))
+            Q[:, 0] += r * math.cos(w)
+            Q[:, 1] += r * math.sin(w)
+            c = (Q[:, 1] + R) / zelle, (Q[:, 0] + R) / zelle
+            # Das Blatt gibt der groben Form des Haufens nach, Kanten einzelner Blätter darunter drücken sich nicht durch
+            weich = nd.gaussian_filter(boden, 9)
+            Q[:, 2] += 0.85 * nd.map_coordinates(weich, c, order=1, mode="nearest")
+            Q[:, 2] += np.percentile(nd.map_coordinates(boden, c, order=1, mode="nearest") - Q[:, 2], 78) + 0.01
+            # dichter abtasten als die Ecken, sonst bleiben Lücken in der Höhenkarte
+            M = np.r_[Q, Q[F].mean(1), 0.5 * (Q[F[:, 0]] + Q[F[:, 1]]), 0.5 * (Q[F[:, 1]] + Q[F[:, 2]])]
+            c = np.clip(((M[:, :2] + R) / zelle).astype(int), 0, N - 1)
+            np.maximum.at(boden, (c[:, 1], c[:, 0]), M[:, 2])
+            PP.append(Q)
+            FF.append(F + n)
+            UU.append(U)
+            LL.append(np.full(len(Q), (0.42 + 0.40 * fertig_) * rng.uniform(0.62, 1.12)))      # unten liegt altes, feuchtes Laub
+            n += len(Q)
+        P, F, U = np.concatenate(PP), np.concatenate(FF), np.concatenate(UU)
+        # Licht: Wie tief liegt der Punkt unter dem, was ringsum darüber liegt
+        c = np.clip(((P[:, :2] + R) / zelle).astype(int), 0, N - 1)
+        dach = nd.gaussian_filter(boden, 4)[c[:, 1], c[:, 0]]
+        gipfel = nd.maximum_filter(boden, 3)[c[:, 1], c[:, 0]]
+        licht = np.clip(1.0 - 1.5 * np.maximum(gipfel - P[:, 2] - 0.02, 0) - 1.1 * np.maximum(dach - P[:, 2], 0), 0.18, 1)
+        nb = np.r_[F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]
+        for _ in range(4):
+            licht = 0.4 * licht + 0.6 * np.bincount(nb[:, 0], licht[nb[:, 1]], len(P)) / np.maximum(np.bincount(nb[:, 0], minlength=len(P)), 1)
+        licht *= np.concatenate(LL)
+        P[:, 2] -= 0.05
+        me = netz("streu", P, F, U, licht)
+        col = np.ones((len(P), 4), np.float32)
+        col[:, 0], col[:, 1:3] = licht, 0                      # liegt still
+        me.color_attributes[0].data.foreach_set("color", col.ravel())
+        bb.schreiben("SM_Streu_" + "ABCDEFGH"[k], me, "falllaub")
+        print("Streu", k, len(F), "Dreiecke", zahl, "Blätter, hoch", round(float(P[:, 2].max()), 2))
 
 
 def netz(name, P, F, uv, licht=None):
@@ -391,7 +394,7 @@ def wurzeln():
             ast(rng, teile, (-0.4 * lang * ri[0], -0.10, 0.0), ri, lang, r0, 3, (0, 0, -0.012), 0.42, 10, True, 0.55)
         else:                                                  # ein Glied, 1 cm lang, 2,5 mm Halbmesser: Erdwand.cpp reiht sie zu Wurzeln, die der Wand folgen
             z = np.linspace(-0.5, 0.5, 17)
-            r = 0.25 * np.sqrt(np.clip(1 - (np.abs(z) / 0.505) ** 5, 0, 1)) * (1 + 0.05 * np.sin(9 * z + 1) + 0.03 * np.sin(23 * z))
+            r = 0.255 * np.sqrt(np.clip(1 - (np.abs(z) / 0.505) ** 2.8, 0, 1)) * (1 + 0.02 * np.sin(9 * z + 1))     # weich auslaufend, sonst sieht die Kette geringelt aus wie ein Wurm
             rohr(np.c_[0.012 * np.sin(7 * z), 0.012 * np.cos(5 * z), z], np.maximum(r, 0.004), 14, teile)
         P, F, U = np.concatenate(teile[0]), np.concatenate(teile[1]), np.concatenate(teile[2])
         me = netz("wurzel", P, F, U, np.clip(1 + 0.08 * P[:, 1], 0.7, 1))

@@ -390,7 +390,7 @@ namespace AntSim
         GrowAphids(0.0, 0.0, 1.0);
     }
 
-    void Habitat::Init(SimWorld& w) { world = &w; beetleRng = Random((w.Seed * 2654435761u ^ 20261223u) | 1u); swimRng = Random((w.Seed * 2654435761u ^ 20261224u) | 1u); }
+    void Habitat::Init(SimWorld& w) { world = &w; beetleRng = Random((w.Seed * 2654435761u ^ 20261223u) | 1u); swimRng = Random((w.Seed * 2654435761u ^ 20261224u) | 1u); NearBank(w); }
 
     void Habitat::Dispose()
     {
@@ -1056,9 +1056,11 @@ namespace AntSim
                     for (int i = 0; i < PreyItems.Length(); i++)
                         if (slot < 0 || PreyItems[i].mg < PreyItems[slot].mg) slot = i;
                     if (slot < 0) return false;
-                    NewPrey(PreyItems[slot], math::clamp((int)value, 0, 2), true, true); // fällt auf den Teller und läuft los
+                    const bool dead = (int)value == 3; // 3 = tote Grille: liegt gleich auf dem Teller und springt nicht weg
+                    NewPrey(PreyItems[slot], dead ? PreyKind::Cricket : math::clamp((int)value, 0, 2), !dead, true); // lebende fallen auf den Teller und laufen los
                     PreyItems[slot].placed = 1;
                     PreyItems[slot].life *= math::clamp(Settings->preyWeak, 0.05f, 1.0f);
+                    if (dead) KillPrey(PreyItems[slot]);
                 }
                 Restock(0.0f, 0.0);
                 break;

@@ -7,7 +7,7 @@
 //   ant.speichern | ant.laden [name]   Kolonie speichern / laden (ohne Namen: zuletzt gespielte; Liste im Log)
 //   ant.speed 100 | ant.pause | ant.view 0-4 | ant.xray | ant.pher | ant.status
 //   ant.fleiss [anzahl]           Ameisen mit den meisten Sammelgängen (Nummer, Gänge, was sie tut) ins Log
-//   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [auto|an|aus|rot] | endlos [1|0]   Eingriffe des Halters
+//   ant.keeper zucker | insekt [0-3, 3 = tote Grille] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [auto|an|aus|rot] | endlos [1|0]   Eingriffe des Halters
 //   ant.kamera nah [Abstand]      wie Mausrad: so nah (cm) an den Zielpunkt, z. B. an die Kammern
 //   ant.kamera frei | koenigin | zufall [Abstand] | normal   im Nest fliegen, auf einer Ameise mitlaufen (AntRideCam.h)
 //   ant.kamera pflege | brut [Abstand 0.35-1.5]   zuschauen, wie Ammen die Königin oder die Brut pflegen (steht still, sucht sich selbst freie Sicht)

@@ -29,7 +29,7 @@
 struct FAntWandNetz
 {
 	TArray<FVector> V, N;
-	TArray<FVector2D> Uv;
+	TArray<FVector2D> Uv, Hang, Stand; // Hang = Steigung im Bild, Stand = Überstand in cm
 	TArray<FProcMeshTangent> Tan;
 	TArray<int32> Tri;
 
@@ -232,11 +232,12 @@ void UAntDekoComponent::PlaceStream(const AntSim::SimWorld& W)
 	};
 	if (!StreamRock) StreamRock = Make(TEXT("SM_Bachfels"), true);
 	if (!StreamFall) StreamFall = Make(TEXT("SM_Wasserfall"), false);
+	if (StreamFall) StreamFall->SetRenderCustomDepth(true); // M_Deko_wasserfall zeigt damit nur die vorderste Lage Wasser
 	const FTransform T = Place(FQuat::Identity, SimSpace::ToUE(B.fels), FVector(1.0));
 	for (UStaticMeshComponent* C : { StreamRock.Get(), StreamFall.Get() }) if (C) C->SetRelativeTransform(T);
 	Show(StreamRock);
 	Show(StreamFall);
-	UE_LOG(LogTemp, Log, TEXT("[AntsEverywhere] Bach: %d Dreiecke, Felsstufe %s, Wasserfall %s"), Tri.Num() / 3, StreamRock ? TEXT("da") : TEXT("fehlt"), StreamFall ? TEXT("da") : TEXT("fehlt"));
+	UE_LOG(LogTemp, Log, TEXT("[AntsEverywhere] Bach: %d Dreiecke, Felsstufe %s, Wasserfall %s"), (int32)B.tri.size() / 3, StreamRock ? TEXT("da") : TEXT("fehlt"), StreamFall ? TEXT("da") : TEXT("fehlt"));
 }
 
 void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
@@ -460,7 +461,7 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, const AntSim::CutInfo& C
 			UInstancedStaticMeshComponent* C = Parts[i];
 			if (!C || !Deko::IsLeaf(i)) continue;
 			// Trockenes Laub bewegt sich gar nicht
-			const bool bMoss = (i >= Deko::MoosA && i <= Deko::MoosD) || (i >= Deko::FalllaubA && i <= Deko::FalllaubP);
+			const bool bMoss = (i >= Deko::MoosA && i <= Deko::MoosD) || (i >= Deko::FalllaubA && i <= Deko::StreuH);
 			const EShadowCacheInvalidationBehavior Old = C->ShadowCacheInvalidationBehavior;
 			C->ShadowCacheInvalidationBehavior = bMoss || Shadow < 2 || Wind <= 0.f || bLeavesFar ? EShadowCacheInvalidationBehavior::Rigid : EShadowCacheInvalidationBehavior::Auto;
 			if (i >= Deko::HalmA) C->SetCastShadow(Shadow > 0);
@@ -469,6 +470,17 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, const AntSim::CutInfo& C
 		}
 	}
 	if (bShow) FollowGround(W, Cut);
+}
+
+void UAntDekoComponent::DropBruch()
+{
+	if (BruchRoots) { BruchRoots->DestroyComponent(); BruchRoots = nullptr; return; }
+	while (BruchParts.Num() > 0)
+	{
+		UInstancedStaticMeshComponent* C = BruchParts.Last();
+		BruchParts.RemoveAt(BruchParts.Num() - 1);
+		if (C) { C->DestroyComponent(); return; }
+	}
 }
 
 bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
@@ -497,7 +509,7 @@ bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 			const FString Name(Deko::MeshNames[Step]);
 			UStaticMesh* Mesh = LoadPart(*Name);
 			if (!Mesh) continue;
-			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner(), FName(*(TEXT("Bruch_") + Name)), RF_Transient);
+			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UInstancedStaticMeshComponent::StaticClass(), FName(*(TEXT("Bruch_") + Name))), RF_Transient);
 			C->SetupAttachment(this);
 			C->SetStaticMesh(Mesh);
 			C->SetMobility(EComponentMobility::Movable);
@@ -523,7 +535,7 @@ bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 	if (R.idx.empty()) { if (BruchRoots) BruchRoots->SetVisibility(false); return false; }
 	if (!BruchRoots)
 	{
-		BruchRoots = NewObject<UProceduralMeshComponent>(GetOwner(), TEXT("Bruch_Wurzeln"), RF_Transient);
+		BruchRoots = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), TEXT("Bruch_Wurzeln")), RF_Transient);
 		BruchRoots->SetupAttachment(this);
 		BruchRoots->SetMobility(EComponentMobility::Movable);
 		BruchRoots->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -572,7 +584,7 @@ void UAntDekoComponent::SparsamZeichnen(UInstancedStaticMeshComponent* C, int32 
 	// Gruppen dabei auf (weniger wird als verdeckt aussortiert). Tools/Deko/weg.py: Trockenes Laub steht im Wind still, Moos
 	// zittert um 0,2 mm, das sind ab 20 cm Abstand weniger als drei Bildpunkte. An der Scheibe drückt sie das Material dagegen platt.
 	if (!C) return;
-	const bool bLaub = Mesh >= Deko::FalllaubA && Mesh <= Deko::FalllaubP, bMoos = Mesh >= Deko::MoosA && Mesh <= Deko::MoosD;
+	const bool bLaub = Mesh >= Deko::FalllaubA && Mesh <= Deko::StreuH, bMoos = Mesh >= Deko::MoosA && Mesh <= Deko::MoosD;
 	if (bLaub) C->SetEvaluateWorldPositionOffset(!bOhneScheibe);
 	else if (bMoos) C->SetWorldPositionOffsetDisableDistance(bOhneScheibe ? 20 : 0);
 }
@@ -708,15 +720,17 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 FAntWandNetz::FAntWandNetz(const Deko::WandNetz& B)
 {
 	const int32 n = (int32)B.pos.size();
-	V.Reserve(n); N.Reserve(n); Uv.Reserve(n); Tan.Reserve(n); Tri.Reserve((int32)B.tri.size());
+	V.Reserve(n); N.Reserve(n); Uv.Reserve(n); Hang.Reserve(n); Stand.Reserve(n); Tan.Reserve(n); Tri.Reserve((int32)B.tri.size());
 	for (int32 i = 0; i < n; i++)
 	{
 		const AntSim::float3 q = B.normal[i];
 		V.Add(SimSpace::ToUE(B.pos[i]));
 		N.Add(SimSpace::ToUE(q));
 		Uv.Add(FVector2D(B.uv[i].x, B.uv[i].y));
-		// Das Bild läuft von außen gesehen nach rechts und nach unten
-		const FVector Rechts = SimSpace::ToUE(AntSim::float3(-q.z, 0.f, q.x)).GetSafeNormal();
+		Hang.Add(FVector2D(B.hang[i].x, B.hang[i].y));
+		Stand.Add(FVector2D(B.hang[i].z, 0.0));
+		// Das Bild läuft von außen gesehen nach rechts (gespiegelt nach links) und nach unten
+		const FVector Rechts = SimSpace::ToUE(AntSim::float3(-q.z, 0.f, q.x)).GetSafeNormal() * (B.gespiegelt ? -1.0 : 1.0);
 		Tan.Add(FProcMeshTangent(Rechts, FVector::CrossProduct(N[i], Rechts).Z > 0.0));
 	}
 	for (const int k : B.tri) Tri.Add(k);
@@ -738,7 +752,7 @@ void UAntDekoComponent::ShowWandNetz(FWand& Wand, const FAntWandNetz& B)
 	}
 	static const TArray<FLinearColor> NoColors;
 	Wand.Netz->ClearAllMeshSections();
-	if (B.Tri.Num() > 0) Wand.Netz->CreateMeshSection_LinearColor(0, B.V, B.Tri, B.N, B.Uv, NoColors, B.Tan, false);
+	if (B.Tri.Num() > 0) Wand.Netz->CreateMeshSection_LinearColor(0, B.V, B.Tri, B.N, B.Uv, B.Hang, B.Stand, B.Stand, NoColors, B.Tan, false);
 	Wand.bGebaut = true;
 }
 

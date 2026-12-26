@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 117  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 124  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -407,9 +407,12 @@ grainRel = lerp(grainLum.xxx, grainRel, GrainColor) * pow(max(grainLum, 0.05), l
 // Nestöffnung in der Natur: Die Grube zeigt dieselbe Bodenaufnahme wie die Erdwand ringsum (M_Erdwand), Steine und Schichten
 // laufen darin weiter. Grube = Seite des Schnitts (-1 = zu), KanteA und KanteB = Oberkante der Erde an acht Stellen der Wand.
 // Ort in der Aufnahme: längs der Wand und unter der Kante, an Schrägen um die Tiefe versetzt, damit sich nichts zieht.
-float gm = 0.0;
+float gm = 0.0, gKorn2 = 1.0;
 float3 gFarbe = float3(0.0, 0.0, 0.0), hangW = float3(0.0, 0.0, 0.0);
 #if PIXELSHADER && !RAYHITGROUPSHADER
+float gNah = smoothstep(0.024, 0.010, min(length(ddx(P)), length(ddy(P))));
+// Wo der Blick die Fläche nur streift, drängen sich die Körner zu Strichen wie Fell: dort treten sie zurück
+float gStreif = smoothstep(0.10, 0.42, abs(dot(normalize(cross(ddx(P), ddy(P))), Blick)));
 BRANCH if (Grube >= 0.0 && RandAn > 0.5)
 {
 	bool gQuer = Grube < 0.5 || (Grube > 1.5 && Grube < 2.5);
@@ -423,6 +426,8 @@ BRANCH if (Grube >= 0.0 && RandAn > 0.5)
 	gm = smoothstep(0.15, 0.7, gt) * step(-0.3, gd);
 	// Im Rahmen der Wand gerechnet: x läuft daran entlang, y in die Erde hinein, z nach unten. Wie oben 13 Richtungen
 	float3 gHin = gQuer ? float3(Grube < 0.5 ? 1.0 : -1.0, 0.0, 0.0) : float3(0.0, Grube < 1.5 ? 1.0 : -1.0, 0.0);
+	bool gSpiegel = Grube > 0.5 && Grube < 2.5;           // links und hinten läuft das Bild andersherum (BildOrt in Erdwand.cpp)
+	if (gSpiegel) { gx = -gx; gu = -gu; }
 	float3 gp = float3(gx + (Grube < 0.5 ? 51.0 : Grube < 1.5 ? 0.0 : Grube < 2.5 ? 34.0 : 17.0), gd, gt), e1 = float3(dot(d1, gu), dot(d1, gHin), -d1.z), e2 = float3(dot(d2, gu), dot(d2, gHin), -d2.z), e3 = cross(e1, e2), gpx = ddx(gp), gpy = ddy(gp);
 	float gBest = 0.0, gSumme = 0.0;
 	for (int g1 = 14; g1 < 27; g1++) { float3 r0 = normalize(float3(g1 % 3 - 1, (g1 / 3) % 3 - 1, g1 / 9 - 1)); gBest = max(gBest, TREU(r0, e1, e2, e3)); }
@@ -436,14 +441,49 @@ BRANCH if (Grube >= 0.0 && RandAn > 0.5)
 		float3 rt = abs(rd.z) > 0.9 ? float3(1.0, 0.0, 0.0) : normalize(float3(rd.y, -rd.x, 0.0) * (rd.y < -0.01 ? -1.0 : 1.0)), rb = cross(rd, rt);
 		rb *= rb.z < -0.01 || (abs(rb.z) <= 0.01 && rb.y < 0.0) ? -1.0 : 1.0;
 		float2 gv = float2(dot(gp, rt), dot(gp, rb)) / float2(64.0, 48.0), gdx = float2(dot(gpx, rt), dot(gpx, rb)) / float2(64.0, 48.0), gdy = float2(dot(gpy, rt), dot(gpy, rb)) / float2(64.0, 48.0);
-		gFarbe += BTG(WandA, gv, gdx, gdy).rgb * ga;
+		// Aus der Nähe ist die Aufnahme sechsfach vergrößert und nur noch ein verwaschenes Tarnmuster (PC-Runde 25): Dort gibt sie
+		// bloß den Ton der Stelle vor (3 bis 6 mm weich), die Körner kommen aus dem Erdfoto für die Nahsicht
+		float3 gFern = BTG(WandA, gv, gdx, gdy).rgb;
+		BRANCH if (gNah > 0.01) gFern = lerp(gFern, BTG(WandA, gv, float2(0.55 / 64.0, 0.0), float2(0.0, 0.55 / 48.0)).rgb, gNah);
+		gFarbe += gFern * ga;
 		float2 gr = BTG(WandN, gv, gdx, gdy).xy * 2.0 - 1.0;   // Grün = Bild unten (beim Import gewendet)
 		float3 gh = rt * gr.x + rb * gr.y;
 		hangW += (gu * gh.x + gHin * gh.y + float3(0.0, 0.0, -gh.z)) * ga;
 	}
 	gFarbe /= max(gSumme, 1e-4); hangW /= max(gSumme, 1e-4);
-	nb = normalize(nb + 1.1 * gm * hangW);
-	gFarbe *= lerp(1.0, clamp(grainLum, 0.45, 1.7), 0.55 * (1.0 - fern)) * kFarbe;
+	nb = normalize(nb + lerp(1.1, 0.25, gNah) * gm * hangW);
+	float gHell = dot(gFarbe, LumW);
+	gFarbe *= lerp(1.0, clamp(lerp(0.13, gHell, 0.45) / max(gHell, 0.01), 0.5, 2.0), gNah);
+	float gKorn = lerp(1.0, clamp(grainLum, 0.45, 1.7), 0.55 * (1.0 - fern));
+	gFarbe *= lerp(float3(gKorn, gKorn, gKorn), lerp(float3(1.0, 1.0, 1.0), clamp(grainRel, 0.25, 2.2), 0.35 + 0.65 * gStreif), gNah) * kFarbe;
+	gFarbe *= lerp(float3(1.0, 1.0, 1.0), float3(0.90, 0.94, 1.02), gNah);
+}
+float gKrume = gNah * gStreif * step(0.5, RandAn) * lerp(0.75, 1.0, gm);
+// Gebrochene Erde besteht aus Krümeln von 0,3 bis 2 mm: zwei Lagen, aus der Nähe gerechnet, mit Schattenfuge ringsum
+BRANCH if (gKrume > 0.01)
+{
+	for (int gl = 0; gl < 2; gl++)
+	{
+		float3 kq2 = P * (gl == 0 ? 5.5 : 14.0) + 77.0 + 0.30 * float3(sin(P.y * 7.1 + P.z * 2.3), sin(P.z * 6.7 + P.x * 3.1), sin(P.x * 7.9 + P.y * 2.9)) + 0.10 * (hang + kHang), ki2 = floor(kq2), kf2 = kq2 - ki2, zu = float3(0.0, 0.0, 0.0);
+		float best = 0.0, rand2 = 9.0, ton = 0.5;
+		for (int k3 = 0; k3 < 27; k3++)
+		{
+			float3 ko = float3(k3 % 3 - 1, (k3 / 3) % 3 - 1, k3 / 9 - 1), kh = frac((ki2 + ko) * float3(0.1031, 0.1030, 0.0973));
+			kh += dot(kh, kh.yxz + 33.33);
+			kh = frac((kh.xxy + kh.yxx) * kh.zyx);
+			float gross = frac(kh.x * 17.3 + kh.z * 5.1);
+			gross = 0.16 + 0.62 * gross * gross;
+			float3 kr = (ko + 0.1 + 0.8 * kh - kf2) * (0.70 + 0.65 * kh.zxy);
+			float kl = lerp(length(kr), 0.72 * (abs(kr.x + 0.4 * kr.y) + abs(kr.y - 0.4 * kr.z) + abs(kr.z + 0.4 * kr.x)), 0.25 + 0.6 * kh.x) / gross;
+			rand2 = min(rand2, kl);
+			if (1.0 - kl > best) { best = 1.0 - kl; zu = kr / gross; ton = kh.y; }
+		}
+		float da = smoothstep(0.0, 0.22, best);
+		float3 hin = -zu * da;
+		hin -= n * dot(hin, n);
+		nb = normalize(nb + (gl == 0 ? 0.75 : 0.60) * gKrume * hin);
+		gKorn2 *= lerp(1.0, lerp(lerp(0.45, 0.90, smoothstep(1.0, 1.7, rand2)), lerp(0.80, 1.18, ton), da), gKrume * (gl == 0 ? 0.8 : 0.7));
+	}
 }
 #endif
 float3 deep = lerp(float3(0.098, 0.076, 0.057), float3(0.140, 0.112, 0.086), blotch);
@@ -507,7 +547,7 @@ BRANCH if (steil > 0.0)
 	sKugel = normalize(n + 0.9 * sTief * sTief * (sKugel - n * dot(sKugel, n)));
 	nb = normalize(lerp(nb, sKugel, 0.75 * sDrin));
 }
-albedo = lerp(albedo, gFarbe * Hell, gm);
+albedo = lerp(albedo, gFarbe * Hell, gm) * gKorn2;
 albedo = lerp(albedo, float3(0.40, 0.34, 0.26), quarz * 0.7 * (1.0 - 0.7 * gm));
 
 // Feuchte und lose Krümel aus UV 0 (aus der Simulation)
@@ -615,13 +655,37 @@ def sand_material(tex):
 
 
 ERDWAND_HLSL = r"""
-// Erdwand (Deko/Erdwand.h): Bodenprofil aus Foto-Scans, 64 x 48 cm. Das Bild hat 64 Punkte je cm und liegt flach auf der Wand:
-// an Überhängen und Kanten zieht es sich, und ganz nah wird es weich. Darum liegen darüber dieselben Krümelfotos wie auf der Erde
-// im Becken, dreiseitig in Weltmaßen (5 cm und 1,144 cm groß, beide farblos mit mittlerer Helligkeit 0,245).
-float3 n = normalize(N), w = pow(abs(n), float3(4.0, 4.0, 4.0));
+// Erdwand (Deko/Erdwand.h): Bodenprofil aus Foto-Scans, 64 x 48 cm. Gerade von vorn aufgelegt zöge sich das Bild an jeder Kante und in
+// jedem Loch zu Schlieren. Darum läuft es dort um die Ecke weiter: Steht (Überstand in cm) kommt an der Seite zur Bildstelle dazu,
+// oben und unten an einem Brocken ebenso. Hang = Steigung nach rechts und nach unten im Bild, T = Bildrichtung rechts.
+// Ganz nah liegen darüber dieselben Krümelfotos wie auf der Erde im Becken, dreiseitig in Weltmaßen (5 cm und 1,144 cm groß, beide
+// farblos mit mittlerer Helligkeit 0,245).
+float3 A = normalize(float3(N.xy, 1e-4)), R = normalize(float3(T.xy, 0.0)), U = float3(0.0, 0.0, -1.0);
+float3 n = normalize(A - R * Hang1.x - U * Hang1.y);
+float3 g3 = abs(float3(dot(n, A), dot(n, R), n.z)); g3 *= g3; g3 = g3 * g3;       // vorn, seitlich, oben und unten
+g3 = max(g3 / (g3.x + g3.y + g3.z) - 0.04, 0.0); g3 /= g3.x + g3.y + g3.z;
+float2 kx = float2(sign(Hang1.x) * Steht / 64.0, 0.0), ky = float2(0.0, sign(Hang1.y) * Steht / 48.0);
+float3 c = Farbe * g3.x, fug = float3(Arh.rg, 0.0) * g3.x, mikro = float3(0.0, 0.0, 0.0);
+#if PIXELSHADER && !RAYHITGROUPSHADER
+float2 ux = ddx(UV), uy = ddy(UV), hs = float2(ddx(Steht), ddy(Steht));
+#define SEITE(gew, k, X, Y) \
+	BRANCH if (gew > 0.0) \
+	{ \
+		float2 uv2 = float2(UV.x + k.x, abs(UV.y + k.y)), rs = sign(k) / float2(64.0, 48.0), dx2 = ux + rs * hs.x, dy2 = uy + rs * hs.y; \
+		c += gew * Bild.SampleGrad(BildSampler, uv2, dx2, dy2).rgb; \
+		fug += gew * float3(BildA.SampleGrad(BildASampler, uv2, dx2, dy2).rg, 0.0); \
+		float2 m2 = (BildN.SampleGrad(BildNSampler, uv2, dx2, dy2).xy - Texture2DSampleLevel(BildN, BildNSampler, uv2, 5.0).xy) * 2.0; \
+		mikro += gew * (X * m2.x + Y * m2.y); \
+	}
+SEITE(g3.y, kx, (A * sign(Hang1.x)), U)
+SEITE(g3.z, ky, R, (A * sign(Hang1.y)))
+#undef SEITE
+#else
+c = Farbe; fug = float3(Arh.rg, 0.0);
+#endif
+float3 w = pow(abs(n), float3(4.0, 4.0, 4.0));
 w = max(w - 0.02, 0.0); w /= w.x + w.y + w.z;
 float px = max(Weit, 0.0) * 0.00055, nah = saturate((30.0 - Weit) / 20.0);
-float zug = smoothstep(0.90, 0.55, max(abs(n.x), abs(n.y)));             // wie stark das Bild hier verzogen ist
 float3 q = P / 5.0 + 0.23, z = P / 1.144 + 0.61;
 float lq = max(log2(px * 4096.0 / 5.0) - 0.5, 0.0), lz = max(log2(px * 2048.0 / 1.144) - 0.5, 0.0);
 float grob = 0.0, fein = 0.0;
@@ -637,12 +701,12 @@ LAGE(w.x, q.yz, z.yz, float3(0.0, 1.0, 0.0), float3(0.0, 0.0, 1.0))
 LAGE(w.y, q.xz, z.xz, float3(1.0, 0.0, 0.0), float3(0.0, 0.0, 1.0))
 LAGE(w.z, q.xy, z.xy, float3(1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0))
 #undef LAGE
-float krume = clamp(grob / 0.245, 0.3, 2.2), korn = clamp(fein / 0.245, 0.35, 1.9), stark = max(zug, 0.75 * nah);
-float3 ton = Texture2DSampleLevel(Bild, BildSampler, UV, 5.0).rgb;        // nur die Tönung der Schicht
-float3 c = lerp(Farbe, ton, 0.92 * zug) * lerp(1.0, krume, stark) * lerp(1.0, korn, 0.70 * nah);
-Hang = normalize(normalize(lerp(Relief, n, 0.85 * zug)) + (g - n * dot(g, n)) * 0.9 * stark);
-Schatten = lerp(Arh.r, 1.0, zug) * lerp(1.0, saturate(0.45 + 0.6 * krume), stark);
-Rau = lerp(max(Arh.g, 0.80), 0.92, stark);
+float krume = clamp(grob / 0.245, 0.3, 2.2), korn = clamp(fein / 0.245, 0.35, 1.9), stark = 0.75 * nah;
+c *= lerp(1.0, krume, stark) * lerp(1.0, korn, 0.70 * nah);
+float3 rel = normalize(lerp(n, Relief, max(g3.x, 0.25)));
+Hang = normalize(rel + mikro + (g - n * dot(g, n)) * 0.9 * stark);
+Schatten = fug.r * lerp(1.0, saturate(0.45 + 0.6 * krume), stark);
+Rau = lerp(max(fug.g, 0.80), 0.92, stark);
 return c * lerp(0.75, 1.0, Schatten);
 """
 
@@ -654,6 +718,15 @@ def erdwand_material(tex):
     m.set_editor_property("tangent_space_normal", False)
     S = unreal.MaterialSamplerType
     uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -1300, 0)
+
+    def kanal(nr, y):
+        e = expr(m, unreal.MaterialExpressionTextureCoordinate, -1300, y)
+        e.set_editor_property("coordinate_index", nr)
+        return e
+    steht = expr(m, unreal.MaterialExpressionComponentMask, -1100, 550)
+    for k in "rgba":
+        steht.set_editor_property(k, k == "r")
+    MEL.connect_material_expressions(kanal(2, 650), "", steht, "")
 
     def bild(t, art, y, name):
         e = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -800, y)
@@ -672,8 +745,10 @@ def erdwand_material(tex):
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     F1, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
     ein = (("Farbe", bild(tex["wandA"], S.SAMPLERTYPE_COLOR, -200, "Farbe"), "RGB"), ("Relief", welt, ""), ("Arh", bild(tex["wandARH"], S.SAMPLERTYPE_MASKS, 300, "Schatten_Rauheit"), "RGB"),
-           ("UV", uv, ""), ("P", expr(m, unreal.MaterialExpressionLocalPosition, -800, 550), ""), ("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -800, 650), ""),
-           ("Weit", expr(m, unreal.MaterialExpressionPixelDepth, -800, 750), ""), ("Bild", tex_object(m, tex["wandA"], S.SAMPLERTYPE_COLOR, -800, 850, "Toenung"), ""),
+           ("UV", uv, ""), ("Hang1", kanal(1, 500), ""), ("Steht", steht, ""), ("P", expr(m, unreal.MaterialExpressionLocalPosition, -800, 550), ""),
+           ("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -800, 650), ""), ("T", expr(m, unreal.MaterialExpressionVertexTangentWS, -1000, 650), ""),
+           ("Weit", expr(m, unreal.MaterialExpressionPixelDepth, -800, 750), ""), ("Bild", tex_object(m, tex["wandA"], S.SAMPLERTYPE_COLOR, -800, 850, "Farbe_Seite"), ""),
+           ("BildN", tex_object(m, tex["wandN"], S.SAMPLERTYPE_NORMAL, -1000, 850, "Relief_Seite"), ""), ("BildA", tex_object(m, tex["wandARH"], S.SAMPLERTYPE_MASKS, -1000, 1000, "Schatten_Seite"), ""),
            ("DetA", tex_object(m, tex["detA"], S.SAMPLERTYPE_COLOR, -800, 1000, "Koerner_Farbe"), ""), ("DetN", tex_object(m, tex["detN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 1150, "Koerner_Relief"), ""),
            ("FeinA", tex_object(m, tex["feinA"], S.SAMPLERTYPE_COLOR, -800, 1300, "Fein_Farbe"), ""), ("FeinN", tex_object(m, tex["feinN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 1450, "Fein_Relief"), ""))
     cu.set_editor_property("inputs", [custom_input(n) for n, _, _ in ein])
@@ -1022,7 +1097,7 @@ float hell = dot(foto, float3(0.2126, 0.7152, 0.0722));
 foto = lerp(hell * float3(0.62, 0.46, 0.31), hell * float3(0.30, 0.42, 0.13), smoothstep(0.05, 0.55, fleck)) * (0.85 + 0.3 * fleck);
 """
 ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.04, 1.0, 0.90)
-NATUR_BRIGHTNESS = 0.40  # zu wald_2k.hdr: dunkle Stämme, helle Lücken (0,55 war in Runde 24 überstrahlt). Das alte Foto (0,80) war auf dem PC eine leere, blasse Fläche (Runde 22)
+NATUR_BRIGHTNESS = 0.30  # zu wald_2k.hdr: dunkle Stämme, helle Lücken (0,55 war in Runde 24 überstrahlt). Das alte Foto (0,80) war auf dem PC eine leere, blasse Fläche (Runde 22)
 
 
 def wood_material(tex, cube=None, name="M_Holz", farbe="diff", groesse=120.0, code=EICHE_HLSL, ton=ZIMMER_TON):
@@ -1365,7 +1440,8 @@ def build():
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
     # Sehr kurze Schatten aus dem fertigen Bild (1,5 mm, vorher 8 mm: lose graue Flecken neben den Ameisen, PC-Runde 23): Halme, Steinchen und Füße stehen sonst ohne Schatten auf der Erde.
     # Gilt nur für die Sonne: Die Lampen rechnet MegaLights, dort fehlt das Gras in der Strahlen-Szene (ant.gras.strahlen 0).
-    setp(lc, "contact_shadow_length", 0.15)
+    # 0,4 mm statt 1,5 mm: rund um ganze Tiere lagen in PC-Lauf 2 noch schwarze zackige Fetzen, so lang wie dieser Wert
+    setp(lc, "contact_shadow_length", 0.04)
     setp(lc, "contact_shadow_length_in_ws", True)
     try:
         setp(lc, "atmosphere_sun_light", hdri is None)

@@ -465,7 +465,23 @@ namespace AntSim
         if (waits) spill = true;
         if (spill || flee) home = false;
         if (useTasks) { const byte m = spill && !waits || away && dHere != 0 && dHere != Far ? 1 : 0; if (tasks[self].moves != m) { AntTask tk = tasks[self]; tk.moves = m; tasks[self] = tk; } }
-        if (parked && !home)
+        // Die Königin bleibt frei: Nur wer sie pflegt, steht dicht an ihr. Alle anderen Ruhenden sitzen als Kreis um sie herum, nicht auf und über ihr
+        // Ein kleiner, langsam wechselnder Teil derer in ihrer Nähe ist ihr Hofstaat: er geht zu ihr, beleckt sie und wird dann abgelöst
+        // Nur in ihrer Kammer: Durch Erde hindurch oder von der Oberfläche aus zählt sie nicht (sonst schöbe sie dort die Tiere am Eingang herum)
+        float queenFar = 1e9f;
+        if (ts.queenRoom > 0.0f && mode == ModeRest && useTasks && self > 0 && queenCell.y >= 0 && math::length(float3(c - queenCell)) < 2.3f * ts.queenRoom && !AtSurface(c))
+        {
+            queenFar = math::length(float3(c - queenCell));
+            const int3 d = queenCell - c;
+            const int n = math::cmax(math::abs(d));
+            for (int k = 1; k < n; k++)
+                if (cells[grid.Index(c + int3(math::round(float3(d) * ((float)k / (float)n))))] != CellType::Air) { queenFar = 1e9f; break; }
+        }
+        const bool courtier = ts.queenRoom > 0.0f && mode == ModeRest && useTasks && awake && self > 0 && !flee && !spill && !waits && !callow && !feeder && tasks[self].task == Task::Rest && queenFar < 2.0f * ts.queenRoom && c.y <= queenCell.y + 2 &&
+            math::hash(uint2((uint)self ^ 0x0c07u, (uint)((time + 7.0f * (float)(self % 86)) / 600.0f))) % 1000u < (uint)(1000.0f * ts.queenCourt);
+        const bool onQueen = !courtier && ts.queenRoom > 0.0f && mode == ModeRest && useTasks && self > 0 && !flee && !spill && !waits && !callow && tasks[self].task != Task::QueenCare && (queenFar < 0.6f * ts.queenRoom || !Still(self, 9.0f)) && (queenFar < ts.queenRoom || (queenFar < 1e8f && c.y > queenCell.y && (float)(c.y - queenCell.y) < 2.0f * ts.queenRoom && math::length(float2((c - queenCell).xz())) < ts.queenRoom)); // auch nicht an der Decke über ihr
+        if (onQueen) { awake = true; home = false; }
+        if (parked && !home && !onQueen)
         {
             // Hier sitzt sie gut: schläft ein wie im Haufen (sonst zählte sie weiter als Gedränge und triebe das Graben an)
             if (!awake || tasks[self].since >= ts.minAwake) { AntTask tk = tasks[self]; if (tk.asleep == 0) { tk.asleep = 1; tk.since = 0.0f; tasks[self] = tk; } }
@@ -477,7 +493,7 @@ namespace AntSim
         // (höchstens neun Minuten je Ruhephase, sonst wandert sie ohne Ende, wenn sie nicht hinkommt)
         const bool nearer = !BroodFull(self) && awake && !Still(self, 9.0f);
         const bool apart = heapR > 0.0f && nearer && dHere == 0 && useTasks && !TaskRules::RestsAsForager(ts, tasks[self]) && math::length(float3(heapAt - c)) > heapR;
-        if (mode == ModeRest && useTasks && !apart && !flee && !spill && !waits && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && !AtSurface(c) && !IsCold(c) &&
+        if (mode == ModeRest && useTasks && !onQueen && !courtier && !apart && !flee && !spill && !waits && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && !AtSurface(c) && !IsCold(c) &&
             (dHere == 0 || foragerSits || home || (!nearer && (distFree[ci] == 0 || distRest[ci] == 0 || distBrood[ci] == 0 || Openness(c, 2, p.glassOpenness) > 40.0f))) && Still(self)) // in irgendeiner Kammer, nicht im Gang
         {
             a.stepLength = p.restPause;
@@ -486,13 +502,14 @@ namespace AntSim
         // Der Ruhehaufen des Innendiensts liegt um die Königin: wer in der Brutkammer abseits steht, rückt dorthin
         float3 toHeap = float3::zero();
         bool offHeap = false;
-        if (heapR > 0.0f && mode == ModeRest && useTasks && awake && !spill && !away && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && dHere == 0 &&
+        if (heapR > 0.0f && !onQueen && mode == ModeRest && useTasks && awake && !spill && !away && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && dHere == 0 &&
             !TaskRules::RestsAsForager(ts, tasks[self]))
         {
             float3 v = float3(heapAt) - float3(c);
             float far = math::length(v);
             if (far > heapR && far < 60.0f) { offHeap = true; toHeap = v / far; }
         }
+        if (onQueen) { const float3 v = float3(c) - float3(queenCell); offHeap = true; toHeap = math::normalizesafe(v); }
         // Wer Beute hat, geht in der Brutkammer zur nächsten hungrigen Larve statt in den Ruhehaufen. Dort füttert sie (Nutrition).
         int3 larva;
         bool toLarva = false;
@@ -525,12 +542,16 @@ namespace AntSim
             }
         }
         // Königinnenpflege: ganz zu ihr hin, nicht nur in ihre Kammer. Neben ihr bleibt sie stehen und beleckt sie (Nutrition)
-        if (!flee && !toLarva && mode == ModeRest && useTasks && awake && tasks[self].task == Task::QueenCare && !AtSurface(c) && queenCell.y >= 0)
+        if (!flee && !toLarva && mode == ModeRest && useTasks && awake && (courtier || tasks[self].task == Task::QueenCare) && !AtSurface(c) && queenCell.y >= 0)
         {
             const float3 v = float3(queenCell) - float3(c);
             const float far = math::length(v);
-            if (far <= 3.5f) { a.stepLength = 1.0f; return; }
-            if (far < 26.0f) { offHeap = true; toHeap = v / far; home = false; toLarva = true; }
+            // Sie steht neben ihr, nicht auf ihr und nicht über ihr: Wer dort gelandet ist, geht seitlich herunter
+            const float side = math::length(v.xz());
+            const bool above = ts.queenRoom > 0.0f && ((side < 3.0f && c.y >= queenCell.y) || (side < 6.0f && c.y > queenCell.y + 1));
+            if (far <= (ts.queenRoom > 0.0f ? 4.5f : 3.5f) && !above) { a.stepLength = 1.0f; return; }
+            if (above) { const float ang = 6.2832f * (float)(math::hash(uint2((uint)self, 0x51deu)) % 64u) / 64.0f; offHeap = true; toHeap = side > 0.5f ? float3(-v.x / side, -0.5f, -v.z / side) : float3(math::cos(ang), -0.5f, math::sin(ang)); home = false; toLarva = true; }
+            else if (far < 26.0f) { offHeap = true; toHeap = v / far; home = false; toLarva = true; }
         }
         // Wache Innendienst-Ameisen ohne Aufgabe bleiben meist im Ruhehaufen sitzen (putzen sich, betasten Nachbarinnen)
         if (mode == ModeRest && useTasks && awake && !flee && !home && !spill && !offHeap && !foragerRests && tasks[self].task == Task::Rest && huddle.IsCreated() &&

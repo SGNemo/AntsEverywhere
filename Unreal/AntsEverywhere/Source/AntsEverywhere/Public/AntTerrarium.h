@@ -177,6 +177,8 @@ public:
 	bool IsWatching() const { return RideAnt >= 0 && WatchWhat != 0; }
 	void StopRide();
 	bool IsRiding() const { return RideAnt >= 0; }
+	/// Stirnlampe auf Prüfbildern im Nest heller, sonst sieht man die Königin kaum (ant.foto).
+	float PhotoLamp() const { return PhotoAnt >= 0 ? 2.2f : 1.f; }
 	bool IsRidingQueen() const { return RideAnt >= 0 && bRideQueen; }
 	/// Prüfbild (Konsole ant.foto): hält an, stellt die freie Kamera an eine Ameise und räumt weg, was davor steht.
 	/// Kind 0 = Ameise auf der Erde, 1 = ihre Füße, 2 = ganze Königin, 3 = ihr Hals. Cm = Abstand (0 = Vorgabe).
@@ -215,6 +217,8 @@ public:
 		float CreaturesMs = 0.f;   // Beine, Auswahl, Instanzen der Ameisen (Spiel-Thread)
 		float BodyMs = 0.f;        // Körper bewegen (Hintergrund, mit den Sim-Ticks)
 		float PheromoneMs = 0.f;
+		float NestMs = 0.f;        // Nestlicht: Lampen, Öffnung, Krümel (Spiel-Thread)
+		float HabitatMs = 0.f;     // Deko, Erdwand, Schalen, Licht (Spiel-Thread, zählt in CreaturesMs mit)
 	};
 	FFramePerf Perf;
 	/// Wartet, bis der Hintergrund-Durchlauf der Simulation fertig ist. Vor jedem Schreiben in die Simulation aufrufen.
@@ -325,6 +329,8 @@ private:
 	FVector FillGoal = FVector::ZeroVector, FillAim = FVector::ZeroVector; // wo es steht, wohin es leuchtet
 	int32 GrubeShown = -2;   // Seite der Öffnung, die M_Sand kennt (-1 = zu)
 	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
+	/// Nestlicht ist ganz zu: seine ausgeblendeten Bauteile nach und nach entfernen.
+	void TidyNestLight();
 	void UpdateNestLight(float DeltaSeconds);
 	bool bXRayShown = false;
 	/// Zimmer-Hintergrund im Röntgen-Modus ausblenden (das Licht dimmt UAntHabitatComponent).
@@ -351,8 +357,10 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> NestLamps;
 	/// Weicher Schein von außen in die Öffnung, ohne Schatten: sonst liegt sie unter der Grasnarbe schwarz da.
 	UPROPERTY() TObjectPtr<USpotLightComponent> NestFill;
+	UPROPERTY() TObjectPtr<USpotLightComponent> NestSky;   // schwaches Himmelslicht in der Grube, ohne Schatten
 	bool bBruch = false; // Krümel und Wurzeln auf der offenen Erde stehen
 	int32 BruchStep = -1; // so weit sind sie aufgestellt, -1 = fertig
+	int32 FramedSide = -1;                  // Seite, für die sie das tat
 	bool bNestFramed = false;               // die Kamera ist für diese Öffnung schon ans Nest gefahren
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> TrailMarks;
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> DigMarks;

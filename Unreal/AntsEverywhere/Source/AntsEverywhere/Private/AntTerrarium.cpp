@@ -925,6 +925,10 @@ void AAntTerrarium::BuildStaticParts()
 
 CSV_DEFINE_CATEGORY(AntsEverywhere, true);
 
+/// PC-Runde 25: Nach einmal Nestlicht an und aus fiel die Bildrate stetig weiter. Der Schalter zeigt, ob es an den liegen gebliebenen Bauteilen lag.
+static TAutoConsoleVariable<int32> CVarAntNestAufraeumen(TEXT("ant.nestlicht.aufraeumen"), 1,
+	TEXT("Bauteile des Nestlichts nach dem Schliessen: 1 = entfernen, 0 = nur ausblenden (alter Stand, zum Messen)"));
+
 /// 0 = Simulation wie früher im Spiel-Thread abwarten (zum Vergleichen mit ant.bench), 1 = im Hintergrund.
 static TAutoConsoleVariable<int32> CVarAntSimAsync(TEXT("ant.simasync"), 1,
 	TEXT("1 = Simulation rechnet im Hintergrund parallel zum Bild, 0 = wie früher im Spiel-Thread (Vergleich)"));
@@ -991,8 +995,13 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 		LastCutDepth = CutDepth;
 		S.World.Soil.MarkAllDirty();
 	}
-	UpdateNestLight(DeltaSeconds);
-	SyncChunkVisibility();
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntTerrarium_Nestlicht);
+		const double N0 = FPlatformTime::Seconds();
+		UpdateNestLight(DeltaSeconds);
+		SyncChunkVisibility();
+		Perf.NestMs = (float)((FPlatformTime::Seconds() - N0) * 1000.0);
+	}
 	{
 		// Sand-Chunks: Der Bau läuft als eigene Hintergrund-Aufgabe auf einer Kopie des Bodens, auch über mehrere
 		// Bilder; das Bild wartet nie darauf. Ist er fertig, werden die Meshes hochgeladen und die nächsten
@@ -1063,6 +1072,8 @@ void AAntTerrarium::Tick(float DeltaSeconds)
 	CSV_CUSTOM_STAT(AntsEverywhere, RemeshMs, Perf.RemeshMs, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, RemeshChunks, Perf.RemeshChunks, ECsvCustomStatOp::Set);
 	CSV_CUSTOM_STAT(AntsEverywhere, CreaturesMs, Perf.CreaturesMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, NestMs, Perf.NestMs, ECsvCustomStatOp::Set);
+	CSV_CUSTOM_STAT(AntsEverywhere, HabitatMs, Perf.HabitatMs, ECsvCustomStatOp::Set);
 
 	// Ton: hört der Simulation zu, solange sie steht
 	if (UAntSound* Sound = UAntSound::Get()) Sound->Observe(S.World, DeltaSeconds);
@@ -1187,7 +1198,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		// Beim Mitlaufen ist die Erde zu. Nie weiter als eine Stufe voraus: sonst verschwand das letzte Loch auf einmal (PC-Runde 23)
 		const bool bBusy = S.bStep || S.NestJob || S.bWantWindow;
 		if (!bBusy || FMath::Abs(NestOpen - NestSent) < 0.15f)
-			NestOpen = FMath::FInterpConstantTo(NestOpen, bNestLight && !bXRay && !IsRiding() ? 1.f : 0.f, FMath::Min(DeltaSeconds, 0.1f), 0.7f);
+			NestOpen = FMath::FInterpConstantTo(NestOpen, bNestLight && !bXRay && !IsRiding() ? 1.f : 0.f, FMath::Min(DeltaSeconds, 0.1f), 0.55f);
 	}
 	// Ganz nah heran geht nur, solange dort Luft ist: In der Erde sah man vorher nur Matsch (PC-Runde 23, Abstand 2)
 	if (Pawn)
@@ -1224,7 +1235,9 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	{
 		for (UPointLightComponent* L : NestLamps) if (L && L->IsVisible()) L->SetVisibility(false);
 		if (NestFill && NestFill->IsVisible()) NestFill->SetVisibility(false);
+		if (NestSky && NestSky->IsVisible()) NestSky->SetVisibility(false);
 		S.NestJob.Reset();
+		if (!S.bStep && !S.MeshWindow && !bNestLight) TidyNestLight();
 		return;
 	}
 
@@ -1237,9 +1250,11 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		static const AntSim::NestWindow None;
 		S.Later.SetNumZeroed(SoilSys.ChunkDirty.Length());
 		for (int32 k = 0; k < S.Later.Num(); k++) S.Later[k] |= SoilSys.ChunkDirty[k];
-		Next->MarkChanged(S.Window ? *S.Window : None, SoilSys.Grid, SoilSys.ChunkDirty);
+		// Ist inzwischen ganz zugeblendet, zählt der Unterschied zur geschlossenen Erde, sonst bliebe die letzte Stufe als Delle stehen
+		const bool bUse = Next->NestColumns > 0 && NestOpen > 0.f;
+		(bUse ? *Next : None).MarkChanged(S.Window ? *S.Window : None, SoilSys.Grid, SoilSys.ChunkDirty);
 		const bool bSame = S.Window && S.Window->Side == Next->Side && S.Window->Open == Next->Open;
-		if (Next->NestColumns > 0 && NestOpen > 0.f) S.Window = Next;
+		if (bUse) S.Window = Next;
 		else S.Window.Reset();
 		if (S.Window && Loose && !bXRay && !(bSame && bBruch)) { bBruch = true; S.Bruch = Loose; BruchStep = 0; }
 	}
@@ -1276,6 +1291,7 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 	// Lämpchen: je fertiger Kammer eines, bei offener Erde etwas vor der Mitte. Es hält Abstand zu Decke und Rand: Millimeter
 	// daneben ist Erde hundertmal heller als das Zimmerlicht und brannte am PC weiß aus (Runde 21).
 	const int3 Front = Side == 0 ? int3(0, 0, -1) : Side == 1 ? int3(-1, 0, 0) : Side == 2 ? int3(0, 0, 1) : int3(1, 0, 0);
+	const FVector Out = SimSpace::ToUE(AntSim::float3((float)Front.x, 0.f, (float)Front.z)); // von der Erde zur Kamera
 	FVector Middle = FVector::ZeroVector; // Mitte der beleuchteten Kammern
 	FBox RoomBox(ForceInit);
 	// Ohne Abnahme mit dem Quadrat des Abstands: eine Kammer ist wenige Millimeter hoch, Brut und Ränder dicht an der Lampe
@@ -1368,10 +1384,32 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 				if (FMath::Max(Size.X, Size.Y) <= 5.5f && Size.Z <= 3.2f) Near = Both;
 			}
 			FillAim = Near.GetCenter();
-			if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed)
+			// Auch wenn der Spieler ums Becken herumgeht: Dort liegen andere Kammern offen (in PC-Runde 25 steckte die Kamera danach im Hang)
+			if (Pawn && bNestLight && NestOpen > 0.f && (!bNestFramed || (FramedSide != S.Window->Side && CutSide == S.Window->Side)))
 			{
+				// So flach wie möglich, aber so steil, dass zwischen Kamera und Kammern keine Erde steht. Beim ersten Öffnen
+				// steht die Erde davor noch, dann bleibt es bei 36 Grad.
+				float Down = 36.f;
+				if (NestOpen >= 1.f)
+					for (; Down < 62.f; Down += 6.f)
+					{
+						const float A = FMath::DegreesToRadians(Down);
+						const FVector Ray = Out * FMath::Cos(A) + FVector(0.0, 0.0, FMath::Sin(A));
+						int32 Shut = 0;
+						for (int32 k = 0; k < 5; k++)
+						{
+							const FVector From = FillAim + FVector(-Out.Y, Out.X, 0.0) * ((k - 2) * 0.45f);
+							for (float D = 0.7f; D < 12.f; D += 0.12f)
+							{
+								const int3 c = g.WorldToCell(SimSpace::ToSim(From + Ray * D));
+								if (g.InBounds(c) && !NestCut.IsCut(c, g.size) && SoilSys.Cells[g.Index(c)] != AntSim::CellType::Air) { Shut++; break; }
+							}
+						}
+						if (Shut <= 1) break;
+					}
+				FramedSide = S.Window->Side;
 				bNestFramed = true;
-				Pawn->FrameNest(Near.TransformBy(GetActorTransform()));
+				Pawn->FrameNest(Near.TransformBy(GetActorTransform()), Down);
 			}
 		}
 	}
@@ -1389,13 +1427,28 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 			NestFill->SetAttenuationRadius(120.f);
 			// Breiter, weich auslaufender Kegel: Der Rand liegt außerhalb der Grube, sonst sähe es nach Taschenlampe aus
 			NestFill->SetInnerConeAngle(8.f);
-			NestFill->SetOuterConeAngle(24.f);
-			NestFill->SetSourceRadius(2.5f);
+			NestFill->SetOuterConeAngle(34.f);
+			NestFill->SetSourceRadius(4.f); // weiche Schattenränder
 			NestFill->SetCastShadows(true); // erst der Schatten der Decke macht aus einer Kammer einen Hohlraum
 			NestFill->RegisterComponent();
 		}
+		if (!NestSky)
+		{
+			// Schwaches Himmelslicht ohne Schatten von der Kameraseite: Vertiefungen und die Seiten der Grube standen sonst
+			// pechschwarz da (PC-Runde 25). Es füllt nur auf, Form geben Sonne und NestFill.
+			NestSky = NewObject<USpotLightComponent>(this);
+			NestSky->SetMobility(EComponentMobility::Movable);
+			NestSky->SetupAttachment(Root);
+			NestSky->SetIntensityUnits(ELightUnits::Candelas);
+			NestSky->SetLightColor(FLinearColor(0.90f, 0.95f, 1.f));
+			NestSky->SetAttenuationRadius(120.f);
+			NestSky->SetInnerConeAngle(12.f);
+			NestSky->SetOuterConeAngle(44.f);
+			NestSky->SetSpecularScale(0.f);
+			NestSky->SetCastShadows(false);
+			NestSky->RegisterComponent();
+		}
 		// Schräg von oben wie die Sonne, 32 cm entfernt: 14 cm vor den Kammern brannten Wurzeln und Wandkante weiß aus (PC-Runde 24)
-		const FVector Out = SimSpace::ToUE(AntSim::float3((float)Front.x, 0.f, (float)Front.z));
 		if (Lit > 0) FillGoal = FillAim + Out * 21.0 + FVector(-Out.Y, Out.X, 0.0) * 11.0 + FVector(0.0, 0.0, 21.0);
 		const FVector Now = NestFill->GetRelativeLocation();
 		NestFill->SetRelativeLocation(NestFill->IsVisible() ? FMath::VInterpTo(Now, FillGoal, DeltaSeconds, 1.5f) : FillGoal);
@@ -1404,9 +1457,35 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		NestFill->SetSpecularScale(bNature ? 0.6f : 0.f);
 		// rund 5 lx am Nest, dazu kommt draußen die Sonne: Die Grube ist nach oben offen (geschätzt)
 		const float Metres = (FillAim - FillGoal).Size() * 0.01f;
-		NestFill->SetIntensity(5.f * Metres * Metres * FillGlow * FMath::Clamp(FMath::Max(NestOpen * 1.6f - 0.3f, 0.f), 0.f, 1.f));
+		const float Ramp = Metres * Metres * FillGlow * FMath::Clamp(FMath::Max(NestOpen * 1.6f - 0.3f, 0.f), 0.f, 1.f);
+		NestFill->SetIntensity(4.2f * Ramp);
+		NestSky->SetRelativeLocation(NestFill->GetRelativeLocation() - FVector(-Out.Y, Out.X, 0.0) * 18.0);
+		NestSky->SetRelativeRotation((FillAim - NestSky->GetRelativeLocation()).Rotation());
+		NestSky->SetIntensity(1.3f * Ramp);
 	}
 	if (NestFill && NestFill->IsVisible() != bFill) NestFill->SetVisibility(bFill);
+	if (NestSky && NestSky->IsVisible() != bFill) NestSky->SetVisibility(bFill);
+}
+
+void AAntTerrarium::TidyNestLight()
+{
+	// Ein Bauteil je Bild, damit das Aufräumen selbst nicht ruckelt. Beim nächsten Öffnen entstehen sie neu.
+	if (CVarAntNestAufraeumen.GetValueOnGameThread() == 0) return;
+	if (NestFill) { NestFill->DestroyComponent(); NestFill = nullptr; return; }
+	if (NestSky) { NestSky->DestroyComponent(); NestSky = nullptr; return; }
+	if (NestLamps.Num() > 0)
+	{
+		if (UPointLightComponent* L = NestLamps.Last()) L->DestroyComponent();
+		NestLamps.RemoveAt(NestLamps.Num() - 1);
+		return;
+	}
+	if (SandNext.Num() > 0)
+	{
+		if (UProceduralMeshComponent* C = SandNext.Last()) C->DestroyComponent();
+		SandNext.RemoveAt(SandNext.Num() - 1);
+		return;
+	}
+	if (Habitat) Habitat->DropBruch();
 }
 
 UProceduralMeshComponent* AAntTerrarium::ChunkMesh(bool bForXRay, int32 Chunk, int32& OutSection, bool bNext)
@@ -1539,7 +1618,8 @@ bool AAntTerrarium::UploadStep()
 			const int32 Block = S.StepBlocks[S.StepNext++];
 			UProceduralMeshComponent* Old = SandChunks[Block];
 			UProceduralMeshComponent* Next = SandNext[Block];
-			UMaterialInterface* Mat = bRealisticSand ? SandMaterial.Get() : nullptr;
+			// derselbe Stoff wie in UploadChunkMeshes: nur er kennt die Seite der Grube und den Beckenrand
+			UMaterialInterface* Mat = !bRealisticSand ? nullptr : SandShown ? (UMaterialInterface*)SandShown.Get() : SandMaterial.Get();
 			if (!Mat) { if (!PlainSand) PlainSand = Colored(nullptr, FLinearColor(0.32f, 0.22f, 0.12f)); Mat = PlainSand; }
 			uint32 Fresh = 0; // Abschnitte mit neuem Chunk, die übrigen kommen unverändert aus dem gezeigten Block
 			for (const FChunkMesh& R : S.MeshResults)
@@ -1620,7 +1700,9 @@ void AAntTerrarium::DrawAnts(float BodyDt)
 	if (Habitat)
 	{
 		const float Dt = GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.f;
+		const double H0 = FPlatformTime::Seconds();
 		Habitat->UpdateHabitat(W, bXRay, XRayLightScale, Dt, FMath::Lerp(1.f, NestRoomScale, bXRay ? 0.f : NestOpen));
+		Perf.HabitatMs = (float)((FPlatformTime::Seconds() - H0) * 1000.0);
 	}
 
 	// Körper bewegen, Beine auswählen und stellen, alle Lebewesen zeichnen: UAntCreaturesComponent
@@ -1662,6 +1744,7 @@ bool AAntTerrarium::StartRide(bool bQueen)
 		const auto Free = [&](int i) {
 			const auto& B = Bodies[i];
 			if (!Worker(i) || B.up.y < 0.5f) return false;
+			if (Habitat && Habitat->MossLift(SimSpace::ToUE(B.head)) > 0.f) return false; // im Moos sähe man nur Blättchen, kein Tier (PC-Runde 25)
 			const AntSim::float3 F = AntSim::math::normalizesafe(B.head - B.thorax, AntSim::float3(0, 0, 1));
 			for (float D = 0.1f; D < 1.f; D += 0.08f)
 			{
@@ -1869,7 +1952,7 @@ void AAntTerrarium::UpdateRide(float DeltaSeconds)
 	RideLift += (Want - RideLift) * (1.f - FMath::Exp(-DeltaSeconds / 0.3f));
 	if (RideLift > 0.002f)
 	{
-		const FVector Spot = Eye + Ahead * (0.45 + RideBack);
+		const FVector Spot = Eye + Ahead * (0.28 + RideBack); // ihre Fühler
 		Eye.Z += RideLift;
 		Ahead = (Spot - Eye).GetSafeNormal();
 	}

@@ -97,6 +97,8 @@ namespace AntSim
         bool restAtBrood = true;          // Innendienst ruht bei der Brut (ein Haufen); aus = Ammen bei Brut/Puppen, andere in der Ruhekammer
         float heapPull = 1.5f;            // wache Innendienst-Ameisen ohne Aufgabe rücken so stark zur Königin (Haufen um Königin und Brut), 0 = aus
         float heapSpace = 0.8f;           // Radius dieses Haufens in mm je Wurzel aus der Zahl der Ameisen: wer darin sitzt, bleibt
+        float queenRoom = 10.0f;          // so nah (Zellen, von ihrer Mitte) sitzt an der Königin nur, wer sie pflegt; die übrigen Ruhenden bilden einen Kreis um sie (Annahme, keine Studie nennt ein Maß), 0 = aus
+        float queenCourt = 0.12f;         // dieser Anteil der Ruhenden in ihrer Nähe ist gerade ihr Hofstaat, sitzt dicht bei ihr und beleckt sie (wechselt alle zehn Minuten, Annahme)
         int huddleStay = 3;               // wache Innendienst-Ameisen ohne Aufgabe bleiben (meist) sitzen, wo so viele schlafen
         int huddleStayForager = 2;        // ... Sammlerinnen schon zu zweit: mehrere kleine Gruppen
         float foragerMemory = 259200.0f;  // wer in so vielen Kolonie-Sekunden (3 Tage) draußen auf Futtersuche war, ruht wie eine Sammlerin (kleine Gruppen nahe dem Eingang)
