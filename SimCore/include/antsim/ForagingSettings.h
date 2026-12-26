@@ -18,6 +18,7 @@ namespace AntSim
         float forkK = 6.0f;             // k der Wahlformel (k + L)² / ((k + L)² + (k + R)²)
         float trailHalf = 18.0f;        // bei so vielen Passagen folgt die Hälfte einer einzelnen Spur: kleine Kolonien bleiben darunter, ab ~75 Tieren reicht es (Annahme zur Schwelle von Mailleux 2003)
         float noticeTrail = 2.0f;       // ab dieser Stärke bemerkt eine Suchende eine Spur, sobald sie darauf tritt (Passagen, Annahme)
+        float searchFollow = 0.75f;     // so oft geht sie höchstens auf eine Spur ein, auf die sie beim Suchen tritt; die übrigen kreuzen sie (angepasst auf rund 77 % in der richtigen Richtung, Evison 2008)
         float naiveCap = 0.8f;          // höchstens so oft nimmt eine Unerfahrene den stärkeren Ast (74–83 %, Czaczkes 2017)
         float trailFollow = 0.15f;      // so oft folgt sie schon am Ausgang einer Spur; andere finden sie unterwegs
         float strongFollow = 0.15f;     // ... so oft auf einer sehr starken Spur (über 40 Startwerte auf rund 79 % in der richtigen Richtung angepasst)
