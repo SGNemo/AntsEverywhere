@@ -746,7 +746,7 @@ namespace Deko
 					const float patch = AntSim::noise::cnoise(float2(at.x * 0.085f + 31.0f, at.y * 0.2f));
 					if (r2 < 0.20f + 0.45f * patch) Put(MoosA + (int)(r3 * 3.999f), at.x, at.y, r4 * TwoPi, 0.16f + 0.20f * r5, 0.25f + 0.5f * r1, 0.12f, 0.10f * r5, r4 * 31.0f, 0.02f);
 					else if (r2 > 0.95f) Put(KrautA + (int)(r3 * 4.999f), at.x, at.y, r4 * TwoPi, 0.22f + 0.18f * r5, r1, 0.3f, 0.10f, r4 * 31.0f, 0.02f);
-					else Put(GrasA + (int)(r3 * 7.999f), at.x, at.y, r4 * TwoPi, 0.26f + 0.34f * r5 * r5 + 0.10f * r1, r1, 0.4f, 0.32f * r5, -1.5708f + 1.2f * (r4 - 0.5f), 0.03f);
+					else if (Shore(at.x, at.y) > 8.0f) Put(GrasA + (int)(r3 * 7.999f), at.x, at.y, r4 * TwoPi, 0.26f + 0.34f * r5 * r5 + 0.10f * r1, r1, 0.4f, 0.32f * r5, -1.5708f + 1.2f * (r4 - 0.5f), 0.03f); // nicht über den Bach
 				}
 			}
 

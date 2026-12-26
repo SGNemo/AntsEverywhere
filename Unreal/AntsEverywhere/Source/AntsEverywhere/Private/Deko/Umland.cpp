@@ -248,14 +248,14 @@ namespace Deko
 				if (ab < 0.9f * gross || !Frei2(f.Punkt(s, u, d), dick ? 1.0f : 0.2f)) continue;
 				Setzen(dick ? AstA + (int)(z.Next() * 1.999f) : ZweigA + (int)(z.Next() * 4.999f), u, d, gross, 0.14f, dick ? 0.06f : -0.10f);
 			}
-			for (int k = 0, n = Anzahl(8000, 0.2f, Weit - 3.0f); k < n; k++) // Moos: dichte Matten, am Rand einzelne kleine Polster
+			for (int k = 0, nah = Anzahl(3000, 0.1f, 3.5f), n = nah + Anzahl(8000, 0.2f, Weit - 3.0f); k < n; k++) // Moos: dichte Matten, am Rand einzelne kleine Polster
 			{
 				const float b = z.Next(), c1 = z.Next(), g1 = z.Next();
-				if (!Ort(0.2f, Weit - 3.0f, 0.2f)) continue;
+				if (!(k < nah ? Ort(0.1f, 3.5f, 0.2f) : Ort(0.2f, Weit - 3.0f, 0.2f))) continue;
 				const float2 p = f.Punkt(s, u, d);
 				// Das Moos am Bach hört nicht am Beckenrand auf
 				const float feucht = f.bach.lauf.empty() ? 0.0f : m::saturate(1.0f - Uferweit(p) / 3.2f + 0.55f * AntSim::noise::cnoise(p * 0.9f + 29.0f));
-				const float dicht = m::max(Bestand::Moos(p), feucht);
+				const float dicht = m::max(k < nah ? 0.0f : Bestand::Moos(p), feucht);
 				if (c1 > dicht * (1.25f - 0.4f * Weich(18.0f, Weit, ab))) continue;
 				const float gross = m::min((0.45f + 0.55f * g1) * (0.55f + 0.65f * dicht) * (1.0f + ab / 40.0f), (ab + 0.4f) / 0.8f);
 				if (gross < 0.2f || !Frei2(p, 0.1f)) continue;
@@ -295,11 +295,16 @@ namespace Deko
 			}
 			// Wo weder Laub noch Moos liegt: Nadeln, Rinde, Blattstücke und Steinchen, sonst bleibt glatte Erde stehen (vor allem nah am Becken)
 			// Am Becken so dicht wie darin, sonst zeichnet sich sein Rand als Linie ab
-			for (int k = 0, nah = Anzahl(5200, 0.2f, 5.0f), n = nah + Anzahl(4000, 0.2f, 22.0f); k < n; k++)
+			for (int k = 0, nah = Anzahl(9000, 0.15f, 3.5f), n = nah + Anzahl(5000, 0.2f, 22.0f); k < n; k++)
 			{
-				const float bis = k < nah ? 5.0f : 22.0f;
+				const float bis = k < nah ? 3.5f : 22.0f;
 				const float a = z.Next(), b = z.Next(), c1 = z.Next(), g1 = z.Next();
-				if (!Ort(0.2f, bis, 0.5f)) continue;
+				if (!Ort(0.15f, bis, 0.3f)) continue;
+				if (k < nah && k % 5 < 2) // lose Krümel
+				{
+					if (BachFrei(f.Punkt(s, u, d), 0.0f) && c1 > 0.7f * Weich(1.0f, 3.5f, ab)) Setzen(KrumeA + (int)(b * 1.999f), u, d, 0.05f + 0.045f * g1 + 0.13f * a * a * a * a * a * a, 0.4f, 0.03f);
+					continue;
+				}
 				const float2 p = f.Punkt(s, u, d);
 				const float haufen = m::saturate(0.55f + 1.2f * AntSim::noise::cnoise(p * 0.75f + 17.0f));
 				if (c1 > (m::saturate(1.15f - Bestand::Laub(p) - Bestand::Moos(p)) * 0.95f + 0.05f) * haufen || !Frei2(p, 0.05f)) continue;
