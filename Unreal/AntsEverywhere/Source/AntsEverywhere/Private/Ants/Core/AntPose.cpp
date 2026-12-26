@@ -2233,7 +2233,12 @@ namespace AntVis
             l.erase(std::remove_if(l.begin(), l.end(), [&](const Inst& i) {
                 if (ride)
                 {
-                    if (IsAnt(i) && (i.key >> 16) == me) return leg && !behind;
+                    if (IsAnt(i) && (i.key >> 16) == me)
+                    {
+                        // Was sie im Kiefer trägt: Steckte die Kamera in der Larve, schwebten nur deren Härchen im Bild (PC-Runde 26)
+                        const bool load = p == (int)Part::Egg || p == (int)Part::Larva || p == (int)Part::Cocoon || p == (int)Part::Grain || p == (int)Part::Prey || p == (int)Part::Corpse;
+                        return load ? PartGap(p, i, cam) < 0.03f : leg && !behind;
+                    }
                     if (std::binary_search(gone.begin(), gone.end(), i.key >> 16)) return true;
                 }
                 if (m::distance(i.pos, cam) > 0.6f || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) return false;

@@ -87,6 +87,8 @@ int32 AAntCameraPawn::Side() const
 
 int32 AAntCameraPawn::HorizontalSide() const
 {
+	// Am Nest ist die Kamera vielleicht nur zur Seite gerückt, um an Bach oder Pflanze vorbeizusehen: Das ist kein Seitenwechsel
+	if (bAtNest && NestSide >= 0 && FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, NestYaw)) < 35.f) return NestSide;
 	float Y = FMath::Fmod(Yaw, 360.f);
 	if (Y < 0.f) Y += 360.f;
 	return FMath::RoundToInt(Y / 90.f) % 4;
@@ -97,17 +99,21 @@ void AAntCameraPawn::SnapToSide(int32 S)
 	const float Want = S * 90.f;
 	Yaw += FMath::FindDeltaAngleDegrees(Yaw, Want);
 	Pitch = 5.f;
+	NestSide = -1;
+	bWantNest = bAtNest;
 }
 
 void AAntCameraPawn::SnapToTop()
 {
-	Yaw = FMath::RoundToFloat(Yaw / 90.f) * 90.f;
+	Yaw = HorizontalSide() * 90.f;
+	NestSide = -1;
 	Pitch = 85.f;
 }
 
 void AAntCameraPawn::Rotate(float DYaw, float DPitch)
 {
 	Yaw += DYaw;
+	if (DYaw != 0.f) TurnedFor = 0.5f;
 	Pitch = FMath::Clamp(Pitch + DPitch, -20.f, 85.f);
 }
 
@@ -133,15 +139,17 @@ void AAntCameraPawn::FrameLandscape(const FVector& Center, const FVector& Size, 
 	bLandscape = true;
 }
 
-void AAntCameraPawn::FrameNest(const FBox& Rooms, float Down)
+void AAntCameraPawn::FrameNest(const FBox& Rooms, float Down, int32 InSide, float Turn)
 {
+	bWantNest = false;
 	if (CamMode != EAntCamMode::Orbit || !Rooms.IsValid) return;
 	// Hat der Spieler die Kamera seit dem ersten Mal selbst verschoben oder schaut er von oben, bleibt sie, wo sie ist
 	if (bAtNest ? !Target.Equals(NestTarget, 0.01) : Pitch > 55.f) return;
 	const float TanX = FMath::Tan(FMath::DegreesToRadians(20.f));
 	const FVector Half = Rooms.GetExtent();
-	const int32 S = HorizontalSide();
-	const float Wide = (float)(S == 0 || S == 2 ? Half.Y : Half.X), Deep = (float)(S == 0 || S == 2 ? Half.X : Half.Y);
+	const float Round = InSide * 90.f + Turn;
+	const float Co = FMath::Abs(FMath::Cos(FMath::DegreesToRadians(Round))), Si = FMath::Abs(FMath::Sin(FMath::DegreesToRadians(Round)));
+	const float Wide = (float)Half.Y * Co + (float)Half.X * Si, Deep = (float)Half.X * Co + (float)Half.Y * Si;
 	// Schräg von oben auf die Böden der Kammern; Rand ringsum, damit die Bruchfläche mit im Bild ist (16:9 reicht hier als Annahme)
 	const float High = (float)Half.Z * FMath::Cos(FMath::DegreesToRadians(Down)) + Deep * FMath::Sin(FMath::DegreesToRadians(Down));
 	const float Across = FMath::Max3(Wide * 1.2f, High * 1.2f * 16.f / 9.f, 1.7f);
@@ -150,6 +158,8 @@ void AAntCameraPawn::FrameNest(const FBox& Rooms, float Down)
 	NestFov = FMath::Clamp(2.f * FMath::RadiansToDegrees(FMath::Atan(Across / Dist)), 16.f, 40.f);
 	if (!bAtNest) { TargetBefore = Target; DistanceBefore = Distance; PitchBefore = Pitch; }
 	Pitch = NestPitch = Down;
+	Yaw = NestYaw = Yaw + FMath::FindDeltaAngleDegrees(Yaw, Round);
+	NestSide = InSide;
 	Target = NestTarget = Rooms.GetCenter();
 	Distance = FMath::Clamp(Dist, MinDistance, MaxDistance);
 	bAtNest = true;
@@ -161,7 +171,10 @@ void AAntCameraPawn::LeaveNest()
 	{
 		Target = TargetBefore; Distance = DistanceBefore;
 		if (FMath::IsNearlyEqual(Pitch, NestPitch, 0.01f)) Pitch = PitchBefore;
+		if (NestSide >= 0 && FMath::IsNearlyEqual(Yaw, NestYaw, 0.01f)) Yaw += FMath::FindDeltaAngleDegrees(Yaw, NestSide * 90.f);
 	}
+	NestSide = -1;
+	bWantNest = false;
 	bAtNest = false;
 }
 
@@ -186,6 +199,7 @@ void AAntCameraPawn::FrameBlock(const FVector& Center, const FVector& Size, floa
 void AAntCameraPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	TurnedFor = FMath::Max(TurnedFor - DeltaSeconds, 0.f);
 	if (bFirst)
 	{
 		CurYaw = Yaw; CurPitch = Pitch; CurDistance = Distance; CurTarget = Target;

@@ -18,6 +18,16 @@ namespace AntSim
     /// Bodenspalten (x + sizeX * z), die beim Öffnen stehen bleiben: Bach mit Ufer, Läusepflanze und Schalen mit Flüssigkeit
     ANTSIM_API std::vector<char> NestKeep(const Habitat& habitat, const GridInfo& grid);
 
+    /// Kamerafahrt ans geöffnete Nest: worauf sie blickt, wie steil und wie viel von den Kammern dabei wirklich zu sehen ist.
+    struct NestView
+    {
+        float3 lo, hi;       // Kasten um die gezeigten Kammern (cm, Simulation)
+        float down = 36.0f;  // Blick nach unten (Grad)
+        float turn = 0.0f;   // Kamera seitlich herumgerückt (Grad, + = zur nächsten Seite 0>1>2>3), wenn Bach oder Pflanze davor stehen
+        float seen = 0.0f;   // 0..1: Anteil der Proben auf den Kammerböden mit freier Sicht zur Kamera
+        bool any = false;
+    };
+
     struct ANTSIM_API NestWindow
     {
         /// Eine aufgeschnittene Kammer: Spalten u0..u1, Zeilen y0..y1, depth = Tiefe der Wand hinter ihrer vorderen Hälfte (Zellen)
@@ -28,6 +38,8 @@ namespace AntSim
         /// Tiefe ab der Scheibe, die weggelassen wird, in 1/CutInfo::OpenUnit Zelle: Open[u + y * U]. Leer = keine Öffnung.
         std::vector<short> Open;
         int U = 0, Y = 0, Side = 0;
+        int For = 0;          // Seite, von der der Spieler schaut. Liegt dort der Bach davor, ist Side eine andere.
+        NestView View;        // dazu die Kamera
         int Lowest = 0;       // tiefste Nestzelle (y), fürs Ausrichten der Kamera
         int NestColumns = 0;  // Spalten mit Nest; 0 = nichts zu öffnen
 
@@ -40,6 +52,15 @@ namespace AntSim
                    const NativeArray<ushort>& distOut, int side, float steep = 1.3f, float amount = 1.0f, const std::vector<float>* relief = nullptr,
                    const int3* heart = nullptr, const std::vector<char>* keep = nullptr,
                    const std::vector<int3>* brood = nullptr);
+
+        /// Kamera auf der Seite from für diese (ganz offene) Grube
+        NestView Look(const GridInfo& grid, const NativeArray<byte>& cells, int from) const;
+
+        /// Welche Seite gehört geöffnet, wenn der Spieler von from schaut? Meist dieselbe. Versperren dort Bach oder Schalen die Sicht
+        /// (ihre Erde bleibt stehen), die Seite, in deren Grube man von from aus am besten hineinsieht.
+        static int BestSide(const GridInfo& grid, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight,
+                            const NativeArray<ushort>& distOut, int from, const int3* heart, const std::vector<char>* keep,
+                            const std::vector<int3>* brood, NestView& view);
 
         /// Trägt die Öffnung in einen Schnitt ein. Das Fenster muss leben, solange der Schnitt benutzt wird.
         void Apply(CutInfo& cut) const

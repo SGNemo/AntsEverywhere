@@ -78,7 +78,9 @@ namespace AntCam
 			// Etwas hinter und über dem Kopf, damit beide Fühler ganz im Bild sind und keiner die Kamera durchstößt (PC-Runde 25). Klettert
 			// sie draußen steil, rückt die Kamera weiter ab: So sieht man sie mit den Fühlern vor dem Halm oder Stein statt nur Himmel.
 			const float Steep = std::clamp((fwd.y - 0.3f) / 0.5f, 0.f, 1.f) * std::clamp(sky, 0.f, 1.f);
-			const float3 Eye = head + up * ((0.115f + 0.17f * Steep) * S + 0.45f * Back) - fwd * ((0.10f - 0.03f * Steep) * S + Back);
+			// Hinter der Königin höher und mit Blick auf ihre Brust: Ihr langer Hinterleib füllte sonst das Bild (PC-Runde 26)
+			const float Big = std::clamp((S - 1.25f) / 0.3f, 0.f, 1.f);
+			const float3 Eye = head + up * ((0.115f + 0.17f * Steep) * S + (0.45f + 0.40f * Big) * Back) - fwd * ((0.10f - 0.03f * Steep) * S + Back);
 			// freier Weg vom Kopf zum Platz der Kamera
 			const float3 Way = Eye - Seat;
 			const float Len = m::length(Way);
@@ -111,7 +113,7 @@ namespace AntCam
 			}
 			lean = lean < 0.f || Dt <= 0.f ? Want : lean + (Want - lean) * (1.f - std::exp(-Dt / 0.6f));
 			const float3 Ego = Turn(fwd, m::cross(up, fwd), Down - lean);
-			const float3 D = m::normalizesafe(m::lerp(Ego, m::normalizesafe(head + fwd * 0.12f - P.pos, Ego), Behind), Ego);
+			const float3 D = m::normalizesafe(m::lerp(Ego, m::normalizesafe(m::lerp(head + fwd * 0.12f, B.thorax, 0.7f * Big) - P.pos, Ego), Behind), Ego);
 			float3 Dy = Turn(D, up, Yaw * 0.0174533f);
 			// Unter freiem Himmel klettert sie auch senkrecht an Halmen und Steinen: ihr Blick zeigte dann nur Himmel, und das Bild
 			// lag auf der Seite (PC-Runde 23). Dort bleibt der Blick nah am Waagrechten und das Bild fast aufrecht.
