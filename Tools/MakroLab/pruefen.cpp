@@ -30,9 +30,7 @@ int main()
 	}
 	Check(bRange, "Brennweite bleibt immer kürzer als der Abstand, Sensor im erlaubten Bereich");
 	Check(bMatch, "gewünschte Unschärfe kommt heraus");
-	const AntMacro::Lens Far = AntMacro::For(60.f, 40.f, 1.f);
-	Check(1920.f * AntMacro::BlurOf(Far, 40.f, 50.f) < 1.6f, "ganzes Becken: Erdwand 10 cm vor der Schärfe bleibt scharf");
-	Check(1920.f * AntMacro::BlurOf(Far, 40.f, 110.f) > 2.5f, "ganzes Becken: Bäumchen weit dahinter leicht unscharf");
+	Check(!AntMacro::For(33.f, 40.f, 1.f).bOn, "Startansicht und ganzes Becken: aus");
 	Check(!AntMacro::For(2.f, 40.f, 0.f).bOn, "Stärke 0: aus");
 	Check(AntMacro::For(2.f, 40.f, 3.f).SensorMm * 1.374f < 20.f, "auch bei Stärke 3 gültig");
 
@@ -41,7 +39,7 @@ int main()
 	const float3 Cam(0, 0, 0), Fwd(0, 0, 1);
 	float Depth = 0.f;
 	auto All = [](const float3&) { return true; };
-	const auto Pick = [&](int Cur, auto Vis) { return AntMacro::PickAnt(B, (int)B.size(), Cam, Fwd, 0.364f, 18.f, Cur, Vis, Depth); };
+	const auto Pick = [&](int Cur, auto Vis) { return AntMacro::PickAnt(B, (int)B.size(), Cam, Fwd, 0.364f, AntMacro::NoneCm, Cur, Vis, Depth); };
 	Check(Pick(-1, All) == 1 && std::abs(Depth - 1.97f) < 1e-3f, "nächste an der Bildmitte, scharf auf ihrer Vorderseite");
 	Check(Pick(0, All) == 0, "bisherige behält die Schärfe, solange sie nahe der Mitte ist");
 	B[0] = At(0.6f, 2.f);

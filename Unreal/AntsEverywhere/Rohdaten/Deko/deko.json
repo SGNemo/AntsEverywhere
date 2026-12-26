@@ -44,46 +44,46 @@
   "textur": "blattpflanze"
  },
  "SM_Broesel_A": {
-  "dreiecke": 60800,
+  "dreiecke": 86400,
   "max": [
-   0.416,
-   0.404,
-   0.086
+   0.429,
+   0.425,
+   0.108
   ],
   "min": [
-   -0.417,
-   -0.422,
-   -0.09
+   -0.43,
+   -0.443,
+   -0.116
   ],
   "quelle": "biotop",
   "textur": "krume"
  },
  "SM_Broesel_B": {
-  "dreiecke": 60800,
+  "dreiecke": 86400,
   "max": [
-   0.427,
-   0.368,
-   0.091
+   0.439,
+   0.404,
+   0.117
   ],
   "min": [
-   -0.386,
-   -0.413,
-   -0.075
+   -0.418,
+   -0.431,
+   -0.089
   ],
   "quelle": "biotop",
   "textur": "krume"
  },
  "SM_Broesel_C": {
-  "dreiecke": 60800,
+  "dreiecke": 86400,
   "max": [
-   0.429,
-   0.418,
-   0.094
+   0.442,
+   0.432,
+   0.115
   ],
   "min": [
-   -0.393,
-   -0.413,
-   -0.095
+   -0.405,
+   -0.425,
+   -0.123
   ],
   "quelle": "biotop",
   "textur": "krume"
@@ -121,12 +121,12 @@
   "max": [
    1.034,
    1.523,
-   0.528
+   0.529
   ],
   "min": [
    -1.057,
    -1.518,
-   -0.06
+   -0.062
   ],
   "quelle": "biotop",
   "textur": "falllaub"
@@ -136,12 +136,12 @@
   "max": [
    0.651,
    1.393,
-   0.722
+   0.721
   ],
   "min": [
    -0.54,
-   -1.335,
-   -0.062
+   -1.334,
+   -0.063
   ],
   "quelle": "biotop",
   "textur": "falllaub"
@@ -154,9 +154,9 @@
    0.742
   ],
   "min": [
-   -0.82,
+   -0.821,
    -1.213,
-   -0.041
+   -0.04
   ],
   "quelle": "biotop",
   "textur": "falllaub"
@@ -201,7 +201,7 @@
   "min": [
    -0.616,
    -1.348,
-   -0.083
+   -0.082
   ],
   "quelle": "biotop",
   "textur": "falllaub"
@@ -237,16 +237,16 @@
   "textur": "falllaub"
  },
  "SM_Falllaub_I": {
-  "dreiecke": 5408,
+  "dreiecke": 5468,
   "max": [
-   0.762,
-   1.239,
-   0.404
+   0.759,
+   1.246,
+   0.405
   ],
   "min": [
-   -0.762,
-   -1.192,
-   -0.031
+   -0.766,
+   -1.185,
+   -0.03
   ],
   "quelle": "biotop",
   "textur": "falllaub"
@@ -254,14 +254,14 @@
  "SM_Falllaub_J": {
   "dreiecke": 5520,
   "max": [
-   0.52,
+   0.521,
    1.168,
-   0.571
+   0.572
   ],
   "min": [
    -0.392,
    -1.082,
-   -0.035
+   -0.034
   ],
   "quelle": "biotop",
   "textur": "falllaub"
@@ -276,7 +276,7 @@
   "min": [
    -0.974,
    -1.618,
-   -0.062
+   -0.061
   ],
   "quelle": "biotop",
   "textur": "falllaub"
@@ -314,14 +314,14 @@
  "SM_Falllaub_N": {
   "dreiecke": 5600,
   "max": [
-   0.627,
+   0.628,
    1.649,
    0.859
   ],
   "min": [
    -0.494,
    -1.495,
-   -0.08
+   -0.079
   ],
   "quelle": "biotop",
   "textur": "falllaub"
@@ -331,12 +331,12 @@
   "max": [
    1.109,
    1.065,
-   0.585
+   0.584
   ],
   "min": [
    -1.064,
    -1.969,
-   -0.047
+   -0.049
   ],
   "quelle": "biotop",
   "textur": "falllaub"
@@ -346,10 +346,10 @@
   "max": [
    0.942,
    1.201,
-   0.682
+   0.683
   ],
   "min": [
-   -0.824,
+   -0.825,
    -1.304,
    -0.097
   ],
@@ -551,7 +551,7 @@
   "textur": "fels4"
  },
  "SM_Gras_A": {
-  "dreiecke": 10143,
+  "dreiecke": 15663,
   "max": [
    0.896,
    0.842,
@@ -566,7 +566,7 @@
   "textur": "gras"
  },
  "SM_Gras_B": {
-  "dreiecke": 9470,
+  "dreiecke": 14014,
   "max": [
    1.178,
    1.366,
@@ -581,7 +581,7 @@
   "textur": "gras"
  },
  "SM_Gras_C": {
-  "dreiecke": 37872,
+  "dreiecke": 42512,
   "max": [
    0.275,
    1.69,
@@ -596,7 +596,7 @@
   "textur": "gras"
  },
  "SM_Gras_D": {
-  "dreiecke": 19392,
+  "dreiecke": 22944,
   "max": [
    0.833,
    1.007,
@@ -611,7 +611,7 @@
   "textur": "gras"
  },
  "SM_Gras_E": {
-  "dreiecke": 21144,
+  "dreiecke": 26680,
   "max": [
    1.647,
    1.017,
@@ -626,7 +626,7 @@
   "textur": "gras"
  },
  "SM_Gras_F": {
-  "dreiecke": 1504,
+  "dreiecke": 1856,
   "max": [
    0.606,
    0.526,
@@ -641,22 +641,22 @@
   "textur": "gras"
  },
  "SM_Gras_G": {
-  "dreiecke": 416,
+  "dreiecke": 1072,
   "max": [
-   0.349,
+   0.35,
    0.201,
    1.018
   ],
   "min": [
    -0.006,
-   -0.03,
+   -0.029,
    -0.026
   ],
   "quelle": "biotop",
   "textur": "gras"
  },
  "SM_Gras_H": {
-  "dreiecke": 1136,
+  "dreiecke": 2960,
   "max": [
    0.071,
    1.07,
@@ -671,7 +671,7 @@
   "textur": "gras"
  },
  "SM_Halm_A": {
-  "dreiecke": 8584,
+  "dreiecke": 14520,
   "max": [
    0.693,
    0.822,
@@ -686,7 +686,7 @@
   "textur": "halm"
  },
  "SM_Halm_B": {
-  "dreiecke": 15632,
+  "dreiecke": 22416,
   "max": [
    1.157,
    1.229,
@@ -695,13 +695,13 @@
   "min": [
    -1.021,
    -0.733,
-   -0.028
+   -0.029
   ],
   "quelle": "biotop",
   "textur": "halm"
  },
  "SM_Halm_C": {
-  "dreiecke": 12056,
+  "dreiecke": 18920,
   "max": [
    1.435,
    1.016,
@@ -716,7 +716,7 @@
   "textur": "halm"
  },
  "SM_Halm_D": {
-  "dreiecke": 32819,
+  "dreiecke": 57939,
   "max": [
    1.892,
    1.406,
@@ -731,7 +731,7 @@
   "textur": "halm"
  },
  "SM_Halm_E": {
-  "dreiecke": 30667,
+  "dreiecke": 55643,
   "max": [
    1.237,
    1.2,
@@ -1050,13 +1050,13 @@
   "dreiecke": 26124,
   "max": [
    0.819,
-   0.888,
+   0.886,
    1.243
   ],
   "min": [
    -0.705,
    -0.991,
-   -0.009
+   -0.011
   ],
   "quelle": "biotop",
   "textur": "kraut"
@@ -1064,14 +1064,14 @@
  "SM_Kraut_B": {
   "dreiecke": 25004,
   "max": [
-   0.986,
+   0.98,
    0.703,
-   0.87
+   0.869
   ],
   "min": [
    -0.901,
-   -0.836,
-   0.005
+   -0.834,
+   -0.003
   ],
   "quelle": "biotop",
   "textur": "kraut"
@@ -1081,7 +1081,7 @@
   "max": [
    0.75,
    0.98,
-   1.269
+   1.267
   ],
   "min": [
    -0.588,
@@ -1094,14 +1094,14 @@
  "SM_Kraut_D": {
   "dreiecke": 122314,
   "max": [
-   0.763,
+   0.757,
    0.851,
-   1.244
+   1.243
   ],
   "min": [
-   -1.106,
-   -0.736,
-   -0.008
+   -1.107,
+   -0.732,
+   -0.012
   ],
   "quelle": "biotop",
   "textur": "kraut"
@@ -1109,14 +1109,14 @@
  "SM_Kraut_E": {
   "dreiecke": 19060,
   "max": [
-   1.138,
-   0.817,
-   1.046
+   1.137,
+   0.813,
+   1.045
   ],
   "min": [
    -0.707,
-   -0.835,
-   -0.0
+   -0.827,
+   -0.005
   ],
   "quelle": "biotop",
   "textur": "kraut"

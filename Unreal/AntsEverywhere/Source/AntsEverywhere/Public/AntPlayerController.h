@@ -42,6 +42,8 @@ public:
 	void FlyCamera();
 	/// Auf der Königin (K) oder einer zufälligen Ameise (J) mitlaufen; J noch einmal nimmt eine andere.
 	void RideAnt(bool bQueen);
+	/// Bei der Pflege zuschauen: 1 = Königin, 2 = Brut (Konsole: ant.kamera pflege | brut).
+	void WatchCare(int32 What);
 	/// Zurück zur Kamera, die um das Terrarium kreist.
 	void LeaveCloseCamera();
 	/// Zweites Terrarium mit dem Schlauch anstecken und beide zeigen.

@@ -82,6 +82,13 @@ namespace AntSim
 
     namespace TaskRules
     {
+        /// Viele finden keinen Platz im Nest: so viel dichter rücken die Ruhenden zusammen (1 = normal)
+        inline float Tight(const TaskSettings& s, int waiting, int ants)
+        {
+            if (s.restAirTight <= s.restAir || s.restAir <= 0.0f) return 1.0f;
+            return math::lerp(1.0f, s.restAirTight / s.restAir, math::saturate(5.0f * (float)waiting / (float)math::max(1, ants) - 0.1f));
+        }
+
         /// Ruheplätze in einem 4-mm-Block: nach der Fläche mit Halt (mindestens 3), aber nie mehr, als Leiber in die Luft passen (mindestens 1).
         inline float RestPlaces(float perArea, float perAir, int spots, int air, float mm)
         {

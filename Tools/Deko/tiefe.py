@@ -174,7 +174,7 @@ def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
         glatt = lambda x, h: linie(grob, x[:, None], np.ones(33), grob, h)[:, 0]
         qm, qh = glatt(0.5 * (kan[0] + kan[1]), 0.05), np.maximum(glatt(0.5 * (kan[1] - kan[0]), 0.06), 1e-6)
         lang = float(np.linalg.norm(np.diff(linie(t, p, np.ones(len(t)), grob, 0.03), axis=0), axis=1).sum())
-        n = int(np.clip(lang / 0.045, 14, 72))
+        n = int(np.clip(lang / 0.045 * (1.0 + 1.6 * min(float(np.max(qh)) * lang / tl / 0.10, 1.0)), 14, 128))    # breite Halme feiner: ihre Silhouette knickt sonst sichtbar
         orte = np.linspace(0, 1, n)
         rel = (q - np.interp(t, grob, qm)) / np.interp(t, grob, qh)
         C = linie(t, p, np.ones(len(t)), orte, 0.13)

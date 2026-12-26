@@ -165,11 +165,15 @@ public:
 	bool bWantFocus = false;
 	/// Tiefe (cm entlang der Blickachse) der Ameise in der Bildmitte, 0 = dort ist keine. Gilt für das letzte Bild.
 	float FocusAntDepth = 0.f;
+	float FocusRockDepth = 0.f; // gezeichnete Oberfläche eines Steins oder Stamms in der Bildmitte (cm), 0 = keiner
 
 	// ---------------------------------------------------------------- Kamera im Nest (AntRideCam.h)
 	/// Mitlaufen: Die Kamera sitzt auf dieser Ameise. bQueen = Königin, sonst eine zufällige Arbeiterin (jedes Mal eine andere).
 	/// false = keine da.
 	bool StartRide(bool bQueen);
+	/// Zuschauen statt mitlaufen: 1 = Königin und ihre Ammen, 2 = Brut, die gerade gepflegt wird. false = nichts davon da.
+	bool StartWatch(int32 What);
+	bool IsWatching() const { return RideAnt >= 0 && WatchWhat != 0; }
 	void StopRide();
 	bool IsRiding() const { return RideAnt >= 0; }
 	bool IsRidingQueen() const { return RideAnt >= 0 && bRideQueen; }
@@ -305,6 +309,11 @@ private:
 	int32 PhotoAnt = -1, LastPhotoAnt = -1; // Tier auf dem Prüfbild (-1 = keins)
 	float PhotoClear = 0.f;
 	FVector PhotoLook = FVector::ZeroVector; // Zielpunkt der Kamera, Raum des Terrariums
+	int32 WatchWhat = 0;     // StartWatch
+	int32 WatchBrood = -1;   // dieses Stück Brut ist im Bild
+	float WatchIdle = 0.f;   // so lange (s) kümmert sich schon keine mehr darum
+	/// Worauf die Zuschau-Kamera blickt (im Terrarium, cm). false = nichts da.
+	bool WatchPoint(float DeltaSeconds, FVector& Out);
 	int32 CutBeforeRide = 0; // Der Schnitt ist beim Mitlaufen zu, danach wieder wie vorher
 	/// Mitlauf-Kamera ein Bild weiter; setzt die Kamera, bevor die Ameisen für dieses Bild gezeichnet werden.
 	void UpdateRide(float DeltaSeconds);

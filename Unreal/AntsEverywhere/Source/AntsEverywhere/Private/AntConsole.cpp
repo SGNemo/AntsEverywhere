@@ -10,6 +10,7 @@
 //   ant.keeper zucker | insekt [0-2] | wasser | befeuchten | heizen 28 | raum 24 | stoeren | winter [tage] | abfall | laeuse | marienkaefer [1|0] | licht [auto|an|aus|rot] | endlos [1|0]   Eingriffe des Halters
 //   ant.kamera nah [Abstand]      wie Mausrad: so nah (cm) an den Zielpunkt, z. B. an die Kammern
 //   ant.kamera frei | koenigin | zufall [Abstand] | normal   im Nest fliegen, auf einer Ameise mitlaufen (AntRideCam.h)
+//   ant.kamera pflege | brut [Abstand 0.35-1.5]   zuschauen, wie Ammen die Königin oder die Brut pflegen (steht still, sucht sich selbst freie Sicht)
 //   ant.habitat                   Umgebung (Kolonietag, Uhrzeit, Temperatur, Vorräte) ins Log
 //   ant.anstecken | ant.terrarium 1-3   zweites Terrarium mit Schlauch anstecken / Kamera auf 1, 2 oder beide (3)
 //   ant.intro menue | film [sekunde] [halt] | glas [tage] | einsetzen | aus   Startmenü, Hochzeitsflug, Reagenzglas (AntIntro.cpp)
@@ -163,7 +164,7 @@ namespace
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdCamera(
-		TEXT("ant.kamera"), TEXT("ant.kamera frei | koenigin | zufall [Abstand in cm] | nah [Abstand in cm] | normal: fliegen, auf einer Ameise mitlaufen, heranfahren, zurück"),
+		TEXT("ant.kamera"), TEXT("ant.kamera frei | koenigin | zufall | pflege | brut [Abstand in cm] | nah [Abstand in cm] | normal: fliegen, auf einer Ameise mitlaufen, heranfahren, zurück"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) {
 			AAntTerrarium* T = FindTerrarium(W);
 			AAntPlayerController* PC = FindPC(W);
@@ -181,6 +182,8 @@ namespace
 			if (What.StartsWith(TEXT("f"))) PC->FlyCamera();
 			else if (What.StartsWith(TEXT("k"))) PC->RideAnt(true);
 			else if (What.StartsWith(TEXT("z"))) PC->RideAnt(false);
+			else if (What.StartsWith(TEXT("p"))) PC->WatchCare(1);
+			else if (What.StartsWith(TEXT("b"))) PC->WatchCare(2);
 		}));
 
 	FAutoConsoleCommandWithWorldAndArgs GAntCmdPhoto(
