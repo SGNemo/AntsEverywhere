@@ -201,7 +201,7 @@ bpy.data.objects.remove(bpy.context.object)
 for k in range(26):
     ort_ = fuss_[r_.integers(len(fuss_))] * [1, 1, 0] + [0, -.03, -.03]
     wf = np.concatenate([wf, kd + len(wv)])
-    wv = np.concatenate([wv, ort_ + kp * (.006 + .016 * r_.random() ** 3)])
+    wv = np.concatenate([wv, ort_ + kp * (.010 + .018 * r_.random() ** 3)])
     wd = np.concatenate([wd, np.tile([k / 63, 0, 0, 0, -3 / 12, .02], (len(kp), 1))])
     wn = np.concatenate([wn, kp])
 np.savez(os.path.join(OUT, "stufe.npz"), fv=fv, ff=ff, fuv=fuv, spalt=spalt, wv=wv, wf=wf, wd=wd, wn=wn, lauf=np.array(json.load(open(os.path.join(HERE, "bachlauf.json")))))

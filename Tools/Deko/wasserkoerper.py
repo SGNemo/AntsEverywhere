@@ -42,7 +42,7 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     """bahnen: Liste (P, L, W, A, menge [cm³/s je Bahn]). Zurück: v, f, daten (Rand, Weiß, Fuß, quer, Laufzeit, Dicke), Normalen, Luft ohne das Ausblenden am Fuß"""
     lo, hi = np.array([-1.1, -1.3, -.2]), np.array([1.75, 1.45, 2.95])
     dim = np.ceil((hi - lo) / H).astype(int)
-    masse = np.zeros(dim)
+    masse, haftend = np.zeros(dim), np.zeros(dim)                                              # frei fallend, am Fels laufend
     pk, pt, pw = [], [], []
     for k, (P, L, W, A, menge) in enumerate(bahnen):
         n, S = A.shape
@@ -52,9 +52,9 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
             e = np.flatnonzero(A[i])[-1] + 1
             if e < 8:
                 continue
-            # im freien Fall wachsen sie, dünne Rinnsale reißen unten in Tropfen (Plateau-Rayleigh)
+            # im freien Fall wachsen sie; ganz reißen die Stränge auf so kurzer Strecke nicht ab
             fall = np.cumsum(L[i, :e] > .05) * dt
-            stark = np.clip(.18 + fall * (26 if menge * n < .3 else 13), 0, .95)
+            stark = np.clip(.15 + fall * 6, 0, .45)
             # das Rinnsal pendelt etwas, je weiter es fällt
             p = P[i, :e] + np.c_[np.sin(t[:e] * 75 + k * 2.3), .6 * np.sin(t[:e] * 58 + k), 0 * t[:e]] * np.clip(fall * 1.1, 0, .035)[:, None]
             perle = 1 + stark * np.sin(t[:e] * 170 + 2.1 * np.sin(t[:e] * 61 + k) + k * 1.7) + .12 * np.sin(t[:e] * 330 + k)
@@ -64,11 +64,14 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
             g = np.tile(m[:-1] / s, s)
             c = np.floor((q - lo) / H).astype(int)
             ok = ((c >= 0) & (c < dim)).all(1)
-            np.add.at(masse, tuple(c[ok].T), g[ok])
+            ok &= q[:, 0] < 1.3                                                                 # rechts daneben hinge das Wasser über den Felsrand
+            am = np.tile(L[i, :e - 1] < .05, s)
+            np.add.at(masse, tuple(c[ok & ~am].T), g[ok & ~am])
+            np.add.at(haftend, tuple(c[ok & am].T), g[ok & am])
             pk.append(p); pt.append(t[:e]); pw.append(W[i, :e] * .38 + np.clip(.10 - p[:, 2], 0, .10) * 2.4)
-    wasser = nd.gaussian_filter(masse / H ** 3, 1.7)                                          # Anteil Wasser je Zelle
-    print("  Wasser im Raster %.3f cm³" % masse.sum())
-    nah = nd.binary_dilation(wasser > .03, iterations=4)
+    wasser, film = (nd.gaussian_filter(x / H ** 3, 1.7) for x in (masse, haftend))                                          # Anteil Wasser je Zelle
+    print("  Wasser im Raster %.3f cm³" % (masse.sum() + haftend.sum()))
+    nah = nd.binary_dilation(wasser + film > .03, iterations=4)
     idx = np.argwhere(nah)
     ort = lo + (idx + .5) * H
     fels = fels_abstand(fv, ff)
@@ -76,7 +79,9 @@ def koerper(bahnen, fv, ff, dt, dreiecke=60000):
     s = np.minimum(np.where(np.isfinite(s), s, 9), ort[:, 2])
     feld = np.zeros(dim)
     # Wasser rundet sich: unterhalb von einem Viertel Füllung reißt es, darüber steht es prall
-    feld[tuple(idx.T)] = np.clip(wasser[tuple(idx.T)] / .62, 0, 1.6) * .9 + 1 / (1 + np.exp(np.clip((s + NASS) / .009, -40, 40)))
+    # am Fels ist der Film dünn, höchstens knapp 1 mm: dicker stünde er wie Gelee
+    voll = wasser[tuple(idx.T)] + film[tuple(idx.T)] * np.clip((.10 - s) / .045, 0, 1)
+    feld[tuple(idx.T)] = np.clip(voll / .62, 0, 1.6) * .9 + 1 / (1 + np.exp(np.clip((s + NASS) / .009, -40, 40)))
     feld = nd.gaussian_filter(feld, .8)
     v, f, _, _ = marching_cubes(feld, .5, mask=nd.binary_erosion(nah, iterations=2))
     me = bpy.data.meshes.new("koerper")

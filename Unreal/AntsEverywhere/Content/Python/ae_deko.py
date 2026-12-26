@@ -462,6 +462,9 @@ float4 bl = w.Blasen(p * float2(24.0, 44.0));
 float weiss = luft * saturate(1.15 * smoothstep(0.36, 0.86, zieh + 0.28 * luft - 0.08) * (0.40 + 0.75 * korn) + 0.25 * bl.z);
 n = normalize(n + luft * (0.35 * (quer * bl.x + ab * bl.y) + quer * (0.8 * (zieh - 0.5)) + ab * (0.5 * (korn - 0.5))));
 NormalWS = n;
+// schnelle Wasserfäden fangen auf ihren Kämmen Himmelslicht: feine helle Längsstreifen
+weiss = max(weiss, (1.0 - tropfen) * 0.42 * smoothstep(0.52, 0.76, 0.5 * w.R(float2(P.x * 70.0 + 3.0, p.y * 1.7)) + 0.5 * w.R(float2(P.y * 70.0 + 9.0, p.y * 1.7))) *
+	smoothstep(0.42, 0.62, 0.5 * w.R(float2(P.x * 21.0, p.y * 0.8 + 11.0)) + 0.5 * w.R(float2(P.y * 21.0, p.y * 0.8 + 5.0))) * smoothstep(0.03, 0.12, Dicke) * (1.0 - smoothstep(0.4, 0.8, N.z)));
 float nv = saturate(dot(n, V));
 // Lichtbrechung: Wohin ginge der Strahl ohne Wasser, wohin geht er mit? Der Unterschied verschiebt das Bild dahinter.
 float3 T = refract(-V, n, 1.0 / 1.33);
@@ -469,7 +472,10 @@ float3 n0 = normalize(N);
 float d1 = (0.02 + Dicke) / max(0.35, -dot(T, n0)), d0 = (0.02 + Dicke) / max(0.35, dot(V, n0));
 Versatz = T * d1 + V * d0;
 Versatz.z *= 0.3; // sonst stehen die Schichten des Felsens als Querbänder im Wasser
-Versatz *= min(1.0, 0.13 / max(length(Versatz), 1e-4)) * smoothstep(0.0, 0.8, Rand); // am Rand springt das Bild dahinter nicht
+// Ein freier runder Strang ist eine Linse: Der Strahl knickt auch beim Austritt, und der Fels liegt weiter dahinter. Ohne das wirkt er wie flaches Glas
+float frei = smoothstep(0.10, 0.24, Dicke) * (1.0 - tropfen);
+Versatz.xy *= 1.0 + 2.2 * frei;
+Versatz *= min(1.0, lerp(0.13, 0.42, frei) / max(length(Versatz), 1e-4)) * smoothstep(0.0, 0.8, Rand); // am Rand springt das Bild dahinter nicht
 // An den runden Rändern lenkt das Wasser den Blick zur Seite: dort wird es dunkler. Dickes Wasser schluckt etwas Rot.
 float fr = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
 float kante = pow(1.0 - nv, 2.5);

@@ -597,6 +597,10 @@ namespace Deko
 				const float weit = 0.8f * Ausladung(i.mesh) * i.scale;
 				if (weit < 0.25f) return false;
 				const float x = (i.pos.x - gr.g.origin.x) / gr.g.cell, z = (i.pos.z - gr.g.origin.z) / gr.g.cell;
+				// Sichtgasse vor dem Fall, nach vorn breiter: Halme davor verdecken ihn und nehmen ihm das Licht
+				const AntSim::StreamPoint& fall = w.Habitat.Stream.front();
+				const float vor = fall.pos.z - z;
+				if (weit > 0.35f && i.mesh != AstA && i.mesh != AstB && !(i.mesh >= FalllaubA && i.mesh <= StreuH) && vor > -4.0f && vor < 80.0f && m::abs(x - fall.pos.x) < 20.0f + 0.30f * vor) return true;
 				return gr.Inside(x, z) && w.Habitat.StreamEdge[gr.Column(x, z)] * gr.g.cell < weit && gr.Height(x, z) < w.Habitat.DecoBodies.back().center.y + 8.0f;
 			}), out.end());
 	}
