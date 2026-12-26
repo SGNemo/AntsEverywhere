@@ -112,11 +112,11 @@ void AAntCameraPawn::ResetView(const FVector& Center, float Dist)
 
 void AAntCameraPawn::FrameLandscape(const FVector& Center, const FVector& Size, float GroundZ)
 {
-	// 9 Grad: Der obere Bildrand liegt knapp über dem Horizont, so steht hinter den Pflanzen der Wald. Die Ansicht auf das
+	// 6 Grad: Der obere Bildrand liegt knapp über dem Horizont, so steht hinter den Pflanzen der Wald. Die Ansicht auf das
 	// ganze Becken zeigte zu vier Fünfteln Erdwand (PC-Runde 22)
 	const float TanX = FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5f));
-	ResetView(FVector(Center.X, Center.Y, GroundZ + 0.5f), FMath::Clamp((float)Size.Y * 0.5f / TanX + (float)Size.X * 0.5f, MinDistance, MaxDistance));
-	Pitch = 9.f;
+	ResetView(FVector(Center.X, Center.Y, GroundZ + 2.5f), FMath::Clamp((float)Size.Y * 0.5f / TanX + (float)Size.X * 0.5f, MinDistance, MaxDistance));
+	Pitch = 6.f;
 	LandscapeTarget = Target;
 	bLandscape = true;
 }

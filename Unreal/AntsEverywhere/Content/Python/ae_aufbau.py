@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 109  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 110  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -973,8 +973,8 @@ float fleck = sin(P.x * 0.21 + 1.7 * sin(P.y * 0.13)) * sin(P.y * 0.17 + 1.3 * s
 float hell = dot(foto, float3(0.2126, 0.7152, 0.0722));
 foto = lerp(hell * float3(0.62, 0.46, 0.31), hell * float3(0.30, 0.42, 0.13), smoothstep(0.05, 0.55, fleck)) * (0.85 + 0.3 * fleck);
 """
-ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.10, 1.0, 0.82)
-NATUR_BRIGHTNESS = 0.55  # zu wald_2k.hdr: dunkle Stämme, helle Lücken. Das alte Foto (0,80) war auf dem PC eine leere, blasse Fläche (Runde 22)
+ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.04, 1.0, 0.90)
+NATUR_BRIGHTNESS = 0.40  # zu wald_2k.hdr: dunkle Stämme, helle Lücken (0,55 war in Runde 24 überstrahlt). Das alte Foto (0,80) war auf dem PC eine leere, blasse Fläche (Runde 22)
 
 
 def wood_material(tex, cube=None, name="M_Holz", farbe="diff", groesse=120.0, code=EICHE_HLSL, ton=ZIMMER_TON):
@@ -1088,7 +1088,7 @@ float2 nah = q + float2(0.22 * sin(Zeit * 1.1) + 0.08 * sin(Zeit * 2.7 + q.y * 0
 float2 fern = q + float2(0.9 * sin(Zeit * 0.37), 0.6 * sin(Zeit * 0.29 + 2.0) + 0.3 * sin(Zeit * 0.8 + q.x * 0.05));
 float licht = Texture2DSampleLevel(Laub, LaubSampler, nah / 44.0, 0.0).r;
 licht *= Texture2DSampleLevel(Laub, LaubSampler, float2(0.8 * fern.x - 0.6 * fern.y, 0.6 * fern.x + 0.8 * fern.y) / 66.0 + float2(0.37, 0.11), 0.0).g;
-return lerp(0.22, 1.0, licht);   // ganz dunkel wird es nie: Licht kommt auch durch die Blätter
+return lerp(0.26, 1.0, licht);   // ganz dunkel wird es nie: Licht kommt auch durch die Blätter
 """
 
 
