@@ -429,7 +429,7 @@ bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 	static const TArray<FLinearColor> NoColors;
 	static const TArray<FProcMeshTangent> NoTangents;
 	BruchRoots->CreateMeshSection_LinearColor(0, V, Tri, N, Uv, NoColors, NoTangents, false);
-	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Deko_zweig.M_Deko_zweig"), AAntTerrarium::MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Deko_wurzel.M_Deko_wurzel"), AAntTerrarium::MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet))
 		BruchRoots->SetMaterial(0, M);
 	BruchRoots->SetVisibility(true);
 	return false;
