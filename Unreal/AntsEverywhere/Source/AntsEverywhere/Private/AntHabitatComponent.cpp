@@ -550,7 +550,10 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 	{
 		if (USkyLightComponent* Sky = It->GetLightComponent())
 		{
-			Apply(Sky, Sky->Intensity, (bDayNight ? Room : 1.f) * Xr * (bOut ? FMath::Lerp(NatureSkyNight, NatureSky, bRed ? 0.f : Day) : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
+			// Sitzt die Kamera im Nest, spiegelte sich der Himmel durch die Erde hindurch als weißer Saum in den Ameisen (PC-Runde 23)
+			const AAntTerrarium* Nest = Cast<AAntTerrarium>(GetOwner());
+			const float Cave = Nest ? FMath::Lerp(1.f, 0.12f, Nest->Inside) : 1.f;
+			Apply(Sky, Sky->Intensity, Cave * (bDayNight ? Room : 1.f) * Xr * (bOut ? FMath::Lerp(NatureSkyNight, NatureSky, bRed ? 0.f : Day) : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
 		}
 	}
 	// Das Zimmer-Foto leuchtet selbst (unlit) und muss mit dem Raumlicht dunkler werden (Tag AE_Zimmer aus ae_aufbau.py)
