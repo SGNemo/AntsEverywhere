@@ -17,7 +17,7 @@ import streu_backen as sb
 import tiefe as t
 
 K = 512                                                     # Bildkachel je Blattalter, 4 x 2 Kacheln
-GRUEN = [(0.120, 0.215, 0.040), (0.082, 0.165, 0.034), (0.060, 0.125, 0.030), (0.150, 0.205, 0.042)]      # frisch, reif, alt, gelblich (linear)
+GRUEN = [(0.082, 0.140, 0.034), (0.056, 0.102, 0.029), (0.042, 0.078, 0.026), (0.102, 0.132, 0.036)]      # frisch, reif, alt, gelblich (linear)
 
 
 def bilder():

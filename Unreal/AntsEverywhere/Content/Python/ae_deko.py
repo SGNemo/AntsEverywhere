@@ -54,8 +54,8 @@ PFLANZE = {
 # Größter Weg, den Wind und Scheibe einen Punkt schieben (cm, mit gut einem Viertel Reserve; nachgemessen mit Tools/Deko/weg.py).
 # Um diesen Weg bläst Nanite jede Gruppe von Dreiecken auf, bevor es sie als verdeckt oder außerhalb des Bildes aussortiert.
 # Mit 3 cm für alle blieb in Nahaufnahmen fast alles stehen, vor allem das Moos (100.000 Dreiecke je Polster).
-WEG = {"halm": 2.2, "gras": 2.2, "wedel": 2.2, "kraut": 2.1, "loewenzahn": 1.6, "immergruen": 1.6,
-       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6, "falllaub": 0.3}
+WEG = {"halm": 3.1, "gras": 3.2, "wedel": 3.1, "kraut": 2.1, "loewenzahn": 1.6, "immergruen": 1.6,
+       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6, "falllaub": 0.6}
 FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72), "wand": (0.62, 0.62, 0.62)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
