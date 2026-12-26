@@ -205,7 +205,7 @@ c = lerp(c, float3(0.045, 0.034, 0.023), staub * 0.34);
 // einzelne Staubkörnchen (rund 5 bis 15 µm, in Gruppen), je Tier an anderen Stellen: ganz sauber sieht keine Ameise aus, die gräbt
 float3 sk = q * 330.0 + D2 * 37.0 + steig * 0.004, sc = floor(sk), sh = frac(sin(float3(dot(sc, float3(12.99, 78.23, 37.72)), dot(sc, float3(39.35, 11.14, 83.16)), dot(sc, float3(73.16, 52.24, 9.15)))) * 4375.85);
 float krume = smoothstep(0.30, 0.16, length((sk - sc - 0.5 - (sh - 0.5) * 0.4) * (0.7 + 1.1 * sh.zxy)) + 0.10 * sin(dot(q, float3(2100.0, 3300.0, -1900.0))) + 0.08 * sin(dot(q, float3(-3700.0, 1500.0, 2900.0)))) * step(1.02 - 0.22 * gross, frac(sh.x * 7.3 + sh.y * 3.1)) * glatt * saturate(1.6 - px / 0.0009);
-c = lerp(c, float3(0.050, 0.038, 0.026) * (0.4 + 0.9 * sh.z), krume);
+c = lerp(c, float3(0.028, 0.021, 0.014) * (0.4 + 0.9 * sh.z), krume);
 staub = max(staub, krume);
 Rough = lerp(0.50 + 0.18 * gross + 0.08 * schlier, 0.45, auge);
 Rough = lerp(Rough, 0.55, flaum * nah);

@@ -161,6 +161,13 @@ def taster(v, sd, z0, x0, L, r, ringe=11, seiten=8):
     return P, N, (.30, 0, 0, 1), f if (g * N[f[:, 0]]).sum() > 0 else f[:, ::-1]
 
 
+def kappe(mitte, halb, hell, ringe=7, seiten=12):
+    """runder Abschluss für ein offenes Rohrende"""
+    b, a = np.linspace(0, np.pi, ringe), np.arange(seiten) * 2 * np.pi / seiten; N = np.stack([np.outer(np.sin(b), np.cos(a)), np.outer(np.sin(b), np.sin(a)), np.outer(np.cos(b), np.ones(seiten))], -1).reshape(-1, 3); P = np.array(mitte) + N * halb
+    i = np.arange((ringe - 1) * seiten); j = i // seiten * seiten + (i + 1) % seiten; f = np.concatenate([np.stack([i, j, j + seiten], 1)[seiten:], np.stack([i, j + seiten, i + seiten], 1)[:-seiten]]); g = np.cross(P[f[:, 1]] - P[f[:, 0]], P[f[:, 2]] - P[f[:, 0]])
+    return P, norm(N / np.array(halb)), (hell, 0, 0, 1), f if (g * N[f].mean(1)).sum() > 0 else f[:, ::-1]
+
+
 def norm(v):
     return v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-20)
 
@@ -256,7 +263,7 @@ def geissel(q, seiten=11, lang=11.0):
     mi = np.stack([np.polyval(np.polyfit(z, mi[:, a], 5), z) for a in (0, 1)], 1)
     a = np.arange(seiten) * 2 * np.pi / seiten; kr = np.stack([np.cos(a), np.sin(a)], 1)
     P = np.concatenate([(mi[:, None] + r[:, None, None] * kr).reshape(-1, 2), np.repeat(z, seiten)[:, None]], 1)
-    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3) * np.where(z < .93 * lang, .35, 1), seiten)      # Furchen nur schwach schattiert, sonst wirkt die Geißel gebändert
+    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3) * np.where(z < .93 * lang, .12, 1), seiten)      # Furchen nur schwach schattiert, sonst wirkt die Geißel gebändert
     N = norm(np.concatenate([np.tile(kr, (n, 1)), -steig[:, None]], 1))
     f = [q for i in range(n - 1) for j in range(seiten) for o, l in [(i * seiten, (j + 1) % seiten)]
          for q in ((o + j, o + l, o + seiten + l), (o + j, o + seiten + l, o + seiten + j))]
@@ -516,6 +523,9 @@ def main(ordner):
                 q["c"][:, 0] *= .62
                 for k in "vh":
                     q[k] = q[k].astype(np.float64); q[k][..., :2] *= .84
+                q["dazu"] = [kappe([0, -.05, 10.62], [.555, .565, .50], q["c"][np.abs(q["v"][:, 2] - 10.2) < .3, 0].mean())]      # das Rohr endet offen mit gezacktem Rand, ganz nah sah man hinein
+            if film == "Geissel":
+                q["dazu"] = [kappe([*(q["v"][q["v"][:, 2] < .3][:, :2].max(0) + q["v"][q["v"][:, 2] < .3][:, :2].min(0)) / 2, .05], [.27, .27, .25], .54)]
         elif film == "Kiefer":
             q["c"] = np.tile([.42, 0, 0, 1], (len(q["v"]), 1)) - np.clip(q["v"][:, 2:] - .55, 0, 1) * [.7, 0, 0, 0]   # rotbraun, Zähne dunkler
             q["h"] = q["h"].astype(np.float64)      # einzelne überlange Borsten kürzen, im Spiel stehen nur wenige und sie fallen auf
