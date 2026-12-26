@@ -177,6 +177,8 @@ public:
 	bool IsWatching() const { return RideAnt >= 0 && WatchWhat != 0; }
 	void StopRide();
 	bool IsRiding() const { return RideAnt >= 0; }
+	/// Stirnlampe auf Prüfbildern im Nest heller, sonst sieht man die Königin kaum (ant.foto).
+	float PhotoLamp() const { return PhotoAnt >= 0 ? 2.2f : 1.f; }
 	bool IsRidingQueen() const { return RideAnt >= 0 && bRideQueen; }
 	/// Prüfbild (Konsole ant.foto): hält an, stellt die freie Kamera an eine Ameise und räumt weg, was davor steht.
 	/// Kind 0 = Ameise auf der Erde, 1 = ihre Füße, 2 = ganze Königin, 3 = ihr Hals. Cm = Abstand (0 = Vorgabe).
