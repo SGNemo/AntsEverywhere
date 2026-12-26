@@ -13,7 +13,7 @@ namespace AntCam
 	using AntSim::float3;
 	namespace m = AntSim::math;
 
-	constexpr float NearClip = 0.02f;    // cm; die Fühler beginnen 0,5 mm vor der Kamera
+	constexpr float NearClip = 0.012f;   // cm; die Fühler beginnen 0,5 mm vor der Kamera
 	constexpr float RideFov = 84.f;      // waagrecht, Grad
 	constexpr float FlyFov = 60.f;
 	constexpr float RideFocusCm = 0.3f;  // scharf auf den Fühlerspitzen
@@ -75,7 +75,10 @@ namespace AntCam
 			const float3 Face = head + fwd * (0.075f * S) + up * (0.01f * S);
 			const float3 Seat = Back < 0.02f && !Solid(Face) ? Face : head + up * (0.03f * S);
 			// Aus ihrer Sicht: dicht über dem Scheitel, vor den eigenen Knien. So stehen die Fühler links und rechts im Bild.
-			const float3 Eye = head + up * (0.085f * S + 0.45f * Back) - fwd * (0.045f * S + Back);
+			// Etwas hinter und über dem Kopf, damit beide Fühler ganz im Bild sind und keiner die Kamera durchstößt (PC-Runde 25). Klettert
+			// sie draußen steil, rückt die Kamera weiter ab: So sieht man sie mit den Fühlern vor dem Halm oder Stein statt nur Himmel.
+			const float Steep = std::clamp((fwd.y - 0.3f) / 0.5f, 0.f, 1.f) * std::clamp(sky, 0.f, 1.f);
+			const float3 Eye = head + up * ((0.115f + 0.17f * Steep) * S + 0.45f * Back) - fwd * ((0.10f - 0.03f * Steep) * S + Back);
 			// freier Weg vom Kopf zum Platz der Kamera
 			const float3 Way = Eye - Seat;
 			const float Len = m::length(Way);
@@ -122,6 +125,20 @@ namespace AntCam
 				const float3 Flat = m::normalizesafe(m::normalizesafe(float3(Dy.x, 0, Dy.z), float3(0, 0, 0)) + float3(up.x, 0, up.z) * 0.5f, float3(0, 0, 1));
 				const float Y = Dy.y + (Highest - Dy.y) * sky;
 				Dy = Flat * std::sqrt(std::max(0.f, 1.f - Y * Y)) + float3(0, Y, 0);
+			}
+			// Die Fühler bleiben im Bild: Kopf und Fühler dürfen nur so weit neben der Bildmitte liegen (in PC-Runde 25 zeigten zwei von
+			// acht Bildern gar kein Tier). Wer sich mit der Maus umsieht, darf weiter weg schauen.
+			if (Behind < 1.f)
+			{
+				const float3 Aim = m::normalizesafe(head + m::lerp(fwd, F, 0.6f) * (0.14f * S) - P.pos, Dy);
+				const float Most = 0.20f - 0.10f * Steep + (std::fabs(Yaw) + std::fabs(Pitch)) * 0.0174533f;
+				const float Off = std::acos(std::clamp(m::dot(Aim, Dy), -1.f, 1.f));
+				if (Off > Most)
+				{
+					const float3 Axis = m::normalizesafe(m::cross(Dy, Aim), up);
+					const float Near = std::clamp((m::length(P.pos - head) - 0.06f * S) / (0.06f * S), 0.f, 1.f); // vor dem Gesicht sitzend nicht
+					Dy = m::normalizesafe(Turn(Dy, Axis, std::min(Off - Most, 0.8f) * Near), Dy);
+				}
 			}
 			const float3 Level = m::normalizesafe(float3(0, 1, 0) - Dy * Dy.y, up);
 			const float3 Own = m::normalizesafe(up - Dy * m::dot(up, Dy), Level);
