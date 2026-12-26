@@ -442,6 +442,7 @@ namespace
         }
         PoseFrame f;
         PoseSettings ps; if (const char* sc = std::getenv("ANTVIS_SCAN")) ps.scanForm = sc[0] != '0'; // ANTVIS_SCAN=0: alter Kopf von Hand
+        if (const char* av = std::getenv("ANTVIS_AUSWEICHEN")) ps.avoidAnts = std::atoi(av); // so viele Ameisen führen Beine an Nachbarinnen vorbei
         ps.callowAge = antS.callowAge;
         ps.eggSeconds = antS.eggSeconds; ps.larvaSeconds = antS.larvaSeconds; ps.pupaSeconds = antS.pupaSeconds;
         AntSim::CutInfo cut;
@@ -584,7 +585,7 @@ namespace
                 std::chrono::duration<double, std::milli>(tB - tA).count(), fitFirst,
                 std::chrono::duration<double, std::milli>(tC - tB).count(), f.fitCount);
             // Preis des Ausweichens: abwechselnd mit verschieden vielen ausweichenden Tieren, je ein schneller von 60 Läufen
-            const int many[] = { 0, 6, 12, 16, 24 };
+            const int many[] = { 0, 50, 100, 200, 300 };
             std::vector<double> ms[5]; // ungerade Zahl: Häufchen rücken nur jedes zweite Bild
             for (int r = 0; r < 60; r++)
                 for (int k = 0; k < 5; k++)
@@ -597,7 +598,7 @@ namespace
             std::printf("Ausweichen:");
             for (int k = 0; k < 5; k++) { std::sort(ms[k].begin(), ms[k].end()); std::printf(" %d Tiere %.2f ms,", many[k], ms[k][10]); }
             std::printf("\n");
-            BuildFrame(f, w, rig, cut, cam, ps);
+            for (int r = 0; r < 60; r++) BuildFrame(f, w, rig, cut, cam, ps); // der gemerkte Versatz der Glieder folgt weich
         }
         // Prüfung fürs Röntgen: ragen Larven/Kokons (Enden, Flanken, Unterseite) in festen Boden?
         {

@@ -73,7 +73,7 @@ namespace AntVis
 
     struct PoseSettings
     {
-        int avoidAnts = 12; // so viele Ameisen nah an der Kamera führen Beine und Fühler an Nachbarinnen vorbei (0 = keine)
+        int avoidAnts = 300; // so viele Ameisen nah an der Kamera führen Beine und Fühler an Nachbarinnen vorbei (0 = keine)
         float callowAge = 600.0f;     // so lange (s) ist eine frisch geschlüpfte Arbeiterin noch hell
         float farDistance = 60.0f;    // ab hier (cm) die ganz einfache Ameise
         float sexualDetail = 6.0f;    // Geflügelte (ohne eigene Bewegungsschicht) bis hier (cm) mit Beinen in Ruhehaltung
@@ -124,6 +124,21 @@ namespace AntVis
         std::vector<int> antGrid, antNext;
         float antRange = 0.0f; // bis zu diesem Abstand von der Kamera weichen Glieder den Nachbarinnen aus: höchstens die nächsten PoseSettings::avoidAnts Tiere
         std::vector<float> antDist;
+        /// Versatz der Beine (je Knie, Knöchel, Fuß) und Fühler (Knick, Spitze) an Nachbarinnen vorbei: aim = zuletzt gerechnetes Ziel, at = weich
+        /// nachgeführt und gezeichnet. Bleibt über Clear() erhalten
+        struct LimbShift
+        {
+            static constexpr int Points = 6 * 3 + 2 * 2;
+            float3 aim[Points], at[Points];
+            unsigned seen = 0;
+            LimbShift() { for (int k = 0; k < Points; k++) aim[k] = at[k] = float3(0, 0, 0); }
+            void Aim0() { for (float3& v : aim) v = float3(0, 0, 0); }
+            void Apply(float3* p, int n, int from, float t) { for (int k = 1; k < n; k++) { float3& v = at[from + k - 1]; v = v + (aim[from + k - 1] - v) * t; p[k] = p[k] + v; } }
+            bool Idle() const { for (int k = 0; k < Points; k++) if (AntSim::math::lengthsq(aim[k]) + AntSim::math::lengthsq(at[k]) > 1e-8f) return false; return true; }
+        };
+        std::unordered_map<uint32_t, LimbShift> limbShift;
+        unsigned limbFrame = 0; // zählt die Bilder
+        int limbEvery = 1;      // jede Ameise rechnet nur jedes wievielte Bild neu
         std::vector<int> broodOf; // Nummer des Brutstücks dazu
         /// Uhr der kleinen Eigenbewegungen (Atmen, Kiefer, Larven) in echten Sekunden, der Aufrufer zählt sie weiter. 0 = still
         float time = 0.0f, dt = 0.0f;

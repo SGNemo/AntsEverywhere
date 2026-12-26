@@ -833,6 +833,9 @@ namespace AntVis
 
     static constexpr float AP_AntRange = 3.5f;   // an Nachbarinnen vorbei nur ganz nah, das kostet am meisten (cm)
     static constexpr float AP_LimbRange = 14.0f; // weiter weg sieht man nicht, ob ein Bein durch etwas hindurchgeht (cm)
+    static constexpr int AP_LimbSolves = 50;     // so viele Ameisen je Bild rechnen neu, wie ihre Glieder an Nachbarinnen vorbeikommen
+    static constexpr int AP_LimbPasses = 2;
+    static constexpr float AP_LimbFollow = 25.0f; // so schnell folgt das Glied dem neuen Weg (je Sekunde)
     static constexpr float AP_AntCell = 0.6f;    // Suchgitter der Ameisen-Körper (cm)
     static int AP_AntSlot(int x, int y, int z) { return (int)(((uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)z * 83492791u) & 1023u); }
 
@@ -915,7 +918,7 @@ namespace AntVis
     /// Bein oder Fühler (Kette aus n Punkten, p[0] sitzt am Körper fest) um die Brut herumführen: Jede Strecke wird an ihrer
     /// tiefsten Stelle aus jeder Kugel geschoben, dabei bleiben die Glieder ungefähr gleich lang. Beginnt jedes Bild bei der
     /// Haltung aus der Simulation, darum folgt das Glied ihr weich und merkt sich nichts. thick = halbe Dicke je Strecke.
-    static void AP_LimbOutOfBrood(const std::vector<float4>& around, float3* p, int n, const float* thick, int passes = 6, size_t most = 1000)
+    static void AP_LimbOutOfBrood(const std::vector<float4>& around, float3* p, int n, const float* thick, int passes = 6)
     {
         const float skin = m::max(thick[0], m::max(thick[1], thick[n - 2])); // dickstes Glied: nur zum Vorsortieren
         static thread_local std::vector<float4> balls;
@@ -947,7 +950,6 @@ namespace AntVis
                 touches = touches || l2 < own * own;
             }
             if (close >= (need + 0.05f) * (need + 0.05f)) continue; // etwas Luft: das Glied weicht ja aus
-            if (balls.size() >= most) return; // so eingeklemmt findet das Glied ohnehin keinen Platz
             balls.push_back(b);
         }
         if (!touches) return;
@@ -988,6 +990,15 @@ namespace AntVis
                 else { p[k] = p[k] - fix * 0.5f; p[k + 1] = p[k + 1] + fix * 0.5f; }
             }
         }
+    }
+
+    /// Wohin die Nachbarinnen ein Glied schieben: Versatz je Punkt gegenüber der Haltung aus der Simulation (ohne den Ansatz am Körper)
+    static void AP_LimbAim(const std::vector<float4>& others, const float3* p, int n, const float* thick, float3* aim)
+    {
+        float3 q[4];
+        for (int k = 0; k < n; k++) q[k] = p[k];
+        AP_LimbOutOfBrood(others, q, n, thick, AP_LimbPasses);
+        for (int k = 1; k < n; k++) aim[k - 1] = q[k] - p[k];
     }
 
     /// Körperzittern: Lasius zittert auf der Stelle mit dem ganzen Körper, wenn sie Pilzsporen bemerkt (Alarm::Shake).
@@ -1218,8 +1229,26 @@ namespace AntVis
             static thread_local std::vector<float4> balls;
             static thread_local std::vector<float4> others;
             balls.clear(); others.clear();
-            if (a.dist < AP_LimbRange) { if (a.dist < f.antRange) AP_AntsAround(f, b, a.id, others); AP_BroodAround(f, b, balls); } // von weitem sieht man es nicht
-            const bool brood = !balls.empty() || !others.empty();
+            if (a.dist < AP_LimbRange) AP_BroodAround(f, b, balls); // von weitem sieht man es nicht
+            // An den Nachbarinnen vorbei rechnet jede Ameise nur jedes limbEvery-te Bild (reihum), dazwischen gilt der gemerkte Versatz. Er folgt
+            // weich, sonst springen Beine, sobald eine Nachbarin sich rührt. Wer aus der Nähe der Kamera gerät, verliert ihn ebenso weich
+            PoseFrame::LimbShift* past = nullptr;
+            bool solve = false;
+            float follow = 1.0f;
+            {
+                auto it = f.limbShift.find(f.owner);
+                const bool near = a.dist < f.antRange, fresh = it == f.limbShift.end();
+                if (near || !fresh)
+                {
+                    past = fresh ? &f.limbShift[f.owner] : &it->second;
+                    if (near || !past->Idle()) past->seen = f.limbFrame;
+                    solve = near && (f.dt <= 0.0f || (f.limbFrame + a.id) % (unsigned)f.limbEvery == 0);
+                    if (f.dt > 0.0f) follow = 1.0f - std::exp(-AP_LimbFollow * f.dt);
+                    if (solve) AP_AntsAround(f, b, a.id, others);
+                    if (!near || (solve && others.empty())) past->Aim0();
+                }
+            }
+            const bool brood = !balls.empty() || past != nullptr;
             // erst an den Nachbarinnen vorbei, zuletzt aus der Brut: im Gedränge geht beides nicht immer, helle Brut fällt mehr auf
             const float thin[3] = { 0.006f, 0.006f, 0.006f }, leg[3] = { 0.014f * s, 0.008f * s, 0.005f * s }, feeler[3] = { 0.009f * s, 0.014f * s, 0.014f * s };
             const float3 sideG = m::normalizesafe(m::cross(up, fwdG), side), upG = m::cross(fwdG, sideG);
@@ -1235,7 +1264,8 @@ namespace AntVis
                 if (brood)
                 {
                     float3 p[4] = { hip, knee, ankle, foot };
-                    AP_LimbOutOfBrood(others, p, 4, thin, 2, 10);
+                    if (!others.empty()) AP_LimbAim(others, p, 4, thin, &past->aim[k * 3]);
+                    if (past) past->Apply(p, 4, k * 3, follow);
                     // Ausweichen darf ein Bein nie unter oder über dem eigenen Körper hindurch auf die andere Seite schieben
                     const float3 outward = sideG * (float)RigLayout::Side(k);
                     const float least[4] = { 0.0f, 0.030f * s, 0.026f * s, 0.022f * s };
@@ -1268,7 +1298,13 @@ namespace AntVis
                         p[2] = p[1] + m::normalizesafe(p[2] - p[1], fwdT) * geissel;
                     }
                 }
-                if (brood) { AP_LimbOutOfBrood(others, p, 3, thin, 2, 10); AP_LimbOutOfBrood(balls, p, 3, feeler); }
+                if (brood)
+                {
+                    const int at = RigLayout::Legs * 3 + sd * 2;
+                    if (!others.empty()) AP_LimbAim(others, p, 3, thin, &past->aim[at]);
+                    if (past) past->Apply(p, 3, at, follow);
+                    AP_LimbOutOfBrood(balls, p, 3, feeler);
+                }
                 if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + upK * 0.25f, upK), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - upK * 0.15f, fwdT));
                 // Beide Rohre haben am Knick eine runde Kappe (kappe() in backen.py): die Geißel beginnt im Inneren des Schaftendes, sonst ragt sie oben heraus. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
                 const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);
@@ -1701,6 +1737,10 @@ namespace AntVis
             std::nth_element(out.antDist.begin(), out.antDist.begin() + ps.avoidAnts, out.antDist.end());
             out.antRange = m::min(out.antRange, out.antDist[(size_t)ps.avoidAnts]);
         }
+        out.limbFrame++;
+        out.limbEvery = m::clamp((m::min((int)out.antDist.size(), ps.avoidAnts) + AP_LimbSolves - 1) / AP_LimbSolves, 1, 6);
+        for (auto it = out.limbShift.begin(); it != out.limbShift.end();) // nicht mehr gezeichnet oder wieder in der eigenen Haltung
+            if (out.limbFrame - it->second.seen > 2u) it = out.limbShift.erase(it); else ++it;
         for (int i = 0; i < n && !out.antDist.empty(); i++)
         {
             const float R = out.antRange + 0.65f; // Reichweite der Beine und halbe Körperlänge der Nachbarin
