@@ -128,6 +128,7 @@ namespace AntSim
         static float3 Dir(float3 fwd, float3 outward, float3 up, float yaw, float pitch);
         /// Punkt auf die nächste Oberfläche setzen; ohne Untergrund in Reichweite hängt er unter dem Körper.
         float3 Ground(float3 p, float3 up, float s);
+        float3 Foothold(float3 rest, float3 hip, float3 up, float3 outward, float reach, float s);
         static float3 Knee(float3 hip, float3 foot, float a, float b, float3 pole, float3& footOut);
     };
 

@@ -1194,6 +1194,9 @@ namespace AntVis
                 petiole(b.thorax - fwdG * 0.043f * s, ga + fwdGa * (0.0716f * s * sl), s);
                 AP_Push(f, Part::Gaster, ga, fwdGa, upGa, float3(1.03f * s * sw, 1.03f * s * sw, 0.93f * s * sl), data);
             }
+            // Hals: dreht sich der Kopf stark zur Seite, liegt sonst das offene Halsende der Brust als schwarzes Loch frei
+            if (m::dot(fwdT, fwdG) < 0.92f)
+                AP_Rod(f, Part::Femur, b.thorax + fwdG * (0.058f * s), b.head - fwdT * ((queen ? 0.030f : 0.026f) * s), 0.0150f * s, up, data);
             const float3* j = a.joints; // Schlafhaltung (angelegte Fühler, AntBody::awake) kommt schon weich aus AntRig
             static thread_local std::vector<float4> balls;
             static thread_local std::vector<float4> others;
@@ -1202,19 +1205,25 @@ namespace AntVis
             const bool brood = !balls.empty() || !others.empty();
             // erst an den Nachbarinnen vorbei, zuletzt aus der Brut: im Gedränge geht beides nicht immer, helle Brut fällt mehr auf
             const float thin[3] = { 0.006f, 0.006f, 0.006f }, leg[3] = { 0.014f * s, 0.008f * s, 0.005f * s }, feeler[3] = { 0.009f * s, 0.014f * s, 0.014f * s };
-            auto around = [&](float3* p, int n) { AP_LimbOutOfBrood(others, p, n, thin, 2, 10); AP_LimbOutOfBrood(balls, p, n, n == 4 ? leg : feeler); };
             const float3 sideG = m::normalizesafe(m::cross(up, fwdG), side), upG = m::cross(fwdG, sideG);
             for (int k = 0; k < RigLayout::Legs; k++)
             {
                 // der Schenkel beginnt am Ende der gezeichneten Hüfte (HUEFTE in Tools/AntForm/backen.py), sonst schwebt er daneben
                 static const float3 coxa[3] = { float3(0.0237f, -0.0262f, 0.0273f), float3(0.0266f, -0.0238f, 0.0003f), float3(0.0266f, -0.0199f, -0.0335f) };
-                const float3 cx = coxa[RigLayout::Pair(k)];
+                // Die Brust der Königin hat ihre Hüften an anderer Stelle (Mitte der Gelenkkugeln am Hüftende im Netz KoeniginBrust)
+                static const float3 coxaQueen[3] = { float3(0.0187f, -0.0211f, 0.0401f), float3(0.0222f, -0.0201f, 0.0050f), float3(0.0212f, -0.0191f, -0.0240f) };
+                const float3 cx = (queen ? coxaQueen : coxa)[RigLayout::Pair(k)];
                 float3 hip = b.thorax + (sideG * (cx.x * (float)RigLayout::Side(k)) + upG * cx.y + fwdG * cx.z) * s, knee = j[k * 3 + 1], foot = j[k * 3 + 2];
                 float3 ankle = AnkleOf(knee, foot, up); // Fuß liegt flacher am Boden als die Schiene
                 if (brood)
                 {
                     float3 p[4] = { hip, knee, ankle, foot };
-                    around(p, 4);
+                    AP_LimbOutOfBrood(others, p, 4, thin, 2, 10);
+                    // Ausweichen darf ein Bein nie unter oder über dem eigenen Körper hindurch auf die andere Seite schieben
+                    const float3 outward = sideG * (float)RigLayout::Side(k);
+                    const float least[4] = { 0.0f, 0.030f * s, 0.026f * s, 0.022f * s };
+                    for (int q = 1; q < 4; q++) p[q] = p[q] + outward * m::max(0.0f, least[q] - m::dot(p[q] - b.thorax, outward));
+                    AP_LimbOutOfBrood(balls, p, 4, leg);
                     knee = p[1]; ankle = p[2]; foot = p[3];
                 }
                 AP_Rod(f, Part::Femur, hip, knee, 0.0140f * s, up, data);
@@ -1242,7 +1251,7 @@ namespace AntVis
                         p[2] = p[1] + m::normalizesafe(p[2] - p[1], fwdT) * geissel;
                     }
                 }
-                if (brood) around(p, 3);
+                if (brood) { AP_LimbOutOfBrood(others, p, 3, thin, 2, 10); AP_LimbOutOfBrood(balls, p, 3, feeler); }
                 if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));
                 // Beide Rohre haben am Knick eine runde Kappe (kappe() in backen.py): die Geißel beginnt im Inneren des Schaftendes, sonst ragt sie oben heraus. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
                 const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);

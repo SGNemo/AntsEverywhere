@@ -23,8 +23,8 @@ TINT = {
     "zweig": ((0.55, 0.52, 0.48), (0.95, 0.90, 0.82), 0.50, 0.0),
     "moos": ((0.28, 0.43, 0.34), (0.76, 0.92, 0.70), 0.78, 0.40),
     "laub": ((0.48, 0.45, 0.35), (1.16, 1.08, 0.84), 0.85, 0.0),
-    "streu1": ((0.80, 0.78, 0.74), (1.12, 1.08, 1.00), 1.0, 0.0),
-    "streu2": ((0.72, 0.70, 0.66), (1.05, 1.00, 0.92), 1.0, 0.0),
+    "streu1": ((0.50, 0.46, 0.38), (0.98, 0.88, 0.70), 1.0, 0.0),
+    "streu2": ((0.48, 0.44, 0.36), (0.95, 0.86, 0.70), 1.0, 0.0),
     "wurzel": ((0.55, 0.50, 0.45), (1.10, 1.00, 0.88), 1.0, 0.0),
     "calathea": ((0.72, 0.80, 0.80), (1.05, 1.05, 0.95), 0.97, 0.30),
     "farn": ((0.60, 0.74, 0.70), (1.00, 1.05, 0.95), 0.85, 0.45),
@@ -40,11 +40,11 @@ SETS = ("rinde", "zweig", "stiel", "streu1", "streu2", "wurzel") + LEAF
 PFLANZE = {
     "halm": (((0.50, 0.66, 0.36), (0.70, 0.86, 0.46), 0.92, 0.24), 1.0, 0.24, 0.070),
     "gras": (((0.52, 0.68, 0.40), (0.72, 0.88, 0.52), 0.92, 0.20), 1.0, 0.24, 0.060),
-    "wedel": (((0.46, 0.62, 0.42), (0.68, 0.84, 0.52), 0.84, 0.38), 0.8, 0.12, 0.050),
+    "wedel": (((0.66, 0.74, 0.38), (0.98, 1.02, 0.52), 0.92, 0.30), 1.0, 0.12, 0.050),
     "kraut": (((0.54, 0.64, 0.32), (0.76, 0.84, 0.40), 0.88, 0.26), 0.9, 0.16, 0.050),
     "loewenzahn": (((0.54, 0.62, 0.34), (0.74, 0.80, 0.42), 0.88, 0.26), 0.9, 0.12, 0.040),
     "immergruen": (((0.52, 0.62, 0.50), (0.78, 0.86, 0.66), 0.92, 0.06), 0.8, 0.12, 0.040),
-    "falllaub": (((0.62, 0.58, 0.52), (1.12, 1.08, 0.98), 1.0, 0.0), 0.45, 0.0, 0.012),   # trocken, liegt still
+    "falllaub": (((0.72, 0.68, 0.60), (1.10, 1.02, 0.90), 1.0, 0.0), 0.55, 0.0, 0.012),   # trocken, liegt still
     "triebblatt": (((0.56, 0.66, 0.60), (0.80, 0.86, 0.72), 0.95, 0.15), 0.9, 0.0, 0.080),
     "kiefer": (((0.72, 0.92, 0.54), (1.02, 1.22, 0.70), 0.95, 0.08), 0.5, 0.16, 0.030),
     "tanne": (((0.60, 0.74, 0.56), (0.84, 0.98, 0.74), 0.95, 0.08), 0.4, 0.16, 0.030),
@@ -54,8 +54,8 @@ PFLANZE = {
 # Größter Weg, den Wind und Scheibe einen Punkt schieben (cm, mit gut einem Viertel Reserve; nachgemessen mit Tools/Deko/weg.py).
 # Um diesen Weg bläst Nanite jede Gruppe von Dreiecken auf, bevor es sie als verdeckt oder außerhalb des Bildes aussortiert.
 # Mit 3 cm für alle blieb in Nahaufnahmen fast alles stehen, vor allem das Moos (100.000 Dreiecke je Polster).
-WEG = {"halm": 2.2, "gras": 2.2, "wedel": 2.2, "kraut": 2.1, "loewenzahn": 1.6, "immergruen": 1.6,
-       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6, "falllaub": 0.3}
+WEG = {"halm": 3.1, "gras": 3.2, "wedel": 3.1, "kraut": 2.1, "loewenzahn": 1.6, "immergruen": 1.6,
+       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6, "falllaub": 0.8}
 FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72), "wand": (0.62, 0.62, 0.62)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
@@ -65,7 +65,7 @@ STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindes
 }
 # Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
 # Echte Scans mit scharfem eigenem Foto: Tönung, Sättigung, Moos (0..1 auf den Oberseiten)
-SCAN = {"fels3": ((0.525, 0.515, 0.485), 0.42, 0.55), "fels4": ((0.450, 0.450, 0.430), 0.55, 0.40), "stamm": ((0.62, 0.60, 0.56), 0.90, 0.85)}
+SCAN = {"fels3": ((0.500, 0.505, 0.490), 0.26, 0.60), "fels4": ((0.440, 0.450, 0.440), 0.38, 0.45), "stamm": ((0.62, 0.60, 0.56), 0.90, 0.85)}
 BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.125, 0.114, 0.095), (0.175, 0.160, 0.133), 0.55)
 # Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
@@ -484,6 +484,37 @@ float3 c = lerp(grau.xxx, Foto, Satt) * lerp(A, B, saturate(0.5 * Zufall + 1.6 *
 return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fein * 0.7 + Zufall * 0.3)) * Ecke;
 """
 
+MATT = ("halm", "gras", "wedel", "kraut")
+# Zellen des Adernetzes je UV-Einheit: rund 0,2 mm große Felder (gröber sah es aus wie Echsenhaut), wie im echten Buchenblatt
+LAUBNETZ = {"streu1": 910.0, "streu2": 1010.0}
+LAUBNETZ_HLSL = r"""
+// Trockenes Laub aus der Nähe: Das Foto trägt nur 130 Punkte je cm und wird dort weich. Darüber liegt das feine Adernetz Falllaub trägt seine Adern in der Textur (streu_backen.py).
+// des Blattes: helle Äderchen um kleine gewölbte Felder, jedes etwas anders getönt. Nur nah gerechnet.
+struct FNetz
+{
+	float2 H(float2 p) { float3 q = frac(float3(p.x, p.y, p.x) * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.xx + q.yz) * q.zy); }
+} f;
+float nah = saturate(1.5 - Weit / 5.0);
+float3 c = Farbe;
+Hang = Relief;
+BRANCH if (nah > 0.0)
+{
+	float2 p = UV * Dicht;
+	p += 0.35 * sin(p.yx * 0.37) + 0.20 * sin(p.yx * 0.91 + 1.7);
+	float2 i = floor(p), r = p - i, ort = float2(0.0, 0.0);
+	float d1 = 8.0, d2 = 8.0, ton = 0.5;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+	{
+		float2 z = float2(float(x), float(y)), h = f.H(i + z), v = z + 0.12 + 0.76 * h - r;
+		float d = dot(v, v);
+		if (d < d1) { d2 = d1; d1 = d; ort = v; ton = h.x; } else if (d < d2) d2 = d;
+	}
+	float feld = smoothstep(0.0, 0.30, sqrt(d2) - sqrt(d1));
+	c *= lerp(1.0, lerp(1.12, 0.82 + 0.32 * ton, feld), nah);
+	Hang = normalize(float3(Relief.xy - ort * 0.13 * feld * nah, max(Relief.z, 0.2)));
+}
+return c;
+"""
 ADERN_HLSL = r"""
 // Längsadern und helle Mittelrippe der Grashalme aus der Lage quer zum Halm (Eckenfarbe A, 0,5 = Mitte). Nur nah, sonst flimmert es.
 // Dazu Alter: Spitzen trocknen braun ein, Ränder vergilben, vereinzelt Rostpunkte. Laengs = Eckenfarbe G (Quadrat der Lage, 1 = Spitze).
@@ -645,14 +676,46 @@ float3 c = lerp(grau.xxx, Foto, Satt) * Ton;
 float fein = f.N(P * 24.0) * 0.6 + f.N(P * 61.0) * 0.4;
 BRANCH if (nah > 0.0) c *= 1.0 + 0.30 * nah * (f.N(P * 150.0) + 0.6 * f.N(P * 330.0) - 0.8);
 c *= 0.82 + 0.36 * f.N(P * 0.7 + 5.0);
+// Mineralkorn: helle und dunkle Körner von 0,1 bis 0,3 mm, sonst wirkt der Stein wie geknetet
+float mn = Korn * saturate(1.4 - px * 130.0);
+BRANCH if (mn > 0.0) c *= 1.0 + mn * (0.55 * smoothstep(0.62, 0.80, f.N(P * 95.0 + 9.0)) - 0.50 * smoothstep(0.62, 0.80, f.N(P * 80.0 + 71.0)));
+// Krustenflechten: Rosetten von 2 bis 9 mm mit scharfem, gelapptem Rand (wie FELS_HLSL)
+float flechte = 0.0, saum = 0.0, lt = 0.0, wo = Korn * Ecke.g * saturate(Ecke.r * 1.6);
+BRANCH if (wo > 0.0)
+{
+	float3 lq = P / 1.25 + 0.10 * (f.N(P * 7.0) - 0.5) + 0.05 * (f.N(P * 19.0) - 0.5) + 31.0, li = floor(lq), lr = lq - li;
+	float3 lu = -step(lr, float3(1.0, 1.0, 1.0) * (0.235 + px)), lo = step(float3(1.0, 1.0, 1.0) * (0.765 - px), lr);
+	for (float lz = lu.z; lz <= lo.z; lz++) for (float ly = lu.y; ly <= lo.y; ly++) for (float lx = lu.x; lx <= lo.x; lx++)
+	{
+		float3 lc = li + float3(lx, ly, lz);
+		float h1 = f.H(lc);
+		BRANCH if (h1 >= 0.86)
+		{
+			float h2 = f.H(lc + 17.0), h3 = f.H(lc + 43.0);
+			float gr = 0.12 + 0.30 * h2 * h2, ld = length(lq - lc - 0.2 - 0.6 * float3(h2, h3, frac(h1 * 31.0))) / gr, lw = 0.03 + px / gr;
+			float da = smoothstep(1.0 + lw, 1.0 - lw, ld);
+			if (da > flechte) { flechte = da; saum = smoothstep(0.62, 0.95, ld); lt = h3; }
+		}
+	}
+}
+BRANCH if (flechte > 0.0)
+{
+	float3 lf = lt < 0.65 ? float3(0.235, 0.240, 0.205) : (lt < 0.85 ? float3(0.190, 0.185, 0.110) : float3(0.330, 0.200, 0.060));
+	c = lerp(c, lf * (0.45 + 0.4 * saum + 0.5 * fein), 0.85 * wo * flechte * smoothstep(0.30, 0.50, f.N(P * 13.0) + 0.25 * saum));
+}
 float gruen = Moos * smoothstep(0.15, 0.65, normalize(N).z) * Ecke.g;
 BRANCH if (gruen > 0.0) gruen *= smoothstep(0.44, 0.60, 0.72 * (f.N(P * 1.3 + 11.0) * 0.6 + f.N(P * 3.4) * 0.4) + 0.28 * fein + 0.16 * (0.5 - grau));
 c = lerp(c, lerp(float3(0.022, 0.034, 0.009), float3(0.085, 0.105, 0.026), fein) * (0.7 + grau), 0.85 * gruen);
-c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
+float erde = 1.0 - Ecke.g;
+BRANCH if (erde > 0.0)     // Erde am Fuß: Spritzer und Krümel in den Mulden, kein glatter Anstrich
+{
+	erde = smoothstep(0.42, 0.70, 0.72 * erde + 0.55 * (0.5 * (fein + f.N(P * 9.0)) - 0.5) + 0.35 * (1.0 - Ecke.r));
+	c = lerp(c * lerp(1.0, 0.75, 1.0 - Ecke.g), float3(0.052, 0.034, 0.021) * (0.35 + 1.3 * fein), 0.88 * erde);
+}
 float tief = pow(0.15 + 0.85 * Ecke.r, 1.6);
 c *= lerp(float3(0.30, 0.27, 0.24), 1.10, tief);
 NormalWS = n;
-Rough = saturate(lerp(Maske.g, 0.92, gruen) - 0.18 * (1.0 - Ecke.g));
+Rough = saturate(lerp(Maske.g, 0.92, gruen) - 0.05 * (1.0 - Ecke.g));
 AO = lerp(0.35, 1.0, Ecke.r) * lerp(1.0, Maske.r, 0.6);
 return c;
 """
@@ -788,7 +851,12 @@ BRANCH if (moos > 0.0)
 	moos *= smoothstep(0.50, 0.64, f.W(P * 1.1 + 11.0, px * 1.1) * 0.8 + fein * 0.2);
 	c = lerp(c, float3(0.040, 0.043, 0.016) * (0.5 + fein), moos * 0.65);
 }
-c = lerp(float3(0.045, 0.029, 0.018) * (0.5 + fein), c, Ecke.g);
+float erde = 1.0 - Ecke.g;
+BRANCH if (erde > 0.0)     // Erde am Fuß: Spritzer und Krümel in den Mulden, kein glatter Anstrich
+{
+	erde = smoothstep(0.42, 0.70, 0.72 * erde + 0.55 * (0.5 * (fein + f.W(P * 6.0, px * 6.0)) - 0.5) + 0.35 * (1.0 - Ecke.r));
+	c = lerp(c * lerp(1.0, 0.75, 1.0 - Ecke.g), float3(0.052, 0.034, 0.021) * (0.35 + 1.3 * fein), 0.88 * erde);
+}
 // Wand am Bach: Ecke.b = 0 ist nass, dunkel und glänzend, in den Fugen steht ein grüner Algenfilm. Alle anderen Felsen haben dort 1.
 float nass = smoothstep(0.15, 0.85, 1.0 - Ecke.b + 0.35 * (fein - 0.5) * step(Ecke.b, 0.99));
 BRANCH if (nass > 0.0) c = lerp(c, c * float3(0.36, 0.37, 0.33) + float3(0.0, 0.0035, 0.0) * f.W(P * 2.3 + 5.0, px * 2.3), nass);
@@ -857,8 +925,11 @@ def deko_material(h, key, tex, name=None):
             ("Satt", h["const1"](m, satt, -1100, 290), ""),
             ("Welk", h["const1"](m, welk, -1100, 360), ""),
         ], [], -600, -300), "")
+    relief = (nor, "RGB")
+    if key in LAUBNETZ:
+        base, relief = _laubnetz(h, m, key, base, nor)
     MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
-    MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
+    MEL.connect_material_property(relief[0], relief[1], P.MP_NORMAL)
     MEL.connect_material_property(mask, "R", P.MP_AMBIENT_OCCLUSION)
     MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
     MEL.connect_material_property(h["const1"](m, 0.35, -400, 400), "", P.MP_SPECULAR)
@@ -894,6 +965,18 @@ def _custom(h, m, code, desc, inputs, outputs, x=-400, y=0):
     for n, e, out in inputs:
         _connect(h, e, out, cu, n)
     return cu
+
+
+def _laubnetz(h, m, key, base, nor):
+    """Feines Adernetz auf trockenem Laub (LAUBNETZ_HLSL). Gibt Farbe und Relief zurück."""
+    cu = _custom(h, m, LAUBNETZ_HLSL, "Adernetz", [
+        ("Farbe", base[0], base[1]),
+        ("Relief", nor, "RGB"),
+        ("UV", h["expr"](m, unreal.MaterialExpressionTextureCoordinate, -1100, 800), ""),
+        ("Weit", h["expr"](m, unreal.MaterialExpressionPixelDepth, -1100, 900), ""),
+        ("Dicht", h["const1"](m, LAUBNETZ[key], -1100, 1000), ""),
+    ], [("Hang", 3)], -350, -500)
+    return (cu, ""), (cu, "Hang")
 
 
 def _tex_object(h, m, tex, sampler, name, y):
@@ -1176,19 +1259,23 @@ def pflanzen_material(h, key, tex):
         base = (_custom(h, m, ADERN_HLSL, "Längsadern", [
             ("Farbe", base[0], base[1]), ("Quer", vc, "A"), ("Laengs", vc, "G"), ("Zufall", _random(h, m), ""),
             ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -700, -550), ""), ("Weit", h["expr"](m, unreal.MaterialExpressionPixelDepth, -700, -450), "")], [], -480, -300), "")
+    if key in LAUBNETZ:
+        base, relief = _laubnetz(h, m, key, base, nor)
     MEL.connect_material_property(base[0], base[1], P.MP_BASE_COLOR)
     if key in ("halm", "gras"):      # volle Stärke riffelt die schmalen Halme quer wie Raupen
         flach = _custom(h, m, "return normalize(float3(N.xy * 0.3, max(N.z, 0.2)));", "Halme glatter", [("N", nor, "RGB")], [], -600, 0)
         MEL.connect_material_property(flach, "", P.MP_NORMAL)
+    elif key in LAUBNETZ:
+        MEL.connect_material_property(relief[0], relief[1], P.MP_NORMAL)
     else:
         MEL.connect_material_property(nor, "RGB", P.MP_NORMAL)
     MEL.connect_material_property(vc, "R", P.MP_AMBIENT_OCCLUSION)
-    if key in ("halm", "gras"):      # sonst spiegeln flache Halme den Himmel milchig wie Folie
+    if key in MATT:      # sonst spiegeln flache Halme und Blätter den Himmel milchig wie Folie
         matt = _custom(h, m, "return 0.50 + 0.45 * R;", "Halme matt", [("R", mask, "G")], [], -500, 600)
         MEL.connect_material_property(matt, "", P.MP_ROUGHNESS)
     else:
         MEL.connect_material_property(mask, "G", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.2 if key in ("halm", "gras") else 0.3, -400, 400), "", P.MP_SPECULAR)
+    MEL.connect_material_property(h["const1"](m, 0.2 if key in MATT else 0.3, -400, 400), "", P.MP_SPECULAR)
     if durch > 0:
         thru = _mul(h, m, base, (h["const3"](m, (0.68 * durch, 0.82 * durch, 0.32 * durch), -600, 700), ""), -400, 650)
         MEL.connect_material_property(thru[0], thru[1], P.MP_SUBSURFACE_COLOR)
@@ -1249,6 +1336,7 @@ def scan_material(h, key, tex):
         ("Ton", h["const3"](m, ton, -1100, 150), ""),
         ("Satt", h["const1"](m, satt, -900, 200), ""),
         ("Moos", h["const1"](m, moos, -900, 250), ""),
+        ("Korn", h["const1"](m, 0.0 if key == "stamm" else 1.0, -900, 280), ""),
         ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
         ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -400), ""),
         ("Nah", welt, ""),

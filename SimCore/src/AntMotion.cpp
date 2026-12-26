@@ -557,6 +557,7 @@ namespace AntSim
         b.head = b.thorax + math::normalizesafe(math::lerp(headWas, math::normalizesafe(b.head - b.thorax, headDir), 1.0f - math::exp(-20.0f * dt)), headDir) * dHT;
         b.gaster = Surface(b.gaster, ride * 1.05f, nG, unusedG, dt, true);
         b.gaster = b.thorax + math::normalizesafe(math::lerp(gasterWas, math::normalizesafe(b.gaster - b.thorax, -dirG), 1.0f - math::exp(-20.0f * dt)), -dirG) * dTG;
+        BodyParts::Unfold(b, 0.5f);
         b.clearance = distT;
 
         // ---- Nachbarinnen wegschieben (Kopf, Brust, Hinterleib gegen alle drei der anderen) ---------------
@@ -697,6 +698,17 @@ namespace AntSim
     // =====================================================================
     // Körper-Kollision (Positions-Physik wie im Video: Punkte, Abstandsregeln, Abstandsfeld, Nachbarraster)
     // =====================================================================
+
+    void BodyParts::Unfold(AntBody& b, float share)
+    {
+        const float lH = math::distance(b.head, b.thorax), lG = math::distance(b.gaster, b.thorax);
+        const float3 h = math::normalizesafe(b.head - b.thorax, b.heading), t = math::normalizesafe(b.thorax - b.gaster, b.heading);
+        const float bend = math::acos(math::clamp(math::dot(h, t), -1.0f, 1.0f));
+        if (math::isnan(bend) || bend <= MaxBend) return;
+        const float turn = 0.5f * (bend - MaxBend) * share; // jede Hälfte dreht gleich weit
+        b.head = b.thorax + BodyStepJob::RotateToward(h, t, turn) * lH;
+        b.gaster = b.thorax - BodyStepJob::RotateToward(t, h, turn) * lG;
+    }
 
     void BodyParts::Of(const AntBody& b, bool queen, BodyPart out[3])
     {
@@ -1205,6 +1217,7 @@ namespace AntSim
         // Abstandsregeln wie bei der Kette: Brust ist der Anker
         b.head = b.thorax + math::normalizesafe(b.head - b.thorax, b.heading) * dHT;
         b.gaster = b.thorax + math::normalizesafe(b.gaster - b.thorax, -b.heading) * dTG;
+        BodyParts::Unfold(b, 0.5f);
 
         if (last != 0)
         {
