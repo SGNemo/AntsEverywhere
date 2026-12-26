@@ -210,8 +210,12 @@ namespace AntSim
             {
                 if (near[i] < 0) continue;
                 const float mean = weight[i] > 0.5f && sum[i] > 1e-12f ? 0.5f * deepest - Soften * std::log(sum[i] / weight[i]) : source[(size_t)near[i]];
-                const float pit = std::min(std::min(mean, deepest) - 3.0f * std::max(0.0f, gone[i] - 16.0f - 18.0f * Soft(i % U / 26.0f + 20.0f, i / U / 26.0f + 11.0f)), under[i]);
+                // Vor den Seitenscheiben läuft sie früh und wellig aus, sonst steht dort eine gerade Kante
+                const int u = (int)(i % U), y = (int)(i / U);
+                const float brim = 1.5f * (std::min(u, U - 1 - u) - 6.0f - 26.0f * Soft(u / 40.0f + 60.0f, y / 24.0f + 5.0f) - 7.0f * Soft(u / 9.0f + 30.0f, y / 9.0f));
+                const float pit = std::min(std::min(mean, deepest) - 3.0f * std::max(0.0f, gone[i] - 16.0f - 18.0f * Soft(i % U / 26.0f + 20.0f, i / U / 26.0f + 11.0f)), std::min(under[i], brim));
                 if (pit > cone[i]) { cone[i] = pit; from[i] = near[i]; }
+                if (!nest[i]) cone[i] = std::min(cone[i], std::max(0.0f, brim) + 4.0f * std::max(0.0f, 24.0f - gone[i]));
             }
         }
         for (size_t i = 0; i < n; i++) depth[i] = std::min(std::max(0.0f, cone[i]), lid[i]);
