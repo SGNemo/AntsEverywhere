@@ -151,6 +151,15 @@ namespace AntSim
         float deepFirstCrowd = 1.0f;      // dasselbe für sehr große Kolonien (ab 1000 Tieren zunehmend, voll ab 1400), solange das Nest noch keine deepFirstUntil tief ist: sonst zieht der Ausbau der Kammern zu viele von den Futterstraßen ab (Annahme)
         float deepFirstUntil = 60.0f;     // ... Tiefe in mm, danach bauen auch sie Kammern wie alle anderen (Annahme)
         float deepFocus = 2.0f;          // ... und Gänge wachsen vor allem am tiefsten Ende: je 10 mm darüber um e hoch −so viel seltener, 0 = aus
+        float sideFocus = 0.0f;           // ... aber Seitengänge weiter oben wachsen immer mindestens so stark mit, und zwar flach (Neigung slope). Echte Nester sind breit und verzweigt (Leckie 2025, Zenodo 15353580: 57 % der Ganglänge flacher als 15 Grad); Stärke ist Annahme, 0 = aus
+        float galleryGo = 0.92f;          // Seitengänge laufen als Galerien weiter: so oft geht es nach je 7 mm noch ein Stück weiter (Leckie 2025: breite, verzweigte Netze), 0 = aus
+        float galleryStart = 0.07f;       // ... und so oft (je gegrabener Zelle im Gang) beginnt eine neue am Schacht (Annahme)
+        float galleryCalm = 0.07f;        // ... und so stark wird sonst noch waagerecht gegraben, wo keine Galerie vorgezeichnet ist (Annahme), 1 = wie ohne Galerien
+        float galleryRoom = 0.5f;         // ... und so oft (alle 7 mm) liegt daran eine Kammer (Annahme)
+        float shaftApart = 0.15f;         // ... und so viel seltener geht ein Schacht in die Tiefe, wenn 5 mm daneben schon Hohlraum ist (je Seite, Annahme), 1 = aus
+        float galleryFork = 0.25f;        // ... und so oft gabeln sie sich dabei (Annahme, Ziel: eine Kreuzung alle 1 bis 1,5 cm)
+        float galleryDown = 0.15f;        // ... und so oft geht ein Stück schräg nach unten statt waagerecht (Leckie 2025: gut die Hälfte der Länge fast waagerecht)
+        float galleryLoop = 0.3f;         // ... und so oft bricht einer in einen anderen Gang durch statt davor zu enden (echte Nester haben Ringe)
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)
@@ -217,7 +226,7 @@ namespace AntSim
         int minClearance = 12;            // so viel Platz (freie Nachbarzellen von 26) braucht eine Ameise
         float glassWalk = 0.25f;          // Laufen an der Scheibe ist möglich, aber unbeliebter
         float nestVolumePerAnt = 130.0f;    // Grab-Ziel: so viele mm³ Nest pro Ameise bei bis zu 50 Tieren; erreicht wird weniger, weil jede bei ihrem eigenen Maß aufhört
-        float nestVolumeFade = 0.5f;        // größere Kolonien graben je Tier weniger: × (50 / Zahl)^so viel (Toffin 2009: 50 Tiere 20 cm², 300 nur 75 cm²)
+        float nestVolumeFade = 0.4f;        // größere Kolonien graben je Tier weniger: × (50 / Zahl)^so viel (Toffin 2009: 50 Tiere 20 cm², 300 nur 75 cm²)
         float nestVolumeMin = 50.0f;        // ... aber nie weniger als so viele mm³ (Doc: 50–80 mm³ je Tier)
         float crowdAvoid = 0.4f;          // Gräberinnen gehen Gedränge aus dem Weg
         float crowding = 0.6f;            // Gedränge bremst das Graben je Ameise (lässt Gänge verzweigen)
@@ -263,7 +272,7 @@ namespace AntSim
         int exitLength = 0;
         int minClearance = 0;
         float trailDeposit = 0.0f, digDeposit = 0.0f;
-        float deepFirst = 0.0f, deepFocus = 0.0f, slope = 0.0f, slopeWidth = 0.0f, deepSlope = 0.0f, queenMoveDepth = 0.0f, mergeAvoid = 0.0f, glassStick = 0.0f, bottomMargin = 0.0f, navigate = 0.0f, restPause = 0.0f;
+        float deepFirst = 0.0f, deepFocus = 0.0f, sideFocus = 0.0f, galleryGo = 0.0f, galleryStart = 0.0f, shaftApart = 1.0f, galleryRoom = 0.0f, galleryCalm = 1.0f, galleryFork = 0.0f, galleryDown = 0.0f, galleryLoop = 0.0f, slope = 0.0f, slopeWidth = 0.0f, deepSlope = 0.0f, queenMoveDepth = 0.0f, mergeAvoid = 0.0f, glassStick = 0.0f, bottomMargin = 0.0f, navigate = 0.0f, restPause = 0.0f;
         float nurseAge = 0.0f, workRate = 0.0f, stopRate = 0.0f, nurseThreshold = 0.0f, callowAge = 0.0f, foragerAge = 0.0f, forageRate = 0.0f, forageTime = 0.0f;
         float sleepBout = 0.0f, awakeShare = 0.0f, nurseAwake = 0.0f;
         float hungerForage = 0.0f, recruitRate = 0.0f, recruitTime = 0.0f, fidelityRate = 0.0f, memoryFollow = 0.0f, foodSmell = 0.0f, foodTrailDeposit = 0.0f, foodTrailFollow = 0.0f, foodTrailHalfLife = 0.0f;
@@ -298,7 +307,7 @@ namespace AntSim
             r.middenDrop = s->middenDrop; r.middenBoost = s->middenBoost; r.corpseDecay = s->corpseDecay;
             r.tipChamberChance = s->tipChamberChance; r.exitDig = s->exitDig; r.exitDemand = s->exitDemand;
             r.entranceDepth = s->entranceDepth; r.entranceChance = s->entranceChance; r.exitLength = s->exitLength;
-            r.slope = s->slope; r.slopeWidth = s->slopeWidth; r.deepSlope = s->deepSlope; r.deepFirst = s->deepFirst; r.deepFocus = s->deepFocus; r.queenMoveDepth = s->queenMoveDepth;
+            r.slope = s->slope; r.slopeWidth = s->slopeWidth; r.deepSlope = s->deepSlope; r.deepFirst = s->deepFirst; r.deepFocus = s->deepFocus; r.sideFocus = s->sideFocus; r.galleryGo = s->galleryGo; r.shaftApart = s->shaftApart; r.galleryRoom = s->galleryRoom; r.galleryCalm = s->galleryCalm; r.galleryStart = s->galleryStart; r.galleryFork = s->galleryFork; r.galleryDown = s->galleryDown; r.galleryLoop = s->galleryLoop; r.queenMoveDepth = s->queenMoveDepth;
             r.queenMoveWorkers = s->queenMoveWorkers; r.mergeAvoid = s->mergeAvoid; r.glassStick = s->glassStick;
             r.bottomMargin = s->bottomMargin; r.navigate = s->navigate; r.restPause = s->restPause; r.nurseAge = s->nurseAge;
             r.workRate = s->workRate; r.stopRate = s->stopRate; r.nurseThreshold = s->nurseThreshold; r.callowAge = s->callowAge;
