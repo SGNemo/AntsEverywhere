@@ -223,7 +223,7 @@ namespace Deko
 				const float ton = z.Next(), anfang = halb;
 				for (int n = 0; n < 400 && gang < lang; n++)
 				{
-					const float r = anfang * std::pow(1.0f - 0.93f * gang / lang, 0.8f), schritt = 1.5f * r + 0.004f;
+					const float r = anfang * std::pow(1.0f - 0.93f * gang / lang, 0.8f), schritt = 1.25f * r + 0.005f;
 					drall = 0.86f * drall + 0.30f * (z.Next() - 0.5f);
 					richtung += drall * (0.25f + schritt);                        // 0 = senkrecht nach unten
 					richtung -= 0.06f * schritt * richtung;
@@ -235,9 +235,9 @@ namespace Deko
 					const float rein = r * (0.40f + 0.9f * m::saturate(std::sin(tauch) - 0.25f) + (gang < 0.25f ? 1.0f - 4.0f * gang : 0.0f));
 					const float w = BildOrt(seite, x), w2 = BildOrt(seite, x2), v = 0.5f * Vor(w, t) + 0.25f * (Vor(w - 0.15f, t) + Vor(w + 0.15f, t)), v2 = 0.5f * Vor(w2, t2) + 0.25f * (Vor(w2 - 0.15f, t2) + Vor(w2 + 0.15f, t2));
 					Setzen(WurzelG, x, t, v - rein, r / 0.25f, 0.0f, 0.0f, yaw, ton);
-					yaw += 0.35f * (z.Next() - 0.5f);         // Glieder fast gleich gedreht: Beulen laufen durch, sonst sieht die Wurzel geringelt aus
+					yaw += 0.35f * (z.Next() - 0.5f);         // Glieder fast gleich gedreht: die Fasern laufen durch
 					const float2 aus = sp[i].aus, quer = m::normalize(sp[i + 1].p - sp[i].p);
-					const float dv = m::clamp(v2 - v, -0.8f * schritt, 0.8f * schritt);
+					const float dv = m::clamp(v2 - v, -2.0f * schritt, 2.0f * schritt);
 					out.inst.back().up = m::normalize(float3(quer.x * (x2 - x) + aus.x * dv, t - t2, quer.y * (x2 - x) + aus.y * dv));
 					if (stufe > 0 && z.Next() < 0.32f * schritt * (stufe > 1 ? 1.6f : 1.0f) / 0.3f)
 						selbst(selbst, z, x, t, richtung + (z.Next() < 0.5f ? -1.0f : 1.0f) * (0.5f + 0.6f * z.Next()), r * (0.35f + 0.25f * z.Next()), (lang - gang) * (0.25f + 0.4f * z.Next()), stufe - 1);
@@ -351,7 +351,7 @@ namespace Deko
 			const Ende e = EndeVon(seite, k);
 			if (w.Soil.Grid.Connected() && (e.feld == UmlandRechts || seite == UmlandRechts)) continue;
 			std::vector<Spalte> sp;
-			std::vector<float> weit;
+			std::vector<float> weit{ -0.06f };       // ein Hauch hinter die Beckenwand, sonst blitzt es am Stoß durch
 			for (float d = 0.0f; d < Weit; d += 0.15f + 0.004f * d) weit.push_back(d);
 			weit.push_back(Weit);
 			for (float d : weit)
@@ -360,8 +360,9 @@ namespace Deko
 				q.p = f.Punkt(e.feld, e.u, d);
 				const float2 innen = f.Punkt(e.feld, e.u > 0.5f ? 0.99f : 0.01f, d) - q.p;
 				q.aus = innen * (-1.0f / m::max(m::length(innen), 1e-4f));
+				if (d < 0.0f) q.p = q.p - q.aus * 0.03f;
 				q.x = k ? lang + d : -d;
-				q.oben = f.Hoehe(e.feld, e.u, d);
+				q.oben = f.Hoehe(e.feld, e.u, m::max(d, 0.0f));
 				sp.push_back(q);
 			}
 			if (!k) std::vector<Spalte>(sp.rbegin(), sp.rend()).swap(sp);
