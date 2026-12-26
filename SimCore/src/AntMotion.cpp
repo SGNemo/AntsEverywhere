@@ -431,6 +431,7 @@ namespace AntSim
             }
         }
         bool social = b.act != FoodRole::None && b.act != FoodRole::Groomed;
+        bool court = false; // sitzt bei der Königin und sieht sie an
         if (social)
         {
             // zum Ziel drehen und langsam heranrücken, bis der Kopf es berührt (höchstens 3,5 mm vom Platz weg)
@@ -463,13 +464,26 @@ namespace AntSim
             }
             b.contact = target;
         }
+        else if (!walking && i != 0 && a.state == AntState::Rest && b.act == FoodRole::None && prev.Length() > 0 && prev[0].init != 0 && ants[0].state == AntState::Queen)
+        {
+            // Hofstaat: Wer dicht bei der Königin sitzt, dreht sich ihr langsam zu (Kopf zu ihrem Leib, nicht zu ihrer Mitte)
+            float3 along;
+            const AntBody& q = prev[0];
+            const float3 axis = q.gaster - q.head;
+            const float t = math::saturate(math::dot(b.thorax - q.head, axis) / math::max(1e-4f, math::dot(axis, axis)));
+            along = q.head + axis * t - b.thorax;
+            along -= up * math::dot(along, up);
+            const float d = math::length(along);
+            court = d > 0.05f && d < 0.8f;
+            if (court && math::dot(heading, along / d) < 0.85f) heading = RotateToward(heading, along / d, 1.5f * dt);
+        }
 
         // ---- Brust verfolgt das Ziel mit begrenzter Drehrate ---------------------------------------
         float3 toAim = aim - b.thorax;
         toAim -= up * math::dot(toAim, up) * 0.7f; // vorwiegend in der Lauffläche
         float dist = math::length(toAim);
         float3 pace = float3::zero(); // gewollte Geschwindigkeit
-        if (!social && (walking || dist > 0.12f * s))
+        if (!social && (walking || dist > (court ? 0.35f : 0.12f) * s))
         {
             float3 want = dist > 1e-5f ? toAim / dist : heading;
             // Drehrate: normal ~5 rad/s, schneller wenn der Körper weit hinter dem Ziel ist

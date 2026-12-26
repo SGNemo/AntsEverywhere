@@ -713,7 +713,7 @@ namespace AntSim
         if (start)
         {
             f.role = FoodRole::LickQueen; f.partner = 0;
-            f.timer = math::clamp(GaitTickJob::LogNormal(f.rng, p.lickTime, 0.6f), 2.0f, 60.0f);
+            f.timer = math::clamp(GaitTickJob::LogNormal(f.rng, 3.0f * p.lickTime, 0.6f), 4.0f, 120.0f);
         }
         food[i] = f;
         return start;

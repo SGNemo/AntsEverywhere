@@ -449,6 +449,8 @@ namespace AntSim
         const GridInfo& g = walk.grid;
         int guards = 0;
         int wanted = guardNeed > 0.1f ? 1 + (int)math::min(5.0f, (float)w.Ants.ActiveAnts() / 100.0f) : 0;
+        // Auch im Frieden stehen ein paar alte Tiere am Eingang größerer Nester, kleinen fehlte sonst jede Sammlerin
+        if (s.guardColony > 0 && w.Ants.ActiveAnts() >= s.guardColony) wanted = math::max(wanted, 1 + math::min(1, w.Ants.ActiveAnts() / math::max(1, 4 * s.guardColony)));
         for (int i = 1; i < ants.Length(); i++) if (orders[i].kind == OrderKind::Guard) guards++;
 
         for (int i = 1; i < ants.Length(); i++)
@@ -495,11 +497,11 @@ namespace AntSim
             // Wache am Eingang: alte Tiere in der Nähe, solange es dort nach Fremden riecht
             if (o.kind == OrderKind::Guard)
             {
-                if (wanted == 0 || !free) { o = AntOrder(); guards--; continue; }
+                if (wanted == 0 || !free || (guardNeed <= 0.1f && rng.NextFloat() < sec / math::max(60.0f, 2.0f * s.guardTime))) { o = AntOrder(); guards--; continue; }
                 float dist = math::length(float2((a.cell - w.Ants.NestEntrance).xz()));
                 if (!outside) { o.walk = OrderWalk::Field; o.field = OrderField::Out; }
                 else if (dist > 6.0f) { o.walk = OrderWalk::Point; o.target = w.Ants.NestEntrance; }
-                else if (o.wait <= 0.0f) { o.walk = OrderWalk::Wander; if (rng.NextFloat() < 0.3f) o.wait = rng.NextFloat(3.0f, 12.0f); }
+                else if (o.wait <= 0.0f) { o.walk = OrderWalk::Wander; if (rng.NextFloat() < 0.3f) o.wait = guardNeed > 0.1f ? rng.NextFloat(3.0f, 12.0f) : rng.NextFloat(20.0f, 90.0f); }
             }
             else if (guards < wanted && free && o.kind == OrderKind::None && a.age >= w.Ants.p.nurseAge && w.Bio[i].ageDays > 40.0f &&
                      (outside ? math::length(float2((a.cell - w.Ants.NestEntrance).xz())) < 25.0f
