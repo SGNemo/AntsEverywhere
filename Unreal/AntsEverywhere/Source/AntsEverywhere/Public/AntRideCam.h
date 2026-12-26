@@ -245,8 +245,8 @@ namespace AntCam
 	Motif PhotoOf(const TBody& B, int Kind)
 	{
 		const float S = B.scale > 0.f ? B.scale : 1.f;
-		if (Kind == 3) return { m::lerp(B.head, B.thorax, -0.35f) - B.up * (0.06f * S), 0.8f, 70.f, 10.f, 60.f, 0.22f * S }; // die große Brust der Königin schiebt den Kopf weiter vor
-		if (Kind == 2) return { m::lerp(B.thorax, B.gaster, 0.3f), 1.8f, 80.f, 5.f, 70.f, 0.34f * S };
+		if (Kind == 3) return { m::lerp(B.head, B.thorax, -0.35f) - B.up * (0.06f * S), 0.6f, 80.f, 5.f, 35.f, 0.22f * S }; // nah und flach von der Seite: aus 0,8 cm gewann in der Kammer der Blick von oben, ohne Hals (PC-Lauf 2); die große Brust der Königin schiebt den Kopf weiter vor
+		if (Kind == 2) return { m::lerp(B.thorax, B.gaster, 0.3f), 1.4f, 80.f, 5.f, 50.f, 0.34f * S };
 		if (Kind == 1) return { B.thorax - B.up * (0.05f * S), 1.0f, 90.f, 5.f, 17.f, 0.25f * S };
 		return { B.thorax, 1.5f, 75.f, 12.f, 40.f, 0.3f * S };
 	}
