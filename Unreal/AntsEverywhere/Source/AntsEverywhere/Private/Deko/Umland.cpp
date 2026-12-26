@@ -190,7 +190,7 @@ namespace Deko
 				const float a = z.Next(), b = z.Next(), c1 = z.Next();
 				if (!Ort(0.3f, Weit - 2.0f, 0.3f)) continue;
 				const float2 p = f.Punkt(s, u, d);
-				if (c1 > 0.25f + 0.95f * Bestand::Laub(p)) continue;
+				if (c1 > 0.45f + 0.75f * Bestand::Laub(p)) continue;
 				// Am Becken und an den Enden kleiner, dann reicht die Streu bis an die Kante
 				float gross = 0.80f + 0.95f * a * a;
 				gross = m::min(gross, m::min((ab + 3.1f) / 3.8f, (Ende() + 0.5f) / 3.8f));
@@ -202,7 +202,7 @@ namespace Deko
 				const float a = z.Next(), b = z.Next(), c1 = z.Next();
 				if (!Ort(0.2f, Weit - 5.0f, 0.1f)) continue;
 				const float2 p = f.Punkt(s, u, d);
-				const float gross = 0.50f + 1.05f * a * a, luft = 0.12f + 0.45f * Bestand::Laub(p) * z.Next();
+				const float gross = 0.42f + 0.68f * a * a, luft = 0.12f + 0.45f * Bestand::Laub(p) * z.Next();
 				if (c1 > 0.25f + 0.9f * Bestand::Laub(p) || ab < 0.25f * gross || !BachFrei(p, 0.4f) || !Frei(p, 0.0f)) continue;
 				Setzen(FalllaubA + (int)(b * 15.999f), u, d, gross, 0.45f, -luft / gross);
 			}

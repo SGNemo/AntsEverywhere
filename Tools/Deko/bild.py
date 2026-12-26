@@ -136,6 +136,13 @@ def stein_mat(key, fest=False):
     tile = 1.6 if key == "krume" else 3.4
     big, mask = tri(m, t, tile)
     fine, _ = tri(m, t, tile / 4.3, (0.31, 0.77, 0.13))
+    if key == "krume":          # wie KOERNCHEN_HLSL im Spiel: Körnchen statt des hier längst weichen Fotos
+        ko = m.n("ShaderNodeTexVoronoi")
+        m.link(m.n("ShaderNodeNewGeometry").outputs["Position"], ko.inputs["Vector"])
+        ko.inputs["Scale"].default_value = 85.0
+        gr_ = m.n("ShaderNodeRGBToBW")
+        m.link(ko.outputs["Color"], gr_.inputs[0])
+        fine = m.mix("MIX", gr_.outputs[0], (0.17, 0.17, 0.17), (0.56, 0.54, 0.50))
     col = m.mix("MULTIPLY", 1.0, ramp.outputs[0], big)
     col = m.mix("MULTIPLY", 0.6, col, m.mix("MULTIPLY", 1.0, fine, (2.857, 2.857, 2.857)))
     col = m.mix("MULTIPLY", 1.0, col, (2.857, 2.857, 2.857))
