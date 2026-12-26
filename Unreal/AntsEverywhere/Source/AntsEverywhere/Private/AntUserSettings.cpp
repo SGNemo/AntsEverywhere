@@ -62,6 +62,7 @@ namespace
 	FAntSparWert GSparKanten{ TEXT("r.AntiAliasingMethod") };
 	FAntSparWert GSparDreiecke{ TEXT("r.Nanite.MaxPixelsPerEdge") };
 	FAntSparWert GSparStrahlen{ TEXT("r.RayTracing.Enable") };
+	FAntSparWert GSparSchatten{ TEXT("r.Shadow.Virtual.Clipmap.FirstLevel") };
 }
 
 UAntUserSettings* UAntUserSettings::Get()
@@ -215,6 +216,7 @@ void UAntUserSettings::RestoreEditor()
 	GSparKanten.Restore();
 	GSparDreiecke.Restore();
 	GSparStrahlen.Restore();
+	GSparSchatten.Restore();
 }
 
 void UAntUserSettings::FillEngine()
@@ -248,6 +250,8 @@ void UAntUserSettings::ApplyRest()
 	GSparDreiecke.Save(Effekte <= 1, Effekte == 0 ? 2.f : 1.5f);
 	// Ohne Lumen und MegaLights braucht niemand die Strahlen-Szene; sonst baut Unreal sie trotzdem jedes Bild neu
 	GSparStrahlen.Save(Level(EAntGrafik::Licht) == 0 && Level(EAntGrafik::Schatten) < 2, 0.f);
+	// Die zwei feinsten Karten des Sonnenschattens (glatte Kanten auf nahen Ameisen) erst ab "Hoch"
+	GSparSchatten.Save(Level(EAntGrafik::Schatten) < 2, 3.f);
 }
 
 void UAntUserSettings::ApplyWorld(UWorld* World) const
@@ -302,7 +306,7 @@ FString UAntUserSettings::EngineState()
 		TEXT("sg.AntiAliasingQuality"), TEXT("sg.PostProcessQuality"), TEXT("sg.EffectsQuality"), TEXT("sg.ShadingQuality"), TEXT("sg.ResolutionQuality"),
 		TEXT("r.ScreenPercentage"), TEXT("r.Lumen.DiffuseIndirect.Allow"), TEXT("r.Lumen.Reflections.Allow"), TEXT("r.MegaLights.Allowed"),
 		TEXT("r.AntiAliasingMethod"), TEXT("r.Nanite.MaxPixelsPerEdge"), TEXT("r.RayTracing.Enable"),
-		TEXT("r.Shadow.Virtual.SMRT.RayCountLocal"), TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"), TEXT("r.VolumetricFog"),
+		TEXT("r.Shadow.Virtual.Clipmap.FirstLevel"), TEXT("r.Shadow.Virtual.SMRT.RayCountLocal"), TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"), TEXT("r.VolumetricFog"),
 	};
 	FString Out;
 	for (const TCHAR* Name : Names)
