@@ -165,22 +165,22 @@ namespace AntSim
         float galleryReach = 35.0f;       // ... bis so viele mm vom Schacht (bei 150 Tieren), weiter draußen zieht es sie wieder zurück, so bleibt das Nest in der Mitte (Annahme)
         float galleryHigh = 60.0f;        // ... vor allem weit oben: je so viele mm tiefer um e seltener (Leckie 2025, Wang 1995: das Gangnetz liegt flach unter der Oberfläche), 0 = überall gleich
         float chamberCrew = 45.0f;        // auf so viele Arbeiterinnen kommt eine Kammer (dazu zwei), mehr werden nicht angelegt (Leckie 2025: 4,9 Kammern bei 200 Tieren), 0 = ohne Grenze
-        float chamberAside = 0.15f;       // so viel seltener entsteht eine Kammer direkt unter dem Eingang (näher als 15 mm an der Achse), 1 = überall gleich (Annahme)
+        float chamberAside = 0.0f;        // so viel seltener entsteht eine Kammer direkt unter dem Eingang (näher als 15 mm an der Achse), 1 = überall gleich (Annahme)
         float galleryCalm = 0.002f;        // ... und so stark wird sonst noch waagerecht gegraben, wo keine Galerie vorgezeichnet ist (Annahme), 1 = wie ohne Galerien
         float galleryRoom = 0.2f;         // ... und so oft (alle 7 mm) liegt daran eine Kammer (Annahme)
         float shaftApart = 0.15f;         // ... und so viel seltener geht ein Schacht in die Tiefe, wenn 5 mm daneben schon Hohlraum ist (je Seite, Annahme), 1 = aus
         float galleryFork = 0.1f;        // ... und so oft gabeln sie sich dabei (Annahme, Ziel: eine Kreuzung alle 1 bis 1,5 cm)
         float galleryDown = 0.15f;        // ... und so oft geht ein Stück schräg nach unten statt waagerecht (Leckie 2025: gut die Hälfte der Länge fast waagerecht)
-        float galleryNest = 100.0f;       // ... höchstens eins je so vielen mm³ Nest, damit ein junges Nest nicht auf einmal überall wächst (Annahme)
+        float galleryNest = 60.0f;        // ... höchstens eins je so vielen mm³ Nest, damit ein junges Nest nicht auf einmal überall wächst (Annahme)
         float galleryLoop = 0.0f;         // ... und so oft bricht einer in einen anderen Gang durch statt davor zu enden (echte Nester haben Ringe)
         float galleryUp = 2.0f;           // so viele weitere Nesteingänge haben 200 Tiere nach einem Tag, mehr mit der Wurzel aus Alter und Zahl, höchstens 8 (Leckie 2025: 3 bis 4 Eingänge nach einem Tag, 8 nach sieben)
-        float entranceApart = 22.0f;       // so viele mm liegen zwischen zwei Eingängen mindestens
+        float entranceApart = 30.0f;       // so viele mm liegen zwischen zwei Eingängen mindestens
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
         float deepSlope = -0.95f;         // Neigung der Gänge, solange das Nest noch nicht tief genug ist
         // --- Kammern (Brut, Ruhe, Vorräte)
-        float chamberRadiusMin = 6.5f;      // halbe Länge einer Kammer in mm: von ...
-        float chamberRadiusMax = 11.0f;     // ... bis (selten auch 40 % größer)
-        float chamberHeight = 3.5f;       // halbe Höhe in mm → ca. 7 mm hoch (flach wie bei echten Lasius-Nestern)
+        float chamberRadiusMin = 5.5f;      // halbe Länge einer Kammer in mm: von ...
+        float chamberRadiusMax = 10.0f;     // ... bis (selten auch 40 % größer)
+        float chamberHeight = 4.0f;       // halbe Höhe in mm → ca. 5 bis 8 mm hoch (flach wie bei echten Lasius-Nestern)
         float shaftBook = 1.0f;            // im Zeitraffer nimmt eine Gräberin am tiefsten Ende so oft auch die Zelle darunter mit (Annahme), 0 = aus
         float shaftHold = 0.003f;           // Schacht tief genug: am tiefsten Ende wird nur noch so viel weitergegraben, bis die Kammern dort fertig sind (Annahme), 1 = aus
         float branchHold = 0.3f;          // solange dort Kammern angefangen sind, entstehen auch anderswo kaum neue Gänge: nur noch so viel davon (Annahme), 1 = aus ...
