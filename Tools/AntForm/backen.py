@@ -217,8 +217,8 @@ def vereinfachen(q, zahl):
 
 # Dicke der Beinglieder (Lage, Halbmesser) nach Fotos und Scan: Schenkel eine schlanke Spindel mit kleinem Schenkelring am Ansatz, Schiene fast
 # ein gleichmäßiger Stab, der zum Fuß hin zuläuft. Vorher waren beide Keulen mit einer Kugel als Knie
-BEIN = {"Schenkel": [(0, .33), (.35, .45), (.66, .46), (.90, .24), (1.35, .40), (2.2, .55), (3.3, .63), (4.5, .60), (6, .51), (7.5, .44), (8.5, .38), (9.0, .31), (9.4, .28)],
-        "Schiene": [(0, .33), (.5, .29), (1, .28), (3, .37), (6, .455), (8.3, .47), (9.0, .41), (9.4, .32), (9.6, .28)]}
+BEIN = {"Schenkel": [(0, .33), (.35, .45), (.66, .46), (.90, .24), (1.35, .40), (2.2, .58), (3.3, .69), (4.5, .66), (6, .53), (7.5, .44), (8.5, .38), (9.0, .31), (9.4, .28)],
+        "Schiene": [(0, .31), (.5, .27), (1, .26), (3, .35), (6, .47), (8.3, .50), (9.0, .41), (9.4, .32), (9.6, .28)]}
 
 
 def schlank(q, ziel):
@@ -254,7 +254,7 @@ def geissel(q, seiten=11, lang=11.0):
     t, r, hell = [], [], []
     for i in range(11):
         r0 = .35 + .24 * (i / 10) ** .8
-        profil = [(0, .89), (.07, .985), (.45, 1.0), (.95, .985)] if i < 10 else [(0, .945), (.06, .985), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
+        profil = [(0, .85), (.07, .975), (.45, 1.0), (.95, .985)] if i < 10 else [(0, .945), (.06, .985), (.40, 1.0), (.68, .88), (.88, .58), (1, .06)]
         for u, k in profil:
             t.append(g[i] + (g[i + 1] - g[i]) * u); r.append(r0 * k * (.75 if i == 0 and u == 0 else 1)); hell.append(.54)
     t, r = np.array(t), np.array(r); z = t * lang; n = len(z)
@@ -263,7 +263,7 @@ def geissel(q, seiten=11, lang=11.0):
     mi = np.stack([np.polyval(np.polyfit(z, mi[:, a], 5), z) for a in (0, 1)], 1)
     a = np.arange(seiten) * 2 * np.pi / seiten; kr = np.stack([np.cos(a), np.sin(a)], 1)
     P = np.concatenate([(mi[:, None] + r[:, None, None] * kr).reshape(-1, 2), np.repeat(z, seiten)[:, None]], 1)
-    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3) * np.where(z < .93 * lang, .10, 1), seiten)      # Furchen nur schwach schattiert, sonst wirkt die Geißel gebändert
+    steig = np.repeat(np.clip(np.gradient(r, z), -3, 3) * np.where(z < .93 * lang, .20, 1), seiten)      # Furchen nur schwach schattiert, sonst wirkt die Geißel gebändert
     N = norm(np.concatenate([np.tile(kr, (n, 1)), -steig[:, None]], 1))
     f = [q for i in range(n - 1) for j in range(seiten) for o, l in [(i * seiten, (j + 1) % seiten)]
          for q in ((o + j, o + l, o + seiten + l), (o + j, o + seiten + l, o + seiten + j))]
@@ -447,7 +447,7 @@ def brust(ringe=260, spalten=176, hr=36, hs=26):
     for o, u, r in HUEFTE:
         for sd in (-1, 1):
             a, b = np.array(o) * [sd, 1, 1], np.array(u) * [sd, 1, 1]; m, nr = hs, hr; s = np.linspace(0, 1, nr); T = b - a; T /= np.linalg.norm(T); q1 = norm(np.cross(T, [0, 0, 1.])); q2 = np.cross(T, q1)
-            pr = r * np.interp(s, [0, .1, .30, .62, .80, .85, .92, .97, 1], [.60, .96, .88, .60, .40, .27, .44, .36, .06]); ph = np.arange(m) * 2 * np.pi / m
+            pr = r * np.interp(s, [0, .1, .30, .62, .80, .85, .92, .97, 1], [.58, .92, .80, .50, .35, .26, .43, .35, .06]); ph = np.arange(m) * 2 * np.pi / m
             P = a + (b - a) * s[:, None] + .0022 * np.sin(np.pi * s)[:, None] * np.array([sd, 0, 0]); X = (P[:, None] + pr[:, None, None] * (q1 * np.cos(ph)[:, None] + .82 * q2 * np.sin(ph)[:, None])).reshape(-1, 3)
             e = np.arange((nr - 1) * m); e1 = e // m * m + (e + 1) % m; f = np.concatenate([np.stack([e, e1, e + m], 1), np.stack([e1, e1 + m, e + m], 1)]); F = np.concatenate([F, f + len(V)])
             c = np.zeros((len(X), 4)); c[:, 0] = np.repeat(.55 * np.clip((s - .80) / .06, 0, 1), m); V, C = np.concatenate([V, X]), np.concatenate([C, c])
@@ -490,7 +490,7 @@ def main(ordner):
             q = brust(); q["h"], q["w"] = brusthaare(q)
         if film.startswith("Stiel"):                # von oben eine schmale, an den Enden zulaufende Schuppe statt eines eckigen Riegels
             for k in "vh":
-                q[k] = q[k].astype(np.float64); x = np.clip(np.abs(q[k][..., 0]) / .0186, 0, 1); hoch = np.clip((q[k][..., 1] + .004) / .012, 0, 1); q[k][..., 2] *= 1 - hoch * (1 - .62 * .74 * (.25 + .75 * np.sqrt(1 - x * x)))
+                q[k] = q[k].astype(np.float64); x = np.clip(np.abs(q[k][..., 0]) / .0186, 0, 1); hoch = np.clip((q[k][..., 1] + .004) / .012, 0, 1); q[k][..., 2] *= 1 - hoch * (1 - .62 * .74 * (.55 + .45 * np.sqrt(1 - x * x)))
                 q[k][..., 0] *= 1 + (1 - hoch) * .35 * (1 - x)     # Ansatz und Stiel kräftiger
         if film == "LeibA":
             q = platten(q); q["h"], q["w"] = leibhaare(q)
@@ -514,7 +514,7 @@ def main(ordner):
             if film == "Fuss":                      # Krallen etwas zierlicher, aus der Ferne sähen sie sonst wie Haken aus
                 for k in "vh":                      # Haut und Härchen gleich, sonst schweben Härchen neben den Krallen
                     q[k] = q[k].astype(np.float64); z = q[k][..., 2]; t = np.clip(z - 12.2, 0, 1)
-                    q[k][..., 0] *= 1 - .74 * t; q[k][..., 2] = z - .62 * t * (z - 12.2)
+                    q[k][..., 0] *= 1 - .80 * t; q[k][..., 2] = z - .74 * t * (z - 12.2)
             if film in ("Geissel", "Fuss"):
                 q["c"][:, 0] = q["c"][:, 0].mean() + (q["c"][:, 0] - q["c"][:, 0].mean()) * .15     # Glieder gehen auch farblich ineinander über
                 if film == "Fuss":
