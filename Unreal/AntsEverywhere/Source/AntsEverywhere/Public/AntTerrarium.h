@@ -184,6 +184,7 @@ public:
 	bool TakePhoto(int32 Kind, float Cm, bool bSame);
 	/// Umsehen (Grad gegen die Laufrichtung) und Abstand hinter der Ameise (cm, 0 = aus ihrer Sicht).
 	float RideYaw = 0.f, RidePitch = 0.f, RideBack = 0.f;
+	float RideLift = 0.f; // cm über dem Platz auf der Ameise, solange sie durch Moos läuft
 	/// Freier Flug: Schritt von einem Punkt aus (Welt), der an der Erde entlanggleitet.
 	FVector FlyMove(const FVector& From, const FVector& Move) const;
 	/// 0..1 weich: Die Kamera ist unter der Erde (dann leuchten die Kammern und das Lämpchen an der Kamera).
