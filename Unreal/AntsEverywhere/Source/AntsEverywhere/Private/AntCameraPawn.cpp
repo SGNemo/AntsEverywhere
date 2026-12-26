@@ -14,12 +14,14 @@ AAntCameraPawn::AAntCameraPawn()
 	Camera->SetFieldOfView(40.f);
 	HeadLamp = CreateDefaultSubobject<UPointLightComponent>(TEXT("Stirnlampe"));
 	HeadLamp->SetupAttachment(Camera);
-	HeadLamp->SetRelativeLocation(FVector(0.0, 0.03, 0.04)); // etwas neben der Kamera, sonst wirkt alles flach
-	HeadLamp->SetIntensityUnits(ELightUnits::Candelas);
-	HeadLamp->SetLightColor(FLinearColor(1.f, 0.74f, 0.5f));
+	HeadLamp->SetRelativeLocation(FVector(0.0, 0.04, 0.05)); // etwas neben der Kamera, sonst wirkt alles flach
+	HeadLamp->SetIntensityUnits(ELightUnits::Unitless);
+	HeadLamp->SetUseInverseSquaredFalloff(false);
+	HeadLamp->SetLightFalloffExponent(4.f);
+	HeadLamp->SetLightColor(FLinearColor(1.f, 0.90f, 0.78f));
 	HeadLamp->SetAttenuationRadius(4.f);
 	HeadLamp->SetSourceRadius(0.05f);
-	HeadLamp->SetCastShadows(false);
+	HeadLamp->SetCastShadows(true); // Schatten unter Körpern und Füßen, sonst schweben sie
 	HeadLamp->SetVisibility(false);
 }
 
@@ -54,8 +56,8 @@ void AAntCameraPawn::ShowRide(const FVector& Pos, const FRotator& Rot, float Bac
 
 void AAntCameraPawn::SetHeadLamp(float Amount)
 {
-	// 0,00015 cd ergeben 5 mm vor der Kamera rund 6 lx, etwa so hell wie das Zimmer (geschätzt, am PC nachstellen)
-	HeadLamp->SetIntensity(0.00015f * Amount);
+	// Gleichmäßig hell statt mit dem Quadrat des Abstands: sonst brannte aus, was der Kamera nah war (PC-Runde 23)
+	HeadLamp->SetIntensity(3.5f * Amount);
 	if (HeadLamp->IsVisible() != (Amount > 0.f)) HeadLamp->SetVisibility(Amount > 0.f);
 }
 
@@ -110,15 +112,16 @@ void AAntCameraPawn::ResetView(const FVector& Center, float Dist)
 void AAntCameraPawn::FrameNest(const FBox& Rooms, float ToGlass, float UnderSod)
 {
 	if (CamMode != EAntCamMode::Orbit || Pitch > 55.f || !Rooms.IsValid) return;
-	const float TanX = FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5f));
+	const float TanX = FMath::Tan(FMath::DegreesToRadians(20.f));
 	const FVector Half = Rooms.GetExtent();
 	const int32 S = HorizontalSide();
 	const float Wide = (float)(S == 0 || S == 2 ? Half.Y : Half.X), Deep = (float)(S == 0 || S == 2 ? Half.X : Half.Y);
 	// Rand ringsum, damit Grasnarbe und Bruchfläche mit im Bild sind; 16:9 reicht hier als Annahme
-	const float Fit = FMath::Max3(Wide * 1.12f, (float)Half.Z * 1.12f * 16.f / 9.f, 3.5f) / TanX + Deep;
+	const float Across = FMath::Max3(Wide * 1.12f, (float)Half.Z * 1.12f * 16.f / 9.f, 2.2f), Fit = Across / TanX + Deep;
 	// Vor der Scheibe bleiben und flach genug schauen: Bei einem jungen Nest dicht unter dem Gras stand sonst nur die Grassode im Bild
 	const float Dist = FMath::Max(Fit, ToGlass + 3.f);
-	if (Dist > Distance * 0.9f) return; // schon nah genug
+	// Eine junge Kammer füllt das Bild von dort aus nur mit längerer Brennweite (PC-Runde 23: klein und dunkel)
+	NestFov = FMath::Clamp(2.f * FMath::RadiansToDegrees(FMath::Atan(Across / FMath::Max(Dist - Deep, 1.f))), 16.f, 40.f);
 	TargetBefore = Target; DistanceBefore = Distance; PitchBefore = Pitch;
 	Pitch = NestPitch = FMath::Min(Pitch, FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(UnderSod, FMath::Max(ToGlass, 1.f))), -12.f, 55.f));
 	Target = NestTarget = Rooms.GetCenter();
@@ -171,7 +174,8 @@ void AAntCameraPawn::Tick(float DeltaSeconds)
 	const float K = 1.f - FMath::Exp(-12.f * DeltaSeconds);
 	CurYaw += FMath::FindDeltaAngleDegrees(CurYaw, Yaw) * K;
 	CurPitch = FMath::Lerp(CurPitch, Pitch, K);
-	CurDistance = FMath::Lerp(CurDistance, Distance, K);
+	CurDistance = FMath::Lerp(CurDistance, FMath::Max(Distance, FloorDistance), K);
+	Camera->SetFieldOfView(FMath::Lerp(Camera->FieldOfView, bAtNest ? NestFov : 40.f, K));
 	CurTarget = FMath::Lerp(CurTarget, Target, K);
 
 	// Wie Unity: Kamera auf Kreisbahn, yaw 0 = vor der vorderen Scheibe (Unreal -X), yaw 90 = links (Unreal -Y)
@@ -188,7 +192,7 @@ void AAntCameraPawn::UpdateDepthOfField(float DeltaSeconds)
 	const float Want = CamMode == EAntCamMode::Ride ? RideFocus : FocusDistance > 0.f ? FocusDistance : CamMode == EAntCamMode::Fly ? 5.f : CurDistance;
 	// Aus Ameisensicht ohne Unschärfe: so dicht vor der Linse zeichnet Unreals Tiefenunschärfe schwarze, gezackte Ränder und
 	// lange Fäden um Fühler und Halme (PC-Runde 21, Schalter einzeln geprüft: nur ShowFlag.DepthOfField 0 half).
-	const float Strength = CamMode == EAntCamMode::Ride ? 0.f : MacroStrength;
+	const float Strength = CamMode == EAntCamMode::Ride ? 0.f : MacroStrength * NestBlur;
 	CurFocus = CurFocus <= 0.f ? Want : FMath::Lerp(CurFocus, Want, 1.f - FMath::Exp(-6.f * DeltaSeconds));
 	const AntMacro::Lens L = AntMacro::For(CurFocus, Camera->FieldOfView, bDepthOfField ? Strength : 0.f);
 	FPostProcessSettings& PP = Camera->PostProcessSettings;

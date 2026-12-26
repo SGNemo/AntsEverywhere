@@ -161,7 +161,7 @@ mask.r *= lerp(1.0, 0.5 + 0.5 * kSpalt, erde);
 NormalWS = normalize(n + 0.75 * (g - n * dot(g, n)));
 float3 col = Zu < 0.5 ? lerp(Dunkel, Mittel, Zu * 2.0) : lerp(Mittel, Hell, Zu * 2.0 - 1.0);
 col *= big / 0.35 * lerp(1.0, fine / 0.35, 0.6);
-col = lerp(float3(0.070, 0.044, 0.027) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
+col = lerp(float3(0.064, 0.050, 0.038) * fine / 0.35, col, saturate(Sauber.r)); // am Fuß klebt Erde
 col *= lerp(1.0, lerp(0.72 + 0.30 * kFarbe, kFarbe * kFarbe * 0.95, erde), kNah);   // Stein: feine Grübchen und Staub, sonst glatt wie Porzellan
 float nass = max(1.0 - saturate(Sauber.g), Zufall >= 1.0 ? saturate(1.25 - 0.5 * fine.g / 0.35) : 0.0); // benetzter Rand der Schalen, Steine im Bach (Zufall + 1): dunkel und glänzend
 col *= lerp(1.0, 0.36, nass);

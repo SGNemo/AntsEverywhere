@@ -2051,7 +2051,7 @@ namespace AntVis
                 {
                     if (!isAnt(i) || (i.key >> 16) == me || m::distance(i.pos, cam) > reach || i.scale.x <= 0.0f || i.scale.y <= 0.0f || i.scale.z <= 0.0f) continue;
                     bool hit = gap(p, i, cam) < 0.09f;
-                    for (int k = 1; behind && k < 8 && !hit; k++) hit = gap(p, i, m::lerp(cam, look, k / 8.0f)) < 0.03f;
+                    for (int k = 1; behind && k < 8 && !hit; k++) hit = gap(p, i, m::lerp(cam, look, k / 8.0f)) < 0.13f - 0.0125f * k; // freie Sicht auf sie, dicht bei ihr bleiben alle stehen
                     if (hit) gone.push_back(i.key >> 16);
                 }
         std::sort(gone.begin(), gone.end());

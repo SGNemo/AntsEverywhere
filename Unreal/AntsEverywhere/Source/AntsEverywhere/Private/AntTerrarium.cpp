@@ -1175,6 +1175,27 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 		if (!bBusy || FMath::Abs(NestOpen - NestSent) < 0.15f)
 			NestOpen = FMath::FInterpConstantTo(NestOpen, bNestLight && !bXRay && !IsRiding() ? 1.f : 0.f, FMath::Min(DeltaSeconds, 0.1f), 0.7f);
 	}
+	// Ganz nah heran geht nur, solange dort Luft ist: In der Erde sah man vorher nur Matsch (PC-Runde 23, Abstand 2)
+	if (Pawn)
+	{
+		float Floor = 0.f;
+		const FVector Off = Pawn->GetActorLocation() - Pawn->Target;
+		if (S.Window && !bXRay && Pawn->Mode() == EAntCamMode::Orbit && Off.Size() > 0.1)
+		{
+			const AntSim::CutInfo Cut = CurrentCut();
+			const FVector Dir = Off.GetUnsafeNormal();
+			const auto Free = [&](float D)
+			{
+				const int3 At = SoilSys.Grid.WorldToCell(SimSpace::ToSim(GetActorTransform().InverseTransformPosition(Pawn->Target + Dir * D)));
+				return !SoilSys.Grid.InBounds(At) || Cut.IsCut(At, SoilSys.Grid.size) || SoilSys.Cells[SoilSys.Grid.Index(At)] == AntSim::CellType::Air;
+			};
+			float D = Pawn->Distance;
+			for (int32 i = 0; i < 200 && !(Free(D) && Free(D + 0.3f) && Free(D - 0.3f)); i++) D += 0.15f;
+			if (D > Pawn->Distance) Floor = D;
+		}
+		Pawn->SetFloor(Floor);
+		Pawn->NestBlur = S.Window ? 0.35f : 1.f;
+	}
 	// Das Licht von vorn bleibt an, bis das Loch wirklich zu ist: vorher war es zuletzt schwarz
 	FillGlow = FMath::FInterpConstantTo(FillGlow, bXRay ? 0.f : S.MeshWindow || bNestLight ? 1.f : 0.f, DeltaSeconds, 1.5f);
 	// Kamera unter der Erde (freier Flug, Mitlaufen)?

@@ -79,6 +79,7 @@ private:
 	EAntCamMode CamMode = EAntCamMode::Orbit;
 	float RideFocus = 0.3f;
 	bool bAtNest = false;
+	float NestFov = 40.f, FloorDistance = 0.f;
 	FVector NestTarget = FVector::ZeroVector, TargetBefore = FVector::ZeroVector;
 	float DistanceBefore = 45.f, PitchBefore = 12.f, NestPitch = 0.f;
 	float CurYaw = 0.f, CurPitch = 12.f, CurDistance = 45.f;

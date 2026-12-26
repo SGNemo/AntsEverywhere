@@ -69,7 +69,10 @@ namespace AntCam
 				up = m::normalizesafe(up - fwd * m::dot(up, fwd), U);
 			}
 
-			const float3 Seat = head + up * (0.03f * S);
+			// Unter niedriger Decke rückt die Kamera vors Gesicht zwischen die Fühler, nicht in den Kopf hinein: Dort sah man ihn
+			// als aufgeschnittene Schale mit schwebenden Härchen (PC-Runde 23)
+			const float3 Face = head + fwd * (0.075f * S) + up * (0.01f * S);
+			const float3 Seat = Back < 0.02f && !Solid(Face) ? Face : head + up * (0.03f * S);
 			// Aus ihrer Sicht: dicht über dem Scheitel, vor den eigenen Knien. So stehen die Fühler links und rechts im Bild.
 			const float3 Eye = head + up * (0.085f * S + 0.45f * Back) - fwd * (0.045f * S + Back);
 			// freier Weg vom Kopf zum Platz der Kamera
@@ -87,6 +90,7 @@ namespace AntCam
 				for (const float3& Q : { head, m::lerp(head, B.thorax, 0.5f), m::lerp(head, B.thorax, 0.5f) + up * (0.03f * S), B.thorax + up * (0.03f * S), B.thorax })
 					if (!Solid(Q)) { P.pos = Q; break; }
 			seat = bNew ? P.pos - head : seat + (P.pos - head - seat) * (1.f - std::exp(-Dt / 0.05f));
+			if (Solid(head + seat)) seat = P.pos - head;
 			P.pos = eye = head + seat;
 			const float Behind = std::clamp(Back / 0.4f, 0.f, 1.f);
 			// Aus ihrer Sicht etwas nach unten: dorthin tasten die Fühler. Klettert sie steil oder steht dicht vor ihr Erde, zeigte
