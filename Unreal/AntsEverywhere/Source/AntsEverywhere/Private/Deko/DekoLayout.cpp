@@ -63,7 +63,7 @@ namespace Deko
 		"immergruen", "immergruen", "immergruen",
 		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
 		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
-		"streu1", "streu1", "streu1", "streu1", "streu2", "streu2", "streu2", "streu2",
+		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
 		"wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel",
 		"krume", "krume", "krume" };
 

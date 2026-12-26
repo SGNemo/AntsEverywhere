@@ -56,7 +56,7 @@ namespace Deko
 		if (i == AstA || i == AstB) return 3.0f;
 		return 0.0f;
 	}
-	inline bool IsLeaf(int i) { return (i >= MoosA && i <= LaubD) || (i >= KieferA && i <= LoewenzahnB) || (i >= ImmergruenA && i <= FalllaubP); }
+	inline bool IsLeaf(int i) { return (i >= MoosA && i <= LaubD) || (i >= KieferA && i <= LoewenzahnB) || (i >= ImmergruenA && i <= StreuH); }
 	extern const char* const MeshNames[MeshCount];
 	/// Textursatz/Material je Form: "steine" -> M_Deko_steine
 	extern const char* const MeshMaterials[MeshCount];

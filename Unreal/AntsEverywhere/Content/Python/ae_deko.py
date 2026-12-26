@@ -23,8 +23,6 @@ TINT = {
     "zweig": ((0.55, 0.52, 0.48), (0.95, 0.90, 0.82), 0.50, 0.0),
     "moos": ((0.28, 0.43, 0.34), (0.76, 0.92, 0.70), 0.78, 0.40),
     "laub": ((0.48, 0.45, 0.35), (1.16, 1.08, 0.84), 0.85, 0.0),
-    "streu1": ((0.50, 0.46, 0.38), (0.98, 0.88, 0.70), 1.0, 0.0),
-    "streu2": ((0.48, 0.44, 0.36), (0.95, 0.86, 0.70), 1.0, 0.0),
     "wurzel": ((0.55, 0.50, 0.45), (1.10, 1.00, 0.88), 1.0, 0.0),
     "calathea": ((0.72, 0.80, 0.80), (1.05, 1.05, 0.95), 0.97, 0.30),
     "farn": ((0.60, 0.74, 0.70), (1.00, 1.05, 0.95), 0.85, 0.45),
@@ -34,7 +32,7 @@ TINT = {
     "stiel": ((0.80, 0.86, 0.84), (1.02, 1.02, 0.95), 0.88, 0.20),
 }
 LEAF = ("moos", "calathea", "farn", "klee", "blattpflanze", "trieb", "laub")
-SETS = ("rinde", "zweig", "stiel", "streu1", "streu2", "wurzel") + LEAF
+SETS = ("rinde", "zweig", "stiel", "wurzel") + LEAF
 # Steine und Erdkrümel: kachelbares Foto (Mittelwert 0,35), dreiseitig projiziert, Farbe je Stück aus drei Stufen
 # Pflanzen aus Tools/Deko/biotop_backen.py, voll deckend geschnitten: (Farbe wie TINT, Durchscheinen, Biegung im Wind, Flattern in cm)
 PFLANZE = {
@@ -523,7 +521,7 @@ return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fe
 
 MATT = ("halm", "gras", "wedel", "kraut")
 # Zellen des Adernetzes je UV-Einheit: rund 0,2 mm große Felder (gröber sah es aus wie Echsenhaut), wie im echten Buchenblatt
-LAUBNETZ = {"kraut": 420.0, "streu1": 910.0, "streu2": 1010.0}
+LAUBNETZ = {"kraut": 420.0}
 LAUBNETZ_HLSL = r"""
 // Trockenes Laub aus der Nähe: Das Foto trägt nur 130 Punkte je cm und wird dort weich. Darüber liegt das feine Adernetz Falllaub trägt seine Adern in der Textur (streu_backen.py).
 // des Blattes: helle Äderchen um kleine gewölbte Felder, jedes etwas anders getönt. Nur nah gerechnet.
@@ -1567,7 +1565,7 @@ def build(h):
             elif key in mats:
                 mesh.set_material(0, mats[key])
             _keep_tiny_triangles(h, mesh)
-            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "streu1", "streu2", "wurzel", "korn", "polster"):
+            if key in STEIN or key in PFLANZE or key in FELS or key in SCAN or key in ("bachfels", "rinde", "zweig", "stiel", "wurzel", "korn", "polster"):
                 _nanite(h, mesh, key == "polster" or key in PFLANZE)
             elif key == "wasserfall":
                 _nanite(h, mesh, an=False)      # durchscheinend geht mit Nanite nicht, der Import schaltet es sonst von selbst ein
