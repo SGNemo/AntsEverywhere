@@ -60,7 +60,7 @@ namespace AntSim
         U = across ? g.size.x : g.size.z;
         Y = g.size.y;
         const int T = across ? g.size.z : g.size.x;
-        Lowest = Y; NestColumns = 0; Rooms.clear();
+        Lowest = Y; NestColumns = 0; Rooms.clear(); Young.clear();
         const size_t n = (size_t)U * Y;
         Open.assign(n, 0);
         if (amount <= 0.0f || side > 3) return;
@@ -267,7 +267,7 @@ namespace AntSim
             // Auch wo der Boden zur Seite oder nach vorn ansteigt, bleibt er unter jeder Stelle der Kammer stehen: Sonst schwebt, wer darauf steht
             for (const Cell& q : found[h.id])
                 if (q.y > 0 && cells[g.Index(CellAt(side, g.size, q.u, q.y - 1, q.d))] != CellType::Air)
-                    ground[(size_t)q.u + (size_t)(q.y - 1) * U] = std::min(ground[(size_t)q.u + (size_t)(q.y - 1) * U], (float)q.d);
+                    ground[(size_t)q.u + (size_t)(q.y - 1) * U] = std::min(ground[(size_t)q.u + (size_t)(q.y - 1) * U], q.d - 1.5f);
             for (int y = 0; y < Y; y++)
             for (int u = 0; u < U; u++)
             {
@@ -289,6 +289,35 @@ namespace AntSim
                 const float x = wu[i] - wu[(size_t)f], z = wy[i] - wy[(size_t)f];
                 gone[i] = std::min(gone[i], off[i] > 0.0f ? std::sqrt(x * x + z * z) : 0.0f);
             }
+        }
+        // Königin und Brut sitzen oft am Rand der Kammer oder in der Mündung eines Gangs: auch dort bleibt der Boden unter ihnen stehen
+        const auto hold = [&](int3 q, int reach)
+        {
+            const int u = upOf(q), d = depthOf(q);
+            bool in = false;
+            for (const Room& r : Rooms) in |= u >= r.u0 - 6 && u <= r.u1 + 6 && q.y >= r.y0 - 3 && q.y <= r.y1 + 6;
+            if (!in) return;
+            Young.push_back(q);
+            for (int a = std::max(0, u - reach); a <= std::min(U - 1, u + reach); a++)
+                for (int e = std::max(0, d - (int)(2.0f * reach * std::sqrt(1.0f - (float)((a - u) * (a - u)) / ((reach + 1) * (reach + 1))) + 0.5f)); e <= d; e++) // ihr Körper ragt nach vorn über die Zelle hinaus, der Boden darf Stufen haben
+                    for (int k = -1; k < 9; k++)
+                    {
+                        const int y = q.y - k;
+                        if (y < 0 || y + 1 >= Y || cells[g.Index(CellAt(side, g.size, a, y, e))] == CellType::Air) continue;
+                        if (cells[g.Index(CellAt(side, g.size, a, y + 1, e))] != CellType::Air) break; // Wand daneben, kein Boden
+                        ground[(size_t)a + (size_t)y * U] = std::min(ground[(size_t)a + (size_t)y * U], e - 1.5f - (reach > 2 ? 3.5f * Soft(a / 4.0f + 80.0f, y / 5.0f + 15.0f) : 0.0f)); // Kante wellig statt gerade
+                        break;
+                    }
+        };
+        if (heart && g.InBounds(*heart)) hold(*heart, 4); // Königin zuerst in der Liste
+        if (brood) for (const int3& b : *brood) if (g.InBounds(b)) hold(b, 1);
+        // Der seitliche Versatz (CutInfo::OpenAt) holt die Öffnung bis zu 4 Spalten von nebenan
+        {
+            const std::vector<float> own = ground;
+            for (int y = 0; y < Y; y++)
+                for (int u = 0; u < U; u++)
+                    for (int a = std::max(0, u - 4); a <= std::min(U - 1, u + 4); a++)
+                        ground[(size_t)u + (size_t)y * U] = std::min(ground[(size_t)u + (size_t)y * U], own[(size_t)a + (size_t)y * U] + 1.1f * std::abs(a - u));
         }
         // Nach oben wird die Grube breiter: Aushub und Erde daneben hingen sonst über die Kammern und nahmen ihnen das Licht
         int highest = 0;

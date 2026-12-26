@@ -1359,6 +1359,14 @@ void AAntTerrarium::UpdateNestLight(float DeltaSeconds)
 				if (Near.IsValid && (FMath::Max(Size.X, Size.Y) > 5.5f || Size.Z > 3.2f)) continue;
 				Near = Both;
 			}
+			// Königin und Brut liegen oft weiter vorn als die Wand der Kammer: mit ins Bild, solange es dadurch nicht zu weit wird
+			for (const AntSim::int3& Cell : S.Window->Young)
+			{
+				const FVector At = SimSpace::ToUE(g.Center(Cell));
+				const FBox Both = Near + FBox(At - FVector(0.4f), At + FVector(0.4f));
+				const FVector Size = Both.GetSize();
+				if (FMath::Max(Size.X, Size.Y) <= 5.5f && Size.Z <= 3.2f) Near = Both;
+			}
 			FillAim = Near.GetCenter();
 			if (Pawn && bNestLight && NestOpen > 0.f && !bNestFramed)
 			{
