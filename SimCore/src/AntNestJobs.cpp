@@ -749,7 +749,7 @@ namespace AntSim
     /// so viele zugleich offen, wie Gräberinnen da sind.
     void NestFieldJob::StartGalleries(int count)
     {
-        if (p.galleryGo <= 0.0f || p.galleryOpen <= 0.0f || count <= 0 || digDemand <= p.exitDemand || (float)stats[AntStat::MaxDepth] < p.galleryFrom) return;
+        if (p.galleryGo <= 0.0f || p.galleryOpen <= 0.0f || count <= 0 || digDemand <= 0.0f || (float)stats[AntStat::MaxDepth] < p.galleryFrom) return;
         int open = 0;
         bool deep = false; // ist am tiefsten Ende gerade ein Gang offen?
         bool rising = false; // steigt gerade ein Gang zu einem neuen Eingang auf?
@@ -795,8 +795,34 @@ namespace AntSim
                             if (math::all(to == c)) break;
                             c = to;
                         }
+                        // Die Spitze ist zu eng geworden (nachgerutscht): Ein Stück weiter unten, wo eine Ameise noch hinkommt, setzen sie neu an
+                        if (!Passable(q) && Random(math::hash(uint3((uint)tick, seed, (uint)ri)) | 1u).NextFloat() < 0.05f)
+                        {
+                            const int3 up = AntUtil::DirFromIndex((exitMark[ri] & 31) - 1);
+                            const byte mark = (byte)((exitMark[ri] & 31) | (6 << 5));
+                            exitMark[ri] = 0; rising = false;
+                            c = q;
+                            for (int back = 0; back < 24 && !Passable(c); back++)
+                            {
+                                int3 to = c;
+                                for (int g = 0; g < 27; g++)
+                                {
+                                    const int3 o = c + int3(g % 3 - 1, g / 3 % 3 - 1, g / 9 - 1);
+                                    if (grid.InBounds(o) && distOut[grid.Index(o)] < distOut[grid.Index(to)]) to = o;
+                                }
+                                if (math::all(to == c)) break;
+                                c = to;
+                            }
+                            for (int g = 0; g < 4 && !rising && Passable(c); g++)
+                            {
+                                const int3 w = c + (g == 0 ? int3(up.x, 0, up.z) : g == 1 ? int3(up.z, 0, up.x) : g == 2 ? int3(-up.z, 0, -up.x) : int3(0, 1, 0));
+                                if (!grid.InBounds(w) || cells[grid.Index(w)] != CellType::Soil) continue;
+                                exitMark[grid.Index(w)] = mark; rising = true;
+                            }
+                            if (!rising) continue;
+                        }
                     }
-                    open++; deep |= depth >= stats[AntStat::MaxDepth] - 15; break; }
+                    open++; deep |= depth >= stats[AntStat::MaxDepth] - 15 && AntUtil::DirFromIndex((exitMark[ri] & 31) - 1).y < 0; break; }
             }
         }
         // Ein kleines Nest hat nur wenige Gang-Enden, das Graben kommt erst mit dem Nest in Schwung (Rasse und Deneubourg 2001: logistisches Wachstum)
@@ -823,7 +849,7 @@ namespace AntSim
                 c = c + d;
                 fine = grid.InBounds(c) && grid.WallDist(c.x, c.z) >= 6 && cells[grid.Index(c)] == CellType::Soil && !SoilWater::InWetZone(grid, wetZone, c);
             }
-            if (!fine || heightMap[grid.Column(c)] > initialHeight[grid.Column(c)] + 4) continue; // dort liegt etwas im Weg
+            if (!fine || heightMap[grid.Column(c)] > initialHeight[grid.Column(c)] + 10) continue; // dort liegt etwas im Weg, durch eine Lage Krümel kommt sie
             for (const int3& o : doors) fine &= math::length(float2((c - o).xz())) >= p.entranceApart;
             if (!fine) continue;
             exitMark[grid.Index(w)] = (byte)((AntUtil::DirIndex(d) + 1) | (7 << 5));
@@ -831,6 +857,7 @@ namespace AntSim
             pherBlock[grid.Index(q) / PherBlock] = 1;
             rising = true;
         }
+        if (digDemand <= p.galleryDemand) return; // fast fertig: nur noch Eingänge
         for (int t = 0; t < 200 && (open < want || (!deep && deepen > 0.0f)); t++)
         {
             const bool down = !deep && deepen > 0.0f; // das Nest soll noch tiefer werden: am tiefsten Ende geht es schräg hinab
@@ -857,7 +884,7 @@ namespace AntSim
             if (AntUtil::FreeSoil(grid, cells, NativeArray<byte>(), initialHeight, q, d, (int)p.galleryGap) < (down ? 8 : 12)) continue;
             deep |= down;
             exitMark[grid.Index(w)] = (byte)((AntUtil::DirIndex(d) + 1) | (6 << 5));
-            digPher[qi] = math::max(digPher[qi], 5.0f);
+            digPher[qi] = math::max(digPher[qi], down ? 14.0f : 5.0f);
             pherBlock[qi / PherBlock] = 1;
             open++;
         }

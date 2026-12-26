@@ -360,6 +360,7 @@ namespace AntSim
     void AntSystem::ScheduleTick(int64_t tick, float tickSeconds, SoilSystem* soil)
     {
         // Viele Tiere treiben erst den Schacht: sonst graben sie an vielen Gängen zugleich und holen kaum Futter
+        p.galleryReach = Settings->galleryReach * (1.0f - 0.8f * Settings->nestVaries * Nature(0)); // tiefe Nester bleiben schmaler, flache werden breiter
         p.galleryFrom = math::lerp(Settings->galleryFrom, math::max(Settings->galleryFrom, Settings->galleryFromCrowd), math::saturate(((float)ActiveAnts() - 400.0f) / 600.0f));
         GridInfo g = grid;
         AntSettings* s = Settings;
@@ -597,8 +598,13 @@ namespace AntSim
     float AntSystem::NestAge() const
     {
         const float day = World != nullptr ? (float)World->Clock.day : 0.0f;
-        return math::max(1.0f, Settings->nestWeek + Settings->nestAgeGrow * math::log(math::max(1.0f, day) / 7.0f));
+        // S-Kurve: am ersten Tag nur das Nötigste, bis etwa Tag 4 das meiste, danach langsam weiter (Leckie 2025, Rasse und Deneubourg 2001)
+        const float d = day / 3.0f;
+        return 1.0f + (Settings->nestWeek - 1.0f) * (1.0f - math::exp(-d * d)) + Settings->nestAgeGrow * math::log(math::max(1.0f, day / 7.0f));
     }
+
+    /// Eigenart der Kolonie, −1 bis 1, für dieselbe Kolonie immer gleich
+    float AntSystem::Nature(uint which) const { return -1.0f + 2.0f * (float)(math::hash(uint2(seed, 0x51a7u + which)) % 10007u) / 10006.0f; }
 
     float AntSystem::RoomWork() const
     {
@@ -633,6 +639,7 @@ namespace AntSim
         if (Settings->depthLead > 0.0f)
         {
             float low = 0.0f;
+            const float deepNature = 1.0f + Settings->nestVaries * Nature(0) * LatePhase(); // der Anfang bleibt bei allen gleich
             const float lead = Settings->depthLead * math::pow(math::saturate((float)math::max(1, ActiveAnts()) / 150.0f), 0.25f) // wenige Tiere: kürzere Abstände, sonst nur Schacht
                 * (1.0f + math::saturate((ActiveAnts() - 400) / 400.0f)); // sehr viele graben an mehreren Stellen zugleich (Annahme)
             for (int k = 0; k < Chambers.Length(); k++)
@@ -642,7 +649,7 @@ namespace AntSim
                 const int3 c = int3((int)ch.x, (int)ch.y, (int)ch.z);
                 low = math::max(low, (float)((World != nullptr ? World->Soil.InitialHeight[grid.Column(c)] : soilTop) - c.y));
             }
-            want = math::min(want, math::max(low + (lead + Settings->depthLate * LatePhase()) / mm, Settings->depthPerVolume * math::pow((float)volume * mm * mm * mm / 1000.0f, 0.65f) / mm));
+            want = math::min(want, math::max(low + (lead + Settings->depthLate * LatePhase()) * deepNature / mm, Settings->depthPerVolume * math::pow((float)volume * mm * mm * mm / 1000.0f, 0.65f) * deepNature / mm));
         }
         Deepen = math::saturate(1.0f - Stats[AntStat::MaxDepth] / math::max(1.0f, want));
     }
