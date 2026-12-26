@@ -619,7 +619,8 @@ namespace AntSim
             aim.x = math::clamp(aim.x, 8.0f, (float)grid.size.x - 9.0f); aim.z = math::clamp(aim.z, 8.0f, (float)grid.size.z - 9.0f);
             float3 v = aim - float3(c); v.y = 0.0f;
             const float far = math::length(v), reach = 0.4f * p.entranceClear;
-            if (far > reach && math::length((aim - float3(d0)).xz()) > p.entranceClear) { toDump = v / far; dumpPull = p.dumpStraight * math::saturate((far - reach) / reach); }
+            const bool other = math::length((float3(c) - float3(d0)).xz()) > 2.5f * p.entranceClear; // aus einem anderen Eingang gekommen: Sie legt gleich dort ab, so bekommt jeder Eingang seinen eigenen Wall
+            if (!other && far > reach && math::length((aim - float3(d0)).xz()) > p.entranceClear) { toDump = v / far; dumpPull = p.dumpStraight * math::saturate((far - reach) / reach); }
         }
         // Leiche hinaustragen: draußen zum Abfallhaufen, gibt es noch keinen, weg vom Eingang.
         bool hasMidden = mode == ModeCorpse && midden.IsCreated() && midden[0].w > 0.0f &&

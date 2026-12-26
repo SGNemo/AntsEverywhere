@@ -861,6 +861,25 @@ namespace AntSim
             rising = true;
         }
         if (digDemand <= p.galleryDemand) return; // fast fertig: nur noch Eingänge
+        // Blinde Gang-Enden: am weitesten draußen von allen Zellen ringsum und eng wie ein Gang (in einer Kammer ist mehr Platz)
+        std::vector<int> ends;
+        if (p.galleryResume > 0.0f && open < want)
+            for (const std::vector<int>& level : levels)
+                for (int qi : level)
+                {
+                    const int3 q = grid.Coord(qi);
+                    bool end = true;
+                    int room = 0;
+                    for (int g = 0; g < 125 && end; g++)
+                    {
+                        const int3 r = q + int3(g % 5 - 2, g / 5 % 5 - 2, g / 25 - 2);
+                        if (!grid.InBounds(r) || cells[grid.Index(r)] != CellType::Air) continue;
+                        const ushort o = distOut[grid.Index(r)];
+                        end = o == AntSystem::Far || o < distOut[qi] || (o == distOut[qi] && grid.Index(r) <= qi);
+                        room++;
+                    }
+                    if (end && room <= 45 && Passable(q)) ends.push_back(qi);
+                }
         for (int t = 0; t < 200 && (open < want || (!deep && deepen > 0.0f)); t++)
         {
             const bool down = !deep && deepen > 0.0f; // das Nest soll noch tiefer werden: am tiefsten Ende geht es schräg hinab
@@ -877,7 +896,8 @@ namespace AntSim
                 }
             }
             if (levels[l].empty()) continue;
-            const int qi = levels[l][(size_t)rng.NextInt(0, (int)levels[l].size())];
+            const bool resume = !down && !ends.empty() && rng.NextFloat() < p.galleryResume;
+            const int qi = resume ? ends[(size_t)rng.NextInt(0, (int)ends.size())] : levels[l][(size_t)rng.NextInt(0, (int)levels[l].size())];
             const int3 q = grid.Coord(qi);
             const int f = rng.NextInt(0, 8);
             const int3 d = int3(f == 0 || f == 1 || f == 7 ? 1 : f >= 3 && f <= 5 ? -1 : 0, down ? -1 : 0, f >= 1 && f <= 3 ? 1 : f >= 5 ? -1 : 0);
@@ -885,7 +905,7 @@ namespace AntSim
             const int3 w = d.x != 0 ? q + int3(d.x, 0, 0) : q + int3(0, 0, d.z), n = w + (d.x != 0 && d.z != 0 ? int3(0, 0, d.z) : int3(d.x, 0, d.z));
             if (!grid.InBounds(w) || !grid.InBounds(n) || cells[grid.Index(w)] != CellType::Soil || cells[grid.Index(n)] != CellType::Soil || exitMark[grid.Index(w)] != 0) continue;
             if (!Passable(q)) continue; // hierher muss eine Ameise passen, sonst bliebe der Anfang liegen
-            if (AntUtil::FreeSoil(grid, cells, NativeArray<byte>(), initialHeight, q, d, (int)p.galleryGap) < (down ? 8 : 12)) continue;
+            if (AntUtil::FreeSoil(grid, cells, NativeArray<byte>(), initialHeight, q, d, (int)p.galleryGap) < (down || resume ? 8 : 12)) continue;
             deep |= down;
             exitMark[grid.Index(w)] = (byte)((AntUtil::DirIndex(d) + 1) | (6 << 5));
             digPher[qi] = math::max(digPher[qi], down ? 14.0f : 5.0f);
