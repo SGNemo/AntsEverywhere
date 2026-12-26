@@ -174,10 +174,10 @@ def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
         glatt = lambda x, h: linie(grob, x[:, None], np.ones(33), grob, h)[:, 0]
         qm, qh = glatt(0.5 * (kan[0] + kan[1]), 0.05), np.maximum(glatt(0.5 * (kan[1] - kan[0]), 0.06), 1e-6)
         lang = float(np.linalg.norm(np.diff(linie(t, p, np.ones(len(t)), grob, 0.03), axis=0), axis=1).sum())
-        n = int(np.clip(lang / 0.07, 12, 40))
+        n = int(np.clip(lang / 0.045, 14, 72))
         orte = np.linspace(0, 1, n)
         rel = (q - np.interp(t, grob, qm)) / np.interp(t, grob, qh)
-        C = linie(t, p, np.ones(len(t)), orte, 0.085)
+        C = linie(t, p, np.ones(len(t)), orte, 0.13)
         # Richtung quer: Steigung der Punkte über rel, längs geglättet
         d = p - np.stack([np.interp(t, orte, C[:, k]) for k in range(3)], 1)
         W = linie(t, d * rel[:, None], np.ones(len(t)), orte, 0.09) / np.maximum(linie(t, (rel * rel)[:, None], np.ones(len(t)), orte, 0.09), 1e-3)
@@ -310,11 +310,11 @@ def _mesh(name, P, F, UV=None, farbe=None, attribut="Licht"):
     return me
 
 
-def echtes_blatt(me, alpha, normal, stufen, dicke, relief=1.0, starr=False, fein=None):
+def echtes_blatt(me, alpha, normal, stufen, dicke, relief=1.0, starr=False, fein=None, rund=0):
     """Blattkarte -> Form. alpha, normal: Bilder (Arrays). Eckenfarbe: R = Licht zwischen den Blättern, G = wie stark die
     Stelle flattert (0 am Stängel), B = wie weit sie sich mit der ganzen Pflanze biegt (0 am Boden). starr: Stängel
     bleibt stehen (Läuse und Ameisen sitzen darauf), nur die Blätter bewegen sich. fein(UV) -> wahr: diese Stellen zweimal
-    öfter teilen (Blüten: ihre schmalen Zungen gingen sonst verloren)."""
+    öfter teilen (Blüten: ihre schmalen Zungen gingen sonst verloren). rund: so oft glätten, sonst bleiben die Knicke der groben Karte."""
     P, UV, F = _lesen(me)
     # Stängel (Röhren) erkennen: ihre Flächen zeigen in alle Richtungen
     wo = _orte(P)
@@ -337,6 +337,17 @@ def echtes_blatt(me, alpha, normal, stufen, dicke, relief=1.0, starr=False, fein
     BP, BUV, BF = P, UV, F[~rohr[ft]]
     for _ in range(stufen):
         BP, BUV, BF = _teilen(BP, BUV, BF)
+    if rund:
+        wo_ = _orte(BP)
+        K = np.unique(np.sort(np.r_[wo_[BF[:, :2]], wo_[BF[:, 1:]], wo_[BF[:, ::2]]], 1), axis=0)
+        K = K[K[:, 0] != K[:, 1]]
+        K = np.r_[K, K[:, ::-1]]
+        zahl_, X = np.maximum(np.bincount(K[:, 0], minlength=wo_.max() + 1), 1)[:, None], np.zeros((wo_.max() + 1, 3))
+        X[wo_] = BP
+        for schritt in range(2 * rund):                  # abwechselnd vor und zurück (Taubin), dann schrumpft nichts
+            mittel = np.stack([np.bincount(K[:, 0], X[K[:, 1], q], minlength=len(X)) for q in range(3)], -1) / zahl_
+            X = X + (0.55 if schritt % 2 == 0 else -0.56) * (mittel - X)
+        BP = X[wo_]
     if fein is not None:
         w = fein(BUV[BF].mean(1))
         XP, XUV, XF = BP, BUV, BF[w]
