@@ -46,6 +46,23 @@ int main()
 	Check(Pick(0, All) == 1, "läuft sie weg, übernimmt die nächste");
 	Check(Pick(-1, [](const float3&) { return false; }) == -1, "hinter Erde: keine");
 	Check(Pick(99, All) == 1, "Nummer nicht mehr vorhanden (neue Kolonie): kein Fehler");
+
+	// Klumpen: drei Lagen übereinander, 2,6 cm vor der Kamera wie im PC-Test 26b
+	const auto Tier = [](float X, float Z) { return Body{ float3(X, 0, Z - 0.05f), float3(X, 0, Z), float3(X, 0, Z + 0.05f) }; };
+	std::printf("Klumpen   Schärfe  Bereich        | Bildpunkte bei 1920: vorn, hinten, 3 cm dahinter, Ferne\n");
+	for (int Lagen : { 1, 2, 3 })
+	{
+		std::vector<Body> K;
+		for (int I = 0; I < Lagen; I++) K.push_back(Tier(0.1f * (float)I, 2.6f + 0.15f * (float)I));
+		K.push_back(Tier(0.f, 4.5f)); // tief darunter, gehört nicht dazu
+		const int P = AntMacro::PickAnt(K, (int)K.size(), Cam, Fwd, 0.364f, AntMacro::NoneCm, -1, All, Depth);
+		const AntMacro::Range R = AntMacro::SharpRange(K, (int)K.size(), Cam, Fwd, 0.364f, P, Depth, All);
+		const AntMacro::Lens L = AntMacro::For(R.Focus(), 40.f, 1.f, R);
+		const auto Px = [&](float D) { return 1920.f * AntMacro::BlurOf(L, 40.f, D); };
+		std::printf("%d Lagen  %6.2f   %.2f bis %.2f  | %5.1f %5.1f %5.1f %5.1f\n", Lagen, R.Focus(), R.Near, R.Far, Px(R.Near), Px(R.Far), Px(R.Far + 3.f), Px(1e6f));
+		Check(L.bOn && Px(R.Near) < 1.5f && Px(R.Far) < 1.5f, "ganze Tiere samt Beinen scharf");
+		Check(R.Far < 3.2f && Px(1e6f) > 7.f, "Hintergrund bleibt weich, Tiere weit dahinter zählen nicht mit");
+	}
 	std::printf("%d Fehler\n", Bad);
 	return Bad != 0;
 }

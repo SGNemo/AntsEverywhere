@@ -1969,7 +1969,15 @@ void AAntTerrarium::UpdateFocusAnt(const FVector& CamWorld, const FVector& FwdWo
 	const auto& Bodies = Sim->World.Motion.Bodies;
 	FocusAnt = AntMacro::PickAnt(Bodies, FMath::Min(Bodies.Length(), Sim->World.Ants.Ants.Length()), Cam, Fwd,
 	                             FMath::Tan(FMath::DegreesToRadians(FovDeg * 0.5f)), AntMacro::NoneCm, FocusAnt, Visible, Depth);
-	FocusAntDepth = FocusAnt >= 0 ? Depth : 0.f;
+	FocusAntDepth = 0.f;
+	if (FocusAnt >= 0)
+	{
+		const AntMacro::Range Sharp = AntMacro::SharpRange(Bodies, FMath::Min(Bodies.Length(), Sim->World.Ants.Ants.Length()), Cam, Fwd,
+		                                                   FMath::Tan(FMath::DegreesToRadians(FovDeg * 0.5f)), FocusAnt, Depth, Visible);
+		FocusAntDepth = Sharp.Focus();
+		FocusNear = Sharp.Near;
+		FocusFar = Sharp.Far;
+	}
 
 	// Steine und Stämme in ihrer gezeichneten Form: Ihre Zellen liegen einige Millimeter dahinter, ganz nah war der Fels
 	// darum unscharf (PC-Runde 24, 50_felsgruppe)
