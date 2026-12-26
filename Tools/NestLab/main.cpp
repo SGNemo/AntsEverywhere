@@ -180,7 +180,7 @@ static int Zeigen(int c, char** v)
 	std::vector<float> relief;
 	Deko::WandRelief(g, w.Soil.InitialHeight, side, relief);
 	int3 heart(-99, -99, -99);
-	for (int i = 0; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state == AntState::Queen) heart = g.WorldToCell(w.Motion.Bodies[i].thorax);
+	for (int i = 0; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state == AntState::Queen) heart = w.Ants.Ants[i].cell; // Körper gibt es erst nach dem ersten Schritt
 	const std::vector<char> keep = NestKeep(w.Habitat, g);
 	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f, 1.0f, &relief, &heart, &keep);
 	const float dt = 1.0f / 30.0f;
