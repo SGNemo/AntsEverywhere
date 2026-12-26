@@ -64,20 +64,21 @@ namespace AntSim
             restL.x *= 0.92f + 0.16f * AntLife::Hash01((uint)i, 12u) + 0.14f * wide;
             restL.z += 0.03f * s * tread;
             float3 restW = b.thorax + side * restL.x + fwd * (restL.z + reach * (1.0f + 0.3f * tread)) - up * AntShape::Ride * s;
-            float3 tgt = Ground(restW, up, s);
+            const float maxR = (seg.x + seg.y) * 0.95f;
+            const float3 outward = side * (float)RigLayout::Side(k);
+            float3 tgt = Foothold(restW, hip, up, outward, maxR, s);
             tgt += ball.Off(tgt); // auf die Larve treten statt hinein
             if (field.sdf != nullptr) tgt = field.sdf->KeepDry(tgt, 0.02f * s); // Füße am Rand des Tropfens, nicht darin
 
             if (L.init == 0)
             {
-                float3 r0 = Ground(b.thorax + side * restL.x + fwd * restL.z - up * AntShape::Ride * s, up, s);
+                float3 r0 = Foothold(b.thorax + side * restL.x + fwd * restL.z - up * AntShape::Ride * s, hip, up, outward, maxR, s);
                 L.foot = L.planted = L.target = r0;
                 L.swing = 0;
                 L.init = 1;
             }
 
             bool groomLeg = grooming && RigLayout::Pair(k) == 0 && RigLayout::Side(k) == g.groomSide;
-            float maxR = (seg.x + seg.y) * 0.95f;
             if (groomLeg)
             {
                 // Vorderbein zieht den Fühler durch die Putzscharte: vom Knick zur Spitze, danach kurz zum Mund.
@@ -376,10 +377,37 @@ namespace AntSim
 
     float3 RigJob::Ground(float3 p, float3 up, float s)
     {
+        // Das Abstandsfeld ist nur nah an der Fläche genau und reicht 2,4 Zellen weit. Ein einziger Schritt ließ jeden dritten
+        // Fuß im Nest in der Luft enden, darum schrittweise bis zur Fläche; ohne Fläche in Sicht nach unten weitertasten.
+        const float cell = field.grid.cell;
         float3 n;
-        float d = field.Distance(p, n);
-        if (d >= 2.4f * field.grid.cell) return p - up * 0.01f * s;
-        return p - n * d;
+        for (int step = 0; step < 6; step++)
+        {
+            const float d = field.Distance(p, n);
+            if (d >= 2.4f * cell) { p -= up * (1.2f * cell); continue; }
+            p -= n * d;
+            if (math::abs(d) < 0.004f) break;
+        }
+        return p;
+    }
+
+    /// Trittstelle für ein Bein: auf der Fläche, in Reichweite und auf der eigenen Körperseite.
+    float3 RigJob::Foothold(float3 rest, float3 hip, float3 up, float3 outward, float reach, float s)
+    {
+        float3 best = rest;
+        float worst = 1e9f;
+        for (int k = 0; k < 4; k++)
+        {
+            // Findet sich außen nichts Brauchbares (Loch, enge Wand), näher an der Hüfte suchen
+            const float3 p = Ground(math::lerp(rest, hip, 0.25f * (float)k), up, s);
+            float3 n;
+            const float air = math::abs(field.Distance(p, n)), beyond = math::max(0.0f, math::distance(p, hip) - reach);
+            const float cross = math::max(0.0f, 0.015f * s - math::dot(p - hip, outward));
+            const float miss = air + beyond + cross;
+            if (miss < worst - 0.005f) { worst = miss; best = p; }
+            if (miss < 0.01f) break;
+        }
+        return best;
     }
 
     float3 RigJob::Knee(float3 hip, float3 foot, float a, float b, float3 pole, float3& footOut)

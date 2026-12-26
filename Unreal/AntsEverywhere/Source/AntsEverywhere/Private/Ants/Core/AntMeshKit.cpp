@@ -477,22 +477,25 @@ namespace AntVis
             auto thin = [](MeshData& md) { MK_Tube(md, 1, 3, [](float t) { return float3(0, 0, t); }, [](float) { return float2(0.5f, 0.5f); }, MK_Mask(0.35f, 0, 0, 1)); };
             thin(femur); thin(tibia); thin(scape); thin(funic);
         }
+        // Ab 14 cm Abstand sind Schienen und Fühler schmaler als ein Bildpunkt, und die Kantenglättung wischt sie weg: das Tier sähe
+        // beinlos aus. Die ganze Ameise für mittlere Entfernung hat darum dickere Glieder, so dunkel und breit, wie man sie sieht.
+        const float stout = detail == 1 ? 1.45f : 1.0f, slim = detail == 1 ? 1.75f : 1.0f;
         float3 j[AntSim::RigLayout::JointsPerAnt];
         RestJoints(pose, 1.0f, j);
         for (int k = 0; k < RigLayout::Legs; k++)
         {
-            MK_Rod(out, femur, j[k * 3], j[k * 3 + 1], 0.0140f, up);
-            if (detail >= 2) { MK_Rod(out, tibia, j[k * 3 + 1], j[k * 3 + 2], 0.0094f, up); continue; }
+            MK_Rod(out, femur, j[k * 3], j[k * 3 + 1], 0.0140f * stout, up);
+            if (detail >= 2) { MK_Rod(out, tibia, j[k * 3 + 1], j[k * 3 + 2], 0.0094f * slim, up); continue; }
             const float3 ankle = AnkleOf(j[k * 3 + 1], j[k * 3 + 2], up);
-            MK_Rod(out, tibia, j[k * 3 + 1], ankle, 0.0094f, up);
-            MK_Rod(out, tarsus, ankle, j[k * 3 + 2], 0.011f, up);
+            MK_Rod(out, tibia, j[k * 3 + 1], ankle, 0.0094f * slim, up);
+            MK_Rod(out, tarsus, ankle, j[k * 3 + 2], 0.011f * slim, up);
         }
         for (int sd = 0; sd < 2; sd++)
         {
             int ab = RigLayout::Legs * 3 + sd * 3;
             const float3 socket(j[ab].x < 0.0f ? -0.0174f : 0.0174f, 0.0215f, AntSim::AntShape::HeadToThorax + 0.0172f);
-            MK_Rod(out, scape, detail < 2 ? socket : j[ab], j[ab + 1], 0.010f, up);
-            MK_Rod(out, funic, j[ab + 1], j[ab + 2], 0.0088f, up);
+            MK_Rod(out, scape, detail < 2 ? socket : j[ab], j[ab + 1], 0.010f * slim, up);
+            MK_Rod(out, funic, j[ab + 1], j[ab + 2], 0.0088f * slim, up);
         }
         const float3 headC(0, 0, AntSim::AntShape::HeadToThorax);
         if (detail < 2)
