@@ -262,7 +262,7 @@ namespace Deko
 		}
 		// ---- Quelle: Das Wasser kommt unter einem bemoosten Block hervor. Zwei weitere Blöcke liegen am Fuß der Wand
 		struct Boulder { float x, z, y, scale, yaw; int mesh; };
-		static const Boulder Boulders[] = { { 3.5f, 13.6f, 25.0f, 0.62f, 0.4f, FelsF }, { 11.5f, 13.8f, 23.0f, 0.42f, 2.1f, FelsD }, { -13.5f, -8.5f, -1.0f, 0.36f, 1.2f, FelsE }, { 18.0f, -8.0f, -1.0f, 0.50f, 4.0f, FelsF } };
+		static const Boulder Boulders[] = { { 3.5f, 13.6f, 25.0f, 0.72f, 0.4f, FelsL }, { 11.5f, 13.8f, 23.0f, 0.44f, 2.1f, FelsJ }, { -13.5f, -8.5f, -1.0f, 0.55f, 1.2f, FelsK }, { 18.0f, -8.0f, -1.0f, 0.60f, 4.0f, FelsL } };
 		for (const Boulder& b : Boulders)
 		{
 			Inst q;

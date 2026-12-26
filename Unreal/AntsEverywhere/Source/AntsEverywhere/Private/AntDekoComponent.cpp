@@ -634,6 +634,10 @@ void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, const AntSim::Cu
 	{
 		const AntSim::float3 Cam = SimSpace::ToSim(GetComponentTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation()));
 		Weg = Deko::UmlandSeiteVon(W.Soil.Grid, Cam.x, Cam.z);
+		// Steil von oben fehlt sonst eine Seite des Waldbodens und das Becken steht wieder als Rechteck da: dann alle vier zeigen
+		const AntSim::GridInfo& g = W.Soil.Grid;
+		const float Hoch = Cam.y - (g.origin.y + 20.f), Neben = FMath::Sqrt(FMath::Square(Cam.x - g.origin.x - 0.5f * g.WallHi(0) * g.cell) + FMath::Square(Cam.z - g.origin.z - 0.5f * g.size.z * g.cell));
+		if (Hoch > 12.f && Hoch > 1.7f * Neben) Weg = -1;
 	}
 	UpdateWand(W, Cut, bOn ? Weg : -1, GroundZ);
 	// Ohne Scheiben dürfen Halme und Farn aus dem Becken über die Kante hängen (nicht, wo ein zweites Becken daneben steht)
