@@ -8,6 +8,9 @@ die im Unreal-Modus nicht kompilieren.
 
 Prüft auch, ob jede SimCore/src/*.cpp als SC_*.cpp im Modul steht (sonst Linkerfehler, so passiert bei PR 139).
 
+Meldet mit dll_konstanten.py mehrere statische Mitglieder in einer Deklaration (`static constexpr int A = 1, B = 2;`) in Klassen mit
+`..._API`: Windows bricht dort mit C2487 ab (so passiert bei PR 479), Linux nicht.
+
 Fängt NICHT: Fehler in Unreal-APIs (fast alles Unreal ist der Allestyp `UEAny`), UHT (UPROPERTY/UCLASS), MSVC-Eigenheiten
 (UE_LOG unter if/else ohne Klammern, C3878), Linker, Laufzeit.
 
