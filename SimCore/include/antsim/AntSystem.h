@@ -162,9 +162,10 @@ namespace AntSim
         }
 
         /// Ziel-Nestvolumen in Zellen für die jetzige Koloniegröße.
+        float NestAge() const; // das Nest wird auch bei gleicher Zahl von Tieren langsam weiter ausgebaut
         float NestTarget() const
         {
-            return math::max(1.0f, NestPerAnt(*Settings, ActiveAnts()) * ActiveAnts() * math::pow(grid.cell * 10.0f, -3.0f));
+            return math::max(1.0f, NestPerAnt(*Settings, ActiveAnts()) * ActiveAnts() * NestAge() * math::pow(grid.cell * 10.0f, -3.0f));
         }
 
         /// 0..1: Wie weit ist das Nest für die jetzige Koloniegröße fertig gegraben?

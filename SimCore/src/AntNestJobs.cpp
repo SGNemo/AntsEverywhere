@@ -578,6 +578,7 @@ namespace AntSim
                 queueLen[0] = Bfs(distOut, queueOut, n);
                 FindAbandonedTip(queueLen[0]);
                 FindNiche(queueLen[0]);
+        StartGalleries(queueLen[0]);
             }
             else if (which == 1)
             {
@@ -724,6 +725,43 @@ namespace AntSim
             bestGap = gap; best = qi;
         }
         tipRequest[0] = best;
+    }
+
+    /// Seitengänge beginnen an der Wand von Gängen und Kammern, vor allem weit oben (Toffin 2009: Knospen, aus denen Gänge werden). Es sind immer
+    /// so viele zugleich offen, wie Gräberinnen da sind.
+    void NestFieldJob::StartGalleries(int count)
+    {
+        if (p.galleryGo <= 0.0f || p.galleryOpen <= 0.0f || count <= 0 || digDemand <= p.exitDemand || (float)stats[AntStat::MaxDepth] < p.galleryFrom) return;
+        int open = 0;
+        for (int k = 0; k < count; k++)
+        {
+            const int3 q = grid.Coord(queueOut[k]);
+            for (int f = 0; f < 6; f++)
+            {
+                const int3 r = q + (f == 0 ? int3(1, 0, 0) : f == 1 ? int3(-1, 0, 0) : f == 2 ? int3(0, 1, 0) : f == 3 ? int3(0, -1, 0) : f == 4 ? int3(0, 0, 1) : int3(0, 0, -1));
+                if (grid.InBounds(r) && (exitMark[grid.Index(r)] >> 5) != 0) { open++; break; }
+            }
+        }
+        const int want = (int)math::ceil(1.0f + p.galleryOpen);
+        Random rng(math::hash(uint2((uint)tick, seed ^ 0x9a11u)) | 1u);
+        for (int t = 0; t < 200 && open < want; t++)
+        {
+            const int qi = queueOut[rng.NextInt(0, count)];
+            const int3 q = grid.Coord(qi);
+            const float depth = (float)(initialHeight[grid.Column(q)] - q.y);
+            if (distOut[qi] < 8 || depth < p.nicheMinDepth || (float)q.y < p.bottomMargin + 3.0f) continue;
+            if (p.galleryHigh > 0.0f && rng.NextFloat() >= math::exp(-(depth - p.nicheMinDepth) / p.galleryHigh)) continue;
+            const int f = rng.NextInt(0, 8);
+            const int3 d = int3(f == 0 || f == 1 || f == 7 ? 1 : f >= 3 && f <= 5 ? -1 : 0, 0, f >= 1 && f <= 3 ? 1 : f >= 5 ? -1 : 0);
+            // die Wand auf halber Ganghöhe, nicht der Winkel über Boden oder Decke, und so, dass die Zelle eine freie Fläche hat
+            const int3 w = d.x != 0 && d.z != 0 ? q + int3(d.x, 0, 0) : q + d, n = w + (d.x != 0 && d.z != 0 ? int3(0, 0, d.z) : d);
+            if (!grid.InBounds(w) || !grid.InBounds(n) || cells[grid.Index(w)] != CellType::Soil || cells[grid.Index(n)] != CellType::Soil || exitMark[grid.Index(w)] != 0) continue;
+            if (AntUtil::FreeSoil(grid, cells, NativeArray<byte>(), initialHeight, q, d, (int)p.galleryGap) < 12) continue;
+            exitMark[grid.Index(w)] = (byte)((AntUtil::DirIndex(d) + 1) | (6 << 5));
+            digPher[qi] = math::max(digPher[qi], 5.0f);
+            pherBlock[qi / PherBlock] = 1;
+            open++;
+        }
     }
 
     void NestFieldJob::Reset(NativeArray<ushort> dist, NativeArray<int> queue, int slot)

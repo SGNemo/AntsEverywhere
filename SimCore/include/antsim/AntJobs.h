@@ -34,6 +34,24 @@ namespace AntSim
             return c.y >= initialHeight[col] - 2;
         }
 
+        /// Wie viele Schritte weit (bis 18) liegt von der Luftzelle at aus in dieser Richtung noch kein Hohlraum in der Nähe (gap Zellen ringsum)?
+        static int FreeSoil(const GridInfo& grid, const NativeArray<byte>& cells, const NativeArray<byte>& wetZone, const NativeArray<int>& initialHeight, int3 at, int3 dir, int gap)
+        {
+            const int3 side = int3(-dir.z, 0, dir.x);
+            for (int k = 3; k <= 18; k++)
+            {
+                const int3 c = at + dir * k;
+                if (!grid.InBounds(c) || cells[grid.Index(c)] == CellType::Solid || SoilWater::InWetZone(grid, wetZone, c)) return k - 1;
+                const int w = math::min(k - 1, gap);
+                for (int o = 0; o < 5; o++)
+                {
+                    const int3 q = c + (o == 1 ? int3(0, w, 0) : o == 2 ? int3(0, -w, 0) : o == 3 ? side * w : o == 4 ? side * -w : int3(0, 0, 0));
+                    if (grid.InBounds(q) && cells[grid.Index(q)] == CellType::Air && q.y < initialHeight[grid.Column(q)]) return k - 1;
+                }
+            }
+            return 18;
+        }
+
         /// Gibt die Luftzelle Halt? Boden, Wand oder Decke (Erde, Stein oder Glas) direkt daneben.
         static bool Holds(const GridInfo& grid, const NativeArray<byte>& cells, int3 c)
         {
@@ -324,11 +342,12 @@ namespace AntSim
         float book = 1.0f;                 // Zeitraffer-Verbuchung: so viele Ladungen zählt eine Grabhandlung (ColonyClock)
 
         NativeArray<byte> wetZone;         // [ReadOnly] dort wird nicht gegraben (SoilWater)
+        NestDoors doors;                   // Haupteingang, Zweignest
         float digDemand = 0.0f;            // wie viel Nest noch fehlt (0..1)
 
         bool InAnyChamber(int3 q);
         int DriveGallery(int3 at, int3 dir, int rem, byte mark, Random& rng);
-        int3 Bend(int3 dir, int turn, Random& rng) const;
+        int3 Bend(int3 dir, int turn, Random& rng, float down) const;
         bool Untouched(int3 q, int3 d, int length) const;
         void Scent(int3 at, int3 dir, float strength); // Grabduft den Aufstieg entlang; 0 = Baustelle fertig, Duft weg
         bool FreshGround(int3 at, int3 dir) const; // ein Gang schräg nach oben käme an einer freien Stelle heraus
