@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 117  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 121  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -1022,7 +1022,7 @@ float hell = dot(foto, float3(0.2126, 0.7152, 0.0722));
 foto = lerp(hell * float3(0.62, 0.46, 0.31), hell * float3(0.30, 0.42, 0.13), smoothstep(0.05, 0.55, fleck)) * (0.85 + 0.3 * fleck);
 """
 ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.04, 1.0, 0.90)
-NATUR_BRIGHTNESS = 0.40  # zu wald_2k.hdr: dunkle Stämme, helle Lücken (0,55 war in Runde 24 überstrahlt). Das alte Foto (0,80) war auf dem PC eine leere, blasse Fläche (Runde 22)
+NATUR_BRIGHTNESS = 0.30  # zu wald_2k.hdr: dunkle Stämme, helle Lücken (0,55 war in Runde 24 überstrahlt). Das alte Foto (0,80) war auf dem PC eine leere, blasse Fläche (Runde 22)
 
 
 def wood_material(tex, cube=None, name="M_Holz", farbe="diff", groesse=120.0, code=EICHE_HLSL, ton=ZIMMER_TON):
