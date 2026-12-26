@@ -19,7 +19,56 @@
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 
+#include "Tasks/Task.h"
+
 #include "antsim/SimWorld.h"
+
+#include <atomic>
+
+/// Netz der Erdwand, fertig für Unreal umgesetzt
+struct FAntWandNetz
+{
+	TArray<FVector> V, N;
+	TArray<FVector2D> Uv;
+	TArray<FProcMeshTangent> Tan;
+	TArray<int32> Tri;
+
+	FAntWandNetz() = default;
+	explicit FAntWandNetz(const Deko::WandNetz& B);
+};
+
+/// Baut das Wandstück vor dem Becken neben dem Spiel, aus einer eigenen Kopie des Bodens.
+struct FAntWandJob
+{
+	Deko::WandBild Bild;
+	Deko::WandNetz Roh;
+	FAntWandNetz Netz;
+	TArray<int32> Neu;           // Formen, deren Stücke sich gegenüber dem gezeigten Stand geändert haben
+	std::atomic<bool> bDone{ false };
+
+	void Run(const FAntWandJob* Alt)
+	{
+		TRACE_CPUPROFILER_EVENT_SCOPE(AntDeko_Erdwand);
+		Deko::BuildWandBecken(Bild, Roh);
+		Netz = FAntWandNetz(Roh);
+		TArray<TArray<const Deko::Inst*>> A, B;
+		A.SetNum(Deko::MeshCount); B.SetNum(Deko::MeshCount);
+		if (Alt) for (const Deko::Inst& Q : Alt->Roh.inst) A[Q.mesh].Add(&Q);
+		for (const Deko::Inst& Q : Roh.inst) B[Q.mesh].Add(&Q);
+		for (int32 i = 0; i < Deko::MeshCount; i++)
+		{
+			bool bGleich = A[i].Num() == B[i].Num();
+			for (int32 k = 0; bGleich && k < A[i].Num(); k++)
+			{
+				const Deko::Inst &p = *A[i][k], &q = *B[i][k];
+				bGleich = p.pos.x == q.pos.x && p.pos.y == q.pos.y && p.pos.z == q.pos.z && p.up.x == q.up.x && p.up.y == q.up.y && p.up.z == q.up.z
+					&& p.yaw == q.yaw && p.scale == q.scale && p.tint == q.tint;
+			}
+			if (!bGleich) Neu.Add(i);
+		}
+		bDone = true;
+	}
+};
 
 namespace
 {
@@ -53,7 +102,7 @@ static TAutoConsoleVariable<float> CVarAntGras(TEXT("ant.gras"), 1.f,
 
 // Nah am Gras kosten Schatten und Strahlen am meisten (PC-Runde 17: 62 statt 130 FPS). Beide Schalter wirken sofort.
 static TAutoConsoleVariable<int32> CVarAntGrasSchatten(TEXT("ant.gras.schatten"), 2,
-	TEXT("Schatten der Pflanzen: 0 = keine, 1 = bleiben stehen (Schattenkarte wird behalten), 2 = wehen mit"));
+	TEXT("Schatten der Pflanzen: 0 = keine, 1 = bleiben stehen (Schattenkarte wird behalten), 2 = wehen mit, in der Uebersicht stehen sie, 3 = wehen immer mit"));
 
 static TAutoConsoleVariable<int32> CVarAntGrasStrahlen(TEXT("ant.gras.strahlen"), 0,
 	TEXT("Gras und Kraeuter in der Strahlen-Szene (Lampenschatten, Abprall-Licht): 1 = ja, 0 = nein (nah am Gras 28 % schneller)"));
@@ -249,6 +298,7 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 		}
 		WindNow = -1.f;
 		bGlassOpen = false;
+		for (int32 i = 0; i < Parts.Num(); i++) SparsamZeichnen(Parts[i], i, false);
 	}
 
 	TArray<TArray<FTransform>> T;
@@ -339,8 +389,18 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 	}
 	// Was sich im Wind nicht sichtbar bewegt, muss seine Schattenkarte nicht in jedem Bild neu bekommen. Das Moos (Tausende
 	// Blättchen je Polster) zittert nur um Zehntelmillimeter, sein Schatten bleibt deshalb immer stehen.
-	const int32 Shadow = FMath::Clamp(CVarAntGrasSchatten.GetValueOnGameThread(), 0, 2), Rays = CVarAntGrasStrahlen.GetValueOnGameThread() != 0 ? 1 : 0;
-	const int32 Mode = (Wind <= 0.f ? 8 : 0) + Shadow * 2 + Rays;
+	const int32 Shadow = FMath::Clamp(CVarAntGrasSchatten.GetValueOnGameThread(), 0, 3), Rays = CVarAntGrasStrahlen.GetValueOnGameThread() != 0 ? 1 : 0;
+	// In der Übersicht bleiben auch die Schatten der Halme stehen: Wehende Pflanzen lassen ihre Schattenkarten jedes Bild neu
+	// zeichnen, von so weit sieht man die Bewegung nur an den Halmen selbst. Mit Spielraum, damit es an der Grenze nicht hin und her springt.
+	if (const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr; PC && PC->PlayerCameraManager)
+	{
+		const AntSim::GridInfo& g = W.Soil.Grid;
+		const AntSim::float3 Cam = SimSpace::ToSim(GetComponentTransform().InverseTransformPosition(PC->PlayerCameraManager->GetCameraLocation()));
+		const AntSim::float3 Mitte(g.origin.x + 0.5f * g.WallHi(0) * g.cell, g.origin.y + W.Soil.SoilTop * g.cell, g.origin.z + 0.5f * g.size.z * g.cell);
+		bLeavesFar = AntSim::math::length(Cam - Mitte) > (bLeavesFar ? 27.f : 30.f); // Startansicht: rund 33 cm
+	}
+	if (Shadow == 3) bLeavesFar = false;
+	const int32 Mode = (Wind <= 0.f || bLeavesFar ? 8 : 0) + Shadow * 2 + Rays;
 	if (Mode != ShadowMode)
 	{
 		ShadowMode = Mode;
@@ -348,11 +408,13 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 		{
 			UInstancedStaticMeshComponent* C = Parts[i];
 			if (!C || !Deko::IsLeaf(i)) continue;
-			const bool bMoss = i >= Deko::MoosA && i <= Deko::MoosD;
-			C->ShadowCacheInvalidationBehavior = bMoss || Shadow < 2 || Wind <= 0.f ? EShadowCacheInvalidationBehavior::Rigid : EShadowCacheInvalidationBehavior::Auto;
+			// Trockenes Laub bewegt sich gar nicht
+			const bool bMoss = (i >= Deko::MoosA && i <= Deko::MoosD) || (i >= Deko::FalllaubA && i <= Deko::FalllaubP);
+			const EShadowCacheInvalidationBehavior Old = C->ShadowCacheInvalidationBehavior;
+			C->ShadowCacheInvalidationBehavior = bMoss || Shadow < 2 || Wind <= 0.f || bLeavesFar ? EShadowCacheInvalidationBehavior::Rigid : EShadowCacheInvalidationBehavior::Auto;
 			if (i >= Deko::HalmA) C->SetCastShadow(Shadow > 0);
 			if (i >= Deko::HalmA) C->SetVisibleInRayTracing(Rays != 0);
-			C->MarkRenderStateDirty();
+			if (C->ShadowCacheInvalidationBehavior != Old) C->MarkRenderStateDirty(); // die beiden Schalter darüber melden sich selbst
 		}
 	}
 	if (bShow) FollowGround(W);
@@ -453,7 +515,18 @@ void UAntDekoComponent::AddUmlandTeil(UPrimitiveComponent* C)
 	UmlandTeile.Add(C);
 }
 
-int32 UAntDekoComponent::PlaceUmlandInst(const std::vector<Deko::Inst>& Inst, const TCHAR* Prefix, TMap<int32, UInstancedStaticMeshComponent*>& Pool)
+void UAntDekoComponent::SparsamZeichnen(UInstancedStaticMeshComponent* C, int32 Mesh, bool bOhneScheibe)
+{
+	// Ein Material, das Punkte verschiebt, zeichnet Nanite je Dreiecksgruppe über einen eigenen, langsameren Weg und bläst die
+	// Gruppen dabei auf (weniger wird als verdeckt aussortiert). Tools/Deko/weg.py: Trockenes Laub steht im Wind still, Moos
+	// zittert um 0,2 mm, das sind ab 20 cm Abstand weniger als drei Bildpunkte. An der Scheibe drückt sie das Material dagegen platt.
+	if (!C) return;
+	const bool bLaub = Mesh >= Deko::FalllaubA && Mesh <= Deko::FalllaubP, bMoos = Mesh >= Deko::MoosA && Mesh <= Deko::MoosD;
+	if (bLaub) C->SetEvaluateWorldPositionOffset(!bOhneScheibe);
+	else if (bMoos) C->SetWorldPositionOffsetDisableDistance(bOhneScheibe ? 20 : 0);
+}
+
+int32 UAntDekoComponent::PlaceUmlandInst(const std::vector<Deko::Inst>& Inst, const TCHAR* Prefix, TMap<int32, UInstancedStaticMeshComponent*>& Pool, int32 Nur)
 {
 	TArray<TArray<FTransform>> T;
 	TArray<TArray<float>> Tint;
@@ -461,6 +534,7 @@ int32 UAntDekoComponent::PlaceUmlandInst(const std::vector<Deko::Inst>& Inst, co
 	Tint.SetNum(Deko::MeshCount);
 	for (const Deko::Inst& Q : Inst)
 	{
+		if (Nur >= 0 && Q.mesh != Nur) continue;
 		const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, SimSpace::ToUE(Q.up).GetSafeNormal()) * FQuat(FVector::UpVector, -Q.yaw);
 		T[Q.mesh].Add(Place(Rot, SimSpace::ToUE(Q.pos), FVector(Q.scale)));
 		Tint[Q.mesh].Add(Q.tint);
@@ -468,6 +542,7 @@ int32 UAntDekoComponent::PlaceUmlandInst(const std::vector<Deko::Inst>& Inst, co
 	int32 Count = 0;
 	for (int32 i = 0; i < Deko::MeshCount; i++)
 	{
+		if (Nur >= 0 && i != Nur) continue;
 		UInstancedStaticMeshComponent** Da = Pool.Find(i);
 		UInstancedStaticMeshComponent* C = Da ? *Da : nullptr;
 		if (T[i].Num() == 0) { if (C) C->ClearInstances(); continue; }
@@ -480,6 +555,7 @@ int32 UAntDekoComponent::PlaceUmlandInst(const std::vector<Deko::Inst>& Inst, co
 			C->SetStaticMesh(Mesh);
 			C->NumCustomDataFloats = 1;
 			C->SetCastShadow(!Deko::IsFlat(i));
+			SparsamZeichnen(C, i, true);
 			AddUmlandTeil(C);
 			Pool.Add(i, C);
 			for (int32 k = 0; Deko::IsLeaf(i) && k < C->GetNumMaterials(); k++)
@@ -513,6 +589,9 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 	WandBecken = FWand();
 	WandSeite = -1;
 	WandStand = 0;
+	WandJob.Reset();
+	WandGezeigt.Reset();
+	WandGelaende = Deko::WandForm(W);
 
 	Deko::UmlandFeld Felder[Deko::UmlandFelder];
 	Deko::BuildUmland(W, GroundZ, Felder);
@@ -569,25 +648,15 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 	{
 		Deko::WandNetz B;
 		Deko::BuildWandEnden(W, GroundZ, s, B);
-		ShowWand(WandEnden[s], B);
+		ShowWandNetz(WandEnden[s], FAntWandNetz(B));
+		PlaceUmlandInst(B.inst, TEXT("Erdwand_"), WandEnden[s].Teile);
 	}
 	UE_LOG(LogTemp, Log, TEXT("[AntsEverywhere] Umland: %d Teile in %d Formen"), Count, UmlandTeile.Num());
 }
 
-void UAntDekoComponent::ShowWand(FWand& Wand, const Deko::WandNetz& B)
+FAntWandNetz::FAntWandNetz(const Deko::WandNetz& B)
 {
-	if (!Wand.Netz)
-	{
-		Wand.Netz = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), TEXT("Erdwand")), RF_Transient);
-		AddUmlandTeil(Wand.Netz);
-		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Erdwand.M_Erdwand"), AAntTerrarium::MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet))
-			Wand.Netz->SetMaterial(0, M);
-	}
 	const int32 n = (int32)B.pos.size();
-	TArray<FVector> V, N;
-	TArray<FVector2D> Uv;
-	TArray<FProcMeshTangent> Tan;
-	TArray<int32> Tri;
 	V.Reserve(n); N.Reserve(n); Uv.Reserve(n); Tan.Reserve(n); Tri.Reserve((int32)B.tri.size());
 	for (int32 i = 0; i < n; i++)
 	{
@@ -605,10 +674,20 @@ void UAntDekoComponent::ShowWand(FWand& Wand, const Deko::WandNetz& B)
 	for (int32 k = 0; k + 2 < Tri.Num(); k += 3 * 97)
 		Gegen += FVector::DotProduct(FVector::CrossProduct(V[Tri[k + 1]] - V[Tri[k]], V[Tri[k + 2]] - V[Tri[k]]), N[Tri[k]]);
 	if (Gegen > 0.0) for (int32 k = 0; k + 2 < Tri.Num(); k += 3) Swap(Tri[k + 1], Tri[k + 2]);
+}
+
+void UAntDekoComponent::ShowWandNetz(FWand& Wand, const FAntWandNetz& B)
+{
+	if (!Wand.Netz)
+	{
+		Wand.Netz = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), TEXT("Erdwand")), RF_Transient);
+		AddUmlandTeil(Wand.Netz);
+		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Erdwand.M_Erdwand"), AAntTerrarium::MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet))
+			Wand.Netz->SetMaterial(0, M);
+	}
 	static const TArray<FLinearColor> NoColors;
 	Wand.Netz->ClearAllMeshSections();
-	if (Tri.Num() > 0) Wand.Netz->CreateMeshSection_LinearColor(0, V, Tri, N, Uv, NoColors, Tan, false);
-	PlaceUmlandInst(B.inst, TEXT("Erdwand_"), Wand.Teile);
+	if (B.Tri.Num() > 0) Wand.Netz->CreateMeshSection_LinearColor(0, B.V, B.Tri, B.N, B.Uv, NoColors, B.Tan, false);
 	Wand.bGebaut = true;
 }
 
@@ -624,15 +703,54 @@ void UAntDekoComponent::UpdateWand(const AntSim::SimWorld& W, const AntSim::CutI
 	for (int32 s = 0; s < 4; s++) if (WandEnden[s].bGebaut && WandEnden[s].bShown != (s == Seite)) ShowWandTeile(WandEnden[s], s == Seite);
 	if (Seite < 0) { if (WandBecken.bShown) ShowWandTeile(WandBecken, false); return; }
 
-	// Das Stück vor dem Becken folgt der Erde dahinter: ab und zu nachsehen, neu bauen nur, wenn sich an der Scheibe etwas getan hat
+	// Das Stück vor dem Becken folgt der Erde dahinter: ab und zu nachsehen, neu bauen nur, wenn sich an der Scheibe etwas getan hat.
+	// Gerechnet wird im Hintergrund, gezeigt eine Form je Bild: Mit vielen Ameisen ändert sich vorn ständig etwas, und jedes
+	// Neubauen am Stück hielt das Bild über 15 ms an.
 	const double Now = FPlatformTime::Seconds();
-	if (Seite != WandSeite || Now >= WandNext)
+	if (Seite != WandSeite)
 	{
-		if (Seite != WandSeite) WandStand = 0;
+		// Andere Seite: gleich fertig zeigen, sonst fehlt die Wand für einen Augenblick
 		WandSeite = Seite;
+		WandStand = 0;
+		WandGezeigt.Reset();
+		WandJob = MakeShared<FAntWandJob>();
+		if (Deko::PruefeWandBecken(W, Cut, WandGelaende, GroundZ, Seite, WandStand, WandJob->Bild))
+		{
+			WandJob->Run(nullptr);
+			ShowWandNetz(WandBecken, WandJob->Netz);
+			PlaceUmlandInst(WandJob->Roh.inst, TEXT("Erdwand_"), WandBecken.Teile);
+			WandBecken.bShown = false;
+			WandGezeigt = WandJob;
+		}
+		WandJob.Reset();
 		WandNext = Now + 0.8;
-		Deko::WandNetz B;
-		if (Deko::BuildWandBecken(W, Cut, GroundZ, Seite, WandStand, B)) { ShowWand(WandBecken, B); WandBecken.bShown = false; }
+	}
+	else if (!WandJob)
+	{
+		if (Now >= WandNext)
+		{
+			WandNext = Now + 0.8;
+			TSharedPtr<FAntWandJob> Job = MakeShared<FAntWandJob>();
+			if (Deko::PruefeWandBecken(W, Cut, WandGelaende, GroundZ, Seite, WandStand, Job->Bild))
+			{
+				WandJob = Job;
+				WandStufe = -1;
+				// Die Aufgabe hält ihre Daten selbst fest, niemand wartet auf sie
+				UE::Tasks::Launch(TEXT("AntDeko_Erdwand"), [Job, Alt = WandGezeigt] { Job->Run(Alt.Get()); }, UE::Tasks::ETaskPriority::BackgroundNormal);
+			}
+		}
+	}
+	else if (WandJob->bDone)
+	{
+		if (WandStufe < 0) ShowWandNetz(WandBecken, WandJob->Netz);
+		else if (WandStufe < WandJob->Neu.Num()) PlaceUmlandInst(WandJob->Roh.inst, TEXT("Erdwand_"), WandBecken.Teile, WandJob->Neu[WandStufe]);
+		if (++WandStufe >= WandJob->Neu.Num())
+		{
+			WandBecken.bShown = false; // neue Bauteile einblenden
+			WandGezeigt = WandJob;
+			WandJob.Reset();
+			WandNext = Now + 2.0;
+		}
 	}
 	if (!WandBecken.bShown) ShowWandTeile(WandBecken, true);
 }
@@ -658,6 +776,7 @@ void UAntDekoComponent::UpdateUmland(const AntSim::SimWorld& W, const AntSim::Cu
 	if (bFrei != bGlassOpen)
 	{
 		bGlassOpen = bFrei;
+		for (int32 i = 0; i < Parts.Num(); i++) SparsamZeichnen(Parts[i], i, bFrei);
 		const AntSim::GridInfo q = W.Soil.Grid;
 		const FVector Lo = SimSpace::ToUE(AntSim::float3(q.origin.x, 0.f, q.origin.z)), Hi = SimSpace::ToUE(AntSim::float3(q.origin.x + q.WallHi(0) * q.cell, 0.f, q.origin.z + q.size.z * q.cell));
 		for (const TObjectPtr<UMeshComponent>& C : Leaves)
