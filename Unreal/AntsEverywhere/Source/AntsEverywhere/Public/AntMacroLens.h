@@ -13,9 +13,9 @@
 namespace AntMacro
 {
 	constexpr float FStop = 8.f;       // fest, wirkt nur zusammen mit SensorMm
-	constexpr float MaxBlur = 0.016f;  // Zerstreuungskreis eines unendlich fernen Punkts, Anteil der Bildbreite (0,03 machte in Runde 24 Gras und Fels matschig)
-	constexpr float FullCm = 3.f;      // so nah oder näher: volle Unschärfe
-	constexpr float NoneCm = 14.f;     // ab hier alles scharf (das ganze Nest soll lesbar bleiben), spart auch Grafikleistung
+	constexpr float MaxBlur = 0.014f;  // Zerstreuungskreis eines unendlich fernen Punkts, Anteil der Bildbreite (0,03 machte in Runde 24 Gras und Fels matschig)
+	constexpr float FullCm = 2.f;      // so nah oder näher: volle Unschärfe
+	constexpr float NoneCm = 8.f;      // ab hier alles scharf: bei 14 war Gras aus 4,5 cm noch weich (PC-Runde 26, 51_gras_nah gegen makro 0)
 	constexpr float MinFocusCm = 0.3f;
 
 	struct Lens

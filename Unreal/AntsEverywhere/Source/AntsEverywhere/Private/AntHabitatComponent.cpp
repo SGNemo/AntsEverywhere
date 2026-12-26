@@ -9,6 +9,7 @@
 #include "Components/LightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/SkyLight.h"
 #include "Engine/SpotLight.h"
@@ -520,6 +521,10 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 	}
 	const float Room = FMath::Lerp(NightLevel, 1.f, Day);
 	const bool bOut = bNatureLit && !bXRay; // im Röntgenbild gilt überall dasselbe Licht
+	// Offene Erde liegt draußen im lichten Schatten: Die harte Sonne warf vom Rand der Grube eckige Schlagschatten quer über
+	// Boden und Kammern (PC-Runde 26, 105_links). Weniger und weicher von der Sonne, dafür mehr vom Himmel.
+	const AAntTerrarium* Pit = Cast<AAntTerrarium>(GetOwner());
+	const float Shade = Pit && bOut && !bRed ? FMath::Clamp((1.f - RoomDim) / FMath::Max(1.f - Pit->NestRoomScale, 0.05f), 0.f, 1.f) : 0.f;
 	auto Apply = [&](UObject* Key, float Current, float Factor, TFunctionRef<void(float)> Set)
 	{
 		float* Base = BaseLight.Find(Key);
@@ -554,7 +559,13 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			const FLinearColor Blue = bDayNight && !bRed ? FMath::Lerp(Moon, Warm, Day) : Warm;
 			if (!L->GetLightColor().Equals(Blue, 0.01f)) L->SetLightColor(Blue);
 			const float Window = bRed ? Room * 0.145f : FMath::Lerp(MoonLevel, 1.f, Day); // 0,145: das Fenster ist stark, es soll das Rot nicht verwässern; nur die Lampe wurde nach PC-Runde 14 heller (war 18 von 255)
-			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr * (bOut ? FMath::Lerp(1.25f, NatureSun, Day) : 1.f), [L](float v) { L->SetIntensity(v); });
+			if (UDirectionalLightComponent* Sun = Cast<UDirectionalLightComponent>(L))
+			{
+				if (SunAngle <= 0.f) SunAngle = Sun->LightSourceAngle;
+				const float Angle = Shade > 0.5f ? 6.f : SunAngle; // in einem Schritt: Jede Änderung legt das Licht neu an
+				if (!FMath::IsNearlyEqual(Sun->LightSourceAngle, Angle, 0.01f)) Sun->SetLightSourceAngle(Angle);
+			}
+			Apply(L, L->Intensity, (bDayNight ? Window : 1.f) * Xr * FMath::Lerp(1.f, 0.55f, Shade) * (bOut ? FMath::Lerp(1.25f, NatureSun, Day) : 1.f), [L](float v) { L->SetIntensity(v); });
 		}
 	}
 	for (TActorIterator<ASkyLight> It(World); It; ++It)
@@ -564,7 +575,7 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 			// Sitzt die Kamera im Nest, spiegelte sich der Himmel durch die Erde hindurch als weißer Saum in den Ameisen (PC-Runde 23)
 			const AAntTerrarium* Nest = Cast<AAntTerrarium>(GetOwner());
 			const float Cave = Nest ? FMath::Lerp(1.f, 0.12f, Nest->Inside) : 1.f;
-			Apply(Sky, Sky->Intensity, Cave * (bDayNight ? Room : 1.f) * Xr * (bOut ? FMath::Lerp(NatureSkyNight, NatureSky, bRed ? 0.f : Day) : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
+			Apply(Sky, Sky->Intensity, Cave * (bDayNight ? Room : 1.f) * Xr * FMath::Lerp(1.f, 1.4f, Shade) * (bOut ? FMath::Lerp(NatureSkyNight, NatureSky, bRed ? 0.f : Day) : 1.f), [Sky](float v) { Sky->SetIntensity(v); });
 		}
 	}
 	// Das Zimmer-Foto leuchtet selbst (unlit) und muss mit dem Raumlicht dunkler werden (Tag AE_Zimmer aus ae_aufbau.py)
@@ -586,8 +597,8 @@ void UAntHabitatComponent::UpdateLights(const AntSim::SimWorld& W, bool bXRay, f
 	const float RoomWant = RoomBase * (bDayNight ? FMath::Lerp(NightRoom, 1.f, Day) : 1.f) * RoomDim; // nachts nur noch zu ahnen
 	if (RoomMid && bNatureLit)
 	{
-		// Der Wald im Hintergrund nimmt die Farbe des Lichts an: nachts bläulich, bei Rotlicht rot (blieb in Runde 20 gelblich)
-		const FLinearColor Tone = bRed ? FLinearColor(0.60f, 0.05f, 0.03f) : FMath::Lerp(FLinearColor(0.48f, 0.66f, 1.f), FLinearColor(1.f, 1.f, 1.f), bDayNight ? Day : 1.f);
+		// Der Wald im Hintergrund nimmt die Farbe des Lichts an: nachts eine Spur bläulich (0,48/0,66/1 war in Runde 26 noch knallblau), bei Rotlicht rot (blieb in Runde 20 gelblich)
+		const FLinearColor Tone = bRed ? FLinearColor(0.60f, 0.05f, 0.03f) : FMath::Lerp(FLinearColor(0.78f, 0.87f, 1.f), FLinearColor(1.f, 1.f, 1.f), bDayNight ? Day : 1.f);
 		if (!Tone.Equals(RoomTone, 0.01f)) { RoomTone = Tone; RoomMid->SetVectorParameterValue(TEXT("Licht"), Tone); }
 	}
 	if (RoomMid && !FMath::IsNearlyEqual(RoomWant, RoomLast, 0.0005f))
