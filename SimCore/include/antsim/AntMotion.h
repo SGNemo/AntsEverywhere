@@ -267,6 +267,10 @@ namespace AntSim
     /// voller Kropf macht den Hinterleib dicker; Königin mit eigenem Hinterleib).
     struct ANTSIM_API BodyParts
     {
+        /// Hals und Stielchen geben nur begrenzt nach: Kopf und Hinterleib höchstens MaxBend aus der Flucht. Ohne die Grenze klappt das
+        /// Gedränge Tiere wie ein Taschenmesser zusammen (jedes siebte über 60 Grad).
+        static constexpr float MaxBend = 0.80f;
+        static void Unfold(AntBody& b, float share);
         static void Of(const AntBody& b, bool queen, BodyPart out[3]);
         /// Kürzester Abstand zweier Strecken; pa/pb = nächste Punkte.
         static float SegmentDistance(float3 a0, float3 a1, float3 b0, float3 b1, float3& pa, float3& pb);
