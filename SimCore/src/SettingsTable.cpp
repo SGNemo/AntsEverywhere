@@ -101,6 +101,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "ants.khDrop0") { ants.khDrop0 = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.khDropN") { ants.khDropN = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.khMaxLoads") { ants.khMaxLoads = std::atoi(v.c_str()); return true; }
+    if (k == "ants.pressShoulder") { ants.pressShoulder = std::atoi(v.c_str()); return true; }
     if (k == "ants.pressBuild") { ants.pressBuild = (float)std::atof(v.c_str()); return true; }
     if (k == "ants.roofHeight") { ants.roofHeight = std::atoi(v.c_str()); return true; }
     if (k == "ants.khPick") { ants.khPick = (float)std::atof(v.c_str()); return true; }
@@ -862,6 +863,7 @@ bool ApplySetting(SoilSettings& soil, AntSettings& ants, MotionSettings& motion,
     if (k == "khDrop0") { ants.khDrop0 = (float)std::atof(v.c_str()); return true; }
     if (k == "khDropN") { ants.khDropN = (float)std::atof(v.c_str()); return true; }
     if (k == "khMaxLoads") { ants.khMaxLoads = std::atoi(v.c_str()); return true; }
+    if (k == "pressShoulder") { ants.pressShoulder = std::atoi(v.c_str()); return true; }
     if (k == "pressBuild") { ants.pressBuild = (float)std::atof(v.c_str()); return true; }
     if (k == "roofHeight") { ants.roofHeight = std::atoi(v.c_str()); return true; }
     if (k == "khPick") { ants.khPick = (float)std::atof(v.c_str()); return true; }
@@ -1623,6 +1625,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "ants.khDrop0") { std::snprintf(b, sizeof b, "%g", (double)ants.khDrop0); out = b; return true; }
     if (k == "ants.khDropN") { std::snprintf(b, sizeof b, "%g", (double)ants.khDropN); out = b; return true; }
     if (k == "ants.khMaxLoads") { std::snprintf(b, sizeof b, "%d", ants.khMaxLoads); out = b; return true; }
+    if (k == "ants.pressShoulder") { std::snprintf(b, sizeof b, "%d", ants.pressShoulder); out = b; return true; }
     if (k == "ants.pressBuild") { std::snprintf(b, sizeof b, "%g", (double)ants.pressBuild); out = b; return true; }
     if (k == "ants.roofHeight") { std::snprintf(b, sizeof b, "%d", ants.roofHeight); out = b; return true; }
     if (k == "ants.khPick") { std::snprintf(b, sizeof b, "%g", (double)ants.khPick); out = b; return true; }
@@ -2384,6 +2387,7 @@ bool GetSetting(const SoilSettings& soil, const AntSettings& ants, const MotionS
     if (k == "khDrop0") { std::snprintf(b, sizeof b, "%g", (double)ants.khDrop0); out = b; return true; }
     if (k == "khDropN") { std::snprintf(b, sizeof b, "%g", (double)ants.khDropN); out = b; return true; }
     if (k == "khMaxLoads") { std::snprintf(b, sizeof b, "%d", ants.khMaxLoads); out = b; return true; }
+    if (k == "pressShoulder") { std::snprintf(b, sizeof b, "%d", ants.pressShoulder); out = b; return true; }
     if (k == "pressBuild") { std::snprintf(b, sizeof b, "%g", (double)ants.pressBuild); out = b; return true; }
     if (k == "roofHeight") { std::snprintf(b, sizeof b, "%d", ants.roofHeight); out = b; return true; }
     if (k == "khPick") { std::snprintf(b, sizeof b, "%g", (double)ants.khPick); out = b; return true; }
@@ -3145,6 +3149,7 @@ std::vector<std::string> SettingNames()
         "ants.khDrop0",
         "ants.khDropN",
         "ants.khMaxLoads",
+        "ants.pressShoulder",
         "ants.pressBuild",
         "ants.roofHeight",
         "ants.khPick",
@@ -3914,6 +3919,7 @@ std::string ListSettingsText(const SoilSettings& soil, const AntSettings& ants, 
     std::snprintf(b, sizeof b, "khDrop0 = " "%g" "\n", (double)ants.khDrop0); r += b;
     std::snprintf(b, sizeof b, "khDropN = " "%g" "\n", (double)ants.khDropN); r += b;
     std::snprintf(b, sizeof b, "khMaxLoads = " "%d" "\n", ants.khMaxLoads); r += b;
+    std::snprintf(b, sizeof b, "pressShoulder = " "%d" "\n", ants.pressShoulder); r += b;
     std::snprintf(b, sizeof b, "pressBuild = " "%g" "\n", (double)ants.pressBuild); r += b;
     std::snprintf(b, sizeof b, "roofHeight = " "%d" "\n", ants.roofHeight); r += b;
     std::snprintf(b, sizeof b, "khPick = " "%g" "\n", (double)ants.khPick); r += b;

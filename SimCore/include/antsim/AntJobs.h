@@ -349,6 +349,7 @@ namespace AntSim
         int DriveGallery(int3 at, int3 dir, int rem, byte mark, Random& rng);
         int3 Bend(int3 dir, int turn, Random& rng, float down) const;
         bool Untouched(int3 q, int3 d, int length) const;
+        int Shoulder(int3 c) const; // so viele der acht Säulen ringsum reichen bis höchstens eine Zelle unter c
         void Scent(int3 at, int3 dir, float strength); // Grabduft den Aufstieg entlang; 0 = Baustelle fertig, Duft weg
         /// Neue Kammer planen (entlang der Gänge alle paar Zentimeter, erst klein mit Stufe 0,5).
         void MaybePlanChamber(int3 dug, Random& rng, bool atTip);

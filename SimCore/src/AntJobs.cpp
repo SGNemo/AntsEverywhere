@@ -1223,12 +1223,15 @@ namespace AntSim
             farAway *= math::saturate((1.0f + p.dumpSide * side) / (1.0f + p.dumpSide));
             if (farAway <= 0.0f || a.rng.NextFloat() > farAway) return false;
 
-            // Auch die anderen Eingänge bleiben frei
+            // Auch die anderen Eingänge bleiben frei, ebenso Schalen und Steine
             for (int k = 0; k < 16; k++)
             {
                 const float w = 0.7854f * (float)(k & 7), l = k < 8 ? 3.0f : 7.0f;
                 const int3 q = c + int3((int)math::round(l * math::cos(w)), 0, (int)math::round(l * math::sin(w)));
-                if (grid.InBounds(q) && heightMap[grid.Column(q)] < initialHeight[grid.Column(q)] - 2) return false;
+                if (!grid.InBounds(q)) continue;
+                const int H = heightMap[grid.Column(q)];
+                if (H < initialHeight[grid.Column(q)] - 2) return false;
+                if (H > 0 && cells[grid.Index(int3(q.x, H - 1, q.z))] == CellType::Solid) return false; // Schalen und Steine werden nicht zugeschüttet
             }
 
             // Nur auf festem, fast ebenem Grund ablegen – nicht an einer Lochkante, sonst rieselt das Korn zurück.
@@ -1509,6 +1512,17 @@ namespace AntSim
                 if (soil.IsAir(c + (o == 0 ? int3(0, 0, 0) : o == 1 ? int3(0, w, 0) : o == 2 ? int3(0, -w, 0) : o == 3 ? int3(-d.z * w, 0, d.x * w) : int3(d.z * w, 0, -d.x * w)))) return false;
         }
         return true;
+    }
+
+    int AntApplyJob::Shoulder(int3 c) const
+    {
+        int n = 0;
+        for (int k = 0; k < 9; k++)
+        {
+            const int3 q = c + int3(k % 3 - 1, 0, k / 3 - 1);
+            if (k != 4 && (!grid.InBounds(q) || heightMap[grid.Column(q)] >= c.y - 1)) n++;
+        }
+        return n;
     }
 
     void AntApplyJob::Scent(int3 at, int3 dir, float strength)
@@ -1794,7 +1808,7 @@ namespace AntSim
                     // Pfeiler und Dächer (Khuong 2016). Eine angefangene Zelle darunter wird zuerst voll.
                     if (p.pressBuild > 0.0f && a.carriedMoisture > stickMoisture && buildPher[it.target] >= p.pressBuild &&
                         AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell) && a.cell.y >= initialHeight[grid.Column(a.cell)] &&
-                        a.cell.y < initialHeight[grid.Column(a.cell)] + (int)math::round(2.0f * p.roofHeight / (grid.cell * 10.0f))) // höher wird nichts angedrückt, sonst wachsen Türme
+                        a.cell.y < initialHeight[grid.Column(a.cell)] + (int)math::round(2.0f * p.roofHeight / (grid.cell * 10.0f)) && Shoulder(a.cell) >= p.pressShoulder) // höher wird nichts angedrückt, sonst wachsen Türme
                     {
                         const int3 below = a.cell + int3(0, -1, 0);
                         if (below.y >= initialHeight[grid.Column(below)])
