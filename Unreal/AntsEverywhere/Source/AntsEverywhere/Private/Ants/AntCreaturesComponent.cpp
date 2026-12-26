@@ -140,6 +140,7 @@ void UAntCreaturesComponent::LoadMaterials()
 		UE_LOG(LogTemp, Warning, TEXT("[AntsEverywhere] Ameisen-Material %s fehlt (Aufbau-Skript noch nicht gelaufen?)"), Name);
 	};
 	Load(CuticleMaterial, TEXT("M_AmeisePanzer"), TEXT("M_Ameise"));
+	Load(FarMaterial, TEXT("M_AmeiseFern"), TEXT("M_AmeisePanzer"));
 	Load(BroodMaterial, TEXT("M_AmeiseBrut"), TEXT("M_Brut"));
 	Load(HoneyMaterial, TEXT("M_AmeiseHonig"), TEXT("M_Honig"));
 	Load(GrainMaterial, TEXT("M_AmeiseKruemel"), TEXT("M_Korn"));
@@ -161,6 +162,8 @@ void UAntCreaturesComponent::EnsureBuilt()
 	LoadMaterials();
 	// Röntgen-Ansicht schaltet über den Parameter "Roentgen" (Ameisen weiß, Brut rosa); dafür eigene Instanzen
 	CuticleInstance = CuticleMaterial ? UMaterialInstanceDynamic::Create(CuticleMaterial, this) : nullptr;
+	FarInstance = FarMaterial ? UMaterialInstanceDynamic::Create(FarMaterial, this) : nullptr;
+	PixelApplied = 0.f;
 	BroodInstance = BroodMaterial ? UMaterialInstanceDynamic::Create(BroodMaterial, this) : nullptr;
 	WingInstance = WingMaterial ? UMaterialInstanceDynamic::Create(WingMaterial, this) : nullptr;
 	bXRayApplied = !bXRay;
@@ -194,7 +197,7 @@ void UAntCreaturesComponent::EnsureBuilt()
 		UMaterialInterface* Mat = nullptr;
 		switch (AntVis::MaterialGroup(Part))
 		{
-			case 0: Mat = CuticleInstance ? (UMaterialInterface*)CuticleInstance.Get() : CuticleMaterial.Get(); break;
+			case 0: Mat = AntVis::IsWholeAnt(Part) && FarInstance ? (UMaterialInterface*)FarInstance.Get() : CuticleInstance ? (UMaterialInterface*)CuticleInstance.Get() : CuticleMaterial.Get(); break;
 			case 1: Mat = BroodInstance ? (UMaterialInterface*)BroodInstance.Get() : BroodMaterial.Get(); break;
 			case 2: Mat = HoneyMaterial; break;
 			case 4: Mat = WingInstance ? (UMaterialInterface*)WingInstance.Get() : (WingMaterial ? WingMaterial.Get() : CuticleMaterial.Get()); break;
@@ -363,8 +366,26 @@ void UAntCreaturesComponent::UpdateCreatures(AntSim::SimWorld& World, AntSim::An
 		bXRayApplied = bXRay;
 		const float V = bXRay ? 1.f : 0.f;
 		if (CuticleInstance) CuticleInstance->SetScalarParameterValue(TEXT("Roentgen"), V);
+		if (FarInstance) FarInstance->SetScalarParameterValue(TEXT("Roentgen"), V);
 		if (BroodInstance) BroodInstance->SetScalarParameterValue(TEXT("Roentgen"), V);
 		if (WingInstance) WingInstance->SetScalarParameterValue(TEXT("Roentgen"), V);
+	}
+
+	// Beine und Fühler ganzer Ameisen bleiben mindestens 1,5 gerechnete Bildpunkte breit (FERN_BEINE_HLSL)
+	const APlayerController* Viewer = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (FarInstance && Viewer && Viewer->PlayerCameraManager)
+	{
+		static const IConsoleVariable* Percent = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+		int32 Wide = 0, High = 0;
+		Viewer->GetViewportSize(Wide, High);
+		const float Set = Percent ? Percent->GetFloat() : 0.f;
+		const float Share = Set > 1.f ? FMath::Clamp(Set * 0.01f, 0.4f, 1.f) : 0.75f; // 0 = Unreal wählt selbst
+		const float Pixel = Wide > 0 ? 2.f * FMath::Tan(FMath::DegreesToRadians(Viewer->PlayerCameraManager->GetFOVAngle() * 0.5f)) / ((float)Wide * Share) : 0.f;
+		if (FMath::Abs(Pixel - PixelApplied) > 0.02f * PixelApplied)
+		{
+			PixelApplied = Pixel;
+			FarInstance->SetScalarParameterValue(TEXT("Bildpunkt"), Pixel);
+		}
 	}
 
 	// Körper bewegen (nur fürs Zeichnen), Ameisen mit Beinen auswählen, Beine und Fühler stellen

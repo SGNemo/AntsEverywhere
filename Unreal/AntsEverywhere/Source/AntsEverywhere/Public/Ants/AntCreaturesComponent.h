@@ -51,6 +51,7 @@ public:
 
 	/// Materialien (leer = aus /Game/AntsEverywhere/Materialien laden: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseHonig, M_AmeiseKruemel, M_AmeiseFluegel).
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> CuticleMaterial;
+	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> FarMaterial; // ganze Ameisen ab 14 cm (M_AmeiseFern)
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> BroodMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> HoneyMaterial;
 	UPROPERTY(EditAnywhere, Category = "Ameisen|Materialien") TObjectPtr<UMaterialInterface> GrainMaterial;
@@ -107,6 +108,8 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> PartComponents;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> PartMeshes;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CuticleInstance;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> FarInstance;
+	float PixelApplied = 0.f; // Größe eines Bildpunkts je cm Abstand, zuletzt an FarInstance gegeben
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> BroodInstance;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> WingInstance;
 	bool bXRayApplied = false;

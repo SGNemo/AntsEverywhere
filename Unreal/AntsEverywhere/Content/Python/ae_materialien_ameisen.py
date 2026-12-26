@@ -384,6 +384,21 @@ return col;
 """
 
 
+# Ganze Ameisen (ab 14 cm): Beine und Fühler sind dort schmaler als ein Bildpunkt und verschwanden, der Leib blieb als Perle übrig.
+# Sie werden nie schmaler als 1,5 Bildpunkte gezeichnet. Bildpunkt = Größe eines Bildpunkts je cm Abstand, setzt UAntCreaturesComponent (0 = aus).
+FERN_BEINE_HLSL = r"""
+float dick = 0.75 * Bildpunkt * length(WP) - 0.008; // 0,008 cm = halbe Dicke der Glieder in dieser Form (MK_WholeAnt)
+return NW * step(0.75, VA) * clamp(dick, 0.0, 0.010);
+"""
+
+# Glanzpunkte sind von fern kleiner als ein Bildpunkt: Sie verteilen sich, sonst blinken die Leiber wie Perlen
+FERN_GLANZ_HLSL = r"""
+float fern = smoothstep(0.0020, 0.0085, px);
+Coat *= 1.0 - 0.65 * fern;
+Rough = lerp(Rough, max(Rough, 0.66), 0.7 * fern);
+"""
+
+
 def _code(text):
     return text.replace("\nRAUSCHEN\n", "\n" + RAUSCHEN).replace("\nRELIEF\n", "\n" + RELIEF)
 
@@ -451,14 +466,35 @@ def _xray(h, m, cu):
     MEL.connect_material_property(cu, "Glow", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
 
-def cuticle_material(h):
-    m = h["new_material"]("M_AmeisePanzer")
+def far_material(h):
+    """Ganze Ameisen ab 14 cm: derselbe Panzer, Beine und Fühler mindestens 1,5 Bildpunkte breit, ruhigerer Glanz."""
+    return cuticle_material(h, "M_AmeiseFern")
+
+
+def _fern_beine(h, m):
+    cu = h["expr"](m, unreal.MaterialExpressionCustom, -350, 900)
+    cu.set_editor_property("code", FERN_BEINE_HLSL)
+    cu.set_editor_property("description", "Beine nie schmaler als 1,5 Bildpunkte")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    cu.set_editor_property("inputs", [_custom_input(n) for n in ["VA", "Bildpunkt", "WP", "NW"]])
+    _lage_im_raum(h, m, cu)
+    vc = h["expr"](m, unreal.MaterialExpressionVertexColor, -800, 900)
+    if not MEL.connect_material_expressions(vc, "A", cu, "VA"):
+        h["warn"]("M_AmeiseFern: Ecken-Farbe A nicht verbunden")
+    if not MEL.connect_material_expressions(h["scalar_param"](m, "Bildpunkt", 0.0, -800, 1000), "", cu, "Bildpunkt"):
+        h["warn"]("M_AmeiseFern: Bildpunkt nicht verbunden")
+    MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+
+def cuticle_material(h, name="M_AmeisePanzer"):
+    fern = name != "M_AmeisePanzer"
+    m = h["new_material"](name)
     h["setp"](m, "used_with_instanced_static_meshes", True)
     if ZWEITER_GLANZ:
         h["setp"](m, "shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
     cu = h["expr"](m, unreal.MaterialExpressionCustom, -350, 0)
     einfach = "" if ZWEITER_GLANZ else "Rough = lerp(Rough, CoatR, 0.8 * Coat); Spec = lerp(Spec, 0.5, Coat);\n"
-    cu.set_editor_property("code", _code(CUTICLE_HLSL.replace("Glow = c *", einfach + "Glow = c *")))
+    cu.set_editor_property("code", _code(CUTICLE_HLSL.replace("Glow = c *", (FERN_GLANZ_HLSL if fern else "") + einfach + "Glow = c *")))
     cu.set_editor_property("description", "Ameisen-Panzer (Lasius niger)")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     cu.set_editor_property("inputs", [_custom_input(n) for n in ["VR", "VG", "VB", "VA", "D0", "D1", "D2", "D3", "Fr", "X", "LP", "WP", "NW"]])
@@ -481,6 +517,8 @@ def cuticle_material(h):
         if ziel is None or not MEL.connect_material_property(cu, name, ziel):
             h["warn"]("Ameisen-Material: %s (Clear Coat) nicht verbunden" % name)
     MEL.connect_material_property(cu, "Spec", unreal.MaterialProperty.MP_SPECULAR)
+    if fern:
+        _fern_beine(h, m)
     return h["finish"](m)
 
 
@@ -614,9 +652,9 @@ def crumb_material(h):
 
 
 def build(h):
-    for f in (cuticle_material, brood_material, crumb_material, honey_material, wing_material):
+    for f in (cuticle_material, far_material, brood_material, crumb_material, honey_material, wing_material):
         try:
             f(h)
         except Exception as e:  # noqa: BLE001  (ein fehlendes Material soll die anderen nicht verhindern)
             h["warn"]("%s fehlgeschlagen: %s" % (f.__name__, e))
-    h["log"]("Ameisen-Materialien: M_AmeisePanzer, M_AmeiseBrut, M_AmeiseKruemel, M_AmeiseHonig, M_AmeiseFluegel")
+    h["log"]("Ameisen-Materialien: M_AmeisePanzer, M_AmeiseFern, M_AmeiseBrut, M_AmeiseKruemel, M_AmeiseHonig, M_AmeiseFluegel")

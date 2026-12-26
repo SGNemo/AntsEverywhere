@@ -1049,6 +1049,9 @@ namespace
             { "scheibe_nah", o.place.empty() ? target + float3(0.05f, 0.12f, -1.1f) : m::lerp(target, cam, 0.42f), target, 35.0f, 1600, 1000 },
             { "terrarium", float3(0.0f, g.size.y * g.cell * 0.55f, g.origin.z - 26.0f), float3(0.0f, g.size.y * g.cell * 0.4f, 0.0f), 40.0f, 1600, 1100 },
         };
+        if (!o.place.empty()) // aus Spielentfernung, dazu --detail-dist 0.1, damit alle als ganze Ameisen gezeichnet werden
+            for (const float far : { 25.0f, 45.0f })
+                v.push_back({ far < 30.0f ? "fern25" : "fern45", target + m::normalizesafe(cam - target, float3(0, 1, 0)) * far, target, 23.1f, 1920, 1080 });
         if (o.beetle && w.Habitat.LadybirdBody.init)
         {
             const auto& lb = w.Habitat.LadybirdBody;
