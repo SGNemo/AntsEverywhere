@@ -1316,7 +1316,7 @@ namespace AntSim
         float soil = math::max(1.0f, (float)initialHeight[grid.Column(dug)]);
         r *= ChamberUtil::DepthScale(depth / soil);
         // Höhe 4,4–7,6 mm (CT-Scans): größere Kammern sind auch dicker
-        float halfH = math::clamp(p.chamberHeight * (0.55f + 0.05f * r) * rng.NextFloat(0.85f, 1.15f), 2.2f, 3.9f);
+        float halfH = math::clamp(p.chamberHeight * (0.55f + 0.05f * r) * rng.NextFloat(0.85f, 1.15f), 2.8f, 4.2f);
         float3 center = float3(dug);
         float4 shape;
         bool glass = false;
@@ -1409,7 +1409,7 @@ namespace AntSim
             const int3 u = dir.x != 0 && dir.z != 0 ? int3(dir.x, 0, -dir.z) : dir.x != 0 ? int3(0, 0, 1) : int3(1, 0, 0);
             // Schräg liegt die nächste Zelle nur über Eck: ohne die zwei Zellen dazwischen hat sie keine freie Fläche, und der Gang bliebe stecken.
             const bool skew = dir.x != 0 && dir.z != 0;
-            const bool bulge = p.galleryWander > 0.0f && dir.y <= 0 && (math::hash(uint3((uint)(at.x / 6), (uint)(at.y / 6), (uint)(at.z / 6))) % 100u) < 35u; // manche Stücke sind weiter
+            const bool bulge = p.galleryWander > 0.0f && dir.y <= 0 && (math::hash(uint3((uint)(at.x / 6), (uint)(at.y / 6), (uint)(at.z / 6))) % 100u) < 12u; // manche Stücke sind weiter
             for (int h = skew ? -2 : 0; h < (bulge ? 14 : 9); h++)
             {
                 const int iy = 1 - math::max(h, 0) / 3, iu = math::max(h, 0) % 3 - 1;

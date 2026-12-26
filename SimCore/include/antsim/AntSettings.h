@@ -142,7 +142,7 @@ namespace AntSim
         float depthPower = 0.4f;          // ... kleinere Kolonien flacher, Tiefe ∝ Zahl hoch das (Annahme; bei gleicher Form wäre es 1/3)
         float depthLead = 45.0f;          // ... und höchstens so viele mm unter die tiefste ausgebaute Kammer: dann ist erst wieder eine Kammer dran (Annahme), 0 = aus
         float depthPerVolume = 26.0f;     // ... es sei denn, das Nest hat schon viel Raum: so viele mm × (Hohlraum in cm³) hoch 0,65 sind immer erlaubt (Annahme)
-        float depthLate = 100.0f;          // nach dem Anfang geht es deutlich tiefer: Der Schacht läuft dann um so viele mm weiter voraus (Annahme; Studien 140 bis 190 mm), 0 = aus
+        float depthLate = 140.0f;          // nach dem Anfang geht es deutlich tiefer: Der Schacht läuft dann um so viele mm weiter voraus (Annahme; Studien 140 bis 190 mm), 0 = aus
         float depthLateFrom = 13.0f;      // ... Anfang = bis das Nest so viele mm³ je Arbeiterin hat, mindestens aber 2 cm³ (Annahme)
         float lateFocus = 5.0f;           // ... dann deepFocus so groß: es wächst vor allem das tiefste Gang-Ende (Annahme)
         float lateFirst = 0.95f;          // ... und deepFirst so groß, solange der Schacht noch nicht tief genug ist (Annahme)
@@ -156,7 +156,7 @@ namespace AntSim
         float galleryStart = 0.1f;       // ... und so oft (je gegrabener Zelle im Gang) beginnt eine neue am Schacht (Annahme)
         float galleryFrom = 25.0f;        // ... ab dieser Nesttiefe (mm) wächst das Nest nur noch über Galerien und Kammern, vorher als Schacht (Annahme)
         float galleryDeep = 0.8f;         // ... und so oft geht es am tiefsten Ende schräg weiter hinab, solange das Nest noch tiefer werden soll (Annahme)
-        float galleryCrew = 2.5f;        // ... auf so viele Arbeiterinnen kommt ein offenes Gang-Ende (dazu zwei), an dem gegraben wird (Annahme)
+        float galleryCrew = 8.0f;        // ... auf so viele Arbeiterinnen kommt ein offenes Gang-Ende (dazu zwei), an dem gegraben wird (Annahme)
         float galleryWander = 0.3f;       // ... und sie winden sich: so oft (je mm) weicht der Gang um 1 mm zur Seite aus, halb so oft in der Höhe (Annahme), 0 = schnurgerade
         float galleryGap = 6.0f;          // ... mit so vielen mm Erde bis zum nächsten Hohlraum, wenn es geht (Annahme)
         float galleryOut = 6.0f;          // ... und eher vom Schacht weg (Annahme), 0 = gleich gern in jede Richtung
@@ -169,7 +169,7 @@ namespace AntSim
         float shaftApart = 0.15f;         // ... und so viel seltener geht ein Schacht in die Tiefe, wenn 5 mm daneben schon Hohlraum ist (je Seite, Annahme), 1 = aus
         float galleryFork = 0.1f;        // ... und so oft gabeln sie sich dabei (Annahme, Ziel: eine Kreuzung alle 1 bis 1,5 cm)
         float galleryDown = 0.15f;        // ... und so oft geht ein Stück schräg nach unten statt waagerecht (Leckie 2025: gut die Hälfte der Länge fast waagerecht)
-        float galleryLoop = 0.1f;         // ... und so oft bricht einer in einen anderen Gang durch statt davor zu enden (echte Nester haben Ringe)
+        float galleryLoop = 0.0f;         // ... und so oft bricht einer in einen anderen Gang durch statt davor zu enden (echte Nester haben Ringe)
         float galleryUp = 2.0f;           // so viele weitere Nesteingänge haben 200 Tiere nach einem Tag, mehr mit der Wurzel aus Alter und Zahl, höchstens 8 (Leckie 2025: 3 bis 4 Eingänge nach einem Tag, 8 nach sieben)
         float entranceApart = 22.0f;       // so viele mm liegen zwischen zwei Eingängen mindestens
         float deepCrowd = 7.0f;          // ... aber nur, solange am Ende Platz ist: bei so vielen Gräberinnen (im Zeitraffer bis zum Achtfachen, weil jede dort für mehrere Ladungen steht) sinkt das auf ein Drittel, dann graben sie auch daneben (Annahme), 0 = aus
@@ -240,7 +240,7 @@ namespace AntSim
         float nestVolumePerAnt = 130.0f;    // Grab-Ziel: so viele mm³ Nest pro Ameise bei bis zu 50 Tieren; erreicht wird weniger, weil jede bei ihrem eigenen Maß aufhört
         float nestVolumeFade = 0.4f;        // größere Kolonien graben je Tier weniger: × (50 / Zahl)^so viel (Toffin 2009: 50 Tiere 20 cm², 300 nur 75 cm²)
         float nestWeek = 1.6f;              // nach sieben Tagen so viel mal mehr (Leckie 2025, CT: 20,2 cm³ bei 200 Tieren) ...
-        float nestAgeGrow = 0.35f;          // ... und danach mit dem Logarithmus der Zeit weiter (dort Tag 4 bis 7: 18,5 auf 20,2 cm³), 0 = aus
+        float nestAgeGrow = 0.28f;          // ... und danach mit dem Logarithmus der Zeit weiter (dort Tag 4 bis 7: 18,5 auf 20,2 cm³), 0 = aus
         float nestVolumeMin = 50.0f;        // ... aber nie weniger als so viele mm³ (Doc: 50–80 mm³ je Tier)
         float crowdAvoid = 0.4f;          // Gräberinnen gehen Gedränge aus dem Weg
         float crowding = 0.6f;            // Gedränge bremst das Graben je Ameise (lässt Gänge verzweigen)
