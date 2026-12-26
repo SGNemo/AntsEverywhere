@@ -168,7 +168,7 @@ float kTon = D2, kRand = frac(D2 * 7.31 + 0.23), kBein = saturate(0.6 * D2 + 0.4
 body = lerp(body, lerp(float3(0.0045, 0.0033, 0.0026), float3(0.0170, 0.0088, 0.0048), kTon) * lerp(0.75, 1.30, gross), fem);
 float hell = lerp(VR, 0.62, 0.85 * geissel); // die Geißel ist ringsum gleich gefärbt, sonst wirkt sie wie eine Perlenkette
 float3 limb = lerp(float3(0.0055, 0.0036, 0.0026), float3(0.0120, 0.0070, 0.0040), smoothstep(0.0, 0.42, hell));
-limb = lerp(limb, float3(0.072, 0.031, 0.0100), smoothstep(0.30, 1.0, hell)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
+limb = lerp(limb, float3(0.056, 0.0265, 0.0105), smoothstep(0.30, 1.0, hell)) * lerp(0.70, 1.25, gross) * (1.0 + 0.9 * Fr);
 limb *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(0.75, 0.75, 0.80), lerp(float3(3.2, 2.4, 1.7), float3(1.8, 1.7, 1.4), smoothstep(0.0, 0.8, VR)), kBein), fem);
 // Kiefer: am Ansatz dunkel rotbraun, in der Mitte rötlich durchscheinend, der gezähnte Rand fast schwarz
 float3 zange = lerp(float3(0.0072, 0.0037, 0.0023), float3(0.0350, 0.0142, 0.0070), smoothstep(0.0, 0.30, LP.x)); // am Ansatz so dunkel wie der Kopf, sonst steht im Spiel eine rote Fläche auf Schwarz
@@ -179,7 +179,7 @@ zange *= 1.0 + 0.12 * riefe * saturate(1.5 - px / 0.0009) + 0.35 * (bueschel - 0
 limb = lerp(limb, zange, kiefer);
 float3 c = lerp(body, limb, bein);
 c *= 1.0 - 0.75 * grube;                                                  // in der Fühlergrube ist es dunkel
-c = lerp(c, float3(0.030, 0.0155, 0.0075), VR * VR * VR * 0.7 * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
+c = lerp(c, float3(0.030, 0.0155, 0.0075), VR * VR * VR * 0.38 * (1.0 - bein)); // dünner, heller Plattenrand und Gelenke
 c = lerp(c, lerp(float3(0.020, 0.0115, 0.0065), float3(0.080, 0.047, 0.022), kRand), smoothstep(lerp(0.75, 0.40, kRand), 0.95, VR) * lerp(0.45, 0.85, kRand) * fem * (1.0 - bein));
 c *= lerp(0.85 + 0.3 * D2, 1.0, fem);                                     // kleine Unterschiede zwischen den Tieren
 float3 callow = lerp(float3(0.30, 0.20, 0.12), float3(0.42, 0.30, 0.18), bein);

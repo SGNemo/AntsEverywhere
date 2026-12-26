@@ -43,9 +43,9 @@ namespace AntSim
         {
             switch (Pair(k))
             {
-                case 0: return float3(Side(k) * 0.10f, 0.0f, 0.10f);
-                case 1: return float3(Side(k) * 0.14f, 0.0f, 0.0f);
-                default: return float3(Side(k) * 0.12f, 0.0f, -0.12f);
+                case 0: return float3(Side(k) * 0.120f, 0.0f, 0.135f);
+                case 1: return float3(Side(k) * 0.168f, 0.0f, 0.005f);
+                default: return float3(Side(k) * 0.140f, 0.0f, -0.170f);
             }
         }
 
@@ -54,9 +54,9 @@ namespace AntSim
         {
             switch (Pair(k))
             {
-                case 0: return float2(0.10f, 0.13f);
-                case 1: return float2(0.11f, 0.14f);
-                default: return float2(0.13f, 0.17f);
+                case 0: return float2(0.088f, 0.152f);
+                case 1: return float2(0.090f, 0.154f);
+                default: return float2(0.108f, 0.190f);
             }
         }
 

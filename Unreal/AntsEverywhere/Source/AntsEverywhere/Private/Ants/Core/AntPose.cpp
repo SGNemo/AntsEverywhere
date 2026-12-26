@@ -1189,9 +1189,9 @@ namespace AntVis
             {
                 AP_Push(f, scan ? Part::HeadScan : Part::Head, b.head, fwdT, up, float3(s), data);
                 AP_Push(f, Part::Mesosoma, b.thorax, fwdG, up, float3(s), data);
-                float3 gw = b.gaster - fwdG * 0.168f * s * (sl - 1.0f) * 0.5f;
+                float3 gw = b.gaster + fwdG * (0.016f - 0.168f * (sl - 1.0f) * 0.5f) * s; // sitzt dicht am Hinterrücken wie am echten Tier
                 const float3 ga = pivot + bend(gw - pivot);
-                petiole(b.thorax - fwdG * 0.060f * s, ga + fwdGa * (0.077f * s * sl), s);
+                petiole(b.thorax - fwdG * 0.043f * s, ga + fwdGa * (0.077f * s * sl), s);
                 AP_Push(f, Part::Gaster, ga, fwdGa, upGa, float3(s * sw, s * sw, s * sl), data);
             }
             const float3* j = a.joints; // Schlafhaltung (angelegte Fühler, AntBody::awake) kommt schon weich aus AntRig
@@ -1206,8 +1206,8 @@ namespace AntVis
             const float3 sideG = m::normalizesafe(m::cross(up, fwdG), side), upG = m::cross(fwdG, sideG);
             for (int k = 0; k < RigLayout::Legs; k++)
             {
-                // der Schenkel beginnt am Ende der gezeichneten Hüfte (HUEFTEN in Tools/IntroLab/kino/ameise.py), sonst schwebt er daneben
-                static const float3 coxa[3] = { float3(0.0172f, -0.0200f, 0.0400f), float3(0.0207f, -0.0190f, 0.0050f), float3(0.0197f, -0.0180f, -0.0240f) };
+                // der Schenkel beginnt am Ende der gezeichneten Hüfte (HUEFTE in Tools/AntForm/backen.py), sonst schwebt er daneben
+                static const float3 coxa[3] = { float3(0.0237f, -0.0262f, 0.0273f), float3(0.0266f, -0.0238f, 0.0003f), float3(0.0266f, -0.0199f, -0.0335f) };
                 const float3 cx = coxa[RigLayout::Pair(k)];
                 float3 hip = b.thorax + (sideG * (cx.x * (float)RigLayout::Side(k)) + upG * cx.y + fwdG * cx.z) * s, knee = j[k * 3 + 1], foot = j[k * 3 + 2];
                 float3 ankle = AnkleOf(knee, foot, up); // Fuß liegt flacher am Boden als die Schiene
