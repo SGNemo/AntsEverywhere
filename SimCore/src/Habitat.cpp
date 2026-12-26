@@ -255,7 +255,7 @@ namespace AntSim
             s.bottom = it.pos.y - 2.0f;
             if (kind == HabitatItem::Protein) s.top = it.pos.y;                                     // pos.y liegt auf dem Teller
             else if (kind == HabitatItem::Plant) { s.top = it.pos.y + 2.0f * it.half.y; s.bottom = it.pos.y - 10.0f; }
-            else { s.inner = it.inner; s.top = it.pos.y + 2.0f * it.half.y; }                       // Rand der Schale
+            else { s.inner = it.inner; s.top = it.pos.y + 2.0f * it.half.y; s.skirt = kind == HabitatItem::Water ? 3.0f : 2.2f; } // Rand der Schale
             out.push_back(s);
         }
     }
