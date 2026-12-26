@@ -20,11 +20,11 @@ namespace AntSim
         float forageZeal = 0.7f;          // Sammelgänge: Eifer je Ameise lognormal mit dieser Streuung, 0 = alle gleich (Annahme)
         float lazyFrom = 20.0f;           // Kolonien bis zu dieser Größe leisten sich keine
         float lazyFull = 50.0f;           // ... ab dieser den vollen Anteil
-        float nightWake = 0.75f;          // bei Dunkelheit wachen Ruhende so viel seltener auf und sind so viel kürzer wach (Richtung: Sartoris 2025, Zahl ist Annahme), 1 = kein Tagesgang
+        float nightWake = 0.5f;           // bei Dunkelheit wachen Ruhende so viel seltener auf und sind so viel kürzer wach (Richtung: Sartoris 2025, Zahl ist Annahme), 1 = kein Tagesgang
         // Unruhe nach dem Einsetzen und nach dem Anstecken eines zweiten Terrariums (Oh 2026: klingt in 2 bis 3 Tagen ab). Stärken sind Annahmen
         float unrestDays = 1.0f;          // sinkt in so vielen Kolonietagen auf 37 %, 0 = aus
         float unrestWake = 0.5f;          // so viel öfter wachen Ruhende auf (0,5 = anderthalbmal so oft). Mehr treibt das Graben an: Wache zählen als Gedränge
-        float unrestWalk = 0.02f;         // wache Tiere ohne Aufgabe laufen je s so oft los und erkunden das Nest
+        float unrestWalk = 0.005f;        // wache Tiere ohne Aufgabe laufen je s so oft los und erkunden das Nest
         float checkSeconds = 1.0f;        // eine freie Ameise prüft etwa einmal je Sekunde Verhaltenszeit
         float startRate = 0.05f;          // Anfangen je s bei vollem Reiz (× Reiz^n/(Reiz^n+Schwelle^n)); Sammeln/Kundschaften: Raten aus Paket I
         float colonySpread = 0.8f;        // Sammeln/Kundschaften/Läuse/Wasser: Schwelle × exp(Streuung · Zufall je Ameise) – feste Sammlerinnen
