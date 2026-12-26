@@ -345,6 +345,11 @@ else if (D3 < 2.5)
     col = lerp(col, col * float3(0.84, 0.82, 0.75), smoothstep(0.55, 0.25, gross) * (1.0 - VA));
     col = lerp(col, float3(0.310, 0.275, 0.198), smoothstep(0.45, 0.85, gross) * 0.55 * (1.0 - VA) * (1.0 - 0.7 * VR));
 }
+else if (D3 > 5.5 && D3 < 6.5)
+{
+    // Kotfleck: am Rand in die Erde gezogen, körnig. Als glatte Plättchen lagen sie grau auf dem Boden (PC-Runde 26)
+    col = lerp(float3(0.085, 0.066, 0.049) * (0.55 + 0.8 * gross), col, smoothstep(0.42, 0.80, VR + 0.45 * (gross - 0.5)));
+}
 else if (D3 < 3.5)
 {
     // Kokon: Gespinst aus kreuz und quer gelegten Seidenfäden, darunter die dichter gewebte Lage. Aus der Ferne verschwimmt es
@@ -366,7 +371,7 @@ if (D3 > 3.5 && D3 < 5.5)
     float much = D3 < 4.5 ? 0.30 : (D1 > 0.25 && D1 < 0.75 ? 0.10 : (D1 > 0.75 ? 0.42 : 0.22));
     col *= 1.0 + much * grainy * (1.0 - VG) * (1.0 - 0.8 * VA); // an den Gliedern wäre das Muster in die Länge gezogen wie Baumrinde
 }
-Rough = D3 < 1.5 ? 0.16 : (D3 < 2.5 ? 0.34 : (D3 < 3.5 ? 0.70 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.50, 0.36, VG)) : (D3 < 6.5 ? lerp(0.25, 0.9, D1) : 0.95)))));
+Rough = D3 < 1.5 ? 0.16 : (D3 < 2.5 ? 0.34 : (D3 < 3.5 ? 0.70 : (D3 < 4.5 ? 0.62 : (D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.24 : lerp(0.50, 0.36, VG)) : (D3 < 6.5 ? 0.97 : 0.95)))));
 if (kaefer)
 {
     col *= 1.0 + 0.16 * grainy * (1.0 - punkt);
@@ -378,9 +383,10 @@ float3 kr1 = ddx(NW), kr2 = ddy(NW);
 Rough = pow(pow(Rough, 4.0) + min(0.5 * (dot(kr1, kr1) + dot(kr2, kr2)), 0.18), 0.25);
 // Sss geht an Opacity: 1 = deckend, kleiner = MEHR Licht scheint durch. Sub = Farbe dieses Lichts.
 // Insekten und Kot sind deckend; nur Beine und Mehlwurm lassen etwas Licht in der eigenen Farbe durch.
+// Sub kommt zur Grundfarbe dazu: Mit doppelt so viel war die Brut im Nest cremeweiß überstrahlt (PC-Runden 24 bis 26)
 bool dense = (D3 > 3.5 && D3 < 6.5) || kaefer;
 Sss = D3 < 1.5 ? 0.45 : D3 < 2.5 ? lerp(0.45, 0.78, face) : (D3 < 3.5 ? 0.35 : (dense ? 1.0 : 0.4));
-Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.62, 0.56, 0.43) : (D3 < 2.5 ? float3(0.30, 0.20, 0.115) : float3(0.40, 0.27, 0.145)));
+Sub = dense ? col * (D3 > 4.5 && D3 < 5.5 ? (D1 > 0.25 && D1 < 0.75 ? 0.30 : 0.15) : 0.05) * (1.0 - VG) : (D3 < 1.5 ? float3(0.36, 0.31, 0.22) : (D3 < 2.5 ? float3(0.140, 0.085, 0.043) : float3(0.150, 0.092, 0.045)));
 // Röntgen-Ansicht: Brut rosa, Läuse grün, Beute orange, Kot und Schimmel kaum sichtbar dunkel
 if (X > 0.5)
 {
@@ -553,7 +559,7 @@ def brood_material(h):
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "Rough", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(cu, "Sss", unreal.MaterialProperty.MP_OPACITY)
-    MEL.connect_material_property(h["const1"](m, 0.5, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.connect_material_property(h["const1"](m, 0.35, -350, 250), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.connect_material_property(cu, "Sub", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     return h["finish"](m)
 

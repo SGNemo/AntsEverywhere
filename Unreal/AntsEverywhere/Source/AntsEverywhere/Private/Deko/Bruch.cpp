@@ -226,10 +226,10 @@ namespace Deko
 			q.tint = rng.Next();
 			q.up = sm::normalizesafe(n + float3(rng.Range(-0.2f, 0.2f), rng.Range(-0.2f, 0.2f), rng.Range(-0.2f, 0.2f)), n);
 			const float big = rng.Next();
-			if (p < 0.10f + 0.08f * heap) { q.mesh = KoernerA + (int)(rng.Next() * 3.999f); q.scale = rng.Range(0.7f, 1.15f); sink = 0.012f; }
-			// klein und halb versunken: große helle lagen in PC-Runde 24 wie Popcorn auf der Wand. Die Klumpen kommen aus dem Relief
-			else if (p < 0.10f + 0.20f * heap) { q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0); q.scale = 0.028f + 0.035f * big + 0.12f * std::pow(big, 14.0f); sink = 0.40f * q.scale; }
-			else if (p > 0.40f && p < 0.401f + 0.006f * heap) { q.mesh = rng.Next() < 0.35f ? KiesA + (int)(rng.Next() * 2.999f) : KieselA + 2 * (int)(rng.Next() * 1.999f); q.scale = 0.05f + 0.10f * big + 0.55f * std::pow(big, 12.0f); sink = (0.16f + 0.18f * rng.Next()) * q.scale; q.up = sm::normalizesafe(n + float3(rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f)), n); }
+			if (p < 0.035f + 0.05f * heap) { q.mesh = KoernerA + (int)(rng.Next() * 3.999f); q.scale = rng.Range(0.7f, 1.15f); sink = 0.012f; }
+			// Helle Sandkörner nur vereinzelt (PC-Runde 26: weiß gesprenkelt). Krümel klein und halb versunken: große helle lagen in PC-Runde 24 wie Popcorn auf der Wand. Die Klumpen kommen aus dem Relief
+			else if (p < 0.075f + 0.20f * heap) { q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0); q.scale = 0.028f + 0.035f * big + 0.12f * std::pow(big, 14.0f); sink = 0.40f * q.scale; }
+			else if (p > 0.40f && p < 0.4005f + 0.004f * heap) { q.mesh = rng.Next() < 0.35f ? KiesA + (int)(rng.Next() * 2.999f) : KieselA + 2 * (int)(rng.Next() * 1.999f); q.scale = 0.05f + 0.10f * big + 0.55f * std::pow(big, 12.0f); sink = (0.16f + 0.18f * rng.Next()) * q.scale; q.up = sm::normalizesafe(n + float3(rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f)), n); }
 			else if (p > 0.60f && p < 0.604f) { q.mesh = rng.Next() < 0.5f ? RindenkruemelA : RindenkruemelB; q.scale = 0.12f + 0.3f * big * big; sink = 0.01f; }
 			else continue;
 			if (NearRoom(a, b, q.mesh >= KoernerA && q.mesh < KoernerA + 4 ? 3.0f : q.scale > 0.05f ? 9.0f : 0.0f)) continue; // Brocken nie vor eine Kammer, sie verdecken sonst die Tiere

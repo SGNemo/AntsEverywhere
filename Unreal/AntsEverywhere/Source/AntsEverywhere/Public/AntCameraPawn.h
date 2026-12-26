@@ -43,7 +43,12 @@ public:
 	/// Nestlicht geht an: sanft so nah heran, dass die Kammern das Bild füllen (nie weiter weg als jetzt). LeaveNest fährt
 	/// zurück, wenn der Spieler die Kamera inzwischen nicht selbst verschoben hat.
 	/// Down = Blick nach unten in Grad. Geht der Spieler zu einer anderen Seite, wird sie dort noch einmal gerufen.
-	void FrameNest(const FBox& Rooms, float Down = 36.f);
+	/// Turn = von dieser Seite aus herumgerückt (Grad), um an Bach oder Pflanze vorbeizusehen.
+	void FrameNest(const FBox& Rooms, float Down, int32 InSide, float Turn);
+	/// Eine Seite wurde angewählt, während das Nest offen ist: FrameNest noch einmal rufen.
+	bool WantsNest() const { return bWantNest; }
+	/// Der Spieler dreht gerade selbst: nicht dazwischenfahren.
+	bool IsTurning() const { return TurnedFor > 0.f; }
 	void LeaveNest();
 	/// Ein Stück zurück, je Bild gerufen, bis die Kamera aus der Erde heraus ist.
 	void BackOut();
@@ -88,7 +93,9 @@ private:
 	FVector LandscapeTarget = FVector::ZeroVector;
 	bool bLandscape = false;
 	FVector NestTarget = FVector::ZeroVector, TargetBefore = FVector::ZeroVector;
-	float DistanceBefore = 45.f, PitchBefore = 12.f, NestPitch = 0.f;
+	float DistanceBefore = 45.f, PitchBefore = 12.f, NestPitch = 0.f, NestYaw = 0.f, TurnedFor = 0.f;
+	int32 NestSide = -1;
+	bool bWantNest = false;
 	float CurYaw = 0.f, CurPitch = 12.f, CurDistance = 45.f;
 	FVector CurTarget = FVector::ZeroVector;
 	bool bFirst = true;
