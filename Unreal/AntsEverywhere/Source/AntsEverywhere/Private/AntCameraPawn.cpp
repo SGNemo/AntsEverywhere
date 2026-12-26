@@ -31,6 +31,8 @@ void AAntCameraPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 	// Nur für dieses Bild. Der Befehl r.SetNearClipPlane lässt nichts unter 1 cm zu und verstellt auch die normale Ansicht;
 	// sonst gelten die 0,2 cm aus DefaultEngine.ini.
 	if (CamMode != EAntCamMode::Orbit) OutResult.PerspectiveNearClipPlane = AntCam::NearClip;
+	// Am offenen Nest: Halme und Wurzeln dicht vor der Linse bleiben weg, sie verdeckten von rechts das ganze Bild (PC-Runde 25)
+	else if (bAtNest && CurPitch > 20.f) OutResult.PerspectiveNearClipPlane = FMath::Clamp(0.35f * CurDistance, 0.2f, 4.f);
 }
 
 void AAntCameraPawn::SetMode(EAntCamMode M)
@@ -131,21 +133,22 @@ void AAntCameraPawn::FrameLandscape(const FVector& Center, const FVector& Size, 
 	bLandscape = true;
 }
 
-void AAntCameraPawn::FrameNest(const FBox& Rooms)
+void AAntCameraPawn::FrameNest(const FBox& Rooms, float Down)
 {
-	if (CamMode != EAntCamMode::Orbit || Pitch > 55.f || !Rooms.IsValid) return;
+	if (CamMode != EAntCamMode::Orbit || !Rooms.IsValid) return;
+	// Hat der Spieler die Kamera seit dem ersten Mal selbst verschoben oder schaut er von oben, bleibt sie, wo sie ist
+	if (bAtNest ? !Target.Equals(NestTarget, 0.01) : Pitch > 55.f) return;
 	const float TanX = FMath::Tan(FMath::DegreesToRadians(20.f));
 	const FVector Half = Rooms.GetExtent();
 	const int32 S = HorizontalSide();
 	const float Wide = (float)(S == 0 || S == 2 ? Half.Y : Half.X), Deep = (float)(S == 0 || S == 2 ? Half.X : Half.Y);
 	// Schräg von oben auf die Böden der Kammern; Rand ringsum, damit die Bruchfläche mit im Bild ist (16:9 reicht hier als Annahme)
-	constexpr float Down = 36.f;
 	const float High = (float)Half.Z * FMath::Cos(FMath::DegreesToRadians(Down)) + Deep * FMath::Sin(FMath::DegreesToRadians(Down));
 	const float Across = FMath::Max3(Wide * 1.2f, High * 1.2f * 16.f / 9.f, 1.7f);
 	// Nicht näher als 6 cm: Eine junge Kammer füllt das Bild von dort aus nur mit längerer Brennweite (PC-Runde 23: klein und dunkel)
 	const float Dist = FMath::Max(Across / TanX, 6.f);
 	NestFov = FMath::Clamp(2.f * FMath::RadiansToDegrees(FMath::Atan(Across / Dist)), 16.f, 40.f);
-	TargetBefore = Target; DistanceBefore = Distance; PitchBefore = Pitch;
+	if (!bAtNest) { TargetBefore = Target; DistanceBefore = Distance; PitchBefore = Pitch; }
 	Pitch = NestPitch = Down;
 	Target = NestTarget = Rooms.GetCenter();
 	Distance = FMath::Clamp(Dist, MinDistance, MaxDistance);
