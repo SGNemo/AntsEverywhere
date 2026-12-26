@@ -166,6 +166,7 @@ namespace AntSim
 
         /// Ziel-Nestvolumen in Zellen für die jetzige Koloniegröße.
         float NestAge() const; // das Nest wird auch bei gleicher Zahl von Tieren langsam weiter ausgebaut
+        float Nature(uint which) const; // Eigenart der Kolonie
         float NestTarget() const
         {
             return math::max(1.0f, NestPerAnt(*Settings, ActiveAnts()) * ActiveAnts() * NestAge() * math::pow(grid.cell * 10.0f, -3.0f));
