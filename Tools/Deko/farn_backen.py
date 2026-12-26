@@ -82,7 +82,7 @@ class Form:
         ei = np.clip(s / 0.22, 0, 1) ** 0.6 * np.clip(1 - s, 0, 1) ** (0.75 - 0.35 * stumpf) * 1.22
         w = (1 - form) * ei + form * rund ** 0.62
         zahn = 1 - (0.20 if form < 0.5 else 0.09) * np.abs(np.cos(math.pi * kerben * s)) * (s > 0.08) * (s < 0.97)
-        q = np.array([-1, -0.55, 0, 0.55, 1.0])
+        q = np.array([-1.0, 0, 1.0])                       # mehr Stücke quer werden beim Vereinfachen in Nanite zu Zacken
         S, Q = np.meshgrid(s, q, indexing="ij")
         B = (0.5 * breit * w * zahn)[:, None] * np.where(np.abs(q) > 0.9, 1.0, 1 / zahn[:, None] ** 0.5)
         hoch = -woelb * breit * (Q ** 2) + 0.05 * breit * np.abs(Q) * (1 - np.abs(Q)) * 4 - haeng * lang * S ** 2
@@ -183,26 +183,31 @@ def blasenfarn(seed, wedel=7, lang=2.7, jung=2):
                 y = einheit(a - x * (a @ x))
                 z = np.cross(y, x)
                 z = einheit(z if z @ o > 0 else -z)
+                kipp, bug = rng.normal(0, 0.30), rng.normal(0.10, 0.13)       # jede Fieder steht und biegt sich anders, sonst sieht es aus wie ein Raster
+                y, z = y * math.cos(kipp) + z * math.sin(kipp), z * math.cos(kipp) - y * math.sin(kipp)
                 # Fieder: eigene Achse, hängt zur Spitze leicht, Fiederchen wechseln sich ab
                 m = max(3, int(round(9 * (FL / (0.27 * L)) ** 0.7)))
                 r = np.linspace(0, 1, 7)
                 biege = rng.uniform(0.02, 0.22)
-                A = p + x * (r * FL)[:, None] - z * (biege * FL * r ** 2)[:, None] + a * (0.10 * FL * r ** 2)[:, None]
+                A = p + x * (r * FL)[:, None] - z * (biege * FL * r ** 2)[:, None] + a * (bug * FL * r ** 2)[:, None]
                 weg = min(1.0, 0.3 + s)
                 f.rohr(A, 0.006 * (1 - 0.7 * r), 7 if tot else 5, 3, weg)
                 kachel = 4 if tot else int(rng.choice([0, 1, 2, 3], p=[.20 + .45 * alt, .50 - .2 * alt, .25 - .20 * alt, .05 - .05 * alt]))
                 for j in range(m):
-                    e = (j + 0.6) / (m + 0.2)
+                    e = float(np.clip((j + 0.6 + rng.normal(0, 0.16)) / (m + 0.2), 0.02, 0.98))
                     g = FL * 0.36 * (1 - e) ** 0.62 * min(1, 0.8 + e) * rng.uniform(0.9, 1.1) + 0.012
                     i = e * 6
                     c = A[int(i)] * (1 - i % 1) + A[min(6, int(i) + 1)] * (i % 1)
                     ax = einheit(x - z * 2 * biege * e)
                     for h in (-1, 1):
-                        xx = einheit(y * h + ax * (0.55 + 0.35 * e) - z * rng.normal(0.10, 0.16))
+                        if rng.random() < 0.035:
+                            continue
+                        g_ = g * rng.uniform(0.74, 1.24)
+                        xx = einheit(y * h + ax * (0.55 + 0.35 * e + rng.normal(0, 0.17)) - z * rng.normal(0.10, 0.26))
                         yy = einheit(np.cross(np.cross(xx, ax), xx))
                         zz = np.cross(yy, xx)
                         zz = einheit(zz if zz @ z > 0 else -zz)
-                        f.blatt(c, xx, yy, zz, g, g * rng.uniform(0.52, 0.64), kachel, 0.15, 4, rng.uniform(-0.05, 0.16) + (0.3 if tot else 0), rng.uniform(0, 0.2), weg, 4)
+                        f.blatt(c + ax * rng.normal(0, 0.10) * g, xx, yy, zz, g_, g_ * rng.uniform(0.50, 0.70), kachel if rng.random() < 0.8 or tot else int(rng.integers(0, 4)), 0.15, 4, rng.uniform(-0.05, 0.16) + (0.3 if tot else 0), rng.uniform(0, 0.2), weg, 4)
                 g = FL * 0.10 + 0.015
                 f.blatt(A[-1], einheit(A[-1] - A[-2]), y, z, g, 0.5 * g, kachel, 0.15, 3, 0.05, 0.1, weg, 4)
     for w in range(jung):                                                         # eingerollte junge Wedel, mit braunen Schuppen

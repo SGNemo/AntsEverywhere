@@ -130,7 +130,7 @@ def _rand_glatt(P, UV, F, runden=8):
     return Q[:, :3], Q[:, 3:]
 
 
-def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
+def _halme(P, UV, F, tief=0.34, breit=0.038):
     """Halme der Scans sind Streifen aus wenigen Stücken und knicken eckig ab. Jeder Halm wird neu aufgebaut: glatte Mittellinie,
     glatt zulaufende Breite, Mittelrippe und hochgezogene Ränder (Rinne) in gleichmäßigen Stücken. Lage längs des Halms = lange
     Achse seines Streifens im Foto, das Foto bleibt an seinem Platz. Gibt auch die Lage quer (-1 bis 1) und längs (0 Fuß, 1 Spitze) je Punkt."""
@@ -158,7 +158,7 @@ def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
         p, uv, f = P[o], UV[o], wo.reshape(-1, 3)
         mitte = uv.mean(0)
         wert, achse = np.linalg.eigh((uv - mitte).T @ (uv - mitte))
-        if len(o) < 12 or wert[1] < 14 * max(wert[0], 1e-12):       # kein schmaler Streifen
+        if len(o) < 12 or wert[1] < 3.5 * max(wert[0], 1e-12):       # kein schmaler Streifen
             dazu(p, uv, f, np.zeros(len(o)))
             continue
         t, q = (uv - mitte) @ achse[:, 1], (uv - mitte) @ achse[:, 0]
@@ -205,6 +205,9 @@ def _halme(P, UV, F, tief=0.34, quer=8, breit=0.038):
         W = W * np.cos(dreh) + np.cross(T, W) * np.sin(dreh)
         Z = np.cross(T, W)
         Z *= 1.0 if (Z[:, 2] * breite).sum() >= 0 else -1.0          # Rinne nach oben offen
+        # Quer nur so viele Stücke wie nötig: Mit acht zog Nanite beim Vereinfachen jede zweite Randecke nach innen und blies den Rest
+        # wieder auf (Preserve Area), im Spiel hatten die Halme davon Sägezähne
+        quer = 4 if soll.max() > 0.018 else 2
         r = np.linspace(-1, 1, quer + 1)
         R = np.tile(r, (n, 1))
         if soll.max() > 0.018:                                       # angefressene Ränder, etwa an jedem dritten Halm

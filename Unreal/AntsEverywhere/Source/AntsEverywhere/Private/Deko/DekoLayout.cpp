@@ -269,7 +269,7 @@ namespace Deko
 		for (const Boulder& b : Boulders)
 		{
 			Inst q;
-			q.mesh = b.mesh; q.scale = b.scale; q.yaw = b.yaw; q.tint = 0.5f;
+			q.mesh = b.mesh; q.scale = b.scale; q.yaw = b.yaw; q.tint = b.y < 0.0f ? 1.5f : 0.5f; // unten im Spritzwasser: nass
 			q.pos = gr.World(rock.center.x + b.x, rock.center.y + b.y, rock.center.z + b.z);
 			q.up = m::normalize(float3(0.12f, 1.0f, -0.10f));
 			out.push_back(q);
@@ -680,7 +680,7 @@ namespace Deko
 				// Unregelmäßig in Gruppen, nicht als Reihe an den Scheiben entlang
 				{ WedelA, -8.3f, 3.4f, 1.75f, 1.5f, 8.0f }, { WedelC, -6.3f, 5.0f, 1.25f, 1.5f, 6.0f }, { WedelB, 2.9f, 4.3f, 1.50f, 1.5f, 6.0f }, { WedelA, 9.0f, 1.6f, 1.15f, 1.5f, 7.0f },
 				{ HalmE, 1.5f, 4.9f, 1.90f, 1.5f, 5.0f }, { HalmE, 2.2f, 3.4f, 1.45f, 1.5f, 5.0f }, { HalmD, -7.4f, 4.6f, 2.00f, 1.5f, 5.0f },
-				{ HalmD, -8.9f, 1.6f, 1.70f, 1.5f, 5.0f }, { HalmE, -5.2f, 3.9f, 1.50f, 1.5f, 5.0f }, { HalmD, 6.1f, 5.0f, 1.80f, 1.5f, 5.0f },
+				{ HalmD, -8.9f, 1.6f, 1.70f, 1.5f, 5.0f }, { HalmE, -5.2f, 3.9f, 1.50f, 1.5f, 5.0f }, { HalmD, -0.8f, 5.2f, 1.60f, 1.5f, 5.0f },
 				{ HalmA, -8.8f, -3.0f, 1.50f, 1.5f, 5.0f }, { HalmC, 9.2f, -2.4f, 1.40f, 1.5f, 5.0f },
 				{ KrautA, -4.2f, 3.4f, 1.10f, 2.5f, 6.0f }, { KrautC, 3.4f, 3.0f, 1.25f, 2.5f, 6.0f }, { KrautD, -7.8f, 0.8f, 1.00f, 2.5f, 6.0f }, { KrautB, 4.6f, 4.2f, 1.30f, 2.5f, 6.0f } };
 			{
@@ -689,7 +689,8 @@ namespace Deko
 				{
 					const float r1 = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next();
 					float2 at;
-					if (!Spot(At(b.x, b.y), b.room, b.edge, at)) continue;
+					// Hohe Halme brauchen Platz: Dicht am Fels liefen sie mitten durch den Stein
+					if (!Spot(At(b.x, b.y), b.mesh >= HalmA && b.mesh <= HalmE ? 9.0f : b.room, b.edge, at) && !Spot(At(b.x, b.y), b.room, b.edge, at)) continue;
 					if (b.mesh >= WedelA && b.mesh <= WedelC) trees.push_back(at);
 					Put(b.mesh, at.x, at.y, r1 * TwoPi, b.scale, r2, 1.4f * b.scale, 0.07f * r3, r4 * TwoPi, 0.03f);
 				}
@@ -722,6 +723,7 @@ namespace Deko
 					else if (kind < 0.86f) { mesh = HalmA + (int)(r2 * 2.999f); scale = 0.95f + 0.75f * r3; room = 1.8f; height = 1.0f; }
 					else { mesh = KrautA + (int)(r2 * 4.999f); scale = 0.60f + 0.60f * r3; room = 4.0f; height = 0.5f; }
 					if (gr.Edge(at.x, at.y) < room * scale) continue;
+					if (mesh >= HalmA && mesh <= HalmE && !gr.Free(at.x, at.y, 8.0f)) continue; // liefe durch den Fels
 					Put(mesh, at.x, at.y, r4 * TwoPi, scale, r5, height * scale, 0.20f * r6, r2 * 97.0f, 0.03f);
 				}
 			}
@@ -767,7 +769,7 @@ namespace Deko
 					const float x = at.x, z = at.y;
 					const float3 q = gr.World(x, 0.0f, z);
 					const float offen = Offen(x, z), s = m::min(m::min(0.34f + 0.60f * r2, 0.022f * (Nest(x, z) - 24.0f)), gr.Edge(x, z) / 37.0f);
-					if (r1 > 0.85f * offen * Bestand::Laub(float2(q.x, q.z)) || s < 0.28f) continue;
+					if (r1 > 0.85f * offen * m::max(0.30f, Bestand::Laub(float2(q.x, q.z))) || s < 0.28f) continue;
 					if (Shore(x, z) < 26.0f * s || Dish(x, z) < 24.0f * s || Stem(x, z) < 8.0f || !gr.Free(x, z, m::min(8.0f * s, 3.0f)) || gr.Edge(x, z) < 36.9f * s) continue; // nichts hängt als Blech über die Kante
 					Put(r3 < 0.6f ? StreuA + 4 + (int)(r3 / 0.6f * 3.999f) : StreuA + (int)((r3 - 0.6f) / 0.4f * 3.999f), x, z, r4 * TwoPi, s, r5, 0.5f * s, 0.05f * r5, r4 * 31.0f, 0.12f * s + 0.02f);
 				}
@@ -924,7 +926,10 @@ namespace Deko
 					if (nest < 24.0f || Shore(x, z) < 3.0f || Dish(x, z) < 3.0f || Stem(x, z) < 4.0f || !gr.Inside(x, z)) continue;
 					const float tree = m::saturate(1.0f - Tree(x, z) / 26.0f);
 					const float heap = m::saturate(1.5f * AntSim::noise::cnoise(float2(x * 0.075f + 140.0f, z * 0.075f + 12.0f)) - 0.15f);
-					const float want = 0.16f + 0.50f * heap + 0.40f * Wall(x, z) * (0.3f + heap) + 0.75f * tree * tree;
+					// Wo weder Laub noch Moos liegt, ist Waldboden trotzdem nie glatt
+					const float3 ort = gr.World(x, 0.0f, z);
+					const float kahl = m::saturate(1.0f - Bestand::Laub(float2(ort.x, ort.z)) - Bestand::Moos(float2(ort.x, ort.z)));
+					const float want = 0.18f + 0.22f * kahl + 0.50f * heap + 0.40f * Wall(x, z) * (0.3f + heap) + 0.75f * tree * tree;
 					if (r1 > want * m::saturate((nest - 20.0f) / 14.0f)) continue;
 					int mesh; float s, room, sink, height = 0.03f;
 					if (kind < 0.30f + 0.50f * tree) { mesh = r2 < 0.5f ? NadelA : NadelB; s = 0.55f + 0.60f * r3; room = 6.6f * s; sink = (0.010f * r5 - 0.004f) * s; }

@@ -50,7 +50,29 @@ def wandstoff():
         t.image.colorspace_settings.name = "sRGB" if farbig else "Non-Color"
         t.interpolation = "Cubic"
         return t
-    nt.links.new(bild("Farbe", True).outputs[0], b.inputs["Base Color"])
+    # Um Kanten und in Löcher läuft das Bild weiter wie in ERDWAND_HLSL: Eckwert hang = Steigung nach rechts und unten, Überstand in cm
+    L0 = nt.links.new
+    def r0(op, *ein):
+        q = nt.nodes.new("ShaderNodeMath"); q.operation = op
+        for i_, v in enumerate(ein):
+            if isinstance(v, (int, float)): q.inputs[i_].default_value = v
+            else: L0(v, q.inputs[i_])
+        return q.outputs[0]
+    at, se, uv0, su = nt.nodes.new("ShaderNodeAttribute"), nt.nodes.new("ShaderNodeSeparateXYZ"), nt.nodes.new("ShaderNodeUVMap"), nt.nodes.new("ShaderNodeSeparateXYZ")
+    at.attribute_name = "hang"
+    L0(at.outputs["Vector"], se.inputs[0]); L0(uv0.outputs[0], su.inputs[0])
+    hx, ht, steht = se.outputs
+    ax, az = r0("POWER", r0("ABSOLUTE", hx), 4.0), r0("POWER", r0("ABSOLUTE", ht), 4.0)
+    summe = r0("ADD", r0("ADD", ax, az), 1.0)
+    def verschoben(du, dv):
+        k = nt.nodes.new("ShaderNodeCombineXYZ"); L0(r0("ADD", su.outputs[0], du), k.inputs[0]); L0(r0("ADD", su.outputs[1], dv), k.inputs[1])
+        t = bild("Farbe", True); L0(k.outputs[0], t.inputs[0])
+        return t.outputs[0]
+    def misch(f, a, b_):
+        q = nt.nodes.new("ShaderNodeMix"); q.data_type = "RGBA"; L0(f, q.inputs[0]); L0(a, q.inputs[6]); L0(b_, q.inputs[7])
+        return q.outputs[2]
+    seite_ = misch(r0("DIVIDE", ax, r0("ADD", 1.0, ax)), verschoben(0.0, 0.0), verschoben(r0("DIVIDE", r0("MULTIPLY", r0("SIGN", hx), steht), 64.0), 0.0))
+    L0(misch(r0("DIVIDE", az, summe), seite_, verschoben(0.0, r0("DIVIDE", r0("MULTIPLY", r0("SIGN", ht), steht), -48.0))), b.inputs["Base Color"])
     nm = nt.nodes.new("ShaderNodeNormalMap")
     nt.links.new(bild("Normal", False).outputs[0], nm.inputs["Color"])
     nt.links.new(nm.outputs[0], b.inputs["Normal"])
@@ -99,6 +121,7 @@ for teil_ in ("wand%d0" % globals().get("WANDSEITE", 3), "wand%d1" % globals().g
     ecken_ = np.empty(len(me.loops), np.int32)
     me.loops.foreach_get("vertex_index", ecken_)
     lage_.data.foreach_set("uv", (wu_[ecken_] * [1, -1]).astype(np.float32).ravel())
+    me.attributes.new("hang", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", np.fromfile(os.path.join(SZENE, "%s_h.bin" % teil_), np.float32))
     me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
     me.normals_split_custom_set_from_vertices(wn_[:, [0, 2, 1]].tolist())
     me.materials.append(WAND)

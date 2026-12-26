@@ -319,9 +319,19 @@ namespace AntSim
                     for (int a = std::max(0, u - 4); a <= std::min(U - 1, u + 4); a++)
                         ground[(size_t)u + (size_t)y * U] = std::min(ground[(size_t)u + (size_t)y * U], own[(size_t)a + (size_t)y * U] + 1.1f * std::abs(a - u));
         }
+        // Unter jedem stehen gebliebenen Boden bleibt Erde wie eine Böschung: Sonst wich die Wand gleich darunter zurück, und der Boden
+        // hing als dünne Platte in der Luft
+        for (int y = Y - 1; y > 0; y--)
+            for (int u = 0; u < U; u++)
+            {
+                const size_t i = (size_t)u + (size_t)(y - 1) * U;
+                if (nest[i]) continue;
+                for (int a = std::max(0, u - 1); a <= std::min(U - 1, u + 1); a++) // breiter werdend wie ein Schuttkegel, ungleichmäßig steil
+                    ground[i] = std::min(ground[i], ground[(size_t)a + (size_t)y * U] + (a == u ? 0.6f + 0.6f * Soft(u / 7.0f + 15.0f, y / 7.0f + 48.0f) : 1.2f + 1.1f * Dice(u, y + 900)));
+            }
         // Nach oben wird die Grube breiter: Aushub und Erde daneben hingen sonst über die Kammern und nahmen ihnen das Licht
-        int highest = 0;
-        for (const Choice& h : shown) highest = std::max(highest, h.room.y1);
+        int highest = 0, lowest = Y;
+        for (const Choice& h : shown) { highest = std::max(highest, h.room.y1); lowest = std::min(lowest, h.room.y0); }
         for (size_t i = 0; i < n; i++)
         {
             const int u = (int)(i % U), y = (int)(i / U);
@@ -362,7 +372,15 @@ namespace AntSim
             const float beside = edge(std::min(u, U - 1 - u) - 2.0f, 11.0f * Soft(u / 9.0f + 400.0f, y / 13.0f) + 3.0f * Soft(u / 3.1f + 500.0f, y / 3.1f), 7.0f, 16.0f);
             // Nur dicht vor Kammern darf er tiefer weichen, damit er keine verdeckt
             e = std::min(e, std::max(0.0f, beside) * (1.3f + 0.35f * std::max(0.0f, 14.0f - gone[i])));
-            Open[i] = (short)std::min(std::min(T, 500) * CutInfo::OpenUnit, (int)(e * std::min(1.0f, amount) * CutInfo::OpenUnit + 0.5f));
+            // Beim Öffnen wird von oben nach unten abgetragen, wie beim Graben: Wich überall zugleich alles ein Stück zurück, riss der Boden
+            // in Streifen auf. Beim Schließen füllt es sich von unten.
+            float part = std::min(1.0f, amount);
+            if (part < 1.0f)
+            {
+                const float down = math::clamp((highest + 24.0f - y) / std::max(1.0f, highest + 24.0f - lowest), 0.0f, 1.0f) + 0.16f * (Soft(wu[i] / 11.0f + 90.0f, wy[i] / 11.0f + 33.0f) - 0.5f);
+                part = math::clamp((part * 1.5f - 0.08f - down) / 0.34f, 0.0f, 1.0f);
+            }
+            Open[i] = (short)std::min(std::min(T, 500) * CutInfo::OpenUnit, (int)(e * part * CutInfo::OpenUnit + 0.5f));
         }
     }
 

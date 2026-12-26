@@ -228,11 +228,11 @@ namespace Deko
 			const float big = rng.Next();
 			if (p < 0.10f + 0.08f * heap) { q.mesh = KoernerA + (int)(rng.Next() * 3.999f); q.scale = rng.Range(0.7f, 1.15f); sink = 0.012f; }
 			// klein und halb versunken: große helle lagen in PC-Runde 24 wie Popcorn auf der Wand. Die Klumpen kommen aus dem Relief
-			else if (p < 0.10f + 0.20f * heap) { q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0); q.scale = 0.035f + 0.05f * big + 0.16f * std::pow(big, 9.0f); sink = 0.34f * q.scale; }
+			else if (p < 0.10f + 0.20f * heap) { q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0); q.scale = 0.028f + 0.035f * big + 0.12f * std::pow(big, 14.0f); sink = 0.40f * q.scale; }
 			else if (p > 0.40f && p < 0.401f + 0.006f * heap) { q.mesh = rng.Next() < 0.35f ? KiesA + (int)(rng.Next() * 2.999f) : KieselA + 2 * (int)(rng.Next() * 1.999f); q.scale = 0.05f + 0.10f * big + 0.55f * std::pow(big, 12.0f); sink = (0.16f + 0.18f * rng.Next()) * q.scale; q.up = sm::normalizesafe(n + float3(rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f), rng.Range(-1.2f, 1.2f)), n); }
 			else if (p > 0.60f && p < 0.604f) { q.mesh = rng.Next() < 0.5f ? RindenkruemelA : RindenkruemelB; q.scale = 0.12f + 0.3f * big * big; sink = 0.01f; }
 			else continue;
-			if (q.scale > 0.075f && NearRoom(a, b, 9.0f)) continue; // Brocken nie vor eine Kammer, sie verdecken sonst die Tiere
+			if (NearRoom(a, b, q.mesh >= KoernerA && q.mesh < KoernerA + 4 ? 3.0f : q.scale > 0.05f ? 9.0f : 0.0f)) continue; // Brocken nie vor eine Kammer, sie verdecken sonst die Tiere
 			q.pos = f.At(a, b, d) - n * sink;
 			out.loose.push_back(q);
 		}
@@ -254,11 +254,11 @@ namespace Deko
 			BruchRng rng(u + 5003, y);
 			const bool corner = du != 0.0f && dy != 0.0f;     // Ecken runden sich zuerst
 			if (dy > 0.0f && !corner) continue;               // der Boden bleibt frei: dort laufen Ameisen über die Kante
-			if (rng.Next() > (corner ? 0.45f : 0.20f)) continue;
+			if (rng.Next() > (corner ? 0.34f : 0.12f)) continue;
 			const float len = std::sqrt(du * du + dy * dy), off = rng.Range(0.1f, corner ? 0.75f : 0.5f);
 			Inst q;
 			q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0);
-			q.scale = rng.Range(0.05f, corner ? 0.10f : 0.08f);
+			q.scale = rng.Range(0.025f, corner ? 0.055f : 0.045f); // größere lagen wie helle Kügelchen um die Kammer (PC-Runde 25)
 			q.up = sm::normalizesafe(float3(rng.Range(-1, 1), rng.Range(-1, 1), rng.Range(-1, 1)), float3(0, 1, 0));
 			q.yaw = rng.Range(0.0f, 6.2831853f);
 			q.tint = rng.Next();
@@ -278,10 +278,10 @@ namespace Deko
 				if (!f.g.InBounds(under) || w.Cells[f.g.Index(under)] == AntSim::CellType::Air || w.Cells[f.g.Index(under)] == AntSim::CellType::Solid) continue;
 				if (p.y >= w.InitialHeight[p.x + f.g.size.x * p.z] - 2) continue;
 				BruchRng rng(p.x + 17 * p.z + 6007, p.y);
-				if (rng.Next() > 0.16f) continue;
+				if (rng.Next() > 0.11f) continue;
 				Inst q;
 				q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0);
-				q.scale = rng.Range(0.03f, 0.085f);           // flach genug, dass die Ameisen darüber laufen
+				q.scale = rng.Range(0.02f, 0.05f);           // flach genug, dass die Ameisen darüber laufen
 				q.up = float3(0, 1, 0);
 				q.yaw = rng.Range(0.0f, 6.2831853f);
 				q.tint = rng.Next();
