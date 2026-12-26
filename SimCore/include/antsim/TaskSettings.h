@@ -82,6 +82,7 @@ namespace AntSim
         float huddleForager = 1.0f;       // ... Sammlerinnen (mehrere kleine, wechselnde Haufen)
         int foragerGroup = 8;             // Sammlerinnen setzen sich nur zu Gruppen bis zu dieser Größe, sonst laufen sie weiter: mehrere kleine Haufen (Annahme), 0 = aus
         float foragerGap = 6.0f;          // ... oder allein an einen Platz, der so viele Zellen von der nächsten Gruppe entfernt ist
+        int doorQueue = 24;               // drängen sich so viele am Eingang, warten heimkehrende Gräberinnen mit Abstand, statt sich davor zu stapeln (Annahme), 0 = aus
         int foragerDoor = 8;              // ... aber nicht näher als so viele Zellen am Ausgang (der bleibt frei)
         float restRoom = 0.25f;           // so viele Ruhende passen je mm² Boden, Wand oder Decke in Kammern (ein Leib ist 4 × 1 mm: eine Lage, Körper an Körper); mehr weichen aus, 0 = aus
         float restAir = 0.13f;           // ... und höchstens so viele je mm³ Luft im 4-mm-Block (ein Leib hat etwa 1,9 mm³, 0,13 = ein Viertel gefüllt): sonst stecken die Körper in engen Gängen ineinander, 0 = aus

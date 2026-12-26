@@ -478,6 +478,18 @@ namespace AntSim
                     for (int b = 0; b < BroodItems.Length() && b < lf.Length(); b++)
                         if (BroodItems[b].stage == Brood::Larva && BroodItems[b].carrier == 0 && lf[b] < 0.5f) hungryLarvae.push_back(BroodItems[b].cell);
                 }
+                if (s->tasks.doorQueue > 0)
+                {
+                    const NestDoors dd = Doors();
+                    for (int i = 0; i < Ants.Length(); i++)
+                    {
+                        const Ant& o = Ants[i];
+                        if (o.state == AntState::Unborn || o.state == AntState::Rest || o.state == AntState::Queen) continue;
+                        const int3 d1 = o.cell - dd.main, d2 = o.cell - dd.second;
+                        if (d1.x * d1.x + d1.z * d1.z < 64 && AntUtil::AtSurface(g, soil->HeightMap, soil->InitialHeight, o.cell)) j.doorJam.x++;
+                        else if (dd.second.y >= 0 && d2.x * d2.x + d2.z * d2.z < 64 && AntUtil::AtSurface(g, soil->HeightMap, soil->InitialHeight, o.cell)) j.doorJam.y++;
+                    }
+                }
                 if (Ants.Length() > 0 && Ants[0].state == AntState::Queen) j.queenCell = Ants[0].cell;
                 j.hungryLarvae = hungryLarvae.data(); j.hungryCount = (int)hungryLarvae.size();
             }

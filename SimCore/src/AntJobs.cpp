@@ -530,13 +530,23 @@ namespace AntSim
         float3 door = grid.Toward(c, float3(doors.Home(grid, c, a.threshold)));
         if (atSurface && habitat != nullptr) door = habitat->AroundStream(c, door);
         float3 toNest = math::normalizesafe(door - float3(c));
+        // Stau am Eingang: Wer leer heimkommt, bleibt mit Abstand stehen, bis dort Platz ist (jede an ihrer eigenen Entfernung)
+        if (mode == ModeWork && a.state == AntState::Explore && atSurface && tasksOn != 0 && self >= 0 && ts.doorQueue > 0 && !flee && tasks[self].task != Task::Build)
+        {
+            const int jam = doors.second.y >= 0 && grid.Zone((float)c.x) == 2 ? doorJam.y : doorJam.x;
+            const float far = math::length((door - float3(c)).xz());
+            const float hold = 10.0f + 24.0f * (float)(math::hash(uint2((uint)self ^ 0x0d00u, (uint)(time / 300.0f))) % 1000u) / 1000.0f;
+            const bool turn = (float)(math::hash(uint2((uint)self ^ 0x0d01u, (uint)(time / 15.0f + a.threshold * 7.0f))) % 1000u) >= 1000.0f * (float)jam / (float)ts.doorQueue; // für 15 s gleich entschieden
+            if (!turn && far >= 9.0f && far <= hold) { a.stepLength = 3.0f; return; }
+        }
         // Aushub: erst zügig auf die Seite, auf der dieses Nest ablegt (ShouldDrop), dort sucht sie sich eine Stelle.
         float3 toDump = float3::zero();
         float dumpPull = 0.0f;
         if (mode == ModeCarry && atSurface && p.dumpStraight > 0.0f)
         {
             const int3 d0 = doors.Near(grid, c);
-            const float ang = AntUtil::DumpAngle(d0) + 0.7f * (2.0f * (a.threshold * 7.31f - math::floor(a.threshold * 7.31f)) - 1.0f); // jede etwas anders
+            const float u = 2.0f * (float)(math::hash(uint2((uint)self ^ 0x0d11u, (uint)(time / 600.0f))) % 1000u) / 1000.0f - 1.0f;
+            const float ang = AntUtil::DumpAngle(d0) + 2.6f * u * math::sqrt(math::abs(u)); // die meisten zur Ablageseite, einige rundherum: so wird es ein Wall statt eines Haufens
             float3 aim = float3(d0) + 1.6f * p.entranceClear * float3(math::cos(ang), 0.0f, math::sin(ang));
             aim.x = math::clamp(aim.x, 8.0f, (float)grid.size.x - 9.0f); aim.z = math::clamp(aim.z, 8.0f, (float)grid.size.z - 9.0f);
             float3 v = aim - float3(c); v.y = 0.0f;

@@ -173,6 +173,7 @@ namespace AntSim
         int broodRest = 0;                 // Belegung der Brutkammer in % (Stats BroodRestFull): ab 100 ruht der übrige Innendienst in der nächsten freien Kammer
         int3 heapAt; float heapR = 0.0f;  // Ruhehaufen: Zelle der Königin und Radius (Zellen), 0 = keiner
         const int3* hungryLarvae = nullptr; int hungryCount = 0; // Larven, die gefüttert werden wollen (Zellen)
+        int2 doorJam = int2(0, 0);         // so viele Tiere (ohne Ruhende) stehen draußen dicht am Haupteingang (x) und am Zweignest (y)
         int3 queenCell = int3(0, -1, 0);   // wo die Königin zu Beginn des Ticks steht (y < 0: keine)
         float lapse = 1.0f;                // Zeitraffer Z (Kolonie-Sekunden je Sim-Sekunde, für die Dauer der Sammlerinnen-Rolle)
         /// Aufträge aus Hygiene und Alarm: haben Vorrang vor allem anderen.
