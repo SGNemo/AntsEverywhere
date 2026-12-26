@@ -1365,7 +1365,8 @@ def build():
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
     # Sehr kurze Schatten aus dem fertigen Bild (1,5 mm, vorher 8 mm: lose graue Flecken neben den Ameisen, PC-Runde 23): Halme, Steinchen und Füße stehen sonst ohne Schatten auf der Erde.
     # Gilt nur für die Sonne: Die Lampen rechnet MegaLights, dort fehlt das Gras in der Strahlen-Szene (ant.gras.strahlen 0).
-    setp(lc, "contact_shadow_length", 0.15)
+    # 0,4 mm statt 1,5 mm: rund um ganze Tiere lagen in PC-Lauf 2 noch schwarze zackige Fetzen, so lang wie dieser Wert
+    setp(lc, "contact_shadow_length", 0.04)
     setp(lc, "contact_shadow_length_in_ws", True)
     try:
         setp(lc, "atmosphere_sun_light", hdri is None)
