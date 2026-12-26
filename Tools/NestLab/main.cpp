@@ -175,9 +175,19 @@ static int Zeigen(int c, char** v)
 	const GridInfo g = w.Soil.Grid;
 	const float3 mitte = g.origin + float3((float)g.size.x, (float)g.size.y, (float)g.size.z) * (g.cell * 0.5f);
 	CutInfo cut; cut.topY = w.Soil.SoilTop;
+	// Tiere wie im Spiel: Was mit der Erde weggelassen ist, fehlt (beim Mitlaufen ist nichts offen)
+	NestWindow fenster;
+	std::vector<float> relief;
+	Deko::WandRelief(g, w.Soil.InitialHeight, side, relief);
+	int3 heart(-99, -99, -99);
+	for (int i = 0; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state == AntState::Queen) heart = g.WorldToCell(w.Motion.Bodies[i].thorax);
+	const std::vector<char> keep = NestKeep(w.Habitat, g);
+	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f, 1.0f, &relief, &heart, &keep);
 	const float dt = 1.0f / 30.0f;
 	// Mitlaufen: Kamera auf dieser Ameise (0 = Königin), damit nest.py dieselbe Sicht zeigt wie das Spiel
 	const int reiter = c > 6 ? std::atoi(v[6]) : -1, bilder = c > 7 ? std::atoi(v[7]) : 240;
+	CutInfo sichtbar = cut;
+	if (reiter == -1) fenster.Apply(sichtbar);
 	const float zurueck = c > 8 ? (float)std::atof(v[8]) : 0.0f;
 	struct Treffer { float wert; int ameise, bild; };
 	std::vector<AntCam::RideCam> alle; std::vector<Treffer> treffer;
@@ -215,7 +225,7 @@ static int Zeigen(int c, char** v)
 		AntVis::SelectDetail(w, rig, mitte, 1000.0f, 100000);
 		rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
 		f.Tick(dt);
-		AntVis::BuildFrame(f, w, rig, cut, mitte, ps);
+		AntVis::BuildFrame(f, w, rig, sichtbar, mitte, ps);
 		AntVis::ShareBrood(f, w);
 		if (reiter >= 0) AntVis::ClearView(f, sicht.pos, reiter, zurueck, w.Motion.Bodies[reiter].head);
 	}
@@ -252,10 +262,7 @@ static int Zeigen(int c, char** v)
 	Erde(w, w.Soil.Cells, cut, dir + "/ganz");
 
 	const int X = g.size.x, Y = g.size.y, Z = g.size.z;
-	NestWindow fenster;
 	const auto t0 = std::chrono::steady_clock::now();
-	std::vector<float> relief;
-	Deko::WandRelief(g, w.Soil.InitialHeight, side, relief);
 	{
 		// für Tools/Deko/boden_bild.js: Becken (Unreal: x = Sim z, y = Sim x) und Oberkante wie im Spiel
 		float k[8];
@@ -265,10 +272,6 @@ static int Zeigen(int c, char** v)
 		std::ofstream(dir + "/wand.json") << s << "]}";
 	}
 	std::printf("Relief in %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-	int3 heart(-99, -99, -99);
-	for (int i = 0; i < w.Ants.Ants.Length(); i++) if (w.Ants.Ants[i].state == AntState::Queen) heart = g.WorldToCell(w.Motion.Bodies[i].thorax);
-	const std::vector<char> keep = NestKeep(w.Habitat, g);
-	fenster.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, side, c > 5 ? (float)std::atof(v[5]) : 1.3f, 1.0f, &relief, &heart, &keep);
 	for (const auto& r : fenster.Rooms) std::printf("Kammer u %d..%d y %d..%d Tiefe %.0f\n", r.u0, r.u1, r.y0, r.y1, r.depth);
 	std::printf("Öffnung in %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
 	Dump(dir + "/oeffnung.bin", fenster.Open);

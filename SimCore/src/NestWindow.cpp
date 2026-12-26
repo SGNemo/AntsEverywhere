@@ -190,6 +190,10 @@ namespace AntSim
             const float front = (float)ds[ds.size() / 12], back = (float)ds[ds.size() - 1 - ds.size() / 12];
             const float cut = std::min(std::max(front + 2.0f, std::min(front + 0.75f * (back - front), back - 2.0f)), limit[(size_t)((h.room.u0 + h.room.u1) / 2) + (size_t)h.room.y1 * U]);
             if (cut < front + 1.0f) continue;
+            // Ragt darüber stehen gebliebene Erde (unter einer Schale, dem Bach) vor, sieht man von schräg oben nicht hinein
+            bool covered = false;
+            for (int y = h.room.y1 + 1; y < Y && !covered; y++) covered = limit[(size_t)((h.room.u0 + h.room.u1) / 2) + (size_t)y * U] < cut - 1.2f * (y - h.room.y1);
+            if (covered) continue;
             h.room.depth = cut; h.front = front;
             h.weight = std::sqrt((float)c.size()) * (near < 6.0f ? 20.0f : 1.0f); // die Kammer der Königin zuerst
             all.push_back(h);
