@@ -286,14 +286,18 @@ for (int ph = 0; ph < 2; ph++)
 float kamm = smoothstep(1.1, 2.6, length(g)) * saturate(1.6 * zug); // steile Wellen im schnellen Stück brechen
 g *= 0.060 + 0.105 * zug; // auch im ruhigen Stück so bewegt, dass sich ein Fenster nicht als heller Fleck spiegelt, sondern in Glitzern zerfällt
 // Ringe vom Wasserfall: Wo ein Rinnsal eintaucht (Orte aus felsfall.py, "Aufprall"), laufen feine Wellen nach außen und überlagern sich
-float fern = 9.0;
+float fern = 9.0, ringe = 0.0;
 for (int ri = 0; ri < 4; ri++)
 {
 	float2 herd = Fall.xy + (ri == 0 ? float2(0.15, -0.74) : ri == 1 ? float2(0.13, -0.40) : ri == 2 ? float2(0.02, 0.34) : float2(0.03, 0.70));
 	float2 weg2 = P.xy - herd;
 	float l2 = max(length(weg2), 0.02), dick2 = l2 * (1.0 + 0.10 * sin(3.0 * atan2(weg2.y, weg2.x) + 2.0 * float(ri)));
 	fern = min(fern, length(weg2 * float2(1.15, 0.62))); // der Schaum liegt als Saum am Fuß, breiter als tief
-	g += weg2 / l2 * (cos(dick2 * 34.0 - Zeit * 24.0 + 2.1 * float(ri)) * 0.42 * exp(-l2 / 0.60) + cos(dick2 * 19.0 - Zeit * 17.0 + 4.0 * float(ri)) * 0.30 * exp(-l2 / 1.3));
+	// Zwei der vier Stellen führen, sonst löschen sich die Ringe gegenseitig aus und es bleibt Gekräusel
+	float kraft = ri == 0 || ri == 3 ? 1.0 : 0.25, w1 = dick2 * 21.0 - Zeit * 12.0 + 2.1 * float(ri), w2 = dick2 * 12.0 - Zeit * 8.0 + 4.0 * float(ri);
+	g += weg2 / l2 * kraft * (cos(w1) * 0.24 * exp(-l2 / 0.80) + cos(w2) * 0.15 * exp(-l2 / 1.8));
+	// Jeder Wellenkamm sammelt das Licht auf dem Grund, jedes Tal nimmt es weg: So bleiben die Ringe auch ohne Spiegelung zu sehen
+	ringe += kraft * (sin(w1) * exp(-l2 / 0.80) + 0.8 * sin(w2) * exp(-l2 / 1.8));
 }
 g *= smoothstep(0.02, 0.16, Tief.x); // am Rand bleibt ein glatter nasser Film
 n = normalize(n + float3(-g, 0.0));
@@ -355,12 +359,16 @@ grund = lerp(grund, float3(0.050, 0.052, 0.024) * foto, 0.30 * saturate(1.0 - v 
 // Lichtnetz: dieselben Wellen bündeln das Lampenlicht
 float2 c1 = q0 * 9.0 + 1.1 * sin(q0.yx * 6.0 + Zeit * float2(1.1, 0.8)), c2 = q0.yx * 12.0 + 1.2 * sin(q0.xy * 7.0 - Zeit * float2(0.7, 1.3));
 float netz = pow(1.0 - abs(sin(c1.x) * cos(c1.y)), 6.0) + pow(1.0 - abs(sin(c2.x) * cos(c2.y)), 6.0);
-grund *= 0.78 + 0.62 * netz * saturate(tiefe / 0.08);
+grund *= 0.74 + 0.85 * netz * saturate(tiefe / 0.08);
+grund *= 1.0 + 0.55 * clamp(ringe, -1.0, 1.4) * smoothstep(0.02, 0.16, Tief.x);
 float weg = hit + tiefe;
 // Tiefe: Rot geht zuerst verloren, das Wasser selbst ist leicht olivbraun. In der Mitte des Tümpels verschwindet der Grund.
 float3 durch = exp(-Schluck * weg);
 float3 bild = (0.80 * grund * durch + float3(0.013, 0.015, 0.009) * (1.0 - durch.g)) * (1.0 - 0.9 * pow(1.0 - saturate(dot(n, V)), 5.0));
 Rough = 0.025;
+// Bei ganz flachem Blick spiegelt Wasser fast alles. Im Spiel ist das nur der grelle Himmel, davor fehlen Halme und Stämme im Spiegelbild:
+// Der Bach lag weiß wie Papier in der Startansicht (Runde 26). Darum spiegelt er dort nur gut ein Drittel
+Glanz = lerp(0.25, 0.09, smoothstep(0.45, 0.12, saturate(V.z)));
 // Uferlinie: Der Wasserfilm wird zu nasser Erde, matt schimmernd und dunkel, ohne die Kante der Fläche im Glanz zu zeigen
 float land = smoothstep(-0.045, 0.02, Tief.y + 0.05 * (sand - 1.0) + 0.02 * sin(P.x * 17.0 + 3.0 * sin(P.y * 13.0)));
 NormalWS = normalize(lerp(n, float3(0.25 * (foto - 1.0), 0.25 * (sand - 1.0), 1.0), 0.9 * land));
@@ -458,6 +466,9 @@ for (int qi = 0; qi < 2; qi++)
 }
 float3 quer = normalize(cross(float3(0.0, 0.0, 1.0), n) + float3(1e-4, 0.0, 0.0)), ab = cross(n, quer);
 float duenn = smoothstep(0.004, 0.05, Dicke);
+// Der dünne Film am Fels folgt dessen Korn: Er spiegelt nur schwach und breit. Spiegelglatt lag er wie Klarsichtfolie auf dem Stein
+Rau = lerp(0.34, 0.09, max(smoothstep(0.03, 0.12, Dicke), tropfen));
+Glanz = lerp(0.07, 0.255, max(smoothstep(0.03, 0.12, Dicke), tropfen));
 n = normalize(n + (quer * g.x + ab * g.y) * lerp(0.35, 1.7, duenn) * lerp(1.0, 0.25, smoothstep(0.15, 0.6, N.z)));
 // Luft im Wasser: feine, mitgezogene Schlieren, dazwischen einzelne kleine Blasen
 float luft = (1.0 - tropfen) * smoothstep(0.25, 0.95, Luft + 0.8 * (m - 0.5));
@@ -496,7 +507,13 @@ return float3(clamp(u, 0.002, 0.998), 0.0);
 """
 FALL_WPO = r"""
 // Tropfen springen am Fuß auf und fallen zurück. Eckenfarbe R = Nummer des Tropfens, G = 0; Uv.y über 2. N = Richtung von der Kugelmitte.
-if (Uv.y < 2.0) return float3(0.0, 0.0, 0.0);
+// Sonst: Verdickungen laufen an den freien Strahlen hinunter, damit sich auch ihr Umriss bewegt und nicht nur der Glanz darauf
+if (Uv.y < 2.0)
+{
+	float stark = smoothstep(0.35, 0.80, Farbe.b) * smoothstep(0.5, 1.0, Farbe.r) * (1.0 - smoothstep(0.3, 0.7, abs(N.z)));
+	float welle = sin(Uv.y * 24.0 + Zeit * 50.0 + 3.0 * sin(Uv.x * 5.0) + 1.5 * sin(Uv.y * 9.0 + Zeit * 13.0)) + 0.5 * sin(Uv.y * 53.0 + Zeit * 83.0 + 9.0 * Uv.x);
+	return float3(N.x, N.y, 0.0) * 0.012 * stark * welle;
+}
 float nr = floor(Farbe.r * 63.0 + 0.5), h1 = frac(sin(nr * 12.99) * 43758.5), lauf = Zeit * (1.1 + 0.9 * h1) + 7.0 * h1;
 float t = frac(lauf) * 1.7, runde = fmod(floor(lauf), 89.0);
 float3 r = frac(sin(float3(nr * 7.1 + runde * 3.7, nr * 3.3 + runde * 11.9, nr * 5.9 + runde * 6.1)) * 43758.5);
@@ -908,10 +925,11 @@ BRANCH if (nass > 0.0) c = lerp(c, c * float3(0.27, 0.28, 0.265) + float3(0.0, 0
 float tief = pow(0.2 + 0.8 * Ecke.r, 1.5);
 c *= lerp(float3(0.34, 0.29, 0.25), 1.08, tief);
 Rough = saturate(0.60 + 0.30 * fein + 0.12 * moos + 0.12 * flechte - 0.10 * mn * mk);
-// Nasser Stein glitzert klein auf Kanten und Korn, die Flächen dazwischen bleiben matt und dunkel. Ein glatter Film über allem sah aus wie Folie
-float glatt = smoothstep(0.56, 0.74, f.W(P * 1.9 + 61.0, px * 1.9));
-Rough = lerp(Rough, lerp(0.46, 0.24, glatt) + 0.16 * (fein - 0.5), nass);
-NormalWS = normalize(lerp(NormalWS, n, 0.45 * nass));
+// Nasser Stein: Das Korn bleibt rau und fühlbar, nur seine Kuppen glitzern. Halbglatte Flächen sahen im Spiel wie Folie oder Leder aus (Runde 25, 26)
+float kuppe = smoothstep(0.05, 0.32, rauh.w + 0.5 * mn * mk);
+Rough = lerp(Rough, lerp(0.80, 0.30, kuppe), nass);
+c *= 1.0 + nass * (0.55 * clamp(rauh.w, -0.6, 0.8) - 0.30 * mn * mk);
+NormalWS = normalize(NormalWS - 0.25 * nass * rauh.xyz);
 AO = lerp(0.4, 1.0, Ecke.r);
 return c;
 """
@@ -1201,11 +1219,11 @@ def bach_material(h, tex):
         ("Schluck", h["vector_param"](m, "Schluck", (1.05, 0.98, 1.30), -900, 330), ""),
         ("Foto", _tex_object(h, m, tex["farbe"], S.SAMPLERTYPE_COLOR, "Foto", 430), ""),
         ("Kamera", h["expr"](m, unreal.MaterialExpressionCameraPositionWS, -900, 580), ""),
-    ], [("NormalWS", 3), ("Rough", 1)])
+    ], [("NormalWS", 3), ("Rough", 1), ("Glanz", 1)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
     MEL.connect_material_property(cu, "Rough", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.25, -400, 400), "", P.MP_SPECULAR)  # Wasser spiegelt 2 %
+    MEL.connect_material_property(cu, "Glanz", P.MP_SPECULAR)  # 0,25 = Wasser spiegelt 2 %
     return h["finish"](m)
 
 
@@ -1227,7 +1245,7 @@ def fall_material(h):
         ("Zeit", zeit, ""),
         ("Farbe", farbe, ""),
         ("P", h["expr"](m, unreal.MaterialExpressionWorldPosition, -900, 300), ""),
-    ], [("NormalWS", 3), ("Deckung", 1), ("Versatz", 3), ("Durch", 3)])
+    ], [("NormalWS", 3), ("Deckung", 1), ("Versatz", 3), ("Durch", 3), ("Rau", 1), ("Glanz", 1)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
     # Durchsichtige Dreiecke zeichnet Unreal in Dateireihenfolge, ohne Tiefe: Der Film am Fels übermalte die Strahlen davor, von ihnen blieben
@@ -1260,9 +1278,9 @@ def fall_material(h):
     MEL.connect_material_expressions(bild, "", mal, "A")
     MEL.connect_material_expressions(cu, "Durch", mal, "B")
     MEL.connect_material_property(mal, "", P.MP_EMISSIVE_COLOR)
-    MEL.connect_material_property(h["const1"](m, 0.09, -400, 400), "", P.MP_ROUGHNESS)
-    MEL.connect_material_property(h["const1"](m, 0.255, -400, 480), "", P.MP_SPECULAR)
-    wpo = _custom(h, m, FALL_WPO, "Tropfen springen", [("Uv", _uv(h, m, 0, 700), ""), ("Farbe", farbe, ""), ("Zeit", zeit, "")], [], -500, 700)
+    MEL.connect_material_property(cu, "Rau", P.MP_ROUGHNESS)
+    MEL.connect_material_property(cu, "Glanz", P.MP_SPECULAR)
+    wpo = _custom(h, m, FALL_WPO, "Tropfen springen", [("Uv", _uv(h, m, 0, 700), ""), ("Farbe", farbe, ""), ("Zeit", zeit, ""), ("N", h["expr"](m, unreal.MaterialExpressionVertexNormalWS, -900, 800), "")], [], -500, 700)
     MEL.connect_material_property(wpo, "", P.MP_WORLD_POSITION_OFFSET)
     return h["finish"](m)
 
