@@ -34,6 +34,8 @@ namespace Deko
 		LoewenzahnA, LoewenzahnB,
 		FelsG, FelsH, FelsI, FelsJ, FelsK, FelsL, Stamm, // Reihenfolge = AntSim::DecoShape::RockG..Trunk
 		ImmergruenA, ImmergruenB, ImmergruenC,
+		// Waldstreu (streu_backen.py): einzelne Buchenblätter (rund 2,6 cm), Flecken Laubstreu (rund 8 cm), Wurzelfilz und Wurzeln in der Erdwand
+		FalllaubA, FalllaubP = FalllaubA + 15, StreuA, StreuH = StreuA + 7, WurzelA, WurzelG = WurzelA + 6,
 		MeshCount
 	};
 	/// Kleinteile: tausende, für Abprall-Licht ohne Bedeutung
@@ -41,7 +43,7 @@ namespace Deko
 	/// Körnchen und Krümelboden werfen keinen eigenen Schatten
 	inline bool IsFlat(int i) { return i >= KoernerA && i <= TeppichC; }
 	/// Moos, Blätter, Bäumchen: bewegen sich im Luftzug und bleiben vor der Scheibe
-	inline bool IsLeaf(int i) { return (i >= MoosA && i <= LaubD) || (i >= KieferA && i <= LoewenzahnB) || (i >= ImmergruenA && i <= ImmergruenC); }
+	inline bool IsLeaf(int i) { return (i >= MoosA && i <= LaubD) || (i >= KieferA && i <= LoewenzahnB) || (i >= ImmergruenA && i <= FalllaubP); }
 	extern const char* const MeshNames[MeshCount];
 	/// Textursatz/Material je Form: "steine" -> M_Deko_steine
 	extern const char* const MeshMaterials[MeshCount];
@@ -62,6 +64,19 @@ namespace Deko
 	/// Feld für Moos bzw. Kies an der Stelle (Anteil 0..1 von Breite und Tiefe), 0..1. Auch fürs Bodenmaterial nutzbar.
 	float MossAt(float fx, float fz);
 	float GravelAt(float fx, float fz);
+
+	/// Was wo in Beständen wächst (cm, Sim-Achsen x und z), 0..1. Gilt im Becken wie in der Landschaft ringsum: Moosmatten, Grashorste und
+	/// Laub laufen über die Scheiben hinweg weiter, von oben ist kein Rechteck zu sehen.
+	namespace Bestand
+	{
+		inline float N(AntSim::float2 p, float f, float o) { return AntSim::noise::cnoise(p * f + o); }
+		inline float S(float a, float b, float x) { const float t = AntSim::math::saturate((x - a) / (b - a)); return t * t * (3.0f - 2.0f * t); }
+		inline float Moos(AntSim::float2 p) { return S(-0.10f, 0.30f, N(p, 0.105f, 41.0f) + 0.35f * N(p, 0.34f, 7.0f) + 0.12f * N(p, 1.3f, 3.0f)); }
+		inline float Gras(AntSim::float2 p) { return S(-0.10f, 0.55f, N(p, 0.085f, 87.0f) + 0.55f * N(p, 0.27f, 19.0f) + 0.15f * N(p, 0.9f, 77.0f)) * (1.0f - 0.5f * Moos(p)); }
+		inline float Farn(AntSim::float2 p) { return S(0.05f, 0.5f, N(p, 0.07f, 133.0f) + 0.3f * N(p, 0.3f, 51.0f)); }
+		inline float Kraut(AntSim::float2 p) { return S(0.12f, 0.6f, N(p, 0.13f, 211.0f) + 0.4f * N(p, 0.5f, 23.0f)); }
+		inline float Laub(AntSim::float2 p) { return AntSim::math::saturate(1.0f - 0.95f * Moos(p)) * S(-0.75f, 0.05f, N(p, 0.12f, 167.0f) + 0.3f * N(p, 0.5f, 61.0f)); }
+	}
 
 	/// grass: Dichte von Gras und Kräutern im Biotop, 0 = keine, 1 = normal, 2 = doppelt. Mehr Dichte setzt nur weitere Büschel
 	/// dazwischen, die anderen bleiben stehen.

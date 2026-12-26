@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 101  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 107  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -566,6 +566,59 @@ def sand_material(tex):
     return finish(m)
 
 
+ERDWAND_HLSL = r"""
+// Erdwand (Deko/Erdwand.h): Bodenprofil aus Foto-Scans, 64 x 48 cm. Das Bild hat 64 Punkte je cm; geht die Kamera näher, legt sich
+// dasselbe Krümelfoto darüber wie auf der Erde im Becken (1,144 cm groß), sonst würde die Wand dort weich.
+float nah = saturate((26.0 - Weit) / 18.0);
+float hell = dot(FeinA, float3(0.30, 0.59, 0.11)) * 4.2;                 // im Mittel 1
+float3 c = Farbe * lerp(1.0, clamp(hell, 0.35, 1.9), 0.75 * nah);
+Hang = normalize(float3(Relief.xy + (FeinN.xy * 2.0 - 1.0) * 0.85 * nah, max(Relief.z, 0.15)));
+Rau = lerp(max(Arh.g, 0.80), 0.92, nah * 0.5);
+Schatten = Arh.r;
+return c * lerp(0.75, 1.0, Arh.r);
+"""
+
+
+def erdwand_material(tex):
+    """Schnitt durch den Boden in der Umgebung Natur. UV und Tangenten kommen aus dem Netz, das Relief aus dem Normalenbild."""
+    m = new_material("M_Erdwand")
+    m.set_editor_property("two_sided", True)
+    S = unreal.MaterialSamplerType
+    uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -1300, 0)
+    klein = expr(m, unreal.MaterialExpressionMultiply, -1100, 500)
+    teil = expr(m, unreal.MaterialExpressionConstant2Vector, -1300, 550)
+    setp(teil, "r", 64.0 / 1.144)
+    setp(teil, "g", 48.0 / 1.144)
+    MEL.connect_material_expressions(uv, "", klein, "A")
+    MEL.connect_material_expressions(teil, "", klein, "B")
+
+    def bild(t, art, y, name, ort):
+        e = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -800, y)
+        e.set_editor_property("parameter_name", name)
+        e.set_editor_property("texture", t)
+        e.set_editor_property("sampler_type", art)
+        MEL.connect_material_expressions(ort, "", e, "UVs")
+        return e
+    cu = expr(m, unreal.MaterialExpressionCustom, -300, 0)
+    cu.set_editor_property("code", ERDWAND_HLSL)
+    cu.set_editor_property("description", "Erdwand mit Krümeln für die Nähe")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    cu.set_editor_property("inputs", [custom_input(n) for n in ("Farbe", "Relief", "Arh", "FeinA", "FeinN", "Weit")])
+    F1, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
+    cu.set_editor_property("additional_outputs", [custom_output("Hang", F3), custom_output("Rau", F1), custom_output("Schatten", F1)])
+    for src, name in ((bild(tex["wandA"], S.SAMPLERTYPE_COLOR, -200, "Farbe", uv), "Farbe"), (bild(tex["wandN"], S.SAMPLERTYPE_NORMAL, 50, "Relief", uv), "Relief"),
+                      (bild(tex["wandARH"], S.SAMPLERTYPE_MASKS, 300, "Schatten_Rauheit", uv), "Arh"), (bild(tex["feinA"], S.SAMPLERTYPE_COLOR, 550, "Fein_Farbe", klein), "FeinA"),
+                      (bild(tex["feinN"], S.SAMPLERTYPE_LINEAR_COLOR, 800, "Fein_Relief", klein), "FeinN")):
+        if not MEL.connect_material_expressions(src, "RGB", cu, name):
+            warn("Erdwand: Eingang %s nicht verbunden" % name)
+    MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionPixelDepth, -800, 1050), "", cu, "Weit")
+    P = unreal.MaterialProperty
+    for aus, ziel in (("", P.MP_BASE_COLOR), ("Hang", P.MP_NORMAL), ("Rau", P.MP_ROUGHNESS), ("Schatten", P.MP_AMBIENT_OCCLUSION)):
+        MEL.connect_material_property(cu, aus, ziel)
+    MEL.connect_material_property(const1(m, 0.25, -300, 400), "", P.MP_SPECULAR)
+    return finish(m)
+
+
 XRAY_HLSL = r"""
 // Röntgen wie im Unity-Prototyp (AntSimXRay.shader): Farbe = Tiefe unter der ursprünglichen Oberfläche,
 // orange flach -> grün -> blau ab 10 cm; Kanten (streifender Blick) leuchten stärker.
@@ -1069,6 +1122,9 @@ def build():
         "detARM": import_texture(os.path.join(raw, "SandDetail_ARM.jpg"), "T_SandDetail_ARM", "linear"),
         "feinA": import_texture(os.path.join(raw, "ErdeFein_Albedo.jpg"), "T_ErdeFein_Albedo", "color"),
         "feinN": import_texture(os.path.join(raw, "ErdeFein_Normal.jpg"), "T_ErdeFein_Normal", "vector"),
+        "wandA": import_texture(os.path.join(raw, "Erdwand_Farbe.jpg"), "T_Erdwand_Farbe", "color"),
+        "wandN": import_texture(os.path.join(raw, "Erdwand_Normal.jpg"), "T_Erdwand_Normal", "normal"),
+        "wandARH": import_texture(os.path.join(raw, "Erdwand_ARH.jpg"), "T_Erdwand_ARH", "linear"),
         "mac": import_texture(os.path.join(raw, "SandMacro_Albedo.jpg"), "T_SandMacro_Albedo", "color"),
         "diff": import_texture(os.path.join(raw, "oak_wood_planks_diff_2k.jpg"), "T_Holz_Farbe", "color"),
         "nor": import_texture(os.path.join(raw, "oak_wood_planks_nor_gl_2k.jpg"), "T_Holz_Normal", "normal"),
@@ -1095,6 +1151,7 @@ def build():
 
     # --- Materialien ----------------------------------------------------------------------------
     sand_material(tex)
+    erdwand_material(tex)
     xray_material()
     xray_soil_material()
     glow_material()
