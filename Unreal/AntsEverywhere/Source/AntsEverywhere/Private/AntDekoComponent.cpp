@@ -461,7 +461,7 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, const AntSim::CutInfo& C
 			UInstancedStaticMeshComponent* C = Parts[i];
 			if (!C || !Deko::IsLeaf(i)) continue;
 			// Trockenes Laub bewegt sich gar nicht
-			const bool bMoss = (i >= Deko::MoosA && i <= Deko::MoosD) || (i >= Deko::FalllaubA && i <= Deko::FalllaubP);
+			const bool bMoss = (i >= Deko::MoosA && i <= Deko::MoosD) || (i >= Deko::FalllaubA && i <= Deko::StreuH);
 			const EShadowCacheInvalidationBehavior Old = C->ShadowCacheInvalidationBehavior;
 			C->ShadowCacheInvalidationBehavior = bMoss || Shadow < 2 || Wind <= 0.f || bLeavesFar ? EShadowCacheInvalidationBehavior::Rigid : EShadowCacheInvalidationBehavior::Auto;
 			if (i >= Deko::HalmA) C->SetCastShadow(Shadow > 0);
@@ -584,7 +584,7 @@ void UAntDekoComponent::SparsamZeichnen(UInstancedStaticMeshComponent* C, int32 
 	// Gruppen dabei auf (weniger wird als verdeckt aussortiert). Tools/Deko/weg.py: Trockenes Laub steht im Wind still, Moos
 	// zittert um 0,2 mm, das sind ab 20 cm Abstand weniger als drei Bildpunkte. An der Scheibe drückt sie das Material dagegen platt.
 	if (!C) return;
-	const bool bLaub = Mesh >= Deko::FalllaubA && Mesh <= Deko::FalllaubP, bMoos = Mesh >= Deko::MoosA && Mesh <= Deko::MoosD;
+	const bool bLaub = Mesh >= Deko::FalllaubA && Mesh <= Deko::StreuH, bMoos = Mesh >= Deko::MoosA && Mesh <= Deko::MoosD;
 	if (bLaub) C->SetEvaluateWorldPositionOffset(!bOhneScheibe);
 	else if (bMoos) C->SetWorldPositionOffsetDisableDistance(bOhneScheibe ? 20 : 0);
 }
