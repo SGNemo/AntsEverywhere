@@ -295,7 +295,7 @@ for (int ri = 0; ri < 4; ri++)
 	float2 weg2 = P.xy - herd;
 	float l2 = max(length(weg2), 0.02), dick2 = l2 * (1.0 + 0.10 * sin(3.0 * atan2(weg2.y, weg2.x) + 2.0 * float(ri)));
 	fern = min(fern, length(weg2 * float2(1.15, 0.62))); // der Schaum liegt als Saum am Fuß, breiter als tief
-	g += weg2 / l2 * (cos(dick2 * 34.0 - Zeit * 24.0 + 2.1 * float(ri)) * 0.30 * exp(-l2 / 0.45) + cos(dick2 * 19.0 - Zeit * 17.0 + 4.0 * float(ri)) * 0.20 * exp(-l2 / 1.0));
+	g += weg2 / l2 * (cos(dick2 * 34.0 - Zeit * 24.0 + 2.1 * float(ri)) * 0.42 * exp(-l2 / 0.60) + cos(dick2 * 19.0 - Zeit * 17.0 + 4.0 * float(ri)) * 0.30 * exp(-l2 / 1.3));
 }
 g *= smoothstep(0.02, 0.16, Tief.x); // am Rand bleibt ein glatter nasser Film
 n = normalize(n + float3(-g, 0.0));
@@ -368,6 +368,12 @@ float land = smoothstep(-0.045, 0.02, Tief.y + 0.05 * (sand - 1.0) + 0.02 * sin(
 NormalWS = normalize(lerp(n, float3(0.25 * (foto - 1.0), 0.25 * (sand - 1.0), 1.0), 0.9 * land));
 Rough = lerp(Rough, 0.42, land);
 bild *= lerp(1.0, 0.62, land);
+// Am Ufer zieht sich das Wasser knapp 1 mm hoch: Die schräge Fläche fängt als feine Linie Himmelslicht
+float2 hang = float2(ddx(Tief.y), ddy(Tief.y));
+float saumU = smoothstep(-0.085, -0.055, Tief.y) * smoothstep(-0.020, -0.045, Tief.y) * (0.55 + 0.45 * sin(P.x * 5.0 + 2.0 * sin(P.y * 4.0)));
+float3 hoch3 = ddx(P) * hang.x + ddy(P) * hang.y;
+NormalWS = normalize(NormalWS - float3(hoch3.xy / max(length(hoch3.xy), 1e-5), 0.0) * 0.45 * saumU);
+bild *= 1.0 - 0.25 * saumU;
 // Blasen, wo die Rinnsale eintauchen: durchsichtige Kuppen mit hellem Rand in zwei Größen. Dicht am Fall liegen sie als Floß
 // zusammen, weiter weg treiben einzelne und platzen.
 float buch = 0.5 + 0.5 * sin(P.y * 11.0 + 2.0 * sin(P.x * 7.0 + Zeit * 0.7)) * sin(P.x * 13.0 - Zeit * 0.9 + 1.7 * sin(P.y * 5.0));
@@ -395,7 +401,7 @@ if (viel > 0.004)
 	// feinster Schaum zwischen den Blasen, nur direkt am Fall
 	float sg = Texture2DSampleLevel(Foto, FotoSampler, P.xy * 1.7 + Zeit * float2(-0.20, 0.03) + 0.02 * sin(P.yx * 17.0 + Zeit * 4.0), mip + 1.0).g / 0.35;
 	float schaum = smoothstep(0.60, 1.45, 0.95 * exp(-fern * fern / 0.030) + 0.65 * (sg - 1.0));
-	bild = lerp(bild, float3(0.33, 0.355, 0.355) * (0.65 + 0.35 * sg), 0.42 * schaum);
+	bild = lerp(bild, float3(0.38, 0.405, 0.405) * (0.65 + 0.35 * sg), 0.62 * schaum);
 	Rough = lerp(Rough, 0.30, schaum);
 }
 // kleine Schnellen: wo das Wasser flach und schnell läuft, stehen feine helle Kämme
@@ -464,7 +470,7 @@ n = normalize(n + luft * (0.35 * (quer * bl.x + ab * bl.y) + quer * (0.8 * (zieh
 n = normalize(n + V * max(0.0, 0.15 - dot(n, V))); // am Umriss kippt die Normale nie nach hinten, sonst flimmert die Kante
 NormalWS = n;
 // schnelle Wasserfäden fangen auf ihren Kämmen Himmelslicht: feine helle Längsstreifen
-weiss = max(weiss, (1.0 - tropfen) * 0.42 * smoothstep(0.52, 0.76, 0.5 * w.R(float2(P.x * 70.0 + 3.0, p.y * 1.7)) + 0.5 * w.R(float2(P.y * 70.0 + 9.0, p.y * 1.7))) *
+weiss = max(weiss, (1.0 - tropfen) * 0.50 * smoothstep(0.52, 0.76, 0.5 * w.R(float2(P.x * 70.0 + 3.0, p.y * 1.7)) + 0.5 * w.R(float2(P.y * 70.0 + 9.0, p.y * 1.7))) *
 	smoothstep(0.42, 0.62, 0.5 * w.R(float2(P.x * 21.0, p.y * 0.8 + 11.0)) + 0.5 * w.R(float2(P.y * 21.0, p.y * 0.8 + 5.0))) * smoothstep(0.03, 0.12, Dicke) * (1.0 - smoothstep(0.4, 0.8, N.z)));
 float nv = saturate(dot(n, V));
 // Lichtbrechung: Wohin ginge der Strahl ohne Wasser, wohin geht er mit? Der Unterschied verschiebt das Bild dahinter.
@@ -483,7 +489,7 @@ float kante = pow(1.0 - nv, 2.5);
 Durch = lerp(float3(0.96, 0.98, 0.97), float3(0.45, 0.50, 0.48), kante * saturate(Dicke / 0.05 + tropfen)) * exp(-min(Dicke, 0.10) * float3(1.0, 0.7, 0.75)) * (1.0 - fr) * (1.0 - weiss);
 Deckung = smoothstep(0.0, 0.8, Rand);
 // Im Spiel brennt ein Weiß von 0,6 im Sonnenlicht völlig aus (PC-Runde 24), darum deutlich dunkler als in der Vorschau nötig
-return float3(0.30, 0.325, 0.33) * weiss;
+return float3(0.38, 0.41, 0.415) * weiss;
 """
 SCHIRM_HLSL = r"""
 float3 v = mul(float4(Versatz, 0.0), ResolvedView.TranslatedWorldToView).xyz;
@@ -753,6 +759,10 @@ float tief = pow(0.15 + 0.85 * Ecke.r, 1.6);
 c *= lerp(float3(0.30, 0.27, 0.24), 1.10, tief);
 NormalWS = n;
 Rough = saturate(lerp(Maske.g, 0.92, gruen) - 0.05 * (1.0 - Ecke.g));
+// Block im Spritzwasser am Bach (Zufall + 1): dunkel, das Korn glitzert
+float nass = Zufall >= 1.0 ? smoothstep(0.10, 0.45, 0.45 + 0.6 * (fein - 0.5)) * (1.0 - 0.5 * gruen) : 0.0;
+c *= lerp(float3(1.0, 1.0, 1.0), float3(0.34, 0.35, 0.33), nass);
+Rough = lerp(Rough, 0.30 + 0.20 * fein, nass);
 AO = lerp(0.35, 1.0, Ecke.r) * lerp(1.0, Maske.r, 0.6);
 return c;
 """
@@ -896,12 +906,14 @@ BRANCH if (erde > 0.0)     // Erde am Fuß: Spritzer und Krümel in den Mulden, 
 }
 // Wand am Bach: Ecke.b = 0 ist nass, dunkel und glänzend, in den Fugen steht ein grüner Algenfilm. Alle anderen Felsen haben dort 1.
 float nass = smoothstep(0.15, 0.85, 1.0 - Ecke.b + 0.35 * (fein - 0.5) * step(Ecke.b, 0.99));
-BRANCH if (nass > 0.0) c = lerp(c, c * float3(0.36, 0.37, 0.33) + float3(0.0, 0.0035, 0.0) * f.W(P * 2.3 + 5.0, px * 2.3), nass);
+BRANCH if (nass > 0.0) c = lerp(c, c * float3(0.27, 0.28, 0.265) + float3(0.0, 0.0035, 0.0) * f.W(P * 2.3 + 5.0, px * 2.3), nass);
 float tief = pow(0.2 + 0.8 * Ecke.r, 1.5);
 c *= lerp(float3(0.34, 0.29, 0.25), 1.08, tief);
 Rough = saturate(0.60 + 0.30 * fein + 0.12 * moos + 0.12 * flechte - 0.10 * mn * mk);
-Rough = lerp(Rough, 0.13 + 0.12 * fein, nass);
-NormalWS = normalize(lerp(NormalWS, n, 0.75 * nass)); // Wasserfilm: Glanz folgt der Form des Felsens
+// Nasser Stein glitzert klein auf Kanten und Korn, die Flächen dazwischen bleiben matt und dunkel. Ein glatter Film über allem sah aus wie Folie
+float glatt = smoothstep(0.56, 0.74, f.W(P * 1.9 + 61.0, px * 1.9));
+Rough = lerp(Rough, lerp(0.46, 0.24, glatt) + 0.16 * (fein - 0.5), nass);
+NormalWS = normalize(lerp(NormalWS, n, 0.45 * nass));
 AO = lerp(0.4, 1.0, Ecke.r);
 return c;
 """
@@ -1220,17 +1232,32 @@ def fall_material(h):
     ], [("NormalWS", 3), ("Deckung", 1), ("Versatz", 3), ("Durch", 3)])
     MEL.connect_material_property(cu, "", P.MP_BASE_COLOR)
     MEL.connect_material_property(cu, "NormalWS", P.MP_NORMAL)
-    MEL.connect_material_property(cu, "Deckung", P.MP_OPACITY)
+    # Durchsichtige Dreiecke zeichnet Unreal in Dateireihenfolge, ohne Tiefe: Der Film am Fels übermalte die Strahlen davor, von ihnen blieben
+    # nur die Ränder und ein gezackter Fuß. Das Wasser schreibt darum seine Tiefe extra (Custom Depth), und nur die vorderste Lage bleibt.
+    h["setp"](m, "allow_translucent_custom_depth_writes", True)
+    weit = h["expr"](m, unreal.MaterialExpressionPixelDepth, -500, 500)
+    vorn = h["expr"](m, unreal.MaterialExpressionSceneTexture, -500, 200)
+    vorn.set_editor_property("scene_texture_id", unreal.SceneTextureId.PPI_CUSTOM_DEPTH)
+    lage = _custom(h, m, "return Weit > Vorn.r + 0.02 ? 0.0 : Deckung;", "Nur die vorderste Lage", [("Weit", weit, ""), ("Vorn", vorn, "Color"), ("Deckung", cu, "Deckung")], [], -200, 250)
+    MEL.connect_material_property(lage, "", P.MP_OPACITY)
     # Verschiebung in cm auf den Bildschirm umrechnen
     schirm = _custom(h, m, SCHIRM_HLSL, "Lichtbrechung auf dem Schirm", [
-        ("Versatz", cu, "Versatz"), ("Weit", h["expr"](m, unreal.MaterialExpressionPixelDepth, -500, 500), ""),
+        ("Versatz", cu, "Versatz"), ("Weit", weit, ""),
     ], [], -250, 420)
     nur2 = h["expr"](m, unreal.MaterialExpressionComponentMask, -120, 420)
     for k, an in zip("rgba", (True, True, False, False)):
         nur2.set_editor_property(k, an)
     MEL.connect_material_expressions(schirm, "", nur2, "")
+    # Trifft der gebrochene Strahl im Bild einen Halm VOR dem Wasser, gilt das Bild ohne Brechung. Sonst stehen Fetzen des Halms im Wasser
+    tief = h["expr"](m, unreal.MaterialExpressionSceneDepth, 0, 560)
+    MEL.connect_material_expressions(nur2, "", tief, "")
+    ort = _custom(h, m, "return float3(Tief < Weit - 0.05 ? GetViewportUV(Parameters) : Ziel, 0.0);", "Nichts von davor", [("Ziel", nur2, ""), ("Tief", tief, ""), ("Weit", weit, "")], [], 120, 500)
+    ort2 = h["expr"](m, unreal.MaterialExpressionComponentMask, 260, 500)
+    for k, an in zip("rgba", (True, True, False, False)):
+        ort2.set_editor_property(k, an)
+    MEL.connect_material_expressions(ort, "", ort2, "")
     bild = h["expr"](m, unreal.MaterialExpressionSceneColor, 0, 420)      # Vorgabe des Knotens: Eingang = Ort im Bild (0 bis 1)
-    MEL.connect_material_expressions(nur2, "", bild, "")
+    MEL.connect_material_expressions(ort2, "", bild, "")
     mal = h["expr"](m, unreal.MaterialExpressionMultiply, 200, 380)
     MEL.connect_material_expressions(bild, "", mal, "A")
     MEL.connect_material_expressions(cu, "Durch", mal, "B")
@@ -1397,6 +1424,7 @@ def scan_material(h, key, tex):
         ("Satt", h["const1"](m, satt, -900, 200), ""),
         ("Moos", h["const1"](m, moos, -900, 250), ""),
         ("Korn", h["const1"](m, 0.0 if key == "stamm" else 1.0, -900, 280), ""),
+        ("Zufall", _random(h, m), ""),
         ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
         ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -400), ""),
         ("Nah", welt, ""),

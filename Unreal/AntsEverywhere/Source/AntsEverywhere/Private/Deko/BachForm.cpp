@@ -149,9 +149,10 @@ namespace Deko
 		const float2 ende(g.origin.x + (e.pos.x + 0.5f) * g.cell, g.origin.z + (e.pos.z + 0.5f) * g.cell);
 		scheibe = g.origin.z;
 		if (ende.y > g.origin.z + 25.0f * g.cell) return; // hört schon im Becken auf
-		// Von der Mitte am Auslauf aus: Versatz (cm) und halbe Breite. Die Bögen laufen zur Mitte des Felds, dort sieht man sie von oben
+		// Von der Mitte am Auslauf aus: Versatz (cm) und halbe Breite. Er läuft bis über den Rand der Landschaft: Hörte er vorher auf, sah man das von oben sofort
 		struct Knick { float x, z, halb; };
-		static const Knick K[] = { { 0.05f, 2.2f, 0.0f }, { 0.0f, 0.9f, 0.0f }, { -0.25f, -1.4f, 0.80f }, { -1.0f, -3.0f, 0.68f }, { -2.1f, -4.6f, 0.55f }, { -3.0f, -6.3f, 0.36f }, { -3.4f, -7.6f, 0.12f }, { -3.55f, -8.8f, 0.02f } };
+		static const Knick K[] = { { 0.05f, 2.2f, 0.0f }, { 0.0f, 0.9f, 0.0f }, { -0.25f, -1.4f, 0.80f }, { -1.0f, -3.0f, 0.68f }, { -2.1f, -4.6f, 0.55f }, { -3.4f, -6.8f, 0.60f }, { -4.7f, -10.0f, 0.64f }, { -3.7f, -14.0f, 0.58f }, { -6.3f, -19.0f, 0.68f }, { -9.5f, -24.0f, 0.60f },
+			{ -8.5f, -29.0f, 0.72f }, { -11.3f, -35.0f, 0.62f }, { -9.8f, -41.0f, 0.70f }, { -11.3f, -47.0f, 0.70f }, { -11.8f, -53.0f, 0.70f } };
 		const float breit = e.half * g.cell;
 		const int n = (int)(sizeof(K) / sizeof(K[0]));
 		auto Kurve = [](float a, float b, float c, float d, float t) { return 0.5f * (2.0f * b + (c - a) * t + (2.0f * a - 5.0f * b + 4.0f * c - d) * t * t + (3.0f * b - a - 3.0f * c + d) * t * t * t); };
@@ -188,6 +189,7 @@ namespace Deko
 		{
 			const Stelle& a = lauf[i];
 			const Stelle& b = lauf[i + 1];
+			if (m::abs(p.y - 0.5f * (a.p.y + b.p.y)) > m::min(best, grenze + 1.5f) + 1.0f) continue; // zu weit weg, die Stücke sind unter 1 cm lang
 			const float2 ab = b.p - a.p;
 			const float t = m::saturate(m::dot(p - a.p, ab) / m::max(1e-4f, m::dot(ab, ab)));
 			const float d = m::length(p - a.p - ab * t);
@@ -203,10 +205,12 @@ namespace Deko
 	float Auslauf::Hoehe(float2 p, float h) const
 	{
 		Stelle s; float e; float2 r;
-		if (!Nah(p, 3.2f, s, e, r)) return h;
+		if (!Nah(p, 13.0f, s, e, r)) return h;
+		// Draußen steigt das Gelände zu Hügeln an. Der Bach steigt nicht mit, darum liegt er dort in einem breiter werdenden Tal
+		const float tal = m::lerp(2.6f, 11.0f, m::saturate((s.weg - 6.0f) / 14.0f));
 		e += 0.10f * AntSim::noise::cnoise(p * 1.1f + 5.0f);
 		const float bett = s.spiegel + (e < 0.0f ? m::max(-0.55f, 0.9f * e) : 0.42f * e);
-		const float t = m::saturate((e - 0.35f) / 2.6f);
+		const float t = m::saturate((e - 0.35f) / tal);
 		return m::lerp(bett, h, t * t * (3.0f - 2.0f * t));
 	}
 
@@ -221,10 +225,11 @@ namespace Deko
 	{
 		out = Bach();
 		if (lauf.empty()) return;
-		constexpr float Schritt = 0.05f, Unter = 0.22f; // cm
+		constexpr float Schritt = 0.06f, Unter = 0.22f, Rand = 45.6f; // cm, Rand = so weit reicht die Landschaft (Land::Weit)
 		float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f;
 		const float z1 = lauf.front().p.y + 1.0f;
 		for (const Stelle& s : lauf) { x0 = m::min(x0, s.p.x - s.halb - 0.4f); x1 = m::max(x1, s.p.x + s.halb + 0.4f); z0 = m::min(z0, s.p.y - s.halb - 0.4f); }
+		z0 = m::max(z0, scheibe - Rand);
 		const int nx = (int)((x1 - x0) / Schritt) + 1, nz = (int)((z1 - z0) / Schritt) + 1;
 		std::vector<int> id((size_t)(nx * nz), -1);
 		const float vorn = scheibe, e0 = 0.21f; // an der Scheibe so flach wie der Lauf im Becken
