@@ -105,10 +105,21 @@ unter3 = lage("rocks_ground_08", 32, (0.098, 0.062, 0.037), 0.10, dx=21.0, dy=19
 kies = lage("rocks_ground_03", 64, (0.150, 0.108, 0.069), 0.15, dx=30.0, dy=9.0)
 grund = lage("rocks_ground_08", 64 / 1, (0.140, 0.102, 0.066), 0.15, dx=40.0, dy=33.0, spiegel=True)
 
+
+
+def fleck(x, t, rx, rt):
+    """1 an der Stelle (cm von links, cm unter der Oberfläche), läuft unregelmäßig aus. Für Stücke, die man sofort wiedererkennt."""
+    dx = (np.arange(W, dtype=np.float32) / PX - x + BREIT / 2) % BREIT - BREIT / 2
+    return stufe(1.45, 0.75, np.sqrt((dx[None, :] / rx) ** 2 + ((y - t) / rt) ** 2) + 0.12 * mittel)
+
+
 hum = mischen(humus, humus2, stufe(-0.4, 0.4, rauschen(11, 2.2)))
 b1 = mischen(unter, unter2, stufe(-0.1, 0.9, rauschen(12, 2.6)))
 b1 = mischen(b1, unter3, stufe(0.3, 1.1, rauschen(13, 3.0, (0.6, 1.4))))
+# Heller Block mit orangem Kiesel und Grasbüschel: auf zwei Seiten zugleich im Bild, darum ersetzt
+b1 = mischen(b1, unter2, fleck(56.3, 14.2, 3.2, 3.4))
 c1 = mischen(kies, grund, stufe(-0.2, 0.7, rauschen(14, 3.2, (0.6, 1.5))))
+c1 = mischen(c1, unter2, np.maximum(fleck(56.3, 14.2, 3.2, 3.4), fleck(27.2, 23.6, 2.8, 2.2)))
 p = mischen(streu, hum, stufe(0.15, 0.9, ab))
 # Humus reicht in Zungen und an alten Wurzelgängen tiefer
 gang = np.maximum(0, rauschen(21, 0.55, (4.5, 1.0)) - 1.1) * 2.6

@@ -40,23 +40,25 @@ def bilder():
             fleck = n(30, 30)
             h = -0.9 * rippe - 0.55 * ader + 0.08 * zellen
             ton = np.array(GRUEN[k] if k < 4 else (0.098, 0.058, 0.028))[None, None] * np.exp(0.07 * zellen + 0.12 * fleck)[..., None]
-            ton = ton * (1 + 0.38 * rippe + 0.26 * ader)[..., None]
+            ton = ton * (1 + 0.55 * rippe + 0.42 * ader)[..., None]
             rand = np.clip((a - 0.86) / 0.14, 0, 1) * np.clip(0.4 + 0.5 * n(12, 12), 0, 1) * (0.9 if k == 2 else 0.4)
             punkt = np.clip((n(5, 5) - 2.1) * 2, 0, 1) * (1.0 if k in (2, 3) else 0.25)
             if k < 4:
                 ton = ton * (1 - np.maximum(rand, punkt))[..., None] + np.array([0.110, 0.060, 0.022]) * np.maximum(rand, punkt)[..., None]
             rau = 0.62 + 0.06 * zellen
+            dicke = 1 - 0.65 * np.maximum(rippe, 0.8 * ader)      # lässt im Gegenlicht so viel Licht durch
         else:
             # Stiele: 5 grün, 6 fast schwarzbraun, 7 mit Schuppen am Fuß
             faser = 0.7 * n(60, 1.5) + 0.3 * n(6, 6)
             h = 0.35 * faser
             ton = np.array([(0.105, 0.150, 0.045), (0.034, 0.019, 0.013), (0.095, 0.052, 0.024)][k - 5])[None, None] * np.exp(0.20 * faser)[..., None]
             rau = 0.55 + 0.05 * faser
+            dicke = np.full_like(h, 0.35)
         gx, gy = -np.gradient(h, axis=1) * 6, np.gradient(h, axis=0) * 6
         nn = np.stack([gx, gy, np.ones_like(gx)], -1)
         farbe[z] = np.clip(ton, 0, 1) ** (1 / 2.2)
         normal[z] = nn / np.linalg.norm(nn, axis=-1, keepdims=True) * 0.5 + 0.5
-        maske[z] = np.stack([np.clip(1 + 0.15 * h, 0.4, 1), np.clip(rau, 0, 1), np.ones_like(h)], -1)
+        maske[z] = np.stack([np.clip(1 + 0.15 * h, 0.4, 1), np.clip(rau, 0, 1), dicke], -1)
     sb.sichern("wedel", farbe, normal, maske)
 
 

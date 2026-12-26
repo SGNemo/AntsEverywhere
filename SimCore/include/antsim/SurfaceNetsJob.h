@@ -53,6 +53,11 @@ namespace AntSim
         float Raw(int3 p) const;
         /// Säule (x, z) oben noch wie beim Start? Dann genaue Höhe H und gerundete Höhe h.
         bool StartTop(int x, int z, float& H, int& h) const;
+        /// Oberkante von Aushub in der Säule (x, z) nahe der Zelle y: Höhe H in Zellen, mit Füllstand. Falsch in Gängen, unter
+        /// Überhängen und überall, wo die Erde nicht über dem Startgelände liegt.
+        bool SpoilTop(int x, int z, int y, float& H) const;
+        /// Wie SpoilTop, mit den acht Säulen ringsum weich gemittelt: ohne Stufen im Millimeterraster.
+        bool SpoilHeight(int x, int z, int y, float& H) const;
         /// Dichte an einem Gitterpunkt: fest = 0,5..1, leer = 0..0,5 (Oberfläche liegt bei 0,5).
         float Density(int3 p) const;
         int DensityIndex(int3 p) const;
