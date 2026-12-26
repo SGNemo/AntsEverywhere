@@ -441,7 +441,7 @@ def polster(seed, triebe=46):
     r = np.random.default_rng(seed)
     V, F, UV, C = [], [], [], []
     REIHEN = (0.0, 0.30, 0.68, 1.0)
-    BREITE = (0.62, 1.0, 0.42, 0.02)
+    BREITE = (0.85, 1.0, 0.40, 0.02)
 
     def vek(*a):
         return np.array(a, np.float64)
@@ -493,7 +493,7 @@ def polster(seed, triebe=46):
         for k in range(n):
             for q in range(3):
                 F.append((n0 + 3 * k + q, n0 + 3 * k + (q + 1) % 3, n0 + 3 * k + 3 + (q + 1) % 3, n0 + 3 * k + 3 + q))
-        zahl, dreh = int(laenge / 0.0056), r.uniform(0, 6.28)
+        zahl, dreh = int(laenge / 0.0046), r.uniform(0, 6.28)
         sichel = eins(r.normal(0, 1, 3) + vek(0, 0, -0.8)) * r.uniform(0.1, 0.45)
         for j in range(zahl):
             t = (j + 0.5) / zahl
@@ -503,11 +503,11 @@ def polster(seed, triebe=46):
             w = 2.399963 * j + dreh + r.uniform(-0.3, 0.3)
             e1 = eins(np.cross(achse, vek(0.3, 0.9, 0.1)))
             aussen = e1 * math.cos(w) + np.cross(achse, e1) * math.sin(w)
-            l = gross * r.uniform(0.046, 0.074) * (1.0 - 0.55 * t ** 3)
+            l = gross * r.uniform(0.040, 0.064) * (1.0 - 0.55 * t ** 3)
             braun = float(np.clip(braun0 * (1.0 - 1.6 * t) + r.normal(0, 0.10), 0, 1))
             if r.random() < 0.03:
                 braun = r.uniform(0.5, 1.0)                             # einzelne welke Blättchen
-            blatt(p, achse, aussen, l, l * r.uniform(0.20, 0.30), 0.38 + r.normal(0, 0.12) - 0.2 * t, 0.95 + r.normal(0, 0.28) - 0.6 * t ** 2, sichel,
+            blatt(p, achse, aussen, l, l * r.uniform(0.12, 0.18), 0.38 + r.normal(0, 0.12) - 0.2 * t, 0.95 + r.normal(0, 0.28) - 0.6 * t ** 2, sichel,
                   float(np.clip(ton + r.normal(0, 0.10), 0, 1)), braun)
         return punkte, richt
 

@@ -54,6 +54,36 @@ def wandstoff():
     nm = nt.nodes.new("ShaderNodeNormalMap")
     nt.links.new(bild("Normal", False).outputs[0], nm.inputs["Color"])
     nt.links.new(nm.outputs[0], b.inputs["Normal"])
+    # Krümel dreiseitig in Weltmaßen und Tönung der Schicht an verzogenen Stellen, wie ERDWAND_HLSL (hier überall nah)
+    L, X = nt.links.new, nt.nodes.new
+    ort, sep = X("ShaderNodeNewGeometry"), X("ShaderNodeSeparateXYZ")
+    L(ort.outputs["Normal"], sep.inputs[0])
+    def rechne(op, a, b_):
+        q = X("ShaderNodeMath"); q.operation = op
+        for i_, v in enumerate((a, b_)):
+            if isinstance(v, (int, float)): q.inputs[i_].default_value = v
+            else: L(v, q.inputs[i_])
+        return q.outputs[0]
+    zug = X("ShaderNodeMapRange"); zug.interpolation_type = "SMOOTHSTEP"
+    L(rechne("MAXIMUM", rechne("ABSOLUTE", sep.outputs[0], 0), rechne("ABSOLUTE", sep.outputs[1], 0)), zug.inputs[0])
+    for i_, v in ((1, 0.40), (2, 0.80), (3, 1.0), (4, 0.0)): zug.inputs[i_].default_value = v
+    def krume(datei, cm):
+        t, k = X("ShaderNodeTexImage"), X("ShaderNodeVectorMath")
+        t.image = bpy.data.images.load(os.path.join(HERE, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Texturen", datei)); t.projection, t.projection_blend = "BOX", 0.3
+        k.operation = "SCALE"; k.inputs["Scale"].default_value = 1.0 / cm
+        L(ort.outputs["Position"], k.inputs[0]); L(k.outputs[0], t.inputs[0])
+        bw = X("ShaderNodeRGBToBW"); L(t.outputs[0], bw.inputs[0])
+        return rechne("DIVIDE", bw.outputs[0], 0.245)
+    grob, fein = krume("SandDetail_Albedo.jpg", 5.0), krume("ErdeFein_Albedo.jpg", 1.144)
+    stark = rechne("MAXIMUM", zug.outputs[0], 0.75)
+    k = rechne("MULTIPLY", rechne("ADD", rechne("MULTIPLY", rechne("SUBTRACT", grob, 1.0), stark), 1.0), rechne("ADD", rechne("MULTIPLY", rechne("SUBTRACT", fein, 1.0), 0.7), 1.0))
+    weich = bild("Farbe", True); weich.image = weich.image.copy(); weich.image.scale(96, 72)
+    mi, sk = X("ShaderNodeMix"), X("ShaderNodeVectorMath")
+    mi.data_type = "RGBA"; sk.operation = "SCALE"
+    L(rechne("MULTIPLY", zug.outputs[0], 0.92), mi.inputs[0]); L(b.inputs["Base Color"].links[0].from_socket, mi.inputs[6]); L(weich.outputs[0], mi.inputs[7])
+    L(mi.outputs[2], sk.inputs[0]); L(k, sk.inputs["Scale"]); L(sk.outputs[0], b.inputs["Base Color"])
+    bu = X("ShaderNodeBump"); bu.inputs[0].default_value, bu.inputs[1].default_value = 1.0, 0.06
+    L(k, bu.inputs["Height"]); L(nm.outputs[0], bu.inputs["Normal"]); L(bu.outputs[0], b.inputs["Normal"])
     b.inputs["Roughness"].default_value = 0.92
     b.inputs["Specular IOR Level"].default_value = 0.25
     return m

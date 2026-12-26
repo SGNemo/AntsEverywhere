@@ -339,7 +339,7 @@ namespace
         return 0;
     }
 
-    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; float lapse = 0.0f; bool noGrow = false; bool beetle = false; };
+    struct Opt { std::string out; float minutes = 60.0f; unsigned seed = 1; int ants = 0; float detailDist = -1.0f; int maxDetailed = 150; bool year = false; float lapse = 0.0f; bool noGrow = false; bool beetle = false; std::string place; };
 
     Opt Parse(int argc, char** argv, int start)
     {
@@ -357,6 +357,7 @@ namespace
             else if (a == "--zeitraffer") o.lapse = std::stof(next()); // Kolonietage laufen so viel schneller
             else if (a == "--no-grow") o.noGrow = true; // alle Ameisen-Plätze von Anfang an erwachsen (wie ant.bench)
             else if (a == "--kaefer") o.beetle = true; // Marienkäfer rufen und warten, bis Ameisen an ihm sind (Ansicht "marienkaefer")
+            else if (a == "--ort") o.place = next(); // eingang oder koenigin: Kamera dorthin statt an die Scheibe
             else if (a == "--year") o.year = true; // Lebenslauf (Paket J) an: Geflügelte, Brut nach Wärmesumme
             else if (o.out.empty() && a[0] != '-') o.out = a;
             else { std::fprintf(stderr, "Unbekannte Option %s\n", a.c_str()); std::exit(2); }
@@ -372,6 +373,7 @@ namespace
         if (o.ants > 0) antS.antCount = o.ants;
         antS.year.yearOn = antS.year.yearOn || o.year;
         if (o.noGrow) antS.colonyGrows = false;
+        if (!o.place.empty() && o.ants > 0) antS.startWorkers = o.ants; // gleich eine volle Kolonie
         if (o.lapse > 0.0f) antS.colony.timeLapse = o.lapse;
         AntSim::SimWorld w;
         w.Init(&soil, &antS, o.seed, &mot);
@@ -411,12 +413,30 @@ namespace
         }
         float3 target(best.x, best.y, g.origin.z + 0.15f);
         float3 cam = target + float3(0.15f, 0.25f, -3.2f);
+        if (o.place == "eingang")
+        {
+            // dichteste Stelle an der Oberfläche, von schräg oben
+            int most = -1;
+            for (int i = 0; i < w.Ants.Ants.Length(); i++)
+            {
+                if (B[i].init == 0 || !AntSim::AntUtil::AtSurface(g, w.Soil.HeightMap, w.Soil.InitialHeight, w.Ants.Ants[i].cell)) continue;
+                int nn = 0;
+                for (int j = 0; j < w.Ants.Ants.Length(); j++) if (B[j].init && m::distancesq(B[i].thorax, B[j].thorax) < 0.8f * 0.8f) nn++;
+                if (nn > most) { most = nn; target = B[i].thorax; }
+            }
+            cam = target + float3(0.7f, 1.9f, -2.2f);
+        }
+        else if (o.place == "koenigin")
+        {
+            target = B[0].thorax;
+            cam = target + float3(0.3f, 0.6f, -2.6f);
+        }
         // 3 s Bewegung (Beine sollen eingeschwungen sein)
         for (int fr = 0; fr < 90; fr++)
         {
             if (fr % 2 == 0) w.Step(1);
             w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
-            SelectDetail(w, rig, cam, mot.detailDistance, mot.maxDetailed);
+            SelectDetail(w, rig, cam, o.detailDist > 0.0f ? o.detailDist : mot.detailDistance, mot.maxDetailed);
             rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
         }
         PoseFrame f;
@@ -425,6 +445,7 @@ namespace
         ps.eggSeconds = antS.eggSeconds; ps.larvaSeconds = antS.larvaSeconds; ps.pupaSeconds = antS.pupaSeconds;
         AntSim::CutInfo cut;
         cut.topY = w.Soil.SoilTop;
+        if (o.place == "koenigin") cut.depth = m::max(0, g.WorldToCell(target).z); // Erde davor aufschneiden
         // Zitter-Prüfung: springt ein Tier Bild für Bild hin und her (TSR verwirft dann die Vorgeschichte -> Rauschen)?
         {
             PoseFrame zf;
@@ -443,7 +464,7 @@ namespace
             {
                 if (fr % 2 == 0) w.Step(1);
                 w.Motion.ScheduleBodies(dt, &w.Ants, &w.Soil);
-                SelectDetail(w, rig, cam, mot.detailDistance, mot.maxDetailed);
+                SelectDetail(w, rig, cam, o.detailDist > 0.0f ? o.detailDist : mot.detailDistance, mot.maxDetailed);
                 rig.Schedule(&w.Motion, &w.Ants, &w.Soil);
                 zf.Tick(dt);
                 BuildFrame(zf, w, rig, cut, cam, ps);
@@ -508,7 +529,7 @@ namespace
         // Vorschau der Geflügelten (Paket J): gibt es zu dieser Jahreszeit keine, zwei Probe-Tiere an die Scheibe setzen
         int sexualsShown = 0;
         float3 sexualAt(0, 0, 0);
-        if (w.Year.On && w.Year.Sexuals.Length() >= 2)
+        if (o.place.empty() && w.Year.On && w.Year.Sexuals.Length() >= 2)
         {
             for (int k = 0; k < w.Year.Sexuals.Length(); k++) sexualsShown += w.Year.Sexuals[k].state != AntSim::Sexual::None;
             if (sexualsShown == 0)
@@ -1000,7 +1021,7 @@ namespace
 
         std::vector<View> v = {
             { "scheibe", cam, target, 38.0f, 1600, 1000 },
-            { "scheibe_nah", target + float3(0.05f, 0.12f, -1.1f), target, 35.0f, 1600, 1000 },
+            { "scheibe_nah", o.place.empty() ? target + float3(0.05f, 0.12f, -1.1f) : m::lerp(target, cam, 0.42f), target, 35.0f, 1600, 1000 },
             { "terrarium", float3(0.0f, g.size.y * g.cell * 0.55f, g.origin.z - 26.0f), float3(0.0f, g.size.y * g.cell * 0.4f, 0.0f), 40.0f, 1600, 1100 },
         };
         if (o.beetle && w.Habitat.LadybirdBody.init)

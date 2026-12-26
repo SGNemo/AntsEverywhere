@@ -1202,7 +1202,6 @@ namespace AntVis
             const bool brood = !balls.empty() || !others.empty();
             // erst an den Nachbarinnen vorbei, zuletzt aus der Brut: im Gedränge geht beides nicht immer, helle Brut fällt mehr auf
             const float thin[3] = { 0.006f, 0.006f, 0.006f }, leg[3] = { 0.014f * s, 0.008f * s, 0.005f * s }, feeler[3] = { 0.009f * s, 0.014f * s, 0.014f * s };
-            auto around = [&](float3* p, int n) { AP_LimbOutOfBrood(others, p, n, thin, 2, 10); AP_LimbOutOfBrood(balls, p, n, n == 4 ? leg : feeler); };
             const float3 sideG = m::normalizesafe(m::cross(up, fwdG), side), upG = m::cross(fwdG, sideG);
             for (int k = 0; k < RigLayout::Legs; k++)
             {
@@ -1214,7 +1213,12 @@ namespace AntVis
                 if (brood)
                 {
                     float3 p[4] = { hip, knee, ankle, foot };
-                    around(p, 4);
+                    AP_LimbOutOfBrood(others, p, 4, thin, 2, 10);
+                    // Ausweichen darf ein Bein nie unter oder über dem eigenen Körper hindurch auf die andere Seite schieben
+                    const float3 outward = sideG * (float)RigLayout::Side(k);
+                    const float least[4] = { 0.0f, 0.030f * s, 0.026f * s, 0.022f * s };
+                    for (int q = 1; q < 4; q++) p[q] = p[q] + outward * m::max(0.0f, least[q] - m::dot(p[q] - b.thorax, outward));
+                    AP_LimbOutOfBrood(balls, p, 4, leg);
                     knee = p[1]; ankle = p[2]; foot = p[3];
                 }
                 AP_Rod(f, Part::Femur, hip, knee, 0.0140f * s, up, data);
@@ -1242,7 +1246,7 @@ namespace AntVis
                         p[2] = p[1] + m::normalizesafe(p[2] - p[1], fwdT) * geissel;
                     }
                 }
-                if (brood) around(p, 3);
+                if (brood) { AP_LimbOutOfBrood(others, p, 3, thin, 2, 10); AP_LimbOutOfBrood(balls, p, 3, feeler); }
                 if (a.dist < AP_LimbRange && f.world) AP_FeelerOutOfWall(*f.world, p, m::normalizesafe(fwdT * -0.85f + side * (out * 0.45f) + up * 0.25f, up), m::normalizesafe(fwdT * 0.9f + side * (out * 0.30f) - up * 0.15f, fwdT));
                 // Beide Rohre haben am Knick eine runde Kappe (kappe() in backen.py): die Geißel beginnt im Inneren des Schaftendes, sonst ragt sie oben heraus. Der Ansatz steckt ein Stück im Kopf, sonst sieht man ein abgeschnittenes Ende
                 const float3 ds = m::normalizesafe(p[1] - p[0], fwdT), dg = m::normalizesafe(p[2] - p[1], fwdT);
