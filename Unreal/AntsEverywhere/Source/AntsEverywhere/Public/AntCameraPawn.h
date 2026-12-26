@@ -42,8 +42,7 @@ public:
 	bool AtLandscape() const { return bLandscape && Target.Equals(LandscapeTarget, 0.01); }
 	/// Nestlicht geht an: sanft so nah heran, dass die Kammern das Bild füllen (nie weiter weg als jetzt). LeaveNest fährt
 	/// zurück, wenn der Spieler die Kamera inzwischen nicht selbst verschoben hat.
-	/// ToGlass = Abstand der Kammern zur Scheibe, UnderSod = so weit liegt die Unterkante der Grassode dort über ihnen (cm).
-	void FrameNest(const FBox& Rooms, float ToGlass, float UnderSod);
+	void FrameNest(const FBox& Rooms);
 	void LeaveNest();
 	/// Ein Stück zurück, je Bild gerufen, bis die Kamera aus der Erde heraus ist.
 	void BackOut();

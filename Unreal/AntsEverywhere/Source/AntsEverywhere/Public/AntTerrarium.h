@@ -14,6 +14,7 @@ class UPrimitiveComponent;
 class UStaticMeshComponent;
 class UStaticMesh;
 class UPointLightComponent;
+class USpotLightComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
 struct FAntSimState;
@@ -319,9 +320,9 @@ private:
 	void UpdateRide(float DeltaSeconds);
 	float NestOpen = 0.f;    // 0..1, blendet Öffnung und Licht auf
 	float NestSent = 0.f;    // zuletzt in Auftrag gegebene Stufe davon
-	float FillUp = 4.f;      // Höhe des Lichts von vorn über den Kammern (cm)
 	float FillGlow = 0.f;    // Licht von vorn, bleibt bis das Loch zu ist
-	FVector FillGoal = FVector::ZeroVector;
+	FVector FillGoal = FVector::ZeroVector, FillAim = FVector::ZeroVector; // wo es steht, wohin es leuchtet
+	int32 GrubeShown = -2;   // Seite der Öffnung, die M_Sand kennt (-1 = zu)
 	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
 	void UpdateNestLight(float DeltaSeconds);
 	bool bXRayShown = false;
@@ -348,7 +349,7 @@ private:
 	/// Warme Lämpchen in den Kammern (Nestlicht), werden bei Bedarf angelegt.
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> NestLamps;
 	/// Weicher Schein von außen in die Öffnung, ohne Schatten: sonst liegt sie unter der Grasnarbe schwarz da.
-	UPROPERTY() TObjectPtr<UPointLightComponent> NestFill;
+	UPROPERTY() TObjectPtr<USpotLightComponent> NestFill;
 	bool bBruch = false; // Krümel und Wurzeln auf der offenen Erde stehen
 	int32 BruchStep = -1; // so weit sind sie aufgestellt, -1 = fertig
 	bool bNestFramed = false;               // die Kamera ist für diese Öffnung schon ans Nest gefahren

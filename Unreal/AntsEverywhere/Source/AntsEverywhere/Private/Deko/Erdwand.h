@@ -19,6 +19,14 @@ namespace Deko
 		std::vector<Inst> inst;                  // Grasnarbe, Wurzeln und Steine an der Wand; column = -1
 	};
 
+	/// Relief des Scans für die Wand der Nestöffnung (AntSim::NestWindow): wie weit sie an Spalte u, Höhe y vorsteht, in Zellen um die
+	/// mittlere Lage, u + y * U. seite zählt wie CutInfo (0 vorn, 1 links, 2 hinten, 3 rechts), hoehe ist InitialHeight. Gleicher Ort im
+	/// Scan wie bei der Erdwand und in M_Sand (Grube): Steine und Klumpen laufen vom Rand in die Grube weiter.
+	void WandRelief(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int seite, std::vector<float>& out);
+
+	/// Oberkante der Erde (cm, Sim-Höhe) an acht Stellen längs der Wand, für M_Sand (KanteA, KanteB). seite wie bei WandRelief.
+	void WandKante(const AntSim::GridInfo& g, const AntSim::NativeArray<int>& hoehe, int seite, float out[8]);
+
 	/// Die beiden Enden neben dem Becken auf der Seite seite (UmlandSeite), fest. Mit zweitem Becken fehlt das rechte.
 	void BuildWandEnden(const AntSim::SimWorld& w, float boden, int seite, WandNetz& out);
 

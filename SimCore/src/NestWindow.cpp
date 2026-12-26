@@ -1,4 +1,5 @@
 #include "antsim/NestWindow.h"
+#include "antsim/Habitat.h"
 #include <algorithm>
 #include <cmath>
 
@@ -52,124 +53,197 @@ namespace AntSim
     }
 
     void NestWindow::Build(const GridInfo& g, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight,
-                           const NativeArray<ushort>& distOut, int side, float steep, float amount)
+                           const NativeArray<ushort>& distOut, int side, float steep, float amount, const std::vector<float>* relief, const int3* heart, const std::vector<char>* keep, const std::vector<int3>* brood)
     {
         Side = side;
         const bool across = side == 0 || side == 2;
         U = across ? g.size.x : g.size.z;
         Y = g.size.y;
         const int T = across ? g.size.z : g.size.x;
-        Lowest = Y; NestColumns = 0;
+        Lowest = Y; NestColumns = 0; Rooms.clear();
         const size_t n = (size_t)U * Y;
         Open.assign(n, 0);
         if (amount <= 0.0f || side > 3) return;
 
-        // Vorderste Nestzelle je Spalte und wie weit es dahinter frei ist. DistOut: nur Luft, die mit draußen verbunden ist.
-        std::vector<float> depth(n, 0.0f), lid(n, 1e9f), cone(n, -1e9f);
-        std::vector<char> nest(n, 0);
-        auto isNest = [&](int3 p)
-        {
-            const int i = g.Index(p);
-            return cells[i] == CellType::Air && distOut[i] < 60000 && p.y < initialHeight[p.x + g.size.x * p.z] - 1;
-        };
+        // Wie ein Forscher, der ein Nest freilegt: davor eine Grube, deren hintere Wand mitten durch die Kammern geht. Über jeder Kammer
+        // weicht die Wand bis hinter ihre Mitte zurück, ihr Boden bleibt als Absatz stehen, so sieht man von schräg oben auf Tiere und
+        // Brut. Gänge bestimmen die Wand nicht: was davor liegt, ist abgestochen, was dahinter liegt, bleibt zu, und wo sie durchgehen,
+        // ist ein Loch. Vorher hielt jede Nestzelle ihre eigene Erde fest, Gänge standen dann als Röhren frei in einer Höhle.
+        const auto depthOf = [&](int3 q) { return side == 0 ? q.z : side == 1 ? q.x : side == 2 ? T - 1 - q.z : T - 1 - q.x; };
+        const auto upOf = [&](int3 q) { return across ? q.x : q.z; };
+        std::vector<int3> cave;
+        std::vector<char> wide((size_t)g.CellCount(), 0);   // Abstand zur Wand in der Ebene (1..9), 0 = kein Nest
+        std::vector<char> column(n, 0);
         for (int y = 0; y < Y; y++)
-        for (int u = 0; u < U; u++)
+        for (int z = 0; z < g.size.z; z++)
+        for (int x = 0; x < g.size.x; x++)
         {
-            int d = 0;
-            while (d < T && !isNest(CellAt(side, g.size, u, y, d))) d++;
-            if (d == T) continue;
-            int e = d;
-            while (e < T && isNest(CellAt(side, g.size, u, y, e))) e++;
-            const float free = std::min(8.0f, 0.5f * (e - d));
-            const size_t i = (size_t)u + (size_t)y * U;
-            nest[i] = 1; NestColumns++; Lowest = std::min(Lowest, y);
-            cone[i] = d + 0.7f * free + 3.0f * steep;
-            for (int b = -5; b <= 5; b++)
-            for (int a = -5; a <= 5; a++)
-            {
-                const int uu = u + a, yy = y + b;
-                const float r = std::sqrt((float)(a * a + b * b));
-                if (uu < 0 || yy < 0 || uu >= U || yy >= Y || r > 5.0f) continue;
-                // Der Boden bleibt als Kante stehen, Decke und Seiten weichen weiter zurück: so sieht man hinein
-                const float back = r < 0.5f ? 1.0f + free : b > 0 ? 1.0f * free + 0.35f * r : b == 0 ? 0.5f * free + 0.5f * r : 0.4f * r;
-                float& l = lid[(size_t)uu + (size_t)yy * U];
-                l = std::min(l, d + back);
-            }
+            const int3 q(x, y, z);
+            const int i = g.Index(q);
+            if (cells[i] != CellType::Air || distOut[i] >= 60000 || y >= initialHeight[x + g.size.x * z] - 1) continue;
+            wide[(size_t)i] = 9;
+            cave.push_back(q);
+            char& c = column[(size_t)upOf(q) + (size_t)y * U];
+            if (!c) { c = 1; NestColumns++; Lowest = std::min(Lowest, y); }
         }
-        if (NestColumns == 0) return;
-        // Liegt das Nest tief in der Erde, würde der Trichter mit 45° fast die ganze Scheibe aufreißen: dann steiler
-        float deepest = 0.0f;
-        for (size_t i = 0; i < n; i++) deepest = std::max(deepest, cone[i]);
-        const float wall = std::min(std::max(steep, deepest / 48.0f), 2.4f);
+        if (cave.empty()) return;
+        const auto wideAt = [&](int x, int y, int z) { const int3 q(x, y, z); return g.InBounds(q) ? (int)wide[(size_t)g.Index(q)] : 0; };
+        const auto shrink = [&](int3 q, int s)
+        {
+            const int w = std::min(std::min(wideAt(q.x + s, q.y, q.z), wideAt(q.x, q.y, q.z + s)), std::min(wideAt(q.x + s, q.y, q.z + s), wideAt(q.x - s, q.y, q.z + s))) + 1;
+            char& own = wide[(size_t)g.Index(q)];
+            own = (char)std::min((int)own, w);
+        };
+        for (size_t k = 0; k < cave.size(); k++) shrink(cave[k], -1);
+        for (size_t k = cave.size(); k-- > 0;) shrink(cave[k], 1);
 
-        // Trichter: größte Tiefe, die um steep je Zelle Abstand abnimmt. Zwei Durchläufe, die sich die Quellspalte merken
-        // und den geraden Abstand zu ihr nehmen: sonst wird der Rand ein Vieleck. Verzogen gemessen, damit er ausfranst.
-        std::vector<int> from(n, -1);
-        std::vector<float> wu(n), wy(n);
+        // Kammern: zusammenhängende Stellen, die breiter sind als ein Gang (3 Zellen), samt ihrem Rand
+        struct Cell { int u, y, d; };
+        std::vector<std::vector<Cell>> found;
+        {
+            std::vector<char> seen((size_t)g.CellCount(), 0);
+            std::vector<int3> list;
+            const int3 six[6] = { int3(1, 0, 0), int3(-1, 0, 0), int3(0, 0, 1), int3(0, 0, -1), int3(0, 1, 0), int3(0, -1, 0) };
+            for (int core = 4; core >= 1 && found.empty(); core--)
+                for (const int3& start : cave)
+                {
+                    if (wide[(size_t)g.Index(start)] < core || seen[(size_t)g.Index(start)]) continue;
+                    list.assign(1, start); seen[(size_t)g.Index(start)] = 1;
+                    for (size_t k = 0; k < list.size(); k++)
+                        for (const int3& s : six)
+                        {
+                            const int3 q = list[k] + s;
+                            if (!g.InBounds(q) || seen[(size_t)g.Index(q)] || wide[(size_t)g.Index(q)] < core) continue;
+                            seen[(size_t)g.Index(q)] = 1; list.push_back(q);
+                        }
+                    size_t from = 0;
+                    for (int ring = 1; ring < core + 1; ring++)
+                    {
+                        const size_t to = list.size();
+                        for (size_t k = from; k < to; k++)
+                            for (int s = 0; s < 4; s++)
+                            {
+                                const int3 q = list[k] + six[s];
+                                if (!g.InBounds(q) || seen[(size_t)g.Index(q)] || !wide[(size_t)g.Index(q)]) continue;
+                                seen[(size_t)g.Index(q)] = 1; list.push_back(q);
+                            }
+                        from = to;
+                    }
+                    if (list.size() < 60 && core > 1) continue;
+                    found.emplace_back();
+                    for (const int3& q : list) found.back().push_back({ upOf(q), q.y, depthOf(q) });
+                }
+        }
+        std::vector<float> depth(n, 0.0f), gone(n, 1e9f), wu(n), wy(n);
+        std::vector<char> nest(n, 0), lip(n, 0);
+        // Verzogene Koordinaten: Ränder der Grube fransen aus
         for (int y = 0; y < Y; y++)
         for (int u = 0; u < U; u++)
         {
             const size_t i = (size_t)u + (size_t)y * U;
             wu[i] = u + 16.0f * (Soft(u / 21.0f + 9.0f, y / 21.0f) - 0.5f) + 7.0f * (Soft(u / 8.0f, y / 8.0f + 40.0f) - 0.5f);
             wy[i] = y + 16.0f * (Soft(u / 21.0f, y / 21.0f + 70.0f) - 0.5f) + 7.0f * (Soft(u / 8.0f + 60.0f, y / 8.0f) - 0.5f);
-            if (nest[i]) from[i] = (int)i;
         }
-        const std::vector<float> source = cone;
-        auto pull = [&](int u, int y, int du, int dy)
+        // Bis zu dieser Tiefe darf eine Spalte offen sein: Unter Bach, Pflanze und Schalen (keep) bleibt die Erde stehen
+        std::vector<float> limit(n, (float)T);
+        if (keep && keep->size() == (size_t)g.size.x * (size_t)g.size.z)
         {
-            const int a = u + du, b = y + dy;
-            if (a < 0 || b < 0 || a >= U || b >= Y) return;
-            const int f = from[(size_t)a + (size_t)b * U];
-            if (f < 0) return;
-            const size_t i = (size_t)u + (size_t)y * U;
-            float x = wu[i] - wu[(size_t)f], z = wy[i] - wy[(size_t)f];
-            if (z < 0.0f) z *= 1.5f;        // nach unten kürzer: dort ist nichts mehr zu sehen
-            const float v = source[(size_t)f] - wall * std::sqrt(x * x + z * z);
-            if (v > cone[i]) { cone[i] = v; from[i] = f; }
-        };
-        for (int y = 0; y < Y; y++)
-        {
-            for (int u = 0; u < U; u++) { pull(u, y, -1, 0); pull(u, y, 0, -1); pull(u, y, -1, -1); pull(u, y, 1, -1); }
-            for (int u = U - 1; u >= 0; u--) pull(u, y, 1, 0);
-        }
-        for (int y = Y - 1; y >= 0; y--)
-        {
-            for (int u = U - 1; u >= 0; u--) { pull(u, y, 1, 0); pull(u, y, 0, 1); pull(u, y, 1, 1); pull(u, y, -1, 1); }
-            for (int u = 0; u < U; u++) pull(u, y, -1, 0);
-        }
-        // Grube statt Trichter: Wer ein Nest freilegt, sticht davor eine Wand ab. Rings um das Nest liegt darum eine Fläche in der
-        // Tiefe seiner vorderen Räume, die zur Kamera zeigt; dahinter liegende Räume bekommen flache Nischen. Vom Trichter sah man
-        // fast nur schräge Wände, auf denen die Erde wie gebürstetes Fell wirkte (PC-Runde 23).
-        {
-            constexpr float Soften = 9.0f;                 // weiches Minimum: vordere Räume zählen mehr (Zellen)
-            const int R = 40;                              // so weit wirkt eine Nestspalte auf die Tiefe der Wand
-            std::vector<float> sum(n, 0.0f), weight(n, 0.0f), tmp(n);
-            for (size_t i = 0; i < n; i++) if (nest[i]) { weight[i] = 1.0f; sum[i] = std::exp(-(source[i] - 0.5f * deepest) / Soften); }
-            auto blur = [&](std::vector<float>& v)
-            {
-                // zweimal Kasten je Richtung = weiche Glocke
-                for (int pass = 0; pass < 2; pass++)
+            std::vector<float> stop((size_t)U, 1e9f);
+            std::vector<int> ground((size_t)U, Y);
+            for (int u = 0; u < U; u++)
+                for (int d = 0; d < T; d++)
                 {
-                    const int r = R / 2;
-                    for (int y = 0; y < Y; y++)
-                    {
-                        const float* q = v.data() + (size_t)y * U; double s = 0.0;
-                        for (int u = 0; u < std::min(U, r); u++) s += q[u];
-                        for (int u = 0; u < U; u++) { if (u + r < U) s += q[u + r]; if (u - r - 1 >= 0) s -= q[u - r - 1]; tmp[(size_t)u + (size_t)y * U] = (float)std::max(s, 0.0); }
-                    }
-                    for (int u = 0; u < U; u++)
-                    {
-                        double s = 0.0;
-                        for (int y = 0; y < std::min(Y, r); y++) s += tmp[(size_t)u + (size_t)y * U];
-                        for (int y = 0; y < Y; y++) { if (y + r < Y) s += tmp[(size_t)u + (size_t)(y + r) * U]; if (y - r - 1 >= 0) s -= tmp[(size_t)u + (size_t)(y - r - 1) * U]; v[(size_t)u + (size_t)y * U] = (float)std::max(s, 0.0); }
-                    }
+                    const int3 q = CellAt(side, g.size, u, 0, d);
+                    const size_t c = (size_t)q.x + (size_t)g.size.x * (size_t)q.z;
+                    if (!(*keep)[c]) continue;
+                    stop[(size_t)u] = d - 3.0f; ground[(size_t)u] = initialHeight[(int)c];
+                    break;
                 }
-            };
-            blur(sum); blur(weight);
-            // Abstand zur nächsten Nestspalte, verzogen gemessen: der Rand der Grube ist unregelmäßig
-            std::vector<int> near(n, -1);
-            std::vector<float> gone(n, 1e9f);
-            for (size_t i = 0; i < n; i++) if (nest[i]) { near[i] = (int)i; gone[i] = 0.0f; }
+            for (int pass = 0; pass < 2; pass++)
+                for (int k = 1; k < U; k++)
+                {
+                    const size_t i = (size_t)(pass ? U - 1 - k : k), o = pass ? i + 1 : i - 1;
+                    if (stop[o] + 1.5f < stop[i]) { stop[i] = stop[o] + 1.5f; ground[i] = ground[o]; }
+                }
+            for (int u = 0; u < U; u++)
+                if (stop[(size_t)u] < T)
+                    for (int y = 0; y < Y; y++) limit[(size_t)u + (size_t)y * U] = std::max(0.0f, stop[(size_t)u] + 2.5f * std::max(0.0f, ground[(size_t)u] - 8.0f - y));
+        }
+
+        struct Choice { Room room; float weight = 0.0f, front = 0.0f; size_t id = 0; };
+        std::vector<Choice> all;
+        for (size_t k = 0; k < found.size(); k++)
+        {
+            std::vector<Cell>& c = found[k];
+            Choice h; h.id = k;
+            h.room.u0 = U; h.room.y0 = Y; h.room.u1 = h.room.y1 = 0;
+            std::vector<int> ds; ds.reserve(c.size());
+            float near = 1e9f;
+            for (const Cell& q : c)
+            {
+                h.room.u0 = std::min(h.room.u0, q.u); h.room.u1 = std::max(h.room.u1, q.u);
+                h.room.y0 = std::min(h.room.y0, q.y); h.room.y1 = std::max(h.room.y1, q.y);
+                ds.push_back(q.d);
+                if (heart) near = std::min(near, std::sqrt((float)((q.u - upOf(*heart)) * (q.u - upOf(*heart)) + (q.y - heart->y) * (q.y - heart->y) + (q.d - depthOf(*heart)) * (q.d - depthOf(*heart)))));
+            }
+            std::sort(ds.begin(), ds.end());
+            const float front = (float)ds[ds.size() / 12], back = (float)ds[ds.size() - 1 - ds.size() / 12];
+            const float cut = std::min(std::max(front + 2.0f, std::min(front + 0.75f * (back - front), back - 2.0f)), limit[(size_t)((h.room.u0 + h.room.u1) / 2) + (size_t)h.room.y1 * U]);
+            if (cut < front + 1.0f) continue;
+            // Ragt darüber stehen gebliebene Erde (unter einer Schale, dem Bach) vor, sieht man von schräg oben nicht hinein
+            bool covered = false;
+            for (int y = h.room.y1 + 1; y < Y && !covered; y++) covered = limit[(size_t)((h.room.u0 + h.room.u1) / 2) + (size_t)y * U] < cut - 1.2f * (y - h.room.y1);
+            if (covered) continue;
+            h.room.depth = cut; h.front = front;
+            h.weight = std::sqrt((float)c.size()) * (near < 6.0f ? 20.0f : 1.0f); // die Kammer der Königin zuerst
+            int young = 0;
+            if (brood) for (const int3& b : *brood)
+            {
+                const int u = upOf(b), d = depthOf(b);
+                young += u >= h.room.u0 - 1 && u <= h.room.u1 + 1 && b.y >= h.room.y0 - 1 && b.y <= h.room.y1 + 3 && d >= ds.front() - 1 && d <= ds.back() + 1;
+            }
+            h.weight *= 1.0f + 0.4f * std::min(young, 20);
+            all.push_back(h);
+        }
+        std::sort(all.begin(), all.end(), [](const Choice& a, const Choice& b) { return a.weight > b.weight; });
+        // Was sich gegenseitig verdeckt, geht nicht zugleich: die größere Kammer gewinnt
+        std::vector<Choice> shown;
+        for (const Choice& h : all)
+        {
+            bool clash = false;
+            for (const Choice& o : shown)
+            {
+                const int over = std::min(h.room.u1, o.room.u1) - std::max(h.room.u0, o.room.u0);
+                if (over < -12) continue;
+                if (h.room.y0 <= o.room.y1 + 1 && o.room.y0 <= h.room.y1 + 1) { if (over > 5 || std::abs(h.room.depth - o.room.depth) > 9.0f - 1.2f * std::min(over, 0)) clash = true; continue; }
+                const Choice& up = h.room.y0 > o.room.y1 ? h : o;
+                const Choice& low = h.room.y0 > o.room.y1 ? o : h;
+                // Über der Kammer der Königin (die erste) darf nichts vorstehen, sonst sieht man sie nicht
+                const float shade = &low == &shown[0] ? 0.8f : 1.3f;
+                if (up.front < low.room.depth - shade * (up.room.y0 - low.room.y1) - 2.0f) clash = true;
+            }
+            if (!clash) shown.push_back(h);
+            if (shown.size() >= 16) break;
+        }
+        if (shown.empty()) return;
+        Rooms.clear();
+        for (const Choice& h : shown) Rooms.push_back(h.room);
+
+        // Je Kammer Abstand jeder Spalte zu ihr; daraus die Wand
+        std::vector<float> wallSum(n, 0.0f), wallWeight(n, 0.0f), least(n, 0.0f), most(n, 1e9f), off(n), close(n, 1e9f), ground(n, 1e9f);
+        std::vector<int> near(n);
+        for (const Choice& h : shown)
+        {
+            std::fill(off.begin(), off.end(), 1e9f); std::fill(near.begin(), near.end(), -1);
+            std::vector<int> floor((size_t)U, Y), roof((size_t)U, 0), edge((size_t)U, T);
+            for (const Cell& q : found[h.id])
+            {
+                const size_t i = (size_t)q.u + (size_t)q.y * U;
+                off[i] = 0.0f; near[i] = (int)i; nest[i] = 1;
+                floor[(size_t)q.u] = std::min(floor[(size_t)q.u], q.y);
+                roof[(size_t)q.u] = std::max(roof[(size_t)q.u], q.y);
+            }
+            for (const Cell& q : found[h.id]) if (q.y <= floor[(size_t)q.u] + 1) edge[(size_t)q.u] = std::min(edge[(size_t)q.u], q.d);
             auto step = [&](int u, int y, int du, int dy)
             {
                 const int a = u + du, b = y + dy;
@@ -177,8 +251,8 @@ namespace AntSim
                 const int f = near[(size_t)a + (size_t)b * U];
                 if (f < 0) return;
                 const size_t i = (size_t)u + (size_t)y * U;
-                const float x = wu[i] - wu[(size_t)f], z = wy[i] - wy[(size_t)f], v = std::sqrt(x * x + z * z);
-                if (v < gone[i]) { gone[i] = v; near[i] = f; }
+                const float x = (float)(u - f % U), z = (float)(y - f / U), v = std::sqrt(x * x + z * z);
+                if (v < off[i]) { off[i] = v; near[i] = f; }
             };
             for (int y = 0; y < Y; y++)
             {
@@ -190,48 +264,44 @@ namespace AntSim
                 for (int u = U - 1; u >= 0; u--) { step(u, y, 1, 0); step(u, y, 0, 1); step(u, y, 1, 1); step(u, y, -1, 1); }
                 for (int u = 0; u < U; u++) step(u, y, -1, 0);
             }
-            // Nach oben läuft die Wand schräg aus: Unterhöhlt bliebe von der Erde darüber nur eine dünne Haut mit Löchern
-            std::vector<float> under(n, 0.0f);
-            const int D = (int)deepest + 1;
+            // Auch wo der Boden zur Seite oder nach vorn ansteigt, bleibt er unter jeder Stelle der Kammer stehen: Sonst schwebt, wer darauf steht
+            for (const Cell& q : found[h.id])
+                if (q.y > 0 && cells[g.Index(CellAt(side, g.size, q.u, q.y - 1, q.d))] != CellType::Air)
+                    ground[(size_t)q.u + (size_t)(q.y - 1) * U] = std::min(ground[(size_t)q.u + (size_t)(q.y - 1) * U], (float)q.d);
+            for (int y = 0; y < Y; y++)
             for (int u = 0; u < U; u++)
             {
-                float allowed = 1e9f;                      // höchstes y, das bis zur Tiefe d weggelassen werden darf
-                int top = Y - 1;
-                for (int d = 0; d <= D; d++)
+                const size_t i = (size_t)u + (size_t)y * U;
+                const int f = near[i], fu = f % U;
+                const float w = h.weight / (off[i] * off[i] + 30.0f);
+                wallSum[i] += w * h.room.depth; wallWeight[i] += w;
+                const int drop = floor[(size_t)fu] - y;     // so weit unter dem Boden der Kammer
+                // Neben der Kammer bleiben ihre Seitenwände stehen: Sonst war sie nur eine flache Stelle im Boden statt eines Raums
+                if (drop <= 0 && off[i] > 0.0f && u != fu && y <= roof[(size_t)fu]) most[i] = std::min(most[i], edge[(size_t)fu] + 1.0f + 0.8f * std::max(0.0f, off[i] - 5.0f));
+                else if (drop <= 0) least[i] = std::max(least[i], h.room.depth - 0.9f * std::max(0.0f, off[i] - 2.0f));
+                else
                 {
-                    const int3 q = CellAt(side, g.size, u, 0, d);
-                    if (!g.InBounds(q)) break;
-                    allowed = std::min(allowed, (float)initialHeight[q.x + g.size.x * q.z] - 5.0f - 0.75f * d);
-                    for (; top >= 0 && top > allowed; top--) under[(size_t)u + (size_t)top * U] = (float)d;
+                    // Der Boden bleibt ganz stehen, darunter darf die Wand schräg zurückweichen
+                    most[i] = std::min(most[i], edge[(size_t)fu] + 0.5f + 0.9f * std::max(0.0f, off[i] - 3.0f));
+                    if (off[i] < 5.0f) lip[i] = 1;
                 }
-                for (; top >= 0; top--) under[(size_t)u + (size_t)top * U] = (float)D;
-            }
-            for (size_t i = 0; i < n; i++)
-            {
-                if (near[i] < 0) continue;
-                const float mean = weight[i] > 0.5f && sum[i] > 1e-12f ? 0.5f * deepest - Soften * std::log(sum[i] / weight[i]) : source[(size_t)near[i]];
-                // Vor den Seitenscheiben läuft sie früh und wellig aus, sonst steht dort eine gerade Kante
-                const int u = (int)(i % U), y = (int)(i / U);
-                const float brim = 1.5f * (std::min(u, U - 1 - u) - 6.0f - 26.0f * Soft(u / 40.0f + 60.0f, y / 24.0f + 5.0f) - 7.0f * Soft(u / 9.0f + 30.0f, y / 9.0f));
-                const float pit = std::min(std::min(mean, deepest) - 3.0f * std::max(0.0f, gone[i] - 16.0f - 18.0f * Soft(i % U / 26.0f + 20.0f, i / U / 26.0f + 11.0f)), std::min(under[i], brim));
-                if (pit > cone[i]) { cone[i] = pit; from[i] = near[i]; }
-                if (!nest[i]) cone[i] = std::min(cone[i], std::max(0.0f, brim) + 4.0f * std::max(0.0f, 24.0f - gone[i]));
+                close[i] = std::min(close[i], off[i]);
+                const float x = wu[i] - wu[(size_t)f], z = wy[i] - wy[(size_t)f];
+                gone[i] = std::min(gone[i], off[i] > 0.0f ? std::sqrt(x * x + z * z) : 0.0f);
             }
         }
-        for (size_t i = 0; i < n; i++) depth[i] = std::min(std::max(0.0f, cone[i]), lid[i]);
-
-        // Höhe der Erde an der Scheibe, geglättet: ihre ganzen Zellen ergaben unter der Grassode senkrechte Rillen (PC-Runde 22)
-        std::vector<float> rim(U);
-        for (int u = 0; u < U; u++)
+        // Nach oben wird die Grube breiter: Aushub und Erde daneben hingen sonst über die Kammern und nahmen ihnen das Licht
+        int highest = 0;
+        for (const Choice& h : shown) highest = std::max(highest, h.room.y1);
+        for (size_t i = 0; i < n; i++)
         {
-            float sum = 0.0f, weight = 0.0f;
-            for (int a = std::max(0, u - 9); a <= std::min(U - 1, u + 9); a++)
-            {
-                const int3 front = CellAt(side, g.size, a, 0, 0);
-                const float q = 10.0f - std::abs((float)(a - u));
-                sum += q * initialHeight[front.x + g.size.x * front.z]; weight += q;
-            }
-            rim[u] = sum / weight;
+            const int u = (int)(i % U), y = (int)(i / U);
+            // Vor den Seitenscheiben läuft sie früh und wellig aus, sonst steht dort eine gerade Kante
+            const float brim = 1.5f * (std::min(u, U - 1 - u) - 6.0f - 26.0f * Soft(u / 40.0f + 60.0f, y / 24.0f + 5.0f) - 7.0f * Soft(u / 9.0f + 30.0f, y / 9.0f));
+            float e = std::min(std::max(wallSum[i] / wallWeight[i], least[i]), most[i]);
+            e = std::min(e - 2.3f * steep * std::max(0.0f, gone[i] - 14.0f - 18.0f * Soft(u / 26.0f + 20.0f, y / 26.0f + 11.0f) - 0.8f * std::max(0.0f, y - highest - 4.0f)), limit[i]);
+            e = std::min(e, ground[i]);
+            depth[i] = std::max(0.0f, std::min(e, std::max(0.0f, brim) + 4.0f * std::max(0.0f, 24.0f + 0.8f * std::max(0.0f, y - highest - 4.0f) - gone[i])));
         }
 
         for (int y = 0; y < Y; y++)
@@ -248,27 +318,43 @@ namespace AntSim
                 if (e >= 0.5f)
                 {
                     // Bruchfläche aus Brocken und Krümeln, die verschieden weit vorstehen: verdeckt auch die Stufen der Zellen.
-                    // Am Rand laufen sie flach aus, dicht am Nest (lid) stehen sie kaum vor, damit die Kammer frei bleibt.
+                    // Am Rand laufen sie flach aus, dicht an den Kammern stehen sie kaum vor, damit man hineinsieht.
                     const float x = wu[i], z = wy[i];
                     const float r = 6.0f * Clod(x, z, 12.0f, 3) + 3.5f * Clod(x, z, 5.5f, 17) + 2.0f * Clod((float)u, (float)y, 2.6f, 29) + 0.8f * Dice(u, y) - 5.0f;
-                    const float weight = (lid[i] < 1e8f ? 0.4f : 1.0f) * std::min(1.0f, e / 14.0f);
-                    e = std::min(std::max(0.0f, e - std::max(r, -2.5f) * weight), std::max(e, lid[i])); // Fugen höchstens 2,5 Zellen tief
+                    const float weight = (lip[i] ? 0.35f : 1.0f) * std::min(1.0f, e / 14.0f) * math::clamp((close[i] - 1.0f) / 16.0f, 0.12f, 1.0f);
+                    const bool scan = relief && relief->size() == n;
+                    // Mit dem Scan kommen Steine, Klumpen und Risse aus ihm, das Rauschen raut nur noch auf
+                    const float out = scan ? (*relief)[i] + 0.3f * std::max(r, -2.5f) : std::max(r, -2.5f);
+                    e = std::min(std::max(0.0f, e - out * weight), std::min(e + 2.5f, ground[i])); // Fugen höchstens 2,5 Zellen tief
                 }
             }
-            // Grassode: dicht unter der Oberfläche bleibt die Erde vorn stehen (etwa 5 bis 9 mm, unten ausgefranst),
-            // sonst schweben die Halme an der Scheibe über der Öffnung. Darunter weicht die Fläche schräg zurück.
-            // Das Ausfransen gilt nur der Kante: weiter innen vergeht es, sonst zieht es sich als senkrechte Rillen in die Tiefe.
             auto edge = [](float in, float rough, float mean, float fade) { return in - mean - (rough - mean) * std::exp(-std::max(in, 0.0f) / fade); };
-            const float below = edge(rim[u] - y - 3.5f, 4.0f * Soft(u / 9.0f + 200.0f, y / 14.0f) + 3.0f * Soft(u / 3.1f + 300.0f, y / 3.1f), 3.5f, 6.0f);
-            e = std::min(e, std::max(0.0f, below) * (2.4f + 1.6f * Soft(u / 23.0f + 250.0f, y / 12.0f)) - (5.0f * Clod((float)u, (float)y, 6.5f, 41) + 2.5f * Clod((float)u, (float)y, 2.9f, 53)) * math::clamp(below / 6.0f, 0.0f, 1.0f));
-            e = std::max(e, 0.0f);
             // Auch links und rechts bleibt ein Streifen stehen: sonst reicht die Öffnung bis ins Seitenglas und man sieht hindurch
             const float beside = edge(std::min(u, U - 1 - u) - 2.0f, 11.0f * Soft(u / 9.0f + 400.0f, y / 13.0f) + 3.0f * Soft(u / 3.1f + 500.0f, y / 3.1f), 7.0f, 16.0f);
             // Nur dicht vor Kammern darf er tiefer weichen, damit er keine verdeckt
-            const float away = from[i] < 0 ? 1e3f : (source[(size_t)from[i]] - cone[i]) / wall;
-            e = std::min(e, std::max(0.0f, beside) * (1.3f + 0.35f * std::max(0.0f, 14.0f - away)));
+            e = std::min(e, std::max(0.0f, beside) * (1.3f + 0.35f * std::max(0.0f, 14.0f - gone[i])));
             Open[i] = (short)std::min(std::min(T, 500) * CutInfo::OpenUnit, (int)(e * std::min(1.0f, amount) * CutInfo::OpenUnit + 0.5f));
         }
+    }
+
+    std::vector<char> NestKeep(const Habitat& h, const GridInfo& g)
+    {
+        std::vector<char> keep((size_t)g.size.x * (size_t)g.size.z, 0);
+        if (!h.On) return keep;
+        for (int z = 0; z < g.size.z; z++)
+        for (int x = 0; x < g.size.x; x++)
+        {
+            const int c = x + g.size.x * z;
+            if (h.HasStream() && h.StreamEdge[c] < 5.0f) keep[(size_t)c] = 1;
+            for (int k = 0; k < h.Items.Length(); k++)
+            {
+                const HabitatItem& it = h.Items[k];
+                if (it.kind != HabitatItem::SugarWater && it.kind != HabitatItem::SugarWater2 && it.kind != HabitatItem::Water && it.kind != HabitatItem::Plant) continue;
+                const float dx = x + 0.5f - it.pos.x, dz = z + 0.5f - it.pos.z, r = std::max(it.half.x, it.half.z) + 4.0f;
+                if (dx * dx + dz * dz < r * r) keep[(size_t)c] = 1;
+            }
+        }
+        return keep;
     }
 
     float RoomWall(const GridInfo& g, const NativeArray<byte>& cells, const NativeArray<int>& initialHeight, float3 p, float3 n)

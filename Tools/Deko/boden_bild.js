@@ -1,6 +1,6 @@
 // Bild vom Boden mit dem echten Material-Code (SAND_HLSL aus ae_aufbau.py), ohne Unreal: das Mesh aus dekoszene, der
 // HLSL-Text nach GLSL übersetzt, eine Lampe von oben. Schatten und Deko fehlen, Farbe und Körnung stimmen.
-// NATUR=1 = Umgebung Natur (Feuchte zum Beckenrand hin angeglichen).
+// NATUR=1 = Umgebung Natur (Feuchte zum Beckenrand hin angeglichen), dazu GRUBE=0 = Nest auf Seite 0 geöffnet.
 // Aufruf: node boden_bild.js SZENE ZIEL [Ansicht ...]     (Playwright mit Chromium nötig)
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');
 const [szene, ziel, ...wahl] = process.argv.slice(2);
@@ -8,15 +8,17 @@ const AE = path.join(__dirname, '../../Unreal/AntsEverywhere/');
 const py = fs.readFileSync(AE + 'Content/Python/ae_aufbau.py', 'utf8');
 let c = py.match(/SAND_HLSL = r"""([\s\S]*?)"""/)[1]
   .replace('//KOERNCHEN', fs.readFileSync(AE + 'Content/Python/ae_deko.py', 'utf8').match(/KOERNCHEN_HLSL = r"""([\s\S]*?)"""/)[1]);
+c = c.replace('rb * gr.y', '-rb * gr.y');   // hier ohne das Wenden beim Import
 if (process.env.TAUSCH) for (const [a, b] of JSON.parse(process.env.TAUSCH)) { if (!c.includes(a)) throw Error('fehlt: ' + a); c = c.replace(a, b); }   // Versuche am Code, ohne ihn zu ändern
-c = c.slice(c.indexOf('#endif') + 6).replace('#undef BTS', '').replace('#undef BTG', '').replace(/BTG\(/g, 'textureGrad(').replace(/BRANCH /g, '').replace(/frac\(/g, 'fract(').replace(/float2 bA\[3\]; float zA/, 'vec2 bA[3]; float zA').replace(/(float[23] [^;]*?) = 0\.0, (\w+) = 0\.0;/g, (m, a, b) => `${a} = ${a.split(' ')[0]}(0.), ${b} = ${a.split(' ')[0]}(0.);`).replace('bA[a] = 0.0', 'bA[a] = vec2(0.)')
-  .replace(/float3\(e & 1, \(e >> 1\) & 1, \(e >> 2\) & 1\)/, 'vec3(e & 1, (e >> 1) & 1, (e >> 2) & 1)').replace(/lerp\(1\.0 - ku, ku, kc\)/, 'mix(1.0 - ku, ku, kc)').replace('(gebiet + v)', '(gebiet + float(v))')
+c = c.slice(c.indexOf('#endif') + 6).replace('#undef BTS', '').replace('#undef BTG', '').replace('#undef TREU', '').replace(/BTG\(/g, 'textureGrad(').replace(/BRANCH /g, '').replace(/frac\(/g, 'fract(').replace(/(float[23] [^;=]*?) = 0\.0, (\w+) = 0\.0;/g, (m, a, b) => `${a} = ${a.split(' ')[0]}(0.), ${b} = ${a.split(' ')[0]}(0.);`)
+  .replace(/float3\(e & 1, \(e >> 1\) & 1, \(e >> 2\) & 1\)/g, 'vec3(e & 1, (e >> 1) & 1, (e >> 2) & 1)').replace(/lerp\(1\.0 - ku, ku, kc\)/, 'mix(1.0 - ku, ku, kc)').replace('(gebiet + v)', '(gebiet + float(v))').replace(/float4\(k1 == (.*?)\)\)/g, 'vec4(k1 == $1))').replace(/float3 (gFarbe|deep)/g, 'float3 $1')
   .replace(/sincos\((.*), q\.x, q\.y\);/, 'q = float2(sin($1), cos($1));')
   .replace(/float([234])/g, 'vec$1').replace(/\blerp\(/g, 'mix(').replace(/saturate\(/g, 'sat(').replace(/BTS\(/g, 'texture(')
   .replace(/ddx\(/g, 'dFdx(').replace(/ddy\(/g, 'dFdy(').replace('pow(an, Sharp)', 'pow(an, vec3(Sharp))').replace(/(\w+)\.xxx/g, 'vec3($1)')
   .replace(/max\(an, 0\.05\)/, 'max(an, vec3(0.05))').replace('stufe = 0.0', 'stufe = vec2(0.)').replace('31.7 * (o + 1)', '31.7 * float(o + 1)');
 const erde = JSON.parse(fs.readFileSync(szene + "/szene.json")).erde || 12, hoch = erde - 12;   // Ansichten sind für 12 cm Erde notiert
 const lampe = process.env.LAMPE || "-9., -5., 30.";          // LAMPE="-30.,-18.,28." = flaches Licht wie abends
+const wand = fs.existsSync(szene + '/wand.json') ? JSON.parse(fs.readFileSync(szene + '/wand.json', 'utf8')) : null;   // aus nestlab zeigen
 const FS = `#version 300 es
 #define LAMPE (vec3(${lampe}) + vec3(0., 0., ${hoch.toFixed(3)}))
 precision highp float;
@@ -24,10 +26,14 @@ precision highp float;
 #define RAYHITGROUPSHADER 0
 #define COMPUTESHADER 0
 #define Oben ${erde.toFixed(3)}
-#define Rand vec4(-6., 6., -10., 10.)
+#define Rand vec4(${wand ? wand.rand.map(x => x.toFixed(3)) : '-6., 6., -10., 10.'})
+#define Blick normalize(kam - P)
+#define Grube ${process.env.GRUBE ? Number(process.env.GRUBE).toFixed(1) : '-1.'}
+#define KanteA vec4(${wand ? wand.kante.slice(0, 4).map(x => x.toFixed(3)) : 'Oben'})
+#define KanteB vec4(${wand ? wand.kante.slice(4).map(x => x.toFixed(3)) : 'Oben'})
 #define RandAn ${process.env.NATUR ? '1.' : '0.'}
 in vec3 vP; in vec3 vN; in vec2 vW; out vec4 o; uniform vec3 kam;
-uniform sampler2D DetA, DetN, DetARM, Mac, FeinA, FeinN;
+uniform sampler2D DetA, DetN, DetARM, Mac, FeinA, FeinN, WandA, WandN;
 float sat(float x){return clamp(x,0.,1.);} vec3 sat(vec3 x){return clamp(x,0.,1.);} vec2 sat(vec2 x){return clamp(x,0.,1.);}
 vec3 F(vec3 P, vec3 N, vec2 W, float Hell, inout vec3 NormalWS, inout float Rough, inout float AO){${c}}
 void main(){ vec3 n; float r, ao; vec3 a = F(vP, normalize(vN), vW, 1., n, r, ao);
@@ -47,7 +53,7 @@ const b64 = f => fs.readFileSync(f).toString('base64');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage();
   await p.setContent('<canvas id=c width=1200 height=750></canvas>');
-  const T = AE + 'Rohdaten/Texturen/', tex = { DetA: 'SandDetail_Albedo', DetN: 'SandDetail_Normal', DetARM: 'SandDetail_ARM', Mac: 'SandMacro_Albedo', FeinA: 'ErdeFein_Albedo', FeinN: 'ErdeFein_Normal' };
+  const T = AE + 'Rohdaten/Texturen/', tex = { DetA: 'SandDetail_Albedo', DetN: 'SandDetail_Normal', DetARM: 'SandDetail_ARM', Mac: 'SandMacro_Albedo', FeinA: 'ErdeFein_Albedo', FeinN: 'ErdeFein_Normal', WandA: 'Erdwand_Farbe', WandN: 'Erdwand_Normal' };
   for (const k in tex) tex[k] = [b64(T + tex[k] + '.jpg'), k.endsWith('A') || k == 'Mac'];
   await p.evaluate(async ([VS, FS, tex, m]) => {
     const g = window.g = document.getElementById('c').getContext('webgl2', { preserveDrawingBuffer: true, antialias: true });

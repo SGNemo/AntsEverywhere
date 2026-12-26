@@ -314,7 +314,19 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 		const FTransform X = Place(Rot, SimSpace::ToUE(Q.pos), FVector(Q.scale));
 		const int32 Index = T[Q.mesh].Add(X);
 		Tint[Q.mesh].Add(Q.tint);
-		if (Q.column < 0) continue;
+		if (Q.column < 0)
+		{
+			const AntSim::int3 At = g.WorldToCell(Q.pos);
+			if (!g.InBounds(At)) continue;
+			FPiece F;
+			F.Mesh = Q.mesh; F.Index = Index;
+			F.X = At.x; F.Z = At.z;
+			F.Ground = W.Soil.InitialHeight[At.x + g.size.x * At.z];
+			F.bFixed = true;
+			F.T = X;
+			Pieces.Add(F);
+			continue;
+		}
 		FPiece P;
 		P.Mesh = Q.mesh; P.Index = Index;
 		P.X = Q.column % g.size.x; P.Z = Q.column / g.size.x;
@@ -337,18 +349,40 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 }
 
 /// Graben die Ameisen ein Teil frei, sackt es mit dem Boden ab; häufen sie Aushub darüber, verschwindet es darunter.
-void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W)
+void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W, const AntSim::CutInfo& Cut)
 {
 	const AntSim::GridInfo g = W.Soil.Grid;
 	if (!W.Soil.HeightMap.IsCreated() || Pieces.Num() == 0) return;
-	const int32 n = FMath::Min(DekoPerFrame, Pieces.Num());
+	// Geht das Nest auf oder zu, alle auf einmal: Halme über der offenen Grube sähen sonst sekundenlang aus wie schwebend
+	const bool bAll = Cut.open != PieceCut;
+	PieceCut = Cut.open;
+	const int32 n = bAll ? Pieces.Num() : FMath::Min(DekoPerFrame, Pieces.Num());
+	const auto Open = [&](int32 X, int32 Z, int32 Y) {
+		return X >= 0 && Z >= 0 && X < g.size.x && Z < g.size.z && Cut.IsCut(AntSim::int3(X, FMath::Clamp(Y, 0, g.size.y - 1), Z), g.size);
+	};
+	// Zweige und Rinde auch dann, wenn nur ein Ende über die Grube ragt: Es hing unscharf mitten vor den Kammern
+	const auto OverPit = [&](const FPiece& P) {
+		if (Open(P.X, P.Z, P.Ground - 1)) return true;
+		if (!P.bFixed || !Parts[P.Mesh] || !Parts[P.Mesh]->GetStaticMesh()) return false;
+		const FBox Box = Parts[P.Mesh]->GetStaticMesh()->GetBoundingBox();
+		const FVector Mid = Box.GetCenter(), Half = Box.GetExtent() * 0.8;
+		for (int32 a = 0; a < 6; a++)
+		{
+			const FVector End = Mid + FVector(a / 2 == 0 ? Half.X : 0.0, a / 2 == 1 ? Half.Y : 0.0, a / 2 == 2 ? Half.Z : 0.0) * (a & 1 ? 1.0 : -1.0);
+			const AntSim::int3 At = g.WorldToCell(SimSpace::ToSim(P.T.TransformPosition(End)));
+			if (Open(At.x, At.z, P.Ground - 1)) return true;
+		}
+		return false;
+	};
 	TArray<UInstancedStaticMeshComponent*, TInlineAllocator<8>> Dirty;
 	for (int32 k = 0; k < n; k++)
 	{
 		if (NextPiece >= Pieces.Num()) NextPiece = 0;
 		FPiece& P = Pieces[NextPiece++];
 		int32 Diff = W.Soil.HeightMap[P.X + g.size.x * P.Z] + 1 - P.Ground; // HeightMap = oberste volle Zelle
-		if (Diff * g.cell > P.Height || Diff < -8) Diff = DekoHidden;      // verschüttet oder in den Schacht gefallen
+		if (Cut.open && OverPit(P)) Diff = DekoHidden; // steht über der Grube
+		else if (P.bFixed) Diff = 0;
+		else if (Diff * g.cell > P.Height || Diff < -8) Diff = DekoHidden;      // verschüttet oder in den Schacht gefallen
 		else if (Diff > 0) Diff = 0;                                        // steckt halb im Aushub
 		if (Diff == P.Shown) continue;
 		P.Shown = Diff;
@@ -363,7 +397,7 @@ void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W)
 	for (UInstancedStaticMeshComponent* C : Dirty) C->MarkRenderStateDirty();
 }
 
-void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaSeconds)
+void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, const AntSim::CutInfo& Cut, bool bShow, float DeltaSeconds)
 {
 	if (!W.Soil.Grid.size.x) return;
 	if (bPlaced && GrassNow != FMath::Clamp(CVarAntGras.GetValueOnGameThread(), 0.f, 2.f)) bPlaced = false;
@@ -417,7 +451,7 @@ void UAntDekoComponent::UpdateDeko(AntSim::SimWorld& W, bool bShow, float DeltaS
 			if (C->ShadowCacheInvalidationBehavior != Old) C->MarkRenderStateDirty(); // die beiden Schalter darüber melden sich selbst
 		}
 	}
-	if (bShow) FollowGround(W);
+	if (bShow) FollowGround(W, Cut);
 }
 
 bool UAntDekoComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
@@ -711,6 +745,7 @@ void UAntDekoComponent::UpdateWand(const AntSim::SimWorld& W, const AntSim::CutI
 	{
 		// Andere Seite: gleich fertig zeigen, sonst fehlt die Wand für einen Augenblick
 		WandSeite = Seite;
+		WandCut = Cut.open;
 		WandStand = 0;
 		WandGezeigt.Reset();
 		WandJob = MakeShared<FAntWandJob>();
@@ -727,8 +762,10 @@ void UAntDekoComponent::UpdateWand(const AntSim::SimWorld& W, const AntSim::CutI
 	}
 	else if (!WandJob)
 	{
-		if (Now >= WandNext)
+		// Geht das Nest auf oder zu, macht die Wand jede Stufe gleich mit: 0,8 s später stand dort eine glatte Fläche (PC-Runde 24)
+		if (Now >= WandNext || Cut.open != WandCut)
 		{
+			WandCut = Cut.open;
 			WandNext = Now + 0.8;
 			TSharedPtr<FAntWandJob> Job = MakeShared<FAntWandJob>();
 			if (Deko::PruefeWandBecken(W, Cut, WandGelaende, GroundZ, Seite, WandStand, Job->Bild))
