@@ -153,6 +153,7 @@ namespace Deko
 		void Grow(const Face& f, BruchRng& rng, float u, float y, float dir, float r, int steps, int depth, RootMesh& m, bool glass = false)
 		{
 			Root q;
+			const float phase = rng.Range(0.0f, 6.28f), wave = rng.Range(0.45f, 0.9f);
 			float d = f.Depth(u, y), bend = 0.0f;
 			for (int i = 0; i < steps; i++)
 			{
@@ -162,15 +163,17 @@ namespace Deko
 				bool room = false;                            // vor Kammern endet sie, sonst hängen Fäden vor den Tieren
 				for (int k = 0; !glass && k < 8 && !room; k++) room = !f.Soil(u + 2.2f * std::cos(0.7854f * k), y + 2.2f * std::sin(0.7854f * k), f.Depth(u + 2.2f * std::cos(0.7854f * k), y + 2.2f * std::sin(0.7854f * k)));
 				if (room) break;
-				d = std::min(o, d + std::min(std::max(o - d, -1.2f), 0.7f));
-				const float t = (float)i / steps, rr = r * (1.0f - 0.8f * t);
-				q.at.push_back(f.At(u, y, d - rr / f.g.cell * 0.4f));
+				d = std::min(o, d + std::min(std::max(o - d, -1.2f), 2.6f)); // liegt an der Wand an, frei hing sie wie ein Kabel davor
+				const float t = (float)i / steps, rr = r * (1.0f - 0.8f * t) * rng.Range(0.8f, 1.25f); // knotig
+				// kommt aus der Erde heraus und taucht unterwegs immer wieder halb hinein
+				const float in = std::max(0.0f, 2.4f - 0.8f * i) + rr / f.g.cell * (0.9f * std::sin(wave * i + phase) - 0.1f);
+				q.at.push_back(f.At(u, y, glass ? d - rr / f.g.cell * 0.4f : d + in));
 				q.r.push_back(rr);
 				bend = 0.72f * bend + rng.Range(-0.24f, 0.24f);
 				dir += bend * 0.6f - dir * 0.06f;             // zieht immer wieder nach unten
 				u += std::sin(dir) * 1.1f;
 				y -= std::cos(dir) * 1.1f;
-				if (depth < 2 && i > 4 && rng.Next() < 0.10f)
+				if (depth < 2 && i > 4 && rng.Next() < 0.16f)
 					Grow(f, rng, u, y, dir + (rng.Next() < 0.5f ? -1.0f : 1.0f) * rng.Range(0.5f, 1.1f), rr * rng.Range(0.4f, 0.65f), (int)((steps - i) * rng.Range(0.3f, 0.7f)), depth + 1, m, glass);
 			}
 			Tube(q, m);
@@ -285,12 +288,12 @@ namespace Deko
 		for (int u = 3; u < win.U - 3; u++)
 		{
 			BruchRng rng(u, 7001);
-			if (rng.Next() < 0.30f)
+			if (rng.Next() < 0.20f)
 			{
 				const int top = f.Top((float)u, f.Cell(u, win.Y - 1));
 				float y = f.Under((float)u, (float)std::min(top, win.Y - 1)) - rng.Range(0.0f, 6.0f);
 				if (y > 3.0f && f.Depth((float)u, y) > 3.0f)
-					Grow(f, rng, (float)u, y, rng.Range(-0.5f, 0.5f), 0.017f + 0.045f * std::pow(rng.Next(), 3.0f), (int)rng.Range(14.0f, 62.0f), 0, out.roots);
+					Grow(f, rng, (float)u, y, rng.Range(-0.5f, 0.5f), 0.009f + 0.026f * std::pow(rng.Next(), 4.0f), (int)rng.Range(14.0f, 62.0f), 0, out.roots);
 			}
 		}
 		// Wurzelfilz: viele kurze, haarfeine Fasern dicht unter dem Gras, in Büscheln

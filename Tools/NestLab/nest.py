@@ -117,6 +117,16 @@ for t in NJ["teile"]:
         tiere.objects.link(o)
 
 erde = bpy.data.objects["sand"]
+
+
+def wurzelstoff():      # Farbe wie WURZEL_HLSL (ae_deko.py)
+    m = bpy.data.materials.new("wurzel")
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value, b.inputs["Roughness"].default_value = (.23, .17, .11, 1), .85
+    return m
+
+
 KAM = [k for k in NJ["kammern"] if k["gegraben"] > 40]
 if ART == "offen" and WAS != "sicht" and os.path.exists(os.path.join(NEST, "wurzel_i.bin")):
     wz = lambda e, typ, k: np.fromfile(os.path.join(NEST, "wurzel_%s.bin" % e), typ).reshape(-1, k)
@@ -125,7 +135,7 @@ if ART == "offen" and WAS != "sicht" and os.path.exists(os.path.join(NEST, "wurz
     wm.from_pydata(wp.tolist(), [], wi.tolist())
     wm.uv_layers.new().data.foreach_set("uv", wu[wi.ravel()].ravel())
     wm.polygons.foreach_set("use_smooth", [True] * len(wi))
-    wm.materials.append(g["deko_mat"]("zweig"))
+    wm.materials.append(wurzelstoff())
     sc.collection.objects.link(bpy.data.objects.new("wurzeln", wm))
 print("Kammern", [(k["nr"], [round(x, 2) for x in k["m"]], k["tiere"]) for k in KAM], "Königin", NJ["koenigin"])
 

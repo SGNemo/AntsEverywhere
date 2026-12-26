@@ -8,20 +8,8 @@ for o in weg:
 import json as _json
 umland = _json.load(open(os.path.join(SZENE, "umland.json")))
 sandstoff = bpy.data.meshes["sand"].materials[0]
-weg_felder = (3, 6, 7) if not globals().get("ALLE_FELDER") else ()  # Kamera vorn: vorn und die beiden vorderen Ecken bleiben weg
-for seite in [k for k in range(8) if k not in weg_felder and umland[k]]:
-    up_, ut_ = (np.fromfile(os.path.join(SZENE, "umland%d_%s.bin" % (seite, k)), t).reshape(-1, 3) for k, t in (("p", np.float32), ("i", np.int32)))
-    me = bpy.data.meshes.new("umland")
-    me.from_pydata(up_[:, [0, 2, 1]].tolist(), [], ut_[:, ::-1].tolist())
-    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
-    un_ = np.fromfile(os.path.join(SZENE, "umland%d_n.bin" % seite), np.float32).reshape(-1, 3)
-    nass_ = np.zeros((len(up_), 3), np.float32)
-    nass_[:, 0] = 0.45 * np.clip((0.75 - un_[:, 1]) / 0.4, 0, 1)      # Erdabbruch feucht wie im Becken (AntDekoComponent.cpp)
-    me.attributes.new("wet", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", nass_.ravel())
-    me.materials.append(sandstoff)
-    o = bpy.data.objects.new("umland", me)
-    sc.collection.objects.link(o)
-    for q in umland[seite]:
+def teile_stellen(liste):
+    for q in liste:
         name, key = S["meshes"][q[0]]
         if key not in mats:
             mats[key] = deko_mat(key)
@@ -36,6 +24,85 @@ for seite in [k for k in range(8) if k not in weg_felder and umland[k]]:
                 me.materials.append(None)
             me.materials[1], k = mats[key], HOLZ[key]
         add(me, Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4), mats[k])
+weg_felder = (3, 6, 7) if not globals().get("ALLE_FELDER") else ()  # Kamera vorn: vorn und die beiden vorderen Ecken bleiben weg
+for seite in [k for k in range(8) if k not in weg_felder and umland[k]]:
+    up_, ut_ = (np.fromfile(os.path.join(SZENE, "umland%d_%s.bin" % (seite, k)), t).reshape(-1, 3) for k, t in (("p", np.float32), ("i", np.int32)))
+    me = bpy.data.meshes.new("umland")
+    me.from_pydata(up_[:, [0, 2, 1]].tolist(), [], ut_[:, ::-1].tolist())
+    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
+    un_ = np.fromfile(os.path.join(SZENE, "umland%d_n.bin" % seite), np.float32).reshape(-1, 3)
+    nass_ = np.zeros((len(up_), 3), np.float32)
+    nass_[:, 0] = 0.45 * np.clip((0.75 - un_[:, 1]) / 0.4, 0, 1)      # Erdabbruch feucht wie im Becken (AntDekoComponent.cpp)
+    me.attributes.new("wet", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", nass_.ravel())
+    me.materials.append(sandstoff)
+    o = bpy.data.objects.new("umland", me)
+    sc.collection.objects.link(o)
+    teile_stellen(umland[seite])
+# Erdwand auf der Kameraseite (Deko/Erdwand.cpp) mit den Bildern von M_Erdwand
+def wandstoff():
+    m = bpy.data.materials.new("erdwand")
+    m.use_nodes = True
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    def bild(n, farbig):
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(os.path.join(HERE, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Texturen", "Erdwand_%s.jpg" % n))
+        t.image.colorspace_settings.name = "sRGB" if farbig else "Non-Color"
+        t.interpolation = "Cubic"
+        return t
+    nt.links.new(bild("Farbe", True).outputs[0], b.inputs["Base Color"])
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nt.links.new(bild("Normal", False).outputs[0], nm.inputs["Color"])
+    nt.links.new(nm.outputs[0], b.inputs["Normal"])
+    # Krümel dreiseitig in Weltmaßen und Tönung der Schicht an verzogenen Stellen, wie ERDWAND_HLSL (hier überall nah)
+    L, X = nt.links.new, nt.nodes.new
+    ort, sep = X("ShaderNodeNewGeometry"), X("ShaderNodeSeparateXYZ")
+    L(ort.outputs["Normal"], sep.inputs[0])
+    def rechne(op, a, b_):
+        q = X("ShaderNodeMath"); q.operation = op
+        for i_, v in enumerate((a, b_)):
+            if isinstance(v, (int, float)): q.inputs[i_].default_value = v
+            else: L(v, q.inputs[i_])
+        return q.outputs[0]
+    zug = X("ShaderNodeMapRange"); zug.interpolation_type = "SMOOTHSTEP"
+    L(rechne("MAXIMUM", rechne("ABSOLUTE", sep.outputs[0], 0), rechne("ABSOLUTE", sep.outputs[1], 0)), zug.inputs[0])
+    for i_, v in ((1, 0.40), (2, 0.80), (3, 1.0), (4, 0.0)): zug.inputs[i_].default_value = v
+    def krume(datei, cm):
+        t, k = X("ShaderNodeTexImage"), X("ShaderNodeVectorMath")
+        t.image = bpy.data.images.load(os.path.join(HERE, "..", "..", "Unreal", "AntsEverywhere", "Rohdaten", "Texturen", datei)); t.projection, t.projection_blend = "BOX", 0.3
+        k.operation = "SCALE"; k.inputs["Scale"].default_value = 1.0 / cm
+        L(ort.outputs["Position"], k.inputs[0]); L(k.outputs[0], t.inputs[0])
+        bw = X("ShaderNodeRGBToBW"); L(t.outputs[0], bw.inputs[0])
+        return rechne("DIVIDE", bw.outputs[0], 0.245)
+    grob, fein = krume("SandDetail_Albedo.jpg", 5.0), krume("ErdeFein_Albedo.jpg", 1.144)
+    stark = rechne("MAXIMUM", zug.outputs[0], 0.75)
+    k = rechne("MULTIPLY", rechne("ADD", rechne("MULTIPLY", rechne("SUBTRACT", grob, 1.0), stark), 1.0), rechne("ADD", rechne("MULTIPLY", rechne("SUBTRACT", fein, 1.0), 0.7), 1.0))
+    weich = bild("Farbe", True); weich.image = weich.image.copy(); weich.image.scale(96, 72)
+    mi, sk = X("ShaderNodeMix"), X("ShaderNodeVectorMath")
+    mi.data_type = "RGBA"; sk.operation = "SCALE"
+    L(rechne("MULTIPLY", zug.outputs[0], 0.92), mi.inputs[0]); L(b.inputs["Base Color"].links[0].from_socket, mi.inputs[6]); L(weich.outputs[0], mi.inputs[7])
+    L(mi.outputs[2], sk.inputs[0]); L(k, sk.inputs["Scale"]); L(sk.outputs[0], b.inputs["Base Color"])
+    bu = X("ShaderNodeBump"); bu.inputs[0].default_value, bu.inputs[1].default_value = 1.0, 0.06
+    L(k, bu.inputs["Height"]); L(nm.outputs[0], bu.inputs["Normal"]); L(bu.outputs[0], b.inputs["Normal"])
+    b.inputs["Roughness"].default_value = 0.92
+    b.inputs["Specular IOR Level"].default_value = 0.25
+    return m
+WAND = wandstoff()
+_wand = _json.load(open(os.path.join(SZENE, "wand.json")))
+for _k in "01":
+    teile_stellen(_wand["%d%s" % (globals().get("WANDSEITE", 3), _k)])
+for teil_ in ("wand%d0" % globals().get("WANDSEITE", 3), "wand%d1" % globals().get("WANDSEITE", 3)):
+    wp_, wu_, wn_, wi_ = (np.fromfile(os.path.join(SZENE, "%s_%s.bin" % (teil_, k)), t).reshape(-1, c) for k, t, c in (("p", np.float32, 3), ("u", np.float32, 2), ("n", np.float32, 3), ("i", np.int32, 3)))
+    me = bpy.data.meshes.new(teil_)
+    me.from_pydata(wp_[:, [0, 2, 1]].tolist(), [], wi_[:, ::-1].tolist())
+    lage_ = me.uv_layers.new(name="UVMap")
+    ecken_ = np.empty(len(me.loops), np.int32)
+    me.loops.foreach_get("vertex_index", ecken_)
+    lage_.data.foreach_set("uv", (wu_[ecken_] * [1, -1]).astype(np.float32).ravel())
+    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
+    me.normals_split_custom_set_from_vertices(wn_[:, [0, 2, 1]].tolist())
+    me.materials.append(WAND)
+    sc.collection.objects.link(bpy.data.objects.new(teil_, me))
 # Erdsockel unter dem Becken in der Flucht der Erde (AAntTerrarium, "Erdsockel")
 so_, x_, z_, o_ = bpy.data.meshes.new("sockel"), S["size"][0] / 2, S["size"][2] / 2, S["origin"]
 mx_, mz_ = o_[0] + x_, o_[2] + z_

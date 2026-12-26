@@ -169,15 +169,15 @@ try {
     world.add(ground);
   }
 
-  const natur = new URLSearchParams(location.search).get('licht') === 'natur'; // ANTVIS_LICHT=natur: warm, hell und von vorn wie im Spiel (PC-Runde 22)
-  const sun = new THREE.DirectionalLight(natur ? 0xffc27a : 0xfff3e0, natur ? 9.0 : 2.6);
+  const natur = new URLSearchParams(location.search).get('licht') === 'natur'; // ANTVIS_LICHT=natur: hell und von vorn wie im Spiel, Farben von Sonne und Himmel aus ae_aufbau.py und NatureSkyTint (AntHabitatComponent.cpp)
+  const sun = new THREE.DirectionalLight(natur ? 0xffe5c4 : 0xfff3e0, natur ? 20.0 : 2.6);
   world.add(sun); world.add(sun.target);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.bias = -0.00002;
   
   const fill = new THREE.HemisphereLight(0xdde6ff, 0x3a2e22, 0.35);
-  if (natur) { fill.color.set(0xffd9a8); fill.groundColor.set(0x6b5a34); fill.intensity = 2.2; }
+  if (natur) { fill.color.set(0xffe6c3); fill.groundColor.set(0x6b5a34); fill.intensity = 5.5; }
   world.add(fill);
 
   const cam = new THREE.PerspectiveCamera(40, 1, 0.005, 200);

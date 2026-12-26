@@ -217,6 +217,7 @@ public:
 	/// Which: 0 = erstes Terrarium, 1 = zweites (angestecktes), 2 = beide zusammen. Ohne zweites gilt immer das erste.
 	FVector BlockCenter(int32 Which = 0) const;
 	FVector BlockSize(int32 Which = 0) const;
+	float GroundHeight() const; // mittlere Höhe der Erde über der Unterkante (cm)
 	/// Steckt ein zweites Terrarium am Schlauch?
 	bool IsConnected() const;
 	/// Zweites Terrarium rechts mit einem Schlauch anstecken: dieselbe Kolonie läuft hinüber und breitet sich aus.
@@ -233,6 +234,9 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual bool ShouldTickIfViewportsOnly() const override { return false; }
+
+	/// Schnitt und Öffnung, wie Erde, Duft und Mausstrahl sie gerade benutzen.
+	AntSim::CutInfo CurrentCut() const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -298,10 +302,12 @@ private:
 	/// Mitlauf-Kamera ein Bild weiter; setzt die Kamera, bevor die Ameisen für dieses Bild gezeichnet werden.
 	void UpdateRide(float DeltaSeconds);
 	float NestOpen = 0.f;    // 0..1, blendet Öffnung und Licht auf
+	float NestSent = 0.f;    // zuletzt in Auftrag gegebene Stufe davon
+	float FillUp = 4.f;      // Höhe des Lichts von vorn über den Kammern (cm)
+	float FillGlow = 0.f;    // Licht von vorn, bleibt bis das Loch zu ist
+	FVector FillGoal = FVector::ZeroVector;
 	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
 	void UpdateNestLight(float DeltaSeconds);
-	/// Schnitt und Öffnung, wie Erde, Duft und Mausstrahl sie gerade benutzen.
-	AntSim::CutInfo CurrentCut() const;
 	bool bXRayShown = false;
 	/// Zimmer-Hintergrund im Röntgen-Modus ausblenden (das Licht dimmt UAntHabitatComponent).
 	void ApplyXRayLighting(bool bOn);
