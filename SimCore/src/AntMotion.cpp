@@ -474,7 +474,7 @@ namespace AntSim
             along = q.head + axis * t - b.thorax;
             along -= up * math::dot(along, up);
             const float d = math::length(along);
-            court = d > 0.05f && d < 0.8f;
+            court = d > 0.05f && d < 1.2f;
             if (court && math::dot(heading, along / d) < 0.85f) heading = RotateToward(heading, along / d, 1.5f * dt);
         }
 
