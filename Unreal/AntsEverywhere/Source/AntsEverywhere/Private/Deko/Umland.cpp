@@ -38,7 +38,6 @@ namespace Deko
 		reihe.push_back(Spalt);
 		for (float d = Spalt + 0.03f; d < Weit; d += 0.22f + 0.045f * d) reihe.push_back(d);
 		reihe.push_back(Weit);
-		const int nd = (int)reihe.size();
 		struct Platz { float2 p; float r; };
 		std::vector<Platz> belegt;                                        // Große Teile aller Felder: Nachbarn stecken nicht ineinander
 		for (int s = 0; s < UmlandFelder; s++)
@@ -48,12 +47,27 @@ namespace Deko
 			const bool ecke = s >= UmlandSeiten;
 			if (ecke && f.r > 0.0f) continue;                             // rundes Glas: vier Viertelringe ohne Ecken
 			const float lang = m::length(f.Punkt(s, 0.45f, 6.0f) - f.Punkt(s, 0.55f, 6.0f)) * 10.0f;
-			const int nu = ecke ? nd - 1 : m::max(24, (int)(lang / 0.55f));
+			// Am Bach feiner, sonst fehlt weiter draußen das Bett (1,3 cm breit) und der Boden deckt das Wasser zu.
+			// Alle groben Reihen bleiben dabei, und die Ränder folgen ihnen: So passt die Naht zu den Eckfeldern
+			const bool amBach = s == UmlandVorn && !f.bach.lauf.empty();
+			std::vector<float> reihen;
+			std::vector<int> grob;                                        // zu jeder Reihe die grobe davor
+			for (size_t j = 0; j < reihe.size(); j++)
+			{
+				const int teile = amBach && j + 1 < reihe.size() ? m::max(1, (int)std::ceil((reihe[j + 1] - reihe[j]) / 0.3f)) : 1;
+				for (int k = 0; k < teile; k++)
+				{
+					reihen.push_back(k == 0 ? reihe[j] : m::lerp(reihe[j], reihe[j + 1], (float)k / (float)teile));
+					grob.push_back((int)j);
+				}
+			}
+			const int nd = (int)reihen.size();
+			const int nu = ecke ? nd - 1 : m::max(24, (int)(lang / (amBach ? 0.3f : 0.55f)));
 			auto Dazu = [&](float3 p, float3 n) { o.pos.push_back(p); o.normal.push_back(n); return (int)o.pos.size() - 1; };
 			for (int j = 0; j < nd; j++)
 				for (int i = 0; i <= nu; i++)
 				{
-					const float u = ecke ? reihe[(size_t)i] / Weit : (float)i / (float)nu, d = reihe[(size_t)j], e = 0.3f; // Ecken: gleiche Reihen wie die Nachbarn
+					const float u = ecke ? reihe[(size_t)i] / Weit : (float)i / (float)nu, d = reihen[(size_t)j], e = 0.3f; // Ecken: gleiche Reihen wie die Nachbarn
 					const float2 p = f.Punkt(s, u, d);
 					const float du = e / m::max(lang, 1.0f);
 					const float2 pu = f.Punkt(s, u + du, d) - f.Punkt(s, u - du, d), pd = f.Punkt(s, u, d + e) - f.Punkt(s, u, d - e);
@@ -63,7 +77,13 @@ namespace Deko
 					// Erste Reihe greift 1,5 mm unter die Erde im Becken, sonst sieht man von oben in einen dunklen Spalt
 					const bool unter = j == 0 && !ecke;
 					const float2 pi = unter ? f.Punkt(s, u, -0.15f) : p;
-					Dazu(float3(pi.x, f.Hoehe(s, u, d) - (unter ? 0.08f : 0.0f), pi.y), n);
+					float hoch = f.Hoehe(s, u, d);
+					if (amBach && (i == 0 || i == nu) && d > reihe[(size_t)grob[(size_t)j]])
+					{
+						const float d0 = reihe[(size_t)grob[(size_t)j]], d1 = reihe[(size_t)grob[(size_t)j] + 1];
+						hoch = m::lerp(f.Hoehe(s, u, d0), f.Hoehe(s, u, d1), (d - d0) / (d1 - d0));
+					}
+					Dazu(float3(pi.x, hoch - (unter ? 0.08f : 0.0f), pi.y), n);
 				}
 			auto Dreieck = [&](int a, int b, int c, float3 nach)
 			{
@@ -188,22 +208,25 @@ namespace Deko
 				belegt.push_back({ p, 0.7f * rf });
 				Setzen(mesh, u, d, gross, 0.25f, 0.42f);
 			}
-			// Ufergeröll am Bach: wenige große, viele kleine, dicht an der Wasserlinie und am Ende, wo er zwischen Steinen versickert
-			for (int k = 0, n = s == UmlandVorn && !f.bach.lauf.empty() ? 5200 : 0; k < n; k++)
+			// Ufergeröll am Bach: wenige große, viele kleine, dicht an der Wasserlinie. Ab 9 cm Entfernung lockerer und ohne die feinsten
+			size_t nahe = 0;
+			while (nahe + 1 < f.bach.lauf.size() && f.bach.lauf[nahe].weg < 9.0f) nahe++;
+			for (int k = 0, n = s == UmlandVorn && !f.bach.lauf.empty() ? 11200 : 0; k < n; k++)
 			{
 				Zufall zb{ 4711u + 2654435761u * (uint32_t)(k + 1) };
 				zb.Next();
 				const float a = zb.Next(), b = zb.Next(), c1 = zb.Next(), g1 = zb.Next(), t1 = zb.Next(), w1 = zb.Next();
-				const Auslauf::Stelle& st = f.bach.lauf[(size_t)(a * (float)(f.bach.lauf.size() - 1))];
-				const float ende = m::saturate((st.weg / f.bach.lauf.back().weg - 0.70f) / 0.25f);
-				const float2 p = st.p + float2(std::cos(2.0f * Pi * b), std::sin(2.0f * Pi * b)) * (st.halb * 0.7f + (1.3f + 0.7f * ende) * c1);
+				const Auslauf::Stelle& st = f.bach.lauf[k < 5200 ? (size_t)(a * (float)nahe) : nahe + (size_t)(a * (float)(f.bach.lauf.size() - 1 - nahe))];
+				const bool fern = k >= 5200;
+				const float2 p = st.p + float2(std::cos(2.0f * Pi * b), std::sin(2.0f * Pi * b)) * (st.halb * 0.7f + 1.3f * c1);
 				Auslauf::Stelle nah; float ufer; float2 fluss;
-				if (p.y > f.z0 - 0.03f - 0.5f * (0.07f + 0.7f * (k < 300 ? 1.0f : 0.2f)) || !f.bach.Nah(p, 2.0f, nah, ufer, fluss)) continue;
+				if (p.y > f.z0 - 0.03f - 0.5f * (0.07f + 0.7f * (k < 300 ? 1.0f : 0.2f)) || p.y < f.z0 - Weit + 1.0f || !f.bach.Nah(p, 2.0f, nah, ufer, fluss)) continue;
 				const float nest = m::saturate(0.22f + 1.7f * AntSim::noise::cnoise(p * 0.8f + 51.0f));
-				if (ufer < (k % 9 == 0 ? -0.8f : -0.22f) - 0.6f * ende || t1 > nest * (ufer < 0.0f ? 0.6f + 0.4f * ende : m::exp(-ufer / 0.38f))) continue;
-				const float gross = k < 300 ? 0.36f + 0.42f * g1 * g1 : k < 1700 ? 0.17f + 0.18f * g1 : 0.07f + 0.10f * g1;
-				if (k < 300 && !Frei(p, 0.4f * gross)) continue;
-				if (k < 300) belegt.push_back({ p, 0.35f * gross });
+				if (ufer < (k % 9 == 0 ? -0.8f : -0.22f) || t1 > nest * (ufer < 0.0f ? 0.6f : m::exp(-ufer / 0.38f))) continue;
+				const bool block = k < 300 || (fern && k % 24 == 0);
+				const float gross = block ? 0.36f + 0.42f * g1 * g1 : fern ? 0.16f + 0.20f * g1 : k < 1700 ? 0.17f + 0.18f * g1 : 0.07f + 0.10f * g1;
+				if (block && !Frei(p, 0.4f * gross)) continue;
+				if (block) belegt.push_back({ p, 0.35f * gross });
 				Inst i;
 				i.mesh = w1 < 0.18f ? KiesA : w1 < 0.6f ? KiesB : KiesC;
 				i.pos = float3(p.x, f.Hoehe(s, (p.x - f.x0) / (f.x1 - f.x0), f.z0 - p.y) - gross * (0.03f + 0.20f * w1), p.y);
