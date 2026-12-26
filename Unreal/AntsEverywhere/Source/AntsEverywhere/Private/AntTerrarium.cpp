@@ -1472,6 +1472,7 @@ void AAntTerrarium::TidyNestLight()
 	// Ein Bauteil je Bild, damit das Aufräumen selbst nicht ruckelt. Beim nächsten Öffnen entstehen sie neu.
 	if (CVarAntNestAufraeumen.GetValueOnGameThread() == 0) return;
 	if (NestFill) { NestFill->DestroyComponent(); NestFill = nullptr; return; }
+	if (NestSky) { NestSky->DestroyComponent(); NestSky = nullptr; return; }
 	if (NestLamps.Num() > 0)
 	{
 		if (UPointLightComponent* L = NestLamps.Last()) L->DestroyComponent();
