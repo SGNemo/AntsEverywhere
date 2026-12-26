@@ -1690,6 +1690,14 @@ namespace AntSim
                             if (!grid.InBounds(mid) || InAnyChamber(mid)) break;
                         }
                     }
+                    // Nachgerutschte Krümel: im Zeitraffer räumt sie das Häufchen weg, nicht nur einen Krümel
+                    if (mark == 0 && !firm && book >= 2.0f && soil.IsAir(dugCell))
+                        for (int dz = -2; dz <= 2; dz++) for (int dy = -1; dy <= 1; dy++) for (int dx = -2; dx <= 2; dx++)
+                        {
+                            const int3 q = dugCell + int3(dx, dy, dz);
+                            if (!grid.InBounds(q) || soil.cells[grid.Index(q)] != CellType::Loose || q.y >= initialHeight[grid.Column(q)]) continue;
+                            for (int n = 0; n < 4 && got < 100 && soil.TakeLoad(grid.Index(q), m); n++) { mSum += m; got++; }
+                        }
                     // Der vorgezeichnete Querschnitt eines Gangs: im Zeitraffer nimmt sie auch die Zellen daneben mit
                     if (mark != 0 && (mark >> 5) == 0 && emptied && book >= 2.0f && soil.IsAir(dugCell))
                     {
