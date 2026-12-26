@@ -1556,6 +1556,13 @@ namespace AntSim
                 else if (dir.y == 0 && w < 1.5f * p.galleryWander) next.y += w < 1.2f * p.galleryWander ? 1 : -1;
                 if (grid.InBounds(next) && next.y >= initialHeight[grid.Column(next)] - 6) next = at + dir;
             }
+            else if (p.galleryWander > 0.0f && book >= 2.0f && dir.y > 0) // auch der Aufstieg: mal flacher, mal steiler, mal ein Stück zur Seite
+            {
+                const float w = rng.NextFloat();
+                if (w < p.galleryWander) next += u * (w < 0.5f * p.galleryWander ? 1 : -1);
+                else if (w < 1.7f * p.galleryWander) next = at + int3(dir.x, 0, dir.z);
+                else if (w < 2.2f * p.galleryWander) next = at + int3(0, 1, 0);
+            }
             if (!grid.InBounds(next) || (float)next.y <= p.bottomMargin || SoilWater::InWetZone(grid, wetZone, next)) return got;
             if (dir.y > 0 && next.y >= heightMap[grid.Column(next)]) { Scent(at, dir, 0.0f); return got; } // offen, die Baustelle ist fertig
             const int nx = grid.Index(next);
@@ -1563,8 +1570,8 @@ namespace AntSim
             if (dir.y <= 0 && (soil.IsAir(next + dir * 2) || soil.IsAir(next + dir * 3)) && rng.NextFloat() >= p.galleryLoop) return got;
             rem--;
             const byte go = (byte)((AntUtil::DirIndex(dir) + 1) | (math::clamp(rem, 1, 7) << 5));
-            if (soil.IsAir(next)) { at = next; if (cells >= most) return got; continue; }
-            if (cells >= most) Scent(at, dir, dir.y > 0 ? 12.0f : 5.0f); // riecht stark und weit, damit der Aufstieg nicht liegen bleibt
+            if (soil.IsAir(next)) { at = next; if (cells >= most && dir.y <= 0) return got; continue; } // ein Aufstieg darf nicht ohne neue Marke enden
+            if (cells >= most) Scent(at, dir, dir.y > 0 ? 12.0f : deepen > 0.0f && initialHeight[grid.Column(at)] - at.y >= stats[AntStat::MaxDepth] - 12 ? 14.0f : 5.0f); // riecht stark und weit, damit der Aufstieg nicht liegen bleibt
             const bool earth = soil.cells[nx] == CellType::Soil || (dir.y > 0 && soil.cells[nx] == CellType::Loose);
             if (cells >= most || !earth) { if (earth) exitMark[nx] = go; return got; }
             float m; int n = 0;

@@ -1411,6 +1411,15 @@ namespace AntSim
             want = math::max(least, away[k] + 0.5f);
         }
         CollideRadius = want >= CollideRadius ? want : math::max(want, CollideRadius * math::exp(-0.3f * math::max(0.0f, seconds)));
+        // Die nächsten Tiere sieht man genau: Sie bekommen zusätzliche Durchläufe, bis Haufen wirklich getrennt sind
+        want = 0.0f;
+        if (!away.empty() && !Hurry)
+        {
+            const size_t k = (size_t)math::min(NearCount, (int)away.size()) - 1;
+            std::nth_element(away.begin(), away.begin() + (std::ptrdiff_t)k, away.end());
+            want = math::min(away[k], NearReach);
+        }
+        NearRadius = want >= NearRadius ? want : math::max(want, NearRadius * math::exp(-0.3f * math::max(0.0f, seconds)));
     }
 
     void AntMotion::AssignRim(const AntSystem* colony)
@@ -1589,7 +1598,8 @@ namespace AntSim
             partSorted = NativeArray<float4>(math::max(parts, 1));
         }
         float soft = math::saturate(Settings->collideSoft);
-        for (int it = 0; it < iters; it++)
+        const int near = !Hurry && iters > 1 && CollideRadius > 0.0f && NearRadius > 0.0f ? math::max(0, NearIterations - iters) : 0;
+        for (int it = 0; it < iters + near; it++)
         {
             PartHashJob ph;
             ph.mask = partMask;
@@ -1615,7 +1625,7 @@ namespace AntSim
 
             BodyCollideJob cj;
             cj.mask = partMask;
-            cj.last = it == iters - 1 ? 1 : 0;
+            cj.last = it == iters - 1 || it == iters + near - 1 ? 1 : 0;
             cj.soft = soft;
             cj.field = job.field;
             cj.ants = colony->Ants;
@@ -1633,7 +1643,7 @@ namespace AntSim
             cj.candCount = partCandCount;
             cj.candAt = partCandAt;
             cj.cellMoved = partCellMoved;
-            cj.focus = float4(CollideFocus, math::max(0.0f, CollideRadius));
+            cj.focus = float4(CollideFocus, it < iters ? math::max(0.0f, CollideRadius) : math::min(NearRadius, CollideRadius));
             cj.dst = bodiesTmp;
             if (it > 0) cj.activeIn = it % 2 == 1 ? partActiveA : partActiveB;
             cj.activeOut = it % 2 == 0 ? partActiveA : partActiveB;
