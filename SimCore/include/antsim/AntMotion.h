@@ -301,7 +301,7 @@ namespace AntSim
         int partsOnly = 0;               // 1 = nur partA/partB neu (spätere Kollisions-Durchläufe)
         const std::vector<int>* only = nullptr; // mit partsOnly: nur diese Ameisen nachführen (alle anderen stehen still)
         NativeArray<float4> candAt;      // BodyCollideJob::candAt (lesen)
-        NativeArray<byte> cellMoved;     // mask+1: 1 = hier hat sich seit der letzten Suche etwas weit bewegt
+        NativeArray<int> cellMoved;      // mask+1: so viele Einträge der Zelle (sie stehen vorn) haben sich seit ihrer letzten Suche weit bewegt
         std::vector<int2>* order = nullptr; // Zwischenspeicher: Brut nach Zelle sortiert (Häufchen)
 
         void Execute();
@@ -329,6 +329,8 @@ namespace AntSim
         NativeArray<AntGait> gait;   // [ReadOnly]
         NativeArray<AntBody> prev;   // [ReadOnly] fertiges letztes Bild
         NativeArray<AntBody> bodies;
+        const byte* unseen = nullptr; // AntMotion::Unseen (nullptr = alle sichtbar)
+
         void Execute(int i);
     };
 
@@ -386,9 +388,10 @@ namespace AntSim
         NativeArray<byte> activeOut; // 1 = hat in diesem Durchlauf etwas berührt
         NativeArray<int> cand;       // je Teil CandMax Nachbarformen
         NativeArray<int> candCount;  // je Teil
-        NativeArray<byte> cellMoved; // siehe PartHashJob
+        NativeArray<int> cellMoved;  // siehe PartHashJob
         NativeArray<float4> candAt;  // je Teil: Mitte, als die Liste gesucht wurde (w = 1 gültig); bleibt über Bilder
         NativeArray<AntBody> dst;
+        const byte* unseen = nullptr; // AntMotion::Unseen (nullptr = alle sichtbar)
 
         void Execute(int i);
         /// Verschiebung, die das Teil ganz aus Sand/Glas holt (0 = steckt nicht drin); n = Boden-Normale an der Mitte.
@@ -444,7 +447,12 @@ namespace AntSim
         /// Setzt CollideFocus und CollideRadius so, dass die `count` Ameisen, die `camera` am nächsten sind, darin liegen (mindestens
         /// `least` cm). Ein fester Umkreis reichte nicht: Das Nest liegt mitten in der Erde, oft weiter als 8 cm von der Kamera.
         /// Der Umkreis wächst sofort und schrumpft langsam, sonst wechseln Tiere am Rand ständig zwischen getrennt und nicht getrennt.
-        void FocusNearest(const AntSystem& colony, float3 camera, int count, float least, float seconds);
+        /// closed = die Erde ist zu (kein Nestlicht, Querschnitt, Röntgen, Kamera nicht im Nest): Wer unter der Erde sitzt und nicht an
+        /// der Scheibe, den sieht niemand (Unseen). Er zählt nicht zu den nächsten und wird wie weit entfernte Tiere nur aus Sand und
+        /// Glas geholt. Sonst kostet der Pulk unter dem Eingang (Licht an, 2000 Tiere) bald mehr als das ganze übrige Spiel.
+        void FocusNearest(const AntSystem& colony, float3 camera, int count, float least, float seconds, bool closed = false);
+        /// Je Ameise 1 = in geschlossener Erde, unsichtbar (siehe FocusNearest); leer = alle sichtbar.
+        std::vector<byte> Unseen; // [nicht speichern]
         /// Zeitraffer: ein Kollisions-Durchlauf statt mehrerer. Zwischen zwei Bildern laufen die Tiere dann ohnehin zentimeterweit, ob
         /// sie sich dabei streifen, sieht niemand; die Zeit bekommt dafür die Kolonie. Der Aufrufer setzt es vor ScheduleBodies.
         bool Hurry = false; // [nicht speichern]
@@ -492,7 +500,7 @@ namespace AntSim
         NativeArray<float4> broodSphere, partA, partB; // [nicht speichern]
         NativeArray<int> partStart, partItems, partBig, partCand, partCandCount; // [nicht speichern]
         NativeArray<float4> partCandAt; // [nicht speichern]
-        NativeArray<byte> partCellMoved; // [nicht speichern]
+        NativeArray<int> partCellMoved; // [nicht speichern]
         NativeArray<float4> partSorted; // [nicht speichern]
         NativeArray<byte> partActiveA, partActiveB; // [nicht speichern]
         int partMask = 0; // [nicht speichern]
