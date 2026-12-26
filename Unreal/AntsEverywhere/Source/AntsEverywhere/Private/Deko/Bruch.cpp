@@ -176,6 +176,16 @@ namespace Deko
 				if (depth < 2 && i > 4 && rng.Next() < 0.16f)
 					Grow(f, rng, u, y, dir + (rng.Next() < 0.5f ? -1.0f : 1.0f) * rng.Range(0.5f, 1.1f), rr * rng.Range(0.4f, 0.65f), (int)((steps - i) * rng.Range(0.3f, 0.7f)), depth + 1, m, glass);
 			}
+			// Beide Enden stecken in der Erde und laufen dünn aus: abgeschnitten lagen sie wie Streichhölzer auf der Wand
+			const size_t n = q.at.size();
+			if (n < 6) return;
+			const float3 into = f.At(0, 0, 1) - f.At(0, 0, 0);
+			for (size_t k = 0; k < 4; k++)
+			{
+				if (!glass) q.at[n - 1 - k] = q.at[n - 1 - k] + into * (3.4f - 1.0f * (float)k);
+				q.r[n - 1 - k] *= 0.25f + 0.2f * (float)k;
+				q.r[k] *= 0.4f + 0.15f * (float)k;
+			}
 			Tube(q, m);
 		}
 	}
@@ -244,7 +254,7 @@ namespace Deko
 			BruchRng rng(u + 5003, y);
 			const bool corner = du != 0.0f && dy != 0.0f;     // Ecken runden sich zuerst
 			if (dy > 0.0f && !corner) continue;               // der Boden bleibt frei: dort laufen Ameisen über die Kante
-			if (rng.Next() > (corner ? 0.30f : 0.10f)) continue;
+			if (rng.Next() > (corner ? 0.45f : 0.20f)) continue;
 			const float len = std::sqrt(du * du + dy * dy), off = rng.Range(0.1f, corner ? 0.75f : 0.5f);
 			Inst q;
 			q.mesh = KrumeA + (rng.Next() > 0.5f ? 1 : 0);
