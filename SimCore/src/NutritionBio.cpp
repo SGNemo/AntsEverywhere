@@ -245,7 +245,7 @@ namespace AntSim
                 food[i] = f;
                 return true;
             }
-            if (k >= 0) { kind = HabitatItem::Protein; partner = DrinkPrey + k; timer = p.preyTime * jitter; }
+            if (k >= 0) { kind = HabitatItem::Protein; partner = DrinkPrey + k; timer = (habitat->PreyItems[k].kind == PreyKind::FruitFly ? p.preyTime : p.bigPreyTime) * jitter; }
         }
         // Sammlerin, die Zucker holen will, füllt an der Quelle bis zum Wunschvolumen auf, auch wenn sie halb voll ankommt (sie geht
         // schon unter goAgain los oder wurde am Eingang noch gefüttert). Sonst stand sie dort, bis die Suchzeit um war
@@ -335,6 +335,9 @@ namespace AntSim
         else if (f.partner >= DrinkPrey)
         {
             int held = habitat->Hold(f.partner - DrinkPrey);
+            const Prey& prey = habitat->PreyItems[f.partner - DrinkPrey];
+            // Allein an großer Beute: sie lässt bald los und holt Hilfe
+            if (held == 1 && prey.kind != PreyKind::FruitFly && prey.holders <= 1 && f.rng.NextFloat() < dt / 25.0f) held = 0;
             if (held == 0) end = true;                                                     // losgerissen
             else if (held == 1) { end = false; f.timer = math::max(f.timer, 0.3f * p.preyTime); } // wehrt sich noch
             else if (end) { float got = habitat->TakePrey(f.partner - DrinkPrey, p.preyLoad); protein[i] += got; stats[FoodStat::ProteinIn] += (int)(1000.0f * got + 0.5f); }
@@ -349,6 +352,16 @@ namespace AntSim
                 if (got > 0.0f) cropMolar[i] = (f.crop * cropMolar[i] + got * m) / (f.crop + got);
                 stats[FoodStat::SugarIn] += (int)(3420.0f * got * m + 0.5f); // 342 g je mol
                 f.crop += got;
+                // Noch nicht satt: gleich weiter zum nächsten Tropfen in Reichweite, ohne abzusetzen
+                int next = f.crop < desired - 0.02f ? habitat->FindAphid(a.cell) : -1;
+                // Kein Tropfen da: meist betastet sie die Laus noch eine Weile, bis einer kommt
+                if (next < 0 && f.crop < desired - 0.02f && f.rng.NextFloat() < 0.75f) next = f.partner - DrinkAphid;
+                if (next >= 0)
+                {
+                    f.partner = DrinkAphid + next;
+                    f.timer = p.tapTime * (0.8f + 0.4f * f.rng.NextFloat());
+                    end = false;
+                }
             }
         }
         else end = true;
