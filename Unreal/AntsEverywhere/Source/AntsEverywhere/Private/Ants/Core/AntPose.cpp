@@ -831,12 +831,21 @@ namespace AntVis
         return !around.empty();
     }
 
-    static constexpr float AP_AntRange = 3.5f;   // an Nachbarinnen vorbei nur ganz nah, das kostet am meisten (cm)
+    static constexpr float AP_AntRange = 8.0f;   // an Nachbarinnen vorbei nur nah, das kostet am meisten (cm)
     static constexpr float AP_LimbRange = 14.0f; // weiter weg sieht man nicht, ob ein Bein durch etwas hindurchgeht (cm)
-    static constexpr int AP_LimbSolves = 50;     // so viele Ameisen je Bild rechnen neu, wie ihre Glieder an Nachbarinnen vorbeikommen
+    /// Wie oft eine Ameise neu rechnet, wie ihre Glieder an Nachbarinnen vorbeikommen: die nächsten 40 jedes 2. Bild, bis zur 120. jedes 4. und
+    /// so weiter. Zusammen höchstens rund 95 Ameisen je Bild
+    static constexpr int AP_LimbRanks = 3;
+    static constexpr int AP_LimbRank[AP_LimbRanks] = { 40, 120, 300 };
     static constexpr int AP_LimbPasses = 2;
     static constexpr float AP_LimbFollow = 25.0f; // so schnell folgt das Glied dem neuen Weg (je Sekunde)
     static constexpr float AP_AntCell = 0.6f;    // Suchgitter der Ameisen-Körper (cm)
+    static unsigned AP_LimbEvery(const PoseFrame& f, float dist)
+    {
+        unsigned every = 2u;
+        for (int k = 0; k < AP_LimbRanks; k++) if (dist >= f.limbNear[k]) every = 4u << k;
+        return every;
+    }
     static int AP_AntSlot(int x, int y, int z) { return (int)(((uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)z * 83492791u) & 1023u); }
 
     /// Körper einer Ameise als Kugeln merken (Maße der gezeichneten Formen, etwas knapper)
@@ -858,13 +867,13 @@ namespace AntVis
     }
 
     /// Kugeln der Nachbarinnen in Reichweite anhängen (nicht die eigenen)
-    static void AP_AntsAround(const PoseFrame& f, const AntSim::AntBody& b, unsigned id, std::vector<float4>& around)
+    static void AP_AntsAround(const PoseFrame& f, float3 thorax, float scale, unsigned id, std::vector<float4>& around)
     {
         if (f.antOf.empty()) return;
-        const float reach = 0.30f * m::max(b.scale, 0.5f);
-        const int x0 = (int)std::floor((b.thorax.x - 0.55f) / AP_AntCell), x1 = (int)std::floor((b.thorax.x + 0.55f) / AP_AntCell);
-        const int y0 = (int)std::floor((b.thorax.y - 0.55f) / AP_AntCell), y1 = (int)std::floor((b.thorax.y + 0.55f) / AP_AntCell);
-        const int z0 = (int)std::floor((b.thorax.z - 0.55f) / AP_AntCell), z1 = (int)std::floor((b.thorax.z + 0.55f) / AP_AntCell);
+        const float reach = 0.30f * m::max(scale, 0.5f);
+        const int x0 = (int)std::floor((thorax.x - 0.55f) / AP_AntCell), x1 = (int)std::floor((thorax.x + 0.55f) / AP_AntCell);
+        const int y0 = (int)std::floor((thorax.y - 0.55f) / AP_AntCell), y1 = (int)std::floor((thorax.y + 0.55f) / AP_AntCell);
+        const int z0 = (int)std::floor((thorax.z - 0.55f) / AP_AntCell), z1 = (int)std::floor((thorax.z + 0.55f) / AP_AntCell);
         int seen[27], ns = 0;
         for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++)
         {
@@ -877,12 +886,12 @@ namespace AntVis
             {
                 const float4& c = f.antAt[(size_t)i];
                 const float R = reach + c.w;
-                if (f.antOf[(size_t)i] == id || m::lengthsq(float3(c.x, c.y, c.z) - b.thorax) > R * R) continue;
+                if (f.antOf[(size_t)i] == id || m::lengthsq(float3(c.x, c.y, c.z) - thorax) > R * R) continue;
                 for (int k = 0; k < PoseFrame::AntBalls; k++)
                 {
                     const float4& q = f.antBalls[(size_t)(i * PoseFrame::AntBalls + k)];
                     const float near2 = (reach - 0.06f) + q.w;
-                    if (m::lengthsq(float3(q.x, q.y, q.z) - b.thorax) < near2 * near2) around.push_back(q);
+                    if (m::lengthsq(float3(q.x, q.y, q.z) - thorax) < near2 * near2) around.push_back(q);
                 }
             }
         }
@@ -999,6 +1008,27 @@ namespace AntVis
         for (int k = 0; k < n; k++) q[k] = p[k];
         AP_LimbOutOfBrood(others, q, n, thick, AP_LimbPasses);
         for (int k = 1; k < n; k++) aim[k - 1] = q[k] - p[k];
+    }
+
+    /// Alle vorgemerkten Haltungen auf allen Kernen rechnen
+    static void AP_SolveLimbs(PoseFrame& f)
+    {
+        using AntSim::RigLayout;
+        AntSim::Jobs::ParallelFor((int)f.limbWork.size(), 4, [&f](int from, int to)
+        {
+            static thread_local std::vector<float4> others;
+            const float thin[3] = { 0.006f, 0.006f, 0.006f };
+            for (int i = from; i < to; i++)
+            {
+                const PoseFrame::LimbWork& w = f.limbWork[(size_t)i];
+                others.clear();
+                AP_AntsAround(f, w.thorax, w.scale, w.id, others);
+                if (others.empty()) { w.shift->Aim0(); continue; }
+                for (int k = 0; k < RigLayout::Legs; k++) AP_LimbAim(others, w.leg[k], 4, thin, &w.shift->aim[k * 3]);
+                for (int k = 0; k < 2; k++) AP_LimbAim(others, w.feeler[k], 3, thin, &w.shift->aim[RigLayout::Legs * 3 + k * 2]);
+            }
+        });
+        f.limbWork.clear();
     }
 
     /// Körperzittern: Lasius zittert auf der Stelle mit dem ganzen Körper, wenn sie Pilzsporen bemerkt (Alarm::Shake).
@@ -1227,13 +1257,12 @@ namespace AntVis
                 AP_Rod(f, Part::Femur, b.thorax + fwdG * (0.058f * s), b.head - fwdT * ((queen ? 0.030f : 0.026f) * s), 0.0150f * s, up, data);
             const float3* j = a.joints; // Schlafhaltung (angelegte Fühler, AntBody::awake) kommt schon weich aus AntRig
             static thread_local std::vector<float4> balls;
-            static thread_local std::vector<float4> others;
-            balls.clear(); others.clear();
+            balls.clear();
             if (a.dist < AP_LimbRange) AP_BroodAround(f, b, balls); // von weitem sieht man es nicht
-            // An den Nachbarinnen vorbei rechnet jede Ameise nur jedes limbEvery-te Bild (reihum), dazwischen gilt der gemerkte Versatz. Er folgt
+            // An den Nachbarinnen vorbei rechnet jede Ameise nur alle paar Bilder (reihum, AP_LimbEvery), dazwischen gilt der gemerkte Versatz. Er folgt
             // weich, sonst springen Beine, sobald eine Nachbarin sich rührt. Wer aus der Nähe der Kamera gerät, verliert ihn ebenso weich
             PoseFrame::LimbShift* past = nullptr;
-            bool solve = false;
+            PoseFrame::LimbWork* work = nullptr; // diese Haltung nach dem Zeichnen rechnen (SolveLimbs), gilt ab dem nächsten Bild
             float follow = 1.0f;
             {
                 auto it = f.limbShift.find(f.owner);
@@ -1242,15 +1271,15 @@ namespace AntVis
                 {
                     past = fresh ? &f.limbShift[f.owner] : &it->second;
                     if (near || !past->Idle()) past->seen = f.limbFrame;
-                    solve = near && (f.dt <= 0.0f || (f.limbFrame + a.id) % (unsigned)f.limbEvery == 0);
+                    const bool solve = near && (f.dt <= 0.0f || (f.limbFrame + a.id) % AP_LimbEvery(f, a.dist) == 0);
                     if (f.dt > 0.0f) follow = 1.0f - std::exp(-AP_LimbFollow * f.dt);
-                    if (solve) AP_AntsAround(f, b, a.id, others);
-                    if (!near || (solve && others.empty())) past->Aim0();
+                    if (solve) { f.limbWork.emplace_back(); work = &f.limbWork.back(); work->shift = past; work->thorax = b.thorax; work->scale = b.scale; work->id = a.id; }
+                    if (!near) past->Aim0();
                 }
             }
             const bool brood = !balls.empty() || past != nullptr;
             // erst an den Nachbarinnen vorbei, zuletzt aus der Brut: im Gedränge geht beides nicht immer, helle Brut fällt mehr auf
-            const float thin[3] = { 0.006f, 0.006f, 0.006f }, leg[3] = { 0.014f * s, 0.008f * s, 0.005f * s }, feeler[3] = { 0.009f * s, 0.014f * s, 0.014f * s };
+            const float leg[3] = { 0.014f * s, 0.008f * s, 0.005f * s }, feeler[3] = { 0.009f * s, 0.014f * s, 0.014f * s };
             const float3 sideG = m::normalizesafe(m::cross(up, fwdG), side), upG = m::cross(fwdG, sideG);
             for (int k = 0; k < RigLayout::Legs; k++)
             {
@@ -1264,7 +1293,7 @@ namespace AntVis
                 if (brood)
                 {
                     float3 p[4] = { hip, knee, ankle, foot };
-                    if (!others.empty()) AP_LimbAim(others, p, 4, thin, &past->aim[k * 3]);
+                    if (work) for (int q = 0; q < 4; q++) work->leg[k][q] = p[q];
                     if (past) past->Apply(p, 4, k * 3, follow);
                     // Ausweichen darf ein Bein nie unter oder über dem eigenen Körper hindurch auf die andere Seite schieben
                     const float3 outward = sideG * (float)RigLayout::Side(k);
@@ -1301,7 +1330,7 @@ namespace AntVis
                 if (brood)
                 {
                     const int at = RigLayout::Legs * 3 + sd * 2;
-                    if (!others.empty()) AP_LimbAim(others, p, 3, thin, &past->aim[at]);
+                    if (work) for (int q = 0; q < 3; q++) work->feeler[sd][q] = p[q];
                     if (past) past->Apply(p, 3, at, follow);
                     AP_LimbOutOfBrood(balls, p, 3, feeler);
                 }
@@ -1738,7 +1767,16 @@ namespace AntVis
             out.antRange = m::min(out.antRange, out.antDist[(size_t)ps.avoidAnts]);
         }
         out.limbFrame++;
-        out.limbEvery = m::clamp((m::min((int)out.antDist.size(), ps.avoidAnts) + AP_LimbSolves - 1) / AP_LimbSolves, 1, 6);
+        // Abstände, bis zu denen die nächsten 40, 120 und 300 Tiere liegen
+        for (int k = AP_LimbRanks - 1, end = (int)out.antDist.size(); k >= 0; k--)
+        {
+            const int at = AP_LimbRank[k];
+            out.limbNear[k] = at < end ? 0.0f : AP_AntRange;
+            if (at >= end) continue;
+            std::nth_element(out.antDist.begin(), out.antDist.begin() + at, out.antDist.begin() + end);
+            out.limbNear[k] = out.antDist[(size_t)at];
+            end = at;
+        }
         for (auto it = out.limbShift.begin(); it != out.limbShift.end();) // nicht mehr gezeichnet oder wieder in der eigenen Haltung
             if (out.limbFrame - it->second.seen > 2u) it = out.limbShift.erase(it); else ++it;
         for (int i = 0; i < n && !out.antDist.empty(); i++)
@@ -1816,6 +1854,7 @@ namespace AntVis
             }
             AddAnt(out, look, ps);
         }
+        AP_SolveLimbs(out); // wie die Glieder an Nachbarinnen vorbeikommen, gilt ab dem nächsten Bild
 
         // Tote: liegen auf der Seite, auf dem Abfallhaufen eng beieinander (Spirale je Zelle)
         const auto& corpses = w.Ants.Corpses;

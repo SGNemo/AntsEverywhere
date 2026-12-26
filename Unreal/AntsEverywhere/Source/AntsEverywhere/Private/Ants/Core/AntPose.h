@@ -73,7 +73,7 @@ namespace AntVis
 
     struct PoseSettings
     {
-        int avoidAnts = 300; // so viele Ameisen nah an der Kamera führen Beine und Fühler an Nachbarinnen vorbei (0 = keine)
+        int avoidAnts = 800; // so viele Ameisen nah an der Kamera führen Beine und Fühler an Nachbarinnen vorbei (0 = keine)
         float callowAge = 600.0f;     // so lange (s) ist eine frisch geschlüpfte Arbeiterin noch hell
         float farDistance = 60.0f;    // ab hier (cm) die ganz einfache Ameise
         float sexualDetail = 6.0f;    // Geflügelte (ohne eigene Bewegungsschicht) bis hier (cm) mit Beinen in Ruhehaltung
@@ -137,8 +137,11 @@ namespace AntVis
             bool Idle() const { for (int k = 0; k < Points; k++) if (AntSim::math::lengthsq(aim[k]) + AntSim::math::lengthsq(at[k]) > 1e-8f) return false; return true; }
         };
         std::unordered_map<uint32_t, LimbShift> limbShift;
+        /// Haltungen aus der Simulation, die nach dem Zeichnen gegen die Nachbarinnen gerechnet werden (auf allen Kernen)
+        struct LimbWork { LimbShift* shift = nullptr; float3 thorax; float scale = 1.0f; unsigned id = 0; float3 leg[6][4], feeler[2][3]; };
+        std::vector<LimbWork> limbWork;
         unsigned limbFrame = 0; // zählt die Bilder
-        int limbEvery = 1;      // jede Ameise rechnet nur jedes wievielte Bild neu
+        float limbNear[3] = {}; // Abstände der 40., 120. und 300. Ameise zur Kamera: nähere rechnen öfter neu
         std::vector<int> broodOf; // Nummer des Brutstücks dazu
         /// Uhr der kleinen Eigenbewegungen (Atmen, Kiefer, Larven) in echten Sekunden, der Aufrufer zählt sie weiter. 0 = still
         float time = 0.0f, dt = 0.0f;
