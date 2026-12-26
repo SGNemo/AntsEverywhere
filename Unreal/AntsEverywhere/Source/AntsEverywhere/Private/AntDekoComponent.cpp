@@ -110,25 +110,9 @@ FTransform UAntDekoComponent::Place(const FQuat& Rot, const FVector& At, const F
 	return FTransform(Rot * ImportRot, At, S);
 }
 
-void UAntDekoComponent::PlaceStream(const AntSim::SimWorld& W)
+/// Wasserfläche (Deko::Bach) als Netz mit M_Deko_bach
+void UAntDekoComponent::FillWater(UProceduralMeshComponent* Water, const Deko::Bach& B, const FVector& F)
 {
-	Deko::Bach B;
-	bStream = Deko::BuildBach(W, B);
-	if (StreamWater) StreamWater->ClearAllMeshSections();
-	auto Show = [&](UStaticMeshComponent* C) { if (C) C->SetVisibility(bStream && bVisibleNow); };
-	Show(StreamRock);
-	Show(StreamFall);
-	if (!bStream) return;
-
-	if (!StreamWater)
-	{
-		StreamWater = NewObject<UProceduralMeshComponent>(GetOwner(), TEXT("Bach_Wasser"), RF_Transient);
-		StreamWater->SetupAttachment(this);
-		StreamWater->SetMobility(EComponentMobility::Movable);
-		StreamWater->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		StreamWater->SetCastShadow(false); // liegt im Bett, darunter ist nichts
-		StreamWater->RegisterComponent();
-	}
 	const int32 n = (int32)B.pos.size();
 	TArray<FVector> V, N;
 	TArray<FVector2D> Tief, Fluss;
@@ -152,14 +136,35 @@ void UAntDekoComponent::PlaceStream(const AntSim::SimWorld& W)
 	static const TArray<FVector2D> NoUv;
 	static const TArray<FLinearColor> NoColors;
 	static const TArray<FProcMeshTangent> NoTangents;
-	StreamWater->CreateMeshSection_LinearColor(0, V, Tri, N, Tief, Fluss, NoUv, NoUv, NoColors, NoTangents, false);
+	Water->CreateMeshSection_LinearColor(0, V, Tri, N, Tief, Fluss, NoUv, NoUv, NoColors, NoTangents, false);
 	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/M_Deko_bach.M_Deko_bach"), AAntTerrarium::MaterialFolder), nullptr, LOAD_NoWarn | LOAD_Quiet))
 	{
 		UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(M, this);
-		const FVector F = SimSpace::ToUE(B.fall);
 		Mid->SetVectorParameterValue(TEXT("Fall"), FLinearColor(F.X, F.Y, F.Z));
-		StreamWater->SetMaterial(0, Mid);
+		Water->SetMaterial(0, Mid);
 	}
+}
+
+void UAntDekoComponent::PlaceStream(const AntSim::SimWorld& W)
+{
+	Deko::Bach B;
+	bStream = Deko::BuildBach(W, B);
+	if (StreamWater) StreamWater->ClearAllMeshSections();
+	auto Show = [&](UStaticMeshComponent* C) { if (C) C->SetVisibility(bStream && bVisibleNow); };
+	Show(StreamRock);
+	Show(StreamFall);
+	if (!bStream) return;
+
+	if (!StreamWater)
+	{
+		StreamWater = NewObject<UProceduralMeshComponent>(GetOwner(), TEXT("Bach_Wasser"), RF_Transient);
+		StreamWater->SetupAttachment(this);
+		StreamWater->SetMobility(EComponentMobility::Movable);
+		StreamWater->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		StreamWater->SetCastShadow(false); // liegt im Bett, darunter ist nichts
+		StreamWater->RegisterComponent();
+	}
+	FillWater(StreamWater, B, SimSpace::ToUE(B.fall));
 	StreamWater->SetVisibility(bVisibleNow);
 
 	auto Make = [&](const TCHAR* Name, bool bShadow) -> UStaticMeshComponent*
@@ -484,7 +489,8 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 				// (SoilSettings::startMoisture), sonst stünde sie als dunkleres Rechteck darin; der Boden oben ist trocken
 				// y = -1: wie die an die Scheibe gedrückte Erde im Becken färben (SAND_HLSL)
 				const double Steil = FMath::Clamp((0.75 - F.normal[i].y) / 0.4, 0.0, 1.0);
-				Uv.Add(FVector2D(0.45 * Steil, -Steil));
+				const double Bach = i < (int32)F.nass.size() ? F.nass[i] : 0.0; // Ufer des Bachs
+				Uv.Add(FVector2D(FMath::Max(0.45 * Steil, Bach), -Steil));
 			}
 			Tri.Reserve((int32)F.tri.size());
 			for (size_t k = 0; k + 2 < F.tri.size(); k += 3)
@@ -496,6 +502,14 @@ void UAntDekoComponent::BuildUmland(const AntSim::SimWorld& W, UMaterialInterfac
 			}
 			C->CreateMeshSection_LinearColor(0, V, Tri, N, Uv, NoColors, NoTangents, false);
 			if (Soil) C->SetMaterial(0, Soil);
+		}
+		// ---- Der Bach läuft vorn weiter
+		if (!F.bach.tri.empty())
+		{
+			UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(GetOwner(), MakeUniqueObjectName(GetOwner(), UProceduralMeshComponent::StaticClass(), TEXT("Umland_Bach")), RF_Transient);
+			C->SetCastShadow(false);
+			Add(C);
+			FillWater(C, F.bach, FVector(1000.0, 1000.0, 0.0)); // kein Wasserfall hier: keine Ringe, keine Blasen
 		}
 		// ---- Bewuchs und Steine
 		TArray<TArray<FTransform>> T;

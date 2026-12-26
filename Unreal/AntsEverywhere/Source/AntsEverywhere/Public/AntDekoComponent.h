@@ -13,7 +13,7 @@ class UProceduralMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 namespace AntSim { class SimWorld; }
-namespace Deko { struct Bruch; }
+namespace Deko { struct Bruch; struct Bach; }
 
 UCLASS(ClassGroup = (AntsEverywhere))
 class ANTSEVERYWHERE_API UAntDekoComponent : public USceneComponent
@@ -58,6 +58,7 @@ private:
 	void PlaceAll(AntSim::SimWorld& World);
 	/// Bach mit Wasserfall (AntSim::Habitat::Stream); ohne Bach verschwindet alles.
 	void PlaceStream(const AntSim::SimWorld& World);
+	void FillWater(class UProceduralMeshComponent* Water, const Deko::Bach& B, const FVector& Fall);
 	void FollowGround(const AntSim::SimWorld& World);
 	void BuildUmland(const AntSim::SimWorld& World, UMaterialInterface* Soil, float GroundZ);
 

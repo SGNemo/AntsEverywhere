@@ -58,7 +58,7 @@ if "nur-kern" not in sys.argv:
     K.manifest["SM_Bachfels"] = {k: v for k, v in B.fertig["SM_Bachfels"].items() if k != "quelle"}
     B.bilder("T_Deko_wand", "rock_face_01", "", 2048, 1024)
     # Wasserhaut aus felsfall.py: UV = (quer cm, Laufzeit in 1/12 s), daran fließt das Material: Wo das Wasser schnell ist, zieht sich das Muster von
-    # selbst in die Länge. Eckenfarbe: R = Abstand zum Rand (1 = 0,1 cm), G = Luft im Wasser (weiß), B = Fuß über dem Becken.
+    # selbst in die Länge. Eckenfarbe: R = Rand (0 = am Fels), G = Luft im Wasser (weiß), B = Dicke / 0,3 cm.
     w = netz("wasserfall", q["wv"], q["wf"])
     w.polygons.foreach_set("use_smooth", np.ones(len(w.polygons), bool))
     uv = w.uv_layers.new(name="UVMap")
@@ -66,8 +66,9 @@ if "nur-kern" not in sys.argv:
     w.loops.foreach_get("vertex_index", li)
     wd = q["wd"][li]
     uv.data.foreach_set("uv", np.c_[wd[:, 3], wd[:, 4] * 12].astype(np.float32).ravel())
+    w.normals_split_custom_set_from_vertices(q["wn"].tolist())                                # aus dem Raster, glatter als aus den Dreiecken
     a = w.color_attributes.new("Rand", "FLOAT_COLOR", "POINT")
-    a.data.foreach_set("color", np.c_[q["wd"][:, :3], np.ones(len(q["wd"]))].astype(np.float32).ravel())
+    a.data.foreach_set("color", np.c_[q["wd"][:, :2], q["wd"][:, 5] / .3, np.ones(len(q["wd"]))].astype(np.float32).ravel())
     w.color_attributes.active_color = a
     K.save("SM_Wasserfall", w, "wasserfall")
     with open(os.path.join(K.OUT, "bach.json"), "w", encoding="utf-8") as f:

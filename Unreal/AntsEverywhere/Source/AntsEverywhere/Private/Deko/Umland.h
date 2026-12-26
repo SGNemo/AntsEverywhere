@@ -7,6 +7,7 @@
 
 #include <vector>
 
+#include "BachForm.h"
 #include "DekoLayout.h"
 
 namespace Deko
@@ -17,6 +18,8 @@ namespace Deko
 	{
 		std::vector<AntSim::float3> pos, normal; // cm, Sim-Achsen
 		std::vector<int> tri;                    // Vorderseite gegen den Uhrzeigersinn (rechte Hand, y oben)
+		std::vector<float> nass;                 // Nässe des Bodens je Ecke am Bach (0..1,1), leer = überall trocken
+		Bach bach;                               // Wasserfläche, nur im Feld vorn
 		std::vector<Inst> inst;                  // column = -1: folgt keinem Boden
 	};
 

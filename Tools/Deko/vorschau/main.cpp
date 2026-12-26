@@ -77,6 +77,7 @@ int main(int argc, char** argv)
 	{
 		const std::string k = dir + "/umland" + std::to_string(s);
 		Dump(k + "_p.bin", um[s].pos); Dump(k + "_n.bin", um[s].normal); Dump(k + "_i.bin", um[s].tri);
+		if (!um[s].bach.tri.empty()) { Dump(dir + "/ulauf_p.bin", um[s].bach.pos); Dump(dir + "/ulauf_t.bin", um[s].bach.tief); Dump(dir + "/ulauf_i.bin", um[s].bach.tri); }
 		std::fprintf(fu, "%s[", s ? ",\n" : "");
 		for (size_t i = 0; i < um[s].inst.size(); i++)
 		{
