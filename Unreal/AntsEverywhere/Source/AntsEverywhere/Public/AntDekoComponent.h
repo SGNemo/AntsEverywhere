@@ -39,6 +39,8 @@ public:
 	/// Krümel, Steinchen und Wurzeln auf der offenen Erde vor dem Nest (Deko/Bruch.h); nullptr = Öffnung zu.
 	/// Portionsweise, je Aufruf eine Sorte (Step zählt weiter, false = fertig): alles auf einmal gab einen Ruckler.
 	bool ShowBruch(const Deko::Bruch* B, int32& Step);
+	/// Entfernt eines der ausgeblendeten Bauteile dazu.
+	void DropBruch();
 	/// So viel (cm) muss eine Kamera an Eye steigen, um über das Moospolster zu schauen, in dem sie steckt; 0 = frei.
 	float MossLift(const FVector& Eye) const;
 	/// Nach einem Neustart der Simulation neu verteilen.

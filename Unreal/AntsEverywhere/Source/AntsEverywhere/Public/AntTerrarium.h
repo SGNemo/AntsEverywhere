@@ -217,6 +217,8 @@ public:
 		float CreaturesMs = 0.f;   // Beine, Auswahl, Instanzen der Ameisen (Spiel-Thread)
 		float BodyMs = 0.f;        // Körper bewegen (Hintergrund, mit den Sim-Ticks)
 		float PheromoneMs = 0.f;
+		float NestMs = 0.f;        // Nestlicht: Lampen, Öffnung, Krümel (Spiel-Thread)
+		float HabitatMs = 0.f;     // Deko, Erdwand, Schalen, Licht (Spiel-Thread, zählt in CreaturesMs mit)
 	};
 	FFramePerf Perf;
 	/// Wartet, bis der Hintergrund-Durchlauf der Simulation fertig ist. Vor jedem Schreiben in die Simulation aufrufen.
@@ -327,6 +329,8 @@ private:
 	FVector FillGoal = FVector::ZeroVector, FillAim = FVector::ZeroVector; // wo es steht, wohin es leuchtet
 	int32 GrubeShown = -2;   // Seite der Öffnung, die M_Sand kennt (-1 = zu)
 	float NestTimer = 0.f;   // bis zum nächsten Nachrechnen der Öffnung (das Nest wächst weiter)
+	/// Nestlicht ist ganz zu: seine ausgeblendeten Bauteile nach und nach entfernen.
+	void TidyNestLight();
 	void UpdateNestLight(float DeltaSeconds);
 	bool bXRayShown = false;
 	/// Zimmer-Hintergrund im Röntgen-Modus ausblenden (das Licht dimmt UAntHabitatComponent).

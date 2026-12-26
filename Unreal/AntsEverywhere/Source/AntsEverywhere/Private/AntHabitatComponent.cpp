@@ -92,6 +92,8 @@ bool UAntHabitatComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 	return Deko && Deko->ShowBruch(B, Step);
 }
 
+void UAntHabitatComponent::DropBruch() { if (Deko) Deko->DropBruch(); }
+
 // ---------------------------------------------------------------- Teile
 
 UMaterialInterface* UAntHabitatComponent::LoadMat(const TCHAR* Name, const FLinearColor& Fallback)
