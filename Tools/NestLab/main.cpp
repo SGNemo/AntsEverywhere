@@ -380,7 +380,7 @@ static int Seiten(char** v)
 	for (int from = 0; from < 4; from++)
 	{
 		NestWindow own; own.Build(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, from, 1.3f, 1.0f, nullptr, &heart, &keep, &brut);
-		const NestView a = own.Look(g, w.Soil.Cells, from);
+		const NestView a = own.Look(g, w.Soil.Cells, w.Soil.InitialHeight, from);
 		NestView n; const int s = NestWindow::BestSide(g, w.Soil.Cells, w.Soil.InitialHeight, w.Ants.DistOut, from, &heart, &keep, &brut, n);
 		const float3 m = (n.lo + n.hi) * 0.5f, k = n.hi - n.lo;
 		std::printf("Blick von %d: eigene Seite frei %.0f %% bei %.0f/%.0f Grad; geöffnet %d, frei %.0f %% bei %.0f/%.0f Grad, Mitte %.1f %.1f %.1f, Kasten %.1f x %.1f x %.1f\n", from, 100 * a.seen, a.down, a.turn, s, 100 * n.seen, n.down, n.turn, m.x, m.y, m.z, k.x, k.y, k.z);

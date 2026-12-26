@@ -400,7 +400,7 @@ namespace AntSim
             j.distOut = DistOut; j.distRest = DistRest; j.distBrood = DistBrood; j.distPupa = DistPupa; j.exitMark = ExitMark; j.digPher = DigPher; j.pherBlock = PherBlocks;
             j.queueOut = queueOut; j.queueRest = queueRest; j.queueBrood = queueBrood; j.queuePupa = queuePupa; j.queueStray = queueStray; j.distStray = DistStray; j.queueLen = queueLen; j.stats = Stats;
             j.tipRequest = tipRequest;
-            j.distFree = DistFree; j.queueFree = queueFree; j.crowdGrid = CrowdGrid; j.freeDoor = s->tasks.foragerDoor;
+            j.distFree = DistFree; j.queueFree = queueFree; j.crowdGrid = CrowdGrid; j.freeDoor = math::max(s->tasks.foragerDoor, RestDoor());
             if (s->tasks.tasksOn && s->tasks.restRoom > 0.0f) j.restLoad = RestLoad;
             j.deepen = Deepen; { const float tight = TaskRules::Tight(s->tasks, Stats[AntStat::RestWaiting], ActiveAnts()); j.restRoom = s->tasks.restRoom * tight; j.restAir = s->tasks.restAir * tight; } j.restRoomTunnel = s->tasks.restRoomTunnel;
             // Riecht es im Nest nach Pilz, lohnt sich der Umzug in eine tiefere Kammer eher (Stroeymeyt 2018: Brut tiefer)
@@ -501,7 +501,7 @@ namespace AntSim
             if (foodOn && World != nullptr) j.forage = World->Foraging.View(*World, tickSeconds);
             j.corpses = Corpses; j.midden = Midden; j.corpseCount = Stats[AntStat::Corpses];
             if (World != nullptr) j.sick = World->Hygiene.Sick;
-            j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks;
+            j.tasksOn = (byte)(tasksOn ? 1 : 0); j.ts = s->tasks; j.ts.restDoor = RestDoor();
             j.workers = (float)ActiveAnts() - 1.0f; j.lazyShare = TaskRules::LazyShare(s->tasks, j.workers);
             j.heapAt = Ants[0].cell;
             j.maxDepth = Stats[AntStat::MaxDepth];

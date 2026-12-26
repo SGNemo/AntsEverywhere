@@ -333,7 +333,14 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 		P.X = Q.column % g.size.x; P.Z = Q.column / g.size.x;
 		P.Ground = W.Soil.InitialHeight[Q.column];
 		P.Height = Q.height;
+		P.Yaw = Q.yaw;
+		P.bSpoil = Deko::Aushubkruemel(Q.mesh, Q.scale);
 		P.T = X;
+		if (P.bSpoil && P.Height < 0.f) // Vorrat für den Aushub: unsichtbar, bis FollowGround ihn braucht
+		{
+			P.Shown = DekoHidden;
+			T[Q.mesh][Index].SetScale3D(FVector(0.0001));
+		}
 		Pieces.Add(P);
 	}
 	for (int32 i = 0; i < Deko::MeshCount; i++)
@@ -400,6 +407,8 @@ void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W, const AntSim::Cu
 		int32 Diff = W.Soil.HeightMap[P.X + g.size.x * P.Z] + 1 - P.Ground; // HeightMap = oberste volle Zelle
 		if (Cut.open && OverPit(P)) Diff = DekoHidden; // steht über der Grube
 		else if (P.bFixed) Diff = 0;
+		else if (P.bSpoil && P.Height < 0.f && Diff < 1) Diff = DekoHidden;     // Vorrat: noch kein Aushub hier
+		else if (Diff > 0 && P.bSpoil) {}                                    // Aushub ist selbst krümelig
 		else if (Diff * g.cell > P.Height || Diff < -8) Diff = DekoHidden;      // verschüttet oder in den Schacht gefallen
 		else if (Diff > 0) Diff = 0;                                        // steckt halb im Aushub
 		if (Diff == P.Shown) continue;
@@ -408,6 +417,16 @@ void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W, const AntSim::Cu
 		if (!C) continue;
 		FTransform X = P.T;
 		if (Diff == DekoHidden) X.SetScale3D(FVector(0.0001));
+		else if (Diff > 0)
+		{
+			float H = 0.f;
+			AntSim::float3 Up;
+			const float Fit = Deko::Aushub(W, P.X + g.size.x * P.Z, Deko::Fleckrand(P.Mesh) * (float)P.T.GetScale3D().X / ImportScale / g.cell, H, Up);
+			const FQuat Rot = FQuat::FindBetweenNormals(FVector::UpVector, SimSpace::ToUE(Up).GetSafeNormal()) * FQuat(FVector::UpVector, -P.Yaw);
+			FVector At = P.T.GetLocation();
+			At.Z = g.origin.y + H * g.cell - 0.005;
+			X = FTransform(Rot * ImportRot, At, P.T.GetScale3D() * Fit);
+		}
 		else X.AddToTranslation(FVector(0, 0, Diff * g.cell));
 		C->UpdateInstanceTransform(P.Index, X, false, false, true);
 		Dirty.AddUnique(C);

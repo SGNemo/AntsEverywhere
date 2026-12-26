@@ -1,8 +1,9 @@
-// dekoszene AUSGABE-ORDNER [Stunden] [Ameisen] [rund] [bach] [alt]: rechnet das Terrarium, schreibt Sandoberfläche und Deko für bild.py
+// dekoszene AUSGABE-ORDNER [Stunden] [Ameisen] [rund] [bach] [alt] [stand=DATEI.antsave]: rechnet das Terrarium, schreibt Sandoberfläche und Deko für bild.py
 #include "BachForm.h"
 #include "DekoLayout.h"
 #include "Umland.h"
 #include "Erdwand.h"
+#include "antsim/SaveGame.h"
 #include "antsim/SurfaceNetsJob.h"
 #include <cstdio>
 #include <cstdlib>
@@ -35,6 +36,17 @@ int main(int argc, char** argv)
 	}
 	AntSim::SimWorld w;
 	w.Init(&soil, &ants, 1, &mot);
+	for (int i = 4; i < argc; i++)
+		if (std::string(argv[i]).rfind("stand=", 0) == 0)              // Spielstand statt frischem Becken
+		{
+			FILE* fs = std::fopen(argv[i] + 6, "rb");
+			if (!fs) { std::perror(argv[i]); return 1; }
+			std::vector<AntSim::byte> d;
+			for (int c; (c = std::fgetc(fs)) != EOF;) d.push_back((AntSim::byte)c);
+			std::fclose(fs);
+			const auto e = AntSim::SaveGame::Load(d.data(), d.size(), w, &soil, &ants, &mot);
+			if (e != AntSim::SaveError::None) { std::printf("Spielstand: Fehler %d\n", (int)e); return 1; }
+		}
 	std::vector<Deko::Inst> inst;
 	Deko::Build(w, inst);
 	std::vector<AntSim::GroundGrain> grains;
@@ -135,13 +147,21 @@ int main(int argc, char** argv)
 	std::fprintf(f, "],\n\"inst\":[");
 	int cnt[Deko::MeshCount] = {}, buried = 0;
 	bool first = true;
-	for (const Deko::Inst& q : inst)
+	for (Deko::Inst q : inst)
 	{
 		float dy = 0;
 		if (q.column >= 0)
 		{
 			dy = g.origin.y + (float)(w.Soil.HeightMap[q.column] + 1) * g.cell - q.ground;
-			if (dy > q.height) { buried++; continue; }
+			if (dy > 0 && Deko::Aushubkruemel(q.mesh, q.scale))
+			{
+				float h;
+				q.scale *= Deko::Aushub(w, q.column, Deko::Fleckrand(q.mesh) * q.scale / g.cell, h, q.up);
+				q.pos.y = g.origin.y + h * g.cell - 0.005f;
+				dy = 0;
+			}
+			else if (q.height < 0.0f) continue; // Vorrat ohne Aushub
+			if (dy > std::fmax(q.height, 0.0f)) { buried++; continue; }
 			if (dy > 0) dy = 0;
 		}
 		cnt[q.mesh]++;

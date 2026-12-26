@@ -37,6 +37,41 @@ namespace AntSim
         return cells[grid.Index(x, h, z)] == CellType::Air;
     }
 
+    bool SurfaceNetsJob::SpoilTop(int x, int z, int y, float& H) const
+    {
+        if (x < 0 || z < 0 || x >= grid.size.x || z >= grid.size.z || y < 1 || y + 3 >= grid.size.y || grid.InGap(x)) return false;
+        if (grid.Round() && !math::all(grid.PullIn(int3(x, 0, z)) == int3(x, 0, z))) return false;
+        if ((float)(y + 2) < startSurface[x + grid.size.x * z]) return false;
+        if (Solid(int3(x, y + 3, z))) return false;
+        for (int k = y + 2; k >= y - 1; k--)
+        {
+            const int i = grid.Index(x, k, z);
+            if (cells[i] == CellType::Solid) return false;
+            if (!Solid(int3(x, k, z))) continue;
+            H = (float)k + (fill.IsCreated() ? fill[i] * (1.0f / CellFill::Full) : 1.0f);
+            return true;
+        }
+        return false;
+    }
+
+    bool SurfaceNetsJob::SpoilHeight(int x, int z, int y, float& H) const
+    {
+        float mid;
+        if (!SpoilTop(x, z, y, mid)) return false;
+        float sum = 0.0f, wSum = 0.0f;
+        for (int dz = -1; dz <= 1; dz++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            float h = mid;
+            if ((dx != 0 || dz != 0) && !SpoilTop(x + dx, z + dz, y, h)) continue;
+            const float w = (dx == 0 ? 2.0f : 1.0f) * (dz == 0 ? 2.0f : 1.0f);
+            sum += w * h;
+            wSum += w;
+        }
+        H = sum / wSum;
+        return true;
+    }
+
     float SurfaceNetsJob::Density(int3 p) const
     {
         bool outside = !grid.InBounds(p) && p.y < grid.size.y;
@@ -195,6 +230,16 @@ namespace AntSim
                             nrm = math::normalizesafe(float3(-dx, 1.0f, -dz), float3(0.0f, 1.0f, 0.0f));
                         }
                     }
+                }
+                else if (wallAxes == 0 && !rim &&
+                    SpoilHeight(q.x, q.z, q.y, h00) && SpoilHeight(q.x + 1, q.z, q.y, h10) &&
+                    SpoilHeight(q.x, q.z + 1, q.y, h01) && SpoilHeight(q.x + 1, q.z + 1, q.y, h11))
+                {
+                    // Aushub: Auf dem Raster warf jede Stufe bei flacher Sonne einen eckigen schwarzen Schatten
+                    const float sx = local.x, sz = local.z;
+                    pos.y = grid.origin.y + math::lerp(math::lerp(h00, h10, sx), math::lerp(h01, h11, sx), sz) * grid.cell;
+                    const float dx = math::lerp(h10 - h00, h11 - h01, sz), dz = math::lerp(h01 - h00, h11 - h10, sx);
+                    nrm = math::normalizesafe(float3(-dx, 1.0f, -dz), float3(0.0f, 1.0f, 0.0f));
                 }
             }
 
