@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 107  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 108  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -567,15 +567,35 @@ def sand_material(tex):
 
 
 ERDWAND_HLSL = r"""
-// Erdwand (Deko/Erdwand.h): Bodenprofil aus Foto-Scans, 64 x 48 cm. Das Bild hat 64 Punkte je cm; geht die Kamera näher, legt sich
-// dasselbe Krümelfoto darüber wie auf der Erde im Becken (1,144 cm groß), sonst würde die Wand dort weich.
-float nah = saturate((26.0 - Weit) / 18.0);
-float hell = dot(FeinA, float3(0.30, 0.59, 0.11)) * 4.2;                 // im Mittel 1
-float3 c = Farbe * lerp(1.0, clamp(hell, 0.35, 1.9), 0.75 * nah);
-Hang = normalize(float3(Relief.xy + (FeinN.xy * 2.0 - 1.0) * 0.85 * nah, max(Relief.z, 0.15)));
-Rau = lerp(max(Arh.g, 0.80), 0.92, nah * 0.5);
-Schatten = Arh.r;
-return c * lerp(0.75, 1.0, Arh.r);
+// Erdwand (Deko/Erdwand.h): Bodenprofil aus Foto-Scans, 64 x 48 cm. Das Bild hat 64 Punkte je cm und liegt flach auf der Wand:
+// an Überhängen und Kanten zieht es sich, und ganz nah wird es weich. Darum liegen darüber dieselben Krümelfotos wie auf der Erde
+// im Becken, dreiseitig in Weltmaßen (5 cm und 1,144 cm groß, beide farblos mit mittlerer Helligkeit 0,245).
+float3 n = normalize(N), w = pow(abs(n), float3(4.0, 4.0, 4.0));
+w = max(w - 0.02, 0.0); w /= w.x + w.y + w.z;
+float px = max(Weit, 0.0) * 0.00055, nah = saturate((30.0 - Weit) / 20.0);
+float zug = smoothstep(0.80, 0.40, max(abs(n.x), abs(n.y)));             // wie stark das Bild hier verzogen ist
+float3 q = P / 5.0 + 0.23, z = P / 1.144 + 0.61;
+float lq = max(log2(px * 4096.0 / 5.0) - 0.5, 0.0), lz = max(log2(px * 2048.0 / 1.144) - 0.5, 0.0);
+float grob = 0.0, fein = 0.0;
+float3 g = float3(0.0, 0.0, 0.0);
+#define LAGE(gew, uvq, uvz, X, Y) \
+	BRANCH if (gew > 0.0) \
+	{ \
+		grob += gew * Texture2DSampleLevel(DetA, DetASampler, uvq, lq).g; fein += gew * Texture2DSampleLevel(FeinA, FeinASampler, uvz, lz).g; \
+		float2 b = (Texture2DSampleLevel(DetN, DetNSampler, uvq, lq).xy * 2.0 - 1.0) + 0.6 * nah * (Texture2DSampleLevel(FeinN, FeinNSampler, uvz, lz).xy * 2.0 - 1.0); \
+		g += gew * (X * b.x - Y * b.y); \
+	}
+LAGE(w.x, q.yz, z.yz, float3(0.0, 1.0, 0.0), float3(0.0, 0.0, 1.0))
+LAGE(w.y, q.xz, z.xz, float3(1.0, 0.0, 0.0), float3(0.0, 0.0, 1.0))
+LAGE(w.z, q.xy, z.xy, float3(1.0, 0.0, 0.0), float3(0.0, 1.0, 0.0))
+#undef LAGE
+float krume = clamp(grob / 0.245, 0.3, 2.2), korn = clamp(fein / 0.245, 0.35, 1.9), stark = max(zug, 0.75 * nah);
+float3 ton = Texture2DSampleLevel(Bild, BildSampler, UV, 5.0).rgb;        // nur die Tönung der Schicht
+float3 c = lerp(Farbe, ton, 0.92 * zug) * lerp(1.0, krume, stark) * lerp(1.0, korn, 0.70 * nah);
+Hang = normalize(normalize(lerp(Relief, n, 0.85 * zug)) + (g - n * dot(g, n)) * 0.9 * stark);
+Schatten = lerp(Arh.r, 1.0, zug) * lerp(1.0, saturate(0.45 + 0.6 * krume), stark);
+Rau = lerp(max(Arh.g, 0.80), 0.92, stark);
+return c * lerp(0.75, 1.0, Schatten);
 """
 
 
@@ -583,35 +603,36 @@ def erdwand_material(tex):
     """Schnitt durch den Boden in der Umgebung Natur. UV und Tangenten kommen aus dem Netz, das Relief aus dem Normalenbild."""
     m = new_material("M_Erdwand")
     m.set_editor_property("two_sided", True)
+    m.set_editor_property("tangent_space_normal", False)
     S = unreal.MaterialSamplerType
     uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -1300, 0)
-    klein = expr(m, unreal.MaterialExpressionMultiply, -1100, 500)
-    teil = expr(m, unreal.MaterialExpressionConstant2Vector, -1300, 550)
-    setp(teil, "r", 64.0 / 1.144)
-    setp(teil, "g", 48.0 / 1.144)
-    MEL.connect_material_expressions(uv, "", klein, "A")
-    MEL.connect_material_expressions(teil, "", klein, "B")
 
-    def bild(t, art, y, name, ort):
+    def bild(t, art, y, name):
         e = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -800, y)
         e.set_editor_property("parameter_name", name)
         e.set_editor_property("texture", t)
         e.set_editor_property("sampler_type", art)
-        MEL.connect_material_expressions(ort, "", e, "UVs")
+        MEL.connect_material_expressions(uv, "", e, "UVs")
         return e
+    welt = expr(m, unreal.MaterialExpressionTransform, -550, 50)      # Vorgabe: von der Tangente in die Welt
+    welt.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    if not MEL.connect_material_expressions(bild(tex["wandN"], S.SAMPLERTYPE_NORMAL, 50, "Relief"), "RGB", welt, ""):
+        warn("Erdwand: Relief nicht verbunden")
     cu = expr(m, unreal.MaterialExpressionCustom, -300, 0)
     cu.set_editor_property("code", ERDWAND_HLSL)
     cu.set_editor_property("description", "Erdwand mit Krümeln für die Nähe")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    cu.set_editor_property("inputs", [custom_input(n) for n in ("Farbe", "Relief", "Arh", "FeinA", "FeinN", "Weit")])
     F1, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT3
+    ein = (("Farbe", bild(tex["wandA"], S.SAMPLERTYPE_COLOR, -200, "Farbe"), "RGB"), ("Relief", welt, ""), ("Arh", bild(tex["wandARH"], S.SAMPLERTYPE_MASKS, 300, "Schatten_Rauheit"), "RGB"),
+           ("UV", uv, ""), ("P", expr(m, unreal.MaterialExpressionLocalPosition, -800, 550), ""), ("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -800, 650), ""),
+           ("Weit", expr(m, unreal.MaterialExpressionPixelDepth, -800, 750), ""), ("Bild", tex_object(m, tex["wandA"], S.SAMPLERTYPE_COLOR, -800, 850, "Toenung"), ""),
+           ("DetA", tex_object(m, tex["detA"], S.SAMPLERTYPE_COLOR, -800, 1000, "Koerner_Farbe"), ""), ("DetN", tex_object(m, tex["detN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 1150, "Koerner_Relief"), ""),
+           ("FeinA", tex_object(m, tex["feinA"], S.SAMPLERTYPE_COLOR, -800, 1300, "Fein_Farbe"), ""), ("FeinN", tex_object(m, tex["feinN"], S.SAMPLERTYPE_LINEAR_COLOR, -800, 1450, "Fein_Relief"), ""))
+    cu.set_editor_property("inputs", [custom_input(n) for n, _, _ in ein])
     cu.set_editor_property("additional_outputs", [custom_output("Hang", F3), custom_output("Rau", F1), custom_output("Schatten", F1)])
-    for src, name in ((bild(tex["wandA"], S.SAMPLERTYPE_COLOR, -200, "Farbe", uv), "Farbe"), (bild(tex["wandN"], S.SAMPLERTYPE_NORMAL, 50, "Relief", uv), "Relief"),
-                      (bild(tex["wandARH"], S.SAMPLERTYPE_MASKS, 300, "Schatten_Rauheit", uv), "Arh"), (bild(tex["feinA"], S.SAMPLERTYPE_COLOR, 550, "Fein_Farbe", klein), "FeinA"),
-                      (bild(tex["feinN"], S.SAMPLERTYPE_LINEAR_COLOR, 800, "Fein_Relief", klein), "FeinN")):
-        if not MEL.connect_material_expressions(src, "RGB", cu, name):
+    for name, src, aus in ein:
+        if not MEL.connect_material_expressions(src, aus, cu, name):
             warn("Erdwand: Eingang %s nicht verbunden" % name)
-    MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionPixelDepth, -800, 1050), "", cu, "Weit")
     P = unreal.MaterialProperty
     for aus, ziel in (("", P.MP_BASE_COLOR), ("Hang", P.MP_NORMAL), ("Rau", P.MP_ROUGHNESS), ("Schatten", P.MP_AMBIENT_OCCLUSION)):
         MEL.connect_material_property(cu, aus, ziel)

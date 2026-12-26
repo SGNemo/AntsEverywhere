@@ -41,7 +41,11 @@ namespace Deko
 			const float unten = Weich(26.0f, 46.0f, t);
 			// Die durchwurzelte Narbe hält zusammen und steht über, gleich darunter ist die Erde ausgebrochen
 			const float narbe = Ueberhang(x) * (1.0f - Weich(0.25f, 1.1f, t)) * Weich(-0.15f, 0.15f, t);
-			return Flach + m::max(0.0f, ScanHoehe(x, t) - 0.30f) * Weich(-0.12f, 0.45f, t) + narbe + 2.2f * unten * unten;
+			// Klumpen von 2 bis 8 mm im Wurzelfilz: Hier oben zeigt der Scan nur Laub, ganz nah wäre die Narbe ein glatter Wulst
+			const float band = Weich(0.05f, 0.45f, t) * (1.0f - Weich(2.0f, 4.5f, t));
+			float klumpen = 0.0f;
+			if (band > 0.0f) klumpen = 0.34f * std::sqrt(m::max(0.0f, AntSim::noise::cnoise(float2(x * 1.7f, t * 2.1f + 5.0f)))) + 0.22f * std::sqrt(m::max(0.0f, AntSim::noise::cnoise(float2(x * 4.1f + 9.0f, t * 4.4f))));
+			return Flach + band * klumpen + m::max(0.0f, ScanHoehe(x, t) - 0.30f) * Weich(-0.12f, 0.45f, t) + narbe + 2.2f * unten * unten;
 		}
 
 		/// Zeilen der Wand, Tiefe unter der Oberfläche als Anteil: oben alle 1,5 mm, unter dem Becken gröber
@@ -142,6 +146,13 @@ namespace Deko
 				// Moos hängt als Polster über die Kante
 				if (b < 0.22f + 0.60f * moos) Setzen(MoosA + (int)(g * 3.999f), x, 0.02f + 0.40f * a * a, ueber * (0.55f + 0.4f * d), 0.30f + 0.42f * c1, 0.35f + 1.2f * a, 0.4f * (e - 0.5f), dreh, d);
 				if (k % 9 == 0) Setzen(WurzelA + (int)(a * 3.999f), x + 0.4f * (b - 0.5f), 0.16f + 0.25f * c1, 0.06f + 0.75f * ueber, 0.65f + 0.65f * d, 0.0f, 0.3f * (e - 0.5f), Aussen(x) + 0.6f * (g - 0.5f), b);
+				// Lose Krümel und Bröckchen auf und unter der Kante
+				for (int q = 0; q < 7; q++)
+				{
+					const float kx = x + Schritt * z.Next(), h1 = z.Next(), kt = 0.05f + 2.6f * h1 * h1, h2 = z.Next(), kg = 0.035f + 0.04f * h1 + 0.22f * h2 * h2 * h2 * h2 * h2 * h2;
+					const float kd = 2.0f * Pi * z.Next();
+					if (kt < 0.5f || Fest(i, kt + 0.2f)) Setzen(KrumeA + (q & 1), kx, kt, m::max(0.02f, Vor(kx + versatz, kt) - 0.12f * kg), kg, 0.7f * (h2 - 0.3f), 0.8f * (h1 - 0.5f), kd, h1);
+				}
 				if (c1 < 0.055f) Setzen(FalllaubA + (int)(a / 1.0001f * 15.999f), x, -0.10f, ueber * 0.8f, 0.55f + 0.5f * d, 0.3f + 0.8f * b, 0.6f * (e - 0.5f), dreh, g);
 				if (d < 0.030f && Fest(i, 1.0f)) Setzen(ZweigA + (int)(a * 4.999f), x, 0.05f + 0.5f * b, ueber * 0.8f, 0.8f + 0.9f * g, 0.9f + 0.7f * b, 0.6f * (e - 0.5f), dreh, g);
 			}

@@ -183,6 +183,7 @@ def aus_deko(name, muster):
 
 
 PFLANZE, FELS = aus_deko("PFLANZE", ".*?^"), aus_deko("FELS", ".*?")
+LAUBNETZ = aus_deko("LAUBNETZ", ".*?")
 SCAN = aus_deko("SCAN", ".*?")
 FELS_NAH = 0.85 if "nah" in " ".join(sys.argv) else 0.0
 HOLZ = {"kiefer": "borke", "tanne": "tannenholz"}
@@ -221,11 +222,43 @@ def scan_mat(key):
     gruen = stufe(m.math("ADD", m.math("MULTIPLY", rausch(1.3, 2), 0.72), m.math("MULTIPLY", fein, 0.28)), 0.44, 0.60)
     gruen = m.math("MULTIPLY", m.math("MULTIPLY", gruen, stufe(nor.outputs[2], 0.15, 0.65)), m.math("MULTIPLY", ecke.outputs[1], moos * 0.85))
     c = m.mix("MIX", gruen, c, m.mix("MIX", fein, (0.020, 0.031, 0.008), (0.077, 0.095, 0.023)))
-    c = m.mix("MIX", ecke.outputs[1], (0.045, 0.029, 0.018), c)
+    ab = m.math("SUBTRACT", 1.0, ecke.outputs[1])
+    f2 = m.math("MULTIPLY", m.math("ADD", fein, rausch(9, 1)), 0.5)
+    erde = m.math("ADD", m.math("ADD", m.math("MULTIPLY", ab, 0.72), m.math("MULTIPLY", m.math("SUBTRACT", f2, 0.5), 0.55)), m.math("MULTIPLY", m.math("SUBTRACT", 1.0, ecke.outputs[0]), 0.35))
+    erde = m.math("MULTIPLY", stufe(erde, 0.42, 0.70), 0.88)
+    c = m.mix("MIX", erde, m.mix("MULTIPLY", ab, c, (0.75, 0.75, 0.75)), m.mix("MIX", fein, (0.018, 0.012, 0.007), (0.086, 0.056, 0.035)))
     tief = m.math("POWER", m.math("ADD", m.math("MULTIPLY", ecke.outputs[0], 0.85), 0.15), 1.6)
     m.link(m.mix("MULTIPLY", 1.0, c, m.mix("MIX", tief, (0.30, 0.27, 0.24), (1.1, 1.1, 1.1))), m.b.inputs["Base Color"])
     m.link(mask.outputs[1], m.b.inputs["Roughness"])
     return m.m
+
+
+def laubnetz(m, key, col, nm):
+    """Wie LAUBNETZ_HLSL in ae_deko.py: feines Adernetz auf trockenem Laub, nur nah."""
+    uv = m.n("ShaderNodeUVMap").outputs[0]
+    nah = m.math("MAXIMUM", m.math("MINIMUM", m.math("SUBTRACT", 1.5, m.math("DIVIDE", m.n("ShaderNodeCameraData").outputs[2], 5.0)), 1.0), 0.0)
+    kante, zelle = (m.n("ShaderNodeTexVoronoi", voronoi_dimensions="2D", feature=f) for f in ("DISTANCE_TO_EDGE", "F1"))
+    for v in (kante, zelle):
+        m.link(uv, v.inputs["Vector"])
+        v.inputs["Scale"].default_value = LAUBNETZ[key]
+    feld = m.n("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+    m.link(kante.outputs[0], feld.inputs[0])
+    feld.inputs[1].default_value, feld.inputs[2].default_value = 0.0, 0.15
+    ton = m.n("ShaderNodeSeparateColor")
+    m.link(zelle.outputs[1], ton.inputs[0])
+    hell = m.math("ADD", m.math("MULTIPLY", ton.outputs[0], 0.32), 0.82)
+    k = m.math("ADD", m.math("MULTIPLY", feld.outputs[0], m.math("SUBTRACT", hell, 1.12)), 1.12)
+    k = m.math("ADD", m.math("MULTIPLY", m.math("SUBTRACT", k, 1.0), nah), 1.0)
+    bump = m.n("ShaderNodeBump")
+    m.link(m.math("MULTIPLY", nah, 0.3), bump.inputs[0])
+    bump.inputs[1].default_value = 0.003
+    m.link(feld.outputs[0], bump.inputs["Height"])
+    m.link(nm.outputs[0], bump.inputs["Normal"])
+    m.link(bump.outputs[0], m.b.inputs["Normal"])
+    f = m.n("ShaderNodeVectorMath", operation="SCALE")
+    m.link(col, f.inputs[0])
+    m.link(k, f.inputs["Scale"])
+    return f.outputs[0]
 
 
 def biotop_mat(key):
@@ -267,6 +300,11 @@ def biotop_mat(key):
     else:
         col = natur(m, key, col, m.n("ShaderNodeObjectInfo").outputs["Random"])
         col = m.mix("MULTIPLY", 1.0, col, m.mix("MIX", ecke.outputs[0], (0.25, 0.25, 0.25), (1.0, 1.0, 1.0)))
+        if key in LAUBNETZ:
+            col = laubnetz(m, key, col, nm)
+        if key in ("wedel", "kraut"):
+            m.b.inputs["Specular IOR Level"].default_value = 0.2
+            m.link(m.math("ADD", m.math("MULTIPLY", mask.outputs[1], 0.45), 0.50), m.b.inputs["Roughness"])
         if key in ("halm", "gras"):                      # wie ADERN_HLSL
             q = m.math("SUBTRACT", m.math("MULTIPLY", m.n("ShaderNodeVertexColor").outputs[1], 2.0), 1.0)
             wel = lambda f, a, g, v, c: m.math("MULTIPLY", m.math("COSINE", m.math("ADD", m.math("MULTIPLY", q, f), m.math("MULTIPLY", m.math(
@@ -331,9 +369,11 @@ def deko_mat(key):
         for i, v in ((1, -0.05), (2, 0.4), (3, 0.35), (4, 1.0)):
             dark.inputs[i].default_value = v
         col = m.mix("MULTIPLY", 1.0, col, dark.outputs[0])
+    m.link(nm.outputs[0], m.b.inputs["Normal"])
+    if key in LAUBNETZ:
+        col = laubnetz(m, key, col, nm)
     m.link(col, m.b.inputs["Base Color"])
     m.link(mask.outputs[1], m.b.inputs["Roughness"])
-    m.link(nm.outputs[0], m.b.inputs["Normal"])
     if leaf:
         m.b.inputs["Alpha"].default_value = 1
         m.link(m.math("GREATER_THAN", mask.outputs[2], 0.4), m.b.inputs["Alpha"])
