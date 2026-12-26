@@ -130,6 +130,16 @@ namespace Deko
 				q.yaw = yaw; q.scale = gross; q.tint = ton; q.height = 1000.0f; q.column = -1;
 				out.inst.push_back(q);
 			};
+			/// Flach auf der Wand: Die Hochachse zeigt aus der Fläche heraus, w = Ort mit Versatz
+			auto Auflegen = [&](int mesh, float x, float t, float hoch, float gross, float yaw, float ton)
+			{
+				const float w = x + versatz, h = 0.12f;
+				const float dx = (Vor(w + h, t) - Vor(w - h, t)) / (2.0f * h), dt = (Vor(w, t + h) - Vor(w, m::max(0.0f, t - h))) / (t > h ? 2.0f * h : t + h);
+				Setzen(mesh, x, t, Vor(w, t) + hoch, gross, 0.0f, 0.0f, yaw, ton);
+				const size_t i = Suche(x);
+				const float2 aus = sp[i].aus, lang = m::normalize(sp[i + 1].p - sp[i].p);
+				out.inst.back().up = m::normalize(float3(aus.x - 0.8f * dx * lang.x, m::clamp(0.8f * dt, -1.2f, 1.2f), aus.y - 0.8f * dx * lang.y));
+			};
 			auto Aussen = [&](float x) { const Spalte& a = sp[Suche(x)]; return std::atan2(-a.aus.x, a.aus.y); };
 			const float Schritt = 0.10f;
 			for (int k = (int)std::ceil(x0 / Schritt); (float)k * Schritt < x1; k++)
@@ -149,7 +159,7 @@ namespace Deko
 				if (b < 0.22f + 0.60f * moos) Setzen(MoosA + (int)(g * 3.999f), x, 0.02f + 0.40f * a * a, ueber * (0.55f + 0.4f * d), 0.30f + 0.42f * c1, 0.35f + 1.2f * a, 0.4f * (e - 0.5f), dreh, d);
 				if (k % 9 == 0) Setzen(WurzelA + (int)(a * 3.999f), x + 0.4f * (b - 0.5f), 0.16f + 0.25f * c1, 0.06f + 0.75f * ueber, 0.65f + 0.65f * d, 0.0f, 0.3f * (e - 0.5f), Aussen(x) + 0.6f * (g - 0.5f), b);
 				// Lose Krümel und Bröckchen auf und unter der Kante
-				for (int q = 0; q < 7; q++)
+				for (int q = 0; q < 3; q++)
 				{
 					const float kx = x + Schritt * z.Next(), h1 = z.Next(), kt = 0.05f + 2.6f * h1 * h1, h2 = z.Next(), kg = 0.035f + 0.04f * h1 + 0.22f * h2 * h2 * h2 * h2 * h2 * h2;
 					const float kd = 2.0f * Pi * z.Next();
@@ -158,14 +168,53 @@ namespace Deko
 				if (c1 < 0.055f) Setzen(FalllaubA + (int)(a / 1.0001f * 15.999f), x, -0.10f, ueber * 0.8f, 0.55f + 0.5f * d, 0.3f + 0.8f * b, 0.6f * (e - 0.5f), dreh, g);
 				if (d < 0.030f && Fest(i, 1.0f)) Setzen(ZweigA + (int)(a * 4.999f), x, 0.05f + 0.5f * b, ueber * 0.8f, 0.8f + 0.9f * g, 0.9f + 0.7f * b, 0.6f * (e - 0.5f), dreh, g);
 			}
-			// Einzelne kräftige Wurzeln laufen ein Stück aus der Wand heraus und wieder hinein
-			for (int k = (int)std::ceil(x0 / 5.5f); (float)k * 5.5f < x1; k++)
+			// Abbruchkante aus Krümeln: Häufchen dicht an dicht im Humus, darunter dünnen sie aus. Weit draußen genügen weniger
+			for (int k = (int)std::ceil(x0 / 0.05f); (float)k * 0.05f < x1; k++)
+			{
+				Zufall z = Los(k, 4 + 8 * seite);
+				z.Next();
+				const float x = (float)k * 0.05f, a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), e = z.Next();
+				if (z.Next() < 0.7f * Weich(4.0f, 20.0f, m::max(-x, x - 20.0f))) continue;
+				const float tief = 3.0f + 1.2f * AntSim::noise::cnoise(float2((x + versatz) * 0.21f, 55.0f));
+				const float t = e < 0.86f ? 0.04f + tief * std::pow(a, 1.35f) : 3.0f + 14.0f * a * a;
+				if (!Fest(Suche(x), m::max(t, 0.15f)) || !Fest(Suche(x), t + 0.35f)) continue;
+				Auflegen(BroeselA + (int)(b * 2.999f), x, t, -0.012f, (t > 3.5f ? 0.55f : 0.75f) + 0.6f * c1, 2.0f * Pi * d, 0.35f * c1);
+			}
+			// Einzelne kräftige Wurzeln: Glied an Glied der Wand nach, gut zur Hälfte in der Erde. Mal tauchen sie ganz ein, zur Spitze werden sie dünn
+			auto Strang = [&](auto&& selbst, Zufall& z, float x, float t, float richtung, float halb, float lang, int stufe) -> void
+			{
+				float drall = 0.0f, tauch = 6.0f * z.Next(), gang = 0.0f;
+				const float ton = z.Next(), anfang = halb;
+				for (int n = 0; n < 400 && gang < lang; n++)
+				{
+					const float r = anfang * std::pow(1.0f - 0.93f * gang / lang, 0.8f), schritt = 1.9f * r + 0.015f;
+					drall = 0.86f * drall + 0.30f * (z.Next() - 0.5f);
+					richtung += drall * (0.25f + schritt);                        // 0 = senkrecht nach unten
+					richtung -= 0.06f * schritt * richtung;
+					const float x2 = x + std::sin(richtung) * schritt, t2 = t + std::cos(richtung) * schritt;
+					if (x2 < x0 + 0.1f || x2 > x1 - 0.1f || t2 < 0.35f) return;
+					const size_t i = Suche(x);
+					if (sp[i].oben - t2 < boden + 0.5f || !Fest(i, t)) return;
+					tauch += schritt * 1.1f;
+					const float rein = r * (0.40f + 0.9f * m::saturate(std::sin(tauch) - 0.25f) + (gang < 0.25f ? 1.0f - 4.0f * gang : 0.0f));
+					const float w = x + versatz, v = 0.5f * Vor(w, t) + 0.25f * (Vor(w - 0.15f, t) + Vor(w + 0.15f, t)), v2 = 0.5f * Vor(x2 + versatz, t2) + 0.25f * (Vor(x2 + versatz - 0.15f, t2) + Vor(x2 + versatz + 0.15f, t2));
+					Setzen(WurzelG, x, t, v - rein, r / 0.25f, 0.0f, 0.0f, 2.0f * Pi * z.Next(), ton);
+					const float2 aus = sp[i].aus, quer = m::normalize(sp[i + 1].p - sp[i].p);
+					const float dv = m::clamp(v2 - v, -0.8f * schritt, 0.8f * schritt);
+					out.inst.back().up = m::normalize(float3(quer.x * (x2 - x) + aus.x * dv, t - t2, quer.y * (x2 - x) + aus.y * dv));
+					if (stufe > 0 && z.Next() < 0.32f * schritt * (stufe > 1 ? 1.6f : 1.0f) / 0.3f)
+						selbst(selbst, z, x, t, richtung + (z.Next() < 0.5f ? -1.0f : 1.0f) * (0.5f + 0.6f * z.Next()), r * (0.35f + 0.25f * z.Next()), (lang - gang) * (0.25f + 0.4f * z.Next()), stufe - 1);
+					x = x2; t = t2; gang += schritt;
+				}
+			};
+			for (int k = (int)std::ceil(x0 / 4.0f); (float)k * 4.0f < x1; k++)
 			{
 				Zufall z = Los(k, 2 + 8 * seite);
 				z.Next();
-				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), x = (float)k * 5.5f + 3.0f * (b - 0.5f), t = 0.8f + 6.0f * a * a;
-				if (x < x0 || x > x1 || !Fest(Suche(x), t) || !Fest(Suche(x), t + 1.0f)) continue;
-				Setzen(WurzelA + 4 + (int)(c1 * 2.999f), x, t, m::max(0.05f, Vor(x + versatz, t) - 0.04f), 0.55f + 0.65f * d, 0.0f, 0.5f * (a - 0.5f), Aussen(x) + 0.3f * (d - 0.5f), c1);
+				const float a = z.Next(), b = z.Next(), c1 = z.Next(), d = z.Next(), x = (float)k * 4.0f + 3.4f * (b - 0.5f);
+				const float ab = m::max(0.0f, m::max(-x, x - 20.0f));
+				if (d < (ab > 12.0f ? 0.65f : 0.22f) || x < x0 + 0.2f || x > x1 - 0.2f) continue;
+				Strang(Strang, z, x, a < 0.7f ? 0.5f + 0.8f * a : 1.5f + 9.0f * (a - 0.7f), 1.6f * (c1 - 0.5f), 0.026f + 0.085f * d * d, 3.0f + 9.0f * z.Next(), ab > 8.0f ? 1 : 2);
 			}
 			// Steine: viele kleine, wenige große, nach unten mehr. Gut zur Hälfte in der Erde, wie frisch angeschnitten
 			for (int k = (int)std::ceil(x0 / 0.55f); (float)k * 0.55f < x1; k++)
@@ -178,7 +227,7 @@ namespace Deko
 				const size_t i = Suche(x);
 				if (sp[i].oben - t < boden + 0.5f || !Fest(i, t) || !Fest(i, t + 0.4f * gross) || !Fest(i, t - 0.4f * gross)) continue;
 				const bool fels = gross > 0.75f;
-				Setzen(fels ? FelsI + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(x + versatz, t) - 0.10f * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, b);
+				Setzen(fels ? FelsI + (int)(d * 3.999f) : SplittA + (int)(d * 4.999f), x, t, m::max(0.0f, Vor(x + versatz, t) - 0.10f * gross), fels ? 0.6f * gross : gross, 1.2f * (g - 0.3f), 1.6f * (d - 0.5f), 2.0f * Pi * g, 0.45f * b);
 			}
 		}
 

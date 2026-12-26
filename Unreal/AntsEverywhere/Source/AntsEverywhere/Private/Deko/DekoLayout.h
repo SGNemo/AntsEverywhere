@@ -35,11 +35,12 @@ namespace Deko
 		FelsG, FelsH, FelsI, FelsJ, FelsK, FelsL, Stamm, // Reihenfolge = AntSim::DecoShape::RockG..Trunk
 		ImmergruenA, ImmergruenB, ImmergruenC,
 		// Waldstreu (streu_backen.py): einzelne Buchenblätter (rund 2,6 cm), Flecken Laubstreu (rund 8 cm), Wurzelfilz und Wurzeln in der Erdwand
-		FalllaubA, FalllaubP = FalllaubA + 15, StreuA, StreuH = StreuA + 7, WurzelA, WurzelG = WurzelA + 6,
+		// (G ist ein einzelnes Glied, Erdwand.cpp reiht sie aneinander), Broesel = Handvoll Krümel aller Größen für die Abbruchkante
+		FalllaubA, FalllaubP = FalllaubA + 15, StreuA, StreuH = StreuA + 7, WurzelA, WurzelG = WurzelA + 6, BroeselA, BroeselB, BroeselC,
 		MeshCount
 	};
 	/// Kleinteile: tausende, für Abprall-Licht ohne Bedeutung
-	inline bool IsTiny(int i) { return (i >= KrumeA && i <= TeppichC) || (i >= KiesA && i <= RindenkruemelB) || (i >= SplittA && i <= SplittE); }
+	inline bool IsTiny(int i) { return (i >= KrumeA && i <= TeppichC) || (i >= KiesA && i <= RindenkruemelB) || (i >= SplittA && i <= SplittE) || (i >= BroeselA && i <= BroeselC); }
 	/// Körnchen und Krümelboden werfen keinen eigenen Schatten
 	inline bool IsFlat(int i) { return i >= KoernerA && i <= TeppichC; }
 	/// Moos, Blätter, Bäumchen: bewegen sich im Luftzug und bleiben vor der Scheibe

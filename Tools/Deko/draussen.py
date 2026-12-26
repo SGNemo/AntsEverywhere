@@ -23,7 +23,7 @@ def teile_stellen(liste):
             while len(me.materials) < 2:
                 me.materials.append(None)
             me.materials[1], k = mats[key], HOLZ[key]
-        add(me, Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4), mats[k])
+        add(me, Matrix.Translation(B(q[1:4])) @ rot @ Matrix.Scale(q[8], 4), mats[k], q[9])
 weg_felder = (3, 6, 7) if not globals().get("ALLE_FELDER") else ()  # Kamera vorn: vorn und die beiden vorderen Ecken bleiben weg
 for seite in [k for k in range(8) if k not in weg_felder and umland[k]]:
     up_, ut_ = (np.fromfile(os.path.join(SZENE, "umland%d_%s.bin" % (seite, k)), t).reshape(-1, 3) for k, t in (("p", np.float32), ("i", np.int32)))

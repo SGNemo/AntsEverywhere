@@ -113,7 +113,9 @@ p = mischen(streu, hum, stufe(0.15, 0.9, ab))
 # Humus reicht in Zungen und an alten Wurzelgängen tiefer
 gang = np.maximum(0, rauschen(21, 0.55, (4.5, 1.0)) - 1.1) * 2.6
 p = mischen(p, b1, stufe(2.2, 7.2, ab - gang * np.exp(-y / 9.0)))
-p = mischen(p, c1, stufe(20.0, 31.0, ab + 1.6 * grob))
+# Dritter Horizont: ab 11 bis 16 cm heller, gelblicher, steiniger Rohboden, die Grenze läuft in Wellen und Taschen
+c1 = (c1[0] * np.array([1.34, 1.24, 1.06], np.float32),) + tuple(c1[1:])
+p = mischen(p, c1, stufe(11.0, 15.5, ab + 1.8 * grob + 1.2 * rauschen(22, 1.1)))
 f, _, r, h = p
 
 # Große Form: Schollen und Spatenspuren aus dem Scan einer ausgegrabenen Erdwand, dazu eigene Ausbrüche

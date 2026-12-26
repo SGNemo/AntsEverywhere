@@ -40,11 +40,11 @@ SETS = ("rinde", "zweig", "stiel", "streu1", "streu2", "wurzel") + LEAF
 PFLANZE = {
     "halm": (((0.50, 0.66, 0.36), (0.70, 0.86, 0.46), 0.92, 0.24), 1.0, 0.24, 0.070),
     "gras": (((0.52, 0.68, 0.40), (0.72, 0.88, 0.52), 0.92, 0.20), 1.0, 0.24, 0.060),
-    "wedel": (((0.46, 0.62, 0.42), (0.68, 0.84, 0.52), 0.84, 0.38), 0.8, 0.12, 0.050),
+    "wedel": (((0.66, 0.74, 0.38), (0.98, 1.02, 0.52), 0.92, 0.30), 1.0, 0.12, 0.050),
     "kraut": (((0.54, 0.64, 0.32), (0.76, 0.84, 0.40), 0.88, 0.26), 0.9, 0.16, 0.050),
     "loewenzahn": (((0.54, 0.62, 0.34), (0.74, 0.80, 0.42), 0.88, 0.26), 0.9, 0.12, 0.040),
     "immergruen": (((0.52, 0.62, 0.50), (0.78, 0.86, 0.66), 0.92, 0.06), 0.8, 0.12, 0.040),
-    "falllaub": (((0.46, 0.41, 0.33), (1.00, 0.90, 0.70), 1.0, 0.0), 0.45, 0.0, 0.012),   # trocken, liegt still
+    "falllaub": (((0.72, 0.68, 0.60), (1.10, 1.02, 0.90), 1.0, 0.0), 0.55, 0.0, 0.012),   # trocken, liegt still
     "triebblatt": (((0.56, 0.66, 0.60), (0.80, 0.86, 0.72), 0.95, 0.15), 0.9, 0.0, 0.080),
     "kiefer": (((0.72, 0.92, 0.54), (1.02, 1.22, 0.70), 0.95, 0.08), 0.5, 0.16, 0.030),
     "tanne": (((0.60, 0.74, 0.56), (0.84, 0.98, 0.74), 0.95, 0.08), 0.4, 0.16, 0.030),
@@ -55,7 +55,7 @@ PFLANZE = {
 # Um diesen Weg bläst Nanite jede Gruppe von Dreiecken auf, bevor es sie als verdeckt oder außerhalb des Bildes aussortiert.
 # Mit 3 cm für alle blieb in Nahaufnahmen fast alles stehen, vor allem das Moos (100.000 Dreiecke je Polster).
 WEG = {"halm": 3.1, "gras": 3.2, "wedel": 3.1, "kraut": 2.1, "loewenzahn": 1.6, "immergruen": 1.6,
-       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6, "falllaub": 0.6}
+       "kiefer": 1.0, "tanne": 1.0, "borke": 0.8, "tannenholz": 0.8, "polster": 0.6, "falllaub": 0.8}
 FELS = {"fels1": (0.56, 0.64, 0.73), "fels2": (0.70, 0.72, 0.72), "wand": (0.62, 0.62, 0.62)}   # Felsen mit eigenem Foto: Tönung
 
 STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindestens)
@@ -65,7 +65,7 @@ STEIN = {  # Material: (Foto, Kachel in cm, dunkel, mittel, hell, Rauheit mindes
 }
 # Felsstufe und Kiesel am Bach: Foto wie "felsen", dunkler und wärmer, damit sie zu den Felsen der Deko passen (bild.py mitziehen)
 # Echte Scans mit scharfem eigenem Foto: Tönung, Sättigung, Moos (0..1 auf den Oberseiten)
-SCAN = {"fels3": ((0.525, 0.515, 0.485), 0.42, 0.55), "fels4": ((0.450, 0.450, 0.430), 0.55, 0.40), "stamm": ((0.62, 0.60, 0.56), 0.90, 0.85)}
+SCAN = {"fels3": ((0.500, 0.505, 0.490), 0.26, 0.60), "fels4": ((0.440, 0.450, 0.440), 0.38, 0.45), "stamm": ((0.62, 0.60, 0.56), 0.90, 0.85)}
 BACHFELS = ("T_Stein_grau", 3.4, (0.088, 0.080, 0.067), (0.125, 0.114, 0.095), (0.175, 0.160, 0.133), 0.55)
 # Flüssigkeit: (Schalenstein, Radius, Tiefe in cm, Lichtschluck je cm rot/grün/blau, Wellen, Schlamm am Grund)
 WASSER = {
@@ -522,9 +522,9 @@ return lerp(c, grau * float3(1.12, 0.88, 0.56), Welk * smoothstep(0.56, 0.78, fe
 
 MATT = ("halm", "gras", "wedel", "kraut")
 # Zellen des Adernetzes je UV-Einheit: rund 0,2 mm große Felder (gröber sah es aus wie Echsenhaut), wie im echten Buchenblatt
-LAUBNETZ = {"falllaub": 640.0, "streu1": 910.0, "streu2": 1010.0}
+LAUBNETZ = {"streu1": 910.0, "streu2": 1010.0}
 LAUBNETZ_HLSL = r"""
-// Trockenes Laub aus der Nähe: Das Foto trägt nur 130 Punkte je cm und wird dort weich. Darüber liegt das feine Adernetz
+// Trockenes Laub aus der Nähe: Das Foto trägt nur 130 Punkte je cm und wird dort weich. Darüber liegt das feine Adernetz Falllaub trägt seine Adern in der Textur (streu_backen.py).
 // des Blattes: helle Äderchen um kleine gewölbte Felder, jedes etwas anders getönt. Nur nah gerechnet.
 struct FNetz
 {
@@ -547,7 +547,7 @@ BRANCH if (nah > 0.0)
 	}
 	float feld = smoothstep(0.0, 0.30, sqrt(d2) - sqrt(d1));
 	c *= lerp(1.0, lerp(1.12, 0.82 + 0.32 * ton, feld), nah);
-	Hang = normalize(float3(Relief.xy - ort * 0.22 * feld * nah, max(Relief.z, 0.2)));
+	Hang = normalize(float3(Relief.xy - ort * 0.13 * feld * nah, max(Relief.z, 0.2)));
 }
 return c;
 """
@@ -712,6 +712,33 @@ float3 c = lerp(grau.xxx, Foto, Satt) * Ton;
 float fein = f.N(P * 24.0) * 0.6 + f.N(P * 61.0) * 0.4;
 BRANCH if (nah > 0.0) c *= 1.0 + 0.30 * nah * (f.N(P * 150.0) + 0.6 * f.N(P * 330.0) - 0.8);
 c *= 0.82 + 0.36 * f.N(P * 0.7 + 5.0);
+// Mineralkorn: helle und dunkle Körner von 0,1 bis 0,3 mm, sonst wirkt der Stein wie geknetet
+float mn = Korn * saturate(1.4 - px * 130.0);
+BRANCH if (mn > 0.0) c *= 1.0 + mn * (0.55 * smoothstep(0.62, 0.80, f.N(P * 95.0 + 9.0)) - 0.50 * smoothstep(0.62, 0.80, f.N(P * 80.0 + 71.0)));
+// Krustenflechten: Rosetten von 2 bis 9 mm mit scharfem, gelapptem Rand (wie FELS_HLSL)
+float flechte = 0.0, saum = 0.0, lt = 0.0, wo = Korn * Ecke.g * saturate(Ecke.r * 1.6);
+BRANCH if (wo > 0.0)
+{
+	float3 lq = P / 1.25 + 0.10 * (f.N(P * 7.0) - 0.5) + 0.05 * (f.N(P * 19.0) - 0.5) + 31.0, li = floor(lq), lr = lq - li;
+	float3 lu = -step(lr, float3(1.0, 1.0, 1.0) * (0.235 + px)), lo = step(float3(1.0, 1.0, 1.0) * (0.765 - px), lr);
+	for (float lz = lu.z; lz <= lo.z; lz++) for (float ly = lu.y; ly <= lo.y; ly++) for (float lx = lu.x; lx <= lo.x; lx++)
+	{
+		float3 lc = li + float3(lx, ly, lz);
+		float h1 = f.H(lc);
+		BRANCH if (h1 >= 0.86)
+		{
+			float h2 = f.H(lc + 17.0), h3 = f.H(lc + 43.0);
+			float gr = 0.12 + 0.30 * h2 * h2, ld = length(lq - lc - 0.2 - 0.6 * float3(h2, h3, frac(h1 * 31.0))) / gr, lw = 0.03 + px / gr;
+			float da = smoothstep(1.0 + lw, 1.0 - lw, ld);
+			if (da > flechte) { flechte = da; saum = smoothstep(0.62, 0.95, ld); lt = h3; }
+		}
+	}
+}
+BRANCH if (flechte > 0.0)
+{
+	float3 lf = lt < 0.65 ? float3(0.235, 0.240, 0.205) : (lt < 0.85 ? float3(0.190, 0.185, 0.110) : float3(0.330, 0.200, 0.060));
+	c = lerp(c, lf * (0.45 + 0.4 * saum + 0.5 * fein), 0.85 * wo * flechte * smoothstep(0.30, 0.50, f.N(P * 13.0) + 0.25 * saum));
+}
 float gruen = Moos * smoothstep(0.15, 0.65, normalize(N).z) * Ecke.g;
 BRANCH if (gruen > 0.0) gruen *= smoothstep(0.44, 0.60, 0.72 * (f.N(P * 1.3 + 11.0) * 0.6 + f.N(P * 3.4) * 0.4) + 0.28 * fein + 0.16 * (0.5 - grau));
 c = lerp(c, lerp(float3(0.022, 0.034, 0.009), float3(0.085, 0.105, 0.026), fein) * (0.7 + grau), 0.85 * gruen);
@@ -1366,6 +1393,7 @@ def scan_material(h, key, tex):
         ("Ton", h["const3"](m, ton, -1100, 150), ""),
         ("Satt", h["const1"](m, satt, -900, 200), ""),
         ("Moos", h["const1"](m, moos, -900, 250), ""),
+        ("Korn", h["const1"](m, 0.0 if key == "stamm" else 1.0, -900, 280), ""),
         ("Ecke", h["expr"](m, unreal.MaterialExpressionVertexColor, -900, -600), ""),
         ("Tiefe", h["expr"](m, unreal.MaterialExpressionPixelDepth, -900, -400), ""),
         ("Nah", welt, ""),

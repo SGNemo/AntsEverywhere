@@ -36,7 +36,8 @@ namespace Deko
 		"SM_Falllaub_A", "SM_Falllaub_B", "SM_Falllaub_C", "SM_Falllaub_D", "SM_Falllaub_E", "SM_Falllaub_F", "SM_Falllaub_G", "SM_Falllaub_H",
 		"SM_Falllaub_I", "SM_Falllaub_J", "SM_Falllaub_K", "SM_Falllaub_L", "SM_Falllaub_M", "SM_Falllaub_N", "SM_Falllaub_O", "SM_Falllaub_P",
 		"SM_Streu_A", "SM_Streu_B", "SM_Streu_C", "SM_Streu_D", "SM_Streu_E", "SM_Streu_F", "SM_Streu_G", "SM_Streu_H",
-		"SM_Wurzel_A", "SM_Wurzel_B", "SM_Wurzel_C", "SM_Wurzel_D", "SM_Wurzel_E", "SM_Wurzel_F", "SM_Wurzel_G" };
+		"SM_Wurzel_A", "SM_Wurzel_B", "SM_Wurzel_C", "SM_Wurzel_D", "SM_Wurzel_E", "SM_Wurzel_F", "SM_Wurzel_G",
+		"SM_Broesel_A", "SM_Broesel_B", "SM_Broesel_C" };
 	const char* const MeshMaterials[MeshCount] = {
 		"steine", "felsen", "steine", "steine", "felsen", "steine", "felsen", "rinde", "rinde",
 		"zweig", "zweig", "zweig", "zweig", "zweig",
@@ -63,7 +64,8 @@ namespace Deko
 		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
 		"falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub", "falllaub",
 		"streu1", "streu1", "streu1", "streu1", "streu2", "streu2", "streu2", "streu2",
-		"wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel" };
+		"wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel", "wurzel",
+		"krume", "krume", "krume" };
 
 	namespace
 	{
@@ -658,11 +660,11 @@ namespace Deko
 			static const Big Bigs[] = {
 				// Farn und hohe Halme stehen hinten und an den Seiten, vorn und in der Mitte bleibt der Blick frei. Echte Größen: ein Wedel misst
 				// 6 bis 8 cm, ein Halm ist so lang wie der Boden tief ist. Keine Bäumchen und keine Blüten, sie machten daraus ein Modell
-				{ WedelA, -8.6f, 4.2f, 1.75f, 1.5f, 8.0f }, { WedelB, -5.6f, 5.3f, 1.45f, 1.5f, 6.0f }, { WedelC, 2.2f, 5.2f, 1.55f, 1.5f, 6.0f }, { WedelA, 8.9f, 4.3f, 1.50f, 1.5f, 8.0f },
-				{ WedelB, 9.3f, 0.6f, 0.95f, 1.5f, 6.0f }, { WedelC, -9.4f, 0.4f, 1.00f, 1.5f, 6.0f },
-				{ HalmE, 0.9f, 5.2f, 1.90f, 1.5f, 5.0f }, { HalmE, 3.8f, 5.3f, 1.60f, 1.5f, 5.0f }, { HalmD, -6.8f, 5.2f, 2.00f, 1.5f, 5.0f },
-				{ HalmD, -9.3f, 2.2f, 1.70f, 1.5f, 5.0f }, { HalmD, 9.3f, 2.4f, 1.60f, 1.5f, 5.0f }, { HalmE, -1.6f, 5.4f, 1.70f, 1.5f, 5.0f },
-				{ HalmD, 5.6f, 5.5f, 1.80f, 1.5f, 5.0f }, { HalmA, -9.2f, -2.6f, 1.50f, 1.5f, 5.0f }, { HalmC, 9.3f, -2.4f, 1.40f, 1.5f, 5.0f },
+				// Unregelmäßig in Gruppen, nicht als Reihe an den Scheiben entlang
+				{ WedelA, -8.3f, 3.4f, 1.75f, 1.5f, 8.0f }, { WedelC, -6.3f, 5.0f, 1.25f, 1.5f, 6.0f }, { WedelB, 2.9f, 4.3f, 1.50f, 1.5f, 6.0f }, { WedelA, 9.0f, 1.6f, 1.15f, 1.5f, 7.0f },
+				{ HalmE, 1.5f, 4.9f, 1.90f, 1.5f, 5.0f }, { HalmE, 2.2f, 3.4f, 1.45f, 1.5f, 5.0f }, { HalmD, -7.4f, 4.6f, 2.00f, 1.5f, 5.0f },
+				{ HalmD, -8.9f, 1.6f, 1.70f, 1.5f, 5.0f }, { HalmE, -5.2f, 3.9f, 1.50f, 1.5f, 5.0f }, { HalmD, 6.1f, 5.0f, 1.80f, 1.5f, 5.0f },
+				{ HalmA, -8.8f, -3.0f, 1.50f, 1.5f, 5.0f }, { HalmC, 9.2f, -2.4f, 1.40f, 1.5f, 5.0f },
 				{ KrautA, -4.2f, 3.4f, 1.10f, 2.5f, 6.0f }, { KrautC, 3.4f, 3.0f, 1.25f, 2.5f, 6.0f }, { KrautD, -7.8f, 0.8f, 1.00f, 2.5f, 6.0f }, { KrautB, 4.6f, 4.2f, 1.30f, 2.5f, 6.0f } };
 			{
 				Rng rng{ 2412u };
@@ -684,8 +686,9 @@ namespace Deko
 				{
 					const float x = rng.Range(-9.7f, 9.7f), y = rng.Range(-5.8f, 5.8f);
 					const float r1 = rng.Next(), kind = rng.Next(), r2 = rng.Next(), r3 = rng.Next(), r4 = rng.Next(), r5 = rng.Next(), r6 = rng.Next();
-					const float mx = (x + 0.3f) / 6.4f, my = (y + 2.4f) / 4.6f;
-					const float want = (std::sqrt(mx * mx + my * my) - 0.85f) * 2.2f - 0.9f + 1.5f * Bestand::Gras(float2(x, y)); // Horste laufen in die Landschaft weiter
+					// Nur die Karte der Bestände entscheidet, wie in der Landschaft: Ein Kranz am Rand entlang sah von oben aus wie ein Beet
+					const float mx = (x + 0.3f) / 5.6f, my = (y + 1.6f) / 4.4f, frei = std::sqrt(mx * mx + my * my) + 0.35f * AntSim::noise::cnoise(float2(x * 0.45f, y * 0.45f + 63.0f));
+					const float want = (0.05f + 0.95f * Bestand::Gras(float2(x, y))) * m::saturate((frei - 0.55f) * 2.2f);
 					if (r1 > want) continue;
 					const float2 at = At(x, y);
 					const float shore = Shore(at.x, at.y);
@@ -733,25 +736,25 @@ namespace Deko
 			{
 				Rng lr{ 77317u };
 				auto Offen = [&](float x, float z) { return m::saturate((Nest(x, z) - 30.0f) / 30.0f); };
-				for (int i = 0; i < 260; i++)
+				for (int i = 0; i < 420; i++)
 				{
 					const float2 at = gr.At(lr.Next(), lr.Next());
 					const float r1 = lr.Next(), r2 = lr.Next(), r3 = lr.Next(), r4 = lr.Next(), r5 = lr.Next();
 					const float x = at.x, z = at.y;
 					const float3 q = gr.World(x, 0.0f, z);
-					const float offen = Offen(x, z), s = m::min(0.32f + 0.40f * r2, 0.02f * (Nest(x, z) - 26.0f));
-					if (r1 > 0.62f * offen * Bestand::Laub(float2(q.x, q.z)) || s < 0.28f) continue;
-					if (Shore(x, z) < 26.0f * s || Dish(x, z) < 24.0f * s || Stem(x, z) < 8.0f || !gr.Free(x, z, m::min(8.0f * s, 3.0f)) || gr.Edge(x, z) < 37.0f * s) continue; // nichts hängt als Blech über die Kante
+					const float offen = Offen(x, z), s = m::min(m::min(0.34f + 0.60f * r2, 0.022f * (Nest(x, z) - 24.0f)), gr.Edge(x, z) / 37.0f);
+					if (r1 > 0.85f * offen * Bestand::Laub(float2(q.x, q.z)) || s < 0.28f) continue;
+					if (Shore(x, z) < 26.0f * s || Dish(x, z) < 24.0f * s || Stem(x, z) < 8.0f || !gr.Free(x, z, m::min(8.0f * s, 3.0f)) || gr.Edge(x, z) < 36.9f * s) continue; // nichts hängt als Blech über die Kante
 					Put(r3 < 0.6f ? StreuA + 4 + (int)(r3 / 0.6f * 3.999f) : StreuA + (int)((r3 - 0.6f) / 0.4f * 3.999f), x, z, r4 * TwoPi, s, r5, 0.5f * s, 0.05f * r5, r4 * 31.0f, 0.12f * s + 0.02f);
 				}
-				for (int i = 0; i < 300; i++)
+				for (int i = 0; i < 520; i++)
 				{
 					const float2 at = gr.At(lr.Next(), lr.Next());
 					const float r1 = lr.Next(), r2 = lr.Next(), r3 = lr.Next(), r4 = lr.Next(), r5 = lr.Next();
 					const float x = at.x, z = at.y;
 					const float3 q = gr.World(x, 0.0f, z);
-					const float s = 0.50f + 0.60f * r2;
-					if (r1 > 0.45f * Offen(x, z) * (0.25f + 0.75f * Bestand::Laub(float2(q.x, q.z)))) continue;
+					const float s = 0.45f + 0.80f * r2 * r2;
+					if (r1 > 0.55f * Offen(x, z) * (0.12f + 0.88f * Bestand::Laub(float2(q.x, q.z)))) continue;
 					if (Shore(x, z) < 6.0f || Dish(x, z) < 10.0f || Stem(x, z) < 8.0f || !gr.Free(x, z, 3.0f) || gr.Edge(x, z) < 5.0f) continue;
 					Put(FalllaubA + (int)(r3 * 15.999f), x, z, r4 * TwoPi, s, r5, 0.5f * s, 0.30f * r5, r4 * 31.0f, -0.04f - 0.12f * r2);
 				}

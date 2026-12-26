@@ -174,8 +174,8 @@ def blattbilder(name, asset, mass, normal=None, adern=0.0):
 
 
 def blaetter():
-    """Nur die Bilder der Kräuter und Gräser."""
-    for tex, asset, mass, nm, adern in (("halm", "grass_medium_02", 2048, 1024, 0.10), ("gras", "grass_medium_01", 2048, 1024, 0.0), ("wedel", "fern_02", 1024, None, 0.0),
+    """Nur die Bilder der Kräuter und Gräser. Keine gebackenen Nerven: Im Foto liegen viele Halme schräg, dort wurden Querstreifen daraus. ADERN_HLSL rechnet sie."""
+    for tex, asset, mass, nm, adern in (("halm", "grass_medium_02", 2048, 1024, 0.0), ("gras", "grass_medium_01", 2048, 1024, 0.0), ("wedel", "fern_02", 1024, None, 0.0),
                                         ("kraut", "celandine_01", 1024, None, 0.0), ("loewenzahn", "dandelion_01", 1024, None, 0.0), ("immergruen", "periwinkle_plant", 2048, 1024, 0.0)):
         blattbilder("T_Deko_" + tex, asset, mass, nm, adern)
 
@@ -234,7 +234,7 @@ def kraeuter():
         rand = Image.fromarray((al * 255).astype(np.uint8)).resize((512, 512), Image.BOX)
         rand = (np.asarray(rand.filter(ImageFilter.MaxFilter(5))).astype(int) - np.asarray(rand.filter(ImageFilter.MinFilter(5))) > 100).astype(float)
         for n, k, g in liste:
-            schreiben(n, t.echtes_blatt(groesse(S[k], g, False, 0.02), al, no, 1, 0.010 if asset != "fern_02" else 0.007, relief=1.0 if asset != "fern_02" else 0.5,
+            schreiben(n, t.echtes_blatt(groesse(S[k], g, False, 0.02), al, no, 2 if asset == "celandine_01" else 1, 0.010 if asset != "fern_02" else 0.007, relief=1.0 if asset != "fern_02" else 0.5, rund=25 if asset == "celandine_01" else 0,
                                         fein=(lambda uv: (uv[:, 0] > 0.45) & (uv[:, 1] > 0.6)) if asset == "dandelion_01" else
                                         (lambda uv: t._bild(rand, uv) > 0.5) if asset == "fern_02" else None), tex)
     immergruen()

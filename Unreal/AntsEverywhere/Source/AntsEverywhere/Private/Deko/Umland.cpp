@@ -221,8 +221,8 @@ namespace Deko
 				const float2 p = f.Punkt(s, u, d);
 				if (c1 > 0.25f + 0.95f * Bestand::Laub(p)) continue;
 				// Am Becken und an den Enden kleiner, dann reicht die Streu bis an die Kante
-				float gross = 0.75f + 0.65f * a;
-				gross = m::min(gross, m::min((ab + 2.8f) / 3.8f, (Ende() + 0.5f) / 3.8f));
+				float gross = 0.80f + 0.95f * a * a;
+				gross = m::min(gross, m::min((ab + 3.1f) / 3.8f, (Ende() + 0.5f) / 3.8f));
 				if (gross < 0.28f || !Frei2(p, 0.4f * gross)) continue;
 				Setzen(b < 0.62f ? StreuA + 4 + (int)(b / 0.62f * 3.999f) : StreuA + (int)((b - 0.62f) / 0.38f * 3.999f), u, d, gross, 0.05f, 0.05f);
 			}
@@ -231,8 +231,8 @@ namespace Deko
 				const float a = z.Next(), b = z.Next(), c1 = z.Next();
 				if (!Ort(0.2f, Weit - 5.0f, 0.1f)) continue;
 				const float2 p = f.Punkt(s, u, d);
-				const float gross = 0.55f + 0.75f * a, luft = 0.12f + 0.45f * Bestand::Laub(p) * z.Next();
-				if (c1 > 0.25f + 0.9f * Bestand::Laub(p) || ab < 0.7f * gross || !BachFrei(p, 0.4f) || !Frei(p, 0.0f)) continue;
+				const float gross = 0.50f + 1.05f * a * a, luft = 0.12f + 0.45f * Bestand::Laub(p) * z.Next();
+				if (c1 > 0.25f + 0.9f * Bestand::Laub(p) || ab < 0.25f * gross || !BachFrei(p, 0.4f) || !Frei(p, 0.0f)) continue;
 				Setzen(FalllaubA + (int)(b * 15.999f), u, d, gross, 0.45f, -luft / gross);
 			}
 			for (int k = 0, n = Anzahl(420, 0.6f, Weit - 5.0f); k < n; k++) // Reisig und Äste
@@ -255,13 +255,13 @@ namespace Deko
 				if (gross < 0.2f || !Frei2(p, 0.1f)) continue;
 				Setzen(MoosA + (int)(b * 3.999f), u, d, gross, 0.16f, 0.05f);
 			}
-			for (int k = 0, n = Anzahl(150, 5.0f, Weit - 3.0f); k < n; k++) // Farn, überhängend
+			for (int k = 0, n = Anzahl(170, 2.2f, Weit - 3.0f); k < n; k++) // Farn, überhängend
 			{
 				const float a = z.Next(), b = z.Next(), c1 = z.Next();
-				if (!Ort(5.0f, Weit - 3.0f, 1.5f)) continue;
+				if (!Ort(2.2f, Weit - 3.0f, 1.5f)) continue;
 				const float2 p = f.Punkt(s, u, d);
-				if (c1 > 0.10f + 1.3f * Bestand::Farn(p) * Weich(4.0f, 14.0f, ab)) continue;
-				const float gross = (1.4f + 1.9f * a) * (0.7f + 0.3f * Weich(5.0f, 16.0f, ab));
+				if (c1 > 0.10f + 1.3f * Bestand::Farn(p) * Weich(0.0f, 6.0f, ab)) continue;
+				const float gross = (1.4f + 1.9f * a) * (0.62f + 0.38f * Weich(2.0f, 14.0f, ab));
 				if (!Frei2(p, 0.7f)) continue;
 				belegt.push_back({ p, 0.45f });
 				Setzen(WedelA + (int)(b * 2.999f), u, d, gross, 0.22f, 0.02f);
