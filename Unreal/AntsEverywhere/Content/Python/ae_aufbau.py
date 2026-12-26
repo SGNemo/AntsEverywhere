@@ -31,7 +31,7 @@ import re
 
 import unreal
 
-VERSION = 98  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
+VERSION = 100  # erhöhen, wenn sich Materialien oder Szene ändern: dann baut der Editor beim nächsten Öffnen neu auf
 
 ROOT = "/Game/AntsEverywhere"
 LEVEL = ROOT + "/Terrarium"
@@ -875,8 +875,8 @@ float fleck = sin(P.x * 0.21 + 1.7 * sin(P.y * 0.13)) * sin(P.y * 0.17 + 1.3 * s
 float hell = dot(foto, float3(0.2126, 0.7152, 0.0722));
 foto = lerp(hell * float3(0.62, 0.46, 0.31), hell * float3(0.30, 0.42, 0.13), smoothstep(0.05, 0.55, fleck)) * (0.85 + 0.3 * fleck);
 """
-ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.20, 1.05, 0.72)
-NATUR_BRIGHTNESS = 0.80  # (0,45 war auf dem PC in Runde 20 ein trübes Grau) Wald im Hintergrund, von der Sonne beschienen: heller als das Zimmer
+ZIMMER_TON, NATUR_TON = (1.10, 1.0, 0.86), (1.10, 1.0, 0.82)
+NATUR_BRIGHTNESS = 0.55  # zu wald_2k.hdr: dunkle Stämme, helle Lücken. Das alte Foto (0,80) war auf dem PC eine leere, blasse Fläche (Runde 22)
 
 
 def wood_material(tex, cube=None, name="M_Holz", farbe="diff", groesse=120.0, code=EICHE_HLSL, ton=ZIMMER_TON):
@@ -979,33 +979,22 @@ def backdrop_material(cube, name="M_Zimmer", brightness=ROOM_BRIGHTNESS, farbton
 
 
 BLAETTER_HLSL = r"""
-// Licht unter einem Blätterdach: verschieden große, ineinanderlaufende Flecken mit weichem Rand, die im Luftzug langsam
-// wandern. Vorher waren es einzelne runde Scheiben, die wirkten auf dem PC wie Scheinwerfer (Runde 20). Gerechnet quer zur
-// Sonnenrichtung (NatureSunDir in AntHabitatComponent.cpp), damit Halme und Steine den Fleck fortsetzen.
+// Sonne durch ein Blätterdach: Schatten echter Blattformen (Laubschatten.png aus Tools/Zimmer/laub_backen.py), quer zur
+// Sonnenrichtung (NatureSunDir in AntHabitatComponent.cpp), damit Halme und Steine den Schatten fortsetzen. Das gerechnete
+// Rauschen davor sah auf der Erdwand wie weiche Wolken aus (PC-Runde 22).
 float3 s = normalize(float3(0.566, -0.252, -0.784));
 float3 a = normalize(cross(s, float3(0.0, 0.0, 1.0)));
-float2 q = float2(dot(P, a), dot(P, cross(s, a))) / 6.0;
-q += 0.07 * float2(sin(Zeit * 0.53 + q.y * 0.8), sin(Zeit * 0.41 + q.x * 0.9));
-float2 biegen = 0.0;
-float summe = 0.0, staerke = 0.5;
-for (int k = 0; k < 4; k++)
-{
-	// je Lage gedreht und feiner, von der vorigen verbogen: keine Reihen, keine Kreise
-	float2 r = float2(0.80 * q.x - 0.60 * q.y, 0.60 * q.x + 0.80 * q.y) + 17.3 * k + 0.9 * biegen;
-	float2 z = floor(r), f = r - z, u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-	float4 h = frac(sin(float4(dot(z, float2(127.1, 311.7)), dot(z + float2(1, 0), float2(127.1, 311.7)),
-		dot(z + float2(0, 1), float2(127.1, 311.7)), dot(z + float2(1, 1), float2(127.1, 311.7)))) * 43758.5453);
-	float n = lerp(lerp(h.x, h.y, u.x), lerp(h.z, h.w, u.x), u.y);
-	summe += staerke * n;
-	biegen += (n - 0.5) * float2(0.8, -0.6);
-	q = r * 1.9;
-	staerke *= 0.60;
-}
-return lerp(0.36, 1.0, smoothstep(0.38, 0.72, summe));
+float2 q = float2(dot(P, a), dot(P, cross(s, a)));
+// zwei Lagen schwanken verschieden im Luftzug: der Zweig dicht über dem Boden wenig und zittrig, das Laub oben weit und träge
+float2 nah = q + float2(0.22 * sin(Zeit * 1.1) + 0.08 * sin(Zeit * 2.7 + q.y * 0.15), 0.16 * sin(Zeit * 0.9 + 1.0));
+float2 fern = q + float2(0.9 * sin(Zeit * 0.37), 0.6 * sin(Zeit * 0.29 + 2.0) + 0.3 * sin(Zeit * 0.8 + q.x * 0.05));
+float licht = Texture2DSampleLevel(Laub, LaubSampler, nah / 44.0, 0.0).r;
+licht *= Texture2DSampleLevel(Laub, LaubSampler, float2(0.8 * fern.x - 0.6 * fern.y, 0.6 * fern.x + 0.8 * fern.y) / 66.0 + float2(0.37, 0.11), 0.0).g;
+return lerp(0.22, 1.0, licht);   // ganz dunkel wird es nie: Licht kommt auch durch die Blätter
 """
 
 
-def leaf_light_material():
+def leaf_light_material(laub):
     """Lichtfunktion der Sonne in der Umgebung „Natur“ (UAntHabitatComponent::ShowNature)."""
     m = new_material("M_Blaetterlicht")
     m.set_editor_property("material_domain", unreal.MaterialDomain.MD_LIGHT_FUNCTION)
@@ -1013,9 +1002,10 @@ def leaf_light_material():
     cu.set_editor_property("code", BLAETTER_HLSL)
     cu.set_editor_property("description", "Sonne durch Blätter")
     cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
-    cu.set_editor_property("inputs", [custom_input("P"), custom_input("Zeit")])
+    cu.set_editor_property("inputs", [custom_input("P"), custom_input("Zeit"), custom_input("Laub")])
     MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionWorldPosition, -600, 0), "", cu, "P")
     MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionTime, -600, 150), "", cu, "Zeit")
+    MEL.connect_material_expressions(tex_object(m, laub, unreal.MaterialSamplerType.SAMPLERTYPE_MASKS, -600, 300, "Laub"), "", cu, "Laub")
     MEL.connect_material_property(cu, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     return finish(m)
 
@@ -1118,9 +1108,20 @@ def build():
     except Exception as e:  # noqa: BLE001
         warn("Natur-Foto: %s" % e)
     if natur is not None:
-        backdrop_material(natur, "M_Natur", NATUR_BRIGHTNESS, NATUR_TON)
-        wood_material(tex, natur, "M_Waldboden", "feinA", 9.0, WALD_HLSL, NATUR_TON)
-        leaf_light_material()
+        # sichtbar ist ein eigenes, kontrastreiches Waldbild, das Himmelslicht kommt weiter aus natur_1k.hdr
+        wald = None
+        try:
+            for x in list(import_file(os.path.join(raw, "wald_2k.hdr"), TEX, "T_Wald_HDRI")) + [unreal.load_asset(TEX + "/T_Wald_HDRI")]:
+                if isinstance(x, unreal.TextureCube):
+                    wald = x
+        except Exception as e:  # noqa: BLE001
+            warn("Wald-Foto: %s" % e)
+        setp(wald or natur, "never_stream", True)
+        backdrop_material(wald or natur, "M_Natur", NATUR_BRIGHTNESS, NATUR_TON)
+        wood_material(tex, wald or natur, "M_Waldboden", "feinA", 9.0, WALD_HLSL, NATUR_TON)
+        laub = import_texture(os.path.join(raw, "Laubschatten.png"), "T_Laubschatten", "linear")
+        setp(laub, "never_stream", True)
+        leaf_light_material(laub)
     else:
         warn("Natur-Foto wurde nicht als Cubemap importiert – die Umgebung bleibt das Zimmer")
     try:
@@ -1209,12 +1210,12 @@ def build():
     lc = sun.light_component
     # VERSION 80: Sonne stärker, Lampen schwächer (vorher 4,0 / 5,6 / 2,2): die Richtung wird klarer, die Helligkeit bleibt
     setp(lc, "intensity", 5.5)
-    setp(lc, "light_source_angle", 3.0)  # etwas weicher als die echte Sonne (0,5 Grad)
+    setp(lc, "light_source_angle", 1.0)  # fast wie die echte Sonne (0,5 Grad): bei 3 Grad blieb unter einer Ameise nur ein blasser Fleck (PC-Runde 23)
     setp(lc, "light_color", unreal.Color(r=255, g=229, b=196, a=255))  # etwa so warm wie die Lampe: dann bekommen Schatten keine eigene Farbe
     setp(lc, "mobility", unreal.ComponentMobility.MOVABLE)
-    # Kurze Schatten aus dem fertigen Bild (8 mm): Halme, Steinchen und Füße stehen sonst ohne Schatten auf der Erde.
+    # Sehr kurze Schatten aus dem fertigen Bild (1,5 mm, vorher 8 mm: lose graue Flecken neben den Ameisen, PC-Runde 23): Halme, Steinchen und Füße stehen sonst ohne Schatten auf der Erde.
     # Gilt nur für die Sonne: Die Lampen rechnet MegaLights, dort fehlt das Gras in der Strahlen-Szene (ant.gras.strahlen 0).
-    setp(lc, "contact_shadow_length", 0.8)
+    setp(lc, "contact_shadow_length", 0.15)
     setp(lc, "contact_shadow_length_in_ws", True)
     try:
         setp(lc, "atmosphere_sun_light", hdri is None)
@@ -1305,14 +1306,15 @@ def build():
         ("auto_exposure_apply_physical_camera_exposure", False),
         ("auto_exposure_bias", 0.26),
         ("bloom_intensity", 0.3),
-        ("vignette_intensity", 0.35),
-        # Wie eine Kamera: Hauch von Korn und Farbsaum, etwas mehr Kontrast, Lichter warm, Schatten neutral.
+        ("vignette_intensity", 0.25),
+        # Wie eine Kamera: Hauch von Korn und Farbsaum, etwas mehr Kontrast. Lichter und Schatten neutral: warm macht
+        # nur die Sonne, sonst liegt ein gelbbrauner Schleier über allem (Prüfer 26.12.).
         # Der Film im Spielstart erbt diese Werte.
-        ("film_grain_intensity", 0.12),
+        ("film_grain_intensity", 0.08),
         ("scene_fringe_intensity", 0.15),
-        ("color_contrast", unreal.Vector4(1.0, 1.0, 1.0, 1.05)),
+        ("color_contrast", unreal.Vector4(1.0, 1.0, 1.0, 1.10)),
         ("color_gain_shadows", unreal.Vector4(1.0, 1.0, 1.0, 1.0)),
-        ("color_gain_highlights", unreal.Vector4(1.02, 1.0, 0.97, 1.0)),
+        ("color_gain_highlights", unreal.Vector4(1.0, 1.0, 1.0, 1.0)),
     ]
     for prop, val in pairs:
         if val is None:
