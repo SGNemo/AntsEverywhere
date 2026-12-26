@@ -162,7 +162,7 @@ namespace AntSim
         a.carryTime = 0.0f;
         a.foodTrip = 0;
         m.guide = ForageGuide::None; m.first = ForageGuide::None;
-        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.pushed = 0; m.lost = 0; m.onTrail = 0; m.spurned = 0; m.pull = 0.0f; m.source = -1;
+        m.lay = 0; m.drank = 0; m.commit = 0; m.forkCool = 20; m.pushed = 0; m.lost = 0; m.onTrail = 0; m.spurned = 0; m.linger = 0.0f; m.pull = 0.0f; m.source = -1;
         m.encounters = 0.0f;
         m.visited = 0;
         m.want = ForageSource::Sugar;
@@ -299,6 +299,23 @@ namespace AntSim
             }
             return;
         }
+        // An der Läusepflanze: ist lange kein Tropfen für sie da, macht sie den Platz frei
+        if (m.drank == 0 && a.foodTrip == 0 && m.want == ForageSource::Sugar && m.milker == 0)
+        {
+            int k = -1;
+            for (int q = 0; q < sources.Length() && k < 0; q++) if (sources[q].plant != 0 && sources[q].radius > 0.0f && math::length((sources[q].pos - float3(a.cell)).xz()) < sources[q].radius + 5.0f) k = q;
+            if (k >= 0 && m.spurned != sources[k].item + 1)
+            {
+                minds[i].linger = m.linger += dt;
+                if (m.linger > s.aphidWait * (0.6f + 0.8f * a.threshold))
+                {
+                    m.linger = 0.0f; m.spurned = (byte)(sources[k].item + 1); m.guide = ForageGuide::Search; m.commit = 0; m.dir = float3::zero();
+                    if (food[i].crop >= 0.4f * Desired(a, b.desiredVolume)) a.foodTrip = 1;
+                    minds[i] = m;
+                    return;
+                }
+            }
+        }
         if (m.drank == 0 && a.foodTrip == 0 && m.want == ForageSource::Sugar && food[i].crop >= FullCrop * Desired(a, b.desiredVolume))
         {
             a.foodTrip = 1; // unterwegs satt geworden (gefüttert): ohne Spur heim
@@ -399,7 +416,7 @@ namespace AntSim
     {
         if (a.state != AntState::Forage || !AntUtil::AtSurface(grid, heightMap, initialHeight, a.cell)) return 1.0f;
         // Auf vertrautem, von der Kolonie markiertem Boden schneller als auf fremdem (29,9 gegen 24,0 mm/s, Devigne und Detrain 2002)
-        float own = math::lerp(1.0f, s.homeSpeed, home[grid.Column(a.cell)]);
+        float own = s.openSpeed * math::lerp(1.0f, s.homeSpeed, home[grid.Column(a.cell)]);
         if (a.foodKnown == 0 || !(minds[i].guide == ForageGuide::Memory || a.foodTrip == 1)) return own;
         return SmellAt(float3(a.cell)) >= 2.0f ? math::max(own, s.memorySpeed) : own;
     }
@@ -450,7 +467,7 @@ namespace AntSim
             turn = a.rng.NextFloat(-1.5f, 1.5f);
         }
         m.dir = dir;
-        m.pull = back ? 1.5f : 1.8f; // weg: der Knick soll auch wirklich gelaufen werden
+        m.pull = s.searchPull * (back ? 0.85f : 1.0f); // weg: der Knick soll auch wirklich gelaufen werden
         m.commit = (back ? 13 : 9) + a.rng.NextInt(0, 12);
     }
 
@@ -771,6 +788,15 @@ namespace AntSim
             s.amount = it.amount;
             s.molar = it.molar;
             s.kind = kind; s.item = k; s.plant = (byte)(it.kind == HabitatItem::Plant ? 1 : 0);
+            if (s.plant != 0)
+            {
+                // Es zählen nur Tropfen, die schon groß genug sind, und die Wartenden bekommen die ersten
+                float ready = 0.0f;
+                for (int q = 0; q < w.Habitat.Aphids.Length(); q++) if (w.Habitat.Aphids[q].alive != 0 && w.Habitat.Aphids[q].drop >= 0.04f) ready += w.Habitat.Aphids[q].drop;
+                for (int q = 1; q < w.Ants.Ants.Length() && ready > 0.0f; q++)
+                    if (w.Ants.Ants[q].state == AntState::Forage && Minds[q].linger > 0.0f && Minds[q].drank == 0 && !(q < w.Ants.Orders.Length() && w.Ants.Orders[q].kind != OrderKind::None) && math::length((float3(w.Ants.Ants[q].cell) - s.pos).xz()) < s.radius + 5.0f) ready -= 0.1f;
+                s.amount = math::max(0.0f, ready);
+            }
         }
         UpdatePrey(w);
         if (n > 0 || w.Habitat.On) return;

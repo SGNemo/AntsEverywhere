@@ -1,5 +1,6 @@
-// Zwei Kameras im Nest, ohne Unreal gerechnet (geprüft mit Tools/NestLab):
+// Drei Kameras im Nest, ohne Unreal gerechnet (geprüft mit Tools/NestLab):
 //   RideCam: sitzt auf dem Kopf einer Ameise und läuft mit, die eigenen Fühler ragen vorn ins Bild
+//   WatchCam: steht in der Kammer und schaut der Pflege von Königin oder Brut zu
 //   Fly:     freier Flug, der an der Erde entlanggleitet statt durch sie hindurch
 // Alle Punkte in Simulations-Koordinaten (cm).
 #pragma once
@@ -106,6 +107,78 @@ namespace AntCam
 			const float3 Dy = Turn(D, up, Yaw * 0.0174533f);
 			P.fwd = m::normalizesafe(Turn(Dy, m::normalizesafe(m::cross(up, Dy), float3(1, 0, 0)), -Pitch * 0.0174533f), D);
 			P.up = up;
+			return P;
+		}
+	};
+
+	/// Zuschauen: steht still in der Kammer und schaut auf einen Punkt (Königin, Bruthaufen). Sucht sich selbst einen freien Platz.
+	struct WatchCam
+	{
+		static constexpr float MinDist = 0.35f, MaxDist = 1.5f; // cm
+		bool bHas = false;
+		float3 at, eye, seat;  // Blickpunkt, Kamera, gewählter Platz gegen den Blickpunkt
+		float wait = 0.f;      // bis zum nächsten Umsehen nach einem besseren Platz (s)
+		float open = 0.f;      // so weit ist der gewählte Platz weg (cm)
+
+		void Reset() { bHas = false; }
+
+		/// Freie Strecke vom Blickpunkt aus, höchstens Want. Die Kamera hält dabei Abstand zur Erde.
+		template <class TSolid>
+		static float Clear(const float3& From, const float3& Dir, float Want, TSolid&& Solid)
+		{
+			float D = 0.f;
+			while (D < Want + 0.1f && !Solid(From + Dir * (D + 0.04f))) D += 0.04f;
+			return std::min(Want, D - 0.1f);
+		}
+
+		/// Ein Bild weiter. Target = worauf sie schaut, Dist = gewünschter Abstand (cm).
+		/// Bodies/Count: wer im Weg steht, zählt gegen einen Platz. Self = die Beobachtete (-1 = keine).
+		template <class TBodies, class TSolid>
+		Pose Step(const float3& Target, float Dist, float Dt, const TBodies& Bodies, int Count, int Self, TSolid&& Solid)
+		{
+			Dist = std::clamp(Dist, MinDist, MaxDist);
+			const bool bNew = !bHas || m::length(Target - at) > 1.f;
+			at = bNew ? Target : at + (Target - at) * (1.f - std::exp(-Dt / 0.5f));
+			wait -= Dt;
+			// Der Blick beginnt knapp über dem Ziel, damit der Boden darunter nicht als Hindernis zählt
+			float3 From = at;
+			for (int k = 0; k < 6 && Solid(From); k++) From = From + float3(0, 0.05f, 0);
+			const auto Free = [&](const float3& S) { const float L = m::length(S); return L > 0.05f && Clear(From, S * (1.f / L), L, Solid) >= 0.95f * L; };
+			if (bNew || wait <= 0.f || !Free(seat))
+			{
+				float Best = -1e9f; float3 Pick = seat;
+				for (int e = 0; e < 4; e++)
+					for (int a = 0; a < 24; a++)
+					{
+						const float El = 0.3f + 0.3f * e, Az = 0.2617994f * a;
+						const float3 D(std::cos(El) * std::cos(Az), std::sin(El), std::cos(El) * std::sin(Az));
+						const float L = Clear(From, D, Dist, Solid);
+						if (L < 0.12f) continue;
+						float Score = 3.f * L / Dist - 0.4f * std::fabs(El - 0.6f);
+						for (int i = 0; i < Count; i++)
+						{
+							if (i == Self || !Bodies[i].init) continue;
+							const float3 Q = Bodies[i].thorax - From;
+							const float S = m::dot(Q, D);
+							if (S > 0.25f && S < L + 0.2f && m::length(Q - D * S) < 0.12f) Score -= S > L - 0.15f ? 0.8f : 0.3f; // dicht vor der Kamera stört am meisten
+						}
+						if (!bNew && m::dot(D, m::normalizesafe(seat, D)) > 0.95f) Score += 0.8f; // lieber stehen bleiben
+						if (Score > Best) { Best = Score; Pick = D * L; }
+					}
+				if (Best > -1e8f) seat = Pick;
+				else if (bNew) seat = float3(0, 0.12f, 0); // ganz eng: von dicht darüber
+				open = m::length(seat); wait = 3.f;
+			}
+			const float3 Goal = From + seat;
+			const float3 Next = bNew ? Goal : eye + (Goal - eye) * (1.f - std::exp(-Dt / 0.7f));
+			// auf dem Weg zum neuen Platz nie durch Erde: dann gleich dorthin
+			eye = Solid(Next) ? Goal : Next;
+			bHas = true;
+			Pose P;
+			P.pos = eye;
+			P.fwd = m::normalizesafe(at - eye, float3(0, -1, 0));
+			const float3 Up = std::fabs(P.fwd.y) > 0.98f ? float3(0, 0, 1) : float3(0, 1, 0);
+			P.up = m::normalizesafe(Up - P.fwd * m::dot(Up, P.fwd), Up);
 			return P;
 		}
 	};

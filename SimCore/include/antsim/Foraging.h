@@ -91,6 +91,7 @@ namespace AntSim
         float lean = 0.0f;      // so viele Tage hungert sie schon (kaum Fett, leerer Kropf)
         float excite = 0.0f;    // Anregung durch Heimkehrerinnen (0..1)
         byte hunt = 0;          // zog los, um Beute zu holen
+        float linger = 0.0f;    // so lange (s) wartet sie schon vergeblich an den Läusen
         byte called = 0;        // von einer Finderin zu großer Beute gerufen (Quelle + 1, 0 = nein)
         float vain = 0.0f;      // vergebliche Jagden der letzten Zeit
         float heat = 0.0f;      // Hitzebelastung (1 = eine Stunde bei 40 °C)

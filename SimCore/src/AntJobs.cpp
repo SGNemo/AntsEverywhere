@@ -132,9 +132,21 @@ namespace AntSim
         intents[i] = intent;
     }
 
+    /// So voll darf ihr Ruheplatz sein, ohne dass sie dafür aufsteht. Ist das ganze Nest zu eng, rückt niemand mehr umher: es gibt nichts Besseres.
+    float AntDecideJob::Squeeze() const { return restOver > restPlaces ? 2.0f * ts.restSqueeze : ts.restSqueeze; }
+
+    /// Sitzt sie gerade eine lange Ruhe ab? Jede steht zu ihrer eigenen Zeit für restStir auf.
+    bool AntDecideJob::Still(int i) const
+    {
+        if (ts.restStill <= 0.0f || i < 0) return false;
+        const float at = time / ts.restStill + (float)(math::hash(uint2((uint)i, 0x571Fu)) % 1000u) / 1000.0f;
+        return (at - math::floor(at)) * ts.restStill >= ts.restStir;
+    }
+
     /// Weicht Ameise i von einem Platz mit dieser Belegung aus? Nur der Überschuss geht, je Ameise für 10 s gleich entschieden.
     bool AntDecideJob::Spills(int i, float load) const
     {
+        if (load <= Squeeze() && Still(i)) return false;
         return load > 1.3f && (float)(math::hash(uint2((uint)i ^ 0x9111u, (uint)(time / 10.0f))) % 1000u) < 1000.0f * (1.0f - 1.3f / load);
     }
 
@@ -400,7 +412,7 @@ namespace AntSim
         {
             float load = restLoad[crowdGrid.Index(c)];
             if (load > 1.3f) // etwas Spiel, sonst zerfällt der Haufen, sobald jemand vorbeiläuft
-                spill = Spills(self, load) || (tasks[self].moves != 0 && distFree[ci] != Far);
+                spill = Spills(self, load) || (tasks[self].moves != 0 && distFree[ci] != Far && !(load <= Squeeze() && Still(self)));
             else if (tasks[self].moves != 0 && tasks[self].task == Task::Rest && distFree[ci] != 0 && distFree[ci] != Far)
                 spill = true; // unterwegs zu einem freien Platz: geht bis dorthin, statt auf halbem Weg umzukehren
             else if (load <= 1.0f && tasks[self].task == Task::Rest && field[ci] != 0 && field[ci] != Far && (field[ci] <= 6 || distFree[ci] == Far))
@@ -439,6 +451,13 @@ namespace AntSim
         {
             // Hier sitzt sie gut: schläft ein wie im Haufen (sonst zählte sie weiter als Gedränge und triebe das Graben an)
             if (!awake || tasks[self].since >= ts.minAwake) { AntTask tk = tasks[self]; if (tk.asleep == 0) { tk.asleep = 1; tk.since = 0.0f; tasks[self] = tk; } }
+            a.stepLength = p.restPause;
+            return;
+        }
+        // Lange Ruhe: Wer an seinem Ruheplatz angekommen ist, bleibt dort sitzen, wach oder schlafend, statt ständig ein Stück weiterzurücken
+        if (mode == ModeRest && useTasks && !flee && !spill && !waits && !callow && !feeder && !toStray && tasks[self].task == Task::Rest && !AtSurface(c) && !IsCold(c) &&
+            (dHere == 0 || foragerSits || home || distFree[ci] == 0 || distRest[ci] == 0 || distBrood[ci] == 0 || Openness(c, 2, p.glassOpenness) > 40.0f) && Still(self)) // in irgendeiner Kammer, nicht im Gang
+        {
             a.stepLength = p.restPause;
             return;
         }
