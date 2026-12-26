@@ -64,6 +64,8 @@ public:
 	void UpdateHabitat(AntSim::SimWorld& World, bool bXRay, float XRayLightScale, float DeltaSeconds, float RoomScale = 1.f);
 	/// Nach einem Neustart der Simulation: Lage neu bestimmen (Sand kann anders liegen).
 	void ResetLayout();
+	/// So viel (cm) muss eine Kamera an Eye (relativ zum Terrarium) steigen, um über das Moos zu schauen; 0 = frei.
+	float MossLift(const FVector& Eye) const;
 	/// Krümel und Wurzeln auf der offenen Erde (Nestlicht), nullptr = weg.
 	/// Portionsweise, je Aufruf eine Sorte (Step zählt weiter, false = fertig): alles auf einmal gab einen Ruckler.
 	bool ShowBruch(const Deko::Bruch* B, int32& Step);

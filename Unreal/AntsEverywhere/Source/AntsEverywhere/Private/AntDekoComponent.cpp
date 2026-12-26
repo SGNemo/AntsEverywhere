@@ -349,6 +349,23 @@ void UAntDekoComponent::PlaceAll(AntSim::SimWorld& W)
 }
 
 /// Graben die Ameisen ein Teil frei, sackt es mit dem Boden ab; häufen sie Aushub darüber, verschwindet es darunter.
+float UAntDekoComponent::MossLift(const FVector& Eye) const
+{
+	if (!bVisibleNow || !bPlaced) return 0.f;
+	double Lift = 0.0;
+	for (const FPiece& P : Pieces)
+	{
+		if (P.Mesh < Deko::MoosA || P.Mesh > Deko::MoosD || P.Shown == DekoHidden) continue;
+		// Ein Polster ist bei Größe 1 gut 1,4 cm breit und 0,42 cm hoch, zum Rand hin niedriger
+		const double Size = P.T.GetScale3D().X / ImportScale, R = 0.75 * Size;
+		const FVector D = Eye - P.T.GetLocation();
+		const double Out = (D.X * D.X + D.Y * D.Y) / (R * R);
+		if (Out >= 1.0 || D.Z < -0.15) continue; // darunter: im Gang, nicht im Moos
+		Lift = FMath::Max(Lift, 0.42 * Size * (1.0 - 0.6 * Out) + 0.06 - D.Z);
+	}
+	return (float)FMath::Min(Lift, 0.5);
+}
+
 void UAntDekoComponent::FollowGround(const AntSim::SimWorld& W, const AntSim::CutInfo& Cut)
 {
 	const AntSim::GridInfo g = W.Soil.Grid;

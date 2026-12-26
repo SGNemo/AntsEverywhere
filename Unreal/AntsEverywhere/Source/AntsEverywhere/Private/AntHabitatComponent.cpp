@@ -82,6 +82,11 @@ void UAntHabitatComponent::ResetLayout()
 	if (Deko) Deko->ResetLayout();
 }
 
+float UAntHabitatComponent::MossLift(const FVector& Eye) const
+{
+	return Deko ? Deko->MossLift(Eye) : 0.f;
+}
+
 bool UAntHabitatComponent::ShowBruch(const Deko::Bruch* B, int32& Step)
 {
 	return Deko && Deko->ShowBruch(B, Step);

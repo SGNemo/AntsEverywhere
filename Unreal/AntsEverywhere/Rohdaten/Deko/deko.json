@@ -1349,7 +1349,7 @@
   "textur": "moos"
  },
  "SM_Nadel_A": {
-  "dreiecke": 2144,
+  "dreiecke": 2816,
   "max": [
    0.165,
    0.662,
@@ -1357,27 +1357,27 @@
   ],
   "min": [
    -0.08,
-   -0.705,
+   -0.719,
    0.004
   ],
   "textur": "korn"
  },
  "SM_Nadel_B": {
-  "dreiecke": 948,
+  "dreiecke": 1172,
   "max": [
    0.005,
-   0.412,
+   0.413,
    0.023
   ],
   "min": [
    -0.056,
-   -0.526,
+   -0.533,
    0.008
   ],
   "textur": "korn"
  },
  "SM_Polster_A": {
-  "dreiecke": 117138,
+  "dreiecke": 122822,
   "max": [
    0.869,
    0.72,
@@ -1391,7 +1391,7 @@
   "textur": "polster"
  },
  "SM_Polster_B": {
-  "dreiecke": 117360,
+  "dreiecke": 123032,
   "max": [
    0.727,
    0.631,
@@ -1405,7 +1405,7 @@
   "textur": "polster"
  },
  "SM_Polster_C": {
-  "dreiecke": 120462,
+  "dreiecke": 126274,
   "max": [
    0.762,
    0.691,
@@ -1419,7 +1419,7 @@
   "textur": "polster"
  },
  "SM_Polster_D": {
-  "dreiecke": 117756,
+  "dreiecke": 123460,
   "max": [
    0.717,
    0.68,

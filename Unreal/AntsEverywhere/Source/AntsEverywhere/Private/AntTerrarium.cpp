@@ -1672,7 +1672,7 @@ bool AAntTerrarium::StartRide(bool bQueen)
 	RideAnt = Pick;
 	bRideQueen = bQueen;
 	WatchWhat = 0;
-	RideYaw = RidePitch = 0.f;
+	RideYaw = RidePitch = RideLift = 0.f;
 	Sim->Ride.Reset();
 	return true;
 }
@@ -1853,8 +1853,19 @@ void AAntTerrarium::UpdateRide(float DeltaSeconds)
 		return;
 	}
 	const AntCam::Pose P = S.Ride.Step(S.World.Motion.Bodies[RideAnt], DeltaSeconds, RideYaw, RidePitch, RideBack, Solid);
-	C->ShowRide(T.TransformPosition(SimSpace::ToUE(P.pos)),
-		T.TransformRotation(FRotationMatrix::MakeFromXZ(SimSpace::ToUE(P.fwd), SimSpace::ToUE(P.up)).ToQuat()).Rotator(), RideBack);
+	// Läuft sie unter einem Moospolster durch, steckte die Kamera zwischen riesigen Blättchen (PC-Runde 24): Dann steigt sie über
+	// das Moos und schaut weiter auf dieselbe Stelle.
+	FVector Eye = SimSpace::ToUE(P.pos), Ahead = SimSpace::ToUE(P.fwd);
+	const FVector Up = SimSpace::ToUE(P.up);
+	const float Want = Habitat && Up.Z > 0.5 ? FMath::Max(Habitat->MossLift(Eye), Habitat->MossLift(Eye + Ahead * 0.25)) : 0.f;
+	RideLift += (Want - RideLift) * (1.f - FMath::Exp(-DeltaSeconds / 0.3f));
+	if (RideLift > 0.002f)
+	{
+		const FVector Spot = Eye + Ahead * (0.45 + RideBack);
+		Eye.Z += RideLift;
+		Ahead = (Spot - Eye).GetSafeNormal();
+	}
+	C->ShowRide(T.TransformPosition(Eye), T.TransformRotation(FRotationMatrix::MakeFromXZ(Ahead, Up).ToQuat()).Rotator(), RideBack);
 }
 
 FVector AAntTerrarium::FlyMove(const FVector& From, const FVector& Move) const
